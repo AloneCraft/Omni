@@ -33,8 +33,8 @@ namespace Omni.SolarSystem.Editor{
         public const string EarthNightPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthNight8k.jpg";
         public const string EarthLandMaskPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthLandMask8k.png";
         public const string EarthCloudsPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthClouds8k.png";
-        /// <summary>BGM（EarthToMoon の自作合成音。共有資産で、書き込みません）。</summary>
-        public const string MusicPath="Assets/Omni/Demo/EarthToMoon/Audio/LunarScore.wav";
+        /// <summary>BGM（SolarSystem 専用の claimed_by_the_void_loop.mp3）。</summary>
+        public const string MusicPath="Assets/Omni/Demo/SolarSystem/Audio/claimed_by_the_void_loop.mp3";
         public const string MoonTexturePath="Assets/Omni/Demo/PlanetSurface/Textures/LrocGlobal4k.png";
         /// <summary>天体の表面の画像。地球と月は共有資産、それ以外は SolarSystem/Textures。</summary>
         public static string BodyTexturePath(SolarBody body)=>body==SolarBody.Earth?EarthDayPath:body==SolarBody.Moon?MoonTexturePath:SolarSystemTextureImport.TexturePath(body);

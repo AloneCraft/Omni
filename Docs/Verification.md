@@ -274,7 +274,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File Tools/Invoke-OmniTermina
 
 Scene View hover原因を`CONFIRMED`とするには、`SV-03`が`SV-01`より3回ともP50またはP95で1 ms以上かつ15%以上悪化し、`SV-04`で差の80%以上が回復し、専用marker合計がMain Thread差の70%以上を説明する必要があります。修正後は`SV-03`と`SV-01`のP50/P95差を1 ms未満または10%未満とし、修正後P95へ15%または1 msの大きい方を回帰guard bandとして設定します。Standaloneは同じrevisionの`build-performance:Terminal`で生成したWindows 64-bit Development IL2CPP Playerだけを比較対象にします。
 
-Scene View hoverの現行構造では、`Omni.SceneView.Hover.Refresh`は静止中のポインター移動1回あたりごく小さく、視点・Sceneが変わった後の最初の1回だけ全画面IDフレームの描画（`Omni.SceneView.HoverMask.Render`）を含みます。`Omni.SceneView.Pick.Readback`はポインター判定が画素を要求したときだけ現れ、輪郭だけのフレーム更新には現れません。視点操作中（Orbit／Dolly／RMB回転・飛行／Wheel連続入力）は`Hover.Refresh`と`HoverMask.Render`が止まり、Panだけが対象固定の輪郭のためフレームごとに`HoverMask.Render`を発生させます。GardenSceneのようにRendererが数千ある場面で、操作中のフレーム時間に`Hover.Refresh`が現れていないこと、静止後の`Hover.Refresh`が1回であることを、Overlay表示のProfiler記録で確認します。診断値は`OmniSceneHover.RefreshCount`（判定回数）と`OmniSelfCenteredRadialGpuPicker.HoverFrameBuildCount`（IDフレームの描き直し回数）です。
+Scene View hoverの現行構造では、`Omni.SceneView.Hover.Refresh`は静止中のポインター移動1回あたりごく小さく、視点・Sceneが変わった後の最初の1回だけ全画面IDフレームの描画を含みます。輪郭用の対象単体マスクの描画も同じ`Omni.SceneView.HoverMask.Render`で計測されます。`Omni.SceneView.Pick.Readback`はポインター判定が画素を要求したときだけ現れ、輪郭だけのフレーム更新には現れません。視点操作中（Orbit／Dolly／RMB回転・飛行／Wheel連続入力）は`Hover.Refresh`と`HoverMask.Render`が止まり、Panだけが対象固定の輪郭のため、視点が変わるたびに対象1個分の`HoverMask.Render`を発生させます（全画面IDフレームは描き直しません）。GardenSceneのようにRendererが数千ある場面で、操作中のフレーム時間に`Hover.Refresh`が現れていないこと、静止後の`Hover.Refresh`が1回であることを、Overlay表示のProfiler記録で確認します。診断値は`OmniSceneHover.RefreshCount`（判定回数）と`OmniSelfCenteredRadialGpuPicker.HoverFrameBuildCount`（IDフレームの描き直し回数）と`OutlineMaskBuildCount`（輪郭用マスクの描き直し回数）です。
 
 ## 開発用Playerビルドのshader間引き
 

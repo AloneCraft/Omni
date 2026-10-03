@@ -56,9 +56,10 @@ namespace Omni.Editor.Viewport
             }
 
             bool logOrthographic = OmniNavigationProjection.IsLogOrthographic(sceneView, state);
-            // 通常・Radial投影のIDマスクは、Pointer Pickingと共有する全画面IDフレームが
-            // 視点・Sceneの変化を判定して再利用します。ID番号はフレームを描き直すたびに変わり得るため、
-            // 対象ID色とマスクは毎回そのフレームから取り直し、古いID色を保持しません。
+            // IDマスクは対象単体だけを描いた輪郭専用です。通常・Radial投影では
+            // OmniSelfCenteredRadialGpuPickerが視点・Radial設定・Sceneの変化を完全なキーで判定して
+            // 再利用するため、毎回そこへ問い合わせます（変化が無ければ描き直しません）。
+            // 正射対数だけは、ここのSignatureで再利用を判定します。
             if (!logOrthographic || cache.Target != target ||
                 cache.DisplayRevision != s_DisplayRevision ||
                 !cache.Signature.Equals(signature) || cache.Mask == null ||

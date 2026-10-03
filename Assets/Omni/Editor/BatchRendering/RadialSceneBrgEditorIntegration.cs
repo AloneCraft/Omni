@@ -1586,6 +1586,12 @@ namespace Omni.Editor.BatchRendering
                     return false;
                 }
 
+                // 明示登録Rendererの実行時Materialは正本を持たず、backendが直接変換します。
+                if (authoring == null)
+                {
+                    continue;
+                }
+
                 string authoringPath = AssetDatabase.GetAssetPath(authoring);
                 if (RadialMaterialConverter.IsExternallyOwnedAsset(authoringPath) ||
                     IsUnityBuiltinMaterialPath(authoringPath))
@@ -1655,11 +1661,52 @@ namespace Omni.Editor.BatchRendering
                 return true;
             }
 
+            // WashiLightControllerのように、明示登録RendererへPlay中に割り当てた照明ごとの複製は
+            // 正本へ戻さず、backendがRadialBrgRuntimeMaterialCacheで検証済みsidecar shaderへ
+            // 変換します。ここでも同じ規則で判定し、正本はProvider依存として別に収集済みです。
+            if (manifest != null &&
+                IsRegisteredRendererMaterial(material) &&
+                RadialBrgRuntimeMaterialCache.TryResolveShader(material, manifest, out _))
+            {
+                authoring = null;
+                return true;
+            }
+
             reason =
                 $"Scene Material is not a persistent asset: {material.name}. " +
                 "A unique Authoring Material mapping is required for Scene BRG.";
             return false;
         }
+
+        /// <summary>明示登録されたRendererのどれかが、このMaterialを現在使っているかを返します。</summary>
+        private static bool IsRegisteredRendererMaterial(Material material)
+        {
+            s_RegisteredRendererScratch.Clear();
+            RadialBatchRendererRegistry.AppendRegisteredRenderers(s_RegisteredRendererScratch);
+            foreach (MeshRenderer renderer in s_RegisteredRendererScratch)
+            {
+                if (renderer == null)
+                {
+                    continue;
+                }
+
+                s_RegisteredMaterialScratch.Clear();
+                renderer.GetSharedMaterials(s_RegisteredMaterialScratch);
+                if (s_RegisteredMaterialScratch.Contains(material))
+                {
+                    s_RegisteredRendererScratch.Clear();
+                    s_RegisteredMaterialScratch.Clear();
+                    return true;
+                }
+            }
+
+            s_RegisteredRendererScratch.Clear();
+            s_RegisteredMaterialScratch.Clear();
+            return false;
+        }
+
+        private static readonly List<MeshRenderer> s_RegisteredRendererScratch = new();
+        private static readonly List<Material> s_RegisteredMaterialScratch = new();
 
         internal static bool TryNormalizeMaterialForTests(
             Material material,

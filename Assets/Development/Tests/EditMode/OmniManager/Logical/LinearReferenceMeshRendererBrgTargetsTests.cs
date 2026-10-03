@@ -1,6 +1,7 @@
 using Omni.Editor.Manager.Tests;
 using NUnit.Framework;
 using Omni.Editor.Overlay;
+using Omni.Editor.State;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -137,6 +138,28 @@ namespace Omni.Logical
             {
                 Object.DestroyImmediate(proxyObject);
             }
+        }
+
+        /// <summary>
+        /// 選択外の対象へ描く物が無い表示設定でだけ、比較表示が全対象の走査を省けることを固定します。
+        /// 既定のStandard=None／Radial=Shadingで全対象を走査すると、大規模Sceneの操作が重くなります。
+        /// </summary>
+        [TestCase(OmniMeshDisplayMode.None, OmniMeshDisplayMode.Shading, false, false)]
+        [TestCase(OmniMeshDisplayMode.None, OmniMeshDisplayMode.None, false, false)]
+        [TestCase(OmniMeshDisplayMode.None, OmniMeshDisplayMode.Wireframe, false, true)]
+        [TestCase(OmniMeshDisplayMode.Shading, OmniMeshDisplayMode.Shading, false, true)]
+        [TestCase(OmniMeshDisplayMode.Wireframe, OmniMeshDisplayMode.None, false, true)]
+        [TestCase(OmniMeshDisplayMode.None, OmniMeshDisplayMode.Shading, true, true)]
+        public void DrawsUnselectedTargets_OnlyForModesThatDrawEveryTarget(
+            OmniMeshDisplayMode standard,
+            OmniMeshDisplayMode radial,
+            bool connectionWire,
+            bool expected)
+        {
+            Assert.That(
+                Omni.Logical.LinearReferenceMeshRenderer.DrawsUnselectedTargets(
+                    standard, radial, connectionWire),
+                Is.EqualTo(expected));
         }
     }
 }

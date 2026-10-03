@@ -421,6 +421,110 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// ホバー輪郭用マスクは対象単体だけを描きます。手前に別の物体があっても、遮蔽された画素まで
+        /// 対象IDで埋まる（遮蔽の境界が輪郭にならない）ことと、状態が同じ間は描き直さないことを固定します。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator HoverOutlineMask_IgnoresOcclusion()
+        {
+            using var fixture = new HoverFixture();
+            yield return fixture.Prepare();
+            GameObject occluder = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            try
+            {
+                occluder.transform.position = new Vector3(
+                    HoverFixtureOrigin, HoverFixtureOrigin, HoverFixtureOrigin - 5.0f);
+                for (int frame = 0; frame < 3; frame++)
+                {
+                    fixture.View.Repaint();
+                    yield return null;
+                }
+
+                // 追加直後の物体はtarget収集と描画キャッシュの世代更新が済むまで候補に載りません。
+                for (int pass = 0; pass < 3; pass++)
+                {
+                    OmniPointerSurfaceResolver.TryResolveHoverTarget(
+                        fixture.View, fixture.State, fixture.Center, out _);
+                    OmniPointerSurfaceResolver.TryResolveTarget(
+                        fixture.View, fixture.State, fixture.Center, out _);
+                }
+
+                // 前提: 全画面IDフレームでは、中心は手前の遮蔽物に隠れて対象は見えません。
+                OmniPointerSurfaceStatus hover = OmniPointerSurfaceResolver.TryResolveHoverTarget(
+                    fixture.View, fixture.State, fixture.Center, out GameObject hoverTarget);
+                Assert.That(hover, Is.EqualTo(OmniPointerSurfaceStatus.Hit));
+                Assert.That(hoverTarget, Is.SameAs(occluder));
+
+                Omni.Logical.SceneViewRenderContext context =
+                    Omni.Logical.SceneViewViewportController.GetLastRenderedContext(
+                        fixture.View.camera);
+                int builds = OmniSelfCenteredRadialGpuPicker.OutlineMaskBuildCount;
+                bool rendered = OmniSelfCenteredRadialGpuPicker.TryRenderHoverMask(
+                    fixture.View, in context, radial: false, fixture.Cube,
+                    out RenderTexture mask, out Color targetId);
+                Assert.That(rendered, Is.True);
+                Assert.That(
+                    OmniSelfCenteredRadialGpuPicker.OutlineMaskBuildCount - builds, Is.EqualTo(1));
+
+                Camera camera = fixture.View.camera;
+                var readback = new Texture2D(
+                    camera.pixelWidth, camera.pixelHeight, TextureFormat.RGBA32, false, true);
+                RenderTexture previous = RenderTexture.active;
+                try
+                {
+                    RenderTexture.active = mask;
+                    readback.ReadPixels(
+                        new Rect(0.0f, 0.0f, camera.pixelWidth, camera.pixelHeight), 0, 0, false);
+                    Color32 center = readback.GetPixel(
+                        camera.pixelWidth / 2, camera.pixelHeight / 2);
+                    Color32 expected = new(
+                        (byte)Mathf.RoundToInt(targetId.r * 255.0f),
+                        (byte)Mathf.RoundToInt(targetId.g * 255.0f),
+                        (byte)Mathf.RoundToInt(targetId.b * 255.0f),
+                        255);
+                    Assert.That(center.r, Is.EqualTo(expected.r));
+                    Assert.That(center.g, Is.EqualTo(expected.g));
+                    Assert.That(center.b, Is.EqualTo(expected.b));
+                    Assert.That(
+                        targetId,
+                        Is.EqualTo(OmniSelfCenteredRadialGpuPicker.EncodeSelectionIdForTesting(1)),
+                        "the outline mask ID must not depend on the full-frame draw order");
+                }
+                finally
+                {
+                    RenderTexture.active = previous;
+                    Object.DestroyImmediate(readback);
+                }
+
+                // 状態が同じ間は描き直しません。
+                OmniSelfCenteredRadialGpuPicker.TryRenderHoverMask(
+                    fixture.View, in context, radial: false, fixture.Cube, out _, out _);
+                Assert.That(
+                    OmniSelfCenteredRadialGpuPicker.OutlineMaskBuildCount - builds, Is.EqualTo(1),
+                    "an unchanged view and scene must reuse the outline mask");
+
+                // 対象が変わると描き直します。
+                OmniSelfCenteredRadialGpuPicker.TryRenderHoverMask(
+                    fixture.View, in context, radial: false, occluder, out _, out _);
+                Assert.That(
+                    OmniSelfCenteredRadialGpuPicker.OutlineMaskBuildCount - builds, Is.EqualTo(2),
+                    "a different target must rebuild the outline mask");
+            }
+            finally
+            {
+                Object.DestroyImmediate(occluder);
+            }
+
+            // 破棄で起きる階層変更通知は次のEditor更新で届くため、後続のホバーテストの
+            // 判定回数へ混ざらないよう、ここで消化してから終えます。
+            for (int frame = 0; frame < 3; frame++)
+            {
+                fixture.View.Repaint();
+                yield return null;
+            }
+        }
+
+        /// <summary>
         /// 視点操作の間はホバー判定を行わず、操作が終わった後に
         /// 溜まった更新を1回だけ判定することを固定します。
         /// </summary>

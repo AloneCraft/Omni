@@ -55,6 +55,12 @@ namespace Omni.BatchRendering
             int frame = Time.frameCount;
             bool newFrame = frame != m_LastTransformUpdateFrame;
             m_LastTransformUpdateFrame = frame;
+            if (newFrame)
+            {
+                // 明示登録Rendererの実行時Materialへ後から書かれた値（強度など）をBRG複製へ写します。
+                m_RuntimeMaterialCache?.SyncProperties();
+            }
+
             JobHandle handle = new UpdateTransformsJob
             {
                 NewFrame = newFrame,
@@ -1103,7 +1109,7 @@ namespace Omni.BatchRendering
             DisposeArray(ref m_RadialNormalRow2); DisposeArray(ref m_UseRigidAnchor);
             DisposeArray(ref m_LabelVisible); DisposeArray(ref m_LocalBoundsCenter);
             DisposeArray(ref m_LocalBoundsExtents); DisposeArray(ref m_Instances);
-            DisposeArray(ref m_Batches); DisposeArray(ref m_BatchInstanceIds);
+            DisposeArray(ref m_Batches); DisposeArray(ref m_BatchInstanceIds); DisposeCullingScratch();
             DisposeArray(ref m_TransformChanged); DisposeArray(ref m_StaticFlags);
             DisposeArray(ref m_TransformChangedResidents);
             DisposeArray(ref m_TransformResidentIndices);

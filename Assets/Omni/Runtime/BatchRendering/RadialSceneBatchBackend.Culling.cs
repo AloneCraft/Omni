@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using Omni;
+using Unity.Burst;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
@@ -13,8 +14,48 @@ using UnityEditor;
 
 namespace Omni.BatchRendering
 {
+    /// <summary>計測専用のカリング上書きです。製品動作は常に<see cref="Default"/>です。</summary>
+    internal enum RadialSceneCullingDiagnosticMode
+    {
+        /// <summary>通常の規則（Radial有効なCameraと非Camera viewはfail-open）です。</summary>
+        Default = 0,
+
+        /// <summary>全viewでカリングせず全residentを出します。</summary>
+        ForceFailOpen = 1,
+
+        /// <summary>
+        /// Camera viewへ常にUnityのplaneカリングを適用します。Radial表示では対数圧縮後の位置と
+        /// 合わず誤って消えることがあるため、コスト比較専用です。
+        /// </summary>
+        ForcePlaneCulling = 2,
+    }
+
     internal sealed unsafe partial class RadialSceneBatchBackend
     {
+        private static readonly Unity.Profiling.ProfilerMarker s_CullCameraMarker = new("Omni.BRG.Cull.Camera");
+        private static readonly Unity.Profiling.ProfilerMarker s_CullLightMarker = new("Omni.BRG.Cull.Light");
+        private static readonly Unity.Profiling.ProfilerMarker s_CullPickingMarker = new("Omni.BRG.Cull.Picking");
+        private static readonly Unity.Profiling.ProfilerMarker s_CullSelectionOutlineMarker = new("Omni.BRG.Cull.SelectionOutline");
+        private static readonly Unity.Profiling.ProfilerMarker s_CullOtherMarker = new("Omni.BRG.Cull.Other");
+        private static readonly Unity.Profiling.ProfilerMarker s_CullValidateMarker = new("Omni.BRG.Cull.Validate");
+        private static readonly Unity.Profiling.ProfilerMarker s_CullCountMarker = new("Omni.BRG.Cull.Count");
+        private static readonly Unity.Profiling.ProfilerMarker s_CullFillMarker = new("Omni.BRG.Cull.Fill");
+
+        /// <summary>計測専用のカリング上書きです。自動化の比較計測だけが変更し、終了時にDefaultへ戻します。</summary>
+        internal static RadialSceneCullingDiagnosticMode CullingDiagnosticMode { get; set; }
+
+        private static Unity.Profiling.ProfilerMarker ResolveCullViewMarker(BatchCullingViewType viewType)
+        {
+            return viewType switch
+            {
+                BatchCullingViewType.Camera => s_CullCameraMarker,
+                BatchCullingViewType.Light => s_CullLightMarker,
+                BatchCullingViewType.Picking => s_CullPickingMarker,
+                BatchCullingViewType.SelectionOutline => s_CullSelectionOutlineMarker,
+                _ => s_CullOtherMarker,
+            };
+        }
+
         /// <summary>
         /// Native常駐AABBを一度だけ走査し、可視IDをDraw Commandへ直接まとめます。
         /// Radial/Lightで安全な除外を証明できない場合は全IDを出してfalse negativeを防ぎます。
@@ -29,6 +70,7 @@ namespace Omni.BatchRendering
                 ref m_ActiveCullingCallbacks);
             try
             {
+                using var viewScope = ResolveCullViewMarker(context.viewType).Auto();
                 return PerformCulling(
                     rendererGroup, context, output, userContext);
             }
@@ -78,11 +120,22 @@ namespace Omni.BatchRendering
                         snapshot.IsFailOpen);
                 }
 
+                failOpen = ApplyCullingDiagnosticMode(
+                    CullingDiagnosticMode, context.viewType, failOpen);
+
                 // 常駐データ（自分がPatch/UpdateResidentDataで書いたbounds）の破損は、
                 // このバックエンド自身が壊れている証拠なのでFatal Faultのままにします。
-                if (!ValidateResidentData(
-                        out string invalidResidentReason,
-                        out int invalidResident))
+                bool residentDataValid;
+                string invalidResidentReason;
+                int invalidResident;
+                using (s_CullValidateMarker.Auto())
+                {
+                    residentDataValid = ValidateResidentData(
+                        out invalidResidentReason,
+                        out invalidResident);
+                }
+
+                if (!residentDataValid)
                 {
                     EnterFatalFault(invalidResidentReason, invalidResident);
                     *outputCommands = default;
@@ -90,7 +143,7 @@ namespace Omni.BatchRendering
                 }
 
                 // context.cullingPlanesは外部（Unity）が渡すview requestの入力です。failOpenの
-                // ときIsVisible()はplanesを一切読まない（下のfailOpen || planes.Length==0参照）
+                // ときComputeVisibilityJobはplanesを一切読まない（FailOpen || Planes.Length==0参照）
                 // ため、使わない入力を検証してもバックエンドを守れません。Picking/SelectionOutline
                 // や、Radial有効なCamera（fail-open）でUnityが退化した錐台（例:
                 // near/far比がfloat32のMatrix4x4.Perspectiveで表現できずFar平面法線がゼロベクトルに
@@ -129,9 +182,18 @@ namespace Omni.BatchRendering
                     *outputCommands = default;
                     return default;
                 }
-                CountOutput(context.cullingPlanes, failOpen, perInstanceCommands,
-                    reflectionStaticMask, context.cullingLayerMask,
-                    out int visibleCount, out int commandCount);
+                int visibleCount;
+                int commandCount;
+                byte* visibilityMask;
+                using (s_CullCountMarker.Auto())
+                {
+                    // 可視判定はこのview requestで1回だけ行い、CountとFillで同じ結果を共有します。
+                    visibilityMask = ComputeVisibilityMask(
+                        context.cullingPlanes, failOpen, reflectionStaticMask);
+                    CountOutput(visibilityMask, perInstanceCommands,
+                        context.cullingLayerMask,
+                        out visibleCount, out commandCount);
+                }
                 if (context.viewType == BatchCullingViewType.Camera)
                 {
                     EntityId cameraViewId = context.viewID.GetEntityId();
@@ -174,11 +236,16 @@ namespace Omni.BatchRendering
                     return default;
                 }
 
-                FillOutput(in context, failOpen, perInstanceCommands, reflectionStaticMask,
-                    in allocation,
-                    cameraBatchId,
-                    out int actualVisibleCount,
-                    out int actualCommandCount);
+                int actualVisibleCount;
+                int actualCommandCount;
+                using (s_CullFillMarker.Auto())
+                {
+                    FillOutput(in context, visibilityMask, perInstanceCommands,
+                        in allocation,
+                        cameraBatchId,
+                        out actualVisibleCount,
+                        out actualCommandCount);
+                }
                 *outputCommands = new BatchCullingOutputDrawCommands
                 {
                     drawCommands = allocation.DrawCommands,
@@ -244,11 +311,24 @@ namespace Omni.BatchRendering
             return viewType != BatchCullingViewType.Camera;
         }
 
+        /// <summary>計測専用の上書きを、通常規則で決めたfail-openへ適用します。</summary>
+        internal static bool ApplyCullingDiagnosticMode(
+            RadialSceneCullingDiagnosticMode mode,
+            BatchCullingViewType viewType,
+            bool failOpen)
+        {
+            return mode switch
+            {
+                RadialSceneCullingDiagnosticMode.ForceFailOpen => true,
+                RadialSceneCullingDiagnosticMode.ForcePlaneCulling
+                    when viewType == BatchCullingViewType.Camera => false,
+                _ => failOpen,
+            };
+        }
+
         private void CountOutput(
-            NativeArray<Plane> planes,
-            bool failOpen,
+            byte* visibilityMask,
             bool forcePerInstance,
-            bool[] reflectionStaticMask,
             uint cullingLayerMask,
             out int visibleCount,
             out int commandCount)
@@ -260,10 +340,10 @@ namespace Omni.BatchRendering
                 SceneBatchData batch = m_Batches[batchIndex];
                 if (IsLayerExcluded(batch.Layer, cullingLayerMask)) continue;
                 int batchVisible = 0;
+                byte* batchMask = visibilityMask + batch.InstanceStart;
                 for (int offset = 0; offset < batch.InstanceCount; offset++)
                 {
-                    int resident = m_BatchInstanceIds[batch.InstanceStart + offset];
-                    if (IsVisible(resident, planes, failOpen, reflectionStaticMask)) batchVisible++;
+                    batchVisible += batchMask[offset];
                 }
 
                 if (batchVisible == 0) continue;
@@ -276,9 +356,8 @@ namespace Omni.BatchRendering
 
         private void FillOutput(
             in BatchCullingContext context,
-            bool failOpen,
+            byte* visibilityMask,
             bool forcePerInstance,
-            bool[] reflectionStaticMask,
             in OutputAllocation allocation,
             BatchID cameraBatchId,
             out int visibleCount,
@@ -287,6 +366,7 @@ namespace Omni.BatchRendering
             visibleCount = 0;
             commandCount = 0;
             ushort splitMask = GetVisibleSplitMask(in context);
+            int* batchInstanceIds = (int*)m_BatchInstanceIds.GetUnsafeReadOnlyPtr();
             for (int batchIndex = 0; batchIndex < m_Batches.Length; batchIndex++)
             {
                 SceneBatchData batch = m_Batches[batchIndex];
@@ -295,8 +375,9 @@ namespace Omni.BatchRendering
                 int opaqueVisibleStart = visibleCount;
                 for (int offset = 0; offset < batch.InstanceCount; offset++)
                 {
-                    int resident = m_BatchInstanceIds[batch.InstanceStart + offset];
-                    if (!IsVisible(resident, context.cullingPlanes, failOpen, reflectionStaticMask)) continue;
+                    int maskIndex = batch.InstanceStart + offset;
+                    if (visibilityMask[maskIndex] == 0) continue;
+                    int resident = batchInstanceIds[maskIndex];
                     allocation.VisibleInstances[visibleCount++] = resident;
                     if (!oneCommandPerInstance) continue;
 
@@ -511,21 +592,25 @@ namespace Omni.BatchRendering
         private bool ValidateResidentData(out string reason, out int invalidResident)
         {
             invalidResident = -1;
-            for (int resident = 1; resident < m_Instances.Length; resident++)
+            EnsureCullingScratch();
+            // 毎view requestで全residentを検証する契約は保ち、走査だけをBurstへ移します。
+            new FindInvalidResidentJob
+            {
+                Instances = m_Instances,
+                Result = m_CullInvalidResident,
+            }.Run();
+            int resident = m_CullInvalidResident[0];
+            if (resident > 0)
             {
                 SceneInstanceData instance = m_Instances[resident];
-                if (instance.Enabled == 0) continue;
-                if (!IsFiniteBoundsForTests(instance.Center, instance.Extents))
-                {
-                    invalidResident = resident;
-                    string rendererName = resident < m_RendererByResident.Length &&
-                        m_RendererByResident[resident] != null
-                            ? m_RendererByResident[resident].name
-                            : "(unknown)";
-                    reason = $"Resident {resident} ('{rendererName}') has a non-finite bounds " +
-                        $"(center={instance.Center}, extents={instance.Extents}).";
-                    return false;
-                }
+                invalidResident = resident;
+                string rendererName = resident < m_RendererByResident.Length &&
+                    m_RendererByResident[resident] != null
+                        ? m_RendererByResident[resident].name
+                        : "(unknown)";
+                reason = $"Resident {resident} ('{rendererName}') has a non-finite bounds " +
+                    $"(center={instance.Center}, extents={instance.Extents}).";
+                return false;
             }
 
             reason = null;
@@ -534,7 +619,7 @@ namespace Omni.BatchRendering
 
         /// <summary>
         /// Unityから渡されたculling planesが有限かを検証します。<b>呼び出し側はfailOpenの
-        /// ときにこれを呼んではいけません</b>——<see cref="IsVisible"/>はfailOpen中planesを
+        /// ときにこれを呼んではいけません</b>——<see cref="ComputeVisibilityJob"/>はfailOpen中planesを
         /// 一切読まないため、検証しても実際には使われない値を理由にバックエンドを止めるだけです。
         /// 失敗はこの1回のview requestの不正であり、常駐データの破損ではありません
         /// （<see cref="EnterFatalFault"/>を呼ばないでください）。
@@ -585,30 +670,121 @@ namespace Omni.BatchRendering
         private static bool IsFiniteVector(Vector3 value) => IsFinite(value.x) && IsFinite(value.y) && IsFinite(value.z);
         private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
-        private bool IsVisible(
-            int resident,
+        private NativeArray<byte> m_CullVisibilityMask;
+        private NativeArray<int> m_CullInvalidResident;
+
+        private void EnsureCullingScratch()
+        {
+            if (!m_CullInvalidResident.IsCreated)
+                m_CullInvalidResident = NewArray<int>(1);
+            int length = m_BatchInstanceIds.IsCreated ? m_BatchInstanceIds.Length : 0;
+            if (!m_CullVisibilityMask.IsCreated || m_CullVisibilityMask.Length < length)
+            {
+                DisposeArray(ref m_CullVisibilityMask);
+                m_CullVisibilityMask = NewArray<byte>(Math.Max(1, length));
+            }
+        }
+
+        private void DisposeCullingScratch()
+        {
+            DisposeArray(ref m_CullVisibilityMask);
+            DisposeArray(ref m_CullInvalidResident);
+        }
+
+        /// <summary>
+        /// m_BatchInstanceIdsの並びで、各instanceを描くかどうか（1/0）を求めます。
+        /// 判定はEnabled、fail-open、Unity plane、Reflection焼成用のstatic集合です。
+        /// </summary>
+        private byte* ComputeVisibilityMask(
             NativeArray<Plane> planes,
             bool failOpen,
             bool[] reflectionStaticMask)
         {
-            SceneInstanceData instance = m_Instances[resident];
-            if (instance.Enabled == 0) return false;
-            if (reflectionStaticMask != null &&
-                (resident >= reflectionStaticMask.Length || !reflectionStaticMask[resident]))
-                return false;
-            if (failOpen || planes.Length == 0) return true;
-            Vector3 center = instance.Center;
-            Vector3 extents = instance.Extents;
-            for (int planeIndex = 0; planeIndex < planes.Length; planeIndex++)
+            EnsureCullingScratch();
+            int length = m_BatchInstanceIds.Length;
+            new ComputeVisibilityJob
             {
-                Plane plane = planes[planeIndex];
-                Vector3 normal = plane.normal;
-                float radius = Mathf.Abs(normal.x) * extents.x +
-                    Mathf.Abs(normal.y) * extents.y + Mathf.Abs(normal.z) * extents.z;
-                if (Vector3.Dot(normal, center) + plane.distance + radius < 0f) return false;
+                Instances = m_Instances,
+                BatchInstanceIds = m_BatchInstanceIds,
+                Planes = planes,
+                FailOpen = failOpen,
+                Mask = m_CullVisibilityMask,
+            }.Run();
+            byte* mask = (byte*)m_CullVisibilityMask.GetUnsafePtr();
+            if (reflectionStaticMask != null)
+            {
+                // Reflection Probe焼成中だけの稀な経路なので、managed配列のまま絞ります。
+                int* ids = (int*)m_BatchInstanceIds.GetUnsafeReadOnlyPtr();
+                for (int index = 0; index < length; index++)
+                {
+                    int resident = ids[index];
+                    if (resident >= reflectionStaticMask.Length || !reflectionStaticMask[resident])
+                        mask[index] = 0;
+                }
             }
 
-            return true;
+            return mask;
+        }
+
+        [BurstCompile]
+        private struct FindInvalidResidentJob : IJob
+        {
+            [ReadOnly] public NativeArray<SceneInstanceData> Instances;
+            public NativeArray<int> Result;
+
+            public void Execute()
+            {
+                Result[0] = -1;
+                for (int resident = 1; resident < Instances.Length; resident++)
+                {
+                    SceneInstanceData instance = Instances[resident];
+                    if (instance.Enabled == 0) continue;
+                    if (!IsFiniteBoundsForTests(instance.Center, instance.Extents))
+                    {
+                        Result[0] = resident;
+                        return;
+                    }
+                }
+            }
+        }
+
+        [BurstCompile]
+        private struct ComputeVisibilityJob : IJob
+        {
+            [ReadOnly] public NativeArray<SceneInstanceData> Instances;
+            [ReadOnly] public NativeArray<int> BatchInstanceIds;
+            [ReadOnly] public NativeArray<Plane> Planes;
+            public bool FailOpen;
+            [WriteOnly] public NativeArray<byte> Mask;
+
+            public void Execute()
+            {
+                bool testPlanes = !FailOpen && Planes.Length != 0;
+                for (int index = 0; index < BatchInstanceIds.Length; index++)
+                {
+                    SceneInstanceData instance = Instances[BatchInstanceIds[index]];
+                    bool visible = instance.Enabled != 0;
+                    if (visible && testPlanes)
+                    {
+                        Vector3 center = instance.Center;
+                        Vector3 extents = instance.Extents;
+                        for (int planeIndex = 0; planeIndex < Planes.Length; planeIndex++)
+                        {
+                            Plane plane = Planes[planeIndex];
+                            Vector3 normal = plane.normal;
+                            float radius = Mathf.Abs(normal.x) * extents.x +
+                                Mathf.Abs(normal.y) * extents.y + Mathf.Abs(normal.z) * extents.z;
+                            if (Vector3.Dot(normal, center) + plane.distance + radius < 0f)
+                            {
+                                visible = false;
+                                break;
+                            }
+                        }
+                    }
+
+                    Mask[index] = visible ? (byte)1 : (byte)0;
+                }
+            }
         }
 
 #if UNITY_EDITOR

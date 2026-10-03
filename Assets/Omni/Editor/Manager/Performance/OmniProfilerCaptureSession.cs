@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text;
@@ -426,6 +427,12 @@ namespace Omni.Editor.Performance
         private static string s_LastStatusPhase;
         private static string s_TerminalPhaseOverride;
         private static bool s_StatusWriteWarningLogged;
+        // GPU Profilerは GardenScene の D3D12 で Editor を落とすことがあるため、CPU-only採取でも
+        // GPU全体の時間だけは FrameTimingManager から集めます（warmup後のフレームだけ）。
+        private static readonly List<double> s_FrameTimingGpuMs = new();
+        private static readonly List<double> s_FrameTimingCpuMs = new();
+        private static readonly FrameTiming[] s_FrameTimingBuffer = new FrameTiming[1];
+        private static ulong s_LastFrameTimingStart;
 
         /// <summary>
         /// EditModeテストが実プロジェクトのstatusを上書きしないための出力先差替えです。
@@ -527,6 +534,9 @@ namespace Omni.Editor.Performance
             s_LastStatusPhase = null;
             s_TerminalPhaseOverride = null;
             s_StatusWriteWarningLogged = false;
+            s_FrameTimingGpuMs.Clear();
+            s_FrameTimingCpuMs.Clear();
+            s_LastFrameTimingStart = 0UL;
             s_Active = true;
             s_Deadline = startTime + CaptureTimeoutSeconds;
 
@@ -771,6 +781,11 @@ namespace Omni.Editor.Performance
                     ProfilerDriver.firstFrameIndex,
                     ProfilerDriver.lastFrameIndex,
                     now);
+                if (s_FramePump.CapturedFrameCount > s_WarmupFrameCount)
+                {
+                    SampleFrameTiming();
+                }
+
                 if (s_FramePump.IsComplete)
                 {
                     TrySaveCompletedCapture(ProfilerDriver.SaveProfile);
@@ -842,7 +857,54 @@ namespace Omni.Editor.Performance
 
             Finish(
                 true,
-                $"Profiler capture saved: {outputPath}; frames={s_FramePump.CapturedFrameCount}");
+                $"Profiler capture saved: {outputPath}; frames={s_FramePump.CapturedFrameCount}" +
+                FormatFrameTimingSummary());
+        }
+
+        /// <summary>直近に完了したフレームのGPU/CPU時間を、同じフレームを二重に数えずに記録します。</summary>
+        private static void SampleFrameTiming()
+        {
+            FrameTimingManager.CaptureFrameTimings();
+            if (FrameTimingManager.GetLatestTimings(1, s_FrameTimingBuffer) != 1)
+            {
+                return;
+            }
+
+            FrameTiming timing = s_FrameTimingBuffer[0];
+            if (timing.frameStartTimestamp == s_LastFrameTimingStart)
+            {
+                return;
+            }
+
+            s_LastFrameTimingStart = timing.frameStartTimestamp;
+            if (timing.gpuFrameTime > 0.0 && double.IsFinite(timing.gpuFrameTime))
+            {
+                s_FrameTimingGpuMs.Add(timing.gpuFrameTime);
+            }
+
+            if (timing.cpuFrameTime > 0.0 && double.IsFinite(timing.cpuFrameTime))
+            {
+                s_FrameTimingCpuMs.Add(timing.cpuFrameTime);
+            }
+        }
+
+        private static string FormatFrameTimingSummary()
+        {
+            return FormattableString.Invariant(
+                $"; frameTimingGpuSamples={s_FrameTimingGpuMs.Count}; gpuFrameMedianMs={Percentile(s_FrameTimingGpuMs, 0.5):F2}; gpuFrameP95Ms={Percentile(s_FrameTimingGpuMs, 0.95):F2}; frameTimingCpuSamples={s_FrameTimingCpuMs.Count}; cpuFrameMedianMs={Percentile(s_FrameTimingCpuMs, 0.5):F2}");
+        }
+
+        private static double Percentile(List<double> values, double percentile)
+        {
+            if (values.Count == 0)
+            {
+                return double.NaN;
+            }
+
+            var sorted = new List<double>(values);
+            sorted.Sort();
+            int index = (int)Math.Ceiling(percentile * sorted.Count) - 1;
+            return sorted[Math.Clamp(index, 0, sorted.Count - 1)];
         }
 
         private static void RequestTargetSceneViewFrame()

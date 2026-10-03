@@ -19,6 +19,7 @@ Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限
 | Radial Shader 生成 | [RadialGenerator.md](RadialGenerator.md) |
 | Shader variant の設計原則と検査 | [ShaderVariantPolicy.md](ShaderVariantPolicy.md) |
 | Standard/Radial 比較表示 | [RadialComparisonDisplay.md](RadialComparisonDisplay.md) |
+| Radial 観察カメラ（Game/Player で変形後の世界を俯瞰） | [RadialObserverCamera.md](RadialObserverCamera.md) |
 | 描画キャッシュと BRG の所有権 | [Plans/OmniRenderCacheCoherencyArchitecture.md](Plans/OmniRenderCacheCoherencyArchitecture.md) |
 | Earth to Moon デモの仕様と検証 | [Plans/EarthToMoonQualityGate.md](Plans/EarthToMoonQualityGate.md) |
 | Earth to Moon デモの設計 | [Plans/EarthToMoonDesign.md](Plans/EarthToMoonDesign.md) |

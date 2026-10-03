@@ -527,7 +527,7 @@ namespace Omni.Editor.SceneViewNavigation
         private static Omni.Logical.Scalar ResolveSpeedReferenceDistance(
             SceneView sceneView, OmniViewState viewState, double referenceIntervalSeconds)
         {
-            if (OmniApproachDriver.TryResolveNavigationTarget(
+            if (OmniSelectionTargetCache.TryGet(
                     Selection.activeGameObject, out OmniNavigationTarget target) &&
                 Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
                     sceneView, out Omni.Logical.Position3 eye) &&
@@ -542,12 +542,14 @@ namespace Omni.Editor.SceneViewNavigation
                 Omni.Logical.Scalar.TryScaleByPowerOfTwo(
                     doubledSurfaceDistance, -1,
                     out Omni.Logical.Scalar surfaceDistance) &&
-                surfaceDistance > Omni.Logical.Scalar.Zero)
+                surfaceDistance > Omni.Logical.Scalar.Zero &&
+                !OmniNavigationMath.IsSurfaceDistanceNegligibleForDiameter(
+                    in surfaceDistance, in target.Diameter))
             {
                 return surfaceDistance;
             }
 
-            // 選択が無い（または目が選択対象の内側）ときは、表示しているオブジェクト群の最寄りの表面距離から決めます。
+            // 選択が無い、目が選択対象の内側、または大きな外接球の表面に張り付いているときは、表示しているオブジェクト群の最寄りの表面距離から決めます。
             if (TryResolveVisibleReferenceDistance(
                     sceneView, viewState, referenceIntervalSeconds,
                     out Omni.Logical.Scalar visibleDistance))

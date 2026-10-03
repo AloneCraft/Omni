@@ -2388,7 +2388,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.SolarSystem.Runtime::Omni.SolarSystem.SolarSystemMusic
   m_Director: {fileID: 1343781258}
-  m_Clip: {fileID: 8300000, guid: cf63f85612b04d54c92c07ad05ed86cb, type: 3}
+  m_Clip: {fileID: 8300000, guid: 9b848fb736cdb824ca00902e47aab12d, type: 3}
   m_Volume: 0.35
 --- !u!82 &941223198
 AudioSource:

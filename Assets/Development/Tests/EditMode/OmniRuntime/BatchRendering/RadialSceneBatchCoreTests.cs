@@ -585,6 +585,30 @@ namespace Omni.BatchRendering.Tests
                 Is.EqualTo(expectedFailOpen));
         }
 
+        /// <summary>計測用の上書きは既定値で通常規則を一切変えず、上書き時だけ指定どおりに働きます。</summary>
+        [TestCase(BatchCullingViewType.Camera)]
+        [TestCase(BatchCullingViewType.Light)]
+        [TestCase(BatchCullingViewType.Picking)]
+        [TestCase(BatchCullingViewType.SelectionOutline)]
+        public void CullingDiagnosticMode_Defaultは通常規則を保つ(BatchCullingViewType viewType)
+        {
+            foreach (bool failOpen in new[] { false, true })
+            {
+                Assert.That(
+                    RadialSceneBatchBackend.ApplyCullingDiagnosticMode(
+                        RadialSceneCullingDiagnosticMode.Default, viewType, failOpen),
+                    Is.EqualTo(failOpen));
+                Assert.That(
+                    RadialSceneBatchBackend.ApplyCullingDiagnosticMode(
+                        RadialSceneCullingDiagnosticMode.ForceFailOpen, viewType, failOpen),
+                    Is.True);
+                Assert.That(
+                    RadialSceneBatchBackend.ApplyCullingDiagnosticMode(
+                        RadialSceneCullingDiagnosticMode.ForcePlaneCulling, viewType, failOpen),
+                    Is.EqualTo(viewType == BatchCullingViewType.Camera ? false : failOpen));
+            }
+        }
+
         [Test]
         public void GlobalCullingProxyBoundsはCamera近傍の有限範囲を使う()
         {

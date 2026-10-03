@@ -233,9 +233,13 @@ public class SceneTransitionManager : MonoBehaviour
             RenderSettings.customReflectionTexture = sceneToRender.reflection;
         }
 
-        if (!isMainCamera && camera.cameraType == CameraType.Game)
+        // 画面用カメラだけがOffsetCameraを持ちます。Observerなど、他の仕組みが作る
+        // MainCamera以外のGameカメラでは何もしません（nullを参照して例外を出すと、
+        // URPのカメラ描画ごと中断されGame Viewが"No cameras rendering"になります）。
+        if (!isMainCamera && camera.cameraType == CameraType.Game &&
+            camera.TryGetComponent(out OffsetCamera offsetCamera))
         {
-            camera.GetComponent<OffsetCamera>().UpdateWithOffset();
+            offsetCamera.UpdateWithOffset();
         }
     }
 

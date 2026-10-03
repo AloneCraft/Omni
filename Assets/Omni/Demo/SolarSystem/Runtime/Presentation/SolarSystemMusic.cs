@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Omni.SolarSystem{
     /// <summary>
-    /// SolarSystem の BGM（EarthToMoon の LunarScore.wav をループ再生）。M キーまたは HUD の「音楽」でミュート、起動引数・URL クエリ solar-music=0 で無効にします。
+    /// SolarSystem の BGM（claimed_by_the_void_loop.mp3 をループ再生）。M キーまたは HUD の「音楽」でミュート、起動引数・URL クエリ solar-music=0 で無効にします。
     /// ブラウザの自動再生制限のため、最初の入力（キー・マウス）があるまで鳴らしません。
     /// </summary>
     [RequireComponent(typeof(AudioSource))]

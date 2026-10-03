@@ -236,7 +236,7 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>
-        /// 対数正投影プレビューと同じ頂点ワープ・深度で全画面IDマスクを描きます。
+        /// 対数正投影プレビューと同じ頂点ワープ・深度で、対象単体の全画面IDマスクを描きます。
         /// ポインター判定とは異なりCPU readbackを行いません。
         /// </summary>
         internal static bool TryRenderHoverMask(
@@ -309,7 +309,8 @@ namespace Omni.Editor.SceneViewNavigation
                 for (int i = 0; i < count; i++)
                 {
                     MeshRenderer renderer = Candidates[i];
-                    if (renderer == null ||
+                    // 輪郭は対象単体の外形だけにするため、遮蔽する他の物体は描きません。
+                    if (renderer == null || renderer.gameObject != targetObject ||
                         !renderer.TryGetComponent(out MeshFilter filter) ||
                         filter.sharedMesh == null ||
                         !Omni.Logical.RenderPose.TryResolve(

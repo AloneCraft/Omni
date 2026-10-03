@@ -1923,6 +1923,48 @@ namespace Omni.Editor.Manager.Tests
                 "内側では速度が0にならないよう、直径の一定割合を距離とする");
         }
 
+        /// <summary>
+        /// 広い地形の上に立つと、地形の外接球は常に目を含みます。その内側の候補（直径の1%）より、
+        /// 外側に見えている候補を優先します（Oasisの飛行が0.7m/sまで落ちた不具合の回帰）。
+        /// </summary>
+        [Test]
+        public void VisibleReferenceDistancePrefersOutsideCandidatesOverTheEnclosingEnvelope()
+        {
+            var candidates = new List<OmniNavigationTarget>
+            {
+                TargetAt(0d, 0d, 0d, 1000d),      // 目はこの球の内側（直径の1% = 10m）
+                TargetAt(0d, 0d, 400d, 20d),      // 前方の外側の候補（表面距離 390m）
+            };
+            var scratch = new List<OmniNavigationTarget>();
+
+            Assert.That(
+                OmniNavigationMath.TryResolveVisibleReferenceDistance(
+                    candidates, Omni.Logical.Position3.Zero, Vector3.forward,
+                    HalfDiagonal(), out Omni.Logical.Scalar distance),
+                Is.True);
+            Assert.That(ToDouble(distance), Is.EqualTo(390d).Within(0.01d));
+
+            Assert.That(
+                OmniNavigationMath.TryResolveVisibleReferenceDistancePruned(
+                    candidates, ApproximateOf(candidates), Omni.Logical.Position3.Zero,
+                    Vector3.forward, HalfDiagonal(), scratch, out Omni.Logical.Scalar pruned),
+                Is.True);
+            Assert.That(pruned.Equals(distance), Is.True);
+
+            // 外側に見えている候補が無ければ（後方だけ）、内側の候補を使います。
+            var behind = new List<OmniNavigationTarget>
+            {
+                TargetAt(0d, 0d, 0d, 1000d),
+                TargetAt(0d, 0d, -400d, 20d),
+            };
+            Assert.That(
+                OmniNavigationMath.TryResolveVisibleReferenceDistance(
+                    behind, Omni.Logical.Position3.Zero, Vector3.forward,
+                    HalfDiagonal(), out Omni.Logical.Scalar fromInside),
+                Is.True);
+            Assert.That(ToDouble(fromInside), Is.EqualTo(10d).Within(0.01d));
+        }
+
         [Test]
         public void VisibleReferenceDistanceWithoutCandidatesFails()
         {
@@ -2110,6 +2152,27 @@ namespace Omni.Editor.Manager.Tests
                 OmniNavigationMath.ApplyUnselectedFlightSpeed(
                     in Omni.Logical.Scalar.Zero, nothingSelected: true).IsZero,
                 Is.True);
+        }
+
+        /// <summary>
+        /// 大きな外接球の表面に張り付いているときだけ、選択対象の表面距離を基準にしません
+        /// （地形を選ぶと速度が0.7m/sまで落ちた不具合の回帰）。小さな対象への接近は従来どおりです。
+        /// </summary>
+        [Test]
+        public void SurfaceDistanceIsNegligibleOnlyWhenTinyComparedWithTheDiameter()
+        {
+            Assert.That(Omni.Logical.Scalar.TryFromDouble(1041.3d, out Omni.Logical.Scalar terrain), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromDouble(3.75d, out Omni.Logical.Scalar nearTerrain), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromDouble(50.0d, out Omni.Logical.Scalar farTerrain), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromDouble(19.3d, out Omni.Logical.Scalar tent), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromDouble(5.0d, out Omni.Logical.Scalar nearTent), Is.True);
+
+            Assert.That(
+                OmniNavigationMath.IsSurfaceDistanceNegligibleForDiameter(in nearTerrain, in terrain), Is.True);
+            Assert.That(
+                OmniNavigationMath.IsSurfaceDistanceNegligibleForDiameter(in farTerrain, in terrain), Is.False);
+            Assert.That(
+                OmniNavigationMath.IsSurfaceDistanceNegligibleForDiameter(in nearTent, in tent), Is.False);
         }
 
         /// <summary>自由飛行速度の解決は、選択が無いときだけ選択ありの4倍を返します。</summary>

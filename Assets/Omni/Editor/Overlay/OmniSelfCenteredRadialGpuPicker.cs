@@ -196,6 +196,14 @@ namespace Omni.Editor.Overlay
             // Readbackへ現在のフレームの画素が入っているかです。輪郭の合成にはGPUのマスクだけを使い、
             // 画素の読み戻し（GPU待ち）はポインター判定が要求したときだけ行います。
             public bool PixelsValid;
+
+            // ホバー輪郭用の、対象単体だけを描いたIDマスクです。遮蔽する他の物体を描かないため、
+            // 輪郭は対象の外形だけになります。全画面IDフレームとは独立に再利用します。
+            public RenderTexture OutlineTarget;
+            public GameObject OutlineObject;
+            public HoverFrameKey OutlineKey;
+            public OmniRenderCacheStamp OutlineStamp;
+            public bool OutlineValid;
         }
 
         private static readonly Dictionary<EntityId, PickerResources> s_Resources = new();
@@ -619,7 +627,7 @@ namespace Omni.Editor.Overlay
                 if (s_DrawEntries.Count > 0)
                 {
                     RenderHoverFrame(
-                        resources, camera, in snapshot, radial);
+                        resources, resources.Target, camera, in snapshot, radial);
                     if (needPixels)
                     {
                         resources.PixelsValid = TryReadHoverFramePixels(resources, camera);
@@ -684,17 +692,22 @@ namespace Omni.Editor.Overlay
             }
         }
 
-        /// <summary>候補ごとのIDをGPUへ描きます。ID番号は<see cref="BuildDrawEntries"/>の受理順です。</summary>
+        /// <summary>
+        /// 候補ごとのIDをGPUへ描きます。ID番号は<see cref="BuildDrawEntries"/>の受理順です。
+        /// <paramref name="fixedId"/>が正なら全候補を同じIDで描きます（輪郭用の対象単体マスク）。
+        /// </summary>
         private static void RenderHoverFrame(
             HoverMaskResources resources,
+            RenderTexture renderTarget,
             Camera camera,
             in Omni.Rendering.Radial.ViewSnapshot snapshot,
-            bool radial)
+            bool radial,
+            int fixedId = 0)
         {
             CommandBuffer command = resources.Command;
             MaterialPropertyBlock block = resources.Block;
             command.Clear();
-            command.SetRenderTarget(resources.Target);
+            command.SetRenderTarget(renderTarget);
             ResolveDepthConventionForTesting(
                 SystemInfo.usesReversedZBuffer,
                 out CompareFunction depthTest,
@@ -722,7 +735,7 @@ namespace Omni.Editor.Overlay
             {
                 DrawEntry entry = s_DrawEntries[entryIndex];
                 Renderer renderer = entry.Renderer;
-                int objectIndex = entryIndex + 1;
+                int objectIndex = fixedId > 0 ? fixedId : entryIndex + 1;
                 block.Clear();
                 block.SetMatrix("_OmniPickerProjection", gpuProjection);
                 block.SetMatrix("_OmniPickerViewProjection", gpuViewProjection);
@@ -828,9 +841,16 @@ namespace Omni.Editor.Overlay
                 PickStatus.Miss, null, PickFailureStage.None, candidateCount, 0, 0);
         }
 
+        /// <summary>診断用に、輪郭用の対象単体マスクを描き直した累計回数を返します。</summary>
+        internal static int OutlineMaskBuildCount { get; private set; }
+
+        /// <summary>対象単体だけを描いた輪郭用マスクのID番号です。判定用フレームのIDとは無関係です。</summary>
+        private const int OutlineMaskId = 1;
+
         /// <summary>
-        /// ホバー輪郭用に、全画面IDフレームのマスクと対象のID色を返します。
-        /// Pointer Pickingと同じフレームを共有するため、対象が変わっても描き直しません。
+        /// ホバー輪郭用に、<paramref name="target"/>のRendererだけを描いたIDマスクと対象のID色を返します。
+        /// 手前の物体による遮蔽を描かないため、輪郭は対象の外形だけになります。
+        /// 判定用の全画面IDフレームとは独立で、対象・視点・Sceneが変わらない間は再利用します。
         /// </summary>
         internal static bool TryRenderHoverMask(
             SceneView sceneView,
@@ -842,18 +862,83 @@ namespace Omni.Editor.Overlay
         {
             mask = null;
             targetId = Color.clear;
-            if (target == null ||
-                !EnsureHoverFrame(
-                    sceneView, in context, radial, needPixels: false,
-                    out HoverMaskResources frame, out _) ||
-                !frame.IndexOf.TryGetValue(target, out int targetIndex) ||
-                targetIndex <= 0)
+            Camera camera = sceneView == null ? null : sceneView.camera;
+            if (target == null || camera == null ||
+                camera.pixelWidth <= 0 || camera.pixelHeight <= 0)
             {
                 return false;
             }
 
-            mask = frame.Target;
-            targetId = EncodeSelectionId(targetIndex);
+            Omni.Rendering.Radial.ViewSnapshot snapshot = default;
+            ProjectionContract projectionContract = radial
+                ? ProjectionContract.Radial
+                : ProjectionContract.Unity;
+            if (radial)
+            {
+                if (!TryPrepare(sceneView, out snapshot, out _))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                RadialGlobalRenderSystem.EnsureTargetsCollected();
+            }
+
+            if (!EnsureHoverMaskResources(
+                    sceneView.GetEntityId(), camera.pixelWidth, camera.pixelHeight,
+                    out HoverMaskResources resources))
+            {
+                return false;
+            }
+
+            HoverFrameKey key = HoverFrameKey.Capture(
+                camera, projectionContract, in snapshot, in context);
+            if (!(resources.OutlineValid && resources.OutlineObject == target &&
+                  resources.OutlineKey.Equals(key) &&
+                  OmniRenderCacheCoherency.IsCurrent(
+                      in resources.OutlineStamp, HoverFrameDependencies)))
+            {
+                resources.OutlineValid = false;
+                using var marker = OmniSceneViewPerformanceDiagnostics.HoverMaskRender.Auto();
+                OmniRenderCacheStamp stamp = OmniRenderCacheCoherency.Capture();
+                RenderTexture previous = RenderTexture.active;
+                try
+                {
+                    BuildDrawEntries(
+                        target.GetComponents<Renderer>(),
+                        camera,
+                        in context,
+                        in snapshot,
+                        projectionContract,
+                        excluded: null,
+                        objectsById: null);
+                    if (s_DrawEntries.Count == 0)
+                    {
+                        return false;
+                    }
+
+                    RenderHoverFrame(
+                        resources, resources.OutlineTarget, camera, in snapshot, radial,
+                        fixedId: OutlineMaskId);
+                    resources.OutlineObject = target;
+                    resources.OutlineKey = key;
+                    resources.OutlineStamp = stamp;
+                    resources.OutlineValid = true;
+                    OutlineMaskBuildCount++;
+                }
+                catch
+                {
+                    return false;
+                }
+                finally
+                {
+                    RenderTexture.active = previous;
+                }
+            }
+
+            mask = resources.OutlineTarget;
+            targetId = EncodeSelectionId(OutlineMaskId);
             return mask != null && mask.IsCreated();
         }
 
@@ -1870,7 +1955,8 @@ namespace Omni.Editor.Overlay
             if (s_HoverMaskResources.TryGetValue(viewId, out HoverMaskResources existing) &&
                 existing.Target != null && existing.Command != null && existing.Block != null &&
                 existing.Width == width && existing.Height == height &&
-                existing.Target.IsCreated())
+                existing.Target.IsCreated() &&
+                existing.OutlineTarget != null && existing.OutlineTarget.IsCreated())
             {
                 resources = existing;
                 return true;
@@ -1904,6 +1990,19 @@ namespace Omni.Editor.Overlay
                     antiAliasing = 1,
                 };
                 resources.Target.Create();
+                resources.OutlineTarget = new RenderTexture(
+                    width,
+                    height,
+                    24,
+                    RenderTextureFormat.ARGB32,
+                    RenderTextureReadWrite.Linear)
+                {
+                    name = "Omni Hover Outline Mask",
+                    hideFlags = HideFlags.HideAndDontSave,
+                    filterMode = FilterMode.Point,
+                    antiAliasing = 1,
+                };
+                resources.OutlineTarget.Create();
                 resources.Readback = new Texture2D(
                     width, height, TextureFormat.RGBA32, false, true)
                 {
@@ -2038,8 +2137,17 @@ namespace Omni.Editor.Overlay
                 UnityEngine.Object.DestroyImmediate(resources.Target);
             }
 
+            if (resources.OutlineTarget != null)
+            {
+                resources.OutlineTarget.Release();
+                UnityEngine.Object.DestroyImmediate(resources.OutlineTarget);
+                resources.OutlineTarget = null;
+            }
+
             resources.FrameValid = false;
             resources.PixelsValid = false;
+            resources.OutlineValid = false;
+            resources.OutlineObject = null;
             resources.Objects.Clear();
             resources.IndexOf.Clear();
         }

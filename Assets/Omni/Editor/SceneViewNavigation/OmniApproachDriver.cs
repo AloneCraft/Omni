@@ -895,6 +895,28 @@ namespace Omni.Editor.SceneViewNavigation
         /// <summary>
         /// GameObjectを使う既存の診断・テスト向け互換境界です。
         /// </summary>
+        /// <summary>
+        /// 毎フレーム呼ばれる距離表示向けに、GameObject選択を<see cref="OmniSelectionTargetCache"/>経由で解決します。
+        /// それ以外の選択（Entityなど）は従来の解決へ回します。
+        /// </summary>
+        internal static bool TryResolveApproachFocusCached(
+            SceneView sceneView,
+            UnityEngine.Object selected,
+            out Omni.Logical.Position3 focus,
+            out Omni.Logical.Scalar radius)
+        {
+            GameObject gameObject = selected as GameObject;
+            if (gameObject != null &&
+                OmniSelectionTargetCache.TryGet(gameObject, out OmniNavigationTarget target) &&
+                Omni.Logical.Scalar.TryScaleByPowerOfTwo(target.Diameter, -1, out radius))
+            {
+                focus = target.Position;
+                return true;
+            }
+
+            return TryResolveApproachFocus(sceneView, selected, out focus, out radius);
+        }
+
         internal static bool TryResolveApproachFocus(
             GameObject selected,
             out Omni.Logical.Position3 focus,

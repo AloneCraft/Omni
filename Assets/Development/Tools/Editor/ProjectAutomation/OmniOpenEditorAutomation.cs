@@ -1341,6 +1341,8 @@ public static class OmniOpenEditorAutomation
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests." +
                         "CullingView_LightはRadial変形をせず候補をFailOpenする",
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests." +
+                        "CullingDiagnosticMode_Defaultは通常規則を保つ",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests." +
                         "GlobalCullingProxyBoundsはCamera近傍の有限範囲を使う",
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests." +
                         "GlobalCullingProxyBoundsは非有限Camera位置を有限値へ倒す",
@@ -1428,6 +1430,10 @@ public static class OmniOpenEditorAutomation
                         "StableResidentCache_ProductDefaultStaysEnabledAndDiagnosticsRemainAutomatable",
                         "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
                         "EditorRefreshBoundary_DrainsBrgRequestWithoutExecuteAlwaysUpdate",
+                        "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
+                        "NormalizeMaterialSources_RegisteredRendererRuntimeCloneUsesBackendRule",
+                        "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
+                        "RuntimeMaterialCache_SyncPropertiesCopiesLaterSourceValues",
                     });
                 return;
             }
@@ -1800,6 +1806,14 @@ public static class OmniOpenEditorAutomation
                     scenePath = command.Substring(openSceneAdditivePrefix.Length);
                 }
                 WriteResponse(id, true, OpenSceneForVerification(scenePath, additive));
+                return;
+            }
+
+            const string cullingDiagnosticPrefix = "set-brg-culling-diagnostic:";
+            if (command.StartsWith(cullingDiagnosticPrefix, StringComparison.Ordinal))
+            {
+                WriteResponse(id, true, SetBrgCullingDiagnostic(
+                    command.Substring(cullingDiagnosticPrefix.Length).Trim()));
                 return;
             }
 
@@ -5058,6 +5072,32 @@ public static class OmniOpenEditorAutomation
                ", editorManifest=" + (manifest != null) +
                ", mode=" + RadialBatchRendererRegistry.Mode +
                ", failure=" + RadialSceneBatchRendererService.LastFailureReason;
+    }
+
+    /// <summary>
+    /// 計測専用のScene BRGカリング上書きを設定します（default / fail-open / plane）。
+    /// 比較計測が終わったら必ずdefaultへ戻します。
+    /// </summary>
+    private static string SetBrgCullingDiagnostic(string modeText)
+    {
+        string enumName = modeText switch
+        {
+            "default" => "Default",
+            "fail-open" => "ForceFailOpen",
+            "plane" => "ForcePlaneCulling",
+            _ => throw new ArgumentException(
+                "set-brg-culling-diagnostic requires default, fail-open, or plane.", nameof(modeText)),
+        };
+        Type backendType = typeof(RadialSceneBatchRendererService).Assembly.GetType(
+            "Omni.BatchRendering.RadialSceneBatchBackend", throwOnError: true);
+        Type modeType = typeof(RadialSceneBatchRendererService).Assembly.GetType(
+            "Omni.BatchRendering.RadialSceneCullingDiagnosticMode", throwOnError: true);
+        PropertyInfo property = backendType.GetProperty(
+            "CullingDiagnosticMode", BindingFlags.Static | BindingFlags.NonPublic) ??
+            throw new MissingMemberException(backendType.FullName, "CullingDiagnosticMode");
+        property.SetValue(null, Enum.Parse(modeType, enumName));
+        SceneView.RepaintAll();
+        return "BRG culling diagnostic mode=" + property.GetValue(null);
     }
 
     private static string ReportSceneBrgState()

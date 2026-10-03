@@ -1567,6 +1567,104 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>
+        /// WashiLightControllerのように明示登録RendererへPlay中に割り当てた照明ごとの複製は、
+        /// backendと同じ規則（検証済みsidecar shaderへ変換できるか）でPlay前検証を通します。
+        /// 登録されていない非永続Materialは従来どおり拒否します。
+        /// </summary>
+        [Test]
+        public void NormalizeMaterialSources_RegisteredRendererRuntimeCloneUsesBackendRule()
+        {
+            Material authoring = CreateInstancedMaterial("Universal Render Pipeline/Unlit", "WashiLight test");
+            Material sidecar = CreateInstancedMaterial("Universal Render Pipeline/Lit", "WashiLight test sidecar");
+            Material clone = CreateInstancedMaterial("Universal Render Pipeline/Unlit", "Light 1 WashiLight test");
+            var manifest = ScriptableObject.CreateInstance<RadialBrgMaterialManifest>();
+            manifest.ReplaceEntries(new List<RadialBrgMaterialManifestEntry>
+            {
+                CreateEntry(authoring, sidecar, "test-hash"),
+            });
+            var owner = new GameObject("WashiLight runtime clone test");
+            owner.AddComponent<MeshFilter>();
+            MeshRenderer renderer = owner.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = clone;
+            RadialBatchInstanceHandle handle = default;
+            try
+            {
+                handle = RadialBatchRendererRegistry.Register(renderer);
+                Assert.That(
+                    RadialSceneBrgEditorIntegration.TryNormalizeMaterialSourcesForTests(
+                        new HashSet<Material> { clone },
+                        manifest,
+                        out HashSet<Material> normalized,
+                        out string reason),
+                    Is.True,
+                    reason);
+                Assert.That(normalized, Is.Empty, "照明ごとの複製を正本として扱ってはいけません。");
+
+                RadialBatchRendererRegistry.Unregister(handle);
+                handle = default;
+                Assert.That(
+                    RadialSceneBrgEditorIntegration.TryNormalizeMaterialSourcesForTests(
+                        new HashSet<Material> { clone },
+                        manifest,
+                        out _,
+                        out string unregisteredReason),
+                    Is.False);
+                StringAssert.Contains("not a persistent asset", unregisteredReason);
+            }
+            finally
+            {
+                RadialBatchRendererRegistry.Unregister(handle);
+                Object.DestroyImmediate(owner);
+                Object.DestroyImmediate(manifest);
+            }
+        }
+
+        /// <summary>実行時Materialへ後から書いた値が、次の同期でBRG複製へ反映されます。</summary>
+        [Test]
+        public void RuntimeMaterialCache_SyncPropertiesCopiesLaterSourceValues()
+        {
+            Material authoring = CreateInstancedMaterial("Universal Render Pipeline/Unlit", "Sync test");
+            Material sidecar = CreateInstancedMaterial("Universal Render Pipeline/Lit", "Sync test sidecar");
+            Material runtime = CreateInstancedMaterial("Universal Render Pipeline/Unlit", "Sync test runtime");
+            var manifest = ScriptableObject.CreateInstance<RadialBrgMaterialManifest>();
+            manifest.ReplaceEntries(new List<RadialBrgMaterialManifestEntry>
+            {
+                CreateEntry(authoring, sidecar, "test-hash"),
+            });
+            var cache = new RadialBrgRuntimeMaterialCache();
+            try
+            {
+                runtime.SetColor("_BaseColor", Color.red);
+                Assert.That(cache.TryResolve(runtime, manifest, out Material copy), Is.True);
+                Assert.That(copy.shader, Is.SameAs(sidecar.shader));
+                Assert.That(copy.GetColor("_BaseColor"), Is.EqualTo(Color.red));
+
+                runtime.SetColor("_BaseColor", Color.green);
+                Assert.That(copy.GetColor("_BaseColor"), Is.EqualTo(Color.red), "同期前は生成時の値です。");
+                cache.SyncProperties();
+                Assert.That(copy.GetColor("_BaseColor"), Is.EqualTo(Color.green));
+            }
+            finally
+            {
+                cache.Dispose();
+                Object.DestroyImmediate(manifest);
+            }
+        }
+
+        private Material CreateInstancedMaterial(string shaderName, string name)
+        {
+            Shader shader = Shader.Find(shaderName);
+            Assert.That(shader, Is.Not.Null, shaderName);
+            var material = new Material(shader)
+            {
+                name = name,
+                enableInstancing = true,
+            };
+            m_Materials.Add(material);
+            return material;
+        }
+
         private Material CreateMaterial(string name)
         {
             var material = new Material(Shader.Find("Hidden/InternalErrorShader"))

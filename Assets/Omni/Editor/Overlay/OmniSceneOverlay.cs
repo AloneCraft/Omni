@@ -1363,7 +1363,7 @@ namespace Omni.Editor.Overlay
                 return OmniL10n.Tr("Nav: unavailable ｜ flight speed {0}", speedText);
             }
 
-            bool hasFocus = OmniApproachDriver.TryResolveApproachFocus(
+            bool hasFocus = OmniApproachDriver.TryResolveApproachFocusCached(
                 sceneView, Selection.activeObject,
                 out Omni.Logical.Position3 focus, out Omni.Logical.Scalar radius);
             if (!hasFocus ||
