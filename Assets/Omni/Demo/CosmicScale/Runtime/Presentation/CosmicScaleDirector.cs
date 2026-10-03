@@ -80,7 +80,9 @@ namespace Omni.CosmicScale{
 
         private void Update(){
             if(!this.m_Started){return;}
-            double dt=Math.Min(Time.unscaledDeltaTime,0.1);
+            // 録画中（Recorder が固定の時間刻みを設定している間）はその刻みで進めます。実時間で進めると、録画の負荷で
+            // Editor が遅くなった分だけ動画が早送りになりました（実時間 217 秒の通し再生が 120 秒の動画になった）。
+            double dt=Math.Min(Time.captureDeltaTime>0?Time.captureDeltaTime:Time.unscaledDeltaTime,0.1);
             this.m_Time=(this.m_Time+dt)%TimeWrapSeconds;
             if(!this.InputSuppressed){this.ReadInput();}
             this.Advance(dt);
