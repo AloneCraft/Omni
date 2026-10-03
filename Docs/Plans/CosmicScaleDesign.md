@@ -78,6 +78,7 @@ Cosmic Scale は、月から観測可能な宇宙まで、カメラがほぼ真�
 
 - Scene View の Observer／比較表示では物体空間の視線の復元が近似になる（体積・ブラックホールは Game View／Player を正とする）。
 - ブラックホールの重力レンズは、境界の球（10 Rs）の外の背景を曲げない。不透明テクスチャに写らない半透明の天体（ほかの星雲・コロナ）はレンズに写らない。
+- 標準表示（Radial を切った描画）では描けない。天の川銀河（原点、直径 9.5e20 m）など巨大な Unity Transform が "Invalid worldAABB" と "IsFinite(distanceForSort)" の警告を出す（Radial の Play では出ないことを確認）。
 - 体積の中の不透明な天体で光線を止めない（並びでは重ならない配置にしている）。
 - 体積の前後は renderQueue の固定なので、入れ子以外で体積どうしが画面上で重なると順序が正しくない場合がある。
 - 未実施: Windows（D3D12）と WebGPU の Player での受入と性能計測、配布物のクリーン import。

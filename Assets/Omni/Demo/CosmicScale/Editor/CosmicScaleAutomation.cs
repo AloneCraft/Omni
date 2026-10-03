@@ -75,11 +75,25 @@ namespace Omni.CosmicScale.Editor{
 
         internal static string Execute(string text){
             if(text=="build"){return CosmicScaleSceneBuilder.Build();}
+            if(text=="build-windows"){return CosmicScalePlayerBuilder.BuildWindows();}
             if(text=="status"){return Status();}
             if(text=="open"){OpenSceneSingle();return "opened "+CosmicScaleSceneBuilder.ScenePath;}
             if(text=="play"){OpenSceneSingle();EditorApplication.isPlaying=true;return "entering play";}
             if(text=="stop"){EditorApplication.isPlaying=false;return "exiting play";}
             if(text=="gameview-rect"){return GameViewRect();}
+            if(text=="close"){
+                // 空の Scene だけにします（git で Scene ファイルを戻す前に、開いている Scene を閉じておくため。未保存なら中止）。
+                if(EditorApplication.isPlaying){throw new InvalidOperationException("Play 中です。");}
+                for(int i=0;i<SceneManager.sceneCount;i++){if(SceneManager.GetSceneAt(i).isDirty){throw new InvalidOperationException("未保存の Scene があります: "+SceneManager.GetSceneAt(i).path);}}
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+                return "closed";
+            }
+            if(text=="save"){
+                // CosmicScale が開いていて未保存のときだけ保存します（描画方式の切替などで汚れた状態をビルド前に確定する検証用）。
+                Scene scene=SceneManager.GetSceneByPath(CosmicScaleSceneBuilder.ScenePath);
+                if(EditorApplication.isPlaying||!scene.IsValid()){throw new InvalidOperationException("Play 中、または CosmicScale が開いていません。");}
+                return "saved="+(scene.isDirty&&EditorSceneManager.SaveScene(scene));
+            }
             if(text=="gameview-float"){return FloatGameView();}
             CosmicScaleDirector director=PlayingDirector();
             if(text.StartsWith("seek:",StringComparison.Ordinal)){director.Seek(Number(text.Substring(5)));return Status();}

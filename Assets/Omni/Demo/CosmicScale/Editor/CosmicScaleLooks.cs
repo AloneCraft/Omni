@@ -51,10 +51,10 @@ namespace Omni.CosmicScale.Editor{
                 case "Eagle":return Volume(3,new Vector3(0.95f,0.5f,0.35f),1.0f,new Vector3(0.35f,0.85f,0.7f),2.5f,new Vector4(0.8f,9,0,1),new Vector4(0,0,0,1),127,2990);
                 case "OmegaCen":return Volume(4,new Vector3(1.0f,0.92f,0.8f),1.5f,new Vector3(1,1,1),1,new Vector4(0.18f,0,0,1),new Vector4(0,0,0,1),131,2990);
                 case "Tarantula":return Volume(3,new Vector3(1.0f,0.4f,0.55f),1.0f,new Vector3(0.5f,0.85f,1.0f),2.5f,new Vector4(0.3f,5,0,1),new Vector4(0,0,0,1),137,2990);
-                case "Barnard":return Volume(5,new Vector3(0.55f,0.7f,1.0f),2.0f,new Vector3(1.0f,0.85f,0.65f),2.5f,new Vector4(2,0.5f,0.2f,1),new Vector4(0.85f,0.06f,0.1f,1),139,2985);
-                case "LMC":return Volume(5,new Vector3(0.55f,0.7f,1.0f),2.0f,new Vector3(1.0f,0.85f,0.65f),2.5f,new Vector4(1,0.4f,1.0f,1),new Vector4(0.6f,0.05f,0.1f,1),149,2985);
-                case CosmicCatalog.AnchorId:return Volume(5,new Vector3(0.55f,0.72f,1.0f),2.2f,new Vector3(1.0f,0.86f,0.66f),2.5f,new Vector4(2,0.24f,0.8f,1),new Vector4(0.05f,0.025f,0.5f,1.2f),151,2985);
-                case "Malin1":return Volume(5,new Vector3(0.6f,0.72f,1.0f),1.6f,new Vector3(1.0f,0.85f,0.65f),2.0f,new Vector4(2,0.35f,0,1),new Vector4(0.3f,0.02f,1.5f,1.2f),157,2985);
+                case "Barnard":return Volume(5,new Vector3(0.55f,0.7f,1.0f),2.0f,new Vector3(1.0f,0.85f,0.65f),2.5f,new Vector4(2,0.5f,0.2f,1),new Vector4(0.85f,0.06f,0.1f,0.75f),139,2985);
+                case "LMC":return Volume(5,new Vector3(0.55f,0.7f,1.0f),2.0f,new Vector3(1.0f,0.85f,0.65f),2.5f,new Vector4(1,0.4f,1.0f,1),new Vector4(0.6f,0.05f,0.1f,0.75f),149,2985);
+                case CosmicCatalog.AnchorId:return Volume(5,new Vector3(0.55f,0.72f,1.0f),2.2f,new Vector3(1.0f,0.86f,0.66f),2.5f,new Vector4(2,0.24f,0.8f,1),new Vector4(0.05f,0.025f,0.5f,0.9f),151,2985);
+                case "Malin1":return Volume(5,new Vector3(0.6f,0.72f,1.0f),1.6f,new Vector3(1.0f,0.85f,0.65f),2.0f,new Vector4(2,0.35f,0,1),new Vector4(0.3f,0.02f,1.5f,0.9f),157,2985);
                 case "IC1101":return Volume(6,new Vector3(1.0f,0.88f,0.7f),1.0f,new Vector3(1.0f,0.75f,0.55f),2.0f,new Vector4(0,0,0,1),new Vector4(0,0,0,1),163,2985);
                 case "Alcyoneus":return Volume(7,new Vector3(0.85f,0.3f,0.9f),1.0f,new Vector3(0.3f,0.6f,1.0f),2.0f,new Vector4(0,0,0,1),new Vector4(0,0,0,1),167,2985);
                 case "LocalSupercluster":return Volume(8,new Vector3(0.5f,0.6f,1.0f),1.0f,new Vector3(1.0f,0.85f,0.6f),2.0f,new Vector4(3.5f,0,0,1),new Vector4(0,0,0,1),173,2975);

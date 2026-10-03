@@ -42,7 +42,7 @@ Material:
     - _CosmicP0: {r: 0.55, g: 0.7, b: 1, a: 2}
     - _CosmicP1: {r: 1, g: 0.85, b: 0.65, a: 2.5}
     - _CosmicP2: {r: 1, g: 0.4, b: 1, a: 1}
-    - _CosmicP3: {r: 0.6, g: 0.05, b: 0.1, a: 1}
+    - _CosmicP3: {r: 0.6, g: 0.05, b: 0.1, a: 0.75}
     - _RadialGlobal_EyeRelative: {r: 0, g: 0, b: 0, a: 0}
     - _RadialGlobal_RadialTransformBasisRow0: {r: 1, g: 0, b: 0, a: 0}
     - _RadialGlobal_RadialTransformBasisRow1: {r: 0, g: 1, b: 0, a: 0}

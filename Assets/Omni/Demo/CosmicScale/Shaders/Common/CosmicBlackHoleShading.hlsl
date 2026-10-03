@@ -21,7 +21,7 @@
 #define COSMIC_BH_STEPS 180
 
 // 円盤の乱流の明るさ（0.3..1.6 程度）。点 x（Rs）を内側ほど速く回して標本化します。
-float CosmicDiskTurbulence(float3 x, float r, float t, float innerPeriod, float rin, float footprint, float seed)
+float CosmicDiskTurbulence(float3 x, float r, float t, float innerPeriod, float rin, float footprint, float seed, int octaves)
 {
     float value = 0;
     [unroll] for (int j = 0; j < 2; j++)
@@ -32,7 +32,7 @@ float CosmicDiskTurbulence(float3 x, float r, float t, float innerPeriod, float 
         float omega = 6.2831853 / innerPeriod * pow(max(r / rin, 1.0), -1.5);
         float3 p = CosmicRotateY(x, -omega * tau * period);
         float3 domain = p * 0.9 + (CosmicHash3(int3((int)epoch, j, (int)seed)) - 0.5) * 5.0;
-        float n = CosmicFbmTex(domain, 5, footprint, 2.1, 0.55);
+        float n = CosmicFbmTex(domain, octaves, footprint, 2.1, 0.55);
         float rings = 0.5 + 0.5 * sin(r * 3.1 + n * 2.5);
         value += (0.55 + 0.7 * (0.5 + 0.5 * n) * (0.6 + 0.4 * rings)) * weight;
     }
@@ -108,7 +108,7 @@ float4 CosmicShellShade(CosmicRay ray)
             {
                 float profile = pow(rc / rin, -0.75) * pow(saturate(1.0 - sqrt(rin / rc)), 0.25) / 0.488;
                 float g = CosmicRedshift(c, rc, -normalize(vNext));
-                float turbulence = CosmicDiskTurbulence(c, rc, t, _CosmicP1.w, rin, pixelRs * 0.9, seed);
+                float turbulence = CosmicDiskTurbulence(c, rc, t, _CosmicP1.w, rin, pixelRs * 0.9, seed, 5);
                 float edge = smoothstep(rout, rout * 0.82, rc) * smoothstep(rin, rin * 1.08, rc);
                 float temperature = peakTemperature * profile * g;
                 float3 color = CosmicBlackbodyChroma(temperature) * pow(saturate(profile), 3.0) * pow(g, 4.0) * turbulence * edge;
@@ -126,7 +126,8 @@ float4 CosmicShellShade(CosmicRay ray)
             if (shell > 1e-3 && rr > 1.05)
             {
                 float g = CosmicRedshift(xNext, rr, -normalize(vNext));
-                float turbulence = CosmicDiskTurbulence(xNext, rr, t, _CosmicP1.w, _CosmicP2.x, pixelRs * 0.9, seed);
+                // 体積の放射は歩数ぶん評価するので、オクターブを減らします（光学的に薄く、細部は平均されて見えにくい）。
+                float turbulence = CosmicDiskTurbulence(xNext, rr, t, _CosmicP1.w, _CosmicP2.x, pixelRs * 0.9, seed, 3);
                 float3 color = CosmicBlackbodyChroma(peakTemperature * g) * pow(g, 3.0) * shell * turbulence * (0.6 + _CosmicP2.z * 0.4);
                 emission += transmittance * color * dt * 0.9;
             }

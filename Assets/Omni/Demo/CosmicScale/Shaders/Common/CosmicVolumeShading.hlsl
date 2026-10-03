@@ -128,8 +128,8 @@ CosmicMedium CosmicDiskGalaxy(float3 q, float t, float fp)
         float omega = 0.05 / max(r, 0.05);
         float3 p = CosmicRotateY(q, -omega * tau * 60.0);
         float3 domain = p * float3(6.0, 12.0, 6.0) + (CosmicHash3(int3((int)epoch, j, (int)_CosmicBody.z)) - 0.5) * 4.0;
-        stars += (0.5 + 0.5 * CosmicFbmTex(domain, 4, fp * 12.0, 2.1, 0.55)) * weight;
-        dustNoise += (0.5 + 0.5 * CosmicFbmTex(domain * 1.7 + 9.0, 3, fp * 20.0, 2.0, 0.5)) * weight;
+        stars += (0.5 + 0.5 * CosmicFbmTex(domain, 3, fp * 12.0, 2.1, 0.55)) * weight;
+        dustNoise += (0.5 + 0.5 * CosmicFbmTex(domain * 1.7 + 9.0, 2, fp * 20.0, 2.0, 0.5)) * weight;
     }
     float irregular = _CosmicP3.x;
     float armMask = lerp(pow(armWave, 2.0) * (0.6 + 0.6 * stars), stars, irregular);

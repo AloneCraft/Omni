@@ -106,6 +106,8 @@ namespace Omni.CosmicScale.Editor{
             GameObject directorObject=RootObject(scene,"CosmicScale Director");
             var director=directorObject.GetComponent<CosmicScaleDirector>();if(director==null){director=directorObject.AddComponent<CosmicScaleDirector>();}
             director.Configure(cameraPose,camera);EditorUtility.SetDirty(director);
+            var acceptance=directorObject.GetComponent<CosmicScalePlayerAcceptance>();if(acceptance==null){acceptance=directorObject.AddComponent<CosmicScalePlayerAcceptance>();}
+            acceptance.Configure(director);EditorUtility.SetDirty(acceptance);
             ConfigureHud(scene,director);
             ConfigurePostProcess(scene,director);
             int swept=Sweep(world);
