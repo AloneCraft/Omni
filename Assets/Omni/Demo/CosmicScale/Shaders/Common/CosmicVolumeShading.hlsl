@@ -11,6 +11,16 @@
 
 #define COSMIC_VOLUME_STEPS 32
 
+// 起動時に焼いた3次元密度（CosmicVolumeAtlas）。_CosmicBody.w = スラブの番号（星雲 1.., 銀河 101.., 0 は焼いた形を使わない）。
+TEXTURE3D(_CosmicNebulaAtlas); SAMPLER(sampler_CosmicNebulaAtlas);
+TEXTURE3D(_CosmicGalaxyAtlas); SAMPLER(sampler_CosmicGalaxyAtlas);
+float _CosmicVolumeBaked;
+float _CosmicGuidedMask;
+// x = 星雲のスラブ数、y = 銀河のスラブ数、z = 星雲の1スラブの格子数、w = 銀河の1スラブの奥行きの格子数。
+float4 _CosmicAtlasInfo;
+// x = 銀河の面の格子数。
+float4 _CosmicAtlasPlane;
+
 struct CosmicMedium
 {
     float3 emission;
@@ -201,8 +211,83 @@ CosmicMedium CosmicUniverse(float3 q, float t, float fp)
     return m;
 }
 
+int CosmicSlabCode() { return (int)(_CosmicBody.w + 0.5); }
+
+// 星雲の atlas（値は平方根で入っているので2乗して返す）。ミップは画素の大きさで選び、スラブの境界の半格子より内側だけを読みます。
+float4 CosmicNebulaTexel(float3 q, float footprint)
+{
+    float texels = _CosmicAtlasInfo.z;
+    float lod = clamp(log2(max(footprint * texels * 0.5, 1e-6)), 0.0, 5.0);
+    float halfTexel = 0.5 * exp2(lod) / texels;
+    float3 uvw = saturate(q * 0.5 + 0.5);
+    uvw.z = ((float)(CosmicSlabCode() - 1) + clamp(uvw.z, halfTexel, 1.0 - halfTexel)) / _CosmicAtlasInfo.x;
+    float4 c = SAMPLE_TEXTURE3D_LOD(_CosmicNebulaAtlas, sampler_CosmicNebulaAtlas, uvw, lod);
+    return c * c;
+}
+
+// 銀河の atlas。テクスチャの x, y = 円盤の面（q.x, q.z）、z = 鉛直（±halfHeight を ±1 へ）。
+float4 CosmicGalaxyTexel(float3 q, float halfHeight, float footprint)
+{
+    float lod = clamp(log2(max(footprint * _CosmicAtlasPlane.x * 0.5, 1e-6)), 0.0, 4.0);
+    float halfTexel = 0.5 * exp2(lod) / _CosmicAtlasInfo.w;
+    float v = clamp(q.y / halfHeight, -1.0, 1.0) * 0.5 + 0.5;
+    float3 uvw = float3(saturate(q.x * 0.5 + 0.5), saturate(q.z * 0.5 + 0.5),
+        ((float)(CosmicSlabCode() - 101) + clamp(v, halfTexel, 1.0 - halfTexel)) / _CosmicAtlasInfo.y);
+    float4 c = SAMPLE_TEXTURE3D_LOD(_CosmicGalaxyAtlas, sampler_CosmicGalaxyAtlas, uvw, lod);
+    return c * c;
+}
+
+// 焼いた星雲（と電波銀河のローブ）。テクスチャの解像度より細かい模様は、ゆっくり流れる3次元ノイズで足します。
+CosmicMedium CosmicBakedNebula(float3 q, float t, float fp, uint shape)
+{
+    CosmicMedium m = CosmicEmpty();
+    if (dot(q, q) > 1.0) return m;
+    float4 c = CosmicNebulaTexel(q, fp);
+    uint slab = (uint)(CosmicSlabCode() - 1);
+    bool guided = ((((uint)(_CosmicGuidedMask + 0.5)) >> slab) & 1u) != 0u;
+    float3 drift = float3(t * 0.004, t * 0.002, 0);
+    float detail = 0.75 + 0.5 * saturate(CosmicNoiseTex(q * 9.0 + drift + _CosmicBody.z, fp * 9.0) * 0.5 + 0.5);
+    if (guided)
+    {
+        // 画像のガイドから作ったスラブ: RGB = 放射（元の画像の色）、A = 塵の吸収（CosmicVolumeBake.compute の BakeGuided）。
+        m.emission = c.rgb * (detail / 0.35);
+        m.absorption = c.a * 20.0 / max(_CosmicP1.w, 1e-3);
+        return m;
+    }
+    if (shape == 7)
+    {
+        float host = exp(-dot(q, q) / 0.0006);
+        m.emission = float3(1.0, 0.92, 0.75) * host * 3.0 + lerp(_CosmicP0.rgb, _CosmicP1.rgb, saturate(c.r * 1.4)) * c.r * 0.5 * detail + _CosmicP1.rgb * c.g * 1.2;
+        return m;
+    }
+    m.emission = (_CosmicP0.rgb * c.r + _CosmicP1.rgb * c.g) * (1.4 * detail) + float3(0.85, 0.92, 1.0) * c.a * 2.0;
+    m.absorption = c.b * 6.0 * detail;
+    return m;
+}
+
+// 焼いた円盤銀河。腕の模様（密度波）は剛体回転、中心のバルジは解析的に足します。
+CosmicMedium CosmicBakedGalaxy(float3 q, float t, float fp)
+{
+    CosmicMedium m = CosmicEmpty();
+    float halfHeight = max(_CosmicP3.y * 8.0, 0.14) * 0.5;
+    float pattern = t * 0.0025;
+    float3 rq = CosmicRotateY(q, -pattern);
+    float4 c = CosmicGalaxyTexel(rq, halfHeight, fp);
+    float sparkle = 0.6 + 0.8 * saturate(CosmicNoiseTex(rq * float3(40.0, 60.0, 40.0) + _CosmicBody.z, fp * 40.0) * 0.5 + 0.5);
+    float bulge = exp(-pow(length(q / float3(1.0, 0.7, 1.0)) / 0.08, 1.2)) * _CosmicP3.z;
+    m.emission = _CosmicP1.rgb * (c.a * 1.2 + bulge * 3.0) + _CosmicP0.rgb * c.g * 2.2 * sparkle + float3(1.0, 0.45, 0.6) * c.r * 4.0;
+    m.absorption = c.b * 18.0;
+    return m;
+}
+
 CosmicMedium CosmicMediumAt(uint shape, float3 q, float t, float fp)
 {
+    if (_CosmicVolumeBaked > 0.5)
+    {
+        int code = CosmicSlabCode();
+        if (code >= 101 && shape == 5) return CosmicBakedGalaxy(q, t, fp);
+        if (code >= 1 && code < 101) return CosmicBakedNebula(q, t, fp, shape);
+    }
     if (shape == 0) return CosmicRingNebula(q, t, fp);
     if (shape == 1) return CosmicBipolarNebula(q, t, fp);
     if (shape == 2) return CosmicSupernovaRemnant(q, t, fp);
@@ -269,6 +354,9 @@ float4 CosmicShellShade(CosmicRay ray)
     float length01 = exit - enter;
     if (length01 <= 0) return 0;
     int steps = (int)(COSMIC_VOLUME_STEPS * max(_CosmicP3.w, 0.25));
+    // 画像のガイドから作った星雲は、奥行きの層が薄いので歩数を2倍にします（取りこぼすと中心から放射状の筋が出たため）。
+    int code = CosmicSlabCode();
+    if (_CosmicVolumeBaked > 0.5 && code >= 1 && code < 101 && (((((uint)(_CosmicGuidedMask + 0.5)) >> (uint)(code - 1)) & 1u) != 0u)) steps *= 2;
     float dt = length01 / steps;
     // 画素ごとに始点をずらして段差の縞を消します（インターリーブド勾配ノイズ）。
     float jitter = frac(52.9829189 * frac(dot(ray.surface.xy * 4096.0, float2(0.06711056, 0.00583715))));

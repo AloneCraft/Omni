@@ -36,6 +36,8 @@ namespace Omni.CosmicScale{
         [SerializeField]private double m_StartU;
         [Tooltip("Radial で圧縮した世界を外から見るワイプ（RadialObserverRig）。O キーで表示を切り替えます。")]
         [SerializeField]private GameObject m_Observer;
+        [Tooltip("星雲・銀河の3次元密度を起動時に焼く compute shader（CosmicVolumeBake）。")]
+        [SerializeField]private ComputeShader m_VolumeBake;
 
         private CosmicLayout m_Layout;
         private CosmicShotState m_State;
@@ -46,6 +48,7 @@ namespace Omni.CosmicScale{
 
         public void Configure(L.Transform cameraPose,Camera camera){this.m_CameraPose=cameraPose;this.m_Camera=camera;}
         public void ConfigureObserver(GameObject observer){this.m_Observer=observer;}
+        public void ConfigureVolumeBake(ComputeShader bake){this.m_VolumeBake=bake;}
         /// <summary>ワイプ（RadialObserverRig）。無ければ null。</summary>
         public GameObject Observer=>this.m_Observer;
 
@@ -80,6 +83,8 @@ namespace Omni.CosmicScale{
 
         private void Update(){
             if(!this.m_Started){return;}
+            // 再生中のドメインの再読み込み（スクリプトの再コンパイル）では、シリアライズできない状態だけが失われるので作り直します。
+            if(this.m_State==null){this.m_Layout=CosmicLayout.Default;this.m_State=new CosmicShotState(CosmicCatalog.Count);}
             // 録画中（Recorder が固定の時間刻みを設定している間）はその刻みで進めます。実時間で進めると、録画の負荷で
             // Editor が遅くなった分だけ動画が早送りになりました（実時間 217 秒の通し再生が 120 秒の動画になった）。
             double dt=Math.Min(Time.captureDeltaTime>0?Time.captureDeltaTime:Time.unscaledDeltaTime,0.1);
@@ -149,6 +154,7 @@ namespace Omni.CosmicScale{
                 this.m_CameraPose.SyncUnityTransform();
             }
             if(this.m_Camera!=null){this.m_Camera.fieldOfView=(float)CosmicShot.VerticalFovDegrees;}
+            CosmicVolumeAtlas.EnsureBaked(this.m_VolumeBake);
             WriteGlobals(this.m_State,this.m_Time,this.m_GlobalState);
         }
 

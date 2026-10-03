@@ -28,6 +28,7 @@ namespace Omni.CosmicScale{
             ["hint.keys.web"]=("Space pause   <- -> previous/next   Wheel scrub   Home restart   M music   O wipe   H hide UI   F3 tech","Space pause   <- -> previous/next   Wheel scrub   Home restart   M music   O wipe   H hide UI   F3 tech"),
             ["state.paused"]=("Paused","一時停止"),
             ["tech.title"]=("Omni technical overlay","Omni 技術情報"),
+            ["caption.guide"]=("Shape reconstructed from an image by {0} ({1})","形は {0} の画像から再構成（{1}）"),
             ["wipe.caption"]=("Radial view from outside (depth log-compressed)","外から見た Radial の世界（奥行きを対数で圧縮）"),
             ["tech.distance"]=("Camera distance to subject: {0} m","主役までのカメラ距離: {0} m"),
             ["tech.origin"]=("Camera distance from Logical origin: {0} m","Logical 原点からのカメラ距離: {0} m"),

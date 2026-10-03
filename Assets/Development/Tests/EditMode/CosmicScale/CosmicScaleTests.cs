@@ -47,6 +47,41 @@ namespace Omni.CosmicScale.Tests{
             }
         }
 
+        /// <summary>焼いた3次元密度のスラブは体積の天体だけに対応し、番号が重ならず、atlas の数に収まります。</summary>
+        [Test]
+        public void VolumeAtlasSlabsMatchVolumeEntries(){
+            var codes=new HashSet<int>();
+            int nebulae=0,galaxies=0;
+            foreach(CosmicVolumeAtlas.Slab slab in CosmicVolumeAtlas.All){
+                CosmicEntry entry=CosmicCatalog.Find(slab.Id);
+                Assert.That(entry,Is.Not.Null,slab.Id);
+                Assert.That(CosmicScaleLooks.ShaderOf(entry),Is.EqualTo(CosmicShaderKind.Volume),slab.Id);
+                Assert.That(codes.Add(slab.Code),Is.True,slab.Id);
+                Assert.That(CosmicVolumeAtlas.CodeOf(slab.Id),Is.EqualTo(slab.Code),slab.Id);
+                if(slab.Galaxy){galaxies++;Assert.That(slab.Index,Is.LessThan(CosmicVolumeAtlas.GalaxySlabs),slab.Id);}
+                else{nebulae++;Assert.That(slab.Index,Is.LessThan(CosmicVolumeAtlas.NebulaSlabs),slab.Id);}
+            }
+            Assert.That(nebulae,Is.EqualTo(CosmicVolumeAtlas.NebulaSlabs));
+            Assert.That(galaxies,Is.EqualTo(CosmicVolumeAtlas.GalaxySlabs));
+        }
+
+        /// <summary>
+        /// 画像のガイド（開発用の Resources）は、どれも出典の表示とライセンスの2行を持ちます（CC BY 4.0 の表示義務。
+        /// 出典の無いガイドは CosmicVolumeAtlas が使わないが、置き忘れを検出する）。ガイドは星雲のスラブにだけ置けます。
+        /// </summary>
+        [Test]
+        public void EveryImageGuideHasACredit(){
+            foreach(Texture2D guide in Resources.LoadAll<Texture2D>(CosmicVolumeAtlas.GuideFolder)){
+                TextAsset credit=Resources.Load<TextAsset>(CosmicVolumeAtlas.GuideFolder+"/"+guide.name+"Credit");
+                Assert.That(credit,Is.Not.Null,guide.name);
+                string[] lines=credit.text.Replace("\r","").Split('\n');
+                Assert.That(lines.Length,Is.GreaterThanOrEqualTo(2),guide.name);
+                Assert.That(lines[0].Trim(),Is.Not.Empty,guide.name);
+                Assert.That(lines[1].Trim(),Is.Not.Empty,guide.name);
+                Assert.That(CosmicVolumeAtlas.All.Any(s=>s.Id==guide.name&&!s.Galaxy),Is.True,guide.name);
+            }
+        }
+
         [Test]
         public void RequestedBodiesAreOnTheLadderInOrder(){
             string[] required={"Moon","Earth","Jupiter","Sun","SgrA","Betelgeuse","TON618","MilkyWay","ObservableUniverse"};

@@ -33,6 +33,7 @@ namespace Omni.CosmicScale.Editor{
         public const string PanelPath=Folder+"/UI/CosmicScalePanel.asset";
         public const string PostProcessPath=Folder+"/Configuration/PostProcess.asset";
         public const string SkyMaterialPath=Folder+"/Materials/CosmicSky.mat";
+        public const string VolumeBakePath=ShaderFolder+"/CosmicVolumeBake.compute";
         /// <summary>BGM（Synth-thetic「Cosmic Navigation」、CC0、OpenGameArt。ループ用に作られた曲を OGG へ変換）。</summary>
         public const string MusicPath=Folder+"/Audio/cosmic_navigation_loop.ogg";
         /// <summary>製品の観察 Rig（Prefab）。ワイプとして右下に置きます。</summary>
@@ -120,7 +121,10 @@ namespace Omni.CosmicScale.Editor{
             ConfigureHud(scene,director);
             ConfigurePostProcess(scene,director);
             ConfigureMusic(scene,director);
-            director.ConfigureObserver(ConfigureObserver(scene,camera.GetComponent<RadialCamera>()));EditorUtility.SetDirty(director);
+            director.ConfigureObserver(ConfigureObserver(scene,camera.GetComponent<RadialCamera>()));
+            ComputeShader volumeBake=Load<ComputeShader>(VolumeBakePath);
+            director.ConfigureVolumeBake(volumeBake);EditorUtility.SetDirty(director);
+            CosmicVolumeAtlas.EnsureBaked(volumeBake);
             int swept=Sweep(world);
             RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=Color.black;
             RenderSettings.skybox=SkyMaterial();RenderSettings.sun=null;
@@ -134,6 +138,8 @@ namespace Omni.CosmicScale.Editor{
         private static Material BodyMaterial(int index,CosmicEntry entry,CosmicLook look){
             Material material=ShaderMaterial(Folder+"/Materials/"+entry.Id+".mat",entry.Id,ShaderPath(look.Shader));
             Apply(material,index,look.Kind,look.Seed,look.P0,look.P1,look.P2,look.P3);
+            // 体積は起動時に焼く3次元密度のスラブの番号（CosmicVolumeAtlas）。
+            if(look.Shader==CosmicShaderKind.Volume){Vector4 body=material.GetVector("_CosmicBody");body.w=CosmicVolumeAtlas.CodeOf(entry.Id);material.SetVector("_CosmicBody",body);}
             Texture2D baseMap=look.UsesMoonMap?Load<Texture2D>(MoonTexturePath):look.UsesEarthMaps?Load<Texture2D>(EarthDayPath):null;
             material.SetTexture("_BaseMap",baseMap);
             if(look.Shader==CosmicShaderKind.Planet){

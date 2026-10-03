@@ -129,7 +129,9 @@ namespace Omni.CosmicScale{
         }
 
         private void LateUpdate(){
-            if(this.m_Director==null||!this.m_Director.Started){return;}
+            if(this.m_Director==null||!this.m_Director.Started||this.m_Director.State==null){return;}
+            // 再生中のドメインの再読み込みで UI の要素が失われたら作り直します。
+            if(this.m_Root==null||this.m_Ui==null){this.m_Built=false;}
             if(!this.m_Built){this.Build();if(!this.m_Built){return;}}
             this.m_Ui.style.display=this.m_Director.UiHidden?DisplayStyle.None:DisplayStyle.Flex;
             this.m_Wipe.style.display=this.m_Director.Observer!=null&&this.m_Director.Observer.activeInHierarchy?DisplayStyle.Flex:DisplayStyle.None;
@@ -156,6 +158,8 @@ namespace Omni.CosmicScale{
             var notes=new List<string>();
             if(entry.Kind==CosmicKind.BlackHole){notes.Add(CosmicStrings.Get("caption.horizon"));}
             if(entry.Uncertain){notes.Add(CosmicStrings.Get("caption.uncertain"));}
+            // 画像のガイドから形を作った天体は、出典を画面に出します（CC BY 4.0 の表示）。
+            if(CosmicVolumeAtlas.TryGetCredit(entry.Id,out string credit,out string license)){notes.Add(CosmicStrings.Format("caption.guide",credit,license));}
             if(entry.Kind==CosmicKind.Structure||entry.Kind==CosmicKind.Universe){notes.Add(CosmicStrings.Get("caption.approximate"));}
             this.m_Note.text=string.Join("  ",notes);
             this.m_Phase.text=CosmicStrings.Get(state.MapWeight>0.5f?"caption.map":"caption.row");
