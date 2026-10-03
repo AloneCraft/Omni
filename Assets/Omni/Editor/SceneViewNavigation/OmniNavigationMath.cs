@@ -27,6 +27,9 @@ namespace Omni.Editor.SceneViewNavigation
         /// 視錐台の円錐（目の前方向・対角の半視野角、外接球の見かけの半径を加算）に入る候補の最小値を返します。
         /// 見えている候補が無ければ全候補の最小値、候補が無ければfalseです。目が外接球の内側にいる候補は
         /// 直径の<see cref="InsideTargetDistanceDiameterRatio"/>を距離とみなします（速度が0にならないように）。
+        /// ただし内側の候補は外接球が実際の表面より大きい（地形に立つと常に内側になる）ため、目の外側にある
+        /// 見えている候補が1つでもあればそちらを優先し、内側の候補は外側に見えている候補が無いときだけ使います。
+        /// これを怠ると、広い地形の上で最寄りの内側候補（直径の1%＝数m）が基準になり飛行が極端に遅くなります。
         /// </summary>
         /// <param name="halfDiagonalRadians">視錐台の対角の半角（radian）。0以下なら視錐台の判定を行わず全候補を対象にします。</param>
         internal static bool TryResolveVisibleReferenceDistance(
@@ -47,8 +50,10 @@ namespace Omni.Editor.SceneViewNavigation
                 forward.sqrMagnitude > 1e-12f;
             Vector3 forwardUnit = useCone ? forward.normalized : Vector3.forward;
             bool hasVisible = false;
+            bool hasInside = false;
             bool hasAny = false;
             Omni.Logical.Scalar bestVisible = Omni.Logical.Scalar.Zero;
+            Omni.Logical.Scalar bestInside = Omni.Logical.Scalar.Zero;
             Omni.Logical.Scalar bestAny = Omni.Logical.Scalar.Zero;
             for (int index = 0; index < candidates.Count; index++)
             {
@@ -81,13 +86,24 @@ namespace Omni.Editor.SceneViewNavigation
                     continue;
                 }
 
+                if (inside)
+                {
+                    if (!hasInside || surface < bestInside)
+                    {
+                        bestInside = surface;
+                        hasInside = true;
+                    }
+
+                    continue;
+                }
+
                 if (!hasAny || surface < bestAny)
                 {
                     bestAny = surface;
                     hasAny = true;
                 }
 
-                bool visible = !useCone || inside;
+                bool visible = !useCone;
                 if (!visible &&
                     Omni.Logical.Vector3.TryNormalize(toCentre, out Omni.Logical.Vector3 unit) &&
                     unit.TryToFloat3(out float3 direction) &&
@@ -111,6 +127,12 @@ namespace Omni.Editor.SceneViewNavigation
             if (hasVisible)
             {
                 distance = bestVisible;
+                return true;
+            }
+
+            if (hasInside)
+            {
+                distance = bestInside;
                 return true;
             }
 
@@ -819,6 +841,24 @@ namespace Omni.Editor.SceneViewNavigation
                 ? boosted
                 : speed;
         }
+
+        /// <summary>
+        /// 選択対象の外接球の表面距離が、その直径に比べて極端に小さいか（視点が大きな外接球の表面に張り付いて
+        /// いるか）を返します。地形のような広い対象では外接球が実際の表面より大きく、選択すると
+        /// 基準距離が数mになって飛行が極端に遅くなるため、このときは見えている物の最寄り距離を使います。
+        /// 小さな対象へ近づいたときは、見えている物の最寄り距離も同じ表面になるので速度は変わりません。
+        /// 閾値は直径の1/128（Logicalのまま2進指数で比較）です。
+        /// </summary>
+        internal static bool IsSurfaceDistanceNegligibleForDiameter(
+            in Omni.Logical.Scalar surfaceDistance, in Omni.Logical.Scalar diameter)
+        {
+            return Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    surfaceDistance, NegligibleSurfaceDistanceLog2,
+                    out Omni.Logical.Scalar scaledDistance) &&
+                scaledDistance < diameter;
+        }
+
+        private const int NegligibleSurfaceDistanceLog2 = 7;
 
         /// <summary>
         /// ホイール接近・後退後の新しい表面距離をLogicalのまま求めます。
