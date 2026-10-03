@@ -2012,6 +2012,7 @@ GameObject:
   - component: {fileID: 686458372}
   - component: {fileID: 686458371}
   - component: {fileID: 686458374}
+  - component: {fileID: 686458375}
   m_Layer: 0
   m_Name: CosmicScale Director
   m_TagString: Untagged
@@ -2077,6 +2078,23 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicScalePlayerAcceptance
   m_Director: {fileID: 686458371}
+--- !u!114 &686458375
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 686458370}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a5fb7c13eee5e98448a78d04d27b262e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicObserverView
+  m_Director: {fileID: 686458371}
+  m_Rig: {fileID: 2045834569}
+  m_ModelMaterial: {fileID: 2100000, guid: 77bc6d22b91aa974d95a3432565b3867, type: 2}
+  m_ModelColor: {r: 0.62, g: 0.92, b: 1, a: 1}
+  m_BaseDistanceInScale: 40
 --- !u!1 &736811085
 GameObject:
   m_ObjectHideFlags: 0
@@ -4134,6 +4152,133 @@ MonoBehaviour:
   m_ScaleX: 00000000000000004cd30d44e0414e00q
   m_ScaleY: 00000000000000004cd30d44e0414e00q
   m_ScaleZ: 00000000000000004cd30d44e0414e00q
+--- !u!1 &1435653802
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1435653803}
+  - component: {fileID: 1435653807}
+  - component: {fileID: 1435653806}
+  - component: {fileID: 1435653805}
+  - component: {fileID: 1435653804}
+  m_Layer: 0
+  m_Name: CygnusA Jet
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1435653803
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1435653802}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0.12157248, y: 0.008501177, z: 0.06923652, w: 0.9901284}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1753762268}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!23 &1435653804
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1435653802}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 0
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 0
+  m_LightProbeUsage: 0
+  m_ReflectionProbeUsage: 0
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 2a3c59076decd7647803e17b74233d24, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!33 &1435653805
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1435653802}
+  m_Mesh: {fileID: 4300000, guid: 1c07d9af53f84f947a380d29699e8a3f, type: 2}
+--- !u!114 &1435653806
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1435653802}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c099237a317f7fd419fb274e18682bac, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicScaleGeneratedRole
+  m_Id: CygnusA Jet
+--- !u!114 &1435653807
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1435653802}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 000000a050e2630228a7ad61d5ffffffq
+  m_PositionY: 0000c00954eaf3adbab24c5be6ffffffq
+  m_PositionZ: 00000000000000000000000000000000q
+  m_RotationX: 000000000000000080b3d22c0d2838f8q
+  m_RotationY: 0000000000000000b0fe5ba383488b00q
+  m_RotationZ: 000000000000000000a6800dfd5e6e04q
+  m_RotationW: 000000000000000000c62eda55435e3fq
+  m_ScaleX: 000000c016c3c833afb8040000000000q
+  m_ScaleY: 000000c016c3c833afb8040000000000q
+  m_ScaleZ: 000000c016c3c833afb8040000000000q
 --- !u!1 &1437768538
 GameObject:
   m_ObjectHideFlags: 0
@@ -4420,6 +4565,133 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1513943461
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1513943462}
+  - component: {fileID: 1513943466}
+  - component: {fileID: 1513943465}
+  - component: {fileID: 1513943464}
+  - component: {fileID: 1513943463}
+  m_Layer: 0
+  m_Name: OJ287 Jet
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1513943462
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1513943461}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0.08703629, y: -0.004561379, z: -0.052136805, w: 0.9948295}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1753762268}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!23 &1513943463
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1513943461}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 0
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 0
+  m_LightProbeUsage: 0
+  m_ReflectionProbeUsage: 0
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 065d72d83ed79a943a379d864d123860, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!33 &1513943464
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1513943461}
+  m_Mesh: {fileID: 4300000, guid: 1c07d9af53f84f947a380d29699e8a3f, type: 2}
+--- !u!114 &1513943465
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1513943461}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c099237a317f7fd419fb274e18682bac, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicScaleGeneratedRole
+  m_Id: OJ287 Jet
+--- !u!114 &1513943466
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1513943461}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 00000080cf33fd44bcbcb161d5ffffffq
+  m_PositionY: 000000f6ed6096404ddd4c5be6ffffffq
+  m_PositionZ: 00000000000000000000000000000000q
+  m_RotationX: 000000000000000080c455ff54ff6dfaq
+  m_RotationY: 0000000000000000f049b7573044b5ffq
+  m_RotationZ: 0000000000000000002a8d3362caa9fcq
+  m_RotationW: 000000000000000000aae1512249ab3fq
+  m_ScaleX: 00000000230275ae3ef41a0000000000q
+  m_ScaleY: 00000000230275ae3ef41a0000000000q
+  m_ScaleZ: 00000000230275ae3ef41a0000000000q
 --- !u!1 &1514459274
 GameObject:
   m_ObjectHideFlags: 0
@@ -5220,6 +5492,8 @@ Transform:
   - {fileID: 1205589203}
   - {fileID: 228237502}
   - {fileID: 1514459275}
+  - {fileID: 1435653803}
+  - {fileID: 1513943462}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1753762269
@@ -6595,6 +6869,17 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicScaleGeneratedRole
   m_Id: RadialObserverRig
+--- !u!114 &2045834569 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 4113188821502231136, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+  m_PrefabInstance: {fileID: 2045834566}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2045834567}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a878565f09dfb3e47897c1fcc29cef06, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.RadialObserver::Omni.Observer.RadialObserverRig
 --- !u!1 &2087164092
 GameObject:
   m_ObjectHideFlags: 0

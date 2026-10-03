@@ -17,7 +17,6 @@
 #define VFX_USE_LIFETIME_CURRENT 1
 #define VFX_USE_SIZE_CURRENT 1
 #define VFX_USE_ANGLEZ_CURRENT 1
-#define VFX_USE_TEXINDEX_CURRENT 1
 #define VFX_USE_ALIVE_CURRENT 1
 #define VFX_USE_AGE_CURRENT 1
 #define RAW_CAPACITY 40000u
@@ -50,7 +49,6 @@ struct VFXAttributes
     float lifetime;
     float size;
     float angleZ;
-    float texIndex;
     bool alive;
     float age;
 };
@@ -118,7 +116,7 @@ RWStructuredBuffer<uint> stripDataBuffer;
 #include "Packages/com.unity.visualeffectgraph/Shaders/VFXGPUEvent.hlsl"
 
 
-void CosmicDiskInit_A0D8ABFB_Block(inout VFXAttributes attributes, in float innerRadius, in float outerRadius, in float inflowTime, in float particleSize)
+void CosmicDiskInit_8ED3E618_Block(inout VFXAttributes attributes, in float innerRadius, in float outerRadius, in float inflowTime, in float particleSize)
 {
     float a = VFXRAND;
     float b = VFXRAND;
@@ -132,10 +130,9 @@ void CosmicDiskInit_A0D8ABFB_Block(inout VFXAttributes attributes, in float inne
     attributes.mass = T;
     attributes.lifetime = T * (1.0 - pow(saturate(innerRadius / r0), 2.5));
     attributes.size = particleSize * (0.45 + 0.55 * r0 / outerRadius) * (0.7 + 0.6 * VFXRAND);
-    attributes.angleZ = VFXRAND * 360.0;
-    attributes.texIndex = VFXRAND * 64.0;
+    attributes.angleZ = 0.0;
 }
-void CustomHLSL_51A4B787(inout uint seed, inout float3 velocity, inout float mass, inout float lifetime, inout float size, inout float angleZ, inout float texIndex, float _innerRadius, float _outerRadius, float _inflowTime, float _particleSize)
+void CustomHLSL_23274092(inout uint seed, inout float3 velocity, inout float mass, inout float lifetime, inout float size, inout float angleZ, float _innerRadius, float _outerRadius, float _inflowTime, float _particleSize)
 {
     VFXAttributes att = (VFXAttributes)0;
     att.seed = seed;
@@ -144,15 +141,13 @@ void CustomHLSL_51A4B787(inout uint seed, inout float3 velocity, inout float mas
     att.lifetime = lifetime;
     att.size = size;
     att.angleZ = angleZ;
-    att.texIndex = texIndex;
-    CosmicDiskInit_A0D8ABFB_Block(att, _innerRadius, _outerRadius, _inflowTime, _particleSize);
+    CosmicDiskInit_8ED3E618_Block(att, _innerRadius, _outerRadius, _inflowTime, _particleSize);
     seed = att.seed;
     velocity = att.velocity;
     mass = att.mass;
     lifetime = att.lifetime;
     size = att.size;
     angleZ = att.angleZ;
-    texIndex = att.texIndex;
 }
 
 
@@ -280,7 +275,6 @@ void CSMain(uint3 groupId          : SV_GroupID,
         attributes.lifetime = (float)1;
         attributes.size = (float)0.100000001;
         attributes.angleZ = (float)0;
-        attributes.texIndex = (float)0;
         attributes.alive = (bool)true;
         attributes.age = (float)0;
         
@@ -320,7 +314,7 @@ void CSMain(uint3 groupId          : SV_GroupID,
 		// TODO Change seed to be sure we're deterministic on random with strip
 #endif
 
-        CustomHLSL_51A4B787( /*inout */attributes.seed,  /*inout */attributes.velocity,  /*inout */attributes.mass,  /*inout */attributes.lifetime,  /*inout */attributes.size,  /*inout */attributes.angleZ,  /*inout */attributes.texIndex, graphValues._innerRadius_a, graphValues._outerRadius_a, graphValues._inflowTime_a, graphValues._particleSize_a);
+        CustomHLSL_23274092( /*inout */attributes.seed,  /*inout */attributes.velocity,  /*inout */attributes.mass,  /*inout */attributes.lifetime,  /*inout */attributes.size,  /*inout */attributes.angleZ, graphValues._innerRadius_a, graphValues._outerRadius_a, graphValues._inflowTime_a, graphValues._particleSize_a);
         
 
 #if VFX_USE_ALIVE_CURRENT
@@ -336,14 +330,13 @@ void CSMain(uint3 groupId          : SV_GroupID,
 #else
             uint index = particleIndex;
 #endif
-            attributeBuffer.Store3(((instanceIndex * 0x61A80) + (index * 0x4 + 0x0)) << 2,asuint(attributes.velocity));
-            attributeBuffer.Store(((instanceIndex * 0x61A80) + (index * 0x4 + 0x3)) << 2,asuint(attributes.mass));
-            attributeBuffer.Store(((instanceIndex * 0x61A80) + (index * 0x1 + 0x445C0)) << 2,asuint(attributes.lifetime));
-            attributeBuffer.Store(((instanceIndex * 0x61A80) + (index * 0x3 + 0x27100)) << 2,asuint(attributes.size));
-            attributeBuffer.Store(((instanceIndex * 0x61A80) + (index * 0x3 + 0x27101)) << 2,asuint(attributes.angleZ));
-            attributeBuffer.Store(((instanceIndex * 0x61A80) + (index * 0x3 + 0x27102)) << 2,asuint(attributes.texIndex));
-            attributeBuffer.Store(((instanceIndex * 0x61A80) + (index * 0x2 + 0x4E200)) << 2,uint(attributes.alive));
-            attributeBuffer.Store(((instanceIndex * 0x61A80) + (index * 0x2 + 0x4E201)) << 2,asuint(attributes.age));
+            attributeBuffer.Store3(((instanceIndex * 0x57E40) + (index * 0x4 + 0x0)) << 2,asuint(attributes.velocity));
+            attributeBuffer.Store(((instanceIndex * 0x57E40) + (index * 0x4 + 0x3)) << 2,asuint(attributes.mass));
+            attributeBuffer.Store(((instanceIndex * 0x57E40) + (index * 0x1 + 0x3A980)) << 2,asuint(attributes.lifetime));
+            attributeBuffer.Store(((instanceIndex * 0x57E40) + (index * 0x2 + 0x27100)) << 2,asuint(attributes.size));
+            attributeBuffer.Store(((instanceIndex * 0x57E40) + (index * 0x2 + 0x27101)) << 2,asuint(attributes.angleZ));
+            attributeBuffer.Store(((instanceIndex * 0x57E40) + (index * 0x2 + 0x445C0)) << 2,uint(attributes.alive));
+            attributeBuffer.Store(((instanceIndex * 0x57E40) + (index * 0x2 + 0x445C1)) << 2,asuint(attributes.age));
             
         }
     }

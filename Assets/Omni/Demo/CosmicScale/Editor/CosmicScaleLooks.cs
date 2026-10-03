@@ -20,6 +20,12 @@ namespace Omni.CosmicScale.Editor{
         public int CoronaRenderQueue;
         /// <summary>本体の半透明の描画順（入れ子は外側ほど小さい値）。0 ならシェーダーの既定（不透明の天体は必ず 0）。</summary>
         public int RenderQueue;
+        /// <summary>ブラックホールのジェットの長さ（Rs、片側。0 なら無し）。ジェットは境界の球の外まで伸びるので、ブラックホールと同じ位置・向きの
+        /// 別の Logical Transform（半径 = この長さの球）に CosmicBlackHole の mode 2 で描きます。</summary>
+        public float JetLengthRs;
+        public Vector4 JetP0,JetP1,JetP2,JetP3;
+        /// <summary>ジェットの描画順（全ブラックホールの後、体積の前。ブラックホールの空の置き換えで消されないため）。</summary>
+        public int JetRenderQueue;
         /// <summary>月・地球の画像を使うか。</summary>
         public bool UsesEarthMaps,UsesMoonMap;
     }
@@ -54,9 +60,11 @@ namespace Omni.CosmicScale.Editor{
                 // ほかの半透明物（体積 2960〜2990、コロナ 3000）より前に描きます。レンズは空の画素を曲げた星空で置き換えるので、
                 // 後に描くと、先に描いたコロナや星雲の光まで消していました（カメラが大きいブラックホールのレンズの球の内側にいる区間）。
                 case "SgrA":return Hole(1,3,8,5200,1.8f,0,6,3.2f,1.3f,1,71,2954);
-                case "CygnusA":return Hole(0,3,8.5f,7000,0.9f,1.0f,5,0,0,0,73,2953);
-                case "M87":return Hole(1,3,8,4800,2.0f,0.3f,7,3.0f,1.0f,1,79,2952);
-                case "OJ287":return Hole(0,3,8.5f,9000,0.9f,0.6f,5,0,0,0,83,2951);
+                // ジェットは円盤をほぼ真横から見るはくちょう座A と OJ 287 だけ。M87* は自転軸がほぼカメラを向き（傾き 73°）、
+                // 近づく側のジェットが EHT 型のリングの前を覆うので付けません。
+                case "CygnusA":return Hole(0,3,8.5f,7000,0.9f,1.0f,5,0,0,0,73,2953,90);
+                case "M87":return Hole(1,3,8,4800,2.0f,0,7,3.0f,1.0f,1,79,2952);
+                case "OJ287":return Hole(0,3,8.5f,9000,0.9f,0.7f,5,0,0,0,83,2951,70);
                 case "TON618":return Hole(0,3,8.5f,16000,1.1f,0,4,0,0,0,89,2950);
                 case "CatsEye":return Volume(1,new Vector3(0.25f,0.9f,0.6f),1.0f,new Vector3(1.0f,0.35f,0.3f),3.0f,new Vector4(0,0,0,1),new Vector4(0,0,0,1),101,2990);
                 case "Ring":return Volume(0,new Vector3(1.0f,0.3f,0.25f),1.0f,new Vector3(0.3f,0.85f,1.0f),2.5f,new Vector4(0.6f,0.18f,0.25f,1),new Vector4(0,0,0,1),103,2990);
@@ -76,7 +84,8 @@ namespace Omni.CosmicScale.Editor{
                 case "Laniakea":return Volume(8,new Vector3(0.5f,0.65f,1.0f),1.0f,new Vector3(1.0f,0.85f,0.6f),2.0f,new Vector4(4,0,1,1),new Vector4(0,0,0,1),179,2970);
                 case "SloanWall":return Volume(8,new Vector3(0.55f,0.65f,1.0f),1.0f,new Vector3(1.0f,0.85f,0.6f),2.0f,new Vector4(5,1,0,1),new Vector4(0,0,0,1),181,2966);
                 case "HerculesWall":return Volume(8,new Vector3(0.6f,0.6f,1.0f),1.0f,new Vector3(1.0f,0.8f,0.6f),2.0f,new Vector4(5,1,0,1),new Vector4(0,0,0,1),191,2965);
-                case "ObservableUniverse":return Volume(9,new Vector3(0.5f,0.6f,1.0f),1.0f,new Vector3(1.0f,0.85f,0.6f),1.6f,new Vector4(8,0,0,1),new Vector4(0,0,0,1.2f),193,2960);
+                // 観測可能な宇宙の網の色は、宇宙の大規模構造のシミュレーションの図でよく使われる配色（紫の空洞、マゼンタの網、橙から白の結節点）に寄せます。
+                case "ObservableUniverse":return Volume(9,new Vector3(0.62f,0.28f,0.85f),1.0f,new Vector3(1.0f,0.6f,0.3f),1.6f,new Vector4(8,0,0,1),new Vector4(0,0,0,2f),193,2960);
                 default:throw new ArgumentException("見た目の設定がありません: "+entry.Id);
             }
         }
@@ -104,14 +113,29 @@ namespace Omni.CosmicScale.Editor{
             };
         }
 
-        private static CosmicLook Hole(int mode,float inner,float outer,float temperature,float brightness,float jet,float innerPeriod,float ringRadius,float ringWidth,float turbulence,float seed,int queue){
-            return new CosmicLook{
+        private static CosmicLook Hole(int mode,float inner,float outer,float temperature,float brightness,float jet,float innerPeriod,float ringRadius,float ringWidth,float turbulence,float seed,int queue,float jetLength=0){
+            var look=new CosmicLook{
                 Shader=CosmicShaderKind.BlackHole,Kind=mode,Seed=seed,
                 // 境界の球は配置の広がり（10 Rs）の BlackHoleLensScale 倍。内側は厳密に曲げ、外側は境界まで滑らかに弱めます。
-                P0=new Vector4(10*BlackHoleLensScale,inner,outer,mode),P1=new Vector4(temperature,brightness,jet,innerPeriod),P2=new Vector4(ringRadius,ringWidth,turbulence,BlackHoleExactLensRadius),
+                P0=new Vector4(10*BlackHoleLensScale,inner,outer,mode),P1=new Vector4(temperature,brightness,0,innerPeriod),P2=new Vector4(ringRadius,ringWidth,turbulence,BlackHoleExactLensRadius),
                 RenderQueue=queue,
             };
+            if(jet>0&&jetLength>0){
+                look.JetLengthRs=jetLength;
+                // 細く絞られた（開き 約 2°）青白いビーム。3 本の筋がねじれ合い、模様は外へ流れます。
+                look.JetP0=new Vector4(jetLength,JetBaseRadius,JetOpeningSlope,2);
+                look.JetP1=new Vector4(jet,JetFlowSpeed,JetHelixPitch,3);
+                // 円盤（薄い円盤型のとき）と影（見かけの半径 √27/2 Rs）が、後ろ側のジェットを隠します。
+                look.JetP2=new Vector4(inner,outer,mode==0?0.85f:0f,2.598f);
+                look.JetP3=new Vector4(JetBeta,0,0,0);
+                look.JetRenderQueue=queue+5;
+            }
+            return look;
         }
+
+        /// <summary>ジェットの根元の半径（Rs）、半径の伸び（Rs あたり）、模様の外への流れの速さ（Rs/秒）、ねじれの1周の長さ（Rs）、
+        /// 相対論的ビーミングの速さ β（近づく側を明るく、遠ざかる側を暗く）。</summary>
+        public const float JetBaseRadius=0.55f,JetOpeningSlope=0.032f,JetFlowSpeed=1.6f,JetHelixPitch=7f,JetBeta=0.62f;
 
         private static CosmicLook Volume(int shape,Vector3 color,float brightness,Vector3 secondary,float density,Vector4 p2,Vector4 p3,float seed,int queue){
             return new CosmicLook{

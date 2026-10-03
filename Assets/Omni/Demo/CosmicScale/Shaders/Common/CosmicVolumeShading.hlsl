@@ -6,6 +6,8 @@
 //   5 円盤銀河（渦巻・棒・不規則）、6 楕円銀河、7 電波銀河（ジェットとローブ、偽色）、8 宇宙の網（超銀河団・グレートウォール）、9 観測可能な宇宙。
 // _CosmicP0: rgb = 主の色、w = 明るさ。_CosmicP1: rgb = 副の色、w = 密度。
 // _CosmicP2: x,y,z = 形ごとの数値（下の各関数）、w = 時間の倍率。_CosmicP3: x,y,z = 形ごとの数値、w = 歩数の倍率。
+// 銀河（5 円盤の焼いた形、6 楕円）は、星の光の大部分を点の星へ配り直します（CosmicGalaxyStar）。雲のような拡散光ではなく、
+// 1 つ 1 つの星がくっきり見え、ぼかすと元の体積の光（写真のような姿）に戻ります。
 #ifndef COSMIC_VOLUME_SHADING_INCLUDED
 #define COSMIC_VOLUME_SHADING_INCLUDED
 
@@ -213,6 +215,13 @@ CosmicMedium CosmicUniverse(float3 q, float t, float fp)
 
 int CosmicSlabCode() { return (int)(_CosmicBody.w + 0.5); }
 
+// 距離 d（細胞の単位）の細い稜線。幅は画素の大きさ（cells）より細くせず、太らせた分だけ暗くします（光の総量を保つ）。
+float CosmicRidge(float d, float width, float cells)
+{
+    float effective = max(width, cells);
+    return exp(-pow(d / effective, 2.0)) * (width / effective);
+}
+
 // 星雲の atlas（値は平方根で入っているので2乗して返す）。ミップは画素の大きさで選び、スラブの境界の半格子より内側だけを読みます。
 float4 CosmicNebulaTexel(float3 q, float footprint)
 {
@@ -256,14 +265,61 @@ CosmicMedium CosmicBakedNebula(float3 q, float t, float fp, uint shape)
     }
     if (shape == 8 || shape == 9)
     {
-        // 宇宙の網: 焼いた壁と結節点に、細かいきらめき（銀河の集まり）を足します。きらめきは線ではなく等方的な塊にします
-        // （ノイズの稜線や、テクスチャから補間した Worley の壁は、等値線が指紋のような同心円の縞に見えたため）。
-        float frequency = _CosmicP2.x;
-        float blob = CosmicNoiseTex(q * frequency * 8.0 + _CosmicBody.z, fp * frequency * 8.0);
-        float sparkle = CosmicOctaveWeight(frequency * 8.0, fp) * smoothstep(0.35, 0.75, blob) * 1.5;
-        m.emission = _CosmicP0.rgb * c.r * 0.45 + _CosmicP1.rgb * c.g * 2.5 + _CosmicP1.rgb * sparkle * c.r;
-        float3 cmb = lerp(float3(0.15, 0.25, 0.9), float3(1.0, 0.55, 0.15), c.a);
-        m.emission += cmb * c.b * 0.9;
+        // 宇宙の網。空洞を Voronoi の細胞とみなし、2つの細胞の境（F2 − F1）を淡い壁、3つが接する辺（F3 − F1）をフィラメント、
+        // 4つが接する点（F4 − F1）を結節点（銀河団）として、ここで正確に計算します（どこまで近づいても細い筋がくっきり）。
+        // 焼いたのは網を曲げるずれ（RGB）と、粗いフィラメントまでの目安の距離と全体の形（A）だけです（CosmicWebDensity）。
+        // ・細かい段（2.4 倍の細胞）のフィラメントを、粗いフィラメントの近くにだけ重ねます（ある程度フラクタルな入れ子）。
+        // ・粗いフィラメントから遠い空洞の標本（A が大きい）は、網の計算を省きます（細かい段も粗い網の近くにしか出さないため）。
+        //   宇宙全体が画面を覆う場面で GPU 40 ms かかったため、省く範囲・歩数・見える奥行きを絞っています。
+        // ・稜線の幅は画素の大きさより細くせず、太らせた分だけ暗くして光の総量を保ちます（遠くでちらつかない）。
+        // ・密度で色を変え（空洞の暗い色 → 主の色 → 副の色 → 白い結節点）、吸収も持たせて手前の網が奥の網を隠すようにします。
+        // ・焼いた解像度より細かい階層は、網の上にだけ現れる小さな塊（銀河の集まり）として画素の大きさに応じて足します。
+        float hint = c.a * 0.5;
+        if (hint < 0.3)
+        {
+            float frequency = _CosmicP2.x;
+            float cells = max(fp * frequency, 1e-5);
+            float3 seedOffset = _CosmicBody.z * float3(0.137, 0.231, 0.419);
+            float3 p = q * frequency * (1.0 + _CosmicP2.z * 0.35 * (1.0 - length(q))) + (c.rgb - 0.5) * 1.2;
+            float4 coarse = CosmicWorley4(p + seedOffset);
+            float spread = coarse.z - coarse.x;
+            float wall = CosmicRidge(coarse.y - coarse.x, 0.04, cells);
+            float filament = CosmicRidge(spread, 0.05, cells);
+            float node = CosmicRidge(coarse.w - coarse.x, 0.1, cells);
+            float support = pow(saturate(1.0 - spread / 0.25), 2.0);
+            float fine = 0;
+            if (support > 0.01)
+            {
+                float4 small = CosmicWorley4(p * 2.4 + seedOffset * 2.0);
+                fine = CosmicRidge(small.z - small.x, 0.06, cells * 2.4) * support;
+            }
+            float blob = CosmicNoiseTex(q * frequency * 10.0 + _CosmicBody.z, fp * frequency * 10.0);
+            float sparkle = CosmicOctaveWeight(frequency * 10.0, fp) * smoothstep(0.3, 0.75, blob);
+            float web = (wall * 0.1 + filament * 0.8 + fine * 0.5) * (0.75 + 0.6 * sparkle);
+            float3 color = lerp(_CosmicP0.rgb * 0.3, _CosmicP0.rgb, smoothstep(0.0, 0.25, web));
+            color = lerp(color, _CosmicP1.rgb, smoothstep(0.35, 0.8, web));
+            color = lerp(color, float3(1.0, 0.95, 0.82), saturate(node * filament * 2.0));
+            // 細い網は体積の中のごく一部なので、横切る光の道のりが短い分だけ明るくします。
+            m.emission = color * (web * 20.0 + node * filament * 40.0);
+            m.absorption = web * 3.0;
+        }
+        if (shape == 9)
+        {
+            // 観測可能な宇宙: 一様な薄い減光で、手前の数層の網だけが見えるようにします（奥の網まで足すと、何十層もの網が重なって
+            // 絡まった霧になったため）。空洞にはごく淡い主の色を置きます。
+            float r = length(q);
+            float inside = smoothstep(1.0, 0.94, r);
+            m.absorption += 1.8 * inside;
+            m.emission += _CosmicP0.rgb * 0.08 * inside;
+            // 外縁の宇宙マイクロ波背景放射（CMB）を連想させる殻（手続き生成の揺らぎ、観測図ではありません）。正面では薄く、
+            // 縁（殻を斜めに長く通る所）だけが輪として見える強さにします（正面の殻が中の網を覆っていたため）。
+            float shell = exp(-pow((r - 0.97) / 0.025, 2.0));
+            if (shell > 0.01)
+            {
+                float fluctuation = saturate(0.5 + CosmicFbmTex(q * 9.0 + 3.0, 5, fp * 9.0, 2.0, 0.6) * 1.4);
+                m.emission += lerp(float3(0.15, 0.25, 0.9), float3(1.0, 0.55, 0.15), fluctuation) * shell * 0.25;
+            }
+        }
         return m;
     }
     if (shape == 7)
@@ -277,19 +333,118 @@ CosmicMedium CosmicBakedNebula(float3 q, float t, float fp, uint shape)
     return m;
 }
 
-// 焼いた円盤銀河。腕の模様（密度波）は剛体回転、中心のバルジは解析的に足します。
-CosmicMedium CosmicBakedGalaxy(float3 q, float t, float fp)
+// 銀河の光を、星の光（古い星の黄色い円盤とバルジ、腕の若い青い星）とガスの光（星形成領域のピンク）、塵の吸収に分けて返します。
+// 5: 焼いた円盤銀河（腕の模様＝密度波は剛体回転、バルジは解析的）。6: 楕円銀河（解析的、ガスと塵なし）。
+void CosmicGalaxyLight(uint shape, float3 q, float t, float fp, out float3 stellar, out float3 gas, out float absorption)
 {
-    CosmicMedium m = CosmicEmpty();
+    if (shape == 6)
+    {
+        stellar = CosmicElliptical(q, t, fp).emission; gas = 0; absorption = 0;
+        return;
+    }
     float halfHeight = max(_CosmicP3.y * 8.0, 0.14) * 0.5;
-    float pattern = t * 0.0025;
-    float3 rq = CosmicRotateY(q, -pattern);
-    float4 c = CosmicGalaxyTexel(rq, halfHeight, fp);
-    float sparkle = 0.6 + 0.8 * saturate(CosmicNoiseTex(rq * float3(40.0, 60.0, 40.0) + _CosmicBody.z, fp * 40.0) * 0.5 + 0.5);
+    float3 rq = CosmicRotateY(q, -t * 0.0025);
+    // 焼いた板の外（星のセルは板の外へはみ出ることがある）は、端の格子の値を引き伸ばさずに 0 にします。
+    float4 c = abs(q.y) < halfHeight ? CosmicGalaxyTexel(rq, halfHeight, fp) : 0;
     float bulge = exp(-pow(length(q / float3(1.0, 0.7, 1.0)) / 0.08, 1.2)) * _CosmicP3.z;
-    m.emission = _CosmicP1.rgb * (c.a * 1.2 + bulge * 3.0) + _CosmicP0.rgb * c.g * 2.2 * sparkle + float3(1.0, 0.45, 0.6) * c.r * 4.0;
-    m.absorption = c.b * 18.0;
+    stellar = _CosmicP1.rgb * (c.a * 1.2 + bulge * 3.0) + _CosmicP0.rgb * c.g * 2.2;
+    gas = float3(1.0, 0.45, 0.6) * c.r * 4.0;
+    absorption = c.b * 18.0;
+}
+
+// 銀河の体積の放射。星へ配った割合（starFraction）を除いた星の光に、解像しない星の集まりの細かいむらを付け、ガスの光を足します。
+CosmicMedium CosmicGalaxyMedium(uint shape, float3 q, float t, float fp, float starFraction)
+{
+    float3 stellar, gas; float absorption;
+    CosmicGalaxyLight(shape, q, t, fp, stellar, gas, absorption);
+    float sparkle = shape == 5 ? 0.6 + 0.8 * saturate(CosmicNoiseTex(CosmicRotateY(q, -t * 0.0025) * float3(40.0, 60.0, 40.0) + _CosmicBody.z, fp * 40.0) * 0.5 + 0.5) : 1.0;
+    CosmicMedium m;
+    m.emission = stellar * (1.0 - starFraction) * sparkle + gas;
+    m.absorption = absorption;
     return m;
+}
+
+// ── 銀河の星 ──
+// 物体空間（q）の立方体の格子の各セルに 1 つずつ星の候補を置き（位置・明るさ・色はセルの番号のハッシュ）、その場所の星の光が強いほど
+// 高い確率で星にします。星の光束 = 星の光 × セルの体積 ÷ 確率 × 明るさのばらつき（平均 1）なので、星の明るさの和の期待値は
+// 体積の星の光の積分と同じです（ぼかすと元の姿）。星は画素の大きさのガウス分布（くっきりした点）で描きます。
+// セルの大きさは銀河の中心までの距離の画素の COSMIC_STAR_CELL_PIXELS 倍（画面上の星の密度を一定に）。2 の累乗の段で区切り、
+// 隣り合う 2 段を距離で重みを付けて重ね、段が変わるときに星が一斉に入れ替わって見えないようにします。
+// 光線が通るセルを順にたどり（3 次元 DDA）、体積の積分の歩みと交互に進めて、手前の塵の吸収を星にも掛けます。
+// 銀河が画面で小さい（直径 約 100 画素未満）ときは星へ配らず、写真のような滑らかな光だけにします（遠くの銀河の星は解像しない）。
+#define COSMIC_STAR_CELL_PIXELS 6.0
+#define COSMIC_STAR_FRACTION 0.8
+#define COSMIC_STAR_CELLS 96
+
+struct CosmicStarWalk
+{
+    int3 cell;
+    int3 stepDir;
+    float3 tMax;
+    float3 tDelta;
+    float size;
+    int left;
+};
+
+// q = qo + qd·s の光線で、s の位置のセルから歩き始めます（s は殻の物体空間の距離、qd = 2·向き）。
+CosmicStarWalk CosmicStarWalkBegin(float3 qo, float3 qd, float s, float size, int budget)
+{
+    CosmicStarWalk w;
+    float3 q = qo + qd * s;
+    w.size = size;
+    w.cell = (int3)floor(q / size);
+    w.stepDir = int3(qd.x >= 0 ? 1 : -1, qd.y >= 0 ? 1 : -1, qd.z >= 0 ? 1 : -1);
+    float3 inverse = 1.0 / max(abs(qd), 1e-7);
+    float3 boundary = (float3(w.cell) + float3(w.stepDir > 0)) * size;
+    w.tMax = s + abs(boundary - q) * inverse;
+    w.tDelta = size * inverse;
+    w.left = budget;
+    return w;
+}
+
+// 1 つのセルの星が、この画素の光線に足す明るさ（物体空間 q の単位、体積の積分と同じ単位）。axis = 光線の向き（単位ベクトル）。
+float3 CosmicGalaxyStar(uint shape, int3 cell, float size, int level, float3 qo, float3 axis, float pixelAngle, float t)
+{
+    int3 key = int3(cell.x, cell.y, cell.z + (level + 64) * 4096 + (int)_CosmicBody.z * 1048576);
+    float3 h = CosmicHash3(key);
+    // 位置はセルのほぼ全体に散らします（中央寄りにすると、斜めから見たとき格子の列が並んで見えたため）。
+    // セルの端の星は隣のセルを通る光線で少し欠けますが、星の大きさ（約 1 画素）より小さい差です。
+    float3 star = (float3(cell) + 0.03 + 0.94 * h) * size;
+    float along = dot(star - qo, axis);
+    if (along <= 0.0 || dot(star, star) > 1.0) return 0;
+    float3 offset = star - qo - axis * along;
+    float sigma = max(0.6 * pixelAngle * along, 1e-7);
+    float d2 = dot(offset, offset) / (sigma * sigma);
+    // 光線から離れた星（ほとんどのセル）は、密度を読む前に打ち切ります。
+    if (d2 > 9.0) return 0;
+    float3 stellar, gas; float absorption;
+    CosmicGalaxyLight(shape, star, t, size, stellar, gas, absorption);
+    float luminance = CosmicLuminance(stellar);
+    if (luminance <= 1e-5) return 0;
+    float presence = saturate(sqrt(luminance) * 0.9);
+    float3 h2 = CosmicHash3(key + int3(17, 59, 101));
+    if (h2.x >= presence) return 0;
+    // 明るさのばらつき（平均 1。ほとんどは暗く、まれに明るい星。(−ln u)^2.2 の平均は Γ(3.2) ≈ 2.42）と、色温度のばらつき（輝度は保つ）。
+    float brightness = 0.1 + 0.9 * pow(-log(max(h2.y, 1e-4)), 2.2) / 2.42;
+    float3 tint = lerp(float3(1.0, 0.78, 0.6), float3(0.72, 0.84, 1.0), h2.z);
+    tint /= CosmicLuminance(tint);
+    float kernel = exp(-d2) / (3.14159265 * sigma * sigma);
+    return stellar * tint * (brightness * size * size * size / presence * kernel);
+}
+
+// 光線の s が sEnd に届くまでに入るセルを順に処理します（現在のセル → 次のセル …）。
+void CosmicStarWalkTo(inout CosmicStarWalk w, float sEnd, int level, uint shape, float3 qo, float3 axis, float pixelAngle, float t, float weight, inout float3 color)
+{
+    [loop] while (w.left > 0)
+    {
+        color += CosmicGalaxyStar(shape, w.cell, w.size, level, qo, axis, pixelAngle, t) * weight;
+        w.left--;
+        float exitT = min(w.tMax.x, min(w.tMax.y, w.tMax.z));
+        if (w.tMax.x <= w.tMax.y && w.tMax.x <= w.tMax.z) { w.cell.x += w.stepDir.x; w.tMax.x += w.tDelta.x; }
+        else if (w.tMax.y <= w.tMax.z) { w.cell.y += w.stepDir.y; w.tMax.y += w.tDelta.y; }
+        else { w.cell.z += w.stepDir.z; w.tMax.z += w.tDelta.z; }
+        if (exitT >= sEnd) break;
+    }
 }
 
 CosmicMedium CosmicMediumAt(uint shape, float3 q, float t, float fp)
@@ -297,7 +452,7 @@ CosmicMedium CosmicMediumAt(uint shape, float3 q, float t, float fp)
     if (_CosmicVolumeBaked > 0.5)
     {
         int code = CosmicSlabCode();
-        if (code >= 101 && shape == 5) return CosmicBakedGalaxy(q, t, fp);
+        if (code >= 101 && shape == 5) return CosmicGalaxyMedium(5, q, t, fp, 0.0);
         if (code >= 1 && code < 101) return CosmicBakedNebula(q, t, fp, shape);
     }
     if (shape == 0) return CosmicRingNebula(q, t, fp);
@@ -378,14 +533,44 @@ float4 CosmicShellShade(CosmicRay ray)
     float3 color = 0;
     float transmittance = 1;
     float density = _CosmicP1.w;
+    // 銀河の星（CosmicGalaxyStar）。セルの大きさは銀河の中心までの距離の画素から決め、隣り合う 2 段を重ねます。
+    bool galaxy = shape == 6 || (shape == 5 && _CosmicVolumeBaked > 0.5 && code >= 101);
+    float starFraction = 0, weightB = 0;
+    int levelA = 0;
+    float3 qo = ray.origin * 2.0;
+    CosmicStarWalk walkA = (CosmicStarWalk)0, walkB = (CosmicStarWalk)0;
+    if (galaxy)
+    {
+        float cell = max(ray.pixelAngle * length(ray.origin) * 2.0 * COSMIC_STAR_CELL_PIXELS, 1e-6);
+        starFraction = COSMIC_STAR_FRACTION * smoothstep(12.0, 40.0, 2.0 / cell);
+        if (starFraction > 0.0)
+        {
+            float level = log2(cell);
+            float lower = floor(level);
+            weightB = level - lower;
+            levelA = (int)lower;
+            walkA = CosmicStarWalkBegin(qo, ray.direction * 2.0, enter, exp2(lower), COSMIC_STAR_CELLS);
+            walkB = CosmicStarWalkBegin(qo, ray.direction * 2.0, enter, exp2(lower + 1.0), COSMIC_STAR_CELLS);
+        }
+    }
     [loop] for (int i = 0; i < steps; i++)
     {
         float s = enter + (i + jitter) * dt;
         float3 q = (ray.origin + ray.direction * s) * 2.0;
         float footprint = ray.pixelAngle * max(s, 1e-4) * 2.0;
-        CosmicMedium medium = CosmicMediumAt(shape, q, t, footprint);
+        CosmicMedium medium;
+        if (galaxy) medium = CosmicGalaxyMedium(shape, q, t, footprint, starFraction);
+        else medium = CosmicMediumAt(shape, q, t, footprint);
         float stepLength = dt * 2.0;
         color += transmittance * medium.emission * density * stepLength;
+        if (starFraction > 0.0)
+        {
+            float sEnd = enter + (i + 1) * dt;
+            float3 stars = 0;
+            if (weightB < 0.99) CosmicStarWalkTo(walkA, sEnd, levelA, shape, qo, ray.direction, ray.pixelAngle, t, 1.0 - weightB, stars);
+            if (weightB > 0.01) CosmicStarWalkTo(walkB, sEnd, levelA + 1, shape, qo, ray.direction, ray.pixelAngle, t, weightB, stars);
+            color += transmittance * stars * (starFraction * density);
+        }
         transmittance *= exp(-medium.absorption * density * stepLength);
         if (transmittance < 0.01) break;
     }

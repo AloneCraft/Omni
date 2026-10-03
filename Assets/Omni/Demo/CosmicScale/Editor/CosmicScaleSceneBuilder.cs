@@ -33,6 +33,8 @@ namespace Omni.CosmicScale.Editor{
         public const string PanelPath=Folder+"/UI/CosmicScalePanel.asset";
         public const string PostProcessPath=Folder+"/Configuration/PostProcess.asset";
         public const string SkyMaterialPath=Folder+"/Materials/CosmicSky.mat";
+        public const string ObserverModelMaterialPath=Folder+"/Materials/CosmicObserverModel.mat";
+        public const string ObserverModelShaderPath=ShaderFolder+"/CosmicObserverModel.shader";
         public const string VolumeBakePath=ShaderFolder+"/CosmicVolumeBake.compute";
         /// <summary>降着円盤の近距離の粒子（開発環境の CosmicScaleVfxAuthoring が作り、コミットする）。</summary>
         public const string AccretionVfxPath=Folder+"/VFX/CosmicAccretionDisk.vfx";
@@ -92,7 +94,7 @@ namespace Omni.CosmicScale.Editor{
             if(worldObject.GetComponent<L.Transform>()==null){worldObject.AddComponent<L.Transform>();}
             Transform world=worldObject.transform;
             CosmicLayout layout=CosmicLayout.Default;
-            int coronas=0;
+            int coronas=0,jets=0;
             for(int i=0;i<CosmicCatalog.Count;i++){
                 CosmicEntry entry=CosmicCatalog.All[i];
                 CosmicPlacement placement=layout[i];
@@ -114,6 +116,14 @@ namespace Omni.CosmicScale.Editor{
                     Renderer(corona.gameObject,sphere,CoronaMaterial(i,entry,look));
                     coronas++;
                 }
+                if(look.JetLengthRs>0){
+                    // ジェット: ブラックホールと同じ位置・向きの別の Logical Transform（半径 = ジェットの長さの球）。
+                    L.Transform jet=Root(world,entry.Id+" Jet",placement.Center,CosmicMath.Rotation(placement.Rotation));
+                    L.Scalar jetScale=CosmicMath.Number(entry.RadiusMeters*look.JetLengthRs*2);
+                    jet.LocalScale=new L.Vector3(jetScale,jetScale,jetScale);jet.SyncUnityTransform();
+                    Renderer(jet.gameObject,sphere,JetMaterial(i,entry,look));
+                    jets++;
+                }
             }
             L.Transform cameraPose=Root(world,"Main Camera",L.Vector3.Zero,L.Quaternion.Identity);
             Camera camera=ConfigureCamera(cameraPose.gameObject);
@@ -130,7 +140,9 @@ namespace Omni.CosmicScale.Editor{
             ConfigurePostProcess(scene,director);
             ConfigureMusic(scene,director);
             ConfigureAccretionParticles(scene,director);
-            director.ConfigureObserver(ConfigureObserver(scene,camera.GetComponent<RadialCamera>()));
+            GameObject observer=ConfigureObserver(scene,camera.GetComponent<RadialCamera>());
+            director.ConfigureObserver(observer);
+            ConfigureObserverView(directorObject,director,observer);
             ComputeShader volumeBake=Load<ComputeShader>(VolumeBakePath);
             director.ConfigureVolumeBake(volumeBake);EditorUtility.SetDirty(director);
             CosmicVolumeAtlas.EnsureBaked(volumeBake);
@@ -139,7 +151,7 @@ namespace Omni.CosmicScale.Editor{
             RenderSettings.skybox=SkyMaterial();RenderSettings.sun=null;
             // Edit モードの見た目（global）を再生位置 0 で入れておきます。
             CosmicScaleDirector.WriteGlobals(state,0,new Vector4[CosmicScaleDirector.MaxBodies]);
-            return FormattableString.Invariant($"entries={CosmicCatalog.Count}; coronas={coronas}; sphere={SphereLongitudeSegments}x{SphereLatitudeSegments} vertices={sphere.vertexCount}; swept={swept}");
+            return FormattableString.Invariant($"entries={CosmicCatalog.Count}; coronas={coronas}; jets={jets}; sphere={SphereLongitudeSegments}x{SphereLatitudeSegments} vertices={sphere.vertexCount}; swept={swept}");
         }
 
         private static CosmicShaderKind ShaderKind(this CosmicEntry entry)=>CosmicScaleLooks.ShaderOf(entry);
@@ -165,6 +177,14 @@ namespace Omni.CosmicScale.Editor{
             Material material=ShaderMaterial(Folder+"/Materials/"+entry.Id+"Corona.mat",entry.Id+"Corona",CoronaShaderPath);
             Apply(material,index,0,look.Seed,look.CoronaP0,look.CoronaP1,look.CoronaP2,Vector4.zero);
             material.renderQueue=look.CoronaRenderQueue;
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static Material JetMaterial(int index,CosmicEntry entry,CosmicLook look){
+            Material material=ShaderMaterial(Folder+"/Materials/"+entry.Id+"Jet.mat",entry.Id+"Jet",ShaderPath(CosmicShaderKind.BlackHole));
+            Apply(material,index,2,look.Seed,look.JetP0,look.JetP1,look.JetP2,look.JetP3);
+            material.renderQueue=look.JetRenderQueue;
             EditorUtility.SetDirty(material);
             return material;
         }
@@ -270,6 +290,18 @@ namespace Omni.CosmicScale.Editor{
             }
             rigObject.SetActive(true);
             return rigObject;
+        }
+
+        /// <summary>
+        /// ワイプの見せ方（CosmicObserverView、director と同じ物体）: 圧縮した世界の天体が収まる距離へワイプのカメラを離し、
+        /// 主カメラの位置にカメラの模型を描き、そこまでの距離を HUD に渡します。
+        /// </summary>
+        private static void ConfigureObserverView(GameObject directorObject,CosmicScaleDirector director,GameObject observer){
+            var view=directorObject.GetComponent<CosmicObserverView>();if(view==null){view=directorObject.AddComponent<CosmicObserverView>();}
+            Material material=ShaderMaterial(ObserverModelMaterialPath,"CosmicObserverModel",ObserverModelShaderPath);
+            EditorUtility.SetDirty(material);
+            view.Configure(director,observer.GetComponent<RadialObserverRig>(),material);
+            EditorUtility.SetDirty(view);
         }
 
         /// <summary>

@@ -115,6 +115,27 @@ float CosmicFbmTex(float3 p, int octaves, float footprint, float lacunarity, flo
     return norm > 0 ? sum / norm : 0;
 }
 
+// Worley の近い順に4つの距離（F1 ≤ F2 ≤ F3 ≤ F4）。CosmicVolumeBake.compute の Worley4 と同じ点の置き方（同じハッシュ）です。
+float4 CosmicWorley4(float3 p)
+{
+    int3 i = (int3)floor(p);
+    float4 f = 64;
+    [unroll] for (int z = -1; z <= 1; z++)
+    [unroll] for (int y = -1; y <= 1; y++)
+    [unroll] for (int x = -1; x <= 1; x++)
+    {
+        int3 c = i + int3(x, y, z);
+        float3 gap = float3(c) + 0.1 + 0.8 * CosmicHash3(c + 7919) - p;
+        // 比べるのは距離の2乗（平方根は最後の4つだけ）。
+        float d = dot(gap, gap);
+        if (d < f.x) { f = float4(d, f.xyz); }
+        else if (d < f.y) { f = float4(f.x, d, f.yz); }
+        else if (d < f.z) { f = float4(f.xy, d, f.z); }
+        else if (d < f.w) { f.w = d; }
+    }
+    return sqrt(f);
+}
+
 // テクスチャの Worley（x = F1、y = F2）。
 float2 CosmicWorleyTex(float3 p, float footprint)
 {

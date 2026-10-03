@@ -67,7 +67,6 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 		#define VFX_USE_MASS_CURRENT 1
 		#define VFX_USE_SIZE_CURRENT 1
 		#define VFX_USE_ANGLEZ_CURRENT 1
-		#define VFX_USE_TEXINDEX_CURRENT 1
 		#define VFX_USE_POSITION_CURRENT 1
 		#define VFX_USE_COLOR_CURRENT 1
 		#define VFX_USE_ALPHA_CURRENT 1
@@ -91,7 +90,6 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 		#define VFX_COLORMAPPING_DEFAULT 1
 		#define IS_TRANSPARENT_PARTICLE 1
 		#define VFX_BLENDMODE_ADD 1
-		#define USE_FLIPBOOK 1
 		#define VFX_PRIMITIVE_QUAD 1
 		#define VFX_LOCAL_SPACE 1
 		#include_with_pragmas "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXDefines.hlsl"
@@ -99,7 +97,6 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 		#define VFX_USE_INSTANCING 1
 		#define VFX_INSTANCING_FIXED_SIZE 40000
 		#pragma multi_compile_instancing
-		#define VFX_FACE_RAY 1
 		
 		
 		
@@ -137,7 +134,6 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 		    float mass;
 		    float size;
 		    float angleZ;
-		    float texIndex;
 		    float3 position;
 		    float3 color;
 		    float alpha;
@@ -359,49 +355,72 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 #include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
 			#include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommonOutput.hlsl"
 			
-			void CosmicDiskLens_80D4BD3F_Block(inout VFXAttributes attributes, in float3 observer, in VFXSampler2D lensTable, in float image, in float innerRadius, in float innerPeriod, in float temperature, in float brightness, in float opacity, in float lens)
+			void CosmicDiskLens_F67DE3A_Block(inout VFXAttributes attributes, in float3 observer, in VFXSampler2D lensTable, in float image, in float innerRadius, in float innerPeriod, in float temperature, in float brightness, in float opacity, in float lens)
 			{
 			    float r0 = attributes.velocity.x;
 			    float T = max(attributes.mass, 1e-3);
-			    float k = saturate(attributes.age / T);
-			    float shrink = pow(1.0 - k * 0.999, 0.4);
-			    float r = r0 * shrink;
-			    float omega0 = 6.2831853 / max(innerPeriod, 1e-3) * pow(r0 / innerRadius, -1.5);
-			    float phi = attributes.velocity.y + omega0 * T / 0.4 * (1.0 - shrink);
-			    float3 s = float3(r * cos(phi), attributes.velocity.z * shrink, r * sin(phi));
-			    float rs = max(length(s), 1.05);
 			    float D = max(length(observer), 1.0);
 			    float3 no = observer / D;
-			    float3 ns = s / rs;
-			    float cpsi = clamp(dot(ns, no), -1.0, 1.0);
-			    float psi = acos(cpsi);
-			    float target = image < 0.5 ? psi : 6.2831853 - psi;
-			    float row = saturate((rs - 1.6) / (14.0 - 1.6));
-			    float v = (row * 63.0 + 0.5) / 64.0;
-			    float lo = 0.0;
-			    float hi = 0.999;
-			    float bImpact = 0.0;
-			    [loop] for (int i = 0; i < 16; i++)
+			    float omega0 = 6.2831853 / max(innerPeriod, 1e-3) * pow(r0 / innerRadius, -1.5);
+			    float trail = innerPeriod * 0.08;
+			    float3 points[2];
+			    float3 s0 = 0;
+			    float r = r0;
+			    float k0 = 0;
+			    [unroll] for (int phase = 0; phase < 2; phase++)
 			    {
-			        float mid = (lo + hi) * 0.5;
-			        float2 e = SampleTexture(lensTable, float2(mid, v), 0.0).rg;
-			        float f = e.x - asin(saturate(e.y / D)) - target;
-			        if (f < 0.0) lo = mid; else hi = mid;
-			        bImpact = e.y;
+			        float age = max(attributes.age - phase * trail, 0.0);
+			        float k = saturate(age / T);
+			        float shrink = pow(1.0 - k * 0.999, 0.4);
+			        float rp = r0 * shrink;
+			        float phi = attributes.velocity.y + omega0 * T / 0.4 * (1.0 - shrink);
+			        float3 s = float3(rp * cos(phi), attributes.velocity.z * shrink, rp * sin(phi));
+			        if (phase == 0) { s0 = s; r = rp; k0 = k; }
+			        float rs = max(length(s), 1.05);
+			        float3 ns = s / rs;
+			        float cpsi = clamp(dot(ns, no), -1.0, 1.0);
+			        float psi = acos(cpsi);
+			        float target = image < 0.5 ? psi : 6.2831853 - psi;
+			        float row = saturate((rs - 1.6) / (14.0 - 1.6));
+			        float v = (row * 63.0 + 0.5) / 64.0;
+			        float lo = 0.0;
+			        float hi = 0.999;
+			        float bImpact = 0.0;
+			        [loop] for (int i = 0; i < 16; i++)
+			        {
+			            float mid = (lo + hi) * 0.5;
+			            float2 e = SampleTexture(lensTable, float2(mid, v), 0.0).rg;
+			            float f = e.x - asin(saturate(e.y / D)) - target;
+			            if (f < 0.0) lo = mid; else hi = mid;
+			            bImpact = e.y;
+			        }
+			        float3 side = ns - cpsi * no;
+			        float sideLength = length(side);
+			        side = sideLength > 1e-4 ? side / sideLength : normalize(cross(no, float3(0.0, 1.0, 0.31)));
+			        if (image > 0.5) side = -side;
+			        float theta = asin(saturate(bImpact / D));
+			        float3 dir = -no * cos(theta) + side * sin(theta);
+			        float3 lensed = observer + dir * length(s - observer);
+			        // lens = 0 でレンズを使わない（比較・切り分け用）。計算が数値として壊れた粒子は元の位置に置きます。
+			        points[phase] = (lens > 0.5 && all(isfinite(lensed))) ? lensed : s;
 			    }
-			    float3 side = ns - cpsi * no;
-			    float sideLength = length(side);
-			    side = sideLength > 1e-4 ? side / sideLength : normalize(cross(no, float3(0.0, 1.0, 0.31)));
-			    if (image > 0.5) side = -side;
-			    float theta = asin(saturate(bImpact / D));
-			    float3 dir = -no * cos(theta) + side * sin(theta);
-			    float3 lensed = observer + dir * length(s - observer);
-			    // lens = 0 でレンズを使わない（比較・切り分け用）。計算が数値として壊れた粒子は元の位置に置きます。
-			    attributes.position = (lens > 0.5 && all(isfinite(lensed))) ? lensed : s;
+			    float3 motion = points[0] - points[1];
+			    float travel = length(motion);
+			    attributes.scaleX = 0.3;
+			    attributes.scaleY = 1.0 + travel / max(attributes.size, 1e-4);
+			    attributes.position = points[0] - motion * 0.5;
+			    float3 up = travel > 1e-5 ? motion / travel : float3(0.0, 1.0, 0.0);
+			    float3 away = attributes.position - observer;
+			    float3 across = cross(up, away);
+			    float acrossLength = length(across);
+			    across = acrossLength > 1e-6 ? across / acrossLength : float3(1.0, 0.0, 0.0);
+			    attributes.axisX = across;
+			    attributes.axisY = up;
+			    attributes.axisZ = cross(across, up);
 			    float beta = min(sqrt(0.5 / max(r - 1.0, 0.05)), 0.95);
 			    float gamma = rsqrt(1.0 - beta * beta);
-			    float3 tangent = normalize(float3(-s.z, 0.0, s.x));
-			    float delta = 1.0 / (gamma * (1.0 - beta * dot(tangent, normalize(observer - s))));
+			    float3 tangent = normalize(float3(-s0.z, 0.0, s0.x));
+			    float delta = 1.0 / (gamma * (1.0 - beta * dot(tangent, normalize(observer - s0))));
 			    float g = delta * sqrt(saturate(1.0 - 1.0 / r));
 			    float profile = pow(max(r / innerRadius, 1.0), -0.75) * pow(saturate(1.0 - sqrt(innerRadius / max(r, innerRadius))), 0.25) / 0.488;
 			    float kelvin = clamp(temperature * profile * g, 1000.0, 40000.0) / 100.0;
@@ -410,40 +429,37 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 			    float blue = kelvin >= 66.0 ? 1.0 : (kelvin <= 19.0 ? 0.0 : saturate(0.54320678911 * log(kelvin - 10.0) - 1.19625408914));
 			    float3 chroma = float3(red, green, blue);
 			    chroma /= max(max(chroma.r, chroma.g), max(chroma.b, 1e-3));
-			    float lifeFade = smoothstep(0.0, 0.08, k) * smoothstep(1.0, 0.85, k);
+			    float lifeFade = smoothstep(0.0, 0.08, k0) * smoothstep(1.0, 0.85, k0);
 			    // 粒子は数万個が加算で重なるので、1個あたりの明るさは小さくします（光線追跡の円盤と同じくらいの明るさになる係数）。
-			    attributes.color = chroma * pow(saturate(profile), 3.0) * pow(g, 4.0) * brightness * 0.045 * (image > 0.5 ? 0.6 : 1.0);
+			    // 筋は長さが scaleY 倍になる分だけ下げます。筋のテクスチャは覆う面積が雲の塊より狭く、幅も 0.3 倍なので、雲の塊の粒子のとき
+			    // （0.045）と同じ光の量にするには約 3 倍にします（0.55 では内側が白く飽和して筋が見えなかった）。
+			    attributes.color = chroma * pow(saturate(profile), 3.0) * pow(g, 4.0) * brightness * (0.33 / attributes.scaleY) * (image > 0.5 ? 0.6 : 1.0);
 			    attributes.alpha = opacity * lifeFade;
-			    attributes.texIndex = frac(attributes.texIndex / 64.0 + attributes.age * 0.05) * 64.0;
 			}
-			void CustomHLSL_B3E27933(inout float texIndex, inout float3 position, inout float3 color, inout float alpha, float3 velocity, float mass, float age, float3 _observer, VFXSampler2D _lensTable, float _image, float _innerRadius, float _innerPeriod, float _temperature, float _brightness, float _opacity, float _lens)
+			void CustomHLSL_9D45DAEE(inout float scaleY, inout float3 position, inout float scaleX, inout float3 axisX, inout float3 axisY, inout float3 axisZ, inout float3 color, inout float alpha, float3 velocity, float mass, float age, float size, float3 _observer, VFXSampler2D _lensTable, float _image, float _innerRadius, float _innerPeriod, float _temperature, float _brightness, float _opacity, float _lens)
 			{
 			    VFXAttributes att = (VFXAttributes)0;
-			    att.texIndex = texIndex;
+			    att.scaleY = scaleY;
 			    att.position = position;
+			    att.scaleX = scaleX;
+			    att.axisX = axisX;
+			    att.axisY = axisY;
+			    att.axisZ = axisZ;
 			    att.color = color;
 			    att.alpha = alpha;
 			    att.velocity = velocity;
 			    att.mass = mass;
 			    att.age = age;
-			    CosmicDiskLens_80D4BD3F_Block(att, _observer, _lensTable, _image, _innerRadius, _innerPeriod, _temperature, _brightness, _opacity, _lens);
-			    texIndex = att.texIndex;
+			    att.size = size;
+			    CosmicDiskLens_F67DE3A_Block(att, _observer, _lensTable, _image, _innerRadius, _innerPeriod, _temperature, _brightness, _opacity, _lens);
+			    scaleY = att.scaleY;
 			    position = att.position;
+			    scaleX = att.scaleX;
+			    axisX = att.axisX;
+			    axisY = att.axisY;
+			    axisZ = att.axisZ;
 			    color = att.color;
 			    alpha = att.alpha;
-			}
-			void Orient_635(inout float3 axisX, inout float3 axisY, inout float3 axisZ, float3 position) /*mode:FaceCameraPlane axes:ZY faceRay:True */
-			{
-			    
-			    float3x3 viewRot = GetVFXToViewRotMatrix();
-			    float3 worldUp = VFXGetObjectToWorldMatrix()._m10_m11_m12;
-			    GetCameraPlaneOrRayFacingAxes(viewRot, position, worldUp, axisX, axisY, axisZ);
-			    #if VFX_LOCAL_SPACE // Need to remove potential scale in local transform
-			    axisX = normalize(axisX);
-			    axisY = normalize(axisY);
-			    axisZ = normalize(axisZ);
-			    #endif
-			    
 			}
 			
 			
@@ -583,15 +599,14 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 				}
 				#endif
 				
-				attributes.velocity = asfloat(attributeBuffer.Load3(((instanceIndex * 0x61A80) + (index * 0x4 + 0x0)) << 2));
-				attributes.mass = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x4 + 0x3)) << 2));
-				attributes.size = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x3 + 0x27100)) << 2));
-				attributes.angleZ = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x3 + 0x27101)) << 2));
-				attributes.texIndex = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x3 + 0x27102)) << 2));
+				attributes.velocity = asfloat(attributeBuffer.Load3(((instanceIndex * 0x57E40) + (index * 0x4 + 0x0)) << 2));
+				attributes.mass = asfloat(attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x4 + 0x3)) << 2));
+				attributes.size = asfloat(attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x2 + 0x27100)) << 2));
+				attributes.angleZ = asfloat(attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x2 + 0x27101)) << 2));
 				attributes.position = float3(0, 0, 0);
 				attributes.color = float3(1, 1, 1);
 				attributes.alpha = (float)1;
-				attributes.alive = (attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x2 + 0x4E200)) << 2));
+				attributes.alive = (attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x2 + 0x445C0)) << 2));
 				attributes.axisX = float3(1, 0, 0);
 				attributes.axisY = float3(0, 1, 0);
 				attributes.axisZ = float3(0, 0, 1);
@@ -603,7 +618,7 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 				attributes.scaleX = (float)1;
 				attributes.scaleY = (float)1;
 				attributes.scaleZ = (float)1;
-				attributes.age = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x2 + 0x4E201)) << 2));
+				attributes.age = asfloat(attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x2 + 0x445C1)) << 2));
 				
 				#if !VFX_HAS_INDIRECT_DRAW && !HAS_STRIPS
 				if (!attributes.alive)
@@ -618,9 +633,8 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 				#endif
 				
 				{
-				    CustomHLSL_B3E27933( /*inout */attributes.texIndex,  /*inout */attributes.position,  /*inout */attributes.color,  /*inout */attributes.alpha, attributes.velocity, attributes.mass, attributes.age, graphValues._observer_a, GetVFXSampler(_lensTable_a, sampler_lensTable_a), (float)1, graphValues._innerRadius_a, graphValues._innerPeriod_a, graphValues._temperature_a, graphValues._brightness_a, graphValues._opacity_a, graphValues._lens_a);
+				    CustomHLSL_9D45DAEE( /*inout */attributes.scaleY,  /*inout */attributes.position,  /*inout */attributes.scaleX,  /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ,  /*inout */attributes.color,  /*inout */attributes.alpha, attributes.velocity, attributes.mass, attributes.age, attributes.size, graphValues._observer_a, GetVFXSampler(_lensTable_a, sampler_lensTable_a), (float)1, graphValues._innerRadius_a, graphValues._innerPeriod_a, graphValues._temperature_a, graphValues._brightness_a, graphValues._opacity_a, graphValues._lens_a);
 				}
-				Orient_635( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position);
 				
 			
 			#if !HAS_STRIPS
@@ -855,11 +869,7 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 			
 				#if USE_FLIPBOOK && defined(VFX_VARYING_UV)
 					#if USE_FLIPBOOK_ARRAY_LAYOUT
-						float2 flipBookSize = (float2)0;
-						{
-						    
-						    flipBookSize = float2(8, 8);
-						}
+						
 						
 						#if USE_FLIPBOOK_INTERPOLATION
 							VFXUVData uvData = GetUVData(flipBookSize, o.VFX_VARYING_UV.xy, attributes.texIndex, attributes.texIndexBlend);
@@ -877,17 +887,9 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 							#endif
 						#endif
 					#else
-						float2 invFlipBookSize = (float2)0;
-						{
-						    
-						    invFlipBookSize = float2(0.125, 0.125);
-						}
 						
-						float2 flipBookSize = (float2)0;
-						{
-						    
-						    flipBookSize = float2(8, 8);
-						}
+						
+						
 						
 						#if USE_FLIPBOOK_INTERPOLATION
 							VFXUVData uvData = GetUVData(flipBookSize, invFlipBookSize, o.VFX_VARYING_UV.xy, attributes.texIndex, attributes.texIndexBlend);
@@ -1199,49 +1201,72 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 #include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
 			#include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommonOutput.hlsl"
 			
-			void CosmicDiskLens_80D4BD3F_Block(inout VFXAttributes attributes, in float3 observer, in VFXSampler2D lensTable, in float image, in float innerRadius, in float innerPeriod, in float temperature, in float brightness, in float opacity, in float lens)
+			void CosmicDiskLens_F67DE3A_Block(inout VFXAttributes attributes, in float3 observer, in VFXSampler2D lensTable, in float image, in float innerRadius, in float innerPeriod, in float temperature, in float brightness, in float opacity, in float lens)
 			{
 			    float r0 = attributes.velocity.x;
 			    float T = max(attributes.mass, 1e-3);
-			    float k = saturate(attributes.age / T);
-			    float shrink = pow(1.0 - k * 0.999, 0.4);
-			    float r = r0 * shrink;
-			    float omega0 = 6.2831853 / max(innerPeriod, 1e-3) * pow(r0 / innerRadius, -1.5);
-			    float phi = attributes.velocity.y + omega0 * T / 0.4 * (1.0 - shrink);
-			    float3 s = float3(r * cos(phi), attributes.velocity.z * shrink, r * sin(phi));
-			    float rs = max(length(s), 1.05);
 			    float D = max(length(observer), 1.0);
 			    float3 no = observer / D;
-			    float3 ns = s / rs;
-			    float cpsi = clamp(dot(ns, no), -1.0, 1.0);
-			    float psi = acos(cpsi);
-			    float target = image < 0.5 ? psi : 6.2831853 - psi;
-			    float row = saturate((rs - 1.6) / (14.0 - 1.6));
-			    float v = (row * 63.0 + 0.5) / 64.0;
-			    float lo = 0.0;
-			    float hi = 0.999;
-			    float bImpact = 0.0;
-			    [loop] for (int i = 0; i < 16; i++)
+			    float omega0 = 6.2831853 / max(innerPeriod, 1e-3) * pow(r0 / innerRadius, -1.5);
+			    float trail = innerPeriod * 0.08;
+			    float3 points[2];
+			    float3 s0 = 0;
+			    float r = r0;
+			    float k0 = 0;
+			    [unroll] for (int phase = 0; phase < 2; phase++)
 			    {
-			        float mid = (lo + hi) * 0.5;
-			        float2 e = SampleTexture(lensTable, float2(mid, v), 0.0).rg;
-			        float f = e.x - asin(saturate(e.y / D)) - target;
-			        if (f < 0.0) lo = mid; else hi = mid;
-			        bImpact = e.y;
+			        float age = max(attributes.age - phase * trail, 0.0);
+			        float k = saturate(age / T);
+			        float shrink = pow(1.0 - k * 0.999, 0.4);
+			        float rp = r0 * shrink;
+			        float phi = attributes.velocity.y + omega0 * T / 0.4 * (1.0 - shrink);
+			        float3 s = float3(rp * cos(phi), attributes.velocity.z * shrink, rp * sin(phi));
+			        if (phase == 0) { s0 = s; r = rp; k0 = k; }
+			        float rs = max(length(s), 1.05);
+			        float3 ns = s / rs;
+			        float cpsi = clamp(dot(ns, no), -1.0, 1.0);
+			        float psi = acos(cpsi);
+			        float target = image < 0.5 ? psi : 6.2831853 - psi;
+			        float row = saturate((rs - 1.6) / (14.0 - 1.6));
+			        float v = (row * 63.0 + 0.5) / 64.0;
+			        float lo = 0.0;
+			        float hi = 0.999;
+			        float bImpact = 0.0;
+			        [loop] for (int i = 0; i < 16; i++)
+			        {
+			            float mid = (lo + hi) * 0.5;
+			            float2 e = SampleTexture(lensTable, float2(mid, v), 0.0).rg;
+			            float f = e.x - asin(saturate(e.y / D)) - target;
+			            if (f < 0.0) lo = mid; else hi = mid;
+			            bImpact = e.y;
+			        }
+			        float3 side = ns - cpsi * no;
+			        float sideLength = length(side);
+			        side = sideLength > 1e-4 ? side / sideLength : normalize(cross(no, float3(0.0, 1.0, 0.31)));
+			        if (image > 0.5) side = -side;
+			        float theta = asin(saturate(bImpact / D));
+			        float3 dir = -no * cos(theta) + side * sin(theta);
+			        float3 lensed = observer + dir * length(s - observer);
+			        // lens = 0 でレンズを使わない（比較・切り分け用）。計算が数値として壊れた粒子は元の位置に置きます。
+			        points[phase] = (lens > 0.5 && all(isfinite(lensed))) ? lensed : s;
 			    }
-			    float3 side = ns - cpsi * no;
-			    float sideLength = length(side);
-			    side = sideLength > 1e-4 ? side / sideLength : normalize(cross(no, float3(0.0, 1.0, 0.31)));
-			    if (image > 0.5) side = -side;
-			    float theta = asin(saturate(bImpact / D));
-			    float3 dir = -no * cos(theta) + side * sin(theta);
-			    float3 lensed = observer + dir * length(s - observer);
-			    // lens = 0 でレンズを使わない（比較・切り分け用）。計算が数値として壊れた粒子は元の位置に置きます。
-			    attributes.position = (lens > 0.5 && all(isfinite(lensed))) ? lensed : s;
+			    float3 motion = points[0] - points[1];
+			    float travel = length(motion);
+			    attributes.scaleX = 0.3;
+			    attributes.scaleY = 1.0 + travel / max(attributes.size, 1e-4);
+			    attributes.position = points[0] - motion * 0.5;
+			    float3 up = travel > 1e-5 ? motion / travel : float3(0.0, 1.0, 0.0);
+			    float3 away = attributes.position - observer;
+			    float3 across = cross(up, away);
+			    float acrossLength = length(across);
+			    across = acrossLength > 1e-6 ? across / acrossLength : float3(1.0, 0.0, 0.0);
+			    attributes.axisX = across;
+			    attributes.axisY = up;
+			    attributes.axisZ = cross(across, up);
 			    float beta = min(sqrt(0.5 / max(r - 1.0, 0.05)), 0.95);
 			    float gamma = rsqrt(1.0 - beta * beta);
-			    float3 tangent = normalize(float3(-s.z, 0.0, s.x));
-			    float delta = 1.0 / (gamma * (1.0 - beta * dot(tangent, normalize(observer - s))));
+			    float3 tangent = normalize(float3(-s0.z, 0.0, s0.x));
+			    float delta = 1.0 / (gamma * (1.0 - beta * dot(tangent, normalize(observer - s0))));
 			    float g = delta * sqrt(saturate(1.0 - 1.0 / r));
 			    float profile = pow(max(r / innerRadius, 1.0), -0.75) * pow(saturate(1.0 - sqrt(innerRadius / max(r, innerRadius))), 0.25) / 0.488;
 			    float kelvin = clamp(temperature * profile * g, 1000.0, 40000.0) / 100.0;
@@ -1250,40 +1275,37 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 			    float blue = kelvin >= 66.0 ? 1.0 : (kelvin <= 19.0 ? 0.0 : saturate(0.54320678911 * log(kelvin - 10.0) - 1.19625408914));
 			    float3 chroma = float3(red, green, blue);
 			    chroma /= max(max(chroma.r, chroma.g), max(chroma.b, 1e-3));
-			    float lifeFade = smoothstep(0.0, 0.08, k) * smoothstep(1.0, 0.85, k);
+			    float lifeFade = smoothstep(0.0, 0.08, k0) * smoothstep(1.0, 0.85, k0);
 			    // 粒子は数万個が加算で重なるので、1個あたりの明るさは小さくします（光線追跡の円盤と同じくらいの明るさになる係数）。
-			    attributes.color = chroma * pow(saturate(profile), 3.0) * pow(g, 4.0) * brightness * 0.045 * (image > 0.5 ? 0.6 : 1.0);
+			    // 筋は長さが scaleY 倍になる分だけ下げます。筋のテクスチャは覆う面積が雲の塊より狭く、幅も 0.3 倍なので、雲の塊の粒子のとき
+			    // （0.045）と同じ光の量にするには約 3 倍にします（0.55 では内側が白く飽和して筋が見えなかった）。
+			    attributes.color = chroma * pow(saturate(profile), 3.0) * pow(g, 4.0) * brightness * (0.33 / attributes.scaleY) * (image > 0.5 ? 0.6 : 1.0);
 			    attributes.alpha = opacity * lifeFade;
-			    attributes.texIndex = frac(attributes.texIndex / 64.0 + attributes.age * 0.05) * 64.0;
 			}
-			void CustomHLSL_B3E27933(inout float texIndex, inout float3 position, inout float3 color, inout float alpha, float3 velocity, float mass, float age, float3 _observer, VFXSampler2D _lensTable, float _image, float _innerRadius, float _innerPeriod, float _temperature, float _brightness, float _opacity, float _lens)
+			void CustomHLSL_9D45DAEE(inout float scaleY, inout float3 position, inout float scaleX, inout float3 axisX, inout float3 axisY, inout float3 axisZ, inout float3 color, inout float alpha, float3 velocity, float mass, float age, float size, float3 _observer, VFXSampler2D _lensTable, float _image, float _innerRadius, float _innerPeriod, float _temperature, float _brightness, float _opacity, float _lens)
 			{
 			    VFXAttributes att = (VFXAttributes)0;
-			    att.texIndex = texIndex;
+			    att.scaleY = scaleY;
 			    att.position = position;
+			    att.scaleX = scaleX;
+			    att.axisX = axisX;
+			    att.axisY = axisY;
+			    att.axisZ = axisZ;
 			    att.color = color;
 			    att.alpha = alpha;
 			    att.velocity = velocity;
 			    att.mass = mass;
 			    att.age = age;
-			    CosmicDiskLens_80D4BD3F_Block(att, _observer, _lensTable, _image, _innerRadius, _innerPeriod, _temperature, _brightness, _opacity, _lens);
-			    texIndex = att.texIndex;
+			    att.size = size;
+			    CosmicDiskLens_F67DE3A_Block(att, _observer, _lensTable, _image, _innerRadius, _innerPeriod, _temperature, _brightness, _opacity, _lens);
+			    scaleY = att.scaleY;
 			    position = att.position;
+			    scaleX = att.scaleX;
+			    axisX = att.axisX;
+			    axisY = att.axisY;
+			    axisZ = att.axisZ;
 			    color = att.color;
 			    alpha = att.alpha;
-			}
-			void Orient_635(inout float3 axisX, inout float3 axisY, inout float3 axisZ, float3 position) /*mode:FaceCameraPlane axes:ZY faceRay:True */
-			{
-			    
-			    float3x3 viewRot = GetVFXToViewRotMatrix();
-			    float3 worldUp = VFXGetObjectToWorldMatrix()._m10_m11_m12;
-			    GetCameraPlaneOrRayFacingAxes(viewRot, position, worldUp, axisX, axisY, axisZ);
-			    #if VFX_LOCAL_SPACE // Need to remove potential scale in local transform
-			    axisX = normalize(axisX);
-			    axisY = normalize(axisY);
-			    axisZ = normalize(axisZ);
-			    #endif
-			    
 			}
 			
 			
@@ -1423,15 +1445,14 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 				}
 				#endif
 				
-				attributes.velocity = asfloat(attributeBuffer.Load3(((instanceIndex * 0x61A80) + (index * 0x4 + 0x0)) << 2));
-				attributes.mass = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x4 + 0x3)) << 2));
-				attributes.size = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x3 + 0x27100)) << 2));
-				attributes.angleZ = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x3 + 0x27101)) << 2));
-				attributes.texIndex = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x3 + 0x27102)) << 2));
+				attributes.velocity = asfloat(attributeBuffer.Load3(((instanceIndex * 0x57E40) + (index * 0x4 + 0x0)) << 2));
+				attributes.mass = asfloat(attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x4 + 0x3)) << 2));
+				attributes.size = asfloat(attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x2 + 0x27100)) << 2));
+				attributes.angleZ = asfloat(attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x2 + 0x27101)) << 2));
 				attributes.position = float3(0, 0, 0);
 				attributes.color = float3(1, 1, 1);
 				attributes.alpha = (float)1;
-				attributes.alive = (attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x2 + 0x4E200)) << 2));
+				attributes.alive = (attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x2 + 0x445C0)) << 2));
 				attributes.axisX = float3(1, 0, 0);
 				attributes.axisY = float3(0, 1, 0);
 				attributes.axisZ = float3(0, 0, 1);
@@ -1443,7 +1464,7 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 				attributes.scaleX = (float)1;
 				attributes.scaleY = (float)1;
 				attributes.scaleZ = (float)1;
-				attributes.age = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x2 + 0x4E201)) << 2));
+				attributes.age = asfloat(attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x2 + 0x445C1)) << 2));
 				
 				#if !VFX_HAS_INDIRECT_DRAW && !HAS_STRIPS
 				if (!attributes.alive)
@@ -1458,9 +1479,8 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 				#endif
 				
 				{
-				    CustomHLSL_B3E27933( /*inout */attributes.texIndex,  /*inout */attributes.position,  /*inout */attributes.color,  /*inout */attributes.alpha, attributes.velocity, attributes.mass, attributes.age, graphValues._observer_a, GetVFXSampler(_lensTable_a, sampler_lensTable_a), (float)1, graphValues._innerRadius_a, graphValues._innerPeriod_a, graphValues._temperature_a, graphValues._brightness_a, graphValues._opacity_a, graphValues._lens_a);
+				    CustomHLSL_9D45DAEE( /*inout */attributes.scaleY,  /*inout */attributes.position,  /*inout */attributes.scaleX,  /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ,  /*inout */attributes.color,  /*inout */attributes.alpha, attributes.velocity, attributes.mass, attributes.age, attributes.size, graphValues._observer_a, GetVFXSampler(_lensTable_a, sampler_lensTable_a), (float)1, graphValues._innerRadius_a, graphValues._innerPeriod_a, graphValues._temperature_a, graphValues._brightness_a, graphValues._opacity_a, graphValues._lens_a);
 				}
-				Orient_635( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position);
 				
 			
 			#if !HAS_STRIPS
@@ -1695,11 +1715,7 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 			
 				#if USE_FLIPBOOK && defined(VFX_VARYING_UV)
 					#if USE_FLIPBOOK_ARRAY_LAYOUT
-						float2 flipBookSize = (float2)0;
-						{
-						    
-						    flipBookSize = float2(8, 8);
-						}
+						
 						
 						#if USE_FLIPBOOK_INTERPOLATION
 							VFXUVData uvData = GetUVData(flipBookSize, o.VFX_VARYING_UV.xy, attributes.texIndex, attributes.texIndexBlend);
@@ -1717,17 +1733,9 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 							#endif
 						#endif
 					#else
-						float2 invFlipBookSize = (float2)0;
-						{
-						    
-						    invFlipBookSize = float2(0.125, 0.125);
-						}
 						
-						float2 flipBookSize = (float2)0;
-						{
-						    
-						    flipBookSize = float2(8, 8);
-						}
+						
+						
 						
 						#if USE_FLIPBOOK_INTERPOLATION
 							VFXUVData uvData = GetUVData(flipBookSize, invFlipBookSize, o.VFX_VARYING_UV.xy, attributes.texIndex, attributes.texIndexBlend);
@@ -2044,49 +2052,72 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 #include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
 			#include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommonOutput.hlsl"
 			
-			void CosmicDiskLens_80D4BD3F_Block(inout VFXAttributes attributes, in float3 observer, in VFXSampler2D lensTable, in float image, in float innerRadius, in float innerPeriod, in float temperature, in float brightness, in float opacity, in float lens)
+			void CosmicDiskLens_F67DE3A_Block(inout VFXAttributes attributes, in float3 observer, in VFXSampler2D lensTable, in float image, in float innerRadius, in float innerPeriod, in float temperature, in float brightness, in float opacity, in float lens)
 			{
 			    float r0 = attributes.velocity.x;
 			    float T = max(attributes.mass, 1e-3);
-			    float k = saturate(attributes.age / T);
-			    float shrink = pow(1.0 - k * 0.999, 0.4);
-			    float r = r0 * shrink;
-			    float omega0 = 6.2831853 / max(innerPeriod, 1e-3) * pow(r0 / innerRadius, -1.5);
-			    float phi = attributes.velocity.y + omega0 * T / 0.4 * (1.0 - shrink);
-			    float3 s = float3(r * cos(phi), attributes.velocity.z * shrink, r * sin(phi));
-			    float rs = max(length(s), 1.05);
 			    float D = max(length(observer), 1.0);
 			    float3 no = observer / D;
-			    float3 ns = s / rs;
-			    float cpsi = clamp(dot(ns, no), -1.0, 1.0);
-			    float psi = acos(cpsi);
-			    float target = image < 0.5 ? psi : 6.2831853 - psi;
-			    float row = saturate((rs - 1.6) / (14.0 - 1.6));
-			    float v = (row * 63.0 + 0.5) / 64.0;
-			    float lo = 0.0;
-			    float hi = 0.999;
-			    float bImpact = 0.0;
-			    [loop] for (int i = 0; i < 16; i++)
+			    float omega0 = 6.2831853 / max(innerPeriod, 1e-3) * pow(r0 / innerRadius, -1.5);
+			    float trail = innerPeriod * 0.08;
+			    float3 points[2];
+			    float3 s0 = 0;
+			    float r = r0;
+			    float k0 = 0;
+			    [unroll] for (int phase = 0; phase < 2; phase++)
 			    {
-			        float mid = (lo + hi) * 0.5;
-			        float2 e = SampleTexture(lensTable, float2(mid, v), 0.0).rg;
-			        float f = e.x - asin(saturate(e.y / D)) - target;
-			        if (f < 0.0) lo = mid; else hi = mid;
-			        bImpact = e.y;
+			        float age = max(attributes.age - phase * trail, 0.0);
+			        float k = saturate(age / T);
+			        float shrink = pow(1.0 - k * 0.999, 0.4);
+			        float rp = r0 * shrink;
+			        float phi = attributes.velocity.y + omega0 * T / 0.4 * (1.0 - shrink);
+			        float3 s = float3(rp * cos(phi), attributes.velocity.z * shrink, rp * sin(phi));
+			        if (phase == 0) { s0 = s; r = rp; k0 = k; }
+			        float rs = max(length(s), 1.05);
+			        float3 ns = s / rs;
+			        float cpsi = clamp(dot(ns, no), -1.0, 1.0);
+			        float psi = acos(cpsi);
+			        float target = image < 0.5 ? psi : 6.2831853 - psi;
+			        float row = saturate((rs - 1.6) / (14.0 - 1.6));
+			        float v = (row * 63.0 + 0.5) / 64.0;
+			        float lo = 0.0;
+			        float hi = 0.999;
+			        float bImpact = 0.0;
+			        [loop] for (int i = 0; i < 16; i++)
+			        {
+			            float mid = (lo + hi) * 0.5;
+			            float2 e = SampleTexture(lensTable, float2(mid, v), 0.0).rg;
+			            float f = e.x - asin(saturate(e.y / D)) - target;
+			            if (f < 0.0) lo = mid; else hi = mid;
+			            bImpact = e.y;
+			        }
+			        float3 side = ns - cpsi * no;
+			        float sideLength = length(side);
+			        side = sideLength > 1e-4 ? side / sideLength : normalize(cross(no, float3(0.0, 1.0, 0.31)));
+			        if (image > 0.5) side = -side;
+			        float theta = asin(saturate(bImpact / D));
+			        float3 dir = -no * cos(theta) + side * sin(theta);
+			        float3 lensed = observer + dir * length(s - observer);
+			        // lens = 0 でレンズを使わない（比較・切り分け用）。計算が数値として壊れた粒子は元の位置に置きます。
+			        points[phase] = (lens > 0.5 && all(isfinite(lensed))) ? lensed : s;
 			    }
-			    float3 side = ns - cpsi * no;
-			    float sideLength = length(side);
-			    side = sideLength > 1e-4 ? side / sideLength : normalize(cross(no, float3(0.0, 1.0, 0.31)));
-			    if (image > 0.5) side = -side;
-			    float theta = asin(saturate(bImpact / D));
-			    float3 dir = -no * cos(theta) + side * sin(theta);
-			    float3 lensed = observer + dir * length(s - observer);
-			    // lens = 0 でレンズを使わない（比較・切り分け用）。計算が数値として壊れた粒子は元の位置に置きます。
-			    attributes.position = (lens > 0.5 && all(isfinite(lensed))) ? lensed : s;
+			    float3 motion = points[0] - points[1];
+			    float travel = length(motion);
+			    attributes.scaleX = 0.3;
+			    attributes.scaleY = 1.0 + travel / max(attributes.size, 1e-4);
+			    attributes.position = points[0] - motion * 0.5;
+			    float3 up = travel > 1e-5 ? motion / travel : float3(0.0, 1.0, 0.0);
+			    float3 away = attributes.position - observer;
+			    float3 across = cross(up, away);
+			    float acrossLength = length(across);
+			    across = acrossLength > 1e-6 ? across / acrossLength : float3(1.0, 0.0, 0.0);
+			    attributes.axisX = across;
+			    attributes.axisY = up;
+			    attributes.axisZ = cross(across, up);
 			    float beta = min(sqrt(0.5 / max(r - 1.0, 0.05)), 0.95);
 			    float gamma = rsqrt(1.0 - beta * beta);
-			    float3 tangent = normalize(float3(-s.z, 0.0, s.x));
-			    float delta = 1.0 / (gamma * (1.0 - beta * dot(tangent, normalize(observer - s))));
+			    float3 tangent = normalize(float3(-s0.z, 0.0, s0.x));
+			    float delta = 1.0 / (gamma * (1.0 - beta * dot(tangent, normalize(observer - s0))));
 			    float g = delta * sqrt(saturate(1.0 - 1.0 / r));
 			    float profile = pow(max(r / innerRadius, 1.0), -0.75) * pow(saturate(1.0 - sqrt(innerRadius / max(r, innerRadius))), 0.25) / 0.488;
 			    float kelvin = clamp(temperature * profile * g, 1000.0, 40000.0) / 100.0;
@@ -2095,40 +2126,37 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 			    float blue = kelvin >= 66.0 ? 1.0 : (kelvin <= 19.0 ? 0.0 : saturate(0.54320678911 * log(kelvin - 10.0) - 1.19625408914));
 			    float3 chroma = float3(red, green, blue);
 			    chroma /= max(max(chroma.r, chroma.g), max(chroma.b, 1e-3));
-			    float lifeFade = smoothstep(0.0, 0.08, k) * smoothstep(1.0, 0.85, k);
+			    float lifeFade = smoothstep(0.0, 0.08, k0) * smoothstep(1.0, 0.85, k0);
 			    // 粒子は数万個が加算で重なるので、1個あたりの明るさは小さくします（光線追跡の円盤と同じくらいの明るさになる係数）。
-			    attributes.color = chroma * pow(saturate(profile), 3.0) * pow(g, 4.0) * brightness * 0.045 * (image > 0.5 ? 0.6 : 1.0);
+			    // 筋は長さが scaleY 倍になる分だけ下げます。筋のテクスチャは覆う面積が雲の塊より狭く、幅も 0.3 倍なので、雲の塊の粒子のとき
+			    // （0.045）と同じ光の量にするには約 3 倍にします（0.55 では内側が白く飽和して筋が見えなかった）。
+			    attributes.color = chroma * pow(saturate(profile), 3.0) * pow(g, 4.0) * brightness * (0.33 / attributes.scaleY) * (image > 0.5 ? 0.6 : 1.0);
 			    attributes.alpha = opacity * lifeFade;
-			    attributes.texIndex = frac(attributes.texIndex / 64.0 + attributes.age * 0.05) * 64.0;
 			}
-			void CustomHLSL_B3E27933(inout float texIndex, inout float3 position, inout float3 color, inout float alpha, float3 velocity, float mass, float age, float3 _observer, VFXSampler2D _lensTable, float _image, float _innerRadius, float _innerPeriod, float _temperature, float _brightness, float _opacity, float _lens)
+			void CustomHLSL_9D45DAEE(inout float scaleY, inout float3 position, inout float scaleX, inout float3 axisX, inout float3 axisY, inout float3 axisZ, inout float3 color, inout float alpha, float3 velocity, float mass, float age, float size, float3 _observer, VFXSampler2D _lensTable, float _image, float _innerRadius, float _innerPeriod, float _temperature, float _brightness, float _opacity, float _lens)
 			{
 			    VFXAttributes att = (VFXAttributes)0;
-			    att.texIndex = texIndex;
+			    att.scaleY = scaleY;
 			    att.position = position;
+			    att.scaleX = scaleX;
+			    att.axisX = axisX;
+			    att.axisY = axisY;
+			    att.axisZ = axisZ;
 			    att.color = color;
 			    att.alpha = alpha;
 			    att.velocity = velocity;
 			    att.mass = mass;
 			    att.age = age;
-			    CosmicDiskLens_80D4BD3F_Block(att, _observer, _lensTable, _image, _innerRadius, _innerPeriod, _temperature, _brightness, _opacity, _lens);
-			    texIndex = att.texIndex;
+			    att.size = size;
+			    CosmicDiskLens_F67DE3A_Block(att, _observer, _lensTable, _image, _innerRadius, _innerPeriod, _temperature, _brightness, _opacity, _lens);
+			    scaleY = att.scaleY;
 			    position = att.position;
+			    scaleX = att.scaleX;
+			    axisX = att.axisX;
+			    axisY = att.axisY;
+			    axisZ = att.axisZ;
 			    color = att.color;
 			    alpha = att.alpha;
-			}
-			void Orient_635(inout float3 axisX, inout float3 axisY, inout float3 axisZ, float3 position) /*mode:FaceCameraPlane axes:ZY faceRay:True */
-			{
-			    
-			    float3x3 viewRot = GetVFXToViewRotMatrix();
-			    float3 worldUp = VFXGetObjectToWorldMatrix()._m10_m11_m12;
-			    GetCameraPlaneOrRayFacingAxes(viewRot, position, worldUp, axisX, axisY, axisZ);
-			    #if VFX_LOCAL_SPACE // Need to remove potential scale in local transform
-			    axisX = normalize(axisX);
-			    axisY = normalize(axisY);
-			    axisZ = normalize(axisZ);
-			    #endif
-			    
 			}
 			
 			
@@ -2268,15 +2296,14 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 				}
 				#endif
 				
-				attributes.velocity = asfloat(attributeBuffer.Load3(((instanceIndex * 0x61A80) + (index * 0x4 + 0x0)) << 2));
-				attributes.mass = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x4 + 0x3)) << 2));
-				attributes.size = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x3 + 0x27100)) << 2));
-				attributes.angleZ = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x3 + 0x27101)) << 2));
-				attributes.texIndex = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x3 + 0x27102)) << 2));
+				attributes.velocity = asfloat(attributeBuffer.Load3(((instanceIndex * 0x57E40) + (index * 0x4 + 0x0)) << 2));
+				attributes.mass = asfloat(attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x4 + 0x3)) << 2));
+				attributes.size = asfloat(attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x2 + 0x27100)) << 2));
+				attributes.angleZ = asfloat(attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x2 + 0x27101)) << 2));
 				attributes.position = float3(0, 0, 0);
 				attributes.color = float3(1, 1, 1);
 				attributes.alpha = (float)1;
-				attributes.alive = (attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x2 + 0x4E200)) << 2));
+				attributes.alive = (attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x2 + 0x445C0)) << 2));
 				attributes.axisX = float3(1, 0, 0);
 				attributes.axisY = float3(0, 1, 0);
 				attributes.axisZ = float3(0, 0, 1);
@@ -2288,7 +2315,7 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 				attributes.scaleX = (float)1;
 				attributes.scaleY = (float)1;
 				attributes.scaleZ = (float)1;
-				attributes.age = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x2 + 0x4E201)) << 2));
+				attributes.age = asfloat(attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x2 + 0x445C1)) << 2));
 				
 				#if !VFX_HAS_INDIRECT_DRAW && !HAS_STRIPS
 				if (!attributes.alive)
@@ -2303,9 +2330,8 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 				#endif
 				
 				{
-				    CustomHLSL_B3E27933( /*inout */attributes.texIndex,  /*inout */attributes.position,  /*inout */attributes.color,  /*inout */attributes.alpha, attributes.velocity, attributes.mass, attributes.age, graphValues._observer_a, GetVFXSampler(_lensTable_a, sampler_lensTable_a), (float)1, graphValues._innerRadius_a, graphValues._innerPeriod_a, graphValues._temperature_a, graphValues._brightness_a, graphValues._opacity_a, graphValues._lens_a);
+				    CustomHLSL_9D45DAEE( /*inout */attributes.scaleY,  /*inout */attributes.position,  /*inout */attributes.scaleX,  /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ,  /*inout */attributes.color,  /*inout */attributes.alpha, attributes.velocity, attributes.mass, attributes.age, attributes.size, graphValues._observer_a, GetVFXSampler(_lensTable_a, sampler_lensTable_a), (float)1, graphValues._innerRadius_a, graphValues._innerPeriod_a, graphValues._temperature_a, graphValues._brightness_a, graphValues._opacity_a, graphValues._lens_a);
 				}
-				Orient_635( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position);
 				
 			
 			#if !HAS_STRIPS
@@ -2540,11 +2566,7 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 			
 				#if USE_FLIPBOOK && defined(VFX_VARYING_UV)
 					#if USE_FLIPBOOK_ARRAY_LAYOUT
-						float2 flipBookSize = (float2)0;
-						{
-						    
-						    flipBookSize = float2(8, 8);
-						}
+						
 						
 						#if USE_FLIPBOOK_INTERPOLATION
 							VFXUVData uvData = GetUVData(flipBookSize, o.VFX_VARYING_UV.xy, attributes.texIndex, attributes.texIndexBlend);
@@ -2562,17 +2584,9 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 							#endif
 						#endif
 					#else
-						float2 invFlipBookSize = (float2)0;
-						{
-						    
-						    invFlipBookSize = float2(0.125, 0.125);
-						}
 						
-						float2 flipBookSize = (float2)0;
-						{
-						    
-						    flipBookSize = float2(8, 8);
-						}
+						
+						
 						
 						#if USE_FLIPBOOK_INTERPOLATION
 							VFXUVData uvData = GetUVData(flipBookSize, invFlipBookSize, o.VFX_VARYING_UV.xy, attributes.texIndex, attributes.texIndexBlend);
@@ -2878,49 +2892,72 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 #include "Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl"
 			#include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommonOutput.hlsl"
 			
-			void CosmicDiskLens_80D4BD3F_Block(inout VFXAttributes attributes, in float3 observer, in VFXSampler2D lensTable, in float image, in float innerRadius, in float innerPeriod, in float temperature, in float brightness, in float opacity, in float lens)
+			void CosmicDiskLens_F67DE3A_Block(inout VFXAttributes attributes, in float3 observer, in VFXSampler2D lensTable, in float image, in float innerRadius, in float innerPeriod, in float temperature, in float brightness, in float opacity, in float lens)
 			{
 			    float r0 = attributes.velocity.x;
 			    float T = max(attributes.mass, 1e-3);
-			    float k = saturate(attributes.age / T);
-			    float shrink = pow(1.0 - k * 0.999, 0.4);
-			    float r = r0 * shrink;
-			    float omega0 = 6.2831853 / max(innerPeriod, 1e-3) * pow(r0 / innerRadius, -1.5);
-			    float phi = attributes.velocity.y + omega0 * T / 0.4 * (1.0 - shrink);
-			    float3 s = float3(r * cos(phi), attributes.velocity.z * shrink, r * sin(phi));
-			    float rs = max(length(s), 1.05);
 			    float D = max(length(observer), 1.0);
 			    float3 no = observer / D;
-			    float3 ns = s / rs;
-			    float cpsi = clamp(dot(ns, no), -1.0, 1.0);
-			    float psi = acos(cpsi);
-			    float target = image < 0.5 ? psi : 6.2831853 - psi;
-			    float row = saturate((rs - 1.6) / (14.0 - 1.6));
-			    float v = (row * 63.0 + 0.5) / 64.0;
-			    float lo = 0.0;
-			    float hi = 0.999;
-			    float bImpact = 0.0;
-			    [loop] for (int i = 0; i < 16; i++)
+			    float omega0 = 6.2831853 / max(innerPeriod, 1e-3) * pow(r0 / innerRadius, -1.5);
+			    float trail = innerPeriod * 0.08;
+			    float3 points[2];
+			    float3 s0 = 0;
+			    float r = r0;
+			    float k0 = 0;
+			    [unroll] for (int phase = 0; phase < 2; phase++)
 			    {
-			        float mid = (lo + hi) * 0.5;
-			        float2 e = SampleTexture(lensTable, float2(mid, v), 0.0).rg;
-			        float f = e.x - asin(saturate(e.y / D)) - target;
-			        if (f < 0.0) lo = mid; else hi = mid;
-			        bImpact = e.y;
+			        float age = max(attributes.age - phase * trail, 0.0);
+			        float k = saturate(age / T);
+			        float shrink = pow(1.0 - k * 0.999, 0.4);
+			        float rp = r0 * shrink;
+			        float phi = attributes.velocity.y + omega0 * T / 0.4 * (1.0 - shrink);
+			        float3 s = float3(rp * cos(phi), attributes.velocity.z * shrink, rp * sin(phi));
+			        if (phase == 0) { s0 = s; r = rp; k0 = k; }
+			        float rs = max(length(s), 1.05);
+			        float3 ns = s / rs;
+			        float cpsi = clamp(dot(ns, no), -1.0, 1.0);
+			        float psi = acos(cpsi);
+			        float target = image < 0.5 ? psi : 6.2831853 - psi;
+			        float row = saturate((rs - 1.6) / (14.0 - 1.6));
+			        float v = (row * 63.0 + 0.5) / 64.0;
+			        float lo = 0.0;
+			        float hi = 0.999;
+			        float bImpact = 0.0;
+			        [loop] for (int i = 0; i < 16; i++)
+			        {
+			            float mid = (lo + hi) * 0.5;
+			            float2 e = SampleTexture(lensTable, float2(mid, v), 0.0).rg;
+			            float f = e.x - asin(saturate(e.y / D)) - target;
+			            if (f < 0.0) lo = mid; else hi = mid;
+			            bImpact = e.y;
+			        }
+			        float3 side = ns - cpsi * no;
+			        float sideLength = length(side);
+			        side = sideLength > 1e-4 ? side / sideLength : normalize(cross(no, float3(0.0, 1.0, 0.31)));
+			        if (image > 0.5) side = -side;
+			        float theta = asin(saturate(bImpact / D));
+			        float3 dir = -no * cos(theta) + side * sin(theta);
+			        float3 lensed = observer + dir * length(s - observer);
+			        // lens = 0 でレンズを使わない（比較・切り分け用）。計算が数値として壊れた粒子は元の位置に置きます。
+			        points[phase] = (lens > 0.5 && all(isfinite(lensed))) ? lensed : s;
 			    }
-			    float3 side = ns - cpsi * no;
-			    float sideLength = length(side);
-			    side = sideLength > 1e-4 ? side / sideLength : normalize(cross(no, float3(0.0, 1.0, 0.31)));
-			    if (image > 0.5) side = -side;
-			    float theta = asin(saturate(bImpact / D));
-			    float3 dir = -no * cos(theta) + side * sin(theta);
-			    float3 lensed = observer + dir * length(s - observer);
-			    // lens = 0 でレンズを使わない（比較・切り分け用）。計算が数値として壊れた粒子は元の位置に置きます。
-			    attributes.position = (lens > 0.5 && all(isfinite(lensed))) ? lensed : s;
+			    float3 motion = points[0] - points[1];
+			    float travel = length(motion);
+			    attributes.scaleX = 0.3;
+			    attributes.scaleY = 1.0 + travel / max(attributes.size, 1e-4);
+			    attributes.position = points[0] - motion * 0.5;
+			    float3 up = travel > 1e-5 ? motion / travel : float3(0.0, 1.0, 0.0);
+			    float3 away = attributes.position - observer;
+			    float3 across = cross(up, away);
+			    float acrossLength = length(across);
+			    across = acrossLength > 1e-6 ? across / acrossLength : float3(1.0, 0.0, 0.0);
+			    attributes.axisX = across;
+			    attributes.axisY = up;
+			    attributes.axisZ = cross(across, up);
 			    float beta = min(sqrt(0.5 / max(r - 1.0, 0.05)), 0.95);
 			    float gamma = rsqrt(1.0 - beta * beta);
-			    float3 tangent = normalize(float3(-s.z, 0.0, s.x));
-			    float delta = 1.0 / (gamma * (1.0 - beta * dot(tangent, normalize(observer - s))));
+			    float3 tangent = normalize(float3(-s0.z, 0.0, s0.x));
+			    float delta = 1.0 / (gamma * (1.0 - beta * dot(tangent, normalize(observer - s0))));
 			    float g = delta * sqrt(saturate(1.0 - 1.0 / r));
 			    float profile = pow(max(r / innerRadius, 1.0), -0.75) * pow(saturate(1.0 - sqrt(innerRadius / max(r, innerRadius))), 0.25) / 0.488;
 			    float kelvin = clamp(temperature * profile * g, 1000.0, 40000.0) / 100.0;
@@ -2929,40 +2966,37 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 			    float blue = kelvin >= 66.0 ? 1.0 : (kelvin <= 19.0 ? 0.0 : saturate(0.54320678911 * log(kelvin - 10.0) - 1.19625408914));
 			    float3 chroma = float3(red, green, blue);
 			    chroma /= max(max(chroma.r, chroma.g), max(chroma.b, 1e-3));
-			    float lifeFade = smoothstep(0.0, 0.08, k) * smoothstep(1.0, 0.85, k);
+			    float lifeFade = smoothstep(0.0, 0.08, k0) * smoothstep(1.0, 0.85, k0);
 			    // 粒子は数万個が加算で重なるので、1個あたりの明るさは小さくします（光線追跡の円盤と同じくらいの明るさになる係数）。
-			    attributes.color = chroma * pow(saturate(profile), 3.0) * pow(g, 4.0) * brightness * 0.045 * (image > 0.5 ? 0.6 : 1.0);
+			    // 筋は長さが scaleY 倍になる分だけ下げます。筋のテクスチャは覆う面積が雲の塊より狭く、幅も 0.3 倍なので、雲の塊の粒子のとき
+			    // （0.045）と同じ光の量にするには約 3 倍にします（0.55 では内側が白く飽和して筋が見えなかった）。
+			    attributes.color = chroma * pow(saturate(profile), 3.0) * pow(g, 4.0) * brightness * (0.33 / attributes.scaleY) * (image > 0.5 ? 0.6 : 1.0);
 			    attributes.alpha = opacity * lifeFade;
-			    attributes.texIndex = frac(attributes.texIndex / 64.0 + attributes.age * 0.05) * 64.0;
 			}
-			void CustomHLSL_B3E27933(inout float texIndex, inout float3 position, inout float3 color, inout float alpha, float3 velocity, float mass, float age, float3 _observer, VFXSampler2D _lensTable, float _image, float _innerRadius, float _innerPeriod, float _temperature, float _brightness, float _opacity, float _lens)
+			void CustomHLSL_9D45DAEE(inout float scaleY, inout float3 position, inout float scaleX, inout float3 axisX, inout float3 axisY, inout float3 axisZ, inout float3 color, inout float alpha, float3 velocity, float mass, float age, float size, float3 _observer, VFXSampler2D _lensTable, float _image, float _innerRadius, float _innerPeriod, float _temperature, float _brightness, float _opacity, float _lens)
 			{
 			    VFXAttributes att = (VFXAttributes)0;
-			    att.texIndex = texIndex;
+			    att.scaleY = scaleY;
 			    att.position = position;
+			    att.scaleX = scaleX;
+			    att.axisX = axisX;
+			    att.axisY = axisY;
+			    att.axisZ = axisZ;
 			    att.color = color;
 			    att.alpha = alpha;
 			    att.velocity = velocity;
 			    att.mass = mass;
 			    att.age = age;
-			    CosmicDiskLens_80D4BD3F_Block(att, _observer, _lensTable, _image, _innerRadius, _innerPeriod, _temperature, _brightness, _opacity, _lens);
-			    texIndex = att.texIndex;
+			    att.size = size;
+			    CosmicDiskLens_F67DE3A_Block(att, _observer, _lensTable, _image, _innerRadius, _innerPeriod, _temperature, _brightness, _opacity, _lens);
+			    scaleY = att.scaleY;
 			    position = att.position;
+			    scaleX = att.scaleX;
+			    axisX = att.axisX;
+			    axisY = att.axisY;
+			    axisZ = att.axisZ;
 			    color = att.color;
 			    alpha = att.alpha;
-			}
-			void Orient_635(inout float3 axisX, inout float3 axisY, inout float3 axisZ, float3 position) /*mode:FaceCameraPlane axes:ZY faceRay:True */
-			{
-			    
-			    float3x3 viewRot = GetVFXToViewRotMatrix();
-			    float3 worldUp = VFXGetObjectToWorldMatrix()._m10_m11_m12;
-			    GetCameraPlaneOrRayFacingAxes(viewRot, position, worldUp, axisX, axisY, axisZ);
-			    #if VFX_LOCAL_SPACE // Need to remove potential scale in local transform
-			    axisX = normalize(axisX);
-			    axisY = normalize(axisY);
-			    axisZ = normalize(axisZ);
-			    #endif
-			    
 			}
 			
 			
@@ -3102,15 +3136,14 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 				}
 				#endif
 				
-				attributes.velocity = asfloat(attributeBuffer.Load3(((instanceIndex * 0x61A80) + (index * 0x4 + 0x0)) << 2));
-				attributes.mass = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x4 + 0x3)) << 2));
-				attributes.size = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x3 + 0x27100)) << 2));
-				attributes.angleZ = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x3 + 0x27101)) << 2));
-				attributes.texIndex = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x3 + 0x27102)) << 2));
+				attributes.velocity = asfloat(attributeBuffer.Load3(((instanceIndex * 0x57E40) + (index * 0x4 + 0x0)) << 2));
+				attributes.mass = asfloat(attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x4 + 0x3)) << 2));
+				attributes.size = asfloat(attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x2 + 0x27100)) << 2));
+				attributes.angleZ = asfloat(attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x2 + 0x27101)) << 2));
 				attributes.position = float3(0, 0, 0);
 				attributes.color = float3(1, 1, 1);
 				attributes.alpha = (float)1;
-				attributes.alive = (attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x2 + 0x4E200)) << 2));
+				attributes.alive = (attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x2 + 0x445C0)) << 2));
 				attributes.axisX = float3(1, 0, 0);
 				attributes.axisY = float3(0, 1, 0);
 				attributes.axisZ = float3(0, 0, 1);
@@ -3122,7 +3155,7 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 				attributes.scaleX = (float)1;
 				attributes.scaleY = (float)1;
 				attributes.scaleZ = (float)1;
-				attributes.age = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x2 + 0x4E201)) << 2));
+				attributes.age = asfloat(attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x2 + 0x445C1)) << 2));
 				
 				#if !VFX_HAS_INDIRECT_DRAW && !HAS_STRIPS
 				if (!attributes.alive)
@@ -3137,9 +3170,8 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 				#endif
 				
 				{
-				    CustomHLSL_B3E27933( /*inout */attributes.texIndex,  /*inout */attributes.position,  /*inout */attributes.color,  /*inout */attributes.alpha, attributes.velocity, attributes.mass, attributes.age, graphValues._observer_a, GetVFXSampler(_lensTable_a, sampler_lensTable_a), (float)1, graphValues._innerRadius_a, graphValues._innerPeriod_a, graphValues._temperature_a, graphValues._brightness_a, graphValues._opacity_a, graphValues._lens_a);
+				    CustomHLSL_9D45DAEE( /*inout */attributes.scaleY,  /*inout */attributes.position,  /*inout */attributes.scaleX,  /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ,  /*inout */attributes.color,  /*inout */attributes.alpha, attributes.velocity, attributes.mass, attributes.age, attributes.size, graphValues._observer_a, GetVFXSampler(_lensTable_a, sampler_lensTable_a), (float)1, graphValues._innerRadius_a, graphValues._innerPeriod_a, graphValues._temperature_a, graphValues._brightness_a, graphValues._opacity_a, graphValues._lens_a);
 				}
-				Orient_635( /*inout */attributes.axisX,  /*inout */attributes.axisY,  /*inout */attributes.axisZ, attributes.position);
 				
 			
 			#if !HAS_STRIPS
@@ -3374,11 +3406,7 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 			
 				#if USE_FLIPBOOK && defined(VFX_VARYING_UV)
 					#if USE_FLIPBOOK_ARRAY_LAYOUT
-						float2 flipBookSize = (float2)0;
-						{
-						    
-						    flipBookSize = float2(8, 8);
-						}
+						
 						
 						#if USE_FLIPBOOK_INTERPOLATION
 							VFXUVData uvData = GetUVData(flipBookSize, o.VFX_VARYING_UV.xy, attributes.texIndex, attributes.texIndexBlend);
@@ -3396,17 +3424,9 @@ Shader "Hidden/VFX/CosmicAccretionDisk/System (1)/B/Output Particle Unlit Quad"
 							#endif
 						#endif
 					#else
-						float2 invFlipBookSize = (float2)0;
-						{
-						    
-						    invFlipBookSize = float2(0.125, 0.125);
-						}
 						
-						float2 flipBookSize = (float2)0;
-						{
-						    
-						    flipBookSize = float2(8, 8);
-						}
+						
+						
 						
 						#if USE_FLIPBOOK_INTERPOLATION
 							VFXUVData uvData = GetUVData(flipBookSize, invFlipBookSize, o.VFX_VARYING_UV.xy, attributes.texIndex, attributes.texIndexBlend);

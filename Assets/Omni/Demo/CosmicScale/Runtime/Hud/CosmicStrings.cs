@@ -30,6 +30,8 @@ namespace Omni.CosmicScale{
             ["tech.title"]=("Omni technical overlay","Omni 技術情報"),
             ["caption.guide"]=("Shape reconstructed from an image by {0} ({1})","形は {0} の画像から再構成（{1}）"),
             ["wipe.caption"]=("Radial view from outside (depth log-compressed)","外から見た Radial の世界（奥行きを対数で圧縮）"),
+            ["wipe.legend"]=("Camera model = main camera (200 m long). Number = distance to it in log space.","カメラの模型 = 主カメラ（長さ 200 m）。数値 = そこまでの対数空間の距離"),
+            ["wipe.distance"]=("{0} m","{0} m"),
             ["tech.distance"]=("Camera distance to subject: {0} m","主役までのカメラ距離: {0} m"),
             ["tech.origin"]=("Camera distance from Logical origin: {0} m","Logical 原点からのカメラ距離: {0} m"),
             ["tech.float"]=("float32 position error at this distance: about {0} m","この距離の float32 の位置誤差: 約 {0} m"),

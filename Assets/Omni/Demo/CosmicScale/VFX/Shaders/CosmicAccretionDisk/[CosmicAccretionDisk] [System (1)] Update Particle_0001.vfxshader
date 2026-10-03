@@ -186,9 +186,9 @@ void CSMain(uint3 groupId          : SV_GroupID,
 		VFXSourceAttributes sourceAttributes = (VFXSourceAttributes)0;
 
 #if VFX_USE_ALIVE_CURRENT
-		attributes.lifetime = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x1 + 0x445C0)) << 2));
-		attributes.alive = (attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x2 + 0x4E200)) << 2));
-		attributes.age = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x2 + 0x4E201)) << 2));
+		attributes.lifetime = asfloat(attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x1 + 0x3A980)) << 2));
+		attributes.alive = (attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x2 + 0x445C0)) << 2));
+		attributes.age = asfloat(attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x2 + 0x445C1)) << 2));
 		
 		if (attributes.alive)
 		{
@@ -211,7 +211,7 @@ void CSMain(uint3 groupId          : SV_GroupID,
 				
 			}
 
-			attributeBuffer.Store(((instanceIndex * 0x61A80) + (index * 0x2 + 0x4E201)) << 2,asuint(attributes.age));
+			attributeBuffer.Store(((instanceIndex * 0x57E40) + (index * 0x2 + 0x445C1)) << 2,asuint(attributes.age));
 						if (attributes.alive)
 			{
 
@@ -228,7 +228,7 @@ void CSMain(uint3 groupId          : SV_GroupID,
 			}
 			else
 			{
-				attributeBuffer.Store(((instanceIndex * 0x61A80) + (index * 0x2 + 0x4E200)) << 2,uint(attributes.alive));
+				attributeBuffer.Store(((instanceIndex * 0x57E40) + (index * 0x2 + 0x445C0)) << 2,uint(attributes.alive));
 				#if USE_DEAD_LIST && !VFX_USE_STRIPALIVE_CURRENT
 	            uint deadIndex;
 		        InterlockedAdd(deadList[instanceIndex], 1, deadIndex);
@@ -266,9 +266,9 @@ void CSMain(uint3 groupId          : SV_GroupID,
 #endif
 
 #else
-		attributes.lifetime = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x1 + 0x445C0)) << 2));
-		attributes.alive = (attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x2 + 0x4E200)) << 2));
-		attributes.age = asfloat(attributeBuffer.Load(((instanceIndex * 0x61A80) + (index * 0x2 + 0x4E201)) << 2));
+		attributes.lifetime = asfloat(attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x1 + 0x3A980)) << 2));
+		attributes.alive = (attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x2 + 0x445C0)) << 2));
+		attributes.age = asfloat(attributeBuffer.Load(((instanceIndex * 0x57E40) + (index * 0x2 + 0x445C1)) << 2));
 		
 #if VFX_USE_OLDVELOCITY_CURRENT && VFX_USE_VELOCITY_CURRENT
 		attributes.oldVelocity = attributes.velocity;
@@ -291,8 +291,8 @@ void CSMain(uint3 groupId          : SV_GroupID,
 			Reap(attributes.age, attributes.lifetime,  /*inout */attributes.alive);
 			
 		}
-		attributeBuffer.Store(((instanceIndex * 0x61A80) + (index * 0x2 + 0x4E200)) << 2,uint(attributes.alive));
-		attributeBuffer.Store(((instanceIndex * 0x61A80) + (index * 0x2 + 0x4E201)) << 2,asuint(attributes.age));
+		attributeBuffer.Store(((instanceIndex * 0x57E40) + (index * 0x2 + 0x445C0)) << 2,uint(attributes.alive));
+		attributeBuffer.Store(((instanceIndex * 0x57E40) + (index * 0x2 + 0x445C1)) << 2,asuint(attributes.age));
 		
 #if VFX_HAS_INDIRECT_DRAW
         AppendOutputBuffer(indirectBuffer, index, instanceActiveIndex);

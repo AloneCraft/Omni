@@ -13,8 +13,10 @@
 // ・曲がりの範囲: 実際の曲がりは弱い場で 2Rs/b と遠くまで続くので、境界の球（15 Rs）で打ち切ると縁で急に歪みが始まります。
 //   中心から core（6 Rs）までは厳密に積分し、その外は境界（15 Rs）でゼロになるよう滑らかに弱めます。隣の天体が球の中に入ることがあり、
 //   その場合も空の画素だけが置き換わるので天体は消えません。
-// _CosmicP0: x = 境界の球の半径（Rs）、y = 円盤の内縁（Rs）、z = 外縁（Rs）、w = 形（0 薄い円盤、1 光子リング型）。
-// _CosmicP1: x = 円盤の最高温度（K）、y = 明るさ、z = ジェットの強さ、w = 円盤の内縁の回転の表示周期（秒）。
+// ・mode 2: 相対論的ジェット（CosmicJetShade）。ジェットは境界の球の外まで伸びるので、ブラックホールと同じ位置・向きの別の物体
+//   （境界の球の半径 = ジェットの長さ）に、同じシェーダーの別の材質で描きます。
+// _CosmicP0: x = 境界の球の半径（Rs）、y = 円盤の内縁（Rs）、z = 外縁（Rs）、w = 形（0 薄い円盤、1 光子リング型、2 ジェット）。
+// _CosmicP1: x = 円盤の最高温度（K）、y = 明るさ、z = 未使用、w = 円盤の内縁の回転の表示周期（秒）。
 // _CosmicP2: x = リングの半径（Rs）、y = リングの幅（Rs）、z = 乱流の強さ、w = 厳密に曲げる範囲の半径 core（Rs、外側は境界の球まで滑らかに弱める）。
 // 深度はブラックホールの中心の深度を書きます（境界の球の面の深度だと、球の中にある隣の天体を影・円盤で上書きするため）。
 #ifndef COSMIC_BLACK_HOLE_SHADING_INCLUDED
@@ -61,8 +63,120 @@ float3 CosmicBackground(float3 directionOS, float pixelAngle)
     return CosmicSkyColor(world, pixelAngle);
 }
 
+// mode 2: 相対論的ジェット。自転軸（物体の ±y）に沿って細く絞られた青白いビームを、ねじれ合う筋の束として描き、
+// ねじれと塊（ノット）の模様を外へ流します（参考: 降着円盤からジェットが噴き出す想像図の、らせん状にねじれた細いビーム）。
+// ・レンズでは曲げません（ジェットの大部分は曲がりの弱い遠方。根元も近似として直進させます）。
+// ・後ろ側は、影（衝突径数が見かけの半径 √27/2 Rs より小さい光線の、最接近点より先）と円盤（赤道面を内縁〜外縁で横切った先）で隠します。
+// ・外側は外形（円錐）までの距離だけ進み（球の追跡）、中は幅に比例した歩幅で積分します。
+// ・1 画素より細い区間は、幅を画素の大きさまで広げ、明るさを 半径 / 幅 で下げて光の総量を保ちます（遠景でちらつかせない）。
+// ・相対論的ビーミング: 近づく側が明るく遠ざかる側が暗い（δ^2.5、真横で 1 になるよう正規化）。
+// _CosmicP0: x = 長さ（Rs、境界の球の半径）、y = 根元の半径（Rs）、z = 半径の伸び（Rs あたり）、w = 2。
+// _CosmicP1: x = 明るさ、y = 模様の流れの速さ（Rs/秒）、z = ねじれの1周の長さ（Rs）、w = 筋の数（4 まで）。
+// _CosmicP2: x, y = 円盤の内縁・外縁（Rs）、z = 円盤の不透明度（0 で円盤なし）、w = 影の見かけの半径（Rs）。_CosmicP3: x = ビーミングの速さ β。
+#define COSMIC_JET_STEPS 96
+float4 CosmicJetShade(CosmicRay ray)
+{
+    float jetLength = _CosmicP0.x;
+    float scale = jetLength / 0.5;
+    float baseRadius = _CosmicP0.y, slope = _CosmicP0.z;
+    float3 o = ray.origin * scale;
+    float3 d = ray.direction;
+    float t0 = ray.enter * scale, t1 = ray.exit * scale;
+    // 軸のまわりの円柱（先端の半径、遠景では数画素）で区間を絞ります。外れた画素はここで終わります。
+    float a = dot(d.xz, d.xz);
+    float b = dot(o.xz, d.xz);
+    float tAxis = a > 1e-8 ? clamp(-b / a, t0, t1) : t0;
+    float bound = max(baseRadius + slope * jetLength, 2.0 * ray.pixelAngle * max(tAxis, 1e-3)) * 1.8;
+    float c = dot(o.xz, o.xz) - bound * bound;
+    float tA = t0, tB = t1;
+    if (a > 1e-8)
+    {
+        float disc = b * b - a * c;
+        if (disc <= 0.0) return 0;
+        float root = sqrt(disc);
+        tA = max(tA, (-b - root) / a);
+        tB = min(tB, (-b + root) / a);
+    }
+    else if (c > 0.0) return 0;
+    if (tB <= tA) return 0;
+
+    float tClosest = -dot(o, d);
+    float impact = length(o + d * tClosest);
+    float shadowFrom = impact < _CosmicP2.w ? tClosest - sqrt(max(_CosmicP2.w * _CosmicP2.w - impact * impact, 0.0)) : 1e30;
+    float diskFrom = 1e30, diskCover = 0;
+    if (_CosmicP2.z > 0 && abs(d.y) > 1e-6)
+    {
+        float tDisk = -o.y / d.y;
+        float rhoDisk = length((o + d * tDisk).xz);
+        if (tDisk > 0)
+        {
+            diskFrom = tDisk;
+            diskCover = _CosmicP2.z * smoothstep(_CosmicP2.x * 0.9, _CosmicP2.x * 1.1, rhoDisk) * (1.0 - smoothstep(_CosmicP2.y * 0.85, _CosmicP2.y, rhoDisk));
+        }
+    }
+
+    float time = CosmicSeconds();
+    float speed = _CosmicP1.y, pitch = _CosmicP1.z;
+    int strands = clamp((int)(_CosmicP1.w + 0.5), 1, 4);
+    float beta = _CosmicP3.x;
+    float gamma = rsqrt(1.0 - beta * beta);
+    float beamingNormal = pow(gamma, 2.5);
+    float2 pixel = floor(ray.screenUV * _ScaledScreenParams.xy);
+    float jitter = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
+    float t = tA;
+    bool started = false;
+    float3 color = 0;
+    [loop] for (int i = 0; i < COSMIC_JET_STEPS; i++)
+    {
+        if (t >= tB || t >= shadowFrom) break;
+        float3 p = o + d * t;
+        float height = abs(p.y);
+        float radius = baseRadius + slope * min(height, jetLength);
+        float width = max(radius, ray.pixelAngle * t * 0.8);
+        float outside = max(length(p.xz) - 1.8 * width, height - jetLength);
+        if (outside > 0.0)
+        {
+            t += max(outside * 0.8, 0.1 * width);
+            continue;
+        }
+        float dt = 0.12 * width;
+        // 中へ入った最初の1歩だけ、画素ごとにずらします（等間隔の標本の縞を消す）。
+        if (!started) { started = true; t += dt * jitter; p = o + d * t; height = abs(p.y); }
+        float2 xz = p.xz / width;
+        float q2 = dot(xz, xz);
+        // 模様は外へ流れます（ねじれの角度と塊の位置が、根元からの距離 − 速さ × 時間で決まる）。
+        float s = height - speed * time;
+        float twist = 6.2831853 * s / pitch;
+        // 太い筋（外側をねじれて回る）と、逆向きに速くねじれる細い繊維（内側）を編み合わせ、組みひものような鋭い縞にします。
+        float bundle = 0, braid = 0;
+        [unroll(4)] for (int k = 0; k < strands; k++)
+        {
+            float angle = twist + 6.2831853 * k / strands;
+            float2 gap = xz - float2(cos(angle), sin(angle)) * 0.45;
+            bundle += exp(-dot(gap, gap) / 0.018);
+            float inner = -2.0 * twist + 6.2831853 * k / strands + 1.0;
+            float2 thin = xz - float2(cos(inner), sin(inner)) * 0.22;
+            braid += exp(-dot(thin, thin) / 0.006);
+        }
+        float core = exp(-q2 / 0.012);
+        float halo = exp(-q2 / 0.6) * 0.1;
+        float knots = 0.6 + 0.8 * pow(0.5 + 0.5 * cos(6.2831853 * s / (pitch * 2.7)), 4.0);
+        // 根元（影の外）から立ち上げ、先へ行くほど淡く、端で消えます。
+        float along = smoothstep(2.8, 5.0, height) * (1.0 - smoothstep(0.6 * jetLength, jetLength, height)) * (0.4 + 0.6 * exp(-height / (0.3 * jetLength)));
+        float cosine = (p.y >= 0 ? -d.y : d.y);
+        float doppler = pow(1.0 / (gamma * (1.0 - beta * cosine)), 2.5) * beamingNormal;
+        float3 emission = float3(0.55, 0.72, 1.0) * (bundle * 2.2 + braid * 1.4) * knots + float3(0.9, 0.95, 1.0) * core * 3.0 * knots + float3(0.35, 0.5, 1.0) * halo;
+        float occlusion = t > diskFrom ? 1.0 - diskCover : 1.0;
+        // 単位長さあたりの放射 ∝ 1 / 幅（面の明るさを幅によらず一定に）。1 画素未満では 半径 / 幅 を掛けて光の総量を保ちます。
+        color += emission * (along * doppler * occlusion * (radius / width) / width * dt);
+        t += dt;
+    }
+    return float4(color * (_CosmicP1.x * CosmicEmission()), 0);
+}
+
 float4 CosmicShellShade(CosmicRay ray)
 {
+    if (_CosmicP0.w > 1.5) return CosmicJetShade(ray);
     float boundary = _CosmicP0.x;
     float scale = boundary / 0.5;
     float rin = _CosmicP0.y, rout = _CosmicP0.z;
@@ -137,14 +251,6 @@ float4 CosmicShellShade(CosmicRay ray)
                 float3 color = CosmicBlackbodyChroma(peakTemperature * g) * pow(g, 3.0) * shell * turbulence * (0.6 + _CosmicP2.z * 0.4);
                 emission += transmittance * color * dt * 0.9;
             }
-        }
-        if (_CosmicP1.z > 0)
-        {
-            // 相対論的ジェット（自転軸 ±y に沿った細い円錐、青白い）。
-            float rho = length(xNext.xz);
-            // 根元は影（半径 2.6 Rs）の外から立ち上げます（影に重なると、照らされた球の明暗のように見えたため）。
-            float jet = exp(-pow(rho / (0.12 * abs(xNext.y) + 0.25), 2.0)) * exp(-abs(xNext.y) / (boundary * 0.6)) * smoothstep(3.5, 6.0, abs(xNext.y));
-            emission += transmittance * float3(0.55, 0.7, 1.0) * jet * _CosmicP1.z * dt * 0.08;
         }
         x = xNext; v = vNext;
         if (dot(x, x) < 1.0) { captured = true; break; }

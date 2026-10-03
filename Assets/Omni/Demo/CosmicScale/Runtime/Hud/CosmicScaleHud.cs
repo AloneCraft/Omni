@@ -8,15 +8,19 @@ namespace Omni.CosmicScale{
     /// <summary>
     /// CosmicScale.unity の HUD（"CosmicScale HUD" の UIDocument、UI Toolkit を C# で組みます）。
     /// 左下に主役の天体の名前・直径・前の段との比・一言の説明と、段階の字幕（比較の並び／実際の位置）、右端にカメラ距離の対数の物差し、
-    /// 天体のラベルとマーカー（画面上で小さい天体は円のマーカー）、F3 の技術情報を出します。UI は主役ではないので、控えめな大きさにします。
+    /// 天体のラベルとマーカー（画面上で小さい天体は円のマーカー）、F3 の技術情報を出します。
+    /// 文字の大きさは基準 1920x1080 の画素で、動画サイトの標準の再生枠（約 0.6 倍）でも説明が 19 画素以上になる大きさにします
+    /// （題 64、天体名 56、大きさ 34、説明 32、注記・ラベル 26、操作の説明 22）。
     /// 1 画素未満に縮んだ古い段は個別のラベルを出さず、「月 … 木星」のように束ねた1つのラベルにします（ラベルの過密を避ける）。
     /// </summary>
     public sealed class CosmicScaleHud:MonoBehaviour{
         [SerializeField]private CosmicScaleDirector m_Director;
-        private VisualElement m_Root,m_LabelLayer,m_Ui,m_RulerLayer,m_Tech,m_Wipe;
+        private VisualElement m_Root,m_LabelLayer,m_Ui,m_RulerLayer,m_Tech,m_Wipe,m_WipeCaption;
         private string[] m_LabelTexts=Array.Empty<string>();
         private string m_AnchorText;
-        private Label m_Brand,m_Title,m_Subtitle,m_Name,m_Size,m_Fact,m_Note,m_Phase,m_Hint,m_State,m_TechText,m_Cluster;
+        private Label m_Brand,m_Title,m_Subtitle,m_Name,m_Size,m_Fact,m_Note,m_Phase,m_Hint,m_State,m_TechText,m_Cluster,m_WipeDistance;
+        private CosmicObserverView m_ObserverView;
+        private int m_WipeDistanceShown=-1;
         private readonly List<VisualElement> m_Markers=new List<VisualElement>();
         private readonly List<Label> m_Names=new List<Label>();
         private readonly List<VisualElement> m_MapMarkers=new List<VisualElement>();
@@ -32,8 +36,8 @@ namespace Omni.CosmicScale{
         public const int IndividualLabelDepth=1;
         /// <summary>物差しの範囲（log10 メートル）。</summary>
         public const double RulerMinLog10=6,RulerMaxLog10=28;
-        /// <summary>対数の物差しの上端と下端（画面の高さに対する比）。右下のワイプ（高さの 28%）と重ならないよう上へ寄せます。</summary>
-        public const float RulerTop=0.08f,RulerBottom=0.66f;
+        /// <summary>対数の物差しの上端と下端（画面の高さに対する比）。右下のワイプ（高さの 28%）とその上の見出しと重ならないよう上へ寄せます。</summary>
+        public const float RulerTop=0.1f,RulerBottom=0.6f;
         /// <summary>ワイプの一辺（画面の幅・高さに対する比。シーン生成器が RadialObserverRig に入れる値と同じ）。</summary>
         public const float WipeArea=0.28f;
 
@@ -77,54 +81,63 @@ namespace Omni.CosmicScale{
             this.m_AnchorText=CosmicStrings.Name(CosmicCatalog.All[CosmicCatalog.AnchorIndex])+" - "+CosmicStrings.Get("label.here");
             foreach(CosmicEntry entry in CosmicCatalog.All){
                 this.m_LabelTexts[this.m_Names.Count]=LabelText(entry);
-                VisualElement marker=Marker(Accent);Label name=Text(this.m_LabelTexts[this.m_Names.Count],13);
+                VisualElement marker=Marker(Accent);Label name=Text(this.m_LabelTexts[this.m_Names.Count],26);
                 name.enableRichText=true;name.style.position=Position.Absolute;name.style.color=Accent;
                 this.m_LabelLayer.Add(marker);this.m_LabelLayer.Add(name);this.m_Markers.Add(marker);this.m_Names.Add(name);
             }
             var mapColor=new Color(1f,0.85f,0.55f,0.9f);
             foreach(CosmicMapMarker item in CosmicMapMarker.All){
-                VisualElement marker=Marker(mapColor);Label name=Text(CosmicStrings.Name(item),12);name.style.position=Position.Absolute;name.style.color=mapColor;
+                VisualElement marker=Marker(mapColor);Label name=Text(CosmicStrings.Name(item),24);name.style.position=Position.Absolute;name.style.color=mapColor;
                 this.m_LabelLayer.Add(marker);this.m_LabelLayer.Add(name);this.m_MapMarkers.Add(marker);this.m_MapNames.Add(name);
             }
-            this.m_Cluster=Text("",12);this.m_Cluster.style.position=Position.Absolute;this.m_Cluster.style.color=new Color(0.7f,0.78f,0.85f,0.8f);this.m_LabelLayer.Add(this.m_Cluster);
+            this.m_Cluster=Text("",24);this.m_Cluster.style.position=Position.Absolute;this.m_Cluster.style.color=new Color(0.7f,0.78f,0.85f,0.8f);this.m_LabelLayer.Add(this.m_Cluster);
             this.m_Ui=Layer();this.m_Root.Add(this.m_Ui);
             var top=new VisualElement{pickingMode=PickingMode.Ignore};top.style.position=Position.Absolute;top.style.left=40;top.style.top=28;this.m_Ui.Add(top);
-            this.m_Brand=Text(CosmicStrings.Get("app.brand"),13);this.m_Brand.style.color=Accent;top.Add(this.m_Brand);
-            this.m_Title=Text(CosmicStrings.Get("app.title"),26);top.Add(this.m_Title);
-            this.m_Subtitle=Text(CosmicStrings.Get("app.subtitle"),13);top.Add(this.m_Subtitle);
-            this.m_State=Text("",13);this.m_State.style.marginTop=8;this.m_State.style.color=new Color(1f,0.85f,0.5f);top.Add(this.m_State);
-            var bottom=new VisualElement{pickingMode=PickingMode.Ignore};bottom.style.position=Position.Absolute;bottom.style.left=40;bottom.style.bottom=54;bottom.style.maxWidth=640;this.m_Ui.Add(bottom);
-            this.m_Phase=Text("",13);this.m_Phase.style.color=new Color(0.7f,0.8f,0.88f);this.m_Phase.style.whiteSpace=WhiteSpace.Normal;bottom.Add(this.m_Phase);
-            this.m_Name=Text("",34);this.m_Name.style.marginTop=6;bottom.Add(this.m_Name);
-            this.m_Size=Text("",18);this.m_Size.style.color=Accent;bottom.Add(this.m_Size);
-            this.m_Fact=Text("",15);this.m_Fact.style.whiteSpace=WhiteSpace.Normal;this.m_Fact.style.marginTop=4;bottom.Add(this.m_Fact);
-            this.m_Note=Text("",12);this.m_Note.style.whiteSpace=WhiteSpace.Normal;this.m_Note.style.color=new Color(1f,0.8f,0.55f);this.m_Note.style.marginTop=2;bottom.Add(this.m_Note);
-            this.m_Hint=Text(CosmicStrings.Get(CosmicFonts.IsWeb?"hint.keys.web":"hint.keys"),12);
-            this.m_Hint.style.position=Position.Absolute;this.m_Hint.style.left=40;this.m_Hint.style.bottom=22;this.m_Hint.style.color=new Color(0.6f,0.68f,0.75f);this.m_Ui.Add(this.m_Hint);
+            this.m_Brand=Text(CosmicStrings.Get("app.brand"),24);this.m_Brand.style.color=Accent;top.Add(this.m_Brand);
+            this.m_Title=Text(CosmicStrings.Get("app.title"),64);top.Add(this.m_Title);
+            this.m_Subtitle=Text(CosmicStrings.Get("app.subtitle"),30);top.Add(this.m_Subtitle);
+            this.m_State=Text("",28);this.m_State.style.marginTop=10;this.m_State.style.color=new Color(1f,0.85f,0.5f);top.Add(this.m_State);
+            var bottom=new VisualElement{pickingMode=PickingMode.Ignore};bottom.style.position=Position.Absolute;bottom.style.left=40;bottom.style.bottom=70;bottom.style.maxWidth=1100;this.m_Ui.Add(bottom);
+            this.m_Phase=Text("",28);this.m_Phase.style.color=new Color(0.7f,0.8f,0.88f);this.m_Phase.style.whiteSpace=WhiteSpace.Normal;bottom.Add(this.m_Phase);
+            this.m_Name=Text("",56);this.m_Name.style.marginTop=6;bottom.Add(this.m_Name);
+            this.m_Size=Text("",34);this.m_Size.style.color=Accent;bottom.Add(this.m_Size);
+            this.m_Fact=Text("",32);this.m_Fact.style.whiteSpace=WhiteSpace.Normal;this.m_Fact.style.marginTop=4;bottom.Add(this.m_Fact);
+            this.m_Note=Text("",26);this.m_Note.style.whiteSpace=WhiteSpace.Normal;this.m_Note.style.color=new Color(1f,0.8f,0.55f);this.m_Note.style.marginTop=2;bottom.Add(this.m_Note);
+            this.m_Hint=Text(CosmicStrings.Get(CosmicFonts.IsWeb?"hint.keys.web":"hint.keys"),22);
+            this.m_Hint.style.position=Position.Absolute;this.m_Hint.style.left=40;this.m_Hint.style.bottom=24;this.m_Hint.style.color=new Color(0.6f,0.68f,0.75f);this.m_Ui.Add(this.m_Hint);
             this.m_RulerLayer=Layer();this.m_Ui.Add(this.m_RulerLayer);this.m_RulerLayer.generateVisualContent+=this.DrawRuler;
             this.BuildRulerLabels();
-            this.m_Tech=new VisualElement{pickingMode=PickingMode.Ignore};this.m_Tech.style.position=Position.Absolute;this.m_Tech.style.right=110;this.m_Tech.style.top=28;
+            this.m_Tech=new VisualElement{pickingMode=PickingMode.Ignore};this.m_Tech.style.position=Position.Absolute;this.m_Tech.style.right=150;this.m_Tech.style.top=28;
             this.m_Tech.style.backgroundColor=new Color(0.01f,0.02f,0.04f,0.82f);this.m_Tech.style.paddingLeft=12;this.m_Tech.style.paddingRight=12;this.m_Tech.style.paddingTop=8;this.m_Tech.style.paddingBottom=8;
-            this.m_Tech.Add(Text(CosmicStrings.Get("tech.title"),15));this.m_TechText=Text("",12);this.m_Tech.Add(this.m_TechText);this.m_Ui.Add(this.m_Tech);
+            this.m_Tech.Add(Text(CosmicStrings.Get("tech.title"),28));this.m_TechText=Text("",24);this.m_Tech.Add(this.m_TechText);this.m_Ui.Add(this.m_Tech);
             // ワイプ（RadialObserverRig、右下）の枠と見出し。背景が黒い区間でもワイプの範囲が分かるようにします。
             float wipe=WipeArea*100f;
             this.m_Wipe=new VisualElement{pickingMode=PickingMode.Ignore};this.m_Wipe.style.position=Position.Absolute;
             this.m_Wipe.style.right=0;this.m_Wipe.style.bottom=0;this.m_Wipe.style.width=Length.Percent(wipe);this.m_Wipe.style.height=Length.Percent(wipe);
             var wipeColor=new Color(0.6f,0.7f,0.78f,0.55f);
             this.m_Wipe.style.borderLeftWidth=1;this.m_Wipe.style.borderTopWidth=1;this.m_Wipe.style.borderLeftColor=wipeColor;this.m_Wipe.style.borderTopColor=wipeColor;
-            Label caption=Text(CosmicStrings.Get("wipe.caption"),11);caption.style.color=new Color(0.7f,0.78f,0.85f,0.85f);caption.style.marginLeft=8;caption.style.marginTop=5;
-            this.m_Wipe.Add(caption);this.m_Ui.Add(this.m_Wipe);
+            this.m_Ui.Add(this.m_Wipe);
+            // 見出しと凡例はワイプの枠の上に出します（文字を大きくしたので、枠の中に置くとワイプの絵を覆うため）。
+            this.m_WipeCaption=new VisualElement{pickingMode=PickingMode.Ignore};this.m_WipeCaption.style.position=Position.Absolute;
+            this.m_WipeCaption.style.right=0;this.m_WipeCaption.style.bottom=Length.Percent(wipe);this.m_WipeCaption.style.width=Length.Percent(wipe);
+            this.m_WipeCaption.style.paddingLeft=8;this.m_WipeCaption.style.paddingBottom=6;
+            Label caption=Text(CosmicStrings.Get("wipe.caption"),22);caption.style.color=new Color(0.7f,0.78f,0.85f,0.9f);caption.style.whiteSpace=WhiteSpace.Normal;
+            Label legend=Text(CosmicStrings.Get("wipe.legend"),20);legend.style.color=new Color(0.62f,0.72f,0.8f,0.85f);legend.style.whiteSpace=WhiteSpace.Normal;
+            this.m_WipeCaption.Add(caption);this.m_WipeCaption.Add(legend);this.m_Ui.Add(this.m_WipeCaption);
+            // ワイプのカメラから主カメラ（模型）までの対数空間の距離。模型の右下に出します（CosmicObserverView が毎フレーム測る）。
+            this.m_WipeDistance=Text("",30);this.m_WipeDistance.style.position=Position.Absolute;this.m_WipeDistance.style.color=new Color(0.62f,0.92f,1f);
+            this.m_Ui.Add(this.m_WipeDistance);this.m_WipeDistanceShown=-1;
             this.m_Built=true;
         }
 
         private void BuildRulerLabels(){
             for(int e=(int)RulerMinLog10;e<=(int)RulerMaxLog10;e+=3){
-                Label tick=Text("1e"+e.ToString(CultureInfo.InvariantCulture)+" m",10);
-                tick.style.position=Position.Absolute;tick.style.right=36;tick.style.color=new Color(0.6f,0.68f,0.75f,0.8f);
+                Label tick=Text("1e"+e.ToString(CultureInfo.InvariantCulture)+" m",20);
+                tick.style.position=Position.Absolute;tick.style.right=40;tick.style.color=new Color(0.6f,0.68f,0.75f,0.8f);
                 tick.name="ruler-"+e.ToString(CultureInfo.InvariantCulture);
                 this.m_RulerLayer.Add(tick);
             }
-            Label title=Text(CosmicStrings.Get("ruler.title"),11);title.name="ruler-title";title.style.position=Position.Absolute;title.style.right=22;title.style.color=new Color(0.6f,0.68f,0.75f,0.8f);
+            Label title=Text(CosmicStrings.Get("ruler.title"),22);title.name="ruler-title";title.style.position=Position.Absolute;title.style.right=22;title.style.color=new Color(0.6f,0.68f,0.75f,0.8f);
             this.m_RulerLayer.Add(title);
         }
 
@@ -135,6 +148,7 @@ namespace Omni.CosmicScale{
             if(!this.m_Built){this.Build();if(!this.m_Built){return;}}
             this.m_Ui.style.display=this.m_Director.UiHidden?DisplayStyle.None:DisplayStyle.Flex;
             this.m_Wipe.style.display=this.m_Director.Observer!=null&&this.m_Director.Observer.activeInHierarchy?DisplayStyle.Flex:DisplayStyle.None;
+            this.m_WipeCaption.style.display=this.m_Wipe.style.display;
             this.m_LabelLayer.style.display=this.m_Director.UiHidden?DisplayStyle.None:DisplayStyle.Flex;
             this.m_Tech.style.display=this.m_Director.TechVisible?DisplayStyle.Flex:DisplayStyle.None;
             float width=this.m_Root.layout.width,height=this.m_Root.layout.height;
@@ -143,8 +157,29 @@ namespace Omni.CosmicScale{
             this.UpdateCaption(state);
             this.UpdateLabels(state,width,height);
             this.UpdateRuler(state,height);
+            this.UpdateWipeDistance(width,height);
             if(this.m_Director.TechVisible){this.UpdateTech(state);}
             this.m_State.text=this.m_Director.Playing?"":CosmicStrings.Get("state.paused");
+        }
+
+        /// <summary>ワイプの中の距離の数値（模型の右下）。表示する整数が変わったときだけ文字列を作ります。</summary>
+        private void UpdateWipeDistance(float width,float height){
+            if(this.m_ObserverView==null){this.m_ObserverView=this.m_Director.GetComponent<CosmicObserverView>();}
+            bool show=this.m_ObserverView!=null&&this.m_ObserverView.HasView&&this.m_Director.Observer!=null&&this.m_Director.Observer.activeInHierarchy&&Screen.width>0&&Screen.height>0;
+            this.m_WipeDistance.style.display=show?DisplayStyle.Flex:DisplayStyle.None;
+            if(!show){return;}
+            int meters=Mathf.RoundToInt(this.m_ObserverView.Distance);
+            if(meters!=this.m_WipeDistanceShown){
+                this.m_WipeDistanceShown=meters;
+                this.m_WipeDistance.text=CosmicStrings.Format("wipe.distance",meters.ToString("N0",CultureInfo.InvariantCulture));
+            }
+            Vector2 p=this.m_ObserverView.ModelScreenPosition;
+            Rect view=this.m_ObserverView.ViewPixelRect;
+            float sx=width/Screen.width,sy=height/Screen.height;
+            // 模型の右下へ少し離して置き、ワイプの枠の内側に収めます。
+            float left=Mathf.Clamp(p.x+20f/sx,view.xMin+4f,view.xMax-180f/sx)*sx;
+            float top=(Screen.height-Mathf.Clamp(p.y-10f/sy,view.yMin+44f/sy,view.yMax-4f))*sy;
+            this.m_WipeDistance.style.left=left;this.m_WipeDistance.style.top=top;
         }
 
         private void UpdateCaption(CosmicShotState state){
@@ -212,8 +247,8 @@ namespace Omni.CosmicScale{
             marker.style.left=p.X-5;marker.style.top=p.Y-5;
             name.style.display=DisplayStyle.Flex;
             if(overrideText!=null&&name.text!=overrideText){name.text=overrideText;}
-            name.style.left=p.X+(small?9:-20);
-            name.style.top=small?p.Y-8:p.Y-p.RadiusPixels-20;
+            name.style.left=p.X+(small?12:-30);
+            name.style.top=small?p.Y-16:p.Y-p.RadiusPixels-36;
         }
 
         private void UpdateRuler(CosmicShotState state,float height){
@@ -221,11 +256,11 @@ namespace Omni.CosmicScale{
             this.m_RulerFraction=(float)Math.Clamp((log-RulerMinLog10)/(RulerMaxLog10-RulerMinLog10),0,1);
             float top=height*RulerTop,bottom=height*RulerBottom;
             foreach(VisualElement child in this.m_RulerLayer.Children()){
-                if(child.name=="ruler-title"){child.style.top=top-28;continue;}
+                if(child.name=="ruler-title"){child.style.top=top-44;continue;}
                 if(child.name!=null&&child.name.StartsWith("ruler-",StringComparison.Ordinal)
                    &&int.TryParse(child.name.Substring(6),NumberStyles.Integer,CultureInfo.InvariantCulture,out int e)){
                     float f=(float)((e-RulerMinLog10)/(RulerMaxLog10-RulerMinLog10));
-                    child.style.top=bottom-(bottom-top)*f-7;
+                    child.style.top=bottom-(bottom-top)*f-13;
                 }
             }
             this.m_RulerLayer.MarkDirtyRepaint();
