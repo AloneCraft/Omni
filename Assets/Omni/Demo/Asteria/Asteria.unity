@@ -206,6 +206,7 @@ Transform:
   m_Children:
   - {fileID: 1265772238}
   - {fileID: 312489535}
+  - {fileID: 365862715}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &312489528
@@ -403,6 +404,93 @@ Transform:
   m_Children: []
   m_Father: {fileID: 300135305}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &365862714
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 365862715}
+  - component: {fileID: 365862718}
+  - component: {fileID: 365862717}
+  - component: {fileID: 365862716}
+  m_Layer: 0
+  m_Name: Rings
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &365862715
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 365862714}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 300135305}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &365862716
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 365862714}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8a1323a897f474445b315632c7efd24b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaRings
+  m_Shading: {fileID: 300135302}
+  m_RingMaterials:
+  - {fileID: 2100000, guid: 31ce13f90c2a56b48b738ffd53bb1297, type: 2}
+  - {fileID: 2100000, guid: 01137fb287a3a0744a74cce2e5df5107, type: 2}
+  - {fileID: 2100000, guid: 96b0eb057c74bb34a80e4b27854303d6, type: 2}
+  m_CityMaterial: {fileID: 2100000, guid: f4e43e15c8d2d8045a4ff2acb25d3fb9, type: 2}
+--- !u!114 &365862717
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 365862714}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 51de9cc4e1cb5554eb3fbaa98f36acb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaGeneratedRole
+  m_Id: Rings
+--- !u!114 &365862718
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 365862714}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 00000000000000000000000000000000q
+  m_PositionY: 00000000000000000000000000000000q
+  m_PositionZ: 00000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 00000000010000000000000000000000q
+  m_ScaleY: 00000000010000000000000000000000q
+  m_ScaleZ: 00000000010000000000000000000000q
 --- !u!1 &1265772237
 GameObject:
   m_ObjectHideFlags: 0

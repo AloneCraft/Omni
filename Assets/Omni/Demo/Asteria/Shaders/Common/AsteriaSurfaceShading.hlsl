@@ -24,13 +24,6 @@ float AsteriaCellSize(uint level)
     return _AsteriaLayout0.x * (PI * 0.5) / (float)(1u << level);
 }
 
-// 区画の模様をそのまま見せる重み。区画が画素の 4 倍以下で 0（平均）、8 倍以上で 1。
-// 数画素の乱数の区画は砂粒のように見えるので、十分に大きくなってから見せます。
-float AsteriaResolved(float cellSize, float footprint)
-{
-    return saturate(cellSize / max(footprint * 4.0, 1e-3) - 1.0);
-}
-
 // 区画ごとの乱数（0..1）を、区画が画素より小さいときは平均 mean へ寄せた値。
 float AsteriaFilteredHash(uint face, float2 ab, uint level, uint salt, float mean, float footprint)
 {
@@ -49,21 +42,6 @@ float AsteriaFilteredChance(uint face, float2 ab, uint level, uint salt, float t
     return lerp(threshold, on, AsteriaResolved(AsteriaCellSize(level), footprint));
 }
 
-// 周期 period(m) ごとに幅 width(m) の線が並ぶときの、0 から x までに線が占める長さ。
-float AsteriaLineIntegral(float x, float period, float width)
-{
-    float q = x / period;
-    return floor(q) * width + min(frac(q) * period, width);
-}
-
-// 区画の境（x = 0, period, ...）を中心にした幅 width の線が、中心 x・幅 filter の画素に占める割合（箱フィルター）。
-float AsteriaLineCoverage(float x, float period, float width, float filter)
-{
-    float f = max(filter, 1e-3);
-    float x0 = x + 0.5 * width - 0.5 * f;
-    return saturate((AsteriaLineIntegral(x0 + f, period, width) - AsteriaLineIntegral(x0, period, width)) / f);
-}
-
 // 階層 level の区画の境に沿う格子の線が、画素に占める割合。
 // 線の間隔が数画素しかないと、箱フィルターをしても規則的な網目（モアレ）に見えるので、間隔が画素の 4〜8 倍より
 // 狭いときは格子全体の平均の割合へ寄せます。
@@ -77,15 +55,6 @@ float AsteriaGridLines(float2 ab, uint level, float width, float footprint)
     float share = saturate(width / size);
     float mean = 1.0 - (1.0 - share) * (1.0 - share);
     return lerp(mean, 1.0 - (1.0 - cx) * (1.0 - cy), AsteriaResolved(size, footprint));
-}
-
-// 1 本の線（中心からの距離 distance、幅 width）が画素に占める割合。
-float AsteriaSingleLine(float distance, float width, float footprint)
-{
-    float f = max(footprint, 1e-3);
-    float lo = max(distance - 0.5 * f, -0.5 * width);
-    float hi = min(distance + 0.5 * f, 0.5 * width);
-    return saturate((hi - lo) / f);
 }
 
 // 同心の輪（壁）の明るさ。中心からの距離 distance(m) が spacing ごとの ±halfWidth に入ると 1（箱フィルター）。

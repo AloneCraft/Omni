@@ -1,5 +1,5 @@
 // アステリアの地表（PlanetSurfaceLod のパッチ）。Radial（対数圧縮）に対応した不透明シェーダーで、keyword は使いません。
-// 区域・灯り・照明は Common/AsteriaLayout.hlsl と Common/AsteriaSurfaceShading.hlsl、頂点と深度は Common/AsteriaSurfacePass.hlsl。
+// 区域・灯り・照明は Common/AsteriaLayout.hlsl、Common/AsteriaPatterns.hlsl、Common/AsteriaSurfaceShading.hlsl、頂点と深度は Common/AsteriaSurfacePass.hlsl。
 // 全パスで UnityPerMaterial を同一にし、頂点関数は 1 引数（BRG の sidecar 生成の条件）。値は AsteriaShading（C#）が global で書きます。
 Shader "Omni/Asteria/AsteriaSurface"
 {
@@ -59,6 +59,7 @@ Shader "Omni/Asteria/AsteriaSurface"
             #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
             #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaCommon.hlsl"
             #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaLayout.hlsl"
+            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaPatterns.hlsl"
             #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaSurfaceShading.hlsl"
             #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaSurfacePass.hlsl"
             ENDHLSL

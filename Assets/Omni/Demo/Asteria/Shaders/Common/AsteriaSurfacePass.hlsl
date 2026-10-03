@@ -1,6 +1,6 @@
 // AsteriaSurface（惑星と衛星の地表、PlanetSurfaceLod のパッチ）の頂点・フラグメントの共通部。
 // 使う側は Core.hlsl → RadialInject.hlsl → SurfaceMorph.hlsl → AsteriaDepthInvariance.hlsl → AsteriaCommon.hlsl →
-// （ForwardLit だけ AsteriaLayout.hlsl → AsteriaSurfaceShading.hlsl）→ このファイルの順に読みます。
+// （ForwardLit だけ AsteriaLayout.hlsl → AsteriaPatterns.hlsl → AsteriaSurfaceShading.hlsl）→ このファイルの順に読みます。
 // パスは ASTERIA_PASS_FORWARD / ASTERIA_PASS_DEPTH_ONLY / ASTERIA_PASS_DEPTH_NORMALS のどれかを define します。
 // 深度を書く 3 つのパスは、分割・統合の補間も含めて同じ precise の式で位置とクリップ座標と SV_Depth を求めます（Depth Priming の穴を防ぐ）。
 // 頂点関数は 1 引数、構造体は UNITY_VERTEX_INPUT_INSTANCE_ID を持ちます（BRG の sidecar 生成の条件）。

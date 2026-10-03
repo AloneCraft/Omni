@@ -11,6 +11,8 @@ float4 _AsteriaSunDirection;
 float4 _AsteriaSunColor;
 // x = 時刻（秒、灯りのゆらぎ）、y = 夜の灯りの強さ、z = 環境光の強さ、w = 未使用
 float4 _AsteriaParams;
+// 惑星の半径（m）
+float _AsteriaPlanetRadius;
 
 // 画素の惑星座標（天体座標、m）。カメラ相対の Logical 差分に、倍精度で求めたカメラの惑星座標を足します。
 float3 AsteriaPlanetPosition(float3 positionOS)

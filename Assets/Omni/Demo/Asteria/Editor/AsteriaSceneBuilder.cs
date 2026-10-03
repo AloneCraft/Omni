@@ -14,7 +14,8 @@ namespace Omni.Asteria.Editor{
     /// <summary>
     /// Assets/Omni/Demo/Asteria/Asteria.unity を、役割 ID（AsteriaGeneratedRole）ごとの差分で生成・更新します（GUID を保持）。
     /// AsteriaAutomation の build コマンドから呼ばれます。MenuItem は追加しません。
-    /// 構成: LogicalWorld（原点 = 惑星アステリアの中心、AsteriaShading）の直下に Planet（AsteriaPlanetSurface）と Main Camera（RadialCamera）。
+    /// 構成: LogicalWorld（原点 = 惑星アステリアの中心、AsteriaShading）の直下に Planet（AsteriaPlanetSurface）、Rings（AsteriaRings）、
+    /// Main Camera（RadialCamera）。地表のパッチとリングの区間は実行時に作ります（Scene には保存しない）。
     /// URP のライトは使いません（地表は AsteriaShading が書く主星の向きの global で照らします）。
     /// 形はすべて実行時に生成するので、保存する資産は材質・LOD の定義と、共有の LOD が要求する 4×2 の空の基礎データだけです。
     /// </summary>
@@ -23,6 +24,8 @@ namespace Omni.Asteria.Editor{
         public const string ScenePath=Folder+"/Asteria.unity";
         public const string SurfaceShaderPath=Folder+"/Shaders/AsteriaSurface.shader";
         public const string SurfaceMaterialPath=Folder+"/Materials/AsteriaSurface.mat";
+        public const string StructureShaderPath=Folder+"/Shaders/AsteriaStructure.shader";
+        public const string CityMaterialPath=Folder+"/Materials/AsteriaOrbitalCity.mat";
         public const string SurfaceDefinitionPath=Folder+"/Configuration/AsteriaSurface.asset";
         public const string BaseHeightPath=Folder+"/Configuration/AsteriaBaseHeight.bytes";
         public const string BaseAlbedoPath=Folder+"/Configuration/AsteriaBaseAlbedo.asset";
@@ -80,6 +83,17 @@ namespace Omni.Asteria.Editor{
             Material material=SurfaceMaterial();
             var surface=planet.GetComponent<AsteriaPlanetSurface>();if(surface==null){surface=planet.gameObject.AddComponent<AsteriaPlanetSurface>();}
             surface.Configure(definition,material,cameraPose,shading);EditorUtility.SetDirty(surface);
+            L.Transform ringsPose=Child(worldObject.transform,"Rings",L.Vector3.Zero,L.Quaternion.Identity);
+            var ringModel=new AsteriaRingModel(world);
+            var ringMaterials=new Material[ringModel.Rings.Length];
+            for(int i=0;i<ringMaterials.Length;i++){
+                AsteriaRing ring=ringModel.Rings[i];
+                ringMaterials[i]=StructureMaterial(Folder+"/Materials/AsteriaRing"+ring.Id+".mat","AsteriaRing"+ring.Id,
+                    new Vector4(0,(float)ringModel.BayFor(ring),(float)ring.Width,1),new Color(0.42f,0.43f,0.46f));
+            }
+            Material city=StructureMaterial(CityMaterialPath,"AsteriaOrbitalCity",new Vector4(1,1000,(float)ringModel.CityWidth,1.5f),new Color(0.55f,0.56f,0.60f));
+            var rings=ringsPose.GetComponent<AsteriaRings>();if(rings==null){rings=ringsPose.gameObject.AddComponent<AsteriaRings>();}
+            rings.Configure(shading,ringMaterials,city);EditorUtility.SetDirty(rings);
             RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=Color.black;
             RenderSettings.skybox=null;RenderSettings.sun=null;
             return FormattableString.Invariant($"radius={world.PlanetRadius:R} m; maximumLevel={definition.MaximumLevel}; camera altitude={InitialAltitude:R} m above ({InitialLatitude},{InitialLongitude})");
@@ -130,6 +144,20 @@ namespace Omni.Asteria.Editor{
             if(material.shader!=shader){material.shader=shader;}
             material.SetFloat("_SurfaceMorphEnabled",1);
             material.SetVector("_AsteriaBody",Vector4.zero);
+            material.enableInstancing=false;
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        /// <summary>構造物の材質（AsteriaStructure）。値は区間ごとに変わらないので材質に置きます（BRG は材質を一度だけ写す）。</summary>
+        private static Material StructureMaterial(string path,string name,Vector4 structure,Color albedo){
+            Shader shader=Load<Shader>(StructureShaderPath);
+            var material=AssetDatabase.LoadAssetAtPath<Material>(path);
+            if(material==null){material=new Material(shader){name=name};AssetDatabase.CreateAsset(material,path);}
+            if(material.shader!=shader){material.shader=shader;}
+            material.SetVector("_AsteriaStructure",structure);
+            // リニアの値のまま渡します（Color 型の材質の値は色空間の変換を受けるため Vector にしている）。
+            material.SetVector("_AsteriaStructureColor",new Vector4(albedo.r,albedo.g,albedo.b,1));
             material.enableInstancing=false;
             EditorUtility.SetDirty(material);
             return material;
