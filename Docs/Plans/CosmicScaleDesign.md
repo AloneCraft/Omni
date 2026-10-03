@@ -72,7 +72,8 @@ Cosmic Scale は、月から観測可能な宇宙まで、カメラがほぼ真�
 値は現時点の検証例で、恒久的な閾値ではない。
 
 - EditMode: `Omni.CosmicScale.Tests` 16 件すべて成功。`OmniProductSceneLayoutTests` は 7 件中 6 件成功（`DevelopmentHasNoAcceptanceOrRelocatedReferenceScenes_AndOnlyApprovedSample` は `Assets/Development/Samples/UrpPackageSamples` の既存の状態で失敗し、本デモとは無関係）。
-- Editor の Play、1920x1080 の Game View: shots 67/67（NaN/Inf 0）。フレーム時間の平均（Editor の負荷込み、NVIDIA Lovelace）: 月 18 ms、木星 16 ms、ベテルギウス 19 ms、TON 618 21 ms、オリオン大星雲 25 ms、天の川銀河 26 ms、ラニアケア 21 ms、観測可能な宇宙 32 ms。
+- Editor の Play、1920x1080 の Game View: shots 67/67（NaN/Inf 0）。
+- Windows（D3D12）Player、1920x1080 のウィンドウ、垂直同期なし、RTX 4060 Ti（`build-windows` で 271.5 MB、`-cosmic-acceptance`、Player ログの例外 0）: 通し再生（23,808 フレーム）の平均 8.3 ms、p95 15.4 ms、p99 28.6 ms、最大 48.5 ms。各段の主役で止めた平均は 4〜18 ms が大半で、重いのは HII 領域と球状星団が画面を大きく覆う区間（オリオン大星雲・わし星雲・タランチュラ星雲・オメガ星団で 14〜30 ms、2 回の計測で大きくぶれた）と、いて座A* の光子リング（18 ms）。
 
 ## 既知の制限
 
@@ -81,4 +82,5 @@ Cosmic Scale は、月から観測可能な宇宙まで、カメラがほぼ真�
 - 標準表示（Radial を切った描画）では描けない。天の川銀河（原点、直径 9.5e20 m）など巨大な Unity Transform が "Invalid worldAABB" と "IsFinite(distanceForSort)" の警告を出す（Radial の Play では出ないことを確認）。
 - 体積の中の不透明な天体で光線を止めない（並びでは重ならない配置にしている）。
 - 体積の前後は renderQueue の固定なので、入れ子以外で体積どうしが画面上で重なると順序が正しくない場合がある。
-- 未実施: Windows（D3D12）と WebGPU の Player での受入と性能計測、配布物のクリーン import。
+- 体積（特に HII 領域）は画面を大きく覆うと 1 フレーム 30 ms 近くかかることがある（解像度を下げた描画などの最適化は未実施）。
+- 未実施: WebGPU の Player（ビルダーは Windows だけ）、配布物のクリーン import。
