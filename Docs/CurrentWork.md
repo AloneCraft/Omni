@@ -222,7 +222,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 検証済み: `RadialObserverTests` 96件（枠取り・レイアウト・Registry・Prefab 構成）が隔離プロジェクトと現在の Editor の両方で合格。
 - 未検証（描画）: (1) Play 中の観察 Camera が対象を実際に描くか。`RENDER-BRG-MV-001` の (1)「Play中の二次Cameraでは、Legacy の Radial Renderer が1画素も写らない」と同じ条件。(2) 比較モード（視点は物理位置のまま）を Game の Camera に適用したときの Observer カリング（`includeUnwarpedCullingVolume`）と BRG の `ViewSnapshot` の整合。(3) Scene View「客観」と同じ視点の画像が一致するか。
 - 次の確認: Radial の対象がある Scene で Rig を置いて Play し、観察 Camera の画像で対象画素が実在することを先に確認する（背景だけの一致は合格にしない）。写らなければ (1) の原因切り分けから始める。
-- 未確認の配布: Cinemachine の無い環境でのクリーン import（asmdef の `defineConstraints` が未存在 assembly を黙って無視するか、メニューの導入支援が動くか）。
+- 配布（2026-10-03、クリーン import 試験）: URPテンプレートのままでは Rig Prefab のスクリプト20件が未解決になる（Cinemachine の無い環境の設計どおり。asmdef は黙って対象外になり、compileErrors は 0）。`-WithCinemachine` を足した構成では missingScripts 0 で解決する。試験側（`Tools/CleanImportCheck`）は、Cinemachine が無い間の Observer Prefab の未解決を「任意の依存」として数えず、導入済みでは数える。どちらの構成も Smoke は 6 Passed／14 Unsupported（変更前と同じ）。
 - 描画の確認を先に延ばした理由: 共有 Editor を他チャットが使っており、検証 Scene を開けなかったため。
 
 ### RENDER-SRPB-001: 非DOTS版RadialShaderのcbuffer配置によるBRG拒否（ver0.2で対応）
