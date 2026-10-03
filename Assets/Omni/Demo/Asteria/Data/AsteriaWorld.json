@@ -72,7 +72,8 @@
       "artSurfaceTemperatureMeaning": "夜側の最低温度として表示する（2026-10-04 決定）",
       "equilibriumTemperatureC": { "value": -87, "provenance": "computed", "from": "Bond albedo 0.8 at planet distance" },
       "composition": "水氷・岩石・シリカ",
-      "features": ["polar ice", "ice rifts", "few craters", "thin exosphere (H2O, Na)"]
+      "features": ["polar ice", "ice rifts", "few craters", "thin exosphere (H2O, Na)"],
+      "terrain": { "provenance": "sf", "riftWidth": [2000, 10000], "riftDepth": [1000, 3000], "riftSpacing": 60000, "polarCapLatitudeDeg": 65, "craterDiameterMax": 40000 }
     },
     {
       "id": "noctis",
@@ -90,12 +91,16 @@
       "artSurfaceTemperatureMeaning": "夜側の最低温度として表示する（2026-10-04 決定）",
       "equilibriumTemperatureC": { "value": 1, "provenance": "computed", "from": "Bond albedo 0.06 at planet distance" },
       "composition": "岩石・金属・炭素質物質",
-      "features": ["old impact basins", "craters", "mining scars", "dark high-contrast terrain"]
+      "features": ["old impact basins", "craters", "mining scars", "dark high-contrast terrain"],
+      "terrain": { "provenance": "sf", "basinDiameter": [40000, 160000], "basinDepth": 4000, "basinRimHeight": 2000,
+        "miningPit": { "diameter": 8000, "depth": 1500, "benchHeight": 50, "benchWidth": 120 } }
     }
   ],
   "rings": {
     "provenance": "sf",
     "note": "軌道リングは同期軌道（約40,480 km）より内側なので自然には支えられない。動的に支持された人工構造（SF）として扱う。",
+    "truss": { "chords": 6, "bayLength": 4000 },
+    "orbitalCitySection": { "width": 30000, "height": 8000 },
     "items": [
       { "id": "A", "radius": 10400000, "inclinationDeg": 0, "ascendingNodeDeg": 0, "width": 24000, "thickness": 2000,
         "gaps": [ { "startDeg": 37, "lengthDeg": 9 }, { "startDeg": 211, "lengthDeg": 4 } ],
@@ -110,6 +115,7 @@
     "provenance": "sf",
     "collectorFlatToFlat": { "min": 10000, "max": 100000, "distribution": "log-uniform" },
     "collectorThickness": 300,
+    "collectorCellSize": 2000,
     "count": 4000,
     "bands": [
       { "innerAU": 0.22, "outerAU": 0.30, "inclinationDeg": 0, "ascendingNodeDeg": 0 },
@@ -127,25 +133,46 @@
   },
   "megastructures": {
     "provenance": "sf",
-    "meridian": { "longitudeDeg": 0, "fromLatitudeDeg": 90, "toLatitudeDeg": -90, "width": 120000, "height": 6000 },
-    "equatorialBelt": { "width": 300000, "structureHeightMax": 1500 },
-    "polarHub": { "latitudeDeg": 90, "diameter": 800000, "ringRadii": [60000, 140000, 260000, 400000], "height": 4000 },
+    "meridian": { "longitudeDeg": 0, "fromLatitudeDeg": 90, "toLatitudeDeg": -90, "width": 120000, "height": 6000,
+      "section": { "topWidth": 70000, "spineWidth": 8000, "spineHeight": 1500, "buttressSpacing": 40000 } },
+    "equatorialBelt": { "width": 300000, "structureHeightMax": 1500,
+      "section": { "plateauHeight": 400, "edgeWallHeight": 1200, "edgeWallWidth": 3000 } },
+    "polarHub": { "latitudeDeg": 90, "diameter": 800000, "ringRadii": [60000, 140000, 260000, 400000], "height": 4000,
+      "wallWidth": 12000, "centralDome": { "radius": 30000, "height": 6000 } },
     "southPolarNode": { "latitudeDeg": -90, "diameter": 300000, "height": 2500 }
   },
   "landmarks": {
     "provenance": "sf",
-    "centralSpire": { "latitudeDeg": 0, "longitudeDeg": 0, "mainHeight": 12000, "mainBaseWidth": 2400, "secondaryHeights": [6000, 4500, 3800, 3200], "plazaRingRadii": [5000, 10000, 18000, 30000] },
+    "centralSpire": { "latitudeDeg": 0, "longitudeDeg": 0, "mainHeight": 12000, "mainBaseWidth": 2400, "secondaryHeights": [6000, 4500, 3800, 3200], "plazaRingRadii": [5000, 10000, 18000, 30000],
+      "tiers": [ { "top": 3000, "width": 2400 }, { "top": 6000, "width": 1800 }, { "top": 9000, "width": 1200 }, { "top": 11000, "width": 700 } ],
+      "crown": { "top": 12000, "baseWidth": 200 }, "buttresses": { "count": 8, "reach": 700, "top": 5000 }, "secondaryRadius": 4000,
+      "plazaWall": { "height": 40, "width": 200 } },
     "megaCanyon": { "path": [ { "latitudeDeg": 0.15, "longitudeDeg": 0.70 }, { "latitudeDeg": 1.4, "longitudeDeg": 3.1 }, { "latitudeDeg": 2.8, "longitudeDeg": 5.7 } ],
-      "width": 20000, "depth": 5000, "wallTerraceSpacing": 250 },
+      "width": 20000, "depth": 5000, "wallTerraceSpacing": 250, "floorWidth": 4000,
+      "conduitsPerWall": 6, "bridgeDepthBelowRim": 1000, "rimWallHeight": 300 },
     "heroTower": { "latitudeDeg": 0.259, "longitudeDeg": 0.700, "height": 3200, "footprint": [600, 400], "walkwayAltitudes": [900, 1600],
+      "tiers": [ { "top": 1200, "scale": 1.0 }, { "top": 2200, "scale": 0.78 }, { "top": 2900, "scale": 0.55 }, { "top": 3200, "scale": 0.25 } ],
+      "twin": { "offset": [900, 0], "height": 2600, "footprint": [420, 320] }, "walkwayWidth": 24, "railingHeight": 1.2,
       "banner": { "text": "ASTERIA / CONTINUING THE CYCLE", "width": 80, "height": 320 } },
     "grandAvenue": { "from": { "latitudeDeg": 0.0, "longitudeDeg": 0.27 }, "to": { "latitudeDeg": 0.24, "longitudeDeg": 0.67 }, "width": 120,
       "flankingHeights": [300, 800], "statueHeight": 40, "banner": { "text": "KNOWLEDGE PRESERVES CIVILIZATION", "width": 60, "height": 240 } },
-    "layeredCity": { "latitudeDeg": -0.35, "longitudeDeg": 0.95, "radius": 30000, "plateLevels": [0, 250, 500], "pylonSpacing": 400 },
+    "layeredCity": { "latitudeDeg": -0.35, "longitudeDeg": 0.95, "radius": 30000, "plateLevels": [0, 250, 500], "pylonSpacing": 400, "plateThickness": 30, "pylonWidth": 40 },
     "artificialSea": { "latitudeDeg": 12, "longitudeDeg": -28, "radius": 900000, "seaLevel": 0 },
     "oceanRings": [ { "latitudeDeg": 10.5, "longitudeDeg": -24, "diameter": 50000 }, { "latitudeDeg": 14, "longitudeDeg": -31, "diameter": 50000 }, { "latitudeDeg": 8.5, "longitudeDeg": -33, "diameter": 36000 } ],
     "crystalFields": [ { "latitudeDeg": -18, "longitudeDeg": 22, "radius": 450000 }, { "latitudeDeg": 25, "longitudeDeg": 60, "radius": 300000 } ],
-    "maglev": { "deckAltitude": 60, "trackWidth": 30 }
+    "maglev": { "deckAltitude": 60, "trackWidth": 30 },
+    "oceanRingSection": { "width": 2000, "height": 300, "pierSpacing": 3000 }
+  },
+  "surfacePattern": {
+    "provenance": "sf",
+    "note": "海と結晶地帯の形。fBm を L7 の区画の中心で評価し、岸を区画に沿った階段状にする（基準実装は 仕様/Asteria/blender/asteria_layout.py）。",
+    "coastCellLevel": 7,
+    "continentFrequency": 1.6,
+    "continentOctaves": 5,
+    "seaThreshold": 0.50,
+    "crystalFrequency": 3.0,
+    "crystalThreshold": 0.68,
+    "activeDistrictFraction": 0.25
   },
   "city": {
     "provenance": "sf",
