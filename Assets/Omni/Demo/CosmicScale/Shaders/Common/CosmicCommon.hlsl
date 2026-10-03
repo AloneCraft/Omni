@@ -15,6 +15,11 @@ float4 _CosmicTime;
 float4 _CosmicKeyLight;
 // x = 星空の明るさ、y = 遠方の銀河の場、z = 入れ子（宇宙地図）の重み。
 float4 _CosmicSky;
+// ワイプ（RadialObserverRig のカメラ）を描いている間だけ 1（CosmicObserverView がカメラごとに書く）。ワイプは Radial で圧縮した世界を
+// 外から見るので、物体空間の視線の復元が近似になります。そこでは視線に強く依存する表現（ブラックホールの空の置き換え、銀河の星）を省き、
+// 歩数も減らします（主画面の約 8% の画素なのに、ワイプが毎フレーム 4〜8 ms かかっていた）。
+float _CosmicObserverPass;
+bool CosmicIsObserverPass(){return _CosmicObserverPass > 0.5;}
 
 // 全シェーダー・全パスで同じ配置（BRG は UnityPerMaterial の大きさが違う描画を拒否します）。
 CBUFFER_START(UnityPerMaterial)

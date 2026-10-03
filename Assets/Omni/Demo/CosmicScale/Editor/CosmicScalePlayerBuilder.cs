@@ -28,6 +28,11 @@ namespace Omni.CosmicScale.Editor{
         public const string WindowsOutput="Build/CosmicScale/Windows/CosmicScale.exe";
         /// <summary>null以外なら、WindowsのPlayerをこのexeのパスへ出します(開発用の実測censusが、通常のPlayerを上書きしないために使います)。</summary>
         internal static string WindowsOutputOverride{get;set;}
+        /// <summary>null以外なら、WebGPU の Player をこのフォルダーへ出します（CosmicHierarchyPlayerBuilder）。</summary>
+        internal static string WebGpuOutputOverride{get;set;}
+        /// <summary>null以外なら、この Scene をビルドします（同じデモの 2 つ目の Scene、CosmicHierarchyPlayerBuilder）。</summary>
+        internal static string ScenePathOverride{get;set;}
+        private static string ScenePath=>ScenePathOverride??CosmicScaleSceneBuilder.ScenePath;
         /// <summary>Windows 版の品質（PC High、Forward+）。他の品質の URP 資産のシェーダーの組み合わせを入れないため、ビルドの間だけこの段だけにします。</summary>
         public const string WindowsQualityLevel="PC High";
         public const string WebGpuOutput="Build/CosmicScale/WebGPU";
@@ -59,7 +64,8 @@ namespace Omni.CosmicScale.Editor{
                 PlayerSettings.WebGL.decompressionFallback=true;
                 PlayerSettings.WebGL.maximumMemorySize=4096;
                 Action restore=RestrictQuality("WebGL",WebGpuQualityLevel);
-                try{return Build(WebGpuOutput,WebGpuOutput,BuildTarget.WebGL,BuildTargetGroup.WebGL,WebGpuSizeLimitBytes);}
+                string output=WebGpuOutputOverride??WebGpuOutput;
+                try{return Build(output,output,BuildTarget.WebGL,BuildTargetGroup.WebGL,WebGpuSizeLimitBytes);}
                 finally{restore();}
             }finally{
                 PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL,apis);
@@ -67,6 +73,7 @@ namespace Omni.CosmicScale.Editor{
                 PlayerSettings.WebGL.compressionFormat=compression;
                 PlayerSettings.WebGL.decompressionFallback=fallback;
                 PlayerSettings.WebGL.maximumMemorySize=maximumMemory;
+                AssetDatabase.SaveAssets();
             }
         }
 
@@ -94,6 +101,9 @@ namespace Omni.CosmicScale.Editor{
                 PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64,apis);
                 PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64,automatic);
                 PlayerSettings.enableFrameTimingStats=frameTiming;
+                // 戻した設定もファイルへ書きます（品質を戻すときの保存は API を戻す前に走るので、ビルド中の一時的な API の設定が
+                // ProjectSettings.asset に残っていた）。
+                AssetDatabase.SaveAssets();
             }
         }
 
@@ -118,9 +128,9 @@ namespace Omni.CosmicScale.Editor{
             Building=true;
             try{
                 // デモのカメラは Forward+ の Renderer だけを使うので、ビルドの間だけ Forward の Renderer も Forward+ にする(OmniForwardPlusOnlyBuildScope)。
-                using(OmniForwardPlusOnlyBuildScope.Begin(target,new[]{CosmicScaleSceneBuilder.ScenePath}))
+                using(OmniForwardPlusOnlyBuildScope.Begin(target,new[]{ScenePath}))
                 using(OmniBuildShaderScope.Begin(CreateShaderRequest(target))){
-                    report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{CosmicScaleSceneBuilder.ScenePath},locationPathName=location,target=target,targetGroup=group,options=BuildOptions.None});
+                    report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{ScenePath},locationPathName=location,target=target,targetGroup=group,options=BuildOptions.None});
                 }
             }finally{Building=false;}
             if(report.summary.result!=BuildResult.Succeeded){
@@ -135,14 +145,14 @@ namespace Omni.CosmicScale.Editor{
         }
 
         /// <summary>
-        /// CosmicScale だけを開き、BRG sidecar を今のビルド対象で照合し直します（依存ハッシュはビルド対象で変わる）。変更がなくなるまで繰り返します。
+        /// ビルドする Scene だけを開き、BRG sidecar を今のビルド対象で照合し直します（依存ハッシュはビルド対象で変わる）。変更がなくなるまで繰り返します。
         /// 保存ダイアログで止めないよう、未保存の Scene があれば中止します。
         /// </summary>
         private static void PrepareScene(){
             for(int i=0;i<SceneManager.sceneCount;i++){
                 if(SceneManager.GetSceneAt(i).isDirty){throw new InvalidOperationException("未保存の Scene があります: "+SceneManager.GetSceneAt(i).path);}
             }
-            EditorSceneManager.OpenScene(CosmicScaleSceneBuilder.ScenePath,OpenSceneMode.Single);
+            EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Single);
             for(int pass=1;;pass++){
                 string sidecars=Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation();
                 AssetDatabase.SaveAssets();
@@ -159,7 +169,7 @@ namespace Omni.CosmicScale.Editor{
             // Terrainは置かず実行時にも作らないので、Terrain細部・草のShaderは残さない。理由の無いHidden/と、移行前から手書きで
             // 残していたURP Lit/Unlitなども残さない(SolarSystem・EarthToMoonと同じ)。
             var request=new OmniBuildShaderRequest{Label="CosmicScaleビルド",Target=target,SkipTerrainDetailShadersWhenNoDetails=true,StripUnclassifiedHidden=true};
-            request.ScenePaths.Add(CosmicScaleSceneBuilder.ScenePath);
+            request.ScenePaths.Add(ScenePath);
             return request;
         }
 
@@ -206,18 +216,24 @@ namespace Omni.CosmicScale.Editor{
             AssetDatabase.SaveAssets();
         }
         private static int SetPlatformDefaultQuality(string platform,int level){
-            var settings=AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/QualitySettings.asset");
-            if(settings.Length==0){throw new InvalidOperationException("QualitySettings を読めません。");}
-            var serialized=new SerializedObject(settings[0]);
+            // ProjectSettings/QualitySettings.asset の最初の要素を決め打ちせず、QualitySettings の本体から読みます
+            // （同じ Editor で2回目のビルドのとき、最初の要素から既定の品質の表が見つからなかったため）。
+            UnityEngine.Object settings=QualitySettings.GetQualitySettings();
+            if(settings==null){throw new InvalidOperationException("QualitySettings を読めません。");}
+            var serialized=new SerializedObject(settings);
             SerializedProperty defaults=serialized.FindProperty("m_PerPlatformDefaultQuality");
+            if(defaults==null||!defaults.isArray){throw new InvalidOperationException("QualitySettings に m_PerPlatformDefaultQuality がありません。");}
+            var keys=new List<string>();
             for(int i=0;i<defaults.arraySize;i++){
                 SerializedProperty element=defaults.GetArrayElementAtIndex(i);
-                if(element.FindPropertyRelative("first").stringValue!=platform){continue;}
+                string key=element.FindPropertyRelative("first")?.stringValue;
+                keys.Add(key??"<null>");
+                if(key!=platform){continue;}
                 SerializedProperty value=element.FindPropertyRelative("second");
                 int previous=value.intValue;value.intValue=level;serialized.ApplyModifiedPropertiesWithoutUndo();
                 return previous;
             }
-            throw new InvalidOperationException(platform+" の既定の品質が見つかりません。");
+            throw new InvalidOperationException(platform+" の既定の品質が見つかりません（ある項目: "+string.Join(", ",keys)+"）。");
         }
 
         private static string Describe(BuildReport report,BuildTarget target,long total,long limit){

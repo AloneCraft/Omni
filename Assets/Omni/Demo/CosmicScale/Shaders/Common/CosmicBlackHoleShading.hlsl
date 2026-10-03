@@ -74,6 +74,7 @@ float3 CosmicBackground(float3 directionOS, float pixelAngle)
 // _CosmicP1: x = 明るさ、y = 模様の流れの速さ（Rs/秒）、z = ねじれの1周の長さ（Rs）、w = 筋の数（4 まで）。
 // _CosmicP2: x, y = 円盤の内縁・外縁（Rs）、z = 円盤の不透明度（0 で円盤なし）、w = 影の見かけの半径（Rs）。_CosmicP3: x = ビーミングの速さ β。
 #define COSMIC_JET_STEPS 96
+#define COSMIC_JET_OBSERVER_STEPS 40
 float4 CosmicJetShade(CosmicRay ray)
 {
     float jetLength = _CosmicP0.x;
@@ -126,7 +127,8 @@ float4 CosmicJetShade(CosmicRay ray)
     float t = tA;
     bool started = false;
     float3 color = 0;
-    [loop] for (int i = 0; i < COSMIC_JET_STEPS; i++)
+    int stepCount = CosmicIsObserverPass() ? COSMIC_JET_OBSERVER_STEPS : COSMIC_JET_STEPS;
+    [loop] for (int i = 0; i < stepCount; i++)
     {
         if (t >= tB || t >= shadowFrom) break;
         float3 p = o + d * t;
@@ -196,7 +198,8 @@ float4 CosmicShellShade(CosmicRay ray)
     float transmittance = 1;
     bool captured = false;
     float pixelRs = ray.pixelAngle * length(ray.origin * scale);
-    [loop] for (int i = 0; i < COSMIC_BH_STEPS; i++)
+    int stepCount = CosmicIsObserverPass() ? COSMIC_BH_STEPS / 3 : COSMIC_BH_STEPS;
+    [loop] for (int i = 0; i < stepCount; i++)
     {
         float r = length(x);
         float dt = clamp(0.08 * r * r / (r + 2.0), 0.02, 2.0);
@@ -265,9 +268,10 @@ float4 CosmicShellShade(CosmicRay ray)
     float bend = atan2(length(cross(endDirection, startDirection)), dot(endDirection, startDirection));
     float edge = 1.0 - smoothstep(0.92, 1.0, impact);
     float rawDepth = SampleSceneDepth(ray.screenUV);
-    bool sky = rawDepth == UNITY_RAW_FAR_CLIP_VALUE;
+    // ワイプでは空を曲げた星空で置き換えません（視線の復元が近似なので、曲がりを大きく誤り、背景の星空とは別の星空を広く塗っていた）。
+    bool sky = rawDepth == UNITY_RAW_FAR_CLIP_VALUE && !CosmicIsObserverPass();
     float coverage = captured ? 1.0 : (sky ? smoothstep(0.4, 1.5, bend / max(ray.pixelAngle, 1e-6)) * edge : 0.0);
-    float3 background = captured ? 0 : CosmicBackground(normalize(v), ray.pixelAngle);
+    float3 background = captured || !sky ? 0 : CosmicBackground(normalize(v), ray.pixelAngle);
     float3 color = emission * brightness + background * transmittance * coverage;
     return float4(color, max(coverage, 1.0 - transmittance));
 }

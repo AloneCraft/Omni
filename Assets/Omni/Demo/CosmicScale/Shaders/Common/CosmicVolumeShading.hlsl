@@ -524,6 +524,8 @@ float4 CosmicShellShade(CosmicRay ray)
     // 画像のガイドから作った星雲は、奥行きの層が薄いので歩数を2倍にします（取りこぼすと中心から放射状の筋が出たため）。
     int code = CosmicSlabCode();
     if (_CosmicVolumeBaked > 0.5 && code >= 1 && code < 101 && (((((uint)(_CosmicGuidedMask + 0.5)) >> (uint)(code - 1)) & 1u) != 0u)) steps *= 2;
+    // ワイプでは歩数を半分にします（画素が少なく、視線の復元も近似なので細部は見えない）。
+    if (CosmicIsObserverPass()) steps = max(steps / 2, 8);
     float dt = length01 / steps;
     // 画素ごとに始点をずらして段差の縞を消します（インターリーブド勾配ノイズ）。
     // 始点のずらしは画面の画素の座標から求めます（物体空間の面の位置から求めると隣の画素とほぼ同じ値になり、
@@ -539,7 +541,8 @@ float4 CosmicShellShade(CosmicRay ray)
     int levelA = 0;
     float3 qo = ray.origin * 2.0;
     CosmicStarWalk walkA = (CosmicStarWalk)0, walkB = (CosmicStarWalk)0;
-    if (galaxy)
+    // ワイプでは星へ配りません（拡散光だけ）。
+    if (galaxy && !CosmicIsObserverPass())
     {
         float cell = max(ray.pixelAngle * length(ray.origin) * 2.0 * COSMIC_STAR_CELL_PIXELS, 1e-6);
         starFraction = COSMIC_STAR_FRACTION * smoothstep(12.0, 40.0, 2.0 / cell);

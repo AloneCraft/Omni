@@ -11,7 +11,8 @@ namespace Omni.CosmicScale{
     /// <summary>
     /// Player の受入（"CosmicScale Director" に付く。起動引数 -cosmic-acceptance のときだけ動きます）。
     /// 各段の主役の位置（u = 0..33）に止め、フレーム時間を測って画面を撮り、通し再生（自動再生と同じ速さ）でもフレーム時間を測り、
-    /// 結果を exe の隣の CosmicScaleAcceptance/report.json へ書いて終了します。
+    /// 結果を exe の隣の CosmicScaleAcceptance/report.json へ書いて終了します。通し再生は段ごと（u の整数部）の内訳も書きます
+    /// （止めた位置では軽いのに動かすと重い、という区間を見分けるため）。
     /// </summary>
     public sealed class CosmicScalePlayerAcceptance:MonoBehaviour{
         public const string Argument="cosmic-acceptance";
@@ -46,10 +47,23 @@ namespace Omni.CosmicScale{
             // 通し再生（最初から最後まで、自動再生の速さ）。
             this.m_Director.Seek(0);this.m_Director.Playing=true;
             samples.Clear();
-            while(this.m_Director.U<CosmicShot.MaxU-1e-6){yield return null;samples.Add(Time.unscaledDeltaTime*1000.0);}
+            var segments=new List<double>[CosmicCatalog.Count];
+            for(int i=0;i<segments.Length;i++){segments[i]=new List<double>();}
+            while(this.m_Director.U<CosmicShot.MaxU-1e-6){
+                int segment=Math.Clamp((int)Math.Floor(this.m_Director.U),0,segments.Length-1);
+                yield return null;
+                double ms=Time.unscaledDeltaTime*1000.0;
+                samples.Add(ms);segments[segment].Add(ms);
+            }
             string through=Row("through",samples);
+            var segmentRows=new StringBuilder();
+            for(int i=0;i<segments.Length;i++){
+                if(segments[i].Count==0){continue;}
+                if(segmentRows.Length>0){segmentRows.Append(",\n");}
+                segmentRows.Append("    ").Append(Row(CosmicCatalog.All[i].Id,segments[i]));
+            }
             string json="{\n  \"unity\": \""+Application.unityVersion+"\",\n  \"graphics\": \""+SystemInfo.graphicsDeviceType+" "+SystemInfo.graphicsDeviceName.Replace("\"","'")+"\",\n  \"screen\": \""+Screen.width+"x"+Screen.height+"\",\n"
-                +"  \"brg\": \""+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+"\",\n  \"through\": "+through+",\n  \"positions\": [\n"+rows+"\n  ]\n}\n";
+                +"  \"brg\": \""+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+"\",\n  \"through\": "+through+",\n  \"throughSegments\": [\n"+segmentRows+"\n  ],\n  \"positions\": [\n"+rows+"\n  ]\n}\n";
             File.WriteAllText(Path.Combine(folder,"report.json"),json,new UTF8Encoding(false));
             Debug.Log("[CosmicScale受入] 完了: "+folder);
             Application.Quit(0);

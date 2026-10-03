@@ -56,6 +56,8 @@ namespace Omni.CosmicScale{
             this.m_Effect.SetFloat(BrightnessId,this.m_Brightness);
         }
 
+        private Renderer m_Renderer;
+
         private void OnDisable(){
             if(this.m_Index>=0&&this.m_Index<s_Available.Length){s_Available[this.m_Index]=false;}
         }
@@ -64,9 +66,12 @@ namespace Omni.CosmicScale{
             if(this.m_Effect==null||!IsAvailable(this.m_Index)||this.m_Director==null||this.m_Director.State==null||this.m_Director.Layout==null){return;}
             CosmicShotState state=this.m_Director.State;
             float weight=state.DiskNear[this.m_Index]*state.Fade[this.m_Index];
-            // 粒子が見えない間はシミュレーションも止めます（遠くでは光線追跡の円盤だけ）。
+            // 粒子が見えない間はシミュレーションも描画も止めます（遠くでは光線追跡の円盤だけ）。止めた粒子を描き続けると、
+            // 不透明度 0 でも出力の頂点ごとのレンズの計算が毎フレーム走るためです。
             bool visible=weight>0.002f;
             if(this.m_Effect.pause==visible){this.m_Effect.pause=!visible;}
+            if(this.m_Renderer==null){this.m_Renderer=this.GetComponent<Renderer>();}
+            if(this.m_Renderer!=null&&this.m_Renderer.enabled!=visible){this.m_Renderer.enabled=visible;}
             this.m_Effect.SetFloat(OpacityId,weight);
             if(!visible){return;}
             // 観測者の位置（ブラックホールの局所座標、Rs 単位）。

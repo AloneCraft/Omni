@@ -9,11 +9,11 @@ namespace Omni.CosmicScale{
     /// CosmicScale.unity の進行役（"CosmicScale Director"）。再生位置 u を時間で進め（自動再生）、入力で前後し、
     /// <see cref="CosmicShot.Evaluate"/> の結果を Main Camera の Logical Transform と shader の global（表示の重み・発光・時間・主光源・空）へ書きます。
     /// 天体の Logical 姿勢は Scene に保存した配置のまま変えません（自転・流れはシェーダーが時間で描きます）。
-    /// 起動引数・URL クエリ: cosmic-u=&lt;再生位置&gt;、cosmic-autoplay=0（止めた状態で始める）、cosmic-lang=ja|en。
+    /// 起動引数・URL クエリ: cosmic-u=&lt;再生位置&gt;、cosmic-autoplay=0（止めた状態で始める）、cosmic-lang=ja|en、cosmic-wipe=0（ワイプを消して始める）。
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public sealed class CosmicScaleDirector:MonoBehaviour{
-        public const string StartArgument="cosmic-u=",AutoplayArgument="cosmic-autoplay=";
+        public const string StartArgument="cosmic-u=",AutoplayArgument="cosmic-autoplay=",WipeArgument="cosmic-wipe=";
         /// <summary>自動再生の1段あたりの秒数。</summary>
         public const double SegmentSeconds=6.0;
         /// <summary>最初（月）と最後（観測可能な宇宙）で止まる秒数。最後の後は最初へ戻ります。</summary>
@@ -76,6 +76,7 @@ namespace Omni.CosmicScale{
             string start=FindArgument(StartArgument,arguments,Application.absoluteURL);
             this.m_U=start!=null&&double.TryParse(start,NumberStyles.Float,CultureInfo.InvariantCulture,out double u)?u:this.m_StartU;
             if(FindArgument(AutoplayArgument,arguments,Application.absoluteURL)=="0"){this.m_Playing=false;}
+            if(FindArgument(WipeArgument,arguments,Application.absoluteURL)=="0"&&this.m_Observer!=null){this.m_Observer.SetActive(false);}
             this.m_Hold=this.m_U<=0?OpeningHoldSeconds:0;
             this.m_Started=true;
             this.Apply();

@@ -1,6 +1,7 @@
 using System;
 using Omni.Observer;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Omni.CosmicScale{
     /// <summary>
@@ -12,6 +13,8 @@ namespace Omni.CosmicScale{
     /// ・模型: C に主カメラの向きのワイヤーフレームのカメラの模型（長さ <see cref="ModelLengthMeters"/> で一定）を、ワイプのカメラにだけ描きます
     ///   （Graphics.RenderMesh の camera 指定）。ワイプの中の見かけの大きさが、圧縮した世界での距離を表します。
     /// ・数値: ワイプのカメラと C の実際の距離（Cinemachine が動かした後の位置）を <see cref="Distance"/> として HUD に渡します。
+    /// ・目印: ワイプのカメラを描く直前に global の _CosmicObserverPass を 1、ほかのカメラでは 0 にします（ワイプでは視線の復元が近似なので、
+    ///   シェーダーがブラックホールの空の置き換えや銀河の星を省き、歩数を減らす）。
     /// RadialObserverRig（実行順 100）が距離を読む前に書くため、実行順は director（−100）と Rig の間にします。
     /// </summary>
     [DefaultExecutionOrder(50)]
@@ -21,6 +24,7 @@ namespace Omni.CosmicScale{
         /// <summary>ワイプのカメラの距離 ÷ 内容の半径の下限。製品の枠取りは近遠クリップの球を距離の 0.4 倍にするので 2.5 より大きくします。</summary>
         public const float MinimumFit=2.6f;
         private static readonly int ColorId=Shader.PropertyToID("_Color");
+        private static readonly int ObserverPassId=Shader.PropertyToID("_CosmicObserverPass");
 
         [SerializeField]private CosmicScaleDirector m_Director;
         [SerializeField]private RadialObserverRig m_Rig;
@@ -49,7 +53,17 @@ namespace Omni.CosmicScale{
         /// <summary>直近に求めたワイプのカメラの目標距離（m）。</summary>
         public float TargetDistance{get;private set;}
 
-        private void OnDisable(){this.HasView=false;}
+        private void OnEnable(){RenderPipelineManager.beginCameraRendering+=this.BeginCamera;}
+        private void OnDisable(){
+            this.HasView=false;
+            RenderPipelineManager.beginCameraRendering-=this.BeginCamera;
+            Shader.SetGlobalFloat(ObserverPassId,0);
+        }
+
+        private void BeginCamera(ScriptableRenderContext context,Camera camera){
+            bool observer=this.m_Rig!=null&&camera!=null&&camera.transform.IsChildOf(this.m_Rig.transform);
+            Shader.SetGlobalFloat(ObserverPassId,observer?1f:0f);
+        }
         private void OnDestroy(){if(this.m_Model!=null){Destroy(this.m_Model);}}
 
         private void Update(){
