@@ -1,0 +1,86 @@
+// CosmicScale の半透明の殻（コロナ、ブラックホール、体積）の頂点・フラグメントの共通部。
+// 殻は単位直径の球（物体空間の半径 0.5）。フラグメントで物理的な視線（物体空間の始点と向き）を復元し、
+// float4 CosmicShellShade(CosmicRay ray) が乗算済みアルファの色を返します（このファイルの後に読むファイルで定義）。
+// 物体空間のカメラ位置は、Logical の仮数・指数のまま求めた「中心 − 視点」を基底の逆で戻します（_WorldSpaceCameraPos は
+// 1e18 m を超えると Unity Transform が仮置きになるため使いません）。頂点で1回求め、補間しない値として渡します。
+// 深度は殻の面の深度を SV_Depth に書き、不透明の対数深度と ZTest を合わせます（深度バッファへは書きません）。
+#ifndef COSMIC_SHELL_PASS_INCLUDED
+#define COSMIC_SHELL_PASS_INCLUDED
+
+struct CosmicShellAttributes
+{
+    UNITY_VERTEX_INPUT_INSTANCE_ID
+    float4 positionOS : POSITION;
+    float3 normalOS   : NORMAL;
+};
+
+struct CosmicShellVaryings
+{
+    UNITY_VERTEX_INPUT_INSTANCE_ID
+    float4 positionCS : SV_POSITION;
+    float4 positionOS : TEXCOORD0;
+    nointerpolation float3 eyeOS : TEXCOORD1;
+};
+
+// 物体空間のカメラ位置（単位直径の球の座標）。
+float3 CosmicEyeObjectSpace()
+{
+    if (OmniRadialUsesLogicalTransform() && !OmniRadialUsesSharedUnityTransform())
+    {
+        float3 mantissa;
+        float exponent;
+        OmniRadialLogicalEyePosition(float3(0, 0, 0), mantissa, exponent);
+        float4 exponents = OmniRadialTransformExponentsValue();
+        return OmniRadialInverseDirection(OmniRadialBasis(), -mantissa) * exp2(clamp(exponent - exponents.y, -126.0, 126.0));
+    }
+    return TransformWorldToObject(GetCameraPositionWS());
+}
+
+CosmicShellVaryings CosmicShellVertex(CosmicShellAttributes input)
+{
+    UNITY_SETUP_INSTANCE_ID(input);
+    CosmicShellVaryings output = (CosmicShellVaryings)0;
+    UNITY_TRANSFER_INSTANCE_ID(input, output);
+    float3 positionOS = input.positionOS.xyz;
+    output.positionCS = OmniRadialUsesLogicalTransform() ? CosmicInvariantLogicalClip(positionOS) : CosmicInvariantObjectClip(positionOS);
+    output.positionOS = CosmicInvariantDepthPosition(positionOS);
+    output.eyeOS = CosmicEyeObjectSpace();
+    return output;
+}
+
+// 物体空間の視線。origin はカメラ、direction は単位ベクトル、surface はこの画素の殻の面の点。
+struct CosmicRay
+{
+    float3 origin;
+    float3 direction;
+    float3 surface;
+    // 球の中に入る t と出る t（カメラが中にいれば enter = 0）。
+    float enter;
+    float exit;
+    // 画素の角度の大きさ（ラジアン）。
+    float pixelAngle;
+};
+
+float4 CosmicShellShade(CosmicRay ray);
+
+void CosmicShellFragment(CosmicShellVaryings input, out half4 outputColor : SV_Target, out float outputDepth : SV_Depth)
+{
+    UNITY_SETUP_INSTANCE_ID(input);
+    float fade = CosmicFade();
+    if (fade <= 0.001) discard;
+    CosmicRay ray;
+    ray.surface = input.positionOS.xyz / input.positionOS.w;
+    ray.origin = input.eyeOS;
+    float3 toSurface = ray.surface - ray.origin;
+    ray.direction = normalize(toSurface);
+    float2 hit = CosmicRaySphere(ray.origin, ray.direction, 0.5);
+    ray.enter = max(hit.x, 0.0);
+    ray.exit = max(hit.y, ray.enter);
+    float3 dx = ddx(ray.direction), dy = ddy(ray.direction);
+    ray.pixelAngle = max(sqrt(max(dot(dx, dx), dot(dy, dy))), 1e-6);
+    float4 color = CosmicShellShade(ray) * fade;
+    outputColor = half4(color);
+    outputDepth = CosmicInvariantFragmentDepth(input.positionOS, input.positionCS.z);
+}
+
+#endif

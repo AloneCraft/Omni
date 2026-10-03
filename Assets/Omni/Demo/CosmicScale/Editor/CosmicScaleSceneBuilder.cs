@@ -1,0 +1,298 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
+using L=Omni.Logical;
+
+namespace Omni.CosmicScale.Editor{
+    /// <summary>
+    /// Assets/Omni/Demo/CosmicScale/CosmicScale.unity を、役割 ID（CosmicScaleGeneratedRole）ごとの差分で生成・更新します（GUID を保持）。
+    /// CosmicScaleAutomation の build コマンドから呼ばれます。MenuItem は追加しません。
+    /// 構成: LogicalWorld（原点 = 天の川銀河の中心）の直下に梯子の 34 段（単位直径の球 + 種類ごとのシェーダー、恒星は子にコロナの殻）と Main Camera。
+    /// ルートに CosmicScale Director、CosmicScale HUD、Post Process。URP のライトは使いません（惑星は演出用の主光源の global で照らす）。
+    /// 地球と月の画像は既存の共有資産（EarthToMoon の地球画像、PlanetSurface の LROC 月画像）を参照し、取り込み設定には触れません。
+    /// </summary>
+    public static class CosmicScaleSceneBuilder{
+        public const string Folder="Assets/Omni/Demo/CosmicScale";
+        public const string ScenePath=Folder+"/CosmicScale.unity";
+        public const string ShaderFolder=Folder+"/Shaders";
+        public const string EarthDayPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthDay8k.jpg";
+        public const string EarthNightPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthNight8k.jpg";
+        public const string EarthLandMaskPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthLandMask8k.png";
+        public const string EarthCloudsPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthClouds8k.png";
+        public const string MoonTexturePath="Assets/Omni/Demo/PlanetSurface/Textures/LrocGlobal4k.png";
+        public const string SphereMeshPath=Folder+"/Meshes/CosmicSphere.asset";
+        public const string PanelPath=Folder+"/UI/CosmicScalePanel.asset";
+        public const string PostProcessPath=Folder+"/Configuration/PostProcess.asset";
+        public const string SkyMaterialPath=Folder+"/Materials/CosmicSky.mat";
+        /// <summary>球の分割数（経度 × 緯度）。Radial の頂点ごとの写像で巨大な球が折れて見えないよう細かくします（SolarSystem と同じ）。</summary>
+        public const int SphereLongitudeSegments=512,SphereLatitudeSegments=256;
+        private static readonly HashSet<Transform> s_Touched=new HashSet<Transform>();
+
+        public static string ShaderPath(CosmicShaderKind kind)=>ShaderFolder+"/"+kind switch{
+            CosmicShaderKind.Planet=>"CosmicPlanetLit",CosmicShaderKind.GasGiant=>"CosmicGasGiant",CosmicShaderKind.Star=>"CosmicStarSurface",
+            CosmicShaderKind.BlackHole=>"CosmicBlackHole",_=>"CosmicVolume",
+        }+".shader";
+        public const string CoronaShaderPath=ShaderFolder+"/CosmicStarCorona.shader";
+        public const string SkyShaderPath=ShaderFolder+"/CosmicSky.shader";
+
+        /// <summary>Scene を生成・差分更新して保存します。呼出し前のアクティブ Scene へ戻し、自分で開いた Scene は閉じます。</summary>
+        public static string Build(){
+            if(EditorApplication.isPlaying||EditorApplication.isCompiling){throw new InvalidOperationException("Play とコンパイルの終了が必要です。");}
+            Scene previous=SceneManager.GetActiveScene();
+            foreach(string dir in new[]{"Configuration","Materials","Meshes","UI"}){Directory.CreateDirectory(Folder+"/"+dir);}
+            Scene scene=SceneManager.GetSceneByPath(ScenePath);
+            bool opened=false;
+            if(!scene.IsValid()){
+                if(File.Exists(ScenePath)){scene=EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Additive);}
+                else{scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Additive);EditorSceneManager.SaveScene(scene,ScenePath);}
+                opened=true;
+            }
+            if(scene.isDirty){throw new InvalidOperationException("CosmicScale に未保存の変更があります。保存または破棄してから生成してください。");}
+            try{
+                SceneManager.SetActiveScene(scene);
+                string report=Populate(scene);
+                EditorSceneManager.MarkSceneDirty(scene);
+                if(!EditorSceneManager.SaveScene(scene)){throw new InvalidOperationException("CosmicScale の保存に失敗しました。");}
+                AssetDatabase.SaveAssets();
+                // 材質を更新しても BRG 用の複製（sidecar）は自動では作り直されないため、読み込み中 Scene の sidecar を照合します。
+                report+="\n"+Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation();
+                Debug.Log("[CosmicScale] Scene を生成しました。\n"+report);
+                return report;
+            }finally{
+                if(previous.IsValid()&&previous.isLoaded&&previous!=scene){SceneManager.SetActiveScene(previous);}
+                if(opened&&!scene.isDirty&&previous!=scene&&SceneManager.sceneCount>1){EditorSceneManager.CloseScene(scene,true);}
+            }
+        }
+
+        private static string Populate(Scene scene){
+            s_Touched.Clear();
+            Mesh sphere=SaveAsset(CosmicScaleMeshBuilder.CreateSphere(SphereLongitudeSegments,SphereLatitudeSegments,"CosmicSphere"),SphereMeshPath);
+            GameObject worldObject=RootObject(scene,"LogicalWorld");
+            if(worldObject.GetComponent<L.Transform>()==null){worldObject.AddComponent<L.Transform>();}
+            Transform world=worldObject.transform;
+            CosmicLayout layout=CosmicLayout.Default;
+            int coronas=0;
+            for(int i=0;i<CosmicCatalog.Count;i++){
+                CosmicEntry entry=CosmicCatalog.All[i];
+                CosmicPlacement placement=layout[i];
+                CosmicLook look=CosmicScaleLooks.For(entry);
+                L.Transform pose=Root(world,entry.Id,placement.Center,CosmicMath.Rotation(placement.Rotation));
+                // 球のメッシュは単位直径。見た目の広がり（ブラックホールの境界の球）まで含めた直径を Logical の Scale にします。
+                double scaleMeters=entry.ShaderKind()==CosmicShaderKind.BlackHole||entry.ShaderKind()==CosmicShaderKind.Volume?entry.DiameterMeters*entry.Extent:entry.DiameterMeters;
+                L.Scalar scale=CosmicMath.Number(scaleMeters);
+                pose.LocalScale=new L.Vector3(scale,scale,scale);pose.SyncUnityTransform();
+                Renderer(pose.gameObject,sphere,BodyMaterial(i,entry,look));
+                if(look.CoronaRatio>0){
+                    Transform corona=Child(pose.transform,entry.Id+" Corona");
+                    corona.localPosition=Vector3.zero;corona.localRotation=Quaternion.identity;corona.localScale=Vector3.one*look.CoronaRatio;
+                    Renderer(corona.gameObject,sphere,CoronaMaterial(i,entry,look));
+                    coronas++;
+                }
+            }
+            L.Transform cameraPose=Root(world,"Main Camera",L.Vector3.Zero,L.Quaternion.Identity);
+            Camera camera=ConfigureCamera(cameraPose.gameObject);
+            // 保存する初期姿勢は再生位置 0（月）。
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            CosmicShot.Evaluate(layout,0,state);
+            cameraPose.LocalPosition=state.CameraPosition;cameraPose.LocalRotation=CosmicMath.Rotation(state.CameraRotation);cameraPose.SyncUnityTransform();
+            GameObject directorObject=RootObject(scene,"CosmicScale Director");
+            var director=directorObject.GetComponent<CosmicScaleDirector>();if(director==null){director=directorObject.AddComponent<CosmicScaleDirector>();}
+            director.Configure(cameraPose,camera);EditorUtility.SetDirty(director);
+            var acceptance=directorObject.GetComponent<CosmicScalePlayerAcceptance>();if(acceptance==null){acceptance=directorObject.AddComponent<CosmicScalePlayerAcceptance>();}
+            acceptance.Configure(director);EditorUtility.SetDirty(acceptance);
+            ConfigureHud(scene,director);
+            ConfigurePostProcess(scene,director);
+            int swept=Sweep(world);
+            RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=Color.black;
+            RenderSettings.skybox=SkyMaterial();RenderSettings.sun=null;
+            // Edit モードの見た目（global）を再生位置 0 で入れておきます。
+            CosmicScaleDirector.WriteGlobals(state,0,new Vector4[CosmicScaleDirector.MaxBodies]);
+            return FormattableString.Invariant($"entries={CosmicCatalog.Count}; coronas={coronas}; sphere={SphereLongitudeSegments}x{SphereLatitudeSegments} vertices={sphere.vertexCount}; swept={swept}");
+        }
+
+        private static CosmicShaderKind ShaderKind(this CosmicEntry entry)=>CosmicScaleLooks.ShaderOf(entry);
+
+        private static Material BodyMaterial(int index,CosmicEntry entry,CosmicLook look){
+            Material material=ShaderMaterial(Folder+"/Materials/"+entry.Id+".mat",entry.Id,ShaderPath(look.Shader));
+            Apply(material,index,look.Kind,look.Seed,look.P0,look.P1,look.P2,look.P3);
+            Texture2D baseMap=look.UsesMoonMap?Load<Texture2D>(MoonTexturePath):look.UsesEarthMaps?Load<Texture2D>(EarthDayPath):null;
+            material.SetTexture("_BaseMap",baseMap);
+            if(look.Shader==CosmicShaderKind.Planet){
+                material.SetTexture("_NightMap",look.UsesEarthMaps?Load<Texture2D>(EarthNightPath):null);
+                material.SetTexture("_CloudMap",look.UsesEarthMaps?Load<Texture2D>(EarthCloudsPath):null);
+                material.SetTexture("_LandMask",look.UsesEarthMaps?Load<Texture2D>(EarthLandMaskPath):null);
+            }
+            material.renderQueue=look.RenderQueue>0?look.RenderQueue:-1;
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static Material CoronaMaterial(int index,CosmicEntry entry,CosmicLook look){
+            Material material=ShaderMaterial(Folder+"/Materials/"+entry.Id+"Corona.mat",entry.Id+"Corona",CoronaShaderPath);
+            Apply(material,index,0,look.Seed,look.CoronaP0,look.CoronaP1,Vector4.zero,Vector4.zero);
+            material.renderQueue=look.RenderQueue;
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static void Apply(Material material,int index,float kind,float seed,Vector4 p0,Vector4 p1,Vector4 p2,Vector4 p3){
+            material.SetColor("_BaseColor",Color.white);
+            material.SetVector("_CosmicBody",new Vector4(index,kind,seed,0));
+            material.SetVector("_CosmicP0",p0);material.SetVector("_CosmicP1",p1);material.SetVector("_CosmicP2",p2);material.SetVector("_CosmicP3",p3);
+        }
+
+        private static Material SkyMaterial(){
+            Material material=ShaderMaterial(SkyMaterialPath,"CosmicSky",SkyShaderPath);
+            material.SetFloat("_Exposure",1);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static Material ShaderMaterial(string path,string name,string shaderPath){
+            Shader shader=Load<Shader>(shaderPath);
+            Material material=AssetDatabase.LoadAssetAtPath<Material>(path);
+            if(material==null){material=new Material(shader){name=name};AssetDatabase.CreateAsset(material,path);}
+            else if(material.shader!=shader){material.shader=shader;}
+            return material;
+        }
+
+        private static void Renderer(GameObject target,Mesh mesh,Material material){
+            var filter=target.GetComponent<MeshFilter>();if(filter==null){filter=target.AddComponent<MeshFilter>();}
+            filter.sharedMesh=mesh;
+            var renderer=target.GetComponent<MeshRenderer>();if(renderer==null){renderer=target.AddComponent<MeshRenderer>();}
+            renderer.sharedMaterial=material;renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=false;
+            renderer.lightProbeUsage=LightProbeUsage.Off;renderer.reflectionProbeUsage=ReflectionProbeUsage.Off;
+            renderer.motionVectorGenerationMode=MotionVectorGenerationMode.Camera;
+            EditorUtility.SetDirty(renderer);
+        }
+
+        private static Camera ConfigureCamera(GameObject g){
+            g.tag="MainCamera";
+            Camera camera=g.GetComponent<Camera>();if(camera==null){camera=g.AddComponent<Camera>();}
+            camera.clearFlags=CameraClearFlags.Skybox;camera.orthographic=false;camera.fieldOfView=(float)CosmicShot.VerticalFovDegrees;camera.nearClipPlane=0.3f;camera.farClipPlane=1000;
+            var data=g.GetComponent<UniversalAdditionalCameraData>();if(data==null){data=g.AddComponent<UniversalAdditionalCameraData>();}
+            data.SetRenderer(0);data.renderPostProcessing=true;data.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            // ブラックホールの重力レンズが画面内の背景を引くため、このカメラだけ不透明テクスチャを有効にします（URP 資産には触れません）。
+            data.requiresColorOption=CameraOverrideOption.On;
+            RadialCamera radial=g.GetComponent<RadialCamera>();if(radial==null){radial=g.AddComponent<RadialCamera>();}
+            // SolarSystem・EarthToMoon と同じ設定（ThresholdLinearLog、線形半径 100m、論理 near 3cm）。far は上限（観測可能な宇宙の外から見るため）。
+            radial.mode=RadialMode.ThresholdLinearLog;radial.linearRadius=100;radial.octaveStep=20;radial.autoRadialScale=true;
+            radial.nearClip=L.ScalarField.FromString("0.03");radial.farClip=L.Scalar.MaxValue;
+            if(g.GetComponent<AudioListener>()==null){g.AddComponent<AudioListener>();}
+            EditorUtility.SetDirty(camera);EditorUtility.SetDirty(data);EditorUtility.SetDirty(radial);
+            return camera;
+        }
+
+        private static void ConfigureHud(Scene scene,CosmicScaleDirector director){
+            GameObject g=RootObject(scene,"CosmicScale HUD");
+            var document=g.GetComponent<UIDocument>();if(document==null){document=g.AddComponent<UIDocument>();}
+            PanelSettings panel=AssetDatabase.LoadAssetAtPath<PanelSettings>(PanelPath);
+            if(panel==null){
+                panel=ScriptableObject.CreateInstance<PanelSettings>();panel.name="CosmicScalePanel";
+                panel.scaleMode=PanelScaleMode.ScaleWithScreenSize;panel.referenceResolution=new Vector2Int(1920,1080);panel.screenMatchMode=PanelScreenMatchMode.MatchWidthOrHeight;panel.match=1;
+                AssetDatabase.CreateAsset(panel,PanelPath);
+            }
+            document.panelSettings=panel;
+            var hud=g.GetComponent<CosmicScaleHud>();if(hud==null){hud=g.AddComponent<CosmicScaleHud>();}
+            hud.Configure(director);EditorUtility.SetDirty(hud);EditorUtility.SetDirty(document);
+        }
+
+        /// <summary>Main Camera のポストエフェクト: ACES、Bloom（しきい値 1、強度 0.4）、弱い Vignette、露出（CosmicExposure が u から設定）。</summary>
+        private static void ConfigurePostProcess(Scene scene,CosmicScaleDirector director){
+            VolumeProfile profile=AssetDatabase.LoadAssetAtPath<VolumeProfile>(PostProcessPath);
+            if(profile==null){profile=ScriptableObject.CreateInstance<VolumeProfile>();AssetDatabase.CreateAsset(profile,PostProcessPath);}
+            ProfileComponent<Tonemapping>(profile).mode.Override(TonemappingMode.ACES);
+            var bloom=ProfileComponent<Bloom>(profile);bloom.threshold.Override(1);bloom.intensity.Override(0.4f);bloom.scatter.Override(0.7f);
+            var vignette=ProfileComponent<Vignette>(profile);vignette.intensity.Override(0.18f);vignette.smoothness.Override(0.4f);
+            ProfileComponent<ColorAdjustments>(profile).postExposure.Override(0.5f);
+            EditorUtility.SetDirty(profile);
+            GameObject g=RootObject(scene,"Post Process");
+            var volume=g.GetComponent<Volume>();if(volume==null){volume=g.AddComponent<Volume>();}
+            volume.isGlobal=true;volume.priority=0;volume.weight=1;volume.sharedProfile=profile;
+            var exposure=g.GetComponent<CosmicExposure>();if(exposure==null){exposure=g.AddComponent<CosmicExposure>();}
+            exposure.Configure(director,volume);
+            EditorUtility.SetDirty(volume);EditorUtility.SetDirty(exposure);
+        }
+
+        private static T ProfileComponent<T>(VolumeProfile profile) where T:VolumeComponent{
+            if(profile.TryGet(out T component)){return component;}
+            component=profile.Add<T>(false);component.name=typeof(T).Name;
+            AssetDatabase.AddObjectToAsset(component,profile);
+            return component;
+        }
+
+        internal static T Load<T>(string path) where T:UnityEngine.Object{
+            T asset=AssetDatabase.LoadAssetAtPath<T>(path);
+            if(asset==null){throw new FileNotFoundException("CosmicScale の資産がありません。",path);}
+            return asset;
+        }
+
+        private static GameObject RootObject(Scene scene,string id){
+            foreach(GameObject root in scene.GetRootGameObjects()){
+                var role=root.GetComponent<CosmicScaleGeneratedRole>();
+                if(role!=null&&role.Id==id){return root;}
+            }
+            foreach(GameObject root in scene.GetRootGameObjects()){if(root.name==id){throw new InvalidOperationException("生成役割名と未所有オブジェクトが競合しています: "+id);}}
+            var created=new GameObject(id);SceneManager.MoveGameObjectToScene(created,scene);
+            created.AddComponent<CosmicScaleGeneratedRole>().Configure(id);
+            return created;
+        }
+
+        /// <summary>Logical Transform を持つ生成子。Logical Transform は SetParent より先に付けます（祖先の検査ダイアログを出さないため）。</summary>
+        private static L.Transform Root(Transform parent,string id,L.Vector3 position,L.Quaternion rotation){
+            Transform child=FindOwned(parent,id);GameObject g;
+            if(child==null){g=new GameObject(id);g.AddComponent<L.Transform>();g.transform.SetParent(parent,false);g.AddComponent<CosmicScaleGeneratedRole>().Configure(id);}
+            else{g=child.gameObject;}
+            s_Touched.Add(g.transform);
+            var pose=g.GetComponent<L.Transform>();if(pose==null){pose=g.AddComponent<L.Transform>();}
+            pose.LocalPosition=position;pose.LocalRotation=rotation;pose.SyncUnityTransform();
+            return pose;
+        }
+
+        /// <summary>Unity Transform だけの生成子（親の Logical Transform に従う葉。恒星のコロナの殻）。</summary>
+        private static Transform Child(Transform parent,string id){
+            Transform t=FindOwned(parent,id);
+            if(t==null){var g=new GameObject(id);g.transform.SetParent(parent,false);g.AddComponent<CosmicScaleGeneratedRole>().Configure(id);t=g.transform;}
+            s_Touched.Add(t);
+            return t;
+        }
+
+        private static Transform FindOwned(Transform parent,string id){
+            foreach(Transform child in parent){var role=child.GetComponent<CosmicScaleGeneratedRole>();if(role!=null&&role.Id==id){return child;}}
+            if(parent.Find(id)!=null){throw new InvalidOperationException("生成役割名と未所有オブジェクトが競合しています: "+id);}
+            return null;
+        }
+
+        /// <summary>今回の生成で使われなかった役割 ID 付きの子を再帰的に削除します。ユーザーの子は残します。</summary>
+        private static int Sweep(Transform root){
+            int removed=0;
+            var children=new List<Transform>();foreach(Transform child in root){children.Add(child);}
+            foreach(Transform child in children){
+                if(child.GetComponent<CosmicScaleGeneratedRole>()==null){continue;}
+                if(!s_Touched.Contains(child)){UnityEngine.Object.DestroyImmediate(child.gameObject);removed++;continue;}
+                removed+=Sweep(child);
+            }
+            return removed;
+        }
+
+        /// <summary>資産を保存します。既存があれば GUID を保って中身だけ写します（メッシュは GPU バッファも送り直す）。</summary>
+        internal static T SaveAsset<T>(T asset,string path) where T:UnityEngine.Object{
+            if(!path.StartsWith(Folder+"/",StringComparison.Ordinal)){throw new ArgumentException("CosmicScale フォルダ外へは書き込みません: "+path);}
+            T existing=AssetDatabase.LoadAssetAtPath<T>(path);
+            if(existing!=null){
+                if(asset is Mesh source&&existing is Mesh target){CosmicScaleMeshBuilder.CopyMesh(source,target);}
+                else{EditorUtility.CopySerialized(asset,existing);}
+                UnityEngine.Object.DestroyImmediate(asset);EditorUtility.SetDirty(existing);return existing;
+            }
+            AssetDatabase.CreateAsset(asset,path);return asset;
+        }
+    }
+}

@@ -24,6 +24,7 @@ Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限
 | Earth to Moon デモの仕様と検証 | [Plans/EarthToMoonQualityGate.md](Plans/EarthToMoonQualityGate.md) |
 | Earth to Moon デモの設計 | [Plans/EarthToMoonDesign.md](Plans/EarthToMoonDesign.md) |
 | Solar System デモ | [Plans/SolarSystemDesign.md](Plans/SolarSystemDesign.md) |
+| Cosmic Scale デモ（月から観測可能な宇宙まで） | [Plans/CosmicScaleDesign.md](Plans/CosmicScaleDesign.md) |
 | Saturn デモ | [Plans/SaturnDemoDesign.md](Plans/SaturnDemoDesign.md) |
 | 描画旧資産の移行・削除Gate | [Plans/RenderingRegressionMigration.md](Plans/RenderingRegressionMigration.md) |
 | 論理数値の式入力 | [論理数値の式入力と共通Math.md](%E8%AB%96%E7%90%86%E6%95%B0%E5%80%A4%E3%81%AE%E5%BC%8F%E5%85%A5%E5%8A%9B%E3%81%A8%E5%85%B1%E9%80%9AMath.md) |

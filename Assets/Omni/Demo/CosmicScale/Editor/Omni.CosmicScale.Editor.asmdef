@@ -1,0 +1,26 @@
+{
+    "name": "Omni.CosmicScale.Editor",
+    "rootNamespace": "Omni.CosmicScale.Editor",
+    "references": [
+        "Omni.CosmicScale.Runtime",
+        "Radial.Runtime",
+        "Omni.BatchRendering.Runtime",
+        "Omni.Editor",
+        "UnityEditor.TestRunner",
+        "UnityEngine.TestRunner",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Universal.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

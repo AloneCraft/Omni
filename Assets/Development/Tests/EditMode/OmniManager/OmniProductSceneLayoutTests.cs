@@ -15,9 +15,9 @@ namespace Omni.Editor.Tests
     public sealed class OmniProductSceneLayoutTests
     {
         // 製品デモ(Build Settings)はDemoSceneだけです。2026-09-25にEarthToMoonへ切り替え、2026-09-30に旧EarthToMoonを削除しました。
-        // 2026-09-26にSolarSystem(Build Settings未登録)を並存するデモとして追加しました。
+        // 2026-09-26にSolarSystem、2026-10-03にCosmicScale(どちらもBuild Settings未登録)を並存するデモとして追加しました。
         private const string DemoScene=OmniProductDemo.ScenePath;
-        private static readonly string[] AllowedDemoScenes={DemoScene,OmniProductDemo.SolarSystemScenePath};
+        private static readonly string[] AllowedDemoScenes={DemoScene,OmniProductDemo.SolarSystemScenePath,OmniProductDemo.CosmicScaleScenePath};
         // Build Settingsの正本（2026-09-29決定）: 先頭が製品デモ、続いてTerminalが実行時にロードする4 Scene。
         private static readonly string[] BuildScenes={
             DemoScene,
@@ -50,6 +50,8 @@ namespace Omni.Editor.Tests
             Assert.That(EditorBuildSettings.scenes.All(scene=>scene.enabled),Is.True);
             Assert.That(EditorBuildSettings.scenes.Select(scene=>scene.path),
                 Has.None.EqualTo(OmniProductDemo.SolarSystemScenePath));
+            Assert.That(EditorBuildSettings.scenes.Select(scene=>scene.path),
+                Has.None.EqualTo(OmniProductDemo.CosmicScaleScenePath));
             string[] modules=Directory.GetFiles(
                 Path.GetFullPath(ModuleRoot),"*.unity",SearchOption.TopDirectoryOnly);
             Assert.That(modules.Length,Is.EqualTo(18));

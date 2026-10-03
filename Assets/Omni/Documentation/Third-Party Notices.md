@@ -61,6 +61,16 @@ SolarSystemデモの天体画像と形状は、次のNASAの公開資料を加�
 
 これらの画像とデータは描画用に加工したもので、科学的な解析には元のデータを使ってください。NASA、JPLの名称や識別標章は、NASAによるOmniの承認を意味しません。
 
+## Cosmic Scale demo
+
+CosmicScaleデモは新しい外部の画像・動画・テクスチャを含みません。木星から先の天体（ガス惑星、恒星、ブラックホール、星雲、星団、銀河、大規模構造、観測可能な宇宙）と星空は、すべてシェーダーの手続き生成です。形は特定の写真や論文の図をなぞっていない概略です（宇宙マイクロ波背景放射のような殻も手続き生成の揺らぎで、Planckの観測図ではありません）。
+
+- 地球と月の画像は、上の「Earth imagery」と「NASA lunar data」の資産（`Demo/EarthToMoon/Textures/Earth/`、`Demo/PlanetSurface/Textures/LrocGlobal4k.png`）を参照で再利用しています。
+- 天体の寸法・質量・位置は公表された事実の値で、出典（NASA・ESAの資料と査読論文）を`Assets/Omni/Demo/CosmicScale/Runtime/Catalog/CosmicCatalog.cs`の各段に記録しています。説明文は出典の文章を写さず、独自に書いています。推定の幅が大きい値は画面に「大きさの推定には幅があります」と表示します。
+- 日本語の表示はOSのフォントを実行時に使うだけで、フォントを再配布しません。
+
+NASA、ESAの名称や識別標章は、それらの機関によるOmniの承認を意味しません。
+
 ## Noto Sans JP (Solar System demo, WebGL)
 
 `Assets/Omni/Demo/SolarSystem/Resources/SolarSystem/HudFont.ttf`は、Noto Sans JP（weight 400）の部分集合です（`Tools/Build-SolarSystemHudFont.py`が文言表の文字だけを取り出して作ります）。WebGLはOSのフォントを使えないためだけに同梱しており、デスクトップ版はOSの日本語フォントを使います。

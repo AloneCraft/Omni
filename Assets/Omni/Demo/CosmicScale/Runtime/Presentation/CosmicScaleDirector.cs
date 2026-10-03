@@ -1,0 +1,175 @@
+using System;
+using System.Globalization;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using L=Omni.Logical;
+
+namespace Omni.CosmicScale{
+    /// <summary>
+    /// CosmicScale.unity の進行役（"CosmicScale Director"）。再生位置 u を時間で進め（自動再生）、入力で前後し、
+    /// <see cref="CosmicShot.Evaluate"/> の結果を Main Camera の Logical Transform と shader の global（表示の重み・発光・時間・主光源・空）へ書きます。
+    /// 天体の Logical 姿勢は Scene に保存した配置のまま変えません（自転・流れはシェーダーが時間で描きます）。
+    /// 起動引数・URL クエリ: cosmic-u=&lt;再生位置&gt;、cosmic-autoplay=0（止めた状態で始める）、cosmic-lang=ja|en。
+    /// </summary>
+    [DefaultExecutionOrder(-100)]
+    public sealed class CosmicScaleDirector:MonoBehaviour{
+        public const string StartArgument="cosmic-u=",AutoplayArgument="cosmic-autoplay=";
+        /// <summary>自動再生の1段あたりの秒数。</summary>
+        public const double SegmentSeconds=6.0;
+        /// <summary>最初（月）と最後（観測可能な宇宙）で止まる秒数。最後の後は最初へ戻ります。</summary>
+        public const double OpeningHoldSeconds=3.0,EndingHoldSeconds=10.0;
+        /// <summary>前後の段への移動の最大速さ（段/秒）。</summary>
+        public const double TravelSpeed=1.6;
+        /// <summary>シェーダーへ渡す時間を畳む周期（秒）。長時間の再生で float の精度が落ちないようにします。</summary>
+        public const double TimeWrapSeconds=3600.0;
+        public const int MaxBodies=64;
+
+        private static readonly int StateId=Shader.PropertyToID("_CosmicState");
+        private static readonly int TimeId=Shader.PropertyToID("_CosmicTime");
+        private static readonly int KeyLightId=Shader.PropertyToID("_CosmicKeyLight");
+        private static readonly int SkyId=Shader.PropertyToID("_CosmicSky");
+        /// <summary>惑星を照らす演出用の主光源（天体から光源への向き、Logical の世界軸）。カメラ側の左上から。物理的な照明ではありません。</summary>
+        public static readonly Vector3 KeyLightDirection=new Vector3(-0.78f,0.42f,-0.46f).normalized;
+
+        [SerializeField]private L.Transform m_CameraPose;
+        [SerializeField]private Camera m_Camera;
+        [SerializeField]private double m_StartU;
+
+        private CosmicLayout m_Layout;
+        private CosmicShotState m_State;
+        private readonly Vector4[] m_GlobalState=new Vector4[MaxBodies];
+        private double m_U,m_Hold,m_Time;
+        private double? m_Target;
+        private bool m_Playing=true,m_Started;
+
+        public void Configure(L.Transform cameraPose,Camera camera){this.m_CameraPose=cameraPose;this.m_Camera=camera;}
+
+        public bool Started=>this.m_Started;
+        public bool Playing{get=>this.m_Playing;set=>this.m_Playing=value;}
+        public double U=>this.m_U;
+        public CosmicLayout Layout=>this.m_Layout;
+        public CosmicShotState State=>this.m_State;
+        public Camera RenderCamera=>this.m_Camera;
+        public bool UiHidden{get;set;}
+        public bool TechVisible{get;set;}
+        /// <summary>自動化・受入が入力を止めるとき true（キーとホイールを読まない）。</summary>
+        public bool InputSuppressed{get;set;}
+        /// <summary>言語の切り替えが要求されたとき HUD が受け取ります。</summary>
+        public event Action LanguageToggleRequested;
+
+        private void Start(){
+            this.m_Layout=CosmicLayout.Default;
+            this.m_State=new CosmicShotState(CosmicCatalog.Count);
+            string[] arguments=Environment.GetCommandLineArgs();
+            string start=FindArgument(StartArgument,arguments,Application.absoluteURL);
+            this.m_U=start!=null&&double.TryParse(start,NumberStyles.Float,CultureInfo.InvariantCulture,out double u)?u:this.m_StartU;
+            if(FindArgument(AutoplayArgument,arguments,Application.absoluteURL)=="0"){this.m_Playing=false;}
+            this.m_Hold=this.m_U<=0?OpeningHoldSeconds:0;
+            this.m_Started=true;
+            this.Apply();
+        }
+
+        private void Update(){
+            if(!this.m_Started){return;}
+            double dt=Math.Min(Time.unscaledDeltaTime,0.1);
+            this.m_Time=(this.m_Time+dt)%TimeWrapSeconds;
+            if(!this.InputSuppressed){this.ReadInput();}
+            this.Advance(dt);
+            this.Apply();
+        }
+
+        /// <summary>再生位置を直接設定します（自動化・受入・スクラブ）。</summary>
+        public void Seek(double u){this.m_U=Math.Clamp(u,0,CosmicShot.MaxU);this.m_Target=null;this.m_Hold=0;this.Apply();}
+        /// <summary>前後の段へ滑らかに移動します。</summary>
+        public void TravelTo(double u){this.m_Target=Math.Clamp(u,0,CosmicShot.MaxU);this.m_Hold=0;}
+        public void Restart(){this.m_U=0;this.m_Target=null;this.m_Hold=OpeningHoldSeconds;this.m_Playing=true;}
+
+        private void Advance(double dt){
+            if(this.m_Target.HasValue){
+                double delta=this.m_Target.Value-this.m_U;
+                double step=TravelSpeed*dt*Math.Max(0.25,Math.Min(1,Math.Abs(delta)));
+                if(Math.Abs(delta)<=step){this.m_U=this.m_Target.Value;this.m_Target=null;}
+                else{this.m_U+=Math.Sign(delta)*step;}
+                return;
+            }
+            if(!this.m_Playing){return;}
+            if(this.m_Hold>0){
+                this.m_Hold-=dt;
+                // 最後で止まった後は最初へ戻ります（展示用のループ）。
+                if(this.m_Hold<=0&&this.m_U>=CosmicShot.MaxU){this.Restart();}
+                return;
+            }
+            this.m_U=Math.Min(CosmicShot.MaxU,this.m_U+dt/SegmentSeconds);
+            if(this.m_U>=CosmicShot.MaxU){this.m_Hold=EndingHoldSeconds;}
+        }
+
+        private void ReadInput(){
+            Keyboard k=Keyboard.current;Mouse m=Mouse.current;
+            if(k!=null){
+                if(k.spaceKey.wasPressedThisFrame){this.m_Playing=!this.m_Playing;}
+                if(k.rightArrowKey.wasPressedThisFrame){this.TravelTo(Math.Floor(this.m_U+0.5)+1);}
+                if(k.leftArrowKey.wasPressedThisFrame){this.TravelTo(Math.Ceiling(this.m_U-0.5)-1);}
+                if(k.homeKey.wasPressedThisFrame){this.Restart();}
+                if(k.hKey.wasPressedThisFrame){this.UiHidden=!this.UiHidden;}
+                if(k.f3Key.wasPressedThisFrame){this.TechVisible=!this.TechVisible;}
+                if(k.lKey.wasPressedThisFrame){this.LanguageToggleRequested?.Invoke();}
+            }
+            if(m!=null){
+                float wheel=m.scroll.ReadValue().y;
+                if(Math.Abs(wheel)>0.01f){
+                    // ホイール 1 段（120）で 0.1 段。前（上）へ回すと近づく。
+                    this.m_Playing=false;this.m_Target=null;
+                    this.m_U=Math.Clamp(this.m_U-wheel/120.0*0.1,0,CosmicShot.MaxU);
+                }
+            }
+        }
+
+        /// <summary>カメラの Logical 姿勢と shader の global を現在の u で書きます。</summary>
+        public void Apply(){
+            if(this.m_State==null){return;}
+            CosmicShot.Evaluate(this.m_Layout,this.m_U,this.m_State);
+            if(this.m_CameraPose!=null){
+                this.m_CameraPose.LocalPosition=this.m_State.CameraPosition;
+                this.m_CameraPose.LocalRotation=CosmicMath.Rotation(this.m_State.CameraRotation);
+                this.m_CameraPose.SyncUnityTransform();
+            }
+            if(this.m_Camera!=null){this.m_Camera.fieldOfView=(float)CosmicShot.VerticalFovDegrees;}
+            WriteGlobals(this.m_State,this.m_Time,this.m_GlobalState);
+        }
+
+        /// <summary>shader の global を書きます（Edit モードの見た目を整えるため Scene Builder からも呼びます）。</summary>
+        public static void WriteGlobals(CosmicShotState state,double time,Vector4[] buffer){
+            CosmicNoiseVolume.EnsureGlobal();
+            for(int i=0;i<buffer.Length;i++){
+                buffer[i]=i<state.Fade.Length?new Vector4(state.Fade[i],state.Emission[i],0,0):Vector4.zero;
+            }
+            Shader.SetGlobalVectorArray(StateId,buffer);
+            Shader.SetGlobalVector(TimeId,new Vector4((float)time,(float)(time/60.0),0,0));
+            Shader.SetGlobalVector(KeyLightId,new Vector4(KeyLightDirection.x,KeyLightDirection.y,KeyLightDirection.z,1.05f));
+            // 空: x = 星の明るさ（銀河の外へ出たら減らす）、y = 遠方の銀河の場、z = 入れ子の重み。
+            double galaxy=CosmicMath.SmoothStep(CosmicCatalog.AnchorIndex-0.5,CosmicCatalog.AnchorIndex+0.6,state.U);
+            float stars=(float)(1-galaxy);
+            float field=(float)(galaxy*(1-state.MapWeight));
+            Shader.SetGlobalVector(SkyId,new Vector4(stars,field,state.MapWeight,0));
+        }
+
+        /// <summary>起動引数・URL クエリの <paramref name="prefix"/>（例 "cosmic-u="）の値。無ければ null。</summary>
+        public static string FindArgument(string prefix,string[] arguments,string url){
+            if(arguments!=null){
+                foreach(string argument in arguments){
+                    string a=argument.TrimStart('-');
+                    if(a.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)){return a.Substring(prefix.Length);}
+                }
+            }
+            if(!string.IsNullOrEmpty(url)){
+                int q=url.IndexOf('?');
+                if(q>=0){
+                    foreach(string part in url.Substring(q+1).Split('&')){
+                        if(part.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)){return Uri.UnescapeDataString(part.Substring(prefix.Length));}
+                    }
+                }
+            }
+            return null;
+        }
+    }
+}
