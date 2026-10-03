@@ -42,6 +42,9 @@ namespace Omni.CosmicScale.Editor{
         public const float BlackHoleExactLensRadius=6;
         public static CosmicLook For(CosmicEntry entry){
             switch(entry.Id){
+                // 冒頭のサッカーボール（CosmicPlanetLit の種類 2、計算の模様）。P0 = 回転の角速度（rad/s、比が無理数に近い3つ）と半径（m）、
+                // P1 = 月の向き（並びの +X）と月の面の明るさ（月面の表示上のアルベド 0.3 × 月面の拡散の係数 1.35）。
+                case "SoccerBall":return new CosmicLook{Shader=CosmicShaderKind.Planet,Kind=2,Seed=5,P0=new Vector4(0.41f,0.67f,0.29f,(float)entry.RadiusMeters),P1=new Vector4(1,0,0,0.4f)};
                 case "Moon":return new CosmicLook{Shader=CosmicShaderKind.Planet,Kind=0,P0=new Vector4(0,0,0,0),UsesMoonMap=true};
                 case "Earth":return new CosmicLook{Shader=CosmicShaderKind.Planet,Kind=1,P0=new Vector4(240,0.6f,0.85f,1.5f),UsesEarthMaps=true};
                 case "Neptune":return new CosmicLook{Shader=CosmicShaderKind.GasGiant,Kind=1,Seed=3,P0=new Vector4(150,0.55f,30,22)};

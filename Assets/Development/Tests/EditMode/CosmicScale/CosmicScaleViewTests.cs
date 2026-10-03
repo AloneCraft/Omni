@@ -97,6 +97,18 @@ namespace Omni.CosmicScale.Tests{
         }
 
         /// <summary>
+        /// カメラの模型の長さは、注視点までの Unity 距離の 1/4 と 200 m の小さい方です（冒頭のサッカーボールの 0.26 m では短く、
+        /// 月から後の 1,400 m 以上では 200 m のまま）。
+        /// </summary>
+        [Test]
+        public void CameraModelShrinksOnlyWhenTheSubjectIsClose(){
+            Assert.That(CosmicObserverView.ModelLength(0.26f),Is.EqualTo(0.065f).Within(1e-5f));
+            Assert.That(CosmicObserverView.ModelLength(1400f),Is.EqualTo(CosmicObserverView.ModelLengthMeters));
+            Assert.That(CosmicObserverView.ModelLength(5000f),Is.EqualTo(CosmicObserverView.ModelLengthMeters));
+            Assert.That(CosmicObserverView.ModelLength(-1f),Is.EqualTo(0f));
+        }
+
+        /// <summary>
         /// 俯瞰の Unity 距離の定規の目盛りの間隔は 1・2・5 × 10^n m で、距離を 2.4 より多く 6 以下の区間に分けます
         /// （後退で距離が伸びると間隔も段階的に伸び、目盛りの数は上限に収まる）。
         /// </summary>

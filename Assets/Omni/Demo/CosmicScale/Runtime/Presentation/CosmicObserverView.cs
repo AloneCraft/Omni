@@ -17,8 +17,8 @@ namespace Omni.CosmicScale{
     ///   各段の主役の位置ではちょうど主役の中心）です。
     /// ・画面: 俯瞰を表示中は主カメラが上半分、俯瞰が下半分。隠したとき（O キー、cosmic-wipe=0）は主カメラが全体。
     ///   Rig は Update（実行順 100）で枠の rect を書くので、LateUpdate で毎フレーム上書きします（製品は変えない）。
-    /// ・模型: C に主カメラの向きのワイヤーフレームのカメラの模型（長さ <see cref="ModelLengthMeters"/> で一定）を、俯瞰のカメラにだけ描きます
-    ///   （Graphics.RenderMesh の camera 指定）。俯瞰の中の見かけの大きさが、圧縮した世界での距離を表します。
+    /// ・模型: C に主カメラの向きのワイヤーフレームのカメラの模型（長さは <see cref="ModelLength"/>、ふつうは <see cref="ModelLengthMeters"/> で一定）を、
+    ///   俯瞰のカメラにだけ描きます（Graphics.RenderMesh の camera 指定）。俯瞰の中の見かけの大きさが、圧縮した世界での距離を表します。
     /// ・数値: C から注視点までの Unity 距離（圧縮後の描画空間の m、<see cref="SubjectFloatDistance"/>）を HUD に渡します。
     /// ・定規: 俯瞰の中で C から注視点までを測る縦の定規の目盛り。間隔は距離から動的に選び（<see cref="RulerStep"/>）、各目盛りの位置は
     ///   C と注視点を結ぶ線分の上の点を俯瞰のカメラで投影した高さ（遠い側ほど詰まる、遠近の正しい定規）です。
@@ -30,6 +30,15 @@ namespace Omni.CosmicScale{
     public sealed class CosmicObserverView:MonoBehaviour{
         /// <summary>カメラの模型の長さ（圧縮した世界の m）。Radial の線形域の直径（線形半径 100 m）と同じにします。</summary>
         public const float ModelLengthMeters=200f;
+        /// <summary>注視点までの Unity 距離に対する、模型の長さの上限の比。</summary>
+        public const float ModelLengthPerDistance=0.25f;
+
+        /// <summary>
+        /// カメラの模型の長さ（m）: <see cref="ModelLengthMeters"/> と、注視点までの Unity 距離 × <see cref="ModelLengthPerDistance"/> の小さい方。
+        /// 冒頭のサッカーボール（主役まで 0.26 m、線形域の中）では、200 m の模型が絵を覆うため距離に合わせて縮めます。
+        /// 月から後（Unity 距離 1,400 m 以上）は 200 m のままです。
+        /// </summary>
+        public static float ModelLength(float subjectDistance)=>Mathf.Min(ModelLengthMeters,Mathf.Max(subjectDistance,0f)*ModelLengthPerDistance);
         /// <summary>定規の目盛りの数の上限（0 m を含む）。</summary>
         public const int MaximumRulerTicks=12;
         /// <summary>注視点から見た仰角の和（主カメラの仰角 + 指定の角度）の上限（真上から見下ろす特異な向きを避ける）。</summary>
@@ -195,13 +204,14 @@ namespace Omni.CosmicScale{
                 if(this.m_Model!=null){Destroy(this.m_Model);}
                 this.m_Model=BuildModel(aspect);this.m_ModelAspect=aspect;
             }
-            Matrix4x4 matrix=Matrix4x4.TRS(origin,rotation,Vector3.one*ModelLengthMeters);
+            float modelLength=ModelLength(this.SubjectFloatDistance);
+            Matrix4x4 matrix=Matrix4x4.TRS(origin,rotation,Vector3.one*modelLength);
             if(this.m_ModelMaterial!=null){this.m_ModelMaterial.SetColor(ColorId,this.m_ModelColor);}
             foreach(Camera camera in this.m_Cameras){
                 if(camera==null||!camera.isActiveAndEnabled){continue;}
                 if(camera.rect!=OverviewRect){camera.rect=OverviewRect;}
                 if(this.m_ModelMaterial!=null){
-                    var parameters=new RenderParams(this.m_ModelMaterial){camera=camera,worldBounds=new Bounds(origin,Vector3.one*(ModelLengthMeters*4f))};
+                    var parameters=new RenderParams(this.m_ModelMaterial){camera=camera,worldBounds=new Bounds(origin,Vector3.one*(modelLength*4f))};
                     Graphics.RenderMesh(parameters,this.m_Model,0,matrix);
                 }
                 if(this.HasView){continue;}

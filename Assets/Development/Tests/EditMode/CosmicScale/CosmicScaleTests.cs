@@ -14,13 +14,19 @@ namespace Omni.CosmicScale.Tests{
     /// カメラの軌道（主役が主画面の中央で高さの約 90% の大きさ、カメラが天体の中に入らない、距離は単調に増える）、文言（日英・英語は ASCII）。
     /// </summary>
     public sealed class CosmicScaleTests{
+        /// <summary>
+        /// 先頭はサッカーボール、次が月で、そこから先は直径比 2〜10 倍で単調に大きくなります。
+        /// ボールから月へは 100 万倍を超える意図した跳びです（2026-10-04 のユーザー判断。現実の大きさから超巨大な月へ移る衝撃）。
+        /// </summary>
         [Test]
         public void LadderStepsAreTwoToTenTimesAndMonotonic(){
             IReadOnlyList<CosmicEntry> all=CosmicCatalog.All;
             Assert.That(all.Count,Is.GreaterThanOrEqualTo(30));
-            Assert.That(all[0].Id,Is.EqualTo("Moon"));
+            Assert.That(all[0].Id,Is.EqualTo("SoccerBall"));
+            Assert.That(all[1].Id,Is.EqualTo("Moon"));
             Assert.That(all[all.Count-1].Id,Is.EqualTo("ObservableUniverse"));
-            for(int i=1;i<all.Count;i++){
+            Assert.That(all[1].DiameterMeters/all[0].DiameterMeters,Is.GreaterThan(1e6));
+            for(int i=2;i<all.Count;i++){
                 double ratio=all[i].DiameterMeters/all[i-1].DiameterMeters;
                 Assert.That(ratio,Is.InRange(2.0,10.0),all[i-1].Id+" -> "+all[i].Id);
             }
@@ -108,7 +114,7 @@ namespace Omni.CosmicScale.Tests{
 
         [Test]
         public void RequestedBodiesAreOnTheLadderInOrder(){
-            string[] required={"Moon","Earth","Jupiter","Sun","SgrA","Betelgeuse","TON618","MilkyWay","ObservableUniverse"};
+            string[] required={"SoccerBall","Moon","Earth","Jupiter","Sun","SgrA","Betelgeuse","TON618","MilkyWay","ObservableUniverse"};
             int last=-1;
             foreach(string id in required){
                 int index=CosmicCatalog.IndexOf(id);
@@ -204,7 +210,10 @@ namespace Omni.CosmicScale.Tests{
                 for(int i=0;i<CosmicCatalog.Count;i++){
                     if(state.Fade[i]<0.01f){continue;}
                     double d=CosmicMath.Difference(state.CameraPosition,layout[i].Center).Length;
-                    Assert.That(d,Is.GreaterThan(layout[i].VisualRadius*1.05),"u="+u.ToString("0.00")+" "+CosmicCatalog.All[i].Id);
+                    // 余裕は見た目の半径の 5% と、注視点までの距離の 10%（軌道が次の天体との間に保つ距離、CosmicShot.NextClearanceFraction）の
+                    // 小さい方。冒頭のサッカーボールの段では、月の表面は 0.26 m 先のボールのすぐ横にあり、月の半径の 5%（87 km）は撮影の尺度に合わないため。
+                    double margin=Math.Min(layout[i].VisualRadius*0.05,state.Distance*CosmicShot.NextClearanceFraction*0.999);
+                    Assert.That(d,Is.GreaterThan(layout[i].VisualRadius+margin),"u="+u.ToString("0.00")+" "+CosmicCatalog.All[i].Id);
                 }
             }
         }
@@ -305,11 +314,16 @@ namespace Omni.CosmicScale.Tests{
             CosmicLanguage saved=CosmicStrings.Language;
             try{
                 CosmicStrings.Language=CosmicLanguage.English;
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("SoccerBall").DiameterMeters),Is.EqualTo("22 cm"));
                 Assert.That(CosmicStrings.Size(12742000),Is.EqualTo("12,742 km"));
+                double jump=CosmicCatalog.Find("Moon").DiameterMeters/CosmicCatalog.Find("SoccerBall").DiameterMeters;
+                Assert.That(CosmicStrings.Ratio(jump),Is.EqualTo("x15.8 million previous"));
+                Assert.That(CosmicStrings.Ratio(7.08),Is.EqualTo("x7.1 previous"));
                 Assert.That(CosmicStrings.Size(CosmicCatalog.Find("Betelgeuse").DiameterMeters),Is.EqualTo("764 x the Sun"));
                 Assert.That(CosmicStrings.Size(CosmicCatalog.Find("MilkyWay").DiameterMeters),Is.EqualTo("100,000 light-years"));
                 Assert.That(CosmicStrings.Size(CosmicCatalog.Find("ObservableUniverse").DiameterMeters),Is.EqualTo("93 billion light-years"));
                 CosmicStrings.Language=CosmicLanguage.Japanese;
+                Assert.That(CosmicStrings.Ratio(jump),Is.EqualTo("前の1,579万倍"));
                 Assert.That(CosmicStrings.Size(CosmicCatalog.Find("MilkyWay").DiameterMeters),Is.EqualTo("10 万光年"));
                 Assert.That(CosmicStrings.Size(CosmicCatalog.Find("ObservableUniverse").DiameterMeters),Is.EqualTo("930 億光年"));
             }finally{CosmicStrings.Language=saved;}

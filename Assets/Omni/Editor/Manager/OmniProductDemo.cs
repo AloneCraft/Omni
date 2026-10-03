@@ -16,7 +16,7 @@ namespace Omni.Editor.Manager
         public const string SolarSystemScenePath="Assets/Omni/Demo/SolarSystem/SolarSystem.unity";
 
         /// <summary>
-        /// 月から観測可能な宇宙まで、カメラが後退し続けて天体の大きさの違いを見せるSceneです。2026-10-02のユーザー判断で独立した製品デモとして同梱し、
+        /// サッカーボールから観測可能な宇宙まで、カメラが後退し続けて天体の大きさの違いを見せるSceneです。2026-10-02のユーザー判断で独立した製品デモとして同梱し、
         /// Build Settingsには登録しません。Docs/Plans/CosmicScaleDesign.mdを参照してください。
         /// </summary>
         public const string CosmicScaleScenePath="Assets/Omni/Demo/CosmicScale/CosmicScale.unity";

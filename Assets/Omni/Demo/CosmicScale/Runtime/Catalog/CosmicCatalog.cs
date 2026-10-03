@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using L=Omni.Logical;
 
 namespace Omni.CosmicScale{
-    /// <summary>天体の種類。描画方式（シェーダー）とラベルの分類を決めます。</summary>
-    public enum CosmicKind{Rocky,GasGiant,Star,BlackHole,Nebula,Cluster,Galaxy,RadioGalaxy,Structure,Universe}
+    /// <summary>天体の種類。描画方式（シェーダー）とラベルの分類を決めます。Everyday は身の回りの物（冒頭のサッカーボール）。</summary>
+    public enum CosmicKind{Rocky,GasGiant,Star,BlackHole,Nebula,Cluster,Galaxy,RadioGalaxy,Structure,Universe,Everyday}
 
     /// <summary>
     /// 配置の段階。Row は「比較のための横並び」（下端を揃えて左から小さい順）、Map は天の川を中心にした実際の位置（入れ子）。
@@ -49,11 +49,13 @@ namespace Omni.CosmicScale{
         public double VisualRadiusMeters=>this.RadiusMeters*this.Extent;
         public bool IsStar=>this.Kind==CosmicKind.Star;
         /// <summary>不透明な球として描く段（ラベルを隠す側になれる）。体積・ブラックホールは隠す側に入れません。</summary>
-        public bool IsOpaque=>this.Kind==CosmicKind.Rocky||this.Kind==CosmicKind.GasGiant||this.Kind==CosmicKind.Star;
+        public bool IsOpaque=>this.Kind==CosmicKind.Rocky||this.Kind==CosmicKind.GasGiant||this.Kind==CosmicKind.Star||this.Kind==CosmicKind.Everyday;
     }
 
     /// <summary>
-    /// 月から観測可能な宇宙までの梯子（各段の直径比 2〜10 倍、2026-10-02 のユーザー判断）。
+    /// サッカーボールから観測可能な宇宙までの梯子。月から後の各段の直径比は 2〜10 倍（2026-10-02 のユーザー判断）。
+    /// 先頭のサッカーボールから月へは約 1,600 万倍の意図した跳びです（2026-10-04 のユーザー判断。現実の大きさから、
+    /// いきなり超巨大な月へ移るスケールの衝撃を見せる）。
     /// 値は NASA・ESA の資料と査読論文から取り、推定の幅が大きいものは <see cref="CosmicEntry.Uncertain"/> にします。
     /// 天の川（MilkyWay）が Logical の原点です。
     /// </summary>
@@ -98,6 +100,8 @@ namespace Omni.CosmicScale{
             const CosmicPhase R=CosmicPhase.Row,M=CosmicPhase.Map;
             const CosmicUnit m=CosmicUnit.Meter,ly=CosmicUnit.LightYear,rs=CosmicUnit.SolarRadius,bh=CosmicUnit.SolarMassHorizon;
             return new List<CosmicEntry>{
+                new CosmicEntry("SoccerBall","Soccer ball","サッカーボール",CosmicKind.Everyday,R,"0.22",m,1,
+                    "A regulation size-5 match ball, 32 stitched panels.","公式の5号球。32 枚のパネルを縫い合わせたもの。","IFAB Laws of the Game, Law 2 (circumference 68-70 cm)"),
                 new CosmicEntry("Moon","Moon","月",CosmicKind.Rocky,R,"3474800",m,1,
                     "Earth's only natural satellite.","地球のただ一つの衛星。","NASA Moon Fact Sheet (mean radius 1737.4 km)"),
                 new CosmicEntry("Earth","Earth","地球",CosmicKind.Rocky,R,"12742000",m,1.02,

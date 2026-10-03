@@ -1,6 +1,7 @@
 // 月と地球の表面（CosmicPlanetLit の ForwardLit）。画像は既存の共有資産（EarthToMoon の地球、PlanetSurface の LROC 月）を参照します。
 // 照明は演出用の主光源（_CosmicKeyLight、URP のライトは使いません）。物理的な太陽の位置による照明ではありません（比較の並びのための演出）。
-// _CosmicBody.y: 0 = 月（月面の拡散: Lommel-Seeliger と Lambert の混合）、1 = 地球（昼の画像、雲、街明かり、海の照り返し、大気の縁）。
+// _CosmicBody.y: 0 = 月（月面の拡散: Lommel-Seeliger と Lambert の混合）、1 = 地球（昼の画像、雲、街明かり、海の照り返し、大気の縁）、
+// 2 = 冒頭のサッカーボール（CosmicSoccerBallSurface.hlsl、画像を使わない計算の模様）。
 // _CosmicP0: x = 自転の表示周期（秒、0 で静止）、y = 雲の追加の流れ（周/分）、z = 雲の不透明度、w = 街明かりの強さ。
 #ifndef COSMIC_PLANET_SURFACE_INCLUDED
 #define COSMIC_PLANET_SURFACE_INCLUDED
@@ -10,9 +11,12 @@ TEXTURE2D(_NightMap); SAMPLER(sampler_NightMap);
 TEXTURE2D(_CloudMap); SAMPLER(sampler_CloudMap);
 TEXTURE2D(_LandMask); SAMPLER(sampler_LandMask);
 
+#include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicSoccerBallSurface.hlsl"
+
 float3 CosmicSurfaceColor(CosmicSurface s)
 {
     uint kind = (uint)(_CosmicBody.y + 0.5);
+    if (kind == 2) { return CosmicSoccerBallColor(s); }
     float t = CosmicSeconds();
     float spin = _CosmicP0.x > 0 ? frac(t / _CosmicP0.x) : 0;
     float2 uv = float2(s.uv.x - spin, s.uv.y);

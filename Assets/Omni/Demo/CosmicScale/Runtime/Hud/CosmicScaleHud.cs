@@ -49,7 +49,9 @@ namespace Omni.CosmicScale{
         /// <summary>主役より何段前までを個別のラベルにするか。</summary>
         public const int IndividualLabelDepth=1;
         /// <summary>物差しの範囲（log10 メートル）。</summary>
-        public const double RulerMinLog10=6,RulerMaxLog10=28;
+        public const double RulerMinLog10=-1,RulerMaxLog10=28;
+        /// <summary>物差しの最初の数字の目盛り（log10 メートル）。数字は 3 桁ごと（1e0、1e3 …）。</summary>
+        public const int RulerFirstLabelLog10=0;
         /// <summary>横の物差しの左端（画面の幅に対する比。左は情報の領域）と、右端の余白（画素）、境目からの距離（画素）。</summary>
         public const float RulerLeft=0.5f,RulerRightMargin=70f,RulerGap=34f;
         /// <summary>左の情報の幅（画面の幅に対する %）。主役は主画面の上下いっぱいに写るので、その左の縁にかからない幅にします。</summary>
@@ -147,7 +149,7 @@ namespace Omni.CosmicScale{
         private void BuildRulerLabels(){
             var tickColor=new Color(0.6f,0.68f,0.75f,0.85f);
             this.m_RulerTicks.Clear();this.m_UnityTicks.Clear();
-            for(int e=(int)RulerMinLog10;e<=(int)RulerMaxLog10;e+=3){
+            for(int e=RulerFirstLabelLog10;e<=(int)RulerMaxLog10;e+=3){
                 Label tick=Text("1e"+e.ToString(CultureInfo.InvariantCulture),18);
                 tick.style.position=Position.Absolute;tick.style.color=tickColor;tick.userData=e;
                 this.m_RulerLayer.Add(tick);this.m_RulerTicks.Add(tick);

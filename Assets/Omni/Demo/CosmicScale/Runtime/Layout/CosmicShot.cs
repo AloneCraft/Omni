@@ -37,7 +37,7 @@ namespace Omni.CosmicScale{
         /// <summary>主役の天体（見た目の枠取り半径）が占める、画面の高さの半分に対する割合。主画面は画面の上半分（横長）なので、
         /// 上下いっぱい近くまで大きく見せます（2026-10-04 のユーザーの判断。0.42 では上下に余白が残っていた）。</summary>
         public const double FillFraction=0.9;
-        /// <summary>最初（月）は画面いっぱいに近く見せます（「最初は月が巨大に見えている」）。</summary>
+        /// <summary>最初（サッカーボール）は画面いっぱいに近く見せます。</summary>
         public const double OpeningFillFraction=0.92;
         /// <summary>段の中の速度の緩急（0 = 一定、1 未満）。主役の段の近くで遅く、間で速くなります。</summary>
         public const double Easing=0.72;
@@ -46,6 +46,10 @@ namespace Omni.CosmicScale{
         /// <summary>切り替えの判定に使う円盤の外縁（Rs）。</summary>
         public const double DiskOuterRadiusRs=8.5;
         public const double BaseYawDegrees=7,LateYawDegrees=16,PitchDegrees=7;
+        /// <summary>カメラと次の天体の見た目の表面の間に保つ距離（注視点までの距離に対する比）。</summary>
+        public const double NextClearanceFraction=0.1;
+        /// <summary>注視点を次の天体へ寄せる割合を上限で抑えるときの、滑らかにする幅（割合の単位）。</summary>
+        public const double ApproachSmoothing=0.03;
         /// <summary>小さい恒星の発光を抑えるときの倍率（物理則ではなく比較の演出）。</summary>
         public const float ComparedStarEmission=0.5f;
 
@@ -77,6 +81,35 @@ namespace Omni.CosmicScale{
             return FrameRadius(entry)/Math.Sin(angular);
         }
 
+        /// <summary>
+        /// 注視点を次の天体へ寄せる割合 w の上限。カメラ（注視点 + back）が、次の天体の中心から radius 以内に入らない最大の w です
+        /// （入らないなら 2 = 上限なし、主役の位置ですでに入るなら 0）。delta は主役から次の天体の中心への差。
+        /// 冒頭のサッカーボールから約 1,600 万倍の月へ後退するとき、注視点が月の中心へ寄る速さが、カメラが月の面から離れる速さを上回り、
+        /// カメラが月の中を通っていたため（2026-10-04）。ほかの段（比 2〜10 倍）では上限は効きません。
+        /// </summary>
+        public static double ApproachLimit(CosmicVector delta,CosmicVector back,double radius){
+            // カメラの位置（次の中心から）は c(t) = t·delta + back、t = w − 1（w = 0 で主役、w = 1 で次の天体）。|c(t)| < radius の区間を求めます。
+            double a=CosmicVector.Dot(delta,delta),b=CosmicVector.Dot(delta,back),c=CosmicVector.Dot(back,back)-radius*radius;
+            if(!(a>0)){return 2;}
+            double discriminant=b*b-a*c;
+            if(discriminant<=0){return 2;}
+            double root=Math.Sqrt(discriminant);
+            double enter=(-b-root)/a,leave=(-b+root)/a;
+            if(leave<=-1||enter>=0){return 2;}
+            return enter<=-1?0:1+enter;
+        }
+
+        /// <summary>
+        /// w を上限 limit で滑らかに抑えます。上限から <see cref="ApproachSmoothing"/> 以上離れていれば w のまま（ほかの段と主役の位置は元の式と同じ）、
+        /// 超えれば上限、その間は1階微分まで連続につなぎます（常に上限以下）。
+        /// </summary>
+        public static double LimitApproach(double w,double limit){
+            double k=ApproachSmoothing,x=w-limit;
+            if(x<=-k){return w;}
+            double excess=x>=k?x:(x+k)*(x+k)/(4*k);
+            return Math.Max(0,w-excess);
+        }
+
         /// <summary>段の中の進み f（0..1）を緩急付きの s（0..1、単調増加）へ。</summary>
         public static double Ease(double f)=>f-Easing/(2*Math.PI)*Math.Sin(2*Math.PI*f);
 
@@ -88,12 +121,13 @@ namespace Omni.CosmicScale{
             double d0=FramingDistance(i),d1=FramingDistance(i+1);
             double distance=Math.Exp(CosmicMath.Lerp(Math.Log(d0),Math.Log(d1),s));
             double w=Math.Abs(d1-d0)>0?(distance-d0)/(d1-d0):s;
-            // 注視点 = 主役の中心 + w × (次の中心 − 主役の中心)。差は Logical で引いてから倍精度にします。
-            CosmicVector delta=CosmicMath.Difference(layout[i+1].Center,layout[i].Center);
-            L.Vector3 aim=CosmicMath.Offset(layout[i].Center,delta*w);
             double yaw=BaseYawDegrees+LateYawDegrees*CosmicMath.SmoothStep(CosmicCatalog.FirstMapIndex-0.5,MaxU,u);
             Q rotation=Q.Euler((float)PitchDegrees,(float)yaw,0);
             CosmicVector back=CosmicVector.Rotate(rotation,new CosmicVector(0,0,-distance));
+            // 注視点 = 主役の中心 + w × (次の中心 − 主役の中心)。差は Logical で引いてから倍精度にします。
+            CosmicVector delta=CosmicMath.Difference(layout[i+1].Center,layout[i].Center);
+            w=LimitApproach(w,ApproachLimit(delta,back,layout[i+1].VisualRadius+distance*NextClearanceFraction));
+            L.Vector3 aim=CosmicMath.Offset(layout[i].Center,delta*w);
             state.U=u;state.Distance=distance;state.Focus=(int)Math.Round(u);
             state.CameraPosition=CosmicMath.Offset(aim,back);
             state.CameraRotation=rotation;
@@ -156,7 +190,7 @@ namespace Omni.CosmicScale{
 
         public static double ExposureOf(CosmicEntry entry){
             switch(entry.Kind){
-                case CosmicKind.Rocky:return 0.2;
+                case CosmicKind.Rocky:case CosmicKind.Everyday:return 0.2;
                 case CosmicKind.GasGiant:return 0.1;
                 case CosmicKind.Star:return -0.5;
                 case CosmicKind.BlackHole:return -0.3;

@@ -14,7 +14,7 @@ namespace Omni.CosmicScale{
         public const string LanguageArgument="cosmic-lang=";
         private static readonly Dictionary<string,(string en,string ja)> Table=new Dictionary<string,(string,string)>{
             ["app.brand"]=("O M N I   /   C O S M I C   S C A L E","O M N I   /   C O S M I C   S C A L E"),
-            ["app.title"]=("From the Moon to the Observable Universe","月から観測可能な宇宙まで"),
+            ["app.title"]=("From a Soccer Ball to the Observable Universe","サッカーボールから観測可能な宇宙まで"),
             ["app.subtitle"]=("One continuous camera move through a single Omni Logical space","ひとつの Omni Logical 空間を、カメラが途切れずに後退します"),
             ["caption.row"]=("Sizes are real. Objects are lined up side by side for comparison.","大きさは実寸。比較のために横に並べています。"),
             ["caption.map"]=("From here on, structures are shown at their real positions around the Milky Way.","ここからは天の川銀河を中心に、実際の位置で表示しています。"),
@@ -30,7 +30,7 @@ namespace Omni.CosmicScale{
             ["tech.title"]=("Omni technical overlay","Omni 技術情報"),
             ["caption.guide"]=("Shape reconstructed from an image by {0} ({1})","形は {0} の画像から再構成（{1}）"),
             ["wipe.caption"]=("Overview: the Radial world seen from above the main camera (depth log-compressed)","俯瞰: 主カメラの上から見下ろした Radial の世界（奥行きを対数で圧縮）"),
-            ["wipe.legend"]=("Camera model = main camera (200 m long). Yellow ruler = Unity distance (compressed render space) to the look-at point.","カメラの模型 = 主カメラ（長さ 200 m）。黄色の定規 = 注視点までの Unity 距離（圧縮後の描画空間）"),
+            ["wipe.legend"]=("Camera model = main camera (200 m long, shorter when close). Yellow ruler = Unity distance (compressed render space) to the look-at point.","カメラの模型 = 主カメラ（長さ 200 m。近いときは短く）。黄色の定規 = 注視点までの Unity 距離（圧縮後の描画空間）"),
             ["wipe.meters"]=("{0} m","{0} m"),
             ["ruler.unity.title"]=("Unity distance","Unity 距離"),
             ["ruler.unity.target"]=("Look-at point ({0})","注視点（{0}）"),
@@ -41,7 +41,11 @@ namespace Omni.CosmicScale{
             ["tech.logical"]=("Logical resolution: 2^-32 m (0.23 nm), range +-3.96e28 m","Logical の分解能: 2^-32 m (0.23 nm)、範囲 +-3.96e28 m"),
             ["tech.radial"]=("Radial depth: logarithmic, one camera from cm to the edge of the universe","Radial 深度: 対数。1台のカメラで cm から宇宙の果てまで"),
             ["tech.brg"]=("Renderer backend: {0}","描画経路: {0}"),
+            ["unit.cm"]=("{0} cm","{0} cm"),
+            ["unit.m"]=("{0} m","{0} m"),
             ["unit.km"]=("{0} km","{0} km"),
+            ["ratio.man"]=("{0}","{0}万"),
+            ["ratio.million"]=("{0} million","{0}"),
             ["unit.sun"]=("{0} x the Sun","太陽の{0}倍"),
             ["unit.au"]=("{0} AU","{0} 天文単位"),
             ["unit.ly"]=("{0} light-years","{0} 光年"),
@@ -72,12 +76,14 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>
-        /// 直径の表示。惑星は km、恒星・ブラックホールは太陽の何倍、太陽系より大きく1光年未満は天文単位、それより大きいものは光年。
+        /// 直径の表示。身の回りの物は cm・m、惑星は km、恒星・ブラックホールは太陽の何倍、太陽系より大きく1光年未満は天文単位、それより大きいものは光年。
         /// 日本語の大きな数は万・億で区切ります（10万光年、930億光年）。
         /// </summary>
         public static string Size(double meters){
             const double km=1000,sun=1391400000,au=149597870700;
             double ly=CosmicCatalog.LightYearMeters;
+            if(meters<1){return Format("unit.cm",Significant(meters*100));}
+            if(meters<km){return Format("unit.m",Significant(meters));}
             if(meters<2e9){return Format("unit.km",Group(meters/km));}
             if(meters<1e13){return Format("unit.sun",Significant(meters/sun));}
             if(meters<0.05*ly){return Format("unit.au",Significant(meters/au));}
@@ -92,8 +98,16 @@ namespace Omni.CosmicScale{
             return Format("unit.ly",Significant(years));
         }
 
-        /// <summary>前の段に対する直径の比。</summary>
-        public static string Ratio(double ratio)=>Format("label.ratio",ratio.ToString(ratio<10?"0.0":"0",CultureInfo.InvariantCulture));
+        /// <summary>前の段に対する直径の比。大きな比（サッカーボールから月への約 1,600 万倍）は、日本語は万、英語は million で区切ります。</summary>
+        public static string Ratio(double ratio){
+            string text;
+            if(ratio<10){text=ratio.ToString("0.0",CultureInfo.InvariantCulture);}
+            else if(ratio<1e4){text=Group(ratio);}
+            else if(Language==CosmicLanguage.Japanese){text=Format("ratio.man",Significant(ratio/1e4));}
+            else if(ratio<1e6){text=Group(ratio);}
+            else{text=Format("ratio.million",Significant(ratio/1e6));}
+            return Format("label.ratio",text);
+        }
 
         /// <summary>3 桁の有効数字（整数部が大きければ桁区切り）。</summary>
         public static string Significant(double value){
