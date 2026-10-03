@@ -65,7 +65,9 @@ Cosmic Hierarchy は Cosmic Scale デモの 2 つ目の Scene（`Assets/Omni/Dem
 
 ## 確認コマンド
 
-`Tools/Invoke-CosmicHierarchy.ps1`（追跡しないローカル専用）: `build`、`open`、`play`、`stop`、`close`、`status`、`seek:<u>`、`epoch:<秒|ISO 8601>`、`drag:<yaw>:<pitch>`、`shots`（各場面と場面の間、NaN と注視天体のまわりの描画を判定）、`lens:<u>`（レンズあり・なしの差分を半径ごとに数える）、`plunge:<固有時 Rs/c,...|all>`（突入の各時点、NaN と明るい画素）、`plunge-shadow:<半径 Rs,...>`（検算の表示で影の画素数を理論の面積と比べる、差 3% 以内で合格）、`show:<Id>:<0|1>`、`screen:<名前>`（HUD を含む Game View）、`timing:<u>:<フレーム数>`。テストは CosmicScale のブリッジの `test`（同じテストアセンブリ）。
+`Tools/Invoke-CosmicHierarchy.ps1`（追跡しないローカル専用）: `build`、`open`、`play`、`stop`、`close`、`status`、`seek:<u>`、`epoch:<秒|ISO 8601>`、`drag:<yaw>:<pitch>`、`shots`（各場面と場面の間、NaN と注視天体のまわりの描画を判定）、`lens:<u>`（レンズあり・なしの差分を半径ごとに数える）、`plunge:<固有時 Rs/c,...|all>`（突入の各時点、NaN と明るい画素）、`plunge-shadow:<半径 Rs,...>`（検算の表示で影の画素数を理論の面積と比べる、差 3% 以内で合格）、`show:<Id>:<0|1>`、`screen:<名前>`（HUD を含む Game View）、`timing:<u>:<フレーム数>`、`build-windows`・`build-webgpu`（Player のビルド）。テストは CosmicScale のブリッジの `test`（同じテストアセンブリ）。
+
+Player: `CosmicHierarchyPlayerBuilder` が `CosmicScalePlayerBuilder` の手順（D3D12 単独または WebGPU 単独、品質を 1 段に絞る、BRG sidecar の照合、使わないシェーダーの間引き、設定は後で戻す）を、Scene と出力先だけ差し替えて呼ぶ。出力は `Build/CosmicHierarchy/Windows/CosmicHierarchy.exe` と `Build/CosmicHierarchy/WebGPU`。WebGPU 版はビルド対象が WebGL の Editor が要る。受入は exe を `-hierarchy-acceptance` で起動する（`CosmicHierarchyPlayerAcceptance`）。25 の場面と突入の 5 時点（半径 50・12・3.8・1.3・0.8 Rs）で各 180 フレームを測って画面を撮り、続けて最初から突入の終わりまで自動再生の速さで通して測る（突入の区間は別に集計）。結果は exe の隣の `CosmicHierarchyAcceptance/report.json`（エラーの数を含む）。
 
 ## 受入の結果（2026-10-03、共有 Editor）
 

@@ -77,6 +77,17 @@ namespace Omni.CosmicScale{
             return new CosmicPlungeSample(tau,r,phi,betaRadial,betaTangential);
         }
 
+        /// <summary>軌道が半径 <paramref name="radius"/>（Rs）を通る固有時（Rs/c、表の間は線形補間）。通らなければ終わりの固有時。</summary>
+        public double TauAtRadius(double radius){
+            for(int i=1;i<this.m_Samples.Count;i++){
+                if(this.m_Samples[i].Radius<=radius){
+                    CosmicPlungeSample a=this.m_Samples[i-1],b=this.m_Samples[i];
+                    return a.Tau+(b.Tau-a.Tau)*(a.Radius-radius)/Math.Max(a.Radius-b.Radius,1e-12);
+                }
+            }
+            return this.Duration;
+        }
+
         /// <summary>固有時 τ の状態（表の間は線形補間）。</summary>
         public CosmicPlungeSample At(double tau){
             if(tau<=0){return this.m_Samples[0];}

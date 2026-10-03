@@ -74,6 +74,8 @@ namespace Omni.CosmicScale.Editor{
 
         internal static string Execute(string text){
             if(text=="build"){return CosmicHierarchySceneBuilder.Build();}
+            if(text=="build-windows"){return CosmicHierarchyPlayerBuilder.BuildWindows();}
+            if(text=="build-webgpu"){return CosmicHierarchyPlayerBuilder.BuildWebGpu();}
             if(text=="status"){return Status();}
             if(text=="open"){OpenSceneSingle();return "opened "+CosmicHierarchySceneBuilder.ScenePath;}
             if(text=="play"){OpenSceneSingle();EditorApplication.isPlaying=true;return "entering play";}
@@ -250,7 +252,7 @@ namespace Omni.CosmicScale.Editor{
             CosmicPlungeTrajectory trajectory=CosmicPlungeTrajectory.Default;
             var job=new Job{Folder=LogFolder+"/PlungeShadow/"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture)};
             foreach(double radius in spec.Split(',').Select(Number)){
-                double tau=TauAtRadius(trajectory,radius);
+                double tau=trajectory.TauAtRadius(radius);
                 job.Steps.Enqueue(new Step{
                     Setup=()=>{director.InputSuppressed=true;director.Playing=false;director.SetSimulationTime(FixedEpoch);director.PlungeDiagnostic=true;director.SeekPlunge(tau);},
                     Capture=()=>{
@@ -280,18 +282,6 @@ namespace Omni.CosmicScale.Editor{
                 });
             }
             Start(job);
-        }
-
-        /// <summary>軌道がその半径を通る固有時（Rs/c）。</summary>
-        private static double TauAtRadius(CosmicPlungeTrajectory trajectory,double radius){
-            var samples=trajectory.Samples;
-            for(int i=1;i<samples.Count;i++){
-                if(samples[i].Radius<=radius){
-                    CosmicPlungeSample a=samples[i-1],b=samples[i];
-                    return a.Tau+(b.Tau-a.Tau)*(a.Radius-radius)/Math.Max(a.Radius-b.Radius,1e-12);
-                }
-            }
-            return trajectory.Duration;
         }
 
         private static Renderer FindRenderer(string id){

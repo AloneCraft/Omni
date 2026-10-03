@@ -195,6 +195,8 @@ namespace Omni.CosmicScale.Editor{
             lens.ConfigureEditMode(false);
             Material plunge=ShaderMaterial(MaterialFolder+"/Plunge.mat","Plunge",PlungeShaderPath);EditorUtility.SetDirty(plunge);
             lens.ConfigurePlunge(plunge);EditorUtility.SetDirty(lens);
+            var acceptance=directorObject.GetComponent<CosmicHierarchyPlayerAcceptance>();if(acceptance==null){acceptance=directorObject.AddComponent<CosmicHierarchyPlayerAcceptance>();}
+            acceptance.Configure(director);EditorUtility.SetDirty(acceptance);
             ConfigureHud(scene,director);
             Volume volume=ConfigurePostProcess(scene);
             AudioSource music=ConfigureMusic(scene);

@@ -2257,6 +2257,7 @@ GameObject:
   - component: {fileID: 533161378}
   - component: {fileID: 533161376}
   - component: {fileID: 533161377}
+  - component: {fileID: 533161380}
   m_Layer: 0
   m_Name: CosmicHierarchy Director
   m_TagString: Untagged
@@ -2389,6 +2390,19 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &533161380
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 533161375}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ba994b1f770bdae458bf344627df6cd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicHierarchyPlayerAcceptance
+  m_Director: {fileID: 533161376}
 --- !u!1 &534112440
 GameObject:
   m_ObjectHideFlags: 0
