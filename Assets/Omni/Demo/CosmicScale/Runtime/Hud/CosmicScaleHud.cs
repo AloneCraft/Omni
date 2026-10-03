@@ -14,6 +14,8 @@ namespace Omni.CosmicScale{
     public sealed class CosmicScaleHud:MonoBehaviour{
         [SerializeField]private CosmicScaleDirector m_Director;
         private VisualElement m_Root,m_LabelLayer,m_Ui,m_RulerLayer,m_Tech,m_Wipe;
+        private string[] m_LabelTexts=Array.Empty<string>();
+        private string m_AnchorText;
         private Label m_Brand,m_Title,m_Subtitle,m_Name,m_Size,m_Fact,m_Note,m_Phase,m_Hint,m_State,m_TechText,m_Cluster;
         private readonly List<VisualElement> m_Markers=new List<VisualElement>();
         private readonly List<Label> m_Names=new List<Label>();
@@ -70,8 +72,13 @@ namespace Omni.CosmicScale{
             this.m_Root.style.color=Soft;
             this.m_LabelLayer=Layer();this.m_Root.Add(this.m_LabelLayer);
             this.m_Markers.Clear();this.m_Names.Clear();this.m_MapMarkers.Clear();this.m_MapNames.Clear();
+            // ラベルの文字列は言語を切り替えたときだけ作り直します（毎フレーム作らない）。
+            this.m_LabelTexts=new string[CosmicCatalog.Count];
+            this.m_AnchorText=CosmicStrings.Name(CosmicCatalog.All[CosmicCatalog.AnchorIndex])+" - "+CosmicStrings.Get("label.here");
             foreach(CosmicEntry entry in CosmicCatalog.All){
-                VisualElement marker=Marker(Accent);Label name=Text(CosmicStrings.Name(entry),13);name.style.position=Position.Absolute;name.style.color=Accent;
+                this.m_LabelTexts[this.m_Names.Count]=LabelText(entry);
+                VisualElement marker=Marker(Accent);Label name=Text(this.m_LabelTexts[this.m_Names.Count],13);
+                name.enableRichText=true;name.style.position=Position.Absolute;name.style.color=Accent;
                 this.m_LabelLayer.Add(marker);this.m_LabelLayer.Add(name);this.m_Markers.Add(marker);this.m_Names.Add(name);
             }
             var mapColor=new Color(1f,0.85f,0.55f,0.9f);
@@ -174,7 +181,7 @@ namespace Omni.CosmicScale{
                     if(clusterFirst<0){clusterFirst=i;}clusterLast=i;
                 }
                 bool show=p.Visible&&(individual||anchorInMap);
-                Place(this.m_Markers[i],this.m_Names[i],p,show,anchorInMap?CosmicStrings.Name(CosmicCatalog.All[i])+" - "+CosmicStrings.Get("label.here"):null);
+                Place(this.m_Markers[i],this.m_Names[i],p,show,anchorInMap?this.m_AnchorText:this.m_LabelTexts[i]);
             }
             if(clusterFirst>=0){
                 CosmicLabelPlacement p=this.m_Placements[clusterLast];
@@ -191,13 +198,16 @@ namespace Omni.CosmicScale{
             }
         }
 
+        /// <summary>天体のラベル: 名前の横に直径（主役の説明と同じ単位）を淡い色で添えます。</summary>
+        private static string LabelText(CosmicEntry entry)=>CosmicStrings.Name(entry)+"  <color=#A9BDCB>"+CosmicStrings.Size(entry.DiameterMeters)+"</color>";
+
         private static void Place(VisualElement marker,Label name,CosmicLabelPlacement p,bool show,string overrideText){
             if(!show){marker.style.display=DisplayStyle.None;name.style.display=DisplayStyle.None;return;}
             bool small=p.RadiusPixels<MarkerHideRadiusPixels;
             marker.style.display=small?DisplayStyle.Flex:DisplayStyle.None;
             marker.style.left=p.X-5;marker.style.top=p.Y-5;
             name.style.display=DisplayStyle.Flex;
-            if(overrideText!=null){name.text=overrideText;}
+            if(overrideText!=null&&name.text!=overrideText){name.text=overrideText;}
             name.style.left=p.X+(small?9:-20);
             name.style.top=small?p.Y-8:p.Y-p.RadiusPixels-20;
         }
