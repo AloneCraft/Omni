@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Omni.BatchRendering;
 using UnityEngine;
-using UnityEngine.Rendering;
 using L=Omni.Logical;
 
 namespace Omni.Asteria{
@@ -11,15 +10,13 @@ namespace Omni.Asteria{
     /// 実行時に作ります（Scene には保存しない）。区間ごとに 2 つの層を持ちます。
     /// ・段（踏み面と垂直の段の壁）: 地表の材質（_AsteriaBody.y = 1）。軽いので遠くまで作り、地形（段の下の角を結ぶ斜面）の上に正確な段を重ねます。
     /// ・建物・導管・縁の壁・橋・列車: 名所の材質。
-    /// 区間ごとに Logical の子を置いてメッシュを BRG に登録し、離れた区間は登録を解除して、数フレーム後に破棄します
-    /// （PlanetSurfaceLod.DeferRendererDestruction と同じく、解除と同じフレームの破棄を避ける）。遠くの峡谷は地形と地表のシェーダーが描きます。
+    /// 区間は AsteriaTileSet が Logical の子として置き、BRG に登録・解除します。遠くの峡谷は地形と地表のシェーダーが描きます。
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(L.Transform))]
     public sealed class AsteriaCanyon:MonoBehaviour,IRadialBatchMaterialDependencyProvider{
         /// <summary>1 フレームに作る区間の数（段と建物を合わせて）。</summary>
         public const int SegmentsPerFrame=1;
-        private const int DeferredDestructionFrames=30;
 
         [SerializeField]private AsteriaShading m_Shading;
         [SerializeField]private Material m_Material;
@@ -33,30 +30,22 @@ namespace Omni.Asteria{
         private sealed class Layer{
             public string Name;
             public double BuildRange,ReleaseRange,MaximumDistance,MaximumAltitude;
-            public readonly Dictionary<int,Segment> Segments=new();
-            public readonly List<int> Wanted=new();
             public bool Terrace;
-        }
-
-        private sealed class Segment{
-            public GameObject Owner;
-            public Mesh Mesh;
-            public MeshRenderer Renderer;
-            public RadialBatchInstanceHandle Handle;
+            public AsteriaTileSet Tiles;
+            public readonly List<int> Wanted=new();
         }
 
         private AsteriaCanyonModel m_Model;
         private readonly Layer m_Terraces=new(){Name="CanyonTerraces",BuildRange=60000,ReleaseRange=66000,MaximumDistance=80000,MaximumAltitude=150000,Terrace=true};
         private readonly Layer m_Structures=new(){Name="CanyonStructures",BuildRange=30000,ReleaseRange=34000,MaximumDistance=40000,MaximumAltitude=60000};
-        private readonly Queue<(int Frame,GameObject Owner,Mesh Mesh)> m_Deferred=new();
-        private readonly List<int> m_Release=new();
+        private readonly List<long> m_Release=new();
 
         /// <summary>作った区間の数（段と建物の層の合計）。</summary>
-        public int SegmentCount=>this.m_Terraces.Segments.Count+this.m_Structures.Segments.Count;
+        public int SegmentCount=>(this.m_Terraces.Tiles?.Count??0)+(this.m_Structures.Tiles?.Count??0);
         /// <summary>まだ作っていない、カメラの近くの区間の数（撮影の待ちに使います）。</summary>
         public int PendingCount{get;private set;}
         /// <summary>作った区間の頂点の合計（診断用）。</summary>
-        public int VertexCount{get;private set;}
+        public int VertexCount=>(this.m_Terraces.Tiles?.VertexCount??0)+(this.m_Structures.Tiles?.VertexCount??0);
         /// <summary>最後に区間を 1 つ作るのにかかった時間（ミリ秒、診断用）。</summary>
         public double LastBuildMilliseconds{get;private set;}
 
@@ -81,11 +70,14 @@ namespace Omni.Asteria{
                 return;
             }
             this.m_Model=new AsteriaCanyonModel(this.m_Shading.World,this.m_Shading.Layout,new AsteriaHeightSource(this.m_Shading.World,this.m_Shading.Layout));
+            this.m_Terraces.Tiles=new AsteriaTileSet(this.transform,this.m_Terraces.Name,this.m_TerraceMaterial);
+            this.m_Structures.Tiles=new AsteriaTileSet(this.transform,this.m_Structures.Name,this.m_Material);
         }
 
         private void Update(){
-            this.FlushDeferred(false);
             if(this.m_Model==null){return;}
+            this.m_Terraces.Tiles.Flush(false);
+            this.m_Structures.Tiles.Flush(false);
             bool located=this.TryViewer(out double along,out double distance,out double altitude);
             this.Plan(this.m_Terraces,located,along,distance,altitude);
             this.Plan(this.m_Structures,located,along,distance,altitude);
@@ -111,14 +103,14 @@ namespace Omni.Asteria{
             if(near){
                 int first=Math.Max(0,(int)Math.Floor((along-layer.BuildRange)/AsteriaCanyonModel.SegmentLength));
                 int last=Math.Min(this.m_Model.SegmentCount-1,(int)Math.Floor((along+layer.BuildRange)/AsteriaCanyonModel.SegmentLength));
-                for(int i=first;i<=last;i++){if(!layer.Segments.ContainsKey(i)){layer.Wanted.Add(i);}}
+                for(int i=first;i<=last;i++){if(!layer.Tiles.Contains(i)){layer.Wanted.Add(i);}}
                 layer.Wanted.Sort((a,b)=>Math.Abs(Center(a)-along).CompareTo(Math.Abs(Center(b)-along)));
             }
             this.m_Release.Clear();
-            foreach(KeyValuePair<int,Segment> pair in layer.Segments){
-                if(!near||Math.Abs(Center(pair.Key)-along)>layer.ReleaseRange){this.m_Release.Add(pair.Key);}
+            foreach(long key in layer.Tiles.Keys){
+                if(!near||Math.Abs(Center((int)key)-along)>layer.ReleaseRange){this.m_Release.Add(key);}
             }
-            foreach(int index in this.m_Release){this.Release(layer,index);}
+            foreach(long key in this.m_Release){layer.Tiles.Release(key);}
         }
 
         private static double Center(int index)=>(index+0.5)*AsteriaCanyonModel.SegmentLength;
@@ -148,49 +140,13 @@ namespace Omni.Asteria{
                 mesh.SetUVs(3,zero);
                 mesh.SetUVs(4,zero);
             }
-            var owner=new GameObject(layer.Name+index){hideFlags=HideFlags.DontSave};
-            // Logical Transform は SetParent より先に付けます（祖先の検査のため）。
-            var pose=owner.AddComponent<L.Transform>();
-            owner.transform.SetParent(this.transform,false);
-            pose.LocalPosition=AsteriaMath.Vector(frame.X,frame.Y,frame.Z);
-            pose.LocalRotation=AsteriaMath.Rotation(frame.Rotation);
-            pose.SyncUnityTransform();
-            owner.AddComponent<MeshFilter>().sharedMesh=mesh;
-            var renderer=owner.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial=layer.Terrace?this.m_TerraceMaterial:this.m_Material;
-            renderer.shadowCastingMode=ShadowCastingMode.Off;
-            renderer.receiveShadows=false;
-            var segment=new Segment{Owner=owner,Mesh=mesh,Renderer=renderer};
-            // 頂点の無い区間（経路の端の段）は登録しません
-            if(mesh.vertexCount>0){segment.Handle=RadialBatchRendererRegistry.Register(renderer);}
-            else{renderer.enabled=false;}
-            layer.Segments.Add(index,segment);
-            this.VertexCount+=mesh.vertexCount;
+            layer.Tiles.Add(index,frame.X,frame.Y,frame.Z,frame.Rotation,mesh);
             this.LastBuildMilliseconds=watch.Elapsed.TotalMilliseconds;
         }
 
-        private void Release(Layer layer,int index){
-            if(!layer.Segments.TryGetValue(index,out Segment segment)){return;}
-            layer.Segments.Remove(index);
-            if(segment.Handle.IsValid){RadialBatchRendererRegistry.Unregister(segment.Handle);}
-            if(segment.Mesh!=null){this.VertexCount-=segment.Mesh.vertexCount;}
-            if(segment.Renderer!=null){segment.Renderer.enabled=false;}
-            this.m_Deferred.Enqueue((Time.frameCount+DeferredDestructionFrames,segment.Owner,segment.Mesh));
-        }
-
-        private void FlushDeferred(bool force){
-            while(this.m_Deferred.Count>0&&(force||this.m_Deferred.Peek().Frame<=Time.frameCount)){
-                var pending=this.m_Deferred.Dequeue();
-                if(pending.Owner!=null){Destroy(pending.Owner);}
-                if(pending.Mesh!=null){Destroy(pending.Mesh);}
-            }
-        }
-
         private void OnDestroy(){
-            foreach(Layer layer in new[]{this.m_Terraces,this.m_Structures}){
-                foreach(int index in new List<int>(layer.Segments.Keys)){this.Release(layer,index);}
-            }
-            this.FlushDeferred(true);
+            this.m_Terraces.Tiles?.Clear();
+            this.m_Structures.Tiles?.Clear();
         }
     }
 }

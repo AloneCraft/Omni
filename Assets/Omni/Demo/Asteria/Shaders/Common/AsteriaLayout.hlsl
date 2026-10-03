@@ -46,6 +46,11 @@ float4 _AsteriaCanyonB[ASTERIA_MAX_FEATURES];
 float4 _AsteriaCanyon;
 // x = 地表 LOD のメッシュの間隔のおよその画素数、y = 未使用、z = 峡谷の回廊（造成された陸）の縁から外への幅(m)、w = 未使用
 float4 _AsteriaCanyonBand;
+// レイヤードシティ（設計図 S08）: x = 板の間隔(m)、y = 板の大きさ(m)、z = 最上層の番号、w = 未使用
+float4 _AsteriaLayeredGrid;
+// 近景の区画を作ったか（区画ごとに 1 画素、AsteriaLayeredCity）。x = 区画の 1 辺(m)、y = 中心から端までの区画の数
+Texture2D<float> _AsteriaLayeredTiles;
+float4 _AsteriaLayeredTileInfo;
 
 uint AsteriaPcg(uint v)
 {

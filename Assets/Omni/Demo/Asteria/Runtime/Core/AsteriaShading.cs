@@ -184,6 +184,12 @@ namespace Omni.Asteria{
             Shader.SetGlobalVectorArray("_AsteriaCanyonA",arcA);
             Shader.SetGlobalVectorArray("_AsteriaCanyonB",arcB);
             Shader.SetGlobalVector("_AsteriaCanyon",new Vector4((float)this.layout.CanyonRun,(float)this.layout.CanyonStep,this.layout.CanyonSteps,(float)AsteriaLayout.CanyonRimRamp));
+            // レイヤードシティの板の規則と、近景の区画の印（AsteriaLayeredCity が作るまでは、全部作っていない扱い）
+            AsteriaNode lc=this.world.Node("landmarks","layeredCity");
+            double[] plateLevels=lc.Numbers("plateLevels");
+            Shader.SetGlobalVector("_AsteriaLayeredGrid",new Vector4((float)lc.Number("platePitch"),(float)lc.Number("plateSize"),plateLevels.Length-1,0));
+            Shader.SetGlobalTexture("_AsteriaLayeredTiles",Texture2D.blackTexture);
+            Shader.SetGlobalVector("_AsteriaLayeredTileInfo",new Vector4((float)AsteriaLayeredCityModel.TileSize,(float)Math.Ceiling(lc.Number("radius")/AsteriaLayeredCityModel.TileSize),0,0));
             // 地表 LOD のメッシュの間隔のおよその画素数（遠くで峡谷を浅くする割合を高さ源に合わせる）と、峡谷の回廊の幅
             Shader.SetGlobalVector("_AsteriaCanyonBand",new Vector4((float)AsteriaPlanetSurface.Profile(Application.platform).TargetCellPixels,0,(float)this.layout.CanyonLandMargin,0));
         }

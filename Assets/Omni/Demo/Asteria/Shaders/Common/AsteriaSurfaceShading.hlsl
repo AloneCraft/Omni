@@ -209,6 +209,51 @@ AsteriaSurfaceColor AsteriaCanyonAppearance(AsteriaSurfaceInfo s, float3 d, floa
     return c;
 }
 
+// レイヤードシティ（設計図 S08: 地面・250 m・500 m の 3 層、板の開口（光の井戸）から下の層に光が落ちる）。
+// 近景の区画（AsteriaLayeredCity が作った所。_AsteriaLayeredTiles）では、板・柱・建物はメッシュなので、地面を板の下の日陰の街として塗ります。
+// 板の上と下の色は、名所の材質の部位と同じ明るさで、都市の地面の模様（集光面など）は使いません（近景のメッシュと食い違うため）。
+// それ以外は、最上層の板（上に建物の街）と光の井戸（下の層の金の灯り）の模様を地面に塗ります（遠くでは板の高さ 500 m の視差は小さい）。
+// 平面座標は C# の AsteriaLayeredCityModel と同じ心射図法（中心の東・北が軸）、板の規則も同じです。
+AsteriaSurfaceColor AsteriaLayeredAppearance(AsteriaSurfaceInfo s, float3 d, float footprint)
+{
+    float3 c = _AsteriaLayered.xyz;
+    float3 e = normalize(cross(float3(0.0, 0.0, 1.0), c));
+    float3 n = cross(c, e);
+    float2 p = _AsteriaLayout0.x * float2(dot(d, e), dot(d, n)) / max(dot(d, c), 1e-4);
+    float pitch = _AsteriaLayeredGrid.x;
+    float gap = pitch - _AsteriaLayeredGrid.y;
+
+    int2 tile = (int2)floor(p / _AsteriaLayeredTileInfo.x) + (int)_AsteriaLayeredTileInfo.y;
+    int range = 2 * (int)_AsteriaLayeredTileInfo.y;
+    float built = (all(tile >= 0) && all(tile < range)) ? _AsteriaLayeredTiles.Load(int3(tile, 0)) : 0.0;
+
+    // 最上層の板（板の間の溝は箱フィルター、井戸は区画が画素より小さいと 1/4 の平均）
+    float gaps = 1.0 - (1.0 - AsteriaLineCoverage(p.x - 0.5 * pitch, pitch, gap, footprint)) * (1.0 - AsteriaLineCoverage(p.y - 0.5 * pitch, pitch, gap, footprint));
+    int2 g = (int2)round(p / pitch);
+    bool wellHere = ((((g.x + g.y + (int)_AsteriaLayeredGrid.z) % 4) + 4) % 4) == 0;
+    bool inCity = length(float2(g) * pitch) <= _AsteriaLayered.w - 0.5 * pitch;
+    float well = lerp(0.25, wellHere ? 1.0 : 0.0, AsteriaResolved(pitch, footprint));
+    float plate = (1.0 - gaps) * (1.0 - well) * (inCity ? 1.0 : 0.0);
+    // 板の上: メッシュと同じ明るい床（名所の材質の Light）と、小区画（板の間隔の 1/4）の 30% にある建物の屋上と影。
+    // 都市の地面の模様（集光面の濃い青など）は使わない（近景の板のメッシュと色が食い違うため）。
+    AsteriaSurfaceColor top = (AsteriaSurfaceColor)0;
+    float sub = pitch * 0.25;
+    int2 cell = (int2)floor((p + 0.5 * pitch) / sub);
+    float building = AsteriaUnit(AsteriaHash4((uint)cell.x, (uint)cell.y, 0x1A7Eu, AsteriaSeed())) < 0.3 ? 1.0 : 0.0;
+    building = lerp(0.3, building, AsteriaResolved(sub, footprint));
+    top.albedo = lerp(float3(0.62, 0.62, 0.60), float3(0.30, 0.30, 0.31), building);
+    top.roughness = 0.6;
+    top.emission = float3(1.0, 0.76, 0.42) * 0.6 * building;
+    // 板の下の地面（日陰の街。小区画の建物は同じ規則、灯りは板の下面の金の灯りの照り返し）。都市の地面の模様の集光面は板の下には無い
+    AsteriaSurfaceColor below = (AsteriaSurfaceColor)0;
+    below.albedo = lerp(float3(0.30, 0.29, 0.27), float3(0.16, 0.16, 0.17), building) * 0.6;
+    below.roughness = 0.7;
+    below.emission = float3(1.0, 0.75, 0.40) * 1.5;
+    AsteriaSurfaceColor painted = AsteriaBlendColor(below, top, plate);
+    // 近景の区画では、板・柱・建物はメッシュなので、地面は板の下の地面だけ
+    return AsteriaBlendColor(painted, below, built);
+}
+
 // 海（岸の近くは浅く明るい）。護岸の線を岸に沿って引きます。
 AsteriaSurfaceColor AsteriaSea(AsteriaSurfaceInfo s, float footprint)
 {
@@ -263,7 +308,7 @@ AsteriaSurfaceColor AsteriaSurfaceAppearance(AsteriaSurfaceInfo s, float3 d, flo
             c = AsteriaCanyonAppearance(s, d, footprint);
             break;
         case ASTERIA_ZONE_LAYERED:
-            c = AsteriaUrban(s, d, footprint, 1.5, float3(1.30, 1.10, 0.90));
+            c = AsteriaLayeredAppearance(s, d, footprint);
             break;
         case ASTERIA_ZONE_OCEAN_RING:
             c.albedo = float3(0.72, 0.74, 0.78);

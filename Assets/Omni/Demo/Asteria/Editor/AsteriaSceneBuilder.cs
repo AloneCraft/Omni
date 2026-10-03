@@ -124,6 +124,10 @@ namespace Omni.Asteria.Editor{
             var canyon=canyonPose.GetComponent<AsteriaCanyon>();if(canyon==null){canyon=canyonPose.gameObject.AddComponent<AsteriaCanyon>();}
             Material terraceMaterial=SurfaceMaterial(Folder+"/Materials/AsteriaCanyonTerrace.mat","AsteriaCanyonTerrace",0,true);
             canyon.Configure(shading,landmarkMaterial,terraceMaterial,cameraPose);EditorUtility.SetDirty(canyon);
+            // レイヤードシティの近景（名所と同じ材質の部位）
+            L.Transform layeredPose=Child(worldObject.transform,"LayeredCity",L.Vector3.Zero,L.Quaternion.Identity);
+            var layered=layeredPose.GetComponent<AsteriaLayeredCity>();if(layered==null){layered=layeredPose.gameObject.AddComponent<AsteriaLayeredCity>();}
+            layered.Configure(shading,landmarkMaterial,cameraPose);EditorUtility.SetDirty(layered);
             var atmosphere=cameraPose.GetComponent<AsteriaAtmosphere>();if(atmosphere==null){atmosphere=cameraPose.gameObject.AddComponent<AsteriaAtmosphere>();}
             atmosphere.Configure(Load<Shader>(AtmosphereShaderPath),Load<Shader>(AtmosphereLutShaderPath),cameraPose.GetComponent<Camera>(),shading,planet.transform);
             EditorUtility.SetDirty(atmosphere);
