@@ -40,7 +40,7 @@ namespace Omni.CosmicScale.Editor{
                 case "Stephenson2-18":return Star(3200,2.3f,7,0.8f,0.9f,0.4f,3,0.2f,0.1f,1500,2.4f,0.32f,1.0f,new Vector3(1.0f,0.36f,0.18f),0.5f,61);
                 case "SgrA":return Hole(1,3,8,5200,1.8f,0,6,3.2f,1.3f,1,71);
                 case "CygnusA":return Hole(0,3,8.5f,7000,0.9f,1.0f,5,0,0,0,73);
-                case "M87":return Hole(1,3,8,4800,2.0f,0.8f,7,3.0f,1.0f,1,79);
+                case "M87":return Hole(1,3,8,4800,2.0f,0.3f,7,3.0f,1.0f,1,79);
                 case "OJ287":return Hole(0,3,8.5f,9000,0.9f,0.6f,5,0,0,0,83);
                 case "TON618":return Hole(0,3,8.5f,16000,1.1f,0,4,0,0,0,89);
                 case "CatsEye":return Volume(1,new Vector3(0.25f,0.9f,0.6f),1.0f,new Vector3(1.0f,0.35f,0.3f),3.0f,new Vector4(0,0,0,1),new Vector4(0,0,0,1),101,2990);

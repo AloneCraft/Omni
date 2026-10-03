@@ -97,6 +97,16 @@ namespace Omni.CosmicScale.Editor{
             if(text=="gameview-float"){return FloatGameView();}
             CosmicScaleDirector director=PlayingDirector();
             if(text.StartsWith("seek:",StringComparison.Ordinal)){director.Seek(Number(text.Substring(5)));return Status();}
+            if(text.StartsWith("show:",StringComparison.Ordinal)){
+                // 検証用: show:<役割ID の前方一致>:<0|1> で、生成物を Play 中だけ出し入れします（描画の切り分け）。
+                string[] parts=text.Split(':');
+                if(parts.Length!=3){throw new ArgumentException("show:<Id>:<0|1>");}
+                bool on=parts[2]=="1";int count=0;
+                foreach(CosmicScaleGeneratedRole role in UnityEngine.Object.FindObjectsByType<CosmicScaleGeneratedRole>(FindObjectsInactive.Include)){
+                    if(role.Id.StartsWith(parts[1],StringComparison.Ordinal)){role.gameObject.SetActive(on);count++;}
+                }
+                return "show "+parts[1]+"="+on+" count="+count;
+            }
             if(text=="pause"){director.Playing=false;return Status();}
             if(text=="resume"){director.Playing=true;return Status();}
             throw new ArgumentException("未知のコマンド: "+text);

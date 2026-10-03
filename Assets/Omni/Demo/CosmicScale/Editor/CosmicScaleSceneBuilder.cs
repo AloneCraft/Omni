@@ -180,8 +180,8 @@ namespace Omni.CosmicScale.Editor{
             camera.clearFlags=CameraClearFlags.Skybox;camera.orthographic=false;camera.fieldOfView=(float)CosmicShot.VerticalFovDegrees;camera.nearClipPlane=0.3f;camera.farClipPlane=1000;
             var data=g.GetComponent<UniversalAdditionalCameraData>();if(data==null){data=g.AddComponent<UniversalAdditionalCameraData>();}
             data.SetRenderer(0);data.renderPostProcessing=true;data.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;
-            // ブラックホールの重力レンズが画面内の背景を引くため、このカメラだけ不透明テクスチャを有効にします（URP 資産には触れません）。
-            data.requiresColorOption=CameraOverrideOption.On;
+            // ブラックホールのレンズは星空だけを曲げるので、不透明・深度テクスチャは要りません（URP 資産の既定に従う）。
+            data.requiresColorOption=CameraOverrideOption.UsePipelineSettings;data.requiresDepthOption=CameraOverrideOption.UsePipelineSettings;
             RadialCamera radial=g.GetComponent<RadialCamera>();if(radial==null){radial=g.AddComponent<RadialCamera>();}
             // SolarSystem・EarthToMoon と同じ設定（ThresholdLinearLog、線形半径 100m、論理 near 3cm）。far は上限（観測可能な宇宙の外から見るため）。
             radial.mode=RadialMode.ThresholdLinearLog;radial.linearRadius=100;radial.octaveStep=20;radial.autoRadialScale=true;

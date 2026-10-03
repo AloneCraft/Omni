@@ -7,15 +7,14 @@
 //   g = δ√(1−1/r) で、近づく側が明るく青く、遠ざかる側が暗く赤くなります（強度 ∝ g⁴、色温度 ∝ g）。
 // ・mode 1: EHT で撮影された M87*・いて座A* のような、光子リングの近くの光学的に薄い高温のガス（体積の放射）。
 // ・模様: 円盤の乱流ノイズを内側ほど速く回し（差動回転）、2位相の周期リセットで巻きすぎを防ぎます。
-// ・背景: 曲がった光線の向きが画面内なら不透明テクスチャ（_CameraOpaqueTexture、カメラごとに有効化）、画面外なら CosmicSky の関数。
-//   境界の球の近くでは曲がりを元の向きへ戻し、球の外の本物の背景とつなげます（境界の継ぎ目を消すための近似）。
+// ・背景: 曲がった光線の向きの星空（CosmicSky の関数）。不透明度は光の曲がりの大きさで決め、曲がりの小さい所は透明にして
+//   後ろの本物の景色をそのまま見せます（画面内の天体はレンズで曲げません。手前の天体のずれた二重像を出さないための割り切り）。
 // _CosmicP0: x = 境界の球の半径（Rs）、y = 円盤の内縁（Rs）、z = 外縁（Rs）、w = 形（0 薄い円盤、1 光子リング型）。
 // _CosmicP1: x = 円盤の最高温度（K）、y = 明るさ、z = ジェットの強さ、w = 円盤の内縁の回転の表示周期（秒）。
 // _CosmicP2: x = リングの半径（Rs）、y = リングの幅（Rs）、z = 乱流の強さ。
 #ifndef COSMIC_BLACK_HOLE_SHADING_INCLUDED
 #define COSMIC_BLACK_HOLE_SHADING_INCLUDED
 
-#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
 #include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicSkyFunctions.hlsl"
 
 #define COSMIC_BH_STEPS 150
@@ -49,27 +48,11 @@ float CosmicRedshift(float3 x, float r, float3 towardObserver)
     return delta * sqrt(saturate(1.0 - 1.0 / r));
 }
 
-// 背景: 星空は CosmicSky の関数で画面の解像度のまま鋭く描き、画面内の天体（不透明テクスチャ）は明るい部分だけを重ねます
-// （不透明テクスチャは縮小されていて星がぼけるため、星空そのものには使いません）。
+// 背景: 曲がった光線の向きの星空（CosmicSky の関数、画面の解像度のまま鋭い）。
 float3 CosmicBackground(float3 directionOS, float pixelAngle)
 {
     float3 world = OmniRadialUsesLogicalTransform() ? OmniRadialObjectToLogicalDirection(directionOS) : normalize(TransformObjectToWorldDir(directionOS));
-    float3 view = OmniRadialUsesLogicalTransform() ? OmniRadialCameraRelativeToView(world) : mul((float3x3)UNITY_MATRIX_V, world);
-    float3 sky = CosmicSkyColor(world, pixelAngle);
-    if (view.z < -1e-3)
-    {
-        float4 clip = mul(UNITY_MATRIX_P, float4(view, 1.0));
-        float2 ndc = clip.xy / clip.w;
-        if (all(abs(ndc) < 0.995))
-        {
-            float2 uv = ndc * 0.5 + 0.5;
-#if UNITY_UV_STARTS_AT_TOP
-            uv.y = 1.0 - uv.y;
-#endif
-            return sky + max(SampleSceneColor(uv) - 0.08, 0.0);
-        }
-    }
-    return sky;
+    return CosmicSkyColor(world, pixelAngle);
 }
 
 float4 CosmicShellShade(CosmicRay ray)
@@ -143,13 +126,15 @@ float4 CosmicShellShade(CosmicRay ray)
         if (dot(x, x) < 1.0) { captured = true; break; }
         if (dot(x, x) > boundary * boundary * 1.0001 && dot(x, v) > 0.0) break;
     }
-    // 境界の球の近くでは曲がりを元の向きへ戻し、球の外の本物の背景とつなげます。
-    float blend = smoothstep(0.62, 0.98, impact);
-    float3 outDirection = normalize(lerp(normalize(v), startDirection, blend));
-    float3 background = captured ? 0 : CosmicBackground(outDirection, ray.pixelAngle);
-    float coverage = 1.0 - smoothstep(0.88, 1.0, impact);
+    // 不透明度は「光がどれだけ曲がったか」で決めます。曲がりが小さい所は透明にして、後ろにある本物の景色（星空と天体）を
+    // そのまま見せ、曲がりが大きい影と光子リングのまわりだけを曲げた星空で置き換えます。境界の球の内側でも、手前・横の天体を
+    // 上書きしません（画面内の天体を不透明テクスチャから引いて曲げる方式は、手前の天体のずれた二重像を出したため使いません）。
+    float bend = acos(saturate(dot(normalize(v), startDirection)));
+    float edge = 1.0 - smoothstep(0.88, 1.0, impact);
+    float coverage = captured ? 1.0 : smoothstep(0.03, 0.25, bend) * edge;
+    float3 background = captured ? 0 : CosmicBackground(normalize(v), ray.pixelAngle);
     float3 color = emission * brightness + background * transmittance * coverage;
-    return float4(color, coverage);
+    return float4(color, max(coverage, 1.0 - transmittance));
 }
 
 #endif
