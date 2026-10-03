@@ -16,7 +16,7 @@ namespace Omni.CosmicScale.Editor{
     /// <summary>
     /// Assets/Omni/Demo/CosmicScale/CosmicScale.unity を、役割 ID（CosmicScaleGeneratedRole）ごとの差分で生成・更新します（GUID を保持）。
     /// CosmicScaleAutomation の build コマンドから呼ばれます。MenuItem は追加しません。
-    /// 構成: LogicalWorld（原点 = 天の川銀河の中心）の直下に梯子の 34 段（単位直径の球 + 種類ごとのシェーダー、恒星は子にコロナの殻）と Main Camera。
+    /// 構成: LogicalWorld（原点 = 天の川銀河の中心）の直下に梯子の 34 段（単位直径の球 + 種類ごとのシェーダー。恒星には同じ位置・向きのコロナの殻、薄い円盤型のブラックホールには降着円盤の粒子）と Main Camera。
     /// ルートに CosmicScale Director、CosmicScale HUD、Post Process。URP のライトは使いません（惑星は演出用の主光源の global で照らす）。
     /// 地球と月の画像は既存の共有資産（EarthToMoon の地球画像、PlanetSurface の LROC 月画像）を参照し、取り込み設定には触れません。
     /// </summary>
@@ -34,6 +34,10 @@ namespace Omni.CosmicScale.Editor{
         public const string PostProcessPath=Folder+"/Configuration/PostProcess.asset";
         public const string SkyMaterialPath=Folder+"/Materials/CosmicSky.mat";
         public const string VolumeBakePath=ShaderFolder+"/CosmicVolumeBake.compute";
+        /// <summary>降着円盤の近距離の粒子（開発環境の CosmicScaleVfxAuthoring が作り、コミットする）。</summary>
+        public const string AccretionVfxPath=Folder+"/VFX/CosmicAccretionDisk.vfx";
+        /// <summary>降着円盤の粒子のレイヤー（Unity 組み込みの TransparentFX。ワイプのカメラの描画対象から外す）。</summary>
+        public const int AccretionParticlesLayer=1;
         /// <summary>BGM（Synth-thetic「Cosmic Navigation」、CC0、OpenGameArt。ループ用に作られた曲を OGG へ変換）。</summary>
         public const string MusicPath=Folder+"/Audio/cosmic_navigation_loop.ogg";
         /// <summary>製品の観察 Rig（Prefab）。ワイプとして右下に置きます。</summary>
@@ -101,8 +105,12 @@ namespace Omni.CosmicScale.Editor{
                 pose.LocalScale=new L.Vector3(scale,scale,scale);pose.SyncUnityTransform();
                 Renderer(pose.gameObject,sphere,BodyMaterial(i,entry,look));
                 if(look.CoronaRatio>0){
-                    Transform corona=Child(pose.transform,entry.Id+" Corona");
-                    corona.localPosition=Vector3.zero;corona.localRotation=Quaternion.identity;corona.localScale=Vector3.one*look.CoronaRatio;
+                    // コロナの殻は恒星と同じ位置・向きで、直径 × CoronaRatio の Scale を持つ別の Logical Transform にします。
+                    // 恒星の Unity の子（localScale）にすると、シェーダーが物体空間へ戻す視点に子の倍率が入らず、
+                    // 光が CoronaRatio 倍ずれて縁でほとんど消えていました（プロミネンスも円板の内側へずれた）。
+                    L.Transform corona=Root(world,entry.Id+" Corona",placement.Center,CosmicMath.Rotation(placement.Rotation));
+                    L.Scalar coronaScale=CosmicMath.Number(scaleMeters*look.CoronaRatio);
+                    corona.LocalScale=new L.Vector3(coronaScale,coronaScale,coronaScale);corona.SyncUnityTransform();
                     Renderer(corona.gameObject,sphere,CoronaMaterial(i,entry,look));
                     coronas++;
                 }
@@ -121,6 +129,7 @@ namespace Omni.CosmicScale.Editor{
             ConfigureHud(scene,director);
             ConfigurePostProcess(scene,director);
             ConfigureMusic(scene,director);
+            ConfigureAccretionParticles(scene,director);
             director.ConfigureObserver(ConfigureObserver(scene,camera.GetComponent<RadialCamera>()));
             ComputeShader volumeBake=Load<ComputeShader>(VolumeBakePath);
             director.ConfigureVolumeBake(volumeBake);EditorUtility.SetDirty(director);
@@ -154,7 +163,7 @@ namespace Omni.CosmicScale.Editor{
 
         private static Material CoronaMaterial(int index,CosmicEntry entry,CosmicLook look){
             Material material=ShaderMaterial(Folder+"/Materials/"+entry.Id+"Corona.mat",entry.Id+"Corona",CoronaShaderPath);
-            Apply(material,index,0,look.Seed,look.CoronaP0,look.CoronaP1,Vector4.zero,Vector4.zero);
+            Apply(material,index,0,look.Seed,look.CoronaP0,look.CoronaP1,look.CoronaP2,Vector4.zero);
             material.renderQueue=look.CoronaRenderQueue;
             EditorUtility.SetDirty(material);
             return material;
@@ -252,10 +261,39 @@ namespace Omni.CosmicScale.Editor{
             foreach(UniversalAdditionalCameraData data in rigObject.GetComponentsInChildren<UniversalAdditionalCameraData>(true)){
                 data.requiresDepthOption=CameraOverrideOption.On;data.renderPostProcessing=true;EditorUtility.SetDirty(data);
                 Camera slotCamera=data.GetComponent<Camera>();
-                if(slotCamera!=null){slotCamera.clearFlags=CameraClearFlags.Skybox;EditorUtility.SetDirty(slotCamera);}
+                if(slotCamera!=null){
+                    slotCamera.clearFlags=CameraClearFlags.Skybox;
+                    // 降着円盤の粒子は主カメラ相対の代理の位置に置くので、ワイプには映しません。
+                    slotCamera.cullingMask&=~(1<<AccretionParticlesLayer);
+                    EditorUtility.SetDirty(slotCamera);
+                }
             }
             rigObject.SetActive(true);
             return rigObject;
+        }
+
+        /// <summary>
+        /// 薄い円盤型のブラックホール（はくちょう座A、OJ 287、TON 618）に、近距離の降着円盤の粒子（VFX/CosmicAccretionDisk.vfx）を置きます。
+        /// Logical Transform を持たないルートの物体にし、CosmicAccretionParticles が毎フレーム、カメラ相対の代理の位置
+        /// （ブラックホールの方向、カメラから一定の距離、見かけの大きさを保つ倍率）へ置きます。
+        /// VFX の資産が無い（VFX Graph が無い、または未生成）ときは置かず、光線追跡の円盤のままにします。
+        /// </summary>
+        private static void ConfigureAccretionParticles(Scene scene,CosmicScaleDirector director){
+            var asset=AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>(AccretionVfxPath);
+            if(asset==null){return;}
+            for(int i=0;i<CosmicCatalog.Count;i++){
+                CosmicEntry entry=CosmicCatalog.All[i];
+                CosmicLook look=CosmicScaleLooks.For(entry);
+                if(look.Shader!=CosmicShaderKind.BlackHole||look.Kind!=0){continue;}
+                GameObject g=RootObject(scene,entry.Id+" Disk Particles");
+                // 代理の位置は主カメラ相対なので、ワイプ（RadialObserverRig）のカメラには映さないよう TransparentFX レイヤーに置きます。
+                g.layer=AccretionParticlesLayer;
+                var effect=g.GetComponent<UnityEngine.VFX.VisualEffect>();if(effect==null){effect=g.AddComponent<UnityEngine.VFX.VisualEffect>();}
+                effect.visualEffectAsset=asset;
+                var particles=g.GetComponent<CosmicAccretionParticles>();if(particles==null){particles=g.AddComponent<CosmicAccretionParticles>();}
+                particles.Configure(director,i,look.P0.y,look.P0.z,look.P1.w,look.P1.x,look.P1.y);
+                EditorUtility.SetDirty(effect);EditorUtility.SetDirty(particles);
+            }
         }
 
         private static void ConfigureMusic(Scene scene,CosmicScaleDirector director){
@@ -325,14 +363,6 @@ namespace Omni.CosmicScale.Editor{
             var pose=g.GetComponent<L.Transform>();if(pose==null){pose=g.AddComponent<L.Transform>();}
             pose.LocalPosition=position;pose.LocalRotation=rotation;pose.SyncUnityTransform();
             return pose;
-        }
-
-        /// <summary>Unity Transform だけの生成子（親の Logical Transform に従う葉。恒星のコロナの殻）。</summary>
-        private static Transform Child(Transform parent,string id){
-            Transform t=FindOwned(parent,id);
-            if(t==null){var g=new GameObject(id);g.transform.SetParent(parent,false);g.AddComponent<CosmicScaleGeneratedRole>().Configure(id);t=g.transform;}
-            s_Touched.Add(t);
-            return t;
         }
 
         private static Transform FindOwned(Transform parent,string id){

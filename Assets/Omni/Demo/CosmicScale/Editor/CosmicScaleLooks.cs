@@ -14,6 +14,8 @@ namespace Omni.CosmicScale.Editor{
         /// <summary>恒星のコロナ・外層大気の殻（恒星の半径の倍数、0 なら無し）と、その材質の定数。</summary>
         public float CoronaRatio;
         public Vector4 CoronaP0,CoronaP1;
+        /// <summary>コロナの殻のプロミネンス（x = 数、y = ループの半径 ÷ 恒星の半径、z = 明るさ、w = 寿命（秒））。0 なら無し。</summary>
+        public Vector4 CoronaP2;
         /// <summary>コロナの殻の描画順。</summary>
         public int CoronaRenderQueue;
         /// <summary>本体の半透明の描画順（入れ子は外側ほど小さい値）。0 ならシェーダーの既定（不透明の天体は必ず 0）。</summary>
@@ -39,18 +41,23 @@ namespace Omni.CosmicScale.Editor{
                 case "Neptune":return new CosmicLook{Shader=CosmicShaderKind.GasGiant,Kind=1,Seed=3,P0=new Vector4(150,0.55f,30,22)};
                 case "Jupiter":return new CosmicLook{Shader=CosmicShaderKind.GasGiant,Kind=0,Seed=7,P0=new Vector4(120,0.45f,30,18)};
                 // 太陽の実際の色はほぼ白ですが、写真で見慣れた印象に合わせ、表示上の色温度を 4300 K にしています（演出）。
-                case "Sun":return Star(4300,2.4f,700,0.55f,0.62f,0.35f,80,1.0f,0.3f,300,1.8f,0.14f,0.9f,new Vector3(1.0f,0.85f,0.65f),0.45f,11);
+                // 太陽: 黒体の色の代わりに鮮やかな橙を基調にし、明るい所ほど黄白色へ（色の幅 1）。円板の活動領域、ループの束のフレア、
+                // 縁のプロミネンス（5 本、寿命 50 秒、噴出して消える）を動かします。表示の演出で、特定の観測画像の再現ではありません。
+                case "Sun":return Star(4300,1.6f,700,0.9f,0.3f,0.45f,80,1.0f,0.3f,300,1.8f,0.14f,0.9f,new Vector3(1.0f,0.5f,0.18f),1.2f,11,
+                    new Vector3(1.0f,0.5f,0.12f),1.0f,new Vector4(5,0.22f,1.0f,50));
                 case "Pollux":return Star(4586,2.2f,180,0.5f,0.7f,0.3f,30,0.6f,0.2f,500,1.6f,0.12f,0.6f,new Vector3(1.0f,0.75f,0.5f),0.3f,23);
                 case "Aldebaran":return Star(3910,2.2f,80,0.55f,0.75f,0.25f,18,0.45f,0.15f,700,1.7f,0.15f,0.6f,new Vector3(1.0f,0.6f,0.35f),0.3f,31);
                 case "Deneb":return Star(8525,2.0f,120,0.35f,0.45f,0.2f,25,0.5f,0.1f,600,1.9f,0.2f,0.5f,new Vector3(0.75f,0.85f,1.0f),0.35f,41);
                 case "Betelgeuse":return Star(3600,2.3f,9,0.75f,0.85f,0.5f,4,0.25f,0.1f,1200,2.3f,0.28f,1.0f,new Vector3(1.0f,0.42f,0.22f),0.45f,53);
                 case "Stephenson2-18":return Star(3200,2.3f,7,0.8f,0.9f,0.4f,3,0.2f,0.1f,1500,2.4f,0.32f,1.0f,new Vector3(1.0f,0.36f,0.18f),0.5f,61);
                 // 最後の引数は描画順（大きいブラックホールから先に描き、小さいもののレンズの星空が大きいものの像の上に来るようにします）。
-                case "SgrA":return Hole(1,3,8,5200,1.8f,0,6,3.2f,1.3f,1,71,3014);
-                case "CygnusA":return Hole(0,3,8.5f,7000,0.9f,1.0f,5,0,0,0,73,3013);
-                case "M87":return Hole(1,3,8,4800,2.0f,0.3f,7,3.0f,1.0f,1,79,3012);
-                case "OJ287":return Hole(0,3,8.5f,9000,0.9f,0.6f,5,0,0,0,83,3011);
-                case "TON618":return Hole(0,3,8.5f,16000,1.1f,0,4,0,0,0,89,3010);
+                // ほかの半透明物（体積 2960〜2990、コロナ 3000）より前に描きます。レンズは空の画素を曲げた星空で置き換えるので、
+                // 後に描くと、先に描いたコロナや星雲の光まで消していました（カメラが大きいブラックホールのレンズの球の内側にいる区間）。
+                case "SgrA":return Hole(1,3,8,5200,1.8f,0,6,3.2f,1.3f,1,71,2954);
+                case "CygnusA":return Hole(0,3,8.5f,7000,0.9f,1.0f,5,0,0,0,73,2953);
+                case "M87":return Hole(1,3,8,4800,2.0f,0.3f,7,3.0f,1.0f,1,79,2952);
+                case "OJ287":return Hole(0,3,8.5f,9000,0.9f,0.6f,5,0,0,0,83,2951);
+                case "TON618":return Hole(0,3,8.5f,16000,1.1f,0,4,0,0,0,89,2950);
                 case "CatsEye":return Volume(1,new Vector3(0.25f,0.9f,0.6f),1.0f,new Vector3(1.0f,0.35f,0.3f),3.0f,new Vector4(0,0,0,1),new Vector4(0,0,0,1),101,2990);
                 case "Ring":return Volume(0,new Vector3(1.0f,0.3f,0.25f),1.0f,new Vector3(0.3f,0.85f,1.0f),2.5f,new Vector4(0.6f,0.18f,0.25f,1),new Vector4(0,0,0,1),103,2990);
                 case "Helix":return Volume(0,new Vector3(1.0f,0.35f,0.25f),1.0f,new Vector3(0.35f,0.8f,1.0f),2.0f,new Vector4(0.55f,0.25f,0.35f,1),new Vector4(1,0,0,1),107,2990);
@@ -78,17 +85,20 @@ namespace Omni.CosmicScale.Editor{
 
         /// <summary>恒星（StarSurface ＋ StarCorona）。温度から色、セルの数・コントラスト・周縁減光・活動度・時間の倍率で個性を作ります。</summary>
         public static CosmicLook Star(float kelvin,float brightness,float granules,float contrast,float limb,float activity,float network,float timeScale,float differential,float rotationPeriod,
-            float coronaRatio,float coronaFalloff,float streak,Vector3 coronaColor,float coronaStrength,float seed){
+            float coronaRatio,float coronaFalloff,float streak,Vector3 coronaColor,float coronaStrength,float seed,
+            Vector3? displayColor=null,float colorRange=0,Vector4 prominences=default){
             // 色は最大の成分で正規化します（輝度で正規化すると低温の星の赤が 1 を大きく超え、ACES で白っぽく褪せるため）。
-            Vector3 color=Blackbody(kelvin);color/=Mathf.Max(color.x,Mathf.Max(color.y,color.z));
+            Vector3 color=displayColor??Blackbody(kelvin);color/=Mathf.Max(color.x,Mathf.Max(color.y,color.z));
             return new CosmicLook{
                 Shader=CosmicShaderKind.Star,Seed=seed,
                 P0=new Vector4(color.x,color.y,color.z,brightness),
                 P1=new Vector4(granules,contrast,limb,activity),
                 P2=new Vector4(network,timeScale,differential,rotationPeriod),
+                P3=new Vector4(colorRange,0,0,0),
                 CoronaRatio=coronaRatio,
                 CoronaP0=new Vector4(coronaColor.x,coronaColor.y,coronaColor.z,coronaStrength),
                 CoronaP1=new Vector4(1f/coronaRatio,coronaFalloff,streak,timeScale),
+                CoronaP2=prominences,
                 // 本体（不透明）はシェーダーの既定の順。3000 を本体にも入れると深度の前処理から外れて描かれなくなります。
                 CoronaRenderQueue=3000,
             };

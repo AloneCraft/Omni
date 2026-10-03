@@ -3,13 +3,14 @@
 // ・超粒状斑: 大きな細胞の明るい網目（彩層のネットワーク）。
 // ・差動回転: 赤道が速く極が遅い回転を、2位相の周期リセットで描きます。
 // ・黒点と白斑: 活動帯（±35°）にゆっくり形を変える暗い斑点と、そのまわりの明るい白斑（周縁で強い）。
-// ・フレア: シードで決まる時刻・位置に、局所的な輝度の立ち上がりと減衰。
+// ・フレア: シードで決まる時刻・位置に、磁力線のループの束が伸びながら明るくなり、ゆっくり消えます。
 // ・周縁減光: 温度が低いほど強く、周縁で赤みを帯びます。
 // 構造の寿命は細胞の大きさに比例させます（大きな恒星ほど重々しくゆっくり変化し、大きさの体感を強める）。
 // 画素の大きさ（footprint）より細かい階層は平均へ溶かすので、遠くから見ても、ちらつかずに表面がゆっくり活動して見えます。
 // _CosmicP0: rgb = 光球の色（C# が温度から黒体の色を求めた線形 RGB、輝度 1）、w = 明るさ。
 // _CosmicP1: x = 粒状斑の数（赤道1周あたり）、y = 明暗のコントラスト、z = 周縁減光の係数、w = 活動度（0..1）。
 // _CosmicP2: x = 超粒状斑の数（赤道1周あたり）、y = 時間の倍率（大きい恒星ほど小さい）、z = 差動回転の強さ、w = 自転の表示周期（秒）。
+// _CosmicP3: x = 色の幅と円板の活動領域の強さ（0 = 黒体の単色、太陽は 1）。
 #ifndef COSMIC_STAR_SURFACE_SHADING_INCLUDED
 #define COSMIC_STAR_SURFACE_SHADING_INCLUDED
 
@@ -43,7 +44,7 @@ float3 CosmicSurfaceColor(CosmicSurface s)
     float3 q0 = normalize(s.unitPosition);
     float footprint = s.footprint;
     float pattern = 0;
-    float spots = 0, faculae = 0, flare = 0;
+    float spots = 0, faculae = 0;
     float rotationPeriod = max(_CosmicP2.w, 1.0);
     [unroll] for (int j = 0; j < 2; j++)
     {
@@ -70,7 +71,9 @@ float3 CosmicSurfaceColor(CosmicSurface s)
         spots += s1 * weight;
         faculae += f1 * weight;
     }
-    // フレア: シードで決まる 6 個の事象（局所的な立ち上がりと指数的な減衰）。
+    // フレア: シードで決まる 6 個の事象。丸い光点ではなく、磁力線のループの束（入れ子の楕円の弧）として描き、
+    // 弧が伸びながら明るくなり、ゆっくり消えます（丸い白い点は照らされた球の鏡面反射に見えたため）。
+    float flareLoops = 0;
     [loop] for (int k = 0; k < 6; k++)
     {
         float period = 18.0 + 14.0 * CosmicHash1(int3(k, 21, (int)seed));
@@ -78,13 +81,28 @@ float3 CosmicSurfaceColor(CosmicSurface s)
         float generation = floor(x);
         float age = (x - generation) * period;
         float3 h = CosmicHash3(int3(k, (int)generation, (int)seed + 31));
-        float lat = (h.x > 0.5 ? 1 : -1) * (0.25 + 0.3 * h.y);
+        float lat = (h.x > 0.5 ? 1 : -1) * (0.2 + 0.35 * h.y);
         float lon = h.z * 6.2831853;
         float3 c = float3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon));
-        float d = acos(saturate(dot(q0, c)));
-        float shape = exp(-pow(d / (0.03 + 0.03 * h.y), 2.0));
-        float envelope = smoothstep(0.0, 0.8, age) * exp(-age / 3.0);
-        flare += shape * envelope * _CosmicP1.w;
+        if (dot(q0, c) < 0.9) continue;
+        float3 e1 = normalize(cross(c, abs(c.y) < 0.95 ? float3(0, 1, 0) : float3(1, 0, 0)));
+        float3 e2 = cross(c, e1);
+        float size = 0.09 + 0.07 * h.y;
+        float2 d2 = float2(dot(q0 - c, e1), dot(q0 - c, e2)) / size;
+        float angle = h.x * 6.2831853;
+        d2 = float2(cos(angle) * d2.x - sin(angle) * d2.y, sin(angle) * d2.x + cos(angle) * d2.y);
+        float growth = 0.35 + 0.65 * smoothstep(0.0, 2.5, age);
+        float envelope = smoothstep(0.0, 0.6, age) * exp(-age / 5.0);
+        float loops = 0;
+        [unroll] for (int i = 0; i < 4; i++)
+        {
+            float a = (0.35 + 0.22 * i) * growth;
+            float2 e = d2 / float2(a, a * 0.5);
+            float ring = abs(length(e) - 1.0) * a;
+            loops += exp(-pow(ring / 0.035, 2.0)) * (d2.y >= 0 ? 1.0 : 0.25) * (0.7 + 0.3 * sin(i * 2.3 + h.z * 9.0));
+        }
+        float kernel = exp(-dot(d2, d2) / 0.03);
+        flareLoops += (loops * 0.6 + kernel * 1.5) * envelope * _CosmicP1.w;
     }
     float contrast = _CosmicP1.y;
     float mu = saturate(dot(s.normalWS, s.viewWS));
@@ -93,12 +111,18 @@ float3 CosmicSurfaceColor(CosmicSurface s)
     float limb = saturate(1.0 - limbCoefficient * (1.0 - mu) - 0.25 * limbCoefficient * (1.0 - mu) * (1.0 - mu));
     float intensity = lerp(1.0, 0.45 + 1.1 * pattern, contrast);
     intensity *= 1.0 - 0.75 * spots;
-    intensity += faculae * 0.35 * pow(1.0 - mu, 1.5);
-    float3 color = baseColor * intensity * limb;
+    // 白斑・プラージュ: 周縁で強く、_CosmicP3.x > 0 の恒星（太陽）は円板の全体でも明るい活動領域として見せます。
+    intensity += faculae * (0.35 * pow(1.0 - mu, 1.5) + 0.55 * _CosmicP3.x);
+    // 色の幅（_CosmicP3.x、0 = 単色）: 暗い所ほど赤橙に、明るい所ほど黄白色に寄せます（温度の揺らぎ）。
+    float heat = saturate((intensity - 0.55) / 0.9);
+    float3 cool = baseColor * float3(1.0, 0.55, 0.3);
+    float3 hot = lerp(baseColor, float3(1.0, 0.86, 0.45), 0.7);
+    float3 tint = lerp(baseColor, lerp(cool, hot, heat), _CosmicP3.x);
+    float3 color = tint * intensity * limb;
     // 周縁で赤みを帯びる（彩層の縁）。
     color *= lerp(float3(1, 1, 1), float3(1.15, 0.72, 0.5), pow(1.0 - mu, 3.0) * 0.6);
-    // フレアは表面の色のまま局所的に明るくします（白い丸い光点として足すと、照らされた球の鏡面反射のハイライトに見えたため）。
-    color += baseColor * flare * 0.9 * limb;
+    // フレアのループは黄白色（表面の色に寄せた白）。
+    color += lerp(baseColor, float3(1.0, 0.95, 0.82), 0.7) * flareLoops * limb;
     return color * brightness;
 }
 

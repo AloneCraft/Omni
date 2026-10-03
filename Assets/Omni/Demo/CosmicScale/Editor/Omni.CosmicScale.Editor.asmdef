@@ -7,6 +7,7 @@
         "Omni.BatchRendering.Runtime",
         "Omni.RadialObserver",
         "Omni.Editor",
+        "Omni.Converter",
         "UnityEditor.TestRunner",
         "UnityEngine.TestRunner",
         "Unity.RenderPipelines.Core.Runtime",

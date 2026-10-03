@@ -20,7 +20,9 @@ namespace Omni.CosmicScale{
         public float ExposureEv;
         /// <summary>入れ子（実際の位置）の段階の重み（0 = 比較の並び、1 = 宇宙地図）。字幕と星空の切り替えに使います。</summary>
         public float MapWeight;
-        public CosmicShotState(int count){this.Fade=new float[count];this.Emission=new float[count];}
+        /// <summary>ブラックホールの降着円盤を粒子（近距離、CosmicAccretionParticles）で描く重み（0 = 光線追跡の円盤、1 = 粒子）。</summary>
+        public float[] DiskNear;
+        public CosmicShotState(int count){this.Fade=new float[count];this.Emission=new float[count];this.DiskNear=new float[count];}
     }
 
     /// <summary>
@@ -38,6 +40,10 @@ namespace Omni.CosmicScale{
         public const double OpeningFillFraction=0.92;
         /// <summary>段の中の速度の緩急（0 = 一定、1 未満）。主役の段の近くで遅く、間で速くなります。</summary>
         public const double Easing=0.72;
+        /// <summary>粒子と光線追跡の円盤を切り替える、円盤の外縁の見かけの半径（画面の高さ 1080 の画素）。</summary>
+        public const double DiskNearPixelsLow=150,DiskNearPixelsHigh=280;
+        /// <summary>切り替えの判定に使う円盤の外縁（Rs）。</summary>
+        public const double DiskOuterRadiusRs=8.5;
         public const double BaseYawDegrees=7,LateYawDegrees=16,PitchDegrees=7;
         /// <summary>小さい恒星の発光を抑えるときの倍率（物理則ではなく比較の演出）。</summary>
         public const float ComparedStarEmission=0.5f;
@@ -94,6 +100,15 @@ namespace Omni.CosmicScale{
                 if(state.Fade[k]<=0){continue;}
                 double outside=CosmicMath.Difference(state.CameraPosition,layout[k].Center).Length/layout[k].VisualRadius;
                 state.Fade[k]*=(float)CosmicMath.SmoothStep(1.08,1.6,outside);
+            }
+            // 降着円盤: 画面の高さ 1080 で円盤の外縁が DiskNearPixels より大きく見える間は粒子で、小さくなったら光線追跡で描きます。
+            double tanHalf=Math.Tan(VerticalFovDegrees*Math.PI/360.0);
+            for(int k=0;k<count;k++){
+                CosmicEntry entry=CosmicCatalog.All[k];
+                if(entry.Kind!=CosmicKind.BlackHole){state.DiskNear[k]=0;continue;}
+                double range=Math.Max(CosmicMath.Difference(state.CameraPosition,layout[k].Center).Length,1e-30);
+                double pixels=entry.RadiusMeters*DiskOuterRadiusRs/range/tanHalf*540.0;
+                state.DiskNear[k]=(float)CosmicMath.SmoothStep(DiskNearPixelsLow,DiskNearPixelsHigh,pixels);
             }
         }
 

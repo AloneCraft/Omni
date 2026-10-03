@@ -2,8 +2,8 @@
 // 単位はシュバルツシルト半径 Rs = 1。光線をカメラから逆にたどり、加速度 a = −(3/2)·h²·x/|x|⁵（h = |x × v| は保存量）で曲げます
 // （空間への射影がシュバルツシルトのヌル測地線と一致する、実時間描画でよく使われる形）。
 // ・r < 1 で事象の地平面に吸い込まれた光線は黒（影）。影の見かけの半径は √27/2 Rs ≈ 2.6 Rs になり、地平面より大きく見えます。
-// ・降着円盤（mode 0: 薄い円盤、クエーサー型）: 光線が赤道面（物体空間の y = 0）を横切る点で放射を足します。円盤の裏側を回り込んだ光で、
-//   円盤の上下に裏側の像ができます。温度は r^(−3/4)(1−√(r_in/r))^(1/4)、ケプラー回転（Ω ∝ r^−1.5）のドップラー効果と重力赤方偏移
+// ・降着円盤（mode 0: クエーサー型）: 外側ほど厚くなる体積の円盤（赤道面 = 物体空間の y = 0）を、曲がった光線に沿ってたどります。
+//   円盤の裏側を回り込んだ光で、円盤の上下に裏側の像ができます。温度は r^(−3/4)(1−√(r_in/r))^(1/4)、ケプラー回転（Ω ∝ r^−1.5）のドップラー効果と重力赤方偏移
 //   g = δ√(1−1/r) で、近づく側が明るく青く、遠ざかる側が暗く赤くなります（強度 ∝ g⁴、色温度 ∝ g）。
 // ・mode 1: EHT で撮影された M87*・いて座A* のような、光子リングの近くの光学的に薄い高温のガス（体積の放射）。
 // ・模様: 円盤の乱流ノイズを内側ほど速く回し（差動回転）、2位相の周期リセットで巻きすぎを防ぎます。
@@ -23,7 +23,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 #include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicSkyFunctions.hlsl"
 
-#define COSMIC_BH_STEPS 150
+#define COSMIC_BH_STEPS 200
 
 // 円盤の乱流の明るさ（0.3..1.6 程度）。点 x（Rs）を内側ほど速く回して標本化します。
 float CosmicDiskTurbulence(float3 x, float r, float t, float innerPeriod, float rin, float footprint, float seed, int octaves)
@@ -86,28 +86,41 @@ float4 CosmicShellShade(CosmicRay ray)
     {
         float r = length(x);
         float dt = clamp(0.08 * r * r / (r + 2.0), 0.02, 2.0);
+        // 体積の円盤（mode 0）の中と近くでは、厚さに合わせて歩幅を細かくします（薄い層を飛び越えないため）。
+        float rhoHere = length(x.xz);
+        float diskHalf = 0.06 * rhoHere + 0.05;
+        if (mode == 0 && abs(x.y) < diskHalf * 4.0 && rhoHere > rin * 0.85 && rhoHere < rout * 1.1) dt = min(dt, max(diskHalf * 0.45, 0.025));
         // 中心から core までは厳密な曲がり、その外は曲がりを滑らかに弱めて境界の球でゼロにします
         // （実際の曲がりは 2Rs/b で遠くまで続くため、境界で急に歪みが始まって見えないよう連続的に減衰させる近似）。
         float taper = 1.0 - smoothstep(core, boundary, r);
         float3 a = -1.5 * h2 * x / (r * r * r * r * r) * taper;
         float3 vNext = v + a * dt;
         float3 xNext = x + vNext * dt;
-        if (mode == 0 && x.y * xNext.y < 0.0)
+        if (mode == 0 && transmittance > 0.01)
         {
-            float f = x.y / (x.y - xNext.y);
-            float3 c = lerp(x, xNext, f);
-            float rc = length(c.xz);
-            if (rc > rin && rc < rout && transmittance > 0.01)
+            // 体積の円盤: 外側ほど厚くなる（フレアした）ガスの層。密度はケプラー回転で流れる乱流（内側ほど速い）で塊と筋になり、
+            // 曲がった光線に沿ってたどるので、円盤の裏側の像も光子リングの近くの像も同じ積分から出ます。
+            // 源関数 S（色）と光学的厚さで積分します（emission += T·S·(1 − e^(−α·dt))）。
+            float3 m = (x + xNext) * 0.5;
+            float rho = length(m.xz);
+            float thickness = 0.06 * rho + 0.05;
+            float vertical = exp(-pow(m.y / thickness, 2.0));
+            if (vertical > 1e-3 && rho > rin * 0.9 && rho < rout * 1.05)
             {
-                float profile = pow(rc / rin, -0.75) * pow(saturate(1.0 - sqrt(rin / rc)), 0.25) / 0.488;
-                float g = CosmicRedshift(c, rc, -normalize(vNext));
-                float turbulence = CosmicDiskTurbulence(c, rc, t, _CosmicP1.w, rin, pixelRs * 0.9, seed, 5);
-                float edge = smoothstep(rout, rout * 0.82, rc) * smoothstep(rin, rin * 1.08, rc);
+                float edge = smoothstep(rout, rout * 0.82, rho) * smoothstep(rin * 0.95, rin * 1.1, rho);
+                float profile = pow(rho / rin, -0.75) * pow(saturate(1.0 - sqrt(rin / rho)), 0.25) / 0.488;
+                float g = CosmicRedshift(m, rho, -normalize(vNext));
+                float turbulence = CosmicDiskTurbulence(m, rho, t, _CosmicP1.w, rin, max(pixelRs * 0.9, thickness * 0.5), seed, 3);
+                float clump = saturate(turbulence - 0.25);
+                float density = vertical * edge * clump * clump;
                 float temperature = peakTemperature * profile * g;
-                float3 color = CosmicBlackbodyChroma(temperature) * pow(saturate(profile), 3.0) * pow(g, 4.0) * turbulence * edge;
-                float alpha = 0.92 * edge;
-                emission += transmittance * alpha * color;
-                transmittance *= 1.0 - alpha;
+                float3 source = CosmicBlackbodyChroma(temperature) * pow(saturate(profile), 3.0) * pow(g, 4.0) * turbulence;
+                // 中央の面を垂直に横切ると光学的厚さがおよそ 2.5（従来の薄い円盤の不透明度 0.92 に相当）。
+                // 近距離で粒子（VFX）が円盤を描く間は、その重み（_CosmicState.z）の分だけ薄めます。
+                float alpha = density * 2.5 / (thickness * 1.7725) * (1.0 - _CosmicState[CosmicBodyIndex()].z);
+                float stepOpacity = 1.0 - exp(-alpha * dt);
+                emission += transmittance * source * stepOpacity;
+                transmittance *= 1.0 - stepOpacity;
             }
         }
         if (mode == 1)

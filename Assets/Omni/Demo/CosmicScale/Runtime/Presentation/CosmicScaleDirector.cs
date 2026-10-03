@@ -162,7 +162,9 @@ namespace Omni.CosmicScale{
         public static void WriteGlobals(CosmicShotState state,double time,Vector4[] buffer){
             CosmicNoiseVolume.EnsureGlobal();
             for(int i=0;i<buffer.Length;i++){
-                buffer[i]=i<state.Fade.Length?new Vector4(state.Fade[i],state.Emission[i],0,0):Vector4.zero;
+                // z = 降着円盤を粒子で描く重み（粒子が使える段だけ。シェーダーはその分だけ光線追跡の円盤を薄める）。
+                float near=i<state.DiskNear.Length&&CosmicAccretionParticles.IsAvailable(i)?state.DiskNear[i]:0f;
+                buffer[i]=i<state.Fade.Length?new Vector4(state.Fade[i],state.Emission[i],near,0):Vector4.zero;
             }
             Shader.SetGlobalVectorArray(StateId,buffer);
             Shader.SetGlobalVector(TimeId,new Vector4((float)time,(float)(time/60.0),0,0));

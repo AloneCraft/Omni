@@ -254,6 +254,18 @@ CosmicMedium CosmicBakedNebula(float3 q, float t, float fp, uint shape)
         m.absorption = c.a * 20.0 / max(_CosmicP1.w, 1e-3);
         return m;
     }
+    if (shape == 8 || shape == 9)
+    {
+        // 宇宙の網: 焼いた壁と結節点に、細かいきらめき（銀河の集まり）を足します。きらめきは線ではなく等方的な塊にします
+        // （ノイズの稜線や、テクスチャから補間した Worley の壁は、等値線が指紋のような同心円の縞に見えたため）。
+        float frequency = _CosmicP2.x;
+        float blob = CosmicNoiseTex(q * frequency * 8.0 + _CosmicBody.z, fp * frequency * 8.0);
+        float sparkle = CosmicOctaveWeight(frequency * 8.0, fp) * smoothstep(0.35, 0.75, blob) * 1.5;
+        m.emission = _CosmicP0.rgb * c.r * 0.45 + _CosmicP1.rgb * c.g * 2.5 + _CosmicP1.rgb * sparkle * c.r;
+        float3 cmb = lerp(float3(0.15, 0.25, 0.9), float3(1.0, 0.55, 0.15), c.a);
+        m.emission += cmb * c.b * 0.9;
+        return m;
+    }
     if (shape == 7)
     {
         float host = exp(-dot(q, q) / 0.0006);
@@ -359,7 +371,10 @@ float4 CosmicShellShade(CosmicRay ray)
     if (_CosmicVolumeBaked > 0.5 && code >= 1 && code < 101 && (((((uint)(_CosmicGuidedMask + 0.5)) >> (uint)(code - 1)) & 1u) != 0u)) steps *= 2;
     float dt = length01 / steps;
     // 画素ごとに始点をずらして段差の縞を消します（インターリーブド勾配ノイズ）。
-    float jitter = frac(52.9829189 * frac(dot(ray.surface.xy * 4096.0, float2(0.06711056, 0.00583715))));
+    // 始点のずらしは画面の画素の座標から求めます（物体空間の面の位置から求めると隣の画素とほぼ同じ値になり、
+    // 等間隔の標本の殻と薄い壁の交わりが指紋のような同心円の縞として残ったため）。
+    float2 pixel = floor(ray.screenUV * _ScaledScreenParams.xy);
+    float jitter = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
     float3 color = 0;
     float transmittance = 1;
     float density = _CosmicP1.w;

@@ -4,6 +4,14 @@
     "vfxPackageVersion": "17.6.0",
     "assets": [
         {
+            "assetPath": "Assets/Omni/Demo/CosmicScale/VFX/CosmicAccretionDisk.vfx",
+            "assetName": "CosmicAccretionDisk",
+            "assetGuid": "0085e7e5f9d38824b97100970186f42e",
+            "dependencyHash": "bfd4dee828786f11ac47d3e2a9d458fc",
+            "generatedShaderHash": "b015d1b9356d3f6475996bce801a473b",
+            "generatedShaderCount": 4
+        },
+        {
             "assetPath": "Assets/Scenes/Oasis/VFX/VFXGraph/VFXG_Dune_Sand.vfx",
             "assetName": "VFXG_Dune_Sand",
             "assetGuid": "8f97f5ae56384a1458c3960edee93c90",

@@ -12,11 +12,14 @@ namespace Omni.CosmicScale{
     /// </summary>
     public static class CosmicVolumeAtlas{
         /// <summary>焼く形（CosmicVolumeBake.compute の _Shape と同じ番号）。</summary>
-        public enum Shape{Bipolar=0,Ring=1,Helix=2,Remnant=3,Blister=4,Pillars=5,Tarantula=6,RadioLobes=7,BarredSpiral=8,GiantLowSurface=9,BarredIrregular=10,DwarfIrregular=11}
+        public enum Shape{Bipolar=0,Ring=1,Helix=2,Remnant=3,Blister=4,Pillars=5,Tarantula=6,RadioLobes=7,BarredSpiral=8,GiantLowSurface=9,BarredIrregular=10,DwarfIrregular=11,CosmicWeb=12,Universe=13}
 
         public readonly struct Slab{
             public readonly string Id;public readonly Shape Shape;public readonly bool Galaxy;public readonly int Index;public readonly int Seed;
-            public Slab(string id,Shape shape,bool galaxy,int index,int seed){this.Id=id;this.Shape=shape;this.Galaxy=galaxy;this.Index=index;this.Seed=seed;}
+            /// <summary>形ごとの数値（宇宙の網: x = 網の細かさ、y = 形（0 球、1 壁）、z = 中心へ集まる流れ）。材質の _CosmicP2 と同じ値。</summary>
+            public readonly Vector4 Parameters;
+            public Slab(string id,Shape shape,bool galaxy,int index,int seed):this(id,shape,galaxy,index,seed,Vector4.zero){}
+            public Slab(string id,Shape shape,bool galaxy,int index,int seed,Vector4 parameters){this.Id=id;this.Shape=shape;this.Galaxy=galaxy;this.Index=index;this.Seed=seed;this.Parameters=parameters;}
             /// <summary>材質の _CosmicBody.w に入れる値（星雲 1..、銀河 101..、0 は焼いた形を使わない）。</summary>
             public int Code=>(this.Galaxy?101:1)+this.Index;
         }
@@ -30,12 +33,19 @@ namespace Omni.CosmicScale{
             new Slab("Eagle",Shape.Pillars,false,5,127),
             new Slab("Tarantula",Shape.Tarantula,false,6,137),
             new Slab("Alcyoneus",Shape.RadioLobes,false,7,167),
+            // 宇宙の網（大規模構造）: Worley の壁を正確に計算して密度として焼きます。シェーダーで低解像度のテクスチャから
+            // F1・F2 を補間して壁を作ると、補間の等値線が同心円の縞（モアレ）として見えたため。
+            new Slab("LocalSupercluster",Shape.CosmicWeb,false,8,173,new Vector4(3.5f,0,0,0)),
+            new Slab("Laniakea",Shape.CosmicWeb,false,9,179,new Vector4(4,0,1,0)),
+            new Slab("SloanWall",Shape.CosmicWeb,false,10,181,new Vector4(5,1,0,0)),
+            new Slab("HerculesWall",Shape.CosmicWeb,false,11,191,new Vector4(5,1,0,0)),
+            new Slab("ObservableUniverse",Shape.Universe,false,12,193,new Vector4(8,0,0,0)),
             new Slab("Barnard",Shape.DwarfIrregular,true,0,139),
             new Slab("LMC",Shape.BarredIrregular,true,1,149),
             new Slab(CosmicCatalog.AnchorId,Shape.BarredSpiral,true,2,151),
             new Slab("Malin1",Shape.GiantLowSurface,true,3,157),
         };
-        public const int NebulaSlabs=8,GalaxySlabs=4;
+        public const int NebulaSlabs=13,GalaxySlabs=4;
 
         private static readonly int NebulaId=Shader.PropertyToID("_CosmicNebulaAtlas");
         private static readonly int GalaxyId=Shader.PropertyToID("_CosmicGalaxyAtlas");
@@ -46,6 +56,7 @@ namespace Omni.CosmicScale{
         private static readonly int SeedId=Shader.PropertyToID("_Seed");
         private static readonly int OffsetId=Shader.PropertyToID("_SlabOffset");
         private static readonly int SizeId=Shader.PropertyToID("_SlabSize");
+        private static readonly int ParametersId=Shader.PropertyToID("_ShapeParameters");
         private static readonly int GuideId=Shader.PropertyToID("_Guide");
         private static readonly int GuideRotationId=Shader.PropertyToID("_GuideRotation");
         private static readonly int GuideEyeId=Shader.PropertyToID("_GuideEye");
@@ -120,6 +131,7 @@ namespace Omni.CosmicScale{
                 bake.SetTexture(kernel,TargetId,target);
                 bake.SetInt(ShapeId,(int)slab.Shape);
                 bake.SetFloat(SeedId,slab.Seed);
+                bake.SetVector(ParametersId,slab.Parameters);
                 bake.SetInt(OffsetId,slab.Index*sz);
                 bake.SetInts(SizeId,sx,sy,sz);
                 bake.Dispatch(kernel,(sx+3)/4,(sy+3)/4,(sz+3)/4);
