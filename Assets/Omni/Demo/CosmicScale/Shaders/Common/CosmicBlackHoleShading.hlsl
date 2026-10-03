@@ -129,7 +129,8 @@ float4 CosmicShellShade(CosmicRay ray)
         {
             // 相対論的ジェット（自転軸 ±y に沿った細い円錐、青白い）。
             float rho = length(xNext.xz);
-            float jet = exp(-pow(rho / (0.12 * abs(xNext.y) + 0.25), 2.0)) * exp(-abs(xNext.y) / (boundary * 0.6)) * smoothstep(1.5, 3.0, abs(xNext.y));
+            // 根元は影（半径 2.6 Rs）の外から立ち上げます（影に重なると、照らされた球の明暗のように見えたため）。
+            float jet = exp(-pow(rho / (0.12 * abs(xNext.y) + 0.25), 2.0)) * exp(-abs(xNext.y) / (boundary * 0.6)) * smoothstep(3.5, 6.0, abs(xNext.y));
             emission += transmittance * float3(0.55, 0.7, 1.0) * jet * _CosmicP1.z * dt * 0.08;
         }
         x = xNext; v = vNext;

@@ -97,7 +97,8 @@ float3 CosmicSurfaceColor(CosmicSurface s)
     float3 color = baseColor * intensity * limb;
     // 周縁で赤みを帯びる（彩層の縁）。
     color *= lerp(float3(1, 1, 1), float3(1.15, 0.72, 0.5), pow(1.0 - mu, 3.0) * 0.6);
-    color += float3(1.0, 0.9, 0.75) * flare * 2.5;
+    // フレアは表面の色のまま局所的に明るくします（白い丸い光点として足すと、照らされた球の鏡面反射のハイライトに見えたため）。
+    color += baseColor * flare * 0.9 * limb;
     return color * brightness;
 }
 
