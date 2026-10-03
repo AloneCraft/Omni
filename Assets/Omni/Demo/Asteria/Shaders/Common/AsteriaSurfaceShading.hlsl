@@ -69,6 +69,7 @@ struct AsteriaSurfaceColor
     float3 emission;     // 夜の灯り（主星の光と関係なく光る）
     float roughness;     // 照り返しの広がり
     float specular;      // 0 なら照り返しなし
+    float4 normal;       // xyz = 規則から求めた照明の法線（配置の座標）、w = その重み（0 ならメッシュの法線）
 };
 
 AsteriaSurfaceColor AsteriaBlendColor(AsteriaSurfaceColor a, AsteriaSurfaceColor b, float t)
@@ -78,6 +79,7 @@ AsteriaSurfaceColor AsteriaBlendColor(AsteriaSurfaceColor a, AsteriaSurfaceColor
     c.emission = lerp(a.emission, b.emission, t);
     c.roughness = lerp(a.roughness, b.roughness, t);
     c.specular = lerp(a.specular, b.specular, t);
+    c.normal = lerp(a.normal, b.normal, t);
     return c;
 }
 
@@ -121,6 +123,80 @@ AsteriaSurfaceColor AsteriaUrban(AsteriaSurfaceInfo s, float3 d, float footprint
     float population = 0.3 + 0.7 * smoothstep(0.35, 0.7, AsteriaFbm(d, 150.0, 2, AsteriaSeed() ^ 0x909u));
     float lit = arterial * 4.0 + street * 2.0 + lots * 0.35 * (1.0 - energy);
     c.emission = float3(1.0, 0.72, 0.38) * density * s.activity * population * lit;
+    return c;
+}
+
+// 段の壁として見える割合。斜面（傾き tan α、水平の向き h）は、垂直の壁と水平の踏み面を細かく繰り返す段を平均した形とみなし、
+// 壁と踏み面を視線へ投影した面積の比で分けます（壁の高さ : 踏み面の奥行き = tan α : 1）。水平な面は踏み面だけ、垂直な面は壁だけ。
+float AsteriaFacadeFraction(float3 normal, float3 up, float3 view)
+{
+    float vertical = dot(normal, up);
+    float3 horizontal = normal - up * vertical;
+    float slope = length(horizontal) / max(vertical, 1e-3);
+    float wall = saturate(dot(view, horizontal / max(length(horizontal), 1e-6))) * slope;
+    float tread = saturate(dot(view, up));
+    return wall / max(wall + tread, 1e-4);
+}
+
+// メガキャニオンの段丘（設計図 S07: 縁から 250 m ごとに段が下がり、段の上は奥行き 400 m の街、最後の段は谷底へつながる）。
+// 段の上は都市の地面（峡谷は稼働する名所なので区の稼働によらず灯る）と縁の遊歩道の灯り、段の壁は窓の並ぶ壁面、谷底は暗い舗装と
+// 中央の磁気浮上の軌道。建物・導管・橋は近景のメッシュ（AsteriaCanyon）が描きます。
+// 照明の法線は、メッシュではなく段の規則（AsteriaLayout.CanyonDepthBelowRim と同じ式）から求めます。メッシュの格子は峡谷に斜めなので、
+// 段の縁が格子の大きさののこぎり状の陰影になるためです。段の壁の幅は高さ源と同じ帯域制限（メッシュの間隔の _AsteriaCanyonBand.x 倍、
+// 間隔は画素の約 _AsteriaCanyonBand.y 倍）にして、メッシュの形と陰影をそろえます。表せないほど遠いと段の縁を結ぶ一様な斜面の法線になり、
+// 段は、壁の見える割合 F の帯（各段の奥行きのうち縁の側の F）として塗ります。
+AsteriaSurfaceColor AsteriaCanyonAppearance(AsteriaSurfaceInfo s, float3 d, float footprint)
+{
+    float run = _AsteriaCanyon.x;
+    float stepHeight = _AsteriaCanyon.y;
+    float steps = _AsteriaCanyon.z;
+    float riserWidth = _AsteriaCanyon.w;
+    float fromRim = _AsteriaLayout1.w - s.canyonDistance;
+    float terraced = 1.0 - smoothstep(steps * run - riserWidth, steps * run, fromRim);
+
+    // 段の断面の傾き（深さ / 縁からの距離）。riser は段の壁の幅（段の奥行きに対する割合）。
+    float spacing = _AsteriaCanyonBand.y * footprint;
+    float riser = clamp(_AsteriaCanyonBand.x * spacing / run, riserWidth / run, 1.0);
+    float x = fromRim / run;
+    float r = saturate(frac(x) / riser);
+    float rising = (x > 0.0 && x < steps && frac(x) < riser) ? ((1.0 - riser) * 6.0 * r * (1.0 - r) + riser) / riser : 0.0;
+    // 峡谷がメッシュの間隔に比べて細いと、高さ源と同じく浅くする
+    float visible = saturate(2.0 * _AsteriaLayout1.w / (6.0 * spacing));
+    float slope = stepHeight / run * rising * visible;
+    float3 normal = normalize(d - slope * s.canyonOutward);
+    float wallShare = AsteriaFacadeFraction(normal, d, s.view);
+    float facadeWeight = AsteriaLineCoverage(fromRim - 0.5 * wallShare * run, run, wallShare * run, footprint) * terraced;
+
+    s.activity = max(s.activity, 0.85);
+    AsteriaSurfaceColor top = AsteriaUrban(s, d, footprint, 1.4, float3(1.05, 1.0, 0.92));
+    // 段の外縁の遊歩道（幅 20 m、次の段の壁の手前 15 m）
+    float promenade = AsteriaLineCoverage(fromRim + 15.0, run, 20.0, footprint) * terraced;
+    top.albedo = lerp(top.albedo, float3(0.50, 0.48, 0.44), promenade);
+    top.emission += float3(1.0, 0.78, 0.45) * 3.0 * promenade;
+
+    // 谷底（暗い舗装と中央の軌道）
+    AsteriaSurfaceColor floorColor = (AsteriaSurfaceColor)0;
+    float track = AsteriaSingleLine(s.canyonDistance, 30.0, footprint);
+    floorColor.albedo = lerp(float3(0.10, 0.10, 0.11), float3(0.55, 0.56, 0.58), track);
+    floorColor.roughness = 0.6;
+    floorColor.emission = float3(1.0, 0.8, 0.5) * (0.2 + 3.0 * track);
+    AsteriaSurfaceColor ground = AsteriaBlendColor(floorColor, top, terraced);
+
+    // 段の壁（窓の帯は高さ 6 m ごとに 2.4 m、柱は 10 m ごとに 2 m。窓の区画ごとに 35% が灯る）
+    AsteriaSurfaceColor facade = (AsteriaSurfaceColor)0;
+    float rows = AsteriaLineCoverage(s.altitude, 6.0, 2.4, footprint);
+    float piers = AsteriaLineCoverage(s.canyonAlong, 10.0, 2.0, footprint);
+    float glass = rows * (1.0 - piers);
+    int2 window = int2(floor(s.canyonAlong / 10.0), floor(s.altitude / 6.0));
+    float lit = AsteriaUnit(AsteriaHash4((uint)window.x, (uint)window.y, 0xCA7u, AsteriaSeed())) < 0.35 ? 1.0 : 0.0;
+    lit = lerp(0.35, lit, AsteriaResolved(6.0, footprint));
+    facade.albedo = lerp(float3(0.22, 0.21, 0.20), float3(0.04, 0.05, 0.06), glass);
+    facade.roughness = lerp(0.8, 0.15, glass);
+    facade.specular = 0.4 * glass;
+    facade.emission = float3(1.0, 0.76, 0.42) * 3.0 * glass * lit;
+
+    AsteriaSurfaceColor c = AsteriaBlendColor(ground, facade, facadeWeight);
+    c.normal = float4(normal, 1.0);
     return c;
 }
 
@@ -175,9 +251,7 @@ AsteriaSurfaceColor AsteriaSurfaceAppearance(AsteriaSurfaceInfo s, float3 d, flo
             break;
         }
         case ASTERIA_ZONE_CANYON:
-            c.albedo = float3(0.07, 0.07, 0.08);
-            c.roughness = 0.8;
-            c.emission = float3(1.0, 0.8, 0.5) * 0.25;
+            c = AsteriaCanyonAppearance(s, d, footprint);
             break;
         case ASTERIA_ZONE_LAYERED:
             c = AsteriaUrban(s, d, footprint, 1.5, float3(1.30, 1.10, 0.90));

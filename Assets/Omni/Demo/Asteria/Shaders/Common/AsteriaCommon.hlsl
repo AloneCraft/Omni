@@ -13,6 +13,8 @@ float4 _AsteriaSunColor;
 float4 _AsteriaParams;
 // 惑星の半径（m）
 float _AsteriaPlanetRadius;
+// x = カメラの高さ（惑星の中心からの距離 − 半径、m。倍精度で求めた値）、yzw = 未使用
+float4 _AsteriaCameraAltitude;
 
 // 天体ごとの、カメラの位置 − 天体の中心（天体座標、m）。0 = 惑星、1.. = 衛星（寸法表の moons の順）。w = 1 なら有効
 #define ASTERIA_MAX_BODIES 3
@@ -28,6 +30,16 @@ float3 AsteriaPlanetPosition(float3 positionOS)
 float3 AsteriaBodyPosition(float3 positionOS, int body)
 {
     return _AsteriaCameraBodies[body].xyz + OmniRadialObjectToLogicalCameraRelative(positionOS);
+}
+
+// 画素の惑星の基準半径からの高さ（m）。relative は画素のカメラ相対の位置。
+// length(惑星座標) − 半径 を float で求めると 0.5 m 刻みになるので、カメラの高さ（倍精度）に、カメラからの高さの差
+// |E + r| − |E| = (2 E·r + r·r) / (|E + r| + |E|) を足します（近くでは r が小さく、差の誤差も小さい）。
+float AsteriaPlanetAltitude(float3 relative)
+{
+    float3 e = _AsteriaCameraPlanet.xyz;
+    float rise = (2.0 * dot(e, relative) + dot(relative, relative)) / max(length(e + relative) + length(e), 1.0);
+    return _AsteriaCameraAltitude.x + rise;
 }
 
 #endif

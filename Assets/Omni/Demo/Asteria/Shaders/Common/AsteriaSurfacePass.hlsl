@@ -70,27 +70,33 @@ void AsteriaSurfaceFragment(AsteriaSurfaceVaryings input, out half4 outputColor 
     float3 objectPosition = input.positionOS.xyz / input.positionOS.w;
     // 天体の番号（材質の値: 0 = 惑星、1.. = 衛星）。衛星は惑星の区域の判定をせず、衛星の見た目だけを求めます。
     int body = (int)round(_AsteriaBody.x);
-    float3 planet = AsteriaBodyPosition(objectPosition, body);
+    float3 relative = OmniRadialObjectToLogicalCameraRelative(objectPosition);
+    float3 planet = _AsteriaCameraBodies[body].xyz + relative;
     float3 up = normalize(planet);
     float footprint = max(length(ddx(planet)), length(ddy(planet)));
+    // 画素より大きく離れて見るときは、照明の法線を球の法線にします。台地の起伏は緩やかで遠景の陰影に効かず、
+    // LOD のパッチごとの法線の差と縁のスカートだけが升目のように浮くためです（画素が 100 m より細かくなるとメッシュの法線へ移る）。
+    float meshWeight = saturate(2.0 - footprint / 100.0);
+    float3 meshNormal = normalize(input.normalWS);
+    float3 viewWS = OmniRadialUsesLogicalTransform()
+        ? OmniRadialReconstructLogicalViewDirection(input.positionOS)
+        : GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(objectPosition));
     AsteriaSurfaceColor appearance;
     [branch] if (body == 0)
     {
         float3 layoutUp = AsteriaBodyToLayout(up);
         AsteriaSurfaceInfo info = AsteriaClassify(layoutUp, footprint);
+        info.altitude = AsteriaPlanetAltitude(relative);
+        info.view = AsteriaBodyToLayout(viewWS);
         appearance = AsteriaSurfaceAppearance(info, layoutUp, footprint);
     }
     else
     {
         appearance = AsteriaMoonAppearance(body, up, footprint);
     }
-    float3 viewWS = OmniRadialUsesLogicalTransform()
-        ? OmniRadialReconstructLogicalViewDirection(input.positionOS)
-        : GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(objectPosition));
-    // 画素より大きく離れて見るときは、照明の法線を球の法線にします。台地の起伏は緩やかで遠景の陰影に効かず、
-    // LOD のパッチごとの法線の差と縁のスカートだけが升目のように浮くためです（画素が 100 m より細かくなるとメッシュの法線へ移る）。
-    float meshWeight = saturate(2.0 - footprint / 100.0);
-    float3 normal = normalize(lerp(up, normalize(input.normalWS), meshWeight));
+    float3 normal = normalize(lerp(up, meshNormal, meshWeight));
+    // 規則から求めた法線（峡谷の段）。配置の座標と天体座標は X と Y の入れ替えなので、同じ関数で戻します。
+    normal = normalize(lerp(normal, AsteriaBodyToLayout(appearance.normal.xyz), appearance.normal.w));
     float3 color = AsteriaShadeSurface(appearance, normal, viewWS, up);
     outputColor = half4(color, 1);
 #elif defined(ASTERIA_PASS_DEPTH_NORMALS)

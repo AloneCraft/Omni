@@ -5,7 +5,7 @@ namespace Omni.Asteria{
     /// <summary>
     /// アステリアの地形の高さ（基準半径からのメートル、海面 = 0）。PlanetSurfaceLod へ渡し、描画と接地が同じ正本を使います。
     /// 陸と海は配置の規則（AsteriaLayout の L7 の格子の三角形補間）と同じ場から決め、岸はメッシュの間隔に応じた幅でなめらかにします（帯域制限）。
-    /// 赤道の環状都市帯・子午線・極の中枢・中央都市区は地面を均し（構造物は別のメッシュで描く）、メガキャニオンは台形に掘り下げます。
+    /// 赤道の環状都市帯・子午線・極の中枢・中央都市区は地面を均し（構造物は別のメッシュで描く）、メガキャニオンは段丘（寸法表の wallTerraceSpacing ごとの段）に掘り下げます。
     /// Asteria.unity の Planet（AsteriaPlanetSurface）が作ります。
     /// </summary>
     public sealed class AsteriaHeightSource:IBandLimitedSurfaceHeightSource{
@@ -21,7 +21,7 @@ namespace Omni.Asteria{
         public const double MinimumCoastBlend=500;
 
         private readonly AsteriaLayout layout;
-        private readonly double beltHeight,beltHalf,canyonDepth,canyonFloorHalf;
+        private readonly double beltHeight,beltHalf;
 
         /// <summary>寸法表と配置の規則から作ります（地表のシェーダーは同じ規則の格子をテクスチャで受け取ります）。</summary>
         public AsteriaHeightSource(AsteriaWorld world,AsteriaLayout layout){
@@ -29,9 +29,6 @@ namespace Omni.Asteria{
             this.layout=layout??throw new ArgumentNullException(nameof(layout));
             this.beltHeight=world.Node("megastructures","equatorialBelt","section").Number("plateauHeight");
             this.beltHalf=layout.BeltHalfAngle*layout.Radius;
-            AsteriaNode canyon=world.Node("landmarks","megaCanyon");
-            this.canyonDepth=canyon.Number("depth");
-            this.canyonFloorHalf=canyon.Number("floorWidth")/2;
         }
 
         /// <inheritdoc/>
@@ -82,13 +79,12 @@ namespace Omni.Asteria{
             double centralWeight=1-SmoothStep(AsteriaLayout.CentralCityRadius,AsteriaLayout.CentralCityRadius+20000,this.layout.Distance(x,y,z,this.layout.Spire));
             h=Lerp(h,CentralBase,centralWeight);
 
-            // メガキャニオン（台形の谷。幅に比べて間隔が粗いほど浅くする）
+            // メガキャニオン（段丘の谷。幅に比べて間隔が粗いほど浅くする）
             double d=this.layout.CanyonDistance(x,y,z);
             double half=this.layout.CanyonHalfWidth;
-            if(d<half+blend){
-                double wall=Math.Clamp((half-d)/(half-this.canyonFloorHalf),0,1);
+            if(d<half){
                 double visible=Math.Clamp(2*half/(6*Math.Max(spacingMeters,1)),0,1);
-                h-=this.canyonDepth*wall*visible;
+                h-=this.layout.CanyonDepthBelowRim(d,spacingMeters)*visible;
             }
             return h;
         }

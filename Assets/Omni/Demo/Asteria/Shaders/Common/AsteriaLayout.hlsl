@@ -39,8 +39,13 @@ float4 _AsteriaLayered;        // xyz、w = 半径(m)
 float4 _AsteriaArtificialSea;  // xyz、w = 半径(m)
 float4 _AsteriaCrystals[ASTERIA_MAX_FEATURES];
 float4 _AsteriaOceanRings[ASTERIA_MAX_FEATURES];
+// 峡谷の弧（xyz = 始点・終点の単位方向、A.w = 始点までの経路の長さ m、B.w = 未使用）
 float4 _AsteriaCanyonA[ASTERIA_MAX_FEATURES];
 float4 _AsteriaCanyonB[ASTERIA_MAX_FEATURES];
+// 峡谷の段丘（設計図 S07）: x = 段の奥行き(m)、y = 段の高さ(m)、z = 段の数、w = 段の壁の水平の幅(m)
+float4 _AsteriaCanyon;
+// x = 段の壁の幅の下限（メッシュの間隔の倍数、AsteriaLayout.CanyonRiserSpacings）、y = 地表 LOD のメッシュの間隔のおよその画素数、zw = 未使用
+float4 _AsteriaCanyonBand;
 
 uint AsteriaPcg(uint v)
 {
@@ -144,15 +149,33 @@ float AsteriaAngle(float3 a, float3 b)
     return acos(clamp(dot(a, b), -1.0, 1.0));
 }
 
-// 大円の弧（a→b）までの中心角。C# の AngleToArc と同じ。
-float AsteriaAngleToArc(float3 d, float3 a, float3 b)
+// 大円の弧（a→b）までの中心角。C# の AngleToArc と同じ。along は弧に沿った始点からの中心角（弧の外は端に寄せる）、
+// outward は d での、弧から離れる向き（地表の接線、単位）。
+float AsteriaAngleToArc(float3 d, float3 a, float3 b, out float along, out float3 outward)
 {
     float3 n = normalize(cross(a, b));
     float s = dot(d, n);
     float off = abs(asin(clamp(s, -1.0, 1.0)));
     float3 foot = normalize(d - s * n);
     bool inside = dot(cross(a, foot), n) >= 0 && dot(cross(foot, b), n) >= 0;
-    return inside ? off : min(AsteriaAngle(d, a), AsteriaAngle(d, b));
+    along = atan2(dot(cross(a, foot), n), dot(a, foot));
+    if (inside)
+    {
+        outward = normalize((s >= 0 ? 1.0 : -1.0) * (n - s * d) + 1e-9);
+        return off;
+    }
+    float toA = AsteriaAngle(d, a), toB = AsteriaAngle(d, b);
+    float3 end = toA < toB ? a : b;
+    along = toA < toB ? 0.0 : AsteriaAngle(a, b);
+    outward = normalize(-(end - dot(end, d) * d) + 1e-9);
+    return min(toA, toB);
+}
+
+float AsteriaAngleToArc(float3 d, float3 a, float3 b)
+{
+    float along;
+    float3 outward;
+    return AsteriaAngleToArc(d, a, b, along, outward);
 }
 
 // 海岸と結晶の格子の三角形補間（C# の AsteriaLayout.TriangleField と同じ式）。
@@ -208,6 +231,10 @@ struct AsteriaSurfaceInfo
     float meridianDistance;// m（子午線の半球でなければ大きな値）
     float spireDistance;   // m
     float canyonDistance;  // m
+    float canyonAlong;     // 峡谷の経路に沿った始点からの長さ m（最も近い弧で測る）
+    float altitude;        // 基準半径からの高さ m（カメラの近くで精密。AsteriaSurfacePass が書く）
+    float3 canyonOutward;  // 峡谷の中心線から離れる向き（配置の座標の地表の接線、単位）
+    float3 view;           // 画素からカメラへの単位方向（配置の座標。AsteriaSurfacePass が書く）
     float hubDistance;     // 北極からの距離 m
     uint face;
     float2 ab;
@@ -247,7 +274,15 @@ AsteriaSurfaceInfo AsteriaClassify(float3 d, float footprint)
     s.canyonDistance = 1e9;
     for (int a = 0; a < (int)_AsteriaLayoutCounts.z; a++)
     {
-        s.canyonDistance = min(s.canyonDistance, AsteriaAngleToArc(d, _AsteriaCanyonA[a].xyz, _AsteriaCanyonB[a].xyz) * radius);
+        float along;
+        float3 outward;
+        float arc = AsteriaAngleToArc(d, _AsteriaCanyonA[a].xyz, _AsteriaCanyonB[a].xyz, along, outward) * radius;
+        if (arc < s.canyonDistance)
+        {
+            s.canyonDistance = arc;
+            s.canyonAlong = _AsteriaCanyonA[a].w + along * radius;
+            s.canyonOutward = outward;
+        }
     }
     if (s.canyonDistance < _AsteriaLayout1.w) { s.zone = ASTERIA_ZONE_CANYON; }
     for (int r = 0; r < (int)_AsteriaLayoutCounts.y; r++)

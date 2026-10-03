@@ -125,6 +125,9 @@ namespace Omni.Asteria.Editor{
             /// <summary>Place が求めた基準の天体の半径（m）。</summary>
             public double Radius;
 
+            /// <summary>高度の下限（m、天体の半径より下）。峡谷の中（縁から 5 km 下）も撮れるようにします。</summary>
+            private const double MinimumAltitude=10000;
+
             /// <summary>名前[@天体]:緯度:経度:高度[:俯角[:方位[:視野角]]]</summary>
             public static Shot Parse(string spec){
                 string[] p=spec.Split(':');
@@ -135,7 +138,7 @@ namespace Omni.Asteria.Editor{
                 if(p.Length>4){s.Pitch=Number(p[4]);}
                 if(p.Length>5){s.Heading=Number(p[5]);}
                 if(p.Length>6){s.Fov=Number(p[6]);}
-                if(!(s.Altitude>0)||Math.Abs(s.Latitude)>90||!(s.Pitch>=-90&&s.Pitch<=90)){throw new ArgumentOutOfRangeException(nameof(spec),spec);}
+                if(!(s.Altitude>-MinimumAltitude)||Math.Abs(s.Latitude)>90||!(s.Pitch>=-90&&s.Pitch<=90)){throw new ArgumentOutOfRangeException(nameof(spec),spec);}
                 return s;
             }
         }

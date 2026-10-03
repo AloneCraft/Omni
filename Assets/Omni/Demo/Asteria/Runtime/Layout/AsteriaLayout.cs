@@ -181,7 +181,9 @@ namespace Omni.Asteria{
         private readonly double plazaRadius;
         private readonly Circle layered;
         private readonly Arc[] canyon;
-        private readonly double canyonHalfWidth;
+        private readonly double[] canyonStart;
+        private readonly double canyonHalfWidth,canyonFloorHalf,canyonStep,canyonRun;
+        private readonly int canyonSteps;
         private readonly Circle[] oceanRings;
         private readonly double oceanRingHalfWidth;
 
@@ -233,7 +235,17 @@ namespace Omni.Asteria{
             for(int i=0;i<this.canyon.Length;i++){
                 this.canyon[i]=new Arc(path[i].Number("latitudeDeg"),path[i].Number("longitudeDeg"),path[i+1].Number("latitudeDeg"),path[i+1].Number("longitudeDeg"));
             }
+            this.canyonStart=new double[this.canyon.Length];
+            for(int i=1;i<this.canyon.Length;i++){
+                Arc previous=this.canyon[i-1];
+                this.canyonStart[i]=this.canyonStart[i-1]+Angle(previous.Ax,previous.Ay,previous.Az,previous.Bx,previous.By,previous.Bz)*this.radius;
+            }
             this.canyonHalfWidth=mc.Number("width")/2;
+            this.canyonFloorHalf=mc.Number("floorWidth")/2;
+            this.canyonStep=mc.Number("wallTerraceSpacing");
+            this.canyonSteps=(int)Math.Round(mc.Number("depth")/this.canyonStep);
+            if(this.canyonSteps<1||!(this.canyonFloorHalf<this.canyonHalfWidth)){throw new FormatException("megaCanyon の depth・wallTerraceSpacing・floorWidth・width が段丘になりません。");}
+            this.canyonRun=(this.canyonHalfWidth-this.canyonFloorHalf)/this.canyonSteps;
             var rings=new List<Circle>();
             foreach(AsteriaNode r in lm.Children("oceanRings")){rings.Add(new Circle(r.Number("latitudeDeg"),r.Number("longitudeDeg"),r.Number("diameter")/2));}
             this.oceanRings=rings.ToArray();
@@ -265,6 +277,37 @@ namespace Omni.Asteria{
         public double PlazaRadius=>this.plazaRadius;
         /// <summary>メガキャニオンの半幅（m）。</summary>
         public double CanyonHalfWidth=>this.canyonHalfWidth;
+        /// <summary>メガキャニオンの谷底の半幅（m）。</summary>
+        public double CanyonFloorHalfWidth=>this.canyonFloorHalf;
+        /// <summary>峡谷の段の高さ（m、寸法表の wallTerraceSpacing）。</summary>
+        public double CanyonStep=>this.canyonStep;
+        /// <summary>峡谷の段の数（深さ ÷ 段の高さ）。</summary>
+        public int CanyonSteps=>this.canyonSteps;
+        /// <summary>峡谷の段の奥行き（m）。縁から谷底の縁までを段の数で割った値（設計図 S07 と同じ）。</summary>
+        public double CanyonRun=>this.canyonRun;
+        /// <summary>峡谷の段の壁の水平の幅（m、最も細かいメッシュのとき）。壁はほぼ垂直（250 m の段なら約 88°）。</summary>
+        public const double CanyonRiserWidth=8;
+        /// <summary>段の壁の水平の幅の下限（メッシュの間隔の倍数）。8 倍で格子の補間の誤差は約 3 m。</summary>
+        public const double CanyonRiserSpacings=8;
+
+        /// <summary>
+        /// 峡谷の中心線からの距離 distance（m）での、縁からの深さ（m、正）。設計図 S07 の断面と同じく、縁（距離 = 半幅）で最初の段の壁が下がり、
+        /// 段の上（踏み面）は段の奥行きごとに一定、最後の段は谷底へつながります。
+        /// 段の壁はメッシュの間隔 spacingMeters の CanyonRiserSpacings 倍まで水平に広げ（帯域制限）、間隔がそれより粗いと一様な斜面になります
+        /// （段の縁を結ぶ斜面と同じ深さ）。峡谷に斜めの格子で段の壁の曲がり（smoothstep）を線形に補間すると、高さの誤差は
+        /// 約 187 × (間隔 / 壁の幅)² m で、2 倍では段の縁がのこぎり状に折り返し、4 倍でも約 12 m（中景で数画素）の歯が残りました。
+        /// 表しきれない段は、地表のシェーダーが同じ規則の法線と、段の壁と踏み面の見える割合で塗ります。
+        /// </summary>
+        public double CanyonDepthBelowRim(double distance,double spacingMeters){
+            double x=(this.canyonHalfWidth-distance)/this.canyonRun;
+            if(!(x>0)){return 0;}
+            double riser=Math.Clamp(CanyonRiserSpacings*Math.Max(spacingMeters,0)/this.canyonRun,CanyonRiserWidth/this.canyonRun,1);
+            double k=Math.Floor(x);
+            double r=Math.Clamp((x-k)/riser,0,1);
+            double s=r*r*(3-2*r);
+            s+=(r-s)*riser;
+            return Math.Min(this.canyonSteps,k+s)*this.canyonStep;
+        }
         /// <summary>海上のリング施設の断面の半幅（m）。</summary>
         public double OceanRingHalfWidth=>this.oceanRingHalfWidth;
 
@@ -286,6 +329,34 @@ namespace Omni.Asteria{
         public Disc[] CrystalFields=>Array.ConvertAll(this.crystalFields,ToDisc);
         public Disc[] OceanRings=>Array.ConvertAll(this.oceanRings,ToDisc);
         public ArcEnds[] CanyonArcs=>Array.ConvertAll(this.canyon,a=>new ArcEnds(a.Ax,a.Ay,a.Az,a.Bx,a.By,a.Bz));
+        /// <summary>峡谷の弧ごとの、経路の始点から弧の始点までの長さ（m）。</summary>
+        public double[] CanyonArcStarts=>(double[])this.canyonStart.Clone();
+        /// <summary>峡谷の経路の全長（m）。</summary>
+        public double CanyonLength{
+            get{
+                Arc last=this.canyon[this.canyon.Length-1];
+                return this.canyonStart[this.canyon.Length-1]+Angle(last.Ax,last.Ay,last.Az,last.Bx,last.By,last.Bz)*this.radius;
+            }
+        }
+
+        /// <summary>
+        /// 峡谷の経路に沿った長さ along（m、0 〜 CanyonLength）の中心線上の点（配置の座標の単位方向）と、経路の進む向き（単位の接線）。
+        /// 弧の境では次の弧を使います。
+        /// </summary>
+        public void CanyonPoint(double along,out double x,out double y,out double z,out double tx,out double ty,out double tz){
+            int i=this.canyon.Length-1;
+            while(i>0&&along<this.canyonStart[i]){i--;}
+            Arc arc=this.canyon[i];
+            double theta=(along-this.canyonStart[i])/this.radius;
+            // 弧の面の中での回転（a から b へ）。n = a × b / |a × b|、b⊥ = n × a
+            Cross(arc.Ax,arc.Ay,arc.Az,arc.Bx,arc.By,arc.Bz,out double nx,out double ny,out double nz);
+            double nl=Math.Sqrt(nx*nx+ny*ny+nz*nz);
+            nx/=nl;ny/=nl;nz/=nl;
+            Cross(nx,ny,nz,arc.Ax,arc.Ay,arc.Az,out double px,out double py,out double pz);
+            double c=Math.Cos(theta),s=Math.Sin(theta);
+            x=arc.Ax*c+px*s;y=arc.Ay*c+py*s;z=arc.Az*c+pz*s;
+            tx=-arc.Ax*s+px*c;ty=-arc.Ay*s+py*c;tz=-arc.Az*s+pz*c;
+        }
         private static Disc ToDisc(Circle c)=>new Disc(c.X,c.Y,c.Z,c.Radius);
 
         /// <summary>メガキャニオンの中心線までの距離（m、配置の座標の単位方向）。</summary>

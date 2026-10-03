@@ -22,6 +22,7 @@ namespace Omni.Asteria{
         private static readonly int CoastGridId=Shader.PropertyToID("_AsteriaCoastGrid");
         private static readonly int DistrictsId=Shader.PropertyToID("_AsteriaDistricts");
         private static readonly int CameraBodiesId=Shader.PropertyToID("_AsteriaCameraBodies");
+        private static readonly int CameraAltitudeId=Shader.PropertyToID("_AsteriaCameraAltitude");
         /// <summary>天体の数の上限（0 = 惑星、1.. = 衛星。シェーダーの配列の大きさと同じ）。</summary>
         public const int MaxBodies=3;
 
@@ -173,14 +174,18 @@ namespace Omni.Asteria{
             var arcB=new Vector4[Max];
             for(int i=0;i<crystals.Length;i++){crystalArray[i]=Disc(crystals[i],crystals[i].Radius);}
             for(int i=0;i<rings.Length;i++){ringArray[i]=Disc(rings[i],rings[i].Radius);}
+            double[] arcStarts=this.layout.CanyonArcStarts;
             for(int i=0;i<arcs.Length;i++){
-                arcA[i]=new Vector4((float)arcs[i].Ax,(float)arcs[i].Ay,(float)arcs[i].Az,0);
+                arcA[i]=new Vector4((float)arcs[i].Ax,(float)arcs[i].Ay,(float)arcs[i].Az,(float)arcStarts[i]);
                 arcB[i]=new Vector4((float)arcs[i].Bx,(float)arcs[i].By,(float)arcs[i].Bz,0);
             }
             Shader.SetGlobalVectorArray("_AsteriaCrystals",crystalArray);
             Shader.SetGlobalVectorArray("_AsteriaOceanRings",ringArray);
             Shader.SetGlobalVectorArray("_AsteriaCanyonA",arcA);
             Shader.SetGlobalVectorArray("_AsteriaCanyonB",arcB);
+            Shader.SetGlobalVector("_AsteriaCanyon",new Vector4((float)this.layout.CanyonRun,(float)this.layout.CanyonStep,this.layout.CanyonSteps,(float)AsteriaLayout.CanyonRiserWidth));
+            // 段の壁の帯域制限（高さ源と同じ倍数）と、地表 LOD のメッシュの間隔のおよその画素数。シェーダーが規則の法線をメッシュの形に合わせるのに使います。
+            Shader.SetGlobalVector("_AsteriaCanyonBand",new Vector4((float)AsteriaLayout.CanyonRiserSpacings,(float)AsteriaPlanetSurface.Profile(Application.platform).TargetCellPixels,0,0));
         }
 
         /// <summary>
@@ -220,9 +225,16 @@ namespace Omni.Asteria{
         }
 
         private static Vector4 Relative(L.Position3 eye,Transform body){
+            return Relative(eye,body,out _);
+        }
+
+        /// <param name="distance">カメラと天体の中心の距離（m、倍精度）。求められなければ NaN。</param>
+        private static Vector4 Relative(L.Position3 eye,Transform body,out double distance){
             if(body!=null&&AsteriaMath.TryGetWorldPosition(body,out L.Position3 center)&&AsteriaMath.TryDifference(eye,center,out double x,out double y,out double z)){
+                distance=Math.Sqrt(x*x+y*y+z*z);
                 return new Vector4((float)x,(float)y,(float)z,1);
             }
+            distance=double.NaN;
             return Vector4.zero;
         }
 
@@ -231,12 +243,16 @@ namespace Omni.Asteria{
             this.Update();
             // カメラから各天体の中心への差（倍精度の Logical の差を float へ）。天体の近くでは小さな値になり、模様の位置が正確です。
             Array.Clear(this.cameraBodies,0,this.cameraBodies.Length);
+            double altitude=0;
             if(AsteriaMath.TryGetEye(camera,out L.Position3 eye)){
-                this.cameraBodies[0]=Relative(eye,this.m_Planet);
+                this.cameraBodies[0]=Relative(eye,this.m_Planet,out double distance);
+                if(double.IsFinite(distance)){altitude=distance-this.layout.Radius;}
                 for(int i=0;i<this.m_Moons.Length&&i+1<MaxBodies;i++){this.cameraBodies[i+1]=Relative(eye,this.m_Moons[i]);}
             }
             Shader.SetGlobalVector(CameraPlanetId,this.cameraBodies[0]);
             Shader.SetGlobalVectorArray(CameraBodiesId,this.cameraBodies);
+            // 地表の模様の高さ（AsteriaPlanetAltitude）の基準。倍精度の差から求めるので、地上でも mm の精度です。
+            Shader.SetGlobalVector(CameraAltitudeId,new Vector4((float)altitude,0,0,0));
         }
     }
 }
