@@ -26,6 +26,7 @@ Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限
 | Solar System デモ | [Plans/SolarSystemDesign.md](Plans/SolarSystemDesign.md) |
 | Cosmic Scale デモ（月から観測可能な宇宙まで） | [Plans/CosmicScaleDesign.md](Plans/CosmicScaleDesign.md) |
 | Cosmic Hierarchy（同じデモの2つ目の Scene、入れ子の階層） | [Plans/CosmicHierarchyDesign.md](Plans/CosmicHierarchyDesign.md) |
+| Asteria デモ（人工惑星、移民船の到着から地上まで。M0 の段階） | [Plans/AsteriaDesign.md](Plans/AsteriaDesign.md) |
 | Saturn デモ | [Plans/SaturnDemoDesign.md](Plans/SaturnDemoDesign.md) |
 | 描画旧資産の移行・削除Gate | [Plans/RenderingRegressionMigration.md](Plans/RenderingRegressionMigration.md) |
 | 論理数値の式入力 | [論理数値の式入力と共通Math.md](%E8%AB%96%E7%90%86%E6%95%B0%E5%80%A4%E3%81%AE%E5%BC%8F%E5%85%A5%E5%8A%9B%E3%81%A8%E5%85%B1%E9%80%9AMath.md) |

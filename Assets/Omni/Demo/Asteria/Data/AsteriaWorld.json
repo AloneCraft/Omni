@@ -1,0 +1,178 @@
+{
+  "schema": "omni.asteria.world/1",
+  "description": "Asteria デモの寸法表。Unity の生成器・Blender の設計図・テストが読む唯一の正本。単位は SI（m、kg、s）、角度は度。",
+  "provenanceKinds": {
+    "art": "ユーザーの設定画に書かれた値",
+    "computed": "他の値から物理法則で計算した値（テストが一致を検査する）",
+    "estimated": "資料に無いため物理的にもっともらしく仮定した値",
+    "sf": "SF の設定として決めた値（QG0 で確定する）"
+  },
+  "seed": 20261003,
+  "constants": {
+    "gravitationalConstant": 6.6743e-11,
+    "astronomicalUnit": 1.495978707e11,
+    "solarMass": 1.98847e30,
+    "solarRadius": 6.957e8,
+    "solarLuminosity": 3.828e26,
+    "earthMass": 5.9722e24,
+    "lunarMass": 7.342e22,
+    "stefanBoltzmann": 5.670374419e-8,
+    "day": 86400
+  },
+  "star": {
+    "name": "Asteria Primary",
+    "spectralType": "K2V",
+    "provenance": "estimated",
+    "massSolar": 0.78,
+    "radiusSolar": 0.75,
+    "luminositySolar": 0.32,
+    "effectiveTemperatureK": { "value": 5013, "provenance": "computed", "from": "luminosity, radius" }
+  },
+  "planet": {
+    "name": "Asteria",
+    "radius": { "value": 6500000, "provenance": "art" },
+    "massEarth": { "value": 0.88, "provenance": "art" },
+    "surfaceGravityStandard": { "value": 0.847, "provenance": "computed", "artValue": 0.85 },
+    "rotationPeriod": { "value": 86400, "provenance": "art" },
+    "axialTiltDeg": { "value": 12, "provenance": "estimated" },
+    "surfacePressureBar": { "value": 1.1, "range": [1.05, 1.15], "provenance": "art" },
+    "atmosphere": {
+      "composition": "N2, O2, CO2, H2O",
+      "provenance": "art",
+      "rayleighScaleHeight": { "value": 9958, "provenance": "computed", "from": "288 K, 0.0289644 kg/mol, surface gravity" },
+      "topAltitude": { "value": 100000, "provenance": "estimated" }
+    },
+    "orbit": {
+      "semiMajorAxisAU": { "value": 0.5657, "provenance": "computed", "from": "Earth-equivalent insolation = sqrt(luminosity)" },
+      "eccentricity": { "value": 0.02, "provenance": "estimated" },
+      "periodDays": { "value": 175.96, "provenance": "computed" }
+    },
+    "clouds": {
+      "provenance": "estimated",
+      "cumulusAltitude": 2500,
+      "cirrusAltitude": 9000,
+      "coverage": 0.35
+    }
+  },
+  "moons": [
+    {
+      "id": "serena",
+      "name": "Serena",
+      "nameJa": "セレナ",
+      "radius": { "value": 520000, "provenance": "art" },
+      "periodDays": { "value": 9.2, "provenance": "art" },
+      "semiMajorAxis": { "value": 177727806, "provenance": "computed", "from": "Kepler with planet GM; art value 420000 km was inconsistent", "artValue": 420000000 },
+      "densityAssumed": { "value": 1800, "provenance": "estimated", "note": "水氷・岩石・シリカ" },
+      "mass": { "value": 1.0602e21, "provenance": "computed", "artLunarMasses": 0.07 },
+      "inclinationDeg": { "value": 2.0, "provenance": "estimated" },
+      "ascendingNodeDeg": { "value": 0.0, "provenance": "sf" },
+      "phaseAtEpochDeg": { "value": 0.0, "provenance": "sf", "note": "M4 で航路に合わせて決める" },
+      "artSurfaceTemperatureC": -170,
+      "equilibriumTemperatureC": { "value": -87, "provenance": "computed", "from": "Bond albedo 0.8 at planet distance" },
+      "composition": "水氷・岩石・シリカ",
+      "features": ["polar ice", "ice rifts", "few craters", "thin exosphere (H2O, Na)"]
+    },
+    {
+      "id": "noctis",
+      "name": "Noctis",
+      "nameJa": "ノクティス",
+      "radius": { "value": 320000, "provenance": "art" },
+      "periodDays": { "value": 16.8, "provenance": "art" },
+      "semiMajorAxis": { "value": 265523532, "provenance": "computed", "from": "Kepler with planet GM; art value 780000 km was inconsistent and outside stable orbits (0.89 Hill radius)", "artValue": 780000000 },
+      "densityAssumed": { "value": 3000, "provenance": "estimated", "note": "岩石・金属・炭素質物質" },
+      "mass": { "value": 4.1177e20, "provenance": "computed", "artLunarMasses": 0.02 },
+      "inclinationDeg": { "value": 5.0, "provenance": "estimated" },
+      "ascendingNodeDeg": { "value": 70.0, "provenance": "sf" },
+      "phaseAtEpochDeg": { "value": 140.0, "provenance": "sf", "note": "M4 で航路に合わせて決める" },
+      "artSurfaceTemperatureC": -200,
+      "equilibriumTemperatureC": { "value": 1, "provenance": "computed", "from": "Bond albedo 0.06 at planet distance" },
+      "composition": "岩石・金属・炭素質物質",
+      "features": ["old impact basins", "craters", "mining scars", "dark high-contrast terrain"]
+    }
+  ],
+  "rings": {
+    "provenance": "sf",
+    "note": "軌道リングは同期軌道（約40,480 km）より内側なので自然には支えられない。動的に支持された人工構造（SF）として扱う。",
+    "items": [
+      { "id": "A", "radius": 10400000, "inclinationDeg": 0, "ascendingNodeDeg": 0, "width": 24000, "thickness": 2000,
+        "gaps": [ { "startDeg": 37, "lengthDeg": 9 }, { "startDeg": 211, "lengthDeg": 4 } ],
+        "orbitalCities": [ { "atDeg": 0, "length": 80000 }, { "atDeg": 90, "length": 60000 }, { "atDeg": 180, "length": 80000 }, { "atDeg": 270, "length": 60000 } ] },
+      { "id": "B", "radius": 12350000, "inclinationDeg": 28, "ascendingNodeDeg": 40, "width": 16000, "thickness": 1600,
+        "gaps": [ { "startDeg": 120, "lengthDeg": 22 }, { "startDeg": 300, "lengthDeg": 6 } ], "orbitalCities": [] },
+      { "id": "C", "radius": 14950000, "inclinationDeg": 63, "ascendingNodeDeg": 155, "width": 12000, "thickness": 1200,
+        "gaps": [ { "startDeg": 10, "lengthDeg": 48 }, { "startDeg": 95, "lengthDeg": 30 }, { "startDeg": 230, "lengthDeg": 35 } ], "orbitalCities": [] }
+    ]
+  },
+  "swarm": {
+    "provenance": "sf",
+    "collectorFlatToFlat": { "min": 10000, "max": 100000, "distribution": "log-uniform" },
+    "collectorThickness": 300,
+    "count": 4000,
+    "bands": [
+      { "innerAU": 0.22, "outerAU": 0.30, "inclinationDeg": 0, "ascendingNodeDeg": 0 },
+      { "innerAU": 0.26, "outerAU": 0.34, "inclinationDeg": 35, "ascendingNodeDeg": 60 },
+      { "innerAU": 0.30, "outerAU": 0.38, "inclinationDeg": -50, "ascendingNodeDeg": 150 }
+    ],
+    "brokenFraction": 0.7,
+    "debrisField": { "innerAU": 0.6, "outerAU": 1.2, "count": 1500, "sizeMin": 1000, "sizeMax": 20000 },
+    "relay": {
+      "note": "主星とアステリアの L1 付近の送電中継。惑星の北極の中枢へ細いビームを送り続けている。",
+      "distanceFromPlanet": { "value": 881308000, "provenance": "computed", "from": "Hill radius (approximate L1 distance)" },
+      "arraySize": 40000,
+      "beamTarget": "polarHub"
+    }
+  },
+  "megastructures": {
+    "provenance": "sf",
+    "meridian": { "longitudeDeg": 0, "fromLatitudeDeg": 90, "toLatitudeDeg": -90, "width": 120000, "height": 6000 },
+    "equatorialBelt": { "width": 300000, "structureHeightMax": 1500 },
+    "polarHub": { "latitudeDeg": 90, "diameter": 800000, "ringRadii": [60000, 140000, 260000, 400000], "height": 4000 },
+    "southPolarNode": { "latitudeDeg": -90, "diameter": 300000, "height": 2500 }
+  },
+  "landmarks": {
+    "provenance": "sf",
+    "centralSpire": { "latitudeDeg": 0, "longitudeDeg": 0, "mainHeight": 12000, "mainBaseWidth": 2400, "secondaryHeights": [6000, 4500, 3800, 3200], "plazaRingRadii": [5000, 10000, 18000, 30000] },
+    "megaCanyon": { "path": [ { "latitudeDeg": 0.15, "longitudeDeg": 0.70 }, { "latitudeDeg": 1.4, "longitudeDeg": 3.1 }, { "latitudeDeg": 2.8, "longitudeDeg": 5.7 } ],
+      "width": 20000, "depth": 5000, "wallTerraceSpacing": 250 },
+    "heroTower": { "latitudeDeg": 0.259, "longitudeDeg": 0.700, "height": 3200, "footprint": [600, 400], "walkwayAltitudes": [900, 1600],
+      "banner": { "text": "ASTERIA / CONTINUING THE CYCLE", "width": 80, "height": 320 } },
+    "grandAvenue": { "from": { "latitudeDeg": 0.0, "longitudeDeg": 0.27 }, "to": { "latitudeDeg": 0.24, "longitudeDeg": 0.67 }, "width": 120,
+      "flankingHeights": [300, 800], "statueHeight": 40, "banner": { "text": "KNOWLEDGE PRESERVES CIVILIZATION", "width": 60, "height": 240 } },
+    "layeredCity": { "latitudeDeg": -0.35, "longitudeDeg": 0.95, "radius": 30000, "plateLevels": [0, 250, 500], "pylonSpacing": 400 },
+    "artificialSea": { "latitudeDeg": 12, "longitudeDeg": -28, "radius": 900000, "seaLevel": 0 },
+    "oceanRings": [ { "latitudeDeg": 10.5, "longitudeDeg": -24, "diameter": 50000 }, { "latitudeDeg": 14, "longitudeDeg": -31, "diameter": 50000 }, { "latitudeDeg": 8.5, "longitudeDeg": -33, "diameter": 36000 } ],
+    "crystalFields": [ { "latitudeDeg": -18, "longitudeDeg": 22, "radius": 450000 }, { "latitudeDeg": 25, "longitudeDeg": 60, "radius": 300000 } ],
+    "maglev": { "deckAltitude": 60, "trackWidth": 30 }
+  },
+  "city": {
+    "provenance": "sf",
+    "grid": { "faceEdge": { "value": 10210176, "provenance": "computed", "from": "radius * pi / 2 (tangent-adjusted cube face)" },
+      "levels": { "district": 8, "block": 11, "lot": 14, "part": 17 } },
+    "buildingHeights": {
+      "centralCity": { "median": 350, "max": 3000 },
+      "equatorialBelt": { "median": 220, "max": 1500 },
+      "generalCity": { "median": 80, "max": 600 }
+    },
+    "continentPlateauHeight": { "min": 200, "max": 2000 }
+  },
+  "colonyShip": {
+    "provenance": "sf",
+    "name": "（未定）",
+    "length": 2200,
+    "shieldDiameter": 640,
+    "habitatStack": { "length": 1200, "diameter": 360 },
+    "engineSection": { "length": 500 },
+    "radiatorSpan": 900,
+    "note": "1 g 級の連続加速・減速を前提に、推力軸に沿って居住区を積み重ねる（回転リングは持たない）。"
+  },
+  "scaleReferences": { "human": 1.8, "maintenanceAndroid": 2.1 },
+  "story": {
+    "provenance": "sf",
+    "shipElapsedYears": 49,
+    "outsideElapsedYears": 2540000,
+    "distanceFromEarthLightYears": { "value": 2530000, "provenance": "sf", "note": "世界観資料の「253万光年」（アンドロメダ銀河）" },
+    "civilizationEndedYearsBeforeArrival": { "value": 2500000, "provenance": "art", "note": "設定画の「250万年」は、文明が途絶えて無人のまま動き続けた年数と読む" },
+    "observedLightAgeAtArrivalYears": { "value": 5070000, "provenance": "computed", "from": "light travel time + outside elapsed time; Earth saw the civilization still alive" },
+    "groundLocalSolarTime": "16:30"
+  }
+}
