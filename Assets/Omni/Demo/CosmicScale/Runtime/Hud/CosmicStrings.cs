@@ -1,0 +1,100 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace Omni.CosmicScale{
+    public enum CosmicLanguage{English,Japanese}
+
+    /// <summary>
+    /// CosmicScale の HUD の文言表（日英）。HUD が画面に出す文字列はこの表と <see cref="CosmicCatalog"/> の名前・説明だけです。
+    /// 2026-10-02 のユーザー判断: 既定は OS の言語、Windows は OS の日本語フォント、Web（WebGPU）版は英語のみ（Unity の Web プレイヤーは
+    /// OS のフォントを読めず、フォントを同梱しないため）。英語の文字列は ASCII だけにします（組込みフォントで欠ける記号を出さない。テストで検査）。
+    /// </summary>
+    public static class CosmicStrings{
+        public const string LanguageArgument="cosmic-lang=";
+        private static readonly Dictionary<string,(string en,string ja)> Table=new Dictionary<string,(string,string)>{
+            ["app.brand"]=("O M N I   /   C O S M I C   S C A L E","O M N I   /   C O S M I C   S C A L E"),
+            ["app.title"]=("From the Moon to the Observable Universe","月から観測可能な宇宙まで"),
+            ["app.subtitle"]=("One continuous camera move through a single Omni Logical space","ひとつの Omni Logical 空間を、カメラが途切れずに後退します"),
+            ["caption.row"]=("Sizes are real. Objects are lined up side by side for comparison.","大きさは実寸。比較のために横に並べています。"),
+            ["caption.map"]=("From here on, structures are shown at their real positions around the Milky Way.","ここからは天の川銀河を中心に、実際の位置で表示しています。"),
+            ["caption.approximate"]=("Shapes are procedural approximations.","形は手続き生成による概略です。"),
+            ["caption.uncertain"]=("Size estimate is uncertain.","大きさの推定には幅があります。"),
+            ["caption.horizon"]=("Size = event horizon diameter.","大きさ＝事象の地平面の直径。"),
+            ["label.ratio"]=("x{0} previous","前の{0}倍"),
+            ["label.here"]=("You are here","あなたはここ"),
+            ["ruler.title"]=("Camera distance","カメラの距離"),
+            ["hint.keys"]=("Space pause   <- -> previous/next   Wheel scrub   Home restart   L language   H hide UI   F3 tech","Space 一時停止   ← → 前/次   ホイール 前後   Home 最初から   L 言語   H UI非表示   F3 技術情報"),
+            ["hint.keys.web"]=("Space pause   <- -> previous/next   Wheel scrub   Home restart   H hide UI   F3 tech","Space pause   <- -> previous/next   Wheel scrub   Home restart   H hide UI   F3 tech"),
+            ["state.paused"]=("Paused","一時停止"),
+            ["tech.title"]=("Omni technical overlay","Omni 技術情報"),
+            ["tech.distance"]=("Camera distance to subject: {0} m","主役までのカメラ距離: {0} m"),
+            ["tech.origin"]=("Camera distance from Logical origin: {0} m","Logical 原点からのカメラ距離: {0} m"),
+            ["tech.float"]=("float32 position error at this distance: about {0} m","この距離の float32 の位置誤差: 約 {0} m"),
+            ["tech.logical"]=("Logical resolution: 2^-32 m (0.23 nm), range +-3.96e28 m","Logical の分解能: 2^-32 m (0.23 nm)、範囲 +-3.96e28 m"),
+            ["tech.radial"]=("Radial depth: logarithmic, one camera from cm to the edge of the universe","Radial 深度: 対数。1台のカメラで cm から宇宙の果てまで"),
+            ["tech.brg"]=("Renderer backend: {0}","描画経路: {0}"),
+            ["unit.km"]=("{0} km","{0} km"),
+            ["unit.sun"]=("{0} x the Sun","太陽の{0}倍"),
+            ["unit.au"]=("{0} AU","{0} 天文単位"),
+            ["unit.ly"]=("{0} light-years","{0} 光年"),
+            ["unit.mly"]=("{0} million light-years","{0} 万光年"),
+            ["unit.gly"]=("{0} billion light-years","{0} 億光年"),
+        };
+        public static CosmicLanguage Language{get;set;}=CosmicLanguage.English;
+        public static IReadOnlyCollection<string> Ids=>Table.Keys;
+        public static bool Contains(string id)=>Table.ContainsKey(id);
+        public static string English(string id)=>Lookup(id).en;
+        public static string Japanese(string id)=>Lookup(id).ja;
+        public static string Get(string id){(string en,string ja)=Lookup(id);return Language==CosmicLanguage.Japanese?ja:en;}
+        public static string Format(string id,params object[] arguments)=>string.Format(CultureInfo.InvariantCulture,Get(id),arguments);
+        private static (string en,string ja) Lookup(string id){
+            if(!Table.TryGetValue(id,out var entry)){throw new ArgumentException("文言表にない ID です: "+id);}
+            return entry;
+        }
+        public static string Name(CosmicEntry entry)=>Language==CosmicLanguage.Japanese?entry.NameJa:entry.NameEn;
+        public static string Fact(CosmicEntry entry)=>Language==CosmicLanguage.Japanese?entry.FactJa:entry.FactEn;
+        public static string Name(CosmicMapMarker marker)=>Language==CosmicLanguage.Japanese?marker.NameJa:marker.NameEn;
+
+        /// <summary>起動時の言語。引数が ja/en ならそれ、無ければ OS の言語が日本語のとき日本語。日本語を表示できない環境（Web、フォント無し）は英語。</summary>
+        public static CosmicLanguage Resolve(string argument,bool systemIsJapanese,bool japaneseAvailable){
+            if(!japaneseAvailable){return CosmicLanguage.English;}
+            if(string.Equals(argument,"ja",StringComparison.OrdinalIgnoreCase)){return CosmicLanguage.Japanese;}
+            if(string.Equals(argument,"en",StringComparison.OrdinalIgnoreCase)){return CosmicLanguage.English;}
+            return systemIsJapanese?CosmicLanguage.Japanese:CosmicLanguage.English;
+        }
+
+        /// <summary>
+        /// 直径の表示。惑星は km、恒星・ブラックホールは太陽の何倍、太陽系より大きく1光年未満は天文単位、それより大きいものは光年。
+        /// 日本語の大きな数は万・億で区切ります（10万光年、930億光年）。
+        /// </summary>
+        public static string Size(double meters){
+            const double km=1000,sun=1391400000,au=149597870700;
+            double ly=CosmicCatalog.LightYearMeters;
+            if(meters<2e9){return Format("unit.km",Group(meters/km));}
+            if(meters<1e13){return Format("unit.sun",Significant(meters/sun));}
+            if(meters<0.05*ly){return Format("unit.au",Significant(meters/au));}
+            double years=meters/ly;
+            if(Language==CosmicLanguage.Japanese){
+                if(years>=1e8){return Format("unit.gly",Significant(years/1e8));}
+                if(years>=1e4){return Format("unit.mly",Significant(years/1e4));}
+                return Format("unit.ly",Significant(years));
+            }
+            if(years>=1e9){return Format("unit.gly",Significant(years/1e9));}
+            if(years>=1e6){return Format("unit.mly",Significant(years/1e6));}
+            return Format("unit.ly",Significant(years));
+        }
+
+        /// <summary>前の段に対する直径の比。</summary>
+        public static string Ratio(double ratio)=>Format("label.ratio",ratio.ToString(ratio<10?"0.0":"0",CultureInfo.InvariantCulture));
+
+        /// <summary>3 桁の有効数字（整数部が大きければ桁区切り）。</summary>
+        public static string Significant(double value){
+            if(value>=1000){return Group(value);}
+            if(value>=100){return value.ToString("0",CultureInfo.InvariantCulture);}
+            if(value>=10){return value.ToString("0.#",CultureInfo.InvariantCulture);}
+            return value.ToString("0.##",CultureInfo.InvariantCulture);
+        }
+        public static string Group(double value)=>Math.Round(value).ToString("#,0",CultureInfo.InvariantCulture);
+    }
+}

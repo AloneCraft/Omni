@@ -1,0 +1,368 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Unity.Collections;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEditor.TestTools.TestRunner.Api;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Omni.CosmicScale.Editor{
+    /// <summary>
+    /// CosmicScale 専用のファイル要求ブリッジ。Temp/CosmicScale/request.txt を読み、response.txt へ結果を書きます（Tools/Invoke-CosmicScale.ps1）。
+    /// 他のデモのブリッジとは別のファイルを使い、要求を奪い合いません。Scene を開く・Play に入る操作は未保存の Scene があれば拒否します。
+    /// コマンド: build | status | open | play | stop | test | seek:&lt;u&gt; | pause | resume | shots | shot:&lt;u&gt; | grab:&lt;名前&gt; | timing:&lt;u&gt;:&lt;フレーム数&gt; | gameview-rect
+    /// </summary>
+    [InitializeOnLoad]
+    public static class CosmicScaleAutomation{
+        private const string Request="Temp/CosmicScale/request.txt";
+        private const string Response="Temp/CosmicScale/response.txt";
+        public const string LogFolder="Logs/CosmicScale";
+        public const int CaptureWidth=1920,CaptureHeight=1080;
+        private static double s_Next;
+        private static Job s_Job;
+        private static readonly string[] RelatedTests={
+            "Omni.Editor.Tests.OmniProductSceneLayoutTests",
+        };
+
+        static CosmicScaleAutomation(){EditorApplication.update+=Poll;}
+
+        private sealed class Job{
+            public Queue<Step> Steps=new Queue<Step>();
+            public StringBuilder Report=new StringBuilder();
+            public int WaitUntilFrame=-1;
+            public string Folder;
+            public int Passed,Failed;
+        }
+        private sealed class Step{
+            public Action Setup;
+            public Func<string> Capture;
+            public int Frames=6;
+        }
+
+        private static void Poll(){
+            if(s_Job!=null){PollJob();return;}
+            if(EditorApplication.timeSinceStartup<s_Next||EditorApplication.isCompiling||EditorApplication.isUpdating){return;}
+            s_Next=EditorApplication.timeSinceStartup+0.3;
+            if(!File.Exists(Request)){return;}
+            string text=File.ReadAllText(Request).Trim();File.Delete(Request);
+            try{
+                if(text=="test"){RunTests();return;}
+                if(text=="shots"){BeginShots(ShotPositions());return;}
+                if(text.StartsWith("shot:",StringComparison.Ordinal)){BeginShots(new[]{Number(text.Substring(5))});return;}
+                if(text.StartsWith("grab:",StringComparison.Ordinal)){BeginGrab(text.Substring(5));return;}
+                if(text.StartsWith("screen:",StringComparison.Ordinal)){BeginScreen(text.Substring(7));return;}
+                if(text.StartsWith("timing:",StringComparison.Ordinal)){string[] p=text.Split(':');BeginTiming(Number(p[1]),int.Parse(p[2],CultureInfo.InvariantCulture));return;}
+                Write("OK\n"+Execute(text));
+            }catch(Exception e){
+                Write("ERROR\n"+e);Debug.LogException(e);
+            }
+        }
+
+        private static void Write(string body){Directory.CreateDirectory(Path.GetDirectoryName(Response));File.WriteAllText(Response,body);}
+        private static double Number(string text)=>double.Parse(text,CultureInfo.InvariantCulture);
+
+        /// <summary>受入ショットの再生位置: 各段の主役（整数）と、次の段が画面に入ってくる途中（+0.55）。</summary>
+        public static double[] ShotPositions(){
+            var list=new List<double>();
+            for(int i=0;i<CosmicCatalog.Count;i++){list.Add(i);if(i+1<CosmicCatalog.Count){list.Add(i+0.55);}}
+            return list.ToArray();
+        }
+
+        internal static string Execute(string text){
+            if(text=="build"){return CosmicScaleSceneBuilder.Build();}
+            if(text=="status"){return Status();}
+            if(text=="open"){OpenSceneSingle();return "opened "+CosmicScaleSceneBuilder.ScenePath;}
+            if(text=="play"){OpenSceneSingle();EditorApplication.isPlaying=true;return "entering play";}
+            if(text=="stop"){EditorApplication.isPlaying=false;return "exiting play";}
+            if(text=="gameview-rect"){return GameViewRect();}
+            if(text=="gameview-float"){return FloatGameView();}
+            CosmicScaleDirector director=PlayingDirector();
+            if(text.StartsWith("seek:",StringComparison.Ordinal)){director.Seek(Number(text.Substring(5)));return Status();}
+            if(text=="pause"){director.Playing=false;return Status();}
+            if(text=="resume"){director.Playing=true;return Status();}
+            throw new ArgumentException("未知のコマンド: "+text);
+        }
+
+        private static CosmicScaleDirector PlayingDirector(){
+            if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
+            CosmicScaleDirector director=UnityEngine.Object.FindAnyObjectByType<CosmicScaleDirector>();
+            if(director==null||!director.Started){throw new InvalidOperationException("CosmicScale Director が開始していません。");}
+            return director;
+        }
+
+        private static void OpenSceneSingle(){
+            if(EditorApplication.isPlaying){throw new InvalidOperationException("既に Play 中です。");}
+            Scene active=SceneManager.GetActiveScene();
+            if(active.path==CosmicScaleSceneBuilder.ScenePath&&SceneManager.sceneCount==1){return;}
+            var dirty=new List<string>();
+            for(int i=0;i<SceneManager.sceneCount;i++){Scene scene=SceneManager.GetSceneAt(i);if(scene.isDirty){dirty.Add(string.IsNullOrEmpty(scene.path)?"(untitled)":scene.path);}}
+            if(dirty.Count>0){throw new InvalidOperationException("未保存の Scene があるため CosmicScale を開きません: "+string.Join(", ",dirty));}
+            EditorSceneManager.OpenScene(CosmicScaleSceneBuilder.ScenePath,OpenSceneMode.Single);
+        }
+
+        private static string Status(){
+            var text=new StringBuilder();
+            text.Append("PlayMode="+EditorApplication.isPlaying+"\nActiveScene="+SceneManager.GetActiveScene().path);
+            CosmicScaleDirector director=EditorApplication.isPlaying?UnityEngine.Object.FindAnyObjectByType<CosmicScaleDirector>():null;
+            if(director==null||!director.Started){return text.ToString();}
+            CosmicShotState state=director.State;
+            text.Append(FormattableString.Invariant($"\nU={state.U:0.####} focus={CosmicCatalog.All[Math.Clamp(state.Focus,0,CosmicCatalog.Count-1)].Id} playing={director.Playing}"));
+            text.Append("\nCameraLogical="+state.CameraPosition.X+" "+state.CameraPosition.Y+" "+state.CameraPosition.Z);
+            text.Append(FormattableString.Invariant($"\nDistance={state.Distance:R} map={state.MapWeight:0.###} ev={state.ExposureEv:0.###} language={CosmicStrings.Language}"));
+            text.Append("\nBRG="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+" residents="+Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount);
+            return text.ToString();
+        }
+
+        private static string GameViewRect(){
+            Type type=typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView");
+            UnityEngine.Object[] windows=Resources.FindObjectsOfTypeAll(type);
+            if(windows.Length==0){throw new InvalidOperationException("Game View がありません。");}
+            var window=(EditorWindow)windows[0];
+            float scale=EditorGUIUtility.pixelsPerPoint;Rect r=window.position;
+            return FormattableString.Invariant($"x={r.x*scale:0} y={r.y*scale:0} width={r.width*scale:0} height={r.height*scale:0} pixelsPerPoint={scale:0.###}");
+        }
+
+        /// <summary>
+        /// 検証用に、HUD を含む画面を 16:9 で撮れるよう、浮いた Game View を 1920x1080 の大きさで開きます（既存のレイアウトの Game View は変えません）。
+        /// 隔離した検証用 Editor で使います。
+        /// </summary>
+        private static string FloatGameView(){
+            // Game View の解像度を 1920x1080 の固定にします（内部 API をリフレクションで呼ぶ検証専用の操作。失敗したら例外で止めます）。
+            System.Reflection.Assembly editor=typeof(EditorWindow).Assembly;
+            Type sizesType=editor.GetType("UnityEditor.GameViewSizes",true);
+            object sizes=typeof(ScriptableSingleton<>).MakeGenericType(sizesType).GetProperty("instance").GetValue(null);
+            object groupType=sizesType.GetProperty("currentGroupType").GetValue(sizes);
+            object group=sizesType.GetMethod("GetGroup").Invoke(sizes,new[]{groupType});
+            Type sizeType=editor.GetType("UnityEditor.GameViewSize",true);
+            Type kindType=editor.GetType("UnityEditor.GameViewSizeType",true);
+            const string Name="CosmicScale 1080p";
+            int index=-1;
+            int count=(int)group.GetType().GetMethod("GetTotalCount").Invoke(group,null);
+            for(int i=0;i<count;i++){
+                object size=group.GetType().GetMethod("GetGameViewSize").Invoke(group,new object[]{i});
+                if((string)sizeType.GetProperty("baseText").GetValue(size)==Name){index=i;break;}
+            }
+            if(index<0){
+                object created=Activator.CreateInstance(sizeType,Enum.ToObject(kindType,1),1920,1080,Name);
+                group.GetType().GetMethod("AddCustomSize").Invoke(group,new[]{created});
+                index=(int)group.GetType().GetMethod("GetTotalCount").Invoke(group,null)-1;
+            }
+            Type gameViewType=editor.GetType("UnityEditor.GameView",true);
+            // 余分な Game View（それぞれが描画して計測を乱す）は閉じ、1つだけにします。
+            UnityEngine.Object[] views=Resources.FindObjectsOfTypeAll(gameViewType);
+            for(int i=1;i<views.Length;i++){((EditorWindow)views[i]).Close();}
+            var window=EditorWindow.GetWindow(gameViewType);
+            gameViewType.GetMethod("SizeSelectionCallback",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic)
+                .Invoke(window,new object[]{index,null});
+            return "gameview size index="+index+" "+GameViewRect();
+        }
+
+        // ─────────────────────────── 撮影 ───────────────────────────
+
+        private static void BeginShots(double[] positions){
+            CosmicScaleDirector director=PlayingDirector();
+            var job=new Job{Folder=LogFolder+"/Shots/"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture)};
+            foreach(double u in positions){
+                double position=u;
+                job.Steps.Enqueue(new Step{
+                    Setup=()=>{director.InputSuppressed=true;director.Playing=false;director.Seek(position);},
+                    Capture=()=>CaptureShot(director,job,position),
+                });
+            }
+            Start(job);
+        }
+
+        private static void BeginGrab(string label){
+            CosmicScaleDirector director=PlayingDirector();
+            foreach(char c in label){if(!char.IsLetterOrDigit(c)&&c!='-'&&c!='_'&&c!='.'){throw new ArgumentException("名前は英数字・-・_・.のみです。");}}
+            var job=new Job{Folder=LogFolder+"/Captures"};
+            job.Steps.Enqueue(new Step{Setup=()=>{},Capture=()=>"capture="+RenderPng(director.RenderCamera,job.Folder,label)});
+            Start(job);
+        }
+
+        /// <summary>Game View をそのまま（HUD とラベルを含めて）PNG へ保存します（ScreenCapture は次の描画の後に書くので数フレーム待ちます）。</summary>
+        private static void BeginScreen(string label){
+            PlayingDirector();
+            foreach(char c in label){if(!char.IsLetterOrDigit(c)&&c!='-'&&c!='_'&&c!='.'){throw new ArgumentException("名前は英数字・-・_・.のみです。");}}
+            var job=new Job{Folder=LogFolder+"/Screens"};
+            string path=Path.GetFullPath(job.Folder+"/"+label+".png");
+            job.Steps.Enqueue(new Step{Setup=()=>{if(File.Exists(path)){File.Delete(path);}ScreenCapture.CaptureScreenshot(path);},Capture=()=>"",Frames=3});
+            job.Steps.Enqueue(new Step{Setup=()=>{},Capture=()=>"screen="+path+" exists="+File.Exists(path),Frames=10});
+            Start(job);
+        }
+
+        /// <summary>u に止めて frames フレームの間隔（秒）を測り、平均・p95・p99 を返します（Editor の Play は目安で、受入は Player で測る）。</summary>
+        private static void BeginTiming(double u,int frames){
+            CosmicScaleDirector director=PlayingDirector();
+            var job=new Job{Folder=LogFolder+"/Timing"};
+            var samples=new List<double>();
+            job.Steps.Enqueue(new Step{Setup=()=>{director.InputSuppressed=true;director.Playing=false;director.Seek(u);},Capture=()=>"",Frames=10});
+            for(int i=0;i<frames;i++){job.Steps.Enqueue(new Step{Setup=()=>{},Capture=()=>{samples.Add(Time.unscaledDeltaTime*1000.0);return null;},Frames=1});}
+            job.Steps.Enqueue(new Step{Setup=()=>{},Frames=0,Capture=()=>{
+                samples.Sort();
+                double mean=samples.Average(),p95=samples[(int)(samples.Count*0.95)],p99=samples[Math.Min(samples.Count-1,(int)(samples.Count*0.99))];
+                return FormattableString.Invariant($"timing u={u:0.###} frames={samples.Count} mean={mean:0.00}ms p95={p95:0.00}ms p99={p99:0.00}ms max={samples[samples.Count-1]:0.00}ms");
+            }});
+            Start(job);
+        }
+
+        private static void Start(Job job){Directory.CreateDirectory(job.Folder);s_Job=job;}
+
+        private static void PollJob(){
+            Job job=s_Job;
+            try{
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("撮影中に Play が終了しました。");}
+                if(job.WaitUntilFrame<0){
+                    if(job.Steps.Count==0){Finish(job);return;}
+                    Step next=job.Steps.Peek();
+                    next.Setup();
+                    job.WaitUntilFrame=Time.frameCount+next.Frames;return;
+                }
+                if(Time.frameCount<job.WaitUntilFrame){return;}
+                Step step=job.Steps.Dequeue();job.WaitUntilFrame=-1;
+                string line=step.Capture();
+                if(!string.IsNullOrEmpty(line)){job.Report.AppendLine(line);}
+            }catch(Exception e){
+                s_Job=null;RestoreInput();
+                Write("ERROR\n"+job.Report+"\n"+e);Debug.LogException(e);
+            }
+        }
+
+        private static void Finish(Job job){
+            s_Job=null;RestoreInput();
+            string summary=FormattableString.Invariant($"passed={job.Passed} failed={job.Failed} folder={Path.GetFullPath(job.Folder)}");
+            File.WriteAllText(job.Folder+"/summary.txt",summary+"\n"+job.Report);
+            Write((job.Failed>0?"ERROR\n":"OK\n")+summary+"\n"+job.Report+Status());
+        }
+
+        private static void RestoreInput(){
+            CosmicScaleDirector director=EditorApplication.isPlaying?UnityEngine.Object.FindAnyObjectByType<CosmicScaleDirector>():null;
+            if(director!=null){director.InputSuppressed=false;}
+        }
+
+        /// <summary>
+        /// 受入ショット: PNG（ポストエフェクトあり）と、黒背景・ポストエフェクトなしの線形値の検査。
+        /// 合格条件: NaN/Inf が 0、主役の天体の投影位置のまわりに描画があること（背景だけの画像は不合格）。
+        /// </summary>
+        private static string CaptureShot(CosmicScaleDirector director,Job job,double u){
+            Camera camera=director.RenderCamera;
+            string label="u"+u.ToString("00.00",CultureInfo.InvariantCulture);
+            string png=RenderPng(camera,job.Folder,label);
+            float[] pixels=RenderLinear(camera);
+            CosmicShotState state=director.State;
+            int focus=Math.Clamp((int)Math.Round(u),0,CosmicCatalog.Count-1);
+            CosmicLabelPlacement p=CosmicLabelProjection.Project(state.CameraPosition,Quaternion.Inverse(state.CameraRotation),Math.Tan(CosmicShot.VerticalFovDegrees*Math.PI/360),
+                CaptureWidth,CaptureHeight,director.Layout[focus].Center,CosmicShot.FrameRadius(CosmicCatalog.All[focus]),out _,out _);
+            int nonFinite=0,lit=0,litNearFocus=0;
+            double radius=Math.Max(p.RadiusPixels,4);
+            for(int y=0;y<CaptureHeight;y++){
+                for(int x=0;x<CaptureWidth;x++){
+                    int i=(y*CaptureWidth+x)*3;
+                    float r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+                    if(float.IsNaN(r)||float.IsNaN(g)||float.IsNaN(b)||float.IsInfinity(r)||float.IsInfinity(g)||float.IsInfinity(b)){nonFinite++;continue;}
+                    float luminance=0.2126f*r+0.7152f*g+0.0722f*b;
+                    if(luminance>0.01f){
+                        lit++;
+                        // 行は下から上なので、画面座標（上から下）へ直します。
+                        double dx=x+0.5-p.X,dy=(CaptureHeight-1-y)+0.5-p.Y;
+                        if(dx*dx+dy*dy<=radius*radius*1.2){litNearFocus++;}
+                    }
+                }
+            }
+            bool passed=nonFinite==0&&litNearFocus>0;
+            if(passed){job.Passed++;}else{job.Failed++;}
+            string line=FormattableString.Invariant($"{label} {CosmicCatalog.All[focus].Id}: {(passed?"PASS":"FAIL")} nonFinite={nonFinite} lit={lit} litNearFocus={litNearFocus} focusPx=({p.X:0},{p.Y:0}) r={p.RadiusPixels:0.0}");
+            File.WriteAllText(job.Folder+"/"+label+".txt",line+"\npng="+png+"\n");
+            return line;
+        }
+
+        /// <summary>Main Camera を 1920x1080 の RenderTexture へ描画し PNG で保存します（UI Toolkit の HUD とラベルは含みません）。</summary>
+        internal static string RenderPng(Camera camera,string folder,string label){
+            var target=new RenderTexture(CaptureWidth,CaptureHeight,24,RenderTextureFormat.ARGB32){name="CosmicScaleCapture"};
+            RenderTexture previous=camera.targetTexture;
+            try{
+                camera.targetTexture=target;camera.Render();
+                RenderTexture active=RenderTexture.active;RenderTexture.active=target;
+                var image=new Texture2D(CaptureWidth,CaptureHeight,TextureFormat.RGB24,false);
+                image.ReadPixels(new Rect(0,0,CaptureWidth,CaptureHeight),0,0);image.Apply();
+                RenderTexture.active=active;
+                Directory.CreateDirectory(folder);
+                string path=Path.GetFullPath(folder+"/"+label+".png");
+                File.WriteAllBytes(path,image.EncodeToPNG());
+                UnityEngine.Object.DestroyImmediate(image);
+                return path;
+            }finally{camera.targetTexture=previous;target.Release();UnityEngine.Object.DestroyImmediate(target);}
+        }
+
+        /// <summary>黒背景（星空なし）・ポストエフェクトなしで浮動小数の線形値として描画し、RGB 配列（行は下から上）を返します。</summary>
+        internal static float[] RenderLinear(Camera camera){
+            var target=new RenderTexture(CaptureWidth,CaptureHeight,24,RenderTextureFormat.ARGBFloat,RenderTextureReadWrite.Linear){name="CosmicScaleMetrics"};
+            RenderTexture previous=camera.targetTexture;CameraClearFlags flags=camera.clearFlags;Color background=camera.backgroundColor;
+            var cameraData=camera.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+            bool postProcessing=cameraData!=null&&cameraData.renderPostProcessing;
+            try{
+                camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=Color.black;
+                if(cameraData!=null){cameraData.renderPostProcessing=false;}
+                camera.targetTexture=target;camera.Render();
+                RenderTexture active=RenderTexture.active;RenderTexture.active=target;
+                var image=new Texture2D(CaptureWidth,CaptureHeight,TextureFormat.RGBAFloat,false,true);
+                image.ReadPixels(new Rect(0,0,CaptureWidth,CaptureHeight),0,0);image.Apply();
+                RenderTexture.active=active;
+                NativeArray<float> data=image.GetPixelData<float>(0);
+                var rgb=new float[CaptureWidth*CaptureHeight*3];
+                for(int i=0;i<CaptureWidth*CaptureHeight;i++){rgb[i*3]=data[i*4];rgb[i*3+1]=data[i*4+1];rgb[i*3+2]=data[i*4+2];}
+                UnityEngine.Object.DestroyImmediate(image);
+                return rgb;
+            }finally{
+                camera.clearFlags=flags;camera.backgroundColor=background;camera.targetTexture=previous;
+                if(cameraData!=null){cameraData.renderPostProcessing=postProcessing;}
+                target.Release();UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
+
+        // ─────────────────────────── テスト ───────────────────────────
+
+        private static void RunTests(){
+            var api=ScriptableObject.CreateInstance<TestRunnerApi>();
+            var callbacks=new TestCallbacks(api);
+            api.RegisterCallbacks(callbacks);
+            api.Execute(new ExecutionSettings(
+                new Filter{testMode=TestMode.EditMode,assemblyNames=new[]{"Omni.CosmicScale.Tests"}},
+                new Filter{testMode=TestMode.EditMode,groupNames=RelatedTests}));
+        }
+
+        private sealed class TestCallbacks:ICallbacks{
+            private readonly TestRunnerApi m_Api;
+            public TestCallbacks(TestRunnerApi api){this.m_Api=api;}
+            public void RunStarted(ITestAdaptor testsToRun){}
+            public void RunFinished(ITestResultAdaptor result){
+                var failures=new StringBuilder();var names=new StringBuilder();
+                Collect(result,failures,names);
+                string summary=FormattableString.Invariant($"passed={result.PassCount}; failed={result.FailCount}; skipped={result.SkipCount}; inconclusive={result.InconclusiveCount}; duration={result.Duration:0.00}s");
+                string status=result.FailCount>0||result.PassCount==0?"ERROR":"OK";
+                Directory.CreateDirectory(LogFolder+"/Tests");
+                string body=status+"\n"+summary+"\n"+failures+"\nexecuted:\n"+names;
+                File.WriteAllText(LogFolder+"/Tests/last.txt",body);
+                TestRunnerApi.SaveResultToFile(result,Path.GetFullPath(LogFolder+"/Tests/last.xml"));
+                Write(body);
+                this.m_Api.UnregisterCallbacks(this);
+                UnityEngine.Object.DestroyImmediate(this.m_Api);
+            }
+            public void TestStarted(ITestAdaptor test){}
+            public void TestFinished(ITestResultAdaptor result){}
+            private static void Collect(ITestResultAdaptor result,StringBuilder failures,StringBuilder names){
+                if(!result.HasChildren){
+                    names.AppendLine(result.TestStatus+" "+result.FullName);
+                    if(result.TestStatus==TestStatus.Failed){failures.AppendLine("FAIL "+result.FullName+"\n  "+result.Message);}
+                    return;
+                }
+                foreach(var child in result.Children){Collect(child,failures,names);}
+            }
+        }
+    }
+}

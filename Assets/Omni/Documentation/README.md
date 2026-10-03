@@ -38,7 +38,7 @@ Omniは独自の品質プロファイルや品質設定を持ちません。品�
 | `Converter` | Shader、Material、VFXの変換と生成物GUID管理 |
 | `Resources` | Omniが実行時に読み込む設定と描画資産 |
 | `Localization` | Editor UIの翻訳カタログ |
-| `Demo` | `EarthToMoon`と`SolarSystem`のデモ、デモ共有の部品（`PlanetSurface`、`Materials`） |
+| `Demo` | `EarthToMoon`、`SolarSystem`、`CosmicScale`のデモ、デモ共有の部品（`PlanetSurface`、`Materials`） |
 | `Verification` | 購入者が導入環境を確認できるHubと機能別fixture |
 | `Radial/VFX` | パッケージと一緒に配布するVFX変換マニフェスト |
 | `Radial/Universal Render Pipeline` | 製品製造で事前変換したURP Shader／Shader Graphと製造manifest |
@@ -61,7 +61,13 @@ Hubの詳しい操作と機能別Sceneは[Verification README](../Verification/R
   - SolarSystemは地球の画像を`Demo/EarthToMoon`、月の画像を`Demo/PlanetSurface`から読むので、`Demo`フォルダー全体を取り込んでください（`SolarSystem`だけを取り込むと地球と月の画像が欠けます）。
   - 実行にはRadial（対数）描画への切替が必要です。Webで動かすときはWebGPU対応のブラウザー（Chrome、Edge）を使い、Build SettingsでAuto Graphics APIを外してWebGPUだけにしてください。
   - 日本語の表示は、デスクトップではOSの日本語フォントを使います（無い環境では英語になります）。WebGLには日本語フォントの部分集合を同梱しています。
-- 公開デモSceneは`EarthToMoon.unity`と`SolarSystem.unity`です。Shaderと月面の確認Sceneは`Assets/Omni/Verification`配下にあります。
+- `Assets/Omni/Demo/CosmicScale/CosmicScale.unity`は、月から観測可能な宇宙まで、カメラがほぼ真後ろへ後退し続けて天体の大きさの違いを見せるデモです。Omniが何を可能にするか（cmの細部から10の27乗mまでを、ひとつのLogical空間と1台のRadialカメラで途切れずに描く）を一目で示します。
+  - 月、地球、海王星、木星、太陽、巨星、超巨大ブラックホール、星雲、星団、銀河、超銀河団、グレートウォール、観測可能な宇宙の34段を、直径の比が2〜10倍になるように並べています。大きさは実寸です。銀河までは比較のために横に並べ、超銀河団から先は天の川銀河を中心にした実際の位置で表示します。
+  - 木星から先の天体は画像を使わず、シェーダーの手続き生成で表面・大気・円盤・ガスが動きます（木星の帯ごとの流れと渦、恒星の対流と黒点とフレア、ブラックホールの重力レンズと降着円盤など）。地球と月だけ既存の画像を使います。
+  - 自動で再生し、最後まで行くと最初に戻ります。Spaceで一時停止、←→で前後の天体へ、ホイールで前後、Homeで最初から、Lで言語、Hで UI非表示、F3で技術情報（float32なら生じる位置の誤差など）です。
+  - 地球の画像を`Demo/EarthToMoon`、月の画像を`Demo/PlanetSurface`から読むので、`Demo`フォルダー全体を取り込んでください。
+  - 日本語の表示は、デスクトップではOSの日本語フォントを使います（無い環境では英語）。Web（WebGPU）版は英語だけで、フォントは同梱しません。
+- 公開デモSceneは`EarthToMoon.unity`、`SolarSystem.unity`、`CosmicScale.unity`です。Shaderと月面の確認Sceneは`Assets/Omni/Verification`配下にあります。
 
 ## 生成物
 

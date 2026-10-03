@@ -1,0 +1,225 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using Omni.CosmicScale.Editor;
+using UnityEngine;
+using L=Omni.Logical;
+
+namespace Omni.CosmicScale.Tests{
+    /// <summary>
+    /// CosmicScale デモの外から見える性質を固定します: 梯子（直径比 2〜10 倍・単調・出典）、配置（重ならない・下端揃え・原点 = 天の川・入れ子）、
+    /// カメラの軌道（主役が画面の中央で約 42% の大きさ、カメラが天体の中に入らない、距離は単調に増える）、文言（日英・英語は ASCII）。
+    /// </summary>
+    public sealed class CosmicScaleTests{
+        [Test]
+        public void LadderStepsAreTwoToTenTimesAndMonotonic(){
+            IReadOnlyList<CosmicEntry> all=CosmicCatalog.All;
+            Assert.That(all.Count,Is.GreaterThanOrEqualTo(30));
+            Assert.That(all[0].Id,Is.EqualTo("Moon"));
+            Assert.That(all[all.Count-1].Id,Is.EqualTo("ObservableUniverse"));
+            for(int i=1;i<all.Count;i++){
+                double ratio=all[i].DiameterMeters/all[i-1].DiameterMeters;
+                Assert.That(ratio,Is.InRange(2.0,10.0),all[i-1].Id+" -> "+all[i].Id);
+            }
+        }
+
+        [Test]
+        public void RequestedBodiesAreOnTheLadderInOrder(){
+            string[] required={"Moon","Earth","Jupiter","Sun","SgrA","Betelgeuse","TON618","MilkyWay","ObservableUniverse"};
+            int last=-1;
+            foreach(string id in required){
+                int index=CosmicCatalog.IndexOf(id);
+                Assert.That(index,Is.GreaterThan(last),id);
+                last=index;
+            }
+        }
+
+        [Test]
+        public void EntriesHaveUniqueIdsSourcesAndBilingualText(){
+            Assert.That(CosmicCatalog.All.Select(e=>e.Id).Distinct().Count(),Is.EqualTo(CosmicCatalog.Count));
+            foreach(CosmicEntry entry in CosmicCatalog.All){
+                Assert.That(entry.Source,Is.Not.Empty,entry.Id);
+                Assert.That(entry.NameJa,Is.Not.Empty,entry.Id);
+                Assert.That(entry.FactJa,Is.Not.Empty,entry.Id);
+                Assert.That(IsAscii(entry.NameEn)&&IsAscii(entry.FactEn),Is.True,"英語の文字列は ASCII だけ（Web の組込みフォントで欠けない）: "+entry.Id);
+                Assert.That(entry.Extent,Is.GreaterThanOrEqualTo(1.0),entry.Id);
+                Assert.DoesNotThrow(()=>CosmicScaleLooks.For(entry),entry.Id);
+            }
+        }
+
+        [Test]
+        public void BlackHoleDiameterIsTheEventHorizon(){
+            CosmicEntry sgr=CosmicCatalog.Find("SgrA");
+            // 4GM/c² = 太陽質量あたり約 5.906 km、4.297e6 太陽質量で約 2.538e10 m。
+            Assert.That(sgr.DiameterMeters,Is.EqualTo(2.538e10).Within(0.001e10));
+            Assert.That(CosmicCatalog.Find("Sun").DiameterMeters,Is.EqualTo(1.3914e9).Within(1));
+        }
+
+        [Test]
+        public void RowEntriesDoNotOverlapAndShareTheBaseline(){
+            CosmicLayout layout=CosmicLayout.Default;
+            int anchor=CosmicCatalog.AnchorIndex;
+            CosmicVector origin=CosmicMath.Read(layout[anchor].Center);
+            Assert.That(origin.Length,Is.EqualTo(0).Within(1e-3),"天の川が Logical の原点");
+            double baseline=-layout[anchor].Radius;
+            var rows=Enumerable.Range(0,CosmicCatalog.Count).Where(i=>CosmicCatalog.All[i].Phase==CosmicPhase.Row).ToArray();
+            foreach(int i in rows){
+                CosmicVector c=CosmicMath.Read(layout[i].Center);
+                double bottom=c.Y-layout[i].Radius;
+                Assert.That(Math.Abs(bottom-baseline),Is.LessThanOrEqualTo(Math.Max(1.0,layout[i].Radius*1e-9)),"下端揃え: "+CosmicCatalog.All[i].Id);
+                Assert.That(c.Z,Is.EqualTo(0),CosmicCatalog.All[i].Id);
+            }
+            for(int a=0;a<rows.Length;a++){
+                for(int b=a+1;b<rows.Length;b++){
+                    CosmicVector d=CosmicMath.Difference(layout[rows[b]].Center,layout[rows[a]].Center);
+                    Assert.That(d.Length,Is.GreaterThan(layout[rows[a]].VisualRadius+layout[rows[b]].VisualRadius),CosmicCatalog.All[rows[a]].Id+" / "+CosmicCatalog.All[rows[b]].Id);
+                }
+            }
+        }
+
+        [Test]
+        public void NestedStructuresContainTheMilkyWay(){
+            CosmicLayout layout=CosmicLayout.Default;
+            foreach(string id in new[]{"LocalSupercluster","Laniakea","ObservableUniverse"}){
+                int i=CosmicCatalog.IndexOf(id);
+                double distance=CosmicMath.Read(layout[i].Center).Length;
+                Assert.That(distance,Is.LessThan(layout[i].Radius),id+" は天の川を含む");
+            }
+            int universe=CosmicCatalog.IndexOf("ObservableUniverse");
+            Assert.That(CosmicMath.Read(layout[universe].Center).Length,Is.EqualTo(0).Within(1),"観測可能な宇宙の中心は観測者");
+        }
+
+        [Test]
+        public void FocusEntryIsCenteredAtTheFramingSize(){
+            CosmicLayout layout=CosmicLayout.Default;
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            double tanHalf=Math.Tan(CosmicShot.VerticalFovDegrees*Math.PI/360);
+            for(int i=0;i<CosmicCatalog.Count;i++){
+                CosmicShot.Evaluate(layout,i,state);
+                CosmicLabelPlacement p=CosmicLabelProjection.Project(state.CameraPosition,Quaternion.Inverse(state.CameraRotation),tanHalf,1920,1080,layout[i].Center,
+                    CosmicShot.FrameRadius(CosmicCatalog.All[i]),out _,out _);
+                Assert.That(p.Visible,Is.True,CosmicCatalog.All[i].Id);
+                Assert.That(Math.Abs(p.X-960),Is.LessThan(20),CosmicCatalog.All[i].Id);
+                Assert.That(Math.Abs(p.Y-540),Is.LessThan(20),CosmicCatalog.All[i].Id);
+                // 前の段の見た目が大きい（ブラックホールの円盤）ときは後退を優先するので、目標の大きさ以下になります。
+                double fill=i==0?CosmicShot.OpeningFillFraction:CosmicShot.FillFraction;
+                fill*=CosmicShot.OwnFramingDistance(i)/CosmicShot.FramingDistance(i);
+                Assert.That(p.RadiusPixels/540.0,Is.EqualTo(fill).Within(0.06),CosmicCatalog.All[i].Id);
+            }
+        }
+
+        [Test]
+        public void CameraNeverEntersAVisibleBodyAndRetreatsMonotonically(){
+            CosmicLayout layout=CosmicLayout.Default;
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            double previous=0;
+            for(double u=0;u<=CosmicShot.MaxU;u+=0.01){
+                CosmicShot.Evaluate(layout,u,state);
+                Assert.That(state.Distance,Is.GreaterThanOrEqualTo(previous*0.999999),"u="+u);
+                previous=state.Distance;
+                for(int i=0;i<CosmicCatalog.Count;i++){
+                    if(state.Fade[i]<0.01f){continue;}
+                    double d=CosmicMath.Difference(state.CameraPosition,layout[i].Center).Length;
+                    Assert.That(d,Is.GreaterThan(layout[i].VisualRadius*1.05),"u="+u.ToString("0.00")+" "+CosmicCatalog.All[i].Id);
+                }
+            }
+        }
+
+        [Test]
+        public void NextEntryEntersFromTheEdgeWhileRetreating(){
+            // 主役の段では次の段はまだ画面の外か端にあり、次の段の主役の位置では画面の中央にいる（真後ろへの後退で現れる）。
+            CosmicLayout layout=CosmicLayout.Default;
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            double tanHalf=Math.Tan(CosmicShot.VerticalFovDegrees*Math.PI/360);
+            for(int i=0;i+1<CosmicCatalog.FirstMapIndex;i++){
+                CosmicShot.Evaluate(layout,i,state);
+                CosmicLabelPlacement next=CosmicLabelProjection.Project(state.CameraPosition,Quaternion.Inverse(state.CameraRotation),tanHalf,1920,1080,layout[i+1].Center,layout[i+1].Radius,out _,out _);
+                Assert.That(!next.Visible||next.X>1920*0.75,Is.True,"u="+i+" で "+CosmicCatalog.All[i+1].Id+" はまだ画面の右端より外");
+            }
+        }
+
+        [Test]
+        public void ShotWeightsHandOverFromRowToMap(){
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            int firstMap=CosmicCatalog.FirstMapIndex,anchor=CosmicCatalog.AnchorIndex;
+            CosmicShot.EvaluateWeights(firstMap-1.0,state);
+            Assert.That(state.MapWeight,Is.EqualTo(0));
+            Assert.That(state.Fade[firstMap],Is.EqualTo(0));
+            CosmicShot.EvaluateWeights(firstMap,state);
+            Assert.That(state.MapWeight,Is.EqualTo(1));
+            Assert.That(state.Fade[firstMap],Is.EqualTo(1));
+            Assert.That(state.Fade[0],Is.EqualTo(0));
+            Assert.That(state.Fade[anchor],Is.EqualTo(1));
+        }
+
+        [Test]
+        public void SmallerStarsAreDimmedOnlyWhenALargerStarIsTheSubject(){
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            int sun=CosmicCatalog.IndexOf("Sun"),pollux=CosmicCatalog.IndexOf("Pollux");
+            CosmicShot.EvaluateWeights(sun,state);
+            Assert.That(state.Emission[sun],Is.EqualTo(1));
+            CosmicShot.EvaluateWeights(pollux,state);
+            Assert.That(state.Emission[sun],Is.EqualTo(CosmicShot.ComparedStarEmission).Within(1e-6));
+            Assert.That(state.Emission[pollux],Is.EqualTo(1));
+        }
+
+        [Test]
+        public void StringsAreBilingualAndEnglishIsAscii(){
+            foreach(string id in CosmicStrings.Ids){
+                string en=CosmicStrings.English(id),ja=CosmicStrings.Japanese(id);
+                Assert.That(en,Is.Not.Empty,id);Assert.That(ja,Is.Not.Empty,id);
+                Assert.That(IsAscii(en),Is.True,"英語は ASCII: "+id);
+                Assert.That(Placeholders(en),Is.EqualTo(Placeholders(ja)),id);
+            }
+            // HUD のソースが参照する ID は表にある。
+            string hud=File.ReadAllText("Assets/Omni/Demo/CosmicScale/Runtime/Hud/CosmicScaleHud.cs");
+            foreach(Match m in Regex.Matches(hud,"CosmicStrings\\.(?:Get|Format)\\(\"([a-z.]+)\"")){
+                Assert.That(CosmicStrings.Contains(m.Groups[1].Value),Is.True,m.Groups[1].Value);
+            }
+        }
+
+        [Test]
+        public void LanguageFallsBackToEnglishWithoutJapaneseFont(){
+            Assert.That(CosmicStrings.Resolve("ja",true,false),Is.EqualTo(CosmicLanguage.English));
+            Assert.That(CosmicStrings.Resolve(null,true,true),Is.EqualTo(CosmicLanguage.Japanese));
+            Assert.That(CosmicStrings.Resolve("en",true,true),Is.EqualTo(CosmicLanguage.English));
+            Assert.That(CosmicStrings.Resolve(null,false,true),Is.EqualTo(CosmicLanguage.English));
+        }
+
+        [Test]
+        public void SizeFormattingChoosesReadableUnits(){
+            CosmicLanguage saved=CosmicStrings.Language;
+            try{
+                CosmicStrings.Language=CosmicLanguage.English;
+                Assert.That(CosmicStrings.Size(12742000),Is.EqualTo("12,742 km"));
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("Betelgeuse").DiameterMeters),Is.EqualTo("764 x the Sun"));
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("MilkyWay").DiameterMeters),Is.EqualTo("100,000 light-years"));
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("ObservableUniverse").DiameterMeters),Is.EqualTo("93 billion light-years"));
+                CosmicStrings.Language=CosmicLanguage.Japanese;
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("MilkyWay").DiameterMeters),Is.EqualTo("10 万光年"));
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("ObservableUniverse").DiameterMeters),Is.EqualTo("930 億光年"));
+            }finally{CosmicStrings.Language=saved;}
+        }
+
+        [Test]
+        public void FontChoiceFollowsPriority(){
+            Assert.That(CosmicFonts.ChooseJapanese(new[]{"Arial","Meiryo","Yu Gothic"}),Is.EqualTo("Yu Gothic"));
+            Assert.That(CosmicFonts.ChooseJapanese(new[]{"Arial"}),Is.Null);
+        }
+
+        [Test]
+        public void ScalarConversionRoundTripsLargeDistances(){
+            foreach(double value in new[]{3474800.0,1.3914e9,9.46e20,8.8e26,-4.4e26}){
+                L.Scalar s=CosmicMath.Number(value);
+                Assert.That(CosmicMath.Read(s),Is.EqualTo(value).Within(Math.Abs(value)*1e-15+1e-6));
+            }
+            Assert.That(CosmicMath.Read(CosmicMath.Parse("93e9")),Is.EqualTo(93e9));
+        }
+
+        private static bool IsAscii(string text)=>text.All(c=>c<128);
+        private static string Placeholders(string text)=>string.Join(",",Regex.Matches(text,"\\{\\d\\}").Cast<Match>().Select(m=>m.Value).OrderBy(v=>v));
+    }
+}
