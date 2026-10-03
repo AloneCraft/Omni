@@ -1350,6 +1350,9 @@ namespace Omni.Editor.BatchRendering
 
                     Shader brgShader = item.Plan.Result;
                     sidecar.shader = brgShader;
+                    // Shaderを設定すると custom render queue が既定(-1)へ戻り、元Materialで指定した
+                    // 透明物体の描画順がBRGだけ失われます（CosmicScaleのブラックホールで観測）。元の値を写し直します。
+                    sidecar.renderQueue = item.Source.rawRenderQueue;
                     sidecar.name = GetSidecarAssetName(item.Guid);
                     sidecar.enableInstancing = true;
                     sidecar.EnableKeyword(DotsInstancingKeyword);
@@ -1785,6 +1788,7 @@ namespace Omni.Editor.BatchRendering
                    entry.SidecarMaterial.shader == expectedBrgShader &&
                    entry.SidecarMaterial.enableInstancing &&
                    entry.SidecarMaterial.IsKeywordEnabled(DotsInstancingKeyword) &&
+                   entry.SidecarMaterial.rawRenderQueue == source.rawRenderQueue &&
                    string.Equals(
                        entry.DependencyHash,
                        currentDependencyHash,
@@ -1814,6 +1818,7 @@ namespace Omni.Editor.BatchRendering
                 $"sidecarShader={sidecarShader}; expectedShader={expectedShader}; "+
                 $"instancing={sidecar!=null&&sidecar.enableInstancing}; "+
                 $"dotsKeyword={sidecar!=null&&sidecar.IsKeywordEnabled(DotsInstancingKeyword)}; "+
+                $"renderQueue={(sidecar!=null?sidecar.rawRenderQueue.ToString(System.Globalization.CultureInfo.InvariantCulture):"<missing>")}/{(source!=null?source.rawRenderQueue.ToString(System.Globalization.CultureInfo.InvariantCulture):"<missing>")}; "+
                 $"assetNameMatches={sidecar!=null&&HasMatchingSidecarAssetName(sidecar)}";
         }
 

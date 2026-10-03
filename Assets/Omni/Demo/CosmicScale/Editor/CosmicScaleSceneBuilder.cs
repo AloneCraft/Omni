@@ -9,6 +9,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
+using Omni.Observer;
 using L=Omni.Logical;
 
 namespace Omni.CosmicScale.Editor{
@@ -32,6 +33,11 @@ namespace Omni.CosmicScale.Editor{
         public const string PanelPath=Folder+"/UI/CosmicScalePanel.asset";
         public const string PostProcessPath=Folder+"/Configuration/PostProcess.asset";
         public const string SkyMaterialPath=Folder+"/Materials/CosmicSky.mat";
+        /// <summary>製品の観察 Rig（Prefab）。ワイプとして右下に置きます。</summary>
+        public const string ObserverPrefabPath="Assets/Omni/Runtime/Observer/Prefabs/RadialObserverRig.prefab";
+        private const string ObserverRole="RadialObserverRig";
+        /// <summary>ワイプの一辺（画面の幅・高さに対する比）。</summary>
+        public const float ObserverWipeArea=CosmicScaleHud.WipeArea;
         /// <summary>球の分割数（経度 × 緯度）。Radial の頂点ごとの写像で巨大な球が折れて見えないよう細かくします（SolarSystem と同じ）。</summary>
         public const int SphereLongitudeSegments=512,SphereLatitudeSegments=256;
         private static readonly HashSet<Transform> s_Touched=new HashSet<Transform>();
@@ -86,7 +92,8 @@ namespace Omni.CosmicScale.Editor{
                 CosmicLook look=CosmicScaleLooks.For(entry);
                 L.Transform pose=Root(world,entry.Id,placement.Center,CosmicMath.Rotation(placement.Rotation));
                 // 球のメッシュは単位直径。見た目の広がり（ブラックホールの境界の球）まで含めた直径を Logical の Scale にします。
-                double scaleMeters=entry.ShaderKind()==CosmicShaderKind.BlackHole||entry.ShaderKind()==CosmicShaderKind.Volume?entry.DiameterMeters*entry.Extent:entry.DiameterMeters;
+                double scaleMeters=entry.ShaderKind()==CosmicShaderKind.BlackHole?entry.DiameterMeters*entry.Extent*CosmicScaleLooks.BlackHoleLensScale
+                    :entry.ShaderKind()==CosmicShaderKind.Volume?entry.DiameterMeters*entry.Extent:entry.DiameterMeters;
                 L.Scalar scale=CosmicMath.Number(scaleMeters);
                 pose.LocalScale=new L.Vector3(scale,scale,scale);pose.SyncUnityTransform();
                 Renderer(pose.gameObject,sphere,BodyMaterial(i,entry,look));
@@ -110,6 +117,7 @@ namespace Omni.CosmicScale.Editor{
             acceptance.Configure(director);EditorUtility.SetDirty(acceptance);
             ConfigureHud(scene,director);
             ConfigurePostProcess(scene,director);
+            director.ConfigureObserver(ConfigureObserver(scene,camera.GetComponent<RadialCamera>()));EditorUtility.SetDirty(director);
             int swept=Sweep(world);
             RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=Color.black;
             RenderSettings.skybox=SkyMaterial();RenderSettings.sun=null;
@@ -138,7 +146,7 @@ namespace Omni.CosmicScale.Editor{
         private static Material CoronaMaterial(int index,CosmicEntry entry,CosmicLook look){
             Material material=ShaderMaterial(Folder+"/Materials/"+entry.Id+"Corona.mat",entry.Id+"Corona",CoronaShaderPath);
             Apply(material,index,0,look.Seed,look.CoronaP0,look.CoronaP1,Vector4.zero,Vector4.zero);
-            material.renderQueue=look.RenderQueue;
+            material.renderQueue=look.CoronaRenderQueue;
             EditorUtility.SetDirty(material);
             return material;
         }
@@ -180,8 +188,9 @@ namespace Omni.CosmicScale.Editor{
             camera.clearFlags=CameraClearFlags.Skybox;camera.orthographic=false;camera.fieldOfView=(float)CosmicShot.VerticalFovDegrees;camera.nearClipPlane=0.3f;camera.farClipPlane=1000;
             var data=g.GetComponent<UniversalAdditionalCameraData>();if(data==null){data=g.AddComponent<UniversalAdditionalCameraData>();}
             data.SetRenderer(0);data.renderPostProcessing=true;data.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;
-            // ブラックホールのレンズは星空だけを曲げるので、不透明・深度テクスチャは要りません（URP 資産の既定に従う）。
-            data.requiresColorOption=CameraOverrideOption.UsePipelineSettings;data.requiresDepthOption=CameraOverrideOption.UsePipelineSettings;
+            // ブラックホールのレンズは星空だけを曲げ、空の画素を深度テクスチャで見分けるので、このカメラだけ深度テクスチャを有効にします
+            // （URP 資産には触れません。不透明テクスチャは使いません）。
+            data.requiresColorOption=CameraOverrideOption.UsePipelineSettings;data.requiresDepthOption=CameraOverrideOption.On;
             RadialCamera radial=g.GetComponent<RadialCamera>();if(radial==null){radial=g.AddComponent<RadialCamera>();}
             // SolarSystem・EarthToMoon と同じ設定（ThresholdLinearLog、線形半径 100m、論理 near 3cm）。far は上限（観測可能な宇宙の外から見るため）。
             radial.mode=RadialMode.ThresholdLinearLog;radial.linearRadius=100;radial.octaveStep=20;radial.autoRadialScale=true;
@@ -203,6 +212,41 @@ namespace Omni.CosmicScale.Editor{
             document.panelSettings=panel;
             var hud=g.GetComponent<CosmicScaleHud>();if(hud==null){hud=g.AddComponent<CosmicScaleHud>();}
             hud.Configure(director);EditorUtility.SetDirty(hud);EditorUtility.SetDirty(document);
+        }
+
+        /// <summary>
+        /// 右下のワイプ: 製品の RadialObserverRig（Prefab のインスタンス）。Radial で圧縮した世界（対数で縮めた奥行き）を
+        /// 外から周回して見せます。ワイプの Camera にはブラックホールのレンズが空の画素を見分ける深度テクスチャを有効にします。
+        /// HUD の対数の物差しはワイプと重ならないよう画面の上側（CosmicScaleHud.RulerTop/RulerBottom）に置きます。
+        /// </summary>
+        private static GameObject ConfigureObserver(Scene scene,RadialCamera source){
+            GameObject prefab=Load<GameObject>(ObserverPrefabPath);
+            GameObject rigObject=null;
+            foreach(GameObject root in scene.GetRootGameObjects()){
+                var role=root.GetComponent<CosmicScaleGeneratedRole>();
+                if(role!=null&&role.Id==ObserverRole){rigObject=root;break;}
+            }
+            if(rigObject==null){
+                rigObject=(GameObject)PrefabUtility.InstantiatePrefab(prefab,scene);
+                rigObject.name=ObserverRole;
+                rigObject.AddComponent<CosmicScaleGeneratedRole>().Configure(ObserverRole);
+            }
+            var rig=rigObject.GetComponent<RadialObserverRig>();
+            if(rig==null){throw new InvalidOperationException("RadialObserverRig がありません: "+ObserverPrefabPath);}
+            var serialized=new SerializedObject(rig);
+            serialized.FindProperty("m_Source").objectReferenceValue=source;
+            serialized.FindProperty("m_Layout").intValue=(int)ObserverLayoutPreset.OrbitWipe;
+            serialized.FindProperty("m_Corner").intValue=(int)ObserverCorner.BottomRight;
+            serialized.FindProperty("m_OrbitWipeArea").floatValue=ObserverWipeArea;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            // 背景は主画面と同じ星空（単色だと、レンズで曲げた星空だけが円盤として浮いて見える）、色はポスト処理（ACES・露出）で主画面に揃えます。
+            foreach(UniversalAdditionalCameraData data in rigObject.GetComponentsInChildren<UniversalAdditionalCameraData>(true)){
+                data.requiresDepthOption=CameraOverrideOption.On;data.renderPostProcessing=true;EditorUtility.SetDirty(data);
+                Camera slotCamera=data.GetComponent<Camera>();
+                if(slotCamera!=null){slotCamera.clearFlags=CameraClearFlags.Skybox;EditorUtility.SetDirty(slotCamera);}
+            }
+            rigObject.SetActive(true);
+            return rigObject;
         }
 
         /// <summary>Main Camera のポストエフェクト: ACES、Bloom（しきい値 1、強度 0.4）、弱い Vignette、露出（CosmicExposure が u から設定）。</summary>

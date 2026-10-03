@@ -14,7 +14,9 @@ namespace Omni.CosmicScale.Editor{
         /// <summary>恒星のコロナ・外層大気の殻（恒星の半径の倍数、0 なら無し）と、その材質の定数。</summary>
         public float CoronaRatio;
         public Vector4 CoronaP0,CoronaP1;
-        /// <summary>半透明の描画順（入れ子は外側ほど小さい値）。0 ならシェーダーの既定。</summary>
+        /// <summary>コロナの殻の描画順。</summary>
+        public int CoronaRenderQueue;
+        /// <summary>本体の半透明の描画順（入れ子は外側ほど小さい値）。0 ならシェーダーの既定（不透明の天体は必ず 0）。</summary>
         public int RenderQueue;
         /// <summary>月・地球の画像を使うか。</summary>
         public bool UsesEarthMaps,UsesMoonMap;
@@ -25,6 +27,11 @@ namespace Omni.CosmicScale.Editor{
     /// （大きい恒星ほどセルが大きく少なく、明暗が強く、変化がゆっくり）。色は温度から黒体の色を C# で求めて材質へ入れます。
     /// </summary>
     public static class CosmicScaleLooks{
+        /// <summary>ブラックホールの境界の球（レンズを効かせる範囲）の、配置の広がり（10 Rs）に対する倍率。
+        /// 3 倍（30 Rs）では主役の位置のカメラが隣のブラックホールの球に入り、その星空が主役の像を上書きしたため 1.5 倍。</summary>
+        public const float BlackHoleLensScale=1.5f;
+        /// <summary>厳密に曲げる範囲（Rs）。その外は境界の球まで曲がりを滑らかに弱めます。</summary>
+        public const float BlackHoleExactLensRadius=6;
         public static CosmicLook For(CosmicEntry entry){
             switch(entry.Id){
                 case "Moon":return new CosmicLook{Shader=CosmicShaderKind.Planet,Kind=0,P0=new Vector4(0,0,0,0),UsesMoonMap=true};
@@ -38,11 +45,12 @@ namespace Omni.CosmicScale.Editor{
                 case "Deneb":return Star(8525,2.0f,120,0.35f,0.45f,0.2f,25,0.5f,0.1f,600,1.9f,0.2f,0.5f,new Vector3(0.75f,0.85f,1.0f),0.35f,41);
                 case "Betelgeuse":return Star(3600,2.3f,9,0.75f,0.85f,0.5f,4,0.25f,0.1f,1200,2.3f,0.28f,1.0f,new Vector3(1.0f,0.42f,0.22f),0.45f,53);
                 case "Stephenson2-18":return Star(3200,2.3f,7,0.8f,0.9f,0.4f,3,0.2f,0.1f,1500,2.4f,0.32f,1.0f,new Vector3(1.0f,0.36f,0.18f),0.5f,61);
-                case "SgrA":return Hole(1,3,8,5200,1.8f,0,6,3.2f,1.3f,1,71);
-                case "CygnusA":return Hole(0,3,8.5f,7000,0.9f,1.0f,5,0,0,0,73);
-                case "M87":return Hole(1,3,8,4800,2.0f,0.3f,7,3.0f,1.0f,1,79);
-                case "OJ287":return Hole(0,3,8.5f,9000,0.9f,0.6f,5,0,0,0,83);
-                case "TON618":return Hole(0,3,8.5f,16000,1.1f,0,4,0,0,0,89);
+                // 最後の引数は描画順（大きいブラックホールから先に描き、小さいもののレンズの星空が大きいものの像の上に来るようにします）。
+                case "SgrA":return Hole(1,3,8,5200,1.8f,0,6,3.2f,1.3f,1,71,3014);
+                case "CygnusA":return Hole(0,3,8.5f,7000,0.9f,1.0f,5,0,0,0,73,3013);
+                case "M87":return Hole(1,3,8,4800,2.0f,0.3f,7,3.0f,1.0f,1,79,3012);
+                case "OJ287":return Hole(0,3,8.5f,9000,0.9f,0.6f,5,0,0,0,83,3011);
+                case "TON618":return Hole(0,3,8.5f,16000,1.1f,0,4,0,0,0,89,3010);
                 case "CatsEye":return Volume(1,new Vector3(0.25f,0.9f,0.6f),1.0f,new Vector3(1.0f,0.35f,0.3f),3.0f,new Vector4(0,0,0,1),new Vector4(0,0,0,1),101,2990);
                 case "Ring":return Volume(0,new Vector3(1.0f,0.3f,0.25f),1.0f,new Vector3(0.3f,0.85f,1.0f),2.5f,new Vector4(0.6f,0.18f,0.25f,1),new Vector4(0,0,0,1),103,2990);
                 case "Helix":return Volume(0,new Vector3(1.0f,0.35f,0.25f),1.0f,new Vector3(0.35f,0.8f,1.0f),2.0f,new Vector4(0.55f,0.25f,0.35f,1),new Vector4(1,0,0,1),107,2990);
@@ -81,15 +89,17 @@ namespace Omni.CosmicScale.Editor{
                 CoronaRatio=coronaRatio,
                 CoronaP0=new Vector4(coronaColor.x,coronaColor.y,coronaColor.z,coronaStrength),
                 CoronaP1=new Vector4(1f/coronaRatio,coronaFalloff,streak,timeScale),
-                RenderQueue=3000,
+                // 本体（不透明）はシェーダーの既定の順。3000 を本体にも入れると深度の前処理から外れて描かれなくなります。
+                CoronaRenderQueue=3000,
             };
         }
 
-        private static CosmicLook Hole(int mode,float inner,float outer,float temperature,float brightness,float jet,float innerPeriod,float ringRadius,float ringWidth,float turbulence,float seed){
+        private static CosmicLook Hole(int mode,float inner,float outer,float temperature,float brightness,float jet,float innerPeriod,float ringRadius,float ringWidth,float turbulence,float seed,int queue){
             return new CosmicLook{
                 Shader=CosmicShaderKind.BlackHole,Kind=mode,Seed=seed,
-                P0=new Vector4(10,inner,outer,mode),P1=new Vector4(temperature,brightness,jet,innerPeriod),P2=new Vector4(ringRadius,ringWidth,turbulence,0),
-                RenderQueue=3010,
+                // 境界の球は配置の広がり（10 Rs）の BlackHoleLensScale 倍。内側は厳密に曲げ、外側は境界まで滑らかに弱めます。
+                P0=new Vector4(10*BlackHoleLensScale,inner,outer,mode),P1=new Vector4(temperature,brightness,jet,innerPeriod),P2=new Vector4(ringRadius,ringWidth,turbulence,BlackHoleExactLensRadius),
+                RenderQueue=queue,
             };
         }
 

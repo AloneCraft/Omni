@@ -59,6 +59,8 @@ struct CosmicRay
     float exit;
     // 画素の角度の大きさ（ラジアン）。
     float pixelAngle;
+    // 画面の UV（深度テクスチャの標本化用）。
+    float2 screenUV;
 };
 
 float4 CosmicShellShade(CosmicRay ray);
@@ -78,9 +80,15 @@ void CosmicShellFragment(CosmicShellVaryings input, out half4 outputColor : SV_T
     ray.exit = max(hit.y, ray.enter);
     float3 dx = ddx(ray.direction), dy = ddy(ray.direction);
     ray.pixelAngle = max(sqrt(max(dot(dx, dx), dot(dy, dy))), 1e-6);
+    ray.screenUV = input.positionCS.xy / _ScaledScreenParams.xy;
     float4 color = CosmicShellShade(ray) * fade;
     outputColor = half4(color);
+#if defined(COSMIC_SHELL_CENTER_DEPTH)
+    // 境界の球の中心の深度（ブラックホール。球の中にある隣の天体を上書きしないため）。
+    outputDepth = CosmicInvariantFragmentDepth(float4(0, 0, 0, 1), input.positionCS.z);
+#else
     outputDepth = CosmicInvariantFragmentDepth(input.positionOS, input.positionCS.z);
+#endif
 }
 
 #endif

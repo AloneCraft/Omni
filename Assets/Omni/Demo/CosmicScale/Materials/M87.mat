@@ -16,7 +16,7 @@ Material:
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
-  m_CustomRenderQueue: 3010
+  m_CustomRenderQueue: 3012
   stringTagMap: {}
   disabledShaderPasses: []
   m_LockedProperties: 
@@ -39,9 +39,9 @@ Material:
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
     - _CosmicBody: {r: 12, g: 1, b: 79, a: 0}
-    - _CosmicP0: {r: 10, g: 3, b: 8, a: 1}
-    - _CosmicP1: {r: 4800, g: 2, b: 0.8, a: 7}
-    - _CosmicP2: {r: 3, g: 1, b: 1, a: 0}
+    - _CosmicP0: {r: 15, g: 3, b: 8, a: 1}
+    - _CosmicP1: {r: 4800, g: 2, b: 0.3, a: 7}
+    - _CosmicP2: {r: 3, g: 1, b: 1, a: 6}
     - _CosmicP3: {r: 0, g: 0, b: 0, a: 0}
     - _RadialGlobal_EyeRelative: {r: 0, g: 0, b: 0, a: 0}
     - _RadialGlobal_RadialTransformBasisRow0: {r: 1, g: 0, b: 0, a: 0}

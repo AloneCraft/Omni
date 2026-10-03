@@ -540,6 +540,39 @@ namespace Omni.Editor.Manager.Tests
                 Is.False);
         }
 
+        /// <summary>
+        /// 元Materialの custom render queue と違う sidecar は古いと判定します（Shader設定で既定へ戻った
+        /// sidecar が透明物体の描画順を失ったまま使われ続けないように）。
+        /// </summary>
+        [Test]
+        public void IsEntryCurrent_RequiresMatchingCustomRenderQueue()
+        {
+            Material source = CreateMaterial("Queue Source");
+            Material sidecar = CreateMaterial("Queue Sidecar");
+            Shader radialShader = AssetDatabase.LoadAssetAtPath<Shader>(
+                "Assets/Omni/Runtime/Sharders/RadialStencilOnly.shader");
+            EnsureStencilBrgShaderGenerated();
+            Shader expectedShader = RadialSceneBrgEditorIntegration
+                .GetExpectedBrgShaderForTests(radialShader);
+            Assert.That(expectedShader, Is.Not.Null);
+            sidecar.shader = expectedShader;
+            sidecar.enableInstancing = true;
+            sidecar.EnableKeyword("DOTS_INSTANCING_ON");
+            source.renderQueue = 3012;
+            RadialBrgMaterialManifestEntry entry =
+                CreateEntry(source, sidecar, "expected");
+
+            Assert.That(
+                RadialSceneBrgEditorIntegration.IsEntryCurrentForTests(
+                    entry, source, expectedShader, "expected"),
+                Is.False);
+            sidecar.renderQueue = 3012;
+            Assert.That(
+                RadialSceneBrgEditorIntegration.IsEntryCurrentForTests(
+                    entry, source, expectedShader, "expected"),
+                Is.True);
+        }
+
         /// <summary>StencilOnlyの旧Shader参照はHash一致でも鮮度判定を通過しません。</summary>
         [Test]
         public void IsEntryCurrent_StencilOnlyOriginalShaderReference_IsStale()

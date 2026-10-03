@@ -1,5 +1,5 @@
 // CosmicScale のブラックホール。境界の球の中で、シュバルツシルト時空の光線を数値積分し、影・光子リング・降着円盤の表と裏の像・
-// ドップラー増光・重力赤方偏移・背景の歪みを描きます。背景は不透明テクスチャ（画面内）と CosmicSky の関数（画面外）。keyword は使いません。
+// ドップラー増光・重力赤方偏移・背景の星空の歪みを描きます。曲げるのは CosmicSky の関数の星空だけです（空の画素は深度テクスチャで判定）。keyword は使いません。
 Shader "Omni/CosmicScale/CosmicBlackHole"
 {
     Properties
@@ -52,7 +52,8 @@ Shader "Omni/CosmicScale/CosmicBlackHole"
             Tags { "LightMode" = "UniversalForward" }
 
             Blend One OneMinusSrcAlpha
-            Cull Back
+            // カメラが境界の球の内側に入る区間があるので、裏面で描きます（光線の始点はカメラ）。
+            Cull Front
             ZTest LEqual
             ZWrite Off
 
@@ -60,6 +61,7 @@ Shader "Omni/CosmicScale/CosmicBlackHole"
             #pragma vertex CosmicShellVertex
             #pragma fragment CosmicShellFragment
             #pragma target 4.5
+            #define COSMIC_SHELL_CENTER_DEPTH
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"

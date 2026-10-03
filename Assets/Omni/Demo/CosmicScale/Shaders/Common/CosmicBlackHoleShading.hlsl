@@ -8,13 +8,19 @@
 // ・mode 1: EHT で撮影された M87*・いて座A* のような、光子リングの近くの光学的に薄い高温のガス（体積の放射）。
 // ・模様: 円盤の乱流ノイズを内側ほど速く回し（差動回転）、2位相の周期リセットで巻きすぎを防ぎます。
 // ・背景: 曲がった光線の向きの星空（CosmicSky の関数）。不透明度は光の曲がりの大きさで決め、曲がりの小さい所は透明にして
-//   後ろの本物の景色をそのまま見せます（画面内の天体はレンズで曲げません。手前の天体のずれた二重像を出さないための割り切り）。
+//   後ろの本物の景色をそのまま見せます。曲げた星空で置き換えるのは、深度テクスチャで何も描かれていない（空の）画素だけです
+//   （画面内の天体はレンズで曲げません。手前の天体のずれた二重像や、隣の天体が星空で塗りつぶされるのを防ぐ割り切り）。
+// ・曲がりの範囲: 実際の曲がりは弱い場で 2Rs/b と遠くまで続くので、境界の球（15 Rs）で打ち切ると縁で急に歪みが始まります。
+//   中心から core（6 Rs）までは厳密に積分し、その外は境界（15 Rs）でゼロになるよう滑らかに弱めます。隣の天体が球の中に入ることがあり、
+//   その場合も空の画素だけが置き換わるので天体は消えません。
 // _CosmicP0: x = 境界の球の半径（Rs）、y = 円盤の内縁（Rs）、z = 外縁（Rs）、w = 形（0 薄い円盤、1 光子リング型）。
 // _CosmicP1: x = 円盤の最高温度（K）、y = 明るさ、z = ジェットの強さ、w = 円盤の内縁の回転の表示周期（秒）。
-// _CosmicP2: x = リングの半径（Rs）、y = リングの幅（Rs）、z = 乱流の強さ。
+// _CosmicP2: x = リングの半径（Rs）、y = リングの幅（Rs）、z = 乱流の強さ、w = 厳密に曲げる範囲の半径 core（Rs、外側は境界の球まで滑らかに弱める）。
+// 深度はブラックホールの中心の深度を書きます（境界の球の面の深度だと、球の中にある隣の天体を影・円盤で上書きするため）。
 #ifndef COSMIC_BLACK_HOLE_SHADING_INCLUDED
 #define COSMIC_BLACK_HOLE_SHADING_INCLUDED
 
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 #include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicSkyFunctions.hlsl"
 
 #define COSMIC_BH_STEPS 150
@@ -60,6 +66,7 @@ float4 CosmicShellShade(CosmicRay ray)
     float boundary = _CosmicP0.x;
     float scale = boundary / 0.5;
     float rin = _CosmicP0.y, rout = _CosmicP0.z;
+    float core = _CosmicP2.w > 0 ? _CosmicP2.w : boundary;
     uint mode = (uint)(_CosmicP0.w + 0.5);
     float peakTemperature = _CosmicP1.x;
     float brightness = _CosmicP1.y * CosmicEmission();
@@ -78,8 +85,11 @@ float4 CosmicShellShade(CosmicRay ray)
     [loop] for (int i = 0; i < COSMIC_BH_STEPS; i++)
     {
         float r = length(x);
-        float dt = clamp(0.08 * r * r / (r + 2.0), 0.02, 0.6);
-        float3 a = -1.5 * h2 * x / (r * r * r * r * r);
+        float dt = clamp(0.08 * r * r / (r + 2.0), 0.02, 2.0);
+        // 中心から core までは厳密な曲がり、その外は曲がりを滑らかに弱めて境界の球でゼロにします
+        // （実際の曲がりは 2Rs/b で遠くまで続くため、境界で急に歪みが始まって見えないよう連続的に減衰させる近似）。
+        float taper = 1.0 - smoothstep(core, boundary, r);
+        float3 a = -1.5 * h2 * x / (r * r * r * r * r) * taper;
         float3 vNext = v + a * dt;
         float3 xNext = x + vNext * dt;
         if (mode == 0 && x.y * xNext.y < 0.0)
@@ -126,12 +136,17 @@ float4 CosmicShellShade(CosmicRay ray)
         if (dot(x, x) < 1.0) { captured = true; break; }
         if (dot(x, x) > boundary * boundary * 1.0001 && dot(x, v) > 0.0) break;
     }
-    // 不透明度は「光がどれだけ曲がったか」で決めます。曲がりが小さい所は透明にして、後ろにある本物の景色（星空と天体）を
-    // そのまま見せ、曲がりが大きい影と光子リングのまわりだけを曲げた星空で置き換えます。境界の球の内側でも、手前・横の天体を
-    // 上書きしません（画面内の天体を不透明テクスチャから引いて曲げる方式は、手前の天体のずれた二重像を出したため使いません）。
-    float bend = acos(saturate(dot(normalize(v), startDirection)));
-    float edge = 1.0 - smoothstep(0.88, 1.0, impact);
-    float coverage = captured ? 1.0 : smoothstep(0.03, 0.25, bend) * edge;
+    // 不透明度は「光の曲がりが何画素か」で決めます。曲がりが1画素未満の所は透明にして後ろの本物の景色をそのまま見せ、
+    // それより内側を曲げた星空で置き換えます。曲がりは中心から外へ連続的に小さくなるので、置き換えの境目は見えません。
+    // （画面内の天体を不透明テクスチャから引いて曲げる方式は、手前の天体のずれた二重像を出したため使いません。）
+    // acos(dot) は小さい角で丸め誤差が大きく（1 − dot の最小単位で約 3e-4 rad ≒ 0.3 画素）、曲がっていない光線にも
+    // 偽の不透明度が出て境界の球の縁が直線の境目として見えたため、外積の大きさとの atan2 で求めます。
+    float3 endDirection = normalize(v);
+    float bend = atan2(length(cross(endDirection, startDirection)), dot(endDirection, startDirection));
+    float edge = 1.0 - smoothstep(0.92, 1.0, impact);
+    float rawDepth = SampleSceneDepth(ray.screenUV);
+    bool sky = rawDepth == UNITY_RAW_FAR_CLIP_VALUE;
+    float coverage = captured ? 1.0 : (sky ? smoothstep(0.4, 1.5, bend / max(ray.pixelAngle, 1e-6)) * edge : 0.0);
     float3 background = captured ? 0 : CosmicBackground(normalize(v), ray.pixelAngle);
     float3 color = emission * brightness + background * transmittance * coverage;
     return float4(color, max(coverage, 1.0 - transmittance));

@@ -26,6 +26,27 @@ namespace Omni.CosmicScale.Tests{
             }
         }
 
+        /// <summary>
+        /// 不透明の天体（惑星・ガス惑星・恒星）はシェーダーの既定の描画順のまま（半透明の順へ入れると Depth Priming の深度の前処理から外れ、
+        /// BRG で描かれなくなった）。ブラックホールは大きいものから先に描く。
+        /// </summary>
+        [Test]
+        public void OpaqueBodiesKeepDefaultQueueAndBlackHolesDrawLargestFirst(){
+            int previousQueue=int.MinValue;double previousDiameter=double.MaxValue;
+            foreach(CosmicEntry entry in CosmicCatalog.All.Where(e=>CosmicScaleLooks.ShaderOf(e)==CosmicShaderKind.BlackHole).OrderByDescending(e=>e.DiameterMeters)){
+                CosmicLook look=CosmicScaleLooks.For(entry);
+                Assert.That(look.RenderQueue,Is.GreaterThan(previousQueue),entry.Id);
+                Assert.That(entry.DiameterMeters,Is.LessThanOrEqualTo(previousDiameter),entry.Id);
+                previousQueue=look.RenderQueue;previousDiameter=entry.DiameterMeters;
+            }
+            foreach(CosmicEntry entry in CosmicCatalog.All){
+                CosmicShaderKind kind=CosmicScaleLooks.ShaderOf(entry);
+                if(kind==CosmicShaderKind.Planet||kind==CosmicShaderKind.GasGiant||kind==CosmicShaderKind.Star){
+                    Assert.That(CosmicScaleLooks.For(entry).RenderQueue,Is.EqualTo(0),entry.Id);
+                }
+            }
+        }
+
         [Test]
         public void RequestedBodiesAreOnTheLadderInOrder(){
             string[] required={"Moon","Earth","Jupiter","Sun","SgrA","Betelgeuse","TON618","MilkyWay","ObservableUniverse"};

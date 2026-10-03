@@ -5,6 +5,7 @@
         "Omni.CosmicScale.Runtime",
         "Radial.Runtime",
         "Omni.BatchRendering.Runtime",
+        "Omni.RadialObserver",
         "Omni.Editor",
         "UnityEditor.TestRunner",
         "UnityEngine.TestRunner",

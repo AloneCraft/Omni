@@ -13,7 +13,7 @@ namespace Omni.CosmicScale{
     /// </summary>
     public sealed class CosmicScaleHud:MonoBehaviour{
         [SerializeField]private CosmicScaleDirector m_Director;
-        private VisualElement m_Root,m_LabelLayer,m_Ui,m_RulerLayer,m_Tech;
+        private VisualElement m_Root,m_LabelLayer,m_Ui,m_RulerLayer,m_Tech,m_Wipe;
         private Label m_Brand,m_Title,m_Subtitle,m_Name,m_Size,m_Fact,m_Note,m_Phase,m_Hint,m_State,m_TechText,m_Cluster;
         private readonly List<VisualElement> m_Markers=new List<VisualElement>();
         private readonly List<Label> m_Names=new List<Label>();
@@ -30,6 +30,10 @@ namespace Omni.CosmicScale{
         public const int IndividualLabelDepth=1;
         /// <summary>物差しの範囲（log10 メートル）。</summary>
         public const double RulerMinLog10=6,RulerMaxLog10=28;
+        /// <summary>対数の物差しの上端と下端（画面の高さに対する比）。右下のワイプ（高さの 28%）と重ならないよう上へ寄せます。</summary>
+        public const float RulerTop=0.08f,RulerBottom=0.66f;
+        /// <summary>ワイプの一辺（画面の幅・高さに対する比。シーン生成器が RadialObserverRig に入れる値と同じ）。</summary>
+        public const float WipeArea=0.28f;
 
         public void Configure(CosmicScaleDirector director){this.m_Director=director;}
         public VisualElement Root=>this.m_Root;
@@ -95,6 +99,14 @@ namespace Omni.CosmicScale{
             this.m_Tech=new VisualElement{pickingMode=PickingMode.Ignore};this.m_Tech.style.position=Position.Absolute;this.m_Tech.style.right=110;this.m_Tech.style.top=28;
             this.m_Tech.style.backgroundColor=new Color(0.01f,0.02f,0.04f,0.82f);this.m_Tech.style.paddingLeft=12;this.m_Tech.style.paddingRight=12;this.m_Tech.style.paddingTop=8;this.m_Tech.style.paddingBottom=8;
             this.m_Tech.Add(Text(CosmicStrings.Get("tech.title"),15));this.m_TechText=Text("",12);this.m_Tech.Add(this.m_TechText);this.m_Ui.Add(this.m_Tech);
+            // ワイプ（RadialObserverRig、右下）の枠と見出し。背景が黒い区間でもワイプの範囲が分かるようにします。
+            float wipe=WipeArea*100f;
+            this.m_Wipe=new VisualElement{pickingMode=PickingMode.Ignore};this.m_Wipe.style.position=Position.Absolute;
+            this.m_Wipe.style.right=0;this.m_Wipe.style.bottom=0;this.m_Wipe.style.width=Length.Percent(wipe);this.m_Wipe.style.height=Length.Percent(wipe);
+            var wipeColor=new Color(0.6f,0.7f,0.78f,0.55f);
+            this.m_Wipe.style.borderLeftWidth=1;this.m_Wipe.style.borderTopWidth=1;this.m_Wipe.style.borderLeftColor=wipeColor;this.m_Wipe.style.borderTopColor=wipeColor;
+            Label caption=Text(CosmicStrings.Get("wipe.caption"),11);caption.style.color=new Color(0.7f,0.78f,0.85f,0.85f);caption.style.marginLeft=8;caption.style.marginTop=5;
+            this.m_Wipe.Add(caption);this.m_Ui.Add(this.m_Wipe);
             this.m_Built=true;
         }
 
@@ -113,6 +125,7 @@ namespace Omni.CosmicScale{
             if(this.m_Director==null||!this.m_Director.Started){return;}
             if(!this.m_Built){this.Build();if(!this.m_Built){return;}}
             this.m_Ui.style.display=this.m_Director.UiHidden?DisplayStyle.None:DisplayStyle.Flex;
+            this.m_Wipe.style.display=this.m_Director.Observer!=null&&this.m_Director.Observer.activeInHierarchy?DisplayStyle.Flex:DisplayStyle.None;
             this.m_LabelLayer.style.display=this.m_Director.UiHidden?DisplayStyle.None:DisplayStyle.Flex;
             this.m_Tech.style.display=this.m_Director.TechVisible?DisplayStyle.Flex:DisplayStyle.None;
             float width=this.m_Root.layout.width,height=this.m_Root.layout.height;
@@ -192,7 +205,7 @@ namespace Omni.CosmicScale{
         private void UpdateRuler(CosmicShotState state,float height){
             double log=Math.Log10(Math.Max(state.Distance,1));
             this.m_RulerFraction=(float)Math.Clamp((log-RulerMinLog10)/(RulerMaxLog10-RulerMinLog10),0,1);
-            float top=height*0.18f,bottom=height*0.82f;
+            float top=height*RulerTop,bottom=height*RulerBottom;
             foreach(VisualElement child in this.m_RulerLayer.Children()){
                 if(child.name=="ruler-title"){child.style.top=top-28;continue;}
                 if(child.name!=null&&child.name.StartsWith("ruler-",StringComparison.Ordinal)
@@ -208,7 +221,7 @@ namespace Omni.CosmicScale{
             float width=this.m_RulerLayer.layout.width,height=this.m_RulerLayer.layout.height;
             if(!(width>0&&height>0)){return;}
             Painter2D painter=context.painter2D;
-            float x=width-26,top=height*0.18f,bottom=height*0.82f;
+            float x=width-26,top=height*RulerTop,bottom=height*RulerBottom;
             painter.strokeColor=new Color(0.6f,0.7f,0.78f,0.5f);painter.lineWidth=1.5f;
             painter.BeginPath();painter.MoveTo(new Vector2(x,top));painter.LineTo(new Vector2(x,bottom));painter.Stroke();
             for(int e=(int)RulerMinLog10;e<=(int)RulerMaxLog10;e++){

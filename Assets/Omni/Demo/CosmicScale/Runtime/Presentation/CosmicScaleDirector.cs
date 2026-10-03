@@ -34,6 +34,8 @@ namespace Omni.CosmicScale{
         [SerializeField]private L.Transform m_CameraPose;
         [SerializeField]private Camera m_Camera;
         [SerializeField]private double m_StartU;
+        [Tooltip("Radial で圧縮した世界を外から見るワイプ（RadialObserverRig）。O キーで表示を切り替えます。")]
+        [SerializeField]private GameObject m_Observer;
 
         private CosmicLayout m_Layout;
         private CosmicShotState m_State;
@@ -43,6 +45,9 @@ namespace Omni.CosmicScale{
         private bool m_Playing=true,m_Started;
 
         public void Configure(L.Transform cameraPose,Camera camera){this.m_CameraPose=cameraPose;this.m_Camera=camera;}
+        public void ConfigureObserver(GameObject observer){this.m_Observer=observer;}
+        /// <summary>ワイプ（RadialObserverRig）。無ければ null。</summary>
+        public GameObject Observer=>this.m_Observer;
 
         public bool Started=>this.m_Started;
         public bool Playing{get=>this.m_Playing;set=>this.m_Playing=value;}
@@ -113,6 +118,7 @@ namespace Omni.CosmicScale{
                 if(k.hKey.wasPressedThisFrame){this.UiHidden=!this.UiHidden;}
                 if(k.f3Key.wasPressedThisFrame){this.TechVisible=!this.TechVisible;}
                 if(k.lKey.wasPressedThisFrame){this.LanguageToggleRequested?.Invoke();}
+                if(k.oKey.wasPressedThisFrame&&this.m_Observer!=null){this.m_Observer.SetActive(!this.m_Observer.activeSelf);}
             }
             if(m!=null){
                 float wheel=m.scroll.ReadValue().y;
