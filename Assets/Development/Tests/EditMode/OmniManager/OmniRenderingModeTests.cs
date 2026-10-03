@@ -171,6 +171,69 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>
+        /// 自動で付けたRadialCameraは保存するSceneへ書きません（DontSaveInEditor）。保存済みの無効な
+        /// RadialCameraを自動で有効にした分は、保存の間だけ無効へ戻し、保存後に有効へ戻します。
+        /// </summary>
+        [Test]
+        public void AutoApply_AddedRadialCameraIsNotSavedAndEnabledStateRoundTrips()
+        {
+            Scene scene = CreateSavedScene(out Camera bare, out Camera disabledRadial, out _);
+            string scriptGuid = RadialCameraScriptGuid(disabledRadial.GetComponent<RadialCamera>());
+            OmniRenderingModeSettings.SetMode(OmniRenderingModeSettings.RenderingMode.Logarithmic);
+            OmniRenderingModeAutoApply.ApplyToLoadedScenes();
+
+            RadialCamera added = bare.GetComponent<RadialCamera>();
+            Assert.That(added, Is.Not.Null);
+            Assert.That((added.hideFlags & HideFlags.DontSaveInEditor) != 0, Is.True);
+            Assert.That(disabledRadial.GetComponent<RadialCamera>().enabled, Is.True);
+
+            Assert.That(EditorSceneManager.SaveScene(scene, ScenePath), Is.True);
+
+            string[] objects = File.ReadAllText(Path.GetFullPath(ScenePath)).Split(
+                new[] { "--- !u!" }, System.StringSplitOptions.None);
+            var radialBlocks = new System.Collections.Generic.List<string>();
+            foreach (string block in objects)
+            {
+                if (block.Contains("guid: " + scriptGuid))
+                {
+                    radialBlocks.Add(block);
+                }
+            }
+
+            Assert.That(radialBlocks, Has.Count.EqualTo(1),
+                "Only the RadialCamera that was already in the scene may be written; the auto-added one must not.");
+            StringAssert.Contains("m_Enabled: 0", radialBlocks[0],
+                "A RadialCamera that was disabled in the file must stay disabled when the scene is saved.");
+            Assert.That(disabledRadial.GetComponent<RadialCamera>().enabled, Is.True,
+                "The auto-enabled state comes back after the save.");
+            Assert.That(bare.GetComponent<RadialCamera>(), Is.Not.Null);
+        }
+
+        [Test]
+        public void AutoApply_WithdrawsAutoAddedCameraWhenModeLeavesLogarithmic()
+        {
+            CreateSavedScene(out Camera bare, out Camera disabledRadial, out _);
+            OmniRenderingModeSettings.SetMode(OmniRenderingModeSettings.RenderingMode.Logarithmic);
+            OmniRenderingModeAutoApply.ApplyToLoadedScenes();
+            Assert.That(bare.TryGetComponent(out RadialCamera _), Is.True);
+            Assert.That(disabledRadial.GetComponent<RadialCamera>().enabled, Is.True);
+
+            OmniRenderingModeSettings.SetMode(OmniRenderingModeSettings.RenderingMode.Standard);
+            OmniRenderingModeAutoApply.ApplyToLoadedScenes();
+
+            Assert.That(bare.TryGetComponent(out RadialCamera _), Is.False,
+                "The auto-added component must go away when the project is no longer logarithmic.");
+            Assert.That(disabledRadial.GetComponent<RadialCamera>().enabled, Is.False,
+                "The RadialCamera that was enabled automatically must return to its saved disabled state.");
+        }
+
+        private static string RadialCameraScriptGuid(RadialCamera radial)
+        {
+            return AssetDatabase.AssetPathToGUID(
+                AssetDatabase.GetAssetPath(MonoScript.FromMonoBehaviour(radial)));
+        }
+
         private static Scene CreateSavedScene(out Camera bare, out Camera disabledRadial, out Camera observer)
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);

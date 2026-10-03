@@ -126,6 +126,7 @@ void RadialPreserveDecalAlpha_half(half OriginalAlpha, out half Out)
 // Shadow/Metaを含むGraph全passで宣言を共有し、未使用経路の未定義参照を防ぎます。
 static float4 _OmniRadialGraphMappedPositionCS;
 static float3 _OmniRadialGraphLogicalViewDirection;
+static float _OmniRadialGraphLogicalViewDirectionValid;
 static float3 _OmniRadialGraphFragmentLogicalViewDirection;
 static float _OmniRadialGraphFragmentLogicalViewDirectionValid;
 #include "Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl"

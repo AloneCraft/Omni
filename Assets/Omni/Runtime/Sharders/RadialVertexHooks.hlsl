@@ -72,6 +72,7 @@ VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
     _OmniRadialGraphMappedPositionCS = o.positionCS;
     _OmniRadialGraphLogicalViewDirection =
         OmniRadialObjectToLogicalViewDirection(positionOS);
+    _OmniRadialGraphLogicalViewDirectionValid = 1.0f;
     o.positionWS = _OmniRadialTrueWS;
 #endif
 
@@ -257,10 +258,15 @@ float3 OmniGetRadialAwareNormalizeViewDir(float3 positionWS)
     }
 #endif
 #if defined(OMNI_RADIAL_SHADERGRAPH_PATH) && defined(SHADER_STAGE_VERTEX)
-    // BuildVaryings内の頂点SH/tangent計算だけは、同じ頂点で求めた論理視線を使います。
+    // BuildVaryings内の頂点SH/tangent計算は、GetVertexPositionInputsで求めた論理視線を使います。
+    // ただしURPのShader Graphは、その前にVertexDescriptionFunctionを評価します（View Direction
+    // ノードを使うCustom Interpolatorなど）。その時点ではstaticが未設定の0ベクトルなので、
+    // 保存済みでなければURP標準と同じ物理視線へ縮退します。
     if (OmniRadialUsesAnyTransform())
     {
-        return _OmniRadialGraphLogicalViewDirection;
+        return _OmniRadialGraphLogicalViewDirectionValid > 0.5f
+            ? _OmniRadialGraphLogicalViewDirection
+            : OmniGetPhysicalNormalizeViewDir(positionWS);
     }
 #endif
     return OmniRadialUsesAnyTransform()

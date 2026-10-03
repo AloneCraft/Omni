@@ -12,6 +12,8 @@ namespace Omni.Editor.BatchRendering
         /// CameraCombinationVerificationを含むEditor Playのmanifest引き継ぎです。
         /// Domain Reload無効時も同じ準備・解放境界を通します。
         /// </summary>
+        private const int PlayPreparationStabilizeAttempts = 2;
+
         private static void OnPlayModeStateChanged(PlayModeStateChange state)
         {
             switch (state)
@@ -22,6 +24,23 @@ namespace Omni.Editor.BatchRendering
                     s_LastAutomaticFailure = string.Empty;
                     bool prepared = TryEnsureLoadedSceneSidecars(
                         true, false, out SidecarPreparationResult preparation);
+                    // 変換やShader変更の直後は、生成したsidecar・Shaderの保存とimportが完了する前の
+                    // 状態を基準にHashを記録・検証してしまい、Play中の検証で「stale」になる（または
+                    // 保存直後のsidecarが未反映で「incomplete」になる）ことがあります。Play中は
+                    // 再生成できないため、編集中のうちにPlay中と同じ検証を通し、通らなければ
+                    // 保存とRefreshで状態を確定させて作り直します（2回目のPlayでだけ入れた不具合の対策）。
+                    for (int retry = 0;
+                         retry < PlayPreparationStabilizeAttempts &&
+                         (!prepared ||
+                          !TryValidateLoadedPlayManifest(preparation.Manifest, out _));
+                         retry++)
+                    {
+                        AssetDatabase.SaveAssets();
+                        AssetDatabase.Refresh();
+                        prepared = TryEnsureLoadedSceneSidecars(
+                            true, false, out preparation);
+                    }
+
                     RecordPreparationReport(
                         RadialSceneBrgPreparationTrigger.PlayMode,
                         RadialSceneBrgPreparationScope.LoadedScenes,
@@ -95,7 +114,7 @@ namespace Omni.Editor.BatchRendering
                 string hash = ComputeDependencyHash(source, entry.SidecarMaterial.shader, radialShader);
                 if (!string.Equals(hash, entry.DependencyHash, StringComparison.Ordinal))
                 {
-                    reason = "BRG sidecar is stale: " + AssetDatabase.GetAssetPath(source);
+                    reason = DescribeStaleEntry(source, entry, entry.SidecarMaterial.shader, hash);
                     return false;
                 }
             }

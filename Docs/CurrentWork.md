@@ -198,6 +198,24 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ## 後続レンダリング対応
 
+### LOGSWITCH-001: 「プロジェクト全体」→「対数」の画面が標準と違う（Cockpitは解決、残りは範囲を特定済み）
+
+- 状態: 2026-10-03。新しくコピーした4 Sceneと URP Package Samples 18 Scene を、標準2回・対数1回の固定撮影（Play開始から15秒、時間を止めて撮る）で比べた。差は画素の平均差で、標準どうしの差と比べる。
+- 解決: **Cockpit**（背景が暗い）。原因はShader Graphの頂点ステージで、URPがVertexDescriptionFunction（View Directionノードを使うSubGraph。Cockpitでは`SpaceFog`の出力をCustom Interpolatorで運ぶ）を`GetVertexPositionInputs`より先に評価する。`RadialVertexHooks.hlsl`の頂点ステージ分岐が、その時点では未設定のstatic論理視線（0ベクトル）を返していた。保存済みの印（`_OmniRadialGraphLogicalViewDirectionValid`）が立つまではURP標準と同じ物理視線へ縮退する。切り分けの根拠: 標準のPlanet Shader（元のGraph）へ差し替えると緑が一致（135）、Fogの切替では変わらない（`Fog`ノードは物理値）、修正後は固定時刻で対数版と元Graph版の画素が一致した。Cockpitの平均差は 16.6（標準どうし 0.0）→ 0.54。Terminal 0.96（0.69）、Garden 2.8（1.56）。
+- 未解決（Oasis）: 平均差 8.7（標準どうし 4.1）。遠景の霧が弱い。原因はFullscreenのShader Graph（`HeightFog`、`OasisFog`パス）がRadialの変換対象外であること。注入器はFullscreen Graphを頂点注入の対象外にしており（`OmniShaderGraphInjector`）、このGraphは深度バッファの写像後の深度とView行列から距離を求めるため、遠方ほど距離が縮んで霧が薄くなる。`OasisFog`を無効にしても対数側の画像がほぼ変わらない（差1.5）ので、霧のパスが実質効いていない。
+- 同じ原因とみられる差（URP Package Samples）: `DepthBlit`（差30.3、深度を画面へ描く）、`BlitToRTHandle`（6.3）。`SunFlare`（10.0）は日光のフレアが出ない（フレアの遮蔽判定が深度を使う。未確認）。深度バッファを物理値として読むFullscreen／Renderer Feature共通の課題で、Fullscreen向けの深度復元（Decalの`OmniRadialDecalComputeWorldSpacePosition`に相当するもの）が必要。
+- 既知の制約として残す差: `Lit`（13.1）と`Reflection Probes`（5.5）、`SunFlare`の床は、巨大な面の三角形をGPUで写像する制約（Samples全Sceneの対数対応の記録）。`KeepFrame`は標準どうしでも43.8ずれる（前フレームを残す効果で非決定的）ので比べられない。残りの11 Sceneは標準どうしの差と同程度（比 0.1〜1.7）。
+- 再現導線: 一時の探査スクリプトは削除済み。比べ方は、project全体を標準→2回、対数→1回切り替え、各Sceneを`freezeat 15`で止めて撮り、同じ画素の平均差を取る。
+- Guardrail: Fullscreenの深度復元を入れるまで、Fullscreen Graphを使うSceneの霧や深度表現の一致は保証しない。
+
+### BRG-PLAY-001: 変換やShader変更の直後の最初のPlayが「BRG sidecar is stale」で止まる（対策済み・原因は未確定）
+
+- 状態: 2026-10-03。Play開始時（ExitingEditMode）にsidecarを大量に作り直した直後のPlayでだけ、Play中の検証（Domain Reload後の`TryValidateLoadedPlayManifest`）が止まる。2回目は入れる。
+- 確かめたこと: 生成物を消して同じ呼出しでPlayへ入る検証（Terminal）では、3回とも止まった（「stale」と、保存直後のsidecarがShader未設定のまま見える「incomplete: sidecarShader=基礎Shader、instancing=False」の2種類）。元Materialの内容変更、Shaderのinclude変更、プロジェクト全体の標準→対数の切替の直後のPlayでは再現しなかった。依存Hashの内訳（Material、BRG Shader、基礎Shader）は、止まらなかった回では編集中とPlay中で一致した。
+- 対策: Playへ入る前に、編集中のうちにPlay中と同じ検証を通し、通らなければ`SaveAssets`と`Refresh`で状態を確定させて作り直す（最大2回、`PlayPreparationStabilizeAttempts`）。上の検証では対策後3回とも止まらずにPlayへ入れた。Play中の検証がstaleになったときの理由に、保存済みHash・現在のHash・sidecarのShader等を出すようにした。
+- 未確定: ユーザーが見た「stale」の直接の原因（どの依存のHashがいつ変わったか）は捕まえていない。次に起きたら、理由に出るHashとShaderで確かめる。
+- Guardrail: Play中の検証のFail Closedは変えていない。検証の緩和、再試行の無限化、失敗の握りつぶしを修正として扱わない。
+
 ### OBSERVER-001: Radial観察カメラの描画が未検証（コードとPrefabは契約テスト合格）
 
 - 状態: 未コミット（2026-10-02）。`RadialGlobalWarpSourceRegistry` の `Register`／`Unregister` を復活し、`Assets/Omni/Runtime/Observer/` に Rig・Prefab を追加した。仕様は [RadialObserverCamera.md](RadialObserverCamera.md)。

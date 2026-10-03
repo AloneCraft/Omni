@@ -9,9 +9,9 @@ Omni Manager上部の「標準レンダリング／対数レンダリング」�
 3. 生成物のコンパイルと対数描画契約を再検証する
 4. 全対象の準備完了後にRadialCameraを追加・有効化し、Materialへ対数Shaderを適用する
 
-RadialCameraを追加・有効化する対象はロード済みSceneのCameraです。Project範囲の切替でも、Materialを切り替えた後にロード済みSceneのCameraへ同じ追加・有効化を行います（標準へ戻すときは無効化。追加したComponentは削除しません）。Materialが全て対数でもCameraのRadialCameraが無効または未追加なら「対数レンダリング」は選択済みと見なされず、選ぶと追加・有効化が走ります。観察Rig（`RadialObserverRig`）の枠Cameraと、保存されない隠しCamera（Scene Viewの隠しアンカー等）は対象外です。観察CameraへRadialCameraを付けると、そのCamera自身がワープ中心になって観察が成立しないためです。
+RadialCameraを追加・有効化する対象はロード済みSceneのCameraです。Project範囲の切替でも、Materialを切り替えた後にロード済みSceneのCameraへ同じ追加・有効化を行います（標準へ戻すときは無効化。手動で付けたComponentは削除しません。自動で付けた分は下記のとおり外れます）。Materialが全て対数でもCameraのRadialCameraが無効または未追加なら「対数レンダリング」は選択済みと見なされず、選ぶと追加・有効化が走ります。観察Rig（`RadialObserverRig`）の枠Cameraと、保存されない隠しCamera（Scene Viewの隠しアンカー等）は対象外です。観察CameraへRadialCameraを付けると、そのCamera自身がワープ中心になって観察が成立しないためです。
 
-切替が完了すると、選んだ描画方式を`ProjectSettings/Omni/RenderingMode.json`に記録します（対象範囲によらず、対数なら`Logarithmic`、標準なら`Standard`）。Cameraへ付けたRadialCameraはSceneの変更なので、保存しないまま開き直す、別のSceneを開く、Player Buildする、のいずれでも失われます。そのため対数が記録されている間は、Sceneを開いたとき、Domain Reloadの後、Playを終えて編集に戻ったとき（`OmniRenderingModeAutoApply`）と、Playの開始時とPlayer Build時（`OmniRenderingModeSceneProcessor`）に、対象Cameraへ自動でRadialCameraを付けて有効にします。対象Cameraの規則は上と同じです。自動で付けるときはUndoへ記録せず、Sceneを未保存にもしません。開くたびに保存を求めないためと、未保存のSceneがあるとテストが始まらないためです。PlayとBuildでは毎回付け直すので、保存しなくても対数で表示されます。Build時はBuild用のSceneの写しだけを変え、元のSceneファイルは変えません。標準が記録されているときと、記録が無いときは何もしません（RadialCameraを有効にして保存したデモSceneを壊さないため、自動で外すことはしません）。Project範囲の切替は`Assets`配下の書換可能なMaterialをすべて対数にするので、対数を記録したあとは、開いていなかったSceneも開けば対数で表示されます。Scene範囲で切り替えた場合は、ほかのSceneのMaterialは標準のままです。テスト実行中は自動付与と記録の書き換えを止めます（開発用の`OmniRenderingModeTestRunGuard`）。記録はManager上部の「RadialCameraを自動で付ける（開いたScene・Play・Build）」で確認・変更できます。オフにしても付いているRadialCameraは外しません（外すのは「標準レンダリング」です）。
+切替が完了すると、選んだ描画方式を`ProjectSettings/Omni/RenderingMode.json`に記録します（対象範囲によらず、対数なら`Logarithmic`、標準なら`Standard`）。Cameraへ付けたRadialCameraはSceneの変更なので、保存しないまま開き直す、別のSceneを開く、Player Buildする、のいずれでも失われます。そのため対数が記録されている間は、Sceneを開いたとき、Domain Reloadの後、Playを終えて編集に戻ったとき（`OmniRenderingModeAutoApply`）と、Playの開始時とPlayer Build時（`OmniRenderingModeSceneProcessor`）に、対象Cameraへ自動でRadialCameraを付けて有効にします。対象Cameraの規則は上と同じです。自動で付けるときはUndoへ記録せず、Sceneを未保存にもしません。開くたびに保存を求めないためと、未保存のSceneがあるとテストが始まらないためです。自動で付けたRadialCameraには`DontSaveInEditor`を付けるので、Sceneを保存してもファイルへ書き出しません。保存済みで無効だったRadialCameraを自動で有効にした分は、保存の間だけ無効へ戻し（`sceneSaving`）、保存後に有効へ戻します（`sceneSaved`。記録は`SessionState`）。`DontSaveInEditor`のComponentはPlay用のSceneへ引き継がれないため、Playが始まった直後（`EnteredPlayMode`）、Play中にロードしたScene、`DontDestroyOnLoad`のSceneにも付け直します。PlayとBuildでは毎回付け直すので、保存しなくても対数で表示されます。Build時はBuild用のSceneの写しだけを変え、元のSceneファイルは変えません。標準が記録されているとき、または記録が無いときは、自動で付けた分だけを外し、自動で有効にした分は保存済みの無効へ戻します。保存済みのRadialCameraには触れません（RadialCameraを有効にして保存したデモSceneを壊さないためです）。Project範囲の切替は`Assets`配下の書換可能なMaterialをすべて対数にするので、対数を記録したあとは、開いていなかったSceneも開けば対数で表示されます。Scene範囲で切り替えた場合は、ほかのSceneのMaterialは標準のままです。テスト実行中は自動付与と記録の書き換えを止めます（開発用の`OmniRenderingModeTestRunGuard`）。記録はManager上部の「RadialCameraを自動で付ける（開いたScene・Play・Build）」で確認・変更できます。オフにしても付いているRadialCameraは外しません（外すのは「標準レンダリング」です）。
 5. Camera、Material、VFX、復元台帳を事後確認して完了状態を更新する
 6. 必要なSceneだけを最適化ベイクする
 
@@ -65,6 +65,12 @@ Materialタブは診断表示専用です。通常操作の「再スキャン」
 
 上部の「対象範囲」は「ロード済みScene」と「プロジェクト全体（書換可能なAssets）」を切り替えます。Project範囲は`Assets/`配下の独立した書換可能な`.mat`だけを集計・切替し、`Packages/`、モデル内蔵Material、読取専用Materialは理由付きの「読取専用・対象外」件数として別表示します。
 
+Project範囲の分類は次のとおりです（`OmniMaterialScanner.ScanWritableProjectAssets`）。
+
+- `Assets/Radial`（Omniの生成物。BRG sidecar、管理Material、生成Material）は利用者のMaterialではないので、切替の対象にも件数にも入れず、除外一覧へ理由付きで出します。数えると「プロジェクト全体」が常に混在になります。
+- Shader自身が対数描画を実装していて標準版の無いMaterial（`Omni/RadialGlobalLit`等）は、標準へ戻す先も対数へ切り替える先も無いので「変換不要・対象外」です。
+- Material Variantなど、管理Material（独立した写し）へ参照を置き換え済みのMaterialは、元Materialの行を対数として数えます。Project範囲の「標準レンダリング」は、全参照を元Materialへ戻したうえで、写しと台帳の記録も削除します（ロード済みScene範囲の復元では、ほかのSceneが写しを参照し得るので残します）。
+
 画面専用のFullscreen／Blit ShaderとSkyboxは、物体頂点の前後関係を持たないため変換対象へ入れません。除外はShader GraphのFullscreen SubTarget、全描画PassのFullscreen依存、Skyboxタグのように用途を証明できる情報だけで判定します。Shader名に`UI`、`2D`、`Sprite`、`Overlay`、`Screen`が含まれること、透明Queueであることだけでは除外しません。World Space CanvasやTextMeshProなど3D空間へ配置できる描画は前後関係を維持する必要があるため、通常のRadial変換対象です。ただしURP標準の2D Shader（Sprite／Mesh2D）は、名前ではなくパッケージ内の正確なパスで、変換対象から外します（上記）。
 
 ## Materialの適用と復元
@@ -112,7 +118,6 @@ Shadersタブは、ロード済みScene（または`Assets`全体）が使うSha
 
 次は通常の自動切替範囲外です。
 
-- Material Variant
 - 読取専用Packageまたはモデル内蔵Material（Project範囲では理由付き対象外）
 - 未対応Renderer
 - 変換不能Shaderまたは厳密な対応がない組み込みMaterial
@@ -133,6 +138,10 @@ sidecarはOmni Managerを開いていなくても、Sceneの開閉、Asset変更
 - 失敗: 段階、元Material、Shader、理由、影響するRendererを表示します。準備が成功するまで、Scene BRGはRendererの引き継ぎと更新を行いません（Fail Closed）。Material切替の成否とは別の結果です。
 
 外部のMaterialPropertyBlock（Animatorが`material.*`を書くRenderer等）を持つRendererは、BRGで表現できないので、そのRendererだけを通常のRadial MeshRenderer経路へ残します（MPBは保持します）。`RadialSceneBatchRendererExclusion`を付けた場合と同じ扱いで、Scene全体のBRGは止めません。Omniが配ったMPBと明示登録されたRendererは対象外です。判定はBRGの構築時に行うため、構築の後で付いたMPBは次の再構築で判定されます。
+
+スクリプトがEditモードで作る照明ごとの複製のように、元の資産へ戻せない（永続資産でない）Materialを使うRendererも、同じ理由でそのRendererだけを通常経路へ残します（`RadialSceneBatchRendererExclusion.RegisterUnmappedSceneMaterial`。登録はEditorの`RadialSceneBrgUnmappedMaterialRegistration`）。以前は「Scene Material is not a persistent asset」でPlayの準備全体が中止されました。
+
+Playの開始時（ExitingEditMode）は、sidecarを作り直した直後の状態がPlay中の検証と食い違わないよう、編集中のうちにPlay中と同じ検証（依存Hash）を通し、通らなければ保存とRefreshで状態を確定させて作り直します（最大2回）。変換やShader変更の直後の最初のPlayだけが「BRG sidecar is stale」「BRG sidecar is incomplete」で止まる不具合への対策です。それでも通らなければFail Closedで止め、理由に保存済みHash・現在のHash・sidecarのShader・Instancing・DOTS keywordを出します。
 - 不要（Legacy backend）: 描画にsidecarを使いません。直近の準備結果は参考として表示します。
 
 「Scene BRG」タブの「ロード済みSceneのsidecarを再確認・再生成」は、ロード済みSceneのsidecarを確認し、不足・古いものを再生成し、全sidecarを元Materialから写し直します。保存前にスクリプトで変更した元Materialの値を反映したい場合にも使います。「Build SettingsのSceneを含めて全体生成…」は、Build Settingsの有効Sceneとロード済みSceneを対象に全sidecarを生成し、manifestをその集合で作り直します。どちらも次の安全なEditor更新で実行し、Play中・コンパイル中は実行できません。

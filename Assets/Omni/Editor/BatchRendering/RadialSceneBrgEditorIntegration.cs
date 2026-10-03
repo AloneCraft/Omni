@@ -3054,7 +3054,12 @@ namespace Omni.Editor.BatchRendering
                     failedSource = entry.SourceMaterial;
                     reason =
                         $"BRG sidecar is incomplete: " +
-                        $"{AssetDatabase.GetAssetPath(entry.SourceMaterial)}";
+                        $"{AssetDatabase.GetAssetPath(entry.SourceMaterial)}; " +
+                        $"expectedShader={(expectedBrgShader != null ? AssetDatabase.GetAssetPath(expectedBrgShader) : "<null>")}; " +
+                        $"sidecarShader={(entry.SidecarMaterial.shader != null ? AssetDatabase.GetAssetPath(entry.SidecarMaterial.shader) : "<null>")}; " +
+                        $"sameShaderObject={entry.SidecarMaterial.shader == expectedBrgShader}; " +
+                        $"instancing={entry.SidecarMaterial.enableInstancing}; " +
+                        $"dotsKeyword={entry.SidecarMaterial.IsKeywordEnabled(DotsInstancingKeyword)}";
                     return false;
                 }
 

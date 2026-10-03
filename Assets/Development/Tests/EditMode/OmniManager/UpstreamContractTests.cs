@@ -658,6 +658,14 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("OmniGetPhysicalNormalizeViewDir(positionWS)",
                 method.Groups["body"].Value,
                 "フラグメント視線を頂点static値から復元してはいけません。");
+            // URPのShader GraphはVertexDescriptionFunction（View Directionノード）をGetVertexPositionInputsより
+            // 先に評価します。その時点のstatic論理視線は未設定の0ベクトルなので、保存済みの印が立つまでは
+            // 物理視線へ縮退しないと、Custom Interpolator経由のFog等が標準と食い違います。
+            StringAssert.Contains("_OmniRadialGraphLogicalViewDirectionValid > 0.5f",
+                method.Groups["body"].Value,
+                "頂点ステージのstatic論理視線は、保存済みのときだけ使ってください。");
+            StringAssert.Contains("_OmniRadialGraphLogicalViewDirectionValid = 1.0f;", text,
+                "GetVertexPositionInputsで論理視線を保存したら、保存済みの印を立ててください。");
         }
 
         [Test]
