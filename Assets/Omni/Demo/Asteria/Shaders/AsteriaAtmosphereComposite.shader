@@ -131,7 +131,14 @@ Shader "Hidden/Omni/Asteria/AtmosphereComposite"
                 if (sky && inside)
                 {
                     // 大気の中から見た空は SkyView LUT から引き、背景（星空と主星）は大気上端までの透過率で減衰させます。
-                    color = scene * AsteriaAtmSunTransmittance(origin, direction) + AsteriaAtmSampleSkyView(direction) * _AsteriaAtmSun.w;
+                    // 明るい空の下では、星や銀河の帯のような暗い背景は見えません（空の輝度 0.033 で消え、夕暮れには見える）。
+                    // 主星の円盤のような明るい背景はそのまま残します（露出の仕組みが入るまでの近似）。
+                    float3 background = scene * AsteriaAtmSunTransmittance(origin, direction);
+                    float3 skyLight = AsteriaAtmSampleSkyView(direction) * _AsteriaAtmSun.w;
+                    float skyLuminance = dot(skyLight, float3(0.2126, 0.7152, 0.0722));
+                    float backgroundLuminance = dot(background, float3(0.2126, 0.7152, 0.0722));
+                    float visibility = backgroundLuminance > 5.0 ? 1.0 : saturate(1.0 - skyLuminance * 30.0);
+                    color = background * visibility + skyLight;
                 }
                 else if (top.y > 0)
                 {

@@ -1,0 +1,222 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Omni.Asteria{
+    /// <summary>構造物の部位（頂点の UV1.x に入れ、AsteriaStructure シェーダーが見た目を変える）。</summary>
+    public enum AsteriaPart{
+        /// <summary>壁面（明るい石と金属のパネル、夜は窓の灯り）。</summary>
+        Structure=0,
+        /// <summary>縦の稜線・支え（暗い金属）。</summary>
+        Dark=1,
+        /// <summary>段の縁・尖塔の先（金。夜は灯る）。</summary>
+        Gold=2,
+        /// <summary>床・広場の壁・大通り（明るい舗装）。</summary>
+        Light=3,
+        /// <summary>垂れ幕（布と文字）。</summary>
+        Banner=4,
+    }
+
+    /// <summary>
+    /// 名所などの構造物の実行時のメッシュを組み立てます（保存しない）。座標はメートルで、局所座標の X = 東、Y = 上、Z = 北。
+    /// 形の語彙（面取りした角柱、箱、三角の支え、同心円の壁、押し出し）は設計図のスクリプト（仕様/Asteria/blender/sheetlib.py）と同じです。
+    /// 面は MaxEdge 以下に分割します（Radial の対数圧縮は頂点ごとなので、長い辺は途中で形がずれる）。
+    /// UV0 は面の上の長さ（m）、UV1.x は部位（AsteriaPart）。三角形の表は外向きの法線から決めます（Unity の約束）。
+    /// </summary>
+    public sealed class AsteriaMeshKit{
+        private readonly List<Vector3> vertices=new();
+        private readonly List<Vector3> normals=new();
+        private readonly List<Vector2> uvs=new();
+        private readonly List<Vector2> parts=new();
+        private readonly List<int> triangles=new();
+
+        /// <summary>面の分割の最大の辺の長さ（m）。</summary>
+        public float MaxEdge=200;
+        public int VertexCount=>this.vertices.Count;
+
+        /// <summary>
+        /// 平らな四角形（a→b→c→d の順に周る）を、辺が MaxEdge 以下になるよう格子に分けて加えます。outward は面の外向き。
+        /// UV0 は a からの長さ（u = a→b の向き、v = a→d の向き）。
+        /// </summary>
+        public void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Vector3 outward,AsteriaPart part){
+            float lu=Mathf.Max(Vector3.Distance(a,b),Vector3.Distance(d,c)),lv=Mathf.Max(Vector3.Distance(a,d),Vector3.Distance(b,c));
+            int nu=Mathf.Max(1,Mathf.CeilToInt(lu/this.MaxEdge)),nv=Mathf.Max(1,Mathf.CeilToInt(lv/this.MaxEdge));
+            Vector3 normal=outward.normalized;
+            int start=this.vertices.Count;
+            for(int j=0;j<=nv;j++){
+                float fv=(float)j/nv;
+                for(int i=0;i<=nu;i++){
+                    float fu=(float)i/nu;
+                    Vector3 p=Vector3.Lerp(Vector3.Lerp(a,b,fu),Vector3.Lerp(d,c,fu),fv);
+                    this.Add(p,normal,new Vector2(fu*lu,fv*lv),part);
+                }
+            }
+            for(int j=0;j<nv;j++){
+                for(int i=0;i<nu;i++){
+                    int p00=start+j*(nu+1)+i,p10=p00+1,p01=p00+nu+1,p11=p01+1;
+                    this.Triangle(p00,p10,p01,normal);
+                    this.Triangle(p10,p11,p01,normal);
+                }
+            }
+        }
+
+        /// <summary>凸な多角形の蓋（ring は周回順）。中心へ向かう同心の輪に分けて、辺を MaxEdge 以下にします。</summary>
+        public void Cap(IReadOnlyList<Vector3> ring,Vector3 outward,AsteriaPart part){
+            Vector3 center=Vector3.zero;
+            foreach(Vector3 p in ring){center+=p;}
+            center/=ring.Count;
+            float radius=0;
+            foreach(Vector3 p in ring){radius=Mathf.Max(radius,Vector3.Distance(p,center));}
+            int steps=Mathf.Max(1,Mathf.CeilToInt(radius/this.MaxEdge));
+            for(int s=0;s<steps;s++){
+                float t0=(float)s/steps,t1=(float)(s+1)/steps;
+                for(int k=0;k<ring.Count;k++){
+                    Vector3 a=Vector3.Lerp(ring[k],center,t0),b=Vector3.Lerp(ring[(k+1)%ring.Count],center,t0);
+                    Vector3 c=Vector3.Lerp(ring[(k+1)%ring.Count],center,t1),d=Vector3.Lerp(ring[k],center,t1);
+                    if(s==steps-1){this.Polygon(new[]{a,b,c},outward,part);}
+                    else{this.Quad(a,b,c,d,outward,part);}
+                }
+            }
+        }
+
+        /// <summary>小さな三角形（分割しない）。</summary>
+        public void Polygon(IReadOnlyList<Vector3> points,Vector3 outward,AsteriaPart part){
+            Vector3 normal=outward.normalized;
+            int start=this.vertices.Count;
+            foreach(Vector3 p in points){this.Add(p,normal,new Vector2(p.x+p.z,p.y),part);}
+            for(int k=1;k+1<points.Count;k++){this.Triangle(start,start+k,start+k+1,normal);}
+        }
+
+        /// <summary>同じ点数の 2 つの輪（周回順）を側面で結び、必要なら両端を蓋で閉じます。外向きは輪の中心から離れる向き。</summary>
+        public void Loft(IReadOnlyList<Vector3> bottom,IReadOnlyList<Vector3> top,AsteriaPart part,bool capBottom=true,bool capTop=true){
+            if(bottom.Count!=top.Count){throw new ArgumentException("輪の点の数が違います。");}
+            Vector3 center=Vector3.zero;
+            foreach(Vector3 p in bottom){center+=p;}
+            foreach(Vector3 p in top){center+=p;}
+            center/=bottom.Count+top.Count;
+            int n=bottom.Count;
+            for(int k=0;k<n;k++){
+                Vector3 a=bottom[k],b=bottom[(k+1)%n],c=top[(k+1)%n],d=top[k];
+                Vector3 mid=(a+b+c+d)*0.25f;
+                Vector3 normal=Vector3.Cross(b-a,d-a);
+                if(Vector3.Dot(normal,mid-center)<0){normal=-normal;}
+                if(normal.sqrMagnitude<1e-12f){continue;}
+                this.Quad(a,b,c,d,normal,part);
+            }
+            Vector3 axis=Average(top)-Average(bottom);
+            if(capBottom){this.Cap(bottom,-axis,part);}
+            if(capTop){this.Cap(top,axis,part);}
+        }
+
+        /// <summary>
+        /// 底面の大きさ size0（x, z）から上面 size1 へ細る角柱（設計図の frustum）。chamfer は角の面取りの割合（0〜0.45、0 で四角）。
+        /// </summary>
+        public void Frustum(Vector2 centerXZ,float y0,float y1,Vector2 size0,Vector2 size1,AsteriaPart part,float chamfer=0){
+            this.Loft(Ring(centerXZ,y0,size0,chamfer),Ring(centerXZ,y1,size1,chamfer),part);
+        }
+
+        /// <summary>中心と大きさの箱。</summary>
+        public void Box(Vector3 center,Vector3 size,AsteriaPart part){
+            float h=size.y*0.5f;
+            this.Frustum(new Vector2(center.x,center.z),center.y-h,center.y+h,new Vector2(size.x,size.z),new Vector2(size.x,size.z),part);
+        }
+
+        /// <summary>同心円の壁（内径 rIn、外径 rOut、高さ y0〜y1、segments 分割）。</summary>
+        public void Annulus(Vector2 centerXZ,float rIn,float rOut,float y0,float y1,int segments,AsteriaPart part){
+            for(int k=0;k<segments;k++){
+                float a0=2*Mathf.PI*k/segments,a1=2*Mathf.PI*(k+1)/segments;
+                Vector3 Dir(float a)=>new Vector3(Mathf.Cos(a),0,Mathf.Sin(a));
+                Vector3 c=new Vector3(centerXZ.x,0,centerXZ.y);
+                Vector3 i0=c+Dir(a0)*rIn,i1=c+Dir(a1)*rIn,o0=c+Dir(a0)*rOut,o1=c+Dir(a1)*rOut;
+                Vector3 up=Vector3.up*y1,down=Vector3.up*y0;
+                Vector3 mid=Dir((a0+a1)*0.5f);
+                this.Quad(o0+down,o1+down,o1+up,o0+up,mid,part);
+                this.Quad(i1+down,i0+down,i0+up,i1+up,-mid,part);
+                this.Quad(i0+up,o0+up,o1+up,i1+up,Vector3.up,part);
+            }
+        }
+
+        /// <summary>2 次元の断面（u = 横、v = 上）を from から to まで押し出します（設計図の prism）。</summary>
+        public void Prism(IReadOnlyList<Vector2> profile,Vector3 from,Vector3 to,AsteriaPart part){
+            Vector3 axis=(to-from).normalized;
+            Vector3 side=Vector3.Cross(Vector3.up,axis).normalized;
+            Vector3 up=Vector3.Cross(axis,side).normalized;
+            var r0=new Vector3[profile.Count];
+            var r1=new Vector3[profile.Count];
+            for(int k=0;k<profile.Count;k++){
+                Vector3 offset=side*profile[k].x+up*profile[k].y;
+                r0[k]=from+offset;r1[k]=to+offset;
+            }
+            this.Loft(r0,r1,part);
+        }
+
+        /// <summary>円柱（segments 角形）。</summary>
+        public void Cylinder(Vector3 bottomCenter,float radius,float height,int segments,AsteriaPart part){
+            var r0=new Vector3[segments];
+            var r1=new Vector3[segments];
+            for(int k=0;k<segments;k++){
+                float a=2*Mathf.PI*k/segments;
+                var d=new Vector3(Mathf.Cos(a)*radius,0,Mathf.Sin(a)*radius);
+                r0[k]=bottomCenter+d;r1[k]=bottomCenter+d+Vector3.up*height;
+            }
+            this.Loft(r0,r1,part);
+        }
+
+        /// <summary>
+        /// メッシュにします。curvatureRadius が正なら、地表の丸みに合わせて頂点を下げます（y −= 水平距離² / 2R）。
+        /// 半径 30 km の広場では端で約 70 m 下がります。
+        /// </summary>
+        public Mesh Build(string name,double curvatureRadius){
+            var positions=new List<Vector3>(this.vertices);
+            if(curvatureRadius>0){
+                for(int i=0;i<positions.Count;i++){
+                    Vector3 p=positions[i];
+                    double d2=(double)p.x*p.x+(double)p.z*p.z;
+                    positions[i]=new Vector3(p.x,(float)(p.y-d2/(2*curvatureRadius)),p.z);
+                }
+            }
+            var mesh=new Mesh{name=name,hideFlags=HideFlags.DontSave,indexFormat=UnityEngine.Rendering.IndexFormat.UInt32};
+            mesh.SetVertices(positions);
+            mesh.SetNormals(this.normals);
+            mesh.SetUVs(0,this.uvs);
+            mesh.SetUVs(1,this.parts);
+            mesh.SetTriangles(this.triangles,0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>面取りした長方形の輪（周回順。面取りなしは 4 点、ありは 8 点）。設計図の frustum と同じ並び。</summary>
+        public static Vector3[] Ring(Vector2 centerXZ,float y,Vector2 size,float chamfer){
+            float hx=size.x*0.5f,hz=size.y*0.5f;
+            Vector2[] pts;
+            if(chamfer<=0){pts=new[]{new Vector2(hx,hz),new Vector2(-hx,hz),new Vector2(-hx,-hz),new Vector2(hx,-hz)};}
+            else{
+                float cx=size.x*chamfer,cz=size.y*chamfer;
+                pts=new[]{new Vector2(hx,hz-cz),new Vector2(hx-cx,hz),new Vector2(-hx+cx,hz),new Vector2(-hx,hz-cz),
+                    new Vector2(-hx,-hz+cz),new Vector2(-hx+cx,-hz),new Vector2(hx-cx,-hz),new Vector2(hx,-hz+cz)};
+            }
+            var ring=new Vector3[pts.Length];
+            for(int k=0;k<pts.Length;k++){ring[k]=new Vector3(centerXZ.x+pts[k].x,y,centerXZ.y+pts[k].y);}
+            return ring;
+        }
+
+        private void Add(Vector3 position,Vector3 normal,Vector2 uv,AsteriaPart part){
+            this.vertices.Add(position);
+            this.normals.Add(normal);
+            this.uvs.Add(uv);
+            this.parts.Add(new Vector2((float)part,0));
+        }
+
+        private void Triangle(int a,int b,int c,Vector3 outward){
+            Vector3 face=Vector3.Cross(this.vertices[b]-this.vertices[a],this.vertices[c]-this.vertices[a]);
+            if(Vector3.Dot(face,outward)>=0){this.triangles.Add(a);this.triangles.Add(b);this.triangles.Add(c);}
+            else{this.triangles.Add(a);this.triangles.Add(c);this.triangles.Add(b);}
+        }
+
+        private static Vector3 Average(IReadOnlyList<Vector3> points){
+            Vector3 sum=Vector3.zero;
+            foreach(Vector3 p in points){sum+=p;}
+            return sum/points.Count;
+        }
+    }
+}

@@ -167,10 +167,11 @@ AsteriaSurfaceColor AsteriaSurfaceAppearance(AsteriaSurfaceInfo s, float3 d, flo
             break;
         case ASTERIA_ZONE_PLAZA:
         {
-            float rings = AsteriaRings(s.spireDistance, 6000.0, 300.0, footprint);
-            c.albedo = lerp(float3(0.55, 0.50, 0.40), float3(0.85, 0.78, 0.55), rings);
+            // 広場の舗装（明るい石の大きな目地）。同心の壁と大通りは名所のメッシュ（AsteriaLandmarks）が描きます。
+            float seams = AsteriaGridLines(s.ab, 14u, 20.0, footprint);
+            c.albedo = float3(0.62, 0.58, 0.50) * (1.0 - 0.25 * seams);
             c.roughness = 0.5;
-            c.emission = float3(1.0, 0.8, 0.5) * (0.3 + 1.2 * rings);
+            c.emission = float3(1.0, 0.8, 0.5) * 0.25;
             break;
         }
         case ASTERIA_ZONE_CANYON:

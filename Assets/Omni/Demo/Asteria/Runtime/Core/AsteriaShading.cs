@@ -215,6 +215,8 @@ namespace Omni.Asteria{
             // 5,013 K の黒体（線形 sRGB、最大成分 1 に正規化）
             Shader.SetGlobalVector(SunColorId,new Vector4(1.0f,0.80f,0.65f,this.m_Exposure));
             Shader.SetGlobalVector(ParamsId,new Vector4(Time.time,this.m_NightLights,this.m_Ambient,0));
+            // 名所の灯り（x = 金の縁、y = 窓）。エンディングの点灯は M5 で物語が書き換えます。
+            Shader.SetGlobalVector("_AsteriaLandmarkGlow",new Vector4(1,1,0,0));
         }
 
         private static Vector4 Relative(L.Position3 eye,Transform body){

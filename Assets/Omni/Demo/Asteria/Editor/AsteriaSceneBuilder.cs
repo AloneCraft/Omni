@@ -26,6 +26,7 @@ namespace Omni.Asteria.Editor{
         public const string SurfaceMaterialPath=Folder+"/Materials/AsteriaSurface.mat";
         public const string StructureShaderPath=Folder+"/Shaders/AsteriaStructure.shader";
         public const string CityMaterialPath=Folder+"/Materials/AsteriaOrbitalCity.mat";
+        public const string LandmarkMaterialPath=Folder+"/Materials/AsteriaLandmark.mat";
         public const string SkyShaderPath=Folder+"/Shaders/AsteriaSky.shader";
         public const string SkyMaterialPath=Folder+"/Materials/AsteriaSky.mat";
         public const string AtmosphereShaderPath=Folder+"/Shaders/AsteriaAtmosphereComposite.shader";
@@ -114,6 +115,10 @@ namespace Omni.Asteria.Editor{
             Material city=StructureMaterial(CityMaterialPath,"AsteriaOrbitalCity",new Vector4(1,1000,(float)ringModel.CityWidth,1.5f),new Color(0.55f,0.56f,0.60f));
             var rings=ringsPose.GetComponent<AsteriaRings>();if(rings==null){rings=ringsPose.gameObject.AddComponent<AsteriaRings>();}
             rings.Configure(shading,ringMaterials,city);EditorUtility.SetDirty(rings);
+            L.Transform landmarksPose=Child(worldObject.transform,"Landmarks",L.Vector3.Zero,L.Quaternion.Identity);
+            Material landmarkMaterial=StructureMaterial(LandmarkMaterialPath,"AsteriaLandmark",new Vector4(2,0,0,1),new Color(0.52f,0.53f,0.55f));
+            var landmarks=landmarksPose.GetComponent<AsteriaLandmarks>();if(landmarks==null){landmarks=landmarksPose.gameObject.AddComponent<AsteriaLandmarks>();}
+            landmarks.Configure(shading,landmarkMaterial);EditorUtility.SetDirty(landmarks);
             var atmosphere=cameraPose.GetComponent<AsteriaAtmosphere>();if(atmosphere==null){atmosphere=cameraPose.gameObject.AddComponent<AsteriaAtmosphere>();}
             atmosphere.Configure(Load<Shader>(AtmosphereShaderPath),Load<Shader>(AtmosphereLutShaderPath),cameraPose.GetComponent<Camera>(),shading,planet.transform);
             EditorUtility.SetDirty(atmosphere);
