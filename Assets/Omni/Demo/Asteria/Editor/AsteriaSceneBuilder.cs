@@ -14,7 +14,7 @@ namespace Omni.Asteria.Editor{
     /// <summary>
     /// Assets/Omni/Demo/Asteria/Asteria.unity を、役割 ID（AsteriaGeneratedRole）ごとの差分で生成・更新します（GUID を保持）。
     /// AsteriaAutomation の build コマンドから呼ばれます。MenuItem は追加しません。
-    /// 構成: LogicalWorld（原点 = 惑星アステリアの中心、AsteriaShading）の直下に Planet（AsteriaPlanetSurface）、Rings（AsteriaRings）、
+    /// 構成: LogicalWorld（原点 = 惑星アステリアの中心、AsteriaShading）の直下に Planet（AsteriaPlanetSurface）、衛星（AsteriaMoonSurface）、Rings（AsteriaRings）、
     /// Main Camera（RadialCamera、AsteriaAtmosphere）。地表のパッチとリングの区間は実行時に作ります（Scene には保存しない）。
     /// URP のライトは使いません（地表は AsteriaShading が書く主星の向きの global で照らします）。
     /// 形はすべて実行時に生成するので、保存する資産は材質・LOD の定義と、共有の LOD が要求する 4×2 の空の基礎データだけです。
@@ -81,10 +81,26 @@ namespace Omni.Asteria.Editor{
             InitialCameraPose(world.PlanetRadius,out L.Vector3 cameraPosition,out L.Quaternion cameraRotation);
             L.Transform cameraPose=Child(worldObject.transform,"Main Camera",cameraPosition,cameraRotation);
             ConfigureCamera(cameraPose.gameObject);
+            // 衛星（元期の軌道の位置。物語の時刻での移動は M5）
+            AsteriaMoon[] moons=AsteriaMoon.Read(world);
+            var moonPoses=new L.Transform[moons.Length];
+            for(int i=0;i<moons.Length;i++){
+                moons[i].Position(0,out double mx,out double my,out double mz);
+                moonPoses[i]=Child(worldObject.transform,moons[i].Name,AsteriaMath.Vector(mx,my,mz),L.Quaternion.Identity);
+            }
             var shading=worldObject.GetComponent<AsteriaShading>();if(shading==null){shading=worldObject.AddComponent<AsteriaShading>();}
-            shading.Configure(worldAsset,planet.transform);EditorUtility.SetDirty(shading);
-            PlanetSurfaceDefinition definition=SurfaceDefinition(world);
-            Material material=SurfaceMaterial();
+            shading.Configure(worldAsset,planet.transform,Array.ConvertAll(moonPoses,m=>m.transform));EditorUtility.SetDirty(shading);
+            PlanetSurfaceDefinition definition=SurfaceDefinition(SurfaceDefinitionPath,"Asteria",world.PlanetRadius,20,world.Seed);
+            Material material=SurfaceMaterial(SurfaceMaterialPath,"AsteriaSurface",0);
+            for(int i=0;i<moons.Length;i++){
+                AsteriaMoon moon=moons[i];
+                // 最大階層: 頂点間隔が約 1 m になる階層（セレナ 16、ノクティス 15）
+                int level=(int)Math.Ceiling(Math.Log(moon.Radius*Math.PI/2/16/1.0,2));
+                PlanetSurfaceDefinition moonDefinition=SurfaceDefinition(Folder+"/Configuration/Asteria"+moon.Name+".asset",moon.Name,moon.Radius,Math.Min(level,20),world.Seed^(uint)moon.Body);
+                Material moonMaterial=SurfaceMaterial(Folder+"/Materials/Asteria"+moon.Name+".mat","Asteria"+moon.Name,moon.Body);
+                var moonSurface=moonPoses[i].GetComponent<AsteriaMoonSurface>();if(moonSurface==null){moonSurface=moonPoses[i].gameObject.AddComponent<AsteriaMoonSurface>();}
+                moonSurface.Configure(moonDefinition,moonMaterial,cameraPose,shading,moon.Body);EditorUtility.SetDirty(moonSurface);
+            }
             var surface=planet.GetComponent<AsteriaPlanetSurface>();if(surface==null){surface=planet.gameObject.AddComponent<AsteriaPlanetSurface>();}
             surface.Configure(definition,material,cameraPose,shading);EditorUtility.SetDirty(surface);
             L.Transform ringsPose=Child(worldObject.transform,"Rings",L.Vector3.Zero,L.Quaternion.Identity);
@@ -115,11 +131,11 @@ namespace Omni.Asteria.Editor{
         }
 
         /// <summary>
-        /// 地表の LOD の定義: 半径は寸法表、最大階層 20（頂点間隔 約0.78 m）、セル 6 画素。
+        /// 地表の LOD の定義（惑星と衛星）: 半径は寸法表、最大階層は頂点間隔が約 1 m になる階層（惑星は 20 で約 0.78 m）、セル 6 画素。
         /// 共有の LOD は基礎データ（高さとアルベド）の大きさからメモリの上限を見積もるので、4×2 の空の値を入れます（描画には使いません）。
         /// 起伏比 0・帯域 1（共有の詳細アトラスは使わない）、岩なし。
         /// </summary>
-        private static PlanetSurfaceDefinition SurfaceDefinition(AsteriaWorld world){
+        private static PlanetSurfaceDefinition SurfaceDefinition(string path,string bodyId,double radius,int maximumLevel,uint seed){
             if(!File.Exists(BaseHeightPath)||new FileInfo(BaseHeightPath).Length!=BaseWidth*BaseRows*4){
                 File.WriteAllBytes(BaseHeightPath,new byte[BaseWidth*BaseRows*4]);
                 AssetDatabase.ImportAsset(BaseHeightPath,ImportAssetOptions.ForceSynchronousImport);
@@ -132,25 +148,26 @@ namespace Omni.Asteria.Editor{
                 albedo.SetPixels32(gray);albedo.Apply(false,false);
                 AssetDatabase.CreateAsset(albedo,BaseAlbedoPath);
             }
-            var definition=AssetDatabase.LoadAssetAtPath<PlanetSurfaceDefinition>(SurfaceDefinitionPath);
-            if(definition==null){definition=ScriptableObject.CreateInstance<PlanetSurfaceDefinition>();AssetDatabase.CreateAsset(definition,SurfaceDefinitionPath);}
-            definition.Configure("Asteria",world.PlanetRadius,20,6);
+            var definition=AssetDatabase.LoadAssetAtPath<PlanetSurfaceDefinition>(path);
+            if(definition==null){definition=ScriptableObject.CreateInstance<PlanetSurfaceDefinition>();AssetDatabase.CreateAsset(definition,path);}
+            definition.Configure(bodyId,radius,maximumLevel,6);
             string hash;
             using(var sha=SHA256.Create()){hash=BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(BaseHeightPath))).Replace("-","").ToLowerInvariant();}
-            var generation=new SurfaceGenerationSettings{Seed=(int)(world.Seed&0x7FFFFFFF),AlgorithmVersion=1,LargestDetailMeters=64,ReliefRatio=0,BandCount=1};
+            var generation=new SurfaceGenerationSettings{Seed=(int)(seed&0x7FFFFFFF),AlgorithmVersion=1,LargestDetailMeters=64,ReliefRatio=0,BandCount=1};
             definition.ConfigureBaseData(Load<TextAsset>(BaseHeightPath),albedo,BaseWidth,BaseRows,hash,generation);
             definition.Rocks.DensityPerSquareMeter=0;
             EditorUtility.SetDirty(definition);
             return definition;
         }
 
-        private static Material SurfaceMaterial(){
+        /// <summary>地表の材質（AsteriaSurface）。_AsteriaBody.x が天体の番号（0 = 惑星、1.. = 衛星）。</summary>
+        private static Material SurfaceMaterial(string path,string name,int body){
             Shader shader=Load<Shader>(SurfaceShaderPath);
-            var material=AssetDatabase.LoadAssetAtPath<Material>(SurfaceMaterialPath);
-            if(material==null){material=new Material(shader){name="AsteriaSurface"};AssetDatabase.CreateAsset(material,SurfaceMaterialPath);}
+            var material=AssetDatabase.LoadAssetAtPath<Material>(path);
+            if(material==null){material=new Material(shader){name=name};AssetDatabase.CreateAsset(material,path);}
             if(material.shader!=shader){material.shader=shader;}
             material.SetFloat("_SurfaceMorphEnabled",1);
-            material.SetVector("_AsteriaBody",Vector4.zero);
+            material.SetVector("_AsteriaBody",new Vector4(body,0,0,0));
             material.enableInstancing=false;
             EditorUtility.SetDirty(material);
             return material;

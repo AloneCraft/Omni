@@ -21,9 +21,14 @@ namespace Omni.Asteria{
         private static readonly int ParamsId=Shader.PropertyToID("_AsteriaParams");
         private static readonly int CoastGridId=Shader.PropertyToID("_AsteriaCoastGrid");
         private static readonly int DistrictsId=Shader.PropertyToID("_AsteriaDistricts");
+        private static readonly int CameraBodiesId=Shader.PropertyToID("_AsteriaCameraBodies");
+        /// <summary>天体の数の上限（0 = 惑星、1.. = 衛星。シェーダーの配列の大きさと同じ）。</summary>
+        public const int MaxBodies=3;
 
         [SerializeField]private TextAsset m_World;
         [SerializeField]private Transform m_Planet;
+        /// <summary>衛星の中心（寸法表の moons の順。天体の番号 1, 2, …）。</summary>
+        [SerializeField]private Transform[] m_Moons=Array.Empty<Transform>();
         /// <summary>主星が真上にある地点（緯度・経度、度）。M2 の撮影用の固定値。物語の時刻からの計算は M5 で置き換えます。</summary>
         [SerializeField]private Vector2 m_SubsolarLatLon=new Vector2(5,-40);
         [SerializeField]private float m_NightLights=1.5f;
@@ -35,6 +40,7 @@ namespace Omni.Asteria{
         [NonSerialized]private AsteriaLayout layout;
         [NonSerialized]private Texture2DArray gridTexture;
         [NonSerialized]private Texture2DArray districtTexture;
+        [NonSerialized]private readonly Vector4[] cameraBodies=new Vector4[MaxBodies];
 
         /// <summary>寸法表（初めて読むときに解析します）。</summary>
         public AsteriaWorld World{
@@ -61,9 +67,10 @@ namespace Omni.Asteria{
         }
 
         /// <summary>Editor の組み立てから参照を設定します。</summary>
-        public void Configure(TextAsset world,Transform planet){
+        public void Configure(TextAsset world,Transform planet,Transform[] moons){
             this.m_World=world;
             this.m_Planet=planet;
+            this.m_Moons=moons??Array.Empty<Transform>();
             this.world=null;
             this.layout=null;
             this.ReleaseTexture();
@@ -84,6 +91,8 @@ namespace Omni.Asteria{
         private void OnDisable(){
             RenderPipelineManager.beginCameraRendering-=this.BeginCamera;
             Shader.SetGlobalVector(CameraPlanetId,Vector4.zero);
+            Array.Clear(this.cameraBodies,0,this.cameraBodies.Length);
+            Shader.SetGlobalVectorArray(CameraBodiesId,this.cameraBodies);
             this.ReleaseTexture();
         }
 
@@ -142,6 +151,7 @@ namespace Omni.Asteria{
             Shader.SetGlobalTexture(DistrictsId,this.districtTexture);
             uint seed=this.layout.Seed;
             Shader.SetGlobalFloat("_AsteriaPlanetRadius",(float)this.layout.Radius);
+            this.UploadMoonTerrain();
             // 空の向き（天体座標 → 空の慣性座標）。自転と公転は M5 で物語の時刻から書きます。
             Shader.SetGlobalMatrix("_AsteriaSkyRotation",Matrix4x4.identity);
             Shader.SetGlobalVector("_AsteriaLayout0",new Vector4((float)this.layout.Radius,seed&0xFFFF,seed>>16,n));
@@ -173,6 +183,29 @@ namespace Omni.Asteria{
             Shader.SetGlobalVectorArray("_AsteriaCanyonB",arcB);
         }
 
+        /// <summary>
+        /// 衛星の地形の値（AsteriaMoonShading.hlsl）。セレナの裂谷の周波数・幅・極冠と、ノクティスの衝突盆地と採掘の段丘。
+        /// 配列は衛星の数によらず固定の大きさです（シェーダーの配列と同じ）。
+        /// </summary>
+        private void UploadMoonTerrain(){
+            AsteriaMoon[] moons=AsteriaMoon.Read(this.world);
+            var basins=new Vector4[AsteriaMoonTerrain.BasinCount];
+            foreach(AsteriaMoon moon in moons){
+                var terrain=new AsteriaMoonTerrain(moon,this.world.Seed);
+                if(terrain.Icy){
+                    Shader.SetGlobalVector("_AsteriaIceMoon",new Vector4((float)terrain.RiftFrequency,(float)terrain.RiftWidthMin,(float)terrain.RiftWidthMax,(float)terrain.PolarCapLatitudeDeg));
+                    Shader.SetGlobalVector("_AsteriaIceMoonSeed",new Vector4(terrain.Seed&0xFFFF,terrain.Seed>>16,(float)moon.Radius,moon.Body));
+                }else{
+                    for(int k=0;k<AsteriaMoonTerrain.BasinCount;k++){
+                        terrain.Basin(k,out double x,out double y,out double z,out double radius);
+                        basins[k]=new Vector4((float)x,(float)y,(float)z,(float)radius);
+                    }
+                    Shader.SetGlobalVector("_AsteriaRockMoon",new Vector4((float)terrain.PitRadius,(float)terrain.BenchWidth,(float)moon.Radius,moon.Body));
+                }
+            }
+            Shader.SetGlobalVectorArray("_AsteriaRockBasins",basins);
+        }
+
         private static Vector4 Disc(AsteriaLayout.Disc d,double w)=>new Vector4((float)d.X,(float)d.Y,(float)d.Z,(float)w);
 
         private void Update(){
@@ -184,15 +217,24 @@ namespace Omni.Asteria{
             Shader.SetGlobalVector(ParamsId,new Vector4(Time.time,this.m_NightLights,this.m_Ambient,0));
         }
 
+        private static Vector4 Relative(L.Position3 eye,Transform body){
+            if(body!=null&&AsteriaMath.TryGetWorldPosition(body,out L.Position3 center)&&AsteriaMath.TryDifference(eye,center,out double x,out double y,out double z)){
+                return new Vector4((float)x,(float)y,(float)z,1);
+            }
+            return Vector4.zero;
+        }
+
         private void BeginCamera(ScriptableRenderContext context,Camera camera){
             if(this.layout==null){return;}
             this.Update();
-            Vector4 value=Vector4.zero;
-            if(this.m_Planet!=null&&AsteriaMath.TryGetEye(camera,out L.Position3 eye)&&AsteriaMath.TryGetWorldPosition(this.m_Planet,out L.Position3 planet)&&
-               AsteriaMath.TryDifference(eye,planet,out double x,out double y,out double z)){
-                value=new Vector4((float)x,(float)y,(float)z,1);
+            // カメラから各天体の中心への差（倍精度の Logical の差を float へ）。天体の近くでは小さな値になり、模様の位置が正確です。
+            Array.Clear(this.cameraBodies,0,this.cameraBodies.Length);
+            if(AsteriaMath.TryGetEye(camera,out L.Position3 eye)){
+                this.cameraBodies[0]=Relative(eye,this.m_Planet);
+                for(int i=0;i<this.m_Moons.Length&&i+1<MaxBodies;i++){this.cameraBodies[i+1]=Relative(eye,this.m_Moons[i]);}
             }
-            Shader.SetGlobalVector(CameraPlanetId,value);
+            Shader.SetGlobalVector(CameraPlanetId,this.cameraBodies[0]);
+            Shader.SetGlobalVectorArray(CameraBodiesId,this.cameraBodies);
         }
     }
 }

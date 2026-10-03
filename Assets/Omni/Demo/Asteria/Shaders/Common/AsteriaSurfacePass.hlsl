@@ -1,6 +1,6 @@
 // AsteriaSurface（惑星と衛星の地表、PlanetSurfaceLod のパッチ）の頂点・フラグメントの共通部。
 // 使う側は Core.hlsl → RadialInject.hlsl → SurfaceMorph.hlsl → AsteriaDepthInvariance.hlsl → AsteriaCommon.hlsl →
-// （ForwardLit だけ AsteriaLayout.hlsl → AsteriaPatterns.hlsl → AsteriaSurfaceShading.hlsl）→ このファイルの順に読みます。
+// （ForwardLit だけ AsteriaLayout.hlsl → AsteriaPatterns.hlsl → AsteriaSurfaceShading.hlsl → AsteriaMoonShading.hlsl）→ このファイルの順に読みます。
 // パスは ASTERIA_PASS_FORWARD / ASTERIA_PASS_DEPTH_ONLY / ASTERIA_PASS_DEPTH_NORMALS のどれかを define します。
 // 深度を書く 3 つのパスは、分割・統合の補間も含めて同じ precise の式で位置とクリップ座標と SV_Depth を求めます（Depth Priming の穴を防ぐ）。
 // 頂点関数は 1 引数、構造体は UNITY_VERTEX_INPUT_INSTANCE_ID を持ちます（BRG の sidecar 生成の条件）。
@@ -68,12 +68,22 @@ void AsteriaSurfaceFragment(AsteriaSurfaceVaryings input, out half4 outputColor 
     UNITY_SETUP_INSTANCE_ID(input);
 #if defined(ASTERIA_PASS_FORWARD)
     float3 objectPosition = input.positionOS.xyz / input.positionOS.w;
-    float3 planet = AsteriaPlanetPosition(objectPosition);
+    // 天体の番号（材質の値: 0 = 惑星、1.. = 衛星）。衛星は惑星の区域の判定をせず、衛星の見た目だけを求めます。
+    int body = (int)round(_AsteriaBody.x);
+    float3 planet = AsteriaBodyPosition(objectPosition, body);
     float3 up = normalize(planet);
     float footprint = max(length(ddx(planet)), length(ddy(planet)));
-    float3 layoutUp = AsteriaBodyToLayout(up);
-    AsteriaSurfaceInfo info = AsteriaClassify(layoutUp, footprint);
-    AsteriaSurfaceColor appearance = AsteriaSurfaceAppearance(info, layoutUp, footprint);
+    AsteriaSurfaceColor appearance;
+    [branch] if (body == 0)
+    {
+        float3 layoutUp = AsteriaBodyToLayout(up);
+        AsteriaSurfaceInfo info = AsteriaClassify(layoutUp, footprint);
+        appearance = AsteriaSurfaceAppearance(info, layoutUp, footprint);
+    }
+    else
+    {
+        appearance = AsteriaMoonAppearance(body, up, footprint);
+    }
     float3 viewWS = OmniRadialUsesLogicalTransform()
         ? OmniRadialReconstructLogicalViewDirection(input.positionOS)
         : GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(objectPosition));

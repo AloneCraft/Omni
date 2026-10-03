@@ -152,6 +152,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaShading
   m_World: {fileID: 4900000, guid: 28a081125c35464eb746c0e9c3d64607, type: 3}
   m_Planet: {fileID: 1265772238}
+  m_Moons:
+  - {fileID: 1223912004}
+  - {fileID: 1052198430}
   m_SubsolarLatLon: {x: 5, y: -40}
   m_NightLights: 1.5
   m_Ambient: 0.02
@@ -207,6 +210,8 @@ Transform:
   - {fileID: 1265772238}
   - {fileID: 312489535}
   - {fileID: 365862715}
+  - {fileID: 1223912004}
+  - {fileID: 1052198430}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &312489528
@@ -504,6 +509,178 @@ MonoBehaviour:
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
   m_PositionX: 00000000000000000000000000000000q
   m_PositionY: 00000000000000000000000000000000q
+  m_PositionZ: 00000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 00000000010000000000000000000000q
+  m_ScaleY: 00000000010000000000000000000000q
+  m_ScaleZ: 00000000010000000000000000000000q
+--- !u!1 &1052198429
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1052198430}
+  - component: {fileID: 1052198433}
+  - component: {fileID: 1052198432}
+  - component: {fileID: 1052198431}
+  m_Layer: 0
+  m_Name: Noctis
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1052198430
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1052198429}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -132983896, y: -229339820, z: 14875327}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 300135305}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1052198431
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1052198429}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7af4c9add8b975c48b6bb9d039bfe7a6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaMoonSurface
+  m_Definition: {fileID: 11400000, guid: cef64cd7238b2534180a8e974134b2bd, type: 2}
+  m_Material: {fileID: 2100000, guid: a6a68353b7e290b4aa214566d3e122e7, type: 2}
+  m_Viewer: {fileID: 312489529}
+  m_Shading: {fileID: 300135302}
+  m_Body: 2
+--- !u!114 &1052198432
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1052198429}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 51de9cc4e1cb5554eb3fbaa98f36acb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaGeneratedRole
+  m_Id: Noctis
+--- !u!114 &1052198433
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1052198429}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 80a823e7a5d312f8ffffffffffffffffq
+  m_PositionY: 80a008e8528d54f2ffffffffffffffffq
+  m_PositionZ: 20be5c00bffae2000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 00000000010000000000000000000000q
+  m_ScaleY: 00000000010000000000000000000000q
+  m_ScaleZ: 00000000010000000000000000000000q
+--- !u!1 &1223912003
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1223912004}
+  - component: {fileID: 1223912007}
+  - component: {fileID: 1223912006}
+  - component: {fileID: 1223912005}
+  m_Layer: 0
+  m_Name: Serena
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1223912004
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1223912003}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 177727800, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 300135305}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1223912005
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1223912003}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7af4c9add8b975c48b6bb9d039bfe7a6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaMoonSurface
+  m_Definition: {fileID: 11400000, guid: 3e723653443a6694496ff4377026b621, type: 2}
+  m_Material: {fileID: 2100000, guid: 02c3e1e4e01c80a419ad0f9b169825e3, type: 2}
+  m_Viewer: {fileID: 312489529}
+  m_Shading: {fileID: 300135302}
+  m_Body: 1
+--- !u!114 &1223912006
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1223912003}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 51de9cc4e1cb5554eb3fbaa98f36acb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaGeneratedRole
+  m_Id: Serena
+--- !u!114 &1223912007
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1223912003}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 00000000000000000000000000000000q
+  m_PositionY: 000000003ee9970a0000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q

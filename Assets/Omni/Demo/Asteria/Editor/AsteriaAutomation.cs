@@ -18,6 +18,7 @@ namespace Omni.Asteria.Editor{
     /// コマンド: status | refresh | test | build | open | play | stop
     ///   view:&lt;緯度&gt;:&lt;経度&gt;:&lt;高度 m&gt;[:&lt;俯角°&gt;[:&lt;方位°&gt;[:&lt;視野角°&gt;]]]  … Play 中のカメラを置きます（俯角 90 = 真下、方位 0 = 北、視野角は省略で惑星が収まる値）。
     ///   shot:&lt;名前&gt;:&lt;緯度&gt;:&lt;経度&gt;:&lt;高度 m&gt;[:...]  … カメラを置き、地表の LOD の収束を待って撮影・検査します。
+    ///   名前に「@番号」を付けると、その天体（1 = セレナ、2 = ノクティス）の中心と半径を基準にし、その天体の LOD を待ちます。
     ///   shots  … M2 の遠景の標準ショット（100 万 km → 1,000 km）。
     /// </summary>
     [InitializeOnLoad]
@@ -118,13 +119,19 @@ namespace Omni.Asteria.Editor{
 
         private sealed class Shot{
             public string Label;
+            /// <summary>基準の天体（0 = 惑星、1.. = 衛星）。</summary>
+            public int Body;
             public double Latitude,Longitude,Altitude,Pitch=90,Heading,Fov=double.NaN;
+            /// <summary>Place が求めた基準の天体の半径（m）。</summary>
+            public double Radius;
 
-            /// <summary>名前:緯度:経度:高度[:俯角[:方位[:視野角]]]</summary>
+            /// <summary>名前[@天体]:緯度:経度:高度[:俯角[:方位[:視野角]]]</summary>
             public static Shot Parse(string spec){
                 string[] p=spec.Split(':');
                 if(p.Length<4||p.Length>7){throw new ArgumentException("名前:緯度:経度:高度[:俯角[:方位[:視野角]]] の形式で指定します: "+spec);}
                 var s=new Shot{Label=p[0],Latitude=Number(p[1]),Longitude=Number(p[2]),Altitude=Number(p[3])};
+                int at=s.Label.IndexOf('@');
+                if(at>=0){s.Body=int.Parse(s.Label.Substring(at+1),CultureInfo.InvariantCulture);s.Label=s.Label.Substring(0,at)+"_body"+s.Body;}
                 if(p.Length>4){s.Pitch=Number(p[4]);}
                 if(p.Length>5){s.Heading=Number(p[5]);}
                 if(p.Length>6){s.Fov=Number(p[6]);}
@@ -141,15 +148,49 @@ namespace Omni.Asteria.Editor{
             return camera;
         }
 
+        /// <summary>撮影の基準の天体の地表の LOD と、その中心（惑星の中心からの位置、m）と半径（m）。</summary>
+        private static Omni.PlanetSurface.PlanetSurfaceLod BodySurface(int body,out double cx,out double cy,out double cz,out double radius){
+            AsteriaShading shading=UnityEngine.Object.FindAnyObjectByType<AsteriaShading>();
+            if(shading==null){throw new InvalidOperationException("AsteriaShading がありません。");}
+            cx=cy=cz=0;
+            if(body==0){
+                AsteriaPlanetSurface planet=UnityEngine.Object.FindAnyObjectByType<AsteriaPlanetSurface>();
+                radius=shading.World.PlanetRadius;
+                return planet!=null?planet.Lod:null;
+            }
+            AsteriaMoon[] moons=AsteriaMoon.Read(shading.World);
+            if(body<1||body>moons.Length){throw new ArgumentOutOfRangeException(nameof(body),"天体の番号が寸法表にありません: "+body);}
+            radius=moons[body-1].Radius;
+            foreach(AsteriaMoonSurface moon in UnityEngine.Object.FindObjectsByType<AsteriaMoonSurface>(FindObjectsSortMode.None)){
+                if(moon.Body!=body){continue;}
+                AsteriaPlanetSurface planet=UnityEngine.Object.FindAnyObjectByType<AsteriaPlanetSurface>();
+                if(planet==null||!AsteriaMath.TryGetWorldPosition(moon.transform,out L.Position3 m)||!AsteriaMath.TryGetWorldPosition(planet.transform,out L.Position3 o)||
+                   !AsteriaMath.TryDifference(m,o,out cx,out cy,out cz)){throw new InvalidOperationException("衛星の位置を求められません。");}
+                return moon.Lod;
+            }
+            throw new InvalidOperationException("衛星 "+body+" の AsteriaMoonSurface がありません。");
+        }
+
+        /// <summary>撮影の待機中だけ、基準の天体の地表 LOD の更新予算を上げます（null で戻す）。</summary>
+        private static void OverrideBudget(int body,double? milliseconds){
+            if(body==0){
+                AsteriaPlanetSurface planet=UnityEngine.Object.FindAnyObjectByType<AsteriaPlanetSurface>();
+                if(planet!=null){planet.OverrideUpdateBudget(milliseconds);}
+                return;
+            }
+            foreach(AsteriaMoonSurface moon in UnityEngine.Object.FindObjectsByType<AsteriaMoonSurface>(FindObjectsSortMode.None)){
+                if(moon.Body==body){moon.OverrideUpdateBudget(milliseconds);}
+            }
+        }
+
         /// <summary>
-        /// カメラを緯度・経度の上空（惑星の半径からの高度）に置きます。俯角 90 で真下（方位の向きを画面の上）、0 で水平。
-        /// 天体座標は LogicalWorld の座標と同じ（惑星は原点で回転なし）。位置は倍精度から Logical へ直接変換します。
+        /// カメラを基準の天体の緯度・経度の上空（天体の半径からの高度）に置きます。俯角 90 で真下（方位の向きを画面の上）、0 で水平。
+        /// 天体座標は LogicalWorld の座標と同じ（惑星は原点で回転なし、衛星は回転なし）。位置は倍精度から Logical へ直接変換します。
         /// </summary>
         private static void Place(Shot shot){
             if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
-            AsteriaShading shading=UnityEngine.Object.FindAnyObjectByType<AsteriaShading>();
-            if(shading==null){throw new InvalidOperationException("AsteriaShading がありません。");}
-            double radius=shading.World.PlanetRadius;
+            BodySurface(shot.Body,out double cx,out double cy,out double cz,out double radius);
+            shot.Radius=radius;
             Camera camera=FindCamera(out L.Transform pose);
             double lat=shot.Latitude*Math.PI/180,lon=shot.Longitude*Math.PI/180;
             AsteriaFrames.BodyFromLatLon(shot.Latitude,shot.Longitude,out double ux,out double uy,out double uz);
@@ -161,7 +202,7 @@ namespace Omni.Asteria.Editor{
             var forward=new Vector3((float)(Math.Cos(p)*hx-Math.Sin(p)*ux),(float)(Math.Cos(p)*hy-Math.Sin(p)*uy),(float)(Math.Cos(p)*hz-Math.Sin(p)*uz));
             var up=new Vector3((float)(Math.Sin(p)*hx+Math.Cos(p)*ux),(float)(Math.Sin(p)*hy+Math.Cos(p)*uy),(float)(Math.Sin(p)*hz+Math.Cos(p)*uz));
             double r=radius+shot.Altitude;
-            pose.LocalPosition=AsteriaMath.Vector(ux*r,uy*r,uz*r);
+            pose.LocalPosition=AsteriaMath.Vector(cx+ux*r,cy+uy*r,cz+uz*r);
             pose.LocalRotation=AsteriaMath.Rotation(Quaternion.LookRotation(forward,up));
             pose.SyncUnityTransform();
             double fov=shot.Fov;
@@ -198,33 +239,32 @@ namespace Omni.Asteria.Editor{
             Job job=s_Job;
             try{
                 if(!EditorApplication.isPlaying){throw new InvalidOperationException("撮影中に Play が終了しました。");}
-                AsteriaPlanetSurface surface=UnityEngine.Object.FindAnyObjectByType<AsteriaPlanetSurface>();
-                if(surface==null||surface.Lod==null){throw new InvalidOperationException("惑星の地表の LOD がありません。");}
                 double now=EditorApplication.timeSinceStartup;
                 if(job.Current==null){
                     if(job.Shots.Count==0){Finish(job);return;}
                     job.Current=job.Shots.Dequeue();
                     Place(job.Current);
-                    surface.OverrideUpdateBudget(ShotUpdateBudgetMilliseconds);
+                    OverrideBudget(job.Current.Body,ShotUpdateBudgetMilliseconds);
                     job.Placed=now;job.LeavesSince=now;job.LastLeaves=-1;job.ReadySince=-1;
                     return;
                 }
                 // 収束の判定（EarthToMoon と同じ）: 必要な階層に達して作業がない、または葉の数が 5 秒変わらない状態が 2 秒続く。
+                Omni.PlanetSurface.PlanetSurfaceLod surface=BodySurface(job.Current.Body,out _,out _,out _,out _);
+                if(surface==null){throw new InvalidOperationException("天体 "+job.Current.Body+" の地表の LOD がありません。");}
                 var d=surface.Diagnostics;
                 if(d.LeafCount!=job.LastLeaves){job.LastLeaves=d.LeafCount;job.LeavesSince=now;}
-                bool idle=d.DesiredLevel>0&&d.DeepestLevel>=d.DesiredLevel&&surface.Lod.LastTerrainWorkStage=="idle";
+                bool idle=d.DesiredLevel>0&&d.DeepestLevel>=d.DesiredLevel&&surface.LastTerrainWorkStage=="idle";
                 bool ready=(idle||now-job.LeavesSince>=5)&&now-job.Placed>=2;
                 if(!ready){job.ReadySince=-1;}else if(job.ReadySince<0){job.ReadySince=now;}
                 bool expired=now-job.Placed>ShotDeadlineSeconds;
                 if(!expired&&(job.ReadySince<0||now-job.ReadySince<2)){return;}
-                surface.OverrideUpdateBudget(null);
-                string lod=FormattableString.Invariant($"settled={!expired} waited={now-job.Placed:0}s level={d.DeepestLevel}/{d.DesiredLevel} leaves={d.LeafCount} renderers={d.RendererCount} stage={surface.Lod.LastTerrainWorkStage}");
+                OverrideBudget(job.Current.Body,null);
+                string lod=FormattableString.Invariant($"settled={!expired} waited={now-job.Placed:0}s level={d.DeepestLevel}/{d.DesiredLevel} leaves={d.LeafCount} renderers={d.RendererCount} stage={surface.LastTerrainWorkStage}");
                 job.Report.AppendLine(Capture(job,job.Current,lod));
                 job.Current=null;
             }catch(Exception e){
                 s_Job=null;
-                AsteriaPlanetSurface surface=EditorApplication.isPlaying?UnityEngine.Object.FindAnyObjectByType<AsteriaPlanetSurface>():null;
-                if(surface!=null){surface.OverrideUpdateBudget(null);}
+                if(EditorApplication.isPlaying&&job.Current!=null){OverrideBudget(job.Current.Body,null);}
                 Write("ERROR\n"+job.Report+"\n"+e);Debug.LogException(e);
             }
         }
@@ -245,8 +285,7 @@ namespace Omni.Asteria.Editor{
             Camera camera=FindCamera(out _);
             string png=RenderPng(camera,job.Folder,shot.Label);
             float[] pixels=RenderLinear(camera);
-            AsteriaShading shading=UnityEngine.Object.FindAnyObjectByType<AsteriaShading>();
-            double radius=shading.World.PlanetRadius,r=radius+shot.Altitude;
+            double radius=shot.Radius,r=radius+shot.Altitude;
             bool nadir=Math.Abs(shot.Pitch-90)<1e-9;
             double discPixels=Math.Tan(Math.Asin(Math.Min(1,radius/r)))/Math.Tan(shot.Fov*Math.PI/360)*CaptureHeight*0.5;
             int nonFinite=0,lit=0,disc=0,litDisc=0;
