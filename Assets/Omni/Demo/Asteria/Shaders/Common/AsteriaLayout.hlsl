@@ -42,7 +42,7 @@ float4 _AsteriaOceanRings[ASTERIA_MAX_FEATURES];
 // 峡谷の弧（xyz = 始点・終点の単位方向、A.w = 始点までの経路の長さ m、B.w = 未使用）
 float4 _AsteriaCanyonA[ASTERIA_MAX_FEATURES];
 float4 _AsteriaCanyonB[ASTERIA_MAX_FEATURES];
-// 峡谷の段丘（設計図 S07）: x = 段の奥行き(m)、y = 段の高さ(m)、z = 段の数、w = 地形の縁の急斜面の水平の幅(m、AsteriaLayout.CanyonRimRamp)
+// 峡谷の段丘（設計図 S07）: x = 段の奥行き(m)、y = 段の高さ(m)、z = 段の数、w = 未使用
 float4 _AsteriaCanyon;
 // x = 地表 LOD のメッシュの間隔のおよその画素数、y = 未使用、z = 峡谷の回廊（造成された陸）の縁から外への幅(m)、w = 未使用
 float4 _AsteriaCanyonBand;

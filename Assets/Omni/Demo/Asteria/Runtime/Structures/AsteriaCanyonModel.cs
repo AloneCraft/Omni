@@ -42,8 +42,8 @@ namespace Omni.Asteria{
         public const double RiserOverlap=2;
         /// <summary>導管の太さ（半径 m）と縁からの張り出し（m、設計図と同じ）。</summary>
         public const float ConduitRadius=25,ConduitOffset=30;
-        /// <summary>縁の壁の内側の縁からの距離（m）と厚さ（m、設計図と同じ）。</summary>
-        public const double RimWallGap=20,RimWallThickness=200;
+        /// <summary>縁の壁の内側の縁からの距離（m）と厚さ（m、設計図と同じ。AsteriaLayout と同じ値）。</summary>
+        public const double RimWallGap=AsteriaLayout.CanyonRimWallGap,RimWallThickness=AsteriaLayout.CanyonRimWallThickness;
         /// <summary>橋の幅と厚さ（m）、橋と谷底の列車の大きさ（長さ・幅・高さ、m）。設計図と同じ。</summary>
         public const double BridgeWidth=30,BridgeThickness=20;
         public static readonly Vector3 BridgeTrain=new(600,12,8),FloorTrain=new(900,12,10);
@@ -56,25 +56,6 @@ namespace Omni.Asteria{
             public readonly int Tread;
             public Building(double along,double across,double length,double depth,double height,double baseHeight,int tread){
                 this.Along=along;this.Across=across;this.Length=length;this.Depth=depth;this.Height=height;this.Base=baseHeight;this.Tread=tread;
-            }
-        }
-
-        /// <summary>区間の Logical の置き方（天体座標）と、天体座標の点を局所座標へ直す変換。</summary>
-        public readonly struct Frame{
-            /// <summary>原点（天体座標、m）。</summary>
-            public readonly double X,Y,Z;
-            /// <summary>回転（局所 → 天体座標）。Logical Transform にはこの値をそのまま渡します。</summary>
-            public readonly Quaternion Rotation;
-            private readonly double rx,ry,rz,ux,uy,uz,fx,fy,fz;
-            public Frame(double x,double y,double z,Quaternion rotation){
-                this.X=x;this.Y=y;this.Z=z;this.Rotation=rotation;
-                Vector3 r=rotation*Vector3.right,u=rotation*Vector3.up,f=rotation*Vector3.forward;
-                this.rx=r.x;this.ry=r.y;this.rz=r.z;this.ux=u.x;this.uy=u.y;this.uz=u.z;this.fx=f.x;this.fy=f.y;this.fz=f.z;
-            }
-            /// <summary>天体座標の点を局所座標へ。</summary>
-            public Vector3 Local(double bx,double by,double bz){
-                double dx=bx-this.X,dy=by-this.Y,dz=bz-this.Z;
-                return new Vector3((float)(dx*this.rx+dy*this.ry+dz*this.rz),(float)(dx*this.ux+dy*this.uy+dz*this.uz),(float)(dx*this.fx+dy*this.fy+dz*this.fz));
             }
         }
 
@@ -133,13 +114,13 @@ namespace Omni.Asteria{
         }
 
         /// <summary>区間 index の置き方。原点は区間の中ほどの中心線の上（基準半径）、Z が経路の進む向き、Y が上。</summary>
-        public Frame SegmentFrame(int index){
+        public AsteriaLocalFrame SegmentFrame(int index){
             this.SegmentRange(index,out double from,out double to);
             this.layout.CanyonPoint((from+to)/2,out double cx,out double cy,out double cz,out double tx,out double ty,out double tz);
             AsteriaFrames.LayoutToBody(cx,cy,cz,out double bx,out double by,out double bz);
             AsteriaFrames.LayoutToBody(tx,ty,tz,out double btx,out double bty,out double btz);
             Quaternion rotation=Quaternion.LookRotation(new Vector3((float)btx,(float)bty,(float)btz),new Vector3((float)bx,(float)by,(float)bz));
-            return new Frame(bx*this.radius,by*this.radius,bz*this.radius,rotation);
+            return new AsteriaLocalFrame(bx*this.radius,by*this.radius,bz*this.radius,rotation);
         }
 
         /// <summary>経路に沿った長さ along、中心線からの横の距離 across（符号付き）の地表の単位方向（天体座標）。</summary>
@@ -171,7 +152,7 @@ namespace Omni.Asteria{
         }
 
         /// <summary>点（経路に沿った長さ、横の距離、基準半径からの高さ）の局所座標。</summary>
-        public Vector3 Point(in Frame frame,double along,double across,double heightMeters){
+        public Vector3 Point(in AsteriaLocalFrame frame,double along,double across,double heightMeters){
             this.Direction(along,across,out double x,out double y,out double z);
             double r=this.radius+heightMeters;
             return frame.Local(x*r,y*r,z*r);
@@ -288,30 +269,30 @@ namespace Omni.Asteria{
 
         /// <summary>
         /// 区間 index の段（踏み面と垂直の段の壁）を局所座標で組み立てます。地表のシェーダー（AsteriaSurface、_AsteriaBody.y = 1）で描きます。
-        /// 最初の段は地形の縁の急斜面の先（AsteriaLayout.CanyonRimRampEnd）から、最後の段（谷底と同じ高さ）と谷底は地形が描きます。
+        /// 最初の段は縁の壁の内側の面（縁の外 RimWallGap）から、最後の段（谷底と同じ高さ）と谷底は地形が描きます。最初の段の壁は縁の壁の内側の面が兼ねます。
         /// </summary>
-        public AsteriaMeshKit BuildTerraces(int index,out Frame frame){
+        public AsteriaMeshKit BuildTerraces(int index,out AsteriaLocalFrame frame){
             frame=this.SegmentFrame(index);
             this.SegmentRange(index,out double from,out double to);
             var kit=new AsteriaMeshKit();
             if(!this.Straight(from)||!this.Straight(to)){return kit;}
             Grid grid=this.BuildGrid(index);
-            double rampEnd=this.layout.CanyonRimRampEnd;
             for(int side=-1;side<=1;side+=2){
                 for(int i=0;i+1<grid.Stations;i++){
                     double a0=grid.From+i*grid.Step,a1=a0+grid.Step;
                     for(int k=0;k+1<this.steps;k++){
-                        double f0=k==0?rampEnd:k*this.run,f1=(k+1)*this.run;
+                        double f0=k==0?-RimWallGap:k*this.run,f1=(k+1)*this.run;
                         // 踏み面 k（深さ (k+1) × 段の高さ）
-                        double t00=this.GridTread(grid,a0,side,f0),t10=this.GridTread(grid,a1,side,f0);
-                        double t01=this.GridTread(grid,a0,side,f1-1e-6),t11=this.GridTread(grid,a1,side,f1-1e-6);
+                        double depth=(k+1)*this.step;
+                        double t00=this.Interpolate(grid,a0,side,f0)-depth,t10=this.Interpolate(grid,a1,side,f0)-depth;
+                        double t01=this.Interpolate(grid,a0,side,f1)-depth,t11=this.Interpolate(grid,a1,side,f1)-depth;
                         Vector3 p00=this.Point(frame,a0,side*(this.half-f0),t00),p10=this.Point(frame,a1,side*(this.half-f0),t10);
                         Vector3 p01=this.Point(frame,a0,side*(this.half-f1),t01),p11=this.Point(frame,a1,side*(this.half-f1),t11);
                         double mid=this.half-(f0+f1)/2;
                         Vector3 up=this.Point(frame,(a0+a1)/2,side*mid,t00+1)-this.Point(frame,(a0+a1)/2,side*mid,t00);
                         kit.Quad(p00,p10,p11,p01,up,AsteriaPart.Structure);
                         // 段の壁 k+1（踏み面 k の中心の側の縁から、踏み面 k+1 の RiserOverlap 下まで）
-                        double b0=this.GridTread(grid,a0,side,f1+1e-6)-RiserOverlap,b1=this.GridTread(grid,a1,side,f1+1e-6)-RiserOverlap;
+                        double b0=this.Interpolate(grid,a0,side,f1)-depth-this.step-RiserOverlap,b1=this.Interpolate(grid,a1,side,f1)-depth-this.step-RiserOverlap;
                         Vector3 q00=this.Point(frame,a0,side*(this.half-f1),b0),q10=this.Point(frame,a1,side*(this.half-f1),b1);
                         Vector3 inward=this.Point(frame,(a0+a1)/2,side*(this.half-f1-10),(t01+b0)/2)-this.Point(frame,(a0+a1)/2,side*(this.half-f1),(t01+b0)/2);
                         kit.Quad(q00,q10,p11,p01,inward,AsteriaPart.Structure);
@@ -322,7 +303,7 @@ namespace Omni.Asteria{
         }
 
         /// <summary>区間 index の建物・導管・縁の壁・橋・列車を局所座標で組み立てます（名所の材質の部位）。</summary>
-        public AsteriaMeshKit Build(int index,out Frame frame){
+        public AsteriaMeshKit Build(int index,out AsteriaLocalFrame frame){
             frame=this.SegmentFrame(index);
             this.SegmentRange(index,out double from,out double to);
             var kit=new AsteriaMeshKit();
@@ -333,7 +314,10 @@ namespace Omni.Asteria{
             foreach(double a in this.Conduits(index)){
                 for(int side=-1;side<=1;side+=2){this.AddConduit(kit,frame,grid,a,side);}
             }
-            for(int side=-1;side<=1;side+=2){this.AddRimWall(kit,frame,grid,from,to,side);}
+            // 縁の壁は段のメッシュと同じく、経路の端の丸み（段が曲がる所）には置かない
+            if(this.Straight(from)&&this.Straight(to)){
+                for(int side=-1;side<=1;side+=2){this.AddRimWall(kit,frame,grid,from,to,side);}
+            }
             foreach(double a in this.Bridges(index)){this.AddBridge(kit,frame,grid,a);}
             var random=new AsteriaRandom(AsteriaHash.Hash4((uint)index,7u,0x7A1u,this.seed));
             if(random.Next()<FloorTrainChance&&to-from>FloorTrain.x+100){
@@ -345,12 +329,12 @@ namespace Omni.Asteria{
         }
 
         /// <summary>経路に沿った箱（中心 along・across、長さ・奥行き、高さ y0〜y1）。側面は sidePart、上面は topPart。底面は作りません。</summary>
-        private void AddBox(AsteriaMeshKit kit,in Frame frame,double along,double across,double lengthAlong,double depth,double y0,double y1,AsteriaPart sidePart,AsteriaPart topPart){
+        private void AddBox(AsteriaMeshKit kit,in AsteriaLocalFrame frame,double along,double across,double lengthAlong,double depth,double y0,double y1,AsteriaPart sidePart,AsteriaPart topPart){
             this.AddBox(kit,frame,along,across,lengthAlong,depth,y0,y1,0,sidePart,topPart);
         }
 
         /// <summary>横（across）の向きに傾いた箱。高さは across の − の端で y0〜y1、+ の端で y0 + rise 〜 y1 + rise。</summary>
-        private void AddBox(AsteriaMeshKit kit,in Frame frame,double along,double across,double lengthAlong,double depth,double y0,double y1,double rise,AsteriaPart sidePart,AsteriaPart topPart){
+        private void AddBox(AsteriaMeshKit kit,in AsteriaLocalFrame frame,double along,double across,double lengthAlong,double depth,double y0,double y1,double rise,AsteriaPart sidePart,AsteriaPart topPart){
             var bottom=new Vector3[4];
             var top=new Vector3[4];
             for(int i=0;i<4;i++){
@@ -374,7 +358,7 @@ namespace Omni.Asteria{
         /// <summary>
         /// 壁を下る導管（設計図と同じ: 縁の外 30 m から、各段の壁の上の角の 30 m 先を通る直線、谷底まで）。断面は 6 角形。
         /// </summary>
-        private void AddConduit(AsteriaMeshKit kit,in Frame frame,Grid grid,double along,int side){
+        private void AddConduit(AsteriaMeshKit kit,in AsteriaLocalFrame frame,Grid grid,double along,int side){
             var path=new List<Vector3>{this.Point(frame,along,side*(this.half+ConduitOffset),this.Interpolate(grid,along,side,-ConduitOffset)+ConduitRadius)};
             for(int k=0;k<=this.steps;k++){
                 // 段の壁 k の上の角（踏み面 k−1 の高さ、縁では掘る前の地面）の 30 m 先
@@ -401,15 +385,19 @@ namespace Omni.Asteria{
             }
         }
 
-        /// <summary>縁の壁（内側の縁から 20 m 外、厚さ 200 m、高さ rimWallHeight）。足元は外側の地面の低い方から 20 m 埋めます。</summary>
-        private void AddRimWall(AsteriaMeshKit kit,in Frame frame,Grid grid,double from,double to,int side){
+        /// <summary>
+        /// 縁の壁（内側の縁から 20 m 外、厚さ 200 m、高さ rimWallHeight）。壁は最初の段の高さの RiserOverlap 下まで延ばし、内側の面が最初の段の壁を兼ねます。
+        /// 地形はこの壁の真下で最初の段の高さまで下がるので（AsteriaLayout.CanyonTerrainDepth）、壁がその斜面を隠します。
+        /// </summary>
+        private void AddRimWall(AsteriaMeshKit kit,in AsteriaLocalFrame frame,Grid grid,double from,double to,int side){
             double inner=this.half+RimWallGap,outer=inner+RimWallThickness;
             int pieces=Math.Max(1,(int)Math.Ceiling((to-from)/kit.MaxEdge));
             for(int p=0;p<pieces;p++){
                 double a0=from+(to-from)*p/pieces,a1=from+(to-from)*(p+1)/pieces;
                 double g0=Math.Min(this.Interpolate(grid,a0,side,-RimWallGap),this.Interpolate(grid,a0,side,-RimWallGap-RimWallThickness));
                 double g1=Math.Min(this.Interpolate(grid,a1,side,-RimWallGap),this.Interpolate(grid,a1,side,-RimWallGap-RimWallThickness));
-                double b0=g0-20,b1=g1-20,t0=g0+this.rimWallHeight,t1=g1+this.rimWallHeight;
+                double drop=this.step+AsteriaLayout.CanyonTerrainClearance+RiserOverlap;
+                double b0=g0-drop,b1=g1-drop,t0=g0+this.rimWallHeight,t1=g1+this.rimWallHeight;
                 Vector3 ib0=this.Point(frame,a0,side*inner,b0),ib1=this.Point(frame,a1,side*inner,b1);
                 Vector3 it0=this.Point(frame,a0,side*inner,t0),it1=this.Point(frame,a1,side*inner,t1);
                 Vector3 ob0=this.Point(frame,a0,side*outer,b0),ob1=this.Point(frame,a1,side*outer,b1);
@@ -422,7 +410,7 @@ namespace Omni.Asteria{
         }
 
         /// <summary>縁から bridgeDepthBelowRim 下の段の縁から縁へ渡る橋（幅 30 m、厚さ 20 m）と、橋の上の列車。床の中心は両端の段の高さ（設計図と同じ）。</summary>
-        private void AddBridge(AsteriaMeshKit kit,in Frame frame,Grid grid,double along){
+        private void AddBridge(AsteriaMeshKit kit,in AsteriaLocalFrame frame,Grid grid,double along){
             double span=this.BridgeHalfSpan+BuildingMargin;
             double fromRim=this.half-span;
             double minus=this.GridTread(grid,along,-1,fromRim),plus=this.GridTread(grid,along,1,fromRim);

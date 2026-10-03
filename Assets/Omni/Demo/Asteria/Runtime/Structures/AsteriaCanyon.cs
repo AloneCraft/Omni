@@ -131,7 +131,7 @@ namespace Omni.Asteria{
 
         private void Create(Layer layer,int index){
             var watch=System.Diagnostics.Stopwatch.StartNew();
-            AsteriaCanyonModel.Frame frame;
+            AsteriaLocalFrame frame;
             AsteriaMeshKit kit=layer.Terrace?this.m_Model.BuildTerraces(index,out frame):this.m_Model.Build(index,out frame);
             Mesh mesh=kit.Build("Asteria"+layer.Name+index,0);
             if(layer.Terrace){

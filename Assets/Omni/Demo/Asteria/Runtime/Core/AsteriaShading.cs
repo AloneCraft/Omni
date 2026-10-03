@@ -183,7 +183,7 @@ namespace Omni.Asteria{
             Shader.SetGlobalVectorArray("_AsteriaOceanRings",ringArray);
             Shader.SetGlobalVectorArray("_AsteriaCanyonA",arcA);
             Shader.SetGlobalVectorArray("_AsteriaCanyonB",arcB);
-            Shader.SetGlobalVector("_AsteriaCanyon",new Vector4((float)this.layout.CanyonRun,(float)this.layout.CanyonStep,this.layout.CanyonSteps,(float)AsteriaLayout.CanyonRimRamp));
+            Shader.SetGlobalVector("_AsteriaCanyon",new Vector4((float)this.layout.CanyonRun,(float)this.layout.CanyonStep,this.layout.CanyonSteps,0));
             // レイヤードシティの板の規則と、近景の区画の印（AsteriaLayeredCity が作るまでは、全部作っていない扱い）
             AsteriaNode lc=this.world.Node("landmarks","layeredCity");
             double[] plateLevels=lc.Numbers("plateLevels");

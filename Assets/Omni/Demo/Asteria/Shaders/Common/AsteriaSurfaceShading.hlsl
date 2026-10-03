@@ -149,9 +149,8 @@ AsteriaSurfaceColor AsteriaCanyonAppearance(AsteriaSurfaceInfo s, float3 d, floa
     float run = _AsteriaCanyon.x;
     float stepHeight = _AsteriaCanyon.y;
     float steps = _AsteriaCanyon.z;
-    float rimRamp = _AsteriaCanyon.w;
     float fromRim = _AsteriaLayout1.w - s.canyonDistance;
-    float terraced = 1.0 - smoothstep(steps * run - rimRamp, steps * run, fromRim);
+    float terraced = 1.0 - smoothstep(steps * run - 24.0, steps * run, fromRim);
 
     float3 normal;
     float facadeWeight;
@@ -164,9 +163,8 @@ AsteriaSurfaceColor AsteriaCanyonAppearance(AsteriaSurfaceInfo s, float3 d, floa
     }
     else
     {
-        // 斜面の傾き: 縁の急斜面（約 25.5 m まで）、段の下の角を結ぶ斜面、谷底（最後の段から先）は水平
-        float rampEnd = run * rimRamp / (run - rimRamp);
-        float slope = fromRim < rampEnd ? stepHeight / rimRamp : (fromRim < (steps - 1.0) * run ? stepHeight / run : 0.0);
+        // 斜面の傾き: 段の下の角を結ぶ斜面、谷底（最後の段から先）は水平（縁で下がる斜面は縁の壁の下で、峡谷の区域の外）
+        float slope = fromRim < (steps - 1.0) * run ? stepHeight / run : 0.0;
         // 峡谷がメッシュの間隔（画素の約 _AsteriaCanyonBand.x 倍）に比べて細いと、高さ源と同じく浅くする
         float visible = saturate(2.0 * _AsteriaLayout1.w / (6.0 * _AsteriaCanyonBand.x * footprint));
         normal = normalize(d - slope * visible * s.canyonOutward);

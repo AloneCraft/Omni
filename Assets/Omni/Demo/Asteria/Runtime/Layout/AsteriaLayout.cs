@@ -298,13 +298,12 @@ namespace Omni.Asteria{
         public int CanyonSteps=>this.canyonSteps;
         /// <summary>峡谷の段の奥行き（m）。縁から谷底の縁までを段の数で割った値（設計図 S07 と同じ）。</summary>
         public double CanyonRun=>this.canyonRun;
-        /// <summary>地形の縁の斜面の水平の幅（m）。縁で最初の段の高さまで下がる急斜面（約 84°）。</summary>
-        public const double CanyonRimRamp=24;
+        /// <summary>縁の壁（設計図 S07）の、縁からの隙間と厚さ（m）。壁は縁の外 20〜220 m。</summary>
+        public const double CanyonRimWallGap=20,CanyonRimWallThickness=200;
         /// <summary>地形を段の下の角を結ぶ斜面より下げる深さ（m）。近景の段のメッシュが地形に埋もれないようにします。</summary>
         public const double CanyonTerrainClearance=1;
-
-        /// <summary>縁の急斜面が段の下の角を結ぶ斜面と交わる、縁からの距離（m）。最初の段の踏み面のメッシュはここから始めます。</summary>
-        public double CanyonRimRampEnd=>this.canyonRun*CanyonRimRamp/(this.canyonRun-CanyonRimRamp);
+        /// <summary>地形が峡谷のために下がり始める、中心線からの距離（m、縁の壁の外側）。</summary>
+        public double CanyonTerrainHalfWidth=>this.canyonHalfWidth+CanyonRimWallGap+CanyonRimWallThickness;
 
         /// <summary>
         /// 設計の段の深さ（m、縁から、正）。中心線からの距離 distance の点の、設計図 S07 の断面: 縁（距離 = 半幅）で最初の段の壁が垂直に下がり、
@@ -318,18 +317,20 @@ namespace Omni.Asteria{
 
         /// <summary>
         /// 地形（地表 LOD の高さ源）の峡谷の深さ（m、縁から、正）。段そのものは地形に持たせず、段の下の角（段の壁のふもと）を結ぶ斜面より
-        /// CanyonTerrainClearance だけ下にします（縁は幅 CanyonRimRamp の急斜面、谷底は段の数 × 段の高さ + 下げた深さ）。
-        /// 段は近景のメッシュ（AsteriaCanyon）が正確な形で上に重ね、遠くでは地表のシェーダーが段の帯として塗ります。
-        /// 段の形を地形に持たせると、帯域制限の幅がパッチの階層ごとに違い、隣り合うパッチの境で高さが段の半分ほど食い違って
-        /// スカートが板のように見えました（階層 20 まで細かくしても、段の壁のふもとに残る）。
+        /// CanyonTerrainClearance だけ下にします（谷底は段の数 × 段の高さ + 下げた深さ）。縁で最初の段の高さまで下がる斜面は、縁の壁（縁の外 20〜220 m）の
+        /// 真下に幅 200 m で置きます。近景では壁が隠し、斜面がなだらかなので粗いメッシュでも折り返しません（縁に幅 24 m の急斜面を置いた版は、
+        /// 階層 14 の格子で縁がのこぎり状に見えた）。段は近景のメッシュ（AsteriaCanyon）が正確な形で上に重ね、遠くでは地表のシェーダーが段の帯として塗ります。
+        /// 段の形を地形に持たせると、帯域制限の幅がパッチの階層ごとに違い、隣り合うパッチの境で高さが段の半分ほど食い違ってスカートが板のように見えました。
         /// </summary>
         public double CanyonTerrainDepth(double distance){
             double fromRim=this.canyonHalfWidth-distance;
-            if(!(fromRim>0)){return 0;}
-            // 縁の急斜面と、段の壁のふもと（x = k で深さ (k+1) × 段の高さ）を結ぶ斜面の、浅い方。急斜面は約 25.5 m で斜面に交わる
-            double depth=Math.Min(this.canyonStep*fromRim/CanyonRimRamp,this.canyonStep*(fromRim/this.canyonRun+1));
-            depth=Math.Min(this.canyonSteps*this.canyonStep,depth);
-            return depth+CanyonTerrainClearance*Math.Min(1,fromRim/CanyonRimRamp);
+            double inner=-CanyonRimWallGap,outer=-(CanyonRimWallGap+CanyonRimWallThickness);
+            double top=this.canyonStep+CanyonTerrainClearance;
+            if(fromRim<=outer){return 0;}
+            if(fromRim<inner){return top*(fromRim-outer)/(inner-outer);}
+            if(fromRim<=0){return top;}
+            // 段の壁のふもと（x = k で深さ (k+1) × 段の高さ）を結ぶ斜面
+            return Math.Min(this.canyonSteps*this.canyonStep,this.canyonStep*(fromRim/this.canyonRun+1))+CanyonTerrainClearance;
         }
         /// <summary>海上のリング施設の断面の半幅（m）。</summary>
         public double OceanRingHalfWidth=>this.oceanRingHalfWidth;

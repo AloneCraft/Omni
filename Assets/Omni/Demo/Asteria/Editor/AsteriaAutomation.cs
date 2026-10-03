@@ -81,6 +81,12 @@ namespace Omni.Asteria.Editor{
             }
             if(text=="build"){return AsteriaSceneBuilder.Build();}
             if(text=="open"){OpenSceneSingle();return "opened "+AsteriaSceneBuilder.ScenePath;}
+            // 空の Scene にして Asteria.unity を閉じます（Scene のファイルを git で戻す前に。開いたまま戻すと「外部で変更」の確認が出て止まる）
+            if(text=="close"){
+                if(EditorApplication.isPlaying){throw new InvalidOperationException("Play 中は閉じられません。");}
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+                return "closed";
+            }
             if(text=="play"){OpenSceneSingle();EditorApplication.isPlaying=true;return "entering play";}
             if(text=="stop"){EditorApplication.isPlaying=false;return "exiting play";}
             if(text.StartsWith("view:",StringComparison.Ordinal)){Place(Shot.Parse(text));return Status();}

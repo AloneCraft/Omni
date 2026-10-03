@@ -21,7 +21,7 @@ namespace Omni.Asteria{
     /// 名所などの構造物の実行時のメッシュを組み立てます（保存しない）。座標はメートルで、局所座標の X = 東、Y = 上、Z = 北。
     /// 形の語彙（面取りした角柱、箱、三角の支え、同心円の壁、押し出し）は設計図のスクリプト（仕様/Asteria/blender/sheetlib.py）と同じです。
     /// 面は MaxEdge 以下に分割します（Radial の対数圧縮は頂点ごとなので、長い辺は途中で形がずれる）。
-    /// UV0 は面の上の長さ（m）、UV1.x は部位（AsteriaPart）。三角形の表は外向きの法線から決めます（Unity の約束）。
+    /// UV0 は面の上の長さ（m）、UV1.x は部位（AsteriaPart）、UV1.y は付加の値（Tag）。三角形の表は外向きの法線から決めます（Unity の約束）。
     /// </summary>
     public sealed class AsteriaMeshKit{
         private readonly List<Vector3> vertices=new();
@@ -32,6 +32,8 @@ namespace Omni.Asteria{
 
         /// <summary>面の分割の最大の辺の長さ（m）。</summary>
         public float MaxEdge=200;
+        /// <summary>これから加える頂点の UV1.y（部位の付加の値。使い方は材質の種類ごとに決める）。</summary>
+        public float Tag;
         public int VertexCount=>this.vertices.Count;
 
         /// <summary>
@@ -121,6 +123,20 @@ namespace Omni.Asteria{
             this.Frustum(new Vector2(center.x,center.z),center.y-h,center.y+h,new Vector2(size.x,size.z),new Vector2(size.x,size.z),part);
         }
 
+        /// <summary>地面に立つ箱（側面は sidePart、上面は topPart、底面は作らない）。中心と大きさは局所座標の軸にそろえます。</summary>
+        public void Block(Vector3 center,Vector3 size,AsteriaPart sidePart,AsteriaPart topPart){
+            Vector3 h=size*0.5f;
+            var p000=center+new Vector3(-h.x,-h.y,-h.z);var p100=center+new Vector3(h.x,-h.y,-h.z);
+            var p110=center+new Vector3(h.x,-h.y,h.z);var p010=center+new Vector3(-h.x,-h.y,h.z);
+            var p001=center+new Vector3(-h.x,h.y,-h.z);var p101=center+new Vector3(h.x,h.y,-h.z);
+            var p111=center+new Vector3(h.x,h.y,h.z);var p011=center+new Vector3(-h.x,h.y,h.z);
+            this.Quad(p000,p100,p101,p001,Vector3.back,sidePart);
+            this.Quad(p100,p110,p111,p101,Vector3.right,sidePart);
+            this.Quad(p110,p010,p011,p111,Vector3.forward,sidePart);
+            this.Quad(p010,p000,p001,p011,Vector3.left,sidePart);
+            this.Quad(p001,p101,p111,p011,Vector3.up,topPart);
+        }
+
         /// <summary>同心円の壁（内径 rIn、外径 rOut、高さ y0〜y1、segments 分割）。</summary>
         public void Annulus(Vector2 centerXZ,float rIn,float rOut,float y0,float y1,int segments,AsteriaPart part){
             for(int k=0;k<segments;k++){
@@ -204,7 +220,7 @@ namespace Omni.Asteria{
             this.vertices.Add(position);
             this.normals.Add(normal);
             this.uvs.Add(uv);
-            this.parts.Add(new Vector2((float)part,0));
+            this.parts.Add(new Vector2((float)part,this.Tag));
         }
 
         private void Triangle(int a,int b,int c,Vector3 outward){

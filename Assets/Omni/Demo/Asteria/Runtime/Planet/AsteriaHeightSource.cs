@@ -46,7 +46,7 @@ namespace Omni.Asteria{
             // メガキャニオン（段の下の角を結ぶ斜面。段は近景のメッシュ。幅に比べて間隔が粗いほど浅くする）
             double d=this.layout.CanyonDistance(x,y,z);
             double half=this.layout.CanyonHalfWidth;
-            if(d<half){
+            if(d<this.layout.CanyonTerrainHalfWidth){
                 double visible=Math.Clamp(2*half/(6*Math.Max(spacingMeters,1)),0,1);
                 h-=this.layout.CanyonTerrainDepth(d)*visible;
             }

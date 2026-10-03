@@ -41,12 +41,17 @@ namespace Omni.Asteria.Tests{
         [Test]
         public void TerrainStaysBelowTheTreads(){
             double half=this.layout.CanyonHalfWidth,run=this.layout.CanyonRun,clearance=AsteriaLayout.CanyonTerrainClearance;
-            Assert.That(this.layout.CanyonTerrainDepth(half+1),Is.EqualTo(0));
-            for(double fromRim=this.layout.CanyonRimRampEnd;fromRim<=half;fromRim+=0.5){
+            // 縁の壁の内側の面から縁まで（最初の段のメッシュが壁の下へ延びる所）は、最初の段より下
+            for(double fromRim=-AsteriaLayout.CanyonRimWallGap;fromRim<=0;fromRim+=0.5){
+                Assert.That(this.layout.CanyonTerrainDepth(half-fromRim),Is.GreaterThanOrEqualTo(250+clearance-1e-6),"縁から "+fromRim+" m");
+            }
+            for(double fromRim=0.5;fromRim<=half;fromRim+=0.5){
                 double terrain=this.layout.CanyonTerrainDepth(half-fromRim);
                 double tread=this.layout.CanyonTreadDepth(half-fromRim);
                 Assert.That(terrain,Is.GreaterThanOrEqualTo(tread+clearance-1e-6),"縁から "+fromRim+" m");
             }
+            // 縁の壁の外では掘らない
+            Assert.That(this.layout.CanyonTerrainDepth(this.layout.CanyonTerrainHalfWidth+1),Is.EqualTo(0));
             for(int k=1;k<this.layout.CanyonSteps;k++){
                 // 段の壁 k のふもと（踏み面 k の縁の側）
                 Assert.That(this.layout.CanyonTerrainDepth(half-k*run),Is.EqualTo(250*(k+1)+clearance).Within(1e-6),"段の壁 "+k+" のふもと");
@@ -54,12 +59,12 @@ namespace Omni.Asteria.Tests{
             Assert.That(this.layout.CanyonTerrainDepth(0),Is.EqualTo(5000+clearance).Within(1e-9),"谷底");
         }
 
-        /// <summary>地形の深さは中心へ向かって減らず連続で、傾きは縁の急斜面（段の高さ / CanyonRimRamp）を超えない。</summary>
+        /// <summary>地形の深さは中心へ向かって減らず連続で、傾きは縁の壁の下の斜面（段の高さ / 壁の厚さ）を超えない（粗いメッシュでも折り返さない）。</summary>
         [Test]
         public void TerrainDepthIsContinuousAndMonotonic(){
             double previous=0;
-            double limit=(250+AsteriaLayout.CanyonTerrainClearance)/AsteriaLayout.CanyonRimRamp;
-            for(double d=this.layout.CanyonHalfWidth+10;d>=0;d-=0.5){
+            double limit=(250+AsteriaLayout.CanyonTerrainClearance)/AsteriaLayout.CanyonRimWallThickness;
+            for(double d=this.layout.CanyonTerrainHalfWidth+10;d>=0;d-=0.5){
                 double depth=this.layout.CanyonTerrainDepth(d);
                 Assert.That(depth,Is.GreaterThanOrEqualTo(previous-1e-9),"d = "+d);
                 Assert.That(depth-previous,Is.LessThanOrEqualTo(0.5*limit+1e-6),"d = "+d);
@@ -122,7 +127,7 @@ namespace Omni.Asteria.Tests{
                 double front=half-System.Math.Abs(b.Across)+b.Depth/2;
                 double back=front-b.Depth;
                 Assert.That(front,Is.EqualTo((b.Tread+1)*run-AsteriaCanyonModel.BuildingMargin).Within(1e-6),"前面は段の中心の側の縁の手前");
-                Assert.That(back,Is.GreaterThan(b.Tread*run+this.layout.CanyonRimRampEnd),"奥は段の壁（と縁の急斜面）に掛からない");
+                Assert.That(back,Is.GreaterThan(b.Tread*run),"奥は段の壁に掛からない");
                 Assert.That(model.TreadHeight(b.Along,b.Across),Is.EqualTo(b.Base).Within(0.5),"足元は設計の段の高さ");
                 // 足元の 4 隅の段の高さは、埋めた深さより浅く（隙間ができない）、地形はその下
                 for(int i=0;i<4;i++){
@@ -138,14 +143,15 @@ namespace Omni.Asteria.Tests{
         [Test]
         public void TerraceMeshIsDeterministicAndAboveTheTerrain(){
             AsteriaCanyonModel model=this.Model();
-            UnityEngine.Mesh first=model.BuildTerraces(15,out AsteriaCanyonModel.Frame frame).Build("TerraceTestA",0);
+            UnityEngine.Mesh first=model.BuildTerraces(15,out AsteriaLocalFrame frame).Build("TerraceTestA",0);
             UnityEngine.Mesh second=model.BuildTerraces(15,out _).Build("TerraceTestB",0);
             try{
                 Assert.That(second.vertexCount,Is.EqualTo(first.vertexCount));
                 Assert.That(second.bounds,Is.EqualTo(first.bounds));
                 Assert.That(first.vertexCount,Is.InRange(500,20000));
                 UnityEngine.Bounds b=first.bounds;
-                Assert.That(System.Math.Max(-b.min.x,b.max.x),Is.LessThan(this.layout.CanyonHalfWidth));
+                // 最初の段は縁の壁の内側の面（縁の外 RimWallGap）まで延びる
+                Assert.That(System.Math.Max(-b.min.x,b.max.x),Is.LessThan(this.layout.CanyonHalfWidth+AsteriaCanyonModel.RimWallGap+1));
                 Assert.That(System.Math.Max(-b.min.z,b.max.z),Is.LessThan(AsteriaCanyonModel.SegmentLength/2+1));
                 // 踏み面の中ほどの高さは、地形より 1 m 以上上
                 model.SegmentRange(15,out double from,out double to);
@@ -164,7 +170,7 @@ namespace Omni.Asteria.Tests{
         [Test]
         public void SegmentMeshIsDeterministicAndBounded(){
             AsteriaCanyonModel model=this.Model();
-            UnityEngine.Mesh first=model.Build(15,out AsteriaCanyonModel.Frame frame).Build("CanyonTestA",0);
+            UnityEngine.Mesh first=model.Build(15,out AsteriaLocalFrame frame).Build("CanyonTestA",0);
             UnityEngine.Mesh second=model.Build(15,out _).Build("CanyonTestB",0);
             try{
                 Assert.That(second.vertexCount,Is.EqualTo(first.vertexCount));
