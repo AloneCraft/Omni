@@ -3,7 +3,7 @@ using System.IO;
 using NUnit.Framework;
 
 namespace Omni.Asteria.Tests{
-    /// <summary>メガキャニオンの段丘（AsteriaLayout.CanyonDepthBelowRim）と経路（CanyonPoint）が、寸法表と設計図 S07 の約束どおりであることを確かめます。</summary>
+    /// <summary>メガキャニオンの段（AsteriaLayout.CanyonTreadDepth）・地形（CanyonTerrainDepth）・経路（CanyonPoint）と近景の形（AsteriaCanyonModel）が、寸法表と設計図 S07 の約束どおりであることを確かめます。</summary>
     public sealed class AsteriaCanyonTests{
         private AsteriaLayout layout;
 
@@ -20,41 +20,51 @@ namespace Omni.Asteria.Tests{
             Assert.That(this.layout.CanyonRun,Is.EqualTo(400).Within(1e-9));
         }
 
-        /// <summary>最も細かいメッシュでは、縁で最初の段が下がり、段の上は一定、谷底は 5,000 m。</summary>
+        /// <summary>設計の段（設計図 S07）: 縁で最初の段の壁が垂直に下がり、段の上は一定、谷底は 5,000 m。</summary>
         [Test]
-        public void FineMeshHasFlatTreadsAndSteepRisers(){
+        public void TreadsAreFlatWithVerticalRisers(){
             double half=this.layout.CanyonHalfWidth,run=this.layout.CanyonRun;
-            Assert.That(this.layout.CanyonDepthBelowRim(half+1,0),Is.EqualTo(0),"縁の外");
+            Assert.That(this.layout.CanyonTreadDepth(half+1),Is.EqualTo(0),"縁の外");
+            Assert.That(this.layout.CanyonTreadDepth(half-1e-6),Is.EqualTo(250),"縁のすぐ内側は最初の段");
             for(int k=0;k<this.layout.CanyonSteps;k++){
-                // 段の壁（水平の幅 8 m）を越えた踏み面の中ほどと奥
-                Assert.That(this.layout.CanyonDepthBelowRim(half-k*run-AsteriaLayout.CanyonRiserWidth-1,0),Is.EqualTo(250*(k+1)).Within(1e-9),"段 "+k+" の手前");
-                Assert.That(this.layout.CanyonDepthBelowRim(half-(k+1)*run+1,0),Is.EqualTo(250*(k+1)).Within(1e-9),"段 "+k+" の奥");
+                Assert.That(this.layout.CanyonTreadDepth(half-k*run-1e-6),Is.EqualTo(250*(k+1)),"段 "+k+" の手前");
+                Assert.That(this.layout.CanyonTreadDepth(half-(k+1)*run+1e-6),Is.EqualTo(250*(k+1)),"段 "+k+" の奥");
             }
-            Assert.That(this.layout.CanyonDepthBelowRim(0,0),Is.EqualTo(5000),"谷底の中心");
-            Assert.That(this.layout.CanyonDepthBelowRim(this.layout.CanyonFloorHalfWidth-1,0),Is.EqualTo(5000),"谷底の縁");
+            Assert.That(this.layout.CanyonTreadDepth(0),Is.EqualTo(5000),"谷底の中心");
+            Assert.That(this.layout.CanyonTreadDepth(this.layout.CanyonFloorHalfWidth-1),Is.EqualTo(5000),"谷底の縁");
         }
 
-        /// <summary>段の深さは中心へ向かって減らず、細かいメッシュでも 1 m あたりの変化は段の壁の傾き（約 1.5 × 250 / 8）を超えない（段の壁も連続）。</summary>
-        /// <remarks>間隔 20 m なら段の壁の幅は 160 m（間隔の 8 倍）で、1 m あたりの変化は 1.5 × 250 / 160 以下。</remarks>
+        /// <summary>
+        /// 地形（地表 LOD）は、どの段の踏み面よりも CanyonTerrainClearance 以上低い（近景の段のメッシュが地形に埋もれない）。
+        /// 段の壁のふもと（段の下の角）でちょうどその深さ、谷底も同じだけ低い。縁の急斜面の外では 0。
+        /// </summary>
         [Test]
-        public void DepthIsContinuousAndMonotonic([Values(0.0,2.0,20.0,90.0)]double spacing){
+        public void TerrainStaysBelowTheTreads(){
+            double half=this.layout.CanyonHalfWidth,run=this.layout.CanyonRun,clearance=AsteriaLayout.CanyonTerrainClearance;
+            Assert.That(this.layout.CanyonTerrainDepth(half+1),Is.EqualTo(0));
+            for(double fromRim=this.layout.CanyonRimRampEnd;fromRim<=half;fromRim+=0.5){
+                double terrain=this.layout.CanyonTerrainDepth(half-fromRim);
+                double tread=this.layout.CanyonTreadDepth(half-fromRim);
+                Assert.That(terrain,Is.GreaterThanOrEqualTo(tread+clearance-1e-6),"縁から "+fromRim+" m");
+            }
+            for(int k=1;k<this.layout.CanyonSteps;k++){
+                // 段の壁 k のふもと（踏み面 k の縁の側）
+                Assert.That(this.layout.CanyonTerrainDepth(half-k*run),Is.EqualTo(250*(k+1)+clearance).Within(1e-6),"段の壁 "+k+" のふもと");
+            }
+            Assert.That(this.layout.CanyonTerrainDepth(0),Is.EqualTo(5000+clearance).Within(1e-9),"谷底");
+        }
+
+        /// <summary>地形の深さは中心へ向かって減らず連続で、傾きは縁の急斜面（段の高さ / CanyonRimRamp）を超えない。</summary>
+        [Test]
+        public void TerrainDepthIsContinuousAndMonotonic(){
             double previous=0;
-            for(double d=this.layout.CanyonHalfWidth+10;d>=0;d-=1){
-                double depth=this.layout.CanyonDepthBelowRim(d,spacing);
+            double limit=(250+AsteriaLayout.CanyonTerrainClearance)/AsteriaLayout.CanyonRimRamp;
+            for(double d=this.layout.CanyonHalfWidth+10;d>=0;d-=0.5){
+                double depth=this.layout.CanyonTerrainDepth(d);
                 Assert.That(depth,Is.GreaterThanOrEqualTo(previous-1e-9),"d = "+d);
-                Assert.That(depth-previous,Is.LessThan(1.5*250/AsteriaLayout.CanyonRiserWidth+1e-6),"d = "+d);
+                Assert.That(depth-previous,Is.LessThanOrEqualTo(0.5*limit+1e-6),"d = "+d);
                 previous=depth;
             }
-        }
-
-        /// <summary>メッシュの間隔が段の奥行きの 1/8（50 m）より粗いと、段の縁を結ぶ一様な斜面（設計の平均の断面）になる。</summary>
-        [Test]
-        public void CoarseMeshIsTheUniformSlope([Values(50.0,1000.0)]double spacing){
-            double half=this.layout.CanyonHalfWidth,run=this.layout.CanyonRun;
-            foreach(double fromRim in new[]{1.0,150.0,1000.0,4321.0,7999.0}){
-                Assert.That(this.layout.CanyonDepthBelowRim(half-fromRim,spacing),Is.EqualTo(250*fromRim/run).Within(1e-9),"縁から "+fromRim+" m");
-            }
-            Assert.That(this.layout.CanyonDepthBelowRim(100,spacing),Is.EqualTo(5000));
         }
 
         /// <summary>経路の点は、始点・終点が寸法表の緯度・経度で、途中の点も中心線の上（距離 0）にあり、接線は経路に沿う。</summary>
@@ -77,6 +87,133 @@ namespace Omni.Asteria.Tests{
             }
             // 経路の長さは数百 km（設計の目安 約 600 km）
             Assert.That(length,Is.InRange(400000,800000));
+        }
+
+        /// <summary>
+        /// 峡谷の全長で、地形の高さは高さ源の上限（±MaximumAbsoluteHeightMeters）に収まり、峡谷の中は陸（海底より上）。
+        /// 経路は 317〜410 km で岸に沿い、片側が海だった（回廊を陸にする前は −7,500 m まで掘っていた）。
+        /// </summary>
+        [Test]
+        public void CanyonStaysOnLandWithinTheHeightBound(){
+            AsteriaWorld world=AsteriaWorld.Parse(File.ReadAllText(AsteriaWorld.AssetPath));
+            var height=new AsteriaHeightSource(world,this.layout);
+            AsteriaCanyonModel model=this.Model();
+            double limit=height.MaximumAbsoluteHeightMeters;
+            for(double along=0;along<=model.Length;along+=1000){
+                foreach(double across in new[]{-12000.0,-9990.0,-6000.0,0.0,6000.0,9990.0,12000.0}){
+                    double h=model.Ground(along,across);
+                    Assert.That(System.Math.Abs(h),Is.LessThanOrEqualTo(limit),$"along={along} across={across}");
+                    if(System.Math.Abs(across)<this.layout.CanyonHalfWidth+this.layout.CanyonLandMargin){
+                        // 陸の台地（基準 250 m、起伏 ±600 m 程度）から最大 5,000 m 掘る
+                        Assert.That(h,Is.GreaterThan(AsteriaHeightSource.SeaFloor-5000+2500),$"along={along} across={across} は海底に掘られていない");
+                    }
+                }
+            }
+        }
+
+        /// <summary>段の上の建物は、峡谷の中の踏み面にあり、足元は設計の段の高さ（格子の補間で 0.5 m 以内）、前面は次の段の壁の手前 20 m、奥は段の壁に掛からない。</summary>
+        [Test]
+        public void BuildingsStandOnFlatTreads([Values(5,60,180)]int segment){
+            AsteriaCanyonModel model=this.Model();
+            var buildings=model.Buildings(segment);
+            Assert.That(buildings.Count,Is.GreaterThan(100),"両側 20 段に建物が並ぶ");
+            double half=this.layout.CanyonHalfWidth,run=this.layout.CanyonRun;
+            foreach(AsteriaCanyonModel.Building b in buildings){
+                double front=half-System.Math.Abs(b.Across)+b.Depth/2;
+                double back=front-b.Depth;
+                Assert.That(front,Is.EqualTo((b.Tread+1)*run-AsteriaCanyonModel.BuildingMargin).Within(1e-6),"前面は段の中心の側の縁の手前");
+                Assert.That(back,Is.GreaterThan(b.Tread*run+this.layout.CanyonRimRampEnd),"奥は段の壁（と縁の急斜面）に掛からない");
+                Assert.That(model.TreadHeight(b.Along,b.Across),Is.EqualTo(b.Base).Within(0.5),"足元は設計の段の高さ");
+                // 足元の 4 隅の段の高さは、埋めた深さより浅く（隙間ができない）、地形はその下
+                for(int i=0;i<4;i++){
+                    double ca=b.Along+((i&1)==0?-0.5:0.5)*b.Length,cc=b.Across+((i&2)==0?-0.5:0.5)*b.Depth;
+                    Assert.That(System.Math.Abs(model.TreadHeight(ca,cc)-b.Base),Is.LessThan(AsteriaCanyonModel.FootingDepth),"4 隅の段");
+                    Assert.That(model.Ground(ca,cc),Is.LessThan(b.Base),"地形は段より下");
+                }
+                Assert.That(model.Uncarved(b.Along,b.Across)-b.Base,Is.EqualTo(250*(b.Tread+1)).Within(0.5),"段 "+b.Tread+" の深さ");
+            }
+        }
+
+        /// <summary>段のメッシュは決定論的で、峡谷の幅と区間に収まり、頂点の高さは地形より上（段の壁のふもとの重なりを除く）。</summary>
+        [Test]
+        public void TerraceMeshIsDeterministicAndAboveTheTerrain(){
+            AsteriaCanyonModel model=this.Model();
+            UnityEngine.Mesh first=model.BuildTerraces(15,out AsteriaCanyonModel.Frame frame).Build("TerraceTestA",0);
+            UnityEngine.Mesh second=model.BuildTerraces(15,out _).Build("TerraceTestB",0);
+            try{
+                Assert.That(second.vertexCount,Is.EqualTo(first.vertexCount));
+                Assert.That(second.bounds,Is.EqualTo(first.bounds));
+                Assert.That(first.vertexCount,Is.InRange(500,20000));
+                UnityEngine.Bounds b=first.bounds;
+                Assert.That(System.Math.Max(-b.min.x,b.max.x),Is.LessThan(this.layout.CanyonHalfWidth));
+                Assert.That(System.Math.Max(-b.min.z,b.max.z),Is.LessThan(AsteriaCanyonModel.SegmentLength/2+1));
+                // 踏み面の中ほどの高さは、地形より 1 m 以上上
+                model.SegmentRange(15,out double from,out double to);
+                for(int k=0;k+1<this.layout.CanyonSteps;k++){
+                    double across=this.layout.CanyonHalfWidth-(k+0.5)*this.layout.CanyonRun;
+                    double a=(from+to)/2;
+                    Assert.That(model.TreadHeight(a,across)-model.Ground(a,across),Is.GreaterThanOrEqualTo(AsteriaLayout.CanyonTerrainClearance-1e-6),"段 "+k);
+                }
+            }finally{
+                UnityEngine.Object.DestroyImmediate(first);
+                UnityEngine.Object.DestroyImmediate(second);
+            }
+        }
+
+        /// <summary>区間の形は決定論的で、頂点は経路の区間と峡谷の幅（縁の壁まで）に収まり、数は上限より少ない。</summary>
+        [Test]
+        public void SegmentMeshIsDeterministicAndBounded(){
+            AsteriaCanyonModel model=this.Model();
+            UnityEngine.Mesh first=model.Build(15,out AsteriaCanyonModel.Frame frame).Build("CanyonTestA",0);
+            UnityEngine.Mesh second=model.Build(15,out _).Build("CanyonTestB",0);
+            try{
+                Assert.That(second.vertexCount,Is.EqualTo(first.vertexCount));
+                Assert.That(second.bounds,Is.EqualTo(first.bounds));
+                Assert.That(first.vertexCount,Is.InRange(1000,60000));
+                UnityEngine.Bounds b=first.bounds;
+                double outer=this.layout.CanyonHalfWidth+AsteriaCanyonModel.RimWallGap+AsteriaCanyonModel.RimWallThickness;
+                Assert.That(System.Math.Max(-b.min.x,b.max.x),Is.LessThan(outer+50));
+                Assert.That(System.Math.Max(-b.min.z,b.max.z),Is.LessThan(AsteriaCanyonModel.SegmentLength/2+50));
+                // 谷底（縁から約 5 km 下）から縁の壁の上（縁の上 300 m）まで
+                Assert.That(b.min.y,Is.InRange(-5500f,-4000f));
+                Assert.That(b.max.y,Is.InRange(0f,1500f));
+                // 局所座標の原点は区間の中ほどの中心線の上（基準半径）
+                model.SegmentRange(15,out double from,out double to);
+                UnityEngine.Vector3 origin=model.Point(frame,(from+to)/2,0,0);
+                Assert.That(origin.magnitude,Is.LessThan(0.01f));
+            }finally{
+                UnityEngine.Object.DestroyImmediate(first);
+                UnityEngine.Object.DestroyImmediate(second);
+            }
+        }
+
+        /// <summary>導管は寸法表どおり（設計図の 30 km あたり 6 本 = 5 km ごと）、橋の両端は縁から 1 km 下の段に着く。</summary>
+        [Test]
+        public void ConduitsAndBridgesFollowTheTable(){
+            AsteriaCanyonModel model=this.Model();
+            var conduits=new System.Collections.Generic.List<double>();
+            var bridges=new System.Collections.Generic.List<double>();
+            for(int i=0;i<model.SegmentCount;i++){conduits.AddRange(model.Conduits(i));bridges.AddRange(model.Bridges(i));}
+            // 5 km ごとの中ほど（2.5 km + 5 km × n）のうち、経路の端の丸み（半幅 10 km 以内）を除いた最初
+            Assert.That(conduits[0],Is.EqualTo(12500).Within(1e-6));
+            Assert.That(conduits[conduits.Count-1],Is.LessThanOrEqualTo(model.Length-this.layout.CanyonHalfWidth));
+            for(int i=1;i<conduits.Count;i++){Assert.That(conduits[i]-conduits[i-1],Is.EqualTo(5000).Within(1e-6));}
+            Assert.That(bridges.Count,Is.GreaterThan(0));
+            Assert.That(model.BridgeHalfSpan,Is.EqualTo(this.layout.CanyonHalfWidth-4*this.layout.CanyonRun).Within(1e-9));
+            foreach(double a in bridges){
+                model.BridgeLandings(a,out double minus,out double plus);
+                foreach((int side,double landing) in new[]{(-1,minus),(1,plus)}){
+                    // 橋の端は段の上（段の壁の手前）に着き、その段は掘る前の地面から 1 km 下
+                    double end=model.BridgeHalfSpan+AsteriaCanyonModel.BuildingMargin;
+                    Assert.That(model.TreadHeight(a,side*(end+30)),Is.EqualTo(landing).Within(AsteriaCanyonModel.FootingDepth/2),"橋の端の段は平ら");
+                    Assert.That(model.Uncarved(a,side*end)-landing,Is.EqualTo(model.BridgeDepthBelowRim).Within(1e-6),"橋の端の段");
+                }
+            }
+        }
+
+        private AsteriaCanyonModel Model(){
+            AsteriaWorld world=AsteriaWorld.Parse(File.ReadAllText(AsteriaWorld.AssetPath));
+            return new AsteriaCanyonModel(world,this.layout,new AsteriaHeightSource(world,this.layout));
         }
 
         /// <summary>2 つの単位方向の間の弦の長さ（m）。acos は近い点で精度が落ちる（1 − 1e-16 で約 0.1 m）ので弦で測ります。</summary>

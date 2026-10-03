@@ -182,7 +182,7 @@ namespace Omni.Asteria{
         private readonly Circle layered;
         private readonly Arc[] canyon;
         private readonly double[] canyonStart;
-        private readonly double canyonHalfWidth,canyonFloorHalf,canyonStep,canyonRun;
+        private readonly double canyonHalfWidth,canyonFloorHalf,canyonStep,canyonRun,canyonLandMargin;
         private readonly int canyonSteps;
         private readonly Circle[] oceanRings;
         private readonly double oceanRingHalfWidth;
@@ -242,6 +242,7 @@ namespace Omni.Asteria{
             }
             this.canyonHalfWidth=mc.Number("width")/2;
             this.canyonFloorHalf=mc.Number("floorWidth")/2;
+            this.canyonLandMargin=mc.Number("landMargin");
             this.canyonStep=mc.Number("wallTerraceSpacing");
             this.canyonSteps=(int)Math.Round(mc.Number("depth")/this.canyonStep);
             if(this.canyonSteps<1||!(this.canyonFloorHalf<this.canyonHalfWidth)){throw new FormatException("megaCanyon の depth・wallTerraceSpacing・floorWidth・width が段丘になりません。");}
@@ -277,6 +278,18 @@ namespace Omni.Asteria{
         public double PlazaRadius=>this.plazaRadius;
         /// <summary>メガキャニオンの半幅（m）。</summary>
         public double CanyonHalfWidth=>this.canyonHalfWidth;
+        /// <summary>峡谷の回廊（造成された陸）の、縁から外への幅（m、寸法表の landMargin）。</summary>
+        public double CanyonLandMargin=>this.canyonLandMargin;
+
+        /// <summary>
+        /// 峡谷の回廊（中心線から半幅 + landMargin まで）の縁までの符号付きの距離（m、回廊の中が正）。回廊は造成された陸で、
+        /// 経路が海や岸をまたいでも峡谷は陸に掘ります（海底からさらに掘ると、高さが高さ源の上限 ±6,000 m を超えた）。
+        /// 陸と海の判定は、岸までの距離とこの距離の大きい方で決めます（高さ源・地表のシェーダー・区域で同じ）。
+        /// </summary>
+        public double CanyonCorridorSignedDistance(double x,double y,double z){
+            return this.canyonHalfWidth+this.canyonLandMargin-this.CanyonDistance(x,y,z);
+        }
+
         /// <summary>メガキャニオンの谷底の半幅（m）。</summary>
         public double CanyonFloorHalfWidth=>this.canyonFloorHalf;
         /// <summary>峡谷の段の高さ（m、寸法表の wallTerraceSpacing）。</summary>
@@ -285,28 +298,38 @@ namespace Omni.Asteria{
         public int CanyonSteps=>this.canyonSteps;
         /// <summary>峡谷の段の奥行き（m）。縁から谷底の縁までを段の数で割った値（設計図 S07 と同じ）。</summary>
         public double CanyonRun=>this.canyonRun;
-        /// <summary>峡谷の段の壁の水平の幅（m、最も細かいメッシュのとき）。壁はほぼ垂直（250 m の段なら約 88°）。</summary>
-        public const double CanyonRiserWidth=8;
-        /// <summary>段の壁の水平の幅の下限（メッシュの間隔の倍数）。8 倍で格子の補間の誤差は約 3 m。</summary>
-        public const double CanyonRiserSpacings=8;
+        /// <summary>地形の縁の斜面の水平の幅（m）。縁で最初の段の高さまで下がる急斜面（約 84°）。</summary>
+        public const double CanyonRimRamp=24;
+        /// <summary>地形を段の下の角を結ぶ斜面より下げる深さ（m）。近景の段のメッシュが地形に埋もれないようにします。</summary>
+        public const double CanyonTerrainClearance=1;
+
+        /// <summary>縁の急斜面が段の下の角を結ぶ斜面と交わる、縁からの距離（m）。最初の段の踏み面のメッシュはここから始めます。</summary>
+        public double CanyonRimRampEnd=>this.canyonRun*CanyonRimRamp/(this.canyonRun-CanyonRimRamp);
 
         /// <summary>
-        /// 峡谷の中心線からの距離 distance（m）での、縁からの深さ（m、正）。設計図 S07 の断面と同じく、縁（距離 = 半幅）で最初の段の壁が下がり、
-        /// 段の上（踏み面）は段の奥行きごとに一定、最後の段は谷底へつながります。
-        /// 段の壁はメッシュの間隔 spacingMeters の CanyonRiserSpacings 倍まで水平に広げ（帯域制限）、間隔がそれより粗いと一様な斜面になります
-        /// （段の縁を結ぶ斜面と同じ深さ）。峡谷に斜めの格子で段の壁の曲がり（smoothstep）を線形に補間すると、高さの誤差は
-        /// 約 187 × (間隔 / 壁の幅)² m で、2 倍では段の縁がのこぎり状に折り返し、4 倍でも約 12 m（中景で数画素）の歯が残りました。
-        /// 表しきれない段は、地表のシェーダーが同じ規則の法線と、段の壁と踏み面の見える割合で塗ります。
+        /// 設計の段の深さ（m、縁から、正）。中心線からの距離 distance の点の、設計図 S07 の断面: 縁（距離 = 半幅）で最初の段の壁が垂直に下がり、
+        /// 段の上（踏み面）は段の奥行きごとに一定、最後の段は谷底へつながります。近景の段のメッシュと建物の足元に使います。
         /// </summary>
-        public double CanyonDepthBelowRim(double distance,double spacingMeters){
+        public double CanyonTreadDepth(double distance){
             double x=(this.canyonHalfWidth-distance)/this.canyonRun;
             if(!(x>0)){return 0;}
-            double riser=Math.Clamp(CanyonRiserSpacings*Math.Max(spacingMeters,0)/this.canyonRun,CanyonRiserWidth/this.canyonRun,1);
-            double k=Math.Floor(x);
-            double r=Math.Clamp((x-k)/riser,0,1);
-            double s=r*r*(3-2*r);
-            s+=(r-s)*riser;
-            return Math.Min(this.canyonSteps,k+s)*this.canyonStep;
+            return Math.Min(this.canyonSteps,Math.Floor(x)+1)*this.canyonStep;
+        }
+
+        /// <summary>
+        /// 地形（地表 LOD の高さ源）の峡谷の深さ（m、縁から、正）。段そのものは地形に持たせず、段の下の角（段の壁のふもと）を結ぶ斜面より
+        /// CanyonTerrainClearance だけ下にします（縁は幅 CanyonRimRamp の急斜面、谷底は段の数 × 段の高さ + 下げた深さ）。
+        /// 段は近景のメッシュ（AsteriaCanyon）が正確な形で上に重ね、遠くでは地表のシェーダーが段の帯として塗ります。
+        /// 段の形を地形に持たせると、帯域制限の幅がパッチの階層ごとに違い、隣り合うパッチの境で高さが段の半分ほど食い違って
+        /// スカートが板のように見えました（階層 20 まで細かくしても、段の壁のふもとに残る）。
+        /// </summary>
+        public double CanyonTerrainDepth(double distance){
+            double fromRim=this.canyonHalfWidth-distance;
+            if(!(fromRim>0)){return 0;}
+            // 縁の急斜面と、段の壁のふもと（x = k で深さ (k+1) × 段の高さ）を結ぶ斜面の、浅い方。急斜面は約 25.5 m で斜面に交わる
+            double depth=Math.Min(this.canyonStep*fromRim/CanyonRimRamp,this.canyonStep*(fromRim/this.canyonRun+1));
+            depth=Math.Min(this.canyonSteps*this.canyonStep,depth);
+            return depth+CanyonTerrainClearance*Math.Min(1,fromRim/CanyonRimRamp);
         }
         /// <summary>海上のリング施設の断面の半幅（m）。</summary>
         public double OceanRingHalfWidth=>this.oceanRingHalfWidth;
@@ -356,6 +379,28 @@ namespace Omni.Asteria{
             double c=Math.Cos(theta),s=Math.Sin(theta);
             x=arc.Ax*c+px*s;y=arc.Ay*c+py*s;z=arc.Az*c+pz*s;
             tx=-arc.Ax*s+px*c;ty=-arc.Ay*s+py*c;tz=-arc.Az*s+pz*c;
+        }
+
+        /// <summary>
+        /// 方向（配置の座標の単位方向）から峡谷の中心線へ下ろした足の、経路に沿った長さ（m、0 〜 CanyonLength に寄せる）と、中心線までの距離（m）。
+        /// 最も近い弧で測ります（地表のシェーダーの AsteriaClassify と同じ）。
+        /// </summary>
+        public double CanyonProject(double x,double y,double z,out double along){
+            double best=double.PositiveInfinity;
+            along=0;
+            for(int i=0;i<this.canyon.Length;i++){
+                Arc arc=this.canyon[i];
+                double d=AngleToArc(x,y,z,arc)*this.radius;
+                if(!(d<best)){continue;}
+                best=d;
+                double s=x*arc.Nx+y*arc.Ny+z*arc.Nz;
+                double fx=x-s*arc.Nx,fy=y-s*arc.Ny,fz=z-s*arc.Nz;
+                Cross(arc.Ax,arc.Ay,arc.Az,fx,fy,fz,out double cx,out double cy,out double cz);
+                double theta=Math.Atan2(cx*arc.Nx+cy*arc.Ny+cz*arc.Nz,arc.Ax*fx+arc.Ay*fy+arc.Az*fz);
+                double length=Angle(arc.Ax,arc.Ay,arc.Az,arc.Bx,arc.By,arc.Bz);
+                along=this.canyonStart[i]+Math.Clamp(theta,0,length)*this.radius;
+            }
+            return best;
         }
         private static Disc ToDisc(Circle c)=>new Disc(c.X,c.Y,c.Z,c.Radius);
 
@@ -518,6 +563,10 @@ namespace Omni.Asteria{
             }
             double crystal=this.TriangleField(this.crystalGrid,face,a,b,out _,out _);
             if(crystal>this.crystalThreshold&&zone==AsteriaZone.Land){zone=AsteriaZone.CrystalField;}
+            // メガキャニオンの回廊は造成された陸（海でも結晶地帯でもない）
+            double canyonDistance=double.PositiveInfinity;
+            foreach(Arc arc in this.canyon){canyonDistance=Math.Min(canyonDistance,AngleToArc(x,y,z,arc)*this.radius);}
+            if(canyonDistance<this.canyonHalfWidth+this.canyonLandMargin){zone=AsteriaZone.Land;}
             // 赤道の環状都市帯
             if(Math.Abs(latitude)<this.beltHalfAngle){zone=AsteriaZone.EquatorialBelt;}
             // 子午線（経度 0 の大円の半分）
@@ -532,8 +581,6 @@ namespace Omni.Asteria{
             if(spireDistance<this.plazaRadius){zone=AsteriaZone.SpirePlaza;}
             if(this.Within(x,y,z,this.layered)){zone=AsteriaZone.LayeredCity;}
             // メガキャニオン
-            double canyonDistance=double.PositiveInfinity;
-            foreach(Arc arc in this.canyon){canyonDistance=Math.Min(canyonDistance,AngleToArc(x,y,z,arc)*this.radius);}
             if(canyonDistance<this.canyonHalfWidth){zone=AsteriaZone.MegaCanyon;}
             // 海上のリング施設
             foreach(Circle ring in this.oceanRings){

@@ -81,6 +81,8 @@ namespace Omni.Asteria{
 
         /// <summary>
         /// 地表 LOD の予算。WebGPU の標準（表示パッチ 512）では地上で細分化が止まり縦の筋に崩れた前例（EarthToMoon）があるので、2048 にします。
+        /// 地上では 2048 枚を使い切り、カメラの真下でも階層 14（間隔 約 50 m）で止まります（共有の LOD は視錐台を見ずに全方位を細かくするため。
+        /// 8192 枚なら階層 20 に届くが、収束に数分かかった）。平らな区域は問題なく、峡谷の段は地形ではなく近景のメッシュ（AsteriaCanyon）で描きます。
         /// 岩は使いません（MaximumVisibleRocks = 0）。
         /// </summary>
         public static SurfaceQualityProfile Profile(RuntimePlatform platform){

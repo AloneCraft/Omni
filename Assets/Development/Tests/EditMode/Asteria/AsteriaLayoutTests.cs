@@ -113,7 +113,8 @@ namespace Omni.Asteria.Tests{
                 if(s.Zone!=AsteriaZone.Sea&&s.Zone!=AsteriaZone.Land&&s.Zone!=AsteriaZone.CrystalField){continue;}
                 if(layout.Distance(x,y,z,layout.ArtificialSea)<layout.ArtificialSea.Radius){continue;}
                 AsteriaCube.Face(x,y,z,out int face,out double a,out double b);
-                double d=layout.CoastSignedDistance(face,a,b);
+                // 峡谷の回廊は造成された陸（岸までの距離と回廊の距離の大きい方）
+                double d=Math.Max(layout.CoastSignedDistance(face,a,b),layout.CanyonCorridorSignedDistance(x,y,z));
                 Assert.That(s.Zone==AsteriaZone.Sea?d<0:d>=0,Is.True,$"#{i} {s.Zone} d={d}");
                 checkedPoints++;
             }

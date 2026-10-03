@@ -110,6 +110,8 @@ namespace Omni.Asteria.Editor{
                     b.AppendLine(FormattableString.Invariant($"lod leaves={d.LeafCount} renderers={d.RendererCount} level={d.DeepestLevel}/{d.DesiredLevel} altitude={d.ViewerAltitudeMeters:R} stage={surface.Lod.LastTerrainWorkStage} memoryOk={surface.Lod.SurfaceMemoryWithinBudget}"));
                 }else{b.AppendLine("lod=none");}
                 b.AppendLine("BRG="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+" residents="+Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount);
+                AsteriaCanyon canyon=UnityEngine.Object.FindAnyObjectByType<AsteriaCanyon>();
+                if(canyon!=null){b.AppendLine(FormattableString.Invariant($"canyon segments={canyon.SegmentCount} pending={canyon.PendingCount} vertices={canyon.VertexCount} lastBuildMs={canyon.LastBuildMilliseconds:0.0}"));}
                 b.AppendLine("frame="+Time.frameCount+" dt="+Time.unscaledDeltaTime.ToString("0.0000",CultureInfo.InvariantCulture));
             }
             return b.ToString();
@@ -257,7 +259,10 @@ namespace Omni.Asteria.Editor{
                 var d=surface.Diagnostics;
                 if(d.LeafCount!=job.LastLeaves){job.LastLeaves=d.LeafCount;job.LeavesSince=now;}
                 bool idle=d.DesiredLevel>0&&d.DeepestLevel>=d.DesiredLevel&&surface.LastTerrainWorkStage=="idle";
-                bool ready=(idle||now-job.LeavesSince>=5)&&now-job.Placed>=2;
+                // 峡谷の近景の区間も作り終えるまで待つ
+                AsteriaCanyon canyon=UnityEngine.Object.FindAnyObjectByType<AsteriaCanyon>();
+                bool canyonReady=canyon==null||canyon.PendingCount==0;
+                bool ready=(idle||now-job.LeavesSince>=5)&&canyonReady&&now-job.Placed>=2;
                 if(!ready){job.ReadySince=-1;}else if(job.ReadySince<0){job.ReadySince=now;}
                 bool expired=now-job.Placed>ShotDeadlineSeconds;
                 if(!expired&&(job.ReadySince<0||now-job.ReadySince<2)){return;}

@@ -141,36 +141,45 @@ float AsteriaFacadeFraction(float3 normal, float3 up, float3 view)
 // メガキャニオンの段丘（設計図 S07: 縁から 250 m ごとに段が下がり、段の上は奥行き 400 m の街、最後の段は谷底へつながる）。
 // 段の上は都市の地面（峡谷は稼働する名所なので区の稼働によらず灯る）と縁の遊歩道の灯り、段の壁は窓の並ぶ壁面、谷底は暗い舗装と
 // 中央の磁気浮上の軌道。建物・導管・橋は近景のメッシュ（AsteriaCanyon）が描きます。
-// 照明の法線は、メッシュではなく段の規則（AsteriaLayout.CanyonDepthBelowRim と同じ式）から求めます。メッシュの格子は峡谷に斜めなので、
-// 段の縁が格子の大きさののこぎり状の陰影になるためです。段の壁の幅は高さ源と同じ帯域制限（メッシュの間隔の _AsteriaCanyonBand.x 倍、
-// 間隔は画素の約 _AsteriaCanyonBand.y 倍）にして、メッシュの形と陰影をそろえます。表せないほど遠いと段の縁を結ぶ一様な斜面の法線になり、
-// 段は、壁の見える割合 F の帯（各段の奥行きのうち縁の側の F）として塗ります。
+// ・近景の段のメッシュ（s.terrace = 1）: 踏み面と垂直の段の壁は実際の形なので、メッシュの法線で照らし、急な面を段の壁として塗ります。
+// ・地形（段の下の角を結ぶ斜面。AsteriaLayout.CanyonTerrainDepth）: 照明の法線は同じ規則の斜面から求め（LOD のパッチの法線の差を出さない）、
+//   段は、壁の見える割合 F の帯として塗ります。斜面の 1 段分（深さが段の壁 1 枚分下がる幅）のうち、深い側の F が段の壁、浅い側が踏み面です。
 AsteriaSurfaceColor AsteriaCanyonAppearance(AsteriaSurfaceInfo s, float3 d, float footprint)
 {
     float run = _AsteriaCanyon.x;
     float stepHeight = _AsteriaCanyon.y;
     float steps = _AsteriaCanyon.z;
-    float riserWidth = _AsteriaCanyon.w;
+    float rimRamp = _AsteriaCanyon.w;
     float fromRim = _AsteriaLayout1.w - s.canyonDistance;
-    float terraced = 1.0 - smoothstep(steps * run - riserWidth, steps * run, fromRim);
+    float terraced = 1.0 - smoothstep(steps * run - rimRamp, steps * run, fromRim);
 
-    // 段の断面の傾き（深さ / 縁からの距離）。riser は段の壁の幅（段の奥行きに対する割合）。
-    float spacing = _AsteriaCanyonBand.y * footprint;
-    float riser = clamp(_AsteriaCanyonBand.x * spacing / run, riserWidth / run, 1.0);
-    float x = fromRim / run;
-    float r = saturate(frac(x) / riser);
-    float rising = (x > 0.0 && x < steps && frac(x) < riser) ? ((1.0 - riser) * 6.0 * r * (1.0 - r) + riser) / riser : 0.0;
-    // 峡谷がメッシュの間隔に比べて細いと、高さ源と同じく浅くする
-    float visible = saturate(2.0 * _AsteriaLayout1.w / (6.0 * spacing));
-    float slope = stepHeight / run * rising * visible;
-    float3 normal = normalize(d - slope * s.canyonOutward);
-    float wallShare = AsteriaFacadeFraction(normal, d, s.view);
-    float facadeWeight = AsteriaLineCoverage(fromRim - 0.5 * wallShare * run, run, wallShare * run, footprint) * terraced;
+    float3 normal;
+    float facadeWeight;
+    float promenadeAt;
+    [branch] if (s.terrace > 0.5)
+    {
+        normal = s.meshNormal;
+        facadeWeight = saturate((0.7 - dot(normal, d)) / 0.4);
+        promenadeAt = fromRim + 15.0;
+    }
+    else
+    {
+        // 斜面の傾き: 縁の急斜面（約 25.5 m まで）、段の下の角を結ぶ斜面、谷底（最後の段から先）は水平
+        float rampEnd = run * rimRamp / (run - rimRamp);
+        float slope = fromRim < rampEnd ? stepHeight / rimRamp : (fromRim < (steps - 1.0) * run ? stepHeight / run : 0.0);
+        // 峡谷がメッシュの間隔（画素の約 _AsteriaCanyonBand.x 倍）に比べて細いと、高さ源と同じく浅くする
+        float visible = saturate(2.0 * _AsteriaLayout1.w / (6.0 * _AsteriaCanyonBand.x * footprint));
+        normal = normalize(d - slope * visible * s.canyonOutward);
+        float wallShare = AsteriaFacadeFraction(normal, d, s.view);
+        facadeWeight = AsteriaLineCoverage(fromRim + 0.5 * wallShare * run, run, wallShare * run, footprint) * terraced;
+        // 遊歩道は踏み面の帯の、段の壁の帯の手前
+        promenadeAt = fromRim + wallShare * run + 15.0;
+    }
 
     s.activity = max(s.activity, 0.85);
     AsteriaSurfaceColor top = AsteriaUrban(s, d, footprint, 1.4, float3(1.05, 1.0, 0.92));
     // 段の外縁の遊歩道（幅 20 m、次の段の壁の手前 15 m）
-    float promenade = AsteriaLineCoverage(fromRim + 15.0, run, 20.0, footprint) * terraced;
+    float promenade = AsteriaLineCoverage(promenadeAt, run, 20.0, footprint) * terraced;
     top.albedo = lerp(top.albedo, float3(0.50, 0.48, 0.44), promenade);
     top.emission += float3(1.0, 0.78, 0.45) * 3.0 * promenade;
 

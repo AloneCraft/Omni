@@ -149,7 +149,7 @@
       "plazaWall": { "height": 40, "width": 200 } },
     "megaCanyon": { "path": [ { "latitudeDeg": 0.15, "longitudeDeg": 0.70 }, { "latitudeDeg": 1.4, "longitudeDeg": 3.1 }, { "latitudeDeg": 2.8, "longitudeDeg": 5.7 } ],
       "width": 20000, "depth": 5000, "wallTerraceSpacing": 250, "floorWidth": 4000,
-      "conduitsPerWall": 6, "bridgeDepthBelowRim": 1000, "rimWallHeight": 300 },
+      "conduitsPerWall": 6, "bridgeDepthBelowRim": 1000, "rimWallHeight": 300, "landMargin": 2000 },
     "heroTower": { "latitudeDeg": 0.259, "longitudeDeg": 0.700, "height": 3200, "footprint": [600, 400], "walkwayAltitudes": [900, 1600],
       "tiers": [ { "top": 1200, "scale": 1.0 }, { "top": 2200, "scale": 0.78 }, { "top": 2900, "scale": 0.55 }, { "top": 3200, "scale": 0.25 } ],
       "twin": { "offset": [900, 0], "height": 2600, "footprint": [420, 320] }, "walkwayWidth": 24, "railingHeight": 1.2,

@@ -119,6 +119,11 @@ namespace Omni.Asteria.Editor{
             Material landmarkMaterial=StructureMaterial(LandmarkMaterialPath,"AsteriaLandmark",new Vector4(2,0,0,1),new Color(0.52f,0.53f,0.55f));
             var landmarks=landmarksPose.GetComponent<AsteriaLandmarks>();if(landmarks==null){landmarks=landmarksPose.gameObject.AddComponent<AsteriaLandmarks>();}
             landmarks.Configure(shading,landmarkMaterial);EditorUtility.SetDirty(landmarks);
+            // メガキャニオンの近景（名所と同じ材質の部位）
+            L.Transform canyonPose=Child(worldObject.transform,"Canyon",L.Vector3.Zero,L.Quaternion.Identity);
+            var canyon=canyonPose.GetComponent<AsteriaCanyon>();if(canyon==null){canyon=canyonPose.gameObject.AddComponent<AsteriaCanyon>();}
+            Material terraceMaterial=SurfaceMaterial(Folder+"/Materials/AsteriaCanyonTerrace.mat","AsteriaCanyonTerrace",0,true);
+            canyon.Configure(shading,landmarkMaterial,terraceMaterial,cameraPose);EditorUtility.SetDirty(canyon);
             var atmosphere=cameraPose.GetComponent<AsteriaAtmosphere>();if(atmosphere==null){atmosphere=cameraPose.gameObject.AddComponent<AsteriaAtmosphere>();}
             atmosphere.Configure(Load<Shader>(AtmosphereShaderPath),Load<Shader>(AtmosphereLutShaderPath),cameraPose.GetComponent<Camera>(),shading,planet.transform);
             EditorUtility.SetDirty(atmosphere);
@@ -166,13 +171,14 @@ namespace Omni.Asteria.Editor{
         }
 
         /// <summary>地表の材質（AsteriaSurface）。_AsteriaBody.x が天体の番号（0 = 惑星、1.. = 衛星）。</summary>
-        private static Material SurfaceMaterial(string path,string name,int body){
+        private static Material SurfaceMaterial(string path,string name,int body,bool terrace=false){
             Shader shader=Load<Shader>(SurfaceShaderPath);
             var material=AssetDatabase.LoadAssetAtPath<Material>(path);
             if(material==null){material=new Material(shader){name=name};AssetDatabase.CreateAsset(material,path);}
             if(material.shader!=shader){material.shader=shader;}
             material.SetFloat("_SurfaceMorphEnabled",1);
-            material.SetVector("_AsteriaBody",new Vector4(body,0,0,0));
+            // y = 1 は峡谷の近景の段のメッシュ（AsteriaCanyon。メッシュの法線で照らす）
+            material.SetVector("_AsteriaBody",new Vector4(body,terrace?1:0,0,0));
             material.enableInstancing=false;
             EditorUtility.SetDirty(material);
             return material;

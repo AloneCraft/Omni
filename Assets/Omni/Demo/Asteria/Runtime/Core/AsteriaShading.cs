@@ -183,9 +183,9 @@ namespace Omni.Asteria{
             Shader.SetGlobalVectorArray("_AsteriaOceanRings",ringArray);
             Shader.SetGlobalVectorArray("_AsteriaCanyonA",arcA);
             Shader.SetGlobalVectorArray("_AsteriaCanyonB",arcB);
-            Shader.SetGlobalVector("_AsteriaCanyon",new Vector4((float)this.layout.CanyonRun,(float)this.layout.CanyonStep,this.layout.CanyonSteps,(float)AsteriaLayout.CanyonRiserWidth));
-            // 段の壁の帯域制限（高さ源と同じ倍数）と、地表 LOD のメッシュの間隔のおよその画素数。シェーダーが規則の法線をメッシュの形に合わせるのに使います。
-            Shader.SetGlobalVector("_AsteriaCanyonBand",new Vector4((float)AsteriaLayout.CanyonRiserSpacings,(float)AsteriaPlanetSurface.Profile(Application.platform).TargetCellPixels,0,0));
+            Shader.SetGlobalVector("_AsteriaCanyon",new Vector4((float)this.layout.CanyonRun,(float)this.layout.CanyonStep,this.layout.CanyonSteps,(float)AsteriaLayout.CanyonRimRamp));
+            // 地表 LOD のメッシュの間隔のおよその画素数（遠くで峡谷を浅くする割合を高さ源に合わせる）と、峡谷の回廊の幅
+            Shader.SetGlobalVector("_AsteriaCanyonBand",new Vector4((float)AsteriaPlanetSurface.Profile(Application.platform).TargetCellPixels,0,(float)this.layout.CanyonLandMargin,0));
         }
 
         /// <summary>

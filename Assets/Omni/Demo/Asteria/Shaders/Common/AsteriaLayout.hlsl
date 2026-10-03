@@ -42,9 +42,9 @@ float4 _AsteriaOceanRings[ASTERIA_MAX_FEATURES];
 // 峡谷の弧（xyz = 始点・終点の単位方向、A.w = 始点までの経路の長さ m、B.w = 未使用）
 float4 _AsteriaCanyonA[ASTERIA_MAX_FEATURES];
 float4 _AsteriaCanyonB[ASTERIA_MAX_FEATURES];
-// 峡谷の段丘（設計図 S07）: x = 段の奥行き(m)、y = 段の高さ(m)、z = 段の数、w = 段の壁の水平の幅(m)
+// 峡谷の段丘（設計図 S07）: x = 段の奥行き(m)、y = 段の高さ(m)、z = 段の数、w = 地形の縁の急斜面の水平の幅(m、AsteriaLayout.CanyonRimRamp)
 float4 _AsteriaCanyon;
-// x = 段の壁の幅の下限（メッシュの間隔の倍数、AsteriaLayout.CanyonRiserSpacings）、y = 地表 LOD のメッシュの間隔のおよその画素数、zw = 未使用
+// x = 地表 LOD のメッシュの間隔のおよその画素数、y = 未使用、z = 峡谷の回廊（造成された陸）の縁から外への幅(m)、w = 未使用
 float4 _AsteriaCanyonBand;
 
 uint AsteriaPcg(uint v)
@@ -235,6 +235,8 @@ struct AsteriaSurfaceInfo
     float altitude;        // 基準半径からの高さ m（カメラの近くで精密。AsteriaSurfacePass が書く）
     float3 canyonOutward;  // 峡谷の中心線から離れる向き（配置の座標の地表の接線、単位）
     float3 view;           // 画素からカメラへの単位方向（配置の座標。AsteriaSurfacePass が書く）
+    float3 meshNormal;     // メッシュの法線（配置の座標。AsteriaSurfacePass が書く）
+    float terrace;         // 1 なら峡谷の近景の段のメッシュ（材質の _AsteriaBody.y。AsteriaSurfacePass が書く）
     float hubDistance;     // 北極からの距離 m
     uint face;
     float2 ab;
@@ -251,26 +253,6 @@ AsteriaSurfaceInfo AsteriaClassify(float3 d, float footprint)
     float2 field = AsteriaCoastField(s.face, s.ab, gradient);
     float coast = AsteriaFieldDistance(field.x, _AsteriaLayout3.x, gradient.xy);
     float seaEdge = AsteriaAngle(d, _AsteriaArtificialSea.xyz) * radius - _AsteriaArtificialSea.w;
-    s.coastDistance = min(coast, seaEdge);
-    s.landness = smoothstep(-blend, blend, s.coastDistance);
-    s.crystal = smoothstep(-blend, blend, AsteriaFieldDistance(field.y, _AsteriaLayout3.y, gradient.zw));
-    for (int i = 0; i < (int)_AsteriaLayoutCounts.x; i++)
-    {
-        s.crystal = max(s.crystal, smoothstep(-blend, blend, _AsteriaCrystals[i].w - AsteriaAngle(d, _AsteriaCrystals[i].xyz) * radius));
-    }
-    s.zone = s.landness < 0.5 ? ASTERIA_ZONE_SEA : (s.crystal >= 0.5 ? ASTERIA_ZONE_CRYSTAL : ASTERIA_ZONE_LAND);
-
-    s.latitude = asin(clamp(d.z, -1.0, 1.0));
-    if (abs(s.latitude) < _AsteriaLayout2.x) { s.zone = ASTERIA_ZONE_BELT; }
-    // 子午線（経度 0° の大円の、経度 0° 側の半分）。配置の座標では経度 0° の面の法線は +Y。
-    s.meridianDistance = d.x > 0 ? abs(asin(clamp(d.y, -1.0, 1.0))) * radius : 1e9;
-    if (s.meridianDistance < _AsteriaLayout2.y) { s.zone = ASTERIA_ZONE_MERIDIAN; }
-    s.hubDistance = (PI * 0.5 - s.latitude) * radius;
-    if (s.hubDistance < _AsteriaLayout2.z || (PI * 0.5 + s.latitude) * radius < _AsteriaLayout2.w) { s.zone = ASTERIA_ZONE_HUB; }
-    s.spireDistance = AsteriaAngle(d, _AsteriaSpire.xyz) * radius;
-    if (s.spireDistance < _AsteriaLayout1.y) { s.zone = ASTERIA_ZONE_CENTRAL; }
-    if (s.spireDistance < _AsteriaLayout1.z) { s.zone = ASTERIA_ZONE_PLAZA; }
-    if (AsteriaAngle(d, _AsteriaLayered.xyz) * radius < _AsteriaLayered.w) { s.zone = ASTERIA_ZONE_LAYERED; }
     s.canyonDistance = 1e9;
     for (int a = 0; a < (int)_AsteriaLayoutCounts.z; a++)
     {
@@ -284,6 +266,30 @@ AsteriaSurfaceInfo AsteriaClassify(float3 d, float footprint)
             s.canyonOutward = outward;
         }
     }
+    // 峡谷の回廊は造成された陸で、結晶地帯でもない（C# の AsteriaLayout.CanyonCorridorSignedDistance）
+    float corridor = _AsteriaLayout1.w + _AsteriaCanyonBand.z - s.canyonDistance;
+    s.coastDistance = max(min(coast, seaEdge), corridor);
+    float corridorLand = smoothstep(-blend, blend, corridor);
+    s.landness = smoothstep(-blend, blend, s.coastDistance);
+    s.crystal = smoothstep(-blend, blend, AsteriaFieldDistance(field.y, _AsteriaLayout3.y, gradient.zw));
+    for (int i = 0; i < (int)_AsteriaLayoutCounts.x; i++)
+    {
+        s.crystal = max(s.crystal, smoothstep(-blend, blend, _AsteriaCrystals[i].w - AsteriaAngle(d, _AsteriaCrystals[i].xyz) * radius));
+    }
+    s.crystal = min(s.crystal, 1.0 - corridorLand);
+    s.zone = s.landness < 0.5 ? ASTERIA_ZONE_SEA : (s.crystal >= 0.5 ? ASTERIA_ZONE_CRYSTAL : ASTERIA_ZONE_LAND);
+
+    s.latitude = asin(clamp(d.z, -1.0, 1.0));
+    if (abs(s.latitude) < _AsteriaLayout2.x) { s.zone = ASTERIA_ZONE_BELT; }
+    // 子午線（経度 0° の大円の、経度 0° 側の半分）。配置の座標では経度 0° の面の法線は +Y。
+    s.meridianDistance = d.x > 0 ? abs(asin(clamp(d.y, -1.0, 1.0))) * radius : 1e9;
+    if (s.meridianDistance < _AsteriaLayout2.y) { s.zone = ASTERIA_ZONE_MERIDIAN; }
+    s.hubDistance = (PI * 0.5 - s.latitude) * radius;
+    if (s.hubDistance < _AsteriaLayout2.z || (PI * 0.5 + s.latitude) * radius < _AsteriaLayout2.w) { s.zone = ASTERIA_ZONE_HUB; }
+    s.spireDistance = AsteriaAngle(d, _AsteriaSpire.xyz) * radius;
+    if (s.spireDistance < _AsteriaLayout1.y) { s.zone = ASTERIA_ZONE_CENTRAL; }
+    if (s.spireDistance < _AsteriaLayout1.z) { s.zone = ASTERIA_ZONE_PLAZA; }
+    if (AsteriaAngle(d, _AsteriaLayered.xyz) * radius < _AsteriaLayered.w) { s.zone = ASTERIA_ZONE_LAYERED; }
     if (s.canyonDistance < _AsteriaLayout1.w) { s.zone = ASTERIA_ZONE_CANYON; }
     for (int r = 0; r < (int)_AsteriaLayoutCounts.y; r++)
     {

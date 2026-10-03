@@ -5,7 +5,8 @@ namespace Omni.Asteria{
     /// <summary>
     /// アステリアの地形の高さ（基準半径からのメートル、海面 = 0）。PlanetSurfaceLod へ渡し、描画と接地が同じ正本を使います。
     /// 陸と海は配置の規則（AsteriaLayout の L7 の格子の三角形補間）と同じ場から決め、岸はメッシュの間隔に応じた幅でなめらかにします（帯域制限）。
-    /// 赤道の環状都市帯・子午線・極の中枢・中央都市区は地面を均し（構造物は別のメッシュで描く）、メガキャニオンは段丘（寸法表の wallTerraceSpacing ごとの段）に掘り下げます。
+    /// 赤道の環状都市帯・子午線・極の中枢・中央都市区は地面を均し（構造物は別のメッシュで描く）、メガキャニオンは段の下の角を結ぶ斜面に掘り下げます
+    /// （段そのものは近景のメッシュ。AsteriaLayout.CanyonTerrainDepth）。
     /// Asteria.unity の Planet（AsteriaPlanetSurface）が作ります。
     /// </summary>
     public sealed class AsteriaHeightSource:IBandLimitedSurfaceHeightSource{
@@ -41,7 +42,27 @@ namespace Omni.Asteria{
 
         /// <inheritdoc/>
         public double SampleHeightMeters(SurfaceVector direction,double spacingMeters){
-            AsteriaFrames.BodyToLayout(direction.X,direction.Y,direction.Z,out double x,out double y,out double z);
+            double h=this.Uncarved(direction,spacingMeters,out double x,out double y,out double z);
+            // メガキャニオン（段の下の角を結ぶ斜面。段は近景のメッシュ。幅に比べて間隔が粗いほど浅くする）
+            double d=this.layout.CanyonDistance(x,y,z);
+            double half=this.layout.CanyonHalfWidth;
+            if(d<half){
+                double visible=Math.Clamp(2*half/(6*Math.Max(spacingMeters,1)),0,1);
+                h-=this.layout.CanyonTerrainDepth(d)*visible;
+            }
+            return h;
+        }
+
+        /// <summary>
+        /// 峡谷を掘る前の地面の高さ（m、最も細かい値、天体座標の単位方向）。峡谷の段の踏み面は、この高さから設計の段の深さ
+        /// （AsteriaLayout.CanyonTreadDepth）を引いた高さです（台地の起伏に沿う）。
+        /// </summary>
+        public double SampleUncarvedHeightMeters(double unitX,double unitY,double unitZ){
+            return this.Uncarved(new SurfaceVector(unitX,unitY,unitZ),0,out _,out _,out _);
+        }
+
+        private double Uncarved(SurfaceVector direction,double spacingMeters,out double x,out double y,out double z){
+            AsteriaFrames.BodyToLayout(direction.X,direction.Y,direction.Z,out x,out y,out z);
             double length=Math.Sqrt(x*x+y*y+z*z);
             x/=length;y/=length;z/=length;
             double blend=Math.Max(2*spacingMeters,MinimumCoastBlend);
@@ -52,6 +73,9 @@ namespace Omni.Asteria{
             double landness=SmoothStep(-blend,blend,coast);
             double seaEdge=this.layout.Distance(x,y,z,this.layout.ArtificialSea)-this.layout.ArtificialSea.Radius;
             landness=Math.Min(landness,SmoothStep(-blend,blend,seaEdge));
+            // 峡谷の回廊は造成された陸（AsteriaLayout.CanyonCorridorSignedDistance）で、結晶地帯の起伏も入れない
+            double corridor=SmoothStep(-blend,blend,this.layout.CanyonCorridorSignedDistance(x,y,z));
+            landness=Math.Max(landness,corridor);
 
             double plateau=PlateauBase+PlateauRelief*AsteriaNoise.Fbm(x,y,z,8.0,4,this.layout.Seed^0x41Du);
             // 結晶地帯（fBm の候補と明示の円）。縁は岸と同じ幅でなめらかに起伏を入れる。
@@ -59,6 +83,7 @@ namespace Omni.Asteria{
             foreach(AsteriaLayout.Disc c in this.layout.CrystalFields){
                 crystal=Math.Max(crystal,SmoothStep(-blend,blend,c.Radius-this.layout.Distance(x,y,z,c)));
             }
+            crystal=Math.Min(crystal,1-corridor);
             if(crystal>0){
                 // 鋭い稜線の起伏（帯域制限: 間隔が粗いと均す）
                 double ridge=1-Math.Abs(2*AsteriaNoise.Fbm(x,y,z,180.0,3,this.layout.Seed^0xC1Bu)-1);
@@ -78,14 +103,6 @@ namespace Omni.Asteria{
             h=Lerp(h,HubBase,Math.Max(hubWeight,southWeight));
             double centralWeight=1-SmoothStep(AsteriaLayout.CentralCityRadius,AsteriaLayout.CentralCityRadius+20000,this.layout.Distance(x,y,z,this.layout.Spire));
             h=Lerp(h,CentralBase,centralWeight);
-
-            // メガキャニオン（段丘の谷。幅に比べて間隔が粗いほど浅くする）
-            double d=this.layout.CanyonDistance(x,y,z);
-            double half=this.layout.CanyonHalfWidth;
-            if(d<half){
-                double visible=Math.Clamp(2*half/(6*Math.Max(spacingMeters,1)),0,1);
-                h-=this.layout.CanyonDepthBelowRim(d,spacingMeters)*visible;
-            }
             return h;
         }
 
