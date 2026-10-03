@@ -2,6 +2,7 @@
   "schema": "omni.asteria.world/1",
   "description": "Asteria デモの寸法表。Unity の生成器・Blender の設計図・テストが読む唯一の正本。単位は SI（m、kg、s）、角度は度。",
   "provenanceKinds": {
+    "user-model": "ユーザーが用意した 3D モデル（寸法はモデルが正本）",
     "art": "ユーザーの設定画に書かれた値",
     "computed": "他の値から物理法則で計算した値（テストが一致を検査する）",
     "estimated": "資料に無いため物理的にもっともらしく仮定した値",
@@ -68,6 +69,7 @@
       "ascendingNodeDeg": { "value": 0.0, "provenance": "sf" },
       "phaseAtEpochDeg": { "value": 0.0, "provenance": "sf", "note": "M4 で航路に合わせて決める" },
       "artSurfaceTemperatureC": -170,
+      "artSurfaceTemperatureMeaning": "夜側の最低温度として表示する（2026-10-04 決定）",
       "equilibriumTemperatureC": { "value": -87, "provenance": "computed", "from": "Bond albedo 0.8 at planet distance" },
       "composition": "水氷・岩石・シリカ",
       "features": ["polar ice", "ice rifts", "few craters", "thin exosphere (H2O, Na)"]
@@ -85,6 +87,7 @@
       "ascendingNodeDeg": { "value": 70.0, "provenance": "sf" },
       "phaseAtEpochDeg": { "value": 140.0, "provenance": "sf", "note": "M4 で航路に合わせて決める" },
       "artSurfaceTemperatureC": -200,
+      "artSurfaceTemperatureMeaning": "夜側の最低温度として表示する（2026-10-04 決定）",
       "equilibriumTemperatureC": { "value": 1, "provenance": "computed", "from": "Bond albedo 0.06 at planet distance" },
       "composition": "岩石・金属・炭素質物質",
       "features": ["old impact basins", "craters", "mining scars", "dark high-contrast terrain"]
@@ -156,14 +159,25 @@
     "continentPlateauHeight": { "min": 200, "max": 2000 }
   },
   "colonyShip": {
+    "provenance": "user-model",
+    "name": "HARUKA",
+    "nameJa": "ハルカ（遥）",
+    "source": "G:/Blender/AI/Claude/相対論的移民船Blenderモデリング（中間点反転方式。ユーザーの指示で 2026-10-04 採用、生成スクリプトで作られ外部素材なし）",
+    "length": 197,
+    "shieldCoilRadius": 17.2,
+    "pods": 4,
+    "pose": "decelerate",
+    "note": "1 g の連続加速と中間点反転（居住区と推進ポッドだけ 180° 回転）。到着時は減速の姿勢で、ポッドは前方・外向き 3.5° へ噴射する。大気圏には入らず、高軌道に残る。"
+  },
+  "lander": {
     "provenance": "sf",
-    "name": "（未定）",
-    "length": 2200,
-    "shieldDiameter": 640,
-    "habitatStack": { "length": 1200, "diameter": 360 },
-    "engineSection": { "length": 500 },
-    "radiatorSpan": 900,
-    "note": "1 g 級の連続加速・減速を前提に、推力軸に沿って居住区を積み重ねる（回転リングは持たない）。"
+    "note": "移民船の船体の格子に係留され、分離して上陸班を地上へ運ぶ着陸艇。名所の塔の発着台（空中通路の高さ）に降りる。",
+    "length": 18,
+    "width": 9,
+    "height": 5,
+    "crew": 4,
+    "separationRadius": 16000000,
+    "landingPad": { "landmark": "heroTower", "altitude": 900, "diameter": 40 }
   },
   "scaleReferences": { "human": 1.8, "maintenanceAndroid": 2.1 },
   "story": {
