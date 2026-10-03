@@ -208,12 +208,12 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 再現導線: 一時の探査スクリプトは削除済み。比べ方は、project全体を標準→2回、対数→1回切り替え、各Sceneを`freezeat 15`で止めて撮り、同じ画素の平均差を取る。
 - Guardrail: Fullscreenの深度復元を入れるまで、Fullscreen Graphを使うSceneの霧や深度表現の一致は保証しない。
 
-### BRG-PLAY-001: 変換やShader変更の直後の最初のPlayが「BRG sidecar is stale」で止まる（対策済み・原因は未確定）
+### BRG-PLAY-001: 変換やShader変更の直後の最初のPlayが「BRG sidecar is stale」で止まる（解決、2026-10-03）
 
-- 状態: 2026-10-03。Play開始時（ExitingEditMode）にsidecarを大量に作り直した直後のPlayでだけ、Play中の検証（Domain Reload後の`TryValidateLoadedPlayManifest`）が止まる。2回目は入れる。
-- 確かめたこと: 生成物を消して同じ呼出しでPlayへ入る検証（Terminal）では、3回とも止まった（「stale」と、保存直後のsidecarがShader未設定のまま見える「incomplete: sidecarShader=基礎Shader、instancing=False」の2種類）。元Materialの内容変更、Shaderのinclude変更、プロジェクト全体の標準→対数の切替の直後のPlayでは再現しなかった。依存Hashの内訳（Material、BRG Shader、基礎Shader）は、止まらなかった回では編集中とPlay中で一致した。
-- 対策: Playへ入る前に、編集中のうちにPlay中と同じ検証を通し、通らなければ`SaveAssets`と`Refresh`で状態を確定させて作り直す（最大2回、`PlayPreparationStabilizeAttempts`）。上の検証では対策後3回とも止まらずにPlayへ入れた。Play中の検証がstaleになったときの理由に、保存済みHash・現在のHash・sidecarのShader等を出すようにした。
-- 未確定: ユーザーが見た「stale」の直接の原因（どの依存のHashがいつ変わったか）は捕まえていない。次に起きたら、理由に出るHashとShaderで確かめる。
+- 状態: **解決**。新しいMaterialのsidecarを作る処理が、設定（BRG Shader・GPU Instancing・DOTS keyword）を作成の後に行っていた。`AssetDatabase.CreateAsset`は作成時の状態（元の基礎Shader、Instancing無し）でディスクへ書き、設定はメモリ上だけで`SaveAssetIfDirty`まで待つ。その間に後続のCreateAssetやShader書込みが起こすimportが、ディスクの内容でsidecarを読み直して設定を捨てる。保存時には基礎Shaderのsidecarだけが残り、依存Hashとsidecarの状態が食い違う。2回目のPlayでは、この古いsidecarが「更新が必要」と判定されて作り直され、今度は成功していた。新しくコピーしたScene（Materialが新しいGUID）の最初のPlayがこの経路を通る。
+- 切り分けの根拠: 生成物を消して同じ呼出しでPlayへ入ると（Terminal）、準備の直後に48件中の一部が「disk=基礎Shader、inst=False」だった（保存直後も Refresh 後も同じ）。同じ操作を、新規sidecarを設定してから作成する修正の後に行うと、最初の準備で48/48件が期待Shader・Instancingありで保存された（再試行なし）。
+- 修正: 新規は設定を終えてから`CreateAsset`し、既存は設定後に直ちに`SaveAssetIfDirty`する（`RadialSceneBrgEditorIntegration.cs`）。加えて、Playへ入る前に編集中のうちにPlay中と同じ検証を通し、通らなければ保存とRefreshで作り直す（最大2回）安全網と、stale／incompleteの理由にHash・Shader・Instancing等を出す診断は残す。
+- 検証の限界: 単体テスト（`RadialSceneBrgNewSidecarBatchTests`）は設定の保存を確かめるが、Play遷移中（ExitingEditMode）のimportの挙動までは再現できず、修正前でも通る。再現の確認は上の「全削除→即Play」の手順で行った。
 - Guardrail: Play中の検証のFail Closedは変えていない。検証の緩和、再試行の無限化、失敗の握りつぶしを修正として扱わない。
 
 ### OBSERVER-001: Radial観察カメラの描画が未検証（コードとPrefabは契約テスト合格）

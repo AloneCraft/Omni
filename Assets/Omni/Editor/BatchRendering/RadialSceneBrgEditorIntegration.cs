@@ -1326,10 +1326,14 @@ namespace Omni.Editor.BatchRendering
                     string sidecarPath = $"{MaterialsRoot}/{item.Guid}_BRG.mat";
                     Material sidecar =
                         AssetDatabase.LoadAssetAtPath<Material>(sidecarPath);
-                    if (sidecar == null)
+                    bool created = sidecar == null;
+                    if (created)
                     {
+                        // 作成してから設定すると、設定前の状態でディスクへ書かれたあと、後続のCreateAssetが
+                        // 起こすimportで設定が捨てられ、保存時には元のShader・Instancing無しのsidecarになります
+                        // （新規Materialの最初のPlayだけが「incomplete／stale」で止まった原因）。
+                        // 新規は設定を終えてから作成します。
                         sidecar = new Material(item.Source);
-                        AssetDatabase.CreateAsset(sidecar, sidecarPath);
                     }
                     else
                     {
@@ -1350,6 +1354,15 @@ namespace Omni.Editor.BatchRendering
                     sidecar.enableInstancing = true;
                     sidecar.EnableKeyword(DotsInstancingKeyword);
                     EditorUtility.SetDirty(sidecar);
+                    if (created)
+                    {
+                        AssetDatabase.CreateAsset(sidecar, sidecarPath);
+                    }
+                    else
+                    {
+                        AssetDatabase.SaveAssetIfDirty(sidecar);
+                    }
+
                     var replacement = new RadialBrgMaterialManifestEntry();
                     replacement.Initialize(
                         item.Source,

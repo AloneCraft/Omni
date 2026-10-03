@@ -141,7 +141,7 @@ sidecarはOmni Managerを開いていなくても、Sceneの開閉、Asset変更
 
 スクリプトがEditモードで作る照明ごとの複製のように、元の資産へ戻せない（永続資産でない）Materialを使うRendererも、同じ理由でそのRendererだけを通常経路へ残します（`RadialSceneBatchRendererExclusion.RegisterUnmappedSceneMaterial`。登録はEditorの`RadialSceneBrgUnmappedMaterialRegistration`）。以前は「Scene Material is not a persistent asset」でPlayの準備全体が中止されました。
 
-Playの開始時（ExitingEditMode）は、sidecarを作り直した直後の状態がPlay中の検証と食い違わないよう、編集中のうちにPlay中と同じ検証（依存Hash）を通し、通らなければ保存とRefreshで状態を確定させて作り直します（最大2回）。変換やShader変更の直後の最初のPlayだけが「BRG sidecar is stale」「BRG sidecar is incomplete」で止まる不具合への対策です。それでも通らなければFail Closedで止め、理由に保存済みHash・現在のHash・sidecarのShader・Instancing・DOTS keywordを出します。
+Playの開始時（ExitingEditMode）は、sidecarを作り直した直後の状態がPlay中の検証と食い違わないよう、編集中のうちにPlay中と同じ検証（依存Hash）を通し、通らなければ保存とRefreshで状態を確定させて作り直します（最大2回）。変換やShader変更の直後の最初のPlayだけが「BRG sidecar is stale」「BRG sidecar is incomplete」で止まる不具合への安全網です。根本原因は、新しいMaterialのsidecarを作成してから設定していたため、後続のimportが設定を捨てていたことで、いまは設定を終えてから作成します。それでも通らなければFail Closedで止め、理由に保存済みHash・現在のHash・sidecarのShader・Instancing・DOTS keywordを出します。
 - 不要（Legacy backend）: 描画にsidecarを使いません。直近の準備結果は参考として表示します。
 
 「Scene BRG」タブの「ロード済みSceneのsidecarを再確認・再生成」は、ロード済みSceneのsidecarを確認し、不足・古いものを再生成し、全sidecarを元Materialから写し直します。保存前にスクリプトで変更した元Materialの値を反映したい場合にも使います。「Build SettingsのSceneを含めて全体生成…」は、Build Settingsの有効Sceneとロード済みSceneを対象に全sidecarを生成し、manifestをその集合で作り直します。どちらも次の安全なEditor更新で実行し、Play中・コンパイル中は実行できません。
