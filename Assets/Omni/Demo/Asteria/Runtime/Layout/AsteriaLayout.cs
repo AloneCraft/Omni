@@ -1,0 +1,314 @@
+using System;
+using System.Collections.Generic;
+
+namespace Omni.Asteria{
+    /// <summary>惑星の地表の区域の種類。HLSL（Shaders/Common/AsteriaLayout.hlsl）と Python の基準実装と同じ番号です。</summary>
+    public enum AsteriaZone{
+        Sea=0,
+        Land=1,
+        EquatorialBelt=2,
+        Meridian=3,
+        PolarHub=4,
+        CentralCity=5,
+        MegaCanyon=6,
+        CrystalField=7,
+        LayeredCity=8,
+        OceanRing=9,
+        SpirePlaza=10,
+    }
+
+    /// <summary>ある方向の区域と、区（L8）の稼働の有無・明るさのゆらぎ。</summary>
+    public readonly struct AsteriaSurfaceSample{
+        public readonly AsteriaZone Zone;
+        /// <summary>区が今も稼働して灯りがともるか（区の約 25%）。</summary>
+        public readonly bool Active;
+        /// <summary>区ごとの明るさのゆらぎ [0,1)。</summary>
+        public readonly double Tone;
+
+        public AsteriaSurfaceSample(AsteriaZone zone,bool active,double tone){this.Zone=zone;this.Active=active;this.Tone=tone;}
+    }
+
+    /// <summary>
+    /// 決定論的な整数ハッシュ（PCG 由来、uint32）。C#・HLSL・Python で同じ値を返します。
+    /// 遠景の灯りと近景の建物を同じ規則から出すための土台です（Asteria の地表・都市・リング）。
+    /// </summary>
+    public static class AsteriaHash{
+        /// <summary>PCG の 1 段。</summary>
+        public static uint Pcg(uint v){
+            unchecked{
+                v=v*747796405u+2891336453u;
+                uint w=((v>>(int)((v>>28)+4u))^v)*277803737u;
+                return (w>>22)^w;
+            }
+        }
+
+        /// <summary>4 つの整数をまとめたハッシュ。順番に意味があります（面、x、y、種 など）。</summary>
+        public static uint Hash4(uint a,uint b,uint c,uint d){
+            return Pcg(a^Pcg(b^Pcg(c^Pcg(d))));
+        }
+
+        /// <summary>ハッシュを [0,1) の実数へ（上位 24bit を使う。float へ戻しても厳密）。</summary>
+        public static double Unit(uint h)=>(h>>8)*(1.0/16777216.0);
+    }
+
+    /// <summary>
+    /// 立方体球の面と、等角補正（tan）した面内座標 [-1,1]、整数の区画。
+    /// 面の番号: 0 +X、1 -X、2 +Y、3 -Y、4 +Z、5 -Z。+X が経度 0°（子午線）、+Z が北極。
+    /// </summary>
+    public static class AsteriaCube{
+        /// <summary>単位方向 → 面と等角の面内座標。</summary>
+        public static void Face(double x,double y,double z,out int face,out double a,out double b){
+            double ax=Math.Abs(x),ay=Math.Abs(y),az=Math.Abs(z);
+            double u,v;
+            if(ax>=ay&&ax>=az){
+                if(x>0){face=0;u=y/ax;v=z/ax;}else{face=1;u=-y/ax;v=z/ax;}
+            }else if(ay>=az){
+                if(y>0){face=2;u=-x/ay;v=z/ay;}else{face=3;u=x/ay;v=z/ay;}
+            }else{
+                if(z>0){face=4;u=y/az;v=-x/az;}else{face=5;u=y/az;v=x/az;}
+            }
+            a=Math.Atan(u)*(4/Math.PI);
+            b=Math.Atan(v)*(4/Math.PI);
+        }
+
+        /// <summary>面と等角の面内座標 → 単位方向（Face の逆）。</summary>
+        public static void Direction(int face,double a,double b,out double x,out double y,out double z){
+            double u=Math.Tan(a*(Math.PI/4)),v=Math.Tan(b*(Math.PI/4));
+            switch(face){
+                case 0:x=1;y=u;z=v;break;
+                case 1:x=-1;y=-u;z=v;break;
+                case 2:x=-u;y=1;z=v;break;
+                case 3:x=u;y=-1;z=v;break;
+                case 4:x=-v;y=u;z=1;break;
+                case 5:x=v;y=u;z=-1;break;
+                default:throw new ArgumentOutOfRangeException(nameof(face));
+            }
+            double n=Math.Sqrt(x*x+y*y+z*z);
+            x/=n;y/=n;z/=n;
+        }
+
+        /// <summary>階層 level の区画の番号と、区画の中の位置 [0,1]。</summary>
+        public static void Cell(double a,double b,int level,out long ix,out long iy,out double fx,out double fy){
+            long n=1L<<level;
+            ix=Math.Clamp((long)Math.Floor((a+1)*0.5*n),0,n-1);
+            iy=Math.Clamp((long)Math.Floor((b+1)*0.5*n),0,n-1);
+            fx=(a+1)*0.5*n-ix;
+            fy=(b+1)*0.5*n-iy;
+        }
+
+        /// <summary>緯度・経度（度）→ 単位方向。</summary>
+        public static void FromLatLon(double latitudeDeg,double longitudeDeg,out double x,out double y,out double z){
+            double lat=latitudeDeg*(Math.PI/180),lon=longitudeDeg*(Math.PI/180);
+            x=Math.Cos(lat)*Math.Cos(lon);
+            y=Math.Cos(lat)*Math.Sin(lon);
+            z=Math.Sin(lat);
+        }
+    }
+
+    /// <summary>3 次元の値ノイズと fBm（格子点の整数ハッシュを smoothstep で補間）。HLSL と Python も同じ式です。</summary>
+    public static class AsteriaNoise{
+        /// <summary>値ノイズ [0,1)。</summary>
+        public static double Value(double px,double py,double pz,uint seed){
+            double fx0=Math.Floor(px),fy0=Math.Floor(py),fz0=Math.Floor(pz);
+            long ix=(long)fx0,iy=(long)fy0,iz=(long)fz0;
+            double fx=px-fx0,fy=py-fy0,fz=pz-fz0;
+            double wx=fx*fx*(3-2*fx),wy=fy*fy*(3-2*fy),wz=fz*fz*(3-2*fz);
+            double total=0;
+            for(int dx=0;dx<2;dx++){
+                for(int dy=0;dy<2;dy++){
+                    for(int dz=0;dz<2;dz++){
+                        uint h=AsteriaHash.Hash4(unchecked((uint)(ix+dx)),unchecked((uint)(iy+dy)),unchecked((uint)(iz+dz)),seed);
+                        double w=(dx==1?wx:1-wx)*(dy==1?wy:1-wy)*(dz==1?wz:1-wz);
+                        total+=AsteriaHash.Unit(h)*w;
+                    }
+                }
+            }
+            return total;
+        }
+
+        /// <summary>単位方向の fBm（振幅は半分ずつ、周波数は 2 倍ずつ、オクターブごとに 17 ずらす）。値はおよそ [0,1)。</summary>
+        public static double Fbm(double x,double y,double z,double frequency,int octaves,uint seed){
+            double total=0,amplitude=0.5,norm=0;
+            for(int o=0;o<octaves;o++){
+                double f=frequency*(1<<o);
+                total+=amplitude*Value(x*f+17.0*o,y*f+17.0*o,z*f+17.0*o,unchecked(seed+1013u*(uint)o));
+                norm+=amplitude;
+                amplitude*=0.5;
+            }
+            return total/norm;
+        }
+    }
+
+    /// <summary>
+    /// 惑星の区域の規則（基準実装は 仕様/Asteria/blender/asteria_layout.py）。寸法表から作り、方向ごとに区域を返します。
+    /// 地表のシェーダー（遠景の色・灯り）、高さ源、都市の生成器が同じ規則を使うので、距離で表現を切り替えても位置がずれません。
+    /// </summary>
+    public sealed class AsteriaLayout{
+        private readonly struct Circle{
+            public readonly double X,Y,Z,Radius;
+            public Circle(double latitudeDeg,double longitudeDeg,double radius){
+                AsteriaCube.FromLatLon(latitudeDeg,longitudeDeg,out this.X,out this.Y,out this.Z);
+                this.Radius=radius;
+            }
+        }
+
+        private readonly struct Arc{
+            public readonly double Ax,Ay,Az,Bx,By,Bz,Nx,Ny,Nz;
+            public Arc(double lat0,double lon0,double lat1,double lon1){
+                AsteriaCube.FromLatLon(lat0,lon0,out this.Ax,out this.Ay,out this.Az);
+                AsteriaCube.FromLatLon(lat1,lon1,out this.Bx,out this.By,out this.Bz);
+                Cross(this.Ax,this.Ay,this.Az,this.Bx,this.By,this.Bz,out double nx,out double ny,out double nz);
+                double n=Math.Sqrt(nx*nx+ny*ny+nz*nz);
+                this.Nx=nx/n;this.Ny=ny/n;this.Nz=nz/n;
+            }
+        }
+
+        private readonly double radius;
+        private readonly uint seed;
+        private readonly int coastLevel;
+        private readonly double continentFrequency,seaThreshold,crystalFrequency,crystalThreshold,activeFraction;
+        private readonly int continentOctaves;
+        private readonly Circle artificialSea;
+        private readonly Circle[] crystalFields;
+        private readonly double beltHalfAngle;
+        private readonly double meridianHalfWidth;
+        private readonly double meridianNx,meridianNy,meridianNz,meridianCx,meridianCy,meridianCz;
+        private readonly double hubRadius,southRadius;
+        private readonly Circle spire;
+        private readonly double plazaRadius;
+        private readonly Circle layered;
+        private readonly Arc[] canyon;
+        private readonly double canyonHalfWidth;
+        private readonly Circle[] oceanRings;
+        private readonly double oceanRingHalfWidth;
+
+        /// <summary>中央都市区（スパイアのまわりの高層の区域）の半径（m）。基準実装と同じ固定値です。</summary>
+        public const double CentralCityRadius=150000;
+
+        /// <summary>寸法表から規則を作ります。</summary>
+        public AsteriaLayout(AsteriaWorld world){
+            if(world==null){throw new ArgumentNullException(nameof(world));}
+            this.radius=world.PlanetRadius;
+            this.seed=world.Seed;
+            AsteriaNode sp=world.Node("surfacePattern");
+            this.coastLevel=sp.Integer("coastCellLevel");
+            this.continentFrequency=sp.Number("continentFrequency");
+            this.continentOctaves=sp.Integer("continentOctaves");
+            this.seaThreshold=sp.Number("seaThreshold");
+            this.crystalFrequency=sp.Number("crystalFrequency");
+            this.crystalThreshold=sp.Number("crystalThreshold");
+            this.activeFraction=sp.Number("activeDistrictFraction");
+            AsteriaNode lm=world.Node("landmarks");
+            AsteriaNode sea=lm.Child("artificialSea");
+            this.artificialSea=new Circle(sea.Number("latitudeDeg"),sea.Number("longitudeDeg"),sea.Number("radius"));
+            var crystals=new List<Circle>();
+            foreach(AsteriaNode c in lm.Children("crystalFields")){crystals.Add(new Circle(c.Number("latitudeDeg"),c.Number("longitudeDeg"),c.Number("radius")));}
+            this.crystalFields=crystals.ToArray();
+            AsteriaNode ms=world.Node("megastructures");
+            this.beltHalfAngle=ms.Child("equatorialBelt").Number("width")/2/this.radius;
+            AsteriaNode mer=ms.Child("meridian");
+            this.meridianHalfWidth=mer.Number("width")/2;
+            double lon=mer.Number("longitudeDeg");
+            AsteriaCube.FromLatLon(0,lon+90,out this.meridianNx,out this.meridianNy,out this.meridianNz);
+            AsteriaCube.FromLatLon(0,lon,out this.meridianCx,out this.meridianCy,out this.meridianCz);
+            this.hubRadius=ms.Child("polarHub").Number("diameter")/2;
+            this.southRadius=ms.Child("southPolarNode").Number("diameter")/2;
+            AsteriaNode cs=lm.Child("centralSpire");
+            this.spire=new Circle(cs.Number("latitudeDeg"),cs.Number("longitudeDeg"),CentralCityRadius);
+            double[] plaza=cs.Numbers("plazaRingRadii");
+            this.plazaRadius=plaza[plaza.Length-1];
+            AsteriaNode lc=lm.Child("layeredCity");
+            this.layered=new Circle(lc.Number("latitudeDeg"),lc.Number("longitudeDeg"),lc.Number("radius"));
+            AsteriaNode mc=lm.Child("megaCanyon");
+            IReadOnlyList<AsteriaNode> path=mc.Children("path");
+            this.canyon=new Arc[path.Count-1];
+            for(int i=0;i<this.canyon.Length;i++){
+                this.canyon[i]=new Arc(path[i].Number("latitudeDeg"),path[i].Number("longitudeDeg"),path[i+1].Number("latitudeDeg"),path[i+1].Number("longitudeDeg"));
+            }
+            this.canyonHalfWidth=mc.Number("width")/2;
+            var rings=new List<Circle>();
+            foreach(AsteriaNode r in lm.Children("oceanRings")){rings.Add(new Circle(r.Number("latitudeDeg"),r.Number("longitudeDeg"),r.Number("diameter")/2));}
+            this.oceanRings=rings.ToArray();
+            this.oceanRingHalfWidth=lm.Child("oceanRingSection").Number("width")/2;
+        }
+
+        /// <summary>緯度・経度（度）の区域。</summary>
+        public AsteriaSurfaceSample ClassifyLatLon(double latitudeDeg,double longitudeDeg){
+            AsteriaCube.FromLatLon(latitudeDeg,longitudeDeg,out double x,out double y,out double z);
+            return this.Classify(x,y,z,latitudeDeg*(Math.PI/180));
+        }
+
+        /// <summary>単位方向（+X が経度 0°、+Z が北）の区域。</summary>
+        public AsteriaSurfaceSample Classify(double x,double y,double z){
+            return this.Classify(x,y,z,Math.Asin(Math.Clamp(z,-1,1)));
+        }
+
+        private AsteriaSurfaceSample Classify(double x,double y,double z,double latitude){
+            AsteriaZone zone=AsteriaZone.Land;
+            AsteriaCube.Face(x,y,z,out int face,out double a,out double b);
+            // 海: 大きな形は fBm。値は L7 の区画の中心で評価するので、岸は区画に沿った階段状になる。
+            AsteriaCube.Cell(a,b,this.coastLevel,out long ix7,out long iy7,out _,out _);
+            long n7=1L<<this.coastLevel;
+            AsteriaCube.Direction(face,(ix7+0.5)/n7*2-1,(iy7+0.5)/n7*2-1,out double cx,out double cy,out double cz);
+            double land=AsteriaNoise.Fbm(cx,cy,cz,this.continentFrequency,this.continentOctaves,this.seed^0x5EAu);
+            if(land<this.seaThreshold){zone=AsteriaZone.Sea;}
+            if(this.Within(x,y,z,this.artificialSea)){zone=AsteriaZone.Sea;}
+            // 結晶地帯（明示の円と、別の fBm の高い所。陸だけ）
+            foreach(Circle c in this.crystalFields){
+                if(zone==AsteriaZone.Land&&this.Within(x,y,z,c)){zone=AsteriaZone.CrystalField;}
+            }
+            double crystal=AsteriaNoise.Fbm(cx,cy,cz,this.crystalFrequency,4,this.seed^0xC75u);
+            if(crystal>this.crystalThreshold&&zone==AsteriaZone.Land){zone=AsteriaZone.CrystalField;}
+            // 赤道の環状都市帯
+            if(Math.Abs(latitude)<this.beltHalfAngle){zone=AsteriaZone.EquatorialBelt;}
+            // 子午線（経度 0 の大円の半分）
+            double s=Math.Clamp(x*this.meridianNx+y*this.meridianNy+z*this.meridianNz,-1,1);
+            if(Math.Abs(Math.Asin(s))*this.radius<this.meridianHalfWidth&&x*this.meridianCx+y*this.meridianCy+z*this.meridianCz>0){zone=AsteriaZone.Meridian;}
+            // 北極の中枢と南極の節点
+            if((Math.PI/2-latitude)*this.radius<this.hubRadius){zone=AsteriaZone.PolarHub;}
+            if((Math.PI/2+latitude)*this.radius<this.southRadius){zone=AsteriaZone.PolarHub;}
+            // 中央都市区・広場・レイヤードシティ
+            double spireDistance=Angle(x,y,z,this.spire.X,this.spire.Y,this.spire.Z)*this.radius;
+            if(spireDistance<CentralCityRadius){zone=AsteriaZone.CentralCity;}
+            if(spireDistance<this.plazaRadius){zone=AsteriaZone.SpirePlaza;}
+            if(this.Within(x,y,z,this.layered)){zone=AsteriaZone.LayeredCity;}
+            // メガキャニオン
+            double canyonDistance=double.PositiveInfinity;
+            foreach(Arc arc in this.canyon){canyonDistance=Math.Min(canyonDistance,AngleToArc(x,y,z,arc)*this.radius);}
+            if(canyonDistance<this.canyonHalfWidth){zone=AsteriaZone.MegaCanyon;}
+            // 海上のリング施設
+            foreach(Circle ring in this.oceanRings){
+                double d=Angle(x,y,z,ring.X,ring.Y,ring.Z)*this.radius;
+                if(Math.Abs(d-ring.Radius)<this.oceanRingHalfWidth){zone=AsteriaZone.OceanRing;}
+            }
+            // 区（L8）の稼働と明るさのゆらぎ
+            AsteriaCube.Cell(a,b,8,out long ix8,out long iy8,out _,out _);
+            bool active=AsteriaHash.Unit(AsteriaHash.Hash4((uint)face,(uint)ix8,(uint)iy8,this.seed^0xA11u))<this.activeFraction;
+            double tone=AsteriaHash.Unit(AsteriaHash.Hash4((uint)face,(uint)ix8,(uint)iy8,this.seed^0x70Eu));
+            return new AsteriaSurfaceSample(zone,active,tone);
+        }
+
+        private bool Within(double x,double y,double z,Circle c)=>Angle(x,y,z,c.X,c.Y,c.Z)*this.radius<c.Radius;
+
+        private static double Angle(double x,double y,double z,double cx,double cy,double cz){
+            return Math.Acos(Math.Clamp(x*cx+y*cy+z*cz,-1,1));
+        }
+
+        private static void Cross(double ax,double ay,double az,double bx,double by,double bz,out double x,out double y,out double z){
+            x=ay*bz-az*by;y=az*bx-ax*bz;z=ax*by-ay*bx;
+        }
+
+        private static double AngleToArc(double x,double y,double z,Arc arc){
+            double s=x*arc.Nx+y*arc.Ny+z*arc.Nz;
+            double off=Math.Abs(Math.Asin(Math.Clamp(s,-1,1)));
+            double fx=x-s*arc.Nx,fy=y-s*arc.Ny,fz=z-s*arc.Nz;
+            double n=Math.Sqrt(fx*fx+fy*fy+fz*fz);
+            fx/=n;fy/=n;fz/=n;
+            Cross(arc.Ax,arc.Ay,arc.Az,fx,fy,fz,out double c0x,out double c0y,out double c0z);
+            Cross(fx,fy,fz,arc.Bx,arc.By,arc.Bz,out double c1x,out double c1y,out double c1z);
+            bool inside=c0x*arc.Nx+c0y*arc.Ny+c0z*arc.Nz>=0&&c1x*arc.Nx+c1y*arc.Ny+c1z*arc.Nz>=0;
+            if(inside){return off;}
+            return Math.Min(Angle(x,y,z,arc.Ax,arc.Ay,arc.Az),Angle(x,y,z,arc.Bx,arc.By,arc.Bz));
+        }
+    }
+}
