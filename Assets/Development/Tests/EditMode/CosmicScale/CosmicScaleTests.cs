@@ -10,8 +10,8 @@ using L=Omni.Logical;
 
 namespace Omni.CosmicScale.Tests{
     /// <summary>
-    /// CosmicScale デモの外から見える性質を固定します: 梯子（直径比 2〜10 倍・単調・出典）、配置（重ならない・下端揃え・原点 = 天の川・入れ子）、
-    /// カメラの軌道（主役が画面の中央で約 42% の大きさ、カメラが天体の中に入らない、距離は単調に増える）、文言（日英・英語は ASCII）。
+    /// CosmicScale デモの外から見える性質を固定します: 梯子（直径比 2〜10 倍・単調・出典）、配置（重ならない・中心が横一直線・原点 = 天の川・入れ子）、
+    /// カメラの軌道（主役が主画面の中央で高さの約 90% の大きさ、カメラが天体の中に入らない、距離は単調に増える）、文言（日英・英語は ASCII）。
     /// </summary>
     public sealed class CosmicScaleTests{
         [Test]
@@ -139,23 +139,24 @@ namespace Omni.CosmicScale.Tests{
         }
 
         [Test]
-        public void RowEntriesDoNotOverlapAndShareTheBaseline(){
+        public void RowEntriesDoNotOverlapAndShareTheCenterLine(){
             CosmicLayout layout=CosmicLayout.Default;
             int anchor=CosmicCatalog.AnchorIndex;
             CosmicVector origin=CosmicMath.Read(layout[anchor].Center);
             Assert.That(origin.Length,Is.EqualTo(0).Within(1e-3),"天の川が Logical の原点");
-            double baseline=-layout[anchor].Radius;
             var rows=Enumerable.Range(0,CosmicCatalog.Count).Where(i=>CosmicCatalog.All[i].Phase==CosmicPhase.Row).ToArray();
             foreach(int i in rows){
                 CosmicVector c=CosmicMath.Read(layout[i].Center);
-                double bottom=c.Y-layout[i].Radius;
-                Assert.That(Math.Abs(bottom-baseline),Is.LessThanOrEqualTo(Math.Max(1.0,layout[i].Radius*1e-9)),"下端揃え: "+CosmicCatalog.All[i].Id);
+                // 中心（ピボット）が横一直線（Y = 0）に並ぶ。
+                Assert.That(c.Y,Is.EqualTo(0),"中心の高さ: "+CosmicCatalog.All[i].Id);
                 Assert.That(c.Z,Is.EqualTo(0),CosmicCatalog.All[i].Id);
             }
             for(int a=0;a<rows.Length;a++){
                 for(int b=a+1;b<rows.Length;b++){
                     CosmicVector d=CosmicMath.Difference(layout[rows[b]].Center,layout[rows[a]].Center);
-                    Assert.That(d.Length,Is.GreaterThan(layout[rows[a]].VisualRadius+layout[rows[b]].VisualRadius),CosmicCatalog.All[rows[a]].Id+" / "+CosmicCatalog.All[rows[b]].Id);
+                    // ブラックホールはレンズの境界の球どうしも重ならない（大きい方のレンズが小さい方の空を塗らない）。
+                    double reach=CosmicLayout.SpacingRadius(CosmicCatalog.All[rows[a]])+CosmicLayout.SpacingRadius(CosmicCatalog.All[rows[b]]);
+                    Assert.That(d.Length,Is.GreaterThan(reach),CosmicCatalog.All[rows[a]].Id+" / "+CosmicCatalog.All[rows[b]].Id);
                 }
             }
         }
@@ -219,6 +220,36 @@ namespace Omni.CosmicScale.Tests{
                 CosmicLabelPlacement next=CosmicLabelProjection.Project(state.CameraPosition,Quaternion.Inverse(state.CameraRotation),tanHalf,1920,1080,layout[i+1].Center,layout[i+1].Radius,out _,out _);
                 Assert.That(!next.Visible||next.X>1920*0.75,Is.True,"u="+i+" で "+CosmicCatalog.All[i+1].Id+" はまだ画面の右端より外");
             }
+        }
+
+        /// <summary>
+        /// 主役の段では、次の段の天体の一部（姿勢で傾けた赤道・円盤の、見た目の広がりの 0.9 倍の輪。広がりは並べる間隔に使う半径で、
+        /// ブラックホールはレンズの境界の球）が主画面（俯瞰を表示中の上半分）に写ります
+        /// （傾いた大きな円盤の手前側がカメラの後ろへ回ると、次の天体が画面に何も写らない。マリン1 が天の川の段でそうなっていた）。
+        /// </summary>
+        [Test]
+        public void NextEntryShowsPartOfItselfInTheMainView(){
+            CosmicLayout layout=CosmicLayout.Default;
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            double tanV=Math.Tan(CosmicShot.VerticalFovDegrees*Math.PI/360);
+            Rect main=CosmicObserverView.MainRect(true);
+            double tanH=tanV*(16.0/9.0)*(main.width/main.height);
+            var missing=new List<string>();
+            for(int i=0;i+1<CosmicCatalog.FirstMapIndex;i++){
+                CosmicShot.Evaluate(layout,i,state);
+                CosmicPlacement next=layout[i+1];
+                Quaternion inverse=Quaternion.Inverse(state.CameraRotation);
+                CosmicVector toCenter=CosmicMath.Difference(next.Center,state.CameraPosition);
+                double ring=CosmicLayout.SpacingRadius(CosmicCatalog.All[i+1])*0.9;
+                bool seen=false;
+                for(int k=0;k<72&&!seen;k++){
+                    double t=2*Math.PI*k/72;
+                    CosmicVector v=CosmicVector.Rotate(inverse,toCenter+CosmicVector.Rotate(next.Rotation,new CosmicVector(Math.Cos(t)*ring,0,Math.Sin(t)*ring)));
+                    seen=v.Z>0&&Math.Abs(v.X/v.Z)<tanH&&Math.Abs(v.Y/v.Z)<tanV;
+                }
+                if(!seen){missing.Add("u="+i+" "+CosmicCatalog.All[i+1].Id);}
+            }
+            Assert.That(missing,Is.Empty);
         }
 
         [Test]

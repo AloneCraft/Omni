@@ -7,20 +7,34 @@ using UnityEngine.UIElements;
 namespace Omni.CosmicScale{
     /// <summary>
     /// CosmicScale.unity の HUD（"CosmicScale HUD" の UIDocument、UI Toolkit を C# で組みます）。
-    /// 左下に主役の天体の名前・直径・前の段との比・一言の説明と、段階の字幕（比較の並び／実際の位置）、右端にカメラ距離の対数の物差し、
-    /// 天体のラベルとマーカー（画面上で小さい天体は円のマーカー）、F3 の技術情報を出します。
+    /// 画面は上下2分割です（俯瞰を表示中は上半分が主カメラ、下半分が俯瞰。隠したときは主カメラが全体。CosmicObserverView）。
+    /// 主カメラの画面は横長で左側が空くので、情報は左に集めます: 左上に題、左下（主画面の下端寄り）に主役の天体の名前・直径・前の段との比・
+    /// 一言の説明と段階の字幕。主画面の下端の右寄りに、主役までのカメラの距離（論理の値、1e6〜1e27 m の対数）の横の物差し。
+    /// 俯瞰の中には、主カメラ（模型）から注視点までの Unity 距離（圧縮後の描画空間の m）を測る縦の定規を、右寄りに立てます
+    /// （両者から水平の引き出し線、間隔は距離から動的に選び、目盛りは線分の上の点を投影した遠近の正しい位置）。
+    /// 俯瞰の見出しは下半分の左上、操作の説明は左下。天体のラベルとマーカー（画面上で小さい天体は円の
+    /// マーカー）は主画面の中に投影し、F3 で技術情報を出します。
     /// 文字の大きさは基準 1920x1080 の画素で、動画サイトの標準の再生枠（約 0.6 倍）でも説明が 19 画素以上になる大きさにします
     /// （題 64、天体名 56、大きさ 34、説明 32、注記・ラベル 26、操作の説明 22）。
     /// 1 画素未満に縮んだ古い段は個別のラベルを出さず、「月 … 木星」のように束ねた1つのラベルにします（ラベルの過密を避ける）。
     /// </summary>
     public sealed class CosmicScaleHud:MonoBehaviour{
         [SerializeField]private CosmicScaleDirector m_Director;
-        private VisualElement m_Root,m_LabelLayer,m_Ui,m_RulerLayer,m_Tech,m_Wipe,m_WipeCaption;
+        private VisualElement m_Root,m_LabelLayer,m_Ui,m_RulerLayer,m_Tech,m_Wipe,m_WipeCaption,m_TopBlock,m_BottomBlock;
         private string[] m_LabelTexts=Array.Empty<string>();
         private string m_AnchorText;
-        private Label m_Brand,m_Title,m_Subtitle,m_Name,m_Size,m_Fact,m_Note,m_Phase,m_Hint,m_State,m_TechText,m_Cluster,m_WipeDistance;
+        private Label m_Brand,m_Title,m_Subtitle,m_Name,m_Size,m_Fact,m_Note,m_Phase,m_Hint,m_State,m_TechText,m_Cluster,m_RulerTitle,m_UnityTitle,m_UnityValue,m_UnityTarget,m_UnityCamera;
+        private readonly List<Label> m_RulerTicks=new List<Label>();
+        private readonly List<Label> m_UnityTicks=new List<Label>();
+        private float m_MainHeight;
+        private bool m_Split;
+        // 俯瞰の Unity 距離の定規（パネルの座標）。
+        private bool m_UnityVisible;
+        private float m_UnityX,m_UnityStepShown=-1;
+        private Vector2 m_UnityTargetPoint,m_UnityCameraPoint;
+        private readonly float[] m_UnityTickY=new float[CosmicObserverView.MaximumRulerTicks];
+        private int m_UnityTickCount,m_UnityShown=-1,m_UnityFocusShown=-1;
         private CosmicObserverView m_ObserverView;
-        private int m_WipeDistanceShown=-1;
         private readonly List<VisualElement> m_Markers=new List<VisualElement>();
         private readonly List<Label> m_Names=new List<Label>();
         private readonly List<VisualElement> m_MapMarkers=new List<VisualElement>();
@@ -36,8 +50,12 @@ namespace Omni.CosmicScale{
         public const int IndividualLabelDepth=1;
         /// <summary>物差しの範囲（log10 メートル）。</summary>
         public const double RulerMinLog10=6,RulerMaxLog10=28;
-        /// <summary>対数の物差しの上端と下端（画面の高さに対する比）。右下のワイプ（高さの 28%）とその上の見出しと重ならないよう上へ寄せます。</summary>
-        public const float RulerTop=0.1f,RulerBottom=0.6f;
+        /// <summary>横の物差しの左端（画面の幅に対する比。左は情報の領域）と、右端の余白（画素）、境目からの距離（画素）。</summary>
+        public const float RulerLeft=0.5f,RulerRightMargin=70f,RulerGap=34f;
+        /// <summary>左の情報の幅（画面の幅に対する %）。主役は主画面の上下いっぱいに写るので、その左の縁にかからない幅にします。</summary>
+        public const float InfoWidthPercent=36f;
+        /// <summary>俯瞰の Unity 距離の定規の位置（画面の幅に対する比）。</summary>
+        public const float UnityRulerX=0.82f;
         /// <summary>ワイプの一辺（画面の幅・高さに対する比。シーン生成器が RadialObserverRig に入れる値と同じ）。</summary>
         public const float WipeArea=0.28f;
 
@@ -92,12 +110,15 @@ namespace Omni.CosmicScale{
             }
             this.m_Cluster=Text("",24);this.m_Cluster.style.position=Position.Absolute;this.m_Cluster.style.color=new Color(0.7f,0.78f,0.85f,0.8f);this.m_LabelLayer.Add(this.m_Cluster);
             this.m_Ui=Layer();this.m_Root.Add(this.m_Ui);
-            var top=new VisualElement{pickingMode=PickingMode.Ignore};top.style.position=Position.Absolute;top.style.left=40;top.style.top=28;this.m_Ui.Add(top);
-            this.m_Brand=Text(CosmicStrings.Get("app.brand"),24);this.m_Brand.style.color=Accent;top.Add(this.m_Brand);
+            var top=new VisualElement{pickingMode=PickingMode.Ignore};top.style.position=Position.Absolute;top.style.left=40;top.style.top=24;this.m_Ui.Add(top);this.m_TopBlock=top;
+            // ブランドと一時停止の表示は同じ行に置きます（上半分は高さが 540 しかなく、題の下に置くと主役の説明と重なったため）。
+            var brandRow=new VisualElement{pickingMode=PickingMode.Ignore};brandRow.style.flexDirection=FlexDirection.Row;brandRow.style.alignItems=Align.Center;top.Add(brandRow);
+            this.m_Brand=Text(CosmicStrings.Get("app.brand"),24);this.m_Brand.style.color=Accent;brandRow.Add(this.m_Brand);
             this.m_Title=Text(CosmicStrings.Get("app.title"),64);top.Add(this.m_Title);
             this.m_Subtitle=Text(CosmicStrings.Get("app.subtitle"),30);top.Add(this.m_Subtitle);
-            this.m_State=Text("",28);this.m_State.style.marginTop=10;this.m_State.style.color=new Color(1f,0.85f,0.5f);top.Add(this.m_State);
-            var bottom=new VisualElement{pickingMode=PickingMode.Ignore};bottom.style.position=Position.Absolute;bottom.style.left=40;bottom.style.bottom=70;bottom.style.maxWidth=1100;this.m_Ui.Add(bottom);
+            this.m_State=Text("",26);this.m_State.style.marginLeft=28;this.m_State.style.color=new Color(1f,0.85f,0.5f);brandRow.Add(this.m_State);
+            // 主役の説明は主画面の下端寄りの左に置き、右の横の物差しと重ならない幅にします（位置は LateUpdate で主画面の高さに合わせる）。
+            var bottom=new VisualElement{pickingMode=PickingMode.Ignore};bottom.style.position=Position.Absolute;bottom.style.left=40;bottom.style.bottom=70;bottom.style.maxWidth=Length.Percent(InfoWidthPercent);this.m_Ui.Add(bottom);this.m_BottomBlock=bottom;
             this.m_Phase=Text("",28);this.m_Phase.style.color=new Color(0.7f,0.8f,0.88f);this.m_Phase.style.whiteSpace=WhiteSpace.Normal;bottom.Add(this.m_Phase);
             this.m_Name=Text("",56);this.m_Name.style.marginTop=6;bottom.Add(this.m_Name);
             this.m_Size=Text("",34);this.m_Size.style.color=Accent;bottom.Add(this.m_Size);
@@ -110,35 +131,41 @@ namespace Omni.CosmicScale{
             this.m_Tech=new VisualElement{pickingMode=PickingMode.Ignore};this.m_Tech.style.position=Position.Absolute;this.m_Tech.style.right=150;this.m_Tech.style.top=28;
             this.m_Tech.style.backgroundColor=new Color(0.01f,0.02f,0.04f,0.82f);this.m_Tech.style.paddingLeft=12;this.m_Tech.style.paddingRight=12;this.m_Tech.style.paddingTop=8;this.m_Tech.style.paddingBottom=8;
             this.m_Tech.Add(Text(CosmicStrings.Get("tech.title"),28));this.m_TechText=Text("",24);this.m_Tech.Add(this.m_TechText);this.m_Ui.Add(this.m_Tech);
-            // ワイプ（RadialObserverRig、右下）の枠と見出し。背景が黒い区間でもワイプの範囲が分かるようにします。
-            float wipe=WipeArea*100f;
+            // 上下の境目の線（俯瞰を表示中だけ）。
             this.m_Wipe=new VisualElement{pickingMode=PickingMode.Ignore};this.m_Wipe.style.position=Position.Absolute;
-            this.m_Wipe.style.right=0;this.m_Wipe.style.bottom=0;this.m_Wipe.style.width=Length.Percent(wipe);this.m_Wipe.style.height=Length.Percent(wipe);
-            var wipeColor=new Color(0.6f,0.7f,0.78f,0.55f);
-            this.m_Wipe.style.borderLeftWidth=1;this.m_Wipe.style.borderTopWidth=1;this.m_Wipe.style.borderLeftColor=wipeColor;this.m_Wipe.style.borderTopColor=wipeColor;
+            this.m_Wipe.style.left=0;this.m_Wipe.style.right=0;this.m_Wipe.style.height=1;this.m_Wipe.style.backgroundColor=new Color(0.6f,0.7f,0.78f,0.55f);
             this.m_Ui.Add(this.m_Wipe);
-            // 見出しと凡例はワイプの枠の上に出します（文字を大きくしたので、枠の中に置くとワイプの絵を覆うため）。
+            // 俯瞰の見出しと凡例（下半分の左上。右は float の物差しの領域）。
             this.m_WipeCaption=new VisualElement{pickingMode=PickingMode.Ignore};this.m_WipeCaption.style.position=Position.Absolute;
-            this.m_WipeCaption.style.right=0;this.m_WipeCaption.style.bottom=Length.Percent(wipe);this.m_WipeCaption.style.width=Length.Percent(wipe);
-            this.m_WipeCaption.style.paddingLeft=8;this.m_WipeCaption.style.paddingBottom=6;
-            Label caption=Text(CosmicStrings.Get("wipe.caption"),22);caption.style.color=new Color(0.7f,0.78f,0.85f,0.9f);caption.style.whiteSpace=WhiteSpace.Normal;
+            this.m_WipeCaption.style.left=40;this.m_WipeCaption.style.maxWidth=Length.Percent(RulerLeft*100f-4f);
+            Label caption=Text(CosmicStrings.Get("wipe.caption"),24);caption.style.color=new Color(0.7f,0.78f,0.85f,0.92f);caption.style.whiteSpace=WhiteSpace.Normal;
             Label legend=Text(CosmicStrings.Get("wipe.legend"),20);legend.style.color=new Color(0.62f,0.72f,0.8f,0.85f);legend.style.whiteSpace=WhiteSpace.Normal;
             this.m_WipeCaption.Add(caption);this.m_WipeCaption.Add(legend);this.m_Ui.Add(this.m_WipeCaption);
-            // ワイプのカメラから主カメラ（模型）までの対数空間の距離。模型の右下に出します（CosmicObserverView が毎フレーム測る）。
-            this.m_WipeDistance=Text("",30);this.m_WipeDistance.style.position=Position.Absolute;this.m_WipeDistance.style.color=new Color(0.62f,0.92f,1f);
-            this.m_Ui.Add(this.m_WipeDistance);this.m_WipeDistanceShown=-1;
             this.m_Built=true;
         }
 
         private void BuildRulerLabels(){
+            var tickColor=new Color(0.6f,0.68f,0.75f,0.85f);
+            this.m_RulerTicks.Clear();this.m_UnityTicks.Clear();
             for(int e=(int)RulerMinLog10;e<=(int)RulerMaxLog10;e+=3){
-                Label tick=Text("1e"+e.ToString(CultureInfo.InvariantCulture)+" m",20);
-                tick.style.position=Position.Absolute;tick.style.right=40;tick.style.color=new Color(0.6f,0.68f,0.75f,0.8f);
-                tick.name="ruler-"+e.ToString(CultureInfo.InvariantCulture);
-                this.m_RulerLayer.Add(tick);
+                Label tick=Text("1e"+e.ToString(CultureInfo.InvariantCulture),18);
+                tick.style.position=Position.Absolute;tick.style.color=tickColor;tick.userData=e;
+                this.m_RulerLayer.Add(tick);this.m_RulerTicks.Add(tick);
             }
-            Label title=Text(CosmicStrings.Get("ruler.title"),22);title.name="ruler-title";title.style.position=Position.Absolute;title.style.right=22;title.style.color=new Color(0.6f,0.68f,0.75f,0.8f);
-            this.m_RulerLayer.Add(title);
+            this.m_RulerTitle=Text(CosmicStrings.Get("ruler.title"),20);this.m_RulerTitle.style.position=Position.Absolute;this.m_RulerTitle.style.color=tickColor;
+            this.m_RulerLayer.Add(this.m_RulerTitle);
+            // 俯瞰の Unity 距離の定規の文字（目盛りの値は間隔が変わったときだけ書き直す）。
+            var unityColor=new Color(1f,0.86f,0.35f);
+            for(int i=0;i<CosmicObserverView.MaximumRulerTicks;i++){
+                Label tick=Text("",18);tick.style.position=Position.Absolute;tick.style.color=new Color(1f,0.9f,0.6f,0.9f);
+                this.m_RulerLayer.Add(tick);this.m_UnityTicks.Add(tick);
+            }
+            this.m_UnityTitle=Text(CosmicStrings.Get("ruler.unity.title"),20);this.m_UnityTitle.style.position=Position.Absolute;this.m_UnityTitle.style.color=unityColor;
+            this.m_UnityValue=Text("",30);this.m_UnityValue.style.position=Position.Absolute;this.m_UnityValue.style.color=unityColor;
+            this.m_UnityTarget=Text("",20);this.m_UnityTarget.style.position=Position.Absolute;this.m_UnityTarget.style.color=unityColor;
+            this.m_UnityCamera=Text(CosmicStrings.Get("ruler.unity.camera"),20);this.m_UnityCamera.style.position=Position.Absolute;this.m_UnityCamera.style.color=unityColor;
+            this.m_RulerLayer.Add(this.m_UnityTitle);this.m_RulerLayer.Add(this.m_UnityValue);this.m_RulerLayer.Add(this.m_UnityTarget);this.m_RulerLayer.Add(this.m_UnityCamera);
+            this.m_UnityStepShown=-1;this.m_UnityShown=-1;this.m_UnityFocusShown=-1;
         }
 
         private void LateUpdate(){
@@ -147,39 +174,26 @@ namespace Omni.CosmicScale{
             if(this.m_Root==null||this.m_Ui==null){this.m_Built=false;}
             if(!this.m_Built){this.Build();if(!this.m_Built){return;}}
             this.m_Ui.style.display=this.m_Director.UiHidden?DisplayStyle.None:DisplayStyle.Flex;
-            this.m_Wipe.style.display=this.m_Director.Observer!=null&&this.m_Director.Observer.activeInHierarchy?DisplayStyle.Flex:DisplayStyle.None;
-            this.m_WipeCaption.style.display=this.m_Wipe.style.display;
+            if(this.m_ObserverView==null){this.m_ObserverView=this.m_Director.GetComponent<CosmicObserverView>();}
+            this.m_Split=this.m_ObserverView!=null?this.m_ObserverView.OverviewVisible:this.m_Director.Observer!=null&&this.m_Director.Observer.activeInHierarchy;
+            DisplayStyle split=this.m_Split?DisplayStyle.Flex:DisplayStyle.None;
+            this.m_Wipe.style.display=split;this.m_WipeCaption.style.display=split;
             this.m_LabelLayer.style.display=this.m_Director.UiHidden?DisplayStyle.None:DisplayStyle.Flex;
             this.m_Tech.style.display=this.m_Director.TechVisible?DisplayStyle.Flex:DisplayStyle.None;
             float width=this.m_Root.layout.width,height=this.m_Root.layout.height;
             if(!(width>0&&height>0)){return;}
+            // 主画面の高さ（俯瞰を表示中は上半分）。主画面は画面の上端から始まります。
+            this.m_MainHeight=this.m_Split?height*CosmicObserverView.MainSplitRect.height:height;
+            this.m_Wipe.style.top=this.m_MainHeight;
+            this.m_WipeCaption.style.top=this.m_MainHeight+16f;
+            // 主役の説明は主画面の下端寄り（俯瞰を表示中は境目の少し上、全体のときは操作の説明の上）。
+            this.m_BottomBlock.style.bottom=this.m_Split?height-this.m_MainHeight+18f:70f;
             CosmicShotState state=this.m_Director.State;
             this.UpdateCaption(state);
-            this.UpdateLabels(state,width,height);
-            this.UpdateRuler(state,height);
-            this.UpdateWipeDistance(width,height);
+            this.UpdateLabels(state,width,this.m_MainHeight);
+            this.UpdateRuler(state,width);
             if(this.m_Director.TechVisible){this.UpdateTech(state);}
             this.m_State.text=this.m_Director.Playing?"":CosmicStrings.Get("state.paused");
-        }
-
-        /// <summary>ワイプの中の距離の数値（模型の右下）。表示する整数が変わったときだけ文字列を作ります。</summary>
-        private void UpdateWipeDistance(float width,float height){
-            if(this.m_ObserverView==null){this.m_ObserverView=this.m_Director.GetComponent<CosmicObserverView>();}
-            bool show=this.m_ObserverView!=null&&this.m_ObserverView.HasView&&this.m_Director.Observer!=null&&this.m_Director.Observer.activeInHierarchy&&Screen.width>0&&Screen.height>0;
-            this.m_WipeDistance.style.display=show?DisplayStyle.Flex:DisplayStyle.None;
-            if(!show){return;}
-            int meters=Mathf.RoundToInt(this.m_ObserverView.Distance);
-            if(meters!=this.m_WipeDistanceShown){
-                this.m_WipeDistanceShown=meters;
-                this.m_WipeDistance.text=CosmicStrings.Format("wipe.distance",meters.ToString("N0",CultureInfo.InvariantCulture));
-            }
-            Vector2 p=this.m_ObserverView.ModelScreenPosition;
-            Rect view=this.m_ObserverView.ViewPixelRect;
-            float sx=width/Screen.width,sy=height/Screen.height;
-            // 模型の右下へ少し離して置き、ワイプの枠の内側に収めます。
-            float left=Mathf.Clamp(p.x+20f/sx,view.xMin+4f,view.xMax-180f/sx)*sx;
-            float top=(Screen.height-Mathf.Clamp(p.y-10f/sy,view.yMin+44f/sy,view.yMax-4f))*sy;
-            this.m_WipeDistance.style.left=left;this.m_WipeDistance.style.top=top;
         }
 
         private void UpdateCaption(CosmicShotState state){
@@ -201,6 +215,9 @@ namespace Omni.CosmicScale{
             // 冒頭の題名は最初の数段だけ。
             float title=(float)(1-CosmicMath.SmoothStep(1.5,2.5,state.U));
             this.m_Title.style.opacity=title;this.m_Subtitle.style.opacity=title;
+            // 消えた題名は場所も空けます（一時停止の表示が題名の下の空きに残り、主役の説明と重なったため）。
+            DisplayStyle titleDisplay=title>0.01f?DisplayStyle.Flex:DisplayStyle.None;
+            this.m_Title.style.display=titleDisplay;this.m_Subtitle.style.display=titleDisplay;
         }
 
         private void UpdateLabels(CosmicShotState state,float width,float height){
@@ -247,40 +264,110 @@ namespace Omni.CosmicScale{
             marker.style.left=p.X-5;marker.style.top=p.Y-5;
             name.style.display=DisplayStyle.Flex;
             if(overrideText!=null&&name.text!=overrideText){name.text=overrideText;}
-            name.style.left=p.X+(small?12:-30);
-            name.style.top=small?p.Y-16:p.Y-p.RadiusPixels-36;
+            // 大きく写る天体のラベルは円板の上に置き、上端からはみ出すときは円板の右横に置きます（主役は主画面の上下いっぱいに写るため）。
+            float above=p.Y-p.RadiusPixels-36;
+            if(small){name.style.left=p.X+12;name.style.top=p.Y-16;}
+            else if(above>=4f){name.style.left=p.X-30;name.style.top=above;}
+            else{name.style.left=p.X+p.RadiusPixels*0.75f+16;name.style.top=Mathf.Max(p.Y-p.RadiusPixels*0.75f,4f);}
         }
 
-        private void UpdateRuler(CosmicShotState state,float height){
+        /// <summary>横の物差しの左右の端（画素）。</summary>
+        private static void RulerSpan(float width,out float left,out float right){left=width*RulerLeft;right=width-RulerRightMargin;}
+
+        private void UpdateRuler(CosmicShotState state,float width){
             double log=Math.Log10(Math.Max(state.Distance,1));
             this.m_RulerFraction=(float)Math.Clamp((log-RulerMinLog10)/(RulerMaxLog10-RulerMinLog10),0,1);
-            float top=height*RulerTop,bottom=height*RulerBottom;
-            foreach(VisualElement child in this.m_RulerLayer.Children()){
-                if(child.name=="ruler-title"){child.style.top=top-44;continue;}
-                if(child.name!=null&&child.name.StartsWith("ruler-",StringComparison.Ordinal)
-                   &&int.TryParse(child.name.Substring(6),NumberStyles.Integer,CultureInfo.InvariantCulture,out int e)){
-                    float f=(float)((e-RulerMinLog10)/(RulerMaxLog10-RulerMinLog10));
-                    child.style.top=bottom-(bottom-top)*f-13;
-                }
+            RulerSpan(width,out float left,out float right);
+            // 上の物差し（論理の距離、対数）: 主画面の下端の少し上の線。目盛りの文字は線の上、題は線の左端の上。
+            float upper=this.m_MainHeight-RulerGap;
+            foreach(Label tick in this.m_RulerTicks){
+                float f=(float)(((int)tick.userData-RulerMinLog10)/(RulerMaxLog10-RulerMinLog10));
+                tick.style.left=left+(right-left)*f-14f;tick.style.top=upper-34f;
             }
+            this.m_RulerTitle.style.left=left;this.m_RulerTitle.style.top=upper-62f;
+            this.UpdateUnityRuler(state,width);
             this.m_RulerLayer.MarkDirtyRepaint();
+        }
+
+        /// <summary>
+        /// 俯瞰の Unity 距離の定規: 主カメラ（模型）と注視点の画面位置（CosmicObserverView が俯瞰のカメラで投影）をパネルの座標へ直し、
+        /// 目盛りの文字・両端の表示・合計の値を置きます。線は DrawRuler が描きます。
+        /// </summary>
+        private void UpdateUnityRuler(CosmicShotState state,float width){
+            CosmicObserverView view=this.m_ObserverView;
+            float height=this.m_Root.layout.height;
+            this.m_UnityVisible=this.m_Split&&view!=null&&view.HasView&&view.RulerTickCount>1&&Screen.width>0&&Screen.height>0;
+            DisplayStyle display=this.m_UnityVisible?DisplayStyle.Flex:DisplayStyle.None;
+            this.m_UnityTitle.style.display=display;this.m_UnityValue.style.display=display;this.m_UnityTarget.style.display=display;this.m_UnityCamera.style.display=display;
+            if(!this.m_UnityVisible){foreach(Label tick in this.m_UnityTicks){tick.style.display=DisplayStyle.None;}return;}
+            float sx=width/Screen.width,sy=height/Screen.height;
+            float top=this.m_MainHeight+6f,bottom=height-6f;
+            Vector2 Panel(Vector2 screen)=>new Vector2(screen.x*sx,Mathf.Clamp((Screen.height-screen.y)*sy,top,bottom));
+            this.m_UnityX=width*UnityRulerX;
+            this.m_UnityTargetPoint=Panel(view.TargetScreenPosition);
+            this.m_UnityCameraPoint=Panel(view.ModelScreenPosition);
+            this.m_UnityTickCount=view.RulerTickCount;
+            float step=view.RulerStepMeters;
+            bool rebuild=Mathf.Abs(step-this.m_UnityStepShown)>0.01f;
+            for(int i=0;i<this.m_UnityTicks.Count;i++){
+                Label tick=this.m_UnityTicks[i];
+                if(i>=this.m_UnityTickCount){tick.style.display=DisplayStyle.None;continue;}
+                float y=Panel(view.RulerTick(i)).y;
+                this.m_UnityTickY[i]=y;
+                if(rebuild){tick.text=CosmicStrings.Format("wipe.meters",(i*step).ToString("N0",CultureInfo.InvariantCulture));}
+                tick.style.display=DisplayStyle.Flex;tick.style.left=this.m_UnityX+14f;tick.style.top=y-11f;
+            }
+            if(rebuild){this.m_UnityStepShown=step;}
+            int meters=Mathf.RoundToInt(view.SubjectFloatDistance);
+            if(meters!=this.m_UnityShown){this.m_UnityShown=meters;this.m_UnityValue.text=CosmicStrings.Format("wipe.meters",meters.ToString("N0",CultureInfo.InvariantCulture));}
+            int focus=Math.Clamp(state.Focus,0,CosmicCatalog.Count-1);
+            if(focus!=this.m_UnityFocusShown){this.m_UnityFocusShown=focus;this.m_UnityTarget.text=CosmicStrings.Format("ruler.unity.target",CosmicStrings.Name(CosmicCatalog.All[focus]));}
+            // 両端の表示: 注視点は上端の上、主カメラは下端の下（注視点が下に来たときは入れ替える）。
+            bool targetAbove=this.m_UnityTargetPoint.y<=this.m_UnityCameraPoint.y;
+            this.m_UnityTarget.style.left=this.m_UnityX-60f;this.m_UnityTarget.style.top=targetAbove?this.m_UnityTargetPoint.y-30f:this.m_UnityTargetPoint.y+6f;
+            this.m_UnityCamera.style.left=this.m_UnityX-60f;this.m_UnityCamera.style.top=targetAbove?this.m_UnityCameraPoint.y+6f:this.m_UnityCameraPoint.y-30f;
+            float middle=(this.m_UnityTargetPoint.y+this.m_UnityCameraPoint.y)*0.5f;
+            this.m_UnityTitle.style.left=this.m_UnityX+120f;this.m_UnityTitle.style.top=middle-36f;
+            this.m_UnityValue.style.left=this.m_UnityX+120f;this.m_UnityValue.style.top=middle-12f;
         }
 
         private void DrawRuler(MeshGenerationContext context){
             float width=this.m_RulerLayer.layout.width,height=this.m_RulerLayer.layout.height;
-            if(!(width>0&&height>0)){return;}
+            if(!(width>0&&height>0)||this.m_MainHeight<=0){return;}
             Painter2D painter=context.painter2D;
-            float x=width-26,top=height*RulerTop,bottom=height*RulerBottom;
-            painter.strokeColor=new Color(0.6f,0.7f,0.78f,0.5f);painter.lineWidth=1.5f;
-            painter.BeginPath();painter.MoveTo(new Vector2(x,top));painter.LineTo(new Vector2(x,bottom));painter.Stroke();
+            RulerSpan(width,out float left,out float right);
+            var lineColor=new Color(0.6f,0.7f,0.78f,0.55f);
+            // 上の物差し（対数）。1 桁ごとに短い目盛り、3 桁ごとに長い目盛り（上向き）。印 ▼ は線の上。
+            float upper=this.m_MainHeight-RulerGap;
+            painter.strokeColor=lineColor;painter.lineWidth=1.5f;
+            painter.BeginPath();painter.MoveTo(new Vector2(left,upper));painter.LineTo(new Vector2(right,upper));painter.Stroke();
             for(int e=(int)RulerMinLog10;e<=(int)RulerMaxLog10;e++){
-                float y=bottom-(bottom-top)*(float)((e-RulerMinLog10)/(RulerMaxLog10-RulerMinLog10));
+                float x=left+(right-left)*(float)((e-RulerMinLog10)/(RulerMaxLog10-RulerMinLog10));
                 float tick=e%3==0?8:4;
-                painter.BeginPath();painter.MoveTo(new Vector2(x-tick,y));painter.LineTo(new Vector2(x,y));painter.Stroke();
+                painter.BeginPath();painter.MoveTo(new Vector2(x,upper-tick));painter.LineTo(new Vector2(x,upper));painter.Stroke();
             }
-            float cy=bottom-(bottom-top)*this.m_RulerFraction;
+            float cx=left+(right-left)*this.m_RulerFraction;
             painter.fillColor=Accent;
-            painter.BeginPath();painter.MoveTo(new Vector2(x+2,cy));painter.LineTo(new Vector2(x+12,cy-6));painter.LineTo(new Vector2(x+12,cy+6));painter.ClosePath();painter.Fill();
+            painter.BeginPath();painter.MoveTo(new Vector2(cx,upper-2));painter.LineTo(new Vector2(cx-7,upper-14));painter.LineTo(new Vector2(cx+7,upper-14));painter.ClosePath();painter.Fill();
+            if(!this.m_UnityVisible){return;}
+            // 俯瞰の Unity 距離の定規: 注視点と模型から水平の引き出し線、縦の定規と両端の矢印、投影した高さの目盛り。
+            var unity=new Color(1f,0.86f,0.35f,0.9f);
+            float rx=this.m_UnityX;
+            Vector2 target=this.m_UnityTargetPoint,camera=this.m_UnityCameraPoint;
+            painter.strokeColor=new Color(1f,0.86f,0.35f,0.55f);painter.lineWidth=1.5f;
+            painter.BeginPath();painter.MoveTo(target);painter.LineTo(new Vector2(rx+8,target.y));painter.Stroke();
+            painter.BeginPath();painter.MoveTo(camera);painter.LineTo(new Vector2(rx+8,camera.y));painter.Stroke();
+            painter.strokeColor=unity;painter.lineWidth=2f;
+            painter.BeginPath();painter.MoveTo(new Vector2(rx,target.y));painter.LineTo(new Vector2(rx,camera.y));painter.Stroke();
+            float direction=camera.y>=target.y?1f:-1f;
+            painter.fillColor=unity;
+            painter.BeginPath();painter.MoveTo(new Vector2(rx,target.y));painter.LineTo(new Vector2(rx-6,target.y+12*direction));painter.LineTo(new Vector2(rx+6,target.y+12*direction));painter.ClosePath();painter.Fill();
+            painter.BeginPath();painter.MoveTo(new Vector2(rx,camera.y));painter.LineTo(new Vector2(rx-6,camera.y-12*direction));painter.LineTo(new Vector2(rx+6,camera.y-12*direction));painter.ClosePath();painter.Fill();
+            painter.lineWidth=1.5f;
+            for(int i=0;i<this.m_UnityTickCount;i++){
+                float y=this.m_UnityTickY[i];
+                painter.BeginPath();painter.MoveTo(new Vector2(rx-6,y));painter.LineTo(new Vector2(rx+10,y));painter.Stroke();
+            }
         }
 
         private void UpdateTech(CosmicShotState state){

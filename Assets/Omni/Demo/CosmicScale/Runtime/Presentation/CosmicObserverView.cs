@@ -1,28 +1,41 @@
 using System;
 using Omni.Observer;
+using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.Rendering;
+using L=Omni.Logical;
 
 namespace Omni.CosmicScale{
     /// <summary>
-    /// ワイプ（製品の RadialObserverRig）の見せ方。ワイプは Radial で圧縮した世界（奥行きを対数で縮めた描画空間、単位 m）を、
-    /// 主カメラの位置（ワープ中心 C）を注視して外から見ます。
-    /// ・距離: 製品の既定はワイプのカメラを C から 40 S（S は Radial の尺度）に固定しますが、後半の巨大な天体は圧縮後も C から
-    ///   5,000 m 以上に広がり、遠くのクリップ面で切れていました。主役の次の段までの見えている天体について、外縁（中心までの距離 + 見た目の半径）を
-    ///   圧縮後の距離へ写し、その最大がワイプに収まる距離へ離します（RadialObserverRig.DistanceInScale を毎フレーム書く）。
-    /// ・模型: C に主カメラの向きのワイヤーフレームのカメラの模型（長さ <see cref="ModelLengthMeters"/> で一定）を、ワイプのカメラにだけ描きます
-    ///   （Graphics.RenderMesh の camera 指定）。ワイプの中の見かけの大きさが、圧縮した世界での距離を表します。
-    /// ・数値: ワイプのカメラと C の実際の距離（Cinemachine が動かした後の位置）を <see cref="Distance"/> として HUD に渡します。
-    /// ・目印: ワイプのカメラを描く直前に global の _CosmicObserverPass を 1、ほかのカメラでは 0 にします（ワイプでは視線の復元が近似なので、
+    /// 俯瞰カメラと上下2分割の画面。製品の RadialObserverRig は、枠のカメラが Radial で圧縮した世界（奥行きを対数で縮めた描画空間、単位 m、
+    /// 主カメラの位置 C が Rig の原点）を描けるように登録するところまでを使い、カメラの置き方はデモの Cinemachine カメラで決めます
+    /// （Rig の周回枠と同じ出力チャンネルで優先度を高くした CinemachineCamera。製品の周回 RadialObserverOrbit は使われなくなる）。
+    /// ・俯瞰: 主カメラの上から見下ろします（周回しない）。Follow = C（Rig の原点）、LookAt = 注視点の圧縮後の位置 T。
+    ///   高さは、T から見た C と俯瞰カメラの角度が <see cref="m_ElevationDegrees"/>（既定 60°）になるよう自動で求め、CinemachineFollow の
+    ///   FollowOffset（World Space）に書きます。向きは LookAt（CinemachineRotationComposer）が決めるので、高さを手で変えても
+    ///   （<see cref="m_HeightOverride"/>）カメラは注視点を向きます。注視点は主カメラの注視点（主役の中心と次の天体の間を連続に動き、
+    ///   各段の主役の位置ではちょうど主役の中心）です。
+    /// ・画面: 俯瞰を表示中は主カメラが上半分、俯瞰が下半分。隠したとき（O キー、cosmic-wipe=0）は主カメラが全体。
+    ///   Rig は Update（実行順 100）で枠の rect を書くので、LateUpdate で毎フレーム上書きします（製品は変えない）。
+    /// ・模型: C に主カメラの向きのワイヤーフレームのカメラの模型（長さ <see cref="ModelLengthMeters"/> で一定）を、俯瞰のカメラにだけ描きます
+    ///   （Graphics.RenderMesh の camera 指定）。俯瞰の中の見かけの大きさが、圧縮した世界での距離を表します。
+    /// ・数値: C から注視点までの Unity 距離（圧縮後の描画空間の m、<see cref="SubjectFloatDistance"/>）を HUD に渡します。
+    /// ・定規: 俯瞰の中で C から注視点までを測る縦の定規の目盛り。間隔は距離から動的に選び（<see cref="RulerStep"/>）、各目盛りの位置は
+    ///   C と注視点を結ぶ線分の上の点を俯瞰のカメラで投影した高さ（遠い側ほど詰まる、遠近の正しい定規）です。
+    /// ・目印: 俯瞰のカメラを描く直前に global の _CosmicObserverPass を 1、ほかのカメラでは 0 にします（俯瞰では視線の復元が近似なので、
     ///   シェーダーがブラックホールの空の置き換えや銀河の星を省き、歩数を減らす）。
-    /// RadialObserverRig（実行順 100）が距離を読む前に書くため、実行順は director（−100）と Rig の間にします。
+    /// 目標と高さは Cinemachine の Brain（LateUpdate）が読む前に書くため、実行順は director（−100）の後の Update で書きます。
     /// </summary>
     [DefaultExecutionOrder(50)]
     public sealed class CosmicObserverView:MonoBehaviour{
         /// <summary>カメラの模型の長さ（圧縮した世界の m）。Radial の線形域の直径（線形半径 100 m）と同じにします。</summary>
         public const float ModelLengthMeters=200f;
-        /// <summary>ワイプのカメラの距離 ÷ 内容の半径の下限。製品の枠取りは近遠クリップの球を距離の 0.4 倍にするので 2.5 より大きくします。</summary>
-        public const float MinimumFit=2.6f;
+        /// <summary>定規の目盛りの数の上限（0 m を含む）。</summary>
+        public const int MaximumRulerTicks=12;
+        /// <summary>注視点から見た仰角の和（主カメラの仰角 + 指定の角度）の上限（真上から見下ろす特異な向きを避ける）。</summary>
+        public const float MaximumElevationSum=85f;
+        /// <summary>俯瞰を表示中の主カメラ（上半分）、俯瞰（下半分）、隠したときの主カメラ（全体）の rect。</summary>
+        public static readonly Rect MainSplitRect=new Rect(0,0.5f,1,0.5f),OverviewRect=new Rect(0,0,1,0.5f),FullRect=new Rect(0,0,1,1);
         private static readonly int ColorId=Shader.PropertyToID("_Color");
         private static readonly int ObserverPassId=Shader.PropertyToID("_CosmicObserverPass");
 
@@ -30,34 +43,89 @@ namespace Omni.CosmicScale{
         [SerializeField]private RadialObserverRig m_Rig;
         [SerializeField]private Material m_ModelMaterial;
         [SerializeField]private Color m_ModelColor=new Color(0.62f,0.92f,1f,1f);
-        [Tooltip("ワイプのカメラの距離の下限（Radial の尺度 S の倍数）。シーン生成時の Rig の値（Prefab の既定 40）。")]
-        [SerializeField]private float m_BaseDistanceInScale=40f;
+        [Header("Overview camera (Cinemachine)")]
+        [Tooltip("俯瞰の CinemachineCamera（Rig の周回枠と同じ出力チャンネル、高い優先度）。Follow = Follow Target、LookAt = Look Target。")]
+        [SerializeField]private CinemachineCamera m_OverviewCamera;
+        [Tooltip("俯瞰の位置: Follow の目標から World Space の FollowOffset (0, 高さ, 0) の点。")]
+        [SerializeField]private CinemachineFollow m_Follow;
+        [Tooltip("主カメラの位置（Rig の原点）に置く目標。")]
+        [SerializeField]private Transform m_FollowTarget;
+        [Tooltip("注視点の圧縮後の位置に毎フレーム置く目標。")]
+        [SerializeField]private Transform m_LookTarget;
+        [Tooltip("注視点から見た、主カメラと俯瞰カメラの間の角度（度）。高さはこの角度になるよう自動で求めます。")]
+        [SerializeField,Range(10f,80f)]private float m_ElevationDegrees=60f;
+        [Tooltip("0 より大きければ、自動の代わりにこの高さ（圧縮した世界の m）に置きます。向きは LookAt が決めます。")]
+        [SerializeField,Min(0f)]private float m_HeightOverride;
 
         private Mesh m_Model;
+        private float m_ModelAspect;
+        private Vector3 m_Target;
+        private readonly Vector2[] m_RulerTicks=new Vector2[MaximumRulerTicks];
         private Camera[] m_Cameras=Array.Empty<Camera>();
 
-        public void Configure(CosmicScaleDirector director,RadialObserverRig rig,Material modelMaterial){
+        public void Configure(CosmicScaleDirector director,RadialObserverRig rig,Material modelMaterial,
+            CinemachineCamera overviewCamera,CinemachineFollow follow,Transform followTarget,Transform lookTarget){
             this.m_Director=director;this.m_Rig=rig;this.m_ModelMaterial=modelMaterial;
-            // 実行中は Rig の値を書き換えるので、下限は生成時に読んで保存します（再生中の再コンパイルの後に、書き換えた値を下限と取り違えない）。
-            if(rig!=null){this.m_BaseDistanceInScale=rig.DistanceInScale;}
+            this.m_OverviewCamera=overviewCamera;this.m_Follow=follow;this.m_FollowTarget=followTarget;this.m_LookTarget=lookTarget;
         }
 
-        /// <summary>ワイプが表示されていて、距離と模型の画面位置が求まっているか。</summary>
+        /// <summary>俯瞰を表示しているか（director の Observer の表示が正）。</summary>
+        public bool OverviewVisible=>this.m_Director!=null&&this.m_Director.Observer!=null&&this.m_Director.Observer.activeInHierarchy;
+        /// <summary>俯瞰が表示されていて、距離と模型の画面位置が求まっているか。</summary>
         public bool HasView{get;private set;}
-        /// <summary>ワイプのカメラから主カメラ（C）までの、圧縮した世界での距離（m）。</summary>
-        public float Distance{get;private set;}
+        /// <summary>主カメラ（C）から注視点までの、圧縮した世界での距離（m、Unity 距離の定規の値）。</summary>
+        public float SubjectFloatDistance{get;private set;}
+        /// <summary>直近に求めた俯瞰カメラの高さ（C の上、m）。</summary>
+        public float Height{get;private set;}
         /// <summary>模型（C）の画面上の位置（画素、左下が原点）。</summary>
         public Vector2 ModelScreenPosition{get;private set;}
-        /// <summary>ワイプの画面上の範囲（画素、左下が原点）。</summary>
-        public Rect ViewPixelRect{get;private set;}
-        /// <summary>直近に求めたワイプのカメラの目標距離（m）。</summary>
-        public float TargetDistance{get;private set;}
+        /// <summary>注視点（T）の画面上の位置（画素、左下が原点）。</summary>
+        public Vector2 TargetScreenPosition{get;private set;}
+        /// <summary>定規の目盛りの間隔（m）と、目盛りの数（0 m を含む）。</summary>
+        public float RulerStepMeters{get;private set;}
+        public int RulerTickCount{get;private set;}
+        /// <summary>i 番目の目盛り（C から i × 間隔の点）の画面上の位置（画素、左下が原点）。</summary>
+        public Vector2 RulerTick(int index)=>this.m_RulerTicks[Mathf.Clamp(index,0,MaximumRulerTicks-1)];
+
+        /// <summary>
+        /// 定規の目盛りの間隔: 1・2・5 × 10^n m のうち、距離を 3〜6 個に分ける最小の値（後退で距離が伸びると、間隔も段階的に伸びる）。
+        /// </summary>
+        public static float RulerStep(float distance){
+            if(!(distance>0)){return 1f;}
+            float decade=Mathf.Pow(10f,Mathf.Floor(Mathf.Log10(distance))-1f);
+            for(int k=0;k<8;k++){
+                foreach(float mantissa in RulerMantissas){
+                    float step=mantissa*decade;
+                    if(distance/step<=6f){return step;}
+                }
+                decade*=10f;
+            }
+            return decade;
+        }
+        private static readonly float[] RulerMantissas={1f,2f,5f};
+
+        /// <summary>主カメラの rect（俯瞰を表示中は上半分、隠したときは全体）。</summary>
+        public static Rect MainRect(bool overviewVisible)=>overviewVisible?MainSplitRect:FullRect;
+
+        /// <summary>
+        /// 俯瞰カメラの C からの高さ。toCamera = C − T（注視点から主カメラへ）。注視点から見た主カメラの仰角を α とすると、
+        /// 俯瞰カメラ（C の真上）の仰角が α + elevation になる高さ h = H·tan(α + elevation) − (C − T)·上 です（H は水平の長さ）。
+        /// α + elevation は <see cref="MaximumElevationSum"/> までにします。
+        /// </summary>
+        public static float OverviewHeight(Vector3 toCamera,float elevationDegrees){
+            float horizontal=new Vector2(toCamera.x,toCamera.z).magnitude;
+            if(horizontal<1e-4f){return Mathf.Max(toCamera.magnitude,1f);}
+            float alpha=Mathf.Atan2(toCamera.y,horizontal)*Mathf.Rad2Deg;
+            float sum=Mathf.Min(alpha+elevationDegrees,MaximumElevationSum);
+            return Mathf.Max(horizontal*Mathf.Tan(sum*Mathf.Deg2Rad)-toCamera.y,0f);
+        }
 
         private void OnEnable(){RenderPipelineManager.beginCameraRendering+=this.BeginCamera;}
         private void OnDisable(){
             this.HasView=false;
             RenderPipelineManager.beginCameraRendering-=this.BeginCamera;
             Shader.SetGlobalFloat(ObserverPassId,0);
+            if(this.m_Director!=null&&this.m_Director.RenderCamera!=null){this.m_Director.RenderCamera.rect=FullRect;}
         }
 
         private void BeginCamera(ScriptableRenderContext context,Camera camera){
@@ -72,13 +140,26 @@ namespace Omni.CosmicScale{
             if(source==null&&this.m_Director.RenderCamera!=null){source=this.m_Director.RenderCamera.GetComponent<RadialCamera>();}
             if(source==null){return;}
             RadialSettings settings=RadialSettings.FromDriver(source);
-            float scale=settings.RadialScale;
-            float reach=ContentReach(settings,this.m_Director.Layout,this.m_Director.State);
-            Camera view=this.VisibleCamera();
-            float fov=view!=null?view.fieldOfView:50f;
-            float fit=Mathf.Max(MinimumFit,1.05f/Mathf.Sin(fov*0.5f*Mathf.Deg2Rad));
-            this.TargetDistance=Mathf.Max(this.m_BaseDistanceInScale*scale,reach*fit);
-            this.m_Rig.DistanceInScale=this.TargetDistance/scale;
+            CosmicShotState state=this.m_Director.State;
+            // 注視点 = 主カメラの位置 + 前方 × 注視点までの距離。C からの差（Logical）を圧縮後の位置 T へ写します。
+            CosmicVector toAim=CosmicVector.Rotate(state.CameraRotation,new CosmicVector(0,0,state.Distance));
+            if(!settings.TryMap(CosmicMath.Vector(toAim),out Unity.Mathematics.float3 mapped)){return;}
+            var target=new Vector3(mapped.x,mapped.y,mapped.z);
+            this.m_Target=target;
+            this.SubjectFloatDistance=target.magnitude;
+            Vector3 origin=this.m_Rig.transform.position;
+            if(this.m_FollowTarget!=null){this.m_FollowTarget.SetPositionAndRotation(origin,Quaternion.identity);}
+            if(this.m_LookTarget!=null){this.m_LookTarget.SetPositionAndRotation(origin+target,Quaternion.identity);}
+            this.Height=this.m_HeightOverride>0?this.m_HeightOverride:OverviewHeight(-target,this.m_ElevationDegrees);
+            if(this.m_Follow!=null){this.m_Follow.FollowOffset=new Vector3(0,this.Height,0);}
+            if(this.m_OverviewCamera!=null){
+                // 圧縮した世界の内容は C から ContentReach の球の中にあり、俯瞰カメラは C から Height の点にあります。
+                float reach=ContentReach(settings,this.m_Director.Layout,state);
+                LensSettings lens=this.m_OverviewCamera.Lens;
+                lens.FarClipPlane=Mathf.Max((this.Height+reach)*1.3f,10f);
+                lens.NearClipPlane=Mathf.Max(lens.FarClipPlane*1e-4f,0.01f);
+                this.m_OverviewCamera.Lens=lens;
+            }
         }
 
         /// <summary>
@@ -99,39 +180,53 @@ namespace Omni.CosmicScale{
 
         private void LateUpdate(){
             this.HasView=false;
-            if(this.m_Rig==null||this.m_Director==null||this.m_Director.State==null||!this.m_Rig.isActiveAndEnabled){return;}
+            bool visible=this.OverviewVisible&&this.m_Rig!=null&&this.m_Rig.isActiveAndEnabled;
+            Camera main=this.m_Director!=null?this.m_Director.RenderCamera:null;
+            if(main!=null){
+                Rect rect=MainRect(visible);
+                if(main.rect!=rect){main.rect=rect;}
+            }
+            if(!visible||this.m_Director.State==null){return;}
             if(this.m_Cameras.Length==0){this.m_Cameras=this.m_Rig.GetComponentsInChildren<Camera>(true);}
             Vector3 origin=this.m_Rig.transform.position;
             Quaternion rotation=this.m_Director.State.CameraRotation;
-            if(this.m_Model==null){this.m_Model=BuildModel();}
+            float aspect=main!=null?main.aspect:16f/9f;
+            if(this.m_Model==null||Mathf.Abs(this.m_ModelAspect-aspect)>0.01f){
+                if(this.m_Model!=null){Destroy(this.m_Model);}
+                this.m_Model=BuildModel(aspect);this.m_ModelAspect=aspect;
+            }
             Matrix4x4 matrix=Matrix4x4.TRS(origin,rotation,Vector3.one*ModelLengthMeters);
             if(this.m_ModelMaterial!=null){this.m_ModelMaterial.SetColor(ColorId,this.m_ModelColor);}
             foreach(Camera camera in this.m_Cameras){
                 if(camera==null||!camera.isActiveAndEnabled){continue;}
+                if(camera.rect!=OverviewRect){camera.rect=OverviewRect;}
                 if(this.m_ModelMaterial!=null){
                     var parameters=new RenderParams(this.m_ModelMaterial){camera=camera,worldBounds=new Bounds(origin,Vector3.one*(ModelLengthMeters*4f))};
                     Graphics.RenderMesh(parameters,this.m_Model,0,matrix);
                 }
                 if(this.HasView){continue;}
                 Vector3 screen=camera.WorldToScreenPoint(origin);
-                this.Distance=Vector3.Distance(camera.transform.position,origin);
+                Vector3 target=camera.WorldToScreenPoint(origin+this.m_Target);
                 this.ModelScreenPosition=new Vector2(screen.x,screen.y);
-                this.ViewPixelRect=camera.pixelRect;
-                this.HasView=screen.z>0;
+                this.TargetScreenPosition=new Vector2(target.x,target.y);
+                this.HasView=screen.z>0&&target.z>0;
+                // 定規の目盛り: C から注視点へ向かう線分の上の 0、間隔、2×間隔 … の点を投影します。
+                float length=this.m_Target.magnitude;
+                float step=RulerStep(length);
+                int count=Mathf.Min(Mathf.FloorToInt(length/step)+1,MaximumRulerTicks);
+                for(int i=0;i<count;i++){
+                    Vector3 tick=camera.WorldToScreenPoint(origin+this.m_Target*(i*step/Mathf.Max(length,1e-3f)));
+                    this.m_RulerTicks[i]=new Vector2(tick.x,tick.y);
+                }
+                this.RulerStepMeters=step;this.RulerTickCount=count;
             }
         }
 
-        private Camera VisibleCamera(){
-            if(this.m_Cameras.Length==0&&this.m_Rig!=null){this.m_Cameras=this.m_Rig.GetComponentsInChildren<Camera>(true);}
-            foreach(Camera camera in this.m_Cameras){if(camera!=null&&camera.isActiveAndEnabled){return camera;}}
-            return null;
-        }
-
         /// <summary>
-        /// 映画のカメラの線画（長さ 1、+Z が前）。箱の本体、上の2つのリール、前のレンズの筒（四角錐台）、薄い色の視野の向き。
-        /// 頂点色の a で線の濃さを分けます。
+        /// 映画のカメラの線画（長さ 1、+Z が前）。箱の本体、上の2つのリール、前のレンズの筒（四角錐台）、薄い色の視野の向き
+        /// （主カメラの縦 50°、横は主カメラの縦横比 aspect）。頂点色の a で線の濃さを分けます。
         /// </summary>
-        public static Mesh BuildModel(){
+        public static Mesh BuildModel(float aspect=32f/9f){
             var points=new System.Collections.Generic.List<Vector3>();
             var colors=new System.Collections.Generic.List<Color>();
             void Line(Vector3 a,Vector3 b,float alpha){points.Add(a);points.Add(b);colors.Add(new Color(1,1,1,alpha));colors.Add(new Color(1,1,1,alpha));}
@@ -162,11 +257,11 @@ namespace Omni.CosmicScale{
             Square(0.12f,0.08f,1.2f,1f,back);
             Square(0.5f,0.16f,1.2f,1f,front);
             for(int c=0;c<4;c++){Line(back[c],front[c],1f);}
-            // 視野の向き（主カメラの縦 50°、16:9）。レンズの先から薄い線で伸ばします。
+            // 視野の向き。レンズの先から薄い線で伸ばします。
             float tanHalf=Mathf.Tan((float)CosmicShot.VerticalFovDegrees*0.5f*Mathf.Deg2Rad);
             const float reach=1.6f;
             var far=new Vector3[4];
-            Square(0.5f+reach,tanHalf*reach,16f/9f,0.3f,far);
+            Square(0.5f+reach,tanHalf*reach,aspect,0.3f,far);
             for(int c=0;c<4;c++){Line(front[c],far[c],0.3f);}
             var mesh=new Mesh{name="CosmicObserverCameraModel"};
             mesh.SetVertices(points);mesh.SetColors(colors);

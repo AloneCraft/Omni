@@ -34,7 +34,7 @@ namespace Omni.CosmicScale{
         [SerializeField]private L.Transform m_CameraPose;
         [SerializeField]private Camera m_Camera;
         [SerializeField]private double m_StartU;
-        [Tooltip("Radial で圧縮した世界を外から見るワイプ（RadialObserverRig）。O キーで表示を切り替えます。")]
+        [Tooltip("Radial で圧縮した世界を主カメラの上から見下ろす俯瞰（RadialObserverRig、画面の下半分）。O キーで表示を切り替えます。")]
         [SerializeField]private GameObject m_Observer;
         [Tooltip("星雲・銀河の3次元密度を起動時に焼く compute shader（CosmicVolumeBake）。")]
         [SerializeField]private ComputeShader m_VolumeBake;

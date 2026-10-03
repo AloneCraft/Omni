@@ -236,8 +236,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000080cf33fd44bcbcb161d5ffffffq
-  m_PositionY: 000000f6ed6096404ddd4c5be6ffffffq
+  m_PositionX: 000000809e4d156e0cd55d3ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 000000000000000080c455ff54ff6dfaq
   m_RotationY: 0000000000000000f049b7573044b5ffq
@@ -441,8 +441,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000348ec783a2d257ad61d5ffffffq
-  m_PositionY: 00000000c00858eb5fad4c5be6ffffffq
+  m_PositionX: 000000f025879f5e5bad573ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -568,8 +568,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000034ba15a6d6f554ad61d5ffffffq
-  m_PositionY: 000000008037266a7fac4c5be6ffffffq
+  m_PositionX: 000000f0c53d1409acaa573ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -695,8 +695,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000000c078d0788ea4d365d5ffffffq
-  m_PositionY: 000000000051013fd301e05ce6ffffffq
+  m_PositionX: 00000000408a906248a44b3ed9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -822,8 +822,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000a050e2630228a7ad61d5ffffffq
-  m_PositionY: 0000c00954eaf3adbab24c5be6ffffffq
+  m_PositionX: 000000803ade1cd47714583ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 000000000000000080b3d22c0d2838f8q
   m_RotationY: 0000000000000000b0fe5ba383488b00q
@@ -949,8 +949,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000008349e72af8d0454ad61d5ffffffq
-  m_PositionY: 000000006087308b24ac4c5be6ffffffq
+  m_PositionX: 000000f04d98ff65cda9573ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -959,6 +959,51 @@ MonoBehaviour:
   m_ScaleX: 00000000c00e95c34100000000000000q
   m_ScaleY: 00000000c00e95c34100000000000000q
   m_ScaleZ: 00000000c00e95c34100000000000000q
+--- !u!1 &345132547
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 345132548}
+  - component: {fileID: 345132549}
+  m_Layer: 0
+  m_Name: Overview Target
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &345132548
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 345132547}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2045834570}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &345132549
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 345132547}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c099237a317f7fd419fb274e18682bac, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicScaleGeneratedRole
+  m_Id: Overview Target
 --- !u!1 &353865104
 GameObject:
   m_ObjectHideFlags: 0
@@ -1076,8 +1121,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000001b618a5827bdae61d5ffffffq
-  m_PositionY: 0000004da7c7a31b79bd4c5be6ffffffq
+  m_PositionX: 000000c06eea8a5e4a9d593ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 000000000000000000d8267d906ceed9q
   m_RotationY: 00000000000000000000000000000000q
@@ -1609,8 +1654,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 402074af4c4a6a717653ad61d5ffffffq
-  m_PositionY: 00000000b0b3ddaa03ac4c5be6ffffffq
+  m_PositionX: 0040746142ba05562ea9573ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -1736,8 +1781,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 0000000000006035167aad61deffffffq
-  m_PositionY: 0000000000a0a43ab1895bf2e9ffffffq
+  m_PositionX: 000000000000fbd26e2586b0e1ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000018f45fe5fbd3ecq
   m_RotationY: 000000000000000070a39e874d65ad01q
@@ -1863,8 +1908,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000080f6dac35c30eabb61d5ffffffq
-  m_PositionY: 000000d0ddc33bbb495d4d5be6ffffffq
+  m_PositionX: 00000000be29cb7d42f96b3ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 0000000000000000c0c8b069294ffbfaq
   m_RotationY: 0000000000000000c4965e73c5dc2c00q
@@ -1990,8 +2035,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 402074afb0aeb76e7653ad61d5ffffffq
-  m_PositionY: 00000000b88280a903ac4c5be6ffffffq
+  m_PositionX: 00407461987f87532ea9573ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -2094,7 +2139,12 @@ MonoBehaviour:
   m_Rig: {fileID: 2045834569}
   m_ModelMaterial: {fileID: 2100000, guid: 77bc6d22b91aa974d95a3432565b3867, type: 2}
   m_ModelColor: {r: 0.62, g: 0.92, b: 1, a: 1}
-  m_BaseDistanceInScale: 40
+  m_OverviewCamera: {fileID: 992634480}
+  m_Follow: {fileID: 992634479}
+  m_FollowTarget: {fileID: 1138040236}
+  m_LookTarget: {fileID: 345132548}
+  m_ElevationDegrees: 60
+  m_HeightOverride: 0
 --- !u!1 &736811085
 GameObject:
   m_ObjectHideFlags: 0
@@ -2364,8 +2414,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 0000000000c0a067e46e4d30d8ffffffq
-  m_PositionY: 0000000000500572da1ad426e8ffffffq
+  m_PositionX: 0000000000c086d6760414c4dbffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 0000000000000000809af63b96868ef5q
   m_RotationY: 0000000000000000e05af08da310cd03q
@@ -2402,7 +2452,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 742844917}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.5072135, y: -0.08943542, z: -0.14884554, w: 0.844145}
+  m_LocalRotation: {x: -0.5072135, y: 0.08943542, z: 0.14884554, w: 0.844145}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -2491,12 +2541,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000e86a60b48a2cdd000000q
-  m_PositionY: 0000000000004edceb4dda098d000000q
+  m_PositionX: 000000000000e0097df5a904c8000000q
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 000000000000000000e093d579d089dfq
-  m_RotationY: 0000000000000000c079aee9a6b046faq
-  m_RotationZ: 000000000000000080e0cc308e5079f6q
+  m_RotationY: 000000000000000040865116594fb905q
+  m_RotationZ: 0000000000000000801f33cf71af8609q
   m_RotationW: 000000000000000000a0ef42ca780636q
   m_ScaleX: 000000000000d065d0431b5d4d010000q
   m_ScaleY: 000000000000d065d0431b5d4d010000q
@@ -2618,8 +2668,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 002074af421ee5777653ad61d5ffffffq
-  m_PositionY: 00000000d8c190ad03ac4c5be6ffffffq
+  m_PositionX: 00407461b2e5185c2ea9573ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -2745,8 +2795,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000004402b64e7aaae661d5ffffffq
-  m_PositionY: 000000006023f7a4417a5d5be6ffffffq
+  m_PositionX: 00000000889af775f0a4983ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000012222a6e91dcd6q
   m_RotationY: 00000000000000000000000000000000q
@@ -2872,8 +2922,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 0000e6ba70ad7aeb7853ad61d5ffffffq
-  m_PositionY: 00204b0880bf4e1605ac4c5be6ffffffq
+  m_PositionX: 0000686b9a749f8e30a9573ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -2999,8 +3049,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000080b9b7639b59d4d5ffffffq
-  m_PositionY: 0000000000305858224ef29ce6ffffffq
+  m_PositionX: 0000000000c0df90de4235a3d9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -3126,8 +3176,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000034ba15a6d6f554ad61d5ffffffq
-  m_PositionY: 000000008037266a7fac4c5be6ffffffq
+  m_PositionX: 000000f0c53d1409acaa573ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -3263,6 +3313,145 @@ MonoBehaviour:
   m_ScaleX: 000000000000004088c019655fdc0000q
   m_ScaleY: 000000000000004088c019655fdc0000q
   m_ScaleZ: 000000000000004088c019655fdc0000q
+--- !u!1 &992634476
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 992634477}
+  - component: {fileID: 992634481}
+  - component: {fileID: 992634480}
+  - component: {fileID: 992634479}
+  - component: {fileID: 992634478}
+  m_Layer: 0
+  m_Name: Cosmic Overview Camera
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &992634477
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 992634476}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.70090926, y: 0, z: 0, w: 0.71325046}
+  m_LocalPosition: {x: 0, y: 1000, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2045834570}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &992634478
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 992634476}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f38bda98361e1de48a4ca2bd86ea3c17, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineRotationComposer
+  Composition:
+    ScreenPosition: {x: 0, y: -0.2}
+    DeadZone:
+      Enabled: 0
+      Size: {x: 0.2, y: 0.2}
+    HardLimits:
+      Enabled: 0
+      Size: {x: 0.8, y: 0.8}
+      Offset: {x: 0, y: 0}
+  CenterOnActivate: 1
+  TargetOffset: {x: 0, y: 0, z: 0}
+  Damping: {x: 0, y: 0}
+  Lookahead:
+    Enabled: 0
+    Time: 0
+    Smoothing: 0
+    IgnoreY: 0
+--- !u!114 &992634479
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 992634476}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b617507da6d07e749b7efdb34e1173e1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineFollow
+  TrackerSettings:
+    BindingMode: 4
+    PositionDamping: {x: 0, y: 0, z: 0}
+    AngularDampingMode: 0
+    RotationDamping: {x: 1, y: 1, z: 1}
+    QuaternionDamping: 1
+  FollowOffset: {x: 0, y: 1000, z: 0}
+--- !u!114 &992634480
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 992634476}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f9dfa5b682dcd46bda6128250e975f58, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineCamera
+  Priority:
+    Enabled: 1
+    m_Value: 10
+  OutputChannel: 2
+  StandbyUpdate: 2
+  m_StreamingVersion: 20241001
+  m_LegacyPriority: 0
+  Target:
+    TrackingTarget: {fileID: 1138040236}
+    LookAtTarget: {fileID: 345132548}
+    CustomLookAtTarget: 1
+  Lens:
+    FieldOfView: 55
+    OrthographicSize: 10
+    NearClipPlane: 0.1
+    FarClipPlane: 20000
+    Dutch: 0
+    ModeOverride: 0
+    PhysicalProperties:
+      GateFit: 2
+      SensorSize: {x: 21.946, y: 16.002}
+      LensShift: {x: 0, y: 0}
+      FocusDistance: 10
+      Iso: 200
+      ShutterSpeed: 0.005
+      Aperture: 16
+      BladeCount: 5
+      Curvature: {x: 2, y: 11}
+      BarrelClipping: 0.25
+      Anamorphism: 0
+  BlendHint: 0
+--- !u!114 &992634481
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 992634476}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c099237a317f7fd419fb274e18682bac, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicScaleGeneratedRole
+  m_Id: Cosmic Overview Camera
 --- !u!1 &1097406409
 GameObject:
   m_ObjectHideFlags: 0
@@ -3380,8 +3569,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000000000068424aa5922f92030000q
-  m_PositionY: 000000000000a669c53f354b9a010000q
+  m_PositionX: 000000000000803f86a84aa454030000q
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -3390,6 +3579,51 @@ MonoBehaviour:
   m_ScaleX: 00000000000080808327d1df67030000q
   m_ScaleY: 00000000000080808327d1df67030000q
   m_ScaleZ: 00000000000080808327d1df67030000q
+--- !u!1 &1138040235
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1138040236}
+  - component: {fileID: 1138040237}
+  m_Layer: 0
+  m_Name: Overview Follow
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1138040236
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1138040235}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2045834570}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1138040237
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1138040235}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c099237a317f7fd419fb274e18682bac, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicScaleGeneratedRole
+  m_Id: Overview Follow
 --- !u!1 &1140431578
 GameObject:
   m_ObjectHideFlags: 0
@@ -3507,8 +3741,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 0000e6ba70ad7aeb7853ad61d5ffffffq
-  m_PositionY: 00204b0880bf4e1605ac4c5be6ffffffq
+  m_PositionX: 0000686b9a749f8e30a9573ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -3634,8 +3868,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000008349e72af8d0454ad61d5ffffffq
-  m_PositionY: 000000006087308b24ac4c5be6ffffffq
+  m_PositionX: 000000f04d98ff65cda9573ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -3761,8 +3995,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 0000000040ca7796004f2a62d5ffffffq
-  m_PositionY: 0000000070d8509e9eaf765be6ffffffq
+  m_PositionX: 00000000285452987581d83ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000082989b92eb9adbq
   m_RotationY: 0000000000000000c055dc8ced9dca04q
@@ -3888,8 +4122,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 0000ce19f47389dd9c53ad61d5ffffffq
-  m_PositionY: 004058b9facbc99d06ac4c5be6ffffffq
+  m_PositionX: 00008454cb88ba195fa9573ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 0000000000000000008d3ca823e1f8e0q
   m_RotationY: 00000000000000000000000000000000q
@@ -4015,8 +4249,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 0000a6d088c58d1ec953ad61d5ffffffq
-  m_PositionY: 008018eca7c255cf0aac4c5be6ffffffq
+  m_PositionX: 00005810cd18390997a9573ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -4269,8 +4503,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000a050e2630228a7ad61d5ffffffq
-  m_PositionY: 0000c00954eaf3adbab24c5be6ffffffq
+  m_PositionX: 000000803ade1cd47714583ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 000000000000000080b3d22c0d2838f8q
   m_RotationY: 0000000000000000b0fe5ba383488b00q
@@ -4396,8 +4630,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 0000000000a93eab4f372f63d5ffffffq
-  m_PositionY: 000000002085a278ad88055ce6ffffffq
+  m_PositionX: 00000000408c26d968fcc73bd9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -4682,8 +4916,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000080cf33fd44bcbcb161d5ffffffq
-  m_PositionY: 000000f6ed6096404ddd4c5be6ffffffq
+  m_PositionX: 000000809e4d156e0cd55d3ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 000000000000000080c455ff54ff6dfaq
   m_RotationY: 0000000000000000f049b7573044b5ffq
@@ -4809,8 +5043,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000348ec783a2d257ad61d5ffffffq
-  m_PositionY: 00000000c00858eb5fad4c5be6ffffffq
+  m_PositionX: 000000f025879f5e5bad573ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -4936,8 +5170,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000000004f0000ee54ec6cd5ffffffq
-  m_PositionY: 0000000040ac1573f610e55fe6ffffffq
+  m_PositionX: 000000000053bd6e2f5ff044d9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -5215,8 +5449,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000000b5d30932de9bcb61d5ffffffq
-  m_PositionY: 00000080daee3241e964535be6ffffffq
+  m_PositionX: 00000000730ddc0188197f3ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000008015d6cd1e6326f5q
   m_RotationY: 000000000000000020f7df432cc86702q
@@ -5410,8 +5644,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: e1842a0a768caf6e7653ad61d5ffffffq
-  m_PositionY: c1ac63c395b488a903ac4c5be6ffffffq
+  m_PositionX: 9ea42abc5d5d7f532ea9573ad9ffffffq
+  m_PositionY: c2ac63c3dd3108000000000000000000q
   m_PositionZ: d4457ce49ac1bdffffffffffffffffffq
   m_RotationX: 000000000000000000532f448e5ae603q
   m_RotationY: 000000000000000000532f448e5ae603q
@@ -5648,8 +5882,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 002074af22ba4bb87653ad61d5ffffffq
-  m_PositionY: 00000000208addd203ac4c5be6ffffffq
+  m_PositionX: 00407461261b59952ea9573ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -5985,8 +6219,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000044709e2f28887dd5ffffffq
-  m_PositionY: 0000000000ba701055842565e6ffffffq
+  m_PositionX: 0000000000a05f428987c254d9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -6239,8 +6473,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 0000000000006848548e935c4e180000q
-  m_PositionY: 00000000000066cdae257b393a100000q
+  m_PositionX: 00000000000080a913af5a3adf150000q
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -6366,8 +6600,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 0000a6d088c58d1ec953ad61d5ffffffq
-  m_PositionY: 008018eca7c255cf0aac4c5be6ffffffq
+  m_PositionX: 00005810cd18390997a9573ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -6493,8 +6727,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 002074af22ba4bb87653ad61d5ffffffq
-  m_PositionY: 00000000208addd203ac4c5be6ffffffq
+  m_PositionX: 00407461261b59952ea9573ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
@@ -6513,19 +6747,19 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 214500856782798045, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 4.226183
+      value: 1000
       objectReference: {fileID: 0}
     - target: {fileID: 214500856782798045, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -9.063078
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 214500856782798045, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_LocalRotation.w
-      value: 0.976296
+      value: 0.71325046
       objectReference: {fileID: 0}
     - target: {fileID: 214500856782798045, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_LocalRotation.x
-      value: 0.21643963
+      value: 0.70090926
       objectReference: {fileID: 0}
     - target: {fileID: 1452776764760115311, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_RenderPostProcessing
@@ -6736,8 +6970,12 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: field of view
+      value: 55
+      objectReference: {fileID: 0}
+    - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: far clip plane
-      value: 5000
+      value: 20000
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: orthographic size
@@ -6845,7 +7083,16 @@ PrefabInstance:
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
-    m_AddedGameObjects: []
+    m_AddedGameObjects:
+    - targetCorrespondingSourceObject: {fileID: 8703479098307101530, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1138040236}
+    - targetCorrespondingSourceObject: {fileID: 8703479098307101530, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 345132548}
+    - targetCorrespondingSourceObject: {fileID: 8703479098307101530, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 992634477}
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 4111663285249110921, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       insertIndex: -1
@@ -6880,6 +7127,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a878565f09dfb3e47897c1fcc29cef06, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Omni.RadialObserver::Omni.Observer.RadialObserverRig
+--- !u!4 &2045834570 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 8703479098307101530, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+  m_PrefabInstance: {fileID: 2045834566}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &2087164092
 GameObject:
   m_ObjectHideFlags: 0
@@ -6997,8 +7249,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 402074af8933486f7653ad61d5ffffffq
-  m_PositionY: 00000000b836c7a903ac4c5be6ffffffq
+  m_PositionX: 00407461c81e0d542ea9573ad9ffffffq
+  m_PositionY: 00000000000000000000000000000000q
   m_PositionZ: 00000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q

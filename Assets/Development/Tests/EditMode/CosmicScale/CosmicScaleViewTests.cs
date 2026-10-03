@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Omni.CosmicScale.Tests{
     /// <summary>
     /// 見せ方の部品の外から見える性質: ジェットの描画順（全ブラックホールの空の置き換えの後、体積の前）、
-    /// ワイプの距離（圧縮した世界の内容が製品の枠取りの近遠クリップの球に収まる、後半ほど広がる）、カメラの模型の線画。
+    /// 俯瞰カメラの高さ（注視点から見た主カメラとの角度が指定どおり）、上下2分割の画面の rect、圧縮した世界の内容の広がり、カメラの模型の線画。
     /// </summary>
     public sealed class CosmicScaleViewTests{
         /// <summary>
@@ -35,12 +35,29 @@ namespace Omni.CosmicScale.Tests{
         }
 
         /// <summary>
-        /// 製品の RadialObserverRig の枠取りは、近遠クリップの球の半径を距離の 0.4 倍にします。ワイプのカメラの距離 ÷ 内容の半径の下限は
-        /// その逆数以上でなければ、圧縮した世界の端がクリップ面で切れます（後半の巨大な天体が切れていた不具合）。
+        /// 俯瞰カメラは主カメラ（C）の真上に置き、注視点 T から見た C と俯瞰カメラの間の角度が指定の角度（既定 60°）になる高さにします。
+        /// T が C と同じ高さのとき、C より低いとき・高いときのどれでも角度が合います（主カメラの仰角との和が上限を超えない範囲）。
         /// </summary>
         [Test]
-        public void ObserverFitKeepsContentInsideTheClipSphere(){
-            Assert.That(CosmicObserverView.MinimumFit*0.4f,Is.GreaterThanOrEqualTo(1f));
+        public void OverviewHeightMakesTheRequestedAngleAtTheTarget(){
+            foreach(Vector3 target in new[]{new Vector3(0,0,1500),new Vector3(300,-200,1200),new Vector3(-800,150,2500),new Vector3(0,0,4)}){
+                Vector3 toCamera=-target;
+                float height=CosmicObserverView.OverviewHeight(toCamera,60f);
+                Vector3 overview=new Vector3(0,height,0)-target;
+                float angle=Vector3.Angle(toCamera,overview);
+                Assert.That(angle,Is.EqualTo(60f).Within(0.1f),"target="+target);
+                Assert.That(height,Is.GreaterThan(0f),"target="+target);
+            }
+        }
+
+        /// <summary>俯瞰を表示中は主カメラが上半分・俯瞰が下半分で、隠したときは主カメラが画面全体です。</summary>
+        [Test]
+        public void ScreenIsSplitIntoMainAboveAndOverviewBelow(){
+            Rect main=CosmicObserverView.MainRect(true),overview=CosmicObserverView.OverviewRect;
+            Assert.That(main,Is.EqualTo(new Rect(0,0.5f,1,0.5f)));
+            Assert.That(overview,Is.EqualTo(new Rect(0,0,1,0.5f)));
+            Assert.That(main.yMin,Is.EqualTo(overview.yMax),"上下は隙間なく接する");
+            Assert.That(CosmicObserverView.MainRect(false),Is.EqualTo(new Rect(0,0,1,1)));
         }
 
         /// <summary>
@@ -74,8 +91,28 @@ namespace Omni.CosmicScale.Tests{
                 Assert.That(mesh.vertexCount,Is.GreaterThan(24));
                 Bounds bounds=mesh.bounds;
                 Assert.That(bounds.min.z,Is.EqualTo(-0.5f).Within(1e-4f));
-                Assert.That(bounds.size.x,Is.LessThan(4f));
+                // 視野の線は主カメラの縦横比（上半分で 32:9）に合わせて横へ広がります。
+                Assert.That(bounds.size.x,Is.LessThan(6f));
             }finally{UnityEngine.Object.DestroyImmediate(mesh);}
+        }
+
+        /// <summary>
+        /// 俯瞰の Unity 距離の定規の目盛りの間隔は 1・2・5 × 10^n m で、距離を 2.4 より多く 6 以下の区間に分けます
+        /// （後退で距離が伸びると間隔も段階的に伸び、目盛りの数は上限に収まる）。
+        /// </summary>
+        [Test]
+        public void UnityRulerStepFollowsTheDistance(){
+            Assert.That(CosmicObserverView.RulerStep(1500f),Is.EqualTo(500f).Within(1e-3f));
+            Assert.That(CosmicObserverView.RulerStep(4067f),Is.EqualTo(1000f).Within(1e-3f));
+            Assert.That(CosmicObserverView.RulerStep(6170f),Is.EqualTo(2000f).Within(1e-3f));
+            for(float distance=0.7f;distance<2e5f;distance*=1.137f){
+                float step=CosmicObserverView.RulerStep(distance);
+                float mantissa=step/Mathf.Pow(10f,Mathf.Floor(Mathf.Log10(step)+1e-4f));
+                Assert.That(new[]{1f,2f,5f},Has.Some.EqualTo(mantissa).Within(1e-3f),"distance="+distance+" step="+step);
+                float intervals=distance/step;
+                Assert.That(intervals,Is.GreaterThan(2.4f).And.LessThanOrEqualTo(6f),"distance="+distance+" step="+step);
+                Assert.That(Mathf.FloorToInt(intervals)+1,Is.LessThanOrEqualTo(CosmicObserverView.MaximumRulerTicks));
+            }
         }
     }
 }

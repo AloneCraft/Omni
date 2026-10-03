@@ -34,8 +34,9 @@ namespace Omni.CosmicScale{
     /// </summary>
     public static class CosmicShot{
         public const double VerticalFovDegrees=50;
-        /// <summary>主役の天体（見た目の枠取り半径）が占める、画面の高さの半分に対する割合。</summary>
-        public const double FillFraction=0.42;
+        /// <summary>主役の天体（見た目の枠取り半径）が占める、画面の高さの半分に対する割合。主画面は画面の上半分（横長）なので、
+        /// 上下いっぱい近くまで大きく見せます（2026-10-04 のユーザーの判断。0.42 では上下に余白が残っていた）。</summary>
+        public const double FillFraction=0.9;
         /// <summary>最初（月）は画面いっぱいに近く見せます（「最初は月が巨大に見えている」）。</summary>
         public const double OpeningFillFraction=0.92;
         /// <summary>段の中の速度の緩急（0 = 一定、1 未満）。主役の段の近くで遅く、間で速くなります。</summary>
@@ -50,9 +51,11 @@ namespace Omni.CosmicScale{
 
         public static double MaxU=>CosmicCatalog.Count-1;
 
-        /// <summary>枠取りの半径。ブラックホールは円盤の見た目の半分、恒星は外層大気の一部まで含めます。</summary>
+        /// <summary>枠取りの半径。ブラックホールは円盤の見た目の 0.7 倍、恒星は外層大気の一部まで含めます。
+        /// ブラックホールは 0.5〜0.6 倍だと、主役を主画面の上下いっぱい（FillFraction 0.9）にしたとき、ずっと小さい前の段から近づく途中で
+        /// カメラが見た目の半径（10 Rs）の 1.05 倍の内側をかすめたため 0.7 倍にしています。</summary>
         public static double FrameRadius(CosmicEntry entry){
-            if(entry.Kind==CosmicKind.BlackHole){return entry.RadiusMeters*entry.Extent*0.5;}
+            if(entry.Kind==CosmicKind.BlackHole){return entry.RadiusMeters*entry.Extent*0.7;}
             return entry.RadiusMeters*Math.Min(entry.Extent,1.15);
         }
 

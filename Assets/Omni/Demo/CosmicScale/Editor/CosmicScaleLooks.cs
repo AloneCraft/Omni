@@ -37,7 +37,7 @@ namespace Omni.CosmicScale.Editor{
     public static class CosmicScaleLooks{
         /// <summary>ブラックホールの境界の球（レンズを効かせる範囲）の、配置の広がり（10 Rs）に対する倍率。
         /// 3 倍（30 Rs）では主役の位置のカメラが隣のブラックホールの球に入り、その星空が主役の像を上書きしたため 1.5 倍。</summary>
-        public const float BlackHoleLensScale=1.5f;
+        public const float BlackHoleLensScale=(float)CosmicLayout.BlackHoleLensScale;
         /// <summary>厳密に曲げる範囲（Rs）。その外は境界の球まで曲がりを滑らかに弱めます。</summary>
         public const float BlackHoleExactLensRadius=6;
         public static CosmicLook For(CosmicEntry entry){

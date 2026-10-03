@@ -6,6 +6,8 @@
         "Radial.Runtime",
         "Omni.BatchRendering.Runtime",
         "Omni.RadialObserver",
+        "Omni.RadialObserver.Cinemachine",
+        "Unity.Cinemachine",
         "Omni.Editor",
         "Omni.Converter",
         "UnityEditor.TestRunner",

@@ -13,14 +13,33 @@ namespace Omni.CosmicScale{
 
     /// <summary>
     /// 梯子の配置（純関数）。Logical の原点は天の川銀河の中心です。
-    /// 比較の並び（Row）: 下端（天体の半径）を共通の基準線に揃え、左（−X）から小さい順に、見た目の半径の和の 1.15 倍の間隔で並べます。
+    /// 比較の並び（Row）: 中心（ピボット）を横一直線（Y = 0、天の川の中心の高さ）に揃え（2026-10-04 のユーザーの判断。下端を揃えると大きい天体ほど
+    /// 中心が上がり、カメラの注視点が斜めに動いていた）、左（−X）から小さい順に、縁と縁の間に小さい方の天体に比例した隙間を空けて並べます（<see cref="Spacing"/>）。
     /// 平面 Z=0 に並ぶので、カメラ（−Z 側）から見て互いに重なりません。中心の間隔は倍精度で求め、Logical で順に足します
     /// （各段の差は自分の大きさ程度なので倍精度で十分、絶対位置は Logical の固定小数点で誤差なく積み上がります）。
     /// 入れ子（Map）: 赤経・赤緯・距離を、おとめ座銀河団とグレートアトラクターの方向が画面の面（XY）に来る座標系へ回して置きます。
     /// </summary>
     public sealed class CosmicLayout{
-        /// <summary>隣どうしの中心の間隔 = (見た目の半径の和) × この値。</summary>
-        public const double SpacingFactor=1.15;
+        /// <summary>
+        /// 隣どうしの縁と縁の隙間 = 小さい方の間隔の半径 × この値。隙間を両方の半径の和に比例させると、ずっと大きい次の天体
+        /// （ブラックホールのレンズの球など）との隙間も大きくなり、主役の段で次の天体が画面の外に出ていたため、小さい方に合わせます
+        /// （2026-10-04 のユーザーの判断。同じ大きさどうしでは以前の「和の 1.15 倍」と同じ間隔）。
+        /// </summary>
+        public const double GapFactor=0.3;
+        /// <summary>ブラックホールのレンズの境界の球の、見た目の半径（10 Rs）に対する倍率（CosmicBlackHole の境界の球）。</summary>
+        public const double BlackHoleLensScale=1.5;
+
+        /// <summary>
+        /// 並べる間隔に使う半径。ブラックホールはレンズの境界の球（見た目の半径 × <see cref="BlackHoleLensScale"/>）にします
+        /// （中心を横一直線に並べると、大きいブラックホールのレンズの球が隣の小さいブラックホールに重なり、その空を曲げた星空で塗っていたため）。
+        /// </summary>
+        public static double SpacingRadius(CosmicEntry entry)=>entry.VisualRadiusMeters*(entry.Kind==CosmicKind.BlackHole?BlackHoleLensScale:1.0);
+
+        /// <summary>並びで隣り合う2つの中心の間隔 = 間隔の半径の和 + 小さい方の間隔の半径 × <see cref="GapFactor"/>。</summary>
+        public static double Spacing(CosmicEntry a,CosmicEntry b){
+            double ra=SpacingRadius(a),rb=SpacingRadius(b);
+            return ra+rb+GapFactor*Math.Min(ra,rb);
+        }
         private readonly CosmicPlacement[] m_Placements;
         private readonly L.Vector3[] m_Markers;
         public static CosmicLayout Default=>s_Default??=new CosmicLayout();
@@ -38,13 +57,12 @@ namespace Omni.CosmicScale{
                 CosmicEntry entry=CosmicCatalog.All[i];
                 if(entry.Phase!=CosmicPhase.Row){continue;}
                 if(previous>=0){
-                    double step=SpacingFactor*(CosmicCatalog.All[previous].VisualRadiusMeters+entry.VisualRadiusMeters);
+                    double step=Spacing(CosmicCatalog.All[previous],entry);
                     if(!L.Scalar.TryAdd(cursor,CosmicMath.Number(step),out cursor)){throw new ArithmeticException("並びの位置が範囲外です。");}
                 }
                 x[i]=cursor;previous=i;
             }
             L.Scalar anchorX=x[anchor];
-            L.Scalar anchorRadius=CosmicMath.Number(CosmicCatalog.All[anchor].RadiusMeters);
             CosmicVector[] basis=MapBasis();
             for(int i=0;i<count;i++){
                 CosmicEntry entry=CosmicCatalog.All[i];
@@ -52,9 +70,8 @@ namespace Omni.CosmicScale{
                 L.Vector3 center;
                 if(entry.Phase==CosmicPhase.Row){
                     if(!L.Scalar.TrySubtract(x[i],anchorX,out L.Scalar cx)){throw new ArithmeticException("並びの位置が範囲外です。");}
-                    // 下端を揃える: 中心の高さ = 自分の半径 − 天の川の半径（天の川の中心が原点）。
-                    if(!L.Scalar.TrySubtract(CosmicMath.Number(radius),anchorRadius,out L.Scalar cy)){throw new ArithmeticException("並びの高さが範囲外です。");}
-                    center=new L.Vector3(cx,cy,L.Scalar.Zero);
+                    // 中心を横一直線に揃える（天の川の中心 = 原点の高さ）。
+                    center=new L.Vector3(cx,L.Scalar.Zero,L.Scalar.Zero);
                 }else{
                     center=CosmicMath.Vector(MapPosition(entry.RaHours,entry.DecDegrees,entry.DistanceLightYears,basis));
                 }
@@ -88,7 +105,9 @@ namespace Omni.CosmicScale{
                 case "OJ287":return Q.Euler(-10,0,-6);
                 case "TON618":return Q.Euler(-9,0,4);
                 case "MilkyWay":return Q.Euler(-55,0,12);
-                case "Malin1":return Q.Euler(-62,0,-20);
+                // 円盤の天の川側（左）が奥へ下がる向きに傾けます。逆向き（Z まわり −20°）だと左側がカメラ側へせり出し、天の川の段では
+                // その手前の部分がカメラの後ろに回り、画面の右に何も写らなかったため（2026-10-04）。
+                case "Malin1":return Q.Euler(-62,0,20);
                 case "LMC":return Q.Euler(-35,0,10);
                 case "Barnard":return Q.Euler(-20,0,40);
                 case "IC1101":return Q.Euler(0,0,35);
