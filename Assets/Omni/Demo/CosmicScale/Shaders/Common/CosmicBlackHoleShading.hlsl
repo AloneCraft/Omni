@@ -25,7 +25,15 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 #include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicSkyFunctions.hlsl"
 
-#define COSMIC_BH_STEPS 200
+#define COSMIC_BH_STEPS 280
+// 影の見かけの半径（衝突径数の臨界値 √27/2 Rs）。これより小さい衝突径数で入ってくる光線は必ず地平面へ落ちます。
+#define COSMIC_BH_CRITICAL_IMPACT 2.5980762
+// 円盤の見せ方（映画のブラックホールのように、光る濃い円盤）: 中央の面を垂直に横切るときの光学的厚さ、放射の倍率、
+// 色温度の倍率（黒体の色を橙〜白へ寄せる）、ドップラーの色（近づく側を青、遠ざかる側を赤）の強さ。
+#define COSMIC_DISK_OPTICAL_DEPTH 6.0
+#define COSMIC_DISK_EMISSION_GAIN 5.0
+#define COSMIC_DISK_COLOR_TEMPERATURE_SCALE 0.5
+#define COSMIC_DISK_DOPPLER_TINT 0.8
 
 // 円盤の乱流の明るさ（0.3..1.6 程度）。点 x（Rs）を内側ほど速く回して標本化します。
 float CosmicDiskTurbulence(float3 x, float r, float t, float innerPeriod, float rin, float footprint, float seed, int octaves)
@@ -37,13 +45,24 @@ float CosmicDiskTurbulence(float3 x, float r, float t, float innerPeriod, float 
         float period = innerPeriod * 3.0;
         CosmicFlowPhase(t, period, j, tau, weight, epoch);
         float omega = 6.2831853 / innerPeriod * pow(max(r / rin, 1.0), -1.5);
-        float3 p = CosmicRotateY(x, -omega * tau * period);
+        // 物質は +x で +z へ回ります（CosmicRedshift の接線と同じ向き）。CosmicRotateY(·, +a) は +x を −z へ回すので、
+        // 物質の動き RotY(−ωt) の逆 RotY(+ωt) で標本化します（逆にすると、模様がドップラーと逆向きに流れて見えた）。
+        float3 p = CosmicRotateY(x, omega * tau * period);
         float3 domain = p * 0.9 + (CosmicHash3(int3((int)epoch, j, (int)seed)) - 0.5) * 5.0;
         float n = CosmicFbmTex(domain, octaves, footprint, 2.1, 0.55);
-        float rings = 0.5 + 0.5 * sin(r * 3.1 + n * 2.5);
-        value += (0.55 + 0.7 * (0.5 + 0.5 * n) * (0.6 + 0.4 * rings)) * weight;
+        // 筋: 半径方向の縞をノイズで大きくゆがめ、縞の強さもまばらにします（整った同心円の線に見せない）。
+        float rings = 0.5 + 0.5 * sin(r * 3.1 + n * 7.0);
+        float ringStrength = saturate(0.5 + 0.9 * CosmicFbmTex(domain * 0.37 + 17.0, 2, footprint * 0.37, 2.0, 0.5));
+        value += (0.55 + 0.7 * (0.5 + 0.5 * n) * (1.0 - 0.6 * ringStrength + 0.6 * ringStrength * rings)) * weight;
     }
     return value;
+}
+
+// 円盤の濃淡（0..1）: 円盤と一緒に回る大きめのノイズで、濃い塊と薄い隙間をまばらに作ります。
+float CosmicDiskPatchiness(float3 x, float r, float t, float innerPeriod, float rin, float footprint, float seed)
+{
+    float n = CosmicDiskTurbulence(x * 0.45 + float3(31.0, 0.0, -17.0), r, t, innerPeriod, rin, footprint * 0.45, seed + 7.0, 2);
+    return smoothstep(0.7, 1.3, n);
 }
 
 // 速度 β（局所静止観測者から見たケプラー円運動）と、光子の向き（観測者へ）から、ドップラー因子 × 重力赤方偏移 g。
@@ -192,6 +211,15 @@ float4 CosmicShellShade(CosmicRay ray)
     float3 x = (ray.origin + ray.direction * ray.enter) * scale;
     float3 v = ray.direction;
     float3 startDirection = v;
+    bool entering = dot(x, v) < 0.0;
+    // 始点を画素ごとに歩幅の範囲でずらします（揃った歩幅による同心円の縞を、細かいノイズへ変える）。
+    // 物体空間ではなく画面の座標の白色ノイズにします（物体空間のずらしは同心円の縞、規則的なノイズは格子模様になる）。
+    float2 pixelCoord = floor(ray.screenUV * _ScaledScreenParams.xy);
+    float startJitter = CosmicHash3(int3((int)pixelCoord.x, (int)pixelCoord.y, 977)).x;
+    {
+        float r0 = length(x);
+        x += v * startJitter * clamp(0.08 * r0 * r0 / (r0 + 2.0), 0.02, 2.0);
+    }
     float impact = length(cross(x, v)) / boundary;
     float h2 = dot(cross(x, v), cross(x, v));
     float3 emission = 0;
@@ -227,19 +255,29 @@ float4 CosmicShellShade(CosmicRay ray)
                 float edge = smoothstep(rout, rout * 0.82, rho) * smoothstep(rin * 0.95, rin * 1.1, rho);
                 float profile = pow(rho / rin, -0.75) * pow(saturate(1.0 - sqrt(rin / rho)), 0.25) / 0.488;
                 float g = CosmicRedshift(m, rho, -normalize(vNext));
-                float turbulence = CosmicDiskTurbulence(m, rho, t, _CosmicP1.w, rin, max(pixelRs * 0.9, thickness * 0.5), seed, 3);
-                float clump = saturate(turbulence - 0.25);
-                float density = vertical * edge * clump * clump;
+                float footprint = max(pixelRs * 0.9, thickness * 0.5);
+                float turbulence = CosmicDiskTurbulence(m, rho, t, _CosmicP1.w, rin, footprint, seed, 3);
+                float clump = saturate(turbulence - 0.15);
+                // 濃淡: 濃い塊と薄い隙間がまばらに並びます（隙間は 15% の濃さまで薄くなる）。
+                float patch = lerp(0.15, 1.0, CosmicDiskPatchiness(m, rho, t, _CosmicP1.w, rin, footprint, seed));
+                float density = vertical * edge * clump * patch;
                 float temperature = peakTemperature * profile * g;
-                float3 source = CosmicBlackbodyChroma(temperature) * pow(saturate(profile), 3.0) * pow(g, 4.0) * turbulence;
-                // 中央の面を垂直に横切ると光学的厚さがおよそ 2.5（従来の薄い円盤の不透明度 0.92 に相当）。
-                // 近距離で粒子（VFX）が円盤を描く間は、その重み（_CosmicState.z）の分だけ薄めます。
-                float alpha = density * 2.5 / (thickness * 1.7725) * (1.0 - _CosmicState[CosmicBodyIndex()].z);
+                float3 chroma = CosmicBlackbodyChroma(temperature * COSMIC_DISK_COLOR_TEMPERATURE_SCALE);
+                // ドップラー: 物理の色温度の変化（g）を強めて、近づく側を青、遠ざかる側を赤で見せます。
+                float shift = saturate((g - 1.0) * 1.6 + 0.5);
+                float3 tint = lerp(float3(1.0, 0.3, 0.12), float3(0.3, 0.5, 1.0), shift);
+                chroma = lerp(chroma, tint, COSMIC_DISK_DOPPLER_TINT * saturate(abs(g - 1.0) * 3.0));
+                // 明るさのドップラー（物理は g⁴）は g³ に弱めます。近づく側が白へ飛んで青が見えなくなるため。
+                float3 source = chroma * pow(saturate(profile), 3.0) * pow(g, 3.0) * turbulence * patch;
+                // 中央の面を垂直に横切るときの光学的厚さ COSMIC_DISK_OPTICAL_DEPTH（濃い円盤。後ろの星は透けません）。
+                float alpha = density * COSMIC_DISK_OPTICAL_DEPTH / (thickness * 1.7725);
                 float stepOpacity = 1.0 - exp(-alpha * dt);
                 emission += transmittance * source * stepOpacity;
                 transmittance *= 1.0 - stepOpacity;
             }
         }
+        // 円盤で十分に不透明になった光線は打ち切ります（後ろは見えないので、歩数を光子リングの近くの光線へ回す）。
+        if (transmittance < 0.003) { x = xNext; v = vNext; break; }
         if (mode == 1)
         {
             // 光子リング型: リング半径のまわりの厚いトーラス状の高温ガス（光学的に薄い）。
@@ -259,6 +297,9 @@ float4 CosmicShellShade(CosmicRay ray)
         if (dot(x, x) < 1.0) { captured = true; break; }
         if (dot(x, x) > boundary * boundary * 1.0001 && dot(x, v) > 0.0) break;
     }
+    // 歩数が尽きても、衝突径数が臨界値より小さく内向きに入った光線は必ず地平面へ落ちます（シュバルツシルトの厳密な条件、h は保存量）。
+    // 円盤の近くで歩幅を細かくすると歩数が尽き、影の中に曲げた星空が出ていました。
+    if (!captured && entering && h2 < COSMIC_BH_CRITICAL_IMPACT * COSMIC_BH_CRITICAL_IMPACT) captured = true;
     // 不透明度は「光の曲がりが何画素か」で決めます。曲がりが1画素未満の所は透明にして後ろの本物の景色をそのまま見せ、
     // それより内側を曲げた星空で置き換えます。曲がりは中心から外へ連続的に小さくなるので、置き換えの境目は見えません。
     // （画面内の天体を不透明テクスチャから引いて曲げる方式は、手前の天体のずれた二重像を出したため使いません。）
@@ -272,7 +313,7 @@ float4 CosmicShellShade(CosmicRay ray)
     bool sky = rawDepth == UNITY_RAW_FAR_CLIP_VALUE && !CosmicIsObserverPass();
     float coverage = captured ? 1.0 : (sky ? smoothstep(0.4, 1.5, bend / max(ray.pixelAngle, 1e-6)) * edge : 0.0);
     float3 background = captured || !sky ? 0 : CosmicBackground(normalize(v), ray.pixelAngle);
-    float3 color = emission * brightness + background * transmittance * coverage;
+    float3 color = emission * brightness * COSMIC_DISK_EMISSION_GAIN + background * transmittance * coverage;
     return float4(color, max(coverage, 1.0 - transmittance));
 }
 
