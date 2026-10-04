@@ -530,3 +530,38 @@ void BakeGuided(uint3 id : SV_DispatchThreadID)
     c.a = tau * exp(-dz * dz) / (dustThickness * 1.7725) * (0.8 + 0.4 * saturate(Fbm(q * 11.0 + o + 9.0, 3) + 0.5)) * 0.05;
     _Target[int3(id.xy, id.z + _SlabOffset)] = sqrt(saturate(c * window));
 }
+
+// ── ミップマップ（CosmicVolumeAtlas.BuildMipmaps） ──
+// Unity の GenerateMips は WebGPU（Unity 6.6）で 3次元のテクスチャを 2次元の配列として扱い、検証のエラーになるため、
+// どの環境でも compute で作ります。1段ごとに、前の段（別のテクスチャ）の 2×2×2 の平均を作業用のテクスチャへ書き（DownsampleVolume）、
+// それを atlas のその段へ写します（StoreVolumeMip）。同じテクスチャを読みと書きに同時に結び付けません（WebGPU の使い方の規則）。
+// 値は焼いたときの符号化（平方根）のまま平均します（GenerateMips と同じ）。スラブの奥行きは 2 の冪なので、隣のスラブと混ざりません。
+#pragma kernel DownsampleVolume
+#pragma kernel StoreVolumeMip
+
+Texture3D<float4> _MipSource;
+RWTexture3D<float4> _MipTarget;
+int3 _MipSourceSize;
+int3 _MipTargetSize;
+
+[numthreads(4, 4, 4)]
+void DownsampleVolume(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id >= (uint3)_MipTargetSize)) return;
+    int3 base = (int3)id * 2;
+    float4 sum = 0.0;
+    [unroll]
+    for (int i = 0; i < 8; i++)
+    {
+        int3 p = min(base + int3(i & 1, (i >> 1) & 1, i >> 2), _MipSourceSize - 1);
+        sum += _MipSource.Load(int4(p, 0));
+    }
+    _MipTarget[id] = sum * 0.125;
+}
+
+[numthreads(4, 4, 4)]
+void StoreVolumeMip(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id >= (uint3)_MipTargetSize)) return;
+    _MipTarget[id] = _MipSource.Load(int4((int3)id, 0));
+}

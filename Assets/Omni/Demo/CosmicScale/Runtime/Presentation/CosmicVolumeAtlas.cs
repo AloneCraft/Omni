@@ -69,6 +69,10 @@ namespace Omni.CosmicScale{
         private static readonly int GuideBasisId=Shader.PropertyToID("_CosmicGuideBasis");
         private static readonly int GuideCardsId=Shader.PropertyToID("_CosmicGuideCards");
         private static readonly int GuideInfoId=Shader.PropertyToID("_CosmicGuideInfo");
+        private static readonly int MipSourceId=Shader.PropertyToID("_MipSource");
+        private static readonly int MipTargetId=Shader.PropertyToID("_MipTarget");
+        private static readonly int MipSourceSizeId=Shader.PropertyToID("_MipSourceSize");
+        private static readonly int MipTargetSizeId=Shader.PropertyToID("_MipTargetSize");
         /// <summary>_CosmicGuideBasis の行数（星雲のスラブ 16 個 × 3 行）。シェーダーの配列の長さと同じ。</summary>
         public const int GuideBasisRows=48;
         /// <summary>
@@ -78,6 +82,10 @@ namespace Omni.CosmicScale{
         /// </summary>
         public const string GuideFolder="CosmicScaleGuides";
         private static RenderTexture s_Nebula,s_Galaxy;
+        private static readonly System.Collections.Generic.List<RenderTexture> s_MipScratch=new System.Collections.Generic.List<RenderTexture>();
+        private static int s_MipScratchFrame;
+        /// <summary>ミップの作業用のテクスチャを破棄するまで待つフレーム数（GPU が使い終わるまで）。</summary>
+        private const int MipScratchReleaseFrames=3;
         private static Texture2DArray s_GuideArray,s_EmptyGuideArray;
         private static readonly Vector4[] s_GuideBasis=new Vector4[GuideBasisRows];
         private static int s_GuidedMask;
@@ -105,7 +113,10 @@ namespace Omni.CosmicScale{
             if(bake==null||!SystemInfo.supportsComputeShaders||!SystemInfo.SupportsRandomWriteOnRenderTextureFormat(RenderTextureFormat.ARGB32)){
                 Shader.SetGlobalFloat(BakedId,0);return;
             }
-            if(s_Nebula!=null&&s_Nebula.IsCreated()&&s_Galaxy!=null&&s_Galaxy.IsCreated()){Bind();return;}
+            if(s_Nebula!=null&&s_Nebula.IsCreated()&&s_Galaxy!=null&&s_Galaxy.IsCreated()){
+                if(s_MipScratch.Count>0&&Time.frameCount-s_MipScratchFrame>=MipScratchReleaseFrames){ReleaseMipScratch();}
+                Bind();return;
+            }
             Release();
             int n=NebulaSize,g=GalaxyPlaneSize,d=GalaxyDepth;
             s_Nebula=Create("CosmicNebulaAtlas",n,n,n*NebulaSlabs);
@@ -154,7 +165,7 @@ namespace Omni.CosmicScale{
                 bake.Dispatch(kernel,(sx+3)/4,(sy+3)/4,(sz+3)/4);
             }
             // ミップマップ: スラブの奥行きは2の冪で、境界がミップの区切りと揃うので、隣のスラブと混ざりません。
-            if(UsesMipmaps){s_Nebula.GenerateMips();s_Galaxy.GenerateMips();}
+            BuildMipmaps(bake,s_Nebula);BuildMipmaps(bake,s_Galaxy);
             s_GuideArray=CreateGuideArray(guides);
             Bind();
         }
@@ -205,16 +216,46 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>
-        /// 3次元の atlas にミップマップを作るか。WebGPU（Unity 6.6）は 3次元のテクスチャのミップの生成を 2次元の配列として扱い、
-        /// 検証のエラー（配列の範囲の誤り、3次元の描画先の depthSlice 未指定）になって、そのコマンドバッファごと捨てられるため作りません。
-        /// ミップが無くてもシェーダーの段の指定（SAMPLE_TEXTURE3D_LOD）は 0 段に丸められます（遠くの体積の細かいちらつきが増えるだけ）。
+        /// 3次元の atlas のミップマップを compute（CosmicVolumeBake.compute の DownsampleVolume・StoreVolumeMip）で作ります。
+        /// Unity の GenerateMips は WebGPU（Unity 6.6）で 3次元のテクスチャを 2次元の配列として扱い、検証のエラー（配列の範囲の誤り、
+        /// 3次元の描画先の depthSlice 未指定）になって、そのコマンドバッファごと捨てられました。ミップを作らないと、シェーダーが粗い段を
+        /// 選ぶ所（画素が格子より大きい所）で 0 段の格子を点で拾い、体積が細かいノイズ（冒頭の月面のざらつき）になります。
+        /// どの環境でも同じ経路で作り、Windows の結果で WebGPU の経路も確かめられるようにします。
         /// </summary>
-        public static bool UsesMipmaps=>SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.WebGPU;
+        private static void BuildMipmaps(ComputeShader bake,RenderTexture atlas){
+            int downsample=bake.FindKernel("DownsampleVolume"),store=bake.FindKernel("StoreVolumeMip");
+            Texture source=atlas;
+            int sourceWidth=atlas.width,sourceHeight=atlas.height,sourceDepth=atlas.volumeDepth;
+            for(int level=1;level<atlas.mipmapCount;level++){
+                int width=Math.Max(1,atlas.width>>level),height=Math.Max(1,atlas.height>>level),depth=Math.Max(1,atlas.volumeDepth>>level);
+                RenderTexture scratch=CreateVolume(atlas.name+"Mip"+level,width,height,depth,false);
+                bake.SetTexture(downsample,MipSourceId,source);
+                bake.SetTexture(downsample,MipTargetId,scratch);
+                bake.SetInts(MipSourceSizeId,sourceWidth,sourceHeight,sourceDepth);
+                bake.SetInts(MipTargetSizeId,width,height,depth);
+                bake.Dispatch(downsample,(width+3)/4,(height+3)/4,(depth+3)/4);
+                bake.SetTexture(store,MipSourceId,scratch);
+                bake.SetTexture(store,MipTargetId,atlas,level);
+                bake.Dispatch(store,(width+3)/4,(height+3)/4,(depth+3)/4);
+                // 作業用のテクスチャは、GPU が使い終わるまで（数フレーム後の EnsureBaked まで）残します。
+                // 送信前のコマンドが使うテクスチャをすぐ破棄すると、WebGPU では送信が検証のエラーになるため。
+                s_MipScratch.Add(scratch);
+                source=scratch;sourceWidth=width;sourceHeight=height;sourceDepth=depth;
+            }
+            s_MipScratchFrame=Time.frameCount;
+        }
 
-        private static RenderTexture Create(string name,int width,int height,int depth){
+        private static void ReleaseMipScratch(){
+            foreach(RenderTexture scratch in s_MipScratch){if(scratch!=null){scratch.Release();UnityEngine.Object.DestroyImmediate(scratch);}}
+            s_MipScratch.Clear();
+        }
+
+        private static RenderTexture Create(string name,int width,int height,int depth)=>CreateVolume(name,width,height,depth,true);
+
+        private static RenderTexture CreateVolume(string name,int width,int height,int depth,bool mipmaps){
             var texture=new RenderTexture(width,height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear){
                 name=name,dimension=UnityEngine.Rendering.TextureDimension.Tex3D,volumeDepth=depth,enableRandomWrite=true,
-                useMipMap=UsesMipmaps,autoGenerateMips=false,wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear,hideFlags=HideFlags.DontSave,
+                useMipMap=mipmaps,autoGenerateMips=false,wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear,hideFlags=HideFlags.DontSave,
             };
             texture.Create();
             return texture;
@@ -222,6 +263,7 @@ namespace Omni.CosmicScale{
 
         /// <summary>テクスチャを解放します（テストと、Scene を閉じたとき用）。</summary>
         public static void Release(){
+            ReleaseMipScratch();
             if(s_Nebula!=null){s_Nebula.Release();UnityEngine.Object.DestroyImmediate(s_Nebula);s_Nebula=null;}
             if(s_Galaxy!=null){s_Galaxy.Release();UnityEngine.Object.DestroyImmediate(s_Galaxy);s_Galaxy=null;}
             if(s_GuideArray!=null){UnityEngine.Object.DestroyImmediate(s_GuideArray);s_GuideArray=null;}

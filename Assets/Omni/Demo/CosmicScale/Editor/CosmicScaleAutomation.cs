@@ -133,6 +133,25 @@ namespace Omni.CosmicScale.Editor{
                 return "saved="+(scene.isDirty&&EditorSceneManager.SaveScene(scene));
             }
             if(text=="gameview-float"){return FloatGameView();}
+            if(text.StartsWith("debugview:",StringComparison.Ordinal)){
+                // 診断の表示（Player の cosmic-debug= と同じ _CosmicDebugView）を Editor で切り替えます。
+                int mode=int.Parse(text.Substring(10),NumberStyles.Integer,CultureInfo.InvariantCulture);
+                Shader.SetGlobalFloat("_CosmicDebugView",mode);
+                return "debugview="+mode;
+            }
+            if(text=="surfacestate"){
+                // 分割した地面と、隠したはずの球（旧来の表示）の描画の状態（Scene BRG が球を描き続けていないかの切り分け）。
+                var report=new StringBuilder();
+                report.Append("brgMode="+Omni.BatchRendering.RadialBatchRendererRegistry.Mode+" registered="+Omni.BatchRendering.RadialBatchRendererRegistry.RegisteredRendererCount);
+                foreach(CosmicPlanetSurface surface in UnityEngine.Object.FindObjectsByType<CosmicPlanetSurface>(FindObjectsSortMode.None)){
+                    report.Append("\n"+surface.name+": lod="+(surface.Lod!=null));
+                    foreach(MeshRenderer renderer in surface.LegacyRenderers){
+                        if(renderer==null){report.Append(" legacy=null");continue;}
+                        report.Append(" legacy="+renderer.name+":enabled="+renderer.enabled+",forceOff="+renderer.forceRenderingOff+",visible="+renderer.isVisible+",active="+renderer.gameObject.activeInHierarchy);
+                    }
+                }
+                return report.ToString();
+            }
             CosmicScaleDirector director=PlayingDirector();
             if(text.StartsWith("seek:",StringComparison.Ordinal)){director.Seek(Number(text.Substring(5)));return Status();}
             if(text.StartsWith("show:",StringComparison.Ordinal)){
