@@ -45,6 +45,9 @@ namespace Omni.CosmicScale{
         private double m_U,m_Hold,m_Time;
         private double? m_Target;
         private bool m_Playing=true,m_Started;
+        private readonly CosmicDragScrub m_Drag=new CosmicDragScrub();
+        private bool m_DragByTouch;
+        private double m_LastTouchTime=double.NegativeInfinity;
 
         public void Configure(L.Transform cameraPose,Camera camera){this.m_CameraPose=cameraPose;this.m_Camera=camera;}
         public void ConfigureObserver(GameObject observer){this.m_Observer=observer;}
@@ -66,6 +69,10 @@ namespace Omni.CosmicScale{
         public bool AnyInputSeen{get;private set;}
         /// <summary>自動化・受入が入力を止めるとき true（キーとホイールを読まない）。</summary>
         public bool InputSuppressed{get;set;}
+        /// <summary>最後の操作がタッチだったか（HUD の操作の説明を切り替える）。モバイルのブラウザでは最初から true。</summary>
+        public bool TouchInput{get;private set;}
+        /// <summary>ドラッグ・フリックの状態（受入・テスト用）。</summary>
+        public CosmicDragScrub Drag=>this.m_Drag;
         /// <summary>言語の切り替えが要求されたとき HUD が受け取ります。</summary>
         public event Action LanguageToggleRequested;
 
@@ -78,6 +85,7 @@ namespace Omni.CosmicScale{
             if(FindArgument(AutoplayArgument,arguments,Application.absoluteURL)=="0"){this.m_Playing=false;}
             if(FindArgument(WipeArgument,arguments,Application.absoluteURL)=="0"&&this.m_Observer!=null){this.m_Observer.SetActive(false);}
             this.m_Hold=this.m_U<=0?OpeningHoldSeconds:0;
+            this.TouchInput=Application.isMobilePlatform;
             this.m_Started=true;
             this.Apply();
         }
@@ -91,17 +99,25 @@ namespace Omni.CosmicScale{
             double dt=Math.Min(Time.captureDeltaTime>0?Time.captureDeltaTime:Time.unscaledDeltaTime,0.1);
             this.m_Time=(this.m_Time+dt)%TimeWrapSeconds;
             if(!this.InputSuppressed){this.ReadInput();}
+            else if(this.m_Drag.Pressed||this.m_Drag.Active){this.m_Drag.Cancel();}
             this.Advance(dt);
             this.Apply();
         }
 
         /// <summary>再生位置を直接設定します（自動化・受入・スクラブ）。</summary>
-        public void Seek(double u){this.m_U=Math.Clamp(u,0,CosmicShot.MaxU);this.m_Target=null;this.m_Hold=0;this.Apply();}
+        public void Seek(double u){this.m_Drag.Cancel();this.m_U=Math.Clamp(u,0,CosmicShot.MaxU);this.m_Target=null;this.m_Hold=0;this.Apply();}
         /// <summary>前後の段へ滑らかに移動します。</summary>
-        public void TravelTo(double u){this.m_Target=Math.Clamp(u,0,CosmicShot.MaxU);this.m_Hold=0;}
-        public void Restart(){this.m_U=0;this.m_Target=null;this.m_Hold=OpeningHoldSeconds;this.m_Playing=true;}
+        public void TravelTo(double u){this.m_Drag.Cancel();this.m_Target=Math.Clamp(u,0,CosmicShot.MaxU);this.m_Hold=0;}
+        public void Restart(){this.m_Drag.Cancel();this.m_U=0;this.m_Target=null;this.m_Hold=OpeningHoldSeconds;this.m_Playing=true;}
 
         private void Advance(double dt){
+            // ドラッグ中は指に合わせた位置のまま、離した後は勢いの先の段へ寄せます（その間は自動再生を止める）。
+            if(this.m_Drag.Dragging){return;}
+            if(this.m_Drag.Coasting){
+                this.m_U=this.m_Drag.Step(this.m_U,dt);
+                if(!this.m_Drag.Coasting&&this.m_U>=CosmicShot.MaxU){this.m_Hold=EndingHoldSeconds;}
+                return;
+            }
             if(this.m_Target.HasValue){
                 double delta=this.m_Target.Value-this.m_U;
                 double step=TravelSpeed*dt*Math.Max(0.25,Math.Min(1,Math.Abs(delta)));
@@ -139,9 +155,54 @@ namespace Omni.CosmicScale{
                 float wheel=m.scroll.ReadValue().y;
                 if(Math.Abs(wheel)>0.01f){
                     // ホイール 1 段（120）で 0.1 段。前（上）へ回すと近づく。
+                    this.m_Drag.Cancel();
                     this.m_Playing=false;this.m_Target=null;
                     this.m_U=Math.Clamp(this.m_U-wheel/120.0*0.1,0,CosmicShot.MaxU);
                 }
+            }
+            this.ReadDrag(m);
+        }
+
+        /// <summary>
+        /// マウスの左ドラッグとタッチ（最初の指）のスワイプで前後します（<see cref="CosmicDragScrub"/>）。タッチのタップは一時停止と再開です。
+        /// モバイルのブラウザはタッチと一緒に互換のマウスの事象も出すので、タッチの後しばらくはマウスを読みません（二重に動かさない）。
+        /// </summary>
+        private void ReadDrag(Mouse m){
+            double now=Time.realtimeSinceStartupAsDouble;
+            Touchscreen touch=Touchscreen.current;
+            bool touchPressed=false,touchReleased=false;Vector2 touchPosition=default;
+            if(touch!=null){
+                var primary=touch.primaryTouch;
+                touchPressed=primary.press.isPressed;
+                touchReleased=primary.press.wasReleasedThisFrame;
+                touchPosition=primary.position.ReadValue();
+                if(touchPressed||touchReleased){this.m_LastTouchTime=now;this.TouchInput=true;this.AnyInputSeen=true;}
+            }
+            bool useTouch=touchPressed||touchReleased||(this.m_Drag.Pressed&&this.m_DragByTouch);
+            bool pressed,released;Vector2 position;
+            if(useTouch){
+                pressed=touchPressed;released=touchReleased||!touchPressed;position=touchPosition;
+            }else if(m!=null&&now-this.m_LastTouchTime>0.5){
+                pressed=m.leftButton.isPressed;released=m.leftButton.wasReleasedThisFrame||!pressed;position=m.position.ReadValue();
+                if(m.leftButton.wasPressedThisFrame){this.TouchInput=false;}
+            }else{
+                pressed=false;released=this.m_Drag.Pressed;position=default;
+            }
+            if(pressed&&!this.m_Drag.Pressed){
+                this.m_DragByTouch=useTouch;
+                this.m_Drag.Press(position.x,position.y,this.m_U,now);
+                return;
+            }
+            if(!this.m_Drag.Pressed){return;}
+            if(pressed){
+                double? u=this.m_Drag.Move(position.x,position.y,Screen.width,Screen.height,CosmicShot.MaxU,now);
+                if(u.HasValue){this.m_Target=null;this.m_Hold=0;this.m_U=u.Value;}
+                return;
+            }
+            if(released){
+                bool tap=this.m_Drag.Release(this.m_U,CosmicShot.MaxU,now);
+                // タッチのタップは一時停止と再開（スマホには Space キーが無いため）。マウスのクリックでは何もしません。
+                if(tap&&this.m_DragByTouch){this.m_Playing=!this.m_Playing;}
             }
         }
 

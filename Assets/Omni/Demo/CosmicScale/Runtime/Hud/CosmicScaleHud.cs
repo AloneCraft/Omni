@@ -30,9 +30,11 @@ namespace Omni.CosmicScale{
         private bool m_Split;
         // 俯瞰の Unity 距離の定規（パネルの座標）。
         private bool m_UnityVisible;
-        private float m_UnityX,m_UnityStepShown=-1;
+        private float m_UnityX;
         private Vector2 m_UnityTargetPoint,m_UnityCameraPoint;
         private readonly float[] m_UnityTickY=new float[CosmicObserverView.MaximumRulerTicks];
+        // 目盛りごとに表示中の値（m）。隠れている目盛りも、次に出るときに値が違えば書き直します。
+        private readonly float[] m_UnityTickValue=new float[CosmicObserverView.MaximumRulerTicks];
         private int m_UnityTickCount,m_UnityShown=-1,m_UnityFocusShown=-1;
         private CosmicObserverView m_ObserverView;
         private readonly List<VisualElement> m_Markers=new List<VisualElement>();
@@ -62,6 +64,8 @@ namespace Omni.CosmicScale{
         public const float WipeArea=0.28f;
 
         public void Configure(CosmicScaleDirector director){this.m_Director=director;}
+        private bool m_HintTouch;
+        private string HintKey=>this.m_HintTouch?"hint.touch":CosmicFonts.IsWeb?"hint.keys.web":"hint.keys";
         public VisualElement Root=>this.m_Root;
 
         private void OnEnable(){this.m_Built=false;}
@@ -126,7 +130,8 @@ namespace Omni.CosmicScale{
             this.m_Size=Text("",34);this.m_Size.style.color=Accent;bottom.Add(this.m_Size);
             this.m_Fact=Text("",32);this.m_Fact.style.whiteSpace=WhiteSpace.Normal;this.m_Fact.style.marginTop=4;bottom.Add(this.m_Fact);
             this.m_Note=Text("",26);this.m_Note.style.whiteSpace=WhiteSpace.Normal;this.m_Note.style.color=new Color(1f,0.8f,0.55f);this.m_Note.style.marginTop=2;bottom.Add(this.m_Note);
-            this.m_Hint=Text(CosmicStrings.Get(CosmicFonts.IsWeb?"hint.keys.web":"hint.keys"),22);
+            this.m_HintTouch=this.m_Director.TouchInput;
+            this.m_Hint=Text(CosmicStrings.Get(this.HintKey),22);
             this.m_Hint.style.position=Position.Absolute;this.m_Hint.style.left=40;this.m_Hint.style.bottom=24;this.m_Hint.style.color=new Color(0.6f,0.68f,0.75f);this.m_Ui.Add(this.m_Hint);
             this.m_RulerLayer=Layer();this.m_Ui.Add(this.m_RulerLayer);this.m_RulerLayer.generateVisualContent+=this.DrawRuler;
             this.BuildRulerLabels();
@@ -167,7 +172,7 @@ namespace Omni.CosmicScale{
             this.m_UnityTarget=Text("",20);this.m_UnityTarget.style.position=Position.Absolute;this.m_UnityTarget.style.color=unityColor;
             this.m_UnityCamera=Text(CosmicStrings.Get("ruler.unity.camera"),20);this.m_UnityCamera.style.position=Position.Absolute;this.m_UnityCamera.style.color=unityColor;
             this.m_RulerLayer.Add(this.m_UnityTitle);this.m_RulerLayer.Add(this.m_UnityValue);this.m_RulerLayer.Add(this.m_UnityTarget);this.m_RulerLayer.Add(this.m_UnityCamera);
-            this.m_UnityStepShown=-1;this.m_UnityShown=-1;this.m_UnityFocusShown=-1;
+            Array.Fill(this.m_UnityTickValue,float.NaN);this.m_UnityShown=-1;this.m_UnityFocusShown=-1;
         }
 
         private void LateUpdate(){
@@ -196,6 +201,8 @@ namespace Omni.CosmicScale{
             this.UpdateRuler(state,width);
             if(this.m_Director.TechVisible){this.UpdateTech(state);}
             this.m_State.text=this.m_Director.Playing?"":CosmicStrings.Get("state.paused");
+            // 操作の説明は、最後の操作がタッチかどうかで切り替えます（スマホはスワイプとタップ）。
+            if(this.m_HintTouch!=this.m_Director.TouchInput){this.m_HintTouch=this.m_Director.TouchInput;this.m_Hint.text=CosmicStrings.Get(this.HintKey);}
         }
 
         private void UpdateCaption(CosmicShotState state){
@@ -310,16 +317,16 @@ namespace Omni.CosmicScale{
             this.m_UnityCameraPoint=Panel(view.ModelScreenPosition);
             this.m_UnityTickCount=view.RulerTickCount;
             float step=view.RulerStepMeters;
-            bool rebuild=Mathf.Abs(step-this.m_UnityStepShown)>0.01f;
             for(int i=0;i<this.m_UnityTicks.Count;i++){
                 Label tick=this.m_UnityTicks[i];
                 if(i>=this.m_UnityTickCount){tick.style.display=DisplayStyle.None;continue;}
                 float y=Panel(view.RulerTick(i)).y;
                 this.m_UnityTickY[i]=y;
-                if(rebuild){tick.text=CosmicStrings.Format("wipe.meters",(i*step).ToString("N0",CultureInfo.InvariantCulture));}
+                // 文字は値が変わった目盛りだけ書き直します（間隔が同じまま目盛りの数だけ増えたとき、前の段の文字が残らないように）。
+                float value=i*step;
+                if(!(this.m_UnityTickValue[i]==value)){this.m_UnityTickValue[i]=value;tick.text=CosmicStrings.Format("wipe.meters",value.ToString("N0",CultureInfo.InvariantCulture));}
                 tick.style.display=DisplayStyle.Flex;tick.style.left=this.m_UnityX+14f;tick.style.top=y-11f;
             }
-            if(rebuild){this.m_UnityStepShown=step;}
             int meters=Mathf.RoundToInt(view.SubjectFloatDistance);
             if(meters!=this.m_UnityShown){this.m_UnityShown=meters;this.m_UnityValue.text=CosmicStrings.Format("wipe.meters",meters.ToString("N0",CultureInfo.InvariantCulture));}
             int focus=Math.Clamp(state.Focus,0,CosmicCatalog.Count-1);
