@@ -20,6 +20,9 @@ namespace Omni.CosmicScale{
         public float ExposureEv;
         /// <summary>入れ子（実際の位置）の段階の重み（0 = 比較の並び、1 = 宇宙地図）。字幕と星空の切り替えに使います。</summary>
         public float MapWeight;
+        /// <summary>主カメラ（Radial）の論理 near（メートル）。小さい物の段では、カメラから最も近い物の面の手前に収まるよう小さくします
+        /// （<see cref="CosmicShot.LogicalNearAt"/>）。Camera の Near ÷ この値が View Scale M です。</summary>
+        public double LogicalNear;
         public CosmicShotState(int count){this.Fade=new float[count];this.Emission=new float[count];}
     }
 
@@ -46,8 +49,32 @@ namespace Omni.CosmicScale{
         public const double ApproachSmoothing=0.03;
         /// <summary>小さい恒星の発光を抑えるときの倍率（物理則ではなく比較の演出）。</summary>
         public const float ComparedStarEmission=0.5f;
+        /// <summary>論理 near の上限（メートル）。Camera の Near 0.3 に対して M = 10 で、サッカーボール（面まで約 0.17 m）以降はずっとこの値です。</summary>
+        public const double DefaultLogicalNear=0.03;
+        /// <summary>論理 near を、カメラから最も近い物の面までの距離の何割にするか。残りが余裕で、移動の途中でも near の平面が物の面に食い込みません。</summary>
+        public const double NearClearanceFraction=0.75;
+        /// <summary>論理 near の下限（メートル）。Logical の分解能（2^-32 m = 0.23 nm）の数倍。</summary>
+        public const double MinLogicalNear=1e-9;
 
         public static double MaxU=>CosmicCatalog.Count-1;
+
+        /// <summary>
+        /// カメラの位置での論理 near（メートル）。近くの物（再生位置 u の前後の比較の並び）を包む球の面までの距離の <see cref="NearClearanceFraction"/> 倍を
+        /// <see cref="MinLogicalNear"/> 〜 <see cref="DefaultLogicalNear"/> に収めます。小さい物は、near の平面を面の手前へ寄せないと
+        /// （M = 10 のままだと near が面より遠くなり）手前が切れるので、論理 near を物の大きさに合わせて小さくします。
+        /// 大きい物（面まで 4 cm 以上）では上限のままで、見た目は変わりません。
+        /// </summary>
+        public static double LogicalNearAt(CosmicLayout layout,L.Vector3 camera,double u){
+            int count=CosmicCatalog.Count;
+            int center=(int)Math.Round(u);
+            double surface=double.PositiveInfinity;
+            for(int k=Math.Max(0,center-1);k<=Math.Min(count-1,center+2);k++){
+                CosmicEntry entry=CosmicCatalog.All[k];
+                if(entry.Phase!=CosmicPhase.Row){continue;}
+                surface=Math.Min(surface,CosmicMath.Difference(camera,layout[k].Center).Length-entry.BoundRadiusMeters);
+            }
+            return Math.Clamp(NearClearanceFraction*surface,MinLogicalNear,DefaultLogicalNear);
+        }
 
         /// <summary>枠取りの半径。ブラックホールは円盤の見た目の 0.7 倍、恒星は外層大気の一部まで含めます。
         /// ブラックホールは 0.5〜0.6 倍だと、主役を主画面の上下いっぱい（FillFraction 0.9）にしたとき、ずっと小さい前の段から近づく途中で
@@ -125,6 +152,7 @@ namespace Omni.CosmicScale{
             state.U=u;state.Distance=distance;state.Focus=(int)Math.Round(u);
             state.CameraPosition=CosmicMath.Offset(aim,back);
             state.CameraRotation=rotation;
+            state.LogicalNear=LogicalNearAt(layout,state.CameraPosition,u);
             EvaluateWeights(u,state);
             // 入れ子の構造は、カメラがその外へ出てから現れます（中から見た構造が画面を急に覆わないように）。
             for(int k=CosmicCatalog.FirstMapIndex;k<count;k++){
@@ -175,7 +203,7 @@ namespace Omni.CosmicScale{
 
         public static double ExposureOf(CosmicEntry entry){
             switch(entry.Kind){
-                case CosmicKind.Rocky:case CosmicKind.Everyday:return 0.2;
+                case CosmicKind.Rocky:case CosmicKind.Everyday:case CosmicKind.Micro:return 0.2;
                 case CosmicKind.GasGiant:return 0.1;
                 case CosmicKind.Star:return -0.5;
                 case CosmicKind.BlackHole:return -0.3;

@@ -3,8 +3,9 @@ using System.Collections.Generic;
 using L=Omni.Logical;
 
 namespace Omni.CosmicScale{
-    /// <summary>天体の種類。描画方式（シェーダー）とラベルの分類を決めます。Everyday は身の回りの物（冒頭のサッカーボール）。</summary>
-    public enum CosmicKind{Rocky,GasGiant,Star,BlackHole,Nebula,Cluster,Galaxy,RadioGalaxy,Structure,Universe,Everyday}
+    /// <summary>天体の種類。描画方式（シェーダー）とラベルの分類を決めます。Everyday は身の回りの物（ゴルフボール、サッカーボール）、
+    /// Micro は砂粒より小さい人工物（集積回路のダイから先）。</summary>
+    public enum CosmicKind{Rocky,GasGiant,Star,BlackHole,Nebula,Cluster,Galaxy,RadioGalaxy,Structure,Universe,Everyday,Micro}
 
     /// <summary>
     /// 配置の段階。Row は「比較のための横並び」（下端を揃えて左から小さい順）、Map は天の川を中心にした実際の位置（入れ子）。
@@ -33,9 +34,13 @@ namespace Omni.CosmicScale{
         public readonly bool Uncertain;
         /// <summary>入れ子の段階の中心位置（赤経 時、赤緯 度、天の川からの距離 光年）。Row の段は使いません。</summary>
         public readonly double RaHours,DecDegrees,DistanceLightYears;
+        /// <summary>物体を包む最小の球の半径 ÷ 見た目の半径。枠取りと配置は見た目の半径（球）で行い、論理 near が物体に食い込まないかの検査だけが
+        /// この値を使います（薄い四角形のダイは対角が半径の約 1.41 倍）。</summary>
+        public readonly double BoundRatio;
 
         public CosmicEntry(string id,string nameEn,string nameJa,CosmicKind kind,CosmicPhase phase,string value,CosmicUnit unit,double extent,
-            string factEn,string factJa,string source,bool uncertain=false,double raHours=0,double decDegrees=0,double distanceLightYears=0){
+            string factEn,string factJa,string source,bool uncertain=false,double raHours=0,double decDegrees=0,double distanceLightYears=0,double boundRatio=1){
+            this.BoundRatio=boundRatio;
             this.Id=id;this.NameEn=nameEn;this.NameJa=nameJa;this.Kind=kind;this.Phase=phase;this.Value=value;this.Unit=unit;this.Extent=extent;
             this.FactEn=factEn;this.FactJa=factJa;this.Source=source;this.Uncertain=uncertain;
             this.RaHours=raHours;this.DecDegrees=decDegrees;this.DistanceLightYears=distanceLightYears;
@@ -47,15 +52,18 @@ namespace Omni.CosmicScale{
         public double RadiusMeters=>this.DiameterMeters*0.5;
         /// <summary>見た目の半径（メートル）。</summary>
         public double VisualRadiusMeters=>this.RadiusMeters*this.Extent;
+        /// <summary>物体を包む球の半径（メートル）。</summary>
+        public double BoundRadiusMeters=>this.VisualRadiusMeters*this.BoundRatio;
         public bool IsStar=>this.Kind==CosmicKind.Star;
-        /// <summary>不透明な球として描く段（ラベルを隠す側になれる）。体積・ブラックホールは隠す側に入れません。</summary>
-        public bool IsOpaque=>this.Kind==CosmicKind.Rocky||this.Kind==CosmicKind.GasGiant||this.Kind==CosmicKind.Star||this.Kind==CosmicKind.Everyday;
+        /// <summary>不透明な物体として描く段（ラベルを隠す側になれる）。体積・ブラックホールは隠す側に入れません。</summary>
+        public bool IsOpaque=>this.Kind==CosmicKind.Rocky||this.Kind==CosmicKind.GasGiant||this.Kind==CosmicKind.Star||this.Kind==CosmicKind.Everyday||this.Kind==CosmicKind.Micro;
     }
 
     /// <summary>
-    /// サッカーボールから観測可能な宇宙までの梯子。月から後の各段の直径比は 2〜10 倍（2026-10-02 のユーザー判断）。
-    /// 先頭のサッカーボールから月へは約 1,600 万倍の意図した跳びです（2026-10-04 のユーザー判断。現実の大きさから、
-    /// いきなり超巨大な月へ移るスケールの衝撃を見せる）。
+    /// 集積回路のダイから観測可能な宇宙までの梯子。月から後の各段の直径比は 2〜10 倍（2026-10-02 のユーザー判断）。
+    /// サッカーボールから月へは約 1,600 万倍、砂粒からゴルフボールへは約 85 倍の意図した跳びです（2026-10-04 のユーザー判断。
+    /// 現実の大きさから、いきなり超巨大な月へ移るスケールの衝撃を見せる。小さい側の段は Radial カメラの論理 near を段ごとに小さくして見せる、
+    /// 2026-10-05 のユーザー判断）。
     /// 値は NASA・ESA の資料と査読論文から取り、推定の幅が大きいものは <see cref="CosmicEntry.Uncertain"/> にします。
     /// 天の川（MilkyWay）が Logical の原点です。
     /// </summary>
@@ -100,6 +108,18 @@ namespace Omni.CosmicScale{
             const CosmicPhase R=CosmicPhase.Row,M=CosmicPhase.Map;
             const CosmicUnit m=CosmicUnit.Meter,ly=CosmicUnit.LightYear,rs=CosmicUnit.SolarRadius,bh=CosmicUnit.SolarMassHorizon;
             return new List<CosmicEntry>{
+                new CosmicEntry("IcDie","Integrated-circuit die","集積回路のダイ",CosmicKind.Micro,R,"0.0003",m,1,
+                    "A small bare silicon chip, before packaging. It can hold thousands to millions of transistors.",
+                    "パッケージに入れる前の、むきだしのシリコンチップ。数千〜数百万個のトランジスターが入る。",
+                    "A typical small microcontroller die, about 0.3 mm square (a representative size; dies range from under 0.1 mm to over 20 mm)",false,0,0,0,1.42),
+                new CosmicEntry("SandGrain","Grain of sand","砂粒",CosmicKind.Everyday,R,"0.0005",m,1,
+                    "A grain of medium sand, mostly quartz (SiO2). The silicon in chips is refined from quartz like this.",
+                    "中粒の砂の一粒。主成分は石英（SiO2）。チップのシリコンは、こうした石英から精製される。",
+                    "ISO 14688-1 (sand 0.063-2 mm; medium sand 0.2-0.63 mm)"),
+                new CosmicEntry("GolfBall","Golf ball","ゴルフボール",CosmicKind.Everyday,R,"0.04267",m,1,
+                    "Its 300 to 500 dimples cut drag and keep it in the air longer.",
+                    "300〜500 個のくぼみ（ディンプル）が空気抵抗を減らし、ボールを遠くまで飛ばす。",
+                    "R&A / USGA Rules of Golf, Appendix III (diameter not less than 42.67 mm)"),
                 new CosmicEntry("SoccerBall","Soccer ball","サッカーボール",CosmicKind.Everyday,R,"0.22",m,1,
                     "A regulation size-5 match ball, 32 stitched panels.","公式の5号球。32 枚のパネルを縫い合わせたもの。","IFAB Laws of the Game, Law 2 (circumference 68-70 cm)"),
                 new CosmicEntry("Moon","Moon","月",CosmicKind.Rocky,R,"3474800",m,1,

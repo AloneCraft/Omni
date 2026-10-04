@@ -50,10 +50,10 @@ namespace Omni.CosmicScale{
         public const float MarkerHideRadiusPixels=14;
         /// <summary>主役より何段前までを個別のラベルにするか。</summary>
         public const int IndividualLabelDepth=1;
-        /// <summary>物差しの範囲（log10 メートル）。</summary>
-        public const double RulerMinLog10=-1,RulerMaxLog10=28;
-        /// <summary>物差しの最初の数字の目盛り（log10 メートル）。数字は 3 桁ごと（1e0、1e3 …）。</summary>
-        public const int RulerFirstLabelLog10=0;
+        /// <summary>物差しの範囲（log10 メートル）。最小は梯子の先頭（原子の直径 2×10^-10 m のカメラ距離）まで。</summary>
+        public const double RulerMinLog10=-10,RulerMaxLog10=28;
+        /// <summary>物差しの最初の数字の目盛り（log10 メートル）。数字は 3 桁ごと（1e-9、1e-6、…、1e0、1e3 …）。</summary>
+        public const int RulerFirstLabelLog10=-9;
         /// <summary>横の物差しの左端（画面の幅に対する比。左は情報の領域）と、右端の余白（画素）、境目からの距離（画素）。</summary>
         public const float RulerLeft=0.5f,RulerRightMargin=70f,RulerGap=34f;
         /// <summary>左の情報の幅（画面の幅に対する %）。主役は主画面の上下いっぱいに写るので、その左の縁にかからない幅にします。</summary>

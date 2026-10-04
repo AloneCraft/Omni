@@ -34,6 +34,7 @@ namespace Omni.CosmicScale{
 
         [SerializeField]private L.Transform m_CameraPose;
         [SerializeField]private Camera m_Camera;
+        private RadialCamera m_Radial;
         [SerializeField]private double m_StartU;
         [Tooltip("Radial で圧縮した世界を主カメラの上から見下ろす俯瞰（RadialObserverRig、画面の下半分）。O キーで表示を切り替えます。")]
         [SerializeField]private GameObject m_Observer;
@@ -221,7 +222,12 @@ namespace Omni.CosmicScale{
                 this.m_CameraPose.LocalRotation=CosmicMath.Rotation(this.m_State.CameraRotation);
                 this.m_CameraPose.SyncUnityTransform();
             }
-            if(this.m_Camera!=null){this.m_Camera.fieldOfView=(float)CosmicShot.VerticalFovDegrees;}
+            if(this.m_Camera!=null){
+                this.m_Camera.fieldOfView=(float)CosmicShot.VerticalFovDegrees;
+                // 論理 near は、カメラから最も近い物の面の手前に収まるよう、小さい物の段で小さくします（View Scale M = Camera の Near ÷ 論理 near）。
+                if(this.m_Radial==null){this.m_Radial=this.m_Camera.GetComponent<RadialCamera>();}
+                if(this.m_Radial!=null){this.m_Radial.nearClip=CosmicMath.Number(this.m_State.LogicalNear);}
+            }
             CosmicVolumeAtlas.EnsureBaked(this.m_VolumeBake);
             WriteGlobals(this.m_State,this.m_Time,this.m_GlobalState);
         }

@@ -59,6 +59,8 @@ float CosmicSeconds(){return _CosmicTime.x;}
 struct CosmicSurface
 {
     float3 unitPosition;
+    // 表面の点の物体空間の法線（球は位置の向き、分割した地面は天体の局所の方向、COSMIC_SURFACE_MESH_NORMAL は頂点の法線の補間）。
+    float3 normalOS;
     float3 normalWS;
     float3 viewWS;
     float2 uv;

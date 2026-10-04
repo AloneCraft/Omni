@@ -14,7 +14,7 @@ namespace Omni.CosmicScale{
         public const string LanguageArgument="cosmic-lang=";
         private static readonly Dictionary<string,(string en,string ja)> Table=new Dictionary<string,(string,string)>{
             ["app.brand"]=("O M N I   /   C O S M I C   S C A L E","O M N I   /   C O S M I C   S C A L E"),
-            ["app.title"]=("From a Soccer Ball to the Observable Universe","サッカーボールから観測可能な宇宙まで"),
+            ["app.title"]=("From a Microchip to the Observable Universe","チップから観測可能な宇宙まで"),
             ["app.subtitle"]=("One continuous camera move through a single Omni Logical space","ひとつの Omni Logical 空間を、カメラが途切れずに後退します"),
             ["caption.row"]=("Sizes are real. Objects are lined up side by side for comparison.","大きさは実寸。比較のために横に並べています。"),
             ["caption.map"]=("From here on, structures are shown at their real positions around the Milky Way.","ここからは天の川銀河を中心に、実際の位置で表示しています。"),
@@ -42,6 +42,9 @@ namespace Omni.CosmicScale{
             ["tech.logical"]=("Logical resolution: 2^-32 m (0.23 nm), range +-3.96e28 m","Logical の分解能: 2^-32 m (0.23 nm)、範囲 +-3.96e28 m"),
             ["tech.radial"]=("Radial depth: logarithmic, one camera from cm to the edge of the universe","Radial 深度: 対数。1台のカメラで cm から宇宙の果てまで"),
             ["tech.brg"]=("Renderer backend: {0}","描画経路: {0}"),
+            ["unit.nm"]=("{0} nm","{0} nm"),
+            ["unit.um"]=("{0} um","{0} μm"),
+            ["unit.mm"]=("{0} mm","{0} mm"),
             ["unit.cm"]=("{0} cm","{0} cm"),
             ["unit.m"]=("{0} m","{0} m"),
             ["unit.km"]=("{0} km","{0} km"),
@@ -77,12 +80,15 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>
-        /// 直径の表示。身の回りの物は cm・m、惑星は km、恒星・ブラックホールは太陽の何倍、太陽系より大きく1光年未満は天文単位、それより大きいものは光年。
+        /// 直径の表示。小さい物は nm・μm・mm、身の回りの物は cm・m、惑星は km、恒星・ブラックホールは太陽の何倍、太陽系より大きく1光年未満は天文単位、それより大きいものは光年。
         /// 日本語の大きな数は万・億で区切ります（10万光年、930億光年）。
         /// </summary>
         public static string Size(double meters){
             const double km=1000,sun=1391400000,au=149597870700;
             double ly=CosmicCatalog.LightYearMeters;
+            if(meters<0.9e-6){return Format("unit.nm",Significant(meters*1e9));}
+            if(meters<1e-4){return Format("unit.um",Significant(meters*1e6));}
+            if(meters<1e-2){return Format("unit.mm",Significant(meters*1e3));}
             if(meters<1){return Format("unit.cm",Significant(meters*100));}
             if(meters<km){return Format("unit.m",Significant(meters));}
             if(meters<2e9){return Format("unit.km",Group(meters/km));}

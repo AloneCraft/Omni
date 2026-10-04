@@ -15,20 +15,68 @@ namespace Omni.CosmicScale.Tests{
     /// </summary>
     public sealed class CosmicScaleTests{
         /// <summary>
-        /// 先頭はサッカーボール、次が月で、そこから先は直径比 2〜10 倍で単調に大きくなります。
-        /// ボールから月へは 100 万倍を超える意図した跳びです（2026-10-04 のユーザー判断。現実の大きさから超巨大な月へ移る衝撃）。
+        /// 先頭は集積回路のダイ、砂粒、ゴルフボール、サッカーボール、次が月で、そこから先は直径比 2〜10 倍で単調に大きくなります。
+        /// 意図した跳び（ユーザーの判断）: ダイから砂粒は 2 倍未満（砂粒と同じ大きさの物として並べて比べる）、砂粒からゴルフボールは約 85 倍、
+        /// ボールから月は 100 万倍を超える（現実の大きさから超巨大な月へ移る衝撃）。
         /// </summary>
         [Test]
         public void LadderStepsAreTwoToTenTimesAndMonotonic(){
             IReadOnlyList<CosmicEntry> all=CosmicCatalog.All;
             Assert.That(all.Count,Is.GreaterThanOrEqualTo(30));
-            Assert.That(all[0].Id,Is.EqualTo("SoccerBall"));
-            Assert.That(all[1].Id,Is.EqualTo("Moon"));
+            Assert.That(all.Take(5).Select(e=>e.Id),Is.EqualTo(new[]{"IcDie","SandGrain","GolfBall","SoccerBall","Moon"}));
             Assert.That(all[all.Count-1].Id,Is.EqualTo("ObservableUniverse"));
-            Assert.That(all[1].DiameterMeters/all[0].DiameterMeters,Is.GreaterThan(1e6));
-            for(int i=2;i<all.Count;i++){
+            Assert.That(all[1].DiameterMeters/all[0].DiameterMeters,Is.InRange(1.2,2.0),"ダイ → 砂粒");
+            Assert.That(all[2].DiameterMeters/all[1].DiameterMeters,Is.GreaterThan(50),"砂粒 → ゴルフボール");
+            Assert.That(all[3].DiameterMeters/all[2].DiameterMeters,Is.InRange(2.0,10.0),"ゴルフボール → サッカーボール");
+            Assert.That(all[4].DiameterMeters/all[3].DiameterMeters,Is.GreaterThan(1e6),"サッカーボール → 月");
+            for(int i=5;i<all.Count;i++){
                 double ratio=all[i].DiameterMeters/all[i-1].DiameterMeters;
                 Assert.That(ratio,Is.InRange(2.0,10.0),all[i-1].Id+" -> "+all[i].Id);
+            }
+        }
+
+        /// <summary>
+        /// 論理 near: 小さい物の段では near を面の手前に収まるよう小さくし（View Scale M = Camera の Near 0.3 ÷ 論理 near が上がる）、
+        /// サッカーボールの段以降はずっと既定（3 cm、M = 10）のままです。
+        /// </summary>
+        [Test]
+        public void LogicalNearShrinksForSmallBodiesAndStaysDefaultFromTheSoccerBall(){
+            CosmicLayout layout=CosmicLayout.Default;
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            int soccer=CosmicCatalog.IndexOf("SoccerBall");
+            for(int i=0;i<soccer;i++){
+                CosmicShot.Evaluate(layout,i,state);
+                Assert.That(state.LogicalNear,Is.LessThan(CosmicShot.DefaultLogicalNear),CosmicCatalog.All[i].Id);
+                Assert.That(0.3/state.LogicalNear,Is.GreaterThan(10),CosmicCatalog.All[i].Id+" の M");
+            }
+            for(double u=soccer;u<=CosmicShot.MaxU;u+=0.05){
+                CosmicShot.Evaluate(layout,u,state);
+                Assert.That(state.LogicalNear,Is.EqualTo(CosmicShot.DefaultLogicalNear),"u="+u.ToString("0.00"));
+            }
+        }
+
+        /// <summary>
+        /// 論理 near の平面は、並びのどの物を包む球にも食い込みません（下限に当たる場合を除く）。距離は物を包む球の面まで、
+        /// 余裕は <see cref="CosmicShot.NearClearanceFraction"/>。カメラは一続きに動くので、論理 near も段の間で飛びません
+        /// （砂粒からゴルフボールへ約 85 倍を後退する区間で最も速く、u の 0.01 あたり 0.21（約 24%）。0.25 を超える変化は飛びとみなす）。
+        /// </summary>
+        [Test]
+        public void LogicalNearPlaneStaysOutsideEveryRowBodyAndChangesSmoothly(){
+            CosmicLayout layout=CosmicLayout.Default;
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            double previousLog=double.NaN;
+            for(double u=0;u<=CosmicShot.MaxU;u+=0.01){
+                CosmicShot.Evaluate(layout,u,state);
+                for(int k=0;k<CosmicCatalog.Count;k++){
+                    CosmicEntry entry=CosmicCatalog.All[k];
+                    if(entry.Phase!=CosmicPhase.Row){continue;}
+                    double surface=CosmicMath.Difference(state.CameraPosition,layout[k].Center).Length-entry.BoundRadiusMeters;
+                    if(state.LogicalNear<=CosmicShot.MinLogicalNear){continue;}
+                    Assert.That(state.LogicalNear,Is.LessThanOrEqualTo(CosmicShot.NearClearanceFraction*surface*1.0000001),"u="+u.ToString("0.00")+" "+entry.Id);
+                }
+                double current=Math.Log(state.LogicalNear);
+                if(!double.IsNaN(previousLog)){Assert.That(Math.Abs(current-previousLog),Is.LessThan(0.25),"u="+u.ToString("0.00"));}
+                previousLog=current;
             }
         }
 
@@ -90,7 +138,7 @@ namespace Omni.CosmicScale.Tests{
 
         [Test]
         public void RequestedBodiesAreOnTheLadderInOrder(){
-            string[] required={"SoccerBall","Moon","Earth","Jupiter","Sun","SgrA","Betelgeuse","TON618","MilkyWay","ObservableUniverse"};
+            string[] required={"IcDie","SandGrain","GolfBall","SoccerBall","Moon","Earth","Jupiter","Sun","SgrA","Betelgeuse","TON618","MilkyWay","ObservableUniverse"};
             int last=-1;
             foreach(string id in required){
                 int index=CosmicCatalog.IndexOf(id);
@@ -291,6 +339,12 @@ namespace Omni.CosmicScale.Tests{
             try{
                 CosmicStrings.Language=CosmicLanguage.English;
                 Assert.That(CosmicStrings.Size(CosmicCatalog.Find("SoccerBall").DiameterMeters),Is.EqualTo("22 cm"));
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("GolfBall").DiameterMeters),Is.EqualTo("4.27 cm"));
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("SandGrain").DiameterMeters),Is.EqualTo("0.5 mm"));
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("IcDie").DiameterMeters),Is.EqualTo("0.3 mm"));
+                Assert.That(CosmicStrings.Size(8e-6),Is.EqualTo("8 um"));
+                Assert.That(CosmicStrings.Size(1e-6),Is.EqualTo("1 um"));
+                Assert.That(CosmicStrings.Size(5e-8),Is.EqualTo("50 nm"));
                 Assert.That(CosmicStrings.Size(12742000),Is.EqualTo("12,742 km"));
                 double jump=CosmicCatalog.Find("Moon").DiameterMeters/CosmicCatalog.Find("SoccerBall").DiameterMeters;
                 Assert.That(CosmicStrings.Ratio(jump),Is.EqualTo("x15.8 million previous"));
@@ -299,6 +353,7 @@ namespace Omni.CosmicScale.Tests{
                 Assert.That(CosmicStrings.Size(CosmicCatalog.Find("MilkyWay").DiameterMeters),Is.EqualTo("100,000 light-years"));
                 Assert.That(CosmicStrings.Size(CosmicCatalog.Find("ObservableUniverse").DiameterMeters),Is.EqualTo("93 billion light-years"));
                 CosmicStrings.Language=CosmicLanguage.Japanese;
+                Assert.That(CosmicStrings.Size(8e-6),Is.EqualTo("8 μm"));
                 Assert.That(CosmicStrings.Ratio(jump),Is.EqualTo("前の1,579万倍"));
                 Assert.That(CosmicStrings.Size(CosmicCatalog.Find("MilkyWay").DiameterMeters),Is.EqualTo("10 万光年"));
                 Assert.That(CosmicStrings.Size(CosmicCatalog.Find("ObservableUniverse").DiameterMeters),Is.EqualTo("930 億光年"));

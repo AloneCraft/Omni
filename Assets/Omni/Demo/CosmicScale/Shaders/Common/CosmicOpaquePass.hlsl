@@ -6,6 +6,7 @@
 // 頂点関数は1引数、Attributes/Varyings は最初から UNITY_VERTEX_INPUT_INSTANCE_ID を持ちます（BRG の sidecar 生成の条件）。
 // COSMIC_SURFACE_FROM_NORMAL（CosmicPlanetPatch）: 分割した地面（PlanetSurface のパッチ）用。物体空間はパッチの中心からの差なので、
 // 天体の局所の方向は頂点の法線（標高 0 の球では方向そのもの）から求め、UV（CosmicScale の球と同じ規約）も画素ごとに求めます。
+// COSMIC_SURFACE_MESH_NORMAL（CosmicMicroLit）: 球ではない形（砂粒、集積回路のダイ）用。表面の法線は頂点の法線の補間（物体空間）です。
 #ifndef COSMIC_OPAQUE_PASS_INCLUDED
 #define COSMIC_OPAQUE_PASS_INCLUDED
 
@@ -24,7 +25,7 @@ struct CosmicVaryings
     float4 positionOS : TEXCOORD0;
     float2 uv         : TEXCOORD1;
     float3 normalWS   : TEXCOORD2;
-#if defined(COSMIC_SURFACE_FROM_NORMAL)
+#if defined(COSMIC_SURFACE_FROM_NORMAL) || defined(COSMIC_SURFACE_MESH_NORMAL)
     float3 normalOS   : TEXCOORD3;
 #endif
 };
@@ -52,7 +53,7 @@ CosmicVaryings CosmicOpaqueVertex(CosmicAttributes input)
     }
     output.positionOS = CosmicInvariantDepthPosition(positionOS);
     output.uv = input.uv;
-#if defined(COSMIC_SURFACE_FROM_NORMAL)
+#if defined(COSMIC_SURFACE_FROM_NORMAL) || defined(COSMIC_SURFACE_MESH_NORMAL)
     output.normalOS = input.normalOS;
 #endif
     return output;
@@ -85,12 +86,19 @@ void CosmicOpaqueFragment(CosmicVaryings input, out half4 outputColor : SV_Targe
     // パッチ: 天体の局所の方向は補間した頂点の法線から（物体空間の位置はパッチの中心からの差）。
     float3 direction = normalize(input.normalOS);
     s.unitPosition = direction;
+    s.normalOS = direction;
     s.normalWS = OmniRadialUsesLogicalTransform() ? OmniRadialObjectToLogicalNormal(direction) : TransformObjectToWorldNormal(direction);
     s.uv = CosmicSphereUvFromDirection(direction);
 #else
     s.unitPosition = objectPosition * 2.0;
+#if defined(COSMIC_SURFACE_MESH_NORMAL)
+    // 球ではない形: 頂点の法線の補間（面が平らな所は一定、角を丸めた所は滑らかにつながる）。
+    s.normalOS = normalize(input.normalOS);
+#else
     // 画素ごとに物理面の点から法線と視線を求め直します（巨大な球でも頂点補間の歪みを受けません）。
-    s.normalWS = OmniRadialUsesLogicalTransform() ? OmniRadialObjectToLogicalNormal(normalize(objectPosition)) : normalize(input.normalWS);
+    s.normalOS = normalize(objectPosition);
+#endif
+    s.normalWS = OmniRadialUsesLogicalTransform() ? OmniRadialObjectToLogicalNormal(s.normalOS) : normalize(input.normalWS);
     s.uv = input.uv;
 #endif
     s.viewWS = OmniRadialUsesLogicalTransform() ? OmniRadialReconstructLogicalViewDirection(input.positionOS) : GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(objectPosition));

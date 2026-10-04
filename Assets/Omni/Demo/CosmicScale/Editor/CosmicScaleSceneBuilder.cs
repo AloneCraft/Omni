@@ -17,7 +17,8 @@ namespace Omni.CosmicScale.Editor{
     /// <summary>
     /// Assets/Omni/Demo/CosmicScale/CosmicScale.unity を、役割 ID（CosmicScaleGeneratedRole）ごとの差分で生成・更新します（GUID を保持）。
     /// CosmicScaleAutomation の build コマンドから呼ばれます。MenuItem は追加しません。
-    /// 構成: LogicalWorld（原点 = 天の川銀河の中心）の直下に梯子の 34 段（単位直径の球 + 種類ごとのシェーダー。恒星には同じ位置・向きのコロナの殻、薄い円盤型のブラックホールには降着円盤の粒子）と Main Camera。
+    /// 構成: LogicalWorld（原点 = 天の川銀河の中心）の直下に梯子の各段（単位直径の球 + 種類ごとのシェーダー。ダイは薄い四角形、砂粒は多面体のメッシュ。
+    /// 恒星には同じ位置・向きのコロナの殻、薄い円盤型のブラックホールには降着円盤の粒子）と Main Camera。
     /// ルートに CosmicScale Director、CosmicScale HUD、Post Process。URP のライトは使いません（惑星は演出用の主光源の global で照らす）。
     /// 地球と月の画像は既存の共有資産（EarthToMoon の地球画像、PlanetSurface の LROC 月画像）を参照し、取り込み設定には触れません。
     /// </summary>
@@ -31,6 +32,10 @@ namespace Omni.CosmicScale.Editor{
         public const string EarthCloudsPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthClouds8k.png";
         public const string MoonTexturePath="Assets/Omni/Demo/PlanetSurface/Textures/LrocGlobal4k.png";
         public const string SphereMeshPath=Folder+"/Meshes/CosmicSphere.asset";
+        public const string SlabMeshPath=Folder+"/Meshes/CosmicSlab.asset",GrainMeshPath=Folder+"/Meshes/CosmicGrain.asset";
+        /// <summary>ダイの厚み（幅に対する比）と、砂粒の形のシード。</summary>
+        public const float SlabThickness=0.4f;
+        public const int GrainSeed=3;
         public const string PanelPath=Folder+"/UI/CosmicScalePanel.asset";
         public const string PostProcessPath=Folder+"/Configuration/PostProcess.asset";
         public const string SkyMaterialPath=Folder+"/Materials/CosmicSky.mat";
@@ -50,7 +55,7 @@ namespace Omni.CosmicScale.Editor{
 
         public static string ShaderPath(CosmicShaderKind kind)=>ShaderFolder+"/"+kind switch{
             CosmicShaderKind.Planet=>"CosmicPlanetLit",CosmicShaderKind.GasGiant=>"CosmicGasGiant",CosmicShaderKind.Star=>"CosmicStarSurface",
-            CosmicShaderKind.BlackHole=>"CosmicBlackHole",_=>"CosmicVolume",
+            CosmicShaderKind.BlackHole=>"CosmicBlackHole",CosmicShaderKind.Micro=>"CosmicMicroLit",_=>"CosmicVolume",
         }+".shader";
         public const string CoronaShaderPath=ShaderFolder+"/CosmicStarCorona.shader";
         /// <summary>分割した地面（PlanetSurfaceLod のパッチ）を描くシェーダーと、その材質の名前の接尾辞（例: MoonSurface.mat）。</summary>
@@ -89,6 +94,8 @@ namespace Omni.CosmicScale.Editor{
         private static string Populate(Scene scene){
             s_Touched.Clear();
             Mesh sphere=SaveAsset(CosmicScaleMeshBuilder.CreateSphere(SphereLongitudeSegments,SphereLatitudeSegments,"CosmicSphere"),SphereMeshPath);
+            Mesh slab=SaveAsset(CosmicScaleMeshBuilder.CreateSlab(SlabThickness,"CosmicSlab"),SlabMeshPath);
+            Mesh grain=SaveAsset(CosmicScaleMeshBuilder.CreateGrain(GrainSeed,160,80,"CosmicGrain"),GrainMeshPath);
             GameObject worldObject=RootObject(scene,"LogicalWorld");
             if(worldObject.GetComponent<L.Transform>()==null){worldObject.AddComponent<L.Transform>();}
             Transform world=worldObject.transform;
@@ -105,7 +112,7 @@ namespace Omni.CosmicScale.Editor{
                     :entry.ShaderKind()==CosmicShaderKind.Volume?entry.DiameterMeters*entry.Extent:entry.DiameterMeters;
                 L.Scalar scale=CosmicMath.Number(scaleMeters);
                 pose.LocalScale=new L.Vector3(scale,scale,scale);pose.SyncUnityTransform();
-                Renderer(pose.gameObject,sphere,BodyMaterial(i,entry,look));
+                Renderer(pose.gameObject,look.Mesh==CosmicMeshKind.Slab?slab:look.Mesh==CosmicMeshKind.Grain?grain:sphere,BodyMaterial(i,entry,look));
                 if(look.SplitSurface){
                     // 分割した地面（PlanetSurfaceLod）: 天体と同じ位置・向きの倍率 1 の Logical Transform。Play 中はパッチで描き、球は隠します。
                     L.Transform surfacePose=Root(world,entry.Id+" Surface",placement.Center,CosmicMath.Rotation(placement.Rotation));
@@ -137,7 +144,7 @@ namespace Omni.CosmicScale.Editor{
                 surface.Configure(entry.Id,entry.RadiusMeters,material,cameraPose,new[]{legacy});
                 EditorUtility.SetDirty(surface);
             }
-            // 保存する初期姿勢は再生位置 0（月）。
+            // 保存する初期姿勢は再生位置 0（先頭の段）。
             var state=new CosmicShotState(CosmicCatalog.Count);
             CosmicShot.Evaluate(layout,0,state);
             cameraPose.LocalPosition=state.CameraPosition;cameraPose.LocalRotation=CosmicMath.Rotation(state.CameraRotation);cameraPose.SyncUnityTransform();

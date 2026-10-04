@@ -2,8 +2,11 @@ using System;
 using UnityEngine;
 
 namespace Omni.CosmicScale.Editor{
-    /// <summary>描画方式（シェーダー）。</summary>
-    public enum CosmicShaderKind{Planet,GasGiant,Star,BlackHole,Volume}
+    /// <summary>描画方式（シェーダー）。Micro は小さい物（集積回路のダイ、砂粒、ゴルフボール）の CosmicMicroLit。</summary>
+    public enum CosmicShaderKind{Planet,GasGiant,Star,BlackHole,Volume,Micro}
+
+    /// <summary>物体のメッシュ。Sphere は単位直径の球（全天体で共通）、Slab は薄い四角形のダイ、Grain は角を丸めた多面体の砂粒。</summary>
+    public enum CosmicMeshKind{Sphere,Slab,Grain}
 
     /// <summary>1段分の見た目の設定（材質の定数）。物理データ（寸法・位置）は CosmicCatalog、見た目はここ、と分けます。</summary>
     public sealed class CosmicLook{
@@ -30,6 +33,8 @@ namespace Omni.CosmicScale.Editor{
         public bool UsesEarthMaps,UsesMoonMap;
         /// <summary>Play 中は分割した地面（PlanetSurfaceLod、CosmicPlanetSurface）で描く（近くで float の桁が落ちないように。冒頭の月）。</summary>
         public bool SplitSurface;
+        /// <summary>この段を描くメッシュ。</summary>
+        public CosmicMeshKind Mesh;
     }
 
     /// <summary>
@@ -44,7 +49,12 @@ namespace Omni.CosmicScale.Editor{
         public const float BlackHoleExactLensRadius=6;
         public static CosmicLook For(CosmicEntry entry){
             switch(entry.Id){
-                // 冒頭のサッカーボール（CosmicPlanetLit の種類 2、計算の模様）。P0 = 回転の角速度（rad/s、比が無理数に近い3つ）と半径（m）、
+                // 小さい物（CosmicMicroLit。Kind 0 = ゴルフボール、1 = 砂粒、2 = 集積回路のダイ）。
+                // ゴルフボールの P0 = 模様の回転の角速度（rad/s）。ダイの P1.x = 環境の拡散の下地（配線の薄膜の色を主光源の影でも見せる）。
+                case "IcDie":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=2,Seed=7,Mesh=CosmicMeshKind.Slab,P1=new Vector4(0.7f,0,0,0)};
+                case "SandGrain":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=1,Seed=3,Mesh=CosmicMeshKind.Grain};
+                case "GolfBall":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=0,Seed=1,P0=new Vector4(0.21f,0.32f,0.15f,0)};
+                // サッカーボール（CosmicPlanetLit の種類 2、計算の模様）。P0 = 回転の角速度（rad/s、比が無理数に近い3つ）と半径（m）、
                 // P1 = 月の向き（並びの +X）と月の面の明るさ（月面の表示上のアルベド 0.3 × 月面の拡散の係数 1.35）。
                 case "SoccerBall":return new CosmicLook{Shader=CosmicShaderKind.Planet,Kind=2,Seed=5,P0=new Vector4(0.41f,0.67f,0.29f,(float)entry.RadiusMeters),P1=new Vector4(1,0,0,0.4f)};
                 case "Moon":return new CosmicLook{Shader=CosmicShaderKind.Planet,Kind=0,P0=new Vector4(0,0,0,0),UsesMoonMap=true,SplitSurface=true};
