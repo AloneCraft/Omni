@@ -50,6 +50,7 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 - 一般の注入（Vertex の Position）は、物理照明の約束を確かめた URP の Lit／Unlit の SubTarget だけを通します。それ以外は理由付きで止めます（`OmniShaderGraphInjector.TryValidateGeneralSubTargets`）。
   - 止めるもの: Canvas・UI、2D の Sprite、Six-way、Terrain Lit、URP 以外の Target だけの Graph。
   - 専用の経路: Fullscreen と Decal。
+  - Fullscreen: 頂点は変換しません。Scene Depth ノード（と Custom Function の `SampleSceneDepth`）は、写像後の深度を物理の深度へ戻して返します。Depth Write を有効にした Graph は、深度のブロック（Eye／Linear01／Raw）の手前に `RadialFullscreenDepth` を挟み、Graph が書く物理の深度を写像後の深度へ直します。写像は視線の向きを保つので、画面の位置はそのままです。「当たらない」画素の印（Eye の 1e20 m 以上、Linear01 の 1 以上、Raw の far）はそのまま書きます。見本は `Assets/Omni/Verification/Functions/Shaders/GraphSamples/DepthMarch.unity`（`Documentation/ShaderGraphSamples.md`）。
 - Shader Graph 10 より前の形式（Master Node の形式）の Graph は、Shader Graph の取り込みと同じ方法で今の形式へ上げてから注入します（`OmniShaderGraphLegacyUpgrader`）。
 - URP 同梱の全シェーダーが「カタログ・一般の Graph・Fullscreen・対象外（2D）・変換しない・Runtime 未対応（Terrain の detail・草）」のどれかに分類されていることは、`UrpShaderCoverageTests` が確かめます。URP を更新してシェーダーが増えたら、ここで失敗します。
 

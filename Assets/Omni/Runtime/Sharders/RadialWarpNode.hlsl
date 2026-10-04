@@ -231,6 +231,76 @@ float OmniRadialGraphPhysicalSceneDepth(float2 uv)
 #define SampleSceneDepth(uv) OmniRadialGraphPhysicalSceneDepth(uv)
 #endif
 
+// Fullscreen Graph の Depth Write（Eye／Linear01／Raw）が書く深度を、深度バッファと同じ写像後の深度へ直します
+// （OmniShaderGraphInjector が深度のブロックの手前に挟みます）。Graph は物理の位置で光線追跡などを行い、物理の深度を
+// 出しますが、Radial の深度バッファには写像後の深度が入っているので、そのまま書くと普通のメッシュと前後が合いません。
+// 写像は視線の向きを保つ（Eye中心）ので、同じ画素の視線の上で、物理の点を写像した点の深度へ置き換えます
+// （上の OmniRadialGraphPhysicalSceneDepth の逆）。Mode: 0 = Eye、1 = Linear01、2 = Raw（FullscreenDepthWriteMode の順）。
+#if defined(OMNI_RADIAL_FULLSCREEN)
+float3 OmniRadialGraphMappedCameraRelative(float3 physicalCameraRelative)
+{
+    float4 state = OmniRadialCameraStateValue();
+    float4 curve = OmniRadialCameraCurveValue();
+    float4 eye = OmniRadialCameraEyeRelativeValue();
+    RadialMapSample eyeSample;
+    if (state.z > 0.5f)
+        eyeSample = RadialSampleRelativeExponent(float3(0, 0, 0), 0, 1, 2, 10, 0);
+    else if (state.z < -0.5f)
+        eyeSample = RadialSampleRelativeExponent(eye.xyz, eye.w, 1, OMNI_RADIAL_MODE_IDENTITY, 10, 0);
+    else
+        eyeSample = RadialSampleRelativeExponent(eye.xyz, eye.w, curve.x, curve.y, curve.z, curve.w);
+
+    float3 mantissa = physicalCameraRelative;
+    float exponent = 0.0f;
+    // 表示Eyeの写像はP-Eを直接写すので、Eyeを足す必要はありません（物理への戻しと同じ規則）。
+    if (state.z <= 0.5f)
+        RadialAddExponentVectors(physicalCameraRelative, 0.0f, eye.xyz, eye.w, mantissa, exponent);
+    RadialMapSample sample = RadialSampleRelativeExponent(mantissa, exponent, curve.x, curve.y, curve.z, curve.w);
+    return sample.mappedRelative - eyeSample.mappedRelative;
+}
+#endif
+
+void RadialFullscreenDepth_float(float4 ScreenPosition, float Depth, float Mode, out float Out)
+{
+    Out = Depth;
+#if defined(OMNI_RADIAL_FULLSCREEN)
+    if (OmniRadialCameraStateValue().x <= 0.5f || unity_OrthoParams.w > 0.5f)
+        return;
+    // 当たらない画素の「遠方」の印はそのまま書きます: Eye は 1e20 m 以上（無限大を含む。深度へ直すと far の外になり far に丸められる）、
+    // Linear01 は 1 以上、Raw は far の値そのもの。Eye の far（Camera の far と同じ値）は、写像後の far と区別できないので印にしません。
+#if UNITY_REVERSED_Z
+    bool rawFar = Depth <= UNITY_RAW_FAR_CLIP_VALUE;
+#else
+    bool rawFar = Depth >= UNITY_RAW_FAR_CLIP_VALUE;
+#endif
+    if (Mode < 0.5f ? !(Depth < 1.0e20f) : Mode < 1.5f ? Depth >= 1.0f : rawFar)
+        return;
+    float physicalEyeDepth = Mode < 0.5f ? Depth
+        : Mode < 1.5f ? Depth * _ProjectionParams.z
+        : LinearEyeDepth(Depth, _ZBufferParams);
+    // この画素の視線の、カメラ空間の向き（far の面の点）。
+    float4 farViewH = mul(UNITY_MATRIX_I_P, ComputeClipSpacePosition(ScreenPosition.xy, UNITY_RAW_FAR_CLIP_VALUE));
+    float3 farView = farViewH.xyz / farViewH.w;
+    float3 physicalView = farView * (max(physicalEyeDepth, 1.0e-4f) / max(-farView.z, 1.0e-6f));
+    float3 physicalCameraRelative =
+        OmniRadialCameraViewRow0Value().xyz * physicalView.x +
+        OmniRadialCameraViewRow1Value().xyz * physicalView.y +
+        OmniRadialCameraViewRow2Value().xyz * physicalView.z;
+    float3 mappedCameraRelative = OmniRadialGraphMappedCameraRelative(physicalCameraRelative);
+    float mappedEyeDepth = max(-dot(OmniRadialCameraViewRow2Value().xyz, mappedCameraRelative), 1.0e-4f);
+    Out = Mode < 0.5f ? mappedEyeDepth
+        : Mode < 1.5f ? mappedEyeDepth / _ProjectionParams.z
+        : (rcp(mappedEyeDepth) - _ZBufferParams.w) / _ZBufferParams.z;
+#endif
+}
+
+void RadialFullscreenDepth_half(half4 ScreenPosition, half Depth, half Mode, out half Out)
+{
+    float result;
+    RadialFullscreenDepth_float(ScreenPosition, Depth, Mode, result);
+    Out = result;
+}
+
 // ShaderGraphのCustomInterpolatorノードから呼び出されます。Emissionを恒等通過
 // させながら、PBR初期化より前にfragment invocation固有のLogical視線を保存します。
 // static値は頂点間・pixel間で共有されず、同一fragment invocationだけで有効です。

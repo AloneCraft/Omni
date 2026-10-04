@@ -10,6 +10,7 @@
         "Unity.Cinemachine",
         "Omni.Editor",
         "Omni.Converter",
+        "OmniVerification.Runtime",
         "UnityEditor.TestRunner",
         "UnityEngine.TestRunner",
         "Unity.RenderPipelines.Core.Runtime",

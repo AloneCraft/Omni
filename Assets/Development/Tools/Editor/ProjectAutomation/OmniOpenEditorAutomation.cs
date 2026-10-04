@@ -1141,6 +1141,14 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "capture-shader-graph-samples")
+            {
+                string summary = null;
+                StartEditorCoroutine(id, Omni.Verification.Editor.GraphSampleCapture.CaptureAllRoutine(text => summary = text),
+                    () => summary ?? "Shader Graph sample capture finished without a summary.");
+                return;
+            }
+
             if (command == "run-celestial-core-tests")
             {
                 StartTests(
@@ -2224,6 +2232,12 @@ public static class OmniOpenEditorAutomation
                     Omni.Verification.Editor.VfxModuleVerificationSceneBuilder.Build(),
                 "build-shader-graph-module-verification" =>
                     Omni.Verification.Editor.ShaderGraphModuleVerification.Build(),
+                "author-shader-graph-samples" =>
+                    Omni.Verification.Editor.GraphSampleAuthoring.AuthorAll(),
+                "build-shader-graph-sample-scenes" =>
+                    Omni.CosmicScale.Editor.GraphSampleSceneBuilder.Build(),
+                "build-shader-graph-samples-document" =>
+                    Omni.Verification.Editor.GraphSampleDocument.Build(),
 
                 "accretion-disk-state" => ReportAccretionDiskState(),
                 "verification-radial-on" => SetVerificationSceneRadial(true),

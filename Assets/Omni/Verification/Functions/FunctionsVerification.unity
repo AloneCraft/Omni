@@ -177,6 +177,16 @@ MonoBehaviour:
     m_ScenePath: Assets/Omni/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity
   - m_Group: Shaders
     m_ScenePath: Assets/Omni/Verification/Functions/Shaders/EarthToMoonStandardComparison.unity
+  - m_Group: Shaders/GraphSamples
+    m_ScenePath: Assets/Omni/Verification/Functions/Shaders/GraphSamples/BlackHole.unity
+  - m_Group: Shaders/GraphSamples
+    m_ScenePath: Assets/Omni/Verification/Functions/Shaders/GraphSamples/DepthMarch.unity
+  - m_Group: Shaders/GraphSamples
+    m_ScenePath: Assets/Omni/Verification/Functions/Shaders/GraphSamples/Nebula.unity
+  - m_Group: Shaders/GraphSamples
+    m_ScenePath: Assets/Omni/Verification/Functions/Shaders/GraphSamples/Planet.unity
+  - m_Group: Shaders/GraphSamples
+    m_ScenePath: Assets/Omni/Verification/Functions/Shaders/GraphSamples/Star.unity
   - m_Group: Shaders/Graphs
     m_ScenePath: Assets/Omni/Verification/Functions/Shaders/Graphs/AutodeskInteractive.unity
   - m_Group: Shaders/Graphs

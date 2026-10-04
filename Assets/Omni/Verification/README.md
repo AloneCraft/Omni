@@ -50,6 +50,7 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 | `Functions/Lighting` | Reflection Probe、Realtime Shadow、Lightmapの確認 |
 | `Functions/Shaders/Modules` | 同梱カタログの手書きShader 17種を1 Shaderずつ分離した単体Sceneと、変換できないShaderの負例（カタログのDecal Graphは`Functions/Decal.unity`で確認） |
 | `Functions/Shaders/Graphs` | URP同梱のShader Graph（AutodeskInteractive 3種、SpeedTree8_PBRLit、SpeedTree9_URP）を一般の注入器でRadial化したものを1つずつ確認。Radial版は利用者の環境で生成する（Sceneは元のMaterialだけを保存）。近い群（写像が恒等）で標準とRadialが一致することを「撮影して採点」（結果は `Logs/OmniShaderGraphModules`）で確かめる |
+| `Functions/Shaders/GraphSamples` | 自分の効果をShader Graphで作るときの見本（ブラックホールの重力レンズ、環状星雲、恒星の表面、月、全画面で深度を書く光線追跡）。物体の見本は「Shader Graph（URP）／Radial恒等／Radial対数／手書き（CosmicScale）」の4列で、Graph版の深度の制限を画面と文書（`Documentation/ShaderGraphSamples.html`、操作の「文書を開く」）に示す。Radialの列は開いたときに利用者の環境で生成する（Sceneは元のMaterialだけを保存）。「撮影」でRadialと標準を撮る（結果は `Logs/OmniShaderGraphSamples`）。手書きの列はCosmicScaleのデモの資産を使う |
 | `Functions/Shaders/EarthToMoonStandardComparison.unity` | EarthToMoon用材質の標準Renderer比較 |
 | `Functions/PlanetSurface/MoonSurfaceVerification.unity` | 月面ShaderとLODの単独確認 |
 | `Functions/Vfx/FarLogicalAccretionDisk.unity` | 原点から遠い（1e20 m）Logical位置のVFX（粒子の降着円盤）の位置・深度・レンズの像。Radialを切ると描かれない（Fail Closed）。VFX Graphが必要 |

@@ -22,6 +22,14 @@ namespace Omni.Converter
         private const string PRESERVE_EMISSION_FUNCTION_NAME = "RadialPreserveEmission";
         private const string PRESERVE_DECAL_ALPHA_FUNCTION_NAME = "RadialPreserveDecalAlpha";
         private const string PRESERVE_FULLSCREEN_COLOR_FUNCTION_NAME = "RadialPreserveFullscreenColor";
+        private const string FULLSCREEN_DEPTH_FUNCTION_NAME = "RadialFullscreenDepth";
+        /// <summary>Fullscreen の Depth Write Mode（FullscreenDepthWriteMode の順）ごとの深度のブロック。</summary>
+        private static readonly string[] FULLSCREEN_DEPTH_BLOCKS =
+        {
+            "SurfaceDescription.FullscreenEyeDepth",
+            "SurfaceDescription.FullscreenLinear01Depth",
+            "SurfaceDescription.FullscreenRawDepth",
+        };
         private const string LOGICAL_VIEW_BLOCK_NAME = "OmniLogicalViewDirection";
 
         private sealed class PropertyDefinition
@@ -476,6 +484,8 @@ namespace Omni.Converter
         /// RadialWarpNode.hlslを展開させる恒等のBaseColorノードだけを足します（Fullscreen Graphは
         /// 必ずBaseColorを持ちます。Alphaを持たないGraphがあるため、Alphaではなく色を使います）。
         /// 展開されたScene Depth置換が、深度バッファの写像後の深度を物理の深度へ戻します（霧・深度表示など）。
+        /// Depth Write を有効にした Graph では、深度のブロック（Eye／Linear01／Raw）の手前に変換のノードを挟み、
+        /// Graph が書く物理の深度を、深度バッファと同じ写像後の深度へ直します（写像は視線の向きを保つので、画面の位置はそのまま）。
         /// </summary>
         private static byte[] InjectRadialFullscreen(
             string shaderGraphPath,
@@ -495,12 +505,23 @@ namespace Omni.Converter
 
             bool hasProperties = declaredProperties == CURRENT_PROPERTIES.Length;
             bool hasFunction = false;
+            bool hasDepthFunction = false;
             string colorBlockId = FindBlockNodeId(objects, "SurfaceDescription.BaseColor");
             foreach (JsonObject item in objects)
             {
                 if (HasFieldValue(item.json, "m_Type", "UnityEditor.ShaderGraph.CustomFunctionNode") &&
                     HasFieldValue(item.json, "m_FunctionName", PRESERVE_FULLSCREEN_COLOR_FUNCTION_NAME))
                     hasFunction = true;
+                if (HasFieldValue(item.json, "m_Type", "UnityEditor.ShaderGraph.CustomFunctionNode") &&
+                    HasFieldValue(item.json, "m_FunctionName", FULLSCREEN_DEPTH_FUNCTION_NAME))
+                    hasDepthFunction = true;
+            }
+            int depthMode = FindFullscreenDepthWriteMode(objects);
+            string depthBlockId = depthMode >= 0 ? FindBlockNodeId(objects, FULLSCREEN_DEPTH_BLOCKS[depthMode]) : null;
+            if (depthMode >= 0 && string.IsNullOrEmpty(depthBlockId))
+            {
+                throw new InvalidDataException(
+                    $"Fullscreen ShaderGraph writes depth but has no {FULLSCREEN_DEPTH_BLOCKS[depthMode]} block: {shaderGraphPath}");
             }
 
             if (string.IsNullOrEmpty(colorBlockId))
@@ -509,7 +530,7 @@ namespace Omni.Converter
                     $"Fullscreen ShaderGraph has no SurfaceDescription.BaseColor block: {shaderGraphPath}");
             }
 
-            if (hasFunction && hasProperties)
+            if (hasFunction && hasProperties && (depthMode < 0 || hasDepthFunction))
             {
                 Debug.Log($"[ShaderGraphInjector] Fullscreen Graph現行schema: {shaderGraphPath}");
                 return sourceBytes;
@@ -551,6 +572,49 @@ namespace Omni.Converter
                 rootJson = InjectEdges(rootJson, edges.ToString());
             }
 
+            if (depthMode >= 0 && !hasDepthFunction)
+            {
+                int depthSlotNumber = FindFirstSlotNumber(objects, depthBlockId);
+                int depthSourceCount = CountInputEdges(rootJson, depthBlockId, depthSlotNumber);
+                if (depthSourceCount > 1)
+                {
+                    throw new InvalidDataException(
+                        $"Fullscreen ShaderGraph depth block has multiple input edges: {shaderGraphPath}");
+                }
+                string depthSourceNode = null;
+                int depthSourceSlot = 0;
+                bool hasDepthSource = depthSourceCount == 1 && TryGetInputSource(
+                    rootJson, depthBlockId, depthSlotNumber, out depthSourceNode, out depthSourceSlot);
+                // 入力の線が無いブロック（定数の深度）は、その値を変換のノードの既定値にします。
+                float constantDepth = hasDepthSource ? 0.0f : ReadBlockSlotFloat(objects, depthBlockId);
+                if (depthSourceCount == 1)
+                    rootJson = RemoveInputEdges(rootJson, depthBlockId, depthSlotNumber);
+                string screenNode = stableIds.For("fullscreen-depth-screen-node");
+                string screenSlot = stableIds.For("fullscreen-depth-screen-slot");
+                string depthNode = stableIds.For("fullscreen-depth-function-node");
+                string screenInput = stableIds.For("fullscreen-depth-screen-input");
+                string depthInput = stableIds.For("fullscreen-depth-input");
+                string modeInput = stableIds.For("fullscreen-depth-mode-input");
+                string depthOutput = stableIds.For("fullscreen-depth-output");
+                newObjects.Add(BuildVector4OutputSlot(screenSlot));
+                newObjects.Add(BuildScreenPositionNode(screenNode, screenSlot));
+                newObjects.Add(BuildVector4InputSlot(screenInput, 0, "ScreenPosition"));
+                newObjects.Add(BuildFloatInputSlot(depthInput, 1, "Depth", constantDepth, stageCapability: 3));
+                newObjects.Add(BuildFloatInputSlot(modeInput, 2, "Mode", depthMode, stageCapability: 3));
+                newObjects.Add(BuildVector1OutputSlot(depthOutput, 3, "Out", stageCapability: 3));
+                newObjects.Add(BuildCFNNode(
+                    depthNode,
+                    FULLSCREEN_DEPTH_FUNCTION_NAME,
+                    new[] { screenInput, depthInput, modeInput, depthOutput }));
+                rootJson = InjectIdRefs(rootJson, "\"m_Nodes\"", new[] { screenNode, depthNode });
+                var depthEdges = new StringBuilder();
+                AddEdge(depthEdges, screenNode, 0, depthNode, 0);
+                if (hasDepthSource)
+                    AddEdge(depthEdges, depthSourceNode, depthSourceSlot, depthNode, 1);
+                AddEdge(depthEdges, depthNode, 3, depthBlockId, depthSlotNumber);
+                rootJson = InjectEdges(rootJson, depthEdges.ToString());
+            }
+
             if (!hasProperties)
             {
                 string[] propertyIds = new Ids(stableIds).propertyIds;
@@ -568,6 +632,53 @@ namespace Omni.Converter
             byte[] result = BuildGraphBytes(rootJson, objects, newObjects);
             Debug.Log($"[ShaderGraphInjector] Fullscreen深度復元注入完了: {shaderGraphPath}");
             return result;
+        }
+
+        /// <summary>
+        /// Fullscreen の Graph が Depth Write を有効にしていれば、その Depth Write Mode（0 = Eye、1 = Linear01、2 = Raw）を返します。
+        /// 書かなければ −1。
+        /// </summary>
+        private static int FindFullscreenDepthWriteMode(List<JsonObject> objects)
+        {
+            foreach (JsonObject item in objects)
+            {
+                if (!HasFieldValue(item.json, "m_Type", "UnityEditor.Rendering.Universal.ShaderGraph.UniversalFullscreenSubTarget") &&
+                    !HasFieldValue(item.json, "m_Type", "UnityEditor.Rendering.Fullscreen.ShaderGraph.FullscreenData"))
+                    continue;
+                Match write = Regex.Match(item.json, "\"m_DepthWrite\"\\s*:\\s*(true|false)");
+                if (!write.Success)
+                    continue;
+                if (write.Groups[1].Value != "true")
+                    return -1;
+                Match mode = Regex.Match(item.json, "\"m_depthWriteMode\"\\s*:\\s*(\\d+)");
+                int value = mode.Success ? int.Parse(mode.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
+                if (value < 0 || value >= FULLSCREEN_DEPTH_BLOCKS.Length)
+                    throw new InvalidDataException("Unknown Fullscreen depth write mode: " + value);
+                return value;
+            }
+            return -1;
+        }
+
+        private static float ReadBlockSlotFloat(List<JsonObject> objects, string blockId)
+        {
+            foreach (JsonObject item in objects)
+            {
+                if (ReadStringField(item.json, "m_ObjectId") != blockId)
+                    continue;
+                Match slot = Regex.Match(item.json, "\"m_Slots\"\\s*:\\s*\\[\\s*\\{\\s*\"m_Id\"\\s*:\\s*\"([0-9a-f]+)\"");
+                if (!slot.Success)
+                    return 0.0f;
+                foreach (JsonObject candidate in objects)
+                {
+                    if (ReadStringField(candidate.json, "m_ObjectId") != slot.Groups[1].Value)
+                        continue;
+                    Match value = Regex.Match(candidate.json, "\"m_Value\"\\s*:\\s*(-?[0-9.eE+-]+)");
+                    return value.Success
+                        ? float.Parse(value.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)
+                        : 0.0f;
+                }
+            }
+            return 0.0f;
         }
 
         private static int CountRadialPropertyDeclarations(List<JsonObject> objects)
@@ -1130,6 +1241,16 @@ namespace Omni.Converter
             string value = defaultValue.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
             return $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.Vector1MaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":{slotId},\"m_DisplayName\":\"{name}\",\"m_SlotType\":0,\"m_Hidden\":false,\"m_HideConnector\":false,\"m_ShaderOutputName\":\"{name}\",\"m_StageCapability\":{stageCapability},\"m_CustomBinding\":\"\",\"m_Value\":{value},\"m_DefaultValue\":{value},\"m_Labels\":[],\"m_LiteralMode\":false}}";
         }
+
+        private static string BuildVector4OutputSlot(string id)
+            => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.Vector4MaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":0,\"m_DisplayName\":\"Out\",\"m_SlotType\":1,\"m_Hidden\":false,\"m_ShaderOutputName\":\"Out\",\"m_StageCapability\":3,\"m_Value\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0,\"w\":0.0}},\"m_DefaultValue\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0,\"w\":0.0}},\"m_Labels\":[]}}";
+
+        private static string BuildVector4InputSlot(string id, int slotId, string name)
+            => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.Vector4MaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":{slotId},\"m_DisplayName\":\"{name}\",\"m_SlotType\":0,\"m_Hidden\":false,\"m_ShaderOutputName\":\"{name}\",\"m_StageCapability\":3,\"m_Value\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0,\"w\":0.0}},\"m_DefaultValue\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0,\"w\":0.0}},\"m_Labels\":[]}}";
+
+        // Screen Position（Default: 画面の UV を xy に持つ）。
+        private static string BuildScreenPositionNode(string nodeId, string slotId)
+            => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.ScreenPositionNode\",\"m_ObjectId\":\"{nodeId}\",\"m_Group\":{{\"m_Id\":\"\"}},\"m_Name\":\"Screen Position\",\"m_DrawState\":{{\"m_Expanded\":true,\"m_Position\":{{\"serializedVersion\":\"2\",\"x\":-700.0,\"y\":200.0,\"width\":145.0,\"height\":129.0}}}},\"m_Slots\":[{{\"m_Id\":\"{slotId}\"}}],\"synonyms\":[],\"m_Precision\":0,\"m_PreviewExpanded\":false,\"m_DismissedVersion\":0,\"m_PreviewMode\":0,\"m_CustomColors\":{{\"m_SerializableColors\":[]}},\"m_ScreenSpaceType\":0}}";
 
         private static string BuildPositionOutputSlot(string id)
             => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.PositionMaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":0,\"m_DisplayName\":\"Position\",\"m_SlotType\":1,\"m_Hidden\":false,\"m_HideConnector\":false,\"m_ShaderOutputName\":\"Position\",\"m_StageCapability\":2,\"m_Value\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_DefaultValue\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_Labels\":[],\"m_Space\":0}}";
