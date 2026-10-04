@@ -386,7 +386,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 深度の食い違いという以前の仮説は、出力深度を最前面に固定しても直らないため、それだけでは説明できない。
 - 再現・切り分けの手順: `open-scene-single:Assets/Omni/Verification/Functions/Shaders/Modules/13_TerrainLit.unity`、`switch-rendering-radial`、`diagnose-module:floor-size:<幅>x<高さ>`（各列のTerrain面の画素数。画像は `TestResults/ModuleDiagnostics/`）。実画面の撮影の前には `repaint-all-views`（Game Viewは変更後に自動では描き直されない）。
 - 次（必要になったら）: GPUキャプチャ（Frame Debugger等）で、恒等TerrainのForwardLitの描画が発行されているか、発行されてもどのテストで落ちるかを見る。
-- 決めたいこと（ユーザー判断）: 比較Sceneの列の意味。Radial有効ではURP列がRadialになるため、URPとの比較は別のCamera（Radial無効）で撮る、またはURP列を切替の対象から外す、のどちらにするか。
+- 決定（ユーザー判断、2026-10-04）: 比較 Scene では全体切替を使わない。押されたら理由を出して止める。URP の列は常に URP 原本で描き、Radial の列だけを比較スコープで一時的に差し替える（[Plans/ShaderConversionGuarantee.md](Plans/ShaderConversionGuarantee.md)、未実装）。
 - Guardrail: 床を隠して合格にしない。恒等のTerrainを床から離して隠さない。
 
 ### SHADER-DEMO-001: デモのForward+専用ビルド（OmniForwardPlusOnlyBuildScope）はコンパイル数を変えない
@@ -400,7 +400,16 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - Fact（2026-09-30、censusのビルドのEditor.logの`Processed in`の合計）: 回帰Playerでは179秒のうち142秒、EarthToMoonでは133秒のうち64秒が、開発用ビルドの間引きで最後に全部外すShader（TMP_SDF-URP Lit、URPとRadialのComplex Lit／Simple Lit、URP Lit／Terrain Litなど）の組合せの用意とstripに使われている。間引きはstripの段で外すので、この時間は縮まない。
 - Fact: これらは`Assets/Omni/Radial/Resources/OmniShaderCatalog.asset`（目録。コメントでは「Player収録の正本」）とTextMeshProのResourcesから、Playerに必ず入る。
 - Fact: censusのビルド（Shaderのコンパイルなし）の工程別時間は、EarthToMoonで174秒のうち「Writing asset files」が158秒（`resources.assets` 85秒、Sceneの`sharedassets0` 71秒）、Player向けのスクリプトのコンパイルは1.8秒（`report-last-build-steps`）。ビルドの前に、ステージした資産の取り込み（Asset Pipeline Refresh）が毎回25〜32秒ある。
-- 次（要相談）: 開発用ビルドの間だけ、目録などResources経由の未使用Shaderを収録しない方法。目録を収録の正本とする設計に関わる。
+- 次: 目録経由の分は、目録の Resources での同梱をやめる計画（[Plans/ShaderConversionGuarantee.md](Plans/ShaderConversionGuarantee.md)、2026-10-04 決定、未実装）で解消する見込み。TextMeshPro の Resources 経由の分は残る。
+
+### SHADER-CONVERT-001: 同梱カタログを変換方式と変換保証表へ移す（計画、2026-10-04）
+
+- 決定と設計: [Plans/ShaderConversionGuarantee.md](Plans/ShaderConversionGuarantee.md)。未実装。
+- 移行の前に直す不整合（Fact、2026-10-04）:
+  - 標準 URP の Module 22 Scene は、2026-09-29 の決定（保存は元の Material だけ）に反して、`_Omni.mat`（カタログの fork）を保存している。例: `03_Lit.unity`。
+  - `TerminalShadowIsolationRadialMaterials` が Radial 版を用意すると、元の Terminal の Material が URP の既定値プロパティ付きで保存し直される。実行後に毎回 `git checkout -- Assets/Scenes/Terminal` が必要。
+  - 追跡済みの資産に、カタログの Shader を参照するものが 159 件ある。
+- 最初の確認: 生成物の決定性。別の環境でも出力の指紋が一致するか。
 
 ### SHADER-BUDGET-001: デモの実Windows Playerビルドが variant 予算で止まる（解決済み、2026-09-30）
 
