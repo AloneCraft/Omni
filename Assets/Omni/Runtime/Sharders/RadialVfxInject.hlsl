@@ -294,23 +294,22 @@ float3 OmniVfxPositionToObject(float3 positionVFX)
 }
 
 // ラスタ専用: 写像後のカメラ相対の位置（写像の無いパスでは native world）。
+// 戻り値は1か所にまとめます（分岐の中の早い return は、FXC が「初期化されていない可能性」の警告を出すため）。
 float3 OmniVfxTransformPositionVFXToMappedCameraRelative(float3 positionVFX)
 {
     int anchorSlot = OmniVfxAnchorSlot();
+    float3 result = TransformPositionVFXToWorld(positionVFX);
     if (anchorSlot >= 0)
     {
-        return OmniVfxAnchoredToCameraRelative(anchorSlot, OmniVfxPositionToObject(positionVFX));
+        result = OmniVfxAnchoredToCameraRelative(anchorSlot, OmniVfxPositionToObject(positionVFX));
     }
-
-    float3 nativeWorld = TransformPositionVFXToWorld(positionVFX);
-    if (!OmniVfxUsesPresentationWarp())
+    else if (OmniVfxUsesPresentationWarp())
     {
-        return nativeWorld;
+        result = OmniRadialUsesPreciseLogicalTransform()
+            ? OmniRadialObjectToCameraRelative(OmniVfxPositionToObject(positionVFX))
+            : OmniVfxSharedWorldToCameraRelative(result);
     }
-
-    return OmniRadialUsesPreciseLogicalTransform()
-        ? OmniRadialObjectToCameraRelative(OmniVfxPositionToObject(positionVFX))
-        : OmniVfxSharedWorldToCameraRelative(nativeWorld);
+    return result;
 }
 
 // 印の付いた VFX の物理の「対象 − 視点」（写像しない）。表の (対象 − 写像の中心) から、
@@ -341,13 +340,14 @@ float3 OmniVfxAnchoredToPhysicalCameraRelative(int slot, float3 positionOS)
 float3 OmniVfxTransformPositionVFXToLightingWorld(float3 positionVFX)
 {
     int anchorSlot = OmniVfxAnchorSlot();
+    float3 result = TransformPositionVFXToWorld(positionVFX);
     if (anchorSlot >= 0)
     {
-        return OmniVfxAnchorDrawable(anchorSlot)
-            ? OmniVfxAnchoredToPhysicalCameraRelative(anchorSlot, OmniVfxPositionToObject(positionVFX)) + _WorldSpaceCameraPos.xyz
-            : OmniVfxAnchorHiddenCameraRelative() + _WorldSpaceCameraPos.xyz;
+        result = (OmniVfxAnchorDrawable(anchorSlot)
+            ? OmniVfxAnchoredToPhysicalCameraRelative(anchorSlot, OmniVfxPositionToObject(positionVFX))
+            : OmniVfxAnchorHiddenCameraRelative()) + _WorldSpaceCameraPos.xyz;
     }
-    return TransformPositionVFXToWorld(positionVFX);
+    return result;
 }
 
 float3 OmniVfxWorldToCameraRelative(float3 positionWS)
@@ -360,16 +360,13 @@ float3 OmniVfxWorldToCameraRelative(float3 positionWS)
 float4 OmniVfxTransformPositionVFXToClip(float3 positionVFX)
 {
     int anchorSlot = OmniVfxAnchorSlot();
-    if (anchorSlot >= 0)
+    bool mapped = anchorSlot >= 0 ? OmniVfxAnchorDrawable(anchorSlot) : OmniVfxUsesPresentationWarp();
+    float4 result = anchorSlot >= 0 ? OmniVfxAnchorHiddenClip() : TransformPositionVFXToClip(positionVFX);
+    if (mapped)
     {
-        return OmniVfxAnchorDrawable(anchorSlot)
-            ? OmniRadialCameraRelativeToHClip(OmniVfxTransformPositionVFXToMappedCameraRelative(positionVFX))
-            : OmniVfxAnchorHiddenClip();
+        result = OmniRadialCameraRelativeToHClip(OmniVfxTransformPositionVFXToMappedCameraRelative(positionVFX));
     }
-
-    return OmniVfxUsesPresentationWarp()
-        ? OmniRadialCameraRelativeToHClip(OmniVfxTransformPositionVFXToMappedCameraRelative(positionVFX))
-        : TransformPositionVFXToClip(positionVFX);
+    return result;
 }
 
 float4 OmniVfxTransformPositionWorldToClip(float3 positionWS)
