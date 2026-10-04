@@ -96,7 +96,17 @@ void CosmicOpaqueFragment(CosmicVaryings input, out half4 outputColor : SV_Targe
     s.viewWS = OmniRadialUsesLogicalTransform() ? OmniRadialReconstructLogicalViewDirection(input.positionOS) : GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(objectPosition));
     float3 dx = ddx(s.unitPosition), dy = ddy(s.unitPosition);
     s.footprint = max(sqrt(max(dot(dx, dx), dot(dy, dy))), 1e-7);
-    outputColor = half4(CosmicSurfaceColor(s), 1);
+    float3 color = CosmicSurfaceColor(s);
+    if (_CosmicDebugView > 0.5)
+    {
+        int mode = (int)(_CosmicDebugView + 0.5);
+        if (mode == 1) color = s.viewWS * 0.5 + 0.5;
+        else if (mode == 2) color = s.normalWS * 0.5 + 0.5;
+        else if (mode == 3) color = float3(frac(s.uv * 4096.0), 0);
+        else if (mode == 4) color = saturate(dot(s.normalWS, s.viewWS)).xxx;
+        else if (mode == 5) color = saturate(dot(s.normalWS, normalize(_CosmicKeyLight.xyz))).xxx;
+    }
+    outputColor = half4(color, 1);
 #elif defined(COSMIC_PASS_DEPTH_NORMALS)
     outputColor = half4(normalize(input.normalWS) * 0.5 + 0.5, 0);
 #else

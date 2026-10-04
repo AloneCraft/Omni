@@ -13,7 +13,7 @@ namespace Omni.CosmicScale{
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public sealed class CosmicScaleDirector:MonoBehaviour{
-        public const string StartArgument="cosmic-u=",AutoplayArgument="cosmic-autoplay=",WipeArgument="cosmic-wipe=";
+        public const string StartArgument="cosmic-u=",AutoplayArgument="cosmic-autoplay=",WipeArgument="cosmic-wipe=",DebugArgument="cosmic-debug=";
         /// <summary>自動再生の1段あたりの秒数。</summary>
         public const double SegmentSeconds=6.0;
         /// <summary>最初（月）と最後（観測可能な宇宙）で止まる秒数。最後の後は最初へ戻ります。</summary>
@@ -28,6 +28,7 @@ namespace Omni.CosmicScale{
         private static readonly int TimeId=Shader.PropertyToID("_CosmicTime");
         private static readonly int KeyLightId=Shader.PropertyToID("_CosmicKeyLight");
         private static readonly int SkyId=Shader.PropertyToID("_CosmicSky");
+        private static readonly int DebugViewId=Shader.PropertyToID("_CosmicDebugView");
         /// <summary>惑星を照らす演出用の主光源（天体から光源への向き、Logical の世界軸）。カメラ側の左上から。物理的な照明ではありません。</summary>
         public static readonly Vector3 KeyLightDirection=new Vector3(-0.78f,0.42f,-0.46f).normalized;
 
@@ -83,6 +84,9 @@ namespace Omni.CosmicScale{
             string start=FindArgument(StartArgument,arguments,Application.absoluteURL);
             this.m_U=start!=null&&double.TryParse(start,NumberStyles.Float,CultureInfo.InvariantCulture,out double u)?u:this.m_StartU;
             if(FindArgument(AutoplayArgument,arguments,Application.absoluteURL)=="0"){this.m_Playing=false;}
+            // 診断の表示（cosmic-debug=<番号>。CosmicCommon.hlsl の _CosmicDebugView）。
+            string debugView=FindArgument(DebugArgument,arguments,Application.absoluteURL);
+            Shader.SetGlobalFloat(DebugViewId,debugView!=null&&int.TryParse(debugView,NumberStyles.Integer,CultureInfo.InvariantCulture,out int mode)?mode:0);
             if(FindArgument(WipeArgument,arguments,Application.absoluteURL)=="0"&&this.m_Observer!=null){this.m_Observer.SetActive(false);}
             this.m_Hold=this.m_U<=0?OpeningHoldSeconds:0;
             this.TouchInput=Application.isMobilePlatform;

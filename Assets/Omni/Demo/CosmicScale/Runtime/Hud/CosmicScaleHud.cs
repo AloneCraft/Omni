@@ -324,7 +324,7 @@ namespace Omni.CosmicScale{
                 this.m_UnityTickY[i]=y;
                 // 文字は値が変わった目盛りだけ書き直します（間隔が同じまま目盛りの数だけ増えたとき、前の段の文字が残らないように）。
                 float value=i*step;
-                if(!(this.m_UnityTickValue[i]==value)){this.m_UnityTickValue[i]=value;tick.text=CosmicStrings.Format("wipe.meters",value.ToString("N0",CultureInfo.InvariantCulture));}
+                if(!(this.m_UnityTickValue[i]==value)){this.m_UnityTickValue[i]=value;tick.text=CosmicStrings.Format("wipe.meters",CosmicObserverView.RulerLabel(value,step));}
                 tick.style.display=DisplayStyle.Flex;tick.style.left=this.m_UnityX+14f;tick.style.top=y-11f;
             }
             int meters=Mathf.RoundToInt(view.SubjectFloatDistance);

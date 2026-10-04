@@ -78,6 +78,18 @@ namespace Omni.CosmicScale.Editor{
             if(text=="build"){return CosmicScaleSceneBuilder.Build();}
             if(text=="build-windows"){return CosmicScalePlayerBuilder.BuildWindows();}
             if(text=="build-webgpu"){return CosmicScalePlayerBuilder.BuildWebGpu();}
+            if(text=="target:webgl"||text=="target:windows"){
+                // ビルド対象の切り替え（WebGPU のビルドの前後）。取り込み直しが終わるまで応答を返しません。
+                // ドメインの再読み込みはその後に起きるので、終わったかは status の BuildTarget で確かめます。
+                bool web=text=="target:webgl";
+                BuildTarget target=web?BuildTarget.WebGL:BuildTarget.StandaloneWindows64;
+                BuildTargetGroup group=web?BuildTargetGroup.WebGL:BuildTargetGroup.Standalone;
+                if(EditorApplication.isPlaying){throw new InvalidOperationException("Play を終えてから切り替えてください。");}
+                if(EditorUserBuildSettings.activeBuildTarget==target){return "target already "+target;}
+                bool switched=EditorUserBuildSettings.SwitchActiveBuildTarget(group,target);
+                if(!switched){throw new InvalidOperationException("ビルド対象を切り替えられませんでした: "+target);}
+                return "switched to "+target+" (active="+EditorUserBuildSettings.activeBuildTarget+")";
+            }
             if(text=="status"){return Status();}
             if(text=="open"){OpenSceneSingle();return "opened "+CosmicScaleSceneBuilder.ScenePath;}
             if(text=="play"){OpenSceneSingle();EditorApplication.isPlaying=true;return "entering play";}
@@ -157,7 +169,7 @@ namespace Omni.CosmicScale.Editor{
 
         private static string Status(){
             var text=new StringBuilder();
-            text.Append("PlayMode="+EditorApplication.isPlaying+"\nActiveScene="+SceneManager.GetActiveScene().path);
+            text.Append("PlayMode="+EditorApplication.isPlaying+"\nActiveScene="+SceneManager.GetActiveScene().path+"\nBuildTarget="+EditorUserBuildSettings.activeBuildTarget);
             CosmicScaleDirector director=EditorApplication.isPlaying?UnityEngine.Object.FindAnyObjectByType<CosmicScaleDirector>():null;
             if(director==null||!director.Started){return text.ToString();}
             CosmicShotState state=director.State;

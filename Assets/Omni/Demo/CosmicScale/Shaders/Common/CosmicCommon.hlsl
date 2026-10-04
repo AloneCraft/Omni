@@ -15,6 +15,9 @@ float4 _CosmicTime;
 float4 _CosmicKeyLight;
 // x = 星空の明るさ、y = 遠方の銀河の場、z = 入れ子（宇宙地図）の重み。
 float4 _CosmicSky;
+// 診断の表示（URL・起動引数の cosmic-debug=、0 = 通常）。不透明面（CosmicOpaquePass）が、照明の結果の代わりに入力の項を色で出します:
+// 1 = 視線、2 = 法線、3 = UV の画素の細かい縞（画像の 4096 画素ごと）、4 = 法線・視線の内積、5 = 法線・主光源の内積。
+float _CosmicDebugView;
 // Radial の歪みの中心にない目（俯瞰のワイプ、Scene View などの観察者・比較の目）で描いているか。製品のカメラの情報で判定します:
 // _OmniRadialCamera_State.x = Radial が有効、z = −1 比較の目、+1 自己中心の Scene View の表示残差あり、0 それ以外。
 // z = 0 には、目が歪みの中心にある主カメラ（目の相対位置 = 0）と、中心から離れた観察者（目の相対位置 ≠ 0）の両方が入るので、

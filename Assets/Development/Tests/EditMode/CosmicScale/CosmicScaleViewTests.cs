@@ -96,6 +96,17 @@ namespace Omni.CosmicScale.Tests{
             }finally{UnityEngine.Object.DestroyImmediate(mesh);}
         }
 
+        /// <summary>定規の数字は、間隔が 1 m 未満なら間隔の桁まで小数を出します（0.5 m 間隔で「1 m」が2つ並ばない）。</summary>
+        [Test]
+        public void RulerLabelsKeepTheDecimalsOfTheStep(){
+            Assert.That(CosmicObserverView.RulerLabel(1.5f,0.5f),Is.EqualTo("1.5"));
+            Assert.That(CosmicObserverView.RulerLabel(2.5f,0.5f),Is.EqualTo("2.5"));
+            Assert.That(CosmicObserverView.RulerLabel(0.15f,0.05f),Is.EqualTo("0.15"));
+            Assert.That(CosmicObserverView.RulerLabel(0.3f,0.1f),Is.EqualTo("0.3"));
+            Assert.That(CosmicObserverView.RulerLabel(2000f,1000f),Is.EqualTo("2,000"));
+            Assert.That(CosmicObserverView.RulerLabel(4f,1f),Is.EqualTo("4"));
+        }
+
         /// <summary>
         /// 俯瞰の視錐台は、主カメラの nearClipPlane・farClipPlane・縦の画角・縦横比そのもので作ります
         /// （far の面の高さ = 2 far tan(画角/2)、幅 = 高さ × 縦横比。原点から near の面の角への線を含む）。

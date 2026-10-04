@@ -154,7 +154,7 @@ namespace Omni.CosmicScale{
                 bake.Dispatch(kernel,(sx+3)/4,(sy+3)/4,(sz+3)/4);
             }
             // ミップマップ: スラブの奥行きは2の冪で、境界がミップの区切りと揃うので、隣のスラブと混ざりません。
-            s_Nebula.GenerateMips();s_Galaxy.GenerateMips();
+            if(UsesMipmaps){s_Nebula.GenerateMips();s_Galaxy.GenerateMips();}
             s_GuideArray=CreateGuideArray(guides);
             Bind();
         }
@@ -204,10 +204,17 @@ namespace Omni.CosmicScale{
             return array;
         }
 
+        /// <summary>
+        /// 3次元の atlas にミップマップを作るか。WebGPU（Unity 6.6）は 3次元のテクスチャのミップの生成を 2次元の配列として扱い、
+        /// 検証のエラー（配列の範囲の誤り、3次元の描画先の depthSlice 未指定）になって、そのコマンドバッファごと捨てられるため作りません。
+        /// ミップが無くてもシェーダーの段の指定（SAMPLE_TEXTURE3D_LOD）は 0 段に丸められます（遠くの体積の細かいちらつきが増えるだけ）。
+        /// </summary>
+        public static bool UsesMipmaps=>SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.WebGPU;
+
         private static RenderTexture Create(string name,int width,int height,int depth){
             var texture=new RenderTexture(width,height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear){
                 name=name,dimension=UnityEngine.Rendering.TextureDimension.Tex3D,volumeDepth=depth,enableRandomWrite=true,
-                useMipMap=true,autoGenerateMips=false,wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear,hideFlags=HideFlags.DontSave,
+                useMipMap=UsesMipmaps,autoGenerateMips=false,wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear,hideFlags=HideFlags.DontSave,
             };
             texture.Create();
             return texture;

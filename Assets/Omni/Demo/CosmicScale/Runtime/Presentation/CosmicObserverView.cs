@@ -103,6 +103,14 @@ namespace Omni.CosmicScale{
         /// <summary>
         /// 定規の目盛りの間隔: 1・2・5 × 10^n m のうち、距離を 3〜6 個に分ける最小の値（後退で距離が伸びると、間隔も段階的に伸びる）。
         /// </summary>
+        /// <summary>
+        /// 定規の目盛りの数字（m）。間隔が 1 m 未満なら、間隔の桁まで小数を出します（0.5 m 間隔を整数に丸めると「0, 1, 1, 2, 2 m」と重なった）。
+        /// </summary>
+        public static string RulerLabel(float meters,float step){
+            int decimals=step>0&&step<1f?Mathf.Clamp(Mathf.CeilToInt(-Mathf.Log10(step)-1e-4f),0,3):0;
+            return meters.ToString("N"+decimals,System.Globalization.CultureInfo.InvariantCulture);
+        }
+
         public static float RulerStep(float distance){
             if(!(distance>0)){return 1f;}
             float decade=Mathf.Pow(10f,Mathf.Floor(Mathf.Log10(distance))-1f);
