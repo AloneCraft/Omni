@@ -501,6 +501,84 @@ float4 CosmicGlobularCluster(CosmicRay ray)
     return float4(color, 0);
 }
 
+// ── 画像のガイドの星雲を、カメラの方へ回した1枚の面で描く（創作、CosmicVolumeAtlas の guide 配列がある環境だけ） ──
+// ガイドの画像を奥行きへ押し出して焼いた体積は、焼いた位置（主役のカメラ）から見れば画像どおりですが、近くの斜めの視線では
+// 押し出しが流れた筋に見え、128³ の格子も粗く見えました（各段の登場の瞬間、画面の端に大きく写るとき）。そこで、焼いた体積の
+// 代わりに、画像の正面をカメラの方へ回した面で、ガイドの 2D 画像を直接読みます。正面からは画像どおりで、角度が変わっても
+// 筋にならず、近くでも guide の解像度（256²）まで細かく見えます。物理的な形ではなく見た目のための作りです。
+// 奥行きの違う数枚の層に分けると、近いほど層ごとの拡大率が違い、同じ模様が中心から放射状にずれて重なって見えたため1枚にしました。
+TEXTURE2D_ARRAY(_CosmicGuideArray); SAMPLER(sampler_CosmicGuideArray);
+// 星雲のスラブごとに 3 行: 画像の x 軸、y 軸、奥行き（主役のカメラは −z の側）。q（単位半径）の座標。
+float4 _CosmicGuideBasis[48];
+// 1 = guide の配列がある（面で描く）。0 = 焼いた体積で描く。
+float _CosmicGuideCards;
+// x = guide の一辺の画素数、y = ミップの数。
+float4 _CosmicGuideInfo;
+
+// 画像の正面がカメラの方へ回る割合（1 = 常に正面を向ける）。少し残すと、回り込むときに向きの変化が感じられます。
+#define COSMIC_GUIDE_FOLLOW 0.8
+
+float4 CosmicGuideSample(uint slab, float2 p, float lod)
+{
+    float4 g = SAMPLE_TEXTURE2D_ARRAY_LOD(_CosmicGuideArray, sampler_CosmicGuideArray, p * 0.5 + 0.5, slab, lod);
+    return g * g;
+}
+
+float4 CosmicGuidedCards(CosmicRay ray, uint slab)
+{
+    float3 ix = _CosmicGuideBasis[slab * 3].xyz;
+    float3 iy = _CosmicGuideBasis[slab * 3 + 1].xyz;
+    float3 front = -_CosmicGuideBasis[slab * 3 + 2].xyz;
+    float3 eye = ray.origin * 2.0;
+    float3 direction = ray.direction;
+    float eyeDistance = length(eye);
+    float3 toward = eyeDistance > 1e-4 ? eye / eyeDistance : front;
+    // 面の向き: 画像の正面をカメラの方へ COSMIC_GUIDE_FOLLOW だけ回します。中心の近く（星雲の中）では画像の正面のまま
+    // （向きが急に回らないように）。真後ろの近くでは常に正面を向けます。
+    float c = dot(front, toward);
+    float follow = c < -0.85 ? 1.0 : COSMIC_GUIDE_FOLLOW;
+    follow *= smoothstep(0.35, 1.1, eyeDistance);
+    float angle = acos(clamp(c, -1.0, 1.0)) * follow;
+    float3 axis = cross(front, toward);
+    float axisLength = length(axis);
+    float3 n = front, rx = ix, ry = iy;
+    if (axisLength > 1e-5 && angle > 1e-5)
+    {
+        axis /= axisLength;
+        n = CosmicRotateAxis(front, axis, angle);
+        rx = CosmicRotateAxis(ix, axis, angle);
+        ry = CosmicRotateAxis(iy, axis, angle);
+    }
+    else if (c < 0.0 && follow > 0.5)
+    {
+        n = -front; rx = -ix; ry = iy;
+    }
+    float denominator = dot(direction, n);
+    if (abs(denominator) < 1e-4) return 0;
+    // 面（中心を通り n に垂直）との交点。カメラの後ろなら描きません。
+    float t = -dot(eye, n) / denominator;
+    if (t <= 0.0) return 0;
+    float3 p3 = eye + direction * t;
+    float r3 = dot(p3, p3);
+    if (r3 >= 1.0) return 0;
+    float2 p = float2(dot(p3, rx), dot(p3, ry));
+    float seed = _CosmicBody.z;
+    // 画素の大きさ（単位半径）から guide のミップを選びます。斜めに見るほど広がります。
+    float footprint = ray.pixelAngle * t / max(abs(denominator), 0.2);
+    float lod = clamp(log2(max(footprint * _CosmicGuideInfo.x * 0.5, 1e-6)), 0.0, _CosmicGuideInfo.y - 1.0);
+    float4 g = CosmicGuideSample(slab, p, lod);
+    // 外形: 焼いた形と同じく、ゆがめた窓で柔らかく消します（四角い画像の縁や丸い円盤に見えないように）。
+    float2 bent = p * (1.0 + 0.4 * CosmicFbmTex(float3(p * 1.4, 3.7 + seed), 4, footprint * 1.4, 2.0, 0.55));
+    float window = smoothstep(1.0, 0.4, length(bent)) * smoothstep(1.0, 0.85, sqrt(r3));
+    // 拡大されて guide の画素が見えるほど近いときだけ、細かい模様を足します（平均は 1 のまま）。
+    float magnified = saturate(-log2(max(footprint * _CosmicGuideInfo.x, 1e-6)) * 0.5);
+    float detail = 1.0 + magnified * 0.45 * CosmicFbmTex(float3(p * 24.0, 5.3 + seed), 3, footprint * 24.0, 2.1, 0.55);
+    // 塵: 後ろの景色を暗くし（焼いた形の透過率 1 − 0.92·塵 と同じ）、放射の半分（塵の層より奥の分）を弱めます。
+    float dust = 0.92 * saturate(g.a) * window;
+    float3 color = g.rgb * (window * max(detail, 0.0) * _CosmicP1.w * (1.0 - 0.5 * dust)) * _CosmicP0.w;
+    return float4(color, dust);
+}
+
 float4 CosmicShellShade(CosmicRay ray)
 {
     uint shape = (uint)(_CosmicBody.y + 0.5);
@@ -520,6 +598,13 @@ float4 CosmicShellShade(CosmicRay ray)
     }
     float length01 = exit - enter;
     if (length01 <= 0) return 0;
+    // 画像のガイドの星雲は、guide の配列があれば層で描きます（CosmicGuidedCards）。
+    int guideCode = CosmicSlabCode();
+    if (_CosmicGuideCards > 0.5 && guideCode >= 1 && guideCode < 101 &&
+        (((((uint)(_CosmicGuidedMask + 0.5)) >> (uint)(guideCode - 1)) & 1u) != 0u))
+    {
+        return CosmicGuidedCards(ray, (uint)(guideCode - 1));
+    }
     int steps = (int)(COSMIC_VOLUME_STEPS * max(_CosmicP3.w, 0.25));
     // 画像のガイドから作った星雲は、奥行きの層が薄いので歩数を2倍にします（取りこぼすと中心から放射状の筋が出たため）。
     int code = CosmicSlabCode();
