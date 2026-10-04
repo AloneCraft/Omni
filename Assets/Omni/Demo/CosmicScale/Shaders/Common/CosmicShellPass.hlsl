@@ -84,8 +84,11 @@ void CosmicShellFragment(CosmicShellVaryings input, out half4 outputColor : SV_T
     float4 color = CosmicShellShade(ray) * fade;
     outputColor = half4(color);
 #if defined(COSMIC_SHELL_CENTER_DEPTH)
-    // 境界の球の中心の深度（ブラックホール。球の中にある隣の天体を上書きしないため）。
-    outputDepth = CosmicInvariantFragmentDepth(float4(0, 0, 0, 1), input.positionCS.z);
+    // 境界の球の中心と同じ距離にある、この画素の視線上の点の深度（ブラックホール。球の中にある隣の天体を上書きしないため）。
+    // 中心そのものの深度（奥行き z）を全画素に使うと、画面の横にある大きな球（カメラからほぼ真横の中心）では z がほぼ 0 で
+    // 深度が最も手前になり、ずっと手前の天体の上に円盤が描かれていました（太陽の段で、はくちょう座A がポルックスの上に出た）。
+    float3 centerDistancePoint = ray.origin + ray.direction * length(ray.origin);
+    outputDepth = CosmicInvariantFragmentDepth(float4(centerDistancePoint, 1), input.positionCS.z);
 #else
     outputDepth = CosmicInvariantFragmentDepth(input.positionOS, input.positionCS.z);
 #endif

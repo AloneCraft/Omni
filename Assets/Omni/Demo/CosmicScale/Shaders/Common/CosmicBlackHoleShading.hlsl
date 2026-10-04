@@ -313,7 +313,9 @@ float4 CosmicShellShade(CosmicRay ray)
     bool sky = rawDepth == UNITY_RAW_FAR_CLIP_VALUE && !CosmicIsObserverPass();
     float coverage = captured ? 1.0 : (sky ? smoothstep(0.4, 1.5, bend / max(ray.pixelAngle, 1e-6)) * edge : 0.0);
     float3 background = captured || !sky ? 0 : CosmicBackground(normalize(v), ray.pixelAngle);
-    float3 color = emission * brightness * COSMIC_DISK_EMISSION_GAIN + background * transmittance * coverage;
+    // 発光の倍率は体積の円盤（mode 0）だけに掛けます（光子リング型の mode 1 に掛けると、いて座A*・M87 のガスが白く飛んだ）。
+    float gain = mode == 0 ? COSMIC_DISK_EMISSION_GAIN : 1.0;
+    float3 color = emission * brightness * gain + background * transmittance * coverage;
     return float4(color, max(coverage, 1.0 - transmittance));
 }
 
