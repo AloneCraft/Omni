@@ -125,24 +125,28 @@ namespace Omni
                 }
             }
 
+            // 到達距離の上限は論理 Far Clip です。MaxCullingExtent はその上に重ねる
+            // float32 の安全上限で、意図を表す値ではありません（定数のコメント参照）。
+            Omni.Logical.Scalar logicalFar = RadialSettings.FromDriver(driver).FarClip;
+
             // ワープ後にF内へ現れうる実距離の上限。maxRealDistanceInFrustumを「安全側に
             // 見積もったワープ後距離」とみなし、逆写像で実距離へ戻します。
+            // 写像（Smooth Log、S = 1）は描画距離 1 ごとに論理距離が約2倍になるので、描画距離が
+            // 百数十を超えると逆写像が Logical の表現域を超えます。そのときの上限は論理 Far Clip です
+            // （BuildRadialCullingMatrix の逆写像失敗と同じ安全側の扱い）。
             if (maxRealDistanceInFrustum > 0.0f)
             {
                 if (!RadialSettings.FromDriver(driver).TryUnmapDistance(
                         maxRealDistanceInFrustum, out Omni.Logical.Scalar unmappedMaximum) ||
                     unmappedMaximum.IsNegative)
                 {
-                    return false;
+                    unmappedMaximum = logicalFar;
                 }
 
                 if (unmappedMaximum > maximumSourceDistance)
                     maximumSourceDistance = unmappedMaximum;
             }
 
-            // 到達距離の上限は論理 Far Clip です。MaxCullingExtent はその上に重ねる
-            // float32 の安全上限で、意図を表す値ではありません（定数のコメント参照）。
-            Omni.Logical.Scalar logicalFar = RadialSettings.FromDriver(driver).FarClip;
             Omni.Logical.Scalar extentValue = maximumSourceDistance < logicalFar
                 ? maximumSourceDistance
                 : logicalFar;

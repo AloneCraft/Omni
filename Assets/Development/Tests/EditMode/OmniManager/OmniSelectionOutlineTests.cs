@@ -1150,11 +1150,12 @@ namespace Omni.Editor.Manager.Tests
             Vector3[] vertices,
             in Omni.Rendering.Radial.DrawTransform gpu)
         {
+            // 写像は Smooth Log（S = 1）: 方向はそのまま、距離 d を log2(1 + d·M) へ。M = 2^25（呼び出し側の曲線）。
+            const float log2ViewScale = 25.0f;
             float exponent = Mathf.Max(
                 gpu.RelativePositionExponent, gpu.BasisExponent);
             float centerShift = Mathf.Pow(2.0f, gpu.RelativePositionExponent - exponent);
             float localShift = Mathf.Pow(2.0f, gpu.BasisExponent - exponent);
-            float mappedScale = Mathf.Pow(2.0f, exponent + 25.0f);
             float3 center = new(
                 gpu.RelativePositionMantissa.x,
                 gpu.RelativePositionMantissa.y,
@@ -1171,8 +1172,12 @@ namespace Omni.Editor.Manager.Tests
                     math.dot(row0, local),
                     math.dot(row1, local),
                     math.dot(row2, local));
-                float3 expected =
-                    (center * centerShift + offset * localShift) * mappedScale;
+                float3 relative = center * centerShift + offset * localShift;
+                float relativeLength = math.length(relative);
+                float scaledLog2 = Mathf.Log(relativeLength, 2.0f) + exponent + log2ViewScale;
+                float mappedDistance = Mathf.Max(scaledLog2, 0.0f) +
+                    Mathf.Log(1.0f + Mathf.Pow(2.0f, -Mathf.Abs(scaledLog2)), 2.0f);
+                float3 expected = relative / relativeLength * mappedDistance;
                 Assert.That(m_Valid[i], Is.True, $"頂点{i}が無効です。");
                 Assert.That(m_Mapped[i].x, Is.EqualTo(expected.x).Within(1.0e-6f));
                 Assert.That(m_Mapped[i].y, Is.EqualTo(expected.y).Within(1.0e-6f));

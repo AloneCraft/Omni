@@ -417,7 +417,6 @@ namespace Omni.Editor.Manager.Tests
                     RadialGlobalEditorDriver.ResolveDriverForTesting(view.camera);
                 Assert.That(explore.IsSelfCentered, Is.True);
                 Assert.That(explore.Driver.EffectiveFarClip, Is.EqualTo(driver.EffectiveFarClip));
-                Assert.That(explore.Driver.EffectiveNearClip, Is.EqualTo(driver.EffectiveNearClip));
 
                 state.ExploreFromSceneView = false;
                 RadialWarpSource observe =

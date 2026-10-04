@@ -49,8 +49,8 @@ namespace Omni.Verification.Tests
                 @"CBUFFER_START\(UnityPerMaterial\)(?<body>.*?)CBUFFER_END",
                 RegexOptions.Singleline);
 
-            Assert.That(blocks.Count, Is.EqualTo(4),
-                "Forward, ShadowCaster, DepthOnly, and DepthNormals must declare the material layout.");
+            Assert.That(blocks.Count, Is.EqualTo(5),
+                "Forward, ShadowCaster, DepthOnly, DepthNormals, and MotionVectors must declare the material layout.");
             string expected = Regex.Replace(blocks[0].Groups["body"].Value, @"\s+", " ").Trim();
             foreach (Match block in blocks.Cast<Match>().Skip(1))
             {

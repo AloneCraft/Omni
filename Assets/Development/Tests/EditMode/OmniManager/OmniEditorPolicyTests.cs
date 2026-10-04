@@ -95,7 +95,7 @@ namespace Omni.Editor.Manager.Tests
                 "[AddComponentMenu(\"Omni/Logical Transform\")]");
             AssertSourceContains(
                 root,
-                Path.Combine("Assets", "Omni", "Demo", "EarthToMoon", "Runtime", "PlanetSurface", "PlanetSurfaceDefinition.cs"),
+                Path.Combine("Assets", "Omni", "Demo", "PlanetSurface", "Runtime", "PlanetSurfaceDefinition.cs"),
                 "[CreateAssetMenu(menuName = \"Omni/Planet Surface Definition\")]");
             AssertSourceContains(
                 root,

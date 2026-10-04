@@ -9,13 +9,12 @@ namespace Omni.Verification.Editor
     /// <summary>
     /// Shader Graph の見本の文書。正本は Markdown（<see cref="GraphSamplePaths.DocumentMarkdown"/>）で、読みやすい1枚の HTML
     /// （<see cref="GraphSamplePaths.DocumentHtml"/>）を <see cref="OmniMarkdownHtml"/> で生成します。HTML はコミットし、
-    /// 見本の Scene の操作「文書を開く」と、メニューから既定のブラウザで開きます（Markdown の方が新しければ開く前に作り直す）。
+    /// 見本の Scene の操作「文書を開く」から既定のブラウザで開きます（Markdown の方が新しければ開く前に作り直す）。
+    /// 製品のコードは Window/Omni などのメニューを登録しないので、メニューはありません（OmniEditorPolicyTests）。
+    /// HTML だけを作り直すときは、自動化コマンド build-shader-graph-samples-document を使います。
     /// </summary>
     public static class GraphSampleDocument
     {
-        [MenuItem("Window/Omni/Documentation/Shader Graph Samples")]
-        private static void OpenMenu() => Open();
-
         [OmniVerificationSceneAction(GraphSamplePaths.SceneFolder + "/", "文書を開く", Order = -10,
             Tooltip = "Shader Graph の見本の文書（深度の制限、作り方、変換の確かめ方）をブラウザで開きます。")]
         private static string OpenAction(string scenePath) => Open();

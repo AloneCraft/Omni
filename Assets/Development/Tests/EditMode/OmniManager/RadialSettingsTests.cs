@@ -69,7 +69,8 @@ namespace Omni.Editor.Manager.Tests
             const float log2M = 3f;
             const float viewScale = 8f;
             RadialSettings settings = Make(log2M);
-            Omni.Logical.Scalar distance = Logical("0.0001");
+            // d·M が 1 より十分小さい所で測ります（傾きの相対誤差は約 d·M/2）。
+            Omni.Logical.Scalar distance = Logical("0.000001");
 
             Assert.That(settings.TryMapDistance(distance, out float mapped), Is.True);
             Assert.That(distance.TryToFloat(out float distanceFloat), Is.True);

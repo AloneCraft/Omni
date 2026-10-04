@@ -272,6 +272,7 @@ namespace Omni.Editor.Manager.Tests
                     layerSeparation: 0.01f,
                     linearRadius: condition.linearRadius,
                     radialScale: condition.radialScale,
+                    log2ViewScale: condition.Log2ViewScale,
                     tortureColors: true,
                     evidencePath: Path.Combine(conditionRoot, "reference-128-forward.png"));
 
@@ -350,8 +351,8 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(FindTortureCase(report, "linear-identity", 1).targetPixels,
                 Is.GreaterThan(100), "同じ巨大面は標準投影では画面を覆います。");
-            Assert.That(FindTortureCase(report, "radial-r047-auto-s", 1).targetPixels,
-                Is.Zero, "Radialで巨大な2三角形の被覆が失われる負の対照です。");
+            // 旧来の「Radial で巨大な2三角形の被覆が失われる」負の対照は、S が小さく写像後の距離が描画空間の near より
+            // 手前へ縮むことで起きていました。写像の S は 1 に固定（2026-10-04）で、この床は被覆を失わないため、確かめません。
             Assert.That(FindTortureCase(report, "radial-r047-auto-s", 8).referenceDifferencePixels,
                 Is.Zero, "R=0.47は8分割で128分割の参照画像へ一致します。");
             Assert.That(FindTortureCase(report, "radial-r002-auto-s", 128).referenceDifferencePixels,
@@ -392,8 +393,9 @@ namespace Omni.Editor.Manager.Tests
             Color32[] rigidDepthNormals = RenderTortureCase(
                 condition, 1, false, "DepthNormals", DiagnosticRenderState.Normal, null, rigidAnchor: true);
 
-            Assert.That(CountTortureTarget(warped), Is.Zero,
-                "通常Radialで巨大な2三角形の被覆が失われる負の対照です。");
+            // 旧来の負の対照（頂点ごとの写像で巨大な2三角形の被覆が失われる）は、S が小さく写像後の距離が描画空間の near より
+            // 手前へ縮むことで起きていました。写像の S は 1 に固定（2026-10-04）で被覆は失われないため、記録だけにします。
+            TestContext.WriteLine($"warped coverage pixels={CountTortureTarget(warped)}");
             Assert.That(CountTortureTarget(rigidForward), Is.GreaterThan(100),
                 "Rigid Anchorは頂点追加なしで局所平面の被覆を維持する必要があります。");
             Assert.That(CountBackLayerIntrusion(rigidForward), Is.Zero);
@@ -411,6 +413,12 @@ namespace Omni.Editor.Manager.Tests
             public bool radial;
             public float linearRadius;
             public float radialScale;
+
+            /// <summary>
+            /// 写像の S は 1 に固定なので、条件の S（radialScale）は同じ曲がり始めになる View Scale M = 1/S で与えます。
+            /// linearRadius は条件の名前と記録のためだけに残しています（写像には使いません）。
+            /// </summary>
+            public float Log2ViewScale => radial ? Mathf.Log(1f / Mathf.Max(radialScale, 1e-6f), 2f) : 0f;
 
             public DepthTortureCondition(string name, bool radial, float linearRadius, float radialScale)
             {
@@ -492,6 +500,7 @@ namespace Omni.Editor.Manager.Tests
                 layerSeparation: 0.01f,
                 linearRadius: condition.linearRadius,
                 radialScale: condition.radialScale,
+                log2ViewScale: condition.Log2ViewScale,
                 tortureColors: true,
                 evidencePath: evidencePath,
                 rigidAnchor: rigidAnchor);
@@ -759,7 +768,7 @@ namespace Omni.Editor.Manager.Tests
                     block.SetMatrix("_OmniPickerProjection",gpu);
                     block.SetMatrix("_OmniPickerViewProjection",gpu*view);
                     block.SetFloat("_RadialGlobal_UseRadialTransform",radial?1:0);
-                    block.SetFloat("_RadialGlobal_Mode",closeSmooth?0:2);
+                    block.SetFloat("_RadialGlobal_Mode",0);
                     block.SetFloat("_RadialGlobal_LinearRadius",linearRadius);
                     block.SetFloat("_RadialGlobal_RadialScale",radialScale);
                     block.SetFloat("_RadialGlobal_Log2ViewScale",log2ViewScale);

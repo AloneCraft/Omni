@@ -118,9 +118,10 @@ namespace Omni.Editor.Manager.Tests
             renderCamera.farClipPlane = 13f;
             renderCamera.transform.rotation = Quaternion.Euler(17f, 28f, 0f);
 
-            RadialCamera driver = CreateDriver(new Vector3(-80f, 25f, 120f));
-            // 写像は S = 1 なので、描画距離 13 の far 隅を逆写像すると論理距離 約 2^13 になり、
-            // テスト側のVector3変換でも有限です（far を大きくすると約 2^far でInfinityになります）。
+            // 写像は S = 1 なので、描画距離 r の点を逆写像すると論理距離 約 2^r になります。ワープ中心から
+            // 視錘台の隅までの描画距離が約 32 以下になるよう中心を近くに置き、テスト側のVector3変換でも
+            // 有限にします（遠いと約 2^距離 でInfinityになります）。
+            RadialCamera driver = CreateDriver(new Vector3(-8f, 2.5f, 12f));
 
             Assert.That(
                 RadialObserverCulling.TryBuildCullingMatrix(

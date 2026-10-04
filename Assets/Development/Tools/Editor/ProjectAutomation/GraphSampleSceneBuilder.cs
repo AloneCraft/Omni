@@ -2,7 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Omni.Verification;
+using Omni.CosmicScale;
+using Omni.CosmicScale.Editor;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -11,7 +12,7 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using Object=UnityEngine.Object;
 
-namespace Omni.CosmicScale.Editor{
+namespace Omni.Verification.Editor{
     /// <summary>
     /// Shader Graph の見本の Scene（<see cref="GraphSamplePaths.SceneFolder"/>）を作ります。
     /// <para>
@@ -23,7 +24,8 @@ namespace Omni.CosmicScale.Editor{
     /// <para>
     /// 全画面の見本（DepthMarch）は、Fullscreen の Graph が書く深度と、普通のメッシュ（URP Lit の床と柱。Radial の切替で Radial 版へ差し替える）の前後を見せます。
     /// </para>
-    /// 手書きのシェーダーは CosmicScale のデモの資産なので、この生成器はデモの Editor の assembly に置きます（製品の Verification はデモに依存しない）。
+    /// 手書きのシェーダーは CosmicScale のデモの資産です。製品（デモを含む）は Verification を参照せず、製品の Verification はデモに依存しないので、
+    /// この生成器は両方を参照できる開発用の Editor（Assembly-CSharp-Editor）に置きます。
     /// </summary>
     public static class GraphSampleSceneBuilder{
         /// <summary>見本の名前と、比べる CosmicScale の材質（無ければ null）。</summary>

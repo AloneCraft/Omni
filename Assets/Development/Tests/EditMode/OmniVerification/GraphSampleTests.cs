@@ -79,7 +79,7 @@ namespace Omni.Verification.Tests
             Assert.That(File.Exists(GraphSamplePaths.DocumentHtml), Is.True, GraphSamplePaths.DocumentHtml);
             string committed = File.ReadAllText(GraphSamplePaths.DocumentHtml).Replace("\r\n", "\n");
             Assert.That(committed, Is.EqualTo(GraphSampleDocument.Render()),
-                "Markdown を変えたら Window/Omni/Documentation/Shader Graph Samples で HTML を作り直してください。");
+                "Markdown を変えたら、見本の Scene の「文書を開く」か自動化コマンド build-shader-graph-samples-document で HTML を作り直してください。");
         }
 
         [Test]

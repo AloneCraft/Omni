@@ -722,7 +722,11 @@ namespace Omni.Editor.Manager.Tests
                 state.WarpCameraOverride = camera;
 
                 {
-                    //観測中心の近くでは、素の相対位置をそのまま足したものに近似するテスト
+                    //観測中心の近くでも写像は Smooth Log だけ（S = 1）なので、x 方向へ 50 m の相対位置は
+                    //S·log2(1 + d·M/S) = log2(1 + 50·M) に縮んで観測中心へ足されるテスト（M は表示倍率）
+                    float viewScale = Mathf.Pow(2f, RadialSettings.FromDriver(driver).Log2ViewScale);
+                    float expectedX = 100f + RadialSettings.RadialScale *
+                        Mathf.Log(1f + 50f * viewScale / RadialSettings.RadialScale, 2f);
                     Omni.Logical.Scalar nearX = Scalar("150");
                     Omni.Logical.Scalar nearY = Scalar("200");
                     Omni.Logical.Scalar nearZ = Scalar("300");
@@ -733,9 +737,9 @@ namespace Omni.Editor.Manager.Tests
                         Vector3.zero, out Vector3 unityPivot);
 
                     Assert.That(ok, Is.True);
-                    Assert.That(unityPivot.x, Is.EqualTo(150.0f).Within(0.5f));
-                    Assert.That(unityPivot.y, Is.EqualTo(200.0f).Within(0.5f));
-                    Assert.That(unityPivot.z, Is.EqualTo(300.0f).Within(0.5f));
+                    Assert.That(unityPivot.x, Is.EqualTo(expectedX).Within(0.001f));
+                    Assert.That(unityPivot.y, Is.EqualTo(200.0f).Within(0.001f));
+                    Assert.That(unityPivot.z, Is.EqualTo(300.0f).Within(0.001f));
                 }
                 {
                     //遥か遠く(対数圧縮域、1,000,000mを超える)でも、必ず有限な値を返す

@@ -2249,7 +2249,7 @@ public static class OmniOpenEditorAutomation
                 "author-shader-graph-samples" =>
                     Omni.Verification.Editor.GraphSampleAuthoring.AuthorAll(),
                 "build-shader-graph-sample-scenes" =>
-                    Omni.CosmicScale.Editor.GraphSampleSceneBuilder.Build(),
+                    Omni.Verification.Editor.GraphSampleSceneBuilder.Build(),
                 "build-shader-graph-samples-document" =>
                     Omni.Verification.Editor.GraphSampleDocument.Build(),
 

@@ -97,31 +97,25 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void RadialCameraDistanceProxy_UsesOnlyIdentityRangeOrFixedSmoothProxy()
+        public void RadialCameraDistanceProxy_UsesFixedSmoothProxy()
         {
-            var threshold = new RadialSettings(0f);
-            var smoothSmall = new RadialSettings(0f);
-            var smoothLarge = new RadialSettings(0f);
+            // 写像は Smooth Log だけで恒等の範囲が無いので、View Scale によらず固定の 1 m だけを委ねます。
+            foreach (float log2ViewScale in new[] { -8.0f, 0.0f, 8.0f })
+            {
+                var curve = new RadialSettings(log2ViewScale);
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.ResolveRadialCameraDistanceProxyCeiling(
+                        in curve, 250000.0f),
+                    Is.EqualTo(
+                        Omni.Logical.SceneViewViewportController.SmoothLinearLogCameraDistanceProxy),
+                    $"log2M={log2ViewScale}");
+            }
 
+            var defaultCurve = new RadialSettings(0.0f);
             Assert.That(
                 Omni.Logical.SceneViewViewportController.ResolveRadialCameraDistanceProxyCeiling(
-                    in threshold, 250000.0f),
-                Is.EqualTo(12.0f));
-            Assert.That(
-                Omni.Logical.SceneViewViewportController.ResolveRadialCameraDistanceProxyCeiling(
-                    in smoothSmall, 250000.0f),
-                Is.EqualTo(
-                    Omni.Logical.SceneViewViewportController.SmoothLinearLogCameraDistanceProxy));
-            Assert.That(
-                Omni.Logical.SceneViewViewportController.ResolveRadialCameraDistanceProxyCeiling(
-                    in smoothLarge, 250000.0f),
-                Is.EqualTo(
-                    Omni.Logical.SceneViewViewportController.SmoothLinearLogCameraDistanceProxy),
-                "SmoothLinearLogのSを論理注視距離としてcameraDistanceへ流用してはいけません。");
-            Assert.That(
-                Omni.Logical.SceneViewViewportController.ResolveRadialCameraDistanceProxyCeiling(
-                    in threshold, 5.0f),
-                Is.EqualTo(5.0f),
+                    in defaultCurve, 0.5f),
+                Is.EqualTo(0.5f),
                 "曲線の範囲がfloat安全上限を拡大してはいけません。");
         }
 
@@ -506,7 +500,7 @@ namespace Omni.Editor.Manager.Tests
             CreateHiddenSceneView();
             EnsureRadialViewportSupport();
             m_RadialCameraObject =
-                new GameObject("ApplyApproachStep threshold identity camera");
+                new GameObject("ApplyApproachStep proxy range camera");
             Camera radialCamera = m_RadialCameraObject.AddComponent<Camera>();
             RadialCamera radialDriver =
                 m_RadialCameraObject.AddComponent<RadialCamera>();
@@ -519,20 +513,22 @@ namespace Omni.Editor.Manager.Tests
 
             m_Target = new GameObject("ApplyApproachStep normal distance test target");
             Omni.Logical.Transform logical = m_Target.AddComponent<Omni.Logical.Transform>();
-            logical.LocalPosition = Vector("0", "0", "10");
-            logical.LocalScale = Vector("1", "1", "1");
+            // 写像は Smooth Log だけなので、「通常距離」は Unity へ委ねる距離の範囲（固定の 1 m）の内側です。
+            // Scene View のカメラ距離は size ÷ sin(fov/2)（fov 60° で size の2倍）なので、size 0.2 で 0.4 m にします。
+            logical.LocalPosition = Vector("0", "0", "0.2");
+            logical.LocalScale = Vector("0.02", "0.02", "0.02");
             Selection.activeGameObject = m_Target;
 
-            Omni.Logical.Position3 focus = Position("0", "0", "10");
+            Omni.Logical.Position3 focus = Position("0", "0", "0.2");
             Assert.That(
                 Omni.Logical.SceneViewViewportController.TryRecenterPivot(
-                    m_SceneView, focus, 10f),
+                    m_SceneView, focus, 0.2f),
                 Is.True);
             // TryRecenterLogicalPivotは実Scene View向けに滑らかなLookAtを使います。非表示の
             // ScriptableObject SceneViewではアニメーション更新が無いため、同じ最終姿勢を
             // instantで確定し、古いcameraDistanceを「通常距離」と誤認しないようにします。
             m_SceneView.LookAt(
-                Vector3.zero, m_SceneView.rotation, 10f,
+                Vector3.zero, m_SceneView.rotation, 0.2f,
                 m_SceneView.orthographic, true);
 
             OmniApproachDriver.ApplyApproachStep(m_SceneView, 1);

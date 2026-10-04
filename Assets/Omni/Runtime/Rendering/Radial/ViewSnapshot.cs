@@ -27,13 +27,13 @@ namespace Omni.Rendering.Radial{
     /// SaturnシーンのMesoリングBRG描画で使用します。
     /// </summary>
     public readonly struct GpuFrame{
-        /// <summary>放射スケールSです。</summary>
+        /// <summary>放射スケールSです（写像は Smooth Log だけで、常に <see cref="RadialSettings.RadialScale"/> = 1）。</summary>
         public readonly float RadialScale;
 
-        /// <summary>Radialワープモードの数値です。</summary>
+        /// <summary>写像の有無です（0 = Smooth Log、−1 = 写像しない）。</summary>
         public readonly float Mode;
 
-        /// <summary>線形領域の半径Rです。</summary>
+        /// <summary>予約（常に 0。旧線形半径の位置で、写像には使いません）。</summary>
         public readonly float LinearRadius;
 
         /// <summary>View Scaleの2進対数です。</summary>
@@ -65,16 +65,17 @@ namespace Omni.Rendering.Radial{
 
         /// <summary>
         /// GPU frameをシェル判定へ使えるかを返します。ゼロ以下の尺度は退化としてfail-openにします。
+        /// 予約の位置（<see cref="LinearRadius"/>、常に 0）は判定に使いません。
         /// </summary>
-        public bool IsUsable=>this.IsFinite&&this.RadialScale>0.0f&&this.LinearRadius>0.0f;
+        public bool IsUsable=>this.IsFinite&&this.RadialScale>0.0f;
 
 
         /// <summary>
         /// GPU frameを構築します。
         /// </summary>
         /// <param name="radialScale">放射スケールS。有限な描画単位を渡します。</param>
-        /// <param name="mode">Radialモード値。<see cref="RadialMode"/>に対応する値を渡します。</param>
-        /// <param name="linearRadius">線形半径R。正で有限な描画単位を渡します。</param>
+        /// <param name="mode">写像の有無（0 = Smooth Log、−1 = 写像しない）。</param>
+        /// <param name="linearRadius">予約（常に 0）。</param>
         /// <param name="log2ViewScale">View Scaleの2進対数。有限値を渡します。</param>
         /// <param name="eyeRelative">ワープ中心からの目の相対仮数。非有限成分は後段でfail-openになります。</param>
         /// <param name="eyeRelativeExponent">目の相対仮数の2進指数。非有限値は後段でfail-openになります。</param>

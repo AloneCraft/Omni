@@ -80,7 +80,7 @@ URP の Fullscreen の Shader Graph は、Graph の設定で **Depth Write** を
 
 ## 文書について
 
-この文書の正本は Markdown（`Assets/Omni/Documentation/ShaderGraphSamples.md`）です。読みやすい HTML（同じフォルダの `ShaderGraphSamples.html`）は、Omni の Editor が外部の道具を使わずに生成します。見本の Scene の「文書を開く」か、メニューの **Window > Omni > Documentation > Shader Graph Samples** で、既定のブラウザに開きます（Markdown の方が新しければ、開く前に作り直します）。
+この文書の正本は Markdown（`Assets/Omni/Documentation/ShaderGraphSamples.md`）です。読みやすい HTML（同じフォルダの `ShaderGraphSamples.html`）は、Omni の Editor が外部の道具を使わずに生成します。見本の Scene の「文書を開く」で、既定のブラウザに開きます（Markdown の方が新しければ、開く前に作り直します）。
 
 ## 関連
 
