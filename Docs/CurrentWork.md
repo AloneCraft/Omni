@@ -86,9 +86,11 @@ Entities `6.5.0`→`6.6.0`、Burst `1.8.30`→`2.0.0` への未コミット更�
   無かった（Pass扱い）。UPGRADE-002/003対応後の`LogDepthSceneViewTests`クラス全体実行で
   新規にFail（差分画素数3313/1789216、比率0.185%）。単体で再実行すると差分画素数が3317に
   **変化した**（同一設定での2回の実行で結果が異なる＝非決定的）。
-- テスト内容: 探索ON（`ExploreFromSceneView=true`）時、放射圧縮設定（octaveStep）を2→20へ
+- テスト内容: 探索ON（`ExploreFromSceneView=true`）時、View Scale M（旧 octaveStep の置き換え。
+  2026-10-04 に写像を Smooth Log・S = 1 だけにしたため、S を変える試験は M = 1/S へ置き換えた）を2→20へ
   変えても透視投影後のXY位置は変わらないはず、という不変条件をGPU画像2枚（`selection-explore-
-  s2.png`/`s20.png`）のピクセル比較で検証している。`state.RadialDisplayMode =
+  m2.png`/`m20.png`）のピクセル比較で検証している。Smooth Log 固定後の再実行は合格（1/1、2026-10-05）。
+  非決定的だった件なので、状態は変えない。`state.RadialDisplayMode =
   OmniMeshDisplayMode.Shading`のデバッグ可視化表示を使用。
 - 目視確認: 2枚の画像はキューブ・矩形オブジェクトの位置は完全に一致しているように見えるが、
   表面のノイズ状パターン（ディザリング等の可能性）の粒が微妙に異なる。位置（XY）の不変条件
