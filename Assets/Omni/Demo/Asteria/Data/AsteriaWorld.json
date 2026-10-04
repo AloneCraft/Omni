@@ -187,7 +187,39 @@
       "equatorialBelt": { "median": 220, "max": 1500 },
       "generalCity": { "median": 80, "max": 600 }
     },
-    "continentPlateauHeight": { "min": 200, "max": 2000 }
+    "continentPlateauHeight": { "min": 200, "max": 2000 },
+    "plan": {
+      "provenance": "sf",
+      "note": "中央都市区の都市の生成体系（Docs/Plans/AsteriaCityGeneration.md）。平面座標はスパイアの東・北を軸にした心射図法（m、大円が直線）。方位は北から時計回りの度。基準実装は 仕様/Asteria/city/。",
+      "regionRadius": 150000,
+      "demo": { "center": [76400, 29400], "size": 20000, "margin": 3000 },
+      "skeleton": {
+        "radialBearingsDeg": [0, 45, 90, 135, 180, 225, 270, 315],
+        "snapToAxesDeg": 15,
+        "ringRadii": [30000, 55000, 85000, 115000],
+        "stationSpacing": { "inner": 2400, "outer": 3200, "innerRadius": 60000 },
+        "expressStopEvery": 3
+      },
+      "corridors": {
+        "wedgeStart": 35000, "wedgeWidth": [2000, 1200],
+        "branchSpacing": 3000, "branchLength": [2000, 4000], "branchAngleDeg": [35, 55], "branchWidth": 300,
+        "twigLength": [600, 1200], "twigWidth": 100, "rimParkWidth": 400, "canalWidth": 60
+      },
+      "clearances": { "canyonSetback": 300, "layered": 600, "heroTower": 1500, "avenueWidth": 120, "transitClearance": 10 },
+      "roles": ["civic", "commercial", "research", "residential", "culture", "production", "energy", "park"],
+      "landUse": { "civic": 0.04, "culture": 0.08, "commercial": 0.12, "research": 0.12, "production": 0.10, "park": 0.06, "residential": 0.48 },
+      "blockSize": { "civic": [180, 240], "commercial": [120, 180], "research": [280, 400], "residential": [160, 240], "culture": [160, 240], "production": [360, 500], "energy": [500, 700], "park": [240, 320] },
+      "streetWidth": 24,
+      "density": {
+        "farCenter": 30.0, "farEdge": 4.0, "decay": 60000, "stationRadius": 1200, "stationBoost": 2.2,
+        "subCenterRadius": 3000, "subCenterBoost": 1.0, "floorHeight": 4.5, "greenEdge": { "radius": 600, "factor": 0.45 },
+        "roleFactor": { "civic": 0.6, "commercial": 1.4, "research": 0.6, "residential": 1.0, "culture": 0.5, "production": 0.3, "energy": 0.2 }
+      },
+      "access": { "walkStation": 800, "walkDaily": 800, "walkGreen": 400, "transitMinutes": 25, "expressSpeed": 300, "localSpeed": 60, "transferMinutes": 3, "walkSpeed": 1.3 },
+      "sun": { "localHour": 16.0, "parkSunFraction": 0.6 },
+      "view": { "walkwayHeight": 900, "corridorHalfWidth": 300 },
+      "budget": { "tileSize": 2000, "tileVertices": 60000 }
+    }
   },
   "colonyShip": {
     "provenance": "user-model",
