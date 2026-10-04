@@ -315,7 +315,7 @@ namespace Omni.CosmicScale.Editor{
                     // 以前は降着円盤の粒子（主カメラ相対の代理）をワイプから外していました。今は全てのレイヤーを映します。
                     slotCamera.cullingMask=~0;
                     // 物理カメラのレンズシフトは Radial の描画が投影を作り直すため効かない（HUD の投影とずれる）ので、使いません。
-                    slotCamera.usePhysicalProperties=false;
+                    slotCamera.usePhysicalProperties=false;slotCamera.lensShift=Vector2.zero;
                     EditorUtility.SetDirty(slotCamera);
                 }
             }
