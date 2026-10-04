@@ -104,6 +104,14 @@ namespace Omni.Verification.Tests
                 $"ratio={comparison.meanLuminanceRatio:0.000} p95={comparison.rgbErrorP95:0.000} " +
                 $"fg={comparison.referenceForeground}/{comparison.candidateForeground} {comparison.failureReason}"));
             TestContext.WriteLine(detail);
+            // Edit Mode では、Unity が前面（アクティブ）でないと Editor が VFX を更新しない（全ての撮影で粒子数 0・culled のまま）ことがある。
+            // 製品の描画の合否とは別なので、その場合は不合格にせず、Play Mode での採点（run-vfx-module-verification:play）を案内する。
+            string[] vfxNotes = result.captures.Where(note => note.Contains("vfxAlive=")).ToArray();
+            if (!result.passed && vfxNotes.Length > 0 && vfxNotes.All(note => note.Contains("vfxAlive=0 vfxCulled=True")))
+            {
+                Assert.Inconclusive("Edit Mode の Editor が VFX を更新していません（Unity が前面でないときに起きる）。" +
+                    "Play Mode で採点してください: run-vfx-module-verification:play\n" + detail);
+            }
             if (!result.passed && definition.KnownIssue != null)
             {
                 Assert.Ignore("既知の問題: " + definition.KnownIssue + "\n" + detail);

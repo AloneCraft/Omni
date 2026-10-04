@@ -133,6 +133,8 @@ namespace Omni.CosmicScale.Editor{
                 return "saved="+(scene.isDirty&&EditorSceneManager.SaveScene(scene));
             }
             if(text=="gameview-float"){return FloatGameView();}
+            if(text=="gameview-dock"){return DockGameView();}
+            if(text.StartsWith("ssao:",StringComparison.Ordinal)){return SsaoDiagnostic(text.Substring(5));}
             if(text.StartsWith("debugview:",StringComparison.Ordinal)){
                 // 診断の表示（Player の cosmic-debug= と同じ _CosmicDebugView）を Editor で切り替えます。
                 int mode=int.Parse(text.Substring(10),NumberStyles.Integer,CultureInfo.InvariantCulture);
@@ -217,6 +219,88 @@ namespace Omni.CosmicScale.Editor{
         /// 検証用に、HUD を含む画面を 16:9 で撮れるよう、浮いた Game View を 1920x1080 の大きさで開きます（既存のレイアウトの Game View は変えません）。
         /// 隔離した検証用 Editor で使います。
         /// </summary>
+        private const string SsaoSavedKey="Omni.CosmicScale.SsaoSaved";
+
+        /// <summary>
+        /// 診断: 今の URP の Renderer の SSAO（ScreenSpaceAmbientOcclusion）の設定を、WebGPU 版（Mobile High: Downsample・AfterOpaque・中品質のぼかし）へ
+        /// 一時的に変える（"web"）、無効にする（"off"）、元へ戻す（"restore"）。メモリ上だけを変え、資産は保存しません（戻すまで保存しないこと）。
+        /// 自前の不透明シェーダーは SSAO を読まないので、AfterOpaque の SSAO が Radial の圧縮深度から作る誤った遮蔽が画面全体の粒状ノイズになる、という仮説の検証用です。
+        /// </summary>
+        private static string SsaoDiagnostic(string mode){
+            UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset asset=UnityEngine.Rendering.Universal.UniversalRenderPipeline.asset;
+            if(asset==null){throw new InvalidOperationException("URP の資産がありません。");}
+            var report=new StringBuilder();
+            var saved=new Dictionary<string,string>();
+            string previous=SessionState.GetString(SsaoSavedKey,"");
+            if(!string.IsNullOrEmpty(previous)){
+                foreach(string entry in previous.Split(';')){int split=entry.IndexOf('=');if(split>0){saved[entry.Substring(0,split)]=entry.Substring(split+1);}}
+            }
+            var so=new SerializedObject(asset);
+            SerializedProperty list=so.FindProperty("m_RendererDataList");
+            for(int i=0;i<list.arraySize;i++){
+                var data=list.GetArrayElementAtIndex(i).objectReferenceValue as UnityEngine.Rendering.Universal.ScriptableRendererData;
+                if(data==null){continue;}
+                foreach(UnityEngine.Rendering.Universal.ScriptableRendererFeature feature in data.rendererFeatures){
+                    if(feature==null||feature.GetType().Name!="ScreenSpaceAmbientOcclusion"){continue;}
+                    var fso=new SerializedObject(feature);
+                    string[] names={"m_Active","m_Settings.Downsample","m_Settings.AfterOpaque","m_Settings.BlurQuality","m_Settings.Samples"};
+                    string key=data.name;
+                    if(mode=="restore"){
+                        foreach(string name in names){
+                            if(saved.TryGetValue(key+"/"+name,out string value)){SetInt(fso,name,int.Parse(value,CultureInfo.InvariantCulture));}
+                        }
+                    }else{
+                        if(!saved.ContainsKey(key+"/"+names[0])){
+                            foreach(string name in names){saved[key+"/"+name]=GetInt(fso,name).ToString(CultureInfo.InvariantCulture);}
+                        }
+                        if(mode=="web"){SetInt(fso,"m_Active",1);SetInt(fso,"m_Settings.Downsample",1);SetInt(fso,"m_Settings.AfterOpaque",1);SetInt(fso,"m_Settings.BlurQuality",1);}
+                        else if(mode=="off"){SetInt(fso,"m_Active",0);}
+                        else{throw new ArgumentException("ssao:web / off / restore のどれかです。");}
+                    }
+                    fso.ApplyModifiedPropertiesWithoutUndo();
+                    report.Append(key+": "+string.Join(" ",names.Select(name=>name+"="+GetInt(fso,name)))+"; ");
+                }
+            }
+            SessionState.SetString(SsaoSavedKey,string.Join(";",saved.Select(pair=>pair.Key+"="+pair.Value)));
+            return "ssao "+mode+" -> "+report;
+        }
+
+        private static int GetInt(SerializedObject so,string path){
+            SerializedProperty property=so.FindProperty(path);
+            return property==null?-1:property.propertyType==SerializedPropertyType.Boolean?(property.boolValue?1:0):property.intValue;
+        }
+
+        private static void SetInt(SerializedObject so,string path,int value){
+            SerializedProperty property=so.FindProperty(path);
+            if(property==null){return;}
+            if(property.propertyType==SerializedPropertyType.Boolean){property.boolValue=value!=0;}else{property.intValue=value;}
+        }
+
+        /// <summary>
+        /// 浮いた Game View（gameview-float や、保存されたレイアウトに残ったもの）を閉じて、Scene View の隣へ重ねた（ドッキングした）1つにします。
+        /// Unity のウィンドウのレイアウトは、このマシンの全ての Unity が共有して保存する（Preferences/Layouts/current）ので、浮いた Game View を残したまま
+        /// 終了すると、次に開く Editor にも浮いて出ます。検証のあとで戻すために使います。
+        /// </summary>
+        private static string DockGameView(){
+            Type gameViewType=typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView",true);
+            // Scene View が最大化されていると、他のウィンドウを隣へドッキングできず、Game View が浮いたまま閉じても出直す（検証が最大化を残すことがある）。
+            int unmaximized=0;
+            foreach(SceneView sceneView in SceneView.sceneViews){if(sceneView.maximized){sceneView.maximized=false;unmaximized++;}}
+            int closed=0;
+            foreach(UnityEngine.Object view in Resources.FindObjectsOfTypeAll(gameViewType)){
+                var floating=(EditorWindow)view;
+                if(!floating.docked){floating.Close();closed++;}
+            }
+            System.Reflection.MethodInfo open=null;
+            foreach(System.Reflection.MethodInfo method in typeof(EditorWindow).GetMethods(System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.Public)){
+                System.Reflection.ParameterInfo[] parameters=method.GetParameters();
+                if(method.Name=="GetWindow"&&method.IsGenericMethodDefinition&&parameters.Length==1&&parameters[0].ParameterType==typeof(Type[])){open=method;break;}
+            }
+            if(open==null){throw new InvalidOperationException("EditorWindow.GetWindow<T>(params Type[]) が見つかりません。");}
+            var window=(EditorWindow)open.MakeGenericMethod(gameViewType).Invoke(null,new object[]{new[]{typeof(SceneView)}});
+            return "unmaximizedSceneViews="+unmaximized+" closedFloating="+closed+" docked="+window.docked;
+        }
+
         private static string FloatGameView(){
             // Game View の解像度を 1920x1080 の固定にします（内部 API をリフレクションで呼ぶ検証専用の操作。失敗したら例外で止めます）。
             System.Reflection.Assembly editor=typeof(EditorWindow).Assembly;

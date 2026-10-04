@@ -1158,7 +1158,13 @@ public static class OmniOpenEditorAutomation
             {
                 string module = command.Substring(vfxModulePrefix.Length).Trim();
                 string summary = null;
-                StartEditorCoroutine(id, Omni.Verification.Editor.VfxModuleVerification.RunRoutine(module, text => summary = text),
+                // "play" / "play:<Module>": Module ごとに Play Mode に入って採点する（Edit Mode で VFX が更新されない環境の対策）。
+                bool inPlayMode = module == "play" || module.StartsWith("play:", StringComparison.Ordinal);
+                if (inPlayMode) module = module.Length > 5 ? module.Substring(5) : null;
+                StartEditorCoroutine(id,
+                    inPlayMode
+                        ? Omni.Verification.Editor.VfxModuleVerification.RunPlayRoutine(module, text => summary = text)
+                        : Omni.Verification.Editor.VfxModuleVerification.RunRoutine(module, text => summary = text),
                     () => summary ?? "VFX module verification finished without a summary.");
                 return;
             }

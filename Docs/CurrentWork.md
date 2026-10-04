@@ -301,7 +301,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 検証の道具: 出力ごとの Module Scene（`Functions/Vfx/Modules`、17 出力）と採点 `VfxModuleVerification`（自動化 `run-vfx-module-verification`）。
   - 近い群: 標準 ↔ Radial を比べる（写像は視線の向きを保つので、照明が物理位置で計算されていれば、違うのは深度だけ）。
   - 遠い群: 参照メッシュ ↔ VFX を比べる。
-  - 下の Fact は、写像が ThresholdLinearLog（線形半径 100 m、近い群は恒等）だったときの結果。写像が Smooth Log（S = 1）だけになった後の再確認は、下の「未解決（2026-10-05）」の条件で止まっている。
+  - 下の Fact は、写像が ThresholdLinearLog（線形半径 100 m、近い群は恒等）だったときの結果。Smooth Log（S = 1）だけになった後の採点は、下の「描かれない件の原因」と Play Mode の採点の結果を参照。
 - Fact（GPU、Edit Mode の撮影、`Logs/OmniVfxModules/<RunId>/summary.md`）:
   - 修正前（schema 6、20261004-162216）: 13/17 合格。URP Lit Quad・Mesh・Quad Strip が不合格だった。
     - 近い群（標準 ↔ Radial）の明るさの比: 0.64・0.62・0.60
@@ -322,15 +322,24 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - 19:11 に再現した。そのときの操作は、refresh によるドメインの再読み込みと、VFX の fixture の作り直し（取り込み直し）。このときも、開き直すと直った（35 件合格）。
   - 推測: ドメインの再読み込みと VFX の取り込み直しが重なると、Editor の中の VFX の実行時の状態が崩れ、VFX が描かれなくなる（Unity 側の問題とみる。どちらが引き金かは未確定）。同じ症状が出たら、まず Editor を開き直す。
   - 注意: fixture を作り直すと、`.vfx` の中身が毎回同じにはならない。コミット済みの fixture を使うときは、作り直さずに `git checkout` で戻す。
-- 未解決（2026-10-05）: Smooth Log 固定（4fc62335）の後、粒子を描く出力が標準でも Radial でも 0 画素になり、Editor を開き直しても直らない（Run 20261004-231759・232917・233045・233445、2/17）。
-  - 合格に見える 10_SoftParticle と 17_URPDecal は、受け面の画素で合格しているだけで、粒子は写っていない。
+- 描かれない件の原因（2026-10-05）: Smooth Log 固定でも製品のパッチでもなく、**Edit Mode で Editor が VFX を更新しないこと**だった。Play Mode の採点で回避した。
+  - 起きたこと: Smooth Log 固定（4fc62335）の後、粒子を描く出力が標準でも Radial でも 0 画素になり、Editor を開き直しても直らなかった（Run 20261004-231759 ほか、2/17）。
   - Fact（切り分け）:
-    - 製品のパッチではない: パッチを外して取り込み直しても同じ（実験用の差分は戻した）。
-    - 資産の問題でもない: Oasis の `VFXG_Insects.vfx` と `VFX_Quad.vfx` も、Radial の無い新しい Scene で描かれない。
-    - Play Mode では描かれる: 同じ `01_UnlitQuad.vfx` が alive=9、culled=False、bounds の extents 4（自動化 `vfx-shader-state:play:<資産>`）。
-    - Edit Mode では VFX が更新されない: 採点中の VFX は alive=0、culled=True のまま（採点の記録 `captures` に `vfxAlive` と `vfxCulled` を足した）。`Reinit`＋`Simulate`、`QueuePlayerLoopUpdate`、Scene View の再描画（SRP の描画は走る）、Always Refresh、同じ資産の強制再取り込み、Editor の開き直し（2回）、ウィンドウの TopMost では直らない。
-  - 推測: Edit Mode の Player Loop が回っていない（Unity ウィンドウが前面ではないことと関係があるかもしれない。前面にできなかったので未検証）。`[ExecuteAlways]` の Update が `QueuePlayerLoopUpdate` の後も 0 回だったが、Edit Mode の Update は Scene の変更が無いと呼ばれない仕様の可能性があり、決め手ではない。
-  - 次: Unity ウィンドウが前面のときに `run-vfx-module-verification` を再実行する。直らなければ Play Mode での採点を検討する。自動化の診断は `vfx-shader-state:fresh:<資産>`（Edit Mode の新しい Scene）、`play:<資産>`（Play Mode）、`reimport:<資産>`。
+    - 変更前のコード（最後に合格した 1c3b0d7e、ThresholdLinearLog）の独立した作業コピーを、同じ PC で新しく開いても同じ（粒子数 0・culled のまま）。曲線の変更は原因ではない。
+    - パッチを外しても、Oasis の `VFXG_Insects.vfx` や Unity 公式のテンプレート（Minimal_System・Simple_Loop）でも、Radial の無い新しい Scene でも、Edit Mode では描かれない。
+    - Play Mode では同じ `01_UnlitQuad.vfx` が描かれる（alive=9、culled=False、bounds の extents 4。自動化 `vfx-shader-state:play:<資産>`）。
+    - Unity のウィンドウが前面に出ていた間は Edit Mode でも更新された（alive=9、culled=False）。別のアプリが前面に戻ると 0 に戻った。`Reinit`＋`Simulate`、`QueuePlayerLoopUpdate`、Scene View の再描画、Always Refresh、強制再取り込み、Editor の開き直し、ウィンドウの TopMost では直らなかった。
+  - 推測: Edit Mode の Player Loop は、Unity がアクティブなアプリのときにしか回らない（Unity 側の挙動）。以前の Run が通っていたのは、その間 Unity が前面だったから。
+  - 関連: 検証が `gameview-float` で作った浮いた Game View と、最大化された Scene View が、ユーザーのレイアウト（マシン全体で共有、`Preferences/Layouts/current`）に保存されて残った。Scene View が最大化されていると他のウィンドウをドッキングできず、Game View は閉じても出直す。自動化 `gameview-dock` が、最大化を解いて Game View を Scene View の隣へドッキングし直す。
+  - 対策:
+    - 採点を Play Mode で行う `run-vfx-module-verification:play[:<Module>]`（Enter Play Mode Options を一時的に再読み込み無しにして Module ごとに Play Mode に入る。Unity が前面でなくても同じ結果になる。2回続けて 14/17）。
+    - 採点の記録に `vfxAlive`／`vfxCulled` を足し、`VfxModuleVerificationTests` は Edit Mode で VFX が更新されていないとき不合格にせず Inconclusive にして、Play Mode での採点を案内する。
+  - 採点の穴: 受け面や遮蔽板の画素だけで前景の下限を満たして合格していた（10_SoftParticle・17_URPDecal の近い群）。VFX を隠した撮影との差を数える `Drawn` を足し、VFX が描いた画素が少なければ不合格にした。
+  - Play Mode の採点の結果（Drawn あり）: 14/17。不合格は次の3つ。
+    - 05_UnlitCube: Unity 側の既知の問題（上）。
+    - **10_SoftParticle**: 近い群の標準 ↔ Radial で明るさが一致しない（比 0.74〜0.87、P95 0.62〜0.80）。
+    - **17_URPDecal**: Radial では VFX のデカールが 0 画素（標準は描かれる）。
+  - 10 と 17 は、これまで合格に見えていたのが誤りだった（Drawn が無かった）。推測: ThresholdLinearLog のときは近い群が線形領域で恒等写像だったので、深度から作る処理（ソフトパーティクルの薄め、デカールの投影）の深度の空間が一致して隠れていた。Smooth Log では近い群も写像されるので、写像後の深度を物理の距離へ戻す必要がある。メッシュのデカールには scene-depth の復元があるが、VFX の出力（`VFXDecalURPOutput`、ソフトパーティクルの薄め）には未対応。次: RadialVfxInject.hlsl に、写像後の深度から物理の距離を復元する関数を入れる。
 - 霧（コードの比較）: VFX Lit はメッシュの Radial Lit と同じ作りになった。
   - 頂点の霧の係数は、どちらも写像後の clip の z から求める（`ComputeFogFactor(positionCS.z)`）。
   - `_FOG_FRAGMENT` のときは、どちらも物理位置から求め直す（`InitializeInputDataFog`）。

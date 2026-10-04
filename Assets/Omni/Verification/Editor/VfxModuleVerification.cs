@@ -152,6 +152,77 @@ namespace Omni.Verification.Editor
         }
 
         /// <summary>
+        /// <see cref="RunRoutine"/> の Play Mode 版です。Edit Mode では Editor が Player Loop を回さないと VFX が更新されない
+        /// （粒子数 0・culled のまま）ことがあるので、Module ごとに Play Mode に入って採点します。
+        /// Enter Play Mode Options を一時的に「ドメインも Scene も再読み込みしない」にして、このコルーチンと Scene の部品を
+        /// Play Mode をまたいで保ちます（終わったら元の設定へ戻します）。
+        /// </summary>
+        public static IEnumerator RunPlayRoutine(string module, Action<string> done)
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new InvalidOperationException("Play Mode を終えてから採点してください。");
+            string[] dirty = Enumerable.Range(0, SceneManager.sceneCount)
+                .Select(SceneManager.GetSceneAt)
+                .Where(scene => scene.IsValid() && scene.isLoaded && scene.isDirty)
+                .Select(scene => string.IsNullOrEmpty(scene.path) ? scene.name : scene.path)
+                .ToArray();
+            if (dirty.Length > 0)
+                throw new InvalidOperationException("未保存の変更がある Scene が開いているので止めました: " + string.Join(", ", dirty));
+
+            string runId = NewRunId();
+            SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
+            bool restore = previousSetup.Length > 0 && previousSetup.All(setup => !string.IsNullOrEmpty(setup.path));
+            bool previousEnabled = EditorSettings.enterPlayModeOptionsEnabled;
+            EnterPlayModeOptions previousOptions = EditorSettings.enterPlayModeOptions;
+            var results = new List<ModuleResult>();
+            var missing = new List<string>();
+            try
+            {
+                EditorSettings.enterPlayModeOptionsEnabled = true;
+                EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload | EnterPlayModeOptions.DisableSceneReload;
+                foreach (VfxModuleDefinition definition in VfxModuleDefinitions.All)
+                {
+                    if (!string.IsNullOrEmpty(module) && !string.Equals(definition.Name, module, StringComparison.Ordinal)) continue;
+                    string path = VfxModuleDefinitions.ScenePath(definition);
+                    if (AssetDatabase.LoadAssetAtPath<SceneAsset>(path) == null)
+                    {
+                        missing.Add(definition.Name);
+                        continue;
+                    }
+                    EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+                    EditorApplication.EnterPlaymode();
+                    int waited = 0;
+                    while (!EditorApplication.isPlaying && waited++ < 600) yield return null;
+                    if (!EditorApplication.isPlaying) throw new InvalidOperationException("Play Mode に入れませんでした: " + definition.Name);
+                    yield return OmniVerificationEditorRoutine.Frames(10);
+                    VfxModuleVerificationFixture fixture = FindFixture(SceneManager.GetSceneByPath(path));
+                    if (fixture == null)
+                    {
+                        missing.Add(definition.Name + "（部品が無い）");
+                    }
+                    else
+                    {
+                        yield return ScoreRoutine(fixture, runId, results.Add);
+                    }
+                    EditorApplication.ExitPlaymode();
+                    waited = 0;
+                    while (EditorApplication.isPlaying && waited++ < 600) yield return null;
+                    yield return OmniVerificationEditorRoutine.Frames(2);
+                    // Play Mode 中の変更（採点が戻し損ねた分）を次の Module へ持ち越さない。
+                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                }
+            }
+            finally
+            {
+                if (EditorApplication.isPlaying) EditorApplication.ExitPlaymode();
+                EditorSettings.enterPlayModeOptions = previousOptions;
+                EditorSettings.enterPlayModeOptionsEnabled = previousEnabled;
+                if (restore) EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
+            }
+            done?.Invoke(WriteSummary(runId, results, missing));
+        }
+
+        /// <summary>
         /// 開いている Module を撮影して採点し、結果を <paramref name="done"/> へ渡します。表示と材質は終わったら元へ戻します。
         /// 表示・材質・Radial を切り替えるたびに Editor の更新を数回進めてから撮ります（VFX の更新と描画の登録を待つ）。
         /// </summary>
@@ -207,10 +278,16 @@ namespace Omni.Verification.Editor
             }
             // Point の出力は粒子1個が1画素なので、前景の下限は粒子の数です。
             int minimumForeground = definition.Context == "VFXPointOutput" ? VfxModuleDefinitions.ParticleCount : MinimumForeground;
+            // 受け面や遮蔽板が写っているだけの画像を、VFX が描いた証拠にしない（粒子を描かない出力が、周りの板の画素で
+            // 前景の下限を満たして合格していた）。VFX を隠した撮影との差を、VFX が描いた画素として数える。
+            result.comparisons.Add(Drawn("VFX が描いた画素（近い群・標準）", standard.Empty, standard.NearVfx, minimumForeground));
+            result.comparisons.Add(Drawn("VFX が描いた画素（近い群・Radial）", mapped.Empty, mapped.NearVfx, minimumForeground));
             result.comparisons.Add(Compare("A 近い群: 標準 ↔ Radial", standard.NearVfx, mapped.NearVfx,
                 minimumAgreement: 0.97f, maximumErrorP95: 0.05f, ratioTolerance: 0.05f, minimumForeground: minimumForeground));
             if (definition.HasReference)
             {
+                result.comparisons.Add(Drawn("VFX が描いた画素（遠い群・標準）", standard.Empty, standard.FarVfx, minimumForeground));
+                result.comparisons.Add(Drawn("VFX が描いた画素（遠い群・Radial）", mapped.Empty, mapped.FarVfx, minimumForeground));
                 result.comparisons.Add(Compare("B 遠い群（標準）: 参照 ↔ VFX", standard.FarReference, standard.FarVfx,
                     minimumAgreement: 0.9f, maximumErrorP95: 0.1f, ratioTolerance: 0.07f));
                 result.comparisons.Add(Compare("B 遠い群（Radial）: 参照 ↔ VFX", mapped.FarReference, mapped.FarVfx,
@@ -218,14 +295,7 @@ namespace Omni.Verification.Editor
             }
             else
             {
-                int drawn = Foreground(mapped.FarVfx).Count(value => value);
-                result.comparisons.Add(new Comparison
-                {
-                    name = "遠い群（Radial）: 描かれている",
-                    candidateForeground = drawn,
-                    passed = drawn >= minimumForeground,
-                    failureReason = drawn >= minimumForeground ? null : "遠い群の VFX が描かれていない（前景 " + drawn + " 画素）",
-                });
+                result.comparisons.Add(Drawn("遠い群（Radial）: 描かれている", mapped.Empty, mapped.FarVfx, minimumForeground));
             }
             result.passed = result.comparisons.All(comparison => comparison.passed);
             File.WriteAllText(Path.Combine(directory, "result.json"), JsonUtility.ToJson(result, true), new UTF8Encoding(false));
@@ -253,6 +323,7 @@ namespace Omni.Verification.Editor
 
         private sealed class Captures
         {
+            public Color[] Empty;
             public Color[] NearVfx;
             public Color[] FarVfx;
             public Color[] FarReference;
@@ -262,6 +333,9 @@ namespace Omni.Verification.Editor
         private static IEnumerator CaptureSetRoutine(VfxModuleVerificationFixture fixture, Camera camera, Renderer target,
             string directory, string mode, bool far, Captures captures)
         {
+            yield return CaptureDisplayRoutine(fixture, camera, target, directory, mode + "-empty",
+                VfxModuleVerificationFixture.Display.None, pixels => captures.Empty = pixels);
+            captures.Notes.Add(mode + "-empty: radialActive=" + s_LastRadialActive + " " + s_LastRadialSettings);
             yield return CaptureDisplayRoutine(fixture, camera, target, directory, mode + "-near-vfx",
                 VfxModuleVerificationFixture.Display.NearVfx, pixels => captures.NearVfx = pixels);
             captures.Notes.Add(mode + "-near-vfx: radialActive=" + s_LastRadialActive + " " + s_LastRadialSettings + " " + s_LastVfxState);
@@ -302,6 +376,33 @@ namespace Omni.Verification.Editor
         private static bool s_LastRadialActive;
         private static string s_LastRadialSettings;
         private static string s_LastVfxState;
+
+        /// <summary>
+        /// <paramref name="withVfx"/> が <paramref name="empty"/>（VFX を隠した同じ撮影）から変わった画素を数え、下限以上なら合格にします。
+        /// </summary>
+        internal static Comparison Drawn(string name, Color[] empty, Color[] withVfx, int minimum)
+        {
+            var comparison = new Comparison { name = name };
+            if (empty == null || withVfx == null || empty.Length != withVfx.Length)
+            {
+                comparison.failureReason = "撮影がそろっていない";
+                return comparison;
+            }
+            int changed = 0;
+            for (int i = 0; i < empty.Length; i++)
+            {
+                Color a = empty[i];
+                Color b = withVfx[i];
+                float difference = Mathf.Max(Mathf.Abs(a.r - b.r), Mathf.Max(Mathf.Abs(a.g - b.g), Mathf.Abs(a.b - b.b)));
+                if (float.IsFinite(difference) && difference > ForegroundThreshold) changed++;
+            }
+            comparison.candidateForeground = changed;
+            comparison.passed = changed >= minimum;
+            comparison.failureReason = comparison.passed
+                ? null
+                : $"VFX が描いた画素が少なすぎる（{changed} 画素 < {minimum}。VFX を隠した撮影との差）";
+            return comparison;
+        }
 
         internal static bool[] Foreground(Color[] pixels)
         {

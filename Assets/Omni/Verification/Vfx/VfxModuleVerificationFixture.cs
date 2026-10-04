@@ -20,6 +20,8 @@ namespace Omni.Verification.Vfx
             NearVfx,
             FarVfx,
             FarReference,
+            /// <summary>VFX も参照メッシュも隠し、受け面などの周りの物だけを表示する（VFX が描いた画素を数える土台）。</summary>
+            None,
         }
 
         [SerializeField] private string m_Module;
