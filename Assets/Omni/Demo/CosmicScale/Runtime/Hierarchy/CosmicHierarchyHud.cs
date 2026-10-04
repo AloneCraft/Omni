@@ -275,6 +275,7 @@ namespace Omni.CosmicScale{
             }
             // 通過天体（確率で置いた天体）: 目に留まるものを明るい・大きい順に、ほかのラベルと重ならない範囲で。
             IReadOnlyList<CosmicFlybyView> flybys=this.m_Director.VisibleFlybys;
+            Rect tree=flybys.Count>0?this.TreeTextRect():Rect.zero;
             int next=0;
             for(int k=0;k<this.m_FlybyNames.Count;k++){
                 bool placed=false;
@@ -283,25 +284,58 @@ namespace Omni.CosmicScale{
                     CosmicFlybyEvent e=this.m_Director.Flybys[view.Event];
                     double radius=Math.Max(view.Radius,1);
                     CosmicLabelPlacement p=CosmicLabelProjection.Project(state.CameraPosition,inverse,tanHalf,width,height,view.Position,radius,out _,out _);
-                    if(!p.Visible){continue;}
+                    // 印が画面の内側にあるものだけにします（Visible は画面の外 40 画素まで含むので、印が画面の外でラベルの頭が左の端で切れ、
+                    // 階層の文字に重なった。2026-10-05 の撮影）。
+                    if(!p.Visible||p.X<FlybyEdgeMargin||p.X>width-FlybyEdgeMargin||p.Y<FlybyEdgeMargin){continue;}
                     var anchor=new Vector2(p.X,p.RadiusPixels<MarkerHideRadiusPixels?p.Y:p.Y-p.RadiusPixels);
                     // 下の説明の領域には出しません（通過天体は画面の端を通ることが多く、説明の文字に重なった）。
                     if(anchor.y>height-BottomReservedHeight){continue;}
                     bool free=true;
                     foreach(Vector2 q in this.m_Placed){if(Math.Abs(q.x-anchor.x)<LabelSpacingX&&Math.Abs(q.y-anchor.y)<LabelSpacingY){free=false;break;}}
                     if(!free){continue;}
-                    this.m_Placed.Add(anchor);
                     string text=CosmicHierarchyStrings.Format(e.Info.Kind==CosmicFlybyKind.Star?"hier.flyby.label.star":"hier.flyby.label",
                         CosmicHierarchyStrings.Get("hier.flyby."+e.Info.Id),CosmicStrings.Size(e.Closest));
-                    Place(this.m_FlybyMarkers[k],this.m_FlybyNames[k],p,true,text);
-                    // 通過天体は画面の端から現れることが多いので、右の端（距離の目盛り）にかかるときは印の左に出します（前のフレームの幅で判断）。
-                    float labelWidth=this.m_FlybyNames[k].resolvedStyle.width;
-                    if(float.IsNaN(labelWidth)||labelWidth<=0){labelWidth=FlybyLabelFallbackWidth;}
-                    if(p.X+14+labelWidth>width-RightReservedWidth){this.m_FlybyNames[k].style.left=Math.Max(4,p.X-14-labelWidth);}
+                    // 印の右に出し、右の端（距離の目盛り）か階層の文字にかかるときは左に出します。左でもかかるなら、このラベルは出しません。
+                    Label name=this.m_FlybyNames[k];
+                    Vector2 size=name.MeasureTextSize(text,0,VisualElement.MeasureMode.Undefined,0,VisualElement.MeasureMode.Undefined);
+                    float labelWidth=float.IsNaN(size.x)||size.x<=0?FlybyLabelFallbackWidth:size.x,labelHeight=float.IsNaN(size.y)||size.y<=0?30:size.y;
+                    bool small=p.RadiusPixels<MarkerHideRadiusPixels;
+                    float top=small?p.Y-15:Math.Max(4,p.Y-p.RadiusPixels-36);
+                    float right=p.X+(small?14:-30),left=p.X-14-labelWidth;
+                    bool rightFits=FlybyLabelFits(right,top,labelWidth,labelHeight,width,tree);
+                    if(!rightFits&&!FlybyLabelFits(left,top,labelWidth,labelHeight,width,tree)){continue;}
+                    this.m_Placed.Add(anchor);
+                    Place(this.m_FlybyMarkers[k],name,p,true,text);
+                    if(!rightFits){name.style.left=left;}
                     placed=true;
                 }
                 if(!placed){Place(this.m_FlybyMarkers[k],this.m_FlybyNames[k],default,false,null);}
             }
+        }
+
+        /// <summary>通過天体の印が画面の端からこの画素以上内側にあるときだけラベルを出します。</summary>
+        public const float FlybyEdgeMargin=8;
+
+        private static bool FlybyLabelFits(float left,float top,float labelWidth,float labelHeight,float width,Rect tree)=>
+            left>=4&&left+labelWidth<=width-RightReservedWidth&&!(tree.width>0&&new Rect(left,top,labelWidth,labelHeight).Overlaps(tree));
+
+        /// <summary>
+        /// 入れ子の階層の文字が占める範囲（ラベル層の座標）。行の要素は横に伸びて画面の左半分を覆うので、行ごとの字下げの位置と文字の幅から求めます。
+        /// 隠しているとき（突入）は空。
+        /// </summary>
+        private Rect TreeTextRect(){
+            if(this.m_TreeRoot.resolvedStyle.opacity<=0||this.m_Ui.resolvedStyle.display==DisplayStyle.None){return Rect.zero;}
+            float xMin=float.MaxValue,yMin=float.MaxValue,xMax=float.MinValue,yMax=float.MinValue;
+            foreach(VisualElement child in this.m_TreeRoot.Children()){
+                if(!(child is Label line)){continue;}
+                Rect bound=line.worldBound;
+                Vector2 size=line.MeasureTextSize(line.text,0,VisualElement.MeasureMode.Undefined,0,VisualElement.MeasureMode.Undefined);
+                if(float.IsNaN(bound.x)||float.IsNaN(size.x)){continue;}
+                xMin=Math.Min(xMin,bound.x);yMin=Math.Min(yMin,bound.y);
+                xMax=Math.Max(xMax,bound.x+size.x);yMax=Math.Max(yMax,bound.yMax);
+            }
+            if(xMax<xMin){return Rect.zero;}
+            return this.m_LabelLayer.WorldToLocal(Rect.MinMaxRect(xMin,yMin,xMax,yMax));
         }
 
         private static void Place(VisualElement marker,Label name,CosmicLabelPlacement p,bool show,string text){
