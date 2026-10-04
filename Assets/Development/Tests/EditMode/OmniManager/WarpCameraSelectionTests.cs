@@ -42,8 +42,9 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void SelectedSource_SuppliesTheSameSettingsToBothModes()
         {
-            (Camera camera, RadialCamera driver) = CreateCamera(
-                "Settings Source", 10f, RadialMode.ThresholdLinearLog, 17f, 23f);
+            (Camera camera, RadialCamera driver) = CreateCamera("Settings Source", 10f);
+            // 写像は Smooth Log（S = 1）だけなので、選んだ元の設定は View Scale と Far で見分けます。
+            driver.SetViewScale(17f);
             var state = new OmniViewState { WarpCameraOverride = camera };
 
             foreach (bool explore in new[] { true, false })
@@ -51,9 +52,6 @@ namespace Omni.Editor.Manager.Tests
                 state.ExploreFromSceneView = explore;
                 RadialSettings settings =
                     Omni.Logical.WarpCameraSelection.ResolveEffectiveRadialCurve(state);
-                Assert.That(settings.Mode, Is.EqualTo(driver.mode));
-                Assert.That(settings.RadialScale, Is.EqualTo(driver.EffectiveRadialScale));
-                Assert.That(settings.LinearRadius, Is.EqualTo(driver.linearRadius));
                 Assert.That(settings.Log2ViewScale, Is.EqualTo(driver.EffectiveLog2ViewScale));
                 Assert.That(settings.FarClip, Is.EqualTo(driver.EffectiveFarClip));
             }
@@ -62,8 +60,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void SceneViewNear_DoesNotOverrideSelectedSourceSettings()
         {
-            (Camera camera, RadialCamera driver) = CreateCamera(
-                "Near Source", 10f, RadialMode.SmoothLinearLog, 17f, 23f);
+            (Camera camera, RadialCamera driver) = CreateCamera("Near Source", 10f);
             var first = new OmniViewState
             {
                 WarpCameraOverride = camera,
@@ -86,8 +83,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void DisabledGameCamera_RemainsASelectableSettingsSource()
         {
-            (Camera camera, RadialCamera driver) = CreateCamera(
-                "Non Rendering Source", 10f, RadialMode.SmoothLinearLog, 7f, 11f);
+            (Camera camera, RadialCamera driver) = CreateCamera("Non Rendering Source", 10f);
             camera.enabled = false;
             var state = new OmniViewState { WarpCameraOverride = camera };
             var choices = new List<string>();
@@ -108,12 +104,9 @@ namespace Omni.Editor.Manager.Tests
         public void InitialSelection_UsesRootDistanceThenHierarchyOrder()
         {
             // 作成順ではなくsibling順で並ぶことを見るため、後に並べるルートを先に作ります。
-            (Camera secondRoot, _) = CreateCamera(
-                "Second Root", 1f, RadialMode.SmoothLinearLog, 7f, 11f);
-            (Camera firstRoot, _) = CreateCamera(
-                "First Root", 2f, RadialMode.SmoothLinearLog, 7f, 11f);
-            (Camera child, _) = CreateCamera(
-                "Child", 3f, RadialMode.SmoothLinearLog, 7f, 11f);
+            (Camera secondRoot, _) = CreateCamera("Second Root", 1f);
+            (Camera firstRoot, _) = CreateCamera("First Root", 2f);
+            (Camera child, _) = CreateCamera("Child", 3f);
             var parent = new GameObject("Hierarchy Parent");
             m_Objects.Add(parent);
             child.transform.SetParent(parent.transform);
@@ -135,10 +128,8 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void InitialSelection_RunsOnceAndDoesNotChaseLaterHierarchyChanges()
         {
-            (Camera first, _) = CreateCamera(
-                "Initial Winner", 1f, RadialMode.SmoothLinearLog, 7f, 11f);
-            (Camera later, _) = CreateCamera(
-                "Later Hierarchy Winner", 2f, RadialMode.SmoothLinearLog, 7f, 11f);
+            (Camera first, _) = CreateCamera("Initial Winner", 1f);
+            (Camera later, _) = CreateCamera("Later Hierarchy Winner", 2f);
             first.transform.SetSiblingIndex(0);
             later.transform.SetSiblingIndex(1);
             var state = new OmniViewState();
@@ -164,8 +155,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ExplicitNoSelection_PreventsAutomaticReselection()
         {
-            (Camera candidate, _) = CreateCamera(
-                "Available Candidate", 1f, RadialMode.SmoothLinearLog, 7f, 11f);
+            (Camera candidate, _) = CreateCamera("Available Candidate", 1f);
             var state = new OmniViewState { WarpCameraOverride = null };
 
             Assert.That(
@@ -178,10 +168,8 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void LostSource_DoesNotSelectAnotherCameraAndPreservesMode()
         {
-            (Camera camera, RadialCamera driver) = CreateCamera(
-                "Lost Source", 10f, RadialMode.SmoothLinearLog, 7f, 11f);
-            (Camera fallback, _) = CreateCamera(
-                "Other Source", 1000f, RadialMode.SmoothLinearLog, 70f, 110f);
+            (Camera camera, RadialCamera driver) = CreateCamera("Lost Source", 10f);
+            (Camera fallback, _) = CreateCamera("Other Source", 1000f);
             var state = new OmniViewState
             {
                 WarpCameraOverride = camera,
@@ -199,10 +187,8 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ThreeViewStates_DoNotShareSourceOrMode()
         {
-            (Camera cameraA, _) = CreateCamera(
-                "Source A", 10f, RadialMode.SmoothLinearLog, 7f, 11f);
-            (Camera cameraB, _) = CreateCamera(
-                "Source B", 20f, RadialMode.ThresholdLinearLog, 17f, 21f);
+            (Camera cameraA, _) = CreateCamera("Source A", 10f);
+            (Camera cameraB, _) = CreateCamera("Source B", 20f);
             var first = new OmniViewState { WarpCameraOverride = cameraA, ExploreFromSceneView = true };
             var second = new OmniViewState { WarpCameraOverride = cameraA, ExploreFromSceneView = false };
             var third = new OmniViewState { WarpCameraOverride = cameraB, ExploreFromSceneView = true };
@@ -220,8 +206,7 @@ namespace Omni.Editor.Manager.Tests
         public void EffectiveCenter_UsesSceneViewOnlyForExploreAndSourceOnlyForObserve()
         {
             SceneView view = ScriptableObject.CreateInstance<SceneView>();
-            (Camera source, _) = CreateCamera(
-                "Center Source", 10f, RadialMode.SmoothLinearLog, 7f, 11f);
+            (Camera source, _) = CreateCamera("Center Source", 10f);
             try
             {
                 Assert.That(view.camera, Is.Not.Null);
@@ -300,10 +285,8 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void SceneViewAnchors_AreIndependentPerRenderingCamera()
         {
-            (Camera firstOwner, RadialCamera firstSource) = CreateCamera(
-                "First View", 10f, RadialMode.SmoothLinearLog, 7f, 11f);
-            (Camera secondOwner, RadialCamera secondSource) = CreateCamera(
-                "Second View", 20f, RadialMode.ThresholdLinearLog, 17f, 21f);
+            (Camera firstOwner, RadialCamera firstSource) = CreateCamera("First View", 10f);
+            (Camera secondOwner, RadialCamera secondSource) = CreateCamera("Second View", 20f);
             try
             {
                 RadialCamera first = RadialGlobalEditorAnchor.Update(
@@ -318,10 +301,10 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(first, Is.Not.SameAs(second));
                 Assert.That(RadialGlobalEditorAnchor.Get(firstOwner), Is.SameAs(first));
                 Assert.That(RadialGlobalEditorAnchor.Get(secondOwner), Is.SameAs(second));
-                Assert.That(first.mode, Is.EqualTo(firstSource.mode));
+                Assert.That(first.EffectiveFarClip, Is.EqualTo(firstSource.EffectiveFarClip));
                 Assert.That(first.EffectiveNearClip, Is.EqualTo(firstSource.EffectiveNearClip));
                 Assert.That(first.transform.position, Is.EqualTo(new Vector3(1f, 2f, 3f)));
-                Assert.That(second.mode, Is.EqualTo(secondSource.mode));
+                Assert.That(second.EffectiveFarClip, Is.EqualTo(secondSource.EffectiveFarClip));
                 Assert.That(second.EffectiveNearClip, Is.EqualTo(secondSource.EffectiveNearClip));
                 Assert.That(second.transform.position, Is.EqualTo(new Vector3(4f, 5f, 6f)));
             }
@@ -337,10 +320,8 @@ namespace Omni.Editor.Manager.Tests
             SceneView firstView = ScriptableObject.CreateInstance<SceneView>();
             SceneView secondView = ScriptableObject.CreateInstance<SceneView>();
             SceneView thirdView = ScriptableObject.CreateInstance<SceneView>();
-            (Camera cameraA, RadialCamera driverA) = CreateCamera(
-                "Shared Source A", 10f, RadialMode.SmoothLinearLog, 7f, 11f);
-            (Camera cameraB, RadialCamera driverB) = CreateCamera(
-                "Source B", 20f, RadialMode.ThresholdLinearLog, 17f, 21f);
+            (Camera cameraA, RadialCamera driverA) = CreateCamera("Shared Source A", 10f);
+            (Camera cameraB, RadialCamera driverB) = CreateCamera("Source B", 20f);
             try
             {
                 firstView.camera.transform.position = new Vector3(1f, 2f, 3f);
@@ -373,15 +354,15 @@ namespace Omni.Editor.Manager.Tests
                     RadialGlobalEditorDriver.ResolveDriverForTesting(thirdView.camera);
 
                 Assert.That(firstFirst.IsSelfCentered, Is.True);
-                Assert.That(firstFirst.Driver.mode, Is.EqualTo(driverA.mode));
+                Assert.That(firstFirst.Driver.EffectiveFarClip, Is.EqualTo(driverA.EffectiveFarClip));
                 Assert.That(secondFirst.IsSelfCentered, Is.False);
                 Assert.That(secondFirst.Driver, Is.SameAs(driverA));
                 Assert.That(secondAgain.Driver, Is.SameAs(driverA));
                 Assert.That(secondAgain.IsSelfCentered, Is.False);
                 Assert.That(thirdFirst.IsSelfCentered, Is.True);
-                Assert.That(thirdFirst.Driver.mode, Is.EqualTo(driverB.mode));
+                Assert.That(thirdFirst.Driver.EffectiveFarClip, Is.EqualTo(driverB.EffectiveFarClip));
                 Assert.That(thirdAgain.IsSelfCentered, Is.True);
-                Assert.That(thirdAgain.Driver.mode, Is.EqualTo(driverB.mode));
+                Assert.That(thirdAgain.Driver.EffectiveFarClip, Is.EqualTo(driverB.EffectiveFarClip));
 
                 RadialCamera firstAnchor = RadialGlobalEditorAnchor.Get(firstView.camera);
                 RadialCamera thirdAnchor = RadialGlobalEditorAnchor.Get(thirdView.camera);
@@ -421,8 +402,7 @@ namespace Omni.Editor.Manager.Tests
             Camera oldOverride = state.WarpCameraOverride;
             bool oldExplore = state.ExploreFromSceneView;
             bool oldHidden = state.OverlayHidden;
-            (Camera camera, RadialCamera driver) = CreateCamera(
-                "Render Source", 10f, RadialMode.ThresholdLinearLog, 17f, 23f);
+            (Camera camera, RadialCamera driver) = CreateCamera("Render Source", 10f);
             camera.enabled = false;
             Vector3 oldPosition = camera.transform.position;
             Quaternion oldRotation = camera.transform.rotation;
@@ -436,9 +416,8 @@ namespace Omni.Editor.Manager.Tests
                 RadialWarpSource explore =
                     RadialGlobalEditorDriver.ResolveDriverForTesting(view.camera);
                 Assert.That(explore.IsSelfCentered, Is.True);
-                Assert.That(explore.Driver.mode, Is.EqualTo(driver.mode));
-                Assert.That(explore.Driver.EffectiveRadialScale,
-                    Is.EqualTo(driver.EffectiveRadialScale));
+                Assert.That(explore.Driver.EffectiveFarClip, Is.EqualTo(driver.EffectiveFarClip));
+                Assert.That(explore.Driver.EffectiveNearClip, Is.EqualTo(driver.EffectiveNearClip));
 
                 state.ExploreFromSceneView = false;
                 RadialWarpSource observe =
@@ -501,18 +480,13 @@ namespace Omni.Editor.Manager.Tests
                 Is.EqualTo(Omni.Localization.OmniL10n.Tr("Standard Camera")));
         }
 
-        private (Camera camera, RadialCamera driver) CreateCamera(
-            string name, float depth, RadialMode mode, float octaveStep, float linearRadius)
+        private (Camera camera, RadialCamera driver) CreateCamera(string name, float depth)
         {
             var gameObject = new GameObject(name);
             m_Objects.Add(gameObject);
             Camera camera = gameObject.AddComponent<Camera>();
             camera.depth = depth;
             RadialCamera driver = gameObject.AddComponent<RadialCamera>();
-            driver.mode = mode;
-            driver.autoRadialScale = false;
-            driver.octaveStep = octaveStep;
-            driver.linearRadius = linearRadius;
             return (camera, driver);
         }
 

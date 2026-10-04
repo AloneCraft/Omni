@@ -14,7 +14,7 @@ namespace Omni.Logical
     /// 固定したいのは次の 4 点です。
     /// <list type="number">
     /// <item>同一フレームで複数カメラが<b>それぞれ異なる</b>論理 Near を使えること。</item>
-    /// <item>恒等領域では投影行列を<b>上書きしない</b>こと（既存シーンの絵を動かさない）。</item>
+    /// <item>透視投影では、Smooth Log が Near 近傍も圧縮するため、安全側の near へ<b>上書きする</b>こと。</item>
     /// <item>描画が終わったら投影行列が<b>必ず</b>元へ戻ること。</item>
     /// <item>Perspective / Orthographic の切り替えで状態が残らないこと。</item>
     /// </list>
@@ -81,41 +81,11 @@ namespace Omni.Logical
         public void ApplyForCamera()
         {
             {
-                //恒等領域では投影行列を上書きしないことのテスト。
-                //既定構成（ThresholdLinearLog・R=10・near 0.3）はここに入る。
-                //解析的に safeRenderNear == Camera.nearClipPlane なので、計算値の 1〜2ulp の
-                //ずれで毎フレーム投影行列を差し替えると、既存シーンの絵に理由のない差分が入る。
+                //透視投影では安全 near へ差し替えることのテスト。
+                //Smooth Log は原点でも傾きが 1/ln2 なので、論理 Near の像は
+                //Camera Near より奥にある。
                 RadialCamera driver = CreateDriver(
-                    logicalNear: Logical("0.03"), linearRadius: 10f);
-                Camera camera = driver.GetComponent<Camera>();
-
-                RadialGlobalRenderSystem.ApplyForCamera(camera);
-
-                // 行列そのものではなく near を取り出して比べます。far は非Radialコンテンツの
-                // 実距離に応じて拡張され得る（既存機能）ので、行列全体の一致を要求すると
-                // シーンの中身に左右される脆いテストになります。ここで固定したいのは
-                // 「恒等領域では near が Camera の値から動かない」ことだけです。
-                Assert.That(
-                    ExtractPerspectiveNear(camera.projectionMatrix),
-                    Is.EqualTo(camera.nearClipPlane).Within(camera.nearClipPlane * 1.0e-6f));
-                Assert.That(
-                    TryGetNearClip(camera, out Omni.Logical.OmniNearClip record),
-                    Is.True);
-                Assert.That(record.Resolved, Is.True);
-                Assert.That(record.HardwarePlaneMatches, Is.True);
-                Assert.That(record.Near, Is.EqualTo(Logical("0.03")));
-                Assert.That(record.RenderNear, Is.EqualTo(camera.nearClipPlane));
-                Assert.That(record.CenterUnderClipRatio, Is.EqualTo(0f));
-            }
-            {
-                //恒等領域を外れると安全 near へ差し替えることのテスト。
-                //SmoothLinearLog は原点でも傾きが 1/ln2 なので、論理 Near の像は
-                //Camera Near より奥にある。＝変更前は設定より手前まで描いていた。
-                RadialCamera driver = CreateDriver(
-                    logicalNear: Logical("0.3"), linearRadius: 10f);
-                driver.mode = RadialMode.SmoothLinearLog;
-                driver.autoRadialScale = false;
-                driver.octaveStep = 1f;
+                    logicalNear: Logical("0.3"));
                 Camera camera = driver.GetComponent<Camera>();
                 float originalNear = camera.nearClipPlane;
 
@@ -140,10 +110,7 @@ namespace Omni.Logical
         [Test]
         public void SceneViewSynchronizesAndRestoresProjectionClipPlanes()
         {
-            RadialCamera driver = CreateDriver(logicalNear: Omni.Logical.Scalar.One, linearRadius: 10f);
-            driver.mode = RadialMode.SmoothLinearLog;
-            driver.autoRadialScale = false;
-            driver.octaveStep = 1f;
+            RadialCamera driver = CreateDriver(logicalNear: Omni.Logical.Scalar.One);
             Camera camera = driver.GetComponent<Camera>();
             Omni.Logical.Scalar.TryFromFloat(0f, out Omni.Logical.Scalar pivotValue);
             var context = new Omni.Logical.SceneViewRenderContext(
@@ -178,10 +145,7 @@ namespace Omni.Logical
         [Test]
         public void SceneViewRestore_KeepsAutomaticProjectionResponsiveToAspectChanges()
         {
-            RadialCamera driver = CreateDriver(logicalNear: Omni.Logical.Scalar.One, linearRadius: 10f);
-            driver.mode = RadialMode.SmoothLinearLog;
-            driver.autoRadialScale = false;
-            driver.octaveStep = 1f;
+            RadialCamera driver = CreateDriver(logicalNear: Omni.Logical.Scalar.One);
             Camera camera = driver.GetComponent<Camera>();
             camera.cameraType = CameraType.SceneView;
             camera.aspect = 1f;
@@ -216,9 +180,9 @@ namespace Omni.Logical
             Omni.Logical.Scalar nanoNear = Logical("1e-9");
             Omni.Logical.Scalar microNear = Logical("1e-6");
             Omni.Logical.Scalar metersNear = Omni.Logical.Scalar.One;
-            RadialCamera nano = CreateDriver(logicalNear: nanoNear, linearRadius: 10f);
-            RadialCamera micro = CreateDriver(logicalNear: microNear, linearRadius: 10f);
-            RadialCamera meters = CreateDriver(logicalNear: metersNear, linearRadius: 10f);
+            RadialCamera nano = CreateDriver(logicalNear: nanoNear);
+            RadialCamera micro = CreateDriver(logicalNear: microNear);
+            RadialCamera meters = CreateDriver(logicalNear: metersNear);
 
             // 同一フレーム内で順に描画されるのと同じ順序で適用します。
             RadialGlobalRenderSystem.ApplyForCamera(nano.GetComponent<Camera>());
@@ -239,9 +203,9 @@ namespace Omni.Logical
             Omni.Logical.Scalar nanoNearValue = Logical("1e-9");
             Omni.Logical.Scalar metersNearValue = Omni.Logical.Scalar.One;
             RadialCamera nano = CreateDriver(
-                logicalNear: nanoNearValue, linearRadius: 10f);
+                logicalNear: nanoNearValue);
             RadialCamera meters = CreateDriver(
-                logicalNear: metersNearValue, linearRadius: 10f);
+                logicalNear: metersNearValue);
 
             RadialGlobalRenderSystem.BuildRadialCullingMatrix(
                 nano.GetComponent<Camera>(), nano, out float nanoNear, out float _, out bool _);
@@ -264,9 +228,9 @@ namespace Omni.Logical
         [Test]
         public void RestoreAllCameraOverrides()
         {
-            // 恒等領域を外して、確実に投影行列が上書きされる状態を作ります。
+            // 透視投影では、確実に投影行列が上書きされます（Smooth Log の安全側の near）。
             RadialCamera driver = CreateDriver(
-                logicalNear: Logical("0.3"), linearRadius: 0.05f);
+                logicalNear: Logical("0.3"));
             Camera camera = driver.GetComponent<Camera>();
             Matrix4x4 standardProjection = camera.projectionMatrix;
             Matrix4x4 standardCulling = camera.cullingMatrix;
@@ -295,7 +259,7 @@ namespace Omni.Logical
         public void EndCameraRendering_RestoresGameCameraProjection()
         {
             RadialCamera driver = CreateDriver(
-                logicalNear: Logical("0.3"), linearRadius: 0.05f);
+                logicalNear: Logical("0.3"));
             Camera camera = driver.GetComponent<Camera>();
             float standardNear = camera.nearClipPlane;
             float standardFar = camera.farClipPlane;
@@ -334,7 +298,7 @@ namespace Omni.Logical
         public void EndCameraRendering_PublishesAppliedProjectionBeforeRestoringCamera()
         {
             RadialCamera driver = CreateDriver(
-                logicalNear: Logical("0.3"), linearRadius: 0.05f);
+                logicalNear: Logical("0.3"));
             Camera camera = driver.GetComponent<Camera>();
             Matrix4x4 standardProjection = camera.projectionMatrix;
             float standardNear = camera.nearClipPlane;
@@ -377,7 +341,7 @@ namespace Omni.Logical
         public void SynchronizedGameCamera_KeepsAutomaticProjectionOwnership()
         {
             RadialCamera driver = CreateDriver(
-                logicalNear: Logical("0.3"), linearRadius: 0.05f);
+                logicalNear: Logical("0.3"));
             Camera camera = driver.GetComponent<Camera>();
             camera.ResetProjectionMatrix();
 
@@ -408,7 +372,7 @@ namespace Omni.Logical
         public void SynchronizedGameCamera_RestoresExternalCustomProjection()
         {
             RadialCamera driver = CreateDriver(
-                logicalNear: Logical("0.3"), linearRadius: 0.05f);
+                logicalNear: Logical("0.3"));
             Camera camera = driver.GetComponent<Camera>();
             Matrix4x4 custom=Matrix4x4.Perspective(
                 camera.fieldOfView,camera.aspect,camera.nearClipPlane,camera.farClipPlane);
@@ -437,7 +401,7 @@ namespace Omni.Logical
         public void PerspectiveAndOrthographicSwitch()
         {
             RadialCamera driver = CreateDriver(
-                logicalNear: Logical("0.3"), linearRadius: 0.05f);
+                logicalNear: Logical("0.3"));
             Camera camera = driver.GetComponent<Camera>();
 
             {
@@ -487,7 +451,7 @@ namespace Omni.Logical
         public void DisabledCameraDoesNotLeakPreviousNear()
         {
             RadialCamera driver = CreateDriver(
-                logicalNear: Logical("0.3"), linearRadius: 0.05f);
+                logicalNear: Logical("0.3"));
             Camera camera = driver.GetComponent<Camera>();
             Matrix4x4 standardProjection = camera.projectionMatrix;
 
@@ -518,7 +482,7 @@ namespace Omni.Logical
         public void ChangingNearAppliesWithoutFrameDelay()
         {
             RadialCamera driver = CreateDriver(
-                logicalNear: Omni.Logical.Scalar.One, linearRadius: 10f);
+                logicalNear: Omni.Logical.Scalar.One);
             Camera camera = driver.GetComponent<Camera>();
 
             foreach (string logicalNearText in new[]
@@ -546,9 +510,9 @@ namespace Omni.Logical
         public void RestoreAllCameraOverrides_DestroyedCameraDoesNotLeakIntoReplacement()
         {
             RadialCamera replacedDriver = CreateDriver(
-                logicalNear: Logical("0.125"), linearRadius: 0.05f);
+                logicalNear: Logical("0.125"));
             RadialCamera survivingDriver = CreateDriver(
-                logicalNear: Logical("0.0625"), linearRadius: 0.05f);
+                logicalNear: Logical("0.0625"));
             Camera destroyedCamera = replacedDriver.GetComponent<Camera>();
             Camera survivingCamera = survivingDriver.GetComponent<Camera>();
             destroyedCamera.nearClipPlane = 0.25f;
@@ -606,7 +570,7 @@ namespace Omni.Logical
         public void EndCameraRendering_ThrowingProjectionSinkStillRestoresCamera()
         {
             RadialCamera driver = CreateDriver(
-                logicalNear: Logical("0.3"), linearRadius: 0.05f);
+                logicalNear: Logical("0.3"));
             Camera camera = driver.GetComponent<Camera>();
             float standardNear = camera.nearClipPlane;
             float standardFar = camera.farClipPlane;
@@ -679,14 +643,10 @@ namespace Omni.Logical
         }
 
         /// <summary>
-        /// 原点から +Z を向いたカメラと、指定の論理 Near・線形半径を持つドライバを作ります。
+        /// 原点から +Z を向いたカメラと、指定の論理 Near を持つドライバを作ります。
+        /// 写像は Smooth Log だけなので、透視投影では常に安全 near への差し替えが起きます。
         /// </summary>
-        /// <remarks>
-        /// 線形半径を小さくすると恒等領域が Near 近傍を覆えなくなり、安全 near への
-        /// 差し替えが起きる構成になります（0.05 &lt; 0.3/0.647 = 0.464）。
-        /// </remarks>
-        private RadialCamera CreateDriver(
-            in Omni.Logical.Scalar logicalNear, float linearRadius)
+        private RadialCamera CreateDriver(in Omni.Logical.Scalar logicalNear)
         {
             var gameObject = new GameObject("LogicalNearClipCameraStateTests Driver");
             m_CreatedObjects.Add(gameObject);
@@ -702,9 +662,6 @@ namespace Omni.Logical
             camera.farClipPlane = 1000f;
 
             RadialCamera driver = gameObject.AddComponent<RadialCamera>();
-            driver.mode = RadialMode.ThresholdLinearLog;
-            driver.autoRadialScale = true;
-            driver.linearRadius = linearRadius;
             driver.nearClip = logicalNear;
             driver.farClip = RadialCamera.DefaultFarClip;
             return driver;

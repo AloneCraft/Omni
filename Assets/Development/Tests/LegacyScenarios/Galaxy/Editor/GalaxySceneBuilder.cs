@@ -363,15 +363,11 @@ namespace Omni.Galaxy.Editor{
             RadialCamera radial=cameraObject.AddComponent<RadialCamera>();
 
             // 設定は動作実績のある Scale.unity / CameraCombinationVerification.unity の
-            // カメラに合わせています（mode=SmoothLinearLog, octaveStep=1, linearRadius=10,
+            // カメラに合わせています（写像は Smooth Log・S=1 の固定、
             // nearClip=0.03 → ビュースケール M = 0.3/0.03 = 10）。
             // ショットごとに書き換えることはしません。参考シーンは固定値で動いています。
-            radial.mode=RadialMode.SmoothLinearLog;
-            radial.octaveStep=1.0f;
-            radial.linearRadius=10.0f;
             radial.nearClip=Omni.Logical.ScalarField.FromString("0.03");
             radial.farClip=(Omni.Logical.ScalarField)Omni.Logical.Scalar.MaxValue;
-            radial.autoRadialScale=true;
 
             var logical=cameraObject.AddComponent<Omni.Logical.Transform>();
             logical.LocalPosition=new Omni.Logical.Vector3(Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.Zero,NegateOrThrow(Meters("30000000")));

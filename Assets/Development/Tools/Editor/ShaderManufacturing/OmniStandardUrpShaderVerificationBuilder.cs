@@ -1079,9 +1079,6 @@ namespace Omni.Editor.Manager
             cameraObject.transform.rotation=Quaternion.LookRotation(
                 focus-cameraObject.transform.position,Vector3.up);
             RadialCamera radial=RadialCamera.GetOrAdd(camera);
-            radial.autoRadialScale=false;
-            radial.octaveStep=1f;
-            radial.linearRadius=10f;
             radial.SetIdentityViewScale();
 
             OmniVerificationMotion motion=moduleRoot.AddComponent<OmniVerificationMotion>();

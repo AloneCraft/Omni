@@ -21,7 +21,7 @@ namespace Omni.Verification
             }
 
             Clear(controller.VisualizationRoot);
-            RadialSettings settings = ResolveSettings(controller);
+            RadialSettings? settings = ResolveSettings(controller);
             var original = new List<Vector3>();
             var warped = new List<Vector3>();
             var sampled = new List<Vector3>();
@@ -33,7 +33,7 @@ namespace Omni.Verification
                 AppendMarker(
                     marker,
                     controller.ReferenceCamera.transform.position,
-                    in settings,
+                    settings,
                     controller.SamplesPerEdge,
                     original,
                     warped,
@@ -63,29 +63,29 @@ namespace Omni.Verification
             }
         }
 
-        private static RadialSettings ResolveSettings(DepthVerificationController controller)
+        private static Vector3 Map(RadialSettings? settings, Vector3 cameraPosition, Vector3 world)
+        {
+            return settings.HasValue
+                ? DepthVerificationMath.MapWorldPoint(settings.Value, cameraPosition, world)
+                : world;
+        }
+
+        /// <summary>Radial が無効なら null（写像しない。補助線は元の位置のまま）。</summary>
+        private static RadialSettings? ResolveSettings(DepthVerificationController controller)
         {
             RadialCamera radial = controller.RadialCamera;
             if (radial == null || !radial.enabled)
             {
-                return new RadialSettings(
-                    RadialMode.ThresholdLinearLog,
-                    100f * Mathf.Log(2f),
-                    100f,
-                    0f);
+                return null;
             }
 
-            return new RadialSettings(
-                radial.mode,
-                radial.EffectiveRadialScale,
-                radial.linearRadius,
-                radial.EffectiveLog2ViewScale);
+            return RadialSettings.FromDriver(radial);
         }
 
         private static void AppendMarker(
             DepthVerificationMeshMarker marker,
             Vector3 cameraPosition,
-            in RadialSettings settings,
+            RadialSettings? settings,
             int samplesPerEdge,
             List<Vector3> original,
             List<Vector3> warped,
@@ -123,8 +123,8 @@ namespace Omni.Verification
                 int bIndex = (int)(edge & 0xffffffffu);
                 Vector3 a = filter.transform.TransformPoint(vertices[aIndex]);
                 Vector3 b = filter.transform.TransformPoint(vertices[bIndex]);
-                Vector3 mappedA = DepthVerificationMath.MapWorldPoint(in settings, cameraPosition, a);
-                Vector3 mappedB = DepthVerificationMath.MapWorldPoint(in settings, cameraPosition, b);
+                Vector3 mappedA = Map(settings, cameraPosition, a);
+                Vector3 mappedB = Map(settings, cameraPosition, b);
                 AddSegment(original, a, b);
                 AddSegment(warped, mappedA, mappedB);
 
@@ -132,8 +132,7 @@ namespace Omni.Verification
                 for (int sample = 1; sample <= samplesPerEdge; sample++)
                 {
                     Vector3 point = Vector3.Lerp(a, b, sample / (float)samplesPerEdge);
-                    Vector3 mapped = DepthVerificationMath.MapWorldPoint(
-                        in settings, cameraPosition, point);
+                    Vector3 mapped = Map(settings, cameraPosition, point);
                     AddSegment(sampled, previous, mapped);
                     previous = mapped;
                 }

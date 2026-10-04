@@ -134,7 +134,7 @@ namespace Omni.Verification.Editor
                         12);
                     controller.SetConfiguration(
                         DepthVerificationStage.PositiveRadialScaleCurrent,
-                        DepthVerificationCurveCondition.RadialR047AutoScale,
+                        DepthVerificationCurveCondition.RadialSmoothLog,
                         1,
                         false);
                 }, debugMaterials);
@@ -204,7 +204,7 @@ namespace Omni.Verification.Editor
 
                     controller.SetConfiguration(
                         DepthVerificationStage.PositiveRadialScaleCurrent,
-                        DepthVerificationCurveCondition.RadialR047AutoScale,
+                        DepthVerificationCurveCondition.RadialSmoothLog,
                         1,
                         false);
                 }, debugMaterials);
@@ -243,9 +243,6 @@ namespace Omni.Verification.Editor
 
                 Camera camera = CreateReferenceCamera(root.transform, cameraPosition);
                 RadialCamera radial = camera.gameObject.AddComponent<RadialCamera>();
-                radial.mode = RadialMode.ThresholdLinearLog;
-                radial.linearRadius = 0.47f;
-                radial.autoRadialScale = true;
                 radial.SetIdentityViewScale();
 
                 OmniVerificationSceneControlsEditorUtility.Install(camera);

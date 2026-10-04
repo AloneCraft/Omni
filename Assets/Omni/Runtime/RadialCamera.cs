@@ -5,18 +5,10 @@ using UnityEngine;
 
 namespace Omni
 {
-    // 値は RadialWarp.hlsl の OMNI_RADIAL_MODE_* と一致させること。
-    // 既存シーンのシリアライズ値を保つため、新しいモードは必ず末尾へ追加する。
-    // PureLog（旧值1）は d<S で符号反転する未解決の不具合のため削除済み。既存シーンの
-    // ThresholdLinearLog（値2）のシリアライズ値を保つため、値1は空けたまま詰め直さない。
-    public enum RadialMode
-    {
-        SmoothLinearLog = 0,     // S * log2(1 + d/S) — 近距離も圧縮あり（倍率 1/ln2）
-        ThresholdLinearLog = 2,  // d<=R: d, d>R: R + S*log2(d/R) — 近距離 1:1
-    }
-
     /// <summary>
     /// カメラに付与し、RadialGlobal 対数ワープのパラメータを保持するデータホルダです。
+    /// 写像は Smooth Log（S = 1）だけで、曲線・S・線形半径の設定はありません（<see cref="RadialSettings"/>）。
+    /// 設定は論理 Near／Far Clip だけで、View Scale M は <c>Camera の Near ÷ nearClip</c> で決まります。
     /// 実際の適用は <see cref="Omni.RadialGlobalRenderSystem"/> が
     /// beginCameraRendering でカメラごとに、登録済み Renderer の MaterialPropertyBlock へ
     /// 書き込みます（旧: 本コンポーネントが Shader.SetGlobal* でグローバル設定）。
@@ -28,8 +20,7 @@ namespace Omni
         /// <summary>
         /// 正の値しか意味を持たないパラメータの下限です。
         /// <para>
-        /// 0 や負値は写像そのものを壊します（V=0 は 0 除算、S&lt;=0 は対数が成立せず、
-        /// R&lt;=0 は線形域が消えます）。<see cref="RadialSettings"/> 側は
+        /// 0 や負値は写像そのものを壊します（Near・Far が 0 以下では View Scale や Far の写像が成立しません）。<see cref="RadialSettings"/> 側は
         /// 不正値を既定値へ丸めて自衛していますが、そうすると Inspector の表示と
         /// 実際に効いている値が食い違い、原因の分からない見た目になります。
         /// </para>
@@ -40,11 +31,6 @@ namespace Omni
         /// </para>
         /// </summary>
         internal const float MinimumPositive = 1.0e-30f;
-
-        public RadialMode mode = RadialSettings.DefaultMode;
-
-        [Min(MinimumPositive)] public float octaveStep = 1f;
-        [Min(MinimumPositive)] public float linearRadius = 2f;   // ThresholdLinearLog の線形範囲
 
         /// <summary>論理 Near Clip の既定値です。Unity Camera の既定 Near Clip と揃えています。</summary>
         public static readonly Omni.Logical.Scalar DefaultNearClip =
@@ -74,13 +60,11 @@ namespace Omni
         /// <c>far/near ≒ 2.8e3</c> に収まります。
         /// </para>
         /// <para>
-        /// Mはカーブへ渡す<b>前</b>の距離に掛かります（M-inside）。したがって
-        /// <c>octaveStep</c> と <see cref="linearRadius"/> は<b>描画単位</b>として解釈され、
-        /// 線形→対数の切り替わる論理距離は R/M・S/M となってMに追従します。外側
-        /// （カーブの結果へ後掛けし、S・Rを論理メートル固定にする）にはしません。外側だと
-        /// Mを上げても線形域の論理距離が動かないため、極小スケールを見るためにMを大きくすると
-        /// 見える範囲が全部線形域へ入り、対数圧縮が一切効かなくなります。詳細は
-        /// <c>RadialWarp.hlsl</c> の <c>RadialWarp</c> 本体コメントを参照してください。
+        /// Mはカーブへ渡す<b>前</b>の距離に掛かります（M-inside）。したがって S（= 1）は<b>描画単位</b>として
+        /// 解釈され、曲がり始める論理距離は約 S/M となってMに追従します。外側
+        /// （カーブの結果へ後掛けし、Sを論理メートル固定にする）にはしません。外側だと
+        /// Mを上げても曲がり始めの論理距離が動かないため、極小スケールを見るためにMを大きくすると
+        /// 見える範囲が全部ほぼ一様な拡大の範囲へ入り、対数圧縮が効かなくなります。
         /// </para>
         /// <para>
         /// <b>この値は論理 Near 平面そのものです。</b>判定は放射距離ではなく、論理カメラ前方に
@@ -89,16 +73,8 @@ namespace Omni
         /// logicalViewDepth = dot(P - C, F)
         /// 可視条件         = logicalViewDepth &gt;= nearClip
         /// </code>
-        /// 実際のクリップを行うのは Unity の投影行列ですが、それは「別物が切っている」という
-        /// 意味ではありません。放射写像は方向を厳密に保存するため、<b>可視 Near 近傍で写像が
-        /// 線形（恒等領域）である限り</b>、ハードウェア Near 平面はこの論理平面と厳密に一致します
-        /// （<see cref="Omni.Logical.NearClipMath"/> の恒等領域定理）。
-        /// <see cref="RadialMode.ThresholdLinearLog"/> で
-        /// <c>Camera.nearClipPlane / cosθ_min &lt;= linearRadius</c> を満たす構成がそれに当たります。
-        /// </para>
-        /// <para>
-        /// 満たさない構成（<see cref="RadialMode.SmoothLinearLog"/>、または恒等半径が Near 近傍を
-        /// 覆えていない設定）では、単一の平面では表現できないため
+        /// 実際のクリップを行うのは Unity の投影行列です。Smooth Log の写像は Near 近傍でも恒等ではないため、
+        /// 論理の Near 平面は単一のハードウェア平面では表現できません。
         /// <see cref="Omni.Logical.NearClipMath.TryGetSafeRenderNear"/> が返す「四隅で過剰クリップしない」
         /// 値へ倒します。この場合、画面中央のクリップ位置がこの値よりわずかに手前へずれます
         /// （量は Inspector の Center Under-clip に出ます）。
@@ -187,15 +163,35 @@ namespace Omni
         /// <remarks>
         /// 診断ツールのように「Mによる追加の入力倍率を掛けず、ワープカーブ自体を見たい」場面用です。
         /// M は <c>Camera.nearClipPlane / nearClip</c> なので、等倍にする式を呼び出し側へ
-        /// 散らさずに済むよう入口を1つにしています。SmoothLinearLogのカーブはM=1でも
+        /// 散らさずに済むよう入口を1つにしています。写像はM=1でも
         /// 恒等変換にはならず、原点近傍の傾きは<c>1/ln(2)</c>のままです。
         /// </remarks>
         public void SetIdentityViewScale()
         {
+            SetViewScale(1f);
+        }
+
+        /// <summary>
+        /// View Scale（M）を指定します。論理 Near Clip を <c>Camera の Near ÷ M</c> にします。
+        /// </summary>
+        /// <remarks>
+        /// 写像の曲線は1つだけ（S = 1）なので、圧縮の強さ（曲がり始める論理距離 約 1/M）は M で変えます。
+        /// 旧来の「S を小さくして強く圧縮する」構成は、S' = 1・M' = M ÷ S で同じ形の曲線になります
+        /// （描画空間の長さが 1/S 倍になるだけ）。検証や診断の入口です。
+        /// </remarks>
+        /// <param name="viewScale">正で有限な M。そうでなければ等倍（M=1）にします。</param>
+        public void SetViewScale(float viewScale)
+        {
+            if (!(viewScale > 0f) || float.IsInfinity(viewScale))
+            {
+                viewScale = 1f;
+            }
+
             Camera camera = SiblingCamera;
             if (camera == null || !(camera.nearClipPlane > 0f) ||
                 !Omni.Logical.Scalar.TryFromFloat(
-                    camera.nearClipPlane, out Omni.Logical.Scalar logicalNear))
+                    camera.nearClipPlane / viewScale, out Omni.Logical.Scalar logicalNear) ||
+                logicalNear.IsZero || logicalNear.IsNegative)
             {
                 nearClip = DefaultNearClip;
                 return;
@@ -225,38 +221,10 @@ namespace Omni
                 return false;
             }
 
-            mode = settings.Mode;
-            autoRadialScale = false;
-            octaveStep = settings.RadialScale;
-            linearRadius = settings.LinearRadius;
             nearClip = logicalNear;
             farClip = settings.FarClip;
             return true;
         }
-
-        /// <summary>
-        /// <see cref="RadialMode.ThresholdLinearLog"/> のとき、放射スケールSを線形半径Rから
-        /// 自動導出（<c>S = R*ln2</c>）するかどうかです。既定でオンです。
-        /// <para>
-        /// この関係を満たすと境界 <c>d=R</c> で線形域と対数域の傾きが一致し、継ぎ目が出ません。
-        /// 外すと <see cref="octaveStep"/> を直接指定できます（遠景にどれだけ描画空間を
-        /// 割り当てるかを R と独立に決めたい場合に使います）。
-        /// </para>
-        /// <para>
-        /// R を使わない <see cref="RadialMode.SmoothLinearLog"/> では導出できないため、
-        /// この設定は無視され <see cref="octaveStep"/> がそのまま使われます。
-        /// </para>
-        /// </summary>
-        public bool autoRadialScale = true;
-
-        /// <summary>
-        /// 実際に描画へ渡す放射スケールSです。<see cref="autoRadialScale"/> が有効で
-        /// モードが <see cref="RadialMode.ThresholdLinearLog"/> の場合のみ R から導出します。
-        /// </summary>
-        public float EffectiveRadialScale =>
-            autoRadialScale && mode == RadialMode.ThresholdLinearLog
-                ? RadialSettings.SeamlessRadialScale(linearRadius)
-                : octaveStep;
 
         /// <summary>
         /// 指定カメラのドライバを返します。無ければ追加します。

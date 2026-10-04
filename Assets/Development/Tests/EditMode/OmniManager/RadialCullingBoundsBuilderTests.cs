@@ -38,10 +38,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(Omni.Logical.Vector3.TryFromFloat3(new float3(12.0f, 8.0f, 20.0f), out Omni.Logical.Vector3 extents), Is.True);
             Assert.That(Omni.Logical.Aabb.TryCreate(center, extents, out Omni.Logical.Aabb logicalBounds), Is.True);
 
-            RadialSettings settings = new RadialSettings(
-                RadialMode.ThresholdLinearLog,
-                8.0f,
-                10.0f);
+            RadialSettings settings = new RadialSettings(0f);
             Assert.That(
                 RadialCullingBoundsBuilder.TryBuild(
                     logicalBounds,
@@ -141,10 +138,7 @@ namespace Omni.Editor.Manager.Tests
                     out Omni.Logical.Position3 logicalEye),
                 Is.True);
 
-            RadialSettings settings = new RadialSettings(
-                RadialMode.ThresholdLinearLog,
-                8.0f,
-                10.0f);
+            RadialSettings settings = new RadialSettings(0f);
             Vector3 physicalCamera = new Vector3(3.0f, -2.0f, 5.0f);
             Assert.That(
                 RadialCullingBoundsBuilder.TryBuild(
@@ -199,10 +193,7 @@ namespace Omni.Editor.Manager.Tests
                     out Omni.Logical.Position3 logicalEye),
                 Is.True);
 
-            RadialSettings settings = new RadialSettings(
-                RadialMode.ThresholdLinearLog,
-                8.0f,
-                10.0f);
+            RadialSettings settings = new RadialSettings(0f);
             Vector3 physicalCamera = new Vector3(3.0f, -2.0f, 5.0f);
             Assert.That(
                 RadialCullingBoundsBuilder.TryBuild(

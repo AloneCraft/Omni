@@ -53,7 +53,6 @@ namespace Omni.Logical
         private const float VerticalFov = 60f;
         private const float CameraNear = 0.3f;
         private const float CameraFar = 1000f;
-        private const float LinearRadius = 10f;
 
         /// <summary>可視と判定する最小ピクセル数です。1 ピクセルの偶然を弾きます。</summary>
         private const int MinimumVisiblePixels = 4;
@@ -112,91 +111,12 @@ namespace Omni.Logical
         }
 
         /// <summary>
-        /// 論理 Near の手前・境界・奥にある対象の描画有無を、画面中央で検証します。
-        /// </summary>
-        [Test]
-        public void NearBoundaryAtScreenCenter()
-        {
-            RequireGraphicsDevice();
-
-            Omni.Logical.Scalar logicalNear = Logical("0.5");
-            RadialCamera driver = CreateDriver(logicalNear, LinearRadius, RadialMode.ThresholdLinearLog);
-            RadialSettings settings = RadialSettings.FromDriver(driver);
-            Camera camera = driver.GetComponent<Camera>();
-            global::UnityEngine.Vector3 direction = global::UnityEngine.Vector3.forward;
-
-            {
-                //完全に手前（N の半分）は描画されない。
-                Assert.That(
-                    RenderVisiblePixels(camera, settings, direction, Scale(logicalNear, "0.5")),
-                    Is.LessThan(MinimumVisiblePixels),
-                    "Near より手前の対象が描画されています");
-            }
-            {
-                //N-eps も描画されない（恒等領域なので厳密）。
-                Assert.That(
-                    RenderVisiblePixels(
-                        camera, settings, direction, BelowBoundary(logicalNear)),
-                    Is.LessThan(MinimumVisiblePixels),
-                    "N-eps の対象が描画されています");
-            }
-            {
-                //N+eps は描画される。
-                Assert.That(
-                    RenderVisiblePixels(
-                        camera, settings, direction, AboveBoundary(logicalNear)),
-                    Is.GreaterThanOrEqualTo(MinimumVisiblePixels),
-                    "N+eps の対象が描画されていません");
-            }
-            {
-                //完全に奥は当然描画される。
-                Assert.That(
-                    RenderVisiblePixels(camera, settings, direction, Scale(logicalNear, "4")),
-                    Is.GreaterThanOrEqualTo(MinimumVisiblePixels),
-                    "Near より奥の対象が描画されていません");
-            }
-        }
-
-        /// <summary>
-        /// 画面中央・上下左右端・四隅のすべてで、論理 Near の境界が同じ位置になることを検証します。
-        /// </summary>
-        /// <remarks>
-        /// これが「画面端や四隅でも同じ論理 Near 平面になること」の直接の検証です。
-        /// 球状クリップや中央方向だけで決めた near だと、ここで四隅の結果が中央と食い違います。
-        /// </remarks>
-        [Test]
-        public void NearBoundaryIsIdenticalAcrossTheScreen()
-        {
-            RequireGraphicsDevice();
-
-            Omni.Logical.Scalar logicalNear = Logical("0.5");
-            RadialCamera driver = CreateDriver(logicalNear, LinearRadius, RadialMode.ThresholdLinearLog);
-            RadialSettings settings = RadialSettings.FromDriver(driver);
-            Camera camera = driver.GetComponent<Camera>();
-
-            foreach (global::UnityEngine.Vector3 direction in ScreenSampleDirections(camera))
-            {
-                Assert.That(
-                    RenderVisiblePixels(
-                        camera, settings, direction, BelowBoundary(logicalNear)),
-                    Is.LessThan(MinimumVisiblePixels),
-                    $"方向 {direction}: N-eps が描画されています（境界が画面位置に依存しています）");
-
-                Assert.That(
-                    RenderVisiblePixels(
-                        camera, settings, direction, AboveBoundary(logicalNear)),
-                    Is.GreaterThanOrEqualTo(MinimumVisiblePixels),
-                    $"方向 {direction}: N+eps が描画されていません（四隅の過剰クリップ）");
-            }
-        }
-
-        /// <summary>
-        /// 恒等領域を外れた構成でも、四隅で過剰クリップが起きないことを検証します。
+        /// 画面中央・上下左右端・四隅のすべてで、Near より奥の対象が切られない（過剰クリップしない）ことを検証します。
         /// </summary>
         /// <remarks>
         /// <b>これが安全 render near の存在理由そのものです。</b>
         /// 中央方向の <c>map(N)</c> をそのままハードウェア near に入れる実装だと、
-        /// SmoothLinearLog では四隅の view depth（<c>map(N/cosθ)·cosθ</c>）が <c>map(N)</c> より
+        /// Smooth Log では四隅の view depth（<c>map(N/cosθ)·cosθ</c>）が <c>map(N)</c> より
         /// 小さいため、本来残るべき四隅のジオメトリが切られます。このテストはその実装で失敗します。
         /// </remarks>
         [Test]
@@ -252,7 +172,7 @@ namespace Omni.Logical
             RequireGraphicsDevice();
 
             Omni.Logical.Scalar logicalNear = Logical("0.5");
-            RadialCamera driver = CreateDriver(logicalNear, LinearRadius, RadialMode.ThresholdLinearLog);
+            RadialCamera driver = CreateDriver(logicalNear);
             Camera camera = driver.GetComponent<Camera>();
 
             // カメラの 0.1 下に敷いた床。z = -3 〜 9 に伸びるので Near 平面（描画空間 0.3）を跨ぎます。
@@ -262,8 +182,8 @@ namespace Omni.Logical
 
             int clippedPixels = CountVisiblePixels(camera, crossing);
 
-            // Near をほぼ無効化した参照描画。恒等領域なので投影行列の near は
-            // Camera の値をそのまま使う経路で、ここを下げると本実装の near も一緒に下がります。
+            // Near をほぼ無効化した参照描画。Camera の Near を下げると View Scale M（Camera の Near ÷ 論理 Near）が
+            // 小さくなり、投影行列へ入る安全側の near も一緒に下がります。
             camera.nearClipPlane = 0.001f;
             int unclippedPixels = CountVisiblePixels(camera, crossing);
 
@@ -293,7 +213,7 @@ namespace Omni.Logical
             RequireGraphicsDevice();
 
             Omni.Logical.Scalar logicalNear = Logical("0.5");
-            RadialCamera driver = CreateDriver(logicalNear, LinearRadius, RadialMode.ThresholdLinearLog);
+            RadialCamera driver = CreateDriver(logicalNear);
             Camera camera = driver.GetComponent<Camera>();
             camera.orthographic = true;
             camera.orthographicSize = 1f;
@@ -311,7 +231,7 @@ namespace Omni.Logical
                 Assert.That(
                     CountVisiblePixels(camera, quad),
                     Is.LessThan(MinimumVisiblePixels),
-                    $"lateral={lateral}: N-eps が描画されています");
+                    $"lateral={lateral}: N の 1/4 が描画されています");
 
                 quad.transform.position =
                     offset + new global::UnityEngine.Vector3(0f, 0f, RenderDistance(AboveBoundary(logicalNear)));
@@ -334,7 +254,7 @@ namespace Omni.Logical
             RequireGraphicsDevice();
 
             Omni.Logical.Scalar logicalNear = Logical("0.5");
-            RadialCamera driver = CreateDriver(logicalNear, LinearRadius, RadialMode.ThresholdLinearLog);
+            RadialCamera driver = CreateDriver(logicalNear);
             RadialSettings settings = RadialSettings.FromDriver(driver);
             Camera camera = driver.GetComponent<Camera>();
 
@@ -352,7 +272,7 @@ namespace Omni.Logical
                     RenderVisiblePixels(
                         camera, settings, global::UnityEngine.Vector3.forward, BelowBoundary(logicalNear)),
                     Is.LessThan(MinimumVisiblePixels),
-                    $"pose {position}/{rotation.eulerAngles}: N-eps が描画されています");
+                    $"pose {position}/{rotation.eulerAngles}: N の 1/4 が描画されています");
                 Assert.That(
                     RenderVisiblePixels(
                         camera, settings, global::UnityEngine.Vector3.forward, AboveBoundary(logicalNear)),
@@ -370,7 +290,7 @@ namespace Omni.Logical
             RequireGraphicsDevice();
 
             Omni.Logical.Scalar logicalNear = Logical("0.5");
-            RadialCamera driver = CreateDriver(logicalNear, LinearRadius, RadialMode.ThresholdLinearLog);
+            RadialCamera driver = CreateDriver(logicalNear);
             RadialSettings settings = RadialSettings.FromDriver(driver);
             Camera camera = driver.GetComponent<Camera>();
 
@@ -405,10 +325,8 @@ namespace Omni.Logical
         {
             RequireGraphicsDevice();
 
-            RadialCamera nearDriver = CreateDriver(
-                Logical("0.2"), LinearRadius, RadialMode.ThresholdLinearLog);
-            RadialCamera farDriver = CreateDriver(
-                Logical("2"), LinearRadius, RadialMode.ThresholdLinearLog);
+            RadialCamera nearDriver = CreateDriver(Logical("0.2"));
+            RadialCamera farDriver = CreateDriver(Logical("2"));
             RadialSettings nearSettings = RadialSettings.FromDriver(nearDriver);
             RadialSettings farSettings = RadialSettings.FromDriver(farDriver);
             Camera nearCamera = nearDriver.GetComponent<Camera>();
@@ -450,7 +368,7 @@ namespace Omni.Logical
             {
                 Omni.Logical.Scalar logicalNear = Logical(logicalNearText);
                 RadialCamera driver =
-                    CreateDriver(logicalNear, LinearRadius, RadialMode.ThresholdLinearLog);
+                    CreateDriver(logicalNear);
                 RadialSettings settings = RadialSettings.FromDriver(driver);
                 Camera camera = driver.GetComponent<Camera>();
 
@@ -458,7 +376,7 @@ namespace Omni.Logical
                     RenderVisiblePixels(
                         camera, settings, global::UnityEngine.Vector3.forward, BelowBoundary(logicalNear)),
                     Is.LessThan(MinimumVisiblePixels),
-                    $"N={logicalNearText}: N-eps が描画されています");
+                    $"N={logicalNearText}: N の 1/4 が描画されています");
                 Assert.That(
                     RenderVisiblePixels(
                         camera, settings, global::UnityEngine.Vector3.forward, AboveBoundary(logicalNear)),
@@ -490,7 +408,7 @@ namespace Omni.Logical
             RequireGraphicsDevice();
 
             Omni.Logical.Scalar logicalNear = Logical("0.5");
-            RadialCamera driver = CreateDriver(logicalNear, LinearRadius, RadialMode.ThresholdLinearLog);
+            RadialCamera driver = CreateDriver(logicalNear);
             RadialSettings settings = RadialSettings.FromDriver(driver);
             Camera camera = driver.GetComponent<Camera>();
 
@@ -514,7 +432,7 @@ namespace Omni.Logical
                         camera, settings, global::UnityEngine.Vector3.forward,
                         BelowBoundary(logicalNear), ConfigureSurface),
                     Is.LessThan(MinimumVisiblePixels),
-                    $"transparent={transparent}: N-eps が描画されています");
+                    $"transparent={transparent}: N の 1/4 が描画されています");
 
                 Assert.That(
                     RenderVisiblePixels(
@@ -533,8 +451,7 @@ namespace Omni.Logical
         {
             RequireGraphicsDevice();
 
-            RadialCamera driver = CreateDriver(
-                Logical("0.5"), 0.05f, RadialMode.ThresholdLinearLog);
+            RadialCamera driver = CreateDriver(Logical("0.5"));
             Camera camera = driver.GetComponent<Camera>();
             Matrix4x4 standardProjection = camera.projectionMatrix;
 
@@ -701,8 +618,7 @@ namespace Omni.Logical
             }
         }
 
-        private RadialCamera CreateDriver(
-            in Omni.Logical.Scalar logicalNear, float linearRadius, RadialMode mode)
+        private RadialCamera CreateDriver(in Omni.Logical.Scalar logicalNear)
         {
             var gameObject = new GameObject("LogicalNearClipRenderTests Camera");
             m_CreatedObjects.Add(gameObject);
@@ -722,21 +638,16 @@ namespace Omni.Logical
             camera.cullingMask = ~0;
 
             RadialCamera driver = gameObject.AddComponent<RadialCamera>();
-            driver.mode = mode;
-            driver.autoRadialScale = mode == RadialMode.ThresholdLinearLog;
-            driver.octaveStep = 1f;
-            driver.linearRadius = linearRadius;
             driver.nearClip = logicalNear;
             driver.farClip = RadialCamera.DefaultFarClip;
             return driver;
         }
 
-        /// <summary>恒等領域に収まらない 2 種類の構成（原因が別経路）です。</summary>
+        /// <summary>写像は Smooth Log だけなので、構成は1つです（Near 近傍も圧縮され、Near は常に安全側の近似）。</summary>
         private IEnumerable<RadialCamera> CreateConservativeNearDrivers(
             Omni.Logical.Scalar logicalNear)
         {
-            yield return CreateDriver(logicalNear, LinearRadius, RadialMode.SmoothLinearLog);
-            yield return CreateDriver(logicalNear, 0.05f, RadialMode.ThresholdLinearLog);
+            yield return CreateDriver(logicalNear);
         }
 
         /// <summary>文字列表現から空間値を丸めずに構築します。</summary>
@@ -760,18 +671,14 @@ namespace Omni.Logical
             return scaled;
         }
 
-        /// <summary>論理境界より相対0.1%だけ手前の値を返します。</summary>
+        /// <summary>
+        /// 論理境界の明らかに手前（境界の 1/4）の値を返します。Smooth Log の写像は Near 近傍も圧縮するため、
+        /// ハードウェアの Near は安全側の近似で、画面中央は Near よりわずかに手前まで残ります（Center Under-clip）。
+        /// そのため、境界のすぐ手前ではなく、明らかに手前の対象が切られることを確かめます。
+        /// </summary>
         private static Omni.Logical.Scalar BelowBoundary(in Omni.Logical.Scalar boundary)
         {
-            Omni.Logical.Scalar delta = Scale(boundary, "0.001");
-            if (delta < Omni.Logical.Precision.CurrentResolution)
-            {
-                delta = Omni.Logical.Precision.CurrentResolution;
-            }
-            Assert.That(
-                Omni.Logical.Scalar.TrySubtract(boundary, delta, out Omni.Logical.Scalar below),
-                Is.True);
-            return below;
+            return Scale(boundary, "0.25");
         }
 
         /// <summary>論理境界より相対0.1%だけ奥の値を返します。</summary>

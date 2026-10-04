@@ -700,10 +700,7 @@ namespace Omni.Editor.Manager.Tests
             OmniMeshDisplayMode oldStandardDisplay = state.StandardDisplayMode;
             OmniMeshDisplayMode oldRadialDisplay = state.RadialDisplayMode;
             bool oldConnections = state.ConnectionWireEnabled;
-            RadialMode oldDriverMode = driverA.mode;
-            bool oldAutoScale = driverA.autoRadialScale;
-            float oldOctaveStep = driverA.octaveStep;
-            float oldLinearRadius = driverA.linearRadius;
+            Omni.Logical.ScalarField oldNearClip = driverA.nearClip;
             bool oldDriverEnabled = driverA.enabled;
             Vector3 sourcePosition = cameraA.transform.position;
             Quaternion sourceRotation = cameraA.transform.rotation;
@@ -720,8 +717,8 @@ namespace Omni.Editor.Manager.Tests
             RadialCamera driverB = cameraBObject.AddComponent<RadialCamera>();
             string outputDirectory = Path.GetFullPath("Temp/OmniLogDepthVerification");
             Directory.CreateDirectory(outputDirectory);
-            string exploreSmallPath = Path.Combine(outputDirectory, "selection-explore-s2.png");
-            string exploreLargePath = Path.Combine(outputDirectory, "selection-explore-s20.png");
+            string exploreSmallPath = Path.Combine(outputDirectory, "selection-explore-m2.png");
+            string exploreLargePath = Path.Combine(outputDirectory, "selection-explore-m20.png");
             string observerBeforePath = Path.Combine(outputDirectory, "selection-observer-before.png");
             string observerMovedSourcePath = Path.Combine(outputDirectory, "selection-observer-moved-source.png");
             string cameraBPath = Path.Combine(outputDirectory, "selection-camera-b.png");
@@ -740,30 +737,24 @@ namespace Omni.Editor.Manager.Tests
                 view.LookAtDirect(Vector3.forward * 20f, Quaternion.identity, 20f);
                 view.Focus();
 
-                driverA.mode = RadialMode.SmoothLinearLog;
-                driverA.autoRadialScale = false;
-                driverA.octaveStep = 2f;
-                driverA.linearRadius = 10f;
+                // 写像の S は 1 に固定なので、圧縮の強さは View Scale（M）で変えます。
+                driverA.SetViewScale(2f);
                 driverA.enabled = true;
                 cameraB.depth = cameraA.depth + 1000f;
-                driverB.mode = RadialMode.SmoothLinearLog;
-                driverB.autoRadialScale = false;
-                driverB.octaveStep = 2f;
-                driverB.linearRadius = 1f;
+                driverB.SetViewScale(2f);
                 RadialGlobalRenderSystem.MarkDirty();
 
                 yield return CaptureSceneView(exploreSmallPath);
                 AssertColoredTargetPixels(exploreSmallPath);
 
-                driverA.octaveStep = 20f;
+                driverA.SetViewScale(20f);
                 RadialGlobalRenderSystem.MarkDirty();
                 yield return CaptureSceneView(exploreLargePath);
                 AssertColoredTargetPixels(exploreLargePath);
                 RadialWarpSource exploreSource =
                     RadialGlobalEditorDriver.ResolveDriverForTesting(view.camera);
                 Assert.That(exploreSource.IsSelfCentered, Is.True);
-                Assert.That(exploreSource.Driver.octaveStep, Is.EqualTo(driverA.octaveStep));
-                Assert.That(exploreSource.Driver.linearRadius, Is.EqualTo(driverA.linearRadius));
+                Assert.That(exploreSource.Driver.EffectiveNearClip, Is.EqualTo(driverA.EffectiveNearClip));
                 StringAssert.Contains(
                     "pass=true",
                     OmniSceneViewCapture.Compare(exploreSmallPath, exploreLargePath),
@@ -772,7 +763,7 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(cameraA.transform.position, Is.EqualTo(sourcePosition));
                 Assert.That(cameraA.transform.rotation, Is.EqualTo(sourceRotation));
 
-                driverA.octaveStep = 2f;
+                driverA.SetViewScale(2f);
                 state.ExploreFromSceneView = false;
                 Assert.That(Omni.Logical.WarpCameraSelection.TryResolveEffectiveRadialCenter(
                     state, view, in Omni.Logical.SceneViewRenderContext.None,
@@ -858,10 +849,7 @@ namespace Omni.Editor.Manager.Tests
             finally
             {
                 driverA.enabled = oldDriverEnabled;
-                driverA.mode = oldDriverMode;
-                driverA.autoRadialScale = oldAutoScale;
-                driverA.octaveStep = oldOctaveStep;
-                driverA.linearRadius = oldLinearRadius;
+                driverA.nearClip = oldNearClip;
                 if (hasLogicalCameraA && logicalCameraA != null)
                     logicalCameraA.SetWorld(oldLogicalPosition, oldLogicalRotation, oldLogicalScale);
                 else

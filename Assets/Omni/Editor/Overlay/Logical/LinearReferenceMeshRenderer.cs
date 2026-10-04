@@ -2643,11 +2643,8 @@ namespace Omni.Logical
             localLog2Scale = 0.0f;
             if (distance.IsZero)
             {
-                localLog2Scale = curve.Log2ViewScale;
-                if (curve.Mode == RadialMode.SmoothLinearLog)
-                {
-                    localLog2Scale -= log2NaturalLogOfTwo;
-                }
+                // 原点の極限 F'(0) = M / ln2。
+                localLog2Scale = curve.Log2ViewScale - log2NaturalLogOfTwo;
 
                 return float.IsFinite(localLog2Scale);
             }
@@ -2661,27 +2658,10 @@ namespace Omni.Logical
 
             float logicalLog2Distance =
                 Mathf.Log(mappedDistance, 2.0f) - tangentialLog2Scale;
-            float radialLog2Scale;
-            if (curve.Mode == RadialMode.ThresholdLinearLog)
-            {
-                if (!curve.TryUnmapDistance(
-                        curve.LinearRadius, out Omni.Logical.Scalar logicalLinearBoundary))
-                {
-                    return false;
-                }
-
-                radialLog2Scale = distance <= logicalLinearBoundary
-                    ? curve.Log2ViewScale
-                    : Mathf.Log(curve.RadialScale, 2.0f) -
-                      logicalLog2Distance - log2NaturalLogOfTwo;
-            }
-            else
-            {
-                float log2CurveInput = logicalLog2Distance + curve.Log2ViewScale -
-                    Mathf.Log(curve.RadialScale, 2.0f);
-                radialLog2Scale = curve.Log2ViewScale - log2NaturalLogOfTwo -
-                    Log2OnePlusPowerOfTwo(log2CurveInput);
-            }
+            // Smooth Log（S = 1）: dF/dd = M / (ln2 · (1 + d·M))。
+            float log2CurveInput = logicalLog2Distance + curve.Log2ViewScale;
+            float radialLog2Scale = curve.Log2ViewScale - log2NaturalLogOfTwo -
+                Log2OnePlusPowerOfTwo(log2CurveInput);
 
             cosineSquared = math.saturate(cosineSquared);
             if (cosineSquared <= 0.0f)

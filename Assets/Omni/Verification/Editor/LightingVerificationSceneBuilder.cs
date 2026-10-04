@@ -254,7 +254,7 @@ namespace Omni.Verification.Editor
                     throw new InvalidOperationException(
                         "Lightmap verification requires saved baked data.");
 
-                controller.ApplyOctaveStep(LightingVerificationController.ProductOctaveStep);
+                controller.ApplyViewScale(LightingVerificationController.ProductViewScale);
                 string runId = "lightmap-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
                 LightingVerificationMetrics metrics =
                     controller.CaptureComparison(runId, "Lightmap-Forward");
@@ -352,7 +352,7 @@ namespace Omni.Verification.Editor
                     throw new InvalidOperationException(pipelineReason);
                 }
 
-                controller.ApplyOctaveStep(LightingVerificationController.ProductOctaveStep);
+                controller.ApplyViewScale(LightingVerificationController.ProductViewScale);
                 string runId = "reflection-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
                 string output = Path.Combine(
                     Application.persistentDataPath, "OmniLighting", runId);
@@ -1005,10 +1005,6 @@ namespace Omni.Verification.Editor
                 owner.AddComponent<UniversalAdditionalCameraData>();
             data.renderPostProcessing = false;
             Omni.RadialCamera radial = owner.AddComponent<Omni.RadialCamera>();
-            radial.mode = Omni.RadialMode.SmoothLinearLog;
-            radial.autoRadialScale = false;
-            radial.octaveStep = LightingVerificationController.ProductOctaveStep;
-            radial.linearRadius = 2f;
             radial.SetIdentityViewScale();
             OmniVerificationSceneControlsEditorUtility.Install(camera);
             return camera;

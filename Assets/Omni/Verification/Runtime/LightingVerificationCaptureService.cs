@@ -273,7 +273,7 @@ namespace Omni.Verification
             string runId,
             LightingVerificationFeature feature,
             string rendererMode,
-            float octaveStep)
+            float viewScale)
         {
             if (reference == null) throw new ArgumentNullException(nameof(reference));
             if (candidate == null) throw new ArgumentNullException(nameof(candidate));
@@ -311,7 +311,7 @@ namespace Omni.Verification
                 feature = feature.ToString(),
                 rendererMode = rendererMode,
                 comparisonMode = "SamePixel",
-                octaveStep = octaveStep,
+                viewScale = viewScale,
                 measuredPixelCount = count,
                 referenceMeanLuminance = referenceMean,
                 candidateMeanLuminance = candidateMean,
@@ -344,7 +344,7 @@ namespace Omni.Verification
             string runId,
             LightingVerificationFeature feature,
             string rendererMode,
-            float octaveStep)
+            float viewScale)
         {
             if (reference == null) throw new ArgumentNullException(nameof(reference));
             if (candidate == null) throw new ArgumentNullException(nameof(candidate));
@@ -447,7 +447,7 @@ namespace Omni.Verification
                 feature = feature.ToString(),
                 rendererMode = rendererMode,
                 comparisonMode = "PhysicalSurface",
-                octaveStep = octaveStep,
+                viewScale = viewScale,
                 measuredPixelCount = count,
                 measuredSurfaceSampleCount = count,
                 referenceMeanLuminance = referenceMean,

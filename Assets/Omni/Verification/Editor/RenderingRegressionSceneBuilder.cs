@@ -1343,9 +1343,6 @@ namespace Omni.Verification.Editor
             camera.fieldOfView = 60f;
             owner.AddComponent<Omni.Logical.Transform>();
             RadialCamera radial = owner.AddComponent<RadialCamera>();
-            radial.mode = RadialMode.ThresholdLinearLog;
-            radial.linearRadius = 10f;
-            radial.autoRadialScale = true;
             radial.SetIdentityViewScale();
             OmniVerificationSceneControlsEditorUtility.Install(camera);
             return camera;

@@ -161,12 +161,8 @@ namespace Omni.Galaxy.Editor{
             camera.fieldOfView=60.0f;
             cameraObject.AddComponent<UniversalAdditionalCameraData>();
             RadialCamera radial=cameraObject.AddComponent<RadialCamera>();
-            radial.mode=RadialMode.SmoothLinearLog;
-            radial.octaveStep=1.0f;
-            radial.linearRadius=10.0f;
             radial.nearClip=Omni.Logical.ScalarField.FromString("0.03");
             radial.farClip=(Omni.Logical.ScalarField)Omni.Logical.Scalar.MaxValue;
-            radial.autoRadialScale=true;
             logical=cameraObject.AddComponent<Omni.Logical.Transform>();
         }
 

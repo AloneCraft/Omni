@@ -242,8 +242,7 @@ namespace Omni.CosmicScale.Editor{
             // （URP 資産には触れません。不透明テクスチャは使いません）。
             data.requiresColorOption=CameraOverrideOption.UsePipelineSettings;data.requiresDepthOption=CameraOverrideOption.On;
             RadialCamera radial=g.GetComponent<RadialCamera>();if(radial==null){radial=g.AddComponent<RadialCamera>();}
-            // SolarSystem・EarthToMoon と同じ設定（ThresholdLinearLog、線形半径 100m、論理 near 3cm）。far は上限（観測可能な宇宙の外から見るため）。
-            radial.mode=RadialMode.ThresholdLinearLog;radial.linearRadius=100;radial.octaveStep=20;radial.autoRadialScale=true;
+            // 写像は製品の Smooth Log（S = 1）。論理 near 3cm（M = 10、曲がり始めは約 0.1 m）。far は上限（観測可能な宇宙の外から見るため）。
             radial.nearClip=L.ScalarField.FromString("0.03");radial.farClip=L.Scalar.MaxValue;
             if(g.GetComponent<AudioListener>()==null){g.AddComponent<AudioListener>();}
             EditorUtility.SetDirty(camera);EditorUtility.SetDirty(data);EditorUtility.SetDirty(radial);

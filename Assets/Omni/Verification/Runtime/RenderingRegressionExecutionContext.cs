@@ -24,8 +24,6 @@ namespace Omni.Verification
             Diameter = diameter;
             LogicalNear = logicalNear;
             LogicalFar = logicalFar;
-            LinearRadius = preset.linearRadius;
-            RadialScale = preset.radialScale;
             Log2ViewScale = preset.log2ViewScale;
             Seed = preset.seed;
             FixedDeltaSeconds = preset.fixedDeltaSeconds;
@@ -41,8 +39,6 @@ namespace Omni.Verification
         public Omni.Logical.Scalar Diameter { get; }
         public Omni.Logical.Scalar LogicalNear { get; }
         public Omni.Logical.Scalar LogicalFar { get; }
-        public float LinearRadius { get; }
-        public float RadialScale { get; }
         public float Log2ViewScale { get; }
         public int Seed { get; }
         public double FixedDeltaSeconds { get; }

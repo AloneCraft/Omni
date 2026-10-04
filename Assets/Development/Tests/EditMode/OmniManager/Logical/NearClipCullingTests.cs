@@ -28,7 +28,6 @@ namespace Omni.Logical
 [global::UnityEngine.Scripting.APIUpdating.MovedFrom(true, sourceNamespace: "Omni.Editor.Manager.Tests", sourceAssembly: null, sourceClassName: "LogicalNearClipCullingTests")]
     public sealed class NearClipCullingTests
     {
-        private const float LinearRadius = 10.0f;
 
         /// <summary>Unity の <c>GeometryUtility.CalculateFrustumPlanes</c> における near 平面の添字です。</summary>
         private const int NearPlaneIndex = 4;
@@ -357,9 +356,6 @@ namespace Omni.Logical
             camera.farClipPlane = 1000f;
 
             RadialCamera driver = gameObject.AddComponent<RadialCamera>();
-            driver.mode = RadialMode.ThresholdLinearLog;
-            driver.autoRadialScale = true;
-            driver.linearRadius = LinearRadius;
             Assert.That(Omni.Logical.Scalar.TryFromFloat(1.0e-9f, out Omni.Logical.Scalar near), Is.True);
             driver.nearClip = near;
 
@@ -414,10 +410,6 @@ namespace Omni.Logical
             camera.farClipPlane = 1000f;
 
             RadialCamera driver = gameObject.AddComponent<RadialCamera>();
-            driver.mode = RadialMode.SmoothLinearLog;
-            driver.autoRadialScale = false;
-            driver.octaveStep = 1f;
-            driver.linearRadius = LinearRadius;
             driver.farClip = RadialCamera.DefaultFarClip;
 
             for (int exponent = -31; exponent <= 26; exponent++)
@@ -472,9 +464,6 @@ namespace Omni.Logical
             camera.farClipPlane = 1000f;
 
             RadialCamera driver = gameObject.AddComponent<RadialCamera>();
-            driver.mode = RadialMode.ThresholdLinearLog;
-            driver.autoRadialScale = true;
-            driver.linearRadius = LinearRadius;
             Assert.That(
                 Omni.Logical.Scalar.TryFromFloat(
                     logicalNear,out Omni.Logical.Scalar near),

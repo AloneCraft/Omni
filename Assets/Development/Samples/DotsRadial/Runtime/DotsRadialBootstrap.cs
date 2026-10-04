@@ -1206,12 +1206,7 @@ namespace Omni.Development.DotsRadial
             cameraPosition = cameraPose.Position;
             if (camera.TryGetComponent(out Omni.RadialCamera radial))
             {
-                settings = new Omni.RadialSettings(
-                    radial.mode,
-                    radial.EffectiveRadialScale,
-                    radial.linearRadius,
-                    radial.EffectiveLog2ViewScale,
-                    radial.EffectiveFarClip);
+                settings = Omni.RadialSettings.FromDriver(radial);
             }
 
             return true;

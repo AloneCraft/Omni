@@ -448,7 +448,7 @@ namespace Omni.Verification.Editor
                         "APV verification requires saved baked data.");
                 }
 
-                controller.ApplyOctaveStep(LightingVerificationController.ProductOctaveStep);
+                controller.ApplyViewScale(LightingVerificationController.ProductViewScale);
                 string runId = "apv-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
                 string output = Path.Combine(
                     Application.persistentDataPath, "OmniLighting", runId);
@@ -514,7 +514,7 @@ namespace Omni.Verification.Editor
                         "Terminal lighting verification controller was not found.");
                 }
 
-                controller.ApplyOctaveStep(LightingVerificationController.ProductOctaveStep);
+                controller.ApplyViewScale(LightingVerificationController.ProductViewScale);
                 Camera standardCamera = controller.StandardCaptureCamera;
                 Camera radialCamera = controller.CaptureCamera;
                 Renderer wall = FindRequiredRenderer(scene, "Terminal Lighting Wall");
@@ -733,7 +733,7 @@ namespace Omni.Verification.Editor
                         runId,
                         LightingVerificationFeature.TerminalLighting,
                         "Omni-Native:Metal",
-                        LightingVerificationController.ProductOctaveStep);
+                        LightingVerificationController.ProductViewScale);
                 LightingVerificationMetrics nativeWall =
                     LightingVerificationCaptureService.ComparePhysicalSurface(
                         standardWallCapture,
@@ -744,7 +744,7 @@ namespace Omni.Verification.Editor
                         runId,
                         LightingVerificationFeature.TerminalLighting,
                         "Omni-Native:Wall",
-                        LightingVerificationController.ProductOctaveStep);
+                        LightingVerificationController.ProductViewScale);
                 LightingVerificationMetrics brgMetal =
                     LightingVerificationCaptureService.Compare(
                         standardMetalCapture,
@@ -752,7 +752,7 @@ namespace Omni.Verification.Editor
                         runId,
                         LightingVerificationFeature.TerminalLighting,
                         "Omni-SceneBRG:Metal",
-                        LightingVerificationController.ProductOctaveStep);
+                        LightingVerificationController.ProductViewScale);
                 LightingVerificationMetrics brgWall =
                     LightingVerificationCaptureService.ComparePhysicalSurface(
                         standardWallCapture,
@@ -763,7 +763,7 @@ namespace Omni.Verification.Editor
                         runId,
                         LightingVerificationFeature.TerminalLighting,
                         "Omni-SceneBRG:Wall",
-                        LightingVerificationController.ProductOctaveStep);
+                        LightingVerificationController.ProductViewScale);
                 foreach (LightingVerificationMetrics metrics in
                          new[] { nativeMetal, nativeWall, brgMetal, brgWall })
                 {
@@ -805,7 +805,7 @@ namespace Omni.Verification.Editor
                 string summary =
                     $"runId={runId}{Environment.NewLine}" +
                     $"scene={scene.path}{Environment.NewLine}" +
-                    $"octaveStep={controller.OctaveStep:R}{Environment.NewLine}" +
+                    $"viewScale={controller.ViewScale:R}{Environment.NewLine}" +
                     $"brgActiveDuringCapture={brgActiveDuringCapture}{Environment.NewLine}" +
                     $"brgResidentsDuringCapture={brgResidentsDuringCapture}{Environment.NewLine}" +
                     $"brgVisibleDuringCapture={brgVisibleDuringCapture}{Environment.NewLine}" +
@@ -849,8 +849,7 @@ namespace Omni.Verification.Editor
             int diagnosticProperty = Shader.PropertyToID("_OmniLightingVerificationMode");
             int previousDiagnostic = Shader.GetGlobalInt(diagnosticProperty);
             Omni.RadialCamera radial = null;
-            float originalOctaveStep = 1f;
-            bool originalAutoRadialScale = false;
+            Omni.Logical.ScalarField originalNearClip = default;
             try
             {
                 Scene scene = EditorSceneManager.OpenScene(
@@ -865,11 +864,8 @@ namespace Omni.Verification.Editor
                         candidate.name == "MainCamera" &&
                         candidate.GetComponent<Omni.RadialCamera>() != null);
                 radial = camera.GetComponent<Omni.RadialCamera>();
-                originalOctaveStep = radial.octaveStep;
-                originalAutoRadialScale = radial.autoRadialScale;
-                radial.autoRadialScale = false;
-                radial.octaveStep = LightingVerificationController.ProductOctaveStep;
-                radial.SetIdentityViewScale();
+                originalNearClip = radial.nearClip;
+                radial.SetViewScale(LightingVerificationController.ProductViewScale);
 
                 Renderer floor = scene.GetRootGameObjects()
                     .SelectMany(root => root.GetComponentsInChildren<Renderer>(true))
@@ -973,8 +969,7 @@ namespace Omni.Verification.Editor
                 Shader.SetGlobalInt(diagnosticProperty, previousDiagnostic);
                 if (radial != null)
                 {
-                    radial.octaveStep = originalOctaveStep;
-                    radial.autoRadialScale = originalAutoRadialScale;
+                    radial.nearClip = originalNearClip;
                     radial.SetIdentityViewScale();
                 }
                 RadialSceneBatchRendererService.SetMode(previousBackend);

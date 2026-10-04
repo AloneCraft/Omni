@@ -248,7 +248,7 @@ Light Probe空間診断は、表示Rootに付けた `Omni Light Probe Space` の
 
 比較サンプルは専用CameraのTAA履歴を公開APIでリセットし、jitter位相と履歴条件を揃えます。したがって、この比較はTAAの定常収束やReload直後の全フレームを検証するものではありません。Scene View、Player、他スケール・他backendの成功へ一般化しません。
 
-個別回帰はコマンド末尾の `-standard`、`-radial-one`、`-legacy` で実行します。Standardは専用CameraにRadialCameraを付けず、radial-oneは専用CameraのoctaveStepだけを1に固定します。legacyはこの回帰Runの間だけbackendをLegacyへ変更し、終了・例外・Reloadの後始末で元に戻します。主たるSSAO単独比較とbackend回帰を同一Runの結果として混ぜません。
+個別回帰はコマンド末尾の `-standard`、`-radial-one`、`-legacy` で実行します。Standardは専用CameraにRadialCameraを付けず、radial-oneは専用CameraのView Scale（M）だけを1に固定します（写像の S は常に 1）。legacyはこの回帰Runの間だけbackendをLegacyへ変更し、終了・例外・Reloadの後始末で元に戻します。主たるSSAO単独比較とbackend回帰を同一Runの結果として混ぜません。
 
 `capture-terminal-ssao-comparison-ball-reduction` は、ロード済みTerminalの球から前面、ロゴ、真鍮球の元meshとmaterialを、一時的な所有Additive Sceneへ複製して順に描画します。表示Proxyの`Renderer.bounds`を物理位置とみなさず、mesh境界と`RenderPose`から相対配置を求めます。未使用layerで元Sceneの描画を除外し、Cameraの`scene`は通常製品経路と同じdefaultにします。一時Scene、専用Camera、複製materialは結果保存後に破棄し、元Sceneのdirty状態とbackendを復元します。
 

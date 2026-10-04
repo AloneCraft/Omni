@@ -31,15 +31,14 @@ namespace Omni.CosmicScale{
     /// </summary>
     [DefaultExecutionOrder(50)]
     public sealed class CosmicObserverView:MonoBehaviour{
-        /// <summary>カメラの模型の長さ（圧縮した世界の m）。Radial の線形域の直径（線形半径 100 m）と同じにします。</summary>
+        /// <summary>カメラの模型の長さ（圧縮した世界の m）の上限。</summary>
         public const float ModelLengthMeters=200f;
         /// <summary>注視点までの Unity 距離に対する、模型の長さの上限の比。</summary>
         public const float ModelLengthPerDistance=0.25f;
 
         /// <summary>
         /// カメラの模型の長さ（m）: <see cref="ModelLengthMeters"/> と、注視点までの Unity 距離 × <see cref="ModelLengthPerDistance"/> の小さい方。
-        /// 冒頭のサッカーボール（主役まで 0.26 m、線形域の中）では、200 m の模型が絵を覆うため距離に合わせて縮めます。
-        /// 月から後（Unity 距離 1,400 m 以上）は 200 m のままです。
+        /// 冒頭のサッカーボール（主役まで 0.26 m）では、200 m の模型が絵を覆うため距離に合わせて縮めます。
         /// </summary>
         public static float ModelLength(float subjectDistance)=>Mathf.Min(ModelLengthMeters,Mathf.Max(subjectDistance,0f)*ModelLengthPerDistance);
         /// <summary>定規の目盛りの数の上限（0 m を含む）。</summary>

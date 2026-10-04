@@ -54,7 +54,7 @@ namespace Omni.Editor
                 camera.nearClipPlane = 0.1f; camera.farClipPlane = 1000000;
                 camera.clearFlags = CameraClearFlags.SolidColor; camera.backgroundColor = new Color(0.04f,0.05f,0.08f);
                 var radial = RadialCamera.GetOrAdd(camera);
-                radial.mode = RadialMode.ThresholdLinearLog; radial.linearRadius = 10; radial.SetIdentityViewScale();
+                radial.SetIdentityViewScale();
                 View("View_Front", Vector3.zero, Quaternion.identity);
                 View("View_Oblique", new Vector3(-20,10,-10), Quaternion.Euler(10,25,0));
                 View("View_Boundary", new Vector3(4000,0,8000), Quaternion.identity);

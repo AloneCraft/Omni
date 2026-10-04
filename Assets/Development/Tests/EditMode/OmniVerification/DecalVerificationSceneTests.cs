@@ -514,8 +514,6 @@ namespace Omni.Verification.Tests
                 report.technique = ObserveDecalTechnique(camera, RenderingRegressionRenderingMode.ForwardPlus, out _, out _);
                 camera.enabled = true;
                 RadialCamera radial = camera.GetComponent<RadialCamera>();
-                radial.mode = RadialMode.SmoothLinearLog;
-                radial.autoRadialScale = false;
                 Material converted = DecalVerificationSceneBuilder.EnsureTerminalCheckerRadialMaterial();
                 Material unconverted = AssetDatabase.LoadAssetAtPath<Material>(DecalVerificationSceneBuilder.TerminalCheckerMaterialPath);
                 Assert.That(converted, Is.Not.Null);
@@ -541,7 +539,7 @@ namespace Omni.Verification.Tests
                     bool negative = index >= 3 && index <= 5;
                     Material expectedMaterial = negative ? unconverted : converted;
                     projector.material = expectedMaterial;
-                    radial.octaveStep = steps[index];
+                    radial.SetViewScale(1f / (steps[index]));
                     EditorApplication.QueuePlayerLoopUpdate();
                     yield return null;
                     Assert.That(projector.material, Is.SameAs(expectedMaterial));
@@ -833,18 +831,16 @@ namespace Omni.Verification.Tests
                 // SingleCameraRequest can run with the Camera disabled.
                 camera.enabled = brg;
                 RadialCamera radial = camera.GetComponent<RadialCamera>();
-                radial.mode = RadialMode.SmoothLinearLog;
-                radial.autoRadialScale = false;
-                radial.octaveStep = 1f;
+                radial.SetViewScale(1f / (1f));
                 using var one = CaptureWithShaderDiagnostics(
                     camera, receiver, directory, "octave-1");
-                radial.octaveStep = .1f;
+                radial.SetViewScale(1f / (.1f));
                 using var tenth = CaptureWithShaderDiagnostics(
                     camera, receiver, directory, "octave-0p1");
-                radial.octaveStep = .01f;
+                radial.SetViewScale(1f / (.01f));
                 using var hundredth = CaptureWithShaderDiagnostics(
                     camera, receiver, directory, "octave-0p01");
-                radial.octaveStep = 1f;
+                radial.SetViewScale(1f / (1f));
                 using var returned = CaptureWithShaderDiagnostics(
                     camera, receiver, directory, "octave-1-return");
                 Assert.That(one.RadialGpuFrame.RadialScale, Is.EqualTo(1f).Within(1e-6f));
@@ -915,9 +911,7 @@ namespace Omni.Verification.Tests
                     RenderingRegressionRenderingMode.Forward, out string reason), Is.True, reason);
                 camera.enabled = true;
                 RadialCamera radial = camera.GetComponent<RadialCamera>();
-                radial.mode = RadialMode.SmoothLinearLog;
-                radial.autoRadialScale = false;
-                radial.octaveStep = 1f;
+                radial.SetViewScale(1f / (1f));
                 report.states.Add(ReadBrgRebuildState(camera, receiver, "before-initial-render", readResidentGpu));
                 // 独立ID/DepthOnlyのCommandBufferは一度も実行せず、本来のURP描画のみを観測する。
                 using var before = CaptureWithShaderDiagnostics(camera, receiver, directory,
@@ -1253,9 +1247,7 @@ namespace Omni.Verification.Tests
                 Assert.That(RenderingRegressionRendererModeSelector.TrySelect(camera, mode, out string reason), Is.True, reason);
                 camera.enabled = brg;
                 RadialCamera radial = camera.GetComponent<RadialCamera>();
-                radial.mode = RadialMode.SmoothLinearLog;
-                radial.autoRadialScale = false;
-                radial.octaveStep = 1f;
+                radial.SetViewScale(1f / (1f));
                 MeshFilter filter = receiver.GetComponent<MeshFilter>();
                 ownedMesh = UnityEngine.Object.Instantiate(filter.sharedMesh);
                 ownedMesh.name = "Decal input verification owned mesh";
@@ -1320,7 +1312,7 @@ namespace Omni.Verification.Tests
                         float[] steps = { 1f, .1f, .01f, 1f };
                         for (int stepIndex = 0; stepIndex < steps.Length; stepIndex++)
                         {
-                            radial.octaveStep = steps[stepIndex];
+                            radial.SetViewScale(1f / (steps[stepIndex]));
                             string stem = input + "-" + stepIndex;
                             var capture = CaptureWithShaderDiagnostics(camera, receiver, directory, stem,
                                 captureRendererMask: false);
@@ -1562,8 +1554,6 @@ namespace Omni.Verification.Tests
                 Assert.That(RenderingRegressionRendererModeSelector.TrySelect(camera, mode, out string reason), Is.True, reason);
                 string technique = ObserveDecalTechnique(camera, mode, out string rendererDataPath, out int techniqueValue);
                 camera.enabled = brg;
-                radial.mode = RadialMode.SmoothLinearLog;
-                radial.autoRadialScale = false;
                 if (brg)
                 {
                     // Renderer選択とCamera有効化の後に、そのCameraを含むBRG世代を確定する。
@@ -1574,11 +1564,11 @@ namespace Omni.Verification.Tests
                 using var standard = brg ? null : CaptureWithShaderDiagnostics(
                     camera, receiver, directory, "standard");
                 if (!brg) radial.enabled = true;
-                radial.octaveStep = 1f;
+                radial.SetViewScale(1f / (1f));
                 using var one = CaptureWithShaderDiagnostics(camera, receiver, directory, "octave-1");
-                radial.octaveStep = 0.1f;
+                radial.SetViewScale(1f / (0.1f));
                 using var tenth = CaptureWithShaderDiagnostics(camera, receiver, directory, "octave-0p1");
-                radial.octaveStep = 0.01f;
+                radial.SetViewScale(1f / (0.01f));
                 using var small = CaptureWithShaderDiagnostics(camera, receiver, directory, "octave-0p01");
                 Assert.That(one.HasRadialSnapshot && one.RadialActive, Is.True, "Radial capture must use a Radial camera packet.");
                 Assert.That(small.HasRadialSnapshot && small.RadialActive, Is.True);

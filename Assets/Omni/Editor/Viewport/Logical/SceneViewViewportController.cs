@@ -2490,9 +2490,8 @@ namespace Omni.Logical
         /// Radial Scene Viewで<c>cameraDistance</c>へ許す物理proxy範囲を返します。
         /// </summary>
         /// <remarks>
-        /// ThresholdLinearLogでは恒等域(<see cref=RadialSettings.IdentityRadius/>)の内側だけを
-        /// Unityへ委ねます。SmoothLinearLogには恒等域がないため固定1mだけを残します。
-        /// いずれもfloatピボットの安全上限を拡大しません。
+        /// 写像（Smooth Log）には恒等域がないため、固定1mだけをUnityへ委ねます。
+        /// floatピボットの安全上限を拡大しません。
         /// </remarks>
         internal static float ResolveRadialCameraDistanceProxyCeiling(
             in RadialSettings curve, float floatSafetyCeiling)
@@ -2502,17 +2501,9 @@ namespace Omni.Logical
                 return 0.0f;
             }
 
-            float curveCeiling = curve.Mode == RadialMode.ThresholdLinearLog
-                ? curve.IdentityRadius
-                : SmoothLinearLogCameraDistanceProxy;
-            if (!float.IsFinite(curveCeiling) || !(curveCeiling > 0.0f))
-            {
-                curveCeiling = SmoothLinearLogCameraDistanceProxy;
-            }
-
-            // 極小LinearRadiusでもUnityのNear面より内側へpivotを置かない。
+            // UnityのNear面より内側へpivotを置かない。
             // 超過分は論理側へ移すため、この床値は論理距離の意味を持ちません。
-            curveCeiling = Mathf.Max(curveCeiling, MinimumCameraDistanceProxy);
+            float curveCeiling = Mathf.Max(SmoothLinearLogCameraDistanceProxy, MinimumCameraDistanceProxy);
             return Mathf.Min(floatSafetyCeiling, curveCeiling);
         }
 
@@ -3619,7 +3610,7 @@ namespace Omni.Logical
                 !math.all(math.isfinite(radialDirection)) ||
                 !curve.TryMapDistance(distance, out float mappedRadius) ||
                 !(mappedRadius > 0.0f) || !float.IsFinite(mappedRadius) ||
-                !(curve.RadialScale > 0.0f) || !float.IsFinite(curve.RadialScale))
+                !(RadialSettings.RadialScale > 0.0f) || !float.IsFinite(RadialSettings.RadialScale))
             {
                 return false;
             }
@@ -3629,7 +3620,7 @@ namespace Omni.Logical
             float projection = math.dot(delta, radialDirection);
             float radial = math.abs(projection);
             float tangent = math.length(delta - radialDirection * projection);
-            float radialLimit = curve.RadialScale * ObserverWarpedMaxRadialStepScale;
+            float radialLimit = RadialSettings.RadialScale * ObserverWarpedMaxRadialStepScale;
             float tangentLimit = mappedRadius * ObserverWarpedMaxTangentialStepRatio;
             if (!(length > 0.0f) || !float.IsFinite(length) ||
                 !(radialLimit > 0.0f) || !float.IsFinite(radialLimit) ||
@@ -3685,7 +3676,7 @@ namespace Omni.Logical
                 !math.all(math.isfinite(radialDirection)) ||
                 !curve.TryMapDistance(distance, out float mappedRadius) ||
                 !(mappedRadius > 0.0f) || !float.IsFinite(mappedRadius) ||
-                !(curve.RadialScale > 0.0f) || !float.IsFinite(curve.RadialScale))
+                !(RadialSettings.RadialScale > 0.0f) || !float.IsFinite(RadialSettings.RadialScale))
             {
                 return false;
             }
@@ -3695,7 +3686,7 @@ namespace Omni.Logical
             float projection = math.dot(delta, radialDirection);
             float radial = math.abs(projection);
             float tangent = math.length(delta - radialDirection * projection);
-            float radialLimit = curve.RadialScale * ObserverWarpedMaxRadialStepScale;
+            float radialLimit = RadialSettings.RadialScale * ObserverWarpedMaxRadialStepScale;
             float tangentLimit = mappedRadius * ObserverWarpedMaxTangentialStepRatio;
             if (!(length > 0.0f) || !float.IsFinite(length) ||
                 !(radialLimit > 0.0f) || !(tangentLimit > 0.0f))
@@ -3879,26 +3870,10 @@ namespace Omni.Logical
                 return false;
             }
 
-            if (curve.Mode == RadialMode.ThresholdLinearLog)
-            {
-                if (!curve.TryUnmapDistance(
-                        curve.LinearRadius, out Omni.Logical.Scalar logicalLinearBoundary))
-                {
-                    return false;
-                }
-
-                radialLog2Scale = distance <= logicalLinearBoundary
-                    ? curve.Log2ViewScale
-                    : Mathf.Log(curve.RadialScale, 2.0f) -
-                      logicalLog2Distance - log2NaturalLogOfTwo;
-            }
-            else
-            {
-                float log2CurveInput = logicalLog2Distance + curve.Log2ViewScale -
-                    Mathf.Log(curve.RadialScale, 2.0f);
-                radialLog2Scale = curve.Log2ViewScale - log2NaturalLogOfTwo -
-                    Log2OnePlusPowerOfTwo(log2CurveInput);
-            }
+            // Smooth Log（S = 1）: dF/dd = M / (ln2 · (1 + d·M))。
+            float log2CurveInput = logicalLog2Distance + curve.Log2ViewScale;
+            radialLog2Scale = curve.Log2ViewScale - log2NaturalLogOfTwo -
+                Log2OnePlusPowerOfTwo(log2CurveInput);
 
             return float.IsFinite(radialLog2Scale) && float.IsFinite(tangentialLog2Scale);
         }
@@ -3908,11 +3883,8 @@ namespace Omni.Logical
             in RadialSettings curve, out float log2Scale)
         {
             const float log2NaturalLogOfTwo = -0.5287664f;
-            log2Scale = curve.Log2ViewScale;
-            if (curve.Mode == RadialMode.SmoothLinearLog)
-            {
-                log2Scale -= log2NaturalLogOfTwo;
-            }
+            // 原点の極限 F'(0) = M / ln2。
+            log2Scale = curve.Log2ViewScale - log2NaturalLogOfTwo;
 
             return float.IsFinite(log2Scale);
         }

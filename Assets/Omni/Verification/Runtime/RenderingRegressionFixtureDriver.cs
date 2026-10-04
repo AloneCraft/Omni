@@ -218,10 +218,6 @@ namespace Omni.Verification
             }
 
             RadialCamera radial = RadialCamera.GetOrAdd(captureCamera);
-            radial.mode = RadialMode.ThresholdLinearLog;
-            radial.autoRadialScale = false;
-            radial.linearRadius = context.LinearRadius;
-            radial.octaveStep = context.RadialScale;
             radial.nearClip = context.LogicalNear;
             radial.farClip = context.LogicalFar;
 

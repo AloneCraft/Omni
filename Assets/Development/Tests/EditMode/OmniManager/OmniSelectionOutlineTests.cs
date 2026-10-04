@@ -509,11 +509,7 @@ namespace Omni.Editor.Manager.Tests
             GameObject target = CreateSphere(objectPosition, diameter);
             Vector3[] vertices = target.GetComponent<MeshFilter>().sharedMesh.vertices;
             Omni.Logical.Position3 cameraPosition = Omni.Logical.Position3.Zero;
-            var curve = new RadialSettings(
-                RadialMode.ThresholdLinearLog,
-                RadialSettings.SeamlessRadialScale(10.0f),
-                10.0f,
-                25.0f);
+            var curve = new RadialSettings(25.0f);
 
             Assert.That(
                 OmniSelectionOutline.TryFillCameraRelativeVertices(
@@ -575,7 +571,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void RadialVertices_MatchCurveTryMap()
         {
-            var curve = new RadialSettings(RadialMode.ThresholdLinearLog, 10f, 10f);
+            var curve = new RadialSettings(0f);
             Omni.Logical.Scalar centerX = Parse("1000");
             Omni.Logical.Scalar scale = Parse("2");
             GameObject target = CreateCube(

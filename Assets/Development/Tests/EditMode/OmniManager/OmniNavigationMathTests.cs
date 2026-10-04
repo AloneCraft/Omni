@@ -192,10 +192,7 @@ namespace Omni.Editor.Manager.Tests
             const float viewportHeight = 900f;
             Matrix4x4 projection = Matrix4x4.Perspective(
                 60f, viewportWidth / viewportHeight, 0.3f, 100000f);
-            RadialSettings curve = new RadialSettings(
-                RadialMode.SmoothLinearLog,
-                radialScale: 1f,
-                linearRadius: 1f);
+            RadialSettings curve = new RadialSettings(0f);
             Vector2[] samples =
             {
                 new Vector2(800f, 450f),
@@ -521,10 +518,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryResolveRadialPanRelative_PreservesMappedDragAmount()
         {
-            RadialSettings curve = new RadialSettings(
-                RadialMode.ThresholdLinearLog,
-                radialScale: 10f,
-                linearRadius: 10f);
+            RadialSettings curve = new RadialSettings(0f);
             Omni.Logical.Vector3 startRelative = new Omni.Logical.Vector3(
                 Parse("1e6"), Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero);
 

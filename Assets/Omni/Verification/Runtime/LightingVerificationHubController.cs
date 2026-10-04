@@ -68,8 +68,8 @@ namespace Omni.Verification
             {
                 GUILayout.Label(controller.DescribeState());
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button("octave 1.0")) controller.ApplyOctaveStep(1f);
-                if (GUILayout.Button("stress 0.01")) controller.ApplyOctaveStep(0.01f);
+                if (GUILayout.Button("M 1")) controller.ApplyViewScale(LightingVerificationController.ProductViewScale);
+                if (GUILayout.Button("stress M 100")) controller.ApplyViewScale(LightingVerificationController.StressViewScale);
                 GUILayout.EndHorizontal();
                 if (controller.RealtimeProbe != null && GUILayout.Button("Update realtime probe"))
                     controller.RenderRealtimeProbe();

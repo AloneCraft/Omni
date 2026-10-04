@@ -155,9 +155,6 @@ namespace Omni.Verification.Editor
                 additional.renderPostProcessing = false;
                 additional.antialiasing = AntialiasingMode.None;
                 Omni.RadialCamera radial = cameraOwner.AddComponent<Omni.RadialCamera>();
-                radial.mode = Omni.RadialMode.SmoothLinearLog;
-                radial.autoRadialScale = false;
-                radial.octaveStep = 0.01f;
                 radial.SetIdentityViewScale();
 
                 Directory.CreateDirectory(Path.GetDirectoryName(TerminalBallIsolationScenePath));

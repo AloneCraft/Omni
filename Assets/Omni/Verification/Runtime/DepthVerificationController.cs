@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Omni.Verification
 {
     /// <summary>
-    /// D01～D04の計算段階、R/S条件、分割数、Scene View補助線を一括操作します。
+    /// D01～D04の計算段階、写像の条件（Radial の有無）、分割数、Scene View補助線を一括操作します。
     /// 各検証Sceneの「Verification Controller」へ付与されます。
     /// </summary>
     [ExecuteAlways]
@@ -23,7 +23,7 @@ namespace Omni.Verification
         [SerializeField] private DepthVerificationStage stage =
             DepthVerificationStage.PositiveRadialScaleCurrent;
         [SerializeField] private DepthVerificationCurveCondition curveCondition =
-            DepthVerificationCurveCondition.RadialR047AutoScale;
+            DepthVerificationCurveCondition.RadialSmoothLog;
         [SerializeField] private int subdivisions = 1;
         [SerializeField] private bool reverseDrawOrder;
         [SerializeField] private bool showOriginalEdges = true;
@@ -254,29 +254,7 @@ namespace Omni.Verification
             }
 
             radialCamera.enabled = curveCondition != DepthVerificationCurveCondition.LinearIdentity;
-            radialCamera.mode = RadialMode.ThresholdLinearLog;
             radialCamera.SetIdentityViewScale();
-            switch (curveCondition)
-            {
-                case DepthVerificationCurveCondition.LinearIdentity:
-                    radialCamera.linearRadius = 100f;
-                    radialCamera.octaveStep = RadialSettings.SeamlessRadialScale(100f);
-                    radialCamera.autoRadialScale = true;
-                    break;
-                case DepthVerificationCurveCondition.RadialR002AutoScale:
-                    radialCamera.linearRadius = 0.02f;
-                    radialCamera.autoRadialScale = true;
-                    break;
-                case DepthVerificationCurveCondition.RadialR002FixedS047:
-                    radialCamera.linearRadius = 0.02f;
-                    radialCamera.octaveStep = 0.47f * Mathf.Log(2f);
-                    radialCamera.autoRadialScale = false;
-                    break;
-                default:
-                    radialCamera.linearRadius = 0.47f;
-                    radialCamera.autoRadialScale = true;
-                    break;
-            }
         }
     }
 }

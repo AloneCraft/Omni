@@ -150,12 +150,9 @@ namespace Omni.Verification.Tests
                     "比較は同じ Renderer のマテリアルだけを差し替えて行います。");
                 Assert.That(controller.StandardWitness.GetComponent<MeshFilter>(), Is.Not.Null,
                     "同一物理表面点のHDR比較にはMeshFilterが必要です。");
-                Assert.That(controller.OctaveStep,
-                    Is.EqualTo(LightingVerificationController.ProductOctaveStep)
+                Assert.That(controller.ViewScale,
+                    Is.EqualTo(LightingVerificationController.ProductViewScale)
                         .Within(1.0e-6f));
-                Assert.That(controller.CaptureCamera
-                        .GetComponent<Omni.RadialCamera>().mode,
-                    Is.EqualTo(Omni.RadialMode.SmoothLinearLog));
                 Assert.That(controller.StandardWitnessMaterial.shader.name,
                     Is.EqualTo("Universal Render Pipeline/Lit"));
                 Assert.That(controller.OmniWitnessMaterial.shader.name,
@@ -316,13 +313,13 @@ namespace Omni.Verification.Tests
                 captureMethod,
                 "Projected sphere maskだけでは床の影形状を評価できません。");
             StringAssert.Contains(
-                "LightingVerificationController.StressOctaveStep",
+                "LightingVerificationController.StressViewScale",
                 captureMethod,
-                "Terminal実インスタンスはoctaveStep=0.01でもNative/BRGを比較する必要があります。");
+                "Terminal実インスタンスは強い圧縮（View Scale 100）でもNative/BRGを比較する必要があります。");
             StringAssert.Contains(
-                "octaveStep={octaveStep:R}",
+                "viewScale={viewScale:R}",
                 captureMethod,
-                "Terminal影の証跡には実際に比較したoctaveStepを記録する必要があります。");
+                "Terminal影の証跡には実際に比較したView Scaleを記録する必要があります。");
         }
 
         private const string TerminalShadowIsolationScenePath =
@@ -1036,10 +1033,7 @@ namespace Omni.Verification.Tests
                 camera.aspect = 1.5f;
                 camera.fieldOfView = 60f;
                 Omni.RadialCamera radial = owner.AddComponent<Omni.RadialCamera>();
-                radial.mode = Omni.RadialMode.SmoothLinearLog;
-                radial.autoRadialScale = false;
-                radial.octaveStep = 1f;
-                radial.SetIdentityViewScale();
+                radial.SetViewScale(1f / (1f));
                 Vector3 world0 = new(-2f, -1f, 5f);
                 Vector3 world1 = new(4f, -1f, 30f);
                 Vector3 world2 = new(0f, 3f, 10f);

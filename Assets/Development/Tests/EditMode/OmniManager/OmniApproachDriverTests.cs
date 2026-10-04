@@ -99,12 +99,9 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void RadialCameraDistanceProxy_UsesOnlyIdentityRangeOrFixedSmoothProxy()
         {
-            var threshold = new RadialSettings(
-                RadialMode.ThresholdLinearLog, 8.0f, 12.0f);
-            var smoothSmall = new RadialSettings(
-                RadialMode.SmoothLinearLog, 1.0f, 12.0f);
-            var smoothLarge = new RadialSettings(
-                RadialMode.SmoothLinearLog, 1000.0f, 12.0f);
+            var threshold = new RadialSettings(0f);
+            var smoothSmall = new RadialSettings(0f);
+            var smoothLarge = new RadialSettings(0f);
 
             Assert.That(
                 Omni.Logical.SceneViewViewportController.ResolveRadialCameraDistanceProxyCeiling(
@@ -513,8 +510,6 @@ namespace Omni.Editor.Manager.Tests
             Camera radialCamera = m_RadialCameraObject.AddComponent<Camera>();
             RadialCamera radialDriver =
                 m_RadialCameraObject.AddComponent<RadialCamera>();
-            radialDriver.mode = RadialMode.ThresholdLinearLog;
-            radialDriver.linearRadius = 100.0f;
             OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
             viewState.UseGameCameraAsWarpCenter = true;
             viewState.WarpCameraOverride = radialCamera;

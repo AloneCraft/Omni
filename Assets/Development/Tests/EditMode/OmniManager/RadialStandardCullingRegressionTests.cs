@@ -84,9 +84,7 @@ namespace Omni.Editor.Manager.Tests
             Camera gameCamera = CreateOwnerDriverAndCamera(
                 out RadialCamera driver,
                 fieldOfView: 60f,
-                logicalNear: "1",
-                linearRadius: 10f,
-                autoRadialScale: false);
+                logicalNear: "1");
             ConfigureNonLinearProjection(driver);
 
             AssertApplyUsesUnityStandardCullingAndRestores(gameCamera);
@@ -101,8 +99,6 @@ namespace Omni.Editor.Manager.Tests
             Camera driverCamera = CreateOwnerDriverAndCamera(
                 out RadialCamera driver,
                 logicalNear: "1",
-                linearRadius: 10f,
-                autoRadialScale: false,
                 name: "RadialStandardCullingRegressionTests_SelfCenteredDriver");
             ConfigureNonLinearProjection(driver);
             Camera selfCentered = CreateCameraObject(
@@ -124,8 +120,6 @@ namespace Omni.Editor.Manager.Tests
             Camera camera = CreateOwnerDriverAndCamera(
                 out RadialCamera driver,
                 logicalNear: "1",
-                linearRadius: 10f,
-                autoRadialScale: false,
                 name: "ExternalGlobalPacketTarget_Camera");
             ConfigureNonLinearProjection(driver);
             System.Func<bool> previous =
@@ -178,9 +172,7 @@ namespace Omni.Editor.Manager.Tests
         {
             Camera observer = CreateObserverCamera(
                 out RadialCamera driver,
-                logicalNear: "1",
-                linearRadius: 10f,
-                autoRadialScale: false);
+                logicalNear: "1");
             ConfigureNonLinearProjection(driver);
             observer.transform.position += new Vector3(150f, -40f, 85f);
             observer.transform.rotation = Quaternion.Euler(12f, 37f, 0f);
@@ -195,9 +187,7 @@ namespace Omni.Editor.Manager.Tests
         {
             Camera sceneLikeCamera = CreateOwnerDriverAndCamera(
                 out RadialCamera driver,
-                logicalNear: "1",
-                linearRadius: 10f,
-                autoRadialScale: false);
+                logicalNear: "1");
             ConfigureNonLinearProjection(driver);
 
             Omni.Logical.Scalar.TryFromFloat(0f, out Omni.Logical.Scalar pivotValue);
@@ -215,14 +205,10 @@ namespace Omni.Editor.Manager.Tests
         {
             Camera cameraA = CreateOwnerDriverAndCamera(
                 out RadialCamera driverA,
-                logicalNear: "0.3",
-                linearRadius: 0.05f,
-                autoRadialScale: false);
+                logicalNear: "0.3");
             Camera cameraB = CreateOwnerDriverAndCamera(
                 out RadialCamera driverB,
-                logicalNear: "1",
-                linearRadius: 0.3f,
-                autoRadialScale: false);
+                logicalNear: "1");
 
             float aNearOriginal = cameraA.nearClipPlane;
             float aFarOriginal = cameraA.farClipPlane;
@@ -284,14 +270,10 @@ namespace Omni.Editor.Manager.Tests
             Camera cameraA = CreateOwnerDriverAndCamera(
                 out RadialCamera driverA,
                 logicalNear: "0.3",
-                linearRadius: 0.05f,
-                autoRadialScale: false,
                 name: "CullingRegression_A");
             Camera cameraB = CreateOwnerDriverAndCamera(
                 out RadialCamera driverB,
                 logicalNear: "1",
-                linearRadius: 0.5f,
-                autoRadialScale: false,
                 name: "CullingRegression_B");
 
             ConfigureNonLinearProjection(driverA);
@@ -333,8 +315,6 @@ namespace Omni.Editor.Manager.Tests
             Camera camera = CreateOwnerDriverAndCamera(
                 out RadialCamera driver,
                 logicalNear: "1",
-                linearRadius: 10f,
-                autoRadialScale: false,
                 name: "RadialDynamicParticleClassificationCamera");
             ConfigureNonLinearProjection(driver);
             var particleObject = new GameObject("RadialDynamicParticleClassification");
@@ -377,9 +357,6 @@ namespace Omni.Editor.Manager.Tests
         /// </summary>
         private static void ConfigureNonLinearProjection(RadialCamera driver)
         {
-            driver.mode = RadialMode.SmoothLinearLog;
-            driver.autoRadialScale = false;
-            driver.octaveStep = 1f;
         }
 
         /// <summary>
@@ -505,15 +482,11 @@ namespace Omni.Editor.Manager.Tests
 
         private Camera CreateObserverCamera(
             out RadialCamera driver,
-            string logicalNear,
-            float linearRadius,
-            bool autoRadialScale)
+            string logicalNear)
         {
             Camera driverCamera = CreateOwnerDriverAndCamera(
                 out driver,
                 logicalNear: logicalNear,
-                linearRadius: linearRadius,
-                autoRadialScale: autoRadialScale,
                 name: "RadialStandardCullingRegressionTests_ObserverDriver");
             Camera observer = CreateCameraObject("RadialStandardCullingRegressionTests_ObserverCamera");
             observer.transform.position = driverCamera.transform.position;
@@ -525,8 +498,6 @@ namespace Omni.Editor.Manager.Tests
             out RadialCamera driver,
             float fieldOfView = 60f,
             string logicalNear = "0.03",
-            float linearRadius = 10f,
-            bool autoRadialScale = true,
             string name = "RadialStandardCullingRegressionTests_Owner")
         {
             var root = new GameObject(name);
@@ -539,10 +510,6 @@ namespace Omni.Editor.Manager.Tests
             camera.farClipPlane = 1000f;
 
             driver = root.AddComponent<RadialCamera>();
-            driver.mode = RadialMode.ThresholdLinearLog;
-            driver.autoRadialScale = autoRadialScale;
-            driver.linearRadius = linearRadius;
-            driver.octaveStep = 1f;
             Assert.That(Omni.Logical.Scalar.TryParse(logicalNear, out Omni.Logical.Scalar parsed), Is.True);
             driver.nearClip = parsed;
             driver.farClip = RadialCamera.DefaultFarClip;
@@ -723,7 +690,7 @@ namespace Omni.Editor.Manager.Tests
             MeshRenderer renderer =
                 CreateMeshRenderer("SharedBounds_Transparent", CreateMesh(), transparent);
             renderer.transform.position = new Vector3(100f, -12f, 25f);
-            Camera camera = CreateOwnerCamera("SharedBounds_Transparent_Camera", linearRadius: 10f);
+            Camera camera = CreateOwnerCamera("SharedBounds_Transparent_Camera");
             Bounds originalLocalBounds = new(
                 new Vector3(0.25f, -0.5f, 0.75f), new Vector3(3f, 4f, 5f));
             renderer.localBounds = originalLocalBounds;
@@ -781,7 +748,7 @@ namespace Omni.Editor.Manager.Tests
             MeshRenderer renderer =
                 CreateMeshRenderer("SharedOnly_Transparent", CreateMesh(), transparent);
             renderer.transform.position = new Vector3(64f, 0f, 16f);
-            Camera camera = CreateOwnerCamera("SharedOnly_Camera", linearRadius: 10f);
+            Camera camera = CreateOwnerCamera("SharedOnly_Camera");
             RadialGlobalRenderSystem.MarkDirty();
             RadialGlobalRenderSystem.ApplyForCamera(camera);
             RadialGlobalRenderSystem.RestoreCameraOverrides(camera);
@@ -860,7 +827,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ParticlePaths_LocalUsesSharedPacket_WorldUsesOneTimeNativeFallback()
         {
-            Camera camera = CreateOwnerCamera("Particle_Shared_Camera", linearRadius: 10f);
+            Camera camera = CreateOwnerCamera("Particle_Shared_Camera");
             Material material = CreateRadialMaterial();
             var localObject = new GameObject("Particle_Local_Shared");
             m_Objects.Add(localObject);
@@ -917,7 +884,7 @@ namespace Omni.Editor.Manager.Tests
             renderer.transform.localScale = Vector3.one * 2000f;
 
             Camera radialCamera =
-                CreateOwnerCamera("Identity_PhysicalFar_RadialCamera", linearRadius: 10f);
+                CreateOwnerCamera("Identity_PhysicalFar_RadialCamera");
             RadialGlobalRenderSystem.MarkDirty();
             RadialGlobalRenderSystem.ApplyForCamera(radialCamera);
             Assert.That(
@@ -996,7 +963,7 @@ namespace Omni.Editor.Manager.Tests
                 "Refresh_StaleProxy", CreateMesh(), CreateRadialMaterial());
             renderer.transform.position = new Vector3(0f, 0f, 100f);
             Camera radialCamera =
-                CreateOwnerCamera("Refresh_StaleProxy_Camera", linearRadius: 10f);
+                CreateOwnerCamera("Refresh_StaleProxy_Camera");
             Omni.Logical.PhysicalSafetyMode savedMode = Omni.Logical.PhysicalSafety.Mode;
             try
             {
@@ -1050,7 +1017,7 @@ namespace Omni.Editor.Manager.Tests
             transparent.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
             MeshRenderer renderer =
                 CreateMeshRenderer("WarpOff_Shared", CreateMesh(), transparent);
-            Camera camera = CreateOwnerCamera("WarpOff_Shared_Camera", linearRadius: 10f);
+            Camera camera = CreateOwnerCamera("WarpOff_Shared_Camera");
             RadialGlobalRenderSystem.MarkDirty();
             RadialGlobalRenderSystem.ApplyForCamera(camera);
 
@@ -1077,7 +1044,7 @@ namespace Omni.Editor.Manager.Tests
         {
             // Test Runnerが開いているSceneのRadial対象はfixture外です。まず同じCameraで
             // そのprecise仕事量を測り、追加した4000件の増分だけが0であることを固定します。
-            Camera camera = CreateOwnerCamera("Fast_4000_Camera", linearRadius: 10f);
+            Camera camera = CreateOwnerCamera("Fast_4000_Camera");
             RadialGlobalRenderSystem.MarkDirty();
             RadialGlobalRenderSystem.ApplyForCamera(camera);
             RadialGlobalRenderSystem.ApplyForCamera(camera);
@@ -1180,7 +1147,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void FastTransition_ClearsLegacyMpbOnce_AndTransformChangeNeedsNoCpuRewrite()
         {
-            Camera camera = CreateOwnerCamera("Fast_Transition_Camera", linearRadius: 10f);
+            Camera camera = CreateOwnerCamera("Fast_Transition_Camera");
             RadialGlobalRenderSystem.MarkDirty();
             RadialGlobalRenderSystem.ApplyForCamera(camera);
             RadialGlobalRenderSystem.ApplyForCamera(camera);
@@ -1222,7 +1189,7 @@ namespace Omni.Editor.Manager.Tests
         {
             MeshRenderer renderer =
                 CreateMeshRenderer("Fast_ExternalMpb", CreateMesh(), CreateRadialMaterial());
-            Camera camera = CreateOwnerCamera("Fast_ExternalMpb_Camera", linearRadius: 10f);
+            Camera camera = CreateOwnerCamera("Fast_ExternalMpb_Camera");
             RadialGlobalRenderSystem.MarkDirty();
             RadialGlobalRenderSystem.ApplyForCamera(camera);
 
@@ -1252,7 +1219,7 @@ namespace Omni.Editor.Manager.Tests
             transparent.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
             MeshRenderer renderer =
                 CreateMeshRenderer("Precise_NoProvider", CreateMesh(), transparent);
-            Camera camera = CreateOwnerCamera("Precise_NoProvider_Camera", linearRadius: 10f);
+            Camera camera = CreateOwnerCamera("Precise_NoProvider_Camera");
             RadialGlobalRenderSystem.MarkDirty();
             RadialGlobalRenderSystem.ApplyForCamera(camera);
             long searchesAfterRefresh = RadialGlobalRenderSystem.PoseProviderSearchCount;
@@ -1276,8 +1243,8 @@ namespace Omni.Editor.Manager.Tests
             transparent.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
             MeshRenderer renderer =
                 CreateMeshRenderer("Precise_SharedLogicalState", CreateMesh(), transparent);
-            Camera cameraA = CreateOwnerCamera("Precise_SharedState_A", linearRadius: 10f);
-            Camera cameraB = CreateOwnerCamera("Precise_SharedState_B", linearRadius: 20f);
+            Camera cameraA = CreateOwnerCamera("Precise_SharedState_A");
+            Camera cameraB = CreateOwnerCamera("Precise_SharedState_B", viewScale: 2f);
             Omni.Logical.SceneViewRenderContext context = default;
             var before = RadialGlobalRenderSystem.CameraIndependentRenderStateCacheWork;
 
@@ -1383,8 +1350,8 @@ namespace Omni.Editor.Manager.Tests
         {
             MeshRenderer renderer =
                 CreateMeshRenderer("Fast_Packet", CreateMesh(), CreateRadialMaterial());
-            Camera cameraA = CreateOwnerCamera("Fast_Packet_A", linearRadius: 0.25f);
-            Camera cameraB = CreateOwnerCamera("Fast_Packet_B", linearRadius: 32f);
+            Camera cameraA = CreateOwnerCamera("Fast_Packet_A");
+            Camera cameraB = CreateOwnerCamera("Fast_Packet_B", viewScale: 4f);
             RadialGlobalRenderSystem.MarkDirty();
 
             RadialGlobalRenderSystem.ApplyForCamera(cameraA);
@@ -1414,7 +1381,7 @@ namespace Omni.Editor.Manager.Tests
                 new Vector3(12f, -8f, 5f), new Vector3(7f, 9f, 11f));
             renderer.localBounds = originalLocal;
             renderer.bounds = originalCustomWorld;
-            Camera camera = CreateOwnerCamera("Fast_Restore_Camera", linearRadius: 10f);
+            Camera camera = CreateOwnerCamera("Fast_Restore_Camera");
             RadialGlobalRenderSystem.MarkDirty();
             RadialGlobalRenderSystem.ApplyForCamera(camera);
             Assert.That(renderer.localBounds, Is.EqualTo(originalLocal));
@@ -1792,7 +1759,8 @@ namespace Omni.Editor.Manager.Tests
             return renderer;
         }
 
-        private Camera CreateOwnerCamera(string name, float linearRadius)
+        /// <summary>写像は Smooth Log（S = 1）だけなので、Camera どうしの写像の違いは View Scale（M）で作ります。</summary>
+        private Camera CreateOwnerCamera(string name, float viewScale = 1f)
         {
             var gameObject = new GameObject(name);
             m_Objects.Add(gameObject);
@@ -1800,10 +1768,7 @@ namespace Omni.Editor.Manager.Tests
             camera.nearClipPlane = 0.3f;
             camera.farClipPlane = 1000f;
             RadialCamera driver = gameObject.AddComponent<RadialCamera>();
-            driver.mode = RadialMode.SmoothLinearLog;
-            driver.autoRadialScale = false;
-            driver.octaveStep = 1f;
-            driver.linearRadius = linearRadius;
+            driver.SetViewScale(viewScale);
             return camera;
         }
 

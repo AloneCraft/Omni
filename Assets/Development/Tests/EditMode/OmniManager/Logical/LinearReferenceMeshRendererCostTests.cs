@@ -57,11 +57,10 @@ namespace Omni.Logical
         }
 
         /// <summary>floatで求めるワープ後境界は、従来のLogical TryProject経路と一致します。</summary>
-        [TestCase(RadialMode.ThresholdLinearLog)]
-        [TestCase(RadialMode.SmoothLinearLog)]
-        public void TryGetWarpedBounds_FloatPathMatchesLogicalProjection(RadialMode mode)
+        [Test]
+        public void TryGetWarpedBounds_FloatPathMatchesLogicalProjection()
         {
-            var curve = new RadialSettings(mode, 10.0f, 10.0f);
+            var curve = new RadialSettings(0.0f);
             var warpCenter = new global::UnityEngine.Vector3(1.5f, 2.5f, -3.5f);
             var random = new System.Random(777);
             for (int i = 0; i < 500; i++)

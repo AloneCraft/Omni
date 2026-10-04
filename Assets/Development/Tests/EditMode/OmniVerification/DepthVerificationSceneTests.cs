@@ -41,7 +41,7 @@ namespace Omni.Verification.Tests
             {
                 controller.SetConfiguration(
                     DepthVerificationStage.PositiveRadialScaleCurrent,
-                    DepthVerificationCurveCondition.RadialR047AutoScale,
+                    DepthVerificationCurveCondition.RadialSmoothLog,
                     subdivisions,
                     false);
                 Assert.That(
@@ -105,7 +105,7 @@ namespace Omni.Verification.Tests
             DepthVerificationController controller = FindController(scene);
             controller.SetConfiguration(
                 DepthVerificationStage.PositiveRadialScaleCurrent,
-                DepthVerificationCurveCondition.RadialR047AutoScale,
+                DepthVerificationCurveCondition.RadialSmoothLog,
                 1,
                 false);
             string directory = Path.Combine("Temp", "OmniVerificationTests");

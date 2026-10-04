@@ -113,7 +113,7 @@ namespace Omni.Editor.Manager.Tests
             identity.gameObject.AddComponent<RadialIdentityWarp>();
             identity.transform.position = new Vector3(2f, 0f, 50f);
             Bounds nativeBounds = identity.bounds;
-            Camera camera = CreateOwnerCamera("IdentityWarp_Camera", linearRadius: 1f);
+            Camera camera = CreateOwnerCamera("IdentityWarp_Camera");
 
             RadialGlobalRenderSystem.MarkDirty();
             RadialGlobalRenderSystem.ApplyForCamera(camera);
@@ -133,7 +133,7 @@ namespace Omni.Editor.Manager.Tests
 
             warped.GetPropertyBlock(block);
             Assert.That(block.HasFloat("_RadialGlobal_Mode"), Is.True);
-            Assert.That(block.GetFloat("_RadialGlobal_Mode"), Is.EqualTo((float)RadialMode.SmoothLinearLog),
+            Assert.That(block.GetFloat("_RadialGlobal_Mode"), Is.EqualTo(0f),
                 "印の無いRendererは同じCameraで対数のまま描く必要があります。");
         }
 
@@ -146,7 +146,7 @@ namespace Omni.Editor.Manager.Tests
             Terrain identity = CreateTerrain("IdentityWarp_Terrain_Identity", material);
             identity.transform.position = new Vector3(8f, -5f, 20f);
             identity.gameObject.AddComponent<RadialIdentityWarp>();
-            Camera camera = CreateOwnerCamera("IdentityWarp_Terrain_Camera", linearRadius: 1f);
+            Camera camera = CreateOwnerCamera("IdentityWarp_Terrain_Camera");
 
             RadialGlobalRenderSystem.MarkDirty();
             RadialGlobalRenderSystem.ApplyForCamera(camera);
@@ -163,7 +163,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(RadialTerrainPatchRegistry.TryGetPatchRenderers(warped, patches), Is.True,
                 "印の無いTerrainは同じCameraで対数のpatch経路を使う必要があります。");
             warped.GetSplatMaterialPropertyBlock(block);
-            Assert.That(block.GetFloat("_RadialGlobal_Mode"), Is.EqualTo((float)RadialMode.SmoothLinearLog));
+            Assert.That(block.GetFloat("_RadialGlobal_Mode"), Is.EqualTo(0f));
         }
 
         [Test]
@@ -252,7 +252,7 @@ namespace Omni.Editor.Manager.Tests
             return renderer;
         }
 
-        private Camera CreateOwnerCamera(string name, float linearRadius)
+        private Camera CreateOwnerCamera(string name)
         {
             var gameObject = new GameObject(name);
             m_Objects.Add(gameObject);
@@ -260,10 +260,6 @@ namespace Omni.Editor.Manager.Tests
             camera.nearClipPlane = 0.3f;
             camera.farClipPlane = 1000f;
             RadialCamera driver = gameObject.AddComponent<RadialCamera>();
-            driver.mode = RadialMode.SmoothLinearLog;
-            driver.autoRadialScale = false;
-            driver.octaveStep = 1f;
-            driver.linearRadius = linearRadius;
             return camera;
         }
     }

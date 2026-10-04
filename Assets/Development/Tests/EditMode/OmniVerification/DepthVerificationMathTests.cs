@@ -24,11 +24,7 @@ namespace Omni.Verification.Tests
         [Test]
         public void NonLinearMap_EdgeMidpoint_DiffersFromRasterStraightMidpoint()
         {
-            var settings = new RadialSettings(
-                RadialMode.ThresholdLinearLog,
-                RadialSettings.SeamlessRadialScale(0.47f),
-                0.47f,
-                0f);
+            var settings = new RadialSettings(0f);
             Vector3 a = new Vector3(-20f, 0f, 10f);
             Vector3 b = new Vector3(20f, 0f, 120f);
             Vector3 mappedA = DepthVerificationMath.MapWorldPoint(in settings, Vector3.zero, a);

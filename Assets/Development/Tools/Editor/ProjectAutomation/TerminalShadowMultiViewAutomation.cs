@@ -79,8 +79,7 @@ internal static class TerminalShadowMultiViewAutomation
         int originalRendererIndex = GetRendererIndex(primaryCameraData);
         Vector3 originalPrimaryPosition = primaryCamera.transform.localPosition;
         Quaternion originalPrimaryRotation = primaryCamera.transform.localRotation;
-        float originalOctaveStep = primaryDriver.octaveStep;
-        bool originalAutoRadialScale = primaryDriver.autoRadialScale;
+        Omni.Logical.ScalarField originalNearClip = primaryDriver.nearClip;
         RadialSceneBatchBackendMode originalMode = RadialBatchRendererRegistry.Mode;
 
         var target = new Vector3(74f, 366.116455f, -2418.301f);
@@ -113,7 +112,6 @@ internal static class TerminalShadowMultiViewAutomation
             primaryCamera.transform.localRotation = Quaternion.LookRotation(
                 target - primaryCamera.transform.localPosition,
                 Vector3.up);
-            primaryDriver.autoRadialScale = false;
             primaryDriver.SetIdentityViewScale();
 
             for (int index = 0; index < movableRoots.Length; index++)
@@ -140,9 +138,6 @@ internal static class TerminalShadowMultiViewAutomation
             UniversalAdditionalCameraData secondaryCameraData =
                 secondaryOwner.AddComponent<UniversalAdditionalCameraData>();
             Omni.RadialCamera secondaryDriver = secondaryOwner.AddComponent<Omni.RadialCamera>();
-            secondaryDriver.mode = primaryDriver.mode;
-            secondaryDriver.autoRadialScale = false;
-            secondaryDriver.linearRadius = primaryDriver.linearRadius;
             secondaryDriver.SetIdentityViewScale();
 
             Physics.SyncTransforms();
@@ -169,16 +164,14 @@ internal static class TerminalShadowMultiViewAutomation
                              RadialSceneBatchBackendMode.BatchRendererGroup,
                          })
                 {
-                    foreach (float octaveStep in new[]
+                    foreach (float viewScale in new[]
                              {
-                                 Omni.Verification.LightingVerificationController.ProductOctaveStep,
-                                 Omni.Verification.LightingVerificationController.StressOctaveStep,
+                                 Omni.Verification.LightingVerificationController.ProductViewScale,
+                                 Omni.Verification.LightingVerificationController.StressViewScale,
                              })
                     {
-                        primaryDriver.octaveStep = octaveStep;
-                        primaryDriver.SetIdentityViewScale();
-                        secondaryDriver.octaveStep = octaveStep;
-                        secondaryDriver.SetIdentityViewScale();
+                        primaryDriver.SetViewScale(viewScale);
+                        secondaryDriver.SetViewScale(viewScale);
                         SetSceneBrgMode(mode);
                         Omni.RadialGlobalRenderSystem.MarkDirty();
                         if (mode == RadialSceneBatchBackendMode.BatchRendererGroup &&
@@ -193,7 +186,7 @@ internal static class TerminalShadowMultiViewAutomation
                             (mode == RadialSceneBatchBackendMode.Legacy
                                 ? "legacy"
                                 : "brg");
-                        stem += octaveStep >= 1f ? "-octave-1" : "-octave-0.01";
+                        stem += viewScale <= 1f ? "-viewscale-1" : "-viewscale-100";
                         using Omni.Verification.LightingVerificationCaptureService.Capture a0 =
                             Capture(primaryCamera, receiver, outputDirectory, stem + "-a0");
                         using Omni.Verification.LightingVerificationCaptureService.Capture a1 =
@@ -205,7 +198,7 @@ internal static class TerminalShadowMultiViewAutomation
 
                         report.AppendLine(
                             $"renderer={rendererLabel}, rendererIndex={rendererIndex}, " +
-                            $"mode={mode}, octaveStep={octaveStep:R}, " +
+                            $"mode={mode}, viewScale={viewScale:R}, " +
                             $"brgActive={RadialSceneBatchRendererService.IsActive}, " +
                             $"culls={GetSceneBrgCounter("CullingInvocationCountForDiagnostics")}, " +
                             $"cameraCulls={GetSceneBrgCounter("CameraCullingInvocationCountForDiagnostics")}, " +
@@ -235,8 +228,7 @@ internal static class TerminalShadowMultiViewAutomation
             primaryCamera.gameObject.SetActive(originalPrimaryState);
             standardCamera.gameObject.SetActive(originalStandardState);
             primaryCameraData.SetRenderer(originalRendererIndex);
-            primaryDriver.octaveStep = originalOctaveStep;
-            primaryDriver.autoRadialScale = originalAutoRadialScale;
+            primaryDriver.nearClip = originalNearClip;
             primaryDriver.SetIdentityViewScale();
             SetSceneBrgMode(originalMode);
             Physics.SyncTransforms();

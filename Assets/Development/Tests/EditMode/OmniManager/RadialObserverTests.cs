@@ -16,7 +16,7 @@ namespace Omni.Editor.Manager.Tests
     [TestFixture]
     public sealed class RadialObserverTests
     {
-        private static readonly RadialSettings Settings = new(RadialMode.SmoothLinearLog, 10f, 10f);
+        private static readonly RadialSettings Settings = new(0f);
 
         private static Omni.Logical.Position3 PositionAlongX(string meters)
         {

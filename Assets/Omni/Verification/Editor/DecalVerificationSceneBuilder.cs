@@ -219,10 +219,6 @@ namespace Omni.Verification.Editor
             data.requiresDepthTexture = true;
             data.antialiasing = AntialiasingMode.None;
             RadialCamera radial = owner.AddComponent<RadialCamera>();
-            radial.mode = RadialMode.SmoothLinearLog;
-            radial.autoRadialScale = false;
-            radial.octaveStep = 1f;
-            radial.linearRadius = 10f;
             radial.SetIdentityViewScale();
             OmniVerificationSceneControlsEditorUtility.Install(camera);
             // 回帰用 Forward Renderer は Play 中だけ検証用 URP 資産から選ぶ。

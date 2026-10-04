@@ -61,20 +61,20 @@ namespace Omni.CosmicScale.Tests{
         }
 
         /// <summary>
-        /// 圧縮した世界での内容の広がり（主役の次の段までの見えている天体の外縁を写した距離）は、有限・正で、線形域より外にあり、
+        /// 圧縮した世界での内容の広がり（主役の次の段までの見えている天体の外縁を写した距離）は、有限・正で、
         /// 最後（観測可能な宇宙）では最初（月）より大きい（ワイプのカメラは後半ほど離れる）。
         /// </summary>
         [Test]
         public void ObserverReachGrowsTowardTheEnd(){
-            float linear=100f;
-            var settings=new RadialSettings(RadialMode.ThresholdLinearLog,RadialSettings.SeamlessRadialScale(linear),linear);
+            // CosmicScale の RadialCamera（Camera の Near 0.3、論理 near 0.03 → M = 10）。
+            var settings=new RadialSettings(Mathf.Log(10f,2f));
             CosmicLayout layout=CosmicLayout.Default;
             var state=new CosmicShotState(CosmicCatalog.Count);
             float first=0,last=0;
             for(int i=0;i<CosmicCatalog.Count;i++){
                 CosmicShot.Evaluate(layout,i,state);
                 float reach=CosmicObserverView.ContentReach(settings,layout,state);
-                Assert.That(float.IsFinite(reach)&&reach>linear,Is.True,CosmicCatalog.All[i].Id+" reach="+reach);
+                Assert.That(float.IsFinite(reach)&&reach>0f,Is.True,CosmicCatalog.All[i].Id+" reach="+reach);
                 if(i==0){first=reach;}
                 last=reach;
             }

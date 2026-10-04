@@ -3153,8 +3153,8 @@ public static class OmniOpenEditorAutomation
 
         return command + ": asset=" + AssetDatabase.GetAssetPath(data) +
             "; driver=" + (driver != null ? driver.name : "none") +
-            "; mode=" + data.BakedSettings.Mode +
-            "; radialScale=" + data.BakedSettings.RadialScale +
+            "; radialScale=" + Omni.RadialSettings.RadialScale +
+            "; log2ViewScale=" + data.BakedSettings.Log2ViewScale +
             "; entries=" + data.Entries.Length +
             "; staticEntries=" + staticEntries +
             "; sceneRenderers=" + sceneRenderers +
@@ -6333,10 +6333,10 @@ public static class OmniOpenEditorAutomation
         Transform[] routeRoots = receivers
             .Select(receiver => receiver.transform.parent)
             .ToArray();
-        float[] octaveSteps =
+        float[] viewScales =
         {
-            Omni.Verification.LightingVerificationController.ProductOctaveStep,
-            Omni.Verification.LightingVerificationController.StressOctaveStep
+            Omni.Verification.LightingVerificationController.ProductViewScale,
+            Omni.Verification.LightingVerificationController.StressViewScale
         };
 
         string runId = DateTime.UtcNow.ToString(
@@ -6346,8 +6346,7 @@ public static class OmniOpenEditorAutomation
             "TestResults",
             "RealtimeShadows",
             runId);
-        float originalOctaveStep = radial.octaveStep;
-        bool originalAutoRadialScale = radial.autoRadialScale;
+        Omni.Logical.ScalarField originalNearClip = radial.nearClip;
         Vector3[] originalRouteRootPositions = routeRoots
             .Select(root => root.localPosition)
             .ToArray();
@@ -6361,16 +6360,14 @@ public static class OmniOpenEditorAutomation
             $"brgActive={RadialSceneBatchRendererService.IsActive}");
         try
         {
-            foreach (float octaveStep in octaveSteps)
+            foreach (float viewScale in viewScales)
             {
                 var shadowDifferenceMasks =
                     new Omni.Verification.LightingVerificationShadowDifferenceMask[
                         receivers.Length];
-                radial.autoRadialScale = false;
-                radial.octaveStep = octaveStep;
-                radial.SetIdentityViewScale();
+                radial.SetViewScale(viewScale);
                 Omni.RadialGlobalRenderSystem.MarkDirty();
-                string octaveName = octaveStep >= 1f ? "octave-1" : "octave-0.01";
+                string octaveName = viewScale <= 1f ? "viewscale-1" : "viewscale-100";
                 light.shadows = originalShadows;
                 foreach (MeshRenderer caster in casters)
                     caster.shadowCastingMode =
@@ -6493,8 +6490,7 @@ public static class OmniOpenEditorAutomation
         }
         finally
         {
-            radial.octaveStep = originalOctaveStep;
-            radial.autoRadialScale = originalAutoRadialScale;
+            radial.nearClip = originalNearClip;
             radial.SetIdentityViewScale();
             for (int index = 0; index < routeRoots.Length; index++)
                 routeRoots[index].localPosition = originalRouteRootPositions[index];
@@ -6613,8 +6609,7 @@ public static class OmniOpenEditorAutomation
         bool originalRadialCameraActive = radialCamera.gameObject.activeSelf;
         Vector3 originalStandardCameraPosition = standardCamera.transform.localPosition;
         Quaternion originalStandardCameraRotation = standardCamera.transform.localRotation;
-        float originalRadialOctaveStep = radialDriver.octaveStep;
-        bool originalAutoRadialScale = radialDriver.autoRadialScale;
+        Omni.Logical.ScalarField originalRadialNearClip = radialDriver.nearClip;
         LightShadows originalLightShadows = light.shadows;
         RadialSceneBatchBackendMode originalMode = RadialBatchRendererRegistry.Mode;
         string runId = DateTime.UtcNow.ToString(
@@ -6677,13 +6672,13 @@ public static class OmniOpenEditorAutomation
                      route.Column == Omni.Verification.TerminalShadowIsolationColumn.RadialLogSceneBrg);
                 int[] stressCounts = stressControl ? new[] { 0, 128 } : new[] { 0 };
                 // 保存済みTerminalの写しは、製品と検証で使う2つのOctaveStepで測る。
-                float[] octaveSteps = route.Subject == "Saved Scene" && !urp
+                float[] viewScales = route.Subject == "Saved Scene" && !urp
                     ? new[]
                     {
-                        Omni.Verification.LightingVerificationController.ProductOctaveStep,
-                        Omni.Verification.LightingVerificationController.StressOctaveStep,
+                        Omni.Verification.LightingVerificationController.ProductViewScale,
+                        Omni.Verification.LightingVerificationController.StressViewScale,
                     }
-                    : new[] { Omni.Verification.LightingVerificationController.ProductOctaveStep };
+                    : new[] { Omni.Verification.LightingVerificationController.ProductViewScale };
                 MeshRenderer[] casters =
                     route.Caster.GetComponentsInChildren<MeshRenderer>(true);
                 string stem = Slug(route.Subject) + "-" + Slug(
@@ -6691,11 +6686,9 @@ public static class OmniOpenEditorAutomation
 
                 foreach (int stressCount in stressCounts)
                 {
-                    foreach (float octaveStep in octaveSteps)
+                    foreach (float viewScale in viewScales)
                     {
-                        radialDriver.autoRadialScale = false;
-                        radialDriver.octaveStep = octaveStep;
-                        radialDriver.SetIdentityViewScale();
+                        radialDriver.SetViewScale(viewScale);
                         for (int index = 0; index < stressRoots.Length; index++)
                         {
                             int threshold = index == 0 ? 16 : index == 1 ? 64 : 128;
@@ -6724,9 +6717,9 @@ public static class OmniOpenEditorAutomation
                         {
                             routeStem += "-stress-" + stressCount;
                         }
-                        if (octaveSteps.Length > 1)
+                        if (viewScales.Length > 1)
                         {
-                            routeStem += octaveStep >= 1f ? "-octave-1" : "-octave-0.01";
+                            routeStem += viewScale <= 1f ? "-viewscale-1" : "-viewscale-100";
                         }
                         using Omni.Verification.LightingVerificationCaptureService.Capture shadowOn =
                             Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
@@ -6755,7 +6748,7 @@ public static class OmniOpenEditorAutomation
 
                         report.AppendLine(
                             $"route={route.name}, subject={route.Subject}, column={route.Column}, " +
-                            $"mode={routeMode}, stress={stressCount}, octaveStep={octaveStep:R}, " +
+                            $"mode={routeMode}, stress={stressCount}, viewScale={viewScale:R}, " +
                             $"casterRenderers={casters.Length}, " +
                             $"brgActive={RadialSceneBatchRendererService.IsActive}, " +
                             $"residents={RadialSceneBatchRendererService.ResidentInstanceCount}, " +
@@ -6783,8 +6776,7 @@ public static class OmniOpenEditorAutomation
             radialCamera.gameObject.SetActive(originalRadialCameraActive);
             standardCamera.transform.localPosition = originalStandardCameraPosition;
             standardCamera.transform.localRotation = originalStandardCameraRotation;
-            radialDriver.octaveStep = originalRadialOctaveStep;
-            radialDriver.autoRadialScale = originalAutoRadialScale;
+            radialDriver.nearClip = originalRadialNearClip;
             radialDriver.SetIdentityViewScale();
             foreach (KeyValuePair<MeshRenderer, UnityEngine.Rendering.ShadowCastingMode> pair in
                      originalCasterModes)
@@ -7574,14 +7566,12 @@ public static class OmniOpenEditorAutomation
             "TerminalShadowOctave",
             runId);
 
-        float originalOctaveStep = driver.octaveStep;
-        bool originalAutoRadialScale = driver.autoRadialScale;
+        Omni.Logical.ScalarField originalNearClip = driver.nearClip;
         Omni.Verification.LightingVerificationCaptureService.Capture octaveOne = null;
         Omni.Verification.LightingVerificationCaptureService.Capture octaveExtreme = null;
         try
         {
-            driver.autoRadialScale = false;
-            driver.octaveStep = 1f;
+            driver.SetViewScale(1f);
             octaveOne = Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
                 camera,
                 receiver,
@@ -7590,7 +7580,7 @@ public static class OmniOpenEditorAutomation
                 physicalBounds: receiver.bounds,
                 requireInputBuffers: false);
 
-            driver.octaveStep = 0.01f;
+            driver.SetViewScale(100f);
             octaveExtreme =
                 Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
                     camera,
@@ -7609,9 +7599,7 @@ public static class OmniOpenEditorAutomation
                 $"playMode={playMode}, " +
                 $"camera={BuildTerminalShadowHierarchyPath(camera.transform)}, " +
                 $"cameraPosition={camera.transform.position:R}, focus={focus:R}, " +
-                $"mode={driver.mode}, " +
-                $"originalOctaveStep={originalOctaveStep:R}, " +
-                $"originalAutoRadialScale={originalAutoRadialScale}, " +
+                $"log2ViewScale={driver.EffectiveLog2ViewScale:R}, " +
                 $"masked=[{maskedMetrics}], fullFrame=[{fullFrameMetrics}]";
             File.WriteAllText(
                 Path.Combine(outputDirectory, "metrics.txt"),
@@ -7623,8 +7611,7 @@ public static class OmniOpenEditorAutomation
         {
             octaveOne?.Dispose();
             octaveExtreme?.Dispose();
-            driver.octaveStep = originalOctaveStep;
-            driver.autoRadialScale = originalAutoRadialScale;
+            driver.nearClip = originalNearClip;
             camera.transform.SetPositionAndRotation(
                 originalCameraPosition,
                 originalCameraRotation);
@@ -7669,8 +7656,7 @@ public static class OmniOpenEditorAutomation
         MeshRenderer receiver = ResolveTerminalShadowReceiver(scene, camera);
         Vector3 originalCameraPosition = camera.transform.position;
         Quaternion originalCameraRotation = camera.transform.rotation;
-        float originalOctaveStep = driver.octaveStep;
-        bool originalAutoRadialScale = driver.autoRadialScale;
+        Omni.Logical.ScalarField originalNearClip = driver.nearClip;
         int diagnosticProperty = Shader.PropertyToID("_OmniLightingVerificationMode");
         int originalDiagnostic = Shader.GetGlobalInt(diagnosticProperty);
         string route = backend == RadialSceneBatchBackendMode.BatchRendererGroup
@@ -7695,9 +7681,7 @@ public static class OmniOpenEditorAutomation
         try
         {
             SetTerminalShadowCameraPose(camera);
-            driver.autoRadialScale = false;
-            driver.octaveStep = 1f;
-            driver.SetIdentityViewScale();
+            driver.SetViewScale(1f);
             Physics.SyncTransforms();
             foreach ((int mode, string name) in modes)
             {
@@ -7721,7 +7705,7 @@ public static class OmniOpenEditorAutomation
                 $"active={RadialSceneBatchRendererService.IsActive}, " +
                 $"residents={RadialSceneBatchRendererService.ResidentInstanceCount}, " +
                 $"camera={BuildTerminalShadowHierarchyPath(camera.transform)}, " +
-                $"octaveStep={driver.octaveStep:R}";
+                $"log2ViewScale={driver.EffectiveLog2ViewScale:R}";
             File.WriteAllText(
                 Path.Combine(outputDirectory, "summary.txt"),
                 result + Environment.NewLine,
@@ -7731,8 +7715,7 @@ public static class OmniOpenEditorAutomation
         finally
         {
             Shader.SetGlobalInt(diagnosticProperty, originalDiagnostic);
-            driver.octaveStep = originalOctaveStep;
-            driver.autoRadialScale = originalAutoRadialScale;
+            driver.nearClip = originalNearClip;
             driver.SetIdentityViewScale();
             camera.transform.SetPositionAndRotation(
                 originalCameraPosition,
@@ -8492,14 +8475,14 @@ public static class OmniOpenEditorAutomation
             .Where(projector => projector != null)
             .ToArray();
         bool[] originalEnabled = projectors.Select(projector => projector.enabled).ToArray();
-        float originalStep = driver.octaveStep;
+        Omni.Logical.ScalarField originalNearClip = driver.nearClip;
         string runId = DateTime.UtcNow.ToString(
             "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         string outputDirectory = Path.Combine(
             Directory.GetParent(Application.dataPath)?.FullName ?? Application.dataPath,
             "TestResults", "TerminalDecalOctave", runId);
         var captures = new Omni.Verification.LightingVerificationCaptureService.Capture[2, 3];
-        float[] steps = { 0.01f, 1f, 0.01f };
+        float[] viewScales = { 100f, 1f, 100f };
         try
         {
             for (int projectorMode = 0; projectorMode < 2; projectorMode++)
@@ -8512,9 +8495,9 @@ public static class OmniOpenEditorAutomation
                     }
                 }
 
-                for (int stepIndex = 0; stepIndex < steps.Length; stepIndex++)
+                for (int stepIndex = 0; stepIndex < viewScales.Length; stepIndex++)
                 {
-                    driver.octaveStep = steps[stepIndex];
+                    driver.SetViewScale(viewScales[stepIndex]);
                     captures[projectorMode, stepIndex] =
                         Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
                             camera, receiver, outputDirectory,
@@ -8537,7 +8520,7 @@ public static class OmniOpenEditorAutomation
                 $"position={camera.transform.position:R}, rotation={camera.transform.rotation:R}");
             result.AppendLine($"receiver={BuildTerminalShadowHierarchyPath(receiver.transform)}, " +
                 $"projectors={projectors.Length}, enabled={originalEnabled.Count(value => value)}, " +
-                $"originalStep={originalStep:R}, autoScale={driver.autoRadialScale}, " +
+                $"log2ViewScale={driver.EffectiveLog2ViewScale:R}, " +
                 $"brgResidents={RadialSceneBatchRendererService.ResidentInstanceCount}");
             for (int projectorMode = 0; projectorMode < 2; projectorMode++)
             {
@@ -8583,7 +8566,7 @@ public static class OmniOpenEditorAutomation
             {
                 capture?.Dispose();
             }
-            driver.octaveStep = originalStep;
+            driver.nearClip = originalNearClip;
             for (int index = 0; index < projectors.Length; index++)
             {
                 if (projectors[index] != null)

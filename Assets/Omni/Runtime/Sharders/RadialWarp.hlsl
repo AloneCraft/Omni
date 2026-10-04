@@ -5,15 +5,19 @@
 //   Logical mantissa/exponent -> RadialMapRelativeExponent
 //   objectMapped - eyeMapped -> rotation-only view -> projection
 // の順序を守ってください。mapped 値へ巨大なカメラ平行移動を足してはいけません。
+//
+// 写像は Smooth Log ひとつだけです: F(d) = S·log2(1 + d·M/S)、S = 1（C# の RadialSettings.RadialScale）。
+// 線形域（旧 ThresholdLinearLog）や曲線・S の選択はありません。近くが恒等になる構成では写像の扱いの誤りが
+// 近景で見えず、描画の不具合を見つけられないためです（2026-10-04 の判断）。各関数の引数 S・reserved（旧線形半径）は
+// 呼び出し側（生成されたシェーダーを含む）の形を保つために残しているだけで、読みません。mode は
+// 写像する（OMNI_RADIAL_MODE_SMOOTHLOG）か、しない（OMNI_RADIAL_MODE_IDENTITY）かだけを表します。
 #ifndef OMNI_RADIAL_WARP_INCLUDED
 #define OMNI_RADIAL_WARP_INCLUDED
 
-// C#: Omni.RadialMode と一致させること。
-#define OMNI_RADIAL_MODE_SMOOTHLINEARLOG    0.0
-#define OMNI_RADIAL_MODE_THRESHOLDLINEARLOG 2.0
+// C#: RadialGlobalRenderSystem の SmoothLogModeValue・IdentityModeValue と一致させること。
+#define OMNI_RADIAL_MODE_SMOOTHLOG          0.0
 
-// RadialGlobalRenderSystem が WarpEnabled=false のときだけ配る内部センチネルです。
-// 列挙値には入れません。
+// RadialGlobalRenderSystem が写像しない描画（ワープ無効・RadialCamera 無し・正投影）にだけ配る内部センチネルです。
 #define OMNI_RADIAL_MODE_IDENTITY          -1.0
 
 // View Scale M は曲線の入力側に入り、q = logicalDistance * M を写像します。
@@ -28,34 +32,14 @@ float RadialExp2Finite(float log2Value)
     return exp2(clamp(log2Value, -126.0f, 126.0f));
 }
 
-// q = 2^log2ScaledDistance を、現在の M-inside 曲線で描画距離へ写します。
+// q = 2^log2ScaledDistance を描画距離 F = log2(1 + q) へ写します（S = 1）。S・mode・reserved は読みません。
 float RadialMapLog2ScaledDistance(
     float log2ScaledDistance,
     float S,
     float mode,
-    float linearR)
+    float reserved)
 {
-    if (S <= 0.001f)
-    {
-        return RadialExp2Finite(log2ScaledDistance);
-    }
-
-    if (mode > 1.5f)
-    {
-        float R = max(linearR, 0.001f);
-        float log2R = log2(R);
-        if (log2ScaledDistance <= log2R)
-        {
-            return RadialExp2Finite(log2ScaledDistance);
-        }
-
-        return R + S * (log2ScaledDistance - log2R);
-    }
-
-    float safeS = max(S, 0.001f);
-    float ratioLog2 = log2ScaledDistance - log2(safeS);
-    float softplusLog2 = RadialLog2OnePlusPowerOfTwo(ratioLog2);
-    return safeS * softplusLog2;
+    return RadialLog2OnePlusPowerOfTwo(log2ScaledDistance);
 }
 
 // RadialMapLog2ScaledDistance の逆関数です。戻り値は Logical 距離 d の log2 で、
@@ -65,7 +49,7 @@ float RadialUnmapLog2Distance(
     float mappedDistance,
     float S,
     float mode,
-    float linearR,
+    float reserved,
     float log2ViewScale)
 {
     if (mappedDistance <= 0.0f)
@@ -73,48 +57,29 @@ float RadialUnmapLog2Distance(
         return -126.0f;
     }
 
-    float log2MappedDistance = log2(mappedDistance);
     if (mode < -0.5f)
     {
-        return log2MappedDistance;
+        return log2(mappedDistance);
     }
 
-    if (S <= 0.001f)
-    {
-        return log2MappedDistance - log2ViewScale;
-    }
-
-    if (mode > 1.5f)
-    {
-        float R = max(linearR, 0.001f);
-        if (mappedDistance <= R)
-        {
-            return log2MappedDistance - log2ViewScale;
-        }
-
-        // mapped = R + S*log2(q/R)
-        return log2(R) + (mappedDistance - R) / S - log2ViewScale;
-    }
-
-    // mapped = S*log2(1+q/S)。x が大きい場合も exp2(x) を直接作らず、
+    // mapped = log2(1+q)（S = 1）。x が大きい場合も exp2(x) を直接作らず、
     // log2(2^x-1) = x + log2(1-2^-x) として有限に保ちます。
-    float safeS = max(S, 0.001f);
-    float x = mappedDistance / safeS;
+    float x = mappedDistance;
     float log2Exp2MinusOne = x > 24.0f
         ? x
         : log2(max(exp2(x) - 1.0f, exp2(-126.0f)));
-    return log2(safeS) + log2Exp2MinusOne - log2ViewScale;
+    return log2Exp2MinusOne - log2ViewScale;
 }
 
 float RadialUnmapDistance(
     float mappedDistance,
     float S,
     float mode,
-    float linearR,
+    float reserved,
     float log2ViewScale)
 {
     return RadialExp2Finite(RadialUnmapLog2Distance(
-        mappedDistance, S, mode, linearR, log2ViewScale));
+        mappedDistance, S, mode, reserved, log2ViewScale));
 }
 
 // mapped 中心相対ベクトルを Logical mantissa/exponent へ戻します。
@@ -124,7 +89,7 @@ void RadialUnmapRelativeExponent(
     float3 mappedRelative,
     float S,
     float mode,
-    float linearR,
+    float reserved,
     float log2ViewScale,
     out float3 relativeMantissa,
     out float relativeExponent)
@@ -138,7 +103,7 @@ void RadialUnmapRelativeExponent(
     }
 
     float log2Distance = RadialUnmapLog2Distance(
-        mappedDistance, S, mode, linearR, log2ViewScale);
+        mappedDistance, S, mode, reserved, log2ViewScale);
     relativeExponent = floor(log2Distance);
     relativeMantissa =
         (mappedRelative / mappedDistance) * exp2(log2Distance - relativeExponent);
@@ -148,13 +113,13 @@ float3 RadialUnmapRelative(
     float3 mappedRelative,
     float S,
     float mode,
-    float linearR,
+    float reserved,
     float log2ViewScale)
 {
     float3 mantissa;
     float exponent;
     RadialUnmapRelativeExponent(
-        mappedRelative, S, mode, linearR, log2ViewScale, mantissa, exponent);
+        mappedRelative, S, mode, reserved, log2ViewScale, mantissa, exponent);
     return mantissa * RadialExp2Finite(exponent);
 }
 
@@ -191,7 +156,7 @@ RadialMapSample RadialSampleRelativeExponent(
     float relativeExponent,
     float S,
     float mode,
-    float linearR,
+    float reserved,
     float log2ViewScale)
 {
     RadialMapSample sample;
@@ -219,45 +184,18 @@ RadialMapSample RadialSampleRelativeExponent(
 
     float log2ScaledDistance = sample.log2Distance + log2ViewScale;
     float mappedDistance = RadialMapLog2ScaledDistance(
-        log2ScaledDistance, S, mode, linearR);
+        log2ScaledDistance, S, mode, reserved);
     sample.mappedRelative = sample.direction * mappedDistance;
 
     // F(d)/d。mappedDistance=0 の極端なunderflowでも有限の下限へ倒します。
     float log2MappedDistance = log2(max(mappedDistance, exp2(-126.0f)));
     sample.log2TangentialScale = log2MappedDistance - sample.log2Distance;
 
-    if (S <= 0.001f)
-    {
-        sample.log2RadialScale = log2ViewScale;
-        return sample;
-    }
-
-    if (mode > 1.5f)
-    {
-        float R = max(linearR, 0.001f);
-        if (log2ScaledDistance <= log2(R))
-        {
-            sample.log2RadialScale = log2ViewScale;
-        }
-        else
-        {
-            // d/d(logical d) [R + S log2(logical d * M / R)]
-            // = S / (logical d * ln(2)).
-            sample.log2RadialScale =
-                log2(max(S, 0.001f)) - sample.log2Distance -
-                log2(0.69314718055994530942f);
-        }
-
-        return sample;
-    }
-
-    // d/d(logical d) [S log2(1 + logical d*M/S)]
-    // = M / (ln(2) * (1 + logical d*M/S)).
-    float safeS = max(S, 0.001f);
-    float ratioLog2 = log2ScaledDistance - log2(safeS);
+    // d/d(logical d) [log2(1 + logical d*M)]
+    // = M / (ln(2) * (1 + logical d*M)).
     sample.log2RadialScale =
         log2ViewScale - log2(0.69314718055994530942f) -
-        RadialLog2OnePlusPowerOfTwo(ratioLog2);
+        RadialLog2OnePlusPowerOfTwo(log2ScaledDistance);
     return sample;
 }
 
@@ -268,7 +206,7 @@ float3 RadialMapRelativeExponent(
     float relativeExponent,
     float S,
     float mode,
-    float linearR,
+    float reserved,
     float log2ViewScale)
 {
     RadialMapSample sample = RadialSampleRelativeExponent(
@@ -276,7 +214,7 @@ float3 RadialMapRelativeExponent(
         relativeExponent,
         S,
         mode,
-        linearR,
+        reserved,
         log2ViewScale);
     return sample.mappedRelative;
 }

@@ -289,7 +289,7 @@ namespace Omni.Verification.Editor
                 requireInputBuffers: false, captureRendererMask: false);
             s_LastRadialActive = capture.HasRadialSnapshot && capture.RadialActive;
             s_LastRadialSettings = capture.HasRadialSnapshot
-                ? $"{capture.RadialSettings.Mode} R={capture.RadialSettings.LinearRadius:0.###} S={capture.RadialSettings.RadialScale:0.###} log2M={capture.RadialSettings.Log2ViewScale:0.###}"
+                ? $"SmoothLog S={RadialSettings.RadialScale:0.###} log2M={capture.RadialSettings.Log2ViewScale:0.###}"
                 : "none";
             done((Color[])capture.Pixels.Clone());
         }

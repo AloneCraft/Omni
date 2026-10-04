@@ -212,10 +212,7 @@ namespace Omni.Verification.Editor
                     if (mode.StartsWith("radial", StringComparison.Ordinal))
                     {
                         var radial = cameraOwner.AddComponent<Omni.RadialCamera>();
-                        radial.mode = Omni.RadialMode.SmoothLinearLog;
-                        radial.autoRadialScale = false;
-                        radial.octaveStep = mode == "radial-1" ? 1f : .01f;
-                        radial.SetIdentityViewScale();
+                        radial.SetViewScale(mode == "radial-1" ? 1f : 100f);
                     }
                     LightingVerificationCaptureService.Capture stageZeroOff = null;
                     LightingVerificationCaptureService.Capture previousStageOff = null;
@@ -271,10 +268,7 @@ namespace Omni.Verification.Editor
                     if (mode == "radial-001")
                     {
                         var radial = cameraOwner.AddComponent<Omni.RadialCamera>();
-                        radial.mode = Omni.RadialMode.SmoothLinearLog;
-                        radial.autoRadialScale = false;
-                        radial.octaveStep = .01f;
-                        radial.SetIdentityViewScale();
+                        radial.SetViewScale(100f);
                     }
                     Material[] selected = mode == "native" ? originals.ToArray() : converted.ToArray();
                     for (int i = 0; i < renderers.Count; i++)
@@ -322,10 +316,7 @@ namespace Omni.Verification.Editor
                     if (mode == "radial-001")
                     {
                         var radial = cameraOwner.AddComponent<Omni.RadialCamera>();
-                        radial.mode = Omni.RadialMode.SmoothLinearLog;
-                        radial.autoRadialScale = false;
-                        radial.octaveStep = .01f;
-                        radial.SetIdentityViewScale();
+                        radial.SetViewScale(100f);
                     }
                     for (int i = 0; i < renderers.Count; i++)
                     {
@@ -484,10 +475,7 @@ namespace Omni.Verification.Editor
                     if (mode == "radial-001")
                     {
                         var radial = cameraOwner.AddComponent<Omni.RadialCamera>();
-                        radial.mode = Omni.RadialMode.SmoothLinearLog;
-                        radial.autoRadialScale = false;
-                        radial.octaveStep = .01f;
-                        radial.SetIdentityViewScale();
+                        radial.SetViewScale(100f);
                     }
                     foreach (string sceneScope in new[] { "fixture", "default" })
                     {

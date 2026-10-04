@@ -25,7 +25,6 @@ namespace Omni.Editor.Diagnostics
         private static UniversalRenderer primingRenderer;
         private static DepthPrimingMode previousPriming;
         private static readonly List<(ScriptableRendererFeature Feature, bool Active)> Features = new();
-        private static readonly List<(RadialCamera Driver, float LinearRadius)> RadialDrivers = new();
         private static OmniViewState viewState;
         private static Camera previousWarpCamera;
         private static bool previousExploreFromSceneView;
@@ -129,36 +128,10 @@ namespace Omni.Editor.Diagnostics
                     viewState.ExploreFromSceneView = true;
                     report.AppendLine("Temporary Scene View radial driver: " + driverCamera.name);
                 }
-                string radiusOption = parts.Skip(2).FirstOrDefault(
-                    value => value.StartsWith("radius=", StringComparison.Ordinal));
-                if (radiusOption != null)
-                {
-                    string value = radiusOption.Substring("radius=".Length);
-                    if (!float.TryParse(value, System.Globalization.NumberStyles.Float,
-                            System.Globalization.CultureInfo.InvariantCulture, out float radius) ||
-                        !float.IsFinite(radius) || radius <= 0f)
-                    {
-                        throw new InvalidOperationException("Invalid radial radius: " + value);
-                    }
-
-                    foreach (var driver in Resources.FindObjectsOfTypeAll<RadialCamera>())
-                    {
-                        if (driver == null || EditorUtility.IsPersistent(driver) ||
-                            !driver.gameObject.scene.IsValid())
-                        {
-                            continue;
-                        }
-
-                        RadialDrivers.Add((driver, driver.linearRadius));
-                        report.AppendLine(
-                            $"Temporary radial radius: {driver.name}, " +
-                            $"from={driver.linearRadius:R}, to={radius:R}");
-                        driver.linearRadius = radius;
-                    }
-
-                    if (RadialDrivers.Count == 0)
-                        throw new InvalidOperationException("No scene RadialCamera was found.");
-                }
+                // radius=（線形半径の一時変更）は、写像が Smooth Log だけになったので無くなりました。
+                if (parts.Skip(2).Any(value => value.StartsWith("radius=", StringComparison.Ordinal)))
+                    throw new InvalidOperationException(
+                        "radius= is no longer supported: the Radial mapping has no linear radius.");
                 if (diagnosticMode == "nogame")
                     foreach (var other in UnityEngine.Resources.FindObjectsOfTypeAll<Camera>())
                         if (!EditorUtility.IsPersistent(other) && other.cameraType == CameraType.Game && other.enabled && other.gameObject.activeInHierarchy)
@@ -413,9 +386,6 @@ namespace Omni.Editor.Diagnostics
             foreach (var pair in Features)
                 if (pair.Feature != null) pair.Feature.SetActive(pair.Active);
             Features.Clear();
-            foreach (var pair in RadialDrivers)
-                if (pair.Driver != null) pair.Driver.linearRadius = pair.LinearRadius;
-            RadialDrivers.Clear();
             if (viewState != null)
             {
                 viewState.WarpCameraOverride = previousWarpCamera;

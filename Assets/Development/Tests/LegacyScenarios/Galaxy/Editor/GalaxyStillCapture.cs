@@ -323,9 +323,7 @@ namespace Omni.Galaxy.Editor{
             RadialCamera radial=camera.GetComponent<RadialCamera>();
             if(radial!=null){
                 float log2RenderDistance=Mathf.Log(displayDistance,2.0f)+radial.EffectiveLog2ViewScale;
-                float log2LinearRadius=Mathf.Log(Mathf.Max(radial.linearRadius, float.Epsilon),2.0f);
-                string region=log2RenderDistance<=log2LinearRadius?"線形域":"対数域";
-                radialText=$"nearClip={radial.EffectiveNearClip} R={radial.linearRadius:0.0} log2RenderDist={log2RenderDistance:0.##} {region} camFar={camera.farClipPlane:0}";
+                radialText=$"nearClip={radial.EffectiveNearClip} log2RenderDist={log2RenderDistance:0.##} camFar={camera.farClipPlane:0}";
             }
 
             // Omni自身のカリング診断を読みます。「消えた」ときに、それがカリングなのか

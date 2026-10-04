@@ -117,7 +117,6 @@ namespace Omni.Verification.Editor
                 foreach (DecalProjector projector in generated.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<DecalProjector>(true)))
                     projector.enabled = false;
                 RadialCamera camera = FindDemoComponent<RadialCamera>(generated, DecalVerificationSceneBuilder.CameraName);
-                camera.octaveStep = .01f;
                 if (!EditorSceneManager.SaveScene(generated, ScenePath)) throw new IOException("FloorUvDemoを保存できません。");
                 foreach (string path in paths)
                     if (!string.IsNullOrEmpty(guids[path]) && AssetDatabase.AssetPathToGUID(path) != guids[path])

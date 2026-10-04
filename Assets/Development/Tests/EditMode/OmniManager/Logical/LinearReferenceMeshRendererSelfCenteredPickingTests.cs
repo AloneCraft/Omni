@@ -79,7 +79,7 @@ namespace Omni.Logical
         [Test]
         public void TryResolveDelta_NonlinearForwardReverse_RestoresPosition()
         {
-            var curve = new RadialSettings(RadialMode.SmoothLinearLog, 1.0f, 10.0f);
+            var curve = new RadialSettings(0f);
             var start = new Omni.Logical.Vector3(
                 Parse("1e12"),
                 Parse("2e11"),
@@ -150,7 +150,7 @@ namespace Omni.Logical
                 parent, "Near Huge Logical Moon", "1e12", "1e10");
             Renderer farMoon = CreateHugeSphereRenderer(
                 parent, "Far Huge Logical Moon", "2e12", "1e10");
-            var curve = new RadialSettings(RadialMode.ThresholdLinearLog, 10.0f, 10.0f);
+            var curve = new RadialSettings(0f);
 
             bool found =
                 Omni.Logical.LinearReferenceMeshRenderer.TryRaycastSelfCenteredRadialTargetsForTesting(
@@ -177,7 +177,7 @@ namespace Omni.Logical
             Omni.Logical.Position3 cameraPosition = CreateExtremeCameraPosition();
             global::UnityEngine.Transform parent = CreateExtremeParent();
             Renderer moon = CreateTriangleRenderer(parent, "Moon", 1_000.0f);
-            var curve = new RadialSettings(RadialMode.ThresholdLinearLog, 10.0f, 10.0f);
+            var curve = new RadialSettings(0f);
 
             bool found =
                 Omni.Logical.LinearReferenceMeshRenderer.TryRaycastSelfCenteredRadialTargetsForTesting(
@@ -200,7 +200,7 @@ namespace Omni.Logical
         public void TryRaycastSelfCenteredRadialTargetsForTesting_InvalidCandidates_ReturnsNoHit()
         {
             Omni.Logical.Position3 cameraPosition = CreateExtremeCameraPosition();
-            var curve = new RadialSettings(RadialMode.ThresholdLinearLog, 10.0f, 10.0f);
+            var curve = new RadialSettings(0f);
             var missingMesh = new GameObject("Renderer Without Mesh");
             m_CreatedObjects.Add(missingMesh);
             Renderer renderer = missingMesh.AddComponent<MeshRenderer>();
@@ -865,7 +865,7 @@ namespace Omni.Logical
                 Is.True);
 
             Camera camera = CreateProjectionCamera(800, 600);
-            var curve = new RadialSettings(RadialMode.ThresholdLinearLog, 10.0f, 10.0f);
+            var curve = new RadialSettings(0f);
             var mapped = new List<float3>();
             var valid = new List<bool>();
 

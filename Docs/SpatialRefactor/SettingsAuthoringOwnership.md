@@ -8,12 +8,10 @@ Cameraは現在の同一GameObject上の `Camera.nearClipPlane` を `TryGetCompo
 
 導出に失敗した場合はfalseを返し、転写対象フィールドを書き換えません。成功時は次の順で値を転写します。
 
-1. `mode = settings.Mode`
-2. `autoRadialScale = false`
-3. `octaveStep = settings.RadialScale`
-4. `linearRadius = settings.LinearRadius`
-5. `nearClip = logicalNear`
-6. `farClip = settings.FarClip`
+1. `nearClip = logicalNear`
+2. `farClip = settings.FarClip`
+
+（写像は Smooth Log・S = 1 の固定で、曲線・S・線形半径の設定は 2026-10-04 に削除しました。転写する値は Near と Far だけです。）
 
 値は既存getterから取得します。Curve、Log2の演算順、Default値、serialized field、GUID、asmdefにはこの所有移動による変更はありません。`FromDriver` と公開互換入口はSettingsに残るため、SettingsからCameraへの型依存がなくなったとは扱いません。
 

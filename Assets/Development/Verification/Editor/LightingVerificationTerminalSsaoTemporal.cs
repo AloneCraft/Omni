@@ -448,8 +448,7 @@ namespace Omni.Verification.Editor
             Omni.RadialCamera radial = camera.GetComponent<Omni.RadialCamera>();
             if (radial == null) throw new InvalidOperationException("Temporal Radial Camera is missing.");
             if (variant != "radial-one") return;
-            radial.autoRadialScale = false;
-            radial.octaveStep = 1f;
+            radial.SetViewScale(1f);
         }
 
         private static void AssertTemporalSourceState(Scene scene, Camera source,

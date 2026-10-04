@@ -2362,8 +2362,9 @@ namespace Omni.Editor.Viewport
             RadialSettings curve = frame.Curve;
             material.SetVector(BoundaryWarpCamPosId, frame.WarpCenter);
             material.SetFloat("_BoundaryRadial", frame.Radial ? 1f : 0f);
+            // (S, 写像の種類 = 0 Smooth Log, 予約, log2M)。曲線は Smooth Log（S = 1）だけです。
             material.SetVector("_BoundaryCurve", new Vector4(
-                curve.RadialScale, (float)curve.Mode, curve.LinearRadius, curve.Log2ViewScale));
+                RadialSettings.RadialScale, 0f, 0f, curve.Log2ViewScale));
 
             // シーン描画時にRenderSystemが実際に適用した投影を正本にします。Cameraは
             // duringSceneGuiより前に復元済みなので、ここで投影を読み直したり安全域要求だけから
@@ -2727,15 +2728,11 @@ namespace Omni.Editor.Viewport
                 in curve, eyeMode, in center, in eyeRelative, out frame);
         }
 
-        /// <summary>packetのCurve（S, mode, R, log2M）をRadialSettingsへ戻します。</summary>
+        /// <summary>packetのCurve（S, mode, 予約, log2M）をRadialSettingsへ戻します。曲線は Smooth Log（S = 1）だけなので log2M だけを読みます。</summary>
         internal static RadialSettings CreateCurveFromPacket(
             in RadialGlobalRenderSystem.SharedCameraPacket packet)
         {
-            return new RadialSettings(
-                (RadialMode)Mathf.RoundToInt(packet.Curve.y),
-                packet.Curve.x,
-                packet.Curve.z,
-                packet.Curve.w);
+            return new RadialSettings(packet.Curve.w);
         }
 
         /// <summary>packetの仮数xyz・指数wを論理ベクトルへ戻します。</summary>

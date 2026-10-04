@@ -159,7 +159,7 @@ namespace Omni.Verification.Tests
             DecalProjector projector = null;
             bool originalProjectorEnabled = false;
             RadialCamera radial = null;
-            float originalStep = 0f;
+            Omni.Logical.ScalarField originalStep = default;
             try
             {
                 if (!persistentDemo) RadialSceneBatchRendererService.SetMode(RadialSceneBatchBackendMode.Legacy);
@@ -189,9 +189,7 @@ namespace Omni.Verification.Tests
                 originalProjectorEnabled = projector.enabled;
                 projector.enabled = false;
                 radial = camera.GetComponent<RadialCamera>();
-                originalStep = radial.octaveStep;
-                Assert.That(radial.mode, Is.EqualTo(RadialMode.SmoothLinearLog));
-                Assert.That(radial.autoRadialScale, Is.False);
+                originalStep = radial.nearClip;
                 Assert.That(RenderingRegressionRendererModeSelector.TrySelect(camera, RenderingRegressionRenderingMode.Forward, out string reason), Is.True, reason);
                 Assert.That(scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<MeshRenderer>())
                     .Count(item => item.name.StartsWith("Decal Footprint ", StringComparison.Ordinal)), Is.EqualTo(4));
@@ -222,11 +220,12 @@ namespace Omni.Verification.Tests
                     quad = CreateHistoricalUvQuad(originalMesh.bounds);
                     filter.sharedMesh = quad;
                 }
+                // S 相当の値。写像の S は 1 に固定なので、View Scale M = 1/値 として与えます。
                 float[] steps = { .01f, 1f, .01f };
                 for (int stage = 0; stage < 6; stage++)
                 {
                     floor.sharedMaterial = stage < 3 ? currentMaterial : oldMaterial;
-                    radial.octaveStep = steps[stage % 3];
+                    radial.SetViewScale(1f / (steps[stage % 3]));
                     RadialGlobalRenderSystem.NotifyRendererCompatibilityChanged(floor);
                     EditorApplication.QueuePlayerLoopUpdate();
                     SceneView.RepaintAll();
@@ -266,7 +265,7 @@ namespace Omni.Verification.Tests
                     var capture = captures[stage];
                     Array.Copy(fixedFloor, capture.Mask, fixedFloor.Length);
                     Assert.That(capture.HasRadialSnapshot && capture.RadialActive, Is.True);
-                    Assert.That(capture.RadialGpuFrame.RadialScale, Is.EqualTo(steps[stage % 3]));
+                    Assert.That(capture.RadialGpuFrame.Log2ViewScale, Is.EqualTo(Mathf.Log(1f / steps[stage % 3], 2f)).Within(1e-3f));
                     Assert.That(capture.RadialGpuFrame.Log2ViewScale, Is.EqualTo(captures[0].RadialGpuFrame.Log2ViewScale));
                     Assert.That(capture.CameraPosition, Is.EqualTo(captures[0].CameraPosition));
                     Assert.That(capture.ViewMatrix, Is.EqualTo(captures[0].ViewMatrix));
@@ -316,9 +315,9 @@ namespace Omni.Verification.Tests
                     if (filter != null) filter.sharedMesh = originalMesh;
                     if (ownedExclusion != null) Object.DestroyImmediate(ownedExclusion);
                     if (projector != null) projector.enabled = originalProjectorEnabled;
-                    if (radial != null) radial.octaveStep = originalStep;
+                    if (radial != null) radial.nearClip = originalStep;
                     report.originalReferencesRestored = floor != null && floor.sharedMaterial == originalMaterial && filter.sharedMesh == originalMesh &&
-                        projector != null && projector.enabled == originalProjectorEnabled && radial != null && radial.octaveStep == originalStep;
+                        projector != null && projector.enabled == originalProjectorEnabled && radial != null && (Omni.Logical.Scalar)radial.nearClip == (Omni.Logical.Scalar)originalStep;
                     foreach (var capture in captures) capture?.Dispose();
                     if (!persistentDemo && currentMaterial != null) Object.DestroyImmediate(currentMaterial);
                     if (!persistentDemo && oldMaterial != null) Object.DestroyImmediate(oldMaterial);

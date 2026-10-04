@@ -47,7 +47,7 @@ namespace Omni.Galaxy.Editor{
                 if(radial==null){
                     builder.AppendLine("RadialCamera=NULL (対数ワープが効きません)");
                 }else{
-                    builder.AppendLine($"RadialCamera: enabled={radial.enabled} mode={radial.mode} linearRadius={radial.linearRadius} autoScale={radial.autoRadialScale} nearClip={radial.EffectiveNearClip} farClip={radial.EffectiveFarClip} log2ViewScale={radial.EffectiveLog2ViewScale:0.###}");
+                    builder.AppendLine($"RadialCamera: enabled={radial.enabled} nearClip={radial.EffectiveNearClip} farClip={radial.EffectiveFarClip} log2ViewScale={radial.EffectiveLog2ViewScale:0.###}");
                 }
 
                 Omni.Logical.OmniNearClip logicalNear;

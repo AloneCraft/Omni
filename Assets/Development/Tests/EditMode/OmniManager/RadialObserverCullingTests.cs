@@ -84,7 +84,6 @@ namespace Omni.Editor.Manager.Tests
             Camera renderCamera = CreateCamera(new Vector3(4f, 2f, -3f));
             renderCamera.transform.rotation = Quaternion.Euler(17f, 28f, 0f);
             RadialCamera driver = CreateDriver(new Vector3(-80f, 25f, 120f));
-            driver.octaveStep = 32f;
 
             Assert.That(
                 RadialObserverCulling.TryBuildCullingMatrix(
@@ -116,14 +115,12 @@ namespace Omni.Editor.Manager.Tests
             Camera renderCamera = CreateCamera(new Vector3(4f, 2f, -3f));
             renderCamera.fieldOfView = 52f;
             renderCamera.nearClipPlane = 0.2f;
-            renderCamera.farClipPlane = 250f;
+            renderCamera.farClipPlane = 13f;
             renderCamera.transform.rotation = Quaternion.Euler(17f, 28f, 0f);
 
             RadialCamera driver = CreateDriver(new Vector3(-80f, 25f, 120f));
-            // S=1のままfar隅を逆写像すると約10^150となり、テスト側のVector3変換で
-            // Infinityになります。Observer行列はfloat空間なので、同じ対数カーブを
-            // 保ちながら逆写像点がfloatで表現可能なSを使います。
-            driver.octaveStep = 32f;
+            // 写像は S = 1 なので、描画距離 13 の far 隅を逆写像すると論理距離 約 2^13 になり、
+            // テスト側のVector3変換でも有限です（far を大きくすると約 2^far でInfinityになります）。
 
             Assert.That(
                 RadialObserverCulling.TryBuildCullingMatrix(
@@ -214,7 +211,6 @@ namespace Omni.Editor.Manager.Tests
         {
             Camera renderCamera = CreateCamera(Vector3.zero);
             RadialCamera driver = CreateDriver(new Vector3(-100f, 30f, 150f));
-            driver.mode = RadialMode.SmoothLinearLog;
             // Camera.nearClipPlane = 1（CreateDriver）なので nearClip がそのまま 1/M です。
             driver.nearClip = Logical("1e-20");
 
@@ -314,10 +310,6 @@ namespace Omni.Editor.Manager.Tests
             camera.nearClipPlane = 1f;
 
             RadialCamera driver = gameObject.AddComponent<RadialCamera>();
-            driver.mode = RadialMode.ThresholdLinearLog;
-            driver.autoRadialScale = false;
-            driver.octaveStep = 1f;
-            driver.linearRadius = 1f;
             driver.nearClip = Omni.Logical.Scalar.One;
             return driver;
         }

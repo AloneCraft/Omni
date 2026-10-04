@@ -42,7 +42,13 @@ Logical 値は必要な境界まで保持します。CameraやViewに依存す�
 - Terrain は非保存patch backendを使い、構築に失敗した間はNative Terrain表示を維持します。patchはTerrainの外で描くため、TerrainLitの基本Passが読む制御テクスチャとレイヤーの値（`_Control`、`_Splat0`〜`3`、タイリング等）をTerrainDataから自分でPropertyBlockへ写します（`GetSplatMaterialPropertyBlock` は利用者が設定した値しか返しません）。patchは基本Passの4レイヤーだけを描くので、5レイヤー以上のTerrainはpatchを作らずNative Terrainを表示します。Scene BRGの半透明の描画コマンドは並べ替え位置を表示インスタンスごと（float3）に持ち、commandの `sortingPosition` は最初の表示インスタンスのfloatオフセットです。commandに入る番兵インスタンスにも同じ位置を書きます（欠けるとUnityが `IsFinite(distanceForSort)` のアサーションを出します）。sidecar Materialは元Materialのcustom render queueを保持します（Shaderを設定するとUnityが既定へ戻すので写し直し、鮮度判定でも比べます）。VFX と ShaderGraph は個別の対応範囲を持つため、Generatorの対応可否を確認します。
 - `RadialIdentityWarp` を付けたRenderer／Terrainは、ワープ中のCameraでもRadial Shaderのまま写像を恒等にして描きます。URP本来のShader、Radial恒等、Radial対数を同じCamera・同じフレームで並べて比べるためのものです。恒等の対象は実Transformとnative Boundsで描き（カリングはURPと同じ判定）、FarClipの必要距離にも実座標で入ります。Camera共有packetのfast経路には入れず、RendererごとのMaterialPropertyBlockへ恒等の値を書きます（Play中のruntime Material複製も恒等用を分けます）。Scene BRGにはInstanceごとに恒等へ切り替える仕組みが無いため、Scene BRGの自動所有からは常に外します。Terrainは非保存patchを作らず、Terrain本来の描画へ恒等の値を渡します。
 - Radial Lit 経路はPhysical Lighting Dataを正しく受け取れない場合に、もっともらしい照明結果を作りません。
-- 写像の曲線と論理Near／Farはカメラの性質で、`RadialCamera` が持ちます。写像は目からの距離の関数なので、1台のカメラが見る全対象に同じ曲線をかけます。既定のモードは `SmoothLinearLog`（`RadialSettings.DefaultMode`）です。近距離も傾き1/ln2で圧縮され、ハードウェアNearは論理Nearと一致せず安全側へ倒れます。近傍を1:1に保つ構成（Near面の一致を前提にする検証など）は `ThresholdLinearLog` を明示します。既存Sceneの保存値は変えません。
+- 論理Near／Farはカメラの性質で、`RadialCamera` が持ちます。写像は目からの距離の関数なので、1台のカメラが見る全対象に同じ曲線をかけます。
+- 写像の曲線は Smooth Log ひとつだけです: `F(d) = S·log2(1 + d·M/S)`、S = `RadialSettings.RadialScale` = 1（定数）。曲線・S・線形半径の設定はありません（旧 `ThresholdLinearLog`・`RadialMode`・`octaveStep`・`linearRadius`・`autoRadialScale` は 2026-10-04 に削除）。
+  - 理由: 近くが恒等（一様な拡大）になる構成では、写像の扱いの誤りが近景で見えず、描画の不具合を見つけられないため。主カメラの絵と遠景の深度の相対的な精度は S によらず、S で変わるのは曲がり始めの位置だけでした。
+  - 調整できるのは View Scale M（`Camera の Near ÷ 論理 Near`）だけで、曲がり始めは論理距離で約 1/M です（`RadialCamera.SetViewScale`）。旧来の「S を小さくして強く圧縮する」構成は、S' = 1・M' = M ÷ S で同じ形の曲線になります。
+  - 近距離も傾き1/ln2で圧縮されるので、透視投影のハードウェアNearは論理Nearと一致せず、常に安全側へ倒れます（画面中央はNearよりわずかに手前まで残る。Center Under-clip）。
+  - 再発防止: `RadialSettingsTests.ProductHasNoCurveSelection` が、曲線の選択と線形域を製品へ戻すと失敗します。
+  - GPU の packet（`_OmniRadialCamera_Curve` と `_RadialGlobal_*`）は x = S（常に 1）、y = 写像の有無（0 = Smooth Log、−1 = 写像しない）、z = 予約（0）、w = log2(M) です。シェーダーは x・z を読みません。
 - 照明（Light Probe、APV、Lighting）は、それぞれの空間のComponentを表示Rootへ付けて対数描画に対応させます（`OmniLightProbeSpace`＋`OmniLightProbeSpaceRequirement`、`OmniAdaptiveProbeVolumeSpace`＋`OmniAdaptiveProbeVolumeSpaceRequirement`、`OmniLightingSpace`）。Radial専用の総合Componentは作りません。将来これらを1つのComponentへまとめる余地は残します。写像を持つ `RadialCamera` と、その切替 `RadialCameraToggle` はカメラ側に置きます。
 
 ## 品質と対応プラットフォーム

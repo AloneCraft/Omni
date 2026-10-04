@@ -184,8 +184,8 @@ namespace Omni.Verification.Editor
                     throw new InvalidOperationException(
                         "The saved APV Scene lacks its paired moving witness.");
                 RequireBakedGiSources(ResolveSharedProbeFixtureRoot(scene));
-                if (!Mathf.Approximately(controller.OctaveStep,
-                        LightingVerificationController.ProductOctaveStep))
+                if (!Mathf.Approximately(controller.ViewScale,
+                        LightingVerificationController.ProductViewScale))
                 {
                     throw new InvalidOperationException(
                         "The shared probe fixture must use the product octave step.");
@@ -576,7 +576,7 @@ namespace Omni.Verification.Editor
                     standard, controller.StandardCaptureCamera,
                     radial, controller.CaptureCamera, witness,
                     runId, LightingVerificationFeature.AdaptiveProbeVolumes,
-                    stem + "-standard-vs-radial", controller.OctaveStep);
+                    stem + "-standard-vs-radial", controller.ViewScale);
             LightingVerificationCaptureService.WriteMetrics(
                 parity, output, stem + "-standard-vs-radial");
             LightingVerificationInputMetrics inputs =
@@ -707,7 +707,7 @@ namespace Omni.Verification.Editor
                 LightingVerificationCaptureService.Compare(
                     reference, candidate, runId,
                     LightingVerificationFeature.AdaptiveProbeVolumes,
-                    stem, LightingVerificationController.ProductOctaveStep);
+                    stem, LightingVerificationController.ProductViewScale);
             LightingVerificationCaptureService.WriteMetrics(
                 metrics, output, stem);
             summary.AppendLine($"{stem}.pixels={metrics.measuredPixelCount}; " +
@@ -734,7 +734,7 @@ namespace Omni.Verification.Editor
                 LightingVerificationCaptureService.Compare(
                     legacy, apv, runId,
                     LightingVerificationFeature.AdaptiveProbeVolumes,
-                    stem, LightingVerificationController.ProductOctaveStep);
+                    stem, LightingVerificationController.ProductViewScale);
             LightingVerificationCaptureService.WriteMetrics(
                 metrics, output, stem);
             summary.AppendLine($"{stem}.pixels={metrics.measuredPixelCount}; " +

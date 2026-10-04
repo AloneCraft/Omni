@@ -291,10 +291,6 @@ namespace Omni.Verification
 
             if (inspectionCamera.TryGetComponent(out RadialCamera radial))
             {
-                radial.mode = RadialMode.SmoothLinearLog;
-                radial.autoRadialScale = false;
-                radial.linearRadius = 10f;
-                radial.octaveStep = 1f;
                 radial.nearClip = ParseRequired("0.000000001");
                 radial.farClip = ParseRequired("879847933949034400000000000");
                 radial.SetIdentityViewScale();

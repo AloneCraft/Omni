@@ -300,7 +300,7 @@ namespace Omni.Galaxy.Editor{
 
             RadialCamera radial=camera==null?null:camera.GetComponent<RadialCamera>();
             if(radial!=null){
-                builder.Append($" radial(nearClip={radial.EffectiveNearClip} R={radial.linearRadius:0.#} log2M={radial.EffectiveLog2ViewScale:0.##})");
+                builder.Append($" radial(nearClip={radial.EffectiveNearClip} log2M={radial.EffectiveLog2ViewScale:0.##})");
             }
 
             var registry=UnityEngine.Object.FindAnyObjectByType<GalaxyBodyRegistry>();

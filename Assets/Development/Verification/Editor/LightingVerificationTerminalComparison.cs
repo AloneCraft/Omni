@@ -69,7 +69,7 @@ namespace Omni.Verification.Editor
                     renderer => renderer,
                     renderer => renderer.sharedMaterial);
 
-                controller.ApplyOctaveStep(LightingVerificationController.ProductOctaveStep);
+                controller.ApplyViewScale(LightingVerificationController.ProductViewScale);
                 ConfigureTerminalLightingAcceptanceCamera(radialCamera);
                 ValidateTerminalLightingCameras(scene, standardCamera, radialCamera);
                 ApplyTerminalLightingMaterials(fixtureRenderers, standardMaterials);
@@ -232,7 +232,7 @@ namespace Omni.Verification.Editor
                 originalMaterials = fixtureRenderers.ToDictionary(
                     renderer => renderer,
                     renderer => renderer.sharedMaterial);
-                controller.ApplyOctaveStep(LightingVerificationController.ProductOctaveStep);
+                controller.ApplyViewScale(LightingVerificationController.ProductViewScale);
                 ConfigureTerminalLightingAcceptanceCamera(radialCamera);
                 ValidateTerminalLightingCameras(scene, standardCamera, radialCamera);
                 ApplyTerminalLightingMaterials(fixtureRenderers, omniMaterials);
@@ -309,7 +309,7 @@ namespace Omni.Verification.Editor
                         session.RunId,
                         LightingVerificationFeature.TerminalLighting,
                         "Omni-Native:Metal",
-                        LightingVerificationController.ProductOctaveStep);
+                        LightingVerificationController.ProductViewScale);
                 LightingVerificationMetrics nativeWall =
                     LightingVerificationCaptureService.Compare(
                         session.StandardWall,
@@ -317,7 +317,7 @@ namespace Omni.Verification.Editor
                         session.RunId,
                         LightingVerificationFeature.TerminalLighting,
                         "Omni-Native:Wall",
-                        LightingVerificationController.ProductOctaveStep);
+                        LightingVerificationController.ProductViewScale);
                 LightingVerificationMetrics brgMetalMetrics =
                     LightingVerificationCaptureService.Compare(
                         session.StandardMetal,
@@ -325,7 +325,7 @@ namespace Omni.Verification.Editor
                         session.RunId,
                         LightingVerificationFeature.TerminalLighting,
                         "Omni-SceneBRG:Metal",
-                        LightingVerificationController.ProductOctaveStep);
+                        LightingVerificationController.ProductViewScale);
                 LightingVerificationMetrics brgWallMetrics =
                     LightingVerificationCaptureService.Compare(
                         session.StandardWall,
@@ -333,7 +333,7 @@ namespace Omni.Verification.Editor
                         session.RunId,
                         LightingVerificationFeature.TerminalLighting,
                         "Omni-SceneBRG:Wall",
-                        LightingVerificationController.ProductOctaveStep);
+                        LightingVerificationController.ProductViewScale);
 
                 LightingVerificationMetrics[] metrics =
                 {
@@ -357,7 +357,7 @@ namespace Omni.Verification.Editor
                 string summary =
                     $"runId={session.RunId}{Environment.NewLine}" +
                     $"scene={scene.path}{Environment.NewLine}" +
-                    $"octaveStep={controller.OctaveStep:R}{Environment.NewLine}" +
+                    $"viewScale={controller.ViewScale:R}{Environment.NewLine}" +
                     $"preparation={preparation}{Environment.NewLine}" +
                     $"brgActiveDuringCapture={brgActive}{Environment.NewLine}" +
                     $"brgResidentsDuringCapture={brgResidents}{Environment.NewLine}" +
@@ -411,8 +411,7 @@ namespace Omni.Verification.Editor
             RadialSceneBatchBackendMode previousBackend = RadialBatchRendererRegistry.Mode;
             List<(ScriptableRendererFeature Feature, bool Active)> featureStates = null;
             Omni.RadialCamera radial = null;
-            float originalOctaveStep = 1f;
-            bool originalAutoRadialScale = false;
+            Omni.Logical.ScalarField originalNearClip = default;
             try
             {
                 QualitySettings.renderPipeline =
@@ -423,8 +422,7 @@ namespace Omni.Verification.Editor
                     .Single(candidate => candidate.name == "MainCamera" &&
                         candidate.GetComponent<Omni.RadialCamera>() != null);
                 radial = camera.GetComponent<Omni.RadialCamera>();
-                originalOctaveStep = radial.octaveStep;
-                originalAutoRadialScale = radial.autoRadialScale;
+                originalNearClip = radial.nearClip;
                 Renderer receiver = scene.GetRootGameObjects()
                     .SelectMany(root => root.GetComponentsInChildren<Renderer>(true))
                     .Where(renderer => renderer.GetComponent<MeshFilter>() != null)
@@ -449,14 +447,14 @@ namespace Omni.Verification.Editor
                 summary.AppendLine("camera=" + camera.name);
                 summary.AppendLine("receiver=" + receiver.name);
 
-                foreach ((float octaveStep, string label) in new[]
+                // 製品の M と、強い圧縮の M（旧 S = 0.01 と同じ曲がり始め）。写像の S は 1 に固定です。
+                foreach ((float viewScale, string label) in new[]
                          {
-                             (1f, "octave-1"),
-                             (0.01f, "octave-0.01")
+                             (LightingVerificationController.ProductViewScale, "viewscale-1"),
+                             (LightingVerificationController.StressViewScale, "viewscale-100")
                          })
                 {
-                    radial.autoRadialScale = false;
-                    radial.octaveStep = octaveStep;
+                    radial.SetViewScale(viewScale);
                     Omni.RadialGlobalRenderSystem.MarkDirty();
                     using LightingVerificationCaptureService.Capture product =
                         LightingVerificationCaptureService.CaptureHdr(
@@ -524,8 +522,7 @@ namespace Omni.Verification.Editor
                 RestoreRendererFeatures(featureStates);
                 if (radial != null)
                 {
-                    radial.octaveStep = originalOctaveStep;
-                    radial.autoRadialScale = originalAutoRadialScale;
+                    radial.nearClip = originalNearClip;
                     Omni.RadialGlobalRenderSystem.MarkDirty();
                 }
                 SetTerminalLightingBackend(previousBackend);
@@ -680,9 +677,6 @@ namespace Omni.Verification.Editor
             if (radial == null)
                 throw new InvalidOperationException(
                     "Terminal lighting radial camera component is missing.");
-            radial.autoRadialScale = false;
-            radial.mode = Omni.RadialMode.ThresholdLinearLog;
-            radial.linearRadius = 100f;
             radial.SetIdentityViewScale();
             Omni.RadialGlobalRenderSystem.MarkDirty();
         }

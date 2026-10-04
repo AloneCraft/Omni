@@ -76,7 +76,7 @@ namespace Omni.Editor.Manager.Tests
             Prepare(diameter, distance, out Position center, out Position startEye);
             var start = Controller.CaptureOrbitPresentation(view, center, startEye);
             Assert.That(start.Enabled, Is.True);
-            var curve = new RadialSettings(RadialMode.ThresholdLinearLog, 1, 10, 40);
+            var curve = new RadialSettings(40);
             var mapped = new System.Collections.Generic.List<float3>();
             var valid = new System.Collections.Generic.List<bool>();
             var points = new[] { Vector3.zero, new Vector3(0.25f, 0, 0) };
@@ -177,8 +177,8 @@ namespace Omni.Editor.Manager.Tests
                     Assert.That(parameters.EyeRelative.x, Is.EqualTo(residual.x));
                     // 強い非線形写像でも、GPUがmap(object - residual)を使用することを画像で検証します。
                     parameters.RadialScale = 1;
-                    parameters.Mode = (float)RadialMode.ThresholdLinearLog;
-                    parameters.LinearRadius = 10;
+                    parameters.Mode = 0f;
+                    parameters.LinearRadius = 0;
                     parameters.Log2ViewScale = 40;
                     Assert.That(RadialGlobalRenderSystem.TryCreateCameraScopedRadialTransform(
                         view.camera, source, context, sphere.transform, out var transform), Is.True);

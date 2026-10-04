@@ -33,7 +33,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void OwnerAndSelfCentered_EyeRelativeIsZero()
         {
-            RadialCamera driver = CreateDriver(new Vector3(1f, 2f, 3f), linearRadius: 10f);
+            RadialCamera driver = CreateDriver(new Vector3(1f, 2f, 3f));
             Camera owner = driver.GetComponent<Camera>();
             RadialWarpSource ownerSource = RadialWarpSource.Owner(driver);
             Omni.Logical.SceneViewRenderContext noContext = Omni.Logical.SceneViewRenderContext.None;
@@ -58,7 +58,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void Observer_EyeRelativeEncodesDifferenceWithoutFloatWorldRecovery()
         {
-            RadialCamera driver = CreateDriver(Vector3.zero, linearRadius: 10f);
+            RadialCamera driver = CreateDriver(Vector3.zero);
             Omni.Logical.Transform driverPose = driver.gameObject.AddComponent<Omni.Logical.Transform>();
             driverPose.LocalPosition = Vector("100000000000000000000", "-200000000000000000000", "300000000000000000000");
 
@@ -83,7 +83,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ComparisonObserver_KeepsSceneViewEyeInPhysicalSpace()
         {
-            RadialCamera driver = CreateDriver(Vector3.zero, linearRadius: 10f);
+            RadialCamera driver = CreateDriver(Vector3.zero);
             Camera eye = CreateEye(Vector3.zero);
             RadialWarpSource source = RadialWarpSource.Observer(
                 driver,
@@ -152,7 +152,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void Observer_ViewRowsUseObserverRotationAndIgnoreSourceRotation()
         {
-            RadialCamera driver = CreateDriver(new Vector3(4f, 5f, 6f), linearRadius: 10f);
+            RadialCamera driver = CreateDriver(new Vector3(4f, 5f, 6f));
             driver.transform.rotation = Quaternion.Euler(73f, -121f, 38f);
             Camera observer = CreateEye(new Vector3(17f, -23f, 31f));
             observer.transform.rotation = Quaternion.Euler(-19f, 47f, -11f);
@@ -189,7 +189,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(afterObserverRotation.ViewRow0, Is.Not.EqualTo(before.ViewRow0));
         }
 
-        private RadialCamera CreateDriver(Vector3 position, float linearRadius)
+        private RadialCamera CreateDriver(Vector3 position)
         {
             var gameObject = new GameObject("Observer Eye Test Driver");
             m_CreatedObjects.Add(gameObject);
@@ -197,9 +197,6 @@ namespace Omni.Editor.Manager.Tests
 
             gameObject.AddComponent<Camera>();
             RadialCamera driver = gameObject.AddComponent<RadialCamera>();
-            driver.mode = RadialMode.ThresholdLinearLog;
-            driver.autoRadialScale = true;
-            driver.linearRadius = linearRadius;
             return driver;
         }
 

@@ -448,9 +448,6 @@ namespace Omni.Development.DotsRadial.Editor
             camera.allowMSAA = true;
 
             Omni.RadialCamera radial = Omni.RadialCamera.GetOrAdd(camera);
-            radial.mode = Omni.RadialMode.ThresholdLinearLog;
-            radial.linearRadius = 24f;
-            radial.autoRadialScale = true;
             radial.SetIdentityViewScale();
 
             Omni.Logical.Transform logical = owner.AddComponent<Omni.Logical.Transform>();

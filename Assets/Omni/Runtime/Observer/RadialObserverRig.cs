@@ -348,9 +348,8 @@ namespace Omni.Observer
                 return;
             }
 
-            RadialSettings settings = RadialSettings.FromDriver(m_ActiveSource);
             m_Frame = RadialObserverFraming.CreateFixedDistanceFrame(
-                settings.RadialScale, m_DistanceInScale);
+                RadialSettings.RadialScale, m_DistanceInScale);
 
             m_HasFrame = true;
 

@@ -135,7 +135,7 @@ namespace Omni.Verification.Editor
                     {
                         controller.SetConfiguration(
                             stage,
-                            DepthVerificationCurveCondition.RadialR047AutoScale,
+                            DepthVerificationCurveCondition.RadialSmoothLog,
                             1,
                             false);
                         CaptureCase(controller, scenePath, runDirectory, results, string.Empty);

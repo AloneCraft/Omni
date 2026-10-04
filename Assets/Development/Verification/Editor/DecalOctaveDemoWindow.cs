@@ -75,7 +75,7 @@ namespace Omni.Verification.Editor
             root.style.paddingTop = root.style.paddingBottom = 12;
             root.Add(new HelpBox(
                 "床は赤／緑、投影デカールは橙／青です。固定の枠を位置の目印にしてください。" +
-                "OctaveStep を往復し、投影模様が枠や床に対して滑らないことを確認します。",
+                "View Scale（M）を往復し、投影模様が枠や床に対して滑らないことを確認します（写像の S は 1 に固定。M = 1、10、100 は旧 S = 1、0.1、0.01 と同じ曲がり始め）。",
                 HelpBoxMessageType.Info));
             root.Add(new Button(OpenDemo) { text = "検証シーンを開く（Terminal チェッカー）" });
             root.Add(new Button(Refresh) { text = "現在の設定を読み直す" });
@@ -98,10 +98,10 @@ namespace Omni.Verification.Editor
             controls.Add(logarithmic);
             var steps = new VisualElement();
             steps.style.flexDirection = FlexDirection.Row;
-            foreach (float value in new[] { 1f, .1f, .01f })
+            foreach (float value in new[] { 1f, 10f, 100f })
             {
                 float step = value;
-                var button = new Button(() => ChangeStep(step)) { text = "S = " + step.ToString("0.##") };
+                var button = new Button(() => ChangeStep(step)) { text = "M = " + step.ToString("0.##") };
                 button.style.flexGrow = 1;
                 steps.Add(button);
             }
@@ -112,7 +112,7 @@ namespace Omni.Verification.Editor
             materialInfo.style.whiteSpace = WhiteSpace.Normal;
             controls.Add(materialInfo);
             root.Add(new HelpBox(
-                "Edit Mode 専用。目視用DecalDemoの参照とOctaveStepだけを変更します（Undo可）。閉じてもScene設定は戻りません。" +
+                "Edit Mode 専用。目視用DecalDemoの参照とView Scaleだけを変更します（Undo可）。閉じてもScene設定は戻りません。" +
                 "通常の切替は材質assetや自動テスト用Sceneを変更しません。未生成時の初回Openでは両検証Scene・生成材質を作成します。" +
                 "Terminal本体・元Graphは変更しません。",
                 HelpBoxMessageType.Info));
@@ -147,10 +147,10 @@ namespace Omni.Verification.Editor
             });
             floorControls.Add(floorFormula);
             var steps = new VisualElement { style = { flexDirection = FlexDirection.Row } };
-            foreach (float value in new[] { .01f, .1f, 1f })
+            foreach (float value in new[] { 100f, 10f, 1f })
             {
                 float step = value;
-                steps.Add(new Button(() => ChangeFloorStep(step)) { text = "S = " + step.ToString("0.##") });
+                steps.Add(new Button(() => ChangeFloorStep(step)) { text = "M = " + step.ToString("0.##") });
             }
             floorControls.Add(steps);
             section.Add(new HelpBox("床は既存のBRG除外指定でNative/Legacyに固定します。全体のBRG設定は変更しません。" +
@@ -206,7 +206,7 @@ namespace Omni.Verification.Editor
             if (target.gameObject.scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<DecalProjector>(true)).Any(item => item.enabled))
                 throw new InvalidOperationException("床UV比較ではProjectorをすべてOFFにしてください。");
             RadialCamera camera = LegacyFloorUvDemoBuilder.FindDemoComponent<RadialCamera>(target.gameObject.scene, DecalVerificationSceneBuilder.CameraName);
-            if (!HasComparisonPrerequisites(camera)) throw new InvalidOperationException("床UV比較はSmoothLinearLog・全体対数ONが必要です。");
+            if (!HasComparisonPrerequisites(camera)) throw new InvalidOperationException("床UV比較は有効なRadialCamera・全体対数ONが必要です。");
             return camera;
         }
 
@@ -215,8 +215,8 @@ namespace Omni.Verification.Editor
             try
             {
                 RadialCamera camera = ValidateFloorTarget(floorTarget);
-                Undo.RecordObject(camera, "Floor UV demo: change OctaveStep");
-                camera.octaveStep = step;
+                Undo.RecordObject(camera, "Floor UV demo: change View Scale");
+                camera.SetViewScale(step);
                 EditorSceneManager.MarkSceneDirty(camera.gameObject.scene);
                 EditorApplication.QueuePlayerLoopUpdate();
                 SceneView.RepaintAll();
@@ -250,7 +250,7 @@ namespace Omni.Verification.Editor
                     throw new InvalidOperationException("材質のShaderが検証契約と異なります。現在式/旧式として判定しません。");
                 floorFormula.SetValueWithoutNotify(old ? HistoricalFloorChoice : CurrentFloorChoice);
                 floorControls.SetEnabled(true);
-                floorStatus.text = (old ? HistoricalFloorChoice : CurrentFloorChoice) + " / S=" + camera.octaveStep.ToString("G6") +
+                floorStatus.text = (old ? HistoricalFloorChoice : CurrentFloorChoice) + " / M=" + Mathf.Pow(2f, camera.EffectiveLog2ViewScale).ToString("G6") +
                     "\n床: Native/Legacy固定、Projector OFF、全体対数ON\nMaterial: " + path;
             }
             catch (Exception exception) { floorStatus.text = exception.Message; }
@@ -317,11 +317,11 @@ namespace Omni.Verification.Editor
                 .SelectMany(root => root.GetComponentsInChildren<RadialCamera>(true))
                 .Where(item => item.name == DecalVerificationSceneBuilder.CameraName).ToArray();
             if (cameras.Length != 1 || !HasComparisonPrerequisites(cameras[0]))
-                throw new InvalidOperationException("比較には有効なSmoothLinearLog Cameraと全機能ONが必要です。共通Functions比較を終了するか全体・個別をONへ戻してください。");
+                throw new InvalidOperationException("比較には有効なRadialCameraと全機能ONが必要です。共通Functions比較を終了するか全体・個別をONへ戻してください。");
         }
 
         private static bool HasComparisonPrerequisites(RadialCamera camera) => camera != null && camera.isActiveAndEnabled &&
-            camera.mode == RadialMode.SmoothLinearLog && RadialGlobalRenderSystem.WarpEnabled &&
+            RadialGlobalRenderSystem.WarpEnabled &&
             (Shader.GetGlobalInteger("_OmniRadialDiagnosticEnabled") == 0 ||
              (Shader.GetGlobalInteger("_OmniRadialDiagnosticMask") & (int)RenderingRegressionFeature.All) == (int)RenderingRegressionFeature.All);
 
@@ -332,8 +332,8 @@ namespace Omni.Verification.Editor
                 ValidateTarget(projector);
                 if (radial == null || radial.gameObject.scene != projector.gameObject.scene)
                     throw new InvalidOperationException("同じ検証SceneのRadialCameraがありません。");
-                Undo.RecordObject(radial, "Decal demo: change OctaveStep");
-                radial.octaveStep = step;
+                Undo.RecordObject(radial, "Decal demo: change View Scale");
+                radial.SetViewScale(step);
                 EditorUtility.SetDirty(radial);
                 EditorSceneManager.MarkSceneDirty(radial.gameObject.scene);
                 EditorApplication.QueuePlayerLoopUpdate();
@@ -358,7 +358,7 @@ namespace Omni.Verification.Editor
             radial = cameras.Length == 1 ? cameras[0] : null;
             ready &= projector != null && radial != null;
             controls.SetEnabled(ready);
-            status.text = ready ? "現在の OctaveStep: " + radial.octaveStep.ToString("G6")
+            status.text = ready ? "現在の View Scale M: " + Mathf.Pow(2f, radial.EffectiveLog2ViewScale).ToString("G6")
                 : "Functions/DecalDemo の目視シーンをEdit Modeで開いてください。";
             if (!ready) return;
             bool prerequisites = HasComparisonPrerequisites(radial);

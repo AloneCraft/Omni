@@ -304,10 +304,6 @@ namespace Omni.Verification.Editor
             data.renderShadows = true;
             data.antialiasing = AntialiasingMode.None;
             RadialCamera radial = logical.gameObject.AddComponent<RadialCamera>();
-            radial.mode = RadialMode.ThresholdLinearLog;
-            radial.autoRadialScale = false;
-            radial.octaveStep = 20f;
-            radial.linearRadius = VfxModuleVerificationSceneBuilder.RadialLinearRadius;
             radial.SetIdentityViewScale();
             return camera;
         }

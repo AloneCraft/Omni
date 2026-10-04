@@ -137,10 +137,7 @@ namespace Omni.Editor.Manager.Tests
         public void BoundaryFaceMappedVertices_UseExactlyTheSameCpuWarpAsBoundaryEdges()
         {
             Vector3 eye = new(30000.0f, 30000.0f, 30000.0f);
-            var curve = new RadialSettings(
-                RadialMode.ThresholdLinearLog,
-                RadialSettings.DefaultRadialScale,
-                100.0f);
+            var curve = new RadialSettings(0.0f);
             Vector3[] raw = OmniEditorSpatialBoundary.GetBoundaryFaceVerticesForTesting();
             Vector3[] mapped = OmniEditorSpatialBoundary.GetMappedBoundaryFaceVerticesForTesting(
                 eye, true, in curve);
@@ -672,7 +669,7 @@ namespace Omni.Editor.Manager.Tests
                 Camera camera=gameObject.AddComponent<Camera>();
                 RadialCamera driver=gameObject.AddComponent<RadialCamera>();
                 gameObject.transform.position=new Vector3(100f,200f,300f);
-                driver.linearRadius=37f;
+                driver.SetViewScale(37f);
                 driver.farClip=Scalar("12345");
 
                 OmniViewState state=new OmniViewState();
@@ -689,7 +686,7 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(floatCenter.Value.Z,Is.EqualTo(Scalar("300")));
 
                 RadialSettings curve=Omni.Logical.WarpCameraSelection.ResolveEffectiveRadialCurve(state);
-                Assert.That(curve.LinearRadius,Is.EqualTo(37f));
+                Assert.That(curve.Log2ViewScale,Is.EqualTo(Mathf.Log(37f,2f)).Within(1e-4f));
                 Assert.That(curve.FarClip,Is.EqualTo(Scalar("12345")));
 
                 Omni.Logical.Transform logical=gameObject.AddComponent<Omni.Logical.Transform>();
@@ -719,14 +716,13 @@ namespace Omni.Editor.Manager.Tests
                 Camera camera = gameObject.AddComponent<Camera>();
                 RadialCamera driver = gameObject.AddComponent<RadialCamera>();
                 gameObject.transform.position = new Vector3(100f, 200f, 300f);
-                driver.linearRadius = 1000.0f;
 
                 OmniViewState state = new OmniViewState();
                 state.UseGameCameraAsWarpCenter = true;
                 state.WarpCameraOverride = camera;
 
                 {
-                    //Rの近く(線形域)では、素の相対位置をそのまま足したものに近似するテスト
+                    //観測中心の近くでは、素の相対位置をそのまま足したものに近似するテスト
                     Omni.Logical.Scalar nearX = Scalar("150");
                     Omni.Logical.Scalar nearY = Scalar("200");
                     Omni.Logical.Scalar nearZ = Scalar("300");
@@ -742,7 +738,7 @@ namespace Omni.Editor.Manager.Tests
                     Assert.That(unityPivot.z, Is.EqualTo(300.0f).Within(0.5f));
                 }
                 {
-                    //Rから遥か遠く(対数圧縮域、1,000,000mを超える)でも、必ず有限な値を返す
+                    //遥か遠く(対数圧縮域、1,000,000mを超える)でも、必ず有限な値を返す
                     //テスト(ピン留めが不要になることの直接の回帰テスト)
                     Omni.Logical.Scalar farX = Scalar("5000100");
                     Omni.Logical.Scalar farY = Scalar("200");
@@ -1181,11 +1177,7 @@ namespace Omni.Editor.Manager.Tests
                 negativeLimit,
                 Omni.Logical.Scalar.Zero,
                 Omni.Logical.Scalar.Zero));
-            var curve = new RadialSettings(
-                RadialMode.ThresholdLinearLog,
-                RadialSettings.DefaultRadialScale,
-                RadialSettings.DefaultLinearRadius,
-                float.MaxValue / (RadialSettings.DefaultRadialScale * 2.0f));
+            var curve = new RadialSettings(float.MaxValue / 20.0f);
 
             bool mapped = OmniEditorSpatialBoundary.TryMapPoint(
                 point, camera, Vector3.zero, curve, out Vector3 result);
@@ -1707,7 +1699,7 @@ namespace Omni.Editor.Manager.Tests
             var center = new Omni.Logical.Position3(new Omni.Logical.Vector3(
                 Scalar("100"), Scalar("200"), Scalar("300")));
             var eyeRelative = new Omni.Logical.Vector3(Scalar("-1"), Scalar("3.5"), Scalar("-5"));
-            var curve = new RadialSettings(RadialMode.SmoothLinearLog, 1.0f, 2.0f);
+            var curve = new RadialSettings(0.0f);
             var centerPosition = new Vector3(100.0f, 200.0f, 300.0f);
             var eye = new Vector3(-1.0f, 3.5f, -5.0f);
             {
@@ -1776,7 +1768,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 //探索ON：シーンはScene Viewの論理Nearによる倍率Mで描くため、面・辺もpacketのMを使います。
                 RadialGlobalRenderSystem.SharedCameraPacket packet = CreateBoundaryPacket(
-                    true, RadialMode.SmoothLinearLog, 1.0f, 2.0f, 25.0f, 0.0f,
+                    true, 25.0f, 0.0f,
                     Vector3.zero, 0.0f, in center);
                 Assert.That(
                     OmniEditorSpatialBoundary.TryCreateBoundaryFrameFromPacket(
@@ -1787,7 +1779,6 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(frame.Curve.Log2ViewScale, Is.EqualTo(25.0f),
                     "設定元RadialCameraの曲線（M=1）から組み直すと、部屋の深度（約27〜31）より" +
                     "面（約13）が手前になります（2026-09-23実測）。");
-                Assert.That(frame.Curve.Mode, Is.EqualTo(RadialMode.SmoothLinearLog));
                 Assert.That(frame.UsesInterpolationWeight, Is.True);
                 AssertVector(frame.ObserverPosition, new Vector3(0.0f, 2.3f, -11.5f), 1.0e-4f,
                     "自己中心の観察位置は写像中心です。");
@@ -1795,7 +1786,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 //比較表示・ワープ後Shading：packetの物理eye（仮数×2^指数）を線形のまま使います。
                 RadialGlobalRenderSystem.SharedCameraPacket packet = CreateBoundaryPacket(
-                    true, RadialMode.SmoothLinearLog, 1.0f, 2.0f, 0.0f, -1.0f,
+                    true, 0.0f, -1.0f,
                     new Vector3(-0.243654f, 0.847869f, -1.219286f), 2.0f, in center);
                 Assert.That(
                     OmniEditorSpatialBoundary.TryCreateBoundaryFrameFromPacket(
@@ -1811,7 +1802,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 //比較表示・ワープ前Shading：Standard proxyは物理深度なので、面・辺も物理空間で描きます。
                 RadialGlobalRenderSystem.SharedCameraPacket packet = CreateBoundaryPacket(
-                    true, RadialMode.SmoothLinearLog, 1.0f, 2.0f, 0.0f, -1.0f,
+                    true, 0.0f, -1.0f,
                     new Vector3(-0.243654f, 0.847869f, -1.219286f), 2.0f, in center);
                 Assert.That(
                     OmniEditorSpatialBoundary.TryCreateBoundaryFrameFromPacket(
@@ -1827,7 +1818,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 //packetが恒等：面・辺も物理空間で、Scene Viewの物理位置から描きます。
                 RadialGlobalRenderSystem.SharedCameraPacket packet = CreateBoundaryPacket(
-                    false, RadialMode.SmoothLinearLog, 1.0f, 2.0f, 0.0f, 0.0f,
+                    false, 0.0f, 0.0f,
                     Vector3.zero, 0.0f, in center);
                 Assert.That(
                     OmniEditorSpatialBoundary.TryCreateBoundaryFrameFromPacket(
@@ -1887,7 +1878,7 @@ namespace Omni.Editor.Manager.Tests
                 Scalar("0"), Scalar("2.3"), Scalar("-11.5")));
             foreach (float log2ViewScale in new[] { 0.0f, 25.0f })
             {
-                var curve = new RadialSettings(RadialMode.SmoothLinearLog, 1.0f, 2.0f, log2ViewScale);
+                var curve = new RadialSettings(log2ViewScale);
                 Assert.That(
                     OmniEditorSpatialBoundary.TryCreateRadialBoundaryFrame(
                         in curve, 0.0f, in center, Omni.Logical.Vector3.Zero,
@@ -1965,7 +1956,7 @@ namespace Omni.Editor.Manager.Tests
         {
             var center = new Omni.Logical.Position3(new Omni.Logical.Vector3(
                 Scalar("0"), Scalar("2.3"), Scalar("-11.5")));
-            var curve = new RadialSettings(RadialMode.SmoothLinearLog, 1.0f, 2.0f);
+            var curve = new RadialSettings(0.0f);
             Assert.That(
                 OmniEditorSpatialBoundary.TryCreateRadialBoundaryFrame(
                     in curve, 0.0f, in center, Omni.Logical.Vector3.Zero,
@@ -2003,9 +1994,6 @@ namespace Omni.Editor.Manager.Tests
 
         private static RadialGlobalRenderSystem.SharedCameraPacket CreateBoundaryPacket(
             bool enabled,
-            RadialMode mode,
-            float radialScale,
-            float linearRadius,
             float log2ViewScale,
             float eyeMode,
             Vector3 eyeMantissa,
@@ -2014,9 +2002,9 @@ namespace Omni.Editor.Manager.Tests
         {
             var parameters = new RadialGlobalRenderSystem.WarpParameters
             {
-                RadialScale = radialScale,
-                Mode = (float)mode,
-                LinearRadius = linearRadius,
+                RadialScale = RadialSettings.RadialScale,
+                Mode = 0.0f,
+                LinearRadius = 0.0f,
                 Log2ViewScale = log2ViewScale,
                 EyeRelative = new Vector4(eyeMantissa.x, eyeMantissa.y, eyeMantissa.z, eyeMode),
                 EyeRelativeExponent = eyeExponent,
@@ -2146,22 +2134,10 @@ namespace Omni.Editor.Manager.Tests
         public void WarpBoundaryCorner()
         {
             {
-                //線形半径の内側はワープが恒等写像に近いため、隅の位置はほぼそのまま返るテスト
-                var truePosition = Vector3.zero;
-                var curve = new RadialSettings(
-                    RadialMode.ThresholdLinearLog, RadialSettings.DefaultRadialScale, 100.0f);
-                var corner = new Vector3(0.0f, 0.0f, 5.0f);
-
-                Vector3 warped = OmniEditorSpatialBoundary.WarpBoundaryCorner(corner, truePosition, in curve);
-
-                Assert.That(warped.z, Is.EqualTo(corner.z).Within(0.1f));
-            }
-            {
-                //線形半径の遥か外側では対数圧縮が効き、ワープ後の距離が実距離よりずっと
+                //遠くでは対数圧縮が効き、ワープ後の距離が実距離よりずっと
                 //小さくなるテスト。truePositionを原点以外にして、相対位置基準であることも確認する
                 var truePosition = new Vector3(1.0f, 2.0f, 3.0f);
-                var curve = new RadialSettings(
-                    RadialMode.ThresholdLinearLog, RadialSettings.DefaultRadialScale, 10.0f);
+                var curve = new RadialSettings(0.0f);
                 var corner = truePosition + new Vector3(0.0f, 0.0f, 10000.0f);
 
                 Vector3 warped = OmniEditorSpatialBoundary.WarpBoundaryCorner(corner, truePosition, in curve);

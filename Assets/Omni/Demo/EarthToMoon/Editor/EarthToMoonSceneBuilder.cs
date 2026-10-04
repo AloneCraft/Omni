@@ -106,7 +106,7 @@ namespace Omni.EarthToMoon.Editor{
             MeshRenderer[] fallback=Globe(moonRoot.transform,"MoonFallback",EarthToMoonMath.Read(EarthToMoonMath.MoonRadius),MoonFallbackResolution,Load<Material>(MoonMaterialPath),false);
             var surfaceFrame=Root(world,"MoonSurfaceFrame",EarthToMoonRideModel.MoonPoint(0,0,0),EarthToMoonRideModel.MoonRotation);
             MoonArrival(surfaceFrame.transform);
-            // カメラ。旧EarthToMoonと同じRadial設定(ThresholdLinearLog、線形半径100m)です。
+            // カメラ。Radial は製品の写像(Smooth Log、S = 1)で、論理 near 3 cm(M = 10)です。
             var cameraPose=Root(world,"Main Camera",L.Vector3.Zero,Q.identity);
             Camera camera=ConfigureCamera(cameraPose.gameObject);
             var moonSurface=moonRoot.GetComponent<EarthToMoonMoonSurface>();if(moonSurface==null){moonSurface=moonRoot.gameObject.AddComponent<EarthToMoonMoonSurface>();}
@@ -353,8 +353,7 @@ namespace Omni.EarthToMoon.Editor{
             // 大気合成が深度から物理距離を復元するため、このカメラだけ深度テクスチャを要求します。
             data.requiresDepthOption=CameraOverrideOption.On;
             RadialCamera radial=g.GetComponent<RadialCamera>();if(radial==null){radial=g.AddComponent<RadialCamera>();}
-            radial.mode=RadialMode.ThresholdLinearLog;radial.linearRadius=100;radial.octaveStep=20;
-            radial.nearClip=L.ScalarField.FromString("0.03");radial.farClip=L.ScalarField.FromString("1000000000");radial.autoRadialScale=true;
+            radial.nearClip=L.ScalarField.FromString("0.03");radial.farClip=L.ScalarField.FromString("1000000000");
             if(g.GetComponent<AudioListener>()==null){g.AddComponent<AudioListener>();}
             return camera;
         }

@@ -135,31 +135,6 @@ namespace Omni.Logical
         }
 
         /// <summary>
-        /// ハードウェアNear平面とLogical Near平面が一致する線形領域かを返します。
-        /// </summary>
-        public static bool IsLinearNearPlaneRegime(
-            in RadialSettings settings,
-            in Omni.Logical.Scalar logicalNear,
-            float cosMinAngle)
-        {
-            if (settings.Mode != RadialMode.ThresholdLinearLog ||
-                logicalNear <= Omni.Logical.Scalar.Zero ||
-                !IsPositiveFinite(cosMinAngle) ||
-                cosMinAngle > 1f ||
-                !RadialSettings.TryGetLog2(logicalNear, out float nearLog2))
-            {
-                return false;
-            }
-
-            float scaledCornerLog2 =
-                nearLog2 +
-                settings.Log2ViewScale -
-                Log2(cosMinAngle);
-            return IsFinite(scaledCornerLog2) &&
-                scaledCornerLog2 <= Log2(settings.LinearRadius);
-        }
-
-        /// <summary>
         /// Logical Near平面より奥を過剰クリップしない描画空間Nearを返します。
         /// </summary>
         public static bool TryGetSafeRenderNear(
@@ -203,12 +178,6 @@ namespace Omni.Logical
             out float ratio)
         {
             ratio = 0f;
-            if (IsLinearNearPlaneRegime(
-                    settings, logicalNear, cosMinAngle))
-            {
-                return true;
-            }
-
             if (!TryGetSafeRenderNear(
                     settings, logicalNear, cosMinAngle, out float safeRenderNear) ||
                 !settings.TryUnmapDistance(

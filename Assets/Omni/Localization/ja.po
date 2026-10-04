@@ -735,18 +735,6 @@ msgstr "生成が必要なシェーダーはありません。"
 msgid "Stale"
 msgstr "要再生成"
 
-msgid "Selects how distance is converted into render space."
-msgstr "距離を描画空間へ変換する方式を選択します。"
-
-msgid "The distance added in render space each time the logical distance doubles. Larger values compress distant scenery less; smaller values compress it more."
-msgstr "論理距離が2倍になるごとに、描画空間上で追加される距離です。大きいほど遠景の圧縮が弱く、小さいほど強くなります。"
-
-msgid "The radius rendered as ordinary linear distance. Logarithmic compression begins beyond this distance."
-msgstr "通常の線形距離として描画する半径です。この距離を超えると対数圧縮が始まります。"
-
-msgid "Automatically computes Octave Step from Linear Radius, smoothly joining the linear and logarithmic regions."
-msgstr "Linear RadiusからOctave Stepを自動計算し、線形領域と対数領域を滑らかにつなぎます。"
-
 msgid "The range of logical distance that is rendered. The unit is logical meters; this is separate from the Camera's Clipping Planes (render space)."
 msgstr "描く論理距離の範囲です。単位は論理メートルで、Camera の Clipping Planes（描画空間）とは別物です。"
 
@@ -755,36 +743,6 @@ msgstr "Camera の Near Clip 面が表す論理距離です。小さいほど近
 
 msgid "The upper bound of the logical distance that is rendered. Targets beyond this are culled. Because logarithmic compression folds infinity into a finite render distance, without an upper bound \"how far can you see\" would be decided by an internal value nobody specified."
 msgstr "描画する論理距離の上限です。ここより遠い対象はカリングされます。対数圧縮は無限遠を有限の描画距離へ畳むため、上限を置かないと「どこまで見えるか」が誰も指定していない内部値で決まってしまいます。"
-
-msgid "Octave Step (S) — Derived"
-msgstr "Octave Step (S) — 導出値"
-
-msgid "Auto Radial Scale is enabled, so this is derived as S = R × ln2. To specify it directly, turn off Auto Radial Scale."
-msgstr "Auto Radial Scale が有効なので S = R × ln2 で導出されています。直接指定したい場合は Auto Radial Scale を外してください。"
-
-msgid "The selected objects have different modes. Showing all fields."
-msgstr "選択中のオブジェクトでモードが異なります。全項目を表示しています。"
-
-msgid "Within Linear Radius, distance is rendered as ordinary linear distance; only distance beyond it is logarithmically compressed.\n\nd × M ≤ R : d' = d × M\nd × M > R : d' = R + S × log2(d × M / R)\n\nR is the radius of the linear region, S is the width of render space allocated each time distance doubles, and M is the multiplier (View Scale) applied to the logical distance before it reaches the curve. Since S and R are in render units, the logical extent of the linear region is R / M and tracks M."
-msgstr "Linear Radius以内は通常の線形距離で描画し、それより遠い距離だけを対数圧縮します。\n\nd × M ≤ R : d' = d × M\nd × M > R : d' = R + S × log2(d × M / R)\n\nRは線形領域の半径、Sは距離が2倍になるごとに割り当てる描画空間の幅、Mは曲線へ渡す前の論理距離に掛かる倍率（View Scale）です。S・Rは描画単位なので、線形域の論理的な広さは R / M となりMに追従します。"
-
-msgid "Compresses logarithmically, smoothly, from near the origin.\n\nd' = S × log2(1 + d × M / S)\n\nThere is no sharp boundary: it is nearly linear at short distances and logarithmically compressed at long distances. Since S is in render units, the logical distance still considered nearly linear is S / M and tracks M."
-msgstr "原点付近から滑らかに対数圧縮します。\n\nd' = S × log2(1 + d × M / S)\n\n明確な境界を持たず、近距離ではほぼ線形、遠距離では対数圧縮になります。Sは描画単位なので、ほぼ線形とみなせる論理距離は S / M となりMに追従します。"
-
-msgid "Unknown mode value. Please choose Mode again."
-msgstr "未知のモード値です。Mode を選び直してください。"
-
-msgid "Ordinary distance relationships hold up to this radius."
-msgstr "この半径までは通常の距離関係を保ちます。"
-
-msgid "When enabled, Octave Step is computed with the following formula.\n\nS = R × ln(2)\n\nThis value makes the slope of the linear and logarithmic regions match at the Linear Radius boundary."
-msgstr "有効にすると、次の式でOctave Stepを計算します。\n\nS = R × ln(2)\n\nこの値により、Linear Radiusの境界で線形領域と対数領域の傾きが一致します。"
-
-msgid "When disabled, you can specify Octave Step manually. This lets you adjust the far-scenery compression ratio independently, but may produce a visible kink at the boundary."
-msgstr "無効にするとOctave Stepを手動指定できます。遠景の圧縮率を独立して調整できますが、境界に見た目の折れが生じる可能性があります。"
-
-msgid "The width of render space used each time distance doubles."
-msgstr "距離が2倍になるたびに使用する描画空間の幅です。"
 
 msgid "{0} is 0 or less. The mapping is not valid unless the value is positive (it will be rounded to the default value for rendering)."
 msgstr "{0} が0以下です。正の値でなければ写像が成立しません（既定値へ丸められて描画されます）。"
@@ -806,9 +764,6 @@ msgstr "Far に必要な描画 Far"
 
 msgid "- (cannot be mapped with this configuration)"
 msgstr "-（この設定では写像できません）"
-
-msgid "Linear-to-Log Transition Distance S"
-msgstr "Linear-to-Log 遷移距離 S"
 
 msgid "Active Camera"
 msgstr "使用中の Camera"
@@ -2961,26 +2916,8 @@ msgstr "safe render nearでのHardware near plane（保守的、過剰クリッ�
 msgid "identity (no radial warp in orthographic)"
 msgstr "恒等（Orthographicでは放射ワープなし）"
 
-msgid "logarithmic (SmoothLinearLog has no identity range)"
-msgstr "対数（SmoothLinearLogには恒等域がありません）"
-
-msgid "linear (identity)"
-msgstr "線形（恒等）"
-
 msgid "logarithmic"
 msgstr "対数"
-
-msgid "Mode"
-msgstr "Mode"
-
-msgid "Octave Step (S)"
-msgstr "Octave Step (S)"
-
-msgid "Linear Radius (R)"
-msgstr "Linear Radius (R)"
-
-msgid "Auto Radial Scale"
-msgstr "Auto Radial Scale"
 
 msgid "Clipping Planes"
 msgstr "Clipping Planes"
@@ -3020,12 +2957,6 @@ msgstr "保守的"
 
 msgid "Frustum Corner cos"
 msgstr "Frustum Corner cos"
-
-msgid "SmoothLinearLog compresses even the closest range, so the logical Near plane cannot be represented by one matching hardware near plane. Rendering never over-clips, but the screen center keeps a little geometry closer than Near (see Center Under-clip). Switch to ThresholdLinearLog for a hardware plane that matches the logical Near plane."
-msgstr "SmoothLinearLogは最も近い範囲まで圧縮するため、論理Near平面を1枚の一致するhardware near planeで表現できません。描画が過剰クリップすることはありませんが、画面中央にはNearより少し近いジオメトリが残ります（Center Under-clip参照）。論理Near平面と一致するhardware平面にするにはThresholdLinearLogへ切り替えてください。"
-
-msgid "Linear Radius is too small for the near region: the logical Near plane reaches into the logarithmic range at the frustum corners. Rendering never over-clips, but the plane is approximated. Increase Linear Radius to at least {0} (render units) for a hardware plane that matches logical Near."
-msgstr "Linear Radiusがnear領域に対して小さすぎます: 論理Near平面がfrustumの隅で対数域まで達しています。描画が過剰クリップすることはありませんが、平面は近似になります。論理Nearと一致するhardware平面にするには、Linear Radiusを少なくとも{0}（描画単位）まで増やしてください。"
 
 msgid "Use Culling"
 msgstr "カリングの使用"
@@ -3216,17 +3147,8 @@ msgstr "Mは自動導出されます: M = Camera Near Clip ÷ Logical Near Clip�
 msgid "M multiplies logical distance before the curve is applied (M-inside); it is not a serialized input."
 msgstr "Mはカーブ適用前の論理距離に掛かる倍率（M-inside）であり、シリアライズされる独立入力値ではありません。"
 
-msgid "For ThresholdLinearLog, the linear region in logical distance is R / M."
-msgstr "ThresholdLinearLogの線形域は、論理距離ではR / Mです。"
-
-msgid "For SmoothLinearLog, the slope near the origin is M / ln(2); even M = 1 does not make the Smooth curve an identity transform."
-msgstr "SmoothLinearLogの原点近傍の傾きはM / ln(2)です。M = 1でもSmooth曲線自体は恒等変換になりません。"
-
 msgid "SetIdentityViewScale() only sets the additional input multiplier to one; it does not disable Smooth curve distortion."
 msgstr "SetIdentityViewScale()は追加の入力倍率を1にするだけで、Smooth曲線の歪みを無効化しません。"
-
-msgid "In external observation, increasing S has no monotonic relationship with on-screen object size because the mapped eye distance changes too."
-msgstr "外部観察では写像後の視点距離も変化するため、Sの増加と画面上の物体サイズには単調関係がありません。"
 
 msgid "View Scale Source"
 msgstr "View Scaleの算出元"
@@ -4005,3 +3927,15 @@ msgstr "対応済"
 
 msgid "Auto-add RadialCamera (opened Scenes / Play / Build)"
 msgstr "RadialCameraを自動で付ける（開いたScene・Play・Build）"
+
+msgid "Distance is compressed logarithmically and smoothly, from near the origin.\n\nd' = S × log2(1 + d × M / S),  S = 1\n\nThere is no linear region and no curve or S setting: even nearby objects are mapped through the curve, so mistakes in handling the mapping show up close to the camera. Compression starts at a logical distance of about S / M; adjust it through M (the logical Near)."
+msgstr "原点の近くから滑らかに対数で圧縮します。\n\nd' = S × log2(1 + d × M / S)、S = 1\n\n線形の範囲も、曲線や S の設定もありません。近くの物も曲線を通して写すので、写像の扱いの誤りがカメラの近くでも見えます。圧縮は論理距離 約 S / M から始まり、M（論理 Near）で調整します。"
+
+msgid "Logical Distance Where Compression Starts (S / M)"
+msgstr "圧縮が始まる論理距離（S / M）"
+
+msgid "The mapping compresses even the closest range, so the logical Near plane cannot be represented by one matching hardware near plane. Rendering never over-clips, but the screen center keeps a little geometry closer than Near (see Center Under-clip)."
+msgstr "写像はごく近い範囲も圧縮するため、論理 Near 平面を1枚のハードウェアの near 平面では表せません。描画で切り過ぎることはありませんが、画面中央では Near より少し手前の形が残ります（Center Under-clip を参照）。"
+
+msgid "The slope near the origin is M / ln(2); even M = 1 does not make the curve an identity transform."
+msgstr "原点近くの傾きは M / ln(2) です。M = 1 でも曲線は恒等変換になりません。"

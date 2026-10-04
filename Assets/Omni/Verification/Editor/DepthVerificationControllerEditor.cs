@@ -108,7 +108,7 @@ namespace Omni.Verification.Editor
                     out Vector3 originalB,
                     out Vector3 mappedA,
                     out Vector3 mappedB,
-                    out RadialSettings settings))
+                    out RadialSettings? settings))
             {
                 GUI.Label(bounds, "No active verification edge.", EditorStyles.centeredGreyMiniLabel);
                 return;
@@ -130,8 +130,9 @@ namespace Omni.Verification.Editor
                 float t = index / (float)(sampleCount - 1);
                 straightDepth[index] = Mathf.Lerp(endpointA, endpointB, t);
                 Vector3 logicalPoint = Vector3.Lerp(originalA, originalB, t);
-                Vector3 individuallyMapped =
-                    DepthVerificationMath.MapWorldPoint(in settings, eye, logicalPoint);
+                Vector3 individuallyMapped = settings.HasValue
+                    ? DepthVerificationMath.MapWorldPoint(settings.Value, eye, logicalPoint)
+                    : logicalPoint;
                 pointwiseDepth[index] = DeviceDepth(viewProjection, individuallyMapped);
                 minimum = Mathf.Min(minimum, straightDepth[index], pointwiseDepth[index]);
                 maximum = Mathf.Max(maximum, straightDepth[index], pointwiseDepth[index]);
@@ -199,7 +200,7 @@ namespace Omni.Verification.Editor
             out Vector3 originalB,
             out Vector3 mappedA,
             out Vector3 mappedB,
-            out RadialSettings settings)
+            out RadialSettings? settings)
         {
             originalA = originalB = mappedA = mappedB = default;
             settings = ResolveSettings(controller);
@@ -224,29 +225,22 @@ namespace Omni.Verification.Editor
                 originalA = filter.transform.TransformPoint(vertices[indices[0]]);
                 originalB = filter.transform.TransformPoint(vertices[indices[1]]);
                 Vector3 eye = controller.ReferenceCamera.transform.position;
-                mappedA = DepthVerificationMath.MapWorldPoint(in settings, eye, originalA);
-                mappedB = DepthVerificationMath.MapWorldPoint(in settings, eye, originalB);
+                mappedA = settings.HasValue ? DepthVerificationMath.MapWorldPoint(settings.Value, eye, originalA) : originalA;
+                mappedB = settings.HasValue ? DepthVerificationMath.MapWorldPoint(settings.Value, eye, originalB) : originalB;
                 return true;
             }
             return false;
         }
 
-        private static RadialSettings ResolveSettings(DepthVerificationController controller)
+        /// <summary>Radial が無効なら null（写像しない）。</summary>
+        private static RadialSettings? ResolveSettings(DepthVerificationController controller)
         {
             RadialCamera radial = controller != null ? controller.RadialCamera : null;
             if (radial == null || !radial.enabled)
             {
-                return new RadialSettings(
-                    RadialMode.ThresholdLinearLog,
-                    100f * Mathf.Log(2f),
-                    100f,
-                    0f);
+                return null;
             }
-            return new RadialSettings(
-                radial.mode,
-                radial.EffectiveRadialScale,
-                radial.linearRadius,
-                radial.EffectiveLog2ViewScale);
+            return RadialSettings.FromDriver(radial);
         }
 
         private static float DeviceDepth(Matrix4x4 viewProjection, Vector3 world)

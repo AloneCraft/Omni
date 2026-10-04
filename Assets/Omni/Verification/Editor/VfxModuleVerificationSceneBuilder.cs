@@ -213,10 +213,6 @@ namespace Omni.Verification.Editor
             // Soft particle と Decal は深度テクスチャを読みます。
             data.requiresDepthOption = CameraOverrideOption.On;
             RadialCamera radial = owner.AddComponent<RadialCamera>();
-            radial.mode = RadialMode.ThresholdLinearLog;
-            radial.autoRadialScale = false;
-            radial.octaveStep = 20f;
-            radial.linearRadius = RadialLinearRadius;
             radial.SetIdentityViewScale();
             return camera;
         }

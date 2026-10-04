@@ -13,8 +13,13 @@ namespace Omni.Verification
     [DisallowMultipleComponent]
     public sealed class LightingVerificationController : MonoBehaviour
     {
-        public const float ProductOctaveStep = 1.0f;
-        public const float StressOctaveStep = 0.01f;
+        /// <summary>製品と同じ View Scale（M = 1）。</summary>
+        public const float ProductViewScale = 1.0f;
+        /// <summary>
+        /// 強い圧縮の検証の View Scale（M = 100）。曲がり始めが論理距離 約 0.01 m になります
+        /// （旧: S = 0.01・M = 1 と同じ形の曲線。2026-10-04 に S の設定を製品から消しました）。
+        /// </summary>
+        public const float StressViewScale = 100.0f;
 
         [SerializeField] private LightingVerificationFeature feature;
         [SerializeField] private Camera captureCamera;
@@ -47,9 +52,10 @@ namespace Omni.Verification
         public ReflectionProbe OverlapProbe => overlapProbe;
         public OmniLightingSpace LightingSpace => lightingSpace;
         public UnityEngine.Object BakedDataAsset => bakedDataAsset;
-        public float OctaveStep => captureCamera != null &&
+        /// <summary>撮影カメラの View Scale（M）。RadialCamera が無ければ 0。</summary>
+        public float ViewScale => captureCamera != null &&
             captureCamera.TryGetComponent(out Omni.RadialCamera radial)
-                ? radial.octaveStep
+                ? Mathf.Pow(2f, radial.EffectiveLog2ViewScale)
                 : 0f;
         public bool RealtimeProbeFinished => realtimeProbe == null ||
             realtimeRenderId < 0 || realtimeProbe.IsFinishedRendering(realtimeRenderId);
@@ -87,16 +93,14 @@ namespace Omni.Verification
             requiredPipelineAsset = pipelineAsset;
             bakedDataAsset = lightingData;
             SelectOmni(true);
-            ApplyOctaveStep(ProductOctaveStep);
+            ApplyViewScale(ProductViewScale);
         }
 
-        public void ApplyOctaveStep(float value)
+        public void ApplyViewScale(float value)
         {
             if (captureCamera == null) return;
             Omni.RadialCamera radial = Omni.RadialCamera.GetOrAdd(captureCamera);
-            radial.autoRadialScale = false;
-            radial.octaveStep = Mathf.Max(value, 1.0e-6f);
-            radial.SetIdentityViewScale();
+            radial.SetViewScale(Mathf.Max(value, 1.0e-6f));
         }
 
         public void SelectOmni(bool useOmni)
@@ -179,7 +183,7 @@ namespace Omni.Verification
                         reference, standardCaptureCamera,
                         candidate, captureCamera,
                         standardWitness,
-                        safeRunId, feature, rendererMode, OctaveStep);
+                        safeRunId, feature, rendererMode, ViewScale);
                 LightingVerificationCaptureService.WriteMetrics(
                     metrics, output, artifactStem);
                 LightingVerificationInputMetrics inputMetrics =
@@ -255,7 +259,7 @@ namespace Omni.Verification
             string pipelineState = this.TryValidateActivePipeline(out string pipelineReason)
                 ? "pipeline ready"
                 : pipelineReason;
-            return $"{feature}; {bakedState}; octave={OctaveStep:G6}; " +
+            return $"{feature}; {bakedState}; viewScale={ViewScale:G6}; " +
                 $"realtimeComplete={RealtimeProbeFinished}; {pipelineState}";
         }
 

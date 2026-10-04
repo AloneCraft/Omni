@@ -202,6 +202,7 @@ internal static class TerminalDecalInputCapture
     private sealed class DecompositionStageReport
     {
         public string name, status;
+        // S 相当の値。写像の S は 1 に固定なので、View Scale M = 1/値 として与えます（曲がり始めの論理距離が同じ）。
         public float[] octaveSteps = { .01f, 1f, .01f };
         public string[] images;
         public int[] depthCoverageMissing;
@@ -292,7 +293,7 @@ internal static class TerminalDecalInputCapture
         string lightShadowMode = "original-three-stages";
         DecalProjector[] candidates = projectors.Where(projector => projector.enabled && projector.gameObject.activeInHierarchy && projector.material != null)
             .OrderBy(projector => (projector.transform.position - camera.transform.position).sqrMagnitude).ToArray();
-        float originalStep = radial.octaveStep;
+        Omni.Logical.ScalarField originalStep = radial.nearClip;
         Vector3 originalPosition = camera.transform.position;
         Quaternion originalRotation = camera.transform.rotation;
         bool originalPostProcessing = cameraData.renderPostProcessing;
@@ -340,13 +341,13 @@ internal static class TerminalDecalInputCapture
                 report.reason = "Floor inventory exceeds the bounded 32-probe budget; no incomplete search is accepted as foreground selection.";
                 return "Terminal foreground selection unavailable: " + directory;
             }
-            radial.octaveStep = .01f;
+            radial.SetViewScale(1f / (.01f));
             const string baselineStem = "00-original-full-scene";
             int baselineGeneration = RadialSceneBatchRendererService.BackendGeneration;
             Capture fullScene = LightingVerificationCaptureService.CaptureHdr(camera, floor, directory, baselineStem,
                 Width, Height, requireInputBuffers: true, captureRendererMask: false, previewDisplayColor: true);
             ownedCaptures.Add(fullScene);
-            if (!fullScene.RadialActive || Mathf.Abs(fullScene.RadialGpuFrame.RadialScale - .01f) > 1e-6f ||
+            if (!fullScene.RadialActive || Mathf.Abs(fullScene.RadialGpuFrame.Log2ViewScale - Mathf.Log(1f / .01f, 2f)) > 1e-3f ||
                 baselineGeneration != RadialSceneBatchRendererService.BackendGeneration)
                 throw new InvalidOperationException("Full-scene selection baseline has inconsistent Radial state or backend generation.");
             reference = fullScene;
@@ -519,7 +520,7 @@ internal static class TerminalDecalInputCapture
                         throw new InvalidOperationException("Light shadow/dirty restoration mismatch: " + report.shadowLightPaths[capturedIndex]);
                 });
             }
-            Restore(() => radial.octaveStep = originalStep);
+            Restore(() => radial.nearClip = originalStep);
             Restore(Rebuild);
             Restore(() => report.restoredBrg = ReadDecompositionBrgState(camera, floor));
             foreach (Capture capture in ownedCaptures) Restore(capture.Dispose);
@@ -573,7 +574,7 @@ internal static class TerminalDecalInputCapture
         Capture Take(string stem, float step)
         {
             ValidateShadowControl();
-            radial.octaveStep = step;
+            radial.SetViewScale(1f / (step));
             RequireBrg();
             if (!floor.enabled || !floor.forceRenderingOff ||
                 camera.cullingMask != isolatedCameraMask ||
@@ -590,7 +591,7 @@ internal static class TerminalDecalInputCapture
             catch { capture.Dispose(); throw; }
             RequireBrg();
             if (!floor.forceRenderingOff || !capture.RadialActive ||
-                Mathf.Abs(capture.RadialGpuFrame.RadialScale - step) > 1e-6f ||
+                Mathf.Abs(capture.RadialGpuFrame.Log2ViewScale - Mathf.Log(1f / step, 2f)) > 1e-3f ||
                 camera.transform.position != originalPosition || camera.transform.rotation != originalRotation ||
                 cameraData.renderPostProcessing != originalPostProcessing || debug.materialDebugMode != DebugMaterialMode.None ||
                 camera.cullingMask != isolatedCameraMask ||
@@ -776,6 +777,7 @@ internal static class TerminalDecalInputCapture
         public string projectorStatus = "diagnostic-not-passed";
         public string note = "Floor-only ordinary Lit UV diagnostic, debug None and post-processing off, at steps 0.01/1/0.1/0.01. Each step has independent black/white/gray/ramp/U-shift/V-shift calibration. All 24 main captures precede independent ID/depth draws. Gray RG and ramp blue are checked on ALL strong-signal floor pixels. Cross-step UVs use each step's own black/white normalization and are checked both on the common eligible mask and the FIXED baseline eligible mask, so changing eligibility cannot hide drift. Transparent MeshDecals, Projectors, and actual-material final Terminal acceptance remain unverified.";
         public string reason, camera, position, rotation;
+        // S 相当の値（M = 1/値 として与えます）。
         public float[] octaveSteps = { .01f, 1f, .1f, .01f };
         public float minimumGain = .5f, uvTolerance = RampUvTolerance;
         public int capturedFrames, destroyedMaterialSkips, baselineFloorPixels, commonFloorPixels;
@@ -819,7 +821,7 @@ internal static class TerminalDecalInputCapture
         var cameraData = camera.GetUniversalAdditionalCameraData();
         var debug = UniversalRenderPipelineDebugDisplaySettings.Instance.materialSettings;
         DebugMaterialMode originalDebug = debug.materialDebugMode;
-        float originalStep = radial.octaveStep;
+        Omni.Logical.ScalarField originalStep = radial.nearClip;
         bool originalPostProcessing = cameraData.renderPostProcessing;
         bool originalAsync = ShaderUtil.allowAsyncCompilation;
         SceneSetup[] sceneSetup = EditorSceneManager.GetSceneManagerSetup();
@@ -870,7 +872,7 @@ internal static class TerminalDecalInputCapture
             ShaderUtil.allowAsyncCompilation = false;
             debug.materialDebugMode = DebugMaterialMode.None;
             cameraData.renderPostProcessing = false;
-            radial.octaveStep = .01f;
+            radial.SetViewScale(1f / (.01f));
             foreach (DecalProjector projector in projectors) projector.enabled = false;
             // 通常Litの既存variantを維持する。透明メッシュ除外のためにalpha keywordを変更しない。
             foreach (Renderer renderer in meshDecals) renderer.enabled = false;
@@ -890,7 +892,7 @@ internal static class TerminalDecalInputCapture
             for (int index = 0; index < report.octaveSteps.Length; index++)
             {
                 LitCalibrationStepReport step = report.stepCalibrations[index];
-                radial.octaveStep = step.octaveStep;
+                radial.SetViewScale(1f / (step.octaveStep));
                 string stepDirectory = Path.Combine(directory, step.name);
                 Directory.CreateDirectory(stepDirectory);
                 stepFrames[index] = new[]
@@ -933,7 +935,7 @@ internal static class TerminalDecalInputCapture
                     Width, Height, requireInputBuffers: true, captureRendererMask: false, previewDisplayColor: true);
                 captures.Add(frame);
                 report.capturedFrames = captures.Count;
-                if (!frame.RadialActive || Mathf.Abs(frame.RadialGpuFrame.RadialScale - step.octaveStep) > 1e-6f ||
+                if (!frame.RadialActive || Mathf.Abs(frame.RadialGpuFrame.Log2ViewScale - Mathf.Log(1f / step.octaveStep, 2f)) > 1e-3f ||
                     debug.materialDebugMode != DebugMaterialMode.None || cameraData.renderPostProcessing)
                     throw new InvalidOperationException("Lit calibration camera/rendering state changed: " + stem);
                 if (captures.Count > 1 && (!frame.ViewMatrix.Equals(captures[0].ViewMatrix) ||
@@ -948,7 +950,7 @@ internal static class TerminalDecalInputCapture
         {
             var failures = new List<Exception>();
             foreach (MaterialBackup backup in backups.Values) Restore(backup.Restore);
-            Restore(() => radial.octaveStep = originalStep);
+            Restore(() => radial.nearClip = originalStep);
             Restore(() => debug.materialDebugMode = originalDebug);
             Restore(() => cameraData.renderPostProcessing = originalPostProcessing);
             for (int index = 0; index < projectors.Length; index++)
@@ -1193,7 +1195,7 @@ internal static class TerminalDecalInputCapture
         DecalProjector[] projectors = scene.GetRootGameObjects()
             .SelectMany(root => root.GetComponentsInChildren<DecalProjector>(true)).ToArray();
         bool[] enabled = projectors.Select(projector => projector.enabled).ToArray();
-        float originalStep = radial.octaveStep;
+        Omni.Logical.ScalarField originalStep = radial.nearClip;
         var debug = UniversalRenderPipelineDebugDisplaySettings.Instance.materialSettings;
         DebugMaterialMode originalDebug = debug.materialDebugMode;
         var backups = new Dictionary<Material, MaterialBackup>();
@@ -1234,7 +1236,7 @@ internal static class TerminalDecalInputCapture
             report.projectorMaterials = projectorMaterials.Select(material => material.name + ": " +
                 string.Join(",", material.GetTexturePropertyNames())).ToArray();
             debug.materialDebugMode = DebugMaterialMode.None;
-            radial.octaveStep = .01f;
+            radial.SetViewScale(1f / (.01f));
             using Capture initial = Take("actual-initial");
             bool[] mask = VisibleFloorMask(camera, renderers, new HashSet<Renderer>(floors),
                 initial, directory, out report.skippedPicking);
@@ -1261,7 +1263,7 @@ internal static class TerminalDecalInputCapture
             debug.materialDebugMode = DebugMaterialMode.None;
             for (int i = 0; i < projectors.Length; i++) projectors[i].enabled = enabled[i];
             Rebuild();
-            radial.octaveStep = .01f;
+            radial.SetViewScale(1f / (.01f));
             using Capture restored = Take("actual-restored");
             results.Add(Measure("restoration", initial, restored, mask));
             CompareSteps("actual-final", mask);
@@ -1276,7 +1278,7 @@ internal static class TerminalDecalInputCapture
                 Capture frame = LightingVerificationCaptureService.CaptureHdr(camera, floors[0], directory,
                     stem, Width, Height, requireInputBuffers: true, captureRendererMask: false,
                     previewDisplayColor: true);
-                if (!frame.RadialActive || Mathf.Abs(frame.RadialGpuFrame.RadialScale - radial.octaveStep) > 1e-6f)
+                if (!frame.RadialActive || Mathf.Abs(frame.RadialGpuFrame.Log2ViewScale - radial.EffectiveLog2ViewScale) > 1e-3f)
                     throw new InvalidOperationException("Capture did not use the requested Radial Step: " + stem);
                 if (cameraReference == null) cameraReference = frame;
                 else if (!frame.ViewMatrix.Equals(cameraReference.ViewMatrix) ||
@@ -1287,15 +1289,15 @@ internal static class TerminalDecalInputCapture
             }
             void CompareSteps(string stem, bool[] floorMask)
             {
-                radial.octaveStep = .01f;
+                radial.SetViewScale(1f / (.01f));
                 using Capture first = Take(stem + "-0p01");
-                radial.octaveStep = 1f;
+                radial.SetViewScale(1f / (1f));
                 using Capture one = Take(stem + "-1");
-                radial.octaveStep = .01f;
+                radial.SetViewScale(1f / (.01f));
                 using Capture returned = Take(stem + "-return");
-                radial.octaveStep = .1f;
+                radial.SetViewScale(1f / (.1f));
                 using Capture tenth = Take(stem + "-0p1");
-                radial.octaveStep = .01f;
+                radial.SetViewScale(1f / (.01f));
                 using Capture finalReturn = Take(stem + "-return-final");
                 results.Add(Measure(stem + "-0p01-to-1", first, one, floorMask));
                 results.Add(Measure(stem + "-0p01-to-0p1", first, tenth, floorMask));
@@ -1327,7 +1329,7 @@ internal static class TerminalDecalInputCapture
                 if (projectorStage)
                     for (int i = 0; i < projectors.Length; i++) projectors[i].enabled = enabled[i];
                 debug.materialDebugMode = DebugMaterialMode.Albedo;
-                radial.octaveStep = .01f;
+                radial.SetViewScale(1f / (.01f));
                 SetSelected(Texture2D.blackTexture);
                 using Capture black = Take(stem + "-signal-black");
                 SetSelected(Texture2D.whiteTexture);
@@ -1335,13 +1337,13 @@ internal static class TerminalDecalInputCapture
                 SetSelected(ramp);
                 using Capture first = Take(stem + "-0p01");
                 using Capture repeat = Take(stem + "-same-step-repeat");
-                radial.octaveStep = 1f;
+                radial.SetViewScale(1f / (1f));
                 using Capture one = Take(stem + "-1");
-                radial.octaveStep = .01f;
+                radial.SetViewScale(1f / (.01f));
                 using Capture returned = Take(stem + "-return");
-                radial.octaveStep = .1f;
+                radial.SetViewScale(1f / (.1f));
                 using Capture tenth = Take(stem + "-0p1");
-                radial.octaveStep = .01f;
+                radial.SetViewScale(1f / (.01f));
                 using Capture finalReturn = Take(stem + "-return-final");
                 SetSelected(rampShiftU);
                 using Capture positiveU = Take(stem + "-positive-u");
@@ -1400,7 +1402,7 @@ internal static class TerminalDecalInputCapture
             {
                 try { backup.Dispose(); } catch (Exception error) { failures.Add(error); }
             }
-            Restore(() => radial.octaveStep = originalStep);
+            Restore(() => radial.nearClip = originalStep);
             Restore(() => debug.materialDebugMode = originalDebug);
             for (int i = 0; i < projectors.Length; i++)
             {

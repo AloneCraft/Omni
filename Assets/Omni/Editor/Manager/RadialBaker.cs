@@ -647,21 +647,17 @@ namespace Omni.Editor.Manager
             out Omni.Logical.Scalar identityRadius,
             out Omni.Logical.Scalar farFieldThreshold)
         {
+            // 写像は Smooth Log だけで、歪まない（恒等の）範囲はありません。近傍の区分は空です。
             identityRadius = Omni.Logical.Scalar.Zero;
             farFieldThreshold = Omni.Logical.Scalar.Zero;
-            if (!Omni.Logical.Scalar.TryFromFloat(settings.IdentityRadius, out identityRadius) ||
-                !Omni.Logical.Scalar.TryFromFloat(settings.LinearRadius, out Omni.Logical.Scalar linearRadius) ||
-                !Omni.Logical.Scalar.TryFromFloat(settings.RadialScale, out Omni.Logical.Scalar radialScale) ||
+            if (!Omni.Logical.Scalar.TryFromFloat(RadialSettings.RadialScale, out Omni.Logical.Scalar radialScale) ||
                 !Omni.Logical.Scalar.TryFromFloat(DefaultFarFieldFactor, out Omni.Logical.Scalar factor))
             {
                 return false;
             }
 
-            Omni.Logical.Scalar characteristicScale = linearRadius >= radialScale
-                ? linearRadius
-                : radialScale;
             return Omni.Logical.Scalar.TryMultiply(
-                factor, characteristicScale, out farFieldThreshold);
+                factor, radialScale, out farFieldThreshold);
         }
 
         private static bool TryGetRendererBounds(

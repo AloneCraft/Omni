@@ -254,8 +254,6 @@ namespace Omni.Editor
             if (radial)
             {
                 RadialCamera radialCamera = RadialCamera.GetOrAdd(camera);
-                radialCamera.mode = RadialMode.ThresholdLinearLog;
-                radialCamera.linearRadius = 100.0f;
                 radialCamera.SetIdentityViewScale();
             }
 

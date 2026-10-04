@@ -9,55 +9,21 @@ namespace Omni.Editor
     /// <summary>
     /// <see cref="RadialCamera"/> のインスペクタです。
     /// <para>
-    /// 既定インスペクタは全フィールドを常に出しますが、<c>RadialWarp.hlsl</c> の各分岐が
-    /// 実際に読む引数はモードごとに違います。使われない値を出しておくと
-    /// 「変えても何も起きない」項目を触らせることになり、原因の分からない見た目の元になります。
-    /// そこで<b>そのモードで実際に写像へ渡る項目だけ</b>を表示し、各項目の役割・値を変えたときの
-    /// 効果・View Scale との換算を Tooltip と HelpBox で説明します。
+    /// 写像は Smooth Log ひとつだけで（<c>d' = S·log2(1 + d·M/S)</c>、S = <see cref="RadialSettings.RadialScale"/> = 1）、
+    /// 曲線・S・線形半径の設定はありません。編集できるのは論理 Near／Far だけで、View Scale M は
+    /// <c>Camera の Near ÷ 論理 Near</c> で決まります。式の根拠は <c>Assets/Omni/Runtime/Sharders/RadialWarp.hlsl</c> と
+    /// <see cref="RadialSettings"/> の距離写像APIです。写像を変更したら HelpBox の文言も合わせて直してください。
     /// </para>
-    /// <para>
-    /// 表示可否・数式の根拠は <c>Assets/Omni/Runtime/Sharders/RadialWarp.hlsl</c> の
-    /// <c>RadialWarp()</c> と <see cref="RadialSettings"/> の
-    /// 距離写像APIです。写像を変更したらこの表と HelpBox 文言も合わせて直してください。
-    /// </para>
-    /// <list type="table">
-    /// <item><term>SmoothLinearLog</term><description>S·log2(1 + d·M/S) … S, M</description></item>
-    /// <item><term>ThresholdLinearLog</term><description>d·M&lt;=R: d·M, d·M&gt;R: R + S·log2(d·M/R) … S, R, M</description></item>
-    /// </list>
-    /// Mは各曲線へ渡す前の論理距離に掛かる一様倍率（View Scale）です（M-inside）。
-    /// S・Rは描画単位として解釈され、線形→対数の切り替わる論理距離は R/M・S/M とMに追従します。
     /// </summary>
     [CustomEditor(typeof(RadialCamera))]
     [CanEditMultipleObjects]
     public sealed class RadialCameraEditor : UnityEditor.Editor
     {
-        private SerializedProperty m_Mode;
-        private SerializedProperty m_OctaveStep;
-        private SerializedProperty m_LinearRadius;
         private SerializedProperty m_NearClip;
         private SerializedProperty m_FarClip;
-        private SerializedProperty m_AutoRadialScale;
 
         // GUIContentはTr()結果を含むためstatic readonlyにせず、参照のたびに組み立てる
         // プロパティにする（固定キャッシュすると言語切替に追随しない）。
-        private static GUIContent k_Mode => OmniL10n.TrContent(
-            "Mode",
-            "Selects how distance is converted into render space.");
-
-        private static GUIContent k_OctaveStep => OmniL10n.TrContent(
-            "Octave Step (S)",
-            "The distance added in render space each time the logical distance doubles. Larger " +
-            "values compress distant scenery less; smaller values compress it more.");
-
-        private static GUIContent k_LinearRadius => OmniL10n.TrContent(
-            "Linear Radius (R)",
-            "The radius rendered as ordinary linear distance. Logarithmic compression begins beyond this distance.");
-
-        private static GUIContent k_AutoRadialScale => OmniL10n.TrContent(
-            "Auto Radial Scale",
-            "Automatically computes Octave Step from Linear Radius, smoothly joining the linear and " +
-            "logarithmic regions.");
-
         /// <summary>
         /// 圧縮設定元であるRadialCamera自身が保持する論理Near/Farです。
         /// Scene View Overlayには重複した編集・表示欄を設けません。
@@ -79,47 +45,17 @@ namespace Omni.Editor
             "without an upper bound \"how far can you see\" would be decided by an internal value " +
             "nobody specified.");
 
-        private static GUIContent k_DerivedOctaveStep => OmniL10n.TrContent(
-            "Octave Step (S) — Derived",
-            "Auto Radial Scale is enabled, so this is derived as S = R × ln2. To specify it directly, " +
-            "turn off Auto Radial Scale.");
-
         private void OnEnable()
         {
-            m_Mode = serializedObject.FindProperty("mode");
-            m_OctaveStep = serializedObject.FindProperty("octaveStep");
-            m_LinearRadius = serializedObject.FindProperty("linearRadius");
             m_NearClip = serializedObject.FindProperty("nearClip");
             m_FarClip = serializedObject.FindProperty("farClip");
-            m_AutoRadialScale = serializedObject.FindProperty("autoRadialScale");
         }
 
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
 
-            EditorGUILayout.PropertyField(m_Mode, k_Mode);
-            var mode = (RadialMode)m_Mode.intValue;
-            bool mixedMode = m_Mode.hasMultipleDifferentValues;
-
-            EditorGUILayout.Space();
-
-            if (mixedMode)
-            {
-                // モードが混在していると「どれが有効か」を一意に決められません。
-                // 隠すと編集不能に見えるので、この場合だけ全部出します。
-                EditorGUILayout.HelpBox(
-                    OmniL10n.Tr("The selected objects have different modes. Showing all fields."),
-                    MessageType.None);
-                DrawAllFields();
-            }
-            else
-            {
-                DrawModeDescription(mode);
-                EditorGUILayout.Space();
-                DrawFieldsFor(mode);
-            }
-
+            DrawCurveDescription();
             EditorGUILayout.Space();
             DrawViewScaleContract();
             EditorGUILayout.Space();
@@ -128,32 +64,18 @@ namespace Omni.Editor
             serializedObject.ApplyModifiedProperties();
         }
 
-        /// <summary>いま効いている写像の式と、モードの直感的な説明を出します。</summary>
-        private static void DrawModeDescription(RadialMode mode)
+        /// <summary>写像の式と、その直感的な説明を出します。</summary>
+        private static void DrawCurveDescription()
         {
-            string text = mode switch
-            {
-                RadialMode.ThresholdLinearLog => OmniL10n.Tr(
-                    "Within Linear Radius, distance is rendered as ordinary linear distance; only " +
-                    "distance beyond it is logarithmically compressed.\n\n" +
-                    "d × M ≤ R : d' = d × M\n" +
-                    "d × M > R : d' = R + S × log2(d × M / R)\n\n" +
-                    "R is the radius of the linear region, S is the width of render space allocated " +
-                    "each time distance doubles, and M is the multiplier (View Scale) applied to the " +
-                    "logical distance before it reaches the curve. Since S and R are in render units, " +
-                    "the logical extent of the linear region is R / M and tracks M."),
-                RadialMode.SmoothLinearLog => OmniL10n.Tr(
-                    "Compresses logarithmically, smoothly, from near the origin.\n\n" +
-                    "d' = S × log2(1 + d × M / S)\n\n" +
-                    "There is no sharp boundary: it is nearly linear at short distances and " +
-                    "logarithmically compressed at long distances. Since S is in render units, the " +
-                    "logical distance still considered nearly linear is S / M and tracks M."),
-                // RadialMode の全メンバーを上のケースで網羅している。ここに来るのは
-                // シリアライズ済みの古い/無効な列挙値のみ（例: 過去に存在した Linear モードや
-                // PureLogモード。PureLogはd&lt;Sで符号反転する不具合のため削除済み）。
-                _ => OmniL10n.Tr("Unknown mode value. Please choose Mode again."),
-            };
-            EditorGUILayout.HelpBox(text, MessageType.None);
+            EditorGUILayout.HelpBox(
+                OmniL10n.Tr(
+                    "Distance is compressed logarithmically and smoothly, from near the origin.\n\n" +
+                    "d' = S × log2(1 + d × M / S),  S = 1\n\n" +
+                    "There is no linear region and no curve or S setting: even nearby objects are mapped " +
+                    "through the curve, so mistakes in handling the mapping show up close to the camera. " +
+                    "Compression starts at a logical distance of about S / M; adjust it through M " +
+                    "(the logical Near)."),
+                MessageType.None);
         }
 
         /// <summary>MとSの意味をモードやFoldoutに依存せず常時表示します。</summary>
@@ -163,84 +85,10 @@ namespace Omni.Editor
             {
                 OmniL10n.Tr("M is derived automatically: M = Camera Near Clip ÷ Logical Near Clip."),
                 OmniL10n.Tr("M multiplies logical distance before the curve is applied (M-inside); it is not a serialized input."),
-                OmniL10n.Tr("For ThresholdLinearLog, the linear region in logical distance is R / M."),
-                OmniL10n.Tr("For SmoothLinearLog, the slope near the origin is M / ln(2); even M = 1 does not make the Smooth curve an identity transform."),
+                OmniL10n.Tr("The slope near the origin is M / ln(2); even M = 1 does not make the curve an identity transform."),
                 OmniL10n.Tr("SetIdentityViewScale() only sets the additional input multiplier to one; it does not disable Smooth curve distortion."),
-                OmniL10n.Tr("In external observation, increasing S has no monotonic relationship with on-screen object size because the mapped eye distance changes too."),
             });
             EditorGUILayout.HelpBox(text, MessageType.Info);
-        }
-
-        private void DrawFieldsFor(RadialMode mode)
-        {
-            if (mode == RadialMode.ThresholdLinearLog)
-            {
-                EditorGUILayout.PropertyField(m_LinearRadius, k_LinearRadius);
-                if (!m_LinearRadius.hasMultipleDifferentValues)
-                {
-                    DrawMiniHint(OmniL10n.Tr("Ordinary distance relationships hold up to this radius."));
-                }
-                WarnIfNotPositive(m_LinearRadius, k_LinearRadius.text);
-
-                EditorGUILayout.Space();
-                EditorGUILayout.PropertyField(m_AutoRadialScale, k_AutoRadialScale);
-
-                if (m_AutoRadialScale.boolValue && !m_AutoRadialScale.hasMultipleDifferentValues)
-                {
-                    EditorGUILayout.HelpBox(
-                        OmniL10n.Tr(
-                            "When enabled, Octave Step is computed with the following formula.\n\n" +
-                            "S = R × ln(2)\n\n" +
-                            "This value makes the slope of the linear and logarithmic regions match " +
-                            "at the Linear Radius boundary."),
-                        MessageType.None);
-
-                    // 導出値なので編集はさせませんが、実際に効いている S は見せます。
-                    using (new EditorGUI.DisabledScope(true))
-                    {
-                        float derived = m_LinearRadius.hasMultipleDifferentValues
-                            ? 0f
-                            : (float)RadialSettings.SeamlessRadialScale(m_LinearRadius.floatValue);
-                        EditorGUILayout.FloatField(k_DerivedOctaveStep, derived);
-                    }
-                }
-                else
-                {
-                    if (!m_AutoRadialScale.hasMultipleDifferentValues)
-                    {
-                        EditorGUILayout.HelpBox(
-                            OmniL10n.Tr(
-                                "When disabled, you can specify Octave Step manually. This lets you " +
-                                "adjust the far-scenery compression ratio independently, but may " +
-                                "produce a visible kink at the boundary."),
-                            MessageType.None);
-                    }
-
-                    EditorGUILayout.PropertyField(m_OctaveStep, k_OctaveStep);
-                    if (!m_OctaveStep.hasMultipleDifferentValues)
-                    {
-                        DrawMiniHint(OmniL10n.Tr("The width of render space used each time distance doubles."));
-                    }
-                    WarnIfNotPositive(m_OctaveStep, k_OctaveStep.text);
-                }
-
-                return;
-            }
-
-            // SmoothLinearLog は R を読まず、S を直接使います。
-            EditorGUILayout.PropertyField(m_OctaveStep, k_OctaveStep);
-            if (!m_OctaveStep.hasMultipleDifferentValues)
-            {
-                DrawMiniHint(OmniL10n.Tr("The width of render space used each time distance doubles."));
-            }
-            WarnIfNotPositive(m_OctaveStep, k_OctaveStep.text);
-        }
-
-        private void DrawAllFields()
-        {
-            EditorGUILayout.PropertyField(m_LinearRadius, k_LinearRadius);
-            EditorGUILayout.PropertyField(m_AutoRadialScale, k_AutoRadialScale);
-            EditorGUILayout.PropertyField(m_OctaveStep, k_OctaveStep);
         }
 
         /// <summary>
@@ -373,8 +221,14 @@ namespace Omni.Editor
                         OmniL10n.Tr("- (cannot be mapped with this configuration)"));
                 }
 
-                EditorGUILayout.LabelField(
-                    OmniL10n.Tr("Linear-to-Log Transition Distance S"), FormatMeters(driver.EffectiveRadialScale));
+                // 圧縮が始まる論理距離（約 S / M）。
+                if (Omni.Logical.Scalar.TryFromFloat(RadialSettings.RadialScale, out Omni.Logical.Scalar radialScale) &&
+                    RadialSettings.TryScaleByLog2(
+                        radialScale, -driver.EffectiveLog2ViewScale, out Omni.Logical.Scalar onset))
+                {
+                    EditorGUILayout.LabelField(
+                        OmniL10n.Tr("Logical Distance Where Compression Starts (S / M)"), FormatMeters(onset));
+                }
                 EditorGUILayout.ObjectField(OmniL10n.Tr("Active Camera"), camera, typeof(Camera), true);
             }
         }
@@ -430,19 +284,14 @@ namespace Omni.Editor
             }
 
             // 平行投影は放射ワープを通らないので、写像の非線形性そのものが存在せず常に厳密です。
-            bool hardwarePlaneMatches = orthographic ||
-                Omni.Logical.NearClipMath.IsLinearNearPlaneRegime(
-                    in settings, in logicalNear, cosMinAngle);
+            // 透視投影では Smooth Log が Near 近傍も圧縮するため、常に安全側の近似（Conservative）です。
+            bool hardwarePlaneMatches = orthographic;
 
             float renderNear;
             bool renderNearResolved = true;
             if (orthographic)
             {
                 renderNearResolved = logicalNear.TryToFloat(out renderNear);
-            }
-            else if (hardwarePlaneMatches)
-            {
-                renderNear = camera.nearClipPlane;
             }
             else if (!Omni.Logical.NearClipMath.TryGetSafeRenderNear(
                          in settings, in logicalNear, cosMinAngle, out renderNear))
@@ -477,11 +326,10 @@ namespace Omni.Editor
         }
 
         /// <summary>
-        /// 論理 Near 平面が厳密にならない構成のとき、その理由を名指しで警告します。
+        /// 透視投影では論理 Near 平面がハードウェアの平面と一致しないことを説明します。
         /// </summary>
         /// <remarks>
-        /// 「切れ方が仕様と違う」ときに原因が2つ（モードか恒等半径か）しかないので、
-        /// どちらなのかをここで確定させます。強制はせず、警告に留めます。
+        /// 「切れ方が仕様と違う」と感じたときに、原因が写像の仕様（Smooth Log は Near 近傍も圧縮する）だと分かるようにします。
         /// </remarks>
         private void WarnIfNearClipRequiresConservativePlane()
         {
@@ -497,40 +345,11 @@ namespace Omni.Editor
                 return;
             }
 
-            if (!Omni.Logical.NearClipMath.TryGetPerspectiveCosMinAngle(
-                    camera.fieldOfView, camera.aspect, out float cosMinAngle))
-            {
-                return;
-            }
-
-            RadialSettings settings = RadialSettings.FromDriver(driver);
-            Omni.Logical.Scalar logicalNear = driver.EffectiveNearClip;
-            if (Omni.Logical.NearClipMath.IsLinearNearPlaneRegime(
-                    in settings, in logicalNear, cosMinAngle))
-            {
-                return;
-            }
-
-            if (settings.Mode != RadialMode.ThresholdLinearLog)
-            {
-                EditorGUILayout.HelpBox(
-                    OmniL10n.Tr(
-                        "SmoothLinearLog compresses even the closest range, so the logical Near " +
-                        "plane cannot be represented by one matching hardware near plane. " +
-                        "Rendering never over-clips, but the screen center keeps a little geometry " +
-                        "closer than Near (see Center Under-clip). Switch to ThresholdLinearLog " +
-                        "for a hardware plane that matches the logical Near plane."),
-                    MessageType.Info);
-                return;
-            }
-
             EditorGUILayout.HelpBox(
                 OmniL10n.Tr(
-                    "Linear Radius is too small for the near region: the logical Near plane " +
-                    "reaches into the logarithmic range at the frustum corners. Rendering never " +
-                    "over-clips, but the plane is approximated. Increase Linear Radius to at " +
-                    "least {0} (render units) for a hardware plane that matches logical Near.",
-                    (camera.nearClipPlane / cosMinAngle).ToString("0.######")),
+                    "The mapping compresses even the closest range, so the logical Near plane cannot be " +
+                    "represented by one matching hardware near plane. Rendering never over-clips, but the " +
+                    "screen center keeps a little geometry closer than Near (see Center Under-clip)."),
                 MessageType.Info);
         }
 
@@ -545,25 +364,6 @@ namespace Omni.Editor
             }
 
             EditorGUILayout.LabelField(label, OmniL10n.Tr("- (cannot be unmapped with this configuration)"));
-        }
-
-        private static void DrawMiniHint(string text)
-        {
-            EditorGUILayout.LabelField(text, EditorStyles.wordWrappedMiniLabel);
-        }
-
-        private static void WarnIfNotPositive(SerializedProperty property, string label)
-        {
-            if (property.hasMultipleDifferentValues || property.floatValue > 0f)
-            {
-                return;
-            }
-
-            EditorGUILayout.HelpBox(
-                OmniL10n.Tr(
-                    "{0} is 0 or less. The mapping is not valid unless the value is positive (it will " +
-                    "be rounded to the default value for rendering).", label),
-                MessageType.Warning);
         }
 
         /// <summary>Logical固定小数点で保持する距離の正値チェックです。</summary>

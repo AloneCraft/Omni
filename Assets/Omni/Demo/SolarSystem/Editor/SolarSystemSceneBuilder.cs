@@ -215,8 +215,7 @@ namespace Omni.SolarSystem.Editor{
             var data=g.GetComponent<UniversalAdditionalCameraData>();if(data==null){data=g.AddComponent<UniversalAdditionalCameraData>();}
             data.SetRenderer(0);data.renderPostProcessing=true;data.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             RadialCamera radial=g.GetComponent<RadialCamera>();if(radial==null){radial=g.AddComponent<RadialCamera>();}
-            // EarthToMoon と同じ設定（ThresholdLinearLog、線形半径 100m、論理 near 3cm）。far は太陽系全体を含むよう上限にします。
-            radial.mode=RadialMode.ThresholdLinearLog;radial.linearRadius=100;radial.octaveStep=20;radial.autoRadialScale=true;
+            // 写像は製品の Smooth Log（S = 1）で、論理 near 3cm（M = 10）。far は太陽系全体を含むよう上限にします。
             radial.nearClip=L.ScalarField.FromString("0.03");radial.farClip=L.Scalar.MaxValue;
             if(g.GetComponent<AudioListener>()==null){g.AddComponent<AudioListener>();}
             EditorUtility.SetDirty(camera);EditorUtility.SetDirty(data);EditorUtility.SetDirty(radial);

@@ -59,12 +59,7 @@ namespace Omni.Development.DotsRadial
             Omni.RadialSettings settings = Omni.RadialSettings.Default;
             if (camera.TryGetComponent(out Omni.RadialCamera radial))
             {
-                settings = new Omni.RadialSettings(
-                    radial.mode,
-                    radial.EffectiveRadialScale,
-                    radial.linearRadius,
-                    radial.EffectiveLog2ViewScale,
-                    radial.EffectiveFarClip);
+                settings = Omni.RadialSettings.FromDriver(radial);
             }
 
             if (!settings.TryMap(in relative, out float3 mapped) ||

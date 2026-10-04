@@ -126,8 +126,6 @@ namespace Omni.Verification
         public string scaleId;
         public string logicalNearMeters;
         public string logicalFarMeters;
-        public float linearRadius;
-        public float radialScale;
         public float log2ViewScale;
         public int seed;
         public float fixedDeltaSeconds;
@@ -402,13 +400,11 @@ namespace Omni.Verification
         public static IReadOnlyList<RenderingRegressionPreset> CreatePresets() =>
             new[]
             {
-                Preset("P-STD", "S1", "0.01", "879847933949034400000000000", 10f),
-                Preset("P-NANO", "S0", "0.000000001", "1", 0.001f),
-                Preset("P-MAX", "S5", "1", "879847933949034400000000000", 200f),
-                Preset("P-R200", "S1", "0.000000001", "1000000", 200f),
-                Preset("P-R002", "S1", "0.000000001", "1000000", 0.02f),
-                Preset("P-R0002", "S0", "0.000000001", "1", 0.002f),
-                Preset("P-R0001", "S0", "0.000000001", "1", 0.001f),
+                // 写像は Smooth Log（S = 1）だけなので、Preset は論理 Near/Far とスケールだけで決まります
+                // （線形半径 R だけが違った P-R200・P-R002・P-R0002・P-R0001 は、2026-10-04 に曲線の選択を消したので削除）。
+                Preset("P-STD", "S1", "0.01", "879847933949034400000000000"),
+                Preset("P-NANO", "S0", "0.000000001", "1"),
+                Preset("P-MAX", "S5", "1", "879847933949034400000000000"),
             };
 
         public static IReadOnlyList<RenderingRegressionCase> CreateCases()
@@ -455,15 +451,13 @@ namespace Omni.Verification
             };
 
         private static RenderingRegressionPreset Preset(
-            string id, string scaleId, string near, string far, float linearRadius) =>
+            string id, string scaleId, string near, string far) =>
             new()
             {
                 id = id,
                 scaleId = scaleId,
                 logicalNearMeters = near,
                 logicalFarMeters = far,
-                linearRadius = linearRadius,
-                radialScale = RadialSettings.SeamlessRadialScale(linearRadius),
                 log2ViewScale = 0f,
                 seed = 0x4f4d4e49,
                 fixedDeltaSeconds = 1f / 60f,

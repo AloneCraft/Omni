@@ -70,8 +70,7 @@ namespace Omni.PlanetSurface.Editor{
                 camera.fieldOfView=55;camera.nearClipPlane=0.03f;camera.farClipPlane=1000;
                 cameraObject.AddComponent<UniversalAdditionalCameraData>().SetRenderer(0);
                 var radial=cameraObject.AddComponent<RadialCamera>();
-                radial.mode=RadialMode.ThresholdLinearLog;radial.linearRadius=100;radial.octaveStep=20;
-                radial.nearClip=L.ScalarField.FromString("0.03");radial.farClip=L.ScalarField.FromString("100000000");radial.autoRadialScale=true;
+                radial.nearClip=L.ScalarField.FromString("0.03");radial.farClip=L.ScalarField.FromString("100000000");
                 var light=new GameObject("Low Sun").AddComponent<Light>();
                 light.type=LightType.Directional;light.intensity=1.6f;light.shadows=LightShadows.Hard;
                 // 月面は空気散乱で影が軟化しない。接写でクレーター縁と岩の投影影を保持します。

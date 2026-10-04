@@ -133,8 +133,7 @@ namespace Omni.Verification.Editor
                 if (caseName == "radial-one")
                 {
                     var radial = camera.GetComponent<Omni.RadialCamera>();
-                    radial.autoRadialScale = false;
-                    radial.octaveStep = 1f;
+                    radial.SetViewScale(1f);
                 }
                 // 全段階で同じ投影を維持する。RT解除後のGame View aspectを計測に使わない。
                 const int width = 1440;
@@ -203,9 +202,8 @@ namespace Omni.Verification.Editor
                 camera = CreateTerminalSsaoCamera(source, true, out otherOwner);
                 camera.aspect = (float)width / height;
                 var otherRadial = camera.GetComponent<Omni.RadialCamera>();
-                otherRadial.autoRadialScale = false;
-                otherRadial.octaveStep = caseName == "radial-one" ? .01f : 1f;
-                report.AppendLine($"cameraSequence=A:{cameraA.GetEntityId()} -> B:{camera.GetEntityId()} -> A; B.octaveStep={otherRadial.octaveStep:R}");
+                otherRadial.SetViewScale(caseName == "radial-one" ? 100f : 1f);
+                report.AppendLine($"cameraSequence=A:{cameraA.GetEntityId()} -> B:{camera.GetEntityId()} -> A; B.log2ViewScale={otherRadial.EffectiveLog2ViewScale:R}");
                 yield return null;
                 Take("07b-other-camera-on");
                 camera = cameraA;

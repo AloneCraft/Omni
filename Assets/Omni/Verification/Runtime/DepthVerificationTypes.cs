@@ -12,13 +12,14 @@ namespace Omni.Verification
         PositiveRadialScaleCurrent = 3,
     }
 
-    /// <summary>D04でRとSの影響を分離する検証条件です。</summary>
+    /// <summary>
+    /// D04で比べる写像の条件です。写像は Smooth Log（S = 1）だけなので、Radial の有無の2つです
+    /// （旧: 線形半径 R と S の組み合わせ。2026-10-04 に曲線の選択を製品から消しました）。
+    /// </summary>
     public enum DepthVerificationCurveCondition
     {
         LinearIdentity = 0,
-        RadialR047AutoScale = 1,
-        RadialR002AutoScale = 2,
-        RadialR002FixedS047 = 3,
+        RadialSmoothLog = 1,
     }
 
     /// <summary>Scene Viewで再現可能な観察位置です。</summary>

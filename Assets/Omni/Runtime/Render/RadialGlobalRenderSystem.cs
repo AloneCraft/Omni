@@ -1080,12 +1080,15 @@ namespace Omni
 
         /// <summary>
         /// <c>RadialWarp.hlsl</c> の恒等センチネル（<c>OMNI_RADIAL_MODE_IDENTITY</c>）です。
-        /// <see cref="Omni.RadialMode"/> には入れません —— 列挙値は
-        /// <c>RadialCamera.mode</c> としてシーンにシリアライズされるため、Identity が
-        /// 保存されると「原因不明でワープしないシーン」が生まれます。
-        /// 配布する <see cref="WarpParameters.Mode"/> にだけ現れる値です。
+        /// 写像を行わない描画（ワープ無効・RadialCamera 無し・正投影）にだけ配る値で、
+        /// 写像する描画は <see cref="SmoothLogModeValue"/> です。曲線の選択はありません。
         /// </summary>
         private const float IdentityModeValue = -1f;
+
+        /// <summary>
+        /// <c>RadialWarp.hlsl</c> の Smooth Log（<c>OMNI_RADIAL_MODE_SMOOTHLOG</c>）です。写像する描画は常にこの値です。
+        /// </summary>
+        private const float SmoothLogModeValue = 0f;
 
         private static bool s_WarpEnabled = true;
 
@@ -2228,40 +2231,16 @@ namespace Omni
                 return false;
             }
 
-            float radialScale = packet.Curve.x;
-            float mode = packet.Curve.y;
-            float linearRadius = packet.Curve.z;
+            // 写像は Smooth Log（S = 1）だけです: F = log2(1 + q)、q = d·M。packet の S・線形半径の位置は読みません。
             float scaledLog2Distance = log2Distance + packet.Curve.w;
-            if (!float.IsFinite(radialScale) || !float.IsFinite(mode) ||
-                !float.IsFinite(linearRadius) || !float.IsFinite(scaledLog2Distance))
+            if (!float.IsFinite(scaledLog2Distance))
             {
                 return false;
             }
 
-            if (radialScale <= 0.001f)
-            {
-                mappedDistance = Mathf.Pow(2.0f, Mathf.Clamp(scaledLog2Distance, -126.0f, 126.0f));
-                return float.IsFinite(mappedDistance);
-            }
-
-            if (mode > 1.5f)
-            {
-                float radius = Mathf.Max(linearRadius, 0.001f);
-                float log2Radius = Mathf.Log(radius, 2.0f);
-                mappedDistance = scaledLog2Distance <= log2Radius
-                    ? Mathf.Pow(2.0f, Mathf.Clamp(scaledLog2Distance, -126.0f, 126.0f))
-                    : radius + radialScale * (scaledLog2Distance - log2Radius);
-            }
-            else
-            {
-                float safeScale = Mathf.Max(radialScale, 0.001f);
-                float ratioLog2 = scaledLog2Distance - Mathf.Log(safeScale, 2.0f);
-                float softplusLog2 =
-                    Mathf.Max(ratioLog2, 0.0f) +
-                    Mathf.Log(1.0f + Mathf.Pow(2.0f, -Mathf.Abs(ratioLog2)), 2.0f);
-                mappedDistance = safeScale * softplusLog2;
-            }
-
+            mappedDistance =
+                Mathf.Max(scaledLog2Distance, 0.0f) +
+                Mathf.Log(1.0f + Mathf.Pow(2.0f, -Mathf.Abs(scaledLog2Distance)), 2.0f);
             return float.IsFinite(mappedDistance) && mappedDistance >= 0.0f;
         }
 
@@ -4556,8 +4535,11 @@ namespace Omni
         /// </summary>
         internal struct WarpParameters
         {
+            /// <summary>常に <see cref="RadialSettings.RadialScale"/>（GPU の packet の x。シェーダーは読みません）。</summary>
             public float RadialScale;
+            /// <summary><see cref="SmoothLogModeValue"/>（写像する）か <see cref="IdentityModeValue"/>（写像しない）。</summary>
             public float Mode;
+            /// <summary>予約（常に 0。旧線形半径の packet の位置。シェーダーは読みません）。</summary>
             public float LinearRadius;
             public float Log2ViewScale;
             public Vector4 EyeRelative;
@@ -5153,9 +5135,9 @@ namespace Omni
                 camera, out Vector4 viewRow0, out Vector4 viewRow1, out Vector4 viewRow2);
             return new WarpParameters
             {
-                RadialScale = 1f,
+                RadialScale = RadialSettings.RadialScale,
                 Mode = IdentityModeValue,
-                LinearRadius = 10f,
+                LinearRadius = 0f,
                 Log2ViewScale = 0f,
                 EyeRelative = Vector4.zero,
                 EyeRelativeExponent = 0f,
@@ -5185,9 +5167,7 @@ namespace Omni
             if (!identity && source.HasDriver)
             {
                 RadialCamera driver = source.Driver;
-                parameters.RadialScale = driver.EffectiveRadialScale;
-                parameters.Mode = (float)driver.mode;
-                parameters.LinearRadius = driver.linearRadius;
+                parameters.Mode = SmoothLogModeValue;
                 parameters.Log2ViewScale = Mathf.Clamp(
                     driver.EffectiveLog2ViewScale, -1.0e6f, 1.0e6f);
             }
@@ -6475,21 +6455,9 @@ namespace Omni
         /// 描画空間 near を返します。決められない場合は Camera の値をそのまま返します。
         /// </summary>
         /// <remarks>
-        /// <para>
-        /// <b>恒等領域では Camera の値をそのまま返します。</b>
-        /// <see cref="Omni.Logical.NearClipMath.IsLinearNearPlaneRegime"/> が true のとき、解析的には
-        /// <c>safeRenderNear == camera.nearClipPlane</c> ですが、実際に計算すると
-        /// <c>(N/cosθ)·M·cosθ</c> の丸めで 1〜2ulp ずれます。そのずれで投影行列を毎フレーム
-        /// 上書きすると、既存シーンの見え方に理由のない差分が入り、「変更していないのに
-        /// 変わった」という最悪の回帰になります。定理が同値を保証している以上、
-        /// ここでは計算値ではなく Camera の値を採用します。
-        /// </para>
-        /// <para>
-        /// 非恒等領域（SmoothLinearLog、または恒等半径が Near 近傍を覆えていない構成）では
-        /// 解析解を使います。<see cref="RadialCamera.nearClip"/> が示す論理距離と実際の
-        /// クリップ位置が食い違っている状態の是正なので、<b>見え方は変わります</b>
-        /// （手前がわずかに切られる方向）。
-        /// </para>
+        /// Smooth Log の写像は Near 近傍でも恒等ではないため、常に解析解を使います。
+        /// <see cref="RadialCamera.nearClip"/> が示す論理距離より奥を、四隅でも切らない値です
+        /// （画面中央は手前がわずかに切られる方向にずれます）。
         /// </remarks>
         private static float ResolvePerspectiveSafeRenderNear(Camera camera,RadialCamera driver)
         {
@@ -6509,15 +6477,6 @@ namespace Omni
 
             RadialSettings settings = RadialSettings.FromDriver(driver);
             Omni.Logical.Scalar logicalNear = driver.EffectiveNearClip;
-            if (Omni.Logical.NearClipMath.IsLinearNearPlaneRegime(
-                    in settings,logicalNear,cosMinAngle))
-            {
-                Omni.Logical.OmniCullingDebug.NoteNearClip(
-                    camera,resolved:true,hardwarePlaneMatches:true,orthographic:false,logicalNear,
-                    fallback,fallback,cosMinAngle,centerUnderClipRatio:0.0f);
-                return fallback;
-            }
-
             if (!Omni.Logical.NearClipMath.TryGetSafeRenderNear(
                     in settings,logicalNear,cosMinAngle,out float safeRenderNear))
             {
@@ -6532,8 +6491,7 @@ namespace Omni
                 return fallback;
             }
 
-            // 厳密でない構成でだけ、過小クリップ量を測ります（厳密なら定義上0で、
-            // 測るために写像を往復させる意味がありません）。
+            // 画面中央の過小クリップ量を測ります（Inspector の Center Under-clip）。
             if (!Omni.Logical.NearClipMath.TryGetCenterUnderClipRatio(
                     in settings,logicalNear,cosMinAngle,out float underClipRatio))
             {

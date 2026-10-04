@@ -9,6 +9,12 @@ namespace Omni
 {
     /// <summary>
     /// Radial（対数）ワープのパラメータ一式です。
+    /// <para>
+    /// 写像は Smooth Log ひとつだけです: <c>F(d) = S·log2(1 + d·M/S)</c>、S = <see cref="RadialScale"/> = 1（定数）。
+    /// 線形域（ThresholdLinearLog）や曲線・S の選択は持ちません。近くがほぼ恒等（一様な拡大）になる構成では、
+    /// 写像の扱いの誤りが近景で見えず、描画の不具合を見つけられないためです（2026-10-04 の判断）。
+    /// 調整できるのは View Scale M（<c>Camera の Near ÷ 論理 near</c>）だけで、曲がり始めは論理距離で約 1/M です。
+    /// </para>
     /// <see cref="RadialCamera"/> の該当フィールドから取り込み、GPU頂点ワープ
     /// （<c>Omni/RadialGlobalLit</c> シェーダーのOmni Radial写像）と
     /// CPU側のTransform書き換えが同一のカーブを共有するための単一の正本です。
@@ -18,98 +24,43 @@ namespace Omni
     public struct RadialSettings : IEquatable<RadialSettings>
     {
         /// <summary>
-        /// 新規のRadialCameraとSceneView Radial編集で既定とするモードです。境界の無い
-        /// SmoothLinearLogを優先します。近距離も傾き1/ln2で圧縮され、ハードウェアNearは
-        /// 論理Nearと一致せず安全側へ倒れます。近傍を1:1に保つ必要がある構成は
-        /// ThresholdLinearLogを明示します。
+        /// 放射スケールS（距離が2倍になるごとに進む描画距離、Unity単位）です。定数で、設定はありません。
+        /// GPU の <c>RadialWarp.hlsl</c> も同じ値（S = 1）で写像します。
         /// </summary>
-        public const RadialMode DefaultMode = RadialMode.SmoothLinearLog;
-
-        /// <summary>放射スケールS（オクターブあたりのUnity単位）の既定値です。</summary>
-        public const float DefaultRadialScale = 10f;
-
-        /// <summary>線形半径R（この距離までは一切歪まない）の既定値です。</summary>
-        public const float DefaultLinearRadius = 10f;
-
-        /// <summary>
-        /// 線形域と対数域が継ぎ目なく繋がる放射スケールSを返します（ThresholdLinearLog用）。
-        /// <para>
-        /// ThresholdLinearLogの写像は <c>d&lt;=R: d</c>、<c>d&gt;R: R + S*log2(d/R)</c> です。
-        /// 対数側の傾きは <c>S/(d*ln2)</c> で、境界 <c>d=R</c> では <c>S/(R*ln2)</c> となります。
-        /// これが線形側の傾き1と一致する条件が <c>S = R*ln2</c> で、満たすと境界に折れ目が出ません。
-        /// </para>
-        /// <para>
-        /// 例: R=10 に対して S=1 だと傾きが0.14となり、10mを超えた瞬間に約7倍の圧縮がかかって
-        /// 風景が急激に潰れます。S=R*ln2≒6.93 なら滑らかに移行します。
-        /// </para>
-        /// </summary>
-        /// <param name="linearRadius">線形半径R。</param>
-        /// <returns>継ぎ目のない放射スケールS。</returns>
-        public static float SeamlessRadialScale(float linearRadius)
-        {
-            return linearRadius * NaturalLogOfTwo;
-        }
+        public const float RadialScale = 1f;
 
         /// <summary>
         /// View Scale（M。カーブへ渡す前の論理距離に掛かる倍率）の既定値です。
-        /// M=1は追加の入力倍率が等倍という意味で、SmoothLinearLog自体を恒等変換にはしません。
+        /// M=1は追加の入力倍率が等倍という意味で、写像自体を恒等変換にはしません（原点近傍の傾きは 1/ln2）。
         /// </summary>
         public const float DefaultLog2ViewScale = 0f;
 
         /// <summary>論理 Far Clip の既定値です。<see cref="RadialCamera.DefaultFarClip"/>と揃えます。</summary>
         public static readonly Omni.Logical.Scalar DefaultFarClip = RadialCamera.DefaultFarClip;
 
-        [SerializeField] private RadialMode m_Mode;
-        [SerializeField] private float m_RadialScale;
-        [SerializeField] private float m_LinearRadius;
         [SerializeField] private float m_Log2ViewScale;
         [SerializeField] private Omni.Logical.ScalarField m_FarClip;
 
         /// <summary>
-        /// 各パラメータを指定して設定を生成します。無効な値は既定値へ丸められます。
+        /// View Scale を指定して設定を生成します。無効な値は既定値へ丸められます。
         /// </summary>
-        /// <param name="mode">ワープカーブの種類。</param>
-        /// <param name="radialScale">正で有限な放射スケールS（描画単位）。</param>
-        /// <param name="linearRadius">正で有限な線形半径R（描画単位。ThresholdLinearLogのみ使用）。</param>
         /// <param name="log2ViewScale">有限なlog2(M)。Mそのものは渡しません。</param>
-        public RadialSettings(
-            RadialMode mode,
-            float radialScale,
-            float linearRadius,
-            float log2ViewScale = DefaultLog2ViewScale)
-            : this(mode, radialScale, linearRadius, log2ViewScale, DefaultFarClip)
+        public RadialSettings(float log2ViewScale)
+            : this(log2ViewScale, DefaultFarClip)
         {
         }
 
         /// <summary>論理Far Clipを含む全パラメータを指定して設定を生成します。</summary>
         public RadialSettings(
-            RadialMode mode,
-            float radialScale,
-            float linearRadius,
             float log2ViewScale,
             in Omni.Logical.Scalar logicalFarClip)
         {
-            m_Mode = IsDefinedMode(mode) ? mode : DefaultMode;
-            m_RadialScale = IsPositiveFinite(radialScale) ? radialScale : DefaultRadialScale;
-            m_LinearRadius = IsPositiveFinite(linearRadius) ? linearRadius : DefaultLinearRadius;
             m_Log2ViewScale = IsFinite(log2ViewScale) ? log2ViewScale : DefaultLog2ViewScale;
             m_FarClip = IsPositive(logicalFarClip) ? logicalFarClip : DefaultFarClip;
         }
 
         /// <summary>SceneView Radial編集の既定設定です。</summary>
-        public static RadialSettings Default => new(
-            DefaultMode,
-            DefaultRadialScale,
-            DefaultLinearRadius);
-
-        /// <summary>ワープカーブの種類です。</summary>
-        public RadialMode Mode => IsDefinedMode(m_Mode) ? m_Mode : DefaultMode;
-
-        /// <summary>放射スケールSです。常に正で有限な値を返します。</summary>
-        public float RadialScale => IsPositiveFinite(m_RadialScale) ? m_RadialScale : DefaultRadialScale;
-
-        /// <summary>線形半径Rです。常に正で有限な値を返します。</summary>
-        public float LinearRadius => IsPositiveFinite(m_LinearRadius) ? m_LinearRadius : DefaultLinearRadius;
+        public static RadialSettings Default => new(DefaultLog2ViewScale);
 
         /// <summary>
         /// log2(View Scale)です。Mはカーブへ渡す前の距離に適用します（M-inside）。
@@ -138,12 +89,6 @@ namespace Omni
                 return IsPositive(value) ? value : DefaultFarClip;
             }
         }
-
-        /// <summary>
-        /// このモードで「歪みが一切発生しない」半径を返します。
-        /// ThresholdLinearLogでは<see cref="LinearRadius"/>、それ以外は0（常に歪む）です。
-        /// </summary>
-        public float IdentityRadius => Mode == RadialMode.ThresholdLinearLog ? LinearRadius : 0f;
 
         /// <summary>
         /// ワープ中心からの相対位置を、描画空間の相対位置へ写像します。
@@ -414,11 +359,7 @@ namespace Omni
                 return Default;
             }
 
-            // 自動導出が有効なら描画と同じ実効値を取り込み、CPU側の写像とカーブを一致させます。
             return new RadialSettings(
-                driver.mode,
-                driver.EffectiveRadialScale,
-                driver.linearRadius,
                 driver.EffectiveLog2ViewScale,
                 driver.EffectiveFarClip);
         }
@@ -525,20 +466,8 @@ namespace Omni
                 return false;
             }
 
-            float candidate;
-            if (Mode == RadialMode.ThresholdLinearLog)
-            {
-                float log2Radius = Log2(LinearRadius);
-                candidate = scaledLog2Distance <= log2Radius
-                    ? Mathf.Pow(2f, scaledLog2Distance)
-                    : LinearRadius + (RadialScale * (scaledLog2Distance - log2Radius));
-            }
-            else
-            {
-                float log2Scale = Log2(RadialScale);
-                candidate = RadialScale *
-                    Log2OnePlusPowerOfTwo(scaledLog2Distance - log2Scale);
-            }
+            // F(q) = S·log2(1 + q/S)、S = 1。
+            float candidate = Log2OnePlusPowerOfTwo(scaledLog2Distance);
 
             if (!IsFinite(candidate) || candidate < 0f)
             {
@@ -552,10 +481,7 @@ namespace Omni
         /// <inheritdoc />
         public bool Equals(RadialSettings other)
         {
-            return Mode == other.Mode &&
-                RadialScale.Equals(other.RadialScale) &&
-                LinearRadius.Equals(other.LinearRadius) &&
-                Log2ViewScale.Equals(other.Log2ViewScale) &&
+            return Log2ViewScale.Equals(other.Log2ViewScale) &&
                 FarClip.Equals(other.FarClip);
         }
 
@@ -568,45 +494,31 @@ namespace Omni
         /// <inheritdoc />
         public override int GetHashCode()
         {
-            return HashCode.Combine(Mode, RadialScale, LinearRadius, Log2ViewScale, FarClip);
+            return HashCode.Combine(Log2ViewScale, FarClip);
         }
 
         /// <inheritdoc />
         public override string ToString()
         {
-            return $"{Mode} S={RadialScale:G6} R={LinearRadius:G6} log2(M)={Log2ViewScale:G6}";
+            return $"SmoothLog S={RadialScale:G6} log2(M)={Log2ViewScale:G6}";
         }
 
         private const float NaturalLogOfTwo = 0.6931471805599453f;
         private const float InverseNaturalLogOfTwo = 1.4426950408889634f;
         private const float SmoothOriginLog2Scale = 0.5287663729448977f;
 
-        private float OriginLog2Scale =>
-            Log2ViewScale +
-            (Mode == RadialMode.SmoothLinearLog ? SmoothOriginLog2Scale : 0f);
+        // 原点の極限の倍率 F'(0) = M/ln2 の log2。
+        private float OriginLog2Scale => Log2ViewScale + SmoothOriginLog2Scale;
 
         private bool TryGetUnmappedLog2Distance(
             float mappedDistance,
             out float logicalLog2Distance)
         {
             logicalLog2Distance = 0f;
-            float scaledLog2Distance;
-            if (Mode == RadialMode.ThresholdLinearLog)
+            // q = S·(2^(F/S) − 1)、S = 1。
+            if (!TryLog2PowerOfTwoMinusOne(mappedDistance, out float scaledLog2Distance))
             {
-                scaledLog2Distance = mappedDistance <= LinearRadius
-                    ? Log2(mappedDistance)
-                    : Log2(LinearRadius) +
-                      ((mappedDistance - LinearRadius) / RadialScale);
-            }
-            else
-            {
-                float y = mappedDistance / RadialScale;
-                if (!TryLog2PowerOfTwoMinusOne(y, out float log2CurveInput))
-                {
-                    return false;
-                }
-
-                scaledLog2Distance = Log2(RadialScale) + log2CurveInput;
+                return false;
             }
 
             float candidate = scaledLog2Distance - Log2ViewScale;
@@ -730,7 +642,7 @@ namespace Omni
 
         /// <summary>
         /// 小さい正の値を足す対数を、float丸めで消さずに求めます。
-        /// SmoothLinearLog のM-inside写像では、<c>2^x</c> がfloatの1ulp未満になる距離も
+        /// M-inside写像では、<c>2^x</c> がfloatの1ulp未満になる距離も
         /// Logicalとして有効です。先に <c>1f + x</c> を作ると、その差分が失われて
         /// 逆写像が元のLogical距離へ戻らなくなるため、十分小さい範囲は級数で評価します。
         /// </summary>
@@ -802,15 +714,6 @@ namespace Omni
             // LogicalScalar.CompareTo経路がGC.Alloc sampleを発生させるため、固定小数の
             // 正本である符号bitとzero判定から直接決め、毎Camera描画を割り当てなしにします。
             return !value.IsNegative && !value.IsZero;
-        }
-
-        private static bool IsDefinedMode(RadialMode mode)
-        {
-            // Enum.IsDefined(Type, object) はRadialModeをboxします。RadialSettingsは
-            // Cameraごとの投影・View publishから複数回参照されるため、公開されている
-            // 有効値を明示比較し、定常描画のManaged GCを発生させません。
-            return mode == RadialMode.SmoothLinearLog ||
-                mode == RadialMode.ThresholdLinearLog;
         }
 
         private static bool IsFinite(float value)

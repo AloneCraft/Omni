@@ -64,7 +64,7 @@ internal static class TerminalGameViewOctaveCapture
             scene.path != source.scene || scene.isDirty || SceneManager.sceneCount != 1 ||
             !StageUtility.GetCurrentStageHandle().Equals(StageUtility.GetMainStageHandle()) ||
             camera == null || !camera.TryGetComponent(out RadialCamera radial) ||
-            !radial.isActiveAndEnabled || radial.octaveStep != source.originalStep ||
+            !radial.isActiveAndEnabled || Mathf.Abs(radial.EffectiveLog2ViewScale - source.originalLog2ViewScale) > 1e-4f ||
             EditorUtility.IsDirty(radial) || camera.transform.position != source.cameraPosition ||
             camera.transform.rotation != source.cameraRotation ||
             camera.nearClipPlane != source.originalCameraNear ||
@@ -122,7 +122,7 @@ internal static class TerminalGameViewOctaveCapture
                 remaining++;
         }
         bool restored = remaining == 0 && !scene.isDirty &&
-            radial.octaveStep == source.originalStep &&
+            Mathf.Abs(radial.EffectiveLog2ViewScale - source.originalLog2ViewScale) <= 1e-4f &&
             RadialSceneBatchRendererService.IsActive;
         var result = new LightDirtyRecoveryReport
         {
@@ -178,7 +178,8 @@ internal static class TerminalGameViewOctaveCapture
         private int targetDisplay;
         private bool radialDirty;
         private bool sceneDirty;
-        private float originalStep;
+        // 写像の S は 1 に固定です。段（Steps）は S 相当の値で、View Scale M = 1/値 として与えます（曲がり始めの論理距離が同じ）。
+        private Omni.Logical.ScalarField originalNear;
         private string originalRadialJson;
         private int backendGeneration;
         private int residents;
@@ -228,9 +229,8 @@ internal static class TerminalGameViewOctaveCapture
                 throw new InvalidOperationException("Natural capture requires the current TerminalScene alone in the Main Stage, stable Edit Mode.");
             camera = Camera.main;
             if (camera == null || !camera.isActiveAndEnabled || camera.gameObject.scene != scene ||
-                camera.targetTexture != null || !camera.TryGetComponent(out radial) || !radial.enabled ||
-                radial.mode != RadialMode.SmoothLinearLog)
-                throw new InvalidOperationException("The actual enabled MainCamera, no explicit targetTexture, and SmoothLinearLog RadialCamera are required; no camera is created or moved.");
+                camera.targetTexture != null || !camera.TryGetComponent(out radial) || !radial.enabled)
+                throw new InvalidOperationException("The actual enabled MainCamera, no explicit targetTexture, and an enabled RadialCamera are required; no camera is created or moved.");
             if (!RadialSceneBatchRendererService.IsActive || RadialSceneBatchRendererService.ResidentInstanceCount <= 0)
                 throw new InvalidOperationException("The current Terminal BRG backend must already be active with resident renderers.");
             if (UniversalRenderPipelineDebugDisplaySettings.Instance.materialSettings.materialDebugMode != DebugMaterialMode.None)
@@ -263,7 +263,7 @@ internal static class TerminalGameViewOctaveCapture
             nearClip = camera.nearClipPlane;
             farClip = camera.farClipPlane;
             cullingMask = camera.cullingMask;
-            originalStep = radial.octaveStep;
+            originalNear = radial.nearClip;
             originalRadialJson = EditorJsonUtility.ToJson(radial);
             radialDirty = EditorUtility.IsDirty(radial);
             sceneDirty = scene.isDirty;
@@ -291,7 +291,7 @@ internal static class TerminalGameViewOctaveCapture
             report.sceneHandle = scene.handle.GetRawData().ToString();
             report.cameraEntityId = EntityId.ToULong(camera.GetEntityId()).ToString();
             report.windowEntityId = EntityId.ToULong(window.GetEntityId()).ToString();
-            report.originalStep = originalStep;
+            report.originalStep = Mathf.Pow(2f, -radial.EffectiveLog2ViewScale);
             report.originalCameraNear = nearClip;
             report.originalLog2ViewScale = radial.EffectiveLog2ViewScale;
             report.originalSceneDirty = sceneDirty;
@@ -335,7 +335,7 @@ internal static class TerminalGameViewOctaveCapture
             }
             revisionBeforeStep = RadialViewRegistry.TryGetLatest(camera.GetEntityId(), out ViewSnapshot previous)
                 ? previous.FrameRevision : 0;
-            radial.octaveStep = CurrentStep;
+            radial.SetViewScale(1f / CurrentStep);
             if (DepthObserved)
             {
                 TextureSource source = FindUniqueTexture(window);
@@ -368,8 +368,8 @@ internal static class TerminalGameViewOctaveCapture
                     snapshot.CameraInstanceId != camera.GetEntityId() || snapshot.ViewId != camera.GetEntityId() ||
                     snapshot.FrameRevision <= revisionBeforeStep || snapshot.UnityFrameIndex != Time.frameCount ||
                     !snapshot.IsRadialActive || !snapshot.GpuFrame.IsUsable ||
-                    snapshot.GpuFrame.RadialScale != CurrentStep ||
-                    snapshot.GpuFrame.Mode != (float)RadialMode.SmoothLinearLog)
+                    Mathf.Abs(snapshot.GpuFrame.Log2ViewScale - Mathf.Log(1f / CurrentStep, 2f)) > 1e-3f ||
+                    snapshot.GpuFrame.Mode != 0f)
                 {
                     lastObservation = "MainCamera ended without a fresh, matching RadialViewRegistry snapshot.";
                     return;
@@ -423,7 +423,7 @@ internal static class TerminalGameViewOctaveCapture
             try
             {
                 ValidateUnchangedState();
-                if (radial.octaveStep != CurrentStep)
+                if (Mathf.Abs(radial.EffectiveLog2ViewScale - Mathf.Log(1f / CurrentStep, 2f)) > 1e-3f)
                     throw new InvalidOperationException("OctaveStep was changed externally during capture.");
                 if (EditorApplication.timeSinceStartup > deadline)
                     throw new TimeoutException("Natural Game View capture timed out after 30 seconds at " + CurrentName + ". " + lastObservation);
@@ -451,7 +451,7 @@ internal static class TerminalGameViewOctaveCapture
                 }
                 report.frames.Add(new Frame
                 {
-                    image = imagePath, step = CurrentStep, appliedGpuScale = pendingView.GpuFrame.RadialScale,
+                    image = imagePath, step = CurrentStep, appliedGpuScale = Mathf.Pow(2f, -pendingView.GpuFrame.Log2ViewScale),
                     shadowPhase = CurrentPhase, lights = pendingLights,
                     floor = floor,
                     frameRevision = pendingView.FrameRevision.ToString(), unityFrame = pendingView.UnityFrameIndex,
@@ -746,7 +746,7 @@ internal static class TerminalGameViewOctaveCapture
                 SceneManager.GetActiveScene().handle != scene.handle || SceneManager.sceneCount != 1 ||
                 Camera.main != camera || !camera.isActiveAndEnabled || !radial.enabled ||
                 Resources.FindObjectsOfTypeAll(window.GetType()).Length != 1 ||
-                radial.mode != RadialMode.SmoothLinearLog || camera.targetDisplay != targetDisplay ||
+                camera.targetDisplay != targetDisplay ||
                 UniversalRenderPipelineDebugDisplaySettings.Instance.materialSettings.materialDebugMode != DebugMaterialMode.None ||
                 ReadTargetDisplay(window) != targetDisplay || !camera.transform.position.Equals(position) ||
                 !camera.transform.rotation.Equals(rotation) || !camera.transform.lossyScale.Equals(scale) ||
@@ -860,8 +860,8 @@ internal static class TerminalGameViewOctaveCapture
                         }
                     }
                     catch (Exception exception) { success = false; reason += " Light restoration failed: " + exception; }
-                    if (radial != null) radial.octaveStep = originalStep;
-                    report.stepRestored = radial != null && radial.octaveStep == originalStep;
+                    if (radial != null) radial.nearClip = originalNear;
+                    report.stepRestored = radial != null && (Omni.Logical.Scalar)radial.nearClip == (Omni.Logical.Scalar)originalNear;
                     report.radialSettingsRestored = radial != null && EditorJsonUtility.ToJson(radial) == originalRadialJson;
                     // SetDirty/Undo/Save を使用しないので、もとの dirty を維持します。
                     // 外部操作で dirty が変わった場合は消去せず失敗を返し、ユーザー変更を保護します。

@@ -21,7 +21,8 @@ namespace Omni.Verification
         public string feature;
         public string rendererMode;
         public string comparisonMode;
-        public float octaveStep;
+        /// <summary>撮影カメラの View Scale（M）。写像は Smooth Log（S = 1）だけです。</summary>
+        public float viewScale;
         public int measuredPixelCount;
         public int measuredSurfaceSampleCount;
         public float referenceMeanLuminance;

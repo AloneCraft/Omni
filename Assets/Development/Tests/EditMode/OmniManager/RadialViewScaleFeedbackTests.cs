@@ -6,7 +6,7 @@ using ViewSnapshot = Omni.Rendering.Radial.ViewSnapshot;
 
 namespace Omni.Editor.Manager.Tests
 {
-    /// <summary>Terminal の OctaveStep 往復で hardware near が入力 View Scale へ再入力されないことを検証します。</summary>
+    /// <summary>描画のたびの hardware near の一時上書きが、入力 View Scale へ再入力されないことを検証します。</summary>
     [TestFixture]
     public sealed class RadialViewScaleFeedbackTests
     {
@@ -65,9 +65,12 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        /// <summary>hardware near は Step で変わっても、元 Camera near 由来の M は入力設定・CPU・GPUで共通のままです。</summary>
+        /// <summary>
+        /// 描画のたびに hardware near を一時的に上書きしても、元 Camera near 由来の M は入力設定・CPU・GPUで共通のままで、
+        /// 同じ設定なら毎回同じ安全側の near になります（写像は S = 1 の Smooth Log だけ）。
+        /// </summary>
         [Test]
-        public void OctaveRoundTrip_PreservesAuthoredScaleAndConservativeNear()
+        public void RepeatedApply_PreservesAuthoredScaleAndConservativeNear()
         {
             Camera camera = CreateCamera("ViewScaleRoundTrip", .2f, "0.3", out RadialCamera driver);
             float expectedLog2Scale = driver.EffectiveLog2ViewScale;
@@ -76,9 +79,8 @@ namespace Omni.Editor.Manager.Tests
             Matrix4x4 originalProjection = camera.projectionMatrix;
             ulong lastRevision = 0;
             var appliedNear = new List<float>();
-            foreach (float step in new[] { .01f, 1f, .01f })
+            for (int round = 0; round < 3; round++)
             {
-                driver.octaveStep = step;
                 ViewSnapshot snapshot = ApplyAndAssert(camera, driver, expectedLog2Scale);
                 Assert.That(snapshot.FrameRevision, Is.GreaterThan(lastRevision));
                 lastRevision = snapshot.FrameRevision;
@@ -89,9 +91,9 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(driver.EffectiveLog2ViewScale, Is.EqualTo(expectedLog2Scale).Within(1e-6f));
                 AssertMatrixEqual(camera.projectionMatrix, originalProjection);
             }
-            Assert.That(appliedNear[0], Is.Not.EqualTo(appliedNear[1]), "Step の効果を無効化してはなりません。");
+            Assert.That(appliedNear[0], Is.Not.EqualTo(originalNear), "Smooth Log では安全側の near へ上書きします。");
+            Assert.That(appliedNear[1], Is.EqualTo(appliedNear[0]));
             Assert.That(appliedNear[2], Is.EqualTo(appliedNear[0]));
-            Assert.That(driver.autoRadialScale, Is.True, "Smooth の検証で autoScale を無効化してはいけません。");
         }
 
         /// <summary>A/B/A の一時 projection が別 Camera の入力 M に漏れず、restore 後の新しい authored near を取り込めます。</summary>
@@ -100,8 +102,6 @@ namespace Omni.Editor.Manager.Tests
         {
             Camera cameraA = CreateCamera("ViewScale_A", .2f, "0.3", out RadialCamera driverA);
             Camera cameraB = CreateCamera("ViewScale_B", .8f, "2", out RadialCamera driverB);
-            driverA.octaveStep = .01f;
-            driverB.octaveStep = 1f;
             float scaleA = driverA.EffectiveLog2ViewScale;
             float scaleB = driverB.EffectiveLog2ViewScale;
             ViewSnapshot firstA = ApplyAndAssert(cameraA, driverA, scaleA);
@@ -141,8 +141,6 @@ namespace Omni.Editor.Manager.Tests
             camera.nearClipPlane = authoredNear;
             camera.farClipPlane = 3000f;
             driver = gameObject.AddComponent<RadialCamera>();
-            driver.mode = RadialMode.SmoothLinearLog;
-            driver.autoRadialScale = true;
             Assert.That(Omni.Logical.Scalar.TryParse(logicalNear, out Omni.Logical.Scalar near), Is.True);
             driver.nearClip = near;
             return camera;
@@ -150,8 +148,7 @@ namespace Omni.Editor.Manager.Tests
 
         private static ViewSnapshot ApplyAndAssert(Camera camera, RadialCamera driver, float authoredLog2Scale)
         {
-            var expectedSettings = new RadialSettings(driver.mode, driver.EffectiveRadialScale,
-                driver.linearRadius, authoredLog2Scale, driver.EffectiveFarClip);
+            var expectedSettings = new RadialSettings(authoredLog2Scale, driver.EffectiveFarClip);
             Assert.That(Omni.Logical.NearClipMath.TryGetPerspectiveCosMinAngle(
                 camera.fieldOfView, camera.aspect, out float cosMin), Is.True);
             Assert.That(Omni.Logical.NearClipMath.TryGetSafeRenderNear(
@@ -162,7 +159,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(snapshot.ViewId, Is.EqualTo(camera.GetEntityId()));
             Assert.That(snapshot.CameraInstanceId, Is.EqualTo(camera.GetEntityId()));
             {
-                Assert.That(snapshot.GpuFrame.RadialScale, Is.EqualTo(driver.octaveStep));
+                Assert.That(snapshot.GpuFrame.RadialScale, Is.EqualTo(RadialSettings.RadialScale));
                 Assert.That(driver.EffectiveLog2ViewScale, Is.EqualTo(authoredLog2Scale).Within(1e-6f),
                     "一時 hardware near を入力 M へ再入力しています。");
                 Assert.That(snapshot.Settings.Log2ViewScale, Is.EqualTo(authoredLog2Scale).Within(1e-6f), "CPU 設定の入力 M。");

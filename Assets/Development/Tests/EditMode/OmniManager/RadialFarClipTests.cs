@@ -21,7 +21,6 @@ namespace Omni.Editor.Manager.Tests
     [TestFixture]
     public sealed class RadialFarClipTests
     {
-        private const float LinearRadius = 10.0f;
 
         private readonly List<GameObject> m_CreatedObjects = new();
 
@@ -321,9 +320,6 @@ namespace Omni.Editor.Manager.Tests
             camera.farClipPlane = 1000f;
 
             RadialCamera driver = gameObject.AddComponent<RadialCamera>();
-            driver.mode = RadialMode.ThresholdLinearLog;
-            driver.autoRadialScale = true;
-            driver.linearRadius = LinearRadius;
 
             // M=1 にしておくと、論理距離と描画距離の関係がカーブだけで決まって読みやすくなります。
             driver.nearClip = Logical("0.3");

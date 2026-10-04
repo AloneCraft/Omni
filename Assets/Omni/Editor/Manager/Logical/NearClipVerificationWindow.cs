@@ -178,9 +178,8 @@ namespace Omni.Logical
             Omni.Logical.Scalar logicalNear = this.m_Driver.EffectiveNearClip;
             RadialSettings settings = RadialSettings.FromDriver(this.m_Driver);
             bool resolved = TryResolveCosMinAngle(camera, in logicalNear, out float cosMinAngle);
-            bool hardwarePlaneMatches = camera.orthographic ||
-                (resolved &&
-                    Omni.Logical.NearClipMath.IsLinearNearPlaneRegime(in settings, in logicalNear, cosMinAngle));
+            // 透視投影では Smooth Log が Near 近傍も圧縮するので、ハードウェアの平面は論理 Near と一致しません（安全側の近似）。
+            bool hardwarePlaneMatches = camera.orthographic;
 
             using (new EditorGUI.DisabledScope(true))
             {
@@ -321,16 +320,8 @@ namespace Omni.Logical
                 return OmniL10n.Tr("identity (no radial warp in orthographic)");
             }
 
-            if (settings.Mode != RadialMode.ThresholdLinearLog)
-            {
-                return OmniL10n.Tr("logarithmic (SmoothLinearLog has no identity range)");
-            }
-
-            // 画面中央（cosMinAngle=1）が線形域に入っているかどうかで判定する。
-            // 四隅まで含めた保証は「Clip Method」側（hardwarePlaneMatchesLogical）が担う。
-            return Omni.Logical.NearClipMath.IsLinearNearPlaneRegime(in settings, in logicalNear, 1f)
-                ? OmniL10n.Tr("linear (identity)")
-                : OmniL10n.Tr("logarithmic");
+            // 写像は Smooth Log だけで、恒等（線形）の範囲はありません。
+            return OmniL10n.Tr("logarithmic");
         }
 
         private static bool TryResolveCosMinAngle(

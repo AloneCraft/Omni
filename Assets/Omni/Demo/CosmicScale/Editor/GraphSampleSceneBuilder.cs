@@ -220,7 +220,6 @@ namespace Omni.CosmicScale.Editor{
             owner.transform.rotation=Quaternion.LookRotation(focus-position,Vector3.up);
             // 既存のシェーダーの Module の Scene と同じ Radial の設定（線形の範囲 10 m、表示倍率は恒等）。
             RadialCamera radial=RadialCamera.GetOrAdd(camera);
-            radial.autoRadialScale=false;radial.octaveStep=1f;radial.linearRadius=10f;
             radial.SetIdentityViewScale();
             return camera;
         }

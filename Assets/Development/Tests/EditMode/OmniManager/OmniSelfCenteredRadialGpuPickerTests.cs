@@ -303,7 +303,7 @@ namespace Omni.Editor.Manager.Tests
                 new Vector4(0.0f, 1.0f, 0.0f, 0.0f),
                 new Vector4(0.0f, 0.0f, 1.0f, 0.0f));
             Omni.Logical.Scalar near = Omni.Logical.Scalar.One;
-            var settings = new RadialSettings(RadialMode.ThresholdLinearLog, 10.0f, 10.0f);
+            var settings = new RadialSettings(0f);
             var snapshot = new Omni.Rendering.Radial.ViewSnapshot(
                 default,
                 default,

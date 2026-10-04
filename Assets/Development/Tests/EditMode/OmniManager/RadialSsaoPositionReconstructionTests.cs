@@ -15,7 +15,6 @@ namespace Omni.Editor.Manager.Tests
     public sealed class RadialSsaoPositionReconstructionTests
     {
         private const float Near = 0.2f;
-        private const float Radius = 10f;
         private static readonly Vector3 Eye = new(13f, -7f, 4f);
         private static readonly Quaternion Rotation = Quaternion.Euler(8f, 24f, -2f);
         private Shader shader;
@@ -48,17 +47,17 @@ namespace Omni.Editor.Manager.Tests
         [TestCase(false, true, 1f, 10f, 50f, 0.001f, TestName = "Standard_Orthographic_Mid")]
         [TestCase(false, true, 1f, 40f, 50f, 0.002f, TestName = "Standard_Orthographic_MatchedRadial40")]
         [TestCase(false, true, 1f, 49f, 50f, 0.002f, TestName = "Standard_Orthographic_Far")]
-        [TestCase(true, false, 1f, 0.205f, 20f, 0.002f, TestName = "Radial_Octave1_Near")]
-        [TestCase(true, false, 1f, 40f, 20f, 0.004f, TestName = "Radial_Octave1_Mid")]
-        [TestCase(true, false, 1f, 550f, 16.2f, 0.005f, TestName = "Radial_Octave1_Far")]
-        [TestCase(true, false, 0.01f, 0.205f, 10.04f, 0.002f, TestName = "Radial_Octave001_Near")]
-        [TestCase(true, false, 0.01f, 30f, 10.04f, 0.015f, TestName = "Radial_Octave001_Mid")]
-        [TestCase(true, false, 0.01f, 40f, 10.04f, 0.02f, TestName = "Radial_Octave001_MatchedPhysical40")]
-        [TestCase(true, false, 0.01f, 80f, 10.04f, 0.04f, TestName = "Radial_Octave001_Far")]
-        [TestCase(true, true, 1f, 40f, 15f, 0.004f, TestName = "Radial_Orthographic_Octave1")]
-        [TestCase(true, true, 0.01f, 80f, 10.04f, 0.04f, TestName = "Radial_Orthographic_Octave001_Far")]
+        [TestCase(true, false, 1f, 0.205f, 20f, 0.002f, TestName = "Radial_M1_Near")]
+        [TestCase(true, false, 1f, 40f, 20f, 0.004f, TestName = "Radial_M1_Mid")]
+        [TestCase(true, false, 1f, 550f, 16.2f, 0.005f, TestName = "Radial_M1_Far")]
+        [TestCase(true, false, 100f, 0.205f, 14f, 0.002f, TestName = "Radial_M100_Near")]
+        [TestCase(true, false, 100f, 30f, 14f, 0.015f, TestName = "Radial_M100_Mid")]
+        [TestCase(true, false, 100f, 40f, 14f, 0.02f, TestName = "Radial_M100_MatchedPhysical40")]
+        [TestCase(true, false, 100f, 80f, 14f, 0.04f, TestName = "Radial_M100_Far")]
+        [TestCase(true, true, 1f, 40f, 15f, 0.004f, TestName = "Radial_Orthographic_M1")]
+        [TestCase(true, true, 100f, 80f, 14f, 0.04f, TestName = "Radial_Orthographic_M100_Far")]
         public void RawDepthAndUv_ReconstructFinitePhysicalViewAndWorldPosition(
-            bool radial, bool orthographic, float octaveStep, float eyeDepth,
+            bool radial, bool orthographic, float viewScale, float eyeDepth,
             float far, float toleranceFraction)
         {
             Vector3 local = orthographic
@@ -69,17 +68,18 @@ namespace Omni.Editor.Manager.Tests
                 (double)physicalRelative.x * physicalRelative.x +
                 (double)physicalRelative.y * physicalRelative.y +
                 (double)physicalRelative.z * physicalRelative.z);
-            double mappedDistance = !radial || distance <= Radius
+            // Smooth Log（S = 1）: F(d) = log2(1 + d·M)。
+            double mappedDistance = !radial
                 ? distance
-                : Radius + octaveStep * Math.Log(distance / Radius, 2.0);
+                : Math.Log(1.0 + (distance * viewScale), 2.0);
+            float log2ViewScale = (float)Math.Log(viewScale, 2.0);
             Vector3 mappedRelative = radial
                 ? physicalRelative * (float)(mappedDistance / distance)
                 : physicalRelative;
 
             if (radial)
             {
-                var settings = new RadialSettings(
-                    RadialMode.ThresholdLinearLog, octaveStep, Radius);
+                var settings = new RadialSettings(log2ViewScale);
                 Assert.That(Omni.Logical.Scalar.TryFromFloat(
                     (float)distance, out Omni.Logical.Scalar logicalDistance), Is.True);
                 Assert.That(settings.TryMapDistance(logicalDistance, out float mappedBySettings), Is.True);
@@ -125,7 +125,7 @@ namespace Omni.Editor.Manager.Tests
             material.SetVector("_OmniRadialCamera_State",
                 new Vector4(radial ? 1f : 0f, 0f, 1f, 0f));
             material.SetVector("_OmniRadialCamera_Curve",
-                new Vector4(octaveStep, (float)RadialMode.ThresholdLinearLog, Radius, 0f));
+                new Vector4(RadialSettings.RadialScale, 0f, 0f, log2ViewScale));
             material.SetVector("_OmniRadialCamera_EyeRelative", Vector4.zero);
             material.SetVector("_OmniRadialCamera_ViewRow0", toView.GetRow(0));
             material.SetVector("_OmniRadialCamera_ViewRow1", toView.GetRow(1));

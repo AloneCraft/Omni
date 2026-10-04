@@ -198,10 +198,6 @@ namespace Omni.Editor.Manager.Tests
             camera.nearClipPlane = 0.3f;
             camera.farClipPlane = 1000f;
             RadialCamera driver = gameObject.AddComponent<RadialCamera>();
-            driver.mode = RadialMode.SmoothLinearLog;
-            driver.autoRadialScale = false;
-            driver.octaveStep = 1f;
-            driver.linearRadius = 10f;
             return camera;
         }
 

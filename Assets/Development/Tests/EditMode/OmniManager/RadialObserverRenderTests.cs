@@ -233,10 +233,6 @@ namespace Omni.Editor.Manager.Tests
             m_Objects.Add(go);
             Camera camera = ConfigureCamera(go.AddComponent<Camera>());
             RadialCamera driver = go.AddComponent<RadialCamera>();
-            driver.mode = RadialMode.SmoothLinearLog;
-            driver.autoRadialScale = false;
-            driver.octaveStep = 1f;
-            driver.linearRadius = 2f;
             driver.farClip = RadialCamera.DefaultFarClip;
             driver.SetIdentityViewScale();
             return (camera, driver);
