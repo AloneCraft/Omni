@@ -28,6 +28,12 @@ namespace Omni.CosmicScale{
         public const float ProxyDistance=200f;
         /// <summary>段ごとに、粒子の表示が使えるか（Director が光線追跡の円盤を薄めてよいか）。</summary>
         private static readonly bool[] s_Available=new bool[CosmicCatalog.Count];
+        /// <summary>
+        /// 暫定で粒子の表示を止めています（光線追跡の円盤だけで描く）。2026-10-04 に製品の VFX の Radial のパッチが実際に効くようになり、
+        /// カメラ相対の代理の位置に置いた粒子は、共有の経路で遠くへ写像されて見えなくなったため。原点から遠い VFX の精密な位置の経路
+        /// （製品）と、粒子をブラックホールの子にする作り直しが済んだら外します（Docs/CurrentWork.md の RENDER-VFX-003）。
+        /// </summary>
+        public const bool SuspendedUntilPreciseVfx=true;
 
         [SerializeField]private CosmicScaleDirector m_Director;
         [SerializeField]private int m_Index;
@@ -45,7 +51,7 @@ namespace Omni.CosmicScale{
         private void OnEnable(){
             this.m_Effect=this.GetComponent<VisualEffect>();
             // Web（WebGPU）では VFX Graph の対応が実験段階なので粒子を使わず、光線追跡の体積の円盤のままにします。
-            bool ready=Application.platform!=RuntimePlatform.WebGLPlayer&&SystemInfo.supportsComputeShaders&&
+            bool ready=!SuspendedUntilPreciseVfx&&Application.platform!=RuntimePlatform.WebGLPlayer&&SystemInfo.supportsComputeShaders&&
                 this.m_Effect!=null&&this.m_Effect.visualEffectAsset!=null&&this.m_Effect.HasVector3(ObserverId)&&this.m_Effect.HasTexture(LensTableId);
             if(!ready&&this.m_Effect!=null){this.m_Effect.enabled=false;}
             if(this.m_Index>=0&&this.m_Index<s_Available.Length){s_Available[this.m_Index]=ready;}

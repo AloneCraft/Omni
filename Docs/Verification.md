@@ -44,7 +44,7 @@
 | Terminalの自然Game Viewでの影対照 | `capture-terminal-natural-shadow-control`（元の影／Light.shadows=None／復元の各3枚、計9枚） |
 | Terminal実材質の部品別模様診断 | `capture-terminal-decal-decomposition`（床のみ → 床＋Mesh Decal Ring → 床＋寄与のあるProjector 1個） |
 | 回帰用 VFX fixture 6資産の作り直し（開発環境のみ。作った `.vfx` をコミット） | `author-rendering-regression-vfx-fixtures` |
-| 描画統合回帰 VFX 5資産 | `generate-rendering-regression-vfx`（5/5 Ready 必須） |
+| 描画統合回帰 VFX 6資産の Radial のパッチ（無ければ取り込み直す） | `generate-rendering-regression-vfx`（6/6 Ready 必須） |
 | 描画統合回帰 Play 状態 | `open-rendering-regression` → `enter-playmode` → `rendering-regression-state` |
 | 描画統合回帰の証拠採取 | `capture-rendering-regression`（PNG/JSON。期待値未採点は `NotRun`） |
 | 既存 Radial Shader の差分再生成 | `generate-stale-radial-shaders` |

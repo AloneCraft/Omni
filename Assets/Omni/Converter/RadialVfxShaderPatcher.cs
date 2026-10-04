@@ -6,14 +6,17 @@ namespace Omni.Converter
     /// <summary>外部化VFX presentation shaderへRadial描画フックを冪等注入します。</summary>
     public static class RadialVfxShaderPatcher
     {
-        public const int SchemaVersion = 5;
-        public const string SchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 5";
+        public const int SchemaVersion = 6;
+        public const string SchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 6";
         public const string SentinelProperty = "_OmniRadialVfxPatched";
         public const string InjectInclude =
             "#include \"Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl\"";
         public const string DecalOutputMarker = "#define OMNI_RADIAL_VFX_DECAL_OUTPUT 1";
 
         private const string LegacySchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 1";
+        private const string Schema5Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 5";
+        /// <summary>VFX パッケージの共通 include（TransformPositionVFXToWorld などを定義する）。注入はこの後ろにだけ入れます。</summary>
+        private const string PackageVfxCommonInclude = "com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl\"";
         private const string Schema4Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 4";
         private const string PreviousSchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 3";
         private const string OlderSchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 2";
@@ -111,7 +114,9 @@ namespace Omni.Converter
 
         private static string RemovePreviousInjection(string source)
         {
-            return source.Replace(LegacySchemaMarker + "\r\n", string.Empty)
+            return source.Replace(Schema5Marker + "\r\n", string.Empty)
+                .Replace(Schema5Marker + "\n", string.Empty)
+                .Replace(LegacySchemaMarker + "\r\n", string.Empty)
                 .Replace(LegacySchemaMarker + "\n", string.Empty)
                 .Replace(Schema4Marker + "\r\n", string.Empty)
                 .Replace(Schema4Marker + "\n", string.Empty)
@@ -131,16 +136,28 @@ namespace Omni.Converter
             out string patched)
         {
             patched = source;
+            // 注入シェーダーは VFX パッケージの VFXCommon.hlsl が定義する関数（TransformPositionVFXToWorld など）を使い、
+            // 二重読み込みのガードで最初の1回だけが効きます。SRP（URP）の VFXCommon.hlsl はパッケージのものより先に include されるので、
+            // その後ろにも入れると、まだ定義されていない関数を参照してコンパイルできませんでした（VFX Graph 17.6、2026-10-04）。
+            // パッケージの VFXCommon.hlsl があればその後ろだけに、無い形のソースでは従来どおり全ての VFXCommon.hlsl の後ろに入れます。
             var includeEnds = new List<int>();
+            var packageIncludeEnds = new List<int>();
             int search = 0;
             while (search < source.Length)
             {
                 int index = source.IndexOf("VFXCommon.hlsl\"", search, StringComparison.Ordinal);
                 if (index < 0) break;
                 int lineEnd = source.IndexOf('\n', index);
-                includeEnds.Add(lineEnd >= 0 ? lineEnd : source.Length);
+                int end = lineEnd >= 0 ? lineEnd : source.Length;
+                includeEnds.Add(end);
+                int lineStart = source.LastIndexOf('\n', index) + 1;
+                if (source.IndexOf(PackageVfxCommonInclude, lineStart, end - lineStart, StringComparison.Ordinal) >= 0)
+                {
+                    packageIncludeEnds.Add(end);
+                }
                 search = index + 1;
             }
+            if (packageIncludeEnds.Count > 0) includeEnds = packageIncludeEnds;
 
             if (includeEnds.Count == 0) return false;
             string newline = source.IndexOf("\r\n", StringComparison.Ordinal) >= 0 ? "\r\n" : "\n";

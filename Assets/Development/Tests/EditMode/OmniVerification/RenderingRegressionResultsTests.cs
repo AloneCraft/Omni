@@ -331,15 +331,15 @@ namespace Omni.Verification.Tests
             }
             if (!string.Equals(fileName, "VFX_LitDecal.vfx", StringComparison.Ordinal))
             {
-                string fixtureName = Path.GetFileNameWithoutExtension(fileName);
-                string shaderDirectory = Path.Combine(Application.dataPath,
-                    "Omni/Verification/Generated/VFX/Shaders", fixtureName);
-                string[] shaderPaths = Directory.GetFiles(shaderDirectory, "*.vfxshader");
-                Assert.That(shaderPaths, Is.Not.Empty);
-                Assert.That(shaderPaths.Any(path => File.ReadAllText(path)
-                        .Contains("#define VFX_FEATURE_MOTION_VECTORS")),
+                // 取り込んだ VFX 資産の中の出力シェーダー（Player に入るもの）に、motion vector の Pass があること。
+                Shader[] shaders = UnityEditor.AssetDatabase.LoadAllAssetsAtPath(
+                        "Assets/Omni/Verification/Generated/VFX/" + fileName)
+                    .OfType<Shader>().ToArray();
+                Assert.That(shaders, Is.Not.Empty);
+                Assert.That(shaders.Any(shader => Omni.Converter.OmniUrpSubshader.PassNames(shader)
+                        .Contains("MotionVectors")),
                     Is.True,
-                    "The externalized Player shader must contain an active motion-vector variant.");
+                    "The imported output shader must contain a motion-vector pass.");
             }
 
             string profileName = Path.GetFileNameWithoutExtension(fileName);

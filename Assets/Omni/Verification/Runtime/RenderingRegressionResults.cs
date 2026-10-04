@@ -23,8 +23,6 @@ namespace Omni.Verification
         public string graphicsDeviceVersion;
         public int graphicsMemorySizeMb;
         public bool webGpuVerified;
-        public string generationManifestHash;
-        public bool generationManifestAvailable;
         public string operatingSystem;
         public string platform;
         public string packageVersions;
@@ -58,15 +56,6 @@ namespace Omni.Verification
                 gitStateAvailable = false,
                 workingTreeDirty = false,
             };
-            string manifestPath = Path.Combine(
-                Application.dataPath,
-                "Omni/Verification/Generated/VFX/RadialVfxManifest.json");
-            if (File.Exists(manifestPath))
-            {
-                environment.generationManifestHash =
-                    Hash128.Compute(File.ReadAllText(manifestPath)).ToString();
-                environment.generationManifestAvailable = true;
-            }
 #if UNITY_EDITOR
             if (TryRunGit("rev-parse HEAD", out string revision) &&
                 TryRunGit("status --porcelain --untracked-files=normal", out string status))

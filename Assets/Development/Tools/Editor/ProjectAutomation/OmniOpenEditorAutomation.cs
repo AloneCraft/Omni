@@ -8162,13 +8162,11 @@ public static class OmniOpenEditorAutomation
     }
 
     /// <summary>
-    /// 統合回帰 Fixture の VFX を Scene の開閉状態に依存せず再生成します。
+    /// 統合回帰 Fixture の VFX を Scene の開閉状態に依存せず、Radial のパッチが当たるまで取り込み直します。
     /// loaded-scene コマンドの 0/0 を成功証拠として扱わないための専用入口です。
     /// </summary>
     private static string GenerateRenderingRegressionVfx()
     {
-        const string manifestPath =
-            "Assets/Omni/Verification/Generated/VFX/RadialVfxManifest.json";
         string[] assetPaths =
         {
             "Assets/Omni/Verification/Generated/VFX/VFX_Quad.vfx",
@@ -8178,13 +8176,13 @@ public static class OmniOpenEditorAutomation
             "Assets/Omni/Verification/Generated/VFX/VFX_LitDecal.vfx",
             "Assets/Omni/Verification/Generated/VFX/VFX_SoftParticle.vfx",
         };
-        if (!RadialVfxBackend.GenerateForAssetPaths(assetPaths, manifestPath, out string error))
+        if (!RadialVfxBackend.GenerateForAssetPaths(assetPaths, out string error))
         {
             throw new InvalidOperationException(
                 "Rendering regression VFX generation failed: " + error);
         }
 
-        RadialVfxSceneState state = RadialVfxBackend.ScanAssetPaths(assetPaths, manifestPath);
+        RadialVfxSceneState state = RadialVfxBackend.ScanAssetPaths(assetPaths);
         if (!state.IsReady || state.RequiredAssets != assetPaths.Length)
         {
             throw new InvalidOperationException(
@@ -8197,8 +8195,8 @@ public static class OmniOpenEditorAutomation
                $"ready={state.ReadyAssets}/{state.RequiredAssets}";
     }
     /// <summary>
-    /// 有効なBuild Settings Sceneが参照するVFXだけを一時の非保存Effectへ集め、
-    /// VFX外部化shaderをまとめて再生成します。Scene assetは保存変更しません。
+    /// 有効なBuild Settings Sceneが参照するVFXを集め、Radialのパッチが当たっていない資産を
+    /// 取り込み直します。Scene assetは保存変更しません。
     /// </summary>
     private static string GenerateBuildRadialVfx()
     {

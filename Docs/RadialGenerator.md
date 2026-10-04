@@ -58,7 +58,7 @@ Color、Depth、Picking、境界の投影は同じ空間契約を満たします
 - URP 17.6のParticle Passが使う`GetParticleVertexPositionInputs`は、Radialの頂点フックより前に定義されるため変換されません。Forwardと同じく、深度・選択のPassでもフック済みの`GetVertexPositionInputs`へ置き換えます。
 - 製造済みの製品Shaderでこの契約が成り立つことは `LogDepthRegressionTests.ProductShaders_DepthPrepassesWriteFragmentDepthWhenForwardDoes` が検査します。Depth Primingを無効にしたときだけ正しく見えることを、対応済みの根拠にしません。
 
-現行の製品不変条件はURP Forward／Forward+です。Deferred／Deferred+は生成したGBuffer passの`LightMode`を非対応tagへ変更し、RadialCameraを含むSceneのPlayer buildではvalidatorが拒否します。標準meshのLit／ComplexLit／SimpleLit／BakedLit／Unlit、URP Particle、SpeedTree 7／7 Billboard／8、Terrain表面を専用sidecarで扱います。Spatial Mapping Occlusion／Wireframeはinline pass専用rewriteでRadial fragment depthを出力します。Terrainのtree/detail foliageは別描画経路であり、現時点ではRadial対応に含めません。Shader Graph、VFX Graph、Decalは既存の専用変換経路を使用します。2D Renderer用にはMaterial 5系統と内部Light／Shadow資産、URP 17.6限定接続アダプターを製造するものの、描画・Culling・Playerの専用受入が完了するまではBuild validatorがFail Closedとし、Forward／Forward+と同じ対応済み状態にはしません。
+現行の製品不変条件はURP Forward／Forward+です。Deferred／Deferred+は生成したGBuffer passの`LightMode`を非対応tagへ変更し、RadialCameraを含むSceneのPlayer buildではvalidatorが拒否します。標準meshのLit／ComplexLit／SimpleLit／BakedLit／Unlit、URP Particle、SpeedTree 7／7 Billboard／8、Terrain表面を専用sidecarで扱います。Spatial Mapping Occlusion／Wireframeはinline pass専用rewriteでRadial fragment depthを出力します。Terrainのtree/detail foliageは別描画経路であり、現時点ではRadial対応に含めません。Shader Graph、VFX Graph、Decalは既存の専用変換経路を使用します（VFX Graph は下の節）。2D Renderer用にはMaterial 5系統と内部Light／Shadow資産、URP 17.6限定接続アダプターを製造するものの、描画・Culling・Playerの専用受入が完了するまではBuild validatorがFail Closedとし、Forward／Forward+と同じ対応済み状態にはしません。
 
 ShadowCasterとMetaは描画カメラ基準のRadial投影を行わず、physical空間を維持します。標準meshのMotionVectorsは現在／前フレームのcamera packetとUnityの前フレームobject matrixから別々にRadial位置を復元します。画面全体のCamera MotionVectorsは、公開`UniversalRendererResources.cameraMotionVector`を通常Camera互換のOmni-aware Shaderへ差し替え、Radial depthを現在の論理相対位置へ逆写像してから前フレームのcurve／eye／centerで再投影します。初回または履歴欠落時はゼロ速度へfail closedします。URP 17.5標準Particle ShaderにはMotionVectors passが存在しないため、変換器が架空のpassを追加しません。VFX Graph／Shader Graphのmotion経路は各専用変換契約で扱います。XR Camera MotionVectorsは別resource経路のため、現時点の対応範囲に含めません。
 
@@ -83,6 +83,17 @@ URP更新時はアンカー不一致を部分変換せず失敗させます。Un
 - UsePass: `UsePass "Shader/Pass"` の参照先がOmni RadialのShaderLabなら、参照先のBRG Shaderを先に生成して `Omni/Generated/BRG/<GUID>/Pass` へ差し替えます。参照先を変換できない場合は、非DOTSのPassをBRGへ混ぜずに失敗します。
 - 依存Hash: Hashには生成器の版（`SidecarGeneratorSchema`）を含めます。生成規則を変えたら版を変え、既存sidecarを1度ずつ再生成させます。Hashの確定は今回作り直したentryだけに行い、他Sceneのentryは変更しません（作り直していない古いsidecarへ最新Hashを付けて陳腐化を隠さないため）。
 - 準備完了はsidecarとManifestの整合を示すだけで、BRGの描画受理やGPU画像の正しさを示しません（Object MotionVectorsの未検証部分は `CurrentWork.md` の RENDER-BRG-MV-001）。描画受理は、BatchDrawCommand拒否のConsoleエラー、マゼンタ、Legacyとの画像比較で確認します。
+
+## VFX Graph
+
+- VFX の表示用シェーダーへの Radial のパッチ（`RadialVfxShaderPatcher`、schema 6）は、取り込みのたびに `RadialVfxImportHook` が当てます。対象はプロジェクトの全ての VFX です。注入のコードは Radial カメラのとき（`_OmniRadialCamera_State.x`）だけ効き、標準のカメラの描画は変わりません。
+- VFX Graph 17.6 は、ネイティブの取り込みから `VisualEffectResource.onCompileResource`（グラフを編集中は `onEarlyGetAuthoringCompileData`）を呼び、パッケージがグラフから生成したソースで、desc を返す前にシェーダーのオブジェクトを作ります。フックは、この2つの internal なコールバックを包みます。返った desc の各タスクの材質のシェーダーを、パッチ済みのソースで `ShaderUtil.UpdateShaderAsset` により作り直します（同じオブジェクトが取り込みの結果に入る）。ソースの文字列だけを書き換えても描画には反映されません。
+- 以前の「外部化した `.vfxshader` と manifest」の方式は、17.6 ではパッチ済みのシェーダーが使われず、manifest だけで Ready と報告していました（2026-10-04 に確認し、削除）。
+- 表示用の compute（並べ替えなど）は、公開の作り直しの API が無いので対象外です。位置の写像は描画シェーダー側にあります。
+- 注入は、VFX パッケージの `VFXCommon.hlsl` の後ろにだけ入れます。URP の `VFXCommon.hlsl` はそれより先に include されるので、その後ろに入れると、まだ定義されていない `TransformPositionVFXToWorld` を参照してコンパイルできません。
+- 依存: 全ての VFX の取り込みは custom dependency `Omni/RadialVfxPatch` に依存します。hash は patcher の版と、`Assets/Omni/Runtime/Sharders` の HLSL の内容から作ります。注入シェーダーを変えると、`RadialVfxAssetPostprocessor` が hash を更新して取り込み直させます。hash が変わったとき（初回を含む）には1回だけ、フックより前に取り込まれたパッチの無い VFX を探して取り込み直します（確認済みの hash は `Library/OmniRadialVfxPatch.hash`）。
+- 状態（`RadialVfxBackend`）: フックが入っていること、および各 VFX 資産の描画シェーダーが目印 `_OmniRadialVfxPatched` を公開していることで判定します。パッチの無い VFX のシェーダーは Properties を公開しないので、判別できます。internal のコールバックが見つからない版では、Faulted（Fail Closed）です。
+- 制約: Renderer の MaterialPropertyBlock は、VFX の出力シェーダーに届きません（instancing の有無によらず、2026-10-04 に確認）。メッシュのように Renderer ごと・Camera ごとの値を VFX へ渡す経路は、まだありません。
 
 ## 検証
 

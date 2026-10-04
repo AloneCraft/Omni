@@ -264,7 +264,19 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 途中で分かったこと: Hub では同じ範囲に置いた Decal の模様（線形で 255,147,5）が受け面に投影され、最初の測定は 0.967 だった（Run 20261001-054240-697Z）。fixture は緑と青だけで描くので、赤を含む画素は読まない。
 - 残り: Shader の動的診断マスクに `VfxSoftParticle` が無いので、soft particle を切り替えた A/B 比較は無い。線形の範囲を超える縮尺で、薄める距離を物理と写像後のどちらの単位で扱うかは決めていない（推測: VFX Graph は深度バッファと粒子の深度の差で薄めるが、Radial ではどちらも写像後の値なので、対数圧縮の範囲では物理の距離で考えたときより薄まる）。
 - クリーンなプロジェクトへの import 試験（e6d1b771 の配布パッケージ、2026-10-01）: テンプレートのままでは 6 Passed／14 Unsupported、Entities＋VFX Graph の Player は 20/20 で、以前と同じ。同じ構成の Editor Smoke は1回目だけ、最初の1件（DEP-001 Forward）を書いた後に進まなくなり、45分の制限時間で止まった。そのあと Forward+ 用の Shader コンパイラーが一度も起動しておらず、描画が止まっていたとみられる。同じプロジェクトでの再実行は約70秒で 20/20 合格したので、fixture の追加による再現する停止ではない。原因は未確定（推測: 試験用の Editor のウィンドウが描画されない状態になった）。撮影の GPU 読み戻しの待ち（`RenderingRegressionCaptureService`）には制限時間が無く、止まると Smoke の制限時間まで待ち続ける。
-- 記録: `RadialVfxManifest.json` の `dependencyHash` は環境で変わる。この worktree で manifest を作り直すと、HEAD とバイト単位で同じ既存5つの `.vfx`（依存は VFX Graph と URP の package のスクリプトだけ）の値も変わった。既存5件はコミット済みの値のままにし、`VFX_SoftParticle` の行だけを足した。この行の値も別の環境では古いと判定されうる（原因は未確定）。
+- 記録（2026-10-04 に失効。VFX の manifest は廃止した。RENDER-VFX-003）: `RadialVfxManifest.json` の `dependencyHash` は環境で変わる。この worktree で manifest を作り直すと、HEAD とバイト単位で同じ既存5つの `.vfx`（依存は VFX Graph と URP の package のスクリプトだけ）の値も変わった。既存5件はコミット済みの値のままにし、`VFX_SoftParticle` の行だけを足した。この行の値も別の環境では古いと判定されうる（原因は未確定）。
+
+### RENDER-VFX-003: Unity 6.6 で Radial VFX のパッチが一度も描画に使われていなかった（解決、2026-10-04）
+
+- 症状: CosmicScale の降着円盤の VFX が、Editor ではパッチの無いシェーダーで描かれていた。製品の状態は Ready と報告していた。
+- 原因: VFX Graph 17.6 では、外部化した `.vfxshader` を読み戻す仕組みが無い。パッケージは、取り込みのコールバックの中でグラフから生成したソースからシェーダーを作る。以前の方式（外部化の設定を切り替えて取り込み直す）は効かず、状態は manifest とハッシュだけで判定していた。
+- 修正: 取り込みのコールバックを包み、パッチ済みのソースで同じシェーダーを作り直す（`RadialVfxImportHook`）。状態は、実際のシェーダーの目印で判定する。注入は、パッケージの `VFXCommon.hlsl` の後ろにだけ入れる（URP の後ろでは未定義の関数を参照してコンパイルできなかった、patch schema 6）。外部化の生成物（66 ファイル）と manifest 2つは削除した。仕様は `RadialGenerator.md` の VFX Graph の節。
+- 影響: パッチが効くと、カメラ相対の代理の位置に置いた VFX（CosmicScale の降着円盤）は、共有の経路が Unity の座標を絶対の Logical として読むので、遠くへ写像されて見えなくなる。デモ側の例外の削除（精密な位置の経路）は別に行う。それまで CosmicScale は粒子の表示を止め、光線追跡の円盤だけで描く（`CosmicAccretionParticles.SuspendedUntilPreciseVfx`）。
+- デモ側の肩代わりの整理: CosmicScale の俯瞰の目印（global の `_CosmicObserverPass`）を廃止し、製品のカメラの情報 `_OmniRadialCamera_State.z` で観察者の目を判定する（`CosmicIsObserverPass()`）。
+- 残り:
+  - 表示用の compute（並べ替え）はパッチの対象外。
+  - Renderer の MaterialPropertyBlock は VFX に届かない（instancing の有無によらず確認）。原点から遠い VFX の精密な位置の経路は未実装。
+  - SV_Depth を書く手書きシェーダーの深度の一致の補助（`CosmicDepthInvariance.hlsl` など）が、デモごとに3つ複製されている。製品の include にする候補。
 
 ### RENDER-DECAL-001: Radial化したDecal GraphのMesh用Passがコンパイルできない（解決）
 

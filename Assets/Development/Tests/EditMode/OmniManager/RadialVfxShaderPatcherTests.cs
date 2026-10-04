@@ -28,6 +28,30 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("OmniVfxWorldToCameraRelative(attributes.position)", result.Text);
         }
 
+        /// <summary>
+        /// VFX Graph 17.6 の生成ソースは、URP の VFXCommon.hlsl の後にパッケージの VFXCommon.hlsl を include します。
+        /// 注入はパッケージの後ろにだけ入ります（URP の後ろに入ると、まだ定義されていない TransformPositionVFXToWorld を参照してコンパイルできない）。
+        /// </summary>
+        [Test]
+        public void Patch_InjectsOnlyAfterPackageVfxCommon()
+        {
+            const string urpInclude = "#include \"Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXCommon.hlsl\"";
+            const string packageInclude = "#include \"Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl\"";
+            string source =
+                "Shader \"Hidden/VFX/Test\"\n{\nSubShader\n{\nPass\n{\nHLSLPROGRAM\n" +
+                urpInclude + "\n" + packageInclude + "\nfloat4 a;\nENDHLSL\n}\nPass\n{\nHLSLPROGRAM\n" +
+                urpInclude + "\n" + packageInclude + "\nfloat4 b;\nENDHLSL\n}\n}\n}\n";
+            RadialVfxShaderPatcher.PatchResult result = RadialVfxShaderPatcher.Patch(source);
+            Assert.IsTrue(result.Supported, result.Error);
+            string text = result.Text;
+            int urp = text.IndexOf(urpInclude, System.StringComparison.Ordinal);
+            int package = text.IndexOf(packageInclude, System.StringComparison.Ordinal);
+            int inject = text.IndexOf(RadialVfxShaderPatcher.InjectInclude, System.StringComparison.Ordinal);
+            Assert.That(inject, Is.GreaterThan(package), "最初の注入はパッケージの VFXCommon の後ろ");
+            Assert.That(text.Substring(urp, package - urp), Does.Not.Contain(RadialVfxShaderPatcher.InjectInclude), "URP の VFXCommon の後ろには入れない");
+            Assert.That(System.Text.RegularExpressions.Regex.Matches(text, System.Text.RegularExpressions.Regex.Escape(RadialVfxShaderPatcher.InjectInclude)).Count, Is.EqualTo(2), "パスごとに1回");
+        }
+
         [Test]
         public void Patch_SecondPass_IsIdempotent()
         {
@@ -82,18 +106,6 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(properties, Is.GreaterThanOrEqualTo(0));
             Assert.That(properties, Is.LessThan(subShader));
             StringAssert.Contains("float4 materialProperties;", result.Text);
-        }
-
-        [Test]
-        public void GeneratedShaderFileName_DuplicateSourceNamesRemainUniqueByIndex()
-        {
-            string first = RadialVfxBackend.GetGeneratedShaderFileName("Output/Strip", 0);
-            string second = RadialVfxBackend.GetGeneratedShaderFileName("Output/Strip", 1);
-
-            Assert.AreNotEqual(first, second);
-            StringAssert.EndsWith("_0000.vfxshader", first);
-            StringAssert.EndsWith("_0001.vfxshader", second);
-            StringAssert.DoesNotContain("/", first);
         }
     }
 }

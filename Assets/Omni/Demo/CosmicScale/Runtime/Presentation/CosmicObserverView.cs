@@ -22,8 +22,6 @@ namespace Omni.CosmicScale{
     /// ・数値: C から注視点までの Unity 距離（圧縮後の描画空間の m、<see cref="SubjectFloatDistance"/>）を HUD に渡します。
     /// ・定規: 俯瞰の中で C から注視点までを測る縦の定規の目盛り。間隔は距離から動的に選び（<see cref="RulerStep"/>）、各目盛りの位置は
     ///   C と注視点を結ぶ線分の上の点を俯瞰のカメラで投影した高さ（遠い側ほど詰まる、遠近の正しい定規）です。
-    /// ・目印: 俯瞰のカメラを描く直前に global の _CosmicObserverPass を 1、ほかのカメラでは 0 にします（俯瞰では視線の復元が近似なので、
-    ///   シェーダーがブラックホールの空の置き換えや銀河の星を省き、歩数を減らす）。
     /// 目標と高さは Cinemachine の Brain（LateUpdate）が読む前に書くため、実行順は director（−100）の後の Update で書きます。
     /// </summary>
     [DefaultExecutionOrder(50)]
@@ -46,7 +44,6 @@ namespace Omni.CosmicScale{
         /// <summary>俯瞰を表示中の主カメラ（上半分）、俯瞰（下半分）、隠したときの主カメラ（全体）の rect。</summary>
         public static readonly Rect MainSplitRect=new Rect(0,0.5f,1,0.5f),OverviewRect=new Rect(0,0,1,0.5f),FullRect=new Rect(0,0,1,1);
         private static readonly int ColorId=Shader.PropertyToID("_Color");
-        private static readonly int ObserverPassId=Shader.PropertyToID("_CosmicObserverPass");
 
         [SerializeField]private CosmicScaleDirector m_Director;
         [SerializeField]private RadialObserverRig m_Rig;
@@ -129,17 +126,9 @@ namespace Omni.CosmicScale{
             return Mathf.Max(horizontal*Mathf.Tan(sum*Mathf.Deg2Rad)-toCamera.y,0f);
         }
 
-        private void OnEnable(){RenderPipelineManager.beginCameraRendering+=this.BeginCamera;}
         private void OnDisable(){
             this.HasView=false;
-            RenderPipelineManager.beginCameraRendering-=this.BeginCamera;
-            Shader.SetGlobalFloat(ObserverPassId,0);
             if(this.m_Director!=null&&this.m_Director.RenderCamera!=null){this.m_Director.RenderCamera.rect=FullRect;}
-        }
-
-        private void BeginCamera(ScriptableRenderContext context,Camera camera){
-            bool observer=this.m_Rig!=null&&camera!=null&&camera.transform.IsChildOf(this.m_Rig.transform);
-            Shader.SetGlobalFloat(ObserverPassId,observer?1f:0f);
         }
         private void OnDestroy(){if(this.m_Model!=null){Destroy(this.m_Model);}}
 

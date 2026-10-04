@@ -19,8 +19,6 @@ namespace Omni.Verification.Editor
     {
         private const string StagedScene =
             "Assets/Omni/Verification/Generated/BuildScenes/Omni_RenderingRegression_Autorun.unity";
-        private const string VfxManifest =
-            "Assets/Omni/Verification/Generated/VFX/RadialVfxManifest.json";
         private static readonly string[] s_VfxAssetPaths =
         {
             "Assets/Omni/Verification/Generated/VFX/VFX_Quad.vfx",
@@ -283,13 +281,13 @@ namespace Omni.Verification.Editor
         private static void PrepareGeneratedBackends()
         {
             if (!RadialVfxBackend.GenerateForAssetPaths(
-                    s_VfxAssetPaths, VfxManifest, out string vfxError))
+                    s_VfxAssetPaths, out string vfxError))
             {
                 throw new InvalidOperationException(
                     "Rendering regression VFX preparation failed: " + vfxError);
             }
             RadialVfxSceneState vfxState =
-                RadialVfxBackend.ScanAssetPaths(s_VfxAssetPaths, VfxManifest);
+                RadialVfxBackend.ScanAssetPaths(s_VfxAssetPaths);
             if (!vfxState.IsReady || vfxState.RequiredAssets != s_VfxAssetPaths.Length)
             {
                 throw new InvalidOperationException(

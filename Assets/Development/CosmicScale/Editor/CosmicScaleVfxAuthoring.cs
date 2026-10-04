@@ -57,27 +57,10 @@ namespace Omni.CosmicScale.Development{
             Directory.CreateDirectory(Folder);
             Texture2D streak=WriteStreak();
             WriteGraph(streak);
-            // GenerateForAssetPaths は製品の manifest を渡した資産だけで書き直すので、ほかの資産（Oasis の VFX など）の行を戻します。
-            string manifestPath=RadialVfxBackend.ManifestPath;
-            VfxManifest before=File.Exists(manifestPath)?JsonUtility.FromJson<VfxManifest>(File.ReadAllText(manifestPath)):null;
-            if(!RadialVfxBackend.GenerateForAssetPaths(new[]{VfxPath},out string error)){throw new InvalidOperationException("Radial VFX の生成に失敗しました: "+error);}
-            MergeManifest(manifestPath,before);
+            // Radial のパッチは取り込みのたびに RadialVfxImportHook が当てます。当たっていなければ取り込み直します。
+            if(!RadialVfxBackend.GenerateForAssetPaths(new[]{VfxPath},out string error)){throw new InvalidOperationException("Radial VFX のパッチを当てられませんでした: "+error);}
             AssetDatabase.SaveAssets();
             return "ok "+VfxPath;
-        }
-
-        [Serializable] private sealed class VfxManifestEntry{public string assetPath,assetName,assetGuid,dependencyHash,generatedShaderHash;public int generatedShaderCount;}
-        [Serializable] private sealed class VfxManifest{public int schemaVersion;public string unityVersion,vfxPackageVersion;public List<VfxManifestEntry> assets=new List<VfxManifestEntry>();}
-
-        /// <summary>生成前の manifest にあった、今回生成しなかった資産の行を戻します（資産の path 順）。</summary>
-        private static void MergeManifest(string manifestPath,VfxManifest before){
-            if(before==null||before.assets==null){return;}
-            var after=JsonUtility.FromJson<VfxManifest>(File.ReadAllText(manifestPath));
-            var generated=new HashSet<string>(after.assets.Select(a=>a.assetPath));
-            after.assets.AddRange(before.assets.Where(a=>!generated.Contains(a.assetPath)));
-            after.assets.Sort((x,y)=>string.CompareOrdinal(x.assetPath,y.assetPath));
-            File.WriteAllText(manifestPath,JsonUtility.ToJson(after,true),new UTF8Encoding(false));
-            AssetDatabase.ImportAsset(manifestPath,ImportAssetOptions.ForceUpdate);
         }
 
         // ── 筋: 幅方向はガウス分布の細い線、長さ方向は尾（v = 0）から頭（v = 1）へ明るくなり、両端は丸く消えます ──

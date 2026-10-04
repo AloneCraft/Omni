@@ -52,11 +52,9 @@ VFX-006（Soft particle/depth fade）は `VFX_SoftParticle` を撮り、色の�
 
 Case の件数が 1 のときは、大きさ 0.05D の粒子が1個だけ写ります（撮影では数画素）。VFX の Case は「前景 1 画素以上」で判定しているので、見た目の妥当性はまだ採点していません。
 
-外部化 backend の patch schema は 5、manifest schema は 6 です。VFX の前フレーム位置は VFX template が展開した `previousElementToVFX` と previous object matrix を使い、前 Camera の Radial curve / eye / origin / view / VP で再投影します。Renderer と Camera の組ごとに現在／前の precise Logical anchor と basis を保持し、初回または履歴無効時だけ現在値を前値として扱います。
+VFX の Radial のパッチ（patch schema 6）は、取り込みのたびに `RadialVfxImportHook` が当てます（`RadialGenerator.md` の VFX Graph の節）。生成物のファイルと manifest はありません。VFX の前フレーム位置は VFX template が展開した `previousElementToVFX` と previous object matrix を使い、前 Camera の Radial curve / eye / origin / view / VP で再投影します。Renderer と Camera の組ごとに現在／前の precise Logical anchor と basis を保持し、初回または履歴無効時だけ現在値を前値として扱います。
 
-外部化ファイル名は VFX resource の `sourceName` だけでなく shader index を含めます。Strip のように同名 source が複数返る場合も上書きせず、manifest の shader count と一対一に対応します。再生成前の旧 `.vfxshader` は失敗時に復元できる形で退避し、成功時だけ新集合へ置換します。
-
-統合 Fixture の manifest は `Assets/Omni/Verification/Generated/VFX/RadialVfxManifest.json` が所有します。製品側の `Assets/Omni/Generated/VFX/RadialVfxManifest.json` へ検証asset pathを書かず、製品ランタイムからVerificationへの逆依存を禁止します。
+統合 Fixture の VFX 6資産は、描画に使われる全てのシェーダーがパッチ済みであることを `VfxFixtures_RenderWithRadialPatchedShaders` で確かめます（パッチの無い VFX のシェーダーは Properties を公開しないので、目印 `_OmniRadialVfxPatched` の有無で判別できる）。
 
 ## ECS → Omni BRG
 
@@ -107,7 +105,7 @@ Tools/Invoke-OmniOpenEditorCommand.ps1 -Command capture-rendering-regression
 Tools/Invoke-OmniOpenEditorCommand.ps1 -Command exit-playmode
 ```
 
-`generate-radial-vfx` は現在ロード中の Scene だけを対象とするため、対象 Scene が開かれていない場合の `ready=0/0` は統合 Fixture の生成成功を意味しません。統合回帰では上記の専用コマンドを使用し、5/5 を要求します。
+`generate-radial-vfx` は現在ロード中の Scene が参照する VFX のうち、パッチの無い資産を取り込み直します。対象 Scene が開かれていない場合の `ready=0/0` は統合 Fixture のパッチ済みを意味しません。統合回帰では上記の専用コマンド（`generate-rendering-regression-vfx`）を使い、6/6 を要求します。
 
 Capture は同じ Run ID のディレクトリへ 1280×720 の線形色、実URP Depth、DepthNormals、MotionVectorsのAsyncGPUReadback PNG、Forward／Forward+絶対差分PNG、各bufferの取得可否・対象sample数、JSON、JUnit互換XMLを保存します。描画サンプル数は「背景だけではない」ことの前提証拠であり、期待値との一致とは別に判定します。BUFとALP-001は線形色またはDepthの対象領域を基準に、内部のPass不整合と固定1 px境界帯の差を別々に採点します。SCL SmokeはDで正規化したLogical配置とCamera FOVから期待画面点を独立算出し、最寄りの前景連結成分重心を1 px許容で比較します。DEP-001 SmokeはLogical ray-plane交差で前面を求め、赤／青Materialをtarget IDとして既知画面点の前後関係を判定します。未測定値は標準JSONの`null`と各availability flagで表し、ゼロ誤差へ変換しません。
 

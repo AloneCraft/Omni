@@ -83,9 +83,6 @@ namespace Omni.Verification.Editor
         public static string BuildAll()
         {
             EnsureFolders();
-            RenderingRegressionAssetOwnership.Register();
-            string ownershipResult =
-                RenderingRegressionAssetOwnership.CleanupProductManifestEntries();
             MigrateD01PreservingGuid();
             string legacyResult = DepthVerificationSceneBuilder.BuildAll();
             ValidateDepthMaterialKeywords("depth generation");
@@ -116,7 +113,7 @@ namespace Omni.Verification.Editor
             AssetDatabase.Refresh();
             ValidateDepthMaterialKeywords("asset refresh");
             return legacyResult + "; built integrated Runtime/Editor/Performance scenes and " +
-                "four isolation scenes; " + ownershipResult + "; D01 GUID preserved; " +
+                "four isolation scenes; D01 GUID preserved; " +
                 "D02-D04 retained pending visual acceptance.";
         }
 

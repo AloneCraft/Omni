@@ -54,9 +54,5 @@ namespace Omni.Converter
 
         /// <summary>対応先がないShaderを可視化し、元参照へ復元するための管理Material保存先です。</summary>
         public const string ManagedDiagnosticMaterialRoot = UserDataRoot + "/DiagnosticMaterials";
-
-        /// <summary>Omni本体と一緒に配布するVFX変換マニフェストです。</summary>
-        public const string ProductVfxManifestPath =
-            ProductRadialRoot + "/VFX/RadialVfxManifest.json";
     }
 }

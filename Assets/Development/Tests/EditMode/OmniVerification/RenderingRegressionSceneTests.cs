@@ -553,21 +553,35 @@ namespace Omni.Verification.Tests
             }
         }
 
+        /// <summary>
+        /// 回帰の VFX の fixture は、描画に使われる全てのシェーダーが Radial のパッチ済みです（取り込みのたびに
+        /// <see cref="Omni.Converter.RadialVfxImportHook"/> が当てる）。以前の外部化した .vfxshader と manifest の方式は、VFX Graph 17.6 では
+        /// パッチ済みのシェーダーが使われず、manifest だけで Ready と報告していたため、実際のシェーダーで確かめます。
+        /// </summary>
         [Test]
-        public void VfxManifest_IsOwnedByVerificationAndDoesNotContaminateProductManifest()
+        public void VfxFixtures_RenderWithRadialPatchedShaders()
         {
-            const string verificationManifest =
-                "Assets/Omni/Verification/Generated/VFX/RadialVfxManifest.json";
-            string verification = System.IO.File.ReadAllText(verificationManifest);
-            Assert.That(verification, Does.Contain("\"schemaVersion\": 6"));
-            Assert.That(verification, Does.Contain("Assets/Omni/Verification/Generated/VFX/VFX_Quad.vfx"));
-
-            const string productManifest = "Assets/Omni/Radial/VFX/RadialVfxManifest.json";
-            if (System.IO.File.Exists(productManifest))
+            string[] assetPaths =
             {
-                Assert.That(System.IO.File.ReadAllText(productManifest),
-                    Does.Not.Contain("Assets/Omni/Verification"));
+                "Assets/Omni/Verification/Generated/VFX/VFX_Quad.vfx",
+                "Assets/Omni/Verification/Generated/VFX/VFX_Mesh.vfx",
+                "Assets/Omni/Verification/Generated/VFX/VFX_Strip.vfx",
+                "Assets/Omni/Verification/Generated/VFX/VFX_ShaderGraph.vfx",
+                "Assets/Omni/Verification/Generated/VFX/VFX_LitDecal.vfx",
+                "Assets/Omni/Verification/Generated/VFX/VFX_SoftParticle.vfx",
+            };
+            Assert.That(Omni.Converter.RadialVfxImportHook.IsInstalled, Is.True, Omni.Converter.RadialVfxImportHook.Fault);
+            Assert.That(Omni.Converter.RadialVfxBackend.GenerateForAssetPaths(assetPaths, out string error), Is.True, error);
+            foreach (string assetPath in assetPaths)
+            {
+                var asset = AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>(assetPath);
+                Assert.That(asset, Is.Not.Null, assetPath);
+                Omni.Converter.RadialVfxBackend.CountPatchedShaders(asset, out int renderShaders, out int patchedShaders);
+                Assert.That(renderShaders, Is.GreaterThan(0), assetPath);
+                Assert.That(patchedShaders, Is.EqualTo(renderShaders), assetPath);
             }
+            Omni.Converter.RadialVfxSceneState state = Omni.Converter.RadialVfxBackend.ScanAssetPaths(assetPaths);
+            Assert.That(state.IsReady, Is.True, $"state={state.Backend}, ready={state.ReadyAssets}/{state.RequiredAssets}");
         }
 
         [Test]
