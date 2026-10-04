@@ -35,7 +35,7 @@
 
 ## VFX Graph
 
-`Assets/Omni/Verification/Generated/VFX/` の6つの `.vfx` は Omni が作った fixture です。VFX Graph package の標準の Context・Block・Operator と、URP が提供する出力だけで組み、package の Template や `Samples~` は複製しません。開発環境の `author-rendering-regression-vfx-fixtures`（`RenderingRegressionVfxFixtureAuthoring`）が作り、生成物をコミットします。購入者の環境では作り直さず、`RenderingRegressionSceneBuilder` はコミット済みの fixture を読んで、公開プロパティと依存（取り込んだサンプル資産に依存しないこと）を検証するだけです。
+`Assets/Omni/Verification/Generated/VFX/` の6つの `.vfx` は Omni が作った fixture です。VFX Graph package の標準の Context・Block・Operator と、URP が提供する出力だけで組み、package の Template や `Samples~` は複製しません。開発環境の `author-rendering-regression-vfx-fixtures`（`RenderingRegressionVfxFixtureAuthoring`。組み立ては製品の `VfxGraphAuthoring`／`VfxGraphBuilder`）が作り、生成物をコミットします。購入者の環境では作り直さず、`RenderingRegressionSceneBuilder` はコミット済みの fixture を読んで、公開プロパティと依存（取り込んだサンプル資産に依存しないこと）を検証するだけです。
 
 全 fixture は、bridge が Case ごとに設定する公開プロパティ `ParticleCount`（uint、容量 100,000）、`ParticleSize`、`EmitterRange`（float）を持ちます。1回の Burst で `ParticleCount` 個を出し、半径 `EmitterRange` の球の内側に置き、大きさを `ParticleSize` にします。寿命は付けません。bridge は Effect を粒子寸法へ縮尺する（LitDecal と SoftParticle は直径 D）ので、Graph の1単位が粒子寸法になります。
 

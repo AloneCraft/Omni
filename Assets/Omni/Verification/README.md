@@ -51,6 +51,7 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 | `Functions/Shaders/Modules` | 同梱カタログの手書きShader 17種を1 Shaderずつ分離した単体Sceneと、変換できないShaderの負例（カタログのDecal Graphは`Functions/Decal.unity`で確認） |
 | `Functions/Shaders/EarthToMoonStandardComparison.unity` | EarthToMoon用材質の標準Renderer比較 |
 | `Functions/PlanetSurface/MoonSurfaceVerification.unity` | 月面ShaderとLODの単独確認 |
+| `Functions/Vfx/FarLogicalAccretionDisk.unity` | 原点から遠い（1e20 m）Logical位置のVFX（粒子の降着円盤）の位置・深度・レンズの像。Radialを切ると描かれない（Fail Closed）。VFX Graphが必要 |
 
 機能別Sceneは原因の切り分けに使います。総合的な導入確認はHubから開始してください。
 

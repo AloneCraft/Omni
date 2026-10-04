@@ -7,6 +7,7 @@
     "OmniVerification.Ecs",
     "OmniVerification.Vfx",
     "Omni.Converter",
+    "Omni.Celestial.Core",
     "Radial.Runtime",
     "Omni.BatchRendering.Runtime",
     "Omni.Editor",

@@ -1829,6 +1829,31 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            // Play 中の Game View を PNG に保存します（Logs の下だけ）。書き込みはフレームの終わりなので、呼び出し側はファイルの出現を待ちます。
+            const string captureGameViewPrefix = "capture-game-view:";
+            if (command.StartsWith(captureGameViewPrefix, StringComparison.Ordinal))
+            {
+                string relative = command.Substring(captureGameViewPrefix.Length).Trim().Replace('\\', '/');
+                string full = Path.GetFullPath(relative);
+                string logs = Path.GetFullPath("Logs") + Path.DirectorySeparatorChar;
+                if (!EditorApplication.isPlaying)
+                {
+                    WriteResponse(id, false, "capture-game-view は Play 中だけ使えます。");
+                    return;
+                }
+                if (!full.StartsWith(logs, StringComparison.OrdinalIgnoreCase) ||
+                    !full.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                {
+                    WriteResponse(id, false, "capture-game-view の保存先は Logs の下の .png にしてください: " + relative);
+                    return;
+                }
+                Directory.CreateDirectory(Path.GetDirectoryName(full));
+                if (File.Exists(full)) File.Delete(full);
+                ScreenCapture.CaptureScreenshot(full);
+                WriteResponse(id, true, "capture requested: " + full);
+                return;
+            }
+
             const string resaveAssetPrefix = "resave-asset:";
             if (command.StartsWith(resaveAssetPrefix, StringComparison.Ordinal))
             {
@@ -2153,6 +2178,13 @@ public static class OmniOpenEditorAutomation
                 "generate-radial-vfx" => GenerateRadialVfx(),
                 "author-rendering-regression-vfx-fixtures" =>
                     Omni.Verification.Editor.RenderingRegressionVfxFixtureAuthoring.AuthorAll(),
+                "author-accretion-disk-vfx" =>
+                    Omni.Verification.Editor.AccretionDiskVfxAuthoring.Author(),
+                "build-far-logical-vfx-verification" =>
+                    Omni.Verification.Editor.FarLogicalVfxVerificationSceneBuilder.Build(),
+                "accretion-disk-state" => ReportAccretionDiskState(),
+                "verification-radial-on" => SetVerificationSceneRadial(true),
+                "verification-radial-off" => SetVerificationSceneRadial(false),
                 "generate-rendering-regression-vfx" => GenerateRenderingRegressionVfx(),
                 "generate-build-radial-vfx" => GenerateBuildRadialVfx(),
                 "check-generated-shader-errors" => CheckGeneratedShaderErrors(),
@@ -9325,6 +9357,59 @@ public static class OmniOpenEditorAutomation
             s_TerminalLastMouseDelta.y,
             s_TerminalInputSampleCount);
     }
+    /// <summary>
+    /// 検証 Scene の共通操作（OmniVerificationSceneControls）の Radial を切り替えます（描画の確認用。
+    /// 画面のボタンの入力の検証には使いません）。
+    /// </summary>
+    private static string SetVerificationSceneRadial(bool enabled)
+    {
+        var results = new List<string>();
+        foreach (Omni.Verification.OmniVerificationSceneControls controls in
+                 UnityEngine.Object.FindObjectsByType<Omni.Verification.OmniVerificationSceneControls>(FindObjectsInactive.Exclude))
+        {
+            results.Add(controls.name + "=" + controls.SetRadialEnabled(enabled) + "/" + controls.RadialEnabled);
+        }
+        return results.Count == 0 ? "no verification scene controls" : "radial " + (enabled ? "on" : "off") + ": " + string.Join(", ", results);
+    }
+
+    /// <summary>
+    /// 粒子の降着円盤（Verification の AccretionDiskParticles）の状態を返します（描けない理由の切り分け用）。
+    /// 駆動部品の準備、生きている粒子の数、Renderer、代理の Transform（原点から遠い VFX は番号の印の位置）を並べます。
+    /// </summary>
+    private static string ReportAccretionDiskState()
+    {
+        var text = new StringBuilder();
+        foreach (Omni.Verification.Vfx.AccretionDiskParticles disk in
+                 UnityEngine.Object.FindObjectsByType<Omni.Verification.Vfx.AccretionDiskParticles>(FindObjectsInactive.Include))
+        {
+            var effect = disk.GetComponent<UnityEngine.VFX.VisualEffect>();
+            var renderer = disk.GetComponent<Renderer>();
+            var logical = disk.GetComponent<Omni.Logical.Transform>();
+            text.Append(FormattableString.Invariant(
+                $"{disk.name}: ready={disk.IsReady} reason={disk.Reason ?? "-"} observer={disk.LastObserverLocal} "));
+            text.Append(FormattableString.Invariant(
+                $"effect.enabled={(effect != null && effect.enabled)} alive={(effect != null ? effect.aliveParticleCount : -1)} paused={(effect != null && effect.pause)} culled={(effect != null && effect.culled)} "));
+            text.Append(FormattableString.Invariant(
+                $"renderer.enabled={(renderer != null && renderer.enabled)} visible={(renderer != null && renderer.isVisible)} position={disk.transform.position:F5} lossyScale={disk.transform.lossyScale} "));
+            text.Append(FormattableString.Invariant(
+                $"proxy={(logical != null && logical.IsPoseNeutralizedForFiniteProxy)} placeholder={(logical != null && logical.IsUnityTransformPlaceholder)}"));
+            if (renderer != null)
+            {
+                text.Append(" materials=").Append(string.Join(",", renderer.sharedMaterials.Select(material =>
+                    material == null ? "null" : material.shader.name + "/" + material.renderQueue +
+                    (material.HasProperty("_OmniRadialVfxPatched") ? "/patched" : "/unpatched"))));
+            }
+            text.Append('\n');
+        }
+        foreach (Camera camera in Camera.allCameras)
+        {
+            var radial = camera.GetComponent<Omni.RadialCamera>();
+            text.Append(FormattableString.Invariant(
+                $"camera {camera.name}: position={camera.transform.position} forward={camera.transform.forward} radial={(radial != null && radial.isActiveAndEnabled)}\n"));
+        }
+        return text.Length == 0 ? "no accretion disk" : text.ToString().TrimEnd();
+    }
+
     /// <summary>
     /// 実OS入力試験がAPI経由のTransform変更で代替されないよう、Play Mode中の
     /// フライカメラ姿勢を外部ランナーへ返します。

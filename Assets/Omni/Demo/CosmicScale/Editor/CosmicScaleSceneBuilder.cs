@@ -37,8 +37,6 @@ namespace Omni.CosmicScale.Editor{
         public const string ObserverModelMaterialPath=Folder+"/Materials/CosmicObserverModel.mat";
         public const string ObserverModelShaderPath=ShaderFolder+"/CosmicObserverModel.shader";
         public const string VolumeBakePath=ShaderFolder+"/CosmicVolumeBake.compute";
-        /// <summary>降着円盤の近距離の粒子（開発環境の CosmicScaleVfxAuthoring が作り、コミットする）。</summary>
-        public const string AccretionVfxPath=Folder+"/VFX/CosmicAccretionDisk.vfx";
         /// <summary>BGM（Synth-thetic「Cosmic Navigation」、CC0、OpenGameArt。ループ用に作られた曲を OGG へ変換）。</summary>
         public const string MusicPath=Folder+"/Audio/cosmic_navigation_loop.ogg";
         /// <summary>製品の観察 Rig（Prefab）。ワイプとして右下に置きます。</summary>
@@ -94,7 +92,6 @@ namespace Omni.CosmicScale.Editor{
             Transform world=worldObject.transform;
             CosmicLayout layout=CosmicLayout.Default;
             int coronas=0,jets=0;
-            var accretionDisks=new List<(int Index,GameObject Object)>();
             for(int i=0;i<CosmicCatalog.Count;i++){
                 CosmicEntry entry=CosmicCatalog.All[i];
                 CosmicPlacement placement=layout[i];
@@ -115,13 +112,6 @@ namespace Omni.CosmicScale.Editor{
                     corona.LocalScale=new L.Vector3(coronaScale,coronaScale,coronaScale);corona.SyncUnityTransform();
                     Renderer(corona.gameObject,sphere,CoronaMaterial(i,entry,look));
                     coronas++;
-                }
-                if(look.Shader==CosmicShaderKind.BlackHole&&look.Kind==0){
-                    // 降着円盤の粒子はブラックホールの子（局所の 1 単位 = Rs）。
-                    L.Transform disk=Root(pose.transform,entry.Id+" Disk Particles",L.Vector3.Zero,L.Quaternion.Identity);
-                    L.Scalar diskScale=CosmicMath.Number(entry.RadiusMeters/scaleMeters);
-                    disk.LocalScale=new L.Vector3(diskScale,diskScale,diskScale);disk.SyncUnityTransform();
-                    accretionDisks.Add((i,disk.gameObject));
                 }
                 if(look.JetLengthRs>0){
                     // ジェット: ブラックホールと同じ位置・向きの別の Logical Transform（半径 = ジェットの長さの球）。
@@ -146,7 +136,6 @@ namespace Omni.CosmicScale.Editor{
             ConfigureHud(scene,director);
             ConfigurePostProcess(scene,director);
             ConfigureMusic(scene,director);
-            ConfigureAccretionParticles(scene,director,accretionDisks);
             GameObject observer=ConfigureObserver(scene,camera.GetComponent<RadialCamera>());
             director.ConfigureObserver(observer);
             ConfigureObserverView(directorObject,director,observer);
@@ -345,29 +334,6 @@ namespace Omni.CosmicScale.Editor{
             return g.transform;
         }
 
-        /// <summary>
-        /// 薄い円盤型のブラックホール（はくちょう座A、OJ 287、TON 618）の子（<paramref name="disks"/>、局所の 1 単位 = Rs）に、
-        /// 近距離の降着円盤の粒子（VFX/CosmicAccretionDisk.vfx）を付けます。原点から遠い VFX は製品がカメラごとの精密な位置で描きます。
-        /// VFX の資産が無い（VFX Graph が無い、または未生成）ときは付けず、光線追跡の円盤のままにします。
-        /// 以前のルートの物体（カメラ相対の代理の位置に置いていた）は削除します。
-        /// </summary>
-        private static void ConfigureAccretionParticles(Scene scene,CosmicScaleDirector director,List<(int Index,GameObject Object)> disks){
-            foreach(GameObject root in scene.GetRootGameObjects()){
-                var role=root.GetComponent<CosmicScaleGeneratedRole>();
-                if(role!=null&&role.Id.EndsWith(" Disk Particles",StringComparison.Ordinal)){UnityEngine.Object.DestroyImmediate(root);}
-            }
-            var asset=AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>(AccretionVfxPath);
-            if(asset==null){return;}
-            foreach((int i,GameObject g) in disks){
-                CosmicEntry entry=CosmicCatalog.All[i];
-                CosmicLook look=CosmicScaleLooks.For(entry);
-                var effect=g.GetComponent<UnityEngine.VFX.VisualEffect>();if(effect==null){effect=g.AddComponent<UnityEngine.VFX.VisualEffect>();}
-                effect.visualEffectAsset=asset;
-                var particles=g.GetComponent<CosmicAccretionParticles>();if(particles==null){particles=g.AddComponent<CosmicAccretionParticles>();}
-                particles.Configure(director,i,look.P0.y,look.P0.z,look.P1.w,look.P1.x,look.P1.y);
-                EditorUtility.SetDirty(effect);EditorUtility.SetDirty(particles);
-            }
-        }
 
         private static void ConfigureMusic(Scene scene,CosmicScaleDirector director){
             // 長い曲なので圧縮したままメモリに置きます（展開すると約 29 MB）。

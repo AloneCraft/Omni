@@ -274,6 +274,8 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 影響: パッチが効くと、カメラ相対の代理の位置に置いた VFX（CosmicScale の降着円盤）は、共有の経路が Unity の座標を絶対の Logical として読むので、遠くへ写像されて見えなくなった。
 - 続き（2026-10-04）: 原点から遠い VFX の精密な位置の経路を製品に足した（`RadialVfxAnchorTable`。仕様は `RadialGenerator.md` の VFX Graph の節）。CosmicScale の降着円盤の粒子はブラックホールの Logical Transform の子にして、この経路で描く（代理の位置・ZTest Always・ワイプのレイヤー除外を廃止）。
   - Fact: VFXRenderer は `Renderer.bounds` / `localBounds` の上書きを受け付けない（読み戻すと VFX 自身の Bounds のまま）。そのため最初の設計（カメラごとに写像後の Bounds を書く）は使えず、印を原点の近くに置いて VFX 自身の Bounds で錐台に入れる形にした。
+  - その後（2026-10-04、ユーザー判断）: CosmicScale は粒子をやめ、光線追跡の体積の円盤だけで描く。粒子の円盤は汎用にして Verification へ移した（生成器 `AccretionDiskVfxAuthoring` → `Generated/VFX/VFX_AccretionDisk.vfx`、駆動 `AccretionDiskParticles`、確認の Scene `Functions/Vfx/FarLogicalAccretionDisk.unity`）。光線の表は製品の `Omni.Celestial.SchwarzschildLensTable`、VFX の組み立ては製品の `VfxGraphAuthoring`／`VfxGraphBuilder`（回帰の fixture の生成器も使う）。
+  - Fact（2026-10-04、確認の Scene の Play、Radial ON）: 原点から 1e20 m の Logical 位置の円盤が、代理の位置 = 番号 0 の印、全ての出力シェーダーにパッチ、観測者の位置 (0, 7, −40) Rs で描かれ、円盤の裏の光が影の上に回り込み、二次像が影の下に輪になり、影の後ろの粒子は深度で隠れた。Radial OFF では円盤も影も描かれない（Fail Closed）。撮影は Play の開始直後だと粒子がまだ無く、真っ黒になる。
 - デモ側の肩代わりの整理: CosmicScale の俯瞰の目印（global の `_CosmicObserverPass`）を廃止し、製品のカメラの情報で観察者の目を判定する（`CosmicIsObserverPass()`: 目の相対位置 `_OmniRadialCamera_EyeRelative` が 0 でないか、`State.z` = −1）。
   - 不具合と修正（2026-10-04）: 最初は「`State.z` が 0 なら観察者」と判定していた。`State.z` は目の情報の w の写しで、目が歪みの中心にある主カメラでも 0 なので、主画面も観察者として扱われ、ブラックホールの後ろの星空のレンズと銀河の星が消え、ブラックホール・ジェット・体積の歩数が減っていた（ブラックホールの影の中に星が出た原因の一つ）。
 - 残り:

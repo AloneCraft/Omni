@@ -98,16 +98,6 @@ namespace Omni.CosmicScale.Editor{
             if(text=="gameview-float"){return FloatGameView();}
             CosmicScaleDirector director=PlayingDirector();
             if(text.StartsWith("seek:",StringComparison.Ordinal)){director.Seek(Number(text.Substring(5)));return Status();}
-            if(text.StartsWith("vfxset:",StringComparison.Ordinal)){
-                // 検証用: vfxset:<公開プロパティ>:<値> で、降着円盤の粒子（VFX）の float を Play 中だけ変えます（描画の切り分け）。
-                string[] parts=text.Split(':');
-                if(parts.Length!=3){throw new ArgumentException("vfxset:<Name>:<value>");}
-                int changed=0;
-                foreach(var effect in UnityEngine.Object.FindObjectsByType<UnityEngine.VFX.VisualEffect>()){
-                    if(effect.HasFloat(parts[1])){effect.SetFloat(parts[1],(float)Number(parts[2]));changed++;}
-                }
-                return "vfxset "+parts[1]+"="+parts[2]+" effects="+changed;
-            }
             if(text.StartsWith("show:",StringComparison.Ordinal)){
                 // 検証用: show:<役割ID の前方一致>:<0|1> で、生成物を Play 中だけ出し入れします（描画の切り分け）。
                 string[] parts=text.Split(':');
@@ -155,12 +145,6 @@ namespace Omni.CosmicScale.Editor{
             var vfxDiagnostics=Omni.RadialVfxRendererRegistry.GetDiagnostics();
             var vfxState=Omni.Converter.RadialVfxBackend.ScanLoadedScenes();
             text.Append(FormattableString.Invariant($"\nVfx registered={vfxDiagnostics.Renderers} boundsBuilds={vfxDiagnostics.BoundsBuilds} failOpen={vfxDiagnostics.FailOpen} backend={vfxState.Backend} ready={vfxState.ReadyAssets}/{vfxState.RequiredAssets} stale={vfxState.StaleAssets} error={vfxState.LastError}"));
-            foreach(CosmicAccretionParticles particles in UnityEngine.Object.FindObjectsByType<CosmicAccretionParticles>(FindObjectsInactive.Include)){
-                var effect=particles.GetComponent<UnityEngine.VFX.VisualEffect>();
-                var vfxRenderer=particles.GetComponent<Renderer>();
-                if(vfxRenderer!=null){text.Append("\nDisk queues "+particles.name+": "+string.Join(",",System.Linq.Enumerable.Select(vfxRenderer.sharedMaterials,m=>m==null?"null":m.renderQueue.ToString(CultureInfo.InvariantCulture)+"/"+m.shader.name))+" enabled="+vfxRenderer.enabled+" bounds="+vfxRenderer.bounds);}
-                text.Append(FormattableString.Invariant($"\nDisk {particles.name}: alive={(effect!=null?effect.aliveParticleCount:-1)} paused={(effect!=null&&effect.pause)} pos={particles.transform.position} scale={particles.transform.localScale.x:E2} opacity={(effect!=null&&effect.HasFloat("Opacity")?effect.GetFloat("Opacity"):-1):0.###} observer={(effect!=null&&effect.HasVector3("Observer")?effect.GetVector3("Observer"):Vector3.zero)}"));
-            }
             return text.ToString();
         }
 

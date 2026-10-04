@@ -98,6 +98,9 @@ URP更新時はアンカー不一致を部分変換せず失敗させます。Un
 - 原点から遠い VFX（`RadialVfxAnchorTable`）: VFX と同じ GameObject の Logical Transform が安全域外のとき、表の番号（最大 32）を割り当て、代理の Unity Transform の world 位置を番号の印（原点から 0.5 m 以内、x = (番号 + 1)/64 m、y = −3/256 m、z = 7/1024 m）にします（回転は論理姿勢のまま、world 倍率 1）。カメラの描画の直前に、共有のカメラの情報と同じ順序付きのコマンドで global の配列 `_OmniVfxAnchors` を配ります（番号ごとに、(対象 − 写像の中心) の仮数と指数、基底、法線、前フレームの値、VFX の局所空間でのカメラの位置）。出力シェーダー（`RadialVfxInject.hlsl`）は、VFX の object-to-world 行列の平行移動から番号を読み、表の値と camera packet（曲線・眼）で、メッシュの精密な経路と同じ写像をします。カメラ正対の向き（`GetViewVFXPosition`）も表の値を使います。表が無効なカメラ（Radial でない、影、Decal の出力）では描きません（Fail Closed）。
   - 印を原点の近くに置くのは、上のとおりカリングが VFX 自身の Bounds だからです。安全域外の Radial カメラの Unity 位置は原点なので、原点の周りの Bounds は錐台から外れません。安全域内で原点から離れた Radial カメラからは、原点が錐台に入らないと描かれないことがあります。
   - 対応しないもの: VFX の GameObject 自身に Logical Transform が無い場合（親だけにある場合を含む）、33 個目以降、World 空間のシステムの重力など Unity の座標を使う計算、カメラの位置を向く向き（VFXCommon の中の関数が使うもの）。代理の Unity Transform を使うほかの部品（音源など）も位置が合いません。
+  - Radial でないカメラでは、表の値を配らないので描かれません（Fail Closed）。
+  - 確認の Scene: `Assets/Omni/Verification/Functions/Vfx/FarLogicalAccretionDisk.unity`（原点から 1e20 m の Logical 位置のブラックホールの子の粒子の円盤と影の球）。
+- コードからの組み立て（Editor）: `VfxGraphAuthoring.Author(path, build)` が空のグラフから `.vfx` を作り直し（既存の GUID は保つ）、`VfxGraphBuilder` で Context・Block・Custom HLSL・公開パラメーターを組みます。VFX Graph の編集 API は internal なので反射で使い、必要な型が無い版では `CheckEnvironment` が理由を返して組み立てを始めません。取り込みのたびに上のパッチが当たります。公開プロパティの型の確認（`RequireExposedProperties`）は互換な型を一致とみなします（VFX Graph はテクスチャを基底の `Texture` で報告します）。
 
 ## 検証
 

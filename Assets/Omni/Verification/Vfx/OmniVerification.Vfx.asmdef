@@ -3,6 +3,7 @@
   "rootNamespace": "Omni.Verification.Vfx",
   "references": [
     "OmniVerification.Runtime",
+    "Omni.Celestial.Core",
     "Radial.Runtime",
     "Unity.Mathematics",
     "Unity.VisualEffectGraph.Runtime"
