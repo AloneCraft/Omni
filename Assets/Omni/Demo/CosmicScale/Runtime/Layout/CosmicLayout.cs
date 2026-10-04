@@ -104,12 +104,14 @@ namespace Omni.CosmicScale{
         /// </summary>
         public static Q OrientationOf(CosmicEntry entry){
             switch(entry.Id){
-                // C60 は 5 回対称の軸をカメラ（−Z）へ向けて、サッカーボールと同じ五角形と六角形の並びが見えるようにします。
-                case "C60":return Q.Euler(-31.7f,0,0);
                 // 半導体の構造は、上面と手前の面が両方見えるよう、上から少し見下ろす向きに傾けます。
                 case "FinFET":return Q.Euler(-22,-32,0);
                 case "SramArray":return Q.Euler(-38,-22,0);
-                case "ChipTile":return Q.Euler(-26,-30,0);
+                case "CircuitSlice":return Q.Euler(-26,-30,0);
+                case "SramMacro":return Q.Euler(-30,-20,0);
+                case "CpuCore":return Q.Euler(-30,-18,0);
+                case "Ccd":return Q.Euler(-28,-16,0);
+                case "Epyc":return Q.Euler(-32,-14,0);
                 case "Earth":return Q.Euler(0,0,23.44f);
                 case "Neptune":return Q.Euler(0,0,28.3f);
                 case "Jupiter":return Q.Euler(0,0,3.1f);

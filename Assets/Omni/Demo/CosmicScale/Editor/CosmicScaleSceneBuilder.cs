@@ -17,7 +17,7 @@ namespace Omni.CosmicScale.Editor{
     /// <summary>
     /// Assets/Omni/Demo/CosmicScale/CosmicScale.unity を、役割 ID（CosmicScaleGeneratedRole）ごとの差分で生成・更新します（GUID を保持）。
     /// CosmicScaleAutomation の build コマンドから呼ばれます。MenuItem は追加しません。
-    /// 構成: LogicalWorld（原点 = 天の川銀河の中心）の直下に梯子の各段（単位直径の球 + 種類ごとのシェーダー。ダイは薄い四角形、砂粒は多面体のメッシュ。
+    /// 構成: LogicalWorld（原点 = 天の川銀河の中心）の直下に梯子の各段（単位直径の球 + 種類ごとのシェーダー。半導体の部品は箱を組み立てたメッシュ。
     /// 恒星には同じ位置・向きのコロナの殻、薄い円盤型のブラックホールには降着円盤の粒子）と Main Camera。
     /// ルートに CosmicScale Director、CosmicScale HUD、Post Process。URP のライトは使いません（惑星は演出用の主光源の global で照らす）。
     /// 地球と月の画像は既存の共有資産（EarthToMoon の地球画像、PlanetSurface の LROC 月画像）を参照し、取り込み設定には触れません。
@@ -32,10 +32,9 @@ namespace Omni.CosmicScale.Editor{
         public const string EarthCloudsPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthClouds8k.png";
         public const string MoonTexturePath="Assets/Omni/Demo/PlanetSurface/Textures/LrocGlobal4k.png";
         public const string SphereMeshPath=Folder+"/Meshes/CosmicSphere.asset";
-        public const string DieMeshPath=Folder+"/Meshes/CosmicDie.asset",GrainMeshPath=Folder+"/Meshes/CosmicGrain.asset",FullereneMeshPath=Folder+"/Meshes/CosmicFullerene.asset",
-            FinFetMeshPath=Folder+"/Meshes/CosmicFinFet.asset",SramMeshPath=Folder+"/Meshes/CosmicSram.asset",ChipTileMeshPath=Folder+"/Meshes/CosmicChipTile.asset";
-        /// <summary>砂粒の形のシード。</summary>
-        public const int GrainSeed=3;
+        public const string FinFetMeshPath=Folder+"/Meshes/CosmicFinFet.asset",SramMeshPath=Folder+"/Meshes/CosmicSram.asset",
+            CircuitSliceMeshPath=Folder+"/Meshes/CosmicCircuitSlice.asset",SramMacroMeshPath=Folder+"/Meshes/CosmicSramMacro.asset",
+            CoreMeshPath=Folder+"/Meshes/CosmicCore.asset",CcdMeshPath=Folder+"/Meshes/CosmicCcd.asset",EpycMeshPath=Folder+"/Meshes/CosmicEpyc.asset";
         public const string PanelPath=Folder+"/UI/CosmicScalePanel.asset";
         public const string PostProcessPath=Folder+"/Configuration/PostProcess.asset";
         public const string SkyMaterialPath=Folder+"/Materials/CosmicSky.mat";
@@ -94,15 +93,16 @@ namespace Omni.CosmicScale.Editor{
         private static string Populate(Scene scene){
             s_Touched.Clear();
             Mesh sphere=SaveAsset(CosmicScaleMeshBuilder.CreateSphere(SphereLongitudeSegments,SphereLatitudeSegments,"CosmicSphere"),SphereMeshPath);
-            Mesh die=SaveAsset(CosmicScaleMeshBuilder.CreateDie("CosmicDie"),DieMeshPath);
-            Mesh grain=SaveAsset(CosmicScaleMeshBuilder.CreateGrain(GrainSeed,160,80,"CosmicGrain"),GrainMeshPath);
-            Mesh fullerene=SaveAsset(CosmicScaleMeshBuilder.CreateFullerene("CosmicFullerene"),FullereneMeshPath);
             Mesh finFet=SaveAsset(CosmicScaleMeshBuilder.CreateFinFet("CosmicFinFet"),FinFetMeshPath);
             Mesh sram=SaveAsset(CosmicScaleMeshBuilder.CreateSram("CosmicSram"),SramMeshPath);
-            Mesh chipTile=SaveAsset(CosmicScaleMeshBuilder.CreateChipTile("CosmicChipTile"),ChipTileMeshPath);
+            Mesh circuitSlice=SaveAsset(CosmicScaleMeshBuilder.CreateCircuitSlice("CosmicCircuitSlice"),CircuitSliceMeshPath);
+            Mesh sramMacro=SaveAsset(CosmicScaleMeshBuilder.CreateSramMacro("CosmicSramMacro"),SramMacroMeshPath);
+            Mesh core=SaveAsset(CosmicScaleMeshBuilder.CreateCore("CosmicCore"),CoreMeshPath);
+            Mesh ccd=SaveAsset(CosmicScaleMeshBuilder.CreateCcd("CosmicCcd"),CcdMeshPath);
+            Mesh epyc=SaveAsset(CosmicScaleMeshBuilder.CreateEpyc("CosmicEpyc"),EpycMeshPath);
             Mesh MeshOf(CosmicMeshKind kind)=>kind switch{
-                CosmicMeshKind.Die=>die,CosmicMeshKind.Grain=>grain,CosmicMeshKind.Fullerene=>fullerene,
-                CosmicMeshKind.FinFet=>finFet,CosmicMeshKind.Sram=>sram,CosmicMeshKind.ChipTile=>chipTile,_=>sphere,
+                CosmicMeshKind.FinFet=>finFet,CosmicMeshKind.Sram=>sram,CosmicMeshKind.CircuitSlice=>circuitSlice,CosmicMeshKind.SramMacro=>sramMacro,
+                CosmicMeshKind.Core=>core,CosmicMeshKind.Ccd=>ccd,CosmicMeshKind.Epyc=>epyc,_=>sphere,
             };
             GameObject worldObject=RootObject(scene,"LogicalWorld");
             if(worldObject.GetComponent<L.Transform>()==null){worldObject.AddComponent<L.Transform>();}

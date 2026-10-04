@@ -2,13 +2,13 @@ using System;
 using UnityEngine;
 
 namespace Omni.CosmicScale.Editor{
-    /// <summary>描画方式（シェーダー）。Micro は小さい物（集積回路のダイ、砂粒、ゴルフボール）の CosmicMicroLit。</summary>
+    /// <summary>描画方式（シェーダー）。Micro は半導体の部品の階層の CosmicMicroLit。</summary>
     public enum CosmicShaderKind{Planet,GasGiant,Star,BlackHole,Volume,Micro}
 
-    /// <summary>物体のメッシュ。Sphere は単位直径の球（全天体で共通）、Die は集積回路のダイ（本体にシールリング・パッド・区画を載せた形）、Grain は角を丸めた多面体の砂粒、
-    /// Fullerene は C60（原子の球 60 個と結合 90 本）、FinFet はトランジスター（箱の組み立て）、Sram は SRAM セルの配列（箱の格子）、
-    /// ChipTile はチップの断面（基板・フィン・ゲート・コンタクト・9 層の配線とビアの箱の組み立て）。</summary>
-    public enum CosmicMeshKind{Sphere,Die,Grain,Fullerene,FinFet,Sram,ChipTile}
+    /// <summary>物体のメッシュ。Sphere は単位直径の球（全天体で共通）、FinFet はトランジスター、Sram は SRAM セルの配列、CircuitSlice は回路の断面
+    /// （基板・フィン・ゲート・コンタクト・9 層の配線とビア）、SramMacro は SRAM の区画、Core は CPU コア、Ccd は CPU チップレット（ダイの上に区画を凸で載せた板）、
+    /// Epyc はパッケージ（基板、I/O ダイと 12 個の CCD、コンデンサー）。すべて箱の組み立て（<see cref="CosmicScaleMeshBuilder"/>）。</summary>
+    public enum CosmicMeshKind{Sphere,FinFet,Sram,CircuitSlice,SramMacro,Core,Ccd,Epyc}
 
     /// <summary>1段分の見た目の設定（材質の定数）。物理データ（寸法・位置）は CosmicCatalog、見た目はここ、と分けます。</summary>
     public sealed class CosmicLook{
@@ -51,19 +51,18 @@ namespace Omni.CosmicScale.Editor{
         public const float BlackHoleExactLensRadius=6;
         public static CosmicLook For(CosmicEntry entry){
             switch(entry.Id){
-                // 小さい物（CosmicMicroLit。Kind 0 = ゴルフボール、1 = 砂粒、2 = 集積回路のダイ、3 = シリコン原子、4 = C60）。
-                // Kind 5 = 半導体の構造（トランジスター、SRAM の配列、チップの断面。UV の x が材質の番号）。P1.x = 環境の下地。
-                // 原子〜チップの断面は電子顕微鏡の像（P2.x = 1: 光学的な反射なし、マットな陰影、縁が明るい）。ダイ以上は光学的な物体。
+                // 半導体の部品の階層（CosmicMicroLit）。Kind 2 = ダイの表面（CPU チップレット・CPU コア・SRAM の区画。区画の配線の模様と薄膜の干渉色）、
+                // 3 = シリコン原子、5 = 半導体の構造（トランジスター、SRAM の配列、回路の断面。UV の x が材質の番号）、6 = パッケージ（EPYC の基板・ダイの裏面・コンデンサー）。
+                // P1.x = 環境の下地。原子〜回路の断面は電子顕微鏡の像（P2.x = 1: 光学的な反射なし、マットな陰影、縁が明るい）、SRAM の区画以上は光学的な物体。
                 // トランジスターの面には原子の格子が見える（P0.y = 原子の間隔 0.25 nm ÷ 物体の幅。拡大して原子が見えるのはこの段から）。
+                case "SiAtom":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=3,Seed=11,P2=new Vector4(1,0,0,0)};
                 case "FinFET":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=5,Seed=17,Mesh=CosmicMeshKind.FinFet,P0=new Vector4(0,(float)(0.25e-9/entry.NominalDiameterMeters),0,0),P1=new Vector4(0.45f,0,0,0),P2=new Vector4(1,0,0,0)};
                 case "SramArray":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=5,Seed=19,Mesh=CosmicMeshKind.Sram,P1=new Vector4(0.45f,0,0,0),P2=new Vector4(1,0,0,0)};
-                case "ChipTile":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=5,Seed=23,Mesh=CosmicMeshKind.ChipTile,P1=new Vector4(0.45f,0,0,0),P2=new Vector4(1,0,0,0)};
-                case "SiAtom":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=3,Seed=11,P2=new Vector4(1,0,0,0)};
-                case "C60":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=4,Seed=13,Mesh=CosmicMeshKind.Fullerene,P2=new Vector4(1,0,0,0)};
-                // ゴルフボールの P0 = 模様の回転の角速度（rad/s）。ダイの P1.x = 環境の拡散の下地（配線の薄膜の色を主光源の影でも見せる）。
-                case "IcDie":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=2,Seed=7,Mesh=CosmicMeshKind.Die,P1=new Vector4(0.7f,0,0,0)};
-                case "SandGrain":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=1,Seed=3,Mesh=CosmicMeshKind.Grain};
-                case "GolfBall":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=0,Seed=1,P0=new Vector4(0.21f,0.32f,0.15f,0)};
+                case "CircuitSlice":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=5,Seed=23,Mesh=CosmicMeshKind.CircuitSlice,P1=new Vector4(0.45f,0,0,0),P2=new Vector4(1,0,0,0)};
+                case "SramMacro":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=2,Seed=29,Mesh=CosmicMeshKind.SramMacro,P1=new Vector4(0.7f,0,0,0)};
+                case "CpuCore":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=2,Seed=31,Mesh=CosmicMeshKind.Core,P1=new Vector4(0.7f,0,0,0)};
+                case "Ccd":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=2,Seed=37,Mesh=CosmicMeshKind.Ccd,P1=new Vector4(0.7f,0,0,0)};
+                case "Epyc":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=6,Seed=41,Mesh=CosmicMeshKind.Epyc,P1=new Vector4(0.5f,0,0,0)};
                 // サッカーボール（CosmicPlanetLit の種類 2、計算の模様）。P0 = 回転の角速度（rad/s、比が無理数に近い3つ）と半径（m）、
                 // P1 = 月の向き（並びの +X）と月の面の明るさ（月面の表示上のアルベド 0.3 × 月面の拡散の係数 1.35）。
                 case "SoccerBall":return new CosmicLook{Shader=CosmicShaderKind.Planet,Kind=2,Seed=5,P0=new Vector4(0.41f,0.67f,0.29f,(float)entry.RadiusMeters),P1=new Vector4(1,0,0,0.4f)};

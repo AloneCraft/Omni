@@ -70,46 +70,102 @@ namespace Omni.CosmicScale.Editor{
         }
 
         /// <summary>
-        /// 集積回路のダイ: シリコンの本体（幅 1、厚み <see cref="CosmicCatalog.SlabThickness"/>、手前が -Z）の上に、実際の凸の形でシールリング（4 本の帯）、
-        /// ボンディングパッド（各辺 9 個）、コアの区画（四分木に割った 0.38 → 0.19 → 0.095 の正方形、区画の間は隙間）を載せます。
-        /// UV の x が材質の番号（0 シリコン、1 パッド、2 シールリング、3〜6 区画: SRAM・ロジック・アナログ・バス）、y が区画の薄膜の厚みの乱数
-        /// （面の細かい配線の模様と色は <c>CosmicMicroSurface.hlsl</c> が作る）。
+        /// ダイの表面の区画を実際の凸の形で載せた板（幅 1 = X、高さ 2 × halfY、厚み thickness、手前が -Z）。blocks は区画（材質の番号 3 SRAM、4 ロジック、
+        /// 5 アナログ・電源・演算、6 バス・入出力、7 配線の帯）、ring が真なら縁にシールリング（材質 2）。区画の高さと薄膜の乱数（UV の y）は seed で決まります。
+        /// 面の細かい配線の模様と色は <c>CosmicMicroSurface.hlsl</c> の <c>CosmicDieTop</c> が作ります。
         /// </summary>
-        public static Mesh CreateDie(string name){
+        private static Mesh CreateFloorplan(string name,float halfY,float thickness,IEnumerable<(float x0,float y0,float x1,float y1,int material)> blocks,bool ring,int seed){
             var v=new List<Vector3>();var n=new List<Vector3>();var uv=new List<Vector2>();var t=new List<int>();
-            var random=new System.Random(7);
+            var random=new System.Random(seed);
             void Box(float cx,float cy,float cz,float hx,float hy,float hz,float material,float tag=0)=>AddBox(v,n,uv,t,new Vector3(cx,cy,cz),new Vector3(hx,hy,hz),material,tag);
-            float d=(float)CosmicCatalog.SlabThickness*0.5f;
-            Box(0,0,0,0.5f,0.5f,d,0);
-            const float ringCenter=0.4735f,ringHalf=0.0115f;
-            Box(0,ringCenter,-d-0.003f,ringCenter+ringHalf,ringHalf,0.003f,2);Box(0,-ringCenter,-d-0.003f,ringCenter+ringHalf,ringHalf,0.003f,2);
-            Box(ringCenter,0,-d-0.003f,ringHalf,ringCenter-ringHalf,0.003f,2);Box(-ringCenter,0,-d-0.003f,ringHalf,ringCenter-ringHalf,0.003f,2);
-            for(int slot=-4;slot<=4;slot++){
-                float c=slot*0.075f;
-                Box(0.4235f,c,-d-0.005f,0.027f,0.027f,0.005f,1);Box(-0.4235f,c,-d-0.005f,0.027f,0.027f,0.005f,1);
-                Box(c,0.4235f,-d-0.005f,0.027f,0.027f,0.005f,1);Box(c,-0.4235f,-d-0.005f,0.027f,0.027f,0.005f,1);
+            float d=thickness*0.5f;
+            Box(0,0,0,0.5f,halfY,d,0);
+            if(ring){
+                const float w=0.006f,inset=0.012f;
+                Box(0,halfY-inset,-d-0.002f,0.5f-inset+w,w,0.002f,2);Box(0,-halfY+inset,-d-0.002f,0.5f-inset+w,w,0.002f,2);
+                Box(0.5f-inset,0,-d-0.002f,w,halfY-inset-w,0.002f,2);Box(-0.5f+inset,0,-d-0.002f,w,halfY-inset-w,0.002f,2);
             }
-            void Block(float cx,float cy,float size,int level){
-                float stop=level==0?0.25f:level==1?0.4f:1f;
-                if(level>=2||random.NextDouble()<stop){
-                    int type=random.Next(4);float film=(float)random.NextDouble();float height=0.004f+0.006f*(float)random.NextDouble();
-                    float half=size*0.5f-0.003f;
-                    Box(cx,cy,-d-height*0.5f,half,half,height*0.5f,3+type,film);
-                    return;
-                }
-                float q=size*0.25f;
-                Block(cx-q,cy-q,size*0.5f,level+1);Block(cx+q,cy-q,size*0.5f,level+1);Block(cx-q,cy+q,size*0.5f,level+1);Block(cx+q,cy+q,size*0.5f,level+1);
+            foreach(var block in blocks){
+                float height=block.material==7?0.010f:0.003f+0.004f*(float)random.NextDouble();
+                float hx=(block.x1-block.x0)*0.5f-0.003f,hy=(block.y1-block.y0)*0.5f-0.003f;
+                if(hx<=0||hy<=0){continue;}
+                Box((block.x0+block.x1)*0.5f,(block.y0+block.y1)*0.5f,-d-height*0.5f,hx,hy,height*0.5f,block.material,(float)random.NextDouble());
             }
-            foreach(float gx in new[]{-0.19f,0.19f}){foreach(float gy in new[]{-0.19f,0.19f}){Block(gx,gy,0.38f,0);}}
-            return BuildBoxMesh(name,v,n,uv,t,new Bounds(new Vector3(0,0,-0.008f),new Vector3(1,1,d*2+0.03f)));
+            return BuildBoxMesh(name,v,n,uv,t,new Bounds(new Vector3(0,0,-0.006f),new Vector3(1,halfY*2,thickness+0.03f)));
         }
 
         /// <summary>
-        /// チップの断面（幅 1、高さ 1、奥行き 0.5）。手前（-Z）が断面で、下から: シリコンの基板、STI、Z 方向に走るフィン、フィンをまたぐゲート（X 方向）、
+        /// SRAM の区画（L2 キャッシュの一部、幅 1）: 4 × 4 個の SRAM セルの配列、その間の行を選ぶ回路（中央の縦の帯）と、列の読み出しの回路（配列の間の横の帯）、
+        /// 上を通る電源の配線の帯。
+        /// </summary>
+        public static Mesh CreateSramMacro(string name){
+            var blocks=new List<(float,float,float,float,int)>();
+            float[] columns={-0.46f,-0.25f,0.04f,0.25f};
+            for(int row=0;row<4;row++){
+                float y0=-0.46f+row*0.235f,y1=y0+0.19f;
+                foreach(float x0 in columns){blocks.Add((x0,y0,x0+0.21f,y1,3));}
+                blocks.Add((-0.035f,y0,0.035f,y1,4));
+                if(row<3){blocks.Add((-0.46f,y1+0.005f,-0.04f,y1+0.04f,6));blocks.Add((0.04f,y1+0.005f,0.46f,y1+0.04f,6));}
+            }
+            for(int k=0;k<9;k++){float x=-0.4f+k*0.1f;blocks.Add((x-0.004f,-0.48f,x+0.004f,0.48f,7));}
+            return CreateFloorplan(name,0.5f,0.12f,blocks,false,29);
+        }
+
+        /// <summary>
+        /// CPU コア（Zen 4、L2 キャッシュを含む。幅 1）: L2 キャッシュ（右）、演算器・浮動小数点・ロード／ストア・命令の解読と予測・L1 キャッシュ（左）の区画。
+        /// 区画の配置はおおよそで、実際の回路の配置図の再現ではありません。
+        /// </summary>
+        public static Mesh CreateCore(string name){
+            var blocks=new List<(float,float,float,float,int)>{
+                (0.22f,-0.48f,0.48f,0.48f,3),(0.16f,-0.48f,0.21f,0.48f,4),
+                (-0.48f,0.12f,-0.12f,0.48f,5),(-0.10f,0.12f,0.14f,0.48f,4),
+                (-0.10f,-0.12f,0.14f,0.10f,3),(-0.48f,-0.12f,-0.12f,0.10f,6),
+                (-0.48f,-0.48f,-0.24f,-0.14f,3),(-0.22f,-0.48f,-0.04f,-0.14f,4),(-0.02f,-0.48f,0.14f,-0.14f,3),
+            };
+            for(int k=0;k<5;k++){float y=-0.4f+k*0.2f;blocks.Add((-0.48f,y-0.003f,0.14f,y+0.003f,7));}
+            return CreateFloorplan(name,0.5f,0.12f,blocks,false,31);
+        }
+
+        /// <summary>
+        /// CPU チップレット（Zen 4 の CCD、長辺 1、短辺 0.66）: 上下 2 列に 4 個ずつの CPU コア（演算の区画と L2 キャッシュ）、その間の L3 キャッシュの帯、
+        /// 左端の入出力（I/O ダイへの接続）、縁のシールリング。配置はおおよそです。
+        /// </summary>
+        public static Mesh CreateCcd(string name){
+            var blocks=new List<(float,float,float,float,int)>();
+            for(int c=0;c<4;c++){
+                float x0=-0.43f+c*0.225f,x1=x0+0.21f;
+                blocks.Add((x0,0.15f,x1,0.30f,4));blocks.Add((x0,0.10f,x1,0.145f,3));
+                blocks.Add((x0,-0.30f,x1,-0.15f,4));blocks.Add((x0,-0.145f,x1,-0.10f,3));
+                blocks.Add((x0,0.005f,x1,0.095f,3));blocks.Add((x0,-0.095f,x1,-0.005f,3));
+            }
+            blocks.Add((-0.475f,-0.30f,-0.44f,0.30f,6));
+            return CreateFloorplan(name,0.33f,0.14f,blocks,true,37);
+        }
+
+        /// <summary>
+        /// AMD EPYC 9004 のパッケージ（長辺 1 = 75.4 mm、短辺 0.955 = 72 mm）: 有機基板（材質 0）、中央の I/O ダイ（約 397 mm²）と、その左右に 2 列 × 3 段ずつの
+        /// 12 個の CPU チップレット（材質 1、ダイの裏面）、上下の縁のチップコンデンサー（材質 2）。ふた（ヒートスプレッダー）は外した状態です。
+        /// </summary>
+        public static Mesh CreateEpyc(string name){
+            var v=new List<Vector3>();var n=new List<Vector3>();var uv=new List<Vector2>();var t=new List<int>();
+            void Box(float cx,float cy,float cz,float hx,float hy,float hz,float material)=>AddBox(v,n,uv,t,new Vector3(cx,cy,cz),new Vector3(hx,hy,hz),material);
+            const float halfY=0.4775f,d=0.02f,die=0.004f;
+            Box(0,0,0,0.5f,halfY,d,0);
+            Box(0,0,-d-die,0.163f,0.107f,die,1);
+            foreach(float x in new[]{-0.40f,-0.26f,0.26f,0.40f}){foreach(float y in new[]{-0.3f,0f,0.3f}){Box(x,y,-d-die,0.0458f,0.069f,die,1);}}
+            for(int i=0;i<25;i++){
+                float x=-0.45f+i*0.0375f;
+                Box(x,0.43f,-d-0.003f,0.008f,0.004f,0.003f,2);Box(x,-0.43f,-d-0.003f,0.008f,0.004f,0.003f,2);
+            }
+            return BuildBoxMesh(name,v,n,uv,t,new Bounds(new Vector3(0,0,-0.004f),new Vector3(1,halfY*2,d*2+0.02f)));
+        }
+
+        /// <summary>
+        /// 回路の一区画の断面（幅 1、高さ 1、奥行き 0.5）。手前（-Z）が断面で、下から: シリコンの基板、STI、Z 方向に走るフィン、フィンをまたぐゲート（X 方向）、
         /// コンタクト、9 層の銅配線（層が偶数なら Z 方向、奇数なら X 方向。上の層ほど太い）、層の間のビア。すべて箱の組み立てで、
         /// 配線の隙間は絶縁膜の壁（断面より少し奥）が見える。材質の番号は <see cref="CreateFinFet"/> と同じ。
         /// </summary>
-        public static Mesh CreateChipTile(string name){
+        public static Mesh CreateCircuitSlice(string name){
             var v=new List<Vector3>();var n=new List<Vector3>();var uv=new List<Vector2>();var t=new List<int>();
             var random=new System.Random(5);
             void Box(float cx,float cy,float cz,float hx,float hy,float hz,float material)=>AddBox(v,n,uv,t,new Vector3(cx,cy,cz),new Vector3(hx,hy,hz),material);
@@ -214,141 +270,6 @@ namespace Omni.CosmicScale.Editor{
                 for(int cx=0;cx<=columns;cx++){Box(-0.5f+cx*cellX,y0,-0.12f,cellX*0.04f,cellY*0.04f,0.025f,7);}
             }
             return BuildBoxMesh(name,v,n,uv,t,new Bounds(new Vector3(0,0,-0.03f),new Vector3(1,1,0.2f)));
-        }
-
-        /// <summary>
-        /// C60 フラーレン: 切頂二十面体の 60 頂点に原子の球、90 本の辺に結合の円柱（サッカーボールと同じ形）。幅 1 の中に収まります。
-        /// 頂点は (0, ±1, ±3φ)、(±1, ±(2+φ), ±2φ)、(±φ, ±2, ±(2φ+1)) の偶置換（巡回置換）で、辺の長さは 2。
-        /// UV の x は材質の番号（0 = 原子、1 = 結合）です。
-        /// </summary>
-        public static Mesh CreateFullerene(string name){
-            double phi=(1+Math.Sqrt(5))/2;
-            var points=new List<Vector3>();
-            void AddPoint(double a,double b,double c){
-                var p=new Vector3((float)a,(float)b,(float)c);
-                foreach(Vector3 q in points){if((q-p).sqrMagnitude<1e-6f){return;}}
-                points.Add(p);
-            }
-            void AddSigned(double a,double b,double c){
-                foreach(int sa in new[]{-1,1}){foreach(int sb in new[]{-1,1}){foreach(int sc in new[]{-1,1}){
-                    double x=a*sa,y=b*sb,z=c*sc;
-                    AddPoint(x,y,z);AddPoint(y,z,x);AddPoint(z,x,y);
-                }}}
-            }
-            AddSigned(0,1,3*phi);AddSigned(1,2+phi,2*phi);AddSigned(phi,2,2*phi+1);
-            if(points.Count!=60){throw new InvalidOperationException("C60 の頂点数が 60 ではありません: "+points.Count);}
-            float radius=0.40f/points[0].magnitude;
-            for(int k=0;k<points.Count;k++){points[k]*=radius;}
-            const float atomRadius=0.065f,bondRadius=0.022f;
-            var vertices=new List<Vector3>();var normals=new List<Vector3>();var uvs=new List<Vector2>();var triangles=new List<int>();
-            const int lon=16,lat=10;
-            foreach(Vector3 center in points){
-                int baseIndex=vertices.Count;
-                for(int y=0;y<=lat;y++){
-                    double latitude=((double)y/lat-0.5)*Math.PI;
-                    for(int x=0;x<=lon;x++){
-                        double longitude=(double)x/lon*2*Math.PI;
-                        var unit=new Vector3((float)(Math.Cos(latitude)*Math.Cos(longitude)),(float)Math.Sin(latitude),(float)(Math.Cos(latitude)*Math.Sin(longitude)));
-                        vertices.Add(center+unit*atomRadius);normals.Add(unit);uvs.Add(new Vector2(0,0));
-                    }
-                }
-                for(int y=0;y<lat;y++){for(int x=0;x<lon;x++){
-                    int current=baseIndex+y*(lon+1)+x,next=current+lon+1;
-                    triangles.Add(current);triangles.Add(next);triangles.Add(current+1);
-                    triangles.Add(current+1);triangles.Add(next);triangles.Add(next+1);
-                }}
-            }
-            float edge=2*radius;
-            const int sides=8;
-            for(int a=0;a<points.Count;a++){for(int b=a+1;b<points.Count;b++){
-                if(Mathf.Abs((points[a]-points[b]).magnitude-edge)>edge*0.01f){continue;}
-                Vector3 axis=(points[b]-points[a]).normalized;
-                Vector3 helper=Mathf.Abs(axis.y)<0.9f?Vector3.up:Vector3.right;
-                Vector3 u=Vector3.Cross(axis,helper).normalized,v=Vector3.Cross(axis,u);
-                int baseIndex=vertices.Count;
-                for(int ring=0;ring<2;ring++){
-                    Vector3 origin=ring==0?points[a]:points[b];
-                    for(int s=0;s<=sides;s++){
-                        double angle=(double)s/sides*2*Math.PI;
-                        Vector3 normal=u*(float)Math.Cos(angle)+v*(float)Math.Sin(angle);
-                        vertices.Add(origin+normal*bondRadius);normals.Add(normal);uvs.Add(new Vector2(1,0));
-                    }
-                }
-                for(int s=0;s<sides;s++){
-                    int i0=baseIndex+s,i1=baseIndex+s+1,j0=i0+sides+1,j1=i1+sides+1;
-                    // 外向きの巻き（Unity の cross が外向き）になるよう、向きを検査して決めます。
-                    Vector3 outward=normals[i0];
-                    if(Vector3.Dot(Vector3.Cross(vertices[j0]-vertices[i0],vertices[i1]-vertices[i0]),outward)>=0){
-                        triangles.Add(i0);triangles.Add(j0);triangles.Add(i1);triangles.Add(i1);triangles.Add(j0);triangles.Add(j1);
-                    }else{
-                        triangles.Add(i0);triangles.Add(i1);triangles.Add(j0);triangles.Add(i1);triangles.Add(j1);triangles.Add(j0);
-                    }
-                }
-            }}
-            var mesh=new Mesh{name=name,indexFormat=vertices.Count>65000?IndexFormat.UInt32:IndexFormat.UInt16};
-            mesh.SetVertices(vertices);mesh.SetNormals(normals);mesh.SetUVs(0,uvs);mesh.SetTriangles(triangles,0);
-            mesh.bounds=new Bounds(Vector3.zero,Vector3.one);
-            return mesh;
-        }
-
-        /// <summary>
-        /// 砂粒（石英の粒）の多面体。長軸 1 の楕円体を、ランダムな向きの平面で削り、角を丸めた形（すべて決定的、seed で形が決まる）。
-        /// 半径 r(方向) は、楕円体と各平面までの距離の p ノルムによる滑らかな最小値で、法線は陰関数 |x| − r(x/|x|) の勾配です。
-        /// 球の UV と同じ並びの頂点なので、球と同じ三角形の並びです。
-        /// </summary>
-        public static Mesh CreateGrain(int seed,int longitudeSegments,int latitudeSegments,string name){
-            var random=new System.Random(seed);
-            const int planeCount=14;const double smoothness=16;
-            var planes=new Vector3[planeCount];var offsets=new double[planeCount];
-            for(int k=0;k<planeCount;k++){
-                double z=random.NextDouble()*2-1,phi=random.NextDouble()*2*Math.PI,r=Math.Sqrt(1-z*z);
-                planes[k]=new Vector3((float)(r*Math.Cos(phi)),(float)z,(float)(r*Math.Sin(phi)));
-                offsets[k]=0.27+random.NextDouble()*0.1;
-            }
-            double Radius(Vector3 direction){
-                // 長軸 0.5、他は 0.38、0.30 の楕円体。
-                double ellipsoid=1.0/Math.Sqrt(Math.Pow(direction.x/0.5,2)+Math.Pow(direction.y/0.38,2)+Math.Pow(direction.z/0.30,2));
-                double sum=Math.Pow(ellipsoid,-smoothness);
-                for(int k=0;k<planeCount;k++){
-                    double facing=Vector3.Dot(planes[k],direction);
-                    if(facing>1e-4){sum+=Math.Pow(offsets[k]/facing,-smoothness);}
-                }
-                return Math.Pow(sum,-1.0/smoothness);
-            }
-            Vector3 Point(Vector3 direction)=>direction.normalized*(float)Radius(direction.normalized);
-            double Implicit(Vector3 x){double length=x.magnitude;return length-Radius(x/(float)length);}
-            int columns=longitudeSegments+1,rows=latitudeSegments+1;
-            var vertices=new Vector3[columns*rows];var normals=new Vector3[vertices.Length];var uvs=new Vector2[vertices.Length];
-            const double step=1e-4;
-            for(int y=0;y<rows;y++){
-                double v=(double)y/latitudeSegments;
-                double latitude=(v-0.5)*Math.PI;
-                for(int x=0;x<columns;x++){
-                    double u=(double)x/longitudeSegments;
-                    double longitude=u*2*Math.PI-Math.PI;
-                    var direction=new Vector3((float)(Math.Cos(latitude)*Math.Cos(longitude)),(float)Math.Sin(latitude),(float)(Math.Cos(latitude)*Math.Sin(longitude)));
-                    int index=y*columns+x;
-                    Vector3 position=Point(direction);
-                    var gradient=new Vector3(
-                        (float)(Implicit(position+new Vector3((float)step,0,0))-Implicit(position-new Vector3((float)step,0,0))),
-                        (float)(Implicit(position+new Vector3(0,(float)step,0))-Implicit(position-new Vector3(0,(float)step,0))),
-                        (float)(Implicit(position+new Vector3(0,0,(float)step))-Implicit(position-new Vector3(0,0,(float)step))));
-                    vertices[index]=position;normals[index]=gradient.normalized;uvs[index]=new Vector2((float)u,(float)v);
-                }
-            }
-            var triangles=new int[longitudeSegments*latitudeSegments*6];
-            int t=0;
-            for(int y=0;y<latitudeSegments;y++){
-                for(int x=0;x<longitudeSegments;x++){
-                    int current=y*columns+x,next=current+columns;
-                    triangles[t++]=current;triangles[t++]=next;triangles[t++]=current+1;
-                    triangles[t++]=current+1;triangles[t++]=next;triangles[t++]=next+1;
-                }
-            }
-            var mesh=new Mesh{name=name,indexFormat=IndexFormat.UInt32};
-            mesh.vertices=vertices;mesh.normals=normals;mesh.uv=uvs;mesh.triangles=triangles;
-            mesh.bounds=new Bounds(Vector3.zero,Vector3.one);
-            return mesh;
         }
 
         /// <summary>

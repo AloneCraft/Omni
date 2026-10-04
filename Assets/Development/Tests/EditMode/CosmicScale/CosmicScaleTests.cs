@@ -15,7 +15,7 @@ namespace Omni.CosmicScale.Tests{
     /// </summary>
     public sealed class CosmicScaleTests{
         /// <summary>
-        /// 先頭は集積回路のダイ、砂粒、ゴルフボール、サッカーボール、次が月で、そこから先は直径比 2〜10 倍で単調に大きくなります。
+        /// 先頭は半導体の部品の階層（シリコン原子 → … → EPYC プロセッサ）、サッカーボール、次が月で、そこから先は直径比 2〜10 倍で単調に大きくなります。
         /// 意図した跳び（ユーザーの判断）: ダイから砂粒は 2 倍未満（砂粒と同じ大きさの物として並べて比べる）、砂粒からゴルフボールは約 85 倍、
         /// ボールから月は 100 万倍を超える（現実の大きさから超巨大な月へ移る衝撃）。
         /// </summary>
@@ -25,14 +25,13 @@ namespace Omni.CosmicScale.Tests{
             Assert.That(all.Count,Is.GreaterThanOrEqualTo(30));
             Assert.That(all[0].Id,Is.EqualTo("SiAtom"),"先頭は半導体チップの原子");
             Assert.That(all[all.Count-1].Id,Is.EqualTo("ObservableUniverse"));
-            int golf=CosmicCatalog.IndexOf("GolfBall"),soccer=CosmicCatalog.IndexOf("SoccerBall"),moon=CosmicCatalog.IndexOf("Moon");
-            Assert.That(soccer,Is.EqualTo(golf+1));
+            int epyc=CosmicCatalog.IndexOf("Epyc"),soccer=CosmicCatalog.IndexOf("SoccerBall"),moon=CosmicCatalog.IndexOf("Moon");
+            Assert.That(soccer,Is.EqualTo(epyc+1));
             Assert.That(moon,Is.EqualTo(soccer+1));
-            Assert.That(all[golf].DiameterMeters/all[golf-1].DiameterMeters,Is.GreaterThan(50),"砂粒 → ゴルフボール");
-            Assert.That(all[soccer].DiameterMeters/all[golf].DiameterMeters,Is.InRange(2.0,10.0),"ゴルフボール → サッカーボール");
+            Assert.That(all[soccer].DiameterMeters/all[epyc].DiameterMeters,Is.InRange(2.0,10.0),"EPYC → サッカーボール");
             Assert.That(all[moon].DiameterMeters/all[soccer].DiameterMeters,Is.GreaterThan(1e6),"サッカーボール → 月");
             // 小さい側（ゴルフボールまで）は単調に大きくなる。跳びは意図したもの（ダイ → 砂粒は 1.7 倍、砂粒 → ゴルフボールは 85 倍など）。
-            for(int i=1;i<=golf;i++){
+            for(int i=1;i<=epyc;i++){
                 double ratio=all[i].DiameterMeters/all[i-1].DiameterMeters;
                 Assert.That(ratio,Is.InRange(1.2,1e6),all[i-1].Id+" -> "+all[i].Id);
             }
@@ -44,7 +43,7 @@ namespace Omni.CosmicScale.Tests{
 
         /// <summary>
         /// 論理 near: 小さい物の段では near を面の手前に収まるよう小さくし（View Scale M = Camera の Near 0.3 ÷ 論理 near が上がる）、
-        /// サッカーボールの段以降はずっと既定（3 cm、M = 10）のままです。
+        /// サッカーボールの段以降はずっと既定（3 cm、M = 10）のままです（4 cm 以上の物は面までが十分遠く、既定のまま）。
         /// </summary>
         [Test]
         public void LogicalNearShrinksForSmallBodiesAndStaysDefaultFromTheSoccerBall(){
@@ -52,6 +51,8 @@ namespace Omni.CosmicScale.Tests{
             var state=new CosmicShotState(CosmicCatalog.Count);
             int soccer=CosmicCatalog.IndexOf("SoccerBall");
             for(int i=0;i<soccer;i++){
+                // 面までが 4 cm 以上ある段（EPYC のパッケージ）は既定のままでよい。
+                if(CosmicCatalog.All[i].DiameterMeters>=0.04){continue;}
                 CosmicShot.Evaluate(layout,i,state);
                 Assert.That(state.LogicalNear,Is.LessThan(CosmicShot.DefaultLogicalNear),CosmicCatalog.All[i].Id);
                 Assert.That(0.3/state.LogicalNear,Is.GreaterThan(10),CosmicCatalog.All[i].Id+" の M");
@@ -180,7 +181,7 @@ namespace Omni.CosmicScale.Tests{
 
         [Test]
         public void RequestedBodiesAreOnTheLadderInOrder(){
-            string[] required={"SiAtom","C60","FinFET","SramArray","ChipTile","IcDie","SandGrain","GolfBall","SoccerBall","Moon","Earth","Jupiter","Sun","SgrA","Betelgeuse","TON618","MilkyWay","ObservableUniverse"};
+            string[] required={"SiAtom","FinFET","SramArray","CircuitSlice","SramMacro","CpuCore","Ccd","Epyc","SoccerBall","Moon","Earth","Jupiter","Sun","SgrA","Betelgeuse","TON618","MilkyWay","ObservableUniverse"};
             int last=-1;
             foreach(string id in required){
                 int index=CosmicCatalog.IndexOf(id);
@@ -388,13 +389,13 @@ namespace Omni.CosmicScale.Tests{
                 CosmicStrings.Language=CosmicLanguage.English;
                 Assert.That(CosmicStrings.Size(CosmicCatalog.Find("SoccerBall").DiameterMeters),Is.EqualTo("22 cm"));
                 Assert.That(CosmicStrings.Size(CosmicCatalog.Find("SiAtom").NominalDiameterMeters),Is.EqualTo("0.235 nm"));
-                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("C60").NominalDiameterMeters),Is.EqualTo("0.71 nm"));
-                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("GolfBall").DiameterMeters),Is.EqualTo("4.27 cm"));
-                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("SandGrain").DiameterMeters),Is.EqualTo("0.5 mm"));
-                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("IcDie").DiameterMeters),Is.EqualTo("0.3 mm"));
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("SramMacro").NominalDiameterMeters),Is.EqualTo("0.1 mm"));
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("CpuCore").NominalDiameterMeters),Is.EqualTo("1.96 mm"));
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("Ccd").NominalDiameterMeters),Is.EqualTo("1.04 cm"));
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("Epyc").NominalDiameterMeters),Is.EqualTo("7.54 cm"));
                 Assert.That(CosmicStrings.Size(CosmicCatalog.Find("FinFET").NominalDiameterMeters),Is.EqualTo("50 nm"));
                 Assert.That(CosmicStrings.Size(CosmicCatalog.Find("SramArray").NominalDiameterMeters),Is.EqualTo("1 um"));
-                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("ChipTile").NominalDiameterMeters),Is.EqualTo("8 um"));
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("CircuitSlice").NominalDiameterMeters),Is.EqualTo("8 um"));
                 Assert.That(CosmicStrings.Size(8e-6),Is.EqualTo("8 um"));
                 Assert.That(CosmicStrings.Size(1e-6),Is.EqualTo("1 um"));
                 Assert.That(CosmicStrings.Size(5e-8),Is.EqualTo("50 nm"));

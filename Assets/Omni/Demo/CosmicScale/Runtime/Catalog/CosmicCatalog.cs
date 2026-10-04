@@ -5,8 +5,8 @@ using L=Omni.Logical;
 using Q=UnityEngine.Quaternion;
 
 namespace Omni.CosmicScale{
-    /// <summary>天体の種類。描画方式（シェーダー）とラベルの分類を決めます。Everyday は身の回りの物（ゴルフボール、サッカーボール）、
-    /// Micro は砂粒より小さい人工物（集積回路のダイから先）。</summary>
+    /// <summary>天体の種類。描画方式（シェーダー）とラベルの分類を決めます。Everyday は身の回りの物（サッカーボール）、
+    /// Micro は半導体の部品の階層（EPYC プロセッサ → CPU チップレット → CPU コア → … → シリコン原子）。</summary>
     public enum CosmicKind{Rocky,GasGiant,Star,BlackHole,Nebula,Cluster,Galaxy,RadioGalaxy,Structure,Universe,Everyday,Micro}
 
     /// <summary>
@@ -36,7 +36,7 @@ namespace Omni.CosmicScale{
         public readonly bool Uncertain;
         /// <summary>入れ子の段階の中心位置（赤経 時、赤緯 度、天の川からの距離 光年）。Row の段は使いません。</summary>
         public readonly double RaHours,DecDegrees,DistanceLightYears;
-        /// <summary>薄い箱の形の物体（集積回路のダイ）の半辺 ÷ 半径（x, y, z）。null なら球。枠取りと配置は見た目の半径（球）で行い、
+        /// <summary>箱の形の物体（半導体の部品）の半辺 ÷ 半径（x, y, z）。null なら球。枠取りと配置は見た目の半径（球）で行い、
         /// 論理 near が物体に食い込まないかの検査（<see cref="SurfaceDistance"/>）だけが箱の形を使います。</summary>
         public readonly CosmicVector? BoxHalf;
 
@@ -91,8 +91,6 @@ namespace Omni.CosmicScale{
         public const double SolarGm=1.32712440018e20,SpeedOfLight=299792458.0;
         public static double HorizonDiameterPerSolarMass=>4*SolarGm/(SpeedOfLight*SpeedOfLight);
         public const string AnchorId="MilkyWay";
-        /// <summary>集積回路のダイの厚み（幅に対する比。メッシュ <c>CosmicSlab</c> の奥行きと、論理 near の検査の箱の厚みに使う）。</summary>
-        public const double SlabThickness=0.4;
 
         public static readonly IReadOnlyList<CosmicEntry> All=Build();
         public static int Count=>All.Count;
@@ -129,10 +127,6 @@ namespace Omni.CosmicScale{
                     "A silicon atom, what chips are made of. Logical's finest step, 2^-32 m, is about this size.",
                     "チップの材料、シリコンの原子。Logical の最小の刻み（2^-32 m）が、ほぼこの大きさ。",
                     "Si-Si bond length in crystalline silicon, 0.235 nm (stored at Logical's resolution, 2^-32 m = 0.233 nm)"),
-                new CosmicEntry("C60","Fullerene C60","フラーレン C60",CosmicKind.Micro,R,"0.00000000071",m,1,
-                    "A cage of 60 carbon atoms with the same 32 faces as a soccer ball: 12 pentagons and 20 hexagons.",
-                    "炭素原子 60 個のかご。サッカーボールと同じ 32 面（五角形 12、六角形 20）。",
-                    "Kroto et al. 1985, Nature 318, 162 (cage diameter about 0.71 nm)"),
                 new CosmicEntry("FinFET","Transistor (FinFET)","トランジスター（FinFET）",CosmicKind.Micro,R,"0.00000005",m,1,
                     "The switch inside every chip: a gate wrapped around thin silicon fins. Modern chips hold billions.",
                     "チップの中のスイッチ。細いシリコンのフィンをゲートが包む。いまのチップには数十億個入る。",
@@ -140,23 +134,27 @@ namespace Omni.CosmicScale{
                 new CosmicEntry("SramArray","SRAM cell array","SRAM セルの配列",CosmicKind.Micro,R,"0.000001",m,1,
                     "Memory cells in rows. Each cell keeps one bit with six transistors.",
                     "メモリセルの並び。1 つのセルは 6 個のトランジスターで 1 ビットを覚える。",
-                    "6T SRAM cell area of about 0.02 um^2 in 5 nm-class processes (published process data); a 1 um patch holds several dozen cells",false,0,0,0,new CosmicVector(1,1,0.3)),
-                new CosmicEntry("ChipTile","Chip cross-section","チップの断面",CosmicKind.Micro,R,"0.000008",m,1,
+                    "TSMC N5 high-density 6T SRAM cell, 0.021 um^2 (IEDM 2019); a 1 um patch holds about 48 cells",false,0,0,0,new CosmicVector(1,1,0.3)),
+                new CosmicEntry("CircuitSlice","Slice of a circuit","回路の一区画（断面）",CosmicKind.Micro,R,"0.000008",m,1,
                     "About as wide as a red blood cell (7.5 um). Layers of copper wiring sit on top of the transistors.",
                     "赤血球（約 7.5 µm）と同じくらいの幅。トランジスターの上に銅配線が何層にも重なる。",
                     "Red blood cell diameter about 7.5 um (typical 6-8 um); a modern chip stacks 10 to 15 metal layers over the transistors",false,0,0,0,new CosmicVector(1,1,0.5)),
-                new CosmicEntry("IcDie","Integrated-circuit die","集積回路のダイ",CosmicKind.Micro,R,"0.0003",m,1,
-                    "A small bare silicon chip, before packaging. It can hold thousands to millions of transistors.",
-                    "パッケージに入れる前の、むきだしのシリコンチップ。数千〜数百万個のトランジスターが入る。",
-                    "A typical small microcontroller die, about 0.3 mm square (a representative size; dies range from under 0.1 mm to over 20 mm)",false,0,0,0,new CosmicVector(1,1,SlabThickness)),
-                new CosmicEntry("SandGrain","Grain of sand","砂粒",CosmicKind.Everyday,R,"0.0005",m,1,
-                    "A grain of medium sand, mostly quartz (SiO2). The silicon in chips is refined from quartz like this.",
-                    "中粒の砂の一粒。主成分は石英（SiO2）。チップのシリコンは、こうした石英から精製される。",
-                    "ISO 14688-1 (sand 0.063-2 mm; medium sand 0.2-0.63 mm)"),
-                new CosmicEntry("GolfBall","Golf ball","ゴルフボール",CosmicKind.Everyday,R,"0.04267",m,1,
-                    "Its 300 to 500 dimples cut drag and keep it in the air longer.",
-                    "300〜500 個のくぼみ（ディンプル）が空気抵抗を減らし、ボールを遠くまで飛ばす。",
-                    "R&A / USGA Rules of Golf, Appendix III (diameter not less than 42.67 mm)"),
+                new CosmicEntry("SramMacro","SRAM block (L2 cache)","SRAM の区画（L2 キャッシュ）",CosmicKind.Micro,R,"0.0001",m,1,
+                    "A block of the core's cache: arrays of SRAM cells, with row and column circuits along their edges.",
+                    "コアのキャッシュの一区画。SRAM セルの配列が並び、その縁に行と列を選ぶ回路がある。",
+                    "Estimated from 1 MB of L2 per Zen 4 core and the TSMC N5 SRAM density (31.8 Mib/mm^2): blocks of about 0.1 mm",true,0,0,0,new CosmicVector(1,1,0.12)),
+                new CosmicEntry("CpuCore","CPU core (Zen 4)","CPU コア（Zen 4）",CosmicKind.Micro,R,"0.00196",m,1,
+                    "Circuits that fetch and run instructions, plus 1 MB of L2 cache: 3.84 mm^2 in all.",
+                    "命令を読んで実行する回路と、1 MB の L2 キャッシュ。合わせて 3.84 mm²。",
+                    "AMD Zen 4 core with its L2 cache, 3.84 mm^2 (shown as a square, about 1.96 mm; the floorplan is approximate)",false,0,0,0,new CosmicVector(1,1,0.12)),
+                new CosmicEntry("Ccd","CPU chiplet (CCD)","CPU チップレット（CCD）",CosmicKind.Micro,R,"0.0104",m,1,
+                    "One die with eight CPU cores and 32 MB of L3 cache: 6.57 billion transistors.",
+                    "8 個の CPU コアと 32 MB の L3 キャッシュを載せた 1 枚のダイ。トランジスターは 65.7 億個。",
+                    "AMD Zen 4 CCD, 5 nm, about 66-72 mm^2 and 6.57 billion transistors (ISSCC 2023); the 10.4 x 6.9 mm outline is estimated",true,0,0,0,new CosmicVector(1,0.66,0.14)),
+                new CosmicEntry("Epyc","AMD EPYC 9004 processor","AMD EPYC 9004 プロセッサ",CosmicKind.Micro,R,"0.0754",m,1,
+                    "A server CPU: twelve CPU chiplets (CCDs) around one I/O die, on one substrate.",
+                    "1 枚の基板に、12 個の CPU チップレット（CCD）と 1 個の I/O ダイを載せたサーバーの CPU。",
+                    "AMD EPYC 9004 (Genoa): SP5 package 72 x 75.4 mm, up to 12 CCDs and one 6 nm I/O die of about 397 mm^2",false,0,0,0,new CosmicVector(1,0.955,0.12)),
                 new CosmicEntry("SoccerBall","Soccer ball","サッカーボール",CosmicKind.Everyday,R,"0.22",m,1,
                     "A regulation size-5 match ball, 32 stitched panels.","公式の5号球。32 枚のパネルを縫い合わせたもの。","IFAB Laws of the Game, Law 2 (circumference 68-70 cm)"),
                 new CosmicEntry("Moon","Moon","月",CosmicKind.Rocky,R,"3474800",m,1,
