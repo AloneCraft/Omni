@@ -28,7 +28,6 @@ namespace Omni.CosmicScale{
         private static readonly int StateId=Shader.PropertyToID("_CosmicState");
         private static readonly int TimeId=Shader.PropertyToID("_CosmicTime");
         private static readonly int KeyLightId=Shader.PropertyToID("_CosmicKeyLight");
-        private static readonly int SkyId=Shader.PropertyToID("_CosmicSky");
         private static readonly int MilkyWayXId=Shader.PropertyToID("_CosmicHierarchyMilkyWayX");
         private static readonly int MilkyWayYId=Shader.PropertyToID("_CosmicHierarchyMilkyWayY");
         private static readonly int MilkyWayZId=Shader.PropertyToID("_CosmicHierarchyMilkyWayZ");
@@ -517,9 +516,9 @@ namespace Omni.CosmicScale{
             // 主光源: 地球から太陽への実際の向き（月の満ち欠けと地球の昼夜が今の配置どおりになります）。
             CosmicVector sun=model.SunDirectionFromEarth(state.Time);
             Shader.SetGlobalVector(KeyLightId,new Vector4((float)sun.X,(float)sun.Y,(float)sun.Z,1.05f));
-            // 空はデータと一致させます（2026-10-05 のユーザー判断）: 架空の星と遠方の銀河の場（CosmicSky）は使わず 0。星はすべて点群で、
-            // スカイボックス（CosmicHierarchySky）は天の川の分解できない淡い光だけを、点群と同じ密度の式で、天の川の座標系でのカメラの位置から積分します。
-            Shader.SetGlobalVector(SkyId,Vector4.zero);
+            // 空はデータと一致させます（2026-10-05 のユーザー判断）: 星はすべて点群で、スカイボックス（CosmicHierarchySky）は天の川の分解できない淡い光だけを、
+            // 点群と同じ密度の式で、天の川の座標系でのカメラの位置から積分します。架空の星の空の global（_CosmicSky）はこの Scene の材質では使わないので書きません
+            // （書くと Edit Mode で CosmicScale.unity に切り替えたとき、その値が残って CosmicScale の空が変わる）。
             int milkyWay=CosmicHierarchyCatalog.IndexOf("MilkyWay");
             CosmicRotation disk=model.CloudRotation(1);
             CosmicVector axisX=disk.Rotate(new CosmicVector(1,0,0)),axisY=disk.Rotate(new CosmicVector(0,1,0)),axisZ=disk.Rotate(new CosmicVector(0,0,1));
