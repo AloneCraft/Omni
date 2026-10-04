@@ -111,7 +111,7 @@ URP更新時はアンカー不一致を部分変換せず失敗させます。Un
   - World 空間の距離ソートは、写像後の「対象 − 視点」の距離で並べます（`OmniVfxSortPositionRWS`）。
   - Fail Closed: URP の VFX Lit を使うパスに注入（目印 `OMNI_RADIAL_VFX_PHYSICAL_LIGHTING`）が無ければ、パッチを当てずに対応外として理由を出します。状態は Stale／Faulted になり、Player build の validator が止めます。
   - 確認の Scene: `Assets/Omni/Verification/Functions/Vfx/Modules/`（出力ごとに1つ）。採点は `VfxModuleVerification` です。
-    - 近い群（写像が恒等）で、標準と Radial が一致すること。
+    - 近い群で、標準と Radial の画像が一致すること（写像は視線の向きを保つので、照明が物理位置で計算されていれば、違うのは深度だけ）。
     - 遠い群で、同じ場所の参照メッシュと形・明るさが一致すること。
 - 注入は、VFX パッケージの `VFXCommon.hlsl` の後ろにだけ入れます。URP の `VFXCommon.hlsl` はそれより先に include されるので、その後ろに入れると、まだ定義されていない `TransformPositionVFXToWorld` を参照してコンパイルできません。
 - 依存: 全ての VFX の取り込みは custom dependency `Omni/RadialVfxPatch` に依存します。hash は patcher の版と、`Assets/Omni/Runtime/Sharders` の HLSL の内容から作ります。注入シェーダーを変えると、`RadialVfxAssetPostprocessor` が hash を更新して取り込み直させます。hash が変わったとき（初回を含む）には1回だけ、フックより前に取り込まれたパッチの無い VFX を探して取り込み直します（確認済みの hash は `Library/OmniRadialVfxPatch.hash`）。

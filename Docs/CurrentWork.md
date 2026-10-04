@@ -297,8 +297,9 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - World 空間の距離ソートは、写像後の位置からさらにカメラの位置を引いていた。
 - 修正（schema 7）: `TransformPositionVFXToWorld` は照明用の物理 world 位置、ラスタは写像後の位置にした（メッシュの Radial Lit と同じ約束）。Lit のパスに注入が無ければ対応外にする（Fail Closed）。仕様は `RadialGenerator.md` の VFX Graph の節。
 - 検証の道具: 出力ごとの Module Scene（`Functions/Vfx/Modules`、17 出力）と採点 `VfxModuleVerification`（自動化 `run-vfx-module-verification`）。
-  - 近い群（写像が恒等）: 標準 ↔ Radial を比べる。
+  - 近い群: 標準 ↔ Radial を比べる（写像は視線の向きを保つので、照明が物理位置で計算されていれば、違うのは深度だけ）。
   - 遠い群: 参照メッシュ ↔ VFX を比べる。
+  - 下の Fact は、写像が ThresholdLinearLog（線形半径 100 m、近い群は恒等）だったときの結果。写像が Smooth Log（S = 1）だけになった後の再確認は「1001 CosmicScale」が行う（結果が出たらここへ追記する）。
 - Fact（GPU、Edit Mode の撮影、`Logs/OmniVfxModules/<RunId>/summary.md`）:
   - 修正前（schema 6、20261004-162216）: 13/17 合格。URP Lit Quad・Mesh・Quad Strip が不合格だった。
     - 近い群（標準 ↔ Radial）の明るさの比: 0.64・0.62・0.60
@@ -346,7 +347,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - Shader Graph 10 より前の形式（AutodeskInteractive）は、Shader Graph の取り込みと同じ方法で今の形式へ上げてから注入する。
   - URP の VFX の 2D Sprite 用の Graph 2つは、対象外の一覧へ足した（RENDER-2D-001 の判断どおり）。
   - URP 同梱の全シェーダーの分類を `UrpShaderCoverageTests` で固定した。
-- Fact（GPU）: 5件とも一般の経路で Radial 版を生成して切り替えられた。近い群の標準 ↔ Radial は5件とも合格した（20261004-162755、`ShaderGraphModuleVerificationTests` 5/5）。AutodeskInteractive の旧形式の上げも成功した（`UrpShaderCoverageTests` 13/13）。
+- Fact（GPU、写像が ThresholdLinearLog だったとき。Smooth Log での再確認は RENDER-VFX-004 と同じ）: 5件とも一般の経路で Radial 版を生成して切り替えられた。近い群の標準 ↔ Radial は5件とも合格した（20261004-162755、`ShaderGraphModuleVerificationTests` 5/5）。AutodeskInteractive の旧形式の上げも成功した（`UrpShaderCoverageTests` 13/13）。
   - 単体 Scene: `Functions/Shaders/Graphs`
   - 採点: `ShaderGraphModuleVerification`、自動化 `run-shader-graph-module-verification`
 - Fact（静的）: プロジェクトの全 Shader Graph（`Assets/Radial` を除く 109 個）の URP の SubTarget は、Decal 13・Fullscreen 9・Lit 23・Unlit 62 で、全て扱える。

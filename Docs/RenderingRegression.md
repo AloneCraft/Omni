@@ -48,12 +48,12 @@
 | VFX_LitDecal | URP Decal | Graph 原点の単位球（Skinned Mesh の受け面）の周りへ投影する |
 | VFX_SoftParticle | Unlit Quad ×2 | 不透明な受け面（青、一辺 4×`EmitterRange`）と、その手前 0.5 単位に soft particle の粒子（緑、Alpha、`useSoftParticle`）を固定位置に置き、どちらもカメラ面に正対させる。公開プロパティ `SoftParticleFadeDistance` を bridge が Effect の縮尺×1 単位に設定する |
 
-VFX-006（Soft particle/depth fade）は `VFX_SoftParticle` を撮り、色の比較で採点します。深度差は薄める距離のちょうど半分なので、VFX Graph の `VFXGetSoftParticleFade`（深度差÷薄める距離を saturate して smoothstep）により粒子の不透明度は 0.5 になります。Controller は撮影の緑の割合 g/(g+b) の最大値（粒子の中心）を測り、期待値（カメラの向きと Effect の向きから求めた深度差で計算）との差を許容差 0.05 で判定します（`RenderingRegressionSoftParticleFixture`）。赤を含む画素は別の fixture（Hub では受け面に投影される Decal の模様）なので読みません。受け面が無いか soft particle が効かなければ不透明度は 1 になり、粒子が描かれなければ 0 になるので、どちらも不合格です。Radial では粒子と受け面の深度がどちらも写像後の空間にあるので、P-STD の縮尺（線形の範囲）では物理の深度差と一致します。線形の範囲を超える縮尺で薄める距離が物理と写像後のどちらの単位になるべきかは、まだ決めていません。Shader の動的診断マスク（`_OmniRadialDiagnosticMask`、`RenderingRegressionSupportPolicy.DynamicDiagnosticFeatures`）には `VfxSoftParticle` が入っていないので、soft particle を切り替えた A/B 比較はしていません。
+VFX-006（Soft particle/depth fade）は `VFX_SoftParticle` を撮り、色の比較で採点します。深度差は薄める距離のちょうど半分なので、VFX Graph の `VFXGetSoftParticleFade`（深度差÷薄める距離を saturate して smoothstep）により粒子の不透明度は 0.5 になります。Controller は撮影の緑の割合 g/(g+b) の最大値（粒子の中心）を測り、期待値（カメラの向きと Effect の向きから求めた深度差で計算）との差を許容差 0.05 で判定します（`RenderingRegressionSoftParticleFixture`）。赤を含む画素は別の fixture（Hub では受け面に投影される Decal の模様）なので読みません。受け面が無いか soft particle が効かなければ不透明度は 1 になり、粒子が描かれなければ 0 になるので、どちらも不合格です。Radial では粒子と受け面の深度がどちらも写像後の空間にあります。写像が Smooth Log（S = 1）だけになり線形の範囲が無くなったので、写像後の深度差が物理の深度差と一致するとは限りません（以前の「P-STD の縮尺は線形の範囲なので一致する」は ThresholdLinearLog の前提で、Smooth Log での再確認は未実施）。薄める距離が物理と写像後のどちらの単位になるべきかは、まだ決めていません。Shader の動的診断マスク（`_OmniRadialDiagnosticMask`、`RenderingRegressionSupportPolicy.DynamicDiagnosticFeatures`）には `VfxSoftParticle` が入っていないので、soft particle を切り替えた A/B 比較はしていません。
 
 Case の件数が 1 のときは、大きさ 0.05D の粒子が1個だけ写ります（撮影では数画素）。VFX の Case は「前景 1 画素以上」で判定しているので、見た目の妥当性はまだ採点していません。
 
 VFX の Case の Renderer A/B（Forward ↔ Forward+）は、両方が同じ誤った位置で照明しても一致します。照明が物理位置で計算されているか（Lit の出力）は、出力ごとの Module Scene（`Functions/Vfx/Modules`、`VfxModuleVerification`）で確かめます。
-- 近い群（写像が恒等）: 標準と Radial の画像を比べる。
+- 近い群: 標準と Radial の画像を比べる（写像は視線の向きを保つので、照明が物理位置で計算されていれば、違うのは深度だけ）。
 - 遠い群: 同じ場所に置いた URP Lit／Unlit の参照メッシュと、形と明るさを比べる。
 
 VFX の Radial のパッチ（patch schema 7）は、取り込みのたびに `RadialVfxImportHook` が当てます（`RadialGenerator.md` の VFX Graph の節）。生成物のファイルと manifest はありません。VFX の前フレーム位置は VFX template が展開した `previousElementToVFX` と previous object matrix を使い、前 Camera の Radial curve / eye / origin / view / VP で再投影します。Renderer と Camera の組ごとに現在／前の precise Logical anchor と basis を保持し、初回または履歴無効時だけ現在値を前値として扱います。
