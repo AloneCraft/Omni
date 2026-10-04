@@ -329,6 +329,11 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - 参照メッシュは画素ごとに物理位置を同次の形で復元している。VFX の「頂点の物理位置を補間する」方式との差は、この大きさ（粒子の直径 40 m、距離 414 m）では無視できる。
 - Cube: Play の Game View（標準）でも、Cube の VFX は近い群・遠い群とも写らない（参照の立方体は写る）。撮影の手順の問題ではない。シェーダーのエラーのログも無い。
   - Fact（19:11、実験）: パッチャーが Cube のシェーダーだけを素通しにして（パッチ無し）取り込み直しても、Cube は描かれなかった。原因は Omni のパッチではなく、Unity 6.6 の VFX Graph（実験的な出力）か fixture の作りの側にある。実験の変更は元に戻した。
+  - Fact（20:50、実験。対照の Quad が描かれる Editor の状態で確かめた）:
+    - 両面描画（`cullMode = Off`）にしても描かれない。面の向き（裏面の除去）の問題ではない。
+    - 表示用シェーダーはコンパイルエラーが 0（`vfx-shader-state` で確認）。
+  - 結論: Unity 6.6 の URP（VFX Graph 17.6）では、実験的な `VFXBasicCubeOutput`（Output Particle Cube、カテゴリ「Output Debug」、通常の作成メニューには出ない）が描画まで届かない。Unity 側の問題として扱い、Module の `KnownIssue` のまま残す。Unity を更新したら再確認する。
+  - 診断: 自動化の `vfx-shader-state:<資産のパス>` が、VFX 資産の表示用シェーダーのエラー・メッセージ・パッチの有無と、読み込み済みの Scene の VisualEffect の状態を返す。
 
 ### RADIAL-SG-001: Shader Graph の Radial 化の一般化（解決、2026-10-04）
 

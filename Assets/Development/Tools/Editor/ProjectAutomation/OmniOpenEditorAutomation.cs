@@ -1115,6 +1115,20 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            const string vfxShaderStatePrefix = "vfx-shader-state:";
+            if (command.StartsWith(vfxShaderStatePrefix, StringComparison.Ordinal))
+            {
+                try
+                {
+                    WriteResponse(id, true, DescribeVfxShaderState(command.Substring(vfxShaderStatePrefix.Length).Trim()));
+                }
+                catch (Exception exception)
+                {
+                    WriteResponse(id, false, exception.ToString());
+                }
+                return;
+            }
+
             const string vfxModulePrefix = "run-vfx-module-verification:";
             if (command.StartsWith(vfxModulePrefix, StringComparison.Ordinal))
             {
@@ -10554,6 +10568,50 @@ public static class OmniOpenEditorAutomation
     /// <summary>
     /// 指定したテスト種別を実行します。要求ID・suite・XMLは一つの実行にだけ紐付けます。
     /// </summary>
+    /// <summary>
+    /// 診断: VFX 資産の表示用シェーダーと compute のエラーの有無とメッセージ、読み込み済みの Scene でその資産を使う
+    /// VisualEffect の粒子の数を返します（VFX が描かれないときの切り分け用）。
+    /// </summary>
+    private static string DescribeVfxShaderState(string assetPath)
+    {
+        var text = new StringBuilder();
+        UnityEngine.Object[] assets = AssetDatabase.LoadAllAssetsAtPath(assetPath);
+        if (assets.Length == 0) return "no assets at " + assetPath;
+        foreach (UnityEngine.Object sub in assets)
+        {
+            if (sub is Shader shader)
+            {
+                text.Append($"shader '{shader.name}': passes={shader.passCount} supported={shader.isSupported} " +
+                    $"hasError={ShaderUtil.ShaderHasError(shader)} patched={shader.FindPropertyIndex(RadialVfxShaderPatcher.SentinelProperty) >= 0}\n");
+                foreach (ShaderMessage message in ShaderUtil.GetShaderMessages(shader))
+                {
+                    text.Append($"  {message.severity}: {message.message} ({message.file}:{message.line}) [{message.platform}]\n");
+                }
+            }
+            else if (sub is ComputeShader compute)
+            {
+                ShaderMessage[] messages = ShaderUtil.GetComputeShaderMessages(compute);
+                text.Append($"compute '{compute.name}': messages={messages.Length}\n");
+                foreach (ShaderMessage message in messages)
+                {
+                    text.Append($"  {message.severity}: {message.message} ({message.file}:{message.line})\n");
+                }
+            }
+            else if (sub is Material material)
+            {
+                text.Append($"material '{material.name}': shader='{(material.shader != null ? material.shader.name : "null")}' queue={material.renderQueue}\n");
+            }
+        }
+        foreach (UnityEngine.VFX.VisualEffect effect in UnityEngine.Object.FindObjectsByType<UnityEngine.VFX.VisualEffect>(FindObjectsInactive.Include))
+        {
+            if (effect.visualEffectAsset == null || AssetDatabase.GetAssetPath(effect.visualEffectAsset) != assetPath) continue;
+            Renderer renderer = effect.GetComponent<Renderer>();
+            text.Append($"effect '{effect.name}': enabled={effect.enabled} pause={effect.pause} alive={effect.aliveParticleCount} " +
+                $"culled={effect.culled} renderer={(renderer != null && renderer.enabled)} bounds={(renderer != null ? renderer.bounds.ToString() : "-")}\n");
+        }
+        return text.ToString();
+    }
+
     private static void StartTests(
         string requestId,
         string suiteKey,
