@@ -13,6 +13,8 @@ namespace Omni.CosmicScale{
     /// 各段の主役の位置（u = 0..33）に止め、フレーム時間を測って画面を撮り、通し再生（自動再生と同じ速さ）でもフレーム時間を測り、
     /// 結果を exe の隣の CosmicScaleAcceptance/report.json へ書いて終了します。通し再生は段ごと（u の整数部）の内訳も書きます
     /// （止めた位置では軽いのに動かすと重い、という区間を見分けるため）。
+    /// 止めた位置では、FrameTimingManager の GPU の時間（gpuMs）と CPU のメインスレッドの時間（cpuMainMs）も書きます
+    /// （フレーム時間がどちらで決まっているかを見分けるため。取れない環境では 0）。
     /// </summary>
     public sealed class CosmicScalePlayerAcceptance:MonoBehaviour{
         public const string Argument="cosmic-acceptance";
@@ -33,16 +35,22 @@ namespace Omni.CosmicScale{
             this.m_Director.InputSuppressed=true;this.m_Director.UiHidden=false;
             var rows=new StringBuilder();
             var samples=new List<double>();
+            var gpu=new List<double>();var cpu=new List<double>();
+            var timings=new FrameTiming[1];
             for(int i=0;i<CosmicCatalog.Count;i++){
                 this.m_Director.Playing=false;this.m_Director.Seek(i);
                 for(int k=0;k<WarmupFrames;k++){yield return null;}
-                samples.Clear();
-                for(int k=0;k<MeasuredFrames;k++){yield return null;samples.Add(Time.unscaledDeltaTime*1000.0);}
+                samples.Clear();gpu.Clear();cpu.Clear();
+                for(int k=0;k<MeasuredFrames;k++){
+                    yield return null;samples.Add(Time.unscaledDeltaTime*1000.0);
+                    FrameTimingManager.CaptureFrameTimings();
+                    if(FrameTimingManager.GetLatestTimings(1,timings)>0){gpu.Add(timings[0].gpuFrameTime);cpu.Add(timings[0].cpuMainThreadFrameTime);}
+                }
                 string shot=Path.Combine(folder,"u"+i.ToString("00",CultureInfo.InvariantCulture)+".png");
                 ScreenCapture.CaptureScreenshot(shot);
                 yield return null;yield return null;
                 if(rows.Length>0){rows.Append(",\n");}
-                rows.Append(Row(CosmicCatalog.All[i].Id,samples));
+                rows.Append(Row(CosmicCatalog.All[i].Id,samples,gpu,cpu));
             }
             // 通し再生（最初から最後まで、自動再生の速さ）。
             this.m_Director.Seek(0);this.m_Director.Playing=true;
@@ -69,11 +77,16 @@ namespace Omni.CosmicScale{
             Application.Quit(0);
         }
 
-        private static string Row(string id,List<double> samples){
+        private static string Row(string id,List<double> samples,List<double> gpu=null,List<double> cpu=null){
             var sorted=samples.OrderBy(v=>v).ToList();
             double P(double q)=>sorted.Count==0?0:sorted[Math.Min(sorted.Count-1,(int)(sorted.Count*q))];
-            return string.Format(CultureInfo.InvariantCulture,"{{\"id\": \"{0}\", \"frames\": {1}, \"meanMs\": {2:0.00}, \"p95Ms\": {3:0.00}, \"p99Ms\": {4:0.00}, \"maxMs\": {5:0.00}}}",
+            string row=string.Format(CultureInfo.InvariantCulture,"{{\"id\": \"{0}\", \"frames\": {1}, \"meanMs\": {2:0.00}, \"p95Ms\": {3:0.00}, \"p99Ms\": {4:0.00}, \"maxMs\": {5:0.00}",
                 id,sorted.Count,sorted.Count>0?sorted.Average():0,P(0.95),P(0.99),sorted.Count>0?sorted[sorted.Count-1]:0);
+            if(gpu!=null&&cpu!=null){
+                row+=string.Format(CultureInfo.InvariantCulture,", \"gpuMs\": {0:0.00}, \"cpuMainMs\": {1:0.00}",
+                    gpu.Count>0?gpu.Average():0,cpu.Count>0?cpu.Average():0);
+            }
+            return row+"}";
         }
     }
 }

@@ -13,7 +13,7 @@ namespace Omni.CosmicScale{
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public sealed class CosmicScaleDirector:MonoBehaviour{
-        public const string StartArgument="cosmic-u=",AutoplayArgument="cosmic-autoplay=",WipeArgument="cosmic-wipe=",DebugArgument="cosmic-debug=";
+        public const string StartArgument="cosmic-u=",AutoplayArgument="cosmic-autoplay=",WipeArgument="cosmic-wipe=",DebugArgument="cosmic-debug=",HideArgument="cosmic-hide=";
         /// <summary>自動再生の1段あたりの秒数。</summary>
         public const double SegmentSeconds=6.0;
         /// <summary>最初（月）と最後（観測可能な宇宙）で止まる秒数。最後の後は最初へ戻ります。</summary>
@@ -88,6 +88,8 @@ namespace Omni.CosmicScale{
             string debugView=FindArgument(DebugArgument,arguments,Application.absoluteURL);
             Shader.SetGlobalFloat(DebugViewId,debugView!=null&&int.TryParse(debugView,NumberStyles.Integer,CultureInfo.InvariantCulture,out int mode)?mode:0);
             if(FindArgument(WipeArgument,arguments,Application.absoluteURL)=="0"&&this.m_Observer!=null){this.m_Observer.SetActive(false);}
+            // 診断: cosmic-hide=<役割 ID の前方一致>[,<…>] で、生成物を最初から隠します（Player で、どの物が描画に効いているかの切り分け）。
+            HideRoles(FindArgument(HideArgument,arguments,Application.absoluteURL));
             this.m_Hold=this.m_U<=0?OpeningHoldSeconds:0;
             this.TouchInput=Application.isMobilePlatform;
             this.m_Started=true;
@@ -241,6 +243,17 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>起動引数・URL クエリの <paramref name="prefix"/>（例 "cosmic-u="）の値。無ければ null。</summary>
+        /// <summary>役割 ID（<see cref="CosmicScaleGeneratedRole"/>）が、カンマ区切りのどれかで始まる生成物を非アクティブにします。</summary>
+        private static void HideRoles(string prefixes){
+            if(string.IsNullOrEmpty(prefixes)){return;}
+            string[] parts=prefixes.Split(new[]{','},StringSplitOptions.RemoveEmptyEntries);
+            foreach(CosmicScaleGeneratedRole role in FindObjectsByType<CosmicScaleGeneratedRole>(FindObjectsInactive.Include)){
+                foreach(string part in parts){
+                    if(role.Id!=null&&role.Id.StartsWith(part.Trim(),StringComparison.Ordinal)){role.gameObject.SetActive(false);Debug.Log("[CosmicScale] cosmic-hide: "+role.Id);break;}
+                }
+            }
+        }
+
         public static string FindArgument(string prefix,string[] arguments,string url){
             if(arguments!=null){
                 foreach(string argument in arguments){
