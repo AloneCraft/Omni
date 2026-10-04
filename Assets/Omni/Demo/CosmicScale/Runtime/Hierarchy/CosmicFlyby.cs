@@ -22,9 +22,11 @@ namespace Omni.CosmicScale{
         public readonly double DiameterMin,DiameterMax;
         /// <summary>見た目の型（<see cref="CosmicFlybyModel.VolumeLooks"/> の番号、恒星は -1）。</summary>
         public readonly int Variant;
-        public CosmicFlybyClass(string id,CosmicFlybyKind kind,double density,double magnitude,double spread,float temperature,double scaleHeight,bool inBulge,double diameterMin,double diameterMax,int variant){
+        /// <summary>恒星の円盤の見かけの大きさの倍率（拡大の演出。巨星・超巨星は大きく、白色矮星は小さく）。</summary>
+        public readonly double DiskScale;
+        public CosmicFlybyClass(string id,CosmicFlybyKind kind,double density,double magnitude,double spread,float temperature,double scaleHeight,bool inBulge,double diameterMin,double diameterMax,int variant,double diskScale=1){
             this.Id=id;this.Kind=kind;this.Density=density;this.Magnitude=magnitude;this.Spread=spread;this.Temperature=temperature;this.ScaleHeight=scaleHeight;this.InBulge=inBulge;
-            this.DiameterMin=diameterMin;this.DiameterMax=diameterMax;this.Variant=variant;
+            this.DiameterMin=diameterMin;this.DiameterMax=diameterMax;this.Variant=variant;this.DiskScale=diskScale;
         }
     }
 
@@ -54,7 +56,9 @@ namespace Omni.CosmicScale{
         public readonly int Event;
         public readonly L.Vector3 Position;
         public readonly double Score;
-        public CosmicFlybyView(int e,L.Vector3 position,double score){this.Event=e;this.Position=position;this.Score=score;}
+        /// <summary>描いている半径（m、恒星は拡大した円盤）。ラベルを円盤の外に置くために使います。</summary>
+        public readonly double Radius;
+        public CosmicFlybyView(int e,L.Vector3 position,double score,double radius){this.Event=e;this.Position=position;this.Score=score;this.Radius=radius;}
     }
 
     /// <summary>
@@ -68,7 +72,18 @@ namespace Omni.CosmicScale{
     /// 2MRS の実在の銀河も経路のそばを通るかを調べましたが、この速さで目に留まるものはありませんでした（2026-10-03 の試算）。
     /// </summary>
     public static class CosmicFlybyModel{
-        public const int StarSlots=6;
+        /// <summary>
+        /// 恒星の枠の数（<see cref="Classes"/> の先頭の恒星の型の数、型ごとに 1 つ）。恒星は球（CosmicScale の恒星の見た目）で描き、円盤は拡大して見せます
+        /// （2026-10-05 のユーザー判断。物理どおりの距離では円盤は 1 画素に届かない）。
+        /// </summary>
+        public const int StarSlots=12;
+        /// <summary>
+        /// 恒星の円盤の見かけの半径（画素、基準 1080p）: 目に留まる度合い（1 等に対する明るさの比）の 0.3 乗に比例、上限あり。
+        /// 1 等で 6 画素、100 倍で約 24 画素、1 万倍で約 95 画素（型ごとの表面の模様とコロナが見える大きさ。基準 2 画素・1/4 乗では 20 画素に届かなかった）。
+        /// </summary>
+        public const double StarDiskBasePixels=6.0,StarDiskMinPixels=1.0,StarDiskMaxPixels=120.0,StarDiskExponent=0.3;
+        public static double StarDiskPixels(CosmicFlybyClass cls,double score)=>
+            Math.Clamp(StarDiskBasePixels*cls.DiskScale*Math.Pow(Math.Max(score,0),StarDiskExponent),StarDiskMinPixels,StarDiskMaxPixels);
         /// <summary>体積の枠の見た目（CosmicScaleLooks の Id）。0..5 星雲、6..9 銀河。</summary>
         public static readonly string[] VolumeLooks={"Ring","CatsEye","Helix","Crab","Orion","Eagle",CosmicCatalog.AnchorId,"LMC","Barnard","IC1101"};
         public static int SlotCount=>StarSlots+VolumeLooks.Length;
@@ -89,18 +104,18 @@ namespace Omni.CosmicScale{
 
         public static readonly CosmicFlybyClass[] Classes={
             // 恒星（太陽の近くの銀河面の数密度、個/pc³、概略値）。
-            new CosmicFlybyClass("star.o",CosmicFlybyKind.Star,2.5e-8,-4.8,0.6,38000,0.09,false,0,0,-1),
-            new CosmicFlybyClass("star.b",CosmicFlybyKind.Star,1.0e-4,-0.8,1.0,16000,0.09,false,0,0,-1),
-            new CosmicFlybyClass("star.a",CosmicFlybyKind.Star,5.0e-4,1.6,0.6,8800,0.3,false,0,0,-1),
-            new CosmicFlybyClass("star.f",CosmicFlybyKind.Star,3.0e-3,3.3,0.6,6600,0.3,false,0,0,-1),
-            new CosmicFlybyClass("star.g",CosmicFlybyKind.Star,7.0e-3,5.0,0.6,5700,0.3,true,0,0,-1),
-            new CosmicFlybyClass("star.k",CosmicFlybyKind.Star,1.4e-2,6.8,0.8,4600,0.3,true,0,0,-1),
-            new CosmicFlybyClass("star.m",CosmicFlybyKind.Star,6.0e-2,11.0,2.0,3300,0.3,true,0,0,-1),
-            new CosmicFlybyClass("star.kgiant",CosmicFlybyKind.Star,4.0e-4,0.7,0.6,4600,0.3,true,0,0,-1),
-            new CosmicFlybyClass("star.mgiant",CosmicFlybyKind.Star,3.0e-5,-0.6,0.8,3500,0.3,true,0,0,-1),
-            new CosmicFlybyClass("star.bsupergiant",CosmicFlybyKind.Star,5.0e-8,-6.5,0.8,15000,0.09,false,0,0,-1),
-            new CosmicFlybyClass("star.rsupergiant",CosmicFlybyKind.Star,5.0e-8,-5.5,0.8,3600,0.09,false,0,0,-1),
-            new CosmicFlybyClass("star.wd",CosmicFlybyKind.Star,5.0e-3,12.0,1.0,10000,0.3,true,0,0,-1),
+            new CosmicFlybyClass("star.o",CosmicFlybyKind.Star,2.5e-8,-4.8,0.6,38000,0.09,false,0,0,-1,1.4),
+            new CosmicFlybyClass("star.b",CosmicFlybyKind.Star,1.0e-4,-0.8,1.0,16000,0.09,false,0,0,-1,1.3),
+            new CosmicFlybyClass("star.a",CosmicFlybyKind.Star,5.0e-4,1.6,0.6,8800,0.3,false,0,0,-1,1.1),
+            new CosmicFlybyClass("star.f",CosmicFlybyKind.Star,3.0e-3,3.3,0.6,6600,0.3,false,0,0,-1,1.0),
+            new CosmicFlybyClass("star.g",CosmicFlybyKind.Star,7.0e-3,5.0,0.6,5700,0.3,true,0,0,-1,1.0),
+            new CosmicFlybyClass("star.k",CosmicFlybyKind.Star,1.4e-2,6.8,0.8,4600,0.3,true,0,0,-1,0.95),
+            new CosmicFlybyClass("star.m",CosmicFlybyKind.Star,6.0e-2,11.0,2.0,3300,0.3,true,0,0,-1,0.8),
+            new CosmicFlybyClass("star.kgiant",CosmicFlybyKind.Star,4.0e-4,0.7,0.6,4600,0.3,true,0,0,-1,1.6),
+            new CosmicFlybyClass("star.mgiant",CosmicFlybyKind.Star,3.0e-5,-0.6,0.8,3500,0.3,true,0,0,-1,1.8),
+            new CosmicFlybyClass("star.bsupergiant",CosmicFlybyKind.Star,5.0e-8,-6.5,0.8,15000,0.09,false,0,0,-1,2.4),
+            new CosmicFlybyClass("star.rsupergiant",CosmicFlybyKind.Star,5.0e-8,-5.5,0.8,3600,0.09,false,0,0,-1,2.8),
+            new CosmicFlybyClass("star.wd",CosmicFlybyKind.Star,5.0e-3,12.0,1.0,10000,0.3,true,0,0,-1,0.6),
             // 星雲（個/pc³、直径 pc）。惑星状星雲は約 7e-9（Frew 2008 の局所の数密度）を形で分けます。
             new CosmicFlybyClass("nebula.ring",CosmicFlybyKind.Nebula,2.8e-9,0,0,0,0.2,false,0.2,1.0,0),
             new CosmicFlybyClass("nebula.bipolar",CosmicFlybyKind.Nebula,2.4e-9,0,0,0,0.2,false,0.2,1.0,1),

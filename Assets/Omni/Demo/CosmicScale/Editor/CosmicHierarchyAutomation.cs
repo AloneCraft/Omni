@@ -299,23 +299,21 @@ namespace Omni.CosmicScale.Editor{
         }
 
         /// <summary>
-        /// 通過天体の撮影: flyby-shots:&lt;件数&gt;。今の種の一覧から、種類ごとに目に留まる度合いの大きいものを選び、目に留まる範囲の u を探して
-        /// HUD のラベルの対象になった位置で PNG を撮ります（カメラの描画だけ、HUD は screen: で）。
+        /// 通過天体の撮影: flyby-shots:&lt;件数&gt;。今の種の一覧から、型ごとに 1 つ選び、目に留まる範囲の中で最も目に留まる u を探して
+        /// PNG を撮ります（カメラの描画だけ、HUD は screen: で）。
         /// </summary>
         private static void BeginFlybyShots(string spec){
             CosmicHierarchyDirector director=PlayingDirector();
             int limit=int.Parse(spec,NumberStyles.Integer,CultureInfo.InvariantCulture);
             var job=new Job{Folder=LogFolder+"/Flyby/"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture)};
+            // 種類（型）ごとに 1 つ、目に留まる距離 ÷ 最接近の距離が最も大きいもの（近くを通る明るい・大きいもの）を選びます。
             var picked=new List<int>();
-            foreach(CosmicFlybyKind kind in new[]{CosmicFlybyKind.Galaxy,CosmicFlybyKind.Nebula,CosmicFlybyKind.Star}){
-                var candidates=Enumerable.Range(0,director.Flybys.Count).Where(i=>director.Flybys[i].Info.Kind==kind).ToList();
-                // 種類ごとに、u の離れたものを順に（同じ場所に集まるのを避ける）。
-                double lastU=double.NegativeInfinity;
-                foreach(int i in candidates){
-                    if(picked.Count>=limit){break;}
-                    if(Math.Abs(director.Flybys[i].U-lastU)<0.3){continue;}
-                    picked.Add(i);lastU=director.Flybys[i].U;
-                }
+            foreach(var group in Enumerable.Range(0,director.Flybys.Count).GroupBy(i=>director.Flybys[i].Class).OrderBy(g=>g.Key)){
+                if(picked.Count>=limit){break;}
+                picked.Add(group.OrderByDescending(i=>{
+                    CosmicFlybyEvent e=director.Flybys[i];
+                    return CosmicFlybyModel.NotableRange(e.Info.Kind,e.AbsoluteMagnitude,e.Diameter)/Math.Max(e.Closest,1);
+                }).First());
             }
             foreach(int index in picked){
                 int target=index;
@@ -323,12 +321,20 @@ namespace Omni.CosmicScale.Editor{
                     Setup=()=>{
                         director.InputSuppressed=true;director.Playing=false;director.SetSimulationTime(FixedEpoch);
                         CosmicFlybyEvent e=director.Flybys[target];
-                        // 目に留まる範囲の中で、ラベルの対象になる u を探します。
-                        double best=e.U;
-                        for(int k=0;k<=40;k++){
-                            double u=e.U-e.Window+2*e.Window*k/40.0;
+                        // 目に留まる範囲の中で、画面の内側にあり、最も目に留まる（明るい・大きい）u を探します（最接近は真横で画面の外）。
+                        double best=e.U,bestScore=-1;
+                        double tanHalf=Math.Tan(CosmicHierarchyShot.VerticalFovDegrees*Math.PI/360);
+                        for(int k=0;k<=60;k++){
+                            double u=e.U-e.Window+2*e.Window*k/60.0;
                             director.Seek(u);
-                            if(director.VisibleFlybys.Any(v=>v.Event==target)){best=u;break;}
+                            CosmicHierarchyState state=director.State;
+                            Quaternion inverse=Quaternion.Inverse(state.CameraRotation.ToUnity());
+                            foreach(CosmicFlybyView v in director.VisibleFlybys){
+                                if(v.Event!=target||v.Score<=bestScore){continue;}
+                                CosmicLabelPlacement p=CosmicLabelProjection.Project(state.CameraPosition,inverse,tanHalf,CosmicScaleAutomation.CaptureWidth,CosmicScaleAutomation.CaptureHeight,v.Position,Math.Max(v.Radius,1),out _,out _);
+                                if(!p.Visible||p.X<60||p.X>CosmicScaleAutomation.CaptureWidth-60||p.Y<60||p.Y>CosmicScaleAutomation.CaptureHeight-60){continue;}
+                                bestScore=v.Score;best=u;
+                            }
                         }
                         director.Seek(best);
                     },

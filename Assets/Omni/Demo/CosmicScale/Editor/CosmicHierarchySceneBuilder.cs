@@ -188,7 +188,7 @@ namespace Omni.CosmicScale.Editor{
                 Renderer(pose.gameObject,sphere,material);
             }
             int clouds=ConfigureClouds(model,nodes);
-            L.Transform[] flybys=ConfigureFlybys(world,quad,sphere);
+            L.Transform[] flybys=ConfigureFlybys(world,sphere,out L.Transform[] flybyCoronas,out float[] flybyCoronaRatios);
             L.Transform cameraPose=Logical(world,"Main Camera",L.Vector3.Zero,L.Quaternion.Identity,1);
             Camera camera=ConfigureCamera(cameraPose.gameObject);
             var state=new CosmicHierarchyState();
@@ -197,7 +197,7 @@ namespace Omni.CosmicScale.Editor{
             GameObject directorObject=RootObject(scene,"CosmicHierarchy Director");
             var director=directorObject.GetComponent<CosmicHierarchyDirector>();if(director==null){director=directorObject.AddComponent<CosmicHierarchyDirector>();}
             director.Configure(cameraPose,camera,nodes,bodies,lines);
-            director.ConfigureFlybys(flybys);
+            director.ConfigureFlybys(flybys,flybyCoronas,flybyCoronaRatios);
             ComputeShader volumeBake=CosmicScaleSceneBuilder.Load<ComputeShader>(CosmicScaleSceneBuilder.VolumeBakePath);
             director.ConfigureVolumeBake(volumeBake);
             CosmicVolumeAtlas.EnsureBaked(volumeBake);
@@ -308,24 +308,29 @@ namespace Omni.CosmicScale.Editor{
             }
         }
 
-        /// <summary>通過する恒星の光の明るさ（材質の P0.w）。</summary>
-        public const float FlybyStarBrightness=1.4f;
-
         /// <summary>
-        /// 通過天体の枠（CosmicFlybyModel）: 恒星 6 個（光点の動的な型）と、体積の見た目ごとに 1 個（星雲・銀河の見た目は CosmicScale と同じで、
-        /// 焼いた密度は使わない解析的な経路）。位置・向き・大きさと明るさは Director が毎フレーム書きます。Scene BRG の自動所有から外します。
+        /// 通過天体の枠（CosmicFlybyModel）: 恒星の型ごとに 1 つの球（CosmicScale の恒星の表面とコロナ、型ごとの見た目は <see cref="FlybyStarLook"/>）と、
+        /// 体積の見た目ごとに 1 個（星雲・銀河の見た目は CosmicScale と同じで、焼いた密度は使わない解析的な経路）。位置・向き・大きさと明るさは Director が毎フレーム書きます。Scene BRG の自動所有から外します。
         /// 枠は常に有効のままにし、使わない間は明るさ 0（シェーダーが最初に描画を打ち切る）で消します。非表示（SetActive(false)）にすると、
         /// BRG から外す印も無効になって BRG の準備に数えられ（常駐 47 → 105、2026-10-03）、実行中の切り替えは BRG の作り直しを招きます。
         /// </summary>
-        private static L.Transform[] ConfigureFlybys(Transform world,Mesh quad,Mesh sphere){
+        private static L.Transform[] ConfigureFlybys(Transform world,Mesh sphere,out L.Transform[] coronas,out float[] coronaRatios){
             var slots=new L.Transform[CosmicFlybyModel.SlotCount];
+            coronas=new L.Transform[CosmicFlybyModel.StarSlots];coronaRatios=new float[CosmicFlybyModel.StarSlots];
             for(int s=0;s<CosmicFlybyModel.StarSlots;s++){
-                L.Transform pose=Logical(world,"FlybyStar"+s,L.Vector3.Zero,L.Quaternion.Identity,1);
-                Material material=ShaderMaterial(MaterialFolder+"/FlybyStar"+s+".mat","FlybyStar"+s,GlowShaderPath);
-                Apply(material,CosmicHierarchyModel.FlybyStateIndex(s),0,0,new Vector4(1,1,1,FlybyStarBrightness),new Vector4(4,1e6f,2e6f,1),Vector4.zero,Vector4.zero);
-                EditorUtility.SetDirty(material);
-                Renderer(pose.gameObject,quad,material);
-                slots[s]=Exclude(pose);
+                string id=CosmicFlybyModel.Classes[s].Id;
+                string name="FlybyStar"+char.ToUpperInvariant(id[5])+id.Substring(6);
+                CosmicLook look=FlybyStarLook(id);
+                int index=CosmicHierarchyModel.FlybyStateIndex(s);
+                L.Transform pose=Logical(world,name,L.Vector3.Zero,L.Quaternion.Identity,1);
+                Renderer(pose.gameObject,sphere,BodyMaterial(index,name,CosmicScaleSceneBuilder.ShaderPath(CosmicShaderKind.Star),look));
+                // コロナの殻は別の Logical Transform（恒星の子の localScale にすると、殻が物体空間へ戻す視点に子の倍率が入らない）。
+                L.Transform corona=Logical(world,name+"Corona",L.Vector3.Zero,L.Quaternion.Identity,1);
+                Material coronaMaterial=ShaderMaterial(MaterialFolder+"/"+name+"Corona.mat",name+"Corona",CosmicScaleSceneBuilder.CoronaShaderPath);
+                Apply(coronaMaterial,index,0,look.Seed,look.CoronaP0,look.CoronaP1,look.CoronaP2,Vector4.zero);
+                coronaMaterial.renderQueue=look.CoronaRenderQueue;EditorUtility.SetDirty(coronaMaterial);
+                Renderer(corona.gameObject,sphere,coronaMaterial);
+                slots[s]=Exclude(pose);coronas[s]=Exclude(corona);coronaRatios[s]=look.CoronaRatio;
             }
             for(int v=0;v<CosmicFlybyModel.VolumeLooks.Length;v++){
                 string id=CosmicFlybyModel.VolumeLooks[v];
@@ -336,6 +341,28 @@ namespace Omni.CosmicScale.Editor{
                 slots[CosmicFlybyModel.StarSlots+v]=Exclude(pose);
             }
             return slots;
+        }
+
+        /// <summary>
+        /// 通過する恒星の型ごとの見た目（CosmicScaleLooks.Star、表示用の値）。温度で色、表面の模様（セルの数・コントラスト）、周縁減光、活動度（黒点・フレア）、
+        /// コロナの大きさと色で型の違いを出します。巨星・超巨星は CosmicScale のポルックス・アルデバラン・デネブ・ベテルギウスに、G 型は太陽に寄せています。
+        /// </summary>
+        public static CosmicLook FlybyStarLook(string id){
+            switch(id){
+                case "star.o":return CosmicScaleLooks.Star(30000,2.0f,300,0.25f,0.25f,0.2f,40,1.4f,0.1f,100,2.2f,0.25f,0.4f,new Vector3(0.6f,0.75f,1.0f),1.20f,401);
+                case "star.b":return CosmicScaleLooks.Star(15000,1.9f,350,0.3f,0.3f,0.2f,40,1.2f,0.1f,150,1.9f,0.2f,0.4f,new Vector3(0.7f,0.8f,1.0f),1f,403);
+                case "star.a":return CosmicScaleLooks.Star(9000,1.8f,400,0.35f,0.35f,0.15f,50,1.0f,0.1f,200,1.6f,0.16f,0.3f,new Vector3(0.85f,0.9f,1.0f),0.80f,405);
+                case "star.f":return CosmicScaleLooks.Star(6800,1.7f,600,0.6f,0.35f,0.3f,70,1.0f,0.2f,250,1.7f,0.14f,0.6f,new Vector3(1.0f,0.85f,0.6f),1.60f,407);
+                case "star.g":return CosmicScaleLooks.Star(5200,1.6f,700,0.9f,0.3f,0.45f,80,1.0f,0.3f,300,1.8f,0.14f,0.9f,new Vector3(1.0f,0.5f,0.18f),2.40f,409);
+                case "star.k":return CosmicScaleLooks.Star(4300,1.6f,800,0.9f,0.35f,0.6f,90,1.0f,0.3f,350,1.8f,0.16f,0.9f,new Vector3(1.0f,0.45f,0.15f),2.40f,411);
+                case "star.m":return CosmicScaleLooks.Star(3300,1.5f,900,0.95f,0.4f,0.9f,100,1.3f,0.4f,400,2.0f,0.18f,1.0f,new Vector3(1.0f,0.35f,0.12f),3f,413);
+                case "star.kgiant":return CosmicScaleLooks.Star(4500,2.2f,180,0.5f,0.7f,0.3f,30,0.6f,0.2f,500,1.6f,0.12f,0.6f,new Vector3(1.0f,0.75f,0.5f),0.60f,415);
+                case "star.mgiant":return CosmicScaleLooks.Star(3900,2.2f,80,0.55f,0.75f,0.25f,18,0.45f,0.15f,700,1.7f,0.15f,0.6f,new Vector3(1.0f,0.6f,0.35f),0.60f,417);
+                case "star.bsupergiant":return CosmicScaleLooks.Star(10000,2.0f,120,0.35f,0.45f,0.2f,25,0.5f,0.1f,600,1.9f,0.2f,0.5f,new Vector3(0.75f,0.85f,1.0f),0.70f,419);
+                case "star.rsupergiant":return CosmicScaleLooks.Star(3600,2.3f,9,0.75f,0.85f,0.5f,4,0.25f,0.1f,1200,2.3f,0.28f,1.0f,new Vector3(1.0f,0.42f,0.22f),0.90f,421);
+                case "star.wd":return CosmicScaleLooks.Star(14000,2.4f,2000,0.1f,0.2f,0f,10,0.5f,0f,50,1.3f,0.3f,0.1f,new Vector3(0.8f,0.9f,1.0f),0.40f,423);
+                default:throw new ArgumentException("通過する恒星の見た目がありません: "+id);
+            }
         }
 
         private static L.Transform Exclude(L.Transform pose){

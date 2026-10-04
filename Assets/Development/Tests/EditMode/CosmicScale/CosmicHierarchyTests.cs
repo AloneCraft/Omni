@@ -51,6 +51,14 @@ namespace Omni.CosmicScale.Tests{
                 }
             }
             Assert.That(CosmicHierarchyModel.StateCount,Is.LessThanOrEqualTo(CosmicScaleDirector.MaxBodies));
+            // 恒星の枠は型ごとに 1 つ（Classes の先頭が恒星の型）で、型ごとの見た目がある。
+            Assert.That(CosmicFlybyModel.Classes.Take(CosmicFlybyModel.StarSlots).All(c=>c.Kind==CosmicFlybyKind.Star),Is.True);
+            Assert.That(CosmicFlybyModel.Classes.Skip(CosmicFlybyModel.StarSlots).All(c=>c.Kind!=CosmicFlybyKind.Star),Is.True);
+            foreach(CosmicFlybyClass star in CosmicFlybyModel.Classes.Take(CosmicFlybyModel.StarSlots)){
+                Assert.That(CosmicHierarchySceneBuilder.FlybyStarLook(star.Id).Shader,Is.EqualTo(CosmicShaderKind.Star),star.Id);
+                Assert.That(CosmicFlybyModel.StarDiskPixels(star,1e6),Is.LessThanOrEqualTo(CosmicFlybyModel.StarDiskMaxPixels));
+                Assert.That(CosmicFlybyModel.StarDiskPixels(star,0),Is.EqualTo(CosmicFlybyModel.StarDiskMinPixels));
+            }
         }
 
         [Test]

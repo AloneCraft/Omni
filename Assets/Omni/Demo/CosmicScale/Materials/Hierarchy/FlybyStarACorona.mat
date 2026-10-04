@@ -7,8 +7,8 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: FlybyStar0
-  m_Shader: {fileID: 4800000, guid: fc52cdf351ad4d54993633eba75ff8af, type: 3}
+  m_Name: FlybyStarACorona
+  m_Shader: {fileID: 4800000, guid: 6515b853df0731547b55f631d05d4bbf, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -16,7 +16,7 @@ Material:
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
-  m_CustomRenderQueue: -1
+  m_CustomRenderQueue: 3000
   stringTagMap: {}
   disabledShaderPasses: []
   m_LockedProperties: 
@@ -38,9 +38,9 @@ Material:
     - _RadialGlobal_UseRigidAnchor: 0
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
-    - _CosmicBody: {r: 40, g: 0, b: 0, a: 0}
-    - _CosmicP0: {r: 1, g: 1, b: 1, a: 1.4}
-    - _CosmicP1: {r: 4, g: 1000000, b: 2000000, a: 1}
+    - _CosmicBody: {r: 42, g: 0, b: 405, a: 0}
+    - _CosmicP0: {r: 0.85, g: 0.9, b: 1, a: 0.8}
+    - _CosmicP1: {r: 0.625, g: 0.16, b: 0.3, a: 1}
     - _CosmicP2: {r: 0, g: 0, b: 0, a: 0}
     - _CosmicP3: {r: 0, g: 0, b: 0, a: 0}
     - _RadialGlobal_EyeRelative: {r: 0, g: 0, b: 0, a: 0}

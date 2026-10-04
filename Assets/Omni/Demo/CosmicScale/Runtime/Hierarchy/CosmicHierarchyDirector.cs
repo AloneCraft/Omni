@@ -60,8 +60,11 @@ namespace Omni.CosmicScale{
 
         [Tooltip("星雲・銀河・宇宙の網の3次元密度を起動時に焼く compute shader（CosmicVolumeBake、CosmicScale と共有）。")]
         [SerializeField]private ComputeShader m_VolumeBake;
-        [Tooltip("通過天体の枠（恒星 6、体積は CosmicFlybyModel.VolumeLooks の順）。再生ごとに確率で置いた天体を割り当てます。")]
+        [Tooltip("通過天体の枠（恒星は型ごとの球、体積は CosmicFlybyModel.VolumeLooks の順）。再生ごとに確率で置いた天体を割り当てます。")]
         [SerializeField]private L.Transform[] m_FlybySlots=Array.Empty<L.Transform>();
+        [Tooltip("通過する恒星のコロナの殻（恒星の型の順）と、恒星の直径に対する殻の直径の比。")]
+        [SerializeField]private L.Transform[] m_FlybyCoronas=Array.Empty<L.Transform>();
+        [SerializeField]private float[] m_FlybyCoronaRatios=Array.Empty<float>();
         [SerializeField]private L.Transform m_CameraPose;
         [SerializeField]private Camera m_Camera;
         [Tooltip("階層のノード（CosmicHierarchyCatalog の順）。親からの相対位置を書きます。")]
@@ -88,8 +91,8 @@ namespace Omni.CosmicScale{
             this.m_CameraPose=cameraPose;this.m_Camera=camera;this.m_Nodes=nodes;this.m_Bodies=bodies;this.m_OrbitLines=orbitLines;
         }
         public void ConfigureVolumeBake(ComputeShader bake){this.m_VolumeBake=bake;}
-        /// <summary>通過天体の枠（CosmicFlybyModel.SlotCount 個、恒星 6 のあとに体積を VolumeLooks の順）。</summary>
-        public void ConfigureFlybys(L.Transform[] slots){this.m_FlybySlots=slots;}
+        /// <summary>通過天体の枠（CosmicFlybyModel.SlotCount 個、恒星の型ごとの球のあとに体積を VolumeLooks の順）と、恒星のコロナの殻とその直径の比。</summary>
+        public void ConfigureFlybys(L.Transform[] slots,L.Transform[] coronas,float[] coronaRatios){this.m_FlybySlots=slots;this.m_FlybyCoronas=coronas;this.m_FlybyCoronaRatios=coronaRatios;}
         public void ConfigurePresentation(Volume postProcess,AudioSource music,GameObject observer){this.m_PostProcess=postProcess;this.m_Music=music;this.m_Observer=observer;}
 
         public bool Started=>this.m_Started;
@@ -293,8 +296,8 @@ namespace Omni.CosmicScale{
         private double[] m_SlotScore=Array.Empty<double>(),m_SlotDistance=Array.Empty<double>();
         private L.Vector3[] m_SlotPosition=Array.Empty<L.Vector3>();
         private bool[] m_SlotOn=Array.Empty<bool>();
-        /// <summary>通過する恒星の光の明るさの上限と、光の半径（画素）の上限。</summary>
-        public const double FlybyStarIntensityLimit=8,FlybyStarPixelLimit=24;
+        /// <summary>通過する恒星の表面とコロナの明るさ（露出 0 EV のとき、CosmicEmission）。</summary>
+        public const double FlybyStarEmission=0.8;
 
         /// <summary>通過天体を種 <paramref name="seed"/> で引き直します（経路は最初の1回だけ求めて使い回す）。自動化・受入は種を固定できます。</summary>
         public void RegenerateFlybys(int seed){
@@ -308,12 +311,13 @@ namespace Omni.CosmicScale{
         public void FixFlybySeed(int seed){this.m_FixedFlybySeed=seed;this.RegenerateFlybys(seed);this.Apply();}
 
         /// <summary>
-        /// 今の u で目に留まる通過天体を枠へ割り当てます。恒星は明るい順に 6 個、体積は見た目の型ごとに最も大きく見える 1 個。
-        /// 割り当てのない枠は明るさ 0（シェーダーが描画を打ち切る）にし、体積は 1 m に縮めます。SetActive は使いません
+        /// 今の u で目に留まる通過天体を枠へ割り当てます。恒星は型ごとに最も明るい 1 個、体積は見た目の型ごとに最も大きく見える 1 個。
+        /// 割り当てのない枠は 1 m に縮め、明るさ 0（体積とコロナはシェーダーが描画を打ち切る）にします。SetActive は使いません
         /// （BRG から外す印が無効になり、切り替えが BRG の作り直しを招くため。CosmicHierarchySceneBuilder.ConfigureFlybys）。
         /// </summary>
         private void UpdateFlybys(){
             int slots=this.m_FlybySlots.Length,stars=CosmicFlybyModel.StarSlots;
+            double pixelAngle=2*Math.Tan(CosmicHierarchyShot.VerticalFovDegrees*Math.PI/360)/1080;
             if(this.m_SlotEvent.Length!=slots){
                 this.m_SlotEvent=new int[slots];this.m_SlotScore=new double[slots];this.m_SlotDistance=new double[slots];this.m_SlotPosition=new L.Vector3[slots];
                 this.m_SlotOn=new bool[slots];
@@ -334,8 +338,7 @@ namespace Omni.CosmicScale{
                     if(e.Info.Kind==CosmicFlybyKind.Star){
                         score=Math.Pow(10,-0.4*(CosmicFlybyModel.Apparent(e.AbsoluteMagnitude,distance)-CosmicFlybyModel.StarNotableMagnitude));
                         if(score<0.02){continue;}
-                        double weakest=double.MaxValue;
-                        for(int s=0;s<stars;s++){if(this.m_SlotScore[s]<weakest){weakest=this.m_SlotScore[s];slot=s;}}
+                        slot=e.Class;
                     }else{
                         score=e.Diameter/Math.Max(distance,1)/CosmicFlybyModel.NotableAngle;
                         if(score<0.3||distance<0.6*e.Diameter){continue;}
@@ -345,35 +348,49 @@ namespace Omni.CosmicScale{
                     this.m_SlotEvent[slot]=i;this.m_SlotScore[slot]=score;this.m_SlotDistance[slot]=distance;this.m_SlotPosition[slot]=position;
                 }
             }
-            double reference=CosmicFlybyModel.StarReference(this.m_State.Distance);
             for(int s=0;s<slots;s++){
                 L.Transform pose=this.m_FlybySlots[s];
                 int index=CosmicHierarchyModel.FlybyStateIndex(s);
                 this.m_State.Fade[index]=0;this.m_State.Emission[index]=1;this.m_State.Angle[index]=0;this.m_State.Glow[index]=0;
                 bool on=this.m_SlotEvent[s]>=0;
                 if(pose==null){continue;}
+                L.Transform corona=s<stars&&s<this.m_FlybyCoronas.Length?this.m_FlybyCoronas[s]:null;
                 if(!on){
-                    if(s>=stars&&this.m_SlotOn.Length==slots&&this.m_SlotOn[s]){L.Scalar one=CosmicMath.Number(1);pose.LocalScale=new L.Vector3(one,one,one);pose.SyncUnityTransform();}
+                    if(this.m_SlotOn.Length==slots&&this.m_SlotOn[s]){
+                        L.Scalar one=CosmicMath.Number(1);
+                        pose.LocalScale=new L.Vector3(one,one,one);pose.SyncUnityTransform();
+                        if(corona!=null){corona.LocalScale=new L.Vector3(one,one,one);corona.SyncUnityTransform();}
+                    }
                     if(this.m_SlotOn.Length==slots){this.m_SlotOn[s]=false;}
                     continue;
                 }
                 if(this.m_SlotOn.Length==slots){this.m_SlotOn[s]=true;}
                 CosmicFlybyEvent e=this.m_Flybys[this.m_SlotEvent[s]];
                 pose.LocalPosition=this.m_SlotPosition[s];
+                double radius;
                 if(s<stars){
-                    // 明るさは天の川の点群と同じ露出（基準の等級）で決め、明るいほど光を大きくします。
-                    double flux=Math.Pow(10,-0.4*(CosmicFlybyModel.Apparent(e.AbsoluteMagnitude,this.m_SlotDistance[s])-reference));
-                    this.m_State.Fade[index]=(float)Math.Min(flux,FlybyStarIntensityLimit);
-                    this.m_State.Emission[index]=e.Info.Temperature;
-                    this.m_State.Angle[index]=(float)Math.Min(4*(0.7+0.5*Math.Log10(1+flux)),FlybyStarPixelLimit);
+                    // 円盤は拡大して見せます（明るいほど大きく）。表面の明るさは型の見た目のままで、遠いときは 1〜2 画素の点に見えます。
+                    double pixels=CosmicFlybyModel.StarDiskPixels(e.Info,this.m_SlotScore[s]);
+                    radius=this.m_SlotDistance[s]*Math.Tan(pixels*pixelAngle);
+                    L.Scalar scale=CosmicMath.Number(2*radius);
+                    pose.LocalRotation=e.Rotation.ToLogical();pose.LocalScale=new L.Vector3(scale,scale,scale);
+                    this.m_State.Fade[index]=1;
+                    // 表面とコロナの明るさ（CosmicEmission）は、この場面の露出を打ち消して一定にします（露出 +0.5 EV 前後では 1.0 で型の色と模様が白く飛び、0.35 では光らない玉に見えた）。
+                    this.m_State.Emission[index]=(float)(FlybyStarEmission*Math.Pow(2,-this.m_State.ExposureEv));
+                    if(corona!=null){
+                        L.Scalar shell=CosmicMath.Number(2*radius*(s<this.m_FlybyCoronaRatios.Length?this.m_FlybyCoronaRatios[s]:1));
+                        corona.LocalPosition=this.m_SlotPosition[s];corona.LocalRotation=e.Rotation.ToLogical();corona.LocalScale=new L.Vector3(shell,shell,shell);
+                        corona.SyncUnityTransform();
+                    }
                 }else{
+                    radius=e.Diameter*0.5;
                     double angle=e.Diameter/Math.Max(this.m_SlotDistance[s],1);
                     this.m_State.Fade[index]=(float)CosmicMath.SmoothStep(0.008,0.025,angle);
                     L.Scalar scale=CosmicMath.Number(e.Diameter);
                     pose.LocalRotation=e.Rotation.ToLogical();pose.LocalScale=new L.Vector3(scale,scale,scale);
                 }
                 pose.SyncUnityTransform();
-                if(this.m_SlotScore[s]>=1){this.m_VisibleFlybys.Add(new CosmicFlybyView(this.m_SlotEvent[s],this.m_SlotPosition[s],this.m_SlotScore[s]));}
+                if(this.m_SlotScore[s]>=1){this.m_VisibleFlybys.Add(new CosmicFlybyView(this.m_SlotEvent[s],this.m_SlotPosition[s],this.m_SlotScore[s],radius));}
             }
             this.m_VisibleFlybys.Sort((a,b)=>b.Score.CompareTo(a.Score));
         }

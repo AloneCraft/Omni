@@ -7,8 +7,8 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: FlybyStar1
-  m_Shader: {fileID: 4800000, guid: fc52cdf351ad4d54993633eba75ff8af, type: 3}
+  m_Name: FlybyStarRsupergiant
+  m_Shader: {fileID: 4800000, guid: 590ce4fd17531534a9d63a878fd5cc08, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -38,10 +38,10 @@ Material:
     - _RadialGlobal_UseRigidAnchor: 0
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
-    - _CosmicBody: {r: 41, g: 0, b: 0, a: 0}
-    - _CosmicP0: {r: 1, g: 1, b: 1, a: 1.4}
-    - _CosmicP1: {r: 4, g: 1000000, b: 2000000, a: 1}
-    - _CosmicP2: {r: 0, g: 0, b: 0, a: 0}
+    - _CosmicBody: {r: 50, g: 0, b: 421, a: 0}
+    - _CosmicP0: {r: 1, g: 0.5456031, b: 0.28689182, a: 2.3}
+    - _CosmicP1: {r: 9, g: 0.75, b: 0.85, a: 0.5}
+    - _CosmicP2: {r: 4, g: 0.25, b: 0.1, a: 1200}
     - _CosmicP3: {r: 0, g: 0, b: 0, a: 0}
     - _RadialGlobal_EyeRelative: {r: 0, g: 0, b: 0, a: 0}
     - _RadialGlobal_RadialTransformBasisRow0: {r: 1, g: 0, b: 0, a: 0}

@@ -281,7 +281,7 @@ namespace Omni.CosmicScale{
                 while(!placed&&next<flybys.Count&&!this.m_Director.Plunging){
                     CosmicFlybyView view=flybys[next++];
                     CosmicFlybyEvent e=this.m_Director.Flybys[view.Event];
-                    double radius=e.Info.Kind==CosmicFlybyKind.Star?1:e.Diameter*0.5;
+                    double radius=Math.Max(view.Radius,1);
                     CosmicLabelPlacement p=CosmicLabelProjection.Project(state.CameraPosition,inverse,tanHalf,width,height,view.Position,radius,out _,out _);
                     if(!p.Visible){continue;}
                     var anchor=new Vector2(p.X,p.RadiusPixels<MarkerHideRadiusPixels?p.Y:p.Y-p.RadiusPixels);
@@ -291,7 +291,8 @@ namespace Omni.CosmicScale{
                     foreach(Vector2 q in this.m_Placed){if(Math.Abs(q.x-anchor.x)<LabelSpacingX&&Math.Abs(q.y-anchor.y)<LabelSpacingY){free=false;break;}}
                     if(!free){continue;}
                     this.m_Placed.Add(anchor);
-                    string text=CosmicHierarchyStrings.Format("hier.flyby.label",CosmicHierarchyStrings.Get("hier.flyby."+e.Info.Id),CosmicStrings.Size(e.Closest));
+                    string text=CosmicHierarchyStrings.Format(e.Info.Kind==CosmicFlybyKind.Star?"hier.flyby.label.star":"hier.flyby.label",
+                        CosmicHierarchyStrings.Get("hier.flyby."+e.Info.Id),CosmicStrings.Size(e.Closest));
                     Place(this.m_FlybyMarkers[k],this.m_FlybyNames[k],p,true,text);
                     // 通過天体は画面の端から現れることが多いので、右の端（距離の目盛り）にかかるときは印の左に出します（前のフレームの幅で判断）。
                     float labelWidth=this.m_FlybyNames[k].resolvedStyle.width;
