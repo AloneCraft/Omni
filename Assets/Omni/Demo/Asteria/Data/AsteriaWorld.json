@@ -215,7 +215,7 @@
         "subCenterRadius": 3000, "subCenterBoost": 1.0, "floorHeight": 4.5, "greenEdge": { "radius": 600, "factor": 0.45 },
         "roleFactor": { "civic": 0.6, "commercial": 1.4, "research": 0.6, "residential": 1.0, "culture": 0.5, "production": 0.3, "energy": 0.2 }
       },
-      "access": { "walkStation": 800, "walkDaily": 800, "walkGreen": 400, "transitMinutes": 25, "expressSpeed": 300, "localSpeed": 60, "transferMinutes": 3, "walkSpeed": 1.3 },
+      "access": { "walkStation": 800, "walkDaily": 800, "walkGreen": 400, "transitMinutes": 25, "mainCenterMinutes": 50, "expressSpeed": 300, "localSpeed": 60, "transferMinutes": 3, "walkSpeed": 1.3 },
       "sun": { "localHour": 16.0, "parkSunFraction": 0.6 },
       "view": { "walkwayHeight": 900, "corridorHalfWidth": 300 },
       "budget": { "tileSize": 2000, "tileVertices": 60000 }
