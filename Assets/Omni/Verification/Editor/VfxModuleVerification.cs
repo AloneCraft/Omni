@@ -264,11 +264,11 @@ namespace Omni.Verification.Editor
         {
             yield return CaptureDisplayRoutine(fixture, camera, target, directory, mode + "-near-vfx",
                 VfxModuleVerificationFixture.Display.NearVfx, pixels => captures.NearVfx = pixels);
-            captures.Notes.Add(mode + "-near-vfx: radialActive=" + s_LastRadialActive + " " + s_LastRadialSettings);
+            captures.Notes.Add(mode + "-near-vfx: radialActive=" + s_LastRadialActive + " " + s_LastRadialSettings + " " + s_LastVfxState);
             if (!far) yield break;
             yield return CaptureDisplayRoutine(fixture, camera, target, directory, mode + "-far-vfx",
                 VfxModuleVerificationFixture.Display.FarVfx, pixels => captures.FarVfx = pixels);
-            captures.Notes.Add(mode + "-far-vfx: radialActive=" + s_LastRadialActive + " " + s_LastRadialSettings);
+            captures.Notes.Add(mode + "-far-vfx: radialActive=" + s_LastRadialActive + " " + s_LastRadialSettings + " " + s_LastVfxState);
             if (fixture.FarReference.Count > 0)
             {
                 yield return CaptureDisplayRoutine(fixture, camera, target, directory, mode + "-far-reference",
@@ -284,6 +284,11 @@ namespace Omni.Verification.Editor
             fixture.PrepareDeterministic();
             // VFX の更新（Simulate の結果を GPU へ）と、表示の切り替えの登録を待ちます。
             yield return OmniVerificationEditorRoutine.Frames(4);
+            // 粒子が写らないとき、Editor が VFX を更新していない（alive=0・culled=True のまま。Edit Mode の Player Loop が回っていない）のか、
+            // 製品の描画の不具合なのかを後から見分けられるよう、表示している VFX の状態を残します。
+            UnityEngine.VFX.VisualEffect shown = display == VfxModuleVerificationFixture.Display.NearVfx ? fixture.NearEffect
+                : display == VfxModuleVerificationFixture.Display.FarVfx ? fixture.FarEffect : null;
+            s_LastVfxState = shown != null ? $"vfxAlive={shown.aliveParticleCount} vfxCulled={shown.culled}" : "vfx=none";
             using LightingVerificationCaptureService.Capture capture = LightingVerificationCaptureService.CaptureHdr(
                 camera, target, directory, stem, Width, Height,
                 requireInputBuffers: false, captureRendererMask: false);
@@ -296,6 +301,7 @@ namespace Omni.Verification.Editor
 
         private static bool s_LastRadialActive;
         private static string s_LastRadialSettings;
+        private static string s_LastVfxState;
 
         internal static bool[] Foreground(Color[] pixels)
         {

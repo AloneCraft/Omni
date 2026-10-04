@@ -299,7 +299,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 検証の道具: 出力ごとの Module Scene（`Functions/Vfx/Modules`、17 出力）と採点 `VfxModuleVerification`（自動化 `run-vfx-module-verification`）。
   - 近い群: 標準 ↔ Radial を比べる（写像は視線の向きを保つので、照明が物理位置で計算されていれば、違うのは深度だけ）。
   - 遠い群: 参照メッシュ ↔ VFX を比べる。
-  - 下の Fact は、写像が ThresholdLinearLog（線形半径 100 m、近い群は恒等）だったときの結果。写像が Smooth Log（S = 1）だけになった後の再確認は「1001 CosmicScale」が行う（結果が出たらここへ追記する）。
+  - 下の Fact は、写像が ThresholdLinearLog（線形半径 100 m、近い群は恒等）だったときの結果。写像が Smooth Log（S = 1）だけになった後の再確認は、下の「未解決（2026-10-05）」の条件で止まっている。
 - Fact（GPU、Edit Mode の撮影、`Logs/OmniVfxModules/<RunId>/summary.md`）:
   - 修正前（schema 6、20261004-162216）: 13/17 合格。URP Lit Quad・Mesh・Quad Strip が不合格だった。
     - 近い群（標準 ↔ Radial）の明るさの比: 0.64・0.62・0.60
@@ -320,6 +320,15 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - 19:11 に再現した。そのときの操作は、refresh によるドメインの再読み込みと、VFX の fixture の作り直し（取り込み直し）。このときも、開き直すと直った（35 件合格）。
   - 推測: ドメインの再読み込みと VFX の取り込み直しが重なると、Editor の中の VFX の実行時の状態が崩れ、VFX が描かれなくなる（Unity 側の問題とみる。どちらが引き金かは未確定）。同じ症状が出たら、まず Editor を開き直す。
   - 注意: fixture を作り直すと、`.vfx` の中身が毎回同じにはならない。コミット済みの fixture を使うときは、作り直さずに `git checkout` で戻す。
+- 未解決（2026-10-05）: Smooth Log 固定（4fc62335）の後、粒子を描く出力が標準でも Radial でも 0 画素になり、Editor を開き直しても直らない（Run 20261004-231759・232917・233045・233445、2/17）。
+  - 合格に見える 10_SoftParticle と 17_URPDecal は、受け面の画素で合格しているだけで、粒子は写っていない。
+  - Fact（切り分け）:
+    - 製品のパッチではない: パッチを外して取り込み直しても同じ（実験用の差分は戻した）。
+    - 資産の問題でもない: Oasis の `VFXG_Insects.vfx` と `VFX_Quad.vfx` も、Radial の無い新しい Scene で描かれない。
+    - Play Mode では描かれる: 同じ `01_UnlitQuad.vfx` が alive=9、culled=False、bounds の extents 4（自動化 `vfx-shader-state:play:<資産>`）。
+    - Edit Mode では VFX が更新されない: 採点中の VFX は alive=0、culled=True のまま（採点の記録 `captures` に `vfxAlive` と `vfxCulled` を足した）。`Reinit`＋`Simulate`、`QueuePlayerLoopUpdate`、Scene View の再描画（SRP の描画は走る）、Always Refresh、同じ資産の強制再取り込み、Editor の開き直し（2回）、ウィンドウの TopMost では直らない。
+  - 推測: Edit Mode の Player Loop が回っていない（Unity ウィンドウが前面ではないことと関係があるかもしれない。前面にできなかったので未検証）。`[ExecuteAlways]` の Update が `QueuePlayerLoopUpdate` の後も 0 回だったが、Edit Mode の Update は Scene の変更が無いと呼ばれない仕様の可能性があり、決め手ではない。
+  - 次: Unity ウィンドウが前面のときに `run-vfx-module-verification` を再実行する。直らなければ Play Mode での採点を検討する。自動化の診断は `vfx-shader-state:fresh:<資産>`（Edit Mode の新しい Scene）、`play:<資産>`（Play Mode）、`reimport:<資産>`。
 - 霧（コードの比較）: VFX Lit はメッシュの Radial Lit と同じ作りになった。
   - 頂点の霧の係数は、どちらも写像後の clip の z から求める（`ComputeFogFactor(positionCS.z)`）。
   - `_FOG_FRAGMENT` のときは、どちらも物理位置から求め直す（`InitializeInputDataFog`）。

@@ -1116,6 +1116,30 @@ public static class OmniOpenEditorAutomation
             }
 
             const string vfxShaderStatePrefix = "vfx-shader-state:";
+            if (command.StartsWith(vfxShaderStatePrefix + "fresh:", StringComparison.Ordinal))
+            {
+                string freshResult = null;
+                string freshPath = command.Substring((vfxShaderStatePrefix + "fresh:").Length).Trim();
+                StartEditorCoroutine(id, ProbeFreshVfxRoutine(freshPath, text => freshResult = text),
+                    () => freshResult ?? "fresh probe finished without a result.");
+                return;
+            }
+
+            if (command.StartsWith(vfxShaderStatePrefix + "play:", StringComparison.Ordinal))
+            {
+                VfxPlayProbe.Request(command.Substring((vfxShaderStatePrefix + "play:").Length).Trim());
+                WriteResponse(id, true, "play probe requested; read Temp/VfxProbe/play.txt");
+                return;
+            }
+
+            if (command.StartsWith(vfxShaderStatePrefix + "reimport:", StringComparison.Ordinal))
+            {
+                string reimportPath = command.Substring((vfxShaderStatePrefix + "reimport:").Length).Trim();
+                AssetDatabase.ImportAsset(reimportPath, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+                WriteResponse(id, true, "reimported " + reimportPath);
+                return;
+            }
+
             if (command.StartsWith(vfxShaderStatePrefix, StringComparison.Ordinal))
             {
                 try
@@ -10555,6 +10579,60 @@ public static class OmniOpenEditorAutomation
     /// 診断: VFX 資産の表示用シェーダーと compute のエラーの有無とメッセージ、読み込み済みの Scene でその資産を使う
     /// VisualEffect の粒子の数を返します（VFX が描かれないときの切り分け用）。
     /// </summary>
+    /// <summary>
+    /// 診断: 空の Scene に新しい Camera と VisualEffect（Radial 無し）を作って描画し、粒子数と culled を記録します。
+    /// Edit Mode で VFX が更新されない（alive=0・culled=True のまま）条件の切り分けに使います（<see cref="VfxPlayProbe"/> が Play Mode の対照）。
+    /// </summary>
+    private static System.Collections.IEnumerator ProbeFreshVfxRoutine(string assetPath, Action<string> done)
+    {
+        var text = new StringBuilder();
+        var asset = AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>(assetPath);
+        if (asset == null)
+        {
+            done("no VisualEffectAsset at " + assetPath);
+            yield break;
+        }
+        var cameraObject = new GameObject("Probe Camera");
+        cameraObject.transform.position = new Vector3(0f, 0f, -10f);
+        Camera camera = cameraObject.AddComponent<Camera>();
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = Color.black;
+        var targetObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        targetObject.transform.position = new Vector3(0f, -3f, 5f);
+        var effectObject = new GameObject("Probe VFX");
+        UnityEngine.VFX.VisualEffect effect = effectObject.AddComponent<UnityEngine.VFX.VisualEffect>();
+        effect.visualEffectAsset = asset;
+        try
+        {
+            text.Append($"sceneViews={SceneView.sceneViews.Count} focused={UnityEditorInternal.InternalEditorUtility.isApplicationActive} frame={Time.frameCount}\n");
+            yield return null;
+            effect.Reinit();
+            effect.Simulate(1f / 60f, 10);
+            for (int index = 0; index < 4; index++)
+            {
+                EditorApplication.QueuePlayerLoopUpdate();
+                SceneView.RepaintAll();
+                for (int wait = 0; wait < 5; wait++) yield return null;
+                using (Omni.Verification.LightingVerificationCaptureService.Capture capture =
+                    Omni.Verification.LightingVerificationCaptureService.CaptureHdr(
+                        camera, targetObject.GetComponent<Renderer>(), Path.Combine("Temp", "VfxProbe"), "fresh" + index, 480, 270,
+                        requireInputBuffers: false, captureRendererMask: false))
+                {
+                    int lit = 0;
+                    foreach (Color pixel in capture.Pixels) if (pixel.r + pixel.g + pixel.b > 0.3f) lit++;
+                    text.Append($"capture {index}: litPixels={lit} alive={effect.aliveParticleCount} culled={effect.culled} frame={Time.frameCount}\n");
+                }
+            }
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(effectObject);
+            UnityEngine.Object.DestroyImmediate(targetObject);
+            UnityEngine.Object.DestroyImmediate(cameraObject);
+        }
+        done(text.ToString());
+    }
+
     private static string DescribeVfxShaderState(string assetPath)
     {
         var text = new StringBuilder();
@@ -11263,5 +11341,71 @@ public static class OmniOpenEditorAutomation
             ResponsePath,
             $"{id}|{status}\n{body}",
             new UTF8Encoding(false));
+    }
+}
+
+/// <summary>診断: Play Mode で新しい Camera と VisualEffect を作り、数フレームの粒子数を Temp/VfxProbe/play.txt へ書きます（Edit Mode の対照）。</summary>
+[InitializeOnLoad]
+internal static class VfxPlayProbe
+{
+    private const string StateKey = "Omni.VfxPlayProbe";
+    private const string AssetKey = "Omni.VfxPlayProbe.Asset";
+    private static int s_Frame;
+    private static GameObject s_CameraObject, s_EffectObject;
+    private static UnityEngine.VFX.VisualEffect s_Effect;
+    private static StringBuilder s_Text;
+
+    static VfxPlayProbe()
+    {
+        EditorApplication.playModeStateChanged += OnState;
+        if (EditorApplication.isPlaying && SessionState.GetBool(StateKey, false)) Begin();
+    }
+
+    internal static void Request(string asset)
+    {
+        SessionState.SetString(AssetKey, asset);
+        SessionState.SetBool(StateKey, true);
+        EditorApplication.EnterPlaymode();
+    }
+
+    private static void OnState(PlayModeStateChange change)
+    {
+        if (change == PlayModeStateChange.EnteredPlayMode && SessionState.GetBool(StateKey, false)) Begin();
+    }
+
+    private static void Begin()
+    {
+        if (s_Text != null) return;
+        s_Text = new StringBuilder();
+        var asset = AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>(SessionState.GetString(AssetKey, ""));
+        s_CameraObject = new GameObject("Probe Camera");
+        s_CameraObject.transform.position = new Vector3(0f, 0f, -10f);
+        s_CameraObject.AddComponent<Camera>().clearFlags = CameraClearFlags.SolidColor;
+        s_EffectObject = new GameObject("Probe VFX");
+        s_Effect = s_EffectObject.AddComponent<UnityEngine.VFX.VisualEffect>();
+        s_Effect.visualEffectAsset = asset;
+        s_Frame = 0;
+        EditorApplication.update += Tick;
+    }
+
+    private static void Tick()
+    {
+        s_Frame++;
+        if (s_Effect == null) return;
+        if (s_Frame % 15 == 0)
+        {
+            Renderer renderer = s_Effect.GetComponent<Renderer>();
+            s_Text.Append($"frame {s_Frame}: alive={s_Effect.aliveParticleCount} culled={s_Effect.culled} " +
+                $"bounds={(renderer != null ? renderer.bounds.ToString() : "-")} playing={Application.isPlaying}\n");
+        }
+        if (s_Frame >= 120)
+        {
+            EditorApplication.update -= Tick;
+            Directory.CreateDirectory(Path.Combine("Temp", "VfxProbe"));
+            File.WriteAllText(Path.Combine("Temp", "VfxProbe", "play.txt"), s_Text.ToString());
+            SessionState.SetBool(StateKey, false);
+            s_Text = null;
+            EditorApplication.ExitPlaymode();
+        }
     }
 }
