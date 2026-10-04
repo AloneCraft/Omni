@@ -152,6 +152,42 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>
+        /// 基準カメラの望遠（1°）に合わせても、Scene Viewの画角の設定は透視を保つ下限（4°）を下回りません
+        /// （Unityは3°以下で、透視の指定のままカメラを平行投影へ切り替える）。カメラが平行投影で描いている間は
+        /// 古いcamera.fieldOfView（60°）から補正の倍率を求めず、合わせるたびに設定が小さくなる悪循環を起こしません。
+        /// </summary>
+        [Test]
+        public void TrySolvePerspectiveSetting_KeepsTheSceneViewPerspective()
+        {
+            Assert.That(SceneViewCameraSyncMath.TrySolvePerspectiveSetting(0.98f, false, 60.0f, 60.0f, out float telephoto), Is.True);
+            Assert.That(telephoto, Is.GreaterThanOrEqualTo(SceneViewCameraSyncMath.MinimumPerspectiveFieldOfView));
+
+            // 平行投影で描かれている間（appliedは透視だったころの60°のまま）は、望みの画角をそのまま書く。
+            Assert.That(SceneViewCameraSyncMath.TrySolvePerspectiveSetting(50.0f, true, 60.0f, 0.52f, out float recovered), Is.True);
+            Assert.That(recovered, Is.EqualTo(50.0f).Within(Tolerance));
+            Assert.That(SceneViewCameraSyncMath.TrySolvePerspectiveSetting(0.98f, true, 60.0f, 0.0077f, out float floor), Is.True);
+            Assert.That(floor, Is.EqualTo(SceneViewCameraSyncMath.MinimumPerspectiveFieldOfView).Within(Tolerance));
+
+            // 透視で描かれているときは従来どおり補正の倍率で逆算する（倍率1なら恒等）。
+            Assert.That(SceneViewCameraSyncMath.TrySolvePerspectiveSetting(50.0f, false, 45.0f, 45.0f, out float normal), Is.True);
+            Assert.That(normal, Is.EqualTo(50.0f).Within(1e-2f));
+
+            Assert.That(SceneViewCameraSyncMath.TrySolvePerspectiveSetting(0.0f, false, 45.0f, 45.0f, out float rejected), Is.False);
+            Assert.That(rejected, Is.EqualTo(45.0f).Within(Tolerance));
+        }
+
+        /// <summary>透視の指定なのに画角が小さすぎてカメラが平行投影のときだけ、修復の対象と判定します。</summary>
+        [Test]
+        public void IsImplicitlyOrthographic_OnlyForPerspectiveWithTooSmallFieldOfView()
+        {
+            Assert.That(SceneViewCameraSyncMath.IsImplicitlyOrthographic(false, true, 0.52f), Is.True);
+            Assert.That(SceneViewCameraSyncMath.IsImplicitlyOrthographic(false, true, float.NaN), Is.True);
+            Assert.That(SceneViewCameraSyncMath.IsImplicitlyOrthographic(true, true, 0.52f), Is.False, "Iso の指定");
+            Assert.That(SceneViewCameraSyncMath.IsImplicitlyOrthographic(false, false, 0.52f), Is.False, "透視で描かれている");
+            Assert.That(SceneViewCameraSyncMath.IsImplicitlyOrthographic(false, true, 60.0f), Is.False, "透視への切替の途中");
+        }
+
         [Test]
         public void TryResolveReferenceVerticalFov()
         {

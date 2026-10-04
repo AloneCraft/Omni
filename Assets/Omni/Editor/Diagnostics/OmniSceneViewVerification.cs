@@ -474,6 +474,27 @@ namespace Omni.Editor.Diagnostics
             AppendSceneViewAnimatedValue(result, sceneView, "m_Position", "position");
             AppendSceneViewAnimatedValue(result, sceneView, "m_Rotation", "rotation");
             AppendSceneViewAnimatedValue(result, sceneView, "m_Size", "size");
+            // 投影: SceneView の指定（Persp/Iso の表示）と、描画に使うカメラの値、切替のアニメーション（m_Ortho）。
+            // Omni の Overlay は camera.orthographic で透視用・平行投影用の欄を切り替えるので、食い違いをここで見ます。
+            result.Append(", orthographic=").Append(sceneView.orthographic ? 1 : 0)
+                .Append(", cameraOrthographic=").Append(sceneView.camera.orthographic ? 1 : 0)
+                .Append(", settingsFieldOfView=").Append(sceneView.cameraSettings.fieldOfView.ToString("G9"))
+                .Append(", cameraFieldOfView=").Append(sceneView.camera.fieldOfView.ToString("G9"));
+            AppendSceneViewAnimatedValue(result, sceneView, "m_Ortho", "ortho");
+            result.Append(", sceneViews=");
+            foreach (SceneView view in SceneView.sceneViews)
+            {
+                if (view == null || view.camera == null)
+                {
+                    continue;
+                }
+
+                result.Append(view.camera.GetEntityId().ToString()).Append(':')
+                    .Append(view.orthographic ? 1 : 0).Append('/')
+                    .Append(view.camera.orthographic ? 1 : 0)
+                    .Append(ReferenceEquals(view, sceneView) ? "*" : string.Empty).Append(' ');
+            }
+
             if (Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
                     sceneView, out var snapshot))
             {

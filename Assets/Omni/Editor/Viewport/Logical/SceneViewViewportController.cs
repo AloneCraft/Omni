@@ -2304,6 +2304,11 @@ namespace Omni.Logical
         /// 基準カメラのビューポート矩形(分割画面)とScene Viewウィンドウはアスペクト比が
         /// 異なるため、水平方向の見え方まで一致させることは原理的にできません。
         /// </para>
+        /// <para>
+        /// 画角は透視を保つ下限（<see cref="SceneViewCameraSyncMath.MinimumPerspectiveFieldOfView"/>）以上にします。
+        /// 基準カメラの望遠（約1°）をそのまま写すと、UnityがScene Viewのカメラを平行投影へ切り替え、Overlayが
+        /// 平行投影用の欄を出し、Radialの仮想論理視点も外れて何も写らなくなっていました。
+        /// </para>
         /// </remarks>
         private static void SyncFieldOfView(SceneView sceneView, Camera warpCamera)
         {
@@ -2313,8 +2318,9 @@ namespace Omni.Logical
                 return;
             }
 
-            if (!SceneViewCameraSyncMath.TrySolveAspectNeutralFov(
+            if (!SceneViewCameraSyncMath.TrySolvePerspectiveSetting(
                     desired,
+                    sceneView.camera.orthographic,
                     sceneView.camera.fieldOfView,
                     sceneView.cameraSettings.fieldOfView,
                     out float setting))
@@ -2333,6 +2339,33 @@ namespace Omni.Logical
 
         /// <summary>画角の書き戻しを止める閾値(度)です。</summary>
         private const float FieldOfViewEpsilon = 0.01f;
+
+        /// <summary>
+        /// Scene Viewの指定が透視なのに、画角の設定が小さすぎてカメラが平行投影で描かれている状態を、Unityの既定の画角へ戻します。
+        /// </summary>
+        /// <remarks>
+        /// 以前の<see cref="SyncFieldOfView"/>が基準カメラの望遠をそのまま写した設定（例0.52°、0.0077°）はレイアウトに
+        /// 保存されて残ります。この状態ではOverlayが平行投影用の欄を出し、透視用の欄（モード切替）が消えるので、
+        /// 利用者は画面から戻せません。透視の指定と食い違う平行投影のカメラは利用者が選べる状態ではないため、
+        /// 見つけたら既定の画角へ戻し、理由を一度だけ記録します。
+        /// </remarks>
+        private static void RepairImplicitOrthographicFieldOfView(SceneView sceneView)
+        {
+            if (sceneView == null || sceneView.camera == null ||
+                !SceneViewCameraSyncMath.IsImplicitlyOrthographic(
+                    sceneView.orthographic,
+                    sceneView.camera.orthographic,
+                    sceneView.cameraSettings.fieldOfView))
+            {
+                return;
+            }
+
+            float previous = sceneView.cameraSettings.fieldOfView;
+            sceneView.cameraSettings.fieldOfView = SceneViewCameraSyncMath.DefaultPerspectiveFieldOfView;
+            Debug.LogWarning(
+                "[Omni] Scene Viewの画角の設定（" + previous.ToString("G4") + "°）が小さすぎ、透視の指定のままカメラが平行投影で" +
+                "描かれていたため、既定の" + SceneViewCameraSyncMath.DefaultPerspectiveFieldOfView.ToString("G4") + "°へ戻しました。");
+        }
 
         /// <summary>
         /// 対数モードでScene View自身が中心のとき、実カメラのNear/Farに使う固定値です。
@@ -2786,6 +2819,7 @@ namespace Omni.Logical
             // 比例してEditor CPU時間が増え、setter由来の再描画も誘発し得ます。
             if (current == null || current.type == EventType.Layout)
             {
+                RepairImplicitOrthographicFieldOfView(sceneView);
                 SyncClippingPlanes(sceneView, viewState);
             }
             // Unity 6の標準Frame Selectedは、beforeSceneGuiより前にFをUsedへ変える場合が

@@ -649,6 +649,19 @@
     - 当初は「行頭が`OmniGridDepthRenderer.RenderCached(`で始まる行が無いこと」で判定していたが、製品コードの折り返しを誤検出して失敗した。判定を「呼び出しの直前が`=`／`(`／`,`／`return`のいずれかで終わる＝戻り値が消費されている」へ変更し、行の折り返し位置に依存しないようにした。
   - 挙動テストにしなかった理由: 再現には実Scene View Camera・GPU Mesh・Repaintの3つが必要で、EditModeから再構成すると検証対象より足場の方が壊れやすい（`LogDepthSceneViewTests`が環境要因で失敗している前例がある）。代わりに実機で`replayResubmits`を観測した。
 
+### UB-050 透視のScene Viewなのに、Overlayが平行投影用の欄を出し、Scene Viewに何も写らない
+- 発見: 2026-10-05（ユーザー報告。CosmicHierarchyを開いたScene ViewのOmni Overlayに「対数グリッド」「データ型 Logic」が出て、RadialCamera・視点の欄が消え、Scene Viewが空）
+- 対象Scene: 全Scene（CosmicScale・CosmicHierarchyで観測）
+- 対象機能: `SceneViewViewportController.SyncFieldOfView`（基準カメラへ視点を合わせる）、`OmniSceneOverlay`の透視・平行投影の欄の切替、`ResolveRenderContext`
+- Severity: High（Overlayから視点モードを戻せず、Radialの仮想論理視点も使われないため、遠い座標では何も写らない。状態はレイアウトに保存されて残る）
+- 状態: Verified（2026-10-05、単体テスト、実機）
+- 観測（`sceneview-animation-state`に投影と画角の項目を追加して読んだ値）: `orthographic=0`（Persp、`m_Ortho`の切替アニメーションは停止）なのに`cameraOrthographic=1`、画角の設定`settingsFieldOfView=0.52`、`camera.fieldOfView=60`、Unity側のピボットはfloatのx=−7.15e20（`omniPivotPinned=0`）。Unityの定数は`SceneView.kOrthoThresholdAngle=3`（UnityEditor.CoreModule.dllのメタデータで確認）。
+- 原因（観測とコードで確定）: (1) 基準カメラ（CosmicScaleの鉄原子の段の望遠、縦約1°）へ視点を合わせると、`SyncFieldOfView`がその画角を`cameraSettings.fieldOfView`へ写し、3°以下になる。(2) Unityは画角が3°以下だと、Scene Viewの指定が透視のままカメラを平行投影で描く。(3) Overlay（`IsOrthographic`）とRadialの描画文脈（`ResolveRenderContext`）は`camera.orthographic`で判断するため、平行投影用の欄を出し、仮想論理視点を使わず、floatのピボットのまま描いて何も写らない。(4) カメラが平行投影の間は`camera.fieldOfView`が古い60°のままなので、補正の倍率がずれ、合わせるたびに設定が小さくなって抜け出せない（実測: 0.52°→0.0077°）。
+- 修正内容: `SceneViewCameraSyncMath.TrySolvePerspectiveSetting`で、望みの画角と書く値を透視を保つ下限（`MinimumPerspectiveFieldOfView`=4°）以上にし、カメラが平行投影の間は古い画角から倍率を求めない。保存済みの壊れた状態は、Layoutのたびに`RepairImplicitOrthographicFieldOfView`が検出（透視の指定・平行投影のカメラ・画角が下限未満）して既定の60°へ戻し、理由をConsoleへ一度記録する。
+- 検証方法: `SceneViewCameraSyncTests` **7/7 PASS**（新テスト`TrySolvePerspectiveSetting_KeepsTheSceneViewPerspective`、`IsImplicitlyOrthographic_OnlyForPerspectiveWithTooSmallFieldOfView`）。実機: 修正の反映で設定0.0077°→60°、`cameraOrthographic=0`、Overlayに透視用の欄が戻り、Scene Viewに天体が写った。CosmicScaleのu=0（主カメラ0.98°）で「設定元カメラへ視点を合わせる」→設定4°・透視のまま、u=3（50°）→カメラの画角50°。
+- 残り: Scene Viewの幅が狭い（約410画素）と、Overlayの右端（警告文・位置欄）が切れる（別の問題、未対応）。
+- Regression test: `SceneViewCameraSyncTests.TrySolvePerspectiveSetting_KeepsTheSceneViewPerspective`、`IsImplicitlyOrthographic_OnlyForPerspectiveWithTooSmallFieldOfView`
+
 ### UB-049 ホイールで大きな球へ近づくと、実際の表面の約27%手前（半径1000mなら約730m）で止まる
 - 発見: 2026-09-15 17:48（標準描画で球へホイールで近づく探索）
 - 対象Scene: LogicalTransform（標準描画、RadialCamera未選択）。Rendererを持つ対象すべて（Radialの有無に関係なく同じ直径を使う）
