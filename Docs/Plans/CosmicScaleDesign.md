@@ -122,8 +122,9 @@ Cosmic Scale は、サッカーボールから観測可能な宇宙まで、カ�
 - 画像のガイドの星雲は、カメラの方へ回した1枚の面で描くので、回り込んで見ても奥行き（厚み）は無い（見た目のための作り）。ガイドの配列を作れない環境では焼いた体積で描き、斜めの視線では奥行き方向の筋が見える。
 - WebGPU の Player は `CosmicScalePlayerBuilder.BuildWebGpu`（自動化 `build-webgpu`、WebGL がビルド対象の隔離 Editor で実行。WebGPU 単独、Brotli、品質は Mobile High だけ、200MB 未満を確認）。Web では VFX Graph の対応が実験段階なので降着円盤の粒子は使わず、体積の円盤だけで描く。3次元密度の atlas は解像度を半分にする。
 - WebGPU の受入（2026-10-04、共有 Editor のビルド対象を一時的に WebGL へ切り替えて実施。自動化 `target:webgl`・`build-webgpu`・`target:windows`）: 出力 30.6 MB。ブラウザ（アプリ内の Chromium の WebGPU）で起動し、検証のエラー 0 件（ミップの修正の後）、マウスのドラッグで段が進む、物差しの数字（0.5 m 間隔で小数）を確認。
-  - 未解決: 冒頭（月面から 0.17 m）の主画面で、月面とボールの右側がざらついて暗くなる（Windows では出ない）。
-    - 分かったこと: `cosmic-debug=1`（不透明面の色を視線で置き換える）でも暗い粒が出るので、不透明面の計算ではなく、その上に重なる半透明（体積など）が暗くしている。Windows の Editor の `debugview:1` は滑らか。
-    - 否定した仮説: 体積のミップが無いこと（compute でミップを作っても残った。ミップの修正自体は上のとおり別の改善）。不透明面の視線の再計算の精度（Windows では同じ計算で滑らか、暗くなる現象と合わない）。
-    - 次の切り分け: WebGPU で、どの半透明の物が月面の上に描かれているかを、URL で物を隠して確かめる。
+  - 解決（2026-10-05）: 冒頭（月面から 0.17 m）の主画面で、月面とボールの右側がざらついていた。原因は SSAO で、ビルドの間だけ SSAO を無効にして直した。
+    - 原因: WebGPU 版の品質（Mobile High）の Renderer は SSAO が AfterOpaque（描画した色へそのまま掛ける）・半分の解像度・ぼかしが軽い。このデモの不透明な天体は自前のシェーダーで SSAO を読まないのに、Radial の圧縮した深度から作った誤った遮蔽が画面全体に掛かり、月とボールの重なる所で粒状のノイズになった。Windows の PC High は SSAO が照明の中だけに掛かる（AfterOpaque ではない）ので出ない。
+    - 確かめたこと: URL で物を隠す（`cosmic-hide=`）と、ボールだけ・月面だけでは出ず、両方があると出る（深度の不連続）。`cosmic-debug=2` の法線の色にもノイズが出る。Windows の Editor で WebGPU 版の SSAO の設定にする（自動化 `ssao:web`）と同じノイズが出て、SSAO を切る（`ssao:off`）と消える。ビルドの間だけ SSAO を無効にした WebGPU 版（`CosmicScalePlayerBuilder.DisableSsao`）で、ボールも月面も滑らかになった。
+    - 否定した仮説: 体積のミップ、半透明の殻、不透明面の視線の再計算の精度、Depth Priming の穴（Mobile High は Depth Priming が無効）、LOD 切り替えのディザ。
+    - 注意: ビルドで SSAO の資産を保存し直すと、Unity が資産の形式を新しくして差分が出る（`m_AssetVersion`、`xrSystemData` など）。ビルドの後は `git checkout` で戻し、コミットしない。
 - 未実施: 配布物のクリーン import（共有 Editor のほかに Unity を起動する必要があり、Editor は全体で1つまでの取り決めのため、共有 Editor が閉じているときに行う）、ワイプを軽くした後の Windows Player の通し再生の段ごとの計測。

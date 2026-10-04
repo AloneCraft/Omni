@@ -64,9 +64,10 @@ namespace Omni.CosmicScale.Editor{
                 PlayerSettings.WebGL.decompressionFallback=true;
                 PlayerSettings.WebGL.maximumMemorySize=4096;
                 Action restore=RestrictQuality("WebGL",WebGpuQualityLevel);
+                Action restoreSsao=DisableSsao(WebGpuQualityLevel);
                 string output=WebGpuOutputOverride??WebGpuOutput;
                 try{return Build(output,output,BuildTarget.WebGL,BuildTargetGroup.WebGL,WebGpuSizeLimitBytes);}
-                finally{restore();}
+                finally{restoreSsao();restore();}
             }finally{
                 PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL,apis);
                 PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL,automatic);
@@ -192,6 +193,38 @@ namespace Omni.CosmicScale.Editor{
             Debug.Log(LogPrefix+"SSAO の shader cache を同期しました（Renderer "+s_Renderers.Count+" 個）。");
         }
         private static readonly List<ScriptableRendererData> s_Renderers=new List<ScriptableRendererData>();
+
+        /// <summary>
+        /// WebGPU 版の品質（Mobile High）の Renderer の SSAO を、ビルドの間だけ無効にします（終わったら元へ戻して保存します）。
+        /// このデモの不透明な天体は自前のシェーダーで SSAO を読みません。Mobile High の SSAO は AfterOpaque（描画した色へそのまま掛ける）なので、
+        /// Radial の圧縮した深度から作る誤った遮蔽が、画面全体の粒状のノイズ（月とボールの重なる所で目立つ）になります（Windows の PC High は
+        /// 照明の中だけに掛かるので出ない。Editor で WebGPU 版の設定にすると同じノイズが出ることを確かめた: 自動化 ssao:web）。
+        /// </summary>
+        private static Action DisableSsao(string levelName){
+            var changed=new List<UnityEngine.Rendering.Universal.ScriptableRendererFeature>();
+            int level=Array.IndexOf(QualitySettings.names,levelName);
+            var asset=level<0?null:QualitySettings.GetRenderPipelineAssetAt(level) as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+            if(asset==null){throw new InvalidOperationException("品質「"+levelName+"」の URP の資産がありません。");}
+            SerializedProperty list=new SerializedObject(asset).FindProperty("m_RendererDataList");
+            for(int i=0;i<list.arraySize;i++){
+                var data=list.GetArrayElementAtIndex(i).objectReferenceValue as UnityEngine.Rendering.Universal.ScriptableRendererData;
+                if(data==null){continue;}
+                foreach(UnityEngine.Rendering.Universal.ScriptableRendererFeature feature in data.rendererFeatures){
+                    if(feature==null||!feature.isActive||feature.GetType().Name!="ScreenSpaceAmbientOcclusion"){continue;}
+                    feature.SetActive(false);
+                    EditorUtility.SetDirty(feature);EditorUtility.SetDirty(data);
+                    changed.Add(feature);
+                }
+            }
+            AssetDatabase.SaveAssets();
+            return ()=>{
+                foreach(UnityEngine.Rendering.Universal.ScriptableRendererFeature feature in changed){
+                    if(feature==null){continue;}
+                    feature.SetActive(true);EditorUtility.SetDirty(feature);
+                }
+                AssetDatabase.SaveAssets();
+            };
+        }
 
         private static Action RestrictQuality(string platform,string levelName){
             int level=Array.IndexOf(QualitySettings.names,levelName);
