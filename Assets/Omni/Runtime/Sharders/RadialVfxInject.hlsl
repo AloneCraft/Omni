@@ -1,5 +1,13 @@
 // VFX Graphが生成したpresentation shaderをOmniのcamera-relative Radial写像へ接続します。
 // Init/Update等のsimulation computeには注入せず、render/output-update/sort段階だけで使用します。
+//
+// 空間の約束（メッシュの Radial Lit と同じ）:
+// - ラスタ（clip・view・前フレームの clip）は写像後のカメラ相対の位置で描きます。
+// - TransformPositionVFXToWorld は照明用の物理 world 位置（URP が期待する絶対 world）を返します。VFX は
+//   この値を VFX_VARYING_POSWS に入れ、URP の VFXLit.hlsl が照明・影座標・追加ライト・APV・反射に使うためです。
+//   写像後の位置をここで返すと、照明が写像のずれと _WorldSpaceCameraPos 分の原点のずれを含む位置で計算されていました。
+// - world 位置を受け取る VFXTransformPositionWorldToClip / VFXTransformPositionWorldToCameraRelative は、
+//   物理 world 位置を写像してラスタへ移します（球・立方体の出力、出力更新の compute）。
 #ifndef OMNI_RADIAL_VFX_INJECT_INCLUDED
 #define OMNI_RADIAL_VFX_INJECT_INCLUDED
 
@@ -285,7 +293,8 @@ float3 OmniVfxPositionToObject(float3 positionVFX)
 #endif
 }
 
-float3 OmniVfxTransformPositionVFXToWorld(float3 positionVFX)
+// ラスタ専用: 写像後のカメラ相対の位置（写像の無いパスでは native world）。
+float3 OmniVfxTransformPositionVFXToMappedCameraRelative(float3 positionVFX)
 {
     int anchorSlot = OmniVfxAnchorSlot();
     if (anchorSlot >= 0)
@@ -304,6 +313,43 @@ float3 OmniVfxTransformPositionVFXToWorld(float3 positionVFX)
         : OmniVfxSharedWorldToCameraRelative(nativeWorld);
 }
 
+// 印の付いた VFX の物理の「対象 − 視点」（写像しない）。表の (対象 − 写像の中心) から、
+// camera packet の (視点 − 写像の中心) を引きます（自己中心・比較の目でも、視点 = 中心 + EyeRelative）。
+float3 OmniVfxAnchoredToPhysicalCameraRelative(int slot, float3 positionOS)
+{
+    float4 center = OmniVfxAnchorField(slot, 0);
+    float4 info = OmniVfxAnchorField(slot, 1);
+    float3 localMantissa = float3(
+        dot(OmniVfxAnchorField(slot, 2).xyz, positionOS),
+        dot(OmniVfxAnchorField(slot, 3).xyz, positionOS),
+        dot(OmniVfxAnchorField(slot, 4).xyz, positionOS));
+    float3 relativeMantissa;
+    float relativeExponent;
+    RadialAddExponentVectors(center.xyz, center.w, localMantissa, info.x, relativeMantissa, relativeExponent);
+    float3 differenceMantissa;
+    float differenceExponent;
+    RadialAddExponentVectors(relativeMantissa, relativeExponent,
+        -_OmniRadialCamera_EyeRelative.xyz, _OmniRadialCamera_EyeRelative.w,
+        differenceMantissa, differenceExponent);
+    // 影の行列と同じく有限域へ clamp します（遠方の対象は光源の範囲外で、Inf を照明へ渡さない）。
+    return differenceMantissa * exp2(clamp(differenceExponent, -80.0f, 80.0f));
+}
+
+// 照明用の物理 world 位置（URP が期待する絶対 world）。メッシュの Radial Lit が照明に使う
+// TransformObjectToWorld と同じ意味です。印の付いた VFX は Unity の Transform が番号の印なので、
+// 表から求めた物理の「対象 − 視点」に native カメラの位置を足します（安全域外では native カメラは原点の代理）。
+float3 OmniVfxTransformPositionVFXToLightingWorld(float3 positionVFX)
+{
+    int anchorSlot = OmniVfxAnchorSlot();
+    if (anchorSlot >= 0)
+    {
+        return OmniVfxAnchorDrawable(anchorSlot)
+            ? OmniVfxAnchoredToPhysicalCameraRelative(anchorSlot, OmniVfxPositionToObject(positionVFX)) + _WorldSpaceCameraPos.xyz
+            : OmniVfxAnchorHiddenCameraRelative() + _WorldSpaceCameraPos.xyz;
+    }
+    return TransformPositionVFXToWorld(positionVFX);
+}
+
 float3 OmniVfxWorldToCameraRelative(float3 positionWS)
 {
     return OmniVfxUsesPresentationWarp()
@@ -317,12 +363,12 @@ float4 OmniVfxTransformPositionVFXToClip(float3 positionVFX)
     if (anchorSlot >= 0)
     {
         return OmniVfxAnchorDrawable(anchorSlot)
-            ? OmniRadialCameraRelativeToHClip(OmniVfxTransformPositionVFXToWorld(positionVFX))
+            ? OmniRadialCameraRelativeToHClip(OmniVfxTransformPositionVFXToMappedCameraRelative(positionVFX))
             : OmniVfxAnchorHiddenClip();
     }
 
     return OmniVfxUsesPresentationWarp()
-        ? OmniRadialCameraRelativeToHClip(OmniVfxTransformPositionVFXToWorld(positionVFX))
+        ? OmniRadialCameraRelativeToHClip(OmniVfxTransformPositionVFXToMappedCameraRelative(positionVFX))
         : TransformPositionVFXToClip(positionVFX);
 }
 
@@ -337,11 +383,11 @@ float3 OmniVfxTransformPositionVFXToView(float3 positionVFX)
 {
     if (OmniVfxAnchorSlot() >= 0)
     {
-        return OmniRadialCameraRelativeToView(OmniVfxTransformPositionVFXToWorld(positionVFX));
+        return OmniRadialCameraRelativeToView(OmniVfxTransformPositionVFXToMappedCameraRelative(positionVFX));
     }
 
     return OmniVfxUsesPresentationWarp()
-        ? OmniRadialCameraRelativeToView(OmniVfxTransformPositionVFXToWorld(positionVFX))
+        ? OmniRadialCameraRelativeToView(OmniVfxTransformPositionVFXToMappedCameraRelative(positionVFX))
         : TransformPositionVFXToView(positionVFX);
 }
 
@@ -355,7 +401,7 @@ float4 OmniVfxTransformPositionVFXToNonJitteredClip(float3 positionVFX)
     if (anchorSlot < 0 && !OmniVfxUsesPresentationWarp())
         return TransformPositionVFXToNonJitteredClip(positionVFX);
 
-    float3 current = OmniVfxTransformPositionVFXToWorld(positionVFX);
+    float3 current = OmniVfxTransformPositionVFXToMappedCameraRelative(positionVFX);
     return mul(_NonJitteredViewProjMatrix, float4(current, 0.0f));
 }
 
@@ -393,17 +439,13 @@ float4 OmniVfxTransformPositionVFXToPreviousClip(float3 positionVFX)
     return mul(_PrevViewProjMatrix, float4(previousCameraRelative, 0.0f));
 }
 
-float3 OmniVfxGetWorldSpaceNormalizeViewDir(float3 positionWS)
+// World 空間の距離ソートの位置（VFXParticleCommon の VFXFeedSortingKeys で、続けて GetCurrentViewPosition() が引かれます）。
+// 写像するパスでは、写像後のカメラ相対の位置にカメラの位置を足して返し、引いた結果が写像後の「対象 − 視点」になるようにします。
+float3 OmniVfxSortPositionRWS(float3 positionWS)
 {
-    if (!OmniVfxUsesPresentationWarp() && OmniVfxAnchorSlot() < 0)
-    {
-        return GetWorldSpaceNormalizeViewDir(positionWS);
-    }
-
-    float lengthSquared = dot(positionWS, positionWS);
-    return lengthSquared > 0.0f
-        ? -positionWS * rsqrt(lengthSquared)
-        : float3(0.0f, 0.0f, 1.0f);
+    return OmniVfxUsesPresentationWarp()
+        ? OmniVfxSharedWorldToCameraRelative(positionWS) + GetCurrentViewPosition()
+        : GetCameraRelativePositionWS(positionWS);
 }
 
 // VFX の局所空間でのカメラの位置（カメラ正対の向き）。印の付いた VFX は、表の値（Logical の眼を基底の逆で写した位置）を使います。
@@ -416,14 +458,15 @@ float3 OmniVfxGetViewVFXPosition()
 }
 
 // このincludeより後に展開されるVFX presentation templateだけを差し替えます。
-#define TransformPositionVFXToWorld(positionVFX) OmniVfxTransformPositionVFXToWorld(positionVFX)
+// 照明の約束の目印（RadialVfxShaderPatcher と契約テストが確認します）。
+#define OMNI_RADIAL_VFX_PHYSICAL_LIGHTING 1
+#define TransformPositionVFXToWorld(positionVFX) OmniVfxTransformPositionVFXToLightingWorld(positionVFX)
 #define TransformPositionVFXToView(positionVFX) OmniVfxTransformPositionVFXToView(positionVFX)
 #define TransformPositionVFXToClip(positionVFX) OmniVfxTransformPositionVFXToClip(positionVFX)
 #define TransformPositionVFXToNonJitteredClip(positionVFX) OmniVfxTransformPositionVFXToNonJitteredClip(positionVFX)
 #define TransformPositionVFXToPreviousClip(positionVFX) OmniVfxTransformPositionVFXToPreviousClip(positionVFX)
 #define VFXTransformPositionWorldToClip(positionWS) OmniVfxTransformPositionWorldToClip(positionWS)
 #define VFXTransformPositionWorldToCameraRelative(positionWS) OmniVfxWorldToCameraRelative(positionWS)
-#define GetWorldSpaceNormalizeViewDir(positionWS) OmniVfxGetWorldSpaceNormalizeViewDir(positionWS)
 #define GetViewVFXPosition() OmniVfxGetViewVFXPosition()
 
 #endif // OMNI_RADIAL_VFX_INJECT_INCLUDED

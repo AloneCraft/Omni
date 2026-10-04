@@ -49,9 +49,11 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 | `Functions/FunctionsVerification.unity` | Functions配下の全Sceneの一覧（1つずつ開く入口） |
 | `Functions/Lighting` | Reflection Probe、Realtime Shadow、Lightmapの確認 |
 | `Functions/Shaders/Modules` | 同梱カタログの手書きShader 17種を1 Shaderずつ分離した単体Sceneと、変換できないShaderの負例（カタログのDecal Graphは`Functions/Decal.unity`で確認） |
+| `Functions/Shaders/Graphs` | URP同梱のShader Graph（AutodeskInteractive 3種、SpeedTree8_PBRLit、SpeedTree9_URP）を一般の注入器でRadial化したものを1つずつ確認。Radial版は利用者の環境で生成する（Sceneは元のMaterialだけを保存）。近い群（写像が恒等）で標準とRadialが一致することを「撮影して採点」（結果は `Logs/OmniShaderGraphModules`）で確かめる |
 | `Functions/Shaders/EarthToMoonStandardComparison.unity` | EarthToMoon用材質の標準Renderer比較 |
 | `Functions/PlanetSurface/MoonSurfaceVerification.unity` | 月面ShaderとLODの単独確認 |
 | `Functions/Vfx/FarLogicalAccretionDisk.unity` | 原点から遠い（1e20 m）Logical位置のVFX（粒子の降着円盤）の位置・深度・レンズの像。Radialを切ると描かれない（Fail Closed）。VFX Graphが必要 |
+| `Functions/Vfx/Modules` | VFXの出力（Unlit・Lit・Shader Graph・Strip・Line・Point・Cube・Static Mesh・Decal）を1つずつ分離したScene。近い群（写像が恒等）で標準とRadialが一致すること、遠い群で同じ場所の参照メッシュと形・明るさが一致することを、Scene上の「撮影して採点」（結果は `Logs/OmniVfxModules`）で確かめる。この版に無い出力（Six-way、Sphere）は `Generated/VFX/Modules/modules.json` に理由を残す。VFX Graphが必要 |
 
 機能別Sceneは原因の切り分けに使います。総合的な導入確認はHubから開始してください。
 

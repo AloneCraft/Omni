@@ -6,8 +6,8 @@ namespace Omni.Converter
     /// <summary>外部化VFX presentation shaderへRadial描画フックを冪等注入します。</summary>
     public static class RadialVfxShaderPatcher
     {
-        public const int SchemaVersion = 6;
-        public const string SchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 6";
+        public const int SchemaVersion = 7;
+        public const string SchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 7";
         public const string SentinelProperty = "_OmniRadialVfxPatched";
         public const string InjectInclude =
             "#include \"Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl\"";
@@ -15,6 +15,7 @@ namespace Omni.Converter
 
         private const string LegacySchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 1";
         private const string Schema5Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 5";
+        private const string Schema6Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 6";
         /// <summary>VFX パッケージの共通 include（TransformPositionVFXToWorld などを定義する）。注入はこの後ろにだけ入れます。</summary>
         private const string PackageVfxCommonInclude = "com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl\"";
         private const string Schema4Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 4";
@@ -80,12 +81,20 @@ namespace Omni.Converter
             string newline = patched.IndexOf("\r\n", StringComparison.Ordinal) >= 0 ? "\r\n" : "\n";
             patched = patched.Replace(
                 "GetCameraRelativePositionWS(attributes.position)",
-                "OmniVfxWorldToCameraRelative(attributes.position)");
+                "OmniVfxSortPositionRWS(attributes.position)");
 
             if (renderShader && !TryAddProperties(patched, newline, out patched))
             {
                 return new PatchResult(source, false, false, true,
                     "Shader Properties block could not be created.");
+            }
+
+            // 照明の約束（Fail Closed）: URP の VFX Lit を使うパスは、照明に物理 world 位置を渡す注入
+            // （RadialVfxInject.hlsl の OMNI_RADIAL_VFX_PHYSICAL_LIGHTING）を含まなければなりません。含まないパスがあれば、
+            // 写像後の位置で照明する恐れがあるので、パッチを当てずに理由付きで対応外にします。
+            if (!TryFindLitPassWithoutInjection(patched, out string litPassError))
+            {
+                return new PatchResult(source, false, false, renderShader, litPassError);
             }
 
             return new PatchResult(patched, true, true, renderShader, null);
@@ -114,7 +123,9 @@ namespace Omni.Converter
 
         private static string RemovePreviousInjection(string source)
         {
-            return source.Replace(Schema5Marker + "\r\n", string.Empty)
+            return source.Replace(Schema6Marker + "\r\n", string.Empty)
+                .Replace(Schema6Marker + "\n", string.Empty)
+                .Replace(Schema5Marker + "\r\n", string.Empty)
                 .Replace(Schema5Marker + "\n", string.Empty)
                 .Replace(LegacySchemaMarker + "\r\n", string.Empty)
                 .Replace(LegacySchemaMarker + "\n", string.Empty)
@@ -170,6 +181,55 @@ namespace Omni.Converter
                 patched = patched.Insert(includeEnds[i], injection);
             }
             return true;
+        }
+
+        /// <summary>URP の VFX Lit を使うことを示す文字列（生成されたソースの include と関数）。</summary>
+        internal static readonly string[] LitPassMarkers =
+        {
+            "VFXLitPixelOutput.hlsl",
+            "VFXLit.hlsl",
+            "VFXGetInputData(",
+        };
+
+        /// <summary>HLSL のプログラムの区切りごとに、Lit を使うのに注入が無いものを探します（見つからなければ true）。</summary>
+        internal static bool TryFindLitPassWithoutInjection(string source, out string error)
+        {
+            error = null;
+            int search = 0;
+            int passIndex = 0;
+            while (true)
+            {
+                int begin = source.IndexOf("HLSLPROGRAM", search, StringComparison.Ordinal);
+                if (begin < 0) break;
+                int end = source.IndexOf("ENDHLSL", begin, StringComparison.Ordinal);
+                if (end < 0) end = source.Length;
+                string block = source.Substring(begin, end - begin);
+                bool lit = false;
+                foreach (string marker in LitPassMarkers)
+                {
+                    if (block.IndexOf(marker, StringComparison.Ordinal) >= 0) { lit = true; break; }
+                }
+                // 注入が HLSLINCLUDE（全パス共通）にある形も認めます。
+                if (lit && block.IndexOf(InjectInclude, StringComparison.Ordinal) < 0 &&
+                    !HasSharedInjection(source, begin))
+                {
+                    error = "VFX Lit pass " + passIndex + " has no Radial physical-lighting injection " +
+                        "(RadialVfxInject.hlsl / OMNI_RADIAL_VFX_PHYSICAL_LIGHTING); it would light from the mapped raster position.";
+                    return false;
+                }
+                passIndex++;
+                search = end;
+            }
+            return true;
+        }
+
+        private static bool HasSharedInjection(string source, int passBegin)
+        {
+            int include = source.LastIndexOf("HLSLINCLUDE", passBegin, StringComparison.Ordinal);
+            if (include < 0) return false;
+            int end = source.IndexOf("ENDHLSL", include, StringComparison.Ordinal);
+            return end > include && end < passBegin &&
+                source.IndexOf(InjectInclude, include, end - include, StringComparison.Ordinal) >= 0;
         }
 
         private static bool TryAddProperties(string source, string newline, out string patched)

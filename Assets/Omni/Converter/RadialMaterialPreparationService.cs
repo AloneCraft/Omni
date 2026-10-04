@@ -139,8 +139,8 @@ namespace Omni.Converter
         }
 
         /// <summary>
-        /// 標準URPは同梱カタログ、ユーザーShaderは明示的な生成器から置換先を解決します。
-        /// 標準URPの欠落を利用者環境の一括生成で補わない境界です。
+        /// 標準URPの手書きShaderは同梱カタログ、Shader Graph（URP同梱を含む）とユーザーShaderは明示的な生成器から置換先を解決します。
+        /// 標準URPの手書きShaderの欠落を利用者環境の一括生成で補わない境界です。
         /// </summary>
         public static bool TryResolveRadialShader(
             Shader source,bool allowUserGeneration,out Shader radialShader,
@@ -188,9 +188,13 @@ namespace Omni.Converter
             }
 
             string shaderPath=AssetDatabase.GetAssetPath(conversionSource);
+            // URP 同梱の手書き Shader はカタログ（手で fork を検証した版）だけを正本にします。
+            // Shader Graph は出どころ（プロジェクト・URP・ほかのパッケージ）によらず、一般の注入器で
+            // 利用者の環境に生成します（AutodeskInteractive、SpeedTree8_PBRLit、SpeedTree9_URP など）。
             if(shaderPath.StartsWith(
                     "Packages/com.unity.render-pipelines.universal/",
-                    StringComparison.OrdinalIgnoreCase))
+                    StringComparison.OrdinalIgnoreCase)&&
+                !shaderPath.EndsWith(".shadergraph",StringComparison.OrdinalIgnoreCase))
             {
                 reason="The installed URP Shader is not present in the shipped Omni catalog: "+
                     shaderPath;

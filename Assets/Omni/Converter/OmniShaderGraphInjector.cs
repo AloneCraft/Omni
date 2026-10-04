@@ -135,6 +135,14 @@ namespace Omni.Converter
             string text;
             using (var reader = new StreamReader(new MemoryStream(sourceBytes, false), Encoding.UTF8, true))
                 text = reader.ReadToEnd();
+            // Shader Graph 10 より前の形式（Master Node）は、Shader Graph の取り込みと同じ方法で今の形式へ上げてから注入します。
+            if (OmniShaderGraphLegacyUpgrader.IsLegacyFormat(text))
+            {
+                if (!OmniShaderGraphLegacyUpgrader.TryUpgrade(text, string.Empty, out string upgraded, out string upgradeReason))
+                    throw new InvalidDataException($"{upgradeReason}: {destinationGraphPath}");
+                text = upgraded;
+                sourceBytes = new UTF8Encoding(false).GetBytes(upgraded);
+            }
             // Fullscreen Graph は画面全体の三角形を描くため、Logical object の頂点を
             // 対数圧縮してはいけません。頂点は触らず、深度バッファ（Radialの写像後の深度）から
             // 物理の深度・world位置を復元する契約（RadialWarpNode.hlslのSceneDepth置換）だけを有効にします。
@@ -154,6 +162,12 @@ namespace Omni.Converter
             {
                 return InjectRadialDecalProjector(destinationGraphPath, text, sourceBytes);
             }
+
+            // 一般の Graph は Vertex の Position へ注入します。物理照明の約束（OMNI_RADIAL_SHADERGRAPH_PATH）を確かめた
+            // URP の Lit／Unlit の SubTarget だけを通し、それ以外（Canvas・UI、2D の Sprite、Six-way、Terrain Lit、URP 以外の Target）は
+            // 理由付きで止めます（Fail Closed。もっともらしいが根拠のない描画を出さない）。
+            if (!TryValidateGeneralSubTargets(text, out string subTargetReason))
+                throw new InvalidDataException($"{subTargetReason}: {destinationGraphPath}");
 
             List<JsonObject> objects = ParseObjects(text);
             if (objects.Count == 0)
@@ -663,6 +677,46 @@ namespace Omni.Converter
                 "\"m_Path\": \"" + category + "\"" +
                 rootJson.Substring(match.Index + match.Length);
             return BuildGraphBytes(rootJson, objects, null);
+        }
+
+        /// <summary>一般の注入（Vertex の Position）で物理照明の約束を確かめた URP の SubTarget。</summary>
+        internal static readonly string[] SupportedGeneralSubTargets =
+        {
+            "UnityEditor.Rendering.Universal.ShaderGraph.UniversalLitSubTarget",
+            "UnityEditor.Rendering.Universal.ShaderGraph.UniversalUnlitSubTarget",
+        };
+
+        /// <summary>
+        /// Graph の URP の SubTarget が、一般の注入で扱えるものだけかを確かめます。URP の SubTarget が1つも無い Graph
+        /// （Built-in や VFX の Target だけの Graph）も扱えません。
+        /// </summary>
+        internal static bool TryValidateGeneralSubTargets(string text, out string reason)
+        {
+            var found = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (Match match in Regex.Matches(text ?? string.Empty,
+                         "\"m_Type\"\\s*:\\s*\"(UnityEditor\\.Rendering\\.Universal\\.ShaderGraph\\.Universal[A-Za-z]*SubTarget)\""))
+            {
+                found.Add(match.Groups[1].Value);
+            }
+            if (found.Count == 0)
+            {
+                reason = "ShaderGraph has no URP SubTarget that Omni can make Radial";
+                return false;
+            }
+            var unsupported = new List<string>();
+            foreach (string subTarget in found)
+            {
+                if (Array.IndexOf(SupportedGeneralSubTargets, subTarget) < 0)
+                    unsupported.Add(subTarget.Substring(subTarget.LastIndexOf('.') + 1));
+            }
+            if (unsupported.Count > 0)
+            {
+                reason = "ShaderGraph uses a URP SubTarget whose Radial lighting contract is not verified (" +
+                    string.Join(", ", unsupported) + ")";
+                return false;
+            }
+            reason = string.Empty;
+            return true;
         }
 
         internal static bool TryValidateDecalProjectorGraph(string text, out string reason)

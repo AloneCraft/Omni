@@ -52,7 +52,11 @@ VFX-006（Soft particle/depth fade）は `VFX_SoftParticle` を撮り、色の�
 
 Case の件数が 1 のときは、大きさ 0.05D の粒子が1個だけ写ります（撮影では数画素）。VFX の Case は「前景 1 画素以上」で判定しているので、見た目の妥当性はまだ採点していません。
 
-VFX の Radial のパッチ（patch schema 6）は、取り込みのたびに `RadialVfxImportHook` が当てます（`RadialGenerator.md` の VFX Graph の節）。生成物のファイルと manifest はありません。VFX の前フレーム位置は VFX template が展開した `previousElementToVFX` と previous object matrix を使い、前 Camera の Radial curve / eye / origin / view / VP で再投影します。Renderer と Camera の組ごとに現在／前の precise Logical anchor と basis を保持し、初回または履歴無効時だけ現在値を前値として扱います。
+VFX の Case の Renderer A/B（Forward ↔ Forward+）は、両方が同じ誤った位置で照明しても一致します。照明が物理位置で計算されているか（Lit の出力）は、出力ごとの Module Scene（`Functions/Vfx/Modules`、`VfxModuleVerification`）で確かめます。
+- 近い群（写像が恒等）: 標準と Radial の画像を比べる。
+- 遠い群: 同じ場所に置いた URP Lit／Unlit の参照メッシュと、形と明るさを比べる。
+
+VFX の Radial のパッチ（patch schema 7）は、取り込みのたびに `RadialVfxImportHook` が当てます（`RadialGenerator.md` の VFX Graph の節）。生成物のファイルと manifest はありません。VFX の前フレーム位置は VFX template が展開した `previousElementToVFX` と previous object matrix を使い、前 Camera の Radial curve / eye / origin / view / VP で再投影します。Renderer と Camera の組ごとに現在／前の precise Logical anchor と basis を保持し、初回または履歴無効時だけ現在値を前値として扱います。
 
 統合 Fixture の VFX 6資産は、描画に使われる全てのシェーダーがパッチ済みであることを `VfxFixtures_RenderWithRadialPatchedShaders` で確かめます（パッチの無い VFX のシェーダーは Properties を公開しないので、目印 `_OmniRadialVfxPatched` の有無で判別できる）。
 

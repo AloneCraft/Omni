@@ -44,6 +44,15 @@ Radial Generatorは、Unity Shader、ShaderGraph、MaterialをOmni Radial描画�
 
 ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接続できないGraph、fullscreen用途、対応外pass、必要なPropertyやincludeを安全に解決できないassetは、黙って通常の成功結果へ混ぜません。
 
+- Shader Graph は出どころ（プロジェクト・URP・ほかのパッケージ）によらず、一般の注入器（`OmniShaderGraphInjector`）で利用者の環境に生成します（`Assets/Radial/User/...`、追跡しない）。
+  - 例: URP 同梱の AutodeskInteractive・SpeedTree8_PBRLit・SpeedTree9_URP。
+  - URP 同梱の手書き `.shader` だけは、カタログ（手で fork を検証した版）を正本にします（`RadialMaterialPreparationService`）。
+- 一般の注入（Vertex の Position）は、物理照明の約束を確かめた URP の Lit／Unlit の SubTarget だけを通します。それ以外は理由付きで止めます（`OmniShaderGraphInjector.TryValidateGeneralSubTargets`）。
+  - 止めるもの: Canvas・UI、2D の Sprite、Six-way、Terrain Lit、URP 以外の Target だけの Graph。
+  - 専用の経路: Fullscreen と Decal。
+- Shader Graph 10 より前の形式（Master Node の形式）の Graph は、Shader Graph の取り込みと同じ方法で今の形式へ上げてから注入します（`OmniShaderGraphLegacyUpgrader`）。
+- URP 同梱の全シェーダーが「カタログ・一般の Graph・Fullscreen・対象外（2D）・変換しない・Runtime 未対応（Terrain の detail・草）」のどれかに分類されていることは、`UrpShaderCoverageTests` が確かめます。URP を更新してシェーダーが増えたら、ここで失敗します。
+
 変換できないShader（固定機能、Built-in専用など）は、利用者が登録表 `OmniRadialShaderSubstitutes`（Create > Omni > Radial Shader Substitutes）で代わりのURP Shaderを指定できます。Materialを切り替えるときだけ代わりのShaderからRadial版を生成し、元のShaderとそのファイルは変えません（標準へ戻すと元のShaderへ戻る）。代わりのShaderは元の全Propertyを同じ名前・同じ型で宣言し、`Hidden/` 以外の名前で、通常の検証を通らなければなりません。表どうしが食い違う、Propertyが足りないなどの場合は理由を出して変換しません（`OmniRadialShaderSubstitutes.TryGetSubstitute`、`RadialMaterialPreparationService`）。
 
 1つの三角形が線形域（`linearRadius`）より大きく、対数の範囲まで伸びる面（例: Unity標準のPlaneを50倍した床、三角形1つが約50 m）は、頂点ごとの写像では被覆と深度が崩れ、近くの物体を覆うことがあります。こうした面は分割して作ります（`LogDepthGpuTests` の巨大床の診断、DEP-003/004）。
@@ -58,7 +67,7 @@ Color、Depth、Picking、境界の投影は同じ空間契約を満たします
 - URP 17.6のParticle Passが使う`GetParticleVertexPositionInputs`は、Radialの頂点フックより前に定義されるため変換されません。Forwardと同じく、深度・選択のPassでもフック済みの`GetVertexPositionInputs`へ置き換えます。
 - 製造済みの製品Shaderでこの契約が成り立つことは `LogDepthRegressionTests.ProductShaders_DepthPrepassesWriteFragmentDepthWhenForwardDoes` が検査します。Depth Primingを無効にしたときだけ正しく見えることを、対応済みの根拠にしません。
 
-現行の製品不変条件はURP Forward／Forward+です。Deferred／Deferred+は生成したGBuffer passの`LightMode`を非対応tagへ変更し、RadialCameraを含むSceneのPlayer buildではvalidatorが拒否します。標準meshのLit／ComplexLit／SimpleLit／BakedLit／Unlit、URP Particle、SpeedTree 7／7 Billboard／8、Terrain表面を専用sidecarで扱います。Spatial Mapping Occlusion／Wireframeはinline pass専用rewriteでRadial fragment depthを出力します。Terrainのtree/detail foliageは別描画経路であり、現時点ではRadial対応に含めません。Shader Graph、VFX Graph、Decalは既存の専用変換経路を使用します（VFX Graph は下の節）。2D Renderer用にはMaterial 5系統と内部Light／Shadow資産、URP 17.6限定接続アダプターを製造するものの、描画・Culling・Playerの専用受入が完了するまではBuild validatorがFail Closedとし、Forward／Forward+と同じ対応済み状態にはしません。
+現行の製品不変条件はURP Forward／Forward+です。Deferred／Deferred+は生成したGBuffer passの`LightMode`を非対応tagへ変更し、RadialCameraを含むSceneのPlayer buildではvalidatorが拒否します。標準meshのLit／ComplexLit／SimpleLit／BakedLit／Unlit、URP Particle、SpeedTree 7／7 Billboard／8、Terrain表面を専用sidecarで扱います。Spatial Mapping Occlusion／Wireframeはinline pass専用rewriteでRadial fragment depthを出力します。Terrainのtree/detail foliageは別描画経路であり、現時点ではRadial対応に含めません。Shader Graph、VFX Graph、Decalは既存の専用変換経路を使用します（VFX Graph は下の節）。URP の 2D のシェーダー（Sprite・Mesh2D・Sprite Mask、VFX の Sprite 用の Graph）は Radial へ変換しません（2026-09-30 のユーザー判断 RENDER-2D-001、`OmniRadialExemptShaders`）。
 
 ShadowCasterとMetaは描画カメラ基準のRadial投影を行わず、physical空間を維持します。標準meshのMotionVectorsは現在／前フレームのcamera packetとUnityの前フレームobject matrixから別々にRadial位置を復元します。画面全体のCamera MotionVectorsは、公開`UniversalRendererResources.cameraMotionVector`を通常Camera互換のOmni-aware Shaderへ差し替え、Radial depthを現在の論理相対位置へ逆写像してから前フレームのcurve／eye／centerで再投影します。初回または履歴欠落時はゼロ速度へfail closedします。URP 17.5標準Particle ShaderにはMotionVectors passが存在しないため、変換器が架空のpassを追加しません。VFX Graph／Shader Graphのmotion経路は各専用変換契約で扱います。XR Camera MotionVectorsは別resource経路のため、現時点の対応範囲に含めません。
 
@@ -86,10 +95,23 @@ URP更新時はアンカー不一致を部分変換せず失敗させます。Un
 
 ## VFX Graph
 
-- VFX の表示用シェーダーへの Radial のパッチ（`RadialVfxShaderPatcher`、schema 6）は、取り込みのたびに `RadialVfxImportHook` が当てます。対象はプロジェクトの全ての VFX です。注入のコードは Radial カメラのとき（`_OmniRadialCamera_State.x`）だけ効き、標準のカメラの描画は変わりません。
+- VFX の表示用シェーダーへの Radial のパッチ（`RadialVfxShaderPatcher`、schema 7）は、取り込みのたびに `RadialVfxImportHook` が当てます。対象はプロジェクトの全ての VFX です。注入のコードは Radial カメラのとき（`_OmniRadialCamera_State.x`）だけ効き、標準のカメラの描画は変わりません。
 - VFX Graph 17.6 は、ネイティブの取り込みから `VisualEffectResource.onCompileResource`（グラフを編集中は `onEarlyGetAuthoringCompileData`）を呼び、パッケージがグラフから生成したソースで、desc を返す前にシェーダーのオブジェクトを作ります。フックは、この2つの internal なコールバックを包みます。返った desc の各タスクの材質のシェーダーを、パッチ済みのソースで `ShaderUtil.UpdateShaderAsset` により作り直します（同じオブジェクトが取り込みの結果に入る）。ソースの文字列だけを書き換えても描画には反映されません。
 - 以前の「外部化した `.vfxshader` と manifest」の方式は、17.6 ではパッチ済みのシェーダーが使われず、manifest だけで Ready と報告していました（2026-10-04 に確認し、削除）。
 - 表示用の compute（並べ替えなど）は、公開の作り直しの API が無いので対象外です。位置の写像は描画シェーダー側にあります。
+- 空間の約束（メッシュの Radial Lit と同じ。`RadialVfxInject.hlsl`）:
+  - ラスタ（clip・view・前フレームの clip）は、写像後のカメラ相対の位置で描きます。
+  - `TransformPositionVFXToWorld` は、照明用の物理 world 位置（URP が期待する絶対 world）を返します。VFX はこの値を `VFX_VARYING_POSWS` に入れ、URP の `VFXLit.hlsl` が照明・影座標・追加ライト・APV・反射に使います。視線は URP の本来の計算です。
+    - 原点から遠い VFX は、表から求めた物理の「対象 − 視点」に native カメラの位置を足します。
+    - 以前（schema 6 まで）は、写像後のカメラ相対の位置を返していました。Lit の出力（URP Lit Quad・Mesh・Quad Strip）が、写像のずれと `_WorldSpaceCameraPos` 分の原点のずれを含む位置で照明されていました（2026-10-04 に修正）。
+  - world 位置を受け取る `VFXTransformPositionWorldToClip` / `VFXTransformPositionWorldToCameraRelative` は、物理 world 位置を写像してラスタへ移します。
+    - 対象: 立方体の出力の clip、球の深度、出力更新の compute。
+    - 以前は、写像後の位置へもう一度写像がかかっていました。
+  - World 空間の距離ソートは、写像後の「対象 − 視点」の距離で並べます（`OmniVfxSortPositionRWS`）。
+  - Fail Closed: URP の VFX Lit を使うパスに注入（目印 `OMNI_RADIAL_VFX_PHYSICAL_LIGHTING`）が無ければ、パッチを当てずに対応外として理由を出します。状態は Stale／Faulted になり、Player build の validator が止めます。
+  - 確認の Scene: `Assets/Omni/Verification/Functions/Vfx/Modules/`（出力ごとに1つ）。採点は `VfxModuleVerification` です。
+    - 近い群（写像が恒等）で、標準と Radial が一致すること。
+    - 遠い群で、同じ場所の参照メッシュと形・明るさが一致すること。
 - 注入は、VFX パッケージの `VFXCommon.hlsl` の後ろにだけ入れます。URP の `VFXCommon.hlsl` はそれより先に include されるので、その後ろに入れると、まだ定義されていない `TransformPositionVFXToWorld` を参照してコンパイルできません。
 - 依存: 全ての VFX の取り込みは custom dependency `Omni/RadialVfxPatch` に依存します。hash は patcher の版と、`Assets/Omni/Runtime/Sharders` の HLSL の内容から作ります。注入シェーダーを変えると、`RadialVfxAssetPostprocessor` が hash を更新して取り込み直させます。hash が変わったとき（初回を含む）には1回だけ、フックより前に取り込まれたパッチの無い VFX を探して取り込み直します（確認済みの hash は `Library/OmniRadialVfxPatch.hash`）。
 - 状態（`RadialVfxBackend`）: フックが入っていること、および各 VFX 資産の描画シェーダーが目印 `_OmniRadialVfxPatched` を公開していることで判定します。パッチの無い VFX のシェーダーは Properties を公開しないので、判別できます。internal のコールバックが見つからない版では、Faulted（Fail Closed）です。

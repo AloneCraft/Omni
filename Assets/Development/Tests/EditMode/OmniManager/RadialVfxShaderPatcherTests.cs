@@ -25,7 +25,7 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains(RadialVfxShaderPatcher.InjectInclude, result.Text);
             StringAssert.Contains(RadialVfxShaderPatcher.SentinelProperty, result.Text);
             StringAssert.Contains("_RadialGlobal_PreviousRadialTransformRelative", result.Text);
-            StringAssert.Contains("OmniVfxWorldToCameraRelative(attributes.position)", result.Text);
+            StringAssert.Contains("OmniVfxSortPositionRWS(attributes.position)", result.Text);
         }
 
         /// <summary>
@@ -50,6 +50,35 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(inject, Is.GreaterThan(package), "最初の注入はパッケージの VFXCommon の後ろ");
             Assert.That(text.Substring(urp, package - urp), Does.Not.Contain(RadialVfxShaderPatcher.InjectInclude), "URP の VFXCommon の後ろには入れない");
             Assert.That(System.Text.RegularExpressions.Regex.Matches(text, System.Text.RegularExpressions.Regex.Escape(RadialVfxShaderPatcher.InjectInclude)).Count, Is.EqualTo(2), "パスごとに1回");
+        }
+
+        /// <summary>URP の VFX Lit を使うパスには、照明に物理位置を渡す注入が入ります。</summary>
+        [Test]
+        public void Patch_LitPass_ReceivesPhysicalLightingInjection()
+        {
+            const string source =
+                "Shader \"Hidden/VFX/Lit\"\n{\nSubShader\n{\nPass\n{\nHLSLPROGRAM\n" +
+                "#include \"Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl\"\n" +
+                "#include \"Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXLitPixelOutput.hlsl\"\n" +
+                "ENDHLSL\n}\n}\n}\n";
+            RadialVfxShaderPatcher.PatchResult result = RadialVfxShaderPatcher.Patch(source);
+            Assert.IsTrue(result.Supported, result.Error);
+            Assert.IsTrue(RadialVfxShaderPatcher.TryFindLitPassWithoutInjection(result.Text, out string error), error);
+        }
+
+        /// <summary>Lit を使うのに注入できないパス（VFXCommon の include が無い）があれば、パッチを当てずに対応外にします（Fail Closed）。</summary>
+        [Test]
+        public void Patch_LitPassWithoutInjection_IsUnsupported()
+        {
+            const string source =
+                "Shader \"Hidden/VFX/Lit\"\n{\nSubShader\n{\nPass\n{\nHLSLPROGRAM\n" +
+                "#include \"Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl\"\nfloat4 a;\nENDHLSL\n}\n" +
+                "Pass\n{\nHLSLPROGRAM\n" +
+                "#include \"Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXLitPixelOutput.hlsl\"\n" +
+                "ENDHLSL\n}\n}\n}\n";
+            RadialVfxShaderPatcher.PatchResult result = RadialVfxShaderPatcher.Patch(source);
+            Assert.IsFalse(result.Supported);
+            StringAssert.Contains("physical-lighting", result.Error);
         }
 
         [Test]

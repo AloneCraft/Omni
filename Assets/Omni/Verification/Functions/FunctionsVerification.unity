@@ -177,6 +177,16 @@ MonoBehaviour:
     m_ScenePath: Assets/Omni/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity
   - m_Group: Shaders
     m_ScenePath: Assets/Omni/Verification/Functions/Shaders/EarthToMoonStandardComparison.unity
+  - m_Group: Shaders/Graphs
+    m_ScenePath: Assets/Omni/Verification/Functions/Shaders/Graphs/AutodeskInteractive.unity
+  - m_Group: Shaders/Graphs
+    m_ScenePath: Assets/Omni/Verification/Functions/Shaders/Graphs/AutodeskInteractiveMasked.unity
+  - m_Group: Shaders/Graphs
+    m_ScenePath: Assets/Omni/Verification/Functions/Shaders/Graphs/AutodeskInteractiveTransparent.unity
+  - m_Group: Shaders/Graphs
+    m_ScenePath: Assets/Omni/Verification/Functions/Shaders/Graphs/SpeedTree8_PBRLit.unity
+  - m_Group: Shaders/Graphs
+    m_ScenePath: Assets/Omni/Verification/Functions/Shaders/Graphs/SpeedTree9_URP.unity
   - m_Group: Shaders/Modules
     m_ScenePath: Assets/Omni/Verification/Functions/Shaders/Modules/01_BakedLit.unity
   - m_Group: Shaders/Modules
@@ -215,6 +225,40 @@ MonoBehaviour:
     m_ScenePath: Assets/Omni/Verification/Functions/Shaders/Modules/90_UnsupportedShaderConversion.unity
   - m_Group: Vfx
     m_ScenePath: Assets/Omni/Verification/Functions/Vfx/FarLogicalAccretionDisk.unity
+  - m_Group: Vfx/Modules
+    m_ScenePath: Assets/Omni/Verification/Functions/Vfx/Modules/01_UnlitQuad.unity
+  - m_Group: Vfx/Modules
+    m_ScenePath: Assets/Omni/Verification/Functions/Vfx/Modules/02_UnlitTriangle.unity
+  - m_Group: Vfx/Modules
+    m_ScenePath: Assets/Omni/Verification/Functions/Vfx/Modules/03_UnlitOctagon.unity
+  - m_Group: Vfx/Modules
+    m_ScenePath: Assets/Omni/Verification/Functions/Vfx/Modules/04_UnlitMesh.unity
+  - m_Group: Vfx/Modules
+    m_ScenePath: Assets/Omni/Verification/Functions/Vfx/Modules/05_UnlitCube.unity
+  - m_Group: Vfx/Modules
+    m_ScenePath: Assets/Omni/Verification/Functions/Vfx/Modules/06_UnlitQuadStrip.unity
+  - m_Group: Vfx/Modules
+    m_ScenePath: Assets/Omni/Verification/Functions/Vfx/Modules/07_UnlitLine.unity
+  - m_Group: Vfx/Modules
+    m_ScenePath: Assets/Omni/Verification/Functions/Vfx/Modules/08_UnlitLineStrip.unity
+  - m_Group: Vfx/Modules
+    m_ScenePath: Assets/Omni/Verification/Functions/Vfx/Modules/09_UnlitPoint.unity
+  - m_Group: Vfx/Modules
+    m_ScenePath: Assets/Omni/Verification/Functions/Vfx/Modules/10_SoftParticle.unity
+  - m_Group: Vfx/Modules
+    m_ScenePath: Assets/Omni/Verification/Functions/Vfx/Modules/11_ShaderGraphQuad.unity
+  - m_Group: Vfx/Modules
+    m_ScenePath: Assets/Omni/Verification/Functions/Vfx/Modules/12_ShaderGraphStrip.unity
+  - m_Group: Vfx/Modules
+    m_ScenePath: Assets/Omni/Verification/Functions/Vfx/Modules/13_StaticMesh.unity
+  - m_Group: Vfx/Modules
+    m_ScenePath: Assets/Omni/Verification/Functions/Vfx/Modules/14_URPLitQuad.unity
+  - m_Group: Vfx/Modules
+    m_ScenePath: Assets/Omni/Verification/Functions/Vfx/Modules/15_URPLitMesh.unity
+  - m_Group: Vfx/Modules
+    m_ScenePath: Assets/Omni/Verification/Functions/Vfx/Modules/16_URPLitQuadStrip.unity
+  - m_Group: Vfx/Modules
+    m_ScenePath: Assets/Omni/Verification/Functions/Vfx/Modules/17_URPDecal.unity
   m_Theme: {fileID: -4733365628477956816, guid: 05f001042bb1368448ecacb6db50b14f, type: 3}
 --- !u!4 &1016829056
 Transform:

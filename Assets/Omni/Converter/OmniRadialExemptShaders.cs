@@ -18,6 +18,9 @@ namespace Omni.Converter{
             "Packages/com.unity.render-pipelines.universal/Shaders/2D/Mesh2D-Lit-Default.shader",
             "Packages/com.unity.render-pipelines.universal/Shaders/2D/Mesh2D-Unlit-Default.shader",
             "Packages/com.unity.render-pipelines.universal/Shaders/2D/Sprite-Mask.shader",
+            // VFX の 2D の Sprite 出力用の Graph（Shader Graph の一般化で、URP 同梱の Graph も一般の経路へ進むため明示します）。
+            "Packages/com.unity.render-pipelines.universal/Shaders/2D/VFXSpriteLit.shadergraph",
+            "Packages/com.unity.render-pipelines.universal/Shaders/2D/VFXSpriteUnlit.shadergraph",
         };
 
         /// <summary>変換対象にしない標準URP Shaderのアセットパスです。</summary>

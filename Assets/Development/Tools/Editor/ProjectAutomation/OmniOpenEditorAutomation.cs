@@ -1115,6 +1115,42 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            const string vfxModulePrefix = "run-vfx-module-verification:";
+            if (command.StartsWith(vfxModulePrefix, StringComparison.Ordinal))
+            {
+                string module = command.Substring(vfxModulePrefix.Length).Trim();
+                string summary = null;
+                StartEditorCoroutine(id, Omni.Verification.Editor.VfxModuleVerification.RunRoutine(module, text => summary = text),
+                    () => summary ?? "VFX module verification finished without a summary.");
+                return;
+            }
+
+            if (command == "run-vfx-module-verification")
+            {
+                string summary = null;
+                StartEditorCoroutine(id, Omni.Verification.Editor.VfxModuleVerification.RunRoutine(null, text => summary = text),
+                    () => summary ?? "VFX module verification finished without a summary.");
+                return;
+            }
+
+            if (command == "run-shader-graph-module-verification")
+            {
+                string summary = null;
+                StartEditorCoroutine(id, Omni.Verification.Editor.ShaderGraphModuleVerification.RunRoutine(text => summary = text),
+                    () => summary ?? "Shader Graph module verification finished without a summary.");
+                return;
+            }
+
+            if (command == "run-celestial-core-tests")
+            {
+                StartTests(
+                    id,
+                    "celestial-core-editmode",
+                    new[] { "Omni.Celestial.Core.Tests" },
+                    TestMode.EditMode);
+                return;
+            }
+
             const string filteredEditModePrefix = "run-editmode-tests:";
             if (command.StartsWith(filteredEditModePrefix, StringComparison.Ordinal))
             {
@@ -2182,6 +2218,13 @@ public static class OmniOpenEditorAutomation
                     Omni.Verification.Editor.AccretionDiskVfxAuthoring.Author(),
                 "build-far-logical-vfx-verification" =>
                     Omni.Verification.Editor.FarLogicalVfxVerificationSceneBuilder.Build(),
+                "author-vfx-module-fixtures" =>
+                    Omni.Verification.Editor.VfxModuleFixtureAuthoring.AuthorAll(),
+                "build-vfx-module-verification" =>
+                    Omni.Verification.Editor.VfxModuleVerificationSceneBuilder.Build(),
+                "build-shader-graph-module-verification" =>
+                    Omni.Verification.Editor.ShaderGraphModuleVerification.Build(),
+
                 "accretion-disk-state" => ReportAccretionDiskState(),
                 "verification-radial-on" => SetVerificationSceneRadial(true),
                 "verification-radial-off" => SetVerificationSceneRadial(false),

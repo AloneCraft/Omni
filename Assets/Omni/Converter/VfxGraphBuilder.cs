@@ -39,6 +39,17 @@ namespace Omni.Converter
             return output;
         }
 
+        /// <summary>VFX Graph package の既定の ShaderGraph で描く、Quad Strip の Composed 出力を作ります（粒子のデータは Strip にします）。</summary>
+        public object ComposedQuadStripOutput(Vector2 position)
+        {
+            object output = VfxGraphReflection.Create("VFXComposedParticleStripOutput");
+            Set(output, "m_Topology", VfxGraphReflection.Create("ParticleTopologyQuadStrip"));
+            Set(output, "shaderGraph", VfxGraphReflection.DefaultShaderGraph());
+            VfxGraphReflection.SetPosition(output, position);
+            VfxGraphReflection.AddChild(m_Graph, output);
+            return output;
+        }
+
         /// <summary>ブロックを作り、設定を入れてから Context へ足します。</summary>
         public object Block(object context, string typeName, params (string Name, object Value)[] settings)
         {

@@ -1,0 +1,23 @@
+{
+  "modules": [
+    {"name": "01_UnlitQuad", "context": "VFXPlanarPrimitiveOutput", "status": "ok", "reason": ""},
+    {"name": "02_UnlitTriangle", "context": "VFXPlanarPrimitiveOutput", "status": "ok", "reason": ""},
+    {"name": "03_UnlitOctagon", "context": "VFXPlanarPrimitiveOutput", "status": "ok", "reason": ""},
+    {"name": "04_UnlitMesh", "context": "VFXMeshOutput", "status": "ok", "reason": ""},
+    {"name": "05_UnlitCube", "context": "VFXBasicCubeOutput", "status": "ok", "reason": ""},
+    {"name": "06_UnlitQuadStrip", "context": "VFXQuadStripOutput", "status": "ok", "reason": ""},
+    {"name": "07_UnlitLine", "context": "VFXLineOutput", "status": "ok", "reason": ""},
+    {"name": "08_UnlitLineStrip", "context": "VFXLineStripOutput", "status": "ok", "reason": ""},
+    {"name": "09_UnlitPoint", "context": "VFXPointOutput", "status": "ok", "reason": ""},
+    {"name": "10_SoftParticle", "context": "VFXPlanarPrimitiveOutput", "status": "ok", "reason": ""},
+    {"name": "11_ShaderGraphQuad", "context": "VFXComposedParticleOutput", "status": "ok", "reason": ""},
+    {"name": "12_ShaderGraphStrip", "context": "VFXComposedParticleStripOutput", "status": "ok", "reason": ""},
+    {"name": "13_StaticMesh", "context": "VFXStaticMeshOutput", "status": "ok", "reason": ""},
+    {"name": "14_URPLitQuad", "context": "VFXURPLitPlanarPrimitiveOutput", "status": "ok", "reason": ""},
+    {"name": "15_URPLitMesh", "context": "VFXURPLitMeshOutput", "status": "ok", "reason": ""},
+    {"name": "16_URPLitQuadStrip", "context": "VFXURPLitQuadStripOutput", "status": "ok", "reason": ""},
+    {"name": "17_URPDecal", "context": "VFXDecalURPOutput", "status": "ok", "reason": ""},
+    {"name": "Six-way", "context": "", "status": "absent", "reason": "VFX Graph 17.6 / URP 17.6 に Six-way の出力の Context が無い。"},
+    {"name": "Sphere", "context": "", "status": "absent", "reason": "Sphere の出力はテンプレート（ParticleSpheres）だけで、Context の型が無い。"}
+  ]
+}

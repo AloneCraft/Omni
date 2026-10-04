@@ -285,6 +285,62 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - 精密な経路の VFX は、安全域内で原点から離れた Radial カメラからは、原点が錐台に入らないと描かれないことがある。
   - SV_Depth を書く手書きシェーダーの深度の一致の補助（`CosmicDepthInvariance.hlsl` など）が、デモごとに3つ複製されている。製品の include にする候補。
 
+### RENDER-VFX-004: VFX の Lit の出力が、写像後の位置で照明していた（解決、2026-10-04）
+
+- Fact（コード）:
+  - 注入（`RadialVfxInject.hlsl`、schema 6 まで）は、`TransformPositionVFXToWorld` を、写像後のカメラ相対の位置を返す関数に置き換えていた。
+  - VFX はこの値を `VFX_VARYING_POSWS` に入れ（`VFXParticleCommon.template:49`）、URP の `VFXLit.hlsl` が `inputData.positionWS`・影座標・追加ライト・APV・反射に使う。
+  - その結果、URP Lit Quad・Mesh・Quad Strip は、写像のずれと `_WorldSpaceCameraPos` 分の原点のずれを含む位置で照明していた。
+  - 既存の回帰（VFX-005 など）は Forward ↔ Forward+ の比較で、両方が同じ誤りを含むので検出できなかった。
+- 同じ原因で起きていたこと:
+  - 立方体の出力（world 位置 → `VFXTransformPositionWorldToClip`）と出力更新の compute に、写像が二重にかかっていた。
+  - World 空間の距離ソートは、写像後の位置からさらにカメラの位置を引いていた。
+- 修正（schema 7）: `TransformPositionVFXToWorld` は照明用の物理 world 位置、ラスタは写像後の位置にした（メッシュの Radial Lit と同じ約束）。Lit のパスに注入が無ければ対応外にする（Fail Closed）。仕様は `RadialGenerator.md` の VFX Graph の節。
+- 検証の道具: 出力ごとの Module Scene（`Functions/Vfx/Modules`、17 出力）と採点 `VfxModuleVerification`（自動化 `run-vfx-module-verification`）。
+  - 近い群（写像が恒等）: 標準 ↔ Radial を比べる。
+  - 遠い群: 参照メッシュ ↔ VFX を比べる。
+- Fact（GPU、Edit Mode の撮影、`Logs/OmniVfxModules/<RunId>/summary.md`）:
+  - 修正前（schema 6、20261004-162216）: 13/17 合格。URP Lit Quad・Mesh・Quad Strip が不合格だった。
+    - 近い群（標準 ↔ Radial）の明るさの比: 0.64・0.62・0.60
+    - 遠い群（Radial、参照 ↔ VFX）の明るさの比: 0.41・0.39
+  - 修正後（schema 7、20261004-162645）: 16/17 合格。Lit の3つも合格した。
+  - 不合格の Cube（`VFXBasicCubeOutput`、VFX Graph の実験的な出力）は、修正の前後どちらでも標準の撮影でも何も描かれない。照明とは別の既知の問題（原因未確定）として、Module の定義に `KnownIssue` で残した。
+  - EditMode テスト（`VfxModuleVerificationTests`）の最初の実行は 34/36 だった。
+    - Cube の他に 01_UnlitQuad が落ちた。テストの最初の1件だけ、標準の撮影で VFX が写らなかった（推測: 初めて描くシェーダーの非同期コンパイル）。
+- 撮影の注意（採点の作り）:
+  - Edit Mode では、撮影の前に Editor の更新を数回進める（`OmniVerificationEditorRoutine`）。
+  - Radial の切り替えと材質の差し替えの後に、`RadialGlobalRenderSystem.NotifyRendererCompatibilityChanged` と `MarkDirty` を呼ぶ。
+  - 参照メッシュは Scene BRG から外す（`RadialSceneBatchRendererExclusion`）。
+  - これをしないと古い分類のまま描かれ、Radial 版の材質が写らなかった。
+  - 写像は視線の向きを保つので、主カメラの画像では遠い群の大きさと位置は変わらない。差が出るのは深度と照明だけ。
+- 未解決（2026-10-04 17:20 以降）: 採点の途中でドメインの再読み込みが起きた EditMode テストの後から、共有 Editor の採点で VFX が全く写らなくなった（標準・Radial とも 0 画素）。
+  - 直らなかったこと: fixture の作り直し、Play の出入り、撮影の間の同期コンパイル、VFX の一時停止の解除。
+  - 正常なこと: VFX を描く既存のテスト（`RadialVfxAnchorTableTests`）は合格する。Scene と資産のファイルも正常。
+  - 原因は未確定。Editor を開き直してから採点をやり直し、再現するか確かめる。
+- 次: 霧（Lit の霧の係数は写像後の深度 `POSCS.z` から求まる）と補間の誤差を、Module で測る（今の Module は霧なし）。
+
+### RADIAL-SG-001: Shader Graph の Radial 化の一般化（解決、2026-10-04）
+
+- 変更前: URP 同梱のシェーダーはカタログ専用だったので、URP 同梱の Shader Graph 5件は、一般の注入器があるのに締め出されていた。Material の切替が必ず失敗していた。
+  - 対象: AutodeskInteractive の3種（FBX の取り込みで自動的に割り当てられる）、SpeedTree8_PBRLit、SpeedTree9_URP。
+- 変更（ユーザー判断: 一般化して全部の Graph を対象にする）:
+  - Shader Graph は、出どころによらず一般の注入器で、利用者の環境に生成する。改変版を配布しない。
+  - カタログは、手で fork を検証した手書きの `.shader` だけの正本にする。
+  - 注入器は、URP の Lit／Unlit の SubTarget だけを通す（それ以外は理由付きで止める）。
+  - Shader Graph 10 より前の形式（AutodeskInteractive）は、Shader Graph の取り込みと同じ方法で今の形式へ上げてから注入する。
+  - URP の VFX の 2D Sprite 用の Graph 2つは、対象外の一覧へ足した（RENDER-2D-001 の判断どおり）。
+  - URP 同梱の全シェーダーの分類を `UrpShaderCoverageTests` で固定した。
+- Fact（GPU）: 5件とも一般の経路で Radial 版を生成して切り替えられた。近い群の標準 ↔ Radial は5件とも合格した（20261004-162755、`ShaderGraphModuleVerificationTests` 5/5）。AutodeskInteractive の旧形式の上げも成功した（`UrpShaderCoverageTests` 13/13）。
+  - 単体 Scene: `Functions/Shaders/Graphs`
+  - 採点: `ShaderGraphModuleVerification`、自動化 `run-shader-graph-module-verification`
+- Fact（静的）: プロジェクトの全 Shader Graph（`Assets/Radial` を除く 109 個）の URP の SubTarget は、Decal 13・Fullscreen 9・Lit 23・Unlit 62 で、全て扱える。
+  - TMP の URP 用の2つは Lit と Unlit。
+  - 新しく止まるのは、URP の SubTarget を持たない HDRP 専用の TMP の Graph 2つだけ（URP では描けない）。
+- 残り: 既存のユーザー Graph の生成結果が変わらないことは、生成物の比較ではまだ確かめていない。
+- 範囲外（Runtime の写像の受け渡しが要る）:
+  - Terrain の detail・草（`TerrainDetailLit`・`WavingGrass`・`WavingGrassBillboard`）。Radial のカメラでは非表示にして警告する。
+  - world-space の LineRenderer・TrailRenderer・Particle。
+
 ### COSMIC-PRECISION-001: CosmicScale の冒頭（サッカーボールの段）で、月の面がちらつき、ボールの縁に月の点が出る（解決、2026-10-04）
 
 - Fact（2026-10-04、u = 0、カメラはボールから 0.28 m、月の面から約 0.17 m）:
