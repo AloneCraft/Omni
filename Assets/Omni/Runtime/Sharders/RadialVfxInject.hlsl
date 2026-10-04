@@ -34,18 +34,9 @@ bool OmniVfxUsesPresentationWarp()
     return _OmniRadialCamera_State.x > 0.5f;
 }
 
-float3 OmniVfxSharedWorldToCameraRelative(float3 positionWS)
+// (対象 − 写像の中心) を仮数・指数で受け取り、現在の camera packet で camera-relative の写像後の位置へ移します。
+float3 OmniVfxRelativeToCameraRelative(float3 relativeMantissa, float relativeExponent)
 {
-    float3 relativeMantissa;
-    float relativeExponent;
-    RadialAddExponentVectors(
-        _OmniRadialCamera_OriginRelative.xyz,
-        _OmniRadialCamera_OriginRelative.w,
-        positionWS,
-        0.0f,
-        relativeMantissa,
-        relativeExponent);
-
     // shared cameraの自己中心Orbit残差も、通常Meshと同じく写像前に適用します。
     bool presentationEye = _OmniRadialCamera_State.z > 0.5f;
     bool fixedComparisonEye = _OmniRadialCamera_State.z < -0.5f;
@@ -74,6 +65,83 @@ float3 OmniVfxSharedWorldToCameraRelative(float3 positionWS)
         _OmniRadialCamera_Curve.z,
         fixedComparisonEye ? 0.0f : _OmniRadialCamera_Curve.w);
     return objectSample.mappedRelative - eyeSample.mappedRelative;
+}
+
+float3 OmniVfxSharedWorldToCameraRelative(float3 positionWS)
+{
+    float3 relativeMantissa;
+    float relativeExponent;
+    RadialAddExponentVectors(
+        _OmniRadialCamera_OriginRelative.xyz,
+        _OmniRadialCamera_OriginRelative.w,
+        positionWS,
+        0.0f,
+        relativeMantissa,
+        relativeExponent);
+    return OmniVfxRelativeToCameraRelative(relativeMantissa, relativeExponent);
+}
+
+// 原点から遠い Logical の VFX（RadialVfxAnchorTable.cs）。代理の Transform の world 位置が表の番号の印
+// ((番号 + 1) × 間隔, OMNI_VFX_ANCHOR_TAG_Y, OMNI_VFX_ANCHOR_TAG_Z)（原点の近く）のとき、CPU がカメラごとに
+// Logical 精度で求めた (対象 − 写像の中心) と基底を表から引いて描きます。値は C# 側の定数と同じです。
+#define OMNI_VFX_ANCHOR_CAPACITY 32
+#define OMNI_VFX_ANCHOR_STRIDE 13
+#define OMNI_VFX_ANCHOR_TAG_SPACING (1.0f / 64.0f)
+#define OMNI_VFX_ANCHOR_TAG_Y (-3.0f / 256.0f)
+#define OMNI_VFX_ANCHOR_TAG_Z (7.0f / 1024.0f)
+#define OMNI_VFX_ANCHOR_TAG_TOLERANCE (0.002f)
+float4 _OmniVfxAnchors[OMNI_VFX_ANCHOR_CAPACITY * OMNI_VFX_ANCHOR_STRIDE];
+
+int OmniVfxAnchorSlot()
+{
+    float4x4 objectToWorld = VFXGetObjectToWorldMatrix();
+    float3 translation = float3(objectToWorld._m03, objectToWorld._m13, objectToWorld._m23);
+    if (abs(translation.y - OMNI_VFX_ANCHOR_TAG_Y) > OMNI_VFX_ANCHOR_TAG_TOLERANCE ||
+        abs(translation.z - OMNI_VFX_ANCHOR_TAG_Z) > OMNI_VFX_ANCHOR_TAG_TOLERANCE)
+        return -1;
+    float index = round(translation.x / OMNI_VFX_ANCHOR_TAG_SPACING) - 1.0f;
+    if (index < 0.0f || index >= OMNI_VFX_ANCHOR_CAPACITY ||
+        abs(translation.x - (index + 1.0f) * OMNI_VFX_ANCHOR_TAG_SPACING) > OMNI_VFX_ANCHOR_TAG_TOLERANCE)
+        return -1;
+    return (int)index;
+}
+
+float4 OmniVfxAnchorField(int slot, int field)
+{
+    return _OmniVfxAnchors[slot * OMNI_VFX_ANCHOR_STRIDE + field];
+}
+
+// 表が有効で、このパスが Radial の写像で描くとき。それ以外（Radial でないカメラ、影、表の無いカメラ）は描きません。
+bool OmniVfxAnchorDrawable(int slot)
+{
+    return OmniVfxUsesPresentationWarp() && OmniVfxAnchorField(slot, 1).y > 0.5f;
+}
+
+// 描かない頂点: カメラの真後ろの遠方（全ての頂点が近接面の手前で切られる）。
+float3 OmniVfxAnchorHiddenCameraRelative()
+{
+    return OmniRadialCameraViewRow2Value().xyz * 1.0e6f;
+}
+
+float4 OmniVfxAnchorHiddenClip()
+{
+    return float4(2.0f, 2.0f, 2.0f, 1.0f);
+}
+
+float3 OmniVfxAnchoredToCameraRelative(int slot, float3 positionOS)
+{
+    if (!OmniVfxAnchorDrawable(slot))
+        return OmniVfxAnchorHiddenCameraRelative();
+    float4 center = OmniVfxAnchorField(slot, 0);
+    float4 info = OmniVfxAnchorField(slot, 1);
+    float3 localMantissa = float3(
+        dot(OmniVfxAnchorField(slot, 2).xyz, positionOS),
+        dot(OmniVfxAnchorField(slot, 3).xyz, positionOS),
+        dot(OmniVfxAnchorField(slot, 4).xyz, positionOS));
+    float3 relativeMantissa;
+    float relativeExponent;
+    RadialAddExponentVectors(center.xyz, center.w, localMantissa, info.x, relativeMantissa, relativeExponent);
+    return OmniVfxRelativeToCameraRelative(relativeMantissa, relativeExponent);
 }
 
 float3 OmniVfxPreviousWorldToCameraRelative(float3 previousPositionWS)
@@ -162,6 +230,44 @@ float3 OmniVfxPreviousPreciseToCameraRelative(float3 previousPositionOS)
     return mapped - mappedEye;
 }
 
+// 前の camera packet と表の前の値で、印の付いた VFX の前フレームの camera-relative 位置を求めます。
+float3 OmniVfxAnchoredPreviousToCameraRelative(int slot, float3 previousPositionOS)
+{
+    float4 info = OmniVfxAnchorField(slot, 1);
+    float3 localMantissa = float3(
+        dot(OmniVfxAnchorField(slot, 9).xyz, previousPositionOS),
+        dot(OmniVfxAnchorField(slot, 10).xyz, previousPositionOS),
+        dot(OmniVfxAnchorField(slot, 11).xyz, previousPositionOS));
+    float3 relative;
+    float exponent;
+    RadialAddExponentVectors(
+        OmniVfxAnchorField(slot, 8).xyz, info.z,
+        localMantissa, info.w,
+        relative, exponent);
+    float4 previousState = OmniRadialCameraPreviousStateValue();
+    float4 previousCurve = OmniRadialCameraPreviousCurveValue();
+    float4 previousEye = OmniRadialCameraPreviousEyeRelativeValue();
+    bool presentationEye = previousState.z > 0.5f;
+    bool fixedComparisonEye = previousState.z < -0.5f;
+    if (presentationEye)
+    {
+        float3 shifted;
+        float shiftedExponent;
+        RadialAddExponentVectors(relative, exponent, -previousEye.xyz, previousEye.w, shifted, shiftedExponent);
+        return RadialMapRelativeExponent(
+            shifted, shiftedExponent, previousCurve.x, previousCurve.y, previousCurve.z, previousCurve.w);
+    }
+    float3 mapped = RadialMapRelativeExponent(
+        relative, exponent, previousCurve.x, previousCurve.y, previousCurve.z, previousCurve.w);
+    float3 mappedEye = RadialMapRelativeExponent(
+        previousEye.xyz, previousEye.w,
+        fixedComparisonEye ? 1.0f : previousCurve.x,
+        fixedComparisonEye ? OMNI_RADIAL_MODE_IDENTITY : previousCurve.y,
+        previousCurve.z,
+        fixedComparisonEye ? 0.0f : previousCurve.w);
+    return mapped - mappedEye;
+}
+
 float3 OmniVfxPreviousCameraRelativeToView(float3 cameraRelative)
 {
     return float3(
@@ -181,6 +287,12 @@ float3 OmniVfxPositionToObject(float3 positionVFX)
 
 float3 OmniVfxTransformPositionVFXToWorld(float3 positionVFX)
 {
+    int anchorSlot = OmniVfxAnchorSlot();
+    if (anchorSlot >= 0)
+    {
+        return OmniVfxAnchoredToCameraRelative(anchorSlot, OmniVfxPositionToObject(positionVFX));
+    }
+
     float3 nativeWorld = TransformPositionVFXToWorld(positionVFX);
     if (!OmniVfxUsesPresentationWarp())
     {
@@ -201,6 +313,14 @@ float3 OmniVfxWorldToCameraRelative(float3 positionWS)
 
 float4 OmniVfxTransformPositionVFXToClip(float3 positionVFX)
 {
+    int anchorSlot = OmniVfxAnchorSlot();
+    if (anchorSlot >= 0)
+    {
+        return OmniVfxAnchorDrawable(anchorSlot)
+            ? OmniRadialCameraRelativeToHClip(OmniVfxTransformPositionVFXToWorld(positionVFX))
+            : OmniVfxAnchorHiddenClip();
+    }
+
     return OmniVfxUsesPresentationWarp()
         ? OmniRadialCameraRelativeToHClip(OmniVfxTransformPositionVFXToWorld(positionVFX))
         : TransformPositionVFXToClip(positionVFX);
@@ -215,6 +335,11 @@ float4 OmniVfxTransformPositionWorldToClip(float3 positionWS)
 
 float3 OmniVfxTransformPositionVFXToView(float3 positionVFX)
 {
+    if (OmniVfxAnchorSlot() >= 0)
+    {
+        return OmniRadialCameraRelativeToView(OmniVfxTransformPositionVFXToWorld(positionVFX));
+    }
+
     return OmniVfxUsesPresentationWarp()
         ? OmniRadialCameraRelativeToView(OmniVfxTransformPositionVFXToWorld(positionVFX))
         : TransformPositionVFXToView(positionVFX);
@@ -224,7 +349,10 @@ float3 OmniVfxTransformPositionVFXToView(float3 positionVFX)
 // camera packet と VFX previous object matrix を組み合わせて各 frame を別々に投影します。
 float4 OmniVfxTransformPositionVFXToNonJitteredClip(float3 positionVFX)
 {
-    if (!OmniVfxUsesPresentationWarp())
+    int anchorSlot = OmniVfxAnchorSlot();
+    if (anchorSlot >= 0 && !OmniVfxAnchorDrawable(anchorSlot))
+        return OmniVfxAnchorHiddenClip();
+    if (anchorSlot < 0 && !OmniVfxUsesPresentationWarp())
         return TransformPositionVFXToNonJitteredClip(positionVFX);
 
     float3 current = OmniVfxTransformPositionVFXToWorld(positionVFX);
@@ -233,7 +361,10 @@ float4 OmniVfxTransformPositionVFXToNonJitteredClip(float3 positionVFX)
 
 float4 OmniVfxTransformPositionVFXToPreviousClip(float3 positionVFX)
 {
-    if (!OmniVfxUsesPresentationWarp())
+    int anchorSlot = OmniVfxAnchorSlot();
+    if (anchorSlot >= 0 && !OmniVfxAnchorDrawable(anchorSlot))
+        return OmniVfxAnchorHiddenClip();
+    if (anchorSlot < 0 && !OmniVfxUsesPresentationWarp())
         return TransformPositionVFXToPreviousClip(positionVFX);
 
     float4 current = OmniVfxTransformPositionVFXToNonJitteredClip(positionVFX);
@@ -244,7 +375,12 @@ float4 OmniVfxTransformPositionVFXToPreviousClip(float3 positionVFX)
     }
 
     float3 previousCameraRelative;
-    if (OmniRadialUsesPreciseLogicalTransform())
+    if (anchorSlot >= 0)
+    {
+        previousCameraRelative = OmniVfxAnchoredPreviousToCameraRelative(
+            anchorSlot, OmniVfxPositionToObject(positionVFX));
+    }
+    else if (OmniRadialUsesPreciseLogicalTransform())
     {
         previousCameraRelative = OmniVfxPreviousPreciseToCameraRelative(
             OmniVfxPositionToObject(positionVFX));
@@ -259,7 +395,7 @@ float4 OmniVfxTransformPositionVFXToPreviousClip(float3 positionVFX)
 
 float3 OmniVfxGetWorldSpaceNormalizeViewDir(float3 positionWS)
 {
-    if (!OmniVfxUsesPresentationWarp())
+    if (!OmniVfxUsesPresentationWarp() && OmniVfxAnchorSlot() < 0)
     {
         return GetWorldSpaceNormalizeViewDir(positionWS);
     }
@@ -268,6 +404,15 @@ float3 OmniVfxGetWorldSpaceNormalizeViewDir(float3 positionWS)
     return lengthSquared > 0.0f
         ? -positionWS * rsqrt(lengthSquared)
         : float3(0.0f, 0.0f, 1.0f);
+}
+
+// VFX の局所空間でのカメラの位置（カメラ正対の向き）。印の付いた VFX は、表の値（Logical の眼を基底の逆で写した位置）を使います。
+float3 OmniVfxGetViewVFXPosition()
+{
+    int anchorSlot = OmniVfxAnchorSlot();
+    if (anchorSlot >= 0 && OmniVfxAnchorDrawable(anchorSlot))
+        return OmniVfxAnchorField(anchorSlot, 12).xyz;
+    return GetViewVFXPosition();
 }
 
 // このincludeより後に展開されるVFX presentation templateだけを差し替えます。
@@ -279,5 +424,6 @@ float3 OmniVfxGetWorldSpaceNormalizeViewDir(float3 positionWS)
 #define VFXTransformPositionWorldToClip(positionWS) OmniVfxTransformPositionWorldToClip(positionWS)
 #define VFXTransformPositionWorldToCameraRelative(positionWS) OmniVfxWorldToCameraRelative(positionWS)
 #define GetWorldSpaceNormalizeViewDir(positionWS) OmniVfxGetWorldSpaceNormalizeViewDir(positionWS)
+#define GetViewVFXPosition() OmniVfxGetViewVFXPosition()
 
 #endif // OMNI_RADIAL_VFX_INJECT_INCLUDED

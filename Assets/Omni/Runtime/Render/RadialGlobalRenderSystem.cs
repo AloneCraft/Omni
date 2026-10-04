@@ -1342,6 +1342,7 @@ namespace Omni
         public static void ClearAll()
         {
             RadialVfxRendererRegistry.Clear();
+            RadialVfxAnchorTable.Clear();
             // 非保存Terrain patchを先に解除し、Native Terrain表示を必ず復元します。
             RadialTerrainPatchRegistry.ReleaseAll();
             s_TerrainPatchRenderers.Clear();
@@ -1628,6 +1629,7 @@ namespace Omni
         {
             using var refreshScope = OmniPerformanceMarkers.RadialTargetRefresh.Auto();
             RadialVfxRendererRegistry.Clear();
+            RadialVfxAnchorTable.BeginRefresh();
             RestoreCameraScopedBounds();
             // LogicalProxyのcamera追従Boundsは分類入力ではなく、前Cameraの一時出力です。
             // これを残したままIsFastUnityTransformCandidateを評価すると、opaque MeshRendererが
@@ -1765,6 +1767,8 @@ namespace Omni
                 ClassifyRadialTargetPath(r);
             }
 
+            // 今回の収集で精密な経路に残らなかった VFX の番号を外し、代理の値を通常へ戻します。
+            RadialVfxAnchorTable.EndRefresh();
             RadialIndexedRendererCulling.Rebuild(s_FastUnityTransformTargets);
             ReconcileFastUnityTransformTargets();
             ReconcileNativeFallbackTargets();
@@ -1956,6 +1960,13 @@ namespace Omni
 
             if (RadialVfxRendererRegistry.TryRegister(renderer))
             {
+                // 安全域外の Logical Transform を持つ VFX は、カメラごとの精密な位置の表（RadialVfxAnchorTable）で描きます。
+                // 代理の Transform の world 位置は表の番号の印なので、共有の経路（Unity の座標を絶対の Logical として読む）へ入れません。
+                if (RadialVfxAnchorTable.TryAssign(renderer))
+                {
+                    return;
+                }
+
                 // VFXはsimulationを変えず、最新native world BoundsをCamera別に写像します。
                 // precise local Boundsキャッシュへ入れると動的Boundsを取り逃すため、
                 // shared packetのtransient world Bounds経路へ固定します。
@@ -3748,6 +3759,20 @@ namespace Omni
                 WriteSharedCameraPacket(
                     context, useOrderedCommandBuffer, camera, in sharedPacket);
                 sharedPacketWriteCount = 1;
+
+                // 原点から遠い VFX（RadialVfxAnchorTable）の表を、このカメラの写像の中心で配ります。
+                // 下の早期 return より前に置き、写像の無いカメラでも前のカメラの表を残しません。
+                if (RadialVfxAnchorTable.AssignedCount > 0)
+                {
+                    bool hasAnchorCenter = TryResolveWarpCenter(
+                        camera, in source, in logicalContext, out Omni.Logical.Position3 anchorCenter);
+                    bool hasAnchorEye = TryResolveEyePosition(
+                        camera, in logicalContext, out Omni.Logical.Position3 anchorEye);
+                    RadialVfxAnchorTable.PublishForCamera(
+                        context, useOrderedCommandBuffer, camera,
+                        WarpEnabled && sharedPacket.Enabled && hasCameraRelativeFrame && hasAnchorCenter,
+                        in anchorCenter, hasAnchorEye, in anchorEye);
+                }
             }
 
             // Warpキルスイッチはglobal状態です。RefreshTargetsでtrue precise対象を一度だけ
@@ -5801,10 +5826,12 @@ namespace Omni
             bool usesCameraRelativeInstanceData =
                 (additionalRequirements &
                  SharedCameraPacketTargetRequirements.CameraRelativeInstanceData) != 0;
+            // 原点から遠い VFX（RadialVfxAnchorTable）も、このpacketの曲線と眼で写像します。
             bool enabled = !identity && hasCameraRelativeFrame &&
                 (s_FastUnityTransformTargets.Count > 0 ||
                   s_SharedUnityTransformBoundsTargets.Count > 0 ||
                   s_PreciseTargets.Count > 0 ||
+                  RadialVfxAnchorTable.AssignedCount > 0 ||
                   hasAdditionalTargets);
             if (enabled)
             {

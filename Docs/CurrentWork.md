@@ -271,11 +271,15 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 症状: CosmicScale の降着円盤の VFX が、Editor ではパッチの無いシェーダーで描かれていた。製品の状態は Ready と報告していた。
 - 原因: VFX Graph 17.6 では、外部化した `.vfxshader` を読み戻す仕組みが無い。パッケージは、取り込みのコールバックの中でグラフから生成したソースからシェーダーを作る。以前の方式（外部化の設定を切り替えて取り込み直す）は効かず、状態は manifest とハッシュだけで判定していた。
 - 修正: 取り込みのコールバックを包み、パッチ済みのソースで同じシェーダーを作り直す（`RadialVfxImportHook`）。状態は、実際のシェーダーの目印で判定する。注入は、パッケージの `VFXCommon.hlsl` の後ろにだけ入れる（URP の後ろでは未定義の関数を参照してコンパイルできなかった、patch schema 6）。外部化の生成物（66 ファイル）と manifest 2つは削除した。仕様は `RadialGenerator.md` の VFX Graph の節。
-- 影響: パッチが効くと、カメラ相対の代理の位置に置いた VFX（CosmicScale の降着円盤）は、共有の経路が Unity の座標を絶対の Logical として読むので、遠くへ写像されて見えなくなる。デモ側の例外の削除（精密な位置の経路）は別に行う。それまで CosmicScale は粒子の表示を止め、光線追跡の円盤だけで描く（`CosmicAccretionParticles.SuspendedUntilPreciseVfx`）。
+- 影響: パッチが効くと、カメラ相対の代理の位置に置いた VFX（CosmicScale の降着円盤）は、共有の経路が Unity の座標を絶対の Logical として読むので、遠くへ写像されて見えなくなった。
+- 続き（2026-10-04）: 原点から遠い VFX の精密な位置の経路を製品に足した（`RadialVfxAnchorTable`。仕様は `RadialGenerator.md` の VFX Graph の節）。CosmicScale の降着円盤の粒子はブラックホールの Logical Transform の子にして、この経路で描く（代理の位置・ZTest Always・ワイプのレイヤー除外を廃止）。
+  - Fact: VFXRenderer は `Renderer.bounds` / `localBounds` の上書きを受け付けない（読み戻すと VFX 自身の Bounds のまま）。そのため最初の設計（カメラごとに写像後の Bounds を書く）は使えず、印を原点の近くに置いて VFX 自身の Bounds で錐台に入れる形にした。
 - デモ側の肩代わりの整理: CosmicScale の俯瞰の目印（global の `_CosmicObserverPass`）を廃止し、製品のカメラの情報 `_OmniRadialCamera_State.z` で観察者の目を判定する（`CosmicIsObserverPass()`）。
 - 残り:
   - 表示用の compute（並べ替え）はパッチの対象外。
-  - Renderer の MaterialPropertyBlock は VFX に届かない（instancing の有無によらず確認）。原点から遠い VFX の精密な位置の経路は未実装。
+  - Renderer の MaterialPropertyBlock は VFX に届かない（instancing の有無によらず確認）。
+  - 共有の経路の VFX にカメラごとに書いている一時 Bounds（`RadialVfxRendererRegistry.TryBuildForCamera`）は、上の Fact により効いていない。共有の経路の VFX は、Unity の実座標の Bounds でカリングされる（線形域の外で写像後の位置が錐台に入っても、実座標が外なら消えうる）。未対応。
+  - 精密な経路の VFX は、安全域内で原点から離れた Radial カメラからは、原点が錐台に入らないと描かれないことがある。
   - SV_Depth を書く手書きシェーダーの深度の一致の補助（`CosmicDepthInvariance.hlsl` など）が、デモごとに3つ複製されている。製品の include にする候補。
 
 ### RENDER-DECAL-001: Radial化したDecal GraphのMesh用Passがコンパイルできない（解決）

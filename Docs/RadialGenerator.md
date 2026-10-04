@@ -93,7 +93,11 @@ URP更新時はアンカー不一致を部分変換せず失敗させます。Un
 - 注入は、VFX パッケージの `VFXCommon.hlsl` の後ろにだけ入れます。URP の `VFXCommon.hlsl` はそれより先に include されるので、その後ろに入れると、まだ定義されていない `TransformPositionVFXToWorld` を参照してコンパイルできません。
 - 依存: 全ての VFX の取り込みは custom dependency `Omni/RadialVfxPatch` に依存します。hash は patcher の版と、`Assets/Omni/Runtime/Sharders` の HLSL の内容から作ります。注入シェーダーを変えると、`RadialVfxAssetPostprocessor` が hash を更新して取り込み直させます。hash が変わったとき（初回を含む）には1回だけ、フックより前に取り込まれたパッチの無い VFX を探して取り込み直します（確認済みの hash は `Library/OmniRadialVfxPatch.hash`）。
 - 状態（`RadialVfxBackend`）: フックが入っていること、および各 VFX 資産の描画シェーダーが目印 `_OmniRadialVfxPatched` を公開していることで判定します。パッチの無い VFX のシェーダーは Properties を公開しないので、判別できます。internal のコールバックが見つからない版では、Faulted（Fail Closed）です。
-- 制約: Renderer の MaterialPropertyBlock は、VFX の出力シェーダーに届きません（instancing の有無によらず、2026-10-04 に確認）。メッシュのように Renderer ごと・Camera ごとの値を VFX へ渡す経路は、まだありません。
+- 制約: Renderer の MaterialPropertyBlock は、VFX の出力シェーダーに届きません（instancing の有無によらず、2026-10-04 に確認）。
+- 制約: VFXRenderer は `Renderer.bounds` / `localBounds` の上書きを受け付けません（書いても読み戻すと VFX 自身の Bounds のまま、2026-10-04 に確認）。カリングは常に VFX 自身の Bounds（Graph の Bounds を Unity Transform で写したもの）です。共有の経路がカメラごとに書く VFX の一時 Bounds（`RadialVfxRendererRegistry`）も効いていません。
+- 原点から遠い VFX（`RadialVfxAnchorTable`）: VFX と同じ GameObject の Logical Transform が安全域外のとき、表の番号（最大 32）を割り当て、代理の Unity Transform の world 位置を番号の印（原点から 0.5 m 以内、x = (番号 + 1)/64 m、y = −3/256 m、z = 7/1024 m）にします（回転は論理姿勢のまま、world 倍率 1）。カメラの描画の直前に、共有のカメラの情報と同じ順序付きのコマンドで global の配列 `_OmniVfxAnchors` を配ります（番号ごとに、(対象 − 写像の中心) の仮数と指数、基底、法線、前フレームの値、VFX の局所空間でのカメラの位置）。出力シェーダー（`RadialVfxInject.hlsl`）は、VFX の object-to-world 行列の平行移動から番号を読み、表の値と camera packet（曲線・眼）で、メッシュの精密な経路と同じ写像をします。カメラ正対の向き（`GetViewVFXPosition`）も表の値を使います。表が無効なカメラ（Radial でない、影、Decal の出力）では描きません（Fail Closed）。
+  - 印を原点の近くに置くのは、上のとおりカリングが VFX 自身の Bounds だからです。安全域外の Radial カメラの Unity 位置は原点なので、原点の周りの Bounds は錐台から外れません。安全域内で原点から離れた Radial カメラからは、原点が錐台に入らないと描かれないことがあります。
+  - 対応しないもの: VFX の GameObject 自身に Logical Transform が無い場合（親だけにある場合を含む）、33 個目以降、World 空間のシステムの重力など Unity の座標を使う計算、カメラの位置を向く向き（VFXCommon の中の関数が使うもの）。代理の Unity Transform を使うほかの部品（音源など）も位置が合いません。
 
 ## 検証
 

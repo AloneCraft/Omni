@@ -109,6 +109,12 @@ namespace Omni.Logical
         // Transformには精度を落とした実値が入っています。
         private bool m_TransformIsPlaceholder;
 
+        // 描画系が指定する代理の world 位置（原点から遠い VFX の精密な経路の表の番号。RadialVfxAnchorTable）。
+        // 安全域外（m_PoseNeutralizedForFiniteProxy）の間だけ、代理の位置と倍率をこの world 位置・world 倍率 1 にします。
+        // 回転は論理姿勢のままです（VFX のカメラ正対の計算が使うため）。シリアライズしません。
+        [NonSerialized] private bool m_HasPresentationPlaceholder;
+        [NonSerialized] private global::UnityEngine.Vector3 m_PresentationPlaceholderWorldPosition;
+
         // 正本ではない Transform への外部書き込みを検出した警告も 1 度だけ出します。
         private bool m_NeutralizedPoseWriteWarningShown;
 
@@ -704,7 +710,17 @@ namespace Omni.Logical
                 m_TransformIsPlaceholder!=requiresPlaceholder;
             m_PoseNeutralizedForFiniteProxy = requiresProxy;
             m_TransformIsPlaceholder = requiresPlaceholder;
-            if (requiresPlaceholder)
+            if (requiresProxy && m_HasPresentationPlaceholder &&
+                TryGetPresentationPlaceholderLocal(
+                    out global::UnityEngine.Vector3 placeholderPosition,
+                    out global::UnityEngine.Vector3 placeholderScale))
+            {
+                // 描画系が代理の値で対象を識別する場合（原点から遠い VFX）。Unity Transform は正本ではないので、
+                // 位置と倍率は描画系の指定に従い、回転だけ論理姿勢を保ちます。
+                localPosition = placeholderPosition;
+                localScale = placeholderScale;
+            }
+            else if (requiresPlaceholder)
             {
                 // Unity Transformが有限な姿勢すら保てない場合だけ、中立の有限代理値を使います。
                 // 物理安全域を超えただけの対象は、上のrequiresProxyで正本から外しつつ、
@@ -785,6 +801,81 @@ namespace Omni.Logical
         /// </para>
         /// </summary>
         public bool IsUnityTransformPlaceholder => m_TransformIsPlaceholder;
+
+        /// <summary>描画系が代理の world 位置を指定しているか（<see cref="SetPresentationPlaceholder"/>）。</summary>
+        internal bool HasPresentationPlaceholder => m_HasPresentationPlaceholder;
+
+        /// <summary>
+        /// 安全域外の間、代理の Unity Transform の world 位置を <paramref name="worldPosition"/>、world 倍率を 1 にします
+        /// （回転は論理姿勢のまま）。描画系が代理の値で対象を識別するための入口で、論理姿勢は変えません。
+        /// 安全域内の対象には効きません（通常どおり実値を書きます）。
+        /// </summary>
+        internal void SetPresentationPlaceholder(global::UnityEngine.Vector3 worldPosition)
+        {
+            if (m_HasPresentationPlaceholder && m_PresentationPlaceholderWorldPosition == worldPosition &&
+                IsPresentationPlaceholderApplied())
+            {
+                return;
+            }
+            m_HasPresentationPlaceholder = true;
+            m_PresentationPlaceholderWorldPosition = worldPosition;
+            SyncUnityTransform(checkInvariant: false);
+        }
+
+        /// <summary><see cref="SetPresentationPlaceholder"/> を解除し、通常の代理値へ戻します。</summary>
+        internal void ClearPresentationPlaceholder()
+        {
+            if (!m_HasPresentationPlaceholder)
+            {
+                return;
+            }
+            m_HasPresentationPlaceholder = false;
+            if (this != null)
+            {
+                SyncUnityTransform(checkInvariant: false);
+            }
+        }
+
+        /// <summary>
+        /// 指定した代理の world 位置が今の Unity Transform に入っているか。親の Unity Transform が後から動くと
+        /// 外れるので、描画系は使う前にこれで確かめ、外れていれば <see cref="SetPresentationPlaceholder"/> で書き直します。
+        /// </summary>
+        internal bool IsPresentationPlaceholderApplied()
+        {
+            if (!m_HasPresentationPlaceholder || !m_PoseNeutralizedForFiniteProxy)
+            {
+                return false;
+            }
+            global::UnityEngine.Vector3 delta = transform.position - m_PresentationPlaceholderWorldPosition;
+            global::UnityEngine.Vector3 scale = transform.lossyScale;
+            return delta.sqrMagnitude <= PresentationPlaceholderTolerance * PresentationPlaceholderTolerance &&
+                Mathf.Abs(scale.x - 1.0f) <= 1e-3f && Mathf.Abs(scale.y - 1.0f) <= 1e-3f &&
+                Mathf.Abs(scale.z - 1.0f) <= 1e-3f;
+        }
+
+        /// <summary>代理の world 位置の許容差（m）。描画系は、これより十分大きい間隔で値を割り当てます。</summary>
+        internal const float PresentationPlaceholderTolerance = 0.001f;
+
+        private bool TryGetPresentationPlaceholderLocal(
+            out global::UnityEngine.Vector3 localPosition,
+            out global::UnityEngine.Vector3 localScale)
+        {
+            global::UnityEngine.Transform parent = transform.parent;
+            if (parent == null)
+            {
+                localPosition = m_PresentationPlaceholderWorldPosition;
+                localScale = global::UnityEngine.Vector3.one;
+                return true;
+            }
+
+            global::UnityEngine.Vector3 parentScale = parent.lossyScale;
+            localPosition = parent.InverseTransformPoint(m_PresentationPlaceholderWorldPosition);
+            localScale = new global::UnityEngine.Vector3(
+                1.0f / parentScale.x, 1.0f / parentScale.y, 1.0f / parentScale.z);
+            return float.IsFinite(localPosition.x) && float.IsFinite(localPosition.y) &&
+                float.IsFinite(localPosition.z) && float.IsFinite(localScale.x) &&
+                float.IsFinite(localScale.y) && float.IsFinite(localScale.z);
+        }
 
         private static bool IsWithinPhysicalSafety(global::UnityEngine.Vector3 value)
         {
