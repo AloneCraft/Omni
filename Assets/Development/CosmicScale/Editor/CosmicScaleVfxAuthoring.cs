@@ -250,8 +250,9 @@ namespace Omni.CosmicScale.Development{
                 g.Set(output,"blendMode","Additive");
                 // 透明の描画順: ブラックホールのシェーダー（2950..2954）とほかの半透明物の後（3020）に描き、影の手前の粒子が影で消されないようにします。
                 g.Set(output,"sortingPriority",20);
-                // 代理の位置（カメラ相対）に描くので、Radial の対数深度とは比べず常に描きます。
-                g.Set(output,"zTestMode","Always");
+                // 粒子はブラックホールの Logical Transform の子として、製品の VFX の精密な経路（RadialVfxAnchorTable）で
+                // 写像後の位置に描くので、深度は通常どおり比べます（手前の不透明な天体に隠れる。ブラックホールは深度を書かない）。
+                g.Set(output,"zTestMode","Default");
                 g.Link(update,output);
                 g.SetValue(g.Slot(output,"mainTexture"),streak);
                 object lensBlock=g.Block(output,CustomHlslBlock,("m_HLSLCode",LensCode));

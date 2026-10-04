@@ -12,7 +12,8 @@ namespace Omni.CosmicScale{
     /// （重みは <see cref="CosmicShotState.DiskNear"/>、シェーダーは _CosmicState[i].z の分だけ円盤を薄めます）。
     /// VFX Graph が無い環境（Visual Effect の資産が無い）では、この表示を使わず光線追跡の円盤のままにします。
     /// 観測者の位置は Logical の差から求めて渡します（1e18 m を超えると Unity Transform は仮置きのため）。
-    /// この物体は Logical Transform を持たず、毎フレーム、カメラ相対の代理の位置（ブラックホールの方向、見かけの大きさを保つ倍率）に置きます。
+    /// この物体はブラックホールの Logical Transform の子（局所の 1 単位 = Rs）です。原点から遠い VFX は、製品が
+    /// カメラごとの精密な位置の表（RadialVfxAnchorTable）で描くので、ほかの物体と同じく深度で隠れ、ワイプや Scene View にも映ります。
     /// </summary>
     [RequireComponent(typeof(VisualEffect))]
     public sealed class CosmicAccretionParticles:MonoBehaviour{
@@ -24,16 +25,8 @@ namespace Omni.CosmicScale{
         private static readonly int InnerPeriodId=Shader.PropertyToID("InnerPeriod");
         private static readonly int TemperatureId=Shader.PropertyToID("Temperature");
         private static readonly int BrightnessId=Shader.PropertyToID("Brightness");
-        /// <summary>代理の位置のカメラからの距離（Unity の単位。カメラの遠クリップ 1000 の内側）。</summary>
-        public const float ProxyDistance=200f;
         /// <summary>段ごとに、粒子の表示が使えるか（Director が光線追跡の円盤を薄めてよいか）。</summary>
         private static readonly bool[] s_Available=new bool[CosmicCatalog.Count];
-        /// <summary>
-        /// 暫定で粒子の表示を止めています（光線追跡の円盤だけで描く）。2026-10-04 に製品の VFX の Radial のパッチが実際に効くようになり、
-        /// カメラ相対の代理の位置に置いた粒子は、共有の経路で遠くへ写像されて見えなくなったため。原点から遠い VFX の精密な位置の経路
-        /// （製品）と、粒子をブラックホールの子にする作り直しが済んだら外します（Docs/CurrentWork.md の RENDER-VFX-003）。
-        /// </summary>
-        public const bool SuspendedUntilPreciseVfx=true;
 
         [SerializeField]private CosmicScaleDirector m_Director;
         [SerializeField]private int m_Index;
@@ -51,7 +44,7 @@ namespace Omni.CosmicScale{
         private void OnEnable(){
             this.m_Effect=this.GetComponent<VisualEffect>();
             // Web（WebGPU）では VFX Graph の対応が実験段階なので粒子を使わず、光線追跡の体積の円盤のままにします。
-            bool ready=!SuspendedUntilPreciseVfx&&Application.platform!=RuntimePlatform.WebGLPlayer&&SystemInfo.supportsComputeShaders&&
+            bool ready=Application.platform!=RuntimePlatform.WebGLPlayer&&SystemInfo.supportsComputeShaders&&
                 this.m_Effect!=null&&this.m_Effect.visualEffectAsset!=null&&this.m_Effect.HasVector3(ObserverId)&&this.m_Effect.HasTexture(LensTableId);
             if(!ready&&this.m_Effect!=null){this.m_Effect.enabled=false;}
             if(this.m_Index>=0&&this.m_Index<s_Available.Length){s_Available[this.m_Index]=ready;}
@@ -86,19 +79,6 @@ namespace Omni.CosmicScale{
             Q orientation=CosmicLayout.OrientationOf(entry);
             CosmicVector local=CosmicVector.Rotate(Q.Inverse(orientation),offset);
             this.m_Effect.SetVector3(ObserverId,new Vector3((float)local.X,(float)local.Y,(float)local.Z));
-            // 代理の位置: カメラの Unity の位置から、ブラックホールの方向へ ProxyDistance の点に置き、見かけの大きさが同じになる
-            // 倍率にします。Omni の VFX の経路は Unity の座標をそのまま描き、
-            // Logical の遠い位置（Unity Transform は仮置き）も絶対位置の float 精度（5e20 m で約 7e13 m）も円盤に足りないため。
-            // 深度は Radial の対数深度と一致しないので、VFX の出力は ZTest Always（ブラックホールの後に加算）で描きます。
-            Camera camera=this.m_Director.RenderCamera;
-            Vector3 origin=camera!=null?camera.transform.position:Vector3.zero;
-            // offset は Rs 単位なので、粒子の 1 単位（Rs）は ProxyDistance ÷ 距離（Rs）の Unity の単位になります。
-            double range=offset.Length;
-            CosmicVector toward=-offset/range;
-            float scale=(float)(ProxyDistance/range);
-            this.transform.SetPositionAndRotation(origin+new Vector3((float)toward.X,(float)toward.Y,(float)toward.Z)*ProxyDistance,orientation);
-            this.transform.localScale=Vector3.one*scale;
-
         }
     }
 }
