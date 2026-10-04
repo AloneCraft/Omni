@@ -43,11 +43,12 @@ namespace Omni.CosmicScale.Editor{
         }
 
         /// <summary>
-        /// 格子状の面を足します（columns × rows の頂点。UV の x が材質の番号）。四角形ごとに、幾何法線（Unity の cross）が頂点の法線と同じ向きになる巻き順を選びます。
+        /// 格子状の面を足します（columns × rows の頂点。UV の x が材質の番号、y が物体空間の Z 軸のまわりの回転の角速度（rad/s、0 で静止。
+        /// CosmicOpaquePass の頂点関数が回す））。四角形ごとに、幾何法線（Unity の cross）が頂点の法線と同じ向きになる巻き順を選びます。
         /// </summary>
-        private static void AddGrid(List<Vector3> vertices,List<Vector3> normals,List<Vector2> uvs,List<int> triangles,int columns,int rows,Func<int,int,(Vector3 position,Vector3 normal)> point,float material){
+        private static void AddGrid(List<Vector3> vertices,List<Vector3> normals,List<Vector2> uvs,List<int> triangles,int columns,int rows,Func<int,int,(Vector3 position,Vector3 normal)> point,float material,float spin=0){
             int start=vertices.Count;
-            for(int y=0;y<rows;y++){for(int x=0;x<columns;x++){var p=point(x,y);vertices.Add(p.position);normals.Add(p.normal.normalized);uvs.Add(new Vector2(material,0));}}
+            for(int y=0;y<rows;y++){for(int x=0;x<columns;x++){var p=point(x,y);vertices.Add(p.position);normals.Add(p.normal.normalized);uvs.Add(new Vector2(material,spin));}}
             for(int y=0;y+1<rows;y++){
                 for(int x=0;x+1<columns;x++){
                     int a=start+y*columns+x,b=a+1,c=a+columns+1,d=a+columns;
@@ -59,13 +60,13 @@ namespace Omni.CosmicScale.Editor{
             }
         }
 
-        /// <summary>球を足します（緯度経度の格子）。</summary>
-        private static void AddSphere(List<Vector3> vertices,List<Vector3> normals,List<Vector2> uvs,List<int> triangles,Vector3 center,float radius,float material,int longitude=16,int latitude=10){
+        /// <summary>球を足します（緯度経度の格子）。spin は物体空間の Z 軸のまわりの回転の角速度（rad/s、<see cref="AddGrid"/>）。</summary>
+        private static void AddSphere(List<Vector3> vertices,List<Vector3> normals,List<Vector2> uvs,List<int> triangles,Vector3 center,float radius,float material,int longitude=16,int latitude=10,float spin=0){
             AddGrid(vertices,normals,uvs,triangles,longitude+1,latitude+1,(x,y)=>{
                 double lat=((double)y/latitude-0.5)*Math.PI,lon=(double)x/longitude*2*Math.PI;
                 var unit=new Vector3((float)(Math.Cos(lat)*Math.Cos(lon)),(float)Math.Sin(lat),(float)(Math.Cos(lat)*Math.Sin(lon)));
                 return (center+unit*radius,unit);
-            },material);
+            },material,spin);
         }
 
         private static Mesh BuildMesh(string name,List<Vector3> vertices,List<Vector3> normals,List<Vector2> uvs,List<int> triangles){
@@ -121,8 +122,12 @@ namespace Omni.CosmicScale.Editor{
             return BuildMesh(name,v,n,uv,t);
         }
 
+        /// <summary>鉄原子の模型の電子が殻に沿って回る角速度（rad/s）。shell は内側から 0（K 殻）。内側の殻ほど速くします（図解の演出）。</summary>
+        public static float ElectronSpin(int shell)=>1.2f/Mathf.Pow(shell+1,0.75f);
+
         /// <summary>
         /// 鉄原子の教科書の殻のモデル（直径 1、殻は XY の面）: K・L・M・N の殻の輪と、2・8・14・2 個の電子。UV の x が材質の番号（2 殻の輪、3 電子）。
+        /// 電子は殻に沿って回ります（2026-10-05 のユーザーの指示。UV の y が角速度、内側の殻ほど速い <see cref="ElectronSpin"/>）。
         /// 原子核は実寸（原子の約 2.7 万分の 1。この段では 1 画素未満）なので描きません（2026-10-05 のユーザーの指示: 原子核と電子の距離は実際どおり大きく離す）。
         /// </summary>
         public static Mesh CreateBohrAtom(string name){
@@ -140,7 +145,7 @@ namespace Omni.CosmicScale.Editor{
                 },2);
                 for(int e=0;e<electrons[k];e++){
                     double angle=2*Math.PI*e/electrons[k]+k*0.7;
-                    AddSphere(v,n,uv,t,new Vector3((float)Math.Cos(angle),(float)Math.Sin(angle),0)*radius,0.016f,3,12,8);
+                    AddSphere(v,n,uv,t,new Vector3((float)Math.Cos(angle),(float)Math.Sin(angle),0)*radius,0.016f,3,12,8,ElectronSpin(k));
                 }
             }
             return BuildMesh(name,v,n,uv,t);
