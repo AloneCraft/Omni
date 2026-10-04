@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
+
+namespace Omni.Asteria.Tests{
+    /// <summary>
+    /// 都市の生成の C# 版（Runtime/City）が、基準実装（仕様/Asteria/city/）と同じ都市を作ることを確かめます。
+    /// 参照値は Fixtures/AsteriaCityReference.json（仕様/Asteria/city/make_city_fixture.py が生成。窓は名所の塔を中心にした 8 km 四方）。
+    /// 番号・種類・型は完全一致、位置・長さ・高さは 1e-6 m 以内。
+    /// </summary>
+    public sealed class AsteriaCityPlanTests{
+        private const string FixturePath="Assets/Development/Tests/EditMode/Asteria/Fixtures/AsteriaCityReference.json";
+        private Dictionary<string,object> fixture;
+        private AsteriaCityEnvironment env;
+        private AsteriaCitySkeleton skeleton;
+        private AsteriaCityCorridors corridors;
+        private AsteriaCityDistricts districts;
+        private AsteriaCityBlocks blocks;
+
+        [OneTimeSetUp]
+        public void Generate(){
+            var world=AsteriaWorld.Parse(File.ReadAllText(AsteriaWorld.AssetPath));
+            this.fixture=(Dictionary<string,object>)AsteriaJson.Parse(File.ReadAllText(FixturePath));
+            this.env=new AsteriaCityEnvironment(world);
+            this.skeleton=new AsteriaCitySkeleton(this.env);
+            this.corridors=new AsteriaCityCorridors(this.env,this.skeleton);
+            var window=(Dictionary<string,object>)this.fixture["window"];
+            var center=(List<object>)window["center"];
+            this.districts=new AsteriaCityDistricts(this.env,this.skeleton,this.corridors,new CityPoint((double)center[0],(double)center[1]),(double)window["size"]);
+            this.blocks=new AsteriaCityBlocks(this.env,this.skeleton,this.districts);
+        }
+
+        private Dictionary<string,object> Section(string key)=>(Dictionary<string,object>)this.fixture[key];
+        private static List<object> Rows(Dictionary<string,object> d,string key)=>(List<object>)d[key];
+        private List<object> Rows(string key)=>(List<object>)this.fixture[key];
+        private static double D(object o)=>(double)o;
+        private static long L(object o)=>(long)Math.Round((double)o);
+
+        /// <summary>食い違いを集め、最初の数件を添えて失敗させる。</summary>
+        private sealed class Diff{
+            private readonly List<string> messages=new List<string>();
+            public int Count{get;private set;}
+            public void Check(bool ok,string message){
+                if(ok){return;}
+                this.Count++;
+                if(this.messages.Count<12){this.messages.Add(message);}
+            }
+            public void Near(double actual,double expected,double tolerance,string what){
+                this.Check(Math.Abs(actual-expected)<=tolerance||(double.IsInfinity(actual)&&actual==expected),$"{what}: {actual:R} != {expected:R}");
+            }
+            public void AssertNone(string section){
+                Assert.That(this.Count,Is.Zero,section+" の食い違い "+this.Count+" 件:\n"+string.Join("\n",this.messages));
+            }
+        }
+
+        [Test]
+        public void SkeletonMatchesTheReference(){
+            var sk=this.Section("skeleton");
+            var diff=new Diff();
+            diff.Near(this.skeleton.AvenueBearing,D(sk["avenueBearing"]),1e-9,"大通りの方位");
+            var bearings=Rows(sk,"radialBearings");
+            diff.Check(bearings.Count==this.skeleton.RadialBearings.Count,$"放射の数 {this.skeleton.RadialBearings.Count} != {bearings.Count}");
+            for(int i=0;i<Math.Min(bearings.Count,this.skeleton.RadialBearings.Count);i++){diff.Near(this.skeleton.RadialBearings[i],D(bearings[i]),1e-9,$"放射 {i}");}
+            var lines=Rows(sk,"lines");
+            diff.Check(lines.Count==this.skeleton.Lines.Count,$"線の数 {this.skeleton.Lines.Count} != {lines.Count}");
+            for(int i=0;i<Math.Min(lines.Count,this.skeleton.Lines.Count);i++){
+                var r=(Dictionary<string,object>)lines[i];
+                CityLine l=this.skeleton.Lines[i];
+                diff.Check(l.Kind==(string)r["kind"]&&l.Name==(string)r["name"]&&l.Pts.Count==L(r["count"]),$"線 {i}: {l.Kind} {l.Name} {l.Pts.Count} != {r["kind"]} {r["name"]} {r["count"]}");
+            }
+            var nodes=Rows(sk,"nodes");
+            diff.Check(nodes.Count==this.skeleton.Nodes.Count,$"節点の数 {this.skeleton.Nodes.Count} != {nodes.Count}");
+            for(int i=0;i<Math.Min(nodes.Count,this.skeleton.Nodes.Count);i++){
+                var r=(List<object>)nodes[i];
+                diff.Near(this.skeleton.Nodes[i].X,D(r[0]),1e-6,$"節点 {i} x");
+                diff.Near(this.skeleton.Nodes[i].Y,D(r[1]),1e-6,$"節点 {i} y");
+            }
+            var edges=Rows(sk,"edges");
+            diff.Check(edges.Count==this.skeleton.Edges.Count,$"辺の数 {this.skeleton.Edges.Count} != {edges.Count}");
+            for(int i=0;i<Math.Min(edges.Count,this.skeleton.Edges.Count);i++){
+                var r=(List<object>)edges[i];
+                CityEdge e=this.skeleton.Edges[i];
+                diff.Check(e.A==L(r[0])&&e.B==L(r[1])&&e.Line==L(r[2]),$"辺 {i}: {e.A}-{e.B} 線 {e.Line} != {r[0]}-{r[1]} 線 {r[2]}");
+                diff.Near(e.Length,D(r[3]),1e-6,$"辺 {i} の長さ");
+            }
+            diff.Check(this.skeleton.GateNode==L(sk["gateNode"]),$"峡谷の門の節点 {this.skeleton.GateNode} != {sk["gateNode"]}");
+            var stations=Rows(sk,"trunkStations");
+            diff.Check(stations.Count==this.skeleton.TrunkStationCount,$"幹線の駅の数 {this.skeleton.TrunkStationCount} != {stations.Count}");
+            for(int i=0;i<Math.Min(stations.Count,this.skeleton.TrunkStationCount);i++){
+                var r=(List<object>)stations[i];
+                CityStation s=this.skeleton.Stations[i];
+                diff.Check(s.Id==L(r[0])&&s.Node==L(r[3])&&s.Edge==L(r[4])&&(s.Interchange?1:0)==L(r[5])&&(s.Express?1:0)==L(r[6]),$"駅 {i} の属性");
+                diff.Near(s.X,D(r[1]),1e-6,$"駅 {i} x");
+                diff.Near(s.Y,D(r[2]),1e-6,$"駅 {i} y");
+                diff.Near(s.Arc,D(r[7]),1e-6,$"駅 {i} の弧長");
+            }
+            diff.AssertNone("骨格");
+        }
+
+        [Test]
+        public void CorridorsMatchTheReference(){
+            var items=this.Rows("corridors");
+            var diff=new Diff();
+            diff.Check(items.Count==this.corridors.Items.Count,$"回廊の数 {this.corridors.Items.Count} != {items.Count}");
+            for(int i=0;i<Math.Min(items.Count,this.corridors.Items.Count);i++){
+                var r=(List<object>)items[i];
+                CityCorridor c=this.corridors.Items[i];
+                diff.Check(c.Kind==(string)r[0]&&c.Pts.Count==L(r[3]),$"回廊 {i}: {c.Kind} {c.Pts.Count} != {r[0]} {r[3]}");
+                diff.Near(c.Width,D(r[1]),1e-9,$"回廊 {i} の幅");
+                diff.Near(c.Canal,D(r[2]),1e-9,$"回廊 {i} の運河");
+                diff.Near(AsteriaCityMath.PolylineLength(c.Pts),D(r[4]),1e-6,$"回廊 {i} の長さ");
+            }
+            diff.AssertNone("回廊");
+        }
+
+        [Test]
+        public void OwnerRasterMatchesTheReference(){
+            var owner=this.Rows("owner");
+            var diff=new Diff();
+            diff.Check(owner.Count==this.districts.Owner.Length,$"升の数 {this.districts.Owner.Length} != {owner.Count}");
+            // 駅の座標の末尾の桁の差（許容 1e-6 では見えない差が、最短路の同着の升の持ち主を入れ替えうる）
+            double maxTrunk=0,maxSecondary=0;
+            var stations=Rows(this.Section("skeleton"),"trunkStations");
+            for(int i=0;i<Math.Min(stations.Count,this.skeleton.TrunkStationCount);i++){
+                var r=(List<object>)stations[i];
+                maxTrunk=Math.Max(maxTrunk,Math.Max(Math.Abs(this.skeleton.Stations[i].X-D(r[1])),Math.Abs(this.skeleton.Stations[i].Y-D(r[2]))));
+            }
+            var secondary=Rows(this.Section("skeleton"),"secondaryStations");
+            for(int i=0;i<Math.Min(secondary.Count,this.skeleton.Stations.Count-this.skeleton.TrunkStationCount);i++){
+                var r=(List<object>)secondary[i];
+                CityStation s=this.skeleton.Stations[this.skeleton.TrunkStationCount+i];
+                maxSecondary=Math.Max(maxSecondary,Math.Max(Math.Abs(s.X-D(r[1])),Math.Abs(s.Y-D(r[2]))));
+            }
+            for(int c=0;c<Math.Min(owner.Count,this.districts.Owner.Length);c++){
+                long expected=L(owner[c]);
+                int i=c%this.districts.Grid.Nx,j=c/this.districts.Grid.Nx;
+                diff.Check(this.districts.Owner[c]==expected,$"升 ({i},{j}): {this.districts.Owner[c]} != {expected}（距離 {this.districts.Dist[c]:R}、歩ける {this.districts.Walk[c]}、建てられる {this.districts.Buildable[c]}）");
+            }
+            // 三角関数の最後の桁の差（Python と C# の実装の違い。2026-10-04 は幹線で 1.9e-10 m）は許すが、1e-6 m を超えたら別の原因
+            diff.Check(maxTrunk<=1e-6&&maxSecondary<=1e-6,$"駅の座標の最大の差: 幹線 {maxTrunk:R} m、支線 {maxSecondary:R} m");
+            diff.AssertNone("持ち主の格子");
+            TestContext.WriteLine($"駅の座標の最大の差: 幹線 {maxTrunk:R} m、支線 {maxSecondary:R} m");
+        }
+
+        [Test]
+        public void HoodsMatchTheReference(){
+            var diff=new Diff();
+            var grid=this.Section("grid");
+            diff.Near(this.districts.Grid.X0,D(grid["x0"]),1e-6,"格子の x0");
+            diff.Near(this.districts.Grid.Y0,D(grid["y0"]),1e-6,"格子の y0");
+            diff.Check(this.districts.Grid.Nx==L(grid["nx"])&&this.districts.Grid.Ny==L(grid["ny"]),"格子の大きさ");
+            var counts=this.Section("rasterCounts");
+            int Count(bool[] a){int n=0;foreach(bool b in a){if(b){n++;}}return n;}
+            int corridorCells=0;
+            foreach(int c in this.districts.Corridor){if(c>=0){corridorCells++;}}
+            diff.Check(Count(this.districts.Walk)==L(counts["walk"]),$"歩ける升 {Count(this.districts.Walk)} != {counts["walk"]}");
+            diff.Check(Count(this.districts.Buildable)==L(counts["buildable"]),$"建てられる升 {Count(this.districts.Buildable)} != {counts["buildable"]}");
+            diff.Check(corridorCells==L(counts["corridor"]),$"回廊の升 {corridorCells} != {counts["corridor"]}");
+            diff.Check(Count(this.districts.Canal)==L(counts["canal"]),$"運河の升 {Count(this.districts.Canal)} != {counts["canal"]}");
+            diff.Check(Count(this.districts.Transit)==L(counts["transit"]),$"高架の帯の升 {Count(this.districts.Transit)} != {counts["transit"]}");
+            var secondary=Rows(this.Section("skeleton"),"secondaryStations");
+            int secondaryCount=this.skeleton.Stations.Count-this.skeleton.TrunkStationCount;
+            diff.Check(secondary.Count==secondaryCount,$"支線の駅の数 {secondaryCount} != {secondary.Count}");
+            for(int i=0;i<Math.Min(secondary.Count,secondaryCount);i++){
+                var r=(List<object>)secondary[i];
+                CityStation s=this.skeleton.Stations[this.skeleton.TrunkStationCount+i];
+                diff.Check(s.Id==L(r[0])&&(s.Interchange?1:0)==L(r[3]),$"支線の駅 {i}: {s.Id} != {r[0]}");
+                diff.Near(s.X,D(r[1]),1e-6,$"支線の駅 {i} x");
+                diff.Near(s.Y,D(r[2]),1e-6,$"支線の駅 {i} y");
+            }
+            var hoods=this.Rows("hoods");
+            diff.Check(hoods.Count==this.districts.Hoods.Count,$"近隣の数 {this.districts.Hoods.Count} != {hoods.Count}");
+            for(int i=0;i<Math.Min(hoods.Count,this.districts.Hoods.Count);i++){
+                var r=(List<object>)hoods[i];
+                CityHood h=this.districts.Hoods[i];
+                diff.Check(h.Id==L(r[0])&&h.District==L(r[1])&&h.Role==(string)r[2]&&h.Era==L(r[3])&&(h.Active?1:0)==L(r[4])&&h.Cells==L(r[7]),
+                           $"近隣 {i}: {h.Id} 地区 {h.District} {h.Role} 世代 {h.Era} 升 {h.Cells} != {r[0]} 地区 {r[1]} {r[2]} 世代 {r[3]} 升 {r[7]}");
+                diff.Near(h.CentroidX,D(r[5]),1e-6,$"近隣 {i} の重心 x");
+                diff.Near(h.CentroidY,D(r[6]),1e-6,$"近隣 {i} の重心 y");
+                diff.Near(h.Orientation,D(r[8]),1e-9,$"近隣 {i} の向き");
+            }
+            diff.AssertNone("近隣");
+        }
+
+        [Test]
+        public void BlocksAndBuildingsMatchTheReference(){
+            var diff=new Diff();
+            var blocks=this.Rows("blocks");
+            diff.Check(blocks.Count==this.blocks.Blocks.Count,$"街区の数 {this.blocks.Blocks.Count} != {blocks.Count}");
+            for(int i=0;i<Math.Min(blocks.Count,this.blocks.Blocks.Count);i++){
+                var r=(List<object>)blocks[i];
+                CityBlock b=this.blocks.Blocks[i];
+                string facility=b.Facility??"";
+                diff.Check(b.Key==(uint)L(r[0])&&b.Hood==L(r[1])&&b.Kind==(string)r[2]&&facility==(string)r[6],
+                           $"街区 {i}: {b.Key} {b.Hood} {b.Kind} {facility} != {r[0]} {r[1]} {r[2]} {r[6]}");
+                diff.Near(b.CenterX,D(r[3]),1e-6,$"街区 {i} x");
+                diff.Near(b.CenterY,D(r[4]),1e-6,$"街区 {i} y");
+                diff.Near(b.Size,D(r[5]),1e-6,$"街区 {i} の大きさ");
+            }
+            var buildings=this.Rows("buildings");
+            diff.Check(buildings.Count==this.blocks.Buildings.Count,$"建物の数 {this.blocks.Buildings.Count} != {buildings.Count}");
+            for(int i=0;i<Math.Min(buildings.Count,this.blocks.Buildings.Count);i++){
+                var r=(List<object>)buildings[i];
+                CityBuilding bd=this.blocks.Buildings[i];
+                diff.Check(bd.Key==(uint)L(r[0])&&bd.Type==(string)r[1],$"建物 {i}: {bd.Key} {bd.Type} != {r[0]} {r[1]}");
+                diff.Near(bd.X,D(r[2]),1e-6,$"建物 {i} x");
+                diff.Near(bd.Y,D(r[3]),1e-6,$"建物 {i} y");
+                diff.Near(bd.W,D(r[4]),1e-6,$"建物 {i} の幅");
+                diff.Near(bd.D,D(r[5]),1e-6,$"建物 {i} の奥行き");
+                diff.Near(bd.H,D(r[6]),1e-6,$"建物 {i} の高さ");
+            }
+            diff.AssertNone("街区と建物");
+        }
+    }
+}

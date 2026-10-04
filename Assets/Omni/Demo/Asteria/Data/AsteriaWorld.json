@@ -208,7 +208,7 @@
       "clearances": { "canyonSetback": 300, "layered": 600, "heroTower": 1500, "avenueWidth": 120, "transitClearance": 10 },
       "roles": ["civic", "commercial", "research", "residential", "culture", "production", "energy", "park"],
       "landUse": { "civic": 0.04, "culture": 0.08, "commercial": 0.12, "research": 0.12, "production": 0.10, "park": 0.06, "residential": 0.48 },
-      "roleThresholds": { "civic": 0.316999, "culture": 0.171999, "commercial": 0.368999, "research": 0.274999, "production": 1.261999 },
+      "roleThresholds": { "civic": 0.317403, "culture": 0.172242, "commercial": 0.368915, "research": 0.275256, "production": 1.263152 },
       "blockSize": { "civic": [180, 240], "commercial": [120, 180], "research": [280, 400], "residential": [160, 240], "culture": [160, 240], "production": [360, 500], "energy": [500, 700], "park": [240, 320] },
       "streetWidth": 24,
       "density": {
