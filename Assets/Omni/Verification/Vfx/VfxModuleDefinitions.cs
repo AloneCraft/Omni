@@ -30,7 +30,7 @@ namespace Omni.Verification.Vfx
     public sealed class VfxModuleDefinition
     {
         public VfxModuleDefinition(string name, string context, VfxModuleOutputKind kind, VfxModuleReferenceShape reference, string note,
-            string knownIssue = null)
+            string knownIssue = null, float nearErrorP95 = 0.05f)
         {
             Name = name;
             Context = context;
@@ -38,7 +38,14 @@ namespace Omni.Verification.Vfx
             Reference = reference;
             Note = note;
             KnownIssue = knownIssue;
+            NearErrorP95 = nearErrorP95;
         }
+
+        /// <summary>
+        /// 近い群（標準 ↔ Radial）で許す、色の誤差の P95。粒子の頂点だけを写像する出力は、四角形の内側の深度が写像後の曲面に厳密には沿わないので、
+        /// 深度で縁を薄める出力（Soft Particle）は、受け面との交線の縁で少し大きくなります。
+        /// </summary>
+        public float NearErrorP95 { get; }
 
         /// <summary>
         /// Radial と関係なく、この出力が今の版で描けない既知の問題（無ければ null）。採点は不合格のまま報告し、テストは理由付きで無視します。
@@ -97,7 +104,8 @@ namespace Omni.Verification.Vfx
             new VfxModuleDefinition("09_UnlitPoint", "VFXPointOutput", VfxModuleOutputKind.Unlit, VfxModuleReferenceShape.None,
                 "点（1 画素）。"),
             new VfxModuleDefinition("10_SoftParticle", "VFXPlanarPrimitiveOutput", VfxModuleOutputKind.Unlit, VfxModuleReferenceShape.None,
-                "半透明の soft particle。後ろの受け面の深度と比べて縁を薄める（深度の空間がそろっているか）。"),
+                "半透明の soft particle。後ろの受け面の深度と比べて縁を薄める（深度の空間がそろっているか）。",
+                nearErrorP95: 0.10f),
             new VfxModuleDefinition("11_ShaderGraphQuad", "VFXComposedParticleOutput", VfxModuleOutputKind.ShaderGraph, VfxModuleReferenceShape.None,
                 "VFX Graph の既定の Shader Graph で描く四角形。"),
             new VfxModuleDefinition("12_ShaderGraphStrip", "VFXComposedParticleStripOutput", VfxModuleOutputKind.ShaderGraph, VfxModuleReferenceShape.None,

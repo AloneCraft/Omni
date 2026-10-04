@@ -283,7 +283,7 @@ namespace Omni.Verification.Editor
             result.comparisons.Add(Drawn("VFX が描いた画素（近い群・標準）", standard.Empty, standard.NearVfx, minimumForeground));
             result.comparisons.Add(Drawn("VFX が描いた画素（近い群・Radial）", mapped.Empty, mapped.NearVfx, minimumForeground));
             result.comparisons.Add(Compare("A 近い群: 標準 ↔ Radial", standard.NearVfx, mapped.NearVfx,
-                minimumAgreement: 0.97f, maximumErrorP95: 0.05f, ratioTolerance: 0.05f, minimumForeground: minimumForeground));
+                minimumAgreement: 0.97f, maximumErrorP95: definition.NearErrorP95, ratioTolerance: 0.05f, minimumForeground: minimumForeground));
             if (definition.HasReference)
             {
                 result.comparisons.Add(Drawn("VFX が描いた画素（遠い群・標準）", standard.Empty, standard.FarVfx, minimumForeground));

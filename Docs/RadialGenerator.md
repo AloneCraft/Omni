@@ -109,6 +109,12 @@ URP更新時はアンカー不一致を部分変換せず失敗させます。Un
     - 対象: 立方体の出力の clip、球の深度、出力更新の compute。
     - 以前は、写像後の位置へもう一度写像がかかっていました。
   - World 空間の距離ソートは、写像後の「対象 − 視点」の距離で並べます（`OmniVfxSortPositionRWS`）。
+  - シーン深度から作る処理は、写像後の深度を物理の距離へ戻してから、物理の距離（薄める距離、`worldToDecal`）と比べます（2026-10-05）。
+    - 写像は視線の向きを保つので、同じ画素の「シーン」と「この粒子」は同じ視線の上にあり、視線方向の距離だけを逆写像すれば足ります（`RadialUnmapDistance`）。
+    - Soft Particle: `VFXSampleDepth` を「この粒子の深度 + 物理の距離での差」に当たる深度へ置き換えます（`OmniVfxSampleDepthForSoftParticle`）。
+    - Decal の出力: 体積の頂点を写像し、受け面の位置の復元（`ComputeWorldSpacePosition`）を逆写像で物理の world へ戻します（`OmniVfxDecalComputeWorldSpacePosition`。メッシュの Decal と同じ約束）。
+    - 目が写像の中心にない描画（観察者・比較の目・Scene View の表示残差）は、Soft Particle では元の値を使います。
+    - 頂点だけを写像する出力は、四角形の内側の深度が写像後の曲面に厳密には沿わないので、Soft Particle の縁（受け面との交線）で色が少しずれます（採点の許容は Module ごとに `NearErrorP95`、10_SoftParticle は 0.10）。
   - Fail Closed: URP の VFX Lit を使うパスに注入（目印 `OMNI_RADIAL_VFX_PHYSICAL_LIGHTING`）が無ければ、パッチを当てずに対応外として理由を出します。状態は Stale／Faulted になり、Player build の validator が止めます。
   - 確認の Scene: `Assets/Omni/Verification/Functions/Vfx/Modules/`（出力ごとに1つ）。採点は `VfxModuleVerification` です。
     - 近い群で、標準と Radial の画像が一致すること（写像は視線の向きを保つので、照明が物理位置で計算されていれば、違うのは深度だけ）。

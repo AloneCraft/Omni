@@ -49,6 +49,27 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>
+        /// シーン深度から作る処理は、写像後の深度を物理の距離へ戻してから、物理の距離（薄める距離、worldToDecal）と比べる。
+        /// Soft Particle は VFXSampleDepth を「この粒子の深度 + 物理の差」へ置き換え、Decal は ComputeWorldSpacePosition を逆写像で置き換える。
+        /// Decal の出力も体積の頂点を写像する（受け面は物理へ戻すので、体積を写像後の画面に合わせる）。
+        /// </summary>
+        [Test]
+        public void SceneDepth_写像後の深度を物理へ戻して比べる()
+        {
+            string source = Source;
+            StringAssert.Contains("#define VFXSampleDepth(posSS) OmniVfxSampleDepthForSoftParticle(posSS)", source);
+            string soft = FunctionBody(source, "float OmniVfxSampleDepthForSoftParticle(float4 posSS)");
+            StringAssert.Contains("RadialUnmapDistance", soft);
+            StringAssert.Contains("OmniVfxSceneDepthIsEyeCentered", soft);
+            StringAssert.Contains("#define ComputeWorldSpacePosition(positionSS, depth, inverseViewProjection)", source);
+            string decal = FunctionBody(source,
+                "float3 OmniVfxDecalComputeWorldSpacePosition(float2 positionSS, float depth, float4x4 inverseViewProjection)");
+            StringAssert.Contains("OmniRadialReconstructProjectorWorldPosition", decal);
+            string warp = FunctionBody(source, "bool OmniVfxUsesPresentationWarp()");
+            Assert.That(warp, Does.Not.Contain("OMNI_RADIAL_VFX_DECAL_OUTPUT"));
+        }
+
         /// <summary>視線は URP の本来の計算（物理 world 位置とカメラの位置）。写像後の -positionWS で置き換えない。</summary>
         [Test]
         public void ViewDirection_URPの本来の計算のまま()

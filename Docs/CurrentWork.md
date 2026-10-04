@@ -335,11 +335,14 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
     - 採点を Play Mode で行う `run-vfx-module-verification:play[:<Module>]`（Enter Play Mode Options を一時的に再読み込み無しにして Module ごとに Play Mode に入る。Unity が前面でなくても同じ結果になる。2回続けて 14/17）。
     - 採点の記録に `vfxAlive`／`vfxCulled` を足し、`VfxModuleVerificationTests` は Edit Mode で VFX が更新されていないとき不合格にせず Inconclusive にして、Play Mode での採点を案内する。
   - 採点の穴: 受け面や遮蔽板の画素だけで前景の下限を満たして合格していた（10_SoftParticle・17_URPDecal の近い群）。VFX を隠した撮影との差を数える `Drawn` を足し、VFX が描いた画素が少なければ不合格にした。
-  - Play Mode の採点の結果（Drawn あり）: 14/17。不合格は次の3つ。
-    - 05_UnlitCube: Unity 側の既知の問題（上）。
-    - **10_SoftParticle**: 近い群の標準 ↔ Radial で明るさが一致しない（比 0.74〜0.87、P95 0.62〜0.80）。
-    - **17_URPDecal**: Radial では VFX のデカールが 0 画素（標準は描かれる）。
-  - 10 と 17 は、これまで合格に見えていたのが誤りだった（Drawn が無かった）。推測: ThresholdLinearLog のときは近い群が線形領域で恒等写像だったので、深度から作る処理（ソフトパーティクルの薄め、デカールの投影）の深度の空間が一致して隠れていた。Smooth Log では近い群も写像されるので、写像後の深度を物理の距離へ戻す必要がある。メッシュのデカールには scene-depth の復元があるが、VFX の出力（`VFXDecalURPOutput`、ソフトパーティクルの薄め）には未対応。次: RadialVfxInject.hlsl に、写像後の深度から物理の距離を復元する関数を入れる。
+  - Play Mode の採点の結果（Drawn あり）: 最初は 14/17 で、10_SoftParticle と 17_URPDecal の Radial が不合格だった（これまで合格に見えたのは誤り）。修正後は **16/17**（Run 20261005-012712）。残りの 05_UnlitCube は Unity 側の既知の問題（上）。
+  - 10 と 17 の原因と修正（2026-10-05）:
+    - 原因: ThresholdLinearLog のときは近い群が線形領域で恒等写像だったので、深度から作る処理（ソフトパーティクルの薄め、デカールの投影）の深度の空間が一致して隠れていた。Smooth Log では近い群も写像されるので、写像後の深度を物理の距離へ戻す必要があった。
+    - Decal（17）: URP の VFX Decal は、シーン深度から受け面の位置を `ComputeWorldSpacePosition` で復元し、`worldToDecal`（物理）で体積の内外を判定する。受け面の位置が写像後の空間だったので、Radial では 0 画素だった。体積の頂点を写像し（以前は Decal の出力だけ写像しなかった）、受け面の復元を逆写像で物理の world へ戻した（`OmniVfxDecalComputeWorldSpacePosition`。メッシュの Decal と同じ約束）。VFX が描いた画素は 0 → 5884、標準との一致率 1.000・明るさの比 1.000。
+    - Soft Particle（10）: `VFXGetSoftParticleFade` は、写像後の空間の深度の差に、物理の距離で指定した薄める距離を掛けていた。`VFXSampleDepth` を「この粒子の深度 + 物理の距離での差」に当たる深度へ置き換えた（`OmniVfxSampleDepthForSoftParticle`。視線の向きは保たれるので、視線方向の距離だけを逆写像する）。明るさの比は 0.74 → 1.027。
+    - 残る差: 色の誤差 P95 が 0.077。粒子の頂点だけを写像するので、四角形の内側の深度が写像後の曲面に厳密には沿わず、受け面との交線の縁で色がずれる。許容は Module ごとの `NearErrorP95`（10_SoftParticle は 0.10、ほかは 0.05）。
+    - 制限: 目が写像の中心にない描画（観察者・比較の目・Scene View の表示残差）では、Soft Particle は元の値を使う。
+    - 回帰: `RadialVfxPhysicalLightingContractTests` に `SceneDepth_写像後の深度を物理へ戻して比べる` を足した。Manager の VFX 関連（パッチャー 8・契約 4・アンカー表 4・コーパス 44）と `VfxModuleVerificationTests`（35 件合格・1 件は既知の問題で飛ばす）が通る。
 - 霧（コードの比較）: VFX Lit はメッシュの Radial Lit と同じ作りになった。
   - 頂点の霧の係数は、どちらも写像後の clip の z から求める（`ComputeFogFactor(positionCS.z)`）。
   - `_FOG_FRAGMENT` のときは、どちらも物理位置から求め直す（`InitializeInputDataFog`）。

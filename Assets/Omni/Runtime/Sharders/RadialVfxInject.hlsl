@@ -15,13 +15,9 @@
 
 bool OmniVfxUsesPresentationWarp()
 {
-#if defined(OMNI_RADIAL_VFX_DECAL_OUTPUT)
-    // URP decal output renders a physical projector volume and reconstructs the
-    // receiver position with worldToDecal. Warping only the volume vertices
-    // invalidates that matrix contract. The LogicalTransform owner already
-    // supplies the finite presentation transform for the complete projector.
-    return false;
-#endif
+    // Decal 出力も写像します。URP の Decal は、シーン深度（Radial では写像後の空間）から受け面の位置を復元し、
+    // worldToDecal（物理）で体積の内外を判定します。体積の頂点を写像して画面の範囲を受け面に合わせ、
+    // 受け面の復元は下の OmniVfxDecalComputeWorldSpacePosition で物理へ戻します（メッシュの Decal と同じ約束）。
     if (!OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_GEOMETRY))
         return false;
 #if defined(VFX_PASSDEPTH) && defined(VFX_PASSDEPTH_SHADOW)
@@ -465,5 +461,68 @@ float3 OmniVfxGetViewVFXPosition()
 #define VFXTransformPositionWorldToClip(positionWS) OmniVfxTransformPositionWorldToClip(positionWS)
 #define VFXTransformPositionWorldToCameraRelative(positionWS) OmniVfxWorldToCameraRelative(positionWS)
 #define GetViewVFXPosition() OmniVfxGetViewVFXPosition()
+
+// ───── シーン深度から作る処理（Soft Particle の薄め、Decal の受け面の復元）─────
+// Radial のシーン深度は写像後の空間です。物理の距離（薄める距離、worldToDecal）と比べるには、先に物理へ戻します。
+// 写像は視線の向きを保つので、同じ画素の「シーン」と「この粒子」は同じ視線の上にあり、視線方向の距離だけを逆写像すれば足ります。
+// 目が写像の中心にない描画（観察者・比較の目・Scene View の表示残差）は、ここでは扱わず元の値を返します。
+
+bool OmniVfxSceneDepthIsEyeCentered()
+{
+    float4 state = OmniRadialCameraStateValue();
+    float3 eye = OmniRadialCameraEyeRelativeValue().xyz;
+    return state.x > 0.5f && state.z == 0.0f && dot(eye, eye) == 0.0f;
+}
+
+// VFXGetSoftParticleFade は fade = saturate(invFadeDistance * (sceneZ - selfZ)) を、写像後の空間の深度で計算します。
+// 写像後の差は圧縮されて小さいので、VFXSampleDepth（シーン深度を返す）を「この粒子の深度 + 物理の距離での差」に当たる深度へ置き換えて、
+// 薄める距離（物理）との比が標準と同じになるようにします。
+float OmniVfxSampleDepthForSoftParticle(float4 posSS)
+{
+    float depth = VFXSampleDepth(posSS);
+    if (!OmniVfxSceneDepthIsEyeCentered())
+        return depth;
+    float4 curve = OmniRadialCameraCurveValue();
+    float2 screenUV = GetNormalizedScreenSpaceUV(posSS.xy);
+    float4 viewH = mul(UNITY_MATRIX_I_P, ComputeClipSpacePosition(screenUV, depth));
+    float3 view = viewH.xyz / viewH.w;
+    float sceneDistance = length(view);
+    float sceneDepth = abs(view.z);
+    float selfDepth = LinearEyeDepth(posSS.z, _ZBufferParams);
+    if (!(sceneDistance > 0.0f) || !(sceneDepth > 0.0f) || !(selfDepth > 0.0f))
+        return depth;
+    float cosine = sceneDepth / sceneDistance;
+    float selfDistance = selfDepth / cosine;
+    float physicalDelta =
+        (RadialUnmapDistance(sceneDistance, curve.x, curve.y, curve.z, curve.w) -
+         RadialUnmapDistance(selfDistance, curve.x, curve.y, curve.z, curve.w)) * cosine;
+    // VFXGetSoftParticleFade は selfZ に posSS.w を使うので、同じ値に差を足します。
+    float adjustedEyeDepth = max(posSS.w + physicalDelta, 1.0e-6f);
+    // LinearEyeDepth(depth) = 1 / (zBufferParams.z * depth + zBufferParams.w) の逆。
+    return (rcp(adjustedEyeDepth) - _ZBufferParams.w) / _ZBufferParams.z;
+}
+#define VFXSampleDepth(posSS) OmniVfxSampleDepthForSoftParticle(posSS)
+
+#if defined(OMNI_RADIAL_VFX_DECAL_OUTPUT)
+// URP の VFX Decal は ComputeWorldSpacePosition(positionSS, depth, UNITY_MATRIX_I_VP) で受け面の位置を復元し、
+// worldToDecal（物理）で判定します。シーン深度は写像後の空間なので、inverse projection と回転だけで求めた
+// 「写像後のカメラ相対の位置」を、Radial の逆関数で物理の world へ戻します（メッシュの Decal の RadialWarpNode.hlsl と同じ）。
+float3 OmniVfxDecalComputeWorldSpacePosition(float2 positionSS, float depth, float4x4 inverseViewProjection)
+{
+    if (OmniRadialCameraStateValue().x <= 0.5f ||
+        !OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_DECAL_PROJECTOR))
+        return ComputeWorldSpacePosition(positionSS, depth, inverseViewProjection);
+
+    float4 mappedViewH = mul(UNITY_MATRIX_I_P, ComputeClipSpacePosition(positionSS, depth));
+    float3 mappedView = mappedViewH.xyz / mappedViewH.w;
+    float3 mappedCameraRelative =
+        OmniRadialCameraViewRow0Value().xyz * mappedView.x +
+        OmniRadialCameraViewRow1Value().xyz * mappedView.y +
+        OmniRadialCameraViewRow2Value().xyz * mappedView.z;
+    return OmniRadialReconstructProjectorWorldPosition(mappedCameraRelative);
+}
+#define ComputeWorldSpacePosition(positionSS, depth, inverseViewProjection) \
+    OmniVfxDecalComputeWorldSpacePosition(positionSS, depth, inverseViewProjection)
+#endif
 
 #endif // OMNI_RADIAL_VFX_INJECT_INCLUDED
