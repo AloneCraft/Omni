@@ -294,6 +294,44 @@ namespace Omni.CosmicScale.Tests{
         }
 
         [Test]
+        public void FlybysAreNotablePlausibleAndConsistentWithCatalogs(){
+            CosmicHierarchyModel model=CosmicHierarchyModel.Default;
+            double time=CosmicOrbit.SecondsSinceJ2000(CosmicHierarchySceneBuilder.BuildEpoch);
+            var path=CosmicFlybyModel.Path(model,time,out L.Vector3[] world);
+            Assert.That(CosmicHierarchyModel.StateCount,Is.LessThanOrEqualTo(CosmicScaleDirector.MaxBodies));
+            // 同じ種なら同じ、違う種なら違う（再生ごとに変わる）。
+            var a=CosmicFlybyModel.Generate(model,path,world,7);
+            var b=CosmicFlybyModel.Generate(model,path,world,7);
+            var c=CosmicFlybyModel.Generate(model,path,world,8);
+            Assert.That(b.Count,Is.EqualTo(a.Count));
+            for(int i=0;i<a.Count;i++){Assert.That(b[i].U,Is.EqualTo(a[i].U));Assert.That(b[i].OffsetX,Is.EqualTo(a[i].OffsetX));}
+            Assert.That(c.Count!=a.Count||c.Zip(a,(x,y)=>x.U!=y.U).Any(d=>d),Is.True);
+            int sun=CosmicHierarchyCatalog.IndexOf("Sun");
+            int outbound=0,galaxies=0;
+            const int runs=20;
+            for(int seed=0;seed<runs;seed++){
+                foreach(CosmicFlybyEvent e in CosmicFlybyModel.Generate(model,path,world,100+seed)){
+                    CosmicFlybyClass info=e.Info;
+                    // 画面の端（視線から 45°）に来たとき、目に留まる距離の内側にある（最接近の距離は確率で引いた値）。
+                    double range=CosmicFlybyModel.NotableRange(info.Kind,e.AbsoluteMagnitude,e.Diameter);
+                    Assert.That(e.Closest*Math.Sqrt(2),Is.LessThanOrEqualTo(range*(1+1e-9)),info.Id);
+                    if(info.Kind!=CosmicFlybyKind.Star){Assert.That(e.Closest,Is.GreaterThanOrEqualTo(0.75*e.Diameter*(1-1e-9)),info.Id);}
+                    // 観測で分かっている範囲には置かない（エール輝星カタログ、2MRS、太陽の近くの星雲）。
+                    double fromSun=CosmicMath.Difference(CosmicFlybyModel.WorldPosition(e,world),world[sun]).Length;
+                    if(info.Kind==CosmicFlybyKind.Star){Assert.That(CosmicFlybyModel.Apparent(e.AbsoluteMagnitude,fromSun),Is.GreaterThan(CosmicFlybyModel.BrightStarCatalogLimit-1e-6),info.Id);}
+                    if(info.Kind==CosmicFlybyKind.Nebula){Assert.That(fromSun,Is.GreaterThan(CosmicFlybyModel.NebulaKnownRadiusPc*CosmicHierarchyCatalog.Parsec*(1-1e-6)),info.Id);}
+                    if(info.Kind==CosmicFlybyKind.Galaxy){galaxies++;Assert.That(CosmicFlybyModel.Apparent(e.AbsoluteMagnitude,fromSun),Is.GreaterThan(CosmicFlybyModel.GalaxySurveyLimitV-1e-6));}
+                    Assert.That(e.U,Is.InRange(0.0,CosmicHierarchyShot.MaxU));
+                    Assert.That(e.Window,Is.InRange(0.0,1.0));
+                    if(e.U>2.5&&e.U<4.5){outbound++;}
+                }
+            }
+            // 天の川の円盤から出る区間では、明るい恒星が「たまに」通る（試算: 1 回の再生で 0〜6 個、平均 2.3）。銀河はまれ（試算: 60 回で 0 個）。
+            Assert.That(outbound/(double)runs,Is.InRange(0.5,20.0));
+            Assert.That(galaxies,Is.LessThanOrEqualTo(5));
+        }
+
+        [Test]
         public void EveryKeyHasCaptionsInBothLanguagesAndEnglishIsAscii(){
             foreach(CosmicHierarchyKey key in CosmicHierarchyShot.Keys){
                 foreach(string suffix in new[]{".title",".body"}){

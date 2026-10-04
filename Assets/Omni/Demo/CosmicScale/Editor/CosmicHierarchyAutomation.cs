@@ -55,6 +55,7 @@ namespace Omni.CosmicScale.Editor{
                 if(text.StartsWith("timing:",StringComparison.Ordinal)){string[] p=text.Split(':');BeginTiming(Number(p[1]),int.Parse(p[2],CultureInfo.InvariantCulture));return;}
                 if(text.StartsWith("lens:",StringComparison.Ordinal)){BeginLens(Number(text.Substring(5)));return;}
                 if(text.StartsWith("plunge:",StringComparison.Ordinal)){BeginPlunge(text.Substring(7));return;}
+                if(text.StartsWith("flyby-shots:",StringComparison.Ordinal)){BeginFlybyShots(text.Substring(12));return;}
                 if(text.StartsWith("plunge-shadow:",StringComparison.Ordinal)){BeginPlungeShadow(text.Substring(14));return;}
                 Write("OK\n"+Execute(text));
             }catch(Exception e){
@@ -74,6 +75,11 @@ namespace Omni.CosmicScale.Editor{
 
         internal static string Execute(string text){
             if(text=="build"){return CosmicHierarchySceneBuilder.Build();}
+            if(text.StartsWith("flyby-seed:",StringComparison.Ordinal)){
+                CosmicHierarchyDirector playing=PlayingDirector();
+                playing.FixFlybySeed(int.Parse(text.Substring(11),NumberStyles.Integer,CultureInfo.InvariantCulture));
+                return FlybySummary(playing);
+            }
             if(text=="build-windows"){return CosmicHierarchyPlayerBuilder.BuildWindows();}
             if(text=="build-webgpu"){return CosmicHierarchyPlayerBuilder.BuildWebGpu();}
             if(text=="status"){return Status();}
@@ -278,6 +284,61 @@ namespace Omni.CosmicScale.Editor{
                         if(passed){job.Passed++;}else{job.Failed++;}
                         CosmicPlungeSample sample=director.PlungeSample;
                         return FormattableString.Invariant($"{label} tau={tau:0.00} r={sample.Radius:0.000}Rs psiRaindrop={CosmicPlungeOptics.RaindropShadowAngle(sample.Radius)*180/Math.PI:0.000}deg alphaStatic={CosmicPlungeOptics.StaticShadowAngle(sample.Radius)*180/Math.PI:0.000}deg: {(passed?"PASS":"FAIL")} darkPx={dark} expectedPx={expected:0} ratio={ratio:0.0000} nonFinite={nonFinite}");
+                    },
+                });
+            }
+            Start(job);
+        }
+
+        /// <summary>通過天体の一覧の要約（種、種類ごとの数、最初の数件）。</summary>
+        private static string FlybySummary(CosmicHierarchyDirector director){
+            var text=new StringBuilder();
+            text.Append(FormattableString.Invariant($"seed={director.FlybySeed} events={director.Flybys.Count}"));
+            foreach(var group in director.Flybys.GroupBy(e=>e.Info.Id).OrderBy(g=>g.Key)){text.Append(" "+group.Key+"="+group.Count());}
+            return text.ToString();
+        }
+
+        /// <summary>
+        /// 通過天体の撮影: flyby-shots:&lt;件数&gt;。今の種の一覧から、種類ごとに目に留まる度合いの大きいものを選び、目に留まる範囲の u を探して
+        /// HUD のラベルの対象になった位置で PNG を撮ります（カメラの描画だけ、HUD は screen: で）。
+        /// </summary>
+        private static void BeginFlybyShots(string spec){
+            CosmicHierarchyDirector director=PlayingDirector();
+            int limit=int.Parse(spec,NumberStyles.Integer,CultureInfo.InvariantCulture);
+            var job=new Job{Folder=LogFolder+"/Flyby/"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture)};
+            var picked=new List<int>();
+            foreach(CosmicFlybyKind kind in new[]{CosmicFlybyKind.Galaxy,CosmicFlybyKind.Nebula,CosmicFlybyKind.Star}){
+                var candidates=Enumerable.Range(0,director.Flybys.Count).Where(i=>director.Flybys[i].Info.Kind==kind).ToList();
+                // 種類ごとに、u の離れたものを順に（同じ場所に集まるのを避ける）。
+                double lastU=double.NegativeInfinity;
+                foreach(int i in candidates){
+                    if(picked.Count>=limit){break;}
+                    if(Math.Abs(director.Flybys[i].U-lastU)<0.3){continue;}
+                    picked.Add(i);lastU=director.Flybys[i].U;
+                }
+            }
+            foreach(int index in picked){
+                int target=index;
+                job.Steps.Enqueue(new Step{
+                    Setup=()=>{
+                        director.InputSuppressed=true;director.Playing=false;director.SetSimulationTime(FixedEpoch);
+                        CosmicFlybyEvent e=director.Flybys[target];
+                        // 目に留まる範囲の中で、ラベルの対象になる u を探します。
+                        double best=e.U;
+                        for(int k=0;k<=40;k++){
+                            double u=e.U-e.Window+2*e.Window*k/40.0;
+                            director.Seek(u);
+                            if(director.VisibleFlybys.Any(v=>v.Event==target)){best=u;break;}
+                        }
+                        director.Seek(best);
+                    },
+                    Capture=()=>{
+                        CosmicFlybyEvent e=director.Flybys[target];
+                        string label=FormattableString.Invariant($"{e.Info.Id}-u{director.U:00.000}");
+                        CosmicScaleAutomation.RenderPng(director.RenderCamera,job.Folder,label);
+                        bool visible=director.VisibleFlybys.Any(v=>v.Event==target);
+                        if(visible){job.Passed++;}else{job.Failed++;}
+                        return FormattableString.Invariant($"{label} closest={e.Closest/CosmicHierarchyCatalog.Parsec:0.###}pc M={e.AbsoluteMagnitude:0.0} diameter={e.Diameter/CosmicHierarchyCatalog.Parsec:0.###}pc: {(visible?"PASS":"FAIL")}");
                     },
                 });
             }

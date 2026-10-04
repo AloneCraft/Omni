@@ -1,6 +1,7 @@
 // CosmicHierarchy の光点。天体が画面上で数画素より小さくなったとき、中心の位置に一定の画素の大きさの光を描きます。
 // 3D の色バッファへ描くので、重力レンズ（CosmicLensPass）で曲がり、Bloom もかかります。加算合成、keyword は使いません。
-// _CosmicP0: rgb = 色、w = 明るさ。_CosmicP1: x = 光の半径（画素）、y,z = 天体の円板の半径（画素）がこの範囲で光点を消す。
+// _CosmicP0: rgb = 色、w = 明るさ。_CosmicP1: x = 光の半径（画素）、y,z = 天体の円板の半径（画素）がこの範囲で光点を消す、
+// w = 1 なら通過する恒星（明るさ・表面温度・光の半径を global の _CosmicState[番号].x・y・z から読む）。
 // global の _CosmicState[番号].w = 光点の重み。
 Shader "Omni/CosmicScale/CosmicPointGlow"
 {

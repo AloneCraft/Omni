@@ -142,7 +142,12 @@ namespace Omni.CosmicScale.Editor{
                     case CosmicNodeVisual.Universe:{
                         CosmicLook look=VolumeLook(node.Id);
                         body=Logical(system.transform,node.Id+" Body",L.Vector3.Zero,model.Rotation(i,t).ToLogical(),node.Diameter);
-                        Renderer(body.gameObject,sphere,BodyMaterial(i,node.Id,CosmicScaleSceneBuilder.ShaderPath(CosmicShaderKind.Volume),look));
+                        Material volumeMaterial=BodyMaterial(i,node.Id,CosmicScaleSceneBuilder.ShaderPath(CosmicShaderKind.Volume),look);
+                        // CosmicScale と1対1に対応する体積は、CosmicScale と同じ焼いた密度（CosmicVolumeAtlas）を引きます。焼かない解析的な経路は
+                        // 歩ごとにノイズを引いて最後まで歩くので、画面を大きく占めると重い（観測可能な宇宙を外から見る場面が Player で 32.7 ms、2026-10-03）。
+                        Vector4 bodyCode=volumeMaterial.GetVector("_CosmicBody");bodyCode.w=BakedVolumeCode(node.Id);volumeMaterial.SetVector("_CosmicBody",bodyCode);
+                        EditorUtility.SetDirty(volumeMaterial);
+                        Renderer(body.gameObject,sphere,volumeMaterial);
                         volumes++;
                         break;
                     }
@@ -183,6 +188,7 @@ namespace Omni.CosmicScale.Editor{
                 Renderer(pose.gameObject,sphere,material);
             }
             int clouds=ConfigureClouds(model,nodes);
+            L.Transform[] flybys=ConfigureFlybys(world,quad,sphere);
             L.Transform cameraPose=Logical(world,"Main Camera",L.Vector3.Zero,L.Quaternion.Identity,1);
             Camera camera=ConfigureCamera(cameraPose.gameObject);
             var state=new CosmicHierarchyState();
@@ -191,6 +197,10 @@ namespace Omni.CosmicScale.Editor{
             GameObject directorObject=RootObject(scene,"CosmicHierarchy Director");
             var director=directorObject.GetComponent<CosmicHierarchyDirector>();if(director==null){director=directorObject.AddComponent<CosmicHierarchyDirector>();}
             director.Configure(cameraPose,camera,nodes,bodies,lines);
+            director.ConfigureFlybys(flybys);
+            ComputeShader volumeBake=CosmicScaleSceneBuilder.Load<ComputeShader>(CosmicScaleSceneBuilder.VolumeBakePath);
+            director.ConfigureVolumeBake(volumeBake);
+            CosmicVolumeAtlas.EnsureBaked(volumeBake);
             var lens=directorObject.GetComponent<CosmicLensPass>();if(lens==null){lens=directorObject.AddComponent<CosmicLensPass>();}
             lens.ConfigureEditMode(false);
             Material plunge=ShaderMaterial(MaterialFolder+"/Plunge.mat","Plunge",PlungeShaderPath);EditorUtility.SetDirty(plunge);
@@ -283,6 +293,57 @@ namespace Omni.CosmicScale.Editor{
         }
 
         /// <summary>体積の見た目。CosmicScale の同じ種類の天体の見た目を元に、シードと色を変えます（形はどれも手続き生成の概略）。</summary>
+        /// <summary>
+        /// 焼いた体積の番号（CosmicVolumeAtlas.CodeOf）。見た目の元にした CosmicScale の天体と形が同じものだけで、形を変えている M31・M33・SMC は 0（解析的な経路）。
+        /// </summary>
+        public static int BakedVolumeCode(string id){
+            switch(id){
+                case "MilkyWay":return CosmicVolumeAtlas.CodeOf(CosmicCatalog.AnchorId);
+                case "LMC":return CosmicVolumeAtlas.CodeOf("LMC");
+                case "VirgoSC":return CosmicVolumeAtlas.CodeOf("SloanWall");
+                case "Laniakea":return CosmicVolumeAtlas.CodeOf("Laniakea");
+                case "PiscesCetus":return CosmicVolumeAtlas.CodeOf("HerculesWall");
+                case "ObservableUniverse":return CosmicVolumeAtlas.CodeOf("ObservableUniverse");
+                default:return 0;
+            }
+        }
+
+        /// <summary>通過する恒星の光の明るさ（材質の P0.w）。</summary>
+        public const float FlybyStarBrightness=1.4f;
+
+        /// <summary>
+        /// 通過天体の枠（CosmicFlybyModel）: 恒星 6 個（光点の動的な型）と、体積の見た目ごとに 1 個（星雲・銀河の見た目は CosmicScale と同じで、
+        /// 焼いた密度は使わない解析的な経路）。位置・向き・大きさと明るさは Director が毎フレーム書きます。Scene BRG の自動所有から外します。
+        /// 枠は常に有効のままにし、使わない間は明るさ 0（シェーダーが最初に描画を打ち切る）で消します。非表示（SetActive(false)）にすると、
+        /// BRG から外す印も無効になって BRG の準備に数えられ（常駐 47 → 105、2026-10-03）、実行中の切り替えは BRG の作り直しを招きます。
+        /// </summary>
+        private static L.Transform[] ConfigureFlybys(Transform world,Mesh quad,Mesh sphere){
+            var slots=new L.Transform[CosmicFlybyModel.SlotCount];
+            for(int s=0;s<CosmicFlybyModel.StarSlots;s++){
+                L.Transform pose=Logical(world,"FlybyStar"+s,L.Vector3.Zero,L.Quaternion.Identity,1);
+                Material material=ShaderMaterial(MaterialFolder+"/FlybyStar"+s+".mat","FlybyStar"+s,GlowShaderPath);
+                Apply(material,CosmicHierarchyModel.FlybyStateIndex(s),0,0,new Vector4(1,1,1,FlybyStarBrightness),new Vector4(4,1e6f,2e6f,1),Vector4.zero,Vector4.zero);
+                EditorUtility.SetDirty(material);
+                Renderer(pose.gameObject,quad,material);
+                slots[s]=Exclude(pose);
+            }
+            for(int v=0;v<CosmicFlybyModel.VolumeLooks.Length;v++){
+                string id=CosmicFlybyModel.VolumeLooks[v];
+                int index=CosmicHierarchyModel.FlybyStateIndex(CosmicFlybyModel.StarSlots+v);
+                CosmicLook look=CosmicScaleLooks.For(CosmicCatalog.Find(id));look.Seed=301+v;
+                L.Transform pose=Logical(world,"Flyby"+id,L.Vector3.Zero,L.Quaternion.Identity,1);
+                Renderer(pose.gameObject,sphere,BodyMaterial(index,"Flyby"+id,CosmicScaleSceneBuilder.ShaderPath(CosmicShaderKind.Volume),look));
+                slots[CosmicFlybyModel.StarSlots+v]=Exclude(pose);
+            }
+            return slots;
+        }
+
+        private static L.Transform Exclude(L.Transform pose){
+            if(pose.GetComponent<RadialSceneBatchRendererExclusion>()==null){pose.gameObject.AddComponent<RadialSceneBatchRendererExclusion>();}
+            pose.gameObject.SetActive(true);
+            return pose;
+        }
+
         private static CosmicLook VolumeLook(string id){
             CosmicLook From(string source,float seed,int queue){CosmicLook look=CosmicScaleLooks.For(CosmicCatalog.Find(source));look.Seed=seed;look.RenderQueue=queue;return look;}
             switch(id){

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -57,6 +58,10 @@ namespace Omni.CosmicScale{
         /// <summary>突入の最後に暗転する時間と、暗転したまま止まる時間（実時間の秒）。</summary>
         public const double PlungeFadeSeconds=1.5,PlungeBlackSeconds=3.0;
 
+        [Tooltip("星雲・銀河・宇宙の網の3次元密度を起動時に焼く compute shader（CosmicVolumeBake、CosmicScale と共有）。")]
+        [SerializeField]private ComputeShader m_VolumeBake;
+        [Tooltip("通過天体の枠（恒星 6、体積は CosmicFlybyModel.VolumeLooks の順）。再生ごとに確率で置いた天体を割り当てます。")]
+        [SerializeField]private L.Transform[] m_FlybySlots=Array.Empty<L.Transform>();
         [SerializeField]private L.Transform m_CameraPose;
         [SerializeField]private Camera m_Camera;
         [Tooltip("階層のノード（CosmicHierarchyCatalog の順）。親からの相対位置を書きます。")]
@@ -82,6 +87,9 @@ namespace Omni.CosmicScale{
         public void Configure(L.Transform cameraPose,Camera camera,L.Transform[] nodes,L.Transform[] bodies,L.Transform[] orbitLines){
             this.m_CameraPose=cameraPose;this.m_Camera=camera;this.m_Nodes=nodes;this.m_Bodies=bodies;this.m_OrbitLines=orbitLines;
         }
+        public void ConfigureVolumeBake(ComputeShader bake){this.m_VolumeBake=bake;}
+        /// <summary>通過天体の枠（CosmicFlybyModel.SlotCount 個、恒星 6 のあとに体積を VolumeLooks の順）。</summary>
+        public void ConfigureFlybys(L.Transform[] slots){this.m_FlybySlots=slots;}
         public void ConfigurePresentation(Volume postProcess,AudioSource music,GameObject observer){this.m_PostProcess=postProcess;this.m_Music=music;this.m_Observer=observer;}
 
         public bool Started=>this.m_Started;
@@ -126,6 +134,9 @@ namespace Omni.CosmicScale{
             this.m_U=start!=null&&double.TryParse(start,NumberStyles.Float,CultureInfo.InvariantCulture,out double u)?u:this.m_StartU;
             if(CosmicScaleDirector.FindArgument(CosmicScaleDirector.AutoplayArgument,arguments,Application.absoluteURL)=="0"){this.m_Playing=false;}
             this.m_SimulationTime=ParseEpoch(CosmicScaleDirector.FindArgument(EpochArgument,arguments,Application.absoluteURL),DateTime.UtcNow);
+            string seed=CosmicScaleDirector.FindArgument(FlybySeedArgument,arguments,Application.absoluteURL);
+            if(seed!=null&&int.TryParse(seed,NumberStyles.Integer,CultureInfo.InvariantCulture,out int fixedSeed)){this.m_FixedFlybySeed=fixedSeed;}
+            this.RegenerateFlybys(this.m_FixedFlybySeed??Environment.TickCount);
             this.m_Hold=this.m_U<=0?OpeningHoldSeconds:0;
             this.m_MusicDisabled=CosmicScaleMusic.IsDisabledByArguments(arguments,Application.absoluteURL);
             if(this.m_Music!=null){this.m_Music.loop=true;this.m_Music.playOnAwake=false;this.m_Music.spatialBlend=0;this.m_Music.volume=this.m_MusicVolume;}
@@ -169,7 +180,11 @@ namespace Omni.CosmicScale{
         /// <summary>時刻（J2000.0 からの秒）を直接設定します（自動化・受入の再現のため）。</summary>
         public void SetSimulationTime(double seconds){this.m_SimulationTime=seconds;this.Apply();}
         public void TravelTo(double u){this.m_Target=Math.Clamp(u,0,CosmicHierarchyShot.MaxU);this.m_Hold=0;}
-        public void Restart(){this.m_U=0;this.m_Target=null;this.m_Hold=OpeningHoldSeconds;this.m_Playing=true;this.m_DragYaw=0;this.m_DragPitch=0;this.m_Plunging=false;}
+        public void Restart(){
+            this.m_U=0;this.m_Target=null;this.m_Hold=OpeningHoldSeconds;this.m_Playing=true;this.m_DragYaw=0;this.m_DragPitch=0;this.m_Plunging=false;
+            // 通過天体は再生のたびに引き直します（種を固定したときは同じ）。
+            this.RegenerateFlybys(this.m_FixedFlybySeed??unchecked(this.FlybySeed*1103515245+12345));
+        }
         public void SetDrag(double yaw,double pitch){this.m_DragYaw=yaw;this.m_DragPitch=Math.Clamp(pitch,-80,80);this.Apply();}
         public double DragYaw=>this.m_DragYaw;
         public double DragPitch=>this.m_DragPitch;
@@ -247,6 +262,7 @@ namespace Omni.CosmicScale{
                 WriteOrbitLine(pose,this.m_Model.OrbitLine(line,t));
             }
             if(this.m_Plunging){this.ApplyPlunge();}
+            this.UpdateFlybys();
             PlungeActive=this.m_Plunging;
             if(this.m_CameraPose!=null){
                 this.m_CameraPose.LocalPosition=this.m_State.CameraPosition;
@@ -255,8 +271,111 @@ namespace Omni.CosmicScale{
             }
             if(this.m_Camera!=null){this.m_Camera.fieldOfView=(float)CosmicHierarchyShot.VerticalFovDegrees;}
             LensActive=this.m_State.LensActive;
+            // 焼いた体積（CosmicVolumeAtlas）。作成済みなら global を結び直すだけです。焼けない環境では解析的な経路になります。
+            CosmicVolumeAtlas.EnsureBaked(this.m_VolumeBake);
             WriteGlobals(this.m_Model,this.m_State,this.m_Seconds,this.m_GlobalState);
             this.ApplyExposure();
+        }
+
+        /// <summary>通過天体の種を固定する起動引数（例: cosmic-flyby-seed=42）。無ければ再生のたびに変わります。</summary>
+        public const string FlybySeedArgument="cosmic-flyby-seed=";
+        /// <summary>今の通過天体の種と一覧（U の順）。</summary>
+        public int FlybySeed{get;private set;}
+        public IReadOnlyList<CosmicFlybyEvent> Flybys=>this.m_Flybys;
+        /// <summary>今の画面で目に留まる通過天体（明るい・大きい順、HUD のラベル）。</summary>
+        public IReadOnlyList<CosmicFlybyView> VisibleFlybys=>this.m_VisibleFlybys;
+        private List<CosmicFlybyEvent> m_Flybys=new List<CosmicFlybyEvent>();
+        private readonly List<CosmicFlybyView> m_VisibleFlybys=new List<CosmicFlybyView>();
+        private List<CosmicFlybyModel.PathStepInfo> m_FlybyPath;
+        private L.Vector3[] m_FlybyWorld;
+        private int? m_FixedFlybySeed;
+        private int[] m_SlotEvent=Array.Empty<int>();
+        private double[] m_SlotScore=Array.Empty<double>(),m_SlotDistance=Array.Empty<double>();
+        private L.Vector3[] m_SlotPosition=Array.Empty<L.Vector3>();
+        private bool[] m_SlotOn=Array.Empty<bool>();
+        /// <summary>通過する恒星の光の明るさの上限と、光の半径（画素）の上限。</summary>
+        public const double FlybyStarIntensityLimit=8,FlybyStarPixelLimit=24;
+
+        /// <summary>通過天体を種 <paramref name="seed"/> で引き直します（経路は最初の1回だけ求めて使い回す）。自動化・受入は種を固定できます。</summary>
+        public void RegenerateFlybys(int seed){
+            if(this.m_Model==null){return;}
+            if(this.m_FlybyPath==null){this.m_FlybyPath=CosmicFlybyModel.Path(this.m_Model,this.m_SimulationTime,out this.m_FlybyWorld);}
+            this.FlybySeed=seed;
+            this.m_Flybys=CosmicFlybyModel.Generate(this.m_Model,this.m_FlybyPath,this.m_FlybyWorld,seed);
+        }
+
+        /// <summary>種を固定して引き直します（自動化）。</summary>
+        public void FixFlybySeed(int seed){this.m_FixedFlybySeed=seed;this.RegenerateFlybys(seed);this.Apply();}
+
+        /// <summary>
+        /// 今の u で目に留まる通過天体を枠へ割り当てます。恒星は明るい順に 6 個、体積は見た目の型ごとに最も大きく見える 1 個。
+        /// 割り当てのない枠は明るさ 0（シェーダーが描画を打ち切る）にし、体積は 1 m に縮めます。SetActive は使いません
+        /// （BRG から外す印が無効になり、切り替えが BRG の作り直しを招くため。CosmicHierarchySceneBuilder.ConfigureFlybys）。
+        /// </summary>
+        private void UpdateFlybys(){
+            int slots=this.m_FlybySlots.Length,stars=CosmicFlybyModel.StarSlots;
+            if(this.m_SlotEvent.Length!=slots){
+                this.m_SlotEvent=new int[slots];this.m_SlotScore=new double[slots];this.m_SlotDistance=new double[slots];this.m_SlotPosition=new L.Vector3[slots];
+                this.m_SlotOn=new bool[slots];
+            }
+            for(int s=0;s<slots;s++){this.m_SlotEvent[s]=-1;this.m_SlotScore[s]=0;}
+            this.m_VisibleFlybys.Clear();
+            if(!this.m_Plunging&&this.m_Flybys.Count>0&&slots>=CosmicFlybyModel.SlotCount){
+                double u=this.m_State.U;
+                int first=0,last=this.m_Flybys.Count;
+                while(first<last){int mid=(first+last)/2;if(this.m_Flybys[mid].U<u-1.0){first=mid+1;}else{last=mid;}}
+                for(int i=first;i<this.m_Flybys.Count&&this.m_Flybys[i].U<=u+1.0;i++){
+                    CosmicFlybyEvent e=this.m_Flybys[i];
+                    if(Math.Abs(u-e.U)>e.Window){continue;}
+                    L.Vector3 position=CosmicFlybyModel.WorldPosition(e,this.m_State.World);
+                    double distance=CosmicMath.Difference(position,this.m_State.CameraPosition).Length;
+                    // 目に留まる度合い（1 以上で目に留まる）: 恒星は 1 等に対する明るさの比、体積は 2° に対する角度の比。
+                    double score;int slot=-1;
+                    if(e.Info.Kind==CosmicFlybyKind.Star){
+                        score=Math.Pow(10,-0.4*(CosmicFlybyModel.Apparent(e.AbsoluteMagnitude,distance)-CosmicFlybyModel.StarNotableMagnitude));
+                        if(score<0.02){continue;}
+                        double weakest=double.MaxValue;
+                        for(int s=0;s<stars;s++){if(this.m_SlotScore[s]<weakest){weakest=this.m_SlotScore[s];slot=s;}}
+                    }else{
+                        score=e.Diameter/Math.Max(distance,1)/CosmicFlybyModel.NotableAngle;
+                        if(score<0.3||distance<0.6*e.Diameter){continue;}
+                        slot=stars+e.Info.Variant;
+                    }
+                    if(slot<0||score<=this.m_SlotScore[slot]){continue;}
+                    this.m_SlotEvent[slot]=i;this.m_SlotScore[slot]=score;this.m_SlotDistance[slot]=distance;this.m_SlotPosition[slot]=position;
+                }
+            }
+            double reference=CosmicFlybyModel.StarReference(this.m_State.Distance);
+            for(int s=0;s<slots;s++){
+                L.Transform pose=this.m_FlybySlots[s];
+                int index=CosmicHierarchyModel.FlybyStateIndex(s);
+                this.m_State.Fade[index]=0;this.m_State.Emission[index]=1;this.m_State.Angle[index]=0;this.m_State.Glow[index]=0;
+                bool on=this.m_SlotEvent[s]>=0;
+                if(pose==null){continue;}
+                if(!on){
+                    if(s>=stars&&this.m_SlotOn.Length==slots&&this.m_SlotOn[s]){L.Scalar one=CosmicMath.Number(1);pose.LocalScale=new L.Vector3(one,one,one);pose.SyncUnityTransform();}
+                    if(this.m_SlotOn.Length==slots){this.m_SlotOn[s]=false;}
+                    continue;
+                }
+                if(this.m_SlotOn.Length==slots){this.m_SlotOn[s]=true;}
+                CosmicFlybyEvent e=this.m_Flybys[this.m_SlotEvent[s]];
+                pose.LocalPosition=this.m_SlotPosition[s];
+                if(s<stars){
+                    // 明るさは天の川の点群と同じ露出（基準の等級）で決め、明るいほど光を大きくします。
+                    double flux=Math.Pow(10,-0.4*(CosmicFlybyModel.Apparent(e.AbsoluteMagnitude,this.m_SlotDistance[s])-reference));
+                    this.m_State.Fade[index]=(float)Math.Min(flux,FlybyStarIntensityLimit);
+                    this.m_State.Emission[index]=e.Info.Temperature;
+                    this.m_State.Angle[index]=(float)Math.Min(4*(0.7+0.5*Math.Log10(1+flux)),FlybyStarPixelLimit);
+                }else{
+                    double angle=e.Diameter/Math.Max(this.m_SlotDistance[s],1);
+                    this.m_State.Fade[index]=(float)CosmicMath.SmoothStep(0.008,0.025,angle);
+                    L.Scalar scale=CosmicMath.Number(e.Diameter);
+                    pose.LocalRotation=e.Rotation.ToLogical();pose.LocalScale=new L.Vector3(scale,scale,scale);
+                }
+                pose.SyncUnityTransform();
+                if(this.m_SlotScore[s]>=1){this.m_VisibleFlybys.Add(new CosmicFlybyView(this.m_SlotEvent[s],this.m_SlotPosition[s],this.m_SlotScore[s]));}
+            }
+            this.m_VisibleFlybys.Sort((a,b)=>b.Score.CompareTo(a.Score));
         }
 
         /// <summary>最後の場面のカメラの位置から、測地線に沿った突入を始めます。軌道面は、カメラの向きと円盤の法線から決めます。</summary>

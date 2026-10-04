@@ -16,6 +16,7 @@ Cosmic Hierarchy は Cosmic Scale デモの 2 つ目の Scene（`Assets/Omni/Dem
 - 観測可能な宇宙からは逆に近づき、いて座A* に入る。演出は NASA SVS 14576（いて座A* と同じ質量の回転しないブラックホールへの突入）のように、物理（シュバルツシルト時空の光線追跡）で描く。NASA の映像そのものは使わない。
 - 内部の構造は実際の天文カタログで作る。配布は商用の可能性があるので、非営利条件のカタログ（ESA の Hipparcos・Gaia は CC BY-NC 3.0 IGO）は使わない。
 - HUD の文字は YouTube の動画で読める大きさにする。降着円盤は雲ではなく、軌道に沿う筋（トレイル状）にする。
+- 点群の中を進むとき、まれに視線のそばを通る天体を、恒星・星雲・銀河として確率的にあり得る距離で描く（再生ごとに変わる。種類と最接近の距離をラベルで出す）。
 - BGM は OpenGameArt の "Outer Space Loop"（wipics、CC0）。
 
 製品デモとして同梱し（`OmniProductDemo.CosmicHierarchyScenePath`）、Build Settings には登録しない。
@@ -25,7 +26,7 @@ Cosmic Hierarchy は Cosmic Scale デモの 2 つ目の Scene（`Assets/Omni/Dem
 - コードは CosmicScale の asmdef に入る。Runtime は `Runtime/Hierarchy/`、Editor は `CosmicHierarchySceneBuilder`（Scene の差分生成、点群のメッシュの生成）と `CosmicHierarchyAutomation`（`Temp/CosmicHierarchy/request.txt` の要求ブリッジ。CosmicScale のブリッジとは別のファイル）。テストは `Assets/Development/Tests/EditMode/CosmicScale/CosmicHierarchyTests.cs`。
 - 見た目の定数は CosmicScale の `CosmicScaleLooks` を読み、シードと一部の値だけ変える。共有シェーダー（惑星・恒星・コロナ・体積・空）はそのまま使い、新しいシェーダーは軌道線 `CosmicOrbitLine`、光点 `CosmicPointGlow`、境界の殻 `CosmicBoundaryShell`、重力レンズのブラックホール `CosmicLensingBlackHole`、点群 `CosmicPointCloud`、突入の全画面 `CosmicPlunge` の 6 本。
 - Unity の親子 = Logical の親子。各ノードは向きを持たない枠（ワールドの軸のまま）で、子の位置は親の中心からの相対ベクトルを Logical へ書く。ワールド位置は親から順に Logical で足すだけなので、観測可能な宇宙（4e26 m）の中でも月の位置は Logical の分解能のまま決まる（回転を合成しないため誤差が積み上がらない）。本体（球・恒星・ブラックホール・体積）、光点、軌道線、境界の殻、点群はノードの子に置く。
-- `CosmicHierarchyCatalog`（ノードと出典）、`CosmicFrames`（座標系）、`CosmicOrbit`（軌道）、`CosmicHierarchyCatalogData`（カタログのバイナリの読み込みと点の変換、純関数）、`CosmicHierarchyModel`（時刻 T の配置、純関数）、`CosmicHierarchyShot`（再生位置 u・時刻 T・ドラッグの純関数）、`CosmicPlungeTrajectory` と `CosmicPlungeOptics`（突入の測地線と影の縁、純関数）、`CosmicHierarchyDirector`（T の積分、入力、突入、Logical と global の書き込み、露出、BGM）、`CosmicHierarchyHud`、`CosmicLensPass`。
+- `CosmicHierarchyCatalog`（ノードと出典）、`CosmicFrames`（座標系）、`CosmicOrbit`（軌道）、`CosmicHierarchyCatalogData`（カタログのバイナリの読み込みと点の変換、純関数）、`CosmicHierarchyModel`（時刻 T の配置、純関数）、`CosmicHierarchyShot`（再生位置 u・時刻 T・ドラッグの純関数）、`CosmicPlungeTrajectory` と `CosmicPlungeOptics`（突入の測地線と影の縁、純関数）、`CosmicFlybyModel`（通過天体の生成、純関数）、`CosmicHierarchyDirector`（T の積分、入力、突入、Logical と global の書き込み、露出、BGM）、`CosmicHierarchyHud`、`CosmicLensPass`。
 
 ## 座標系とデータ
 
@@ -53,9 +54,18 @@ Cosmic Hierarchy は Cosmic Scale デモの 2 つ目の Scene（`Assets/Omni/Dem
 - 操作: 自動再生、ドラッグで注視点のまわりを回す（Home で戻る）、Space 一時停止、←→ 前後の場面、ホイールで前後、L 言語、M 音楽、O ワイプ（既定は非表示）、H UI 非表示、F3 技術情報。突入中の ←→・ホイールは突入をやめて場面へ戻る。
 - HUD は基準解像度 1080p で、題 64 px、場面の見出し 56 px、説明 32 px、時間の倍率と注記 26〜28 px、ラベル 26 px、階層ツリー 24 px（YouTube の標準の再生枠、約 0.6 倍でも説明が 19 px）。ツリーは題・状態の下に続けて並べ（副題が折り返しても重ならない）、段の深さに応じて左の余白で字下げする（Label は行頭の空白を詰めるので空白では字下げできない）。突入中はツリーとラベルを隠す。
 
+### 通過天体（確率で置く恒星・星雲・銀河）
+
+- カメラは毎秒、注視点までの距離の約 0.4 倍進むので、実際の密度で最も近くを通る恒星（天の川の円盤の中で典型的に 0.06 pc）は 1 フレーム未満で通り過ぎて見えない。そこで「目に留まる」天体だけを置く: 画面の端（視線から 45°）に来たとき、恒星は見かけで 1 等より明るい（夜空で最も明るい星の仲間）、星雲・銀河は角度 2°（0.035 rad）以上。さらに、その条件を満たす距離（目に留まる距離）を、カメラが 0.3 秒で進む距離より長くする（0.3 秒は、0.5 秒では銀河が一度も出ず 0.2 秒では 60 回に 1 回だった試算から決めた値）。
+- 経路の刻み（u で 0.005）ごと、種類ごとに、目に留まる距離までの筒の体積 × 数密度を期待値にしてポアソン分布で数を引き、最接近の距離は筒の断面に一様に（確率は半径に比例）引く。最接近の距離は確率的にあり得る値になる。数密度は概略値（推定）: 恒星は太陽の近くの型ごとの数密度（O・B・A・F・G・K・M の主系列星、K・M の巨星、青・赤の超巨星、白色矮星）に、天の川の指数円盤（スケール長 2.6 kpc、若い星の厚さ 90 pc、ほかは 300 pc）とバルジ（古い星だけ）の倍率を掛ける。星雲は惑星状星雲（Frew 2008 の局所の数密度 約 7e-9 個/pc³ を形で分ける）、超新星残骸、HII 領域・星形成領域。銀河は Schechter の光度関数（φ* = 0.0016 Mpc⁻³、M* = −21、α = −1.25）に、局所銀河群 80、おとめ座超銀河団 3、ラニアケア 1.5 の倍率。
+- 観測で分かっている範囲には置かない（実在のカタログと食い違うため）: 太陽から見て 6.5 等より明るい恒星（エール輝星カタログにある）、天の川から見て V 14.5 等より明るい銀河（2MRS の限界）と局所銀河群の中の M_V < −8 の銀河、太陽から 1.5 kpc 以内の星雲。
+- 再生ごとに種を変えて引き直す（`cosmic-flyby-seed=<整数>` で固定できる）。経路の計算（約 0.3 秒）は最初の1回だけで、引き直しは約 40 ms。位置は、置いたときの注視点のノード（錨）からの相対で持ち、錨とともに動く（太陽の近くの星は太陽とともに銀河を回る）。
+- 出方（60 回の再生の試算）: 天の川の円盤から出る往路では、1 回の再生で 0〜6 個（平均 2.3）の明るい恒星が通る。銀河の中心のまわりを通る場面（u ≈ 5・8・23）は星が密なので、超巨星・巨星・星雲がまとまって通る。銀河は、この速さでは目に留まる大きさにならず、ほぼ出ない（60 回で 0 個）。2MRS の実在の銀河も経路のそばを通るかを調べたが、条件を満たすものはなかった。
+- 描画: 枠は恒星 6 個（光点のシェーダーの動的な型。明るさ・表面温度・光の半径を global の状態の配列から読む）と、体積の見た目ごとに 1 個（惑星状星雲 3 種、超新星残骸、HII 領域、星形成領域、渦巻・不規則・矮小不規則・楕円銀河。CosmicScale の見た目で、焼いた密度は使わない）。Director が毎フレーム、今の u の近くの天体から恒星は明るい順、体積は見た目ごとに最も大きく見えるものを枠に割り当てる。枠は Scene BRG から外し、常に有効のまま明るさ 0 で消す（非表示にすると BRG から外す印も無効になって BRG の準備に数えられ、実行中の切り替えは BRG の作り直しを招く）。HUD は明るい・大きい順に最大 3 個のラベル（「B型の主系列星（確率で置いた天体）・最接近 52 光年」など）と、注記を出す。
+
 ## 描画
 
-- 体積（銀河・構造）はカメラがその外へ出てから現れ、構造はその段を親として説明する場面の手前から出す。内側の様子は点群が担う。光点は親の系の広がりが画面で十分大きいときだけ出し、天体の円板が数画素以上になると消える。軌道線と境界の殻は、その関係を説明する場面の前後だけ出す。
+- 体積（銀河・構造）はカメラがその外へ出てから現れ、構造はその段を親として説明する場面の手前から出す。内側の様子は点群が担う。CosmicScale と形が同じ体積（天の川、LMC、おとめ座超銀河団 = SloanWall、ラニアケア、複合体 = HerculesWall、観測可能な宇宙）は、CosmicScale と同じ起動時に焼いた密度（`CosmicVolumeAtlas`）を引く。焼かない解析的な経路は歩ごとにノイズを引いて最後まで歩くので、画面を大きく占めると重い（観測可能な宇宙を外から見る場面が Player で 32.7 ms だった）。形を変えている M31・M33・SMC は解析的な経路のまま。光点は親の系の広がりが画面で十分大きいときだけ出し、天体の円板が数画素以上になると消える。軌道線と境界の殻は、その関係を説明する場面の前後だけ出す。
 - 透明の前後は renderQueue で決める（外側の構造ほど小さい値）。Unity の奥行きソートは 1e18 m を超える Transform では効かない。軌道線・光点・境界の殻・点群は加算合成で順序に依存しない。
 - 点群（`CosmicPointCloud`）: 1 点ごとの四角形を画素単位で広げ、見かけの等級から明るさを決める。点群ごとに物体空間の原点（太陽・天の川の中心・観測者）と単位（pc）を持ち、float の精度に収める。露出（基準の等級）はカメラと注視点の距離に合わせて上げるが、点群ごとの下限（恒星は肉眼の 6.5 等）と上限で止める。上限が無いと、構造の外へ出るほど一点の明るさが保たれたまま画面上の密度だけが増えて面輝度が距離の 2 乗で増え、白く飛ぶ。上限で止まった後は、外から見た構造の面輝度は物理と同じく距離によらず一定になる。露出を固定の値だけにすると、月や地球の場面でも遠い銀河が全部見える。暗い点は消さずに、光束 ÷ 閾値 の確率で残して閾値の明るさで描く（点ごとの乱数、光の総量の期待値を保つ）。
 - 重力レンズ: `CosmicLensPass` が URP の資産に触れずにカメラごとにパスを注入し、透明物体の後でカメラの色を `_CosmicLensSource` へ写してから、LightMode `"CosmicLens"` だけを持つ `CosmicLensingBlackHole` を RendererList で描く。光線の積分は CosmicScale のブラックホールと同じで、最後に曲がった光線の向きを画面へ投影して写した色を引く。引いた位置の深度がブラックホールの中心より手前なら使わず星空にする（手前の天体の二重像を防ぐ）。画面の外へ曲がった光線は手続きの星空へ切り替える。レンズの場面ではカメラがいて座A* の太陽と反対側（30 Rs）にあり、太陽の光点がアインシュタインリングになる。このブラックホールは Scene BRG の自動所有から外す（`RadialSceneBatchRendererExclusion`）。円盤は突入と同じ薄い円盤（3〜12 Rs、5,200 K、同じ明るさ）で、切り替えで見た目が跳ばない（CosmicScale のいて座A* は厚い高温ガスの殻）。
@@ -65,7 +75,7 @@ Cosmic Hierarchy は Cosmic Scale デモの 2 つ目の Scene（`Assets/Omni/Dem
 
 ## 確認コマンド
 
-`Tools/Invoke-CosmicHierarchy.ps1`（追跡しないローカル専用）: `build`、`open`、`play`、`stop`、`close`、`status`、`seek:<u>`、`epoch:<秒|ISO 8601>`、`drag:<yaw>:<pitch>`、`shots`（各場面と場面の間、NaN と注視天体のまわりの描画を判定）、`lens:<u>`（レンズあり・なしの差分を半径ごとに数える）、`plunge:<固有時 Rs/c,...|all>`（突入の各時点、NaN と明るい画素）、`plunge-shadow:<半径 Rs,...>`（検算の表示で影の画素数を理論の面積と比べる、差 3% 以内で合格）、`show:<Id>:<0|1>`、`screen:<名前>`（HUD を含む Game View）、`timing:<u>:<フレーム数>`、`build-windows`・`build-webgpu`（Player のビルド）。テストは CosmicScale のブリッジの `test`（同じテストアセンブリ）。
+`Tools/Invoke-CosmicHierarchy.ps1`（追跡しないローカル専用）: `build`、`open`、`play`、`stop`、`close`、`status`、`seek:<u>`、`epoch:<秒|ISO 8601>`、`drag:<yaw>:<pitch>`、`shots`（各場面と場面の間、NaN と注視天体のまわりの描画を判定）、`lens:<u>`（レンズあり・なしの差分を半径ごとに数える）、`plunge:<固有時 Rs/c,...|all>`（突入の各時点、NaN と明るい画素）、`plunge-shadow:<半径 Rs,...>`（検算の表示で影の画素数を理論の面積と比べる、差 3% 以内で合格）、`show:<Id>:<0|1>`、`screen:<名前>`（HUD を含む Game View）、`timing:<u>:<フレーム数>`、`flyby-seed:<整数>`（通過天体の種を固定して引き直し、種類ごとの数を返す）、`flyby-shots:<件数>`（種類ごとに通過天体を選び、ラベルの対象になる位置で撮る）、`build-windows`・`build-webgpu`（Player のビルド）。テストは CosmicScale のブリッジの `test`（同じテストアセンブリ）。
 
 Player: `CosmicHierarchyPlayerBuilder` が `CosmicScalePlayerBuilder` の手順（D3D12 単独または WebGPU 単独、品質を 1 段に絞る、BRG sidecar の照合、使わないシェーダーの間引き、設定は後で戻す）を、Scene と出力先だけ差し替えて呼ぶ。出力は `Build/CosmicHierarchy/Windows/CosmicHierarchy.exe` と `Build/CosmicHierarchy/WebGPU`。WebGPU 版はビルド対象が WebGL の Editor が要る。受入は exe を `-hierarchy-acceptance` で起動する（`CosmicHierarchyPlayerAcceptance`）。25 の場面と突入の 5 時点（半径 50・12・3.8・1.3・0.8 Rs）で各 180 フレームを測って画面を撮り、続けて最初から突入の終わりまで自動再生の速さで通して測る（突入の区間は別に集計）。結果は exe の隣の `CosmicHierarchyAcceptance/report.json`（エラーの数を含む）。
 
@@ -76,7 +86,9 @@ Player: `CosmicHierarchyPlayerBuilder` が `CosmicScalePlayerBuilder` の手順�
 - 重力レンズ（`lens:4`）: 変化した画素は半径 337〜360 画素の帯に集中した（太陽の光点のアインシュタインリング）。理論値は約 336 画素で 3% 以内。
 - 突入の影（`plunge-shadow:150,50,20,10,5,3`）: 検算の表示の黒い画素の数と、雨粒の観測者の影の縁を光行差でカメラの系へ移して投影した多角形の面積（画面の矩形で切り取る）の比は 1.0001〜1.0015（6 半径すべて合格）。
 - 突入の各時点（`plunge:all`）: 10 時点で NaN 0。最後の場面から突入への切り替えは、天の川の帯の低周波の相関が上下そのままで 0.53（上下反転では −0.27）で、重ねた途中の画像でも円盤が 1 つに重なる。
-- 性能: Editor の Play では、どの場面も平均 25〜26 ms で、描画内容によらず Editor 側で頭打ちだった（`FrameTimingManager` の GPU 時間も Editor では取れない）。性能の受入は Player で行う（未実施）。
+- 性能: Editor の Play では、どの場面も平均 25〜26 ms で、描画内容によらず Editor 側で頭打ちだった（`FrameTimingManager` の GPU 時間も Editor では取れない）。
+- Windows Player（D3D12、RTX 4060 Ti、1920x1080、`-hierarchy-acceptance`、焼いた体積と通過天体を入れる前）: エラー 0、通し 404.7 秒（突入の終わりまで）で p95 7.65 ms・p99 14.2 ms、突入の区間は p95 7.0 ms。場面ごとの平均は 2〜8 ms で、観測可能な宇宙を外から見る場面だけ 32.7 ms、おとめ座超銀河団へ戻る場面が 13.6 ms（どちらも体積の解析的な経路が画面を大きく占める）。焼いた体積に変えた後の Player の計測はまだ。
+- 通過天体（`flyby-seed:42`）: 2,030 件。`flyby-shots:8` で HII 領域・超新星残骸・赤色超巨星などが写ることを確認。枠を常に有効にした後、BRG の常駐数は通過天体を入れる前と同じ 47。
 
 ## 既知の制限
 

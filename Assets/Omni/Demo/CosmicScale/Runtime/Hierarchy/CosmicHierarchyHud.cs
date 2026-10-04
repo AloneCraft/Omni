@@ -17,6 +17,14 @@ namespace Omni.CosmicScale{
         private Label m_Brand,m_Title,m_Subtitle,m_State,m_Heading,m_Body,m_Time,m_Note,m_Hint,m_TechText,m_TreeTitle;
         private readonly List<Label> m_Tree=new List<Label>();
         private VisualElement m_TreeRoot;
+        /// <summary>通過天体のラベル（明るい・大きい順に最大 <see cref="FlybyLabelCount"/> 個）。</summary>
+        public const int FlybyLabelCount=3;
+        /// <summary>右の端の距離の目盛りの幅（画素、基準 1080p）と、幅が分からないときの通過天体のラベルの幅。</summary>
+        public const float RightReservedWidth=170,FlybyLabelFallbackWidth=640;
+        /// <summary>下の説明（見出し・本文・時間・注記・操作）の領域の高さ（画素、基準 1080p）。通過天体のラベルはここに出しません。</summary>
+        public const float BottomReservedHeight=360;
+        private readonly List<VisualElement> m_FlybyMarkers=new List<VisualElement>();
+        private readonly List<Label> m_FlybyNames=new List<Label>();
         private readonly List<VisualElement> m_Markers=new List<VisualElement>();
         private readonly List<Label> m_Names=new List<Label>();
         private string[] m_LabelTexts=Array.Empty<string>();
@@ -80,6 +88,12 @@ namespace Omni.CosmicScale{
                 VisualElement marker=Marker(node.Level>=0?Accent:Warm);Label name=Text(this.m_LabelTexts[i],node.Level>=0?LabelSize:MemberLabelSize);
                 name.enableRichText=true;name.style.position=Position.Absolute;name.style.color=node.Level>=0?Accent:Warm;
                 this.m_LabelLayer.Add(marker);this.m_LabelLayer.Add(name);this.m_Markers.Add(marker);this.m_Names.Add(name);
+            }
+            this.m_FlybyMarkers.Clear();this.m_FlybyNames.Clear();
+            for(int i=0;i<FlybyLabelCount;i++){
+                VisualElement marker=Marker(Warm);Label name=Text("",MemberLabelSize);
+                name.style.position=Position.Absolute;name.style.color=Warm;
+                this.m_LabelLayer.Add(marker);this.m_LabelLayer.Add(name);this.m_FlybyMarkers.Add(marker);this.m_FlybyNames.Add(name);
             }
             this.m_Ui=Layer();this.m_Root.Add(this.m_Ui);
             var top=new VisualElement{pickingMode=PickingMode.Ignore};top.style.position=Position.Absolute;top.style.left=40;top.style.top=28;top.style.maxWidth=1300;this.m_Ui.Add(top);
@@ -164,6 +178,7 @@ namespace Omni.CosmicScale{
             if(CosmicHierarchyCatalog.All[CosmicHierarchyCatalog.LevelNode(k.ParentLevel)].Estimated){notes.Add(CosmicHierarchyStrings.Get("hier.note.estimated"));}
             // 点群（実際のカタログ）が主役の場面では、カタログの名前を出します。
             if(k.ParentLevel>=3&&!state.LensActive){notes.Add(CosmicHierarchyStrings.Get("hier.note.catalog"));}
+            if(this.m_Director.VisibleFlybys.Count>0){notes.Add(CosmicHierarchyStrings.Get("hier.note.flyby"));}
             this.m_Note.text=string.Join("  ",notes);
             float title=(float)(1-CosmicMath.SmoothStep(0.6,1.4,state.U));
             this.m_Title.style.opacity=title;this.m_Subtitle.style.opacity=title;
@@ -257,6 +272,34 @@ namespace Omni.CosmicScale{
                 }
                 if(show){this.m_Placed.Add(anchor);}
                 Place(this.m_Markers[i],this.m_Names[i],p,show,lensSun?CosmicHierarchyStrings.Get("hier.label.sun.direction"):this.m_LabelTexts[i]);
+            }
+            // 通過天体（確率で置いた天体）: 目に留まるものを明るい・大きい順に、ほかのラベルと重ならない範囲で。
+            IReadOnlyList<CosmicFlybyView> flybys=this.m_Director.VisibleFlybys;
+            int next=0;
+            for(int k=0;k<this.m_FlybyNames.Count;k++){
+                bool placed=false;
+                while(!placed&&next<flybys.Count&&!this.m_Director.Plunging){
+                    CosmicFlybyView view=flybys[next++];
+                    CosmicFlybyEvent e=this.m_Director.Flybys[view.Event];
+                    double radius=e.Info.Kind==CosmicFlybyKind.Star?1:e.Diameter*0.5;
+                    CosmicLabelPlacement p=CosmicLabelProjection.Project(state.CameraPosition,inverse,tanHalf,width,height,view.Position,radius,out _,out _);
+                    if(!p.Visible){continue;}
+                    var anchor=new Vector2(p.X,p.RadiusPixels<MarkerHideRadiusPixels?p.Y:p.Y-p.RadiusPixels);
+                    // 下の説明の領域には出しません（通過天体は画面の端を通ることが多く、説明の文字に重なった）。
+                    if(anchor.y>height-BottomReservedHeight){continue;}
+                    bool free=true;
+                    foreach(Vector2 q in this.m_Placed){if(Math.Abs(q.x-anchor.x)<LabelSpacingX&&Math.Abs(q.y-anchor.y)<LabelSpacingY){free=false;break;}}
+                    if(!free){continue;}
+                    this.m_Placed.Add(anchor);
+                    string text=CosmicHierarchyStrings.Format("hier.flyby.label",CosmicHierarchyStrings.Get("hier.flyby."+e.Info.Id),CosmicStrings.Size(e.Closest));
+                    Place(this.m_FlybyMarkers[k],this.m_FlybyNames[k],p,true,text);
+                    // 通過天体は画面の端から現れることが多いので、右の端（距離の目盛り）にかかるときは印の左に出します（前のフレームの幅で判断）。
+                    float labelWidth=this.m_FlybyNames[k].resolvedStyle.width;
+                    if(float.IsNaN(labelWidth)||labelWidth<=0){labelWidth=FlybyLabelFallbackWidth;}
+                    if(p.X+14+labelWidth>width-RightReservedWidth){this.m_FlybyNames[k].style.left=Math.Max(4,p.X-14-labelWidth);}
+                    placed=true;
+                }
+                if(!placed){Place(this.m_FlybyMarkers[k],this.m_FlybyNames[k],default,false,null);}
             }
         }
 

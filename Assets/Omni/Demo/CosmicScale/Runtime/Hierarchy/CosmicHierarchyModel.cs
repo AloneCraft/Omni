@@ -45,7 +45,9 @@ namespace Omni.CosmicScale{
         /// <summary>shader の global 配列の添字: ノード 0..N-1、軌道線、境界の殻の順。</summary>
         public static int OrbitLineStateIndex(int line)=>CosmicHierarchyCatalog.Count+line;
         public static int ShellStateIndex(int shell)=>CosmicHierarchyCatalog.Count+OrbitLineCount+shell;
-        public static int StateCount=>CosmicHierarchyCatalog.Count+OrbitLineCount+ShellCount+CloudCount;
+        /// <summary>通過天体の枠（CosmicFlybyModel: 恒星 6、体積は VolumeLooks の順）の添字。</summary>
+        public static int FlybyStateIndex(int slot)=>CosmicHierarchyCatalog.Count+OrbitLineCount+ShellCount+CloudCount+slot;
+        public static int StateCount=>CosmicHierarchyCatalog.Count+OrbitLineCount+ShellCount+CloudCount+CosmicFlybyModel.SlotCount;
 
         private readonly int m_Count;
         private readonly int[] m_Parent;

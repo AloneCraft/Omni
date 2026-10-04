@@ -56,6 +56,20 @@ void CosmicOrbitFragment(CosmicOrbitVaryings input, out half4 outputColor : SV_T
 }
 
 // ── 光点 ──
+// _CosmicP1.w > 0.5 なら通過する恒星（CosmicFlyby）: 明るさ・表面温度（K）・光の半径（画素）を global の _CosmicState[番号].x・y・z から読みます
+// （再生ごとに変わるので材質には書けない。材質を実行時に書き換えると BRG の sidecar へ伝わらない）。
+
+// 表面温度（K）の色（明るさで割った黒体の色、CosmicHierarchyCatalogData.Blackbody と同じ近似）。
+float3 CosmicFlybyStarColor(float kelvin)
+{
+    float t = clamp(kelvin, 1000.0, 40000.0) / 100.0;
+    float r = t <= 66.0 ? 1.0 : saturate(1.29293618 * pow(t - 60.0, -0.1332047592));
+    float g = t <= 66.0 ? saturate(0.39008157 * log(t) - 0.63184144) : saturate(1.12989086 * pow(t - 60.0, -0.0755148492));
+    float b = t >= 66.0 ? 1.0 : (t <= 19.0 ? 0.0 : saturate(0.54320679 * log(t - 10.0) - 1.19625409));
+    float3 c = float3(r, g, b);
+    c *= c;
+    return c / max(max(c.r, c.g), max(c.b, 1e-4));
+}
 
 struct CosmicGlowVaryings
 {
@@ -95,7 +109,8 @@ CosmicGlowVaryings CosmicGlowVertex(CosmicMeshAttributes input)
     output.visibility = 1.0 - smoothstep(_CosmicP1.y, max(_CosmicP1.z, _CosmicP1.y + 1e-3), radiusPixels);
     // 頂点を中心から画素単位でずらします（uv は -1..1 の角）。
     float2 corner = input.uv;
-    clip.xy += corner * (2.0 * _CosmicP1.x) / _ScaledScreenParams.xy * clip.w;
+    float glowPixels = _CosmicP1.w > 0.5 ? _CosmicState[CosmicBodyIndex()].z : _CosmicP1.x;
+    clip.xy += corner * (2.0 * glowPixels) / _ScaledScreenParams.xy * clip.w;
     output.positionCS = clip;
     output.corner = corner;
     output.depthOS = CosmicInvariantDepthPosition(center);
@@ -105,12 +120,15 @@ CosmicGlowVaryings CosmicGlowVertex(CosmicMeshAttributes input)
 void CosmicGlowFragment(CosmicGlowVaryings input, out half4 outputColor : SV_Target, out float outputDepth : SV_Depth)
 {
     UNITY_SETUP_INSTANCE_ID(input);
-    float fade = _CosmicState[CosmicBodyIndex()].w * input.visibility;
+    float4 state = _CosmicState[CosmicBodyIndex()];
+    bool flyby = _CosmicP1.w > 0.5;
+    float fade = flyby ? state.x : state.w * input.visibility;
     float r2 = dot(input.corner, input.corner);
     if (fade <= 0.001 || r2 >= 1.0) discard;
     float core = exp(-r2 * 22.0);
     float halo = exp(-r2 * 5.0) * 0.18 * (1.0 - r2);
-    outputColor = half4(_CosmicP0.rgb * (_CosmicP0.w * (core + halo) * fade), 0);
+    float3 color = flyby ? CosmicFlybyStarColor(state.y) : _CosmicP0.rgb;
+    outputColor = half4(color * (_CosmicP0.w * (core + halo) * fade), 0);
     outputDepth = CosmicInvariantFragmentDepth(input.depthOS, input.positionCS.z);
 }
 
