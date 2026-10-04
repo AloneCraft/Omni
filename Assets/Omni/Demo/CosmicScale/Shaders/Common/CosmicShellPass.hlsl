@@ -4,10 +4,9 @@
 // 物体空間のカメラ位置は、Logical の仮数・指数のまま求めた「中心 − 視点」を基底の逆で戻します（_WorldSpaceCameraPos は
 // 1e18 m を超えると Unity Transform が仮置きになるため使いません）。頂点で1回求め、補間しない値として渡します。
 // 深度は殻の面の深度を SV_Depth に書き、不透明の対数深度と ZTest を合わせます（深度バッファへは書きません）。
-// COSMIC_SHELL_OBSERVER_RIGID（ブラックホール）: 俯瞰のワイプなど観察者の目では、殻を頂点ごとに写像せず、中心で写像して中心での接線倍率で
-// 剛体として置きます（製品の OmniRadialRigidObjectMappedRelative）。頂点ごとの写像では殻が主カメラの視線方向へ押しつぶされ、物体空間の視線は
-// 主カメラの目からしか復元できませんでした（俯瞰に主カメラから見た絵が貼りつき、重力レンズの空の置き換えを止めていた）。剛体なら観察者の目を
-// 同じ物体空間へ正確に戻せるので、観察者から見た光線で重力レンズを描けます。
+// 俯瞰のワイプなど観察者の目でも、殻は頂点ごとに写像します（2026-10-05 のユーザー判断: 主カメラの描画を優先し、俯瞰はデバッグ用。
+// 殻を剛体として置く方式は取りやめました）。そのため観察者の目では、物体空間の視線を主カメラの目からしか復元できず、
+// 俯瞰のブラックホールは主カメラの視線方向へ押しつぶされ、空の置き換え（重力レンズ）は行いません。
 #ifndef COSMIC_SHELL_PASS_INCLUDED
 #define COSMIC_SHELL_PASS_INCLUDED
 
@@ -40,55 +39,12 @@ float3 CosmicEyeObjectSpace()
     return TransformWorldToObject(GetCameraPositionWS());
 }
 
-// 観察者の目で、殻を剛体として置くか（COSMIC_SHELL_OBSERVER_RIGID のシェーダーだけ）。
-bool CosmicShellObserverRigid()
-{
-#if defined(COSMIC_SHELL_OBSERVER_RIGID)
-    return OmniRadialUsesLogicalTransform() && !OmniRadialUsesSharedUnityTransform() && CosmicIsObserverPass();
-#else
-    return false;
-#endif
-}
-
-// 剛体として置いた物体空間の点の、描画中の目からの写像後の相対位置。
-float3 CosmicObserverRigidCameraRelative(float3 positionOS)
-{
-    return OmniRadialRigidObjectMappedRelative(positionOS) - OmniRadialEyeSample().mappedRelative;
-}
-
-// 描画中の目（観察者）の、剛体として置いた物体空間での位置。剛体の写像は「中心 + 列ベクトル × 物体空間の座標」なので、
-// 3つの軸の像を列に持つ行列の逆（Cramer の公式）で正確に戻せます。
-float3 CosmicObserverRigidEye()
-{
-    float3 center = OmniRadialRigidObjectMappedRelative(float3(0, 0, 0));
-    float3 ax = OmniRadialRigidObjectMappedRelative(float3(1, 0, 0)) - center;
-    float3 ay = OmniRadialRigidObjectMappedRelative(float3(0, 1, 0)) - center;
-    float3 az = OmniRadialRigidObjectMappedRelative(float3(0, 0, 1)) - center;
-    float3 e = OmniRadialEyeSample().mappedRelative - center;
-    float det = dot(ax, cross(ay, az));
-    return float3(dot(e, cross(ay, az)), dot(ax, cross(e, az)), dot(ax, cross(ay, e))) / det;
-}
-
-// 剛体として置いた物体空間の点の深度（SV_Depth と同じ規約の clip z / w）。
-float CosmicObserverRigidDepth(float3 positionOS)
-{
-    float4 clip = OmniRadialCameraRelativeToHClip(CosmicObserverRigidCameraRelative(positionOS));
-    return clip.z / clip.w;
-}
-
 CosmicShellVaryings CosmicShellVertex(CosmicShellAttributes input)
 {
     UNITY_SETUP_INSTANCE_ID(input);
     CosmicShellVaryings output = (CosmicShellVaryings)0;
     UNITY_TRANSFER_INSTANCE_ID(input, output);
     float3 positionOS = input.positionOS.xyz;
-    if (CosmicShellObserverRigid())
-    {
-        output.positionCS = OmniRadialCameraRelativeToHClip(CosmicObserverRigidCameraRelative(positionOS));
-        output.positionOS = float4(positionOS, 1);
-        output.eyeOS = CosmicObserverRigidEye();
-        return output;
-    }
     output.positionCS = OmniRadialUsesLogicalTransform() ? CosmicInvariantLogicalClip(positionOS) : CosmicInvariantObjectClip(positionOS);
     output.positionOS = CosmicInvariantDepthPosition(positionOS);
     output.eyeOS = CosmicEyeObjectSpace();
@@ -135,9 +91,7 @@ void CosmicShellFragment(CosmicShellVaryings input, out half4 outputColor : SV_T
     // 中心そのものの深度（奥行き z）を全画素に使うと、画面の横にある大きな球（カメラからほぼ真横の中心）では z がほぼ 0 で
     // 深度が最も手前になり、ずっと手前の天体の上に円盤が描かれていました（太陽の段で、はくちょう座A がポルックスの上に出た）。
     float3 centerDistancePoint = ray.origin + ray.direction * length(ray.origin);
-    outputDepth = CosmicShellObserverRigid()
-        ? CosmicObserverRigidDepth(centerDistancePoint)
-        : CosmicInvariantFragmentDepth(float4(centerDistancePoint, 1), input.positionCS.z);
+    outputDepth = CosmicInvariantFragmentDepth(float4(centerDistancePoint, 1), input.positionCS.z);
 #else
     outputDepth = CosmicInvariantFragmentDepth(input.positionOS, input.positionCS.z);
 #endif

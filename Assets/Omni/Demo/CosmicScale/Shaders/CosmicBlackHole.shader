@@ -62,7 +62,6 @@ Shader "Omni/CosmicScale/CosmicBlackHole"
             #pragma fragment CosmicShellFragment
             #pragma target 4.5
             #define COSMIC_SHELL_CENTER_DEPTH
-            #define COSMIC_SHELL_OBSERVER_RIGID
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
