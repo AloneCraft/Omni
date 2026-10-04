@@ -26,8 +26,8 @@ namespace Omni.Verification.Editor
     /// </para>
     /// <para>
     /// 配置は VFX の Module（<see cref="VfxModuleVerificationSceneBuilder"/>）と同じです。原点からずらした Logical の枠の中に、
-    /// 近い群（6 m 先、写像が恒等）と遠い群（400 m 先、倍率 40、写像が効く）の球と板を置き、点光源と影を落とすディレクショナルで照らします。
-    /// 採点: 近い群で、標準と Radial の画像が一致すること（照明が物理位置で計算されていれば、写像が恒等な距離では一致する）。
+    /// 近い群（6 m 先）と遠い群（400 m 先、倍率 40）の球と板を置き、点光源と影を落とすディレクショナルで照らします。
+    /// 採点: 近い群で、標準と Radial の画像が一致すること（写像は視線の向きを保つので、照明が物理位置で計算されていれば、違うのは深度だけ）。
     /// 遠い群は、Radial で描かれていることを確かめます。
     /// </para>
     /// </summary>
@@ -265,12 +265,12 @@ namespace Omni.Verification.Editor
             fixture.Configure(graph, camera, near, far);
             OmniVerificationSceneControls controls = OmniVerificationSceneControlsEditorUtility.Install(camera);
             controls.ConfigureLabels(Path.GetFileName(graph) + ": URP 同梱の Shader Graph を一般の注入器で Radial 化したもの。" +
-                "採点: 近い群（写像が恒等）で標準と Radial が一致すること（照明が物理位置で計算されている）。遠い群は写像が効く距離。" +
+                "採点: 近い群で標準と Radial が一致すること（写像は視線の向きを保つので、照明が物理位置で計算されていれば画像は同じ）。遠い群は倍率 40 の 400 m 先。" +
                 "Radial の Material は利用者の環境で生成されます（Scene は元の Material だけを保存）。",
                 new[]
                 {
-                    new OmniVerificationSceneControls.ColumnLabel("近い群（恒等）", near[0].transform.parent),
-                    new OmniVerificationSceneControls.ColumnLabel("遠い群（写像あり）", far[0].transform.parent),
+                    new OmniVerificationSceneControls.ColumnLabel("近い群", near[0].transform.parent),
+                    new OmniVerificationSceneControls.ColumnLabel("遠い群", far[0].transform.parent),
                 });
             if (!EditorSceneManager.SaveScene(scene, path)) throw new IOException("Scene を保存できませんでした: " + path);
             if (!string.IsNullOrEmpty(previousGuid) && AssetDatabase.AssetPathToGUID(path) != previousGuid)

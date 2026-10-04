@@ -7,7 +7,7 @@ namespace Omni.Verification.Vfx
     /// <summary>
     /// VFX の出力の Module Scene の部品の参照を持ちます（生成器が置き、採点と Scene の操作が使います）。
     /// <para>
-    /// 近い群（写像が恒等な線形半径の内側）は VFX と参照メッシュを並べ、遠い群（写像が効く距離）は同じ場所に重ねます。
+    /// 近い群は VFX と参照メッシュを並べ、遠い群（写像が効く距離）は同じ場所に重ねます。
     /// 採点は表示を切り替えて片方ずつ撮ります（<see cref="SetDisplay"/>）。
     /// </para>
     /// </summary>

@@ -21,7 +21,7 @@ namespace Omni.Verification.Editor
     /// <para>
     /// 全体を原点から <see cref="FrameOffset"/> m ずらした Logical の枠に置きます。安全域の内側なので共有の経路を通り、
     /// カメラが原点に無いので、照明に原点のずれが混じると見えます。
-    /// - 近い群（<see cref="NearDistance"/> m 先、線形半径の内側で写像が恒等）: 左に VFX、右に参照メッシュ。
+    /// - 近い群（<see cref="NearDistance"/> m 先）: 左に VFX、右に参照メッシュ。写像は視線の向きを保つので、標準と Radial の画像は照明が正しければ一致する。
     /// - 遠い群（<see cref="FarDistance"/> m 先、倍率 <see cref="FarScale"/>、写像が効く）: VFX と参照メッシュを同じ場所に重ねる。
     /// 照明は各群のそばの点光源と、影を落とすディレクショナルです。採点は <see cref="VfxModuleVerification"/> です。
     /// </para>
@@ -37,7 +37,6 @@ namespace Omni.Verification.Editor
         public const float FarDistance = 400f;
         public const float FarHeight = 60f;
         public const float FarScale = 40f;
-        public const float RadialLinearRadius = 100f;
         /// <summary>カメラの背景色（線形）。採点の前景のマスクはこの色との差で作ります。</summary>
         public static readonly Color Background = new Color(0.02f, 0.025f, 0.035f, 1f);
 
@@ -165,9 +164,9 @@ namespace Omni.Verification.Editor
             OmniVerificationSceneControls controls = OmniVerificationSceneControlsEditorUtility.Install(camera);
             controls.ConfigureLabels(Describe(definition), new[]
             {
-                new OmniVerificationSceneControls.ColumnLabel("VFX（近い・恒等）", nearEffect.transform),
+                new OmniVerificationSceneControls.ColumnLabel("VFX（近い）", nearEffect.transform),
                 new OmniVerificationSceneControls.ColumnLabel("参照メッシュ（近い）", nearReference.Length > 0 ? nearReference[0].transform.parent : nearEffect.transform),
-                new OmniVerificationSceneControls.ColumnLabel("遠い群（写像あり・VFX と参照を重ねる）", farEffect.transform),
+                new OmniVerificationSceneControls.ColumnLabel("遠い群（VFX と参照を重ねる）", farEffect.transform),
             });
 
             if (!EditorSceneManager.SaveScene(scene, path))

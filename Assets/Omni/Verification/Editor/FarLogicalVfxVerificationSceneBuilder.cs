@@ -196,7 +196,7 @@ namespace Omni.Verification.Editor
             data.renderShadows = false;
             data.antialiasing = AntialiasingMode.None;
             RadialCamera radial = owner.AddComponent<RadialCamera>();
-            // SolarSystem・EarthToMoon・CosmicScale と同じ設定（ThresholdLinearLog、線形半径 100 m）。far は上限。
+            // 写像は Smooth Log（S = 1）だけです。far は上限。
             radial.nearClip = L.ScalarField.FromString("0.03");
             radial.farClip = L.Scalar.MaxValue;
             OmniVerificationSceneControls controls = OmniVerificationSceneControlsEditorUtility.Install(camera);
