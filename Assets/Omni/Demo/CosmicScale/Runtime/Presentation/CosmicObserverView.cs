@@ -10,11 +10,15 @@ namespace Omni.CosmicScale{
     /// 俯瞰カメラと上下2分割の画面。製品の RadialObserverRig は、枠のカメラが Radial で圧縮した世界（奥行きを対数で縮めた描画空間、単位 m、
     /// 主カメラの位置 C が Rig の原点）を描けるように登録するところまでを使い、カメラの置き方はデモの Cinemachine カメラで決めます
     /// （Rig の周回枠と同じ出力チャンネルで優先度を高くした CinemachineCamera。製品の周回 RadialObserverOrbit は使われなくなる）。
-    /// ・俯瞰: 主カメラの上から見下ろします（周回しない）。Follow = C（Rig の原点）、LookAt = 注視点の圧縮後の位置 T。
-    ///   高さは、T から見た C と俯瞰カメラの角度が <see cref="m_ElevationDegrees"/>（既定 60°）になるよう自動で求め、CinemachineFollow の
-    ///   FollowOffset（World Space）に書きます。向きは LookAt（CinemachineRotationComposer）が決めるので、高さを手で変えても
-    ///   （<see cref="m_HeightOverride"/>）カメラは注視点を向きます。注視点は主カメラの注視点（主役の中心と次の天体の間を連続に動き、
-    ///   各段の主役の位置ではちょうど主役の中心）です。
+    /// ・俯瞰（2026-10-05 のユーザーの指示）: 主カメラ（C）から主カメラ自身の上の向き（ローカルの Y）だけ離れた点に置き、主カメラの下の向きから
+    ///   前へ <see cref="OverviewTiltDegrees"/> 傾けた向きで見下ろします（周回しない。画面の上が主カメラの前、右が主カメラの右。<see cref="OverviewRotation"/>）。
+    ///   俯瞰カメラが主カメラの上の軸の上にあるので、主カメラの視錐台の左右の面（どちらもこの軸を含む）は真横から見え、上下の辺が重なって 2 本の線になります
+    ///   （世界の真上に置くと、主カメラの縦の傾きのぶんだけ上下の辺が分かれ、4 本に見えていた）。傾けているので C は画面の下から
+    ///   <see cref="OverviewCameraFraction"/> の高さに写り、高さ（<see cref="OverviewHeight"/>）は注視点の圧縮後の位置 T が下から <see cref="OverviewTargetFraction"/> に
+    ///   来る値にして、C から T までを画面の縦いっぱいに広げます。視野は広く（縦 90°）、俯瞰カメラを主カメラに近づけて、C のまわりに円形に並ぶ天体を内側から見ます。
+    ///   Follow = C（Rig の原点）、位置は CinemachineFollow の FollowOffset（World Space）、向きは Follow の目標の回転（CinemachineRotateWithFollowTarget）。
+    ///   <see cref="m_HeightOverride"/> で高さを手で決めることもできます。
+    ///   注視点は主カメラの注視点（主役の中心と次の天体の間を連続に動き、各段の主役の位置ではちょうど主役の中心）です。
     /// ・画面: 俯瞰を表示中は主カメラが上半分、俯瞰が下半分。隠したとき（O キー、cosmic-wipe=0）は主カメラが全体。
     ///   Rig は Update（実行順 100）で枠の rect を書くので、LateUpdate で毎フレーム上書きします（製品は変えない）。
     /// ・模型: C に主カメラの向きのワイヤーフレームのカメラの模型（長さは <see cref="ModelLength"/>、ふつうは <see cref="ModelLengthMeters"/> で一定）を、
@@ -43,8 +47,17 @@ namespace Omni.CosmicScale{
         public static float ModelLength(float subjectDistance)=>Mathf.Min(ModelLengthMeters,Mathf.Max(subjectDistance,0f)*ModelLengthPerDistance);
         /// <summary>定規の目盛りの数の上限（0 m を含む）。</summary>
         public const int MaximumRulerTicks=12;
-        /// <summary>注視点から見た仰角の和（主カメラの仰角 + 指定の角度）の上限（真上から見下ろす特異な向きを避ける）。</summary>
-        public const float MaximumElevationSum=85f;
+        /// <summary>C（主カメラ）を写す、俯瞰の画面の下からの高さ（画面の高さに対する比）。</summary>
+        public const float OverviewCameraFraction=0.1f;
+        /// <summary>
+        /// 俯瞰カメラを主カメラの下の向きから前へ傾ける角度（度）。縦の視野 90°（tan 1）で、真下の C が画面の下から <see cref="OverviewCameraFraction"/> に
+        /// 写る角度 atan((1 − 2 × 0.1) × 1) です。
+        /// </summary>
+        public const float OverviewTiltDegrees=38.6598f;
+        /// <summary>注視点 T を置く、俯瞰の画面の下からの高さ（画面の高さに対する比。上の残りは定規の文字の余白）。</summary>
+        public const float OverviewTargetFraction=0.9f;
+        /// <summary>T を横には、俯瞰の画面の中央から左右の端までのこの割合の内側に入れます。</summary>
+        public const float OverviewFitFraction=0.9f;
         /// <summary>俯瞰を表示中の主カメラ（上半分）、俯瞰（下半分）、隠したときの主カメラ（全体）の rect。</summary>
         public static readonly Rect MainSplitRect=new Rect(0,0.5f,1,0.5f),OverviewRect=new Rect(0,0,1,0.5f),FullRect=new Rect(0,0,1,1);
         private static readonly int ColorId=Shader.PropertyToID("_Color");
@@ -54,17 +67,13 @@ namespace Omni.CosmicScale{
         [SerializeField]private Material m_ModelMaterial;
         [SerializeField]private Color m_ModelColor=new Color(0.62f,0.92f,1f,1f);
         [Header("Overview camera (Cinemachine)")]
-        [Tooltip("俯瞰の CinemachineCamera（Rig の周回枠と同じ出力チャンネル、高い優先度）。Follow = Follow Target、LookAt = Look Target。")]
+        [Tooltip("俯瞰の CinemachineCamera（Rig の周回枠と同じ出力チャンネル、高い優先度）。Follow = Follow Target（位置と向き）。")]
         [SerializeField]private CinemachineCamera m_OverviewCamera;
         [Tooltip("俯瞰の位置: Follow の目標から World Space の FollowOffset (0, 高さ, 0) の点。")]
         [SerializeField]private CinemachineFollow m_Follow;
-        [Tooltip("主カメラの位置（Rig の原点）に置く目標。")]
+        [Tooltip("主カメラの位置（Rig の原点）に置き、俯瞰カメラの向き（主カメラの下の向きから前へ傾けた向き）を持つ目標。")]
         [SerializeField]private Transform m_FollowTarget;
-        [Tooltip("注視点の圧縮後の位置に毎フレーム置く目標。")]
-        [SerializeField]private Transform m_LookTarget;
-        [Tooltip("注視点から見た、主カメラと俯瞰カメラの間の角度（度）。高さはこの角度になるよう自動で求めます。")]
-        [SerializeField,Range(10f,80f)]private float m_ElevationDegrees=60f;
-        [Tooltip("0 より大きければ、自動の代わりにこの高さ（圧縮した世界の m）に置きます。向きは LookAt が決めます。")]
+        [Tooltip("0 より大きければ、自動の代わりにこの高さ（圧縮した世界の m、主カメラの上の向き）に置きます。")]
         [SerializeField,Min(0f)]private float m_HeightOverride;
 
         private Mesh m_Model,m_Frustum;
@@ -76,9 +85,9 @@ namespace Omni.CosmicScale{
         private Camera[] m_Cameras=Array.Empty<Camera>();
 
         public void Configure(CosmicScaleDirector director,RadialObserverRig rig,Material modelMaterial,
-            CinemachineCamera overviewCamera,CinemachineFollow follow,Transform followTarget,Transform lookTarget){
+            CinemachineCamera overviewCamera,CinemachineFollow follow,Transform followTarget){
             this.m_Director=director;this.m_Rig=rig;this.m_ModelMaterial=modelMaterial;
-            this.m_OverviewCamera=overviewCamera;this.m_Follow=follow;this.m_FollowTarget=followTarget;this.m_LookTarget=lookTarget;
+            this.m_OverviewCamera=overviewCamera;this.m_Follow=follow;this.m_FollowTarget=followTarget;
         }
 
         /// <summary>俯瞰を表示しているか（director の Observer の表示が正）。</summary>
@@ -128,16 +137,44 @@ namespace Omni.CosmicScale{
         public static Rect MainRect(bool overviewVisible)=>overviewVisible?MainSplitRect:FullRect;
 
         /// <summary>
-        /// 俯瞰カメラの C からの高さ。toCamera = C − T（注視点から主カメラへ）。注視点から見た主カメラの仰角を α とすると、
-        /// 俯瞰カメラ（C の真上）の仰角が α + elevation になる高さ h = H·tan(α + elevation) − (C − T)·上 です（H は水平の長さ）。
-        /// α + elevation は <see cref="MaximumElevationSum"/> までにします。
+        /// 俯瞰カメラの向き。mainRotation は主カメラの向き。主カメラの下の向きから前へ <see cref="OverviewTiltDegrees"/> 傾け、画面の上を主カメラの前の側にします。
         /// </summary>
-        public static float OverviewHeight(Vector3 toCamera,float elevationDegrees){
-            float horizontal=new Vector2(toCamera.x,toCamera.z).magnitude;
-            if(horizontal<1e-4f){return Mathf.Max(toCamera.magnitude,1f);}
-            float alpha=Mathf.Atan2(toCamera.y,horizontal)*Mathf.Rad2Deg;
-            float sum=Mathf.Min(alpha+elevationDegrees,MaximumElevationSum);
-            return Mathf.Max(horizontal*Mathf.Tan(sum*Mathf.Deg2Rad)-toCamera.y,0f);
+        public static Quaternion OverviewRotation(Quaternion mainRotation){
+            float tilt=OverviewTiltDegrees*Mathf.Deg2Rad;
+            var forward=new Vector3(0,-Mathf.Cos(tilt),Mathf.Sin(tilt));
+            var up=new Vector3(0,Mathf.Sin(tilt),Mathf.Cos(tilt));
+            return mainRotation*Quaternion.LookRotation(forward,up);
+        }
+
+        /// <summary>
+        /// 俯瞰の画面での位置（左下が (0, 0)、右上が (1, 1)）。point = 点 − C、camera = 俯瞰カメラ − C、rotation は俯瞰カメラの向き、
+        /// tanHalfFov と aspect は俯瞰の画面の縦の画角の tan(半角) と縦横比。z はカメラの前への奥行き（負なら後ろ）。
+        /// </summary>
+        public static Vector3 OverviewScreen(Vector3 point,Vector3 camera,Quaternion rotation,float tanHalfFov,float aspect){
+            Vector3 local=Quaternion.Inverse(rotation)*(point-camera);
+            if(local.z<=1e-6f){return new Vector3(0.5f,0.5f,local.z);}
+            return new Vector3(0.5f+0.5f*local.x/(local.z*tanHalfFov*aspect),0.5f+0.5f*local.y/(local.z*tanHalfFov),local.z);
+        }
+
+        /// <summary>
+        /// 俯瞰カメラの C からの高さ（m、主カメラの上の向き）。target = T − C。前にある T が画面の下から <see cref="OverviewTargetFraction"/> に来る高さを
+        /// 解析的に求め（T の向きが主カメラの下の向きから 傾き + atan((2 × 割合 − 1) × tan) の角度になる高さ）、T が横へはみ出すとき・前にないときは、
+        /// 画面に収まる（縦 0〜割合、横は左右の <see cref="OverviewFitFraction"/> の内側）まで高くします。
+        /// </summary>
+        public static float OverviewHeight(Vector3 target,Quaternion mainRotation,float tanHalfFov,float aspect){
+            Quaternion rotation=OverviewRotation(mainRotation);
+            Vector3 up=mainRotation*Vector3.up,forward=mainRotation*Vector3.forward;
+            float elevation=Vector3.Dot(target,up),ahead=Vector3.Dot(target,forward);
+            float angle=OverviewTiltDegrees*Mathf.Deg2Rad+Mathf.Atan((2f*OverviewTargetFraction-1f)*tanHalfFov);
+            float scale=Mathf.Max(target.magnitude,1e-3f);
+            float height=ahead>0?elevation+ahead/Mathf.Tan(angle):elevation+scale;
+            height=Mathf.Max(height,scale*0.05f);
+            bool Fits(float h){
+                Vector3 p=OverviewScreen(target,up*h,rotation,tanHalfFov,aspect);
+                return p.z>0&&p.y>=-1e-4f&&p.y<=OverviewTargetFraction+1e-4f&&Mathf.Abs(p.x-0.5f)<=0.5f*OverviewFitFraction+1e-4f;
+            }
+            for(int i=0;i<64&&!Fits(height);i++){height*=1.25f;}
+            return height;
         }
 
         private void OnEnable(){UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering+=this.OnBeginCameraRendering;}
@@ -171,10 +208,12 @@ namespace Omni.CosmicScale{
             this.m_Target=target;
             this.SubjectFloatDistance=target.magnitude;
             Vector3 origin=this.m_Rig.transform.position;
-            if(this.m_FollowTarget!=null){this.m_FollowTarget.SetPositionAndRotation(origin,Quaternion.identity);}
-            if(this.m_LookTarget!=null){this.m_LookTarget.SetPositionAndRotation(origin+target,Quaternion.identity);}
-            this.Height=this.m_HeightOverride>0?this.m_HeightOverride:OverviewHeight(-target,this.m_ElevationDegrees);
-            if(this.m_Follow!=null){this.m_Follow.FollowOffset=new Vector3(0,this.Height,0);}
+            Quaternion mainRotation=state.CameraRotation;
+            if(this.m_FollowTarget!=null){this.m_FollowTarget.SetPositionAndRotation(origin,OverviewRotation(mainRotation));}
+            float tanHalfFov=Mathf.Tan((this.m_OverviewCamera!=null?this.m_OverviewCamera.Lens.FieldOfView:90f)*0.5f*Mathf.Deg2Rad);
+            float aspect=Screen.height>0?Screen.width*OverviewRect.width/(Screen.height*OverviewRect.height):16f/9f*2f;
+            this.Height=this.m_HeightOverride>0?this.m_HeightOverride:OverviewHeight(target,mainRotation,tanHalfFov,aspect);
+            if(this.m_Follow!=null){this.m_Follow.FollowOffset=mainRotation*new Vector3(0,this.Height,0);}
             if(this.m_OverviewCamera!=null){
                 // 圧縮した世界の内容は C から ContentReach の球の中にあり、俯瞰カメラは C から Height の点にあります。
                 float reach=ContentReach(settings,this.m_Director.Layout,state);

@@ -314,6 +314,8 @@ namespace Omni.CosmicScale.Editor{
                     slotCamera.clearFlags=CameraClearFlags.Skybox;
                     // 以前は降着円盤の粒子（主カメラ相対の代理）をワイプから外していました。今は全てのレイヤーを映します。
                     slotCamera.cullingMask=~0;
+                    // 物理カメラのレンズシフトは Radial の描画が投影を作り直すため効かない（HUD の投影とずれる）ので、使いません。
+                    slotCamera.usePhysicalProperties=false;
                     EditorUtility.SetDirty(slotCamera);
                 }
             }
@@ -325,39 +327,43 @@ namespace Omni.CosmicScale.Editor{
         /// 俯瞰の見せ方（CosmicObserverView、director と同じ物体）と、俯瞰の Cinemachine カメラ（Rig の子 "Cosmic Overview Camera"）。
         /// Cinemachine の使い方の例として、標準の部品だけで組みます。
         /// ・CinemachineCamera: 出力チャンネルは Rig の周回枠と同じ（RadialObserverChannelGuard.ChannelForSlot(0)）、優先度は周回枠の VCam
-        ///   （優先度なし）より高くし、枠の Brain がこちらを拾うようにします。Follow = "Overview Follow"（主カメラの位置 = Rig の原点）、
-        ///   LookAt = "Overview Target"（注視点の圧縮後の位置。CosmicObserverView が毎フレーム置く）。
-        /// ・Position Control: CinemachineFollow（World Space、FollowOffset = (0, 高さ, 0)。高さは CosmicObserverView が自動で求めて書く）。
-        /// ・Rotation Control: CinemachineRotationComposer（注視点を画面のやや上に置き、主カメラの模型も画面に入れる）。
+        ///   （優先度なし）より高くし、枠の Brain がこちらを拾うようにします。Follow = "Overview Follow"（主カメラの位置 = Rig の原点。
+        ///   向きは主カメラの下の向きから前へ傾けた向き。CosmicObserverView が毎フレーム置く）。LookAt は使いません。
+        /// ・Position Control: CinemachineFollow（World Space、FollowOffset = 主カメラの上の向き × 高さ。CosmicObserverView が毎フレーム書く）。
+        /// ・Rotation Control: CinemachineRotateWithFollowTarget（Follow の目標の向き）。
         /// </summary>
         private static void ConfigureObserverView(GameObject directorObject,CosmicScaleDirector director,GameObject observer){
             var view=directorObject.GetComponent<CosmicObserverView>();if(view==null){view=directorObject.AddComponent<CosmicObserverView>();}
             Material material=ShaderMaterial(ObserverModelMaterialPath,"CosmicObserverModel",ObserverModelShaderPath);
             EditorUtility.SetDirty(material);
             Transform followTarget=PlainChild(observer.transform,"Overview Follow");
-            Transform lookTarget=PlainChild(observer.transform,"Overview Target");
             Transform cameraObject=PlainChild(observer.transform,"Cosmic Overview Camera");
             var camera=cameraObject.GetComponent<CinemachineCamera>();if(camera==null){camera=cameraObject.gameObject.AddComponent<CinemachineCamera>();}
             camera.OutputChannel=RadialObserverChannelGuard.ChannelForSlot(0);
             camera.Priority=OverviewPriority;
-            camera.Follow=followTarget;camera.LookAt=lookTarget;
-            LensSettings lens=camera.Lens;lens.FieldOfView=OverviewFieldOfView;lens.NearClipPlane=0.1f;lens.FarClipPlane=20000f;camera.Lens=lens;
+            camera.Follow=followTarget;camera.LookAt=null;
+            // 以前の注視点の目標（LookAt）と、それを向く CinemachineRotationComposer は使わないので外します。
+            Transform oldLookTarget=FindOwned(observer.transform,"Overview Target");
+            if(oldLookTarget!=null){UnityEngine.Object.DestroyImmediate(oldLookTarget.gameObject);}
+            var oldComposer=cameraObject.GetComponent<CinemachineRotationComposer>();
+            if(oldComposer!=null){UnityEngine.Object.DestroyImmediate(oldComposer);}
+            LensSettings lens=camera.Lens;lens.FieldOfView=OverviewFieldOfView;lens.NearClipPlane=0.1f;lens.FarClipPlane=20000f;
+            lens.PhysicalProperties.LensShift=Vector2.zero;camera.Lens=lens;
             var follow=cameraObject.GetComponent<CinemachineFollow>();if(follow==null){follow=cameraObject.gameObject.AddComponent<CinemachineFollow>();}
             follow.TrackerSettings.BindingMode=Unity.Cinemachine.TargetTracking.BindingMode.WorldSpace;
             follow.TrackerSettings.PositionDamping=Vector3.zero;
             follow.FollowOffset=new Vector3(0,1000,0);
-            var composer=cameraObject.GetComponent<CinemachineRotationComposer>();if(composer==null){composer=cameraObject.gameObject.AddComponent<CinemachineRotationComposer>();}
-            composer.Composition.ScreenPosition=new Vector2(0,OverviewTargetScreenY);
-            composer.Damping=Vector2.zero;
-            EditorUtility.SetDirty(camera);EditorUtility.SetDirty(follow);EditorUtility.SetDirty(composer);
-            view.Configure(director,observer.GetComponent<RadialObserverRig>(),material,camera,follow,followTarget,lookTarget);
+            var rotate=cameraObject.GetComponent<CinemachineRotateWithFollowTarget>();if(rotate==null){rotate=cameraObject.gameObject.AddComponent<CinemachineRotateWithFollowTarget>();}
+            rotate.Damping=0;
+            EditorUtility.SetDirty(camera);EditorUtility.SetDirty(follow);EditorUtility.SetDirty(rotate);
+            view.Configure(director,observer.GetComponent<RadialObserverRig>(),material,camera,follow,followTarget);
             EditorUtility.SetDirty(view);
         }
 
-        /// <summary>俯瞰の CinemachineCamera の優先度（Rig の周回枠の VCam は優先度なし）、縦の視野（度）、注視点の画面の高さ
-        /// （0 が中央、±0.5 が端。Cinemachine の ScreenPosition は負が上。注視点を上寄りに置き、その約 30° 下の主カメラの模型も画面に入れる）。</summary>
+        /// <summary>俯瞰の CinemachineCamera の優先度（Rig の周回枠の VCam は優先度なし）と縦の視野（度、レンズシフトの前）。
+        /// 視野を広くして俯瞰カメラを主カメラに近づけ、C のまわりに円形に並ぶ天体を内側から見ます（2026-10-05 のユーザーの指示。以前は 55°）。</summary>
         public const int OverviewPriority=10;
-        public const float OverviewFieldOfView=55f,OverviewTargetScreenY=-0.2f;
+        public const float OverviewFieldOfView=90f;
 
         /// <summary>Logical Transform を持たない生成子（Rig の中の Cinemachine のカメラと目標）。</summary>
         private static Transform PlainChild(Transform parent,string id){

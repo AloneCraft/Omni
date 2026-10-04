@@ -1086,51 +1086,6 @@ MonoBehaviour:
   m_ScaleX: 00000000c00e95c34100000000000000q
   m_ScaleY: 00000000c00e95c34100000000000000q
   m_ScaleZ: 00000000c00e95c34100000000000000q
---- !u!1 &345132547
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 345132548}
-  - component: {fileID: 345132549}
-  m_Layer: 0
-  m_Name: Overview Target
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &345132548
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 345132547}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 2045834570}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &345132549
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 345132547}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c099237a317f7fd419fb274e18682bac, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicScaleGeneratedRole
-  m_Id: Overview Target
 --- !u!1 &353865104
 GameObject:
   m_ObjectHideFlags: 0
@@ -2244,8 +2199,6 @@ MonoBehaviour:
   m_OverviewCamera: {fileID: 992634480}
   m_Follow: {fileID: 992634479}
   m_FollowTarget: {fileID: 1138040236}
-  m_LookTarget: {fileID: 345132548}
-  m_ElevationDegrees: 60
   m_HeightOverride: 0
 --- !u!1 &736934340
 GameObject:
@@ -3275,7 +3228,7 @@ GameObject:
   - component: {fileID: 992634481}
   - component: {fileID: 992634480}
   - component: {fileID: 992634479}
-  - component: {fileID: 992634478}
+  - component: {fileID: 992634482}
   m_Layer: 0
   m_Name: Cosmic Overview Camera
   m_TagString: Untagged
@@ -3291,42 +3244,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 992634476}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.70090926, y: 0, z: 0, w: 0.71325046}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 1000, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 2045834570}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &992634478
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 992634476}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f38bda98361e1de48a4ca2bd86ea3c17, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineRotationComposer
-  Composition:
-    ScreenPosition: {x: 0, y: -0.2}
-    DeadZone:
-      Enabled: 0
-      Size: {x: 0.2, y: 0.2}
-    HardLimits:
-      Enabled: 0
-      Size: {x: 0.8, y: 0.8}
-      Offset: {x: 0, y: 0}
-  CenterOnActivate: 1
-  TargetOffset: {x: 0, y: 0, z: 0}
-  Damping: {x: 0, y: 0}
-  Lookahead:
-    Enabled: 0
-    Time: 0
-    Smoothing: 0
-    IgnoreY: 0
 --- !u!114 &992634479
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3367,17 +3291,17 @@ MonoBehaviour:
   m_LegacyPriority: 0
   Target:
     TrackingTarget: {fileID: 1138040236}
-    LookAtTarget: {fileID: 345132548}
+    LookAtTarget: {fileID: 0}
     CustomLookAtTarget: 1
   Lens:
-    FieldOfView: 55
+    FieldOfView: 90
     OrthographicSize: 10
     NearClipPlane: 0.1
     FarClipPlane: 20000
     Dutch: 0
     ModeOverride: 0
     PhysicalProperties:
-      GateFit: 2
+      GateFit: 1
       SensorSize: {x: 21.946, y: 16.002}
       LensShift: {x: 0, y: 0}
       FocusDistance: 10
@@ -3402,6 +3326,19 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicScaleGeneratedRole
   m_Id: Cosmic Overview Camera
+--- !u!114 &992634482
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 992634476}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4afa82ae3200b82408d605c3dbdd1e38, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineRotateWithFollowTarget
+  Damping: 0
 --- !u!1 &1097406409
 GameObject:
   m_ObjectHideFlags: 0
@@ -7151,11 +7088,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 214500856782798045, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_LocalRotation.w
-      value: 0.71325046
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 214500856782798045, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_LocalRotation.x
-      value: 0.70090926
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 1452776764760115311, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_RenderPostProcessing
@@ -7178,8 +7115,28 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 2632738246808325117, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: field of view
+      value: 35
+      objectReference: {fileID: 0}
+    - target: {fileID: 2632738246808325117, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_FocalLength
+      value: 25.37593
+      objectReference: {fileID: 0}
+    - target: {fileID: 2632738246808325117, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_GateFitMode
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 2632738246808325117, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: far clip plane
       value: 5000
+      objectReference: {fileID: 0}
+    - target: {fileID: 2632738246808325117, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_SensorSize.x
+      value: 21.946
+      objectReference: {fileID: 0}
+    - target: {fileID: 2632738246808325117, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_SensorSize.y
+      value: 16.002
       objectReference: {fileID: 0}
     - target: {fileID: 2632738246808325117, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: orthographic size
@@ -7188,6 +7145,10 @@ PrefabInstance:
     - target: {fileID: 2632738246808325117, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_CullingMask.m_Bits
       value: 4294967295
+      objectReference: {fileID: 0}
+    - target: {fileID: 2632738246808325117, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_projectionMatrixMode
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 3032809444802157612, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_LocalPosition.y
@@ -7210,8 +7171,28 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 3427600058006244789, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: field of view
+      value: 35
+      objectReference: {fileID: 0}
+    - target: {fileID: 3427600058006244789, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_FocalLength
+      value: 25.37593
+      objectReference: {fileID: 0}
+    - target: {fileID: 3427600058006244789, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_GateFitMode
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 3427600058006244789, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: far clip plane
       value: 5000
+      objectReference: {fileID: 0}
+    - target: {fileID: 3427600058006244789, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_SensorSize.x
+      value: 21.946
+      objectReference: {fileID: 0}
+    - target: {fileID: 3427600058006244789, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_SensorSize.y
+      value: 16.002
       objectReference: {fileID: 0}
     - target: {fileID: 3427600058006244789, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: orthographic size
@@ -7220,6 +7201,10 @@ PrefabInstance:
     - target: {fileID: 3427600058006244789, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_CullingMask.m_Bits
       value: 4294967295
+      objectReference: {fileID: 0}
+    - target: {fileID: 3427600058006244789, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_projectionMatrixMode
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 3527041003340552965, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_LocalPosition.x
@@ -7367,13 +7352,33 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: field of view
-      value: 55
+      value: 90
+      objectReference: {fileID: 0}
+    - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_FocalLength
+      value: 8.001
+      objectReference: {fileID: 0}
+    - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_GateFitMode
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_LensShift.y
+      value: 0.4
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: far clip plane
       value: 20000
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_SensorSize.x
+      value: 21.946
+      objectReference: {fileID: 0}
+    - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_SensorSize.y
+      value: 16.002
+      objectReference: {fileID: 0}
+    - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: orthographic size
       value: 10
       objectReference: {fileID: 0}
@@ -7381,13 +7386,37 @@ PrefabInstance:
       propertyPath: m_CullingMask.m_Bits
       value: 4294967295
       objectReference: {fileID: 0}
+    - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_projectionMatrixMode
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 7270958556171095771, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_ClearFlags
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 7270958556171095771, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: field of view
+      value: 35
+      objectReference: {fileID: 0}
+    - target: {fileID: 7270958556171095771, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_FocalLength
+      value: 25.37593
+      objectReference: {fileID: 0}
+    - target: {fileID: 7270958556171095771, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_GateFitMode
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 7270958556171095771, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: far clip plane
       value: 5000
+      objectReference: {fileID: 0}
+    - target: {fileID: 7270958556171095771, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_SensorSize.x
+      value: 21.946
+      objectReference: {fileID: 0}
+    - target: {fileID: 7270958556171095771, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_SensorSize.y
+      value: 16.002
       objectReference: {fileID: 0}
     - target: {fileID: 7270958556171095771, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: orthographic size
@@ -7396,6 +7425,10 @@ PrefabInstance:
     - target: {fileID: 7270958556171095771, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_CullingMask.m_Bits
       value: 4294967295
+      objectReference: {fileID: 0}
+    - target: {fileID: 7270958556171095771, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_projectionMatrixMode
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 7717843054883694644, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_RenderPostProcessing
@@ -7410,8 +7443,28 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 7786203496352150084, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: field of view
+      value: 35
+      objectReference: {fileID: 0}
+    - target: {fileID: 7786203496352150084, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_FocalLength
+      value: 25.37593
+      objectReference: {fileID: 0}
+    - target: {fileID: 7786203496352150084, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_GateFitMode
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 7786203496352150084, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: far clip plane
       value: 5000
+      objectReference: {fileID: 0}
+    - target: {fileID: 7786203496352150084, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_SensorSize.x
+      value: 21.946
+      objectReference: {fileID: 0}
+    - target: {fileID: 7786203496352150084, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_SensorSize.y
+      value: 16.002
       objectReference: {fileID: 0}
     - target: {fileID: 7786203496352150084, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: orthographic size
@@ -7420,6 +7473,10 @@ PrefabInstance:
     - target: {fileID: 7786203496352150084, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_CullingMask.m_Bits
       value: 4294967295
+      objectReference: {fileID: 0}
+    - target: {fileID: 7786203496352150084, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_projectionMatrixMode
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 8454174886257310508, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_LocalPosition.x
@@ -7483,9 +7540,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 8703479098307101530, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1138040236}
-    - targetCorrespondingSourceObject: {fileID: 8703479098307101530, guid: 8fff3a104c875574f981785a8f094381, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 345132548}
     - targetCorrespondingSourceObject: {fileID: 8703479098307101530, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       insertIndex: -1
       addedObject: {fileID: 992634477}
