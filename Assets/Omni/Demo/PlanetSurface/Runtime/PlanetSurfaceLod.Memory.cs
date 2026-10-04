@@ -27,11 +27,13 @@ namespace Omni.PlanetSurface{
             int albedoWidth=this.m_Definition.BaseAlbedo!=null?this.m_Definition.BaseAlbedo.width:1;
             int albedoHeight=this.m_Definition.BaseAlbedo!=null?this.m_Definition.BaseAlbedo.height:1;
             int bands=procedural?.NaturalSource.BandCount??this.m_Definition.Generation.BandCount;
+            // 基礎の標高データを持たない天体（標高 0 の ZeroSurfaceHeightSource など）は、1×1 として数えます。
+            int heightWidth=Math.Max(1,this.m_Definition.HeightWidth),heightRows=Math.Max(1,this.m_Definition.HeightHeight);
             this.worstCaseMemoryBudget=SurfaceMemoryBudget.EstimateWorstCase(this.m_Profile,
-                this.m_Definition.GridResolution,this.m_Definition.HeightWidth,this.m_Definition.HeightHeight,
+                this.m_Definition.GridResolution,heightWidth,heightRows,
                 albedoWidth,albedoHeight,additionalBaseCpuBytes,bands,overrides);
             this.worstCaseMemoryBudget.ThrowIfExceeded(this.m_Definition.BodyId);
-            this.baseCpuReservedBytes=checked((long)this.m_Definition.HeightWidth*this.m_Definition.HeightHeight*4L+
+            this.baseCpuReservedBytes=checked((long)heightWidth*heightRows*4L+
                 additionalBaseCpuBytes+1024L*1024L+
                 SurfacePatchTransitionWorkspace.EstimateCpuBytes(
                     (this.m_Definition.GridResolution+1)*(this.m_Definition.GridResolution+1)+

@@ -4,6 +4,7 @@
     "references": [
         "Radial.Runtime",
         "Omni.BatchRendering.Runtime",
+        "Omni.PlanetSurface.Runtime",
         "Omni.RadialObserver",
         "Unity.Cinemachine",
         "Unity.Mathematics",

@@ -4,6 +4,8 @@
 // パスは COSMIC_PASS_FORWARD / COSMIC_PASS_DEPTH_ONLY / COSMIC_PASS_DEPTH_NORMALS のどれかを define して読みます。
 // 深度を書く3つのパスは CosmicDepthInvariance の precise 関数でクリップ座標と SV_Depth を一致させます（Depth Priming の穴を防ぐ）。
 // 頂点関数は1引数、Attributes/Varyings は最初から UNITY_VERTEX_INPUT_INSTANCE_ID を持ちます（BRG の sidecar 生成の条件）。
+// COSMIC_SURFACE_FROM_NORMAL（CosmicPlanetPatch）: 分割した地面（PlanetSurface のパッチ）用。物体空間はパッチの中心からの差なので、
+// 天体の局所の方向は頂点の法線（標高 0 の球では方向そのもの）から求め、UV（CosmicScale の球と同じ規約）も画素ごとに求めます。
 #ifndef COSMIC_OPAQUE_PASS_INCLUDED
 #define COSMIC_OPAQUE_PASS_INCLUDED
 
@@ -22,6 +24,9 @@ struct CosmicVaryings
     float4 positionOS : TEXCOORD0;
     float2 uv         : TEXCOORD1;
     float3 normalWS   : TEXCOORD2;
+#if defined(COSMIC_SURFACE_FROM_NORMAL)
+    float3 normalOS   : TEXCOORD3;
+#endif
 };
 
 CosmicVaryings CosmicOpaqueVertex(CosmicAttributes input)
@@ -47,8 +52,24 @@ CosmicVaryings CosmicOpaqueVertex(CosmicAttributes input)
     }
     output.positionOS = CosmicInvariantDepthPosition(positionOS);
     output.uv = input.uv;
+#if defined(COSMIC_SURFACE_FROM_NORMAL)
+    output.normalOS = input.normalOS;
+#endif
     return output;
 }
+
+#if defined(COSMIC_SURFACE_FROM_NORMAL)
+// CosmicScale の球のメッシュと同じ UV（Y が北極、u = (atan2(z, x) + π) / 2π、v = asin(y) / π + 0.5）を方向から求めます。
+// 経度の継ぎ目（u が 1 から 0 へ跳ぶ所）で隣の画素との差が大きくなり、ミップが最も粗くなって線が見えないよう、
+// 継ぎ目を反対側へ移した u と比べて、画面上の変化が小さい方を使います（範囲外の u はテクスチャの繰り返しで同じ色）。
+float2 CosmicSphereUvFromDirection(float3 direction)
+{
+    float u = (atan2(direction.z, direction.x) + PI) / (2.0 * PI);
+    float v = asin(clamp(direction.y, -1.0, 1.0)) / PI + 0.5;
+    float wrapped = frac(u + 0.5) - 0.5;
+    return float2(fwidth(u) <= fwidth(wrapped) + 1e-6 ? u : wrapped, v);
+}
+#endif
 
 #if defined(COSMIC_PASS_FORWARD)
 float3 CosmicSurfaceColor(CosmicSurface s);
@@ -60,11 +81,19 @@ void CosmicOpaqueFragment(CosmicVaryings input, out half4 outputColor : SV_Targe
 #if defined(COSMIC_PASS_FORWARD)
     float3 objectPosition = input.positionOS.xyz / input.positionOS.w;
     CosmicSurface s;
+#if defined(COSMIC_SURFACE_FROM_NORMAL)
+    // パッチ: 天体の局所の方向は補間した頂点の法線から（物体空間の位置はパッチの中心からの差）。
+    float3 direction = normalize(input.normalOS);
+    s.unitPosition = direction;
+    s.normalWS = OmniRadialUsesLogicalTransform() ? OmniRadialObjectToLogicalNormal(direction) : TransformObjectToWorldNormal(direction);
+    s.uv = CosmicSphereUvFromDirection(direction);
+#else
     s.unitPosition = objectPosition * 2.0;
     // 画素ごとに物理面の点から法線と視線を求め直します（巨大な球でも頂点補間の歪みを受けません）。
     s.normalWS = OmniRadialUsesLogicalTransform() ? OmniRadialObjectToLogicalNormal(normalize(objectPosition)) : normalize(input.normalWS);
-    s.viewWS = OmniRadialUsesLogicalTransform() ? OmniRadialReconstructLogicalViewDirection(input.positionOS) : GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(objectPosition));
     s.uv = input.uv;
+#endif
+    s.viewWS = OmniRadialUsesLogicalTransform() ? OmniRadialReconstructLogicalViewDirection(input.positionOS) : GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(objectPosition));
     float3 dx = ddx(s.unitPosition), dy = ddy(s.unitPosition);
     s.footprint = max(sqrt(max(dot(dx, dx), dot(dy, dy))), 1e-7);
     outputColor = half4(CosmicSurfaceColor(s), 1);

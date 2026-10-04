@@ -53,6 +53,8 @@ namespace Omni.CosmicScale.Editor{
             CosmicShaderKind.BlackHole=>"CosmicBlackHole",_=>"CosmicVolume",
         }+".shader";
         public const string CoronaShaderPath=ShaderFolder+"/CosmicStarCorona.shader";
+        /// <summary>分割した地面（PlanetSurfaceLod のパッチ）を描くシェーダーと、その材質の名前の接尾辞（例: MoonSurface.mat）。</summary>
+        public const string PatchShaderPath=ShaderFolder+"/CosmicPlanetPatch.shader",SurfaceMaterialSuffix="Surface";
         public const string SkyShaderPath=ShaderFolder+"/CosmicSky.shader";
 
         /// <summary>Scene を生成・差分更新して保存します。呼出し前のアクティブ Scene へ戻し、自分で開いた Scene は閉じます。</summary>
@@ -92,6 +94,7 @@ namespace Omni.CosmicScale.Editor{
             Transform world=worldObject.transform;
             CosmicLayout layout=CosmicLayout.Default;
             int coronas=0,jets=0;
+            var splitSurfaces=new List<(CosmicPlanetSurface Surface,CosmicEntry Entry,Material Material,MeshRenderer Legacy)>();
             for(int i=0;i<CosmicCatalog.Count;i++){
                 CosmicEntry entry=CosmicCatalog.All[i];
                 CosmicPlacement placement=layout[i];
@@ -103,6 +106,12 @@ namespace Omni.CosmicScale.Editor{
                 L.Scalar scale=CosmicMath.Number(scaleMeters);
                 pose.LocalScale=new L.Vector3(scale,scale,scale);pose.SyncUnityTransform();
                 Renderer(pose.gameObject,sphere,BodyMaterial(i,entry,look));
+                if(look.SplitSurface){
+                    // 分割した地面（PlanetSurfaceLod）: 天体と同じ位置・向きの倍率 1 の Logical Transform。Play 中はパッチで描き、球は隠します。
+                    L.Transform surfacePose=Root(world,entry.Id+" Surface",placement.Center,CosmicMath.Rotation(placement.Rotation));
+                    var surface=surfacePose.GetComponent<CosmicPlanetSurface>();if(surface==null){surface=surfacePose.gameObject.AddComponent<CosmicPlanetSurface>();}
+                    splitSurfaces.Add((surface,entry,BodyMaterial(i,entry,look,SurfaceMaterialSuffix,PatchShaderPath),pose.GetComponent<MeshRenderer>()));
+                }
                 if(look.CoronaRatio>0){
                     // コロナの殻は恒星と同じ位置・向きで、直径 × CoronaRatio の Scale を持つ別の Logical Transform にします。
                     // 恒星の Unity の子（localScale）にすると、シェーダーが物体空間へ戻す視点に子の倍率が入らず、
@@ -124,6 +133,10 @@ namespace Omni.CosmicScale.Editor{
             }
             L.Transform cameraPose=Root(world,"Main Camera",L.Vector3.Zero,L.Quaternion.Identity);
             Camera camera=ConfigureCamera(cameraPose.gameObject);
+            foreach(var (surface,entry,material,legacy) in splitSurfaces){
+                surface.Configure(entry.Id,entry.RadiusMeters,material,cameraPose,new[]{legacy});
+                EditorUtility.SetDirty(surface);
+            }
             // 保存する初期姿勢は再生位置 0（月）。
             var state=new CosmicShotState(CosmicCatalog.Count);
             CosmicShot.Evaluate(layout,0,state);
@@ -152,8 +165,11 @@ namespace Omni.CosmicScale.Editor{
 
         private static CosmicShaderKind ShaderKind(this CosmicEntry entry)=>CosmicScaleLooks.ShaderOf(entry);
 
-        private static Material BodyMaterial(int index,CosmicEntry entry,CosmicLook look){
-            Material material=ShaderMaterial(Folder+"/Materials/"+entry.Id+".mat",entry.Id,ShaderPath(look.Shader));
+        private static Material BodyMaterial(int index,CosmicEntry entry,CosmicLook look)=>BodyMaterial(index,entry,look,"",ShaderPath(look.Shader));
+
+        /// <summary>天体の材質（suffix と shader を変えると、同じ値で別のシェーダーの材質。分割した地面のパッチ用）。</summary>
+        private static Material BodyMaterial(int index,CosmicEntry entry,CosmicLook look,string suffix,string shaderPath){
+            Material material=ShaderMaterial(Folder+"/Materials/"+entry.Id+suffix+".mat",entry.Id+suffix,shaderPath);
             Apply(material,index,look.Kind,look.Seed,look.P0,look.P1,look.P2,look.P3);
             // 体積は起動時に焼く3次元密度のスラブの番号（CosmicVolumeAtlas）。
             if(look.Shader==CosmicShaderKind.Volume){Vector4 body=material.GetVector("_CosmicBody");body.w=CosmicVolumeAtlas.CodeOf(entry.Id);material.SetVector("_CosmicBody",body);}

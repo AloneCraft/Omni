@@ -285,7 +285,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - 精密な経路の VFX は、安全域内で原点から離れた Radial カメラからは、原点が錐台に入らないと描かれないことがある。
   - SV_Depth を書く手書きシェーダーの深度の一致の補助（`CosmicDepthInvariance.hlsl` など）が、デモごとに3つ複製されている。製品の include にする候補。
 
-### COSMIC-PRECISION-001: CosmicScale の冒頭（サッカーボールの段）で、月の面がちらつき、ボールの縁に月の点が出る（原因の推定まで、対応は判断待ち）
+### COSMIC-PRECISION-001: CosmicScale の冒頭（サッカーボールの段）で、月の面がちらつき、ボールの縁に月の点が出る（解決、2026-10-04）
 
 - Fact（2026-10-04、u = 0、カメラはボールから 0.28 m、月の面から約 0.17 m）:
   - ボールの右の縁に、白い点が帯状に出る。月を隠す（`show:Moon:0`）と消える。
@@ -297,6 +297,13 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   1. 月の面の近くの精度を上げる: 画面の画素からの光線と、CPU が Logical 精度で求めた高度による球との交点で深度と位置を作り、細かい模様はカメラの近くの局所座標で評価する。大きい変更。
   2. ボールと月の隙間に下限を設ける（例: 1 m）: 深度の点は消えるが、並びの規則の例外になる。模様の筋は残る。
   3. 精度より細かい模様と凹凸を消す（滑らかな灰色の面にする）: 模様の筋は消えるが、深度の点は残る。
+- 対応（2026-10-04、ユーザーの判断で「分割した地面で描く」）: Play 中の月を EarthToMoon と共通の `PlanetSurfaceLod`（標高 0、細部の compute と岩なし）で描く（`CosmicPlanetSurface`、シェーダー `CosmicPlanetPatch`、仕様は `Plans/CosmicScaleDesign.md`）。共通の部品へ足したもの: `ZeroSurfaceHeightSource`、基礎の標高データの無い定義を記憶の予算で 1×1 として数える処理（EarthToMoon の値は変わらない）。
+- Fact（同じ Editor・同じビルドで、初期化に失敗して球のまま描かれた回との比較）:
+  - u = 0: 月面の指紋のような模様とボールの縁の月の点が消えた。ボールより右の月面の明るさの標準偏差は 6.85 → 5.06、暗い画素（輝度 100 未満）は 0。
+  - u = 0.25〜0.75: 月の縁の位置・形・陰影は球とほぼ同じ。
+  - u = 1 以降: 月の円板の中の平均の差は u = 1 で 0.63、u = 1.5 で 0.03。
+  - `timing:0`（Editor、240 フレーム）: 平均 37.6 ms、GPU 平均 5.1 ms。球との比較はしていない。
+  - テスト: CosmicScale は 52 件中 51 件が合格（失敗は既知の `OmniProductSceneLayoutTests` 1 件）。PlanetSurface は 139 件中 138 件が合格。失敗の 1 件 `SurfaceUnboundBrgGpuTests.MissingDetailAttribute_BrgPreservesMeshNormal` は実行時に作った材質を BRG に渡すテストで、2026-10-03 の「永続でない材質を Scene BRG に入れない」変更（9a63e998）と同じ原因と推測する（`PlanetSurfaceLod` は使わない）。
 
 ### RENDER-DECAL-001: Radial化したDecal GraphのMesh用Passがコンパイルできない（解決）
 
