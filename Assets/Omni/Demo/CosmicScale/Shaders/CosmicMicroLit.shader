@@ -1,6 +1,6 @@
-// CosmicScale の小さい物（集積回路のダイ、砂粒、ゴルフボール、…）。Radial(対数圧縮)に対応した不透明シェーダーで、keyword は使いません。
+// CosmicScale の小さい物（鉄原子、ヘモグロビン、赤血球、砂粒、ゴルフボール）。Radial(対数圧縮)に対応した不透明シェーダーで、keyword は使いません。
 // 表面は Common/CosmicMicroSurface.hlsl、頂点と深度は Common/CosmicOpaquePass.hlsl（全パスで UnityPerMaterial を同一にし、頂点関数は1引数）。
-// 球ではない形（砂粒、ダイ）のため、表面の法線は頂点の法線の補間を使います（COSMIC_SURFACE_MESH_NORMAL）。
+// 球ではない形（凹んだゴルフボール、原子の模型、分子、赤血球、砂粒）のため、表面の法線は頂点の法線の補間を使います（COSMIC_SURFACE_MESH_NORMAL）。
 Shader "Omni/CosmicScale/CosmicMicroLit"
 {
     Properties

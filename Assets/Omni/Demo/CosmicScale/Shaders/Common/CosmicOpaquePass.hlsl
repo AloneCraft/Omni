@@ -6,7 +6,7 @@
 // 頂点関数は1引数、Attributes/Varyings は最初から UNITY_VERTEX_INPUT_INSTANCE_ID を持ちます（BRG の sidecar 生成の条件）。
 // COSMIC_SURFACE_FROM_NORMAL（CosmicPlanetPatch）: 分割した地面（PlanetSurface のパッチ）用。物体空間はパッチの中心からの差なので、
 // 天体の局所の方向は頂点の法線（標高 0 の球では方向そのもの）から求め、UV（CosmicScale の球と同じ規約）も画素ごとに求めます。
-// COSMIC_SURFACE_MESH_NORMAL（CosmicMicroLit）: 球ではない形（砂粒、集積回路のダイ）用。表面の法線は頂点の法線の補間（物体空間）です。
+// COSMIC_SURFACE_MESH_NORMAL（CosmicMicroLit）: 球ではない形（凹んだゴルフボール、原子の模型、ヘモグロビン、赤血球、砂粒）用。表面の法線は頂点の法線の補間（物体空間）です。
 #ifndef COSMIC_OPAQUE_PASS_INCLUDED
 #define COSMIC_OPAQUE_PASS_INCLUDED
 

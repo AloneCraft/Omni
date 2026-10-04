@@ -32,18 +32,8 @@ namespace Omni.CosmicScale{
         /// <summary>
         /// 並べる間隔に使う半径。ブラックホールはレンズの境界の球（見た目の半径 × <see cref="BlackHoleLensScale"/>）にします
         /// （中心を横一直線に並べると、大きいブラックホールのレンズの球が隣の小さいブラックホールに重なり、その空を曲げた星空で塗っていたため）。
-        /// 箱の形の物体（トランジスター、SRAM、チップの断面、ダイ）は、姿勢で傾けた箱の並びの方向（X）の半分の幅まで（傾けた箱の角が、
-        /// 小さい隣の物の所まで振れ出し、カメラと原子の間に入っていたため）。
         /// </summary>
-        public static double SpacingRadius(CosmicEntry entry){
-            double radius=entry.VisualRadiusMeters*(entry.Kind==CosmicKind.BlackHole?BlackHoleLensScale:1.0);
-            if(entry.BoxHalf.HasValue){
-                UnityEngine.Matrix4x4 m=UnityEngine.Matrix4x4.Rotate(OrientationOf(entry));
-                CosmicVector half=entry.BoxHalf.Value*entry.RadiusMeters;
-                radius=Math.Max(radius,Math.Abs(m.m00)*half.X+Math.Abs(m.m01)*half.Y+Math.Abs(m.m02)*half.Z);
-            }
-            return radius;
-        }
+        public static double SpacingRadius(CosmicEntry entry)=>entry.VisualRadiusMeters*(entry.Kind==CosmicKind.BlackHole?BlackHoleLensScale:1.0);
 
         /// <summary>並びで隣り合う2つの中心の間隔 = 間隔の半径の和 + 小さい方の間隔の半径 × <see cref="GapFactor"/>。</summary>
         public static double Spacing(CosmicEntry a,CosmicEntry b){
@@ -104,14 +94,10 @@ namespace Omni.CosmicScale{
         /// </summary>
         public static Q OrientationOf(CosmicEntry entry){
             switch(entry.Id){
-                // 半導体の構造は、上面と手前の面が両方見えるよう、上から少し見下ろす向きに傾けます。
-                case "FinFET":return Q.Euler(-22,-32,0);
-                case "SramArray":return Q.Euler(-38,-22,0);
-                case "CircuitSlice":return Q.Euler(-26,-30,0);
-                case "SramMacro":return Q.Euler(-30,-20,0);
-                case "CpuCore":return Q.Euler(-30,-18,0);
-                case "Ccd":return Q.Euler(-28,-16,0);
-                case "Epyc":return Q.Euler(-32,-14,0);
+                // 原子の殻は少し傾け、ヘモグロビンは 4 本の鎖が見える向き、赤血球はくぼみが見えるよう上から見下ろす向きにします。
+                case "FeAtom":return Q.Euler(-15,-10,0);
+                case "Hemoglobin":return Q.Euler(-20,30,0);
+                case "RedBloodCell":return Q.Euler(-40,-20,0);
                 case "Earth":return Q.Euler(0,0,23.44f);
                 case "Neptune":return Q.Euler(0,0,28.3f);
                 case "Jupiter":return Q.Euler(0,0,3.1f);

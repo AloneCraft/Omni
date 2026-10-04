@@ -2,11 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using L=Omni.Logical;
-using Q=UnityEngine.Quaternion;
 
 namespace Omni.CosmicScale{
-    /// <summary>天体の種類。描画方式（シェーダー）とラベルの分類を決めます。Everyday は身の回りの物（サッカーボール）、
-    /// Micro は半導体の部品の階層（EPYC プロセッサ → CPU チップレット → CPU コア → … → シリコン原子）。</summary>
+    /// <summary>天体の種類。描画方式（シェーダー）とラベルの分類を決めます。Everyday は身の回りの物（砂粒、ゴルフボール、サッカーボール）、
+    /// Micro は原子・分子・細胞（鉄原子 → ヘモグロビン → 赤血球）。</summary>
     public enum CosmicKind{Rocky,GasGiant,Star,BlackHole,Nebula,Cluster,Galaxy,RadioGalaxy,Structure,Universe,Everyday,Micro}
 
     /// <summary>
@@ -36,13 +35,9 @@ namespace Omni.CosmicScale{
         public readonly bool Uncertain;
         /// <summary>入れ子の段階の中心位置（赤経 時、赤緯 度、天の川からの距離 光年）。Row の段は使いません。</summary>
         public readonly double RaHours,DecDegrees,DistanceLightYears;
-        /// <summary>箱の形の物体（半導体の部品）の半辺 ÷ 半径（x, y, z）。null なら球。枠取りと配置は見た目の半径（球）で行い、
-        /// 論理 near が物体に食い込まないかの検査（<see cref="SurfaceDistance"/>）だけが箱の形を使います。</summary>
-        public readonly CosmicVector? BoxHalf;
 
         public CosmicEntry(string id,string nameEn,string nameJa,CosmicKind kind,CosmicPhase phase,string value,CosmicUnit unit,double extent,
-            string factEn,string factJa,string source,bool uncertain=false,double raHours=0,double decDegrees=0,double distanceLightYears=0,CosmicVector? box=null){
-            this.BoxHalf=box;
+            string factEn,string factJa,string source,bool uncertain=false,double raHours=0,double decDegrees=0,double distanceLightYears=0){
             this.Id=id;this.NameEn=nameEn;this.NameJa=nameJa;this.Kind=kind;this.Phase=phase;this.Value=value;this.Unit=unit;this.Extent=extent;
             this.FactEn=factEn;this.FactJa=factJa;this.Source=source;this.Uncertain=uncertain;
             this.RaHours=raHours;this.DecDegrees=decDegrees;this.DistanceLightYears=distanceLightYears;
@@ -57,18 +52,8 @@ namespace Omni.CosmicScale{
         public double RadiusMeters=>this.DiameterMeters*0.5;
         /// <summary>見た目の半径（メートル）。</summary>
         public double VisualRadiusMeters=>this.RadiusMeters*this.Extent;
-        /// <summary>
-        /// カメラから物体の面までの距離（メートル）。offset はカメラの位置 − 物体の中心、rotation は並びの中での物体の姿勢。
-        /// 球は見た目の半径まで、箱の形は向きを考えた箱の面まで。内側は負です。
-        /// </summary>
-        public double SurfaceDistance(CosmicVector offset,Q rotation){
-            if(!this.BoxHalf.HasValue){return offset.Length-this.VisualRadiusMeters;}
-            CosmicVector local=CosmicVector.Rotate(Q.Inverse(rotation),offset);
-            CosmicVector half=this.BoxHalf.Value*this.RadiusMeters;
-            double qx=Math.Abs(local.X)-half.X,qy=Math.Abs(local.Y)-half.Y,qz=Math.Abs(local.Z)-half.Z;
-            double outside=Math.Sqrt(Math.Max(qx,0)*Math.Max(qx,0)+Math.Max(qy,0)*Math.Max(qy,0)+Math.Max(qz,0)*Math.Max(qz,0));
-            return outside+Math.Min(Math.Max(qx,Math.Max(qy,qz)),0);
-        }
+        /// <summary>カメラから物体の見た目の面までの距離（メートル）。offset はカメラの位置 − 物体の中心。内側は負です。</summary>
+        public double SurfaceDistance(CosmicVector offset)=>offset.Length-this.VisualRadiusMeters;
         public bool IsStar=>this.Kind==CosmicKind.Star;
         /// <summary>不透明な物体として描く段（ラベルを隠す側になれる）。体積・ブラックホールは隠す側に入れません。</summary>
         public bool IsOpaque=>this.Kind==CosmicKind.Rocky||this.Kind==CosmicKind.GasGiant||this.Kind==CosmicKind.Star||this.Kind==CosmicKind.Everyday||this.Kind==CosmicKind.Micro;
@@ -123,38 +108,26 @@ namespace Omni.CosmicScale{
             const CosmicPhase R=CosmicPhase.Row,M=CosmicPhase.Map;
             const CosmicUnit m=CosmicUnit.Meter,ly=CosmicUnit.LightYear,rs=CosmicUnit.SolarRadius,bh=CosmicUnit.SolarMassHorizon;
             return new List<CosmicEntry>{
-                new CosmicEntry("SiAtom","Silicon atom","シリコン原子",CosmicKind.Micro,R,"0.000000000235",m,1,
-                    "A silicon atom, what chips are made of. Logical's finest step, 2^-32 m, is about this size.",
-                    "チップの材料、シリコンの原子。Logical の最小の刻み（2^-32 m）が、ほぼこの大きさ。",
-                    "Si-Si bond length in crystalline silicon, 0.235 nm (stored at Logical's resolution, 2^-32 m = 0.233 nm)"),
-                new CosmicEntry("FinFET","Transistor (FinFET)","トランジスター（FinFET）",CosmicKind.Micro,R,"0.00000005",m,1,
-                    "The switch inside every chip: a gate wrapped around thin silicon fins. Modern chips hold billions.",
-                    "チップの中のスイッチ。細いシリコンのフィンをゲートが包む。いまのチップには数十億個入る。",
-                    "Contacted gate pitch of 5 nm-class logic processes, about 50 nm (published process data)",false,0,0,0,new CosmicVector(1,0.7,0.76)),
-                new CosmicEntry("SramArray","SRAM cell array","SRAM セルの配列",CosmicKind.Micro,R,"0.000001",m,1,
-                    "Memory cells in rows. Each cell keeps one bit with six transistors.",
-                    "メモリセルの並び。1 つのセルは 6 個のトランジスターで 1 ビットを覚える。",
-                    "TSMC N5 high-density 6T SRAM cell, 0.021 um^2 (IEDM 2019); a 1 um patch holds about 48 cells",false,0,0,0,new CosmicVector(1,1,0.3)),
-                new CosmicEntry("CircuitSlice","Slice of a circuit","回路の一区画（断面）",CosmicKind.Micro,R,"0.000008",m,1,
-                    "About as wide as a red blood cell (7.5 um). Layers of copper wiring sit on top of the transistors.",
-                    "赤血球（約 7.5 µm）と同じくらいの幅。トランジスターの上に銅配線が何層にも重なる。",
-                    "Red blood cell diameter about 7.5 um (typical 6-8 um); a modern chip stacks 10 to 15 metal layers over the transistors",false,0,0,0,new CosmicVector(1,1,0.5)),
-                new CosmicEntry("SramMacro","SRAM block (L2 cache)","SRAM の区画（L2 キャッシュ）",CosmicKind.Micro,R,"0.0001",m,1,
-                    "A block of the core's cache: arrays of SRAM cells, with row and column circuits along their edges.",
-                    "コアのキャッシュの一区画。SRAM セルの配列が並び、その縁に行と列を選ぶ回路がある。",
-                    "Estimated from 1 MB of L2 per Zen 4 core and the TSMC N5 SRAM density (31.8 Mib/mm^2): blocks of about 0.1 mm",true,0,0,0,new CosmicVector(1,1,0.12)),
-                new CosmicEntry("CpuCore","CPU core (Zen 4)","CPU コア（Zen 4）",CosmicKind.Micro,R,"0.00196",m,1,
-                    "Circuits that fetch and run instructions, plus 1 MB of L2 cache: 3.84 mm^2 in all.",
-                    "命令を読んで実行する回路と、1 MB の L2 キャッシュ。合わせて 3.84 mm²。",
-                    "AMD Zen 4 core with its L2 cache, 3.84 mm^2 (shown as a square, about 1.96 mm; the floorplan is approximate)",false,0,0,0,new CosmicVector(1,1,0.12)),
-                new CosmicEntry("Ccd","CPU chiplet (CCD)","CPU チップレット（CCD）",CosmicKind.Micro,R,"0.0104",m,1,
-                    "One die with eight CPU cores and 32 MB of L3 cache: 6.57 billion transistors.",
-                    "8 個の CPU コアと 32 MB の L3 キャッシュを載せた 1 枚のダイ。トランジスターは 65.7 億個。",
-                    "AMD Zen 4 CCD, 5 nm, about 66-72 mm^2 and 6.57 billion transistors (ISSCC 2023); the 10.4 x 6.9 mm outline is estimated",true,0,0,0,new CosmicVector(1,0.66,0.14)),
-                new CosmicEntry("Epyc","AMD EPYC 9004 processor","AMD EPYC 9004 プロセッサ",CosmicKind.Micro,R,"0.0754",m,1,
-                    "A server CPU: twelve CPU chiplets (CCDs) around one I/O die, on one substrate.",
-                    "1 枚の基板に、12 個の CPU チップレット（CCD）と 1 個の I/O ダイを載せたサーバーの CPU。",
-                    "AMD EPYC 9004 (Genoa): SP5 package 72 x 75.4 mm, up to 12 CCDs and one 6 nm I/O die of about 397 mm^2",false,0,0,0,new CosmicVector(1,0.955,0.12)),
+                new CosmicEntry("FeAtom","Iron atom","鉄原子",CosmicKind.Micro,R,"0.000000000252",m,1,
+                    "26 electrons in the textbook shell model. The nucleus at the center is about 1/27,000 of the atom across, too small to see here.",
+                    "教科書の殻のモデルで描いた電子 26 個。中心の原子核は原子の約 2.7 万分の 1 の大きさで、この倍率では見えない。",
+                    "Iron-56; metallic radius of iron 126 pm (Fe-Fe distance in bcc iron 0.248 nm), stored at Logical's resolution; nuclear radius about 4.6 fm (r = 1.2 fm x A^(1/3))"),
+                new CosmicEntry("Hemoglobin","Hemoglobin","ヘモグロビン",CosmicKind.Micro,R,"0.0000000064",m,1,
+                    "Four protein chains, each holding a heme with one iron atom. The iron binds the oxygen that blood carries.",
+                    "4 本のたんぱく質の鎖が、鉄原子を 1 個ずつ持つヘムを抱える。血液が運ぶ酸素は、この鉄にくっつく。",
+                    "Human deoxyhemoglobin, PDB 2HHB (Fermi et al. 1984), about 6.4 x 5.5 x 5.0 nm"),
+                new CosmicEntry("RedBloodCell","Red blood cell","赤血球",CosmicKind.Micro,R,"0.0000078",m,1,
+                    "A biconcave disc packed with about 270 million hemoglobin molecules.",
+                    "まん中がくぼんだ円盤。中にヘモグロビンが約 2.7 億個詰まっている。",
+                    "Human erythrocyte, diameter about 7.8 um (Evans & Fung 1972); about 270 million hemoglobin molecules per cell"),
+                new CosmicEntry("SandGrain","Grain of sand","砂粒",CosmicKind.Everyday,R,"0.0005",m,1,
+                    "A grain of medium sand, mostly quartz (SiO2). The silicon in chips is refined from quartz like this.",
+                    "中粒の砂の一粒。主成分は石英（SiO2）。チップのシリコンは、こうした石英から精製される。",
+                    "ISO 14688-1 (sand 0.063-2 mm; medium sand 0.2-0.63 mm)"),
+                new CosmicEntry("GolfBall","Golf ball","ゴルフボール",CosmicKind.Everyday,R,"0.04267",m,1,
+                    "Its 300 to 500 dimples cut drag and keep it in the air longer.",
+                    "300〜500 個のくぼみ（ディンプル）が空気抵抗を減らし、ボールを遠くまで飛ばす。",
+                    "R&A / USGA Rules of Golf, Appendix III (diameter not less than 42.67 mm)"),
                 new CosmicEntry("SoccerBall","Soccer ball","サッカーボール",CosmicKind.Everyday,R,"0.22",m,1,
                     "A regulation size-5 match ball, 32 stitched panels.","公式の5号球。32 枚のパネルを縫い合わせたもの。","IFAB Laws of the Game, Law 2 (circumference 68-70 cm)"),
                 new CosmicEntry("Moon","Moon","月",CosmicKind.Rocky,R,"3474800",m,1,

@@ -42,234 +42,246 @@ namespace Omni.CosmicScale.Editor{
             return mesh;
         }
 
-        /// <summary>箱を足します（面ごとに頂点を分けた平らな法線。UV の x が材質の番号、y が tag）。</summary>
-        private static void AddBox(List<Vector3> vertices,List<Vector3> normals,List<Vector2> uvs,List<int> triangles,Vector3 center,Vector3 half,float material,float tag=0){
-            void Face(Vector3 normal,Vector3 a,Vector3 b,Vector3 c,Vector3 e){
-                // a→b→c の幾何法線（Unity の cross）が外向きになる巻き順にします。
-                if(Vector3.Dot(Vector3.Cross(b-a,c-a),normal)<0){var t=b;b=e;e=t;}
-                int i=vertices.Count;
-                vertices.Add(a);vertices.Add(b);vertices.Add(c);vertices.Add(e);
-                for(int k=0;k<4;k++){normals.Add(normal);uvs.Add(new Vector2(material,tag));}
-                triangles.Add(i);triangles.Add(i+1);triangles.Add(i+2);triangles.Add(i);triangles.Add(i+2);triangles.Add(i+3);
+        /// <summary>
+        /// 格子状の面を足します（columns × rows の頂点。UV の x が材質の番号）。四角形ごとに、幾何法線（Unity の cross）が頂点の法線と同じ向きになる巻き順を選びます。
+        /// </summary>
+        private static void AddGrid(List<Vector3> vertices,List<Vector3> normals,List<Vector2> uvs,List<int> triangles,int columns,int rows,Func<int,int,(Vector3 position,Vector3 normal)> point,float material){
+            int start=vertices.Count;
+            for(int y=0;y<rows;y++){for(int x=0;x<columns;x++){var p=point(x,y);vertices.Add(p.position);normals.Add(p.normal.normalized);uvs.Add(new Vector2(material,0));}}
+            for(int y=0;y+1<rows;y++){
+                for(int x=0;x+1<columns;x++){
+                    int a=start+y*columns+x,b=a+1,c=a+columns+1,d=a+columns;
+                    Vector3 normal=normals[a]+normals[b]+normals[c]+normals[d];
+                    Vector3 geometric=Vector3.Cross(vertices[d]-vertices[a],vertices[b]-vertices[a])+Vector3.Cross(vertices[b]-vertices[c],vertices[d]-vertices[c]);
+                    if(Vector3.Dot(geometric,normal)>=0){triangles.Add(a);triangles.Add(d);triangles.Add(b);triangles.Add(b);triangles.Add(d);triangles.Add(c);}
+                    else{triangles.Add(a);triangles.Add(b);triangles.Add(d);triangles.Add(b);triangles.Add(c);triangles.Add(d);}
+                }
             }
-            float x=half.x,y=half.y,z=half.z;
-            Vector3 p(float sx,float sy,float sz)=>center+new Vector3(sx*x,sy*y,sz*z);
-            Face(new Vector3(0,0,-1),p(-1,-1,-1),p(-1,1,-1),p(1,1,-1),p(1,-1,-1));
-            Face(new Vector3(0,0,1),p(1,-1,1),p(1,1,1),p(-1,1,1),p(-1,-1,1));
-            Face(new Vector3(-1,0,0),p(-1,-1,1),p(-1,1,1),p(-1,1,-1),p(-1,-1,-1));
-            Face(new Vector3(1,0,0),p(1,-1,-1),p(1,1,-1),p(1,1,1),p(1,-1,1));
-            Face(new Vector3(0,1,0),p(-1,1,-1),p(-1,1,1),p(1,1,1),p(1,1,-1));
-            Face(new Vector3(0,-1,0),p(-1,-1,1),p(-1,-1,-1),p(1,-1,-1),p(1,-1,1));
         }
 
-        private static Mesh BuildBoxMesh(string name,List<Vector3> vertices,List<Vector3> normals,List<Vector2> uvs,List<int> triangles,Bounds bounds){
+        /// <summary>球を足します（緯度経度の格子）。</summary>
+        private static void AddSphere(List<Vector3> vertices,List<Vector3> normals,List<Vector2> uvs,List<int> triangles,Vector3 center,float radius,float material,int longitude=16,int latitude=10){
+            AddGrid(vertices,normals,uvs,triangles,longitude+1,latitude+1,(x,y)=>{
+                double lat=((double)y/latitude-0.5)*Math.PI,lon=(double)x/longitude*2*Math.PI;
+                var unit=new Vector3((float)(Math.Cos(lat)*Math.Cos(lon)),(float)Math.Sin(lat),(float)(Math.Cos(lat)*Math.Sin(lon)));
+                return (center+unit*radius,unit);
+            },material);
+        }
+
+        private static Mesh BuildMesh(string name,List<Vector3> vertices,List<Vector3> normals,List<Vector2> uvs,List<int> triangles){
             var mesh=new Mesh{name=name,indexFormat=vertices.Count>65000?IndexFormat.UInt32:IndexFormat.UInt16};
             mesh.SetVertices(vertices);mesh.SetNormals(normals);mesh.SetUVs(0,uvs);mesh.SetTriangles(triangles,0);
-            mesh.bounds=bounds;
+            mesh.bounds=new Bounds(Vector3.zero,Vector3.one);
             return mesh;
         }
 
+        /// <summary>ゴルフボールのディンプルの数（球面フィボナッチ格子）、くぼみの角半径（rad）、深さ（半径に対する比）。シェーダーの COSMIC_GOLF_* と同じ値。</summary>
+        public const int GolfDimples=336;
+        public const double GolfDimpleAngle=0.092,GolfDimpleDepth=0.0117;
+
+        /// <summary>球面フィボナッチ格子の index 番目の点（Y が軸）。シェーダーの CosmicFibonacciPoint と同じ式です。</summary>
+        public static Vector3 FibonacciPoint(int index,int count){
+            double z=1.0-(2.0*index+1.0)/count,r=Math.Sqrt(Math.Max(0,1-z*z)),phi=index*2.3999632;
+            return new Vector3((float)(r*Math.Cos(phi)),(float)z,(float)(r*Math.Sin(phi)));
+        }
+
         /// <summary>
-        /// ダイの表面の区画を実際の凸の形で載せた板（幅 1 = X、高さ 2 × halfY、厚み thickness、手前が -Z）。blocks は区画（材質の番号 3 SRAM、4 ロジック、
-        /// 5 アナログ・電源・演算、6 バス・入出力、7 配線の帯）、ring が真なら縁にシールリング（材質 2）。区画の高さと薄膜の乱数（UV の y）は seed で決まります。
-        /// 面の細かい配線の模様と色は <c>CosmicMicroSurface.hlsl</c> の <c>CosmicDieTop</c> が作ります。
+        /// ゴルフボール（直径 1）: 面を実際に凹ませたディンプルを持つ球（2026-10-05 のユーザーの指示: 面の模様の陰影だけでは、近くで見るとぼけた陰影にしかならない）。
+        /// 立方体の 6 面を facets × facets に分け、角度が等間隔になるよう球へ写し（どこでも間隔が同じ）、各頂点を最も近いディンプルの中心からの角度 t（角半径で割った値）で
+        /// 半径 × (1 − 深さ × (1 − t²)²) へ下げます。法線は同じ式の傾きから解析的に求めます（くぼみの縁で傾き 0、なめらか）。
         /// </summary>
-        private static Mesh CreateFloorplan(string name,float halfY,float thickness,IEnumerable<(float x0,float y0,float x1,float y1,int material)> blocks,bool ring,int seed){
+        public static Mesh CreateGolfBall(int facets,string name){
             var v=new List<Vector3>();var n=new List<Vector3>();var uv=new List<Vector2>();var t=new List<int>();
+            var centers=new Vector3[GolfDimples];
+            for(int i=0;i<GolfDimples;i++){centers[i]=FibonacciPoint(i,GolfDimples);}
+            (Vector3 position,Vector3 normal) Surface(Vector3 q){
+                Vector3 nearest=centers[0];float best=-2;
+                foreach(Vector3 c in centers){float d=Vector3.Dot(q,c);if(d>best){best=d;nearest=c;}}
+                double angle=Math.Acos(Math.Clamp(best,-1f,1f)),s=angle/GolfDimpleAngle;
+                if(s>=1){return (q*0.5f,q);}
+                double profile=(1-s*s)*(1-s*s);
+                // 半径 r(θ) = 1 − D·(1 − s²)²、s = θ / A。dr/dθ = 4·D·s·(1 − s²) / A（中心から外へ高くなる）。法線は q − (dr/dθ)/r × 外向きの接線。
+                double slope=4*GolfDimpleDepth*s*(1-s*s)/GolfDimpleAngle;
+                double radius=1-GolfDimpleDepth*profile;
+                Vector3 away=q-nearest*Vector3.Dot(q,nearest);
+                Vector3 tangent=away.sqrMagnitude>1e-12f?away.normalized:Vector3.zero;
+                return (q*(float)(0.5*radius),(q-tangent*(float)(slope/radius)).normalized);
+            }
+            Vector3[] axes={Vector3.right,Vector3.left,Vector3.up,Vector3.down,Vector3.forward,Vector3.back};
+            foreach(Vector3 axis in axes){
+                Vector3 u=Mathf.Abs(axis.y)>0.5f?Vector3.right:Vector3.up;
+                Vector3 w=Vector3.Cross(axis,u);
+                u=Vector3.Cross(w,axis);
+                AddGrid(v,n,uv,t,facets+1,facets+1,(x,y)=>{
+                    double a=(x/(double)facets-0.5)*Math.PI*0.5,b=(y/(double)facets-0.5)*Math.PI*0.5;
+                    Vector3 q=(axis+u*(float)Math.Tan(a)+w*(float)Math.Tan(b)).normalized;
+                    return Surface(q);
+                },0);
+            }
+            return BuildMesh(name,v,n,uv,t);
+        }
+
+        /// <summary>
+        /// 鉄原子の教科書の殻のモデル（直径 1、殻は XY の面）: K・L・M・N の殻の輪と、2・8・14・2 個の電子。UV の x が材質の番号（2 殻の輪、3 電子）。
+        /// 原子核は実寸（原子の約 2.7 万分の 1。この段では 1 画素未満）なので描きません（2026-10-05 のユーザーの指示: 原子核と電子の距離は実際どおり大きく離す）。
+        /// </summary>
+        public static Mesh CreateBohrAtom(string name){
+            var v=new List<Vector3>();var n=new List<Vector3>();var uv=new List<Vector2>();var t=new List<int>();
+            float[] shells={0.16f,0.26f,0.36f,0.46f};
+            int[] electrons={2,8,14,2};
+            for(int k=0;k<shells.Length;k++){
+                float radius=shells[k];
+                const float tube=0.004f;
+                AddGrid(v,n,uv,t,129,9,(x,y)=>{
+                    double u=x/128.0*2*Math.PI,w=y/8.0*2*Math.PI;
+                    var ring=new Vector3((float)Math.Cos(u),(float)Math.Sin(u),0);
+                    var normal=ring*(float)Math.Cos(w)+new Vector3(0,0,(float)Math.Sin(w));
+                    return (ring*radius+normal*tube,normal);
+                },2);
+                for(int e=0;e<electrons[k];e++){
+                    double angle=2*Math.PI*e/electrons[k]+k*0.7;
+                    AddSphere(v,n,uv,t,new Vector3((float)Math.Cos(angle),(float)Math.Sin(angle),0)*radius,0.016f,3,12,8);
+                }
+            }
+            return BuildMesh(name,v,n,uv,t);
+        }
+
+        /// <summary>
+        /// ヘモグロビンの図解（直径 1）: 正四面体の頂点の向きに 4 本のたんぱく質の鎖（α 2 本、β 2 本。凹凸のある球）、それぞれの外側に平たいヘムと中心の鉄。
+        /// UV の x が材質の番号（0 α 鎖、1 β 鎖、2 ヘム、3 鉄）。
+        /// </summary>
+        public static Mesh CreateHemoglobin(string name){
+            var v=new List<Vector3>();var n=new List<Vector3>();var uv=new List<Vector2>();var t=new List<int>();
+            var random=new System.Random(13);
+            Vector3[] corners={new Vector3(1,1,1),new Vector3(1,-1,-1),new Vector3(-1,1,-1),new Vector3(-1,-1,1)};
+            for(int k=0;k<4;k++){
+                Vector3 center=corners[k].normalized*0.2f;
+                const float radius=0.2f;
+                var bumps=new (Vector3 direction,float amplitude)[10];
+                for(int b=0;b<bumps.Length;b++){
+                    double z=random.NextDouble()*2-1,phi=random.NextDouble()*2*Math.PI,r=Math.Sqrt(1-z*z);
+                    bumps[b]=(new Vector3((float)(r*Math.Cos(phi)),(float)z,(float)(r*Math.Sin(phi))),(float)(0.06+random.NextDouble()*0.08));
+                }
+                float Radius(Vector3 direction){
+                    float sum=1;
+                    foreach(var bump in bumps){sum+=bump.amplitude*Mathf.Exp(-(1-Vector3.Dot(direction,bump.direction))/0.12f);}
+                    return radius*sum;
+                }
+                float Implicit(Vector3 p){float length=p.magnitude;return length-Radius(p/length);}
+                AddGrid(v,n,uv,t,49,25,(x,y)=>{
+                    double lat=(y/24.0-0.5)*Math.PI,lon=x/48.0*2*Math.PI;
+                    var direction=new Vector3((float)(Math.Cos(lat)*Math.Cos(lon)),(float)Math.Sin(lat),(float)(Math.Cos(lat)*Math.Sin(lon)));
+                    Vector3 local=direction*Radius(direction);
+                    const float step=1e-3f;
+                    var gradient=new Vector3(
+                        Implicit(local+new Vector3(step,0,0))-Implicit(local-new Vector3(step,0,0)),
+                        Implicit(local+new Vector3(0,step,0))-Implicit(local-new Vector3(0,step,0)),
+                        Implicit(local+new Vector3(0,0,step))-Implicit(local-new Vector3(0,0,step)));
+                    return (center+local,gradient);
+                },k<2?0:1);
+                // ヘム: 鎖の外側に半分埋まった平たい円盤（扁平な球）と、中心の鉄。
+                Vector3 axis=corners[k].normalized;
+                Vector3 tangent=Vector3.Cross(axis,Mathf.Abs(axis.y)<0.9f?Vector3.up:Vector3.right).normalized,bitangent=Vector3.Cross(axis,tangent);
+                Vector3 hemeCenter=center+axis*0.17f;
+                AddGrid(v,n,uv,t,25,13,(x,y)=>{
+                    double lat=(y/12.0-0.5)*Math.PI,lon=x/24.0*2*Math.PI;
+                    float cx=(float)(Math.Cos(lat)*Math.Cos(lon)),cy=(float)(Math.Cos(lat)*Math.Sin(lon)),cz=(float)Math.Sin(lat);
+                    const float a=0.075f,c=0.018f;
+                    Vector3 position=hemeCenter+tangent*(cx*a)+bitangent*(cy*a)+axis*(cz*c);
+                    Vector3 normal=tangent*(cx/a)+bitangent*(cy/a)+axis*(cz/c);
+                    return (position,normal);
+                },2);
+                AddSphere(v,n,uv,t,hemeCenter+axis*0.012f,0.022f,3,12,8);
+            }
+            return BuildMesh(name,v,n,uv,t);
+        }
+
+        /// <summary>
+        /// 赤血球（直径 1、両面がくぼんだ円盤、円盤の面は XY）: 厚みは Evans と Fung（1972）の式 z = ±(R/2)·√(1 − x²)·(C0 + C1·x² + C2·x⁴)、
+        /// x = r / R、R = 3.91 µm、C0 = 0.81 µm、C1 = 7.83 µm、C2 = −4.39 µm を直径 7.82 µm で割った値。法線は輪郭の傾きから求めます。
+        /// </summary>
+        public static Mesh CreateRedBloodCell(string name){
+            var v=new List<Vector3>();var n=new List<Vector3>();var uv=new List<Vector2>();var t=new List<int>();
+            const double diameter=7.82,c0=0.81,c1=7.83,c2=-4.39;
+            double Half(double x)=>0.5*Math.Sqrt(Math.Max(0,1-x*x))*(c0+c1*x*x+c2*x*x*x*x)/diameter;
+            double Slope(double x){
+                x=Math.Min(x,0.9995);
+                double root=Math.Sqrt(1-x*x),poly=c0+c1*x*x+c2*x*x*x*x;
+                double dz=0.5*(-x/root*poly+root*(2*c1*x+4*c2*x*x*x))/diameter;
+                return dz/0.5;
+            }
+            const int radial=40,segments=96;
+            AddGrid(v,n,uv,t,segments+1,2*radial+1,(column,row)=>{
+                double theta=column/(double)segments*2*Math.PI;
+                bool top=row<=radial;
+                double x=Math.Sin(Math.PI*0.5*(top?row:2*radial-row)/radial);
+                double side=top?1:-1;
+                double r=0.5*x,z=side*Half(x),slope=Slope(x);
+                var position=new Vector3((float)(r*Math.Cos(theta)),(float)(r*Math.Sin(theta)),(float)z);
+                var normal=new Vector3((float)(-slope*Math.Cos(theta)),(float)(-slope*Math.Sin(theta)),(float)side);
+                return (position,normal);
+            },0);
+            return BuildMesh(name,v,n,uv,t);
+        }
+
+        /// <summary>
+        /// 砂粒（石英の粒）の多面体。長軸 1 の楕円体を、ランダムな向きの平面で削り、角を丸めた形（すべて決定的、seed で形が決まる）。
+        /// 半径 r(方向) は、楕円体と各平面までの距離の p ノルムによる滑らかな最小値で、法線は陰関数 |x| − r(x/|x|) の勾配です。
+        /// 球の UV と同じ並びの頂点なので、球と同じ三角形の並びです。
+        /// </summary>
+        public static Mesh CreateGrain(int seed,int longitudeSegments,int latitudeSegments,string name){
             var random=new System.Random(seed);
-            void Box(float cx,float cy,float cz,float hx,float hy,float hz,float material,float tag=0)=>AddBox(v,n,uv,t,new Vector3(cx,cy,cz),new Vector3(hx,hy,hz),material,tag);
-            float d=thickness*0.5f;
-            Box(0,0,0,0.5f,halfY,d,0);
-            if(ring){
-                const float w=0.006f,inset=0.012f;
-                Box(0,halfY-inset,-d-0.002f,0.5f-inset+w,w,0.002f,2);Box(0,-halfY+inset,-d-0.002f,0.5f-inset+w,w,0.002f,2);
-                Box(0.5f-inset,0,-d-0.002f,w,halfY-inset-w,0.002f,2);Box(-0.5f+inset,0,-d-0.002f,w,halfY-inset-w,0.002f,2);
+            const int planeCount=14;const double smoothness=16;
+            var planes=new Vector3[planeCount];var offsets=new double[planeCount];
+            for(int k=0;k<planeCount;k++){
+                double z=random.NextDouble()*2-1,phi=random.NextDouble()*2*Math.PI,r=Math.Sqrt(1-z*z);
+                planes[k]=new Vector3((float)(r*Math.Cos(phi)),(float)z,(float)(r*Math.Sin(phi)));
+                offsets[k]=0.27+random.NextDouble()*0.1;
             }
-            foreach(var block in blocks){
-                float height=block.material==7?0.010f:0.003f+0.004f*(float)random.NextDouble();
-                float hx=(block.x1-block.x0)*0.5f-0.003f,hy=(block.y1-block.y0)*0.5f-0.003f;
-                if(hx<=0||hy<=0){continue;}
-                Box((block.x0+block.x1)*0.5f,(block.y0+block.y1)*0.5f,-d-height*0.5f,hx,hy,height*0.5f,block.material,(float)random.NextDouble());
+            double Radius(Vector3 direction){
+                // 長軸 0.5、他は 0.38、0.30 の楕円体。
+                double ellipsoid=1.0/Math.Sqrt(Math.Pow(direction.x/0.5,2)+Math.Pow(direction.y/0.38,2)+Math.Pow(direction.z/0.30,2));
+                double sum=Math.Pow(ellipsoid,-smoothness);
+                for(int k=0;k<planeCount;k++){
+                    double facing=Vector3.Dot(planes[k],direction);
+                    if(facing>1e-4){sum+=Math.Pow(offsets[k]/facing,-smoothness);}
+                }
+                return Math.Pow(sum,-1.0/smoothness);
             }
-            return BuildBoxMesh(name,v,n,uv,t,new Bounds(new Vector3(0,0,-0.006f),new Vector3(1,halfY*2,thickness+0.03f)));
-        }
-
-        /// <summary>
-        /// SRAM の区画（L2 キャッシュの一部、幅 1）: 4 × 4 個の SRAM セルの配列、その間の行を選ぶ回路（中央の縦の帯）と、列の読み出しの回路（配列の間の横の帯）、
-        /// 上を通る電源の配線の帯。
-        /// </summary>
-        public static Mesh CreateSramMacro(string name){
-            var blocks=new List<(float,float,float,float,int)>();
-            float[] columns={-0.46f,-0.25f,0.04f,0.25f};
-            for(int row=0;row<4;row++){
-                float y0=-0.46f+row*0.235f,y1=y0+0.19f;
-                foreach(float x0 in columns){blocks.Add((x0,y0,x0+0.21f,y1,3));}
-                blocks.Add((-0.035f,y0,0.035f,y1,4));
-                if(row<3){blocks.Add((-0.46f,y1+0.005f,-0.04f,y1+0.04f,6));blocks.Add((0.04f,y1+0.005f,0.46f,y1+0.04f,6));}
-            }
-            for(int k=0;k<9;k++){float x=-0.4f+k*0.1f;blocks.Add((x-0.004f,-0.48f,x+0.004f,0.48f,7));}
-            return CreateFloorplan(name,0.5f,0.12f,blocks,false,29);
-        }
-
-        /// <summary>
-        /// CPU コア（Zen 4、L2 キャッシュを含む。幅 1）: L2 キャッシュ（右）、演算器・浮動小数点・ロード／ストア・命令の解読と予測・L1 キャッシュ（左）の区画。
-        /// 区画の配置はおおよそで、実際の回路の配置図の再現ではありません。
-        /// </summary>
-        public static Mesh CreateCore(string name){
-            var blocks=new List<(float,float,float,float,int)>{
-                (0.22f,-0.48f,0.48f,0.48f,3),(0.16f,-0.48f,0.21f,0.48f,4),
-                (-0.48f,0.12f,-0.12f,0.48f,5),(-0.10f,0.12f,0.14f,0.48f,4),
-                (-0.10f,-0.12f,0.14f,0.10f,3),(-0.48f,-0.12f,-0.12f,0.10f,6),
-                (-0.48f,-0.48f,-0.24f,-0.14f,3),(-0.22f,-0.48f,-0.04f,-0.14f,4),(-0.02f,-0.48f,0.14f,-0.14f,3),
-            };
-            for(int k=0;k<5;k++){float y=-0.4f+k*0.2f;blocks.Add((-0.48f,y-0.003f,0.14f,y+0.003f,7));}
-            return CreateFloorplan(name,0.5f,0.12f,blocks,false,31);
-        }
-
-        /// <summary>
-        /// CPU チップレット（Zen 4 の CCD、長辺 1、短辺 0.66）: 上下 2 列に 4 個ずつの CPU コア（演算の区画と L2 キャッシュ）、その間の L3 キャッシュの帯、
-        /// 左端の入出力（I/O ダイへの接続）、縁のシールリング。配置はおおよそです。
-        /// </summary>
-        public static Mesh CreateCcd(string name){
-            var blocks=new List<(float,float,float,float,int)>();
-            for(int c=0;c<4;c++){
-                float x0=-0.43f+c*0.225f,x1=x0+0.21f;
-                blocks.Add((x0,0.15f,x1,0.30f,4));blocks.Add((x0,0.10f,x1,0.145f,3));
-                blocks.Add((x0,-0.30f,x1,-0.15f,4));blocks.Add((x0,-0.145f,x1,-0.10f,3));
-                blocks.Add((x0,0.005f,x1,0.095f,3));blocks.Add((x0,-0.095f,x1,-0.005f,3));
-            }
-            blocks.Add((-0.475f,-0.30f,-0.44f,0.30f,6));
-            return CreateFloorplan(name,0.33f,0.14f,blocks,true,37);
-        }
-
-        /// <summary>
-        /// AMD EPYC 9004 のパッケージ（長辺 1 = 75.4 mm、短辺 0.955 = 72 mm）: 有機基板（材質 0）、中央の I/O ダイ（約 397 mm²）と、その左右に 2 列 × 3 段ずつの
-        /// 12 個の CPU チップレット（材質 1、ダイの裏面）、上下の縁のチップコンデンサー（材質 2）。ふた（ヒートスプレッダー）は外した状態です。
-        /// </summary>
-        public static Mesh CreateEpyc(string name){
-            var v=new List<Vector3>();var n=new List<Vector3>();var uv=new List<Vector2>();var t=new List<int>();
-            void Box(float cx,float cy,float cz,float hx,float hy,float hz,float material)=>AddBox(v,n,uv,t,new Vector3(cx,cy,cz),new Vector3(hx,hy,hz),material);
-            const float halfY=0.4775f,d=0.02f,die=0.004f;
-            Box(0,0,0,0.5f,halfY,d,0);
-            Box(0,0,-d-die,0.163f,0.107f,die,1);
-            foreach(float x in new[]{-0.40f,-0.26f,0.26f,0.40f}){foreach(float y in new[]{-0.3f,0f,0.3f}){Box(x,y,-d-die,0.0458f,0.069f,die,1);}}
-            for(int i=0;i<25;i++){
-                float x=-0.45f+i*0.0375f;
-                Box(x,0.43f,-d-0.003f,0.008f,0.004f,0.003f,2);Box(x,-0.43f,-d-0.003f,0.008f,0.004f,0.003f,2);
-            }
-            return BuildBoxMesh(name,v,n,uv,t,new Bounds(new Vector3(0,0,-0.004f),new Vector3(1,halfY*2,d*2+0.02f)));
-        }
-
-        /// <summary>
-        /// 回路の一区画の断面（幅 1、高さ 1、奥行き 0.5）。手前（-Z）が断面で、下から: シリコンの基板、STI、Z 方向に走るフィン、フィンをまたぐゲート（X 方向）、
-        /// コンタクト、9 層の銅配線（層が偶数なら Z 方向、奇数なら X 方向。上の層ほど太い）、層の間のビア。すべて箱の組み立てで、
-        /// 配線の隙間は絶縁膜の壁（断面より少し奥）が見える。材質の番号は <see cref="CreateFinFet"/> と同じ。
-        /// </summary>
-        public static Mesh CreateCircuitSlice(string name){
-            var v=new List<Vector3>();var n=new List<Vector3>();var uv=new List<Vector2>();var t=new List<int>();
-            var random=new System.Random(5);
-            void Box(float cx,float cy,float cz,float hx,float hy,float hz,float material)=>AddBox(v,n,uv,t,new Vector3(cx,cy,cz),new Vector3(hx,hy,hz),material);
-            float Rand()=>(float)random.NextDouble();
-            Box(0,-0.37f,0,0.5f,0.13f,0.25f,10);
-            Box(0,-0.205f,0,0.5f,0.035f,0.25f,2);
-            for(int f=0;f<14;f++){Box(-0.46f+f*0.0708f,-0.18f,0,0.007f,0.06f,0.25f,0);}
-            // 配線の層（偶数層 = Z 方向、奇数層 = X 方向）。
-            const float metalStart=-0.06f,layerHeight=0.0622f;
-            float[] wireLow=new float[9],wireHalf=new float[9];
-            for(int k=0;k<9;k++){wireHalf[k]=0.011f+0.0025f*k;wireLow[k]=metalStart+k*layerHeight+0.008f;}
-            // 絶縁膜の壁: 断面より少し奥から、最上層の配線の中ほどまで。
-            float wallTop=wireLow[8]+wireHalf[8];
-            Box(0,(-0.17f+wallTop)*0.5f,0.03f,0.5f,(wallTop+0.17f)*0.5f,0.22f,9);
-            float[] rows={-0.222f,-0.1f,0.02f,0.14f};
-            foreach(float zr in rows){
-                float x=-0.5f+Rand()*0.04f;
-                while(x<0.47f){
-                    float len=Mathf.Min(0.10f+Rand()*0.2f,0.5f-x);
-                    Box(x+len*0.5f,-0.11f,zr,len*0.5f,0.03f,0.022f,1);
-                    Box(x+len*0.5f,-0.075f,zr,len*0.5f,0.008f,0.022f,6);
-                    float gap=0.03f+Rand()*0.04f;
-                    Box(x+len+gap*0.5f,-0.075f,zr,0.007f,0.05f,0.012f,4);
-                    x+=len+gap;
+            Vector3 Point(Vector3 direction)=>direction.normalized*(float)Radius(direction.normalized);
+            double Implicit(Vector3 x){double length=x.magnitude;return length-Radius(x/(float)length);}
+            int columns=longitudeSegments+1,rows=latitudeSegments+1;
+            var vertices=new Vector3[columns*rows];var normals=new Vector3[vertices.Length];var uvs=new Vector2[vertices.Length];
+            const double step=1e-4;
+            for(int y=0;y<rows;y++){
+                double v=(double)y/latitudeSegments;
+                double latitude=(v-0.5)*Math.PI;
+                for(int x=0;x<columns;x++){
+                    double u=(double)x/longitudeSegments;
+                    double longitude=u*2*Math.PI-Math.PI;
+                    var direction=new Vector3((float)(Math.Cos(latitude)*Math.Cos(longitude)),(float)Math.Sin(latitude),(float)(Math.Cos(latitude)*Math.Sin(longitude)));
+                    int index=y*columns+x;
+                    Vector3 position=Point(direction);
+                    var gradient=new Vector3(
+                        (float)(Implicit(position+new Vector3((float)step,0,0))-Implicit(position-new Vector3((float)step,0,0))),
+                        (float)(Implicit(position+new Vector3(0,(float)step,0))-Implicit(position-new Vector3(0,(float)step,0))),
+                        (float)(Implicit(position+new Vector3(0,0,(float)step))-Implicit(position-new Vector3(0,0,(float)step))));
+                    vertices[index]=position;normals[index]=gradient.normalized;uvs[index]=new Vector2((float)u,(float)v);
                 }
             }
-            float[] bandRows={-0.215f,-0.095f,0.03f,0.155f};
-            for(int k=0;k<9;k++){
-                float centerY=wireLow[k]+wireHalf[k];
-                float material=k%2==0?5:8;
-                if(k%2==0){
-                    float pitch=0.05f-0.0015f*k;
-                    int count=(int)(1f/pitch);
-                    for(int i=0;i<count;i++){
-                        if(Rand()<0.12f){continue;}
-                        Box(-0.5f+(i+0.5f)*pitch,centerY,0,pitch*0.3f,wireHalf[k],0.25f,material);
-                    }
-                }else{
-                    foreach(float zr in bandRows){
-                        float x=-0.5f+Rand()*0.05f;
-                        while(x<0.48f){
-                            float len=Mathf.Min(0.08f+Rand()*0.22f,0.5f-x);
-                            Box(x+len*0.5f,centerY,zr,len*0.5f,wireHalf[k],0.018f+0.001f*k,material);
-                            x+=len+0.025f+Rand()*0.04f;
-                        }
-                    }
-                }
-                if(k<8){
-                    float yLow=wireLow[k]+2*wireHalf[k],yHigh=wireLow[k+1]+0.002f;
-                    for(int i=0;i<14;i++){
-                        float z=i<5?bandRows[0]:-0.25f+Rand()*0.5f;
-                        Box(-0.46f+Rand()*0.92f,(yLow+yHigh)*0.5f,z,0.0065f,(yHigh-yLow)*0.5f,0.0065f,7);
-                    }
+            var triangles=new int[longitudeSegments*latitudeSegments*6];
+            int t=0;
+            for(int y=0;y<latitudeSegments;y++){
+                for(int x=0;x<longitudeSegments;x++){
+                    int current=y*columns+x,next=current+columns;
+                    triangles[t++]=current;triangles[t++]=next;triangles[t++]=current+1;
+                    triangles[t++]=current+1;triangles[t++]=next;triangles[t++]=next+1;
                 }
             }
-            return BuildBoxMesh(name,v,n,uv,t,new Bounds(Vector3.zero,new Vector3(1,1.02f,0.5f)));
-        }
-
-        /// <summary>
-        /// FinFET（フィン型トランジスター）: 絶縁膜の基板の上に、X 方向に走る 3 本のシリコンのフィン、両端のソース・ドレイン（エピタキシャル）、
-        /// フィンをまたぐゲート（金属、窒化膜のキャップ、両脇のスペーサー）、ソース・ドレインとゲートの接点（タングステン）と最下層の銅配線。
-        /// 幅（X）が 1。Y が上、手前（カメラ側）が -Z。UV の x が材質の番号（0 シリコンのフィン、1 ゲート、2 STI、3 ソース・ドレイン、4 コンタクト、5 配線（青）、
-        /// 6 酸化膜（橙）、7 ビア、8 配線（紫）、9 絶縁膜、10 基板。色は SEM の疑似カラーの慣習、CosmicMicroSurface.hlsl 参照）。
-        /// </summary>
-        public static Mesh CreateFinFet(string name){
-            var v=new List<Vector3>();var n=new List<Vector3>();var uv=new List<Vector2>();var t=new List<int>();
-            void Box(float cx,float cy,float cz,float hx,float hy,float hz,float material)=>AddBox(v,n,uv,t,new Vector3(cx,cy,cz),new Vector3(hx,hy,hz),material);
-            Box(0,-0.28f,0,0.5f,0.07f,0.38f,2);
-            foreach(float fz in new[]{-0.2f,0f,0.2f}){Box(0,-0.1f,fz,0.5f,0.11f,0.035f,0);}
-            Box(-0.39f,-0.1f,0,0.11f,0.13f,0.27f,3);Box(0.39f,-0.1f,0,0.11f,0.13f,0.27f,3);
-            Box(0,-0.045f,0,0.1f,0.165f,0.3f,1);Box(0,0.13f,0,0.1f,0.03f,0.3f,6);
-            Box(-0.115f,-0.03f,0,0.015f,0.15f,0.3f,6);Box(0.115f,-0.03f,0,0.015f,0.15f,0.3f,6);
-            Box(-0.39f,0.1f,0,0.05f,0.1f,0.05f,4);Box(0.39f,0.1f,0,0.05f,0.1f,0.05f,4);
-            Box(-0.39f,0.215f,0,0.07f,0.02f,0.2f,5);Box(0.39f,0.215f,0,0.07f,0.02f,0.2f,5);
-            Box(0,0.22f,0.24f,0.04f,0.07f,0.04f,4);Box(0,0.3f,0.24f,0.1f,0.02f,0.05f,5);
-            return BuildBoxMesh(name,v,n,uv,t,new Bounds(new Vector3(0,-0.015f,0),new Vector3(1,0.67f,0.76f)));
-        }
-
-        /// <summary>
-        /// SRAM セルの配列: 絶縁膜の板（XY の面、手前が -Z）の上に、6 列 × 8 行のセル。各セルにフィン 4 本（X 方向）、ゲート 4 本（Y 方向）、接点 6 個、
-        /// 全体にビット線（銅、Y 方向）が通る。突起は手前（-Z）へ。材質の番号は <see cref="CreateFinFet"/> と同じ。
-        /// </summary>
-        public static Mesh CreateSram(string name){
-            var v=new List<Vector3>();var n=new List<Vector3>();var uv=new List<Vector2>();var t=new List<int>();
-            void Box(float cx,float cy,float cz,float hx,float hy,float hz,float material)=>AddBox(v,n,uv,t,new Vector3(cx,cy,cz),new Vector3(hx,hy,hz),material);
-            const int columns=6,rows=8;
-            float cellX=1f/columns,cellY=1f/rows;
-            Box(0,0,0.03f,0.5f,0.5f,0.03f,2);
-            for(int cy=0;cy<rows;cy++){
-                for(int cx=0;cx<columns;cx++){
-                    float x0=-0.5f+(cx+0.5f)*cellX,y0=-0.5f+(cy+0.5f)*cellY;
-                    foreach(float fy in new[]{-0.33f,-0.12f,0.12f,0.33f}){Box(x0,y0+fy*cellY,-0.01f,cellX*0.45f,cellY*0.04f,0.02f,0);}
-                    foreach(float gx in new[]{-0.3f,-0.1f,0.1f,0.3f}){Box(x0+gx*cellX,y0,-0.035f,cellX*0.035f,cellY*0.46f,0.02f,1);}
-                    foreach(float gx in new[]{-0.4f,0.0f,0.4f}){foreach(float fy in new[]{-0.22f,0.22f}){Box(x0+gx*cellX,y0+fy*cellY,-0.05f,cellX*0.03f,cellY*0.03f,0.02f,4);}}
-                }
-            }
-            for(int cx=0;cx<=columns;cx++){Box(-0.5f+cx*cellX,0,-0.09f,cellX*0.05f,0.5f,0.02f,5);}
-            // 上の層: 行の境目にワード線（紫、X 方向）と、ビット線との交点のビア（ティール）。
-            for(int cy=0;cy<=rows;cy++){
-                float y0=-0.5f+cy*cellY;
-                Box(0,y0,-0.15f,0.5f,cellY*0.05f,0.02f,8);
-                for(int cx=0;cx<=columns;cx++){Box(-0.5f+cx*cellX,y0,-0.12f,cellX*0.04f,cellY*0.04f,0.025f,7);}
-            }
-            return BuildBoxMesh(name,v,n,uv,t,new Bounds(new Vector3(0,0,-0.03f),new Vector3(1,1,0.2f)));
+            var mesh=new Mesh{name=name,indexFormat=IndexFormat.UInt32};
+            mesh.vertices=vertices;mesh.normals=normals;mesh.uv=uvs;mesh.triangles=triangles;
+            mesh.bounds=new Bounds(Vector3.zero,Vector3.one);
+            return mesh;
         }
 
         /// <summary>

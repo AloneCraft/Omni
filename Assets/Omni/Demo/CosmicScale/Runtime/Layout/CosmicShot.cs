@@ -58,13 +58,20 @@ namespace Omni.CosmicScale{
         public const float ComparedStarEmission=0.5f;
         /// <summary>論理 near の上限（メートル）。Camera の Near 0.3 に対して M = 10 で、サッカーボール（面まで約 0.17 m）以降はずっとこの値です。</summary>
         public const double DefaultLogicalNear=0.03;
-        /// <summary>論理 near を、カメラから最も近い物の面までの距離の何割にするか。残りが余裕で、移動の途中でも near の平面が物の面に食い込みません。</summary>
+        /// <summary>Camera の Near（描画空間の距離）。View Scale M = この値 ÷ 論理 near。</summary>
+        public const double CameraNear=0.3;
+        /// <summary>主画面の縦横比の最大。俯瞰を表示している間は画面の上半分なので、16:9 の 2 倍です。</summary>
+        public const double MaxMainAspect=16.0/9.0*2.0;
+        /// <summary>
+        /// 論理 near を、画面の隅の方向でも面を切らない限界（<see cref="NearPlaneFactor"/> × 面までの距離）の何割にするか。
+        /// 残りが余裕で、移動の途中でも near の平面が物の面に食い込みません。
+        /// </summary>
         public const double NearClearanceFraction=0.75;
         /// <summary>論理 near の下限（メートル）。Logical の分解能（2^-32 m = 0.23 nm）の数倍。</summary>
         public const double MinLogicalNear=1e-9;
         /// <summary>
         /// 注視点からカメラまでの距離の下限（メートル）= Logical の分解能 2^-32 m の 64 倍（約 15 nm）。カメラの位置は 2^-32 m の格子にしか置けず、
-        /// 丸めの誤差（最大で格子 1 個ぶん）がシリコン原子や C60（格子の 1〜3 個ぶん）の大きさに当たります。そこで、これより近く見る段は
+        /// 丸めの誤差（最大で格子 1 個ぶん）が鉄原子（格子の約 1 個ぶん）の大きさに当たります。そこで、これより近く見る段は
         /// カメラをこの距離まで離し、画角の tan を同じ比で絞って（望遠）、画面に写る大きさと構図を保ちます。
         /// </summary>
         public const double MinCameraDistance=64.0/4294967296.0;
@@ -86,21 +93,34 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>
-        /// カメラの位置での論理 near（メートル）。近くの物（再生位置 u の前後の比較の並び）の面（球は見た目の半径、ダイは箱）までの距離の <see cref="NearClearanceFraction"/> 倍を
-        /// <see cref="MinLogicalNear"/> 〜 <see cref="DefaultLogicalNear"/> に収めます。小さい物は、near の平面を面の手前へ寄せないと
-        /// （M = 10 のままだと near が面より遠くなり）手前が切れるので、論理 near を物の大きさに合わせて小さくします。
-        /// 大きい物（面まで 4 cm 以上）では上限のままで、見た目は変わりません。
+        /// 面までの距離 s の物を、主画面の中のどの方向でも near の平面が切らない論理 near の上限 ÷ s。tanHalfFov は縦の画角の tan(半角)。
+        /// near は平面で、描画空間（距離 d を F(d) = log2(1 + d·M) へ縮めた空間、M = <see cref="CameraNear"/> ÷ 論理 near）で切ります。
+        /// 視線から角度 θ の方向の点は、F(d)·cos θ が F(論理 near) = log2(1 + CameraNear) を下回ると切れます。
+        /// 主画面の隅（縦横比 <see cref="MaxMainAspect"/>）の θ で F(s)·cos θ ≥ log2(1 + CameraNear) となる near は
+        /// s × CameraNear ÷ ((1 + CameraNear)^(1/cos θ) − 1) です（視線の上の点だけなら 1 倍。俯瞰を表示中の 50° の画角では約 0.44 倍）。
+        /// 面までの距離だけで near を決めると、視線から外れた近い物（砂粒の段の横のゴルフボール）の手前が切れ、穴から後ろの物が見えていました。
         /// </summary>
-        public static double LogicalNearAt(CosmicLayout layout,L.Vector3 camera,double u){
+        public static double NearPlaneFactor(double tanHalfFov){
+            double cosine=1/Math.Sqrt(1+tanHalfFov*tanHalfFov*(1+MaxMainAspect*MaxMainAspect));
+            return CameraNear/(Math.Pow(1+CameraNear,1/cosine)-1);
+        }
+
+        /// <summary>
+        /// カメラの位置での論理 near（メートル）。近くの物（再生位置 u の前後の比較の並び）の見た目の面までの距離の
+        /// <see cref="NearPlaneFactor"/> × <see cref="NearClearanceFraction"/> 倍を <see cref="MinLogicalNear"/> 〜 <see cref="DefaultLogicalNear"/> に収めます。
+        /// 小さい物は、near の平面を面の手前へ寄せないと（M = 10 のままだと near が面より遠くなり）手前が切れるので、論理 near を物の大きさに合わせて小さくします。
+        /// 大きい物（サッカーボール以降）では上限のままで、見た目は変わりません。
+        /// </summary>
+        public static double LogicalNearAt(CosmicLayout layout,L.Vector3 camera,double u,double tanHalfFov){
             int count=CosmicCatalog.Count;
             int center=(int)Math.Round(u);
             double surface=double.PositiveInfinity;
             for(int k=Math.Max(0,center-1);k<=Math.Min(count-1,center+2);k++){
                 CosmicEntry entry=CosmicCatalog.All[k];
                 if(entry.Phase!=CosmicPhase.Row){continue;}
-                surface=Math.Min(surface,entry.SurfaceDistance(CosmicMath.Difference(camera,layout[k].Center),layout[k].Rotation));
+                surface=Math.Min(surface,entry.SurfaceDistance(CosmicMath.Difference(camera,layout[k].Center)));
             }
-            return Math.Clamp(NearClearanceFraction*surface,MinLogicalNear,DefaultLogicalNear);
+            return Math.Clamp(NearClearanceFraction*NearPlaneFactor(tanHalfFov)*surface,MinLogicalNear,DefaultLogicalNear);
         }
 
         /// <summary>枠取りの半径。ブラックホールは円盤の見た目の 0.7 倍、恒星は外層大気の一部まで含めます。
@@ -108,12 +128,6 @@ namespace Omni.CosmicScale{
         /// カメラが見た目の半径（10 Rs）の 1.05 倍の内側をかすめたため 0.7 倍にしています。</summary>
         public static double FrameRadius(CosmicEntry entry){
             if(entry.Kind==CosmicKind.BlackHole){return entry.RadiusMeters*entry.Extent*0.7;}
-            if(entry.BoxHalf.HasValue){
-                // 箱の形は、姿勢で傾けた箱の高さ（Y）の半分まで収める（傾けた箱の角が球の外へ出て、画面の上下から切れないように）。
-                UnityEngine.Matrix4x4 m=UnityEngine.Matrix4x4.Rotate(CosmicLayout.OrientationOf(entry));
-                CosmicVector half=entry.BoxHalf.Value*entry.RadiusMeters;
-                return Math.Max(entry.RadiusMeters,Math.Abs(m.m10)*half.X+Math.Abs(m.m11)*half.Y+Math.Abs(m.m12)*half.Z);
-            }
             return entry.RadiusMeters*Math.Min(entry.Extent,1.15);
         }
 
@@ -154,40 +168,6 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>
-        /// 次の物が箱の形（トランジスター、SRAM、チップの断面、集積回路のダイ）のとき、注視点を寄せる進み w を遅らせます。
-        /// 箱は厚みがあり、次の物が前の物よりずっと大きいと、前の段のカメラの距離は箱の厚みより短く、注視点が箱の幅の中へ入ったとき
-        /// カメラが箱の中（厚みの範囲）に入ってしまいます。カメラが箱の手前の面の外（厚みを視線方向へ投影した長さを、後ろへの向きの成分と余裕を引いた比で割った距離）
-        /// へ下がるまで注視点を寄せず、それから最後の段の距離へ向けて 0 から 1 へ進めます（連続で、段の終わりで w = 1）。
-        /// </summary>
-        public static double DelayApproachForBox(CosmicEntry next,Q nextRotation,double backZ,double cameraDistance,double finalCameraDistance,double w){
-            if(!next.BoxHalf.HasValue){return w;}
-            UnityEngine.Matrix4x4 m=UnityEngine.Matrix4x4.Rotate(nextRotation);
-            CosmicVector half=next.BoxHalf.Value*next.RadiusMeters;
-            // 視線方向（カメラの z）に投影した箱の半分の厚み。
-            double extent=Math.Abs(m.m20)*half.X+Math.Abs(m.m21)*half.Y+Math.Abs(m.m22)*half.Z;
-            double need=extent/Math.Max(backZ-NextClearanceFraction,0.2);
-            if(!(need>0)||need>=finalCameraDistance){return w;}
-            return Math.Min(w,Math.Max(0,(cameraDistance-need)/(finalCameraDistance-need)));
-        }
-
-        /// <summary>
-        /// 次の物が箱の形（集積回路のダイ）のとき、カメラが箱の面から clearance 以内に入らないよう、箱の面の外向きへ押し出します。
-        /// 球の判定（<see cref="ApproachLimit"/>）は四角形の角と側面が球の外へ出るのを見ないので、側面すれすれを通らないよう、箱までの距離で調べます。
-        /// 位置の関数として連続（clearance 以上離れていれば動かさず、近ければ面から clearance の所へ寄せる）なので、軌道が飛びません。
-        /// 箱の中にいる（距離 0）ときは動かしません。
-        /// </summary>
-        public static L.Vector3 PushOutOfBox(CosmicEntry entry,Q rotation,L.Vector3 center,L.Vector3 camera,double clearance){
-            if(!entry.BoxHalf.HasValue){return camera;}
-            CosmicVector local=CosmicVector.Rotate(Q.Inverse(rotation),CosmicMath.Difference(camera,center));
-            CosmicVector half=entry.BoxHalf.Value*entry.RadiusMeters;
-            var nearest=new CosmicVector(Math.Clamp(local.X,-half.X,half.X),Math.Clamp(local.Y,-half.Y,half.Y),Math.Clamp(local.Z,-half.Z,half.Z));
-            CosmicVector away=local-nearest;
-            double distance=away.Length;
-            if(!(distance>0)||distance>=clearance){return camera;}
-            return CosmicMath.Offset(center,CosmicVector.Rotate(rotation,nearest+away*(clearance/distance)));
-        }
-
-        /// <summary>
         /// w を上限 limit で滑らかに抑えます。上限から <see cref="ApproachSmoothing"/> 以上離れていれば w のまま（ほかの段と主役の位置は元の式と同じ）、
         /// 超えれば上限、その間は1階微分まで連続につなぎます（常に上限以下）。
         /// </summary>
@@ -218,23 +198,19 @@ namespace Omni.CosmicScale{
             // 近すぎる距離は望遠: カメラを MinCameraDistance まで離し、画角を同じ比で絞ります（画面の大きさと構図は変わりません）。
             double telephoto=Math.Max(1.0,MinCameraDistance/distance);
             double cameraDistance=distance*telephoto;
-            w=DelayApproachForBox(CosmicCatalog.All[i+1],layout[i+1].Rotation,Math.Abs(back.Z)/distance,cameraDistance,Math.Max(d1,MinCameraDistance),w);
             state.U=u;state.Distance=distance;state.CameraDistance=cameraDistance;state.Focus=(int)Math.Round(u);
             state.TanHalfFov=TelephotoTanHalfFov(telephoto);
-            double clearance=distance*NextClearanceFraction;
             if(cameraDistance<LookAtBelow){
                 // 位置は 2^-32 m の格子に丸まります。画角に比べて丸めの誤差が無視できない距離なので、丸めた位置から、丸める前の注視点へ向けます。
                 state.CameraPosition=CosmicMath.Offset(layout[i].Center,delta*w+back*telephoto);
-                state.CameraPosition=PushOutOfBox(CosmicCatalog.All[i+1],layout[i+1].Rotation,layout[i+1].Center,state.CameraPosition,clearance);
                 CosmicVector forward=CosmicMath.Difference(layout[i].Center,state.CameraPosition)+delta*w;
                 rotation=Q.LookRotation(forward.Normalized.ToVector3(),UnityEngine.Vector3.up);
             }else{
                 L.Vector3 aim=CosmicMath.Offset(layout[i].Center,delta*w);
                 state.CameraPosition=CosmicMath.Offset(aim,back);
-                state.CameraPosition=PushOutOfBox(CosmicCatalog.All[i+1],layout[i+1].Rotation,layout[i+1].Center,state.CameraPosition,clearance);
             }
             state.CameraRotation=rotation;
-            state.LogicalNear=LogicalNearAt(layout,state.CameraPosition,u);
+            state.LogicalNear=LogicalNearAt(layout,state.CameraPosition,u,state.TanHalfFov);
             EvaluateWeights(u,state);
             // 入れ子の構造は、カメラがその外へ出てから現れます（中から見た構造が画面を急に覆わないように）。
             for(int k=CosmicCatalog.FirstMapIndex;k<count;k++){

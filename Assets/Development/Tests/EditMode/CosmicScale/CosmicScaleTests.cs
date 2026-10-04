@@ -15,23 +15,23 @@ namespace Omni.CosmicScale.Tests{
     /// </summary>
     public sealed class CosmicScaleTests{
         /// <summary>
-        /// 先頭は半導体の部品の階層（シリコン原子 → … → EPYC プロセッサ）、サッカーボール、次が月で、そこから先は直径比 2〜10 倍で単調に大きくなります。
-        /// 意図した跳び（ユーザーの判断）: ダイから砂粒は 2 倍未満（砂粒と同じ大きさの物として並べて比べる）、砂粒からゴルフボールは約 85 倍、
+        /// 先頭は鉄原子 → ヘモグロビン（鉄を持つ分子）→ 赤血球 → 砂粒 → ゴルフボール、サッカーボール、次が月で、そこから先は直径比 2〜10 倍で単調に大きくなります。
+        /// 意図した跳び（ユーザーの判断）: 小さい側は比 2〜10 倍を超える跳びを含み（ヘモグロビン → 赤血球は約 1,200 倍）、
         /// ボールから月は 100 万倍を超える（現実の大きさから超巨大な月へ移る衝撃）。
         /// </summary>
         [Test]
         public void LadderStepsAreTwoToTenTimesAndMonotonic(){
             IReadOnlyList<CosmicEntry> all=CosmicCatalog.All;
             Assert.That(all.Count,Is.GreaterThanOrEqualTo(30));
-            Assert.That(all[0].Id,Is.EqualTo("SiAtom"),"先頭は半導体チップの原子");
+            Assert.That(all[0].Id,Is.EqualTo("FeAtom"),"先頭は鉄原子");
             Assert.That(all[all.Count-1].Id,Is.EqualTo("ObservableUniverse"));
-            int epyc=CosmicCatalog.IndexOf("Epyc"),soccer=CosmicCatalog.IndexOf("SoccerBall"),moon=CosmicCatalog.IndexOf("Moon");
-            Assert.That(soccer,Is.EqualTo(epyc+1));
+            int golf=CosmicCatalog.IndexOf("GolfBall"),soccer=CosmicCatalog.IndexOf("SoccerBall"),moon=CosmicCatalog.IndexOf("Moon");
+            Assert.That(soccer,Is.EqualTo(golf+1));
             Assert.That(moon,Is.EqualTo(soccer+1));
-            Assert.That(all[soccer].DiameterMeters/all[epyc].DiameterMeters,Is.InRange(2.0,10.0),"EPYC → サッカーボール");
+            Assert.That(all[soccer].DiameterMeters/all[golf].DiameterMeters,Is.InRange(2.0,10.0),"ゴルフボール → サッカーボール");
             Assert.That(all[moon].DiameterMeters/all[soccer].DiameterMeters,Is.GreaterThan(1e6),"サッカーボール → 月");
-            // 小さい側（ゴルフボールまで）は単調に大きくなる。跳びは意図したもの（ダイ → 砂粒は 1.7 倍、砂粒 → ゴルフボールは 85 倍など）。
-            for(int i=1;i<=epyc;i++){
+            // 小さい側（ゴルフボールまで）は単調に大きくなる。跳びは意図したもの（ヘモグロビン → 赤血球は約 1,200 倍、砂粒 → ゴルフボールは 85 倍など）。
+            for(int i=1;i<=golf;i++){
                 double ratio=all[i].DiameterMeters/all[i-1].DiameterMeters;
                 Assert.That(ratio,Is.InRange(1.2,1e6),all[i-1].Id+" -> "+all[i].Id);
             }
@@ -51,7 +51,7 @@ namespace Omni.CosmicScale.Tests{
             var state=new CosmicShotState(CosmicCatalog.Count);
             int soccer=CosmicCatalog.IndexOf("SoccerBall");
             for(int i=0;i<soccer;i++){
-                // 面までが 4 cm 以上ある段（EPYC のパッケージ）は既定のままでよい。
+                // 面までが 4 cm 以上ある段（ゴルフボール）は既定のままでよい。
                 if(CosmicCatalog.All[i].DiameterMeters>=0.04){continue;}
                 CosmicShot.Evaluate(layout,i,state);
                 Assert.That(state.LogicalNear,Is.LessThan(CosmicShot.DefaultLogicalNear),CosmicCatalog.All[i].Id);
@@ -93,6 +93,43 @@ namespace Omni.CosmicScale.Tests{
         /// （大きな比を後退する区間で最も速く、u の 0.01 あたり 0.29（約 34%）。カメラが次の大きい物の面へ近づく所では、near が面までの距離に追従する。
         /// 0.4 を超える変化は飛びとみなす）。
         /// </summary>
+        /// <summary>
+        /// 論理 near の平面は、主画面（俯瞰を表示中の上半分。縦横比 <see cref="CosmicShot.MaxMainAspect"/>）に写る物の面を切りません。
+        /// near は描画空間（距離を F(d) = log2(1 + d·M) へ縮めた空間）の平面なので、視線から外れた方向ほど近くまで切れます。
+        /// 並びの近くの物の、カメラに向いた面の点のうち主画面に入るものが、F(距離)·cos θ ≥ F(論理 near) を満たすことを調べます
+        /// （砂粒の段の横のゴルフボールの手前が切れ、穴から後ろのサッカーボールと月が見えていた）。
+        /// </summary>
+        [Test]
+        public void LogicalNearPlaneNeverCutsABodyInTheMainView(){
+            CosmicLayout layout=CosmicLayout.Default;
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            double nearMapped=Math.Log(1+CosmicShot.CameraNear,2);
+            for(double u=0;u<=CosmicShot.MaxU;u+=0.01){
+                CosmicShot.Evaluate(layout,u,state);
+                if(state.LogicalNear<=CosmicShot.MinLogicalNear){continue;}
+                double m=CosmicShot.CameraNear/state.LogicalNear;
+                double tanV=state.TanHalfFov,tanH=tanV*CosmicShot.MaxMainAspect;
+                Quaternion inverse=Quaternion.Inverse(state.CameraRotation);
+                int center=(int)Math.Round(u);
+                for(int k=Math.Max(0,center-1);k<=Math.Min(CosmicCatalog.Count-1,center+2);k++){
+                    if(CosmicCatalog.All[k].Phase!=CosmicPhase.Row){continue;}
+                    CosmicVector toCenter=CosmicVector.Rotate(inverse,CosmicMath.Difference(layout[k].Center,state.CameraPosition));
+                    double radius=layout[k].VisualRadius;
+                    for(int a=0;a<48;a++){
+                        for(int b=1;b<24;b++){
+                            double theta=Math.PI*b/24,phi=2*Math.PI*a/48;
+                            var normal=new CosmicVector(Math.Sin(theta)*Math.Cos(phi),Math.Cos(theta),Math.Sin(theta)*Math.Sin(phi));
+                            CosmicVector p=toCenter+normal*radius;
+                            if(p.Z<=0||normal.X*p.X+normal.Y*p.Y+normal.Z*p.Z>=0){continue;}
+                            if(Math.Abs(p.X/p.Z)>tanH||Math.Abs(p.Y/p.Z)>tanV){continue;}
+                            double d=p.Length;
+                            Assert.That(Math.Log(1+m*d,2)*p.Z/d,Is.GreaterThanOrEqualTo(nearMapped),"u="+u.ToString("0.00")+" "+CosmicCatalog.All[k].Id);
+                        }
+                    }
+                }
+            }
+        }
+
         [Test]
         public void LogicalNearPlaneStaysOutsideEveryRowBodyAndChangesSmoothly(){
             CosmicLayout layout=CosmicLayout.Default;
@@ -103,7 +140,7 @@ namespace Omni.CosmicScale.Tests{
                 for(int k=0;k<CosmicCatalog.Count;k++){
                     CosmicEntry entry=CosmicCatalog.All[k];
                     if(entry.Phase!=CosmicPhase.Row){continue;}
-                    double surface=entry.SurfaceDistance(CosmicMath.Difference(state.CameraPosition,layout[k].Center),layout[k].Rotation);
+                    double surface=entry.SurfaceDistance(CosmicMath.Difference(state.CameraPosition,layout[k].Center));
                     if(state.LogicalNear<=CosmicShot.MinLogicalNear){continue;}
                     Assert.That(state.LogicalNear,Is.LessThanOrEqualTo(CosmicShot.NearClearanceFraction*surface*1.0000001),"u="+u.ToString("0.00")+" "+entry.Id);
                 }
@@ -113,7 +150,7 @@ namespace Omni.CosmicScale.Tests{
                         CosmicShot.Evaluate(layout,at,state);
                         var text=new System.Text.StringBuilder("u="+at.ToString("0.000")+" N="+state.LogicalNear.ToString("G4")+" camera="+state.CameraDistance.ToString("G4")+" true="+state.Distance.ToString("G4"));
                         for(int k=0;k<CosmicCatalog.Count&&k<9;k++){
-                            text.Append(" "+CosmicCatalog.All[k].Id+"="+CosmicCatalog.All[k].SurfaceDistance(CosmicMath.Difference(state.CameraPosition,layout[k].Center),layout[k].Rotation).ToString("G4"));
+                            text.Append(" "+CosmicCatalog.All[k].Id+"="+CosmicCatalog.All[k].SurfaceDistance(CosmicMath.Difference(state.CameraPosition,layout[k].Center)).ToString("G4"));
                         }
                         return text.ToString();
                     }
@@ -181,7 +218,7 @@ namespace Omni.CosmicScale.Tests{
 
         [Test]
         public void RequestedBodiesAreOnTheLadderInOrder(){
-            string[] required={"SiAtom","FinFET","SramArray","CircuitSlice","SramMacro","CpuCore","Ccd","Epyc","SoccerBall","Moon","Earth","Jupiter","Sun","SgrA","Betelgeuse","TON618","MilkyWay","ObservableUniverse"};
+            string[] required={"FeAtom","Hemoglobin","RedBloodCell","SandGrain","GolfBall","SoccerBall","Moon","Earth","Jupiter","Sun","SgrA","Betelgeuse","TON618","MilkyWay","ObservableUniverse"};
             int last=-1;
             foreach(string id in required){
                 int index=CosmicCatalog.IndexOf(id);
@@ -279,13 +316,10 @@ namespace Omni.CosmicScale.Tests{
                     // 余裕は見た目の半径の 5% と、注視点までの距離の 10%（軌道が次の天体との間に保つ距離、CosmicShot.NextClearanceFraction）の
                     // 小さい方。冒頭のサッカーボールの段では、月の表面は 0.26 m 先のボールのすぐ横にあり、月の半径の 5%（87 km）は撮影の尺度に合わないため。
                     double margin=Math.Min(layout[i].VisualRadius*0.05,state.Distance*CosmicShot.NextClearanceFraction*0.999);
+                    // カメラと中心の位置は Logical の刻み（2^-32 m）の格子に丸めるので、丸めの誤差（最大で刻みの √3 倍）までは許す
+                    // （赤血球の手前を通る区間では、余裕の 0.1% が刻みより小さい）。
+                    margin-=CosmicMath.Resolution*Math.Sqrt(3);
                     Assert.That(d,Is.GreaterThan(layout[i].VisualRadius+margin),"u="+u.ToString("0.00")+" "+CosmicCatalog.All[i].Id);
-                    // 箱の形（ダイ）は四角形の角と側面が球の外へ出るので、箱の面からも距離を保つ（カメラが側面すれすれを通らない）。
-                    // 望遠（カメラを注視点から離す）の区間は、小さい物の隣の大きな箱の脇に位置するため除く。
-                    if(CosmicCatalog.All[i].BoxHalf.HasValue&&state.CameraDistance<=state.Distance*1.000001){
-                        double box=CosmicCatalog.All[i].SurfaceDistance(CosmicMath.Difference(state.CameraPosition,layout[i].Center),layout[i].Rotation);
-                        Assert.That(box,Is.GreaterThan(state.Distance*CosmicShot.NextClearanceFraction*0.9),"箱の面 u="+u.ToString("0.00")+" "+CosmicCatalog.All[i].Id);
-                    }
                 }
             }
         }
@@ -317,7 +351,7 @@ namespace Omni.CosmicScale.Tests{
                 CosmicShot.Evaluate(layout,i,state);
                 double tanV=state.TanHalfFov;
                 double tanH=tanV*(16.0/9.0)*(main.width/main.height);
-                // 小さい側（原子〜ダイ）の 12 倍を超える跳びは意図したもので、前の段の画角（望遠を含む）に次の物は入らない。
+                // 小さい側（原子〜赤血球）の 12 倍を超える跳びは意図したもので、前の段の画角（望遠を含む）に次の物は入らない。
                 if(CosmicCatalog.All[i].Kind==CosmicKind.Micro&&CosmicCatalog.All[i+1].DiameterMeters/CosmicCatalog.All[i].DiameterMeters>12){continue;}
                 CosmicPlacement next=layout[i+1];
                 Quaternion inverse=Quaternion.Inverse(state.CameraRotation);
@@ -388,14 +422,11 @@ namespace Omni.CosmicScale.Tests{
             try{
                 CosmicStrings.Language=CosmicLanguage.English;
                 Assert.That(CosmicStrings.Size(CosmicCatalog.Find("SoccerBall").DiameterMeters),Is.EqualTo("22 cm"));
-                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("SiAtom").NominalDiameterMeters),Is.EqualTo("0.235 nm"));
-                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("SramMacro").NominalDiameterMeters),Is.EqualTo("0.1 mm"));
-                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("CpuCore").NominalDiameterMeters),Is.EqualTo("1.96 mm"));
-                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("Ccd").NominalDiameterMeters),Is.EqualTo("1.04 cm"));
-                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("Epyc").NominalDiameterMeters),Is.EqualTo("7.54 cm"));
-                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("FinFET").NominalDiameterMeters),Is.EqualTo("50 nm"));
-                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("SramArray").NominalDiameterMeters),Is.EqualTo("1 um"));
-                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("CircuitSlice").NominalDiameterMeters),Is.EqualTo("8 um"));
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("FeAtom").NominalDiameterMeters),Is.EqualTo("0.252 nm"));
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("Hemoglobin").NominalDiameterMeters),Is.EqualTo("6.4 nm"));
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("RedBloodCell").NominalDiameterMeters),Is.EqualTo("7.8 um"));
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("SandGrain").NominalDiameterMeters),Is.EqualTo("0.5 mm"));
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("GolfBall").NominalDiameterMeters),Is.EqualTo("4.27 cm"));
                 Assert.That(CosmicStrings.Size(8e-6),Is.EqualTo("8 um"));
                 Assert.That(CosmicStrings.Size(1e-6),Is.EqualTo("1 um"));
                 Assert.That(CosmicStrings.Size(5e-8),Is.EqualTo("50 nm"));

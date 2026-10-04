@@ -1,11 +1,9 @@
-// CosmicScale の半導体の部品の階層の表面（CosmicMicroLit の ForwardLit）。形はメッシュ（箱の組み立て、CosmicScaleMeshBuilder）、色と細かい模様は計算で作ります。
-// _CosmicBody.y: 2 = ダイの表面（CPU チップレット、CPU コア、SRAM の区画。区画の配線の模様と薄膜の干渉色）、3 = シリコン原子（球。電子の雲の濃淡）、
-//   5 = 半導体の構造（トランジスター、SRAM の配列、回路の断面。UV の x が材質の番号）、6 = パッケージ（EPYC の基板・ダイの裏面・チップコンデンサー）。
+// CosmicScale の原子から砂粒・ゴルフボールまでの表面（CosmicMicroLit の ForwardLit）。形はメッシュ（CosmicScaleMeshBuilder）、色と細かい模様は計算で作ります。
+// _CosmicBody.y: 0 = ゴルフボール（ディンプルはメッシュを実際に凹ませた形。CosmicScaleMeshBuilder.CreateGolfBall）、1 = 砂粒（石英）、
+//   2 = 鉄原子（教科書の殻のモデル。UV の x: 2 殻の輪、3 電子。原子核は実寸で 1 画素未満なので描かない）、3 = ヘモグロビン（UV の x: 0 α 鎖、1 β 鎖、2 ヘム、3 鉄）、4 = 赤血球。
 // 照明は演出用の主光源（_CosmicKeyLight）の拡散と GGX の光沢、弱い環境の照り返し（URP のライトは使いません）。
-// _CosmicP0: y = 面に見せる原子の格子の間隔（Kind 5。メッシュ単位、0 なら格子なし）。
 // _CosmicP1: x = 環境の明るさ（拡散の下地、主光源の強さに対する比）。
-// _CosmicP2: x = 電子顕微鏡の像にする度合い（0..1）。1 では光学的な反射（鏡面・フレネル）を持たず、陰影はマット（金属は金属の色を拡散の色にする）で、
-//   縁が明るい（二次電子が増える）。原子〜回路の断面（可視光の波長に近い、またはそれ以下で、実際に電子顕微鏡で見る段）に使います。
+// _CosmicP2: x = 図解のマットな陰影にする度合い（0..1）。1 では光学的な反射（鏡面・フレネル）を持たず、縁が明るい（原子と分子の図解）。
 #ifndef COSMIC_MICRO_SURFACE_INCLUDED
 #define COSMIC_MICRO_SURFACE_INCLUDED
 
@@ -47,230 +45,145 @@ float3 CosmicMicroShade(float3 diffuse, float3 f0, float roughness, float3 norma
     return color * lerp(1.0, occlusion, 0.7) * lerp(1.0, 0.68, matte);
 }
 
-// ── ダイの表面（CPU チップレット、CPU コア、SRAM の区画） ──
-// 縞（周期 pitch、線の太さの割合 duty）の被覆率。1 画素に周期が入りきらない細かさは平均（duty）へ薄めます。
-float CosmicDieStripe(float x, float pitch, float duty, float pixel)
+// ── ゴルフボール ──
+// メッシュ（CosmicScaleMeshBuilder.GolfDimples、GolfDimpleAngle）と同じ値。凹みの形と法線はメッシュが持ち、ここではくぼみの底の暗さに使います。
+#define COSMIC_GOLF_DIMPLES 336.0
+#define COSMIC_GOLF_ANGLE 0.092
+
+float3 CosmicFibonacciPoint(float index, float count)
 {
-    float f = frac(x / pitch);
-    float d = abs(f - 0.5) * 2.0;
-    float aa = max(pixel / pitch, 0.02);
-    float cover = 1.0 - smoothstep(duty - aa, duty + aa, d);
-    return lerp(duty, cover, saturate(1.0 - 2.0 * pixel / pitch));
+    float z = 1.0 - (2.0 * index + 1.0) / count;
+    float r = sqrt(max(0.0, 1.0 - z * z));
+    float phi = index * 2.3999632;
+    return float3(r * cos(phi), z, r * sin(phi));
 }
 
-float CosmicDieHash(float2 cell, float level, float seed)
+// 方向 q に最も近いディンプルの中心（球面フィボナッチ格子 336 点）と、その cos。
+void CosmicGolfNearest(float3 q, out float3 center, out float cosine)
 {
-    return CosmicHash1(int3((int)cell.x, (int)cell.y, (int)(level * 17.0 + seed * 3.0)));
+    float count = COSMIC_GOLF_DIMPLES;
+    float first = floor((1.0 - q.y) * 0.5 * count);
+    cosine = -2.0;
+    center = float3(0.0, 1.0, 0.0);
+    [loop] for (int k = -45; k <= 45; k++)
+    {
+        float index = first + k;
+        if (index < 0.0 || index >= count) { continue; }
+        float3 c = CosmicFibonacciPoint(index, count);
+        float d = dot(q, c);
+        if (d > cosine) { cosine = d; center = c; }
+    }
 }
 
-// 上面の色。diffuse = 拡散、f0 = 金属の反射、roughness。区画・シールリング・配線の帯の形はメッシュの実際の凸（CosmicScaleMeshBuilder.CreateFloorplan）で、
-// ここでは面ごとの色と細かい配線の模様だけを作ります。tag = メッシュの UV: x = 材質の番号（0 シリコンの地、2 シールリング、3 SRAM、4 ロジック、
-// 5 アナログ・電源・演算、6 バス・入出力の区画、7 配線の帯）、y = 区画の薄膜の厚みの乱数。p は上面の座標、pixel は座標の単位の画素の大きさ、
-// facing は法線・視線の内積（薄膜干渉の色の見る角度による変化）。
-void CosmicDieTop(float2 p, float2 tag, float pixel, float facing, out float3 diffuse, out float3 f0, out float roughness)
+float3 CosmicGolfBallColor(CosmicSurface s)
 {
-    float3 silicon = float3(0.045, 0.05, 0.065);
-    float3 aluminium = float3(0.88, 0.9, 0.93);
-    diffuse = silicon * 1.3; f0 = float3(0.05, 0.05, 0.06); roughness = 0.3;
-    float id = tag.x;
-    if (id < 0.5) { return; }
-    if (id < 2.5)
-    {
-        // シールリング: 金属の帯。
-        float ring = CosmicDieStripe(max(abs(p.x), abs(p.y)), 0.012, 0.42, pixel);
-        diffuse = lerp(silicon, float3(0.0, 0.0, 0.0), ring); f0 = lerp(float3(0.05, 0.05, 0.05), aluminium, ring); roughness = 0.28;
-        return;
-    }
-    if (id > 6.5)
-    {
-        // 配線の帯（最上層の銅）。
-        diffuse = float3(0.0, 0.0, 0.0); f0 = float3(0.85, 0.62, 0.48); roughness = 0.3;
-        return;
-    }
-    // 区画: 種類ごとの配線の模様。色は薄膜の干渉色。
-    float typeIndex = id - 3.0;
-    float seedCell = floor(tag.y * 1000.0);
-    float thickness = 0.6 + 2.4 * tag.y;
-    float3 film = 0.5 + 0.5 * cos(6.2831853 * (thickness / max(facing, 0.3) + float3(0.0, 0.33, 0.67)));
-    float2 q = p + 0.5;
-    float coverage;
-    if (typeIndex < 0.5)
-    {
-        // SRAM: ワード線（横）とビット線（縦）の格子。
-        float h = CosmicDieStripe(q.y, 0.009, 0.45, pixel);
-        float v = CosmicDieStripe(q.x, 0.006, 0.4, pixel);
-        coverage = saturate(h * 0.7 + v * 0.7);
-    }
-    else if (typeIndex < 1.5)
-    {
-        // ロジック: 標準セルの行。各行は区切りのあるランダムな長さの線分。
-        float row = floor(q.y / 0.012);
-        float segment = floor(q.x / 0.03 + CosmicDieHash(float2(row, seedCell), 7.0, 0.0) * 9.0);
-        float on = CosmicDieHash(float2(row, segment), 8.0, seedCell) > 0.28 ? 1.0 : 0.0;
-        coverage = CosmicDieStripe(q.y, 0.012, 0.5, pixel) * lerp(0.5, on, saturate(1.0 - pixel / 0.01));
-    }
-    else if (typeIndex < 2.5)
-    {
-        // アナログ・電源: 太い縞。
-        coverage = CosmicDieStripe(q.x, 0.03, 0.7, pixel);
-    }
-    else
-    {
-        // バス: 縦の細い縞。
-        coverage = CosmicDieStripe(q.x, 0.01, 0.55, pixel);
-    }
-    float3 metal = lerp(float3(0.78, 0.8, 0.85), film, 0.55);
-    float3 dielectric = lerp(silicon, film * 0.12, 0.8);
-    diffuse = lerp(dielectric, float3(0.0, 0.0, 0.0), coverage);
-    f0 = lerp(float3(0.06, 0.06, 0.07), metal, coverage);
-    roughness = lerp(0.35, 0.25, coverage);
+    // くぼみの位置は物体空間の位置の方向から（法線はくぼみの斜面で傾くので使わない）。
+    float3 q = normalize(s.unitPosition);
+    float3 center;
+    float cosine;
+    CosmicGolfNearest(q, center, cosine);
+    float angle = acos(clamp(cosine, -1.0, 1.0));
+    float t = angle / COSMIC_GOLF_ANGLE;
+    float inside = t < 1.0 ? 1.0 : 0.0;
+    float profile = inside * (1.0 - t * t) * (1.0 - t * t);
+    float weight = CosmicOctaveWeight(1.0 / (2.0 * COSMIC_GOLF_ANGLE), s.footprint);
+    float3 normalWS = s.normalWS;
+
+    // 汚れ（ごくわずかなくすみ）と、くぼみの底の暗さ。
+    float dust = CosmicFbm(q * 4.0 + 13.0, 3, s.footprint * 4.0, 2.0, 0.5);
+    float3 diffuse = float3(0.86, 0.85, 0.82) * (1.0 - 0.06 * saturate(dust * 0.5 + 0.5));
+    float occlusion = 1.0 - 0.5 * weight * profile;
+    return CosmicMicroShade(diffuse, float3(0.05, 0.05, 0.05), 0.24 + 0.1 * weight * profile, normalWS, s.viewWS, occlusion, 0.0);
 }
 
-float3 CosmicIcDieColor(CosmicSurface s)
+// ── 砂粒 ──
+float3 CosmicSandGrainColor(CosmicSurface s)
 {
     float3 p = s.unitPosition * 0.5;
     float pixel = s.footprint * 0.5;
-    float3 normalWS = s.normalWS;
-    float facing = saturate(dot(normalWS, s.viewWS));
-    float3 diffuse, f0;
-    float roughness;
-    if (s.normalOS.z < -0.5)
+    float seed = _CosmicBody.z;
+    float mottle = CosmicFbm(p * 3.0 + seed, 4, pixel * 3.0, 2.0, 0.5);
+    float fine = CosmicFbm(p * 70.0 + seed * 1.7, 3, pixel * 70.0, 2.0, 0.5);
+    float stain = smoothstep(0.2, 0.6, CosmicFbm(p * 6.0 + seed * 3.1, 3, pixel * 6.0, 2.0, 0.5));
+    // 石英の粒: 乳白色から淡い琥珀色。鉄分のしみは橙褐色。
+    float3 diffuse = lerp(float3(0.66, 0.54, 0.38), float3(0.88, 0.78, 0.62), saturate(mottle * 0.5 + 0.5));
+    diffuse = lerp(diffuse, float3(0.58, 0.34, 0.17), stain * 0.5);
+    diffuse *= 1.0 - 0.16 * saturate(fine * 0.5 + 0.5);
+
+    // 貝殻状の細かい凹凸: 3 次元の fBm の勾配（接線方向だけ）で法線を傾けます。
+    float3 normalOS = normalize(s.normalOS);
+    const float bumpFrequency = 14.0;
+    float bumpWeight = CosmicOctaveWeight(bumpFrequency, pixel);
+    if (bumpWeight > 0.0)
     {
-        CosmicDieTop(p.xy, s.uv, pixel, facing, diffuse, f0, roughness);
-        // 配線と区画の下地は主光源に依らない環境でも明るく見える（薄膜の色）。
-        return CosmicMicroShade(diffuse, f0, roughness, normalWS, s.viewWS, 1.0, _CosmicP1.x);
+        const float h = 0.004;
+        float3 q = p * bumpFrequency;
+        float f0 = CosmicFbm(q, 3, pixel * bumpFrequency, 2.0, 0.5);
+        float3 gradient = float3(
+            CosmicFbm(q + float3(h * bumpFrequency, 0, 0), 3, pixel * bumpFrequency, 2.0, 0.5) - f0,
+            CosmicFbm(q + float3(0, h * bumpFrequency, 0), 3, pixel * bumpFrequency, 2.0, 0.5) - f0,
+            CosmicFbm(q + float3(0, 0, h * bumpFrequency), 3, pixel * bumpFrequency, 2.0, 0.5) - f0) / h;
+        gradient -= dot(gradient, normalOS) * normalOS;
+        normalOS = normalize(normalOS - bumpWeight * 0.008 * gradient);
     }
-    // 凸の部分（パッド・シールリング・区画）の側面: 暗い金属。
-    if (s.uv.x > 0.5)
-    {
-        return CosmicMicroShade(float3(0.10, 0.10, 0.12), float3(0.35, 0.35, 0.4), 0.4, normalWS, s.viewWS, 1.0, _CosmicP1.x * 0.5);
-    }
-    // 本体の側面（ダイシングで切ったシリコンの断面）: 切断の縞と細かい粒。
-    float marks = CosmicNoise(float3(p.x * 220.0 + p.y * 220.0, p.z * 40.0, 3.0));
-    float grain = CosmicNoise(p * 400.0);
-    diffuse = float3(0.24, 0.245, 0.27) * (0.85 + 0.1 * marks + 0.05 * grain);
-    return CosmicMicroShade(diffuse, float3(0.14, 0.14, 0.16), 0.5, normalWS, s.viewWS, 1.0, _CosmicP1.x * 0.5);
+    float3 normalWS = normalize(OmniRadialUsesLogicalTransform() ? OmniRadialObjectToLogicalNormal(normalOS) : TransformObjectToWorldNormal(normalOS));
+
+    // 半透明に見せる補正: 裏から回り込む光（巻き付き）と、縁の暖色の透け。
+    float3 lightDir = normalize(_CosmicKeyLight.xyz);
+    float wrap = saturate((dot(normalWS, lightDir) + 0.45) / 1.45) - saturate(dot(normalWS, lightDir));
+    float rim = pow(1.0 - saturate(dot(normalWS, s.viewWS)), 3.0);
+    float3 color = CosmicMicroShade(diffuse, float3(0.045, 0.045, 0.045), 0.32, normalWS, s.viewWS, 1.0, 0.0);
+    color += diffuse * _CosmicKeyLight.w * (wrap * 0.35 + rim * 0.1 * float3(1.0, 0.85, 0.6));
+    return color;
 }
 
-// ── シリコン原子 ──
-float3 CosmicSiliconAtomColor(CosmicSurface s)
-{
-    float3 normalWS = s.normalWS;
-    float facing = saturate(dot(normalWS, s.viewWS));
-    // 電子の雲: 球面上でゆっくり動く濃淡。
-    float cloud = CosmicFbm(s.normalOS * 2.2 + float3(0.0, CosmicSeconds() * 0.05, 0.0), 3, s.footprint * 2.2, 2.0, 0.5);
-    // シリコンは後の断面の疑似カラーと同じ緑。
-    float3 diffuse = lerp(float3(0.36, 0.60, 0.20), float3(0.62, 0.82, 0.36), saturate(cloud * 0.5 + 0.5));
-    // 電子顕微鏡の像: 反射なしのマットな陰影（縁は照明関数が明るくする）。
-    return CosmicMicroShade(diffuse, float3(0.05, 0.05, 0.05), 0.35, normalWS, s.viewWS, 1.0, 0.25);
-}
-
-// ── 半導体の構造（トランジスター、SRAM の配列、回路の断面） ──
-// 色は電子顕微鏡（SEM）の断面図の疑似カラーの慣習に合わせます（2026-10-05 のユーザーの指示）: シリコン（チャネル・ソース・ドレイン）= 緑、
-// ゲート（ポリシリコン）= 赤、ゲート絶縁膜・シリコン酸化膜 = 橙、コンタクト（W）= 黄、ビア（W）= ティール、配線は層ごとに青と紫を交互に、
-// STI（酸化膜）= 明るい灰、絶縁膜 = 中間の灰、基板（Si）= 暗い灰。
-// 材質の番号（メッシュの UV の x）: 0 シリコンのフィン、1 ゲート、2 STI、3 ソース・ドレイン、4 コンタクト、5 配線（青、M1 など）、6 酸化膜（橙）、
-// 7 ビア、8 配線（紫、M2 など）、9 絶縁膜、10 基板。
-float3 CosmicChipColor(float id)
-{
-    if (id < 0.5) { return float3(0.50, 0.75, 0.28); }
-    if (id < 1.5) { return float3(0.88, 0.36, 0.34); }
-    if (id < 2.5) { return float3(0.58, 0.58, 0.60); }
-    if (id < 3.5) { return float3(0.60, 0.80, 0.32); }
-    if (id < 4.5) { return float3(0.90, 0.82, 0.25); }
-    if (id < 5.5) { return float3(0.25, 0.47, 0.90); }
-    if (id < 6.5) { return float3(0.96, 0.62, 0.26); }
-    if (id < 7.5) { return float3(0.25, 0.62, 0.58); }
-    if (id < 8.5) { return float3(0.60, 0.36, 0.80); }
-    if (id < 9.5) { return float3(0.38, 0.38, 0.40); }
-    return float3(0.24, 0.24, 0.26);
-}
-
-// 面の上に並ぶ原子（球）の格子（2026-10-05 のユーザーの指示: 配線がブロックに見えるので、拡大したら原子が見えるようにする）。
-// 面の座標 p（メッシュ単位、物体の幅 = 1）を、原子の間隔 spacing（同じ単位。実寸の原子の間隔 ÷ 物体の幅）の正方格子に区切り、1 つの格子を半球のドームとして
-// 法線を傾け、原子の間の隙間は暗くします。結晶（シリコン、金属）は格子の位置のまま、非晶質（酸化膜、絶縁膜）は各原子の位置をずらします。
-// 1 画素に原子が入りきらない距離では weight が 0 になり、平らな面へ戻ります（CosmicOctaveWeight）。
-void CosmicAtomLattice(float3 p, float3 normalOS, float spacing, float amorphous, float weight, out float3 normalOut, out float occlusion)
-{
-    float3 an = abs(normalOS);
-    float3 t1, t2;
-    float2 c;
-    if (an.x > an.y && an.x > an.z) { t1 = float3(0, 1, 0); t2 = float3(0, 0, 1); c = p.yz; }
-    else if (an.y > an.z) { t1 = float3(1, 0, 0); t2 = float3(0, 0, 1); c = p.xz; }
-    else { t1 = float3(1, 0, 0); t2 = float3(0, 1, 0); c = p.xy; }
-    float2 g = c / spacing;
-    float2 cell = floor(g);
-    float2 f = frac(g) - 0.5;
-    f -= (CosmicHash3(int3((int)cell.x, (int)cell.y, 3)).xy - 0.5) * amorphous;
-    float r = length(f);
-    const float R = 0.5;
-    float inside = r < R ? 1.0 : 0.0;
-    float rr = min(r, R * 0.98);
-    float slope = rr / sqrt(R * R - rr * rr);
-    float2 dir = r > 1e-4 ? f / r : float2(0.0, 0.0);
-    float3 perturbed = normalize(normalOS + (t1 * dir.x + t2 * dir.y) * slope * 0.9);
-    normalOut = normalize(lerp(normalOS, perturbed, weight * inside));
-    occlusion = lerp(1.0, lerp(0.4, 1.0, inside * (1.0 - smoothstep(0.3, 0.5, r))), weight);
-}
-
-// _CosmicP0.y = 原子の間隔（メッシュ単位。0 なら格子なし）。酸化膜・絶縁膜・STI（材質 2、6、9）は非晶質。
-float3 CosmicChipStructureColor(CosmicSurface s)
+// ── 鉄原子（教科書の殻のモデル） ──
+float3 CosmicBohrAtomColor(CosmicSurface s)
 {
     float id = s.uv.x;
-    float3 normalWS = s.normalWS;
-    float occlusion = 1.0;
-    float spacing = _CosmicP0.y;
-    if (spacing > 0.0)
-    {
-        float weight = CosmicOctaveWeight(1.0 / spacing, s.footprint * 0.5);
-        if (weight > 0.0)
-        {
-            bool amorphous = (id > 1.5 && id < 2.5) || (id > 5.5 && id < 6.5) || (id > 8.5 && id < 9.5);
-            float3 normalOS;
-            CosmicAtomLattice(s.unitPosition * 0.5, s.normalOS, spacing, amorphous ? 0.6 : 0.0, weight, normalOS, occlusion);
-            normalWS = normalize(OmniRadialUsesLogicalTransform() ? OmniRadialObjectToLogicalNormal(normalOS) : TransformObjectToWorldNormal(normalOS));
-        }
-    }
-    return CosmicMicroShade(CosmicChipColor(id), float3(0.03, 0.03, 0.03), 0.6, normalWS, s.viewWS, occlusion, _CosmicP1.x);
+    float3 color = id < 2.5 ? float3(0.62, 0.68, 0.80) : float3(0.25, 0.55, 1.0);
+    float3 result = CosmicMicroShade(color, float3(0.03, 0.03, 0.03), 0.6, s.normalWS, s.viewWS, 1.0, _CosmicP1.x);
+    // 電子はわずかに光らせて見やすくします（図解の表現）。
+    if (id > 2.5) { result += color * 0.4; }
+    return result;
 }
 
-// ── パッケージ（EPYC） ──
-// 材質の番号（UV の x）: 0 = 有機基板（濃い緑のソルダーレジストと、下の銅の配線のかすかな筋）、1 = ダイの裏面（フリップチップなので回路はダイの下面にあり、
-// 上から見えるのは研削したシリコン）、2 = チップコンデンサー。
-float3 CosmicPackageColor(CosmicSurface s)
+// ── ヘモグロビン（4 本の鎖とヘム） ──
+float3 CosmicHemoglobinColor(CosmicSurface s)
+{
+    float id = s.uv.x;
+    float3 color = id < 0.5 ? float3(0.86, 0.42, 0.38) : id < 1.5 ? float3(0.42, 0.56, 0.88) : id < 2.5 ? float3(0.50, 0.07, 0.09) : float3(0.95, 0.55, 0.20);
+    // たんぱく質の表面のゆるい濃淡。
+    float3 p = s.unitPosition * 0.5;
+    color *= 0.9 + 0.12 * CosmicFbm(p * 18.0 + id * 7.0, 3, s.footprint * 0.5 * 18.0, 2.0, 0.5);
+    return CosmicMicroShade(color, float3(0.03, 0.03, 0.03), 0.6, s.normalWS, s.viewWS, 1.0, _CosmicP1.x);
+}
+
+// ── 赤血球 ──
+float3 CosmicRedBloodCellColor(CosmicSurface s)
 {
     float3 p = s.unitPosition * 0.5;
     float pixel = s.footprint * 0.5;
-    float id = s.uv.x;
-    float3 diffuse, f0;
-    float roughness;
-    if (id < 0.5)
-    {
-        float traces = CosmicDieStripe(p.x + 0.3 * p.y, 0.012, 0.3, pixel) * 0.5 + CosmicDieStripe(p.y - 0.2 * p.x, 0.017, 0.25, pixel) * 0.5;
-        float mottle = CosmicFbm(p * 30.0 + 7.0, 3, pixel * 30.0, 2.0, 0.5);
-        diffuse = float3(0.035, 0.085, 0.05) * (1.0 + 0.25 * traces + 0.08 * mottle);
-        f0 = float3(0.045, 0.05, 0.045); roughness = 0.35;
-    }
-    else if (id < 1.5)
-    {
-        float marks = CosmicNoise(float3(p.x * 300.0, p.y * 30.0, 1.0));
-        diffuse = float3(0.02, 0.02, 0.025);
-        f0 = float3(0.30, 0.31, 0.35) * (0.95 + 0.05 * marks); roughness = 0.18;
-    }
-    else
-    {
-        diffuse = float3(0.42, 0.33, 0.22); f0 = float3(0.05, 0.05, 0.05); roughness = 0.5;
-    }
-    return CosmicMicroShade(diffuse, f0, roughness, s.normalWS, s.viewWS, 1.0, _CosmicP1.x);
+    float membrane = CosmicFbm(p * 40.0 + 3.0, 3, pixel * 40.0, 2.0, 0.5);
+    float3 diffuse = float3(0.55, 0.06, 0.05) * (0.92 + 0.1 * membrane);
+    float3 lightDir = normalize(_CosmicKeyLight.xyz);
+    float nl = dot(s.normalWS, lightDir);
+    // 半透明に見せる補正: 裏から回り込む光と、縁の透け。
+    float wrap = saturate((nl + 0.5) / 1.5) - saturate(nl);
+    float rim = pow(1.0 - saturate(dot(s.normalWS, s.viewWS)), 2.5);
+    float3 color = CosmicMicroShade(diffuse, float3(0.04, 0.04, 0.04), 0.35, s.normalWS, s.viewWS, 1.0, _CosmicP1.x);
+    color += float3(0.8, 0.12, 0.08) * _CosmicKeyLight.w * (wrap * 0.35 + rim * 0.25);
+    return color;
 }
 
 float3 CosmicSurfaceColor(CosmicSurface s)
 {
     uint kind = (uint)(_CosmicBody.y + 0.5);
-    if (kind == 5) { return CosmicChipStructureColor(s); }
-    if (kind == 3) { return CosmicSiliconAtomColor(s); }
-    if (kind == 2) { return CosmicIcDieColor(s); }
-    if (kind == 6) { return CosmicPackageColor(s); }
+    if (kind == 0) { return CosmicGolfBallColor(s); }
+    if (kind == 1) { return CosmicSandGrainColor(s); }
+    if (kind == 2) { return CosmicBohrAtomColor(s); }
+    if (kind == 3) { return CosmicHemoglobinColor(s); }
+    if (kind == 4) { return CosmicRedBloodCellColor(s); }
     return float3(0.5, 0.5, 0.5);
 }
 
