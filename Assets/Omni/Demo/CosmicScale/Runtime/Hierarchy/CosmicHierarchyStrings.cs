@@ -111,7 +111,7 @@ namespace Omni.CosmicScale{
             ["hier.flyby.label"]=("{0} (placed by probability) - closest {1}","{0}（確率で置いた天体）・最接近 {1}"),
             ["hier.flyby.label.star"]=("{0} (placed by probability, disk enlarged) - closest {1}","{0}（確率で置いた天体・円盤は拡大）・最接近 {1}"),
             ["hier.note.flyby"]=("Stars, nebulae and galaxies passing close by are placed by probability from real number densities and change with each playback. Star disks are enlarged.","近くを通る恒星・星雲・銀河は、実際の数密度から確率で置いたもので、再生のたびに変わります。恒星の円盤は拡大して描いています。"),
-            ["hier.note.catalog"]=("Stars: Yale Bright Star Catalogue (some distances estimated). Galaxies: 2MASS Redshift Survey.","恒星: エール輝星カタログ（一部の距離は推定）。銀河: 2MASS 赤方偏移サーベイ。"),
+            ["hier.note.catalog"]=("Stars: Yale Bright Star Catalogue (some distances estimated). Galaxies: 2MASS Redshift Survey. The faint Milky Way light is computed from the density model (estimated).","恒星: エール輝星カタログ（一部の距離は推定）。銀河: 2MASS 赤方偏移サーベイ。天の川の淡い光は密度のモデルから計算（推定）。"),
             ["hier.key.universe.title"]=("The Observable Universe","観測可能な宇宙"),
             ["hier.key.universe.body"]=("Everything whose light could have reached us: 93 billion light-years across. Its center is the observer: us.","光が私たちに届きうる範囲のすべて。直径 930億光年。その中心は観測者、つまり私たちです。"),
         };

@@ -29,6 +29,13 @@ namespace Omni.CosmicScale{
         private static readonly int TimeId=Shader.PropertyToID("_CosmicTime");
         private static readonly int KeyLightId=Shader.PropertyToID("_CosmicKeyLight");
         private static readonly int SkyId=Shader.PropertyToID("_CosmicSky");
+        private static readonly int MilkyWayXId=Shader.PropertyToID("_CosmicHierarchyMilkyWayX");
+        private static readonly int MilkyWayYId=Shader.PropertyToID("_CosmicHierarchyMilkyWayY");
+        private static readonly int MilkyWayZId=Shader.PropertyToID("_CosmicHierarchyMilkyWayZ");
+        private static readonly int SkyOriginId=Shader.PropertyToID("_CosmicHierarchySkyOrigin");
+        private static readonly int SkyLightId=Shader.PropertyToID("_CosmicHierarchySkyLight");
+        private static readonly int StarMapId=Shader.PropertyToID("_CosmicHierarchyStarMap");
+        private static readonly int StarMapInfoId=Shader.PropertyToID("_CosmicHierarchyStarMapInfo");
         private static readonly int PointExposureId=Shader.PropertyToID("_CosmicPointExposure");
         private static readonly int PlungePositionId=Shader.PropertyToID("_CosmicPlungePosition");
         private static readonly int PlungeVelocityId=Shader.PropertyToID("_CosmicPlungeVelocity");
@@ -65,6 +72,8 @@ namespace Omni.CosmicScale{
         [Tooltip("通過する恒星のコロナの殻（恒星の型の順）と、恒星の直径に対する殻の直径の比。")]
         [SerializeField]private L.Transform[] m_FlybyCoronas=Array.Empty<L.Transform>();
         [SerializeField]private float[] m_FlybyCoronaRatios=Array.Empty<float>();
+        [Tooltip("いて座A* から見たデータの星の地図（レンズの画面外と突入の背景、CosmicHierarchySkyShading.hlsl）。Scene の生成時に焼きます。")]
+        [SerializeField]private Texture2D m_StarMap;
         [SerializeField]private L.Transform m_CameraPose;
         [SerializeField]private Camera m_Camera;
         [Tooltip("階層のノード（CosmicHierarchyCatalog の順）。親からの相対位置を書きます。")]
@@ -93,6 +102,12 @@ namespace Omni.CosmicScale{
         public void ConfigureVolumeBake(ComputeShader bake){this.m_VolumeBake=bake;}
         /// <summary>通過天体の枠（CosmicFlybyModel.SlotCount 個、恒星の型ごとの球のあとに体積を VolumeLooks の順）と、恒星のコロナの殻とその直径の比。</summary>
         public void ConfigureFlybys(L.Transform[] slots,L.Transform[] coronas,float[] coronaRatios){this.m_FlybySlots=slots;this.m_FlybyCoronas=coronas;this.m_FlybyCoronaRatios=coronaRatios;}
+        public void ConfigureSky(Texture2D starMap){this.m_StarMap=starMap;}
+        /// <summary>星の地図を global に結びます（Edit モードの見た目のため Scene Builder からも呼びます）。</summary>
+        public static void ApplyStarMap(Texture2D map){
+            Shader.SetGlobalTexture(StarMapId,map!=null?(Texture)map:Texture2D.blackTexture);
+            Shader.SetGlobalVector(StarMapInfoId,new Vector4(map!=null?map.height:1,1,map!=null?1:0,0));
+        }
         public void ConfigurePresentation(Volume postProcess,AudioSource music,GameObject observer){this.m_PostProcess=postProcess;this.m_Music=music;this.m_Observer=observer;}
 
         public bool Started=>this.m_Started;
@@ -144,6 +159,7 @@ namespace Omni.CosmicScale{
             this.m_MusicDisabled=CosmicScaleMusic.IsDisabledByArguments(arguments,Application.absoluteURL);
             if(this.m_Music!=null){this.m_Music.loop=true;this.m_Music.playOnAwake=false;this.m_Music.spatialBlend=0;this.m_Music.volume=this.m_MusicVolume;}
             this.m_Started=true;
+            ApplyStarMap(this.m_StarMap);
             this.WriteStaticNodes();
             this.Apply();
         }
@@ -501,15 +517,38 @@ namespace Omni.CosmicScale{
             // 主光源: 地球から太陽への実際の向き（月の満ち欠けと地球の昼夜が今の配置どおりになります）。
             CosmicVector sun=model.SunDirectionFromEarth(state.Time);
             Shader.SetGlobalVector(KeyLightId,new Vector4((float)sun.X,(float)sun.Y,(float)sun.Z,1.05f));
-            // 空: 天の川の中では星と天の川の帯（帯の向きは銀河の円盤と一致）、外へ出たら淡い遠方の銀河の場、大規模構造では黒。
+            // 空はデータと一致させます（2026-10-05 のユーザー判断）: 架空の星と遠方の銀河の場（CosmicSky）は使わず 0。星はすべて点群で、
+            // スカイボックス（CosmicHierarchySky）は天の川の分解できない淡い光だけを、点群と同じ密度の式で、天の川の座標系でのカメラの位置から積分します。
+            Shader.SetGlobalVector(SkyId,Vector4.zero);
             int milkyWay=CosmicHierarchyCatalog.IndexOf("MilkyWay");
-            double inside=CosmicMath.Difference(state.CameraPosition,state.World[milkyWay]).Length/CosmicHierarchyCatalog.All[milkyWay].Radius;
-            float stars=(float)(1-CosmicMath.SmoothStep(1.0,1.6,inside));
-            // 銀河の外では、実測の銀河（2MRS の点群）が主役なので、手続きの遠方の銀河の場は淡くします。
-            float field=(1-stars)*0.2f;
-            Shader.SetGlobalVector(SkyId,new Vector4(stars,field,0,0));
+            CosmicRotation disk=model.CloudRotation(1);
+            CosmicVector axisX=disk.Rotate(new CosmicVector(1,0,0)),axisY=disk.Rotate(new CosmicVector(0,1,0)),axisZ=disk.Rotate(new CosmicVector(0,0,1));
+            Shader.SetGlobalVector(MilkyWayXId,new Vector4((float)axisX.X,(float)axisX.Y,(float)axisX.Z,0));
+            Shader.SetGlobalVector(MilkyWayYId,new Vector4((float)axisY.X,(float)axisY.Y,(float)axisY.Z,0));
+            Shader.SetGlobalVector(MilkyWayZId,new Vector4((float)axisZ.X,(float)axisZ.Y,(float)axisZ.Z,0));
+            CosmicVector camera=CosmicMath.Difference(state.CameraPosition,state.World[milkyWay]);
+            CosmicVector local=new CosmicVector(CosmicVector.Dot(camera,axisX),CosmicVector.Dot(camera,axisY),CosmicVector.Dot(camera,axisZ))/CosmicHierarchyCatalog.Kiloparsec;
+            float weight=(float)CosmicMilkyWayLight.InsideWeight(camera.Length/CosmicHierarchyCatalog.All[milkyWay].Radius);
+            Shader.SetGlobalVector(SkyOriginId,new Vector4((float)local.X,(float)local.Y,(float)local.Z,weight));
+            // 淡い光の目の順応（いて座A* の近くで空一面が明るくなりすぎないように。CosmicMilkyWayLight.AdaptationGain）。
+            Shader.SetGlobalVector(SkyLightId,new Vector4(weight>0?(float)SkyAdaptationGain(local):1f,0,0,0));
             // 点群の露出: カメラと注視点の距離（pc）の常用対数（CosmicPointCloudShading.hlsl）。
             Shader.SetGlobalVector(PointExposureId,new Vector4((float)Math.Log10(Math.Max(state.Distance,1)/CosmicHierarchyCatalog.Parsec),0,0,0));
+        }
+
+        private static CosmicVector s_AdaptationOrigin=new CosmicVector(double.NaN,0,0);
+        private static double s_AdaptationGain=1;
+
+        /// <summary>
+        /// 淡い光の目の順応の倍率（位置は天の川の座標系、kpc）。空の平均の積分は重い（26 方向 × 48 歩）ので、前に計算した位置から
+        /// 0.02 kpc + 距離の 5% 以上動いたときだけ計算し直します（平均はスケール長 2.6 kpc の規模でしか変わらない）。
+        /// </summary>
+        private static double SkyAdaptationGain(CosmicVector local){
+            if(!((local-s_AdaptationOrigin).Length<=0.02+0.05*local.Length)){
+                s_AdaptationOrigin=local;
+                s_AdaptationGain=CosmicMilkyWayLight.AdaptationGain(CosmicMilkyWayLight.MeanSurfaceBrightness(local));
+            }
+            return s_AdaptationGain;
         }
 
         private void ApplyExposure(){

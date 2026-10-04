@@ -3,7 +3,8 @@
 // これで、ブラックホールの後ろにある他の段の天体（太陽の光点、銀河）が曲がって見えます（CosmicScale は星空だけを曲げます）。
 // ・手前の天体の二重像を防ぐ: 引いた位置の深度がブラックホールの中心より手前なら、その色は使わず星空にします
 //   （CosmicScale で画面の色を曲げて手前の恒星の縁が二重になった失敗、4ae79ef7 の対策）。
-// ・画面の外へ曲がった光線は、手続きの星空（スカイボックスと同じ関数）へ滑らかに切り替えます（画面の外の天体は写りません: 制限）。
+// ・画面の外へ曲がった光線は、いて座A* から見たデータの空（天の川の淡い光と星の地図、CosmicHierarchySkyShading.hlsl）へ滑らかに切り替えます
+//   （画面の外の天体は、地図にない点群の外のものは写りません: 制限）。
 // ・不透明度は CosmicScale と同じく「光の曲がりが何画素か」で決め、曲がらない所は透明にして後ろの景色をそのまま残します。
 // 共有のファイルを変えないため、ヘルパー（乱流・赤方偏移・背景）は CosmicBlackHoleShading.hlsl を読み込んで使い、
 // 積分のループだけをこのファイルに持ちます（そのファイルの CosmicShellShade は使いません）。
@@ -11,6 +12,7 @@
 #define COSMIC_LENSING_BLACK_HOLE_SHADING_INCLUDED
 
 #include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicBlackHoleShading.hlsl"
+#include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicHierarchySkyShading.hlsl"
 
 TEXTURE2D_X(_CosmicLensSource); SAMPLER(sampler_CosmicLensSource);
 
@@ -101,7 +103,8 @@ float4 CosmicLensShade(CosmicRay ray, float centerDepth)
         if (abs((1.0 - startUV.y) - ray.screenUV.y) < abs(startUV.y - ray.screenUV.y)) { endUV.y = 1.0 - endUV.y; }
         float2 margin = min(endUV, 1.0 - endUV);
         float onScreen = endValid ? smoothstep(0.0, 0.03, min(margin.x, margin.y)) : 0.0;
-        float3 sky = CosmicBackground(endDirection, ray.pixelAngle);
+        float3 skyDirection = OmniRadialUsesLogicalTransform() ? OmniRadialObjectToLogicalDirection(endDirection) : normalize(TransformObjectToWorldDir(endDirection));
+        float3 sky = CosmicHierarchySgrASky(skyDirection, ray.pixelAngle);
         float3 scene = sky;
         if (onScreen > 0)
         {

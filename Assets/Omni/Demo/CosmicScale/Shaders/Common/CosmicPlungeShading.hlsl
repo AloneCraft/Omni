@@ -5,14 +5,15 @@
 // 2. 雨粒の系の向き ψ（外向きの半径方向からの角）から、光子の衝突係数 b = r sinψ / (1 − v cosψ)（v = √(1/r)）と、
 //    座標の半径方向の動きの符号 sign(cosψ − v) を求めます（Painlevé–Gullstrand 座標、地平面の内側でも有効）。1 − v cosψ ≤ 0 の光子は
 //    E ≤ 0（地平面の内側だけで起こり、外の宇宙から来られない）なので黒。
-// 3. 光子の軌道面の中で u = 1/r の式 u'' = −u + 1.5 u² を過去へ積分します。u → 0（無限遠）なら、その向きの空（CosmicSky の関数）、
+// 3. 光子の軌道面の中で u = 1/r の式 u'' = −u + 1.5 u² を過去へ積分します。u → 0（無限遠）なら、その向きの空（いて座A* から見たデータの空:
+//    天の川の淡い光と、データの星の地図。CosmicHierarchySkyShading.hlsl）、
 //    u が大きくなりすぎたら（特異点・過去の地平面）黒。刻みは u の変化の割合が一定になるように変えます。
 // 4. 降着円盤（赤道面、rin〜rout）と交わったら、そこで止めて放射を足します。振動数比 g = E_観測 / E_放射体（落下するカメラと、ケプラー回転の放射体）で、
 //    色温度 ∝ g、強さ ∝ g⁴。模様はノイズを軌道の向きに長く引き伸ばした筋（トレイル状、2026-10-03 のユーザーの提案）を差動回転させます。
 #ifndef COSMIC_PLUNGE_SHADING_INCLUDED
 #define COSMIC_PLUNGE_SHADING_INCLUDED
 
-#include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicSkyFunctions.hlsl"
+#include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicHierarchySkyShading.hlsl"
 
 #define COSMIC_PLUNGE_STEPS 420
 
@@ -111,7 +112,7 @@ float3 CosmicPlungeShade(float3 viewDirection, float pixelAngle)
             if (_CosmicPlungeParams.z < 0.0) return 1;
             float rest = -u / w;
             float3 direction = cos(phi + rest) * axisA + sin(phi + rest) * axisB;
-            float3 sky = CosmicSkyColor(normalize(direction), pixelAngle);
+            float3 sky = CosmicHierarchySgrASky(normalize(direction), pixelAngle);
             return sky * clamp(pow(gObserver, 3.0), 0.05, 12.0) * _CosmicPlungeParams.z;
         }
         if (u > 200.0) return 0;

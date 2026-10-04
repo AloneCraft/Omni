@@ -340,6 +340,43 @@ namespace Omni.CosmicScale.Tests{
         }
 
         [Test]
+        public void MilkyWayLightFollowsTheCloudModelAndTheStarMapKeepsTheBrightest(){
+            double r0=CosmicHierarchyCatalog.GalacticCenterDistance/CosmicHierarchyCatalog.Kiloparsec;
+            // 太陽の位置（天の川の座標系、X = 中心から太陽）の光度の密度は既定値。
+            Assert.That(CosmicMilkyWayLight.Luminosity(r0,0,0),Is.EqualTo(CosmicMilkyWayLight.SolarDensity).Within(1e-12));
+            var sun=new CosmicVector(r0,CosmicHierarchyCatalog.SunHeight/CosmicHierarchyCatalog.Kiloparsec,0);
+            double center=CosmicMilkyWayLight.SurfaceBrightness(sun,new CosmicVector(-1,0,0));
+            double anticenter=CosmicMilkyWayLight.SurfaceBrightness(sun,new CosmicVector(1,0,0));
+            double pole=CosmicMilkyWayLight.SurfaceBrightness(sun,new CosmicVector(0,1,0));
+            // 銀河面は銀極より明るく、中心の方向は反中心より明るい（帯が点群と同じ向きと形）。
+            Assert.That(center,Is.GreaterThan(anticenter));
+            Assert.That(anticenter,Is.GreaterThan(pole*1.5));
+            // 天の川の外から外を見ると暗い。外へ出た重みは 0。
+            Assert.That(CosmicMilkyWayLight.SurfaceBrightness(new CosmicVector(0,60,0),new CosmicVector(0,1,0)),Is.LessThan(1e-6));
+            Assert.That(CosmicMilkyWayLight.InsideWeight(2),Is.EqualTo(0));
+            Assert.That(CosmicMilkyWayLight.InsideWeight(0.5),Is.EqualTo(1));
+            // 目の順応: 太陽の位置ではそのまま。いて座A* では空の平均が 10 倍以上明るいが、順応した見え方は太陽の位置の 3 倍以内に収まり、
+            // それでも太陽の位置より明るく見える（空一面が明るい灰色になってブラックホールと星が埋もれた 2026-10-05 の撮影の対策）。
+            double sunMean=CosmicMilkyWayLight.MeanSurfaceBrightness(sun),centerMean=CosmicMilkyWayLight.MeanSurfaceBrightness(new CosmicVector(0,0,0));
+            Assert.That(CosmicMilkyWayLight.AdaptationGain(sunMean),Is.EqualTo(1));
+            Assert.That(centerMean,Is.GreaterThan(sunMean*10));
+            double seen=centerMean*CosmicMilkyWayLight.AdaptationGain(centerMean);
+            Assert.That(seen,Is.GreaterThan(sunMean).And.LessThan(sunMean*3));
+            // 立方体の面の座標は向きに戻る。
+            var random=new System.Random(3);
+            for(int i=0;i<1000;i++){
+                CosmicVector d=new CosmicVector(random.NextDouble()*2-1,random.NextDouble()*2-1,random.NextDouble()*2-1).Normalized;
+                int face=CosmicMilkyWayLight.CubeFace(d,out double u,out double v);
+                Assert.That((CosmicMilkyWayLight.CubeDirection(face,u,v)-d).Length,Is.LessThan(1e-9));
+            }
+            // 同じセルに入った星は明るい方を残す。
+            var x=new CosmicVector(1,0,0);
+            CosmicMilkyWayLight.MapStar[] map=CosmicMilkyWayLight.BuildMap(new[]{(x,8.0,5000f),(x,3.0,9000f),(new CosmicVector(0,1,0),5.0,4000f)},out int stored,out int dropped);
+            Assert.That(stored,Is.EqualTo(2));Assert.That(dropped,Is.EqualTo(1));
+            Assert.That(map.Max(s=>s.Flux),Is.EqualTo((float)Math.Pow(10,-0.4*(3.0-CosmicMilkyWayLight.Reference))).Within(1e-3));
+        }
+
+        [Test]
         public void EveryKeyHasCaptionsInBothLanguagesAndEnglishIsAscii(){
             foreach(CosmicHierarchyKey key in CosmicHierarchyShot.Keys){
                 foreach(string suffix in new[]{".title",".body"}){

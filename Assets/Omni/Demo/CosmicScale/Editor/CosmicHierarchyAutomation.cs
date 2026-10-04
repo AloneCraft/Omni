@@ -431,11 +431,16 @@ namespace Omni.CosmicScale.Editor{
             int k0=Math.Clamp((int)Math.Floor(u),0,CosmicHierarchyShot.Keys.Length-1),k1=Math.Clamp((int)Math.Ceiling(u),0,CosmicHierarchyShot.Keys.Length-1);
             int key=Math.Clamp((int)Math.Round(u),0,CosmicHierarchyShot.Keys.Length-1);
             var targets=new List<CosmicLabelPlacement>();
+            var nearScales=new List<double>();
             foreach(int k in new[]{k0,k1}){
                 int pivot=CosmicHierarchyCatalog.IndexOf(CosmicHierarchyShot.Keys[k].Pivot);
                 CosmicLabelPlacement q=CosmicLabelProjection.Project(state.CameraPosition,Quaternion.Inverse(state.CameraRotation.ToUnity()),Math.Tan(CosmicHierarchyShot.VerticalFovDegrees*Math.PI/360),
                     Width,Height,state.World[pivot],CosmicHierarchyCatalog.All[pivot].Radius,out _,out _);
-                if(q.Visible&&q.X>=0&&q.X<Width&&q.Y>=0&&q.Y<Height){targets.Add(q);}
+                if(q.Visible&&q.X>=0&&q.X<Width&&q.Y>=0&&q.Y<Height){
+                    targets.Add(q);
+                    // ブラックホールは影（事象の地平面の半径の 3√3/2 ≈ 2.6 倍）の中が真っ黒なのが正しいので、影の外の光の輪まで（3.5 倍）を見ます。
+                    nearScales.Add(CosmicHierarchyCatalog.All[pivot].Visual==CosmicNodeVisual.BlackHole?3.5:1);
+                }
             }
             CosmicLabelPlacement p=targets.Count>0?targets[0]:default;
             int nonFinite=0,lit=0,litNear=0;
@@ -446,8 +451,9 @@ namespace Omni.CosmicScale.Editor{
                     if(float.IsNaN(r)||float.IsNaN(g)||float.IsNaN(b)||float.IsInfinity(r)||float.IsInfinity(g)||float.IsInfinity(b)){nonFinite++;continue;}
                     if(0.2126f*r+0.7152f*g+0.0722f*b>0.01f){
                         lit++;
-                        foreach(CosmicLabelPlacement t in targets){
-                            double radius=Math.Max(Math.Min(t.RadiusPixels,Height*0.45),6);
+                        for(int n=0;n<targets.Count;n++){
+                            CosmicLabelPlacement t=targets[n];
+                            double radius=Math.Max(Math.Min(t.RadiusPixels*nearScales[n],Height*0.45),6);
                             double dx=x+0.5-t.X,dy=(Height-1-y)+0.5-t.Y;
                             if(dx*dx+dy*dy<=radius*radius*1.2){litNear++;break;}
                         }

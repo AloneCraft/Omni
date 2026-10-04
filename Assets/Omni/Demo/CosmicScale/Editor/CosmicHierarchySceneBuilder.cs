@@ -36,6 +36,8 @@ namespace Omni.CosmicScale.Editor{
         public const string LensShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicLensingBlackHole.shader";
         public const string CloudShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicPointCloud.shader";
         public const string PlungeShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicPlunge.shader";
+        public const string SkyShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicHierarchySky.shader";
+        public const string StarMapPath=CosmicScaleSceneBuilder.Folder+"/Data/HierarchySgrAStarMap.asset";
         /// <summary>カタログを変換した小さなバイナリ（Tools/Build-CosmicHierarchyCatalogs.py が作る）。</summary>
         public const string StarDataPath=Folder+"/Data/HierarchyStars.bytes",GalaxyDataPath=Folder+"/Data/HierarchyGalaxies.bytes";
         /// <summary>手続き生成の点の数とシード（推定の点群）。</summary>
@@ -54,7 +56,7 @@ namespace Omni.CosmicScale.Editor{
             Scene previous=SceneManager.GetActiveScene();
             foreach(string dir in new[]{"Configuration","Materials/Hierarchy","Meshes","UI"}){Directory.CreateDirectory(Folder+"/"+dir);}
             // include を後から書いたシェーダーは「include を開けない」エラーのまま残ることがあるので、生成の前に取り込み直します。
-            foreach(string path in new[]{OrbitShaderPath,GlowShaderPath,ShellShaderPath,LensShaderPath,CloudShaderPath,PlungeShaderPath}){AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate);}
+            foreach(string path in new[]{OrbitShaderPath,GlowShaderPath,ShellShaderPath,LensShaderPath,CloudShaderPath,PlungeShaderPath,SkyShaderPath}){AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate);}
             Scene scene=SceneManager.GetSceneByPath(ScenePath);
             bool opened=false;
             if(!scene.IsValid()){
@@ -198,6 +200,9 @@ namespace Omni.CosmicScale.Editor{
             var director=directorObject.GetComponent<CosmicHierarchyDirector>();if(director==null){director=directorObject.AddComponent<CosmicHierarchyDirector>();}
             director.Configure(cameraPose,camera,nodes,bodies,lines);
             director.ConfigureFlybys(flybys,flybyCoronas,flybyCoronaRatios);
+            Texture2D starMap=BakeStarMap(model,t);
+            director.ConfigureSky(starMap);
+            CosmicHierarchyDirector.ApplyStarMap(starMap);
             ComputeShader volumeBake=CosmicScaleSceneBuilder.Load<ComputeShader>(CosmicScaleSceneBuilder.VolumeBakePath);
             director.ConfigureVolumeBake(volumeBake);
             CosmicVolumeAtlas.EnsureBaked(volumeBake);
@@ -214,7 +219,9 @@ namespace Omni.CosmicScale.Editor{
             EditorUtility.SetDirty(director);
             int swept=Sweep(world);
             RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=Color.black;
-            RenderSettings.skybox=CosmicScaleSceneBuilder.Load<Material>(CosmicScaleSceneBuilder.SkyMaterialPath);RenderSettings.sun=null;
+            // 空はデータと一致させます: 架空の星の CosmicSky ではなく、天の川の淡い光だけの CosmicHierarchySky（星はすべて点群）。
+            Material sky=ShaderMaterial(MaterialFolder+"/Sky.mat","Sky",SkyShaderPath);EditorUtility.SetDirty(sky);
+            RenderSettings.skybox=sky;RenderSettings.sun=null;
             CosmicHierarchyDirector.WriteGlobals(model,state,0,new Vector4[CosmicScaleDirector.MaxBodies]);
             return FormattableString.Invariant($"nodes={count}; volumes={volumes}; glows={glows}; orbitLines={lines.Length}; shells={CosmicHierarchyModel.ShellCount}; cloudPoints={clouds}; swept={swept}");
         }
@@ -306,6 +313,49 @@ namespace Omni.CosmicScale.Editor{
                 case "ObservableUniverse":return CosmicVolumeAtlas.CodeOf("ObservableUniverse");
                 default:return 0;
             }
+        }
+
+        /// <summary>
+        /// いて座A* から見たデータの星の地図を焼きます（CosmicMilkyWayLight.BuildMap）。天の川の点群（同じ数・同じ種）と恒星のカタログを、
+        /// いて座A* からの向きと見かけの等級で地図にします。表面温度は、天の川の点は色（若い青い点 12000 K、古い点 4800 K）から、
+        /// カタログの星は B−V から（Ballesteros 2012 の式）。
+        /// </summary>
+        private static Texture2D BakeStarMap(CosmicHierarchyModel model,double t){
+            CosmicRotation disk=model.CloudRotation(1);
+            double pc=CosmicHierarchyCatalog.Parsec;
+            var stars=new System.Collections.Generic.List<(CosmicVector,double,float)>();
+            foreach(CosmicCloudPoint p in CosmicHierarchyCatalogData.MilkyWayPoints(MilkyWayPointCount,MilkyWaySeed)){
+                CosmicVector local=p.Position*CosmicHierarchyCatalogData.MilkyWayCloudRadius;
+                double distance=local.Length/pc;
+                if(distance<=0){continue;}
+                stars.Add((disk.Rotate(local),p.AbsoluteMagnitude+5*Math.Log10(distance)-5,p.B>p.R?12000f:4800f));
+            }
+            CosmicVector sunFromHole=CosmicMath.Difference(model.WorldPosition(CosmicHierarchyCatalog.IndexOf("Sun"),t),model.WorldPosition(CosmicHierarchyCatalog.IndexOf("SgrA"),t));
+            foreach(CosmicHierarchyCatalogData.Star s in CosmicHierarchyCatalogData.ReadStars(File.ReadAllBytes(StarDataPath))){
+                CosmicVector fromHole=sunFromHole+CosmicHierarchyCatalogData.Position(s);
+                double bv=s.BV;
+                float kelvin=(float)(4600*(1/(0.92*bv+1.7)+1/(0.92*bv+0.62)));
+                stars.Add((fromHole,s.AbsoluteMagnitude+5*Math.Log10(fromHole.Length/pc)-5,Math.Clamp(kelvin,2500f,30000f)));
+            }
+            CosmicMilkyWayLight.MapStar[] map=CosmicMilkyWayLight.BuildMap(stars,out int stored,out int dropped);
+            int n=CosmicMilkyWayLight.MapCells;
+            var pixels=new Color[6*n*n];
+            for(int face=0;face<6;face++){
+                for(int v=0;v<n;v++){
+                    for(int u=0;u<n;u++){
+                        CosmicMilkyWayLight.MapStar star=map[face*n*n+v*n+u];
+                        pixels[v*6*n+face*n+u]=new Color(star.OffsetU,star.OffsetV,Mathf.Min(star.Flux,1e4f),star.Temperature/10000f);
+                    }
+                }
+            }
+            Texture2D texture=AssetDatabase.LoadAssetAtPath<Texture2D>(StarMapPath);
+            bool create=texture==null||texture.width!=6*n||texture.height!=n||texture.format!=TextureFormat.RGBAHalf;
+            if(create){texture=new Texture2D(6*n,n,TextureFormat.RGBAHalf,false,true){name="HierarchySgrAStarMap"};}
+            texture.filterMode=FilterMode.Point;texture.wrapMode=TextureWrapMode.Clamp;
+            texture.SetPixels(pixels);texture.Apply(false,false);
+            if(create){AssetDatabase.CreateAsset(texture,StarMapPath);}else{EditorUtility.SetDirty(texture);}
+            Debug.Log(FormattableString.Invariant($"[CosmicHierarchy] いて座A* の星の地図: {stored} セル（重なって明るい方を残した {dropped}）。"));
+            return texture;
         }
 
         /// <summary>

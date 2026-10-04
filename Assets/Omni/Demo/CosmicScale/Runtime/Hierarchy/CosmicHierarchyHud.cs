@@ -177,7 +177,7 @@ namespace Omni.CosmicScale{
             if(k.ParentLevel>=4){notes.Add(CosmicHierarchyStrings.Get("hier.note.approximate"));}
             if(CosmicHierarchyCatalog.All[CosmicHierarchyCatalog.LevelNode(k.ParentLevel)].Estimated){notes.Add(CosmicHierarchyStrings.Get("hier.note.estimated"));}
             // 点群（実際のカタログ）が主役の場面では、カタログの名前を出します。
-            if(k.ParentLevel>=3&&!state.LensActive){notes.Add(CosmicHierarchyStrings.Get("hier.note.catalog"));}
+            if(!state.LensActive){notes.Add(CosmicHierarchyStrings.Get("hier.note.catalog"));}
             if(this.m_Director.VisibleFlybys.Count>0){notes.Add(CosmicHierarchyStrings.Get("hier.note.flyby"));}
             this.m_Note.text=string.Join("  ",notes);
             float title=(float)(1-CosmicMath.SmoothStep(0.6,1.4,state.U));
