@@ -209,7 +209,7 @@ namespace Omni.CosmicScale{
             int focus=Math.Clamp(state.Focus,0,CosmicCatalog.Count-1);
             CosmicEntry entry=CosmicCatalog.All[focus];
             this.m_Name.text=CosmicStrings.Name(entry);
-            string size=CosmicStrings.Size(entry.DiameterMeters);
+            string size=CosmicStrings.Size(entry.NominalDiameterMeters);
             if(focus>0){size+="   "+CosmicStrings.Ratio(entry.DiameterMeters/CosmicCatalog.All[focus-1].DiameterMeters);}
             this.m_Size.text=size;
             this.m_Fact.text=CosmicStrings.Fact(entry);
@@ -233,7 +233,7 @@ namespace Omni.CosmicScale{
             CosmicLayout layout=this.m_Director.Layout;
             int count=CosmicCatalog.Count;
             if(this.m_Placements==null||this.m_Placements.Length!=count){this.m_Placements=new CosmicLabelPlacement[count];}
-            CosmicLabelProjection.ProjectAll(layout,state.CameraPosition,state.CameraRotation,CosmicShot.VerticalFovDegrees,width,height,state.Fade,this.m_Placements);
+            CosmicLabelProjection.ProjectAll(layout,state.CameraPosition,state.CameraRotation,state.VerticalFovDegrees,width,height,state.Fade,this.m_Placements);
             int focus=Math.Clamp(state.Focus,0,count-1);
             int firstIndividual=Math.Max(0,focus-IndividualLabelDepth);
             int clusterFirst=-1,clusterLast=-1;
@@ -256,7 +256,7 @@ namespace Omni.CosmicScale{
             }else{this.m_Cluster.style.display=DisplayStyle.None;}
             // 入れ子の段階の目印（アンドロメダ銀河など）。
             Quaternion inverse=Quaternion.Inverse(state.CameraRotation);
-            double tanHalf=Math.Tan(CosmicShot.VerticalFovDegrees*Math.PI/360.0);
+            double tanHalf=state.TanHalfFov;
             for(int i=0;i<CosmicMapMarker.All.Length;i++){
                 CosmicLabelPlacement p=CosmicLabelProjection.Project(state.CameraPosition,inverse,tanHalf,width,height,layout.Marker(i),1,out _,out _);
                 Place(this.m_MapMarkers[i],this.m_MapNames[i],p,p.Visible&&state.MapWeight>0.6f,null);
@@ -264,7 +264,7 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>天体のラベル: 名前の横に直径（主役の説明と同じ単位）を淡い色で添えます。</summary>
-        private static string LabelText(CosmicEntry entry)=>CosmicStrings.Name(entry)+"  <color=#A9BDCB>"+CosmicStrings.Size(entry.DiameterMeters)+"</color>";
+        private static string LabelText(CosmicEntry entry)=>CosmicStrings.Name(entry)+"  <color=#A9BDCB>"+CosmicStrings.Size(entry.NominalDiameterMeters)+"</color>";
 
         private static void Place(VisualElement marker,Label name,CosmicLabelPlacement p,bool show,string overrideText){
             if(!show){marker.style.display=DisplayStyle.None;name.style.display=DisplayStyle.None;return;}

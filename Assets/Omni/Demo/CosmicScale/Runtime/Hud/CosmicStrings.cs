@@ -14,7 +14,7 @@ namespace Omni.CosmicScale{
         public const string LanguageArgument="cosmic-lang=";
         private static readonly Dictionary<string,(string en,string ja)> Table=new Dictionary<string,(string,string)>{
             ["app.brand"]=("O M N I   /   C O S M I C   S C A L E","O M N I   /   C O S M I C   S C A L E"),
-            ["app.title"]=("From a Microchip to the Observable Universe","チップから観測可能な宇宙まで"),
+            ["app.title"]=("From an Atom to the Observable Universe","原子から観測可能な宇宙まで"),
             ["app.subtitle"]=("One continuous camera move through a single Omni Logical space","ひとつの Omni Logical 空間を、カメラが途切れずに後退します"),
             ["caption.row"]=("Sizes are real. Objects are lined up side by side for comparison.","大きさは実寸。比較のために横に並べています。"),
             ["caption.map"]=("From here on, structures are shown at their real positions around the Milky Way.","ここからは天の川銀河を中心に、実際の位置で表示しています。"),
@@ -121,7 +121,8 @@ namespace Omni.CosmicScale{
             if(value>=1000){return Group(value);}
             if(value>=100){return value.ToString("0",CultureInfo.InvariantCulture);}
             if(value>=10){return value.ToString("0.#",CultureInfo.InvariantCulture);}
-            return value.ToString("0.##",CultureInfo.InvariantCulture);
+            // 1 未満（原子の 0.235 nm など）は 3 桁まで。
+            return value.ToString(value<1?"0.###":"0.##",CultureInfo.InvariantCulture);
         }
         public static string Group(double value)=>Math.Round(value).ToString("#,0",CultureInfo.InvariantCulture);
     }

@@ -38,6 +38,11 @@ namespace Omni.CosmicScale{
             if(!CosmicScalarConversion.TryFromDouble(value,out L.Scalar result)){throw new ArithmeticException("Logical 変換に失敗しました: "+value.ToString("R",System.Globalization.CultureInfo.InvariantCulture));}
             return result;
         }
+        /// <summary>Logical の最小の刻み（2^-32 m）。</summary>
+        public const double Resolution=1.0/4294967296.0;
+        /// <summary>正の間隔を Logical の刻みの倍数へ切り上げます（原子の大きさの並びで、丸めて物体どうしが接したり重なったりしないように）。
+        /// 1e6 m 以上は相対誤差が 1e-16 のため、そのまま返します。</summary>
+        public static double CeilToResolution(double value)=>value>=1e6?value:Math.Ceiling(value/Resolution)*Resolution;
         /// <summary>十進文字列（指数表記可）を浮動小数点を経由せずに Logical へ読みます。</summary>
         public static L.Scalar Parse(string text){
             if(!L.Scalar.TryParse(text,out L.Scalar result)){throw new FormatException("Logical の十進数として読めません: "+text);}

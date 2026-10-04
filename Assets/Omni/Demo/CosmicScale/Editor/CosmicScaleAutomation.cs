@@ -196,7 +196,7 @@ namespace Omni.CosmicScale.Editor{
             CosmicShotState state=director.State;
             text.Append(FormattableString.Invariant($"\nU={state.U:0.####} focus={CosmicCatalog.All[Math.Clamp(state.Focus,0,CosmicCatalog.Count-1)].Id} playing={director.Playing}"));
             text.Append("\nCameraLogical="+state.CameraPosition.X+" "+state.CameraPosition.Y+" "+state.CameraPosition.Z);
-            text.Append(FormattableString.Invariant($"\nDistance={state.Distance:R} map={state.MapWeight:0.###} ev={state.ExposureEv:0.###} language={CosmicStrings.Language}"));
+            text.Append(FormattableString.Invariant($"\nDistance={state.Distance:R} cameraDistance={state.CameraDistance:R} logicalNear={state.LogicalNear:G5} fov={state.VerticalFovDegrees:0.####} map={state.MapWeight:0.###} ev={state.ExposureEv:0.###} language={CosmicStrings.Language}"));
             text.Append("\nBRG="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+" residents="+Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount);
             AudioSource music=UnityEngine.Object.FindFirstObjectByType<CosmicScaleMusic>()?.GetComponent<AudioSource>();
             text.Append("\nMusic="+(music==null?"none":(music.isPlaying?"playing":"stopped")+" mute="+music.mute+" clip="+(music.clip!=null?music.clip.name:"null")));
@@ -473,7 +473,7 @@ namespace Omni.CosmicScale.Editor{
             float[] pixels=RenderLinear(camera);
             CosmicShotState state=director.State;
             int focus=Math.Clamp((int)Math.Round(u),0,CosmicCatalog.Count-1);
-            CosmicLabelPlacement p=CosmicLabelProjection.Project(state.CameraPosition,Quaternion.Inverse(state.CameraRotation),Math.Tan(CosmicShot.VerticalFovDegrees*Math.PI/360),
+            CosmicLabelPlacement p=CosmicLabelProjection.Project(state.CameraPosition,Quaternion.Inverse(state.CameraRotation),state.TanHalfFov,
                 CaptureWidth,CaptureHeight,director.Layout[focus].Center,CosmicShot.FrameRadius(CosmicCatalog.All[focus]),out _,out _);
             int nonFinite=0,lit=0,litNearFocus=0;
             double radius=Math.Max(p.RadiusPixels,4);

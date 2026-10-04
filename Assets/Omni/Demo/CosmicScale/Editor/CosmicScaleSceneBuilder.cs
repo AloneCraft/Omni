@@ -32,9 +32,9 @@ namespace Omni.CosmicScale.Editor{
         public const string EarthCloudsPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthClouds8k.png";
         public const string MoonTexturePath="Assets/Omni/Demo/PlanetSurface/Textures/LrocGlobal4k.png";
         public const string SphereMeshPath=Folder+"/Meshes/CosmicSphere.asset";
-        public const string SlabMeshPath=Folder+"/Meshes/CosmicSlab.asset",GrainMeshPath=Folder+"/Meshes/CosmicGrain.asset";
-        /// <summary>ダイの厚み（幅に対する比）と、砂粒の形のシード。</summary>
-        public const float SlabThickness=0.4f;
+        public const string DieMeshPath=Folder+"/Meshes/CosmicDie.asset",GrainMeshPath=Folder+"/Meshes/CosmicGrain.asset",FullereneMeshPath=Folder+"/Meshes/CosmicFullerene.asset",
+            FinFetMeshPath=Folder+"/Meshes/CosmicFinFet.asset",SramMeshPath=Folder+"/Meshes/CosmicSram.asset",ChipTileMeshPath=Folder+"/Meshes/CosmicChipTile.asset";
+        /// <summary>砂粒の形のシード。</summary>
         public const int GrainSeed=3;
         public const string PanelPath=Folder+"/UI/CosmicScalePanel.asset";
         public const string PostProcessPath=Folder+"/Configuration/PostProcess.asset";
@@ -94,8 +94,16 @@ namespace Omni.CosmicScale.Editor{
         private static string Populate(Scene scene){
             s_Touched.Clear();
             Mesh sphere=SaveAsset(CosmicScaleMeshBuilder.CreateSphere(SphereLongitudeSegments,SphereLatitudeSegments,"CosmicSphere"),SphereMeshPath);
-            Mesh slab=SaveAsset(CosmicScaleMeshBuilder.CreateSlab(SlabThickness,"CosmicSlab"),SlabMeshPath);
+            Mesh die=SaveAsset(CosmicScaleMeshBuilder.CreateDie("CosmicDie"),DieMeshPath);
             Mesh grain=SaveAsset(CosmicScaleMeshBuilder.CreateGrain(GrainSeed,160,80,"CosmicGrain"),GrainMeshPath);
+            Mesh fullerene=SaveAsset(CosmicScaleMeshBuilder.CreateFullerene("CosmicFullerene"),FullereneMeshPath);
+            Mesh finFet=SaveAsset(CosmicScaleMeshBuilder.CreateFinFet("CosmicFinFet"),FinFetMeshPath);
+            Mesh sram=SaveAsset(CosmicScaleMeshBuilder.CreateSram("CosmicSram"),SramMeshPath);
+            Mesh chipTile=SaveAsset(CosmicScaleMeshBuilder.CreateChipTile("CosmicChipTile"),ChipTileMeshPath);
+            Mesh MeshOf(CosmicMeshKind kind)=>kind switch{
+                CosmicMeshKind.Die=>die,CosmicMeshKind.Grain=>grain,CosmicMeshKind.Fullerene=>fullerene,
+                CosmicMeshKind.FinFet=>finFet,CosmicMeshKind.Sram=>sram,CosmicMeshKind.ChipTile=>chipTile,_=>sphere,
+            };
             GameObject worldObject=RootObject(scene,"LogicalWorld");
             if(worldObject.GetComponent<L.Transform>()==null){worldObject.AddComponent<L.Transform>();}
             Transform world=worldObject.transform;
@@ -112,7 +120,7 @@ namespace Omni.CosmicScale.Editor{
                     :entry.ShaderKind()==CosmicShaderKind.Volume?entry.DiameterMeters*entry.Extent:entry.DiameterMeters;
                 L.Scalar scale=CosmicMath.Number(scaleMeters);
                 pose.LocalScale=new L.Vector3(scale,scale,scale);pose.SyncUnityTransform();
-                Renderer(pose.gameObject,look.Mesh==CosmicMeshKind.Slab?slab:look.Mesh==CosmicMeshKind.Grain?grain:sphere,BodyMaterial(i,entry,look));
+                Renderer(pose.gameObject,MeshOf(look.Mesh),BodyMaterial(i,entry,look));
                 if(look.SplitSurface){
                     // 分割した地面（PlanetSurfaceLod）: 天体と同じ位置・向きの倍率 1 の Logical Transform。Play 中はパッチで描き、球は隠します。
                     L.Transform surfacePose=Root(world,entry.Id+" Surface",placement.Center,CosmicMath.Rotation(placement.Rotation));
@@ -148,6 +156,9 @@ namespace Omni.CosmicScale.Editor{
             var state=new CosmicShotState(CosmicCatalog.Count);
             CosmicShot.Evaluate(layout,0,state);
             cameraPose.LocalPosition=state.CameraPosition;cameraPose.LocalRotation=CosmicMath.Rotation(state.CameraRotation);cameraPose.SyncUnityTransform();
+            // 保存する画角と論理 near も先頭の段のもの（Edit Mode の見た目。Play では Director が毎フレーム書く）。
+            camera.fieldOfView=(float)state.VerticalFovDegrees;
+            camera.GetComponent<RadialCamera>().nearClip=CosmicMath.Number(state.LogicalNear);
             GameObject directorObject=RootObject(scene,"CosmicScale Director");
             var director=directorObject.GetComponent<CosmicScaleDirector>();if(director==null){director=directorObject.AddComponent<CosmicScaleDirector>();}
             director.Configure(cameraPose,camera);EditorUtility.SetDirty(director);

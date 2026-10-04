@@ -223,7 +223,7 @@ namespace Omni.CosmicScale{
                 this.m_CameraPose.SyncUnityTransform();
             }
             if(this.m_Camera!=null){
-                this.m_Camera.fieldOfView=(float)CosmicShot.VerticalFovDegrees;
+                this.m_Camera.fieldOfView=(float)this.m_State.VerticalFovDegrees;
                 // 論理 near は、カメラから最も近い物の面の手前に収まるよう、小さい物の段で小さくします（View Scale M = Camera の Near ÷ 論理 near）。
                 if(this.m_Radial==null){this.m_Radial=this.m_Camera.GetComponent<RadialCamera>();}
                 if(this.m_Radial!=null){this.m_Radial.nearClip=CosmicMath.Number(this.m_State.LogicalNear);}

@@ -32,8 +32,18 @@ namespace Omni.CosmicScale{
         /// <summary>
         /// 並べる間隔に使う半径。ブラックホールはレンズの境界の球（見た目の半径 × <see cref="BlackHoleLensScale"/>）にします
         /// （中心を横一直線に並べると、大きいブラックホールのレンズの球が隣の小さいブラックホールに重なり、その空を曲げた星空で塗っていたため）。
+        /// 箱の形の物体（トランジスター、SRAM、チップの断面、ダイ）は、姿勢で傾けた箱の並びの方向（X）の半分の幅まで（傾けた箱の角が、
+        /// 小さい隣の物の所まで振れ出し、カメラと原子の間に入っていたため）。
         /// </summary>
-        public static double SpacingRadius(CosmicEntry entry)=>entry.VisualRadiusMeters*(entry.Kind==CosmicKind.BlackHole?BlackHoleLensScale:1.0);
+        public static double SpacingRadius(CosmicEntry entry){
+            double radius=entry.VisualRadiusMeters*(entry.Kind==CosmicKind.BlackHole?BlackHoleLensScale:1.0);
+            if(entry.BoxHalf.HasValue){
+                UnityEngine.Matrix4x4 m=UnityEngine.Matrix4x4.Rotate(OrientationOf(entry));
+                CosmicVector half=entry.BoxHalf.Value*entry.RadiusMeters;
+                radius=Math.Max(radius,Math.Abs(m.m00)*half.X+Math.Abs(m.m01)*half.Y+Math.Abs(m.m02)*half.Z);
+            }
+            return radius;
+        }
 
         /// <summary>並びで隣り合う2つの中心の間隔 = 間隔の半径の和 + 小さい方の間隔の半径 × <see cref="GapFactor"/>。</summary>
         public static double Spacing(CosmicEntry a,CosmicEntry b){
@@ -57,7 +67,7 @@ namespace Omni.CosmicScale{
                 CosmicEntry entry=CosmicCatalog.All[i];
                 if(entry.Phase!=CosmicPhase.Row){continue;}
                 if(previous>=0){
-                    double step=Spacing(CosmicCatalog.All[previous],entry);
+                    double step=CosmicMath.CeilToResolution(Spacing(CosmicCatalog.All[previous],entry));
                     if(!L.Scalar.TryAdd(cursor,CosmicMath.Number(step),out cursor)){throw new ArithmeticException("並びの位置が範囲外です。");}
                 }
                 x[i]=cursor;previous=i;
@@ -94,6 +104,12 @@ namespace Omni.CosmicScale{
         /// </summary>
         public static Q OrientationOf(CosmicEntry entry){
             switch(entry.Id){
+                // C60 は 5 回対称の軸をカメラ（−Z）へ向けて、サッカーボールと同じ五角形と六角形の並びが見えるようにします。
+                case "C60":return Q.Euler(-31.7f,0,0);
+                // 半導体の構造は、上面と手前の面が両方見えるよう、上から少し見下ろす向きに傾けます。
+                case "FinFET":return Q.Euler(-22,-32,0);
+                case "SramArray":return Q.Euler(-38,-22,0);
+                case "ChipTile":return Q.Euler(-26,-30,0);
                 case "Earth":return Q.Euler(0,0,23.44f);
                 case "Neptune":return Q.Euler(0,0,28.3f);
                 case "Jupiter":return Q.Euler(0,0,3.1f);
