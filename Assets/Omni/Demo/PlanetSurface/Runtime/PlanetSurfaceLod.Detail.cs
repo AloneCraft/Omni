@@ -72,7 +72,7 @@ namespace Omni.PlanetSurface{
         private void ShutdownDetail(){
             this.detailNodes.Clear();this.detailBoundCount=0;
             this.detailAtlas?.Dispose();this.detailAtlas=null;
-            if(this.detailMaterial!=null){Destroy(this.detailMaterial);this.detailMaterial=null;}
+            if(this.detailMaterial!=null){DestroyOwned(this.detailMaterial);this.detailMaterial=null;}
         }
     }
 }

@@ -90,9 +90,31 @@ namespace Omni.CosmicScale.Tests{
                 Assert.That(mesh.GetIndices(0).Length%2,Is.EqualTo(0));
                 Assert.That(mesh.vertexCount,Is.GreaterThan(24));
                 Bounds bounds=mesh.bounds;
+                // 模型は長さ 1（z = −0.5 .. 0.5）。視野は別の視錐台で描きます。
                 Assert.That(bounds.min.z,Is.EqualTo(-0.5f).Within(1e-4f));
-                // 視野の線は主カメラの縦横比（上半分で 32:9）に合わせて横へ広がります。
-                Assert.That(bounds.size.x,Is.LessThan(6f));
+                Assert.That(bounds.max.z,Is.EqualTo(0.5f).Within(1e-4f));
+            }finally{UnityEngine.Object.DestroyImmediate(mesh);}
+        }
+
+        /// <summary>
+        /// 俯瞰の視錐台は、主カメラの nearClipPlane・farClipPlane・縦の画角・縦横比そのもので作ります
+        /// （far の面の高さ = 2 far tan(画角/2)、幅 = 高さ × 縦横比。原点から near の面の角への線を含む）。
+        /// </summary>
+        [Test]
+        public void FrustumUsesTheCameraClipPlanesAndFieldOfView(){
+            var mesh=new Mesh();
+            try{
+                CosmicObserverView.BuildFrustum(mesh,0.3f,5000f,50f,32f/9f);
+                Assert.That(mesh.GetTopology(0),Is.EqualTo(MeshTopology.Lines));
+                Bounds bounds=mesh.bounds;
+                float height=2f*5000f*Mathf.Tan(25f*Mathf.Deg2Rad);
+                Assert.That(bounds.min.z,Is.EqualTo(0f).Within(1e-4f));
+                Assert.That(bounds.max.z,Is.EqualTo(5000f).Within(1e-2f));
+                Assert.That(bounds.size.y,Is.EqualTo(height).Within(1e-1f));
+                Assert.That(bounds.size.x,Is.EqualTo(height*32f/9f).Within(1e-1f));
+                Vector3[] vertices=mesh.vertices;
+                float nearHalfHeight=0.3f*Mathf.Tan(25f*Mathf.Deg2Rad);
+                Assert.That(vertices,Has.Some.Matches<Vector3>(v=>Mathf.Abs(v.z-0.3f)<1e-5f&&Mathf.Abs(Mathf.Abs(v.y)-nearHalfHeight)<1e-5f));
             }finally{UnityEngine.Object.DestroyImmediate(mesh);}
         }
 

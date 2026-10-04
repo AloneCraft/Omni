@@ -11,9 +11,12 @@ namespace Omni.CosmicScale{
     /// サッカーボールの段で面がちらつき、ボールの縁に月の点が出ていました。分割した地面は頂点をパッチの中心からの差で持つので、
     /// 近くでも桁が落ちません。
     /// 起伏は持たず（標高 0、<see cref="ZeroSurfaceHeightSource"/>）、見た目は今の月の球と同じシェーダーの式（CosmicPlanetPatch）、
-    /// 細部の compute と岩は使いません。球（旧来の表示）とは切り替えず、Play 中は常にパッチで描き、球は隠します（Edit Mode は球のまま）。
+    /// 細部の compute と岩は使いません。球（旧来の表示）とは切り替えず、常にパッチで描き、球は隠します。
+    /// Edit Mode でも同じくパッチで描きます（Game View・Scene View で、球の精度不足の点がボールの縁に出ないように。Play と同じ描画経路）。
+    /// Edit Mode の分割した地面は保存しない一時の物で、Scene の保存の直前に片付けて球を戻し、保存の後に作り直します（Scene は球の状態で保存）。
     /// この物体は月の中心にある倍率 1 の Logical Transform（月の姿勢と同じ位置・向き）で、パッチはその子として作られます。
     /// </summary>
+    [ExecuteAlways]
     [DisallowMultipleComponent]
     public sealed class CosmicPlanetSurface:MonoBehaviour,Omni.BatchRendering.IRadialBatchMaterialDependencyProvider{
         /// <summary>四分木の最大階層（月の半径でパッチの格子 1 つが約 0.2 m）。</summary>
@@ -49,9 +52,14 @@ namespace Omni.CosmicScale{
         }
 
         private void Start(){
+            if(Application.isPlaying){this.Begin(false);}
+        }
+
+        private void Begin(bool editMode){
+            if(this.m_Lod!=null){return;}
             if(this.m_Material==null||this.m_Viewer==null||!(this.m_RadiusMeters>0)){
                 Debug.LogError("[CosmicScale] 分割した地面の参照が不足しています。CosmicScaleSceneBuilder を実行してください: "+this.name);
-                this.enabled=false;
+                if(!editMode){this.enabled=false;}
                 return;
             }
             this.m_Definition=ScriptableObject.CreateInstance<PlanetSurfaceDefinition>();
@@ -61,8 +69,12 @@ namespace Omni.CosmicScale{
             // 岩は使いません（起伏の無い滑らかな球）。
             SurfaceQualityProfile profile=SurfaceQualityProfile.Current();
             profile.MaximumVisibleRocks=0;
+            // Edit Mode は Time.time が描画のたびに進むとは限らないので、パッチの切り替えの補間を待たずに切り替えます。
+            if(editMode){profile.MorphDurationSeconds=0;}
             this.m_Lod=this.GetComponent<PlanetSurfaceLod>();
             if(this.m_Lod==null){this.m_Lod=this.gameObject.AddComponent<PlanetSurfaceLod>();}
+            // Edit Mode の Component は保存せず、Inspector にも出しません。
+            if(editMode){this.m_Lod.hideFlags=HideFlags.HideAndDontSave;}
             // 登録解除したパッチの破棄を数フレーム遅らせます（Scene BRG の Fatal Fault を避ける。EarthToMoon と同じ）。
             this.m_Lod.DeferRendererDestruction=true;
             // 最初のカメラの位置の真下を、最初のフレームから最も細かい階層まで分割しておきます（冒頭はカメラが月面から 0.17 m）。
@@ -72,8 +84,66 @@ namespace Omni.CosmicScale{
         }
 
         private void OnDestroy(){
-            if(this.m_Definition!=null){Destroy(this.m_Definition);this.m_Definition=null;}
+            if(this.m_Definition!=null){PlanetSurfaceLod.DestroyOwned(this.m_Definition);this.m_Definition=null;}
         }
+
+        /// <summary>分割した地面を片付けて、球の表示へ戻します（Edit Mode）。保存しない Component は残し、次に作るとき使い直します。</summary>
+        private void End(){
+            if(this.m_Lod!=null){this.m_Lod.Release();this.m_Lod=null;}
+            if(this.m_Definition!=null){PlanetSurfaceLod.DestroyOwned(this.m_Definition);this.m_Definition=null;}
+        }
+
+#if UNITY_EDITOR
+        private void OnEnable(){
+            if(Application.isPlaying){return;}
+            UnityEditor.SceneManagement.EditorSceneManager.sceneSaving+=this.OnSceneSaving;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneSaved+=this.OnSceneSaved;
+            UnityEditor.EditorApplication.update+=this.EditModeTick;
+            this.BeginEditMode();
+        }
+
+        private void OnDisable(){
+            UnityEditor.SceneManagement.EditorSceneManager.sceneSaving-=this.OnSceneSaving;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneSaved-=this.OnSceneSaved;
+            UnityEditor.EditorApplication.update-=this.EditModeTick;
+            if(!Application.isPlaying){this.EndEditMode();}
+        }
+
+        // 球の表示の切り替え（MeshRenderer.enabled）は Scene の変更にしません（開いただけで「保存しますか」と聞かれないように）。
+        private void BeginEditMode(){
+            bool wasDirty=this.gameObject.scene.isDirty;
+            this.Begin(true);
+            this.KeepSceneClean(wasDirty);
+        }
+
+        private void EndEditMode(){
+            if(this==null){return;}
+            bool wasDirty=this.gameObject.scene.IsValid()&&this.gameObject.scene.isDirty;
+            this.End();
+            this.KeepSceneClean(wasDirty);
+        }
+
+        private void EditModeTick(){
+            if(this==null||Application.isPlaying||this.m_Lod==null){return;}
+            this.m_Lod.Tick();
+        }
+
+        private void OnSceneSaving(UnityEngine.SceneManagement.Scene scene,string path){
+            if(scene==this.gameObject.scene&&!Application.isPlaying){this.End();}
+        }
+
+        private void OnSceneSaved(UnityEngine.SceneManagement.Scene scene){
+            if(this!=null&&this.isActiveAndEnabled&&scene==this.gameObject.scene&&!Application.isPlaying){this.BeginEditMode();}
+        }
+
+        private void KeepSceneClean(bool wasDirty){
+            UnityEngine.SceneManagement.Scene scene=this.gameObject.scene;
+            if(wasDirty||!scene.IsValid()||!scene.isDirty){return;}
+            System.Reflection.MethodInfo clear=typeof(UnityEditor.SceneManagement.EditorSceneManager).GetMethod("ClearSceneDirtiness",
+                System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic);
+            clear?.Invoke(null,new object[]{scene});
+        }
+#endif
 
         /// <summary>天体の局所座標での、天体の中心から視点への向き（Logical の差のまま求める）。</summary>
         public static bool TryGetViewerDirection(L.Transform viewer,L.Transform body,out Vector3 direction){

@@ -121,8 +121,37 @@ namespace Omni.PlanetSurface
 
         private void Update()
         {
+            this.Tick();
+        }
+
+        /// <summary>
+        /// 1 フレーム分の更新（遅らせた破棄と、分割・結合の作業）。Play では Update が呼びます。
+        /// Edit Mode で使う側（この Component の Update は Edit Mode では呼ばれない）は、自分の更新から呼びます。
+        /// </summary>
+        public void Tick()
+        {
             this.FlushDeferredDestruction(false);
             this.UpdateIncremental();
+        }
+
+        /// <summary>
+        /// パッチ・メッシュなど作った物を全て片付け、旧来の表示へ戻します（Play では OnDisable・OnDestroy が呼びます。
+        /// Edit Mode ではこの Component の OnDisable・OnDestroy が呼ばれないので、使う側が呼びます）。
+        /// </summary>
+        public void Release()
+        {
+            if (m_Initialized)
+            {
+                Shutdown();
+            }
+        }
+
+        /// <summary>作った物を破棄します（Play は Destroy、Edit Mode は DestroyImmediate。Edit Mode では Destroy を使えない）。</summary>
+        public static void DestroyOwned(UnityEngine.Object value)
+        {
+            if (value == null) return;
+            if (Application.isPlaying) Destroy(value);
+            else DestroyImmediate(value);
         }
 
         /// <summary>遅らせた破棄のうち、待ち時間を過ぎたもの(forceなら全部)を破棄します。</summary>
@@ -134,11 +163,11 @@ namespace Omni.PlanetSurface
                 var pending = m_DeferredDestruction.Dequeue();
                 if (pending.Owner != null)
                 {
-                    Destroy(pending.Owner);
+                    DestroyOwned(pending.Owner);
                 }
                 if (pending.Mesh != null)
                 {
-                    Destroy(pending.Mesh);
+                    DestroyOwned(pending.Mesh);
                 }
             }
         }
@@ -564,11 +593,11 @@ namespace Omni.PlanetSurface
             }
             if (node.Owner != null)
             {
-                Destroy(node.Owner);
+                DestroyOwned(node.Owner);
             }
             if (node.Mesh != null)
             {
-                Destroy(node.Mesh);
+                DestroyOwned(node.Mesh);
             }
         }
 

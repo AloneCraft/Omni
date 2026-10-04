@@ -173,11 +173,11 @@ namespace Omni.PlanetSurface{
             this.CancelRockWork();
             for(int i=0;i<2;i++){
                 if(this.rockHandles[i].IsValid){RadialBatchRendererRegistry.Unregister(this.rockHandles[i]);this.rockHandles[i]=default;}
-                if(this.rockOwners[i]!=null){Destroy(this.rockOwners[i]);this.rockOwners[i]=null;}
-                if(this.rockMeshes[i]!=null){Destroy(this.rockMeshes[i]);this.rockMeshes[i]=null;}
+                if(this.rockOwners[i]!=null){DestroyOwned(this.rockOwners[i]);this.rockOwners[i]=null;}
+                if(this.rockMeshes[i]!=null){DestroyOwned(this.rockMeshes[i]);this.rockMeshes[i]=null;}
                 this.rockPoses[i]=null;this.rockFilters[i]=null;this.rockRenderers[i]=null;
             }
-            if(this.rockMaterial!=null){Destroy(this.rockMaterial);this.rockMaterial=null;}
+            if(this.rockMaterial!=null){DestroyOwned(this.rockMaterial);this.rockMaterial=null;}
             this.rockField=null;
             this.rockWorkspace=null;this.rockSelection=null;
             this.RockCapacity=0;this.VisibleRockCount=0;this.RockCpuReservedBytes=0;this.RockGpuReservedBytes=0;

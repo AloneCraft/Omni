@@ -309,8 +309,10 @@ float4 CosmicShellShade(CosmicRay ray)
     float bend = atan2(length(cross(endDirection, startDirection)), dot(endDirection, startDirection));
     float edge = 1.0 - smoothstep(0.92, 1.0, impact);
     float rawDepth = SampleSceneDepth(ray.screenUV);
-    // ワイプでは空を曲げた星空で置き換えません（視線の復元が近似なので、曲がりを大きく誤り、背景の星空とは別の星空を広く塗っていた）。
-    bool sky = rawDepth == UNITY_RAW_FAR_CLIP_VALUE && !CosmicIsObserverPass();
+    // 観察者の目（ワイプ）では、殻を剛体として置いて観察者から見た光線を復元するので（CosmicShellPass の COSMIC_SHELL_OBSERVER_RIGID）、
+    // 主画面と同じく空を曲げた星空で置き換えます。剛体にできない描画（共有の Unity Transform）では、視線の復元が近似のまま
+    // （曲がりを大きく誤り、背景とは別の星空を広く塗っていた）なので置き換えません。
+    bool sky = rawDepth == UNITY_RAW_FAR_CLIP_VALUE && (!CosmicIsObserverPass() || CosmicShellObserverRigid());
     float coverage = captured ? 1.0 : (sky ? smoothstep(0.4, 1.5, bend / max(ray.pixelAngle, 1e-6)) * edge : 0.0);
     float3 background = captured || !sky ? 0 : CosmicBackground(normalize(v), ray.pixelAngle);
     // 発光の倍率は体積の円盤（mode 0）だけに掛けます（光子リング型の mode 1 に掛けると、いて座A*・M87 のガスが白く飛んだ）。

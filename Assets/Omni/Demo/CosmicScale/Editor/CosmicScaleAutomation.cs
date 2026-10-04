@@ -56,6 +56,7 @@ namespace Omni.CosmicScale.Editor{
                 if(text.StartsWith("shot:",StringComparison.Ordinal)){BeginShots(new[]{Number(text.Substring(5))});return;}
                 if(text.StartsWith("grab:",StringComparison.Ordinal)){BeginGrab(text.Substring(5));return;}
                 if(text.StartsWith("screen:",StringComparison.Ordinal)){BeginScreen(text.Substring(7));return;}
+                if(text.StartsWith("inputdrag:",StringComparison.Ordinal)){string[] p=text.Split(':');BeginInputDrag(Number(p[1]),Number(p[2]),int.Parse(p[3],CultureInfo.InvariantCulture),int.Parse(p[4],CultureInfo.InvariantCulture));return;}
                 if(text.StartsWith("timing:",StringComparison.Ordinal)){string[] p=text.Split(':');BeginTiming(Number(p[1]),int.Parse(p[2],CultureInfo.InvariantCulture));return;}
                 Write("OK\n"+Execute(text));
             }catch(Exception e){
@@ -82,12 +83,36 @@ namespace Omni.CosmicScale.Editor{
             if(text=="play"){OpenSceneSingle();EditorApplication.isPlaying=true;return "entering play";}
             if(text=="stop"){EditorApplication.isPlaying=false;return "exiting play";}
             if(text=="gameview-rect"){return GameViewRect();}
+            if(text=="inputstate"){
+                // 実入力の検証用: 入力がどこで止まるか（Editor の焦点、Input System の設定と装置、Director の抑止）を読みます。
+                CosmicScaleDirector inputDirector=EditorApplication.isPlaying?UnityEngine.Object.FindAnyObjectByType<CosmicScaleDirector>():null;
+                var mouse=UnityEngine.InputSystem.Mouse.current;var keyboard=UnityEngine.InputSystem.Keyboard.current;
+                return "focused="+(EditorWindow.focusedWindow!=null?EditorWindow.focusedWindow.GetType().Name:"null")+
+                    " appFocused="+Application.isFocused+
+                    " behavior="+UnityEngine.InputSystem.InputSystem.settings.editorInputBehaviorInPlayMode+
+                    " background="+UnityEngine.InputSystem.InputSystem.settings.backgroundBehavior+
+                    " mouse="+(mouse!=null?mouse.position.ReadValue()+" left="+mouse.leftButton.isPressed:"null")+
+                    " keyboard="+(keyboard!=null)+
+                    " suppressed="+(inputDirector!=null&&inputDirector.InputSuppressed)+" anyInput="+(inputDirector!=null&&inputDirector.AnyInputSeen)+
+                    " u="+(inputDirector!=null?inputDirector.U.ToString("0.###",CultureInfo.InvariantCulture):"-");
+            }
+            if(text.StartsWith("editgrab:",StringComparison.Ordinal)){return EditGrab(text.Substring(9));}
+            if(text.StartsWith("editsurface:",StringComparison.Ordinal)){return EditSurface(text.Substring(12)=="1");}
             if(text=="close"){
                 // 空の Scene だけにします（git で Scene ファイルを戻す前に、開いている Scene を閉じておくため。未保存なら中止）。
                 if(EditorApplication.isPlaying){throw new InvalidOperationException("Play 中です。");}
                 for(int i=0;i<SceneManager.sceneCount;i++){if(SceneManager.GetSceneAt(i).isDirty){throw new InvalidOperationException("未保存の Scene があります: "+SceneManager.GetSceneAt(i).path);}}
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
                 return "closed";
+            }
+            if(text=="save-force"){
+                // 未保存の変更が無くても保存します（Edit Mode の分割した地面が保存の前に片付き、Scene が球の状態で保存されることの確認用）。
+                Scene forced=SceneManager.GetSceneByPath(CosmicScaleSceneBuilder.ScenePath);
+                if(EditorApplication.isPlaying||!forced.IsValid()){throw new InvalidOperationException("Play 中、または CosmicScale が開いていません。");}
+                bool saved=EditorSceneManager.SaveScene(forced);
+                string legacy=string.Join(",",System.Linq.Enumerable.Select(System.Linq.Enumerable.SelectMany(UnityEngine.Object.FindObjectsByType<CosmicPlanetSurface>(FindObjectsSortMode.None),surface=>surface.LegacyRenderers),
+                    renderer=>renderer==null?"null":renderer.name+":enabled="+renderer.enabled));
+                return "saved="+saved+" dirtyAfter="+forced.isDirty+" legacyAfter="+legacy;
             }
             if(text=="save"){
                 // CosmicScale が開いていて未保存のときだけ保存します（描画方式の切替などで汚れた状態をビルド前に確定する検証用）。
@@ -250,6 +275,44 @@ namespace Omni.CosmicScale.Editor{
             Start(job);
         }
 
+        /// <summary>
+        /// Input System の入口（装置のイベントの列）へ、マウスの左ボタンのドラッグを 1 フレームずつ入れます（実入力の代わりの検証。
+        /// OS から送った合成入力が Input System に届かない環境のため）。dx・dy は画面の幅・高さに対する比、frames は動かすフレーム数、
+        /// hold は離す前に止めておくフレーム数。押す前と、離してから寄せ終わるまで待った後の再生位置を返します。
+        /// 試験用のマウスを足して current にし、終わったら外します。
+        /// </summary>
+        private static void BeginInputDrag(double dx,double dy,int frames,int hold){
+            CosmicScaleDirector director=PlayingDirector();
+            var job=new Job{Folder=LogFolder+"/Input"};
+            UnityEngine.InputSystem.Mouse device=null;
+            Vector2 start=new Vector2(Screen.width*0.6f,Screen.height*0.75f);
+            Vector2 delta=new Vector2((float)dx*Screen.width,(float)dy*Screen.height);
+            double before=0;
+            void Queue(Vector2 position,bool pressed){
+                var state=new UnityEngine.InputSystem.LowLevel.MouseState{position=position};
+                if(pressed){state=state.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left,true);}
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(device,state);
+            }
+            job.Steps.Enqueue(new Step{Setup=()=>{
+                device=UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Mouse>("CosmicScaleTestMouse");
+                device.MakeCurrent();before=director.U;Queue(start,false);
+            },Capture=()=>"",Frames=2});
+            job.Steps.Enqueue(new Step{Setup=()=>Queue(start,true),Capture=()=>"",Frames=1});
+            for(int i=1;i<=Math.Max(frames,1);i++){
+                int k=i;
+                job.Steps.Enqueue(new Step{Setup=()=>Queue(start+delta*k/Math.Max(frames,1),true),Capture=()=>"",Frames=1});
+            }
+            if(hold>0){job.Steps.Enqueue(new Step{Setup=()=>Queue(start+delta,true),Capture=()=>"",Frames=hold});}
+            job.Steps.Enqueue(new Step{Setup=()=>Queue(start+delta,false),Capture=()=>
+                FormattableString.Invariant($"released u={director.U:0.###} dragging={director.Drag.Dragging} coasting={director.Drag.Coasting} target={director.Drag.Target:0.###}"),Frames=1});
+            job.Steps.Enqueue(new Step{Setup=()=>{},Capture=()=>{
+                string result=FormattableString.Invariant($"inputdrag before={before:0.###} after={director.U:0.###} coasting={director.Drag.Coasting} anyInput={director.AnyInputSeen} playing={director.Playing}");
+                UnityEngine.InputSystem.InputSystem.RemoveDevice(device);
+                return result;
+            },Frames=240});
+            Start(job);
+        }
+
         private static void Start(Job job){Directory.CreateDirectory(job.Folder);s_Job=job;}
 
         private static void PollJob(){
@@ -321,6 +384,38 @@ namespace Omni.CosmicScale.Editor{
         }
 
         /// <summary>Main Camera を 1920x1080 の RenderTexture へ描画し PNG で保存します（UI Toolkit の HUD とラベルは含みません）。</summary>
+        /// <summary>
+        /// Edit Mode のまま、開いている CosmicScale の主カメラで撮ります（Logs/CosmicScale/Captures/&lt;label&gt;.png）。
+        /// 撮る前に Edit Mode の分割した地面（CosmicPlanetSurface）を数回更新して、主カメラの位置まで分割させます。
+        /// 修正前（旧来の球）と比べるときは、先に editsurface:0 で分割した地面を外し、Editor が描く対象を集め直してから撮ります。
+        /// </summary>
+        private static string EditGrab(string label){
+            if(EditorApplication.isPlaying){throw new InvalidOperationException("Edit Mode で使います（Play 中は grab）。");}
+            foreach(char c in label){if(!char.IsLetterOrDigit(c)&&c!='-'&&c!='_'&&c!='.'){throw new ArgumentException("名前は英数字・-・_・.のみです。");}}
+            CosmicScaleDirector director=UnityEngine.Object.FindFirstObjectByType<CosmicScaleDirector>();
+            Camera camera=director!=null?director.RenderCamera:null;
+            if(camera==null){throw new InvalidOperationException("CosmicScale の主カメラがありません。");}
+            // Edit Mode は Director が動かないので、Scene の生成器と同じく再生位置 0 の global を書いてから撮ります。
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            CosmicShot.Evaluate(CosmicLayout.Default,0,state);
+            CosmicScaleDirector.WriteGlobals(state,0,new Vector4[CosmicScaleDirector.MaxBodies]);
+            CosmicPlanetSurface[] surfaces=UnityEngine.Object.FindObjectsByType<CosmicPlanetSurface>(FindObjectsSortMode.None);
+            for(int i=0;i<64;i++){foreach(CosmicPlanetSurface surface in surfaces){if(surface.Lod!=null){surface.Lod.Tick();}}}
+            string leaves=string.Join(",",System.Linq.Enumerable.Select(surfaces,surface=>surface.Lod!=null?surface.Lod.Diagnostics.LeafCount.ToString(CultureInfo.InvariantCulture):"none"));
+            string legacy=string.Join(",",System.Linq.Enumerable.Select(System.Linq.Enumerable.SelectMany(surfaces,surface=>surface.LegacyRenderers),
+                renderer=>renderer==null?"null":renderer.name+":enabled="+renderer.enabled+":force="+renderer.forceRenderingOff+":visible="+renderer.isVisible));
+            return "editgrab="+RenderPng(camera,LogFolder+"/Captures",label)+" surfaceLeaves="+leaves+" legacy="+legacy;
+        }
+
+        /// <summary>Edit Mode の分割した地面を出し入れします（0 = 外して旧来の球、1 = 戻す。修正前と比べる撮影用。保存しない変更）。</summary>
+        private static string EditSurface(bool on){
+            if(EditorApplication.isPlaying){throw new InvalidOperationException("Edit Mode で使います。");}
+            int count=0;
+            foreach(CosmicPlanetSurface surface in UnityEngine.Object.FindObjectsByType<CosmicPlanetSurface>(FindObjectsInactive.Include,FindObjectsSortMode.None)){surface.enabled=on;count++;}
+            SceneView.RepaintAll();
+            return "editsurface="+on+" count="+count;
+        }
+
         internal static string RenderPng(Camera camera,string folder,string label){
             var target=new RenderTexture(CaptureWidth,CaptureHeight,24,RenderTextureFormat.ARGB32){name="CosmicScaleCapture"};
             RenderTexture previous=camera.targetTexture;

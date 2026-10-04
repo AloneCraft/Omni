@@ -11,6 +11,8 @@
         "Omni.Editor",
         "Omni.Converter",
         "OmniVerification.Runtime",
+        "Omni.PlanetSurface.Runtime",
+        "Unity.InputSystem",
         "UnityEditor.TestRunner",
         "UnityEngine.TestRunner",
         "Unity.RenderPipelines.Core.Runtime",

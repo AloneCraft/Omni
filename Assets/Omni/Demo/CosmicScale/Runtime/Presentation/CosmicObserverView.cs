@@ -19,6 +19,11 @@ namespace Omni.CosmicScale{
     ///   Rig は Update（実行順 100）で枠の rect を書くので、LateUpdate で毎フレーム上書きします（製品は変えない）。
     /// ・模型: C に主カメラの向きのワイヤーフレームのカメラの模型（長さは <see cref="ModelLength"/>、ふつうは <see cref="ModelLengthMeters"/> で一定）を、
     ///   俯瞰のカメラにだけ描きます（Graphics.RenderMesh の camera 指定）。俯瞰の中の見かけの大きさが、圧縮した世界での距離を表します。
+    /// ・視錐台: 主カメラが描画している間の nearClipPlane・farClipPlane と、縦の画角・縦横比から求めた視錐台（near から far までの
+    ///   四角錐台と、C から near の面への線）を、模型と同じ位置・向き・Unity の単位（圧縮後の描画空間の m、倍率なし）で薄い線で描きます。
+    ///   Radial は描画の間だけ near・far を写像後の範囲へ書き換え、描画の後に Scene の値（near 0.3 m、far 1,000 m）へ戻すので、
+    ///   主カメラの beginCameraRendering（Radial の書き換えの後）で読んだ値を使います（Scene の値で描くと、far より先の天体も描かれているのに
+    ///   1,000 m で切れているように見えた）。主カメラが実際に描いている範囲が、圧縮した世界のどこまでかを表します。
     /// ・数値: C から注視点までの Unity 距離（圧縮後の描画空間の m、<see cref="SubjectFloatDistance"/>）を HUD に渡します。
     /// ・定規: 俯瞰の中で C から注視点までを測る縦の定規の目盛り。間隔は距離から動的に選び（<see cref="RulerStep"/>）、各目盛りの位置は
     ///   C と注視点を結ぶ線分の上の点を俯瞰のカメラで投影した高さ（遠い側ほど詰まる、遠近の正しい定規）です。
@@ -63,8 +68,10 @@ namespace Omni.CosmicScale{
         [Tooltip("0 より大きければ、自動の代わりにこの高さ（圧縮した世界の m）に置きます。向きは LookAt が決めます。")]
         [SerializeField,Min(0f)]private float m_HeightOverride;
 
-        private Mesh m_Model;
-        private float m_ModelAspect;
+        private Mesh m_Model,m_Frustum;
+        private Vector4 m_FrustumShape;
+        // 主カメラが描画している間の near・far（x、y。z > 0 なら読めた）。
+        private Vector3 m_RenderClip;
         private Vector3 m_Target;
         private readonly Vector2[] m_RulerTicks=new Vector2[MaximumRulerTicks];
         private Camera[] m_Cameras=Array.Empty<Camera>();
@@ -126,11 +133,22 @@ namespace Omni.CosmicScale{
             return Mathf.Max(horizontal*Mathf.Tan(sum*Mathf.Deg2Rad)-toCamera.y,0f);
         }
 
+        private void OnEnable(){UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering+=this.OnBeginCameraRendering;}
+
         private void OnDisable(){
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering-=this.OnBeginCameraRendering;
             this.HasView=false;
             if(this.m_Director!=null&&this.m_Director.RenderCamera!=null){this.m_Director.RenderCamera.rect=FullRect;}
         }
-        private void OnDestroy(){if(this.m_Model!=null){Destroy(this.m_Model);}}
+
+        private void OnBeginCameraRendering(UnityEngine.Rendering.ScriptableRenderContext context,Camera camera){
+            if(this.m_Director!=null&&camera==this.m_Director.RenderCamera){this.m_RenderClip=new Vector3(camera.nearClipPlane,camera.farClipPlane,1);}
+        }
+
+        private void OnDestroy(){
+            if(this.m_Model!=null){Destroy(this.m_Model);}
+            if(this.m_Frustum!=null){Destroy(this.m_Frustum);}
+        }
 
         private void Update(){
             if(this.m_Rig==null||this.m_Director==null||!this.m_Director.Started||this.m_Director.State==null){return;}
@@ -188,13 +206,18 @@ namespace Omni.CosmicScale{
             if(this.m_Cameras.Length==0){this.m_Cameras=this.m_Rig.GetComponentsInChildren<Camera>(true);}
             Vector3 origin=this.m_Rig.transform.position;
             Quaternion rotation=this.m_Director.State.CameraRotation;
-            float aspect=main!=null?main.aspect:16f/9f;
-            if(this.m_Model==null||Mathf.Abs(this.m_ModelAspect-aspect)>0.01f){
-                if(this.m_Model!=null){Destroy(this.m_Model);}
-                this.m_Model=BuildModel(aspect);this.m_ModelAspect=aspect;
-            }
+            if(this.m_Model==null){this.m_Model=BuildModel();}
             float modelLength=ModelLength(this.SubjectFloatDistance);
             Matrix4x4 matrix=Matrix4x4.TRS(origin,rotation,Vector3.one*modelLength);
+            // 視錐台は主カメラの今の値で作ります（Radial は描く範囲に合わせて far を毎フレーム変えるため、変わったときだけ作り直す）。
+            Vector2 clip=this.m_RenderClip.z>0?new Vector2(this.m_RenderClip.x,this.m_RenderClip.y):main!=null?new Vector2(main.nearClipPlane,main.farClipPlane):Vector2.zero;
+            var shape=main!=null?new Vector4(clip.x,clip.y,main.fieldOfView,main.aspect):Vector4.zero;
+            bool frustum=shape.x>0&&shape.y>shape.x&&shape.z>0&&shape.w>0;
+            if(frustum&&(this.m_Frustum==null||shape!=this.m_FrustumShape)){
+                if(this.m_Frustum==null){this.m_Frustum=new Mesh{name="CosmicObserverCameraFrustum"};}
+                BuildFrustum(this.m_Frustum,shape.x,shape.y,shape.z,shape.w);this.m_FrustumShape=shape;
+            }
+            Matrix4x4 frustumMatrix=Matrix4x4.TRS(origin,rotation,Vector3.one);
             if(this.m_ModelMaterial!=null){this.m_ModelMaterial.SetColor(ColorId,this.m_ModelColor);}
             foreach(Camera camera in this.m_Cameras){
                 if(camera==null||!camera.isActiveAndEnabled){continue;}
@@ -202,6 +225,10 @@ namespace Omni.CosmicScale{
                 if(this.m_ModelMaterial!=null){
                     var parameters=new RenderParams(this.m_ModelMaterial){camera=camera,worldBounds=new Bounds(origin,Vector3.one*(modelLength*4f))};
                     Graphics.RenderMesh(parameters,this.m_Model,0,matrix);
+                    if(frustum){
+                        var frustumParameters=new RenderParams(this.m_ModelMaterial){camera=camera,worldBounds=new Bounds(origin,Vector3.one*(shape.y*4f))};
+                        Graphics.RenderMesh(frustumParameters,this.m_Frustum,0,frustumMatrix);
+                    }
                 }
                 if(this.HasView){continue;}
                 Vector3 screen=camera.WorldToScreenPoint(origin);
@@ -222,10 +249,10 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>
-        /// 映画のカメラの線画（長さ 1、+Z が前）。箱の本体、上の2つのリール、前のレンズの筒（四角錐台）、薄い色の視野の向き
-        /// （主カメラの縦 50°、横は主カメラの縦横比 aspect）。頂点色の a で線の濃さを分けます。
+        /// 映画のカメラの線画（長さ 1、+Z が前）。箱の本体、上の2つのリール、前のレンズの筒（四角錐台）。
+        /// 視野は別の視錐台（<see cref="BuildFrustum"/>）で、主カメラの実際の near・far で描きます。
         /// </summary>
-        public static Mesh BuildModel(float aspect=32f/9f){
+        public static Mesh BuildModel(){
             var points=new System.Collections.Generic.List<Vector3>();
             var colors=new System.Collections.Generic.List<Color>();
             void Line(Vector3 a,Vector3 b,float alpha){points.Add(a);points.Add(b);colors.Add(new Color(1,1,1,alpha));colors.Add(new Color(1,1,1,alpha));}
@@ -256,18 +283,38 @@ namespace Omni.CosmicScale{
             Square(0.12f,0.08f,1.2f,1f,back);
             Square(0.5f,0.16f,1.2f,1f,front);
             for(int c=0;c<4;c++){Line(back[c],front[c],1f);}
-            // 視野の向き。レンズの先から薄い線で伸ばします。
-            float tanHalf=Mathf.Tan((float)CosmicShot.VerticalFovDegrees*0.5f*Mathf.Deg2Rad);
-            const float reach=1.6f;
-            var far=new Vector3[4];
-            Square(0.5f+reach,tanHalf*reach,aspect,0.3f,far);
-            for(int c=0;c<4;c++){Line(front[c],far[c],0.3f);}
             var mesh=new Mesh{name="CosmicObserverCameraModel"};
             mesh.SetVertices(points);mesh.SetColors(colors);
             var indices=new int[points.Count];for(int i=0;i<indices.Length;i++){indices[i]=i;}
             mesh.SetIndices(indices,MeshTopology.Lines,0);
             mesh.RecalculateBounds();
             return mesh;
+        }
+
+        /// <summary>
+        /// 主カメラの視錐台の線画（カメラの位置が原点、+Z が前、単位は Unity の m）を <paramref name="mesh"/> へ書きます。
+        /// near の面と far の面の四角形、その4つの角を結ぶ辺、原点から near の面の角への線。縦の画角 <paramref name="verticalFovDegrees"/>、
+        /// 横は縦横比 <paramref name="aspect"/>（Camera.fieldOfView・Camera.aspect と同じ定義）。頂点色の a は薄い線の濃さです。
+        /// </summary>
+        public static void BuildFrustum(Mesh mesh,float near,float far,float verticalFovDegrees,float aspect){
+            float tanHalf=Mathf.Tan(verticalFovDegrees*0.5f*Mathf.Deg2Rad);
+            Vector3 Corner(float z,int c)=>new Vector3((c==1||c==2?1f:-1f)*tanHalf*aspect*z,(c>=2?1f:-1f)*tanHalf*z,z);
+            var points=new System.Collections.Generic.List<Vector3>(32);
+            var colors=new System.Collections.Generic.List<Color>(32);
+            void Line(Vector3 a,Vector3 b,float alpha){points.Add(a);points.Add(b);colors.Add(new Color(1,1,1,alpha));colors.Add(new Color(1,1,1,alpha));}
+            for(int c=0;c<4;c++){
+                int d=(c+1)%4;
+                Line(Corner(near,c),Corner(near,d),0.45f);
+                Line(Corner(far,c),Corner(far,d),0.45f);
+                Line(Corner(near,c),Corner(far,c),0.3f);
+                Line(Vector3.zero,Corner(near,c),0.3f);
+            }
+            mesh.Clear();
+            mesh.indexFormat=UnityEngine.Rendering.IndexFormat.UInt16;
+            mesh.SetVertices(points);mesh.SetColors(colors);
+            var indices=new int[points.Count];for(int i=0;i<indices.Length;i++){indices[i]=i;}
+            mesh.SetIndices(indices,MeshTopology.Lines,0);
+            mesh.RecalculateBounds();
         }
     }
 }
