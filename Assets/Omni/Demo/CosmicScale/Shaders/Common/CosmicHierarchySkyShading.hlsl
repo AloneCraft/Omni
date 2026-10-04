@@ -38,17 +38,31 @@ float4 _CosmicHierarchyStarMapInfo;
 #define COSMIC_MW_DUST_LENGTH 3.5
 #define COSMIC_MW_PATH_START 0.001
 #define COSMIC_MW_PATH_END 40.0
-#define COSMIC_MW_PATH_STEPS 48
+#define COSMIC_MW_PATH_STEPS 32
+#define COSMIC_MW_ARM_CONTRAST 0.35
+#define COSMIC_MW_ARM_FADE_START 1.5
+#define COSMIC_MW_ARM_FADE_END 4.0
+// 歩数の上限と、円盤の層の歩幅の規則（CosmicMilkyWayLight.NextEdge と同じ。薄い円盤を幾何級数の粗い歩幅で標本化すると同心円の縞になった）。
+#define COSMIC_MW_MAX_STEPS 80
+#define COSMIC_MW_LAYER_HALF 1.2
+#define COSMIC_MW_DUST_HALF 0.35
+#define COSMIC_MW_DUST_RISE 0.08
+#define COSMIC_MW_DISK_RISE 0.25
+#define COSMIC_MW_LAYER_MAX_STEP 1.0
+#define COSMIC_MW_MIN_STEP 0.002
+#define COSMIC_MW_EDGE_MIN_STEP 0.01
 // 100 / L(M_V = 0)（L⊙、太陽の M_V = 4.83）× 10^(0.4 × 6.5)（露出）× 表示の倍率 3.5。CosmicMilkyWayLight.PixelIntensity と同じ。
 #define COSMIC_MW_TO_PIXEL (100.0 / 85.5067 * 398.107 * 3.5)
 
 float CosmicMwSmooth(float a, float b, float x){float t = saturate((x - a) / (b - a));return t * t * (3.0 - 2.0 * t);}
 
+// 腕の濃淡（CosmicMilkyWayLight.Arm と同じ。点群の濃淡を ARM_CONTRAST の割合まで弱め、中心の近くでは消す）。
 float CosmicMwArm(float radius, float theta)
 {
     float phase = COSMIC_MW_ARMS * (theta - log(max(radius, 0.5) / COSMIC_MW_R0) / tan(COSMIC_MW_PITCH));
     float a = 0.5 + 0.5 * cos(phase);
-    return 0.35 + 0.65 * a * a * a;
+    float shape = (0.35 + 0.65 * a * a * a) / 0.553125;
+    return 1.0 + COSMIC_MW_ARM_CONTRAST * CosmicMwSmooth(COSMIC_MW_ARM_FADE_START, COSMIC_MW_ARM_FADE_END, radius) * (shape - 1.0);
 }
 
 // 光度の密度（L⊙/pc³）: x = 円盤、y = バルジ（色を分けるため別に返す）。
@@ -72,7 +86,8 @@ float CosmicMwExtinction(float3 p, float footprint)
     float radius = length(p.xz);
     float smooth = COSMIC_MW_SOLAR_EXTINCTION * exp(-(radius - COSMIC_MW_R0) / COSMIC_MW_DUST_LENGTH) * exp(-abs(p.y) / COSMIC_MW_DUST_HEIGHT)
         * (1.0 - CosmicMwSmooth(COSMIC_MW_EDGE_START, COSMIC_MW_EDGE_END, radius));
-    if (smooth < 1e-4) return 0.0;
+    // 減光がほぼ無い高さ（|y| > 約 0.46 kpc）では塊のノイズを引かない（平均の値のまま。塵の層の外の歩が大半で、ノイズが最も重い）。
+    if (smooth < 0.01) return smooth;
     float clump = 0.2 + 1.6 * saturate(0.5 + 0.9 * CosmicFbm(p * 6.0, 4, footprint * 6.0, 2.0, 0.55));
     return smooth * clump;
 }
@@ -82,16 +97,31 @@ float3 CosmicMilkyWayLight(float3 origin, float3 directionWorld, float pixelAngl
 {
     float3 d = float3(dot(directionWorld, _CosmicHierarchyMilkyWayX.xyz), dot(directionWorld, _CosmicHierarchyMilkyWayY.xyz), dot(directionWorld, _CosmicHierarchyMilkyWayZ.xyz));
     float ratio = pow(COSMIC_MW_PATH_END / COSMIC_MW_PATH_START, 1.0 / COSMIC_MW_PATH_STEPS);
-    float previous = 0.0, l = COSMIC_MW_PATH_START, optical = 0.0;
+    float ady = max(abs(d.y), 1e-3);
+    float previous = 0.0, optical = 0.0;
     float2 sum = 0.0;
-    [loop] for (int i = 0; i < COSMIC_MW_PATH_STEPS; i++)
+    [loop] for (int i = 0; i < COSMIC_MW_MAX_STEPS; i++)
     {
-        float next = l * ratio, mid = 0.5 * (previous + next), dl = next - previous;
+        if (previous >= COSMIC_MW_PATH_END) break;
+        // 歩幅: 幾何級数を基本に、円盤の層（|y| ≤ 1.2 kpc）では 1 歩で動く高さを制限し、層へ向かうときは層の縁にちょうど着く。
+        float stepLength = previous > 0.0 ? max(previous * (ratio - 1.0), COSMIC_MW_PATH_START * ratio) : COSMIC_MW_PATH_START * ratio;
+        float y = origin.y + d.y * previous, ay = abs(y);
+        if (ay <= COSMIC_MW_LAYER_HALF)
+        {
+            float rise = ay <= COSMIC_MW_DUST_HALF ? COSMIC_MW_DUST_RISE : COSMIC_MW_DISK_RISE;
+            stepLength = min(stepLength, min(max(rise / ady, COSMIC_MW_MIN_STEP), COSMIC_MW_LAYER_MAX_STEP));
+        }
+        else if (y * d.y < 0.0)
+        {
+            stepLength = min(stepLength, max((ay - COSMIC_MW_LAYER_HALF) / ady, COSMIC_MW_EDGE_MIN_STEP));
+        }
+        float next = previous + stepLength, mid = 0.5 * (previous + next), dl = next - previous;
         float3 p = origin + d * mid;
-        float extinction = CosmicMwExtinction(p, pixelAngle * mid) * dl;
+        // 塵の塊のノイズは、歩幅より細かい模様の段を footprint で消す（歩幅方向の標本化不足を避ける）。
+        float extinction = CosmicMwExtinction(p, max(pixelAngle * mid, dl)) * dl;
         sum += CosmicMwLuminosity(p) * exp(-0.921 * (optical + 0.5 * extinction)) * dl * 1000.0;
         optical += extinction;
-        previous = next; l = next;
+        previous = next;
     }
     // 円盤（若い星を含む、白っぽい）とバルジ（古い星、橙）の色。
     float3 color = sum.x * float3(1.0, 0.94, 0.86) + sum.y * float3(1.0, 0.80, 0.58);

@@ -376,6 +376,57 @@ namespace Omni.CosmicScale.Tests{
             Assert.That(map.Max(s=>s.Flux),Is.EqualTo((float)Math.Pow(10,-0.4*(3.0-CosmicMilkyWayLight.Reference))).Within(1e-3));
         }
 
+        /// <summary>細かい一様な刻みの参照（塊のない平均の減光）。</summary>
+        private static double FineMilkyWayLight(CosmicVector origin,CosmicVector direction){
+            const int count=16000;
+            double dl=CosmicMilkyWayLight.PathEnd/count,sum=0,optical=0;
+            for(int i=0;i<count;i++){
+                CosmicVector p=origin+direction*((i+0.5)*dl);
+                double extinction=CosmicMilkyWayLight.Extinction(p.X,p.Y,p.Z)*dl;
+                sum+=CosmicMilkyWayLight.Luminosity(p.X,p.Y,p.Z)*Math.Exp(-0.921*(optical+0.5*extinction))*dl*1000;
+                optical+=extinction;
+            }
+            return sum;
+        }
+
+        [Test]
+        public void MilkyWayLightIsResolvedAcrossTheThinDiskFromAnyHeight(){
+            // 厚さ 0.3 kpc の円盤と 0.1 kpc の塵の層を幾何級数の粗い歩幅（数 kpc）で標本化すると、各歩の殻と円盤の交線が同心円の縞（モアレ）になった
+            // （2026-10-05 の撮影。細かい刻みに対して 0.0〜3.2 倍）。円盤の層では歩幅を細かくして、どの高さから見ても細かい刻みの値に近い。
+            double r0=CosmicHierarchyCatalog.GalacticCenterDistance/CosmicHierarchyCatalog.Kiloparsec;
+            var random=new System.Random(12);
+            foreach(CosmicVector origin in new[]{new CosmicVector(r0,1.84,0),new CosmicVector(r0,11,0),new CosmicVector(20,11,0),new CosmicVector(r0,15,0)}){
+                int resolved=0;
+                for(int k=0;k<60;k++){
+                    // 円盤の中の点へ向かう視線（円盤を横切る）。
+                    var target=new CosmicVector((random.NextDouble()*2-1)*15,(random.NextDouble()+random.NextDouble()-1)*0.4,(random.NextDouble()*2-1)*15);
+                    CosmicVector direction=(target-origin).Normalized;
+                    double actual=CosmicMilkyWayLight.SurfaceBrightness(origin,direction,out int steps);
+                    Assert.That(steps,Is.LessThanOrEqualTo(CosmicMilkyWayLight.MaxSteps));
+                    double fine=FineMilkyWayLight(origin,direction);
+                    if(fine<1.0){continue;}
+                    resolved++;
+                    Assert.That(actual/fine,Is.EqualTo(1.0).Within(0.2),origin+" -> "+target);
+                }
+                Assert.That(resolved,Is.GreaterThan(30),origin.ToString());
+            }
+            // 真上 1.84 kpc から中心方向を見下ろす角度の掃引は、単調に変わる（明るさが振動しない）。
+            var camera=new CosmicVector(r0,1.84,0);
+            for(int degrees=5;degrees<=40;degrees++){
+                double a=degrees*Math.PI/180;
+                var direction=new CosmicVector(-Math.Cos(a),-Math.Sin(a),0);
+                Assert.That(CosmicMilkyWayLight.SurfaceBrightness(camera,direction)/FineMilkyWayLight(camera,direction),Is.EqualTo(1.0).Within(0.12),degrees+" deg");
+            }
+            // 銀河面の中の視線でも歩数の上限を超えない。
+            foreach(CosmicVector origin in new[]{new CosmicVector(0,0,0),new CosmicVector(r0,0.02,0),new CosmicVector(25,0,0)}){
+                for(int k=0;k<100;k++){
+                    CosmicVector direction=new CosmicVector(random.NextDouble()*2-1,(random.NextDouble()*2-1)*0.05,random.NextDouble()*2-1).Normalized;
+                    CosmicMilkyWayLight.SurfaceBrightness(origin,direction,out int steps);
+                    Assert.That(steps,Is.LessThanOrEqualTo(CosmicMilkyWayLight.MaxSteps));
+                }
+            }
+        }
+
         [Test]
         public void EveryKeyHasCaptionsInBothLanguagesAndEnglishIsAscii(){
             foreach(CosmicHierarchyKey key in CosmicHierarchyShot.Keys){

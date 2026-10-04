@@ -17,9 +17,19 @@ namespace Omni.CosmicScale{
         public const double SolarDensity=0.05,BulgeLuminosity=1e10;
         /// <summary>塵: 太陽の近くの銀河面での減光（V 等級/kpc）、厚さとスケール長（kpc）。</summary>
         public const double SolarExtinction=1.0,DustHeight=0.1,DustLength=3.5;
-        /// <summary>視線の積分: 最初と最後の距離（kpc）と歩数（幾何級数の刻み）。</summary>
+        /// <summary>視線の積分: 最初と最後の距離（kpc）。歩幅の基本は幾何級数（<see cref="PathSteps"/> 歩で最初から最後へ、近くは細かく遠くは粗く）です。</summary>
         public const double PathStart=0.001,PathEnd=40;
-        public const int PathSteps=48;
+        public const int PathSteps=32;
+        /// <summary>歩数の上限（シェーダーのループの上限と同じ。シミュレーションの最大は 60）。</summary>
+        public const int MaxSteps=80;
+        /// <summary>
+        /// 円盤の層の歩幅。厚さ 0.3 kpc の円盤と 0.1 kpc の塵の層を幾何級数の粗い歩幅（数 kpc）で標本化すると、各歩の殻と円盤の交線が
+        /// 同心円の縞（モアレ）になった（2026-10-05 の撮影。細かい刻みに対して 0.0〜3.2 倍）。そこで視線の高さ |y|（kpc）が
+        /// <see cref="LayerHalfHeight"/> 以下の間は、1 歩で動く高さを <see cref="DustStepHeight"/>（|y| ≤ <see cref="DustHalfHeight"/>）または
+        /// <see cref="DiskStepHeight"/> にし、歩幅 = 高さの刻み ÷ |方向の y|（<see cref="MinStep"/>〜<see cref="LayerMaxStep"/>）にします。
+        /// 層の外から近づくときは層の縁にちょうど着く歩幅（<see cref="LayerEdgeMinStep"/> 以上）にして、層を飛び越えません。
+        /// </summary>
+        public const double LayerHalfHeight=1.2,DustHalfHeight=0.35,DustStepHeight=0.08,DiskStepHeight=0.25,LayerMaxStep=1.0,MinStep=0.002,LayerEdgeMinStep=0.01;
         /// <summary>M_V = 0 の星の光度（L⊙、太陽の M_V = 4.83）。</summary>
         public static readonly double ZeroMagnitudeLuminosity=Math.Pow(10,0.4*4.83);
         /// <summary>
@@ -31,11 +41,19 @@ namespace Omni.CosmicScale{
 
         static double R0=>CosmicHierarchyCatalog.GalacticCenterDistance/CosmicHierarchyCatalog.Kiloparsec;
 
-        /// <summary>腕の濃淡（点群の採用の確率と同じ式）。平均 1 になるよう割ります。</summary>
+        /// <summary>
+        /// 淡い光の腕の濃淡の強さ（点群の採用の確率の濃淡に対する割合）と、腕が現れる半径の範囲（kpc、棒の内側には腕がない）。
+        /// 分解できない淡い光は主に古い星の光で、腕との明暗の差は小さい（若い星は点群が腕に沿って描く）。点群と同じ濃淡（最大 2.9 倍）のままだと、
+        /// 上から見た対数螺旋の腕が等間隔の同心円の波（モアレ）に見えた（2026-10-05 のユーザー報告）。
+        /// </summary>
+        public const double ArmContrast=0.35,ArmFadeStart=1.5,ArmFadeEnd=4.0;
+
+        /// <summary>腕の濃淡。点群の採用の確率と同じ形（0.35 + 0.65 a³、平均 0.553）を、<see cref="ArmContrast"/> の割合まで弱め、中心の近くでは消します。</summary>
         public static double Arm(double radius,double theta){
             double phase=ArmCount*(theta-Math.Log(Math.Max(radius,0.5)/R0)/Math.Tan(PitchDegrees*Math.PI/180));
             double a=0.5+0.5*Math.Cos(phase);
-            return 0.35+0.65*a*a*a;
+            double shape=(0.35+0.65*a*a*a)/0.553125;
+            return 1+ArmContrast*Smooth(ArmFadeStart,ArmFadeEnd,radius)*(shape-1);
         }
 
         /// <summary>光度の密度（L⊙/pc³）。位置は天の川の座標系（kpc）。太陽の位置（R0, 0, 0）で <see cref="SolarDensity"/>。</summary>
@@ -58,21 +76,39 @@ namespace Omni.CosmicScale{
 
         /// <summary>
         /// 面輝度（L⊙/pc²、∫ j e^−τ dl を 4π で割らない量）。<paramref name="origin"/> から <paramref name="direction"/>（単位ベクトル）へ、
-        /// 幾何級数の刻みで積分します（近くは細かく、遠くは粗く）。
+        /// 歩幅は <see cref="NextEdge"/>（幾何級数を基本に、円盤の層では細かく）で、歩数は <paramref name="steps"/> に返します。
         /// </summary>
-        public static double SurfaceBrightness(CosmicVector origin,CosmicVector direction){
+        public static double SurfaceBrightness(CosmicVector origin,CosmicVector direction,out int steps){
             double sum=0,optical=0,previous=0;
-            double ratio=Math.Pow(PathEnd/PathStart,1.0/PathSteps);
-            double l=PathStart;
-            for(int i=0;i<PathSteps;i++){
-                double next=l*ratio,mid=0.5*(previous+next),dl=next-previous;
+            steps=0;
+            while(previous<PathEnd&&steps<MaxSteps){
+                double next=NextEdge(previous,origin.Y,direction.Y),mid=0.5*(previous+next),dl=next-previous;
                 CosmicVector p=origin+direction*mid;
                 double extinction=Extinction(p.X,p.Y,p.Z)*dl;
                 sum+=Luminosity(p.X,p.Y,p.Z)*Math.Exp(-0.921*(optical+0.5*extinction))*dl*1000;
                 optical+=extinction;
-                previous=next;l=next;
+                previous=next;steps++;
             }
             return sum;
+        }
+
+        public static double SurfaceBrightness(CosmicVector origin,CosmicVector direction)=>SurfaceBrightness(origin,direction,out _);
+
+        /// <summary>
+        /// 次の歩の終わりの距離（kpc）。<paramref name="previous"/> は今の距離、<paramref name="originY"/> と <paramref name="directionY"/> は
+        /// 円盤の法線方向の位置と視線の成分。シェーダー（CosmicHierarchySkyShading.hlsl）と同じ規則です。
+        /// </summary>
+        public static double NextEdge(double previous,double originY,double directionY){
+            double ratio=Math.Pow(PathEnd/PathStart,1.0/PathSteps);
+            double step=previous>0?Math.Max(previous*(ratio-1),PathStart*ratio):PathStart*ratio;
+            double y=originY+directionY*previous,ay=Math.Abs(y),ady=Math.Max(Math.Abs(directionY),1e-3);
+            if(ay<=LayerHalfHeight){
+                double rise=ay<=DustHalfHeight?DustStepHeight:DiskStepHeight;
+                step=Math.Min(step,Math.Min(Math.Max(rise/ady,MinStep),LayerMaxStep));
+            }else if(y*directionY<0){
+                step=Math.Min(step,Math.Max((ay-LayerHalfHeight)/ady,LayerEdgeMinStep));
+            }
+            return previous+step;
         }
 
         /// <summary>1 画素の明るさ（点群と同じ尺度）。<paramref name="pixelSolidAngle"/> は 1 画素の立体角（sr）。</summary>
