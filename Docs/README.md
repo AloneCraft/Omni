@@ -13,7 +13,7 @@ Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限
 | テスト、受入、証拠の扱い | [Verification.md](Verification.md) |
 | 描画統合回帰のScene・Case・ECS/VFX境界 | [RenderingRegression.md](RenderingRegression.md) |
 | Forward Shaderテストと統合描画テストの責務 | [Plans/ForwardShaderTestOwnership.md](Plans/ForwardShaderTestOwnership.md) |
-| 同梱カタログの廃止と変換保証（計画・未実装） | [Plans/ShaderConversionGuarantee.md](Plans/ShaderConversionGuarantee.md) |
+| 同梱カタログの廃止と変換保証（計画・未実装） | [Plans/ShaderConversionGuarantee.md](Plans/ShaderConversionGuarantee.md)、実装計画 [Plans/ShaderConversionGuaranteeImplementation.md](Plans/ShaderConversionGuaranteeImplementation.md) |
 | 現在の未解決事項 | [CurrentWork.md](CurrentWork.md) |
 | Logical Near と精度 | [LogicalNearClip仕様.md](LogicalNearClip仕様.md) |
 | Scene View の操作 | [SceneViewNavigation.md](SceneViewNavigation.md) |
