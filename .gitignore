@@ -121,14 +121,9 @@ InitTestScene*.unity*
 # Radial conversion output (Radial materials and shaders, Scene BRG sidecars, bake data,
 # material restoration mappings) and the GUID manifest that records it. The rendering
 # switch regenerates them locally; saved Scenes and assets reference only the source assets.
-# The Renderer2D resource ledger stays versioned: it records the original URP settings that
-# the Standard URP manufacturer replaced, and Player build validation requires it.
-/[Aa]ssets/Radial/*
-!/[Aa]ssets/Radial/Mappings.meta
-!/[Aa]ssets/Radial/Mappings/
-/[Aa]ssets/Radial/Mappings/*
-!/[Aa]ssets/Radial/Mappings/Renderer2DResourceLedger.asset
-!/[Aa]ssets/Radial/Mappings/Renderer2DResourceLedger.asset.meta
+# Developers delete the whole folder to test regeneration, so nothing in it is versioned.
+/[Aa]ssets/Radial/
+/[Aa]ssets/Radial.meta
 /ProjectSettings/Omni/Generated.manifest.json
 # Omni Managerで選んだ描画方式（対数モード）。開発リポジトリのSceneは標準状態で保存するため追跡しない。
 /ProjectSettings/Omni/RenderingMode.json

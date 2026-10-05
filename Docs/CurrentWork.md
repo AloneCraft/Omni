@@ -514,6 +514,13 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - Garden（21件）とOasis（30件）の切れた参照: MeshCollider／MeshFilter／Particleのメッシュ、PlayableDirectorのSceneバインディング。今回の書き換えの対象外。
 - ほかに`OmniL10nTests`（ja.poに無い原文）、`OmniPresentationOrbitTests`、`OmniSmallScaleNavigationTests`、`RadialDepthTargetTests`、`UpstreamContractTests`、`OmniEditorSpatialBoundaryTests`、`SceneViewViewportVetoTests`。`LogDepthSceneViewTests`の外部入力系は実際のOS入力を送るため、利用者の了解を得て実行する。
 
+### RADIAL-GEN-003: Assets/Scenes の Material が Radial のままコミットされている
+
+- 状態: 未対応（2026-10-03）。ユーザー判断で、CosmicScale の作業が終わってから共有 Editor でまとめて行う。
+- Fact: HEAD（22e8343c）の `Assets/Scenes` の Material 190件が、Radial 版の Shader（`Assets/Omni/Radial/...`）か、無視対象の生成 Graph（`Assets/Radial/User/<相対パス>`）を参照している。新規 clone では生成 Graph への参照が解決できない。保存は元資産だけという方針（RADIAL-GEN-001）に反する。
+- 次: Scenes の190件だけを `RadialRenderingSwitch.TrySwitchProjectMaterials(Standard, 対象)` で標準化する → Assets/Radial を退避・削除し、再生成とテストを確認する → コミットされる Material の Radial 参照を止める検査を追加する。`Assets/Omni` と `Assets/Development` で意図して Omni Shader を使う Material（`_Omni`、`Generated`、DotsRadial）は対象外にする。EarthToMoon の Material を Radial のまま保存するのが意図どおりかは要確認。
+- 注意: 差分の向きは、HEAD 側の `m_Shader` GUID を .meta で解決してから判断する（`de63d0f5…` は Radial Lit、`933532a4…` は URP 標準 Lit）。
+
 ### DECAL-SKEW-001: Decal Octave Demoで橙／青の市松が一瞬斜めになる（追求しない）
 
 - 状態: 2026-09-29にユーザー判断で、これ以上追求しない。原因は未確定。
