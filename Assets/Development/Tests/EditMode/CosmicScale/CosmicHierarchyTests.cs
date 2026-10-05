@@ -525,12 +525,15 @@ namespace Omni.CosmicScale.Tests{
             for(int e=-6;e<=18;e++){
                 double w=CosmicRelativity.SpeedOfLight*Math.Pow(10,e);
                 double beta=CosmicRelativity.DisplayBeta(w);
-                Assert.That(beta,Is.GreaterThan(previous),e.ToString());
-                Assert.That(beta,Is.LessThan(CosmicRelativity.DisplayBetaMax));
+                if(e<8){Assert.That(beta,Is.GreaterThan(previous),e.ToString());}else{Assert.That(beta,Is.GreaterThanOrEqualTo(previous),e.ToString());}
+                Assert.That(beta,Is.LessThanOrEqualTo(CosmicRelativity.DisplayBetaMax+1e-12));
                 Assert.That(beta,Is.LessThanOrEqualTo(CosmicRelativity.PhysicalBeta(w)+1e-12),e.ToString());
                 previous=beta;
             }
             Assert.That(CosmicRelativity.DisplayBeta(0),Is.EqualTo(0));
+            // 太陽系の場面（月〜地球、光速の約 37 倍）は弱く、天の川より外（光速の 1 億倍以上）は上限（2026-10-05 のユーザー判断）。
+            Assert.That(CosmicRelativity.DisplayBeta(37*CosmicRelativity.SpeedOfLight),Is.InRange(0.1,0.2));
+            Assert.That(CosmicRelativity.DisplayBeta(1e9*CosmicRelativity.SpeedOfLight),Is.EqualTo(CosmicRelativity.DisplayBetaMax).Within(1e-9));
             // 1 億光年を 14 秒: 外では 1 億年以上、物理の γ は 10^14 を超える。
             double distance=1e8*CosmicHierarchyCatalog.LightYear;
             double outside=CosmicRelativity.OutsideSeconds(14,distance);
@@ -685,6 +688,33 @@ namespace Omni.CosmicScale.Tests{
                 Assert.That(l1,Is.EqualTo(l0).Within(1e-6).Percent);
                 Assert.That(CosmicMilkyWayLight.Luminosity(12*Math.Cos(0.4),0.1,12*Math.Sin(0.4)),Is.Not.EqualTo(l0).Within(1e-3).Percent,"腕の角度で明るさが変わる");
             }finally{CosmicMilkyWayLight.ArmAngle=before;CosmicMilkyWayLight.BarAngle=beforeBar;}
+        }
+
+        /// <summary>シークバー: u と突入の固有時がバーの割合と往復し、単調で、突入の区間は最後に続く。名前の文言は日英が揃い、英語は ASCII。</summary>
+        [Test]
+        public void SeekBarMapsScenesAndThePlungeBothWays(){
+            double duration=CosmicPlungeTrajectory.Default.Duration;
+            double previous=-1;
+            for(double u=0;u<=CosmicHierarchyShot.MaxU;u+=0.25){
+                double f=CosmicHierarchySeekBar.FromU(u);
+                Assert.That(f,Is.GreaterThan(previous));previous=f;
+                Assert.That(CosmicHierarchySeekBar.ToPosition(f,duration,out bool plunge),Is.EqualTo(u).Within(1e-9));
+                Assert.That(plunge,Is.False);
+            }
+            for(double tau=duration*0.05;tau<=duration;tau+=duration*0.1){
+                double f=CosmicHierarchySeekBar.FromPlunge(tau,duration);
+                Assert.That(f,Is.GreaterThan(previous));previous=f;
+                Assert.That(CosmicHierarchySeekBar.ToPosition(f,duration,out bool plunge),Is.EqualTo(tau).Within(1e-6));
+                Assert.That(plunge,Is.True);
+            }
+            Assert.That(CosmicHierarchySeekBar.FromPlunge(duration,duration),Is.EqualTo(1).Within(1e-12));
+            Assert.That(CosmicHierarchySeekBar.FromU(0),Is.EqualTo(0));
+            foreach((int key,string id) in CosmicHierarchySeekBar.Majors){
+                Assert.That(key,Is.InRange(0,CosmicHierarchyShot.Keys.Length-1));
+                Assert.That(CosmicHierarchyStrings.Japanese(id),Is.Not.Empty);
+                Assert.That(CosmicHierarchyStrings.English(id).All(c=>c<128),Is.True,id);
+            }
+            Assert.That(CosmicHierarchyStrings.Japanese(CosmicHierarchySeekBar.PlungeLabel),Is.Not.Empty);
         }
     }
 }

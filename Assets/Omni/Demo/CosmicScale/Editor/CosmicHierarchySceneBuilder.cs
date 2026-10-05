@@ -44,6 +44,8 @@ namespace Omni.CosmicScale.Editor{
         public const string StarDataPath=Folder+"/Data/HierarchyStars.bytes",GalaxyDataPath=Folder+"/Data/HierarchyGalaxies.bytes";
         /// <summary>手続き生成の点の数とシード（推定の点群）。</summary>
         public const int MilkyWayPointCount=40000,WebPointCount=30000,MilkyWaySeed=7,WebSeed=11;
+        /// <summary>網目の淡い光の、銀河 1 つあたりの半径（pc）。重なって網目のなめらかな光になる大きさ（3 Mpc、壁とフィラメントの太さ程度）。</summary>
+        public const float GalaxyGlowParsecs=3.0e6f;
         /// <summary>グレアを付ける恒星（基準の等級より何等明るいか）と芯の倍率、銀河の形の拡大率（推定の直径の何倍で描くか）。</summary>
         public const float GlareMagnitudes=4,GlareGain=2.5f,GalaxyShapeScale=4;
         /// <summary>銀河団の光（団内の光と高温ガスの表現）の色と明るさ、β モデルの芯の半径（団の半径の割合）。</summary>
@@ -163,6 +165,13 @@ namespace Omni.CosmicScale.Editor{
                         // 歩ごとにノイズを引いて最後まで歩くので、画面を大きく占めると重い（観測可能な宇宙を外から見る場面が Player で 32.7 ms、2026-10-03）。
                         Vector4 bodyCode=volumeMaterial.GetVector("_CosmicBody");bodyCode.w=BakedVolumeCode(node.Id);volumeMaterial.SetVector("_CosmicBody",bodyCode);
                         EditorUtility.SetDirty(volumeMaterial);
+                        if(node.Visual==CosmicNodeVisual.Structure){
+                            // 超銀河団・複合体は手続き生成の網目の体積を描きません（実際の銀河の分布と無関係で、点が浮いて見えた。2026-10-05 のユーザー指摘）。
+                            // 網目の淡い光は銀河の点群の2枚目（GalaxyCloudGlow）が実際の銀河から描きます。
+                            var oldRenderer=body.GetComponent<MeshRenderer>();if(oldRenderer!=null){UnityEngine.Object.DestroyImmediate(oldRenderer);}
+                            var oldFilter=body.GetComponent<MeshFilter>();if(oldFilter!=null){UnityEngine.Object.DestroyImmediate(oldFilter);}
+                            break;
+                        }
                         Renderer(body.gameObject,sphere,volumeMaterial);
                         volumes++;
                         break;
@@ -292,6 +301,14 @@ namespace Omni.CosmicScale.Editor{
                 EditorUtility.SetDirty(material);
                 Renderer(pose.gameObject,mesh,material);
                 total+=points[c].Count;
+                if(c==2){
+                    // 網目の淡い光: 同じ銀河の点を、半径 GalaxyGlowParsecs のガウスの光として重ねて描きます（CosmicPointCloudShading.hlsl の _CosmicP3.w）。
+                    L.Transform glow=Logical(parent.transform,id+"Glow",L.Vector3.Zero,model.CloudRotation(c).ToLogical(),CosmicHierarchyModel.CloudRadii[c]);
+                    Material glowMaterial=ShaderMaterial(MaterialFolder+"/"+id+"Glow.mat",id+"Glow",CloudShaderPath);
+                    Apply(glowMaterial,CosmicHierarchyModel.CloudStateIndex(c),0,0,p0[c],p1[c],new Vector4(1,0,0,1),new Vector4(0,0,0,GalaxyGlowParsecs));
+                    EditorUtility.SetDirty(glowMaterial);
+                    Renderer(glow.gameObject,mesh,glowMaterial);
+                }
             }
             return total;
         }

@@ -13,14 +13,15 @@ namespace Omni.CosmicScale{
     /// <see cref="CosmicHierarchyShot.Evaluate"/> の結果をカメラ・動くノード（太陽・地球・月）・軌道線の Logical Transform と shader の global へ書きます。
     /// 露出（Post Process の postExposure）と BGM もここで扱います（CosmicScale の部品は CosmicScaleDirector 専用のため）。
     /// 起動引数・URL クエリ: cosmic-u=&lt;再生位置&gt;、cosmic-autoplay=0、cosmic-epoch=&lt;ISO 8601 の UTC、または J2000 からの秒&gt;、cosmic-lang=ja|en、cosmic-music=0、
-    /// cosmic-lap=&lt;周回&gt;（偶数なら光速に近い旅の見え方から始める）。
-    /// 周回: 突入の後に最初へ戻るたびに周回が 1 増え、偶数周は「光速に近い旅」です（光行差・ドップラー効果・ビーミングと、外の時間を物理で進める。
-    /// 2026-10-05 のユーザー判断、<see cref="CosmicRelativity"/>）。Home キーは 1 周目へ戻します。
+    /// cosmic-relativity=0（光速に近い旅の見え方を切って始める）。
+    /// 光速に近い旅（既定で有効、R キーで切り替え）: 光行差・ドップラー効果・ビーミングを描き、外の時間は旅行者の時計（場面ごとの早送り）と移動距離 ÷ 光速から
+    /// √(τ² + (Δx/c)²) で進めます（<see cref="CosmicRelativity"/>）。以前は偶数周だけでしたが、「後半（2 周目）をベースに前半（1 周目）の良い演出
+    /// （時間の早送りで公転が動く）を入れる」（2026-10-05 のユーザー指示）で一本化しました。
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public sealed class CosmicHierarchyDirector:MonoBehaviour{
         public const string EpochArgument="cosmic-epoch=";
-        public const string LapArgument="cosmic-lap=";
+        public const string RelativityArgument="cosmic-relativity=";
         /// <summary>見た目の β を平滑化する時定数（実時間の秒）。場面の境目でカメラの速さが不連続に変わるため。</summary>
         public const double BetaSmoothingSeconds=0.3;
         /// <summary>
@@ -177,11 +178,16 @@ namespace Omni.CosmicScale{
         /// <summary>光速に近い旅の描き替え（光行差・ドップラー効果）を描くか（CosmicLensPass が読む）。</summary>
         public static bool RelativityActive{get;private set;}
 
-        /// <summary>今の周回（1 から）。偶数周が光速に近い旅です。</summary>
+        /// <summary>今の周回（1 から、突入の後に最初へ戻るたびに増える。録画の周回数に使う）。</summary>
         public int Lap=>this.m_Lap;
-        /// <summary>今の周回が光速に近い旅か。</summary>
-        public bool RelativisticLap=>this.m_Lap%2==0;
-        /// <summary>この周の旅で、外の宇宙で過ぎた時間と旅行者の時間（秒）。</summary>
+        /// <summary>光速に近い旅の見え方が有効か（既定で有効。R キーと起動引数 cosmic-relativity=0 で切り替える）。</summary>
+        public bool RelativityEnabled{
+            get=>this.m_RelativityEnabled;
+            set{if(this.m_RelativityEnabled!=value){this.m_RelativityEnabled=value;this.ResetMotion();}}
+        }
+        /// <summary>マウスが画面の UI（シークバー）の上にあるか、UI をドラッグ中か。HUD が書き、視点のドラッグ回転を止めます。</summary>
+        public bool PointerOnUi{get;set;}
+        /// <summary>この周の旅で、外の宇宙で過ぎた時間と旅行者の時計（場面の倍率で早送りした時間、秒）。</summary>
         public double LapOutsideSeconds=>this.m_LapOutsideSeconds;
         public double LapProperSeconds=>this.m_LapProperSeconds;
         /// <summary>今の固有速度 w（m/s、直前のフレームの変位 ÷ 実時間）。</summary>
@@ -194,6 +200,7 @@ namespace Omni.CosmicScale{
         /// <summary>静止系で描いている画面の縦の半画角の tan（描き替えが無効なら元の画角）。</summary>
         public double RestTanHalf=>this.m_RestTanHalf;
         private int m_Lap=1;
+        private bool m_RelativityEnabled=true;
         private double m_LapOutsideSeconds,m_LapProperSeconds,m_ProperSpeed,m_StepLength,m_RestTanHalf=Math.Tan(CosmicHierarchyShot.VerticalFovDegrees*Math.PI/360);
         private CosmicVector m_BetaWorld,m_AppliedBeta;
         private L.Vector3 m_PreviousCamera;
@@ -227,8 +234,7 @@ namespace Omni.CosmicScale{
             string seed=CosmicScaleDirector.FindArgument(FlybySeedArgument,arguments,Application.absoluteURL);
             if(seed!=null&&int.TryParse(seed,NumberStyles.Integer,CultureInfo.InvariantCulture,out int fixedSeed)){this.m_FixedFlybySeed=fixedSeed;}
             this.RegenerateFlybys(this.m_FixedFlybySeed??Environment.TickCount);
-            string lap=CosmicScaleDirector.FindArgument(LapArgument,arguments,Application.absoluteURL);
-            if(lap!=null&&int.TryParse(lap,NumberStyles.Integer,CultureInfo.InvariantCulture,out int fixedLap)){this.m_Lap=Math.Max(1,fixedLap);}
+            if(CosmicScaleDirector.FindArgument(RelativityArgument,arguments,Application.absoluteURL)=="0"){this.m_RelativityEnabled=false;}
             this.m_Hold=this.m_U<=0?OpeningHoldSeconds:0;
             this.m_MusicDisabled=CosmicScaleMusic.IsDisabledByArguments(arguments,Application.absoluteURL);
             if(this.m_Music!=null){this.m_Music.loop=true;this.m_Music.playOnAwake=false;this.m_Music.spatialBlend=0;this.m_Music.volume=this.m_MusicVolume;}
@@ -271,10 +277,12 @@ namespace Omni.CosmicScale{
             if(!this.InputSuppressed){this.ReadInput();}
             this.Advance(dt);
             if((this.m_Playing||this.m_Target.HasValue)&&!this.m_Plunging){
-                if(this.RelativisticLap){
-                    // 光速に近い旅: 旅行者の時間は実時間、外の時間は √(dt² + (Δx / c)²)（Δx は直前のフレームのカメラの変位）。
-                    double outside=CosmicRelativity.OutsideSeconds(dt,this.m_StepLength);
-                    this.m_SimulationTime+=outside;this.m_LapOutsideSeconds+=outside;this.m_LapProperSeconds+=dt;
+                if(this.RelativityEnabled){
+                    // 光速に近い旅: 旅行者の時計は場面の倍率で早送り（τ、止まった場面でも公転が動く）、外の時間は √(τ² + (Δx / c)²)
+                    // （Δx は直前のフレームのカメラの変位。速く動く場面では距離 ÷ 光速の分だけ進む）。
+                    double proper=this.m_State.TimeRate*dt;
+                    double outside=CosmicRelativity.OutsideSeconds(proper,this.m_StepLength);
+                    this.m_SimulationTime+=outside;this.m_LapOutsideSeconds+=outside;this.m_LapProperSeconds+=proper;
                 }else{
                     this.m_SimulationTime+=this.m_State.TimeRate*dt;
                 }
@@ -298,7 +306,7 @@ namespace Omni.CosmicScale{
         /// <summary>時刻（J2000.0 からの秒）を直接設定します（自動化・受入の再現のため）。</summary>
         public void SetSimulationTime(double seconds){this.m_SimulationTime=seconds;this.Apply();}
         public void TravelTo(double u){this.m_Target=Math.Clamp(u,0,CosmicHierarchyShot.MaxU);this.m_Hold=0;}
-        /// <summary>最初から再生します。<paramref name="nextLap"/> なら次の周回へ（突入の後）、そうでなければ 1 周目へ戻します（Home キー）。</summary>
+        /// <summary>最初から再生します。<paramref name="nextLap"/> なら次の周回へ（突入の後）、そうでなければ周回を 1 へ戻します（Home キー）。</summary>
         public void Restart(bool nextLap=false){
             this.m_U=0;this.m_Target=null;this.m_Hold=OpeningHoldSeconds;this.m_Playing=true;this.m_DragYaw=0;this.m_DragPitch=0;this.m_Plunging=false;
             this.m_Lap=nextLap?this.m_Lap+1:1;
@@ -342,6 +350,7 @@ namespace Omni.CosmicScale{
                 if(k.leftArrowKey.wasPressedThisFrame){this.m_Plunging=false;this.TravelTo(Math.Ceiling(this.m_U-0.5)-1);}
                 if(k.homeKey.wasPressedThisFrame){this.Restart();}
                 if(k.hKey.wasPressedThisFrame){this.UiHidden=!this.UiHidden;}
+                if(k.rKey.wasPressedThisFrame){this.RelativityEnabled=!this.RelativityEnabled;}
                 if(k.f3Key.wasPressedThisFrame){this.TechVisible=!this.TechVisible;}
                 if(k.lKey.wasPressedThisFrame){this.LanguageToggleRequested?.Invoke();}
                 if(k.oKey.wasPressedThisFrame&&this.m_Observer!=null){this.m_Observer.SetActive(!this.m_Observer.activeSelf);}
@@ -358,8 +367,8 @@ namespace Omni.CosmicScale{
                 // ホイールは場面を跳ぶ操作なので、旅の速さには数えません。
                 this.ResetMotion();
             }
-            if(m.leftButton.isPressed){
-                // 左ドラッグで注視点のまわりに視点を回します（台本の向きに足すずれ。Home で戻ります）。
+            if(m.leftButton.isPressed&&!this.PointerOnUi){
+                // 左ドラッグで注視点のまわりに視点を回します（台本の向きに足すずれ。Home で戻ります。シークバーの上では回しません）。
                 Vector2 delta=m.delta.ReadValue();
                 if(delta.sqrMagnitude>0){
                     this.m_DragYaw+=delta.x*DragDegreesPerPixel;
@@ -708,8 +717,8 @@ namespace Omni.CosmicScale{
         /// <summary>次のフレームの変位を測り直します（跳んだ場面の差を旅の速さに数えない）。</summary>
         private void ResetMotion(){this.m_PreviousValid=false;this.m_StepLength=0;this.m_ProperSpeed=0;this.m_BetaWorld=CosmicVector.Zero;this.m_BetaPinned=false;}
 
-        /// <summary>周回を直接設定します（自動化・受入）。この周の時間の積算と速さの測定は始めからにします。</summary>
-        public void SetLap(int lap){this.m_Lap=Math.Max(1,lap);this.m_LapOutsideSeconds=0;this.m_LapProperSeconds=0;this.ResetMotion();this.Apply();}
+        /// <summary>光速に近い旅の見え方を直接切り替えます（自動化）。時間の積算と速さの測定は始めからにします。</summary>
+        public void SetRelativity(bool enabled){this.RelativityEnabled=enabled;this.m_LapOutsideSeconds=0;this.m_LapProperSeconds=0;this.ResetMotion();this.Apply();}
 
         /// <summary>
         /// 一時停止したまま、今の u を自動再生で通るときの速さ（台本の経路の接線 × 場面の秒数）を見た目の β に固定します（自動化の撮影。
@@ -731,11 +740,11 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>
-        /// 光速に近い旅の周回で、このフレームのカメラの変位（ワールド、Logical の差）から固有速度と見た目の β（ワールドの軸、平滑化）を求めます。
+        /// 光速に近い旅で、このフレームのカメラの変位（ワールド、Logical の差）から固有速度と見た目の β（ワールドの軸、平滑化）を求めます。
         /// 外の時間は次のフレームでこの変位から進めます（1 フレーム遅れ）。突入中は測りません（突入は自前の光行差で描く）。
         /// </summary>
         private void MeasureMotion(double dt){
-            if(!this.RelativisticLap||this.m_Plunging||this.m_State==null){this.ResetMotion();return;}
+            if(!this.RelativityEnabled||this.m_Plunging||this.m_State==null){this.ResetMotion();return;}
             if(this.m_BetaPinned){
                 if(!this.m_Playing){return;}
                 this.m_BetaPinned=false;this.m_PreviousValid=false;
@@ -761,7 +770,7 @@ namespace Omni.CosmicScale{
         /// </summary>
         private void ApplyRelativity(){
             double tanHalf=Math.Tan(CosmicHierarchyShot.VerticalFovDegrees*Math.PI/360);
-            bool on=Application.isPlaying&&this.RelativisticLap&&!this.m_Plunging&&this.m_Camera!=null&&this.m_State!=null;
+            bool on=Application.isPlaying&&this.RelativityEnabled&&!this.m_Plunging&&this.m_Camera!=null&&this.m_State!=null;
             CosmicVector beta=CosmicVector.Zero;
             double restTan=tanHalf;
             if(on){

@@ -4,7 +4,7 @@
 // 2. 静止系の向きを、静止系で描いた画面（対称、縦の半画角の tan = _CosmicRelativityView.y）へ投影して色を引きます。
 // 3. ドップラー因子 D = 1 / (γ (1 − β·見る向き)) で色と明るさを変えます。画素の R・B から色温度 T を Wien 近似で推定し、チャンネルごとに
 //    exp((hν/kT)(1 − 1/D)) を掛けます（黒体なら温度 D·T の黒体に一致）。輝度の倍率は 1/16〜16 に制限してから
-//    0.4 乗に圧縮します（表示用。色の変わり方はそのまま。CosmicRelativity.MaxGain・BrightnessExponent）。式は CosmicRelativity.cs と同じです。
+//    0.2 乗に圧縮します（表示用。色の変わり方はそのまま。CosmicRelativity.MaxGain・BrightnessExponent）。式は CosmicRelativity.cs と同じです。
 Shader "Hidden/Omni/CosmicScale/CosmicRelativity"
 {
     SubShader

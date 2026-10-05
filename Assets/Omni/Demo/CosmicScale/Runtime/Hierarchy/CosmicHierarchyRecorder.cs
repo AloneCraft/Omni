@@ -19,7 +19,7 @@ namespace Omni.CosmicScale{
     /// </summary>
     public sealed class CosmicHierarchyRecorder:MonoBehaviour{
         public const string Argument="hierarchy-record=",FfmpegArgument="hierarchy-record-ffmpeg=";
-        /// <summary>録画する周回の数（既定 1。2 なら光速に近い旅の 2 周目の突入の終わりまで）。</summary>
+        /// <summary>録画する周回の数（既定 1。2 なら 2 周目の突入の終わりまで）。</summary>
         public const string LapsArgument="hierarchy-record-laps=";
         public const int FramesPerSecond=60;
         /// <summary>録画の上限（ゲームの秒）。自動再生は約 7 分で突入の終わりまで行く。</summary>

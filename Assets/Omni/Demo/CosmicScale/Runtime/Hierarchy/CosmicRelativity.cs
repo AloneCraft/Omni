@@ -10,8 +10,12 @@ namespace Omni.CosmicScale{
     /// </summary>
     public static class CosmicRelativity{
         public const double SpeedOfLight=299792458;
-        /// <summary>見た目の β の上限と、ラピディティの圧縮の幅（η_d = atanh(上限)·tanh(η / 幅)）。</summary>
-        public const double DisplayBetaMax=0.9,RapiditySoftness=8;
+        /// <summary>
+        /// 見た目の β の上限と、上限に達する速さ（光速の何倍の固有速度か）と、圧縮の曲がり方（η_d = atanh(上限)·min(η / η_上限, 1)^指数）。
+        /// 指数は、月〜地球の場面（固有速度 光速の約 37 倍）で β ≈ 0.15 になる値です。以前の tanh(η / 8) では月の場面で β ≈ 0.6 になり、
+        /// 広い画角から集めた空の淡い光で画面がかすんだ（2026-10-05 のユーザー判断「太陽系の場面は効果を弱める」）。天の川より外（光速の 1 億倍以上）は上限。
+        /// </summary>
+        public const double DisplayBetaMax=0.9,FullSpeedRatio=1e8,DisplayExponent=1.53;
         /// <summary>
         /// 静止系の画面を描く縦の半画角の tan の上限（65°）。前進すると静止系の広い範囲が画面へ縮むので、描く画角を広げます。
         /// これを超える β は、収まる最大の β まで下げます（<see cref="LimitBeta"/>）。
@@ -50,10 +54,11 @@ namespace Omni.CosmicScale{
         /// <summary>物理のローレンツ因子 √(1 + (w / c)²)。</summary>
         public static double PhysicalGamma(double properSpeed){double x=properSpeed/SpeedOfLight;return Math.Sqrt(1+x*x);}
 
-        /// <summary>見た目の β: ラピディティ asinh(w / c) を、上限 atanh(<see cref="DisplayBetaMax"/>) へ tanh で圧縮します。単調で上限未満、遅いときは物理の値の約 1/5.4。</summary>
+        /// <summary>見た目の β: ラピディティ η = asinh(w / c) を、上限 atanh(<see cref="DisplayBetaMax"/>) へ圧縮します（<see cref="DisplayExponent"/>）。単調で、物理の値以下。</summary>
         public static double DisplayBeta(double properSpeed){
             double rapidity=Asinh(Math.Max(properSpeed,0)/SpeedOfLight);
-            return Math.Tanh(Atanh(DisplayBetaMax)*Math.Tanh(rapidity/RapiditySoftness));
+            double fraction=Math.Min(rapidity/Asinh(FullSpeedRatio),1);
+            return Math.Tanh(Atanh(DisplayBetaMax)*Math.Pow(fraction,DisplayExponent));
         }
 
         /// <summary>固有時 <paramref name="properSeconds"/> の間に <paramref name="distance"/>（m）動いたときに外で過ぎる時間 √(dt² + (Δx / c)²)。</summary>
@@ -112,9 +117,10 @@ namespace Omni.CosmicScale{
         public const double MinKelvin=1500,MaxKelvin=40000,MaxGain=16;
         /// <summary>
         /// 明るさの変化の表示用の圧縮（輝度の比を この乗 にする。色の変わり方はそのまま）。β と同じく、物理どおりの明るさの変化（最大 16 倍）のままだと、
-        /// 接近では光行差で集めた光が白く飛び、後退では真っ暗になった（2026-10-05 の撮影）。0.4 乗で 1/3〜3 倍になります。
+        /// 接近では光行差で集めた光が白く飛び、後退では真っ暗になった（2026-10-05 の撮影）。0.4 乗（1/3〜3 倍）でも銀河が明るすぎた
+        /// ので、明るくなる分を半分（対数で半分、0.2 乗で 1/1.7〜1.7 倍）にしました（2026-10-05 のユーザー指示）。
         /// </summary>
-        public const double BrightnessExponent=0.4;
+        public const double BrightnessExponent=0.2;
         /// <summary>輝度の重み（線形 sRGB）。</summary>
         public static readonly double[] Luminance={0.2126,0.7152,0.0722};
 

@@ -19,7 +19,7 @@ namespace Omni.CosmicScale{
         /// <summary>突入の測る時点（中心からの半径 Rs）: 近づく途中、円盤の外縁、円盤の内側、地平面の手前、地平面の内側。</summary>
         public static readonly double[] PlungeRadii={50,12,3.8,1.3,0.8};
         /// <summary>通し再生の上限（実時間の秒）。自動再生は約 7 分で突入の終わりまで行く。</summary>
-        public const double ThroughLimitSeconds=1800;
+        public const double ThroughLimitSeconds=900;
         [SerializeField]private CosmicHierarchyDirector m_Director;
         private int m_Errors;
         private string m_FirstError;
@@ -64,32 +64,28 @@ namespace Omni.CosmicScale{
                 yield return null;yield return null;
                 Append(rows,Row(id,samples));
             }
-            // 通し再生: 最初から自動再生と同じ速さで、1 周目の突入を経て、2 周目（光速に近い旅、光行差の描き替えあり）の突入の始まりまで。
-            // 突入の区間と 2 周目は別に集計します。
+            // 通し再生: 最初から自動再生と同じ速さで（光速に近い旅の描き替えあり）、突入を経て最初へ戻るまで。突入の区間は別に集計します。
             // 起動引数 -hierarchy-acceptance-quick では通し再生を省き（場面と突入の時点だけ測る）、設定を変えた比較を短時間で回せるようにします。
             bool quick=Environment.GetCommandLineArgs().Any(a=>a.TrimStart('-')=="hierarchy-acceptance-quick");
             director.Restart();director.Playing=!quick;
             samples.Clear();
-            var plunge=new List<double>();var lap2=new List<double>();
+            var plunge=new List<double>();
             bool plunged=false;
             double elapsed=0;
             while(!quick&&elapsed<ThroughLimitSeconds){
                 yield return null;
                 double ms=Time.unscaledDeltaTime*1000.0;
                 elapsed+=ms/1000.0;
-                if(director.RelativisticLap){
-                    if(director.Plunging){break;}
-                    lap2.Add(ms);continue;
-                }
                 samples.Add(ms);
                 if(director.Plunging){plunged=true;plunge.Add(ms);}
+                else if(plunged){break;}
             }
-            bool completed=quick||(plunged&&director.RelativisticLap&&director.Plunging);
+            bool completed=quick||(plunged&&!director.Plunging);
             string json="{\n  \"unity\": \""+Application.unityVersion+"\",\n  \"graphics\": \""+SystemInfo.graphicsDeviceType+" "+SystemInfo.graphicsDeviceName.Replace("\"","'")+"\",\n"
                 +"  \"screen\": \""+Screen.width+"x"+Screen.height+"\",\n  \"brg\": \""+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+"\",\n"
                 +"  \"throughCompleted\": "+(completed?"true":"false")+",\n  \"throughSeconds\": "+elapsed.ToString("0.0",CultureInfo.InvariantCulture)+",\n"
                 +"  \"errors\": "+this.m_Errors+",\n  \"firstError\": \""+(this.m_FirstError??"").Replace("\\","/").Replace("\"","'").Replace("\n"," ")+"\",\n"
-                +"  \"through\": "+Row("through",samples)+",\n  \"plungeThrough\": "+Row("plunge",plunge)+",\n  \"lap2Through\": "+Row("lap2",lap2)+",\n  \"positions\": [\n"+rows+"\n  ]\n}\n";
+                +"  \"through\": "+Row("through",samples)+",\n  \"plungeThrough\": "+Row("plunge",plunge)+",\n  \"positions\": [\n"+rows+"\n  ]\n}\n";
             File.WriteAllText(Path.Combine(folder,"report.json"),json,new UTF8Encoding(false));
             Debug.Log("[CosmicHierarchy受入] 完了: "+folder);
             Application.Quit(0);

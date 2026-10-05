@@ -109,7 +109,7 @@ namespace Omni.CosmicScale.Editor{
                 }
                 return "show "+parts[1]+"="+on+" "+string.Join(",",names);
             }
-            if(text.StartsWith("lap:",StringComparison.Ordinal)){director.SetLap(int.Parse(text.Substring(4),NumberStyles.Integer,CultureInfo.InvariantCulture));return Status();}
+            if(text.StartsWith("view:",StringComparison.Ordinal)){director.SetRelativity(text.Substring(5)=="1");return Status();}
             if(text=="pause"){director.Playing=false;return Status();}
             if(text=="resume"){director.Playing=true;return Status();}
             throw new ArgumentException("未知のコマンド: "+text);
@@ -387,7 +387,7 @@ namespace Omni.CosmicScale.Editor{
         }
 
         /// <summary>
-        /// 光速に近い旅（偶数周）の撮影: relativity:&lt;u をカンマ区切り&gt;。各 u で、1 周目（描き替えなし）と、2 周目で自動再生の速さを β に固定した画面を撮り、
+        /// 光速に近い旅の撮影: relativity:&lt;u をカンマ区切り&gt;。各 u で、描き替えなし（view:0 と同じ）と、描き替えありで自動再生の速さを β に固定した画面を撮り、
         /// 画面の中央（縦横 30%）と全体の明るさ・B/R の比を記録します。合格条件: NaN/Inf が 0、両方に描画があること、
         /// 静止系で描いた画面に式を当てた結果とシェーダーの出力が中央で一致すること（<see cref="RelativityReference"/>）。
         /// 中央の B/R は光行差で中央に入る景色そのものが変わるので、合否には使いません（2026-10-05、接近の場面で D &gt; 1 でも下がった）。
@@ -400,11 +400,11 @@ namespace Omni.CosmicScale.Editor{
                 float[] off=null;
                 string label="u"+position.ToString("00.00",CultureInfo.InvariantCulture);
                 job.Steps.Enqueue(new Step{
-                    Setup=()=>{director.InputSuppressed=true;director.Playing=false;director.SetDrag(0,0);director.SetSimulationTime(FixedEpoch);director.SetLap(1);director.Seek(position);},
+                    Setup=()=>{director.InputSuppressed=true;director.Playing=false;director.SetDrag(0,0);director.SetSimulationTime(FixedEpoch);director.SetRelativity(false);director.Seek(position);},
                     Capture=()=>{off=CosmicScaleAutomation.RenderLinear(director.RenderCamera);CosmicScaleAutomation.RenderPng(director.RenderCamera,job.Folder,label+"-lap1");return "";},
                 });
                 job.Steps.Enqueue(new Step{
-                    Setup=()=>{director.SetLap(2);director.Seek(position);director.PinTravelVelocity();},
+                    Setup=()=>{director.SetRelativity(true);director.Seek(position);director.PinTravelVelocity();},
                     Capture=()=>{
                         float[] on=CosmicScaleAutomation.RenderLinear(director.RenderCamera);
                         CosmicScaleAutomation.RenderPng(director.RenderCamera,job.Folder,label+"-lap2");
@@ -415,7 +415,7 @@ namespace Omni.CosmicScale.Editor{
                     },
                 });
             }
-            job.Steps.Enqueue(new Step{Setup=()=>{director.SetLap(1);},Capture=()=>"",Frames=1});
+            job.Steps.Enqueue(new Step{Setup=()=>{director.SetRelativity(true);},Capture=()=>"",Frames=1});
             Start(job);
         }
 
@@ -455,7 +455,7 @@ namespace Omni.CosmicScale.Editor{
         }
 
         /// <summary>
-        /// 明るさの分位: luma:&lt;u をカンマ区切り&gt;（1 周目、時刻は固定）。線形の画面（ポストエフェクトの前）の輝度に場面の露出 2^EV を掛けた値の
+        /// 明るさの分位: luma:&lt;u をカンマ区切り&gt;（光速に近い旅の描き替えなし、時刻は固定。終わったら描き替えを戻す）。線形の画面（ポストエフェクトの前）の輝度に場面の露出 2^EV を掛けた値の
         /// 50・90・99・99.9% の分位と最大、Bloom のしきい値（1）を超える画素の数を出します（降着円盤の眩しさを銀河の中心の明るさと比べるため）。
         /// 突入の場面は plunge-luma で同じ形に撮ります（固有時 Rs/c をカンマ区切り）。
         /// </summary>
@@ -468,7 +468,7 @@ namespace Omni.CosmicScale.Editor{
                 string label=(plunge?"tau":"u")+position.ToString("00.00",CultureInfo.InvariantCulture);
                 job.Steps.Enqueue(new Step{
                     Setup=()=>{
-                        director.InputSuppressed=true;director.Playing=false;director.SetDrag(0,0);director.SetSimulationTime(FixedEpoch);director.SetLap(1);
+                        director.InputSuppressed=true;director.Playing=false;director.SetDrag(0,0);director.SetSimulationTime(FixedEpoch);director.SetRelativity(false);
                         if(plunge){director.SeekPlunge(position);}else{director.Seek(position);}
                     },
                     Capture=()=>{
@@ -488,6 +488,7 @@ namespace Omni.CosmicScale.Editor{
                     },
                 });
             }
+            job.Steps.Enqueue(new Step{Setup=()=>{director.SetRelativity(true);},Capture=()=>"",Frames=1});
             Start(job);
         }
 

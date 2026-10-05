@@ -15,6 +15,9 @@
 // _CosmicP0: x = 物体空間の 1 が何 pc か、y = 基準の絶対等級、z = 点の半径（画素）、w = 明るさ。
 // _CosmicP1: x = 基準のずらし（等級）、y = 基準の下限、z = 基準の上限、w = 間引きの閾値。
 // _CosmicP2: x = 銀河の形を描く（1）、y = グレアを付ける明るさ（基準より何等明るいか）、z = グレアの点の芯の倍率（0 でグレアなし）、w = 銀河の形の拡大率。
+// _CosmicP3.w > 0: 網目の淡い光として描く（銀河の点群の2枚目、CosmicHierarchySceneBuilder の GalaxyCloudGlow）。各点を半径 _CosmicP3.w pc の
+//   ガウスの光にし（画面で 1.5〜COSMIC_CLOUD_GLOW_MAX_PIXELS 画素）、光の総量は点の COSMIC_CLOUD_GLOW_GAIN 倍。重なった所が光るので、淡い光は
+//   実際の銀河の壁とフィラメントに沿います（手続き生成の網目の体積は銀河の分布と無関係で、点が浮いて見えた。2026-10-05 のユーザー指摘）。
 // _CosmicP3: x = 遠くから見るときに大きさの拡大とグレアを止める（1）、y・z = 止め始めと止め終わりの、点群の中心からカメラまでの距離（pc）。
 //   天の川を外から見る場面で、明るい点が大きな球に見えた（2026-10-05 のユーザー指摘「銀河系スケールでは目立った大きさがないほうがいい」）。
 //   止めた後も芯の明るさ（上限 COSMIC_CLOUD_PEAK）はそのままなので、明るい点の光の総量は減ります。
@@ -87,6 +90,10 @@ float3 CosmicGalaxyRotate(float3 p, int population, out float weight, out float 
 // 点の大きさの倍率の上限（暗い点の何倍まで大きくするか）と、遠くから見るとき（_CosmicP3）の上限。
 #define COSMIC_CLOUD_MAX_GROWTH 3.2
 #define COSMIC_CLOUD_DISTANT_GROWTH 0.8
+// 網目の淡い光の画面の半径の上限（画素）と、光の総量の倍率。上限の半分から上限までで淡い光を消し、上限を超える点は描きません
+// （手前の銀河の淡い光は大きなぼけた玉に見え、大きな四角形の塗り重ねで GPU が 44 ms になった。手前の銀河は点そのものが見えている）。
+#define COSMIC_CLOUD_GLOW_MAX_PIXELS 48.0
+#define COSMIC_CLOUD_GLOW_GAIN 0.06
 
 struct CosmicCloudAttributes
 {
@@ -164,7 +171,21 @@ CosmicCloudVaryings CosmicCloudVertex(CosmicCloudAttributes input)
     // 銀河の形: 見かけの直径（推定）× 拡大率が点より大きいとき。
     float galaxyCode = input.data.w;
     float shapeWeight = 0.0, shapeFraction = 1.0, morphology = 0.0;
-    if (_CosmicP2.x > 0.5 && galaxyCode >= 1.0)
+    if (_CosmicP3.w > 0.0)
+    {
+        // 網目の淡い光: 半径 _CosmicP3.w pc のガウス（芯の上限は掛けず、光の総量を保って広げる）。
+        float pixelAngle = 2.0 / (abs(UNITY_MATRIX_P[1][1]) * _ScaledScreenParams.y);
+        float rawPixels = _CosmicP3.w / distancePc / max(pixelAngle, 1e-12);
+        float near = 1.0 - smoothstep(0.5 * COSMIC_CLOUD_GLOW_MAX_PIXELS, COSMIC_CLOUD_GLOW_MAX_PIXELS, rawPixels);
+        float glowPixels = clamp(rawPixels, 1.5, COSMIC_CLOUD_GLOW_MAX_PIXELS);
+        float spread = _CosmicP0.z / glowPixels;
+        peak = intensity * COSMIC_CLOUD_GLOW_GAIN * spread * spread * near;
+        radius = near > 0.0 ? glowPixels : 0.0;
+        glare = 0.0;
+        shapeWeight = 1.0;morphology = 5.0;shapeFraction = 1.0;
+        output.orientation = float4(1, 0, 1, 0);
+    }
+    else if (_CosmicP2.x > 0.5 && galaxyCode >= 1.0)
     {
         float code = galaxyCode - 1.0;
         morphology = fmod(code, 8.0);
@@ -207,6 +228,8 @@ float CosmicGalaxyShape(float2 corner, float4 shape, float4 orientation)
     if (r >= 1.0) return 0.0;
     float edge = 1.0 - smoothstep(0.75, 1.0, r);
     float morphology = shape.z;
+    // 網目の淡い光（_CosmicP3.w）: なめらかなガウス。
+    if (morphology > 4.5) return exp(-r * r * 3.0) * (1.0 - r * r) * 1.9;
     if (morphology < 0.5)
     {
         // 楕円: なめらかに中心が明るい。
