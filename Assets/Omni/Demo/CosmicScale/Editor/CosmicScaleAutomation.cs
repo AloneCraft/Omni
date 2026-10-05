@@ -69,6 +69,20 @@ namespace Omni.CosmicScale.Editor{
             }
         }
 
+        /// <summary>開いている Scene の最初の、Edit Mode で動く進行役（<see cref="ICosmicEditModeAnimated"/>）。無ければ null。</summary>
+        private static MonoBehaviour FirstEditModeTarget(){
+            for(int i=0;i<SceneManager.sceneCount;i++){
+                Scene scene=SceneManager.GetSceneAt(i);
+                if(!scene.isLoaded){continue;}
+                foreach(GameObject root in scene.GetRootGameObjects()){
+                    foreach(MonoBehaviour behaviour in root.GetComponentsInChildren<MonoBehaviour>(true)){
+                        if(behaviour is ICosmicEditModeAnimated){return behaviour;}
+                    }
+                }
+            }
+            return null;
+        }
+
         private static void Write(string body){Directory.CreateDirectory(Path.GetDirectoryName(Response));File.WriteAllText(Response,body);}
         private static double Number(string text)=>double.Parse(text,CultureInfo.InvariantCulture);
 
@@ -130,20 +144,22 @@ namespace Omni.CosmicScale.Editor{
                 return "edittick="+ticks;
             }
             if(text=="editstate"){
-                CosmicScaleDirector stateDirector=UnityEngine.Object.FindFirstObjectByType<CosmicScaleDirector>();
-                Camera stateCamera=stateDirector!=null?stateDirector.RenderCamera:null;
-                return CosmicEditModeAnimation.Describe()+" started="+(stateDirector!=null&&stateDirector.Started)+
+                // 開いている Scene の進行役（CosmicScale・CosmicHierarchy）の Edit Mode の状態。
+                MonoBehaviour stateTarget=FirstEditModeTarget();
+                var stateDirector=stateTarget as CosmicScaleDirector;
+                Camera stateCamera=stateDirector!=null?stateDirector.RenderCamera:stateTarget is CosmicHierarchyDirector hierarchy?hierarchy.RenderCamera:null;
+                return CosmicEditModeAnimation.Describe()+" target="+(stateTarget!=null?stateTarget.GetType().Name:"-")+
                     " updates="+(stateDirector!=null?stateDirector.EditModeUpdates:-1)+
-                    " u="+(stateDirector!=null?stateDirector.U.ToString("0.###",CultureInfo.InvariantCulture):"-")+
+                    " u="+(stateTarget!=null?((ICosmicEditModeAnimated)stateTarget).U.ToString("0.###",CultureInfo.InvariantCulture):"-")+
                     " mainRect="+(stateCamera!=null?stateCamera.rect.ToString():"-")+" frame="+Time.frameCount+" renderedFrame="+Time.renderedFrameCount;
             }
             if(text.StartsWith("editu:",StringComparison.Ordinal)){
-                // Edit Mode で写す段（Inspector のスライダーと同じ。Scene には保存しない）。
+                // Edit Mode で写す段（Inspector のスライダーと同じ。Scene には保存しない。CosmicScale・CosmicHierarchy）。
                 if(EditorApplication.isPlaying){throw new InvalidOperationException("Edit Mode で使います。");}
-                CosmicScaleDirector editDirector=UnityEngine.Object.FindFirstObjectByType<CosmicScaleDirector>();
-                if(editDirector==null){throw new InvalidOperationException("CosmicScale の進行役がありません。");}
-                CosmicEditModeAnimation.SetEditU(editDirector,Number(text.Substring(6)));
-                return "editu="+editDirector.U.ToString("0.###",CultureInfo.InvariantCulture);
+                MonoBehaviour editTarget=FirstEditModeTarget();
+                if(editTarget==null){throw new InvalidOperationException("Edit Mode で動く進行役がありません。");}
+                CosmicEditModeAnimation.SetEditU(editTarget,Number(text.Substring(6)));
+                return "editu="+((ICosmicEditModeAnimated)editTarget).U.ToString("0.###",CultureInfo.InvariantCulture)+" target="+editTarget.GetType().Name;
             }
             if(text=="close"){
                 // 空の Scene だけにします（git で Scene ファイルを戻す前に、開いている Scene を閉じておくため。未保存なら中止）。

@@ -70,6 +70,10 @@ namespace Omni.CosmicScale{
         public int EditModeUpdates{get;private set;}
         /// <summary>Play の開始位置（Scene に保存する値）。Edit Mode の保存の前に、主カメラをこの位置の姿勢へ戻します。</summary>
         public double StartU=>this.m_StartU;
+        /// <summary>再生位置の上限（最後の段）。</summary>
+        public double MaxU=>CosmicShot.MaxU;
+        /// <summary>再生位置 u の主役の名前（Edit Mode の Inspector の表示）。</summary>
+        public string EditModeStageName(double u)=>CosmicStrings.Name(CosmicCatalog.All[Math.Clamp((int)Math.Round(u),0,CosmicCatalog.Count-1)]);
         public void ConfigureObserver(GameObject observer){this.m_Observer=observer;}
         public void ConfigureVolumeBake(ComputeShader bake){this.m_VolumeBake=bake;}
         /// <summary>ワイプ（RadialObserverRig）。無ければ null。</summary>

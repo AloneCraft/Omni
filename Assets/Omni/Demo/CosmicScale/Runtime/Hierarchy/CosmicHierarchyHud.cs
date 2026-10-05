@@ -12,7 +12,9 @@ namespace Omni.CosmicScale{
     /// 左に入れ子の階層（観測可能な宇宙 → … → 月を字下げで並べ、今説明している子と親を強調）、左下に場面の説明・時間の倍率・注記、
     /// 右端にカメラ距離の対数の物差し、天体のラベルとマーカー、F3 の技術情報を出します。
     /// ラベルは今の場面の親と子、その構成員だけに出し（過密を避ける）、手前の不透明な天体の円板に隠れるものは出しません。
+    /// Edit Mode（Play していないとき）も表示します（2026-10-06 のユーザーの指示。一時停止の表示の代わりに「Edit Mode」。シークバーのマウス操作は Play 中だけ）。
     /// </summary>
+    [ExecuteAlways]
     public sealed class CosmicHierarchyHud:MonoBehaviour{
         [SerializeField]private CosmicHierarchyDirector m_Director;
         private VisualElement m_Root,m_LabelLayer,m_Ui,m_RulerLayer,m_Tech,m_Wipe;
@@ -198,7 +200,8 @@ namespace Omni.CosmicScale{
             Rect bar=this.m_Seek.worldBound;
             bool over=false;
             Mouse mouse=Mouse.current;
-            if(!hidden&&mouse!=null&&this.m_Seek.panel!=null&&bar.width>0){
+            // Edit Mode ではマウスを読みません（Editor のほかの窓でのクリックで段が跳ぶため）。
+            if(Application.isPlaying&&!hidden&&mouse!=null&&this.m_Seek.panel!=null&&bar.width>0){
                 Vector2 screen=mouse.position.ReadValue();
                 Vector2 point=RuntimePanelUtils.ScreenToPanel(this.m_Seek.panel,new Vector2(screen.x,Screen.height-screen.y));
                 over=point.x>=bar.xMin-8&&point.x<=bar.xMax+8&&point.y>=bar.yMin&&point.y<=bar.yMax+8;
@@ -276,7 +279,7 @@ namespace Omni.CosmicScale{
             this.UpdateRuler(state,height);
             if(this.m_Director.TechVisible){this.UpdateTech(state);}
             this.UpdateSeekBar(hidden);
-            this.m_State.text=this.m_Director.Playing?"":CosmicStrings.Get("state.paused");
+            this.m_State.text=!Application.isPlaying?CosmicStrings.Get("state.edit"):this.m_Director.Playing?"":CosmicStrings.Get("state.paused");
         }
 
         private void UpdateCaption(CosmicHierarchyState state){

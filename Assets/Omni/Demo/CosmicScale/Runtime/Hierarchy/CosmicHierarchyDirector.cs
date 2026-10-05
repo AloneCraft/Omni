@@ -17,9 +17,14 @@ namespace Omni.CosmicScale{
     /// 光速に近い旅（既定で有効、R キーで切り替え）: 光行差・ドップラー効果・ビーミングを描き、外の時間は旅行者の時計（場面ごとの早送り）と移動距離 ÷ 光速から
     /// √(τ² + (Δx/c)²) で進めます（<see cref="CosmicRelativity"/>）。以前は偶数周だけでしたが、「後半（2 周目）をベースに前半（1 周目）の良い演出
     /// （時間の早送りで公転が動く）を入れる」（2026-10-05 のユーザー指示）で一本化しました。
+    /// Edit Mode（Play していないとき）も、HUD と一緒に動きます（2026-10-06 のユーザーの指示。CosmicScale と同じ仕組み、<see cref="ICosmicEditModeAnimated"/>）:
+    /// 再生位置は止めたまま Inspector のスライダーで選んだ段を写し（Scene には保存しない）、シェーダーの時間だけを Editor から進めます。
+    /// 時刻は Scene を作ったときの時刻（<see cref="m_StarMapTime"/>）のままにし、通過天体は割り当てません（Scene に保存した天体の位置・枠を変えない）。
+    /// 入力・起動引数・BGM・光速に近い旅の描き替え・露出は Play 中だけです。主カメラの姿勢は段を変えたときだけ書き、保存の前に開始位置へ戻します。
     /// </summary>
+    [ExecuteAlways]
     [DefaultExecutionOrder(-100)]
-    public sealed class CosmicHierarchyDirector:MonoBehaviour{
+    public sealed class CosmicHierarchyDirector:MonoBehaviour,ICosmicEditModeAnimated{
         public const string EpochArgument="cosmic-epoch=";
         public const string RelativityArgument="cosmic-relativity=";
         /// <summary>見た目の β を平滑化する時定数（実時間の秒）。場面の境目でカメラの速さが不連続に変わるため。</summary>
@@ -158,6 +163,16 @@ namespace Omni.CosmicScale{
         public bool Started=>this.m_Started;
         public bool Playing{get=>this.m_Playing;set=>this.m_Playing=value;}
         public double U=>this.m_U;
+        /// <summary>Play の開始位置（Scene に保存する値）。Edit Mode の保存の前に、主カメラをこの位置の姿勢へ戻します。</summary>
+        public double StartU=>this.m_StartU;
+        /// <summary>再生位置の上限（最後の場面）。</summary>
+        public double MaxU=>CosmicHierarchyShot.MaxU;
+        /// <summary>再生位置 u の場面の名前（シークバーの目盛りの名前のうち、u 以前で最後のもの。Edit Mode の Inspector の表示）。</summary>
+        public string EditModeStageName(double u){
+            string id=CosmicHierarchySeekBar.Majors[0].id;
+            foreach((int key,string name) in CosmicHierarchySeekBar.Majors){if(key<=Math.Floor(u+1e-6)){id=name;}}
+            return CosmicHierarchyStrings.Get(id);
+        }
         public double SimulationTime=>this.m_SimulationTime;
         public CosmicHierarchyModel Model=>this.m_Model;
         public CosmicHierarchyState State=>this.m_State;
@@ -222,6 +237,7 @@ namespace Omni.CosmicScale{
         private CosmicVector m_PlungePosition,m_PlungeBeta,m_PlungeRight,m_PlungeUpAxis,m_PlungeForward;
 
         private void Start(){
+            if(!Application.isPlaying){this.EnsureEditMode();return;}
             this.m_Model=CosmicHierarchyModel.Default;
             this.m_State=new CosmicHierarchyState();
             string skyDebug=CosmicScaleDirector.FindArgument(SkyDebugArgument,Environment.GetCommandLineArgs(),Application.absoluteURL);
@@ -258,7 +274,56 @@ namespace Omni.CosmicScale{
 
         private void OnDestroy(){
             if(this.m_SkyAtlas!=null){this.m_SkyAtlas.Release();this.m_SkyAtlas=null;}
-            if(this.m_RuntimeStarMap!=null){Destroy(this.m_RuntimeStarMap);this.m_RuntimeStarMap=null;}
+            if(this.m_RuntimeStarMap!=null){
+                if(Application.isPlaying){Destroy(this.m_RuntimeStarMap);}else{DestroyImmediate(this.m_RuntimeStarMap);}
+                this.m_RuntimeStarMap=null;
+            }
+        }
+
+        /// <summary>
+        /// Edit Mode の状態を用意します（初回は開始位置 <see cref="m_StartU"/>、時刻は Scene を作ったときの時刻）。主カメラが無いなど写せないときは false。
+        /// ドメインの再読み込みでは状態が失われるので、そのたびに作り直します。
+        /// </summary>
+        private bool EnsureEditMode(){
+            if(this.m_CameraPose==null||this.m_Camera==null){return false;}
+            if(this.m_State==null||!this.m_Started){
+                this.m_Model=CosmicHierarchyModel.Default;
+                this.m_State=new CosmicHierarchyState();
+                this.m_U=Math.Clamp(this.m_StartU,0,CosmicHierarchyShot.MaxU);
+                this.m_SimulationTime=this.m_StarMapTime;
+                this.m_Playing=false;
+                this.m_Started=true;
+                ApplyStarMap(this.m_StarMap);
+                this.Apply();
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Edit Mode で写す段（再生位置 u）を変えます（Inspector のスライダー）。主カメラの姿勢を書くので Scene は変更扱いになりますが、
+        /// 保存の前に開始位置へ戻します（<see cref="RestoreSavedPose"/>）。Play 中は何もしません。
+        /// </summary>
+        public void SetEditModeU(double u){
+            if(Application.isPlaying||!this.EnsureEditMode()){return;}
+            u=Math.Clamp(u,0,CosmicHierarchyShot.MaxU);
+            if(u==this.m_U){return;}
+            this.m_U=u;
+            this.Apply();
+        }
+
+        /// <summary>Edit Mode のシェーダーの時間を進めます（Editor が前面にある間、CosmicEditModeAnimation が呼ぶ）。Play 中は何もしません。</summary>
+        public void AdvanceEditModeTime(double seconds){
+            if(Application.isPlaying){return;}
+            this.m_Seconds=(this.m_Seconds+Math.Clamp(seconds,0,0.1))%TimeWrapSeconds;
+        }
+
+        /// <summary>主カメラの姿勢を開始位置の値へ戻します（Edit Mode の Scene の保存の前。Scene に保存する値を Play の開始と同じにする）。</summary>
+        public void RestoreSavedPose(){
+            if(Application.isPlaying||!this.EnsureEditMode()){return;}
+            double start=Math.Clamp(this.m_StartU,0,CosmicHierarchyShot.MaxU);
+            if(start==this.m_U){return;}
+            this.m_U=start;
+            this.Apply();
         }
 
         /// <summary>開始時刻（J2000.0 からの秒）。ISO 8601 の UTC か秒の数値。読めなければ <paramref name="fallback"/>。</summary>
@@ -271,6 +336,12 @@ namespace Omni.CosmicScale{
         }
 
         private void Update(){
+            if(!Application.isPlaying){
+                // Edit Mode: 姿勢は段を変えたときだけ書き、毎回は shader の global（時間など。Scene に保存されない値）だけを書きます。
+                if(!this.EnsureEditMode()){return;}
+                WriteGlobals(this.m_Model,this.m_State,this.m_Seconds,this.m_GlobalState);
+                return;
+            }
             if(!this.m_Started){return;}
             double dt=FixedFrameSeconds>0?FixedFrameSeconds:Math.Min(Time.unscaledDeltaTime,0.1);
             this.m_Seconds=(this.m_Seconds+dt)%TimeWrapSeconds;
@@ -402,7 +473,8 @@ namespace Omni.CosmicScale{
                 WriteOrbitLine(pose,this.m_Model.OrbitLine(line,t));
             }
             if(this.m_Plunging){this.ApplyPlunge();}
-            this.UpdateFlybys();
+            // 通過天体は Play のたびに引き直すので、Edit Mode では割り当てません（Scene に保存した枠を変えない）。
+            if(Application.isPlaying){this.UpdateFlybys();}
             PlungeActive=this.m_Plunging;
             if(this.m_CameraPose!=null){
                 this.m_CameraPose.LocalPosition=this.m_State.CameraPosition;

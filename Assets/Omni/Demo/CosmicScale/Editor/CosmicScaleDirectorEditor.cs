@@ -10,20 +10,25 @@ namespace Omni.CosmicScale.Editor{
     public sealed class CosmicScaleDirectorEditor:UnityEditor.Editor{
         public override void OnInspectorGUI(){
             this.DrawDefaultInspector();
-            if(EditorApplication.isPlayingOrWillChangePlaymode){return;}
-            var director=(CosmicScaleDirector)this.target;
+            CosmicEditModeInspector.Draw((MonoBehaviour)this.target,"主役");
+        }
+    }
+
+    /// <summary>Edit Mode で写す段のスライダー（CosmicScale・CosmicHierarchy の進行役の Inspector で共通）。</summary>
+    public static class CosmicEditModeInspector{
+        public static void Draw(MonoBehaviour target,string stageLabel){
+            if(EditorApplication.isPlayingOrWillChangePlaymode||target is not ICosmicEditModeAnimated animated){return;}
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Edit Mode の表示（Scene には保存しない）",EditorStyles.boldLabel);
-            double u=CosmicEditModeAnimation.EditU(director);
-            int index=Mathf.Clamp((int)System.Math.Round(u),0,CosmicCatalog.Count-1);
+            double u=CosmicEditModeAnimation.EditU(target);
             EditorGUI.BeginChangeCheck();
-            float next=EditorGUILayout.Slider("段 u",(float)u,0f,(float)CosmicShot.MaxU);
-            if(EditorGUI.EndChangeCheck()){CosmicEditModeAnimation.SetEditU(director,next);}
-            EditorGUILayout.LabelField("主役",CosmicStrings.Name(CosmicCatalog.All[index]));
+            float next=EditorGUILayout.Slider("段 u",(float)u,0f,(float)animated.MaxU);
+            if(EditorGUI.EndChangeCheck()){CosmicEditModeAnimation.SetEditU(target,next);}
+            EditorGUILayout.LabelField(stageLabel,animated.EditModeStageName(u));
             using(new EditorGUILayout.HorizontalScope()){
-                if(GUILayout.Button("前の段")){CosmicEditModeAnimation.SetEditU(director,System.Math.Ceiling(u-1e-6)-1);}
-                if(GUILayout.Button("次の段")){CosmicEditModeAnimation.SetEditU(director,System.Math.Floor(u+1e-6)+1);}
-                if(GUILayout.Button("開始位置へ")){CosmicEditModeAnimation.SetEditU(director,director.StartU);}
+                if(GUILayout.Button("前の段")){CosmicEditModeAnimation.SetEditU(target,System.Math.Ceiling(u-1e-6)-1);}
+                if(GUILayout.Button("次の段")){CosmicEditModeAnimation.SetEditU(target,System.Math.Floor(u+1e-6)+1);}
+                if(GUILayout.Button("開始位置へ")){CosmicEditModeAnimation.SetEditU(target,animated.StartU);}
             }
             bool animate=EditorGUILayout.Toggle("アニメーション",CosmicEditModeAnimation.Enabled);
             if(animate!=CosmicEditModeAnimation.Enabled){CosmicEditModeAnimation.Enabled=animate;}

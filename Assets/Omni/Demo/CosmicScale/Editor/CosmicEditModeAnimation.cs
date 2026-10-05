@@ -13,7 +13,7 @@ namespace Omni.CosmicScale.Editor{
     /// ・Editor が前面にある間だけ（背面では player loop を頼んでも Update が走らない）、毎秒 <see cref="FramesPerSecond"/> 回、開いている Scene の進行役（<see cref="ICosmicEditModeAnimated"/>）の
     ///   シェーダーの時間を進め、player loop を 1 回回して（ExecuteAlways の進行役・俯瞰・HUD・観察 Rig が更新され、Game View が描き直される）、
     ///   Scene View も描き直します。Editor が背面のとき（他のセッションの自動化・撮影の間など）は止めます（共有の Editor を重くしない）。
-    /// ・CosmicScale の Edit Mode で写す段（Inspector のスライダー、<see cref="SetEditU"/>）は SessionState に Scene のパスごとに覚え、
+    /// ・Edit Mode で写す段（Inspector のスライダー、<see cref="SetEditU"/>）は SessionState に Scene のパスと進行役の型ごとに覚え、
     ///   ドメインの再読み込みの後も写し直します（Scene には保存しない）。
     /// ・Scene の保存の前に主カメラを開始位置へ戻して俯瞰も書き直し（Scene に保存する値を Play の開始と同じにする）、保存の後に選んだ段へ戻します。
     /// ・メニュー <see cref="MenuPath"/> でアニメーションを止められます（EditorPrefs。止めても 2 分割と HUD は 1 秒に 1 回更新して表示したまま）。
@@ -55,18 +55,22 @@ namespace Omni.CosmicScale.Editor{
         /// <summary>診断（自動化の editstate）: 集めた進行役の数、進めた回数、残りの強制の回数、有効か、Editor が前面か。</summary>
         public static string Describe()=>"targets="+s_Targets.Count+" ticks="+s_Ticks+" forced="+s_Forced+" enabled="+Enabled+" active="+InternalEditorUtility.isApplicationActive;
 
-        /// <summary>CosmicScale の Edit Mode で写す段（覚えていなければ開始位置）。</summary>
-        public static double EditU(CosmicScaleDirector director){
-            string text=SessionState.GetString(EditUKeyPrefix+director.gameObject.scene.path,"");
-            return double.TryParse(text,NumberStyles.Float,CultureInfo.InvariantCulture,out double u)?Math.Clamp(u,0,CosmicShot.MaxU):director.StartU;
+        private static string EditUKey(MonoBehaviour target)=>EditUKeyPrefix+target.gameObject.scene.path+":"+target.GetType().Name;
+
+        /// <summary>Edit Mode で写す段（覚えていなければ開始位置）。</summary>
+        public static double EditU(MonoBehaviour target){
+            var animated=(ICosmicEditModeAnimated)target;
+            string text=SessionState.GetString(EditUKey(target),"");
+            return double.TryParse(text,NumberStyles.Float,CultureInfo.InvariantCulture,out double u)?Math.Clamp(u,0,animated.MaxU):animated.StartU;
         }
 
-        /// <summary>CosmicScale の Edit Mode で写す段を変えて覚えます（Scene には保存しない）。</summary>
-        public static void SetEditU(CosmicScaleDirector director,double u){
-            u=Math.Clamp(u,0,CosmicShot.MaxU);
-            SessionState.SetString(EditUKeyPrefix+director.gameObject.scene.path,u.ToString("R",CultureInfo.InvariantCulture));
-            director.SetEditModeU(u);
-            Refresh(director);
+        /// <summary>Edit Mode で写す段を変えて覚えます（Scene には保存しない）。</summary>
+        public static void SetEditU(MonoBehaviour target,double u){
+            var animated=(ICosmicEditModeAnimated)target;
+            u=Math.Clamp(u,0,animated.MaxU);
+            SessionState.SetString(EditUKey(target),u.ToString("R",CultureInfo.InvariantCulture));
+            animated.SetEditModeU(u);
+            Refresh(target);
         }
 
         private static void Tick(){
@@ -96,7 +100,7 @@ namespace Omni.CosmicScale.Editor{
             if(animate){SceneView.RepaintAll();}
         }
 
-        /// <summary>開いている Scene の進行役を集め、CosmicScale は覚えている段を写し直します（ドメインの再読み込み・Scene を開いた後）。</summary>
+        /// <summary>開いている Scene の進行役を集め、覚えている段を写し直します（ドメインの再読み込み・Scene を開いた後）。</summary>
         private static void Collect(){
             s_Collect=false;
             s_Targets.Clear();
@@ -105,38 +109,43 @@ namespace Omni.CosmicScale.Editor{
                 if(!scene.isLoaded){continue;}
                 foreach(GameObject root in scene.GetRootGameObjects()){
                     foreach(MonoBehaviour behaviour in root.GetComponentsInChildren<MonoBehaviour>(true)){
-                        if(behaviour is not ICosmicEditModeAnimated){continue;}
+                        if(behaviour is not ICosmicEditModeAnimated animated){continue;}
                         s_Targets.Add(behaviour);
-                        if(behaviour is CosmicScaleDirector director){director.SetEditModeU(EditU(director));Refresh(director);}
+                        animated.SetEditModeU(EditU(behaviour));Refresh(behaviour);
                     }
                 }
             }
         }
 
-        private static void Refresh(CosmicScaleDirector director){
-            CosmicObserverView view=director.GetComponent<CosmicObserverView>();
+        /// <summary>段を変えた後、同じ物の俯瞰（CosmicScale の CosmicObserverView）を書き直し、player loop を頼みます。</summary>
+        private static void Refresh(MonoBehaviour target){
+            CosmicObserverView view=target.GetComponent<CosmicObserverView>();
             if(view!=null){view.Refresh();}
             EditorApplication.QueuePlayerLoopUpdate();
         }
 
+        private static IEnumerable<MonoBehaviour> TargetsIn(Scene scene){
+            foreach(GameObject root in scene.GetRootGameObjects()){
+                foreach(MonoBehaviour behaviour in root.GetComponentsInChildren<MonoBehaviour>(true)){
+                    if(behaviour is ICosmicEditModeAnimated){yield return behaviour;}
+                }
+            }
+        }
+
         private static void OnSceneSaving(Scene scene,string path){
             if(EditorApplication.isPlaying){return;}
-            foreach(GameObject root in scene.GetRootGameObjects()){
-                foreach(CosmicScaleDirector director in root.GetComponentsInChildren<CosmicScaleDirector>(true)){
-                    director.RestoreSavedPose();
-                    CosmicObserverView view=director.GetComponent<CosmicObserverView>();
-                    if(view!=null){view.Refresh();}
-                }
+            foreach(MonoBehaviour target in TargetsIn(scene)){
+                ((ICosmicEditModeAnimated)target).RestoreSavedPose();
+                CosmicObserverView view=target.GetComponent<CosmicObserverView>();
+                if(view!=null){view.Refresh();}
             }
         }
 
         private static void OnSceneSaved(Scene scene){
             if(EditorApplication.isPlaying){return;}
-            foreach(GameObject root in scene.GetRootGameObjects()){
-                foreach(CosmicScaleDirector director in root.GetComponentsInChildren<CosmicScaleDirector>(true)){
-                    director.SetEditModeU(EditU(director));
-                    Refresh(director);
-                }
+            foreach(MonoBehaviour target in TargetsIn(scene)){
+                ((ICosmicEditModeAnimated)target).SetEditModeU(EditU(target));
+                Refresh(target);
             }
         }
     }

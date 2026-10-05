@@ -646,6 +646,8 @@ namespace Omni.CosmicScale.Editor{
             serialized.FindProperty("m_Layout").intValue=(int)ObserverLayoutPreset.OrbitWipe;
             serialized.FindProperty("m_Corner").intValue=(int)ObserverCorner.BottomRight;
             serialized.FindProperty("m_OrbitWipeArea").floatValue=CosmicScaleHud.WipeArea;
+            // Play していないときも、ワイプを出したら Game View に描きます（2026-10-06 のユーザーの指示。CosmicEditModeAnimation）。
+            serialized.FindProperty("m_RunInEditMode").boolValue=true;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             foreach(UniversalAdditionalCameraData data in rigObject.GetComponentsInChildren<UniversalAdditionalCameraData>(true)){
                 data.requiresDepthOption=CameraOverrideOption.On;data.renderPostProcessing=true;EditorUtility.SetDirty(data);

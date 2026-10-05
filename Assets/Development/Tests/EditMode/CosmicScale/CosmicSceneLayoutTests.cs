@@ -71,5 +71,46 @@ namespace Omni.CosmicScale.Tests{
                 if(scene.IsValid()&&scene.isLoaded&&SceneManager.sceneCount>1){EditorSceneManager.CloseScene(scene,true);}
             }
         }
+
+        /// <summary>
+        /// CosmicHierarchy も Edit Mode で選んだ場面の主カメラの姿勢を写し、保存の前には開始位置へ戻します。時刻は Scene を作ったときの時刻のままで、
+        /// 太陽・地球・月の位置は Scene に保存した値から変えません（2026-10-06 のユーザーの指示）。Scene は保存せずに閉じます。
+        /// </summary>
+        [Test]
+        public void HierarchyEditModePreviewShowsTheChosenSceneAndKeepsTheSavedBodies(){
+            Scene scene=EditorSceneManager.OpenScene(CosmicHierarchySceneBuilder.ScenePath,OpenSceneMode.Additive);
+            try{
+                CosmicHierarchyDirector director=null;
+                foreach(GameObject root in scene.GetRootGameObjects()){director??=root.GetComponentInChildren<CosmicHierarchyDirector>(true);}
+                Assert.That(director,Is.Not.Null);
+                Assert.That(Application.isPlaying,Is.False);
+                L.Transform pose=director.RenderCamera.GetComponent<L.Transform>();
+                Assert.That(pose,Is.Not.Null,"主カメラの Logical Transform");
+                var bodies=new Dictionary<string,L.Vector3>();
+                foreach(GameObject root in scene.GetRootGameObjects()){
+                    foreach(L.Transform candidate in root.GetComponentsInChildren<L.Transform>(true)){
+                        if(candidate.name=="Sun"||candidate.name=="Earth"||candidate.name=="Moon"){bodies.TryAdd(candidate.name,candidate.LocalPosition);}
+                    }
+                }
+                Assert.That(bodies.Count,Is.EqualTo(3),"太陽・地球・月のノード");
+                double stage=3;
+                director.SetEditModeU(stage);
+                var expected=new CosmicHierarchyState();
+                CosmicHierarchyShot.Evaluate(director.Model,stage,director.SimulationTime,0,0,expected);
+                Assert.That(director.U,Is.EqualTo(stage));
+                Assert.That(pose.LocalPosition.Equals(expected.CameraPosition),Is.True,"選んだ場面の主カメラの位置");
+                foreach(GameObject root in scene.GetRootGameObjects()){
+                    foreach(L.Transform candidate in root.GetComponentsInChildren<L.Transform>(true)){
+                        if(bodies.TryGetValue(candidate.name,out L.Vector3 saved)){Assert.That(candidate.LocalPosition.Equals(saved),Is.True,candidate.name+" は Scene の位置のまま");}
+                    }
+                }
+                director.RestoreSavedPose();
+                CosmicHierarchyShot.Evaluate(director.Model,director.StartU,director.SimulationTime,0,0,expected);
+                Assert.That(director.U,Is.EqualTo(director.StartU));
+                Assert.That(pose.LocalPosition.Equals(expected.CameraPosition),Is.True,"開始位置の主カメラの位置");
+            }finally{
+                if(scene.IsValid()&&scene.isLoaded&&SceneManager.sceneCount>1){EditorSceneManager.CloseScene(scene,true);}
+            }
+        }
     }
 }
