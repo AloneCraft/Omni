@@ -37,6 +37,7 @@ namespace Omni.CosmicScale.Editor{
         public const string CloudShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicPointCloud.shader";
         public const string PlungeShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicPlunge.shader";
         public const string SkyShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicHierarchySky.shader";
+        public const string SkyBakeShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicHierarchySkyBake.shader";
         public const string StarMapPath=CosmicScaleSceneBuilder.Folder+"/Data/HierarchySgrAStarMap.asset";
         /// <summary>カタログを変換した小さなバイナリ（Tools/Build-CosmicHierarchyCatalogs.py が作る）。</summary>
         public const string StarDataPath=Folder+"/Data/HierarchyStars.bytes",GalaxyDataPath=Folder+"/Data/HierarchyGalaxies.bytes";
@@ -56,7 +57,7 @@ namespace Omni.CosmicScale.Editor{
             Scene previous=SceneManager.GetActiveScene();
             foreach(string dir in new[]{"Configuration","Materials/Hierarchy","Meshes","UI"}){Directory.CreateDirectory(Folder+"/"+dir);}
             // include を後から書いたシェーダーは「include を開けない」エラーのまま残ることがあるので、生成の前に取り込み直します。
-            foreach(string path in new[]{OrbitShaderPath,GlowShaderPath,ShellShaderPath,LensShaderPath,CloudShaderPath,PlungeShaderPath,SkyShaderPath}){AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate);}
+            foreach(string path in new[]{OrbitShaderPath,GlowShaderPath,ShellShaderPath,LensShaderPath,CloudShaderPath,PlungeShaderPath,SkyShaderPath,SkyBakeShaderPath}){AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate);}
             Scene scene=SceneManager.GetSceneByPath(ScenePath);
             bool opened=false;
             if(!scene.IsValid()){
@@ -222,6 +223,9 @@ namespace Omni.CosmicScale.Editor{
             // 空はデータと一致させます: 架空の星の CosmicSky ではなく、天の川の淡い光だけの CosmicHierarchySky（星はすべて点群）。
             Material sky=ShaderMaterial(MaterialFolder+"/Sky.mat","Sky",SkyShaderPath);EditorUtility.SetDirty(sky);
             RenderSettings.skybox=sky;RenderSettings.sun=null;
+            // 淡い光の小さな地図を描く材質（Play 中だけ使う。Edit モードは視線を直接積分する）。
+            Material skyBake=ShaderMaterial(MaterialFolder+"/SkyBake.mat","SkyBake",SkyBakeShaderPath);EditorUtility.SetDirty(skyBake);
+            director.ConfigureSkyBake(skyBake);EditorUtility.SetDirty(director);
             CosmicHierarchyDirector.WriteGlobals(model,state,0,new Vector4[CosmicScaleDirector.MaxBodies]);
             return FormattableString.Invariant($"nodes={count}; volumes={volumes}; glows={glows}; orbitLines={lines.Length}; shells={CosmicHierarchyModel.ShellCount}; cloudPoints={clouds}; swept={swept}");
         }

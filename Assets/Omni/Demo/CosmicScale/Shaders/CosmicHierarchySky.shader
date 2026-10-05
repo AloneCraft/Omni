@@ -47,7 +47,7 @@ Shader "Omni/CosmicScale/CosmicHierarchySky"
                 float3 d = normalize(input.direction);
                 float3 dx = ddx(d), dy = ddy(d);
                 float pixelAngle = max(sqrt(max(dot(dx, dx), dot(dy, dy))), 1e-6);
-                return half4(CosmicMilkyWayLight(_CosmicHierarchySkyOrigin.xyz, d, pixelAngle) * weight * _Exposure, 1);
+                return half4(CosmicHierarchySkyLight(_CosmicHierarchySkyOrigin.xyz, d, pixelAngle) * weight * _Exposure, 1);
             }
             ENDHLSL
         }

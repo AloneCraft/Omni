@@ -14,11 +14,17 @@ float4 _CosmicHierarchyMilkyWayY;
 float4 _CosmicHierarchyMilkyWayZ;
 // xyz = カメラの位置（天の川の座標系、kpc）、w = 天の川の中にいる重み（外へ出ると 0、天の川の体積と二重に描かない）。
 float4 _CosmicHierarchySkyOrigin;
-// x = 淡い光の目の順応の倍率（カメラの位置の空の平均の明るさから。CosmicMilkyWayLight.AdaptationGain、Director が書く）。
+// x = 淡い光の目の順応の倍率（カメラの位置の空の平均の明るさから。CosmicMilkyWayLight.AdaptationGain、Director が書く）、y = 1 で診断（いて座A* の空を星の地図だけにする）。
 float4 _CosmicHierarchySkyLight;
 // データの星の地図。_CosmicHierarchyStarMapInfo: x = 1 面のセルの数 N、y = 明るさの倍率、z = 地図がある（1）。
 TEXTURE2D(_CosmicHierarchyStarMap);
 float4 _CosmicHierarchyStarMapInfo;
+// 淡い光の小さな地図（立方体の 6 面 × N² を横に並べた RenderTexture、Runtime/Hierarchy/CosmicHierarchySkyAtlas.cs が CosmicHierarchySkyBake.shader で描く。
+// 中身は「明るさの面密度」の色で、画素の大きさと順応の倍率は引く側で掛ける）。_CosmicHierarchySkyAtlas = カメラの位置から、_CosmicHierarchySgrAAtlas = いて座A* から。
+// _CosmicHierarchySkyAtlasInfo: x = カメラの位置の地図がある（1）、y = いて座A* の地図がある（1）、z = 1 面のセルの数 N。無いとき（Edit モードなど）は視線を直接積分する。
+TEXTURE2D(_CosmicHierarchySkyAtlas); SAMPLER(sampler_CosmicHierarchySkyAtlas);
+TEXTURE2D(_CosmicHierarchySgrAAtlas); SAMPLER(sampler_CosmicHierarchySgrAAtlas);
+float4 _CosmicHierarchySkyAtlasInfo;
 
 #define COSMIC_MW_R0 8.275
 #define COSMIC_MW_SCALE_LENGTH 2.6
@@ -92,8 +98,9 @@ float CosmicMwExtinction(float3 p, float footprint)
     return smooth * clump;
 }
 
-// 天の川の淡い光の 1 画素の明るさと色。origin は天の川の座標系（kpc）、directionWorld はワールドの単位ベクトル。
-float3 CosmicMilkyWayLight(float3 origin, float3 directionWorld, float pixelAngle)
+// 天の川の淡い光の面密度（色つき、画素の大きさ・順応を掛ける前）。origin は天の川の座標系（kpc）、directionWorld はワールドの単位ベクトル、
+// footprintAngle は塵の塊のノイズを間引く角度（1 画素または地図の 1 セルの大きさ、ラジアン）。
+float3 CosmicMilkyWaySurface(float3 origin, float3 directionWorld, float footprintAngle)
 {
     float3 d = float3(dot(directionWorld, _CosmicHierarchyMilkyWayX.xyz), dot(directionWorld, _CosmicHierarchyMilkyWayY.xyz), dot(directionWorld, _CosmicHierarchyMilkyWayZ.xyz));
     float ratio = pow(COSMIC_MW_PATH_END / COSMIC_MW_PATH_START, 1.0 / COSMIC_MW_PATH_STEPS);
@@ -118,14 +125,19 @@ float3 CosmicMilkyWayLight(float3 origin, float3 directionWorld, float pixelAngl
         float next = previous + stepLength, mid = 0.5 * (previous + next), dl = next - previous;
         float3 p = origin + d * mid;
         // 塵の塊のノイズは、歩幅より細かい模様の段を footprint で消す（歩幅方向の標本化不足を避ける）。
-        float extinction = CosmicMwExtinction(p, max(pixelAngle * mid, dl)) * dl;
+        float extinction = CosmicMwExtinction(p, max(footprintAngle * mid, dl)) * dl;
         sum += CosmicMwLuminosity(p) * exp(-0.921 * (optical + 0.5 * extinction)) * dl * 1000.0;
         optical += extinction;
         previous = next;
     }
     // 円盤（若い星を含む、白っぽい）とバルジ（古い星、橙）の色。
-    float3 color = sum.x * float3(1.0, 0.94, 0.86) + sum.y * float3(1.0, 0.80, 0.58);
-    return color * (pixelAngle * pixelAngle) * COSMIC_MW_TO_PIXEL * _CosmicHierarchySkyLight.x;
+    return sum.x * float3(1.0, 0.94, 0.86) + sum.y * float3(1.0, 0.80, 0.58);
+}
+
+// 天の川の淡い光の 1 画素の明るさと色（視線を直接積分する。地図が無いとき・地図を描くとき用）。
+float3 CosmicMilkyWayLight(float3 origin, float3 directionWorld, float pixelAngle)
+{
+    return CosmicMilkyWaySurface(origin, directionWorld, pixelAngle) * (pixelAngle * pixelAngle) * COSMIC_MW_TO_PIXEL * _CosmicHierarchySkyLight.x;
 }
 
 // 向き → 立方体の面（0..5: +X −X +Y −Y +Z −Z）と面の座標 0..1（CosmicMilkyWayLight.CubeFace と同じ）。
@@ -146,6 +158,27 @@ float3 CosmicHierarchyCubeDirection(int face, float2 uv)
     float3 d = face == 0 ? float3(1, -tc, -sc) : face == 1 ? float3(-1, -tc, sc) : face == 2 ? float3(sc, 1, tc)
         : face == 3 ? float3(sc, -1, -tc) : face == 4 ? float3(sc, -tc, 1) : float3(-sc, -tc, -1);
     return normalize(d);
+}
+
+// 淡い光の地図を向きで引く（面の中だけで線形補間する。面の縁の補間は隣の面を見ないが、地図の 1 セルはなだらかな光の 0.5° ほどなので差は見えない）。
+float3 CosmicHierarchyAtlasSurface(TEXTURE2D_PARAM(atlas, atlasSampler), float3 directionWorld)
+{
+    float cells = _CosmicHierarchySkyAtlasInfo.z;
+    float2 uv;
+    int face = CosmicHierarchyCubeFace(directionWorld, uv);
+    float2 p = clamp(uv * cells, 0.5, cells - 0.5);
+    return SAMPLE_TEXTURE2D_LOD(atlas, atlasSampler, float2((face * cells + p.x) / (6.0 * cells), p.y / cells), 0).rgb;
+}
+
+// カメラの位置から見た淡い光（スカイボックス）。地図があれば引き、無ければ視線を直接積分する。
+float3 CosmicHierarchySkyLight(float3 originKpc, float3 directionWorld, float pixelAngle)
+{
+    if (_CosmicHierarchySkyAtlasInfo.x > 0.5)
+    {
+        return CosmicHierarchyAtlasSurface(TEXTURE2D_ARGS(_CosmicHierarchySkyAtlas, sampler_CosmicHierarchySkyAtlas), directionWorld)
+            * (pixelAngle * pixelAngle) * COSMIC_MW_TO_PIXEL * _CosmicHierarchySkyLight.x;
+    }
+    return CosmicMilkyWayLight(originKpc, directionWorld, pixelAngle);
 }
 
 // データの星の地図（いて座A* から見た空）。セルとまわりの 8 セルを見て、画素の角度の大きさの光点で描きます（点群と同じ上限 6）。
@@ -178,7 +211,19 @@ float3 CosmicHierarchyStarMap(float3 directionWorld, float pixelAngle)
 // いて座A* の近くの空（レンズの画面外・突入の背景）: いて座A* の位置から見た淡い光と、データの星の地図。
 float3 CosmicHierarchySgrASky(float3 directionWorld, float pixelAngle)
 {
-    return CosmicMilkyWayLight(float3(0, 0, 0), directionWorld, pixelAngle) + CosmicHierarchyStarMap(directionWorld, pixelAngle);
+    // _CosmicHierarchySkyLight.y = 1: 診断（cosmic-sky=sgra-off）。淡い光を計算せず、星の地図だけにする。
+    if (_CosmicHierarchySkyLight.y > 0.5) return CosmicHierarchyStarMap(directionWorld, pixelAngle);
+    float3 light;
+    if (_CosmicHierarchySkyAtlasInfo.y > 0.5)
+    {
+        light = CosmicHierarchyAtlasSurface(TEXTURE2D_ARGS(_CosmicHierarchySgrAAtlas, sampler_CosmicHierarchySgrAAtlas), directionWorld)
+            * (pixelAngle * pixelAngle) * COSMIC_MW_TO_PIXEL * _CosmicHierarchySkyLight.x;
+    }
+    else
+    {
+        light = CosmicMilkyWayLight(float3(0, 0, 0), directionWorld, pixelAngle);
+    }
+    return light + CosmicHierarchyStarMap(directionWorld, pixelAngle);
 }
 
 #endif

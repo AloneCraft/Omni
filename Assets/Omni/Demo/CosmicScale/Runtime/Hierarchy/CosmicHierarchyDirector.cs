@@ -17,6 +17,15 @@ namespace Omni.CosmicScale{
     [DefaultExecutionOrder(-100)]
     public sealed class CosmicHierarchyDirector:MonoBehaviour{
         public const string EpochArgument="cosmic-epoch=";
+        /// <summary>
+        /// 診断用の起動引数 cosmic-sky=off（スカイボックスの淡い光を描かない）| sgra-off（いて座A* の近くの空を星の地図だけにする）。
+        /// Player の受入で空の重さを切り分けるためのもので、既定では何も変えません。
+        /// </summary>
+        public const string SkyDebugArgument="cosmic-sky=";
+        private static bool s_DebugSkyOff,s_DebugSgrAOff;
+        /// <summary>WriteGlobals が書いた、カメラの位置（天の川の座標系、kpc）と天の川の中にいる重み。</summary>
+        private static Vector3 s_SkyOrigin;
+        private static float s_SkyWeight;
         /// <summary>自動再生の1場面あたりの秒数。</summary>
         public const double SegmentSeconds=14.0;
         public const double OpeningHoldSeconds=4.0,EndingHoldSeconds=12.0;
@@ -73,6 +82,8 @@ namespace Omni.CosmicScale{
         [SerializeField]private float[] m_FlybyCoronaRatios=Array.Empty<float>();
         [Tooltip("いて座A* から見たデータの星の地図（レンズの画面外と突入の背景、CosmicHierarchySkyShading.hlsl）。Scene の生成時に焼きます。")]
         [SerializeField]private Texture2D m_StarMap;
+        [SerializeField]private Material m_SkyBakeMaterial;
+        private CosmicHierarchySkyAtlas m_SkyAtlas;
         [SerializeField]private L.Transform m_CameraPose;
         [SerializeField]private Camera m_Camera;
         [Tooltip("階層のノード（CosmicHierarchyCatalog の順）。親からの相対位置を書きます。")]
@@ -102,6 +113,10 @@ namespace Omni.CosmicScale{
         /// <summary>通過天体の枠（CosmicFlybyModel.SlotCount 個、恒星の型ごとの球のあとに体積を VolumeLooks の順）と、恒星のコロナの殻とその直径の比。</summary>
         public void ConfigureFlybys(L.Transform[] slots,L.Transform[] coronas,float[] coronaRatios){this.m_FlybySlots=slots;this.m_FlybyCoronas=coronas;this.m_FlybyCoronaRatios=coronaRatios;}
         public void ConfigureSky(Texture2D starMap){this.m_StarMap=starMap;}
+        /// <summary>淡い光の小さな地図を描く材質（CosmicHierarchySkyBake.shader）。無ければ視線を直接積分します。</summary>
+        public void ConfigureSkyBake(Material bake){this.m_SkyBakeMaterial=bake;}
+        /// <summary>淡い光の小さな地図（診断用。Play 中だけ）。</summary>
+        public CosmicHierarchySkyAtlas SkyAtlas=>this.m_SkyAtlas;
         /// <summary>星の地図を global に結びます（Edit モードの見た目のため Scene Builder からも呼びます）。</summary>
         public static void ApplyStarMap(Texture2D map){
             Shader.SetGlobalTexture(StarMapId,map!=null?(Texture)map:Texture2D.blackTexture);
@@ -146,6 +161,8 @@ namespace Omni.CosmicScale{
         private void Start(){
             this.m_Model=CosmicHierarchyModel.Default;
             this.m_State=new CosmicHierarchyState();
+            string skyDebug=CosmicScaleDirector.FindArgument(SkyDebugArgument,Environment.GetCommandLineArgs(),Application.absoluteURL);
+            s_DebugSkyOff=skyDebug=="off";s_DebugSgrAOff=skyDebug=="sgra-off";
             string[] arguments=Environment.GetCommandLineArgs();
             string start=CosmicScaleDirector.FindArgument(CosmicScaleDirector.StartArgument,arguments,Application.absoluteURL);
             this.m_U=start!=null&&double.TryParse(start,NumberStyles.Float,CultureInfo.InvariantCulture,out double u)?u:this.m_StartU;
@@ -161,9 +178,16 @@ namespace Omni.CosmicScale{
             ApplyStarMap(this.m_StarMap);
             this.WriteStaticNodes();
             this.Apply();
+            // いて座A* の空は位置が固定なので 1 回だけ描く（天の川の座標の軸の global は Apply が書いた）。
+            if(this.m_SkyBakeMaterial!=null&&!s_DebugSgrAOff){
+                this.m_SkyAtlas=new CosmicHierarchySkyAtlas(this.m_SkyBakeMaterial);
+                this.m_SkyAtlas.BakeSgrA();
+            }
         }
 
         private void OnDisable(){LensActive=false;PlungeActive=false;}
+
+        private void OnDestroy(){if(this.m_SkyAtlas!=null){this.m_SkyAtlas.Release();this.m_SkyAtlas=null;}}
 
         /// <summary>開始時刻（J2000.0 からの秒）。ISO 8601 の UTC か秒の数値。読めなければ <paramref name="fallback"/>。</summary>
         public static double ParseEpoch(string text,DateTime fallback){
@@ -292,6 +316,8 @@ namespace Omni.CosmicScale{
             // 焼いた体積（CosmicVolumeAtlas）。作成済みなら global を結び直すだけです。焼けない環境では解析的な経路になります。
             CosmicVolumeAtlas.EnsureBaked(this.m_VolumeBake);
             WriteGlobals(this.m_Model,this.m_State,this.m_Seconds,this.m_GlobalState);
+            // カメラの位置から見た淡い光の地図（天の川の外では使わないので描かない。動いたときだけ描き直す）。
+            if(this.m_SkyAtlas!=null&&s_SkyWeight>0.001f){this.m_SkyAtlas.Update(s_SkyOrigin);}
             this.ApplyExposure();
         }
 
@@ -527,10 +553,11 @@ namespace Omni.CosmicScale{
             Shader.SetGlobalVector(MilkyWayZId,new Vector4((float)axisZ.X,(float)axisZ.Y,(float)axisZ.Z,0));
             CosmicVector camera=CosmicMath.Difference(state.CameraPosition,state.World[milkyWay]);
             CosmicVector local=new CosmicVector(CosmicVector.Dot(camera,axisX),CosmicVector.Dot(camera,axisY),CosmicVector.Dot(camera,axisZ))/CosmicHierarchyCatalog.Kiloparsec;
-            float weight=(float)CosmicMilkyWayLight.InsideWeight(camera.Length/CosmicHierarchyCatalog.All[milkyWay].Radius);
+            float weight=s_DebugSkyOff?0f:(float)CosmicMilkyWayLight.InsideWeight(camera.Length/CosmicHierarchyCatalog.All[milkyWay].Radius);
             Shader.SetGlobalVector(SkyOriginId,new Vector4((float)local.X,(float)local.Y,(float)local.Z,weight));
+            s_SkyOrigin=new Vector3((float)local.X,(float)local.Y,(float)local.Z);s_SkyWeight=weight;
             // 淡い光の目の順応（いて座A* の近くで空一面が明るくなりすぎないように。CosmicMilkyWayLight.AdaptationGain）。
-            Shader.SetGlobalVector(SkyLightId,new Vector4(weight>0?(float)SkyAdaptationGain(local):1f,0,0,0));
+            Shader.SetGlobalVector(SkyLightId,new Vector4(weight>0?(float)SkyAdaptationGain(local):1f,s_DebugSgrAOff?1f:0f,0,0));
             // 点群の露出: カメラと注視点の距離（pc）の常用対数（CosmicPointCloudShading.hlsl）。
             Shader.SetGlobalVector(PointExposureId,new Vector4((float)Math.Log10(Math.Max(state.Distance,1)/CosmicHierarchyCatalog.Parsec),0,0,0));
         }

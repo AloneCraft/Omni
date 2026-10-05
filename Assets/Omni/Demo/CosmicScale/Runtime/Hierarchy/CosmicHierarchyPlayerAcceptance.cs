@@ -65,12 +65,14 @@ namespace Omni.CosmicScale{
                 Append(rows,Row(id,samples));
             }
             // 通し再生: 最初から自動再生と同じ速さで、突入を経て最初へ戻るまで。突入の区間は別に集計します。
-            director.Restart();director.Playing=true;
+            // 起動引数 -hierarchy-acceptance-quick では通し再生を省き（場面と突入の時点だけ測る）、設定を変えた比較を短時間で回せるようにします。
+            bool quick=Environment.GetCommandLineArgs().Any(a=>a.TrimStart('-')=="hierarchy-acceptance-quick");
+            director.Restart();director.Playing=!quick;
             samples.Clear();
             var plunge=new List<double>();
             bool plunged=false;
             double elapsed=0;
-            while(elapsed<ThroughLimitSeconds){
+            while(!quick&&elapsed<ThroughLimitSeconds){
                 yield return null;
                 double ms=Time.unscaledDeltaTime*1000.0;
                 elapsed+=ms/1000.0;
@@ -78,7 +80,7 @@ namespace Omni.CosmicScale{
                 if(director.Plunging){plunged=true;plunge.Add(ms);}
                 else if(plunged){break;}
             }
-            bool completed=plunged&&!director.Plunging;
+            bool completed=quick||(plunged&&!director.Plunging);
             string json="{\n  \"unity\": \""+Application.unityVersion+"\",\n  \"graphics\": \""+SystemInfo.graphicsDeviceType+" "+SystemInfo.graphicsDeviceName.Replace("\"","'")+"\",\n"
                 +"  \"screen\": \""+Screen.width+"x"+Screen.height+"\",\n  \"brg\": \""+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+"\",\n"
                 +"  \"throughCompleted\": "+(completed?"true":"false")+",\n  \"throughSeconds\": "+elapsed.ToString("0.0",CultureInfo.InvariantCulture)+",\n"

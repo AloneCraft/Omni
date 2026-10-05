@@ -3164,6 +3164,7 @@ MonoBehaviour:
   - 2.3
   - 1.3
   m_StarMap: {fileID: 2800000, guid: 8fe33794dd7031841af3a69cb5e495a7, type: 2}
+  m_SkyBakeMaterial: {fileID: 2100000, guid: 5841bfbcaa6d9b647aa0d7e0b411c003, type: 2}
   m_CameraPose: {fileID: 435279224}
   m_Camera: {fileID: 435279222}
   m_Nodes:
