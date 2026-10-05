@@ -32,8 +32,10 @@ namespace Omni.CosmicScale.Editor{
         public const string EarthCloudsPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthClouds8k.png";
         public const string MoonTexturePath="Assets/Omni/Demo/PlanetSurface/Textures/LrocGlobal4k.png";
         public const string SphereMeshPath=Folder+"/Meshes/CosmicSphere.asset";
-        public const string GolfBallMeshPath=Folder+"/Meshes/CosmicGolfBall.asset",BohrAtomMeshPath=Folder+"/Meshes/CosmicBohrAtom.asset",HemoglobinMeshPath=Folder+"/Meshes/CosmicHemoglobin.asset",
-            RedBloodCellMeshPath=Folder+"/Meshes/CosmicRedBloodCell.asset",GrainMeshPath=Folder+"/Meshes/CosmicGrain.asset";
+        public const string GolfBallMeshPath=Folder+"/Meshes/CosmicGolfBall.asset",AtomMarksMeshPath=Folder+"/Meshes/CosmicAtomMarks.asset",HemoglobinMeshPath=Folder+"/Meshes/CosmicHemoglobin.asset",
+            ProtonMarksMeshPath=Folder+"/Meshes/CosmicProtonMarks.asset",
+            RedBloodCellMeshPath=Folder+"/Meshes/CosmicRedBloodCell.asset",GrainMeshPath=Folder+"/Meshes/CosmicGrain.asset",
+            NucleonMeshPath=Folder+"/Meshes/CosmicNucleon.asset",NucleusMeshPath=Folder+"/Meshes/CosmicNucleus.asset";
         /// <summary>ゴルフボールのメッシュの分割数（立方体の 1 面あたり。間隔 約 0.011 rad で、ディンプルの半径に頂点 8 個）。</summary>
         public const int GolfBallFacets=144;
         /// <summary>砂粒の形のシード。</summary>
@@ -57,7 +59,7 @@ namespace Omni.CosmicScale.Editor{
 
         public static string ShaderPath(CosmicShaderKind kind)=>ShaderFolder+"/"+kind switch{
             CosmicShaderKind.Planet=>"CosmicPlanetLit",CosmicShaderKind.GasGiant=>"CosmicGasGiant",CosmicShaderKind.Star=>"CosmicStarSurface",
-            CosmicShaderKind.BlackHole=>"CosmicBlackHole",CosmicShaderKind.Micro=>"CosmicMicroLit",_=>"CosmicVolume",
+            CosmicShaderKind.BlackHole=>"CosmicBlackHole",CosmicShaderKind.Micro=>"CosmicMicroLit",CosmicShaderKind.Marks=>"CosmicMicroMarks",_=>"CosmicVolume",
         }+".shader";
         public const string CoronaShaderPath=ShaderFolder+"/CosmicStarCorona.shader";
         /// <summary>分割した地面（PlanetSurfaceLod のパッチ）を描くシェーダーと、その材質の名前の接尾辞（例: MoonSurface.mat）。</summary>
@@ -97,12 +99,15 @@ namespace Omni.CosmicScale.Editor{
             s_Touched.Clear();
             Mesh sphere=SaveAsset(CosmicScaleMeshBuilder.CreateSphere(SphereLongitudeSegments,SphereLatitudeSegments,"CosmicSphere"),SphereMeshPath);
             Mesh golfBall=SaveAsset(CosmicScaleMeshBuilder.CreateGolfBall(GolfBallFacets,"CosmicGolfBall"),GolfBallMeshPath);
-            Mesh bohrAtom=SaveAsset(CosmicScaleMeshBuilder.CreateBohrAtom("CosmicBohrAtom"),BohrAtomMeshPath);
+            Mesh atomMarks=SaveAsset(CosmicScaleMeshBuilder.CreateAtomMarks("CosmicAtomMarks"),AtomMarksMeshPath);
+            Mesh protonMarks=SaveAsset(CosmicScaleMeshBuilder.CreateProtonMarks("CosmicProtonMarks"),ProtonMarksMeshPath);
             Mesh hemoglobin=SaveAsset(CosmicScaleMeshBuilder.CreateHemoglobin("CosmicHemoglobin"),HemoglobinMeshPath);
             Mesh redBloodCell=SaveAsset(CosmicScaleMeshBuilder.CreateRedBloodCell("CosmicRedBloodCell"),RedBloodCellMeshPath);
             Mesh grain=SaveAsset(CosmicScaleMeshBuilder.CreateGrain(GrainSeed,160,80,"CosmicGrain"),GrainMeshPath);
+            Mesh nucleon=SaveAsset(CosmicScaleMeshBuilder.CreateNucleon("CosmicNucleon"),NucleonMeshPath);
+            Mesh nucleus=SaveAsset(CosmicScaleMeshBuilder.CreateNucleus("CosmicNucleus"),NucleusMeshPath);
             Mesh MeshOf(CosmicMeshKind kind)=>kind switch{
-                CosmicMeshKind.GolfBall=>golfBall,CosmicMeshKind.BohrAtom=>bohrAtom,CosmicMeshKind.Hemoglobin=>hemoglobin,CosmicMeshKind.RedBloodCell=>redBloodCell,CosmicMeshKind.Grain=>grain,_=>sphere,
+                CosmicMeshKind.GolfBall=>golfBall,CosmicMeshKind.AtomMarks=>atomMarks,CosmicMeshKind.ProtonMarks=>protonMarks,CosmicMeshKind.Hemoglobin=>hemoglobin,CosmicMeshKind.RedBloodCell=>redBloodCell,CosmicMeshKind.Grain=>grain,CosmicMeshKind.Nucleon=>nucleon,CosmicMeshKind.Nucleus=>nucleus,_=>sphere,
             };
             GameObject worldObject=RootObject(scene,"LogicalWorld");
             if(worldObject.GetComponent<L.Transform>()==null){worldObject.AddComponent<L.Transform>();}
@@ -121,6 +126,11 @@ namespace Omni.CosmicScale.Editor{
                 L.Scalar scale=CosmicMath.Number(scaleMeters);
                 pose.LocalScale=new L.Vector3(scale,scale,scale);pose.SyncUnityTransform();
                 Renderer(pose.gameObject,MeshOf(look.Mesh),BodyMaterial(i,entry,look));
+                if(look.HasMarks){
+                    L.Transform marks=Root(world,entry.Id+" Marks",placement.Center,CosmicMath.Rotation(placement.Rotation));
+                    marks.LocalScale=new L.Vector3(scale,scale,scale);marks.SyncUnityTransform();
+                    Renderer(marks.gameObject,MeshOf(look.MarksMesh),MarksMaterial(i,entry,look));
+                }
                 if(look.SplitSurface){
                     // 分割した地面（PlanetSurfaceLod）: 天体と同じ位置・向きの倍率 1 の Logical Transform。Play 中はパッチで描き、球は隠します。
                     L.Transform surfacePose=Root(world,entry.Id+" Surface",placement.Center,CosmicMath.Rotation(placement.Rotation));
@@ -199,6 +209,14 @@ namespace Omni.CosmicScale.Editor{
                 material.SetTexture("_LandMask",look.UsesEarthMaps?Load<Texture2D>(EarthLandMaskPath):null);
             }
             material.renderQueue=look.RenderQueue>0?look.RenderQueue:-1;
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static Material MarksMaterial(int index,CosmicEntry entry,CosmicLook look){
+            Material material=ShaderMaterial(Folder+"/Materials/"+entry.Id+"Marks.mat",entry.Id+"Marks",ShaderPath(CosmicShaderKind.Marks));
+            Apply(material,index,0,look.Seed,Vector4.zero,look.MarksP1,Vector4.zero,Vector4.zero);
+            material.SetFloat("_MarksZTest",(float)(look.MarksOnTop?UnityEngine.Rendering.CompareFunction.Always:UnityEngine.Rendering.CompareFunction.LessEqual));
             EditorUtility.SetDirty(material);
             return material;
         }

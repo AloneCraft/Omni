@@ -46,9 +46,9 @@ namespace Omni.CosmicScale.Editor{
         /// 格子状の面を足します（columns × rows の頂点。UV の x が材質の番号、y が物体空間の Z 軸のまわりの回転の角速度（rad/s、0 で静止。
         /// CosmicOpaquePass の頂点関数が回す））。四角形ごとに、幾何法線（Unity の cross）が頂点の法線と同じ向きになる巻き順を選びます。
         /// </summary>
-        private static void AddGrid(List<Vector3> vertices,List<Vector3> normals,List<Vector2> uvs,List<int> triangles,int columns,int rows,Func<int,int,(Vector3 position,Vector3 normal)> point,float material,float spin=0){
+        private static void AddGrid(List<Vector3> vertices,List<Vector3> normals,List<Vector2> uvs,List<int> triangles,int columns,int rows,Func<int,int,(Vector3 position,Vector3 normal)> point,float material){
             int start=vertices.Count;
-            for(int y=0;y<rows;y++){for(int x=0;x<columns;x++){var p=point(x,y);vertices.Add(p.position);normals.Add(p.normal.normalized);uvs.Add(new Vector2(material,spin));}}
+            for(int y=0;y<rows;y++){for(int x=0;x<columns;x++){var p=point(x,y);vertices.Add(p.position);normals.Add(p.normal.normalized);uvs.Add(new Vector2(material,0));}}
             for(int y=0;y+1<rows;y++){
                 for(int x=0;x+1<columns;x++){
                     int a=start+y*columns+x,b=a+1,c=a+columns+1,d=a+columns;
@@ -60,13 +60,13 @@ namespace Omni.CosmicScale.Editor{
             }
         }
 
-        /// <summary>球を足します（緯度経度の格子）。spin は物体空間の Z 軸のまわりの回転の角速度（rad/s、<see cref="AddGrid"/>）。</summary>
-        private static void AddSphere(List<Vector3> vertices,List<Vector3> normals,List<Vector2> uvs,List<int> triangles,Vector3 center,float radius,float material,int longitude=16,int latitude=10,float spin=0){
+        /// <summary>球を足します（緯度経度の格子）。</summary>
+        private static void AddSphere(List<Vector3> vertices,List<Vector3> normals,List<Vector2> uvs,List<int> triangles,Vector3 center,float radius,float material,int longitude=16,int latitude=10){
             AddGrid(vertices,normals,uvs,triangles,longitude+1,latitude+1,(x,y)=>{
                 double lat=((double)y/latitude-0.5)*Math.PI,lon=(double)x/longitude*2*Math.PI;
                 var unit=new Vector3((float)(Math.Cos(lat)*Math.Cos(lon)),(float)Math.Sin(lat),(float)(Math.Cos(lat)*Math.Sin(lon)));
                 return (center+unit*radius,unit);
-            },material,spin);
+            },material);
         }
 
         private static Mesh BuildMesh(string name,List<Vector3> vertices,List<Vector3> normals,List<Vector2> uvs,List<int> triangles){
@@ -122,33 +122,131 @@ namespace Omni.CosmicScale.Editor{
             return BuildMesh(name,v,n,uv,t);
         }
 
-        /// <summary>鉄原子の模型の電子が殻に沿って回る角速度（rad/s）。shell は内側から 0（K 殻）。内側の殻ほど速くします（図解の演出）。</summary>
+        /// <summary>鉄原子の印の電子が殻の球面の上を回る角速度（rad/s）。shell は内側から 0（K 殻）。内側の殻ほど速くします（図解の演出）。</summary>
         public static float ElectronSpin(int shell)=>1.2f/Mathf.Pow(shell+1,0.75f);
 
-        /// <summary>
-        /// 鉄原子の教科書の殻のモデル（直径 1、殻は XY の面）: K・L・M・N の殻の輪と、2・8・14・2 個の電子。UV の x が材質の番号（2 殻の輪、3 電子）。
-        /// 電子は殻に沿って回ります（2026-10-05 のユーザーの指示。UV の y が角速度、内側の殻ほど速い <see cref="ElectronSpin"/>）。
-        /// 原子核は実寸（原子の約 2.7 万分の 1。この段では 1 画素未満）なので描きません（2026-10-05 のユーザーの指示: 原子核と電子の距離は実際どおり大きく離す）。
-        /// </summary>
-        public static Mesh CreateBohrAtom(string name){
+        /// <summary>核子の球（直径 1）。UV は (0, 0)。</summary>
+        public static Mesh CreateNucleon(string name){
             var v=new List<Vector3>();var n=new List<Vector3>();var uv=new List<Vector2>();var t=new List<int>();
-            float[] shells={0.16f,0.26f,0.36f,0.46f};
-            int[] electrons={2,8,14,2};
-            for(int k=0;k<shells.Length;k++){
-                float radius=shells[k];
-                const float tube=0.004f;
-                AddGrid(v,n,uv,t,129,9,(x,y)=>{
-                    double u=x/128.0*2*Math.PI,w=y/8.0*2*Math.PI;
-                    var ring=new Vector3((float)Math.Cos(u),(float)Math.Sin(u),0);
-                    var normal=ring*(float)Math.Cos(w)+new Vector3(0,0,(float)Math.Sin(w));
-                    return (ring*radius+normal*tube,normal);
-                },2);
-                for(int e=0;e<electrons[k];e++){
-                    double angle=2*Math.PI*e/electrons[k]+k*0.7;
-                    AddSphere(v,n,uv,t,new Vector3((float)Math.Cos(angle),(float)Math.Sin(angle),0)*radius,0.016f,3,12,8,ElectronSpin(k));
-                }
+            AddSphere(v,n,uv,t,Vector3.zero,0.5f,0,48,32);
+            return BuildMesh(name,v,n,uv,t);
+        }
+
+        /// <summary>
+        /// 鉄 56 の原子核の模型（直径 1 = カタログの原子核の直径）: <see cref="CosmicNucleusModel"/> の核子の球のうち、陽子の段の 1 個を除く 55 個。
+        /// UV の x が 0 陽子、1 中性子（y は 0）。陽子の段の陽子は陽子の段の物が同じ位置に描きます。
+        /// </summary>
+        public static Mesh CreateNucleus(string name){
+            var v=new List<Vector3>();var n=new List<Vector3>();var uv=new List<Vector2>();var t=new List<int>();
+            double unit=CosmicCatalog.Find("FeNucleus").DiameterMeters;
+            float radius=(float)(CosmicNucleusModel.NucleonRadiusMeters/unit);
+            for(int i=0;i<CosmicNucleusModel.NucleonCount;i++){
+                if(i==CosmicNucleusModel.StageProtonIndex){continue;}
+                CosmicVector p=CosmicNucleusModel.Positions[i]*(1.0/unit);
+                AddSphere(v,n,uv,t,new Vector3((float)p.X,(float)p.Y,(float)p.Z),radius,CosmicNucleusModel.IsProton(i)?0:1,24,16);
             }
             return BuildMesh(name,v,n,uv,t);
+        }
+
+        /// <summary>
+        /// 「印」のメッシュ（CosmicMicroMarks.hlsl の頂点の規約）。1 つの印は 4 頂点の四角形で、点は画面上で一定の画素の大きさ、
+        /// 線の区間は画素の幅で、頂点関数が広げます。POSITION（点・回転の軸・区間の始め）、NORMAL（区間の終わり）、
+        /// TEXCOORD0（角または (端, 側)、種類、画素の大きさ）、TEXCOORD1（半径・角速度・位相、または半径・角の範囲）、TEXCOORD2（表示の条件）、COLOR（明るさを含む色）。
+        /// </summary>
+        private sealed class MarksBuilder{
+            private readonly List<Vector3> m_Positions=new(),m_Normals=new();
+            private readonly List<Vector4> m_Shape=new(),m_Motion=new(),m_Fade=new();
+            private readonly List<Color> m_Colors=new();
+            private readonly List<int> m_Triangles=new();
+            private static readonly Vector2[] s_PointCorners={new(-1,-1),new(1,-1),new(1,1),new(-1,1)};
+            private static readonly Vector2[] s_SegmentCorners={new(0,-1),new(1,-1),new(1,1),new(0,1)};
+
+            public void Point(Vector3 position,int kind,float radiusPixels,Vector4 motion,Vector4 fade,Color color)=>this.Quad(position,Vector3.zero,s_PointCorners,kind,radiusPixels,motion,fade,color);
+            public void Segment(Vector3 start,Vector3 end,int kind,float widthPixels,Vector4 motion,Vector4 fade,Color color)=>this.Quad(start,end,s_SegmentCorners,kind,widthPixels*0.5f,motion,fade,color);
+
+            private void Quad(Vector3 position,Vector3 normal,Vector2[] corners,int kind,float size,Vector4 motion,Vector4 fade,Color color){
+                int first=this.m_Positions.Count;
+                foreach(Vector2 corner in corners){
+                    this.m_Positions.Add(position);this.m_Normals.Add(normal);
+                    this.m_Shape.Add(new Vector4(corner.x,corner.y,kind,size));this.m_Motion.Add(motion);this.m_Fade.Add(fade);this.m_Colors.Add(color);
+                }
+                this.m_Triangles.AddRange(new[]{first,first+1,first+2,first,first+2,first+3});
+            }
+
+            public Mesh Build(string name){
+                var mesh=new Mesh{name=name,indexFormat=IndexFormat.UInt32};
+                mesh.SetVertices(this.m_Positions);mesh.SetNormals(this.m_Normals);
+                mesh.SetUVs(0,this.m_Shape);mesh.SetUVs(1,this.m_Motion);mesh.SetUVs(2,this.m_Fade);mesh.SetColors(this.m_Colors);
+                mesh.SetTriangles(this.m_Triangles,0);
+                // 点は頂点関数で動き・広がるので、物体（直径 1）を包む箱にします。
+                mesh.bounds=new Bounds(Vector3.zero,Vector3.one*1.2f);
+                return mesh;
+            }
+        }
+
+        /// <summary>
+        /// 鉄原子の印（直径 1）: K・L・M・N の殻（半径 0.16、0.26、0.36、0.46）に電子 2・8・14・2 個。電子は大きさが測れないので画面上で半径 4 画素の光る点で描き、
+        /// 電子ごとに違う軸のまわりを、殻の球面の上で回ります（2026-10-05 のユーザーの指示: 平面ではなく球の中を縦横無尽に。半径はあるべき殻の位置）。
+        /// 殻は、中心を通りカメラに向いた平面の円（殻の球の輪郭）を 1.4 画素の線で描きます。原子核（実寸。原子の約 2.7 万分の 1）が 1.5〜3 画素より小さく
+        /// 写るときは、中心に光る点を出します（2026-10-05 のユーザーの判断。近づくと原子核の模型が実寸で見える）。
+        /// </summary>
+        public static Mesh CreateAtomMarks(string name){
+            var marks=new MarksBuilder();
+            float[] shells={0.16f,0.26f,0.36f,0.46f};
+            int[] electrons={2,8,14,2};
+            var random=new System.Random(26);
+            // 明るさは 1.6 前後まで（HDR の大きな値はブルームで画面の広い範囲をにじませる。3.2 では陽子の段がピンクの雲になった）。
+            var electron=new Color(0.7f,1.1f,1.7f,1);
+            var shell=new Color(0.45f,0.56f,0.72f,1);
+            for(int k=0;k<shells.Length;k++){
+                for(int e=0;e<electrons[k];e++){
+                    double z=random.NextDouble()*2-1,phi=random.NextDouble()*2*Math.PI,r=Math.Sqrt(1-z*z);
+                    var axis=new Vector3((float)(r*Math.Cos(phi)),(float)z,(float)(r*Math.Sin(phi)));
+                    float phase=(float)(2*Math.PI*e/electrons[k]+random.NextDouble());
+                    marks.Point(axis,1,4f,new Vector4(shells[k],ElectronSpin(k),phase,0),Vector4.zero,electron);
+                }
+                const int segments=128;
+                for(int s=0;s<segments;s++){
+                    marks.Segment(Vector3.zero,Vector3.zero,2,1.4f,new Vector4(shells[k],(float)(2*Math.PI*s/segments),(float)(2*Math.PI*(s+1)/segments),0),Vector4.zero,shell);
+                }
+            }
+            float nucleus=(float)(CosmicCatalog.Find("FeNucleus").RadiusMeters/CosmicCatalog.Find("FeAtom").DiameterMeters);
+            marks.Point(Vector3.zero,0,4f,Vector4.zero,new Vector4(nucleus,3f,1.5f,0),new Color(1.7f,0.85f,0.5f,1));
+            return marks.Build(name);
+        }
+
+        /// <summary>
+        /// 陽子の印（直径 1）: 3 個のクォーク（アップ 2 個、ダウン 1 個。色荷の赤・緑・青）を画面上で半径 8 画素の光る点で、u = 0 のカメラに向いた三角形に置き、
+        /// グルーオンを波打つ 1.6 画素の線で結びます（2026-10-05 のユーザーの判断: 半透明の球と 3 個のクォーク）。陽子の玉の上に重ねて描き、
+        /// 陽子が見かけの半径 25〜60 画素より小さい段（原子核の模型の中の 1 個に見えるとき）では出しません。
+        /// </summary>
+        public static Mesh CreateProtonMarks(string name){
+            var marks=new MarksBuilder();
+            Quaternion view=Quaternion.Euler((float)CosmicShot.PitchDegrees,(float)CosmicShot.BaseYawDegrees,0);
+            Quaternion local=Quaternion.Inverse(CosmicLayout.OrientationOf(CosmicCatalog.Find("Proton")))*view;
+            Vector3 right=local*Vector3.right,up=local*Vector3.up,toward=local*Vector3.back;
+            var quarks=new Vector3[3];
+            for(int i=0;i<3;i++){
+                double angle=Math.PI/2+2*Math.PI*i/3;
+                quarks[i]=(right*(float)Math.Cos(angle)+up*(float)Math.Sin(angle))*0.2f+toward*0.05f;
+            }
+            // 明るさはブルームで陽子の玉を覆わない 1.6 前後まで。
+            Color[] colors={new Color(1.6f,0.35f,0.3f,1),new Color(0.35f,1.5f,0.45f,1),new Color(0.45f,0.6f,1.7f,1)};
+            var gluon=new Color(1.3f,1.0f,0.35f,1);
+            for(int i=0;i<3;i++){
+                Vector3 a=quarks[i],b=quarks[(i+1)%3];
+                Vector3 side=Vector3.Cross(b-a,toward).normalized;
+                const int segments=32;
+                Vector3 previous=a;
+                for(int s=1;s<=segments;s++){
+                    float t=(float)s/segments;
+                    Vector3 point=Vector3.Lerp(a,b,t)+side*(0.022f*Mathf.Sin(6*Mathf.PI*t)*Mathf.Sin(Mathf.PI*t));
+                    marks.Segment(previous,point,3,1.6f,Vector4.zero,Vector4.zero,gluon);
+                    previous=point;
+                }
+            }
+            for(int i=0;i<3;i++){marks.Point(quarks[i],0,8f,Vector4.zero,Vector4.zero,colors[i]);}
+            return marks.Build(name);
         }
 
         /// <summary>
@@ -300,7 +398,20 @@ namespace Omni.CosmicScale.Editor{
             target.Clear();
             target.name=source.name;target.indexFormat=source.indexFormat;
             target.SetVertices(source.vertices);target.SetNormals(source.normals);
-            var uv=new List<Vector2>();source.GetUVs(0,uv);target.SetUVs(0,uv);
+            // UV と頂点の色は、元の次元のまま全て写します（印のメッシュは UV 0〜2 が 4 成分で色を持つ。UV0 の 2 成分だけを写していたときは、
+            // 作り直すたびに印の種類と画素の大きさ・動き・色が消え、1 画素の点になっていた）。
+            for(int channel=0;channel<8;channel++){
+                var attribute=VertexAttribute.TexCoord0+channel;
+                if(!source.HasVertexAttribute(attribute)){continue;}
+                var uv=new List<Vector4>();source.GetUVs(channel,uv);
+                switch(source.GetVertexAttributeDimension(attribute)){
+                    case 1:case 2:target.SetUVs(channel,uv.ConvertAll(v=>(Vector2)v));break;
+                    case 3:target.SetUVs(channel,uv.ConvertAll(v=>(Vector3)v));break;
+                    default:target.SetUVs(channel,uv);break;
+                }
+            }
+            if(source.HasVertexAttribute(VertexAttribute.Color)){target.SetColors(source.colors);}
+            if(source.HasVertexAttribute(VertexAttribute.Tangent)){target.SetTangents(source.tangents);}
             target.subMeshCount=source.subMeshCount;
             for(int i=0;i<source.subMeshCount;i++){target.SetIndices(source.GetIndices(i),source.GetTopology(i),i,true,(int)source.GetBaseVertex(i));}
             target.bounds=source.bounds;

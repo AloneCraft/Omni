@@ -68,6 +68,7 @@ namespace Omni.CosmicScale{
                 CosmicEntry entry=CosmicCatalog.All[i];
                 double radius=entry.RadiusMeters;
                 L.Vector3 center;
+                if(entry.Phase==CosmicPhase.Nested){continue;}
                 if(entry.Phase==CosmicPhase.Row){
                     if(!L.Scalar.TrySubtract(x[i],anchorX,out L.Scalar cx)){throw new ArithmeticException("並びの位置が範囲外です。");}
                     // 中心を横一直線に揃える（天の川の中心 = 原点の高さ）。
@@ -77,11 +78,23 @@ namespace Omni.CosmicScale{
                 }
                 this.m_Placements[i]=new CosmicPlacement(center,radius,entry.VisualRadiusMeters,OrientationOf(entry));
             }
+            // 入れ子の段は、次の段の物の内側に置きます（陽子 ⊂ 原子核 ⊂ 原子）。後ろから順に決めます。
+            for(int i=count-2;i>=0;i--){
+                CosmicEntry entry=CosmicCatalog.All[i];
+                if(entry.Phase!=CosmicPhase.Nested){continue;}
+                L.Vector3 center=CosmicMath.Offset(this.m_Placements[i+1].Center,NestedOffset(entry));
+                this.m_Placements[i]=new CosmicPlacement(center,entry.RadiusMeters,entry.VisualRadiusMeters,OrientationOf(entry));
+            }
             this.m_Markers=new L.Vector3[CosmicMapMarker.All.Length];
             for(int i=0;i<this.m_Markers.Length;i++){
                 CosmicMapMarker marker=CosmicMapMarker.All[i];
                 this.m_Markers[i]=CosmicMath.Vector(MapPosition(marker.RaHours,marker.DecDegrees,marker.DistanceLightYears,basis));
             }
+        }
+
+        /// <summary>入れ子の段の、次の段の物の中心からの差（メートル）。陽子は原子核の模型の中の陽子の段の位置、原子核は原子の中心。</summary>
+        public static CosmicVector NestedOffset(CosmicEntry entry){
+            return entry.Id=="Proton"?CosmicNucleusModel.StageProtonOffset(OrientationOf(CosmicCatalog.Find("FeNucleus"))):new CosmicVector(0,0,0);
         }
 
         public CosmicPlacement this[int index]=>this.m_Placements[index];

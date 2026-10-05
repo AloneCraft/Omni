@@ -29,6 +29,8 @@ namespace Omni.CosmicScale{
         private static readonly int KeyLightId=Shader.PropertyToID("_CosmicKeyLight");
         private static readonly int SkyId=Shader.PropertyToID("_CosmicSky");
         private static readonly int DebugViewId=Shader.PropertyToID("_CosmicDebugView");
+        /// <summary>x = 主カメラの 1 画素の角度（rad）。原子と陽子の印（CosmicMicroMarks）は、俯瞰カメラでも主カメラから見た大きさで表示を決めます。</summary>
+        private static readonly int MainViewId=Shader.PropertyToID("_CosmicMainView");
         /// <summary>惑星を照らす演出用の主光源（天体から光源への向き、Logical の世界軸）。カメラ側の左上から。物理的な照明ではありません。</summary>
         public static readonly Vector3 KeyLightDirection=new Vector3(-0.78f,0.42f,-0.46f).normalized;
 
@@ -227,10 +229,14 @@ namespace Omni.CosmicScale{
                 // 論理 near は、カメラから最も近い物の面の手前に収まるよう、小さい物の段で小さくします（View Scale M = Camera の Near ÷ 論理 near）。
                 if(this.m_Radial==null){this.m_Radial=this.m_Camera.GetComponent<RadialCamera>();}
                 if(this.m_Radial!=null){this.m_Radial.nearClip=CosmicMath.Number(this.m_State.LogicalNear);}
+                float pixelAngle=2f*Mathf.Tan(this.m_Camera.fieldOfView*0.5f*Mathf.Deg2Rad)/Mathf.Max(1,this.m_Camera.pixelHeight);
+                Shader.SetGlobalVector(MainViewId,new Vector4(pixelAngle,0,0,0));
             }
             CosmicVolumeAtlas.EnsureBaked(this.m_VolumeBake);
             WriteGlobals(this.m_State,this.m_Time,this.m_GlobalState);
         }
+
+        private void OnDisable(){Shader.SetGlobalVector(MainViewId,Vector4.zero);}
 
         /// <summary>shader の global を書きます（Edit モードの見た目を整えるため Scene Builder からも呼びます）。</summary>
         public static void WriteGlobals(CosmicShotState state,double time,Vector4[] buffer){

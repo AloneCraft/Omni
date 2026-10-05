@@ -6,9 +6,7 @@
 // 頂点関数は1引数、Attributes/Varyings は最初から UNITY_VERTEX_INPUT_INSTANCE_ID を持ちます（BRG の sidecar 生成の条件）。
 // COSMIC_SURFACE_FROM_NORMAL（CosmicPlanetPatch）: 分割した地面（PlanetSurface のパッチ）用。物体空間はパッチの中心からの差なので、
 // 天体の局所の方向は頂点の法線（標高 0 の球では方向そのもの）から求め、UV（CosmicScale の球と同じ規約）も画素ごとに求めます。
-// COSMIC_SURFACE_MESH_NORMAL（CosmicMicroLit）: 球ではない形（凹んだゴルフボール、原子の模型、ヘモグロビン、赤血球、砂粒）用。表面の法線は頂点の法線の補間（物体空間）です。
-//   UV の y が 0 でない頂点（鉄原子の電子）は、物体空間の Z 軸のまわりを角速度 UV.y（rad/s）× CosmicSeconds() で回します。
-//   深度を書く3つのパスで同じ頂点関数を通るので、回した位置はパスの間で一致します。
+// COSMIC_SURFACE_MESH_NORMAL（CosmicMicroLit）: 球ではない形（凹んだゴルフボール、核子、原子核の模型、ヘモグロビン、赤血球、砂粒）用。表面の法線は頂点の法線の補間（物体空間）です。
 #ifndef COSMIC_OPAQUE_PASS_INCLUDED
 #define COSMIC_OPAQUE_PASS_INCLUDED
 
@@ -39,16 +37,6 @@ CosmicVaryings CosmicOpaqueVertex(CosmicAttributes input)
     UNITY_TRANSFER_INSTANCE_ID(input, output);
     precise float3 positionOS = input.positionOS.xyz;
     float3 normalOS = input.normalOS;
-#if defined(COSMIC_SURFACE_MESH_NORMAL)
-    if (input.uv.y != 0.0)
-    {
-        precise float angle = input.uv.y * CosmicSeconds();
-        precise float c = cos(angle);
-        precise float s = sin(angle);
-        positionOS.xy = float2(c * positionOS.x - s * positionOS.y, s * positionOS.x + c * positionOS.y);
-        normalOS.xy = float2(c * normalOS.x - s * normalOS.y, s * normalOS.x + c * normalOS.y);
-    }
-#endif
     if (OmniRadialUsesLogicalTransform())
     {
         output.positionCS = CosmicInvariantLogicalClip(positionOS);

@@ -99,8 +99,13 @@ namespace Omni.CosmicScale{
             double surface=double.PositiveInfinity;
             for(int k=Math.Max(0,center-1);k<=Math.Min(count-1,center+2);k++){
                 CosmicEntry entry=CosmicCatalog.All[k];
-                if(entry.Phase!=CosmicPhase.Row){continue;}
-                surface=Math.Min(surface,entry.SurfaceDistance(CosmicMath.Difference(camera,layout[k].Center)));
+                if(!entry.IsRowLike){continue;}
+                CosmicVector offset=CosmicMath.Difference(camera,layout[k].Center);
+                // 中空の物（鉄原子: 殻の線と電子の点だけ）は、見た目の球を固い面として扱わず、中心までの距離で near を決めます
+                // （カメラが殻を抜けて外へ出る所で、面までの距離が負から正へ変わり near が 48 倍跳んだ）。
+                double s=entry.Hollow?offset.Length:entry.SurfaceDistance(offset);
+                if(!(s>0)){continue;}
+                surface=Math.Min(surface,s);
             }
             return Math.Clamp(NearClearanceFraction*NearPlaneFactor(tanHalfFov)*surface,MinLogicalNear,DefaultLogicalNear);
         }
@@ -211,7 +216,7 @@ namespace Omni.CosmicScale{
                 CosmicEntry entry=CosmicCatalog.All[k];
                 float fade;
                 if(k==anchor){fade=1;}
-                else if(entry.Phase==CosmicPhase.Row){fade=1-map;}
+                else if(entry.IsRowLike){fade=1-map;}
                 // 入れ子の構造は、カメラが近づく直前の区間で1つずつ現れます（カメラを内側に含む大きな構造が先に画面を覆わないように）。
                 else{fade=(float)CosmicMath.SmoothStep(Math.Max(handover,k-1)+0.35,Math.Max(handover,k-1)+0.95,u);}
                 state.Fade[k]=fade;

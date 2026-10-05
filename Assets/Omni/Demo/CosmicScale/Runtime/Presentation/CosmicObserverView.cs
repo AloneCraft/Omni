@@ -233,8 +233,13 @@ namespace Omni.CosmicScale{
             if(layout==null){return height;}
             int lower=Mathf.Clamp((int)Math.Floor(state.U),0,CosmicCatalog.Count-1),upper=Math.Min(lower+1,CosmicCatalog.Count-1);
             for(int k=lower;k<=upper;k++){
-                if(CosmicCatalog.All[k].Phase!=CosmicPhase.Row){continue;}
+                if(!CosmicCatalog.All[k].IsRowLike){continue;}
                 float weight=Mathf.Clamp01(2f-2f*Mathf.Abs((float)(state.U-k)))*Mathf.Clamp01(state.Fade[k]);
+                // 中空の物（鉄原子）は、カメラがその中から外へ出るにつれて縁の重みを連続に上げます（中心までの距離 ÷ 半径が 1.05〜3。カメラが速く後退する区間なので広めに）。
+                if(CosmicCatalog.All[k].Hollow){
+                    double ratio=CosmicMath.Difference(layout[k].Center,state.CameraPosition).Length/Math.Max(layout[k].VisualRadius,1e-300);
+                    weight*=(float)CosmicMath.SmoothStep(1.05,3.0,ratio);
+                }
                 if(weight<=0f){continue;}
                 float edge=SubjectEdgeHeight(settings,layout,state,k,tanHalfFov,aspect);
                 if(edge>baseHeight){height=Mathf.Max(height,baseHeight*Mathf.Pow(edge/baseHeight,weight));}

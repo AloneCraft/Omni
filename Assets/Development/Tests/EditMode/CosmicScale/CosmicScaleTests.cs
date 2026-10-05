@@ -23,7 +23,9 @@ namespace Omni.CosmicScale.Tests{
         public void LadderStepsAreTwoToTenTimesAndMonotonic(){
             IReadOnlyList<CosmicEntry> all=CosmicCatalog.All;
             Assert.That(all.Count,Is.GreaterThanOrEqualTo(30));
-            Assert.That(all[0].Id,Is.EqualTo("FeAtom"),"先頭は鉄原子");
+            Assert.That(all[0].Id,Is.EqualTo("Proton"),"先頭は陽子");
+            Assert.That(all[1].Id,Is.EqualTo("FeNucleus"),"次が鉄の原子核");
+            Assert.That(all[2].Id,Is.EqualTo("FeAtom"),"その次が鉄原子");
             Assert.That(all[all.Count-1].Id,Is.EqualTo("ObservableUniverse"));
             int golf=CosmicCatalog.IndexOf("GolfBall"),soccer=CosmicCatalog.IndexOf("SoccerBall"),moon=CosmicCatalog.IndexOf("Moon");
             Assert.That(soccer,Is.EqualTo(golf+1));
@@ -47,7 +49,7 @@ namespace Omni.CosmicScale.Tests{
         /// 向きが格子をまたぐたびに跳び、背景（月の壁の縁）がガタガタに動きます（Q95.32 の 0.23 nm では 15 nm 先の原子で約 0.9°）。
         /// </summary>
         [Test]
-        public void CameraTurnsSmoothlyAtTheAtomStage(){
+        public void CameraTurnsSmoothlyAtTheSmallestStages(){
             CosmicLayout layout=CosmicLayout.Default;
             var previous=new CosmicShotState(CosmicCatalog.Count);
             var current=new CosmicShotState(CosmicCatalog.Count);
@@ -55,7 +57,8 @@ namespace Omni.CosmicScale.Tests{
             CosmicShot.Evaluate(layout,0,previous);
             double worst=0,worstU=0,total=0;
             int steps=0;
-            for(double u=step;u<=1.0+1e-9;u+=step){
+            // 陽子・原子核・原子の段（u = 0〜3）。
+            for(double u=step;u<=3.0+1e-9;u+=step){
                 CosmicShot.Evaluate(layout,u,current);
                 double angle=Quaternion.Angle(previous.CameraRotation,current.CameraRotation);
                 total+=angle;steps++;
@@ -131,9 +134,11 @@ namespace Omni.CosmicScale.Tests{
                 Quaternion inverse=Quaternion.Inverse(state.CameraRotation);
                 int center=(int)Math.Round(u);
                 for(int k=Math.Max(0,center-1);k<=Math.Min(CosmicCatalog.Count-1,center+2);k++){
-                    if(CosmicCatalog.All[k].Phase!=CosmicPhase.Row){continue;}
+                    if(!CosmicCatalog.All[k].IsRowLike){continue;}
                     CosmicVector toCenter=CosmicVector.Rotate(inverse,CosmicMath.Difference(layout[k].Center,state.CameraPosition));
                     double radius=layout[k].VisualRadius;
+                    // 中空の物（鉄原子: 殻の線と電子の点）は球の面を持たないので調べません。
+                    if(CosmicCatalog.All[k].Hollow){continue;}
                     for(int a=0;a<48;a++){
                         for(int b=1;b<24;b++){
                             double theta=Math.PI*b/24,phi=2*Math.PI*a/48;
@@ -158,9 +163,11 @@ namespace Omni.CosmicScale.Tests{
                 CosmicShot.Evaluate(layout,u,state);
                 for(int k=0;k<CosmicCatalog.Count;k++){
                     CosmicEntry entry=CosmicCatalog.All[k];
-                    if(entry.Phase!=CosmicPhase.Row){continue;}
-                    double surface=entry.SurfaceDistance(CosmicMath.Difference(state.CameraPosition,layout[k].Center));
-                    if(state.LogicalNear<=CosmicShot.MinLogicalNear){continue;}
+                    if(!entry.IsRowLike){continue;}
+                    CosmicVector offset=CosmicMath.Difference(state.CameraPosition,layout[k].Center);
+                    // 中空の物（鉄原子）は中心までの距離（論理 near と同じ扱い）。
+                    double surface=entry.Hollow?offset.Length:entry.SurfaceDistance(offset);
+                    if(state.LogicalNear<=CosmicShot.MinLogicalNear||!(surface>0)){continue;}
                     Assert.That(state.LogicalNear,Is.LessThanOrEqualTo(CosmicShot.NearClearanceFraction*surface*1.0000001),"u="+u.ToString("0.00")+" "+entry.Id);
                 }
                 double current=Math.Log(state.LogicalNear);
@@ -235,9 +242,50 @@ namespace Omni.CosmicScale.Tests{
             }
         }
 
+        /// <summary>
+        /// 入れ子の段: 原子核は原子の中心にあり、陽子は原子核の模型の中の、u = 0 のカメラに向いた側でいちばん外の陽子です
+        /// （カメラは陽子の前から後退して原子核全体を見せ、そのまま原子の殻の外まで下がる。2026-10-05 のユーザーの判断）。
+        /// </summary>
+        [Test]
+        public void NestedStagesSitInsideTheirContainers(){
+            CosmicLayout layout=CosmicLayout.Default;
+            int proton=CosmicCatalog.IndexOf("Proton"),nucleus=CosmicCatalog.IndexOf("FeNucleus"),atom=CosmicCatalog.IndexOf("FeAtom");
+            Assert.That(CosmicCatalog.All[proton].Phase,Is.EqualTo(CosmicPhase.Nested));
+            Assert.That(CosmicCatalog.All[nucleus].Phase,Is.EqualTo(CosmicPhase.Nested));
+            Assert.That(layout[nucleus].Center,Is.EqualTo(layout[atom].Center),"原子核は原子の中心");
+            CosmicVector offset=CosmicMath.Difference(layout[proton].Center,layout[nucleus].Center);
+            Assert.That(offset.Length+layout[proton].VisualRadius,Is.LessThanOrEqualTo(CosmicNucleusModel.OuterRadiusMeters*1.0001),"陽子は原子核の模型の中");
+            Assert.That(CosmicNucleusModel.IsProton(CosmicNucleusModel.StageProtonIndex),Is.True);
+            // u = 0 のカメラは原子核の外にいて、陽子は原子核の中心よりカメラの側にあります。
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            CosmicShot.Evaluate(layout,0,state);
+            CosmicVector camera=CosmicMath.Difference(state.CameraPosition,layout[nucleus].Center);
+            Assert.That(camera.Length,Is.GreaterThan(CosmicNucleusModel.OuterRadiusMeters),"カメラは原子核の外");
+            Assert.That(camera.X*offset.X+camera.Y*offset.Y+camera.Z*offset.Z,Is.GreaterThan(0),"陽子はカメラの側");
+        }
+
+        /// <summary>
+        /// 鉄 56 の原子核の模型: 陽子 26 個と中性子 30 個。核子の球（陽子の電荷半径）は重ならず、外側の半径はカタログの原子核の半径（1.2 fm × A^(1/3)）に近い。
+        /// </summary>
+        [Test]
+        public void NucleusModelHas26ProtonsAnd30NeutronsWithoutOverlap(){
+            int protons=0;
+            for(int i=0;i<CosmicNucleusModel.NucleonCount;i++){if(CosmicNucleusModel.IsProton(i)){protons++;}}
+            Assert.That(protons,Is.EqualTo(26));
+            Assert.That(CosmicNucleusModel.Positions.Count-protons,Is.EqualTo(30));
+            double closest=double.PositiveInfinity;
+            for(int i=0;i<CosmicNucleusModel.NucleonCount;i++){
+                for(int j=i+1;j<CosmicNucleusModel.NucleonCount;j++){
+                    closest=Math.Min(closest,(CosmicNucleusModel.Positions[i]-CosmicNucleusModel.Positions[j]).Length);
+                }
+            }
+            Assert.That(closest,Is.GreaterThanOrEqualTo(2*CosmicNucleusModel.NucleonRadiusMeters),"核子の球は重ならない");
+            Assert.That(CosmicNucleusModel.OuterRadiusMeters,Is.EqualTo(CosmicCatalog.Find("FeNucleus").RadiusMeters).Within(CosmicCatalog.Find("FeNucleus").RadiusMeters*0.15));
+        }
+
         [Test]
         public void RequestedBodiesAreOnTheLadderInOrder(){
-            string[] required={"FeAtom","Hemoglobin","RedBloodCell","SandGrain","GolfBall","SoccerBall","Moon","Earth","Jupiter","Sun","SgrA","Betelgeuse","TON618","MilkyWay","ObservableUniverse"};
+            string[] required={"Proton","FeNucleus","FeAtom","Hemoglobin","RedBloodCell","SandGrain","GolfBall","SoccerBall","Moon","Earth","Jupiter","Sun","SgrA","Betelgeuse","TON618","MilkyWay","ObservableUniverse"};
             int last=-1;
             foreach(string id in required){
                 int index=CosmicCatalog.IndexOf(id);
@@ -331,6 +379,8 @@ namespace Omni.CosmicScale.Tests{
                 previous=state.Distance;
                 for(int i=0;i<CosmicCatalog.Count;i++){
                     if(state.Fade[i]<0.01f){continue;}
+                    // 入れ子の段を包む物（原子核を包む原子）は、自分が主役になるまでカメラが中にいます（殻の内側から後退して出てくる）。
+                    if(i>0&&CosmicCatalog.All[i-1].Phase==CosmicPhase.Nested&&u<i){continue;}
                     double d=CosmicMath.Difference(state.CameraPosition,layout[i].Center).Length;
                     // 余裕は見た目の半径の 5% と、注視点までの距離の 10%（軌道が次の天体との間に保つ距離、CosmicShot.NextClearanceFraction）の
                     // 小さい方。冒頭のサッカーボールの段では、月の表面は 0.26 m 先のボールのすぐ横にあり、月の半径の 5%（87 km）は撮影の尺度に合わないため。
@@ -349,6 +399,8 @@ namespace Omni.CosmicScale.Tests{
             CosmicLayout layout=CosmicLayout.Default;
             var state=new CosmicShotState(CosmicCatalog.Count);
             for(int i=0;i+1<CosmicCatalog.FirstMapIndex;i++){
+                // 入れ子の段の次の段は、今の段を包む物（陽子を含む原子核、原子核を含む原子）なので、端から入ってはきません。
+                if(CosmicCatalog.All[i].Phase==CosmicPhase.Nested){continue;}
                 CosmicShot.Evaluate(layout,i,state);
                 CosmicLabelPlacement next=CosmicLabelProjection.Project(state.CameraPosition,Quaternion.Inverse(state.CameraRotation),state.TanHalfFov,1920,1080,layout[i+1].Center,layout[i+1].Radius,out _,out _);
                 Assert.That(!next.Visible||next.X>1920*0.75,Is.True,"u="+i+" で "+CosmicCatalog.All[i+1].Id+" はまだ画面の右端より外");
@@ -441,6 +493,8 @@ namespace Omni.CosmicScale.Tests{
             try{
                 CosmicStrings.Language=CosmicLanguage.English;
                 Assert.That(CosmicStrings.Size(CosmicCatalog.Find("SoccerBall").DiameterMeters),Is.EqualTo("22 cm"));
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("Proton").NominalDiameterMeters),Is.EqualTo("1.68 fm"));
+                Assert.That(CosmicStrings.Size(CosmicCatalog.Find("FeNucleus").NominalDiameterMeters),Is.EqualTo("9.18 fm"));
                 Assert.That(CosmicStrings.Size(CosmicCatalog.Find("FeAtom").NominalDiameterMeters),Is.EqualTo("0.252 nm"));
                 Assert.That(CosmicStrings.Size(CosmicCatalog.Find("Hemoglobin").NominalDiameterMeters),Is.EqualTo("6.4 nm"));
                 Assert.That(CosmicStrings.Size(CosmicCatalog.Find("RedBloodCell").NominalDiameterMeters),Is.EqualTo("7.8 um"));

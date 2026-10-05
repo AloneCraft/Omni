@@ -14,7 +14,7 @@ namespace Omni.CosmicScale{
         public const string LanguageArgument="cosmic-lang=";
         private static readonly Dictionary<string,(string en,string ja)> Table=new Dictionary<string,(string,string)>{
             ["app.brand"]=("O M N I   /   C O S M I C   S C A L E","O M N I   /   C O S M I C   S C A L E"),
-            ["app.title"]=("From an Atom to the Observable Universe","原子から観測可能な宇宙まで"),
+            ["app.title"]=("From a Proton to the Observable Universe","陽子から観測可能な宇宙まで"),
             ["app.subtitle"]=("One continuous camera move through a single Omni Logical space","ひとつの Omni Logical 空間を、カメラが途切れずに後退します"),
             ["caption.row"]=("Sizes are real. Objects are lined up side by side for comparison.","大きさは実寸。比較のために横に並べています。"),
             ["caption.map"]=("From here on, structures are shown at their real positions around the Milky Way.","ここからは天の川銀河を中心に、実際の位置で表示しています。"),
@@ -42,6 +42,7 @@ namespace Omni.CosmicScale{
             ["tech.logical"]=("Logical resolution: 2^-96 m (1.26e-29 m), range +-3.96e28 m","Logical の分解能: 2^-96 m (1.26e-29 m)、範囲 +-3.96e28 m"),
             ["tech.radial"]=("Radial depth: logarithmic, one camera from cm to the edge of the universe","Radial 深度: 対数。1台のカメラで cm から宇宙の果てまで"),
             ["tech.brg"]=("Renderer backend: {0}","描画経路: {0}"),
+            ["unit.fm"]=("{0} fm","{0} fm"),
             ["unit.nm"]=("{0} nm","{0} nm"),
             ["unit.um"]=("{0} um","{0} μm"),
             ["unit.mm"]=("{0} mm","{0} mm"),
@@ -86,6 +87,7 @@ namespace Omni.CosmicScale{
         public static string Size(double meters){
             const double km=1000,sun=1391400000,au=149597870700;
             double ly=CosmicCatalog.LightYearMeters;
+            if(meters<0.9e-12){return Format("unit.fm",Significant(meters*1e15));}
             if(meters<0.9e-6){return Format("unit.nm",Significant(meters*1e9));}
             if(meters<1e-4){return Format("unit.um",Significant(meters*1e6));}
             if(meters<1e-2){return Format("unit.mm",Significant(meters*1e3));}

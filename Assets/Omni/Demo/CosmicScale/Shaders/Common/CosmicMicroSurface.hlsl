@@ -1,11 +1,14 @@
-// CosmicScale の原子から砂粒・ゴルフボールまでの表面（CosmicMicroLit の ForwardLit）。形はメッシュ（CosmicScaleMeshBuilder）、色と細かい模様は計算で作ります。
+// CosmicScale の陽子から砂粒・ゴルフボールまでの表面（CosmicMicroLit の ForwardLit）。形はメッシュ（CosmicScaleMeshBuilder）、色と細かい模様は計算で作ります。
 // _CosmicBody.y: 0 = ゴルフボール（ディンプルはメッシュを実際に凹ませた形。CosmicScaleMeshBuilder.CreateGolfBall）、1 = 砂粒（石英）、
-//   2 = 鉄原子（教科書の殻のモデル。UV の x: 2 殻の輪、3 電子。電子は UV の y の角速度で殻に沿って回る（CosmicOpaquePass）。原子核は実寸で 1 画素未満なので描かない）、3 = ヘモグロビン（UV の x: 0 α 鎖、1 β 鎖、2 ヘム、3 鉄）、4 = 赤血球。
+//   3 = ヘモグロビン（UV の x: 0 α 鎖、1 β 鎖、2 ヘム、3 鉄）、4 = 赤血球、5 = 陽子の段の陽子、6 = 鉄 56 の原子核の模型（UV の x: 0 陽子、1 中性子）。
+//   鉄原子（2）は面を持たない印（CosmicMicroMarks）で描きます。
 // 照明は演出用の主光源（_CosmicKeyLight）の拡散と GGX の光沢、弱い環境の照り返し（URP のライトは使いません）。
 // _CosmicP1: x = 環境の明るさ（拡散の下地、主光源の強さに対する比）。
 // _CosmicP2: x = 図解のマットな陰影にする度合い（0..1）。1 では光学的な反射（鏡面・フレネル）を持たず、縁が明るい（原子と分子の図解）。
 #ifndef COSMIC_MICRO_SURFACE_INCLUDED
 #define COSMIC_MICRO_SURFACE_INCLUDED
+
+#include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicApparentSize.hlsl"
 
 // 照明。diffuse は拡散の色（金属は 0）、f0 は垂直入射の反射率（金属は色付き）。fill は主光源に依らない拡散の下地（環境）の強さ。
 float3 CosmicMicroShade(float3 diffuse, float3 f0, float roughness, float3 normalWS, float3 viewWS, float occlusion, float fill)
@@ -137,17 +140,6 @@ float3 CosmicSandGrainColor(CosmicSurface s)
     return color;
 }
 
-// ── 鉄原子（教科書の殻のモデル） ──
-float3 CosmicBohrAtomColor(CosmicSurface s)
-{
-    float id = s.uv.x;
-    float3 color = id < 2.5 ? float3(0.62, 0.68, 0.80) : float3(0.25, 0.55, 1.0);
-    float3 result = CosmicMicroShade(color, float3(0.03, 0.03, 0.03), 0.6, s.normalWS, s.viewWS, 1.0, _CosmicP1.x);
-    // 電子はわずかに光らせて見やすくします（図解の表現）。
-    if (id > 2.5) { result += color * 0.4; }
-    return result;
-}
-
 // ── ヘモグロビン（4 本の鎖とヘム） ──
 float3 CosmicHemoglobinColor(CosmicSurface s)
 {
@@ -176,14 +168,31 @@ float3 CosmicRedBloodCellColor(CosmicSurface s)
     return color;
 }
 
+// ── 核子（陽子と、原子核の模型の陽子・中性子） ── 図解の色: 陽子は赤、中性子は灰青。マットな陰影（原子と分子の図解と同じ）。
+// 陽子の段の陽子（kind 5）は、主カメラから見た見かけの半径が 25〜60 画素より大きく写ると、縁が明るく中の暗いガラスのような陰影に移ります
+// （中のクォークとグルーオンの印を玉の上に重ねて描くので、半透明の球の中が透けて見える。原子核の模型の中では他の陽子と同じ玉）。
+float3 CosmicNucleonColor(CosmicSurface s, float id)
+{
+    float3 color = id < 0.5 ? float3(0.86, 0.30, 0.26) : float3(0.62, 0.68, 0.80);
+    float3 lit = CosmicMicroShade(color, float3(0.03, 0.03, 0.03), 0.6, s.normalWS, s.viewWS, 1.0, _CosmicP1.x);
+    if (_CosmicBody.y > 4.5 && _CosmicBody.y < 5.5)
+    {
+        float glass = smoothstep(25.0, 60.0, CosmicApparentRadiusPixels(CosmicCenterObjectSpace(), 0.5));
+        float rim = pow(1.0 - saturate(dot(s.normalWS, s.viewWS)), 2.0);
+        float3 glassColor = color * _CosmicKeyLight.w * (0.08 + 0.9 * rim);
+        lit = lerp(lit, glassColor, glass);
+    }
+    return lit;
+}
+
 float3 CosmicSurfaceColor(CosmicSurface s)
 {
     uint kind = (uint)(_CosmicBody.y + 0.5);
     if (kind == 0) { return CosmicGolfBallColor(s); }
     if (kind == 1) { return CosmicSandGrainColor(s); }
-    if (kind == 2) { return CosmicBohrAtomColor(s); }
     if (kind == 3) { return CosmicHemoglobinColor(s); }
     if (kind == 4) { return CosmicRedBloodCellColor(s); }
+    if (kind == 5 || kind == 6) { return CosmicNucleonColor(s, kind == 5 ? 0.0 : s.uv.x); }
     return float3(0.5, 0.5, 0.5);
 }
 

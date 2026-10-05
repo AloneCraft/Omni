@@ -37,34 +37,57 @@ namespace Omni.CosmicScale.Tests{
         }
 
         /// <summary>
-        /// CosmicMicroLit の頂点関数は UV の y が 0 でない頂点を物体の Z 軸のまわりに角速度 UV.y で回すので、
-        /// 回すのは鉄原子の電子（UV の x = 3）だけで、他の形のメッシュは UV の y がすべて 0 です。
-        /// 砂粒のメッシュが UV に緯度（0〜1）を持っていたときは、時間とともに砂粒がねじれて折れ重なって見えていました。
+        /// 作り直しで既存のメッシュ資産へ書き写すとき（CosmicScaleSceneBuilder.SaveAsset）、UV の全ての次元と頂点の色が残ること。
+        /// UV0 の 2 成分だけを写していたときは、印のメッシュが 2 回目の作り直しから 1 画素の点の集まりになっていました。
         /// </summary>
         [Test]
-        public void MicroMeshesSpinOnlyTheElectrons(){
-            var paths=new[]{
-                Omni.CosmicScale.Editor.CosmicScaleSceneBuilder.GolfBallMeshPath,Omni.CosmicScale.Editor.CosmicScaleSceneBuilder.BohrAtomMeshPath,
-                Omni.CosmicScale.Editor.CosmicScaleSceneBuilder.HemoglobinMeshPath,Omni.CosmicScale.Editor.CosmicScaleSceneBuilder.RedBloodCellMeshPath,
-                Omni.CosmicScale.Editor.CosmicScaleSceneBuilder.GrainMeshPath,
-            };
-            var failures=new List<string>();
-            foreach(string path in paths){
-                var mesh=AssetDatabase.LoadAssetAtPath<Mesh>(path);
-                Assert.That(mesh,Is.Not.Null,path);
-                var uvs=new List<Vector2>();
-                mesh.GetUVs(0,uvs);
-                Assert.That(uvs.Count,Is.EqualTo(mesh.vertexCount),path);
-                int spinning=0,electrons=0;
-                foreach(Vector2 uv in uvs){
-                    bool electron=path==Omni.CosmicScale.Editor.CosmicScaleSceneBuilder.BohrAtomMeshPath&&uv.x>2.5f;
-                    if(electron){electrons++;if(!(uv.y>0)){failures.Add(path+": electron vertex without spin");break;}}
-                    else if(uv.y!=0){spinning++;}
+        public void CopiedMeshKeepsEveryVertexAttribute(){
+            Mesh source=Omni.CosmicScale.Editor.CosmicScaleMeshBuilder.CreateProtonMarks("CopySource");
+            var target=new Mesh();
+            try{
+                Omni.CosmicScale.Editor.CosmicScaleMeshBuilder.CopyMesh(source,target);
+                Assert.That(target.vertexCount,Is.EqualTo(source.vertexCount));
+                for(int channel=0;channel<3;channel++){
+                    var attribute=UnityEngine.Rendering.VertexAttribute.TexCoord0+channel;
+                    Assert.That(target.GetVertexAttributeDimension(attribute),Is.EqualTo(source.GetVertexAttributeDimension(attribute)),"UV"+channel+" の次元");
+                    var expected=new List<Vector4>();var actual=new List<Vector4>();
+                    source.GetUVs(channel,expected);target.GetUVs(channel,actual);
+                    Assert.That(actual,Is.EqualTo(expected),"UV"+channel);
                 }
-                if(spinning>0){failures.Add(path+": "+spinning+" non-electron vertices with UV.y != 0");}
-                if(path==Omni.CosmicScale.Editor.CosmicScaleSceneBuilder.BohrAtomMeshPath&&electrons==0){failures.Add(path+": no electron vertices");}
-            }
-            Assert.That(failures,Is.Empty);
+                Assert.That(target.colors,Is.EqualTo(source.colors),"頂点の色");
+                Assert.That(target.vertices,Is.EqualTo(source.vertices));
+                Assert.That(target.normals,Is.EqualTo(source.normals));
+            }finally{Object.DestroyImmediate(source);Object.DestroyImmediate(target);}
+        }
+
+        /// <summary>
+        /// 鉄原子の印: 電子は K・L・M・N の殻に 2・8・14・2 個で、どの電子も自分の殻の半径の球面の上を回ります（回転の軸は単位で、電子ごとに違う。
+        /// 2026-10-05 のユーザーの指示: 平面ではなく球の中を縦横無尽に。ただし半径はあるべき殻の位置）。印は 4 頂点で 1 つ。
+        /// </summary>
+        [Test]
+        public void AtomMarksKeepEachElectronOnItsShell(){
+            Mesh mesh=Omni.CosmicScale.Editor.CosmicScaleMeshBuilder.CreateAtomMarks("AtomMarksTest");
+            try{
+                var shape=new List<Vector4>();var motion=new List<Vector4>();var positions=new List<Vector3>();
+                mesh.GetUVs(0,shape);mesh.GetUVs(1,motion);mesh.GetVertices(positions);
+                Assert.That(mesh.vertexCount%4,Is.EqualTo(0));
+                float[] shells={0.16f,0.26f,0.36f,0.46f};
+                var counts=new int[shells.Length];
+                var axes=new List<Vector3>();
+                for(int v=0;v<mesh.vertexCount;v+=4){
+                    if(Mathf.RoundToInt(shape[v].z)!=1){continue;}
+                    int shell=System.Array.FindIndex(shells,r=>Mathf.Abs(r-motion[v].x)<1e-6f);
+                    Assert.That(shell,Is.GreaterThanOrEqualTo(0),"電子の半径が殻の半径: "+motion[v].x);
+                    counts[shell]++;
+                    Assert.That(positions[v].magnitude,Is.EqualTo(1f).Within(1e-4f),"回転の軸は単位");
+                    Assert.That(motion[v].y,Is.GreaterThan(0f),"電子は回る");
+                    for(int c=1;c<4;c++){Assert.That(motion[v+c],Is.EqualTo(motion[v]));Assert.That(positions[v+c],Is.EqualTo(positions[v]));}
+                    axes.Add(positions[v]);
+                }
+                Assert.That(counts,Is.EqualTo(new[]{2,8,14,2}));
+                // 軸は電子ごとに違い、1 つの平面に揃いません（どの 2 つも同じ向きでない）。
+                for(int i=0;i<axes.Count;i++){for(int j=i+1;j<axes.Count;j++){Assert.That(Mathf.Abs(Vector3.Dot(axes[i],axes[j])),Is.LessThan(0.9999f));}}
+            }finally{Object.DestroyImmediate(mesh);}
         }
     }
 }

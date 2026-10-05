@@ -2,13 +2,13 @@ using System;
 using UnityEngine;
 
 namespace Omni.CosmicScale.Editor{
-    /// <summary>描画方式（シェーダー）。Micro は原子から砂粒・ゴルフボールまでの CosmicMicroLit。</summary>
-    public enum CosmicShaderKind{Planet,GasGiant,Star,BlackHole,Volume,Micro}
+    /// <summary>描画方式（シェーダー）。Micro は陽子から砂粒・ゴルフボールまでの CosmicMicroLit、Marks は電子・クォークの点と殻・グルーオンの線（CosmicMicroMarks）。</summary>
+    public enum CosmicShaderKind{Planet,GasGiant,Star,BlackHole,Volume,Micro,Marks}
 
-    /// <summary>物体のメッシュ。Sphere は単位直径の球（全天体で共通）、GolfBall はディンプルを実際に凹ませた球、BohrAtom は鉄原子の殻のモデル（原子核の球と電子の殻の輪と電子）、
-    /// Hemoglobin は 4 本の鎖（凹凸のある球）とヘム（平たい円盤と鉄）、RedBloodCell は両面がくぼんだ円盤、Grain は角を丸めた多面体の砂粒
-    /// （<see cref="CosmicScaleMeshBuilder"/>）。</summary>
-    public enum CosmicMeshKind{Sphere,GolfBall,BohrAtom,Hemoglobin,RedBloodCell,Grain}
+    /// <summary>物体のメッシュ。Sphere は単位直径の球（全天体で共通）、GolfBall はディンプルを実際に凹ませた球、AtomMarks は鉄原子の印（殻を回る電子の点、殻の線、原子核の点）、
+    /// Hemoglobin は 4 本の鎖（凹凸のある球）とヘム（平たい円盤と鉄）、RedBloodCell は両面がくぼんだ円盤、Grain は角を丸めた多面体の砂粒、
+    /// Nucleon は核子の球、Nucleus は鉄 56 の原子核の模型、ProtonMarks は陽子の中のクォークの点とグルーオンの線（<see cref="CosmicScaleMeshBuilder"/>）。</summary>
+    public enum CosmicMeshKind{Sphere,GolfBall,AtomMarks,Hemoglobin,RedBloodCell,Grain,Nucleon,Nucleus,ProtonMarks}
 
     /// <summary>1段分の見た目の設定（材質の定数）。物理データ（寸法・位置）は CosmicCatalog、見た目はここ、と分けます。</summary>
     public sealed class CosmicLook{
@@ -37,6 +37,13 @@ namespace Omni.CosmicScale.Editor{
         public bool SplitSurface;
         /// <summary>この段を描くメッシュ。</summary>
         public CosmicMeshKind Mesh;
+        /// <summary>
+        /// 天体に重ねる「印」（CosmicMicroMarks。陽子のクォークとグルーオン）のメッシュ。天体と同じ位置・向き・大きさの別の Logical Transform に描きます。
+        /// MarksP1 は印の表示（物体の見かけの半径、画素）、MarksOnTop は玉の上に重ねる（ZTest Always。玉の中が透けて見える）。
+        /// </summary>
+        public bool HasMarks,MarksOnTop;
+        public CosmicMeshKind MarksMesh;
+        public Vector4 MarksP1;
     }
 
     /// <summary>
@@ -51,9 +58,16 @@ namespace Omni.CosmicScale.Editor{
         public const float BlackHoleExactLensRadius=6;
         public static CosmicLook For(CosmicEntry entry){
             switch(entry.Id){
-                // 原子から砂粒まで（CosmicMicroLit）。Kind 0 = ゴルフボール、1 = 砂粒、2 = 鉄原子（教科書の殻のモデル）、3 = ヘモグロビン（4 本の鎖とヘム）、
-                // 4 = 赤血球。原子と分子は図解のマットな陰影（P2.x = 1）。P1.x = 環境の下地。ゴルフボールのディンプルはメッシュの凹み（回転はしない）。
-                case "FeAtom":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=2,Seed=11,Mesh=CosmicMeshKind.BohrAtom,P1=new Vector4(0.35f,0,0,0),P2=new Vector4(1,0,0,0)};
+                // 陽子から砂粒まで（CosmicMicroLit）。Kind 0 = ゴルフボール、1 = 砂粒、3 = ヘモグロビン（4 本の鎖とヘム）、4 = 赤血球。
+                // 原子核と分子は図解のマットな陰影（P2.x = 1）。P1.x = 環境の下地。ゴルフボールのディンプルはメッシュの凹み（回転はしない）。
+                // 陽子（核子の球）と鉄 56 の原子核（陽子の段の 1 個を除く 55 個の核子の玉）。Kind 5 陽子、6 原子核（UV の x: 0 陽子、1 中性子）。
+                // 陽子の中のクォークとグルーオンの印は、陽子が見かけの半径 25〜60 画素より大きく写るときに玉の上へ重ねます（玉はガラスのような陰影に移る）。
+                case "Proton":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=5,Seed=19,Mesh=CosmicMeshKind.Nucleon,P1=new Vector4(0.35f,0,0,0),P2=new Vector4(1,0,0,0),
+                    HasMarks=true,MarksMesh=CosmicMeshKind.ProtonMarks,MarksP1=new Vector4(25,60,0,0),MarksOnTop=true};
+                case "FeNucleus":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=6,Seed=23,Mesh=CosmicMeshKind.Nucleus,P1=new Vector4(0.35f,0,0,0),P2=new Vector4(1,0,0,0)};
+                // 鉄原子は「印」だけで描きます: 殻の球面を回る電子の点、殻の細い線、原子核が画素より小さいときの中心の点（2026-10-05 のユーザーの判断）。
+                // 原子が見かけの半径 8〜20 画素より小さい段では印を出しません。
+                case "FeAtom":return new CosmicLook{Shader=CosmicShaderKind.Marks,Kind=2,Seed=11,Mesh=CosmicMeshKind.AtomMarks,P1=new Vector4(8,20,0,0)};
                 case "Hemoglobin":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=3,Seed=13,Mesh=CosmicMeshKind.Hemoglobin,P1=new Vector4(0.35f,0,0,0),P2=new Vector4(1,0,0,0)};
                 case "RedBloodCell":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=4,Seed=17,Mesh=CosmicMeshKind.RedBloodCell,P1=new Vector4(0.2f,0,0,0)};
                 case "SandGrain":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=1,Seed=3,Mesh=CosmicMeshKind.Grain};

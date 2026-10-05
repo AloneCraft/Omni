@@ -12,7 +12,7 @@ namespace Omni.CosmicScale{
     /// 配置の段階。Row は「比較のための横並び」（下端を揃えて左から小さい順）、Map は天の川を中心にした実際の位置（入れ子）。
     /// 2026-10-02 のユーザー判断: 銀河までは横並び、大規模構造（超銀河団〜観測可能な宇宙）だけ入れ子。
     /// </summary>
-    public enum CosmicPhase{Row,Map}
+    public enum CosmicPhase{Row,Map,Nested}
 
     /// <summary>寸法の単位。十進の値と掛け合わせて Logical（メートル）を作ります。</summary>
     public enum CosmicUnit{Meter,LightYear,SolarRadius,SolarMassHorizon}
@@ -35,6 +35,11 @@ namespace Omni.CosmicScale{
         public readonly bool Uncertain;
         /// <summary>入れ子の段階の中心位置（赤経 時、赤緯 度、天の川からの距離 光年）。Row の段は使いません。</summary>
         public readonly double RaHours,DecDegrees,DistanceLightYears;
+        /// <summary>
+        /// 中身の詰まった面を持たない物か（鉄原子: 殻の細い線と電子の点だけで、間はほとんど空っぽ）。カメラは原子核の段から後退して、
+        /// この物の中を通って外へ出ます。論理 near と俯瞰は、この物の見た目の球を固い面として扱いません。
+        /// </summary>
+        public bool Hollow{get;set;}
 
         public CosmicEntry(string id,string nameEn,string nameJa,CosmicKind kind,CosmicPhase phase,string value,CosmicUnit unit,double extent,
             string factEn,string factJa,string source,bool uncertain=false,double raHours=0,double decDegrees=0,double distanceLightYears=0){
@@ -55,6 +60,11 @@ namespace Omni.CosmicScale{
         /// <summary>カメラから物体の見た目の面までの距離（メートル）。offset はカメラの位置 − 物体の中心。内側は負です。</summary>
         public double SurfaceDistance(CosmicVector offset)=>offset.Length-this.VisualRadiusMeters;
         public bool IsStar=>this.Kind==CosmicKind.Star;
+        /// <summary>
+        /// 比較の並びと同じように、再生位置 u で主役になる段か（Row と、次の段の物の内側に置く Nested）。
+        /// Nested は陽子 ⊂ 原子核 ⊂ 原子のように、次の段の物の中に置きます（<see cref="CosmicLayout"/>）。
+        /// </summary>
+        public bool IsRowLike=>this.Phase==CosmicPhase.Row||this.Phase==CosmicPhase.Nested;
         /// <summary>不透明な物体として描く段（ラベルを隠す側になれる）。体積・ブラックホールは隠す側に入れません。</summary>
         public bool IsOpaque=>this.Kind==CosmicKind.Rocky||this.Kind==CosmicKind.GasGiant||this.Kind==CosmicKind.Star||this.Kind==CosmicKind.Everyday||this.Kind==CosmicKind.Micro;
     }
@@ -105,13 +115,22 @@ namespace Omni.CosmicScale{
         }
 
         private static List<CosmicEntry> Build(){
-            const CosmicPhase R=CosmicPhase.Row,M=CosmicPhase.Map;
+            const CosmicPhase R=CosmicPhase.Row,M=CosmicPhase.Map,N=CosmicPhase.Nested;
             const CosmicUnit m=CosmicUnit.Meter,ly=CosmicUnit.LightYear,rs=CosmicUnit.SolarRadius,bh=CosmicUnit.SolarMassHorizon;
             return new List<CosmicEntry>{
+                // 入れ子（Nested）: 陽子は原子核の模型の中の 1 個、原子核は原子の中心にあります（2026-10-05 のユーザーの判断）。
+                new CosmicEntry("Proton","Proton","陽子",CosmicKind.Micro,N,"0.0000000000000016828",m,1,
+                    "One of the 26 protons in the iron nucleus: three quarks (two up, one down) bound by gluons. Quarks have no measurable size, so they are drawn as points.",
+                    "鉄の原子核の 26 個の陽子の 1 つ。3 個のクォーク（アップ 2 個とダウン 1 個）をグルーオンがつなぎとめる。クォークは大きさが測れないほど小さく、点で描いている。",
+                    "CODATA 2018: proton rms charge radius 0.8414 fm"),
+                new CosmicEntry("FeNucleus","Iron-56 nucleus","鉄の原子核",CosmicKind.Micro,N,"0.000000000000009182",m,1,
+                    "26 protons and 30 neutrons packed together. Nearly all of the atom's mass sits in this speck, about 1/27,000 of the atom across.",
+                    "陽子 26 個と中性子 30 個が詰まっている。原子の質量のほとんどがここにあり、大きさは原子の約 2.7 万分の 1。",
+                    "Iron-56; nuclear radius r = 1.2 fm x A^(1/3) = 4.59 fm (Krane, Introductory Nuclear Physics); nucleons drawn at the proton charge radius"),
                 new CosmicEntry("FeAtom","Iron atom","鉄原子",CosmicKind.Micro,R,"0.000000000252",m,1,
-                    "26 electrons in the textbook shell model. The nucleus at the center is about 1/27,000 of the atom across, too small to see here.",
-                    "教科書の殻のモデルで描いた電子 26 個。中心の原子核は原子の約 2.7 万分の 1 の大きさで、この倍率では見えない。",
-                    "Iron-56; metallic radius of iron 126 pm (Fe-Fe distance in bcc iron 0.248 nm), stored at Logical's resolution; nuclear radius about 4.6 fm (r = 1.2 fm x A^(1/3))"),
+                    "26 electrons in the textbook shell model, drawn as points (an electron has no measurable size). The nucleus is about 1/27,000 of the atom across: almost everything in between is empty.",
+                    "教科書の殻のモデルで描いた電子 26 個（電子は大きさが測れないので点で描く）。中心の原子核は原子の約 2.7 万分の 1 で、その間はほとんど空っぽ。",
+                    "Iron-56; metallic radius of iron 126 pm (Fe-Fe distance in bcc iron 0.248 nm); nuclear radius about 4.6 fm (r = 1.2 fm x A^(1/3))"){Hollow=true},
                 new CosmicEntry("Hemoglobin","Hemoglobin","ヘモグロビン",CosmicKind.Micro,R,"0.0000000064",m,1,
                     "Four protein chains, each holding a heme with one iron atom. The iron binds the oxygen that blood carries.",
                     "4 本のたんぱく質の鎖が、鉄原子を 1 個ずつ持つヘムを抱える。血液が運ぶ酸素は、この鉄にくっつく。",

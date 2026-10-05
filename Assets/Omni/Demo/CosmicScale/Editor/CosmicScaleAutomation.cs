@@ -213,7 +213,7 @@ namespace Omni.CosmicScale.Editor{
                 // Scene を作ったときと配置の計算が食い違うと、天の川（原点）より左の天体がそろってずれます。
                 var drift=new StringBuilder("\nLayoutDrift=");
                 for(int k=0;k<CosmicCatalog.Count;k++){
-                    if(CosmicCatalog.All[k].Phase!=CosmicPhase.Row){continue;}
+                    if(!CosmicCatalog.All[k].IsRowLike){continue;}
                     GameObject body=GameObject.Find(CosmicCatalog.All[k].Id);
                     if(body==null||!Omni.Logical.RenderPose.TryResolve(body.transform,out Omni.Logical.RenderPose bodyPose)){continue;}
                     CosmicVector d=CosmicMath.Difference(bodyPose.Position.Value,director.Layout[k].Center);
