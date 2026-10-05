@@ -42,6 +42,7 @@ namespace Omni.CosmicScale{
             ["hint.keys.web"]=("Space pause   <- -> / drag previous/next   Wheel scrub   Home restart   M music   O overview   H hide UI   F3 tech","Space pause   <- -> / drag previous/next   Wheel scrub   Home restart   M music   O overview   H hide UI   F3 tech"),
             ["hint.touch"]=("Swipe previous/next   Tap pause/play","スワイプ 前/次   タップ 一時停止/再生"),
             ["state.paused"]=("Paused","一時停止"),
+            ["state.edit"]=("Edit Mode (not playing)","Edit Mode（再生していない）"),
             ["tech.title"]=("Omni technical overlay","Omni 技術情報"),
             ["caption.guide"]=("Shape reconstructed from an image by {0} ({1})","形は {0} の画像から再構成（{1}）"),
             ["wipe.caption"]=("Overview: the Radial world seen from above the main camera (depth log-compressed)","俯瞰: 主カメラの上から見下ろした Radial の世界（奥行きを対数で圧縮）"),

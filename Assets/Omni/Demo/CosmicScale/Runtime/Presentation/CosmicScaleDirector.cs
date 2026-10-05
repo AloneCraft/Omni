@@ -10,9 +10,15 @@ namespace Omni.CosmicScale{
     /// <see cref="CosmicShot.Evaluate"/> の結果を Main Camera の Logical Transform と shader の global（表示の重み・発光・時間・主光源・空）へ書きます。
     /// 天体の Logical 姿勢は Scene に保存した配置のまま変えません（自転・流れはシェーダーが時間で描きます）。
     /// 起動引数・URL クエリ: cosmic-u=&lt;再生位置&gt;、cosmic-autoplay=0（止めた状態で始める）、cosmic-lang=ja|en、cosmic-wipe=0（ワイプを消して始める）。
+    /// Edit Mode（Play していないとき）も、HUD と上下 2 分割の俯瞰と一緒に動きます（2026-10-06 のユーザーの指示）: 再生位置は止めたまま、
+    /// Inspector のスライダーで選んだ段（<see cref="SetEditModeU"/>。Scene には保存しない）を写し、シェーダーの時間だけを Editor から進めます
+    /// （<see cref="AdvanceEditModeTime"/>、CosmicEditModeAnimation）。入力・起動引数・BGM は Play 中だけです。
+    /// Edit Mode では主カメラの姿勢・画角は段を変えたときだけ書き（毎フレーム書くと Scene が変更扱いになり続ける）、保存の前に
+    /// 開始位置（<see cref="m_StartU"/>）へ戻します（<see cref="RestoreSavedPose"/>）。
     /// </summary>
+    [ExecuteAlways]
     [DefaultExecutionOrder(-100)]
-    public sealed class CosmicScaleDirector:MonoBehaviour{
+    public sealed class CosmicScaleDirector:MonoBehaviour,ICosmicEditModeAnimated{
         public const string StartArgument="cosmic-u=",AutoplayArgument="cosmic-autoplay=",WipeArgument="cosmic-wipe=",DebugArgument="cosmic-debug=",HideArgument="cosmic-hide=";
         /// <summary>自動再生の1段あたりの秒数。</summary>
         public const double SegmentSeconds=6.0;
@@ -60,6 +66,10 @@ namespace Omni.CosmicScale{
         private double m_LastTouchTime=double.NegativeInfinity;
 
         public void Configure(L.Transform cameraPose,Camera camera){this.m_CameraPose=cameraPose;this.m_Camera=camera;}
+        /// <summary>Edit Mode の Update の回数（自動化の editstate の診断）。</summary>
+        public int EditModeUpdates{get;private set;}
+        /// <summary>Play の開始位置（Scene に保存する値）。Edit Mode の保存の前に、主カメラをこの位置の姿勢へ戻します。</summary>
+        public double StartU=>this.m_StartU;
         public void ConfigureObserver(GameObject observer){this.m_Observer=observer;}
         public void ConfigureVolumeBake(ComputeShader bake){this.m_VolumeBake=bake;}
         /// <summary>ワイプ（RadialObserverRig）。無ければ null。</summary>
@@ -87,6 +97,7 @@ namespace Omni.CosmicScale{
         public event Action LanguageToggleRequested;
 
         private void Start(){
+            if(!Application.isPlaying){this.EnsureEditMode();return;}
             this.m_Layout=CosmicLayout.Default;
             this.m_State=new CosmicShotState(CosmicCatalog.Count);
             string[] arguments=Environment.GetCommandLineArgs();
@@ -106,6 +117,14 @@ namespace Omni.CosmicScale{
         }
 
         private void Update(){
+            if(!Application.isPlaying){
+                // Edit Mode: 姿勢は段を変えたときだけ書き、毎回は shader の global（時間など。Scene に保存されない値）だけを書きます。
+                if(!this.EnsureEditMode()){return;}
+                this.EditModeUpdates++;
+                this.WriteMainView();
+                WriteGlobals(this.m_State,this.m_Time,this.m_GlobalState);
+                return;
+            }
             if(!this.m_Started){return;}
             // 再生中のドメインの再読み込み（スクリプトの再コンパイル）では、シリアライズできない状態だけが失われるので作り直します。
             if(this.m_State==null){this.m_Layout=CosmicLayout.Default;this.m_State=new CosmicShotState(CosmicCatalog.Count);}
@@ -116,6 +135,50 @@ namespace Omni.CosmicScale{
             if(!this.InputSuppressed){this.ReadInput();}
             else if(this.m_Drag.Pressed||this.m_Drag.Active){this.m_Drag.Cancel();}
             this.Advance(dt);
+            this.Apply();
+        }
+
+        /// <summary>
+        /// Edit Mode の状態を用意します（初回は開始位置 <see cref="m_StartU"/> を写す）。主カメラが無いなど写せないときは false。
+        /// ドメインの再読み込みでは状態が失われるので、そのたびに作り直します。
+        /// </summary>
+        private bool EnsureEditMode(){
+            if(this.m_CameraPose==null||this.m_Camera==null){return false;}
+            if(this.m_State==null||!this.m_Started){
+                this.m_Layout=CosmicLayout.Default;
+                this.m_State=new CosmicShotState(CosmicCatalog.Count);
+                this.m_U=Math.Clamp(this.m_StartU,0,CosmicShot.MaxU);
+                this.m_Playing=false;
+                this.m_Started=true;
+                this.Apply();
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Edit Mode で写す段（再生位置 u）を変えます（Inspector のスライダー）。主カメラの姿勢・画角を書くので Scene は変更扱いになりますが、
+        /// 保存の前に開始位置へ戻します（<see cref="RestoreSavedPose"/>）。Play 中は何もしません。
+        /// </summary>
+        public void SetEditModeU(double u){
+            if(Application.isPlaying||!this.EnsureEditMode()){return;}
+            u=Math.Clamp(u,0,CosmicShot.MaxU);
+            if(u==this.m_U){return;}
+            this.m_U=u;
+            this.Apply();
+        }
+
+        /// <summary>Edit Mode のシェーダーの時間を進めます（Editor が前面にある間、CosmicEditModeAnimation が呼ぶ）。Play 中は何もしません。</summary>
+        public void AdvanceEditModeTime(double seconds){
+            if(Application.isPlaying){return;}
+            this.m_Time=(this.m_Time+Math.Clamp(seconds,0,0.1))%TimeWrapSeconds;
+        }
+
+        /// <summary>主カメラの姿勢・画角を開始位置の値へ戻します（Edit Mode の Scene の保存の前。Scene に保存する値を Play の開始と同じにする）。</summary>
+        public void RestoreSavedPose(){
+            if(Application.isPlaying||!this.EnsureEditMode()){return;}
+            double start=Math.Clamp(this.m_StartU,0,CosmicShot.MaxU);
+            if(start==this.m_U){return;}
+            this.m_U=start;
             this.Apply();
         }
 
@@ -236,11 +299,17 @@ namespace Omni.CosmicScale{
                 // 論理 near は、カメラから最も近い物の面の手前に収まるよう、小さい物の段で小さくします（View Scale M = Camera の Near ÷ 論理 near）。
                 if(this.m_Radial==null){this.m_Radial=this.m_Camera.GetComponent<RadialCamera>();}
                 if(this.m_Radial!=null){this.m_Radial.nearClip=CosmicMath.Number(this.m_State.LogicalNear);}
-                float pixelAngle=2f*Mathf.Tan(this.m_Camera.fieldOfView*0.5f*Mathf.Deg2Rad)/Mathf.Max(1,this.m_Camera.pixelHeight);
-                Shader.SetGlobalVector(MainViewId,new Vector4(pixelAngle,0,0,0));
+                this.WriteMainView();
             }
             CosmicVolumeAtlas.EnsureBaked(this.m_VolumeBake);
             WriteGlobals(this.m_State,this.m_Time,this.m_GlobalState);
+        }
+
+        /// <summary>主カメラの 1 画素の角度（_CosmicMainView.x）。画面の大きさ（Game View の分割）で変わるので、Edit Mode では毎回書きます。</summary>
+        private void WriteMainView(){
+            if(this.m_Camera==null){return;}
+            float pixelAngle=2f*Mathf.Tan(this.m_Camera.fieldOfView*0.5f*Mathf.Deg2Rad)/Mathf.Max(1,this.m_Camera.pixelHeight);
+            Shader.SetGlobalVector(MainViewId,new Vector4(pixelAngle,0,0,0));
         }
 
         private void OnDisable(){Shader.SetGlobalVector(MainViewId,Vector4.zero);}

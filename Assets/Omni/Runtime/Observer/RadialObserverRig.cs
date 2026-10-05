@@ -15,9 +15,11 @@ namespace Omni.Observer
     /// </para>
     /// <para>
     /// Rig配下は有限な描画空間です（原点がC）。LogicalTransformを付けないため、Cinemachineと同居できます。
-    /// Rig自体は動かさず、Cへの追従はPivot（論理）側で行います。Playモードだけで動作します。
+    /// Rig自体は動かさず、Cへの追従はPivot（論理）側で行います。既定ではPlayモードだけで動作します。
+    /// <see cref="RunInEditMode"/>をオンにしたRigだけ、Editモードでも登録と枠の表示を行います（オフのRigはEditモードで何も変えません）。
     /// </para>
     /// </summary>
+    [ExecuteAlways]
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(100)]
     [AddComponentMenu("Omni/Radial Observer Rig")]
@@ -44,6 +46,9 @@ namespace Omni.Observer
         [Tooltip("Observerカリングに通常の視錐台も含めます（Scene Viewの比較表示と同じ設定）。")]
         [SerializeField] private bool m_IncludeUnwarpedCullingVolume = true;
 
+        [Tooltip("Editモード（Playしていないとき）でも観察枠を登録・表示します。オフならPlayモードだけで動作します。")]
+        [SerializeField] private bool m_RunInEditMode;
+
         [Tooltip("全枠が共有する注視点。Rig直下の子です。")]
         [SerializeField] private global::UnityEngine.Transform m_Focus;
 
@@ -63,6 +68,8 @@ namespace Omni.Observer
         private Vector3 m_FocusVelocity;
         private Vector3 m_FocusSmoothed;
         private bool m_HasFocusSmoothed;
+        // 登録・枠の表示を始めているか（Editモードで動かさないRigは、OnDisableでも枠のCameraを変えない）。
+        private bool m_Running;
 
         /// <summary>注視点（Rig原点＝Cに対する変形後の位置）の親Transformです。</summary>
         public global::UnityEngine.Transform Focus => m_Focus;
@@ -79,6 +86,16 @@ namespace Omni.Observer
             get => m_DistanceInScale;
             set => m_DistanceInScale = value;
         }
+
+        /// <summary>Editモード（Playしていないとき）でも動作するかです。既定はオフ（Playモードだけ）。</summary>
+        public bool RunInEditMode
+        {
+            get => m_RunInEditMode;
+            set => m_RunInEditMode = value;
+        }
+
+        /// <summary>今動作すべきか（Playモード、または<see cref="RunInEditMode"/>がオン）。</summary>
+        private bool ShouldRun => Application.isPlaying || m_RunInEditMode;
 
         public ObserverLayoutPreset Layout
         {
@@ -110,6 +127,46 @@ namespace Omni.Observer
 
         private void OnEnable()
         {
+            if (ShouldRun)
+            {
+                Begin();
+            }
+        }
+
+        private void OnDisable()
+        {
+            End();
+        }
+
+        private void Update()
+        {
+            Tick();
+        }
+
+        /// <summary>
+        /// 毎フレームの更新です。動作すべきでない間（EditモードでRunInEditModeがオフ）は何もしません。
+        /// Editモードで設定をオンにすれば始め、オフにすれば登録を外して枠を消します。
+        /// </summary>
+        internal void Tick()
+        {
+            if (!ShouldRun)
+            {
+                End();
+                return;
+            }
+
+            if (!m_Running)
+            {
+                Begin();
+                return;
+            }
+
+            Refresh();
+        }
+
+        private void Begin()
+        {
+            m_Running = true;
             m_ContextProvider = ProvideContext;
             m_HasFrame = false;
             m_HasFocusSmoothed = false;
@@ -123,19 +180,20 @@ namespace Omni.Observer
             Refresh();
         }
 
-        private void OnDisable()
+        private void End()
         {
+            if (!m_Running)
+            {
+                return;
+            }
+
+            m_Running = false;
             UnregisterAll();
             m_ActiveSource = null;
             m_RegisteredSource = null;
             m_HasFrame = false;
             m_ContextProvider = null;
             SetSlotsEnabled(false);
-        }
-
-        private void Update()
-        {
-            Refresh();
         }
 
         internal void Refresh()
@@ -256,7 +314,7 @@ namespace Omni.Observer
 
         private void OnGUI()
         {
-            if (m_DisabledSource == null)
+            if (!m_Running || m_DisabledSource == null)
             {
                 return;
             }

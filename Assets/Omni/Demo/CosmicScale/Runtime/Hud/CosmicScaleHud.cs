@@ -17,7 +17,9 @@ namespace Omni.CosmicScale{
     /// 文字の大きさは基準 1920x1080 の画素で、動画サイトの標準の再生枠（約 0.6 倍）でも説明が 19 画素以上になる大きさにします
     /// （題 64、天体名 56、大きさ 34、説明 32、注記・ラベル 26、操作の説明 22）。
     /// 1 画素未満に縮んだ古い段は個別のラベルを出さず、「月 … 木星」のように束ねた1つのラベルにします（ラベルの過密を避ける）。
+    /// Edit Mode（Play していないとき）も表示します（2026-10-06 のユーザーの指示。一時停止の表示の代わりに「Edit Mode」）。
     /// </summary>
+    [ExecuteAlways]
     public sealed class CosmicScaleHud:MonoBehaviour{
         [SerializeField]private CosmicScaleDirector m_Director;
         private VisualElement m_Root,m_LabelLayer,m_Ui,m_RulerLayer,m_Tech,m_Wipe,m_WipeCaption,m_TopBlock,m_BottomBlock;
@@ -221,7 +223,7 @@ namespace Omni.CosmicScale{
             this.UpdateLabels(state,width,this.m_MainHeight);
             this.UpdateRuler(state,width);
             if(this.m_Director.TechVisible){this.UpdateTech(state);}
-            this.m_State.text=this.m_Director.Playing?"":CosmicStrings.Get("state.paused");
+            this.m_State.text=!Application.isPlaying?CosmicStrings.Get("state.edit"):this.m_Director.Playing?"":CosmicStrings.Get("state.paused");
             // 操作の説明は、最後の操作がタッチかどうかで切り替えます（スマホはスワイプとタップ）。
             if(this.m_HintTouch!=this.m_Director.TouchInput){this.m_HintTouch=this.m_Director.TouchInput;this.m_Hint.text=CosmicStrings.Get(this.HintKey);}
         }

@@ -28,7 +28,7 @@ RadialObserverRig       RadialObserverRig（登録・仮想論理視点・枠取
 - 平行投影の Camera は使わない。Radial は平行投影では常に恒等になり、変形後の世界を見られない。固定角度の枠（Front／Right／Top／Iso）も透視で作る。
 - 観察枠の Virtual Camera は枠ごとの専用 `OutputChannel`（Channel01〜05）に置き、枠の Brain をそのチャンネルだけにする。有効化時点で存在する他の Brain からは、そのチャンネルを外す（無効化で戻す）。有効化より後に作られた Brain は対象外。
 - ソースの `RadialCamera` が無効・破棄・未発見の間は、Registry の登録を外し、全枠の Camera を無効にする（枠が消える）。
-- Rig は Play モードだけで動作する（`ExecuteAlways` を付けない）。
+- Rig は既定で Play モードだけで動作する。`RunInEditMode`（既定オフ）をオンにした Rig だけ、Edit モードでも登録と枠の表示を行う（`ExecuteAlways`。オフの Rig は Edit モードで登録せず、枠の Camera も変えない。Edit モードでオフへ戻すと登録を外して枠を消す）。Edit モードの更新は Editor の player loop が回るときだけなので、毎フレーム動かすには利用側で `EditorApplication.QueuePlayerLoopUpdate` を呼ぶ（CosmicScale のデモ）。
 
 ## 枠取り（遠距離・巨大スケール）
 

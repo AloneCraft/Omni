@@ -41,5 +41,35 @@ namespace Omni.CosmicScale.Tests{
                 if(scene.IsValid()&&scene.isLoaded&&SceneManager.sceneCount>1){EditorSceneManager.CloseScene(scene,true);}
             }
         }
+
+        /// <summary>
+        /// Edit Mode（Play していないとき）は、選んだ段の主カメラの姿勢・画角を写し（Inspector のスライダー）、保存の前には開始位置へ戻します
+        /// （Scene に保存する値は Play の開始と同じ。2026-10-06 のユーザーの判断）。Scene は保存せずに閉じます。
+        /// </summary>
+        [Test]
+        public void EditModePreviewShowsTheChosenStageAndRestoresTheStartBeforeSaving(){
+            Scene scene=EditorSceneManager.OpenScene(CosmicScaleSceneBuilder.ScenePath,OpenSceneMode.Additive);
+            try{
+                CosmicScaleDirector director=null;
+                foreach(GameObject root in scene.GetRootGameObjects()){director??=root.GetComponentInChildren<CosmicScaleDirector>(true);}
+                Assert.That(director,Is.Not.Null);
+                Assert.That(Application.isPlaying,Is.False);
+                L.Transform pose=director.RenderCamera.GetComponent<L.Transform>();
+                Assert.That(pose,Is.Not.Null,"主カメラの Logical Transform");
+                double stage=CosmicCatalog.IndexOf("Sun");
+                director.SetEditModeU(stage);
+                var expected=new CosmicShotState(CosmicCatalog.Count);
+                CosmicShot.Evaluate(CosmicLayout.Default,stage,expected);
+                Assert.That(director.U,Is.EqualTo(stage));
+                Assert.That(pose.LocalPosition.Equals(expected.CameraPosition),Is.True,"選んだ段の主カメラの位置");
+                Assert.That(director.RenderCamera.fieldOfView,Is.EqualTo((float)expected.VerticalFovDegrees).Within(1e-4f));
+                director.RestoreSavedPose();
+                CosmicShot.Evaluate(CosmicLayout.Default,director.StartU,expected);
+                Assert.That(director.U,Is.EqualTo(director.StartU));
+                Assert.That(pose.LocalPosition.Equals(expected.CameraPosition),Is.True,"開始位置の主カメラの位置");
+            }finally{
+                if(scene.IsValid()&&scene.isLoaded&&SceneManager.sceneCount>1){EditorSceneManager.CloseScene(scene,true);}
+            }
+        }
     }
 }

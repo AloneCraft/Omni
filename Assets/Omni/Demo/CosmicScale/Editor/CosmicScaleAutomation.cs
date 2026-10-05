@@ -16,6 +16,7 @@ namespace Omni.CosmicScale.Editor{
     /// CosmicScale 専用のファイル要求ブリッジ。Temp/CosmicScale/request.txt を読み、response.txt へ結果を書きます（Tools/Invoke-CosmicScale.ps1）。
     /// 他のデモのブリッジとは別のファイルを使い、要求を奪い合いません。Scene を開く・Play に入る操作は未保存の Scene があれば拒否します。
     /// コマンド: build | status | open | play | stop | test | seek:&lt;u&gt; | pause | resume | shots | shot:&lt;u&gt; | grab:&lt;名前&gt; | timing:&lt;u&gt;:&lt;フレーム数&gt; | gameview-rect
+    /// | edittick:&lt;回数&gt;（Edit Mode の時間を進めて描き直す）| editu:&lt;u&gt;（Edit Mode で写す段）
     /// | fovdrag:&lt;溝の始め 0〜1&gt;:&lt;溝の終わり 0〜1&gt;:&lt;フレーム数&gt;
     /// | procedural:on | procedural:off（星雲を配布物と同じ手続きのガイドで描くか。Play 中に切り替える。Domain Reload で off に戻る）
     /// | procguide:&lt;名前&gt;（手続きのガイドの各スライスを Logs/CosmicScale/Screens/&lt;名前&gt;_&lt;星雲&gt;.png へ書き出す。符号化した値のまま）
@@ -121,6 +122,29 @@ namespace Omni.CosmicScale.Editor{
             }
             if(text.StartsWith("editgrab:",StringComparison.Ordinal)){return EditGrab(text.Substring(9));}
             if(text.StartsWith("editsurface:",StringComparison.Ordinal)){return EditSurface(text.Substring(12)=="1");}
+            if(text.StartsWith("edittick:",StringComparison.Ordinal)){
+                // Edit Mode の表示とアニメーションの確認: Editor が背面でも、次の回数だけ時間を進めて描き直します（CosmicEditModeAnimation）。
+                if(EditorApplication.isPlaying){throw new InvalidOperationException("Edit Mode で使います。");}
+                int ticks=int.Parse(text.Substring(9),CultureInfo.InvariantCulture);
+                CosmicEditModeAnimation.ForceTicks(ticks);
+                return "edittick="+ticks;
+            }
+            if(text=="editstate"){
+                CosmicScaleDirector stateDirector=UnityEngine.Object.FindFirstObjectByType<CosmicScaleDirector>();
+                Camera stateCamera=stateDirector!=null?stateDirector.RenderCamera:null;
+                return CosmicEditModeAnimation.Describe()+" started="+(stateDirector!=null&&stateDirector.Started)+
+                    " updates="+(stateDirector!=null?stateDirector.EditModeUpdates:-1)+
+                    " u="+(stateDirector!=null?stateDirector.U.ToString("0.###",CultureInfo.InvariantCulture):"-")+
+                    " mainRect="+(stateCamera!=null?stateCamera.rect.ToString():"-")+" frame="+Time.frameCount+" renderedFrame="+Time.renderedFrameCount;
+            }
+            if(text.StartsWith("editu:",StringComparison.Ordinal)){
+                // Edit Mode で写す段（Inspector のスライダーと同じ。Scene には保存しない）。
+                if(EditorApplication.isPlaying){throw new InvalidOperationException("Edit Mode で使います。");}
+                CosmicScaleDirector editDirector=UnityEngine.Object.FindFirstObjectByType<CosmicScaleDirector>();
+                if(editDirector==null){throw new InvalidOperationException("CosmicScale の進行役がありません。");}
+                CosmicEditModeAnimation.SetEditU(editDirector,Number(text.Substring(6)));
+                return "editu="+editDirector.U.ToString("0.###",CultureInfo.InvariantCulture);
+            }
             if(text=="close"){
                 // 空の Scene だけにします（git で Scene ファイルを戻す前に、開いている Scene を閉じておくため。未保存なら中止）。
                 if(EditorApplication.isPlaying){throw new InvalidOperationException("Play 中です。");}

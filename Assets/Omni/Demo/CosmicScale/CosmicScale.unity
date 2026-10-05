@@ -4285,7 +4285,7 @@ MonoBehaviour:
     AngularDampingMode: 0
     RotationDamping: {x: 1, y: 1, z: 1}
     QuaternionDamping: 1
-  FollowOffset: {x: 0, y: 1000, z: 0}
+  FollowOffset: {x: 0.077679485, y: 5.1912026, z: 0.6326486}
 --- !u!114 &992634480
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4312,8 +4312,8 @@ MonoBehaviour:
   Lens:
     FieldOfView: 20
     OrthographicSize: 10
-    NearClipPlane: 0.1
-    FarClipPlane: 20000
+    NearClipPlane: 0.01
+    FarClipPlane: 10.803384
     Dutch: 0
     ModeOverride: 0
     PhysicalProperties:
@@ -4507,7 +4507,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1138040235}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: 0.69942015, y: 0.04355383, z: -0.042778376, w: 0.7120987}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -9046,6 +9046,10 @@ PrefabInstance:
     - target: {fileID: 4113188821502231136, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_OrbitWipeArea
       value: 0.28
+      objectReference: {fileID: 0}
+    - target: {fileID: 4113188821502231136, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_RunInEditMode
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 4117541607095283717, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_LocalPosition.x

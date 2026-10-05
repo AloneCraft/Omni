@@ -352,6 +352,8 @@ namespace Omni.CosmicScale.Editor{
             serialized.FindProperty("m_Layout").intValue=(int)ObserverLayoutPreset.OrbitWipe;
             serialized.FindProperty("m_Corner").intValue=(int)ObserverCorner.BottomRight;
             serialized.FindProperty("m_OrbitWipeArea").floatValue=ObserverWipeArea;
+            // Play していないときも Game View を上下 2 分割で表示します（2026-10-06 のユーザーの指示。CosmicEditModeAnimation）。
+            serialized.FindProperty("m_RunInEditMode").boolValue=true;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             // 背景は主画面と同じ星空（単色だと、レンズで曲げた星空だけが円盤として浮いて見える）、色はポスト処理（ACES・露出）で主画面に揃えます。
             foreach(UniversalAdditionalCameraData data in rigObject.GetComponentsInChildren<UniversalAdditionalCameraData>(true)){

@@ -33,7 +33,9 @@ namespace Omni.CosmicScale{
     /// ・定規: 俯瞰の中で C から注視点までを測る縦の定規の目盛り。間隔は距離から動的に選び（<see cref="RulerStep"/>）、各目盛りの位置は
     ///   C と注視点を結ぶ線分の上の点を俯瞰のカメラで投影した高さ（遠い側ほど詰まる、遠近の正しい定規）です。
     /// 目標と高さは Cinemachine の Brain（LateUpdate）が読む前に書くため、実行順は director（−100）の後の Update で書きます。
+    /// Edit Mode（Play していないとき）も動きます（2026-10-06 のユーザーの指示。Rig は RunInEditMode をオンにして Edit Mode でも登録する）。
     /// </summary>
+    [ExecuteAlways]
     [DefaultExecutionOrder(50)]
     public sealed class CosmicObserverView:MonoBehaviour{
         /// <summary>カメラの模型の長さ（圧縮した世界の m）の上限。</summary>
@@ -297,11 +299,19 @@ namespace Omni.CosmicScale{
         }
 
         private void OnDestroy(){
-            if(this.m_Model!=null){Destroy(this.m_Model);}
-            if(this.m_Frustum!=null){Destroy(this.m_Frustum);}
+            DestroyMesh(this.m_Model);
+            DestroyMesh(this.m_Frustum);
         }
 
-        private void Update(){
+        private static void DestroyMesh(Mesh mesh){
+            if(mesh==null){return;}
+            if(Application.isPlaying){Destroy(mesh);}else{DestroyImmediate(mesh);}
+        }
+
+        private void Update(){this.Refresh();}
+
+        /// <summary>俯瞰カメラの目標・高さ・視野を、director の今の状態から書きます（毎フレームと、Edit Mode の保存の前）。</summary>
+        public void Refresh(){
             if(this.m_Rig==null||this.m_Director==null||!this.m_Director.Started||this.m_Director.State==null){return;}
             RadialCamera source=this.m_Rig.ActiveSource;
             if(source==null&&this.m_Director.RenderCamera!=null){source=this.m_Director.RenderCamera.GetComponent<RadialCamera>();}
@@ -385,7 +395,7 @@ namespace Omni.CosmicScale{
             var shape=main!=null?new Vector4(clip.x,clip.y,main.fieldOfView,main.aspect):Vector4.zero;
             bool frustum=shape.x>0&&shape.y>shape.x&&shape.z>0&&shape.w>0;
             if(frustum&&(this.m_Frustum==null||shape!=this.m_FrustumShape)){
-                if(this.m_Frustum==null){this.m_Frustum=new Mesh{name="CosmicObserverCameraFrustum"};}
+                if(this.m_Frustum==null){this.m_Frustum=new Mesh{name="CosmicObserverCameraFrustum",hideFlags=HideFlags.DontSave};}
                 BuildFrustum(this.m_Frustum,shape.x,shape.y,shape.z,shape.w);this.m_FrustumShape=shape;
             }
             Matrix4x4 frustumMatrix=Matrix4x4.TRS(origin,rotation,Vector3.one);
@@ -454,7 +464,7 @@ namespace Omni.CosmicScale{
             Square(0.12f,0.08f,1.2f,1f,back);
             Square(0.5f,0.16f,1.2f,1f,front);
             for(int c=0;c<4;c++){Line(back[c],front[c],1f);}
-            var mesh=new Mesh{name="CosmicObserverCameraModel"};
+            var mesh=new Mesh{name="CosmicObserverCameraModel",hideFlags=HideFlags.DontSave};
             mesh.SetVertices(points);mesh.SetColors(colors);
             var indices=new int[points.Count];for(int i=0;i<indices.Length;i++){indices[i]=i;}
             mesh.SetIndices(indices,MeshTopology.Lines,0);

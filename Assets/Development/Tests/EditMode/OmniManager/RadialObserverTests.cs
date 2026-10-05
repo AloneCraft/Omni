@@ -319,6 +319,54 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>
+        /// Editモードでは、RunInEditModeがオフのRigは何も変えず（登録しない・枠のCameraを触らない）、オンにすると登録して枠を出し、
+        /// オフへ戻すと登録を外して枠を消します（テストはEditモードで動く）。
+        /// </summary>
+        [Test]
+        public void Rig_InEditMode_RunsOnlyWhenRunInEditModeIsOn()
+        {
+            (GameObject sourceObject, _, RadialCamera driver) = CreateSource();
+            var rigObject = new GameObject("RadialObserverTests_EditRig");
+            var focus = new GameObject("Focus");
+            focus.transform.SetParent(rigObject.transform, false);
+            var slotObject = new GameObject("Slot");
+            slotObject.transform.SetParent(rigObject.transform, false);
+            Camera slotCamera = slotObject.AddComponent<Camera>();
+            slotCamera.enabled = false;
+            var slot = slotObject.AddComponent<RadialObserverSlot>();
+            slot.Configure(slotCamera, 0, ObserverSlotKind.Orbit, 0f, 25f, 50f);
+            var rig = rigObject.AddComponent<RadialObserverRig>();
+            rig.Configure(focus.transform, new[] { slot }, driver);
+            try
+            {
+                Assert.That(Application.isPlaying, Is.False);
+                Assert.That(rig.RunInEditMode, Is.False, "既定はPlayモードだけ");
+                rig.Tick();
+                Assert.That(rig.ActiveSource, Is.Null);
+                Assert.That(slotCamera.enabled, Is.False);
+                Assert.That(RadialGlobalWarpSourceRegistry.TryResolve(slotCamera, out _), Is.False);
+
+                rig.RunInEditMode = true;
+                rig.Tick();
+                Assert.That(rig.ActiveSource, Is.SameAs(driver));
+                Assert.That(slotCamera.enabled, Is.True);
+                Assert.That(RadialGlobalWarpSourceRegistry.TryResolve(slotCamera, out _), Is.True);
+
+                rig.RunInEditMode = false;
+                rig.Tick();
+                Assert.That(rig.ActiveSource, Is.Null);
+                Assert.That(slotCamera.enabled, Is.False);
+                Assert.That(RadialGlobalWarpSourceRegistry.TryResolve(slotCamera, out _), Is.False);
+            }
+            finally
+            {
+                RadialGlobalWarpSourceRegistry.Unregister(slotCamera);
+                UnityEngine.Object.DestroyImmediate(rigObject);
+                UnityEngine.Object.DestroyImmediate(sourceObject);
+            }
+        }
+
         // ── Prefab ────────────────────────────────────────────
 
         [Test]
