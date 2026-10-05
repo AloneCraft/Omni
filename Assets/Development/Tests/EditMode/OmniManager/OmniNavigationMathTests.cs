@@ -585,7 +585,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// Q95.32 の最小量子では既定の5%倍率が同じ量子へ丸められます。
+        /// Logical の最小量子（Q95.96 の 2^-96 m）では既定の5%倍率が同じ量子へ丸められます。
         /// その場合も、手前へ1ノッチで次の表現可能距離へ離れ、奥へ1ノッチで
         /// 同じ下限へ戻れることを確認します。
         /// </summary>
@@ -593,7 +593,7 @@ namespace Omni.Editor.Manager.Tests
         public void MinimumQuantumApproachDistance_UsesDirectedAdjacentQuantum()
         {
             Omni.Logical.Scalar quantum =
-                Parse("0.00000000023283064365386962890625");
+                Parse("0.000000000000000000000000000012621774483536188886587657044524579674771302961744368076324462890625");
             Assert.That(
                 OmniNavigationMath.TryResolveApproachDistance(
                     quantum, -1, ApproachStepRatio, quantum,

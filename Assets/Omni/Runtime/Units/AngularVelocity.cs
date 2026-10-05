@@ -60,7 +60,7 @@ namespace Omni.Units
 
         /// <summary>
         /// μと軌道半径からsqrt(μ/r³)を固定小数点だけで求めます。
-        /// μ/rを先に求めることでQ95.32の中間値を範囲内に保ち、
+        /// μ/rを先に求めることでScalarの中間値を範囲内に保ち、
         /// 最後の除算をQ31.96へ直接丸めます。
         /// </summary>
         public static bool TryFromKepler(

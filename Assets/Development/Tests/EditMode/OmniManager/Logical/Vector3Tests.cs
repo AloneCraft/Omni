@@ -142,7 +142,7 @@ namespace Omni.Logical
                 AssertMagnitudeLessThanPowerOfTwoQuanta(diff,4);
             }
             {
-                // 巨大成分の逆数がQ95.32の最小量子未満でも、縮小後の比率から正規化できる。
+                // 巨大成分の逆数がLogicalの最小量子未満でも、縮小後の比率から正規化できる。
                 Omni.Logical.Scalar huge = Parse("1e20");
                 var value = new Omni.Logical.Vector3(huge, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero);
                 Assert.That(Omni.Logical.Vector3.TryNormalize(value, out Omni.Logical.Vector3 normalized), Is.True);

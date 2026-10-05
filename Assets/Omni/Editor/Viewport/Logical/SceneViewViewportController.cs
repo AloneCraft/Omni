@@ -1417,7 +1417,7 @@ namespace Omni.Logical
             return math.all(math.isfinite(result));
         }
 
-        /// <summary>絶対worldをdouble化せず、対象との差だけを回し、最後のQ95.32丸めの残差を保持します。</summary>
+        /// <summary>絶対worldをdouble化せず、対象との差だけを回し、最後のLogicalへの丸めの残差を保持します。</summary>
         internal static bool TryResolveOrbitPresentation(in OrbitPresentationState start,
             in Omni.Logical.Quaternion rotation, out Omni.Logical.Vector3 relative, out double3 residual)
         {

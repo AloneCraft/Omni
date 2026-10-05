@@ -361,11 +361,11 @@ namespace Omni.Editor.Manager.Tests
         {
             m_Target = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             Omni.Logical.Transform logical = m_Target.AddComponent<Omni.Logical.Transform>();
-            logical.LocalPosition = Vector("0", "0", "0.0000000004656612873077392578125");
+            logical.LocalPosition = Vector("0", "0", "0.00000000000000000000000000002524354896707237777317531408904915934954260592348873615264892578125");
             logical.LocalScale = Vector(
-                "0.00000000023283064365386962890625",
-                "0.00000000023283064365386962890625",
-                "0.00000000023283064365386962890625");
+                "0.000000000000000000000000000012621774483536188886587657044524579674771302961744368076324462890625",
+                "0.000000000000000000000000000012621774483536188886587657044524579674771302961744368076324462890625",
+                "0.000000000000000000000000000012621774483536188886587657044524579674771302961744368076324462890625");
 
             Assert.That(
                 OmniApproachDriver.TryResolveNavigationTarget(
@@ -373,8 +373,8 @@ namespace Omni.Editor.Manager.Tests
                 Is.True);
             Assert.That(
                 target.Diameter,
-                Is.GreaterThanOrEqualTo(Parse("0.00000000023283064365386962890625")),
-                "Q95.32の最小量子を半径へ変換してゼロへ落としてはいけません。");
+                Is.GreaterThanOrEqualTo(Parse("0.000000000000000000000000000012621774483536188886587657044524579674771302961744368076324462890625")),
+                "Logicalの最小量子を半径へ変換してゼロへ落としてはいけません。");
         }
 
         /// <summary>
@@ -559,7 +559,7 @@ namespace Omni.Editor.Manager.Tests
             var anchor = new OmniNavigationAnchor(
                 OmniNavigationAnchorSource.ActiveSelection,
                 focus,
-                Parse("0.00000000023283064365386962890625"),
+                Parse("0.000000000000000000000000000012621774483536188886587657044524579674771302961744368076324462890625"),
                 Vector3.zero,
                 Vector2.zero,
                 1f,
@@ -598,7 +598,7 @@ namespace Omni.Editor.Manager.Tests
             var anchor = new OmniNavigationAnchor(
                 OmniNavigationAnchorSource.ActiveSelection,
                 focus,
-                Parse("0.00000000023283064365386962890625"),
+                Parse("0.000000000000000000000000000012621774483536188886587657044524579674771302961744368076324462890625"),
                 Vector3.zero,
                 Vector2.zero,
                 1f,
@@ -876,10 +876,10 @@ namespace Omni.Editor.Manager.Tests
         public void SaturatedPerspectiveWheel_DiscardsOverflowAndRecedesInOneStep()
         {
             Omni.Logical.Scalar quantum =
-                Parse("0.00000000023283064365386962890625");
+                Parse("0.000000000000000000000000000012621774483536188886587657044524579674771302961744368076324462890625");
             Omni.Logical.Position3 focus = Position("0", "0", "0");
             Omni.Logical.Position3 minimumEye = Position(
-                "0", "0.00000000023283064365386962890625", "0");
+                "0", "0.000000000000000000000000000012621774483536188886587657044524579674771302961744368076324462890625", "0");
             var anchor = new OmniNavigationAnchor(
                 OmniNavigationAnchorSource.ActiveSelection,
                 focus,
@@ -937,7 +937,7 @@ namespace Omni.Editor.Manager.Tests
             // 1イベントに複数ノッチが入って遠方から下限を跨いでも、下限を越えた
             // 段数だけを残さず、次の手前1ノッチで直ちに離脱できること。
             Omni.Logical.Position3 remoteEye = Position(
-                "0", "0.000000000931322574615478515625", "0");
+                "0", "0.0000000000000000000000000000504870979341447555463506281780983186990852118469774723052978515625", "0");
             Assert.That(
                 OmniSceneNavigationGestureRouter.TryResolveDistinctPerspectiveWheelSteps(
                     anchor,
@@ -987,16 +987,16 @@ namespace Omni.Editor.Manager.Tests
         public void MinimumSphereEyePlateau_DiscardsApproachAndRecedesInOneStep()
         {
             Omni.Logical.Scalar quantum =
-                Parse("0.00000000023283064365386962890625");
+                Parse("0.000000000000000000000000000012621774483536188886587657044524579674771302961744368076324462890625");
             Assert.That(
                 Omni.Logical.Scalar.TryScaleByPowerOfTwo(
                     quantum, 1, out Omni.Logical.Scalar doubledQuantum),
                 Is.True);
 
             Omni.Logical.Position3 focus = Position(
-                "0", "-0.00000000023283064365386962890625", "0");
+                "0", "-0.000000000000000000000000000012621774483536188886587657044524579674771302961744368076324462890625", "0");
             Omni.Logical.Position3 effectiveMinimumEye = Position(
-                "0", "0.00000000023283064365386962890625", "0");
+                "0", "0.000000000000000000000000000012621774483536188886587657044524579674771302961744368076324462890625", "0");
             var anchor = new OmniNavigationAnchor(
                 OmniNavigationAnchorSource.ActiveSelection,
                 focus,
@@ -1062,7 +1062,7 @@ namespace Omni.Editor.Manager.Tests
         public void PerspectiveWheel_ResolvableScalesKeepFivePercentCurveAndEventSplitting()
         {
             Omni.Logical.Scalar quantum =
-                Parse("0.00000000023283064365386962890625");
+                Parse("0.000000000000000000000000000012621774483536188886587657044524579674771302961744368076324462890625");
             Omni.Logical.Position3 focus = Position("0", "0", "0");
             Omni.Logical.Position3 startEye = Position("0", "0", "1");
 

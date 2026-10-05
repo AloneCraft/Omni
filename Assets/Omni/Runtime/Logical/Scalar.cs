@@ -7,7 +7,7 @@ namespace Omni.Logical
     /// 総ビット数は<see cref="Omni.Logical.Precision.TotalBits"/>、小数部は
     /// <see cref="Omni.Logical.Precision.FractionalBits"/>で、数値 = SignedRawInteger / 2^FractionalBits、
     /// 範囲は概ね ±2^<see cref="Omni.Logical.Precision.IntegerBits"/> です。
-    /// 構成はQ95.32へ固定されています。Omniの論理Position/Scaleで使う
+    /// 構成はQ95.96（192ビット）へ固定されています。Omniの論理Position/Scaleで使う
     /// 共通Scalar型です（Position用途の意味の分離は<see cref="Omni.Logical.Position3"/>で行い、
     /// Scaleはこの型を直接3成分（<see cref="Omni.Logical.Vector3"/>）で使います）。
     /// Silent Wraparound / Silent Clampは行わず、Overflowが起き得る演算はすべてTry APIです。
@@ -376,10 +376,10 @@ namespace Omni.Logical
         }
 
         /// <summary>
-        /// 内部の演出計算境界で倍精度値を最近接偶数で量子化します。
-        /// 公開Logical演算の精度契約を変えず、割当なしの一時評価にだけ使用します。
+        /// 倍精度値を最近接偶数で量子化します。非有限値と表現範囲外は失敗します。
+        /// 演出計算（倍精度）とLogicalの境界で使います。Logical演算そのものはScalarのまま行います。
         /// </summary>
-        internal static bool TryFromDouble(double value,out Omni.Logical.Scalar result)
+        public static bool TryFromDouble(double value,out Omni.Logical.Scalar result)
         {
             result=Zero;
             if(!Omni.Logical.BitUtility.TryFromDouble(value,FractionalBits,out Omni.Logical.IntRaw raw))
@@ -400,8 +400,8 @@ namespace Omni.Logical
             return Omni.Logical.BitUtility.TryToFloat(Raw, FractionalBits, out result);
         }
 
-        /// <summary>内部の演出計算境界で最近接偶数の倍精度値へ変換します。</summary>
-        internal bool TryToDouble(out double result)
+        /// <summary>最近接偶数の倍精度値へ変換します（表現範囲の値は常に有限の倍精度に収まります）。</summary>
+        public bool TryToDouble(out double result)
         {
             return Omni.Logical.BitUtility.TryToDouble(Raw,FractionalBits,out result);
         }
@@ -435,7 +435,7 @@ namespace Omni.Logical
         /// <para>
         /// <paramref name="countAtDefaultFractionalBits"/> は基準点となる小数部128ビットでの
         /// 実績値で、そこから線形に伸縮させます。加えて理論下限（F + log2(F) + 余裕）を
-        /// 必ず上回らせます。この基準点(128)は固定Q95.32の小数部とは
+        /// 必ず上回らせます。この基準点(128)は固定Q95.96の小数部とは
         /// 一致しません——反復回数を基準点で変えないのは、収束後の1ULP振動が反復回数の偶奇で
         /// 現れうるためです（基準点(128)そのものでの結果はビット単位で従来と一致させます）。
         /// </para>

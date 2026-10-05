@@ -39,7 +39,7 @@ namespace Omni.CosmicScale{
             ["tech.distance"]=("Camera distance to subject: {0} m","主役までのカメラ距離: {0} m"),
             ["tech.origin"]=("Camera distance from Logical origin: {0} m","Logical 原点からのカメラ距離: {0} m"),
             ["tech.float"]=("float32 position error at this distance: about {0} m","この距離の float32 の位置誤差: 約 {0} m"),
-            ["tech.logical"]=("Logical resolution: 2^-32 m (0.23 nm), range +-3.96e28 m","Logical の分解能: 2^-32 m (0.23 nm)、範囲 +-3.96e28 m"),
+            ["tech.logical"]=("Logical resolution: 2^-96 m (1.26e-29 m), range +-3.96e28 m","Logical の分解能: 2^-96 m (1.26e-29 m)、範囲 +-3.96e28 m"),
             ["tech.radial"]=("Radial depth: logarithmic, one camera from cm to the edge of the universe","Radial 深度: 対数。1台のカメラで cm から宇宙の果てまで"),
             ["tech.brg"]=("Renderer backend: {0}","描画経路: {0}"),
             ["unit.nm"]=("{0} nm","{0} nm"),

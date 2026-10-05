@@ -146,14 +146,18 @@ namespace Omni.Logical
 
         internal static Omni.Logical.Scalar ReadValue(SerializedProperty limbsProperty)
         {
-            var limbs = new ulong[Omni.Logical.Precision.LimbCount];
+            // 旧形式（Q95.32の2 limb）の保存値も同じ数値として読みます（ScalarFieldの読み込みと同じ規約）。
+            int length = limbsProperty.arraySize == Omni.Logical.IntRaw.LegacyLimbCount
+                ? Omni.Logical.IntRaw.LegacyLimbCount
+                : Omni.Logical.Precision.LimbCount;
+            var limbs = new ulong[length];
             int count = Mathf.Min(limbs.Length, limbsProperty.arraySize);
             for (int i = 0; i < count; i++)
             {
                 limbs[i] = unchecked((ulong)limbsProperty.GetArrayElementAtIndex(i).longValue);
             }
 
-            return new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromLimbArray(limbs));
+            return new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromSerializedLimbs(limbs));
         }
 
         internal static void WriteValue(SerializedProperty limbsProperty, Omni.Logical.Scalar value)

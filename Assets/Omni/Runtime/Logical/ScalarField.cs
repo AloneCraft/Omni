@@ -9,8 +9,8 @@ namespace Omni.Logical
     /// <para>
     /// <see cref="Omni.Logical.Scalar"/>自体は<c>readonly struct</c>で書き込み可能フィールドを持たないため
     /// Unityの標準シリアライザでは扱えません。このラッパーは<see cref="Omni.Logical.IntRaw.ToLimbArray"/>/
-    /// <see cref="Omni.Logical.IntRaw.FromLimbArray"/>を介して、シリアライズ時にlimb配列へパックし、
-    /// デシリアライズ時に<see cref="Omni.Logical.Scalar"/>へ復元します。
+    /// <see cref="Omni.Logical.IntRaw.FromSerializedLimbs"/>を介して、シリアライズ時にlimb配列へパックし、
+    /// デシリアライズ時に<see cref="Omni.Logical.Scalar"/>へ復元します（旧形式Q95.32の2 limbも同じ数値として読みます）。
     /// 利用側は暗黙変換で通常の<see cref="Omni.Logical.Scalar"/>と同様に読み書きできます。
     /// </para>
     /// </summary>
@@ -48,7 +48,7 @@ namespace Omni.Logical
         /// <inheritdoc/>
         public void OnAfterDeserialize()
         {
-            m_Value = new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromLimbArray(m_Limbs));
+            m_Value = new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromSerializedLimbs(m_Limbs));
         }
     }
 }

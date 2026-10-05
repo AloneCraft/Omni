@@ -97,7 +97,7 @@ namespace Omni.Editor.Manager.Tests
                 Is.EqualTo("3.24e11 pc"));
             Assert.That(
                 OmniLengthFormat.Format(Omni.Logical.Precision.CurrentResolution,false),
-                Is.EqualTo("233 pm"));
+                Is.EqualTo("12.6 qm"));
             Assert.That(
                 Omni.Logical.Scalar.TryNegate(
                     Omni.Logical.Precision.CurrentResolution,
@@ -105,7 +105,7 @@ namespace Omni.Editor.Manager.Tests
                 Is.True);
             Assert.That(
                 OmniLengthFormat.Format(negativeResolution,false),
-                Is.EqualTo("-233 pm"));
+                Is.EqualTo("-12.6 qm"));
             Assert.That(
                 OmniLengthFormat.Format(Parse("1e10"),false),
                 Is.EqualTo("1.00e7 km"));
@@ -117,8 +117,9 @@ namespace Omni.Editor.Manager.Tests
                 Is.EqualTo("0.500 m"));
             Assert.That(OmniLengthFormat.Format(Parse("1.23e9"),true),Is.EqualTo("1.23e9 m"));
             Assert.That(
-                OmniLengthFormat.Format(Parse("1e-9"),true),
-                Is.EqualTo("9.31e-10 m"),
+                // 1e-29 は最小量子（Q95.96の2^-96 ≈ 1.26e-29）の0.79倍で、1量子へ丸まります。
+                OmniLengthFormat.Format(Parse("1e-29"),true),
+                Is.EqualTo("1.26e-29 m"),
                 "科学表記は入力文字列ではなく、Logicalへ量子化された正本値を表示します。");
             Assert.That(OmniLengthFormat.Format(Omni.Logical.Scalar.Zero,true),Is.EqualTo("0 m"));
             Assert.That(OmniLengthFormat.Format(Parse("9.999e5"),true),Is.EqualTo("1.00e6 m"));

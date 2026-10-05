@@ -287,6 +287,12 @@ namespace Omni.Logical
         /// </summary>
         private void WarnIfLimbLengthMismatch(string fieldName, ulong[] limbs)
         {
+            // 位置・拡大率の旧形式（Q95.32の2 limb）は同じ数値として読めるので、警告しません。
+            if (limbs != null && limbs.Length == Omni.Logical.IntRaw.LegacyLimbCount)
+            {
+                return;
+            }
+
             WarnIfLimbLengthMismatch(fieldName, limbs, Omni.Logical.Precision.LimbCount);
         }
 
@@ -359,9 +365,9 @@ namespace Omni.Logical
                 WarnIfLimbLengthMismatch(nameof(m_PositionY), m_PositionY);
                 WarnIfLimbLengthMismatch(nameof(m_PositionZ), m_PositionZ);
                 return new Omni.Logical.Position3(new Omni.Logical.Vector3(
-                    new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromLimbArray(m_PositionX)),
-                    new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromLimbArray(m_PositionY)),
-                    new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromLimbArray(m_PositionZ))));
+                    new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromSerializedLimbs(m_PositionX)),
+                    new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromSerializedLimbs(m_PositionY)),
+                    new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromSerializedLimbs(m_PositionZ))));
             }
             set
             {
@@ -409,9 +415,9 @@ namespace Omni.Logical
                 WarnIfLimbLengthMismatch(nameof(m_ScaleY), m_ScaleY);
                 WarnIfLimbLengthMismatch(nameof(m_ScaleZ), m_ScaleZ);
                 return new Omni.Logical.Vector3(
-                    new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromLimbArray(m_ScaleX)),
-                    new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromLimbArray(m_ScaleY)),
-                    new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromLimbArray(m_ScaleZ)));
+                    new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromSerializedLimbs(m_ScaleX)),
+                    new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromSerializedLimbs(m_ScaleY)),
+                    new Omni.Logical.Scalar(Omni.Logical.IntRaw.FromSerializedLimbs(m_ScaleZ)));
             }
             set
             {

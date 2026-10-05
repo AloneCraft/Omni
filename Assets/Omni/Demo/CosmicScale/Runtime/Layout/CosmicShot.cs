@@ -23,10 +23,7 @@ namespace Omni.CosmicScale{
         /// <summary>主カメラ（Radial）の論理 near（メートル）。小さい物の段では、カメラから最も近い物の面の手前に収まるよう小さくします
         /// （<see cref="CosmicShot.LogicalNearAt"/>）。Camera の Near ÷ この値が View Scale M です。</summary>
         public double LogicalNear;
-        /// <summary>注視点からカメラまでの実際の距離（メートル）。小さすぎる距離（<see cref="CosmicShot.MinCameraDistance"/> 未満）は、カメラを後ろへ離して画角を絞る
-        /// （望遠）ので、<see cref="Distance"/>（その画面の大きさを望遠なしで得る距離）より大きくなります。</summary>
-        public double CameraDistance;
-        /// <summary>描画するカメラの縦の画角の tan(半角)。望遠のとき <see cref="CosmicShot.VerticalFovDegrees"/> の画角より小さくなります。</summary>
+        /// <summary>描画するカメラの縦の画角の tan(半角)（<see cref="CosmicShot.VerticalFovDegrees"/>）。</summary>
         public double TanHalfFov=Math.Tan(CosmicShot.VerticalFovDegrees*Math.PI/360);
         /// <summary>描画するカメラの縦の画角（度）。</summary>
         public double VerticalFovDegrees=>2*Math.Atan(this.TanHalfFov)*180/Math.PI;
@@ -67,30 +64,15 @@ namespace Omni.CosmicScale{
         /// 残りが余裕で、移動の途中でも near の平面が物の面に食い込みません。
         /// </summary>
         public const double NearClearanceFraction=0.75;
-        /// <summary>論理 near の下限（メートル）。Logical の分解能（2^-32 m = 0.23 nm）の数倍。</summary>
-        public const double MinLogicalNear=1e-9;
         /// <summary>
-        /// 注視点からカメラまでの距離の下限（メートル）= Logical の分解能 2^-32 m の 64 倍（約 15 nm）。カメラの位置は 2^-32 m の格子にしか置けず、
-        /// 丸めの誤差（最大で格子 1 個ぶん）が鉄原子（格子の約 1 個ぶん）の大きさに当たります。そこで、これより近く見る段は
-        /// カメラをこの距離まで離し、画角の tan を同じ比で絞って（望遠）、画面に写る大きさと構図を保ちます。
+        /// 論理 near の下限（メートル）。Logical の刻み（2^-96 m ≈ 1.26×10^-29 m）より十分大きく、陽子（約 1.7×10^-15 m）より十分小さい値です。
+        /// Logical が Q95.32（刻み 0.23 nm）だったころは 1 nm で、原子の段はカメラを 15 nm 離して画角を絞っていました（望遠。Q95.96 でやめた）。
         /// </summary>
-        public const double MinCameraDistance=64.0/4294967296.0;
-        /// <summary>カメラ距離がこれ未満のとき、格子に丸めたカメラの位置から、丸める前の注視点へカメラを向け直します（メートル）。</summary>
+        public const double MinLogicalNear=1e-20;
+        /// <summary>カメラ距離がこれ未満のとき、Logical の刻みに丸めたカメラの位置から、丸める前の注視点へカメラを向け直します（メートル）。</summary>
         public const double LookAtBelow=1e-6;
 
         public static double MaxU=>CosmicCatalog.Count-1;
-
-        /// <summary>
-        /// 望遠のときの縦の画角の tan(半角)。カメラを telephoto 倍に離しても、枠取りで収めた球（距離 d、画面の高さの <see cref="FillFraction"/>）の輪郭が
-        /// 同じ大きさで写るようにします（近い球の輪郭は距離 d で asin(r/d) の角度を張るので、単純に tan を 1/telephoto にすると小さくなります）。
-        /// telephoto = 1 では望遠なしの画角。
-        /// </summary>
-        public static double TelephotoTanHalfFov(double telephoto){
-            double tanFull=Math.Tan(VerticalFovDegrees*Math.PI/360);
-            if(!(telephoto>1)){return tanFull;}
-            double sinFraming=Math.Sin(Math.Atan(FillFraction*tanFull));
-            return Math.Tan(Math.Asin(sinFraming/telephoto))/FillFraction;
-        }
 
         /// <summary>
         /// 面までの距離 s の物を、主画面の中のどの方向でも near の平面が切らない論理 near の上限 ÷ s。tanHalfFov は縦の画角の tan(半角)。
@@ -195,14 +177,11 @@ namespace Omni.CosmicScale{
             // 注視点 = 主役の中心 + w × (次の中心 − 主役の中心)。差は Logical で引いてから倍精度にします。
             CosmicVector delta=CosmicMath.Difference(layout[i+1].Center,layout[i].Center);
             w=LimitApproach(w,ApproachLimit(delta,back,layout[i+1].VisualRadius+distance*NextClearanceFraction));
-            // 近すぎる距離は望遠: カメラを MinCameraDistance まで離し、画角を同じ比で絞ります（画面の大きさと構図は変わりません）。
-            double telephoto=Math.Max(1.0,MinCameraDistance/distance);
-            double cameraDistance=distance*telephoto;
-            state.U=u;state.Distance=distance;state.CameraDistance=cameraDistance;state.Focus=(int)Math.Round(u);
-            state.TanHalfFov=TelephotoTanHalfFov(telephoto);
-            if(cameraDistance<LookAtBelow){
-                // 位置は 2^-32 m の格子に丸まります。画角に比べて丸めの誤差が無視できない距離なので、丸めた位置から、丸める前の注視点へ向けます。
-                state.CameraPosition=CosmicMath.Offset(layout[i].Center,delta*w+back*telephoto);
+            state.U=u;state.Distance=distance;state.Focus=(int)Math.Round(u);
+            state.TanHalfFov=Math.Tan(VerticalFovDegrees*Math.PI/360);
+            if(distance<LookAtBelow){
+                // 位置は Logical の刻みに丸まります。丸めた位置から、丸める前の注視点へ向けます（刻みは距離より十分細かいので、向きは滑らかに変わる）。
+                state.CameraPosition=CosmicMath.Offset(layout[i].Center,delta*w+back);
                 CosmicVector forward=CosmicMath.Difference(layout[i].Center,state.CameraPosition)+delta*w;
                 rotation=Q.LookRotation(forward.Normalized.ToVector3(),UnityEngine.Vector3.up);
             }else{

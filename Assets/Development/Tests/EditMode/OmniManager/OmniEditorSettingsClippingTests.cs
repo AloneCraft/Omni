@@ -201,7 +201,7 @@ namespace Omni.Editor.Manager.Tests
                     Is.EqualTo(expectedApproachMinimum));
 
                 Assert.That(
-                    settings.TrySetApproachMinimumSurfaceDistanceFromString("2.5e-12"),
+                    settings.TrySetApproachMinimumSurfaceDistanceFromString("2.5e-30"),
                     Is.False,
                     "Logicalの最小量子未満は正の距離として受理してはいけません。");
                 Assert.That(

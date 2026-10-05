@@ -73,11 +73,11 @@ namespace Omni.Editor.Manager.Tests
             Omni.Logical.Transform logical =
                 target.GetComponent<Omni.Logical.Transform>();
             Omni.Logical.Scalar quantum =
-                L("0.00000000023283064365386962890625");
+                L("0.000000000000000000000000000012621774483536188886587657044524579674771302961744368076324462890625");
             logical.LocalPosition = new Omni.Logical.Vector3(
                 Omni.Logical.Scalar.Zero,
                 Omni.Logical.Scalar.Zero,
-                L("0.0000000004656612873077392578125"));
+                L("0.00000000000000000000000000002524354896707237777317531408904915934954260592348873615264892578125"));
             logical.LocalScale = new Omni.Logical.Vector3(
                 quantum, quantum, quantum);
 
@@ -123,6 +123,14 @@ namespace Omni.Editor.Manager.Tests
 
         private static Omni.Logical.Scalar L(string value) => Omni.Logical.ScalarField.FromString(value);
 
+        /// <summary>製品の規則と同じ「値 × 0.01f」（floatの0.01をLogicalへ移した倍率）。</summary>
+        private static bool OnePercent(Omni.Logical.Scalar value, out Omni.Logical.Scalar result)
+        {
+            result = Omni.Logical.Scalar.Zero;
+            return Omni.Logical.Scalar.TryFromFloat(0.01f, out var fraction) &&
+                Omni.Logical.Scalar.TryMultiply(value, fraction, out result);
+        }
+
         [TestCase(0)]
         [TestCase(1)]
         public void ApproachBelowConfiguredMinimum_DoesNotRetreat(int steps)
@@ -130,9 +138,15 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(OmniNavigationMath.TryResolveApproachDistance(
                 L("1e-9"), steps, 1f / 0.95f, L("1e-6"), out var next), Is.True);
             Assert.That(next <= L("1e-9"), Is.True, "接近・ゼロ入力で元の距離より遠ざけないこと。");
+            // 最小の表面距離は半径の1%（最小量子以上）。Q95.96では1 nmの1%を表せるのでその値、1%が最小量子未満なら最小量子です。
+            Assert.That(OnePercent(L("1e-9"), out var onePercent), Is.True);
             Assert.That(
                 OmniApproachDriver.ResolveMinimumSurfaceDistance(L("1e-9"), L("1e-9")),
-                Is.EqualTo(L("0.00000000023283064365386962890625")));
+                Is.EqualTo(onePercent));
+            Assert.That(
+                OmniApproachDriver.ResolveMinimumSurfaceDistance(
+                    Omni.Logical.Precision.CurrentResolution, Omni.Logical.Precision.CurrentResolution),
+                Is.EqualTo(Omni.Logical.Precision.CurrentResolution));
         }
 
         [Test]
@@ -225,7 +239,8 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(Omni.Logical.Precision.CurrentResolution.TryToDouble(out double quantum), Is.True);
             Assert.That(
                 global::System.Math.Abs(after - (distance * (5.0 / 6.0))),
-                Is.LessThanOrEqualTo((quantum * 0.5) + 1e-18),
+                // 最小量子（Q95.96の2^-96）は倍精度の丸め（距離 × 2^-52）より細かいので、倍精度で測れる誤差の分を足します。
+                Is.LessThanOrEqualTo((quantum * 0.5) + (distance * 4.0e-16)),
                 "整数比5/6の最近接Logical量子へ丸めること。");
             Assert.That(view.camera.fieldOfView, Is.EqualTo(fov));
             Assert.That(logical.LocalScale.X, Is.EqualTo(L(scale)));
@@ -287,8 +302,10 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void AutomaticNear_LowersImmediatelyAndRaisesSmoothly()
         {
+            // 自動の near は距離と大きさの小さい方の1%（最小量子以上）。
             var next = Omni.Logical.SceneViewViewportController.ResolveEditingNear(L("0.3"), L("2e-9"), L("1e-9"), 0);
-            Assert.That(next, Is.EqualTo(Omni.Logical.Precision.CurrentResolution));
+            Assert.That(OnePercent(L("1e-9"), out var onePercent), Is.True);
+            Assert.That(next, Is.EqualTo(onePercent));
             var raised = Omni.Logical.SceneViewViewportController.ResolveEditingNear(next, L("1"), L("1"), 0.02);
             Assert.That(raised > next && raised < L("0.01"), Is.True);
             var floor = Omni.Logical.SceneViewViewportController.ResolveEditingNear(next, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero, 0);

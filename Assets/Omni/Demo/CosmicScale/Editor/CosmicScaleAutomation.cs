@@ -196,7 +196,32 @@ namespace Omni.CosmicScale.Editor{
             CosmicShotState state=director.State;
             text.Append(FormattableString.Invariant($"\nU={state.U:0.####} focus={CosmicCatalog.All[Math.Clamp(state.Focus,0,CosmicCatalog.Count-1)].Id} playing={director.Playing}"));
             text.Append("\nCameraLogical="+state.CameraPosition.X+" "+state.CameraPosition.Y+" "+state.CameraPosition.Z);
-            text.Append(FormattableString.Invariant($"\nDistance={state.Distance:R} cameraDistance={state.CameraDistance:R} logicalNear={state.LogicalNear:G5} fov={state.VerticalFovDegrees:0.####} map={state.MapWeight:0.###} ev={state.ExposureEv:0.###} language={CosmicStrings.Language}"));
+            // 描画が使う姿勢（RenderPose）と Director の状態の食い違いを見るための診断: カメラの RenderPose の位置と状態の差、
+            // 主役の RenderPose の、カメラの RenderPose から見た位置と、配置（layout）から求めた位置。
+            Camera renderCamera=director.RenderCamera;
+            int focusIndex=Math.Clamp(state.Focus,0,CosmicCatalog.Count-1);
+            if(renderCamera!=null&&Omni.Logical.RenderPose.TryResolve(renderCamera.transform,out Omni.Logical.RenderPose cameraPose)){
+                CosmicVector cameraError=CosmicMath.Difference(cameraPose.Position.Value,state.CameraPosition);
+                text.Append(FormattableString.Invariant($"\nCameraPoseMinusState=({cameraError.X:G6},{cameraError.Y:G6},{cameraError.Z:G6})"));
+                GameObject subject=GameObject.Find(CosmicCatalog.All[focusIndex].Id);
+                if(subject!=null&&Omni.Logical.RenderPose.TryResolve(subject.transform,out Omni.Logical.RenderPose subjectPose)){
+                    CosmicVector posed=CosmicMath.Difference(subjectPose.Position.Value,cameraPose.Position.Value);
+                    CosmicVector planned=CosmicMath.Difference(director.Layout[focusIndex].Center,state.CameraPosition);
+                    text.Append(FormattableString.Invariant($"\nSubjectFromCameraPose=({posed.X:G6},{posed.Y:G6},{posed.Z:G6}) planned=({planned.X:G6},{planned.Y:G6},{planned.Z:G6})"));
+                }
+                // 並びの各天体の、Scene に保存された位置（RenderPose）と実行中の配置（layout）の差（x、メートル）。
+                // Scene を作ったときと配置の計算が食い違うと、天の川（原点）より左の天体がそろってずれます。
+                var drift=new StringBuilder("\nLayoutDrift=");
+                for(int k=0;k<CosmicCatalog.Count;k++){
+                    if(CosmicCatalog.All[k].Phase!=CosmicPhase.Row){continue;}
+                    GameObject body=GameObject.Find(CosmicCatalog.All[k].Id);
+                    if(body==null||!Omni.Logical.RenderPose.TryResolve(body.transform,out Omni.Logical.RenderPose bodyPose)){continue;}
+                    CosmicVector d=CosmicMath.Difference(bodyPose.Position.Value,director.Layout[k].Center);
+                    drift.Append(FormattableString.Invariant($"{CosmicCatalog.All[k].Id}:{d.X:G4} "));
+                }
+                text.Append(drift);
+            }
+            text.Append(FormattableString.Invariant($"\nDistance={state.Distance:R} logicalNear={state.LogicalNear:G5} fov={state.VerticalFovDegrees:0.####} map={state.MapWeight:0.###} ev={state.ExposureEv:0.###} language={CosmicStrings.Language}"));
             text.Append("\nBRG="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+" residents="+Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount);
             AudioSource music=UnityEngine.Object.FindFirstObjectByType<CosmicScaleMusic>()?.GetComponent<AudioSource>();
             text.Append("\nMusic="+(music==null?"none":(music.isPlaying?"playing":"stopped")+" mute="+music.mute+" clip="+(music.clip!=null?music.clip.name:"null")));

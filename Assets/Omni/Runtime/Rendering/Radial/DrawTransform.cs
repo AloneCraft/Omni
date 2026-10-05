@@ -439,6 +439,11 @@ namespace Omni.Rendering.Radial
             exponent = Mathf.Max(
                 ExponentFor(value.X),
                 Mathf.Max(ExponentFor(value.Y), ExponentFor(value.Z)));
+            if (exponent == ZeroExponent)
+            {
+                exponent = 0;
+            }
+
             mantissa = default;
             if (!TryScaleToFloat(value.X, exponent, out float x) ||
                 !TryScaleToFloat(value.Y, exponent, out float y) ||
@@ -467,6 +472,11 @@ namespace Omni.Rendering.Radial
             exponent = Mathf.Max(exponent, ExponentFor(value.M20));
             exponent = Mathf.Max(exponent, ExponentFor(value.M21));
             exponent = Mathf.Max(exponent, ExponentFor(value.M22));
+            if (exponent == ZeroExponent)
+            {
+                exponent = 0;
+            }
+
             row0 = row1 = row2 = default;
 
             if (!TryScaleToFloat(value.M00, exponent, out float m00) ||
@@ -499,11 +509,18 @@ namespace Omni.Rendering.Radial
                 normalized.TryToFloat(out scaled);
         }
 
+        /// <summary>
+        /// 0の成分の指数です。共通指数（成分の指数の最大値）に加えません。以前は0を返していたため、
+        /// (0, 0, 2^-95)のように0の成分を含むと共通指数が0になり、仮数が正規化されませんでした。
+        /// Q95.96の極小の値（1e-29 m）では、長さを求める2乗がfloatの範囲を下回って0になり、写像が潰れていました。
+        /// </summary>
+        private const int ZeroExponent = int.MinValue;
+
         private static int ExponentFor(in Omni.Logical.Scalar value)
         {
             if (value.IsZero)
             {
-                return 0;
+                return ZeroExponent;
             }
 
             Omni.Logical.IntRaw magnitude = value.Raw;

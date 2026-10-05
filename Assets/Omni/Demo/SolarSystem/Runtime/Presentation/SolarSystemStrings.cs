@@ -142,7 +142,7 @@ namespace Omni.SolarSystem{
             // 技術情報
             Add("tech.title","TECHNICAL","技術情報");
             Add("tech.float32","float32 camera error here  ±{0}","ここでカメラを float32 で持つと誤差  ±{0}");
-            Add("tech.logical","Logical resolution  2^-32 m ≈ {0}","Logical の分解能  2^-32 m ≈ {0}");
+            Add("tech.logical","Logical resolution  2^-96 m ≈ {0}","Logical の分解能  2^-96 m ≈ {0}");
             Add("tech.sunDistance","Distance from the Sun  {0}","太陽からの距離  {0}");
             Add("tech.brg","BatchRendererGroup  {0}","BatchRendererGroup  {0}");
             Add("tech.frame","Frame  {0} ms","フレーム  {0} ms");

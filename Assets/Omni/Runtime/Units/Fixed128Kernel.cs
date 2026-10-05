@@ -3,7 +3,8 @@ using Omni.Logical;
 namespace Omni.Units
 {
     /// <summary>
-    /// 単位型が共有する符号付き128-bit固定小数点演算です。
+    /// 単位型が共有する符号付き固定小数点演算です。生表現は<see cref="Scalar"/>と同じ<see cref="IntRaw"/>（192ビット）で、
+    /// 各単位型の小数部ビット数（Q63.64、Q31.96、Q1.126など）は128ビットだったころと同じです（整数部の余裕だけが増えた）。
     /// 公開型を別名にせず、Raw演算だけを一か所へ集約します。
     /// </summary>
     internal static class Fixed128Kernel

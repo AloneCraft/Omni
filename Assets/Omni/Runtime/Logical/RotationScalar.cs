@@ -294,6 +294,20 @@ namespace Omni.Logical
         }
 
         /// <summary>
+        /// 倍精度値（|value| &lt; 2）を最近接偶数で回転成分へ量子化します。非有限値と表現範囲外は失敗します。
+        /// </summary>
+        public static bool TryFromDouble(double value, out Omni.Logical.RotationScalar result)
+        {
+            result = Zero;
+            if (!Omni.Logical.BitUtility.TryFromDouble(value, FractionalBits, out Omni.Logical.IntRaw raw))
+            {
+                return false;
+            }
+
+            return TryFromWideRaw(raw, out result);
+        }
+
+        /// <summary>
         /// 有限なIEEE 754単精度値への変換を試みます。
         /// 必要な丸めは最近接偶数で行います。
         /// </summary>

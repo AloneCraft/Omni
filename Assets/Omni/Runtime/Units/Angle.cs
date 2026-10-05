@@ -70,7 +70,7 @@ namespace Omni.Units
         }
 
         /// <summary>
-        /// CORDIC整数演算だけでsin/cosをQ95.32 Scalarへ評価します。
+        /// CORDIC整数演算だけでsin/cosをScalar（Q95.96）へ評価します。
         /// 浮動小数点は使用しません。
         /// </summary>
         public bool TrySinCos(out Scalar sine, out Scalar cosine)

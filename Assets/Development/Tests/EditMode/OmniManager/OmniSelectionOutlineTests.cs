@@ -488,13 +488,13 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// Q95.32の1～8量子しかない球でも、輪郭頂点がGPU本体と同じ
+        /// Logical（Q95.96）の1～8量子しかない球でも、輪郭頂点がGPU本体と同じ
         /// mantissa/exponent経路を通ることを固定します。
         /// </summary>
-        [TestCase("0.00000000023283064365386962890625", "0.0000000004656612873077392578125")]
-        [TestCase("0.0000000004656612873077392578125", "0.000000000931322574615478515625")]
-        [TestCase("0.000000000931322574615478515625", "0.00000000162981450557708740234375")]
-        [TestCase("0.00000000186264514923095703125", "0.00000000302679836750030517578125")]
+        [TestCase("0.000000000000000000000000000012621774483536188886587657044524579674771302961744368076324462890625", "0.00000000000000000000000000002524354896707237777317531408904915934954260592348873615264892578125")]
+        [TestCase("0.00000000000000000000000000002524354896707237777317531408904915934954260592348873615264892578125", "0.0000000000000000000000000000504870979341447555463506281780983186990852118469774723052978515625")]
+        [TestCase("0.0000000000000000000000000000504870979341447555463506281780983186990852118469774723052978515625", "0.000000000000000000000000000088352421384753322206113599311672057723399120732210576534271240234375")]
+        [TestCase("0.000000000000000000000000000100974195868289511092701256356196637398170423693954944610595703125", "0.000000000000000000000000000164083068285970455525639541578819535772026938502676784992218017578125")]
         public void MinimumQuantumSphereRadialVertices_MatchGpuMantissaExponentPath(
             string diameterText,
             string distanceText)
@@ -509,7 +509,8 @@ namespace Omni.Editor.Manager.Tests
             GameObject target = CreateSphere(objectPosition, diameter);
             Vector3[] vertices = target.GetComponent<MeshFilter>().sharedMesh.vertices;
             Omni.Logical.Position3 cameraPosition = Omni.Logical.Position3.Zero;
-            var curve = new RadialSettings(25.0f);
+            // Q95.32（量子 2^-32）のころの log2(M) = 25 と同じ写像の位置になるよう、量子が 2^-64 倍になった分だけ M を 2^64 倍にします。
+            var curve = new RadialSettings(25.0f + 64.0f);
 
             Assert.That(
                 OmniSelectionOutline.TryFillCameraRelativeVertices(
@@ -1150,8 +1151,8 @@ namespace Omni.Editor.Manager.Tests
             Vector3[] vertices,
             in Omni.Rendering.Radial.DrawTransform gpu)
         {
-            // 写像は Smooth Log（S = 1）: 方向はそのまま、距離 d を log2(1 + d·M) へ。M = 2^25（呼び出し側の曲線）。
-            const float log2ViewScale = 25.0f;
+            // 写像は Smooth Log（S = 1）: 方向はそのまま、距離 d を log2(1 + d·M) へ。M = 2^(25 + 64)（呼び出し側の曲線）。
+            const float log2ViewScale = 25.0f + 64.0f;
             float exponent = Mathf.Max(
                 gpu.RelativePositionExponent, gpu.BasisExponent);
             float centerShift = Mathf.Pow(2.0f, gpu.RelativePositionExponent - exponent);
@@ -1179,7 +1180,8 @@ namespace Omni.Editor.Manager.Tests
                     Mathf.Log(1.0f + Mathf.Pow(2.0f, -Mathf.Abs(scaledLog2)), 2.0f);
                 float3 expected = relative / relativeLength * mappedDistance;
                 Assert.That(m_Valid[i], Is.True, $"頂点{i}が無効です。");
-                Assert.That(m_Mapped[i].x, Is.EqualTo(expected.x).Within(1.0e-6f));
+                string detail = $"頂点{i}: relative={relative} exponent={exponent} relExp={gpu.RelativePositionExponent} basisExp={gpu.BasisExponent} center={center} offset={offset} mapped={m_Mapped[i]}";
+                Assert.That(m_Mapped[i].x, Is.EqualTo(expected.x).Within(1.0e-6f), detail);
                 Assert.That(m_Mapped[i].y, Is.EqualTo(expected.y).Within(1.0e-6f));
                 Assert.That(m_Mapped[i].z, Is.EqualTo(expected.z).Within(1.0e-6f));
             }

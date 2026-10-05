@@ -24,7 +24,8 @@ namespace Omni.CosmicScale{
             CosmicVector world=CosmicMath.Difference(target,cameraPosition);
             double distance=world.Length;
             direction=world.Normalized;
-            angularRadius=Math.Asin(Math.Min(1,radius/Math.Max(distance,1e-9)));
+            // 距離の下限は Logical の刻み（以前の 1 nm は、カメラが 15 nm より近づかなかった Q95.32 のころの前提で、原子へ 0.37 nm まで近づくと原子が小さく見積もられた）。
+            angularRadius=Math.Asin(Math.Min(1,radius/Math.Max(distance,CosmicMath.Resolution)));
             CosmicVector view=CosmicVector.Rotate(inverseRotation,direction);
             var placement=new CosmicLabelPlacement{Distance=distance};
             if(view.Z>1e-9){

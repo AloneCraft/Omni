@@ -35,7 +35,7 @@ namespace Omni.Logical
         private readonly bool hasEye;
         private readonly Omni.Logical.Position3 logicalEye;
 
-        /// <summary>自己中心Scene Viewの論理Eyeから表示Eyeへのメートル残差。Q95.32へ丸めず、保存しません。</summary>
+        /// <summary>自己中心Scene Viewの論理Eyeから表示Eyeへのメートル残差。Logicalの固定小数点へ丸めず、保存しません。</summary>
         internal readonly double3 EyePresentationResidual;
 
         /// <summary>

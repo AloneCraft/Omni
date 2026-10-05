@@ -85,6 +85,9 @@ namespace Omni.Logical
         /// <summary>
         /// 全SceneのLogicalTransformが、10本の現行raw limbだけを所定長で保存し、
         /// 廃止済みの移行字段を残さないことを確認します。
+        /// 位置と拡大率は<see cref="Omni.Logical.Precision.LimbCount"/>本（Q95.96の3 limb）、回転は
+        /// <see cref="Omni.Logical.IntRaw128.LimbCount"/>本（Q1.126の2 limb）です。Unity 6.6はulong配列の16進の末尾に
+        /// 要素の型の印<c>q</c>を付けて保存するので、それを受け付けます（受け付けなかったため、Q95.96化の前から失敗していた）。
         /// </summary>
         [Test]
         public void AllScenes_TransformUsesCurrentRawLimbContract()
@@ -115,7 +118,8 @@ namespace Omni.Logical
             int sceneCount = 0;
             int componentCount = 0;
             int rawLimbCount = 0;
-            int rawLength = Omni.Logical.Precision.LimbCount * HexCharactersPerLimb;
+            int scalarRawLength = Omni.Logical.Precision.LimbCount * HexCharactersPerLimb;
+            int rotationRawLength = Omni.Logical.IntRaw128.LimbCount * HexCharactersPerLimb;
             string scriptMarker = "guid: " + scriptGuid + ", type: 3";
 
             foreach (string scenePath in scenePaths)
@@ -137,7 +141,7 @@ namespace Omni.Logical
                     componentCount++;
                     sceneComponentCount++;
                     rawLimbCount += VerifyCurrentRawFields(
-                        relativeScenePath, component, rawLength, failures);
+                        relativeScenePath, component, scalarRawLength, rotationRawLength, failures);
                     VerifyRetiredFieldsAreAbsent(scenePath, component, failures);
                 }
 
@@ -183,7 +187,8 @@ namespace Omni.Logical
         private static int VerifyCurrentRawFields(
             string relativeScenePath,
             string component,
-            int rawLength,
+            int scalarRawLength,
+            int rotationRawLength,
             List<string> failures)
         {
             Match componentId = Regex.Match(component, @"(?m)^--- !u!114 &(?<id>\d+)");
@@ -193,7 +198,7 @@ namespace Omni.Logical
             {
                 MatchCollection rawMatches = Regex.Matches(
                     component,
-                    @"(?m)^  " + Regex.Escape(field) + @": (?<raw>[0-9a-fA-F]+)$");
+                    @"(?m)^  " + Regex.Escape(field) + @": (?<raw>[0-9a-fA-F]+)q?$");
                 if (rawMatches.Count != 1)
                 {
                     failures.Add(
@@ -204,6 +209,9 @@ namespace Omni.Logical
                 rawLimbCount++;
                 Match rawMatch = rawMatches[0];
                 int actualLength = rawMatch.Groups["raw"].Value.Length;
+                int rawLength = field.StartsWith("m_Rotation", StringComparison.Ordinal)
+                    ? rotationRawLength
+                    : scalarRawLength;
                 if (actualLength != rawLength)
                 {
                     failures.Add(

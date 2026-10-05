@@ -182,7 +182,8 @@ namespace Omni.Logical
                     Is.EqualTo(BitConverter.DoubleToInt64Bits(value)));
             }
 
-            Assert.That(Omni.Logical.Scalar.TryFromDouble(1.0e-20,out Omni.Logical.Scalar tiny),Is.True);
+            // 最小量子（2^-96 ≈ 1.26e-29）の半分より小さい値は0へ丸まります。
+            Assert.That(Omni.Logical.Scalar.TryFromDouble(1.0e-30,out Omni.Logical.Scalar tiny),Is.True);
             Assert.That(tiny,Is.EqualTo(Omni.Logical.Scalar.Zero));
             Assert.That(Omni.Logical.Scalar.TryFromDouble(global::System.Math.PI,out Omni.Logical.Scalar pi),Is.True);
             Assert.That(pi.TryToDouble(out double roundedPi),Is.True);
@@ -223,8 +224,8 @@ namespace Omni.Logical
             Assert.That(Omni.Logical.IntRaw.TryNegate(lowerTie.Raw,out Omni.Logical.IntRaw negativeTieRaw),Is.True);
             AssertFloatBits(new Omni.Logical.Scalar(negativeTieRaw),unchecked((int)0xbf800000u));
 
-            // Q95.32の最小量子2^-32はfloatでも厳密に表現できます。
-            AssertFloatBits(FromRawPowerOfTwoSum(0),0x2f800000);
+            // Logicalの最小量子（Q95.96の2^-96）はfloatでも厳密に表現できます。
+            AssertFloatBits(FromRawPowerOfTwoSum(0),(127-Omni.Logical.Scalar.FractionalBits)<<23);
         }
 
         [Test]

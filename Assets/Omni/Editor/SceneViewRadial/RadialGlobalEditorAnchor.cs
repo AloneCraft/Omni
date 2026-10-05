@@ -69,7 +69,7 @@ namespace Omni.Editor.SceneViewRadial
 
             entry.Driver.TryApplySettings(in settings);
             // Scene Viewのhardware nearは固定floatですが、ユーザーが設定した論理Nearは
-            // Q95.32のまま保持します。hardware値から逆算するとsub-floatのNearと
+            // Logicalの固定小数点のまま保持します。hardware値から逆算するとsub-floatのNearと
             // Scene Viewごとの値が失われます。
             entry.Driver.nearClip = logicalNearClip;
             return entry.Driver;

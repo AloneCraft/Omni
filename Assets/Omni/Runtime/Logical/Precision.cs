@@ -2,17 +2,20 @@ using System;
 namespace Omni.Logical
 {
 [global::UnityEngine.Scripting.APIUpdating.MovedFrom(true, sourceNamespace: "Omni.Core", sourceAssembly: null, sourceClassName: "LogicalPrecision")]
-    /// <summary>論理座標と回転の固定128-bit形式です。実行時・設定による変更はありません。</summary>
+    /// <summary>
+    /// 論理座標（<see cref="Omni.Logical.Scalar"/>、Q95.96の192ビット）の固定形式です。実行時・設定による変更はありません。
+    /// 回転成分（<see cref="Omni.Logical.RotationScalar"/>）は別の128ビット形式（Q1.126、<see cref="Omni.Logical.IntRaw128"/>）です。
+    /// </summary>
     public static class Precision
     {
-        public const int TotalBits = 128;
-        public const int FractionalBits = 32;
+        public const int TotalBits = 192;
+        public const int FractionalBits = 96;
         public const int IntegerBits = 95;
         public const int RotationFractionalBits = 126;
-        public const int LimbCount = 2;
-        public const int WideBits = 256;
-        public const int WideLimbCount = 4;
-        /// <summary>論理座標の最小正値（2^-32）です。</summary>
+        public const int LimbCount = 3;
+        public const int WideBits = 384;
+        public const int WideLimbCount = 6;
+        /// <summary>論理座標の最小正値（2^-96）です。</summary>
         public static Omni.Logical.Scalar CurrentResolution => new Omni.Logical.Scalar(Omni.Logical.IntRaw.One);
 
         /// <summary>

@@ -31,7 +31,7 @@ namespace Omni.Logical{
     /// </summary>
     [Serializable]
 [global::UnityEngine.Scripting.APIUpdating.MovedFrom(true, sourceNamespace: "Omni.Sequencer", sourceAssembly: null, sourceClassName: "LogicalPoseBakeChannel")]
-    public sealed class PoseBakeChannel{
+    public sealed class PoseBakeChannel:ISerializationCallbackReceiver{
         [SerializeField]private string m_TargetPath="";
         [SerializeField]private Omni.Logical.PoseBakeChannelKind m_Kind=Omni.Logical.PoseBakeChannelKind.CameraPose;
         [SerializeField]private int m_SampleCount;
@@ -51,6 +51,27 @@ namespace Omni.Logical{
 
         /// <summary>Quaternion1つあたりの成分数（X/Y/Z/W）。</summary>
         private const int QuaternionComponents=4;
+
+        /// <inheritdoc/>
+        public void OnBeforeSerialize(){}
+
+        /// <summary>
+        /// 旧形式（Logicalが128ビット・小数32ビットだったころの、値ごとに2 limb）の位置・距離・注視点オフセットを、
+        /// 同じ数値の現在の形式へ広げます（配布先の既存のベイク資産を読むための互換。回転は128ビットのままで変わりません）。
+        /// </summary>
+        public void OnAfterDeserialize(){
+            this.m_PositionLimbs=WidenLegacy(this.m_PositionLimbs,this.m_SampleCount*VectorComponents);
+            this.m_DistanceLimbs=WidenLegacy(this.m_DistanceLimbs,this.m_SampleCount);
+            this.m_LookOffsetLimbs=WidenLegacy(this.m_LookOffsetLimbs,this.m_SampleCount*VectorComponents);
+        }
+
+        private static ulong[] WidenLegacy(ulong[] limbs,int valueCount){
+            if(limbs==null||valueCount<=0||limbs.Length!=valueCount*Omni.Logical.IntRaw.LegacyLimbCount){
+                return limbs??Array.Empty<ulong>();
+            }
+
+            return Omni.Logical.IntRaw.WidenLegacyLimbArray(limbs,valueCount);
+        }
 
         /// <summary>バインド対象を指す安定した識別子（"Camera" / "KeyLight" など）。</summary>
         public string TargetPath{

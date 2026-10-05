@@ -42,6 +42,30 @@ namespace Omni.CosmicScale.Tests{
         }
 
         /// <summary>
+        /// 原子の段（u = 0〜1）でも、カメラの向きは再生位置に沿って滑らかに変わります（0.0005 刻みで 1 歩の回転が 0.05° 以下）。
+        /// カメラの位置は Logical の格子に丸まり、丸めた位置から注視点へ向け直すので、格子が注視点までの距離に比べて粗いと
+        /// 向きが格子をまたぐたびに跳び、背景（月の壁の縁）がガタガタに動きます（Q95.32 の 0.23 nm では 15 nm 先の原子で約 0.9°）。
+        /// </summary>
+        [Test]
+        public void CameraTurnsSmoothlyAtTheAtomStage(){
+            CosmicLayout layout=CosmicLayout.Default;
+            var previous=new CosmicShotState(CosmicCatalog.Count);
+            var current=new CosmicShotState(CosmicCatalog.Count);
+            const double step=0.0005;
+            CosmicShot.Evaluate(layout,0,previous);
+            double worst=0,worstU=0,total=0;
+            int steps=0;
+            for(double u=step;u<=1.0+1e-9;u+=step){
+                CosmicShot.Evaluate(layout,u,current);
+                double angle=Quaternion.Angle(previous.CameraRotation,current.CameraRotation);
+                total+=angle;steps++;
+                if(angle>worst){worst=angle;worstU=u;}
+                (previous,current)=(current,previous);
+            }
+            Assert.That(worst,Is.LessThanOrEqualTo(0.05),$"worst step {worst:F4} deg at u={worstU:F4}, mean {total/steps:F5} deg");
+        }
+
+        /// <summary>
         /// 論理 near: 小さい物の段では near を面の手前に収まるよう小さくし（View Scale M = Camera の Near 0.3 ÷ 論理 near が上がる）、
         /// サッカーボールの段以降はずっと既定（3 cm、M = 10）のままです（4 cm 以上の物は面までが十分遠く、既定のまま）。
         /// </summary>
@@ -64,27 +88,22 @@ namespace Omni.CosmicScale.Tests{
         }
 
         /// <summary>
-        /// 望遠: カメラは注視点から <see cref="CosmicShot.MinCameraDistance"/>（Logical の刻みの 64 倍）より近づかず、近すぎる段では画角の tan を同じ比で絞るので、
-        /// 画面に写る大きさと構図（主役の位置と大きさ）は望遠なしと同じです。カメラの位置は 2^-32 m の格子の上にあります。
+        /// どの段も、主カメラは縦の画角 <see cref="CosmicShot.VerticalFovDegrees"/> のまま（望遠なし）で、枠取りで収めた球の輪郭が画面の高さの
+        /// <see cref="CosmicShot.FillFraction"/> を占めます。Logical が Q95.32（刻み 0.23 nm）だったころは、原子の段でカメラを 15 nm 離して画角を
+        /// 約 1° まで絞っていました（望遠）。Q95.96（刻み 2^-96 m）では原子の大きさでも刻みが十分細かいので、ふつうの画角で近づきます。
         /// </summary>
         [Test]
-        public void TelephotoKeepsTheCameraOffTheResolutionGridScaleAndTheFramingUnchanged(){
+        public void EveryStageKeepsTheFullFieldOfViewAndTheFraming(){
             CosmicLayout layout=CosmicLayout.Default;
             var state=new CosmicShotState(CosmicCatalog.Count);
             double tanFull=Math.Tan(CosmicShot.VerticalFovDegrees*Math.PI/360);
-            bool telephotoSeen=false;
             for(double u=0;u<=CosmicShot.MaxU;u+=0.01){
                 CosmicShot.Evaluate(layout,u,state);
-                Assert.That(state.CameraDistance,Is.GreaterThanOrEqualTo(CosmicShot.MinCameraDistance*0.999999),"u="+u.ToString("0.00"));
-                // 枠取りで収めた球（半径 r = 距離 × sin(枠取りの角)）の輪郭が、望遠でも画面の高さの FillFraction を占める。
+                Assert.That(state.TanHalfFov,Is.EqualTo(tanFull).Within(1e-12),"画角 u="+u.ToString("0.00"));
+                // 枠取りで収めた球（半径 r = 距離 × sin(枠取りの角)）の輪郭が、画面の高さの FillFraction を占める。
                 double r=state.Distance*Math.Sin(Math.Atan(CosmicShot.FillFraction*tanFull));
-                Assert.That(Math.Tan(Math.Asin(r/state.CameraDistance))/state.TanHalfFov,Is.EqualTo(CosmicShot.FillFraction).Within(1e-9),"構図 u="+u.ToString("0.00"));
-                if(state.TanHalfFov<tanFull*0.999){telephotoSeen=true;}
+                Assert.That(Math.Tan(Math.Asin(r/state.Distance))/state.TanHalfFov,Is.EqualTo(CosmicShot.FillFraction).Within(1e-9),"構図 u="+u.ToString("0.00"));
             }
-            Assert.That(telephotoSeen,Is.True,"原子の段で望遠が効く");
-            CosmicShot.Evaluate(layout,0,state);
-            Assert.That(state.CameraDistance,Is.EqualTo(CosmicShot.MinCameraDistance).Within(1e-12),"先頭（原子）はちょうど下限");
-            Assert.That(state.VerticalFovDegrees,Is.LessThan(2.0),"原子の段の画角は 1 度前後");
         }
 
         /// <summary>
@@ -148,7 +167,7 @@ namespace Omni.CosmicScale.Tests{
                 if(!double.IsNaN(previousLog)&&Math.Abs(current-previousLog)>=0.4){
                     string Describe(double at){
                         CosmicShot.Evaluate(layout,at,state);
-                        var text=new System.Text.StringBuilder("u="+at.ToString("0.000")+" N="+state.LogicalNear.ToString("G4")+" camera="+state.CameraDistance.ToString("G4")+" true="+state.Distance.ToString("G4"));
+                        var text=new System.Text.StringBuilder("u="+at.ToString("0.000")+" N="+state.LogicalNear.ToString("G4")+" distance="+state.Distance.ToString("G4"));
                         for(int k=0;k<CosmicCatalog.Count&&k<9;k++){
                             text.Append(" "+CosmicCatalog.All[k].Id+"="+CosmicCatalog.All[k].SurfaceDistance(CosmicMath.Difference(state.CameraPosition,layout[k].Center)).ToString("G4"));
                         }
@@ -316,7 +335,7 @@ namespace Omni.CosmicScale.Tests{
                     // 余裕は見た目の半径の 5% と、注視点までの距離の 10%（軌道が次の天体との間に保つ距離、CosmicShot.NextClearanceFraction）の
                     // 小さい方。冒頭のサッカーボールの段では、月の表面は 0.26 m 先のボールのすぐ横にあり、月の半径の 5%（87 km）は撮影の尺度に合わないため。
                     double margin=Math.Min(layout[i].VisualRadius*0.05,state.Distance*CosmicShot.NextClearanceFraction*0.999);
-                    // カメラと中心の位置は Logical の刻み（2^-32 m）の格子に丸めるので、丸めの誤差（最大で刻みの √3 倍）までは許す
+                    // カメラと中心の位置は Logical の刻み（2^-96 m）の格子に丸めるので、丸めの誤差（最大で刻みの √3 倍）までは許す
                     // （赤血球の手前を通る区間では、余裕の 0.1% が刻みより小さい）。
                     margin-=CosmicMath.Resolution*Math.Sqrt(3);
                     Assert.That(d,Is.GreaterThan(layout[i].VisualRadius+margin),"u="+u.ToString("0.00")+" "+CosmicCatalog.All[i].Id);

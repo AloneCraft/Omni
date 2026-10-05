@@ -24,8 +24,14 @@ namespace Omni.Logical
         /// <summary>bit128-191です。</summary>
         public readonly ulong WLimb2;
 
-        /// <summary>最上位64ビット（bit192-255、bit63が符号ビット）です。</summary>
+        /// <summary>bit192-255です。</summary>
         public readonly ulong WLimb3;
+
+        /// <summary>bit256-319です。</summary>
+        public readonly ulong WLimb4;
+
+        /// <summary>最上位64ビット（bit320-383、bit63が符号ビット）です。</summary>
+        public readonly ulong WLimb5;
 
 
         /// <summary>
@@ -39,6 +45,8 @@ namespace Omni.Logical
             WLimb1 = limbs.Length > 1 ? limbs[1] : 0UL;
             WLimb2 = limbs.Length > 2 ? limbs[2] : 0UL;
             WLimb3 = limbs.Length > 3 ? limbs[3] : 0UL;
+            WLimb4 = limbs.Length > 4 ? limbs[4] : 0UL;
+            WLimb5 = limbs.Length > 5 ? limbs[5] : 0UL;
         }
 
 
@@ -54,6 +62,8 @@ namespace Omni.Logical
                 case 1: return WLimb1;
                 case 2: return WLimb2;
                 case 3: return WLimb3;
+                case 4: return WLimb4;
+                case 5: return WLimb5;
                 default: return 0UL;
             }
         }
@@ -65,7 +75,9 @@ namespace Omni.Logical
             return WLimb0 == other.WLimb0 &&
                    WLimb1 == other.WLimb1 &&
                    WLimb2 == other.WLimb2 &&
-                   WLimb3 == other.WLimb3;
+                   WLimb3 == other.WLimb3 &&
+                   WLimb4 == other.WLimb4 &&
+                   WLimb5 == other.WLimb5;
         }
 
 
@@ -77,6 +89,8 @@ namespace Omni.Logical
             hashCode.Add(WLimb1);
             hashCode.Add(WLimb2);
             hashCode.Add(WLimb3);
+            hashCode.Add(WLimb4);
+            hashCode.Add(WLimb5);
             return hashCode.ToHashCode();
         }
 

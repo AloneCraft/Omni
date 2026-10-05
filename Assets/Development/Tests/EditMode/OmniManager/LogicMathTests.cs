@@ -283,7 +283,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ConstantsMatchIndependentDecimalDefinitions()
         {
-            // 現行Q95.32に対して十分な80桁以上の独立した十進参照値です。
+            // 現行Q95.96（小数 96 bit ≈ 29 桁）に対して十分な80桁以上の独立した十進参照値です。
             var pairs = new[] {
                 (LogicMath.Pi, "3.1415926535897932384626433832795028841971693993751058209749445923078164062862089986280348253421170679"),
                 (LogicMath.Tau, "6.2831853071795864769252867665590057683943387987502116419498891846156328125724179972560696506842341359"),
@@ -298,11 +298,11 @@ namespace Omni.Editor.Manager.Tests
             var type = typeof(OmniEditorSpatialBoundary);
             var divide = type.GetMethod("TryDivideGridScalar", BindingFlags.NonPublic | BindingFlags.Static);
             var sqrt = type.GetMethod("TrySqrtGridScalar", BindingFlags.NonPublic | BindingFlags.Static);
-            // Grid演算はQ95.32を受け取る。表現域外の1e-30/1e30/1e60を
+            // Grid演算はLogical（Q95.96）を受け取る。表現域外の1e-30/1e30/1e60を
             // ScalarField経由でゼロまたは失敗へ潰して成功扱いしてはならない。
             foreach (string text in new[]
                      {
-                         "0.00000000023283064365386962890625",
+                         "0.000000000000000000000000000012621774483536188886587657044524579674771302961744368076324462890625",
                          "0.000000001",
                          "0.3",
                          "1",

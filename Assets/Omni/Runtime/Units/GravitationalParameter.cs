@@ -6,7 +6,7 @@ namespace Omni.Units
 {
     /// <summary>
     /// 重力パラメータμをm³/s²で保持する10進科学表記型です。
-    /// 桁域はScientific128、軌道演算への変換先は既存Q95.32 Scalarです。
+    /// 桁域はScientific128、軌道演算への変換先はScalar（Q95.96）です。
     /// </summary>
     public readonly struct GravitationalParameter :
         IEquatable<GravitationalParameter>,

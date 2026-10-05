@@ -14,14 +14,29 @@ namespace Omni.Logical
         /// <summary>最下位64ビット（bit0-63）です。</summary>
         public readonly ulong Limb0;
 
-        /// <summary>最上位64ビット（bit64-127、bit63が符号ビット）です。</summary>
+        /// <summary>bit64-127です。</summary>
         public readonly ulong Limb1;
 
-        /// <summary>固定された下位・上位64bitから128bit整数を構築します。</summary>
+        /// <summary>最上位64ビット（bit128-191、bit63が符号ビット）です。</summary>
+        public readonly ulong Limb2;
+
+        /// <summary>
+        /// 128ビットの2の補数の値（下位・上位64bit）を、同じ値の<see cref="Omni.Logical.Precision.TotalBits"/>ビット整数へ
+        /// 符号拡張して構築します（上位64bitのbit63が符号）。
+        /// </summary>
         public IntRaw(ulong low, ulong high)
         {
             Limb0 = low;
             Limb1 = high;
+            Limb2 = (high & SignBitMask) != 0UL ? ulong.MaxValue : 0UL;
+        }
+
+        /// <summary>3本のlimb（下位から）で構築します。</summary>
+        public IntRaw(ulong limb0, ulong limb1, ulong limb2)
+        {
+            Limb0 = limb0;
+            Limb1 = limb1;
+            Limb2 = limb2;
         }
 
         /// <summary>
@@ -33,6 +48,7 @@ namespace Omni.Logical
         {
             Limb0 = limbs.Length > 0 ? limbs[0] : 0UL;
             Limb1 = limbs.Length > 1 ? limbs[1] : 0UL;
+            Limb2 = limbs.Length > 2 ? limbs[2] : 0UL;
         }
 
 
@@ -46,6 +62,7 @@ namespace Omni.Logical
             {
                 case 0: return Limb0;
                 case 1: return Limb1;
+                case 2: return Limb2;
                 default: return 0UL;
             }
         }
@@ -56,6 +73,7 @@ namespace Omni.Logical
         {
             destination[0] = Limb0;
             destination[1] = Limb1;
+            destination[2] = Limb2;
         }
 
 
@@ -63,7 +81,8 @@ namespace Omni.Logical
         public bool Equals(Omni.Logical.IntRaw other)
         {
             return Limb0 == other.Limb0 &&
-                   Limb1 == other.Limb1;
+                   Limb1 == other.Limb1 &&
+                   Limb2 == other.Limb2;
         }
 
 
@@ -73,6 +92,7 @@ namespace Omni.Logical
             var hashCode = default(HashCode);
             hashCode.Add(Limb0);
             hashCode.Add(Limb1);
+            hashCode.Add(Limb2);
             return hashCode.ToHashCode();
         }
 
@@ -165,6 +185,72 @@ namespace Omni.Logical
             }
 
             return new Omni.Logical.IntRaw(limbs);
+        }
+
+        /// <summary>
+        /// 保存の旧形式（Logicalが128ビット・小数32ビット、Q95.32だったころ）の、値1つあたりのlimb数です。
+        /// </summary>
+        public const int LegacyLimbCount = 2;
+
+        /// <summary>
+        /// 旧形式の値を現在の形式へ移すとき、下位に足すlimb数です（小数部が32ビットから96ビットへ64ビット増えたため）。
+        /// 旧rawに2^64を掛けると同じ数値の現在のrawになり、limb列では [L0, L1] → [0, L0, L1] です。
+        /// </summary>
+        public const int LegacyLimbShift = (Omni.Logical.Precision.FractionalBits - 32) / 64;
+
+        /// <summary>
+        /// Unityの保存値（Limb0順のulong配列）から<see cref="Omni.Logical.Scalar"/>のrawを復元します。
+        /// 現在の形式（<see cref="Omni.Logical.Precision.LimbCount"/>本）はそのまま、旧形式（<see cref="LegacyLimbCount"/>本、Q95.32）は
+        /// 下位に0のlimbを足して同じ数値の現在の形式（Q95.96）へ移します。それ以外の長さ・nullはゼロです
+        /// （配布先の既存資産を読むための互換。書き込みは常に現在の形式）。
+        /// </summary>
+        public static Omni.Logical.IntRaw FromSerializedLimbs(ulong[] limbs)
+        {
+            if (limbs == null)
+            {
+                return Zero;
+            }
+
+            if (limbs.Length == Omni.Logical.Precision.LimbCount)
+            {
+                return new Omni.Logical.IntRaw(limbs);
+            }
+
+            if (limbs.Length == LegacyLimbCount)
+            {
+                return FromLegacyLimbs(limbs, 0);
+            }
+
+            return Zero;
+        }
+
+        /// <summary>
+        /// 旧形式（Q95.32、<see cref="LegacyLimbCount"/>本）のlimbを<paramref name="offset"/>から読み、同じ数値の現在の形式へ移します。
+        /// </summary>
+        public static Omni.Logical.IntRaw FromLegacyLimbs(ReadOnlySpan<ulong> limbs, int offset)
+        {
+            Span<ulong> widened = stackalloc ulong[Omni.Logical.Precision.LimbCount];
+            for (int i = 0; i < LegacyLimbCount; i++)
+            {
+                widened[i + LegacyLimbShift] = limbs[offset + i];
+            }
+
+            return new Omni.Logical.IntRaw(widened);
+        }
+
+        /// <summary>
+        /// 値を<paramref name="valueCount"/>個並べた平坦な旧形式の配列（値ごとに<see cref="LegacyLimbCount"/>本）を、現在の形式の配列へ移します。
+        /// </summary>
+        public static ulong[] WidenLegacyLimbArray(ulong[] legacy, int valueCount)
+        {
+            var result = new ulong[valueCount * Omni.Logical.Precision.LimbCount];
+            for (int value = 0; value < valueCount; value++)
+            {
+                Omni.Logical.IntRaw raw = FromLegacyLimbs(legacy, value * LegacyLimbCount);
+                raw.CopyTo(new Span<ulong>(result, value * Omni.Logical.Precision.LimbCount, Omni.Logical.Precision.LimbCount));
+            }
+
+            return result;
         }
 
         /// <summary>

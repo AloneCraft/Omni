@@ -45,7 +45,7 @@ namespace Omni.Editor.Viewport
         // LogicalScalarの表現上限は同一domain中に変化しません。カメラ移動で固定グリッドの
         // キャッシュが無効になるたび、10^nを先頭から再探索しないよう一度だけ求めます。
         private static readonly int MaximumGridScaleExponent = CalculateMaximumGridScaleExponent();
-        // 固定Q95.32ではNewton法は十数回で収束します。壊れた入力でもSceneView.Repaintを
+        // Logicalの固定小数点ではNewton法は十数回で収束します。壊れた入力でもSceneView.Repaintを
         // 占有し続けないよう、グリッド専用整数平方根には明示的な反復上限を設けます。
         private const float AxisLineWidth = 2.0f;
         private const float BoundaryLineWidth = 1.0f;
@@ -2496,7 +2496,7 @@ namespace Omni.Editor.Viewport
         /// (<see cref="TryTransformCameraRelativePoint"/>)が既にそうしているのと同じく、
         /// 固定小数点の圧縮中心(<paramref name="radialCameraPosition"/>、呼び出し元で解決済み)から
         /// 導出した値を優先する。この値を観察位置Sとして流用してはいけない。標準モード、または変換に失敗した場合は
-        /// <c>camera.transform.position</c>へフォールバックする。現行Q95.32の全域は有限な
+        /// <c>camera.transform.position</c>へフォールバックする。現行Q95.96の全域は有限な
         /// <c>float</c>へ変換可能だが、表現形式の変更や不正値に対する防御境界として維持する。
         /// </remarks>
         internal static Vector3 ResolveTrueBoundaryCameraPosition(

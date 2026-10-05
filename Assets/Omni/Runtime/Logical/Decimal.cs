@@ -29,7 +29,7 @@ namespace Omni.Logical
         }
 
         /// <summary>
-        /// 任意の小数部ビット数を持つ128-bit固定小数点の生値へ、10進文字列を直接変換します。
+        /// 任意の小数部ビット数を持つ固定小数点（<see cref="Omni.Logical.Precision.TotalBits"/>ビット）の生値へ、10進文字列を直接変換します。
         /// 浮動小数点を経由せず、最近接偶数で丸めます。
         /// </summary>
         internal static bool TryParseRaw(

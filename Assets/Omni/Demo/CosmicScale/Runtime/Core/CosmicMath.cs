@@ -38,8 +38,8 @@ namespace Omni.CosmicScale{
             if(!CosmicScalarConversion.TryFromDouble(value,out L.Scalar result)){throw new ArithmeticException("Logical 変換に失敗しました: "+value.ToString("R",System.Globalization.CultureInfo.InvariantCulture));}
             return result;
         }
-        /// <summary>Logical の最小の刻み（2^-32 m）。</summary>
-        public const double Resolution=1.0/4294967296.0;
+        /// <summary>Logical の最小の刻み（2^-96 m ≈ 1.26×10^-29 m。Q95.96）。</summary>
+        public const double Resolution=1.0/79228162514264337593543950336.0;
         /// <summary>正の間隔を Logical の刻みの倍数へ切り上げます（原子の大きさの並びで、丸めて物体どうしが接したり重なったりしないように）。
         /// 1e6 m 以上は相対誤差が 1e-16 のため、そのまま返します。</summary>
         public static double CeilToResolution(double value)=>value>=1e6?value:Math.Ceiling(value/Resolution)*Resolution;

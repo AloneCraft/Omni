@@ -522,7 +522,7 @@ namespace Omni.Editor.Viewport
         /// 位置は論理固定小数点の厳密差から、スケールと回転は
         /// <see cref="Omni.Logical.Transform"/> の論理Basisから作ります。GPU用の
         /// 仮数・指数packetへ変換してからfloatローカル頂点を掛けるため、表面頂点を
-        /// Q95.32へ再量子化しません。
+        /// Logicalの固定小数点へ再量子化しません。
         /// </para>
         /// <para>
         /// 論理値を持たない通常オブジェクトは、Unity Transformの位置を論理位置へ変換して

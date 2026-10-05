@@ -371,7 +371,7 @@ namespace Omni.SolarSystem{
             double spacing=distance>0?Math.Pow(2,Math.Floor(Math.Log(distance,2))-23):0;
             string brg=Omni.BatchRendering.RadialSceneBatchRendererService.BackendState.ToString()+" ("+Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount+")";
             this.m_TechText.text=SolarSystemStrings.Format("tech.float32",FormatDistance(spacing/2))+"\n"
-                +SolarSystemStrings.Format("tech.logical","0.23 nm")+"\n"
+                +SolarSystemStrings.Format("tech.logical","1.26e-29 m")+"\n"
                 +SolarSystemStrings.Format("tech.sunDistance",FormatDistance(distance))+"\n"
                 +SolarSystemStrings.Format("tech.brg",brg)+"\n"
                 +SolarSystemStrings.Format("tech.frame",(this.m_SmoothedFrameSeconds*1000).ToString("0.0",CultureInfo.InvariantCulture));

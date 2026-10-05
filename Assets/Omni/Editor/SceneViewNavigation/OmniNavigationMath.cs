@@ -924,7 +924,7 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>
-        /// 指数倍率がQ95.32の同一量子へ丸められたとき、入力方向へ最低1量子進めます。
+        /// 指数倍率がLogicalの同一量子へ丸められたとき、入力方向へ最低1量子進めます。
         /// </summary>
         /// <remarks>
         /// これは極小対象専用の係数ではありません。任意の正のLogical距離に対して、

@@ -13,7 +13,7 @@ namespace Omni.Editor.SceneViewNavigation
     /// Logicalナビゲーションが参照する対象Boundsです。
     /// </summary>
     /// <remarks>
-    /// Q95.32の最小量子を半径へ変換するとゼロになるため、対象の大きさは全直径で保持します。
+    /// Logicalの最小量子を半径へ変換するとゼロになるため、対象の大きさは全直径で保持します。
     /// SceneView用のfloat proxyや描画済みRenderContextはこの型へ入りません。
     /// </remarks>
     internal readonly struct OmniNavigationTarget

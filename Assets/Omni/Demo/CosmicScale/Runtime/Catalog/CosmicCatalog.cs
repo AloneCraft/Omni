@@ -46,7 +46,7 @@ namespace Omni.CosmicScale{
         /// <summary>直径（メートル、Logical）。</summary>
         public L.Scalar Diameter=>CosmicCatalog.DiameterOf(this);
         public double DiameterMeters=>CosmicMath.Read(this.Diameter);
-        /// <summary>表示用の直径（メートル）。メートルで書いた値は書いたとおりの値（Logical の刻み 2^-32 m に丸めた <see cref="DiameterMeters"/> ではなく、
+        /// <summary>表示用の直径（メートル）。メートルで書いた値は書いたとおりの値（Logical の刻み 2^-96 m に丸めた <see cref="DiameterMeters"/> ではなく、
         /// 50 nm が 50.06 nm と出ないように）。ほかの単位は <see cref="DiameterMeters"/>。</summary>
         public double NominalDiameterMeters=>this.Unit==CosmicUnit.Meter?double.Parse(this.Value,NumberStyles.Float,CultureInfo.InvariantCulture):this.DiameterMeters;
         public double RadiusMeters=>this.DiameterMeters*0.5;

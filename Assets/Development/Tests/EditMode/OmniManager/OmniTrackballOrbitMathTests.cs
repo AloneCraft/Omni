@@ -20,7 +20,8 @@ namespace Omni.Editor.Manager.Tests
         private Material material;
         private Object[] selection;
         private RenderTexture canvas;
-        private const double Quantum = 1.0 / 4294967296.0;
+        /// <summary>Logical の最小の量子（Q95.96 の 2^-96 m）。</summary>
+        private static readonly double Quantum = System.Math.Pow(2.0, -Omni.Logical.Precision.FractionalBits);
 
         [SetUp]
         public void SetUp()
@@ -76,7 +77,8 @@ namespace Omni.Editor.Manager.Tests
             Prepare(diameter, distance, out Position center, out Position startEye);
             var start = Controller.CaptureOrbitPresentation(view, center, startEye);
             Assert.That(start.Enabled, Is.True);
-            var curve = new RadialSettings(40);
+            // Q95.32（量子 2^-32）のころの log2(M) = 40 と同じ写像の位置になるよう、量子が 2^-64 倍になった分だけ M を 2^64 倍にします。
+            var curve = new RadialSettings(40 + Omni.Logical.Precision.FractionalBits - 32);
             var mapped = new System.Collections.Generic.List<float3>();
             var valid = new System.Collections.Generic.List<bool>();
             var points = new[] { Vector3.zero, new Vector3(0.25f, 0, 0) };
@@ -108,7 +110,7 @@ namespace Omni.Editor.Manager.Tests
                 // Mesh表面も同じ連続Eyeに対する写像になることを、doubleの相対式で独立に照合します。
                 double3 localOffset = new double3(diameter * Quantum * 0.25, 0, 0);
                 double3 idealRelative = -(double3)(float3)(rotation * (Vector3)(float3)start.Relative) + localOffset;
-                Assert.That(curve.TryMapRelativeExponent((float3)(idealRelative / Quantum), -32, out float3 expected), Is.True);
+                Assert.That(curve.TryMapRelativeExponent((float3)(idealRelative / Quantum), -Omni.Logical.Precision.FractionalBits, out float3 expected), Is.True);
                 Assert.That(math.distance(mapped[1], expected) / math.length(expected), Is.LessThan(2e-5));
                 var frozenResidual = context.EyePresentationResidual;
                 Assert.That(Controller.ResolveRenderContext(view.camera).EyePresentationResidual, Is.EqualTo(frozenResidual));
