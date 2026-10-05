@@ -233,6 +233,9 @@ namespace Omni.CosmicScale.Editor{
         /// 砂粒（石英の粒）の多面体。長軸 1 の楕円体を、ランダムな向きの平面で削り、角を丸めた形（すべて決定的、seed で形が決まる）。
         /// 半径 r(方向) は、楕円体と各平面までの距離の p ノルムによる滑らかな最小値で、法線は陰関数 |x| − r(x/|x|) の勾配です。
         /// 球の UV と同じ並びの頂点なので、球と同じ三角形の並びです。
+        /// UV は CosmicMicroLit の規約（x = 部品の番号、y = 物体の Z 軸のまわりの角速度）で (0, 0) です（砂粒の色は UV を使わない）。
+        /// 以前は球の UV（経度・緯度）を入れていたため、頂点関数が緯度 v（0〜1 rad/s）の速さで回し、時間とともに砂粒がねじれて
+        /// 折れ重なって見えていました（2026-10-05）。
         /// </summary>
         public static Mesh CreateGrain(int seed,int longitudeSegments,int latitudeSegments,string name){
             var random=new System.Random(seed);
@@ -271,7 +274,7 @@ namespace Omni.CosmicScale.Editor{
                         (float)(Implicit(position+new Vector3((float)step,0,0))-Implicit(position-new Vector3((float)step,0,0))),
                         (float)(Implicit(position+new Vector3(0,(float)step,0))-Implicit(position-new Vector3(0,(float)step,0))),
                         (float)(Implicit(position+new Vector3(0,0,(float)step))-Implicit(position-new Vector3(0,0,(float)step))));
-                    vertices[index]=position;normals[index]=gradient.normalized;uvs[index]=new Vector2((float)u,(float)v);
+                    vertices[index]=position;normals[index]=gradient.normalized;uvs[index]=Vector2.zero;
                 }
             }
             var triangles=new int[longitudeSegments*latitudeSegments*6];

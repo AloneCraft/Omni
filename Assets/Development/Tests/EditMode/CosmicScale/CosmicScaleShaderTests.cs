@@ -35,5 +35,36 @@ namespace Omni.CosmicScale.Tests{
             }finally{ShaderUtil.allowAsyncCompilation=previousAsync;}
             Assert.That(failures,Is.Empty);
         }
+
+        /// <summary>
+        /// CosmicMicroLit の頂点関数は UV の y が 0 でない頂点を物体の Z 軸のまわりに角速度 UV.y で回すので、
+        /// 回すのは鉄原子の電子（UV の x = 3）だけで、他の形のメッシュは UV の y がすべて 0 です。
+        /// 砂粒のメッシュが UV に緯度（0〜1）を持っていたときは、時間とともに砂粒がねじれて折れ重なって見えていました。
+        /// </summary>
+        [Test]
+        public void MicroMeshesSpinOnlyTheElectrons(){
+            var paths=new[]{
+                Omni.CosmicScale.Editor.CosmicScaleSceneBuilder.GolfBallMeshPath,Omni.CosmicScale.Editor.CosmicScaleSceneBuilder.BohrAtomMeshPath,
+                Omni.CosmicScale.Editor.CosmicScaleSceneBuilder.HemoglobinMeshPath,Omni.CosmicScale.Editor.CosmicScaleSceneBuilder.RedBloodCellMeshPath,
+                Omni.CosmicScale.Editor.CosmicScaleSceneBuilder.GrainMeshPath,
+            };
+            var failures=new List<string>();
+            foreach(string path in paths){
+                var mesh=AssetDatabase.LoadAssetAtPath<Mesh>(path);
+                Assert.That(mesh,Is.Not.Null,path);
+                var uvs=new List<Vector2>();
+                mesh.GetUVs(0,uvs);
+                Assert.That(uvs.Count,Is.EqualTo(mesh.vertexCount),path);
+                int spinning=0,electrons=0;
+                foreach(Vector2 uv in uvs){
+                    bool electron=path==Omni.CosmicScale.Editor.CosmicScaleSceneBuilder.BohrAtomMeshPath&&uv.x>2.5f;
+                    if(electron){electrons++;if(!(uv.y>0)){failures.Add(path+": electron vertex without spin");break;}}
+                    else if(uv.y!=0){spinning++;}
+                }
+                if(spinning>0){failures.Add(path+": "+spinning+" non-electron vertices with UV.y != 0");}
+                if(path==Omni.CosmicScale.Editor.CosmicScaleSceneBuilder.BohrAtomMeshPath&&electrons==0){failures.Add(path+": no electron vertices");}
+            }
+            Assert.That(failures,Is.Empty);
+        }
     }
 }
