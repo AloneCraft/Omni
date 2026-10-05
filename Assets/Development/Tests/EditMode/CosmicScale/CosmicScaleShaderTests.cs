@@ -37,6 +37,28 @@ namespace Omni.CosmicScale.Tests{
         }
 
         /// <summary>
+        /// 画像のガイド（開発用の Resources）は 1024×1024 のまま、全て同じ寸法・形式・ミップの数で読み込まれること
+        /// （配列のテクスチャへ複写する条件。取り込みの既定の最大サイズが 512 だったときは、作り直した 1024² のガイドが黙って半分になった）。
+        /// ガイドが無い環境（配布物）では調べません。
+        /// </summary>
+        [Test]
+        public void GuidesKeepTheirFullResolution(){
+            var guides=new List<Texture2D>();
+            foreach(CosmicVolumeAtlas.Slab slab in CosmicVolumeAtlas.All){
+                if(slab.Galaxy){continue;}
+                var guide=Resources.Load<Texture2D>(CosmicVolumeAtlas.GuideFolder+"/"+slab.Id);
+                if(guide!=null){guides.Add(guide);}
+            }
+            if(guides.Count==0){Assert.Ignore("画像のガイドがありません（配布物の構成）。");}
+            foreach(Texture2D guide in guides){
+                Assert.That(guide.width,Is.EqualTo(1024),guide.name);
+                Assert.That(guide.height,Is.EqualTo(1024),guide.name);
+                Assert.That(guide.format,Is.EqualTo(guides[0].format),guide.name);
+                Assert.That(guide.mipmapCount,Is.EqualTo(guides[0].mipmapCount),guide.name);
+            }
+        }
+
+        /// <summary>
         /// 作り直しで既存のメッシュ資産へ書き写すとき（CosmicScaleSceneBuilder.SaveAsset）、UV の全ての次元と頂点の色が残ること。
         /// UV0 の 2 成分だけを写していたときは、印のメッシュが 2 回目の作り直しから 1 画素の点の集まりになっていました。
         /// </summary>

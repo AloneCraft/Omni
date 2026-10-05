@@ -5,7 +5,8 @@ namespace Omni.CosmicScale.Development{
     /// <summary>
     /// 開発用: CosmicScale の画像のガイド（Resources/CosmicScaleGuides/*.png）の取り込み設定。
     /// 値は色ではなくデータ（平方根で符号化した密度）なので、sRGB 変換と圧縮をしません。ミップマップは compute shader が
-    /// 大まかな明るさ（ぼかした値）を読むのに使います。
+    /// 大まかな明るさ（ぼかした値）を読むのに使います。最大の寸法は 1024（ガイドは 1024×1024。主役の段で画面の画素とほぼ 1 対 1。
+    /// Docs/Plans/CosmicNebula3D.md）。
     /// </summary>
     internal sealed class CosmicScaleGuideImport:AssetPostprocessor{
         private void OnPreprocessTexture(){
@@ -20,7 +21,7 @@ namespace Omni.CosmicScale.Development{
             importer.wrapMode=TextureWrapMode.Clamp;
             importer.filterMode=FilterMode.Trilinear;
             importer.npotScale=TextureImporterNPOTScale.None;
-            importer.maxTextureSize=512;
+            importer.maxTextureSize=1024;
         }
     }
 }

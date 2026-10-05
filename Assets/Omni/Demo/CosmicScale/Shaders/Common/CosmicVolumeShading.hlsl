@@ -11,6 +11,8 @@
 #ifndef COSMIC_VOLUME_SHADING_INCLUDED
 #define COSMIC_VOLUME_SHADING_INCLUDED
 
+#include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicNebulaModels.hlsl"
+
 #define COSMIC_VOLUME_STEPS 32
 
 // 起動時に焼いた3次元密度（CosmicVolumeAtlas）。_CosmicBody.w = スラブの番号（星雲 1.., 銀河 101.., 0 は焼いた形を使わない）。
@@ -509,7 +511,12 @@ float4 CosmicGlobularCluster(CosmicRay ray)
 // 奥行きの違う数枚の層に分けると、近いほど層ごとの拡大率が違い、同じ模様が中心から放射状にずれて重なって見えたため1枚にしました。
 TEXTURE2D_ARRAY(_CosmicGuideArray); SAMPLER(sampler_CosmicGuideArray);
 // 星雲のスラブごとに 3 行: 画像の x 軸、y 軸、奥行き（主役のカメラは −z の側）。q（単位半径）の座標。
+// w は主役のときのカメラの位置（画像の面の座標、見た目の半径 = 1）の x・y・z。
 float4 _CosmicGuideBasis[48];
+// 星雲のスラブごと: x = 形の模型の番号（CosmicNebulaModels.hlsl、0 は模型なし）、y = _CosmicGuideColumn の層の番号。
+float4 _CosmicGuideModel[16];
+// 形の模型の視線ごとの積分（CosmicVolumeBake.compute の BakeGuideColumn）。R = 積分、G = 塵の層の深さ（主役のカメラからの距離）。
+TEXTURE2D_ARRAY(_CosmicGuideColumn); SAMPLER(sampler_CosmicGuideColumn);
 // 1 = guide の配列がある（面で描く）。0 = 焼いた体積で描く。
 float _CosmicGuideCards;
 // x = guide の一辺の画素数、y = ミップの数。
@@ -579,6 +586,46 @@ float4 CosmicGuidedCards(CosmicRay ray, uint slab)
     return float4(color, dust);
 }
 
+// ── 画像のガイドの星雲を、形の模型の体積で描く（Docs/Plans/CosmicNebula3D.md） ──
+// 体積の中の点 q の密度 = 形の模型の密度 ÷ 主役のカメラからの視線ごとの積分 × その点を主役のカメラから画像の面へ投影した位置の色。
+// 主役のカメラから見ると、視線ごとの明るさの積分がちょうど画像になり、横や上から見ると模型の立体（殻・環・ローブ）に見えます。
+// 奥行きは式なので、焼いた格子の粗さや押し出しの筋が出ません。画像の面内の細かさはガイドの解像度で決まります。
+// 細部: 画像の局所的な明暗（周りより明るい所）に応じて、模型を主役の視線の方向へ少し前後にずらします。視線の方向へずらすので、
+// 主役のカメラから見た積分は変わりません。塵: 主役の視線の上で、放射の積分が模型ごとの割合（CosmicNebulaDustFraction。惑星状星雲は半分、
+// HII 領域は手前）に達する深さに薄い吸収の層を置きます。
+bool CosmicGuideModeled(uint slab) { return _CosmicGuideModel[slab].x > 0.5; }
+
+CosmicMedium CosmicGuidedMedium(float3 q, uint slab, float fp)
+{
+    CosmicMedium m = CosmicEmpty();
+    float4 r0 = _CosmicGuideBasis[slab * 3], r1 = _CosmicGuideBasis[slab * 3 + 1], r2 = _CosmicGuideBasis[slab * 3 + 2];
+    float3 v = float3(dot(r0.xyz, q), dot(r1.xyz, q), dot(r2.xyz, q));
+    float3 eye = float3(r0.w, r1.w, r2.w);
+    float2 p = CosmicGuideProject(v, eye);
+    if (abs(p.x) >= 1.0 || abs(p.y) >= 1.0) return m;
+    float3 origin, direction;
+    CosmicGuideRay(p, eye, origin, direction);
+    float lod = clamp(log2(max(fp * _CosmicGuideInfo.x * 0.5, 1e-6)), 0.0, _CosmicGuideInfo.y - 1.0);
+    float4 g = CosmicGuideSample(slab, p, lod);
+    float4 broad = CosmicGuideSample(slab, p, clamp(lod + 4.0, 0.0, _CosmicGuideInfo.y - 1.0));
+    const float3 luma = float3(0.2126, 0.7152, 0.0722);
+    float contrast = clamp((dot(g.rgb, luma) - dot(broad.rgb, luma)) / (dot(broad.rgb, luma) + 0.02), -1.0, 1.0);
+    uint model = (uint)(_CosmicGuideModel[slab].x + 0.5);
+    float3 tint = CosmicGuideSample(slab, p, COSMIC_NEBULA_TINT_LOD).rgb;
+    float shape = CosmicNebulaModelDensity(model, v - direction * (0.05 * contrast), tint);
+    float4 column = SAMPLE_TEXTURE2D_ARRAY_LOD(_CosmicGuideColumn, sampler_CosmicGuideColumn, p * 0.5 + 0.5, _CosmicGuideModel[slab].y, 0);
+    float window = smoothstep(1.0, 0.6, length(p)) * smoothstep(1.0, 0.85, length(q));
+    // 拡大されて guide の画素が見えるほど近いときだけ、細かい模様を足します（平均は 1 のまま）。
+    float magnified = saturate(-log2(max(fp * _CosmicGuideInfo.x, 1e-6)) * 0.5);
+    float detail = magnified > 0.0 ? 1.0 + magnified * 0.45 * CosmicFbmTex(q * 24.0 + _CosmicBody.z, 3, fp * 24.0, 2.1, 0.55) : 1.0;
+    m.emission = g.rgb * (shape / max(column.r, 1e-4) * window * max(detail, 0.0));
+    // 塵の層（厚さ 0.05）。主役の視線の透過率が 1 − 0.92·塵 になる吸収（材質の密度の倍率で割って打ち消す）。
+    float tau = -log(max(1.0 - 0.92 * saturate(g.a) * window, 0.02));
+    float depth = dot(v - origin, direction) - column.g;
+    m.absorption = tau * exp(-depth * depth / 0.0025) / (0.05 * 1.7725) / max(_CosmicP1.w, 1e-3);
+    return m;
+}
+
 float4 CosmicShellShade(CosmicRay ray)
 {
     uint shape = (uint)(_CosmicBody.y + 0.5);
@@ -598,17 +645,21 @@ float4 CosmicShellShade(CosmicRay ray)
     }
     float length01 = exit - enter;
     if (length01 <= 0) return 0;
-    // 画像のガイドの星雲は、guide の配列があれば層で描きます（CosmicGuidedCards）。
+    // 画像のガイドの星雲は、guide の配列があれば、形の模型の体積（CosmicGuidedMedium）か、模型がまだ無ければ 1 枚の面（CosmicGuidedCards）で描きます。
     int guideCode = CosmicSlabCode();
+    bool guidedModel = false;
     if (_CosmicGuideCards > 0.5 && guideCode >= 1 && guideCode < 101 &&
         (((((uint)(_CosmicGuidedMask + 0.5)) >> (uint)(guideCode - 1)) & 1u) != 0u))
     {
-        return CosmicGuidedCards(ray, (uint)(guideCode - 1));
+        if (!CosmicGuideModeled((uint)(guideCode - 1))) return CosmicGuidedCards(ray, (uint)(guideCode - 1));
+        guidedModel = true;
     }
     int steps = (int)(COSMIC_VOLUME_STEPS * max(_CosmicP3.w, 0.25));
+    // 形の模型の星雲は、殻や環が薄いので歩数を 2 倍にします。
+    if (guidedModel) steps *= 2;
     // 画像のガイドから作った星雲は、奥行きの層が薄いので歩数を2倍にします（取りこぼすと中心から放射状の筋が出たため）。
     int code = CosmicSlabCode();
-    if (_CosmicVolumeBaked > 0.5 && code >= 1 && code < 101 && (((((uint)(_CosmicGuidedMask + 0.5)) >> (uint)(code - 1)) & 1u) != 0u)) steps *= 2;
+    if (!guidedModel && _CosmicVolumeBaked > 0.5 && code >= 1 && code < 101 && (((((uint)(_CosmicGuidedMask + 0.5)) >> (uint)(code - 1)) & 1u) != 0u)) steps *= 2;
     // ワイプでは歩数を半分にします（画素が少なく、視線の復元も近似なので細部は見えない）。
     if (CosmicIsObserverPass()) steps = max(steps / 2, 8);
     float dt = length01 / steps;
@@ -647,7 +698,8 @@ float4 CosmicShellShade(CosmicRay ray)
         float3 q = (ray.origin + ray.direction * s) * 2.0;
         float footprint = ray.pixelAngle * max(s, 1e-4) * 2.0;
         CosmicMedium medium;
-        if (galaxy) medium = CosmicGalaxyMedium(shape, q, t, footprint, starFraction);
+        if (guidedModel) medium = CosmicGuidedMedium(q, (uint)(guideCode - 1), footprint);
+        else if (galaxy) medium = CosmicGalaxyMedium(shape, q, t, footprint, starFraction);
         else medium = CosmicMediumAt(shape, q, t, footprint);
         float stepLength = dt * 2.0;
         color += transmittance * medium.emission * density * stepLength;

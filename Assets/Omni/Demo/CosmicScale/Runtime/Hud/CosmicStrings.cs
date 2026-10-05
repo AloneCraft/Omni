@@ -20,7 +20,10 @@ namespace Omni.CosmicScale{
             ["caption.map"]=("From here on, structures are shown at their real positions around the Milky Way.","ここからは天の川銀河を中心に、実際の位置で表示しています。"),
             ["caption.approximate"]=("Shapes are procedural approximations.","形は手続き生成による概略です。"),
             ["caption.uncertain"]=("Size estimate is uncertain.","大きさの推定には幅があります。"),
-            ["caption.horizon"]=("Size = event horizon diameter.","大きさ＝事象の地平面の直径。"),
+            // 見えるのは地平面ではなく、その外の影（光が捕まる範囲。半径はシュヴァルツシルト半径の約 2.6 倍）と光る円盤なので、
+            // 梯子の大きさ（地平面）より大きく見えます（いて座A* はアルデバランより大きく見える。2026-10-05 のユーザーの判断で説明を足す）。
+            ["caption.horizon"]=("Size = event horizon diameter. The dark shadow you see is about 2.6 times wider, and the glowing disk reaches farther out.",
+                "大きさ＝事象の地平面の直径。見えている黒い影はその約 2.6 倍で、光る円盤はさらに外まで広がる。"),
             ["label.ratio"]=("x{0} previous","前の{0}倍"),
             ["label.here"]=("You are here","あなたはここ"),
             ["ruler.title"]=("Camera distance","カメラの距離"),

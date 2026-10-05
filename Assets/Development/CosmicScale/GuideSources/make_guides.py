@@ -1,13 +1,13 @@
 """CosmicScale: 公式の天体画像から、星を除いた低解像度の「ガイド」(RGBA PNG) を作ります（開発用。配布物には含めない）。
 
-使い方: python make_guides.py <入力画像> <出力PNG> [--size 256] [--credit 文字列 --license 文字列 --url URL]
+使い方: python make_guides.py <入力画像> <出力PNG> [--size 1024] [--credit 文字列 --license 文字列 --url URL]
   --credit を渡すと、出力PNGの隣に <名前>Credit.txt（1行目 = 出典の表示、2行目 = ライセンス、3行目 = URL）も書きます。
 
 出力チャンネル（値は平方根で符号化。使う側で2乗して戻す）:
   RGB = 星を除いた線形の色（星雲の光。3チャンネルに共通の係数で正規化して色の比率を保つ）、A = 塵（周囲より暗い小さな構造）。
 手順:
   1. sRGB を線形へ。2. 星の除去: 半径 4 のグレースケールのオープニング（小さな星と回折の筋）と、半径 12 のオープニングを
-     明るい点の周りだけに使う（大きな星の光芒）。3. 空の明るさ（暗い側 3% の値）を引く。4. 面積平均で縮小。
+     明るい点の周りだけに使う（大きな星の光芒）。3. 空の明るさ（暗い側 3% の値）を引く。4. 面積の比で縮小（既定 1024×1024）。
   5. 塵 = ぼかした明るさに対する局所的な暗さ（星雲が明るい所だけ）。
 """
 import sys, argparse
@@ -20,12 +20,35 @@ def srgb_to_linear(c):
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
-def filt(img, r, op):
+def square_filt(img, r, op):
     """正方形の窓 (2r+1) の最小・最大フィルター（分離可能）。"""
+    if r <= 0:
+        return img
     pad = np.pad(img, ((r, r), (0, 0)), mode='edge')
     out = op(windows(pad, 2 * r + 1, axis=0), axis=-1)
     pad = np.pad(out, ((0, 0), (r, r)), mode='edge')
     return op(windows(pad, 2 * r + 1, axis=1), axis=-1)
+
+
+def diagonal_filt(img, h, sign, op):
+    """斜めの線分（(t, sign·t)、|t| ≤ h）の窓の最小・最大フィルター。"""
+    if h <= 0:
+        return img
+    pairwise = np.minimum if op is np.min else np.maximum
+    pad = np.pad(img, h, mode='edge')
+    rows, cols = img.shape
+    out = None
+    for t in range(-h, h + 1):
+        s = pad[h + t:h + t + rows, h + sign * t:h + sign * t + cols]
+        out = s.copy() if out is None else pairwise(out, s)
+    return out
+
+
+def filt(img, r, op):
+    """半径 r の円に近い八角形の窓の最小・最大フィルター（正方形の窓と、2 方向の斜めの線分の窓を順にかける）。
+    正方形の窓だけでは、1024² のガイドを拡大したときにオープニングの跡が四角いブロックとして見えたため（256² では隠れていた）。"""
+    a, h = int(round(r * 0.42)), int(round(r * 0.29))
+    return diagonal_filt(diagonal_filt(square_filt(img, a, op), h, 1, op), h, -1, op)
 
 
 def opening(img, r):
@@ -53,7 +76,7 @@ def luminance(c):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('src'); ap.add_argument('dst')
-    ap.add_argument('--size', type=int, default=256)
+    ap.add_argument('--size', type=int, default=1024)
     ap.add_argument('--credit', default='')
     ap.add_argument('--license', default='CC BY 4.0')
     ap.add_argument('--url', default='')
@@ -74,6 +97,7 @@ def main():
     local = gaussian(luminance(opened), 6.0)
     huge = dilate_mask(top_huge > np.maximum(0.12, 1.5 * gaussian(luminance(opened), 20.0)), 6)
     mask = dilate_mask((top_small > np.maximum(0.012, 0.35 * local)) | (top_large > np.maximum(0.05, 0.8 * local)), 2) | huge
+    detected = mask.copy()
     clean = img.copy()
     for sigma in (3.0, 8.0, 20.0):
         weight = (~mask).astype(np.float32)
@@ -83,15 +107,21 @@ def main():
         clean = np.where((mask & known)[..., None], fill, clean)
         mask = mask & ~known
     clean = np.where(mask[..., None], np.minimum(clean, opened), clean)
+    # 星を多く消した所（結節や星が密集する所）は、埋めた跡（オープニングの平らな塊、ぼかしのしみ）が 1024² のガイドでは見えるので、
+    # 以前の 256² のガイドと同じ細かさ（1 画素 = 元の 5 画素）までぼかした値を使います。星の無い所は細かさをそのまま残します。
+    density = gaussian(detected.astype(np.float32), 6.0)
+    blend = np.clip((density - 0.1) / 0.4, 0, 1)[..., None]
+    coarse = np.stack([gaussian(clean[..., c], 2.5) for c in range(3)], axis=-1)
+    clean = clean * (1 - blend) + coarse * blend
     stars = np.clip(lum - luminance(clean), 0, None)
     floor = np.percentile(clean.reshape(-1, 3), a.floor, axis=0)
     clean = np.clip(clean - floor, 0, None)
-    h, w = clean.shape[:2]
     n = a.size
-    bh, bw = h // n, w // n
     def shrink(x):
-        x = x[:bh * n, :bw * n]
-        return x.reshape(n, bh, n, bw, *x.shape[2:]).mean(axis=(1, 3))
+        # 面積の比で縮小します（整数倍のブロック平均だと、1280 → 1024 では左上を切り出すだけになったため）。
+        planes = x[..., None] if x.ndim == 2 else x
+        out = np.stack([np.asarray(Image.fromarray(planes[..., c].astype(np.float32), 'F').resize((n, n), Image.BOX)) for c in range(planes.shape[2])], axis=-1)
+        return out[..., 0] if x.ndim == 2 else out
     c = shrink(clean)
     lum = luminance(c)
     smooth = gaussian(lum, n / 40.0)
