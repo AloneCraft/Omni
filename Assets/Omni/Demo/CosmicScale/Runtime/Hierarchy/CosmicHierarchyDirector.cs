@@ -53,10 +53,13 @@ namespace Omni.CosmicScale{
         private static readonly int PlungeDiskId=Shader.PropertyToID("_CosmicPlungeDisk");
         private static readonly int PlungeDiskXId=Shader.PropertyToID("_CosmicPlungeDiskX");
         private static readonly int PlungeParamsId=Shader.PropertyToID("_CosmicPlungeParams");
-        /// <summary>突入の円盤（Rs）と温度（K、NASA SVS 14576 の橙色の円盤に合わせた表示上の値）。</summary>
-        public const float PlungeDiskInner=3,PlungeDiskOuter=12,PlungeDiskTemperature=5200;
+        /// <summary>
+        /// 突入の円盤（Rs）と内縁の温度（K、表示上の値）。以前は NASA SVS 14576 の橙色に合わせた 5,200 K・明るさ 0.5 で、茶色く暗かった。
+        /// 「降着円盤は眩しいべき」（2026-10-05 のユーザー要望）で、内縁を白〜青白く、Bloom のしきい値を超える明るさにしました。
+        /// </summary>
+        public const float PlungeDiskInner=3,PlungeDiskOuter=12,PlungeDiskTemperature=10000;
         /// <summary>円盤の明るさ（突入とレンズのブラックホールで同じ値、切り替えで明るさが跳ばないように）。</summary>
-        public const float PlungeDiskBrightness=0.5f;
+        public const float PlungeDiskBrightness=2.5f;
         /// <summary>突入の最初に通常の画面から切り替える半径の区間（Rs、実時間で約 2 秒）。</summary>
         public const double PlungeCrossfadeStart=150,PlungeCrossfadeEnd=100;
         /// <summary>
@@ -137,6 +140,8 @@ namespace Omni.CosmicScale{
         public bool MusicMuted{get;set;}
         public bool AnyInputSeen{get;private set;}
         public bool InputSuppressed{get;set;}
+        /// <summary>1 フレームで進めるゲームの時間（秒）。0 なら実時間。録画（CosmicHierarchyRecorder）が実時間によらず 1/60 秒ずつ進めるのに使います。</summary>
+        public static double FixedFrameSeconds;
         public event Action LanguageToggleRequested;
         /// <summary>今の再生位置で重力レンズの描画が要るか（CosmicLensPass が読む）。</summary>
         public static bool LensActive{get;private set;}
@@ -200,7 +205,7 @@ namespace Omni.CosmicScale{
 
         private void Update(){
             if(!this.m_Started){return;}
-            double dt=Math.Min(Time.unscaledDeltaTime,0.1);
+            double dt=FixedFrameSeconds>0?FixedFrameSeconds:Math.Min(Time.unscaledDeltaTime,0.1);
             this.m_Seconds=(this.m_Seconds+dt)%TimeWrapSeconds;
             if(!this.InputSuppressed){this.ReadInput();}
             this.Advance(dt);

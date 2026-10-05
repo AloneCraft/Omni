@@ -700,11 +700,12 @@ float4 CosmicShellShade(CosmicRay ray)
     // ワイプでは歩数を半分にします（画素が少なく、視線の復元も近似なので細部は見えない）。
     if (CosmicIsObserverPass()) steps = max(steps / 2, 8);
     float dt = length01 / steps;
-    // 画素ごとに始点をずらして段差の縞を消します（インターリーブド勾配ノイズ）。
-    // 始点のずらしは画面の画素の座標から求めます（物体空間の面の位置から求めると隣の画素とほぼ同じ値になり、
-    // 等間隔の標本の殻と薄い壁の交わりが指紋のような同心円の縞として残ったため）。
+    // 画素ごとに始点をずらして段差の縞を消します。ずらしは画面の画素の座標から求めます（物体空間の面の位置から求めると
+    // 隣の画素とほぼ同じ値になり、等間隔の標本の殻と薄い壁の交わりが指紋のような同心円の縞として残ったため）。
+    // 値は画素座標のハッシュの白色ノイズです。インターリーブド勾配ノイズは歩数の少ない体積で 2 画素周期の斜めの規則的な網点
+    // （スクリーントーン）になった（CosmicHierarchy のおとめ座超銀河団・ラニアケア、2026-10-05。ブラックホールの円盤も同じ理由で白色ノイズ）。
     float2 pixel = floor(ray.screenUV * _ScaledScreenParams.xy);
-    float jitter = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
+    float jitter = CosmicHash3(int3((int)pixel.x, (int)pixel.y, 977)).x;
     float3 color = 0;
     float transmittance = 1;
     float density = _CosmicP1.w;

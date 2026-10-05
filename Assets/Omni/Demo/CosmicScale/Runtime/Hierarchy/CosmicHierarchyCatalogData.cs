@@ -12,8 +12,15 @@ namespace Omni.CosmicScale{
         public readonly float Size;
         /// <summary>位置が推定か（分光視差、手続き生成）。</summary>
         public readonly bool Estimated;
-        public CosmicCloudPoint(CosmicVector position,float absoluteMagnitude,float r,float g,float b,float size,bool estimated){
+        /// <summary>銀河の形態（0 早期型・楕円、1 渦巻、2 不規則、3 不明）。恒星は −1（形を描かない）。</summary>
+        public readonly int Morphology;
+        /// <summary>銀河の直径の推定（kpc、光度から）。恒星は 0。</summary>
+        public readonly float DiameterKpc;
+        /// <summary>恒星の表面温度（K、型から）。分からないときは 0。</summary>
+        public readonly float TemperatureK;
+        public CosmicCloudPoint(CosmicVector position,float absoluteMagnitude,float r,float g,float b,float size,bool estimated,int morphology=-1,float diameterKpc=0,float temperatureK=0){
             this.Position=position;this.AbsoluteMagnitude=absoluteMagnitude;this.R=r;this.G=g;this.B=b;this.Size=size;this.Estimated=estimated;
+            this.Morphology=morphology;this.DiameterKpc=diameterKpc;this.TemperatureK=temperatureK;
         }
     }
 
@@ -98,10 +105,10 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>B−V から点の色（線形 RGB、最大の成分 1）。黒体の色温度の近似（Ballesteros 2012）。</summary>
-        public static (float r,float g,float b) ColorOfBV(float bv){
-            double t=4600*(1/(0.92*bv+1.7)+1/(0.92*bv+0.62));
-            return Blackbody(t);
-        }
+        public static (float r,float g,float b) ColorOfBV(float bv)=>Blackbody(TemperatureOfBV(bv));
+
+        /// <summary>B−V から表面温度（K、Ballesteros 2012）。</summary>
+        public static double TemperatureOfBV(float bv)=>4600*(1/(0.92*bv+1.7)+1/(0.92*bv+0.62));
 
         private static (float r,float g,float b) Blackbody(double kelvin){
             double t=Math.Clamp(kelvin,1000,40000)/100;
@@ -133,9 +140,24 @@ namespace Omni.CosmicScale{
                 // 見落とした暗い銀河の光を、この銀河の光度に上乗せします（点の数は変えない）。
                 float absolute=(float)(g.Ks-5*Math.Log10(distancePc/10.0)-2.5*Math.Log10(SelectionWeight(distancePc)));
                 (float r,float gg,float b)=g.Morphology switch{0=>(1f,0.82f,0.62f),1=>(0.78f,0.86f,1f),2=>(0.62f,0.78f,1f),_=>(0.9f,0.88f,0.85f)};
-                points.Add(new CosmicCloudPoint(position.Value/GalaxyCloudRadius,absolute,r,gg,b,1.4f,false));
+                // 形を描くための直径は、選択効果の補正を入れない本来の光度から推定します。
+                float diameter=(float)GalaxyDiameterKpc(g.Ks-5*Math.Log10(distancePc/10.0),g.Morphology);
+                points.Add(new CosmicCloudPoint(position.Value/GalaxyCloudRadius,absolute,r,gg,b,1.4f,false,g.Morphology,diameter));
             }
             return points;
+        }
+
+        /// <summary>天の川と同じ明るさ（Ks の絶対等級 −24.0）の銀河の直径（kpc、星の円盤の目に見える大きさの概略）。</summary>
+        public const double ReferenceGalaxyDiameterKpc=30,ReferenceGalaxyKs=-24.0;
+
+        /// <summary>
+        /// 銀河の直径の推定（kpc）。面輝度がほぼ一定（Freeman 則）とみなして直径 ∝ 光度^0.5 とし、楕円銀河は同じ光度で 0.7 倍に小さくします。
+        /// 2〜150 kpc に収めます（推定。2MRS には大きさが無い）。
+        /// </summary>
+        public static double GalaxyDiameterKpc(double absoluteKs,int morphology){
+            double diameter=ReferenceGalaxyDiameterKpc*Math.Pow(10,-0.2*(absoluteKs-ReferenceGalaxyKs));
+            if(morphology==0){diameter*=0.7;}
+            return Math.Clamp(diameter,2,150);
         }
 
         /// <summary>
@@ -160,8 +182,24 @@ namespace Omni.CosmicScale{
         /// 天の川の点群（推定・手続き生成、銀河中心、物体の Y = 円盤の法線、X = 銀河中心から太陽、半径 <see cref="MilkyWayCloudRadius"/> を 1）。
         /// 1点は分解できない星の集まり（明るい星を代表する）として、絶対等級を与えます。太陽の近く（1 kpc 以内）は恒星のカタログに任せます。
         /// </summary>
-        public static List<CosmicCloudPoint> MilkyWayPoints(int count,int seed){
+        public static List<CosmicCloudPoint> MilkyWayPoints(int count,int seed)=>MilkyWayPoints(count,seed,null);
+
+        /// <summary>
+        /// 天の川の点の代表に使う明るい星の範囲（BSC の絶対等級 M_V ≤ この値）と、若い星（B−V &lt; 0.25）・古い巨星（B−V ≥ 0.9）の境。
+        /// BSC は肉眼の限界（V 6.5）までの数で、遠くから見て目に入る星の割合そのものです（M_V ≤ +1 で K 型 37%、B 型 26%、M 型 18%、A 型 12%、F・G 型 7%）。
+        /// −1 にすると B 型が 6 割になり、青い点ばかりになった。
+        /// </summary>
+        public const float LuminousLimit=1f,YoungColorLimit=0.25f,OldColorLimit=0.9f;
+
+        /// <summary>
+        /// 天の川の点群。<paramref name="stars"/>（BSC）を渡すと、1点の型（色と明るさ）を BSC の明るい星（M_V ≤ <see cref="LuminousLimit"/>）の
+        /// 実際の分布から引きます（バルジは古い巨星、腕の上ほど若い星が多い）。光の総量は種族ごとに以前の一様な等級の割り当てと同じに揃えます。
+        /// 位置の乱数は型の乱数と分けているので、渡しても渡さなくても点の位置は同じです。
+        /// </summary>
+        public static List<CosmicCloudPoint> MilkyWayPoints(int count,int seed,IReadOnlyList<Star> stars){
             var random=new Random(seed);
+            StellarPools pools=stars!=null?StellarPools.From(stars):null;
+            var typeRandom=new Random(seed*7919+17);
             var points=new List<CosmicCloudPoint>(count);
             double r0=CosmicHierarchyCatalog.GalacticCenterDistance/(1000*Parsec);
             const double scaleLength=2.6,scaleHeight=0.3,pitch=12.0*Math.PI/180;
@@ -188,9 +226,70 @@ namespace Omni.CosmicScale{
                 bool young=!inBulge&&random.NextDouble()<0.4;
                 (float r,float g,float b)=young?(0.72f,0.82f,1f):(1f,0.85f,0.66f);
                 float magnitude=(float)(inBulge?-2.5+random.NextDouble()*1.5:(young?-4.5:-2.5)+random.NextDouble()*2.0);
-                points.Add(new CosmicCloudPoint(new CosmicVector(x,y,z)*(1000*Parsec/MilkyWayCloudRadius),magnitude,r,g,b,1,true));
+                float temperature=0;
+                if(pools!=null){
+                    // 腕の上ほど若い星（O・B・A 型）の割合を上げます（腕の濃淡は採用の確率と同じ式、0..1）。
+                    double radiusKpc=Math.Sqrt(x*x+z*z);
+                    double armPhase=Math.Cos(4*(Math.Atan2(z,x)-Math.Log(Math.Max(radiusKpc,0.5)/r0)/Math.Tan(pitch)));
+                    double armStrength=Math.Pow(0.5+0.5*armPhase,3);
+                    StellarPools.Kind kind=inBulge?StellarPools.Kind.Old:typeRandom.NextDouble()<0.15+0.45*armStrength?StellarPools.Kind.Young:StellarPools.Kind.Disk;
+                    (float bv,float absolute)=pools.Sample(kind,typeRandom);
+                    (r,g,b)=ColorOfBV(bv);
+                    magnitude=absolute;
+                    temperature=(float)TemperatureOfBV(bv);
+                }
+                points.Add(new CosmicCloudPoint(new CosmicVector(x,y,z)*(1000*Parsec/MilkyWayCloudRadius),magnitude,r,g,b,1,true,-1,0,temperature));
             }
             return points;
+        }
+
+        /// <summary>
+        /// 天の川の点の型の母集団（BSC の明るい星）。古い巨星・円盤（全部）・若い星の 3 つに分け、どれも以前の一様な等級の割り当てと
+        /// 光の平均が同じになるよう等級をずらします（バルジ −2.5〜−1.0、円盤 −2.5〜−0.5、若い星 −4.5〜−2.5 の一様分布の平均の光束）。
+        /// </summary>
+        public sealed class StellarPools{
+            public enum Kind{Old,Disk,Young}
+            private readonly (float bv,float absolute)[][] m_Pools=new (float,float)[3][];
+            private readonly float[] m_Offset=new float[3];
+
+            public static StellarPools From(IReadOnlyList<Star> stars){
+                var old=new List<(float,float)>();var disk=new List<(float,float)>();var young=new List<(float,float)>();
+                foreach(Star s in stars){
+                    float m=s.AbsoluteMagnitude;
+                    if(!(m<=LuminousLimit)||float.IsNaN(s.BV)){continue;}
+                    disk.Add((s.BV,m));
+                    if(s.BV>=OldColorLimit){old.Add((s.BV,m));}
+                    if(s.BV<YoungColorLimit){young.Add((s.BV,m));}
+                }
+                var pools=new StellarPools();
+                pools.Set(Kind.Old,old,-2.5,-1.0);pools.Set(Kind.Disk,disk,-2.5,-0.5);pools.Set(Kind.Young,young,-4.5,-2.5);
+                return pools;
+            }
+
+            private void Set(Kind kind,List<(float bv,float absolute)> pool,double uniformBright,double uniformFaint){
+                if(pool.Count==0){throw new InvalidOperationException("天の川の点の型の母集団が空です: "+kind);}
+                double target=MeanFlux(uniformBright,uniformFaint),mean=0;
+                foreach(var p in pool){mean+=Math.Pow(10,-0.4*p.absolute);}
+                mean/=pool.Count;
+                this.m_Pools[(int)kind]=pool.ToArray();
+                this.m_Offset[(int)kind]=(float)(-2.5*Math.Log10(target/mean));
+            }
+
+            /// <summary>一様分布 [bright, faint] の等級の光束の平均。</summary>
+            public static double MeanFlux(double bright,double faint){
+                double k=0.4*Math.Log(10);
+                return (Math.Exp(-k*bright)-Math.Exp(-k*faint))/(k*(faint-bright));
+            }
+
+            public int Count(Kind kind)=>this.m_Pools[(int)kind].Length;
+            public float Offset(Kind kind)=>this.m_Offset[(int)kind];
+
+            /// <summary>型を 1 つ引きます（B−V と、ずらした絶対等級に ±0.25 等のゆらぎ）。</summary>
+            public (float bv,float absolute) Sample(Kind kind,Random random){
+                var pool=this.m_Pools[(int)kind];
+                var p=pool[random.Next(pool.Length)];
+                return (p.bv,(float)(p.absolute+this.m_Offset[(int)kind]+(random.NextDouble()-0.5)*0.5));
+            }
         }
 
         /// <summary>

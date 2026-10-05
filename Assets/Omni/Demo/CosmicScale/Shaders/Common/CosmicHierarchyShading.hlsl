@@ -56,6 +56,9 @@ void CosmicOrbitFragment(CosmicOrbitVaryings input, out half4 outputColor : SV_T
 }
 
 // ── 光点 ──
+// 銀河団の光（_CosmicP2.x = 1）: 光点と同じ四角形を、銀河団の見かけの半径まで広げ、団内の光と高温ガスを表す淡い光を
+// β モデルの面輝度 (1 + (r / rc)²)^−1.5（β = 2/3、rc = 半径の _CosmicP2.y 倍）で描きます（表現は推定。実際の団内光はとても淡い）。
+// 見かけの半径の下限は _CosmicP2.z 画素（強調した表現）。カメラが団の中にいるときは消します。
 
 struct CosmicGlowVaryings
 {
@@ -93,9 +96,16 @@ CosmicGlowVaryings CosmicGlowVertex(CosmicMeshAttributes input)
     float pixelAngle = 2.0 / (abs(UNITY_MATRIX_P[1][1]) * _ScaledScreenParams.y);
     float radiusPixels = angularRadius / max(pixelAngle, 1e-12);
     output.visibility = 1.0 - smoothstep(_CosmicP1.y, max(_CosmicP1.z, _CosmicP1.y + 1e-3), radiusPixels);
+    float quadPixels = _CosmicP1.x;
+    if (_CosmicP2.x > 0.5)
+    {
+        // 見かけの半径が _CosmicP2.z 画素より小さいときは、その大きさで描きます（銀河団の段の場面では多くの団が数画素で、見えなかった）。
+        quadPixels = clamp(radiusPixels, _CosmicP2.z, 4096.0);
+        output.visibility = smoothstep(0.55, 0.8, distanceOS);
+    }
     // 頂点を中心から画素単位でずらします（uv は -1..1 の角）。
     float2 corner = input.uv;
-    clip.xy += corner * (2.0 * _CosmicP1.x) / _ScaledScreenParams.xy * clip.w;
+    clip.xy += corner * (2.0 * quadPixels) / _ScaledScreenParams.xy * clip.w;
     output.positionCS = clip;
     output.corner = corner;
     output.depthOS = CosmicInvariantDepthPosition(center);
@@ -110,7 +120,14 @@ void CosmicGlowFragment(CosmicGlowVaryings input, out half4 outputColor : SV_Tar
     if (fade <= 0.001 || r2 >= 1.0) discard;
     float core = exp(-r2 * 22.0);
     float halo = exp(-r2 * 5.0) * 0.18 * (1.0 - r2);
-    outputColor = half4(_CosmicP0.rgb * (_CosmicP0.w * (core + halo) * fade), 0);
+    float light = core + halo;
+    if (_CosmicP2.x > 0.5)
+    {
+        float rc2 = max(_CosmicP2.y * _CosmicP2.y, 1e-4);
+        float edge = pow(1.0 + 1.0 / rc2, -1.5);
+        light = max(pow(1.0 + r2 / rc2, -1.5) - edge, 0.0) / (1.0 - edge) * (1.0 - r2);
+    }
+    outputColor = half4(_CosmicP0.rgb * (_CosmicP0.w * light * fade), 0);
     outputDepth = CosmicInvariantFragmentDepth(input.depthOS, input.positionCS.z);
 }
 

@@ -43,6 +43,18 @@ namespace Omni.CosmicScale.Editor{
         public const string StarDataPath=Folder+"/Data/HierarchyStars.bytes",GalaxyDataPath=Folder+"/Data/HierarchyGalaxies.bytes";
         /// <summary>手続き生成の点の数とシード（推定の点群）。</summary>
         public const int MilkyWayPointCount=40000,WebPointCount=30000,MilkyWaySeed=7,WebSeed=11;
+        /// <summary>グレアを付ける恒星（基準の等級より何等明るいか）と芯の倍率、銀河の形の拡大率（推定の直径の何倍で描くか）。</summary>
+        public const float GlareMagnitudes=4,GlareGain=2.5f,GalaxyShapeScale=4;
+        /// <summary>銀河団の光（団内の光と高温ガスの表現）の色と明るさ、β モデルの芯の半径（団の半径の割合）。</summary>
+        public static readonly Vector4 ClusterGlowColor=new Vector4(0.78f,0.85f,1.0f,0.6f);
+        public const float ClusterCoreFraction=0.12f;
+        /// <summary>銀河団の光の見かけの半径の下限（画素）。</summary>
+        public const float ClusterMinimumPixels=22;
+        /// <summary>
+        /// Bloom の強さと広がり（しきい値 1）。眩しさは明るい星と降着円盤の発光を上げて出し、Bloom は少しだけ強めます
+        /// （0.8 にすると、ラニアケアなどの大きな体積が白くにじんで説明の文字が読みにくくなった。2026-10-05）。
+        /// </summary>
+        public const float BloomIntensity=0.55f,BloomScatter=0.75f;
         /// <summary>点群の基準の等級（光束 1 の見かけの等級）の上限と、間引きの閾値（光束）。</summary>
         public const float StarReferenceLimit=8.5f,MilkyWayReferenceLimit=16.4f,GalaxyReferenceLimit=12.5f,WebReferenceLimit=24f,PointThreshold=0.04f;
         /// <summary>保存する Scene の時刻（2026-01-01 00:00 UTC）。実行時は起動時の時刻から始めます。</summary>
@@ -164,6 +176,15 @@ namespace Omni.CosmicScale.Editor{
                     Renderer(glow.gameObject,quad,material);
                     glows++;
                 }
+                // 銀河団: 団の見かけの半径に広がる淡い光（CosmicPointGlow の銀河団の形）。
+                if(CosmicHierarchyCatalog.IsCluster(node.Id)){
+                    L.Transform halo=Logical(system.transform,node.Id+" Cluster Glow",L.Vector3.Zero,L.Quaternion.Identity,node.Diameter);
+                    Material material=ShaderMaterial(MaterialFolder+"/"+node.Id+"ClusterGlow.mat",node.Id+"ClusterGlow",GlowShaderPath);
+                    Apply(material,i,0,0,ClusterGlowColor,new Vector4(1,0,0,0),new Vector4(1,ClusterCoreFraction,ClusterMinimumPixels,0),Vector4.zero);
+                    EditorUtility.SetDirty(material);
+                    Renderer(halo.gameObject,quad,material);
+                    glows++;
+                }
             }
             var lines=new L.Transform[CosmicHierarchyModel.OrbitLineCount];
             for(int line=0;line<lines.Length;line++){
@@ -213,6 +234,8 @@ namespace Omni.CosmicScale.Editor{
             lens.ConfigurePlunge(plunge);EditorUtility.SetDirty(lens);
             var acceptance=directorObject.GetComponent<CosmicHierarchyPlayerAcceptance>();if(acceptance==null){acceptance=directorObject.AddComponent<CosmicHierarchyPlayerAcceptance>();}
             acceptance.Configure(director);EditorUtility.SetDirty(acceptance);
+            var recorder=directorObject.GetComponent<CosmicHierarchyRecorder>();if(recorder==null){recorder=directorObject.AddComponent<CosmicHierarchyRecorder>();}
+            recorder.Configure(director);EditorUtility.SetDirty(recorder);
             ConfigureHud(scene,director);
             Volume volume=ConfigurePostProcess(scene);
             AudioSource music=ConfigureMusic(scene);
@@ -239,7 +262,7 @@ namespace Omni.CosmicScale.Editor{
             var galaxies=CosmicHierarchyCatalogData.ReadGalaxies(File.ReadAllBytes(GalaxyDataPath));
             var points=new[]{
                 CosmicHierarchyCatalogData.StarPoints(stars),
-                CosmicHierarchyCatalogData.MilkyWayPoints(MilkyWayPointCount,MilkyWaySeed),
+                CosmicHierarchyCatalogData.MilkyWayPoints(MilkyWayPointCount,MilkyWaySeed,stars),
                 CosmicHierarchyCatalogData.GalaxyPoints(galaxies),
                 CosmicHierarchyCatalogData.WebPoints(WebPointCount,WebSeed),
             };
@@ -248,6 +271,9 @@ namespace Omni.CosmicScale.Editor{
             var p0=new[]{new Vector4(5000,0,3.0f,1.4f),new Vector4(25000,-3,2.6f,1.0f),new Vector4(4e8f,-24,3.0f,1.2f),new Vector4(1.43e10f,-24,3.0f,0.9f)};
             var p1=new[]{new Vector4(2.5f,6.5f,StarReferenceLimit,PointThreshold),new Vector4(2.0f,6.5f,MilkyWayReferenceLimit,PointThreshold),
                 new Vector4(2.5f,-100,GalaxyReferenceLimit,PointThreshold),new Vector4(2.5f,-100,WebReferenceLimit,PointThreshold)};
+            // P2: x = 銀河の形を描く、y = グレアを付ける明るさ（基準より何等明るいか）、z = グレアの点の芯の倍率、w = 銀河の形の拡大率。
+            // グレアは恒星の点群だけ（肉眼の空で 2.5 等より明るい星、BSC の約 1%。天の川の点群も同じ基準）。
+            var p2=new[]{new Vector4(0,GlareMagnitudes,GlareGain,0),new Vector4(0,GlareMagnitudes,GlareGain,0),new Vector4(1,0,0,GalaxyShapeScale),Vector4.zero};
             int total=0;
             for(int c=0;c<CosmicHierarchyModel.CloudCount;c++){
                 string id=CosmicHierarchyModel.CloudIds[c];
@@ -255,7 +281,7 @@ namespace Omni.CosmicScale.Editor{
                 L.Transform pose=Logical(parent.transform,id,L.Vector3.Zero,model.CloudRotation(c).ToLogical(),CosmicHierarchyModel.CloudRadii[c]);
                 Mesh mesh=SaveCloudMesh(CreateCloud(points[c],"Hierarchy"+id),Folder+"/Meshes/Hierarchy"+id+".asset");
                 Material material=ShaderMaterial(MaterialFolder+"/"+id+".mat",id,CloudShaderPath);
-                Apply(material,CosmicHierarchyModel.CloudStateIndex(c),0,0,p0[c],p1[c],Vector4.zero,Vector4.zero);
+                Apply(material,CosmicHierarchyModel.CloudStateIndex(c),0,0,p0[c],p1[c],p2[c],Vector4.zero);
                 EditorUtility.SetDirty(material);
                 Renderer(pose.gameObject,mesh,material);
                 total+=points[c].Count;
@@ -293,7 +319,9 @@ namespace Omni.CosmicScale.Editor{
                 extent=Mathf.Max(extent,center.magnitude);
                 var color=new Color32((byte)(p.R*255),(byte)(p.G*255),(byte)(p.B*255),255);
                 float random=CosmicHierarchyCatalogData.PointRandom(i);
-                for(int k=0;k<4;k++){vertices[i*4+k]=center;uvs[i*4+k]=corners[k];data.Add(new Vector4(p.AbsoluteMagnitude,p.Size,random,0));colors[i*4+k]=color;}
+                // w = 銀河の形（0 = なし、1 + 形態 + 8 × 直径 kpc）。
+                float shape=p.Morphology>=0?1+p.Morphology+8*Mathf.Round(p.DiameterKpc):0;
+                for(int k=0;k<4;k++){vertices[i*4+k]=center;uvs[i*4+k]=corners[k];data.Add(new Vector4(p.AbsoluteMagnitude,p.Size,random,shape));colors[i*4+k]=color;}
                 int v=i*4,t=i*6;
                 triangles[t]=v;triangles[t+1]=v+2;triangles[t+2]=v+1;triangles[t+3]=v+1;triangles[t+4]=v+2;triangles[t+5]=v+3;
             }
@@ -328,14 +356,15 @@ namespace Omni.CosmicScale.Editor{
             CosmicRotation disk=model.CloudRotation(1);
             double pc=CosmicHierarchyCatalog.Parsec;
             var stars=new System.Collections.Generic.List<(CosmicVector,double,float)>();
-            foreach(CosmicCloudPoint p in CosmicHierarchyCatalogData.MilkyWayPoints(MilkyWayPointCount,MilkyWaySeed)){
+            CosmicHierarchyCatalogData.Star[] catalog=CosmicHierarchyCatalogData.ReadStars(File.ReadAllBytes(StarDataPath));
+            foreach(CosmicCloudPoint p in CosmicHierarchyCatalogData.MilkyWayPoints(MilkyWayPointCount,MilkyWaySeed,catalog)){
                 CosmicVector local=p.Position*CosmicHierarchyCatalogData.MilkyWayCloudRadius;
                 double distance=local.Length/pc;
                 if(distance<=0){continue;}
-                stars.Add((disk.Rotate(local),p.AbsoluteMagnitude+5*Math.Log10(distance)-5,p.B>p.R?12000f:4800f));
+                stars.Add((disk.Rotate(local),p.AbsoluteMagnitude+5*Math.Log10(distance)-5,p.TemperatureK>0?p.TemperatureK:p.B>p.R?12000f:4800f));
             }
             CosmicVector sunFromHole=CosmicMath.Difference(model.WorldPosition(CosmicHierarchyCatalog.IndexOf("Sun"),t),model.WorldPosition(CosmicHierarchyCatalog.IndexOf("SgrA"),t));
-            foreach(CosmicHierarchyCatalogData.Star s in CosmicHierarchyCatalogData.ReadStars(File.ReadAllBytes(StarDataPath))){
+            foreach(CosmicHierarchyCatalogData.Star s in catalog){
                 CosmicVector fromHole=sunFromHole+CosmicHierarchyCatalogData.Position(s);
                 double bv=s.BV;
                 float kelvin=(float)(4600*(1/(0.92*bv+1.7)+1/(0.92*bv+0.62)));
@@ -561,7 +590,7 @@ namespace Omni.CosmicScale.Editor{
             VolumeProfile profile=AssetDatabase.LoadAssetAtPath<VolumeProfile>(PostProcessPath);
             if(profile==null){profile=ScriptableObject.CreateInstance<VolumeProfile>();AssetDatabase.CreateAsset(profile,PostProcessPath);}
             ProfileComponent<Tonemapping>(profile).mode.Override(TonemappingMode.ACES);
-            var bloom=ProfileComponent<Bloom>(profile);bloom.threshold.Override(1);bloom.intensity.Override(0.45f);bloom.scatter.Override(0.7f);
+            var bloom=ProfileComponent<Bloom>(profile);bloom.threshold.Override(1);bloom.intensity.Override(BloomIntensity);bloom.scatter.Override(BloomScatter);
             var vignette=ProfileComponent<Vignette>(profile);vignette.intensity.Override(0.18f);vignette.smoothness.Override(0.4f);
             ProfileComponent<ColorAdjustments>(profile).postExposure.Override(0.5f);
             EditorUtility.SetDirty(profile);

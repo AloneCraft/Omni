@@ -277,6 +277,8 @@ namespace Omni.CosmicScale{
                 }
                 double extentPixels=extent/distance*pixelsPerRadian;
                 state.Glow[i]=(float)CosmicMath.SmoothStep(15,40,extentPixels);
+                // 銀河団（印と団内の光）は、銀河団の段を説明する場面だけ出します（地球の近くから見ても見かけは大きいが、場面の主役ではない）。
+                if(CosmicHierarchyCatalog.IsCluster(node.Id)){state.Glow[i]=(float)KeyWeight(u,key=>key.ParentLevel>=CosmicHierarchyCatalog.ClusterParentLevel);}
             }
             for(int line=0;line<CosmicHierarchyModel.OrbitLineCount;line++){
                 int index=CosmicHierarchyModel.OrbitLineStateIndex(line);

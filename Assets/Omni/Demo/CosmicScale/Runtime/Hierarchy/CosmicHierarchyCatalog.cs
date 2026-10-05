@@ -71,6 +71,14 @@ namespace Omni.CosmicScale{
 
         public static readonly IReadOnlyList<CosmicNode> All=Build();
         public static int Count=>All.Count;
+        /// <summary>
+        /// 銀河団（団内の光を描き、銀河団の段の場面で名前を出す）。2026-10-05 のユーザー要望「銀河団のスケールでは星だけでなく銀河団も表示」。
+        /// </summary>
+        public static readonly string[] ClusterIds={"VirgoCluster","Fornax","Norma","Centaurus","Hydra","Coma","Perseus"};
+        public static bool IsCluster(string id)=>Array.IndexOf(ClusterIds,id)>=0;
+        /// <summary>銀河団を見せる場面（説明の親の段がこの段以上: おとめ座超銀河団 5 から上）。</summary>
+        public const int ClusterParentLevel=5;
+
         public static int IndexOf(string id){for(int i=0;i<All.Count;i++){if(All[i].Id==id){return i;}}return -1;}
         public static CosmicNode Find(string id){int i=IndexOf(id);return i>=0?All[i]:null;}
         public static int ParentIndex(int index){string parent=All[index].ParentId;return parent==null?-1:IndexOf(parent);}
@@ -117,6 +125,11 @@ namespace Omni.CosmicScale{
                 new CosmicNode("Sun","MilkyWay","Sun","太陽",2,star,1391400000,"IAU 2015 nominal solar radius; R0 = 8.275 kpc (GRAVITY 2021); orbit about 230 million years (NASA)"),
                 new CosmicNode("Earth","Sun","Earth","地球",1,planet,12742000,"NASA Earth Fact Sheet; JPL approximate Keplerian elements (Standish)"),
                 new CosmicNode("Moon","Earth","Moon","月",0,planet,3474800,"NASA Moon Fact Sheet; mean orbital elements (Meeus)"),
+                // ラニアケアの外の大きな銀河団（どの段の構成員でもないので、観測可能な宇宙の直下に置きます）。距離は視線速度 ÷ H0（67.4）。
+                new CosmicNode("Coma","ObservableUniverse","Coma Cluster","かみのけ座銀河団",-1,marker,4.6*mpc,
+                    "Abell 1656; NGC 4874; cz about 6,925 km/s (Struble & Rood 1999); r200 about 2.3 Mpc (Kubo et al. 2007)",false,194.8988,27.9593,103*mpc),
+                new CosmicNode("Perseus","ObservableUniverse","Perseus Cluster","ペルセウス座銀河団",-1,marker,3.6*mpc,
+                    "Abell 426; NGC 1275; cz about 5,366 km/s (Struble & Rood 1999); r200 about 1.8 Mpc",false,49.9507,41.5117,80*mpc),
             };
         }
     }

@@ -175,6 +175,7 @@ namespace Omni.CosmicScale{
             if(state.LensActive){notes.Add(CosmicHierarchyStrings.Get("hier.note.lens"));}
             if(k.ParentLevel>=4){notes.Add(CosmicHierarchyStrings.Get("hier.note.static"));}
             if(k.ParentLevel>=4){notes.Add(CosmicHierarchyStrings.Get("hier.note.approximate"));}
+            if(k.ParentLevel>=CosmicHierarchyCatalog.ClusterParentLevel){notes.Add(CosmicHierarchyStrings.Get("hier.note.clusters"));}
             if(CosmicHierarchyCatalog.All[CosmicHierarchyCatalog.LevelNode(k.ParentLevel)].Estimated){notes.Add(CosmicHierarchyStrings.Get("hier.note.estimated"));}
             // 点群（実際のカタログ）が主役の場面では、カタログの名前を出します。
             if(!state.LensActive){notes.Add(CosmicHierarchyStrings.Get("hier.note.catalog"));}
@@ -224,6 +225,7 @@ namespace Omni.CosmicScale{
         private static int LabelPriority(int index,CosmicHierarchyKey key){
             CosmicNode node=CosmicHierarchyCatalog.All[index];
             if(node.Level>=0){return node.Level==key.ParentLevel?3:node.Level==key.ChildLevel?2:0;}
+            if(CosmicHierarchyCatalog.IsCluster(node.Id)){return key.ParentLevel>=CosmicHierarchyCatalog.ClusterParentLevel?1:0;}
             int parent=CosmicHierarchyCatalog.ParentIndex(index);
             if(parent<0){return 0;}
             int level=CosmicHierarchyCatalog.All[parent].Level;
@@ -252,6 +254,11 @@ namespace Omni.CosmicScale{
                 int pa=state.LensActive&&a==sun?4:LabelPriority(a,key),pb=state.LensActive&&b==sun?4:LabelPriority(b,key);
                 return pa!=pb?pb.CompareTo(pa):placements[b].RadiusPixels.CompareTo(placements[a].RadiusPixels);
             });
+            Rect treeText=this.TreeTextRect();
+            // 下の説明の上端（見出しの上）。説明が長いと BottomReservedHeight より上まで来る。
+            float captionTop=height-BottomReservedHeight;
+            Rect heading=this.m_LabelLayer.WorldToLocal(this.m_Heading.worldBound);
+            if(!float.IsNaN(heading.yMin)&&heading.height>0){captionTop=Math.Min(captionTop,heading.yMin-8);}
             foreach(int i in this.m_Order){
                 CosmicLabelPlacement p=placements[i];
                 if(this.m_Director.Plunging){Place(this.m_Markers[i],this.m_Names[i],p,false,null);continue;}
@@ -270,6 +277,8 @@ namespace Omni.CosmicScale{
                 foreach(Vector2 placed in this.m_Placed){
                     if(show&&Math.Abs(placed.x-anchor.x)<LabelSpacingX&&Math.Abs(placed.y-anchor.y)<LabelSpacingY){show=false;}
                 }
+                // 構成員と銀河団（優先度 1）のラベルは、階層の文字と下の説明に重なるなら出しません（銀河団を足したら、説明の上に名前が重なった）。
+                if(show&&priority<=1&&OverlapsText(this.m_Names[i],this.m_LabelTexts[i],p,width,captionTop,treeText)){show=false;}
                 if(show){this.m_Placed.Add(anchor);}
                 Place(this.m_Markers[i],this.m_Names[i],p,show,lensSun?CosmicHierarchyStrings.Get("hier.label.sun.direction"):this.m_LabelTexts[i]);
             }
@@ -315,6 +324,17 @@ namespace Omni.CosmicScale{
 
         /// <summary>通過天体の印が画面の端からこの画素以上内側にあるときだけラベルを出します。</summary>
         public const float FlybyEdgeMargin=8;
+
+        /// <summary>ラベルを Place と同じ位置に置いたとき、階層の文字か下の説明の領域に重なるか。</summary>
+        private static bool OverlapsText(Label name,string text,CosmicLabelPlacement p,float width,float captionTop,Rect tree){
+            Vector2 size=name.MeasureTextSize(text,0,VisualElement.MeasureMode.Undefined,0,VisualElement.MeasureMode.Undefined);
+            float w=float.IsNaN(size.x)||size.x<=0?FlybyLabelFallbackWidth:size.x,h=float.IsNaN(size.y)||size.y<=0?30:size.y;
+            bool small=p.RadiusPixels<MarkerHideRadiusPixels;
+            float left=p.X+(small?14:-30),top=small?p.Y-15:Math.Max(4,p.Y-p.RadiusPixels-36);
+            var rect=new Rect(left,top,w,h);
+            if(tree.width>0&&rect.Overlaps(tree)){return true;}
+            return rect.yMax>captionTop&&rect.xMin<width-RightReservedWidth;
+        }
 
         private static bool FlybyLabelFits(float left,float top,float labelWidth,float labelHeight,float width,Rect tree)=>
             left>=4&&left+labelWidth<=width-RightReservedWidth&&!(tree.width>0&&new Rect(left,top,labelWidth,labelHeight).Overlaps(tree));

@@ -428,6 +428,40 @@ namespace Omni.CosmicScale.Tests{
         }
 
         [Test]
+        public void MilkyWayStarsHaveARealisticMixOfTypesAndGalaxiesAndClustersAreDescribed(){
+            // 天の川の点の型は BSC の明るい星の分布から引く: 青（O・B）、白（A）、黄（F・G）、橙（K）、赤（M）が揃い、バルジは古い巨星だけ。
+            // 以前は色が 2 種類だけで、「赤色巨星・青・白・黄などの色」が無かった（2026-10-05 のユーザー要望）。
+            var stars=CosmicHierarchyCatalogData.ReadStars(System.IO.File.ReadAllBytes(CosmicHierarchySceneBuilder.StarDataPath));
+            var points=CosmicHierarchyCatalogData.MilkyWayPoints(40000,7,stars);
+            var plain=CosmicHierarchyCatalogData.MilkyWayPoints(40000,7);
+            double Fraction(double low,double high)=>points.Count(p=>p.TemperatureK>=low&&p.TemperatureK<high)/(double)points.Count;
+            Assert.That(Fraction(10000,1e6),Is.InRange(0.2,0.6),"青");
+            Assert.That(Fraction(7300,10000),Is.GreaterThan(0.05),"白");
+            Assert.That(Fraction(5200,7300),Is.GreaterThan(0.01),"黄");
+            Assert.That(Fraction(3700,5200),Is.InRange(0.2,0.6),"橙");
+            Assert.That(Fraction(0,3700),Is.GreaterThan(0.03),"赤");
+            int bulge=points.Count/6;
+            Assert.That(points.Take(bulge).All(p=>p.TemperatureK<5200),Is.True,"バルジは古い巨星");
+            // 点の位置は型を引いても変わらず（星の地図と点群が一致）、光の総量は以前の割り当てと 10% 以内。
+            for(int i=0;i<points.Count;i+=997){Assert.That((points[i].Position-plain[i].Position).Length,Is.EqualTo(0));}
+            double light=points.Sum(p=>Math.Pow(10,-0.4*p.AbsoluteMagnitude)),before=plain.Sum(p=>Math.Pow(10,-0.4*p.AbsoluteMagnitude));
+            Assert.That(light/before,Is.EqualTo(1).Within(0.1));
+            // 明るい星ほど少ない（光度関数）: 上位 1% と中央の差が 4 等以上。
+            var magnitudes=points.Select(p=>(double)p.AbsoluteMagnitude).OrderBy(m=>m).ToArray();
+            Assert.That(magnitudes[magnitudes.Length/2]-magnitudes[magnitudes.Length/100],Is.GreaterThan(4));
+            // 色は温度の順（赤→白→青で青の成分が増える）。
+            var red=CosmicHierarchyCatalogData.ColorOfBV(1.6f);var white=CosmicHierarchyCatalogData.ColorOfBV(0.0f);var blue=CosmicHierarchyCatalogData.ColorOfBV(-0.3f);
+            Assert.That(red.b,Is.LessThan(white.b));Assert.That(white.b,Is.LessThanOrEqualTo(blue.b));Assert.That(red.r,Is.GreaterThanOrEqualTo(blue.r));
+            // 銀河の直径の推定: 天の川と同じ明るさで 30 kpc、暗いほど小さく、範囲に収まる。
+            Assert.That(CosmicHierarchyCatalogData.GalaxyDiameterKpc(-24,1),Is.EqualTo(30).Within(1e-9));
+            Assert.That(CosmicHierarchyCatalogData.GalaxyDiameterKpc(-21,1),Is.LessThan(CosmicHierarchyCatalogData.GalaxyDiameterKpc(-24,1)));
+            Assert.That(CosmicHierarchyCatalogData.GalaxyDiameterKpc(-30,0),Is.LessThanOrEqualTo(150));
+            // 銀河団はすべてカタログにあり、銀河団の段の場面で光が付く。
+            foreach(string id in CosmicHierarchyCatalog.ClusterIds){Assert.That(CosmicHierarchyCatalog.IndexOf(id),Is.GreaterThanOrEqualTo(0),id);}
+            Assert.That(CosmicHierarchyModel.StateCount,Is.LessThanOrEqualTo(CosmicScaleDirector.MaxBodies));
+        }
+
+        [Test]
         public void EveryKeyHasCaptionsInBothLanguagesAndEnglishIsAscii(){
             foreach(CosmicHierarchyKey key in CosmicHierarchyShot.Keys){
                 foreach(string suffix in new[]{".title",".body"}){
