@@ -35,6 +35,13 @@ struct CosmicVaryings
 #define COSMIC_SPIN_AXIS float3(0.2588190, 0.9659258, 0.0)
 #endif
 
+// 表示の重み（_CosmicState.x）で消える不透明の天体か。CosmicScale の材質だけが _CosmicBody.w = 1 にします
+// （並びの天体を次の天体になるまで出さないため。CosmicHierarchy・CosmicEvents の材質は 0 で、従来どおり重みを読みません）。
+float CosmicOpaqueFade()
+{
+    return _CosmicBody.w > 0.5 ? CosmicFade() : 1.0;
+}
+
 CosmicVaryings CosmicOpaqueVertex(CosmicAttributes input)
 {
     UNITY_SETUP_INSTANCE_ID(input);
@@ -68,6 +75,8 @@ CosmicVaryings CosmicOpaqueVertex(CosmicAttributes input)
         output.positionCS = CosmicInvariantObjectClip(positionOS);
         output.normalWS = TransformObjectToWorldNormal(normalOS);
     }
+    // 重みが 0 の間は描きません（頂点を 1 点に潰して三角形の面積を 0 にする）。深度を書く 3 つのパスで同じ判定です。
+    if (CosmicOpaqueFade() <= 0.0) output.positionCS = float4(0, 0, 0, 1);
     output.positionOS = CosmicInvariantDepthPosition(positionOS);
     output.uv = input.uv;
 #if defined(COSMIC_SURFACE_FROM_NORMAL) || defined(COSMIC_SURFACE_MESH_NORMAL)
@@ -96,6 +105,15 @@ float3 CosmicSurfaceColor(CosmicSurface s);
 void CosmicOpaqueFragment(CosmicVaryings input, out half4 outputColor : SV_Target, out float outputDepth : SV_Depth)
 {
     UNITY_SETUP_INSTANCE_ID(input);
+    // 現れる途中（0 < 重み < 1）は、画素ごとの乱数（天体ごとに別）が重みより大きい画素を捨てます。
+    // interleaved gradient noise は一定のしきい値では規則的な網目に見えたため、白色雑音にしました。
+    // 深度を書く 3 つのパスで同じ画素を捨てるので、Depth Priming の穴になりません。
+    float fade = CosmicOpaqueFade();
+    if (fade < 1.0)
+    {
+        int2 pixel = (int2)floor(input.positionCS.xy);
+        if (CosmicHash3(int3(pixel.x, pixel.y, 7919 + (int)CosmicBodyIndex())).x >= fade) discard;
+    }
 #if defined(COSMIC_PASS_FORWARD)
     float3 objectPosition = input.positionOS.xyz / input.positionOS.w;
     CosmicSurface s;

@@ -220,6 +220,8 @@ namespace Omni.CosmicScale.Editor{
             Apply(material,index,look.Kind,look.Seed,look.P0,look.P1,look.P2,look.P3);
             // 体積は起動時に焼く3次元密度のスラブの番号（CosmicVolumeAtlas）。
             if(look.Shader==CosmicShaderKind.Volume){Vector4 body=material.GetVector("_CosmicBody");body.w=CosmicVolumeAtlas.CodeOf(entry.Id);material.SetVector("_CosmicBody",body);}
+            // 不透明の天体（CosmicOpaquePass）も表示の重みで消します（次の天体になるまで出さない。CosmicShot.AheadFade）。
+            if(OpaqueFades(look.Shader)){Vector4 body=material.GetVector("_CosmicBody");body.w=1;material.SetVector("_CosmicBody",body);}
             Texture2D baseMap=look.UsesMoonMap?Load<Texture2D>(MoonTexturePath):look.UsesEarthMaps?Load<Texture2D>(EarthDayPath):null;
             material.SetTexture("_BaseMap",baseMap);
             if(look.Shader==CosmicShaderKind.Planet){
@@ -231,6 +233,9 @@ namespace Omni.CosmicScale.Editor{
             EditorUtility.SetDirty(material);
             return material;
         }
+
+        /// <summary>CosmicOpaquePass で描く不透明の天体のシェーダーか（材質の _CosmicBody.w = 1 で表示の重みに従う）。</summary>
+        public static bool OpaqueFades(CosmicShaderKind kind)=>kind==CosmicShaderKind.Planet||kind==CosmicShaderKind.GasGiant||kind==CosmicShaderKind.Star||kind==CosmicShaderKind.Micro;
 
         private static Material MarksMaterial(int index,CosmicEntry entry,CosmicLook look){
             Material material=ShaderMaterial(Folder+"/Materials/"+entry.Id+"Marks.mat",entry.Id+"Marks",ShaderPath(CosmicShaderKind.Marks));

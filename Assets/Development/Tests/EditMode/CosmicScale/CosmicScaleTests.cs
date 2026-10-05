@@ -791,6 +791,35 @@ namespace Omni.CosmicScale.Tests{
             Assert.That(state.Fade[anchor],Is.EqualTo(1));
         }
 
+        /// <summary>
+        /// 並びの天体は次の天体になるまで出ません（2026-10-06 のユーザーの指示）: 段 i の再生位置では、主役より 2 つ以上先の天体の重みは 0、
+        /// 次の天体は 1、通り過ぎた天体と主役は 1。段と段の間で 2 つ先の天体が現れ、重みは u について連続です。
+        /// </summary>
+        [Test]
+        public void RowEntriesAppearOnlyWhenTheyBecomeTheNext(){
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            int handover=CosmicCatalog.FirstMapIndex-1;
+            var problems=new List<string>();
+            for(int i=0;i<handover;i++){
+                CosmicShot.EvaluateWeights(i,state);
+                for(int k=0;k<CosmicCatalog.FirstMapIndex;k++){
+                    float expected=k<=i+1?1f:0f;
+                    if(state.Fade[k]!=expected){problems.Add($"u={i} {CosmicCatalog.All[k].Id} fade={state.Fade[k]} 期待 {expected}");}
+                }
+            }
+            var previous=new CosmicShotState(CosmicCatalog.Count);
+            CosmicShot.EvaluateWeights(0,previous);
+            for(double u=0.01;u<=handover;u+=0.01){
+                CosmicShot.EvaluateWeights(u,state);
+                for(int k=0;k<CosmicCatalog.FirstMapIndex;k++){
+                    if(k>Math.Floor(u)+2&&state.Fade[k]!=0){problems.Add($"u={u:0.00} {CosmicCatalog.All[k].Id} は 2 つより先なのに fade={state.Fade[k]}");}
+                    if(Math.Abs(state.Fade[k]-previous.Fade[k])>0.06f){problems.Add($"u={u:0.00} {CosmicCatalog.All[k].Id} の重みが跳んだ {previous.Fade[k]}→{state.Fade[k]}");}
+                }
+                CosmicShot.EvaluateWeights(u,previous);
+            }
+            Assert.That(problems,Is.Empty);
+        }
+
         [Test]
         public void SmallerStarsAreDimmedOnlyWhenALargerStarIsTheSubject(){
             var state=new CosmicShotState(CosmicCatalog.Count);
