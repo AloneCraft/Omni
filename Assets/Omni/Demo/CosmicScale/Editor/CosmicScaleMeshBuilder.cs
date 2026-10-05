@@ -128,7 +128,8 @@ namespace Omni.CosmicScale.Editor{
         /// <summary>核子の球（直径 1）。UV は (0, 0)。</summary>
         public static Mesh CreateNucleon(string name){
             var v=new List<Vector3>();var n=new List<Vector3>();var uv=new List<Vector2>();var t=new List<int>();
-            AddSphere(v,n,uv,t,Vector3.zero,0.5f,0,48,32);
+            // 陽子の段では画面の高さほどに写るので、輪郭の多角形が 1 画素未満になる分割（経度 96 × 緯度 64）にします。
+            AddSphere(v,n,uv,t,Vector3.zero,0.5f,0,96,64);
             return BuildMesh(name,v,n,uv,t);
         }
 
@@ -143,7 +144,8 @@ namespace Omni.CosmicScale.Editor{
             for(int i=0;i<CosmicNucleusModel.NucleonCount;i++){
                 if(i==CosmicNucleusModel.StageProtonIndex){continue;}
                 CosmicVector p=CosmicNucleusModel.Positions[i]*(1.0/unit);
-                AddSphere(v,n,uv,t,new Vector3((float)p.X,(float)p.Y,(float)p.Z),radius,CosmicNucleusModel.IsProton(i)?0:1,24,16);
+                // 陽子の段では隣の核子も画面いっぱいに近く写るので、輪郭の多角形が見えない分割（経度 64 × 緯度 40。24 × 16 では角ばって見えた）にします。
+                AddSphere(v,n,uv,t,new Vector3((float)p.X,(float)p.Y,(float)p.Z),radius,CosmicNucleusModel.IsProton(i)?0:1,64,40);
             }
             return BuildMesh(name,v,n,uv,t);
         }
