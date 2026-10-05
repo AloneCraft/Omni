@@ -9,6 +9,14 @@ float4 _AsteriaCityAxes1;     // xyz = 東
 float4 _AsteriaCityAxes2;     // xyz = 北
 float4 _AsteriaCityPlanRect;  // xy = 窓の南西の隅（平面座標 m）、zw = 幅と高さ(m)。z = 0 なら無効
 float4 _AsteriaCityTileInfo;  // x = 区画の 1 辺(m)、yz = 印の原点の区画の番号、w = 印の 1 辺の画素数
+// 窓の外（中央都市区の全体）の粗い計画（段 2。C# の AsteriaCityRegion）。層は窓のラスタと同じ。
+float4 _AsteriaCityRegionRect; // xy = 南西の隅（平面座標 m）、zw = 幅と高さ(m)。z = 0 なら無効
+TEXTURE2D(_AsteriaCityRegionPlan);
+SAMPLER(sampler_AsteriaCityRegionPlan);
+TEXTURE2D(_AsteriaCityRegionLights);
+SAMPLER(sampler_AsteriaCityRegionLights);
+// 粗い計画の升の 1 辺（m、C# の AsteriaCityRegion.DefaultCell）
+#define ASTERIA_CITY_REGION_CELL 500.0
 // RGBA: R 屋根と広場、G 緑、B 水、A 建物の平均の高さ ÷ 600 m
 TEXTURE2D(_AsteriaCityPlan);
 SAMPLER(sampler_AsteriaCityPlan);
@@ -38,6 +46,20 @@ bool AsteriaCityPlanCoordinates(float3 d, out float2 p, out float2 uv, out float
     weight = saturate(edge / 1000.0);
     uv = local / _AsteriaCityPlanRect.zw;
     return weight > 0.0;
+}
+
+// 配置の座標の単位方向 d → 粗い計画の uv。中央都市区の外か、粗い計画ができていなければ false。
+bool AsteriaCityRegionCoordinates(float3 d, out float2 uv)
+{
+    uv = 0;
+    float denominator = dot(d, _AsteriaCityAxes0.xyz);
+    if (_AsteriaCityRegionRect.z <= 0.0 || denominator <= 0.0)
+    {
+        return false;
+    }
+    float2 p = _AsteriaCityAxes0.w * float2(dot(d, _AsteriaCityAxes1.xyz), dot(d, _AsteriaCityAxes2.xyz)) / denominator;
+    uv = (p - _AsteriaCityRegionRect.xy) / _AsteriaCityRegionRect.zw;
+    return all(uv >= 0.0) && all(uv <= 1.0);
 }
 
 // 近景の区画を作った所か（1 なら建物・公園・運河はメッシュ）。

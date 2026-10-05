@@ -153,7 +153,7 @@ namespace Omni.Asteria.Editor{
                 AsteriaLayeredCity layered=UnityEngine.Object.FindAnyObjectByType<AsteriaLayeredCity>();
                 if(layered!=null){b.AppendLine(FormattableString.Invariant($"layered tiles={layered.TileCount} pending={layered.PendingCount} vertices={layered.VertexCount} lastBuildMs={layered.LastBuildMilliseconds:0.0}"));}
                 AsteriaCity city=UnityEngine.Object.FindAnyObjectByType<AsteriaCity>();
-                if(city!=null){b.AppendLine(FormattableString.Invariant($"city blocks={city.BlockCount} buildings={city.BuildingCount} planMs={city.PlanMilliseconds:0} rasterMs={city.RasterMilliseconds:0} tiles={city.TileCount} pending={city.PendingCount} vertices={city.VertexCount} lastBuildMs={city.LastBuildMilliseconds:0.0} heroGround={city.HeroGround:0.0}"));}
+                if(city!=null){b.AppendLine(FormattableString.Invariant($"city blocks={city.BlockCount} buildings={city.BuildingCount} planMs={city.PlanMilliseconds:0} rasterMs={city.RasterMilliseconds:0} region={city.RegionProgress:P0}/{city.RegionMilliseconds:0}ms tiles={city.TileCount} pending={city.PendingCount} vertices={city.VertexCount} lastBuildMs={city.LastBuildMilliseconds:0.0} heroGround={city.HeroGround:0.0}"));}
                 AsteriaShading shading=UnityEngine.Object.FindAnyObjectByType<AsteriaShading>();
                 if(shading!=null){
                     HeroSite(shading,out double lat,out double lon);
@@ -307,11 +307,11 @@ namespace Omni.Asteria.Editor{
                 var d=surface.Diagnostics;
                 if(d.LeafCount!=job.LastLeaves){job.LastLeaves=d.LeafCount;job.LeavesSince=now;}
                 bool idle=d.DesiredLevel>0&&d.DeepestLevel>=d.DesiredLevel&&surface.LastTerrainWorkStage=="idle";
-                // 峡谷・レイヤードシティ・都市の近景の区画も作り終えるまで待つ
+                // 峡谷・レイヤードシティ・都市の近景の区画と、中央都市区の粗い計画も作り終えるまで待つ
                 AsteriaCanyon canyon=UnityEngine.Object.FindAnyObjectByType<AsteriaCanyon>();
                 AsteriaLayeredCity layered=UnityEngine.Object.FindAnyObjectByType<AsteriaLayeredCity>();
                 AsteriaCity city=UnityEngine.Object.FindAnyObjectByType<AsteriaCity>();
-                bool canyonReady=(canyon==null||canyon.PendingCount==0)&&(layered==null||layered.PendingCount==0)&&(city==null||city.PendingCount==0);
+                bool canyonReady=(canyon==null||canyon.PendingCount==0)&&(layered==null||layered.PendingCount==0)&&(city==null||city.PendingCount==0&&city.RegionProgress>=1);
                 bool ready=(idle||now-job.LeavesSince>=5)&&canyonReady&&now-job.Placed>=2;
                 if(!ready){job.ReadySince=-1;}else if(job.ReadySince<0){job.ReadySince=now;}
                 bool expired=now-job.Placed>ShotDeadlineSeconds;

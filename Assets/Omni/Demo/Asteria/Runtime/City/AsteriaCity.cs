@@ -30,6 +30,11 @@ namespace Omni.Asteria{
         private static readonly int Axes0Id=Shader.PropertyToID("_AsteriaCityAxes0");
         private static readonly int Axes1Id=Shader.PropertyToID("_AsteriaCityAxes1");
         private static readonly int Axes2Id=Shader.PropertyToID("_AsteriaCityAxes2");
+        private static readonly int RegionPlanId=Shader.PropertyToID("_AsteriaCityRegionPlan");
+        private static readonly int RegionLightsId=Shader.PropertyToID("_AsteriaCityRegionLights");
+        private static readonly int RegionRectId=Shader.PropertyToID("_AsteriaCityRegionRect");
+        /// <summary>1 フレームに粗い計画（段 2）を作ってよい時間（ミリ秒。BUD-1）。</summary>
+        public const double RegionMillisecondsPerFrame=3;
 
         [SerializeField]private AsteriaShading m_Shading;
         [SerializeField]private Material m_Material;
@@ -38,7 +43,9 @@ namespace Omni.Asteria{
         private AsteriaCityModel m_Model;
         private AsteriaTileSet m_Tiles;
         private HashSet<long> m_Planned;
-        private Texture2D m_Plan,m_Lights,m_Mask;
+        private Texture2D m_Plan,m_Lights,m_Mask,m_RegionPlan,m_RegionLights;
+        private AsteriaCityRegion m_Region;
+        private System.Diagnostics.Stopwatch m_RegionWatch;
         private int m_TileX0,m_TileY0,m_TileCount;
         private bool m_MaskDirty;
         private readonly List<long> m_Wanted=new();
@@ -56,6 +63,9 @@ namespace Omni.Asteria{
         public double PlanMilliseconds=>this.m_Model?.PlanMilliseconds??0;
         /// <summary>遠景のラスタを焼くのにかかった時間（ミリ秒、診断用）。</summary>
         public double RasterMilliseconds{get;private set;}
+        /// <summary>中央都市区の粗い計画（段 2）の準備の進み（0..1）と、作るのにかかった時間（ミリ秒、診断用）。</summary>
+        public float RegionProgress=>this.m_Region==null?0:(float)this.m_Region.RowsDone/this.m_Region.Grid.Ny;
+        public double RegionMilliseconds{get;private set;}
         /// <summary>計画の街区・建物の数（診断用）。</summary>
         public int BlockCount=>this.m_Model?.Blocks.Blocks.Count??0;
         public int BuildingCount=>this.m_Model?.Blocks.Buildings.Count??0;
@@ -97,6 +107,11 @@ namespace Omni.Asteria{
             double trunkWidth=this.m_Shading.World.Node("landmarks","maglev").Number("trackWidth");
             var raster=new AsteriaCityRaster(this.m_Model.Environment,this.m_Model.Skeleton,this.m_Model.Corridors,this.m_Model.Blocks,this.m_Model.Districts.Grid,trunkWidth);
             CityGrid g=raster.Grid;
+            // 窓の外（中央都市区の全体）の粗い計画: 窓の統計から表を作り、升は Update で少しずつ作る（作り終えたら地表へ渡す）
+            this.m_RegionWatch=System.Diagnostics.Stopwatch.StartNew();
+            this.m_Region=new AsteriaCityRegion(this.m_Model.Environment,this.m_Model.Skeleton,this.m_Shading.Layout,raster,trunkWidth);
+            this.m_RegionWatch.Stop();
+            this.RegionMilliseconds=this.m_RegionWatch.Elapsed.TotalMilliseconds;
             this.m_Plan=new Texture2D(g.Nx,g.Ny,TextureFormat.RGBA32,true,true){name="AsteriaCityPlan",hideFlags=HideFlags.DontSave,filterMode=FilterMode.Trilinear,anisoLevel=8,wrapMode=TextureWrapMode.Clamp};
             this.m_Plan.SetPixelData(raster.Surface,0);
             this.m_Plan.Apply(true,true);
@@ -132,8 +147,32 @@ namespace Omni.Asteria{
             this.m_MaskDirty=true;
         }
 
+        /// <summary>粗い計画の升を少しずつ作り、作り終えたら地表のシェーダーへ渡します。</summary>
+        private void StepRegion(){
+            if(this.m_Region==null||this.m_Region.Done&&this.m_RegionPlan!=null){return;}
+            this.m_RegionWatch.Start();
+            if(!this.m_Region.Done){this.m_Region.StepFor(RegionMillisecondsPerFrame);}
+            if(this.m_Region.Done){this.PublishRegion();}
+            this.m_RegionWatch.Stop();
+            this.RegionMilliseconds=this.m_RegionWatch.Elapsed.TotalMilliseconds;
+        }
+
+        private void PublishRegion(){
+            CityGrid g=this.m_Region.Grid;
+            this.m_RegionPlan=new Texture2D(g.Nx,g.Ny,TextureFormat.RGBA32,true,true){name="AsteriaCityRegionPlan",hideFlags=HideFlags.DontSave,filterMode=FilterMode.Trilinear,anisoLevel=8,wrapMode=TextureWrapMode.Clamp};
+            this.m_RegionPlan.SetPixelData(this.m_Region.Plan,0);
+            this.m_RegionPlan.Apply(true,true);
+            this.m_RegionLights=new Texture2D(g.Nx,g.Ny,TextureFormat.RGBA32,true,true){name="AsteriaCityRegionLights",hideFlags=HideFlags.DontSave,filterMode=FilterMode.Trilinear,anisoLevel=8,wrapMode=TextureWrapMode.Clamp};
+            this.m_RegionLights.SetPixelData(this.m_Region.Lights,0);
+            this.m_RegionLights.Apply(true,true);
+            Shader.SetGlobalTexture(RegionPlanId,this.m_RegionPlan);
+            Shader.SetGlobalTexture(RegionLightsId,this.m_RegionLights);
+            Shader.SetGlobalVector(RegionRectId,new Vector4((float)g.X0,(float)g.Y0,(float)(g.Nx*g.Cell),(float)(g.Ny*g.Cell)));
+        }
+
         private void Update(){
             if(this.m_Model==null){return;}
+            this.StepRegion();
             this.m_Tiles.Flush(false);
             bool near=this.TryViewer(out double vx,out double vy,out double altitude)&&altitude<=MaximumViewerAltitude;
             this.m_Wanted.Clear();
@@ -195,6 +234,11 @@ namespace Omni.Asteria{
             if(this.m_Plan!=null){
                 // 窓を無効（幅 0）にして、地表を元の模様へ戻す
                 Shader.SetGlobalVector(PlanRectId,Vector4.zero);
+                Shader.SetGlobalVector(RegionRectId,Vector4.zero);
+                Shader.SetGlobalTexture(RegionPlanId,Texture2D.blackTexture);
+                Shader.SetGlobalTexture(RegionLightsId,Texture2D.blackTexture);
+                if(this.m_RegionPlan!=null){Destroy(this.m_RegionPlan);}
+                if(this.m_RegionLights!=null){Destroy(this.m_RegionLights);}
                 Shader.SetGlobalTexture(PlanId,Texture2D.blackTexture);
                 Shader.SetGlobalTexture(LightsId,Texture2D.blackTexture);
                 Shader.SetGlobalTexture(TilesId,Texture2D.blackTexture);

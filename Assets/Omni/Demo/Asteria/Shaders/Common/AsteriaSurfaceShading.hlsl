@@ -178,18 +178,20 @@ AsteriaSurfaceColor AsteriaCanyonAppearance(AsteriaSurfaceInfo s, float3 d, floa
     }
 
     s.activity = max(s.activity, 0.85);
-    AsteriaSurfaceColor top = AsteriaUrban(s, d, footprint, 1.4, float3(1.05, 1.0, 0.92));
+    // 夜の灯りは都市の窓と同じ桁に揃えます（窓の灯りの最大は 1.2 で、地表は _AsteriaParams.y（1.5）倍されるので 0.8 が同じ明るさ。
+    // 3.0 だった版は、近くの都市より約 4 倍明るく、夜でも昼のような橙の壁になりました）。
+    AsteriaSurfaceColor top = AsteriaUrban(s, d, footprint, 0.7, float3(1.05, 1.0, 0.92));
     // 段の外縁の遊歩道（幅 20 m、次の段の壁の手前 15 m）
     float promenade = AsteriaLineCoverage(promenadeAt, run, 20.0, footprint) * terraced;
     top.albedo = lerp(top.albedo, float3(0.50, 0.48, 0.44), promenade);
-    top.emission += float3(1.0, 0.78, 0.45) * 3.0 * promenade;
+    top.emission += float3(1.0, 0.78, 0.45) * 0.8 * promenade;
 
     // 谷底（暗い舗装と中央の軌道）
     AsteriaSurfaceColor floorColor = (AsteriaSurfaceColor)0;
     float track = AsteriaSingleLine(s.canyonDistance, 30.0, footprint);
     floorColor.albedo = lerp(float3(0.10, 0.10, 0.11), float3(0.55, 0.56, 0.58), track);
     floorColor.roughness = 0.6;
-    floorColor.emission = float3(1.0, 0.8, 0.5) * (0.2 + 3.0 * track);
+    floorColor.emission = float3(1.0, 0.8, 0.5) * (0.1 + 1.0 * track);
     AsteriaSurfaceColor ground = AsteriaBlendColor(floorColor, top, terraced);
 
     // 段の壁（窓の帯は高さ 6 m ごとに 2.4 m、柱は 10 m ごとに 2 m。窓の区画ごとに 35% が灯る）
@@ -203,7 +205,7 @@ AsteriaSurfaceColor AsteriaCanyonAppearance(AsteriaSurfaceInfo s, float3 d, floa
     facade.albedo = lerp(float3(0.22, 0.21, 0.20), float3(0.04, 0.05, 0.06), glass);
     facade.roughness = lerp(0.8, 0.15, glass);
     facade.specular = 0.4 * glass;
-    facade.emission = float3(1.0, 0.76, 0.42) * 3.0 * glass * lit;
+    facade.emission = float3(1.0, 0.76, 0.42) * 0.8 * glass * lit;
 
     AsteriaSurfaceColor c = AsteriaBlendColor(ground, facade, facadeWeight);
     c.normal = float4(normal, 1.0);
@@ -279,19 +281,9 @@ static const float3 AsteriaCityFacade = float3(0.52, 0.53, 0.55);
 static const float3 AsteriaCityPark = float3(0.20, 0.27, 0.23);
 static const float3 AsteriaCityWater = float3(0.025, 0.05, 0.09);
 
-AsteriaSurfaceColor AsteriaCityPlanOverlay(AsteriaSurfaceInfo s, float3 d, AsteriaSurfaceColor old)
+// 計画のラスタの値（窓の詳しいラスタと窓の外の粗い計画で同じ層）から、地表の色を求めます。far は 1 なら建物の壁も描く（近景のメッシュがある所は 0）。
+AsteriaSurfaceColor AsteriaCityShade(AsteriaSurfaceInfo s, float3 d, float4 plan, float4 cityLights, float aroundHeight, float aroundLit, float far)
 {
-    float2 p, uv;
-    float weight;
-    if (!AsteriaCityPlanCoordinates(d, p, uv, weight)) { return old; }
-    // 分岐の中なので、勾配は明示します（異方性のフィルターに使う）
-    float2 dx = ddx(uv), dy = ddy(uv);
-    float4 plan = SAMPLE_TEXTURE2D_GRAD(_AsteriaCityPlan, sampler_AsteriaCityPlan, uv, dx, dy);
-    float4 cityLights = SAMPLE_TEXTURE2D_GRAD(_AsteriaCityLights, sampler_AsteriaCityLights, uv, dx, dy);
-    float aroundLod = AsteriaCityAroundLod(dx, dy);
-    float aroundHeight = SAMPLE_TEXTURE2D_LOD(_AsteriaCityPlan, sampler_AsteriaCityPlan, uv, aroundLod).a * ASTERIA_CITY_HEIGHT_SCALE;
-    float aroundLit = SAMPLE_TEXTURE2D_LOD(_AsteriaCityLights, sampler_AsteriaCityLights, uv, aroundLod).r * ASTERIA_CITY_HEIGHT_SCALE;
-    float far = 1.0 - AsteriaCityTileBuilt(p);
     // 建物の壁が見える割合: 視線の天頂角 θ から見ると、高さ h の壁は足元から h tanθ 先までの屋根と地面を隠すので、
     // 建物の間隔（約 40 m）との比から 1 − exp(−h tanθ / 40)（真上から 0、斜めほど・高いほど 1）。h は画素の平均の高さ。
     float height = plan.a * ASTERIA_CITY_HEIGHT_SCALE;
@@ -327,7 +319,40 @@ AsteriaSurfaceColor AsteriaCityPlanOverlay(AsteriaSurfaceInfo s, float3 d, Aster
     float awakeLit = lerp(aroundLit, aroundHeight, AsteriaAwakeLevel * saturate(_AsteriaCityAwake.x));
     float3 street = AsteriaStreetLightColor * AsteriaStreetLight * pavingShare * (1.0 - exp(-awakeLit / 15.0));
     city.emission = windows * far + street + AsteriaCityGroundLights(cityLights);
-    return AsteriaBlendColor(old, city, weight);
+    return city;
+}
+
+// 窓の外は粗い計画（中央都市区の全体）、窓の中は詳しいラスタ（窓の縁の 1 km でなめらかにつなぐ）。どちらもできていなければ元の模様のまま。
+AsteriaSurfaceColor AsteriaCityPlanOverlay(AsteriaSurfaceInfo s, float3 d, AsteriaSurfaceColor old)
+{
+    AsteriaSurfaceColor result = old;
+    float2 regionUv;
+    if (AsteriaCityRegionCoordinates(d, regionUv))
+    {
+        // 分岐の中なので、勾配は明示します（異方性のフィルターに使う）
+        float2 dx = ddx(regionUv), dy = ddy(regionUv);
+        float4 plan = SAMPLE_TEXTURE2D_GRAD(_AsteriaCityRegionPlan, sampler_AsteriaCityRegionPlan, regionUv, dx, dy);
+        float4 cityLights = SAMPLE_TEXTURE2D_GRAD(_AsteriaCityRegionLights, sampler_AsteriaCityRegionLights, regionUv, dx, dy);
+        float2 texels = _AsteriaCityRegionRect.zw / ASTERIA_CITY_REGION_CELL;
+        float aroundLod = max(log2(max(max(length(dx * texels), length(dy * texels)), 1e-4)), 1.0);
+        float aroundHeight = SAMPLE_TEXTURE2D_LOD(_AsteriaCityRegionPlan, sampler_AsteriaCityRegionPlan, regionUv, aroundLod).a * ASTERIA_CITY_HEIGHT_SCALE;
+        float aroundLit = SAMPLE_TEXTURE2D_LOD(_AsteriaCityRegionLights, sampler_AsteriaCityRegionLights, regionUv, aroundLod).r * ASTERIA_CITY_HEIGHT_SCALE;
+        result = AsteriaCityShade(s, d, plan, cityLights, aroundHeight, aroundLit, 1.0);
+    }
+    float2 p, uv;
+    float weight;
+    if (AsteriaCityPlanCoordinates(d, p, uv, weight))
+    {
+        float2 dx = ddx(uv), dy = ddy(uv);
+        float4 plan = SAMPLE_TEXTURE2D_GRAD(_AsteriaCityPlan, sampler_AsteriaCityPlan, uv, dx, dy);
+        float4 cityLights = SAMPLE_TEXTURE2D_GRAD(_AsteriaCityLights, sampler_AsteriaCityLights, uv, dx, dy);
+        float aroundLod = AsteriaCityAroundLod(dx, dy);
+        float aroundHeight = SAMPLE_TEXTURE2D_LOD(_AsteriaCityPlan, sampler_AsteriaCityPlan, uv, aroundLod).a * ASTERIA_CITY_HEIGHT_SCALE;
+        float aroundLit = SAMPLE_TEXTURE2D_LOD(_AsteriaCityLights, sampler_AsteriaCityLights, uv, aroundLod).r * ASTERIA_CITY_HEIGHT_SCALE;
+        float far = 1.0 - AsteriaCityTileBuilt(p);
+        result = AsteriaBlendColor(result, AsteriaCityShade(s, d, plan, cityLights, aroundHeight, aroundLit, far), weight);
+    }
+    return result;
 }
 
 // d は配置の座標の単位方向（地方の濃淡のノイズに使う）。

@@ -268,6 +268,9 @@ namespace Omni.Asteria{
             Shader.SetGlobalVector("_AsteriaLayeredTileInfo",new Vector4((float)AsteriaLayeredCityModel.TileSize,(float)Math.Ceiling(lc.Number("radius")/AsteriaLayeredCityModel.TileSize),0,0));
             // 都市の計画の遠景のラスタ（AsteriaCity が計画を作るまでは窓の幅 0 = 無効で、元の模様のまま）
             Shader.SetGlobalVector("_AsteriaCityPlanRect",Vector4.zero);
+            Shader.SetGlobalVector("_AsteriaCityRegionRect",Vector4.zero);
+            Shader.SetGlobalTexture("_AsteriaCityRegionPlan",Texture2D.blackTexture);
+            Shader.SetGlobalTexture("_AsteriaCityRegionLights",Texture2D.blackTexture);
             Shader.SetGlobalTexture("_AsteriaCityPlan",Texture2D.blackTexture);
             Shader.SetGlobalTexture("_AsteriaCityLights",Texture2D.blackTexture);
             Shader.SetGlobalTexture("_AsteriaCityTiles",Texture2D.blackTexture);

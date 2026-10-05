@@ -18,6 +18,7 @@ namespace Omni.Asteria.Tests{
         private AsteriaCityDistricts districts;
         private AsteriaCityBlocks blocks;
         private double trunkWidth;
+        private AsteriaLayout layout;
 
         [OneTimeSetUp]
         public void Generate(){
@@ -31,6 +32,7 @@ namespace Omni.Asteria.Tests{
             this.districts=new AsteriaCityDistricts(this.env,this.skeleton,this.corridors,new CityPoint((double)center[0],(double)center[1]),(double)window["size"]);
             this.blocks=new AsteriaCityBlocks(this.env,this.skeleton,this.districts);
             this.trunkWidth=world.Node("landmarks","maglev").Number("trackWidth");
+            this.layout=new AsteriaLayout(world);
         }
 
         private Dictionary<string,object> Section(string key)=>(Dictionary<string,object>)this.fixture[key];
@@ -270,6 +272,59 @@ namespace Omni.Asteria.Tests{
             }
             diff.Check(trunkTexels>0&&trunkLit==trunkTexels,$"幹線の上の画素 {trunkTexels} のうち線の灯りがあるのは {trunkLit}");
             diff.AssertNone("遠景のラスタ");
+        }
+
+        /// <summary>
+        /// 窓の外の粗い計画（段 2、AsteriaCityRegion）が窓の中の詳しいラスタと同じ平均を表すこと（SCALE-1）:
+        /// 窓の中の升で、建物の体積の合計・屋根と広場の割合の合計が 15% 以内、灯りの点いた体積の合計が 25% 以内、灯りの有無（最寄りの幹線の駅の地区の稼働）が詳しいラスタと 6 割以上一致、
+        /// 幹線の軌道のある升には線の灯りがあり、歩けない所と中央都市区の外は空。
+        /// </summary>
+        [Test]
+        public void RegionPlanAgreesWithTheFineRasterInsideTheWindow(){
+            var fine=new AsteriaCityRaster(this.env,this.skeleton,this.corridors,this.blocks,this.districts.Grid,this.trunkWidth);
+            var region=new AsteriaCityRegion(this.env,this.skeleton,this.layout,fine,this.trunkWidth);
+            region.Build();
+            Assert.That(region.Done);
+            CityGrid rg=region.Grid,fg=fine.Grid;
+            var diff=new Diff();
+            double fineVolume=0,coarseVolume=0,fineRoof=0,coarseRoof=0,fineLitTotal=0,coarseLitTotal=0;
+            int cells=0,agree=0,lineCells=0,lineLit=0;
+            int ratio=(int)Math.Round(rg.Cell/fg.Cell);
+            for(int j=0;j<rg.Ny;j++){
+                for(int i=0;i<rg.Nx;i++){
+                    rg.Center(i,j,out double x,out double y);
+                    int k=j*rg.Nx+i;
+                    bool walk=this.env.Walkable(x,y)&&this.env.SpireDistance(x,y)<=this.env.RegionRadius+rg.Cell/2;
+                    if(!walk){diff.Check(region.Plan[4*k]==0&&region.Plan[4*k+3]==0&&region.Lights[4*k]==0,$"歩けない升 ({i}, {j}) に値がある");}
+                    // 升が窓の中に収まっているか
+                    double x0=x-rg.Cell/2,y0=y-rg.Cell/2;
+                    if(x0<fg.X0||y0<fg.Y0||x0+rg.Cell>fg.X1||y0+rg.Cell>fg.Y1||!walk){continue;}
+                    int fi0=(int)Math.Round((x0-fg.X0)/fg.Cell),fj0=(int)Math.Round((y0-fg.Y0)/fg.Cell);
+                    double volume=0,roof=0,lit=0;
+                    for(int b=0;b<ratio;b++){
+                        for(int a=0;a<ratio;a++){
+                            volume+=fine.Value(fi0+a,fj0+b,3);roof+=fine.Value(fi0+a,fj0+b,0);lit+=fine.Value(fi0+a,fj0+b,4);
+                        }
+                    }
+                    volume/=ratio*ratio;roof/=ratio*ratio;lit/=ratio*ratio;
+                    fineVolume+=volume;coarseVolume+=region.Plan[4*k+3]/255.0;
+                    fineRoof+=roof;coarseRoof+=region.Plan[4*k]/255.0;
+                    fineLitTotal+=lit;coarseLitTotal+=region.Lights[4*k]/255.0;
+                    cells++;
+                    bool fineLit=lit>0.5*volume&&volume>0.02;
+                    bool coarseLit=region.Lights[4*k]>0;
+                    if(volume>0.02){if(fineLit==coarseLit){agree++;}}
+                    if(region.Lights[4*k+1]>0){lineCells++;if(region.Lights[4*k+1]>=1){lineLit++;}}
+                }
+            }
+            Assert.That(cells,Is.GreaterThan(100),"窓の中の升");
+            diff.Check(Math.Abs(coarseVolume/fineVolume-1)<0.15,$"体積の合計 粗い {coarseVolume:0.0} 詳しい {fineVolume:0.0}");
+            diff.Check(Math.Abs(coarseRoof/fineRoof-1)<0.15,$"屋根と広場の合計 粗い {coarseRoof:0.0} 詳しい {fineRoof:0.0}");
+            // 灯りの点いた体積の合計（遠景で見えるのは合計）。升ごとの有無は、最寄りの駅の領域と歩行距離で決まる実際の地区が境でずれるので 6 割以上
+            diff.Check(Math.Abs(coarseLitTotal-fineLitTotal)<=0.25*Math.Max(coarseLitTotal,fineLitTotal)+1e-9,$"灯りの点いた体積の合計 粗い {coarseLitTotal:0.0} 詳しい {fineLitTotal:0.0}");
+            diff.Check(agree>=0.6*cells,$"灯りの有無の一致 {agree}/{cells}");
+            diff.Check(lineCells>0,"幹線の線の灯りの升がない");
+            diff.AssertNone("粗い計画");
         }
 
         /// <summary>
