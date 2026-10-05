@@ -18,7 +18,7 @@ namespace Omni.Asteria.Editor{
     /// コマンド: status | refresh | test | build | open | play | stop
     ///   view:&lt;緯度&gt;:&lt;経度&gt;:&lt;高度 m&gt;[:&lt;俯角°&gt;[:&lt;方位°&gt;[:&lt;視野角°&gt;]]]  … Play 中のカメラを置きます（俯角 90 = 真下、方位 0 = 北、視野角は省略で惑星が収まる値）。
     ///   shot:&lt;名前&gt;:&lt;緯度&gt;:&lt;経度&gt;:&lt;高度 m&gt;[:...]  … カメラを置き、地表の LOD の収束を待って撮影・検査します。
-    ///   名前に「@番号」を付けると、その天体（1 = セレナ、2 = ノクティス）の中心と半径を基準にし、その天体の LOD を待ちます。
+    ///   名前に「@番号」を付けると、その天体（1 = イシュア、2 = ノクティス）の中心と半径を基準にし、その天体の LOD を待ちます。
     ///   shots  … M2 の遠景の標準ショット（100 万 km → 1,000 km）。
     ///   sun:&lt;高度°&gt;:&lt;方位°&gt;  … 名所の塔から見て主星がその高度・方位（北 0、東 90）にあるよう主星を置きます（Play 中）。sun:reset で Play を始めたときの位置へ戻します。
     ///   sun:day | sun:dusk | sun:night  … 探検の時刻（AsteriaTimeOfDay）を名所の塔で。

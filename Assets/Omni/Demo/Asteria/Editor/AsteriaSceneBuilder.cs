@@ -96,7 +96,7 @@ namespace Omni.Asteria.Editor{
             Material material=SurfaceMaterial(SurfaceMaterialPath,"AsteriaSurface",0);
             for(int i=0;i<moons.Length;i++){
                 AsteriaMoon moon=moons[i];
-                // 最大階層: 頂点間隔が約 1 m になる階層（セレナ 16、ノクティス 15）
+                // 最大階層: 頂点間隔が約 1 m になる階層（イシュア 16、ノクティス 15）
                 int level=(int)Math.Ceiling(Math.Log(moon.Radius*Math.PI/2/16/1.0,2));
                 PlanetSurfaceDefinition moonDefinition=SurfaceDefinition(Folder+"/Configuration/Asteria"+moon.Name+".asset",moon.Name,moon.Radius,Math.Min(level,20),world.Seed^(uint)moon.Body);
                 Material moonMaterial=SurfaceMaterial(Folder+"/Materials/Asteria"+moon.Name+".mat","Asteria"+moon.Name,moon.Body);

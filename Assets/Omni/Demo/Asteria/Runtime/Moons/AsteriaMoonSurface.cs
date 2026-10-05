@@ -6,7 +6,7 @@ using L=Omni.Logical;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// Asteria.unity の衛星（Serena、Noctis。衛星の中心の Logical Transform、回転なし）に付き、地表を共有の PlanetSurfaceLod で表示します。
+    /// Asteria.unity の衛星（Ishua、Noctis。衛星の中心の Logical Transform、回転なし）に付き、地表を共有の PlanetSurfaceLod で表示します。
     /// 高さは AsteriaMoonHeightSource、表示は AsteriaSurface シェーダー（材質の _AsteriaBody で衛星の見た目に切り替わる）。
     /// 衛星の位置は AsteriaSceneBuilder が元期の軌道の位置に置きます（物語の時刻での移動は M5）。
     /// </summary>

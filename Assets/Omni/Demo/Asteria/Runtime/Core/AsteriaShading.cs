@@ -280,7 +280,7 @@ namespace Omni.Asteria{
         }
 
         /// <summary>
-        /// 衛星の地形の値（AsteriaMoonShading.hlsl）。セレナの裂谷の周波数・幅・極冠と、ノクティスの衝突盆地と採掘の段丘。
+        /// 衛星の地形の値（AsteriaMoonShading.hlsl）。イシュアの裂谷の周波数・幅・極冠と、ノクティスの衝突盆地と採掘の段丘。
         /// 配列は衛星の数によらず固定の大きさです（シェーダーの配列と同じ）。
         /// </summary>
         private void UploadMoonTerrain(){

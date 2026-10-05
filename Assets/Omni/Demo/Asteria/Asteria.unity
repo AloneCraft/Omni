@@ -789,7 +789,7 @@ GameObject:
   - component: {fileID: 1223912006}
   - component: {fileID: 1223912005}
   m_Layer: 0
-  m_Name: Serena
+  m_Name: Ishua
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -839,7 +839,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 51de9cc4e1cb5554eb3fbaa98f36acb3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaGeneratedRole
-  m_Id: Serena
+  m_Id: Ishua
 --- !u!114 &1223912007
 MonoBehaviour:
   m_ObjectHideFlags: 0

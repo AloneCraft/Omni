@@ -1,6 +1,6 @@
 // 衛星の地表の色（AsteriaSurface.shader の ForwardLit で、材質の _AsteriaBody が 1 以上のとき）。
 // 規則は C# の AsteriaMoonTerrain と同じ式・同じ値（AsteriaShading が global で書く）なので、色と高さ（AsteriaMoonHeightSource）が一致します。
-// セレナ（氷）: 稜線ノイズの裂谷の網目と極冠。ノクティス（暗い岩）: 衝突盆地（暗く平らな底と明るい縁）と、最大の盆地の底の採掘の段丘。
+// イシュア（氷）: 稜線ノイズの裂谷の網目と極冠。ノクティス（暗い岩）: 衝突盆地（暗く平らな底と明るい縁）と、最大の盆地の底の採掘の段丘。
 // 方向 d は衛星の中心からの単位ベクトル（天体座標）。AsteriaLayout.hlsl（ノイズ）と AsteriaPatterns.hlsl（箱フィルター）の後に読みます。
 #ifndef ASTERIA_MOON_SHADING_INCLUDED
 #define ASTERIA_MOON_SHADING_INCLUDED
@@ -20,7 +20,7 @@ uint AsteriaIceSeed()
     return ((uint)_AsteriaIceMoonSeed.y << 16u) | (uint)_AsteriaIceMoonSeed.x;
 }
 
-// セレナの裂谷の深さの割合（0..1、1 が谷底）。C# の AsteriaMoonTerrain.Rift と同じ式。footprint は画素の大きさ（m）。
+// イシュアの裂谷の深さの割合（0..1、1 が谷底）。C# の AsteriaMoonTerrain.Rift と同じ式。footprint は画素の大きさ（m）。
 float AsteriaIceRift(float3 d, float footprint)
 {
     uint seed = AsteriaIceSeed();

@@ -8,7 +8,7 @@
 #define ASTERIA_SURFACE_PASS_INCLUDED
 
 CBUFFER_START(UnityPerMaterial)
-    // x = 天体（0 アステリア、1 セレナ、2 ノクティス）、y = 1 なら峡谷の近景の段のメッシュ（AsteriaCanyon）、zw = 未使用
+    // x = 天体（0 アステリア、1 イシュア、2 ノクティス）、y = 1 なら峡谷の近景の段のメッシュ（AsteriaCanyon）、zw = 未使用
     float4 _AsteriaBody;
 CBUFFER_END
 

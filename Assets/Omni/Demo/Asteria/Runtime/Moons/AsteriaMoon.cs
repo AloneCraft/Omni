@@ -50,7 +50,7 @@ namespace Omni.Asteria{
 
     /// <summary>
     /// 衛星の地形の規則（高さ源 AsteriaMoonHeightSource と地表のシェーダー AsteriaMoonShading.hlsl が同じ式・同じ値を使う）。
-    /// セレナ: 稜線ノイズの裂谷の網目（間隔は寸法表の riftSpacing）と極冠。ノクティス: ハッシュで置いた衝突盆地と、最大の盆地の底の採掘の段丘。
+    /// イシュア: 稜線ノイズの裂谷の網目（間隔は寸法表の riftSpacing）と極冠。ノクティス: ハッシュで置いた衝突盆地と、最大の盆地の底の採掘の段丘。
     /// 方向は衛星の中心からの単位ベクトル（天体座標。衛星は M2 では自転させない）。
     /// </summary>
     public sealed class AsteriaMoonTerrain{
@@ -59,7 +59,7 @@ namespace Omni.Asteria{
         public readonly AsteriaMoon Moon;
         public readonly uint Seed;
         public readonly bool Icy;
-        // セレナ
+        // イシュア
         public readonly double RiftFrequency,RiftWidthMin,RiftWidthMax,RiftDepthMin,RiftDepthMax,PolarCapLatitudeDeg;
         // ノクティス
         public readonly double BasinDepth,BasinRimHeight,PitRadius,PitDepth,BenchHeight,BenchWidth;
@@ -101,7 +101,7 @@ namespace Omni.Asteria{
         /// <summary>ノクティスの衝突盆地 k の中心（単位方向）と半径（m）。</summary>
         public void Basin(int k,out double x,out double y,out double z,out double radius){x=this.basinX[k];y=this.basinY[k];z=this.basinZ[k];radius=this.basinRadius[k];}
 
-        /// <summary>セレナの裂谷の深さの割合（0..1、1 が谷底）。edge は谷の縁のぼかしの幅（稜線ノイズの値の単位）。</summary>
+        /// <summary>イシュアの裂谷の深さの割合（0..1、1 が谷底）。edge は谷の縁のぼかしの幅（稜線ノイズの値の単位）。</summary>
         public double Rift(double x,double y,double z,double edge){
             double ridge=1-Math.Abs(2*AsteriaNoise.Fbm(x,y,z,this.RiftFrequency,3,this.Seed^0x51Fu)-1);
             double widthNoise=AsteriaNoise.Fbm(x,y,z,2.0,2,this.Seed^0x51Eu);
@@ -111,7 +111,7 @@ namespace Omni.Asteria{
             return SmoothStep(threshold-edge,threshold+edge*0.5,ridge);
         }
 
-        /// <summary>セレナの裂谷の深さ（m、場所で 1〜3 km）。</summary>
+        /// <summary>イシュアの裂谷の深さ（m、場所で 1〜3 km）。</summary>
         public double RiftDepth(double x,double y,double z){
             return this.RiftDepthMin+(this.RiftDepthMax-this.RiftDepthMin)*AsteriaNoise.Fbm(x,y,z,1.5,2,this.Seed^0x51Du);
         }

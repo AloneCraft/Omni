@@ -17,7 +17,7 @@ namespace Omni.Asteria.Tests{
         [Test]
         public void MoonsAreNumberedInTableOrder(){
             Assert.That(this.moons.Length,Is.EqualTo(2));
-            Assert.That(this.moons[0].Id,Is.EqualTo("serena"));
+            Assert.That(this.moons[0].Id,Is.EqualTo("ishua"));
             Assert.That(this.moons[0].Body,Is.EqualTo(1));
             Assert.That(this.moons[1].Id,Is.EqualTo("noctis"));
             Assert.That(this.moons[1].Body,Is.EqualTo(2));
@@ -43,11 +43,11 @@ namespace Omni.Asteria.Tests{
 
         [Test]
         public void TerrainFollowsTheTable(){
-            var serena=new AsteriaMoonTerrain(this.moons[0],this.world.Seed);
+            var ishua=new AsteriaMoonTerrain(this.moons[0],this.world.Seed);
             var noctis=new AsteriaMoonTerrain(this.moons[1],this.world.Seed);
-            Assert.That(serena.Icy,Is.True);
+            Assert.That(ishua.Icy,Is.True);
             Assert.That(noctis.Icy,Is.False);
-            Assert.That(serena.Moon.Radius/serena.RiftFrequency,Is.EqualTo(60000).Within(1e-6),"裂谷の間隔");
+            Assert.That(ishua.Moon.Radius/ishua.RiftFrequency,Is.EqualTo(60000).Within(1e-6),"裂谷の間隔");
             double largest=0;
             for(int k=0;k<AsteriaMoonTerrain.BasinCount;k++){
                 noctis.Basin(k,out double x,out double y,out double z,out double radius);

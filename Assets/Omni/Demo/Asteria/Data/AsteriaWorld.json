@@ -57,9 +57,9 @@
   },
   "moons": [
     {
-      "id": "serena",
-      "name": "Serena",
-      "nameJa": "セレナ",
+      "id": "ishua",
+      "name": "Ishua",
+      "nameJa": "イシュア",
       "radius": { "value": 520000, "provenance": "art" },
       "periodDays": { "value": 9.2, "provenance": "art" },
       "semiMajorAxis": { "value": 177727806, "provenance": "computed", "from": "Kepler with planet GM; art value 420000 km was inconsistent", "artValue": 420000000 },

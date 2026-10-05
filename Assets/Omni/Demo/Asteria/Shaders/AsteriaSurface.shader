@@ -6,7 +6,7 @@ Shader "Omni/Asteria/AsteriaSurface"
     Properties
     {
         [HideInInspector] _SurfaceMorphEnabled("Surface Morph Enabled", Float) = 1
-        _AsteriaBody("Body (0 Asteria, 1 Serena, 2 Noctis)", Vector) = (0, 0, 0, 0)
+        _AsteriaBody("Body (0 Asteria, 1 Ishua, 2 Noctis)", Vector) = (0, 0, 0, 0)
         // Radial ワープ用プロパティ(MaterialPropertyBlock で上書きされる)。宣言が無いと上書きが静かに無視されます。
         [HideInInspector] _RadialGlobal_RadialScale("_RadialGlobal_RadialScale", Float) = 1
         [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2
