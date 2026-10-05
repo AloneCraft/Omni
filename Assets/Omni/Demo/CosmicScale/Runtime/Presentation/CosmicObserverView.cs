@@ -199,13 +199,65 @@ namespace Omni.CosmicScale{
             float elevation=Vector3.Dot(target,up),ahead=Vector3.Dot(target,forward);
             float angle=OverviewTiltDegrees*Mathf.Deg2Rad+Mathf.Atan((2f*fraction-1f)*tanHalfFov);
             float scale=Mathf.Max(target.magnitude,1e-3f);
-            float height=ahead>0?elevation+ahead/Mathf.Tan(angle):elevation+scale;
-            height=Mathf.Max(height,scale*0.05f);
+            // 探し始める高さ: 前にある点は、下から fraction の高さに写る高さ（縦で決まる最小の高さ）。後ろと真横の点は下限から。
+            // 下限（点の高さのすぐ上、距離の 5%）は前後で共通なので、点が主カメラの真横を前から後ろへ回るとき（ahead → 0）も高さは連続です
+            // （以前は後ろの点を「点の高さ + 距離」から始めて、収まればそのまま返していたので、SloanWall の中心が後ろへ回る所で高さが 2.2 倍に跳んだ）。
+            float floor=Mathf.Max(elevation+scale*1e-3f,scale*0.05f);
+            float height=ahead>0?Mathf.Max(elevation+ahead/Mathf.Tan(angle),floor):floor;
             bool Fits(float h){
                 Vector3 p=OverviewScreen(target,up*h,rotation,tanHalfFov,aspect);
                 return p.z>0&&p.y>=-1e-4f&&p.y<=fraction+1e-4f&&Mathf.Abs(p.x-0.5f)<=0.5f*OverviewFitFraction+1e-4f;
             }
-            for(int i=0;i<64&&!Fits(height);i++){height*=1.25f;}
+            if(Fits(height)){return height;}
+            // 収まる最小の高さを二分法で求めます（1.25 倍刻みの高さのままだと、収まる高さが段々に跳んで俯瞰がワープして見える）。
+            float low=height,high=height;
+            for(int i=0;i<64&&!Fits(high);i++){low=high;high*=1.25f;}
+            for(int i=0;i<24;i++){
+                float middle=0.5f*(low+high);
+                if(Fits(middle)){high=middle;}else{low=middle;}
+            }
+            return high;
+        }
+
+        /// <summary>
+        /// 俯瞰の高さ: 注視点 T を下から <see cref="OverviewTargetFraction"/> に置く高さ（<see cref="OverviewHeight(Vector3,Quaternion,float,float)"/>）を、
+        /// 再生位置 u の前後の天体の縁（<see cref="SubjectEdgeHeight"/>）が入る高さへ、重みの割合だけ（比で: 高さ × (縁の高さ ÷ 高さ)^重み）上げます。
+        /// 次の天体が主役より桁で大きいとき（サッカーボールの次の月は縁の高さが約 50 倍）、差で混ぜると重みが上がり始めた所で高さが急に何割も変わるため、比で混ぜます。
+        /// 天体 k の重みは |u − k| ≤ 0.5 で 1（主役の縁はすべて入る）、|u − k| = 1 で 0 へ連続に下がり、見えていない天体（Fade）は軽くなります。
+        /// 縁を入れるのは比較の並びの天体（<see cref="CosmicPhase.Row"/>）だけです。入れ子の構造（グレートウォールや観測可能な宇宙）はカメラを包むほど大きく、
+        /// カメラが外へ出る所で見え方が u の 0.005 で 0.01 から 0.23 へ上がるほど急に現れるので、縁の高さを重みで入れると高さが跳びました。
+        /// 主役（u の四捨五入）の縁だけを入れていたときは、主役が隣の天体へ移るたびに高さが跳び、俯瞰がワープして見えました（2026-10-05）。
+        /// </summary>
+        public static float OverviewHeightFor(RadialSettings settings,CosmicLayout layout,CosmicShotState state,Vector3 target,float tanHalfFov,float aspect){
+            float baseHeight=OverviewHeight(target,state.CameraRotation,tanHalfFov,aspect),height=baseHeight;
+            if(layout==null){return height;}
+            int lower=Mathf.Clamp((int)Math.Floor(state.U),0,CosmicCatalog.Count-1),upper=Math.Min(lower+1,CosmicCatalog.Count-1);
+            for(int k=lower;k<=upper;k++){
+                if(CosmicCatalog.All[k].Phase!=CosmicPhase.Row){continue;}
+                float weight=Mathf.Clamp01(2f-2f*Mathf.Abs((float)(state.U-k)))*Mathf.Clamp01(state.Fade[k]);
+                if(weight<=0f){continue;}
+                float edge=SubjectEdgeHeight(settings,layout,state,k,tanHalfFov,aspect);
+                if(edge>baseHeight){height=Mathf.Max(height,baseHeight*Mathf.Pow(edge/baseHeight,weight));}
+            }
+            return height;
+        }
+
+        /// <summary>
+        /// 天体 k の圧縮後の縁（論理の中心から見た目の半径だけ <see cref="SubjectEdgeDirections"/> の向きへ離れた点を写した位置）を、
+        /// すべて俯瞰の画面の下から <see cref="OverviewSubjectEdgeFraction"/> までに入れる高さ（カメラが天体の中にいるときは 0）。
+        /// </summary>
+        public static float SubjectEdgeHeight(RadialSettings settings,CosmicLayout layout,CosmicShotState state,int k,float tanHalfFov,float aspect){
+            Quaternion mainRotation=state.CameraRotation;
+            CosmicVector toSubject=CosmicMath.Difference(layout[k].Center,state.CameraPosition);
+            double distance=toSubject.Length,radius=layout[k].VisualRadius;
+            float height=0f;
+            if(!(distance>radius&&radius>0)){return height;}
+            foreach(Vector3 direction in SubjectEdgeDirections){
+                CosmicVector edge=toSubject+CosmicVector.Rotate(mainRotation,new CosmicVector(direction.x*radius,direction.y*radius,direction.z*radius));
+                if(settings.TryMap(CosmicMath.Vector(edge),out Unity.Mathematics.float3 mappedEdge)){
+                    height=Mathf.Max(height,OverviewHeight(new Vector3(mappedEdge.x,mappedEdge.y,mappedEdge.z),mainRotation,tanHalfFov,aspect,OverviewSubjectEdgeFraction));
+                }
+            }
             return height;
         }
 
@@ -244,23 +296,7 @@ namespace Omni.CosmicScale{
             if(this.m_FollowTarget!=null){this.m_FollowTarget.SetPositionAndRotation(origin,OverviewRotation(mainRotation));}
             float tanHalfFov=Mathf.Tan((this.m_OverviewCamera!=null?this.m_OverviewCamera.Lens.FieldOfView:90f)*0.5f*Mathf.Deg2Rad);
             float aspect=Screen.height>0?Screen.width*OverviewRect.width/(Screen.height*OverviewRect.height):16f/9f*2f;
-            float height=OverviewHeight(target,mainRotation,tanHalfFov,aspect);
-            // 主役の天体の縁（論理の中心から見た目の半径だけ離れた点を圧縮した位置）も画面に入れます。
-            CosmicLayout layout=this.m_Director.Layout;
-            int focus=Mathf.Clamp(state.Focus,0,CosmicCatalog.Count-1);
-            if(layout!=null){
-                CosmicVector toSubject=CosmicMath.Difference(layout[focus].Center,state.CameraPosition);
-                double distance=toSubject.Length,radius=layout[focus].VisualRadius;
-                if(distance>radius&&radius>0){
-                    foreach(Vector3 direction in SubjectEdgeDirections){
-                        CosmicVector edge=toSubject+CosmicVector.Rotate(mainRotation,new CosmicVector(direction.x*radius,direction.y*radius,direction.z*radius));
-                        if(settings.TryMap(CosmicMath.Vector(edge),out Unity.Mathematics.float3 mappedEdge)){
-                            height=Mathf.Max(height,OverviewHeight(new Vector3(mappedEdge.x,mappedEdge.y,mappedEdge.z),mainRotation,tanHalfFov,aspect,OverviewSubjectEdgeFraction));
-                        }
-                    }
-                }
-            }
-            this.Height=this.m_HeightOverride>0?this.m_HeightOverride:height;
+            this.Height=this.m_HeightOverride>0?this.m_HeightOverride:OverviewHeightFor(settings,this.m_Director.Layout,state,target,tanHalfFov,aspect);
             if(this.m_Follow!=null){this.m_Follow.FollowOffset=mainRotation*new Vector3(0,this.Height,0);}
             if(this.m_OverviewCamera!=null){
                 // 圧縮した世界の内容は C から ContentReach の球の中にあり、俯瞰カメラは C から Height の点にあります。
@@ -276,14 +312,31 @@ namespace Omni.CosmicScale{
         /// 主役の次の段までの見えている天体の外縁を、圧縮後の C からの距離へ写した最大値（m）。
         /// 天体の中心までの距離に見た目の半径を足した距離を写します（方向は保たれ、距離だけが対数で縮むため、
         /// その距離の球の中に圧縮後の天体が収まります）。
+        /// 再生位置 u に沿って連続に変わるよう、天体 floor(u) + 2 は u の小数部 0〜0.5 で重み 0 から 1 へ、
+        /// 見え方（Fade）が 0〜0.1 の天体も重みを連続に上げて入れます（以前は主役の切り替えと Fade の閾値で far が跳んでいた）。
+        /// 重みが 1 の天体の最大値から、重みの途中の天体の写した距離へ、比で（最大値 × (距離 ÷ 最大値)^重み）近づけます
+        /// （次の次の天体が桁で遠い月のとき、差で混ぜると重みが上がり始めた所で広がりが急に何割も変わるため）。
         /// </summary>
         public static float ContentReach(RadialSettings settings,CosmicLayout layout,CosmicShotState state){
-            float reach=0;
-            int last=Math.Min(state.Focus+1,CosmicCatalog.Count-1);
+            int lower=Math.Max(0,(int)Math.Floor(state.U));
+            int last=Math.Min(lower+2,CosmicCatalog.Count-1);
+            float fraction=(float)(state.U-Math.Floor(state.U));
+            Span<float> mappedReach=stackalloc float[last+1];
+            Span<float> weights=stackalloc float[last+1];
+            float full=0;
             for(int i=0;i<=last;i++){
-                if(state.Fade[i]<=0.01f){continue;}
+                weights[i]=Mathf.Clamp01(state.Fade[i]/0.1f)*(i==lower+2?Mathf.Clamp01(2f*fraction):1f);
+                mappedReach[i]=0;
+                if(weights[i]<=0f){continue;}
                 double outer=CosmicMath.Difference(layout[i].Center,state.CameraPosition).Length+layout[i].VisualRadius;
-                if(settings.TryMapDistance(CosmicMath.Number(outer),out float mapped)&&mapped>reach){reach=mapped;}
+                if(!settings.TryMapDistance(CosmicMath.Number(outer),out float mapped)){weights[i]=0;continue;}
+                mappedReach[i]=mapped;
+                if(weights[i]>=1f&&mapped>full){full=mapped;}
+            }
+            float reach=full;
+            for(int i=0;i<=last;i++){
+                if(!(weights[i]>0f)||weights[i]>=1f||!(mappedReach[i]>reach)){continue;}
+                reach=full>0f?Mathf.Max(reach,full*Mathf.Pow(mappedReach[i]/full,weights[i])):Mathf.Max(reach,weights[i]*mappedReach[i]);
             }
             return reach;
         }

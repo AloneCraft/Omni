@@ -58,8 +58,13 @@ namespace Omni.CosmicScale{
         public const float RulerLeft=0.5f,RulerRightMargin=70f,RulerGap=34f;
         /// <summary>左の情報の幅（画面の幅に対する %）。主役は主画面の上下いっぱいに写るので、その左の縁にかからない幅にします。</summary>
         public const float InfoWidthPercent=36f;
-        /// <summary>俯瞰の Unity 距離の定規の位置（画面の幅に対する比）。</summary>
-        public const float UnityRulerX=0.82f;
+        /// <summary>
+        /// 俯瞰の Unity 距離の定規の位置（画面の幅に対する比）。左端に置きます（2026-10-05 のユーザーの指示: 右は天体が明るくて読めない。
+        /// 左は天体が小さく空いている）。目盛りの数字と合計は定規の右、両端の表示は定規の上下に置きます。
+        /// </summary>
+        public const float UnityRulerX=0.03f;
+        /// <summary>俯瞰の見出しと凡例の左端（画素）。左端の定規の文字（注視点の名前と目盛りの数字）と重ならない位置です。</summary>
+        public const float WipeCaptionLeft=300f;
         /// <summary>ワイプの一辺（画面の幅・高さに対する比。シーン生成器が RadialObserverRig に入れる値と同じ）。</summary>
         public const float WipeArea=0.28f;
 
@@ -144,7 +149,11 @@ namespace Omni.CosmicScale{
             this.m_Ui.Add(this.m_Wipe);
             // 俯瞰の見出しと凡例（下半分の左上。右は float の物差しの領域）。
             this.m_WipeCaption=new VisualElement{pickingMode=PickingMode.Ignore};this.m_WipeCaption.style.position=Position.Absolute;
-            this.m_WipeCaption.style.left=40;this.m_WipeCaption.style.maxWidth=Length.Percent(RulerLeft*100f-4f);
+            // 幅は画面の中央（俯瞰の注視点）にかからない範囲（左 300 画素から幅の 24%）。
+            this.m_WipeCaption.style.left=WipeCaptionLeft;this.m_WipeCaption.style.maxWidth=Length.Percent(24f);
+            // 下地: 星空の上でも読めるように、また定規の引き出し線（注視点から左の定規へ）が文字の上を横切らないように。
+            this.m_WipeCaption.style.backgroundColor=new Color(0.01f,0.02f,0.04f,0.45f);
+            this.m_WipeCaption.style.paddingLeft=8;this.m_WipeCaption.style.paddingRight=8;this.m_WipeCaption.style.paddingTop=4;this.m_WipeCaption.style.paddingBottom=6;
             Label caption=Text(CosmicStrings.Get("wipe.caption"),24);caption.style.color=new Color(0.7f,0.78f,0.85f,0.92f);caption.style.whiteSpace=WhiteSpace.Normal;
             Label legend=Text(CosmicStrings.Get("wipe.legend"),20);legend.style.color=new Color(0.62f,0.72f,0.8f,0.85f);legend.style.whiteSpace=WhiteSpace.Normal;
             this.m_WipeCaption.Add(caption);this.m_WipeCaption.Add(legend);this.m_Ui.Add(this.m_WipeCaption);
@@ -185,6 +194,8 @@ namespace Omni.CosmicScale{
             this.m_Split=this.m_ObserverView!=null?this.m_ObserverView.OverviewVisible:this.m_Director.Observer!=null&&this.m_Director.Observer.activeInHierarchy;
             DisplayStyle split=this.m_Split?DisplayStyle.Flex:DisplayStyle.None;
             this.m_Wipe.style.display=split;this.m_WipeCaption.style.display=split;
+            // 操作の説明は、俯瞰を表示中は左端の定規の文字（「主カメラ」と 0 m）と重ならないよう、見出しと同じ位置から始めます。
+            this.m_Hint.style.left=this.m_Split?WipeCaptionLeft:40f;
             this.m_LabelLayer.style.display=this.m_Director.UiHidden?DisplayStyle.None:DisplayStyle.Flex;
             this.m_Tech.style.display=this.m_Director.TechVisible?DisplayStyle.Flex:DisplayStyle.None;
             float width=this.m_Root.layout.width,height=this.m_Root.layout.height;
@@ -284,7 +295,8 @@ namespace Omni.CosmicScale{
         private static void RulerSpan(float width,out float left,out float right){left=width*RulerLeft;right=width-RulerRightMargin;}
 
         private void UpdateRuler(CosmicShotState state,float width){
-            double log=Math.Log10(Math.Max(state.Distance,1));
+            // 下限は Logical の刻み（以前の 1 m の下限では、原子からサッカーボールまでの段で目印が 1e0 に張り付いていた）。
+            double log=Math.Log10(Math.Max(state.Distance,CosmicMath.Resolution));
             this.m_RulerFraction=(float)Math.Clamp((log-RulerMinLog10)/(RulerMaxLog10-RulerMinLog10),0,1);
             RulerSpan(width,out float left,out float right);
             // 上の物差し（論理の距離、対数）: 主画面の下端の少し上の線。目盛りの文字は線の上、題は線の左端の上。
@@ -333,8 +345,8 @@ namespace Omni.CosmicScale{
             if(focus!=this.m_UnityFocusShown){this.m_UnityFocusShown=focus;this.m_UnityTarget.text=CosmicStrings.Format("ruler.unity.target",CosmicStrings.Name(CosmicCatalog.All[focus]));}
             // 両端の表示: 注視点は上端の上、主カメラは下端の下（注視点が下に来たときは入れ替える）。
             bool targetAbove=this.m_UnityTargetPoint.y<=this.m_UnityCameraPoint.y;
-            this.m_UnityTarget.style.left=this.m_UnityX-60f;this.m_UnityTarget.style.top=targetAbove?this.m_UnityTargetPoint.y-30f:this.m_UnityTargetPoint.y+6f;
-            this.m_UnityCamera.style.left=this.m_UnityX-60f;this.m_UnityCamera.style.top=targetAbove?this.m_UnityCameraPoint.y+6f:this.m_UnityCameraPoint.y-30f;
+            this.m_UnityTarget.style.left=this.m_UnityX-16f;this.m_UnityTarget.style.top=targetAbove?this.m_UnityTargetPoint.y-30f:this.m_UnityTargetPoint.y+6f;
+            this.m_UnityCamera.style.left=this.m_UnityX-16f;this.m_UnityCamera.style.top=targetAbove?this.m_UnityCameraPoint.y+6f:this.m_UnityCameraPoint.y-30f;
             float middle=(this.m_UnityTargetPoint.y+this.m_UnityCameraPoint.y)*0.5f;
             this.m_UnityTitle.style.left=this.m_UnityX+120f;this.m_UnityTitle.style.top=middle-36f;
             this.m_UnityValue.style.left=this.m_UnityX+120f;this.m_UnityValue.style.top=middle-12f;
@@ -364,8 +376,8 @@ namespace Omni.CosmicScale{
             float rx=this.m_UnityX;
             Vector2 target=this.m_UnityTargetPoint,camera=this.m_UnityCameraPoint;
             painter.strokeColor=new Color(1f,0.86f,0.35f,0.55f);painter.lineWidth=1.5f;
-            painter.BeginPath();painter.MoveTo(target);painter.LineTo(new Vector2(rx+8,target.y));painter.Stroke();
-            painter.BeginPath();painter.MoveTo(camera);painter.LineTo(new Vector2(rx+8,camera.y));painter.Stroke();
+            painter.BeginPath();painter.MoveTo(target);painter.LineTo(new Vector2(rx,target.y));painter.Stroke();
+            painter.BeginPath();painter.MoveTo(camera);painter.LineTo(new Vector2(rx,camera.y));painter.Stroke();
             painter.strokeColor=unity;painter.lineWidth=2f;
             painter.BeginPath();painter.MoveTo(new Vector2(rx,target.y));painter.LineTo(new Vector2(rx,camera.y));painter.Stroke();
             float direction=camera.y>=target.y?1f:-1f;

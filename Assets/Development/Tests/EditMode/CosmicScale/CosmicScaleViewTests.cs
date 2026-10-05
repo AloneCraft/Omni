@@ -99,6 +99,56 @@ namespace Omni.CosmicScale.Tests{
             Assert.That(last,Is.GreaterThan(first*2f));
         }
 
+        /// <summary>
+        /// 俯瞰の高さと far の基準（内容の広がり）は、再生位置 u に沿って連続に変わります（0.005 刻みで 1 歩の変化が 8% 以下）。
+        /// 主役（u の四捨五入）の縁だけで高さを決めていたとき、高さを 1.25 倍刻みで探していたとき、far に入れる天体を主役で切り替えていたときは、
+        /// 天体が 1 つ進むたびに高さや far が跳び、俯瞰がワープして見えました。
+        /// </summary>
+        [Test]
+        public void OverviewHeightAndReachChangeContinuously(){
+            float tan=Mathf.Tan(45f*Mathf.Deg2Rad),aspect=16f/9f*2f;
+            CosmicLayout layout=CosmicLayout.Default;
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            float previousHeight=0,previousReach=0;
+            double worstHeight=0,worstReach=0,worstHeightU=0,worstReachU=0;
+            const double step=0.005;
+            for(double u=0;u<=CosmicCatalog.Count-1;u+=step){
+                CosmicShot.Evaluate(layout,u,state);
+                var settings=new RadialSettings((float)Math.Log(CosmicShot.CameraNear/state.LogicalNear,2.0));
+                CosmicVector toAim=CosmicVector.Rotate(state.CameraRotation,new CosmicVector(0,0,state.Distance));
+                Assert.That(settings.TryMap(CosmicMath.Vector(toAim),out Unity.Mathematics.float3 mapped),Is.True,"u="+u);
+                float height=CosmicObserverView.OverviewHeightFor(settings,layout,state,new Vector3(mapped.x,mapped.y,mapped.z),tan,aspect);
+                float reach=CosmicObserverView.ContentReach(settings,layout,state);
+                Assert.That(float.IsFinite(height)&&height>0f,Is.True,"u="+u+" height="+height);
+                if(u>0){
+                    double heightChange=Math.Abs(Math.Log(height/previousHeight)),reachChange=Math.Abs(Math.Log(reach/previousReach));
+                    if(heightChange>worstHeight){worstHeight=heightChange;worstHeightU=u;}
+                    if(reachChange>worstReach){worstReach=reachChange;worstReachU=u;}
+                }
+                previousHeight=height;previousReach=reach;
+            }
+            Assert.That(worstHeight,Is.LessThanOrEqualTo(Math.Log(1.08)),$"height jumps by {Math.Exp(worstHeight):F3}x at u={worstHeightU:F3}: "+
+                DescribeHeight(layout,worstHeightU-step,tan,aspect)+" | "+DescribeHeight(layout,worstHeightU,tan,aspect));
+            Assert.That(worstReach,Is.LessThanOrEqualTo(Math.Log(1.08)),$"reach jumps by {Math.Exp(worstReach):F3}x at u={worstReachU:F3}");
+        }
+
+        /// <summary>u での俯瞰の高さの内訳（T の高さと、前後の天体の重み・見え方・縁の高さ）。連続性のテストの失敗の報告に使います。</summary>
+        private static string DescribeHeight(CosmicLayout layout,double u,float tan,float aspect){
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            CosmicShot.Evaluate(layout,u,state);
+            var settings=new RadialSettings((float)Math.Log(CosmicShot.CameraNear/state.LogicalNear,2.0));
+            CosmicVector toAim=CosmicVector.Rotate(state.CameraRotation,new CosmicVector(0,0,state.Distance));
+            settings.TryMap(CosmicMath.Vector(toAim),out Unity.Mathematics.float3 mapped);
+            var target=new Vector3(mapped.x,mapped.y,mapped.z);
+            var text=new System.Text.StringBuilder(FormattableString.Invariant($"u={u:F3} T={target} base={CosmicObserverView.OverviewHeight(target,state.CameraRotation,tan,aspect):G4} total={CosmicObserverView.OverviewHeightFor(settings,layout,state,target,tan,aspect):G4}"));
+            int lower=Math.Clamp((int)Math.Floor(u),0,CosmicCatalog.Count-1);
+            for(int k=lower;k<=Math.Min(lower+1,CosmicCatalog.Count-1);k++){
+                CosmicVector toSubject=CosmicVector.Rotate(Quaternion.Inverse(state.CameraRotation),CosmicMath.Difference(layout[k].Center,state.CameraPosition));
+                text.Append(FormattableString.Invariant($" [{CosmicCatalog.All[k].Id} fade={state.Fade[k]:G3} local=({toSubject.X:G3},{toSubject.Y:G3},{toSubject.Z:G3}) r={layout[k].VisualRadius:G3} edge={CosmicObserverView.SubjectEdgeHeight(settings,layout,state,k,tan,aspect):G4}]"));
+            }
+            return text.ToString();
+        }
+
         /// <summary>カメラの模型は線（2 頂点ずつ）だけで、長さ 1 の箱に収まります（大きさは ModelLengthMeters 倍で描く）。</summary>
         [Test]
         public void CameraModelIsALineDrawingOfUnitLength(){
