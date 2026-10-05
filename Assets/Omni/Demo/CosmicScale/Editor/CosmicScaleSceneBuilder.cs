@@ -408,9 +408,10 @@ namespace Omni.CosmicScale.Editor{
             EditorUtility.SetDirty(view);
         }
 
-        /// <summary>俯瞰の CinemachineCamera の優先度（Rig の周回枠の VCam は優先度なし）と縦の視野（度、<see cref="CosmicObserverView.OverviewFieldOfView"/>）。</summary>
+        /// <summary>俯瞰の CinemachineCamera の優先度（Rig の周回枠の VCam は優先度なし）と縦の視野の既定値（度、<see cref="CosmicObserverView.DefaultFieldOfView"/>。
+        /// Play 中は CosmicObserverView が HUD で選んだ値を毎フレーム書く）。</summary>
         public const int OverviewPriority=10;
-        public const float OverviewFieldOfView=CosmicObserverView.OverviewFieldOfView;
+        public const float OverviewFieldOfView=CosmicObserverView.DefaultFieldOfView;
 
         /// <summary>Logical Transform を持たない生成子（Rig の中の Cinemachine のカメラと目標）。</summary>
         private static Transform PlainChild(Transform parent,string id){

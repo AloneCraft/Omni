@@ -51,6 +51,12 @@ namespace Omni.CosmicScale{
         private bool m_Playing=true,m_Started;
         private readonly CosmicDragScrub m_Drag=new CosmicDragScrub();
         private bool m_DragByTouch;
+
+        /// <summary>
+        /// 画面の位置（Input System の座標、左下が原点）が HUD の操作部品（俯瞰の画角のスライダー）の上なら true を返す関数。
+        /// その上で押し始めたマウス・タッチは、段の前後のドラッグにしません（スライダーを動かすと段が動いていた）。
+        /// </summary>
+        public Func<Vector2,bool> PointerOverControl;
         private double m_LastTouchTime=double.NegativeInfinity;
 
         public void Configure(L.Transform cameraPose,Camera camera){this.m_CameraPose=cameraPose;this.m_Camera=camera;}
@@ -198,6 +204,7 @@ namespace Omni.CosmicScale{
                 pressed=false;released=this.m_Drag.Pressed;position=default;
             }
             if(pressed&&!this.m_Drag.Pressed){
+                if(this.PointerOverControl!=null&&this.PointerOverControl(position)){return;}
                 this.m_DragByTouch=useTouch;
                 this.m_Drag.Press(position.x,position.y,this.m_U,now);
                 return;

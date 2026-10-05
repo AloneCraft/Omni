@@ -41,31 +41,50 @@ namespace Omni.CosmicScale.Tests{
         /// </summary>
         [Test]
         public void OverviewSitsOnTheMainCameraUpAxisAndSpansItToTheTarget(){
-            float tan=Mathf.Tan(CosmicObserverView.OverviewFieldOfView*0.5f*Mathf.Deg2Rad),aspect=16f/9f*2f;
-            foreach(Quaternion main in new[]{Quaternion.identity,Quaternion.Euler(7,-7,0),Quaternion.Euler(-20,130,5)}){
-                Quaternion rotation=CosmicObserverView.OverviewRotation(main);
-                Vector3 up=main*Vector3.up,forward=main*Vector3.forward;
-                foreach(Vector3 local in new[]{new Vector3(0,0,1500),new Vector3(300,-200,1200),new Vector3(-800,150,2500),new Vector3(0,0,4),new Vector3(5,1,2)}){
-                    Vector3 target=main*local;
-                    float height=CosmicObserverView.OverviewHeight(target,main,tan,aspect);
-                    Vector3 camera=up*height;
-                    Vector3 t=CosmicObserverView.OverviewScreen(target,camera,rotation,tan,aspect),c=CosmicObserverView.OverviewScreen(Vector3.zero,camera,rotation,tan,aspect);
-                    Assert.That(t.z,Is.GreaterThan(0f),"T は前 target="+local);
-                    Assert.That(t.y,Is.InRange(-1e-4f,CosmicObserverView.OverviewTargetFraction+1e-3f),"T は縦に収まる target="+local);
-                    Assert.That(Mathf.Abs(t.x-0.5f),Is.LessThanOrEqualTo(0.5f*CosmicObserverView.OverviewFitFraction+1e-3f),"T は横に収まる target="+local);
-                    Assert.That(c.z,Is.GreaterThan(0f),"C は前 target="+local);
-                    Assert.That(c.x,Is.EqualTo(0.5f).Within(1e-4f),"C は左右の中央 target="+local);
-                    Assert.That(c.y,Is.EqualTo(CosmicObserverView.OverviewCameraFraction).Within(1e-3f),"C は下寄り target="+local);
-                    if(local.x==0&&local.y==0){Assert.That(t.y,Is.EqualTo(CosmicObserverView.OverviewTargetFraction).Within(1e-3f),"前の T は上寄りいっぱい target="+local);}
+            foreach(float fov in new[]{CosmicObserverView.DefaultFieldOfView,CosmicObserverView.MinimumFieldOfView,40f,CosmicObserverView.MaximumFieldOfView}){
+                float tan=Mathf.Tan(fov*0.5f*Mathf.Deg2Rad),aspect=16f/9f*2f;
+                foreach(Quaternion main in new[]{Quaternion.identity,Quaternion.Euler(7,-7,0),Quaternion.Euler(-20,130,5)}){
+                    Quaternion rotation=CosmicObserverView.OverviewRotation(main,tan);
+                    Vector3 up=main*Vector3.up,forward=main*Vector3.forward;
+                    foreach(Vector3 local in new[]{new Vector3(0,0,1500),new Vector3(300,-200,1200),new Vector3(-800,150,2500),new Vector3(0,0,4),new Vector3(5,1,2)}){
+                        Vector3 target=main*local;
+                        float height=CosmicObserverView.OverviewHeight(target,main,tan,aspect);
+                        Vector3 camera=up*height;
+                        Vector3 t=CosmicObserverView.OverviewScreen(target,camera,rotation,tan,aspect),c=CosmicObserverView.OverviewScreen(Vector3.zero,camera,rotation,tan,aspect);
+                        Assert.That(t.z,Is.GreaterThan(0f),"T は前 target="+local);
+                        Assert.That(t.y,Is.InRange(-1e-4f,CosmicObserverView.OverviewTargetFraction+1e-3f),"T は縦に収まる target="+local);
+                        Assert.That(Mathf.Abs(t.x-0.5f),Is.LessThanOrEqualTo(0.5f*CosmicObserverView.OverviewFitFraction+1e-3f),"T は横に収まる target="+local);
+                        Assert.That(c.z,Is.GreaterThan(0f),"C は前 target="+local);
+                        Assert.That(c.x,Is.EqualTo(0.5f).Within(1e-4f),"C は左右の中央 target="+local);
+                        Assert.That(c.y,Is.EqualTo(CosmicObserverView.OverviewCameraFraction).Within(1e-3f),"C は下寄り target="+local);
+                        if(local.x==0&&local.y==0){Assert.That(t.y,Is.EqualTo(CosmicObserverView.OverviewTargetFraction).Within(1e-3f),"前の T は上寄りいっぱい target="+local);}
+                    }
+                    // 主カメラの視錐台の左の上下の辺（主カメラの向き (−a, ±b, 1)）は、俯瞰の画面で同じ直線に乗る。
+                    Vector3 camera1=up*10f;
+                    Vector3 a0=CosmicObserverView.OverviewScreen(Vector3.zero,camera1,rotation,tan,aspect);
+                    Vector3 top=CosmicObserverView.OverviewScreen(main*new Vector3(-1.66f,0.466f,1f)*3f,camera1,rotation,tan,aspect);
+                    Vector3 bottom=CosmicObserverView.OverviewScreen(main*new Vector3(-1.66f,-0.466f,1f)*3f,camera1,rotation,tan,aspect);
+                    float cross=(top.x-a0.x)*(bottom.y-a0.y)-(top.y-a0.y)*(bottom.x-a0.x);
+                    Assert.That(Mathf.Abs(cross),Is.LessThan(1e-4f),"視錐台の上下の辺が重なる");
                 }
-                // 主カメラの視錐台の左の上下の辺（主カメラの向き (−a, ±b, 1)）は、俯瞰の画面で同じ直線に乗る。
-                Vector3 camera1=up*10f;
-                Vector3 a0=CosmicObserverView.OverviewScreen(Vector3.zero,camera1,rotation,tan,aspect);
-                Vector3 top=CosmicObserverView.OverviewScreen(main*new Vector3(-1.66f,0.466f,1f)*3f,camera1,rotation,tan,aspect);
-                Vector3 bottom=CosmicObserverView.OverviewScreen(main*new Vector3(-1.66f,-0.466f,1f)*3f,camera1,rotation,tan,aspect);
-                float cross=(top.x-a0.x)*(bottom.y-a0.y)-(top.y-a0.y)*(bottom.x-a0.x);
-                Assert.That(Mathf.Abs(cross),Is.LessThan(1e-4f),"視錐台の上下の辺が重なる");
             }
+        }
+
+        /// <summary>
+        /// 俯瞰の画角のスライダーの目盛り: 溝の両端が 1° と 90°、途中は対数で単調に増え、画角 → 位置 → 画角が元に戻ります。既定の 20° は溝の中にあります。
+        /// </summary>
+        [Test]
+        public void OverviewFovSliderMapsTheTrackLogarithmically(){
+            Assert.That(CosmicScaleHud.TrackToFov(0f),Is.EqualTo(CosmicObserverView.MinimumFieldOfView).Within(1e-4f));
+            Assert.That(CosmicScaleHud.TrackToFov(1f),Is.EqualTo(CosmicObserverView.MaximumFieldOfView).Within(1e-3f));
+            float previous=0f;
+            for(int i=0;i<=20;i++){
+                float fov=CosmicScaleHud.TrackToFov(i/20f);
+                Assert.That(fov,Is.GreaterThan(previous));previous=fov;
+                Assert.That(CosmicScaleHud.FovToTrack(fov),Is.EqualTo(i/20f).Within(1e-4f));
+            }
+            float t=CosmicScaleHud.FovToTrack(CosmicObserverView.DefaultFieldOfView);
+            Assert.That(t,Is.GreaterThan(0f).And.LessThan(1f));
         }
 
         /// <summary>俯瞰を表示中は主カメラが上半分・俯瞰が下半分で、隠したときは主カメラが画面全体です。</summary>
@@ -106,7 +125,7 @@ namespace Omni.CosmicScale.Tests{
         /// </summary>
         [Test]
         public void OverviewHeightAndReachChangeContinuously(){
-            float tan=Mathf.Tan(CosmicObserverView.OverviewFieldOfView*0.5f*Mathf.Deg2Rad),aspect=16f/9f*2f;
+            float tan=Mathf.Tan(CosmicObserverView.DefaultFieldOfView*0.5f*Mathf.Deg2Rad),aspect=16f/9f*2f;
             CosmicLayout layout=CosmicLayout.Default;
             var state=new CosmicShotState(CosmicCatalog.Count);
             float previousHeight=0,previousReach=0;

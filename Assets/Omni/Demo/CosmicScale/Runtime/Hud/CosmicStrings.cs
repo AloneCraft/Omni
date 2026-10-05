@@ -36,6 +36,7 @@ namespace Omni.CosmicScale{
             ["wipe.caption"]=("Overview: the Radial world seen from above the main camera (depth log-compressed)","俯瞰: 主カメラの上から見下ろした Radial の世界（奥行きを対数で圧縮）"),
             ["wipe.legend"]=("Camera model = main camera (200 m long, shorter when close); thin lines = its view frustum from the near to the far clip plane used while rendering. Yellow ruler = Unity distance (compressed render space) to the look-at point.","カメラの模型 = 主カメラ（長さ 200 m。近いときは短く）、薄い線 = 主カメラの視錐台（描画中の near から far まで）。黄色の定規 = 注視点までの Unity 距離（圧縮後の描画空間）"),
             ["wipe.meters"]=("{0} m","{0} m"),
+            ["wipe.fov"]=("Overview view angle {0} deg","俯瞰の画角 {0}°"),
             ["ruler.unity.title"]=("Unity distance","Unity 距離"),
             ["ruler.unity.target"]=("Look-at point ({0})","注視点（{0}）"),
             ["ruler.unity.camera"]=("Main camera","主カメラ"),

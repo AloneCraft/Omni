@@ -21,6 +21,12 @@ namespace Omni.CosmicScale{
     public sealed class CosmicScaleHud:MonoBehaviour{
         [SerializeField]private CosmicScaleDirector m_Director;
         private VisualElement m_Root,m_LabelLayer,m_Ui,m_RulerLayer,m_Tech,m_Wipe,m_WipeCaption,m_TopBlock,m_BottomBlock;
+        // 俯瞰の画角のスライダー（下半分の右上）。UI Toolkit の Slider はテーマの USS が無いと見えないので、溝とつまみを自分で描きます。
+        private VisualElement m_FovControl,m_FovTrack,m_FovFill,m_FovKnob;
+        private Label m_FovLabel;
+        private float m_FovShown=-1;
+        /// <summary>スライダーの溝の幅（パネルの画素）。</summary>
+        public const float FovTrackWidth=300f;
         private string[] m_LabelTexts=Array.Empty<string>();
         private string m_AnchorText;
         private Label m_Brand,m_Title,m_Subtitle,m_Name,m_Size,m_Fact,m_Note,m_Phase,m_Hint,m_State,m_TechText,m_Cluster,m_RulerTitle,m_UnityTitle,m_UnityValue,m_UnityTarget,m_UnityCamera;
@@ -157,6 +163,7 @@ namespace Omni.CosmicScale{
             Label caption=Text(CosmicStrings.Get("wipe.caption"),24);caption.style.color=new Color(0.7f,0.78f,0.85f,0.92f);caption.style.whiteSpace=WhiteSpace.Normal;
             Label legend=Text(CosmicStrings.Get("wipe.legend"),20);legend.style.color=new Color(0.62f,0.72f,0.8f,0.85f);legend.style.whiteSpace=WhiteSpace.Normal;
             this.m_WipeCaption.Add(caption);this.m_WipeCaption.Add(legend);this.m_Ui.Add(this.m_WipeCaption);
+            this.BuildFovControl();
             this.m_Built=true;
         }
 
@@ -194,6 +201,7 @@ namespace Omni.CosmicScale{
             this.m_Split=this.m_ObserverView!=null?this.m_ObserverView.OverviewVisible:this.m_Director.Observer!=null&&this.m_Director.Observer.activeInHierarchy;
             DisplayStyle split=this.m_Split?DisplayStyle.Flex:DisplayStyle.None;
             this.m_Wipe.style.display=split;this.m_WipeCaption.style.display=split;
+            this.m_FovControl.style.display=split;
             // 操作の説明は、俯瞰を表示中は左端の定規の文字（「主カメラ」と 0 m）と重ならないよう、見出しと同じ位置から始めます。
             this.m_Hint.style.left=this.m_Split?WipeCaptionLeft:40f;
             this.m_LabelLayer.style.display=this.m_Director.UiHidden?DisplayStyle.None:DisplayStyle.Flex;
@@ -204,6 +212,8 @@ namespace Omni.CosmicScale{
             this.m_MainHeight=this.m_Split?height*CosmicObserverView.MainSplitRect.height:height;
             this.m_Wipe.style.top=this.m_MainHeight;
             this.m_WipeCaption.style.top=this.m_MainHeight+16f;
+            this.m_FovControl.style.top=this.m_MainHeight+16f;
+            this.UpdateFovControl();
             // 主役の説明は主画面の下端寄り（俯瞰を表示中は境目の少し上、全体のときは操作の説明の上）。
             this.m_BottomBlock.style.bottom=this.m_Split?height-this.m_MainHeight+18f:70f;
             CosmicShotState state=this.m_Director.State;
@@ -402,6 +412,82 @@ namespace Omni.CosmicScale{
                 +CosmicStrings.Get("tech.logical")+"\n"+CosmicStrings.Get("tech.radial")+"\n"
                 +CosmicStrings.Format("tech.brg",Omni.BatchRendering.RadialSceneBatchRendererService.BackendState.ToString())
                 +"\nu="+state.U.ToString("0.000",CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// 俯瞰の画角のスライダー: 文字（今の値）と、溝・塗り・つまみ。溝を押すかつまみをドラッグすると、その位置の画角（対数の目盛り。
+        /// 1〜90°）を CosmicObserverView.FieldOfView に書きます。押している間はポインターを捕まえ、段の前後のドラッグにはしません
+        /// （Director の PointerOverControl）。
+        /// </summary>
+        private void BuildFovControl(){
+            this.m_FovControl=new VisualElement{pickingMode=PickingMode.Position};
+            this.m_FovControl.style.position=Position.Absolute;this.m_FovControl.style.right=40;
+            this.m_FovControl.style.backgroundColor=new Color(0.01f,0.02f,0.04f,0.45f);
+            this.m_FovControl.style.paddingLeft=10;this.m_FovControl.style.paddingRight=10;this.m_FovControl.style.paddingTop=4;this.m_FovControl.style.paddingBottom=10;
+            this.m_FovLabel=Text("",22);this.m_FovLabel.style.color=new Color(0.7f,0.78f,0.85f,0.92f);this.m_FovControl.Add(this.m_FovLabel);
+            this.m_FovTrack=new VisualElement{pickingMode=PickingMode.Position};
+            this.m_FovTrack.style.width=FovTrackWidth;this.m_FovTrack.style.height=8;this.m_FovTrack.style.marginTop=10;
+            this.m_FovTrack.style.backgroundColor=new Color(0.35f,0.42f,0.5f,0.8f);
+            this.m_FovFill=new VisualElement{pickingMode=PickingMode.Ignore};
+            this.m_FovFill.style.position=Position.Absolute;this.m_FovFill.style.left=0;this.m_FovFill.style.top=0;this.m_FovFill.style.bottom=0;
+            this.m_FovFill.style.backgroundColor=Accent;
+            this.m_FovKnob=new VisualElement{pickingMode=PickingMode.Ignore};
+            this.m_FovKnob.style.position=Position.Absolute;this.m_FovKnob.style.width=18;this.m_FovKnob.style.height=24;this.m_FovKnob.style.top=-8;
+            this.m_FovKnob.style.backgroundColor=new Color(0.86f,0.94f,1f);
+            this.m_FovTrack.Add(this.m_FovFill);this.m_FovTrack.Add(this.m_FovKnob);this.m_FovControl.Add(this.m_FovTrack);
+            this.m_FovTrack.RegisterCallback<PointerDownEvent>(e=>{this.m_FovTrack.CapturePointer(e.pointerId);this.SetFovFromTrack(e.localPosition.x);e.StopPropagation();});
+            this.m_FovTrack.RegisterCallback<PointerMoveEvent>(e=>{if(this.m_FovTrack.HasPointerCapture(e.pointerId)){this.SetFovFromTrack(e.localPosition.x);e.StopPropagation();}});
+            this.m_FovTrack.RegisterCallback<PointerUpEvent>(e=>{if(this.m_FovTrack.HasPointerCapture(e.pointerId)){this.m_FovTrack.ReleasePointer(e.pointerId);e.StopPropagation();}});
+            this.m_Ui.Add(this.m_FovControl);
+            this.m_FovShown=-1;
+            this.m_Director.PointerOverControl=this.IsOverControl;
+        }
+
+        /// <summary>画角と溝の上の位置（0〜1）の対応。1〜90° を対数で並べます（狭い画角の差が見分けやすい）。</summary>
+        public static float FovToTrack(float fov)=>Mathf.Clamp01(Mathf.Log(Mathf.Clamp(fov,CosmicObserverView.MinimumFieldOfView,CosmicObserverView.MaximumFieldOfView)/CosmicObserverView.MinimumFieldOfView)
+            /Mathf.Log(CosmicObserverView.MaximumFieldOfView/CosmicObserverView.MinimumFieldOfView));
+        public static float TrackToFov(float t)=>CosmicObserverView.MinimumFieldOfView*Mathf.Pow(CosmicObserverView.MaximumFieldOfView/CosmicObserverView.MinimumFieldOfView,Mathf.Clamp01(t));
+
+        private void SetFovFromTrack(float x){
+            if(this.m_ObserverView==null){return;}
+            float fov=TrackToFov(x/FovTrackWidth);
+            // 1° 刻み（10° 未満は 0.5° 刻み）に丸めて、表示の値と実際の値を揃えます。
+            fov=fov<10f?Mathf.Round(fov*2f)/2f:Mathf.Round(fov);
+            this.m_ObserverView.FieldOfView=fov;
+            this.UpdateFovControl();
+        }
+
+        private void UpdateFovControl(){
+            if(this.m_ObserverView==null||this.m_FovLabel==null){return;}
+            float fov=this.m_ObserverView.FieldOfView;
+            if(fov==this.m_FovShown){return;}
+            this.m_FovShown=fov;
+            this.m_FovLabel.text=CosmicStrings.Format("wipe.fov",fov.ToString(fov<10f?"0.#":"0",System.Globalization.CultureInfo.InvariantCulture));
+            float t=FovToTrack(fov);
+            this.m_FovFill.style.width=t*FovTrackWidth;
+            this.m_FovKnob.style.left=t*FovTrackWidth-9f;
+        }
+
+        /// <summary>
+        /// 俯瞰の画角のスライダーの溝の上の位置 t（0〜1）の、画面の位置（Input System の座標、左下が原点）。俯瞰を隠しているなど、
+        /// 溝が画面に無いときは false（自動化の実入力の検証用）。
+        /// </summary>
+        public bool TryGetFovTrackScreen(float t,out Vector2 screen){
+            screen=default;
+            if(this.m_FovTrack==null||this.m_FovTrack.panel==null||this.m_Root==null||!(this.m_Root.layout.width>0)||this.m_FovControl.resolvedStyle.display==DisplayStyle.None){return false;}
+            Rect track=this.m_FovTrack.worldBound;
+            if(!(track.width>0)){return false;}
+            var panelPosition=new Vector2(track.xMin+Mathf.Clamp01(t)*track.width,track.center.y);
+            float scaleX=Screen.width/this.m_Root.layout.width,scaleY=Screen.height/this.m_Root.layout.height;
+            screen=new Vector2(panelPosition.x*scaleX,Screen.height-panelPosition.y*scaleY);
+            return true;
+        }
+
+        /// <summary>画面の位置（Input System の座標、左下が原点）がスライダーの枠の上か。</summary>
+        private bool IsOverControl(Vector2 screen){
+            if(this.m_FovControl==null||this.m_FovControl.panel==null||this.m_FovControl.resolvedStyle.display==DisplayStyle.None||this.m_Director.UiHidden){return false;}
+            Vector2 panelPosition=RuntimePanelUtils.ScreenToPanel(this.m_FovControl.panel,new Vector2(screen.x,Screen.height-screen.y));
+            return this.m_FovControl.worldBound.Contains(panelPosition);
         }
 
         private static VisualElement Layer(){

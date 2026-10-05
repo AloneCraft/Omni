@@ -16,6 +16,7 @@ namespace Omni.CosmicScale.Editor{
     /// CosmicScale 専用のファイル要求ブリッジ。Temp/CosmicScale/request.txt を読み、response.txt へ結果を書きます（Tools/Invoke-CosmicScale.ps1）。
     /// 他のデモのブリッジとは別のファイルを使い、要求を奪い合いません。Scene を開く・Play に入る操作は未保存の Scene があれば拒否します。
     /// コマンド: build | status | open | play | stop | test | seek:&lt;u&gt; | pause | resume | shots | shot:&lt;u&gt; | grab:&lt;名前&gt; | timing:&lt;u&gt;:&lt;フレーム数&gt; | gameview-rect
+    /// | fovdrag:&lt;溝の始め 0〜1&gt;:&lt;溝の終わり 0〜1&gt;:&lt;フレーム数&gt;
     /// </summary>
     [InitializeOnLoad]
     public static class CosmicScaleAutomation{
@@ -56,6 +57,7 @@ namespace Omni.CosmicScale.Editor{
                 if(text.StartsWith("shot:",StringComparison.Ordinal)){BeginShots(new[]{Number(text.Substring(5))});return;}
                 if(text.StartsWith("grab:",StringComparison.Ordinal)){BeginGrab(text.Substring(5));return;}
                 if(text.StartsWith("screen:",StringComparison.Ordinal)){BeginScreen(text.Substring(7));return;}
+                if(text.StartsWith("fovdrag:",StringComparison.Ordinal)){string[] p=text.Split(':');BeginFovDrag((float)Number(p[1]),(float)Number(p[2]),int.Parse(p[3],CultureInfo.InvariantCulture));return;}
                 if(text.StartsWith("inputdrag:",StringComparison.Ordinal)){string[] p=text.Split(':');BeginInputDrag(Number(p[1]),Number(p[2]),int.Parse(p[3],CultureInfo.InvariantCulture),int.Parse(p[4],CultureInfo.InvariantCulture));return;}
                 if(text.StartsWith("timing:",StringComparison.Ordinal)){string[] p=text.Split(':');BeginTiming(Number(p[1]),int.Parse(p[2],CultureInfo.InvariantCulture));return;}
                 Write("OK\n"+Execute(text));
@@ -421,6 +423,42 @@ namespace Omni.CosmicScale.Editor{
         /// hold は離す前に止めておくフレーム数。押す前と、離してから寄せ終わるまで待った後の再生位置を返します。
         /// 試験用のマウスを足して current にし、終わったら外します。
         /// </summary>
+        /// <summary>
+        /// 俯瞰の画角のスライダーの溝の位置 from から to へ、Input System の入口へマウスの左ボタンのドラッグを入れます（<see cref="BeginInputDrag"/> と同じ方法）。
+        /// 押す前と離した後の画角と再生位置を返します（画角だけが変わり、段は動かないこと）。
+        /// </summary>
+        private static void BeginFovDrag(float from,float to,int frames){
+            CosmicScaleDirector director=PlayingDirector();
+            var hud=UnityEngine.Object.FindFirstObjectByType<CosmicScaleHud>();
+            var view=director.GetComponent<CosmicObserverView>();
+            if(hud==null||view==null){throw new InvalidOperationException("HUD か俯瞰が見つかりません。");}
+            if(!hud.TryGetFovTrackScreen(from,out Vector2 start)||!hud.TryGetFovTrackScreen(to,out Vector2 end)){throw new InvalidOperationException("スライダーが画面にありません（俯瞰を表示してください）。");}
+            var job=new Job{Folder=LogFolder+"/Input"};
+            UnityEngine.InputSystem.Mouse device=null;
+            double beforeU=0;float beforeFov=0;
+            void Queue(Vector2 position,bool pressed){
+                var state=new UnityEngine.InputSystem.LowLevel.MouseState{position=position};
+                if(pressed){state=state.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left,true);}
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(device,state);
+            }
+            job.Steps.Enqueue(new Step{Setup=()=>{
+                device=UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Mouse>("CosmicScaleTestMouse");
+                device.MakeCurrent();beforeU=director.U;beforeFov=view.FieldOfView;Queue(start,false);
+            },Capture=()=>"",Frames=2});
+            job.Steps.Enqueue(new Step{Setup=()=>Queue(start,true),Capture=()=>"",Frames=2});
+            for(int i=1;i<=Math.Max(frames,1);i++){
+                int k=i;
+                job.Steps.Enqueue(new Step{Setup=()=>Queue(Vector2.Lerp(start,end,k/(float)Math.Max(frames,1)),true),Capture=()=>"",Frames=1});
+            }
+            job.Steps.Enqueue(new Step{Setup=()=>Queue(end,false),Capture=()=>"",Frames=2});
+            job.Steps.Enqueue(new Step{Setup=()=>{},Capture=()=>{
+                string result=FormattableString.Invariant($"fovdrag start=({start.x:0},{start.y:0}) end=({end.x:0},{end.y:0}) fov {beforeFov:0.##}->{view.FieldOfView:0.##} u {beforeU:0.###}->{director.U:0.###} dragging={director.Drag.Dragging} coasting={director.Drag.Coasting}");
+                UnityEngine.InputSystem.InputSystem.RemoveDevice(device);
+                return result;
+            },Frames=30});
+            Start(job);
+        }
+
         private static void BeginInputDrag(double dx,double dy,int frames,int hold){
             CosmicScaleDirector director=PlayingDirector();
             var job=new Job{Folder=LogFolder+"/Input"};
