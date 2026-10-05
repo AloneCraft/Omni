@@ -93,6 +93,9 @@ namespace Omni.CosmicScale.Editor{
                 // ほかの半透明物（体積 2960〜2990、コロナ 3000）より前に描きます。レンズは空の画素を曲げた星空で置き換えるので、
                 // 後に描くと、先に描いたコロナや星雲の光まで消していました（カメラが大きいブラックホールのレンズの球の内側にいる区間）。
                 case "SgrA":return Hole(1,3,8,5200,1.8f,0,6,3.2f,1.3f,1,71,2954);
+                // 中性子星（mode 3）: ブラックホールの後（一番小さいレンズ）に描きます。表面の温度は表示の色（約 100 万 K で青白）、
+                // 自転の周期は表示用に 6 秒（実際は 2.89 ms）。
+                case "PSRJ0740":return NeutronStar(entry,1.0e6f,5f,6f,0.6f,0.32f,6f,97,2955);
                 // ジェットは円盤をほぼ真横から見るはくちょう座A と OJ 287 だけ。M87* は自転軸がほぼカメラを向き（傾き 73°）、
                 // 近づく側のジェットが EHT 型のリングの前を覆うので付けません。
                 case "CygnusA":return Hole(0,3,8.5f,7000,0.9f,1.0f,5,0,0,0,73,2953,90);
@@ -143,6 +146,20 @@ namespace Omni.CosmicScale.Editor{
                 CoronaP2=prominences,
                 // 本体（不透明）はシェーダーの既定の順。3000 を本体にも入れると深度の前処理から外れて描かれなくなります。
                 CoronaRenderQueue=3000,
+            };
+        }
+
+        /// <summary>
+        /// 中性子星（CosmicBlackHole の mode 3）。単位はシュバルツシルト半径 Rs（質量は CosmicCatalog.PsrJ0740MassSolar）。境界の球は見た目の広がり × BlackHoleLensScale。
+        /// P0 = (境界の球の半径, 表面の半径, 0, 3)、P1 = (表面の温度 K, 明るさ, 0, 自転の表示周期 秒)、P2 = (磁極の傾き rad, ホットスポットの角半径 rad, ホットスポットの明るさ, 厳密に曲げる範囲 Rs)。
+        /// </summary>
+        private static CosmicLook NeutronStar(CosmicEntry entry,float temperature,float brightness,float period,float tilt,float spotRadius,float spotGain,float seed,int queue){
+            float surface=(float)(entry.RadiusMeters/CosmicCatalog.SchwarzschildRadiusMeters(CosmicCatalog.PsrJ0740MassSolar));
+            float boundary=(float)entry.Extent*BlackHoleLensScale*surface;
+            return new CosmicLook{
+                Shader=CosmicShaderKind.BlackHole,Kind=3,Seed=seed,
+                P0=new Vector4(boundary,surface,0,3),P1=new Vector4(temperature,brightness,0,period),P2=new Vector4(tilt,spotRadius,spotGain,BlackHoleExactLensRadius),
+                RenderQueue=queue,
             };
         }
 

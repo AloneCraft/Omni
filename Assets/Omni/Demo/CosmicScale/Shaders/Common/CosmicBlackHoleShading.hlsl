@@ -15,7 +15,12 @@
 //   その場合も空の画素だけが置き換わるので天体は消えません。
 // ・mode 2: 相対論的ジェット（CosmicJetShade）。ジェットは境界の球の外まで伸びるので、ブラックホールと同じ位置・向きの別の物体
 //   （境界の球の半径 = ジェットの長さ）に、同じシェーダーの別の材質で描きます。
-// _CosmicP0: x = 境界の球の半径（Rs）、y = 円盤の内縁（Rs）、z = 外縁（Rs）、w = 形（0 薄い円盤、1 光子リング型、2 ジェット）。
+// ・mode 3: 中性子星（PSR J0740+6620）。表面（半径 R = _CosmicP0.y Rs、光子球 1.5 Rs より外）に当たった光線は表面の色、当たらない光線は
+//   曲がった星空です。影は無く、光が曲がるので見かけの半径は R/√(1 − 1/R)（約 1.4 R）になり、裏側の一部（裏の磁極のホットスポット）も見えます。
+//   表面は一様な熱放射（色温度・強度とも重力赤方偏移 g = √(1 − 1/R) を掛ける）に、自転とともに回る 2 つの磁極のホットスポット（自転軸から傾いた磁軸）。
+//   _CosmicP1: x = 表面の温度（K）、y = 明るさ、w = 自転の表示周期（秒）。_CosmicP2: x = 磁軸の傾き（rad）、y = ホットスポットの角半径（rad）、
+//   z = ホットスポットの明るさ、w = core。
+// _CosmicP0: x = 境界の球の半径（Rs）、y = 円盤の内縁（Rs。mode 3 は表面の半径）、z = 外縁（Rs）、w = 形（0 薄い円盤、1 光子リング型、2 ジェット、3 中性子星）。
 // _CosmicP1: x = 円盤の最高温度（K）、y = 明るさ、z = 未使用、w = 円盤の内縁の回転の表示周期（秒）。
 // _CosmicP2: x = リングの半径（Rs）、y = リングの幅（Rs）、z = 乱流の強さ、w = 厳密に曲げる範囲の半径 core（Rs、外側は境界の球まで滑らかに弱める）。
 // 深度はブラックホールの中心の深度を書きます（境界の球の面の深度だと、球の中にある隣の天体を影・円盤で上書きするため）。
@@ -197,7 +202,8 @@ float4 CosmicJetShade(CosmicRay ray)
 
 float4 CosmicShellShade(CosmicRay ray)
 {
-    if (_CosmicP0.w > 1.5) return CosmicJetShade(ray);
+    // mode 2 だけがジェット（mode 3 の中性子星をジェットとして描いていた）。
+    if (abs(_CosmicP0.w - 2.0) < 0.5) return CosmicJetShade(ray);
     float boundary = _CosmicP0.x;
     float scale = boundary / 0.5;
     float rin = _CosmicP0.y, rout = _CosmicP0.z;
@@ -225,6 +231,7 @@ float4 CosmicShellShade(CosmicRay ray)
     float3 emission = 0;
     float transmittance = 1;
     bool captured = false;
+    bool surfaceHit = false;
     float pixelRs = ray.pixelAngle * length(ray.origin * scale);
     int stepCount = CosmicIsObserverPass() ? COSMIC_BH_STEPS / 3 : COSMIC_BH_STEPS;
     [loop] for (int i = 0; i < stepCount; i++)
@@ -293,13 +300,43 @@ float4 CosmicShellShade(CosmicRay ray)
                 emission += transmittance * color * dt * 0.9;
             }
         }
+        if (mode == 3)
+        {
+            // 中性子星の表面（半径 rin）: この歩みで表面の中へ入ったら、歩みの線分と球の交点を求めて表面の色を出します。
+            if (dot(xNext, xNext) < rin * rin)
+            {
+                float3 d = xNext - x;
+                float a2 = dot(d, d), b2 = dot(x, d), c2 = dot(x, x) - rin * rin;
+                float s = saturate((-b2 - sqrt(max(b2 * b2 - a2 * c2, 0.0))) / max(a2, 1e-8));
+                float3 hit = x + d * s;
+                float3 n = normalize(hit);
+                float g = sqrt(saturate(1.0 - 1.0 / rin));
+                // 磁軸: 自転軸（物体空間の y）から _CosmicP2.x 傾き、自転の表示周期で回ります。
+                float spin = 6.2831853 * t / max(_CosmicP1.w, 0.1);
+                float tilt = _CosmicP2.x;
+                float3 magnetic = float3(sin(tilt) * cos(spin), cos(tilt), sin(tilt) * sin(spin));
+                float spotRadius = max(_CosmicP2.y, 1e-3);
+                float north = acos(clamp(dot(n, magnetic), -1.0, 1.0)), south = acos(clamp(dot(n, -magnetic), -1.0, 1.0));
+                float spots = exp(-pow(north / spotRadius, 2.0)) + exp(-pow(south / spotRadius, 2.0));
+                // 表面の色: 色温度と強度に重力赤方偏移 g（強度は g⁴ を表示用に g³ に弱める。ブラックホールの円盤と同じ割り切り）。
+                // 視線と法線の角度による周縁減光は弱く入れます（光が曲がるので縁でも表面がよく見える）。
+                float mu = saturate(dot(n, -normalize(vNext)));
+                float3 baseColor = CosmicBlackbodyChroma(peakTemperature * g) * pow(g, 3.0) * (0.75 + 0.25 * mu);
+                float3 spotColor = CosmicBlackbodyChroma(peakTemperature * 1.6 * g) * pow(g, 3.0) * spots * _CosmicP2.z;
+                emission += transmittance * (baseColor + spotColor);
+                transmittance = 0.0;
+                surfaceHit = true;
+                x = hit; v = vNext;
+                break;
+            }
+        }
         x = xNext; v = vNext;
         if (dot(x, x) < 1.0) { captured = true; break; }
         if (dot(x, x) > boundary * boundary * 1.0001 && dot(x, v) > 0.0) break;
     }
     // 歩数が尽きても、衝突径数が臨界値より小さく内向きに入った光線は必ず地平面へ落ちます（シュバルツシルトの厳密な条件、h は保存量）。
     // 円盤の近くで歩幅を細かくすると歩数が尽き、影の中に曲げた星空が出ていました。
-    if (!captured && entering && h2 < COSMIC_BH_CRITICAL_IMPACT * COSMIC_BH_CRITICAL_IMPACT) captured = true;
+    if (mode != 3 && !captured && entering && h2 < COSMIC_BH_CRITICAL_IMPACT * COSMIC_BH_CRITICAL_IMPACT) captured = true;
     // 不透明度は「光の曲がりが何画素か」で決めます。曲がりが1画素未満の所は透明にして後ろの本物の景色をそのまま見せ、
     // それより内側を曲げた星空で置き換えます。曲がりは中心から外へ連続的に小さくなるので、置き換えの境目は見えません。
     // （画面内の天体を不透明テクスチャから引いて曲げる方式は、手前の天体のずれた二重像を出したため使いません。）
@@ -311,8 +348,8 @@ float4 CosmicShellShade(CosmicRay ray)
     float rawDepth = SampleSceneDepth(ray.screenUV);
     // 観察者の目（ワイプ）では、物体空間の視線の復元が近似（曲がりを大きく誤り、背景とは別の星空を広く塗っていた）なので置き換えません。
     bool sky = rawDepth == UNITY_RAW_FAR_CLIP_VALUE && !CosmicIsObserverPass();
-    float coverage = captured ? 1.0 : (sky ? smoothstep(0.4, 1.5, bend / max(ray.pixelAngle, 1e-6)) * edge : 0.0);
-    float3 background = captured || !sky ? 0 : CosmicBackground(normalize(v), ray.pixelAngle);
+    float coverage = captured || surfaceHit ? 1.0 : (sky ? smoothstep(0.4, 1.5, bend / max(ray.pixelAngle, 1e-6)) * edge : 0.0);
+    float3 background = captured || surfaceHit || !sky ? 0 : CosmicBackground(normalize(v), ray.pixelAngle);
     // 発光の倍率は体積の円盤（mode 0）だけに掛けます（光子リング型の mode 1 に掛けると、いて座A*・M87 のガスが白く飛んだ）。
     float gain = mode == 0 ? COSMIC_DISK_EMISSION_GAIN : 1.0;
     float3 color = emission * brightness * gain + background * transmittance * coverage;

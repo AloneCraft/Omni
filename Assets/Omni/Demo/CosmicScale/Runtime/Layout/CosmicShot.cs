@@ -113,8 +113,16 @@ namespace Omni.CosmicScale{
         /// <summary>枠取りの半径。ブラックホールは円盤の見た目の 0.7 倍、恒星は外層大気の一部まで含めます。
         /// ブラックホールは 0.5〜0.6 倍だと、主役を主画面の上下いっぱい（FillFraction 0.9）にしたとき、ずっと小さい前の段から近づく途中で
         /// カメラが見た目の半径（10 Rs）の 1.05 倍の内側をかすめたため 0.7 倍にしています。</summary>
+        /// <summary>中性子星の見かけの半径 ÷ 半径 = 1 / √(1 − Rs/R)（遠くから見たとき、縁をかすめる光の衝突径数）。</summary>
+        public static double NeutronStarApparentRadius(CosmicEntry entry){
+            double rs=CosmicCatalog.SchwarzschildRadiusMeters(CosmicCatalog.PsrJ0740MassSolar);
+            return 1.0/Math.Sqrt(Math.Max(1.0-rs/entry.RadiusMeters,1e-3));
+        }
+
         public static double FrameRadius(CosmicEntry entry){
             if(entry.Kind==CosmicKind.BlackHole){return entry.RadiusMeters*entry.Extent*0.7;}
+            // 中性子星は光が曲がって見かけの半径が R / √(1 − Rs/R)（PSR J0740+6620 で約 1.4 R）になるので、その少し外まで入れます。
+            if(entry.Kind==CosmicKind.NeutronStar){return entry.RadiusMeters*NeutronStarApparentRadius(entry)*1.08;}
             return entry.RadiusMeters*Math.Min(entry.Extent,1.15);
         }
 
@@ -248,7 +256,7 @@ namespace Omni.CosmicScale{
                 case CosmicKind.Rocky:case CosmicKind.Everyday:case CosmicKind.Micro:return 0.2;
                 case CosmicKind.GasGiant:return 0.1;
                 case CosmicKind.Star:return -0.5;
-                case CosmicKind.BlackHole:return -0.3;
+                case CosmicKind.BlackHole:case CosmicKind.NeutronStar:return -0.3;
                 case CosmicKind.Nebula:return 0.2;
                 case CosmicKind.Cluster:return 0.3;
                 case CosmicKind.Galaxy:case CosmicKind.RadioGalaxy:return 0.9;

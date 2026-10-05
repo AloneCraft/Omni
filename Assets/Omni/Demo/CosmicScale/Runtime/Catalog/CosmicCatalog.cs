@@ -6,7 +6,7 @@ using L=Omni.Logical;
 namespace Omni.CosmicScale{
     /// <summary>天体の種類。描画方式（シェーダー）とラベルの分類を決めます。Everyday は身の回りの物（砂粒、ゴルフボール、サッカーボール）、
     /// Micro は原子・分子・細胞（鉄原子 → ヘモグロビン → 赤血球）。</summary>
-    public enum CosmicKind{Rocky,GasGiant,Star,BlackHole,Nebula,Cluster,Galaxy,RadioGalaxy,Structure,Universe,Everyday,Micro}
+    public enum CosmicKind{Rocky,GasGiant,Star,BlackHole,Nebula,Cluster,Galaxy,RadioGalaxy,Structure,Universe,Everyday,Micro,NeutronStar}
 
     /// <summary>
     /// 配置の段階。Row は「比較のための横並び」（下端を揃えて左から小さい順）、Map は天の川を中心にした実際の位置（入れ子）。
@@ -55,6 +55,13 @@ namespace Omni.CosmicScale{
         /// 50 nm が 50.06 nm と出ないように）。ほかの単位は <see cref="DiameterMeters"/>。</summary>
         public double NominalDiameterMeters=>this.Unit==CosmicUnit.Meter?double.Parse(this.Value,NumberStyles.Float,CultureInfo.InvariantCulture):this.DiameterMeters;
         public double RadiusMeters=>this.DiameterMeters*0.5;
+        /// <summary>
+        /// 見た目の直径（メートル）。梯子はこの値の昇順に並べます（2026-10-05 のユーザーの判断）。ブラックホールは事象の地平面ではなく
+        /// 見えている黒い影（光が捕まる範囲、地平面の <see cref="CosmicCatalog.ShadowPerHorizon"/> 倍）、ほかは直径そのものです。
+        /// </summary>
+        public double DisplayDiameterMeters=>this.Kind==CosmicKind.BlackHole?this.DiameterMeters*CosmicCatalog.ShadowPerHorizon:this.DiameterMeters;
+        /// <summary>光を曲げるレンズの境界の球（見た目の半径 × CosmicLayout.BlackHoleLensScale）で描く段か（ブラックホールと中性子星）。</summary>
+        public bool Lensing=>this.Kind==CosmicKind.BlackHole||this.Kind==CosmicKind.NeutronStar;
         /// <summary>見た目の半径（メートル）。</summary>
         public double VisualRadiusMeters=>this.RadiusMeters*this.Extent;
         /// <summary>カメラから物体の見た目の面までの距離（メートル）。offset はカメラの位置 − 物体の中心。内側は負です。</summary>
@@ -70,10 +77,10 @@ namespace Omni.CosmicScale{
     }
 
     /// <summary>
-    /// 集積回路のダイから観測可能な宇宙までの梯子。月から後の各段の直径比は 2〜10 倍（2026-10-02 のユーザー判断）。
-    /// サッカーボールから月へは約 1,600 万倍、砂粒からゴルフボールへは約 85 倍の意図した跳びです（2026-10-04 のユーザー判断。
-    /// 現実の大きさから、いきなり超巨大な月へ移るスケールの衝撃を見せる。小さい側の段は Radial カメラの論理 near を段ごとに小さくして見せる、
-    /// 2026-10-05 のユーザー判断）。
+    /// 陽子から観測可能な宇宙までの梯子。見た目の直径（<see cref="CosmicEntry.DisplayDiameterMeters"/>。ブラックホールは黒い影）の小さい順に並べます
+    /// （2026-10-05 のユーザー判断。以前の「隣の段と直径 2〜10 倍」の決まりはやめた。いて座A* の影はアルデバランとほぼ同じ大きさ）。
+    /// サッカーボールから中性子星へは約 11 万倍、中性子星から月へは約 140 倍の跳びです（2026-10-05 のユーザー判断で中性子星を加えた。
+    /// それまではサッカーボールから月へ約 1,600 万倍）。小さい側の段は Radial カメラの論理 near を段ごとに小さくして見せます（2026-10-05 のユーザー判断）。
     /// 値は NASA・ESA の資料と査読論文から取り、推定の幅が大きいものは <see cref="CosmicEntry.Uncertain"/> にします。
     /// 天の川（MilkyWay）が Logical の原点です。
     /// </summary>
@@ -85,6 +92,12 @@ namespace Omni.CosmicScale{
         /// <summary>太陽の GM（m³/s²）と光速（m/s）。事象の地平面の直径 4GM/c² に使います。</summary>
         public const double SolarGm=1.32712440018e20,SpeedOfLight=299792458.0;
         public static double HorizonDiameterPerSolarMass=>4*SolarGm/(SpeedOfLight*SpeedOfLight);
+        /// <summary>ブラックホールの影の直径 ÷ 事象の地平面の直径（影の半径 √27 GM/c² = (√27/2) Rs、一般相対論のシュバルツシルト時空）。</summary>
+        public static readonly double ShadowPerHorizon=Math.Sqrt(27.0)/2.0;
+        /// <summary>中性子星 PSR J0740+6620 の質量（太陽質量、Fonseca ほか 2021）。シュバルツシルト半径 2GM/c² と、レンズの描画に使います。</summary>
+        public const double PsrJ0740MassSolar=2.08;
+        /// <summary>質量 massSolar（太陽質量）のシュバルツシルト半径（メートル）。</summary>
+        public static double SchwarzschildRadiusMeters(double massSolar)=>2*SolarGm*massSolar/(SpeedOfLight*SpeedOfLight);
         public const string AnchorId="MilkyWay";
 
         public static readonly IReadOnlyList<CosmicEntry> All=Build();
@@ -149,6 +162,13 @@ namespace Omni.CosmicScale{
                     "R&A / USGA Rules of Golf, Appendix III (diameter not less than 42.67 mm)"),
                 new CosmicEntry("SoccerBall","Soccer ball","サッカーボール",CosmicKind.Everyday,R,"0.22",m,1,
                     "A regulation size-5 match ball, 32 stitched panels.","公式の5号球。32 枚のパネルを縫い合わせたもの。","IFAB Laws of the Game, Law 2 (circumference 68-70 cm)"),
+                // 中性子星（2026-10-05 のユーザーの指示: ブラックホールと違って球は見えるが、空間は歪むことを見せる）。半径 12.39 km は X 線のホットスポットの
+                // 形（NICER）から求めた推定で幅がある（Miller ほか 2021 は約 13.7 km）。半径はシュバルツシルト半径の約 2.0 倍で光子球（1.5 倍）より外なので、
+                // 影にならず表面が見え、光が曲がって約 1.4 倍に大きく見え、裏側の一部も見える。見た目の広がり 3（レンズの境界の球はその 1.5 倍）。
+                new CosmicEntry("PSRJ0740","PSR J0740+6620","中性子星 PSR J0740+6620",CosmicKind.NeutronStar,R,"24780",m,3,
+                    "A neutron star of about 2 solar masses packed into 25 km. Light bends so strongly that it looks bigger and part of its far side shows.",
+                    "太陽の約 2 倍の質量を直径約 25 km に詰めた中性子星。光が強く曲がり、実際より大きく見え、裏側の一部まで見える。",
+                    "Fonseca et al. 2021, ApJL 915, L12 (2.08 solar masses); Riley et al. 2021, ApJL 918, L27 (radius 12.39 km)",true),
                 new CosmicEntry("Moon","Moon","月",CosmicKind.Rocky,R,"3474800",m,1,
                     "Earth's only natural satellite.","地球のただ一つの衛星。","NASA Moon Fact Sheet (mean radius 1737.4 km)"),
                 new CosmicEntry("Earth","Earth","地球",CosmicKind.Rocky,R,"12742000",m,1.02,
@@ -161,11 +181,11 @@ namespace Omni.CosmicScale{
                     "A G-type main-sequence star.","G 型の主系列星。","IAU 2015 nominal solar radius 695700 km"),
                 new CosmicEntry("Pollux","Pollux","ポルックス",CosmicKind.Star,R,"8.8",rs,1.2,
                     "An orange giant in Gemini.","ふたご座の橙色巨星。","Hatzes et al. 2012, A&A 543, A98 (8.8 solar radii)"),
+                new CosmicEntry("Aldebaran","Aldebaran","アルデバラン",CosmicKind.Star,R,"44.13",rs,1.25,
+                    "The red eye of Taurus, a K-type giant.","おうし座の赤い目。K 型の巨星。","Richichi & Roccatagliata 2005, A&A 433, 305 (44.13 solar radii)"),
                 new CosmicEntry("SgrA","Sagittarius A*","いて座A*",CosmicKind.BlackHole,R,"4.297e6",bh,10,
                     "The black hole at the center of the Milky Way. Its event horizon is smaller than many giant stars.","天の川銀河の中心のブラックホール。事象の地平面は多くの巨星より小さい。",
                     "GRAVITY Collaboration 2023, A&A 677, L10 (4.297 million solar masses)"),
-                new CosmicEntry("Aldebaran","Aldebaran","アルデバラン",CosmicKind.Star,R,"44.13",rs,1.25,
-                    "The red eye of Taurus, a K-type giant.","おうし座の赤い目。K 型の巨星。","Richichi & Roccatagliata 2005, A&A 433, 305 (44.13 solar radii)"),
                 new CosmicEntry("Deneb","Deneb","デネブ",CosmicKind.Star,R,"203",rs,1.3,
                     "A white supergiant, one of the most luminous stars visible to the naked eye.","白色超巨星。肉眼で見える最も明るい恒星の一つ。",
                     "Schiller & Przybilla 2008, A&A 479, 849 (203 solar radii; distance uncertain)",true),

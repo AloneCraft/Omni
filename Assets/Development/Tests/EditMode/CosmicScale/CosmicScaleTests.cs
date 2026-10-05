@@ -20,27 +20,23 @@ namespace Omni.CosmicScale.Tests{
         /// ボールから月は 100 万倍を超える（現実の大きさから超巨大な月へ移る衝撃）。
         /// </summary>
         [Test]
-        public void LadderStepsAreTwoToTenTimesAndMonotonic(){
+        public void LadderGrowsInVisibleSize(){
             IReadOnlyList<CosmicEntry> all=CosmicCatalog.All;
             Assert.That(all.Count,Is.GreaterThanOrEqualTo(30));
             Assert.That(all[0].Id,Is.EqualTo("Proton"),"先頭は陽子");
             Assert.That(all[1].Id,Is.EqualTo("FeNucleus"),"次が鉄の原子核");
             Assert.That(all[2].Id,Is.EqualTo("FeAtom"),"その次が鉄原子");
             Assert.That(all[all.Count-1].Id,Is.EqualTo("ObservableUniverse"));
-            int golf=CosmicCatalog.IndexOf("GolfBall"),soccer=CosmicCatalog.IndexOf("SoccerBall"),moon=CosmicCatalog.IndexOf("Moon");
+            int golf=CosmicCatalog.IndexOf("GolfBall"),soccer=CosmicCatalog.IndexOf("SoccerBall"),neutron=CosmicCatalog.IndexOf("PSRJ0740"),moon=CosmicCatalog.IndexOf("Moon");
             Assert.That(soccer,Is.EqualTo(golf+1));
-            Assert.That(moon,Is.EqualTo(soccer+1));
-            Assert.That(all[soccer].DiameterMeters/all[golf].DiameterMeters,Is.InRange(2.0,10.0),"ゴルフボール → サッカーボール");
-            Assert.That(all[moon].DiameterMeters/all[soccer].DiameterMeters,Is.GreaterThan(1e6),"サッカーボール → 月");
-            // 小さい側（ゴルフボールまで）は単調に大きくなる。跳びは意図したもの（ヘモグロビン → 赤血球は約 1,200 倍、砂粒 → ゴルフボールは 85 倍など）。
-            for(int i=1;i<=golf;i++){
-                double ratio=all[i].DiameterMeters/all[i-1].DiameterMeters;
-                Assert.That(ratio,Is.InRange(1.2,1e6),all[i-1].Id+" -> "+all[i].Id);
+            Assert.That(neutron,Is.EqualTo(soccer+1),"サッカーボール → 中性子星");
+            Assert.That(moon,Is.EqualTo(neutron+1),"中性子星 → 月");
+            // 見た目の直径（ブラックホールは黒い影）の小さい順（2026-10-05 のユーザーの判断。隣の段との比の範囲は決めない）。
+            for(int i=1;i<all.Count;i++){
+                Assert.That(all[i].DisplayDiameterMeters,Is.GreaterThan(all[i-1].DisplayDiameterMeters),all[i-1].Id+" -> "+all[i].Id);
             }
-            for(int i=moon+1;i<all.Count;i++){
-                double ratio=all[i].DiameterMeters/all[i-1].DiameterMeters;
-                Assert.That(ratio,Is.InRange(2.0,10.0),all[i-1].Id+" -> "+all[i].Id);
-            }
+            // いて座A* の影はアルデバランより少し大きいので、アルデバランの次に並びます（地平面ならずっと小さい）。
+            Assert.That(CosmicCatalog.IndexOf("SgrA"),Is.EqualTo(CosmicCatalog.IndexOf("Aldebaran")+1));
         }
 
         /// <summary>
@@ -366,6 +362,33 @@ namespace Omni.CosmicScale.Tests{
                 Assert.That(entry.Extent,Is.GreaterThanOrEqualTo(1.0),entry.Id);
                 Assert.DoesNotThrow(()=>CosmicScaleLooks.For(entry),entry.Id);
             }
+        }
+
+        /// <summary>
+        /// ブラックホールの見た目の直径は黒い影（地平面の √27/2 倍）で、大きさの表示は地平面と影の両方を出します。
+        /// 中性子星は半径が光子球（1.5 Rs）より外で表面が見え、見かけの半径は R/√(1 − Rs/R)（PSR J0740+6620 で約 1.4 R）です。
+        /// </summary>
+        [Test]
+        public void BlackHolesShowTheShadowAndNeutronStarsShowTheirSurface(){
+            foreach(CosmicEntry entry in CosmicCatalog.All.Where(e=>e.Kind==CosmicKind.BlackHole)){
+                Assert.That(entry.DisplayDiameterMeters/entry.DiameterMeters,Is.EqualTo(Math.Sqrt(27.0)/2.0).Within(1e-9),entry.Id);
+                string size=CosmicStrings.EntrySize(entry);
+                Assert.That(size,Does.Contain(CosmicStrings.Size(entry.NominalDiameterMeters)),entry.Id);
+                Assert.That(size,Does.Contain(CosmicStrings.Size(entry.NominalDiameterMeters*CosmicCatalog.ShadowPerHorizon)),entry.Id);
+            }
+            Assert.That(CosmicCatalog.Find("SgrA").DisplayDiameterMeters,Is.GreaterThan(CosmicCatalog.Find("Aldebaran").DiameterMeters));
+            CosmicEntry neutron=CosmicCatalog.Find("PSRJ0740");
+            Assert.That(neutron.Kind,Is.EqualTo(CosmicKind.NeutronStar));
+            double rs=CosmicCatalog.SchwarzschildRadiusMeters(CosmicCatalog.PsrJ0740MassSolar);
+            Assert.That(rs,Is.EqualTo(6144).Within(10),"2GM/c²（2.08 太陽質量）");
+            Assert.That(neutron.RadiusMeters/rs,Is.GreaterThan(1.5),"光子球より外（表面が見える）");
+            Assert.That(CosmicShot.NeutronStarApparentRadius(neutron),Is.EqualTo(1.0/Math.Sqrt(1.0-rs/neutron.RadiusMeters)).Within(1e-9));
+            Assert.That(CosmicShot.NeutronStarApparentRadius(neutron),Is.InRange(1.35,1.45));
+            CosmicLook look=CosmicScaleLooks.For(neutron);
+            Assert.That(look.Shader,Is.EqualTo(CosmicShaderKind.BlackHole));
+            Assert.That(look.P0.w,Is.EqualTo(3f),"mode 3");
+            Assert.That(look.P0.y,Is.EqualTo((float)(neutron.RadiusMeters/rs)).Within(1e-4f),"表面の半径（Rs）");
+            Assert.That(look.P0.x,Is.GreaterThan(look.P0.y*2f),"境界の球は表面より十分外");
         }
 
         [Test]

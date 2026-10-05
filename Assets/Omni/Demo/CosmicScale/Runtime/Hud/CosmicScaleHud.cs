@@ -230,12 +230,14 @@ namespace Omni.CosmicScale{
             int focus=Math.Clamp(state.Focus,0,CosmicCatalog.Count-1);
             CosmicEntry entry=CosmicCatalog.All[focus];
             this.m_Name.text=CosmicStrings.Name(entry);
-            string size=CosmicStrings.Size(entry.NominalDiameterMeters);
-            if(focus>0){size+="   "+CosmicStrings.Ratio(entry.DiameterMeters/CosmicCatalog.All[focus-1].DiameterMeters);}
+            string size=CosmicStrings.EntrySize(entry);
+            // 「前の何倍」は梯子の並びの基準（見た目の直径。ブラックホールは影）どうしの比です。
+            if(focus>0){size+="   "+CosmicStrings.Ratio(entry.DisplayDiameterMeters/CosmicCatalog.All[focus-1].DisplayDiameterMeters);}
             this.m_Size.text=size;
             this.m_Fact.text=CosmicStrings.Fact(entry);
             var notes=new List<string>();
             if(entry.Kind==CosmicKind.BlackHole){notes.Add(CosmicStrings.Get("caption.horizon"));}
+            if(entry.Kind==CosmicKind.NeutronStar){notes.Add(CosmicStrings.Get("caption.neutron"));}
             if(entry.Uncertain){notes.Add(CosmicStrings.Get("caption.uncertain"));}
             // 画像のガイドから形を作った天体は、出典を画面に出します（CC BY 4.0 の表示）。
             if(CosmicVolumeAtlas.TryGetCredit(entry.Id,out string credit,out string license)){notes.Add(CosmicStrings.Format("caption.guide",credit,license));}
@@ -285,7 +287,7 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>天体のラベル: 名前の横に直径（主役の説明と同じ単位）を淡い色で添えます。</summary>
-        private static string LabelText(CosmicEntry entry)=>CosmicStrings.Name(entry)+"  <color=#A9BDCB>"+CosmicStrings.Size(entry.NominalDiameterMeters)+"</color>";
+        private static string LabelText(CosmicEntry entry)=>CosmicStrings.Name(entry)+"  <color=#A9BDCB>"+CosmicStrings.EntrySize(entry)+"</color>";
 
         private static void Place(VisualElement marker,Label name,CosmicLabelPlacement p,bool show,string overrideText){
             if(!show){marker.style.display=DisplayStyle.None;name.style.display=DisplayStyle.None;return;}

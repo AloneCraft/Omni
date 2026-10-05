@@ -22,8 +22,11 @@ namespace Omni.CosmicScale{
             ["caption.uncertain"]=("Size estimate is uncertain.","大きさの推定には幅があります。"),
             // 見えるのは地平面ではなく、その外の影（光が捕まる範囲。半径はシュヴァルツシルト半径の約 2.6 倍）と光る円盤なので、
             // 梯子の大きさ（地平面）より大きく見えます（いて座A* はアルデバランより大きく見える。2026-10-05 のユーザーの判断で説明を足す）。
-            ["caption.horizon"]=("Size = event horizon diameter. The dark shadow you see is about 2.6 times wider, and the glowing disk reaches farther out.",
-                "大きさ＝事象の地平面の直径。見えている黒い影はその約 2.6 倍で、光る円盤はさらに外まで広がる。"),
+            ["caption.horizon"]=("Horizon = the boundary light cannot leave. Shadow = where light is captured, about 2.6 times the horizon. The glowing disk reaches farther out.",
+                "地平面＝光も出られない境界。影＝光が捕まる範囲（地平面の約 2.6 倍）。光る円盤はさらに外まで広がる。"),
+            ["caption.neutron"]=("Unlike a black hole the surface is visible, but light bends: the star looks about 1.4 times larger and part of the far side shows. Spin shown slowed (real period 2.9 ms).",
+                "ブラックホールと違って表面は見えるが、光が曲がる。実際より約 1.4 倍大きく見え、裏側の一部まで見える。自転は遅くして表示（実際の周期は 2.9 ミリ秒）。"),
+            ["size.blackhole"]=("horizon {0} / shadow {1}","地平面 {0}・影 {1}"),
             ["label.ratio"]=("x{0} previous","前の{0}倍"),
             ["label.here"]=("You are here","あなたはここ"),
             ["ruler.title"]=("Camera distance","カメラの距離"),
@@ -88,6 +91,13 @@ namespace Omni.CosmicScale{
         /// 直径の表示。小さい物は nm・μm・mm、身の回りの物は cm・m、惑星は km、恒星・ブラックホールは太陽の何倍、太陽系より大きく1光年未満は天文単位、それより大きいものは光年。
         /// 日本語の大きな数は万・億で区切ります（10万光年、930億光年）。
         /// </summary>
+        /// <summary>ブラックホールの大きさ: 事象の地平面の直径と、見えている黒い影の直径（地平面の CosmicCatalog.ShadowPerHorizon 倍）。</summary>
+        public static string BlackHoleSize(double horizonDiameterMeters)=>
+            Format("size.blackhole",Size(horizonDiameterMeters),Size(horizonDiameterMeters*CosmicCatalog.ShadowPerHorizon));
+
+        /// <summary>段の大きさの表示（ブラックホールは地平面と影、ほかは直径）。</summary>
+        public static string EntrySize(CosmicEntry entry)=>entry.Kind==CosmicKind.BlackHole?BlackHoleSize(entry.NominalDiameterMeters):Size(entry.NominalDiameterMeters);
+
         public static string Size(double meters){
             const double km=1000,sun=1391400000,au=149597870700;
             double ly=CosmicCatalog.LightYearMeters;

@@ -33,7 +33,7 @@ namespace Omni.CosmicScale{
         /// 並べる間隔に使う半径。ブラックホールはレンズの境界の球（見た目の半径 × <see cref="BlackHoleLensScale"/>）にします
         /// （中心を横一直線に並べると、大きいブラックホールのレンズの球が隣の小さいブラックホールに重なり、その空を曲げた星空で塗っていたため）。
         /// </summary>
-        public static double SpacingRadius(CosmicEntry entry)=>entry.VisualRadiusMeters*(entry.Kind==CosmicKind.BlackHole?BlackHoleLensScale:1.0);
+        public static double SpacingRadius(CosmicEntry entry)=>entry.VisualRadiusMeters*(entry.Lensing?BlackHoleLensScale:1.0);
 
         /// <summary>並びで隣り合う2つの中心の間隔 = 間隔の半径の和 + 小さい方の間隔の半径 × <see cref="GapFactor"/>。</summary>
         public static double Spacing(CosmicEntry a,CosmicEntry b){
