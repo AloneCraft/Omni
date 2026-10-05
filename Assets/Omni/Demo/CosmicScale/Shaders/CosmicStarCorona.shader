@@ -59,6 +59,8 @@ Shader "Omni/CosmicScale/CosmicStarCorona"
             #pragma vertex CosmicShellVertex
             #pragma fragment CosmicShellFragment
             #pragma target 4.5
+            // 俯瞰では、主カメラを内側に含むコロナを描きません（CosmicShellPass.hlsl）。
+            #define COSMIC_SHELL_HIDE_ENCLOSING_IN_OBSERVER
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"

@@ -7,6 +7,10 @@
 // 俯瞰のワイプなど観察者の目でも、殻は頂点ごとに写像します（2026-10-05 のユーザー判断: 主カメラの描画を優先し、俯瞰はデバッグ用。
 // 殻を剛体として置く方式は取りやめました）。そのため観察者の目では、物体空間の視線を主カメラの目からしか復元できず、
 // 俯瞰のブラックホールは主カメラの視線方向へ押しつぶされ、空の置き換え（重力レンズ）は行いません。
+// COSMIC_SHELL_HIDE_ENCLOSING_IN_OBSERVER を定義した殻（コロナ）は、観察者の目では、主カメラを内側に含むとき描きません。
+// 主カメラを包む殻は、圧縮（主カメラからの向きを保ち距離だけを縮める）の後も主カメラを囲む球のまま残り、そこへ主カメラの視線で
+// 計算した光が貼られて、俯瞰の模型を中心にしたドームになっていました（太陽の段で主カメラが隣のポルックスのコロナの中にいる。2026-10-06）。
+// 主画面では、殻の中の主カメラから殻全体が裏面になり、Cull Back で描かれません。
 #ifndef COSMIC_SHELL_PASS_INCLUDED
 #define COSMIC_SHELL_PASS_INCLUDED
 
@@ -48,6 +52,10 @@ CosmicShellVaryings CosmicShellVertex(CosmicShellAttributes input)
     output.positionCS = OmniRadialUsesLogicalTransform() ? CosmicInvariantLogicalClip(positionOS) : CosmicInvariantObjectClip(positionOS);
     output.positionOS = CosmicInvariantDepthPosition(positionOS);
     output.eyeOS = CosmicEyeObjectSpace();
+#if defined(COSMIC_SHELL_HIDE_ENCLOSING_IN_OBSERVER)
+    // 観察者の目で、主カメラが殻（単位直径の球）の中にあるときは、頂点を 1 点に潰します（面積 0 の三角形は画素を描かない）。
+    if (CosmicIsObserverPass() && dot(output.eyeOS, output.eyeOS) < 0.25) output.positionCS = float4(0, 0, 0, 1);
+#endif
     return output;
 }
 
