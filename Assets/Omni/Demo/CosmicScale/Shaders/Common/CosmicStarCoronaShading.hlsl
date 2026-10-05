@@ -5,6 +5,9 @@
 // 恒星の円板に隠れる部分（円板の奥）は描きません。
 // _CosmicP0: rgb = 色、w = 強さ。_CosmicP1: x = 恒星の半径 ÷ 殻の半径、y = 減衰の長さ（恒星の半径の倍数）、z = 筋の強さ、w = 時間の倍率。
 // _CosmicP2: x = プロミネンスの数（0..6）、y = ループの半径（恒星の半径の倍数）、z = 明るさ、w = 寿命（秒）。
+// _CosmicP3: x = 作風（表面の作風と同じ番号。0 は従来）、y = 縁のすぐ外の光の強さ、z = その減衰の長さ（恒星の半径の倍数）、w = 炎の強さ（作風 2）。
+// 作風 1〜3 は縁のすぐ外を強く光らせます（輪郭が強く輝く）。作風 2 は縁から立ち上がり外へ流れる炎の舌、作風 3 はループを金色にします
+// （極端紫外線で見たループのイメージ。2026-10-06 のユーザーの判断）。
 #ifndef COSMIC_STAR_CORONA_SHADING_INCLUDED
 #define COSMIC_STAR_CORONA_SHADING_INCLUDED
 
@@ -33,6 +36,14 @@ void CosmicProminence(int k, float t, float starRadius, out float3 base, out flo
     radius = starRadius * _CosmicP2.y * (0.6 + 0.6 * frac(h.x * 13.7)) * (0.55 + 0.45 * smoothstep(0.0, 0.2, age)) * (1.0 + 1.6 * lift);
     fade = smoothstep(0.0, 0.12, age) * (1.0 - smoothstep(erupts ? 0.88 : 0.75, 1.0, age));
     flow = t * (0.15 + 0.1 * h.x);
+    if (_CosmicP3.x > 2.5)
+    {
+        // 作風 3（極端紫外線のイメージ）: ループがゆっくり大きく伸び縮みし、足元の向きも揺れます
+        // （寿命の中の成長と噴出だけでは、ほとんど動いていないように見えた。2026-10-06 のユーザーの指摘）。
+        radius *= 1.0 + 0.45 * sin(t * 0.9 + k * 2.1);
+        float sway = 0.5 * sin(t * 0.35 + k * 1.3);
+        along = along * cos(sway) + cross(up, along) * sin(sway);
+    }
 }
 
 float3 CosmicProminences(CosmicRay ray, float starRadius, float t)
@@ -77,8 +88,9 @@ float3 CosmicProminences(CosmicRay ray, float starRadius, float t)
         float spacing = 3.14159265 * radius / COSMIC_PROMINENCE_STEPS;
         sum += glow * (spacing / (thickness * 1.7725)) * fade * (1.0 - 0.5 * lift);
     }
-    // 色は Hα の赤。
-    return float3(1.0, 0.3, 0.12) * sum * _CosmicP2.z * 2.0;
+    // 色は Hα の赤（作風 3 は極端紫外線のイメージの金色）。
+    float3 loopColor = _CosmicP3.x > 2.5 ? float3(1.0, 0.72, 0.3) : float3(1.0, 0.3, 0.12);
+    return loopColor * sum * _CosmicP2.z * 2.0;
 }
 
 float4 CosmicShellShade(CosmicRay ray)
@@ -101,6 +113,21 @@ float4 CosmicShellShade(CosmicRay ray)
         float streamer = CosmicFbm(su * 9.0 + _CosmicBody.z, 4, ray.pixelAngle * 30.0, 2.1, 0.5);
         float streak = saturate(0.75 + _CosmicP1.z * streamer * 0.8);
         corona = _CosmicP0.rgb * falloff * streak * edge * _CosmicP0.w;
+        if (_CosmicP3.x > 0.5)
+        {
+            // 縁のすぐ外の強い光（短い減衰）。
+            float rim = exp(-height / max(_CosmicP3.z, 1e-3));
+            corona += _CosmicP0.rgb * rim * _CosmicP3.y * edge * (0.8 + 0.4 * streak);
+        }
+        if (abs(_CosmicP3.x - 2.0) < 0.5)
+        {
+            // 炎の舌: 中心からの向きのノイズを、高さと時間で外へずらし（縁から立ち上がって外へ流れる）、細い舌にします。
+            float3 flow = su * (7.0 + height * 9.0 - t * 0.8);
+            float tongue = CosmicFbm(flow + _CosmicBody.z, 4, ray.pixelAngle * 40.0, 2.1, 0.55);
+            float flame = pow(saturate(tongue * 1.8 + 0.25), 2.0) * exp(-height / max(_CosmicP1.y * 0.7, 1e-3));
+            float3 flameColor = lerp(float3(1.0, 0.3, 0.05), float3(1.0, 0.75, 0.35), saturate(1.0 - height * 3.0));
+            corona += flameColor * flame * _CosmicP3.w * edge;
+        }
     }
     float3 color = (corona + prominences) * CosmicEmission();
     return float4(color, 0);

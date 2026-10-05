@@ -591,6 +591,35 @@ namespace Omni.CosmicScale.Tests{
         }
 
         /// <summary>
+        /// 恒星の作風（2026-10-06 のユーザーの判断。星ごとに 1 つ）: 太陽・アルデバラン・デネブは縁が強く光る球、ベテルギウスと Stephenson 2-18 は
+        /// 金属箔のようなしわ・炎の表面、ポルックスは極端紫外線で見た姿のイメージ（HUD に演出の注記）。表面の P3.y とコロナの P3.x が作風の番号で、
+        /// 縁の輝き・模様の動きの速さ・縁のすぐ外の光は正。デネブは青白（青が赤より強い）。
+        /// </summary>
+        [Test]
+        public void StarsHaveTheirStylesRimGlowAndMotion(){
+            var expected=new Dictionary<string,CosmicStarStyle>{
+                ["Sun"]=CosmicStarStyle.BrightRim,["Aldebaran"]=CosmicStarStyle.BrightRim,["Deneb"]=CosmicStarStyle.BrightRim,
+                ["Betelgeuse"]=CosmicStarStyle.Crumpled,["Stephenson2-18"]=CosmicStarStyle.Crumpled,["Pollux"]=CosmicStarStyle.ExtremeUltraviolet,
+            };
+            foreach(CosmicEntry entry in CosmicCatalog.All){
+                if(entry.Kind!=CosmicKind.Star){Assert.That(entry.StarStyle,Is.EqualTo(CosmicStarStyle.Photosphere),entry.Id);continue;}
+                Assert.That(expected.ContainsKey(entry.Id),Is.True,entry.Id+" の作風が決まっていない");
+                Assert.That(entry.StarStyle,Is.EqualTo(expected[entry.Id]),entry.Id);
+                CosmicLook look=CosmicScaleLooks.For(entry);
+                Assert.That(look.P3.y,Is.EqualTo((float)(int)entry.StarStyle),entry.Id+" の表面の作風");
+                Assert.That(look.CoronaP3.x,Is.EqualTo((float)(int)entry.StarStyle),entry.Id+" のコロナの作風");
+                Assert.That(look.P3.z,Is.GreaterThan(0f),entry.Id+" の縁の輝き");
+                Assert.That(look.P3.w,Is.GreaterThanOrEqualTo(1f),entry.Id+" の模様の動きの速さ");
+                Assert.That(look.CoronaP3.y,Is.GreaterThan(0f),entry.Id+" の縁のすぐ外の光");
+                Assert.That(look.P2.y*look.P3.w,Is.GreaterThanOrEqualTo(0.75f),entry.Id+" の模様が段の間に動いて見える速さ");
+                Assert.That(look.CoronaP3.w>0f,Is.EqualTo(entry.StarStyle==CosmicStarStyle.Crumpled),entry.Id+" の炎は作風 2 だけ");
+            }
+            CosmicLook deneb=CosmicScaleLooks.For(CosmicCatalog.Find("Deneb"));
+            Assert.That(deneb.P0.z,Is.GreaterThan(deneb.P0.x),"デネブは青白");
+            Assert.That(CosmicStrings.Get("caption.euv"),Is.Not.Empty);
+        }
+
+        /// <summary>
         /// 磁力線のメッシュ（星の半径 = 1、磁軸 = +Y）: 双極子の線 r = L sin²θ。閉じたループと降着の流れは表面（r = 1）から出て表面へ戻り、
         /// 磁極から外へ出る線は届く範囲で止まります。区間は CosmicMicroMarks の種類 4 です。
         /// </summary>

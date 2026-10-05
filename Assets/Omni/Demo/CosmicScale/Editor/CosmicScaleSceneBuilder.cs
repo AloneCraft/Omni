@@ -252,7 +252,7 @@ namespace Omni.CosmicScale.Editor{
 
         private static Material CoronaMaterial(int index,CosmicEntry entry,CosmicLook look){
             Material material=ShaderMaterial(Folder+"/Materials/"+entry.Id+"Corona.mat",entry.Id+"Corona",CoronaShaderPath);
-            Apply(material,index,0,look.Seed,look.CoronaP0,look.CoronaP1,look.CoronaP2,Vector4.zero);
+            Apply(material,index,0,look.Seed,look.CoronaP0,look.CoronaP1,look.CoronaP2,look.CoronaP3);
             material.renderQueue=look.CoronaRenderQueue;
             EditorUtility.SetDirty(material);
             return material;

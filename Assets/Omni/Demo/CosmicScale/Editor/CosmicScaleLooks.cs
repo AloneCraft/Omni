@@ -21,6 +21,8 @@ namespace Omni.CosmicScale.Editor{
         public Vector4 CoronaP0,CoronaP1;
         /// <summary>コロナの殻のプロミネンス（x = 数、y = ループの半径 ÷ 恒星の半径、z = 明るさ、w = 寿命（秒））。0 なら無し。</summary>
         public Vector4 CoronaP2;
+        /// <summary>コロナの材質の _CosmicP3（作風、縁のすぐ外の光の強さ、その減衰の長さ、炎の強さ）。0 は従来。</summary>
+        public Vector4 CoronaP3;
         /// <summary>コロナの殻の描画順。</summary>
         public int CoronaRenderQueue;
         /// <summary>本体の半透明の描画順（入れ子は外側ほど小さい値）。0 ならシェーダーの既定（不透明の天体は必ず 0）。</summary>
@@ -87,13 +89,21 @@ namespace Omni.CosmicScale.Editor{
                 // 太陽の実際の色はほぼ白ですが、写真で見慣れた印象に合わせ、表示上の色温度を 4300 K にしています（演出）。
                 // 太陽: 黒体の色の代わりに鮮やかな橙を基調にし、明るい所ほど黄白色へ（色の幅 1）。円板の活動領域、ループの束のフレア、
                 // 縁のプロミネンス（5 本、寿命 50 秒、噴出して消える）を動かします。表示の演出で、特定の観測画像の再現ではありません。
-                case "Sun":return Star(4300,1.6f,700,0.9f,0.3f,0.45f,80,1.0f,0.3f,300,1.8f,0.14f,0.9f,new Vector3(1.0f,0.5f,0.18f),1.2f,11,
-                    new Vector3(1.0f,0.5f,0.12f),1.0f,new Vector4(5,0.22f,1.0f,50));
-                case "Pollux":return Star(4586,2.2f,180,0.5f,0.7f,0.3f,30,0.6f,0.2f,500,1.6f,0.12f,0.6f,new Vector3(1.0f,0.75f,0.5f),0.3f,23);
-                case "Aldebaran":return Star(3910,2.2f,80,0.55f,0.75f,0.25f,18,0.45f,0.15f,700,1.7f,0.15f,0.6f,new Vector3(1.0f,0.6f,0.35f),0.3f,31);
-                case "Deneb":return Star(8525,2.0f,120,0.35f,0.45f,0.2f,25,0.5f,0.1f,600,1.9f,0.2f,0.5f,new Vector3(0.75f,0.85f,1.0f),0.35f,41);
-                case "Betelgeuse":return Star(3600,2.3f,9,0.75f,0.85f,0.5f,4,0.25f,0.1f,1200,2.3f,0.28f,1.0f,new Vector3(1.0f,0.42f,0.22f),0.45f,53);
-                case "Stephenson2-18":return Star(3200,2.3f,7,0.8f,0.9f,0.4f,3,0.2f,0.1f,1500,2.4f,0.32f,1.0f,new Vector3(1.0f,0.36f,0.18f),0.5f,61);
+                // 作風（2026-10-06 のユーザーの判断、CosmicEntry.StarStyle）: 太陽・アルデバラン・デネブ（青白）は縁が強く光る球、ベテルギウスと
+                // Stephenson 2-18 は金属箔のようなしわ・炎の表面、ポルックスは極端紫外線で見た姿のイメージ。Styled の引数は、縁の輝き、模様の動きの速さ
+                // （時間の倍率に掛ける。大きな星ほど時間の倍率が小さく、段の 6 秒で模様が止まって見えたため）、コロナの縁のすぐ外の光の強さと減衰、炎の強さ。
+                case "Sun":return Styled(entry,Star(4300,1.6f,700,0.9f,0.3f,0.45f,80,1.0f,0.3f,300,1.8f,0.14f,0.9f,new Vector3(1.0f,0.5f,0.18f),1.2f,11,
+                    new Vector3(1.0f,0.5f,0.12f),1.0f,new Vector4(5,0.22f,1.0f,50)),0.5f,1.5f,0.45f,0.04f,0);
+                case "Pollux":return Styled(entry,Star(4586,1.6f,180,0.5f,0.7f,0.3f,30,0.6f,0.2f,500,1.6f,0.12f,0.6f,new Vector3(1.0f,0.7f,0.35f),0.4f,23,
+                    null,0,new Vector4(6,0.22f,0.9f,16)),0.6f,2.0f,0.5f,0.05f,0);
+                case "Aldebaran":return Styled(entry,Star(3910,2.2f,80,0.85f,0.5f,0.25f,18,0.45f,0.15f,700,1.7f,0.15f,0.6f,new Vector3(1.0f,0.55f,0.28f),0.6f,31,
+                    new Vector3(1.0f,0.52f,0.22f),0.7f),0.9f,2.5f,0.7f,0.05f,0);
+                case "Deneb":return Styled(entry,Star(8525,2.0f,120,0.7f,0.3f,0.2f,25,0.5f,0.1f,600,1.9f,0.2f,0.5f,new Vector3(0.7f,0.82f,1.0f),0.6f,41,
+                    new Vector3(0.72f,0.84f,1.0f),0.3f),1.0f,2.0f,0.8f,0.05f,0);
+                case "Betelgeuse":return Styled(entry,Star(3600,2.3f,9,0.9f,0.85f,0.5f,4,0.25f,0.1f,1200,2.3f,0.28f,1.0f,new Vector3(1.0f,0.42f,0.22f),0.6f,53),
+                    1.0f,4.0f,1.0f,0.05f,3.0f);
+                case "Stephenson2-18":return Styled(entry,Star(3200,2.3f,7,0.9f,0.9f,0.4f,3,0.2f,0.1f,1500,2.4f,0.32f,1.0f,new Vector3(1.0f,0.36f,0.18f),0.65f,61),
+                    1.1f,4.5f,1.1f,0.05f,3.5f);
                 // 最後の引数は描画順（大きいブラックホールから先に描き、小さいもののレンズの星空が大きいものの像の上に来るようにします）。
                 // ほかの半透明物（体積 2960〜2990、コロナ 3000）より前に描きます。レンズは空の画素を曲げた星空で置き換えるので、
                 // 後に描くと、先に描いたコロナや星雲の光まで消していました（カメラが大きいブラックホールのレンズの球の内側にいる区間）。
@@ -138,6 +148,19 @@ namespace Omni.CosmicScale.Editor{
         }
 
         public static CosmicShaderKind ShaderOf(CosmicEntry entry)=>For(entry).Shader;
+
+        /// <summary>
+        /// 恒星の見た目に作風（<see cref="CosmicEntry.StarStyle"/>）を付けます。表面の P3 = (色の幅, 作風, 縁の輝き, 模様の動きの速さ)、
+        /// コロナの P3 = (作風, 縁のすぐ外の光の強さ, その減衰の長さ（恒星の半径の倍数）, 炎の強さ)。
+        /// </summary>
+        public static CosmicLook Styled(CosmicEntry entry,CosmicLook look,float rimGlow,float flowSpeed,float coronaRim,float coronaRimFalloff,float flames){
+            float style=(int)entry.StarStyle;
+            look.P3=new Vector4(look.P3.x,style,rimGlow,flowSpeed);
+            look.CoronaP3=new Vector4(style,coronaRim,coronaRimFalloff,flames);
+            // コロナ（筋・炎・プロミネンス）の時間にも模様の動きの速さを掛けます（表面だけ速くすると、プロミネンスがほとんど動かなかった）。
+            look.CoronaP1.w*=Mathf.Max(flowSpeed,1f);
+            return look;
+        }
 
         /// <summary>恒星（StarSurface ＋ StarCorona）。温度から色、セルの数・コントラスト・周縁減光・活動度・時間の倍率で個性を作ります。</summary>
         public static CosmicLook Star(float kelvin,float brightness,float granules,float contrast,float limb,float activity,float network,float timeScale,float differential,float rotationPeriod,

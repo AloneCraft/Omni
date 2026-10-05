@@ -42,6 +42,8 @@ namespace Omni.CosmicScale{
             ["hint.keys.web"]=("Space pause   <- -> / drag previous/next   Wheel scrub   Home restart   M music   O overview   H hide UI   F3 tech","Space pause   <- -> / drag previous/next   Wheel scrub   Home restart   M music   O overview   H hide UI   F3 tech"),
             ["hint.touch"]=("Swipe previous/next   Tap pause/play","スワイプ 前/次   タップ 一時停止/再生"),
             ["state.paused"]=("Paused","一時停止"),
+            ["caption.euv"]=("Shown as an impression of how the star would look in extreme ultraviolet light (loops, dark filaments and flares; artistic).",
+                "極端紫外線で見た姿のイメージ（ループ・暗いフィラメント・フレア。演出）。"),
             ["state.edit"]=("Edit Mode (not playing)","Edit Mode（再生していない）"),
             ["tech.title"]=("Omni technical overlay","Omni 技術情報"),
             ["caption.guide"]=("Shape reconstructed from an image by {0} ({1})","形は {0} の画像から再構成（{1}）"),

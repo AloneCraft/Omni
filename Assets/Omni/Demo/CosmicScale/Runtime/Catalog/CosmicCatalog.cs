@@ -6,6 +6,13 @@ using L=Omni.Logical;
 namespace Omni.CosmicScale{
     /// <summary>天体の種類。描画方式（シェーダー）とラベルの分類を決めます。Everyday は身の回りの物（砂粒、ゴルフボール、サッカーボール）、
     /// Micro は原子・分子・細胞（鉄原子 → ヘモグロビン → 赤血球）。</summary>
+    /// <summary>
+    /// 恒星の表面とコロナの作風（CosmicStarSurfaceShading.hlsl の _CosmicP3.y、CosmicStarCoronaShading.hlsl の _CosmicP3.x と同じ番号）。
+    /// Photosphere は従来の光球（CosmicHierarchy の通過する恒星もこれ）。BrightRim は縁が強く光る球、Crumpled は金属箔のようなしわ・炎の表面、
+    /// ExtremeUltraviolet は極端紫外線で見た姿のイメージ（演出、HUD に注記）。
+    /// </summary>
+    public enum CosmicStarStyle{Photosphere=0,BrightRim=1,Crumpled=2,ExtremeUltraviolet=3}
+
     public enum CosmicKind{Rocky,GasGiant,Star,BlackHole,Nebula,Cluster,Galaxy,RadioGalaxy,Structure,Universe,Everyday,Micro,NeutronStar}
 
     /// <summary>
@@ -52,6 +59,8 @@ namespace Omni.CosmicScale{
         public double MassSolar{get;set;}
         /// <summary>自転の実際の周期（秒）。中性子星の扁平化と説明に使います（描く速さは表示上の周期、CosmicScaleLooks）。ほかの天体は 0。</summary>
         public double SpinPeriodSeconds{get;set;}
+        /// <summary>恒星の表面とコロナの作風（2026-10-06 のユーザーの判断。星ごとに 1 つ、CosmicStarSurfaceShading.hlsl）。ほかの天体は Photosphere。</summary>
+        public CosmicStarStyle StarStyle{get;set;}
 
         public CosmicEntry(string id,string nameEn,string nameJa,CosmicKind kind,CosmicPhase phase,string value,CosmicUnit unit,double extent,
             string factEn,string factJa,string source,bool uncertain=false,double raHours=0,double decDegrees=0,double distanceLightYears=0){
@@ -223,23 +232,23 @@ namespace Omni.CosmicScale{
                 new CosmicEntry("Jupiter","Jupiter","木星",CosmicKind.GasGiant,R,"139822000",m,1,
                     "The largest planet. Its bands flow at different speeds.","最大の惑星。帯ごとに違う速さで大気が流れる。","NASA Jupiter Fact Sheet (volumetric mean radius 69911 km)"),
                 new CosmicEntry("Sun","Sun","太陽",CosmicKind.Star,R,"1391400000",m,1.25,
-                    "A G-type main-sequence star.","G 型の主系列星。","IAU 2015 nominal solar radius 695700 km"),
+                    "A G-type main-sequence star.","G 型の主系列星。","IAU 2015 nominal solar radius 695700 km"){StarStyle=CosmicStarStyle.BrightRim},
                 new CosmicEntry("Pollux","Pollux","ポルックス",CosmicKind.Star,R,"8.8",rs,1.2,
-                    "An orange giant in Gemini.","ふたご座の橙色巨星。","Hatzes et al. 2012, A&A 543, A98 (8.8 solar radii)"),
+                    "An orange giant in Gemini.","ふたご座の橙色巨星。","Hatzes et al. 2012, A&A 543, A98 (8.8 solar radii)"){StarStyle=CosmicStarStyle.ExtremeUltraviolet},
                 new CosmicEntry("Aldebaran","Aldebaran","アルデバラン",CosmicKind.Star,R,"44.13",rs,1.25,
-                    "The red eye of Taurus, a K-type giant.","おうし座の赤い目。K 型の巨星。","Richichi & Roccatagliata 2005, A&A 433, 305 (44.13 solar radii)"),
+                    "The red eye of Taurus, a K-type giant.","おうし座の赤い目。K 型の巨星。","Richichi & Roccatagliata 2005, A&A 433, 305 (44.13 solar radii)"){StarStyle=CosmicStarStyle.BrightRim},
                 new CosmicEntry("SgrA","Sagittarius A*","いて座A*",CosmicKind.BlackHole,R,"4.297e6",bh,10,
                     "The black hole at the center of the Milky Way. Its event horizon is smaller than many giant stars.","天の川銀河の中心のブラックホール。事象の地平面は多くの巨星より小さい。",
                     "GRAVITY Collaboration 2023, A&A 677, L10 (4.297 million solar masses)"),
                 new CosmicEntry("Deneb","Deneb","デネブ",CosmicKind.Star,R,"203",rs,1.3,
                     "A white supergiant, one of the most luminous stars visible to the naked eye.","白色超巨星。肉眼で見える最も明るい恒星の一つ。",
-                    "Schiller & Przybilla 2008, A&A 479, 849 (203 solar radii; distance uncertain)",true),
+                    "Schiller & Przybilla 2008, A&A 479, 849 (203 solar radii; distance uncertain)",true){StarStyle=CosmicStarStyle.BrightRim},
                 new CosmicEntry("Betelgeuse","Betelgeuse","ベテルギウス",CosmicKind.Star,R,"764",rs,1.35,
                     "A red supergiant in Orion with a few giant convection cells.","オリオン座の赤色超巨星。表面に巨大な対流セルが数個ある。",
-                    "Joyce et al. 2020, ApJ 902, 63 (764 +116/-62 solar radii)",true),
+                    "Joyce et al. 2020, ApJ 902, 63 (764 +116/-62 solar radii)",true){StarStyle=CosmicStarStyle.Crumpled},
                 new CosmicEntry("Stephenson2-18","Stephenson 2-18","Stephenson 2-18",CosmicKind.Star,R,"2150",rs,1.35,
                     "One of the largest known stars. Its size estimate is very uncertain.","知られている最大級の恒星。大きさの推定は幅が大きい。",
-                    "Davies et al. 2007, ApJ 671, 781 (luminosity and temperature; radius about 2150 solar radii)",true),
+                    "Davies et al. 2007, ApJ 671, 781 (luminosity and temperature; radius about 2150 solar radii)",true){StarStyle=CosmicStarStyle.Crumpled},
                 new CosmicEntry("M87","M87*","M87*",CosmicKind.BlackHole,R,"6.5e9",bh,10,
                     "The first black hole whose shadow was imaged (2019).","影が初めて撮影されたブラックホール（2019 年）。","Event Horizon Telescope Collaboration 2019, ApJL 875, L6 (6.5 billion solar masses)"),
                 new CosmicEntry("CygnusA","Cygnus A black hole","はくちょう座A のブラックホール",CosmicKind.BlackHole,R,"2.5e9",bh,QuasarDiskOuterRs,
