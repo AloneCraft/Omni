@@ -8,6 +8,8 @@
 // SkyView LUT（192x108）: カメラ位置ごとの空の放射輝度（太陽円盤なし、太陽の放射照度倍率を掛ける前）。
 //     横は太陽との方位差（0〜180度、空は太陽を含む面で左右対称）、縦は仰角で、地平線付近に解像度を寄せます（Hillaire 2020）。
 // 多重散乱 LUT（32x32）: 横は太陽の天頂角の余弦、縦は高度。Ψ_ms = L2 / (1 - f_ms)（Hillaire 2020）。
+// 天空照度 LUT（64x16）: 横は太陽の天頂角の余弦、縦は高度。水平な面が上の半球の空から受ける放射照度 ∫ L cosθ dω（太陽の放射照度倍率を掛ける前、
+//     多重散乱を含む）。地表と構造物の照明（AsteriaLighting.hlsl）が、空の光（昼の青、夕暮れと薄明の色）に使います。
 #ifndef ASTERIA_ATM_ATMOSPHERE_COMMON_INCLUDED
 #define ASTERIA_ATM_ATMOSPHERE_COMMON_INCLUDED
 
@@ -21,6 +23,8 @@ static const float AsteriaAtmMieG = 0.8;
 #define ASTERIA_ATM_SKYVIEW_WIDTH 192
 #define ASTERIA_ATM_SKYVIEW_HEIGHT 108
 #define ASTERIA_ATM_MULTISCATTERING_SIZE 32
+#define ASTERIA_ATM_IRRADIANCE_WIDTH 64
+#define ASTERIA_ATM_IRRADIANCE_HEIGHT 16
 
 // xyz: 太陽への方向（Logical ワールド軸 = 天体座標）、w: 太陽の放射照度倍率
 float4 _AsteriaAtmSun;
@@ -33,6 +37,9 @@ float4 _AsteriaAtmCamera;
 TEXTURE2D(_AsteriaAtmTransmittanceLut);
 TEXTURE2D(_AsteriaAtmSkyViewLut);
 TEXTURE2D(_AsteriaAtmMultiScatteringLut);
+TEXTURE2D(_AsteriaAtmIrradianceLut);
+// x: 1 なら透過率・多重散乱・天空照度の LUT ができていて、地表と構造物の照明がそれを使える（AsteriaAtmosphere が書く）
+float4 _AsteriaAtmLighting;
 SAMPLER(sampler_AsteriaAtmLinearClamp);
 
 // 光線と球（中心は原点）の交点までの距離。b² − c の形はカメラが遠い（100 万 km）と float の桁落ちで交点が約 10 km ずれ、
@@ -236,10 +243,32 @@ float3 AsteriaAtmSampleMultiScattering(float3 p, float3 sun)
     return SAMPLE_TEXTURE2D_LOD(_AsteriaAtmMultiScatteringLut, sampler_AsteriaAtmLinearClamp, AsteriaAtmMultiScatteringUv(r, dot(p / r, sun)), 0).rgb;
 }
 
-// originからdirectionへ[start,end](km)を積分した、散乱光(太陽倍率前)と透過率。steps回のレイマーチです。
-void AsteriaAtmIntegrateScattering(float3 origin, float3 direction, float start, float end, int steps, out float3 light, out float3 transmittance)
+// ── 天空照度LUTの写像 ──
+float2 AsteriaAtmIrradianceUv(float r, float muS)
 {
-    float3 sun = normalize(_AsteriaAtmSun.xyz);
+    float2 x = float2(muS * 0.5 + 0.5, saturate((r - _AsteriaAtmPlanet.x) / (_AsteriaAtmPlanet.y - _AsteriaAtmPlanet.x)));
+    float2 size = float2(ASTERIA_ATM_IRRADIANCE_WIDTH, ASTERIA_ATM_IRRADIANCE_HEIGHT);
+    return 0.5 / size + x * (1 - 1 / size);
+}
+
+void AsteriaAtmIrradianceRMu(float2 uv, out float r, out float muS)
+{
+    float2 size = float2(ASTERIA_ATM_IRRADIANCE_WIDTH, ASTERIA_ATM_IRRADIANCE_HEIGHT);
+    float2 x = saturate((uv - 0.5 / size) / (1 - 1 / size));
+    muS = x.x * 2 - 1;
+    r = clamp(_AsteriaAtmPlanet.x + x.y * (_AsteriaAtmPlanet.y - _AsteriaAtmPlanet.x), _AsteriaAtmPlanet.x + 0.01, _AsteriaAtmPlanet.y - 0.01);
+}
+
+// 点 p（惑星の中心からの位置、km）の水平な面が空から受ける放射照度（太陽倍率前）。大気の上端より上は上端の値です。
+float3 AsteriaAtmSampleSkyIrradiance(float3 p, float3 sun)
+{
+    float r = length(p);
+    return SAMPLE_TEXTURE2D_LOD(_AsteriaAtmIrradianceLut, sampler_AsteriaAtmLinearClamp, AsteriaAtmIrradianceUv(min(r, _AsteriaAtmPlanet.y), dot(p / r, sun)), 0).rgb;
+}
+
+// originからdirectionへ[start,end](km)を、太陽の向き sun で積分した散乱光(太陽倍率前)と透過率。steps回のレイマーチです。
+void AsteriaAtmIntegrateScatteringSun(float3 origin, float3 direction, float3 sun, float start, float end, int steps, out float3 light, out float3 transmittance)
+{
     float mu = dot(direction, sun);
     float phaseR = AsteriaAtmRayleighPhase(mu);
     float phaseM = AsteriaAtmHenyeyGreenstein(mu, AsteriaAtmMieG);
@@ -262,6 +291,12 @@ void AsteriaAtmIntegrateScattering(float3 origin, float3 direction, float start,
         light += transmittance * (single + multiple) * (1 - stepT) / max(extinction, 1e-6);
         transmittance *= stepT;
     }
+}
+
+// originからdirectionへ[start,end](km)を積分した、散乱光(太陽倍率前)と透過率。steps回のレイマーチです。
+void AsteriaAtmIntegrateScattering(float3 origin, float3 direction, float start, float end, int steps, out float3 light, out float3 transmittance)
+{
+    AsteriaAtmIntegrateScatteringSun(origin, direction, normalize(_AsteriaAtmSun.xyz), start, end, steps, light, transmittance);
 }
 
 #endif

@@ -42,18 +42,4 @@ float AsteriaPlanetAltitude(float3 relative)
     return _AsteriaCameraAltitude.x + rise;
 }
 
-// 地表の近くの面が主星の直射の外で受ける光（反射率を掛ける前の放射照度）。n は面の法線、up は天体の中心から外向き、l は主星の向き（天体座標）。
-// 空の光は上向きの面ほど、地面の照り返し（平均の反射率 0.25 の砂と舗装）は下向きの面ほど受けます（半球の近似）。
-// atmosphere は空の光と照り返しの倍率（惑星 1、大気の無い衛星 0）。
-// 定数の環境光 _AsteriaParams.z だけだと、日の当たらない壁が直射の面の 1/25 になり、大気の色が乗って紺の板に見えました。
-float3 AsteriaGroundAmbient(float3 n, float3 up, float3 l, float atmosphere)
-{
-    float geo = dot(up, l);
-    float nu = dot(n, up);
-    float3 sun = _AsteriaSunColor.rgb * _AsteriaSunDirection.w;
-    float3 sky = sun * float3(0.15, 0.17, 0.20) * saturate(geo + 0.1) * (0.5 + 0.5 * nu);
-    float3 bounce = sun * 0.25 * saturate(geo) * (0.5 - 0.5 * nu);
-    return (sky + bounce) * atmosphere + _AsteriaParams.z;
-}
-
 #endif

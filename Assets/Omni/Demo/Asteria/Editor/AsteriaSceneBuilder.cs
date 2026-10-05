@@ -34,6 +34,7 @@ namespace Omni.Asteria.Editor{
         public const string SurfaceDefinitionPath=Folder+"/Configuration/AsteriaSurface.asset";
         public const string BaseHeightPath=Folder+"/Configuration/AsteriaBaseHeight.bytes";
         public const string BaseAlbedoPath=Folder+"/Configuration/AsteriaBaseAlbedo.asset";
+        public const string PostProcessProfilePath=Folder+"/Configuration/AsteriaPostProcess.asset";
         /// <summary>共有の LOD が要求する基礎データの大きさ（Asteria の高さは AsteriaHeightSource が返すので、中身は使いません）。</summary>
         public const int BaseWidth=4,BaseRows=2;
         /// <summary>Edit モードの初期カメラ: 北緯 10°・経度 10° の上空 20,000 km から惑星の中心を見ます（物語のカメラは Director が動かします）。</summary>
@@ -135,9 +136,45 @@ namespace Omni.Asteria.Editor{
             var atmosphere=cameraPose.GetComponent<AsteriaAtmosphere>();if(atmosphere==null){atmosphere=cameraPose.gameObject.AddComponent<AsteriaAtmosphere>();}
             atmosphere.Configure(Load<Shader>(AtmosphereShaderPath),Load<Shader>(AtmosphereLutShaderPath),cameraPose.GetComponent<Camera>(),shading,planet.transform);
             EditorUtility.SetDirty(atmosphere);
+            // 後処理（URP の Volume と Bloom。夜の灯りのにじみ。Logical の子に置くのは、Scene の根を Logical World だけにするため）
+            L.Transform postPose=Child(worldObject.transform,"PostProcess",L.Vector3.Zero,L.Quaternion.Identity);
+            var volume=postPose.GetComponent<Volume>();if(volume==null){volume=postPose.gameObject.AddComponent<Volume>();}
+            volume.isGlobal=true;volume.priority=10;volume.weight=1;volume.sharedProfile=PostProcessProfile();
+            if(postPose.GetComponent<AsteriaPostProcess>()==null){postPose.gameObject.AddComponent<AsteriaPostProcess>();}
+            EditorUtility.SetDirty(volume);
             RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=Color.black;
             RenderSettings.skybox=SkyMaterial();RenderSettings.sun=null;
             return FormattableString.Invariant($"radius={world.PlanetRadius:R} m; maximumLevel={definition.MaximumLevel}; camera altitude={InitialAltitude:R} m above ({InitialLatitude},{InitialLongitude})");
+        }
+
+        /// <summary>
+        /// 後処理の設定資産（URP の Bloom だけ）。しきい値 1（昼の地表と空は 1 を超えないので、灯り・金・照り返し・主星だけがにじむ）。
+        /// 値はここで毎回書き直します（資産を手で直さない）。
+        /// </summary>
+        private static VolumeProfile PostProcessProfile(){
+            var profile=AssetDatabase.LoadAssetAtPath<VolumeProfile>(PostProcessProfilePath);
+            if(profile==null){
+                profile=ScriptableObject.CreateInstance<VolumeProfile>();
+                profile.name="AsteriaPostProcess";
+                AssetDatabase.CreateAsset(profile,PostProcessProfilePath);
+            }
+            if(!profile.TryGet(out Bloom bloom)){
+                bloom=profile.Add<Bloom>(true);
+                bloom.name=nameof(Bloom);
+                AssetDatabase.AddObjectToAsset(bloom,profile);
+            }
+            bloom.active=true;
+            bloom.threshold.Override(1.0f);
+            bloom.intensity.Override(0.6f);
+            bloom.scatter.Override(0.65f);
+            bloom.tint.Override(Color.white);
+            bloom.clamp.Override(65472f);
+            bloom.highQualityFiltering.Override(false);
+            bloom.downscale.Override(BloomDownscaleMode.Half);
+            bloom.maxIterations.Override(6);
+            EditorUtility.SetDirty(bloom);
+            EditorUtility.SetDirty(profile);
+            return profile;
         }
 
         /// <summary>緯度・経度の上空から惑星の中心を見る姿勢（天体座標 = LogicalWorld の座標。北を画面の上にします）。</summary>

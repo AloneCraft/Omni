@@ -1,6 +1,6 @@
 // アステリアの大気 LUT 生成。AsteriaAtmosphere（C#）がカメラ描画の前に DrawProcedural（3 頂点）で描きます。
 // Pass 0: 透過率 LUT（256x64、起動時に 1 回）。Pass 1: SkyView LUT（192x108、カメラごとに毎フレーム）。
-// Pass 2: 多重散乱 LUT（32x32、透過率 LUT の後に 1 回）。
+// Pass 2: 多重散乱 LUT（32x32、透過率 LUT の後に 1 回）。Pass 3: 天空照度 LUT（64x16、多重散乱 LUT の後に 1 回）。
 // EarthToMoon の AtmosphereLut.shader の複製です（デモどうしはコードを共有しない）。式は Common/AsteriaAtmosphere.hlsl。
 // compute を使わないのは、WebGPU でも同じ経路で生成するためです。
 Shader "Hidden/Omni/Asteria/AtmosphereLut"
@@ -164,6 +164,49 @@ Shader "Hidden/Omni/Asteria/AtmosphereLut"
                 secondOrder /= 64;
                 transfer /= 64;
                 return float4(secondOrder / max(1 - transfer, 1e-3), 1);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "SkyIrradiance"
+            HLSLPROGRAM
+            #pragma vertex LutVert
+            #pragma fragment SkyIrradianceFrag
+            #pragma target 4.5
+
+            // 水平な面が上の半球の空から受ける放射照度 ∫ L cosθ dω（太陽倍率前）。高度 r と太陽の天頂角の余弦 muS ごとに、
+            // 天頂角 8 × 方位 16 の方向へ 24 段ずつレイマーチします（単一散乱 + 多重散乱 LUT。SkyView LUT と同じ式）。
+            // 空は太陽を含む面で左右対称なので、方位は半周を積分して 2 倍します。
+            float4 SkyIrradianceFrag(LutVaryings input) : SV_Target
+            {
+                float r, muS;
+                AsteriaAtmIrradianceRMu(input.uv, r, muS);
+                float3 origin = float3(0, r, 0);
+                float3 sun = float3(sqrt(max(1 - muS * muS, 0)), muS, 0);
+                const int thetaSteps = 8;
+                const int phiSteps = 16;
+                float dTheta = 0.5 * PI / thetaSteps;
+                float dPhi = PI / phiSteps;
+                float3 irradiance = 0;
+                [loop]
+                for (int i = 0; i < thetaSteps; i++)
+                {
+                    float theta = (i + 0.5) * dTheta;
+                    float cosTheta = cos(theta), sinTheta = sin(theta);
+                    [loop]
+                    for (int j = 0; j < phiSteps; j++)
+                    {
+                        float phi = (j + 0.5) * dPhi;
+                        float3 direction = float3(sinTheta * cos(phi), cosTheta, sinTheta * sin(phi));
+                        float end = max(AsteriaAtmRaySphere(origin, direction, _AsteriaAtmPlanet.y).y, 0);
+                        float3 light, transmittance;
+                        AsteriaAtmIntegrateScatteringSun(origin, direction, sun, 0, end, 24, light, transmittance);
+                        irradiance += light * cosTheta * sinTheta * dTheta * dPhi;
+                    }
+                }
+                return float4(irradiance * 2, 1);
             }
             ENDHLSL
         }

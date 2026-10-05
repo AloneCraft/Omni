@@ -17,6 +17,7 @@ namespace Omni.Asteria.Tests{
         private AsteriaCityCorridors corridors;
         private AsteriaCityDistricts districts;
         private AsteriaCityBlocks blocks;
+        private double trunkWidth;
 
         [OneTimeSetUp]
         public void Generate(){
@@ -29,6 +30,7 @@ namespace Omni.Asteria.Tests{
             var center=(List<object>)window["center"];
             this.districts=new AsteriaCityDistricts(this.env,this.skeleton,this.corridors,new CityPoint((double)center[0],(double)center[1]),(double)window["size"]);
             this.blocks=new AsteriaCityBlocks(this.env,this.skeleton,this.districts);
+            this.trunkWidth=world.Node("landmarks","maglev").Number("trackWidth");
         }
 
         private Dictionary<string,object> Section(string key)=>(Dictionary<string,object>)this.fixture[key];
@@ -216,10 +218,11 @@ namespace Omni.Asteria.Tests{
         /// <summary>
         /// 遠景のラスタ（SCALE-1）が近景のメッシュと同じ計画を表すこと: どの建物の箱も屋根の画素に現れ、
         /// 平均の高さから求めた体積の合計が箱の体積の合計と 2% 以内で合い、灯りは建物の体積を超えず、屋根・緑・水の合計は 1 以下（近景と同じ重なりの順）。
+        /// 夜の灯りの層: 幹線の軌道の上には線の灯りがあり、色温度の寄せは 0〜1。
         /// </summary>
         [Test]
         public void FarRasterKeepsTheFootprintsAndVolume(){
-            var raster=new AsteriaCityRaster(this.env,this.corridors,this.blocks,this.districts.Grid);
+            var raster=new AsteriaCityRaster(this.env,this.skeleton,this.corridors,this.blocks,this.districts.Grid,this.trunkWidth);
             CityGrid g=raster.Grid;
             var diff=new Diff();
             var boxes=new List<CityBox>();
@@ -249,12 +252,67 @@ namespace Omni.Asteria.Tests{
                     if(a>=1){saturated++;}
                     volume+=a*AsteriaCityRaster.HeightScale*g.Cell*g.Cell;
                     diff.Check(raster.Value(i,j,4)<=a+1.5/255,$"画素 ({i}, {j}) の灯り {raster.Value(i,j,4)} が高さ {a} を超える");
+                    double warmth=raster.Value(i,j,6);
+                    diff.Check(warmth>=0&&warmth<=1,$"画素 ({i}, {j}) の色温度の寄せ {warmth}");
                     double cover=raster.Value(i,j,0)+raster.Value(i,j,1)+raster.Value(i,j,2);
                     diff.Check(cover<=1+2.0/255,$"画素 ({i}, {j}) の屋根・緑・水の合計 {cover} が 1 を超える");
                 }
             }
             diff.Check(Math.Abs(volume/expected-1)<0.02,$"体積 {volume:0} m³ が箱の合計 {expected:0} m³ と食い違う（上限で切れた画素 {saturated}）");
+            // 夜の灯り: 幹線の軌道の上の画素には線の灯り（G）があり、窓の灯りの色温度の寄せ（B）は 0〜1
+            int trunkTexels=0,trunkLit=0;
+            foreach(CityEdge edge in this.skeleton.Edges){
+                foreach(CityPoint q in AsteriaCityMath.Resample(edge.Pts,250.0)){
+                    if(!g.TryIndex(q.X,q.Y,out int i,out int j)){continue;}
+                    trunkTexels++;
+                    if(raster.Value(i,j,5)>0){trunkLit++;}
+                }
+            }
+            diff.Check(trunkTexels>0&&trunkLit==trunkTexels,$"幹線の上の画素 {trunkTexels} のうち線の灯りがあるのは {trunkLit}");
             diff.AssertNone("遠景のラスタ");
+        }
+
+        /// <summary>
+        /// 近景の区画のメッシュの UV2: 建物の壁は路地の狭さ（AsteriaCityModel.OcclusionOpen〜1）・建物の種・色温度の寄せ（0〜1）を持ち、
+        /// 壁の足元（高さ 0 付近）から上へ高さが増える。屋根は暗くせず（0）、公園・広場・回廊・運河は線の灯りの印（−2）。
+        /// 名所の塔のまわりの区画で、細い隙間や中庭に面した壁（0.8 以上）と、街路に面した壁の両方がある。
+        /// </summary>
+        [Test]
+        public void TileMeshCarriesOcclusionAndLightValues(){
+            var world=AsteriaWorld.Parse(File.ReadAllText(AsteriaWorld.AssetPath));
+            var layout=new AsteriaLayout(world);
+            var window=(Dictionary<string,object>)this.fixture["window"];
+            var center=(List<object>)window["center"];
+            var model=new AsteriaCityModel(world,new AsteriaHeightSource(world,layout),new CityPoint((double)center[0],(double)center[1]),(double)window["size"]);
+            AsteriaCityModel.TileOf(model.Environment.Hero.X+1500,model.Environment.Hero.Y+1500,out int ix,out int iy);
+            UnityEngine.Mesh mesh=model.BuildTile(ix,iy,out _).Build("CityTileTest",0);
+            try{
+                var parts=new List<UnityEngine.Vector2>();
+                var extras=new List<UnityEngine.Vector4>();
+                mesh.GetUVs(1,parts);
+                mesh.GetUVs(2,extras);
+                Assert.That(extras.Count,Is.EqualTo(mesh.vertexCount),"UV2 はすべての頂点にある");
+                int walls=0,narrow=0,open=0,ground=0;
+                for(int k=0;k<extras.Count;k++){
+                    UnityEngine.Vector4 e=extras[k];
+                    int part=UnityEngine.Mathf.RoundToInt(parts[k].x);
+                    if(e.y<-1.5f){ground++;continue;}
+                    if(part!=(int)AsteriaPart.Structure||parts[k].y==0){Assert.That(e.y,Is.EqualTo(0),"屋根は暗くしない");continue;}
+                    walls++;
+                    Assert.That(e.y,Is.InRange(AsteriaCityModel.OcclusionOpen-1e-4,1+1e-4),"路地の狭さ");
+                    Assert.That(e.z,Is.InRange(0f,1f),"建物の種");
+                    Assert.That(e.w,Is.InRange(0f,1f),"色温度の寄せ");
+                    Assert.That(e.x,Is.GreaterThan(-AsteriaCityModel.FootingDepth-1),"足元からの高さ");
+                    if(e.y>=0.8f){narrow++;}
+                    if(e.y<=0.65f){open++;}
+                }
+                Assert.That(walls,Is.GreaterThan(1000),"壁の頂点");
+                Assert.That(narrow,Is.GreaterThan(0),"細い隙間や中庭に面した壁");
+                Assert.That(open,Is.GreaterThan(0),"街路や広場に面した壁");
+                Assert.That(ground,Is.GreaterThan(0),"公園・広場・回廊・運河の印");
+            }finally{
+                UnityEngine.Object.DestroyImmediate(mesh);
+            }
         }
     }
 }

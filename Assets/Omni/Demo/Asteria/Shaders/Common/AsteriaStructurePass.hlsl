@@ -7,6 +7,8 @@
 // UV0 は構造物の面の上の長さ（m）: x = 長さ方向（リングでは区間の中心からの弧長）、y = 幅方向（中心から）。
 // UV1.x は名所の部位（AsteriaPart: 0 壁面、1 暗い金属、2 金、3 明るい床、4 垂れ幕、5 公園の緑、6 運河の水）。リングでは使いません。
 // UV1.y は付加の値（Tag）。都市の建物の壁面では、絶対値が世代の素材の明るさ（0 は名所＝1 倍）、負なら灯りの消えた地区（窓が灯らない）。
+// UV2 は都市の建物の壁（足元からの高さ m、路地の狭さ、建物の種、灯りの色温度の寄せ）と名所の照らし上げ（足元からの高さ、−1、名所の高さ、0）。
+// ほかの形は 0（暗くせず、ばらつきなし）。AsteriaMeshKit が書きます。
 #ifndef ASTERIA_STRUCTURE_PASS_INCLUDED
 #define ASTERIA_STRUCTURE_PASS_INCLUDED
 
@@ -24,6 +26,7 @@ struct AsteriaStructureAttributes
     float3 normalOS   : NORMAL;
     float2 uv         : TEXCOORD0;
     float2 part       : TEXCOORD1;
+    float4 extra      : TEXCOORD2;
 };
 
 struct AsteriaStructureVaryings
@@ -34,6 +37,7 @@ struct AsteriaStructureVaryings
     float3 normalWS   : TEXCOORD1;
     float2 uv         : TEXCOORD2;
     float2 part       : TEXCOORD3;
+    float4 extra      : TEXCOORD4;
 };
 
 AsteriaStructureVaryings AsteriaStructureVertex(AsteriaStructureAttributes input)
@@ -60,12 +64,13 @@ AsteriaStructureVaryings AsteriaStructureVertex(AsteriaStructureAttributes input
     output.positionOS = AsteriaInvariantDepthPosition(positionOS);
     output.uv = input.uv;
     output.part = input.part;
+    output.extra = input.extra;
     return output;
 }
 
 #if defined(ASTERIA_PASS_FORWARD)
-// 名所の灯り（x = 金の縁の灯り、y = 窓の灯り。AsteriaShading が書く。エンディングで物語が変える）
-float4 _AsteriaLandmarkGlow;
+#include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaLighting.hlsl"
+#include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaCityPlan.hlsl"
 
 uint AsteriaStructurePcg(uint v)
 {
@@ -103,6 +108,15 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     float3 l = normalize(_AsteriaSunDirection.xyz);
     float3 n = normalize(input.normalWS);
     float facing = saturate(dot(n, l));
+    float4 extra = input.extra;
+    // 地面近くの暗さ（1 で暗くしない）、鏡のように映す面の割合（mirror）と正面の反射率（mirrorF0）と映った光の色（ガラス・金・水）、名所の照らし上げ
+    float occlusion = 1.0;
+    float mirror = 0.0;
+    float mirrorF0 = 0.0;
+    float3 reflectTint = 1.0;
+    float metal = 0.0;
+    float flood = 0.0;
+    float3 groundLights = 0.0;
     if (_AsteriaStructure.x < 0.5)
     {
         // トラス: 6 本の弦材（明るい）の間は抜けていて暗く見え、区切りの節は太い。
@@ -130,21 +144,54 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     {
         // 名所: 部位ごとの材質。壁面は階（24 m）と縦の方立（12 m）の目地と、夜の窓の灯り（2 割ほどが灯る。遠くでは平均）。
         int part = (int)round(input.part.x);
-        if (part == 0)
+        if (part == 0 && input.part.y != 0.0)
         {
-            // 都市の建物は Tag の絶対値が世代の素材の明るさ（名所は 0 → 1 倍）、負なら灯りの消えた地区
-            float tone = input.part.y == 0.0 ? 1.0 : abs(input.part.y) / 0.7;
+            // 都市の建物: Tag の絶対値が世代の素材の明るさ、負なら灯りの消えた地区。窓の区画（柱間 6 m × 階 4.5 m、腰壁 1.5 m）。
+            // 点く窓の割合は建物ごと（0.4〜1.6 倍）・階ごと（15% の階は消え、残りは 1/0.85 倍）に変え、窓ごとに色温度（地区の寄せ ± 0.15）と
+            // 明るさ（0.5〜1.5 倍）を揺らします。どれも平均は変えないので、遠くの平均（AsteriaCityWindowAverage、遠景のラスタと同じ）と一致します。
+            float tone = abs(input.part.y) / 0.7;
             float lit = input.part.y < 0.0 ? 0.0 : 1.0;
+            float2 cellSize = AsteriaCityWindowCell;
+            float floors = AsteriaLineCoverage(uv.y, cellSize.y, AsteriaCityWindowSpandrel, footprint);
+            float mullions = AsteriaLineCoverage(uv.x, cellSize.x, 1.0, footprint);
+            float glass = (1.0 - floors) * (1.0 - mullions);
+            albedo = float3(0.52, 0.53, 0.55) * tone * lerp(1.0, 0.55, 1.0 - glass);
+            uint seed = (uint)(extra.z * 16777216.0);
+            int2 cell = (int2)floor(uv / cellSize);
+            float building = 0.4 + 1.2 * extra.z;
+            uint floorHash = AsteriaStructurePcg((uint)cell.y ^ AsteriaStructurePcg(seed ^ 0xF100u));
+            float floorFactor = (float)(floorHash >> 8) * (1.0 / 16777216.0) < 0.15 ? 0.0 : 1.0 / 0.85;
+            uint h = AsteriaStructurePcg((uint)cell.x ^ AsteriaStructurePcg((uint)cell.y ^ seed));
+            float on = (float)(h >> 8) * (1.0 / 16777216.0) < AsteriaCityWindowLit * building * floorFactor ? 1.0 : 0.0;
+            float warmthJitter = (float)(AsteriaStructurePcg(h) >> 8) * (1.0 / 16777216.0) - 0.5;
+            float brightness = 0.5 + (float)(AsteriaStructurePcg(h ^ 0xB7u) >> 8) * (1.0 / 16777216.0);
+            float resolved = AsteriaResolved(min(cellSize.x, cellSize.y), footprint);
+            lightColor = lerp(AsteriaWindowColor(extra.w), AsteriaWindowColor(extra.w + 0.3 * warmthJitter), resolved);
+            lights = lerp(AsteriaCityWindowLit, on * brightness, resolved) * (1.0 - floors) * AsteriaCityWindowGain * _AsteriaLandmarkGlow.y * lit;
+            specular = 0.15;
+            roughness = 0.4;
+            // 地面近くの暗さ: 壁の下ほど（足元から約 14 m で弱まる）、路地が狭いほど暗い（UV2.y、街路に面して約 0.6、細い隙間で 1）
+            occlusion = 1.0 - 0.65 * saturate(extra.y) * exp(-max(extra.x, 0.0) / 14.0);
+            // ガラス（窓の帯の面積）は空を映す（斜めから見るほど強い。Schlick、F0 = 0.04）
+            mirror = glass;
+            mirrorF0 = 0.04;
+        }
+        else if (part == 0)
+        {
+            // 名所（スパイア・名所の塔）と峡谷・レイヤードシティの壁面: 階（24 m）と縦の方立（12 m）の目地と、夜の窓の灯り（2 割ほどが灯る。遠くでは平均）
             float floors = AsteriaLineCoverage(uv.y, 24.0, 2.0, footprint);
             float mullions = AsteriaLineCoverage(uv.x, 12.0, 1.0, footprint);
-            albedo = float3(0.52, 0.53, 0.55) * tone * lerp(1.0, 0.55, 1.0 - (1.0 - floors) * (1.0 - mullions));
+            float glass = (1.0 - floors) * (1.0 - mullions);
+            albedo = float3(0.52, 0.53, 0.55) * lerp(1.0, 0.55, 1.0 - glass);
             int2 cell = (int2)floor(uv / float2(12.0, 24.0));
             uint h = AsteriaStructurePcg((uint)cell.x ^ AsteriaStructurePcg((uint)cell.y ^ 0x5157u));
             float on = (float)(h >> 8) * (1.0 / 16777216.0) < 0.22 ? 1.0 : 0.0;
             float resolved = AsteriaResolved(12.0, footprint);
-            lights = lerp(0.22, on, resolved) * (1.0 - floors) * 1.2 * _AsteriaLandmarkGlow.y * lit;
+            lights = lerp(0.22, on, resolved) * (1.0 - floors) * 1.2 * _AsteriaLandmarkGlow.y;
             specular = 0.15;
             roughness = 0.4;
+            mirror = glass;
+            mirrorF0 = 0.04;
         }
         else if (part == 1)
         {
@@ -159,6 +206,11 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
             roughness = 0.25;
             lights = 0.8 * _AsteriaLandmarkGlow.x;
             lightColor = float3(1.0, 0.78, 0.45);
+            // 金は金色に空を映す（粗い金属なので映り込みは鈍く、半分）
+            mirror = 0.5;
+            mirrorF0 = 1.0;
+            reflectTint = float3(1.0, 0.78, 0.45);
+            metal = 1.0;
         }
         else if (part == 3)
         {
@@ -174,33 +226,81 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
         }
         else if (part == 6)
         {
-            // 運河（深い青の水面。空を映す）
+            // 運河（深い青の水面。空を映す。Schlick、F0 = 0.02）
             albedo = float3(0.025, 0.05, 0.09);
             specular = 0.9;
             roughness = 0.08;
+            mirror = 1.0;
+            mirrorF0 = 0.02;
         }
         else
         {
             albedo = float3(0.05, 0.09, 0.20);
         }
+        // 都市の地面のメッシュ（公園・広場・回廊・運河。UV2.y = −2 の印）は、遠景のラスタと同じ線の灯り（駅前広場・運河の岸・回廊の縁）で光る
+        if (extra.y < -1.5)
+        {
+            float3 d = normalize(planet);
+            float2 p, planUv;
+            float weight;
+            if (AsteriaCityPlanCoordinates(float3(d.y, d.x, d.z), p, planUv, weight))
+            {
+                groundLights = AsteriaCityGroundLights(SAMPLE_TEXTURE2D_GRAD(_AsteriaCityLights, sampler_AsteriaCityLights, planUv, ddx(planUv), ddy(planUv))) * weight;
+            }
+        }
+        // 名所の照らし上げ（UV2.y = −1 の印。足元が明るく、名所の高さの 1/3 ほどで弱まり、縦の光の筋が 30 m ごと）。夜の主役にします。
+        if (extra.y < 0.0 && extra.y > -1.5)
+        {
+            float rise = saturate(extra.x / max(extra.z, 1.0));
+            flood = (0.12 + 0.88 * exp(-rise / 0.33)) * (0.55 + 0.45 * AsteriaLineCoverage(uv.x, 30.0, 10.0, footprint));
+        }
     }
-    float shadow = AsteriaPlanetShadow(planet, l);
-    float3 sun = _AsteriaSunColor.rgb * _AsteriaSunDirection.w;
-    // 地表の構造物（名所・都市・峡谷）は空の光と地面の照り返しを受けます。軌道のリングと都市は定数の環境光だけ。
-    float3 ambient = _AsteriaStructure.x > 1.5 ? AsteriaGroundAmbient(n, normalize(planet), l, 1.0) : _AsteriaParams.zzz;
-    float3 color = albedo * sun * facing * shadow + albedo * ambient;
+    // 地表の構造物（名所・都市・峡谷）は地表と同じ照明（AsteriaLighting.hlsl: 大気を通った直射、空の光、地面の照り返し）。
+    // 軌道のリングと都市は、惑星の影（主星の視直径の半影）と定数の環境光だけ。
+    float3 sun;
+    float3 ambient;
+    float lightsOn;
+    if (_AsteriaStructure.x > 1.5)
+    {
+        float3 up = normalize(planet);
+        sun = AsteriaSunIrradiance(planet, l);
+        ambient = AsteriaAmbientIrradiance(n, up, l, planet, sun, 1.0);
+        lightsOn = AsteriaLightsOn(up, l);
+    }
+    else
+    {
+        float shadow = AsteriaPlanetShadow(planet, l);
+        sun = _AsteriaSunColor.rgb * _AsteriaSunDirection.w * shadow;
+        ambient = _AsteriaParams.zzz;
+        lightsOn = 1.0 - shadow;
+    }
+    // 地面近くの暗さは、空の光と照り返しには全部、直射には 6 割だけ掛けます（路地の奥は日が当たりにくい。影は作らない近似）
+    float3 color = albedo * sun * facing * lerp(1.0, occlusion, 0.6) + albedo * ambient * occlusion;
+    float3 viewWS = OmniRadialUsesLogicalTransform()
+        ? OmniRadialReconstructLogicalViewDirection(input.positionOS)
+        : GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(objectPosition));
     if (specular > 0.0)
     {
-        float3 viewWS = OmniRadialUsesLogicalTransform()
-            ? OmniRadialReconstructLogicalViewDirection(input.positionOS)
-            : GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(objectPosition));
         float3 h = normalize(l + viewWS);
         float power = 2.0 / max(roughness * roughness, 1e-3);
-        color += sun * specular * pow(saturate(dot(n, h)), power) * (power + 2.0) / 8.0 * saturate(dot(n, l)) * shadow;
+        color += sun * specular * pow(saturate(dot(n, h)), power) * (power + 2.0) / 8.0 * saturate(dot(n, l));
     }
-    // 灯りは惑星の影の中（夜）で目立つ（昼の明るさに埋もれる分は弱める）。名所の窓と金の縁は、昼はほぼ消す（窓の白い四角に見えるため）。
+    // 空の映り込み（環境の近似。地表の構造物だけ）: 反射の向きの空（カメラが大気の中なら SkyView LUT、外なら天空照度の平均）。Schlick の Fresnel。
+    if (mirror > 0.0 && _AsteriaStructure.x > 1.5)
+    {
+        float3 up = normalize(planet);
+        float fresnel = mirrorF0 + (1.0 - mirrorF0) * pow(1.0 - saturate(dot(n, viewWS)), 5.0);
+        // 金は金属なので向きによらず正面の反射率、ガラスと水は Fresnel。どれも鏡のように映す面の割合を掛けます
+        float weight = mirror * lerp(fresnel, mirrorF0, metal);
+        color += reflectTint * weight * AsteriaSkyReflection(reflect(-viewWS, n), up, l, planet) * occlusion;
+    }
+    // 灯りは夜に点く（昼の明るさに埋もれる分は弱める）。名所の窓と金の縁は、昼はほぼ消す（窓の白い四角に見えるため）。
     float daylightLights = _AsteriaStructure.x > 1.5 ? 0.03 : 0.15;
-    color += lightColor * _AsteriaStructure.w * lights * lerp(1.0, daylightLights, shadow);
+    color += lightColor * _AsteriaStructure.w * lights * lerp(daylightLights, 1.0, lightsOn);
+    // 名所の照らし上げ（夜だけ。暖かい白の投光）
+    color += albedo * AsteriaFloodlightColor * AsteriaFloodlight * flood * lightsOn;
+    // 都市の地面のメッシュの線と広場の灯り（地表の灯りと同じく _AsteriaParams.y 倍）
+    color += groundLights * _AsteriaParams.y * lightsOn;
     outputColor = half4(color * _AsteriaSunColor.a, 1);
 #elif defined(ASTERIA_PASS_DEPTH_NORMALS)
     outputColor = half4(normalize(input.normalWS) * 0.5 + 0.5, 0);

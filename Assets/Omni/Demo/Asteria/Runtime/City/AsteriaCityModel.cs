@@ -29,12 +29,22 @@ namespace Omni.Asteria{
     /// 平面座標はスパイアを中心にした心射図法（x = R (d·E)/(d·C)、y = R (d·N)/(d·C)）で、計画の点を天体座標の方向と地面の高さへ写し、
     /// 区画の局所座標（原点は区画の中心の地面、X 東・Y 上・Z 北）へ置きます。建物の足元は計画の 4 隅をそのまま写し、上は区画の上向きへ伸ばします。
     /// 物はその中心がある区画に入れます（区画の境をまたいでよい）。
+    /// 建物の壁の頂点の UV2 に、足元からの高さ・路地の狭さ（壁の外 40 m 以内の別の箱までの距離）・建物の種・灯りの色温度の寄せを入れます
+    /// （地面近くの暗さと、夜の窓の灯りのばらつき。AsteriaStructurePass.hlsl）。
     /// </summary>
     public sealed class AsteriaCityModel{
         /// <summary>区画の 1 辺（m）。</summary>
         public const double TileSize=2000;
         /// <summary>建物の足元を地面へ埋める深さ（m。斜面で浮かないように）と、公園・広場・回廊・運河の地面からの高さ（m）。</summary>
         public const double FootingDepth=10,GroundOffset=1.0,CanalOffset=1.5;
+        /// <summary>
+        /// 壁の外の、向かいの箱を探す距離（m）と、その距離で決める路地の狭さ（街路に面した壁の下限、向かいが接するときの上限）。
+        /// 街路（幅 24 m 前後）に面した壁は約 0.6、敷地の間の細い隙間と中庭の壁は 1 に近く、開けた所に面した壁は下限です。
+        /// </summary>
+        public const double OcclusionReach=40,OcclusionOpen=0.3;
+        /// <summary>都市の地面のメッシュの UV2.y の印（AsteriaStructurePass.hlsl がラスタの線の灯りを読む）。</summary>
+        public const float GroundLightMark=-2;
+        private const double BoxCell=50;
 
         private readonly AsteriaHeightSource height;
         private readonly double radius;
@@ -47,6 +57,10 @@ namespace Omni.Asteria{
         private readonly Dictionary<long,List<int>> buildingsByTile=new Dictionary<long,List<int>>();
         private readonly Dictionary<long,List<int>> blocksByTile=new Dictionary<long,List<int>>();
         private readonly Dictionary<long,List<CityStrip>> stripsByTile=new Dictionary<long,List<CityStrip>>();
+        // 路地の狭さを求める箱の索引（建物 i の箱は boxStart[i] から、形状文法の展開と同じ順）
+        private readonly List<CityPoint[]> boxCorners=new List<CityPoint[]>();
+        private readonly int[] boxStart;
+        private readonly Dictionary<long,List<int>> boxesByCell=new Dictionary<long,List<int>>();
         /// <summary>計画を作るのにかかった時間（ミリ秒、診断用）。</summary>
         public readonly double PlanMilliseconds;
 
@@ -68,6 +82,7 @@ namespace Omni.Asteria{
             this.Districts=new AsteriaCityDistricts(this.Environment,this.Skeleton,this.Corridors,center,size);
             this.Blocks=new AsteriaCityBlocks(this.Environment,this.Skeleton,this.Districts);
             this.PlanMilliseconds=watch.Elapsed.TotalMilliseconds;
+            this.boxStart=new int[this.Blocks.Buildings.Count+1];
             this.Index();
         }
 
@@ -93,11 +108,27 @@ namespace Omni.Asteria{
         }
 
         private void Index(){
+            var boxes=new List<CityBox>(8);
             for(int i=0;i<this.Blocks.Buildings.Count;i++){
                 CityBuilding bd=this.Blocks.Buildings[i];
                 TileOf(bd.X,bd.Y,out int ix,out int iy);
                 AddTo(this.buildingsByTile,Key(ix,iy),i);
+                this.boxStart[i]=this.boxCorners.Count;
+                boxes.Clear();
+                AsteriaCityGrammar.Parts(bd,boxes);
+                foreach(CityBox box in boxes){
+                    var corners=new CityPoint[4];
+                    AsteriaCityGrammar.Corners(box,corners);
+                    int id=this.boxCorners.Count;
+                    this.boxCorners.Add(corners);
+                    double x0=double.PositiveInfinity,y0=double.PositiveInfinity,x1=double.NegativeInfinity,y1=double.NegativeInfinity;
+                    foreach(CityPoint c in corners){x0=Math.Min(x0,c.X);x1=Math.Max(x1,c.X);y0=Math.Min(y0,c.Y);y1=Math.Max(y1,c.Y);}
+                    for(long gx=(long)Math.Floor(x0/BoxCell);gx<=(long)Math.Floor(x1/BoxCell);gx++){
+                        for(long gy=(long)Math.Floor(y0/BoxCell);gy<=(long)Math.Floor(y1/BoxCell);gy++){AddTo(this.boxesByCell,(gx<<32)^(gy&0xFFFFFFFF),id);}
+                    }
+                }
             }
+            this.boxStart[this.Blocks.Buildings.Count]=this.boxCorners.Count;
             for(int i=0;i<this.Blocks.Blocks.Count;i++){
                 CityBlock b=this.Blocks.Blocks[i];
                 if(b.Kind!="park"&&b.Kind!="plaza"){continue;}
@@ -126,6 +157,38 @@ namespace Omni.Asteria{
                     if(it.Canal>0){yield return new CityStrip(a,b,it.Canal,true);}
                 }
             }
+        }
+
+        /// <summary>
+        /// 箱 box の壁（平面座標の a → b、外向き out）の路地の狭さ（OcclusionOpen〜1）。壁の中ほどから外へ OcclusionReach の光線を出し、
+        /// 自分以外の箱（同じ建物の別の棟も含む。中庭の向かいの棟）に当たる距離 t から OcclusionOpen + (1 − OcclusionOpen)(1 − t / OcclusionReach)。
+        /// </summary>
+        public double WallOcclusion(int box,CityPoint a,CityPoint b,double outX,double outY){
+            double ol=M.Hyp(outX,outY);
+            if(!(ol>0)){return OcclusionOpen;}
+            double dx=outX/ol,dy=outY/ol;
+            double ox=(a.X+b.X)/2+dx*0.5,oy=(a.Y+b.Y)/2+dy*0.5;
+            double ex=ox+dx*OcclusionReach,ey=oy+dy*OcclusionReach;
+            double best=OcclusionReach;
+            for(long gx=(long)Math.Floor(Math.Min(ox,ex)/BoxCell);gx<=(long)Math.Floor(Math.Max(ox,ex)/BoxCell);gx++){
+                for(long gy=(long)Math.Floor(Math.Min(oy,ey)/BoxCell);gy<=(long)Math.Floor(Math.Max(oy,ey)/BoxCell);gy++){
+                    if(!this.boxesByCell.TryGetValue((gx<<32)^(gy&0xFFFFFFFF),out var list)){continue;}
+                    foreach(int other in list){
+                        if(other==box){continue;}
+                        CityPoint[] c=this.boxCorners[other];
+                        for(int k=0;k<4;k++){
+                            CityPoint p=c[k],q=c[(k+1)%4];
+                            double sx=q.X-p.X,sy=q.Y-p.Y;
+                            double denom=dx*sy-dy*sx;
+                            if(Math.Abs(denom)<1e-12){continue;}
+                            double px=p.X-ox,py=p.Y-oy;
+                            double t=(px*sy-py*sx)/denom,u=(px*dy-py*dx)/denom;
+                            if(t>0&&t<best&&u>=0&&u<=1){best=t;}
+                        }
+                    }
+                }
+            }
+            return OcclusionOpen+(1-OcclusionOpen)*(1-best/OcclusionReach);
         }
 
         /// <summary>平面座標（m）→ 天体座標の単位方向。</summary>
@@ -189,6 +252,8 @@ namespace Omni.Asteria{
             Vector3 up=Vector3.up;
             var corners=new CityPoint[4];
             var boxes=new List<CityBox>(8);
+            // 公園・広場・回廊・運河は、遠景のラスタと同じ線の灯り（駅前広場・運河の岸・回廊の縁）を読んで光る印（UV2.y = −2）
+            kit.Occlusion=GroundLightMark;
             if(this.blocksByTile.TryGetValue(key,out var blocks)){
                 foreach(int i in blocks){
                     CityBlock b=this.Blocks.Blocks[i];
@@ -207,36 +272,48 @@ namespace Omni.Asteria{
                     kit.Quad(Corner(corners[0]),Corner(corners[1]),Corner(corners[2]),Corner(corners[3]),up,strip.Canal?AsteriaPart.Water:AsteriaPart.Park);
                 }
             }
+            kit.Occlusion=0;
             if(this.buildingsByTile.TryGetValue(key,out var buildings)){
                 foreach(int i in buildings){
                     CityBuilding bd=this.Blocks.Buildings[i];
                     double ground=this.Ground(bd.X,bd.Y);
                     // 世代の素材の明るさ、灯りの消えた地区は負
                     kit.Tag=(float)(bd.Active?bd.Tone:-bd.Tone);
+                    kit.Seed=(float)AsteriaCityLights.Seed(bd);
+                    kit.Warmth=(float)AsteriaCityLights.Warmth(bd);
                     boxes.Clear();
                     AsteriaCityGrammar.Parts(bd,boxes);
-                    foreach(CityBox box in boxes){
+                    for(int b=0;b<boxes.Count;b++){
+                        CityBox box=boxes[b];
                         AsteriaCityGrammar.Corners(box,corners);
                         var bottom=new Vector3[4];
                         var top=new Vector3[4];
+                        float groundY=0;
                         for(int k=0;k<4;k++){
                             Vector3 basePoint=this.Local(frame,corners[k].X,corners[k].Y,ground);
+                            groundY+=basePoint.y*0.25f;
                             bottom[k]=basePoint+up*(float)(box.Z0>0?box.Z0:-FootingDepth);
                             top[k]=basePoint+up*(float)box.Z1;
                         }
+                        kit.OcclusionGround=groundY;
+                        double bcx=(corners[0].X+corners[1].X+corners[2].X+corners[3].X)/4,bcy=(corners[0].Y+corners[1].Y+corners[2].Y+corners[3].Y)/4;
                         Vector3 center=(bottom[0]+bottom[1]+bottom[2]+bottom[3])*0.25f;
                         for(int k=0;k<4;k++){
                             int n=(k+1)%4;
                             Vector3 mid=(bottom[k]+bottom[n])*0.5f;
                             Vector3 outward=mid-center;
                             outward.y=0;
+                            double mx=(corners[k].X+corners[n].X)/2,my=(corners[k].Y+corners[n].Y)/2;
+                            kit.Occlusion=(float)this.WallOcclusion(this.boxStart[i]+b,corners[k],corners[n],mx-bcx,my-bcy);
                             kit.Quad(bottom[k],bottom[n],top[n],top[k],outward,AsteriaPart.Structure);
                         }
+                        kit.Occlusion=0;
                         kit.Quad(top[0],top[1],top[2],top[3],up,AsteriaPart.Light);
                     }
                 }
             }
             kit.Tag=0;
+            kit.Occlusion=kit.OcclusionGround=kit.Seed=kit.Warmth=0;
             return kit;
         }
     }

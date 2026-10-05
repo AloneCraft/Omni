@@ -8,11 +8,22 @@ namespace Omni.Asteria{
     /// 局所座標は X = 東、Y = 上、Z = 北（設計図の Blender は x = 東、y = 北、z = 上）。原点は名所の中心の地面。
     /// </summary>
     public static class AsteriaLandmarkModel{
+        /// <summary>
+        /// 夜に足元から照らし上げる名所の印（UV2 = (足元からの高さ, −1, 名所の高さ, 0)。AsteriaStructurePass.hlsl が高さに応じて弱める光を足す）。
+        /// スパイアと名所の塔だけに付けます（夜の主役。峡谷とレイヤードシティの建物は照らさない）。
+        /// </summary>
+        private static void Floodlit(AsteriaMeshKit kit,double height){
+            kit.Occlusion=-1;
+            kit.OcclusionGround=0;
+            kit.Seed=(float)height;
+        }
+
         /// <summary>セントラルスパイアの主塔（4 段・縦の稜線・段の縁の金の帯・角の小尖塔・頂部・8 本の支え・根元の小尖塔 12 本）。</summary>
         public static AsteriaMeshKit SpireTower(AsteriaWorld world){
             AsteriaNode cs=world.Node("landmarks","centralSpire");
             var kit=new AsteriaMeshKit();
             var tiers=cs.Children("tiers");
+            Floodlit(kit,tiers[tiers.Count-1].Number("top"));
             float z=0;
             for(int i=0;i<tiers.Count;i++){
                 float top=(float)tiers[i].Number("top"),w=(float)tiers[i].Number("width");
@@ -72,6 +83,9 @@ namespace Omni.Asteria{
             AsteriaNode cs=world.Node("landmarks","centralSpire");
             var kit=new AsteriaMeshKit();
             double[] heights=cs.Numbers("secondaryHeights");
+            double tallest=0;
+            foreach(double h in heights){tallest=Math.Max(tallest,h);}
+            Floodlit(kit,tallest);
             float radius=(float)cs.Number("secondaryRadius");
             for(int k=0;k<heights.Length;k++){
                 float ang=(45+90*k)*Mathf.Deg2Rad,h=(float)heights[k],w=h/6;
@@ -108,6 +122,7 @@ namespace Omni.Asteria{
         public static AsteriaMeshKit HeroTowers(AsteriaWorld world){
             AsteriaNode ht=world.Node("landmarks","heroTower");
             var kit=new AsteriaMeshKit();
+            Floodlit(kit,ht.Number("height"));
             double[] footprint=ht.Numbers("footprint");
             float fx=(float)footprint[0],fy=(float)footprint[1];
             var tiers=ht.Children("tiers");

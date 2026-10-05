@@ -5,6 +5,19 @@ using L=Omni.Logical;
 
 namespace Omni.Asteria{
     /// <summary>
+    /// 探検（物語の後の自由カメラ M3g）で選べる時刻。物語の時刻（脚本 B〜D の主星の向き）は変えません。
+    /// 影を作らないので、昼は主星を高く（55°）して影の無さを目立たせず、低い主星（〜15°）は避けます。
+    /// </summary>
+    public enum AsteriaTimeOfDay{
+        /// <summary>昼（主星の高度 55°、南西）。</summary>
+        Day,
+        /// <summary>夕暮れ（高度 3°、西。主星の光は大気を通って橙になり、灯りが点き始める）。</summary>
+        Dusk,
+        /// <summary>夜（高度 −20°、西北西。薄明が終わり、灯りが全部点く）。</summary>
+        Night,
+    }
+
+    /// <summary>
     /// Asteria.unity の LogicalWorld に付き、寸法表（Data/AsteriaWorld.json）から配置の規則を作り、Asteria のシェーダーへ global の値を渡します。
     /// ・海岸と結晶の格子（L7 の格子点の大陸と結晶の値、RGFloat）と区（L8）の稼働（R8、ミップマップ付き）を、起動時に 6 面のテクスチャへ焼きます
     ///   （保存しない実行時の生成物）。
@@ -109,6 +122,22 @@ namespace Omni.Asteria{
             // 天体座標 (cos φ sin λ, cos φ cos λ, sin φ) の逆
             subsolarLatitudeDeg=Math.Asin(Math.Clamp(sz,-1,1))*(180/Math.PI);
             subsolarLongitudeDeg=Math.Atan2(sx,sy)*(180/Math.PI);
+        }
+
+        /// <summary>探検の時刻の主星の高度・方位（度。方位は北 0°、東 90°）。</summary>
+        public static void TimeOfDaySun(AsteriaTimeOfDay time,out double elevationDeg,out double azimuthDeg){
+            switch(time){
+                case AsteriaTimeOfDay.Day:elevationDeg=55;azimuthDeg=225;break;
+                case AsteriaTimeOfDay.Dusk:elevationDeg=3;azimuthDeg=265;break;
+                case AsteriaTimeOfDay.Night:elevationDeg=-20;azimuthDeg=290;break;
+                default:throw new ArgumentOutOfRangeException(nameof(time),time,null);
+            }
+        }
+
+        /// <summary>地点（緯度・経度、度。自由カメラの真下など）で、探検の時刻の主星になるよう主星を置きます。</summary>
+        public void SetTimeOfDay(AsteriaTimeOfDay time,double latitudeDeg,double longitudeDeg){
+            TimeOfDaySun(time,out double elevation,out double azimuth);
+            this.SetSunAt(latitudeDeg,longitudeDeg,elevation,azimuth);
         }
 
         /// <summary>地点（緯度・経度、度）から見た主星の高度（度）。</summary>

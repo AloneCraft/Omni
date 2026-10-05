@@ -26,18 +26,25 @@ namespace Omni.Asteria{
     /// 形の語彙（面取りした角柱、箱、三角の支え、同心円の壁、押し出し）は設計図のスクリプト（仕様/Asteria/blender/sheetlib.py）と同じです。
     /// 面は MaxEdge 以下に分割します（Radial の対数圧縮は頂点ごとなので、長い辺は途中で形がずれる）。
     /// UV0 は面の上の長さ（m）、UV1.x は部位（AsteriaPart）、UV1.y は付加の値（Tag）。三角形の表は外向きの法線から決めます（Unity の約束）。
+    /// UV2 は都市の建物の壁の値（足元からの高さ m、路地の狭さ、建物の種、灯りの色温度の寄せ）。ほかの形は 0 です（暗くせず、ばらつきなし）。
     /// </summary>
     public sealed class AsteriaMeshKit{
         private readonly List<Vector3> vertices=new();
         private readonly List<Vector3> normals=new();
         private readonly List<Vector2> uvs=new();
         private readonly List<Vector2> parts=new();
+        private readonly List<Vector4> extras=new();
         private readonly List<int> triangles=new();
 
         /// <summary>面の分割の最大の辺の長さ（m）。</summary>
         public float MaxEdge=200;
         /// <summary>これから加える頂点の UV1.y（部位の付加の値。使い方は材質の種類ごとに決める）。</summary>
         public float Tag;
+        /// <summary>
+        /// これから加える頂点の UV2: (頂点の y − OcclusionGround, Occlusion, Seed, Warmth)。Occlusion は地面近くの暗さの強さ（路地が狭いほど 1、0 なら暗くしない）、
+        /// Seed は建物の種 [0, 1)（窓の灯りのばらつき）、Warmth は窓の灯りの色温度の寄せ（0 = 2700 K、1 = 5000 K）。
+        /// </summary>
+        public float Occlusion,OcclusionGround,Seed,Warmth;
         public int VertexCount=>this.vertices.Count;
 
         /// <summary>
@@ -200,6 +207,7 @@ namespace Omni.Asteria{
             mesh.SetNormals(this.normals);
             mesh.SetUVs(0,this.uvs);
             mesh.SetUVs(1,this.parts);
+            mesh.SetUVs(2,this.extras);
             mesh.SetTriangles(this.triangles,0);
             mesh.RecalculateBounds();
             return mesh;
@@ -225,6 +233,7 @@ namespace Omni.Asteria{
             this.normals.Add(normal);
             this.uvs.Add(uv);
             this.parts.Add(new Vector2((float)part,this.Tag));
+            this.extras.Add(new Vector4(position.y-this.OcclusionGround,this.Occlusion,this.Seed,this.Warmth));
         }
 
         private void Triangle(int a,int b,int c,Vector3 outward){

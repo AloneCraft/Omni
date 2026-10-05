@@ -21,6 +21,7 @@ namespace Omni.Asteria.Editor{
     ///   名前に「@番号」を付けると、その天体（1 = セレナ、2 = ノクティス）の中心と半径を基準にし、その天体の LOD を待ちます。
     ///   shots  … M2 の遠景の標準ショット（100 万 km → 1,000 km）。
     ///   sun:&lt;高度°&gt;:&lt;方位°&gt;  … 名所の塔から見て主星がその高度・方位（北 0、東 90）にあるよう主星を置きます（Play 中）。sun:reset で Play を始めたときの位置へ戻します。
+    ///   sun:day | sun:dusk | sun:night  … 探検の時刻（AsteriaTimeOfDay）を名所の塔で。
     /// </summary>
     [InitializeOnLoad]
     public static class AsteriaAutomation{
@@ -105,6 +106,9 @@ namespace Omni.Asteria.Editor{
             s_DefaultSubsolar??=shading.SubsolarPoint;
             if(spec=="reset"){
                 shading.SetSubsolarPoint(s_DefaultSubsolar.Value.x,s_DefaultSubsolar.Value.y);
+            }else if(Enum.TryParse(spec,true,out AsteriaTimeOfDay time)&&!char.IsDigit(spec[0])&&spec[0]!='-'){
+                HeroSite(shading,out double lat,out double lon);
+                shading.SetTimeOfDay(time,lat,lon);
             }else{
                 string[] p=spec.Split(':');
                 if(p.Length!=2){throw new ArgumentException("sun:<高度°>:<方位°> または sun:reset の形式で指定します: "+spec);}

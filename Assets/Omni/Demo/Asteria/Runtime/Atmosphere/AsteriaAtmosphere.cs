@@ -39,7 +39,8 @@ namespace Omni.Asteria{
     /// 空の色、地表の空気遠近、惑星の縁の光、雲の殻を作ります。EarthToMoon の EarthToMoonAtmosphere の複製で（デモどうしはコードを共有しない）、
     /// 体積雲と空の環境光の読み戻しを除き、大気の濃さと雲を寸法表から設定します。
     /// 共有の URP Renderer 資産を変更しないよう、カメラ描画の開始時にこのカメラの Renderer へだけパスを追加します。
-    /// カメラ描画の前に、透過率 LUT と多重散乱 LUT（起動時 1 回）、SkyView LUT（毎フレーム）を AsteriaAtmosphereLut.shader で生成します。
+    /// カメラ描画の前に、透過率 LUT・多重散乱 LUT・天空照度 LUT（起動時 1 回）、SkyView LUT（毎フレーム）を AsteriaAtmosphereLut.shader で生成します。
+    /// 透過率と天空照度の LUT は地表と構造物の照明（AsteriaLighting.hlsl）も使います（作り終えたら _AsteriaAtmLighting.x = 1）。
     /// 主星の放射照度倍率は π（地表のシェーダーは反射率 × 照度 × cosθ を放射輝度として使うので、物理の照度では π 倍に当たる）。
     /// </summary>
     [ExecuteAlways]
@@ -53,8 +54,10 @@ namespace Omni.Asteria{
         private static readonly int TransmittanceId=Shader.PropertyToID("_AsteriaAtmTransmittanceLut");
         private static readonly int SkyViewId=Shader.PropertyToID("_AsteriaAtmSkyViewLut");
         private static readonly int MultiScatteringId=Shader.PropertyToID("_AsteriaAtmMultiScatteringLut");
+        private static readonly int IrradianceId=Shader.PropertyToID("_AsteriaAtmIrradianceLut");
+        private static readonly int LightingId=Shader.PropertyToID("_AsteriaAtmLighting");
         /// <summary>LUT の大きさ（AsteriaAtmosphere.hlsl と同じ）。</summary>
-        public const int TransmittanceWidth=256,TransmittanceHeight=64,SkyViewWidth=192,SkyViewHeight=108,MultiScatteringSize=32;
+        public const int TransmittanceWidth=256,TransmittanceHeight=64,SkyViewWidth=192,SkyViewHeight=108,MultiScatteringSize=32,IrradianceWidth=64,IrradianceHeight=16;
 
         [SerializeField]private Shader m_Shader;
         [SerializeField]private Shader m_LutShader;
@@ -69,7 +72,7 @@ namespace Omni.Asteria{
 
         [NonSerialized]private Material m_Material,m_LutMaterial;
         [NonSerialized]private AtmospherePass m_Pass;
-        [NonSerialized]private RenderTexture m_Transmittance,m_SkyView,m_MultiScattering;
+        [NonSerialized]private RenderTexture m_Transmittance,m_SkyView,m_MultiScattering,m_Irradiance;
         [NonSerialized]private bool m_TransmittanceReady;
         [NonSerialized]private CommandBuffer m_Commands;
 
@@ -93,7 +96,9 @@ namespace Omni.Asteria{
             this.m_Transmittance=CreateLut("AsteriaTransmittance",TransmittanceWidth,TransmittanceHeight,GraphicsFormat.R32G32B32A32_SFloat);
             this.m_SkyView=CreateLut("AsteriaSkyView",SkyViewWidth,SkyViewHeight,GraphicsFormat.R16G16B16A16_SFloat);
             this.m_MultiScattering=CreateLut("AsteriaMultiScattering",MultiScatteringSize,MultiScatteringSize,GraphicsFormat.R16G16B16A16_SFloat);
+            this.m_Irradiance=CreateLut("AsteriaSkyIrradiance",IrradianceWidth,IrradianceHeight,GraphicsFormat.R16G16B16A16_SFloat);
             this.m_TransmittanceReady=false;
+            Shader.SetGlobalVector(LightingId,Vector4.zero);
             this.m_Commands=new CommandBuffer{name="Asteria Atmosphere LUT"};
             RenderPipelineManager.beginCameraRendering+=this.BeginCamera;
         }
@@ -102,9 +107,11 @@ namespace Omni.Asteria{
             RenderPipelineManager.beginCameraRendering-=this.BeginCamera;
             CoreUtils.Destroy(this.m_Material);this.m_Material=null;this.m_Pass=null;
             CoreUtils.Destroy(this.m_LutMaterial);this.m_LutMaterial=null;
-            ReleaseLut(ref this.m_Transmittance);ReleaseLut(ref this.m_SkyView);ReleaseLut(ref this.m_MultiScattering);
+            ReleaseLut(ref this.m_Transmittance);ReleaseLut(ref this.m_SkyView);ReleaseLut(ref this.m_MultiScattering);ReleaseLut(ref this.m_Irradiance);
             this.m_Commands?.Release();this.m_Commands=null;
             Shader.SetGlobalVector(CameraId,Vector4.zero);
+            // LUT を放したので、地表と構造物の照明は LUT を使わない近似へ戻ります。
+            Shader.SetGlobalVector(LightingId,Vector4.zero);
         }
 
         private static RenderTexture CreateLut(string name,int width,int height,GraphicsFormat format){
@@ -128,6 +135,7 @@ namespace Omni.Asteria{
             Shader.SetGlobalTexture(TransmittanceId,this.m_Transmittance);
             Shader.SetGlobalTexture(SkyViewId,this.m_SkyView);
             Shader.SetGlobalTexture(MultiScatteringId,this.m_MultiScattering);
+            Shader.SetGlobalTexture(IrradianceId,this.m_Irradiance);
         }
 
         private void BeginCamera(ScriptableRenderContext context,Camera camera){
@@ -151,8 +159,12 @@ namespace Omni.Asteria{
                 // 多重散乱 LUT は透過率 LUT だけに依存するので、同じく 1 回だけ作ります。
                 this.m_Commands.SetRenderTarget(this.m_MultiScattering);
                 this.m_Commands.DrawProcedural(Matrix4x4.identity,this.m_LutMaterial,2,MeshTopology.Triangles,3);
+                // 天空照度 LUT は透過率と多重散乱の LUT に依存します（太陽の向きは LUT の軸なので 1 回だけ）。
+                this.m_Commands.SetRenderTarget(this.m_Irradiance);
+                this.m_Commands.DrawProcedural(Matrix4x4.identity,this.m_LutMaterial,3,MeshTopology.Triangles,3);
                 this.m_TransmittanceReady=true;
             }
+            Shader.SetGlobalVector(LightingId,new Vector4(1,0,0,0));
             this.m_Commands.SetRenderTarget(this.m_SkyView);
             this.m_Commands.DrawProcedural(Matrix4x4.identity,this.m_LutMaterial,1,MeshTopology.Triangles,3);
             context.ExecuteCommandBuffer(this.m_Commands);

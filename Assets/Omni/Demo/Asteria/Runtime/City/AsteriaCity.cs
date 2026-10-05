@@ -94,12 +94,13 @@ namespace Omni.Asteria{
         /// <summary>遠景のラスタと区画の印を作り、シェーダーへ渡します。</summary>
         private void PublishRaster(){
             var watch=System.Diagnostics.Stopwatch.StartNew();
-            var raster=new AsteriaCityRaster(this.m_Model.Environment,this.m_Model.Corridors,this.m_Model.Blocks,this.m_Model.Districts.Grid);
+            double trunkWidth=this.m_Shading.World.Node("landmarks","maglev").Number("trackWidth");
+            var raster=new AsteriaCityRaster(this.m_Model.Environment,this.m_Model.Skeleton,this.m_Model.Corridors,this.m_Model.Blocks,this.m_Model.Districts.Grid,trunkWidth);
             CityGrid g=raster.Grid;
             this.m_Plan=new Texture2D(g.Nx,g.Ny,TextureFormat.RGBA32,true,true){name="AsteriaCityPlan",hideFlags=HideFlags.DontSave,filterMode=FilterMode.Trilinear,anisoLevel=8,wrapMode=TextureWrapMode.Clamp};
             this.m_Plan.SetPixelData(raster.Surface,0);
             this.m_Plan.Apply(true,true);
-            this.m_Lights=new Texture2D(g.Nx,g.Ny,TextureFormat.R8,true,true){name="AsteriaCityLights",hideFlags=HideFlags.DontSave,filterMode=FilterMode.Trilinear,anisoLevel=8,wrapMode=TextureWrapMode.Clamp};
+            this.m_Lights=new Texture2D(g.Nx,g.Ny,TextureFormat.RGBA32,true,true){name="AsteriaCityLights",hideFlags=HideFlags.DontSave,filterMode=FilterMode.Trilinear,anisoLevel=8,wrapMode=TextureWrapMode.Clamp};
             this.m_Lights.SetPixelData(raster.Lights,0);
             this.m_Lights.Apply(true,true);
             // 区画の印は窓を覆う正方形（区画の番号の原点 m_TileX0・m_TileY0）
