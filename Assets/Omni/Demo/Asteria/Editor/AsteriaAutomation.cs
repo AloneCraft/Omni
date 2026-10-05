@@ -121,7 +121,7 @@ namespace Omni.Asteria.Editor{
                 AsteriaLayeredCity layered=UnityEngine.Object.FindAnyObjectByType<AsteriaLayeredCity>();
                 if(layered!=null){b.AppendLine(FormattableString.Invariant($"layered tiles={layered.TileCount} pending={layered.PendingCount} vertices={layered.VertexCount} lastBuildMs={layered.LastBuildMilliseconds:0.0}"));}
                 AsteriaCity city=UnityEngine.Object.FindAnyObjectByType<AsteriaCity>();
-                if(city!=null){b.AppendLine(FormattableString.Invariant($"city blocks={city.BlockCount} buildings={city.BuildingCount} planMs={city.PlanMilliseconds:0} tiles={city.TileCount} pending={city.PendingCount} vertices={city.VertexCount} lastBuildMs={city.LastBuildMilliseconds:0.0} heroGround={city.HeroGround:0.0}"));}
+                if(city!=null){b.AppendLine(FormattableString.Invariant($"city blocks={city.BlockCount} buildings={city.BuildingCount} planMs={city.PlanMilliseconds:0} rasterMs={city.RasterMilliseconds:0} tiles={city.TileCount} pending={city.PendingCount} vertices={city.VertexCount} lastBuildMs={city.LastBuildMilliseconds:0.0} heroGround={city.HeroGround:0.0}"));}
                 b.AppendLine("frame="+Time.frameCount+" dt="+Time.unscaledDeltaTime.ToString("0.0000",CultureInfo.InvariantCulture));
             }
             return b.ToString();

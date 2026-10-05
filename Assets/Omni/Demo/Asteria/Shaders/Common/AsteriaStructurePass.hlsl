@@ -186,7 +186,9 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     }
     float shadow = AsteriaPlanetShadow(planet, l);
     float3 sun = _AsteriaSunColor.rgb * _AsteriaSunDirection.w;
-    float3 color = albedo * sun * facing * shadow + albedo * _AsteriaParams.z;
+    // 地表の構造物（名所・都市・峡谷）は空の光と地面の照り返しを受けます。軌道のリングと都市は定数の環境光だけ。
+    float3 ambient = _AsteriaStructure.x > 1.5 ? AsteriaGroundAmbient(n, normalize(planet), l, 1.0) : _AsteriaParams.zzz;
+    float3 color = albedo * sun * facing * shadow + albedo * ambient;
     if (specular > 0.0)
     {
         float3 viewWS = OmniRadialUsesLogicalTransform()

@@ -190,6 +190,12 @@ namespace Omni.Asteria{
             Shader.SetGlobalVector("_AsteriaLayeredGrid",new Vector4((float)lc.Number("platePitch"),(float)lc.Number("plateSize"),plateLevels.Length-1,0));
             Shader.SetGlobalTexture("_AsteriaLayeredTiles",Texture2D.blackTexture);
             Shader.SetGlobalVector("_AsteriaLayeredTileInfo",new Vector4((float)AsteriaLayeredCityModel.TileSize,(float)Math.Ceiling(lc.Number("radius")/AsteriaLayeredCityModel.TileSize),0,0));
+            // 都市の計画の遠景のラスタ（AsteriaCity が計画を作るまでは窓の幅 0 = 無効で、元の模様のまま）
+            Shader.SetGlobalVector("_AsteriaCityPlanRect",Vector4.zero);
+            Shader.SetGlobalTexture("_AsteriaCityPlan",Texture2D.blackTexture);
+            Shader.SetGlobalTexture("_AsteriaCityLights",Texture2D.blackTexture);
+            Shader.SetGlobalTexture("_AsteriaCityTiles",Texture2D.blackTexture);
+            Shader.SetGlobalVector("_AsteriaCityTileInfo",new Vector4((float)AsteriaCityModel.TileSize,0,0,0));
             // 地表 LOD のメッシュの間隔のおよその画素数（遠くで峡谷を浅くする割合を高さ源に合わせる）と、峡谷の回廊の幅
             Shader.SetGlobalVector("_AsteriaCanyonBand",new Vector4((float)AsteriaPlanetSurface.Profile(Application.platform).TargetCellPixels,0,(float)this.layout.CanyonLandMargin,0));
         }

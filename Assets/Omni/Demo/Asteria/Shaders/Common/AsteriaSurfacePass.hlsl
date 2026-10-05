@@ -99,7 +99,7 @@ void AsteriaSurfaceFragment(AsteriaSurfaceVaryings input, out half4 outputColor 
     float3 normal = normalize(lerp(up, meshNormal, meshWeight));
     // 規則から求めた法線（峡谷の段）。配置の座標と天体座標は X と Y の入れ替えなので、同じ関数で戻します。
     normal = normalize(lerp(normal, AsteriaBodyToLayout(appearance.normal.xyz), appearance.normal.w));
-    float3 color = AsteriaShadeSurface(appearance, normal, viewWS, up);
+    float3 color = AsteriaShadeSurface(appearance, normal, viewWS, up, body == 0 ? 1.0 : 0.0);
     outputColor = half4(color, 1);
 #elif defined(ASTERIA_PASS_DEPTH_NORMALS)
     outputColor = half4(normalize(input.normalWS) * 0.5 + 0.5, 0);

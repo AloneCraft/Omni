@@ -9,6 +9,8 @@ namespace Omni.Asteria{
     /// Asteria.unity の City（惑星の中心の Logical Transform、回転なし）に付き、中央都市区の都市（設計書 Docs/Plans/AsteriaCityGeneration.md）の
     /// 建物・公園・広場・回廊・運河を、カメラの近くの区画だけ実行時に作ります（Scene には保存しない）。
     /// 計画は起動時に実証都市の窓（寸法表 city.plan.demo、中心と 1 辺 + 余白）で作ります。
+    /// 遠景は、同じ計画から焼いたラスタ（AsteriaCityRaster）を地表シェーダーが窓の中で塗ります（SCALE-1）。
+    /// 作った区画は小さなテクスチャ（_AsteriaCityTiles、区画ごとに 1 画素）でシェーダーへ知らせ、そこの地面は舗装だけにします（建物はメッシュ）。
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(L.Transform))]
@@ -20,6 +22,15 @@ namespace Omni.Asteria{
         /// <summary>1 フレームに作る区画の数。</summary>
         public const int TilesPerFrame=1;
 
+        private static readonly int PlanId=Shader.PropertyToID("_AsteriaCityPlan");
+        private static readonly int LightsId=Shader.PropertyToID("_AsteriaCityLights");
+        private static readonly int PlanRectId=Shader.PropertyToID("_AsteriaCityPlanRect");
+        private static readonly int TilesId=Shader.PropertyToID("_AsteriaCityTiles");
+        private static readonly int TileInfoId=Shader.PropertyToID("_AsteriaCityTileInfo");
+        private static readonly int Axes0Id=Shader.PropertyToID("_AsteriaCityAxes0");
+        private static readonly int Axes1Id=Shader.PropertyToID("_AsteriaCityAxes1");
+        private static readonly int Axes2Id=Shader.PropertyToID("_AsteriaCityAxes2");
+
         [SerializeField]private AsteriaShading m_Shading;
         [SerializeField]private Material m_Material;
         [SerializeField]private L.Transform m_Viewer;
@@ -27,6 +38,9 @@ namespace Omni.Asteria{
         private AsteriaCityModel m_Model;
         private AsteriaTileSet m_Tiles;
         private HashSet<long> m_Planned;
+        private Texture2D m_Plan,m_Lights,m_Mask;
+        private int m_TileX0,m_TileY0,m_TileCount;
+        private bool m_MaskDirty;
         private readonly List<long> m_Wanted=new();
         private readonly List<long> m_Release=new();
 
@@ -40,6 +54,8 @@ namespace Omni.Asteria{
         public double LastBuildMilliseconds{get;private set;}
         /// <summary>計画を作るのにかかった時間（ミリ秒、診断用）。</summary>
         public double PlanMilliseconds=>this.m_Model?.PlanMilliseconds??0;
+        /// <summary>遠景のラスタを焼くのにかかった時間（ミリ秒、診断用）。</summary>
+        public double RasterMilliseconds{get;private set;}
         /// <summary>計画の街区・建物の数（診断用）。</summary>
         public int BlockCount=>this.m_Model?.Blocks.Blocks.Count??0;
         public int BuildingCount=>this.m_Model?.Blocks.Buildings.Count??0;
@@ -71,7 +87,48 @@ namespace Omni.Asteria{
             this.m_Model=new AsteriaCityModel(world,new AsteriaHeightSource(world,this.m_Shading.Layout),new CityPoint(center[0],center[1]),size);
             this.m_Planned=new HashSet<long>(this.m_Model.TileKeys);
             this.m_Tiles=new AsteriaTileSet(this.transform,"CityTile",this.m_Material);
-            Debug.Log(FormattableString.Invariant($"[Asteria] 都市の計画: 街区 {this.BlockCount}・建物 {this.BuildingCount}・区画 {this.m_Planned.Count}（{this.PlanMilliseconds:0} ms）"));
+            this.PublishRaster();
+            Debug.Log(FormattableString.Invariant($"[Asteria] 都市の計画: 街区 {this.BlockCount}・建物 {this.BuildingCount}・区画 {this.m_Planned.Count}（{this.PlanMilliseconds:0} ms、遠景のラスタ {this.RasterMilliseconds:0} ms）"));
+        }
+
+        /// <summary>遠景のラスタと区画の印を作り、シェーダーへ渡します。</summary>
+        private void PublishRaster(){
+            var watch=System.Diagnostics.Stopwatch.StartNew();
+            var raster=new AsteriaCityRaster(this.m_Model.Environment,this.m_Model.Corridors,this.m_Model.Blocks,this.m_Model.Districts.Grid);
+            CityGrid g=raster.Grid;
+            this.m_Plan=new Texture2D(g.Nx,g.Ny,TextureFormat.RGBA32,true,true){name="AsteriaCityPlan",hideFlags=HideFlags.DontSave,filterMode=FilterMode.Trilinear,anisoLevel=8,wrapMode=TextureWrapMode.Clamp};
+            this.m_Plan.SetPixelData(raster.Surface,0);
+            this.m_Plan.Apply(true,true);
+            this.m_Lights=new Texture2D(g.Nx,g.Ny,TextureFormat.R8,true,true){name="AsteriaCityLights",hideFlags=HideFlags.DontSave,filterMode=FilterMode.Trilinear,anisoLevel=8,wrapMode=TextureWrapMode.Clamp};
+            this.m_Lights.SetPixelData(raster.Lights,0);
+            this.m_Lights.Apply(true,true);
+            // 区画の印は窓を覆う正方形（区画の番号の原点 m_TileX0・m_TileY0）
+            CityGrid w=this.m_Model.Districts.Grid;
+            AsteriaCityModel.TileOf(w.X0,w.Y0,out this.m_TileX0,out this.m_TileY0);
+            AsteriaCityModel.TileOf(w.X1,w.Y1,out int tx1,out int ty1);
+            this.m_TileCount=Math.Max(tx1-this.m_TileX0,ty1-this.m_TileY0)+1;
+            this.m_Mask=new Texture2D(this.m_TileCount,this.m_TileCount,TextureFormat.R8,false,true){name="AsteriaCityTiles",hideFlags=HideFlags.DontSave,filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp};
+            this.m_Mask.SetPixelData(new byte[this.m_TileCount*this.m_TileCount],0);
+            this.m_Mask.Apply(false,false);
+            this.m_Model.LayoutAxes(out Vector4 axis0,out Vector4 axis1,out Vector4 axis2);
+            Shader.SetGlobalVector(Axes0Id,axis0);
+            Shader.SetGlobalVector(Axes1Id,axis1);
+            Shader.SetGlobalVector(Axes2Id,axis2);
+            Shader.SetGlobalTexture(PlanId,this.m_Plan);
+            Shader.SetGlobalTexture(LightsId,this.m_Lights);
+            Shader.SetGlobalVector(PlanRectId,new Vector4((float)g.X0,(float)g.Y0,(float)(g.Nx*g.Cell),(float)(g.Ny*g.Cell)));
+            Shader.SetGlobalTexture(TilesId,this.m_Mask);
+            Shader.SetGlobalVector(TileInfoId,new Vector4((float)AsteriaCityModel.TileSize,this.m_TileX0,this.m_TileY0,this.m_TileCount));
+            this.RasterMilliseconds=watch.Elapsed.TotalMilliseconds;
+        }
+
+        /// <summary>シェーダーへ知らせる、作った区画の印。</summary>
+        private void Mark(long key,bool built){
+            AsteriaCityModel.FromKey(key,out int ix,out int iy);
+            int i=ix-this.m_TileX0,j=iy-this.m_TileY0;
+            if(i<0||j<0||i>=this.m_TileCount||j>=this.m_TileCount){return;}
+            this.m_Mask.SetPixel(i,j,new Color(built?1:0,0,0,0));
+            this.m_MaskDirty=true;
         }
 
         private void Update(){
@@ -90,7 +147,10 @@ namespace Omni.Asteria{
             foreach(long key in this.m_Tiles.Keys){
                 if(!near||Distance(key,vx,vy)>ReleaseRange){this.m_Release.Add(key);}
             }
-            foreach(long key in this.m_Release){this.m_Tiles.Release(key);}
+            foreach(long key in this.m_Release){
+                this.m_Tiles.Release(key);
+                this.Mark(key,false);
+            }
             int built=0;
             foreach(long key in this.m_Wanted){
                 if(built>=TilesPerFrame){break;}
@@ -98,6 +158,7 @@ namespace Omni.Asteria{
                 built++;
             }
             this.PendingCount=this.m_Wanted.Count-built;
+            if(this.m_MaskDirty){this.m_Mask.Apply(false,false);this.m_MaskDirty=false;}
         }
 
         private static double Distance(long key,double x,double y){
@@ -124,11 +185,22 @@ namespace Omni.Asteria{
             AsteriaMeshKit kit=this.m_Model.BuildTile(ix,iy,out AsteriaLocalFrame frame);
             Mesh mesh=kit.Build("AsteriaCityTile"+ix+"_"+iy,0);
             this.m_Tiles.Add(key,frame.X,frame.Y,frame.Z,frame.Rotation,mesh);
+            this.Mark(key,true);
             this.LastBuildMilliseconds=watch.Elapsed.TotalMilliseconds;
         }
 
         private void OnDestroy(){
             this.m_Tiles?.Clear();
+            if(this.m_Plan!=null){
+                // 窓を無効（幅 0）にして、地表を元の模様へ戻す
+                Shader.SetGlobalVector(PlanRectId,Vector4.zero);
+                Shader.SetGlobalTexture(PlanId,Texture2D.blackTexture);
+                Shader.SetGlobalTexture(LightsId,Texture2D.blackTexture);
+                Shader.SetGlobalTexture(TilesId,Texture2D.blackTexture);
+                Destroy(this.m_Plan);
+                Destroy(this.m_Lights);
+                Destroy(this.m_Mask);
+            }
         }
     }
 }

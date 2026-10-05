@@ -4,6 +4,26 @@ using UnityEngine;
 using M=Omni.Asteria.AsteriaCityMath;
 
 namespace Omni.Asteria{
+    /// <summary>緑地回廊・運河の帯の 1 区間（線分 A→B と幅、m）。</summary>
+    public readonly struct CityStrip{
+        public readonly CityPoint A,B;
+        public readonly double Width;
+        public readonly bool Canal;
+        public CityStrip(CityPoint a,CityPoint b,double width,bool canal){this.A=a;this.B=b;this.Width=width;this.Canal=canal;}
+
+        /// <summary>帯の 4 隅（A の右・B の右・B の左・A の左）。長さ 0 なら false。</summary>
+        public bool TryCorners(CityPoint[] output){
+            double dx=this.B.X-this.A.X,dy=this.B.Y-this.A.Y,ll=M.Hyp(dx,dy);
+            if(!(ll>0)){return false;}
+            double ox=-dy/ll*this.Width/2,oy=dx/ll*this.Width/2;
+            output[0]=new CityPoint(this.A.X-ox,this.A.Y-oy);
+            output[1]=new CityPoint(this.B.X-ox,this.B.Y-oy);
+            output[2]=new CityPoint(this.B.X+ox,this.B.Y+oy);
+            output[3]=new CityPoint(this.A.X+ox,this.A.Y+oy);
+            return true;
+        }
+    }
+
     /// <summary>
     /// 中央都市区の都市の計画（AsteriaCityDistricts・AsteriaCityBlocks）から、近景の区画（TileSize 四方）のメッシュを作ります。
     /// 平面座標はスパイアを中心にした心射図法（x = R (d·E)/(d·C)、y = R (d·N)/(d·C)）で、計画の点を天体座標の方向と地面の高さへ写し、
@@ -26,7 +46,7 @@ namespace Omni.Asteria{
         public readonly AsteriaCityBlocks Blocks;
         private readonly Dictionary<long,List<int>> buildingsByTile=new Dictionary<long,List<int>>();
         private readonly Dictionary<long,List<int>> blocksByTile=new Dictionary<long,List<int>>();
-        private readonly Dictionary<long,List<(CityPoint a,CityPoint b,double width,bool canal)>> stripsByTile=new Dictionary<long,List<(CityPoint,CityPoint,double,bool)>>();
+        private readonly Dictionary<long,List<CityStrip>> stripsByTile=new Dictionary<long,List<CityStrip>>();
         /// <summary>計画を作るのにかかった時間（ミリ秒、診断用）。</summary>
         public readonly double PlanMilliseconds;
 
@@ -84,18 +104,26 @@ namespace Omni.Asteria{
                 TileOf(b.CenterX,b.CenterY,out int ix,out int iy);
                 AddTo(this.blocksByTile,Key(ix,iy),i);
             }
-            CityGrid g=this.Districts.Grid;
-            foreach(CityCorridor it in this.Corridors.Items){
+            foreach(CityStrip strip in Strips(this.Environment,this.Corridors,this.Districts.Grid)){
+                TileOf((strip.A.X+strip.B.X)/2,(strip.A.Y+strip.B.Y)/2,out int ix,out int iy);
+                AddTo(this.stripsByTile,Key(ix,iy),strip);
+            }
+        }
+
+        /// <summary>
+        /// 緑地回廊と運河を、100 m ごとの帯（線分と幅）に分けます（窓 grid の中で、歩ける所だけ）。近景のメッシュと遠景のラスタが同じ帯を使います。
+        /// </summary>
+        public static IEnumerable<CityStrip> Strips(AsteriaCityEnvironment environment,AsteriaCityCorridors corridors,CityGrid grid){
+            foreach(CityCorridor it in corridors.Items){
                 var pts=M.Resample(it.Pts,100.0);
                 for(int k=0;k+1<pts.Count;k++){
                     CityPoint a=pts[k],b=pts[k+1];
                     double mx=(a.X+b.X)/2,my=(a.Y+b.Y)/2;
-                    if(mx<g.X0||mx>g.X1||my<g.Y0||my>g.Y1){continue;}
-                    if(!this.Environment.Walkable(mx,my)){continue;}
+                    if(mx<grid.X0||mx>grid.X1||my<grid.Y0||my>grid.Y1){continue;}
+                    if(!environment.Walkable(mx,my)){continue;}
                     double fraction=pts.Count>1?(double)k/(pts.Count-1):0;
-                    TileOf(mx,my,out int ix,out int iy);
-                    AddTo(this.stripsByTile,Key(ix,iy),(a,b,AsteriaCityCorridors.WidthAt(it,fraction),false));
-                    if(it.Canal>0){AddTo(this.stripsByTile,Key(ix,iy),(a,b,it.Canal,true));}
+                    yield return new CityStrip(a,b,AsteriaCityCorridors.WidthAt(it,fraction),false);
+                    if(it.Canal>0){yield return new CityStrip(a,b,it.Canal,true);}
                 }
             }
         }
@@ -116,6 +144,16 @@ namespace Omni.Asteria{
             x=this.radius*(bx*this.ex+by*this.ey+bz*this.ez)/c;
             y=this.radius*(bx*this.nx+by*this.ny+bz*this.nz)/c;
             return true;
+        }
+
+        /// <summary>
+        /// 平面座標の軸を、シェーダーの配置の座標（天体座標の X と Y の入れ替え）で返します。
+        /// center.xyz = スパイアの単位方向、w = 半径（m）。east・north.xyz = 東・北の単位方向。
+        /// </summary>
+        public void LayoutAxes(out Vector4 center,out Vector4 east,out Vector4 north){
+            center=new Vector4((float)this.cy,(float)this.cx,(float)this.cz,(float)this.radius);
+            east=new Vector4((float)this.ey,(float)this.ex,(float)this.ez,0);
+            north=new Vector4((float)this.ny,(float)this.nx,(float)this.nz,0);
         }
 
         /// <summary>平面座標の点の地面の高さ（m、基準半径から）。</summary>
@@ -161,14 +199,12 @@ namespace Omni.Asteria{
                 }
             }
             if(this.stripsByTile.TryGetValue(key,out var strips)){
-                foreach(var (a,b,width,canal) in strips){
-                    double dx=b.X-a.X,dy=b.Y-a.Y,ll=M.Hyp(dx,dy);
-                    if(!(ll>0)){continue;}
-                    double ox=-dy/ll*width/2,oy=dx/ll*width/2;
-                    double offset=canal?CanalOffset:GroundOffset*0.5;
-                    Vector3 Corner(double x,double y)=>this.Local(f,x,y,this.Ground(x,y)+offset);
+                foreach(CityStrip strip in strips){
+                    if(!strip.TryCorners(corners)){continue;}
+                    double offset=strip.Canal?CanalOffset:GroundOffset*0.5;
+                    Vector3 Corner(CityPoint p)=>this.Local(f,p.X,p.Y,this.Ground(p.X,p.Y)+offset);
                     kit.Tag=0;
-                    kit.Quad(Corner(a.X-ox,a.Y-oy),Corner(b.X-ox,b.Y-oy),Corner(b.X+ox,b.Y+oy),Corner(a.X+ox,a.Y+oy),up,canal?AsteriaPart.Water:AsteriaPart.Park);
+                    kit.Quad(Corner(corners[0]),Corner(corners[1]),Corner(corners[2]),Corner(corners[3]),up,strip.Canal?AsteriaPart.Water:AsteriaPart.Park);
                 }
             }
             if(this.buildingsByTile.TryGetValue(key,out var buildings)){

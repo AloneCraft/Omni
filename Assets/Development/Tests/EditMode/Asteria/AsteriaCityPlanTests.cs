@@ -212,5 +212,49 @@ namespace Omni.Asteria.Tests{
             }
             diff.AssertNone("街区と建物");
         }
+
+        /// <summary>
+        /// 遠景のラスタ（SCALE-1）が近景のメッシュと同じ計画を表すこと: どの建物の箱も屋根の画素に現れ、
+        /// 平均の高さから求めた体積の合計が箱の体積の合計と 2% 以内で合い、灯りは建物の体積を超えず、屋根・緑・水の合計は 1 以下（近景と同じ重なりの順）。
+        /// </summary>
+        [Test]
+        public void FarRasterKeepsTheFootprintsAndVolume(){
+            var raster=new AsteriaCityRaster(this.env,this.corridors,this.blocks,this.districts.Grid);
+            CityGrid g=raster.Grid;
+            var diff=new Diff();
+            var boxes=new List<CityBox>();
+            double expected=0;
+            foreach(CityBuilding bd in this.blocks.Buildings){
+                boxes.Clear();
+                AsteriaCityGrammar.Parts(bd,boxes);
+                foreach(CityBox box in boxes){
+                    expected+=box.W*box.D*(box.Z1-Math.Max(box.Z0,0));
+                    // 箱の中心から 5 m 以内に標本点があるので、中心の画素か隣の画素に屋根と高さが出る
+                    diff.Check(g.TryIndex(box.X,box.Y,out int i,out int j),$"建物 {bd.Id} の箱が窓の外");
+                    double roof=0,height=0;
+                    for(int a=Math.Max(0,i-1);a<=Math.Min(g.Nx-1,i+1);a++){
+                        for(int b=Math.Max(0,j-1);b<=Math.Min(g.Ny-1,j+1);b++){
+                            roof=Math.Max(roof,raster.Value(a,b,0));
+                            height=Math.Max(height,raster.Value(a,b,3));
+                        }
+                    }
+                    diff.Check(roof>0&&height>0,$"建物 {bd.Id}（{bd.Type}）の箱 ({box.X:0.0}, {box.Y:0.0}) が屋根 {roof} 高さ {height}");
+                }
+            }
+            double volume=0;
+            int saturated=0;
+            for(int j=0;j<g.Ny;j++){
+                for(int i=0;i<g.Nx;i++){
+                    double a=raster.Value(i,j,3);
+                    if(a>=1){saturated++;}
+                    volume+=a*AsteriaCityRaster.HeightScale*g.Cell*g.Cell;
+                    diff.Check(raster.Value(i,j,4)<=a+1.5/255,$"画素 ({i}, {j}) の灯り {raster.Value(i,j,4)} が高さ {a} を超える");
+                    double cover=raster.Value(i,j,0)+raster.Value(i,j,1)+raster.Value(i,j,2);
+                    diff.Check(cover<=1+2.0/255,$"画素 ({i}, {j}) の屋根・緑・水の合計 {cover} が 1 を超える");
+                }
+            }
+            diff.Check(Math.Abs(volume/expected-1)<0.02,$"体積 {volume:0} m³ が箱の合計 {expected:0} m³ と食い違う（上限で切れた画素 {saturated}）");
+            diff.AssertNone("遠景のラスタ");
+        }
     }
 }

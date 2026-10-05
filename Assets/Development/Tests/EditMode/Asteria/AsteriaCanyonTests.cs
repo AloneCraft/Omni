@@ -200,9 +200,9 @@ namespace Omni.Asteria.Tests{
             var conduits=new System.Collections.Generic.List<double>();
             var bridges=new System.Collections.Generic.List<double>();
             for(int i=0;i<model.SegmentCount;i++){conduits.AddRange(model.Conduits(i));bridges.AddRange(model.Bridges(i));}
-            // 5 km ごとの中ほど（2.5 km + 5 km × n）のうち、経路の端の丸み（半幅 10 km 以内）を除いた最初
-            Assert.That(conduits[0],Is.EqualTo(12500).Within(1e-6));
-            Assert.That(conduits[conduits.Count-1],Is.LessThanOrEqualTo(model.Length-this.layout.CanyonHalfWidth));
+            // 5 km ごとの中ほど（2.5 km + 5 km × n）。経路の上の段は端の近くでも断面が経路に垂直なので、端から置く
+            Assert.That(conduits[0],Is.EqualTo(2500).Within(1e-6));
+            Assert.That(conduits[conduits.Count-1],Is.LessThanOrEqualTo(model.Length));
             for(int i=1;i<conduits.Count;i++){Assert.That(conduits[i]-conduits[i-1],Is.EqualTo(5000).Within(1e-6));}
             Assert.That(bridges.Count,Is.GreaterThan(0));
             Assert.That(model.BridgeHalfSpan,Is.EqualTo(this.layout.CanyonHalfWidth-4*this.layout.CanyonRun).Within(1e-9));
@@ -213,6 +213,68 @@ namespace Omni.Asteria.Tests{
                     double end=model.BridgeHalfSpan+AsteriaCanyonModel.BuildingMargin;
                     Assert.That(model.TreadHeight(a,side*(end+30)),Is.EqualTo(landing).Within(AsteriaCanyonModel.FootingDepth/2),"橋の端の段は平ら");
                     Assert.That(model.Uncarved(a,side*end)-landing,Is.EqualTo(model.BridgeDepthBelowRim).Within(1e-6),"橋の端の段");
+                }
+            }
+        }
+
+        /// <summary>
+        /// 経路の端の丸みの座標は、峡谷の距離（端点までの距離）と一致し、横（φ = ±π/2）で経路の上の点とつながる。
+        /// 丸みの建物は段の上（足元は設計の段の高さ、4 隅の地形はその下）にあり、端の区間の段のメッシュは丸みまで延びて地形より上にある。
+        /// </summary>
+        [Test]
+        public void CapsContinueTheTerracesAroundTheEnds([Values(0,1)]int end){
+            AsteriaCanyonModel model=this.Model();
+            double half=this.layout.CanyonHalfWidth,run=this.layout.CanyonRun,along=end==0?0:model.Length;
+            foreach(double r in new[]{half-run*0.5,half*0.6,half+AsteriaCanyonModel.RimWallGap}){
+                for(int i=1;i<12;i++){
+                    double phi=-Math.PI/2+Math.PI*i/12;
+                    model.CapDirection(end,r,phi,out double x,out double y,out double z);
+                    AsteriaFrames.BodyToLayout(x,y,z,out double lx,out double ly,out double lz);
+                    Assert.That(this.layout.CanyonDistance(lx,ly,lz),Is.EqualTo(r).Within(0.5),$"r={r} φ={phi}");
+                }
+                foreach(int side in new[]{-1,1}){
+                    model.CapDirection(end,r,side*Math.PI/2,out double x,out double y,out double z);
+                    model.Direction(along,side*r,out double sx,out double sy,out double sz);
+                    Assert.That(this.Distance(x,y,z,sx,sy,sz),Is.LessThan(0.01),$"横の端 r={r} side={side}");
+                }
+            }
+            var buildings=model.CapBuildings(end);
+            Assert.That(buildings.Count,Is.GreaterThan(300),"丸みの段に建物が並ぶ");
+            foreach(AsteriaCanyonModel.Building b in buildings){
+                // Along は向き φ、Across は端の中心からの距離 r
+                double fromRim=half-b.Across;
+                Assert.That(fromRim+b.Depth/2,Is.EqualTo((b.Tread+1)*run-AsteriaCanyonModel.BuildingMargin).Within(1e-6),"前面は段の中心の側の縁の手前");
+                Assert.That(fromRim-b.Depth/2,Is.GreaterThan(b.Tread*run),"奥は段の壁に掛からない");
+                Assert.That(b.Along,Is.InRange(-Math.PI/2,Math.PI/2),"丸みの中");
+                double tread=model.CapUncarved(end,b.Across,b.Along)-250*(b.Tread+1);
+                Assert.That(tread,Is.EqualTo(b.Base).Within(0.5),"足元は設計の段の高さ");
+                for(int i=0;i<4;i++){
+                    double p=b.Along+((i&1)==0?-0.5:0.5)*b.Length/b.Across,r=b.Across+((i&2)==0?-0.5:0.5)*b.Depth;
+                    Assert.That(model.CapGround(end,r,p),Is.LessThan(b.Base),"地形は段より下");
+                }
+            }
+            int segment=end==0?0:model.SegmentCount-1;
+            UnityEngine.Mesh first=model.BuildTerraces(segment,out _).Build("CapTestA",0);
+            UnityEngine.Mesh second=model.BuildTerraces(segment,out _).Build("CapTestB",0);
+            try{
+                Assert.That(second.vertexCount,Is.EqualTo(first.vertexCount));
+                Assert.That(second.bounds,Is.EqualTo(first.bounds));
+                // 区間の長さ方向に、端の丸み（縁の壁の内側の面まで）だけ延びる
+                model.SegmentRange(segment,out double from,out double to);
+                double reach=(to-from)/2+half+AsteriaCanyonModel.RimWallGap;
+                UnityEngine.Bounds bounds=first.bounds;
+                double extent=end==0?-bounds.min.z:bounds.max.z;
+                Assert.That(extent,Is.InRange(reach-10,reach+1));
+            }finally{
+                UnityEngine.Object.DestroyImmediate(first);
+                UnityEngine.Object.DestroyImmediate(second);
+            }
+            // 丸みの踏み面の中ほどは、地形より 1 m 以上上
+            for(int k=0;k+1<this.layout.CanyonSteps;k++){
+                double r=half-(k+0.5)*run;
+                foreach(double phi in new[]{-1.2,0.0,0.7}){
+                    double tread=model.CapUncarved(end,r,phi)-250*(k+1);
+                    Assert.That(tread-model.CapGround(end,r,phi),Is.GreaterThanOrEqualTo(AsteriaLayout.CanyonTerrainClearance-1e-6),$"段 {k} φ={phi}");
                 }
             }
         }

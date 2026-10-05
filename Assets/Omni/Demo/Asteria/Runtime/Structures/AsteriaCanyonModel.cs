@@ -23,7 +23,8 @@ namespace Omni.Asteria{
     /// 段の高さは、峡谷を掘る前の地面の高さ（台地の起伏に沿う）から設計の段の深さ（AsteriaLayout.CanyonTreadDepth）を引いた値です。
     /// 掘る前の地面の高さは、区間ごとに経路に沿って StationSpacing ごと・段の縁ごとの格子で求めて補間します（区間あたり約 240 点。
     /// 起伏の波長は数十 km 以上なので、補間の誤差は 0.1 m 未満）。地形（地表 LOD）は段の下の角を結ぶ斜面より 1 m 低いので、段のメッシュは埋もれません。
-    /// 経路の両端（半幅以内）は段が端の丸みに沿って曲がるので、段のメッシュと建物を置きません（地形の斜面と地表のシェーダーの段の帯が描く）。
+    /// 経路の両端の丸み（始点の手前・終点の先の半円。峡谷の距離は端点までの距離）では、段・縁の壁・建物を端の中心からの同心円に沿って置き、
+    /// 最初と最後の区間に含めます（丸みの座標は CapDirection: 端の中心からの距離 r と向き φ）。経路の上の段は、端の近くでも断面が経路に垂直です。
     /// </summary>
     public sealed class AsteriaCanyonModel{
         /// <summary>区間の長さ（m）。</summary>
@@ -198,8 +199,59 @@ namespace Omni.Asteria{
             return this.Interpolate(grid,along,side,fromRim)-this.layout.CanyonTreadDepth(this.half-fromRim);
         }
 
-        /// <summary>経路の両端の丸みに掛からず、段のメッシュと建物を置ける範囲か。</summary>
-        private bool Straight(double along)=>along>=this.half&&along<=this.length-this.half;
+        /// <summary>端の丸みの円弧を分ける数（縁の壁の内側の円弧で 1 片 500 m 以下。どの段の円も同じ向きで分け、隣の段と辺を共有する）。</summary>
+        private int CapPieces=>(int)Math.Ceiling(Math.PI*(this.half+RimWallGap)/500.0);
+
+        /// <summary>区間 index が含む端の丸み（0 = 始点、1 = 終点）。</summary>
+        private IEnumerable<int> Caps(int index){
+            if(index==0){yield return 0;}
+            if(index==this.SegmentCount-1){yield return 1;}
+        }
+
+        /// <summary>
+        /// 経路の端 end（0 = 始点、1 = 終点）の丸みの点の地表の単位方向（天体座標）。端の中心から距離 r（m）、
+        /// 向き phi（ラジアン。0 が経路の外へまっすぐ、±π/2 が横の ± の側で、経路の上の across = ±r の点と一致する）。
+        /// </summary>
+        public void CapDirection(int end,double r,double phi,out double x,out double y,out double z){
+            this.layout.CanyonPoint(end==0?0:this.length,out double cx,out double cy,out double cz,out double tx,out double ty,out double tz);
+            double nx=cy*tz-cz*ty,ny=cz*tx-cx*tz,nz=cx*ty-cy*tx;
+            double nl=Math.Sqrt(nx*nx+ny*ny+nz*nz);
+            nx/=nl;ny/=nl;nz/=nl;
+            double outward=end==0?-1:1,co=Math.Cos(phi),si=Math.Sin(phi);
+            double ux=outward*tx*co+nx*si,uy=outward*ty*co+ny*si,uz=outward*tz*co+nz*si;
+            double angle=r/this.radius,c=Math.Cos(angle),s=Math.Sin(angle);
+            AsteriaFrames.LayoutToBody(cx*c+ux*s,cy*c+uy*s,cz*c+uz*s,out x,out y,out z);
+        }
+
+        /// <summary>端の丸みの点（端の中心からの距離 r、向き phi、基準半径からの高さ）の局所座標。</summary>
+        public Vector3 CapPoint(in AsteriaLocalFrame frame,int end,double r,double phi,double heightMeters){
+            this.CapDirection(end,r,phi,out double x,out double y,out double z);
+            double rr=this.radius+heightMeters;
+            return frame.Local(x*rr,y*rr,z*rr);
+        }
+
+        /// <summary>端の丸みの、掘る前の地面の高さ（m）。</summary>
+        public double CapUncarved(int end,double r,double phi){
+            this.CapDirection(end,r,phi,out double x,out double y,out double z);
+            return this.height.SampleUncarvedHeightMeters(x,y,z);
+        }
+
+        /// <summary>端の丸みの地形（地表 LOD）の高さ（m）。</summary>
+        public double CapGround(int end,double r,double phi){
+            this.CapDirection(end,r,phi,out double x,out double y,out double z);
+            return this.height.SampleHeightMeters(x,y,z);
+        }
+
+        /// <summary>端の丸みの、円弧の分け目（i = 0..CapPieces）ごと・縁からの距離の格子（gridFromRim）ごとの、掘る前の地面の高さ。</summary>
+        private double[,] CapGrid(int end){
+            int n=this.CapPieces;
+            var grid=new double[n+1,this.gridFromRim.Length];
+            for(int i=0;i<=n;i++){
+                double phi=-Math.PI/2+Math.PI*i/n;
+                for(int j=0;j<this.gridFromRim.Length;j++){grid[i,j]=this.CapUncarved(end,this.half-this.gridFromRim[j],phi);}
+            }
+            return grid;
+        }
 
         /// <summary>
         /// 区間 index の段の上の建物（設計図と同じ分布: 長さ 80〜260 m の 0.8 倍、間隔 30〜300 m、高さ 20 m〜段の 0.8 倍、奥行き 60 m〜段の奥行きの半分）。
@@ -223,10 +275,8 @@ namespace Omni.Asteria{
                         if(a+lengthAlong>to){break;}
                         double front=(k+1)*this.run-BuildingMargin;
                         double center=a+lengthAlong/2;
-                        if(this.Straight(a)&&this.Straight(a+lengthAlong)){
-                            double fromRim=front-bd/2;
-                            result.Add(new Building(center,side*(this.half-fromRim),lengthAlong,bd,bh,this.GridTread(grid,center,side,fromRim),k));
-                        }
+                        double fromRim=front-bd/2;
+                        result.Add(new Building(center,side*(this.half-fromRim),lengthAlong,bd,bh,this.GridTread(grid,center,side,fromRim),k));
                         a+=bw+gap;
                     }
                 }
@@ -239,7 +289,7 @@ namespace Omni.Asteria{
             this.SegmentRange(index,out double from,out double to);
             var result=new List<double>();
             for(double a=Math.Ceiling((from-this.conduitSpacing/2)/this.conduitSpacing)*this.conduitSpacing+this.conduitSpacing/2;a<to;a+=this.conduitSpacing){
-                if(a>=from&&this.Straight(a)){result.Add(a);}
+                if(a>=from){result.Add(a);}
             }
             return result;
         }
@@ -249,7 +299,7 @@ namespace Omni.Asteria{
             this.SegmentRange(index,out double from,out double to);
             var result=new List<double>();
             for(double a=FirstBridge;a<this.length;a+=BridgeSpacing){
-                if(a>=from&&a<to&&this.Straight(a)){result.Add(a);}
+                if(a>=from&&a<to){result.Add(a);}
             }
             return result;
         }
@@ -275,7 +325,6 @@ namespace Omni.Asteria{
             frame=this.SegmentFrame(index);
             this.SegmentRange(index,out double from,out double to);
             var kit=new AsteriaMeshKit();
-            if(!this.Straight(from)||!this.Straight(to)){return kit;}
             Grid grid=this.BuildGrid(index);
             for(int side=-1;side<=1;side+=2){
                 for(int i=0;i+1<grid.Stations;i++){
@@ -299,7 +348,34 @@ namespace Omni.Asteria{
                     }
                 }
             }
+            foreach(int end in this.Caps(index)){this.AddCapTerraces(kit,frame,end);}
             return kit;
+        }
+
+        /// <summary>端の丸みの段（経路の上の段と同じ断面を、端の中心からの同心円に沿って回したもの）。</summary>
+        private void AddCapTerraces(AsteriaMeshKit kit,in AsteriaLocalFrame frame,int end){
+            double[,] grid=this.CapGrid(end);
+            int n=this.CapPieces;
+            for(int i=0;i<n;i++){
+                double phi0=-Math.PI/2+Math.PI*i/n,phi1=-Math.PI/2+Math.PI*(i+1)/n,phiMid=(phi0+phi1)/2;
+                for(int k=0;k+1<this.steps;k++){
+                    // 格子の番号: 0 = 縁の壁の外、1 = 縁の壁の内側の面、2 + k = 段の壁 k（縁から k × 段の奥行き）
+                    int j0=k==0?1:2+k,j1=3+k;
+                    double r0=this.half-this.gridFromRim[j0],r1=this.half-this.gridFromRim[j1];
+                    double depth=(k+1)*this.step;
+                    Vector3 p00=this.CapPoint(frame,end,r0,phi0,grid[i,j0]-depth),p10=this.CapPoint(frame,end,r0,phi1,grid[i+1,j0]-depth);
+                    Vector3 p01=this.CapPoint(frame,end,r1,phi0,grid[i,j1]-depth),p11=this.CapPoint(frame,end,r1,phi1,grid[i+1,j1]-depth);
+                    double rMid=(r0+r1)/2,hMid=(grid[i,j0]+grid[i,j1])/2-depth;
+                    Vector3 up=this.CapPoint(frame,end,rMid,phiMid,hMid+1)-this.CapPoint(frame,end,rMid,phiMid,hMid);
+                    kit.Quad(p00,p10,p11,p01,up,AsteriaPart.Structure);
+                    // 段の壁 k+1（踏み面 k の中心の側の縁から、踏み面 k+1 の RiserOverlap 下まで）
+                    double drop=depth+this.step+RiserOverlap;
+                    Vector3 q00=this.CapPoint(frame,end,r1,phi0,grid[i,j1]-drop),q10=this.CapPoint(frame,end,r1,phi1,grid[i+1,j1]-drop);
+                    double wallMid=(grid[i,j1]+grid[i+1,j1])/2-depth-this.step/2;
+                    Vector3 inward=this.CapPoint(frame,end,r1-10,phiMid,wallMid)-this.CapPoint(frame,end,r1,phiMid,wallMid);
+                    kit.Quad(q00,q10,p11,p01,inward,AsteriaPart.Structure);
+                }
+            }
         }
 
         /// <summary>区間 index の建物・導管・縁の壁・橋・列車を局所座標で組み立てます（名所の材質の部位）。</summary>
@@ -314,9 +390,13 @@ namespace Omni.Asteria{
             foreach(double a in this.Conduits(index)){
                 for(int side=-1;side<=1;side+=2){this.AddConduit(kit,frame,grid,a,side);}
             }
-            // 縁の壁は段のメッシュと同じく、経路の端の丸み（段が曲がる所）には置かない
-            if(this.Straight(from)&&this.Straight(to)){
-                for(int side=-1;side<=1;side+=2){this.AddRimWall(kit,frame,grid,from,to,side);}
+            for(int side=-1;side<=1;side+=2){this.AddRimWall(kit,frame,grid,from,to,side);}
+            foreach(int end in this.Caps(index)){
+                double[,] cap=this.CapGrid(end);
+                this.AddCapRimWall(kit,frame,end,cap);
+                foreach(Building b in this.CapBuildings(end,cap)){
+                    this.AddCapBox(kit,frame,end,b.Across,b.Along,b.Length,b.Depth,b.Base-FootingDepth,b.Base+b.Height);
+                }
             }
             foreach(double a in this.Bridges(index)){this.AddBridge(kit,frame,grid,a);}
             var random=new AsteriaRandom(AsteriaHash.Hash4((uint)index,7u,0x7A1u,this.seed));
@@ -407,6 +487,87 @@ namespace Omni.Asteria{
                 kit.Quad(ob1,ob0,ot0,ot1,-inward,AsteriaPart.Dark);
                 kit.Quad(it0,it1,ot1,ot0,it0-ib0,AsteriaPart.Dark);
             }
+        }
+
+        /// <summary>端の丸みの縁の壁（経路の上の縁の壁と同じ断面を、端の中心からの同心円に沿って回したもの）。</summary>
+        private void AddCapRimWall(AsteriaMeshKit kit,in AsteriaLocalFrame frame,int end,double[,] grid){
+            double inner=this.half+RimWallGap,outer=inner+RimWallThickness;
+            double drop=this.step+AsteriaLayout.CanyonTerrainClearance+RiserOverlap;
+            int n=this.CapPieces;
+            for(int i=0;i<n;i++){
+                double phi0=-Math.PI/2+Math.PI*i/n,phi1=-Math.PI/2+Math.PI*(i+1)/n;
+                double g0=Math.Min(grid[i,0],grid[i,1]),g1=Math.Min(grid[i+1,0],grid[i+1,1]);
+                double b0=g0-drop,b1=g1-drop,t0=g0+this.rimWallHeight,t1=g1+this.rimWallHeight;
+                Vector3 ib0=this.CapPoint(frame,end,inner,phi0,b0),ib1=this.CapPoint(frame,end,inner,phi1,b1);
+                Vector3 it0=this.CapPoint(frame,end,inner,phi0,t0),it1=this.CapPoint(frame,end,inner,phi1,t1);
+                Vector3 ob0=this.CapPoint(frame,end,outer,phi0,b0),ob1=this.CapPoint(frame,end,outer,phi1,b1);
+                Vector3 ot0=this.CapPoint(frame,end,outer,phi0,t0),ot1=this.CapPoint(frame,end,outer,phi1,t1);
+                Vector3 inward=it0-ot0;
+                kit.Quad(ib0,ib1,it1,it0,inward,AsteriaPart.Dark);
+                kit.Quad(ob1,ob0,ot0,ot1,-inward,AsteriaPart.Dark);
+                kit.Quad(it0,it1,ot1,ot0,it0-ib0,AsteriaPart.Dark);
+            }
+        }
+
+        /// <summary>
+        /// 端の丸みの段の上の建物（経路の上と同じ分布を、段ごとの円弧に沿って並べる）。Building の Along は円弧の向き phi（ラジアン）、
+        /// Across は端の中心からの距離 r（m）、Length は円弧に沿った長さです。
+        /// </summary>
+        public List<Building> CapBuildings(int end)=>this.CapBuildings(end,this.CapGrid(end));
+
+        private List<Building> CapBuildings(int end,double[,] grid){
+            var result=new List<Building>();
+            int n=this.CapPieces;
+            for(int k=0;k<this.steps;k++){
+                var random=new AsteriaRandom(AsteriaHash.Hash4((uint)end,0xCAu,(uint)k,this.seed^0xCA9u));
+                double front=(k+1)*this.run-BuildingMargin;
+                double a=random.Range(0,120);
+                while(true){
+                    double bw=random.Range(80,260);
+                    double bh=random.Range(20,this.step*0.8);
+                    double bd=random.Range(60,this.run*0.5);
+                    double gap=random.Range(30,300);
+                    double lengthAlong=bw*0.8;
+                    double fromRim=front-bd/2;
+                    double r=this.half-fromRim;
+                    // 円弧（建物の中心の円で測る）の長さを超えたら終わり
+                    if(!(r>0)||a+lengthAlong>Math.PI*r){break;}
+                    double phi=-Math.PI/2+(a+lengthAlong/2)/r;
+                    // 掘る前の地面の高さは、円弧の分け目と縁からの距離の格子で補間（経路の上の段と同じ）
+                    double u=Math.Clamp((phi+Math.PI/2)/Math.PI*n,0,n);
+                    int i=Math.Min((int)Math.Floor(u),n-1);
+                    double fu=u-i;
+                    int j=0;
+                    while(j<this.gridFromRim.Length-2&&fromRim>this.gridFromRim[j+1]){j++;}
+                    double fv=Math.Clamp((fromRim-this.gridFromRim[j])/(this.gridFromRim[j+1]-this.gridFromRim[j]),0,1);
+                    double h0=grid[i,j]+(grid[i,j+1]-grid[i,j])*fv,h1=grid[i+1,j]+(grid[i+1,j+1]-grid[i+1,j])*fv;
+                    double ground=h0+(h1-h0)*fu-this.layout.CanyonTreadDepth(this.half-fromRim);
+                    result.Add(new Building(phi,r,lengthAlong,bd,bh,ground,k));
+                    a+=bw+gap;
+                }
+            }
+            return result;
+        }
+
+        /// <summary>端の丸みの箱（中心 r・phi、円弧に沿った長さ、半径の向きの奥行き、高さ y0〜y1）。側面は壁面、上面は床。底面は作りません。</summary>
+        private void AddCapBox(AsteriaMeshKit kit,in AsteriaLocalFrame frame,int end,double r,double phi,double lengthAlong,double depth,double y0,double y1){
+            var bottom=new Vector3[4];
+            var top=new Vector3[4];
+            double dphi=lengthAlong/2/r;
+            for(int i=0;i<4;i++){
+                double p=phi+(i==1||i==2?1:-1)*dphi;
+                double rr=r+(i>=2?0.5:-0.5)*depth;
+                bottom[i]=this.CapPoint(frame,end,rr,p,y0);
+                top[i]=this.CapPoint(frame,end,rr,p,y1);
+            }
+            Vector3 center=(bottom[0]+bottom[2]+top[0]+top[2])*0.25f;
+            for(int i=0;i<4;i++){
+                int j=(i+1)%4;
+                Vector3 mid=(bottom[i]+bottom[j]+top[i]+top[j])*0.25f;
+                kit.Quad(bottom[i],bottom[j],top[j],top[i],mid-center,AsteriaPart.Structure);
+            }
+            Vector3 up=(top[0]+top[2])*0.5f-(bottom[0]+bottom[2])*0.5f;
+            kit.Quad(top[0],top[1],top[2],top[3],up,AsteriaPart.Light);
         }
 
         /// <summary>縁から bridgeDepthBelowRim 下の段の縁から縁へ渡る橋（幅 30 m、厚さ 20 m）と、橋の上の列車。床の中心は両端の段の高さ（設計図と同じ）。</summary>

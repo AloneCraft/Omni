@@ -263,6 +263,63 @@ AsteriaSurfaceColor AsteriaSea(AsteriaSurfaceInfo s, float footprint)
     return c;
 }
 
+// 中央都市区の都市の計画の遠景（SCALE-1）。AsteriaCity が計画から焼いたラスタ（AsteriaCityRaster: R 屋根と広場、G 緑、B 水、
+// A 建物の平均の高さ ÷ 600 m、灯りは灯りの点いた地区の平均の高さ）を、計画の窓の中で塗ります。窓の縁の 1 km で元の模様へ戻します。
+// 近景の区画を作った所（_AsteriaCityTiles）は建物・公園・運河がメッシュなので、地面は舗装だけにします。
+// 平面座標は C# の AsteriaCityModel と同じ心射図法（スパイアが中心、軸は C# が _AsteriaCityAxes0〜2 に渡す）。
+float4 _AsteriaCityAxes0;     // xyz = スパイアの単位方向（配置の座標）、w = 半径(m)
+float4 _AsteriaCityAxes1;     // xyz = 東
+float4 _AsteriaCityAxes2;     // xyz = 北
+float4 _AsteriaCityPlanRect;  // xy = 窓の南西の隅（平面座標 m）、zw = 幅と高さ(m)。z = 0 なら無効
+float4 _AsteriaCityTileInfo;  // x = 区画の 1 辺(m)、yz = 印の原点の区画の番号、w = 印の 1 辺の画素数
+TEXTURE2D(_AsteriaCityPlan);
+SAMPLER(sampler_AsteriaCityPlan);
+TEXTURE2D(_AsteriaCityLights);
+SAMPLER(sampler_AsteriaCityLights);
+Texture2D<float> _AsteriaCityTiles;
+
+// 近景のメッシュと同じ材質の明るさ（AsteriaStructurePass.hlsl の名所の部位: 屋根と広場は Light、壁面は Structure、公園、運河）
+static const float3 AsteriaCityPaving = float3(0.40, 0.39, 0.37);
+static const float3 AsteriaCityRoof = float3(0.62, 0.62, 0.60);
+static const float3 AsteriaCityFacade = float3(0.52, 0.53, 0.55);
+static const float3 AsteriaCityPark = float3(0.20, 0.27, 0.23);
+static const float3 AsteriaCityWater = float3(0.025, 0.05, 0.09);
+
+AsteriaSurfaceColor AsteriaCityPlanOverlay(AsteriaSurfaceInfo s, float3 d, AsteriaSurfaceColor old)
+{
+    float denominator = dot(d, _AsteriaCityAxes0.xyz);
+    if (_AsteriaCityPlanRect.z <= 0.0 || denominator <= 0.0) { return old; }
+    float2 p = _AsteriaCityAxes0.w * float2(dot(d, _AsteriaCityAxes1.xyz), dot(d, _AsteriaCityAxes2.xyz)) / denominator;
+    float2 local = p - _AsteriaCityPlanRect.xy;
+    float edge = min(min(local.x, _AsteriaCityPlanRect.z - local.x), min(local.y, _AsteriaCityPlanRect.w - local.y));
+    float weight = saturate(edge / 1000.0);
+    if (weight <= 0.0) { return old; }
+    // 分岐の中なので、勾配は明示します（異方性のフィルターに使う）
+    float2 uv = local / _AsteriaCityPlanRect.zw;
+    float2 dx = ddx(uv), dy = ddy(uv);
+    float4 plan = SAMPLE_TEXTURE2D_GRAD(_AsteriaCityPlan, sampler_AsteriaCityPlan, uv, dx, dy);
+    float lit = SAMPLE_TEXTURE2D_GRAD(_AsteriaCityLights, sampler_AsteriaCityLights, uv, dx, dy).r;
+    int2 tile = (int2)floor(p / _AsteriaCityTileInfo.x) - (int2)_AsteriaCityTileInfo.yz;
+    int count = (int)_AsteriaCityTileInfo.w;
+    float built = (all(tile >= 0) && all(tile < count)) ? _AsteriaCityTiles.Load(int3(tile, 0)) : 0.0;
+    float far = 1.0 - built;
+    // 建物の壁と、その影が見える割合: 平均の高さが高いほど、斜めから見るほど増えます（壁は日向と日陰の平均で、下地の 0.55 倍）
+    float height = plan.a * 600.0;
+    float oblique = 1.0 - abs(dot(s.view, d));
+    float facade = saturate(height / 150.0) * (0.35 + 0.65 * oblique);
+    float3 albedo = lerp(AsteriaCityPaving, AsteriaCityRoof, plan.r);
+    albedo = lerp(albedo, AsteriaCityFacade * 0.55, facade);
+    albedo = lerp(albedo, AsteriaCityPark, plan.g);
+    albedo = lerp(albedo, AsteriaCityWater, plan.b);
+    AsteriaSurfaceColor city = (AsteriaSurfaceColor)0;
+    city.albedo = lerp(AsteriaCityPaving, albedo, far);
+    city.roughness = lerp(0.7, 0.08, plan.b * far);
+    city.specular = 0.9 * plan.b * far;
+    // 夜の窓の灯り: 壁の面積は建物の高さにほぼ比例するので、灯りの点いた地区の平均の高さに比例させます
+    city.emission = float3(1.0, 0.72, 0.38) * (lit * 600.0 / 120.0) * far;
+    return AsteriaBlendColor(old, city, weight);
+}
+
 // d は配置の座標の単位方向（地方の濃淡のノイズに使う）。
 AsteriaSurfaceColor AsteriaSurfaceAppearance(AsteriaSurfaceInfo s, float3 d, float footprint)
 {
@@ -291,7 +348,7 @@ AsteriaSurfaceColor AsteriaSurfaceAppearance(AsteriaSurfaceInfo s, float3 d, flo
             break;
         }
         case ASTERIA_ZONE_CENTRAL:
-            c = AsteriaUrban(s, d, footprint, 1.6, float3(1.35, 1.27, 1.12));
+            c = AsteriaCityPlanOverlay(s, d, AsteriaUrban(s, d, footprint, 1.6, float3(1.35, 1.27, 1.12)));
             break;
         case ASTERIA_ZONE_PLAZA:
         {
@@ -335,8 +392,9 @@ AsteriaSurfaceColor AsteriaSurfaceAppearance(AsteriaSurfaceInfo s, float3 d, flo
     return c;
 }
 
-// 主星の光での陰影。normalWS は物理の法線（天体座標）、viewWS は画素からカメラへの方向、up は惑星の中心から外向き。
-float3 AsteriaShadeSurface(AsteriaSurfaceColor c, float3 normalWS, float3 viewWS, float3 up)
+// 主星の光での陰影。normalWS は物理の法線（天体座標）、viewWS は画素からカメラへの方向、up は天体の中心から外向き、
+// atmosphere は空の光の倍率（惑星 1、大気の無い衛星 0）。
+float3 AsteriaShadeSurface(AsteriaSurfaceColor c, float3 normalWS, float3 viewWS, float3 up, float atmosphere)
 {
     float3 l = normalize(_AsteriaSunDirection.xyz);
     float irradiance = _AsteriaSunDirection.w;
@@ -354,7 +412,7 @@ float3 AsteriaShadeSurface(AsteriaSurfaceColor c, float3 normalWS, float3 viewWS
         float fresnel = 0.02 + 0.98 * pow(1.0 - saturate(dot(normalWS, viewWS)), 5.0);
         color += sun * spec * fresnel * c.specular * ndl;
     }
-    color += c.albedo * _AsteriaParams.z;
+    color += c.albedo * AsteriaGroundAmbient(normalWS, up, l, atmosphere);
     // 灯りは夜側と夕方だけ。昼に残すと、稼働する区が明るい四角と縁取りとして地面に浮く（主星が地平線から約 7° 上で消える）。
     color += c.emission * _AsteriaParams.y * (1.0 - daylight);
     return color * _AsteriaSunColor.a;
