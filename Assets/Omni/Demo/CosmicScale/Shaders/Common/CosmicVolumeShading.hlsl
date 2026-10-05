@@ -515,7 +515,8 @@ TEXTURE2D_ARRAY(_CosmicGuideArray); SAMPLER(sampler_CosmicGuideArray);
 float4 _CosmicGuideBasis[48];
 // 星雲のスラブごと: x = 形の模型の番号（CosmicNebulaModels.hlsl、0 は模型なし）、y = _CosmicGuideColumn の層の番号。
 float4 _CosmicGuideModel[16];
-// 形の模型の視線ごとの合計（CosmicVolumeBake.compute の BakeGuideColumn）。R = 「重み ÷ |法線・視線|」の合計、G = 塵の層を載せる交点の番号。
+// 形の模型の視線ごとの合計（CosmicVolumeBake.compute の BakeGuideColumn）。R = 曲面の「重み × 見る向きの倍率」の合計、G = 塵の層を載せる交点の番号、
+// B = 下地の体積の密度の積分。
 TEXTURE2D_ARRAY(_CosmicGuideColumn); SAMPLER(sampler_CosmicGuideColumn);
 // 1 = guide の配列がある（面で描く）。0 = 焼いた体積で描く。
 float _CosmicGuideCards;
@@ -586,17 +587,43 @@ float4 CosmicGuidedCards(CosmicRay ray, uint slab)
     return float4(color, dust);
 }
 
-// ── 画像のガイドの星雲を、形の模型の薄い曲面で描く（Docs/Plans/CosmicNebula3D.md） ──
-// 視線と模型の曲面（CosmicNebulaModels.hlsl）の交点を手前から順に重ねます。交点の放射 = その点を主役のカメラから画像の面へ投影した
-// 位置の色 × 曲面の重み ÷ 主役の視線の上の「重み × 見る向きの倍率」の合計（_CosmicGuideColumn の R）× この視線の見る向きの倍率
-// （CosmicSurfaceSlant: 斜めほど明るく、見かけの輪郭の近くでは滑らかに消える）。
-// 主役のカメラから見ると、視線ごとの明るさの合計がちょうど画像になり、横や上から見ると画像が模型の曲面（殻・環・放物面）に
-// 貼られたように縮んで見えます（厚さの無い面なので、筋にもぼけにもならない）。
-// 塵: 主役の視線の上で、重みの合計が模型ごとの割合（CosmicNebulaDustFraction）に達する交点（_CosmicGuideColumn の G）に、
-// 主役の視線の透過率が 1 − 0.92·塵 になる薄い吸収の層を載せます（斜めに横切るほど濃く）。
+// ── 画像のガイドの星雲を、形の模型の下地の体積と細部の曲面で描く（Docs/Plans/CosmicNebula3D.md） ──
+// 画像の光を 2 つに分けます（2026-10-05 のユーザーの判断「粗い光は体積、細部だけ曲面」）。
+// ・下地 = min(画像, COSMIC_NEBULA_BASE_FRACTION × ぼかした画像)。縁へなだらかに薄れる体積（CosmicNebulaVolumeDensity）に置き、
+//   主役の視線ごとの密度の積分（_CosmicGuideColumn の B）で割ります。輪郭が出ず、光が滑らかなので斜めから見ても筋が目立ちません。
+// ・細部 = 画像 − 下地（0 以上）。模型の厚さの無い曲面の交点に置き、主役の視線の上の「重み × 見る向きの倍率」の合計（R）で割ります
+//   （見る向きの倍率 CosmicSurfaceSlant は cos² で、輪郭へなだらかに消える）。画像の細部は曲面に貼られたように縮んで見え、筋になりません。
+// どちらも、主役のカメラの視線のどの点も画像の同じ画素（主役のカメラから画像の面への投影）の値を持つので、主役のカメラから見た
+// 明るさの合計はちょうど画像です。体積の歩みと曲面の交点は、奥行きの順に重ねます（塵の層より奥の光だけが暗くなる）。
+// 塵: 主役の視線の上で、曲面の重みの合計が模型ごとの割合（CosmicNebulaDustFraction）に達する交点（G）に、主役の視線の透過率が
+// 1 − 0.92·塵 になる薄い吸収の層を載せます。
 bool CosmicGuideModeled(uint slab) { return _CosmicGuideModel[slab].x > 0.5; }
 
-float4 CosmicGuidedSurfaces(CosmicRay ray, uint slab)
+// 主役のカメラ（eye）からの視線の上の点 x の、画像の色・下地・細部・視線ごとの合計。
+struct CosmicGuidedSample
+{
+    float2 p;
+    float4 g;
+    float3 baseColor, detailColor;
+    float4 column;
+    float window;
+};
+
+CosmicGuidedSample CosmicGuidedSampleAt(uint slab, float3 x, float3 eye, float footprint)
+{
+    CosmicGuidedSample sample = (CosmicGuidedSample)0;
+    sample.p = CosmicGuideProject(x, eye);
+    float lod = clamp(log2(max(footprint * _CosmicGuideInfo.x * 0.5, 1e-6)), 0.0, _CosmicGuideInfo.y - 1.0);
+    sample.g = CosmicGuideSample(slab, sample.p, lod);
+    float3 low = CosmicGuideSample(slab, sample.p, max(COSMIC_NEBULA_BASE_LOD, lod)).rgb;
+    sample.baseColor = min(sample.g.rgb, COSMIC_NEBULA_BASE_FRACTION * low);
+    sample.detailColor = sample.g.rgb - sample.baseColor;
+    sample.column = SAMPLE_TEXTURE2D_ARRAY_LOD(_CosmicGuideColumn, sampler_CosmicGuideColumn, sample.p * 0.5 + 0.5, _CosmicGuideModel[slab].y, 0);
+    sample.window = smoothstep(1.0, 0.6, length(sample.p)) * smoothstep(1.0, 0.85, length(x));
+    return sample;
+}
+
+float4 CosmicGuidedNebula(CosmicRay ray, uint slab)
 {
     float4 r0 = _CosmicGuideBasis[slab * 3], r1 = _CosmicGuideBasis[slab * 3 + 1], r2 = _CosmicGuideBasis[slab * 3 + 2];
     float3 eye = float3(r0.w, r1.w, r2.w);
@@ -606,7 +633,7 @@ float4 CosmicGuidedSurfaces(CosmicRay ray, uint slab)
     float3 d = float3(dot(r0.xyz, ray.direction), dot(r1.xyz, ray.direction), dot(r2.xyz, ray.direction));
     float uIn = ray.enter * 2.0, uOut = ray.exit * 2.0;
     uint model = (uint)(_CosmicGuideModel[slab].x + 0.5);
-    float slice = _CosmicGuideModel[slab].y;
+    // 曲面の交点を集めます。
     float hitU[COSMIC_SURFACE_HITS];
     uint hitSurface[COSMIC_SURFACE_HITS];
     uint count = 0;
@@ -625,41 +652,60 @@ float4 CosmicGuidedSurfaces(CosmicRay ray, uint slab)
     float3 color = 0;
     float transmittance = 1.0;
     float previous = -1e30;
-    [loop] for (uint h = 0; h < count; h++)
+    uint done = 0;
+    // 下地の体積の歩数（ワイプでは半分、CosmicShellShade と同じ）。
+    int steps = max((int)(COSMIC_VOLUME_STEPS * max(_CosmicP3.w, 0.25) * (CosmicIsObserverPass() ? 0.5 : 1.0)), 8);
+    float du = (uOut - uIn) / steps;
+    // 歩みの始点のずらし（CosmicShellShade と同じ、画素座標のハッシュの白色ノイズ）。
+    float2 pixel = floor(ray.screenUV * _ScaledScreenParams.xy);
+    float jitter = CosmicHash3(int3((int)pixel.x, (int)pixel.y, 977)).x;
+    [loop] for (int step = 0; step <= steps; step++)
     {
-        // まだ重ねていない交点のうち、いちばん手前のもの（交点は 20 個までなので選択で十分）。
-        uint best = 0; float bestU = 1e30;
-        [loop] for (uint m = 0; m < count; m++)
+        float uStep = step < steps ? uIn + (step + jitter) * du : 1e30;
+        // この歩みより手前の曲面の交点（細部）を、手前から順に重ねます（交点は 20 個までなので選択で十分）。
+        [loop] for (; done < count; done++)
         {
-            if (hitU[m] > previous && hitU[m] < bestU) { bestU = hitU[m]; best = m; }
+            uint best = 0; float bestU = 1e30;
+            [loop] for (uint m = 0; m < count; m++)
+            {
+                if (hitU[m] > previous && hitU[m] < bestU) { bestU = hitU[m]; best = m; }
+            }
+            if (bestU > uStep) break;
+            previous = bestU;
+            uint index = hitSurface[best];
+            CosmicNebulaSurface surface = CosmicNebulaSurfaceAt(model, index);
+            float3 x = o + d * bestU;
+            float3 n = CosmicSurfaceNormal(surface, x);
+            float cosView = abs(dot(n, d));
+            float footprint = ray.pixelAngle * bestU / max(cosView, 0.2);
+            CosmicGuidedSample sample = CosmicGuidedSampleAt(slab, x, eye, footprint);
+            if (abs(sample.p.x) >= 1.0 || abs(sample.p.y) >= 1.0) continue;
+            float3 heroOrigin, heroDirection;
+            CosmicGuideRay(sample.p, eye, heroOrigin, heroDirection);
+            float cosHero = abs(dot(n, heroDirection));
+            // 主役のカメラから見た明るさの COSMIC_SURFACE_MAX_GAIN 倍まで（主役のカメラから見ると両者は同じなので、正面の一致は保たれます）。
+            float slant = min(CosmicSurfaceSlant(cosView), COSMIC_SURFACE_MAX_GAIN * CosmicSurfaceSlant(cosHero));
+            // 拡大されて guide の画素が見えるほど近いときだけ、細かい模様を足します（平均は 1 のまま）。
+            float magnified = saturate(-log2(max(footprint * _CosmicGuideInfo.x, 1e-6)) * 0.5);
+            float detail = magnified > 0.0 ? max(1.0 + magnified * 0.45 * CosmicFbmTex(x * 24.0 + _CosmicBody.z, 3, footprint * 24.0, 2.1, 0.55), 0.0) : 1.0;
+            color += transmittance * sample.detailColor * (CosmicSurfaceWeight(surface, x) * slant / max(sample.column.r, 1e-6) * sample.window * detail);
+            if (abs(CosmicSurfaceHitCode(index, CosmicSurfaceHeroRoot(surface, x, eye)) - sample.column.g) < 0.25)
+            {
+                float tau = -log(max(1.0 - 0.92 * saturate(sample.g.a) * sample.window, 0.02)) * max(cosHero, COSMIC_SURFACE_MIN_COSINE);
+                transmittance *= exp(-tau / max(cosView, COSMIC_SURFACE_MIN_COSINE));
+            }
         }
-        previous = bestU;
-        uint index = hitSurface[best];
-        CosmicNebulaSurface surface = CosmicNebulaSurfaceAt(model, index);
-        float3 x = o + d * bestU;
-        float2 p = CosmicGuideProject(x, eye);
-        if (abs(p.x) >= 1.0 || abs(p.y) >= 1.0) continue;
-        float3 n = CosmicSurfaceNormal(surface, x);
-        float cosView = abs(dot(n, d));
-        float3 heroOrigin, heroDirection;
-        CosmicGuideRay(p, eye, heroOrigin, heroDirection);
-        float cosHero = max(abs(dot(n, heroDirection)), COSMIC_SURFACE_MIN_COSINE);
-        // 画素の大きさ（単位半径）から guide のミップを選びます。斜めに見るほど広がります。
-        float footprint = ray.pixelAngle * bestU / max(cosView, 0.2);
-        float slant = CosmicSurfaceSlant(cosView);
-        float lod = clamp(log2(max(footprint * _CosmicGuideInfo.x * 0.5, 1e-6)), 0.0, _CosmicGuideInfo.y - 1.0);
-        float4 g = CosmicGuideSample(slab, p, lod);
-        float weight = CosmicSurfaceWeight(surface, x);
-        float4 column = SAMPLE_TEXTURE2D_ARRAY_LOD(_CosmicGuideColumn, sampler_CosmicGuideColumn, p * 0.5 + 0.5, slice, 0);
-        float window = smoothstep(1.0, 0.6, length(p)) * smoothstep(1.0, 0.85, length(x));
-        // 拡大されて guide の画素が見えるほど近いときだけ、細かい模様を足します（平均は 1 のまま）。
-        float magnified = saturate(-log2(max(footprint * _CosmicGuideInfo.x, 1e-6)) * 0.5);
-        float detail = magnified > 0.0 ? max(1.0 + magnified * 0.45 * CosmicFbmTex(x * 24.0 + _CosmicBody.z, 3, footprint * 24.0, 2.1, 0.55), 0.0) : 1.0;
-        color += transmittance * g.rgb * (weight / max(column.r, 1e-4) * window * detail * slant);
-        if (abs(CosmicSurfaceHitCode(index, CosmicSurfaceHeroRoot(surface, x, eye)) - column.g) < 0.25)
+        if (step >= steps) break;
+        // 下地の体積の 1 歩。
+        float3 x = o + d * uStep;
+        float density = CosmicNebulaVolumeDensity(model, x);
+        if (density > 1e-5)
         {
-            float tau = -log(max(1.0 - 0.92 * saturate(g.a) * window, 0.02)) * cosHero;
-            transmittance *= exp(-tau / max(cosView, COSMIC_SURFACE_MIN_COSINE));
+            CosmicGuidedSample sample = CosmicGuidedSampleAt(slab, x, eye, ray.pixelAngle * max(uStep, 1e-4));
+            if (abs(sample.p.x) < 1.0 && abs(sample.p.y) < 1.0)
+            {
+                color += transmittance * sample.baseColor * (density / max(sample.column.b, 1e-6) * sample.window * du);
+            }
         }
     }
     color *= _CosmicP1.w * _CosmicP0.w;
@@ -685,13 +731,13 @@ float4 CosmicShellShade(CosmicRay ray)
     }
     float length01 = exit - enter;
     if (length01 <= 0) return 0;
-    // 画像のガイドの星雲は、guide の配列があれば、形の模型の薄い曲面（CosmicGuidedSurfaces）か、模型がまだ無ければ 1 枚の面（CosmicGuidedCards）で描きます。
+    // 画像のガイドの星雲は、guide の配列があれば、形の模型（CosmicGuidedNebula）か、模型がまだ無ければ 1 枚の面（CosmicGuidedCards）で描きます。
     int guideCode = CosmicSlabCode();
     if (_CosmicGuideCards > 0.5 && guideCode >= 1 && guideCode < 101 &&
         (((((uint)(_CosmicGuidedMask + 0.5)) >> (uint)(guideCode - 1)) & 1u) != 0u))
     {
         uint guideSlab = (uint)(guideCode - 1);
-        return CosmicGuideModeled(guideSlab) ? CosmicGuidedSurfaces(ray, guideSlab) : CosmicGuidedCards(ray, guideSlab);
+        return CosmicGuideModeled(guideSlab) ? CosmicGuidedNebula(ray, guideSlab) : CosmicGuidedCards(ray, guideSlab);
     }
     int steps = (int)(COSMIC_VOLUME_STEPS * max(_CosmicP3.w, 0.25));
     // 画像のガイドから作った星雲は、奥行きの層が薄いので歩数を2倍にします（取りこぼすと中心から放射状の筋が出たため）。

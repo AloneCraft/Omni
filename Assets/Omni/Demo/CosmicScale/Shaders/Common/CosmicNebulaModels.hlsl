@@ -1,12 +1,14 @@
 // CosmicScale の画像のガイドを持つ星雲の「形の模型」（Docs/Plans/CosmicNebula3D.md）。観測で分かっている立体の形を、
-// 画像の面の座標 v（単位半径の球、xy = 画像の横・縦、z = 奥行き。主役のカメラは −z の側）の、厚さの無い曲面の組で表します。
-// 色と明るさは画像（ガイド）が決め、ここは「各画素の光を視線の上のどの曲面の点に置くか」だけを決めます。
+// 画像の面の座標 v（単位半径の球、xy = 画像の横・縦、z = 奥行き。主役のカメラは −z の側）で表します。
+// 色と明るさは画像（ガイド）が決め、ここは「各画素の光を視線の上のどこに置くか」だけを決めます。画像の光は 2 つに分けて置きます
+// （2026-10-05 のユーザーの判断「粗い光は体積、細部だけ曲面」）:
+// ・下地（画像を超えない滑らかな光）は、縁へなだらかに薄れる体積（CosmicNebulaVolumeDensity）。輪郭が出ず、光が滑らかなので斜めでも筋が目立たない。
+// ・細部（画像 − 下地）は、厚さの無い曲面の組（以下）。斜めから見ても画像の細部が曲面に貼られたように縮んで見え、筋にならない。
 // 曲面の種類: 楕円体（球を含む。殻・泡・ローブ・柱）、平らな環（環・円盤。重みは半径の分布）、手前へ開いた放物面（HII 領域の電離の面）。
-// 曲面の点の放射 = 画像の色 × 曲面の重み ÷ 主役の視線の上の「重み ÷ |法線・視線|」の合計（CosmicVolumeBake.compute の BakeGuideColumn）。
-// 見る向きの視線では、曲面を斜めに横切るほど明るく（÷ |法線・視線|、COSMIC_SURFACE_MIN_COSINE で頭打ち。薄い層の縁の明るさ）、
-// 主役のカメラから見ると、視線ごとの明るさの合計がちょうど画像になります。各画素の光は曲面の上の点になるので、斜めから見ても
-// 画像が曲面に貼られたように縮んで見え、筋にもぼけにもなりません（厚さのある体積に置くと、近く斜めに見たとき主役の視線の向きに
-// 伸びて筋になった。2026-10-05 のユーザーの判断で厳密に薄い面にした）。
+// 曲面の点の放射 = 細部の色 × 曲面の重み × 見る向きの倍率（CosmicSurfaceSlant）÷ 主役の視線の上の同じ量の合計（CosmicVolumeBake.compute の
+// BakeGuideColumn の R）。見る向きの倍率は cos² で、見かけの輪郭へなだらかに 0 になります（輪郭の線を出さない）。主役のカメラから見ると、
+// 視線ごとの明るさの合計がちょうど画像になります。各画素の細部は曲面の上の点になるので、斜めから見ても画像が曲面に貼られたように
+// 縮んで見え、筋にもぼけにもなりません（厚さのある体積だけに置くと、近く斜めに見たとき主役の視線の向きに伸びて筋になった）。
 // 数値は文献と画像の計測から決め、どの関数も compute と描画（CosmicVolumeShading.hlsl）で同じものを使います。
 // 純粋な数式だけで、他の include に依存しません。
 #ifndef COSMIC_NEBULA_MODELS_INCLUDED
@@ -28,9 +30,18 @@
 // 1 つの模型の曲面の数の上限と、1 本の視線の交点の数の上限（楕円体と放物面は 2 つ、平らな環は 1 つ）。
 #define COSMIC_SURFACE_MAX 10
 #define COSMIC_SURFACE_HITS 20
-// 曲面を斜めに横切るときの明るさの倍率 1 / |法線・視線| の上限（2 倍）。厚さの無い面の縁で無限大にならないように。
-// 10 倍では、殻の縁が明るい輪郭になり、かにの入れ子の殻が玉ねぎのように、外側の淡い殻がシャボン玉のように見えた。
+// 下地（体積に置く光）= min(画像, COSMIC_NEBULA_BASE_FRACTION × 画像のミップ COSMIC_NEBULA_BASE_LOD 段目（1024² で 32²）)。
+// 画像を超えないので、細部（画像 − 下地）は 0 以上になり、2 つを足すとちょうど画像になります。
+#define COSMIC_NEBULA_BASE_LOD 5.0
+#define COSMIC_NEBULA_BASE_FRACTION 0.7
+// 主役の視線の上の下地の体積の積分の歩数（BakeGuideColumn）。
+#define COSMIC_NEBULA_VOLUME_COLUMN_STEPS 256
+
+// 塵の層を斜めに横切るときの濃さの倍率 1 / |法線・視線| の上限（2 倍）。
 #define COSMIC_SURFACE_MIN_COSINE 0.5
+// 主役のカメラ以外の向きから見た曲面の明るさを、主役のカメラから見た明るさの何倍までにするか。主役のカメラから寝て見える曲面の点は、
+// 視線ごとの合計で割る値が小さいので、別の向きから正面に見ると何倍にも明るくなった（俯瞰の白く強い光）。
+#define COSMIC_SURFACE_MAX_GAIN 3.0
 
 struct CosmicNebulaSurface
 {
@@ -208,12 +219,13 @@ float3 CosmicSurfaceNormal(CosmicNebulaSurface s, float3 x)
     return n;
 }
 
-// 曲面を見る向きによる明るさの倍率（cosine = |法線・視線|）。斜めに横切るほど明るく（上限 2 倍）、さらに寝た所（見かけの輪郭の近く）では
-// 滑らかに消します。閉じた曲面の輪郭で模様が急に途切れ、斜めから見て泡やガラス玉のような幾何学的な形に見えたため。
+// 曲面を見る向きによる明るさの倍率（cosine = |法線・視線|）。正面で 1、寝るほど cos² でなだらかに暗くなり、見かけの輪郭で 0 になります。
+// ガスの雲に輪郭が出ないように（2026-10-05 のユーザーの指摘「星雲、ガス系に輪郭がでるのはいけない」）。以前の、斜めほど明るく輪郭の近くの
+// 狭い帯だけで消す倍率では、近く大きく写ると、くっきりした縁に見えた。
 // 主役の視線ごとの合計（BakeGuideColumn）にも同じ倍率を使うので、主役のカメラから見た明るさの合計は画像と一致したままです。
 float CosmicSurfaceSlant(float cosine)
 {
-    return smoothstep(0.0, 0.35, cosine) / max(cosine, COSMIC_SURFACE_MIN_COSINE);
+    return cosine * cosine;
 }
 
 // 曲面の点 x の重み（曲面の重み × 平らな環の半径の分布 × 塊）。
@@ -345,6 +357,63 @@ CosmicNebulaSurface CosmicTarantulaSurface(uint i)
     else if (i == 1) s = CosmicSurfaceParaboloid(float2(-0.02, 0.06), -0.18, -0.45, 0.6, 5.0);
     else if (i == 2) s = CosmicSurfaceHaze();
     return s;
+}
+
+// ── 下地の体積 ──
+// 縁へなだらかに薄れる体積の密度（ガウス型の広がり）。主役の視線ごとの積分（BakeGuideColumn の B）で割るので、正面は画像どおりです。
+// center を中心に、axis の向きの半径 c、side の向きの半径 b、残りの向きの半径 a の楕円体のガウス（半径の所で e^-1）。
+float CosmicModelBlob(float3 v, float3 center, float3 axis, float3 side, float a, float b, float c)
+{
+    float3 z = normalize(axis);
+    float3 y = normalize(side - z * dot(side, z));
+    float3 x = cross(y, z);
+    float3 d = v - center;
+    float3 e = float3(dot(d, x) / a, dot(d, y) / b, dot(d, z) / c);
+    return exp(-dot(e, e));
+}
+
+// 手前へ開いた放物面のまわりの厚い層（HII 領域の下地。奥の壁のまわりに光が厚く広がる）。
+float CosmicModelThickBlister(float3 v, float2 center, float depth, float curvature, float thickness, float extent)
+{
+    float2 d = v.xy - center;
+    float surface = depth - curvature * dot(d, d);
+    return CosmicModelGauss(v.z - surface, thickness) * exp(-dot(d, d) / (extent * extent));
+}
+
+float CosmicNebulaVolumeDensity(uint model, float3 v)
+{
+    float density = 0.0;
+    if (model == COSMIC_NEBULA_MODEL_RING)
+    {
+        float3 axis = normalize(float3(0.04, 0.10, 1.0));
+        density = CosmicModelBlob(v, 0, axis, float3(-0.259, -0.966, 0.0), 0.50, 0.45, 0.60);
+    }
+    else if (model == COSMIC_NEBULA_MODEL_HELIX)
+    {
+        density = CosmicModelBlob(v, 0, float3(0, 0, 1), float3(0.65, -0.76, 0.0), 0.50, 0.42, 0.40);
+    }
+    else if (model == COSMIC_NEBULA_MODEL_CATSEYE)
+    {
+        density = CosmicModelBlob(v, 0, float3(0.63, 0.78, 0.25), float3(-0.78, 0.63, 0.0), 0.32, 0.32, 0.50);
+    }
+    else if (model == COSMIC_NEBULA_MODEL_CRAB)
+    {
+        float3 sky = normalize(float3(-0.75, -0.66, 0.0));
+        density = CosmicModelBlob(v, 0, sky * cos(radians(15.0)) + float3(0, 0, 1) * sin(radians(15.0)), float3(-sky.y, sky.x, 0.0), 0.50, 0.48, 0.70);
+    }
+    else if (model == COSMIC_NEBULA_MODEL_ORION)
+    {
+        density = CosmicModelThickBlister(v, float2(-0.10, 0.08), 0.20, 0.5, 0.25, 0.9);
+    }
+    else if (model == COSMIC_NEBULA_MODEL_EAGLE)
+    {
+        density = CosmicModelThickBlister(v, float2(0.0, -0.1), 0.22, 0.45, 0.25, 0.9);
+    }
+    else if (model == COSMIC_NEBULA_MODEL_TARANTULA)
+    {
+        density = CosmicModelThickBlister(v, float2(-0.02, 0.06), 0.20, 0.35, 0.28, 0.9);
+    }
+    return density;
 }
 
 // 模型の i 番目の曲面（重みが 0 なら無い）。戻り値は 1 か所で返します（ループの中から呼ぶと、途中の return が

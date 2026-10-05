@@ -10,8 +10,9 @@ namespace Omni.CosmicScale{
     /// チャンネル: R = Hα など赤い輝線、G = [O III] の青緑 / 若い星の青、B = 塵（吸収）、A = 連続光（古い星・シンクロトロン・中心の星）。
     /// compute shader が使えない環境では global の _CosmicVolumeBaked を 0 にし、シェーダーは解析的な形へ戻します。
     /// 画像のガイドがある星雲は、ガイドの画像を配列のテクスチャ（_CosmicGuideArray）にもまとめます。形の模型（<see cref="ModelOf"/>、
-    /// CosmicNebulaModels.hlsl）がある星雲は、画像の色を模型の厚さの無い曲面の上に置いて描き（CosmicGuidedSurfaces。主役のカメラからの
-    /// 視線ごとの曲面の重みの合計を _CosmicGuideColumn に焼いて割り、正面を画像に一致させる）、模型の無い星雲はカメラへ向く 1 枚の面で描きます（CosmicGuidedCards）。
+    /// CosmicNebulaModels.hlsl）がある星雲は、画像の滑らかな下地を模型の体積に、細部を模型の厚さの無い曲面の上に置いて描き（CosmicGuidedNebula。
+    /// 主役のカメラからの視線ごとの曲面の重みの合計と体積の密度の積分を _CosmicGuideColumn に焼いて割り、正面を画像に一致させる）、
+    /// 模型の無い星雲はカメラへ向く 1 枚の面で描きます（CosmicGuidedCards）。
     /// 配列を作れない環境（ガイドの寸法・形式が揃わない、テクスチャの複写ができない）では、焼いた体積で描きます。
     /// </summary>
     public static class CosmicVolumeAtlas{
@@ -212,7 +213,7 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>
-        /// 形の模型がある画像のガイドの星雲について、主役のカメラからの視線ごとの曲面の重みの合計と、塵の層を載せる交点を焼きます
+        /// 形の模型がある画像のガイドの星雲について、主役のカメラからの視線ごとの曲面の重みの合計、塵の層を載せる交点、下地の体積の密度の積分を焼きます
         /// （CosmicVolumeBake.compute の BakeGuideColumn）。層の番号と模型の番号を _CosmicGuideModel に入れます。
         /// </summary>
         private static void BakeGuideColumns(ComputeShader bake,System.Collections.Generic.Dictionary<int,Vector3> eyes){

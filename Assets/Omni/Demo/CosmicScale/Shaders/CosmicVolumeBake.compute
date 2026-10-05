@@ -533,9 +533,10 @@ void BakeGuided(uint3 id : SV_DispatchThreadID)
 
 // ── 形の模型の視線ごとの合計（CosmicVolumeAtlas。Docs/Plans/CosmicNebula3D.md） ──
 // 画像のガイドを持ち形の模型がある星雲について、主役のカメラから画像の各画素（z = 0 の面の点 p）を通る視線と模型の曲面の交点を
-// 求め、「曲面の重み × 見る向きの倍率（CosmicSurfaceSlant）」の合計 N(p) と、塵の層を載せる交点の番号（重みの合計が模型ごとの割合 CosmicNebulaDustFraction に
-// 達する交点。CosmicSurfaceHitCode、無ければ −1）を、2 次元の配列テクスチャの 1 枚に書きます。描画（CosmicVolumeShading.hlsl の
-// CosmicGuidedSurfaces）は交点の放射を N(p) で割るので、主役のカメラから見た明るさの合計が画像と一致します。
+// 求め、「曲面の重み × 見る向きの倍率（CosmicSurfaceSlant）」の合計 N(p)（R）と、塵の層を載せる交点の番号（G。重みの合計が模型ごとの割合
+// CosmicNebulaDustFraction に達する交点。CosmicSurfaceHitCode、無ければ −1）と、下地の体積の密度の積分（B）を、2 次元の配列テクスチャの
+// 1 枚に書きます。描画（CosmicVolumeShading.hlsl の CosmicGuidedNebula）は細部を R で、下地を B で割るので、主役のカメラから見た明るさの
+// 合計が画像と一致します。
 #include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicNebulaModels.hlsl"
 #pragma kernel BakeGuideColumn
 
@@ -552,12 +553,17 @@ void BakeGuideColumn(uint3 id : SV_DispatchThreadID)
     float3 origin, direction;
     CosmicGuideRay(p, _GuideEye.xyz, origin, direction);
     uint model = (uint)_ColumnModel;
-    float total = 0.0, dustCode = -1.0;
+    float total = 0.0, dustCode = -1.0, volume = 0.0;
     float b = dot(origin, direction), c = dot(origin, origin) - 1.0, disc = b * b - c;
     if (disc > 0.0)
     {
         float root = sqrt(disc);
         float tIn = max(-b - root, 0.0), tOut = -b + root;
+        float dt = (tOut - tIn) / COSMIC_NEBULA_VOLUME_COLUMN_STEPS;
+        [loop] for (uint step = 0; step < COSMIC_NEBULA_VOLUME_COLUMN_STEPS; step++)
+        {
+            volume += CosmicNebulaVolumeDensity(model, origin + direction * (tIn + (step + 0.5) * dt)) * dt;
+        }
         float hitT[COSMIC_SURFACE_HITS], hitW[COSMIC_SURFACE_HITS], hitCode[COSMIC_SURFACE_HITS];
         uint count = 0;
         [loop] for (uint i = 0; i < COSMIC_SURFACE_MAX; i++)
@@ -592,7 +598,7 @@ void BakeGuideColumn(uint3 id : SV_DispatchThreadID)
             if (accumulated >= target && total > 0.0) { dustCode = hitCode[best]; break; }
         }
     }
-    _ColumnTarget[uint3(id.xy, (uint)_ColumnSlice)] = float4(total, dustCode, 0.0, 0.0);
+    _ColumnTarget[uint3(id.xy, (uint)_ColumnSlice)] = float4(total, dustCode, volume, 0.0);
 }
 
 // ── ミップマップ（CosmicVolumeAtlas.BuildMipmaps） ──
