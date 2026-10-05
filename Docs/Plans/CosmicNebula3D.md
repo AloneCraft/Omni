@@ -97,7 +97,16 @@ CosmicScale の画像のガイドを持つ 7 つの星雲（キャッツアイ�
      録画の道具（開発用の `CosmicScaleRecording`）が開始で上げ、終了で戻す。
    - 録画の設定は録画の道具が組む（Game View 1920×1080、60 fps 固定、音声あり、Apple ProRes 422 HQ の中間ファイル `Recordings/<名前>_ProRes.mov`）。
      Unity Recorder は VP9 を書けないので、ffmpeg（libvpx-vp9 + Opus）で WebM へ変換する。
-   - 実時間の Player の通しのフレーム時間は未計測（共有 Editor の空きを待っている）。
+   - 実時間の Player の計測（2026-10-06、Windows D3D12、RTX 4060 Ti、1920×1080 のウィンドウ、`-cosmic-acceptance`。`CosmicScaleAcceptance/report.json`）:
+     | ビルド | 俯瞰（ワイプ） | 通しの平均 | p95 | p99 |
+     |---|---|---|---|---|
+     | 2026-10-05 11:32（星雲は 1 枚の面、旧円盤） | あり | 28.9 ms | 75.8 ms | 86.0 ms |
+     | 同上 | なし（`-cosmic-wipe=0`） | 11.2 ms | 25.0 ms | 35.0 ms |
+     | 0b4c670e（立体の星雲、巨大な円盤） | あり | 26.4 ms | 51.6 ms | 61.5 ms |
+     | 同上 | なし | 13.8 ms | 24.1 ms | 31.7 ms |
+     - 立体の星雲の段は、1 枚の面のときの約 6 ms から約 16 ms に増えた。巨大な円盤のブラックホールの段は旧円盤より軽い（OJ 287 で平均 29.9 → 17.4 ms）。
+     - 銀河の段（大マゼラン雲・天の川・バーナード・マリン1）は両方のビルドで 23〜28 ms。俯瞰は既定で表示され、平均で約 13 ms を足す。
+     - 計画の目安（通しの平均 8.3 ms・p99 28.6 ms、2026-10-03、俯瞰が無かった頃）は、どの条件でも超えている。
 6. 文書（`CosmicScaleDesign.md` へ移す）、テスト、コミット。その後、CosmicScale と CosmicHierarchy の録画（VP9 WebM、60 fps、1920×1080、`D:\Unity\6.6\Omni\Recordings`）。
 
 ## 検証
