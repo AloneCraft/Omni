@@ -18,6 +18,7 @@ namespace Omni.CosmicScale.Editor{
     /// コマンド: build | status | open | play | stop | test | seek:&lt;u&gt; | pause | resume | shots | shot:&lt;u&gt; | grab:&lt;名前&gt; | timing:&lt;u&gt;:&lt;フレーム数&gt; | gameview-rect
     /// | fovdrag:&lt;溝の始め 0〜1&gt;:&lt;溝の終わり 0〜1&gt;:&lt;フレーム数&gt;
     /// | procedural:on | procedural:off（星雲を配布物と同じ手続きのガイドで描くか。Play 中に切り替える。Domain Reload で off に戻る）
+    /// | procguide:&lt;名前&gt;（手続きのガイドの各スライスを Logs/CosmicScale/Screens/&lt;名前&gt;_&lt;星雲&gt;.png へ書き出す。符号化した値のまま）
     /// </summary>
     [InitializeOnLoad]
     public static class CosmicScaleAutomation{
@@ -99,6 +100,7 @@ namespace Omni.CosmicScale.Editor{
                 CosmicVolumeAtlas.Release();
                 return "procedural="+CosmicVolumeAtlas.PreferProceduralGuides;
             }
+            if(text.StartsWith("procguide:",StringComparison.Ordinal)){return DumpProceduralGuides(text.Substring(10));}
             if(text=="status"){return Status();}
             if(text=="open"){OpenSceneSingle();return "opened "+CosmicScaleSceneBuilder.ScenePath;}
             if(text=="play"){OpenSceneSingle();EditorApplication.isPlaying=true;return "entering play";}
@@ -195,6 +197,36 @@ namespace Omni.CosmicScale.Editor{
             for(int i=0;i<SceneManager.sceneCount;i++){Scene scene=SceneManager.GetSceneAt(i);if(scene.isDirty){dirty.Add(string.IsNullOrEmpty(scene.path)?"(untitled)":scene.path);}}
             if(dirty.Count>0){throw new InvalidOperationException("未保存の Scene があるため CosmicScale を開きません: "+string.Join(", ",dirty));}
             EditorSceneManager.OpenScene(CosmicScaleSceneBuilder.ScenePath,OpenSceneMode.Single);
+        }
+
+        /// <summary>手続きのガイドの各スライス（ミップ 0）を PNG へ書き出します（平方根で符号化した値のまま。RGB = 光、塵は書きません）。</summary>
+        private static string DumpProceduralGuides(string name){
+            RenderTexture guide=CosmicVolumeAtlas.ProceduralGuide;
+            if(guide==null){throw new InvalidOperationException("手続きのガイドがありません（Play 中に procedural:on）。");}
+            string folder=Path.Combine("Logs","CosmicScale","Screens");
+            Directory.CreateDirectory(folder);
+            var flat=new RenderTexture(guide.width,guide.height,0,guide.format,RenderTextureReadWrite.Linear);
+            var read=new Texture2D(guide.width,guide.height,TextureFormat.RGBA32,false,true);
+            var written=new StringBuilder();
+            try{
+                foreach(CosmicVolumeAtlas.Slab slab in CosmicVolumeAtlas.All){
+                    if(slab.Galaxy||CosmicVolumeAtlas.ModelOf(slab.Id)==0||slab.Index>=guide.volumeDepth){continue;}
+                    Graphics.CopyTexture(guide,slab.Index,0,flat,0,0);
+                    RenderTexture previous=RenderTexture.active;
+                    RenderTexture.active=flat;
+                    read.ReadPixels(new Rect(0,0,guide.width,guide.height),0,0);
+                    RenderTexture.active=previous;
+                    Color32[] pixels=read.GetPixels32();
+                    for(int i=0;i<pixels.Length;i++){pixels[i].a=255;}
+                    read.SetPixels32(pixels);read.Apply(false);
+                    string path=Path.Combine(folder,name+"_"+slab.Id+".png");
+                    File.WriteAllBytes(path,read.EncodeToPNG());
+                    written.Append(path).Append('\n');
+                }
+            }finally{
+                flat.Release();UnityEngine.Object.DestroyImmediate(flat);UnityEngine.Object.DestroyImmediate(read);
+            }
+            return written.ToString();
         }
 
         private static string Status(){

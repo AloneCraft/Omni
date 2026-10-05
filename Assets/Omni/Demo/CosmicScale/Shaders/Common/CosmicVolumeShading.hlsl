@@ -15,6 +15,9 @@
 #include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicGuideGlobals.hlsl"
 
 #define COSMIC_VOLUME_STEPS 32
+// 歩数の品質の倍率（CosmicRenderQuality。録画では 2、実時間は 1。未設定の 0 も 1）。
+float _CosmicQualitySteps;
+float CosmicQualitySteps() { return max(_CosmicQualitySteps, 1.0); }
 
 // 起動時に焼いた3次元密度（CosmicVolumeAtlas）。_CosmicBody.w = スラブの番号（星雲 1.., 銀河 101.., 0 は焼いた形を使わない）。
 TEXTURE3D(_CosmicNebulaAtlas); SAMPLER(sampler_CosmicNebulaAtlas);
@@ -649,7 +652,7 @@ float4 CosmicGuidedNebula(CosmicRay ray, uint slab)
     float previous = -1e30;
     uint done = 0;
     // 下地の体積の歩数（ワイプでは半分、CosmicShellShade と同じ）。
-    int steps = max((int)(COSMIC_VOLUME_STEPS * max(_CosmicP3.w, 0.25) * (CosmicIsObserverPass() ? 0.5 : 1.0)), 8);
+    int steps = max((int)(COSMIC_VOLUME_STEPS * max(_CosmicP3.w, 0.25) * CosmicQualitySteps() * (CosmicIsObserverPass() ? 0.5 : 1.0)), 8);
     float du = (uOut - uIn) / steps;
     // 歩みの始点のずらし（CosmicShellShade と同じ、画素座標のハッシュの白色ノイズ）。
     float2 pixel = floor(ray.screenUV * _ScaledScreenParams.xy);
@@ -734,7 +737,7 @@ float4 CosmicShellShade(CosmicRay ray)
         uint guideSlab = (uint)(guideCode - 1);
         return CosmicGuideModeled(guideSlab) ? CosmicGuidedNebula(ray, guideSlab) : CosmicGuidedCards(ray, guideSlab);
     }
-    int steps = (int)(COSMIC_VOLUME_STEPS * max(_CosmicP3.w, 0.25));
+    int steps = (int)(COSMIC_VOLUME_STEPS * max(_CosmicP3.w, 0.25) * CosmicQualitySteps());
     // 画像のガイドから作った星雲は、奥行きの層が薄いので歩数を2倍にします（取りこぼすと中心から放射状の筋が出たため）。
     int code = CosmicSlabCode();
     if (_CosmicVolumeBaked > 0.5 && code >= 1 && code < 101 && (((((uint)(_CosmicGuidedMask + 0.5)) >> (uint)(code - 1)) & 1u) != 0u)) steps *= 2;

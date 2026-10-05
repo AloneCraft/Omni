@@ -280,6 +280,26 @@ namespace Omni.CosmicScale.Tests{
         }
 
         /// <summary>
+        /// 描画の品質: 実時間は体積の歩数の倍率 1（global が未設定でも 1）、録画の間だけ <see cref="CosmicRenderQuality.RecordingStepScale"/> 倍で、
+        /// 録画を終えると 1 に戻ります（CosmicScaleRecording が切り替える）。
+        /// </summary>
+        [Test]
+        public void RecordingQualityRaisesTheVolumeStepsOnlyWhileRecording(){
+            bool was=CosmicRenderQuality.Recording;
+            try{
+                CosmicRenderQuality.SetRecording(false);
+                Assert.That(CosmicRenderQuality.StepScale,Is.EqualTo(1f),"実時間");
+                CosmicRenderQuality.SetRecording(true);
+                Assert.That(CosmicRenderQuality.StepScale,Is.EqualTo(CosmicRenderQuality.RecordingStepScale),"録画");
+                Assert.That(CosmicRenderQuality.RecordingStepScale,Is.GreaterThan(1f));
+                CosmicRenderQuality.SetRecording(false);
+                Assert.That(CosmicRenderQuality.StepScale,Is.EqualTo(1f),"録画の後");
+            }finally{
+                CosmicRenderQuality.SetRecording(was);
+            }
+        }
+
+        /// <summary>
         /// 配布物（画像のガイドが無い）の手続きの星: 同じ模型とシードからは同じ星になり、明るい順で、画像の面の円の中にあり、
         /// 主な星（惑星状星雲の中心星など）は決めた奥行きにあります。黒体の色は熱いほど青く、成分の和は 1 です。
         /// </summary>

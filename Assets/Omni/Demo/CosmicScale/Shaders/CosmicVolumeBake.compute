@@ -604,13 +604,19 @@ void BakeGuideColumn(uint3 id : SV_DispatchThreadID)
 // ── 手続きのガイド（配布物: 画像のガイドが無いとき。CosmicVolumeAtlas.CreateProceduralGuides、Docs/Plans/CosmicNebula3D.md の段階 4） ──
 // 形の模型（CosmicNebulaModels.hlsl）の曲面と下地の体積から、主役のカメラで見た正面の絵を作ります。描くとき（CosmicGuidedNebula）は
 // 画像のガイドと同じく、この絵の光を同じ模型の曲面と体積へ配るので、正面ではこの絵どおりに、横や上からは模型の立体に見えます。
-// ・曲面: 主役の視線と曲面の交点ごとに、曲面の重み（塊を含む）÷ |法線・視線|（視線が殻を斜めに長く通るほど明るい縁。4 倍まで）
+// ・曲面: 主役の視線と曲面の交点ごとに、曲面の重み（塊を含む）÷ |法線・視線|（視線が殻を斜めに長く通るほど明るい縁。2 倍まで。
+//   4 倍では外側の淡い殻の縁が硬い同心の輪の線になった）。見かけの輪郭の手前（|法線・視線| < 0.3）でなだらかに 0 へ下げ、厚さのある殻のように
+//   輪郭で光が急に切れないようにします（切れると、球や殻が硬い縁の円盤に見えた）。
 //   × 繊維の模様（3次元の fBm と稜線のノイズを交点の位置で読むので、立体に貼り付いた模様）× 星雲ごとの色。
 // ・下地の体積: 密度の積分 × 星雲ごとの色 × 淡い斑。
 // ・塵: 主に HII 領域（オリオン・わし・タランチュラ）の稜線のノイズの暗い筋と、わしの柱（柱の曲面の交点）。
+// ・大きな構造: 低周波の斑（明るい雲と暗い隙間。HII 領域は強く、惑星状星雲は弱く）と、HII 領域は星団（空洞の中心）に近いほど明るい包絡。
+// ・外形: 3 次元の位置（単位球）と画像の面の位置の両方で、縁へなだらかに消します（単位球で切った曲面の硬い円の縁と、
+//   模型の外側の淡い殻（重み 0.02 未満、画像の残りの光の受け皿）が、どの星雲も同じ丸い赤い円盤に見せていたため。淡い殻は光らせない）。
 // 色は輝線で決めます: Hα・[N II] の赤、[O III] の青緑、かにのシンクロトロンの青白。惑星状星雲は内側ほど [O III]、外側ほど Hα・[N II]。
 // どれも観測の画像をなぞらない「それらしい」絵です。出力（_ProcRawTarget、半精度）: RGB = 生の明るさ、A = 塵（0..1）。
-// 明るさの尺度は ToneProceduralGuide が画像全体の平均で揃えます（生の明るさのミップの最上段 = 平均）。
+// 明るさの尺度は ToneProceduralGuide が画像全体の平均で揃えます（生の明るさのミップの最上段 = 平均）。丸めは最大の成分で行い、
+// 色の比は保ちます（成分ごとに丸めると、明るい所が白く飛んだ）。
 #pragma kernel BakeProceduralGuide
 #pragma kernel ToneProceduralGuide
 #pragma kernel DownsampleGuide
@@ -639,11 +645,11 @@ float3 ProceduralSurfaceColor(uint model, uint i, float3 x, float n)
     float r = length(x);
     float3 red = lerp(COSMIC_PROC_HALPHA, COSMIC_PROC_NII, n);
     float3 c = red;
-    if (model == COSMIC_NEBULA_MODEL_RING) c = i == 0 ? lerp(COSMIC_PROC_OIII, red, smoothstep(0.30, 0.46, r)) : red;
+    if (model == COSMIC_NEBULA_MODEL_RING) c = i == 0 ? lerp(lerp(COSMIC_PROC_OIII, COSMIC_PROC_WARM, smoothstep(0.26, 0.36, r)), red, smoothstep(0.38, 0.5, r)) : red;
     else if (model == COSMIC_NEBULA_MODEL_HELIX) c = i <= 1 ? lerp(COSMIC_PROC_OIII, red, smoothstep(0.10, 0.26, r)) : red;
-    else if (model == COSMIC_NEBULA_MODEL_CATSEYE) c = i <= 1 ? lerp(COSMIC_PROC_OIII, COSMIC_PROC_WARM, n * n) : (i <= 3 ? COSMIC_PROC_NII : red);
+    else if (model == COSMIC_NEBULA_MODEL_CATSEYE) c = i <= 1 ? lerp(float3(0.35, 0.75, 1.0), COSMIC_PROC_OIII, n) : (i <= 3 ? COSMIC_PROC_NII : lerp(COSMIC_PROC_OIII, float3(0.6, 0.7, 1.0), n));
     else if (model == COSMIC_NEBULA_MODEL_CRAB) c = lerp(COSMIC_PROC_NII, float3(0.95, 0.85, 0.35), n);
-    else if (model == COSMIC_NEBULA_MODEL_ORION) c = i == 0 ? lerp(float3(0.65, 0.95, 0.85), COSMIC_PROC_HALPHA, smoothstep(0.06, 0.40, length(x.xy - float2(-0.10, 0.08)))) : COSMIC_PROC_HALPHA;
+    else if (model == COSMIC_NEBULA_MODEL_ORION) c = i == 0 ? lerp(lerp(float3(0.95, 0.85, 0.95), float3(0.6, 0.95, 0.85), 0.3 * n), COSMIC_PROC_HALPHA, smoothstep(0.08, 0.45, length(x.xy - float2(-0.10, 0.08)))) : COSMIC_PROC_HALPHA;
     else if (model == COSMIC_NEBULA_MODEL_EAGLE) c = lerp(COSMIC_PROC_HOT, lerp(COSMIC_PROC_HALPHA, COSMIC_PROC_WARM, 0.3 * n), smoothstep(0.05, 0.45, length(x.xy - float2(0.04, 0.12))));
     else if (model == COSMIC_NEBULA_MODEL_TARANTULA) c = lerp(COSMIC_PROC_HOT, lerp(COSMIC_PROC_HALPHA, COSMIC_PROC_OIII, 0.35 * n), smoothstep(0.03, 0.35, length(x.xy - float2(-0.02, 0.06))));
     return c;
@@ -656,13 +662,56 @@ float3 ProceduralVolumeColor(uint model, float3 x, float n)
     if (model == COSMIC_NEBULA_MODEL_CRAB) return COSMIC_PROC_SYNCHROTRON;
     if (model == COSMIC_NEBULA_MODEL_RING || model == COSMIC_NEBULA_MODEL_HELIX || model == COSMIC_NEBULA_MODEL_CATSEYE)
     {
-        return lerp(COSMIC_PROC_OIII, COSMIC_PROC_HALPHA, smoothstep(0.15, 0.42, r));
+        // 中心ほど電離が進んだ青（He II・[O III]）、外へ青緑、外側は Hα。
+        return lerp(lerp(float3(0.3, 0.5, 1.0), COSMIC_PROC_OIII, smoothstep(0.08, 0.25, r)), COSMIC_PROC_HALPHA, smoothstep(0.25, 0.45, r));
     }
     return ProceduralSurfaceColor(model, 0, x, n);
 }
 
-// 下地の体積の光の倍率（かにはシンクロトロンの光が中を満たす）と、塵の強さ。
-float ProceduralVolumeGain(uint model) { return model == COSMIC_NEBULA_MODEL_CRAB ? 1.6 : 0.5; }
+// 大きな斑の強さ（0..1）と、HII 領域の包絡の中心（星団、画像の面）と広がり。
+float ProceduralPatchStrength(uint model)
+{
+    return (model == COSMIC_NEBULA_MODEL_ORION || model == COSMIC_NEBULA_MODEL_EAGLE || model == COSMIC_NEBULA_MODEL_TARANTULA || model == COSMIC_NEBULA_MODEL_CRAB) ? 1.0 : 0.45;
+}
+// HII 領域の星団（空洞の中心）からの近さ（0..1。惑星状星雲・かには 0）。
+float ProceduralCore(uint model, float3 x)
+{
+    float2 center = float2(0, 0);
+    float spread = 0.0;
+    if (model == COSMIC_NEBULA_MODEL_ORION) { center = float2(-0.10, 0.08); spread = 0.35; }
+    else if (model == COSMIC_NEBULA_MODEL_EAGLE) { center = float2(0.04, 0.0); spread = 0.45; }
+    else if (model == COSMIC_NEBULA_MODEL_TARANTULA) { center = float2(-0.02, 0.06); spread = 0.45; }
+    if (spread <= 0.0) return 0.0;
+    float2 d = x.xy - center;
+    return exp(-dot(d, d) / (spread * spread));
+}
+
+// 光の倍率: 大きな斑（星団の近くでは弱め、中心が暗い穴にならないように）× HII 領域の包絡（星団に近いほど明るい）。
+float ProceduralStructure(uint model, float3 x, float3 o)
+{
+    float core = ProceduralCore(model, x);
+    float patch = lerp(1.0, Sq(saturate(0.45 + 0.9 * Fbm(x * 1.6 + o + 23.0, 3))) * 2.0, ProceduralPatchStrength(model) * (1.0 - 0.85 * core));
+    bool hii = model == COSMIC_NEBULA_MODEL_ORION || model == COSMIC_NEBULA_MODEL_EAGLE || model == COSMIC_NEBULA_MODEL_TARANTULA;
+    return patch * (hii ? 0.1 + 2.2 * core : 1.0);
+}
+
+// 曲面ごとの光の倍率（模型の重みは画像の光を配る割合なので、手続きの絵では外側の淡い構造と、正面いっぱいに広がる泡を弱める）。
+float ProceduralSurfaceGain(uint model, uint i)
+{
+    float gain = 1.0;
+    if (model == COSMIC_NEBULA_MODEL_CATSEYE) gain = i <= 1 ? 0.18 : (i >= 4 ? 0.25 : 1.0);
+    else if (model == COSMIC_NEBULA_MODEL_RING && i >= 1) gain = 0.4;
+    return gain;
+}
+
+// 下地の体積の光の倍率（かにはシンクロトロンの光が中を満たす）と、塵の強さ。0.5 では手前を赤い霞が覆った。
+float ProceduralVolumeGain(uint model)
+{
+    // かにはシンクロトロンの光、惑星状星雲は中を満たす [O III] の青緑。HII 領域は 0.5 では手前を赤い霞が覆った。
+    if (model == COSMIC_NEBULA_MODEL_CRAB) return 2.5;
+    if (model == COSMIC_NEBULA_MODEL_RING || model == COSMIC_NEBULA_MODEL_HELIX || model == COSMIC_NEBULA_MODEL_CATSEYE) return 0.6;
+    return 0.25;
+}
 float ProceduralDustStrength(uint model)
 {
     float strength = 0.0;
@@ -694,7 +743,7 @@ void BakeProceduralGuide(uint3 id : SV_DispatchThreadID)
         [loop] for (uint i = 0; i < COSMIC_SURFACE_MAX; i++)
         {
             CosmicNebulaSurface s = CosmicNebulaSurfaceAt(model, i);
-            if (s.weight <= 0.0) continue;
+            if (s.weight <= 0.02) continue;
             float t0, t1;
             uint roots = CosmicSurfaceIntersect(s, origin, direction, t0, t1);
             [loop] for (uint k = 0; k < roots; k++)
@@ -702,8 +751,11 @@ void BakeProceduralGuide(uint3 id : SV_DispatchThreadID)
                 float t = k == 0 ? t0 : t1;
                 if (t < tIn || t > tOut) continue;
                 float3 x = origin + direction * t;
+                float fade = smoothstep(1.0, 0.55, length(x));
+                if (fade <= 0.0) continue;
                 float cosine = abs(dot(CosmicSurfaceNormal(s, x), direction));
-                float w = CosmicSurfaceWeight(s, x) / max(cosine, 0.25);
+                float w = CosmicSurfaceWeight(s, x) / max(cosine, 0.5) * smoothstep(0.0, 0.3, cosine);
+                w *= ProceduralSurfaceGain(model, i);
                 // わしの柱（曲面 1〜4）は光らない塵の柱。
                 if (model == COSMIC_NEBULA_MODEL_EAGLE && i >= 1 && i <= 4)
                 {
@@ -711,9 +763,12 @@ void BakeProceduralGuide(uint3 id : SV_DispatchThreadID)
                     continue;
                 }
                 float3 q = x * 5.0 + o + i * 3.1;
-                float fibers = 0.25 + 0.55 * saturate(0.5 + 0.5 * Fbm(q, 4)) + 1.1 * Sq(Sq(Ridged(x * 9.0 + o + 3.0 + i, 4)));
+                // 繊維: 稜線のノイズの細い筋（4 乗で細く）を主にし、fBm の斑を薄く敷きます。
+                // かには繊維の檻なので、一様な斑を薄くして中のシンクロトロンの光を見せます。
+                float sheet = model == COSMIC_NEBULA_MODEL_CRAB ? 0.3 : 1.0;
+                float fibers = (0.12 + 0.35 * saturate(0.5 + 0.5 * Fbm(q, 4))) * sheet + 2.2 * Sq(Sq(Ridged(x * 9.0 + o + 3.0 + i, 4)));
                 float n = saturate(0.5 + 0.6 * Fbm(x * 2.5 + o + 11.0, 3));
-                light += ProceduralSurfaceColor(model, i, x, n) * (w * fibers);
+                light += ProceduralSurfaceColor(model, i, x, n) * (w * fibers * fade * ProceduralStructure(model, x, o));
             }
         }
         // 下地の体積
@@ -726,7 +781,7 @@ void BakeProceduralGuide(uint3 id : SV_DispatchThreadID)
             if (density < 1e-4) continue;
             float n = saturate(0.5 + 0.6 * Fbm(x * 2.5 + o + 11.0, 3));
             float mottle = 0.6 + 0.8 * saturate(0.5 + 0.5 * Fbm(x * 3.5 + o + 5.0, 3));
-            glow += ProceduralVolumeColor(model, x, n) * (density * mottle * dt);
+            glow += ProceduralVolumeColor(model, x, n) * (density * mottle * ProceduralStructure(model, x, o) * smoothstep(1.0, 0.55, length(x)) * dt);
             volume += density * dt;
         }
         light += glow * ProceduralVolumeGain(model);
@@ -734,6 +789,7 @@ void BakeProceduralGuide(uint3 id : SV_DispatchThreadID)
     // 塵の筋（画像の面の稜線のノイズ。光のある所だけ）。
     float lanes = smoothstep(0.55, 0.85, Ridged(float3(p * 2.6, 1.7) + o, 4)) * saturate(0.5 + 0.7 * Fbm(float3(p * 1.3, 4.1) + o, 3));
     dust = saturate(max(dust, ProceduralDustStrength(model) * lanes * saturate(volume * 3.0)));
+    light *= smoothstep(1.0, 0.7, length(p));
     _ProcRawTarget[uint3(id.xy, (uint)_ProcSlice)] = float4(light, dust);
 }
 
@@ -745,7 +801,9 @@ void ToneProceduralGuide(uint3 id : SV_DispatchThreadID)
     float4 e = _ProcRawSource.Load(int4(id.xy, _ProcSlice, 0));
     float4 mean = _ProcRawSource.Load(int4(0, 0, _ProcSlice, _ProcTopMip));
     float gain = _ProcTargetMean / max(max(mean.r, max(mean.g, mean.b)), 1e-8);
-    float3 color = 1.0 - exp(-gain * max(e.rgb, 0.0));
+    float3 light = max(e.rgb, 0.0);
+    float peak = max(light.r, max(light.g, light.b));
+    float3 color = peak > 1e-8 ? light * ((1.0 - exp(-gain * peak)) / peak) : 0.0;
     _ProcGuideTarget[uint3(id.xy, (uint)_ProcSlice)] = sqrt(saturate(float4(color, e.a)));
 }
 
