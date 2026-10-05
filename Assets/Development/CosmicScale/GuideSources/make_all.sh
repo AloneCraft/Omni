@@ -13,3 +13,4 @@ run heic0515a Crab 0.0 "NASA, ESA and Allison Loll/Jeff Hester (Arizona State Un
 run heic0414a CatsEye 0.0 "ESA, NASA, HEIC and The Hubble Heritage Team (STScI/AURA)" https://esahubble.org/images/heic0414a/
 run eso1205a Helix 0.2 "ESO/VISTA/J. Emerson. Acknowledgment: Cambridge Astronomical Survey Unit" https://www.eso.org/public/images/eso1205a/ 60
 run tarantula Tarantula 0.4 "ESO/IDA/Danish 1.5 m/R. Gendler, C. C. Thöne, C. Féron, and J.-E. Ovaldsen" https://www.eso.org/public/images/tarantula/
+python "$G/key_stars.py" "$R"
