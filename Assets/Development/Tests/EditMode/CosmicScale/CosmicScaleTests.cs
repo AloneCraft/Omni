@@ -279,6 +279,87 @@ namespace Omni.CosmicScale.Tests{
         }
 
         /// <summary>
+        /// 配布物（画像のガイドが無い）の手続きの星: 同じ模型とシードからは同じ星になり、明るい順で、画像の面の円の中にあり、
+        /// 主な星（惑星状星雲の中心星など）は決めた奥行きにあります。黒体の色は熱いほど青く、成分の和は 1 です。
+        /// </summary>
+        [Test]
+        public void ProceduralNebulaStarsAreDeterministicSortedAndInsideTheImage(){
+            for(int model=1;model<=7;model++){
+                var parameters=CosmicNebulaProceduralStars.For(model);
+                var a=new Color[CosmicVolumeAtlas.MaxStars*2];var b=new Color[CosmicVolumeAtlas.MaxStars*2];
+                int count=CosmicNebulaProceduralStars.Write(model,101+model,a);
+                Assert.That(CosmicNebulaProceduralStars.Write(model,101+model,b),Is.EqualTo(count),"模型 "+model);
+                Assert.That(count,Is.EqualTo(Math.Min(parameters.Count,CosmicVolumeAtlas.MaxStars)).And.GreaterThan(0),"模型 "+model);
+                float previous=float.MaxValue;
+                bool keyFound=float.IsNaN(parameters.Key.z);
+                for(int k=0;k<count;k++){
+                    Assert.That(a[k*2],Is.EqualTo(b[k*2]),"同じシードなら同じ星");
+                    Color place=a[k*2],flux=a[k*2+1];
+                    Assert.That(new Vector2(place.r,place.g).magnitude,Is.LessThanOrEqualTo(1.0001f),"画像の面の円の中");
+                    Assert.That(flux.r,Is.GreaterThanOrEqualTo(0f));Assert.That(flux.g,Is.GreaterThanOrEqualTo(0f));Assert.That(flux.b,Is.GreaterThanOrEqualTo(0f));
+                    float total=flux.r+flux.g+flux.b;
+                    Assert.That(total,Is.LessThanOrEqualTo(previous*(1+1e-5f)),"明るい順");
+                    previous=total;
+                    if(place.b<1.5f){
+                        Assert.That(place.b,Is.EqualTo(parameters.Key.z),"主な星の奥行き");
+                        keyFound=true;
+                    }else{
+                        Assert.That(place.b,Is.EqualTo(9f),"ほかの星は模型から奥行きを選ぶ");
+                        Assert.That(total,Is.InRange(CosmicNebulaProceduralStars.MinimumFlux*0.999f,CosmicNebulaProceduralStars.MaximumFlux*1.001f));
+                    }
+                }
+                Assert.That(keyFound,Is.True,"模型 "+model+" の主な星");
+            }
+            Vector3 sun=CosmicNebulaProceduralStars.BlackbodyColor(5800),hot=CosmicNebulaProceduralStars.BlackbodyColor(30000),cool=CosmicNebulaProceduralStars.BlackbodyColor(3500);
+            Assert.That(sun.x+sun.y+sun.z,Is.EqualTo(1f).Within(1e-5f));
+            Assert.That(hot.z,Is.GreaterThan(hot.x),"熱い星は青い");Assert.That(cool.x,Is.GreaterThan(cool.z),"冷たい星は赤い");
+        }
+
+        /// <summary>
+        /// 配布物（画像のガイドが無い）では、形の模型がある 7 つの星雲すべてを、模型から作った手続きのガイドで描きます（立体の経路）。
+        /// ガイドの平均の明るさは画像のガイド（最大の成分の平均 0.05〜0.19）と同じ程度で、空でも真っ白でもありません。GPU（compute）で焼くので、
+        /// compute が使えない環境では確かめません。
+        /// </summary>
+        [Test]
+        public void ProceduralGuidesCoverEveryModeledNebulaWithImageLikeBrightness(){
+            if(!SystemInfo.supportsComputeShaders){Assert.Ignore("compute shader が使えません。");}
+            var bake=UnityEditor.AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Demo/CosmicScale/Shaders/CosmicVolumeBake.compute");
+            Assert.That(bake,Is.Not.Null);
+            bool prefer=CosmicVolumeAtlas.PreferProceduralGuides;
+            try{
+                CosmicVolumeAtlas.PreferProceduralGuides=true;
+                CosmicVolumeAtlas.Release();
+                CosmicVolumeAtlas.EnsureBaked(bake);
+                Assert.That(CosmicVolumeAtlas.ProceduralGuidesActive,Is.True,"手続きのガイドを作った");
+                RenderTexture guide=CosmicVolumeAtlas.ProceduralGuide;
+                const int level=4;
+                int size=guide.width>>level;
+                var flat=new RenderTexture(size,size,0,guide.format,RenderTextureReadWrite.Linear);
+                var read=new Texture2D(size,size,TextureFormat.RGBA32,false,true);
+                try{
+                    foreach(CosmicVolumeAtlas.Slab slab in CosmicVolumeAtlas.All){
+                        if(slab.Galaxy||CosmicVolumeAtlas.ModelOf(slab.Id)==0){continue;}
+                        Assert.That(CosmicVolumeAtlas.GuidedMask&(1<<slab.Index),Is.Not.Zero,slab.Id+" はガイドで描く");
+                        Graphics.CopyTexture(guide,slab.Index,level,flat,0,0);
+                        RenderTexture previous=RenderTexture.active;
+                        RenderTexture.active=flat;
+                        read.ReadPixels(new Rect(0,0,size,size),0,0);read.Apply(false);
+                        RenderTexture.active=previous;
+                        double mean=0;
+                        foreach(Color c in read.GetPixels()){float m=Mathf.Max(c.r,Mathf.Max(c.g,c.b));mean+=m*m;}
+                        mean/=size*size;
+                        Assert.That(mean,Is.InRange(0.03,0.3),slab.Id+" の平均の明るさ（ミップ "+level+"）");
+                    }
+                }finally{
+                    flat.Release();UnityEngine.Object.DestroyImmediate(flat);UnityEngine.Object.DestroyImmediate(read);
+                }
+            }finally{
+                CosmicVolumeAtlas.PreferProceduralGuides=prefer;
+                CosmicVolumeAtlas.Release();
+            }
+        }
+
+        /// <summary>
         /// 開発用の星の一覧は Gaia と照合済み（gaia の列がある）で、主な星（z を固定した中心星・パルサー・R136・トラペジウム）は
         /// どれも星雲の仲間として描かれます（手前・奥と判定されて消えていない）。
         /// </summary>

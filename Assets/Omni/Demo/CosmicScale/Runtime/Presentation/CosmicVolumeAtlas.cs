@@ -15,6 +15,9 @@ namespace Omni.CosmicScale{
     /// 模型の無い星雲はカメラへ向く 1 枚の面で描きます（CosmicGuidedCards）。形の模型がある星雲は、ガイドから除いた星の一覧（CosmicGuideLibrary）を
     /// 配列のテクスチャ（_CosmicNebulaStars）にまとめ、星の数を _CosmicGuideModel の z に入れます（CosmicNebulaStars.shader が点で描く）。
     /// 配列を作れない環境（ガイドの寸法・形式が揃わない、テクスチャの複写ができない）では、焼いた体積で描きます。
+    /// 画像のガイドが無い環境（配布物）では、形の模型がある星雲の正面の絵を、模型から手続きで作ります（<see cref="CreateProceduralGuides"/>、
+    /// CosmicVolumeBake.compute の BakeProceduralGuide）。同じ配列・同じ描き方（CosmicGuidedNebula）で描くので、横や上から見ても立体です。
+    /// 星も手続きで作ります（<see cref="CosmicNebulaProceduralStars"/>）。出典の表示はありません。
     /// </summary>
     public static class CosmicVolumeAtlas{
         /// <summary>焼く形（CosmicVolumeBake.compute の _Shape と同じ番号）。</summary>
@@ -82,6 +85,18 @@ namespace Omni.CosmicScale{
         private static readonly int MipTargetId=Shader.PropertyToID("_MipTarget");
         private static readonly int MipSourceSizeId=Shader.PropertyToID("_MipSourceSize");
         private static readonly int MipTargetSizeId=Shader.PropertyToID("_MipTargetSize");
+        private static readonly int ProcRawTargetId=Shader.PropertyToID("_ProcRawTarget");
+        private static readonly int ProcRawSourceId=Shader.PropertyToID("_ProcRawSource");
+        private static readonly int ProcGuideTargetId=Shader.PropertyToID("_ProcGuideTarget");
+        private static readonly int ProcSizeId=Shader.PropertyToID("_ProcSize");
+        private static readonly int ProcSliceId=Shader.PropertyToID("_ProcSlice");
+        private static readonly int ProcTopMipId=Shader.PropertyToID("_ProcTopMip");
+        private static readonly int ProcTargetMeanId=Shader.PropertyToID("_ProcTargetMean");
+        private static readonly int GuideMipSourceId=Shader.PropertyToID("_GuideMipSource");
+        private static readonly int GuideMipTargetId=Shader.PropertyToID("_GuideMipTarget");
+        private static readonly int GuideMipSourceLevelId=Shader.PropertyToID("_GuideMipSourceLevel");
+        private static readonly int GuideMipSizeId=Shader.PropertyToID("_GuideMipSize");
+        private static readonly int GuideMipSlicesId=Shader.PropertyToID("_GuideMipSlices");
         private static readonly int NebulaStarsId=Shader.PropertyToID("_CosmicNebulaStars");
         private static readonly int NebulaStarsInfoId=Shader.PropertyToID("_CosmicNebulaStarsInfo");
         /// <summary>星雲の星のテクスチャの 1 行の星の数（1 つの星は 2 画素）。</summary>
@@ -97,6 +112,15 @@ namespace Omni.CosmicScale{
         /// <summary>ミップの作業用のテクスチャを破棄するまで待つフレーム数（GPU が使い終わるまで）。</summary>
         private const int MipScratchReleaseFrames=3;
         private static Texture2DArray s_GuideArray,s_EmptyGuideArray;
+        /// <summary>手続きのガイド（画像のガイドが無い環境）。スライス = 星雲のスラブの番号、RGBA を平方根で符号化（画像のガイドと同じ）。</summary>
+        private static RenderTexture s_ProceduralGuide;
+        /// <summary>
+        /// 画像のガイドがあっても手続きのガイドで描きます（開発用。配布物の見た目を開発用のプロジェクトで確かめるため。
+        /// 変えたら <see cref="Release"/> で焼き直す）。
+        /// </summary>
+        public static bool PreferProceduralGuides;
+        /// <summary>手続きのガイドの明るさ（最大の成分）の、画像全体の平均の目安。画像のガイドの平均（0.05〜0.19）と同じ程度。</summary>
+        public const float ProceduralGuideMean=0.16f;
         private static readonly Vector4[] s_GuideBasis=new Vector4[GuideBasisRows];
         /// <summary>_CosmicGuideModel の長さ（星雲のスラブ 16 個）。シェーダーの配列の長さと同じ。</summary>
         public const int GuideModelRows=16;
@@ -129,13 +153,16 @@ namespace Omni.CosmicScale{
         public static int NebulaSize=>Application.platform==RuntimePlatform.WebGLPlayer?64:128;
         public static int GalaxyPlaneSize=>Application.platform==RuntimePlatform.WebGLPlayer?128:256;
         public static int GalaxyDepth=>Application.platform==RuntimePlatform.WebGLPlayer?16:32;
+        /// <summary>手続きのガイドの一辺（画像のガイドと同じ 1024²。Web は半分）。</summary>
+        public static int ProceduralGuideSize=>Application.platform==RuntimePlatform.WebGLPlayer?512:1024;
 
         /// <summary>まだ焼いていなければ（またはデバイスの喪失でテクスチャが消えていれば）焼いて、global に設定します。</summary>
         public static void EnsureBaked(ComputeShader bake){
             if(bake==null||!SystemInfo.supportsComputeShaders||!SystemInfo.SupportsRandomWriteOnRenderTextureFormat(RenderTextureFormat.ARGB32)){
                 Shader.SetGlobalFloat(BakedId,0);return;
             }
-            if(s_Nebula!=null&&s_Nebula.IsCreated()&&s_Galaxy!=null&&s_Galaxy.IsCreated()&&(s_GuideColumn==null||s_GuideColumn.IsCreated())){
+            if(s_Nebula!=null&&s_Nebula.IsCreated()&&s_Galaxy!=null&&s_Galaxy.IsCreated()&&(s_GuideColumn==null||s_GuideColumn.IsCreated())&&
+               (s_ProceduralGuide==null||s_ProceduralGuide.IsCreated())){
                 if(s_MipScratch.Count>0&&Time.frameCount-s_MipScratchFrame>=MipScratchReleaseFrames){ReleaseMipScratch();}
                 Bind();return;
             }
@@ -144,10 +171,12 @@ namespace Omni.CosmicScale{
             s_Nebula=Create("CosmicNebulaAtlas",n,n,n*NebulaSlabs);
             s_Galaxy=Create("CosmicGalaxyAtlas",g,g,d*GalaxySlabs);
             int nebulaKernel=bake.FindKernel("BakeNebula"),galaxyKernel=bake.FindKernel("BakeGalaxy"),guidedKernel=bake.FindKernel("BakeGuided");
-            // 画像のガイドの一覧（開発用、CosmicGuideLibrary）。無ければ星雲は手続き生成の形のままです。
-            CosmicGuideLibrary library=CosmicGuideLibrary.Find();
+            // 画像のガイドの一覧（開発用、CosmicGuideLibrary）。無ければ、形の模型がある星雲は手続きのガイドで、それ以外は手続き生成の形で描きます。
+            CosmicGuideLibrary library=PreferProceduralGuides?null:CosmicGuideLibrary.Find();
+            bool procedural=library==null&&ProceduralGuidesSupported;
             s_GuidedMask=0;s_Credits.Clear();
             var guides=new System.Collections.Generic.List<(int Index,Texture2D Guide)>();
+            var proceduralSlabs=new System.Collections.Generic.List<Slab>();
             var eyes=new System.Collections.Generic.Dictionary<int,Vector3>();
             Array.Clear(s_GuideBasis,0,s_GuideBasis.Length);
             Array.Clear(s_GuideModel,0,s_GuideModel.Length);
@@ -162,23 +191,18 @@ namespace Omni.CosmicScale{
                         if(lines.Length>=2&&lines[0].Trim().Length>0){
                             kernel=guidedKernel;bake.SetTexture(kernel,GuideId,guide);
                             // 画像の正面をカメラ（比較の並びの −Z 側）へ向けるため、天体の向きを compute へ渡します。
-                            int index=CosmicCatalog.IndexOf(slab.Id);
-                            CosmicEntry entry=CosmicCatalog.All[index];
-                            Matrix4x4 rotation=Matrix4x4.Rotate(CosmicLayout.OrientationOf(entry));
+                            Matrix4x4 rotation=PlaceGuide(slab,eyes);
                             bake.SetMatrix(GuideRotationId,rotation);
+                            Vector3 eye=eyes[slab.Index];
+                            bake.SetVector(GuideEyeId,new Vector4(eye.x,eye.y,eye.z,0));
                             guides.Add((slab.Index,guide));
-                            // 主役のときのカメラの位置（天体の中心から、見た目の半径 = 1 の単位、世界の軸）。compute はこの点から
-                            // 画像の面へ透視投影してガイドを読むので、主役の視点では奥行きがあっても筋にならず、画像どおりに見えます。
-                            CosmicLayout layout=CosmicLayout.Default;
-                            var hero=new CosmicShotState(CosmicCatalog.Count);
-                            CosmicShot.Evaluate(layout,index,hero);
-                            CosmicVector eye=CosmicMath.Difference(hero.CameraPosition,layout[index].Center)/entry.VisualRadiusMeters;
-                            bake.SetVector(GuideEyeId,new Vector4((float)eye.X,(float)eye.Y,(float)eye.Z,0));
-                            eyes[slab.Index]=new Vector3((float)eye.X,(float)eye.Y,(float)eye.Z);
-                            // 描くシェーダーへも、焼くときと同じ画像の軸（回転の行 = q の座標での画像の x・y・奥行き）と、w に主役のカメラの位置を渡します。
-                            for(int row=0;row<3;row++){Vector4 r=rotation.GetRow(row);s_GuideBasis[slab.Index*3+row]=new Vector4(r.x,r.y,r.z,(float)(row==0?eye.X:row==1?eye.Y:eye.Z));}
                             s_GuidedMask|=1<<slab.Index;s_Credits[slab.Id]=(lines[0].Trim(),lines[1].Trim());
                         }
+                    }else if(procedural&&ModelOf(slab.Id)>0){
+                        // 配布物: 形の模型から作る手続きのガイド。3次元の atlas のスラブは手続き生成の形のまま（ガイドの配列で描くので使わない）。
+                        PlaceGuide(slab,eyes);
+                        proceduralSlabs.Add(slab);
+                        s_GuidedMask|=1<<slab.Index;
                     }
                 }
                 int sx=slab.Galaxy?g:n,sy=slab.Galaxy?g:n,sz=slab.Galaxy?d:n;
@@ -193,9 +217,109 @@ namespace Omni.CosmicScale{
             // ミップマップ: スラブの奥行きは2の冪で、境界がミップの区切りと揃うので、隣のスラブと混ざりません。
             BuildMipmaps(bake,s_Nebula);BuildMipmaps(bake,s_Galaxy);
             s_GuideArray=CreateGuideArray(guides);
-            if(s_GuideArray!=null){BakeGuideColumns(bake,eyes);}
-            s_Stars=s_GuideColumn!=null?CreateStarArray(library):null;
+            if(s_GuideArray!=null||proceduralSlabs.Count>0){BakeGuideColumns(bake,eyes);}
+            if(s_GuideArray==null&&proceduralSlabs.Count>0&&s_GuideColumn!=null){s_ProceduralGuide=CreateProceduralGuides(bake,proceduralSlabs,eyes);}
+            if(s_GuideArray==null&&s_ProceduralGuide==null){s_GuidedMask=0;}
+            s_Stars=s_GuideColumn!=null?CreateStarArray(library,s_ProceduralGuide!=null):null;
             Bind();
+        }
+
+        /// <summary>手続きのガイドを作れる環境か（compute で 8 bit と半精度の 2 次元の配列へ書ける）。</summary>
+        private static bool ProceduralGuidesSupported=>SystemInfo.SupportsRandomWriteOnRenderTextureFormat(RenderTextureFormat.ARGBHalf)&&
+                                                     SystemInfo.SupportsRandomWriteOnRenderTextureFormat(RenderTextureFormat.ARGB32);
+
+        /// <summary>
+        /// ガイドの星雲の、画像の面の軸と主役のときのカメラの位置を決め、_CosmicGuideBasis と eyes に入れて、回転（物体の座標から画像の面の座標へ）を返します。
+        /// 画像の正面は比較の並びの −Z 側（カメラの側）を向きます。カメラの位置は天体の中心から、見た目の半径 = 1 の単位、世界の軸です。
+        /// compute と描くシェーダーは、この点から画像の面へ透視投影してガイドを読むので、主役の視点では奥行きがあっても画像どおりに見えます。
+        /// </summary>
+        private static Matrix4x4 PlaceGuide(Slab slab,System.Collections.Generic.Dictionary<int,Vector3> eyes){
+            int index=CosmicCatalog.IndexOf(slab.Id);
+            CosmicEntry entry=CosmicCatalog.All[index];
+            Matrix4x4 rotation=Matrix4x4.Rotate(CosmicLayout.OrientationOf(entry));
+            CosmicLayout layout=CosmicLayout.Default;
+            var hero=new CosmicShotState(CosmicCatalog.Count);
+            CosmicShot.Evaluate(layout,index,hero);
+            CosmicVector eye=CosmicMath.Difference(hero.CameraPosition,layout[index].Center)/entry.VisualRadiusMeters;
+            eyes[slab.Index]=new Vector3((float)eye.X,(float)eye.Y,(float)eye.Z);
+            // 描くシェーダーへ、画像の軸（回転の行 = q の座標での画像の x・y・奥行き）と、w に主役のカメラの位置を渡します。
+            for(int row=0;row<3;row++){Vector4 r=rotation.GetRow(row);s_GuideBasis[slab.Index*3+row]=new Vector4(r.x,r.y,r.z,(float)(row==0?eye.X:row==1?eye.Y:eye.Z));}
+            return rotation;
+        }
+
+        /// <summary>
+        /// 形の模型がある星雲の手続きのガイド（画像のガイドと同じ形式: RGB = 星を除いた線形の色、A = 塵、平方根で符号化、ミップ付き）を作ります。
+        /// 1. BakeProceduralGuide: 主役の視線ごとに模型の曲面と下地の体積の光を足した、生の明るさ（半精度）。
+        /// 2. 生の明るさのミップを作り、最上段（1×1 = 画像全体の平均）から露出を決めます。
+        /// 3. ToneProceduralGuide: 平均が <see cref="ProceduralGuideMean"/> の程度になるよう 1 − exp(−倍率 × 明るさ) で丸め、8 bit へ書きます。
+        /// 4. ガイドのミップを作ります（画像のガイドの取り込みと同じく、平方根で符号化した値の平均）。
+        /// ミップは compute で作ります（Unity の GenerateMips は WebGPU で配列のテクスチャを扱えないことがあったため。<see cref="BuildMipmaps"/> と同じ理由）。
+        /// </summary>
+        private static RenderTexture CreateProceduralGuides(ComputeShader bake,System.Collections.Generic.List<Slab> slabs,System.Collections.Generic.Dictionary<int,Vector3> eyes){
+            int size=ProceduralGuideSize,slices=0;
+            foreach(Slab slab in slabs){slices=Math.Max(slices,slab.Index+1);}
+            RenderTexture raw=CreateGuideArrayTexture("CosmicProceduralGuideRaw",size,slices,RenderTextureFormat.ARGBHalf);
+            RenderTexture guide=CreateGuideArrayTexture("CosmicProceduralGuide",size,slices,RenderTextureFormat.ARGB32);
+            int bakeKernel=bake.FindKernel("BakeProceduralGuide"),toneKernel=bake.FindKernel("ToneProceduralGuide");
+            bake.SetInt(ProcSizeId,size);
+            bake.SetTexture(bakeKernel,ProcRawTargetId,raw);
+            foreach(Slab slab in slabs){
+                Vector3 eye=eyes[slab.Index];
+                bake.SetVector(GuideEyeId,new Vector4(eye.x,eye.y,eye.z,0));
+                bake.SetInt(ProcSliceId,slab.Index);
+                bake.SetInt(ColumnModelId,ModelOf(slab.Id));
+                bake.SetFloat(SeedId,slab.Seed);
+                bake.Dispatch(bakeKernel,(size+7)/8,(size+7)/8,1);
+            }
+            BuildGuideMipmaps(bake,raw,slices);
+            bake.SetTexture(toneKernel,ProcRawSourceId,raw);
+            bake.SetTexture(toneKernel,ProcGuideTargetId,guide);
+            bake.SetInt(ProcTopMipId,raw.mipmapCount-1);
+            bake.SetFloat(ProcTargetMeanId,ProceduralGuideMean);
+            foreach(Slab slab in slabs){
+                bake.SetInt(ProcSliceId,slab.Index);
+                bake.Dispatch(toneKernel,(size+7)/8,(size+7)/8,1);
+            }
+            BuildGuideMipmaps(bake,guide,slices);
+            // 生の明るさは、GPU が使い終わるまで（数フレーム後の EnsureBaked まで）残します。
+            s_MipScratch.Add(raw);
+            return guide;
+        }
+
+        private static RenderTexture CreateGuideArrayTexture(string name,int size,int slices,RenderTextureFormat format){
+            var texture=new RenderTexture(size,size,0,format,RenderTextureReadWrite.Linear){
+                name=name,dimension=UnityEngine.Rendering.TextureDimension.Tex2DArray,volumeDepth=slices,enableRandomWrite=true,
+                useMipMap=true,autoGenerateMips=false,wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear,hideFlags=HideFlags.DontSave,
+            };
+            texture.Create();
+            return texture;
+        }
+
+        /// <summary>
+        /// 2次元の配列のテクスチャのミップを compute で作ります（CosmicVolumeBake.compute の DownsampleGuide・StoreGuideMip）。
+        /// 1段ごとに、前の段の 2×2 の平均を作業用のテクスチャへ書き、それをその段へ写します（同じテクスチャを読みと書きに同時に結び付けない）。
+        /// </summary>
+        private static void BuildGuideMipmaps(ComputeShader bake,RenderTexture texture,int slices){
+            int downsample=bake.FindKernel("DownsampleGuide"),store=bake.FindKernel("StoreGuideMip");
+            bake.SetInt(GuideMipSlicesId,slices);
+            for(int level=1;level<texture.mipmapCount;level++){
+                int size=Math.Max(1,texture.width>>level);
+                var scratch=new RenderTexture(size,size,0,texture.format,RenderTextureReadWrite.Linear){
+                    name=texture.name+"Mip"+level,dimension=UnityEngine.Rendering.TextureDimension.Tex2DArray,volumeDepth=slices,enableRandomWrite=true,
+                    useMipMap=false,wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Point,hideFlags=HideFlags.DontSave,
+                };
+                scratch.Create();
+                bake.SetTexture(downsample,GuideMipSourceId,texture);
+                bake.SetTexture(downsample,GuideMipTargetId,scratch);
+                bake.SetInt(GuideMipSourceLevelId,level-1);
+                bake.SetInts(GuideMipSizeId,size,size);
+                bake.Dispatch(downsample,(size+7)/8,(size+7)/8,slices);
+                bake.SetTexture(store,GuideMipSourceId,scratch);
+                bake.SetTexture(store,GuideMipTargetId,texture,level);
+                bake.Dispatch(store,(size+7)/8,(size+7)/8,slices);
+                s_MipScratch.Add(scratch);
+            }
+            s_MipScratchFrame=Time.frameCount;
         }
 
         private static void Bind(){
@@ -205,13 +329,14 @@ namespace Omni.CosmicScale{
             Shader.SetGlobalVector(PlaneId,new Vector4(s_Galaxy.width,0,0,0));
             Shader.SetGlobalFloat(GuidedMaskId,s_GuidedMask);
             Shader.SetGlobalVectorArray(GuideBasisId,s_GuideBasis);
-            bool cards=s_GuideArray!=null;
+            Texture guideTexture=s_GuideArray!=null?s_GuideArray:(Texture)s_ProceduralGuide;
+            bool cards=guideTexture!=null;
             if(!cards&&s_EmptyGuideArray==null){
                 // 層で描かない環境でも、シェーダーの配列のテクスチャには何かを結び付けておきます（未設定の警告を出さない）。
                 s_EmptyGuideArray=new Texture2DArray(1,1,1,TextureFormat.RGBA32,false,true){name="CosmicGuideArrayEmpty",hideFlags=HideFlags.DontSave};
                 s_EmptyGuideArray.SetPixels(new[]{Color.clear},0);s_EmptyGuideArray.Apply(false,true);
             }
-            Texture2DArray bound=cards?s_GuideArray:s_EmptyGuideArray;
+            Texture bound=cards?guideTexture:s_EmptyGuideArray;
             Shader.SetGlobalTexture(GuideArrayId,bound);
             Shader.SetGlobalVector(GuideInfoId,new Vector4(bound.width,bound.mipmapCount,0,0));
             Shader.SetGlobalFloat(GuideCardsId,cards?1:0);
@@ -230,16 +355,20 @@ namespace Omni.CosmicScale{
 
         /// <summary>
         /// 形の模型がある星雲の星の一覧を、配列のテクスチャ（スライス = 星雲のスラブの番号）へ入れ、星の数を _CosmicGuideModel の z に入れます。
+        /// 手続きのガイドで描くとき（procedural）は、星も手続きで作ります（<see cref="CosmicNebulaProceduralStars"/>）。
         /// 星の一覧が 1 つも無いか、浮動小数のテクスチャが使えない環境では null（星を描かない）。
         /// </summary>
-        private static Texture2DArray CreateStarArray(CosmicGuideLibrary library){
-            if(library==null||!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAFloat)){return null;}
+        private static Texture2DArray CreateStarArray(CosmicGuideLibrary library,bool procedural){
+            if((library==null&&!procedural)||!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAFloat)){return null;}
             var lists=new System.Collections.Generic.List<(int Index,Color[] Texels,int Count)>();
             int slices=0,rows=1;
             foreach(Slab slab in All){
-                if(slab.Galaxy||s_GuideModel[slab.Index].x<0.5f||!library.TryGetStars(slab.Id,out TextAsset stars)){continue;}
+                if(slab.Galaxy||s_GuideModel[slab.Index].x<0.5f){continue;}
                 var texels=new Color[StarsPerRow*2*(MaxStars/StarsPerRow)];
-                int count=WriteStars(stars.text,texels,slab.Seed);
+                int count;
+                if(procedural){count=CosmicNebulaProceduralStars.Write(ModelOf(slab.Id),slab.Seed,texels);}
+                else if(library.TryGetStars(slab.Id,out TextAsset stars)){count=WriteStars(stars.text,texels,slab.Seed);}
+                else{continue;}
                 if(count==0){continue;}
                 lists.Add((slab.Index,texels,count));
                 slices=Math.Max(slices,slab.Index+1);rows=Math.Max(rows,(count+StarsPerRow-1)/StarsPerRow);
@@ -334,7 +463,16 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>層で描くか（ガイドの配列があるか）。</summary>
-        public static bool GuideCardsAvailable=>s_GuideArray!=null;
+        public static bool GuideCardsAvailable=>s_GuideArray!=null||s_ProceduralGuide!=null;
+
+        /// <summary>手続きのガイド（画像のガイドが無い環境で作る、形の模型の正面の絵）で描いているか。</summary>
+        public static bool ProceduralGuidesActive=>s_ProceduralGuide!=null;
+
+        /// <summary>手続きのガイド（無ければ null）。検証用。</summary>
+        public static RenderTexture ProceduralGuide=>s_ProceduralGuide;
+
+        /// <summary>ガイドで描く星雲のスラブの番号の組（ビット）。検証用。</summary>
+        public static int GuidedMask=>s_GuidedMask;
 
         /// <summary>
         /// ガイドの画像を配列のテクスチャへ GPU で複写します（スライス = 星雲のスラブの番号）。寸法・形式・ミップの数が揃わないか、
@@ -410,6 +548,7 @@ namespace Omni.CosmicScale{
             if(s_Nebula!=null){s_Nebula.Release();UnityEngine.Object.DestroyImmediate(s_Nebula);s_Nebula=null;}
             if(s_Galaxy!=null){s_Galaxy.Release();UnityEngine.Object.DestroyImmediate(s_Galaxy);s_Galaxy=null;}
             if(s_GuideArray!=null){UnityEngine.Object.DestroyImmediate(s_GuideArray);s_GuideArray=null;}
+            if(s_ProceduralGuide!=null){s_ProceduralGuide.Release();UnityEngine.Object.DestroyImmediate(s_ProceduralGuide);s_ProceduralGuide=null;}
             if(s_GuideColumn!=null){s_GuideColumn.Release();UnityEngine.Object.DestroyImmediate(s_GuideColumn);s_GuideColumn=null;}
             if(s_Stars!=null){UnityEngine.Object.DestroyImmediate(s_Stars);s_Stars=null;}
             Array.Clear(s_GuideModel,0,s_GuideModel.Length);

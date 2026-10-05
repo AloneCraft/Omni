@@ -601,6 +601,182 @@ void BakeGuideColumn(uint3 id : SV_DispatchThreadID)
     _ColumnTarget[uint3(id.xy, (uint)_ColumnSlice)] = float4(total, dustCode, volume, 0.0);
 }
 
+// ── 手続きのガイド（配布物: 画像のガイドが無いとき。CosmicVolumeAtlas.CreateProceduralGuides、Docs/Plans/CosmicNebula3D.md の段階 4） ──
+// 形の模型（CosmicNebulaModels.hlsl）の曲面と下地の体積から、主役のカメラで見た正面の絵を作ります。描くとき（CosmicGuidedNebula）は
+// 画像のガイドと同じく、この絵の光を同じ模型の曲面と体積へ配るので、正面ではこの絵どおりに、横や上からは模型の立体に見えます。
+// ・曲面: 主役の視線と曲面の交点ごとに、曲面の重み（塊を含む）÷ |法線・視線|（視線が殻を斜めに長く通るほど明るい縁。4 倍まで）
+//   × 繊維の模様（3次元の fBm と稜線のノイズを交点の位置で読むので、立体に貼り付いた模様）× 星雲ごとの色。
+// ・下地の体積: 密度の積分 × 星雲ごとの色 × 淡い斑。
+// ・塵: 主に HII 領域（オリオン・わし・タランチュラ）の稜線のノイズの暗い筋と、わしの柱（柱の曲面の交点）。
+// 色は輝線で決めます: Hα・[N II] の赤、[O III] の青緑、かにのシンクロトロンの青白。惑星状星雲は内側ほど [O III]、外側ほど Hα・[N II]。
+// どれも観測の画像をなぞらない「それらしい」絵です。出力（_ProcRawTarget、半精度）: RGB = 生の明るさ、A = 塵（0..1）。
+// 明るさの尺度は ToneProceduralGuide が画像全体の平均で揃えます（生の明るさのミップの最上段 = 平均）。
+#pragma kernel BakeProceduralGuide
+#pragma kernel ToneProceduralGuide
+#pragma kernel DownsampleGuide
+#pragma kernel StoreGuideMip
+
+RWTexture2DArray<float4> _ProcRawTarget;
+Texture2DArray<float4> _ProcRawSource;
+RWTexture2DArray<float4> _ProcGuideTarget;
+int _ProcSize;
+int _ProcSlice;
+int _ProcTopMip;
+float _ProcTargetMean;
+
+#define COSMIC_PROC_HALPHA float3(1.0, 0.22, 0.28)
+#define COSMIC_PROC_NII float3(1.0, 0.12, 0.08)
+#define COSMIC_PROC_OIII float3(0.18, 0.85, 0.78)
+#define COSMIC_PROC_SYNCHROTRON float3(0.55, 0.68, 1.0)
+#define COSMIC_PROC_WARM float3(1.0, 0.62, 0.32)
+#define COSMIC_PROC_HOT float3(0.7, 0.82, 1.0)
+// 主役の視線の上の下地の体積の歩数（形を決めるだけなので BakeGuideColumn より少なく）。
+#define COSMIC_PROC_VOLUME_STEPS 64
+
+// 曲面 i の交点 x（画像の面の座標）の色。n は色のむら（0..1）。
+float3 ProceduralSurfaceColor(uint model, uint i, float3 x, float n)
+{
+    float r = length(x);
+    float3 red = lerp(COSMIC_PROC_HALPHA, COSMIC_PROC_NII, n);
+    float3 c = red;
+    if (model == COSMIC_NEBULA_MODEL_RING) c = i == 0 ? lerp(COSMIC_PROC_OIII, red, smoothstep(0.30, 0.46, r)) : red;
+    else if (model == COSMIC_NEBULA_MODEL_HELIX) c = i <= 1 ? lerp(COSMIC_PROC_OIII, red, smoothstep(0.10, 0.26, r)) : red;
+    else if (model == COSMIC_NEBULA_MODEL_CATSEYE) c = i <= 1 ? lerp(COSMIC_PROC_OIII, COSMIC_PROC_WARM, n * n) : (i <= 3 ? COSMIC_PROC_NII : red);
+    else if (model == COSMIC_NEBULA_MODEL_CRAB) c = lerp(COSMIC_PROC_NII, float3(0.95, 0.85, 0.35), n);
+    else if (model == COSMIC_NEBULA_MODEL_ORION) c = i == 0 ? lerp(float3(0.65, 0.95, 0.85), COSMIC_PROC_HALPHA, smoothstep(0.06, 0.40, length(x.xy - float2(-0.10, 0.08)))) : COSMIC_PROC_HALPHA;
+    else if (model == COSMIC_NEBULA_MODEL_EAGLE) c = lerp(COSMIC_PROC_HOT, lerp(COSMIC_PROC_HALPHA, COSMIC_PROC_WARM, 0.3 * n), smoothstep(0.05, 0.45, length(x.xy - float2(0.04, 0.12))));
+    else if (model == COSMIC_NEBULA_MODEL_TARANTULA) c = lerp(COSMIC_PROC_HOT, lerp(COSMIC_PROC_HALPHA, COSMIC_PROC_OIII, 0.35 * n), smoothstep(0.03, 0.35, length(x.xy - float2(-0.02, 0.06))));
+    return c;
+}
+
+// 下地の体積の点 x の色。
+float3 ProceduralVolumeColor(uint model, float3 x, float n)
+{
+    float r = length(x);
+    if (model == COSMIC_NEBULA_MODEL_CRAB) return COSMIC_PROC_SYNCHROTRON;
+    if (model == COSMIC_NEBULA_MODEL_RING || model == COSMIC_NEBULA_MODEL_HELIX || model == COSMIC_NEBULA_MODEL_CATSEYE)
+    {
+        return lerp(COSMIC_PROC_OIII, COSMIC_PROC_HALPHA, smoothstep(0.15, 0.42, r));
+    }
+    return ProceduralSurfaceColor(model, 0, x, n);
+}
+
+// 下地の体積の光の倍率（かにはシンクロトロンの光が中を満たす）と、塵の強さ。
+float ProceduralVolumeGain(uint model) { return model == COSMIC_NEBULA_MODEL_CRAB ? 1.6 : 0.5; }
+float ProceduralDustStrength(uint model)
+{
+    float strength = 0.0;
+    if (model == COSMIC_NEBULA_MODEL_ORION) strength = 0.8;
+    else if (model == COSMIC_NEBULA_MODEL_EAGLE) strength = 0.55;
+    else if (model == COSMIC_NEBULA_MODEL_TARANTULA) strength = 0.65;
+    else if (model == COSMIC_NEBULA_MODEL_HELIX) strength = 0.2;
+    else if (model == COSMIC_NEBULA_MODEL_RING) strength = 0.12;
+    return strength;
+}
+
+[numthreads(8, 8, 1)]
+void BakeProceduralGuide(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= (uint2)_ProcSize)) return;
+    float2 p = ((float2(id.xy) + 0.5) / (float)_ProcSize) * 2.0 - 1.0;
+    float3 o = SeedOffset();
+    float3 origin, direction;
+    CosmicGuideRay(p, _GuideEye.xyz, origin, direction);
+    uint model = (uint)_ColumnModel;
+    float3 light = 0.0;
+    float dust = 0.0, volume = 0.0;
+    float b = dot(origin, direction), c = dot(origin, origin) - 1.0, disc = b * b - c;
+    if (disc > 0.0)
+    {
+        float root = sqrt(disc);
+        float tIn = max(-b - root, 0.0), tOut = -b + root;
+        // 曲面
+        [loop] for (uint i = 0; i < COSMIC_SURFACE_MAX; i++)
+        {
+            CosmicNebulaSurface s = CosmicNebulaSurfaceAt(model, i);
+            if (s.weight <= 0.0) continue;
+            float t0, t1;
+            uint roots = CosmicSurfaceIntersect(s, origin, direction, t0, t1);
+            [loop] for (uint k = 0; k < roots; k++)
+            {
+                float t = k == 0 ? t0 : t1;
+                if (t < tIn || t > tOut) continue;
+                float3 x = origin + direction * t;
+                float cosine = abs(dot(CosmicSurfaceNormal(s, x), direction));
+                float w = CosmicSurfaceWeight(s, x) / max(cosine, 0.25);
+                // わしの柱（曲面 1〜4）は光らない塵の柱。
+                if (model == COSMIC_NEBULA_MODEL_EAGLE && i >= 1 && i <= 4)
+                {
+                    dust = max(dust, 0.85 * smoothstep(0.0, 0.35, cosine));
+                    continue;
+                }
+                float3 q = x * 5.0 + o + i * 3.1;
+                float fibers = 0.25 + 0.55 * saturate(0.5 + 0.5 * Fbm(q, 4)) + 1.1 * Sq(Sq(Ridged(x * 9.0 + o + 3.0 + i, 4)));
+                float n = saturate(0.5 + 0.6 * Fbm(x * 2.5 + o + 11.0, 3));
+                light += ProceduralSurfaceColor(model, i, x, n) * (w * fibers);
+            }
+        }
+        // 下地の体積
+        float dt = (tOut - tIn) / COSMIC_PROC_VOLUME_STEPS;
+        float3 glow = 0.0;
+        [loop] for (uint step = 0; step < COSMIC_PROC_VOLUME_STEPS; step++)
+        {
+            float3 x = origin + direction * (tIn + (step + 0.5) * dt);
+            float density = CosmicNebulaVolumeDensity(model, x);
+            if (density < 1e-4) continue;
+            float n = saturate(0.5 + 0.6 * Fbm(x * 2.5 + o + 11.0, 3));
+            float mottle = 0.6 + 0.8 * saturate(0.5 + 0.5 * Fbm(x * 3.5 + o + 5.0, 3));
+            glow += ProceduralVolumeColor(model, x, n) * (density * mottle * dt);
+            volume += density * dt;
+        }
+        light += glow * ProceduralVolumeGain(model);
+    }
+    // 塵の筋（画像の面の稜線のノイズ。光のある所だけ）。
+    float lanes = smoothstep(0.55, 0.85, Ridged(float3(p * 2.6, 1.7) + o, 4)) * saturate(0.5 + 0.7 * Fbm(float3(p * 1.3, 4.1) + o, 3));
+    dust = saturate(max(dust, ProceduralDustStrength(model) * lanes * saturate(volume * 3.0)));
+    _ProcRawTarget[uint3(id.xy, (uint)_ProcSlice)] = float4(light, dust);
+}
+
+// 生の明るさを 8 bit のガイドへ。露出の倍率は、画像全体の平均（ミップの最上段）の最大の成分を _ProcTargetMean へ揃える値です。
+[numthreads(8, 8, 1)]
+void ToneProceduralGuide(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= (uint2)_ProcSize)) return;
+    float4 e = _ProcRawSource.Load(int4(id.xy, _ProcSlice, 0));
+    float4 mean = _ProcRawSource.Load(int4(0, 0, _ProcSlice, _ProcTopMip));
+    float gain = _ProcTargetMean / max(max(mean.r, max(mean.g, mean.b)), 1e-8);
+    float3 color = 1.0 - exp(-gain * max(e.rgb, 0.0));
+    _ProcGuideTarget[uint3(id.xy, (uint)_ProcSlice)] = sqrt(saturate(float4(color, e.a)));
+}
+
+// ── 2次元の配列のミップ（CosmicVolumeAtlas.BuildGuideMipmaps） ──
+// 前の段（_GuideMipSourceLevel）の 2×2 の平均を作業用のテクスチャへ書き（DownsampleGuide）、それをその段へ写します（StoreGuideMip）。
+Texture2DArray<float4> _GuideMipSource;
+RWTexture2DArray<float4> _GuideMipTarget;
+int _GuideMipSourceLevel;
+int2 _GuideMipSize;
+int _GuideMipSlices;
+
+[numthreads(8, 8, 1)]
+void DownsampleGuide(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= (uint2)_GuideMipSize) || id.z >= (uint)_GuideMipSlices) return;
+    int2 base = (int2)id.xy * 2;
+    float4 sum = 0.0;
+    [unroll] for (int i = 0; i < 4; i++)
+    {
+        sum += _GuideMipSource.Load(int4(base + int2(i & 1, i >> 1), id.z, _GuideMipSourceLevel));
+    }
+    _GuideMipTarget[id] = sum * 0.25;
+}
+
+[numthreads(8, 8, 1)]
+void StoreGuideMip(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= (uint2)_GuideMipSize) || id.z >= (uint)_GuideMipSlices) return;
+    _GuideMipTarget[id] = _GuideMipSource.Load(int4(id.xy, id.z, 0));
+}
+
 // ── ミップマップ（CosmicVolumeAtlas.BuildMipmaps） ──
 // Unity の GenerateMips は WebGPU（Unity 6.6）で 3次元のテクスチャを 2次元の配列として扱い、検証のエラーになるため、
 // どの環境でも compute で作ります。1段ごとに、前の段（別のテクスチャ）の 2×2×2 の平均を作業用のテクスチャへ書き（DownsampleVolume）、

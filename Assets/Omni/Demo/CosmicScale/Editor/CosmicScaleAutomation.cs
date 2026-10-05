@@ -17,6 +17,7 @@ namespace Omni.CosmicScale.Editor{
     /// 他のデモのブリッジとは別のファイルを使い、要求を奪い合いません。Scene を開く・Play に入る操作は未保存の Scene があれば拒否します。
     /// コマンド: build | status | open | play | stop | test | seek:&lt;u&gt; | pause | resume | shots | shot:&lt;u&gt; | grab:&lt;名前&gt; | timing:&lt;u&gt;:&lt;フレーム数&gt; | gameview-rect
     /// | fovdrag:&lt;溝の始め 0〜1&gt;:&lt;溝の終わり 0〜1&gt;:&lt;フレーム数&gt;
+    /// | procedural:on | procedural:off（星雲を配布物と同じ手続きのガイドで描くか。Play 中に切り替える。Domain Reload で off に戻る）
     /// </summary>
     [InitializeOnLoad]
     public static class CosmicScaleAutomation{
@@ -91,6 +92,12 @@ namespace Omni.CosmicScale.Editor{
                 bool switched=EditorUserBuildSettings.SwitchActiveBuildTarget(group,target);
                 if(!switched){throw new InvalidOperationException("ビルド対象を切り替えられませんでした: "+target);}
                 return "switched to "+target+" (active="+EditorUserBuildSettings.activeBuildTarget+")";
+            }
+            if(text=="procedural:on"||text=="procedural:off"){
+                // 配布物（画像のガイドが無い）の星雲の見た目を、開発用のプロジェクトで確かめるための切り替え。焼き直しは次の EnsureBaked。
+                CosmicVolumeAtlas.PreferProceduralGuides=text=="procedural:on";
+                CosmicVolumeAtlas.Release();
+                return "procedural="+CosmicVolumeAtlas.PreferProceduralGuides;
             }
             if(text=="status"){return Status();}
             if(text=="open"){OpenSceneSingle();return "opened "+CosmicScaleSceneBuilder.ScenePath;}
@@ -193,6 +200,7 @@ namespace Omni.CosmicScale.Editor{
         private static string Status(){
             var text=new StringBuilder();
             text.Append("PlayMode="+EditorApplication.isPlaying+"\nActiveScene="+SceneManager.GetActiveScene().path+"\nBuildTarget="+EditorUserBuildSettings.activeBuildTarget);
+            text.Append(FormattableString.Invariant($"\nProceduralGuides={CosmicVolumeAtlas.ProceduralGuidesActive} prefer={CosmicVolumeAtlas.PreferProceduralGuides} guidedMask={CosmicVolumeAtlas.GuidedMask}"));
             CosmicScaleDirector director=EditorApplication.isPlaying?UnityEngine.Object.FindAnyObjectByType<CosmicScaleDirector>():null;
             if(director==null||!director.Started){return text.ToString();}
             CosmicShotState state=director.State;
