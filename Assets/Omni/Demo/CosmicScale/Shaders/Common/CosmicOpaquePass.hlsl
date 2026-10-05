@@ -30,6 +30,11 @@ struct CosmicVaryings
 #endif
 };
 
+#if defined(COSMIC_SURFACE_MESH_NORMAL)
+// 回転（_CosmicP3.x = 角速度 rad/s）の軸。Y を 15° 傾けた向き。
+#define COSMIC_SPIN_AXIS float3(0.2588190, 0.9659258, 0.0)
+#endif
+
 CosmicVaryings CosmicOpaqueVertex(CosmicAttributes input)
 {
     UNITY_SETUP_INSTANCE_ID(input);
@@ -43,9 +48,9 @@ CosmicVaryings CosmicOpaqueVertex(CosmicAttributes input)
     if (_CosmicP3.x != 0.0)
     {
         precise float angle = CosmicSeconds() * _CosmicP3.x;
-        precise float3 rotated = CosmicRotateAxis(positionOS, float3(0.2588190, 0.9659258, 0.0), angle);
+        precise float3 rotated = CosmicRotateAxis(positionOS, COSMIC_SPIN_AXIS, angle);
         positionOS = rotated;
-        normalOS = CosmicRotateAxis(normalOS, float3(0.2588190, 0.9659258, 0.0), angle);
+        normalOS = CosmicRotateAxis(normalOS, COSMIC_SPIN_AXIS, angle);
     }
 #endif
     if (OmniRadialUsesLogicalTransform())
@@ -104,6 +109,9 @@ void CosmicOpaqueFragment(CosmicVaryings input, out half4 outputColor : SV_Targe
 #else
     s.unitPosition = objectPosition * 2.0;
 #if defined(COSMIC_SURFACE_MESH_NORMAL)
+    // 回す形（ゴルフボール）の模様（くぼみの陰り・汚れ）は、回す前の位置、つまり物体に貼り付いた座標で求めます
+    // （回した後の位置で求めると、形は回っても模様がその場に残った。2026-10-06 のユーザーの指摘）。照明は回した後の法線のまま。
+    if (_CosmicP3.x != 0.0) s.unitPosition = CosmicRotateAxis(objectPosition, COSMIC_SPIN_AXIS, -CosmicSeconds() * _CosmicP3.x) * 2.0;
     // 球ではない形: 頂点の法線の補間（面が平らな所は一定、角を丸めた所は滑らかにつながる）。
     s.normalOS = normalize(input.normalOS);
 #else
