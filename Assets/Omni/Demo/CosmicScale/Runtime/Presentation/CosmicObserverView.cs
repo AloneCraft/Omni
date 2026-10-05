@@ -56,6 +56,31 @@ namespace Omni.CosmicScale{
         public const float OverviewTiltDegrees=38.6598f;
         /// <summary>注視点 T を置く、俯瞰の画面の下からの高さ（画面の高さに対する比。上の残りは定規の文字の余白）。</summary>
         public const float OverviewTargetFraction=0.9f;
+        /// <summary>
+        /// 主役の天体の圧縮後の縁（<see cref="SubjectEdgeDirections"/>）を入れる、俯瞰の画面の下からの高さの上限（画面の高さに対する比）。
+        /// 注視点を上寄りに置くと、主役の奥の半分が画面の上で切れていたため（2026-10-05 のユーザーの指示）、縁も画面に入れます。
+        /// </summary>
+        public const float OverviewSubjectEdgeFraction=0.97f;
+        /// <summary>
+        /// 俯瞰に入れる主役の縁の向き（主カメラの右・上・前の軸での単位ベクトル）。前の半球と横の一周の 17 方向です。
+        /// 俯瞰は主カメラの上から見下ろすので、主役の上の縁は奥の縁より画面の上に写ります。奥と左右だけを入れていたときは、
+        /// 砂粒の段で主役の上が俯瞰の画面の上で切れていました。手前の半球は主カメラに近く画面の下に写るので入れません。
+        /// </summary>
+        public static readonly Vector3[] SubjectEdgeDirections=BuildSubjectEdgeDirections();
+
+        private static Vector3[] BuildSubjectEdgeDirections(){
+            var directions=new System.Collections.Generic.List<Vector3>();
+            for(int z=0;z<=1;z++){
+                for(int y=-1;y<=1;y++){
+                    for(int x=-1;x<=1;x++){
+                        if(x==0&&y==0&&z==0){continue;}
+                        directions.Add(new Vector3(x,y,z).normalized);
+                    }
+                }
+            }
+            return directions.ToArray();
+        }
+
         /// <summary>T を横には、俯瞰の画面の中央から左右の端までのこの割合の内側に入れます。</summary>
         public const float OverviewFitFraction=0.9f;
         /// <summary>俯瞰を表示中の主カメラ（上半分）、俯瞰（下半分）、隠したときの主カメラ（全体）の rect。</summary>
@@ -161,17 +186,24 @@ namespace Omni.CosmicScale{
         /// 解析的に求め（T の向きが主カメラの下の向きから 傾き + atan((2 × 割合 − 1) × tan) の角度になる高さ）、T が横へはみ出すとき・前にないときは、
         /// 画面に収まる（縦 0〜割合、横は左右の <see cref="OverviewFitFraction"/> の内側）まで高くします。
         /// </summary>
-        public static float OverviewHeight(Vector3 target,Quaternion mainRotation,float tanHalfFov,float aspect){
+        public static float OverviewHeight(Vector3 target,Quaternion mainRotation,float tanHalfFov,float aspect)=>
+            OverviewHeight(target,mainRotation,tanHalfFov,aspect,OverviewTargetFraction);
+
+        /// <summary>
+        /// <see cref="OverviewHeight(Vector3,Quaternion,float,float)"/> の、前にある点を下から <paramref name="fraction"/> に置く版です
+        /// （高いほど点は画面の下へ寄るので、複数の点に対する高さの最大値で、すべての点がそれぞれの割合より下に入る）。
+        /// </summary>
+        public static float OverviewHeight(Vector3 target,Quaternion mainRotation,float tanHalfFov,float aspect,float fraction){
             Quaternion rotation=OverviewRotation(mainRotation);
             Vector3 up=mainRotation*Vector3.up,forward=mainRotation*Vector3.forward;
             float elevation=Vector3.Dot(target,up),ahead=Vector3.Dot(target,forward);
-            float angle=OverviewTiltDegrees*Mathf.Deg2Rad+Mathf.Atan((2f*OverviewTargetFraction-1f)*tanHalfFov);
+            float angle=OverviewTiltDegrees*Mathf.Deg2Rad+Mathf.Atan((2f*fraction-1f)*tanHalfFov);
             float scale=Mathf.Max(target.magnitude,1e-3f);
             float height=ahead>0?elevation+ahead/Mathf.Tan(angle):elevation+scale;
             height=Mathf.Max(height,scale*0.05f);
             bool Fits(float h){
                 Vector3 p=OverviewScreen(target,up*h,rotation,tanHalfFov,aspect);
-                return p.z>0&&p.y>=-1e-4f&&p.y<=OverviewTargetFraction+1e-4f&&Mathf.Abs(p.x-0.5f)<=0.5f*OverviewFitFraction+1e-4f;
+                return p.z>0&&p.y>=-1e-4f&&p.y<=fraction+1e-4f&&Mathf.Abs(p.x-0.5f)<=0.5f*OverviewFitFraction+1e-4f;
             }
             for(int i=0;i<64&&!Fits(height);i++){height*=1.25f;}
             return height;
@@ -212,7 +244,23 @@ namespace Omni.CosmicScale{
             if(this.m_FollowTarget!=null){this.m_FollowTarget.SetPositionAndRotation(origin,OverviewRotation(mainRotation));}
             float tanHalfFov=Mathf.Tan((this.m_OverviewCamera!=null?this.m_OverviewCamera.Lens.FieldOfView:90f)*0.5f*Mathf.Deg2Rad);
             float aspect=Screen.height>0?Screen.width*OverviewRect.width/(Screen.height*OverviewRect.height):16f/9f*2f;
-            this.Height=this.m_HeightOverride>0?this.m_HeightOverride:OverviewHeight(target,mainRotation,tanHalfFov,aspect);
+            float height=OverviewHeight(target,mainRotation,tanHalfFov,aspect);
+            // 主役の天体の縁（論理の中心から見た目の半径だけ離れた点を圧縮した位置）も画面に入れます。
+            CosmicLayout layout=this.m_Director.Layout;
+            int focus=Mathf.Clamp(state.Focus,0,CosmicCatalog.Count-1);
+            if(layout!=null){
+                CosmicVector toSubject=CosmicMath.Difference(layout[focus].Center,state.CameraPosition);
+                double distance=toSubject.Length,radius=layout[focus].VisualRadius;
+                if(distance>radius&&radius>0){
+                    foreach(Vector3 direction in SubjectEdgeDirections){
+                        CosmicVector edge=toSubject+CosmicVector.Rotate(mainRotation,new CosmicVector(direction.x*radius,direction.y*radius,direction.z*radius));
+                        if(settings.TryMap(CosmicMath.Vector(edge),out Unity.Mathematics.float3 mappedEdge)){
+                            height=Mathf.Max(height,OverviewHeight(new Vector3(mappedEdge.x,mappedEdge.y,mappedEdge.z),mainRotation,tanHalfFov,aspect,OverviewSubjectEdgeFraction));
+                        }
+                    }
+                }
+            }
+            this.Height=this.m_HeightOverride>0?this.m_HeightOverride:height;
             if(this.m_Follow!=null){this.m_Follow.FollowOffset=mainRotation*new Vector3(0,this.Height,0);}
             if(this.m_OverviewCamera!=null){
                 // 圧縮した世界の内容は C から ContentReach の球の中にあり、俯瞰カメラは C から Height の点にあります。
