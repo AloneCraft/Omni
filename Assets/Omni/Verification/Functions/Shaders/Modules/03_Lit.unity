@@ -556,9 +556,9 @@ MonoBehaviour:
   octaveStep: 1
   linearRadius: 10
   nearClip:
-    m_Limbs: a0999919000000000000000000000000q
+    m_Limbs: 0000000000000000a0999919000000000000000000000000q
   farClip:
-    m_Limbs: ffffffffffffffffffffffffffffff7fq
+    m_Limbs: 0000000000000000ffffffffffffffffffffffffffffff7fq
   autoRadialScale: 0
 --- !u!20 &819302660
 Camera:
