@@ -10,8 +10,8 @@ namespace Omni.CosmicScale{
     /// チャンネル: R = Hα など赤い輝線、G = [O III] の青緑 / 若い星の青、B = 塵（吸収）、A = 連続光（古い星・シンクロトロン・中心の星）。
     /// compute shader が使えない環境では global の _CosmicVolumeBaked を 0 にし、シェーダーは解析的な形へ戻します。
     /// 画像のガイドがある星雲は、ガイドの画像を配列のテクスチャ（_CosmicGuideArray）にもまとめます。形の模型（<see cref="ModelOf"/>、
-    /// CosmicNebulaModels.hlsl）がある星雲は、模型の密度 × 画像の色の体積で描き（CosmicGuidedMedium。主役のカメラからの視線ごとの
-    /// 模型の積分を _CosmicGuideColumn に焼いて割り、正面を画像に一致させる）、まだ無い星雲はカメラへ向く 1 枚の面で描きます（CosmicGuidedCards）。
+    /// CosmicNebulaModels.hlsl）がある星雲は、画像の色を模型の厚さの無い曲面の上に置いて描き（CosmicGuidedSurfaces。主役のカメラからの
+    /// 視線ごとの曲面の重みの合計を _CosmicGuideColumn に焼いて割り、正面を画像に一致させる）、模型の無い星雲はカメラへ向く 1 枚の面で描きます（CosmicGuidedCards）。
     /// 配列を作れない環境（ガイドの寸法・形式が揃わない、テクスチャの複写ができない）では、焼いた体積で描きます。
     /// </summary>
     public static class CosmicVolumeAtlas{
@@ -106,7 +106,7 @@ namespace Omni.CosmicScale{
         /// 画像のガイドの星雲の形の模型の番号（CosmicNebulaModels.hlsl の COSMIC_NEBULA_MODEL_*）。0 は模型なし（1 枚の面で描く）。
         /// 模型は Docs/Plans/CosmicNebula3D.md の段階に沿って足します。
         /// </summary>
-        public static int ModelOf(string id)=>id switch{"Ring"=>1,_=>0};
+        public static int ModelOf(string id)=>id switch{"Ring"=>1,"Helix"=>2,"CatsEye"=>3,"Crab"=>4,"Orion"=>5,"Eagle"=>6,"Tarantula"=>7,_=>0};
         private static int s_GuidedMask;
         private static readonly System.Collections.Generic.Dictionary<string,(string credit,string license)> s_Credits=new System.Collections.Generic.Dictionary<string,(string,string)>();
 
@@ -189,7 +189,7 @@ namespace Omni.CosmicScale{
             // ミップマップ: スラブの奥行きは2の冪で、境界がミップの区切りと揃うので、隣のスラブと混ざりません。
             BuildMipmaps(bake,s_Nebula);BuildMipmaps(bake,s_Galaxy);
             s_GuideArray=CreateGuideArray(guides);
-            if(s_GuideArray!=null){BakeGuideColumns(bake,eyes,guides);}
+            if(s_GuideArray!=null){BakeGuideColumns(bake,eyes);}
             Bind();
         }
 
@@ -217,10 +217,10 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>
-        /// 形の模型がある画像のガイドの星雲について、主役のカメラからの視線ごとの模型の積分を焼きます（CosmicVolumeBake.compute の
-        /// BakeGuideColumn）。層の番号と模型の番号を _CosmicGuideModel に入れます。
+        /// 形の模型がある画像のガイドの星雲について、主役のカメラからの視線ごとの曲面の重みの合計と、塵の層を載せる交点を焼きます
+        /// （CosmicVolumeBake.compute の BakeGuideColumn）。層の番号と模型の番号を _CosmicGuideModel に入れます。
         /// </summary>
-        private static void BakeGuideColumns(ComputeShader bake,System.Collections.Generic.Dictionary<int,Vector3> eyes,System.Collections.Generic.List<(int Index,Texture2D Guide)> guides){
+        private static void BakeGuideColumns(ComputeShader bake,System.Collections.Generic.Dictionary<int,Vector3> eyes){
             var modeled=new System.Collections.Generic.List<(int Index,int Model)>();
             foreach(Slab slab in All){
                 if(slab.Galaxy||(s_GuidedMask&(1<<slab.Index))==0||!eyes.ContainsKey(slab.Index)){continue;}
@@ -240,8 +240,6 @@ namespace Omni.CosmicScale{
                 var (index,model)=modeled[slice];
                 Vector3 eye=eyes[index];
                 bake.SetVector(GuideEyeId,new Vector4(eye.x,eye.y,eye.z,0));
-                // 模型が奥行きの置き方に使う画像の粗い色（描画と同じミップの段）を読むため、その星雲のガイドを結び付けます。
-                bake.SetTexture(kernel,GuideId,guides.Find(g=>g.Index==index).Guide);
                 bake.SetInt(ColumnSliceId,slice);
                 bake.SetInt(ColumnModelId,model);
                 bake.Dispatch(kernel,(GuideColumnSize+7)/8,(GuideColumnSize+7)/8,1);

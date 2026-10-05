@@ -531,11 +531,11 @@ void BakeGuided(uint3 id : SV_DispatchThreadID)
     _Target[int3(id.xy, id.z + _SlabOffset)] = sqrt(saturate(c * window));
 }
 
-// ── 形の模型の視線ごとの積分（CosmicVolumeAtlas。Docs/Plans/CosmicNebula3D.md） ──
-// 画像のガイドを持ち形の模型がある星雲について、主役のカメラから画像の各画素（z = 0 の面の点 p）を通る視線の上で、
-// 模型の密度の積分 N(p) と、塵の層を置く深さ（積分が模型ごとの割合 CosmicNebulaDustFraction に達する所。カメラからの距離）を
-// 2 次元の配列テクスチャの 1 枚に書きます。描画（CosmicVolumeShading.hlsl の CosmicGuidedMedium）は密度を N(p) で割るので、
-// 主役のカメラから見た明るさの積分が画像と一致します。
+// ── 形の模型の視線ごとの合計（CosmicVolumeAtlas。Docs/Plans/CosmicNebula3D.md） ──
+// 画像のガイドを持ち形の模型がある星雲について、主役のカメラから画像の各画素（z = 0 の面の点 p）を通る視線と模型の曲面の交点を
+// 求め、「曲面の重み × 見る向きの倍率（CosmicSurfaceSlant）」の合計 N(p) と、塵の層を載せる交点の番号（重みの合計が模型ごとの割合 CosmicNebulaDustFraction に
+// 達する交点。CosmicSurfaceHitCode、無ければ −1）を、2 次元の配列テクスチャの 1 枚に書きます。描画（CosmicVolumeShading.hlsl の
+// CosmicGuidedSurfaces）は交点の放射を N(p) で割るので、主役のカメラから見た明るさの合計が画像と一致します。
 #include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicNebulaModels.hlsl"
 #pragma kernel BakeGuideColumn
 
@@ -544,8 +544,6 @@ int _ColumnSize;
 int _ColumnSlice;
 int _ColumnModel;
 
-#define COSMIC_COLUMN_STEPS 512
-
 [numthreads(8, 8, 1)]
 void BakeGuideColumn(uint3 id : SV_DispatchThreadID)
 {
@@ -553,27 +551,48 @@ void BakeGuideColumn(uint3 id : SV_DispatchThreadID)
     float2 p = ((float2(id.xy) + 0.5) / (float)_ColumnSize) * 2.0 - 1.0;
     float3 origin, direction;
     CosmicGuideRay(p, _GuideEye.xyz, origin, direction);
-    float3 tint = GuideAt(p, COSMIC_NEBULA_TINT_LOD).rgb;
-    float total = 0.0, dustDepth = length(float3(p, 0.0) - origin);
+    uint model = (uint)_ColumnModel;
+    float total = 0.0, dustCode = -1.0;
     float b = dot(origin, direction), c = dot(origin, origin) - 1.0, disc = b * b - c;
     if (disc > 0.0)
     {
         float root = sqrt(disc);
-        float t0 = max(-b - root, 0.0), t1 = -b + root;
-        float dt = (t1 - t0) / COSMIC_COLUMN_STEPS;
-        for (int i = 0; i < COSMIC_COLUMN_STEPS; i++)
+        float tIn = max(-b - root, 0.0), tOut = -b + root;
+        float hitT[COSMIC_SURFACE_HITS], hitW[COSMIC_SURFACE_HITS], hitCode[COSMIC_SURFACE_HITS];
+        uint count = 0;
+        [loop] for (uint i = 0; i < COSMIC_SURFACE_MAX; i++)
         {
-            total += CosmicNebulaModelDensity((uint)_ColumnModel, origin + direction * (t0 + (i + 0.5) * dt), tint) * dt;
+            CosmicNebulaSurface s = CosmicNebulaSurfaceAt(model, i);
+            if (s.weight <= 0.0) continue;
+            float t0, t1;
+            uint roots = CosmicSurfaceIntersect(s, origin, direction, t0, t1);
+            [loop] for (uint k = 0; k < roots; k++)
+            {
+                float t = k == 0 ? t0 : t1;
+                if (t < tIn || t > tOut || count >= COSMIC_SURFACE_HITS) continue;
+                float3 x = origin + direction * t;
+                float w = CosmicSurfaceWeight(s, x) * CosmicSurfaceSlant(abs(dot(CosmicSurfaceNormal(s, x), direction)));
+                hitT[count] = t; hitW[count] = w; hitCode[count] = CosmicSurfaceHitCode(i, k);
+                count++;
+                total += w;
+            }
         }
-        float target = total * CosmicNebulaDustFraction((uint)_ColumnModel), accumulated = 0.0;
-        for (int j = 0; j < COSMIC_COLUMN_STEPS; j++)
+        // 手前から順に重みを足し、模型ごとの割合に達した交点に塵の層を載せます。
+        float target = total * CosmicNebulaDustFraction(model), accumulated = 0.0, previous = -1e30;
+        [loop] for (uint j = 0; j < count; j++)
         {
-            float s = t0 + (j + 0.5) * dt;
-            accumulated += CosmicNebulaModelDensity((uint)_ColumnModel, origin + direction * s, tint) * dt;
-            if (accumulated >= target) { dustDepth = s; break; }
+            // まだ数えていない交点のうち、いちばん手前のもの（交点は 20 個までなので選択で十分）。
+            uint best = 0; float bestT = 1e30;
+            [loop] for (uint m = 0; m < count; m++)
+            {
+                if (hitT[m] > previous && hitT[m] < bestT) { bestT = hitT[m]; best = m; }
+            }
+            previous = bestT;
+            accumulated += hitW[best];
+            if (accumulated >= target && total > 0.0) { dustCode = hitCode[best]; break; }
         }
     }
-    _ColumnTarget[uint3(id.xy, (uint)_ColumnSlice)] = float4(total, dustDepth, 0.0, 0.0);
+    _ColumnTarget[uint3(id.xy, (uint)_ColumnSlice)] = float4(total, dustCode, 0.0, 0.0);
 }
 
 // ── ミップマップ（CosmicVolumeAtlas.BuildMipmaps） ──
