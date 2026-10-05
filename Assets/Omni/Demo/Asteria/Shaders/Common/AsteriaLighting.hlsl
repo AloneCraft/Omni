@@ -111,10 +111,10 @@ float3 AsteriaCityWindowAverage(float warmth)
 // 街路の灯り（舗装の地面の発光）、線の灯り（幹線・運河の岸・回廊の縁）、駅前広場の灯りの色と強さ（地表の emission の単位）。
 // 線を 1.6・広場を線と同じ白にした版は、支線の駅（1 km ごとの格子）の広場が白い四角の並びとして窓の灯りの 80 倍に光りました。
 static const float3 AsteriaStreetLightColor = float3(1.0, 0.62, 0.30);
-static const float AsteriaStreetLight = 0.35;
+static const float AsteriaStreetLight = 0.15;
 static const float3 AsteriaLineLightColor = float3(0.85, 0.90, 1.00);
-static const float AsteriaLineLight = 0.7;
-static const float AsteriaPlazaLight = 0.3;
+static const float AsteriaLineLight = 0.5;
+static const float AsteriaPlazaLight = 0.2;
 
 // ラスタの灯りの層（G 線、A 駅前広場）から、地面の灯り（emission の単位）。
 float3 AsteriaCityGroundLights(float4 cityLights)

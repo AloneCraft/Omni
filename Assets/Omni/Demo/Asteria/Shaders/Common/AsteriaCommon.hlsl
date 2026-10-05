@@ -11,6 +11,18 @@ float4 _AsteriaSunDirection;
 float4 _AsteriaSunColor;
 // x = 時刻（秒、灯りのゆらぎ）、y = 夜の灯りの強さ、z = 環境光の強さ、w = 未使用
 float4 _AsteriaParams;
+// x = 都市の目覚め（0..1）。0 なら灯りは稼働する地区（区の約 25%）だけ、1 なら灯りの消えた地区も AsteriaAwakeLevel の強さで点く。
+// 物語の後の探検は 1（脚本 D2 の灯りの波で街が目覚めたあと）、物語の中で D2 より前は 0（M5 の物語が書き換える）。
+float4 _AsteriaCityAwake;
+// 目覚めたあと、もとは消えていた地区の灯りの強さ（稼働する地区に対する割合）。1 にすると夜側の陸が一枚の明るい板になり、
+// 地区の濃淡（夜側の光の塊）が消えました。
+static const float AsteriaAwakeLevel = 0.3;
+
+// 区・地区の灯りの稼働（0..1）を、都市の目覚めで寄せた値。
+float AsteriaAwakeActivity(float activity)
+{
+    return lerp(activity, 1.0, AsteriaAwakeLevel * saturate(_AsteriaCityAwake.x));
+}
 // 惑星の半径（m）
 float _AsteriaPlanetRadius;
 // x = カメラの高さ（惑星の中心からの距離 − 半径、m。倍精度で求めた値）、yzw = 未使用

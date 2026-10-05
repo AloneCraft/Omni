@@ -150,7 +150,7 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
             // 点く窓の割合は建物ごと（0.4〜1.6 倍）・階ごと（15% の階は消え、残りは 1/0.85 倍）に変え、窓ごとに色温度（地区の寄せ ± 0.15）と
             // 明るさ（0.5〜1.5 倍）を揺らします。どれも平均は変えないので、遠くの平均（AsteriaCityWindowAverage、遠景のラスタと同じ）と一致します。
             float tone = abs(input.part.y) / 0.7;
-            float lit = input.part.y < 0.0 ? 0.0 : 1.0;
+            float lit = input.part.y < 0.0 ? AsteriaAwakeActivity(0.0) : 1.0;
             float2 cellSize = AsteriaCityWindowCell;
             float floors = AsteriaLineCoverage(uv.y, cellSize.y, AsteriaCityWindowSpandrel, footprint);
             float mullions = AsteriaLineCoverage(uv.x, cellSize.x, 1.0, footprint);

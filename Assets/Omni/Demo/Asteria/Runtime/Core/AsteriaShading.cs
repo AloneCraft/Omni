@@ -36,6 +36,7 @@ namespace Omni.Asteria{
         private static readonly int DistrictsId=Shader.PropertyToID("_AsteriaDistricts");
         private static readonly int CameraBodiesId=Shader.PropertyToID("_AsteriaCameraBodies");
         private static readonly int CameraAltitudeId=Shader.PropertyToID("_AsteriaCameraAltitude");
+        private static readonly int CityAwakeId=Shader.PropertyToID("_AsteriaCityAwake");
         /// <summary>天体の数の上限（0 = 惑星、1.. = 衛星。シェーダーの配列の大きさと同じ）。</summary>
         public const int MaxBodies=3;
 
@@ -48,6 +49,11 @@ namespace Omni.Asteria{
         [SerializeField]private float m_NightLights=1.5f;
         [SerializeField]private float m_Ambient=0.02f;
         [SerializeField]private float m_Exposure=1.0f;
+        /// <summary>
+        /// 都市の目覚め（0..1）。1 なら灯りの消えた地区も夜に点く（物語の後の探検。脚本 D2 の灯りの波で街が目覚めたあと）。
+        /// 0 なら灯りは稼働する地区（区の約 25%）だけ。物語の中で D2 より前は M5 の物語が 0 にし、灯りの波で 1 へ動かします。
+        /// </summary>
+        [SerializeField,Range(0,1)]private float m_CityAwake=1.0f;
 
         // 実行時の生成物（Editor のドメイン再読込で古い値が戻らないよう、保存しない）
         [NonSerialized]private AsteriaWorld world;
@@ -98,6 +104,12 @@ namespace Omni.Asteria{
 
         /// <summary>主星が真上にある地点（緯度・経度、度）。</summary>
         public Vector2 SubsolarPoint=>this.m_SubsolarLatLon;
+
+        /// <summary>都市の目覚め（0..1。灯りの消えた地区も点く割合）。</summary>
+        public float CityAwake{
+            get=>this.m_CityAwake;
+            set=>this.m_CityAwake=Mathf.Clamp01(value);
+        }
 
         /// <summary>
         /// 地点（緯度・経度、度）から見て、主星が高度 elevationDeg・方位 azimuthDeg（北 0°、東 90°）にあるよう、主星が真上にある地点を置きます。
@@ -296,6 +308,7 @@ namespace Omni.Asteria{
             // 5,013 K の黒体（線形 sRGB、最大成分 1 に正規化）
             Shader.SetGlobalVector(SunColorId,new Vector4(1.0f,0.80f,0.65f,this.m_Exposure));
             Shader.SetGlobalVector(ParamsId,new Vector4(Time.time,this.m_NightLights,this.m_Ambient,0));
+            Shader.SetGlobalVector(CityAwakeId,new Vector4(this.m_CityAwake,0,0,0));
             // 名所の灯り（x = 金の縁、y = 窓）。エンディングの点灯は M5 で物語が書き換えます。
             Shader.SetGlobalVector("_AsteriaLandmarkGlow",new Vector4(1,1,0,0));
         }

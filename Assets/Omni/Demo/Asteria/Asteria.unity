@@ -242,6 +242,7 @@ MonoBehaviour:
   m_NightLights: 1.5
   m_Ambient: 0.02
   m_Exposure: 1
+  m_CityAwake: 1
 --- !u!114 &300135303
 MonoBehaviour:
   m_ObjectHideFlags: 0

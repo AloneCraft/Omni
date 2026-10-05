@@ -148,7 +148,8 @@ namespace Omni.Asteria.Editor{
         }
 
         /// <summary>
-        /// 後処理の設定資産（URP の Bloom だけ）。しきい値 1（昼の地表と空は 1 を超えないので、灯り・金・照り返し・主星だけがにじむ）。
+        /// 後処理の設定資産（URP の Bloom だけ）。しきい値 1.5（昼の地表と空は超えないので、明るい窓・金・照り返し・主星だけがにじむ。
+        /// しきい値 1 では、全地区を点けた夜に点いた窓のにじみが重なって、街全体が茶色いかすみに包まれた）。
         /// 値はここで毎回書き直します（資産を手で直さない）。
         /// </summary>
         private static VolumeProfile PostProcessProfile(){
@@ -164,9 +165,9 @@ namespace Omni.Asteria.Editor{
                 AssetDatabase.AddObjectToAsset(bloom,profile);
             }
             bloom.active=true;
-            bloom.threshold.Override(1.0f);
-            bloom.intensity.Override(0.6f);
-            bloom.scatter.Override(0.65f);
+            bloom.threshold.Override(1.5f);
+            bloom.intensity.Override(0.45f);
+            bloom.scatter.Override(0.55f);
             bloom.tint.Override(Color.white);
             bloom.clamp.Override(65472f);
             bloom.highQualityFiltering.Override(false);

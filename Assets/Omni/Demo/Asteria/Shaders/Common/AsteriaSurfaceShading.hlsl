@@ -125,7 +125,7 @@ AsteriaSurfaceColor AsteriaUrban(AsteriaSurfaceInfo s, float3 d, float footprint
     float lots = AsteriaFilteredChance(s.face, s.ab, 14u, 0x107Au, 0.4, footprint);
     float population = 0.3 + 0.7 * smoothstep(0.35, 0.7, AsteriaFbm(d, 150.0, 2, AsteriaSeed() ^ 0x909u));
     float lit = arterial * 4.0 + street * 2.0 + lots * 0.35 * (1.0 - energy);
-    c.emission = float3(1.0, 0.72, 0.38) * density * s.activity * population * lit;
+    c.emission = float3(1.0, 0.72, 0.38) * density * AsteriaAwakeActivity(s.activity) * population * lit;
     return c;
 }
 
@@ -320,11 +320,12 @@ AsteriaSurfaceColor AsteriaCityPlanOverlay(AsteriaSurfaceInfo s, float3 d, Aster
     city.specular = 0.9 * plan.b * far;
     // 夜の窓の灯り（遠景だけ。近景は壁のメッシュ）: 近景の壁と同じ平均に、壁の見える割合と灯りの点いた地区の割合を掛けます。
     // 地表の灯りは AsteriaShadeSurface で _AsteriaParams.y 倍されるので、構造物の窓（倍率なし）と揃えるために割っておきます。
-    float litShare = saturate(cityLights.r * ASTERIA_CITY_HEIGHT_SCALE / max(height, 1e-3));
+    float litShare = AsteriaAwakeActivity(saturate(cityLights.r * ASTERIA_CITY_HEIGHT_SCALE / max(height, 1e-3)));
     float3 windows = AsteriaCityWindowAverage(cityLights.b) * _AsteriaLandmarkGlow.y * facade * litShare / max(_AsteriaParams.y, 1e-3);
     // 街路の灯り（舗装の地面。灯りの点いた市街だけ）と線の灯り
     float pavingShare = saturate(1.0 - plan.r - plan.g - plan.b);
-    float3 street = AsteriaStreetLightColor * AsteriaStreetLight * pavingShare * (1.0 - exp(-aroundLit / 15.0));
+    float awakeLit = lerp(aroundLit, aroundHeight, AsteriaAwakeLevel * saturate(_AsteriaCityAwake.x));
+    float3 street = AsteriaStreetLightColor * AsteriaStreetLight * pavingShare * (1.0 - exp(-awakeLit / 15.0));
     city.emission = windows * far + street + AsteriaCityGroundLights(cityLights);
     return AsteriaBlendColor(old, city, weight);
 }
