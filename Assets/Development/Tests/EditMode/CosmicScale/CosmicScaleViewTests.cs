@@ -11,7 +11,8 @@ namespace Omni.CosmicScale.Tests{
     public sealed class CosmicScaleViewTests{
         /// <summary>
         /// ジェットはブラックホールの境界の球の外まで伸びる別の物体です。ブラックホールは空の画素を曲げた星空で置き換えるので、
-        /// ジェットを先に描くと消されます。全ブラックホール（2950..2954）の後、体積（2960..）の前に描きます。
+        /// ジェットを先に描くと消されます。全ブラックホール・中性子星（2950..2956）の後、体積（2960..）の前に描きます。
+        /// 中性子星のパルサーのビームも同じ別の物体（mode 4、長さは星の半径の倍数）です。
         /// </summary>
         [Test]
         public void JetsDrawAfterEveryBlackHoleAndBeforeVolumes(){
@@ -28,8 +29,11 @@ namespace Omni.CosmicScale.Tests{
                 Assert.That(look.Shader,Is.EqualTo(CosmicShaderKind.BlackHole),entry.Id);
                 Assert.That(look.JetRenderQueue,Is.GreaterThan(lastHole).And.LessThan(firstVolume),entry.Id);
                 // ジェットの境界の球（半径 = 長さ）はレンズの境界の球より大きい（そうでなければ別の物体にする意味がない）。
-                Assert.That(look.JetLengthRs,Is.GreaterThan(look.P0.x),entry.Id);
-                Assert.That(look.JetP0.w,Is.EqualTo(2f),entry.Id);
+                // ブラックホールのジェットは Rs、中性子星のビームは星の半径の単位です。
+                bool neutronStar=entry.Kind==CosmicKind.NeutronStar;
+                float lensBoundary=neutronStar?(float)entry.Extent*CosmicScaleLooks.BlackHoleLensScale:look.P0.x;
+                Assert.That(look.JetLengthRs,Is.GreaterThan(lensBoundary),entry.Id);
+                Assert.That(look.JetP0.w,Is.EqualTo(neutronStar?4f:2f),entry.Id);
             }
             Assert.That(jets,Is.GreaterThan(0));
         }

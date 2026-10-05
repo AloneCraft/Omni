@@ -1,11 +1,15 @@
 // CosmicScale の原子と陽子の「印」（CosmicMicroMarks）: 大きさの測れない物（電子・クォーク）を画面上で一定の画素の大きさの光る点で、
-// 殻とグルーオンを 1 画素ほどの細い線で描きます。乗算済みアルファの合成（暗い背景では加算と同じに光り、明るい背景（遠くの月の面）の上でも
+// 殻とグルーオンを 1 画素ほどの細い線で描きます。中性子星の磁力線（見えない磁場の図示）も同じ線で描きます。乗算済みアルファの合成（暗い背景では加算と同じに光り、明るい背景（遠くの月の面）の上でも
 // 色が残って見える）。深度は書かず SV_Depth で不透明の対数深度と ZTest を合わせます。
 // 頂点は 4 個で 1 つの印（四角形）。種類（TEXCOORD0.z）:
 //   0 固定の点: POSITION が物体空間の位置。
 //   1 殻を回る電子: POSITION が回転の軸（単位）、TEXCOORD1 = (殻の半径, 角速度 rad/s, 位相, -)。電子ごとに軸が違い、殻の球面の上をいろいろな向きに回る。
 //   2 殻の円の 1 区間: 中心を通りカメラに向いた平面の円（殻の球の輪郭）。TEXCOORD1 = (半径, 始めの角, 終わりの角, -)。
 //   3 固定の線の 1 区間: POSITION と NORMAL が両端。
+//   4 中性子星の磁力線の 1 区間: POSITION と NORMAL が両端（星の半径 = 1、磁軸 = +Y の座標）。磁軸の傾き _CosmicP0.z と表示上の周期 _CosmicP0.y で
+//     回し（CosmicBlackHoleShading.hlsl の CosmicMagneticAxis と同じ向き）、_CosmicP0.x 倍して物体の座標にします。星の見かけの円板
+//     （半径 _CosmicP0.w）の後ろと、降着円盤（赤道面の _CosmicP1.z〜_CosmicP1.w、星の半径の単位。0 で無し）の向こう側は隠します。
+//     アルファは 0.3 倍にして加算に近づけます（明るい星の表面の上で、線が暗い傷のように見えたため）。
 // TEXCOORD0 = (角または (端, 側), 種類, 画素の大きさ)、TEXCOORD2 = (球の半径, 画素 a, 画素 b, -): その半径の球（物体の中心）の見かけの半径が
 // a から b へ動く範囲で表示を変えます（a < b は大きくなると現れ、a > b は大きくなると消える。半径 0 は条件なし）。
 // 材質の _CosmicP1.xy も同じ規則で、物体そのもの（半径 0.5）の見かけの大きさによる表示（原子が画素より小さい段では印を出さない）。
@@ -57,6 +61,37 @@ float3 CosmicMarksOrbit(float3 axis, float radius, float speed, float phase)
     return radius * (s0 * cos(angle) + s1 * sin(angle));
 }
 
+// 種類 4: 磁軸の座標（星の半径の単位、磁軸 = +Y）の点を物体の座標へ。z 軸まわりに −傾き、y 軸まわりに −自転の角で回すと、
+// +Y が CosmicMagneticAxis = (sin α cos φ, cos α, sin α sin φ) へ移ります。
+float3 CosmicMarksMagnetic(float3 p)
+{
+    float tilt = _CosmicP0.z;
+    float spin = 6.2831853 * CosmicSeconds() / max(_CosmicP0.y, 0.1);
+    float ct = cos(tilt), st = sin(tilt), cs = cos(spin), ss = sin(spin);
+    float3 tilted = float3(p.x * ct + p.y * st, -p.x * st + p.y * ct, p.z);
+    return float3(tilted.x * cs - tilted.z * ss, tilted.y, tilted.x * ss + tilted.z * cs) * _CosmicP0.x;
+}
+
+// 種類 4 の点 p（物体の座標）の見え方（0..1）: 主カメラから見て星の見かけの円板の後ろにある点と、降着円盤の向こう側の点を隠します（光の曲がりは無視）。
+float CosmicMarksFieldLineVisibility(float3 p, float3 eyeOS)
+{
+    float unit = max(_CosmicP0.x, 1e-9);
+    float3 target = p / unit, eye = eyeOS / unit;
+    float3 toTarget = target - eye;
+    float span = length(toTarget);
+    float3 direction = toTarget / max(span, 1e-9);
+    float closest = -dot(eye, direction);
+    float impact = length(eye + direction * closest);
+    float visible = closest < span ? smoothstep(_CosmicP0.w * 0.92, _CosmicP0.w * 1.04, impact) : 1.0;
+    if (_CosmicP1.z > 0.0 && eye.y * target.y < 0.0)
+    {
+        float3 crossing = eye + toTarget * (eye.y / (eye.y - target.y));
+        float rho = length(crossing.xz);
+        visible *= 1.0 - 0.85 * smoothstep(_CosmicP1.z * 0.9, _CosmicP1.z * 1.1, rho) * (1.0 - smoothstep(_CosmicP1.w * 0.7, _CosmicP1.w, rho));
+    }
+    return visible;
+}
+
 float3 CosmicMarksShell(float3 eyeOS, float radius, float angle)
 {
     float lengthSquared = dot(eyeOS, eyeOS);
@@ -91,8 +126,8 @@ CosmicMarksVaryings CosmicMarksVertex(CosmicMarksAttributes input)
     }
     else
     {
-        float3 p0 = kind == 2 ? CosmicMarksShell(eyeOS, input.motion.x, input.motion.y) : input.positionOS.xyz;
-        float3 p1 = kind == 2 ? CosmicMarksShell(eyeOS, input.motion.x, input.motion.z) : input.normalOS;
+        float3 p0 = kind == 2 ? CosmicMarksShell(eyeOS, input.motion.x, input.motion.y) : kind == 4 ? CosmicMarksMagnetic(input.positionOS.xyz) : input.positionOS.xyz;
+        float3 p1 = kind == 2 ? CosmicMarksShell(eyeOS, input.motion.x, input.motion.z) : kind == 4 ? CosmicMarksMagnetic(input.normalOS) : input.normalOS;
         float4 c0 = CosmicMarksClip(p0);
         float4 c1 = CosmicMarksClip(p1);
         bool atEnd = input.shape.x > 0.5;
@@ -114,10 +149,11 @@ CosmicMarksVaryings CosmicMarksVertex(CosmicMarksAttributes input)
             clip.xy += offset * 2.0 / _ScaledScreenParams.xy * clip.w;
         }
         output.corner = float3(0, input.shape.y, 1);
+        if (kind == 4) visibility *= CosmicMarksFieldLineVisibility(anchor, eyeOS);
     }
     output.positionCS = clip;
     output.depthOS = CosmicInvariantDepthPosition(anchor);
-    output.color = float4(input.color.rgb * visibility, visibility);
+    output.color = float4(input.color.rgb * visibility, visibility * (kind == 4 ? 0.3 : 1.0));
     return output;
 }
 

@@ -1,6 +1,7 @@
 // CosmicScale の原子と陽子の「印」: 電子・クォーク・原子核の位置を一定の画素の大きさの光る点で、殻とグルーオンを細い線で描きます
-// （Common/CosmicMicroMarks.hlsl）。乗算済みアルファの合成、keyword は使いません。
+// （Common/CosmicMicroMarks.hlsl）。中性子星の磁力線も同じ線です。乗算済みアルファの合成、keyword は使いません。
 // _CosmicP1.xy: 物体（半径 0.5 の球）の見かけの半径（画素）による表示（a < b で大きくなると現れる）。_MarksZTest: 陽子のクォークは玉の上に重ねる（Always）。
+// _CosmicP0、_CosmicP1.zw: 中性子星の磁力線（種類 4）の回転と隠す範囲（Common/CosmicMicroMarks.hlsl）。
 Shader "Omni/CosmicScale/CosmicMicroMarks"
 {
     Properties

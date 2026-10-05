@@ -24,12 +24,17 @@ namespace Omni.CosmicScale{
             // 梯子の大きさ（地平面）より大きく見えます（いて座A* はアルデバランより大きく見える。2026-10-05 のユーザーの判断で説明を足す）。
             ["caption.horizon"]=("Horizon = the boundary light cannot leave. Shadow = where light is captured, about 2.6 times the horizon. The glowing disk reaches farther out.",
                 "地平面＝光も出られない境界。影＝光が捕まる範囲（地平面の約 2.6 倍）。光る円盤はさらに外まで広がる。"),
-            ["caption.neutron"]=("Unlike a black hole the surface is visible, but light bends: the star looks about 1.4 times larger and part of the far side shows. Spin shown slowed (real period 2.9 ms).",
-                "ブラックホールと違って表面は見えるが、光が曲がる。実際より約 1.4 倍大きく見え、裏側の一部まで見える。自転は遅くして表示（実際の周期は 2.9 ミリ秒）。"),
+            ["caption.neutron"]=("Unlike a black hole the surface is visible, but light bends: the star looks about {0} times larger and part of the far side shows, and its light is redshifted by gravity. Spin shown slowed (real period {1} ms); the fast spin bulges the equator by about {2}% (true scale). The field lines illustrate the invisible magnetic field.",
+                "ブラックホールと違って表面は見えるが、光が曲がる。実際より約 {0} 倍大きく見え、裏側の一部まで見え、光は重力で赤い側へずれる。自転は遅くして表示（実際の周期は {1} ミリ秒）。速い自転で赤道が約 {2}% ふくらむ（実際の大きさ）。磁力線は見えない磁場を図示したもの。"),
+            ["caption.pulsar"]=("Radio beams from the magnetic poles sweep around like a lighthouse, and the star flashes each time a beam points at us (a pulse).",
+                "磁極から出る電波のビームが自転で灯台のように回り、こちらを向くたびに強く光る（パルス）。"),
+            ["caption.accreting"]=("Gas from the companion forms a disk (only the inner part is drawn; the real disk extends much farther). It falls along the field lines onto the magnetic poles, which glow in X-rays.",
+                "伴星から流れ込むガスの円盤（内側だけを描いている。実際はさらに外まで広がる）。ガスは磁力線に沿って磁極へ落ち、そこが X 線で光る。"),
             ["caption.disk"]=("The glowing accretion disk is drawn out to about 20 times the shadow: white-hot near the hole, redder farther out. Real disks are thought to extend even farther.",
                 "光る降着円盤は影の約 20 倍まで描いている。穴に近いほど白く熱く、外ほど赤い。実際の円盤はさらに外まで広がると考えられている。"),
             ["size.blackhole"]=("horizon {0} / shadow {1}","地平面 {0}・影 {1}"),
             ["size.blackholedisk"]=("horizon {0} / shadow {1} / disk {2}","地平面 {0}・影 {1}・円盤 {2}"),
+            ["size.disk"]=("diameter {0} / disk {1}","直径 {0}・円盤 {1}"),
             ["label.ratio"]=("x{0} previous","前の{0}倍"),
             ["label.here"]=("You are here","あなたはここ"),
             ["ruler.title"]=("Camera distance","カメラの距離"),
@@ -102,9 +107,21 @@ namespace Omni.CosmicScale{
         public static string BlackHoleDiskSize(double horizonDiameterMeters,double diskOuterRs)=>
             Format("size.blackholedisk",Size(horizonDiameterMeters),Size(horizonDiameterMeters*CosmicCatalog.ShadowPerHorizon),Size(horizonDiameterMeters*diskOuterRs));
 
-        /// <summary>段の大きさの表示（ブラックホールは地平面と影、明るい降着円盤があれば円盤も。ほかは直径）。</summary>
-        public static string EntrySize(CosmicEntry entry)=>entry.Kind!=CosmicKind.BlackHole?Size(entry.NominalDiameterMeters):
-            entry.HasBrightDisk?BlackHoleDiskSize(entry.NominalDiameterMeters,entry.DiskOuterRs):BlackHoleSize(entry.NominalDiameterMeters);
+        /// <summary>段の大きさの表示（ブラックホールは地平面と影、明るい降着円盤があれば円盤も。円盤のある中性子星は直径と円盤。ほかは直径）。</summary>
+        public static string EntrySize(CosmicEntry entry){
+            double diameter=entry.NominalDiameterMeters;
+            if(entry.Kind==CosmicKind.BlackHole){return entry.HasBrightDisk?BlackHoleDiskSize(diameter,entry.DiskOuterRadii):BlackHoleSize(diameter);}
+            return entry.HasBrightDisk?Format("size.disk",Size(diameter),Size(diameter*entry.DiskOuterRadii)):Size(diameter);
+        }
+
+        /// <summary>
+        /// 中性子星の説明（見かけの半径 ÷ 半径、実際の自転の周期 ミリ秒、扁平率 %）。値は天体ごと（CosmicShot.NeutronStarApparentRadius、
+        /// CosmicCatalog.NeutronStarOblateness）。
+        /// </summary>
+        public static string NeutronStarCaption(CosmicEntry entry)=>Format("caption.neutron",
+            CosmicShot.NeutronStarApparentRadius(entry).ToString("0.0",CultureInfo.InvariantCulture),
+            (entry.SpinPeriodSeconds*1000).ToString("0.0",CultureInfo.InvariantCulture),
+            Math.Max(1,Math.Round(CosmicCatalog.NeutronStarOblateness(entry)*100)).ToString("0",CultureInfo.InvariantCulture));
 
         public static string Size(double meters){
             const double km=1000,sun=1391400000,au=149597870700;

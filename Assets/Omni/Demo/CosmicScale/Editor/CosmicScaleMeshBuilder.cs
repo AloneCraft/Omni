@@ -274,6 +274,52 @@ namespace Omni.CosmicScale.Editor{
         }
 
         /// <summary>
+        /// 中性子星の磁力線の印（CosmicMicroMarks の種類 4: 磁軸と一緒に回る線の区間）。座標は星の半径 = 1、磁軸 = +Y の磁軸の座標で、頂点関数が
+        /// 磁軸の傾きと表示上の自転で回し、材質の _CosmicP0.x 倍して物体の座標にします。双極子の磁力線 r = L sin²θ（θ は磁軸からの角）を、
+        /// 磁軸のまわりの <paramref name="azimuths"/> 方向に、表面（r = 1）から表面まで描きます（閉じたループ）。open の L は磁極の近くから外へ出る線で、
+        /// 半径 <paramref name="openReach"/> までで止めます。accretion の L は降着円盤の内縁から磁極へ落ちる流れ（暖色の太い線、0 なら無し）。
+        /// 実際には見えない磁場を図示する演出です（2026-10-06 のユーザーの判断）。
+        /// </summary>
+        public static Mesh CreateFieldLines(string name,float[] closed,float[] open,float openReach,int azimuths,float accretion,int accretionAzimuths){
+            var marks=new MarksBuilder();
+            var line=new Color(0.35f,0.68f,1.15f,1);
+            var stream=new Color(1.45f,0.82f,0.42f,1);
+            void Loop(float l,float azimuth,float thetaFrom,float thetaTo,int segments,float width,Color color){
+                Vector3 previous=Vector3.zero;
+                for(int s=0;s<=segments;s++){
+                    float theta=Mathf.Lerp(thetaFrom,thetaTo,(float)s/segments);
+                    float sin=Mathf.Sin(theta),r=l*sin*sin;
+                    var point=new Vector3(r*sin*Mathf.Cos(azimuth),r*Mathf.Cos(theta),r*sin*Mathf.Sin(azimuth));
+                    if(s>0){marks.Segment(previous,point,4,width,Vector4.zero,Vector4.zero,color);}
+                    previous=point;
+                }
+            }
+            for(int a=0;a<azimuths;a++){
+                float azimuth=2*Mathf.PI*a/azimuths;
+                foreach(float l in closed){
+                    float foot=Mathf.Asin(Mathf.Sqrt(1f/l));
+                    Loop(l,azimuth,foot,Mathf.PI-foot,48,1.4f,line);
+                }
+                foreach(float l in open){
+                    float foot=Mathf.Asin(Mathf.Sqrt(1f/l)),reach=Mathf.Asin(Mathf.Sqrt(Mathf.Min(openReach/l,1f)));
+                    Loop(l,azimuth,foot,reach,24,1.2f,line*0.8f);
+                    Loop(l,azimuth,Mathf.PI-reach,Mathf.PI-foot,24,1.2f,line*0.8f);
+                }
+            }
+            if(accretion>1f){
+                float foot=Mathf.Asin(Mathf.Sqrt(1f/accretion));
+                for(int a=0;a<accretionAzimuths;a++){
+                    Loop(accretion,2*Mathf.PI*(a+0.5f)/accretionAzimuths,foot,Mathf.PI-foot,48,2.2f,stream);
+                }
+            }
+            Mesh mesh=marks.Build(name);
+            // 頂点は星の半径の座標（頂点関数で物体の座標へ縮める）なので、境界は物体の座標で線の届く範囲を包む箱にします
+            // （物体の半径 0.5 は星の半径 4.5 以上（PSR J0740+6620）、線は星の半径 9 まで = 物体の 1.0 まで包む）。
+            mesh.bounds=new Bounds(Vector3.zero,Vector3.one*2.2f);
+            return mesh;
+        }
+
+        /// <summary>
         /// ヘモグロビンの図解（直径 1）: 正四面体の頂点の向きに 4 本のたんぱく質の鎖（α 2 本、β 2 本。凹凸のある球）、それぞれの外側に平たいヘムと中心の鉄。
         /// UV の x が材質の番号（0 α 鎖、1 β 鎖、2 ヘム、3 鉄）。
         /// </summary>

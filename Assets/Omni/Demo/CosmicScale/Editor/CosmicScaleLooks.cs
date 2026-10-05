@@ -8,7 +8,7 @@ namespace Omni.CosmicScale.Editor{
     /// <summary>物体のメッシュ。Sphere は単位直径の球（全天体で共通）、GolfBall はディンプルを実際に凹ませた球、AtomMarks は鉄原子の印（殻を回る電子の点、殻の線、原子核の点）、
     /// Hemoglobin は 4 本の鎖（凹凸のある球）とヘム（平たい円盤と鉄）、RedBloodCell は両面がくぼんだ円盤、Grain は角を丸めた多面体の砂粒、
     /// Nucleon は核子の球、Nucleus は鉄 56 の原子核の模型、ProtonMarks は陽子の中のクォークの点とグルーオンの線（<see cref="CosmicScaleMeshBuilder"/>）。</summary>
-    public enum CosmicMeshKind{Sphere,GolfBall,AtomMarks,Hemoglobin,RedBloodCell,Grain,Nucleon,Nucleus,ProtonMarks}
+    public enum CosmicMeshKind{Sphere,GolfBall,AtomMarks,Hemoglobin,RedBloodCell,Grain,Nucleon,Nucleus,ProtonMarks,NeutronStarFieldLines,AccretingFieldLines}
 
     /// <summary>1段分の見た目の設定（材質の定数）。物理データ（寸法・位置）は CosmicCatalog、見た目はここ、と分けます。</summary>
     public sealed class CosmicLook{
@@ -43,6 +43,11 @@ namespace Omni.CosmicScale.Editor{
         /// </summary>
         public bool HasMarks,MarksOnTop;
         public CosmicMeshKind MarksMesh;
+        /// <summary>
+        /// 印の材質の _CosmicP0（中性子星の磁力線: x = 星の半径 1 あたりの物体の座標、y = 自転の表示上の周期 秒、z = 磁軸の傾き rad、w = 見かけの半径 ÷ 半径）。
+        /// 磁力線では MarksP1.zw も使います（降着円盤の内縁・外縁、星の半径の単位。円盤の向こう側の線を隠す）。
+        /// </summary>
+        public Vector4 MarksP0;
         public Vector4 MarksP1;
     }
 
@@ -95,16 +100,19 @@ namespace Omni.CosmicScale.Editor{
                 case "SgrA":return Hole(entry,1,3,8,5200,1.8f,0,6,3.2f,1.3f,1,71,2954);
                 // 中性子星（mode 3）: ブラックホールの後（一番小さいレンズ）に描きます。表面の温度は表示の色（約 100 万 K で青白）、
                 // 自転の周期は表示用に 6 秒（実際は 2.89 ms）。
-                case "PSRJ0740":return NeutronStar(entry,1.0e6f,5f,6f,0.6f,0.32f,6f,97,2955);
+                // 磁力線（印）は星の見かけの半径が十分大きいときだけ（物体の球の見かけの半径、画素）。PSR J0740+6620 は電波パルサーのビームと閃光、
+                // SAX J1808.4−3658 は降着円盤と、磁極へ落ちる降着の流れ、X 線のホットスポットの明滅（電波のビームは観測されていない）。
+                case "PSRJ0740":return NeutronStar(entry,1.0e6f,5f,0.32f,6f,5f,0,0,PulsarBeamLengthRadii,97,2955,CosmicMeshKind.NeutronStarFieldLines,new Vector4(12,40,0,0));
+                case "SAXJ1808":return NeutronStar(entry,1.0e6f,5f,0.25f,8f,2.5f,1.0f,46000,0,101,2956,CosmicMeshKind.AccretingFieldLines,new Vector4(150,400,0,0));
                 // ジェットは円盤をほぼ真横から見るはくちょう座A と OJ 287 だけ。M87* は自転軸がほぼカメラを向き（傾き 73°）、
                 // 近づく側のジェットが EHT 型のリングの前を覆うので付けません。ジェットはレンズの境界の球（円盤の外縁の 1.5 倍）より長くします。
                 // クエーサー型の 3 つは外縁が影の約 20 倍の巨大な円盤（CosmicCatalog.QuasarDiskOuterRs）。温度は中心が白く輝き外ほど赤くなるよう、
                 // 円盤の最高温度を高くしています（表示の色温度は COSMIC_DISK_COLOR_TEMPERATURE_SCALE 倍で中心が約 24,000 K、
                 // 半径の温度の COSMIC_DISK_COLOR_RADIAL_POWER 乗で外縁は約 1/18 の赤）。外縁まで光るので、明るさは以前（0.9〜1.1）より下げています。
-                case "CygnusA":return Hole(entry,0,3,(float)entry.DiskOuterRs,46000,0.35f,1.0f,5,0,0,0,73,2953,160);
+                case "CygnusA":return Hole(entry,0,3,(float)entry.DiskOuterRadii,46000,0.35f,1.0f,5,0,0,0,73,2953,160);
                 case "M87":return Hole(entry,1,3,8,4800,2.0f,0,7,3.0f,1.0f,1,79,2952);
-                case "OJ287":return Hole(entry,0,3,(float)entry.DiskOuterRs,48000,0.35f,0.7f,5,0,0,0,83,2951,130);
-                case "TON618":return Hole(entry,0,3,(float)entry.DiskOuterRs,50000,0.4f,0,4,0,0,0,89,2950);
+                case "OJ287":return Hole(entry,0,3,(float)entry.DiskOuterRadii,48000,0.35f,0.7f,5,0,0,0,83,2951,130);
+                case "TON618":return Hole(entry,0,3,(float)entry.DiskOuterRadii,50000,0.4f,0,4,0,0,0,89,2950);
                 case "CatsEye":return Volume(1,new Vector3(0.25f,0.9f,0.6f),1.0f,new Vector3(1.0f,0.35f,0.3f),3.0f,new Vector4(0,0,0,1),new Vector4(0,0,0,1),101,2990);
                 case "Ring":return Volume(0,new Vector3(1.0f,0.3f,0.25f),1.0f,new Vector3(0.3f,0.85f,1.0f),2.5f,new Vector4(0.6f,0.18f,0.25f,1),new Vector4(0,0,0,1),103,2990);
                 case "Helix":return Volume(0,new Vector3(1.0f,0.35f,0.25f),1.0f,new Vector3(0.35f,0.8f,1.0f),2.0f,new Vector4(0.55f,0.25f,0.35f,1),new Vector4(1,0,0,1),107,2990);
@@ -152,18 +160,66 @@ namespace Omni.CosmicScale.Editor{
             };
         }
 
+        /// <summary>中性子星の自転の表示上の周期（秒）。ビームが一周して閃光が来る間隔（2026-10-06 のユーザーの判断。実際は数ミリ秒）。</summary>
+        public const float NeutronStarDisplayPeriod=2f;
+        /// <summary>降着中の中性子星の降着円盤の内縁（星の半径の倍数、磁気圏の半径の目安）。磁力線の降着の流れもここから磁極へ落ちます。</summary>
+        public const float AccretingDiskInnerRadii=2.2f;
+        /// <summary>パルサーのビームの長さ（星の半径の倍数、片側）、根元の半径と広がり（星の半径あたり）、明るさ、模様の外への流れの速さ（星の半径/秒）、描画順
+        /// （全ブラックホール・中性子星の本体の後、体積の前）。</summary>
+        public const float PulsarBeamLengthRadii=40f,PulsarBeamBaseRadius=0.22f,PulsarBeamOpeningSlope=0.035f,PulsarBeamBrightness=2.5f,PulsarBeamFlowSpeed=8f;
+        public const int PulsarBeamRenderQueue=2958;
+
         /// <summary>
-        /// 中性子星（CosmicBlackHole の mode 3）。単位はシュバルツシルト半径 Rs（質量は CosmicCatalog.PsrJ0740MassSolar）。境界の球は見た目の広がり × BlackHoleLensScale。
-        /// P0 = (境界の球の半径, 表面の半径, 0, 3)、P1 = (表面の温度 K, 明るさ, 0, 自転の表示周期 秒)、P2 = (磁極の傾き rad, ホットスポットの角半径 rad, ホットスポットの明るさ, 厳密に曲げる範囲 Rs)。
+        /// 中性子星（CosmicBlackHole の mode 3）。単位はシュバルツシルト半径 Rs（天体の質量から）。境界の球は見た目の広がり × BlackHoleLensScale。
+        /// P0 = (境界の球の半径, 表面の赤道半径, 降着円盤の外縁（0 なら無し）, 3)、P1 = (表面の温度 K, 明るさ, 円盤の明るさ, 自転の表示上の周期 秒)、
+        /// P2 = (磁軸の傾き rad, ホットスポットの角半径 rad, ホットスポットの明るさ, 厳密に曲げる範囲 Rs)、P3 = (扁平率, 円盤の内縁, 円盤の最高温度 K, 閃光の強さ)。
+        /// 磁軸の傾きは主役のカメラの向きと自転軸の角にし（<see cref="MagneticTilt"/>）、磁軸が回るたびにカメラの方を向いて閃光が見えます。
+        /// 磁力線は印（CosmicMicroMarks の種類 4、星の半径 = 1 のメッシュ）で、パルサーのビームはジェットと同じ別の物体（mode 4、長さは星の半径の倍数）で描きます。
         /// </summary>
-        private static CosmicLook NeutronStar(CosmicEntry entry,float temperature,float brightness,float period,float tilt,float spotRadius,float spotGain,float seed,int queue){
-            float surface=(float)(entry.RadiusMeters/CosmicCatalog.SchwarzschildRadiusMeters(CosmicCatalog.PsrJ0740MassSolar));
+        private static CosmicLook NeutronStar(CosmicEntry entry,float temperature,float brightness,float spotRadius,float spotGain,float flashGain,
+            float diskBrightness,float diskTemperature,float beamLengthRadii,float seed,int queue,CosmicMeshKind fieldLines,Vector4 fieldLinesFade){
+            double rs=CosmicCatalog.SchwarzschildRadiusMeters(entry.MassSolar);
+            float surface=(float)(entry.RadiusMeters/rs);
             float boundary=(float)entry.Extent*BlackHoleLensScale*surface;
-            return new CosmicLook{
+            float tilt=MagneticTilt(entry);
+            float oblateness=(float)CosmicCatalog.NeutronStarOblateness(entry);
+            float diskOuter=entry.HasBrightDisk?(float)entry.DiskOuterRadii*surface:0f;
+            float diskInner=entry.HasBrightDisk?AccretingDiskInnerRadii*surface:0f;
+            var look=new CosmicLook{
                 Shader=CosmicShaderKind.BlackHole,Kind=3,Seed=seed,
-                P0=new Vector4(boundary,surface,0,3),P1=new Vector4(temperature,brightness,0,period),P2=new Vector4(tilt,spotRadius,spotGain,BlackHoleExactLensRadius),
+                P0=new Vector4(boundary,surface,diskOuter,3),
+                P1=new Vector4(temperature,brightness,diskBrightness*BlackHoleDiskBrightnessScale,NeutronStarDisplayPeriod),
+                P2=new Vector4(tilt,spotRadius,spotGain,BlackHoleExactLensRadius),
+                P3=new Vector4(oblateness,diskInner,diskTemperature,flashGain),
                 RenderQueue=queue,
+                HasMarks=true,MarksMesh=fieldLines,
+                MarksP0=new Vector4(0.5f/((float)entry.Extent*BlackHoleLensScale),NeutronStarDisplayPeriod,tilt,(float)CosmicShot.NeutronStarApparentRadius(entry)),
+                MarksP1=new Vector4(fieldLinesFade.x,fieldLinesFade.y,entry.HasBrightDisk?AccretingDiskInnerRadii:0f,entry.HasBrightDisk?(float)entry.DiskOuterRadii:0f),
             };
+            if(beamLengthRadii>0){
+                // ビーム（mode 4）: 磁軸に沿った細い円錐。根元の影は見かけの半径（光が曲がって約 1.4 R）。P3 = (磁軸の傾き, Rs ÷ R, 表示上の周期, 閃光の強さ)。
+                look.JetLengthRs=beamLengthRadii;
+                look.JetP0=new Vector4(beamLengthRadii,PulsarBeamBaseRadius,PulsarBeamOpeningSlope,4);
+                look.JetP1=new Vector4(PulsarBeamBrightness,PulsarBeamFlowSpeed,0,1);
+                look.JetP2=new Vector4(0,0,0,(float)CosmicShot.NeutronStarApparentRadius(entry));
+                look.JetP3=new Vector4(tilt,(float)(rs/entry.RadiusMeters),NeutronStarDisplayPeriod,flashGain);
+                look.JetRenderQueue=PulsarBeamRenderQueue;
+            }
+            return look;
+        }
+
+        /// <summary>
+        /// 磁軸の傾き（rad）: 主役のカメラの向きと自転軸（物体の Y、天体の姿勢 CosmicLayout.OrientationOf で傾けたもの）の角。磁軸は自転軸のまわりを
+        /// 回るので、この傾きにすると 1 回転に 1 度、磁軸がちょうど主役のカメラの方を向きます（ビームが視線を横切り、閃光が見える）。
+        /// </summary>
+        public static float MagneticTilt(CosmicEntry entry){
+            int index=CosmicCatalog.IndexOf(entry.Id);
+            CosmicLayout layout=CosmicLayout.Default;
+            var hero=new CosmicShotState(CosmicCatalog.Count);
+            CosmicShot.Evaluate(layout,index,hero);
+            CosmicVector toCamera=CosmicMath.Difference(hero.CameraPosition,layout[index].Center);
+            Vector3 local=Quaternion.Inverse(CosmicLayout.OrientationOf(entry))*toCamera.Normalized.ToVector3();
+            return Mathf.Acos(Mathf.Clamp(local.y,-1f,1f));
         }
 
         /// <summary>
@@ -187,7 +243,8 @@ namespace Omni.CosmicScale.Editor{
                 // 円盤（薄い円盤型のとき）と影（見かけの半径 √27/2 Rs）が、後ろ側のジェットを隠します。
                 look.JetP2=new Vector4(inner,outer,mode==0?0.85f:0f,2.598f);
                 look.JetP3=new Vector4(JetBeta,0,0,0);
-                look.JetRenderQueue=queue+5;
+                // 全ブラックホール・中性子星の本体（2950〜2956）の後、体積（2960〜）の前（OJ 287 は 2957、はくちょう座A は 2959）。
+                look.JetRenderQueue=queue+6;
             }
             return look;
         }

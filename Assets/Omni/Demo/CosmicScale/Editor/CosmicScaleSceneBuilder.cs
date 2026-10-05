@@ -34,6 +34,7 @@ namespace Omni.CosmicScale.Editor{
         public const string SphereMeshPath=Folder+"/Meshes/CosmicSphere.asset";
         public const string GolfBallMeshPath=Folder+"/Meshes/CosmicGolfBall.asset",AtomMarksMeshPath=Folder+"/Meshes/CosmicAtomMarks.asset",HemoglobinMeshPath=Folder+"/Meshes/CosmicHemoglobin.asset",
             ProtonMarksMeshPath=Folder+"/Meshes/CosmicProtonMarks.asset",
+            NeutronStarFieldLinesMeshPath=Folder+"/Meshes/CosmicNeutronStarFieldLines.asset",AccretingFieldLinesMeshPath=Folder+"/Meshes/CosmicAccretingFieldLines.asset",
             RedBloodCellMeshPath=Folder+"/Meshes/CosmicRedBloodCell.asset",GrainMeshPath=Folder+"/Meshes/CosmicGrain.asset",
             NucleonMeshPath=Folder+"/Meshes/CosmicNucleon.asset",NucleusMeshPath=Folder+"/Meshes/CosmicNucleus.asset",
             NebulaStarsMeshPath=Folder+"/Meshes/CosmicNebulaStars.asset";
@@ -106,6 +107,10 @@ namespace Omni.CosmicScale.Editor{
             Mesh golfBall=SaveAsset(CosmicScaleMeshBuilder.CreateGolfBall(GolfBallFacets,"CosmicGolfBall"),GolfBallMeshPath);
             Mesh atomMarks=SaveAsset(CosmicScaleMeshBuilder.CreateAtomMarks("CosmicAtomMarks"),AtomMarksMeshPath);
             Mesh protonMarks=SaveAsset(CosmicScaleMeshBuilder.CreateProtonMarks("CosmicProtonMarks"),ProtonMarksMeshPath);
+            // 中性子星の磁力線（星の半径 = 1）: 電波パルサーは閉じたループと磁極から外へ出る線、降着中の星は円盤の内縁（星の半径の 2.2 倍）から磁極へ落ちる流れ。
+            // 主役のカメラは PSR J0740+6620 の中心から星の半径の約 4 倍にいるので、線は 2.6 倍までにします（遠くまで伸ばすとカメラのそばを通る線が画面を横切った）。
+            Mesh fieldLines=SaveAsset(CosmicScaleMeshBuilder.CreateFieldLines("CosmicNeutronStarFieldLines",new[]{1.5f,2.0f,2.6f},new[]{8f,16f},2.6f,6,0,0),NeutronStarFieldLinesMeshPath);
+            Mesh accretingFieldLines=SaveAsset(CosmicScaleMeshBuilder.CreateFieldLines("CosmicAccretingFieldLines",new[]{1.4f,1.8f},new float[0],0,6,CosmicScaleLooks.AccretingDiskInnerRadii,8),AccretingFieldLinesMeshPath);
             Mesh hemoglobin=SaveAsset(CosmicScaleMeshBuilder.CreateHemoglobin("CosmicHemoglobin"),HemoglobinMeshPath);
             Mesh redBloodCell=SaveAsset(CosmicScaleMeshBuilder.CreateRedBloodCell("CosmicRedBloodCell"),RedBloodCellMeshPath);
             Mesh grain=SaveAsset(CosmicScaleMeshBuilder.CreateGrain(GrainSeed,160,80,"CosmicGrain"),GrainMeshPath);
@@ -113,7 +118,8 @@ namespace Omni.CosmicScale.Editor{
             Mesh nucleus=SaveAsset(CosmicScaleMeshBuilder.CreateNucleus("CosmicNucleus"),NucleusMeshPath);
             Mesh nebulaStars=SaveAsset(CosmicScaleMeshBuilder.CreateNebulaStars("CosmicNebulaStars"),NebulaStarsMeshPath);
             Mesh MeshOf(CosmicMeshKind kind)=>kind switch{
-                CosmicMeshKind.GolfBall=>golfBall,CosmicMeshKind.AtomMarks=>atomMarks,CosmicMeshKind.ProtonMarks=>protonMarks,CosmicMeshKind.Hemoglobin=>hemoglobin,CosmicMeshKind.RedBloodCell=>redBloodCell,CosmicMeshKind.Grain=>grain,CosmicMeshKind.Nucleon=>nucleon,CosmicMeshKind.Nucleus=>nucleus,_=>sphere,
+                CosmicMeshKind.GolfBall=>golfBall,CosmicMeshKind.AtomMarks=>atomMarks,CosmicMeshKind.ProtonMarks=>protonMarks,
+                CosmicMeshKind.NeutronStarFieldLines=>fieldLines,CosmicMeshKind.AccretingFieldLines=>accretingFieldLines,CosmicMeshKind.Hemoglobin=>hemoglobin,CosmicMeshKind.RedBloodCell=>redBloodCell,CosmicMeshKind.Grain=>grain,CosmicMeshKind.Nucleon=>nucleon,CosmicMeshKind.Nucleus=>nucleus,_=>sphere,
             };
             GameObject worldObject=RootObject(scene,"LogicalWorld");
             if(worldObject.GetComponent<L.Transform>()==null){worldObject.AddComponent<L.Transform>();}
@@ -228,7 +234,7 @@ namespace Omni.CosmicScale.Editor{
 
         private static Material MarksMaterial(int index,CosmicEntry entry,CosmicLook look){
             Material material=ShaderMaterial(Folder+"/Materials/"+entry.Id+"Marks.mat",entry.Id+"Marks",ShaderPath(CosmicShaderKind.Marks));
-            Apply(material,index,0,look.Seed,Vector4.zero,look.MarksP1,Vector4.zero,Vector4.zero);
+            Apply(material,index,0,look.Seed,look.MarksP0,look.MarksP1,Vector4.zero,Vector4.zero);
             material.SetFloat("_MarksZTest",(float)(look.MarksOnTop?UnityEngine.Rendering.CompareFunction.Always:UnityEngine.Rendering.CompareFunction.LessEqual));
             EditorUtility.SetDirty(material);
             return material;

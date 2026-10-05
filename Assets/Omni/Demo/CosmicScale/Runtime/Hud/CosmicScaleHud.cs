@@ -231,14 +231,17 @@ namespace Omni.CosmicScale{
             CosmicEntry entry=CosmicCatalog.All[focus];
             this.m_Name.text=CosmicStrings.Name(entry);
             string size=CosmicStrings.EntrySize(entry);
-            // 「前の何倍」は梯子の並びの基準（見た目の直径。ブラックホールは影）どうしの比です。
+            // 「前の何倍」は梯子の並びの基準（見た目の直径。ブラックホールは影、円盤のある天体は円盤）どうしの比です。
             if(focus>0){size+="   "+CosmicStrings.Ratio(entry.DisplayDiameterMeters/CosmicCatalog.All[focus-1].DisplayDiameterMeters);}
             this.m_Size.text=size;
             this.m_Fact.text=CosmicStrings.Fact(entry);
             var notes=new List<string>();
             if(entry.Kind==CosmicKind.BlackHole){notes.Add(CosmicStrings.Get("caption.horizon"));}
-            if(entry.HasBrightDisk){notes.Add(CosmicStrings.Get("caption.disk"));}
-            if(entry.Kind==CosmicKind.NeutronStar){notes.Add(CosmicStrings.Get("caption.neutron"));}
+            if(entry.Kind==CosmicKind.BlackHole&&entry.HasBrightDisk){notes.Add(CosmicStrings.Get("caption.disk"));}
+            if(entry.Kind==CosmicKind.NeutronStar){
+                notes.Add(CosmicStrings.NeutronStarCaption(entry));
+                notes.Add(CosmicStrings.Get(entry.HasBrightDisk?"caption.accreting":"caption.pulsar"));
+            }
             if(entry.Uncertain){notes.Add(CosmicStrings.Get("caption.uncertain"));}
             // 画像のガイドから形を作った天体は、出典を画面に出します（CC BY 4.0 の表示）。
             if(CosmicVolumeAtlas.TryGetCredit(entry.Id,out string credit,out string license)){notes.Add(CosmicStrings.Format("caption.guide",credit,license));}

@@ -21,12 +21,17 @@
 //   その場合も空の画素だけが置き換わるので天体は消えません。
 // ・mode 2: 相対論的ジェット（CosmicJetShade）。ジェットは境界の球の外まで伸びるので、ブラックホールと同じ位置・向きの別の物体
 //   （境界の球の半径 = ジェットの長さ）に、同じシェーダーの別の材質で描きます。
-// ・mode 3: 中性子星（PSR J0740+6620）。表面（半径 R = _CosmicP0.y Rs、光子球 1.5 Rs より外）に当たった光線は表面の色、当たらない光線は
-//   曲がった星空です。影は無く、光が曲がるので見かけの半径は R/√(1 − 1/R)（約 1.4 R）になり、裏側の一部（裏の磁極のホットスポット）も見えます。
-//   表面は一様な熱放射（色温度・強度とも重力赤方偏移 g = √(1 − 1/R) を掛ける）に、自転とともに回る 2 つの磁極のホットスポット（自転軸から傾いた磁軸）。
-//   _CosmicP1: x = 表面の温度（K）、y = 明るさ、w = 自転の表示周期（秒）。_CosmicP2: x = 磁軸の傾き（rad）、y = ホットスポットの角半径（rad）、
-//   z = ホットスポットの明るさ、w = core。
-// _CosmicP0: x = 境界の球の半径（Rs）、y = 円盤の内縁（Rs。mode 3 は表面の半径）、z = 外縁（Rs）、w = 形（0 薄い円盤、1 光子リング型、2 ジェット、3 中性子星）。
+// ・mode 3: 中性子星（PSR J0740+6620、SAX J1808.4−3658）。表面（赤道半径 R = _CosmicP0.y Rs、光子球 1.5 Rs より外）に当たった光線は表面の色、
+//   当たらない光線は曲がった星空です。影は無く、光が曲がるので見かけの半径は R/√(1 − 1/R)（約 1.4 R）になり、裏側の一部（裏の磁極のホットスポット）も見えます。
+//   表面は速い自転でふくらんだ回転楕円体（極の半径 = R(1 − 扁平率)、実際の大きさ）。一様な熱放射（色温度・強度とも重力赤方偏移 g = √(1 − 1/r) を掛ける）に、
+//   自転とともに回る 2 つの磁極のホットスポット（自転軸から傾いた磁軸、CosmicMagneticAxis）。磁軸が視線の向きを通る瞬間は閃光（パルス）で、
+//   表面を明るくし、まわりに光の暈を足します。降着円盤（_CosmicP0.z > 0）は赤道面の薄く不透明な円盤で、曲がった光線が面を横切る所で足します
+//   （模様は CosmicQuasarDiskNoise、温度は r^(−3/4)(1−√(r_in/r))^(1/4) で色は巨大な円盤と同じく中心が白く外ほど赤い、ドップラーと重力赤方偏移は CosmicRedshift）。
+//   _CosmicP0.z = 円盤の外縁（Rs、0 で無し）。_CosmicP1: x = 表面の温度（K）、y = 明るさ、z = 円盤の明るさ、w = 自転の表示周期（秒）。
+//   _CosmicP2: x = 磁軸の傾き（rad）、y = ホットスポットの角半径（rad）、z = ホットスポットの明るさ、w = core。
+//   _CosmicP3: x = 扁平率、y = 円盤の内縁（Rs）、z = 円盤の最高温度（K）、w = 閃光の強さ。
+// ・mode 4: パルサーのビーム（CosmicPulsarBeamShade）。ジェットと同じく中性子星と同じ位置・向きの別の物体に描きます（単位は星の半径 R）。
+// _CosmicP0: x = 境界の球の半径（Rs）、y = 円盤の内縁（Rs。mode 3 は表面の半径）、z = 外縁（Rs）、w = 形（0 薄い円盤、1 光子リング型、2 ジェット、3 中性子星、4 ビーム）。
 // _CosmicP1: x = 円盤の最高温度（K）、y = 明るさ、z = 未使用、w = 円盤の内縁の回転の表示周期（秒）。
 // _CosmicP2: x = リングの半径（Rs）、y = リングの幅（Rs）、z = 乱流の強さ、w = 厳密に曲げる範囲の半径 core（Rs、外側は境界の球まで滑らかに弱める）。
 // 深度はブラックホールの中心の深度を書きます（境界の球の面の深度だと、球の中にある隣の天体を影・円盤で上書きするため）。
@@ -228,10 +233,116 @@ float4 CosmicJetShade(CosmicRay ray)
     return float4(color * (_CosmicP1.x * CosmicEmission()), 0);
 }
 
+// 中性子星の磁軸（物体空間の単位ベクトル）: 自転軸（物体の y）から tilt 傾き、表示上の周期 period（秒）で y のまわりを回ります。
+// 磁力線の印（CosmicMicroMarks.hlsl の種類 4）も同じ式で回します。
+float3 CosmicMagneticAxis(float tilt, float period, float t)
+{
+    float spin = 6.2831853 * t / max(period, 0.1);
+    return float3(sin(tilt) * cos(spin), cos(tilt), sin(tilt) * sin(spin));
+}
+
+// 閃光の角の幅（rad）: 磁軸と視線の向きの角がこの程度の間だけ光ります（表示上の周期 2 秒で約 0.1 秒）。
+// 0.18 では暈が周期の 2 割ほど画面の左上（HUD の文字）まで白く覆いました。
+#define COSMIC_PULSAR_FLASH_WIDTH 0.12
+
+// mode 4: パルサーのビーム（電波。実際には目に見えない放射を図示する演出、2026-10-06 のユーザーの判断）。磁軸に沿って両極から出る細い円錐で、
+// 自転とともに灯台のように回ります。模様（パルスの塊）は外へ流れます。ビームがこちらを向くと視線がビームの中を長く通るので、強く光ります（閃光）。
+// ・単位は星の半径 R。後ろ側は星の見かけの円板（衝突径数 < _CosmicP2.w）の先で隠します（光の曲がりは無視）。
+// ・外側は外形（円錐）までの距離だけ進み、中は幅に比例した歩幅（ビームの中を長く通る視線は、区間を歩数で割った歩幅に広げる）。
+// ・1 画素より細い区間は、ジェットと同じく幅を画素まで広げ、明るさを 半径 / 幅 で下げます。
+// ・ビームを軸に近い向きから見ると、視線がビームの中を長く通って 1/sin（軸と視線の角）倍に明るくなり、自転の周期の約 4 割の間
+//   星のまわりが白く飛んだので、sin を掛けて横から見たときと同じ明るさにします（こちらを向く瞬間の強い光は、表面の閃光で出す）。
+// ・カメラの近くの区間（星までの距離の 15〜60% より手前）は弱めます。主役のカメラは星の半径の約 4 倍にいてビームの中に入るので、
+//   そのままでは磁軸がこちらを向くたびに、どの向きの視線もカメラのまわりのビームを通って画面全体が白く飛んだ（2026-10-06 の撮影）。
+// _CosmicP0: x = 長さ（R、境界の球の半径）、y = 根元の半径（R）、z = 半径の伸び（R あたり）、w = 4。
+// _CosmicP1: x = 明るさ、y = 模様の流れの速さ（R/秒）。_CosmicP2: w = 星の見かけの半径（R）。
+// _CosmicP3: x = 磁軸の傾き（rad）、y = Rs ÷ R、z = 自転の表示上の周期（秒）、w = 閃光の強さ（未使用。閃光は視線とビームの重なりから出る）。
+#define COSMIC_BEAM_STEPS 72
+#define COSMIC_BEAM_OBSERVER_STEPS 28
+#define COSMIC_BEAM_PULSE_SPACING 3.0
+float4 CosmicPulsarBeamShade(CosmicRay ray)
+{
+    float beamLength = _CosmicP0.x;
+    float scale = beamLength / 0.5;
+    float baseRadius = _CosmicP0.y, slope = _CosmicP0.z;
+    float time = CosmicSeconds();
+    // 磁軸を y にした座標へ回します。
+    float3 axis = CosmicMagneticAxis(_CosmicP3.x, _CosmicP3.z, time);
+    float3 helper = abs(axis.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0);
+    float3 e0 = normalize(cross(helper, axis));
+    float3 e2 = cross(axis, e0);
+    float3 originR = ray.origin * scale;
+    float3 o = float3(dot(originR, e0), dot(originR, axis), dot(originR, e2));
+    float3 d = float3(dot(ray.direction, e0), dot(ray.direction, axis), dot(ray.direction, e2));
+    float t0 = ray.enter * scale, t1 = ray.exit * scale;
+    // 磁軸のまわりの円柱（先端の半径）で区間を絞ります。
+    float a = dot(d.xz, d.xz);
+    float b = dot(o.xz, d.xz);
+    float tAxis = a > 1e-8 ? clamp(-b / a, t0, t1) : t0;
+    float bound = max(baseRadius + slope * beamLength, 2.0 * ray.pixelAngle * max(tAxis, 1e-3)) * 1.8;
+    float c = dot(o.xz, o.xz) - bound * bound;
+    float tA = t0, tB = t1;
+    if (a > 1e-8)
+    {
+        float disc = b * b - a * c;
+        if (disc <= 0.0) return 0;
+        float root = sqrt(disc);
+        tA = max(tA, (-b - root) / a);
+        tB = min(tB, (-b + root) / a);
+    }
+    else if (c > 0.0) return 0;
+    if (tB <= tA) return 0;
+
+    float tClosest = -dot(o, d);
+    float impact = length(o + d * tClosest);
+    float shadowFrom = impact < _CosmicP2.w ? tClosest - sqrt(max(_CosmicP2.w * _CosmicP2.w - impact * impact, 0.0)) : 1e30;
+    float speed = _CosmicP1.y;
+    float eyeDistance = max(length(o), 1e-3);
+    float side = max(sqrt(saturate(1.0 - d.y * d.y)), 0.08);
+    float2 pixel = floor(ray.screenUV * _ScaledScreenParams.xy);
+    float jitter = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
+    int stepCount = CosmicIsObserverPass() ? COSMIC_BEAM_OBSERVER_STEPS : COSMIC_BEAM_STEPS;
+    float minStep = (tB - tA) / stepCount;
+    float t = tA;
+    bool started = false;
+    float3 color = 0;
+    [loop] for (int i = 0; i < stepCount; i++)
+    {
+        if (t >= tB || t >= shadowFrom) break;
+        float3 p = o + d * t;
+        float height = abs(p.y);
+        float radius = baseRadius + slope * min(height, beamLength);
+        float width = max(radius, ray.pixelAngle * t * 0.8);
+        float outside = max(length(p.xz) - 1.8 * width, height - beamLength);
+        if (outside > 0.0)
+        {
+            t += max(outside * 0.8, 0.1 * width);
+            continue;
+        }
+        float dt = max(0.15 * width, minStep);
+        if (!started) { started = true; t += dt * jitter; p = o + d * t; height = abs(p.y); }
+        float2 xz = p.xz / width;
+        float q2 = dot(xz, xz);
+        // パルスの塊: 根元から外へ流れる明るい区間（間隔 COSMIC_BEAM_PULSE_SPACING R）。
+        float s = height - speed * time;
+        float pulses = 0.45 + 0.9 * pow(0.5 + 0.5 * cos(6.2831853 * s / COSMIC_BEAM_PULSE_SPACING), 3.0);
+        float core = exp(-q2 / 0.05);
+        float glow = exp(-q2 / 0.35);
+        float halo = exp(-q2 / 1.5) * 0.12;
+        float along = smoothstep(1.0, 1.8, height) * (1.0 - smoothstep(0.55 * beamLength, beamLength, height)) * (0.35 + 0.65 * exp(-height / (0.35 * beamLength)))
+            * smoothstep(0.15, 0.6, t / eyeDistance);
+        float3 emission = float3(0.95, 0.95, 1.0) * core * 1.6 * pulses + float3(0.45, 0.55, 1.0) * glow * pulses + float3(0.55, 0.35, 1.0) * halo;
+        color += emission * (along * (radius / width) / width * dt);
+        t += dt;
+    }
+    return float4(color * (side * _CosmicP1.x * CosmicEmission()), 0);
+}
+
 float4 CosmicShellShade(CosmicRay ray)
 {
-    // mode 2 だけがジェット（mode 3 の中性子星をジェットとして描いていた）。
+    // mode 2 だけがジェット（mode 3 の中性子星をジェットとして描いていた）。mode 4 はパルサーのビーム。
     if (abs(_CosmicP0.w - 2.0) < 0.5) return CosmicJetShade(ray);
+    if (abs(_CosmicP0.w - 4.0) < 0.5) return CosmicPulsarBeamShade(ray);
     float boundary = _CosmicP0.x;
     float scale = boundary / 0.5;
     float rin = _CosmicP0.y, rout = _CosmicP0.z;
@@ -261,11 +372,24 @@ float4 CosmicShellShade(CosmicRay ray)
     bool captured = false;
     bool surfaceHit = false;
     float pixelRs = ray.pixelAngle * length(ray.origin * scale);
+    // 中性子星（mode 3）: 磁軸、閃光（磁軸が視線の向きを通る瞬間ほど強い）、楕円体の y の倍率（極の半径 = 赤道半径 × (1 − 扁平率)）。
+    float3 magnetic = float3(0, 1, 0);
+    float flash = 0;
+    float polarScale = 1;
+    if (mode == 3)
+    {
+        magnetic = CosmicMagneticAxis(_CosmicP2.x, _CosmicP1.w, t);
+        float alignment = acos(saturate(abs(dot(magnetic, normalize(ray.origin)))));
+        flash = _CosmicP3.w * exp(-pow(alignment / COSMIC_PULSAR_FLASH_WIDTH, 2.0));
+        polarScale = 1.0 / max(1.0 - _CosmicP3.x, 0.5);
+    }
     int stepCount = CosmicIsObserverPass() ? COSMIC_BH_STEPS / 3 : COSMIC_BH_STEPS;
     [loop] for (int i = 0; i < stepCount; i++)
     {
         float r = length(x);
-        float dt = clamp(0.08 * r * r / (r + 2.0), 0.02, 2.0);
+        // 歩幅は中心の近くほど細かく、遠くは 2 Rs まで。降着円盤のある中性子星は境界の球が約 200 Rs と大きいので、遠くは半径に比例して広げます
+        // （円盤は面を横切る所で足すので、歩幅で飛び越えません。曲がりは core の外で弱めてあります）。
+        float dt = clamp(0.08 * r * r / (r + 2.0), 0.02, mode == 3 ? max(2.0, 0.08 * r) : 2.0);
         // 体積の円盤（mode 0）の中と近くでは、厚さに合わせて歩幅を細かくします（薄い層を飛び越えないため）。
         float rhoHere = length(x.xz);
         float diskHalf = 0.06 * rhoHere + 0.05;
@@ -337,28 +461,55 @@ float4 CosmicShellShade(CosmicRay ray)
         }
         if (mode == 3)
         {
-            // 中性子星の表面（半径 rin）: この歩みで表面の中へ入ったら、歩みの線分と球の交点を求めて表面の色を出します。
-            if (dot(xNext, xNext) < rin * rin)
+            // 降着円盤: この歩みで赤道面（y = 0）を横切ったら、その点の円盤の光を足し、不透明度の分だけ後ろを隠します。
+            if (rout > 0.0 && x.y * xNext.y < 0.0 && transmittance > 0.01)
+            {
+                float3 m = lerp(x, xNext, x.y / (x.y - xNext.y));
+                float rho = length(m.xz);
+                float diskInner = _CosmicP3.y;
+                if (rho > diskInner * 0.9 && rho < rout * 1.05)
+                {
+                    float footprint = max(pixelRs * 0.9, 0.01 * rho);
+                    // 粗い雲と、雲に沿って曲がる周方向の流れ（巨大な円盤と同じ模様。内縁の 1 周は自転と同じ表示上の周期 = 共回転半径の近く）。
+                    float cloudNoise = CosmicQuasarDiskNoise(m, rho, t, _CosmicP1.w, diskInner, footprint, seed + 13.0, 2.5, 3.0, 3, 0.0);
+                    float cloud = smoothstep(-0.2, 0.45, cloudNoise);
+                    float streamNoise = CosmicQuasarDiskNoise(m, rho, t, _CosmicP1.w, diskInner, footprint, seed, 3.0, 11.0, 3, cloudNoise * 1.6);
+                    float streams = 0.35 + 1.1 * pow(saturate(1.0 - abs(streamNoise) * 2.2), 3.0);
+                    float raggedOut = rout * (0.78 + 0.27 * cloud);
+                    float edge = smoothstep(raggedOut, raggedOut * 0.8, rho) * smoothstep(diskInner * 0.9, diskInner * 1.15, rho);
+                    float profile = pow(rho / diskInner, -0.75) * pow(saturate(1.0 - sqrt(diskInner / rho)), 0.25) / 0.488;
+                    float falloff = pow(rho / diskInner, -COSMIC_DISK_BRIGHTNESS_SLOPE) * pow(saturate(1.0 - sqrt(diskInner / rho)), 0.25) / 0.45;
+                    float g = CosmicRedshift(m, rho, -normalize(vNext));
+                    // 色は巨大な円盤（mode 0）と同じ規約: 表示の色温度を半径の分布の COSMIC_DISK_COLOR_RADIAL_POWER 乗にし、中心は白く外縁は赤くします。
+                    float temperature = _CosmicP3.z * pow(saturate(profile), COSMIC_DISK_COLOR_RADIAL_POWER) * g;
+                    float3 source = CosmicBlackbodyChroma(temperature * COSMIC_DISK_COLOR_TEMPERATURE_SCALE) * falloff * pow(g, 3.0) * streams * lerp(0.5, 1.4, cloud);
+                    float cover = edge * lerp(0.55, 0.97, cloud);
+                    // 最後に全体へ表面の明るさ（_CosmicP1.y）を掛けるので、円盤の明るさとの比にします。
+                    emission += transmittance * source * cover * (_CosmicP1.z / max(_CosmicP1.y, 1e-6));
+                    transmittance *= 1.0 - cover;
+                }
+            }
+            // 中性子星の表面（回転楕円体）: この歩みで表面の中へ入ったら、y を polarScale 倍した座標（球になる）で線分との交点を求め、表面の色を出します。
+            float3 qNext = float3(xNext.x, xNext.y * polarScale, xNext.z);
+            if (dot(qNext, qNext) < rin * rin)
             {
                 float3 d = xNext - x;
-                float a2 = dot(d, d), b2 = dot(x, d), c2 = dot(x, x) - rin * rin;
+                float3 q = float3(x.x, x.y * polarScale, x.z);
+                float3 dq = qNext - q;
+                float a2 = dot(dq, dq), b2 = dot(q, dq), c2 = dot(q, q) - rin * rin;
                 float s = saturate((-b2 - sqrt(max(b2 * b2 - a2 * c2, 0.0))) / max(a2, 1e-8));
                 float3 hit = x + d * s;
-                float3 n = normalize(hit);
-                float g = sqrt(saturate(1.0 - 1.0 / rin));
-                // 磁軸: 自転軸（物体空間の y）から _CosmicP2.x 傾き、自転の表示周期で回ります。
-                float spin = 6.2831853 * t / max(_CosmicP1.w, 0.1);
-                float tilt = _CosmicP2.x;
-                float3 magnetic = float3(sin(tilt) * cos(spin), cos(tilt), sin(tilt) * sin(spin));
+                float3 n = normalize(float3(hit.x, hit.y * polarScale * polarScale, hit.z));
+                float g = sqrt(saturate(1.0 - 1.0 / length(hit)));
                 float spotRadius = max(_CosmicP2.y, 1e-3);
                 float north = acos(clamp(dot(n, magnetic), -1.0, 1.0)), south = acos(clamp(dot(n, -magnetic), -1.0, 1.0));
                 float spots = exp(-pow(north / spotRadius, 2.0)) + exp(-pow(south / spotRadius, 2.0));
                 // 表面の色: 色温度と強度に重力赤方偏移 g（強度は g⁴ を表示用に g³ に弱める。ブラックホールの円盤と同じ割り切り）。
-                // 視線と法線の角度による周縁減光は弱く入れます（光が曲がるので縁でも表面がよく見える）。
+                // 視線と法線の角度による周縁減光は弱く入れます（光が曲がるので縁でも表面がよく見える）。閃光の間は表面も明るくします。
                 float mu = saturate(dot(n, -normalize(vNext)));
                 float3 baseColor = CosmicBlackbodyChroma(peakTemperature * g) * pow(g, 3.0) * (0.75 + 0.25 * mu);
                 float3 spotColor = CosmicBlackbodyChroma(peakTemperature * 1.6 * g) * pow(g, 3.0) * spots * _CosmicP2.z;
-                emission += transmittance * (baseColor + spotColor);
+                emission += transmittance * (baseColor + spotColor) * (1.0 + 0.15 * flash);
                 transmittance = 0.0;
                 surfaceHit = true;
                 x = hit; v = vNext;
@@ -377,6 +528,13 @@ float4 CosmicShellShade(CosmicRay ray)
     // （画面内の天体を不透明テクスチャから引いて曲げる方式は、手前の天体のずれた二重像を出したため使いません。）
     // acos(dot) は小さい角で丸め誤差が大きく（1 − dot の最小単位で約 3e-4 rad ≒ 0.3 画素）、曲がっていない光線にも
     // 偽の不透明度が出て境界の球の縁が直線の境目として見えたため、外積の大きさとの atan2 で求めます。
+    if (mode == 3 && flash > 1e-3 && !surfaceHit)
+    {
+        // 閃光の暈: 見かけの円板（衝突径数 R/√(1 − 1/R)）のすぐ外に、外へ指数で減る青白い光を足します（円盤の後ろは隠れる）。
+        float apparent = rin * rsqrt(max(1.0 - 1.0 / rin, 1e-3));
+        float glow = flash * exp(-max(sqrt(h2) - apparent, 0.0) / (0.2 * apparent));
+        emission += transmittance * float3(0.75, 0.85, 1.0) * glow * 0.5;
+    }
     float3 endDirection = normalize(v);
     float bend = atan2(length(cross(endDirection, startDirection)), dot(endDirection, startDirection));
     float edge = 1.0 - smoothstep(0.92, 1.0, impact);

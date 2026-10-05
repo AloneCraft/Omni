@@ -41,12 +41,17 @@ namespace Omni.CosmicScale{
         /// </summary>
         public bool Hollow{get;set;}
         /// <summary>
-        /// 明るく大きな降着円盤の外縁（シュバルツシルト半径 Rs の倍数）。0 は明るい円盤を持たない（EHT の光子リング型のブラックホールと、ほかの天体）。
-        /// 円盤のあるブラックホールは、見た目の広がり <see cref="Extent"/> もこの値にし、梯子の順・配置の間隔・撮り方・レンズの境界の球が円盤を包みます。
+        /// 明るく大きな降着円盤の外縁（天体の半径 <see cref="RadiusMeters"/> の倍数。ブラックホールは事象の地平面の半径 = Rs の倍数）。
+        /// 0 は明るい円盤を持たない（EHT の光子リング型のブラックホール、降着していない中性子星、ほかの天体）。
+        /// 円盤のある天体は、見た目の広がり <see cref="Extent"/> もこの値にし、梯子の順・配置の間隔・撮り方・レンズの境界の球が円盤を包みます。
         /// </summary>
-        public double DiskOuterRs{get;set;}
-        /// <summary>明るく大きな降着円盤を持つブラックホールか（クエーサー型）。</summary>
-        public bool HasBrightDisk=>this.Kind==CosmicKind.BlackHole&&this.DiskOuterRs>0;
+        public double DiskOuterRadii{get;set;}
+        /// <summary>明るく大きな降着円盤を持つか（クエーサー型のブラックホールと、降着中の中性子星）。</summary>
+        public bool HasBrightDisk=>this.DiskOuterRadii>0;
+        /// <summary>質量（太陽質量）。中性子星のシュバルツシルト半径（光の曲がりと重力赤方偏移）と扁平化に使います。ほかの天体は 0。</summary>
+        public double MassSolar{get;set;}
+        /// <summary>自転の実際の周期（秒）。中性子星の扁平化と説明に使います（描く速さは表示上の周期、CosmicScaleLooks）。ほかの天体は 0。</summary>
+        public double SpinPeriodSeconds{get;set;}
 
         public CosmicEntry(string id,string nameEn,string nameJa,CosmicKind kind,CosmicPhase phase,string value,CosmicUnit unit,double extent,
             string factEn,string factJa,string source,bool uncertain=false,double raHours=0,double decDegrees=0,double distanceLightYears=0){
@@ -63,12 +68,12 @@ namespace Omni.CosmicScale{
         public double NominalDiameterMeters=>this.Unit==CosmicUnit.Meter?double.Parse(this.Value,NumberStyles.Float,CultureInfo.InvariantCulture):this.DiameterMeters;
         public double RadiusMeters=>this.DiameterMeters*0.5;
         /// <summary>
-        /// 見た目の直径（メートル）。梯子はこの値の昇順に並べます（2026-10-05 のユーザーの判断）。明るい降着円盤のあるブラックホールは円盤の直径
-        /// （地平面の直径 × <see cref="DiskOuterRs"/>）、ほかのブラックホールは事象の地平面ではなく見えている黒い影（光が捕まる範囲、地平面の
+        /// 見た目の直径（メートル）。梯子はこの値の昇順に並べます（2026-10-05 のユーザーの判断）。明るい降着円盤のある天体は円盤の直径
+        /// （直径 × <see cref="DiskOuterRadii"/>）、ほかのブラックホールは事象の地平面ではなく見えている黒い影（光が捕まる範囲、地平面の
         /// <see cref="CosmicCatalog.ShadowPerHorizon"/> 倍）、ほかは直径そのものです。
         /// </summary>
-        public double DisplayDiameterMeters=>this.Kind!=CosmicKind.BlackHole?this.DiameterMeters:
-            this.DiskOuterRs>0?this.DiameterMeters*this.DiskOuterRs:this.DiameterMeters*CosmicCatalog.ShadowPerHorizon;
+        public double DisplayDiameterMeters=>this.DiskOuterRadii>0?this.DiameterMeters*this.DiskOuterRadii:
+            this.Kind==CosmicKind.BlackHole?this.DiameterMeters*CosmicCatalog.ShadowPerHorizon:this.DiameterMeters;
         /// <summary>光を曲げるレンズの境界の球（見た目の半径 × CosmicLayout.BlackHoleLensScale）で描く段か（ブラックホールと中性子星）。</summary>
         public bool Lensing=>this.Kind==CosmicKind.BlackHole||this.Kind==CosmicKind.NeutronStar;
         /// <summary>見た目の半径（メートル）。</summary>
@@ -86,10 +91,11 @@ namespace Omni.CosmicScale{
     }
 
     /// <summary>
-    /// 陽子から観測可能な宇宙までの梯子。見た目の直径（<see cref="CosmicEntry.DisplayDiameterMeters"/>。明るい降着円盤のあるブラックホールは円盤、
+    /// 陽子から観測可能な宇宙までの梯子。見た目の直径（<see cref="CosmicEntry.DisplayDiameterMeters"/>。明るい降着円盤のある天体は円盤、
     /// ほかのブラックホールは黒い影）の小さい順に並べます（2026-10-05 のユーザー判断。以前の「隣の段と直径 2〜10 倍」の決まりはやめた。
     /// いて座A* の影はアルデバランとほぼ同じ大きさ。クエーサー型の巨大な円盤は星雲の間に入る: はくちょう座A → キャッツアイ → OJ 287 → 環状 → TON 618 → らせん）。
-    /// サッカーボールから中性子星へは約 11 万倍、中性子星から月へは約 140 倍の跳びです（2026-10-05 のユーザー判断で中性子星を加えた。
+    /// サッカーボールから中性子星 PSR J0740+6620 へは約 11 万倍、そこから降着中の中性子星 SAX J1808.4−3658（円盤）へ約 48 倍、月へ約 3 倍の跳びです
+    /// （2026-10-05・06 のユーザー判断で中性子星を加えた。
     /// それまではサッカーボールから月へ約 1,600 万倍）。小さい側の段は Radial カメラの論理 near を段ごとに小さくして見せます（2026-10-05 のユーザー判断）。
     /// 値は NASA・ESA の資料と査読論文から取り、推定の幅が大きいものは <see cref="CosmicEntry.Uncertain"/> にします。
     /// 天の川（MilkyWay）が Logical の原点です。
@@ -110,10 +116,24 @@ namespace Omni.CosmicScale{
         /// 明るく見える範囲として表示上この大きさにします。
         /// </summary>
         public const double QuasarDiskOuterRs=50;
-        /// <summary>中性子星 PSR J0740+6620 の質量（太陽質量、Fonseca ほか 2021）。シュバルツシルト半径 2GM/c² と、レンズの描画に使います。</summary>
-        public const double PsrJ0740MassSolar=2.08;
+        /// <summary>
+        /// 降着中の中性子星（SAX J1808.4−3658）の降着円盤の外縁（星の半径の倍数）。実際の円盤は連星の大きさ（約 10 万 km 規模）まで広がるが、
+        /// 星が見える範囲として内側だけを描きます（2026-10-06 のユーザーの判断）。
+        /// </summary>
+        public const double AccretingNeutronStarDiskOuterRadii=50;
         /// <summary>質量 massSolar（太陽質量）のシュバルツシルト半径（メートル）。</summary>
         public static double SchwarzschildRadiusMeters(double massSolar)=>2*SolarGm*massSolar/(SpeedOfLight*SpeedOfLight);
+
+        /// <summary>
+        /// 回転する中性子星の扁平率 1 − R_極/R_赤道（AlGendy と Morsink 2014 の近似: R(θ) = R_赤道 (1 + o₂ cos²θ)、
+        /// o₂ = Ω̄² (1.030 x − 0.788)、Ω̄² = Ω² R³ / GM、x = GM / (R c²)）。R は赤道半径、Ω は自転の角速度。自転していなければ 0。
+        /// </summary>
+        public static double NeutronStarOblateness(CosmicEntry entry){
+            if(!(entry.SpinPeriodSeconds>0)||!(entry.MassSolar>0)){return 0;}
+            double gm=SolarGm*entry.MassSolar,r=entry.RadiusMeters,omega=2*Math.PI/entry.SpinPeriodSeconds;
+            double omegaBar2=omega*omega*r*r*r/gm,compactness=gm/(r*SpeedOfLight*SpeedOfLight);
+            return -omegaBar2*(1.030*compactness-0.788);
+        }
         public const string AnchorId="MilkyWay";
 
         public static readonly IReadOnlyList<CosmicEntry> All=Build();
@@ -184,7 +204,16 @@ namespace Omni.CosmicScale{
                 new CosmicEntry("PSRJ0740","PSR J0740+6620","中性子星 PSR J0740+6620",CosmicKind.NeutronStar,R,"24780",m,3,
                     "A neutron star of about 2 solar masses packed into 25 km. Light bends so strongly that it looks bigger and part of its far side shows.",
                     "太陽の約 2 倍の質量を直径約 25 km に詰めた中性子星。光が強く曲がり、実際より大きく見え、裏側の一部まで見える。",
-                    "Fonseca et al. 2021, ApJL 915, L12 (2.08 solar masses); Riley et al. 2021, ApJL 918, L27 (radius 12.39 km)",true),
+                    "Fonseca et al. 2021, ApJL 915, L12 (2.08 solar masses); Riley et al. 2021, ApJL 918, L27 (radius 12.39 km); Jacoby et al. 2005 (spin period 2.886 ms)",true)
+                    {MassSolar=2.08,SpinPeriodSeconds=0.0028857},
+                // 降着中の中性子星（2026-10-06 のユーザーの判断: 降着円盤は、今は降着していない J0740 ではなく降着中の別の中性子星に描く）。
+                // 毎秒 401 回転のミリ秒 X 線パルサーで、伴星の褐色矮星からガスが流れ込む。質量・半径は X 線バーストの模型の推定（幅が大きい）。
+                // 降着円盤は星の半径の 50 倍まで（内側だけ。見た目の直径は円盤）。
+                new CosmicEntry("SAXJ1808","SAX J1808.4-3658","中性子星 SAX J1808.4-3658",CosmicKind.NeutronStar,R,"23600",m,AccretingNeutronStarDiskOuterRadii,
+                    "An accreting millisecond pulsar: gas from a brown-dwarf companion falls along the magnetic field onto its poles and spins it up to 401 turns per second.",
+                    "降着しているミリ秒パルサー。伴星の褐色矮星から流れ込むガスが磁力線に沿って磁極へ落ち、毎秒 401 回転まで回されている。",
+                    "Goodwin et al. 2019, MNRAS 490, 2228 (1.5 solar masses, radius 11.8 km); Wijnands & van der Klis 1998, Nature 394, 344 (401 Hz)",true)
+                    {MassSolar=1.5,SpinPeriodSeconds=1.0/401.0,DiskOuterRadii=AccretingNeutronStarDiskOuterRadii},
                 new CosmicEntry("Moon","Moon","月",CosmicKind.Rocky,R,"3474800",m,1,
                     "Earth's only natural satellite.","地球のただ一つの衛星。","NASA Moon Fact Sheet (mean radius 1737.4 km)"),
                 new CosmicEntry("Earth","Earth","地球",CosmicKind.Rocky,R,"12742000",m,1.02,
@@ -214,16 +243,16 @@ namespace Omni.CosmicScale{
                 new CosmicEntry("M87","M87*","M87*",CosmicKind.BlackHole,R,"6.5e9",bh,10,
                     "The first black hole whose shadow was imaged (2019).","影が初めて撮影されたブラックホール（2019 年）。","Event Horizon Telescope Collaboration 2019, ApJL 875, L6 (6.5 billion solar masses)"),
                 new CosmicEntry("CygnusA","Cygnus A black hole","はくちょう座A のブラックホール",CosmicKind.BlackHole,R,"2.5e9",bh,QuasarDiskOuterRs,
-                    "The engine of a powerful radio galaxy.","強力な電波銀河の中心のエンジン。","Tadhunter et al. 2003, MNRAS 342, 861 (2.5 billion solar masses)",true){DiskOuterRs=QuasarDiskOuterRs},
+                    "The engine of a powerful radio galaxy.","強力な電波銀河の中心のエンジン。","Tadhunter et al. 2003, MNRAS 342, 861 (2.5 billion solar masses)",true){DiskOuterRadii=QuasarDiskOuterRs},
                 new CosmicEntry("CatsEye","Cat's Eye Nebula (core)","キャッツアイ星雲（中心部）",CosmicKind.Nebula,R,"0.4",ly,1,
                     "Shells of gas thrown off by a dying star.","死にゆく星が放ったガスの殻。","ESA/Hubble: core radius about 0.2 light-years"),
                 new CosmicEntry("OJ287","OJ 287 primary","OJ 287 主ブラックホール",CosmicKind.BlackHole,R,"1.835e10",bh,QuasarDiskOuterRs,
-                    "A blazar where a smaller black hole orbits a giant one.","小さなブラックホールが巨大なものを周回するブレーザー。","Dey et al. 2018, ApJ 866, 11 (18.35 billion solar masses)",true){DiskOuterRs=QuasarDiskOuterRs},
+                    "A blazar where a smaller black hole orbits a giant one.","小さなブラックホールが巨大なものを周回するブレーザー。","Dey et al. 2018, ApJ 866, 11 (18.35 billion solar masses)",true){DiskOuterRadii=QuasarDiskOuterRs},
                 new CosmicEntry("Ring","Ring Nebula","環状星雲",CosmicKind.Nebula,R,"1",ly,1,
                     "A planetary nebula seen almost end-on as a ring.","ほぼ正面から環に見える惑星状星雲。","NASA (Hubble/Webb): main ring about one light-year across"),
                 new CosmicEntry("TON618","TON 618","TON 618",CosmicKind.BlackHole,R,"6.6e10",bh,QuasarDiskOuterRs,
                     "One of the most massive known black holes, powering an extremely bright quasar.","知られている最も重いブラックホールの一つ。非常に明るいクエーサーを光らせる。",
-                    "Shemmer et al. 2004, ApJ 614, 547 (66 billion solar masses; estimates vary)",true){DiskOuterRs=QuasarDiskOuterRs},
+                    "Shemmer et al. 2004, ApJ 614, 547 (66 billion solar masses; estimates vary)",true){DiskOuterRadii=QuasarDiskOuterRs},
                 new CosmicEntry("Helix","Helix Nebula","らせん星雲",CosmicKind.Nebula,R,"2.5",ly,1,
                     "One of the nearest planetary nebulae.","最も近い惑星状星雲の一つ。","NASA Hubble: about 2.5 light-years across"),
                 new CosmicEntry("Crab","Crab Nebula","かに星雲",CosmicKind.Nebula,R,"11",ly,1,
