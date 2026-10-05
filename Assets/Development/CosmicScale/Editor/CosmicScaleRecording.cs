@@ -18,7 +18,7 @@ namespace Omni.CosmicScale.Development{
     /// （劣化の少ない中間ファイル。Recordings/&lt;名前&gt;_ProRes.mov）。どちらも ffmpeg で VP9 + Opus の WebM へ変換できます（Docs/Plans/CosmicScaleDesign.md）。
     /// サンプルの型はリフレクションで使います（サンプルが無い環境でもコンパイルできるように）。
     /// 外部からは Temp/CosmicScale/record-request.txt に "start" か "start:&lt;名前&gt;"（既定 CosmicScale）を書くと始まります（Play 中であること）。
-    /// 再生位置を最初へ戻して入力を止め、最後まで再生して最初へ戻ったところで録画を止めます（Play の終了は Recorder の設定に従う）。
+    /// 再生位置を最初へ戻して入力を止め、最後まで再生して最初へ戻ったところで録画を止め、Play を終えます（ユーザーの Recorder の設定「Exit Play Mode」に合わせる）。
     /// 結果は Temp/CosmicScale/record-status.txt に書きます。
     /// 録画の間は描画を録画の品質（<see cref="CosmicRenderQuality"/>、体積の歩数 2 倍）にし、終わったら実時間の品質へ戻します。
     /// </summary>
@@ -72,7 +72,12 @@ namespace Omni.CosmicScale.Development{
             if(u>CosmicShot.MaxU*0.5){s_PassedMiddle=true;}
             bool wrapped=s_PassedMiddle&&u<s_LastU-1.0;
             s_LastU=u;
-            if(wrapped){Finish("done");return;}
+            if(wrapped){
+                Finish("done");
+                // 設定の ExitPlayMode だけでは、こちらから止めた録画の後に Play が終わらなかった（2026-10-06）ので、明示的に終えます。
+                EditorApplication.ExitPlaymode();
+                return;
+            }
             if(EditorApplication.timeSinceStartup-s_StartedAt>MaxRecordingSeconds){Finish("stopped (time limit)");}
         }
 
@@ -118,7 +123,7 @@ namespace Omni.CosmicScale.Development{
             settings.FrameRatePlayback=FrameRatePlayback.Constant;
             settings.FrameRate=FrameRate;
             settings.CapFrameRate=true;
-            // 録画の後は Play を終えます（ユーザーの Recorder の設定「Exit Play Mode」に合わせる）。
+            // ユーザーの Recorder の設定「Exit Play Mode」に合わせます（こちらから止めたときは、Track が Play を終える）。
             settings.ExitPlayMode=true;
             return settings;
         }
