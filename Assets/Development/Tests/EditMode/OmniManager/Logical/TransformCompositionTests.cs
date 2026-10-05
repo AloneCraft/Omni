@@ -166,7 +166,7 @@ namespace Omni.Logical
             Assert.That(object.ReferenceEquals(rotationW,GetSerializedRawArray(logical,"m_RotationW")),Is.True);
             Assert.That(object.ReferenceEquals(scaleZ,GetSerializedRawArray(logical,"m_ScaleZ")),Is.True);
             Assert.That(Omni.Logical.IntRaw.FromLimbArray(positionX),Is.EqualTo(secondPosition.X.Raw));
-            Assert.That(Omni.Logical.IntRaw.FromLimbArray(rotationW),Is.EqualTo(secondRotation.W.Raw));
+            Assert.That(Omni.Logical.IntRaw128.FromLimbArray(rotationW),Is.EqualTo(secondRotation.W.Raw));
             Assert.That(Omni.Logical.IntRaw.FromLimbArray(scaleZ),Is.EqualTo(secondScale.Z.Raw));
         }
 

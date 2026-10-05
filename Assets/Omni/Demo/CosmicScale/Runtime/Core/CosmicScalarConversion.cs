@@ -21,7 +21,7 @@ namespace Omni.CosmicScale{
         public static bool TryRotationFromDouble(double value,out L.RotationScalar result){
             result=default;
             if(!TryRaw(value,L.Precision.RotationFractionalBits,out L.IntRaw raw)){return false;}
-            result=new L.RotationScalar(raw);return true;
+            result=new L.RotationScalar(new L.IntRaw128(raw.GetLimb(0),raw.GetLimb(1)));return true;
         }
 
         /// <summary>固定小数点を倍精度へ最近接偶数で変換します。128bit の値は常に有限の倍精度へ収まります。</summary>

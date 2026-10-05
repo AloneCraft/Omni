@@ -3,12 +3,14 @@ using System;
 namespace Omni.Logical
 {
     /// <summary>
-    /// 回転成分用の固定小数点数（Q1.(TotalBits-2)、符号付き2の補数）です。
+    /// 回転成分用の固定小数点数（Q1.126、128ビット符号付き2の補数）です。
     /// 整数部1ビット・小数部<see cref="Omni.Logical.Precision.RotationFractionalBits"/>ビットで、
     /// 数値 = SignedRawInteger / 2^RotationFractionalBits、範囲は -2〜2 - 2^-RotationFractionalBits です。
     /// <see cref="Omni.Logical.Quaternion"/>の各成分として使います。
     /// クォータニオン成分は常に -1〜1 に収まるため、整数部を増やしても無駄になるだけです。
-    /// そのため小数点位置はユーザー設定に含めず、常に総ビット数から導出します。
+    /// 生表現は<see cref="Omni.Logical.Scalar"/>（位置・長さ）と別の128ビット型（<see cref="Omni.Logical.IntRaw128"/>）で、
+    /// 位置を192ビットへ広げても回転は128ビットのままにします（2026-10-05 のユーザーの判断: 回転の丸めが位置に与える誤差は
+    /// 距離 × 約2×10^-38 で、速さと保存値を優先する）。回転同士の演算は128ビット、位置との積は192ビットへ広げて計算します。
     /// Silent Wraparound / Silent Clampは行わず、Overflowが起き得る演算はすべてTry APIです。
     /// </summary>
     public readonly struct RotationScalar : IEquatable<Omni.Logical.RotationScalar>, IComparable<Omni.Logical.RotationScalar>
@@ -16,21 +18,36 @@ namespace Omni.Logical
         /// <summary>小数部のビット数です。</summary>
         public const int FractionalBits = Omni.Logical.Precision.RotationFractionalBits;
 
-        /// <summary>この値の生の<see cref="Omni.Logical.Precision.TotalBits"/>ビット2の補数表現です。</summary>
-        public readonly Omni.Logical.IntRaw Raw;
+        /// <summary>この値の生の128ビット2の補数表現です。</summary>
+        public readonly Omni.Logical.IntRaw128 Raw;
 
         /// <summary>ゼロ値です。</summary>
-        public static readonly Omni.Logical.RotationScalar Zero = new Omni.Logical.RotationScalar(Omni.Logical.IntRaw.Zero);
+        public static readonly Omni.Logical.RotationScalar Zero = new Omni.Logical.RotationScalar(Omni.Logical.IntRaw128.Zero);
 
         /// <summary>1.0を表す値です（Raw = 2^FractionalBits）。</summary>
         public static readonly Omni.Logical.RotationScalar One = BuildOne();
 
         /// <summary>
-        /// 生の<see cref="Omni.Logical.Precision.TotalBits"/>ビット表現から値を構築します。
+        /// 生の128ビット表現から値を構築します。
         /// </summary>
-        public RotationScalar(in Omni.Logical.IntRaw raw)
+        public RotationScalar(in Omni.Logical.IntRaw128 raw)
         {
             Raw = raw;
+        }
+
+        /// <summary>
+        /// <see cref="Omni.Logical.IntRaw"/>（位置側の整数型）で表した生表現が128ビットに収まれば、値を構築します。
+        /// </summary>
+        internal static bool TryFromWideRaw(in Omni.Logical.IntRaw raw, out Omni.Logical.RotationScalar result)
+        {
+            if (!Omni.Logical.IntRaw128.TryNarrow(raw, out Omni.Logical.IntRaw128 narrow))
+            {
+                result = Zero;
+                return false;
+            }
+
+            result = new Omni.Logical.RotationScalar(narrow);
+            return true;
         }
 
         /// <summary>この値が負であればtrueです。</summary>
@@ -39,10 +56,10 @@ namespace Omni.Logical
         /// <summary>この値がゼロであればtrueです。</summary>
         public bool IsZero => Raw.IsZero;
 
-        /// <summary>符号反転を試みます。表現可能な最小値（-2、Raw=<see cref="Omni.Logical.IntRaw.MinValue"/>）の反転は失敗します。</summary>
+        /// <summary>符号反転を試みます。表現可能な最小値（-2、Raw=<see cref="Omni.Logical.IntRaw128.MinValue"/>）の反転は失敗します。</summary>
         public static bool TryNegate(in Omni.Logical.RotationScalar value, out Omni.Logical.RotationScalar result)
         {
-            if (!Omni.Logical.IntRaw.TryNegate(value.Raw, out Omni.Logical.IntRaw raw))
+            if (!Omni.Logical.IntRaw128.TryNegate(value.Raw, out Omni.Logical.IntRaw128 raw))
             {
                 result = Zero;
                 return false;
@@ -67,15 +84,14 @@ namespace Omni.Logical
             // rotation.Rawは真の値*2^FractionalBits、scalar.Rawは真の値*2^LogicalScalar.FractionalBitsなので、
             // 積は真の値*2^(FractionalBits+LogicalScalar.FractionalBits)。RotationScalarの表現
             // (真の値*2^FractionalBits)へ戻すにはLogicalScalar.FractionalBitsビット右シフトする。
-            Omni.Logical.WideInt product = Omni.Logical.WideInt.FromSignedProduct(rotation.Raw, scalar.Raw);
+            Omni.Logical.WideInt product = Omni.Logical.WideInt.FromSignedProduct(rotation.Raw.Widen(), scalar.Raw);
             if (!Omni.Logical.WideInt.TryRoundToScaleInt(product, Omni.Logical.Scalar.FractionalBits, out Omni.Logical.IntRaw rounded))
             {
                 result = Zero;
                 return false;
             }
 
-            result = new Omni.Logical.RotationScalar(rounded);
-            return true;
+            return TryFromWideRaw(rounded, out result);
         }
 
         /// <summary>
@@ -93,7 +109,7 @@ namespace Omni.Logical
             out Omni.Logical.RotationScalar result)
         {
             result = Zero;
-            if (!Omni.Logical.IntRaw.TrySubtract(to.Raw, from.Raw, out Omni.Logical.IntRaw deltaRaw))
+            if (!Omni.Logical.IntRaw128.TrySubtract(to.Raw, from.Raw, out Omni.Logical.IntRaw128 deltaRaw))
             {
                 return false;
             }
@@ -103,7 +119,7 @@ namespace Omni.Logical
                 return false;
             }
 
-            if (!Omni.Logical.IntRaw.TryAdd(from.Raw, scaled.Raw, out Omni.Logical.IntRaw sum))
+            if (!Omni.Logical.IntRaw128.TryAdd(from.Raw, scaled.Raw, out Omni.Logical.IntRaw128 sum))
             {
                 return false;
             }
@@ -126,21 +142,21 @@ namespace Omni.Logical
         {
             result = Zero;
 
-            Omni.Logical.WideInt p1 = Omni.Logical.WideInt.FromSignedProduct(a1.Raw, b1.Raw);
-            Omni.Logical.WideInt p2 = Omni.Logical.WideInt.FromSignedProduct(a2.Raw, b2.Raw);
-            Omni.Logical.WideInt p3 = Omni.Logical.WideInt.FromSignedProduct(a3.Raw, b3.Raw);
-            Omni.Logical.WideInt p4 = Omni.Logical.WideInt.FromSignedProduct(a4.Raw, b4.Raw);
+            Omni.Logical.WideInt256 p1 = Omni.Logical.WideInt256.FromSignedProduct(a1.Raw, b1.Raw);
+            Omni.Logical.WideInt256 p2 = Omni.Logical.WideInt256.FromSignedProduct(a2.Raw, b2.Raw);
+            Omni.Logical.WideInt256 p3 = Omni.Logical.WideInt256.FromSignedProduct(a3.Raw, b3.Raw);
+            Omni.Logical.WideInt256 p4 = Omni.Logical.WideInt256.FromSignedProduct(a4.Raw, b4.Raw);
 
-            if (negate1 && !Omni.Logical.WideInt.TryNegate(p1, out p1)) return false;
-            if (negate2 && !Omni.Logical.WideInt.TryNegate(p2, out p2)) return false;
-            if (negate3 && !Omni.Logical.WideInt.TryNegate(p3, out p3)) return false;
-            if (negate4 && !Omni.Logical.WideInt.TryNegate(p4, out p4)) return false;
+            if (negate1 && !Omni.Logical.WideInt256.TryNegate(p1, out p1)) return false;
+            if (negate2 && !Omni.Logical.WideInt256.TryNegate(p2, out p2)) return false;
+            if (negate3 && !Omni.Logical.WideInt256.TryNegate(p3, out p3)) return false;
+            if (negate4 && !Omni.Logical.WideInt256.TryNegate(p4, out p4)) return false;
 
-            if (!Omni.Logical.WideInt.TryAdd(p1, p2, out Omni.Logical.WideInt sum12)) return false;
-            if (!Omni.Logical.WideInt.TryAdd(sum12, p3, out Omni.Logical.WideInt sum123)) return false;
-            if (!Omni.Logical.WideInt.TryAdd(sum123, p4, out Omni.Logical.WideInt sum1234)) return false;
+            if (!Omni.Logical.WideInt256.TryAdd(p1, p2, out Omni.Logical.WideInt256 sum12)) return false;
+            if (!Omni.Logical.WideInt256.TryAdd(sum12, p3, out Omni.Logical.WideInt256 sum123)) return false;
+            if (!Omni.Logical.WideInt256.TryAdd(sum123, p4, out Omni.Logical.WideInt256 sum1234)) return false;
 
-            if (!Omni.Logical.WideInt.TryRoundToScaleInt(sum1234, FractionalBits, out Omni.Logical.IntRaw rounded))
+            if (!Omni.Logical.WideInt256.TryRoundToScaleInt(sum1234, FractionalBits, out Omni.Logical.IntRaw128 rounded))
             {
                 return false;
             }
@@ -163,24 +179,24 @@ namespace Omni.Logical
         {
             result = Omni.Logical.Scalar.Zero;
 
-            Omni.Logical.WideInt xx = Omni.Logical.WideInt.FromSignedProduct(x.Raw, x.Raw);
-            Omni.Logical.WideInt yy = Omni.Logical.WideInt.FromSignedProduct(y.Raw, y.Raw);
-            Omni.Logical.WideInt zz = Omni.Logical.WideInt.FromSignedProduct(z.Raw, z.Raw);
-            Omni.Logical.WideInt ww = Omni.Logical.WideInt.FromSignedProduct(w.Raw, w.Raw);
+            Omni.Logical.WideInt256 xx = Omni.Logical.WideInt256.FromSignedProduct(x.Raw, x.Raw);
+            Omni.Logical.WideInt256 yy = Omni.Logical.WideInt256.FromSignedProduct(y.Raw, y.Raw);
+            Omni.Logical.WideInt256 zz = Omni.Logical.WideInt256.FromSignedProduct(z.Raw, z.Raw);
+            Omni.Logical.WideInt256 ww = Omni.Logical.WideInt256.FromSignedProduct(w.Raw, w.Raw);
 
-            if (!Omni.Logical.WideInt.TryAdd(xx, yy, out Omni.Logical.WideInt sum12)) return false;
-            if (!Omni.Logical.WideInt.TryAdd(sum12, zz, out Omni.Logical.WideInt sum123)) return false;
-            if (!Omni.Logical.WideInt.TryAdd(sum123, ww, out Omni.Logical.WideInt sum1234)) return false;
+            if (!Omni.Logical.WideInt256.TryAdd(xx, yy, out Omni.Logical.WideInt256 sum12)) return false;
+            if (!Omni.Logical.WideInt256.TryAdd(sum12, zz, out Omni.Logical.WideInt256 sum123)) return false;
+            if (!Omni.Logical.WideInt256.TryAdd(sum123, ww, out Omni.Logical.WideInt256 sum1234)) return false;
 
             // 各項は FractionalBits*2 スケール。LogicalScalar の FractionalBits スケールへ
-            // 戻すには差分だけ右シフトする。
+            // 戻すには差分だけ右シフトする（二乗和は最大16程度なので128ビットに収まり、位置側の型へ広げる）。
             const int shift = (FractionalBits * 2) - Omni.Logical.Scalar.FractionalBits;
-            if (!Omni.Logical.WideInt.TryRoundToScaleInt(sum1234, shift, out Omni.Logical.IntRaw rounded))
+            if (!Omni.Logical.WideInt256.TryRoundToScaleInt(sum1234, shift, out Omni.Logical.IntRaw128 rounded))
             {
                 return false;
             }
 
-            result = new Omni.Logical.Scalar(rounded);
+            result = new Omni.Logical.Scalar(rounded.Widen());
             return true;
         }
 
@@ -192,7 +208,7 @@ namespace Omni.Logical
         internal static bool TryMultiplyToScalar(in Omni.Logical.RotationScalar rotation, in Omni.Logical.Scalar scalar, out Omni.Logical.Scalar result)
         {
             result = Omni.Logical.Scalar.Zero;
-            Omni.Logical.WideInt product = Omni.Logical.WideInt.FromSignedProduct(rotation.Raw, scalar.Raw);
+            Omni.Logical.WideInt product = Omni.Logical.WideInt.FromSignedProduct(rotation.Raw.Widen(), scalar.Raw);
             if (!Omni.Logical.WideInt.TryRoundToScaleInt(product, FractionalBits, out Omni.Logical.IntRaw rounded))
             {
                 return false;
@@ -213,8 +229,8 @@ namespace Omni.Logical
             out Omni.Logical.Scalar result)
         {
             result = Omni.Logical.Scalar.Zero;
-            Omni.Logical.WideInt p1 = Omni.Logical.WideInt.FromSignedProduct(a1.Raw, b1.Raw);
-            Omni.Logical.WideInt p2 = Omni.Logical.WideInt.FromSignedProduct(a2.Raw, b2.Raw);
+            Omni.Logical.WideInt p1 = Omni.Logical.WideInt.FromSignedProduct(a1.Raw.Widen(), b1.Raw);
+            Omni.Logical.WideInt p2 = Omni.Logical.WideInt.FromSignedProduct(a2.Raw.Widen(), b2.Raw);
             if (!Omni.Logical.WideInt.TrySubtract(p1, p2, out Omni.Logical.WideInt difference))
             {
                 return false;
@@ -239,8 +255,8 @@ namespace Omni.Logical
             out Omni.Logical.Scalar result)
         {
             result = Omni.Logical.Scalar.Zero;
-            Omni.Logical.WideInt p1 = Omni.Logical.WideInt.FromSignedProduct(a1.Raw, b1.Raw);
-            Omni.Logical.WideInt p2 = Omni.Logical.WideInt.FromSignedProduct(a2.Raw, b2.Raw);
+            Omni.Logical.WideInt p1 = Omni.Logical.WideInt.FromSignedProduct(a1.Raw.Widen(), b1.Raw);
+            Omni.Logical.WideInt p2 = Omni.Logical.WideInt.FromSignedProduct(a2.Raw.Widen(), b2.Raw);
             if (!Omni.Logical.WideInt.TrySubtract(p1, p2, out Omni.Logical.WideInt difference))
             {
                 return false;
@@ -274,8 +290,7 @@ namespace Omni.Logical
                 return false;
             }
 
-            result = new Omni.Logical.RotationScalar(raw);
-            return true;
+            return TryFromWideRaw(raw, out result);
         }
 
         /// <summary>
@@ -284,17 +299,18 @@ namespace Omni.Logical
         /// </summary>
         public bool TryToFloat(out float result)
         {
-            return Omni.Logical.BitUtility.TryToFloat(Raw, FractionalBits, out result);
+            return Omni.Logical.BitUtility.TryToFloat(Raw.Widen(), FractionalBits, out result);
         }
 
         /// <summary>
         /// 1.0（Raw = 2^FractionalBits）を構築します。
-        /// FractionalBits は常に TotalBits-2 なので、符号ビットの1つ下に必ず収まります。
+        /// FractionalBits は 128-2 なので、符号ビットの1つ下に必ず収まります。
         /// </summary>
         private static Omni.Logical.RotationScalar BuildOne()
         {
-            return Omni.Logical.BitUtility.TryBuildPositivePowerOfTwoRaw(FractionalBits, out Omni.Logical.IntRaw raw)
-                ? new Omni.Logical.RotationScalar(raw)
+            return Omni.Logical.BitUtility.TryBuildPositivePowerOfTwoRaw(FractionalBits, out Omni.Logical.IntRaw raw) &&
+                TryFromWideRaw(raw, out Omni.Logical.RotationScalar one)
+                ? one
                 : Zero;
         }
 
@@ -313,7 +329,7 @@ namespace Omni.Logical
         /// <inheritdoc/>
         public override string ToString()
         {
-            return Omni.Logical.Scalar.FormatInvariant(Raw, FractionalBits);
+            return Omni.Logical.Scalar.FormatInvariant(Raw.Widen(), FractionalBits);
         }
 
         /// <summary>2つの値が等しい場合はtrueです。</summary>

@@ -49,10 +49,11 @@ namespace Omni.Logical
         [SerializeField] private ulong[] m_PositionX = new ulong[Omni.Logical.Precision.LimbCount];
         [SerializeField] private ulong[] m_PositionY = new ulong[Omni.Logical.Precision.LimbCount];
         [SerializeField] private ulong[] m_PositionZ = new ulong[Omni.Logical.Precision.LimbCount];
-        [SerializeField] private ulong[] m_RotationX = new ulong[Omni.Logical.Precision.LimbCount];
-        [SerializeField] private ulong[] m_RotationY = new ulong[Omni.Logical.Precision.LimbCount];
-        [SerializeField] private ulong[] m_RotationZ = new ulong[Omni.Logical.Precision.LimbCount];
-        [SerializeField] private ulong[] m_RotationW = new ulong[Omni.Logical.Precision.LimbCount];
+        // 回転成分は128ビット（Omni.Logical.IntRaw128）で、位置・拡大率とlimb数が異なります。
+        [SerializeField] private ulong[] m_RotationX = new ulong[Omni.Logical.IntRaw128.LimbCount];
+        [SerializeField] private ulong[] m_RotationY = new ulong[Omni.Logical.IntRaw128.LimbCount];
+        [SerializeField] private ulong[] m_RotationZ = new ulong[Omni.Logical.IntRaw128.LimbCount];
+        [SerializeField] private ulong[] m_RotationW = new ulong[Omni.Logical.IntRaw128.LimbCount];
         [SerializeField] private ulong[] m_ScaleX = new ulong[Omni.Logical.Precision.LimbCount];
         [SerializeField] private ulong[] m_ScaleY = new ulong[Omni.Logical.Precision.LimbCount];
         [SerializeField] private ulong[] m_ScaleZ = new ulong[Omni.Logical.Precision.LimbCount];
@@ -286,8 +287,13 @@ namespace Omni.Logical
         /// </summary>
         private void WarnIfLimbLengthMismatch(string fieldName, ulong[] limbs)
         {
+            WarnIfLimbLengthMismatch(fieldName, limbs, Omni.Logical.Precision.LimbCount);
+        }
+
+        private void WarnIfLimbLengthMismatch(string fieldName, ulong[] limbs, int expectedLimbCount)
+        {
             if (m_LimbLengthWarningShown || limbs == null ||
-                limbs.Length == Omni.Logical.Precision.LimbCount)
+                limbs.Length == expectedLimbCount)
             {
                 return;
             }
@@ -298,7 +304,7 @@ namespace Omni.Logical
                     "[Omni] '{0}''s '{1}' has {2} limbs but the current configuration expects {3}. " +
                     "It was read as zero because incompatible raw limb data is not converted. Verify " +
                     "that the saved asset and current bit width use the same configuration.",
-                    name, fieldName, limbs.Length, Omni.Logical.Precision.LimbCount),
+                    name, fieldName, limbs.Length, expectedLimbCount),
                 this);
         }
 
@@ -311,6 +317,26 @@ namespace Omni.Logical
             in Omni.Logical.IntRaw source){
             if(destination==null||destination.Length!=Omni.Logical.Precision.LimbCount){
                 destination=new ulong[Omni.Logical.Precision.LimbCount];
+                source.TryCopyTo(destination);
+                return true;
+            }
+
+            for(int i=0;i<destination.Length;i++){
+                if(destination[i]!=source.GetLimb(i)){
+                    source.TryCopyTo(destination);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>回転成分（128ビット）のraw limb配列を、必要な場合だけ生成して更新します。</summary>
+        private static bool CopySerializedRaw(
+            ref ulong[] destination,
+            in Omni.Logical.IntRaw128 source){
+            if(destination==null||destination.Length!=Omni.Logical.IntRaw128.LimbCount){
+                destination=new ulong[Omni.Logical.IntRaw128.LimbCount];
                 source.TryCopyTo(destination);
                 return true;
             }
@@ -353,15 +379,15 @@ namespace Omni.Logical
         {
             get
             {
-                WarnIfLimbLengthMismatch(nameof(m_RotationX), m_RotationX);
-                WarnIfLimbLengthMismatch(nameof(m_RotationY), m_RotationY);
-                WarnIfLimbLengthMismatch(nameof(m_RotationZ), m_RotationZ);
-                WarnIfLimbLengthMismatch(nameof(m_RotationW), m_RotationW);
+                WarnIfLimbLengthMismatch(nameof(m_RotationX), m_RotationX, Omni.Logical.IntRaw128.LimbCount);
+                WarnIfLimbLengthMismatch(nameof(m_RotationY), m_RotationY, Omni.Logical.IntRaw128.LimbCount);
+                WarnIfLimbLengthMismatch(nameof(m_RotationZ), m_RotationZ, Omni.Logical.IntRaw128.LimbCount);
+                WarnIfLimbLengthMismatch(nameof(m_RotationW), m_RotationW, Omni.Logical.IntRaw128.LimbCount);
                 return new Omni.Logical.Quaternion(
-                    new Omni.Logical.RotationScalar(Omni.Logical.IntRaw.FromLimbArray(m_RotationX)),
-                    new Omni.Logical.RotationScalar(Omni.Logical.IntRaw.FromLimbArray(m_RotationY)),
-                    new Omni.Logical.RotationScalar(Omni.Logical.IntRaw.FromLimbArray(m_RotationZ)),
-                    new Omni.Logical.RotationScalar(Omni.Logical.IntRaw.FromLimbArray(m_RotationW)));
+                    new Omni.Logical.RotationScalar(Omni.Logical.IntRaw128.FromLimbArray(m_RotationX)),
+                    new Omni.Logical.RotationScalar(Omni.Logical.IntRaw128.FromLimbArray(m_RotationY)),
+                    new Omni.Logical.RotationScalar(Omni.Logical.IntRaw128.FromLimbArray(m_RotationZ)),
+                    new Omni.Logical.RotationScalar(Omni.Logical.IntRaw128.FromLimbArray(m_RotationW)));
             }
             set
             {

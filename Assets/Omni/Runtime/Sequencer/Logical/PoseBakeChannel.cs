@@ -84,7 +84,7 @@ namespace Omni.Logical{
         /// <summary>回転サンプルを持つ場合はtrueです。</summary>
         public bool HasRotation{
             get{
-                return this.m_RotationLimbs.Length==this.m_SampleCount*QuaternionComponents*Omni.Logical.Precision.LimbCount&&
+                return this.m_RotationLimbs.Length==this.m_SampleCount*QuaternionComponents*Omni.Logical.IntRaw128.LimbCount&&
                     this.m_SampleCount>0;
             }
         }
@@ -148,7 +148,7 @@ namespace Omni.Logical{
             channel.m_TargetPath=targetPath;
             channel.m_Kind=kind;
             channel.m_SampleCount=sampleCount;
-            channel.m_RotationLimbs=new ulong[sampleCount*QuaternionComponents*Omni.Logical.Precision.LimbCount];
+            channel.m_RotationLimbs=new ulong[sampleCount*QuaternionComponents*Omni.Logical.IntRaw128.LimbCount];
 
             if(kind==Omni.Logical.PoseBakeChannelKind.CameraPose){
                 channel.m_PositionLimbs=new ulong[sampleCount*VectorComponents*Omni.Logical.Precision.LimbCount];
@@ -176,11 +176,11 @@ namespace Omni.Logical{
 
         /// <summary>ベイク実行時に1サンプル分の回転を書き込みます。</summary>
         public void WriteRotation(int index,in Omni.Logical.Quaternion value){
-            int offset=index*QuaternionComponents*Omni.Logical.Precision.LimbCount;
-            WriteScalar(this.m_RotationLimbs,offset,value.X.Raw);
-            WriteScalar(this.m_RotationLimbs,offset+Omni.Logical.Precision.LimbCount,value.Y.Raw);
-            WriteScalar(this.m_RotationLimbs,offset+2*Omni.Logical.Precision.LimbCount,value.Z.Raw);
-            WriteScalar(this.m_RotationLimbs,offset+3*Omni.Logical.Precision.LimbCount,value.W.Raw);
+            int offset=index*QuaternionComponents*Omni.Logical.IntRaw128.LimbCount;
+            WriteRotationScalar(this.m_RotationLimbs,offset,value.X.Raw);
+            WriteRotationScalar(this.m_RotationLimbs,offset+Omni.Logical.IntRaw128.LimbCount,value.Y.Raw);
+            WriteRotationScalar(this.m_RotationLimbs,offset+2*Omni.Logical.IntRaw128.LimbCount,value.Z.Raw);
+            WriteRotationScalar(this.m_RotationLimbs,offset+3*Omni.Logical.IntRaw128.LimbCount,value.W.Raw);
         }
 
         /// <summary>ベイク実行時に1サンプル分のカメラ距離を書き込みます。</summary>
@@ -232,12 +232,12 @@ namespace Omni.Logical{
                 return false;
             }
 
-            int offset=index*QuaternionComponents*Omni.Logical.Precision.LimbCount;
+            int offset=index*QuaternionComponents*Omni.Logical.IntRaw128.LimbCount;
             value=new Omni.Logical.Quaternion(
                 ReadRotationScalar(this.m_RotationLimbs,offset),
-                ReadRotationScalar(this.m_RotationLimbs,offset+Omni.Logical.Precision.LimbCount),
-                ReadRotationScalar(this.m_RotationLimbs,offset+2*Omni.Logical.Precision.LimbCount),
-                ReadRotationScalar(this.m_RotationLimbs,offset+3*Omni.Logical.Precision.LimbCount));
+                ReadRotationScalar(this.m_RotationLimbs,offset+Omni.Logical.IntRaw128.LimbCount),
+                ReadRotationScalar(this.m_RotationLimbs,offset+2*Omni.Logical.IntRaw128.LimbCount),
+                ReadRotationScalar(this.m_RotationLimbs,offset+3*Omni.Logical.IntRaw128.LimbCount));
             return true;
         }
 
@@ -346,9 +346,13 @@ namespace Omni.Logical{
                 new ReadOnlySpan<ulong>(source,offset,Omni.Logical.Precision.LimbCount)));
         }
 
+        private static void WriteRotationScalar(ulong[] destination,int offset,in Omni.Logical.IntRaw128 raw){
+            raw.CopyTo(new Span<ulong>(destination,offset,Omni.Logical.IntRaw128.LimbCount));
+        }
+
         private static Omni.Logical.RotationScalar ReadRotationScalar(ulong[] source,int offset){
-            return new Omni.Logical.RotationScalar(new Omni.Logical.IntRaw(
-                new ReadOnlySpan<ulong>(source,offset,Omni.Logical.Precision.LimbCount)));
+            return new Omni.Logical.RotationScalar(new Omni.Logical.IntRaw128(
+                new ReadOnlySpan<ulong>(source,offset,Omni.Logical.IntRaw128.LimbCount)));
         }
     }
 }

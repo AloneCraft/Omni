@@ -301,9 +301,8 @@ namespace Omni.Logical
         /// LogicalScalar（位置・スケール用、小数部<see cref="Omni.Logical.Scalar.FractionalBits"/>ビット）を
         /// LogicalRotationScalar（小数部<see cref="Omni.Logical.RotationScalar.FractionalBits"/>ビット）へ、
         /// 同じRawビットパターンの再解釈ではなく同じ数値を保つビットシフトで変換します。
-        /// 両者は同じLogicalIntRaw表現を共有し小数点位置だけが異なるため、
-        /// <see cref="Omni.Logical.Scalar.TryScaleByPowerOfTwo"/>で数値を保ったままRawを再スケールし、
-        /// 得られたRawをそのままLogicalRotationScalarとして再解釈します。
+        /// <see cref="Omni.Logical.Scalar.TryScaleByPowerOfTwo"/>で数値を保ったままRawを回転の小数点位置へ再スケールし、
+        /// 回転の128ビット表現へ収まれば（成分は-2〜2）そのRawを回転成分として使います。
         /// </summary>
         private static bool TryRotationScalarFromScalar(in Omni.Logical.Scalar value, out Omni.Logical.RotationScalar result)
         {
@@ -314,8 +313,7 @@ namespace Omni.Logical
                 return false;
             }
 
-            result = new Omni.Logical.RotationScalar(scaled.Raw);
-            return true;
+            return Omni.Logical.RotationScalar.TryFromWideRaw(scaled.Raw, out result);
         }
 
     }
