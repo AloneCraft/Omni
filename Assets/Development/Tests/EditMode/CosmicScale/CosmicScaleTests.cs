@@ -31,7 +31,8 @@ namespace Omni.CosmicScale.Tests{
             Assert.That(soccer,Is.EqualTo(golf+1));
             Assert.That(neutron,Is.EqualTo(soccer+1),"サッカーボール → 中性子星");
             Assert.That(moon,Is.EqualTo(neutron+1),"中性子星 → 月");
-            // 見た目の直径（ブラックホールは黒い影）の小さい順（2026-10-05 のユーザーの判断。隣の段との比の範囲は決めない）。
+            // 見た目の直径（明るい降着円盤のあるブラックホールは円盤、ほかのブラックホールは黒い影）の小さい順
+            // （2026-10-05 のユーザーの判断。隣の段との比の範囲は決めない）。
             for(int i=1;i<all.Count;i++){
                 Assert.That(all[i].DisplayDiameterMeters,Is.GreaterThan(all[i-1].DisplayDiameterMeters),all[i-1].Id+" -> "+all[i].Id);
             }
@@ -476,17 +477,31 @@ namespace Omni.CosmicScale.Tests{
         }
 
         /// <summary>
-        /// ブラックホールの見た目の直径は黒い影（地平面の √27/2 倍）で、大きさの表示は地平面と影の両方を出します。
+        /// ブラックホールの見た目の直径は黒い影（地平面の √27/2 倍）、クエーサー型の 3 つ（はくちょう座A・OJ 287・TON 618）は明るい降着円盤
+        /// （外縁は影の約 20 倍）の直径で、大きさの表示は地平面と影（と円盤）を出します。円盤のあるものは見た目の広がりも円盤の外縁で、
+        /// レンズの境界の球（材質の P0.x）は Scene の物体の大きさ（見た目の広がり × BlackHoleLensScale）と同じです。
         /// 中性子星は半径が光子球（1.5 Rs）より外で表面が見え、見かけの半径は R/√(1 − Rs/R)（PSR J0740+6620 で約 1.4 R）です。
         /// </summary>
         [Test]
         public void BlackHolesShowTheShadowAndNeutronStarsShowTheirSurface(){
             foreach(CosmicEntry entry in CosmicCatalog.All.Where(e=>e.Kind==CosmicKind.BlackHole)){
-                Assert.That(entry.DisplayDiameterMeters/entry.DiameterMeters,Is.EqualTo(Math.Sqrt(27.0)/2.0).Within(1e-9),entry.Id);
                 string size=CosmicStrings.EntrySize(entry);
                 Assert.That(size,Does.Contain(CosmicStrings.Size(entry.NominalDiameterMeters)),entry.Id);
                 Assert.That(size,Does.Contain(CosmicStrings.Size(entry.NominalDiameterMeters*CosmicCatalog.ShadowPerHorizon)),entry.Id);
+                CosmicLook holeLook=CosmicScaleLooks.For(entry);
+                Assert.That(holeLook.P0.x,Is.EqualTo((float)entry.Extent*CosmicScaleLooks.BlackHoleLensScale).Within(1e-4f),entry.Id+" の境界の球");
+                if(entry.HasBrightDisk){
+                    Assert.That(entry.DisplayDiameterMeters/entry.DiameterMeters,Is.EqualTo(CosmicCatalog.QuasarDiskOuterRs).Within(1e-9),entry.Id+" は円盤の直径");
+                    Assert.That(entry.Extent,Is.EqualTo(entry.DiskOuterRs),entry.Id);
+                    Assert.That(holeLook.P0.z,Is.EqualTo((float)entry.DiskOuterRs),entry.Id+" の円盤の外縁");
+                    Assert.That(holeLook.P0.w,Is.EqualTo(0f),entry.Id+" は体積の円盤（mode 0）");
+                    Assert.That(size,Does.Contain(CosmicStrings.Size(entry.NominalDiameterMeters*entry.DiskOuterRs)),entry.Id);
+                }else{
+                    Assert.That(entry.DisplayDiameterMeters/entry.DiameterMeters,Is.EqualTo(Math.Sqrt(27.0)/2.0).Within(1e-9),entry.Id);
+                }
             }
+            Assert.That(CosmicCatalog.All.Where(e=>e.HasBrightDisk).Select(e=>e.Id),Is.EquivalentTo(new[]{"CygnusA","OJ287","TON618"}),"クエーサー型の 3 つ");
+            Assert.That(CosmicCatalog.QuasarDiskOuterRs/CosmicCatalog.ShadowPerHorizon,Is.InRange(18.0,22.0),"円盤の外縁は影の約 20 倍");
             Assert.That(CosmicCatalog.Find("SgrA").DisplayDiameterMeters,Is.GreaterThan(CosmicCatalog.Find("Aldebaran").DiameterMeters));
             CosmicEntry neutron=CosmicCatalog.Find("PSRJ0740");
             Assert.That(neutron.Kind,Is.EqualTo(CosmicKind.NeutronStar));
@@ -617,8 +632,10 @@ namespace Omni.CosmicScale.Tests{
                 CosmicShot.Evaluate(layout,i,state);
                 double tanV=state.TanHalfFov;
                 double tanH=tanV*(16.0/9.0)*(main.width/main.height);
-                // 小さい側（原子〜赤血球）の 12 倍を超える跳びは意図したもので、前の段の画角（望遠を含む）に次の物は入らない。
-                if(CosmicCatalog.All[i].Kind==CosmicKind.Micro&&CosmicCatalog.All[i+1].DiameterMeters/CosmicCatalog.All[i].DiameterMeters>12){continue;}
+                // 見た目の直径で 12 倍を超える跳びでは、前の段の画角（望遠を含む）に次の物は入らない（次の段へ進む途中で端から入る。
+                // NextEntryEntersFromTheEdgeWhileRetreating）。小さい側（原子〜赤血球）と、見た目の大きさの順で生じた跳び
+                // （Stephenson 2-18 → M87* の影 約 33 倍、2026-10-05 のユーザーの判断「円盤の大きさで並べ替え」）。
+                if(CosmicCatalog.All[i+1].DisplayDiameterMeters/CosmicCatalog.All[i].DisplayDiameterMeters>12){continue;}
                 CosmicPlacement next=layout[i+1];
                 Quaternion inverse=Quaternion.Inverse(state.CameraRotation);
                 CosmicVector toCenter=CosmicMath.Difference(next.Center,state.CameraPosition);

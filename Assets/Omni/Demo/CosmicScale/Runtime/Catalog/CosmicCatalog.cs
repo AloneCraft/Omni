@@ -40,6 +40,13 @@ namespace Omni.CosmicScale{
         /// この物の中を通って外へ出ます。論理 near と俯瞰は、この物の見た目の球を固い面として扱いません。
         /// </summary>
         public bool Hollow{get;set;}
+        /// <summary>
+        /// 明るく大きな降着円盤の外縁（シュバルツシルト半径 Rs の倍数）。0 は明るい円盤を持たない（EHT の光子リング型のブラックホールと、ほかの天体）。
+        /// 円盤のあるブラックホールは、見た目の広がり <see cref="Extent"/> もこの値にし、梯子の順・配置の間隔・撮り方・レンズの境界の球が円盤を包みます。
+        /// </summary>
+        public double DiskOuterRs{get;set;}
+        /// <summary>明るく大きな降着円盤を持つブラックホールか（クエーサー型）。</summary>
+        public bool HasBrightDisk=>this.Kind==CosmicKind.BlackHole&&this.DiskOuterRs>0;
 
         public CosmicEntry(string id,string nameEn,string nameJa,CosmicKind kind,CosmicPhase phase,string value,CosmicUnit unit,double extent,
             string factEn,string factJa,string source,bool uncertain=false,double raHours=0,double decDegrees=0,double distanceLightYears=0){
@@ -56,10 +63,12 @@ namespace Omni.CosmicScale{
         public double NominalDiameterMeters=>this.Unit==CosmicUnit.Meter?double.Parse(this.Value,NumberStyles.Float,CultureInfo.InvariantCulture):this.DiameterMeters;
         public double RadiusMeters=>this.DiameterMeters*0.5;
         /// <summary>
-        /// 見た目の直径（メートル）。梯子はこの値の昇順に並べます（2026-10-05 のユーザーの判断）。ブラックホールは事象の地平面ではなく
-        /// 見えている黒い影（光が捕まる範囲、地平面の <see cref="CosmicCatalog.ShadowPerHorizon"/> 倍）、ほかは直径そのものです。
+        /// 見た目の直径（メートル）。梯子はこの値の昇順に並べます（2026-10-05 のユーザーの判断）。明るい降着円盤のあるブラックホールは円盤の直径
+        /// （地平面の直径 × <see cref="DiskOuterRs"/>）、ほかのブラックホールは事象の地平面ではなく見えている黒い影（光が捕まる範囲、地平面の
+        /// <see cref="CosmicCatalog.ShadowPerHorizon"/> 倍）、ほかは直径そのものです。
         /// </summary>
-        public double DisplayDiameterMeters=>this.Kind==CosmicKind.BlackHole?this.DiameterMeters*CosmicCatalog.ShadowPerHorizon:this.DiameterMeters;
+        public double DisplayDiameterMeters=>this.Kind!=CosmicKind.BlackHole?this.DiameterMeters:
+            this.DiskOuterRs>0?this.DiameterMeters*this.DiskOuterRs:this.DiameterMeters*CosmicCatalog.ShadowPerHorizon;
         /// <summary>光を曲げるレンズの境界の球（見た目の半径 × CosmicLayout.BlackHoleLensScale）で描く段か（ブラックホールと中性子星）。</summary>
         public bool Lensing=>this.Kind==CosmicKind.BlackHole||this.Kind==CosmicKind.NeutronStar;
         /// <summary>見た目の半径（メートル）。</summary>
@@ -77,8 +86,9 @@ namespace Omni.CosmicScale{
     }
 
     /// <summary>
-    /// 陽子から観測可能な宇宙までの梯子。見た目の直径（<see cref="CosmicEntry.DisplayDiameterMeters"/>。ブラックホールは黒い影）の小さい順に並べます
-    /// （2026-10-05 のユーザー判断。以前の「隣の段と直径 2〜10 倍」の決まりはやめた。いて座A* の影はアルデバランとほぼ同じ大きさ）。
+    /// 陽子から観測可能な宇宙までの梯子。見た目の直径（<see cref="CosmicEntry.DisplayDiameterMeters"/>。明るい降着円盤のあるブラックホールは円盤、
+    /// ほかのブラックホールは黒い影）の小さい順に並べます（2026-10-05 のユーザー判断。以前の「隣の段と直径 2〜10 倍」の決まりはやめた。
+    /// いて座A* の影はアルデバランとほぼ同じ大きさ。クエーサー型の巨大な円盤は星雲の間に入る: はくちょう座A → キャッツアイ → OJ 287 → 環状 → TON 618 → らせん）。
     /// サッカーボールから中性子星へは約 11 万倍、中性子星から月へは約 140 倍の跳びです（2026-10-05 のユーザー判断で中性子星を加えた。
     /// それまではサッカーボールから月へ約 1,600 万倍）。小さい側の段は Radial カメラの論理 near を段ごとに小さくして見せます（2026-10-05 のユーザー判断）。
     /// 値は NASA・ESA の資料と査読論文から取り、推定の幅が大きいものは <see cref="CosmicEntry.Uncertain"/> にします。
@@ -94,6 +104,12 @@ namespace Omni.CosmicScale{
         public static double HorizonDiameterPerSolarMass=>4*SolarGm/(SpeedOfLight*SpeedOfLight);
         /// <summary>ブラックホールの影の直径 ÷ 事象の地平面の直径（影の半径 √27 GM/c² = (√27/2) Rs、一般相対論のシュバルツシルト時空）。</summary>
         public static readonly double ShadowPerHorizon=Math.Sqrt(27.0)/2.0;
+        /// <summary>
+        /// クエーサー型のブラックホール（はくちょう座A・OJ 287・TON 618）の明るい降着円盤の外縁（Rs）。影の半径（√27/2 Rs）の約 20 倍
+        /// （2026-10-05 のユーザーの判断「降着円盤は巨大な方がかっこいい」）。実際の円盤はさらに外まで広がると考えられていますが、
+        /// 明るく見える範囲として表示上この大きさにします。
+        /// </summary>
+        public const double QuasarDiskOuterRs=50;
         /// <summary>中性子星 PSR J0740+6620 の質量（太陽質量、Fonseca ほか 2021）。シュバルツシルト半径 2GM/c² と、レンズの描画に使います。</summary>
         public const double PsrJ0740MassSolar=2.08;
         /// <summary>質量 massSolar（太陽質量）のシュバルツシルト半径（メートル）。</summary>
@@ -195,19 +211,19 @@ namespace Omni.CosmicScale{
                 new CosmicEntry("Stephenson2-18","Stephenson 2-18","Stephenson 2-18",CosmicKind.Star,R,"2150",rs,1.35,
                     "One of the largest known stars. Its size estimate is very uncertain.","知られている最大級の恒星。大きさの推定は幅が大きい。",
                     "Davies et al. 2007, ApJ 671, 781 (luminosity and temperature; radius about 2150 solar radii)",true),
-                new CosmicEntry("CygnusA","Cygnus A black hole","はくちょう座A のブラックホール",CosmicKind.BlackHole,R,"2.5e9",bh,10,
-                    "The engine of a powerful radio galaxy.","強力な電波銀河の中心のエンジン。","Tadhunter et al. 2003, MNRAS 342, 861 (2.5 billion solar masses)",true),
                 new CosmicEntry("M87","M87*","M87*",CosmicKind.BlackHole,R,"6.5e9",bh,10,
                     "The first black hole whose shadow was imaged (2019).","影が初めて撮影されたブラックホール（2019 年）。","Event Horizon Telescope Collaboration 2019, ApJL 875, L6 (6.5 billion solar masses)"),
-                new CosmicEntry("OJ287","OJ 287 primary","OJ 287 主ブラックホール",CosmicKind.BlackHole,R,"1.835e10",bh,10,
-                    "A blazar where a smaller black hole orbits a giant one.","小さなブラックホールが巨大なものを周回するブレーザー。","Dey et al. 2018, ApJ 866, 11 (18.35 billion solar masses)",true),
-                new CosmicEntry("TON618","TON 618","TON 618",CosmicKind.BlackHole,R,"6.6e10",bh,10,
-                    "One of the most massive known black holes, powering an extremely bright quasar.","知られている最も重いブラックホールの一つ。非常に明るいクエーサーを光らせる。",
-                    "Shemmer et al. 2004, ApJ 614, 547 (66 billion solar masses; estimates vary)",true),
+                new CosmicEntry("CygnusA","Cygnus A black hole","はくちょう座A のブラックホール",CosmicKind.BlackHole,R,"2.5e9",bh,QuasarDiskOuterRs,
+                    "The engine of a powerful radio galaxy.","強力な電波銀河の中心のエンジン。","Tadhunter et al. 2003, MNRAS 342, 861 (2.5 billion solar masses)",true){DiskOuterRs=QuasarDiskOuterRs},
                 new CosmicEntry("CatsEye","Cat's Eye Nebula (core)","キャッツアイ星雲（中心部）",CosmicKind.Nebula,R,"0.4",ly,1,
                     "Shells of gas thrown off by a dying star.","死にゆく星が放ったガスの殻。","ESA/Hubble: core radius about 0.2 light-years"),
+                new CosmicEntry("OJ287","OJ 287 primary","OJ 287 主ブラックホール",CosmicKind.BlackHole,R,"1.835e10",bh,QuasarDiskOuterRs,
+                    "A blazar where a smaller black hole orbits a giant one.","小さなブラックホールが巨大なものを周回するブレーザー。","Dey et al. 2018, ApJ 866, 11 (18.35 billion solar masses)",true){DiskOuterRs=QuasarDiskOuterRs},
                 new CosmicEntry("Ring","Ring Nebula","環状星雲",CosmicKind.Nebula,R,"1",ly,1,
                     "A planetary nebula seen almost end-on as a ring.","ほぼ正面から環に見える惑星状星雲。","NASA (Hubble/Webb): main ring about one light-year across"),
+                new CosmicEntry("TON618","TON 618","TON 618",CosmicKind.BlackHole,R,"6.6e10",bh,QuasarDiskOuterRs,
+                    "One of the most massive known black holes, powering an extremely bright quasar.","知られている最も重いブラックホールの一つ。非常に明るいクエーサーを光らせる。",
+                    "Shemmer et al. 2004, ApJ 614, 547 (66 billion solar masses; estimates vary)",true){DiskOuterRs=QuasarDiskOuterRs},
                 new CosmicEntry("Helix","Helix Nebula","らせん星雲",CosmicKind.Nebula,R,"2.5",ly,1,
                     "One of the nearest planetary nebulae.","最も近い惑星状星雲の一つ。","NASA Hubble: about 2.5 light-years across"),
                 new CosmicEntry("Crab","Crab Nebula","かに星雲",CosmicKind.Nebula,R,"11",ly,1,

@@ -26,7 +26,10 @@ namespace Omni.CosmicScale{
                 "地平面＝光も出られない境界。影＝光が捕まる範囲（地平面の約 2.6 倍）。光る円盤はさらに外まで広がる。"),
             ["caption.neutron"]=("Unlike a black hole the surface is visible, but light bends: the star looks about 1.4 times larger and part of the far side shows. Spin shown slowed (real period 2.9 ms).",
                 "ブラックホールと違って表面は見えるが、光が曲がる。実際より約 1.4 倍大きく見え、裏側の一部まで見える。自転は遅くして表示（実際の周期は 2.9 ミリ秒）。"),
+            ["caption.disk"]=("The glowing accretion disk is drawn out to about 20 times the shadow: white-hot near the hole, redder farther out. Real disks are thought to extend even farther.",
+                "光る降着円盤は影の約 20 倍まで描いている。穴に近いほど白く熱く、外ほど赤い。実際の円盤はさらに外まで広がると考えられている。"),
             ["size.blackhole"]=("horizon {0} / shadow {1}","地平面 {0}・影 {1}"),
+            ["size.blackholedisk"]=("horizon {0} / shadow {1} / disk {2}","地平面 {0}・影 {1}・円盤 {2}"),
             ["label.ratio"]=("x{0} previous","前の{0}倍"),
             ["label.here"]=("You are here","あなたはここ"),
             ["ruler.title"]=("Camera distance","カメラの距離"),
@@ -95,8 +98,13 @@ namespace Omni.CosmicScale{
         public static string BlackHoleSize(double horizonDiameterMeters)=>
             Format("size.blackhole",Size(horizonDiameterMeters),Size(horizonDiameterMeters*CosmicCatalog.ShadowPerHorizon));
 
-        /// <summary>段の大きさの表示（ブラックホールは地平面と影、ほかは直径）。</summary>
-        public static string EntrySize(CosmicEntry entry)=>entry.Kind==CosmicKind.BlackHole?BlackHoleSize(entry.NominalDiameterMeters):Size(entry.NominalDiameterMeters);
+        /// <summary>ブラックホールの地平面・影・明るい降着円盤の大きさ（直径、地平面の直径から。円盤の外縁は Rs の倍数）。</summary>
+        public static string BlackHoleDiskSize(double horizonDiameterMeters,double diskOuterRs)=>
+            Format("size.blackholedisk",Size(horizonDiameterMeters),Size(horizonDiameterMeters*CosmicCatalog.ShadowPerHorizon),Size(horizonDiameterMeters*diskOuterRs));
+
+        /// <summary>段の大きさの表示（ブラックホールは地平面と影、明るい降着円盤があれば円盤も。ほかは直径）。</summary>
+        public static string EntrySize(CosmicEntry entry)=>entry.Kind!=CosmicKind.BlackHole?Size(entry.NominalDiameterMeters):
+            entry.HasBrightDisk?BlackHoleDiskSize(entry.NominalDiameterMeters,entry.DiskOuterRs):BlackHoleSize(entry.NominalDiameterMeters);
 
         public static string Size(double meters){
             const double km=1000,sun=1391400000,au=149597870700;

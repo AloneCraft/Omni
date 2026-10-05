@@ -51,7 +51,7 @@ namespace Omni.CosmicScale.Editor{
     /// （大きい恒星ほどセルが大きく少なく、明暗が強く、変化がゆっくり）。色は温度から黒体の色を C# で求めて材質へ入れます。
     /// </summary>
     public static class CosmicScaleLooks{
-        /// <summary>ブラックホールの境界の球（レンズを効かせる範囲）の、配置の広がり（10 Rs）に対する倍率。
+        /// <summary>ブラックホールの境界の球（レンズを効かせる範囲）の、見た目の広がり（Extent Rs。円盤のあるものは円盤の外縁）に対する倍率。
         /// 3 倍（30 Rs）では主役の位置のカメラが隣のブラックホールの球に入り、その星空が主役の像を上書きしたため 1.5 倍。</summary>
         public const float BlackHoleLensScale=(float)CosmicLayout.BlackHoleLensScale;
         /// <summary>厳密に曲げる範囲（Rs）。その外は境界の球まで曲がりを滑らかに弱めます。</summary>
@@ -92,16 +92,19 @@ namespace Omni.CosmicScale.Editor{
                 // 最後の引数は描画順（大きいブラックホールから先に描き、小さいもののレンズの星空が大きいものの像の上に来るようにします）。
                 // ほかの半透明物（体積 2960〜2990、コロナ 3000）より前に描きます。レンズは空の画素を曲げた星空で置き換えるので、
                 // 後に描くと、先に描いたコロナや星雲の光まで消していました（カメラが大きいブラックホールのレンズの球の内側にいる区間）。
-                case "SgrA":return Hole(1,3,8,5200,1.8f,0,6,3.2f,1.3f,1,71,2954);
+                case "SgrA":return Hole(entry,1,3,8,5200,1.8f,0,6,3.2f,1.3f,1,71,2954);
                 // 中性子星（mode 3）: ブラックホールの後（一番小さいレンズ）に描きます。表面の温度は表示の色（約 100 万 K で青白）、
                 // 自転の周期は表示用に 6 秒（実際は 2.89 ms）。
                 case "PSRJ0740":return NeutronStar(entry,1.0e6f,5f,6f,0.6f,0.32f,6f,97,2955);
                 // ジェットは円盤をほぼ真横から見るはくちょう座A と OJ 287 だけ。M87* は自転軸がほぼカメラを向き（傾き 73°）、
-                // 近づく側のジェットが EHT 型のリングの前を覆うので付けません。
-                case "CygnusA":return Hole(0,3,8.5f,7000,0.9f,1.0f,5,0,0,0,73,2953,90);
-                case "M87":return Hole(1,3,8,4800,2.0f,0,7,3.0f,1.0f,1,79,2952);
-                case "OJ287":return Hole(0,3,8.5f,9000,0.9f,0.7f,5,0,0,0,83,2951,70);
-                case "TON618":return Hole(0,3,8.5f,16000,1.1f,0,4,0,0,0,89,2950);
+                // 近づく側のジェットが EHT 型のリングの前を覆うので付けません。ジェットはレンズの境界の球（円盤の外縁の 1.5 倍）より長くします。
+                // クエーサー型の 3 つは外縁が影の約 20 倍の巨大な円盤（CosmicCatalog.QuasarDiskOuterRs）。温度は中心が白く輝き外ほど赤くなるよう、
+                // 円盤の最高温度を高くしています（表示の色温度は COSMIC_DISK_COLOR_TEMPERATURE_SCALE 倍で中心が約 24,000 K、
+                // 半径の温度の COSMIC_DISK_COLOR_RADIAL_POWER 乗で外縁は約 1/18 の赤）。外縁まで光るので、明るさは以前（0.9〜1.1）より下げています。
+                case "CygnusA":return Hole(entry,0,3,(float)entry.DiskOuterRs,46000,0.35f,1.0f,5,0,0,0,73,2953,160);
+                case "M87":return Hole(entry,1,3,8,4800,2.0f,0,7,3.0f,1.0f,1,79,2952);
+                case "OJ287":return Hole(entry,0,3,(float)entry.DiskOuterRs,48000,0.35f,0.7f,5,0,0,0,83,2951,130);
+                case "TON618":return Hole(entry,0,3,(float)entry.DiskOuterRs,50000,0.4f,0,4,0,0,0,89,2950);
                 case "CatsEye":return Volume(1,new Vector3(0.25f,0.9f,0.6f),1.0f,new Vector3(1.0f,0.35f,0.3f),3.0f,new Vector4(0,0,0,1),new Vector4(0,0,0,1),101,2990);
                 case "Ring":return Volume(0,new Vector3(1.0f,0.3f,0.25f),1.0f,new Vector3(0.3f,0.85f,1.0f),2.5f,new Vector4(0.6f,0.18f,0.25f,1),new Vector4(0,0,0,1),103,2990);
                 case "Helix":return Volume(0,new Vector3(1.0f,0.35f,0.25f),1.0f,new Vector3(0.35f,0.8f,1.0f),2.0f,new Vector4(0.55f,0.25f,0.35f,1),new Vector4(1,0,0,1),107,2990);
@@ -169,11 +172,11 @@ namespace Omni.CosmicScale.Editor{
         /// </summary>
         public const float BlackHoleDiskBrightnessScale=4;
 
-        private static CosmicLook Hole(int mode,float inner,float outer,float temperature,float brightness,float jet,float innerPeriod,float ringRadius,float ringWidth,float turbulence,float seed,int queue,float jetLength=0){
+        private static CosmicLook Hole(CosmicEntry entry,int mode,float inner,float outer,float temperature,float brightness,float jet,float innerPeriod,float ringRadius,float ringWidth,float turbulence,float seed,int queue,float jetLength=0){
             var look=new CosmicLook{
                 Shader=CosmicShaderKind.BlackHole,Kind=mode,Seed=seed,
-                // 境界の球は配置の広がり（10 Rs）の BlackHoleLensScale 倍。内側は厳密に曲げ、外側は境界まで滑らかに弱めます。
-                P0=new Vector4(10*BlackHoleLensScale,inner,outer,mode),P1=new Vector4(temperature,brightness*BlackHoleDiskBrightnessScale,0,innerPeriod),P2=new Vector4(ringRadius,ringWidth,turbulence,BlackHoleExactLensRadius),
+                // 境界の球は見た目の広がり（Extent Rs。Scene の物体の大きさと同じ）の BlackHoleLensScale 倍。内側は厳密に曲げ、外側は境界まで滑らかに弱めます。
+                P0=new Vector4((float)entry.Extent*BlackHoleLensScale,inner,outer,mode),P1=new Vector4(temperature,brightness*BlackHoleDiskBrightnessScale,0,innerPeriod),P2=new Vector4(ringRadius,ringWidth,turbulence,BlackHoleExactLensRadius),
                 RenderQueue=queue,
             };
             if(jet>0&&jetLength>0){

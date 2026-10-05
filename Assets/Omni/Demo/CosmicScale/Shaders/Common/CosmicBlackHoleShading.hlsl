@@ -3,10 +3,16 @@
 // （空間への射影がシュバルツシルトのヌル測地線と一致する、実時間描画でよく使われる形）。
 // ・r < 1 で事象の地平面に吸い込まれた光線は黒（影）。影の見かけの半径は √27/2 Rs ≈ 2.6 Rs になり、地平面より大きく見えます。
 // ・降着円盤（mode 0: クエーサー型）: 外側ほど厚くなる体積の円盤（赤道面 = 物体空間の y = 0）を、曲がった光線に沿ってたどります。
-//   円盤の裏側を回り込んだ光で、円盤の上下に裏側の像ができます。温度は r^(−3/4)(1−√(r_in/r))^(1/4)、ケプラー回転（Ω ∝ r^−1.5）のドップラー効果と重力赤方偏移
-//   g = δ√(1−1/r) で、近づく側が明るく青く、遠ざかる側が暗く赤くなります（強度 ∝ g⁴、色温度 ∝ g）。
+//   円盤の裏側を回り込んだ光で、円盤の上下に裏側の像ができます。外縁は影の約 20 倍（CosmicCatalog.QuasarDiskOuterRs、2026-10-05 のユーザーの判断）。
+//   温度は r^(−3/4)(1−√(r_in/r))^(1/4)。表示の色温度はその COSMIC_DISK_COLOR_RADIAL_POWER 乗で、中心は白く、外縁は赤い黒体の色
+//   （物理の r^(−3/4) では外縁まで約 8 倍しか下がらず、白から赤まで届かないため強めた演出）。明るさは外縁まで見えるよう r^−1.3 で緩く減らします。
+//   厚さは外側ほど薄く広がり（半径の 2.5%）、雲の所だけ上下へふくらみます（厚すぎると、円盤が膨らんだ楕円の塊に見え、影の上へ曲がる奥側の像が隠れた）。
+//   ケプラー回転（Ω ∝ r^−1.5）のドップラー効果と重力赤方偏移 g = δ√(1−1/r) で近づく側が明るくなり（強度 ∝ g⁴ を g³ に弱める）、
+//   色は近づく側を少し青く、遠ざかる側を少し赤くします（COSMIC_DISK_DOPPLER_TINT）。
 // ・mode 1: EHT で撮影された M87*・いて座A* のような、光子リングの近くの光学的に薄い高温のガス（体積の放射）。
-// ・模様: 円盤の乱流ノイズを内側ほど速く回し（差動回転）、2位相の周期リセットで巻きすぎを防ぎます。
+// ・模様（mode 0）: 円盤と一緒に回る（内側ほど速い差動回転、2位相の周期リセット）ノイズを、半径の対数と角度の座標で読みます
+//   （CosmicQuasarDiskNoise。模様の大きさが半径に比例するので、巨大な円盤の外側でも細かい木目にならない）。周方向に長い稜線の流れ（streams）と、
+//   大きな粗い雲（clouds）を重ね、雲で濃さと上下のふくらみを変えます。mode 1 と CosmicHierarchy は CosmicDiskTurbulence（Rs の座標）のまま。
 // ・背景: 曲がった光線の向きの星空（CosmicSky の関数）。不透明度は光の曲がりの大きさで決め、曲がりの小さい所は透明にして
 //   後ろの本物の景色をそのまま見せます。曲げた星空で置き換えるのは、深度テクスチャで何も描かれていない（空の）画素だけです
 //   （画面内の天体はレンズで曲げません。手前の天体のずれた二重像や、隣の天体が星空で塗りつぶされるのを防ぐ割り切り）。
@@ -38,7 +44,12 @@
 #define COSMIC_DISK_OPTICAL_DEPTH 6.0
 #define COSMIC_DISK_EMISSION_GAIN 5.0
 #define COSMIC_DISK_COLOR_TEMPERATURE_SCALE 0.5
-#define COSMIC_DISK_DOPPLER_TINT 0.8
+// ドップラーの色は「ごく弱く」よりやや強く（2026-10-05 のユーザーの判断。以前は 0.8 で、半径の白〜赤より目立っていた）。
+#define COSMIC_DISK_DOPPLER_TINT 0.4
+// 円盤の明るさの半径の減り方（r^−この値）。以前の profile³（r^−2.25）では、外縁を影の 20 倍にすると外側が見えなかった。
+#define COSMIC_DISK_BRIGHTNESS_SLOPE 1.3
+// 表示の色温度 = 最高温度 × profile^この値（中心は白、外縁は赤）。
+#define COSMIC_DISK_COLOR_RADIAL_POWER 2.0
 
 // 円盤の乱流の明るさ（0.3..1.6 程度）。点 x（Rs）を内側ほど速く回して標本化します。
 float CosmicDiskTurbulence(float3 x, float r, float t, float innerPeriod, float rin, float footprint, float seed, int octaves)
@@ -63,11 +74,28 @@ float CosmicDiskTurbulence(float3 x, float r, float t, float innerPeriod, float 
     return value;
 }
 
-// 円盤の濃淡（0..1）: 円盤と一緒に回る大きめのノイズで、濃い塊と薄い隙間をまばらに作ります。
-float CosmicDiskPatchiness(float3 x, float r, float t, float innerPeriod, float rin, float footprint, float seed)
+// 巨大な円盤（mode 0）の模様のノイズ（−1..1 程度）。点 x（Rs）を円盤と一緒に回し（内側ほど速い。CosmicDiskTurbulence と同じ 2 位相の周期リセット）、
+// 角度と半径の対数の座標で読みます。azimuthal は 1 周の模様の数の目安、radial は半径が e 倍になる間の模様の数、模様の大きさは半径に比例します。
+// warp は半径の座標のずらし（模様の数の単位。雲のノイズを渡すと、流れの筋が雲に沿って曲がり、規則的な同心円にならない）。
+float CosmicQuasarDiskNoise(float3 x, float r, float t, float innerPeriod, float rin, float footprint, float seed, float azimuthal, float radial, int octaves, float warp)
 {
-    float n = CosmicDiskTurbulence(x * 0.45 + float3(31.0, 0.0, -17.0), r, t, innerPeriod, rin, footprint * 0.45, seed + 7.0, 2);
-    return smoothstep(0.7, 1.3, n);
+    float value = 0;
+    [unroll] for (int j = 0; j < 2; j++)
+    {
+        float tau, weight, epoch;
+        float period = innerPeriod * 3.0;
+        CosmicFlowPhase(t, period, j, tau, weight, epoch);
+        float omega = 6.2831853 / innerPeriod * pow(max(r / rin, 1.0), -1.5);
+        // 物質の動き RotY(−ωt) の逆 RotY(+ωt) で標本化します（CosmicDiskTurbulence と同じ向き）。
+        float3 p = CosmicRotateY(x, omega * tau * period);
+        float2 around = p.xz / max(r, 1e-3);
+        float3 domain = float3(around.x * azimuthal * 0.16, log(max(r, rin) / rin) * radial + p.y / max(r, 1e-3) * radial + warp, around.y * azimuthal * 0.16)
+            + (CosmicHash3(int3((int)epoch, j, (int)seed)) - 0.5) * 7.0;
+        // 画素の大きさ（Rs）を模様の座標へ（半径方向の倍率が大きい方）。
+        float scale = max(azimuthal * 0.16, radial) / max(r, 1e-3);
+        value += CosmicFbmTex(domain, octaves, footprint * scale, 2.1, 0.55) * weight;
+    }
+    return value;
 }
 
 // 速度 β（局所静止観測者から見たケプラー円運動）と、光子の向き（観測者へ）から、ドップラー因子 × 重力赤方偏移 g。
@@ -255,27 +283,34 @@ float4 CosmicShellShade(CosmicRay ray)
             // 源関数 S（色）と光学的厚さで積分します（emission += T·S·(1 − e^(−α·dt))）。
             float3 m = (x + xNext) * 0.5;
             float rho = length(m.xz);
-            float thickness = 0.06 * rho + 0.05;
-            float vertical = exp(-pow(m.y / thickness, 2.0));
-            if (vertical > 1e-3 && rho > rin * 0.9 && rho < rout * 1.05)
+            float baseThickness = 0.025 * rho + 0.05;
+            if (abs(m.y) < baseThickness * 3.5 && rho > rin * 0.9 && rho < rout * 1.05)
             {
-                float edge = smoothstep(rout, rout * 0.82, rho) * smoothstep(rin * 0.95, rin * 1.1, rho);
+                float footprint = max(pixelRs * 0.9, baseThickness * 0.5);
+                // 粗い雲（大きな塊）: 濃い所ほど厚く（上下へふくらむ）、隙間は薄く透けます。外縁も雲でちぎれた形にします。
+                // 流れ（周方向に長い稜線）: 雲の上の明るい筋。半径の座標を雲でゆがめ、雲に沿って曲がる渦にします。
+                float cloudNoise = CosmicQuasarDiskNoise(m, rho, t, _CosmicP1.w, rin, footprint, seed + 13.0, 2.5, 3.0, 3, 0.0);
+                float cloud = smoothstep(-0.2, 0.45, cloudNoise);
+                float streamNoise = CosmicQuasarDiskNoise(m, rho, t, _CosmicP1.w, rin, footprint, seed, 3.0, 11.0, 4, cloudNoise * 1.6);
+                float streams = 0.35 + 1.1 * pow(saturate(1.0 - abs(streamNoise) * 2.2), 3.0);
+                float thickness = baseThickness * (0.7 + 1.0 * cloud);
+                float vertical = exp(-pow(m.y / thickness, 2.0));
+                float raggedOut = rout * (0.78 + 0.27 * cloud);
+                float edge = smoothstep(raggedOut, raggedOut * 0.8, rho) * smoothstep(rin * 0.95, rin * 1.1, rho);
                 float profile = pow(rho / rin, -0.75) * pow(saturate(1.0 - sqrt(rin / rho)), 0.25) / 0.488;
+                // 明るさの半径の分布（内縁の近くで 1 前後、外へ r^−COSMIC_DISK_BRIGHTNESS_SLOPE）。
+                float falloff = pow(rho / rin, -COSMIC_DISK_BRIGHTNESS_SLOPE) * pow(saturate(1.0 - sqrt(rin / rho)), 0.25) / 0.45;
                 float g = CosmicRedshift(m, rho, -normalize(vNext));
-                float footprint = max(pixelRs * 0.9, thickness * 0.5);
-                float turbulence = CosmicDiskTurbulence(m, rho, t, _CosmicP1.w, rin, footprint, seed, 3);
-                float clump = saturate(turbulence - 0.15);
-                // 濃淡: 濃い塊と薄い隙間がまばらに並びます（隙間は 15% の濃さまで薄くなる）。
-                float patch = lerp(0.15, 1.0, CosmicDiskPatchiness(m, rho, t, _CosmicP1.w, rin, footprint, seed));
-                float density = vertical * edge * clump * patch;
-                float temperature = peakTemperature * profile * g;
+                // 濃さ: 雲の隙間は 25% まで薄く、流れの筋で少し濃く。
+                float density = vertical * edge * lerp(0.12, 1.8, cloud) * (0.5 + 0.5 * streams);
+                float temperature = peakTemperature * pow(saturate(profile), COSMIC_DISK_COLOR_RADIAL_POWER) * g;
                 float3 chroma = CosmicBlackbodyChroma(temperature * COSMIC_DISK_COLOR_TEMPERATURE_SCALE);
                 // ドップラー: 物理の色温度の変化（g）を強めて、近づく側を青、遠ざかる側を赤で見せます。
                 float shift = saturate((g - 1.0) * 1.6 + 0.5);
                 float3 tint = lerp(float3(1.0, 0.3, 0.12), float3(0.3, 0.5, 1.0), shift);
                 chroma = lerp(chroma, tint, COSMIC_DISK_DOPPLER_TINT * saturate(abs(g - 1.0) * 3.0));
                 // 明るさのドップラー（物理は g⁴）は g³ に弱めます。近づく側が白へ飛んで青が見えなくなるため。
-                float3 source = chroma * pow(saturate(profile), 3.0) * pow(g, 3.0) * turbulence * patch;
+                float3 source = chroma * falloff * pow(g, 3.0) * streams * lerp(0.5, 1.4, cloud);
                 // 中央の面を垂直に横切るときの光学的厚さ COSMIC_DISK_OPTICAL_DEPTH（濃い円盤。後ろの星は透けません）。
                 float alpha = density * COSMIC_DISK_OPTICAL_DEPTH / (thickness * 1.7725);
                 float stepOpacity = 1.0 - exp(-alpha * dt);

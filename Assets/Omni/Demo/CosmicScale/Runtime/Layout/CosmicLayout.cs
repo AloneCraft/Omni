@@ -26,7 +26,8 @@ namespace Omni.CosmicScale{
         /// （2026-10-04 のユーザーの判断。同じ大きさどうしでは以前の「和の 1.15 倍」と同じ間隔）。
         /// </summary>
         public const double GapFactor=0.3;
-        /// <summary>ブラックホールのレンズの境界の球の、見た目の半径（10 Rs）に対する倍率（CosmicBlackHole の境界の球）。</summary>
+        /// <summary>ブラックホールのレンズの境界の球の、見た目の半径（Extent Rs。光子リング型は 10 Rs、クエーサー型は円盤の外縁 50 Rs）に対する倍率
+        /// （CosmicBlackHole の境界の球）。</summary>
         public const double BlackHoleLensScale=1.5;
 
         /// <summary>

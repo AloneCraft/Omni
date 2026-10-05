@@ -110,15 +110,15 @@ namespace Omni.CosmicScale{
             return Math.Clamp(NearClearanceFraction*NearPlaneFactor(tanHalfFov)*surface,MinLogicalNear,DefaultLogicalNear);
         }
 
-        /// <summary>枠取りの半径。ブラックホールは円盤の見た目の 0.7 倍、恒星は外層大気の一部まで含めます。
-        /// ブラックホールは 0.5〜0.6 倍だと、主役を主画面の上下いっぱい（FillFraction 0.9）にしたとき、ずっと小さい前の段から近づく途中で
-        /// カメラが見た目の半径（10 Rs）の 1.05 倍の内側をかすめたため 0.7 倍にしています。</summary>
         /// <summary>中性子星の見かけの半径 ÷ 半径 = 1 / √(1 − Rs/R)（遠くから見たとき、縁をかすめる光の衝突径数）。</summary>
         public static double NeutronStarApparentRadius(CosmicEntry entry){
             double rs=CosmicCatalog.SchwarzschildRadiusMeters(CosmicCatalog.PsrJ0740MassSolar);
             return 1.0/Math.Sqrt(Math.Max(1.0-rs/entry.RadiusMeters,1e-3));
         }
 
+        /// <summary>枠取りの半径。ブラックホールは見た目の広がり（光子リング型は 10 Rs、クエーサー型は円盤の外縁 50 Rs）の 0.7 倍、
+        /// 恒星は外層大気の一部まで含めます。ブラックホールは 0.5〜0.6 倍だと、主役を主画面の上下いっぱい（FillFraction 0.9）にしたとき、
+        /// ずっと小さい前の段から近づく途中でカメラが見た目の半径の 1.05 倍の内側をかすめたため 0.7 倍にしています。</summary>
         public static double FrameRadius(CosmicEntry entry){
             if(entry.Kind==CosmicKind.BlackHole){return entry.RadiusMeters*entry.Extent*0.7;}
             // 中性子星は光が曲がって見かけの半径が R / √(1 − Rs/R)（PSR J0740+6620 で約 1.4 R）になるので、その少し外まで入れます。

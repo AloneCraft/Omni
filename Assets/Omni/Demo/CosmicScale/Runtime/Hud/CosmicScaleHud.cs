@@ -237,6 +237,7 @@ namespace Omni.CosmicScale{
             this.m_Fact.text=CosmicStrings.Fact(entry);
             var notes=new List<string>();
             if(entry.Kind==CosmicKind.BlackHole){notes.Add(CosmicStrings.Get("caption.horizon"));}
+            if(entry.HasBrightDisk){notes.Add(CosmicStrings.Get("caption.disk"));}
             if(entry.Kind==CosmicKind.NeutronStar){notes.Add(CosmicStrings.Get("caption.neutron"));}
             if(entry.Uncertain){notes.Add(CosmicStrings.Get("caption.uncertain"));}
             // 画像のガイドから形を作った天体は、出典を画面に出します（CC BY 4.0 の表示）。
