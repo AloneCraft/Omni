@@ -57,6 +57,8 @@ namespace Omni.CosmicScale.Editor{
                 if(text.StartsWith("plunge:",StringComparison.Ordinal)){BeginPlunge(text.Substring(7));return;}
                 if(text.StartsWith("flyby-shots:",StringComparison.Ordinal)){BeginFlybyShots(text.Substring(12));return;}
                 if(text.StartsWith("plunge-shadow:",StringComparison.Ordinal)){BeginPlungeShadow(text.Substring(14));return;}
+                if(text.StartsWith("relativity:",StringComparison.Ordinal)){BeginRelativity(text.Substring(11));return;}
+                if(text.StartsWith("luma:",StringComparison.Ordinal)){BeginLuma(text.Substring(5));return;}
                 Write("OK\n"+Execute(text));
             }catch(Exception e){
                 Write("ERROR\n"+e);Debug.LogException(e);
@@ -107,6 +109,7 @@ namespace Omni.CosmicScale.Editor{
                 }
                 return "show "+parts[1]+"="+on+" "+string.Join(",",names);
             }
+            if(text.StartsWith("lap:",StringComparison.Ordinal)){director.SetLap(int.Parse(text.Substring(4),NumberStyles.Integer,CultureInfo.InvariantCulture));return Status();}
             if(text=="pause"){director.Playing=false;return Status();}
             if(text=="resume"){director.Playing=true;return Status();}
             throw new ArgumentException("未知のコマンド: "+text);
@@ -381,6 +384,143 @@ namespace Omni.CosmicScale.Editor{
             var text=new StringBuilder(FormattableString.Invariant($"lens u={state.U:0.###} center=({p.X:0},{p.Y:0}) shadowRadiusPx={p.RadiusPixels*2.598:0.0} nonFinite={nonFinite}\nchanged pixels by radius (bin = {maxRadius/bins:0.#} px):"));
             for(int b=0;b<bins;b++){text.Append(FormattableString.Invariant($" {changed[b]}"));}
             return text.ToString();
+        }
+
+        /// <summary>
+        /// 光速に近い旅（偶数周）の撮影: relativity:&lt;u をカンマ区切り&gt;。各 u で、1 周目（描き替えなし）と、2 周目で自動再生の速さを β に固定した画面を撮り、
+        /// 画面の中央（縦横 30%）と全体の明るさ・B/R の比を記録します。合格条件: NaN/Inf が 0、両方に描画があること、
+        /// 静止系で描いた画面に式を当てた結果とシェーダーの出力が中央で一致すること（<see cref="RelativityReference"/>）。
+        /// 中央の B/R は光行差で中央に入る景色そのものが変わるので、合否には使いません（2026-10-05、接近の場面で D &gt; 1 でも下がった）。
+        /// </summary>
+        private static void BeginRelativity(string spec){
+            CosmicHierarchyDirector director=PlayingDirector();
+            var job=new Job{Folder=LogFolder+"/Relativity/"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture)};
+            foreach(double u in spec.Split(',').Select(Number)){
+                double position=u;
+                float[] off=null;
+                string label="u"+position.ToString("00.00",CultureInfo.InvariantCulture);
+                job.Steps.Enqueue(new Step{
+                    Setup=()=>{director.InputSuppressed=true;director.Playing=false;director.SetDrag(0,0);director.SetSimulationTime(FixedEpoch);director.SetLap(1);director.Seek(position);},
+                    Capture=()=>{off=CosmicScaleAutomation.RenderLinear(director.RenderCamera);CosmicScaleAutomation.RenderPng(director.RenderCamera,job.Folder,label+"-lap1");return "";},
+                });
+                job.Steps.Enqueue(new Step{
+                    Setup=()=>{director.SetLap(2);director.Seek(position);director.PinTravelVelocity();},
+                    Capture=()=>{
+                        float[] on=CosmicScaleAutomation.RenderLinear(director.RenderCamera);
+                        CosmicScaleAutomation.RenderPng(director.RenderCamera,job.Folder,label+"-lap2");
+                        float[] rest;
+                        try{CosmicLensPass.SuppressRelativity=true;rest=CosmicScaleAutomation.RenderLinear(director.RenderCamera);}
+                        finally{CosmicLensPass.SuppressRelativity=false;}
+                        return RelativityReport(director,job,label,off,on,rest);
+                    },
+                });
+            }
+            job.Steps.Enqueue(new Step{Setup=()=>{director.SetLap(1);},Capture=()=>"",Frames=1});
+            Start(job);
+        }
+
+        /// <summary>
+        /// 描き替えの照合: 静止系で描いた画面（同じ画角、描き替えなし）から、観測者の画面の中央（縦横 30%）の各画素の色を CosmicRelativity の式
+        /// （光行差で静止系の向きへ、双線形で引き、ドップラー因子で色を変える）で求め、シェーダーの出力とチャンネルごとの合計で比べます。
+        /// 戻り値は (R, G, B) の比（シェーダー ÷ 式）と、式の側の明るい画素の数。
+        /// </summary>
+        private static (double r,double g,double b,int lit) RelativityReference(CosmicHierarchyDirector director,float[] on,float[] rest){
+            double tanHalf=Math.Tan(CosmicHierarchyShot.VerticalFovDegrees*Math.PI/360),restTan=director.RestTanHalf,aspect=(double)Width/Height;
+            CosmicVector beta=director.AppliedBeta;
+            double sr=0,sg=0,sb=0,er=0,eg=0,eb=0;int lit=0;
+            float Sample(int x,int y,int c)=>rest[(Math.Clamp(y,0,Height-1)*Width+Math.Clamp(x,0,Width-1))*3+c];
+            for(int y=0;y<Height;y++){
+                for(int x=0;x<Width;x++){
+                    if(!(Math.Abs(x+0.5-Width*0.5)<Width*0.15&&Math.Abs(y+0.5-Height*0.5)<Height*0.15)){continue;}
+                    // 配列の行 0 は画面の下（CaptureShot と同じ）。
+                    double nx=(x+0.5)/Width*2-1,ny=(y+0.5)/Height*2-1;
+                    CosmicVector view=new CosmicVector(nx*tanHalf*aspect,ny*tanHalf,1).Normalized;
+                    CosmicVector restView=-CosmicRelativity.ObserverToRest(-view,beta);
+                    if(restView.Z<=1e-5){continue;}
+                    double rx=restView.X/restView.Z/(restTan*aspect),ry=restView.Y/restView.Z/restTan;
+                    if(Math.Abs(rx)>1||Math.Abs(ry)>1){continue;}
+                    double px=(rx*0.5+0.5)*Width-0.5,py=(ry*0.5+0.5)*Height-0.5;
+                    int x0=(int)Math.Floor(px),y0=(int)Math.Floor(py);double fx=px-x0,fy=py-y0;
+                    double[] c=new double[3];
+                    for(int k=0;k<3;k++){
+                        c[k]=(Sample(x0,y0,k)*(1-fx)+Sample(x0+1,y0,k)*fx)*(1-fy)+(Sample(x0,y0+1,k)*(1-fx)+Sample(x0+1,y0+1,k)*fx)*fy;
+                    }
+                    (double r,double g,double b)=CosmicRelativity.Shift(c[0],c[1],c[2],CosmicRelativity.Doppler(view,beta));
+                    int i=(y*Width+x)*3;
+                    sr+=on[i];sg+=on[i+1];sb+=on[i+2];er+=r;eg+=g;eb+=b;
+                    if(0.2126*r+0.7152*g+0.0722*b>0.01){lit++;}
+                }
+            }
+            return (er>1e-9?sr/er:double.NaN,eg>1e-9?sg/eg:double.NaN,eb>1e-9?sb/eb:double.NaN,lit);
+        }
+
+        /// <summary>
+        /// 明るさの分位: luma:&lt;u をカンマ区切り&gt;（1 周目、時刻は固定）。線形の画面（ポストエフェクトの前）の輝度に場面の露出 2^EV を掛けた値の
+        /// 50・90・99・99.9% の分位と最大、Bloom のしきい値（1）を超える画素の数を出します（降着円盤の眩しさを銀河の中心の明るさと比べるため）。
+        /// 突入の場面は plunge-luma で同じ形に撮ります（固有時 Rs/c をカンマ区切り）。
+        /// </summary>
+        private static void BeginLuma(string spec){
+            CosmicHierarchyDirector director=PlayingDirector();
+            bool plunge=spec.StartsWith("plunge-",StringComparison.Ordinal);
+            var job=new Job{Folder=LogFolder+"/Luma/"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture)};
+            foreach(double value in (plunge?spec.Substring(7):spec).Split(',').Select(Number)){
+                double position=value;
+                string label=(plunge?"tau":"u")+position.ToString("00.00",CultureInfo.InvariantCulture);
+                job.Steps.Enqueue(new Step{
+                    Setup=()=>{
+                        director.InputSuppressed=true;director.Playing=false;director.SetDrag(0,0);director.SetSimulationTime(FixedEpoch);director.SetLap(1);
+                        if(plunge){director.SeekPlunge(position);}else{director.Seek(position);}
+                    },
+                    Capture=()=>{
+                        float[] pixels=CosmicScaleAutomation.RenderLinear(director.RenderCamera);
+                        CosmicScaleAutomation.RenderPng(director.RenderCamera,job.Folder,label);
+                        double exposure=Math.Pow(2,director.State.ExposureEv);
+                        var values=new List<double>(pixels.Length/3);int bloom=0;
+                        for(int i=0;i<pixels.Length;i+=3){
+                            double lum=(0.2126*pixels[i]+0.7152*pixels[i+1]+0.0722*pixels[i+2])*exposure;
+                            if(double.IsNaN(lum)||double.IsInfinity(lum)){continue;}
+                            values.Add(lum);if(lum>1){bloom++;}
+                        }
+                        values.Sort();
+                        double Q(double q)=>values[Math.Min(values.Count-1,(int)(values.Count*q))];
+                        job.Passed++;
+                        return FormattableString.Invariant($"{label}: ev={director.State.ExposureEv:0.00} p50={Q(0.5):0.###} p90={Q(0.9):0.###} p99={Q(0.99):0.###} p999={Q(0.999):0.###} max={values[values.Count-1]:0.###} overBloom={bloom}");
+                    },
+                });
+            }
+            Start(job);
+        }
+
+        private static string RelativityReport(CosmicHierarchyDirector director,Job job,string label,float[] off,float[] on,float[] rest){
+            (int nonFinite,int lit,double centerLum,double centerBr,double totalLum) Measure(float[] pixels){
+                int nonFinite=0,lit=0;double centerLum=0,centerR=0,centerB=0,total=0;
+                for(int y=0;y<Height;y++){
+                    for(int x=0;x<Width;x++){
+                        int i=(y*Width+x)*3;
+                        float r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+                        if(float.IsNaN(r+g+b)||float.IsInfinity(r+g+b)){nonFinite++;continue;}
+                        double lum=0.2126*r+0.7152*g+0.0722*b;
+                        total+=lum;
+                        if(lum>0.01){lit++;}
+                        if(Math.Abs(x+0.5-Width*0.5)<Width*0.15&&Math.Abs(y+0.5-Height*0.5)<Height*0.15){centerLum+=lum;centerR+=r;centerB+=b;}
+                    }
+                }
+                return (nonFinite,lit,centerLum,centerR>1e-9?centerB/centerR:double.NaN,total);
+            }
+            var a=Measure(off);var b=Measure(on);
+            double doppler=director.CenterDoppler;
+            // 照合（合計の比が 0.85〜1.15）。中央に明るい画素が無ければ、照合は数えません（背景だけの一致を合格にしない）。
+            var reference=RelativityReference(director,on,rest);
+            bool Near(double v)=>v>0.85&&v<1.15;
+            bool referenceOk=reference.lit==0||(Near(reference.r)&&Near(reference.g)&&Near(reference.b));
+            bool passed=a.nonFinite==0&&b.nonFinite==0&&a.lit>0&&b.lit>0&&referenceOk;
+            if(passed){job.Passed++;}else{job.Failed++;}
+            string line=FormattableString.Invariant($"{label}: {(passed?"PASS":"FAIL")} beta={director.AppliedBeta.Length:0.000} shown={director.DisplayBeta:0.000} D={doppler:0.000} w/c={director.ProperSpeed/CosmicRelativity.SpeedOfLight:0.###e0} restFov={2*Math.Atan(director.RestTanHalf)*180/Math.PI:0.0}")
+                +FormattableString.Invariant($" | lap1 lit={a.lit} center={a.centerLum:0.###e0} B/R={a.centerBr:0.000} total={a.totalLum:0.###e0}")
+                +FormattableString.Invariant($" | lap2 lit={b.lit} center={b.centerLum:0.###e0} B/R={b.centerBr:0.000} total={b.totalLum:0.###e0} nonFinite={a.nonFinite + b.nonFinite}")
+                +FormattableString.Invariant($" | shader/formula R={reference.r:0.000} G={reference.g:0.000} B={reference.b:0.000} litRef={reference.lit}");
+            File.WriteAllText(job.Folder+"/"+label+".txt",line+"\n");
+            return line;
         }
 
         private static void Start(Job job){Directory.CreateDirectory(job.Folder);s_Job=job;}

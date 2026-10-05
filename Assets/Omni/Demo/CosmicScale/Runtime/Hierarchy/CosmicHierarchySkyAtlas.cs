@@ -16,6 +16,8 @@ namespace Omni.CosmicScale{
         public const int Cells=256;
         /// <summary>カメラの位置の地図を描き直す移動量（kpc、約 2 pc）。</summary>
         public const float Tolerance=0.002f;
+        /// <summary>腕の角度がこれ以上変わったら描き直します（ラジアン、0.5°）。</summary>
+        public const float AngleTolerance=0.0087f;
 
         private static readonly int AtlasId=Shader.PropertyToID("_CosmicHierarchySkyAtlas");
         private static readonly int SgrAId=Shader.PropertyToID("_CosmicHierarchySgrAAtlas");
@@ -26,6 +28,7 @@ namespace Omni.CosmicScale{
         private readonly CommandBuffer m_Command=new CommandBuffer{name="CosmicHierarchy sky atlas"};
         private RenderTexture m_Sky,m_SgrA;
         private Vector3 m_SkyOrigin;
+        private float m_SkyAngle,m_SgrAAngle;
         private bool m_SkyReady,m_SgrAReady;
         private int m_Draws;
 
@@ -51,8 +54,16 @@ namespace Omni.CosmicScale{
             Graphics.ExecuteCommandBuffer(this.m_Command);
         }
 
-        /// <summary>いて座A* の位置（天の川の座標の原点）から見た空を描きます。天の川の座標の軸の global（_CosmicHierarchyMilkyWayX/Y/Z）を書いたあとに呼びます。</summary>
-        public void BakeSgrA(){
+        /// <summary>いて座A* の地図を描いたときの腕の角度。</summary>
+        public float SgrAAngle=>this.m_SgrAAngle;
+        public static float AngleDifference(float a,float b)=>Mathf.Abs((float)System.Math.IEEERemainder(a-b,2*System.Math.PI));
+
+        /// <summary>
+        /// いて座A* の位置（天の川の座標の原点）から見た空を描きます。天の川の座標の軸と腕の角度の global（_CosmicHierarchyMilkyWayX/Y/Z、_CosmicGalaxyRotation）を
+        /// 書いたあとに呼びます。<paramref name="armAngle"/> はそのときの腕の角度（描き直しの判定に使う）。
+        /// </summary>
+        public void BakeSgrA(float armAngle=0){
+            this.m_SgrAAngle=armAngle;
             if(this.m_Material==null){return;}
             if(this.m_SgrA==null){this.m_SgrA=Create("CosmicHierarchy SgrA sky");}
             this.Draw(this.m_SgrA,Vector3.zero);
@@ -61,10 +72,11 @@ namespace Omni.CosmicScale{
             this.WriteInfo();
         }
 
-        /// <summary>カメラの位置（天の川の座標系、kpc）の地図を、動いたときだけ描き直します。</summary>
-        public void Update(Vector3 originKpc){
+        /// <summary>カメラの位置（天の川の座標系、kpc）の地図を、動いたか腕が回ったときだけ描き直します。</summary>
+        public void Update(Vector3 originKpc,float armAngle=0){
             if(this.m_Material==null){return;}
-            if(this.m_SkyReady&&(originKpc-this.m_SkyOrigin).sqrMagnitude<=Tolerance*Tolerance){return;}
+            if(this.m_SkyReady&&(originKpc-this.m_SkyOrigin).sqrMagnitude<=Tolerance*Tolerance&&AngleDifference(armAngle,this.m_SkyAngle)<=AngleTolerance){return;}
+            this.m_SkyAngle=armAngle;
             if(this.m_Sky==null){this.m_Sky=Create("CosmicHierarchy sky");}
             this.Draw(this.m_Sky,originKpc);
             this.m_SkyOrigin=originKpc;

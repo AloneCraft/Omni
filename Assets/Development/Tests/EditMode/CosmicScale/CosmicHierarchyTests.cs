@@ -341,6 +341,14 @@ namespace Omni.CosmicScale.Tests{
 
         [Test]
         public void MilkyWayLightFollowsTheCloudModelAndTheStarMapKeepsTheBrightest(){
+            // 腕と棒の角度は Director が時刻から書く静的な値なので、Play や Scene の生成の後に残っていても J2000 の配置（0）で測ります。
+            double armBefore=CosmicMilkyWayLight.ArmAngle,barBefore=CosmicMilkyWayLight.BarAngle;
+            CosmicMilkyWayLight.ArmAngle=0;CosmicMilkyWayLight.BarAngle=0;
+            try{this.MilkyWayLightAtJ2000();}
+            finally{CosmicMilkyWayLight.ArmAngle=armBefore;CosmicMilkyWayLight.BarAngle=barBefore;}
+        }
+
+        private void MilkyWayLightAtJ2000(){
             double r0=CosmicHierarchyCatalog.GalacticCenterDistance/CosmicHierarchyCatalog.Kiloparsec;
             // 太陽の位置（天の川の座標系、X = 中心から太陽）の光度の密度は既定値。
             Assert.That(CosmicMilkyWayLight.Luminosity(r0,0,0),Is.EqualTo(CosmicMilkyWayLight.SolarDensity).Within(1e-12));
@@ -486,6 +494,197 @@ namespace Omni.CosmicScale.Tests{
                 CosmicStrings.Language=CosmicLanguage.Japanese;
                 Assert.That(CosmicHierarchyStrings.Rate(8e6*CosmicOrbit.JulianYearSeconds),Is.EqualTo("時間: 1秒 = 800万年"));
             }finally{CosmicStrings.Language=previous;}
+        }
+
+        /// <summary>光行差の往復、β = 0 で恒等、ドップラー因子の既知の値（進む向き γ(1+β)、反対 γ(1−β)、真横 1/γ）。</summary>
+        [Test]
+        public void RelativityAberrationRoundTripsAndDopplerMatchesKnownValues(){
+            var random=new System.Random(5);
+            for(int i=0;i<200;i++){
+                CosmicVector n=new CosmicVector(random.NextDouble()-0.5,random.NextDouble()-0.5,random.NextDouble()-0.5).Normalized;
+                CosmicVector beta=new CosmicVector(random.NextDouble()-0.5,random.NextDouble()-0.5,random.NextDouble()-0.5).Normalized*(random.NextDouble()*0.95);
+                CosmicVector back=CosmicRelativity.RestToObserver(CosmicRelativity.ObserverToRest(n,beta),beta);
+                Assert.That((back-n).Length,Is.LessThan(1e-9));
+                Assert.That((CosmicRelativity.ObserverToRest(n,CosmicVector.Zero)-n).Length,Is.LessThan(1e-12));
+            }
+            var forward=new CosmicVector(0,0,1);
+            double b=0.6,gamma=1.25;
+            Assert.That(CosmicRelativity.Doppler(forward,forward*b),Is.EqualTo(gamma*(1+b)).Within(1e-12));
+            Assert.That(CosmicRelativity.Doppler(-forward,forward*b),Is.EqualTo(gamma*(1-b)).Within(1e-12));
+            // 観測者の系で真横を見ると D = 1/γ（横向きのドップラー効果）。
+            Assert.That(CosmicRelativity.Doppler(new CosmicVector(1,0,0),forward*b),Is.EqualTo(1/gamma).Within(1e-12));
+            // 進む向きへ光が集まる: 静止系で真横（90°）の光は、観測者の系では前へ傾いて見える（cos θ' = β）。
+            CosmicVector seen=-CosmicRelativity.RestToObserver(new CosmicVector(-1,0,0),forward*b);
+            Assert.That(seen.Z,Is.EqualTo(b).Within(1e-12));
+        }
+
+        /// <summary>見た目の β は単調で上限未満、外の時間は光の旅の時間と固有時の両方以上（√(dt² + (Δx/c)²)）。</summary>
+        [Test]
+        public void RelativityDisplayBetaIsBoundedAndOutsideTimeFollowsPhysics(){
+            double previous=-1;
+            for(int e=-6;e<=18;e++){
+                double w=CosmicRelativity.SpeedOfLight*Math.Pow(10,e);
+                double beta=CosmicRelativity.DisplayBeta(w);
+                Assert.That(beta,Is.GreaterThan(previous),e.ToString());
+                Assert.That(beta,Is.LessThan(CosmicRelativity.DisplayBetaMax));
+                Assert.That(beta,Is.LessThanOrEqualTo(CosmicRelativity.PhysicalBeta(w)+1e-12),e.ToString());
+                previous=beta;
+            }
+            Assert.That(CosmicRelativity.DisplayBeta(0),Is.EqualTo(0));
+            // 1 億光年を 14 秒: 外では 1 億年以上、物理の γ は 10^14 を超える。
+            double distance=1e8*CosmicHierarchyCatalog.LightYear;
+            double outside=CosmicRelativity.OutsideSeconds(14,distance);
+            Assert.That(outside,Is.GreaterThanOrEqualTo(distance/CosmicRelativity.SpeedOfLight));
+            Assert.That(outside/CosmicOrbit.JulianYearSeconds,Is.EqualTo(1e8).Within(1e-3).Percent);
+            Assert.That(CosmicRelativity.PhysicalGamma(distance/14),Is.GreaterThan(1e14));
+            Assert.That(CosmicRelativity.OutsideSeconds(2,0),Is.EqualTo(2));
+            Assert.That(CosmicRelativity.OutsideSeconds(2,1e9),Is.EqualTo(Math.Sqrt(4+Math.Pow(1e9/CosmicRelativity.SpeedOfLight,2))).Within(1e-12));
+        }
+
+        /// <summary>
+        /// 静止系で描く画面は、観測者の画面のすべての画素の向き（光行差で静止系へ移したもの）を含み、半画角は上限以下。
+        /// 前進では静止系の画面が広がり（上限で β を下げる）、後退では狭まる（拡大）。
+        /// </summary>
+        [Test]
+        public void RelativityRestViewCoversTheObservedScreen(){
+            double tanHalf=Math.Tan(CosmicHierarchyShot.VerticalFovDegrees*Math.PI/360),aspect=16.0/9.0;
+            var random=new System.Random(11);
+            for(int i=0;i<60;i++){
+                CosmicVector beta=new CosmicVector(random.NextDouble()-0.5,random.NextDouble()-0.5,random.NextDouble()-0.5).Normalized*CosmicRelativity.DisplayBetaMax;
+                CosmicVector limited=CosmicRelativity.LimitBeta(beta,tanHalf,aspect,CosmicRelativity.MaxRestTanHalf,out double restTan);
+                Assert.That(restTan,Is.LessThanOrEqualTo(CosmicRelativity.MaxRestTanHalf*1.0000001));
+                Assert.That(limited.Length,Is.LessThanOrEqualTo(beta.Length+1e-12));
+                for(int y=0;y<=20;y++){
+                    for(int x=0;x<=20;x++){
+                        CosmicVector view=new CosmicVector((x/10.0-1)*tanHalf*aspect,(y/10.0-1)*tanHalf,1).Normalized;
+                        CosmicVector rest=-CosmicRelativity.ObserverToRest(-view,limited);
+                        Assert.That(rest.Z,Is.GreaterThan(0));
+                        Assert.That(Math.Abs(rest.Y/rest.Z),Is.LessThanOrEqualTo(restTan*1.0000001));
+                        Assert.That(Math.Abs(rest.X/rest.Z),Is.LessThanOrEqualTo(restTan*aspect*1.0000001));
+                    }
+                }
+            }
+            CosmicRelativity.LimitBeta(new CosmicVector(0,0,0.9),tanHalf,aspect,CosmicRelativity.MaxRestTanHalf,out double ahead);
+            CosmicRelativity.LimitBeta(new CosmicVector(0,0,-0.9),tanHalf,aspect,CosmicRelativity.MaxRestTanHalf,out double behind);
+            Assert.That(ahead,Is.GreaterThan(tanHalf));
+            Assert.That(behind,Is.LessThan(tanHalf));
+        }
+
+        /// <summary>色の変え方は、黒体（Wien 近似のチャンネルの値）を温度 D·T の黒体へ移します。</summary>
+        [Test]
+        public void RelativityColorShiftTurnsABlackbodyIntoAHotterOrCoolerBlackbody(){
+            (double r,double g,double b) Wien(double kelvin){
+                double[] k=CosmicRelativity.ChannelKelvin;
+                double Channel(int c)=>Math.Pow(k[c],3)*Math.Exp(-k[c]/kelvin);
+                return (Channel(0),Channel(1),Channel(2));
+            }
+            foreach(double doppler in new[]{0.8,1.0,1.2}){
+                var rest=Wien(5800);
+                Assert.That(CosmicRelativity.Temperature(rest.r,rest.b),Is.EqualTo(5800).Within(1e-6).Percent);
+                var shifted=CosmicRelativity.Shift(rest.r,rest.g,rest.b,doppler);
+                var expected=Wien(5800*doppler);
+                Assert.That(shifted.g/shifted.r,Is.EqualTo(expected.g/expected.r).Within(1e-9).Percent,doppler.ToString());
+                Assert.That(shifted.b/shifted.r,Is.EqualTo(expected.b/expected.r).Within(1e-9).Percent,doppler.ToString());
+                // 輝度の比は、式どおりの比の BrightnessExponent 乗（表示用の圧縮）。
+                double Lum((double r,double g,double b) c)=>0.2126*c.r+0.7152*c.g+0.0722*c.b;
+                Assert.That(Lum(shifted)/Lum(rest),Is.EqualTo(Math.Pow(Lum(expected)/Lum(rest),CosmicRelativity.BrightnessExponent)).Within(1e-9).Percent,doppler.ToString());
+            }
+            // 青方偏移で明るく、赤方偏移で暗くなり、倍率は上限で止まる。
+            Assert.That(CosmicRelativity.NeutralGain(2),Is.GreaterThan(1));
+            Assert.That(CosmicRelativity.NeutralGain(0.5),Is.LessThan(1));
+            Assert.That(CosmicRelativity.NeutralGain(100),Is.EqualTo(Math.Pow(CosmicRelativity.MaxGain,CosmicRelativity.BrightnessExponent)).Within(1e-9).Percent);
+            CosmicLanguage previous=CosmicStrings.Language;
+            try{
+                CosmicStrings.Language=CosmicLanguage.Japanese;
+                Assert.That(CosmicHierarchyStrings.Duration(1.23e9*CosmicOrbit.JulianYearSeconds),Is.EqualTo("12.3 億年"));
+                CosmicStrings.Language=CosmicLanguage.English;
+                Assert.That(CosmicHierarchyStrings.Duration(83),Is.EqualTo("1 min 23 s"));
+                Assert.That(CosmicHierarchyStrings.Scientific(1.25e15),Is.EqualTo("1.3x10^15").Or.EqualTo("1.2x10^15"));
+            }finally{CosmicStrings.Language=previous;}
+        }
+
+        /// <summary>
+        /// 天の川の差動回転: 太陽の位置の角速度が太陽の公転（2.3 億年）と同じで向きも一致し、回転曲線は内側ほど角速度が大きい。
+        /// 種族ごとの明るさの倍率は腕の位相で平均 1（以前の棄却法と同じ光の総量）、回しても半径と高さは保たれ、体積の向きは同じ角度だけ回る。
+        /// </summary>
+        [Test]
+        public void MilkyWayRotatesDifferentiallyInStepWithTheSun(){
+            double r0=CosmicHierarchyCatalog.GalacticCenterDistance/CosmicHierarchyCatalog.Kiloparsec;
+            double period=CosmicOrbit.SunGalacticPeriodYears/1e6;
+            Assert.That(CosmicGalacticRotation.Omega(r0)*period,Is.EqualTo(2*Math.PI).Within(1e-9));
+            Assert.That(CosmicGalacticRotation.Speed(r0),Is.InRange(215,230));
+            Assert.That(CosmicGalacticRotation.Omega(2),Is.GreaterThan(CosmicGalacticRotation.Omega(r0)));
+            Assert.That(CosmicGalacticRotation.Omega(15),Is.LessThan(CosmicGalacticRotation.Omega(r0)));
+            // 腕は太陽より遅く、棒は速く回る（パターン速度 25・40 km/s/kpc、太陽の位置の角速度 約 26.7）。
+            Assert.That(CosmicGalacticRotation.ArmOmega,Is.LessThan(CosmicGalacticRotation.Omega(r0)));
+            // 太陽の天の川の座標系での角度は、点群と同じ向きに同じ角速度で進む。
+            CosmicHierarchyModel model=CosmicHierarchyModel.Default;
+            double dt=10*CosmicGalacticRotation.SecondsPerMyr;
+            CosmicVector a=CosmicHierarchyStarMap.SunKpc(model,0),b=CosmicHierarchyStarMap.SunKpc(model,dt);
+            double turned=Math.Atan2(b.Z,b.X)-Math.Atan2(a.Z,a.X);
+            Assert.That(turned,Is.EqualTo(model.GalacticRotationSign*CosmicGalacticRotation.Omega(Math.Sqrt(a.X*a.X+a.Z*a.Z))*10).Within(1).Percent);
+            // 円盤の点は回っても半径と高さが同じで、太陽と同じ半径なら太陽と同じだけ回る。
+            CosmicVector point=new CosmicVector(Math.Sqrt(a.X*a.X+a.Z*a.Z),0.2,0);
+            CosmicVector moved=CosmicGalacticRotation.Position(point,CosmicGalacticRotation.PopulationDisk,dt,model.GalacticRotationSign);
+            Assert.That(Math.Sqrt(moved.X*moved.X+moved.Z*moved.Z),Is.EqualTo(point.X).Within(1e-9));
+            Assert.That(moved.Y,Is.EqualTo(0.2));
+            Assert.That(Math.Atan2(moved.Z,moved.X),Is.EqualTo(turned).Within(1).Percent);
+            Assert.That((CosmicGalacticRotation.Position(point,CosmicGalacticRotation.PopulationDisk,0,1)-point).Length,Is.LessThan(1e-12));
+            Assert.That((CosmicGalacticRotation.Position(point,CosmicGalacticRotation.PopulationNone,dt,1)-point).Length,Is.EqualTo(0));
+            // 明るさの倍率の平均は種族ごとに 1、若い星の点の割合は以前の若い星の光の割合。
+            foreach(int population in new[]{CosmicGalacticRotation.PopulationDisk,CosmicGalacticRotation.PopulationYoung}){
+                double sum=0;const int n=200000;
+                for(int i=0;i<n;i++){
+                    double phase=2*Math.PI*(i+0.5)/n;
+                    double strength=Math.Pow(0.5+0.5*Math.Cos(phase),3);
+                    sum+=CosmicGalacticRotation.Weight(population,strength);
+                }
+                Assert.That(sum/n,Is.EqualTo(1).Within(1e-6),population.ToString());
+            }
+            Assert.That(CosmicGalacticRotation.YoungFraction,Is.InRange(0.3,0.4));
+            var points=CosmicHierarchyCatalogData.MilkyWayPoints(20000,7);
+            double young=points.Count(q=>q.Population==CosmicGalacticRotation.PopulationYoung)/(double)points.Count(q=>q.Population!=CosmicGalacticRotation.PopulationBulge);
+            Assert.That(young,Is.EqualTo(CosmicGalacticRotation.YoungFraction).Within(0.02));
+            Assert.That(points.Take(20000/6).All(q=>q.Population==CosmicGalacticRotation.PopulationBulge),Is.True);
+            // 体積の向き: 天の川の座標系の X が、腕の角度だけ θ の増える向きへ回る。
+            CosmicRotation disk=model.CloudRotation(1);
+            var inverse=new CosmicRotation(-disk.X,-disk.Y,-disk.Z,disk.W);
+            CosmicVector x=inverse.Rotate(model.MilkyWayBodyRotation(0.3).Rotate(new CosmicVector(1,0,0)));
+            Assert.That(Math.Atan2(x.Z,x.X),Is.EqualTo(0.3).Within(1e-9));
+            Assert.That(x.Y,Is.EqualTo(0).Within(1e-9));
+            // 種族と温度の頂点の値は往復する（温度は 10⁵ 未満）。
+            CosmicHierarchyStarMap.Decode(CosmicHierarchyStarMap.Encode(CosmicGalacticRotation.PopulationYoung,12345f),out int decoded,out float kelvin);
+            Assert.That(decoded,Is.EqualTo(CosmicGalacticRotation.PopulationYoung));Assert.That(kelvin,Is.EqualTo(12345f).Within(2f));
+            CosmicHierarchyStarMap.Decode(CosmicHierarchyStarMap.Encode(0,5800f),out decoded,out kelvin);
+            Assert.That(decoded,Is.EqualTo(0));Assert.That(kelvin,Is.EqualTo(5800f).Within(2f));
+            CosmicHierarchyStarMap.Decode(3.5f,out decoded,out _);Assert.That(decoded,Is.EqualTo(0),"銀河の形の値は種族なし");
+            // シェーダーの定数は C# と同じ。
+            string shading=System.IO.File.ReadAllText("Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicPointCloudShading.hlsl");
+            double Define(string name){
+                var match=System.Text.RegularExpressions.Regex.Match(shading,"#define "+name+@" ([0-9.eE+-]+)");
+                Assert.That(match.Success,Is.True,name);
+                return double.Parse(match.Groups[1].Value,System.Globalization.CultureInfo.InvariantCulture);
+            }
+            Assert.That(Define("COSMIC_GALAXY_DISK_MEAN"),Is.EqualTo(CosmicGalacticRotation.DiskWeightMean).Within(1e-6));
+            Assert.That(Define("COSMIC_GALAXY_YOUNG_MEAN"),Is.EqualTo(CosmicGalacticRotation.YoungWeightMean).Within(1e-6));
+            Assert.That(Define("COSMIC_GALAXY_DISK_MAX"),Is.EqualTo(CosmicGalacticRotation.MaxWeight(CosmicGalacticRotation.PopulationDisk)).Within(1e-5));
+            Assert.That(Define("COSMIC_GALAXY_YOUNG_MAX"),Is.EqualTo(CosmicGalacticRotation.MaxWeight(CosmicGalacticRotation.PopulationYoung)).Within(1e-5));
+            for(double strength=0;strength<=1;strength+=0.01){
+                Assert.That(CosmicGalacticRotation.Weight(CosmicGalacticRotation.PopulationDisk,strength),Is.LessThanOrEqualTo(CosmicGalacticRotation.MaxWeight(CosmicGalacticRotation.PopulationDisk)+1e-12));
+                Assert.That(CosmicGalacticRotation.Weight(CosmicGalacticRotation.PopulationYoung,strength),Is.LessThanOrEqualTo(CosmicGalacticRotation.MaxWeight(CosmicGalacticRotation.PopulationYoung)+1e-12));
+            }
+            Assert.That(Define("COSMIC_GALAXY_ARMS"),Is.EqualTo(CosmicMilkyWayLight.ArmCount));
+            Assert.That(Define("COSMIC_GALAXY_PITCH"),Is.EqualTo(CosmicMilkyWayLight.PitchDegrees*Math.PI/180).Within(1e-7));
+            // 淡い光の腕も同じ角度で回る: 腕の角度を Δ 回すと、θ を Δ 回した位置で同じ明るさ（バルジの光がほぼ無い 12 kpc で比べる）。
+            double before=CosmicMilkyWayLight.ArmAngle,beforeBar=CosmicMilkyWayLight.BarAngle;
+            try{
+                CosmicMilkyWayLight.ArmAngle=0;CosmicMilkyWayLight.BarAngle=0;
+                double l0=CosmicMilkyWayLight.Luminosity(12*Math.Cos(0.4),0.1,12*Math.Sin(0.4));
+                CosmicMilkyWayLight.ArmAngle=0.7;
+                double l1=CosmicMilkyWayLight.Luminosity(12*Math.Cos(1.1),0.1,12*Math.Sin(1.1));
+                Assert.That(l1,Is.EqualTo(l0).Within(1e-6).Percent);
+                Assert.That(CosmicMilkyWayLight.Luminosity(12*Math.Cos(0.4),0.1,12*Math.Sin(0.4)),Is.Not.EqualTo(l0).Within(1e-3).Percent,"腕の角度で明るさが変わる");
+            }finally{CosmicMilkyWayLight.ArmAngle=before;CosmicMilkyWayLight.BarAngle=beforeBar;}
         }
     }
 }

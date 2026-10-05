@@ -40,7 +40,7 @@ Material:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
     - _CosmicBody: {r: 23, g: 1, b: 71, a: 0}
     - _CosmicP0: {r: 80, g: 3, b: 12, a: 0}
-    - _CosmicP1: {r: 10000, g: 2.5, b: 0, a: 6}
+    - _CosmicP1: {r: 10000, g: 10, b: 0, a: 6}
     - _CosmicP2: {r: 3.2, g: 1.3, b: 1, a: 36}
     - _CosmicP3: {r: 0, g: 0, b: 0, a: 0}
     - _RadialGlobal_EyeRelative: {r: 0, g: 0, b: 0, a: 0}

@@ -15,17 +15,78 @@
 // _CosmicP0: x = 物体空間の 1 が何 pc か、y = 基準の絶対等級、z = 点の半径（画素）、w = 明るさ。
 // _CosmicP1: x = 基準のずらし（等級）、y = 基準の下限、z = 基準の上限、w = 間引きの閾値。
 // _CosmicP2: x = 銀河の形を描く（1）、y = グレアを付ける明るさ（基準より何等明るいか）、z = グレアの点の芯の倍率（0 でグレアなし）、w = 銀河の形の拡大率。
+// _CosmicP3: x = 遠くから見るときに大きさの拡大とグレアを止める（1）、y・z = 止め始めと止め終わりの、点群の中心からカメラまでの距離（pc）。
+//   天の川を外から見る場面で、明るい点が大きな球に見えた（2026-10-05 のユーザー指摘「銀河系スケールでは目立った大きさがないほうがいい」）。
+//   止めた後も芯の明るさ（上限 COSMIC_CLOUD_PEAK）はそのままなので、明るい点の光の総量は減ります。
 // global の _CosmicPointExposure.x = log10(カメラと注視点の距離 pc)。
-// 頂点の TEXCOORD1: x = 絶対等級、y = 大きさの倍率、z = 点ごとの一様乱数 [0, 1)、w = 銀河の形（0 = なし、1 + 形態 + 8 × 直径 kpc）。
+// 頂点の TEXCOORD1: x = 絶対等級、y = 大きさの倍率、z = 点ごとの一様乱数 [0, 1)、w = 銀河の形（0 = なし、1 + 形態 + 8 × 直径 kpc）、
+// または負の −(種族 + 温度 / 10⁵)（CosmicHierarchyStarMap.Encode。温度はいて座A* の星の地図だけが使う）。
+// 天の川の差動回転（種族 1 = バルジ、2 = 円盤、3 = 若い星。2026-10-05 のユーザー判断）: 点の位置は J2000 の配置で、バルジは棒のパターン速度で剛体回転、
+// 円盤は回転曲線 Ω(R) で回します。腕は回る密度波なので位置には埋め込まず、今の腕の位相の倍率 w（CosmicGalacticRotation.Weight と同じ式、平均 1）に比例する
+// 確率 w / w_max で点を残し、残した点は w_max 倍明るくします（光の総量の期待値は w と同じ）。明るさだけで表すと、明るい点は芯の上限で止まり、
+// 遠くからは大きさの拡大も止めるので、外から見た天の川の腕が見えなくなった（2026-10-05 の撮影）。点の密度で表すのは以前の棄却法と同じ見え方です。
+// 太陽のまわり（_CosmicGalaxySun.w）は恒星のカタログが受け持つので描きません。
 #ifndef COSMIC_POINT_CLOUD_SHADING_INCLUDED
 #define COSMIC_POINT_CLOUD_SHADING_INCLUDED
 
 float4 _CosmicPointExposure;
 
+// 天の川の差動回転（CosmicHierarchyDirector.WriteGalaxyRotation、CosmicGalacticRotation.cs）。
+// _CosmicGalaxyRotation: x = J2000 からの Myr、y = 腕の角度、z = 棒の角度（ラジアン、θ = atan2(z, x) が増える向きが正）、w = 回転の向きの符号。
+// _CosmicGalaxySun: xyz = 太陽の位置（天の川の点群の物体空間）、w = 太陽のまわりで点を描かない半径。
+// _CosmicGalaxyCurve: x = 回転曲線の平坦部 Vc（km/s）、y = 立ち上がりの半径（kpc）、z = km/s/kpc → rad/Myr、w = R0（kpc）。
+#ifndef COSMIC_GALAXY_ROTATION_DECLARED
+#define COSMIC_GALAXY_ROTATION_DECLARED
+float4 _CosmicGalaxyRotation;
+float4 _CosmicGalaxySun;
+float4 _CosmicGalaxyCurve;
+#endif
+
+// 腕の本数とピッチ角（CosmicMilkyWayLight.ArmCount・PitchDegrees と同じ）と、種族ごとの明るさの倍率の平均（CosmicGalacticRotation.DiskWeightMean・YoungWeightMean）。
+#define COSMIC_GALAXY_ARMS 4.0
+#define COSMIC_GALAXY_PITCH 0.20943951
+#define COSMIC_GALAXY_DISK_MEAN 0.3549536
+#define COSMIC_GALAXY_YOUNG_MEAN 0.1981714
+// 倍率の最大（CosmicGalacticRotation.MaxWeight）: 古い星は s = 0.675 で 1.2138、若い星は s = 1 で 3.0277。
+#define COSMIC_GALAXY_DISK_MAX 1.213839
+#define COSMIC_GALAXY_YOUNG_MAX 3.027683
+
+// 天の川の点を時刻の位置へ回し、明るさの倍率（腕の位相、種族ごと）と、太陽のまわりで描かないか（visible）を返します。
+float3 CosmicGalaxyRotate(float3 p, int population, out float weight, out float visible)
+{
+    float kpcPerUnit = _CosmicP0.x / 1000.0;
+    float radius = length(p.xz) * kpcPerUnit;
+    float angle;
+    if (population == 1)
+    {
+        angle = _CosmicGalaxyRotation.z;
+    }
+    else
+    {
+        float r = max(radius, 0.05);
+        float omega = _CosmicGalaxyCurve.x * tanh(r / _CosmicGalaxyCurve.y) / r * _CosmicGalaxyCurve.z;
+        angle = _CosmicGalaxyRotation.w * omega * _CosmicGalaxyRotation.x;
+    }
+    float c = cos(angle), s = sin(angle);
+    float3 q = float3(p.x * c - p.z * s, p.y, p.x * s + p.z * c);
+    weight = 1.0;
+    if (population >= 2)
+    {
+        float phase = COSMIC_GALAXY_ARMS * (atan2(q.z, q.x) - _CosmicGalaxyRotation.y - log(max(radius, 0.5) / _CosmicGalaxyCurve.w) / tan(COSMIC_GALAXY_PITCH));
+        float a = 0.5 + 0.5 * cos(phase);
+        float strength = a * a * a;
+        float placed = 0.35 + 0.65 * strength;
+        weight = population == 2 ? placed * (0.85 - 0.45 * strength) / COSMIC_GALAXY_DISK_MEAN : placed * (0.15 + 0.45 * strength) / COSMIC_GALAXY_YOUNG_MEAN;
+    }
+    visible = length(q - _CosmicGalaxySun.xyz) < _CosmicGalaxySun.w ? 0.0 : 1.0;
+    return q;
+}
+
 // 点の芯の明るさの上限（_CosmicP0.w を掛ける前）。これより明るい星は大きさで明るさを表します。
 #define COSMIC_CLOUD_PEAK 1.0
-// 点の大きさの倍率の上限（暗い点の何倍まで大きくするか）。
+// 点の大きさの倍率の上限（暗い点の何倍まで大きくするか）と、遠くから見るとき（_CosmicP3）の上限。
 #define COSMIC_CLOUD_MAX_GROWTH 3.2
+#define COSMIC_CLOUD_DISTANT_GROWTH 0.8
 
 struct CosmicCloudAttributes
 {
@@ -55,12 +116,27 @@ CosmicCloudVaryings CosmicCloudVertex(CosmicCloudAttributes input)
     CosmicCloudVaryings output = (CosmicCloudVaryings)0;
     UNITY_TRANSFER_INSTANCE_ID(input, output);
     float3 center = input.positionOS.xyz;
+    float galaxyWeight = 1.0, galaxyVisible = 1.0;
+    if (input.data.w <= -1.0)
+    {
+        int population = (int)floor(-input.data.w);
+        float weight;
+        center = CosmicGalaxyRotate(center, population, weight, galaxyVisible);
+        if (population >= 2)
+        {
+            // 腕の位相の倍率に比例する確率で残します（間引きの乱数 data.z とは別の、点ごとの乱数）。
+            float maximum = population == 2 ? COSMIC_GALAXY_DISK_MAX : COSMIC_GALAXY_YOUNG_MAX;
+            float chance = CosmicHash3(int3((int)(input.data.z * 16777216.0), 59, 13)).x;
+            galaxyVisible *= chance * maximum < weight ? 1.0 : 0.0;
+            galaxyWeight = maximum;
+        }
+    }
     float4 clip = OmniRadialUsesLogicalTransform() ? CosmicInvariantLogicalClip(center) : CosmicInvariantObjectClip(center);
     float distancePc = max(length(CosmicGlowEyeObjectSpace() - center) * _CosmicP0.x, 1e-6);
     float apparent = input.data.x + 5.0 * log10(distancePc) - 5.0;
     float reference = clamp(_CosmicP0.y + 5.0 * _CosmicPointExposure.x - 5.0 + _CosmicP1.x, _CosmicP1.y, _CosmicP1.z);
     float flux = exp2(-0.4 * 3.3219281 * (apparent - reference));
-    float intensity = flux * CosmicFade();
+    float intensity = flux * CosmicFade() * galaxyWeight;
     // 閾値より暗い点は確率 intensity / 閾値 で閾値の明るさにし、残りは四角形を潰します（画素を塗らない）。
     float threshold = _CosmicP1.w;
     float visible = 1.0;
@@ -70,7 +146,10 @@ CosmicCloudVaryings CosmicCloudVertex(CosmicCloudAttributes input)
         intensity = threshold;
     }
     // 明るさは芯の明るさ（上限まで）と大きさに分けます。大きさは暗い点の 0.55 倍から、明るい点ほど log で大きく。
+    // 遠くから見るとき（_CosmicP3）は、大きさの拡大とグレアを止めます。
+    float distant = _CosmicP3.x > 0.5 ? smoothstep(_CosmicP3.y, _CosmicP3.z, length(CosmicGlowEyeObjectSpace()) * _CosmicP0.x) : 0.0;
     float growth = min(0.55 + 0.45 * log10(1.0 + intensity), COSMIC_CLOUD_MAX_GROWTH);
+    growth = lerp(growth, min(growth, COSMIC_CLOUD_DISTANT_GROWTH), distant);
     float radius = _CosmicP0.z * input.data.y * growth;
     float peak = min(intensity, COSMIC_CLOUD_PEAK);
     // グレア: 基準より _CosmicP2.y 等以上明るい点。
@@ -78,7 +157,7 @@ CosmicCloudVaryings CosmicCloudVertex(CosmicCloudAttributes input)
     if (_CosmicP2.z > 0.0)
     {
         float glareFlux = exp2(0.4 * 3.3219281 * _CosmicP2.y);
-        glare = smoothstep(glareFlux, glareFlux * 2.5, intensity);
+        glare = smoothstep(glareFlux, glareFlux * 2.5, intensity) * (1.0 - distant);
         peak *= 1.0 + (_CosmicP2.z - 1.0) * glare;
         radius *= 1.0 + 1.2 * glare;
     }
@@ -108,7 +187,7 @@ CosmicCloudVaryings CosmicCloudVertex(CosmicCloudAttributes input)
         float axis = morphology < 0.5 ? 0.55 + 0.45 * h.y : 0.18 + 0.82 * h.y;
         output.orientation = float4(cos(angle), sin(angle), axis, h.z * 6.2831853);
     }
-    radius *= visible;
+    radius *= visible * galaxyVisible;
     clip.xy += input.uv * (2.0 * radius) / _ScaledScreenParams.xy * clip.w;
     output.positionCS = clip;
     output.corner = input.uv;

@@ -144,9 +144,6 @@ namespace Omni.CosmicScale{
             double psi=RaindropShadowAngle(r);
             CosmicVector e1=CosmicVector.Cross(rhat,Math.Abs(rhat.Y)<0.9?new CosmicVector(0,1,0):new CosmicVector(1,0,0)).Normalized;
             CosmicVector e2=CosmicVector.Cross(rhat,e1);
-            double b2=CosmicVector.Dot(beta,beta);
-            double gamma=1/Math.Sqrt(1-b2);
-            CosmicVector bhat=b2>0?beta/Math.Sqrt(b2):CosmicVector.Zero;
             double aspect=(double)width/height;
             var polygon=new List<(double x,double y)>(samples);
             for(int i=0;i<samples;i++){
@@ -154,8 +151,7 @@ namespace Omni.CosmicScale{
                 // 雨粒の系の光の進む向き（外向きの半径方向から ψ）。
                 CosmicVector n=rhat*Math.Cos(psi)+(e1*Math.Cos(theta)+e2*Math.Sin(theta))*Math.Sin(psi);
                 // カメラの系へ（シェーダーの変換の逆 = −β のローレンツ変換）。
-                CosmicVector observed=b2>0?(n-beta*gamma+bhat*((gamma-1)*CosmicVector.Dot(n,bhat)))/(gamma*(1-CosmicVector.Dot(beta,n))):n;
-                CosmicVector view=-observed.Normalized;
+                CosmicVector view=-CosmicRelativity.RestToObserver(n,beta);
                 double depth=CosmicVector.Dot(view,forward);
                 if(depth<=1e-6){return double.NaN;}
                 polygon.Add((CosmicVector.Dot(view,right)/depth/(tanHalf*aspect)*width*0.5,CosmicVector.Dot(view,up)/depth/tanHalf*height*0.5));

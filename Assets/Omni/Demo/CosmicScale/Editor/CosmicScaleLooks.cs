@@ -163,11 +163,17 @@ namespace Omni.CosmicScale.Editor{
             };
         }
 
+        /// <summary>
+        /// 降着円盤の明るさの倍率（各 BH の brightness に掛ける）。「どの BH の降着円盤も眩しい明るさに」（2026-10-05 のユーザー要望）で、
+        /// CosmicHierarchy のいて座A*（2.5 → 10）と同じ 4 倍にしました。円盤の内側が露出の後で Bloom のしきい値を大きく超えます。
+        /// </summary>
+        public const float BlackHoleDiskBrightnessScale=4;
+
         private static CosmicLook Hole(int mode,float inner,float outer,float temperature,float brightness,float jet,float innerPeriod,float ringRadius,float ringWidth,float turbulence,float seed,int queue,float jetLength=0){
             var look=new CosmicLook{
                 Shader=CosmicShaderKind.BlackHole,Kind=mode,Seed=seed,
                 // 境界の球は配置の広がり（10 Rs）の BlackHoleLensScale 倍。内側は厳密に曲げ、外側は境界まで滑らかに弱めます。
-                P0=new Vector4(10*BlackHoleLensScale,inner,outer,mode),P1=new Vector4(temperature,brightness,0,innerPeriod),P2=new Vector4(ringRadius,ringWidth,turbulence,BlackHoleExactLensRadius),
+                P0=new Vector4(10*BlackHoleLensScale,inner,outer,mode),P1=new Vector4(temperature,brightness*BlackHoleDiskBrightnessScale,0,innerPeriod),P2=new Vector4(ringRadius,ringWidth,turbulence,BlackHoleExactLensRadius),
                 RenderQueue=queue,
             };
             if(jet>0&&jetLength>0){

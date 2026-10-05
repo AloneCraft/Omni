@@ -114,10 +114,22 @@ namespace Omni.CosmicScale{
             }
             this.m_StaticRotation=new CosmicRotation[this.m_Count];
             for(int i=0;i<this.m_Count;i++){this.m_StaticRotation[i]=this.StaticOrientation(CosmicHierarchyCatalog.All[i].Id);}
+            // 天の川の座標系で、太陽の公転（銀河の回転）の向きに θ = atan2(z, x) が増えるなら +1。
+            CosmicRotation disk=this.m_StaticRotation[this.m_MilkyWay];
+            var inverse=new CosmicRotation(-disk.X,-disk.Y,-disk.Z,disk.W);
+            CosmicVector radialLocal=inverse.Rotate(this.m_SunRadial),tangentLocal=inverse.Rotate(this.m_SunTangent);
+            this.GalacticRotationSign=radialLocal.X*tangentLocal.Z-radialLocal.Z*tangentLocal.X>=0?1:-1;
             this.m_Shells=this.BuildShells();
         }
 
         public int Count=>this.m_Count;
+        /// <summary>天の川の座標系（<see cref="CloudRotation"/>(1)）で、銀河の回転の向きに θ = atan2(z, x) が増えるなら +1、減るなら −1。</summary>
+        public double GalacticRotationSign{get;}
+        /// <summary>天の川の体積の向き: 静的な向きを、円盤の法線のまわりに腕の角度 <paramref name="armAngle"/>（θ が増える向きが正）だけ回したもの。</summary>
+        public CosmicRotation MilkyWayBodyRotation(double armAngle){
+            CosmicRotation r=this.m_StaticRotation[this.m_MilkyWay];
+            return CosmicRotation.FromAxes(r.Rotate(new CosmicVector(Math.Cos(armAngle),0,Math.Sin(armAngle))),r.Rotate(new CosmicVector(0,1,0)));
+        }
         public int Parent(int index)=>this.m_Parent[index];
         /// <summary>太陽の円盤の面からの高さ（メートル、構成の検査用）。</summary>
         public double SunHeightAboveDisk{get;}

@@ -26,6 +26,17 @@ TEXTURE2D(_CosmicHierarchySkyAtlas); SAMPLER(sampler_CosmicHierarchySkyAtlas);
 TEXTURE2D(_CosmicHierarchySgrAAtlas); SAMPLER(sampler_CosmicHierarchySgrAAtlas);
 float4 _CosmicHierarchySkyAtlasInfo;
 
+// 天の川の差動回転（CosmicHierarchyDirector.WriteGalaxyRotation、CosmicGalacticRotation.cs）。
+// _CosmicGalaxyRotation: x = J2000 からの Myr、y = 腕の角度、z = 棒の角度（ラジアン、θ = atan2(z, x) が増える向きが正）、w = 回転の向きの符号。
+// _CosmicGalaxySun: xyz = 太陽の位置（天の川の点群の物体空間）、w = 太陽のまわりで点を描かない半径。
+// _CosmicGalaxyCurve: x = 回転曲線の平坦部 Vc（km/s）、y = 立ち上がりの半径（kpc）、z = km/s/kpc → rad/Myr、w = R0（kpc）。
+#ifndef COSMIC_GALAXY_ROTATION_DECLARED
+#define COSMIC_GALAXY_ROTATION_DECLARED
+float4 _CosmicGalaxyRotation;
+float4 _CosmicGalaxySun;
+float4 _CosmicGalaxyCurve;
+#endif
+
 #define COSMIC_MW_R0 8.275
 #define COSMIC_MW_SCALE_LENGTH 2.6
 #define COSMIC_MW_SCALE_HEIGHT 0.3
@@ -77,8 +88,9 @@ float2 CosmicMwLuminosity(float3 p)
     float radius = length(p.xz), theta = atan2(p.z, p.x);
     float edge = 1.0 - CosmicMwSmooth(COSMIC_MW_EDGE_START, COSMIC_MW_EDGE_END, radius);
     float disk = COSMIC_MW_SOLAR_DENSITY * exp(-(radius - COSMIC_MW_R0) / COSMIC_MW_SCALE_LENGTH) * exp(-abs(p.y) / COSMIC_MW_SCALE_HEIGHT) * edge
-        * CosmicMwArm(radius, theta) / CosmicMwArm(COSMIC_MW_R0, 0.0);
-    float c = cos(COSMIC_MW_BAR), s = sin(COSMIC_MW_BAR);
+        * CosmicMwArm(radius, theta - _CosmicGalaxyRotation.y) / CosmicMwArm(COSMIC_MW_R0, 0.0);
+    // 腕と棒は時刻の角度だけ回ります（CosmicMilkyWayLight.Luminosity と同じ。正規化の CosmicMwArm(R0, 0) は回さない）。
+    float c = cos(COSMIC_MW_BAR + _CosmicGalaxyRotation.z), s = sin(COSMIC_MW_BAR + _CosmicGalaxyRotation.z);
     float u = p.x * c + p.z * s, v = -p.x * s + p.z * c;
     float peak = COSMIC_MW_BULGE_LUMINOSITY / (15.7496099 * COSMIC_MW_BULGE_LONG * COSMIC_MW_BULGE_SHORT * COSMIC_MW_BULGE_HEIGHT * 1e9);
     float bulge = peak * exp(-(u * u / (2.0 * COSMIC_MW_BULGE_LONG * COSMIC_MW_BULGE_LONG) + v * v / (2.0 * COSMIC_MW_BULGE_SHORT * COSMIC_MW_BULGE_SHORT)

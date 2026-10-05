@@ -113,6 +113,16 @@ namespace Omni.CosmicScale{
             ["hier.note.flyby"]=("Stars, nebulae and galaxies passing close by are placed by probability from real number densities and change with each playback. Star disks are enlarged.","近くを通る恒星・星雲・銀河は、実際の数密度から確率で置いたもので、再生のたびに変わります。恒星の円盤は拡大して描いています。"),
             ["hier.note.clusters"]=("Galaxies are drawn 4 times larger than their estimated size; the soft glow of each cluster stands for its hot gas and intracluster light (exaggerated).","銀河の形は推定の大きさの 4 倍に拡大し、銀河団の淡い光は団内の高温ガスと星の光を表したものです（強調した表現）。"),
             ["hier.note.catalog"]=("Stars: Yale Bright Star Catalogue (some distances estimated). Galaxies: 2MASS Redshift Survey. The faint Milky Way light is computed from the density model (estimated).","恒星: エール輝星カタログ（一部の距離は推定）。銀河: 2MASS 赤方偏移サーベイ。天の川の淡い光は密度のモデルから計算（推定）。"),
+            ["hier.lap.relativistic"]=("Lap {0}: near light speed.","{0}周目: 光速に近い旅。"),
+            ["hier.rel.speed"]=("Drawn at {0} c (actual gamma = {1})","見た目の速さ 光速の {0} 倍（実際は γ = {1}）"),
+            ["hier.rel.time"]=("Time passed outside: {0} / on the traveler's clock: {1}","外の宇宙で過ぎた時間 {0} ・ 旅の時計 {1}"),
+            ["hier.rel.note"]=("Light gathers ahead and turns blue and bright; behind, it spreads out, reddens and dims. The speed (at most 0.9 c) and the brightness change are compressed so that the view stays visible; the time outside follows physics.","光は進む向きへ集まって青く明るくなり、後ろでは広がって赤く暗くなります。見えなくならないよう、速さ（光速の 0.9 倍以下）と明るさの変化は縮めて描いています。外の時間は物理どおりです。"),
+            ["hier.dur.second"]=("{0} s","{0} 秒"),
+            ["hier.dur.minute"]=("{0} min {1} s","{0} 分 {1} 秒"),
+            ["hier.dur.day"]=("{0} days","{0} 日"),
+            ["hier.dur.year"]=("{0} years","{0} 年"),
+            ["hier.dur.large"]=("{0} million years","{0} 万年"),
+            ["hier.dur.huge"]=("{0} billion years","{0} 億年"),
             ["hier.key.universe.title"]=("The Observable Universe","観測可能な宇宙"),
             ["hier.key.universe.body"]=("Everything whose light could have reached us: 93 billion light-years across. Its center is the observer: us.","光が私たちに届きうる範囲のすべて。直径 930億光年。その中心は観測者、つまり私たちです。"),
         };
@@ -139,6 +149,27 @@ namespace Omni.CosmicScale{
             double millions=rate/year/1e6;
             return Format("hier.time",Format("hier.unit.myr",CosmicStrings.Significant(CosmicStrings.Language==CosmicLanguage.Japanese?millions*100:millions)));
         }
+        /// <summary>時間の長さの表示（秒・分・日・年、日本語は万年・億年、英語は百万年・十億年）。</summary>
+        public static string Duration(double seconds){
+            double year=CosmicOrbit.JulianYearSeconds;
+            bool ja=CosmicStrings.Language==CosmicLanguage.Japanese;
+            if(seconds<60){return Format("hier.dur.second",seconds.ToString("0",CultureInfo.InvariantCulture));}
+            if(seconds<3600){int s=(int)seconds;return Format("hier.dur.minute",(s/60).ToString(CultureInfo.InvariantCulture),(s%60).ToString(CultureInfo.InvariantCulture));}
+            if(seconds<year){return Format("hier.dur.day",CosmicStrings.Significant(seconds/86400));}
+            double years=seconds/year;
+            if(years<(ja?1e4:1e6)){return Format("hier.dur.year",CosmicStrings.Significant(years));}
+            if(years<(ja?1e8:1e9)){return Format("hier.dur.large",CosmicStrings.Significant(years/(ja?1e4:1e6)));}
+            return Format("hier.dur.huge",CosmicStrings.Significant(years/(ja?1e8:1e9)));
+        }
+
+        /// <summary>大きな数の表示（1000 未満は小数、以上は「1.2x10^15」）。</summary>
+        public static string Scientific(double value){
+            if(!(value<1e300)){return "inf";}
+            if(value<1000){return value.ToString(value<10?"0.00":"0.0",CultureInfo.InvariantCulture);}
+            int exponent=(int)Math.Floor(Math.Log10(value));
+            return (value/Math.Pow(10,exponent)).ToString("0.0",CultureInfo.InvariantCulture)+"x10^"+exponent.ToString(CultureInfo.InvariantCulture);
+        }
+
         private static string Unit(string id,double value){
             string text=CosmicStrings.Significant(value);
             return Format("hier.time",Format(text=="1"?id+".one":id,text));

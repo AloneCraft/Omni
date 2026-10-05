@@ -18,9 +18,11 @@ namespace Omni.CosmicScale{
         public readonly float DiameterKpc;
         /// <summary>恒星の表面温度（K、型から）。分からないときは 0。</summary>
         public readonly float TemperatureK;
-        public CosmicCloudPoint(CosmicVector position,float absoluteMagnitude,float r,float g,float b,float size,bool estimated,int morphology=-1,float diameterKpc=0,float temperatureK=0){
+        /// <summary>天の川の差動回転の種族（<see cref="CosmicGalacticRotation.PopulationBulge"/> など）。回らない点群は 0。</summary>
+        public readonly int Population;
+        public CosmicCloudPoint(CosmicVector position,float absoluteMagnitude,float r,float g,float b,float size,bool estimated,int morphology=-1,float diameterKpc=0,float temperatureK=0,int population=0){
             this.Position=position;this.AbsoluteMagnitude=absoluteMagnitude;this.R=r;this.G=g;this.B=b;this.Size=size;this.Estimated=estimated;
-            this.Morphology=morphology;this.DiameterKpc=diameterKpc;this.TemperatureK=temperatureK;
+            this.Morphology=morphology;this.DiameterKpc=diameterKpc;this.TemperatureK=temperatureK;this.Population=population;
         }
     }
 
@@ -125,7 +127,9 @@ namespace Omni.CosmicScale{
             var points=new List<CosmicCloudPoint>(stars.Length);
             foreach(Star s in stars){
                 (float r,float g,float b)=ColorOfBV(s.BV);
-                points.Add(new CosmicCloudPoint(Position(s)/StarCloudRadius,s.AbsoluteMagnitude,r,g,b,1,s.Estimated));
+                // 表面温度は B−V から（Ballesteros 2012 の式、いて座A* の星の地図の色）。
+                float kelvin=float.IsNaN(s.BV)?0:Math.Clamp((float)(4600*(1/(0.92*s.BV+1.7)+1/(0.92*s.BV+0.62))),2500f,30000f);
+                points.Add(new CosmicCloudPoint(Position(s)/StarCloudRadius,s.AbsoluteMagnitude,r,g,b,1,s.Estimated,-1,0,kelvin));
             }
             return points;
         }
@@ -179,8 +183,9 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>
-        /// 天の川の点群（推定・手続き生成、銀河中心、物体の Y = 円盤の法線、X = 銀河中心から太陽、半径 <see cref="MilkyWayCloudRadius"/> を 1）。
-        /// 1点は分解できない星の集まり（明るい星を代表する）として、絶対等級を与えます。太陽の近く（1 kpc 以内）は恒星のカタログに任せます。
+        /// 天の川の点群（推定・手続き生成、銀河中心、物体の Y = 円盤の法線、X = J2000 の銀河中心から太陽、半径 <see cref="MilkyWayCloudRadius"/> を 1）。
+        /// 1点は分解できない星の集まり（明るい星を代表する）として、絶対等級を与えます。位置は J2000 の配置で、実行時に差動回転で動かします
+        /// （<see cref="CosmicGalacticRotation"/>）。太陽の近く（1 kpc 以内）は、そのときの太陽の位置のまわりを描かずに恒星のカタログに任せます。
         /// </summary>
         public static List<CosmicCloudPoint> MilkyWayPoints(int count,int seed)=>MilkyWayPoints(count,seed,null);
 
@@ -193,16 +198,16 @@ namespace Omni.CosmicScale{
 
         /// <summary>
         /// 天の川の点群。<paramref name="stars"/>（BSC）を渡すと、1点の型（色と明るさ）を BSC の明るい星（M_V ≤ <see cref="LuminousLimit"/>）の
-        /// 実際の分布から引きます（バルジは古い巨星、腕の上ほど若い星が多い）。光の総量は種族ごとに以前の一様な等級の割り当てと同じに揃えます。
-        /// 位置の乱数は型の乱数と分けているので、渡しても渡さなくても点の位置は同じです。
+        /// 実際の分布から引きます（バルジは古い巨星）。光の総量は種族ごとに以前の一様な等級の割り当てと同じに揃えます。
+        /// 腕は回る密度波なので位置には埋め込まず（点は軸対称）、腕の上ほど明るく・若い星ほど腕に集まる濃淡は、描くときに今の腕の位相の明るさで付けます
+        /// （<see cref="CosmicGalacticRotation.Weight"/>）。位置と種族の乱数は型の乱数と分けているので、渡しても渡さなくても点の位置は同じです。
         /// </summary>
         public static List<CosmicCloudPoint> MilkyWayPoints(int count,int seed,IReadOnlyList<Star> stars){
             var random=new Random(seed);
             StellarPools pools=stars!=null?StellarPools.From(stars):null;
             var typeRandom=new Random(seed*7919+17);
             var points=new List<CosmicCloudPoint>(count);
-            double r0=CosmicHierarchyCatalog.GalacticCenterDistance/(1000*Parsec);
-            const double scaleLength=2.6,scaleHeight=0.3,pitch=12.0*Math.PI/180;
+            const double scaleLength=2.6,scaleHeight=0.3;
             int bulge=count/6;
             while(points.Count<count){
                 double x,y,z;bool inBulge=points.Count<bulge;
@@ -215,30 +220,23 @@ namespace Omni.CosmicScale{
                     double radius=-scaleLength*Math.Log(1-random.NextDouble()*0.995);
                     if(radius>22){continue;}
                     double theta=random.NextDouble()*2*Math.PI;
-                    // 4本の対数螺旋の腕に沿った濃淡（腕の上ほど採用されやすい）。
-                    double arm=Math.Cos(4*(theta-Math.Log(Math.Max(radius,0.5)/r0)/Math.Tan(pitch)));
-                    if(random.NextDouble()>0.35+0.65*Math.Pow(0.5+0.5*arm,3)){continue;}
                     x=radius*Math.Cos(theta);z=radius*Math.Sin(theta);
                     y=-scaleHeight*Math.Log(1-random.NextDouble()*0.999)*(random.NextDouble()<0.5?-1:1);
                 }
-                // 太陽（物体の +X、R0）の 1 kpc 以内は恒星のカタログが受け持ちます。
-                if((x-r0)*(x-r0)+y*y+z*z<1.0){continue;}
-                bool young=!inBulge&&random.NextDouble()<0.4;
+                bool young=!inBulge&&random.NextDouble()<CosmicGalacticRotation.YoungFraction;
+                int population=inBulge?CosmicGalacticRotation.PopulationBulge:young?CosmicGalacticRotation.PopulationYoung:CosmicGalacticRotation.PopulationDisk;
                 (float r,float g,float b)=young?(0.72f,0.82f,1f):(1f,0.85f,0.66f);
                 float magnitude=(float)(inBulge?-2.5+random.NextDouble()*1.5:(young?-4.5:-2.5)+random.NextDouble()*2.0);
                 float temperature=0;
                 if(pools!=null){
-                    // 腕の上ほど若い星（O・B・A 型）の割合を上げます（腕の濃淡は採用の確率と同じ式、0..1）。
-                    double radiusKpc=Math.Sqrt(x*x+z*z);
-                    double armPhase=Math.Cos(4*(Math.Atan2(z,x)-Math.Log(Math.Max(radiusKpc,0.5)/r0)/Math.Tan(pitch)));
-                    double armStrength=Math.Pow(0.5+0.5*armPhase,3);
-                    StellarPools.Kind kind=inBulge?StellarPools.Kind.Old:typeRandom.NextDouble()<0.15+0.45*armStrength?StellarPools.Kind.Young:StellarPools.Kind.Disk;
+                    // 若い星（O・B・A 型）の点は、描くときに腕の上だけ明るくなります（CosmicGalacticRotation.Weight）。
+                    StellarPools.Kind kind=inBulge?StellarPools.Kind.Old:young?StellarPools.Kind.Young:StellarPools.Kind.Disk;
                     (float bv,float absolute)=pools.Sample(kind,typeRandom);
                     (r,g,b)=ColorOfBV(bv);
                     magnitude=absolute;
                     temperature=(float)TemperatureOfBV(bv);
                 }
-                points.Add(new CosmicCloudPoint(new CosmicVector(x,y,z)*(1000*Parsec/MilkyWayCloudRadius),magnitude,r,g,b,1,true,-1,0,temperature));
+                points.Add(new CosmicCloudPoint(new CosmicVector(x,y,z)*(1000*Parsec/MilkyWayCloudRadius),magnitude,r,g,b,1,true,-1,0,temperature,population));
             }
             return points;
         }

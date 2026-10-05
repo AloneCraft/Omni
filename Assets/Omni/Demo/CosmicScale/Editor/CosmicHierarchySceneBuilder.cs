@@ -36,6 +36,7 @@ namespace Omni.CosmicScale.Editor{
         public const string LensShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicLensingBlackHole.shader";
         public const string CloudShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicPointCloud.shader";
         public const string PlungeShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicPlunge.shader";
+        public const string RelativityShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicRelativity.shader";
         public const string SkyShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicHierarchySky.shader";
         public const string SkyBakeShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicHierarchySkyBake.shader";
         public const string StarMapPath=CosmicScaleSceneBuilder.Folder+"/Data/HierarchySgrAStarMap.asset";
@@ -69,7 +70,7 @@ namespace Omni.CosmicScale.Editor{
             Scene previous=SceneManager.GetActiveScene();
             foreach(string dir in new[]{"Configuration","Materials/Hierarchy","Meshes","UI"}){Directory.CreateDirectory(Folder+"/"+dir);}
             // include を後から書いたシェーダーは「include を開けない」エラーのまま残ることがあるので、生成の前に取り込み直します。
-            foreach(string path in new[]{OrbitShaderPath,GlowShaderPath,ShellShaderPath,LensShaderPath,CloudShaderPath,PlungeShaderPath,SkyShaderPath,SkyBakeShaderPath}){AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate);}
+            foreach(string path in new[]{OrbitShaderPath,GlowShaderPath,ShellShaderPath,LensShaderPath,CloudShaderPath,PlungeShaderPath,RelativityShaderPath,SkyShaderPath,SkyBakeShaderPath}){AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate);}
             Scene scene=SceneManager.GetSceneByPath(ScenePath);
             bool opened=false;
             if(!scene.IsValid()){
@@ -224,6 +225,7 @@ namespace Omni.CosmicScale.Editor{
             director.ConfigureFlybys(flybys,flybyCoronas,flybyCoronaRatios);
             Texture2D starMap=BakeStarMap(model,t);
             director.ConfigureSky(starMap);
+            director.ConfigureStarMapSources(AssetDatabase.LoadAssetAtPath<Mesh>(CloudMeshPath(1)),AssetDatabase.LoadAssetAtPath<Mesh>(CloudMeshPath(0)),t);
             CosmicHierarchyDirector.ApplyStarMap(starMap);
             ComputeShader volumeBake=CosmicScaleSceneBuilder.Load<ComputeShader>(CosmicScaleSceneBuilder.VolumeBakePath);
             director.ConfigureVolumeBake(volumeBake);
@@ -231,7 +233,9 @@ namespace Omni.CosmicScale.Editor{
             var lens=directorObject.GetComponent<CosmicLensPass>();if(lens==null){lens=directorObject.AddComponent<CosmicLensPass>();}
             lens.ConfigureEditMode(false);
             Material plunge=ShaderMaterial(MaterialFolder+"/Plunge.mat","Plunge",PlungeShaderPath);EditorUtility.SetDirty(plunge);
-            lens.ConfigurePlunge(plunge);EditorUtility.SetDirty(lens);
+            lens.ConfigurePlunge(plunge);
+            Material relativity=ShaderMaterial(MaterialFolder+"/Relativity.mat","Relativity",RelativityShaderPath);EditorUtility.SetDirty(relativity);
+            lens.ConfigureRelativity(relativity);EditorUtility.SetDirty(lens);
             var acceptance=directorObject.GetComponent<CosmicHierarchyPlayerAcceptance>();if(acceptance==null){acceptance=directorObject.AddComponent<CosmicHierarchyPlayerAcceptance>();}
             acceptance.Configure(director);EditorUtility.SetDirty(acceptance);
             var recorder=directorObject.GetComponent<CosmicHierarchyRecorder>();if(recorder==null){recorder=directorObject.AddComponent<CosmicHierarchyRecorder>();}
@@ -274,20 +278,26 @@ namespace Omni.CosmicScale.Editor{
             // P2: x = 銀河の形を描く、y = グレアを付ける明るさ（基準より何等明るいか）、z = グレアの点の芯の倍率、w = 銀河の形の拡大率。
             // グレアは恒星の点群だけ（肉眼の空で 2.5 等より明るい星、BSC の約 1%。天の川の点群も同じ基準）。
             var p2=new[]{new Vector4(0,GlareMagnitudes,GlareGain,0),new Vector4(0,GlareMagnitudes,GlareGain,0),new Vector4(1,0,0,GalaxyShapeScale),Vector4.zero};
+            // P3: 遠くから見るときに大きさの拡大とグレアを止める距離（pc、点群の中心から）。天の川は中心から 8〜20 kpc（太陽の近くの星空はそのまま、
+            // 銀河を外から見る場面で止める）、恒星のカタログは太陽から 1.5〜5 kpc。銀河を外から見る場面で明るい点が大きな球に見えた（2026-10-05 のユーザー指摘）。
+            var p3=new[]{new Vector4(1,1500,5000,0),new Vector4(1,8000,20000,0),Vector4.zero,Vector4.zero};
             int total=0;
             for(int c=0;c<CosmicHierarchyModel.CloudCount;c++){
                 string id=CosmicHierarchyModel.CloudIds[c];
                 L.Transform parent=nodes[CosmicHierarchyCatalog.IndexOf(CosmicHierarchyModel.CloudParents[c])];
                 L.Transform pose=Logical(parent.transform,id,L.Vector3.Zero,model.CloudRotation(c).ToLogical(),CosmicHierarchyModel.CloudRadii[c]);
-                Mesh mesh=SaveCloudMesh(CreateCloud(points[c],"Hierarchy"+id),Folder+"/Meshes/Hierarchy"+id+".asset");
+                Mesh mesh=SaveCloudMesh(CreateCloud(points[c],"Hierarchy"+id),CloudMeshPath(c));
                 Material material=ShaderMaterial(MaterialFolder+"/"+id+".mat",id,CloudShaderPath);
-                Apply(material,CosmicHierarchyModel.CloudStateIndex(c),0,0,p0[c],p1[c],p2[c],Vector4.zero);
+                Apply(material,CosmicHierarchyModel.CloudStateIndex(c),0,0,p0[c],p1[c],p2[c],p3[c]);
                 EditorUtility.SetDirty(material);
                 Renderer(pose.gameObject,mesh,material);
                 total+=points[c].Count;
             }
             return total;
         }
+
+        /// <summary>点群 <paramref name="cloud"/>（CosmicHierarchyModel.CloudIds の順）のメッシュの保存先。</summary>
+        public static string CloudMeshPath(int cloud)=>Folder+"/Meshes/Hierarchy"+CosmicHierarchyModel.CloudIds[cloud]+".asset";
 
         /// <summary>
         /// 点群のメッシュを保存します。既存があれば GUID を保ったまま、位置・uv・uv2・色・添字をすべて写して GPU のバッファも送り直します
@@ -307,7 +317,10 @@ namespace Omni.CosmicScale.Editor{
             return existing;
         }
 
-        /// <summary>点群のメッシュ: 1点 = 4頂点（位置 = 点の中心、uv = 角 -1..1、uv2 = (絶対等級, 大きさ, 間引きの乱数)、色）。</summary>
+        /// <summary>
+        /// 点群のメッシュ: 1点 = 4頂点（位置 = 点の中心、uv = 角 -1..1、uv2 = (絶対等級, 大きさ, 間引きの乱数, 形)、色）。形 = 銀河なら 1 + 形態 + 8 × 直径 kpc、
+        /// 形の無い点で種族か温度があれば −(種族 + 温度 / 10⁵)（CosmicHierarchyStarMap.Encode）、どちらも無ければ 0。
+        /// </summary>
         public static Mesh CreateCloud(System.Collections.Generic.List<CosmicCloudPoint> points,string name){
             int n=points.Count;
             var vertices=new Vector3[n*4];var uvs=new Vector2[n*4];var data=new System.Collections.Generic.List<Vector4>(n*4);var colors=new Color32[n*4];var triangles=new int[n*6];
@@ -319,8 +332,9 @@ namespace Omni.CosmicScale.Editor{
                 extent=Mathf.Max(extent,center.magnitude);
                 var color=new Color32((byte)(p.R*255),(byte)(p.G*255),(byte)(p.B*255),255);
                 float random=CosmicHierarchyCatalogData.PointRandom(i);
-                // w = 銀河の形（0 = なし、1 + 形態 + 8 × 直径 kpc）。
-                float shape=p.Morphology>=0?1+p.Morphology+8*Mathf.Round(p.DiameterKpc):0;
+                // w = 銀河の形（1 + 形態 + 8 × 直径 kpc）、または種族と温度（負）、または 0。
+                float shape=p.Morphology>=0?1+p.Morphology+8*Mathf.Round(p.DiameterKpc)
+                    :p.Population!=0||p.TemperatureK>0?CosmicHierarchyStarMap.Encode(p.Population,p.TemperatureK):0;
                 for(int k=0;k<4;k++){vertices[i*4+k]=center;uvs[i*4+k]=corners[k];data.Add(new Vector4(p.AbsoluteMagnitude,p.Size,random,shape));colors[i*4+k]=color;}
                 int v=i*4,t=i*6;
                 triangles[t]=v;triangles[t+1]=v+2;triangles[t+2]=v+1;triangles[t+3]=v+1;triangles[t+4]=v+2;triangles[t+5]=v+3;
@@ -348,45 +362,15 @@ namespace Omni.CosmicScale.Editor{
         }
 
         /// <summary>
-        /// いて座A* から見たデータの星の地図を焼きます（CosmicMilkyWayLight.BuildMap）。天の川の点群（同じ数・同じ種）と恒星のカタログを、
-        /// いて座A* からの向きと見かけの等級で地図にします。表面温度は、天の川の点は色（若い青い点 12000 K、古い点 4800 K）から、
-        /// カタログの星は B−V から（Ballesteros 2012 の式）。
+        /// いて座A* から見たデータの星の地図を焼きます（CosmicHierarchyStarMap、実行時の焼き直しと同じ処理）。保存した天の川と恒星の点群のメッシュを、
+        /// 時刻 <paramref name="t"/> の位置（天の川は差動回転）と、いて座A* からの向きと見かけの等級で地図にします。表面温度は点群の頂点に入れた値
+        /// （天の川の点は型から、カタログの星は B−V から Ballesteros 2012 の式）。
         /// </summary>
         private static Texture2D BakeStarMap(CosmicHierarchyModel model,double t){
-            CosmicRotation disk=model.CloudRotation(1);
-            double pc=CosmicHierarchyCatalog.Parsec;
-            var stars=new System.Collections.Generic.List<(CosmicVector,double,float)>();
-            CosmicHierarchyCatalogData.Star[] catalog=CosmicHierarchyCatalogData.ReadStars(File.ReadAllBytes(StarDataPath));
-            foreach(CosmicCloudPoint p in CosmicHierarchyCatalogData.MilkyWayPoints(MilkyWayPointCount,MilkyWaySeed,catalog)){
-                CosmicVector local=p.Position*CosmicHierarchyCatalogData.MilkyWayCloudRadius;
-                double distance=local.Length/pc;
-                if(distance<=0){continue;}
-                stars.Add((disk.Rotate(local),p.AbsoluteMagnitude+5*Math.Log10(distance)-5,p.TemperatureK>0?p.TemperatureK:p.B>p.R?12000f:4800f));
-            }
-            CosmicVector sunFromHole=CosmicMath.Difference(model.WorldPosition(CosmicHierarchyCatalog.IndexOf("Sun"),t),model.WorldPosition(CosmicHierarchyCatalog.IndexOf("SgrA"),t));
-            foreach(CosmicHierarchyCatalogData.Star s in catalog){
-                CosmicVector fromHole=sunFromHole+CosmicHierarchyCatalogData.Position(s);
-                double bv=s.BV;
-                float kelvin=(float)(4600*(1/(0.92*bv+1.7)+1/(0.92*bv+0.62)));
-                stars.Add((fromHole,s.AbsoluteMagnitude+5*Math.Log10(fromHole.Length/pc)-5,Math.Clamp(kelvin,2500f,30000f)));
-            }
-            CosmicMilkyWayLight.MapStar[] map=CosmicMilkyWayLight.BuildMap(stars,out int stored,out int dropped);
-            int n=CosmicMilkyWayLight.MapCells;
-            var pixels=new Color[6*n*n];
-            for(int face=0;face<6;face++){
-                for(int v=0;v<n;v++){
-                    for(int u=0;u<n;u++){
-                        CosmicMilkyWayLight.MapStar star=map[face*n*n+v*n+u];
-                        pixels[v*6*n+face*n+u]=new Color(star.OffsetU,star.OffsetV,Mathf.Min(star.Flux,1e4f),star.Temperature/10000f);
-                    }
-                }
-            }
-            Texture2D texture=AssetDatabase.LoadAssetAtPath<Texture2D>(StarMapPath);
-            bool create=texture==null||texture.width!=6*n||texture.height!=n||texture.format!=TextureFormat.RGBAHalf;
-            if(create){texture=new Texture2D(6*n,n,TextureFormat.RGBAHalf,false,true){name="HierarchySgrAStarMap"};}
-            texture.filterMode=FilterMode.Point;texture.wrapMode=TextureWrapMode.Clamp;
-            texture.SetPixels(pixels);texture.Apply(false,false);
-            if(create){AssetDatabase.CreateAsset(texture,StarMapPath);}else{EditorUtility.SetDirty(texture);}
+            // 実行時の焼き直し（天の川の差動回転で星が動いた後）と同じ処理を、保存したばかりの点群のメッシュから使います。
+            Texture2D existing=AssetDatabase.LoadAssetAtPath<Texture2D>(StarMapPath);
+            Texture2D texture=CosmicHierarchyStarMap.Bake(model,t,AssetDatabase.LoadAssetAtPath<Mesh>(CloudMeshPath(1)),AssetDatabase.LoadAssetAtPath<Mesh>(CloudMeshPath(0)),existing,out int stored,out int dropped);
+            if(texture!=existing){AssetDatabase.CreateAsset(texture,StarMapPath);}else{EditorUtility.SetDirty(texture);}
             Debug.Log(FormattableString.Invariant($"[CosmicHierarchy] いて座A* の星の地図: {stored} セル（重なって明るい方を残した {dropped}）。"));
             return texture;
         }
@@ -457,7 +441,8 @@ namespace Omni.CosmicScale.Editor{
         private static CosmicLook VolumeLook(string id){
             CosmicLook From(string source,float seed,int queue){CosmicLook look=CosmicScaleLooks.For(CosmicCatalog.Find(source));look.Seed=seed;look.RenderQueue=queue;return look;}
             switch(id){
-                case "MilkyWay":return From(CosmicCatalog.AnchorId,151,2985);
+                // 天の川は実時間の自転（P2.w）を止め、Director が腕のパターン速度で体積の向きを回します（差動回転と同じ時刻）。
+                case "MilkyWay":{CosmicLook look=From(CosmicCatalog.AnchorId,151,2985);look.P2.w=0;return look;}
                 case "M31":{CosmicLook look=From(CosmicCatalog.AnchorId,211,2985);look.P2.y=0.22f;look.P3.z=1.1f;return look;}
                 case "M33":return From("LMC",223,2985);
                 case "LMC":return From("LMC",149,2985);

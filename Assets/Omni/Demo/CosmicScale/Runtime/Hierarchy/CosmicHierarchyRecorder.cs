@@ -19,9 +19,11 @@ namespace Omni.CosmicScale{
     /// </summary>
     public sealed class CosmicHierarchyRecorder:MonoBehaviour{
         public const string Argument="hierarchy-record=",FfmpegArgument="hierarchy-record-ffmpeg=";
+        /// <summary>録画する周回の数（既定 1。2 なら光速に近い旅の 2 周目の突入の終わりまで）。</summary>
+        public const string LapsArgument="hierarchy-record-laps=";
         public const int FramesPerSecond=60;
         /// <summary>録画の上限（ゲームの秒）。自動再生は約 7 分で突入の終わりまで行く。</summary>
-        public const double LimitSeconds=900;
+        public const double LimitSeconds=1800;
         /// <summary>読み戻しの待ちの上限（これを超えたら全部の読み戻しを待つ）。</summary>
         public const int MaxPending=4;
         [SerializeField]private CosmicHierarchyDirector m_Director;
@@ -68,6 +70,7 @@ namespace Omni.CosmicScale{
             CosmicHierarchyDirector director=this.m_Director;
             director.InputSuppressed=true;director.UiHidden=false;
             director.Restart();director.Playing=true;
+            int laps=int.TryParse(Value(LapsArgument),out int requested)?Math.Max(1,requested):1;
             bool plunged=false;
             double elapsed=0;
             var endOfFrame=new WaitForEndOfFrame();
@@ -79,7 +82,11 @@ namespace Omni.CosmicScale{
                 if(this.m_Pending>MaxPending){AsyncGPUReadback.WaitAllRequests();}
                 elapsed+=1.0/FramesPerSecond;
                 if(director.Plunging){plunged=true;}
-                else if(plunged){break;}
+                else if(plunged){
+                    // 突入が終わって次の周回へ入った。録画する周回の数に達したら止めます。
+                    if(director.Lap>laps){break;}
+                    plunged=false;
+                }
             }
             AsyncGPUReadback.WaitAllRequests();
             this.m_Input.Close();

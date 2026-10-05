@@ -42,6 +42,12 @@ namespace Omni.CosmicScale{
         static double R0=>CosmicHierarchyCatalog.GalacticCenterDistance/CosmicHierarchyCatalog.Kiloparsec;
 
         /// <summary>
+        /// 今の腕と棒の角度（ラジアン、θ が増える向きが正、<see cref="CosmicGalacticRotation"/>）。Director が時刻から毎フレーム書きます（既定は J2000 の 0）。
+        /// シェーダーの _CosmicGalaxyRotation.y・z と同じ値です。
+        /// </summary>
+        public static double ArmAngle,BarAngle;
+
+        /// <summary>
         /// 淡い光の腕の濃淡の強さ（点群の採用の確率の濃淡に対する割合）と、腕が現れる半径の範囲（kpc、棒の内側には腕がない）。
         /// 分解できない淡い光は主に古い星の光で、腕との明暗の差は小さい（若い星は点群が腕に沿って描く）。点群と同じ濃淡（最大 2.9 倍）のままだと、
         /// 上から見た対数螺旋の腕が等間隔の同心円の波（モアレ）に見えた（2026-10-05 のユーザー報告）。
@@ -60,8 +66,8 @@ namespace Omni.CosmicScale{
         public static double Luminosity(double x,double y,double z){
             double radius=Math.Sqrt(x*x+z*z),theta=Math.Atan2(z,x);
             double edge=1-Smooth(EdgeStart,EdgeEnd,radius);
-            double disk=SolarDensity*Math.Exp(-(radius-R0)/ScaleLength)*Math.Exp(-Math.Abs(y)/ScaleHeight)*edge*Arm(radius,theta)/Arm(R0,0);
-            double c=Math.Cos(BarDegrees*Math.PI/180),s=Math.Sin(BarDegrees*Math.PI/180);
+            double disk=SolarDensity*Math.Exp(-(radius-R0)/ScaleLength)*Math.Exp(-Math.Abs(y)/ScaleHeight)*edge*Arm(radius,theta-ArmAngle)/Arm(R0,0);
+            double c=Math.Cos(BarDegrees*Math.PI/180+BarAngle),s=Math.Sin(BarDegrees*Math.PI/180+BarAngle);
             double u=x*c+z*s,v=-x*s+z*c;
             double peak=BulgeLuminosity/(Math.Pow(2*Math.PI,1.5)*BulgeLong*BulgeShort*BulgeHeight*1e9);
             double bulge=peak*Math.Exp(-(u*u/(2*BulgeLong*BulgeLong)+v*v/(2*BulgeShort*BulgeShort)+y*y/(2*BulgeHeight*BulgeHeight)));

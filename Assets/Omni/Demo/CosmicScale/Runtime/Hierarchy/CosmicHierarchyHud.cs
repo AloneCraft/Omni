@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.UIElements;
+using L=Omni.Logical;
 
 namespace Omni.CosmicScale{
     /// <summary>
@@ -170,15 +171,17 @@ namespace Omni.CosmicScale{
             this.m_TreeRoot.style.opacity=1;
             this.m_Heading.text=CosmicHierarchyStrings.Get(k.CaptionId+".title");
             this.m_Body.text=CosmicHierarchyStrings.Get(k.CaptionId+".body");
-            this.m_Time.text=CosmicHierarchyStrings.Rate(state.TimeRate);
+            // 光速に近い旅（偶数周）は時間の倍率を使わないので、代わりに速さと外の時間を出します。
+            this.m_Time.text=this.m_Director.RelativisticLap?this.RelativityText():CosmicHierarchyStrings.Rate(state.TimeRate);
             var notes=new List<string>();
+            if(this.m_Director.RelativisticLap){notes.Add(CosmicHierarchyStrings.Get("hier.rel.note"));}
             if(state.LensActive){notes.Add(CosmicHierarchyStrings.Get("hier.note.lens"));}
             if(k.ParentLevel>=4){notes.Add(CosmicHierarchyStrings.Get("hier.note.static"));}
             if(k.ParentLevel>=4){notes.Add(CosmicHierarchyStrings.Get("hier.note.approximate"));}
             if(k.ParentLevel>=CosmicHierarchyCatalog.ClusterParentLevel){notes.Add(CosmicHierarchyStrings.Get("hier.note.clusters"));}
             if(CosmicHierarchyCatalog.All[CosmicHierarchyCatalog.LevelNode(k.ParentLevel)].Estimated){notes.Add(CosmicHierarchyStrings.Get("hier.note.estimated"));}
             // 点群（実際のカタログ）が主役の場面では、カタログの名前を出します。
-            if(!state.LensActive){notes.Add(CosmicHierarchyStrings.Get("hier.note.catalog"));}
+            if(!state.LensActive&&!this.m_Director.RelativisticLap){notes.Add(CosmicHierarchyStrings.Get("hier.note.catalog"));}
             if(this.m_Director.VisibleFlybys.Count>0){notes.Add(CosmicHierarchyStrings.Get("hier.note.flyby"));}
             this.m_Note.text=string.Join("  ",notes);
             float title=(float)(1-CosmicMath.SmoothStep(0.6,1.4,state.U));
@@ -192,6 +195,36 @@ namespace Omni.CosmicScale{
                     this.m_Tree[line].style.unityFontStyleAndWeight=child||parent?FontStyle.Bold:FontStyle.Normal;
                 }
             }
+        }
+
+        /// <summary>
+        /// 光速に近い旅の説明: 周回、見た目の β と物理の γ、この周で外の宇宙で過ぎた時間と旅行者の時間。周回は左上の状態の行に置くと、
+        /// 階層のツリーが押し下げられて見出しに重なった（2026-10-05 の撮影）ので、ここに置きます。
+        /// </summary>
+        private string RelativityText(){
+            CosmicHierarchyDirector d=this.m_Director;
+            string speed=CosmicHierarchyStrings.Format("hier.rel.speed",d.AppliedBeta.Length.ToString("0.00",CultureInfo.InvariantCulture),
+                CosmicHierarchyStrings.Scientific(CosmicRelativity.PhysicalGamma(d.ProperSpeed)));
+            return CosmicHierarchyStrings.Format("hier.lap.relativistic",d.Lap.ToString(CultureInfo.InvariantCulture))+"  "+speed
+                +"\n"+CosmicHierarchyStrings.Format("hier.rel.time",CosmicHierarchyStrings.Duration(d.LapOutsideSeconds),CosmicHierarchyStrings.Duration(d.LapProperSeconds));
+        }
+
+        /// <summary>
+        /// ラベルの配置。光速に近い旅の描き替えが有効なら、天体の向きを静止系から動くカメラの系へ光行差で移し（画面の描き替えと同じ変換）、
+        /// 角半径を 1/D 倍にします（立体角は 1/D² 倍）。
+        /// </summary>
+        private CosmicLabelPlacement ProjectSeen(CosmicHierarchyState state,Quaternion inverse,double tanHalf,float width,float height,L.Vector3 target,double radius,
+            out CosmicVector direction,out double angularRadius){
+            if(!CosmicHierarchyDirector.RelativityActive){return CosmicLabelProjection.Project(state.CameraPosition,inverse,tanHalf,width,height,target,radius,out direction,out angularRadius);}
+            CosmicVector world=CosmicMath.Difference(target,state.CameraPosition);
+            double distance=world.Length;
+            CosmicVector beta=this.m_Director.AppliedBeta;
+            CosmicVector view=CosmicVector.Rotate(inverse,world.Normalized);
+            CosmicVector seen=-CosmicRelativity.RestToObserver(-view,beta);
+            double doppler=CosmicRelativity.Doppler(seen,beta);
+            CosmicVector moved=CosmicVector.Rotate(state.CameraRotation.ToUnity(),seen)*distance;
+            return CosmicLabelProjection.Project(state.CameraPosition,inverse,tanHalf,width,height,CosmicMath.Offset(state.CameraPosition,moved),radius/Math.Max(doppler,1e-6),
+                out direction,out angularRadius);
         }
 
         /// <summary>突入中の説明: 中心からの距離、落下の速さ（地平面の外だけ）、地平面または終わりまでの固有時。</summary>
@@ -244,7 +277,7 @@ namespace Omni.CosmicScale{
             if(this.m_Placements.Length!=count){this.m_Placements=new CosmicLabelPlacement[count];this.m_Directions=new CosmicVector[count];this.m_Angular=new double[count];}
             CosmicLabelPlacement[] placements=this.m_Placements;CosmicVector[] directions=this.m_Directions;double[] angular=this.m_Angular;
             for(int i=0;i<count;i++){
-                placements[i]=CosmicLabelProjection.Project(state.CameraPosition,inverse,tanHalf,width,height,state.World[i],CosmicHierarchyCatalog.All[i].Radius,out directions[i],out angular[i]);
+                placements[i]=this.ProjectSeen(state,inverse,tanHalf,width,height,state.World[i],CosmicHierarchyCatalog.All[i].Radius,out directions[i],out angular[i]);
             }
             int sun=CosmicHierarchyCatalog.IndexOf("Sun");
             // 優先度の高い順（同じ優先度は画面上で大きい順）に置き、先に置いたラベルに近すぎるものは省きます。
@@ -292,7 +325,7 @@ namespace Omni.CosmicScale{
                     CosmicFlybyView view=flybys[next++];
                     CosmicFlybyEvent e=this.m_Director.Flybys[view.Event];
                     double radius=Math.Max(view.Radius,1);
-                    CosmicLabelPlacement p=CosmicLabelProjection.Project(state.CameraPosition,inverse,tanHalf,width,height,view.Position,radius,out _,out _);
+                    CosmicLabelPlacement p=this.ProjectSeen(state,inverse,tanHalf,width,height,view.Position,radius,out _,out _);
                     // 印が画面の内側にあるものだけにします（Visible は画面の外 40 画素まで含むので、印が画面の外でラベルの頭が左の端で切れ、
                     // 階層の文字に重なった。2026-10-05 の撮影）。
                     if(!p.Visible||p.X<FlybyEdgeMargin||p.X>width-FlybyEdgeMargin||p.Y<FlybyEdgeMargin){continue;}
@@ -412,7 +445,13 @@ namespace Omni.CosmicScale{
                 +CosmicStrings.Format("tech.float",ulp.ToString("0.##e0",CultureInfo.InvariantCulture))+"\n"
                 +CosmicStrings.Get("tech.logical")+"\n"+CosmicStrings.Get("tech.radial")+"\n"
                 +CosmicStrings.Format("tech.brg",Omni.BatchRendering.RadialSceneBatchRendererService.BackendState.ToString())
-                +"\nu="+state.U.ToString("0.000",CultureInfo.InvariantCulture)+"  T="+when;
+                +"\nu="+state.U.ToString("0.000",CultureInfo.InvariantCulture)+"  T="+when
+                +"\nlap="+this.m_Director.Lap.ToString(CultureInfo.InvariantCulture)
+                +(this.m_Director.RelativisticLap?"  beta="+this.m_Director.AppliedBeta.Length.ToString("0.000",CultureInfo.InvariantCulture)
+                    +" (shown "+this.m_Director.DisplayBeta.ToString("0.000",CultureInfo.InvariantCulture)+")"
+                    +"  D="+this.m_Director.CenterDoppler.ToString("0.00",CultureInfo.InvariantCulture)
+                    +"  w/c="+(this.m_Director.ProperSpeed/CosmicRelativity.SpeedOfLight).ToString("0.###e0",CultureInfo.InvariantCulture)
+                    +"  restFov="+(2*Math.Atan(this.m_Director.RestTanHalf)*180/Math.PI).ToString("0.0",CultureInfo.InvariantCulture):"");
         }
 
         private static VisualElement Layer(){

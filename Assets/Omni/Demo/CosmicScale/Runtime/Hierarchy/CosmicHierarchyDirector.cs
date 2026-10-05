@@ -12,11 +12,17 @@ namespace Omni.CosmicScale{
     /// CosmicHierarchy.unity の進行役（"CosmicHierarchy Director"）。再生位置 u を時間で進め、時刻 T（J2000.0 からの秒）を場面ごとの倍率で進め、
     /// <see cref="CosmicHierarchyShot.Evaluate"/> の結果をカメラ・動くノード（太陽・地球・月）・軌道線の Logical Transform と shader の global へ書きます。
     /// 露出（Post Process の postExposure）と BGM もここで扱います（CosmicScale の部品は CosmicScaleDirector 専用のため）。
-    /// 起動引数・URL クエリ: cosmic-u=&lt;再生位置&gt;、cosmic-autoplay=0、cosmic-epoch=&lt;ISO 8601 の UTC、または J2000 からの秒&gt;、cosmic-lang=ja|en、cosmic-music=0。
+    /// 起動引数・URL クエリ: cosmic-u=&lt;再生位置&gt;、cosmic-autoplay=0、cosmic-epoch=&lt;ISO 8601 の UTC、または J2000 からの秒&gt;、cosmic-lang=ja|en、cosmic-music=0、
+    /// cosmic-lap=&lt;周回&gt;（偶数なら光速に近い旅の見え方から始める）。
+    /// 周回: 突入の後に最初へ戻るたびに周回が 1 増え、偶数周は「光速に近い旅」です（光行差・ドップラー効果・ビーミングと、外の時間を物理で進める。
+    /// 2026-10-05 のユーザー判断、<see cref="CosmicRelativity"/>）。Home キーは 1 周目へ戻します。
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public sealed class CosmicHierarchyDirector:MonoBehaviour{
         public const string EpochArgument="cosmic-epoch=";
+        public const string LapArgument="cosmic-lap=";
+        /// <summary>見た目の β を平滑化する時定数（実時間の秒）。場面の境目でカメラの速さが不連続に変わるため。</summary>
+        public const double BetaSmoothingSeconds=0.3;
         /// <summary>
         /// 診断用の起動引数 cosmic-sky=off（スカイボックスの淡い光を描かない）| sgra-off（いて座A* の近くの空を星の地図だけにする）。
         /// Player の受入で空の重さを切り分けるためのもので、既定では何も変えません。
@@ -44,6 +50,11 @@ namespace Omni.CosmicScale{
         private static readonly int SkyLightId=Shader.PropertyToID("_CosmicHierarchySkyLight");
         private static readonly int StarMapId=Shader.PropertyToID("_CosmicHierarchyStarMap");
         private static readonly int StarMapInfoId=Shader.PropertyToID("_CosmicHierarchyStarMapInfo");
+        private static readonly int GalaxyRotationId=Shader.PropertyToID("_CosmicGalaxyRotation");
+        private static readonly int GalaxySunId=Shader.PropertyToID("_CosmicGalaxySun");
+        private static readonly int GalaxyCurveId=Shader.PropertyToID("_CosmicGalaxyCurve");
+        /// <summary>いて座A* の星の地図を焼き直す時刻の差（秒、0.5 Myr）。差動回転で星が動いた分を、レンズと突入の場面へ入るときに反映します。</summary>
+        public static readonly double StarMapRebakeSeconds=0.5*CosmicGalacticRotation.SecondsPerMyr;
         private static readonly int PointExposureId=Shader.PropertyToID("_CosmicPointExposure");
         private static readonly int PlungePositionId=Shader.PropertyToID("_CosmicPlungePosition");
         private static readonly int PlungeVelocityId=Shader.PropertyToID("_CosmicPlungeVelocity");
@@ -53,13 +64,19 @@ namespace Omni.CosmicScale{
         private static readonly int PlungeDiskId=Shader.PropertyToID("_CosmicPlungeDisk");
         private static readonly int PlungeDiskXId=Shader.PropertyToID("_CosmicPlungeDiskX");
         private static readonly int PlungeParamsId=Shader.PropertyToID("_CosmicPlungeParams");
+        private static readonly int RelativityBetaId=Shader.PropertyToID("_CosmicRelativityBeta");
+        private static readonly int RelativityViewId=Shader.PropertyToID("_CosmicRelativityView");
         /// <summary>
         /// 突入の円盤（Rs）と内縁の温度（K、表示上の値）。以前は NASA SVS 14576 の橙色に合わせた 5,200 K・明るさ 0.5 で、茶色く暗かった。
         /// 「降着円盤は眩しいべき」（2026-10-05 のユーザー要望）で、内縁を白〜青白く、Bloom のしきい値を超える明るさにしました。
         /// </summary>
         public const float PlungeDiskInner=3,PlungeDiskOuter=12,PlungeDiskTemperature=10000;
-        /// <summary>円盤の明るさ（突入とレンズのブラックホールで同じ値、切り替えで明るさが跳ばないように）。</summary>
-        public const float PlungeDiskBrightness=2.5f;
+        /// <summary>
+        /// 円盤の明るさ（突入とレンズのブラックホールで同じ値、切り替えで明るさが跳ばないように）。2.5 では円盤の内側が露出の後で 1〜4 程度で、
+        /// 白く飛んでいる銀河の中心（99.9% 点 3〜6、最大 70〜96）より暗かった。「どの BH の降着円盤も眩しい明るさに」（2026-10-05 のユーザー要望）で
+        /// 4 倍にしました（luma: の測定で 99.9% 点 4〜6、銀河の中心に並ぶ。8 倍では円盤が白一色に飛んで筋の模様とドップラー効果の明暗が消えた）。
+        /// </summary>
+        public const float PlungeDiskBrightness=10f;
         /// <summary>突入の最初に通常の画面から切り替える半径の区間（Rs、実時間で約 2 秒）。</summary>
         public const double PlungeCrossfadeStart=150,PlungeCrossfadeEnd=100;
         /// <summary>
@@ -85,6 +102,12 @@ namespace Omni.CosmicScale{
         [SerializeField]private float[] m_FlybyCoronaRatios=Array.Empty<float>();
         [Tooltip("いて座A* から見たデータの星の地図（レンズの画面外と突入の背景、CosmicHierarchySkyShading.hlsl）。Scene の生成時に焼きます。")]
         [SerializeField]private Texture2D m_StarMap;
+        [Tooltip("いて座A* の星の地図を実行時に焼き直すときの元（天の川と恒星の点群のメッシュ）と、Scene の地図を焼いた時刻（J2000 からの秒）。")]
+        [SerializeField]private Mesh m_MilkyWayCloudMesh;
+        [SerializeField]private Mesh m_StarCloudMesh;
+        [SerializeField]private double m_StarMapTime;
+        private Texture2D m_RuntimeStarMap;
+        private double m_StarMapBakedTime;
         [SerializeField]private Material m_SkyBakeMaterial;
         private CosmicHierarchySkyAtlas m_SkyAtlas;
         [SerializeField]private L.Transform m_CameraPose;
@@ -116,6 +139,10 @@ namespace Omni.CosmicScale{
         /// <summary>通過天体の枠（CosmicFlybyModel.SlotCount 個、恒星の型ごとの球のあとに体積を VolumeLooks の順）と、恒星のコロナの殻とその直径の比。</summary>
         public void ConfigureFlybys(L.Transform[] slots,L.Transform[] coronas,float[] coronaRatios){this.m_FlybySlots=slots;this.m_FlybyCoronas=coronas;this.m_FlybyCoronaRatios=coronaRatios;}
         public void ConfigureSky(Texture2D starMap){this.m_StarMap=starMap;}
+        /// <summary>星の地図を実行時に焼き直す元のメッシュと、Scene の地図を焼いた時刻。</summary>
+        public void ConfigureStarMapSources(Mesh milkyWay,Mesh stars,double bakedTime){this.m_MilkyWayCloudMesh=milkyWay;this.m_StarCloudMesh=stars;this.m_StarMapTime=bakedTime;}
+        /// <summary>星の地図を焼き直した回数（診断用）。</summary>
+        public int StarMapRebakes{get;private set;}
         /// <summary>淡い光の小さな地図を描く材質（CosmicHierarchySkyBake.shader）。無ければ視線を直接積分します。</summary>
         public void ConfigureSkyBake(Material bake){this.m_SkyBakeMaterial=bake;}
         /// <summary>淡い光の小さな地図（診断用。Play 中だけ）。</summary>
@@ -147,6 +174,30 @@ namespace Omni.CosmicScale{
         public static bool LensActive{get;private set;}
         /// <summary>突入の場面（全画面の光線追跡）を描くか（CosmicLensPass が読む）。</summary>
         public static bool PlungeActive{get;private set;}
+        /// <summary>光速に近い旅の描き替え（光行差・ドップラー効果）を描くか（CosmicLensPass が読む）。</summary>
+        public static bool RelativityActive{get;private set;}
+
+        /// <summary>今の周回（1 から）。偶数周が光速に近い旅です。</summary>
+        public int Lap=>this.m_Lap;
+        /// <summary>今の周回が光速に近い旅か。</summary>
+        public bool RelativisticLap=>this.m_Lap%2==0;
+        /// <summary>この周の旅で、外の宇宙で過ぎた時間と旅行者の時間（秒）。</summary>
+        public double LapOutsideSeconds=>this.m_LapOutsideSeconds;
+        public double LapProperSeconds=>this.m_LapProperSeconds;
+        /// <summary>今の固有速度 w（m/s、直前のフレームの変位 ÷ 実時間）。</summary>
+        public double ProperSpeed=>this.m_ProperSpeed;
+        /// <summary>描き替えに使っている β（カメラの系、画角の上限で下げた後）と、平滑化した見た目の β の大きさ（上限で下げる前）。</summary>
+        public CosmicVector AppliedBeta=>this.m_AppliedBeta;
+        public double DisplayBeta=>this.m_BetaWorld.Length;
+        /// <summary>画面の中心（見る向き）のドップラー因子。</summary>
+        public double CenterDoppler=>CosmicRelativity.Doppler(new CosmicVector(0,0,1),this.m_AppliedBeta);
+        /// <summary>静止系で描いている画面の縦の半画角の tan（描き替えが無効なら元の画角）。</summary>
+        public double RestTanHalf=>this.m_RestTanHalf;
+        private int m_Lap=1;
+        private double m_LapOutsideSeconds,m_LapProperSeconds,m_ProperSpeed,m_StepLength,m_RestTanHalf=Math.Tan(CosmicHierarchyShot.VerticalFovDegrees*Math.PI/360);
+        private CosmicVector m_BetaWorld,m_AppliedBeta;
+        private L.Vector3 m_PreviousCamera;
+        private bool m_PreviousValid,m_BetaPinned;
         /// <summary>突入中か、固有時（Rs/c）、今の状態、終わりまでの固有時（秒）。</summary>
         public bool Plunging=>this.m_Plunging;
         public double PlungeTau=>this.m_PlungeTau;
@@ -176,23 +227,33 @@ namespace Omni.CosmicScale{
             string seed=CosmicScaleDirector.FindArgument(FlybySeedArgument,arguments,Application.absoluteURL);
             if(seed!=null&&int.TryParse(seed,NumberStyles.Integer,CultureInfo.InvariantCulture,out int fixedSeed)){this.m_FixedFlybySeed=fixedSeed;}
             this.RegenerateFlybys(this.m_FixedFlybySeed??Environment.TickCount);
+            string lap=CosmicScaleDirector.FindArgument(LapArgument,arguments,Application.absoluteURL);
+            if(lap!=null&&int.TryParse(lap,NumberStyles.Integer,CultureInfo.InvariantCulture,out int fixedLap)){this.m_Lap=Math.Max(1,fixedLap);}
             this.m_Hold=this.m_U<=0?OpeningHoldSeconds:0;
             this.m_MusicDisabled=CosmicScaleMusic.IsDisabledByArguments(arguments,Application.absoluteURL);
             if(this.m_Music!=null){this.m_Music.loop=true;this.m_Music.playOnAwake=false;this.m_Music.spatialBlend=0;this.m_Music.volume=this.m_MusicVolume;}
             this.m_Started=true;
             ApplyStarMap(this.m_StarMap);
+            this.m_StarMapBakedTime=this.m_StarMapTime;
             this.WriteStaticNodes();
             this.Apply();
             // いて座A* の空は位置が固定なので 1 回だけ描く（天の川の座標の軸の global は Apply が書いた）。
             if(this.m_SkyBakeMaterial!=null&&!s_DebugSgrAOff){
                 this.m_SkyAtlas=new CosmicHierarchySkyAtlas(this.m_SkyBakeMaterial);
-                this.m_SkyAtlas.BakeSgrA();
+                this.m_SkyAtlas.BakeSgrA((float)CosmicMilkyWayLight.ArmAngle);
             }
         }
 
-        private void OnDisable(){LensActive=false;PlungeActive=false;}
+        private void OnDisable(){
+            LensActive=false;PlungeActive=false;RelativityActive=false;
+            // 淡い光の C# 側の腕と棒の角度（静的）を J2000 へ戻します（Play の後の Edit モードとテストへ残さない）。
+            CosmicMilkyWayLight.ArmAngle=0;CosmicMilkyWayLight.BarAngle=0;
+        }
 
-        private void OnDestroy(){if(this.m_SkyAtlas!=null){this.m_SkyAtlas.Release();this.m_SkyAtlas=null;}}
+        private void OnDestroy(){
+            if(this.m_SkyAtlas!=null){this.m_SkyAtlas.Release();this.m_SkyAtlas=null;}
+            if(this.m_RuntimeStarMap!=null){Destroy(this.m_RuntimeStarMap);this.m_RuntimeStarMap=null;}
+        }
 
         /// <summary>開始時刻（J2000.0 からの秒）。ISO 8601 の UTC か秒の数値。読めなければ <paramref name="fallback"/>。</summary>
         public static double ParseEpoch(string text,DateTime fallback){
@@ -209,26 +270,40 @@ namespace Omni.CosmicScale{
             this.m_Seconds=(this.m_Seconds+dt)%TimeWrapSeconds;
             if(!this.InputSuppressed){this.ReadInput();}
             this.Advance(dt);
-            if((this.m_Playing||this.m_Target.HasValue)&&!this.m_Plunging){this.m_SimulationTime+=this.m_State.TimeRate*dt;}
+            if((this.m_Playing||this.m_Target.HasValue)&&!this.m_Plunging){
+                if(this.RelativisticLap){
+                    // 光速に近い旅: 旅行者の時間は実時間、外の時間は √(dt² + (Δx / c)²)（Δx は直前のフレームのカメラの変位）。
+                    double outside=CosmicRelativity.OutsideSeconds(dt,this.m_StepLength);
+                    this.m_SimulationTime+=outside;this.m_LapOutsideSeconds+=outside;this.m_LapProperSeconds+=dt;
+                }else{
+                    this.m_SimulationTime+=this.m_State.TimeRate*dt;
+                }
+            }
             if(this.m_Plunging){this.AdvancePlunge(dt);}
             this.Apply();
+            this.MeasureMotion(dt);
+            this.ApplyRelativity();
             this.UpdateMusic();
         }
 
         /// <summary>再生位置を直接設定します（自動化・受入）。</summary>
-        public void Seek(double u){this.m_U=Math.Clamp(u,0,CosmicHierarchyShot.MaxU);this.m_Target=null;this.m_Hold=0;this.m_Plunging=false;this.Apply();}
+        public void Seek(double u){this.m_U=Math.Clamp(u,0,CosmicHierarchyShot.MaxU);this.m_Target=null;this.m_Hold=0;this.m_Plunging=false;this.ResetMotion();this.Apply();}
         /// <summary>突入の固有時（Rs/c）へ直接移ります（自動化・受入）。最後の場面から始めた状態で、その固有時の位置に置きます。</summary>
         public void SeekPlunge(double tau){
             this.m_U=CosmicHierarchyShot.MaxU;this.m_Target=null;this.m_Hold=0;
-            this.BeginPlunge();
+            this.BeginPlunge();this.ResetMotion();
             this.m_PlungeTau=Math.Clamp(tau,0,CosmicPlungeTrajectory.Default.Duration);this.m_PlungeBlack=0;
             this.Apply();
         }
         /// <summary>時刻（J2000.0 からの秒）を直接設定します（自動化・受入の再現のため）。</summary>
         public void SetSimulationTime(double seconds){this.m_SimulationTime=seconds;this.Apply();}
         public void TravelTo(double u){this.m_Target=Math.Clamp(u,0,CosmicHierarchyShot.MaxU);this.m_Hold=0;}
-        public void Restart(){
+        /// <summary>最初から再生します。<paramref name="nextLap"/> なら次の周回へ（突入の後）、そうでなければ 1 周目へ戻します（Home キー）。</summary>
+        public void Restart(bool nextLap=false){
             this.m_U=0;this.m_Target=null;this.m_Hold=OpeningHoldSeconds;this.m_Playing=true;this.m_DragYaw=0;this.m_DragPitch=0;this.m_Plunging=false;
+            this.m_Lap=nextLap?this.m_Lap+1:1;
+            this.m_LapOutsideSeconds=0;this.m_LapProperSeconds=0;
+            this.ResetMotion();
             // 通過天体は再生のたびに引き直します（種を固定したときは同じ）。
             this.RegenerateFlybys(this.m_FixedFlybySeed??unchecked(this.FlybySeed*1103515245+12345));
         }
@@ -280,6 +355,8 @@ namespace Omni.CosmicScale{
                 // ホイール 1 段（120）で 0.1 場面。前（上）へ回すと近づく。
                 this.m_Playing=false;this.m_Target=null;this.m_Plunging=false;
                 this.m_U=Math.Clamp(this.m_U-wheel/120.0*0.1,0,CosmicHierarchyShot.MaxU);
+                // ホイールは場面を跳ぶ操作なので、旅の速さには数えません。
+                this.ResetMotion();
             }
             if(m.leftButton.isPressed){
                 // 左ドラッグで注視点のまわりに視点を回します（台本の向きに足すずれ。Home で戻ります）。
@@ -303,6 +380,13 @@ namespace Omni.CosmicScale{
                 L.Transform body=Get(this.m_Bodies,i);
                 if(body!=null){body.LocalRotation=this.m_Model.Rotation(i,t).ToLogical();body.SyncUnityTransform();}
             }
+            // 天の川の体積は、腕のパターン速度で剛体回転します（体積の腕は密度波の模様。星の点は差動回転、CosmicPointCloudShading.hlsl）。
+            int milkyWay=CosmicHierarchyCatalog.IndexOf("MilkyWay");
+            L.Transform milkyWayBody=Get(this.m_Bodies,milkyWay);
+            if(milkyWayBody!=null){
+                milkyWayBody.LocalRotation=this.m_Model.MilkyWayBodyRotation(CosmicGalacticRotation.ArmAngle(t,this.m_Model.GalacticRotationSign)).ToLogical();
+                milkyWayBody.SyncUnityTransform();
+            }
             for(int line=0;line<CosmicHierarchyModel.OrbitLineCount;line++){
                 L.Transform pose=Get(this.m_OrbitLines,line);
                 if(pose==null){continue;}
@@ -316,13 +400,24 @@ namespace Omni.CosmicScale{
                 this.m_CameraPose.LocalRotation=this.m_State.CameraRotation.ToLogical();
                 this.m_CameraPose.SyncUnityTransform();
             }
-            if(this.m_Camera!=null){this.m_Camera.fieldOfView=(float)CosmicHierarchyShot.VerticalFovDegrees;}
             LensActive=this.m_State.LensActive;
             // 焼いた体積（CosmicVolumeAtlas）。作成済みなら global を結び直すだけです。焼けない環境では解析的な経路になります。
             CosmicVolumeAtlas.EnsureBaked(this.m_VolumeBake);
             WriteGlobals(this.m_Model,this.m_State,this.m_Seconds,this.m_GlobalState);
-            // カメラの位置から見た淡い光の地図（天の川の外では使わないので描かない。動いたときだけ描き直す）。
-            if(this.m_SkyAtlas!=null&&s_SkyWeight>0.001f){this.m_SkyAtlas.Update(s_SkyOrigin);}
+            this.ApplyRelativity();
+            // カメラの位置から見た淡い光の地図（天の川の外では使わないので描かない。動いたか腕が回ったときだけ描き直す）。
+            float armAngle=(float)CosmicMilkyWayLight.ArmAngle;
+            if(this.m_SkyAtlas!=null&&s_SkyWeight>0.001f){this.m_SkyAtlas.Update(s_SkyOrigin,armAngle);}
+            // いて座A* の空（淡い光の地図と星の地図）は、レンズと突入の場面で、腕が回ったか星が動いていれば描き直します。
+            if(Application.isPlaying&&(this.m_State.LensActive||this.m_Plunging)){
+                if(this.m_SkyAtlas!=null&&!s_DebugSgrAOff&&CosmicHierarchySkyAtlas.AngleDifference(armAngle,this.m_SkyAtlas.SgrAAngle)>CosmicHierarchySkyAtlas.AngleTolerance){this.m_SkyAtlas.BakeSgrA(armAngle);}
+                if(Math.Abs(this.m_SimulationTime-this.m_StarMapBakedTime)>StarMapRebakeSeconds&&this.m_MilkyWayCloudMesh!=null&&this.m_MilkyWayCloudMesh.isReadable){
+                    this.m_RuntimeStarMap=CosmicHierarchyStarMap.Bake(this.m_Model,this.m_SimulationTime,this.m_MilkyWayCloudMesh,this.m_StarCloudMesh,this.m_RuntimeStarMap,out _,out _);
+                    ApplyStarMap(this.m_RuntimeStarMap);
+                    this.m_StarMapBakedTime=this.m_SimulationTime;
+                    this.StarMapRebakes++;
+                }
+            }
             this.ApplyExposure();
         }
 
@@ -462,7 +557,7 @@ namespace Omni.CosmicScale{
             CosmicPlungeTrajectory trajectory=CosmicPlungeTrajectory.Default;
             if(this.m_PlungeTau>=trajectory.Duration){
                 this.m_PlungeBlack+=dt;
-                if(this.m_PlungeBlack>=PlungeBlackSeconds){this.Restart();}
+                if(this.m_PlungeBlack>=PlungeBlackSeconds){this.Restart(true);}
                 return;
             }
             double radius=trajectory.At(this.m_PlungeTau).Radius;
@@ -539,6 +634,7 @@ namespace Omni.CosmicScale{
         /// <summary>shader の global を書きます（Edit モードの見た目を整えるため Scene Builder からも呼びます）。</summary>
         public static void WriteGlobals(CosmicHierarchyModel model,CosmicHierarchyState state,double seconds,Vector4[] buffer){
             CosmicNoiseVolume.EnsureGlobal();
+            WriteGalaxyRotation(model,state.Time);
             for(int i=0;i<buffer.Length;i++){
                 buffer[i]=i<state.Fade.Length?new Vector4(state.Fade[i],state.Emission[i],state.Angle[i],state.Glow[i]):Vector4.zero;
             }
@@ -567,16 +663,33 @@ namespace Omni.CosmicScale{
             Shader.SetGlobalVector(PointExposureId,new Vector4((float)Math.Log10(Math.Max(state.Distance,1)/CosmicHierarchyCatalog.Parsec),0,0,0));
         }
 
+        /// <summary>
+        /// 天の川の差動回転の global（CosmicPointCloudShading.hlsl・CosmicHierarchySkyShading.hlsl）と、淡い光の C# 側の腕と棒の角度を、時刻 <paramref name="t"/> で書きます。
+        /// _CosmicGalaxyRotation: x = J2000 からの Myr、y = 腕の角度、z = 棒の角度、w = 回転の向きの符号。_CosmicGalaxySun: xyz = 太陽の位置（天の川の点群の物体空間）、
+        /// w = 太陽のまわりで点を描かない半径（物体空間）。_CosmicGalaxyCurve: x = Vc（km/s）、y = 立ち上がりの半径（kpc）、z = km/s/kpc → rad/Myr、w = R0（kpc）。
+        /// </summary>
+        public static void WriteGalaxyRotation(CosmicHierarchyModel model,double t){
+            double sign=model.GalacticRotationSign;
+            CosmicMilkyWayLight.ArmAngle=CosmicGalacticRotation.ArmAngle(t,sign);
+            CosmicMilkyWayLight.BarAngle=CosmicGalacticRotation.BarAngle(t,sign);
+            Shader.SetGlobalVector(GalaxyRotationId,new Vector4((float)CosmicGalacticRotation.Myr(t),(float)CosmicMilkyWayLight.ArmAngle,(float)CosmicMilkyWayLight.BarAngle,(float)sign));
+            double unit=CosmicHierarchyCatalogData.MilkyWayCloudRadius/CosmicHierarchyCatalog.Kiloparsec;
+            CosmicVector sun=CosmicHierarchyStarMap.SunKpc(model,t)/unit;
+            Shader.SetGlobalVector(GalaxySunId,new Vector4((float)sun.X,(float)sun.Y,(float)sun.Z,(float)(CosmicHierarchyStarMap.SunHoleKpc/unit)));
+            Shader.SetGlobalVector(GalaxyCurveId,new Vector4((float)CosmicGalacticRotation.FlatSpeed,(float)CosmicGalacticRotation.TurnoverKpc,
+                (float)CosmicGalacticRotation.RadPerMyrPerKmsPerKpc,(float)(CosmicHierarchyCatalog.GalacticCenterDistance/CosmicHierarchyCatalog.Kiloparsec)));
+        }
+
         private static CosmicVector s_AdaptationOrigin=new CosmicVector(double.NaN,0,0);
-        private static double s_AdaptationGain=1;
+        private static double s_AdaptationGain=1,s_AdaptationArm;
 
         /// <summary>
         /// 淡い光の目の順応の倍率（位置は天の川の座標系、kpc）。空の平均の積分は重い（26 方向 × 48 歩）ので、前に計算した位置から
         /// 0.02 kpc + 距離の 5% 以上動いたときだけ計算し直します（平均はスケール長 2.6 kpc の規模でしか変わらない）。
         /// </summary>
         private static double SkyAdaptationGain(CosmicVector local){
-            if(!((local-s_AdaptationOrigin).Length<=0.02+0.05*local.Length)){
-                s_AdaptationOrigin=local;
+            if(!((local-s_AdaptationOrigin).Length<=0.02+0.05*local.Length)||CosmicHierarchySkyAtlas.AngleDifference((float)CosmicMilkyWayLight.ArmAngle,(float)s_AdaptationArm)>CosmicHierarchySkyAtlas.AngleTolerance){
+                s_AdaptationOrigin=local;s_AdaptationArm=CosmicMilkyWayLight.ArmAngle;
                 s_AdaptationGain=CosmicMilkyWayLight.AdaptationGain(CosmicMilkyWayLight.MeanSurfaceBrightness(local));
             }
             return s_AdaptationGain;
@@ -590,6 +703,78 @@ namespace Omni.CosmicScale{
                 this.m_Adjustments.postExposure.overrideState=true;
             }
             this.m_Adjustments.postExposure.value=this.m_State.ExposureEv;
+        }
+
+        /// <summary>次のフレームの変位を測り直します（跳んだ場面の差を旅の速さに数えない）。</summary>
+        private void ResetMotion(){this.m_PreviousValid=false;this.m_StepLength=0;this.m_ProperSpeed=0;this.m_BetaWorld=CosmicVector.Zero;this.m_BetaPinned=false;}
+
+        /// <summary>周回を直接設定します（自動化・受入）。この周の時間の積算と速さの測定は始めからにします。</summary>
+        public void SetLap(int lap){this.m_Lap=Math.Max(1,lap);this.m_LapOutsideSeconds=0;this.m_LapProperSeconds=0;this.ResetMotion();this.Apply();}
+
+        /// <summary>
+        /// 一時停止したまま、今の u を自動再生で通るときの速さ（台本の経路の接線 × 場面の秒数）を見た目の β に固定します（自動化の撮影。
+        /// 再生を再開するか Seek するまで保ちます）。返り値は固有速度 w（m/s）。
+        /// </summary>
+        public double PinTravelVelocity(){
+            const double h=1e-3;
+            double u0=Math.Max(0,this.m_U-h),u1=Math.Min(CosmicHierarchyShot.MaxU,this.m_U+h);
+            var a=new CosmicHierarchyState();var b=new CosmicHierarchyState();
+            CosmicHierarchyShot.Evaluate(this.m_Model,u0,this.m_SimulationTime,this.m_DragYaw,this.m_DragPitch,a);
+            CosmicHierarchyShot.Evaluate(this.m_Model,u1,this.m_SimulationTime,this.m_DragYaw,this.m_DragPitch,b);
+            CosmicVector step=CosmicMath.Difference(b.CameraPosition,a.CameraPosition);
+            double seconds=(u1-u0)*CosmicHierarchyShot.SegmentSeconds((int)Math.Floor(Math.Min(this.m_U,CosmicHierarchyShot.MaxU-1e-9)),SegmentSeconds);
+            this.m_ProperSpeed=seconds>0?step.Length/seconds:0;
+            this.m_BetaWorld=step.Normalized*CosmicRelativity.DisplayBeta(this.m_ProperSpeed);
+            this.m_BetaPinned=true;
+            this.Apply();
+            return this.m_ProperSpeed;
+        }
+
+        /// <summary>
+        /// 光速に近い旅の周回で、このフレームのカメラの変位（ワールド、Logical の差）から固有速度と見た目の β（ワールドの軸、平滑化）を求めます。
+        /// 外の時間は次のフレームでこの変位から進めます（1 フレーム遅れ）。突入中は測りません（突入は自前の光行差で描く）。
+        /// </summary>
+        private void MeasureMotion(double dt){
+            if(!this.RelativisticLap||this.m_Plunging||this.m_State==null){this.ResetMotion();return;}
+            if(this.m_BetaPinned){
+                if(!this.m_Playing){return;}
+                this.m_BetaPinned=false;this.m_PreviousValid=false;
+            }
+            L.Vector3 camera=this.m_State.CameraPosition;
+            CosmicVector target=CosmicVector.Zero;
+            if(this.m_PreviousValid&&dt>0){
+                CosmicVector step=CosmicMath.Difference(camera,this.m_PreviousCamera);
+                this.m_StepLength=step.Length;
+                this.m_ProperSpeed=this.m_StepLength/dt;
+                target=step.Normalized*CosmicRelativity.DisplayBeta(this.m_ProperSpeed);
+            }else{
+                this.m_StepLength=0;this.m_ProperSpeed=0;
+            }
+            double blend=this.m_PreviousValid?1-Math.Exp(-dt/BetaSmoothingSeconds):1;
+            this.m_BetaWorld=this.m_BetaWorld+(target-this.m_BetaWorld)*blend;
+            this.m_PreviousCamera=camera;this.m_PreviousValid=true;
+        }
+
+        /// <summary>
+        /// 光速に近い旅の描き替えの状態を書きます: β をカメラの系へ移し、静止系の画面が描ける画角（<see cref="CosmicRelativity.MaxRestTanHalf"/>）に収まるまで下げ、
+        /// カメラの縦の画角を静止系の画面の画角にします（位置と向きは変えない。投影行列は Radial が描画中に扱うので、画角だけを変えます）。
+        /// </summary>
+        private void ApplyRelativity(){
+            double tanHalf=Math.Tan(CosmicHierarchyShot.VerticalFovDegrees*Math.PI/360);
+            bool on=Application.isPlaying&&this.RelativisticLap&&!this.m_Plunging&&this.m_Camera!=null&&this.m_State!=null;
+            CosmicVector beta=CosmicVector.Zero;
+            double restTan=tanHalf;
+            if(on){
+                CosmicRotation rotation=this.m_State.CameraRotation;
+                CosmicVector right=rotation.Rotate(new CosmicVector(1,0,0)),up=rotation.Rotate(new CosmicVector(0,1,0)),forward=rotation.Rotate(new CosmicVector(0,0,1));
+                beta=new CosmicVector(CosmicVector.Dot(this.m_BetaWorld,right),CosmicVector.Dot(this.m_BetaWorld,up),CosmicVector.Dot(this.m_BetaWorld,forward));
+                beta=CosmicRelativity.LimitBeta(beta,tanHalf,this.m_Camera.aspect>0?this.m_Camera.aspect:16.0/9.0,CosmicRelativity.MaxRestTanHalf,out restTan);
+            }
+            this.m_AppliedBeta=beta;this.m_RestTanHalf=restTan;
+            RelativityActive=on&&beta.Length>1e-5;
+            if(this.m_Camera!=null){this.m_Camera.fieldOfView=(float)(2*Math.Atan(RelativityActive?restTan:tanHalf)*180/Math.PI);}
+            Shader.SetGlobalVector(RelativityBetaId,new Vector4((float)beta.X,(float)beta.Y,(float)beta.Z,RelativityActive?1:0));
+            Shader.SetGlobalVector(RelativityViewId,new Vector4((float)tanHalf,(float)restTan,(float)CosmicRelativity.MaxGain,(float)CosmicRelativity.BrightnessExponent));
         }
 
         private void UpdateMusic(){
