@@ -3,7 +3,7 @@
 # 出典とライセンスは SOURCES.md。6番目の引数は空の明るさとして引く分位点（背景が広がった画像だけ）。--dust は塵の強さ（暗黒帯のある散光星雲は 1、繊維の隙間を塵と見誤りやすいものは小さく）。
 set -euo pipefail
 G=Assets/Development/CosmicScale/GuideSources
-R=Assets/Development/CosmicScale/Resources/CosmicScaleGuides
+R=Assets/Development/CosmicScale/Guides
 mkdir -p "$R"
 run(){ python "$G/make_guides.py" "$G/$1.jpg" "$R/$2.png" --dust "$3" --credit "$4" --url "$5" ${6:+--floor $6}; }
 run eso0926a Eagle 1.0 "ESO" https://www.eso.org/public/images/eso0926a/

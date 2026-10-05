@@ -226,19 +226,23 @@ namespace Omni.CosmicScale.Tests{
         }
 
         /// <summary>
-        /// 画像のガイド（開発用の Resources）は、どれも出典の表示とライセンスの2行を持ちます（CC BY 4.0 の表示義務。
+        /// 画像のガイド（開発用の CosmicGuideLibrary）は、どれも出典の表示とライセンスの2行を持ちます（CC BY 4.0 の表示義務。
         /// 出典の無いガイドは CosmicVolumeAtlas が使わないが、置き忘れを検出する）。ガイドは星雲のスラブにだけ置けます。
+        /// ガイドは Resources に置きません（ガイドを使わない CosmicHierarchy の Player にも入ったため）。
         /// </summary>
         [Test]
         public void EveryImageGuideHasACredit(){
-            foreach(Texture2D guide in Resources.LoadAll<Texture2D>(CosmicVolumeAtlas.GuideFolder)){
-                TextAsset credit=Resources.Load<TextAsset>(CosmicVolumeAtlas.GuideFolder+"/"+guide.name+"Credit");
-                Assert.That(credit,Is.Not.Null,guide.name);
-                string[] lines=credit.text.Replace("\r","").Split('\n');
-                Assert.That(lines.Length,Is.GreaterThanOrEqualTo(2),guide.name);
-                Assert.That(lines[0].Trim(),Is.Not.Empty,guide.name);
-                Assert.That(lines[1].Trim(),Is.Not.Empty,guide.name);
-                Assert.That(CosmicVolumeAtlas.All.Any(s=>s.Id==guide.name&&!s.Galaxy),Is.True,guide.name);
+            Assert.That(Resources.LoadAll<Texture2D>("CosmicScaleGuides"),Is.Empty,"ガイドを Resources に置かない");
+            CosmicGuideLibrary library=CosmicGuideLibrary.Find();
+            if(library==null){Assert.Ignore("画像のガイドがありません（配布物の構成）。");}
+            foreach(CosmicGuideLibrary.Entry entry in library.Entries){
+                Assert.That(entry.Guide,Is.Not.Null,entry.Id);
+                Assert.That(entry.Credit,Is.Not.Null,entry.Id);
+                string[] lines=entry.Credit.text.Replace("\r","").Split('\n');
+                Assert.That(lines.Length,Is.GreaterThanOrEqualTo(2),entry.Id);
+                Assert.That(lines[0].Trim(),Is.Not.Empty,entry.Id);
+                Assert.That(lines[1].Trim(),Is.Not.Empty,entry.Id);
+                Assert.That(CosmicVolumeAtlas.All.Any(s=>s.Id==entry.Id&&!s.Galaxy),Is.True,entry.Id);
             }
         }
 

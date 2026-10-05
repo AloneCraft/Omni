@@ -3,7 +3,7 @@
 CosmicScale の星雲は、公式の天体画像から作った低解像度の「ガイド」（星を除いた 256×256 の RGBA）を元に、起動時に GPU で
 3次元の密度へ再構成します（`Assets/Omni/Demo/CosmicScale/Shaders/CosmicVolumeBake.compute` の `BakeGuided`）。
 元画像とガイドは開発用プロジェクトだけに置き、配布パッケージ（`Assets/Omni`）には含めません。ガイドが無い環境では手続き生成の形になります。
-ガイドを使った星雲を表示している間は、画面に出典とライセンスを表示します（`Resources/CosmicScaleGuides/<Id>Credit.txt`）。
+ガイドを使った星雲を表示している間は、画面に出典とライセンスを表示します（`Guides/<Id>Credit.txt`）。
 
 ガイドの作り直し（プロジェクトのルートで。出典の表示とライセンスの `<Id>Credit.txt` も書きます）:
 

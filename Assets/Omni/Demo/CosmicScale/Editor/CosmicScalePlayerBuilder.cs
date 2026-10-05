@@ -130,7 +130,8 @@ namespace Omni.CosmicScale.Editor{
             try{
                 // デモのカメラは Forward+ の Renderer だけを使うので、ビルドの間だけ Forward の Renderer も Forward+ にする(OmniForwardPlusOnlyBuildScope)。
                 using(OmniForwardPlusOnlyBuildScope.Begin(target,new[]{ScenePath}))
-                using(OmniBuildShaderScope.Begin(CreateShaderRequest(target))){
+                using(OmniBuildShaderScope.Begin(CreateShaderRequest(target)))
+                using(IncludeGuideLibrary()){
                     report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{ScenePath},locationPathName=location,target=target,targetGroup=group,options=BuildOptions.None});
                 }
             }finally{Building=false;}
@@ -164,6 +165,29 @@ namespace Omni.CosmicScale.Editor{
         }
 
         internal static bool Building{get;private set;}
+
+        /// <summary>
+        /// 開発用の画像のガイドの一覧（CosmicGuideLibrary）があれば、ビルドの間だけ PlayerSettings の preloadedAssets に加えて Player に含めます
+        /// （Resources に置くと、ガイドを使わない CosmicHierarchy の Player にも入った）。終わったら元の一覧へ戻します。配布物では資産が無いので何もしません。
+        /// </summary>
+        private static IDisposable IncludeGuideLibrary(){
+            var library=AssetDatabase.LoadAssetAtPath<CosmicGuideLibrary>(CosmicGuideLibrary.EditorPath);
+            UnityEngine.Object[] previous=PlayerSettings.GetPreloadedAssets();
+            if(library==null||Array.IndexOf(previous,library)>=0){return new PreloadedAssetsRestore(null);}
+            var assets=new List<UnityEngine.Object>(previous){library};
+            PlayerSettings.SetPreloadedAssets(assets.ToArray());
+            return new PreloadedAssetsRestore(previous);
+        }
+
+        private sealed class PreloadedAssetsRestore:IDisposable{
+            private UnityEngine.Object[] m_Previous;
+            public PreloadedAssetsRestore(UnityEngine.Object[] previous){this.m_Previous=previous;}
+            public void Dispose(){
+                if(this.m_Previous==null){return;}
+                PlayerSettings.SetPreloadedAssets(this.m_Previous);
+                this.m_Previous=null;
+            }
+        }
 
         /// <summary>残すシェーダーの計算（OmniBuildShaderScope）へ渡す入力です。Scene の依存、対象ビルドの URP 資産、シェーダー自身の宣言から使うシェーダーを集めます。</summary>
         private static OmniBuildShaderRequest CreateShaderRequest(BuildTarget target){

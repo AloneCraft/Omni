@@ -82,12 +82,6 @@ namespace Omni.CosmicScale{
         private static readonly int MipTargetSizeId=Shader.PropertyToID("_MipTargetSize");
         /// <summary>_CosmicGuideBasis の行数（星雲のスラブ 16 個 × 3 行）。シェーダーの配列の長さと同じ。</summary>
         public const int GuideBasisRows=48;
-        /// <summary>
-        /// 画像のガイドの Resources の場所（開発用プロジェクトだけにあり、配布物には含めない）。
-        /// &lt;Id&gt;.png（星を除いた低解像度の RGBA、make_guides.py が作る）と &lt;Id&gt;Credit.txt（1行目 = 出典の表示、2行目 = ライセンス）。
-        /// 無ければその星雲は手続き生成の形のままです。
-        /// </summary>
-        public const string GuideFolder="CosmicScaleGuides";
         private static RenderTexture s_Nebula,s_Galaxy;
         private static readonly System.Collections.Generic.List<RenderTexture> s_MipScratch=new System.Collections.Generic.List<RenderTexture>();
         private static int s_MipScratchFrame;
@@ -141,6 +135,8 @@ namespace Omni.CosmicScale{
             s_Nebula=Create("CosmicNebulaAtlas",n,n,n*NebulaSlabs);
             s_Galaxy=Create("CosmicGalaxyAtlas",g,g,d*GalaxySlabs);
             int nebulaKernel=bake.FindKernel("BakeNebula"),galaxyKernel=bake.FindKernel("BakeGalaxy"),guidedKernel=bake.FindKernel("BakeGuided");
+            // 画像のガイドの一覧（開発用、CosmicGuideLibrary）。無ければ星雲は手続き生成の形のままです。
+            CosmicGuideLibrary library=CosmicGuideLibrary.Find();
             s_GuidedMask=0;s_Credits.Clear();
             var guides=new System.Collections.Generic.List<(int Index,Texture2D Guide)>();
             var eyes=new System.Collections.Generic.Dictionary<int,Vector3>();
@@ -150,10 +146,9 @@ namespace Omni.CosmicScale{
                 RenderTexture target=slab.Galaxy?s_Galaxy:s_Nebula;
                 int kernel=slab.Galaxy?galaxyKernel:nebulaKernel;
                 if(!slab.Galaxy){
-                    Texture2D guide=Resources.Load<Texture2D>(GuideFolder+"/"+slab.Id);
-                    TextAsset credit=Resources.Load<TextAsset>(GuideFolder+"/"+slab.Id+"Credit");
+                    Texture2D guide=null;TextAsset credit=null;
                     // 出典を画面に出せないガイドは使いません（CC BY の表示義務）。
-                    if(guide!=null&&credit!=null){
+                    if(library!=null&&library.TryGet(slab.Id,out guide,out credit)&&credit!=null){
                         string[] lines=credit.text.Replace("\r","").Split('\n');
                         if(lines.Length>=2&&lines[0].Trim().Length>0){
                             kernel=guidedKernel;bake.SetTexture(kernel,GuideId,guide);
