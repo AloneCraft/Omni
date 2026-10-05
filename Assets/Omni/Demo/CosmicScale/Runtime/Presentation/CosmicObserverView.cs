@@ -15,7 +15,7 @@ namespace Omni.CosmicScale{
     ///   俯瞰カメラが主カメラの上の軸の上にあるので、主カメラの視錐台の左右の面（どちらもこの軸を含む）は真横から見え、上下の辺が重なって 2 本の線になります
     ///   （世界の真上に置くと、主カメラの縦の傾きのぶんだけ上下の辺が分かれ、4 本に見えていた）。傾けているので C は画面の下から
     ///   <see cref="OverviewCameraFraction"/> の高さに写り、高さ（<see cref="OverviewHeight"/>）は注視点の圧縮後の位置 T が下から <see cref="OverviewTargetFraction"/> に
-    ///   来る値にして、C から T までを画面の縦いっぱいに広げます。視野は広く（縦 90°）、俯瞰カメラを主カメラに近づけて、C のまわりに円形に並ぶ天体を内側から見ます。
+    ///   来る値にして、C から T までを画面の縦いっぱいに広げます。視野は縦 40°（<see cref="OverviewFieldOfView"/>）で、主役を水平から約 58° の深い角度で見下ろします（圧縮で主カメラの方へ潰れた天体の上側・極が見える）。
     ///   Follow = C（Rig の原点）、位置は CinemachineFollow の FollowOffset（World Space）、向きは Follow の目標の回転（CinemachineRotateWithFollowTarget）。
     ///   <see cref="m_HeightOverride"/> で高さを手で決めることもできます。
     ///   注視点は主カメラの注視点（主役の中心と次の天体の間を連続に動き、各段の主役の位置ではちょうど主役の中心）です。
@@ -50,10 +50,16 @@ namespace Omni.CosmicScale{
         /// <summary>C（主カメラ）を写す、俯瞰の画面の下からの高さ（画面の高さに対する比）。</summary>
         public const float OverviewCameraFraction=0.1f;
         /// <summary>
-        /// 俯瞰カメラを主カメラの下の向きから前へ傾ける角度（度）。縦の視野 90°（tan 1）で、真下の C が画面の下から <see cref="OverviewCameraFraction"/> に
-        /// 写る角度 atan((1 − 2 × 0.1) × 1) です。
+        /// 俯瞰カメラの縦の視野（度）。C を画面の下から <see cref="OverviewCameraFraction"/>、注視点を <see cref="OverviewTargetFraction"/> に置く並びでは、
+        /// 主役を見下ろす角度は視野だけで決まります（90° では水平から約 13° の浅い角度で、圧縮で主カメラの方へ潰れた天体の面しか見えず、
+        /// 極が見えなかった）。40° で水平から約 58° になります（2026-10-05 のユーザーの判断。以前は 90°、その前は 55°）。
         /// </summary>
-        public const float OverviewTiltDegrees=38.6598f;
+        public const float OverviewFieldOfView=40f;
+        /// <summary>
+        /// 俯瞰カメラを主カメラの下の向きから前へ傾ける角度（度）。真下の C が画面の下から <see cref="OverviewCameraFraction"/> に写る角度
+        /// atan((1 − 2 × 0.1) × tan(視野 ÷ 2))。
+        /// </summary>
+        public static readonly float OverviewTiltDegrees=Mathf.Atan((1f-2f*OverviewCameraFraction)*Mathf.Tan(OverviewFieldOfView*0.5f*Mathf.Deg2Rad))*Mathf.Rad2Deg;
         /// <summary>注視点 T を置く、俯瞰の画面の下からの高さ（画面の高さに対する比。上の残りは定規の文字の余白）。</summary>
         public const float OverviewTargetFraction=0.9f;
         /// <summary>
@@ -299,7 +305,7 @@ namespace Omni.CosmicScale{
             Vector3 origin=this.m_Rig.transform.position;
             Quaternion mainRotation=state.CameraRotation;
             if(this.m_FollowTarget!=null){this.m_FollowTarget.SetPositionAndRotation(origin,OverviewRotation(mainRotation));}
-            float tanHalfFov=Mathf.Tan((this.m_OverviewCamera!=null?this.m_OverviewCamera.Lens.FieldOfView:90f)*0.5f*Mathf.Deg2Rad);
+            float tanHalfFov=Mathf.Tan((this.m_OverviewCamera!=null?this.m_OverviewCamera.Lens.FieldOfView:OverviewFieldOfView)*0.5f*Mathf.Deg2Rad);
             float aspect=Screen.height>0?Screen.width*OverviewRect.width/(Screen.height*OverviewRect.height):16f/9f*2f;
             this.Height=this.m_HeightOverride>0?this.m_HeightOverride:OverviewHeightFor(settings,this.m_Director.Layout,state,target,tanHalfFov,aspect);
             if(this.m_Follow!=null){this.m_Follow.FollowOffset=mainRotation*new Vector3(0,this.Height,0);}

@@ -401,10 +401,9 @@ namespace Omni.CosmicScale.Editor{
             EditorUtility.SetDirty(view);
         }
 
-        /// <summary>俯瞰の CinemachineCamera の優先度（Rig の周回枠の VCam は優先度なし）と縦の視野（度、レンズシフトの前）。
-        /// 視野を広くして俯瞰カメラを主カメラに近づけ、C のまわりに円形に並ぶ天体を内側から見ます（2026-10-05 のユーザーの指示。以前は 55°）。</summary>
+        /// <summary>俯瞰の CinemachineCamera の優先度（Rig の周回枠の VCam は優先度なし）と縦の視野（度、<see cref="CosmicObserverView.OverviewFieldOfView"/>）。</summary>
         public const int OverviewPriority=10;
-        public const float OverviewFieldOfView=90f;
+        public const float OverviewFieldOfView=CosmicObserverView.OverviewFieldOfView;
 
         /// <summary>Logical Transform を持たない生成子（Rig の中の Cinemachine のカメラと目標）。</summary>
         private static Transform PlainChild(Transform parent,string id){

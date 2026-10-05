@@ -41,7 +41,7 @@ namespace Omni.CosmicScale.Tests{
         /// </summary>
         [Test]
         public void OverviewSitsOnTheMainCameraUpAxisAndSpansItToTheTarget(){
-            float tan=Mathf.Tan(45f*Mathf.Deg2Rad),aspect=16f/9f*2f;
+            float tan=Mathf.Tan(CosmicObserverView.OverviewFieldOfView*0.5f*Mathf.Deg2Rad),aspect=16f/9f*2f;
             foreach(Quaternion main in new[]{Quaternion.identity,Quaternion.Euler(7,-7,0),Quaternion.Euler(-20,130,5)}){
                 Quaternion rotation=CosmicObserverView.OverviewRotation(main);
                 Vector3 up=main*Vector3.up,forward=main*Vector3.forward;
@@ -106,7 +106,7 @@ namespace Omni.CosmicScale.Tests{
         /// </summary>
         [Test]
         public void OverviewHeightAndReachChangeContinuously(){
-            float tan=Mathf.Tan(45f*Mathf.Deg2Rad),aspect=16f/9f*2f;
+            float tan=Mathf.Tan(CosmicObserverView.OverviewFieldOfView*0.5f*Mathf.Deg2Rad),aspect=16f/9f*2f;
             CosmicLayout layout=CosmicLayout.Default;
             var state=new CosmicShotState(CosmicCatalog.Count);
             float previousHeight=0,previousReach=0;
