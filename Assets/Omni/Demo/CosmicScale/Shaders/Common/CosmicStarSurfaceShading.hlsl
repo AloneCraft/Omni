@@ -130,8 +130,12 @@ float3 CosmicEuvSurface(CosmicSurface s)
     float mottle = CosmicFbmTex(q * 6.0 + float3(seed, t * 0.02, 0.0), observer ? 2 : 4, footprint * 6.0, 2.0, 0.55);
     float holes = smoothstep(0.1, 0.45, CosmicFbmTex(q * 1.3 + seed + 7.0, 2, footprint * 1.3, 2.0, 0.5));
     float level = (0.14 + 0.12 * mottle) * (1.0 - 0.7 * holes);
-    // 暗いフィラメント: 細く曲がりくねった暗い筋（ゆっくり流れる）。
-    float threads = abs(CosmicFbmTex(q * 3.5 + float3(seed + 21.0, 0.0, t * 0.01), 3, footprint * 3.5, 2.0, 0.5));
+    // 暗いフィラメント: 細く曲がりくねった暗い筋。時間で変わるゆがみで、筋がうねりながら流れます
+    // （ゆっくり流すだけでは止まって見えた。2026-10-06 のユーザーの指摘「表面の傷のようなものもアニメーション」）。
+    float3 writhe = float3(CosmicFbmTex(q * 1.6 + float3(0.0, t * 0.06, seed), 2, footprint * 1.6, 2.0, 0.5),
+                           CosmicFbmTex(q * 1.6 + float3(7.3, -t * 0.05, seed + 3.0), 2, footprint * 1.6, 2.0, 0.5),
+                           0.0);
+    float threads = abs(CosmicFbmTex(q * 3.5 + writhe * 0.9 + float3(seed + 21.0, 0.0, t * 0.05), 3, footprint * 3.5, 2.0, 0.5));
     float filament = (1.0 - smoothstep(0.012, 0.045, threads)) * smoothstep(0.05, 0.35, CosmicFbmTex(q * 1.1 + seed + 3.0, 2, footprint, 2.0, 0.5) + 0.2);
     float active = 0, fans = 0, loops = 0, flare = 0;
     [loop] for (int k = 0; k < 5; k++)
@@ -149,15 +153,17 @@ float3 CosmicEuvSurface(CosmicSurface s)
         active += exp(-r * r / (size * size * 0.12));
         // 扇形の筋: 中心から放射状の細い筋（ノイズで揺らし、ちらつく）。
         float angle = atan2(d.y, d.x);
-        float wobble = CosmicNoiseTex(float3(d * 18.0, k + seed + t * 0.05), footprint * 18.0);
-        float streak = pow(0.5 + 0.5 * cos(angle * 14.0 + wobble * 4.0), 5.0);
+        // 筋はゆっくり回り、ゆらぎも時間で変わります（ちらつく扇）。
+        float wobble = CosmicNoiseTex(float3(d * 18.0, k + seed + t * 0.35), footprint * 18.0);
+        float streak = pow(0.5 + 0.5 * cos(angle * 14.0 + wobble * 4.0 + t * 0.15 * (h.z - 0.5)), 5.0);
         fans += streak * exp(-r / (size * 0.9)) * smoothstep(size * 0.06, size * 0.3, r);
         // ループ: 2 つの足元を結ぶ入れ子の楕円の弧。
         float spin = h.x * 6.2831853;
         float2 dr = float2(cos(spin) * d.x - sin(spin) * d.y, sin(spin) * d.x + cos(spin) * d.y) / size;
         [unroll] for (int i = 0; i < 3; i++)
         {
-            float a = 0.45 + 0.25 * i;
+            // ループは脈打つように大きさが変わります。
+            float a = (0.45 + 0.25 * i) * (1.0 + 0.18 * sin(t * 0.8 + k * 1.9 + i * 1.3));
             float2 e = dr / float2(a, a * 0.55);
             float ring = abs(length(e) - 1.0) * a;
             loops += exp(-pow(ring / 0.05, 2.0)) * (dr.y >= 0.0 ? 1.0 : 0.3);
