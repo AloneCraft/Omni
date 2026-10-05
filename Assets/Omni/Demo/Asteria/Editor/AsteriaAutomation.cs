@@ -20,6 +20,7 @@ namespace Omni.Asteria.Editor{
     ///   shot:&lt;名前&gt;:&lt;緯度&gt;:&lt;経度&gt;:&lt;高度 m&gt;[:...]  … カメラを置き、地表の LOD の収束を待って撮影・検査します。
     ///   名前に「@番号」を付けると、その天体（1 = セレナ、2 = ノクティス）の中心と半径を基準にし、その天体の LOD を待ちます。
     ///   shots  … M2 の遠景の標準ショット（100 万 km → 1,000 km）。
+    ///   sun:&lt;高度°&gt;:&lt;方位°&gt;  … 名所の塔から見て主星がその高度・方位（北 0、東 90）にあるよう主星を置きます（Play 中）。sun:reset で Play を始めたときの位置へ戻します。
     /// </summary>
     [InitializeOnLoad]
     public static class AsteriaAutomation{
@@ -34,6 +35,8 @@ namespace Omni.Asteria.Editor{
         private const double ShotDeadlineSeconds=240;
         private static double s_Next;
         private static Job s_Job;
+        /// <summary>sun コマンドで動かす前の、主星が真上にある地点（sun:reset で戻す）。</summary>
+        private static Vector2? s_DefaultSubsolar;
         private static readonly string[] RelatedTests={
             "Omni.Editor.Tests.OmniProductSceneLayoutTests",
         };
@@ -90,7 +93,32 @@ namespace Omni.Asteria.Editor{
             if(text=="play"){OpenSceneSingle();EditorApplication.isPlaying=true;return "entering play";}
             if(text=="stop"){EditorApplication.isPlaying=false;return "exiting play";}
             if(text.StartsWith("view:",StringComparison.Ordinal)){Place(Shot.Parse(text));return Status();}
+            if(text.StartsWith("sun:",StringComparison.Ordinal)){return Sun(text.Substring(4));}
             throw new ArgumentException("未知のコマンド: "+text);
+        }
+
+        /// <summary>名所の塔から見た主星の高度・方位で主星を置きます（reset で元へ）。</summary>
+        private static string Sun(string spec){
+            if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
+            AsteriaShading shading=UnityEngine.Object.FindAnyObjectByType<AsteriaShading>();
+            if(shading==null){throw new InvalidOperationException("AsteriaShading がありません。");}
+            s_DefaultSubsolar??=shading.SubsolarPoint;
+            if(spec=="reset"){
+                shading.SetSubsolarPoint(s_DefaultSubsolar.Value.x,s_DefaultSubsolar.Value.y);
+            }else{
+                string[] p=spec.Split(':');
+                if(p.Length!=2){throw new ArgumentException("sun:<高度°>:<方位°> または sun:reset の形式で指定します: "+spec);}
+                HeroSite(shading,out double lat,out double lon);
+                shading.SetSunAt(lat,lon,Number(p[0]),Number(p[1]));
+            }
+            return Status();
+        }
+
+        /// <summary>主星の高度の基準にする地点（名所の塔の緯度・経度）。</summary>
+        private static void HeroSite(AsteriaShading shading,out double latitudeDeg,out double longitudeDeg){
+            AsteriaNode hero=shading.World.Node("landmarks","heroTower");
+            latitudeDeg=hero.Number("latitudeDeg");
+            longitudeDeg=hero.Number("longitudeDeg");
         }
 
         private static void OpenSceneSingle(){
@@ -122,6 +150,12 @@ namespace Omni.Asteria.Editor{
                 if(layered!=null){b.AppendLine(FormattableString.Invariant($"layered tiles={layered.TileCount} pending={layered.PendingCount} vertices={layered.VertexCount} lastBuildMs={layered.LastBuildMilliseconds:0.0}"));}
                 AsteriaCity city=UnityEngine.Object.FindAnyObjectByType<AsteriaCity>();
                 if(city!=null){b.AppendLine(FormattableString.Invariant($"city blocks={city.BlockCount} buildings={city.BuildingCount} planMs={city.PlanMilliseconds:0} rasterMs={city.RasterMilliseconds:0} tiles={city.TileCount} pending={city.PendingCount} vertices={city.VertexCount} lastBuildMs={city.LastBuildMilliseconds:0.0} heroGround={city.HeroGround:0.0}"));}
+                AsteriaShading shading=UnityEngine.Object.FindAnyObjectByType<AsteriaShading>();
+                if(shading!=null){
+                    HeroSite(shading,out double lat,out double lon);
+                    Vector2 subsolar=shading.SubsolarPoint;
+                    b.AppendLine(FormattableString.Invariant($"sun subsolar={subsolar.x:0.###},{subsolar.y:0.###} heroElevation={shading.SunElevationAt(lat,lon):0.0}"));
+                }
                 b.AppendLine("frame="+Time.frameCount+" dt="+Time.unscaledDeltaTime.ToString("0.0000",CultureInfo.InvariantCulture));
             }
             return b.ToString();
@@ -332,20 +366,31 @@ namespace Omni.Asteria.Editor{
             return line;
         }
 
-        /// <summary>Main Camera を 1920x1080 の RenderTexture へ描画し PNG で保存します（CosmicScaleAutomation と同じ手順の複製）。</summary>
+        /// <summary>
+        /// Main Camera を 1920x1080 の Half の RenderTexture へポストエフェクトありで描画し、sRGB の 8 bit に直して PNG で保存します（Game View と同じ見え方）。
+        /// 8 bit の出力先へ直接描くと URP は HDR を使わず、夜の灯りの明るい点とブルームが消えるためです（記憶 urp-8bit-target-drops-hdr）。
+        /// </summary>
         private static string RenderPng(Camera camera,string folder,string label){
-            var target=new RenderTexture(CaptureWidth,CaptureHeight,24,RenderTextureFormat.ARGB32){name="AsteriaCapture"};
+            var target=new RenderTexture(CaptureWidth,CaptureHeight,24,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear){name="AsteriaCapture"};
             RenderTexture previous=camera.targetTexture;
             try{
                 camera.targetTexture=target;camera.Render();
                 RenderTexture active=RenderTexture.active;RenderTexture.active=target;
-                var image=new Texture2D(CaptureWidth,CaptureHeight,TextureFormat.RGB24,false);
-                image.ReadPixels(new Rect(0,0,CaptureWidth,CaptureHeight),0,0);image.Apply();
+                var linear=new Texture2D(CaptureWidth,CaptureHeight,TextureFormat.RGBAHalf,false,true);
+                linear.ReadPixels(new Rect(0,0,CaptureWidth,CaptureHeight),0,0);linear.Apply();
                 RenderTexture.active=active;
+                Color[] pixels=linear.GetPixels();
+                for(int i=0;i<pixels.Length;i++){
+                    Color c=pixels[i];
+                    pixels[i]=new Color(Mathf.LinearToGammaSpace(Mathf.Clamp01(c.r)),Mathf.LinearToGammaSpace(Mathf.Clamp01(c.g)),Mathf.LinearToGammaSpace(Mathf.Clamp01(c.b)),1);
+                }
+                var image=new Texture2D(CaptureWidth,CaptureHeight,TextureFormat.RGB24,false);
+                image.SetPixels(pixels);image.Apply();
                 Directory.CreateDirectory(folder);
                 string path=Path.GetFullPath(folder+"/"+label+".png");
                 File.WriteAllBytes(path,image.EncodeToPNG());
                 UnityEngine.Object.DestroyImmediate(image);
+                UnityEngine.Object.DestroyImmediate(linear);
                 return path;
             }finally{camera.targetTexture=previous;target.Release();UnityEngine.Object.DestroyImmediate(target);}
         }

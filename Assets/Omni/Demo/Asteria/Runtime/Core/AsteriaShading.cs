@@ -83,6 +83,41 @@ namespace Omni.Asteria{
             this.m_SubsolarLatLon=new Vector2((float)latitudeDeg,(float)longitudeDeg);
         }
 
+        /// <summary>主星が真上にある地点（緯度・経度、度）。</summary>
+        public Vector2 SubsolarPoint=>this.m_SubsolarLatLon;
+
+        /// <summary>
+        /// 地点（緯度・経度、度）から見て、主星が高度 elevationDeg・方位 azimuthDeg（北 0°、東 90°）にあるよう、主星が真上にある地点を置きます。
+        /// 惑星は回さず主星の向きだけを動かすので（設計の約束）、時刻は主星の向きで表します。
+        /// </summary>
+        public void SetSunAt(double latitudeDeg,double longitudeDeg,double elevationDeg,double azimuthDeg){
+            SubsolarFor(latitudeDeg,longitudeDeg,elevationDeg,azimuthDeg,out double lat,out double lon);
+            this.SetSubsolarPoint(lat,lon);
+        }
+
+        /// <summary>地点から見た主星の高度・方位から、主星が真上にある地点（緯度・経度、度）を求めます。</summary>
+        public static void SubsolarFor(double latitudeDeg,double longitudeDeg,double elevationDeg,double azimuthDeg,out double subsolarLatitudeDeg,out double subsolarLongitudeDeg){
+            double lat=latitudeDeg*(Math.PI/180),lon=longitudeDeg*(Math.PI/180);
+            AsteriaFrames.BodyFromLatLon(latitudeDeg,longitudeDeg,out double ux,out double uy,out double uz);
+            // 天体座標での東（経度の増える向き）と北（緯度の増える向き）
+            double ex=Math.Cos(lon),ey=-Math.Sin(lon),ez=0;
+            double nx=-Math.Sin(lat)*Math.Sin(lon),ny=-Math.Sin(lat)*Math.Cos(lon),nz=Math.Cos(lat);
+            double e=elevationDeg*(Math.PI/180),a=azimuthDeg*(Math.PI/180);
+            double sx=Math.Cos(e)*(Math.Cos(a)*nx+Math.Sin(a)*ex)+Math.Sin(e)*ux;
+            double sy=Math.Cos(e)*(Math.Cos(a)*ny+Math.Sin(a)*ey)+Math.Sin(e)*uy;
+            double sz=Math.Cos(e)*(Math.Cos(a)*nz+Math.Sin(a)*ez)+Math.Sin(e)*uz;
+            // 天体座標 (cos φ sin λ, cos φ cos λ, sin φ) の逆
+            subsolarLatitudeDeg=Math.Asin(Math.Clamp(sz,-1,1))*(180/Math.PI);
+            subsolarLongitudeDeg=Math.Atan2(sx,sy)*(180/Math.PI);
+        }
+
+        /// <summary>地点（緯度・経度、度）から見た主星の高度（度）。</summary>
+        public double SunElevationAt(double latitudeDeg,double longitudeDeg){
+            AsteriaFrames.BodyFromLatLon(latitudeDeg,longitudeDeg,out double ux,out double uy,out double uz);
+            Vector3 s=this.SunDirection;
+            return Math.Asin(Math.Clamp(ux*s.x+uy*s.y+uz*s.z,-1,1))*(180/Math.PI);
+        }
+
         private void OnEnable(){
             RenderPipelineManager.beginCameraRendering+=this.BeginCamera;
             // AddComponent の直後（Configure の前）は寸法表が未設定なので、Configure まで待ちます。
