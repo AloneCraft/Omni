@@ -149,9 +149,12 @@ void AsteriaCell(float2 ab, uint level, out uint2 cell, out float2 f)
     f = p - (float2)cell;
 }
 
+// 2 つの単位方向の間の中心角。acos(a·b) は float では 1 の近くの刻み（6e-8）のため、角 θ の刻みが 6e-8 / sin θ になり
+// （惑星の上で 2.3 km より近い距離は 0 か 2.3 km、10 km 先で約 270 m 刻み）、峡谷の端の丸みの谷底が網目になりました。
+// atan2(|a × b|, a·b) はどの角でも約 1e-7 rad（1 m 未満）の誤差に収まります。
 float AsteriaAngle(float3 a, float3 b)
 {
-    return acos(clamp(dot(a, b), -1.0, 1.0));
+    return atan2(length(cross(a, b)), dot(a, b));
 }
 
 // 大円の弧（a→b）までの中心角。C# の AngleToArc と同じ。along は弧に沿った始点からの中心角（弧の外は端に寄せる）、

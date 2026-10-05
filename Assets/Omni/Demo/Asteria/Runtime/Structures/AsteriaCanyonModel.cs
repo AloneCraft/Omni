@@ -467,7 +467,7 @@ namespace Omni.Asteria{
 
         /// <summary>
         /// 縁の壁（内側の縁から 20 m 外、厚さ 200 m、高さ rimWallHeight）。壁は最初の段の高さの RiserOverlap 下まで延ばし、内側の面が最初の段の壁を兼ねます。
-        /// 地形はこの壁の真下で最初の段の高さまで下がるので（AsteriaLayout.CanyonTerrainDepth）、壁がその斜面を隠します。
+        /// 地形はこの壁の真下（外側の面から 100 m 内から内側の面まで）で最初の段の下まで下がるので（AsteriaLayout.CanyonTerrainDepth）、壁がその斜面を隠します。
         /// </summary>
         private void AddRimWall(AsteriaMeshKit kit,in AsteriaLocalFrame frame,Grid grid,double from,double to,int side){
             double inner=this.half+RimWallGap,outer=inner+RimWallThickness;

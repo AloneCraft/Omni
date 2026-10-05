@@ -302,8 +302,16 @@ namespace Omni.Asteria{
         public const double CanyonRimWallGap=20,CanyonRimWallThickness=200;
         /// <summary>地形を段の下の角を結ぶ斜面より下げる深さ（m）。近景の段のメッシュが地形に埋もれないようにします。</summary>
         public const double CanyonTerrainClearance=1;
-        /// <summary>地形が峡谷のために下がり始める、中心線からの距離（m、縁の壁の外側）。</summary>
-        public double CanyonTerrainHalfWidth=>this.canyonHalfWidth+CanyonRimWallGap+CanyonRimWallThickness;
+        /// <summary>
+        /// 縁の壁の下の斜面を、壁の外側の面から内へ寄せる距離（m）と、最初の段の下で地形を余分に下げる深さ（m）。
+        /// 地表 LOD の格子（地上で約 50〜100 m）は斜面の折れ目を直線でつなぐので、外側の折れ目からは格子 1 つ分外まで凹み、
+        /// 内側の折れ目（壁の内側の面）からは格子 1 つ分内まで真の形より上に出ます（急な斜面の傾き × 格子 / 4、格子 100 m で約 90 m）。
+        /// 斜面を壁の外側の面から 100 m 内で始め、最初の段の下を 100 m 余分に下げて、どちらも壁と段のメッシュの下に収めます。
+        /// 斜面を壁の外側の面のちょうど下から始めた版は、壁の外のふもとが格子の間隔で波打って凹みました（2026-10-05 撮影）。
+        /// </summary>
+        public const double CanyonTerrainRimInset=100,CanyonTerrainRimExtra=100;
+        /// <summary>地形が峡谷のために下がり始める、中心線からの距離（m、縁の壁の外側の面から CanyonTerrainRimInset 内）。</summary>
+        public double CanyonTerrainHalfWidth=>this.canyonHalfWidth+CanyonRimWallGap+CanyonRimWallThickness-CanyonTerrainRimInset;
 
         /// <summary>
         /// 設計の段の深さ（m、縁から、正）。中心線からの距離 distance の点の、設計図 S07 の断面: 縁（距離 = 半幅）で最初の段の壁が垂直に下がり、
@@ -317,20 +325,24 @@ namespace Omni.Asteria{
 
         /// <summary>
         /// 地形（地表 LOD の高さ源）の峡谷の深さ（m、縁から、正）。段そのものは地形に持たせず、段の下の角（段の壁のふもと）を結ぶ斜面より
-        /// CanyonTerrainClearance だけ下にします（谷底は段の数 × 段の高さ + 下げた深さ）。縁で最初の段の高さまで下がる斜面は、縁の壁（縁の外 20〜220 m）の
-        /// 真下に幅 200 m で置きます。近景では壁が隠し、斜面がなだらかなので粗いメッシュでも折り返しません（縁に幅 24 m の急斜面を置いた版は、
-        /// 階層 14 の格子で縁がのこぎり状に見えた）。段は近景のメッシュ（AsteriaCanyon）が正確な形で上に重ね、遠くでは地表のシェーダーが段の帯として塗ります。
+        /// CanyonTerrainClearance だけ下にします（谷底は段の数 × 段の高さ + 下げた深さ）。縁で最初の段の下まで下がる斜面は、縁の壁（縁の外 20〜220 m）の
+        /// 真下（壁の外側の面から CanyonTerrainRimInset 内から、内側の面まで）に置き、壁が隠します。最初の段の下は CanyonTerrainRimExtra だけ余分に下げ、
+        /// 余分は谷底へ向かって 0 にします（谷底と最後の段は地形が描くので、高さを変えない）。縁に幅 24 m の急斜面を置いた版は、
+        /// 階層 14 の格子で縁がのこぎり状に見えました（壁の外に出ていたため）。段は近景のメッシュ（AsteriaCanyon）が正確な形で上に重ね、遠くでは地表のシェーダーが段の帯として塗ります。
         /// 段の形を地形に持たせると、帯域制限の幅がパッチの階層ごとに違い、隣り合うパッチの境で高さが段の半分ほど食い違ってスカートが板のように見えました。
         /// </summary>
         public double CanyonTerrainDepth(double distance){
             double fromRim=this.canyonHalfWidth-distance;
-            double inner=-CanyonRimWallGap,outer=-(CanyonRimWallGap+CanyonRimWallThickness);
-            double top=this.canyonStep+CanyonTerrainClearance;
+            double inner=-CanyonRimWallGap,outer=-(CanyonRimWallGap+CanyonRimWallThickness)+CanyonTerrainRimInset;
+            // 余分の深さ: 縁から谷底の始まり（最後の段の壁のふもと）へ向かって CanyonTerrainRimExtra から 0 へ
+            double floorStart=(this.canyonSteps-1)*this.canyonRun;
+            double extra=CanyonTerrainRimExtra*Math.Clamp((floorStart-Math.Max(fromRim,0))/floorStart,0,1);
+            double top=this.canyonStep+CanyonTerrainClearance+CanyonTerrainRimExtra;
             if(fromRim<=outer){return 0;}
             if(fromRim<inner){return top*(fromRim-outer)/(inner-outer);}
             if(fromRim<=0){return top;}
             // 段の壁のふもと（x = k で深さ (k+1) × 段の高さ）を結ぶ斜面
-            return Math.Min(this.canyonSteps*this.canyonStep,this.canyonStep*(fromRim/this.canyonRun+1))+CanyonTerrainClearance;
+            return Math.Min(this.canyonSteps*this.canyonStep,this.canyonStep*(fromRim/this.canyonRun+1))+CanyonTerrainClearance+extra;
         }
         /// <summary>海上のリング施設の断面の半幅（m）。</summary>
         public double OceanRingHalfWidth=>this.oceanRingHalfWidth;

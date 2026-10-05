@@ -36,7 +36,7 @@ namespace Omni.Asteria.Tests{
 
         /// <summary>
         /// 地形（地表 LOD）は、どの段の踏み面よりも CanyonTerrainClearance 以上低い（近景の段のメッシュが地形に埋もれない）。
-        /// 段の壁のふもと（段の下の角）でちょうどその深さ、谷底も同じだけ低い。縁の急斜面の外では 0。
+        /// 段の壁のふもと（段の下の角）でその深さ + 余分（縁で CanyonTerrainRimExtra、谷底へ向かって 0）、谷底は余分なし。縁の壁の下の斜面の外では 0。
         /// </summary>
         [Test]
         public void TerrainStaysBelowTheTreads(){
@@ -52,23 +52,52 @@ namespace Omni.Asteria.Tests{
             }
             // 縁の壁の外では掘らない
             Assert.That(this.layout.CanyonTerrainDepth(this.layout.CanyonTerrainHalfWidth+1),Is.EqualTo(0));
-            for(int k=1;k<this.layout.CanyonSteps;k++){
+            int steps=this.layout.CanyonSteps;
+            for(int k=1;k<steps;k++){
                 // 段の壁 k のふもと（踏み面 k の縁の側）
-                Assert.That(this.layout.CanyonTerrainDepth(half-k*run),Is.EqualTo(250*(k+1)+clearance).Within(1e-6),"段の壁 "+k+" のふもと");
+                double extra=AsteriaLayout.CanyonTerrainRimExtra*(steps-1-k)/(steps-1);
+                Assert.That(this.layout.CanyonTerrainDepth(half-k*run),Is.EqualTo(250*(k+1)+clearance+extra).Within(1e-6),"段の壁 "+k+" のふもと");
             }
             Assert.That(this.layout.CanyonTerrainDepth(0),Is.EqualTo(5000+clearance).Within(1e-9),"谷底");
         }
 
-        /// <summary>地形の深さは中心へ向かって減らず連続で、傾きは縁の壁の下の斜面（段の高さ / 壁の厚さ）を超えない（粗いメッシュでも折り返さない）。</summary>
+        /// <summary>地形の深さは中心へ向かって減らず連続で、傾きは縁の壁の下の斜面を超えない（粗いメッシュでも折り返さない）。</summary>
         [Test]
         public void TerrainDepthIsContinuousAndMonotonic(){
             double previous=0;
-            double limit=(250+AsteriaLayout.CanyonTerrainClearance)/AsteriaLayout.CanyonRimWallThickness;
+            double width=AsteriaLayout.CanyonRimWallThickness-AsteriaLayout.CanyonTerrainRimInset;
+            double limit=(250+AsteriaLayout.CanyonTerrainClearance+AsteriaLayout.CanyonTerrainRimExtra)/width;
             for(double d=this.layout.CanyonTerrainHalfWidth+10;d>=0;d-=0.5){
                 double depth=this.layout.CanyonTerrainDepth(d);
                 Assert.That(depth,Is.GreaterThanOrEqualTo(previous-1e-9),"d = "+d);
                 Assert.That(depth-previous,Is.LessThanOrEqualTo(0.5*limit+1e-6),"d = "+d);
                 previous=depth;
+            }
+        }
+
+        /// <summary>
+        /// 地表 LOD の格子（間隔 25・50・100 m、位置はいろいろ）が地形の深さの点を直線でつないでも、縁の壁の外（縁の外 220 m より外）は凹まず、
+        /// 最初の段から最後の段の踏み面（縁の外 20 m 〜 谷底の始まり）の下に収まる。斜面を壁の外側の面のちょうど下から始めた版は、壁の外のふもとが波打って凹んだ。
+        /// </summary>
+        [Test]
+        public void TerrainInterpolationStaysUnderTheWallAndTreads([Values(25.0,50.0,100.0)]double cell){
+            double half=this.layout.CanyonHalfWidth,run=this.layout.CanyonRun,clearance=AsteriaLayout.CanyonTerrainClearance;
+            double wallOuter=-(AsteriaLayout.CanyonRimWallGap+AsteriaLayout.CanyonRimWallThickness),wallInner=-AsteriaLayout.CanyonRimWallGap;
+            double floorStart=(this.layout.CanyonSteps-1)*run;
+            for(int shift=0;shift<16;shift++){
+                double offset=cell*shift/16;
+                for(double x=wallOuter-300;x<floorStart;x+=cell/8){
+                    // x を挟む格子の点 (v, v + cell) の深さを直線でつなぐ
+                    double v=Math.Floor((x-offset)/cell)*cell+offset,t=(x-v)/cell;
+                    double a=this.layout.CanyonTerrainDepth(half-v),b=this.layout.CanyonTerrainDepth(half-(v+cell));
+                    double depth=a+(b-a)*t;
+                    if(x<=wallOuter){Assert.That(depth,Is.LessThanOrEqualTo(1e-9),$"格子 {cell} m・ずらし {offset} m: 壁の外 {x} m が凹む");}
+                    if(x>=wallInner){
+                        // 踏み面の深さ（縁の外 20 m 〜 縁は最初の段）
+                        double tread=x<=0?250:this.layout.CanyonTreadDepth(half-x);
+                        Assert.That(depth,Is.GreaterThanOrEqualTo(tread+clearance-1e-6),$"格子 {cell} m・ずらし {offset} m: 縁から {x} m で段より上に出る");
+                    }
+                }
             }
         }
 

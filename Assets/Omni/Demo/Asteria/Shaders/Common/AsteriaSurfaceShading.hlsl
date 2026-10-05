@@ -303,12 +303,22 @@ AsteriaSurfaceColor AsteriaCityPlanOverlay(AsteriaSurfaceInfo s, float3 d, Aster
     int count = (int)_AsteriaCityTileInfo.w;
     float built = (all(tile >= 0) && all(tile < count)) ? _AsteriaCityTiles.Load(int3(tile, 0)) : 0.0;
     float far = 1.0 - built;
-    // 建物の壁と、その影が見える割合: 平均の高さが高いほど、斜めから見るほど増えます（壁は日向と日陰の平均で、下地の 0.55 倍）
+    // 建物の壁が見える割合: 視線の天頂角 θ から見ると、高さ h の壁は足元から h tanθ 先までの屋根と地面を隠すので、
+    // 建物の間隔（約 40 m）との比から 1 − exp(−h tanθ / 40)（真上から 0、斜めほど・高いほど 1）。h は画素の平均の高さ。
     float height = plan.a * 600.0;
-    float oblique = 1.0 - abs(dot(s.view, d));
-    float facade = saturate(height / 150.0) * (0.35 + 0.65 * oblique);
+    float cosView = max(abs(dot(s.view, d)), 0.05);
+    float tanView = sqrt(saturate(1.0 - cosView * cosView)) / cosView;
+    float facade = 1.0 - exp(-height * tanView / 40.0);
+    // 壁の明るさ: 見えている壁はカメラの側を向くので、その向きと主星の水平の向きから直射を求めます。照明は地面の法線（直射 sin e）で
+    // 掛かるので、壁の直射（主星の水平成分との内積）との比で下地を変え、日陰の壁は空の光だけ（地面の約 1/4）とします。
+    // 一定の 0.55 倍の版は、主星の側を向いて見ると（見える壁が日陰）、近景の建物より明るく浮きました。
+    float3 sunLayout = AsteriaBodyToLayout(normalize(_AsteriaSunDirection.xyz));
+    float sinSun = max(dot(sunLayout, d), 0.05);
+    float3 sunFlat = sunLayout - dot(sunLayout, d) * d;
+    float3 viewFlat = s.view - dot(s.view, d) * d;
+    float wallSun = saturate(dot(viewFlat / max(length(viewFlat), 1e-4), sunFlat)) / sinSun;
     float3 albedo = lerp(AsteriaCityPaving, AsteriaCityRoof, plan.r);
-    albedo = lerp(albedo, AsteriaCityFacade * 0.55, facade);
+    albedo = lerp(albedo, AsteriaCityFacade * clamp(0.25 + wallSun, 0.25, 1.5), facade);
     albedo = lerp(albedo, AsteriaCityPark, plan.g);
     albedo = lerp(albedo, AsteriaCityWater, plan.b);
     AsteriaSurfaceColor city = (AsteriaSurfaceColor)0;
