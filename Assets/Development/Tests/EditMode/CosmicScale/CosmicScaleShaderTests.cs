@@ -80,6 +80,29 @@ namespace Omni.CosmicScale.Tests{
         }
 
         /// <summary>
+        /// 星雲の星のメッシュ: 星の数の上限と同じ数の四角形（4 頂点）で、TEXCOORD0 = (角 x, 角 y, 星の番号, 0)。頂点の位置は使わない（0）ので、
+        /// 境界は物体の球（直径 1）を包む箱にします（点の境界のままだと、星雲の中心が画面の外に出ると星ごと消える）。
+        /// </summary>
+        [Test]
+        public void NebulaStarsMeshHasOneQuadPerStarSlot(){
+            Mesh mesh=Omni.CosmicScale.Editor.CosmicScaleMeshBuilder.CreateNebulaStars("NebulaStarsTest");
+            try{
+                Assert.That(mesh.vertexCount,Is.EqualTo(CosmicVolumeAtlas.MaxStars*4));
+                Assert.That(mesh.GetIndexCount(0),Is.EqualTo((uint)(CosmicVolumeAtlas.MaxStars*6)));
+                var shape=new List<Vector4>();mesh.GetUVs(0,shape);
+                for(int i=0;i<CosmicVolumeAtlas.MaxStars;i+=CosmicVolumeAtlas.MaxStars/16){
+                    for(int corner=0;corner<4;corner++){
+                        Vector4 value=shape[i*4+corner];
+                        Assert.That(value.z,Is.EqualTo(i),"星の番号");
+                        Assert.That(Mathf.Abs(value.x),Is.EqualTo(1f));Assert.That(Mathf.Abs(value.y),Is.EqualTo(1f));
+                    }
+                }
+                Assert.That(mesh.bounds.size,Is.EqualTo(Vector3.one));
+                Assert.That(mesh.bounds.center,Is.EqualTo(Vector3.zero));
+            }finally{Object.DestroyImmediate(mesh);}
+        }
+
+        /// <summary>
         /// 鉄原子の印: 電子は K・L・M・N の殻に 2・8・14・2 個で、どの電子も自分の殻の半径の球面の上を回ります（回転の軸は単位で、電子ごとに違う。
         /// 2026-10-05 のユーザーの指示: 平面ではなく球の中を縦横無尽に。ただし半径はあるべき殻の位置）。印は 4 頂点で 1 つ。
         /// </summary>

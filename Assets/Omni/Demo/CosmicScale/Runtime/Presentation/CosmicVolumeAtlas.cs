@@ -12,7 +12,8 @@ namespace Omni.CosmicScale{
     /// 画像のガイドがある星雲は、ガイドの画像を配列のテクスチャ（_CosmicGuideArray）にもまとめます。形の模型（<see cref="ModelOf"/>、
     /// CosmicNebulaModels.hlsl）がある星雲は、画像の滑らかな下地を模型の体積に、細部を模型の厚さの無い曲面の上に置いて描き（CosmicGuidedNebula。
     /// 主役のカメラからの視線ごとの曲面の重みの合計と体積の密度の積分を _CosmicGuideColumn に焼いて割り、正面を画像に一致させる）、
-    /// 模型の無い星雲はカメラへ向く 1 枚の面で描きます（CosmicGuidedCards）。
+    /// 模型の無い星雲はカメラへ向く 1 枚の面で描きます（CosmicGuidedCards）。形の模型がある星雲は、ガイドから除いた星の一覧（CosmicGuideLibrary）を
+    /// 配列のテクスチャ（_CosmicNebulaStars）にまとめ、星の数を _CosmicGuideModel の z に入れます（CosmicNebulaStars.shader が点で描く）。
     /// 配列を作れない環境（ガイドの寸法・形式が揃わない、テクスチャの複写ができない）では、焼いた体積で描きます。
     /// </summary>
     public static class CosmicVolumeAtlas{
@@ -81,6 +82,13 @@ namespace Omni.CosmicScale{
         private static readonly int MipTargetId=Shader.PropertyToID("_MipTarget");
         private static readonly int MipSourceSizeId=Shader.PropertyToID("_MipSourceSize");
         private static readonly int MipTargetSizeId=Shader.PropertyToID("_MipTargetSize");
+        private static readonly int NebulaStarsId=Shader.PropertyToID("_CosmicNebulaStars");
+        private static readonly int NebulaStarsInfoId=Shader.PropertyToID("_CosmicNebulaStarsInfo");
+        /// <summary>星雲の星のテクスチャの 1 行の星の数（1 つの星は 2 画素）。</summary>
+        public const int StarsPerRow=256;
+        /// <summary>1 つの星雲の星の数の上限（星の一覧は明るい順なので、超えた分は暗い星から落とします）。星のメッシュの四角形の数と同じ。</summary>
+        public const int MaxStars=8192;
+        private static Texture2DArray s_Stars,s_EmptyStars;
         /// <summary>_CosmicGuideBasis の行数（星雲のスラブ 16 個 × 3 行）。シェーダーの配列の長さと同じ。</summary>
         public const int GuideBasisRows=48;
         private static RenderTexture s_Nebula,s_Galaxy;
@@ -186,6 +194,7 @@ namespace Omni.CosmicScale{
             BuildMipmaps(bake,s_Nebula);BuildMipmaps(bake,s_Galaxy);
             s_GuideArray=CreateGuideArray(guides);
             if(s_GuideArray!=null){BakeGuideColumns(bake,eyes);}
+            s_Stars=s_GuideColumn!=null?CreateStarArray(library):null;
             Bind();
         }
 
@@ -209,7 +218,85 @@ namespace Omni.CosmicScale{
             Shader.SetGlobalVectorArray(GuideModelId,s_GuideModel);
             // 積分のテクスチャが無いとき（模型が無い）も、シェーダーの配列のテクスチャには何かを結び付けておきます。
             Shader.SetGlobalTexture(GuideColumnId,s_GuideColumn!=null?s_GuideColumn:(Texture)bound);
+            // 星の一覧が無いとき（配布物）も、シェーダーの配列のテクスチャには何かを結び付けておきます（星の数は 0）。
+            if(s_Stars==null&&s_EmptyStars==null){
+                s_EmptyStars=new Texture2DArray(2,1,1,TextureFormat.RGBA32,false,true){name="CosmicNebulaStarsEmpty",filterMode=FilterMode.Point,hideFlags=HideFlags.DontSave};
+                s_EmptyStars.SetPixels(new[]{Color.clear,Color.clear},0);s_EmptyStars.Apply(false,true);
+            }
+            Shader.SetGlobalTexture(NebulaStarsId,s_Stars!=null?s_Stars:s_EmptyStars);
+            Shader.SetGlobalVector(NebulaStarsInfoId,new Vector4(StarsPerRow,0,0,0));
             Shader.SetGlobalFloat(BakedId,1);
+        }
+
+        /// <summary>
+        /// 形の模型がある星雲の星の一覧を、配列のテクスチャ（スライス = 星雲のスラブの番号）へ入れ、星の数を _CosmicGuideModel の z に入れます。
+        /// 星の一覧が 1 つも無いか、浮動小数のテクスチャが使えない環境では null（星を描かない）。
+        /// </summary>
+        private static Texture2DArray CreateStarArray(CosmicGuideLibrary library){
+            if(library==null||!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAFloat)){return null;}
+            var lists=new System.Collections.Generic.List<(int Index,Color[] Texels,int Count)>();
+            int slices=0,rows=1;
+            foreach(Slab slab in All){
+                if(slab.Galaxy||s_GuideModel[slab.Index].x<0.5f||!library.TryGetStars(slab.Id,out TextAsset stars)){continue;}
+                var texels=new Color[StarsPerRow*2*(MaxStars/StarsPerRow)];
+                int count=WriteStars(stars.text,texels,slab.Seed);
+                if(count==0){continue;}
+                lists.Add((slab.Index,texels,count));
+                slices=Math.Max(slices,slab.Index+1);rows=Math.Max(rows,(count+StarsPerRow-1)/StarsPerRow);
+            }
+            if(lists.Count==0){return null;}
+            var array=new Texture2DArray(StarsPerRow*2,rows,slices,TextureFormat.RGBAFloat,false,true){
+                name="CosmicNebulaStars",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Point,hideFlags=HideFlags.DontSave,
+            };
+            int width=StarsPerRow*2;
+            foreach(var (index,texels,count) in lists){
+                var slice=new Color[width*rows];
+                Array.Copy(texels,slice,Math.Min(slice.Length,texels.Length));
+                array.SetPixels(slice,index);
+                s_GuideModel[index].z=count;
+            }
+            array.Apply(false,true);
+            return array;
+        }
+
+        /// <summary>
+        /// 星の一覧（CSV、1 行目が列の名前。px, py, r, g, b は必須、z は任意）を、星雲の星のテクスチャの画素の並び（星 k の 2 画素は
+        /// 行 k / <see cref="StarsPerRow"/> の 2 (k mod <see cref="StarsPerRow"/>) と +1）へ書き、星の数を返します。
+        /// 1 つ目の画素 = (px, py, z, 一様乱数)、2 つ目 = (r, g, b, 0)。z が無い星は 9（模型の密度から奥行きを選ぶ）。
+        /// 乱数は星雲のシードと星の番号から決めます（毎回同じ奥行き）。<see cref="MaxStars"/> を超えた行と、数値の読めない行は使いません。
+        /// </summary>
+        public static int WriteStars(string csv,Color[] texels,int seed){
+            string[] lines=csv.Replace("\r","").Split('\n');
+            if(lines.Length==0){return 0;}
+            string[] header=lines[0].Split(',');
+            int Column(string name)=>Array.IndexOf(header,name);
+            int px=Column("px"),py=Column("py"),r=Column("r"),g=Column("g"),b=Column("b"),z=Column("z");
+            if(px<0||py<0||r<0||g<0||b<0){return 0;}
+            int capacity=Math.Min(MaxStars,texels.Length/2);
+            int count=0;
+            var invariant=System.Globalization.CultureInfo.InvariantCulture;
+            const System.Globalization.NumberStyles style=System.Globalization.NumberStyles.Float;
+            for(int line=1;line<lines.Length&&count<capacity;line++){
+                string[] cells=lines[line].Split(',');
+                if(cells.Length<header.Length){continue;}
+                if(!float.TryParse(cells[px],style,invariant,out float x)||!float.TryParse(cells[py],style,invariant,out float y)||
+                   !float.TryParse(cells[r],style,invariant,out float red)||!float.TryParse(cells[g],style,invariant,out float green)||
+                   !float.TryParse(cells[b],style,invariant,out float blue)){continue;}
+                float depth=9;
+                if(z>=0&&float.TryParse(cells[z],style,invariant,out float fixedDepth)&&Math.Abs(fixedDepth)<=1.5f){depth=fixedDepth;}
+                int texel=(count/StarsPerRow)*StarsPerRow*2+(count%StarsPerRow)*2;
+                texels[texel]=new Color(x,y,depth,StarRandom(seed,count));
+                texels[texel+1]=new Color(red,green,blue,0);
+                count++;
+            }
+            return count;
+        }
+
+        /// <summary>星ごとの一様乱数 [0, 1)（整数のハッシュ）。</summary>
+        public static float StarRandom(int seed,int index){
+            uint h=(uint)seed*0x9E3779B9u^(uint)index*0x85EBCA6Bu;
+            h^=h>>16;h*=0x7FEB352Du;h^=h>>15;h*=0x846CA68Bu;h^=h>>16;
+            return (h>>8)*(1f/16777216f);
         }
 
         /// <summary>
@@ -321,6 +408,7 @@ namespace Omni.CosmicScale{
             if(s_Galaxy!=null){s_Galaxy.Release();UnityEngine.Object.DestroyImmediate(s_Galaxy);s_Galaxy=null;}
             if(s_GuideArray!=null){UnityEngine.Object.DestroyImmediate(s_GuideArray);s_GuideArray=null;}
             if(s_GuideColumn!=null){s_GuideColumn.Release();UnityEngine.Object.DestroyImmediate(s_GuideColumn);s_GuideColumn=null;}
+            if(s_Stars!=null){UnityEngine.Object.DestroyImmediate(s_Stars);s_Stars=null;}
             Array.Clear(s_GuideModel,0,s_GuideModel.Length);
         }
     }

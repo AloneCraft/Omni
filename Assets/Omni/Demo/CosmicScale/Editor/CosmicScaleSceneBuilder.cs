@@ -35,7 +35,8 @@ namespace Omni.CosmicScale.Editor{
         public const string GolfBallMeshPath=Folder+"/Meshes/CosmicGolfBall.asset",AtomMarksMeshPath=Folder+"/Meshes/CosmicAtomMarks.asset",HemoglobinMeshPath=Folder+"/Meshes/CosmicHemoglobin.asset",
             ProtonMarksMeshPath=Folder+"/Meshes/CosmicProtonMarks.asset",
             RedBloodCellMeshPath=Folder+"/Meshes/CosmicRedBloodCell.asset",GrainMeshPath=Folder+"/Meshes/CosmicGrain.asset",
-            NucleonMeshPath=Folder+"/Meshes/CosmicNucleon.asset",NucleusMeshPath=Folder+"/Meshes/CosmicNucleus.asset";
+            NucleonMeshPath=Folder+"/Meshes/CosmicNucleon.asset",NucleusMeshPath=Folder+"/Meshes/CosmicNucleus.asset",
+            NebulaStarsMeshPath=Folder+"/Meshes/CosmicNebulaStars.asset";
         /// <summary>ゴルフボールのメッシュの分割数（立方体の 1 面あたり。間隔 約 0.011 rad で、ディンプルの半径に頂点 8 個）。</summary>
         public const int GolfBallFacets=144;
         /// <summary>砂粒の形のシード。</summary>
@@ -62,6 +63,10 @@ namespace Omni.CosmicScale.Editor{
             CosmicShaderKind.BlackHole=>"CosmicBlackHole",CosmicShaderKind.Micro=>"CosmicMicroLit",CosmicShaderKind.Marks=>"CosmicMicroMarks",_=>"CosmicVolume",
         }+".shader";
         public const string CoronaShaderPath=ShaderFolder+"/CosmicStarCorona.shader";
+        /// <summary>画像のガイドの星雲の星（形の模型がある星雲ごとに、本体と同じ位置・向き・大きさの別の Logical Transform に描く）。</summary>
+        public const string NebulaStarsShaderPath=ShaderFolder+"/CosmicNebulaStars.shader";
+        /// <summary>星雲の星の点の半径の最小と最大（画素）。</summary>
+        public const float NebulaStarMinRadius=1.5f,NebulaStarMaxRadius=5f;
         /// <summary>分割した地面（PlanetSurfaceLod のパッチ）を描くシェーダーと、その材質の名前の接尾辞（例: MoonSurface.mat）。</summary>
         public const string PatchShaderPath=ShaderFolder+"/CosmicPlanetPatch.shader",SurfaceMaterialSuffix="Surface";
         public const string SkyShaderPath=ShaderFolder+"/CosmicSky.shader";
@@ -106,6 +111,7 @@ namespace Omni.CosmicScale.Editor{
             Mesh grain=SaveAsset(CosmicScaleMeshBuilder.CreateGrain(GrainSeed,160,80,"CosmicGrain"),GrainMeshPath);
             Mesh nucleon=SaveAsset(CosmicScaleMeshBuilder.CreateNucleon("CosmicNucleon"),NucleonMeshPath);
             Mesh nucleus=SaveAsset(CosmicScaleMeshBuilder.CreateNucleus("CosmicNucleus"),NucleusMeshPath);
+            Mesh nebulaStars=SaveAsset(CosmicScaleMeshBuilder.CreateNebulaStars("CosmicNebulaStars"),NebulaStarsMeshPath);
             Mesh MeshOf(CosmicMeshKind kind)=>kind switch{
                 CosmicMeshKind.GolfBall=>golfBall,CosmicMeshKind.AtomMarks=>atomMarks,CosmicMeshKind.ProtonMarks=>protonMarks,CosmicMeshKind.Hemoglobin=>hemoglobin,CosmicMeshKind.RedBloodCell=>redBloodCell,CosmicMeshKind.Grain=>grain,CosmicMeshKind.Nucleon=>nucleon,CosmicMeshKind.Nucleus=>nucleus,_=>sphere,
             };
@@ -113,7 +119,7 @@ namespace Omni.CosmicScale.Editor{
             if(worldObject.GetComponent<L.Transform>()==null){worldObject.AddComponent<L.Transform>();}
             Transform world=worldObject.transform;
             CosmicLayout layout=CosmicLayout.Default;
-            int coronas=0,jets=0;
+            int coronas=0,jets=0,starFields=0;
             var splitSurfaces=new List<(CosmicPlanetSurface Surface,CosmicEntry Entry,Material Material,MeshRenderer Legacy)>();
             for(int i=0;i<CosmicCatalog.Count;i++){
                 CosmicEntry entry=CosmicCatalog.All[i];
@@ -130,6 +136,13 @@ namespace Omni.CosmicScale.Editor{
                     L.Transform marks=Root(world,entry.Id+" Marks",placement.Center,CosmicMath.Rotation(placement.Rotation));
                     marks.LocalScale=new L.Vector3(scale,scale,scale);marks.SyncUnityTransform();
                     Renderer(marks.gameObject,MeshOf(look.MarksMesh),MarksMaterial(i,entry,look));
+                }
+                if(look.Shader==CosmicShaderKind.Volume&&CosmicVolumeAtlas.ModelOf(entry.Id)>0){
+                    // 星雲の星（CosmicNebulaStars）: 本体と同じ位置・向き・大きさ。星のデータは実行時に開発用の星の一覧から読みます（配布物では描かない）。
+                    L.Transform stars=Root(world,entry.Id+" Stars",placement.Center,CosmicMath.Rotation(placement.Rotation));
+                    stars.LocalScale=new L.Vector3(scale,scale,scale);stars.SyncUnityTransform();
+                    Renderer(stars.gameObject,nebulaStars,NebulaStarsMaterial(i,entry,look));
+                    starFields++;
                 }
                 if(look.SplitSurface){
                     // 分割した地面（PlanetSurfaceLod）: 天体と同じ位置・向きの倍率 1 の Logical Transform。Play 中はパッチで描き、球は隠します。
@@ -188,7 +201,7 @@ namespace Omni.CosmicScale.Editor{
             RenderSettings.skybox=SkyMaterial();RenderSettings.sun=null;
             // Edit モードの見た目（global）を再生位置 0 で入れておきます。
             CosmicScaleDirector.WriteGlobals(state,0,new Vector4[CosmicScaleDirector.MaxBodies]);
-            return FormattableString.Invariant($"entries={CosmicCatalog.Count}; coronas={coronas}; jets={jets}; sphere={SphereLongitudeSegments}x{SphereLatitudeSegments} vertices={sphere.vertexCount}; swept={swept}");
+            return FormattableString.Invariant($"entries={CosmicCatalog.Count}; coronas={coronas}; jets={jets}; starFields={starFields}; sphere={SphereLongitudeSegments}x{SphereLatitudeSegments} vertices={sphere.vertexCount}; swept={swept}");
         }
 
         private static CosmicShaderKind ShaderKind(this CosmicEntry entry)=>CosmicScaleLooks.ShaderOf(entry);
@@ -217,6 +230,16 @@ namespace Omni.CosmicScale.Editor{
             Material material=ShaderMaterial(Folder+"/Materials/"+entry.Id+"Marks.mat",entry.Id+"Marks",ShaderPath(CosmicShaderKind.Marks));
             Apply(material,index,0,look.Seed,Vector4.zero,look.MarksP1,Vector4.zero,Vector4.zero);
             material.SetFloat("_MarksZTest",(float)(look.MarksOnTop?UnityEngine.Rendering.CompareFunction.Always:UnityEngine.Rendering.CompareFunction.LessEqual));
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        /// <summary>星雲の星の材質: 本体と同じ段の番号・スラブの番号、明るさは星雲の体積と同じ（_CosmicP0.w × _CosmicP1.w）、本体の直後に描きます。</summary>
+        private static Material NebulaStarsMaterial(int index,CosmicEntry entry,CosmicLook look){
+            Material material=ShaderMaterial(Folder+"/Materials/"+entry.Id+"Stars.mat",entry.Id+"Stars",NebulaStarsShaderPath);
+            Apply(material,index,0,look.Seed,new Vector4(0,0,0,look.P0.w*look.P1.w),Vector4.zero,new Vector4(NebulaStarMinRadius,NebulaStarMaxRadius,0,0),Vector4.zero);
+            Vector4 body=material.GetVector("_CosmicBody");body.w=CosmicVolumeAtlas.CodeOf(entry.Id);material.SetVector("_CosmicBody",body);
+            material.renderQueue=look.RenderQueue+1;
             EditorUtility.SetDirty(material);
             return material;
         }

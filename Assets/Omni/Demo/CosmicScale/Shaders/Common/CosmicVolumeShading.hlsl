@@ -12,6 +12,7 @@
 #define COSMIC_VOLUME_SHADING_INCLUDED
 
 #include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicNebulaModels.hlsl"
+#include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicGuideGlobals.hlsl"
 
 #define COSMIC_VOLUME_STEPS 32
 
@@ -510,16 +511,10 @@ float4 CosmicGlobularCluster(CosmicRay ray)
 // 筋にならず、近くでも guide の解像度（256²）まで細かく見えます。物理的な形ではなく見た目のための作りです。
 // 奥行きの違う数枚の層に分けると、近いほど層ごとの拡大率が違い、同じ模様が中心から放射状にずれて重なって見えたため1枚にしました。
 TEXTURE2D_ARRAY(_CosmicGuideArray); SAMPLER(sampler_CosmicGuideArray);
-// 星雲のスラブごとに 3 行: 画像の x 軸、y 軸、奥行き（主役のカメラは −z の側）。q（単位半径）の座標。
-// w は主役のときのカメラの位置（画像の面の座標、見た目の半径 = 1）の x・y・z。
-float4 _CosmicGuideBasis[48];
-// 星雲のスラブごと: x = 形の模型の番号（CosmicNebulaModels.hlsl、0 は模型なし）、y = _CosmicGuideColumn の層の番号。
-float4 _CosmicGuideModel[16];
+// _CosmicGuideBasis・_CosmicGuideModel・_CosmicGuideCards は CosmicGuideGlobals.hlsl（星雲の星と共有）。
 // 形の模型の視線ごとの合計（CosmicVolumeBake.compute の BakeGuideColumn）。R = 曲面の「重み × 見る向きの倍率」の合計、G = 塵の層を載せる交点の番号、
 // B = 下地の体積の密度の積分。
 TEXTURE2D_ARRAY(_CosmicGuideColumn); SAMPLER(sampler_CosmicGuideColumn);
-// 1 = guide の配列がある（面で描く）。0 = 焼いた体積で描く。
-float _CosmicGuideCards;
 // x = guide の一辺の画素数、y = ミップの数。
 float4 _CosmicGuideInfo;
 

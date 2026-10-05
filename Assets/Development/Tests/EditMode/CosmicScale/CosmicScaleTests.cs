@@ -247,6 +247,63 @@ namespace Omni.CosmicScale.Tests{
         }
 
         /// <summary>
+        /// 星雲の星の一覧（CSV）の読み込み: 列は名前で探し（make_guides.py の余分な列は無視）、星 k は 2 画素
+        /// （(px, py, z, 乱数) と (r, g, b, 0)）で行 k / StarsPerRow に並びます。z の列が無いか |z| > 1.5 の星は 9（模型の密度から奥行きを選ぶ）、
+        /// 読めない行は飛ばし、星の数は上限で止めます。乱数は星雲のシードと星の番号で決まり [0, 1) です。
+        /// </summary>
+        [Test]
+        public void NebulaStarListsAreReadIntoTexelPairs(){
+            string csv="x,y,px,py,r,g,b,peak,z\n"+
+                       "1,2,0.5,-0.25,1e-4,2e-4,3e-4,0.9,0.1\n"+
+                       "3,4,-0.75,0.125,4e-5,5e-5,6e-5,0.5,\n"+
+                       "bad,line\n"+
+                       "5,6,0.0,0.0,1e-6,1e-6,1e-6,0.1,7\n";
+            var texels=new Color[CosmicVolumeAtlas.StarsPerRow*2*2];
+            int count=CosmicVolumeAtlas.WriteStars(csv,texels,113);
+            Assert.That(count,Is.EqualTo(3));
+            Assert.That(texels[0].r,Is.EqualTo(0.5f));Assert.That(texels[0].g,Is.EqualTo(-0.25f));Assert.That(texels[0].b,Is.EqualTo(0.1f));
+            Assert.That(texels[1],Is.EqualTo(new Color(1e-4f,2e-4f,3e-4f,0)));
+            Assert.That(texels[2].r,Is.EqualTo(-0.75f));Assert.That(texels[2].b,Is.EqualTo(9f),"z が空の星は模型から選ぶ");
+            Assert.That(texels[4].b,Is.EqualTo(9f),"|z| > 1.5 の星は模型から選ぶ");
+            Assert.That(texels[0].a,Is.EqualTo(CosmicVolumeAtlas.StarRandom(113,0)));
+            for(int k=0;k<1000;k++){float u=CosmicVolumeAtlas.StarRandom(113,k);Assert.That(u,Is.GreaterThanOrEqualTo(0f).And.LessThan(1f));}
+            Assert.That(CosmicVolumeAtlas.StarRandom(113,1),Is.Not.EqualTo(CosmicVolumeAtlas.StarRandom(113,2)));
+            // 2 行目へ折り返し、上限で止まる。
+            var many=new System.Text.StringBuilder("px,py,r,g,b\n");
+            for(int k=0;k<CosmicVolumeAtlas.StarsPerRow+10;k++){many.Append(FormattableString.Invariant($"{k*0.001f},0,1,1,1\n"));}
+            var small=new Color[CosmicVolumeAtlas.StarsPerRow*2+4];
+            Assert.That(CosmicVolumeAtlas.WriteStars(many.ToString(),small,1),Is.EqualTo(CosmicVolumeAtlas.StarsPerRow+2));
+            Assert.That(small[CosmicVolumeAtlas.StarsPerRow*2].r,Is.EqualTo(CosmicVolumeAtlas.StarsPerRow*0.001f).Within(1e-6f));
+            Assert.That(CosmicVolumeAtlas.WriteStars("x,y\n1,2\n",small,1),Is.EqualTo(0),"必須の列が無い");
+        }
+
+        /// <summary>
+        /// 形の模型がある星雲は、どれも星の一覧（開発用の CosmicGuideLibrary）を持ち、星の位置はガイドの面の中（-1..1）、光の総量は 0 以上で、
+        /// 数は上限以内です（上限を超えると暗い星から落ちる。明るい順に並んでいること）。
+        /// </summary>
+        [Test]
+        public void EveryModeledNebulaHasAStarList(){
+            CosmicGuideLibrary library=CosmicGuideLibrary.Find();
+            if(library==null){Assert.Ignore("画像のガイドがありません（配布物の構成）。");}
+            foreach(CosmicVolumeAtlas.Slab slab in CosmicVolumeAtlas.All){
+                if(slab.Galaxy||CosmicVolumeAtlas.ModelOf(slab.Id)==0){continue;}
+                Assert.That(library.TryGetStars(slab.Id,out TextAsset stars),Is.True,slab.Id);
+                var texels=new Color[CosmicVolumeAtlas.MaxStars*2];
+                int count=CosmicVolumeAtlas.WriteStars(stars.text,texels,slab.Seed);
+                Assert.That(count,Is.GreaterThan(0).And.LessThanOrEqualTo(CosmicVolumeAtlas.MaxStars),slab.Id);
+                float previous=float.MaxValue;
+                for(int k=0;k<count;k++){
+                    Color place=texels[k*2],flux=texels[k*2+1];
+                    Assert.That(Mathf.Abs(place.r),Is.LessThanOrEqualTo(1f),slab.Id);Assert.That(Mathf.Abs(place.g),Is.LessThanOrEqualTo(1f),slab.Id);
+                    Assert.That(flux.r,Is.GreaterThanOrEqualTo(0f));Assert.That(flux.g,Is.GreaterThanOrEqualTo(0f));Assert.That(flux.b,Is.GreaterThanOrEqualTo(0f));
+                    float total=flux.r+flux.g+flux.b;
+                    Assert.That(total,Is.LessThanOrEqualTo(previous*(1+1e-5f)),slab.Id+" は明るい順");
+                    previous=total;
+                }
+            }
+        }
+
+        /// <summary>
         /// 入れ子の段: 原子核は原子の中心にあり、陽子は原子核の模型の中の、u = 0 のカメラに向いた側でいちばん外の陽子です
         /// （カメラは陽子の前から後退して原子核全体を見せ、そのまま原子の殻の外まで下がる。2026-10-05 のユーザーの判断）。
         /// </summary>

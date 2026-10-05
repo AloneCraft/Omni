@@ -16,21 +16,28 @@ MonoBehaviour:
   - Id: CatsEye
     Guide: {fileID: 2800000, guid: 25a311e9712454c4aab0974693570806, type: 3}
     Credit: {fileID: 4900000, guid: 493791e11a9e7b74f8caac6406116efc, type: 3}
+    Stars: {fileID: 4900000, guid: 129b36d2bd2c91fabf13c6e9d091212a, type: 3}
   - Id: Ring
     Guide: {fileID: 2800000, guid: 3114941fe2289024d8517188bc482560, type: 3}
     Credit: {fileID: 4900000, guid: 9cf8210c8755d6a429716de571fa221e, type: 3}
+    Stars: {fileID: 4900000, guid: f9ed77781bfbfe3063df2fd3bf80d89c, type: 3}
   - Id: Helix
     Guide: {fileID: 2800000, guid: 8fcbaa74c912b6c4081d6f7a9b69e0ea, type: 3}
     Credit: {fileID: 4900000, guid: edcb3d47502a22f4ab99e0001e8b51bd, type: 3}
+    Stars: {fileID: 4900000, guid: c49046aff04f75f41c76e020e8bc4313, type: 3}
   - Id: Crab
     Guide: {fileID: 2800000, guid: 4f36c7fd74baf254980e66e736533bb2, type: 3}
     Credit: {fileID: 4900000, guid: 4a04504787394b9438009006699cfb59, type: 3}
+    Stars: {fileID: 4900000, guid: 40fe3d82c68a8a1714b4fd8002c95b51, type: 3}
   - Id: Orion
     Guide: {fileID: 2800000, guid: 97f8125a1812b82449d95dae074f0f3e, type: 3}
     Credit: {fileID: 4900000, guid: 3ca9356404a577c4ebccb6d69b747050, type: 3}
+    Stars: {fileID: 4900000, guid: 4d808a0c5f84af161e34952b26234da8, type: 3}
   - Id: Eagle
     Guide: {fileID: 2800000, guid: 6a8e058c461d35c46b67fea30fb13232, type: 3}
     Credit: {fileID: 4900000, guid: 6c37497ec5611784caeea95d9e103319, type: 3}
+    Stars: {fileID: 4900000, guid: b7ccec23df371b079f9b0bed73c486ad, type: 3}
   - Id: Tarantula
     Guide: {fileID: 2800000, guid: 476f7f9969c67fe438a4aa08a337eaf6, type: 3}
     Credit: {fileID: 4900000, guid: 88e8756e7572a0343b505a1f58416999, type: 3}
+    Stars: {fileID: 4900000, guid: 52acf618f24a07e20c478e6e4a7d557f, type: 3}

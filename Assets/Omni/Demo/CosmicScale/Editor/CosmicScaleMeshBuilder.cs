@@ -187,6 +187,28 @@ namespace Omni.CosmicScale.Editor{
         }
 
         /// <summary>
+        /// 星雲の星のメッシュ（CosmicNebulaStars.hlsl の頂点の規約）: <see cref="CosmicVolumeAtlas.MaxStars"/> 個の四角形。TEXCOORD0 = (角 x, 角 y, 星の番号, 0)。
+        /// 星の位置・明るさは実行時に global のテクスチャ（CosmicVolumeAtlas、開発用の星の一覧から作る）から読むので、メッシュは画像のデータを持ちません
+        /// （配布物に含めてよい）。頂点の位置は使わないので 0、境界は物体の球（直径 1）を包む箱です。
+        /// </summary>
+        public static Mesh CreateNebulaStars(string name){
+            int quads=CosmicVolumeAtlas.MaxStars;
+            var positions=new Vector3[quads*4];
+            var shape=new List<Vector4>(quads*4);
+            var triangles=new int[quads*6];
+            Vector2[] corners={new(-1,-1),new(1,-1),new(1,1),new(-1,1)};
+            for(int i=0;i<quads;i++){
+                foreach(Vector2 corner in corners){shape.Add(new Vector4(corner.x,corner.y,i,0));}
+                int first=i*4,t=i*6;
+                triangles[t]=first;triangles[t+1]=first+1;triangles[t+2]=first+2;triangles[t+3]=first;triangles[t+4]=first+2;triangles[t+5]=first+3;
+            }
+            var mesh=new Mesh{name=name,indexFormat=IndexFormat.UInt32};
+            mesh.SetVertices(positions);mesh.SetUVs(0,shape);mesh.SetTriangles(triangles,0);
+            mesh.bounds=new Bounds(Vector3.zero,Vector3.one);
+            return mesh;
+        }
+
+        /// <summary>
         /// 鉄原子の印（直径 1）: K・L・M・N の殻（半径 0.16、0.26、0.36、0.46）に電子 2・8・14・2 個。電子は大きさが測れないので画面上で半径 4 画素の光る点で描き、
         /// 電子ごとに違う軸のまわりを、殻の球面の上で回ります（2026-10-05 のユーザーの指示: 平面ではなく球の中を縦横無尽に。半径はあるべき殻の位置）。
         /// 殻は、中心を通りカメラに向いた平面の円（殻の球の輪郭）を 1.4 画素の線で描きます。原子核（実寸。原子の約 2.7 万分の 1）が 1.5〜3 画素より小さく
@@ -394,7 +416,7 @@ namespace Omni.CosmicScale.Editor{
 
         /// <summary>
         /// 生成したメッシュを既存のメッシュ資産へ写します。EditorUtility.CopySerialized は読み込み済みメッシュの GPU バッファを送り直さない
-        /// （EarthToMoon で観測）ため、Mesh の API で写します。位置・法線・UV0 だけを扱います。
+        /// （EarthToMoon で観測）ため、Mesh の API で写します。位置・法線・全ての UV（元の次元のまま）・頂点の色・接線・添字・境界を写します。
         /// </summary>
         internal static void CopyMesh(Mesh source,Mesh target){
             target.Clear();
