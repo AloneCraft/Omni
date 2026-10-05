@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Reflection;
 using Omni.CosmicScale;
 using UnityEditor;
 using UnityEditor.Recorder;
@@ -10,9 +12,11 @@ using UnityEngine;
 namespace Omni.CosmicScale.Development{
     /// <summary>
     /// 開発用: CosmicScale の通し再生を録画します。配布物には含めません（Unity Recorder に依存するため）。
-    /// 設定は Recorder ウィンドウの全体設定に頼らずここで組みます: Game View 1920×1080、60 fps 固定、音声あり、Apple ProRes 422 HQ
-    /// （Unity Recorder は VP9 を書けないので、劣化の少ない中間ファイルにし、ffmpeg で VP9 + Opus の WebM へ変換する。Docs/Plans/CosmicScaleDesign.md）。
-    /// 出力は Recordings/&lt;名前&gt;_ProRes.mov（拡張子は Recorder が付ける）。
+    /// 設定は Recorder ウィンドウの全体設定に頼らずここで組みます: Game View 1920×1080、60 fps 固定、音声あり。
+    /// エンコーダーは、Recorder の FFmpeg エンコーダーのサンプル（Assets/Samples/Recorder、git 管理外）があれば H.265 HEVC NVIDIA
+    /// （2026-10-06 のユーザーの指定。出力は Recordings/&lt;名前&gt;.mp4、ffmpeg は <see cref="FFmpegPath"/>）、無ければ Apple ProRes 422 HQ
+    /// （劣化の少ない中間ファイル。Recordings/&lt;名前&gt;_ProRes.mov）。どちらも ffmpeg で VP9 + Opus の WebM へ変換できます（Docs/Plans/CosmicScaleDesign.md）。
+    /// サンプルの型はリフレクションで使います（サンプルが無い環境でもコンパイルできるように）。
     /// 外部からは Temp/CosmicScale/record-request.txt に "start" か "start:&lt;名前&gt;"（既定 CosmicScale）を書くと始まります（Play 中であること）。
     /// 再生位置を最初へ戻して入力を止め、最後まで再生して最初へ戻ったところで録画を止めます（Play の終了は Recorder の設定に従う）。
     /// 結果は Temp/CosmicScale/record-status.txt に書きます。
@@ -25,6 +29,8 @@ namespace Omni.CosmicScale.Development{
         /// <summary>録画の打ち切り（実時間の秒）。1 フレームずつ書き出すので、通し再生（約 10 分）より長くかかる。</summary>
         private const double MaxRecordingSeconds=3*3600;
         public const int Width=1920,Height=1080;
+        /// <summary>FFmpeg エンコーダーのサンプルが呼ぶ ffmpeg の実行ファイル（2026-10-06 のユーザーの環境）。</summary>
+        public const string FFmpegPath=@"G:\Application\Movie\2026-10-05 1307\bin\ffmpeg.exe";
         public const float FrameRate=60;
         private static RecorderController s_Controller;
         private static CosmicScaleDirector s_Director;
@@ -79,16 +85,33 @@ namespace Omni.CosmicScale.Development{
             WriteStatus(state+" elapsed="+(EditorApplication.timeSinceStartup-s_StartedAt).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)+"s");
         }
 
-        /// <summary>録画の設定（Game View 1920×1080、60 fps 固定、音声あり、ProRes 422 HQ、出力 Recordings/&lt;name&gt;_ProRes）。</summary>
+        /// <summary>
+        /// FFmpeg エンコーダーのサンプルの設定（H.265 HEVC NVIDIA）。サンプルか ffmpeg が無ければ null。
+        /// </summary>
+        private static IEncoderSettings CreateFFmpegHevc(){
+            Type type=TypeCache.GetTypesDerivedFrom<IEncoderSettings>().FirstOrDefault(t=>t.FullName=="UnityEditor.Recorder.Examples.FFmpegEncoderSettings");
+            if(type==null||!File.Exists(FFmpegPath)){return null;}
+            object settings=Activator.CreateInstance(type);
+            FieldInfo path=type.GetField("ffmpegPath",BindingFlags.Instance|BindingFlags.NonPublic);
+            PropertyInfo format=type.GetProperty("Format");
+            Type formats=type.GetNestedType("OutputFormat");
+            if(path==null||format==null||formats==null){return null;}
+            path.SetValue(settings,FFmpegPath);
+            format.SetValue(settings,Enum.Parse(formats,"HevcNvidia"));
+            return (IEncoderSettings)settings;
+        }
+
+        /// <summary>録画の設定（Game View 1920×1080、60 fps 固定、音声あり。H.265 HEVC NVIDIA の Recordings/&lt;name&gt;.mp4、または ProRes 422 HQ の Recordings/&lt;name&gt;_ProRes.mov）。</summary>
         private static RecorderControllerSettings CreateSettings(string name){
             var movie=ScriptableObject.CreateInstance<MovieRecorderSettings>();
             movie.name=name;
             movie.Enabled=true;
-            movie.EncoderSettings=new ProResEncoderSettings{Format=ProResEncoderSettings.OutputFormat.ProRes422HQ};
+            IEncoderSettings hevc=CreateFFmpegHevc();
+            movie.EncoderSettings=hevc??new ProResEncoderSettings{Format=ProResEncoderSettings.OutputFormat.ProRes422HQ};
             movie.CaptureAlpha=false;
             movie.CaptureAudio=true;
             movie.ImageInputSettings=new GameViewInputSettings{OutputWidth=Width,OutputHeight=Height};
-            movie.OutputFile=Path.GetFullPath(Path.Combine("Recordings",name+"_ProRes"));
+            movie.OutputFile=Path.GetFullPath(Path.Combine("Recordings",hevc!=null?name:name+"_ProRes"));
             var settings=ScriptableObject.CreateInstance<RecorderControllerSettings>();
             settings.AddRecorderSettings(movie);
             settings.SetRecordModeToManual();

@@ -78,7 +78,8 @@ namespace Omni.CosmicScale.Editor{
                 case "Hemoglobin":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=3,Seed=13,Mesh=CosmicMeshKind.Hemoglobin,P1=new Vector4(0.35f,0,0,0),P2=new Vector4(1,0,0,0)};
                 case "RedBloodCell":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=4,Seed=17,Mesh=CosmicMeshKind.RedBloodCell,P1=new Vector4(0.2f,0,0,0)};
                 case "SandGrain":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=1,Seed=3,Mesh=CosmicMeshKind.Grain};
-                case "GolfBall":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=0,Seed=1,Mesh=CosmicMeshKind.GolfBall};
+                // ゴルフボールはディンプルの形ごと回します（P3.x = 角速度 0.6 rad/s、約 10 秒で 1 回転。2026-10-06 のユーザーの指示）。
+                case "GolfBall":return new CosmicLook{Shader=CosmicShaderKind.Micro,Kind=0,Seed=1,Mesh=CosmicMeshKind.GolfBall,P3=new Vector4(0.6f,0,0,0)};
                 // サッカーボール（CosmicPlanetLit の種類 2、計算の模様）。P0 = 回転の角速度（rad/s、比が無理数に近い3つ）と半径（m）、
                 // P1 = 月の向き（並びの +X）と月の面の明るさ（月面の表示上のアルベド 0.3 × 月面の拡散の係数 1.35）。
                 case "SoccerBall":return new CosmicLook{Shader=CosmicShaderKind.Planet,Kind=2,Seed=5,P0=new Vector4(0.41f,0.67f,0.29f,(float)entry.RadiusMeters),P1=new Vector4(1,0,0,0.4f)};

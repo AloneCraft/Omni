@@ -24,11 +24,13 @@ namespace Omni.CosmicScale{
         [SerializeField]private CosmicScaleDirector m_Director;
         private VisualElement m_Root,m_LabelLayer,m_Ui,m_RulerLayer,m_Tech,m_Wipe,m_WipeCaption,m_TopBlock,m_BottomBlock;
         // 俯瞰の画角のスライダー（下半分の右上）。UI Toolkit の Slider はテーマの USS が無いと見えないので、溝とつまみを自分で描きます。
-        private VisualElement m_FovControl,m_FovTrack,m_FovFill,m_FovKnob;
+        private VisualElement m_FovControl,m_FovHit,m_FovTrack,m_FovFill,m_FovKnob;
         private Label m_FovLabel;
         private float m_FovShown=-1;
         /// <summary>スライダーの溝の幅（パネルの画素）。</summary>
         public const float FovTrackWidth=300f;
+        /// <summary>スライダーのクリックの判定の帯の高さ（パネルの画素）。見た目の溝（8）より上下に広げます。</summary>
+        public const float FovHitHeight=36f;
         private string[] m_LabelTexts=Array.Empty<string>();
         private string m_AnchorText;
         private Label m_Brand,m_Title,m_Subtitle,m_Name,m_Size,m_Fact,m_Note,m_Phase,m_Hint,m_State,m_TechText,m_Cluster,m_RulerTitle,m_UnityTitle,m_UnityValue,m_UnityTarget,m_UnityCamera;
@@ -434,8 +436,13 @@ namespace Omni.CosmicScale{
             this.m_FovControl.style.backgroundColor=new Color(0.01f,0.02f,0.04f,0.45f);
             this.m_FovControl.style.paddingLeft=10;this.m_FovControl.style.paddingRight=10;this.m_FovControl.style.paddingTop=4;this.m_FovControl.style.paddingBottom=10;
             this.m_FovLabel=Text("",22);this.m_FovLabel.style.color=new Color(0.7f,0.78f,0.85f,0.92f);this.m_FovControl.Add(this.m_FovLabel);
-            this.m_FovTrack=new VisualElement{pickingMode=PickingMode.Position};
-            this.m_FovTrack.style.width=FovTrackWidth;this.m_FovTrack.style.height=8;this.m_FovTrack.style.marginTop=10;
+            // クリックの判定は、見た目の溝（高さ 8）の上下に広げた透明の帯（高さ FovHitHeight）で受けます
+            // （溝の高さだけでは、つまみをつかめなかった。2026-10-06 のユーザーの指摘）。
+            this.m_FovHit=new VisualElement{pickingMode=PickingMode.Position};
+            this.m_FovHit.style.width=FovTrackWidth;this.m_FovHit.style.height=FovHitHeight;this.m_FovHit.style.marginTop=-4;
+            this.m_FovHit.style.justifyContent=Justify.Center;
+            this.m_FovTrack=new VisualElement{pickingMode=PickingMode.Ignore};
+            this.m_FovTrack.style.width=FovTrackWidth;this.m_FovTrack.style.height=8;
             this.m_FovTrack.style.backgroundColor=new Color(0.35f,0.42f,0.5f,0.8f);
             this.m_FovFill=new VisualElement{pickingMode=PickingMode.Ignore};
             this.m_FovFill.style.position=Position.Absolute;this.m_FovFill.style.left=0;this.m_FovFill.style.top=0;this.m_FovFill.style.bottom=0;
@@ -443,10 +450,11 @@ namespace Omni.CosmicScale{
             this.m_FovKnob=new VisualElement{pickingMode=PickingMode.Ignore};
             this.m_FovKnob.style.position=Position.Absolute;this.m_FovKnob.style.width=18;this.m_FovKnob.style.height=24;this.m_FovKnob.style.top=-8;
             this.m_FovKnob.style.backgroundColor=new Color(0.86f,0.94f,1f);
-            this.m_FovTrack.Add(this.m_FovFill);this.m_FovTrack.Add(this.m_FovKnob);this.m_FovControl.Add(this.m_FovTrack);
-            this.m_FovTrack.RegisterCallback<PointerDownEvent>(e=>{this.m_FovTrack.CapturePointer(e.pointerId);this.SetFovFromTrack(e.localPosition.x);e.StopPropagation();});
-            this.m_FovTrack.RegisterCallback<PointerMoveEvent>(e=>{if(this.m_FovTrack.HasPointerCapture(e.pointerId)){this.SetFovFromTrack(e.localPosition.x);e.StopPropagation();}});
-            this.m_FovTrack.RegisterCallback<PointerUpEvent>(e=>{if(this.m_FovTrack.HasPointerCapture(e.pointerId)){this.m_FovTrack.ReleasePointer(e.pointerId);e.StopPropagation();}});
+            this.m_FovTrack.Add(this.m_FovFill);this.m_FovTrack.Add(this.m_FovKnob);this.m_FovHit.Add(this.m_FovTrack);this.m_FovControl.Add(this.m_FovHit);
+            // 帯と溝は同じ幅・同じ左端なので、帯の x がそのまま溝の位置です。
+            this.m_FovHit.RegisterCallback<PointerDownEvent>(e=>{this.m_FovHit.CapturePointer(e.pointerId);this.SetFovFromTrack(e.localPosition.x);e.StopPropagation();});
+            this.m_FovHit.RegisterCallback<PointerMoveEvent>(e=>{if(this.m_FovHit.HasPointerCapture(e.pointerId)){this.SetFovFromTrack(e.localPosition.x);e.StopPropagation();}});
+            this.m_FovHit.RegisterCallback<PointerUpEvent>(e=>{if(this.m_FovHit.HasPointerCapture(e.pointerId)){this.m_FovHit.ReleasePointer(e.pointerId);e.StopPropagation();}});
             this.m_Ui.Add(this.m_FovControl);
             this.m_FovShown=-1;
             this.m_Director.PointerOverControl=this.IsOverControl;

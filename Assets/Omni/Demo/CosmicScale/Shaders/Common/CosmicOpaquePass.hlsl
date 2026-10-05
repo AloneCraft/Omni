@@ -37,6 +37,17 @@ CosmicVaryings CosmicOpaqueVertex(CosmicAttributes input)
     UNITY_TRANSFER_INSTANCE_ID(input, output);
     precise float3 positionOS = input.positionOS.xyz;
     float3 normalOS = input.normalOS;
+#if defined(COSMIC_SURFACE_MESH_NORMAL)
+    // 回転（_CosmicP3.x = 角速度 rad/s、0 は回さない）: ゴルフボール（ディンプルを凹ませた形そのものを回す。2026-10-06 のユーザーの指示）。
+    // 回転軸は Y を 15° 傾けた向き。深度を書く 3 つのパスで同じ位置になるよう precise で求めます（パスごとのずれは Depth Priming の穴になる）。
+    if (_CosmicP3.x != 0.0)
+    {
+        precise float angle = CosmicSeconds() * _CosmicP3.x;
+        precise float3 rotated = CosmicRotateAxis(positionOS, float3(0.2588190, 0.9659258, 0.0), angle);
+        positionOS = rotated;
+        normalOS = CosmicRotateAxis(normalOS, float3(0.2588190, 0.9659258, 0.0), angle);
+    }
+#endif
     if (OmniRadialUsesLogicalTransform())
     {
         output.positionCS = CosmicInvariantLogicalClip(positionOS);
