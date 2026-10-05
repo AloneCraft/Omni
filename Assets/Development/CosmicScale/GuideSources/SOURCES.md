@@ -23,3 +23,16 @@ bash Assets/Development/CosmicScale/GuideSources/make_all.sh
 | タランチュラ星雲（Tarantula） | `tarantula.jpg` | ESO/IDA/Danish 1.5 m/R. Gendler, C. C. Thöne, C. Féron, and J.-E. Ovaldsen — <https://www.eso.org/public/images/tarantula/> | CC BY 4.0 | 2026-10-03 |
 
 元画像はどれも各機関の公開ページの「Screensize JPEG」（1280 画素前後）。ESO・ESA/Hubble の画像は CC BY 4.0 で、改変（星の除去・縮小・3次元への再構成）が認められ、クレジットを変えずに見える形で示す必要がある。
+
+## Gaia（星雲の星の仲間分け）
+
+画像の星が星雲の仲間か（Gaia の距離で明らかに手前・奥か）を決めるため、各画像の範囲の Gaia DR3 の星の一覧を `Gaia/gaia_<Id>.csv` に置く。
+描くときに使うのは仲間分けの結果（星の一覧の `gaia` 列）だけで、Gaia の値そのものは画面に出さない。
+
+| データ | 出典 | 取得 | 取得日 |
+|---|---|---|---|
+| `gaiadr3.gaia_source`（位置・G 等級・BP−RP・視差） | ESA/Gaia/DPAC（Gaia Collaboration, Vallenari ほか 2023, A&A 674, A1） | ESA Gaia Archive の TAP（`gaia_fetch.py`）。画像の外接円、G < 21（タランチュラは G < 19） | 2026-10-05 |
+| `external.gaiaedr3_distance`（幾何距離 `r_med_geo`・`r_lo_geo`・`r_hi_geo`） | Bailer-Jones ほか 2021（AJ 161, 147） | 同上（`source_id` で結合） | 2026-10-05 |
+
+作り直し（プロジェクトのルートで）: `python Assets/Development/CosmicScale/GuideSources/gaia_fetch.py fetch` で一覧を取り直し、`make_all.sh` を実行する
+（最後に `gaia_members.py` が星の一覧へ `gaia` 列を書き、照合の記録を `Gaia/members.json` に残す）。

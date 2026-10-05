@@ -246,6 +246,7 @@ namespace Omni.CosmicScale.Tests{
         /// 星雲の星の一覧（CSV）の読み込み: 列は名前で探し（make_guides.py の余分な列は無視）、星 k は 2 画素
         /// （(px, py, z, 乱数) と (r, g, b, 0)）で行 k / StarsPerRow に並びます。z の列が無いか |z| > 1.5 の星は 9（模型の密度から奥行きを選ぶ）、
         /// 読めない行は飛ばし、星の数は上限で止めます。乱数は星雲のシードと星の番号で決まり [0, 1) です。
+        /// gaia の列が foreground・background の星（Gaia の距離で星雲より手前・奥）は使わず、member・nodistance・unmatched は使います。
         /// </summary>
         [Test]
         public void NebulaStarListsAreReadIntoTexelPairs(){
@@ -271,6 +272,35 @@ namespace Omni.CosmicScale.Tests{
             Assert.That(CosmicVolumeAtlas.WriteStars(many.ToString(),small,1),Is.EqualTo(CosmicVolumeAtlas.StarsPerRow+2));
             Assert.That(small[CosmicVolumeAtlas.StarsPerRow*2].r,Is.EqualTo(CosmicVolumeAtlas.StarsPerRow*0.001f).Within(1e-6f));
             Assert.That(CosmicVolumeAtlas.WriteStars("x,y\n1,2\n",small,1),Is.EqualTo(0),"必須の列が無い");
+            string members="px,py,r,g,b,gaia\n0.1,0,1,1,1,member\n0.2,0,1,1,1,foreground\n0.3,0,1,1,1,background\n0.4,0,1,1,1,unmatched\n0.5,0,1,1,1,nodistance\n0.6,0,1,1,1,\n";
+            var kept=new Color[16];
+            Assert.That(CosmicVolumeAtlas.WriteStars(members,kept,1),Is.EqualTo(4),"手前・奥の星は使わない");
+            Assert.That(kept[2].r,Is.EqualTo(0.4f),"手前・奥の星を飛ばして詰める");
+        }
+
+        /// <summary>
+        /// 開発用の星の一覧は Gaia と照合済み（gaia の列がある）で、主な星（z を固定した中心星・パルサー・R136・トラペジウム）は
+        /// どれも星雲の仲間として描かれます（手前・奥と判定されて消えていない）。
+        /// </summary>
+        [Test]
+        public void KeyNebulaStarsAreGaiaMembers(){
+            CosmicGuideLibrary library=CosmicGuideLibrary.Find();
+            if(library==null){Assert.Ignore("画像のガイドがありません（配布物の構成）。");}
+            int keys=0;
+            foreach(CosmicVolumeAtlas.Slab slab in CosmicVolumeAtlas.All){
+                if(slab.Galaxy||CosmicVolumeAtlas.ModelOf(slab.Id)==0||!library.TryGetStars(slab.Id,out TextAsset stars)){continue;}
+                string[] lines=stars.text.Replace("\r","").Split('\n');
+                string[] header=lines[0].Split(',');
+                int z=Array.IndexOf(header,"z"),gaia=Array.IndexOf(header,"gaia");
+                Assert.That(gaia,Is.GreaterThanOrEqualTo(0),slab.Id+" は Gaia と照合済み");
+                for(int line=1;line<lines.Length;line++){
+                    string[] cells=lines[line].Split(',');
+                    if(cells.Length<header.Length||z<0||cells[z].Length==0){continue;}
+                    keys++;
+                    Assert.That(cells[gaia],Is.Not.EqualTo("foreground").And.Not.EqualTo("background"),slab.Id+" の主な星");
+                }
+            }
+            Assert.That(keys,Is.EqualTo(6),"中心星 3・かにのパルサー・トラペジウム・R136");
         }
 
         /// <summary>

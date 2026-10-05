@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # CosmicScale の画像のガイドと、ガイドから除いた星の一覧（<Id>Stars.csv）をすべて作り直します（プロジェクトのルートで実行。Python 3 + numpy + Pillow）。
+# 星の一覧の z 列（主な星の奥行き）は key_stars.py、gaia 列（星雲の仲間か）は gaia_members.py が書く（Gaia の一覧は gaia_fetch.py で取得）。
 # 出典とライセンスは SOURCES.md。6番目の引数は空の明るさとして引く分位点（背景が広がった画像だけ）。--dust は塵の強さ（暗黒帯のある散光星雲は 1、繊維の隙間を塵と見誤りやすいものは小さく）。
 set -euo pipefail
 G=Assets/Development/CosmicScale/GuideSources
@@ -14,3 +15,4 @@ run heic0414a CatsEye 0.0 "ESA, NASA, HEIC and The Hubble Heritage Team (STScI/A
 run eso1205a Helix 0.2 "ESO/VISTA/J. Emerson. Acknowledgment: Cambridge Astronomical Survey Unit" https://www.eso.org/public/images/eso1205a/ 60
 run tarantula Tarantula 0.4 "ESO/IDA/Danish 1.5 m/R. Gendler, C. C. Thöne, C. Féron, and J.-E. Ovaldsen" https://www.eso.org/public/images/tarantula/
 python "$G/key_stars.py" "$R"
+python "$G/gaia_members.py" "$R" --report "$G/Gaia/members.json"

@@ -3,9 +3,13 @@
 使い方: python key_stars.py <Guides のフォルダ>   （make_all.sh が make_guides.py の後に呼ぶ）
 主な星の天球座標（J2000）を、画像の中心・視野・北の向き（各機関の画像のページの値、SOURCES.md）で元画像の画素へ写し、
 予測の位置から KEY_RADIUS 画素以内で一番明るい星をその星とみなして、z（画像の面の座標の奥行き。-1..1、主役のカメラは −z の側）を入れます。
+Gaia の一覧（GuideSources/Gaia）がある画像は、Gaia の星で合わせた変換（gaia_members.register）で写し、REGISTERED_RADIUS 画素か REGISTERED_ARCSEC 秒角の大きい方の中を探します
+（タランチュラの画像はページの値から約 50 画素ずれていて、30 画素以内の一番明るい星は R136 の外の星だった）。
 他の星の z は空のまま（描くときに形の模型の密度から奥行きを選ぶ）。z の列が既にあれば書き直します。
 """
 import csv, math, os, sys
+
+sys.dont_write_bytecode = True  # Assets の中に __pycache__ を作らない（Unity が取り込む）
 
 
 def ra(h, m, s):
@@ -36,6 +40,8 @@ KEYS = [
     ('Tarantula', 'R136a1', ra(5, 38, 42.39), dec(-1, 69, 6, 2.9), 0.0),
 ]
 KEY_RADIUS = 30.0
+REGISTERED_RADIUS = 10.0
+REGISTERED_ARCSEC = 1.5  # キャッツアイ（0.055 秒角/画素）の中心星はカタログの位置から約 0.8 秒角（15 画素）
 
 
 def to_pixel(field, a, d):
@@ -46,6 +52,23 @@ def to_pixel(field, a, d):
     up = north_off * math.cos(t) - east * math.sin(t)
     left = east * math.cos(t) + north_off * math.sin(t)
     return W / 2 - left / w * W, H / 2 - up / h * H
+
+
+def registered_pixel(Id, rows, a, d):
+    """Gaia の星で合わせた変換で天球座標を画素へ写します。Gaia の一覧が無ければ None。"""
+    import gaia_members as gm  # gaia_members は FIELDS をこのファイルから読むので、ここで読む
+    if Id not in gm.FIELDS or not os.path.exists(os.path.join(gm.GAIA_DIR, 'gaia_%s.csv' % Id)):
+        return None
+    field = gm.FIELDS[Id]
+    stars = [{'x': float(r['x']), 'y': float(r['y']), 'flux': float(r['r']) + float(r['g']) + float(r['b']),
+              'saturated': r.get('saturated', '0') == '1'} for r in rows]
+    gaia = gm.load_gaia(Id)
+    W, H = field[5], field[6]
+    for g in gaia:
+        g['px'], g['py'] = gm.project(field, g['ra'], g['dec'])
+    gaia = [g for g in gaia if -20 <= g['px'] <= W + 20 and -20 <= g['py'] <= H + 20]
+    transform, _, _ = gm.register(stars, gaia, field[2] * 60 / W)
+    return gm.apply(transform, *gm.project(field, a, d))
 
 
 def main():
@@ -64,8 +87,11 @@ def main():
         for key_id, name, a, d, z in KEYS:
             if key_id != Id:
                 continue
-            x, y = to_pixel(FIELDS[Id], a, d)
-            near = [r for r in rows if math.hypot(float(r['x']) - x, float(r['y']) - y) <= KEY_RADIUS]
+            registered = registered_pixel(Id, rows, a, d)
+            x, y = registered if registered is not None else to_pixel(FIELDS[Id], a, d)
+            field = FIELDS[Id]
+            limit = max(REGISTERED_RADIUS, REGISTERED_ARCSEC / (field[2] * 60 / field[5])) if registered is not None else KEY_RADIUS
+            near = [r for r in rows if math.hypot(float(r['x']) - x, float(r['y']) - y) <= limit]
             if not near:
                 print('not found', Id, name)
                 continue
