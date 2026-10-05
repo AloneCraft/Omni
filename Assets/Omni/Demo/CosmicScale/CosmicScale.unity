@@ -3987,10 +3987,10 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 992634477}
-  - component: {fileID: 992634481}
   - component: {fileID: 992634480}
   - component: {fileID: 992634479}
   - component: {fileID: 992634482}
+  - component: {fileID: 992634481}
   m_Layer: 0
   m_Name: Cosmic Overview Camera
   m_TagString: Untagged
@@ -8632,7 +8632,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: field of view
-      value: 90
+      value: 40
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_FocalLength

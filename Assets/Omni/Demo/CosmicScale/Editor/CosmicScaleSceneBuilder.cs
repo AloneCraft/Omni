@@ -397,6 +397,13 @@ namespace Omni.CosmicScale.Editor{
             var rotate=cameraObject.GetComponent<CinemachineRotateWithFollowTarget>();if(rotate==null){rotate=cameraObject.gameObject.AddComponent<CinemachineRotateWithFollowTarget>();}
             rotate.Damping=0;
             EditorUtility.SetDirty(camera);EditorUtility.SetDirty(follow);EditorUtility.SetDirty(rotate);
+            // 周回枠（index 0）の Camera の画角も同じ値で保存します（実行中は Brain がこの CinemachineCamera の値で上書きするが、
+            // 保存した Scene に以前の画角が残り、Edit Mode と Scene の差分が紛らわしかった）。
+            foreach(RadialObserverSlot slot in observer.GetComponentsInChildren<RadialObserverSlot>(true)){
+                if(slot.Index==0&&slot.Camera!=null&&!Mathf.Approximately(slot.Camera.fieldOfView,OverviewFieldOfView)){
+                    slot.Camera.fieldOfView=OverviewFieldOfView;EditorUtility.SetDirty(slot.Camera);
+                }
+            }
             view.Configure(director,observer.GetComponent<RadialObserverRig>(),material,camera,follow,followTarget);
             EditorUtility.SetDirty(view);
         }
