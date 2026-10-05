@@ -682,6 +682,8 @@ namespace Omni.CosmicScale{
         private static Label Text(string text,int size){
             var label=new Label(text){pickingMode=PickingMode.Ignore};
             label.style.fontSize=size;label.style.marginLeft=0;label.style.marginRight=0;label.style.paddingLeft=0;label.style.paddingRight=0;
+            // 黒い縁と影（宇宙デモ 3 つで共通。明るい天体の上でも読めるように）。
+            CosmicHudText.Outline(label);
             return label;
         }
     }
