@@ -60,6 +60,7 @@ namespace Omni.CosmicScale.Editor{
                 if(text.StartsWith("shot:",StringComparison.Ordinal)){BeginShots(new[]{Number(text.Substring(5))});return;}
                 if(text.StartsWith("grab:",StringComparison.Ordinal)){BeginGrab(text.Substring(5));return;}
                 if(text.StartsWith("screen:",StringComparison.Ordinal)){BeginScreen(text.Substring(7));return;}
+                if(text.StartsWith("seekdrag:",StringComparison.Ordinal)){string[] p=text.Split(':');BeginSeekDrag((float)Number(p[1]),(float)Number(p[2]),int.Parse(p[3],CultureInfo.InvariantCulture));return;}
                 if(text.StartsWith("fovdrag:",StringComparison.Ordinal)){string[] p=text.Split(':');BeginFovDrag((float)Number(p[1]),(float)Number(p[2]),int.Parse(p[3],CultureInfo.InvariantCulture));return;}
                 if(text.StartsWith("inputdrag:",StringComparison.Ordinal)){string[] p=text.Split(':');BeginInputDrag(Number(p[1]),Number(p[2]),int.Parse(p[3],CultureInfo.InvariantCulture),int.Parse(p[4],CultureInfo.InvariantCulture));return;}
                 if(text.StartsWith("timing:",StringComparison.Ordinal)){string[] p=text.Split(':');BeginTiming(Number(p[1]),int.Parse(p[2],CultureInfo.InvariantCulture));return;}
@@ -536,6 +537,39 @@ namespace Omni.CosmicScale.Editor{
                 UnityEngine.InputSystem.InputSystem.RemoveDevice(device);
                 return result;
             },Frames=30});
+            Start(job);
+        }
+
+        /// <summary>Play 中のシークバーの確認: 割合 from で押し、frames フレームかけて to まで動かして離します（Input System の仮想マウス）。</summary>
+        private static void BeginSeekDrag(float from,float to,int frames){
+            CosmicScaleDirector director=PlayingDirector();
+            var hud=UnityEngine.Object.FindFirstObjectByType<CosmicScaleHud>();
+            if(hud==null||!hud.TryGetSeekPanelPoint(from,out Vector2 a)||!hud.TryGetSeekPanelPoint(to,out Vector2 b)){throw new InvalidOperationException("シークバーが画面にありません。");}
+            Vector2 start=hud.PanelToScreen(a),end=hud.PanelToScreen(b);
+            var job=new Job{Folder=LogFolder+"/Input"};
+            UnityEngine.InputSystem.Mouse device=null;
+            double beforeU=0,duringU=0;bool beforePlaying=false,duringPlaying=false;
+            void Queue(Vector2 position,bool pressed){
+                var state=new UnityEngine.InputSystem.LowLevel.MouseState{position=position};
+                if(pressed){state=state.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left,true);}
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(device,state);
+            }
+            job.Steps.Enqueue(new Step{Setup=()=>{
+                device=UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Mouse>("CosmicScaleSeekMouse");
+                device.MakeCurrent();beforeU=director.U;beforePlaying=director.Playing;Queue(start,false);
+            },Capture=()=>"",Frames=2});
+            job.Steps.Enqueue(new Step{Setup=()=>Queue(start,true),Capture=()=>"",Frames=2});
+            for(int i=1;i<=Math.Max(frames,1);i++){
+                int k=i;
+                job.Steps.Enqueue(new Step{Setup=()=>Queue(Vector2.Lerp(start,end,k/(float)Math.Max(frames,1)),true),Capture=()=>"",Frames=1});
+            }
+            job.Steps.Enqueue(new Step{Setup=()=>{duringU=director.U;duringPlaying=director.Playing;},Capture=()=>"",Frames=1});
+            job.Steps.Enqueue(new Step{Setup=()=>Queue(end,false),Capture=()=>"",Frames=2});
+            job.Steps.Enqueue(new Step{Setup=()=>{},Capture=()=>{
+                string result=FormattableString.Invariant($"seekdrag start=({start.x:0},{start.y:0}) end=({end.x:0},{end.y:0}) u {beforeU:0.###}->{duringU:0.###} (expected {to*CosmicShot.MaxU:0.###}) playing {beforePlaying}->{duringPlaying}->{director.Playing} dragging={director.Drag.Dragging}");
+                UnityEngine.InputSystem.InputSystem.RemoveDevice(device);
+                return result;
+            },Frames=5});
             Start(job);
         }
 

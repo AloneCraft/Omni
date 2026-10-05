@@ -118,7 +118,8 @@ namespace Omni.CosmicScale.Development{
             settings.FrameRatePlayback=FrameRatePlayback.Constant;
             settings.FrameRate=FrameRate;
             settings.CapFrameRate=true;
-            settings.ExitPlayMode=false;
+            // 録画の後は Play を終えます（ユーザーの Recorder の設定「Exit Play Mode」に合わせる）。
+            settings.ExitPlayMode=true;
             return settings;
         }
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 namespace Omni.CosmicScale{
@@ -31,6 +32,21 @@ namespace Omni.CosmicScale{
         public const float FovTrackWidth=300f;
         /// <summary>スライダーのクリックの判定の帯の高さ（パネルの画素）。見た目の溝（8）より上下に広げます。</summary>
         public const float FovHitHeight=36f;
+        /// <summary>
+        /// 画面下のシークバー（2026-10-06 のユーザーの指示「矢印キー入力ではなく CosmicHierarchy のようなスライダーで移動。ラベルには天体の名前」）。
+        /// 再生位置 u（0〜最後の段）を横に並べ、各段に目盛り、天体の名前は重ならない所だけに出します。押してドラッグするとその位置へ跳び、
+        /// 離すと元の再生の状態へ戻ります。Play 中は Input System のマウス、Edit Mode は Game View の OnGUI のイベントで受けます
+        /// （UI Toolkit の実行時のパネルは Edit Mode では入力を受けないため）。高さ（パネルの画素）と線の位置。
+        /// </summary>
+        public const float SeekHeight=52f,SeekTrackY=40f;
+        private VisualElement m_Seek,m_SeekTrack;
+        private readonly List<Label> m_SeekLabels=new List<Label>();
+        private float m_SeekFraction,m_SeekLaidOutWidth=-1,m_SeekDrawnFraction=-1;
+        private bool m_SeekDragging,m_SeekWasPlaying,m_SeekDrawnDragging;
+        /// <summary>Edit Mode の OnGUI でドラッグ中の部品（0 なし、1 シークバー、2 俯瞰の画角）。</summary>
+        private int m_EditDrag;
+        /// <summary>LateUpdate で読んだゲームの画面の大きさ（画素）。<see cref="PanelToScreen"/> が使います。</summary>
+        private Vector2 m_GameScreen;
         private string[] m_LabelTexts=Array.Empty<string>();
         private string m_AnchorText;
         private Label m_Brand,m_Title,m_Subtitle,m_Name,m_Size,m_Fact,m_Note,m_Phase,m_Hint,m_State,m_TechText,m_Cluster,m_RulerTitle,m_UnityTitle,m_UnityValue,m_UnityTarget,m_UnityCamera;
@@ -80,14 +96,20 @@ namespace Omni.CosmicScale{
 
         public void Configure(CosmicScaleDirector director){this.m_Director=director;}
         private bool m_HintTouch;
-        private string HintKey=>this.m_HintTouch?"hint.touch":CosmicFonts.IsWeb?"hint.keys.web":"hint.keys";
+        private string m_HintShown;
+        // Edit Mode はキーが届かない（OnGUI の説明）ので、バーと Inspector で段を選ぶ説明にします。
+        private string HintKey=>!Application.isPlaying?"hint.edit":this.m_HintTouch?"hint.touch":CosmicFonts.IsWeb?"hint.keys.web":"hint.keys";
         public VisualElement Root=>this.m_Root;
 
-        private void OnEnable(){this.m_Built=false;}
+        // 言語の切り替えの購読は、無効にして戻したとき（Edit Mode の Inspector のボタンも使う）にも続くよう OnEnable で行います。
+        private void OnEnable(){this.m_Built=false;this.SubscribeLanguage();}
         private void OnDisable(){this.m_Root=null;this.m_Built=false;if(this.m_Director!=null){this.m_Director.LanguageToggleRequested-=this.ToggleLanguage;}}
 
-        private void Start(){
-            if(this.m_Director!=null){this.m_Director.LanguageToggleRequested+=this.ToggleLanguage;}
+        private void Start(){this.SubscribeLanguage();}
+
+        private void SubscribeLanguage(){
+            if(this.m_Director==null){return;}
+            this.m_Director.LanguageToggleRequested-=this.ToggleLanguage;this.m_Director.LanguageToggleRequested+=this.ToggleLanguage;
         }
 
         private void ToggleLanguage(){
@@ -146,8 +168,20 @@ namespace Omni.CosmicScale{
             this.m_Fact=Text("",32);this.m_Fact.style.whiteSpace=WhiteSpace.Normal;this.m_Fact.style.marginTop=4;bottom.Add(this.m_Fact);
             this.m_Note=Text("",26);this.m_Note.style.whiteSpace=WhiteSpace.Normal;this.m_Note.style.color=new Color(1f,0.8f,0.55f);this.m_Note.style.marginTop=2;bottom.Add(this.m_Note);
             this.m_HintTouch=this.m_Director.TouchInput;
-            this.m_Hint=Text(CosmicStrings.Get(this.HintKey),22);
-            this.m_Hint.style.position=Position.Absolute;this.m_Hint.style.left=40;this.m_Hint.style.bottom=24;this.m_Hint.style.color=new Color(0.6f,0.68f,0.75f);this.m_Ui.Add(this.m_Hint);
+            this.m_HintShown=this.HintKey;
+            this.m_Hint=Text(CosmicStrings.Get(this.m_HintShown),22);
+            // 操作の説明はシークバーの上。
+            this.m_Hint.style.position=Position.Absolute;this.m_Hint.style.left=40;this.m_Hint.style.bottom=SeekHeight+8f;this.m_Hint.style.color=new Color(0.6f,0.68f,0.75f);this.m_Ui.Add(this.m_Hint);
+            this.m_Seek=new VisualElement{pickingMode=PickingMode.Ignore};
+            this.m_Seek.style.position=Position.Absolute;this.m_Seek.style.left=40;this.m_Seek.style.right=40;this.m_Seek.style.bottom=4;this.m_Seek.style.height=SeekHeight;
+            this.m_SeekTrack=Layer();this.m_SeekTrack.generateVisualContent+=this.DrawSeekBar;this.m_Seek.Add(this.m_SeekTrack);
+            this.m_SeekLabels.Clear();
+            foreach(CosmicEntry entry in CosmicCatalog.All){
+                Label label=Text(CosmicStrings.Name(entry),16);label.style.position=Position.Absolute;label.style.top=0;label.style.color=new Color(0.6f,0.68f,0.75f);
+                this.m_Seek.Add(label);this.m_SeekLabels.Add(label);
+            }
+            this.m_Ui.Add(this.m_Seek);
+            this.m_SeekLaidOutWidth=-1;this.m_SeekDrawnFraction=-1;
             this.m_RulerLayer=Layer();this.m_Ui.Add(this.m_RulerLayer);this.m_RulerLayer.generateVisualContent+=this.DrawRuler;
             this.BuildRulerLabels();
             this.m_Tech=new VisualElement{pickingMode=PickingMode.Ignore};this.m_Tech.style.position=Position.Absolute;this.m_Tech.style.right=150;this.m_Tech.style.top=28;
@@ -200,6 +234,7 @@ namespace Omni.CosmicScale{
             // 再生中のドメインの再読み込みで UI の要素が失われたら作り直します。
             if(this.m_Root==null||this.m_Ui==null){this.m_Built=false;}
             if(!this.m_Built){this.Build();if(!this.m_Built){return;}}
+            this.m_GameScreen=new Vector2(Screen.width,Screen.height);
             this.m_Ui.style.display=this.m_Director.UiHidden?DisplayStyle.None:DisplayStyle.Flex;
             if(this.m_ObserverView==null){this.m_ObserverView=this.m_Director.GetComponent<CosmicObserverView>();}
             this.m_Split=this.m_ObserverView!=null?this.m_ObserverView.OverviewVisible:this.m_Director.Observer!=null&&this.m_Director.Observer.activeInHierarchy;
@@ -208,6 +243,7 @@ namespace Omni.CosmicScale{
             this.m_FovControl.style.display=split;
             // 操作の説明は、俯瞰を表示中は左端の定規の文字（「主カメラ」と 0 m）と重ならないよう、見出しと同じ位置から始めます。
             this.m_Hint.style.left=this.m_Split?WipeCaptionLeft:40f;
+            this.m_Seek.style.left=this.m_Split?WipeCaptionLeft:40f;
             this.m_LabelLayer.style.display=this.m_Director.UiHidden?DisplayStyle.None:DisplayStyle.Flex;
             this.m_Tech.style.display=this.m_Director.TechVisible?DisplayStyle.Flex:DisplayStyle.None;
             float width=this.m_Root.layout.width,height=this.m_Root.layout.height;
@@ -219,15 +255,18 @@ namespace Omni.CosmicScale{
             this.m_FovControl.style.top=this.m_MainHeight+16f;
             this.UpdateFovControl();
             // 主役の説明は主画面の下端寄り（俯瞰を表示中は境目の少し上、全体のときは操作の説明の上）。
-            this.m_BottomBlock.style.bottom=this.m_Split?height-this.m_MainHeight+18f:70f;
+            this.m_BottomBlock.style.bottom=this.m_Split?height-this.m_MainHeight+18f:SeekHeight+40f;
             CosmicShotState state=this.m_Director.State;
             this.UpdateCaption(state);
             this.UpdateLabels(state,width,this.m_MainHeight);
             this.UpdateRuler(state,width);
             if(this.m_Director.TechVisible){this.UpdateTech(state);}
+            this.UpdateSeekBar();
             this.m_State.text=!Application.isPlaying?CosmicStrings.Get("state.edit"):this.m_Director.Playing?"":CosmicStrings.Get("state.paused");
             // 操作の説明は、最後の操作がタッチかどうかで切り替えます（スマホはスワイプとタップ）。
-            if(this.m_HintTouch!=this.m_Director.TouchInput){this.m_HintTouch=this.m_Director.TouchInput;this.m_Hint.text=CosmicStrings.Get(this.HintKey);}
+            this.m_HintTouch=this.m_Director.TouchInput;
+            string hint=this.HintKey;
+            if(hint!=this.m_HintShown){this.m_HintShown=hint;this.m_Hint.text=CosmicStrings.Get(hint);}
         }
 
         private void UpdateCaption(CosmicShotState state){
@@ -259,6 +298,13 @@ namespace Omni.CosmicScale{
             // 消えた題名は場所も空けます（一時停止の表示が題名の下の空きに残り、主役の説明と重なったため）。
             DisplayStyle titleDisplay=title>0.01f?DisplayStyle.Flex:DisplayStyle.None;
             this.m_Title.style.display=titleDisplay;this.m_Subtitle.style.display=titleDisplay;
+            // 俯瞰を表示中（主画面が上半分）は、説明の長い最初の段で主役の説明が題名の下まで伸びるので、重なる間は、段階の字幕の行
+            // （副題に重なるとき）と副題（主役の名前が重なるとき。日本語は行が高い）を透明にします。場所は残すので、ほかの文字の位置は
+            // 変わらない（前のフレームの配置で判定しても揺れない）。
+            bool titleShown=titleDisplay==DisplayStyle.Flex;
+            float subtitleBottom=this.m_Subtitle.worldBound.yMax;
+            this.m_Phase.style.opacity=titleShown&&this.m_Phase.worldBound.yMin<subtitleBottom?0f:1f;
+            if(titleShown&&this.m_Name.worldBound.yMin<subtitleBottom){this.m_Subtitle.style.opacity=0f;}
         }
 
         private void UpdateLabels(CosmicShotState state,float width,float height){
@@ -485,6 +531,25 @@ namespace Omni.CosmicScale{
             this.m_FovKnob.style.left=t*FovTrackWidth-9f;
         }
 
+        /// <summary>シークバーの線の上の割合 t の位置（パネルの座標）。自動化の確認用。</summary>
+        public bool TryGetSeekPanelPoint(float t,out Vector2 point){
+            point=default;
+            if(this.m_Seek==null||this.m_Seek.panel==null||!(this.m_Seek.worldBound.width>0)){return false;}
+            Rect bar=this.m_Seek.worldBound;
+            point=new Vector2(bar.xMin+Mathf.Clamp01(t)*bar.width,bar.yMin+SeekTrackY);
+            return true;
+        }
+
+        /// <summary>
+        /// パネルの座標を画面の座標（左下が原点、Input System のマウスの座標）へ。自動化（Editor の更新）から呼ぶので、画面の大きさは
+        /// LateUpdate で読んだ値を使います（Editor の更新の中の Screen.width は、最後に処理した別のウィンドウの大きさを返すことがあり、
+        /// 2026-10-06 に Inspector を操作した後で座標が約 0.2 倍になった）。
+        /// </summary>
+        public Vector2 PanelToScreen(Vector2 panelPosition){
+            float scaleX=this.m_GameScreen.x/Mathf.Max(this.m_Root.layout.width,1f),scaleY=this.m_GameScreen.y/Mathf.Max(this.m_Root.layout.height,1f);
+            return new Vector2(panelPosition.x*scaleX,this.m_GameScreen.y-panelPosition.y*scaleY);
+        }
+
         /// <summary>
         /// 俯瞰の画角のスライダーの溝の上の位置 t（0〜1）の、画面の位置（Input System の座標、左下が原点）。俯瞰を隠しているなど、
         /// 溝が画面に無いときは false（自動化の実入力の検証用）。
@@ -494,17 +559,111 @@ namespace Omni.CosmicScale{
             if(this.m_FovTrack==null||this.m_FovTrack.panel==null||this.m_Root==null||!(this.m_Root.layout.width>0)||this.m_FovControl.resolvedStyle.display==DisplayStyle.None){return false;}
             Rect track=this.m_FovTrack.worldBound;
             if(!(track.width>0)){return false;}
-            var panelPosition=new Vector2(track.xMin+Mathf.Clamp01(t)*track.width,track.center.y);
-            float scaleX=Screen.width/this.m_Root.layout.width,scaleY=Screen.height/this.m_Root.layout.height;
-            screen=new Vector2(panelPosition.x*scaleX,Screen.height-panelPosition.y*scaleY);
+            screen=this.PanelToScreen(new Vector2(track.xMin+Mathf.Clamp01(t)*track.width,track.center.y));
             return true;
         }
 
         /// <summary>画面の位置（Input System の座標、左下が原点）がスライダーの枠の上か。</summary>
         private bool IsOverControl(Vector2 screen){
-            if(this.m_FovControl==null||this.m_FovControl.panel==null||this.m_FovControl.resolvedStyle.display==DisplayStyle.None||this.m_Director.UiHidden){return false;}
+            if(this.m_FovControl==null||this.m_FovControl.panel==null||this.m_Director.UiHidden){return false;}
             Vector2 panelPosition=RuntimePanelUtils.ScreenToPanel(this.m_FovControl.panel,new Vector2(screen.x,Screen.height-screen.y));
-            return this.m_FovControl.worldBound.Contains(panelPosition);
+            // シークバーの上で押し始めた操作も、段の前後のドラッグにしません。
+            if(this.m_Seek!=null&&this.m_Seek.worldBound.Contains(panelPosition)){return true;}
+            return this.m_FovControl.resolvedStyle.display!=DisplayStyle.None&&this.m_FovControl.worldBound.Contains(panelPosition);
+        }
+
+        /// <summary>シークバーの上の位置（パネルの x）から再生位置 u。</summary>
+        private static double SeekU(float x,Rect bar)=>Math.Clamp((x-bar.xMin)/Math.Max(bar.width,1f),0f,1f)*CosmicShot.MaxU;
+
+        /// <summary>
+        /// シークバー: 今の位置を割合にし、Play 中はマウスがバーの上で押されたらドラッグを始め、押している間はその位置へ跳びます（離したら元の再生の状態へ）。
+        /// 天体の名前は、目盛りの位置に中央を合わせ、前の名前に重なるものと右端からはみ出すものは出しません（幅が変わったときだけ並べ直す）。
+        /// </summary>
+        private void UpdateSeekBar(){
+            CosmicScaleDirector d=this.m_Director;
+            this.m_SeekFraction=(float)(d.U/Math.Max(CosmicShot.MaxU,1e-9));
+            Rect bar=this.m_Seek.worldBound;
+            Mouse mouse=Mouse.current;
+            if(Application.isPlaying&&!d.UiHidden&&!d.InputSuppressed&&mouse!=null&&this.m_Seek.panel!=null&&bar.width>0){
+                Vector2 screen=mouse.position.ReadValue();
+                Vector2 point=RuntimePanelUtils.ScreenToPanel(this.m_Seek.panel,new Vector2(screen.x,Screen.height-screen.y));
+                if(bar.Contains(point)&&mouse.leftButton.wasPressedThisFrame){this.m_SeekDragging=true;this.m_SeekWasPlaying=d.Playing;d.Playing=false;}
+                if(this.m_SeekDragging){
+                    if(mouse.leftButton.isPressed){d.Seek(SeekU(point.x,bar));}else{this.EndSeekDrag();}
+                }
+            }else if(this.m_SeekDragging&&Application.isPlaying){this.EndSeekDrag();}
+            float width=this.m_Seek.layout.width,right=float.MinValue;
+            if(width>0&&!Mathf.Approximately(width,this.m_SeekLaidOutWidth)){
+                this.m_SeekLaidOutWidth=width;
+                for(int i=0;i<this.m_SeekLabels.Count;i++){
+                    Label label=this.m_SeekLabels[i];
+                    Vector2 size=label.MeasureTextSize(label.text,0,VisualElement.MeasureMode.Undefined,0,VisualElement.MeasureMode.Undefined);
+                    float w=float.IsNaN(size.x)?60:size.x;
+                    float left=Mathf.Max(0,(float)(i/CosmicShot.MaxU*width)-w*0.5f);
+                    bool show=left>right+10&&left+w<=width;
+                    label.style.display=show?DisplayStyle.Flex:DisplayStyle.None;
+                    if(show){label.style.left=left;right=left+w;}
+                }
+                this.m_SeekDrawnFraction=-1;
+            }
+            // 描き直しは、つまみが半画素以上動いたか、ドラッグの状態が変わったときだけ。
+            bool dragging=this.m_SeekDragging||this.m_EditDrag==1;
+            if(Mathf.Abs(this.m_SeekFraction-this.m_SeekDrawnFraction)*Mathf.Max(width,1)>=0.5f||this.m_SeekDrawnDragging!=dragging){
+                this.m_SeekDrawnFraction=this.m_SeekFraction;this.m_SeekDrawnDragging=dragging;
+                this.m_SeekTrack.MarkDirtyRepaint();
+            }
+        }
+
+        private void EndSeekDrag(){this.m_SeekDragging=false;this.m_Director.Playing=this.m_SeekWasPlaying;}
+
+        private void DrawSeekBar(MeshGenerationContext context){
+            float width=this.m_SeekTrack.layout.width;
+            if(!(width>0)){return;}
+            Painter2D painter=context.painter2D;
+            float y=SeekTrackY,thumb=this.m_SeekFraction*width;
+            var dim=new Color(0.6f,0.68f,0.75f,0.5f);
+            painter.lineWidth=3f;painter.lineCap=LineCap.Round;
+            painter.strokeColor=dim;painter.BeginPath();painter.MoveTo(new Vector2(0,y));painter.LineTo(new Vector2(width,y));painter.Stroke();
+            painter.strokeColor=Accent;painter.BeginPath();painter.MoveTo(new Vector2(0,y));painter.LineTo(new Vector2(thumb,y));painter.Stroke();
+            painter.lineWidth=2f;painter.strokeColor=dim;
+            for(int k=0;k<CosmicCatalog.Count;k++){
+                // 目盛りは線の下へ伸ばします（上へ伸ばすと天体の名前の下端に重なる）。
+                float x=(float)(k/CosmicShot.MaxU*width);
+                painter.BeginPath();painter.MoveTo(new Vector2(x,y-2));painter.LineTo(new Vector2(x,y+6));painter.Stroke();
+            }
+            bool dragging=this.m_SeekDragging||this.m_EditDrag==1;
+            painter.fillColor=Accent;painter.BeginPath();painter.Arc(new Vector2(thumb,y),dragging?9f:7f,Angle.Degrees(0f),Angle.Degrees(360f));painter.ClosePath();painter.Fill();
+        }
+
+        /// <summary>
+        /// Edit Mode（Play していないとき）の操作: Game View の OnGUI のイベントで、シークバーと俯瞰の画角のスライダーのクリックとドラッグを
+        /// 受けます（2026-10-06 のユーザーの指示「Edit Mode でもできる限りの操作」）。選んだ段は Inspector のスライダーと同じ扱い
+        /// （Scene には保存しない。<see cref="CosmicScaleDirector.ChooseEditModeU"/>）。
+        /// キーは届きません。Game View は Play していないとき（と一時停止中）、キーのイベントをゲームへ渡さないためです（Unity の GameView.OnGUI。
+        /// 2026-10-06 に実際のキー入力でも確かめた）。段の前後・UI の表示・言語は Inspector のボタンで変えます（CosmicScaleDirectorEditor）。
+        /// </summary>
+        private void OnGUI(){
+            if(Application.isPlaying||this.m_Director==null||!this.m_Built||this.m_Seek==null||this.m_Seek.panel==null){return;}
+            Event e=Event.current;
+            if(e==null){return;}
+            Vector2 point=RuntimePanelUtils.ScreenToPanel(this.m_Seek.panel,e.mousePosition);
+            bool uiShown=!this.m_Director.UiHidden;
+            switch(e.type){
+                case EventType.MouseDown:
+                    if(e.button!=0||!uiShown){break;}
+                    if(this.m_Seek.worldBound.Contains(point)){this.m_EditDrag=1;this.m_Director.ChooseEditModeU(SeekU(point.x,this.m_Seek.worldBound));e.Use();}
+                    else if(this.m_FovHit!=null&&this.m_FovControl.resolvedStyle.display!=DisplayStyle.None&&this.m_FovHit.worldBound.Contains(point)){
+                        this.m_EditDrag=2;this.SetFovFromTrack(point.x-this.m_FovHit.worldBound.xMin);this.m_Director.ChooseEditModeU(this.m_Director.U);e.Use();
+                    }
+                    break;
+                case EventType.MouseDrag:
+                    if(this.m_EditDrag==1){this.m_Director.ChooseEditModeU(SeekU(point.x,this.m_Seek.worldBound));e.Use();}
+                    else if(this.m_EditDrag==2){this.SetFovFromTrack(point.x-this.m_FovHit.worldBound.xMin);this.m_Director.ChooseEditModeU(this.m_Director.U);e.Use();}
+                    break;
+                case EventType.MouseUp:
+                    if(this.m_EditDrag!=0){this.m_EditDrag=0;this.m_SeekDrawnFraction=-1;this.m_Director.ChooseEditModeU(this.m_Director.U);e.Use();}
+                    break;
+            }
         }
 
         private static VisualElement Layer(){

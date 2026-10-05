@@ -36,6 +36,15 @@ namespace Omni.CosmicScale.Editor{
             EditorSceneManager.sceneClosed+=scene=>s_Collect=true;
             EditorSceneManager.sceneSaving+=OnSceneSaving;
             EditorSceneManager.sceneSaved+=OnSceneSaved;
+            CosmicScaleDirector.EditModeUChosen+=OnEditModeUChosen;
+        }
+
+        /// <summary>Game View の操作（シークバー・俯瞰の画角のスライダー）で選んだ段を覚え、俯瞰を書き直して描き直しを頼みます。</summary>
+        private static void OnEditModeUChosen(CosmicScaleDirector director){
+            if(director==null){return;}
+            SessionState.SetString(EditUKey(director),director.U.ToString("R",CultureInfo.InvariantCulture));
+            Refresh(director);
+            SceneView.RepaintAll();
         }
 
         /// <summary>Edit Mode のアニメーション（既定でオン）。</summary>

@@ -11,6 +11,19 @@ namespace Omni.CosmicScale.Editor{
         public override void OnInspectorGUI(){
             this.DrawDefaultInspector();
             CosmicEditModeInspector.Draw((MonoBehaviour)this.target,"主役");
+            if(EditorApplication.isPlayingOrWillChangePlaymode){return;}
+            // Game View は Edit Mode ではキーをゲームへ渡さないので、H・F3・L の代わりのボタン（CosmicScaleHud.OnGUI の説明）。
+            var director=(CosmicScaleDirector)this.target;
+            using(new EditorGUILayout.HorizontalScope()){
+                bool hidden=GUILayout.Toggle(director.UiHidden,"UI を隠す（H）","Button");
+                bool tech=GUILayout.Toggle(director.TechVisible,"技術情報（F3）","Button");
+                bool language=GUILayout.Button("言語（L）");
+                if(hidden!=director.UiHidden||tech!=director.TechVisible||language){
+                    director.UiHidden=hidden;director.TechVisible=tech;
+                    if(language){director.RequestLanguageToggle();}
+                    CosmicEditModeAnimation.SetEditU(director,CosmicEditModeAnimation.EditU(director));
+                }
+            }
         }
     }
 

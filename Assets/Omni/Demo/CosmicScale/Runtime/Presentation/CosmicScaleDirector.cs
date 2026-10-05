@@ -99,6 +99,8 @@ namespace Omni.CosmicScale{
         public CosmicDragScrub Drag=>this.m_Drag;
         /// <summary>言語の切り替えが要求されたとき HUD が受け取ります。</summary>
         public event Action LanguageToggleRequested;
+        /// <summary>言語の切り替えを HUD に頼みます（L キー、Edit Mode は Inspector のボタン）。</summary>
+        public void RequestLanguageToggle()=>this.LanguageToggleRequested?.Invoke();
 
         private void Start(){
             if(!Application.isPlaying){this.EnsureEditMode();return;}
@@ -171,6 +173,19 @@ namespace Omni.CosmicScale{
             this.Apply();
         }
 
+        /// <summary>
+        /// Edit Mode で画面の操作（シークバー・矢印キーなど、CosmicScaleHud の OnGUI）が段を選んだとき。Editor（CosmicEditModeAnimation）が受け、
+        /// 選んだ段を覚えて描き直しを頼みます（ランタイムの assembly から Editor の API を呼ばないため）。
+        /// </summary>
+        public static event Action<CosmicScaleDirector> EditModeUChosen;
+
+        /// <summary>Edit Mode で画面の操作が段を選びます（<see cref="SetEditModeU"/> の後に <see cref="EditModeUChosen"/>）。Play 中は何もしません。</summary>
+        public void ChooseEditModeU(double u){
+            if(Application.isPlaying){return;}
+            this.SetEditModeU(u);
+            EditModeUChosen?.Invoke(this);
+        }
+
         /// <summary>Edit Mode のシェーダーの時間を進めます（Editor が前面にある間、CosmicEditModeAnimation が呼ぶ）。Play 中は何もしません。</summary>
         public void AdvanceEditModeTime(double seconds){
             if(Application.isPlaying){return;}
@@ -227,7 +242,7 @@ namespace Omni.CosmicScale{
                 if(k.homeKey.wasPressedThisFrame){this.Restart();}
                 if(k.hKey.wasPressedThisFrame){this.UiHidden=!this.UiHidden;}
                 if(k.f3Key.wasPressedThisFrame){this.TechVisible=!this.TechVisible;}
-                if(k.lKey.wasPressedThisFrame){this.LanguageToggleRequested?.Invoke();}
+                if(k.lKey.wasPressedThisFrame){this.RequestLanguageToggle();}
                 if(k.oKey.wasPressedThisFrame&&this.m_Observer!=null){this.m_Observer.SetActive(!this.m_Observer.activeSelf);}
                 if(k.mKey.wasPressedThisFrame){this.MusicMuted=!this.MusicMuted;}
                 if(k.anyKey.wasPressedThisFrame){this.AnyInputSeen=true;}

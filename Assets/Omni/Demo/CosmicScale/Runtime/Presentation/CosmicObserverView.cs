@@ -15,7 +15,7 @@ namespace Omni.CosmicScale{
     ///   俯瞰カメラが主カメラの上の軸の上にあるので、主カメラの視錐台の左右の面（どちらもこの軸を含む）は真横から見え、上下の辺が重なって 2 本の線になります
     ///   （世界の真上に置くと、主カメラの縦の傾きのぶんだけ上下の辺が分かれ、4 本に見えていた）。傾けているので C は画面の下から
     ///   <see cref="OverviewCameraFraction"/> の高さに写り、高さ（<see cref="OverviewHeight"/>）は注視点の圧縮後の位置 T が下から <see cref="OverviewTargetFraction"/> に
-    ///   来る値にして、C から T までを画面の縦いっぱいに広げます。視野は縦 20°（既定 <see cref="DefaultFieldOfView"/>。Play 中に HUD のスライダーで 1〜90° に変えられる、<see cref="FieldOfView"/>）で、
+    ///   来る値にして、C から T までを画面の縦いっぱいに広げます。視野は縦 20°（既定 <see cref="DefaultFieldOfView"/>。HUD のスライダーで 1〜90° に変えられる。Edit Mode でも Game View で操作できる、<see cref="FieldOfView"/>）で、
     ///   主役を水平から約 74° の深い角度で見下ろします（圧縮で主カメラの方へ潰れた天体の上側・極が見える）。
     ///   Follow = C（Rig の原点）、位置は CinemachineFollow の FollowOffset（World Space）、向きは Follow の目標の回転（CinemachineRotateWithFollowTarget）。
     ///   <see cref="m_HeightOverride"/> で高さを手で決めることもできます。
