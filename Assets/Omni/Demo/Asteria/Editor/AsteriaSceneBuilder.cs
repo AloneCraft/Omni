@@ -128,6 +128,10 @@ namespace Omni.Asteria.Editor{
             L.Transform layeredPose=Child(worldObject.transform,"LayeredCity",L.Vector3.Zero,L.Quaternion.Identity);
             var layered=layeredPose.GetComponent<AsteriaLayeredCity>();if(layered==null){layered=layeredPose.gameObject.AddComponent<AsteriaLayeredCity>();}
             layered.Configure(shading,landmarkMaterial,cameraPose);EditorUtility.SetDirty(layered);
+            // 中央都市区の都市の近景（設計書 AsteriaCityGeneration.md。名所と同じ材質の部位）
+            L.Transform cityPose=Child(worldObject.transform,"City",L.Vector3.Zero,L.Quaternion.Identity);
+            var cityComponent=cityPose.GetComponent<AsteriaCity>();if(cityComponent==null){cityComponent=cityPose.gameObject.AddComponent<AsteriaCity>();}
+            cityComponent.Configure(shading,landmarkMaterial,cameraPose);EditorUtility.SetDirty(cityComponent);
             var atmosphere=cameraPose.GetComponent<AsteriaAtmosphere>();if(atmosphere==null){atmosphere=cameraPose.gameObject.AddComponent<AsteriaAtmosphere>();}
             atmosphere.Configure(Load<Shader>(AtmosphereShaderPath),Load<Shader>(AtmosphereLutShaderPath),cameraPose.GetComponent<Camera>(),shading,planet.transform);
             EditorUtility.SetDirty(atmosphere);

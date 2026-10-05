@@ -5,7 +5,8 @@
 // 深度を書く 3 つのパスは同じ precise の式で位置とクリップ座標と SV_Depth を求めます（Depth Priming の穴を防ぐ）。
 // 頂点関数は 1 引数、構造体は UNITY_VERTEX_INPUT_INSTANCE_ID を持ちます（BRG の sidecar 生成の条件）。
 // UV0 は構造物の面の上の長さ（m）: x = 長さ方向（リングでは区間の中心からの弧長）、y = 幅方向（中心から）。
-// UV1.x は名所の部位（AsteriaPart: 0 壁面、1 暗い金属、2 金、3 明るい床、4 垂れ幕）。リングでは使いません。
+// UV1.x は名所の部位（AsteriaPart: 0 壁面、1 暗い金属、2 金、3 明るい床、4 垂れ幕、5 公園の緑、6 運河の水）。リングでは使いません。
+// UV1.y は付加の値（Tag）。都市の建物の壁面では、絶対値が世代の素材の明るさ（0 は名所＝1 倍）、負なら灯りの消えた地区（窓が灯らない）。
 #ifndef ASTERIA_STRUCTURE_PASS_INCLUDED
 #define ASTERIA_STRUCTURE_PASS_INCLUDED
 
@@ -131,14 +132,17 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
         int part = (int)round(input.part.x);
         if (part == 0)
         {
+            // 都市の建物は Tag の絶対値が世代の素材の明るさ（名所は 0 → 1 倍）、負なら灯りの消えた地区
+            float tone = input.part.y == 0.0 ? 1.0 : abs(input.part.y) / 0.7;
+            float lit = input.part.y < 0.0 ? 0.0 : 1.0;
             float floors = AsteriaLineCoverage(uv.y, 24.0, 2.0, footprint);
             float mullions = AsteriaLineCoverage(uv.x, 12.0, 1.0, footprint);
-            albedo = float3(0.52, 0.53, 0.55) * lerp(1.0, 0.55, 1.0 - (1.0 - floors) * (1.0 - mullions));
+            albedo = float3(0.52, 0.53, 0.55) * tone * lerp(1.0, 0.55, 1.0 - (1.0 - floors) * (1.0 - mullions));
             int2 cell = (int2)floor(uv / float2(12.0, 24.0));
             uint h = AsteriaStructurePcg((uint)cell.x ^ AsteriaStructurePcg((uint)cell.y ^ 0x5157u));
             float on = (float)(h >> 8) * (1.0 / 16777216.0) < 0.22 ? 1.0 : 0.0;
             float resolved = AsteriaResolved(12.0, footprint);
-            lights = lerp(0.22, on, resolved) * (1.0 - floors) * 1.2 * _AsteriaLandmarkGlow.y;
+            lights = lerp(0.22, on, resolved) * (1.0 - floors) * 1.2 * _AsteriaLandmarkGlow.y * lit;
             specular = 0.15;
             roughness = 0.4;
         }
@@ -160,6 +164,20 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
         {
             float seams = 1.0 - (1.0 - AsteriaLineCoverage(uv.x, 50.0, 0.5, footprint)) * (1.0 - AsteriaLineCoverage(uv.y, 50.0, 0.5, footprint));
             albedo = float3(0.62, 0.62, 0.60) * (1.0 - 0.35 * seams);
+        }
+        else if (part == 5)
+        {
+            // 公園（保守アンドロイドが維持する人工の生態系。彩度を抑えた銀緑。植え込みの列が 20 m ごと）
+            float rows = AsteriaLineCoverage(uv.x, 20.0, 4.0, footprint);
+            albedo = float3(0.20, 0.27, 0.23) * lerp(1.0, 0.75, rows);
+            roughness = 0.8;
+        }
+        else if (part == 6)
+        {
+            // 運河（深い青の水面。空を映す）
+            albedo = float3(0.025, 0.05, 0.09);
+            specular = 0.9;
+            roughness = 0.08;
         }
         else
         {

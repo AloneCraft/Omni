@@ -15,6 +15,10 @@ namespace Omni.Asteria{
         Light=3,
         /// <summary>垂れ幕（布と文字）。</summary>
         Banner=4,
+        /// <summary>都市の公園・回廊（銀緑）。</summary>
+        Park=5,
+        /// <summary>都市の運河（深い青の水面）。</summary>
+        Water=6,
     }
 
     /// <summary>
