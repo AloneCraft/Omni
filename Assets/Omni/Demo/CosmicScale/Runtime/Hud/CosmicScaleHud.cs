@@ -267,7 +267,18 @@ namespace Omni.CosmicScale{
             this.m_MainHeight=this.m_Split?height*CosmicObserverView.MainSplitRect.height:height;
             this.m_Wipe.style.top=this.m_MainHeight;
             this.m_WipeCaption.style.top=this.m_MainHeight+16f;
-            this.m_FovControl.style.top=this.m_MainHeight+16f;
+            // 視点のボタンと画角のスライダー: 真上の視点では、視錐台が画面の上の幅いっぱいに広がり右上に重なるので、
+            // 視錐台の左の辺より下の空き（定規の右、操作の説明の上）へ置きます。横・内部の視点では右上（2026-10-06 のユーザーの指示）。
+            bool above=this.m_ObserverView!=null&&this.m_ObserverView.Preset==CosmicObserverView.OverviewPreset.Above;
+            if(above){
+                float controlHeight=this.m_FovControl.resolvedStyle.height;
+                if(!(controlHeight>0f)){controlHeight=110f;}
+                this.m_FovControl.style.right=StyleKeyword.Auto;this.m_FovControl.style.left=WipeCaptionLeft;
+                this.m_FovControl.style.top=height-SeekHeight-40f-controlHeight;
+            }else{
+                this.m_FovControl.style.left=StyleKeyword.Auto;this.m_FovControl.style.right=40;
+                this.m_FovControl.style.top=this.m_MainHeight+16f;
+            }
             this.UpdateFovControl();
             // 主役の説明は主画面の下端寄り（俯瞰を表示中は境目の少し上、全体のときは操作の説明の上）。
             this.m_BottomBlock.style.bottom=this.m_Split?height-this.m_MainHeight+18f:SeekHeight+40f;
