@@ -234,7 +234,10 @@ namespace Omni.CosmicScale.Editor{
 
         private static CosmicShaderKind ShaderKind(this CosmicEntry entry)=>CosmicScaleLooks.ShaderOf(entry);
 
-        private static Material BodyMaterial(int index,CosmicEntry entry,CosmicLook look)=>BodyMaterial(index,entry,look,"",ShaderPath(look.Shader));
+        /// <summary>天体の材質のシェーダー。Shader Graph 版がある天体（月）は Graph 版、それ以外は手書きのシェーダー（Graph 版は Shaders/Graphs/、手書きと同じ見た目）。</summary>
+        private static string BodyShaderPath(CosmicEntry entry,CosmicLook look)=>entry.Id=="Moon"&&look.Shader==CosmicShaderKind.Planet?MoonGraphShaderPath:ShaderPath(look.Shader);
+        public const string MoonGraphShaderPath=ShaderFolder+"/Graphs/CosmicMoon.shadergraph";
+        private static Material BodyMaterial(int index,CosmicEntry entry,CosmicLook look)=>BodyMaterial(index,entry,look,"",BodyShaderPath(entry,look));
 
         /// <summary>天体の材質（suffix と shader を変えると、同じ値で別のシェーダーの材質。分割した地面のパッチ用）。</summary>
         private static Material BodyMaterial(int index,CosmicEntry entry,CosmicLook look,string suffix,string shaderPath){

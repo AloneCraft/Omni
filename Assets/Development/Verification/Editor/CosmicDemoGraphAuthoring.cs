@@ -42,9 +42,16 @@ namespace Omni.Verification.Editor
             var g = GraphSampleBuilder.Create(new GraphSampleBuilder.TargetSettings("UniversalUnlitSubTarget", s_UnlitBlocks,
                 ("surfaceType", "Opaque"), ("renderFace", "Front"), ("castShadows", false), ("receiveShadows", false)));
 
+            g.SetShaderPath("Omni/CosmicScale/Graph");
             object baseMap = g.AddTexture2DProperty("Base Map", "_BaseMap");
             object baseColor = g.AddVector4Property("Color", "_BaseColor", Vector4.one);
             object p0 = g.AddVector4Property("Parameters 0", "_CosmicP0", Vector4.zero);
+            // ノードでは使わないが、手書きのシェーダーと同じ Material の値（段の番号・種類・シード）を保つプロパティ。
+            // 天体の材質を作る側（CosmicScaleSceneBuilder など）や撮影の確認が Material.GetVector／SetVector で読み書きする。
+            g.AddVector4Property("Body (index, kind, seed, -)", "_CosmicBody", Vector4.zero);
+            g.AddVector4Property("Parameters 1", "_CosmicP1", Vector4.zero);
+            g.AddVector4Property("Parameters 2", "_CosmicP2", Vector4.zero);
+            g.AddVector4Property("Parameters 3", "_CosmicP3", Vector4.zero);
             object keyLight = g.AddVector4Property("Key Light", "_CosmicKeyLight", new Vector4(0f, 1f, 0f, 1f));
             object time = g.AddVector4Property("Time", "_CosmicTime", Vector4.zero);
             g.SetGlobal(keyLight);

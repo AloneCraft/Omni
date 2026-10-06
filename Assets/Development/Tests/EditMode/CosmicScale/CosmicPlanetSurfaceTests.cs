@@ -30,7 +30,7 @@ namespace Omni.CosmicScale.Tests{
                 Assert.That(surface.LegacyRenderers.Count,Is.EqualTo(1));
                 MeshRenderer sphere=surface.LegacyRenderers[0];
                 Assert.That(sphere,Is.Not.Null);
-                Assert.That(sphere.sharedMaterial.shader.name,Is.EqualTo("Omni/CosmicScale/CosmicPlanetLit"),"Play 中に隠すのは月の球です。");
+                Assert.That(sphere.sharedMaterial.shader.name,Is.EqualTo("Omni/CosmicScale/CosmicPlanetLit").Or.EqualTo("Omni/CosmicScale/Graph/CosmicMoon"),"Play 中に隠すのは月の球です。");
                 // パッチの材質は、月の球の材質と同じ値（段の番号・種類・画像）を持ちます（見た目を変えない）。
                 Assert.That(surface.Material.GetVector("_CosmicBody"),Is.EqualTo(sphere.sharedMaterial.GetVector("_CosmicBody")));
                 Assert.That(surface.Material.GetTexture("_BaseMap"),Is.SameAs(sphere.sharedMaterial.GetTexture("_BaseMap")));

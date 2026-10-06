@@ -116,6 +116,9 @@ namespace Omni.Verification.Editor
         /// <summary>UniversalTarget の設定項目の値を変えます（例: Fullscreen の SubTarget の設定は SubTarget 側を使う）。</summary>
         public void SetTargetProperty(string name, object value) => SetProperty(m_Target, name, value);
 
+        /// <summary>Shader の名前の分類（Material の Shader 選択のメニューの階層。既定は見本用の "Omni Samples"）。</summary>
+        public void SetShaderPath(string path) => SetProperty(m_Graph, "path", path);
+
         /// <summary>現在の SubTarget の設定（データ）を返します。</summary>
         public object ActiveSubTarget => GetProperty(m_Target, "activeSubTarget");
 
