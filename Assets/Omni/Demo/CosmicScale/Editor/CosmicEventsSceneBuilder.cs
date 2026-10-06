@@ -486,14 +486,19 @@ namespace Omni.CosmicScale.Editor{
         private static int BuildSunStorm(L.Transform root,Mesh sphere,CosmicSunStormStage stage){
             StarBody(root,sphere,"StormSun",B,CosmicScaleLooks.For(CosmicCatalog.Find("Sun")),CosmicVector.Zero,CosmicSunStormStage.SunRadius,out _);
             GlowAt(root,"StormFlare",B+1,new Vector4(1f,0.97f,0.9f,20f),220,CosmicSunStormStage.FlareOffset);
-            L.Transform cme=VolumeAt(root,sphere,"StormCme",B+2,Recolor("CatsEye",1,new Vector3(1f,0.85f,0.6f),0.9f,new Vector3(1f,0.6f,0.35f),211),0,CosmicVector.Zero,1,
-                CosmicRotation.FromAxes(new CosmicVector(0,1,0),new CosmicVector(1,0,0)).ToLogical());
+            // CME（shape 11: 明るい前面の弧・暗い空洞・明るい核の三部構造）と太陽風（shape 12: ストリーマと渦を巻く腕）。
+            CosmicLook cmeLook=Recolor("CatsEye",11,new Vector3(0.85f,0.9f,1f),0.4f,new Vector3(1f,0.55f,0.3f),211);
+            cmeLook.P2=new Vector4(0,0,0,1);
+            L.Transform cme=VolumeAt(root,sphere,"StormCme",B+2,cmeLook,0,CosmicVector.Zero,1);
+            CosmicLook windLook=Recolor("CatsEye",12,new Vector3(0.8f,0.88f,1f),1.0f,new Vector3(0.8f,0.88f,1f),217);
+            windLook.P2=new Vector4((float)(CosmicSunStormStage.WindRadius/CosmicSunStormStage.SunRadius),0,2.2f,1);
+            VolumeAt(root,sphere,"StormWind",B+6,windLook,0,CosmicVector.Zero,2*CosmicSunStormStage.WindRadius);
             EarthAt(root,sphere,"StormEarth",B+3,CosmicSunStormStage.EarthPosition);
             double re=CosmicSunStormStage.EarthRadius;
             GlowAt(root,"StormAuroraNorth",B+4,new Vector4(0.3f,1f,0.55f,5f),70,CosmicSunStormStage.EarthPosition+new CosmicVector(0,1.05*re,0));
             GlowAt(root,"StormAuroraSouth",B+5,new Vector4(0.3f,1f,0.55f,5f),70,CosmicSunStormStage.EarthPosition+new CosmicVector(0,-1.05*re,0));
             stage.Configure(cme);EditorUtility.SetDirty(stage);
-            return 7;
+            return 8;
         }
 
         /// <summary>新星（へびつかい座 RS 星）: 赤色巨星、白色矮星の光点、流れの光点、爆発の光点、放出された殻（双極）。</summary>
@@ -537,8 +542,15 @@ namespace Omni.CosmicScale.Editor{
             // 焼いた密度（かに星雲の画像の形）は大きく広げると箱の縁が見えたので、手続きの繊維の形にします。
             L.Transform shell=VolumeAt(root,sphere,"SupernovaShell",B+2,shellLook,0,CosmicVector.Zero,2*CosmicSupernovaStage.StarRadius);
             GlowAt(root,"SupernovaGlow",B+3,new Vector4(0.95f,0.9f,0.85f,8f),40,CosmicVector.Zero);
+            // 地球の夜空のオリオン座（主要 7 星）。明るさは等級の差、位置は地球から見た実際の方向。
+            int stars=CosmicSupernovaStage.Orion.Length;
+            for(int i=0;i<stars;i++){
+                var star=CosmicSupernovaStage.Orion[i];
+                double relative=CosmicSupernovaStage.RelativeBrightness(star.Mag);
+                GlowAt(root,"Orion"+star.Name,B+4+i,new Vector4(star.Tint.r,star.Tint.g,star.Tint.b,(float)(8*Math.Sqrt(relative))),(float)(10+16*Math.Sqrt(relative)),CosmicSupernovaStage.OrionPosition(i));
+            }
             stage.Configure(shell);EditorUtility.SetDirty(stage);
-            return 5;
+            return 5+stars;
         }
 
         /// <summary>超新星残骸: 若い殻（かに星雲の繊維の形）と年老いた殻（環の形、淡い赤と青緑）。</summary>
@@ -546,7 +558,9 @@ namespace Omni.CosmicScale.Editor{
             CosmicEntry crab=CosmicCatalog.Find("Crab");
             CosmicLook young=CosmicScaleLooks.For(crab);young.P2.w=0;young.P0=new Vector4(0.6f,1f,0.7f,0.6f);
             L.Transform youngPose=VolumeAt(root,sphere,"RemnantYoung",B,young,CosmicVolumeAtlas.CodeOf(crab.Id),CosmicVector.Zero,2*CosmicRemnantStage.StartRadius);
-            CosmicLook old=Recolor("Helix",0,new Vector3(1f,0.35f,0.3f),0.35f,new Vector3(0.35f,0.8f,1f),239);
+            // 年老いた殻は、中が空っぽの薄い球殻の繊維（shape 10。環状星雲の形だと中心に青白いガスがにじんだ）。
+            CosmicLook old=Recolor("Helix",10,new Vector3(1f,0.35f,0.3f),1.6f,new Vector3(0.35f,0.8f,1f),239);
+            old.P2=new Vector4(0.8f,0.09f,0.8f,1f);
             L.Transform oldPose=VolumeAt(root,sphere,"RemnantOld",B+1,old,0,CosmicVector.Zero,2*CosmicRemnantStage.StartRadius);
             stage.Configure(youngPose,oldPose);EditorUtility.SetDirty(stage);
             return 2;

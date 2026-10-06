@@ -87,7 +87,7 @@ namespace Omni.CosmicScale{
             // 10. もしベテルギウスが超新星になったら: 1秒 = 1か月。最後に地球の夜空。
             new CosmicEventScene("supernova",35,
                 new[]{new CosmicEventClock(0,Month)},
-                new[]{new CosmicEventCameraKey(0,5e9*Kilometer,30,15),new CosmicEventCameraKey(0.3,3e9*Kilometer,50,12),new CosmicEventCameraKey(0.6,1.5e12*Kilometer,80,12),new CosmicEventCameraKey(1,2e12*Kilometer,90,12)}),
+                new[]{new CosmicEventCameraKey(0,5e9*Kilometer,30,15),new CosmicEventCameraKey(0.3,3e9*Kilometer,50,12),new CosmicEventCameraKey(0.6,1.5e12*Kilometer,80,12),new CosmicEventCameraKey(CosmicSupernovaStage.EarthTo,CosmicSupernovaStage.EarthDistance,CosmicSupernovaStage.EarthView().yaw,CosmicSupernovaStage.EarthView().pitch),new CosmicEventCameraKey(1,CosmicSupernovaStage.EarthDistance,CosmicSupernovaStage.EarthView().yaw,CosmicSupernovaStage.EarthView().pitch)}),
             // 11. M87 のジェットと見かけの超光速運動: 1秒 = 1年。
             new CosmicEventScene("m87",30,
                 new[]{new CosmicEventClock(0,Year)},

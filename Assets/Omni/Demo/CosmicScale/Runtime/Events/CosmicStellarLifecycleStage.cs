@@ -80,7 +80,9 @@ namespace Omni.CosmicScale{
             // マグネターの火の玉は中性子星の発光の脈動で表します（画面全体の光点で脈動させると白く飛んだ）。
             CosmicEventKit.Body(c,this.m_NeutronStarBody,born,born*(1+magnetar*(1+3*pulse*pulse)));
             CosmicEventKit.Body(c,this.m_BeamBody,1,born*CosmicEventKit.Window(p,PulsarFrom-0.06,PulsarFrom,MagnetarFrom-0.02,MagnetarFrom));
-            CosmicEventKit.Body(c,this.m_FieldBody,born,born*(1+3*magnetar));
+            // マグネターの磁力線は、ねじれをためて閃光で繋ぎ直る（場面 5 と同じ動き）。
+            double twist=CosmicMagnetarStage.MaxTwist*magnetar*CosmicMath.SmoothStep(MagnetarFrom,MagnetarFlare,p)*(p<MagnetarFlare?1:Math.Exp(-(p-MagnetarFlare)/0.01));
+            CosmicEventKit.FieldLines(c,this.m_FieldBody,born,born*(1+3*magnetar),twist);
             CosmicEventKit.Glow(c,this.m_MagnetarBody,CosmicEventKit.Flash(p,MagnetarFlare,0.005,0.008));
             if(p>=PulsarFrom&&p<MagnetarFrom){c.Labels.Add(new CosmicEventLabel(CosmicVector.Zero,CosmicEventsStrings.Get("ev.lifecycle.pulsar"),3e4));}
             if(p>=MagnetarFrom){c.Labels.Add(new CosmicEventLabel(CosmicVector.Zero,CosmicEventsStrings.Get("ev.lifecycle.magnetar"),3e4));}

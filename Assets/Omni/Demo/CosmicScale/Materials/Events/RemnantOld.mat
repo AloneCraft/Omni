@@ -38,10 +38,10 @@ Material:
     - _RadialGlobal_UseRigidAnchor: 0
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
-    - _CosmicBody: {r: 54, g: 0, b: 239, a: 0}
-    - _CosmicP0: {r: 1, g: 0.35, b: 0.3, a: 0.35}
+    - _CosmicBody: {r: 54, g: 10, b: 239, a: 0}
+    - _CosmicP0: {r: 1, g: 0.35, b: 0.3, a: 1.6}
     - _CosmicP1: {r: 0.35, g: 0.8, b: 1, a: 2}
-    - _CosmicP2: {r: 0.55, g: 0.25, b: 0.35, a: 1}
+    - _CosmicP2: {r: 0.8, g: 0.09, b: 0.8, a: 1}
     - _CosmicP3: {r: 1, g: 0, b: 0, a: 1}
     - _RadialGlobal_EyeRelative: {r: 0, g: 0, b: 0, a: 0}
     - _RadialGlobal_RadialTransformBasisRow0: {r: 1, g: 0, b: 0, a: 0}

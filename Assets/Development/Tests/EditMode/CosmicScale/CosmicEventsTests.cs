@@ -90,5 +90,38 @@ namespace Omni.CosmicScale.Tests{
                 Assert.That(CosmicEventsStrings.Clock(1e7*CosmicEventsScript.Year),Is.EqualTo("Time: 1 s = 10 million years"));
             }finally{CosmicStrings.Language=previous;}
         }
+
+        [Test]
+        public void PlaybackRestartsAfterEndingHold(){
+            double total=10,position=total-0.01,hold=0;bool pending=false;
+            Assert.That(CosmicEventsDirector.StepPlayback(ref position,ref hold,ref pending,0.1,total),Is.False,"最後へ着いた更新では戻らない");
+            Assert.That(position,Is.EqualTo(total));Assert.That(pending,Is.True);Assert.That(hold,Is.EqualTo(CosmicEventsDirector.EndingHoldSeconds));
+            bool restarted=false;
+            for(int i=0;i<200&&!restarted;i++){restarted=CosmicEventsDirector.StepPlayback(ref position,ref hold,ref pending,0.05,total);}
+            Assert.That(restarted,Is.True,"保持の後に最初へ戻る要求が出る（出ないと最後で止まり続ける）");
+            Assert.That(pending,Is.False);
+            Assert.That(position,Is.EqualTo(total),"位置の巻き戻しは呼び出し側（Restart）が行う");
+        }
+
+        [Test]
+        public void SupernovaEarthViewLooksFromEarthAndFitsBodySlots(){
+            (double yaw,double pitch)=CosmicSupernovaStage.EarthView();
+            double y=yaw*System.Math.PI/180,p=pitch*System.Math.PI/180;
+            var outward=new CosmicVector(System.Math.Cos(p)*System.Math.Sin(y),System.Math.Sin(p),System.Math.Cos(p)*System.Math.Cos(y));
+            CosmicVector toEarth=-CosmicSupernovaStage.SkyDirection(CosmicSupernovaStage.BetelgeuseRa,CosmicSupernovaStage.BetelgeuseDec);
+            Assert.That((outward-toEarth).Length,Is.LessThan(1e-9),"カメラは地球の位置（ベテルギウスから見て地球の向き）にある");
+            // 地球から見たオリオン座の星は、赤経・赤緯から決まる角距離（ベテルギウスとの）で見える。
+            CosmicVector earth=toEarth*CosmicSupernovaStage.EarthDistance;
+            CosmicVector betelgeuse=-earth/earth.Length;
+            for(int i=0;i<CosmicSupernovaStage.Orion.Length;i++){
+                CosmicVector fromEarth=CosmicSupernovaStage.OrionPosition(i)-earth;
+                double angle=System.Math.Acos(System.Math.Clamp((fromEarth.X*betelgeuse.X+fromEarth.Y*betelgeuse.Y+fromEarth.Z*betelgeuse.Z)/fromEarth.Length,-1,1));
+                var star=CosmicSupernovaStage.Orion[i];
+                CosmicVector d=CosmicSupernovaStage.SkyDirection(star.Ra,star.Dec),b=CosmicSupernovaStage.SkyDirection(CosmicSupernovaStage.BetelgeuseRa,CosmicSupernovaStage.BetelgeuseDec);
+                Assert.That(angle,Is.EqualTo(System.Math.Acos(d.X*b.X+d.Y*b.Y+d.Z*b.Z)).Within(1e-9),star.Name);
+                Assert.That(angle*180/System.Math.PI,Is.LessThan(CosmicEventsDirector.VerticalFovDegrees/2),star.Name+" は画面（縦の画角の半分）に収まる");
+            }
+            Assert.That(CosmicEventKit.FirstSharedBody+4+CosmicSupernovaStage.Orion.Length,Is.LessThanOrEqualTo(CosmicScaleDirector.MaxBodies),"状態の添字が上限を超えない");
+        }
     }
 }

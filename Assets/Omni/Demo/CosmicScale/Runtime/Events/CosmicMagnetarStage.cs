@@ -10,6 +10,8 @@ namespace Omni.CosmicScale{
     /// </summary>
     public sealed class CosmicMagnetarStage:CosmicEventStage{
         public const double SpinPeriod=7.6;
+        /// <summary>磁力線のねじれの最大角（rad）。</summary>
+        public const double MaxTwist=3.2;
         /// <summary>閃光の場面の進み、地球へ移る区間、電離層が光る進み。</summary>
         public const double FlareProgress=0.3,EarthFrom=0.8,EarthTo=0.9,IonosphereProgress=0.93;
         /// <summary>地球を置く位置（表示用、m）。</summary>
@@ -30,7 +32,10 @@ namespace Omni.CosmicScale{
             c.ShaderSeconds=c.EventTime;
             // 磁力線は閃光の前にだんだん明るく（ねじれてエネルギーをためる）、閃光の後は落ち着きます。
             double build=CosmicMath.SmoothStep(0.05,FlareProgress,p);
-            CosmicEventKit.Body(c,this.m_FieldBody,1,0.6+2.4*build*build*(p<FlareProgress?1:Math.Exp(-(p-FlareProgress)/0.05)));
+            double relax=p<FlareProgress?1:Math.Exp(-(p-FlareProgress)/0.05);
+            // ねじれ: ためている間にだんだん巻き、繋ぎ直る瞬間にほどける（ほどけるのは閃光より速い）。
+            double twist=MaxTwist*build*build*(p<FlareProgress?1:Math.Exp(-(p-FlareProgress)/0.012));
+            CosmicEventKit.FieldLines(c,this.m_FieldBody,1,0.6+2.4*build*build*relax,twist);
             double flash=CosmicEventKit.Flash(p,FlareProgress,0.01,0.04);
             CosmicEventKit.Glow(c,this.m_FlashBody,flash);
             // 火の玉: 閃光の後、自転に合わせて脈打ちながら弱まる。

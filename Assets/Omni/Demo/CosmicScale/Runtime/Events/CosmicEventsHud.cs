@@ -23,6 +23,8 @@ namespace Omni.CosmicScale{
         private readonly List<double> m_SeekLabelFractions=new List<double>();
         private float m_SeekFraction,m_SeekLaidOutWidth=-1,m_SeekDrawnFraction=-1;
         private bool m_SeekDragging,m_SeekWasPlaying,m_SeekDrawnDragging,m_Built,m_LanguageResolved;
+        /// <summary>Edit Mode の左ドラッグ: 0 = なし、1 = シークバー、2 = 視点を回す。</summary>
+        private int m_EditDrag;
         private int m_CaptionScene=-1;
         /// <summary>場面の進め役のラベル（目印の円と名前）の数。</summary>
         public const int LabelCount=4;
@@ -236,6 +238,35 @@ namespace Omni.CosmicScale{
         }
 
         private void EndSeekDrag(){this.m_SeekDragging=false;this.m_Director.Playing=this.m_SeekWasPlaying;}
+
+        /// <summary>
+        /// Edit Mode（Play していないとき）の操作: Game View の OnGUI のイベントで、シークバーのクリック・ドラッグと、視点を回す左ドラッグを受けます
+        /// （CosmicScale の HUD と同じ仕組み。選んだ位置・視点は Scene に保存しません）。キーは届きません。Game View は Play していないとき、
+        /// キーのイベントをゲームへ渡さないためです（言語・UI の表示・Home などは Inspector のボタンで）。
+        /// </summary>
+        private void OnGUI(){
+            if(Application.isPlaying||this.m_Director==null||!this.m_Built||this.m_Seek==null||this.m_Seek.panel==null){return;}
+            Event e=Event.current;
+            if(e==null||this.m_Director.UiHidden){return;}
+            Vector2 point=RuntimePanelUtils.ScreenToPanel(this.m_Seek.panel,e.mousePosition);
+            Rect bar=this.m_Seek.worldBound;
+            double total=CosmicEventsScript.TotalSeconds;
+            switch(e.type){
+                case EventType.MouseDown:
+                    if(e.button!=0||bar.width<=0){break;}
+                    if(point.x>=bar.xMin-8&&point.x<=bar.xMax+8&&point.y>=bar.yMin&&point.y<=bar.yMax+8){
+                        this.m_EditDrag=1;this.m_Director.ChooseEditModeU(Mathf.Clamp01((point.x-bar.xMin)/bar.width)*total);
+                    }else{this.m_EditDrag=2;}
+                    e.Use();break;
+                case EventType.MouseDrag:
+                    if(this.m_EditDrag==1&&bar.width>0){this.m_Director.ChooseEditModeU(Mathf.Clamp01((point.x-bar.xMin)/bar.width)*total);e.Use();}
+                    else if(this.m_EditDrag==2){this.m_Director.AddEditModeDrag(e.delta.x,e.delta.y);e.Use();}
+                    break;
+                case EventType.MouseUp:
+                    if(this.m_EditDrag!=0){this.m_EditDrag=0;this.m_SeekDrawnFraction=-1;e.Use();}
+                    break;
+            }
+        }
 
         private void DrawSeekBar(MeshGenerationContext context){
             float width=this.m_SeekTrack.layout.width;

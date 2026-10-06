@@ -145,6 +145,14 @@ namespace Omni.CosmicScale{
             return true;
         }
 
+        /// <summary>Edit Mode で Game View の操作が段（位置）を選んだとき（Editor が覚えて、Scene の構成が変わっても写し直すため。CosmicScale の <c>EditModeUChosen</c> と同じ）。</summary>
+        public static event Action<CosmicEventsDirector> EditModeUChosen;
+        public void ChooseEditModeU(double u){
+            if(Application.isPlaying){return;}
+            this.SetEditModeU(u);
+            EditModeUChosen?.Invoke(this);
+        }
+
         public void SetEditModeU(double u){
             if(Application.isPlaying||!this.EnsureEditMode()){return;}
             u=Math.Clamp(u,0,CosmicEventsScript.TotalSeconds);
@@ -185,16 +193,21 @@ namespace Omni.CosmicScale{
 
         private void Advance(double dt){
             if(!this.m_Playing){return;}
-            if(this.m_Hold>0){this.m_Hold-=dt;return;}
-            double total=CosmicEventsScript.TotalSeconds;
-            this.m_Position+=dt;
-            if(this.m_Position>=total){
-                this.m_Position=total;
-                // 最後に止まってから最初へ戻ります。
-                this.m_Hold=EndingHoldSeconds;
-                this.m_EndingPending=true;
+            if(StepPlayback(ref this.m_Position,ref this.m_Hold,ref this.m_EndingPending,dt,CosmicEventsScript.TotalSeconds)){this.Restart();}
+        }
+
+        /// <summary>再生位置を dt 秒進めます。最後で EndingHoldSeconds 止まった後は true を返し、呼び出し側が最初へ戻します。</summary>
+        public static bool StepPlayback(ref double position,ref double hold,ref bool endingPending,double dt,double total){
+            if(hold>0){hold-=dt;return false;}
+            // 保持が終わった次の更新で戻す。先に位置を進めると total へ達して保持が再び始まり、戻れない。
+            if(endingPending){endingPending=false;return true;}
+            position+=dt;
+            if(position>=total){
+                position=total;
+                hold=EndingHoldSeconds;
+                endingPending=true;
             }
-            if(this.m_EndingPending&&this.m_Hold<=0){this.m_EndingPending=false;this.Restart();}
+            return false;
         }
         private bool m_EndingPending;
 
@@ -206,6 +219,13 @@ namespace Omni.CosmicScale{
             this.Seek(CosmicEventsScript.SceneStart(index)+Math.Clamp(progress,0,1)*CosmicEventsScript.Scenes[index].Seconds);
         }
         public void Restart(){this.m_Position=0;this.m_Hold=OpeningHoldSeconds;this.m_Playing=true;this.m_DragYaw=0;this.m_DragPitch=0;this.m_EndingPending=false;}
+        /// <summary>Edit Mode で、Game View の左ドラッグ（Play 中の <see cref="ReadInput"/> と同じ回し方）を足します。Scene には保存しません。</summary>
+        public void AddEditModeDrag(double deltaX,double deltaY){
+            if(Application.isPlaying||!this.EnsureEditMode()){return;}
+            this.m_DragYaw+=deltaX*DragDegreesPerPixel;
+            this.m_DragPitch=Math.Clamp(this.m_DragPitch-deltaY*DragDegreesPerPixel,-80,80);
+            this.Apply();
+        }
         public void SetDrag(double yaw,double pitch){this.m_DragYaw=yaw;this.m_DragPitch=Math.Clamp(pitch,-80,80);this.Apply();}
 
         private void ReadInput(){

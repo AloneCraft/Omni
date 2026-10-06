@@ -36,7 +36,7 @@ namespace Omni.CosmicScale{
 
             ["ev.pulsar.title"]=("Pulsar (Crab Nebula)","パルサー（かに星雲）"),
             ["ev.pulsar.body"]=("A neutron star about 20 km across, left by the supernova of 1054, spins 30 times a second. Each time the beams from its magnetic poles sweep past Earth like a lighthouse, a pulse of light and radio waves arrives.","1054年の超新星が残した直径約20kmの中性子星が、1秒に30回転しています。磁極から出るビームが灯台のように地球をなでるたびに、光と電波のパルスが届きます。"),
-            ["ev.pulsar.note"]=("The beams are drawn brighter and wider than real so they can be seen.","ビームの明るさと太さは見やすく強調しています。"),
+            ["ev.pulsar.note"]=("The beams are drawn brighter and wider than real so they can be seen. Light from the surface is redshifted by gravity (about 24% cooler and dimmer), but the beams come from high above the star and barely change.","ビームの明るさと太さは見やすく強調しています。星の表面の光は重力で赤方偏移して（温度は約24%低く、暗く）描いていますが、ビームは星のずっと上から出るのでほとんど変わりません。"),
             ["ev.pulsar.seek"]=("Pulsar","パルサー"),
 
             ["ev.bbh.title"]=("Black holes merge","ブラックホールの合体と重力波"),
@@ -46,7 +46,7 @@ namespace Omni.CosmicScale{
 
             ["ev.bns.title"]=("Neutron stars merge","中性子星の合体"),
             ["ev.bns.body"]=("In 2017, two neutron stars merged 130 million light-years away. A gamma-ray burst arrived 1.7 seconds after the gravitational waves, and over the following days a fireball rich in heavy elements such as gold and platinum (a kilonova) spread out, turning from blue to red.","2017年、1億3000万光年先で2つの中性子星が合体しました。重力波の1.7秒後にガンマ線バーストが届き、続く数日、金やプラチナなどの重い元素を含む火の玉（キロノバ）が青から赤へ変わりながら広がりました。"),
-            ["ev.bns.note"]=("A jet looks far brighter head-on (beaming). We saw this one from the side, so it looked dim.","ジェットは正面から見るほど眩しくなります（ビーミング）。この合体は斜めから見たので暗めでした。"),
+            ["ev.bns.note"]=("A jet looks far brighter head-on (beaming). We saw this one from the side, so it looked dim. Gravitational waves are drawn, exaggerated, as a rippling grid.","ジェットは正面から見るほど眩しくなります（ビーミング）。この合体は斜めから見たので暗めでした。重力波は格子のゆがみとして強調して描いています。"),
             ["ev.bns.seek"]=("NS merger","中性子星合体"),
 
             ["ev.nsbh.title"]=("If the partner is a black hole","相手がブラックホールだと"),
@@ -60,7 +60,7 @@ namespace Omni.CosmicScale{
             ["ev.collision.andromeda"]=("Andromeda","アンドロメダ銀河"),
             ["ev.magnetar.title"]=("A magnetar's giant flare","マグネターの巨大フレア"),
             ["ev.magnetar.body"]=("In 2004, the twisted magnetic field of the magnetar SGR 1806-20, 50,000 light-years away, snapped and reconnected. In 0.2 seconds it released as much energy as the Sun gives off in 250,000 years, and it shook Earth's upper atmosphere (the ionosphere).","2004年、5万光年先のマグネター SGR 1806-20 の、ねじれた磁場が一気につなぎ変わりました。0.2秒で太陽の25万年分のエネルギーを出し、地球の上層大気（電離層）まで揺さぶりました。"),
-            ["ev.magnetar.note"]=("The field lines and the glow of the ionosphere are exaggerated so they can be seen.","磁力線と地球の電離層の光は、見やすく強調して描いています。"),
+            ["ev.magnetar.note"]=("The field lines (twisting until they snap and reconnect) and the glow of the ionosphere are exaggerated so they can be seen.","磁力線（ねじれをためて切れ、繋ぎ直る）と地球の電離層の光は、見やすく強調して描いています。"),
             ["ev.magnetar.seek"]=("Magnetar","マグネター"),
 
             ["ev.proxima.title"]=("A flare on Proxima Centauri","プロキシマ・ケンタウリのフレア"),
@@ -70,7 +70,7 @@ namespace Omni.CosmicScale{
 
             ["ev.sun.title"]=("A solar storm","太陽の嵐"),
             ["ev.sun.body"]=("In October 2003, plasma rose from the edge of the Sun and a huge flare (X17) blazed above a sunspot. The cloud of plasma it threw out (a coronal mass ejection) reached Earth in about 19 hours, and auroras appeared far from the poles.","2003年10月、太陽の縁のプラズマが立ち上がり、黒点の上で巨大なフレア（X17）が光りました。噴き出したプラズマの雲（コロナ質量放出）は約19時間で地球に届き、各地でオーロラが見えました。"),
-            ["ev.sun.note"]=("A coronal mass ejection usually takes 1 to 3 days. The sizes and the distance of Earth and the Sun are adjusted for viewing.","ふつうコロナ質量放出は1〜3日で届きます。地球と太陽の大きさと距離は見やすく変えています。"),
+            ["ev.sun.note"]=("A coronal mass ejection usually takes 1 to 3 days. The sizes and the distance of Earth and the Sun are adjusted for viewing. The cloud is drawn in the three parts seen by coronagraphs: a bright front, a dark cavity and a bright core.","ふつうコロナ質量放出は1〜3日で届きます。地球と太陽の大きさと距離は見やすく変えています。雲は、コロナグラフで見える三部構造（明るい前面、暗い空洞、明るい核）で描いています。"),
             ["ev.sun.seek"]=("Solar storm","太陽の嵐"),
 
             ["ev.nova.title"]=("A nova (RS Ophiuchi)","新星（へびつかい座 RS 星）"),
@@ -85,7 +85,9 @@ namespace Omni.CosmicScale{
 
             ["ev.supernova.title"]=("If Betelgeuse went supernova","もしベテルギウスが超新星になったら"),
             ["ev.supernova.body"]=("When the core of Orion's red supergiant collapses, a shock wave blows the star apart. In Earth's night sky it would shine about as bright as a half moon for months.","オリオン座の赤色超巨星の中心が潰れると、衝撃波が星を吹き飛ばします。地球の夜空では、数か月のあいだ半月ほどの明るさに輝くと考えられています。"),
-            ["ev.supernova.note"]=("An imagined scene: no one knows when it will explode.","仮定の場面です。いつ爆発するかは分かっていません。"),
+            ["ev.supernova.note"]=("An imagined scene: no one knows when it will explode. The end shows Betelgeuse at its brightest, in Earth's night sky.","仮定の場面です（爆発の時期は不明）。最後は、地球の夜空で最も明るい頃のベテルギウスです。"),
+            ["ev.supernova.betelgeuse"]=("Betelgeuse (supernova)","ベテルギウス（超新星）"),
+            ["ev.supernova.orion"]=("Orion","オリオン座"),
             ["ev.supernova.seek"]=("Supernova","超新星"),
 
             ["ev.m87.title"]=("The jet of M87","M87 のジェット"),

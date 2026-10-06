@@ -14,6 +14,8 @@ namespace Omni.CosmicScale{
         public static void Set(CosmicEventContext c,int index,Vector4 value){if(index>=0&&index<c.BodyState.Length){c.BodyState[index]=value;}}
         /// <summary>表示の重み（x）と発光の倍率（y）。</summary>
         public static void Body(CosmicEventContext c,int index,double fade,double emission=1){Set(c,index,new Vector4((float)fade,(float)emission,0,0));}
+        /// <summary>磁力線（Marks、種類 4）の表示の重み・発光の倍率・ねじれ角（rad。状態の z、磁軸まわりに緯度の向きへ比例して回す）。</summary>
+        public static void FieldLines(CosmicEventContext c,int index,double fade,double emission,double twist){Set(c,index,new Vector4((float)fade,(float)emission,(float)twist,0));}
         /// <summary>光点（CosmicPointGlow）の重み（w）。</summary>
         public static void Glow(CosmicEventContext c,int index,double weight){Set(c,index,new Vector4(1,1,0,(float)Math.Max(weight,0)));}
 

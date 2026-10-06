@@ -65,6 +65,11 @@ float3 CosmicMarksOrbit(float3 axis, float radius, float speed, float phase)
 // +Y が CosmicMagneticAxis = (sin α cos φ, cos α, sin α sin φ) へ移ります。
 float3 CosmicMarksMagnetic(float3 p)
 {
+    // 磁力線のねじれ（マグネター）: 磁軸まわりに、星の中心から見た緯度の向き（p.y / |p|）に比例して回します（北と南の足元が逆向きにねじれる）。
+    // 角は body の状態 z（既定 0 = ねじれなし）。
+    float twist = _CosmicState[CosmicBodyIndex()].z * p.y / max(length(p), 1e-3);
+    float ctw = cos(twist), stw = sin(twist);
+    p = float3(p.x * ctw - p.z * stw, p.y, p.x * stw + p.z * ctw);
     float tilt = _CosmicP0.z;
     float spin = 6.2831853 * CosmicSeconds() / max(_CosmicP0.y, 0.1);
     float ct = cos(tilt), st = sin(tilt), cs = cos(spin), ss = sin(spin);

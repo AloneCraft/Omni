@@ -86,6 +86,69 @@ CosmicMedium CosmicSupernovaRemnant(float3 q, float t, float fp)
     return m;
 }
 
+// 10: 年老いた超新星残骸（網状星雲・ベール星雲）。星の中心は空っぽで、半径 _CosmicP2.x の薄い球殻の上にだけ、細い繊維が走る。
+// 見る向きで縁が明るく見える（殻を斜めに通る視線ほど長く積分する）。内側のガスは描かない（らせん星雲の環の中の光とは別）。
+// _CosmicP0.rgb: 殻の外側の色、_CosmicP1.rgb: 内側の色、_CosmicP2.x: 殻の半径（球の半径 1 に対して）、_CosmicP2.y: 殻の厚み、_CosmicP2.z: 繊維の細さ（大きいほど細い）。
+CosmicMedium CosmicThinShell(float3 q, float t, float fp)
+{
+    CosmicMedium m = CosmicEmpty();
+    float r = length(q);
+    float radius = _CosmicP2.x;
+    float thickness = max(_CosmicP2.y, 0.02);
+    float shell = exp(-pow((r - radius) / thickness, 2.0));
+    if (shell < 0.01) return m;
+    // 殻は一様ではなく、塊（大きな模様）と、その上の細い繊維（符号が変わる境目の筋）でできている。
+    float clump = CosmicFbmTex(q * 2.2 + _CosmicBody.z, 3, fp * 2.2, 2.0, 0.5);
+    float n = CosmicFbmTex(q * 7.0 + float3(0, t * 0.004, _CosmicBody.z * 1.7), 5, fp * 7.0, 2.1, 0.55);
+    float filaments = pow(saturate(1.0 - abs(n) * max(_CosmicP2.z, 0.5) * 2.5), 4.0);
+    float density = shell * filaments * smoothstep(-0.35, 0.35, clump);
+    float3 color = lerp(_CosmicP1.rgb, _CosmicP0.rgb, smoothstep(radius - thickness, radius + thickness, r));
+    m.emission = color * density;
+    return m;
+}
+
+// 11: コロナ質量放出（CME）。コロナグラフ（LASCO など）で知られる三部構造: 明るい前面の弧、暗い空洞、中に残る明るい核（プロミネンス由来）。
+// 物体の X が進む向き。物体は太陽から前面までの距離（front）に対し、中心を 0.6 front、直径を 0.9 front に置く前提で、座標を front の単位へ直す。
+// 前面は球殻のうち進む向きの側ほど明るく、太陽へ向かって細くなる 2 枚の壁（脚）でつながる。_CosmicP0.rgb: 前面の色、_CosmicP1.rgb: 核の色。
+CosmicMedium CosmicCmeCloud(float3 q, float t, float fp)
+{
+    CosmicMedium m = CosmicEmpty();
+    float3 p = float3(0.6 + 0.45 * q.x, 0.45 * q.y, 0.45 * q.z);
+    float3 center = float3(0.62, 0.0, 0.0);
+    float radius = 0.34;
+    float n = CosmicFbmTex(p * 9.0 + _CosmicBody.z, 4, fp * 9.0, 2.1, 0.55);
+    float tex = 0.55 + 0.9 * (0.5 + 0.5 * n);
+    float dBubble = length(p - center);
+    float shell = exp(-pow((dBubble - radius) / 0.05, 2.0));
+    float forward = 0.3 + 0.7 * smoothstep(-0.3, 0.9, (p.x - center.x) / radius);
+    float rho = length(p.yz);
+    float legs = exp(-pow((rho - 0.53 * p.x) / 0.035, 2.0)) * smoothstep(0.0, 0.06, p.x) * (1.0 - smoothstep(0.22, 0.34, p.x)) * 0.6;
+    float3 c = (p - float3(0.46, 0.0, 0.0)) / float3(0.13, 0.07, 0.07);
+    float core = exp(-dot(c, c));
+    m.emission = _CosmicP0.rgb * (shell * forward + legs) * tex + _CosmicP1.rgb * core * (0.7 + 0.6 * (0.5 + 0.5 * n)) * 1.3;
+    return m;
+}
+
+// 12: 太陽風。太陽（球の中心）から放射状に伸びるストリーマ（赤道に多い光の筋）と、赤道面の渦を巻く腕（パーカー螺旋）。
+// _CosmicP2.x: 球の半径が太陽半径の何倍か、_CosmicP2.z: 螺旋の巻き（球の半径あたりの rad）。_CosmicP0.rgb: 光の色。
+CosmicMedium CosmicSolarWind(float3 q, float t, float fp)
+{
+    CosmicMedium m = CosmicEmpty();
+    float r01 = length(q);
+    float suns = max(r01 * _CosmicP2.x, 1.0);
+    if (suns < 1.03 || r01 > 1.0) return m;
+    float3 dir = q / r01;
+    float equatorial = 1.0 - abs(dir.y);
+    float ns = CosmicNoiseTex(dir * 5.0 + float3(t * 0.002, 0.0, _CosmicBody.z), fp) * 0.5 + 0.5;
+    float rays = pow(saturate(ns * 1.3 - 0.25 + 0.4 * equatorial), 4.0);
+    float radial = smoothstep(1.0, 1.6, suns) * pow(suns, -1.8);
+    float phi = atan2(q.z, q.x);
+    float arms = pow(0.5 + 0.5 * cos(3.0 * (phi - _CosmicP2.z * length(q.xz) + t * 0.0004)), 4.0);
+    float sheet = exp(-pow(q.y / 0.1, 2.0)) * smoothstep(0.05, 0.2, r01) * (1.0 - smoothstep(0.7, 1.0, r01));
+    m.emission = _CosmicP0.rgb * (rays * radial * 0.25 + arms * sheet * 0.02);
+    return m;
+}
+
 // 3: HII 領域（オリオン大星雲・わし星雲・タランチュラ星雲）。赤い電離ガスの雲、青緑の芯、暗い塵の柱と筋、埋もれた若い星。
 CosmicMedium CosmicHiiRegion(float3 q, float t, float fp)
 {
@@ -486,6 +549,9 @@ CosmicMedium CosmicMediumAt(uint shape, float3 q, float t, float fp)
     if (shape == 6) return CosmicElliptical(q, t, fp);
     if (shape == 7) return CosmicRadioGalaxy(q, t, fp);
     if (shape == 8) return CosmicCosmicWeb(q, t, fp);
+    if (shape == 10) return CosmicThinShell(q, t, fp);
+    if (shape == 11) return CosmicCmeCloud(q, t, fp);
+    if (shape == 12) return CosmicSolarWind(q, t, fp);
     return CosmicUniverse(q, t, fp);
 }
 

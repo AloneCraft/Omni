@@ -72,7 +72,7 @@ namespace Omni.CosmicScale.Editor{
             if(text=="build"){return CosmicEventsSceneBuilder.Build();}
             if(text=="status"){return Status();}
             if(text=="open"){OpenSceneSingle();return "opened "+CosmicEventsSceneBuilder.ScenePath;}
-            if(text=="play"){OpenSceneSingle();EditorApplication.isPlaying=true;return "entering play";}
+            if(text=="play"){OpenSceneSingle();EditorSceneManager.playModeStartScene=null;EditorApplication.isPlaying=true;return "entering play";}
             if(text=="stop"){EditorApplication.isPlaying=false;return "exiting play";}
             if(text=="close"){
                 if(EditorApplication.isPlaying){throw new InvalidOperationException("Play 中です。");}
