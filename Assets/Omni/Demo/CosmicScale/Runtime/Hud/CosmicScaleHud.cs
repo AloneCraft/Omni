@@ -32,7 +32,9 @@ namespace Omni.CosmicScale{
         private Label m_FovLabel;
         private float m_FovShown=-1;
         /// <summary>スライダーの溝の幅（パネルの画素）。</summary>
-        public const float FovTrackWidth=300f;
+        public const float FovTrackWidth=220f;
+        /// <summary>真上の視点で、視点のボタンと画角のスライダーを置く左端（パネルの画素。定規の目盛りの数字の右）。</summary>
+        public const float AboveControlLeft=150f;
         /// <summary>スライダーのクリックの判定の帯の高さ（パネルの画素）。見た目の溝（8）より上下に広げます。</summary>
         public const float FovHitHeight=36f;
         /// <summary>
@@ -273,7 +275,7 @@ namespace Omni.CosmicScale{
             if(above){
                 float controlHeight=this.m_FovControl.resolvedStyle.height;
                 if(!(controlHeight>0f)){controlHeight=110f;}
-                this.m_FovControl.style.right=StyleKeyword.Auto;this.m_FovControl.style.left=WipeCaptionLeft;
+                this.m_FovControl.style.right=StyleKeyword.Auto;this.m_FovControl.style.left=AboveControlLeft;
                 this.m_FovControl.style.top=height-SeekHeight-40f-controlHeight;
             }else{
                 this.m_FovControl.style.left=StyleKeyword.Auto;this.m_FovControl.style.right=40;
@@ -503,8 +505,13 @@ namespace Omni.CosmicScale{
             this.m_UnityTarget.style.left=this.m_UnityX-16f;this.m_UnityTarget.style.top=targetAbove?this.m_UnityTargetPoint.y-30f:this.m_UnityTargetPoint.y+6f;
             this.m_UnityCamera.style.left=this.m_UnityX-16f;this.m_UnityCamera.style.top=targetAbove?this.m_UnityCameraPoint.y+6f:this.m_UnityCameraPoint.y-30f;
             float middle=(this.m_UnityTargetPoint.y+this.m_UnityCameraPoint.y)*0.5f;
-            this.m_UnityTitle.style.left=this.m_UnityX+120f;this.m_UnityTitle.style.top=middle-36f;
-            this.m_UnityValue.style.left=this.m_UnityX+120f;this.m_UnityValue.style.top=middle-12f;
+            // 「Unity 距離」と値は定規の上の端の近くに置きます（中ほどに置くと、左下へ寄せた視点のボタンに重なった。2026-10-06 のユーザーの指示「上に移動」）。
+            float upper=Mathf.Min(this.m_UnityTargetPoint.y,this.m_UnityCameraPoint.y);
+            float lower=Mathf.Max(this.m_UnityTargetPoint.y,this.m_UnityCameraPoint.y);
+            float labelTop=Mathf.Min(upper+24f,Mathf.Max(middle-36f,upper));
+            if(lower-upper<90f){labelTop=middle-36f;}
+            this.m_UnityTitle.style.left=this.m_UnityX+90f;this.m_UnityTitle.style.top=labelTop;
+            this.m_UnityValue.style.left=this.m_UnityX+90f;this.m_UnityValue.style.top=labelTop+24f;
         }
 
         /// <summary>
@@ -602,24 +609,32 @@ namespace Omni.CosmicScale{
             this.m_FovControl.style.position=Position.Absolute;this.m_FovControl.style.right=40;
             this.m_FovControl.style.backgroundColor=new Color(0.01f,0.02f,0.04f,0.45f);
             this.m_FovControl.style.paddingLeft=10;this.m_FovControl.style.paddingRight=10;this.m_FovControl.style.paddingTop=4;this.m_FovControl.style.paddingBottom=10;
-            this.m_FovLabel=Text("",22);this.m_FovLabel.style.color=new Color(0.7f,0.78f,0.85f,0.92f);this.m_FovControl.Add(this.m_FovLabel);
+            this.m_FovLabel=Text("",22);this.m_FovLabel.style.color=new Color(0.7f,0.78f,0.85f,0.92f);this.m_FovLabel.style.marginRight=10;this.m_FovLabel.style.minWidth=110;
             // 視点のプリセット（2026-10-06 のユーザーの指示: 自由に動かすのは難しいのでプリセット）。押した視点へ切り替えます。
-            var presetRow=new VisualElement{pickingMode=PickingMode.Ignore};
-            presetRow.style.flexDirection=FlexDirection.Row;presetRow.style.marginTop=2;presetRow.style.marginBottom=6;
+            // 4 個 × 2 行で幅を縮めます（ユーザーの指示）: 1 行目 真上・左の袖・右の袖・内部、2 行目 左の果て・右の果て・順番・ランダム。
             this.m_PresetButtons.Clear();this.m_PresetShown=-1;
-            // 1 行目は視点（真上・左の袖・左の果て・右の袖・右の果て・内部）、2 行目は自動の切り替え（順番・ランダム）。
-            var cycleRow=new VisualElement{pickingMode=PickingMode.Ignore};
-            cycleRow.style.flexDirection=FlexDirection.Row;cycleRow.style.marginBottom=6;
+            var buttons=new Label[PresetButtonKeys.Length];
             for(int i=0;i<PresetButtonKeys.Length;i++){
                 int index=i;
                 Label button=Text(CosmicStrings.Get(PresetButtonKeys[i]),20);
                 button.pickingMode=PickingMode.Position;
-                button.style.marginRight=8;button.style.paddingLeft=6;button.style.paddingRight=6;
+                button.style.marginRight=6;button.style.paddingLeft=5;button.style.paddingRight=5;button.style.unityTextAlign=TextAnchor.MiddleCenter;
                 button.style.borderTopWidth=1.5f;button.style.borderBottomWidth=1.5f;button.style.borderLeftWidth=1.5f;button.style.borderRightWidth=1.5f;
                 button.RegisterCallback<PointerDownEvent>(e=>{this.PressPresetButton(index);e.StopPropagation();});
-                (i<PresetCount?presetRow:cycleRow).Add(button);this.m_PresetButtons.Add(button);
+                buttons[i]=button;this.m_PresetButtons.Add(button);
             }
-            this.m_FovControl.Add(presetRow);this.m_FovControl.Add(cycleRow);
+            int[][] rows={new[]{0,1,3,5},new[]{2,4,6,7}};
+            foreach(int[] order in rows){
+                var row=new VisualElement{pickingMode=PickingMode.Ignore};
+                row.style.flexDirection=FlexDirection.Row;row.style.marginTop=2;row.style.marginBottom=4;
+                foreach(int i in order){buttons[i].style.flexGrow=1;row.Add(buttons[i]);}
+                this.m_FovControl.Add(row);
+            }
+            // 画角のラベルはスライダーの左（同じ行）。
+            var sliderRow=new VisualElement{pickingMode=PickingMode.Ignore};
+            sliderRow.style.flexDirection=FlexDirection.Row;sliderRow.style.alignItems=Align.Center;sliderRow.style.marginTop=4;
+            sliderRow.Add(this.m_FovLabel);
+            this.m_FovControl.Add(sliderRow);
             // クリックの判定は、見た目の溝（高さ 8）の上下に広げた透明の帯（高さ FovHitHeight）で受けます
             // （溝の高さだけでは、つまみをつかめなかった。2026-10-06 のユーザーの指摘）。
             this.m_FovHit=new VisualElement{pickingMode=PickingMode.Position};
@@ -634,7 +649,7 @@ namespace Omni.CosmicScale{
             this.m_FovKnob=new VisualElement{pickingMode=PickingMode.Ignore};
             this.m_FovKnob.style.position=Position.Absolute;this.m_FovKnob.style.width=18;this.m_FovKnob.style.height=24;this.m_FovKnob.style.top=-8;
             this.m_FovKnob.style.backgroundColor=new Color(0.86f,0.94f,1f);
-            this.m_FovTrack.Add(this.m_FovFill);this.m_FovTrack.Add(this.m_FovKnob);this.m_FovHit.Add(this.m_FovTrack);this.m_FovControl.Add(this.m_FovHit);
+            this.m_FovTrack.Add(this.m_FovFill);this.m_FovTrack.Add(this.m_FovKnob);this.m_FovHit.Add(this.m_FovTrack);sliderRow.Add(this.m_FovHit);
             // 帯と溝は同じ幅・同じ左端なので、帯の x がそのまま溝の位置です。
             this.m_FovHit.RegisterCallback<PointerDownEvent>(e=>{this.m_FovHit.CapturePointer(e.pointerId);this.SetFovFromTrack(e.localPosition.x);e.StopPropagation();});
             this.m_FovHit.RegisterCallback<PointerMoveEvent>(e=>{if(this.m_FovHit.HasPointerCapture(e.pointerId)){this.SetFovFromTrack(e.localPosition.x);e.StopPropagation();}});

@@ -59,7 +59,7 @@ namespace Omni.CosmicScale{
             ["preset.inside"]=("Inside","内部"),
             ["cycle.sequential"]=("Cycle","順番"),
             ["cycle.random"]=("Random","ランダム"),
-            ["wipe.fov"]=("Overview view angle {0} deg","俯瞰の画角 {0}°"),
+            ["wipe.fov"]=("View angle {0} deg","画角 {0}°"),
             ["ruler.unity.title"]=("Unity distance","Unity 距離"),
             ["ruler.unity.target"]=("Look-at point ({0})","注視点（{0}）"),
             ["ruler.unity.camera"]=("Main camera","主カメラ"),
