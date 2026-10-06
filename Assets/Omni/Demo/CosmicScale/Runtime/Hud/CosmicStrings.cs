@@ -49,6 +49,7 @@ namespace Omni.CosmicScale{
             ["tech.title"]=("Omni technical overlay","Omni 技術情報"),
             ["caption.guide"]=("Shape reconstructed from an image by {0} ({1})","形は {0} の画像から再構成（{1}）"),
             ["wipe.caption"]=("Overview: the Radial world seen from above the main camera (depth log-compressed)","俯瞰: 主カメラの上から見下ろした Radial の世界（奥行きを対数で圧縮）"),
+            ["wipe.far"]=("Far plane {0} (Unity {1} m)","far の面 {0}（Unity {1} m）"),
             ["wipe.overview"]=("Top-down view of the space log-compressed around the main camera","主カメラ基準で対数で圧縮した空間を上から見下ろす"),
             ["wipe.meters"]=("{0} m","{0} m"),
             ["wipe.fov"]=("Overview view angle {0} deg","俯瞰の画角 {0}°"),

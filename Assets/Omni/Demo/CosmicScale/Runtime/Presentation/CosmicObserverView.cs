@@ -146,6 +146,12 @@ namespace Omni.CosmicScale{
         public Vector2 ModelScreenPosition{get;private set;}
         /// <summary>注視点（T）の画面上の位置（画素、左下が原点）。</summary>
         public Vector2 TargetScreenPosition{get;private set;}
+        /// <summary>主カメラの far の面の中心（視錐台の +Z へ描画中の far だけ進んだ点）を俯瞰へ写した画面の位置と、その描画空間の距離（m）。
+        /// HUD が far の面の印を出します（2026-10-06 のユーザーの選択「俯瞰の映し方のまま、far の位置の印と距離を出す」）。</summary>
+        public bool HasFar{get;private set;}
+        private float m_MappedFar;
+        public Vector2 FarScreenPosition{get;private set;}
+        public float FarRenderDistance{get;private set;}
         /// <summary>定規の目盛りの間隔（m）と、目盛りの数（0 m を含む）。</summary>
         public float RulerStepMeters{get;private set;}
         public int RulerTickCount{get;private set;}
@@ -318,6 +324,9 @@ namespace Omni.CosmicScale{
             if(source==null){return;}
             RadialSettings settings=RadialSettings.FromDriver(source);
             CosmicShotState state=this.m_Director.State;
+            // 主カメラの論理 far（観測可能な宇宙の奥側の縁、CosmicShot.LogicalFarAt）を写した描画空間の距離。視錐台の far の面と HUD の印に使います
+            // （Unity のカメラの far は Scene の 1,000 m のままで、Radial は写した far が収まる限りそれを変えない。実際に描く範囲は論理 far で決まる）。
+            this.m_MappedFar=settings.TryMapDistance(CosmicMath.Number(state.LogicalFar),out float mappedFar)?mappedFar:0f;
             // 注視点 = 主カメラの位置 + 前方 × 注視点までの距離。C からの差（Logical）を圧縮後の位置 T へ写します。
             CosmicVector toAim=CosmicVector.Rotate(state.CameraRotation,new CosmicVector(0,0,state.Distance));
             if(!settings.TryMap(CosmicMath.Vector(toAim),out Unity.Mathematics.float3 mapped)){return;}
@@ -338,7 +347,7 @@ namespace Omni.CosmicScale{
                 lens.FieldOfView=this.FieldOfView;
                 // 主カメラの視錐台（far の面まで）も切らないよう、far の面の角までの距離（高さ + far × 2.4。分割した主画面の横の半角 59° の
                 // 角は far の約 2.2 倍）も含めます。
-                float frustumReach=this.m_RenderClip.z>0?this.Height+this.m_RenderClip.y*2.4f:0f;
+                float frustumReach=this.m_MappedFar>0?this.Height+this.m_MappedFar*2.4f:0f;
                 lens.FarClipPlane=Mathf.Max(Mathf.Max((this.Height+reach)*1.3f,frustumReach),10f);
                 lens.NearClipPlane=Mathf.Max(lens.FarClipPlane*1e-4f,0.01f);
                 this.m_OverviewCamera.Lens=lens;
@@ -382,7 +391,7 @@ namespace Omni.CosmicScale{
         }
 
         private void LateUpdate(){
-            this.HasView=false;
+            this.HasView=false;this.HasFar=false;
             bool visible=this.OverviewVisible&&this.m_Rig!=null&&this.m_Rig.isActiveAndEnabled;
             Camera main=this.m_Director!=null?this.m_Director.RenderCamera:null;
             if(main!=null){
@@ -396,8 +405,9 @@ namespace Omni.CosmicScale{
             if(this.m_Model==null){this.m_Model=BuildModel();}
             float modelLength=ModelLength(this.SubjectFloatDistance);
             Matrix4x4 matrix=Matrix4x4.TRS(origin,rotation,Vector3.one*modelLength);
-            // 視錐台は主カメラの今の値で作ります（Radial は描く範囲に合わせて far を毎フレーム変えるため、変わったときだけ作り直す）。
+            // 視錐台の near は主カメラの描画中の値、far は論理 far を写した距離で作ります（段ごとに変わるので、変わったときだけ作り直す）。
             Vector2 clip=this.m_RenderClip.z>0?new Vector2(this.m_RenderClip.x,this.m_RenderClip.y):main!=null?new Vector2(main.nearClipPlane,main.farClipPlane):Vector2.zero;
+            if(this.m_MappedFar>clip.x&&this.m_MappedFar<clip.y){clip.y=this.m_MappedFar;}
             var shape=main!=null?new Vector4(clip.x,clip.y,main.fieldOfView,main.aspect):Vector4.zero;
             bool frustum=shape.x>0&&shape.y>shape.x&&shape.z>0&&shape.w>0;
             if(frustum&&(this.m_Frustum==null||shape!=this.m_FrustumShape)){
@@ -423,6 +433,10 @@ namespace Omni.CosmicScale{
                 this.ModelScreenPosition=new Vector2(screen.x,screen.y);
                 this.TargetScreenPosition=new Vector2(target.x,target.y);
                 this.HasView=screen.z>0&&target.z>0;
+                if(frustum){
+                    Vector3 farScreen=camera.WorldToScreenPoint(origin+rotation*new Vector3(0,0,shape.y));
+                    this.FarScreenPosition=new Vector2(farScreen.x,farScreen.y);this.FarRenderDistance=shape.y;this.HasFar=farScreen.z>0;
+                }
                 // 定規の目盛り: C から注視点へ向かう線分の上の 0、間隔、2×間隔 … の点を投影します。
                 float length=this.m_Target.magnitude;
                 float step=RulerStep(length);

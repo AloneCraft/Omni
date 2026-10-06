@@ -60,6 +60,12 @@ namespace Omni.CosmicScale{
         private bool m_UnityVisible;
         private float m_UnityX;
         private Vector2 m_UnityTargetPoint,m_UnityCameraPoint;
+        // 俯瞰の far の面の印（パネルの座標）。上端より上にあるときは上端に上向きの三角、俯瞰の中なら線の上に短い横線。
+        private Label m_FarLabel;
+        private string m_FarText;
+        private bool m_FarVisible,m_FarAbove;
+        private Vector2 m_FarPoint;
+        private static readonly Color FarColor=new Color(0.62f,0.92f,1f,0.95f);
         private readonly float[] m_UnityTickY=new float[CosmicObserverView.MaximumRulerTicks];
         // 目盛りごとに表示中の値（m）。隠れている目盛りも、次に出るときに値が違えば書き直します。
         private readonly float[] m_UnityTickValue=new float[CosmicObserverView.MaximumRulerTicks];
@@ -232,6 +238,7 @@ namespace Omni.CosmicScale{
             this.m_UnityCamera=Text(CosmicStrings.Get("ruler.unity.camera"),20);this.m_UnityCamera.style.position=Position.Absolute;this.m_UnityCamera.style.color=unityColor;
             this.m_RulerLayer.Add(this.m_UnityTitle);this.m_RulerLayer.Add(this.m_UnityValue);this.m_RulerLayer.Add(this.m_UnityTarget);this.m_RulerLayer.Add(this.m_UnityCamera);
             Array.Fill(this.m_UnityTickValue,float.NaN);this.m_UnityShown=-1;this.m_UnityFocusShown=-1;
+            this.m_FarLabel=Text("",20);this.m_FarLabel.style.position=Position.Absolute;this.m_FarLabel.style.color=FarColor;this.m_RulerLayer.Add(this.m_FarLabel);this.m_FarText=null;
         }
 
         private void LateUpdate(){
@@ -379,6 +386,7 @@ namespace Omni.CosmicScale{
             }
             this.m_RulerTitle.style.left=left;this.m_RulerTitle.style.top=upper-62f;
             this.UpdateUnityRuler(state,width);
+            this.UpdateFarMark(state,width);
             this.m_RulerLayer.MarkDirtyRepaint();
         }
 
@@ -424,6 +432,29 @@ namespace Omni.CosmicScale{
             this.m_UnityValue.style.left=this.m_UnityX+120f;this.m_UnityValue.style.top=middle-12f;
         }
 
+        /// <summary>
+        /// 俯瞰の far の面の印（2026-10-06 のユーザーの選択）: 主カメラの論理 far（観測可能な宇宙の奥側の縁まで、CosmicShot.LogicalFarAt）を、
+        /// 俯瞰の映し方を変えずに示します。far の面が俯瞰の上端より先（ほとんどの段）は上端に上向きの三角、俯瞰の中に入ったらその位置に短い横線。
+        /// 文字は論理の距離と描画空間（Unity）の距離。横の位置は見出しと画角のスライダーに重ならない範囲に収めます。
+        /// </summary>
+        private void UpdateFarMark(CosmicShotState state,float width){
+            CosmicObserverView view=this.m_ObserverView;
+            float height=this.m_Root.layout.height;
+            this.m_FarVisible=this.m_Split&&view!=null&&view.HasView&&view.HasFar&&Screen.width>0&&Screen.height>0;
+            this.m_FarLabel.style.display=this.m_FarVisible?DisplayStyle.Flex:DisplayStyle.None;
+            if(!this.m_FarVisible){return;}
+            float sx=width/Screen.width,sy=height/Screen.height;
+            float top=this.m_MainHeight+4f;
+            var point=new Vector2(view.FarScreenPosition.x*sx,(Screen.height-view.FarScreenPosition.y)*sy);
+            this.m_FarAbove=point.y<top;
+            point.x=Mathf.Clamp(point.x,width*0.32f,width*0.62f);
+            point.y=Mathf.Clamp(point.y,top,height-30f);
+            this.m_FarPoint=point;
+            string text=CosmicStrings.Format("wipe.far",CosmicStrings.Size(state.LogicalFar),view.FarRenderDistance.ToString("0.0",CultureInfo.InvariantCulture));
+            if(text!=this.m_FarText){this.m_FarText=text;this.m_FarLabel.text=text;}
+            this.m_FarLabel.style.left=point.x+14f;this.m_FarLabel.style.top=this.m_FarAbove?point.y:point.y-26f;
+        }
+
         private void DrawRuler(MeshGenerationContext context){
             float width=this.m_RulerLayer.layout.width,height=this.m_RulerLayer.layout.height;
             if(!(width>0&&height>0)||this.m_MainHeight<=0){return;}
@@ -442,6 +473,16 @@ namespace Omni.CosmicScale{
             float cx=left+(right-left)*this.m_RulerFraction;
             painter.fillColor=Accent;
             painter.BeginPath();painter.MoveTo(new Vector2(cx,upper-2));painter.LineTo(new Vector2(cx-7,upper-14));painter.LineTo(new Vector2(cx+7,upper-14));painter.ClosePath();painter.Fill();
+            if(this.m_FarVisible){
+                Vector2 far=this.m_FarPoint;
+                if(this.m_FarAbove){
+                    painter.fillColor=FarColor;
+                    painter.BeginPath();painter.MoveTo(new Vector2(far.x,far.y));painter.LineTo(new Vector2(far.x-7,far.y+12));painter.LineTo(new Vector2(far.x+7,far.y+12));painter.ClosePath();painter.Fill();
+                }else{
+                    painter.strokeColor=FarColor;painter.lineWidth=2f;
+                    painter.BeginPath();painter.MoveTo(new Vector2(far.x-10,far.y));painter.LineTo(new Vector2(far.x+10,far.y));painter.Stroke();
+                }
+            }
             if(!this.m_UnityVisible){return;}
             // 俯瞰の Unity 距離の定規: 注視点と模型から水平の引き出し線、縦の定規と両端の矢印、投影した高さの目盛り。
             var unity=new Color(1f,0.86f,0.35f,0.9f);
