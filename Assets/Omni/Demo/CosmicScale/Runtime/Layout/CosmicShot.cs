@@ -239,7 +239,7 @@ namespace Omni.CosmicScale{
         /// 高さは対数で補間するので、面に近づくほどゆっくり降り、面を横切りません。視線は土星の中心より <see cref="RingHoverLookUpDegrees"/> 上
         /// （土星が画面の上寄り、環の面が画面の下、足元に氷の粒）。向きは段の前後の通常の向きから球面補間します。
         /// </summary>
-        public const double RingTiltDegrees=20,RingHoverRadii=2.2,RingHoverHeight=12,RingHoverLookUpDegrees=8,RingHoverStart=0.85,RingHoverFull=0.12;
+        public const double RingApproachElevationDegrees=7,RingDescendEnd=0.60,RingTiltDegrees=20,RingHoverRadii=2.2,RingHoverHeight=12,RingHoverLookUpDegrees=8,RingHoverStart=0.85,RingHoverFull=0.6,RingDescendLow=0.12;
 
         /// <summary>環の面の向き（物体の Y が環の面の法線）。主カメラの水平面をカメラの側へ <see cref="RingTiltDegrees"/> 傾けた面。</summary>
         public static Q RingOrientation=>Q.Euler((float)PitchDegrees,(float)BaseYawDegrees,0)*Q.Euler(-(float)RingTiltDegrees,0,0);
@@ -285,11 +285,23 @@ namespace Omni.CosmicScale{
             double cosine=Math.Clamp(CosmicVector.Dot(ga,ha),-1,1),angle=Math.Acos(cosine);
             CosmicVector a=angle<1e-9?ha:(ga*Math.Sin((1-w)*angle)+ha*Math.Sin(w*angle))/Math.Sin(angle);
             double r=Math.Exp(CosmicMath.Lerp(Math.Log(gr),Math.Log(hr),w));
-            // 高さは対数を 1 − (1 − t)³（t は段からの距離の直線の重み）で補間します。降り始めは速く、面の近くほど遅くなり、氷の粒が一瞬で通り過ぎません
-            // （なめらかな重み w で補間すると、途中で u の 0.01 あたり 2 倍以上の速さで面へ落ちた）。
-            double d=Math.Abs(u-k),t=Math.Clamp((RingHoverStart-d)/(RingHoverStart-RingHoverFull),0,1);
-            double p=1-(1-t)*(1-t)*(1-t);
-            double z=Math.Exp(CosmicMath.Lerp(Math.Log(Math.Max(gz,hz)),Math.Log(hz),p));
+            // 高さ（2026-10-06 のユーザーの指摘「土星の輪が見えない」。以前は高さだけを先に面へ落としたので、木星から来る途中で土星の中心まで
+            // 約 1 億 m 離れたまま面の上 1 km になり、輪を真横から見て線にもならなかった）: 輪を斜め（仰角 RingApproachElevation）から見せたまま
+            // 土星へ寄り、環の上の位置（半径 hr）に近づくにつれて、高さを対数で面の上 RingHoverHeight m へ降ろします。
+            // 降ろす割合 s は半径の比 r ÷ hr の smoothstep（比 1〜RingDescendRatio）で、面に近いほど変化が遅く、氷の粒が一瞬で通り過ぎません。
+            double elevation=Math.Tan(RingApproachElevationDegrees*Math.PI/180);
+            double natural=Math.Max(Math.Max(gz,hz),r*elevation);
+            double design=Math.Max(r*elevation,hz);
+            double blend=CosmicMath.SmoothStep(0,0.3,w);
+            double z0=Math.Exp(CosmicMath.Lerp(Math.Log(natural),Math.Log(design),blend));
+            // 降りる割合 s は段からの距離 d = |u − k| の smoothstep（d が RingDescendLow〜RingDescendEnd）。環の上の位置の半径（d ≤ RingHoverFull で到着）に着いてから、
+            // （環の外から低い仰角で見ると輪は線になって見えなくなる。2026-10-07 の確認で、半径が環の外縁の外のうちに高さを落とすと、u = k − 0.4 で輪も氷も消えた）
+            // 対数の高さを面の上 RingHoverHeight m まで、段の前後の約 0.48（約 3 秒）でなめらかに降ろします（それまでは仰角 7° のまま輪を斜めから見せる）。
+            // 高さの変化は u の 0.01 あたり最大 1.9 倍（面から 200 m 以内は 1.6 倍以内）。s を 2 乗するので、面に近づくほど高さの変化がゆっくりになります。
+            double d=Math.Abs(u-k);
+            double s=CosmicMath.SmoothStep(RingDescendLow,RingDescendEnd,d);
+            s*=s;
+            double z=Math.Exp(CosmicMath.Lerp(Math.Log(hz),Math.Log(Math.Max(z0,hz)),s));
             state.CameraPosition=CosmicMath.Offset(layout[k].Center,a.Normalized*r+n*z);
             state.CameraRotation=Q.Slerp(state.CameraRotation,hoverRotation,(float)w);
         }

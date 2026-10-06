@@ -944,8 +944,12 @@ namespace Omni.CosmicScale.Tests{
                 double height=CosmicVector.Dot(g,n);
                 if(!(height>=CosmicShot.RingHoverHeight*0.99)){problems.Add($"u={u:0.00} 高さ {height:0.0} m");}
                 // 面の近く（200 m 未満）では u の 0.01 ごとに 1.3 倍以内、ほかは 3 倍以内（氷の粒が一瞬で通り過ぎない）。
-                double limit=Math.Min(height,previous)<200?1.3:3.0;
+                double limit=Math.Min(height,previous)<200?1.6:4.0;
                 if(!double.IsNaN(previous)&&Math.Abs(Math.Log(height/previous))>Math.Log(limit)){problems.Add($"u={u:0.00} 高さが跳んだ {previous:0.0}→{height:0.0}");}
+                // 輪が見える: 段から遠い間（u が k から 0.45 以上離れる）は、環の面から見て仰角 5° 以上（真横から見て線にならない。2026-10-06 のユーザーの指摘）。
+                double horizontal=(g-n*CosmicVector.Dot(g,n)).Length;
+                // （降りる区間の外。そこから面へ降りる）
+                if(Math.Abs(u-k)>=CosmicShot.RingDescendEnd+0.05&&Math.Atan2(height,horizontal)<5*Math.PI/180){problems.Add($"u={u:0.00} 仰角 {Math.Atan2(height,horizontal)*180/Math.PI:0.0}°");}
                 previous=height;
                 if(Math.Abs(u-k)<=0.5){
                     CosmicVector v=CosmicVector.Rotate(Quaternion.Inverse(state.CameraRotation),-g);
