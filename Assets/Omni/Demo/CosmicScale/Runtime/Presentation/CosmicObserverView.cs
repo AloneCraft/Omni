@@ -65,11 +65,17 @@ namespace Omni.CosmicScale{
         public const float InsideDefaultFieldOfView=60f;
 
         /// <summary>
-        /// 俯瞰カメラの視点（プリセット。自由に動かすのは難しいので固定の視点から選ぶ、2026-10-06 のユーザーの指示）。
-        /// Top = 主カメラの上から見下ろす基準の視点、Left・Right = 主カメラの左・右の横から軸に直角に水平に見る（天体の大きさが左右で違う）、
-        /// Inside = 視錐台の内側から前方を見渡す。
+        /// 俯瞰カメラの視点（プリセット。自由に動かすのは難しいので固定の視点から選ぶ、2026-10-06 のユーザーの指示）。主カメラ C を原点、+Z を前として、
+        /// Above（真上）= 主カメラの上から見下ろす基準の視点 (0, +Y, 0)、LeftNear（左の袖）= (−X, 0, 0)、LeftFar（左の果て）= (−X, 0, Z)、
+        /// RightNear（右の袖）= (+X, 0, 0)、RightFar（右の果て）= (+X, 0, Z)（Z は視錐台の奥行き = 写した far。横の視点は境界の位置から、軸に直角に水平に見る。
+        /// 天体の大きさが左右で違うので左右の両方）、Inside（内部）= 視錐台の内側から前方を見渡す。
         /// </summary>
-        public enum OverviewPreset{Top,Left,Right,Inside}
+        public enum OverviewPreset{Above,LeftNear,LeftFar,RightNear,RightFar,Inside}
+
+        /// <summary>視点の自動の切り替え（Off = 手動、Sequential = 順番、Random = ランダム）。</summary>
+        public enum OverviewCycle{Off,Sequential,Random}
+        /// <summary>自動の切り替えの間隔（秒、移動の時間を含む）と、視点を移る時間（秒）。</summary>
+        public const float CycleSeconds=8f,TransitionSeconds=1.5f;
         /// <summary>
         /// 俯瞰カメラを主カメラの下の向きから前へ傾ける角度（度）。真下の C が画面の下から <see cref="OverviewCameraFraction"/> に写る角度
         /// atan((1 − 2 × 0.1) × tan(視野 ÷ 2))。tanHalfFov は縦の視野の半分の tan。
@@ -129,19 +135,67 @@ namespace Omni.CosmicScale{
         private Vector3 m_Target;
         private readonly Vector2[] m_RulerTicks=new Vector2[MaximumRulerTicks];
         private Camera[] m_Cameras=Array.Empty<Camera>();
-        private readonly float[] m_PresetFieldOfView={DefaultFieldOfView,DefaultFieldOfView,DefaultFieldOfView,InsideDefaultFieldOfView};
+        private readonly float[] m_PresetFieldOfView={DefaultFieldOfView,DefaultFieldOfView,DefaultFieldOfView,DefaultFieldOfView,DefaultFieldOfView,InsideDefaultFieldOfView};
         private OverviewPreset m_Preset;
+        private OverviewCycle m_Cycle;
+        private double m_NextSwitch;
+        private readonly System.Random m_Random=new System.Random(20261006);
+        // 視点を移る途中: 移り始めた時刻と、移り始めの姿勢（主カメラの座標系）・視野。今の姿勢は毎フレーム覚える。
+        private bool m_HasShownPose,m_Transitioning;
+        private double m_TransitionStart;
+        private Vector3 m_FromPosition,m_ShownPosition;
+        private Quaternion m_FromRotation=Quaternion.identity,m_ShownRotation=Quaternion.identity;
+        private float m_FromFieldOfView,m_ShownFieldOfView=DefaultFieldOfView;
         private Mesh m_FrustumFaces;
         private Material m_FaceMaterial;
 
         /// <summary>俯瞰カメラの視点（HUD のボタンが変える）。視野はプリセットごとに覚えます。</summary>
         public OverviewPreset Preset{
             get=>this.m_Preset;
-            set=>this.m_Preset=Enum.IsDefined(typeof(OverviewPreset),value)?value:OverviewPreset.Top;
+            set{
+                OverviewPreset preset=Enum.IsDefined(typeof(OverviewPreset),value)?value:OverviewPreset.Above;
+                if(preset==this.m_Preset){return;}
+                // 今見えている姿勢から、新しい視点へ滑らかに移ります（瞬時に切り替えると、どこを見ているのか分からなくなる）。
+                if(this.m_HasShownPose){
+                    this.m_FromPosition=this.m_ShownPosition;this.m_FromRotation=this.m_ShownRotation;this.m_FromFieldOfView=this.m_ShownFieldOfView;
+                    this.m_TransitionStart=Now;this.m_Transitioning=true;
+                }
+                this.m_Preset=preset;
+            }
         }
 
-        /// <summary>主カメラから注視点への距離の定規（C から T の線分）が意味を持つ視点か（上からの視点だけ）。</summary>
-        public bool ShowsRuler=>this.m_Preset==OverviewPreset.Top;
+        /// <summary>視点の自動の切り替え。入れると、すぐに次の視点へ移り始めます。</summary>
+        public OverviewCycle Cycle{
+            get=>this.m_Cycle;
+            set{
+                OverviewCycle cycle=Enum.IsDefined(typeof(OverviewCycle),value)?value:OverviewCycle.Off;
+                if(cycle==this.m_Cycle){return;}
+                this.m_Cycle=cycle;
+                this.m_NextSwitch=Now;
+            }
+        }
+
+        /// <summary>視点を移っている途中か（Edit Mode で描き直しを続けるため）。</summary>
+        public bool IsMoving=>this.m_Transitioning||this.m_Cycle!=OverviewCycle.Off;
+
+        private static double Now=>Time.realtimeSinceStartupAsDouble;
+
+        /// <summary>
+        /// 自動の切り替えで次に選ぶ視点。順番は列挙の順に一周し、ランダムは今と同じ視点を選ばない（draw は 0 以上の乱数）。
+        /// </summary>
+        public static OverviewPreset NextPreset(OverviewPreset current,bool random,int draw){
+            int count=Enum.GetValues(typeof(OverviewPreset)).Length;
+            if(!random){return (OverviewPreset)(((int)current+1)%count);}
+            int pick=Math.Abs(draw)%(count-1);
+            if(pick>=(int)current){pick++;}
+            return (OverviewPreset)pick;
+        }
+
+        /// <summary>移る途中の重み（0 = 移り始め、1 = 着いた）。経過 ÷ 移る時間を、始めと終わりがなめらかな SmoothStep に通します。</summary>
+        public static float TransitionWeight(double elapsed)=>Mathf.SmoothStep(0f,1f,Mathf.Clamp01((float)(elapsed/TransitionSeconds)));
+
+        /// <summary>主カメラから注視点への距離の定規（C から T の線分）が意味を持つ視点か（真上からの視点だけ）。</summary>
+        public bool ShowsRuler=>this.m_Preset==OverviewPreset.Above&&!this.m_Transitioning;
 
         /// <summary>俯瞰の縦の視野（度、<see cref="MinimumFieldOfView"/>〜<see cref="MaximumFieldOfView"/>）。HUD のスライダーが変えます。</summary>
         public float FieldOfView{
@@ -153,8 +207,8 @@ namespace Omni.CosmicScale{
         /// 上以外のプリセットの、主カメラの座標系（C が原点、+Z が前、+X が右、+Y が上、圧縮した世界の m）での俯瞰カメラの位置と向き。
         /// length は視錐台の奥行き（写した far、無ければ注視点までの距離）、mainFov・mainAspect は主カメラの縦の画角と縦横比、
         /// tanHalfFov・aspect は俯瞰の縦の画角の tan(半角)と縦横比。
-        /// Left・Right: 視錐台の奥行きの中央の横から（Right は +X 側から −X を見る。画面の右が主カメラの前）、奥行き全体と上下の広がりが画面に入り、
-        /// 手前に張り出す側面の翼（far の幅 × 1.15）より外に出る距離。
+        /// 横の視点: 境界の位置の横から（Right は +X 側から −X を見る。画面の右が主カメラの前）。袖（Near）は主カメラの真横 z = 0、果て（Far）は
+        /// far の面の真横 z = length。距離は、視錐台の奥行き全体と上下の広がりが画面に入り、側面の翼（far の幅 × 1.15）より外に出る距離。
         /// Inside: 視錐台の内側（near の面のすぐ先、軸のわずかに上）から、前方をやや下向きに見る。主カメラの後ろ（C の手前）は視錐台の外なので、
         /// 周りの面を内側から見るには near の面より先に置く必要がある。
         /// </summary>
@@ -162,13 +216,17 @@ namespace Omni.CosmicScale{
             length=Mathf.Max(length,1f);
             float tanV=Mathf.Tan(mainFov*0.5f*Mathf.Deg2Rad);
             switch(preset){
-                case OverviewPreset.Left:
-                case OverviewPreset.Right:{
-                    float side=preset==OverviewPreset.Right?1f:-1f;
-                    float halfHeight=length*tanV*1.1f,halfWidth=length*0.6f;
+                case OverviewPreset.LeftNear:
+                case OverviewPreset.LeftFar:
+                case OverviewPreset.RightNear:
+                case OverviewPreset.RightFar:{
+                    float side=preset==OverviewPreset.RightNear||preset==OverviewPreset.RightFar?1f:-1f;
+                    bool far=preset==OverviewPreset.LeftFar||preset==OverviewPreset.RightFar;
+                    // 境界の位置からは、奥行きの全体（長さ length）が画面の片側に寄るので、半分の幅は奥行きの全体で取ります。
+                    float halfHeight=length*tanV*1.1f,halfWidth=length*1.1f;
                     float fit=Mathf.Max(halfWidth/(tanHalfFov*aspect),halfHeight/tanHalfFov);
                     float wing=length*tanV*mainAspect*1.15f;
-                    position=new Vector3(side*Mathf.Max(fit,wing),0f,length*0.5f);
+                    position=new Vector3(side*Mathf.Max(fit,wing),0f,far?length:0f);
                     rotation=Quaternion.LookRotation(new Vector3(-side,0f,0f),Vector3.up);
                     break;
                 }
@@ -393,24 +451,42 @@ namespace Omni.CosmicScale{
             Quaternion mainRotation=state.CameraRotation;
             float tanHalfFov=Mathf.Tan(this.FieldOfView*0.5f*Mathf.Deg2Rad);
             float aspect=Screen.height>0?Screen.width*OverviewRect.width/(Screen.height*OverviewRect.height):16f/9f*2f;
-            if(this.m_Preset==OverviewPreset.Top){
-                if(this.m_FollowTarget!=null){this.m_FollowTarget.SetPositionAndRotation(origin,OverviewRotation(mainRotation,tanHalfFov));}
-                this.Height=this.m_HeightOverride>0?this.m_HeightOverride:OverviewHeightFor(settings,this.m_Director.Layout,state,target,tanHalfFov,aspect);
-                if(this.m_Follow!=null){this.m_Follow.FollowOffset=mainRotation*new Vector3(0,this.Height,0);}
+            // 自動の切り替え: 間隔ごとに次の視点へ（順番・ランダム）。
+            if(this.m_Cycle!=OverviewCycle.Off&&Now>=this.m_NextSwitch){
+                this.Preset=NextPreset(this.m_Preset,this.m_Cycle==OverviewCycle.Random,this.m_Random.Next());
+                this.m_NextSwitch=Now+CycleSeconds;
+            }
+            // 視点の姿勢（主カメラの座標系）。真上は高さを毎フレーム求め、ほかは視錐台の奥行きから決めます。
+            Vector3 localPosition;Quaternion localRotation;
+            if(this.m_Preset==OverviewPreset.Above){
+                float height=this.m_HeightOverride>0?this.m_HeightOverride:OverviewHeightFor(settings,this.m_Director.Layout,state,target,tanHalfFov,aspect);
+                localPosition=new Vector3(0,height,0);
+                localRotation=OverviewRotation(Quaternion.identity,tanHalfFov);
             }else{
                 Camera mainCamera=this.m_Director.RenderCamera;
                 float length=this.m_MappedFar>0?this.m_MappedFar:Mathf.Max(target.magnitude,1f);
                 PresetPose(this.m_Preset,length,mainCamera!=null?mainCamera.fieldOfView:50f,mainCamera!=null&&mainCamera.aspect>0?mainCamera.aspect:(float)CosmicShot.MaxMainAspect,
-                    tanHalfFov,aspect,out Vector3 localPosition,out Quaternion localRotation);
-                if(this.m_FollowTarget!=null){this.m_FollowTarget.SetPositionAndRotation(origin,mainRotation*localRotation);}
-                this.Height=localPosition.magnitude;
-                if(this.m_Follow!=null){this.m_Follow.FollowOffset=mainRotation*localPosition;}
+                    tanHalfFov,aspect,out localPosition,out localRotation);
             }
+            float fieldOfView=this.FieldOfView;
+            // 視点を移る途中は、移り始めの姿勢から補間します（Cinemachine のカメラは目標に追従するので、目標を滑らかに動かす。
+            // Cinemachine の Damping は、再生中の主カメラへの普段の追従まで遅らせるので使わない）。
+            if(this.m_Transitioning){
+                float w=TransitionWeight(Now-this.m_TransitionStart);
+                localPosition=Vector3.Lerp(this.m_FromPosition,localPosition,w);
+                localRotation=Quaternion.Slerp(this.m_FromRotation,localRotation,w);
+                fieldOfView=Mathf.Lerp(this.m_FromFieldOfView,fieldOfView,w);
+                if(w>=1f){this.m_Transitioning=false;}
+            }
+            this.m_ShownPosition=localPosition;this.m_ShownRotation=localRotation;this.m_ShownFieldOfView=fieldOfView;this.m_HasShownPose=true;
+            if(this.m_FollowTarget!=null){this.m_FollowTarget.SetPositionAndRotation(origin,mainRotation*localRotation);}
+            this.Height=localPosition.magnitude;
+            if(this.m_Follow!=null){this.m_Follow.FollowOffset=mainRotation*localPosition;}
             if(this.m_OverviewCamera!=null){
                 // 圧縮した世界の内容は C から ContentReach の球の中にあり、俯瞰カメラは C から Height の点にあります。
                 float reach=ContentReach(settings,this.m_Director.Layout,state);
                 LensSettings lens=this.m_OverviewCamera.Lens;
-                lens.FieldOfView=this.FieldOfView;
+                lens.FieldOfView=this.m_ShownFieldOfView;
                 // 主カメラの視錐台（far の面まで）も切らないよう、far の面の角までの距離（高さ + far × 2.4。分割した主画面の横の半角 59° の
                 // 角は far の約 2.2 倍）も含めます。
                 float frustumReach=this.m_MappedFar>0?this.Height+this.m_MappedFar*2.4f:0f;

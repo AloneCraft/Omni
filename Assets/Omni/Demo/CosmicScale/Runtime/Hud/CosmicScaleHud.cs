@@ -596,17 +596,19 @@ namespace Omni.CosmicScale{
             var presetRow=new VisualElement{pickingMode=PickingMode.Ignore};
             presetRow.style.flexDirection=FlexDirection.Row;presetRow.style.marginTop=2;presetRow.style.marginBottom=6;
             this.m_PresetButtons.Clear();this.m_PresetShown=-1;
-            string[] presetKeys={"preset.top","preset.left","preset.right","preset.inside"};
-            for(int i=0;i<presetKeys.Length;i++){
+            // 1 行目は視点（真上・左の袖・左の果て・右の袖・右の果て・内部）、2 行目は自動の切り替え（順番・ランダム）。
+            var cycleRow=new VisualElement{pickingMode=PickingMode.Ignore};
+            cycleRow.style.flexDirection=FlexDirection.Row;cycleRow.style.marginBottom=6;
+            for(int i=0;i<PresetButtonKeys.Length;i++){
                 int index=i;
-                Label button=Text(CosmicStrings.Get(presetKeys[i]),22);
+                Label button=Text(CosmicStrings.Get(PresetButtonKeys[i]),20);
                 button.pickingMode=PickingMode.Position;
-                button.style.marginRight=12;button.style.paddingLeft=8;button.style.paddingRight=8;
+                button.style.marginRight=8;button.style.paddingLeft=6;button.style.paddingRight=6;
                 button.style.borderTopWidth=1.5f;button.style.borderBottomWidth=1.5f;button.style.borderLeftWidth=1.5f;button.style.borderRightWidth=1.5f;
-                button.RegisterCallback<PointerDownEvent>(e=>{this.SetPreset((CosmicObserverView.OverviewPreset)index);e.StopPropagation();});
-                presetRow.Add(button);this.m_PresetButtons.Add(button);
+                button.RegisterCallback<PointerDownEvent>(e=>{this.PressPresetButton(index);e.StopPropagation();});
+                (i<PresetCount?presetRow:cycleRow).Add(button);this.m_PresetButtons.Add(button);
             }
-            this.m_FovControl.Add(presetRow);
+            this.m_FovControl.Add(presetRow);this.m_FovControl.Add(cycleRow);
             // クリックの判定は、見た目の溝（高さ 8）の上下に広げた透明の帯（高さ FovHitHeight）で受けます
             // （溝の高さだけでは、つまみをつかめなかった。2026-10-06 のユーザーの指摘）。
             this.m_FovHit=new VisualElement{pickingMode=PickingMode.Position};
@@ -645,21 +647,35 @@ namespace Omni.CosmicScale{
             this.UpdateFovControl();
         }
 
-        /// <summary>俯瞰の視点を切り替えます（視野はプリセットごとに覚えている）。Edit Mode では、見え方を作り直します。</summary>
-        private void SetPreset(CosmicObserverView.OverviewPreset preset){
+        /// <summary>視点と自動の切り替えのボタンの文言のキー（前の <see cref="PresetCount"/> 個は CosmicObserverView.OverviewPreset の順）。</summary>
+        private static readonly string[] PresetButtonKeys={"preset.above","preset.leftNear","preset.leftFar","preset.rightNear","preset.rightFar","preset.inside","cycle.sequential","cycle.random"};
+        private const int PresetCount=6;
+
+        /// <summary>
+        /// 視点のボタン: その視点へ移り、自動の切り替えを止めます。自動の切り替えのボタン: 入れる（同じものをもう一度押すと止める）。
+        /// 視野はプリセットごとに覚えている。Edit Mode では、見え方を作り直します。
+        /// </summary>
+        private void PressPresetButton(int index){
             if(this.m_ObserverView==null){return;}
-            this.m_ObserverView.Preset=preset;
+            if(index<PresetCount){
+                this.m_ObserverView.Cycle=CosmicObserverView.OverviewCycle.Off;
+                this.m_ObserverView.Preset=(CosmicObserverView.OverviewPreset)index;
+            }else{
+                var cycle=index==PresetCount?CosmicObserverView.OverviewCycle.Sequential:CosmicObserverView.OverviewCycle.Random;
+                this.m_ObserverView.Cycle=this.m_ObserverView.Cycle==cycle?CosmicObserverView.OverviewCycle.Off:cycle;
+            }
             this.m_FovShown=-1;
             this.UpdateFovControl();
             if(!Application.isPlaying&&this.m_Director!=null){this.m_Director.ChooseEditModeU(this.m_Director.U);}
         }
 
         private void UpdatePresetButtons(){
-            int current=(int)this.m_ObserverView.Preset;
+            int cycle=(int)this.m_ObserverView.Cycle;
+            int current=(int)this.m_ObserverView.Preset+cycle*16;
             if(current==this.m_PresetShown){return;}
             this.m_PresetShown=current;
             for(int i=0;i<this.m_PresetButtons.Count;i++){
-                bool selected=i==current;
+                bool selected=i<PresetCount?i==(int)this.m_ObserverView.Preset:cycle==i-PresetCount+1;
                 Color color=selected?Accent:new Color(0.6f,0.68f,0.75f,0.9f);
                 Label button=this.m_PresetButtons[i];
                 button.style.color=color;
@@ -671,6 +687,8 @@ namespace Omni.CosmicScale{
         private void UpdateFovControl(){
             if(this.m_ObserverView==null||this.m_FovLabel==null){return;}
             this.UpdatePresetButtons();
+            // Edit Mode で視点を移る途中・自動の切り替えの間は、見え方を作り直し続けます。
+            if(!Application.isPlaying&&this.m_ObserverView.IsMoving&&this.m_Director!=null){this.m_Director.ChooseEditModeU(this.m_Director.U);}
             float fov=this.m_ObserverView.FieldOfView;
             if(fov==this.m_FovShown){return;}
             this.m_FovShown=fov;
@@ -803,7 +821,7 @@ namespace Omni.CosmicScale{
                     if(this.m_FovControl.resolvedStyle.display!=DisplayStyle.None){
                         int pressed=-1;
                         for(int i=0;i<this.m_PresetButtons.Count;i++){if(this.m_PresetButtons[i].worldBound.Contains(point)){pressed=i;break;}}
-                        if(pressed>=0){this.SetPreset((CosmicObserverView.OverviewPreset)pressed);e.Use();break;}
+                        if(pressed>=0){this.PressPresetButton(pressed);e.Use();break;}
                     }
                     if(this.m_Seek.worldBound.Contains(point)){this.m_EditDrag=1;this.m_Director.ChooseEditModeU(SeekU(point.x,this.m_Seek.worldBound));e.Use();}
                     else if(this.m_FovHit!=null&&this.m_FovControl.resolvedStyle.display!=DisplayStyle.None&&this.m_FovHit.worldBound.Contains(point)){

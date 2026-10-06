@@ -149,28 +149,57 @@ namespace Omni.CosmicScale.Tests{
         }
 
         /// <summary>
-        /// 俯瞰のプリセット: 左・右は主カメラの軸に直角に横から、視錐台の奥行きの中央を向き、手前に張り出す側面の翼の外に置く。
-        /// 内部は視錐台の内側（near の面の先、側面の内側）で前方を向く。
+        /// 俯瞰のプリセット: 横の視点は境界の位置（袖 = 主カメラの真横 z = 0、果て = far の面の真横 z = 奥行き）から、軸に直角に水平に、
+        /// 側面の翼の外から見る。内部は視錐台の内側で前方を向く。
         /// </summary>
         [Test]
-        public void OverviewPresetsPlaceTheCameraBesideAndInsideTheFrustum(){
+        public void OverviewPresetsPlaceTheCameraAtTheBoundariesAndInside(){
             const float length=93.5f,fov=50f,aspect=3.5f;
             float tanHalf=Mathf.Tan(20f*0.5f*Mathf.Deg2Rad),tanV=Mathf.Tan(fov*0.5f*Mathf.Deg2Rad);
-            foreach(var preset in new[]{CosmicObserverView.OverviewPreset.Left,CosmicObserverView.OverviewPreset.Right}){
+            var sides=new[]{
+                (CosmicObserverView.OverviewPreset.LeftNear,-1f,0f),(CosmicObserverView.OverviewPreset.LeftFar,-1f,length),
+                (CosmicObserverView.OverviewPreset.RightNear,1f,0f),(CosmicObserverView.OverviewPreset.RightFar,1f,length)};
+            foreach(var (preset,side,z) in sides){
                 CosmicObserverView.PresetPose(preset,length,fov,aspect,tanHalf,aspect,out Vector3 position,out Quaternion rotation);
-                float side=preset==CosmicObserverView.OverviewPreset.Right?1f:-1f;
                 Assert.That(Mathf.Sign(position.x),Is.EqualTo(side),preset+" の側");
                 Assert.That(Mathf.Abs(position.x),Is.GreaterThan(length*tanV*aspect),preset+" は側面の翼の外");
-                Assert.That(position.z,Is.EqualTo(length*0.5f).Within(1e-3f),preset+" は奥行きの中央");
-                Vector3 forward=rotation*Vector3.forward,up=rotation*Vector3.up;
-                Assert.That(Vector3.Dot(forward,new Vector3(-side,0,0)),Is.GreaterThan(0.999f),preset+" は軸に直角に軸を向く");
-                Assert.That(Vector3.Dot(up,Vector3.up),Is.GreaterThan(0.999f),preset+" の上は主カメラの上");
+                Assert.That(position.y,Is.EqualTo(0f),preset+" の高さ");
+                Assert.That(position.z,Is.EqualTo(z).Within(1e-3f),preset+" の奥行きの位置");
+                Assert.That(Vector3.Dot(rotation*Vector3.forward,new Vector3(-side,0,0)),Is.GreaterThan(0.999f),preset+" は軸に直角に軸を向く");
+                Assert.That(Vector3.Dot(rotation*Vector3.up,Vector3.up),Is.GreaterThan(0.999f),preset+" の上は主カメラの上");
             }
             CosmicObserverView.PresetPose(CosmicObserverView.OverviewPreset.Inside,length,fov,aspect,tanHalf,aspect,out Vector3 inside,out Quaternion insideRotation);
             Assert.That(inside.z,Is.GreaterThan(0.3f),"near の面の先");
             Assert.That(Mathf.Abs(inside.y),Is.LessThan(inside.z*tanV),"上下の面の内側");
-            Assert.That(Mathf.Abs(inside.x),Is.LessThan(inside.z*tanV*aspect),"左右の面の内側");
             Assert.That(Vector3.Dot(insideRotation*Vector3.forward,Vector3.forward),Is.GreaterThan(0.99f),"前方を向く");
+        }
+
+        /// <summary>自動の切り替え: 順番は一周し、ランダムは今と同じ視点を選ばず、すべての視点を選びうる。移る重みは 0 から 1 へ単調で端が一致。</summary>
+        [Test]
+        public void OverviewCycleVisitsEveryPresetAndTransitionsSmoothly(){
+            int count=System.Enum.GetValues(typeof(CosmicObserverView.OverviewPreset)).Length;
+            var preset=CosmicObserverView.OverviewPreset.Above;
+            for(int i=0;i<count;i++){preset=CosmicObserverView.NextPreset(preset,false,0);}
+            Assert.That(preset,Is.EqualTo(CosmicObserverView.OverviewPreset.Above),"順番は一周で戻る");
+            var seen=new System.Collections.Generic.HashSet<CosmicObserverView.OverviewPreset>();
+            for(int c=0;c<count;c++){
+                var current=(CosmicObserverView.OverviewPreset)c;
+                for(int draw=0;draw<count*3;draw++){
+                    var next=CosmicObserverView.NextPreset(current,true,draw);
+                    Assert.That(next,Is.Not.EqualTo(current));
+                    seen.Add(next);
+                }
+            }
+            Assert.That(seen.Count,Is.EqualTo(count));
+            Assert.That(CosmicObserverView.TransitionWeight(0),Is.EqualTo(0f));
+            Assert.That(CosmicObserverView.TransitionWeight(CosmicObserverView.TransitionSeconds),Is.EqualTo(1f));
+            float previous=0f;
+            for(int i=1;i<=30;i++){
+                float w=CosmicObserverView.TransitionWeight(CosmicObserverView.TransitionSeconds*i/30.0);
+                Assert.That(w,Is.GreaterThanOrEqualTo(previous));
+                Assert.That(w-previous,Is.LessThan(0.1f),"跳ばない");
+                previous=w;
+            }
         }
 
         [Test]
@@ -183,7 +212,7 @@ namespace Omni.CosmicScale.Tests{
                 view.Preset=CosmicObserverView.OverviewPreset.Inside;
                 Assert.That(view.FieldOfView,Is.EqualTo(CosmicObserverView.InsideDefaultFieldOfView));
                 Assert.That(view.ShowsRuler,Is.False);
-                view.Preset=CosmicObserverView.OverviewPreset.Top;
+                view.Preset=CosmicObserverView.OverviewPreset.Above;
                 Assert.That(view.FieldOfView,Is.EqualTo(35f));
                 Assert.That(view.ShowsRuler,Is.True);
             }finally{UnityEngine.Object.DestroyImmediate(host);}
