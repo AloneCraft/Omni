@@ -8,9 +8,9 @@ namespace Omni.CosmicScale.Tests{
         /// <summary>確定した 15 場面（Docs/Plans/CosmicEventsDesign.md）が、約 8.5 分に収まり、日英の見出し・説明・注記を持つ。</summary>
         [Test]
         public void ScriptHasTheConfirmedScenesWithBilingualCaptions(){
-            string[] expected={"pulsar","bbh","bns","nsbh","magnetar","proxima","sun","nova","tde","supernova","m87","oj287","remnant","starburst","collision"};
+            string[] expected={"pulsar","bbh","bns","nsbh","magnetar","proxima","sun","nova","tde","supernova","m87","oj287","remnant","lifecycle","starburst","collision"};
             Assert.That(CosmicEventsScript.Scenes.Select(s=>s.Id),Is.EqualTo(expected));
-            Assert.That(CosmicEventsScript.TotalSeconds,Is.InRange(480,560));
+            Assert.That(CosmicEventsScript.TotalSeconds,Is.InRange(540,620));
             foreach(CosmicEventScene scene in CosmicEventsScript.Scenes){
                 Assert.That(scene.Seconds,Is.InRange(10,70),scene.Id);
                 foreach(string id in new[]{scene.TitleId,scene.BodyId,scene.NoteId}.Concat(scene.Major?new[]{scene.SeekId}:Array.Empty<string>())){
@@ -35,13 +35,17 @@ namespace Omni.CosmicScale.Tests{
                     double rate=CosmicEventsScript.Rate(i,f);
                     Assert.That(rate,Is.GreaterThan(0),scene.Id);
                     double time=CosmicEventsScript.EventTime(i,f);
-                    Assert.That(time,Is.GreaterThan(previous),scene.Id+" f="+f);
+                    // 前の区間で積もった時刻が大きいと、0.01 進む間の増分が double の丸めより小さくなり得ます（星の一生: 数百万年の後のミリ秒）。そのときだけ等しいことを許します。
+                    Assert.That(time>previous||rate*scene.Seconds*0.01<4*1.2e-16*Math.Abs(time),Is.True,scene.Id+" f="+f);
                     previous=time;
                     const double h=1e-5;
                     // 時計の節（倍率の折れ目）の上では、中心差分が左右の倍率の平均になるので比べません。
                     if(scene.Clock.Any(k=>Math.Abs(k.At-f)<1e-3)){continue;}
                     double derivative=(CosmicEventsScript.EventTime(i,f+h)-CosmicEventsScript.EventTime(i,f-h))/(2*h);
-                    Assert.That(derivative,Is.EqualTo(rate*scene.Seconds).Within(1e-3).Percent,scene.Id+" f="+f);
+                    // 前の区間で積もった時刻が大きいと、差分の桁落ち（double の丸め × 時刻 ÷ 2h）が倍率より大きくなるので、その分を許します（星の一生の場面: 数百万年の後の 1 日/秒）。
+                    double expected=rate*scene.Seconds;
+                    double roundoff=4*1.2e-16*Math.Abs(time)/(2*h);
+                    Assert.That(derivative,Is.EqualTo(expected).Within(Math.Max(1e-5*expected,roundoff)),scene.Id+" f="+f);
                 }
             }
             Assert.That(CosmicEventsScript.Rate(CosmicEventsScript.Count-1,0.5)/CosmicEventsScript.Rate(0,0.5),Is.GreaterThan(1e15));

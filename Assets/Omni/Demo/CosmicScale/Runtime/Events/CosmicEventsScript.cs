@@ -42,7 +42,7 @@ namespace Omni.CosmicScale{
     public static class CosmicEventsScript{
         public const double Millisecond=1e-3,Minute=60,Hour=3600,Day=86400,Week=7*Day;
         public const double Year=CosmicOrbit.JulianYearSeconds,Month=Year/12;
-        public const double Kilometer=1e3,LightYear=9.4607304725808e15,Parsec=3.0856775814913673e16;
+        public const double Kilometer=1e3,LightYear=9.4607304725808e15,Parsec=3.0856775814913673e16,AstronomicalUnit=1.495978707e11;
 
         public static readonly CosmicEventScene[] Scenes={
             // 1. かに星雲のパルサー: 1秒 = 20ミリ秒（約 1.7 秒で 1 回転）、最後に実時間へ。星雲の全体 → 中性子星とビーム。
@@ -100,6 +100,15 @@ namespace Omni.CosmicScale{
             new CosmicEventScene("remnant",35,
                 new[]{new CosmicEventClock(0,100*Year),new CosmicEventClock(0.4,100*Year),new CosmicEventClock(0.7,1000*Year),new CosmicEventClock(1,1000*Year)},
                 new[]{new CosmicEventCameraKey(0,40*LightYear,30,15),new CosmicEventCameraKey(0.4,30*LightYear,60,15),new CosmicEventCameraKey(1,150*LightYear,100,20)}),
+            // 星の一生（恒星の誕生 → 超新星爆発 → パルサー → マグネター）: 1秒 = 10万年 → 100万年（主系列）→ 10万年（超巨星）→ 1日〜1年（爆発）→ 20ミリ秒（パルサー）→ 実時間（マグネター）。
+            //    カメラは分子雲（10 光年）→ 主系列の星（0.5 au）→ 超巨星（25 au）→ 爆発の殻の外（2×10^15 m）→ 中性子星（120 km）。寄りは対数の段差が大きいので 0.58〜0.82 に広げる。
+            new CosmicEventScene("lifecycle",60,
+                new[]{new CosmicEventClock(0,1e5*Year),new CosmicEventClock(0.16,1e5*Year),new CosmicEventClock(0.2,1e6*Year),new CosmicEventClock(0.34,1e6*Year),new CosmicEventClock(0.37,1e5*Year),
+                    new CosmicEventClock(0.44,1e5*Year),new CosmicEventClock(0.48,Day),new CosmicEventClock(0.52,Year),new CosmicEventClock(0.58,Year),new CosmicEventClock(0.74,20*Millisecond),
+                    new CosmicEventClock(0.9,20*Millisecond),new CosmicEventClock(0.92,1),new CosmicEventClock(1,1)},
+                new[]{new CosmicEventCameraKey(0,10*LightYear,20,15),new CosmicEventCameraKey(0.18,0.05*LightYear,40,15),new CosmicEventCameraKey(0.3,0.5*AstronomicalUnit,55,12),new CosmicEventCameraKey(0.36,0.6*AstronomicalUnit,65,12),
+                    new CosmicEventCameraKey(0.46,25*AstronomicalUnit,80,12),new CosmicEventCameraKey(0.58,2e15,100,15),new CosmicEventCameraKey(0.82,120*Kilometer,140,15),
+                    new CosmicEventCameraKey(0.9,120*Kilometer,160,15),new CosmicEventCameraKey(1,300*Kilometer,180,15)}),
             // 14. M82 の超銀河風: 1秒 = 10万年。
             new CosmicEventScene("starburst",30,
                 new[]{new CosmicEventClock(0,1e5*Year)},

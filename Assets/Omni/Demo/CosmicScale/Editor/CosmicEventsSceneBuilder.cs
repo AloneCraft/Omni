@@ -135,6 +135,11 @@ namespace Omni.CosmicScale.Editor{
                         objects+=BuildGalaxyCollision(root,sphere,stage);
                         stages[i]=stage;break;
                     }
+                    case "lifecycle":{
+                        var stage=Stage<CosmicStellarLifecycleStage>(root);
+                        objects+=BuildStellarLifecycle(root,sphere,stage);
+                        stages[i]=stage;break;
+                    }
                     case "oj287":{
                         var stage=Stage<CosmicOj287Stage>(root);
                         objects+=BuildOj287(root,sphere,stage);
@@ -568,6 +573,61 @@ namespace Omni.CosmicScale.Editor{
             L.Transform elliptical=VolumeAt(root,sphere,"CollisionElliptical",B+2,CosmicScaleLooks.For(ic1101),CosmicVolumeAtlas.CodeOf(ic1101.Id),CosmicVector.Zero,2*CosmicGalaxyCollisionStage.EllipticalRadius);
             stage.Configure(milkyWay,andromeda,elliptical);EditorUtility.SetDirty(stage);
             return 3;
+        }
+
+        /// <summary>
+        /// 星の一生: 分子雲（わし星雲の見た目）、原始星の光点とジェット、主系列の星（O 型）、赤色超巨星、超新星の閃光と殻、中性子星（かに星雲のパルサーの値。
+        /// ビームと磁力線つき、<see cref="BuildPulsar"/> と同じ組み方）、マグネターの閃光。状態の添字は 53〜63（<see cref="CosmicStellarLifecycleStage"/> と同じ並び）。
+        /// </summary>
+        private static int BuildStellarLifecycle(L.Transform root,Mesh sphere,CosmicStellarLifecycleStage stage){
+            CosmicEntry eagle=CosmicCatalog.Find("Eagle");
+            CosmicLook cloud=CosmicScaleLooks.For(eagle);
+            VolumeAt(root,sphere,"LifecycleCloud",B,cloud,CosmicVolumeAtlas.CodeOf(eagle.Id),CosmicVector.Zero,20*CosmicEventsScript.LightYear);
+            GlowAt(root,"LifecycleProtostar",B+1,new Vector4(1f,0.45f,0.25f,6f),40,CosmicVector.Zero);
+            // 原始星のジェット（mode 2）: 長さ 0.3 光年、細く淡く。
+            Material protoJet=H.ShaderMaterial(MaterialFolder+"/LifecycleProtoJet.mat","LifecycleProtoJet",CosmicScaleSceneBuilder.ShaderPath(CosmicShaderKind.BlackHole));
+            H.Apply(protoJet,B+2,2,151,new Vector4(200,1f,0.02f,2),new Vector4(0.3f,20f,40f,3),Vector4.zero,new Vector4(0.3f,0,0,0));
+            protoJet.renderQueue=2958;EditorUtility.SetDirty(protoJet);
+            L.Transform protoJetPose=H.Logical(root.transform,"Lifecycle Proto Jet",L.Vector3.Zero,L.Quaternion.Identity,0.6*CosmicEventsScript.LightYear);
+            H.Renderer(protoJetPose.gameObject,sphere,protoJet);
+            CosmicLook starLook=H.FlybyStarLook("star.o");
+            L.Transform mainStar=StarBody(root,sphere,"LifecycleStar",B+3,starLook,CosmicVector.Zero,CosmicStellarLifecycleStage.MainSequenceRadius,out L.Transform mainCorona);
+            CosmicLook giantLook=H.FlybyStarLook("star.rsupergiant");
+            L.Transform giant=StarBody(root,sphere,"LifecycleSupergiant",B+4,giantLook,CosmicVector.Zero,CosmicStellarLifecycleStage.MainSequenceRadius,out L.Transform giantCorona);
+            GlowAt(root,"LifecycleFlash",B+5,new Vector4(0.9f,0.95f,1f,40f),900,CosmicVector.Zero);
+            CosmicLook shellLook=CosmicScaleLooks.For(CosmicCatalog.Find("Crab"));shellLook.P2.w=0;shellLook.P0.w*=0.3f;
+            L.Transform shell=VolumeAt(root,sphere,"LifecycleShell",B+6,shellLook,0,CosmicVector.Zero,2*CosmicStellarLifecycleStage.SupergiantRadius);
+            // 中性子星（かに星雲のパルサーの値）、磁力線、ビーム。
+            CosmicEntry star=CosmicCatalog.Find("PSRJ0740");
+            CosmicLook look=CosmicScaleLooks.For(star);
+            double rs=CosmicCatalog.SchwarzschildRadiusMeters(CrabPulsarMassSolar);
+            float surface=(float)(CrabPulsarRadius/rs);
+            float apparent=(float)(1/Math.Sqrt(1-rs/CrabPulsarRadius));
+            float tilt=CosmicStellarLifecycleStage.MagneticTilt,period=CosmicStellarLifecycleStage.DisplayPeriod;
+            look.P0.x=(float)star.Extent*CosmicScaleLooks.BlackHoleLensScale*surface;look.P0.y=surface;
+            look.P1.w=period;look.P2.x=tilt;look.P3.x=(float)CrabPulsarOblateness();
+            look.JetP2.w=apparent;
+            look.JetP3=new Vector4(tilt,(float)(rs/CrabPulsarRadius),period,look.JetP3.w);
+            look.MarksP0=new Vector4(look.MarksP0.x,period,tilt,apparent);
+            double factor=CrabPulsarRadius/star.RadiusMeters;
+            double size=star.DiameterMeters*star.Extent*CosmicScaleLooks.BlackHoleLensScale*factor;
+            Material starMaterial=Body("LifecycleNeutronStar",B+7,CosmicShaderKind.BlackHole,look,0);
+            L.Transform starPose=H.Logical(root.transform,"Lifecycle Neutron Star",L.Vector3.Zero,L.Quaternion.Identity,size);
+            H.Renderer(starPose.gameObject,sphere,starMaterial);
+            Mesh fieldLines=AssetDatabase.LoadAssetAtPath<Mesh>(CosmicScaleSceneBuilder.NeutronStarFieldLinesMeshPath);
+            Material marks=H.ShaderMaterial(MaterialFolder+"/LifecycleFieldLines.mat","LifecycleFieldLines",CosmicScaleSceneBuilder.ShaderPath(CosmicShaderKind.Marks));
+            H.Apply(marks,B+9,0,look.Seed,look.MarksP0,look.MarksP1,Vector4.zero,Vector4.zero);
+            marks.SetFloat("_MarksZTest",(float)UnityEngine.Rendering.CompareFunction.LessEqual);EditorUtility.SetDirty(marks);
+            L.Transform marksPose=H.Logical(root.transform,"Lifecycle Field Lines",L.Vector3.Zero,L.Quaternion.Identity,size);
+            H.Renderer(marksPose.gameObject,fieldLines,marks);
+            Material beam=H.ShaderMaterial(MaterialFolder+"/LifecycleBeam.mat","LifecycleBeam",CosmicScaleSceneBuilder.ShaderPath(CosmicShaderKind.BlackHole));
+            H.Apply(beam,B+8,2,look.Seed,look.JetP0,look.JetP1,look.JetP2,look.JetP3);
+            beam.renderQueue=look.JetRenderQueue;EditorUtility.SetDirty(beam);
+            L.Transform beamPose=H.Logical(root.transform,"Lifecycle Beam",L.Vector3.Zero,L.Quaternion.Identity,star.RadiusMeters*look.JetLengthRs*2*factor);
+            H.Renderer(beamPose.gameObject,sphere,beam);
+            GlowAt(root,"LifecycleMagnetar",B+10,new Vector4(0.9f,0.95f,1f,40f),900,CosmicVector.Zero);
+            stage.Configure(mainStar,mainCorona,starLook.CoronaRatio,giant,giantCorona,giantLook.CoronaRatio,shell);EditorUtility.SetDirty(stage);
+            return 12;
         }
 
         /// <summary>M87 の銀河の半径（m、表示用の概略値）と、ジェットの模様の単位の数（ジェットの長さ = この数 × 単位）。</summary>
