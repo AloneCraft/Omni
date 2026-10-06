@@ -889,6 +889,47 @@ namespace Omni.CosmicScale.Tests{
             }
         }
 
+        /// <summary>
+        /// ヘモグロビンの段の主カメラから、4 本の鎖の中心（物体の座標で正四面体の頂点の向き、中心から 0.2）が画面の上で互いに 0.2 以上
+        /// 離れて写り、どれも他の鎖の後ろに重ならない（2026-10-06 のユーザーの指摘「4 本の鎖のうち 3 つしか見えない」）。
+        /// </summary>
+        /// <summary>
+        /// ゴルフボールのテクスチャ（2026-10-06 のユーザーの指示）: 印刷は赤道付近（緯度 ±字の高さ）にだけあり、経度の継ぎ目と極に無い。
+        /// ノーマルマップは平均がほぼ平ら（ざらつきだけ）で、どの画素も外向き。正距円筒の方向の写像は単位ベクトル。
+        /// </summary>
+        [Test]
+        public void GolfBallTexturesPrintOnTheEquatorAndStayNearlyFlat(){
+            float equator=0f,elsewhere=0f;
+            for(int y=0;y<64;y++){
+                for(int x=0;x<256;x++){
+                    float u=(x+0.5f)/256f,v=(y+0.5f)/64f;
+                    float ink=CosmicScaleTextureBuilder.Ink(u,v);
+                    if(Mathf.Abs(v-0.5f)<=CosmicScaleTextureBuilder.LetterHeight){equator+=ink;}else{elsewhere+=ink;}
+                    Assert.That(CosmicScaleTextureBuilder.Direction(u,v).magnitude,Is.EqualTo(1f).Within(1e-4f));
+                }
+            }
+            Assert.That(equator,Is.GreaterThan(5f),"赤道に印刷がある");
+            Assert.That(elsewhere,Is.EqualTo(0f),"赤道の外に印刷が無い");
+            Assert.That(CosmicScaleTextureBuilder.Ink(0.001f,0.5f)+CosmicScaleTextureBuilder.Ink(0.999f,0.5f),Is.EqualTo(0f),"継ぎ目に印刷が無い");
+            Color32[] normal=CosmicScaleTextureBuilder.BuildNormal();
+            double z=0;int below=0;
+            foreach(Color32 c in normal){z+=c.b/255.0*2-1;if(c.b<128){below++;}}
+            Assert.That(z/normal.Length,Is.GreaterThan(0.98),"平均はほぼ平ら");
+            Assert.That(below,Is.EqualTo(0),"内向きの法線が無い");
+        }
+
+        [Test]
+        public void HemoglobinShowsAllFourChains(){
+            int index=CosmicCatalog.IndexOf("Hemoglobin");
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            CosmicShot.Evaluate(CosmicLayout.Default,index,state);
+            Quaternion toView=Quaternion.Inverse(state.CameraRotation)*CosmicLayout.OrientationOf(CosmicCatalog.All[index]);
+            Vector3[] corners={new Vector3(1,1,1),new Vector3(1,-1,-1),new Vector3(-1,1,-1),new Vector3(-1,-1,1)};
+            var screen=new Vector2[4];
+            for(int i=0;i<4;i++){Vector3 v=toView*(corners[i].normalized*0.2f);screen[i]=new Vector2(v.x,v.y);}
+            for(int i=0;i<4;i++){for(int j=i+1;j<4;j++){Assert.That(Vector2.Distance(screen[i],screen[j]),Is.GreaterThan(0.2f),$"鎖 {i} と {j}");}}
+        }
+
         [Test]
         public void TwoAheadEntriesAreOutsideTheMainView(){
             CosmicLayout layout=CosmicLayout.Default;

@@ -31,12 +31,18 @@ namespace Omni.CosmicScale.Development{
         public const int Width=1920,Height=1080;
         /// <summary>FFmpeg エンコーダーのサンプルが呼ぶ ffmpeg の実行ファイル（2026-10-06 のユーザーの環境）。</summary>
         public const string FFmpegPath=@"G:\Application\Movie\2026-10-05 1307\bin\ffmpeg.exe";
+        /// <summary>H.266（libvvenc）に対応した ffmpeg（winget の Gyan full build）。G: の ffmpeg は libvvenc を含まない。</summary>
+        public const string FFmpegVvcPath=@"C:\Users\kazuh\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg.Shared_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-9.0.1-full_build-shared\bin\ffmpeg.exe";
         public const float FrameRate=60;
         private static RecorderController s_Controller;
         private static CosmicScaleDirector s_Director;
         private static double s_LastU;
         private static bool s_PassedMiddle;
         private static double s_StartedAt;
+        // 録画の前の Game View の「Mute Audio」（EditorUtility.audioMasterMute）。録画の間だけ外し、終わったら戻します
+        // （ミュートのままだと Recorder の音声も無音になった。2026-10-06、ユーザーの了承）。
+        private static bool s_WasMuted,s_RefreshLocked;
+        private const string MutedKey="Omni.CosmicScale.Recording.WasMuted";
 
         static CosmicScaleRecording(){EditorApplication.update+=Poll;}
 
@@ -46,29 +52,38 @@ namespace Omni.CosmicScale.Development{
             string request=File.ReadAllText(RequestPath).Trim();
             File.Delete(RequestPath);
             string name="CosmicScale";
-            bool raw=false;
+            bool raw=false;string vvc=null;
             if(request.StartsWith("start:",StringComparison.Ordinal)){
                 name=request.Substring(6);
                 // "start:<名前>:raw" は ProRes 422 HQ の中間ファイルで録る（Tools/Convert-OmniVideoToH266.ps1 で H.266 へ圧縮する）。
                 if(name.EndsWith(":raw",StringComparison.Ordinal)){raw=true;name=name.Substring(0,name.Length-4);}
+                // "start:<名前>:h266"（fast）・"start:<名前>:h266m"（medium）は、録画から直接 H.266（libvvenc、CPU のみ）で書く。実時間よりずっと遅い
+                // （fast で約 0.2 倍）ので、録画の間は共有 Editor で挿入・Refresh をしないこと。
+                else if(name.EndsWith(":h266",StringComparison.Ordinal)){vvc="VvcFast";name=name.Substring(0,name.Length-5);}
+                else if(name.EndsWith(":h266m",StringComparison.Ordinal)){vvc="VvcMedium";name=name.Substring(0,name.Length-6);}
             }
             else if(request!="start"){WriteStatus("error: unknown request "+request);return;}
-            try{Start(name,raw);}catch(Exception e){WriteStatus("error: "+e.Message);Debug.LogException(e);}
+            try{Start(name,raw,vvc);}catch(Exception e){WriteStatus("error: "+e.Message);Debug.LogException(e);}
         }
 
-        private static void Start(string name,bool raw){
+        private static void Start(string name,bool raw,string vvc){
             if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中に要求してください。");}
             s_Director=UnityEngine.Object.FindFirstObjectByType<CosmicScaleDirector>();
             if(s_Director==null||!s_Director.Started){throw new InvalidOperationException("CosmicScale Director が再生されていません。");}
-            RecorderControllerSettings settings=CreateSettings(name,raw);
+            RecorderControllerSettings settings=CreateSettings(name,raw,vvc);
             s_Director.InputSuppressed=true;
             s_Director.Restart();
             s_LastU=0;s_PassedMiddle=false;s_StartedAt=EditorApplication.timeSinceStartup;
             CosmicRenderQuality.SetRecording(true);
+            // 録画の前のミュートは SessionState にも残します（録画の途中でドメインの再読み込みが起きても、後で戻せるように）。
+            if(!SessionState.GetBool(MutedKey+".Saved",false)){SessionState.SetBool(MutedKey,EditorUtility.audioMasterMute);SessionState.SetBool(MutedKey+".Saved",true);}
+            s_WasMuted=SessionState.GetBool(MutedKey,false);EditorUtility.audioMasterMute=false;
+            // 録画の間は、ほかのセッションがディスクに書いたスクリプトを自動で取り込まないようにします（取り込むとドメインの再読み込みで録画が止まった、2026-10-06）。
+            AssetDatabase.DisallowAutoRefresh();s_RefreshLocked=true;
             s_Controller=new RecorderController(settings);
             s_Controller.PrepareRecording();
             if(!s_Controller.StartRecording()){s_Controller=null;CosmicRenderQuality.SetRecording(false);throw new InvalidOperationException("録画を開始できませんでした。");}
-            WriteStatus("recording");
+            WriteStatus("recording mutedBefore="+s_WasMuted);
         }
 
         private static void Track(){
@@ -90,6 +105,8 @@ namespace Omni.CosmicScale.Development{
             RecorderController controller=s_Controller;s_Controller=null;
             try{if(controller!=null&&controller.IsRecording()){controller.StopRecording();}}catch(Exception e){Debug.LogException(e);}
             CosmicRenderQuality.SetRecording(false);
+            EditorUtility.audioMasterMute=SessionState.GetBool(MutedKey,s_WasMuted);SessionState.EraseBool(MutedKey);SessionState.EraseBool(MutedKey+".Saved");
+            if(s_RefreshLocked){s_RefreshLocked=false;AssetDatabase.AllowAutoRefresh();}
             if(s_Director!=null){s_Director.InputSuppressed=false;}
             s_Director=null;
             WriteStatus(state+" elapsed="+(EditorApplication.timeSinceStartup-s_StartedAt).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)+"s");
@@ -98,30 +115,32 @@ namespace Omni.CosmicScale.Development{
         /// <summary>
         /// FFmpeg エンコーダーのサンプルの設定（H.265 HEVC NVIDIA）。サンプルか ffmpeg が無ければ null。
         /// </summary>
-        private static IEncoderSettings CreateFFmpegHevc(){
+        private static IEncoderSettings CreateFFmpegHevc(string formatName="HevcNvidia",string ffmpegPath=FFmpegPath){
             Type type=TypeCache.GetTypesDerivedFrom<IEncoderSettings>().FirstOrDefault(t=>t.FullName=="UnityEditor.Recorder.Examples.FFmpegEncoderSettings");
-            if(type==null||!File.Exists(FFmpegPath)){return null;}
+            if(type==null||!File.Exists(ffmpegPath)){return null;}
             object settings=Activator.CreateInstance(type);
             FieldInfo path=type.GetField("ffmpegPath",BindingFlags.Instance|BindingFlags.NonPublic);
             PropertyInfo format=type.GetProperty("Format");
             Type formats=type.GetNestedType("OutputFormat");
             if(path==null||format==null||formats==null){return null;}
-            path.SetValue(settings,FFmpegPath);
-            format.SetValue(settings,Enum.Parse(formats,"HevcNvidia"));
+            path.SetValue(settings,ffmpegPath);
+            if(!Enum.IsDefined(formats,formatName)){return null;}
+            format.SetValue(settings,Enum.Parse(formats,formatName));
             return (IEncoderSettings)settings;
         }
 
         /// <summary>録画の設定（Game View 1920×1080、60 fps 固定、音声あり。H.265 HEVC NVIDIA の Recordings/&lt;name&gt;.mp4、または ProRes 422 HQ の Recordings/&lt;name&gt;_ProRes.mov）。</summary>
-        private static RecorderControllerSettings CreateSettings(string name,bool raw){
+        private static RecorderControllerSettings CreateSettings(string name,bool raw,string vvc){
             var movie=ScriptableObject.CreateInstance<MovieRecorderSettings>();
             movie.name=name;
             movie.Enabled=true;
-            IEncoderSettings hevc=raw?null:CreateFFmpegHevc();
+            IEncoderSettings hevc=raw?null:vvc!=null?CreateFFmpegHevc(vvc,FFmpegVvcPath):CreateFFmpegHevc();
+            if(vvc!=null&&hevc==null){throw new InvalidOperationException("H.266 のエンコーダーを作れません（FFmpeg サンプルの H.266 の選択肢、または libvvenc 対応の ffmpeg が無い）。");}
             movie.EncoderSettings=hevc??new ProResEncoderSettings{Format=ProResEncoderSettings.OutputFormat.ProRes422HQ};
             movie.CaptureAlpha=false;
             movie.CaptureAudio=true;
             movie.ImageInputSettings=new GameViewInputSettings{OutputWidth=Width,OutputHeight=Height};
-            movie.OutputFile=Path.GetFullPath(Path.Combine("Recordings",hevc!=null?name:name+"_ProRes"));
+            movie.OutputFile=Path.GetFullPath(Path.Combine("Recordings",hevc!=null?(vvc!=null?name+"_h266":name):name+"_ProRes"));
             var settings=ScriptableObject.CreateInstance<RecorderControllerSettings>();
             settings.AddRecorderSettings(movie);
             settings.SetRecordModeToManual();

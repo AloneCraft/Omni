@@ -4261,7 +4261,7 @@ Transform:
   m_GameObject: {fileID: 992634476}
   serializedVersion: 2
   m_LocalRotation: {x: 0.69942015, y: 0.04355383, z: -0.042778376, w: 0.7120987}
-  m_LocalPosition: {x: 0.077679485, y: 5.1912026, z: 0.6326486}
+  m_LocalPosition: {x: 0.07687451, y: 5.1374073, z: 0.62609255}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -6855,9 +6855,9 @@ Camera:
   m_NormalizedViewPortRect:
     serializedVersion: 2
     x: 0
-    y: 0.5
+    y: 0
     width: 1
-    height: 0.5
+    height: 1
   near clip plane: 0.3
   far clip plane: 1000
   field of view: 50
@@ -8383,7 +8383,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1985705199}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.16773126, y: 0.25488698, z: 0.044943456, w: 0.95125127}
+  m_LocalRotation: {x: 0.10395585, y: 0.10395585, z: -0.0109262, w: 0.9890738}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -8475,10 +8475,10 @@ MonoBehaviour:
   m_PositionX: 000000185963c9276dfa4644b18d33cadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
-  m_RotationX: b0ca2241d19e683bfb14574919e443f5q
-  m_RotationY: fce3bbe57b4bd43e07aab3338a115010q
-  m_RotationZ: be89b72dc1740e47817683cc855ae002q
-  m_RotationW: 00f959b3613c510a1b120113e64ce13cq
+  m_RotationX: 204ed50347a3a334008197806e36a706q
+  m_RotationY: 204ed50347a3a334008197806e36a706q
+  m_RotationZ: c930012a648a7040393e4c2832fc4cffq
+  m_RotationW: 283d5fc2bfc12be062681dc031fc4c3fq
   m_ScaleX: 0000bbbdd7d9df7c1b000000000000000000000000000000q
   m_ScaleY: 0000bbbdd7d9df7c1b000000000000000000000000000000q
   m_ScaleZ: 0000bbbdd7d9df7c1b000000000000000000000000000000q
@@ -8873,15 +8873,15 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 214500856782798045, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0.077679485
+      value: 0.07687451
       objectReference: {fileID: 0}
     - target: {fileID: 214500856782798045, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 5.1912026
+      value: 5.1374073
       objectReference: {fileID: 0}
     - target: {fileID: 214500856782798045, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 0.6326486
+      value: 0.62609255
       objectReference: {fileID: 0}
     - target: {fileID: 214500856782798045, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_LocalRotation.w
@@ -9185,7 +9185,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: far clip plane
-      value: 336.1093
+      value: 229.0835
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_SensorSize.x
@@ -9197,7 +9197,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: near clip plane
-      value: 0.03361093
+      value: 0.022908349
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: orthographic size
@@ -9213,15 +9213,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_NormalizedViewPortRect.x
-      value: 0
+      value: 0.72
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_NormalizedViewPortRect.width
-      value: 1
+      value: 0.28
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_NormalizedViewPortRect.height
-      value: 0.5
+      value: 0.28
       objectReference: {fileID: 0}
     - target: {fileID: 7270958556171095771, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_ClearFlags

@@ -7,6 +7,8 @@ Shader "Omni/CosmicScale/CosmicMicroLit"
     {
         [MainTexture] _BaseMap("Base Map", 2D) = "white" {}
         [MainColor] _BaseColor("Color", Color) = (1,1,1,1)
+        // ゴルフボールの塗装のざらつき（接線空間 東・北・外向きの法線を RGB にそのまま入れた線形のテクスチャ。CosmicScaleTextureBuilder）。
+        [NoScaleOffset] _BumpMap("Normal Map (raw RGB)", 2D) = "bump" {}
         // x = 梯子の段の番号（global 配列の添字）、y = 種類・形、z = シード。
         _CosmicBody("Body (index, kind, seed, -)", Vector) = (0, 0, 0, 0)
         _CosmicP0("Parameters 0", Vector) = (0, 0, 0, 0)

@@ -30,8 +30,8 @@ struct CosmicVaryings
 #endif
 };
 
-#if defined(COSMIC_SURFACE_MESH_NORMAL)
-// 回転（_CosmicP3.x = 角速度 rad/s）の軸。Y を 15° 傾けた向き。
+#if defined(COSMIC_SURFACE_MESH_NORMAL) && !defined(COSMIC_SPIN_AXIS)
+// 回転（_CosmicP3.x = 角速度 rad/s）の軸。Y を 15° 傾けた向き（CosmicMicroSurface.hlsl も同じ値を先に定義します）。
 #define COSMIC_SPIN_AXIS float3(0.2588190, 0.9659258, 0.0)
 #endif
 

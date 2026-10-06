@@ -10,6 +10,15 @@
 
 #include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicApparentSize.hlsl"
 
+// ゴルフボールのカラーマップ（印刷と塗装のむら）とノーマルマップ（塗装のざらつき）。正距円筒（CosmicScaleTextureBuilder）。
+TEXTURE2D(_BaseMap);  SAMPLER(sampler_BaseMap);
+TEXTURE2D(_BumpMap);  SAMPLER(sampler_BumpMap);
+
+#ifndef COSMIC_SPIN_AXIS
+// 回転（_CosmicP3.x = 角速度 rad/s）の軸。CosmicOpaquePass.hlsl と同じ値（こちらが先に読まれるので、ここでも定義します）。
+#define COSMIC_SPIN_AXIS float3(0.2588190, 0.9659258, 0.0)
+#endif
+
 // 照明。diffuse は拡散の色（金属は 0）、f0 は垂直入射の反射率（金属は色付き）。fill は主光源に依らない拡散の下地（環境）の強さ。
 float3 CosmicMicroShade(float3 diffuse, float3 f0, float roughness, float3 normalWS, float3 viewWS, float occlusion, float fill)
 {
@@ -78,6 +87,16 @@ void CosmicGolfNearest(float3 q, out float3 center, out float cosine)
     }
 }
 
+// 物体空間の方向 q の正距円筒の UV（u = (atan2(z, x) + π) / 2π、v = asin(y) / π + 0.5。CosmicScaleTextureBuilder と同じ）と、
+// 経度の継ぎ目でミップが粗くならないよう、継ぎ目を反対側へ移した u と比べて画面上の変化が小さい方を使います。
+float2 CosmicGolfUv(float3 q)
+{
+    float u = (atan2(q.z, q.x) + PI) / (2.0 * PI);
+    float v = asin(clamp(q.y, -1.0, 1.0)) / PI + 0.5;
+    float wrapped = frac(u + 0.5) - 0.5;
+    return float2(fwidth(u) <= fwidth(wrapped) + 1e-6 ? u : wrapped, v);
+}
+
 float3 CosmicGolfBallColor(CosmicSurface s)
 {
     // くぼみの位置は物体空間の位置の方向から（法線はくぼみの斜面で傾くので使わない）。
@@ -92,9 +111,24 @@ float3 CosmicGolfBallColor(CosmicSurface s)
     float weight = CosmicOctaveWeight(1.0 / (2.0 * COSMIC_GOLF_ANGLE), s.footprint);
     float3 normalWS = s.normalWS;
 
+    // テクスチャ: 回す前の物体に貼り付いた方向 q で読みます（模様は形と一緒に回る）。
+    float2 uv = CosmicGolfUv(q);
+    float3 paint = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv).rgb;
+    float3 bump = SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, uv).rgb * 2.0 - 1.0;
+    // 接線（東・北）を回す前の方向で作り、形と同じだけ回してから、頂点の法線を傾けます（照明は回した後の法線）。
+    float3 east = normalize(float3(-q.z, 0.0, q.x) + float3(1e-6, 0.0, 0.0));
+    float3 north = cross(q, east);
+    float spinAngle = _CosmicP3.x != 0.0 ? CosmicSeconds() * _CosmicP3.x : 0.0;
+    east = CosmicRotateAxis(east, COSMIC_SPIN_AXIS, spinAngle);
+    north = CosmicRotateAxis(north, COSMIC_SPIN_AXIS, spinAngle);
+    // 画面で細かすぎるときは、ざらつきを弱めます（ちらつかないように）。
+    float bumpWeight = CosmicOctaveWeight(140.0, s.footprint);
+    float3 normalOS = normalize(s.normalOS + (east * bump.x + north * bump.y) * bumpWeight);
+    normalWS = OmniRadialUsesLogicalTransform() ? OmniRadialObjectToLogicalNormal(normalOS) : TransformObjectToWorldNormal(normalOS);
+
     // 汚れ（ごくわずかなくすみ）と、くぼみの底の暗さ。
     float dust = CosmicFbm(q * 4.0 + 13.0, 3, s.footprint * 4.0, 2.0, 0.5);
-    float3 diffuse = float3(0.86, 0.85, 0.82) * (1.0 - 0.06 * saturate(dust * 0.5 + 0.5));
+    float3 diffuse = float3(0.86, 0.85, 0.82) * (1.0 - 0.06 * saturate(dust * 0.5 + 0.5)) * paint;
     float occlusion = 1.0 - 0.5 * weight * profile;
     return CosmicMicroShade(diffuse, float3(0.05, 0.05, 0.05), 0.24 + 0.1 * weight * profile, normalWS, s.viewWS, occlusion, 0.0);
 }

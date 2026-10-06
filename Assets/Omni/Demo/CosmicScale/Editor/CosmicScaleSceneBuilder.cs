@@ -24,6 +24,7 @@ namespace Omni.CosmicScale.Editor{
     /// </summary>
     public static class CosmicScaleSceneBuilder{
         public const string Folder="Assets/Omni/Demo/CosmicScale";
+        private static (Texture2D color,Texture2D normal) s_GolfBallMaps;
         public const string ScenePath=Folder+"/CosmicScale.unity";
         public const string ShaderFolder=Folder+"/Shaders";
         public const string EarthDayPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthDay8k.jpg";
@@ -107,6 +108,8 @@ namespace Omni.CosmicScale.Editor{
             s_Touched.Clear();
             Mesh sphere=SaveAsset(CosmicScaleMeshBuilder.CreateSphere(SphereLongitudeSegments,SphereLatitudeSegments,"CosmicSphere"),SphereMeshPath);
             Mesh golfBall=SaveAsset(CosmicScaleMeshBuilder.CreateGolfBall(GolfBallFacets,"CosmicGolfBall"),GolfBallMeshPath);
+            // ゴルフボールの印刷と塗装のざらつき（手続きで作るテクスチャ、CosmicScaleTextureBuilder）。
+            s_GolfBallMaps=CosmicScaleTextureBuilder.CreateAssets();
             Mesh atomMarks=SaveAsset(CosmicScaleMeshBuilder.CreateAtomMarks("CosmicAtomMarks"),AtomMarksMeshPath);
             Mesh protonMarks=SaveAsset(CosmicScaleMeshBuilder.CreateProtonMarks("CosmicProtonMarks"),ProtonMarksMeshPath);
             // 中性子星の磁力線（星の半径 = 1）: 電波パルサーは閉じたループと磁極から外へ出る線、降着中の星は円盤の内縁（星の半径の 2.2 倍）から磁極へ落ちる流れ。
@@ -228,7 +231,9 @@ namespace Omni.CosmicScale.Editor{
             // 体積は起動時に焼く3次元密度のスラブの番号（CosmicVolumeAtlas）。
             if(look.Shader==CosmicShaderKind.Volume){Vector4 body=material.GetVector("_CosmicBody");body.w=CosmicVolumeAtlas.CodeOf(entry.Id);material.SetVector("_CosmicBody",body);}
             Texture2D baseMap=look.UsesMoonMap?Load<Texture2D>(MoonTexturePath):look.UsesEarthMaps?Load<Texture2D>(EarthDayPath):null;
+            if(look.Mesh==CosmicMeshKind.GolfBall&&s_GolfBallMaps.color!=null){baseMap=s_GolfBallMaps.color;}
             material.SetTexture("_BaseMap",baseMap);
+            if(look.Shader==CosmicShaderKind.Micro){material.SetTexture("_BumpMap",look.Mesh==CosmicMeshKind.GolfBall?s_GolfBallMaps.normal:null);}
             if(look.Shader==CosmicShaderKind.Planet){
                 material.SetTexture("_NightMap",look.UsesEarthMaps?Load<Texture2D>(EarthNightPath):null);
                 material.SetTexture("_CloudMap",look.UsesEarthMaps?Load<Texture2D>(EarthCloudsPath):null);

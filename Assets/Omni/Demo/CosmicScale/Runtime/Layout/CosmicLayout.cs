@@ -206,7 +206,9 @@ namespace Omni.CosmicScale{
             switch(entry.Id){
                 // 原子の殻は少し傾け、ヘモグロビンは 4 本の鎖が見える向き、赤血球はくぼみが見えるよう上から見下ろす向きにします。
                 case "FeAtom":return Q.Euler(-15,-10,0);
-                case "Hemoglobin":return Q.Euler(-20,30,0);
+                // ヘモグロビン: 4 本の鎖（正四面体の頂点の向き）の 4 回回反軸（物体の Z）を主カメラの視線（ピッチ 7°・ヨー 7°）に
+                // 5° ほど傾けて合わせ、4 本が四角形の 4 隅に並んで見えるようにします（以前の (-20, 30, 0) は 1 本が奥に隠れた。2026-10-06 のユーザーの指摘）。
+                case "Hemoglobin":return Q.Euler(12,12,0);
                 case "RedBloodCell":return Q.Euler(-40,-20,0);
                 case "Earth":return Q.Euler(0,0,23.44f);
                 case "Neptune":return Q.Euler(0,0,28.3f);
