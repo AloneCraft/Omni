@@ -172,37 +172,44 @@ bool CosmicRingNear(float3 eye, float3 direction, float pixelAngle, out float3 c
     return false;
 }
 
+#if defined(COSMIC_RING_FAR_MESH)
+// 遠景の輪（平らな円環のメッシュ、CosmicSaturnRingFar.shader）。主画面でも俯瞰でも同じ式で描きます（観察者の目かどうかで分けない）。
+// 殻（光線を球の中で追う方式）は、俯瞰では視線を復元できず輪が出なかった（2026-10-07 のユーザーの報告）ので、輪の帯はメッシュで描きます。
+// 主カメラが環の面のすぐ上のとき（_CosmicRingEye.w = 1）は、氷の粒を殻（CosmicSaturnRing.shader）が描くので、帯は粒の隙間の層として
+// 距離とともに濃くなり、まだらに透けます（一様な白い床にしない。奥の土星や星が隙間から見える）。
 float4 CosmicShellShade(CosmicRay ray)
 {
     float hit;
     float scale = max(_CosmicP2.x, 1.0);
-    bool near = _CosmicRingEye.w > 0.5 && !CosmicIsObserverPass();
+    bool near = _CosmicRingEye.w > 0.5;
     float3 origin = ray.origin;
+    // 近景の間は、環の面からの高さを正確な値（m）に置き換えます（物体空間の位置の精度は数十 m しかない）。
+    if (near) origin.y = _CosmicRingEye.y / scale;
+    float4 color = CosmicRingFar(origin, ray.direction, ray.pixelAngle, hit);
+    if (hit < 0.0) return 0;
+    g_CosmicShellHitDistance = max(hit, COSMIC_RING_MIN_DEPTH);
     if (near)
     {
-        // 近景の間は、環の面からの高さを正確な値（m）に置き換えます（物体空間の位置の精度は数十 m しかない）。
-        origin.y = _CosmicRingEye.y / scale;
-        float3 color;
-        float meters, marchEnd;
-        if (CosmicRingNear(_CosmicRingEye.xyz, ray.direction, ray.pixelAngle, color, meters, marchEnd))
-        {
-            g_CosmicShellHitDistance = max(meters / scale, COSMIC_RING_MIN_DEPTH);
-            return float4(color, 1.0);
-        }
-        // 粒に当たらなかった光線は、描き分けられない小さな粒の層（遠景の帯と同じ光学的厚さ）を通ります。
-        float4 far = CosmicRingFar(origin, ray.direction, ray.pixelAngle, hit);
-        if (hit < 0.0) return 0;
-        g_CosmicShellHitDistance = max(hit, COSMIC_RING_MIN_DEPTH);
-        // 粒の隙間: 描き分けられない小さな粒の層。粒の層の続きとして、距離とともに濃くなり、まだらに透けます
-        // （一様な白い床にしない。奥の土星や星が隙間から見える）。
         float3 farPoint = _CosmicRingEye.xyz + ray.direction * (hit * scale);
         float patch = saturate(0.5 + 0.8 * CosmicNoise(farPoint * float3(0.05, 0.4, 0.05) + 3.0) + 0.5 * CosmicNoise(farPoint * 0.31));
-        float density = smoothstep(8.0, 400.0, hit * scale) * lerp(0.35, 1.0, patch);
-        return far * density;
+        color *= smoothstep(8.0, 400.0, hit * scale) * lerp(0.35, 1.0, patch);
     }
-    float4 color = CosmicRingFar(origin, ray.direction, ray.pixelAngle, hit);
-    if (hit >= 0.0) g_CosmicShellHitDistance = hit;
     return color;
 }
+#else
+// 近景の氷の粒の殻（CosmicSaturnRing.shader）。主カメラが環の面のすぐ上（_CosmicRingEye.w = 1）のときだけ粒を描きます。
+// 遠景の帯は円環のメッシュ（上の COSMIC_RING_FAR_MESH）が描くので、粒に当たらない光線は何も描きません。
+// 主カメラを包む殻は、俯瞰では描きません（コロナと同じ共通の規則、CosmicShellPass.hlsl の COSMIC_SHELL_HIDE_ENCLOSING_IN_OBSERVER）。
+float4 CosmicShellShade(CosmicRay ray)
+{
+    if (_CosmicRingEye.w <= 0.5) return 0;
+    float scale = max(_CosmicP2.x, 1.0);
+    float3 color;
+    float meters, marchEnd;
+    if (!CosmicRingNear(_CosmicRingEye.xyz, ray.direction, ray.pixelAngle, color, meters, marchEnd)) return 0;
+    g_CosmicShellHitDistance = max(meters / scale, COSMIC_RING_MIN_DEPTH);
+    return float4(color, 1.0);
+}
+#endif
 
 #endif

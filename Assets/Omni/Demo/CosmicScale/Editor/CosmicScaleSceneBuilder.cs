@@ -65,7 +65,8 @@ namespace Omni.CosmicScale.Editor{
             CosmicShaderKind.BlackHole=>"CosmicBlackHole",CosmicShaderKind.Micro=>"CosmicMicroLit",CosmicShaderKind.Marks=>"CosmicMicroMarks",_=>"CosmicVolume",
         }+".shader";
         public const string CoronaShaderPath=ShaderFolder+"/CosmicStarCorona.shader";
-        public const string RingShaderPath=ShaderFolder+"/CosmicSaturnRing.shader";
+        public const string RingShaderPath=ShaderFolder+"/CosmicSaturnRing.shader",RingFarShaderPath=ShaderFolder+"/CosmicSaturnRingFar.shader";
+        public const string RingDiskMeshPath=Folder+"/Meshes/CosmicSaturnRingDisk.asset";
         /// <summary>土星の環の明るさ（土星の大気の明るさとそろえる演出の倍率）と描画の順（不透明の後、コロナ・ブラックホールの前）。</summary>
         public const float RingBrightness=1.0f;
         public const int RingRenderQueue=2940;
@@ -177,6 +178,12 @@ namespace Omni.CosmicScale.Editor{
                     L.Scalar ringScale=CosmicMath.Number(ringScaleMeters);
                     ring.LocalScale=new L.Vector3(ringScale,ringScale,ringScale);ring.SyncUnityTransform();
                     Renderer(ring.gameObject,sphere,RingMaterial(i,entry,look,ringScaleMeters,placement.Rotation));
+                    // 遠景の帯: 土星と同じ位置・向きの平らな円環のメッシュ（直径 1 = 土星の直径）。主画面でも俯瞰でも同じ描き方。
+                    Mesh ringDisk=SaveAsset(CosmicScaleMeshBuilder.CreateRingDisk(entry.RingInnerRadii,entry.RingOuterRadii,192,48,"CosmicSaturnRingDisk"),RingDiskMeshPath);
+                    L.Transform far=Root(world,entry.Id+" Ring Far",placement.Center,CosmicMath.Rotation(placement.Rotation));
+                    L.Scalar diskScale=CosmicMath.Number(entry.DiameterMeters);
+                    far.LocalScale=new L.Vector3(diskScale,diskScale,diskScale);far.SyncUnityTransform();
+                    Renderer(far.gameObject,ringDisk,RingFarMaterial(i,entry,look,entry.DiameterMeters,placement.Rotation));
                 }
                 if(look.CoronaRatio>0){
                     // コロナの殻は恒星と同じ位置・向きで、直径 × CoronaRatio の Scale を持つ別の Logical Transform にします。
@@ -286,6 +293,17 @@ namespace Omni.CosmicScale.Editor{
             Material material=ShaderMaterial(Folder+"/Materials/"+entry.Id+"Ring.mat",entry.Id+"Ring",RingShaderPath);
             Vector3 light=(Quaternion.Inverse(rotation)*CosmicScaleDirector.KeyLightDirection).normalized;
             Apply(material,index,0,look.Seed,new Vector4((float)entry.Extent,(float)entry.RingInnerRadii,(float)entry.RingOuterRadii,RingBrightness),
+                new Vector4(light.x,light.y,light.z,0),new Vector4((float)scaleMeters,0,0,0),Vector4.zero);
+            material.renderQueue=RingRenderQueue;
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        /// <summary>遠景の帯の材質: 殻と同じ式を、直径 1（見た目の広がり 1）の座標で使います（P0.x = 1）。</summary>
+        private static Material RingFarMaterial(int index,CosmicEntry entry,CosmicLook look,double scaleMeters,Quaternion rotation){
+            Material material=ShaderMaterial(Folder+"/Materials/"+entry.Id+"RingFar.mat",entry.Id+"RingFar",RingFarShaderPath);
+            Vector3 light=(Quaternion.Inverse(rotation)*CosmicScaleDirector.KeyLightDirection).normalized;
+            Apply(material,index,0,look.Seed,new Vector4(1f,(float)entry.RingInnerRadii,(float)entry.RingOuterRadii,RingBrightness),
                 new Vector4(light.x,light.y,light.z,0),new Vector4((float)scaleMeters,0,0,0),Vector4.zero);
             material.renderQueue=RingRenderQueue;
             EditorUtility.SetDirty(material);

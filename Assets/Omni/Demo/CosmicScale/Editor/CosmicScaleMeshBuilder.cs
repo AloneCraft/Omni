@@ -69,6 +69,33 @@ namespace Omni.CosmicScale.Editor{
             },material);
         }
 
+        /// <summary>
+        /// 土星の環の俯瞰用の平らな円環（物体の y = 0 の面、直径 1 の座標: 半径 = 土星の半径の倍数 ÷ 2）。内縁から外縁まで動径を細かく分け
+        /// （対数圧縮の写像でなめらかに写るように）、法線は +y。両面描画のシェーダーで使います。
+        /// </summary>
+        public static Mesh CreateRingDisk(double innerRadii,double outerRadii,int segments,int rings,string name){
+            if(segments<8||rings<2||!(outerRadii>innerRadii&&innerRadii>0)){throw new ArgumentException("円環の分割数または半径が不正です。");}
+            var v=new List<Vector3>();var n=new List<Vector3>();var uv=new List<Vector2>();var t=new List<int>();
+            for(int r=0;r<=rings;r++){
+                double radius=innerRadii+(outerRadii-innerRadii)*r/rings;
+                for(int s=0;s<=segments;s++){
+                    double a=2*Math.PI*s/segments;
+                    v.Add(new Vector3((float)(Math.Cos(a)*radius*0.5),0,(float)(Math.Sin(a)*radius*0.5)));n.Add(Vector3.up);uv.Add(new Vector2((float)r/rings,(float)s/segments));
+                }
+            }
+            int columns=segments+1;
+            for(int r=0;r<rings;r++){
+                for(int s=0;s<segments;s++){
+                    int a=r*columns+s,b=a+1,c=a+columns+1,d=a+columns;
+                    t.Add(a);t.Add(d);t.Add(b);t.Add(b);t.Add(d);t.Add(c);
+                }
+            }
+            Mesh mesh=BuildMesh(name,v,n,uv,t);
+            float extent=(float)outerRadii;
+            mesh.bounds=new Bounds(Vector3.zero,new Vector3(extent,0.01f,extent));
+            return mesh;
+        }
+
         private static Mesh BuildMesh(string name,List<Vector3> vertices,List<Vector3> normals,List<Vector2> uvs,List<int> triangles){
             var mesh=new Mesh{name=name,indexFormat=vertices.Count>65000?IndexFormat.UInt32:IndexFormat.UInt16};
             mesh.SetVertices(vertices);mesh.SetNormals(normals);mesh.SetUVs(0,uvs);mesh.SetTriangles(triangles,0);
