@@ -822,7 +822,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000000002fdb30e0b17744b18d33cadcd2ab01a3ffffffq
+  m_PositionX: 00000000002fdbb0f8a97644b18d33cadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
@@ -1330,7 +1330,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 6bbf36aa5ce7a2a72c024844b18d33cadcd2ab01a3ffffffq
+  m_PositionX: 6bbf36aa5ce7a22745fa4644b18d33cadcd2ab01a3ffffffq
   m_PositionY: ed5b33ef4362000000000000000000000000000000000000q
   m_PositionZ: 5de30c919d11ffffffffffffffffffffffffffffffffffffq
   m_RotationX: 00000000000000000000000000000000q
@@ -1711,7 +1711,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 6bbf36aa5ce7a2a72c024844b18d33cadcd2ab01a3ffffffq
+  m_PositionX: 6bbf36aa5ce7a22745fa4644b18d33cadcd2ab01a3ffffffq
   m_PositionY: ed5b33ef4362000000000000000000000000000000000000q
   m_PositionZ: 5de30c919d11ffffffffffffffffffffffffffffffffffffq
   m_RotationX: 00000000000000000000000000000000q
@@ -2219,7 +2219,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000080a94b4a329d87cfdcd2ab01a3ffffffq
+  m_PositionX: 00000000000000000065f3dc677199cfdcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
@@ -2600,7 +2600,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000070d13ac4f3eb86cadcd2ab01a3ffffffq
+  m_PositionX: 0000000000000000008de25629c098cadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
@@ -2727,7 +2727,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000000000000801f7be096b18d33cadcd2ab01a3ffffffq
+  m_PositionX: 00000000000000003873df96b18d33cadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
@@ -3206,7 +3206,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000f00bf0870385dadcd2ab01a3ffffffq
+  m_PositionX: 000000000000000000e80af0870385dadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
@@ -3460,7 +3460,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000001e3e9e5065f2e1d2ab01a3ffffffq
+  m_PositionX: 000000000000000000001d3e9e5065f2e1d2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
@@ -3968,7 +3968,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000000000000007c94feac8f0736cadcd2ab01a3ffffffq
+  m_PositionX: 000000000000000089bd4139139049cadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: caa5e7ca47673383127e14d3752df4e1q
@@ -4222,7 +4222,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000070d13ac417db5acadcd2ab01a3ffffffq
+  m_PositionX: 000000000000000088c939c417db5acadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: da8d223d2130d2991caa8ca6306f93f0q
@@ -4644,7 +4644,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000001e3e9e5065f2e1d2ab01a3ffffffq
+  m_PositionX: 000000000000000000001d3e9e5065f2e1d2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
@@ -5279,7 +5279,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000000000000007c94feac8f0736cadcd2ab01a3ffffffq
+  m_PositionX: 000000000000000089bd4139139049cadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: caa5e7ca47673383127e14d3752df4e1q
@@ -5406,7 +5406,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000000000000000000cc2b05a2e8c2f8d2ab01a3ffffffq
+  m_PositionX: 0000000000000000000074be3a76fac2f8d2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
@@ -6073,7 +6073,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00004841015aa3a72c024844b18d33cadcd2ab01a3ffffffq
+  m_PositionX: 00004841015aa32745fa4644b18d33cadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 4449246140336d63b59d5b2db598adf7q
@@ -6795,7 +6795,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000070d13ac4f3eb86cadcd2ab01a3ffffffq
+  m_PositionX: 0000000000000000008de25629c098cadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
@@ -6986,7 +6986,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 97f903a6c2d4a2a72c024844b18d33cadcd2ab01a3ffffffq
+  m_PositionX: 97f903a6c2d4a22745fa4644b18d33cadcd2ab01a3ffffffq
   m_PositionY: 2cf572b60175000000000000000000000000000000000000q
   m_PositionZ: 3ab2330e1e7afeffffffffffffffffffffffffffffffffffq
   m_RotationX: 83c7589ced996551e0b84c52925ae603q
@@ -7113,7 +7113,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 0000000000b4fa844bee2f54b18d33cadcd2ab01a3ffffffq
+  m_PositionX: 0000000000b4fa0464e62e54b18d33cadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
@@ -7373,7 +7373,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000006f3896b8c070ddd2ab01a3ffffffq
+  m_PositionX: 000000000000000000c016cbcb8cd270ddd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
@@ -7837,7 +7837,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000070d13ac417db5acadcd2ab01a3ffffffq
+  m_PositionX: 000000000000000088c939c417db5acadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: da8d223d2130d2991caa8ca6306f93f0q
@@ -8345,7 +8345,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000000000000000000cc2b05a2e8c2f8d2ab01a3ffffffq
+  m_PositionX: 0000000000000000000074be3a76fac2f8d2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
@@ -8472,7 +8472,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000185963c9a754024844b18d33cadcd2ab01a3ffffffq
+  m_PositionX: 000000185963c9276dfa4644b18d33cadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: b0ca2241d19e683bfb14574919e443f5q
@@ -8599,7 +8599,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00004841015aa3a72c024844b18d33cadcd2ab01a3ffffffq
+  m_PositionX: 00004841015aa32745fa4644b18d33cadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
@@ -8726,7 +8726,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000006f3896b8c070ddd2ab01a3ffffffq
+  m_PositionX: 000000000000000000c016cbcb8cd270ddd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
@@ -8853,7 +8853,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000000d805c3039fc04844b18d33cadcd2ab01a3ffffffq
+  m_PositionX: 00000000d805c383b7b84744b18d33cadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: ab9e0fe0b16c0c031ef17ad76b7971eaq
@@ -9185,7 +9185,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: far clip plane
-      value: 10.803384
+      value: 336.1093
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_SensorSize.x
@@ -9197,7 +9197,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: near clip plane
-      value: 0.01
+      value: 0.03361093
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: orthographic size
@@ -9213,15 +9213,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_NormalizedViewPortRect.x
-      value: 0.72
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_NormalizedViewPortRect.width
-      value: 0.28
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_NormalizedViewPortRect.height
-      value: 0.28
+      value: 0.5
       objectReference: {fileID: 0}
     - target: {fileID: 7270958556171095771, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_ClearFlags
@@ -9532,7 +9532,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000080209370f4f4a7cbdcd2ab01a3ffffffq
+  m_PositionX: 0000000000000000a0189270f4f4a7cbdcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
@@ -9659,7 +9659,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000000000000007c94feac8f0736cadcd2ab01a3ffffffq
+  m_PositionX: 000000000000000089bd4139139049cadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: caa5e7ca47673383127e14d3752df4e1q

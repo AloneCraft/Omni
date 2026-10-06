@@ -110,10 +110,19 @@ namespace Omni.CosmicScale{
             return high;
         }
 
+        /// <summary>電波パルサー（降着円盤の無い中性子星）のビームの長さ（星の半径の倍数、片側）。CosmicScaleLooks.PulsarBeamLengthRadii と同じ値（テストで固定）。</summary>
+        public const double PulsarBeamLengthRadii=40;
+
         /// <summary>
-        /// 並びの天体の、画面から隠すときの球の半径。レンズのある天体は、レンズの境界の球（星空を曲げる範囲）まで画面に入れないようにします。
+        /// 並びの天体の、画面から隠すときの球の半径。レンズのある天体は、レンズの境界の球（星空を曲げる範囲）まで、
+        /// 電波パルサーはビームの先（星の半径の <see cref="PulsarBeamLengthRadii"/> 倍）まで、画面に入れないようにします
+        /// （ビームは細長いので、球の外へ長く伸びて、ずっと小さい段の主画面を横切った）。
         /// </summary>
-        public static double HiddenRadius(CosmicEntry entry)=>entry.VisualRadiusMeters*(entry.Lensing?LensScale(entry):1.0);
+        public static double HiddenRadius(CosmicEntry entry){
+            double radius=entry.VisualRadiusMeters*(entry.Lensing?LensScale(entry):1.0);
+            if(entry.Kind==CosmicKind.NeutronStar&&!entry.HasBrightDisk){radius=Math.Max(radius,entry.RadiusMeters*PulsarBeamLengthRadii);}
+            return radius;
+        }
 
         private readonly CosmicPlacement[] m_Placements;
         private readonly L.Vector3[] m_Markers;

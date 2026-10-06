@@ -880,6 +880,16 @@ namespace Omni.CosmicScale.Tests{
         /// レンズの境界の球）と、次の天体は引き続き見えること（NextEntryShowsPartOfItselfInTheMainView）。
         /// </summary>
         [Test]
+        public void HiddenRadiusCoversThePulsarBeam(){
+            foreach(CosmicEntry entry in CosmicCatalog.All){
+                if(entry.Kind!=CosmicKind.NeutronStar||entry.HasBrightDisk){continue;}
+                CosmicLook look=CosmicScaleLooks.For(entry);
+                Assert.That(look.JetLengthRs,Is.EqualTo(CosmicLayout.PulsarBeamLengthRadii).Within(1e-6),entry.Id+" のビームの長さ");
+                Assert.That(CosmicLayout.HiddenRadius(entry),Is.GreaterThanOrEqualTo(entry.RadiusMeters*look.JetLengthRs),entry.Id);
+            }
+        }
+
+        [Test]
         public void TwoAheadEntriesAreOutsideTheMainView(){
             CosmicLayout layout=CosmicLayout.Default;
             var state=new CosmicShotState(CosmicCatalog.Count);

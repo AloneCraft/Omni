@@ -327,6 +327,8 @@ namespace Omni.CosmicScale{
             int focus=Math.Clamp(state.Focus,0,count-1);
             int firstIndividual=Math.Max(0,focus-IndividualLabelDepth);
             int clusterFirst=-1,clusterLast=-1;
+            // 主役の説明（左下）と題（左上）の文字には、天体のラベルを重ねません（通り過ぎた小さな天体は、画面の左の説明の位置に集まる）。
+            Rect infoRect=this.m_BottomBlock.layout,titleRect=this.m_TopBlock.layout;
             for(int i=0;i<count;i++){
                 CosmicLabelPlacement p=this.m_Placements[i];
                 bool individual=i>=firstIndividual&&i<=focus+1;
@@ -336,27 +338,48 @@ namespace Omni.CosmicScale{
                     if(clusterFirst<0){clusterFirst=i;}clusterLast=i;
                 }
                 bool show=p.Visible&&(individual||anchorInMap);
-                Place(this.m_Markers[i],this.m_Names[i],p,show,anchorInMap?this.m_AnchorText:this.m_LabelTexts[i]);
+                Place(this.m_Markers[i],this.m_Names[i],p,show,anchorInMap?this.m_AnchorText:this.m_LabelTexts[i],infoRect,titleRect);
             }
             if(clusterFirst>=0){
                 CosmicLabelPlacement p=this.m_Placements[clusterLast];
                 this.m_Cluster.style.display=DisplayStyle.Flex;
                 this.m_Cluster.text=clusterFirst==clusterLast?CosmicStrings.Name(CosmicCatalog.All[clusterFirst]):CosmicStrings.Name(CosmicCatalog.All[clusterFirst])+" ... "+CosmicStrings.Name(CosmicCatalog.All[clusterLast]);
                 this.m_Cluster.style.left=p.X+8;this.m_Cluster.style.top=p.Y+6;
+                if(Overlaps(this.m_Cluster,p.X+8,p.Y+6,infoRect,titleRect)){this.m_Cluster.style.display=DisplayStyle.None;}
             }else{this.m_Cluster.style.display=DisplayStyle.None;}
             // 入れ子の段階の目印（アンドロメダ銀河など）。
             Quaternion inverse=Quaternion.Inverse(state.CameraRotation);
             double tanHalf=state.TanHalfFov;
             for(int i=0;i<CosmicMapMarker.All.Length;i++){
                 CosmicLabelPlacement p=CosmicLabelProjection.Project(state.CameraPosition,inverse,tanHalf,width,height,layout.Marker(i),1,out _,out _);
-                Place(this.m_MapMarkers[i],this.m_MapNames[i],p,p.Visible&&state.MapWeight>0.6f,null);
+                Place(this.m_MapMarkers[i],this.m_MapNames[i],p,p.Visible&&state.MapWeight>0.6f,null,infoRect,titleRect);
             }
         }
 
         /// <summary>天体のラベル: 名前の横に直径（主役の説明と同じ単位）を淡い色で添えます。</summary>
         private static string LabelText(CosmicEntry entry)=>CosmicStrings.Name(entry)+"  <color=#A9BDCB>"+CosmicStrings.EntrySize(entry)+"</color>";
 
-        private static void Place(VisualElement marker,Label name,CosmicLabelPlacement p,bool show,string overrideText){
+        /// <summary>
+        /// ラベル（左上が left, top）が、避ける 2 つの領域のどちらかに重なるか。ラベルの大きさは文字から見積もります
+        /// （非表示のラベルはレイアウトが 0 になり、前のフレームのレイアウトで判定すると、表示と非表示が交互に変わったため）。
+        /// 全角は文字の高さ、半角は 0.55 倍の幅、タグ（&lt;color&gt;）は数えません。
+        /// </summary>
+        private static bool Overlaps(Label label,float left,float top,Rect first,Rect second){
+            string text=label.text;
+            if(string.IsNullOrEmpty(text)){return false;}
+            float size=label.resolvedStyle.fontSize;
+            if(!(size>0)){size=26;}
+            float width=0;bool tag=false;
+            foreach(char c in text){
+                if(c=='<'){tag=true;continue;}
+                if(c=='>'){tag=false;continue;}
+                if(!tag){width+=c<0x80?size*0.55f:size;}
+            }
+            var rect=new Rect(left,top,width,size*1.3f);
+            return rect.Overlaps(first)||rect.Overlaps(second);
+        }
+
+        private static void Place(VisualElement marker,Label name,CosmicLabelPlacement p,bool show,string overrideText,Rect infoRect,Rect titleRect){
             if(!show){marker.style.display=DisplayStyle.None;name.style.display=DisplayStyle.None;return;}
             bool small=p.RadiusPixels<MarkerHideRadiusPixels;
             marker.style.display=small?DisplayStyle.Flex:DisplayStyle.None;
@@ -368,6 +391,9 @@ namespace Omni.CosmicScale{
             if(small){name.style.left=p.X+12;name.style.top=p.Y-16;}
             else if(above>=4f){name.style.left=p.X-30;name.style.top=above;}
             else{name.style.left=p.X+p.RadiusPixels*0.75f+16;name.style.top=Mathf.Max(p.Y-p.RadiusPixels*0.75f,4f);}
+            if(Overlaps(name,name.style.left.value.value,name.style.top.value.value,infoRect,titleRect)){name.style.display=DisplayStyle.None;}
+            // 小さな点（マーカー）も、説明や題の文字の上には出しません。
+            if(small&&(infoRect.Contains(new Vector2(p.X,p.Y))||titleRect.Contains(new Vector2(p.X,p.Y)))){marker.style.display=DisplayStyle.None;}
         }
 
         /// <summary>横の物差しの左右の端（画素）。</summary>
