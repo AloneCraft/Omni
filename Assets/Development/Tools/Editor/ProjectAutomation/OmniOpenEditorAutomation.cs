@@ -2278,6 +2278,8 @@ public static class OmniOpenEditorAutomation
                     Omni.Verification.Editor.ShaderGraphModuleVerification.Build(),
                 "author-shader-graph-samples" =>
                     Omni.Verification.Editor.GraphSampleAuthoring.AuthorAll(),
+                "author-cosmic-demo-graphs" =>
+                    Omni.Verification.Editor.CosmicDemoGraphAuthoring.AuthorAll(),
                 "build-shader-graph-sample-scenes" =>
                     Omni.Verification.Editor.GraphSampleSceneBuilder.Build(),
                 "build-shader-graph-samples-document" =>

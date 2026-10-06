@@ -142,6 +142,42 @@ namespace Omni.Verification.Editor
             return property;
         }
 
+        /// <summary>
+        /// 公開しない（Material の Inspector に出さない）プロパティにします。Shader.SetGlobal… で値を渡す global になります
+        /// （Graph は CBUFFER の外へ宣言する）。既定の値はありません。
+        /// </summary>
+        public void SetGlobal(object property) => SetProperty(property, "generatePropertyBlock", false);
+
+        /// <summary>
+        /// 繋いでいない入力の slot の値（ノードの欄に直接入れる数値）を設定します。Float と Vector3 の slot、
+        /// 多次元（Dynamic）の slot（Add・Multiply など。全成分に同じ値）を扱います。
+        /// </summary>
+        public void SetInputValue(object node, int slotId, float value)
+        {
+            MethodInfo find = FindType("UnityEditor.ShaderGraph.AbstractMaterialNode").GetMethods(Instance)
+                .First(m => m.Name == "FindSlot" && m.IsGenericMethodDefinition && m.GetParameters().Length == 1);
+            object slot = find.MakeGenericMethod(FindType("UnityEditor.ShaderGraph.MaterialSlot")).Invoke(node, new object[] { slotId })
+                ?? throw new InvalidOperationException("slot がありません: " + node.GetType().Name + "[" + slotId + "]");
+            Type valueType = slot.GetType().GetProperty("value", Instance)?.PropertyType
+                ?? throw new MissingMemberException(slot.GetType().Name, "value");
+            object converted =
+                valueType == typeof(float) ? value :
+                valueType == typeof(Vector2) ? new Vector2(value, value) :
+                valueType == typeof(Vector3) ? new Vector3(value, value, value) :
+                valueType == typeof(Vector4) ? (object)new Vector4(value, value, value, value) :
+                valueType == typeof(Matrix4x4) ? (object)new Matrix4x4(
+                    new Vector4(value, value, value, value), new Vector4(value, value, value, value),
+                    new Vector4(value, value, value, value), new Vector4(value, value, value, value)) :
+                throw new ArgumentException("未対応の slot の値の型: " + valueType.Name);
+            SetProperty(slot, "value", converted);
+        }
+
+        /// <summary>Vector3 の slot（Vector3 ノードの X・Y・Z など、1 成分ずつの Float の slot）へ、成分ごとの値を入れます。</summary>
+        public void SetInputValues(object node, int firstSlotId, params float[] values)
+        {
+            for (int i = 0; i < values.Length; i++) SetInputValue(node, firstSlotId + i, values[i]);
+        }
+
         /// <summary>プロパティを読むノード（出力の slot は 0）。</summary>
         public object AddPropertyNode(object property, Vector2 position)
         {
