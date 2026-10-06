@@ -151,6 +151,138 @@ namespace Omni.Editor.Manager.Tests
                 $"{depthPass}: {missing}/{covered} RadialGlobalLit pixels rejected by Equal depth test");
         }
 
+        private const string GraphFixtureFolder = "Assets/Development/Tests/EditMode/OmniManager/ShaderGraphDepth/";
+
+        // 変換したShader Graphも、手書きShaderの変換と同じく画素ごとに写像した深度を書く。
+        // 頂点の深度を補間するだけだと、粗い2枚の交差線がPickerとずれる。
+        [TestCase(false, "Unlit")]
+        [TestCase(true, "Unlit")]
+        [TestCase(false, "Lit")]
+        [TestCase(true, "Lit")]
+        public void GeneratedGraph_AgreesWithPicker(bool reverse, string kind)
+        {
+            Shader graph = GenerateGraphFixture("OmniGraphDepthFixture" + kind);
+            var picking = Render(true, false, reverse, 0, true, false, 6);
+            var visible = Render(true, false, reverse, 0, true, true, 6,
+                shaderOverride: graph, forwardPass: GraphForwardPass(kind));
+            int covered = 0;
+            int mismatched = 0;
+            for (int pixel = 0; pixel < picking.Length; pixel++)
+            {
+                if (picking[pixel].r <= 240 && picking[pixel].b <= 240) continue;
+                covered++;
+                Assert.That(visible[pixel].r + visible[pixel].b, Is.GreaterThan(100), $"missing color: {pixel}");
+                if (visible[pixel].r > visible[pixel].b != picking[pixel].r > picking[pixel].b) mismatched++;
+            }
+            Assert.That(covered, Is.GreaterThan(100));
+            Assert.That(mismatched, Is.Zero, $"{kind}: {mismatched}/{covered} pixels disagree with the picker's front face");
+        }
+
+        // Depth Priming（Forced）と同じく、深度パスの後に色パスをZTest Equal・ZWrite Offで描く。
+        // Graphは同じ式を各パスで別々にコンパイルするので、画素の深度がビット単位で一致しないと穴になる。
+        [TestCase("Unlit", "DepthOnly", false)]
+        [TestCase("Unlit", "DepthNormalsOnly", false)]
+        [TestCase("Unlit", "DepthOnly", true)]
+        [TestCase("Unlit", "DepthNormalsOnly", true)]
+        [TestCase("Lit", "DepthOnly", false)]
+        [TestCase("Lit", "DepthNormals", false)]
+        [TestCase("Lit", "DepthOnly", true)]
+        [TestCase("Lit", "DepthNormals", true)]
+        // 符号化した指数と月面のView Scale（大きな値の打ち消し合いで、パスごとの丸めの差が表に出やすい）。
+        [TestCase("Unlit", "DepthOnly", false, 4, 166f)]
+        [TestCase("Unlit", "DepthNormalsOnly", false, 4, 166f)]
+        [TestCase("Lit", "DepthOnly", false, 4, 166f)]
+        [TestCase("Lit", "DepthNormals", false, 4, 166f)]
+        public void GeneratedGraph_DepthPrimingEqualPreservesEveryCoveredPixel(
+            string kind, string depthPass, bool closeSmooth, int encodedExponent = 0, float log2ViewScale = 0f)
+        {
+            Shader prepass = GenerateGraphFixture("OmniGraphDepthFixture" + kind);
+            Shader equal = GenerateGraphFixture("OmniGraphDepthFixture" + kind + "Equal");
+            float centerX = closeSmooth ? 0.2f : 6;
+            var expected = Render(true, false, false, 0, true, true, centerX, null, null, closeSmooth, true,
+                encodedExponent: encodedExponent, log2ViewScale: log2ViewScale,
+                shaderOverride: prepass, forwardPass: GraphForwardPass(kind));
+            var actual = Render(true, false, false, 0, true, true, centerX, null, depthPass, closeSmooth, true,
+                encodedExponent: encodedExponent, log2ViewScale: log2ViewScale,
+                shaderOverride: equal, prepassShaderOverride: prepass, forwardPass: GraphForwardPass(kind));
+            int covered = 0, missing = 0;
+            for (int i = 0; i < expected.Length; i++)
+                if (expected[i].r + expected[i].b > 100)
+                {
+                    covered++;
+                    if (actual[i].r + actual[i].b < 100) missing++;
+                }
+            Assert.That(covered, Is.GreaterThan(100));
+            Assert.That(missing, Is.Zero, $"{kind} {depthPass}: {missing}/{covered} pixels rejected by Equal depth test");
+        }
+
+        // 画素ごとの深度はURPのvert/fragを#defineで包み直して足すので、深度を書くパスだけに入り、
+        // 製品のPlayerのAPI（Windows: D3D・Vulkan、Web: WebGPU）でコンパイルできることを確かめる。
+        [TestCase("Unlit")]
+        [TestCase("Lit")]
+        public void GeneratedGraph_FragmentDepthWrapsOnlyDepthWritingPassesAndCompilesForPlayerApis(string kind)
+        {
+            Shader graph = GenerateGraphFixture("OmniGraphDepthFixture" + kind);
+            var wrapped = new HashSet<string>
+            {
+                GraphForwardPass(kind), "DepthOnly", kind == "Lit" ? "DepthNormals" : "DepthNormalsOnly",
+                "SceneSelectionPass", "ScenePickingPass",
+            };
+            var targets = new[]
+            {
+                (UnityEditor.Rendering.ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64, new[] { "DOTS_INSTANCING_ON" }),
+                (UnityEditor.Rendering.ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64, new string[0]),
+                (UnityEditor.Rendering.ShaderCompilerPlatform.Vulkan, BuildTarget.StandaloneWindows64, new string[0]),
+                (UnityEditor.Rendering.ShaderCompilerPlatform.WebGPU, BuildTarget.WebGL, new string[0]),
+            };
+            ShaderData.Subshader subshader = ShaderUtil.GetShaderData(graph).GetSubshader(0);
+            var seen = new HashSet<string>();
+            for (int passIndex = 0; passIndex < subshader.PassCount; passIndex++)
+            {
+                ShaderData.Pass pass = subshader.GetPass(passIndex);
+                bool expectWrapped = wrapped.Contains(pass.Name);
+                if (expectWrapped) seen.Add(pass.Name);
+                var platform = UnityEditor.Rendering.ShaderCompilerPlatform.D3D;
+                string code = pass.PreprocessVariant(UnityEditor.Rendering.ShaderType.Fragment, new string[0],
+                    platform, BuildTarget.StandaloneWindows64, false).PreprocessedCode;
+                Assert.That(code.Contains("OmniRadialGraphDepthVaryings"), Is.EqualTo(expectWrapped),
+                    $"{kind} pass={pass.Name}: the fragment depth wrapper must be present only in depth-writing passes");
+                if (!expectWrapped) continue;
+                foreach (var (compiler, buildTarget, keywords) in targets)
+                    foreach (UnityEditor.Rendering.ShaderType stage in new[]
+                             { UnityEditor.Rendering.ShaderType.Vertex, UnityEditor.Rendering.ShaderType.Fragment })
+                    {
+                        ShaderData.VariantCompileInfo compiled = pass.CompileVariant(stage, keywords, compiler, buildTarget);
+                        Assert.That(compiled.Success, Is.True,
+                            $"{kind} pass={pass.Name} {compiler} [{string.Join(",", keywords)}] {stage}: " +
+                            string.Join("; ", Array.ConvertAll(compiled.Messages, message => message.message)));
+                    }
+            }
+            Assert.That(seen, Is.EquivalentTo(wrapped), kind);
+        }
+
+        private static string GraphForwardPass(string kind) => kind == "Lit" ? "ForwardLit" : "Unlit";
+
+        private static Shader GenerateGraphFixture(string name)
+        {
+            string sourcePath = GraphFixtureFolder + name + ".shadergraph";
+            string generatedPath = OmniShaderGenerator.Generate(sourcePath);
+            Assert.That(generatedPath, Is.Not.Null, sourcePath);
+            AssetDatabase.ImportAsset(generatedPath,
+                ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(generatedPath);
+            Assert.That(shader, Is.Not.Null, generatedPath);
+            if (ShaderUtil.ShaderHasError(shader))
+            {
+                var errors = new List<string>();
+                foreach (ShaderMessage message in ShaderUtil.GetShaderMessages(shader))
+                    if (message.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
+                        errors.Add(message.message + " (" + message.file + ":" + message.line + ")");
+                Assert.Fail(generatedPath + ": " + string.Join("\n", errors));
+            }
+            return shader;
+        }
+
         private static int Channel(Color32 value,int channel)=>channel==0?value.r:channel==1?value.g:value.b;
 
         [TestCase("DepthOnly", false, true)]
@@ -635,16 +767,17 @@ namespace Omni.Editor.Manager.Tests
             return count;
         }
 
-        private static Color32[] Render(bool radial,bool ortho,bool reverse,int excluded,bool crossing,bool visible=false,float centerX=0,string shaderPath=null,string depthPass=null,bool closeSmooth=false,bool depth32=false,CameraPacket packet=null,bool inconsistentDepth=false,bool renderingLayers=false,int encodedExponent=0,float depthOverride=float.NaN,DiagnosticRenderState diagnostic=DiagnosticRenderState.Normal,bool forceUnlitColor=false,float log2ViewScale=0f,int subdivisions=1,float extent=8f,int layerCount=0,float layerSeparation=10f,float linearRadius=10f,float radialScale=1f,bool tortureColors=false,string evidencePath=null,bool rigidAnchor=false)
+        private static Color32[] Render(bool radial,bool ortho,bool reverse,int excluded,bool crossing,bool visible=false,float centerX=0,string shaderPath=null,string depthPass=null,bool closeSmooth=false,bool depth32=false,CameraPacket packet=null,bool inconsistentDepth=false,bool renderingLayers=false,int encodedExponent=0,float depthOverride=float.NaN,DiagnosticRenderState diagnostic=DiagnosticRenderState.Normal,bool forceUnlitColor=false,float log2ViewScale=0f,int subdivisions=1,float extent=8f,int layerCount=0,float layerSeparation=10f,float linearRadius=10f,float radialScale=1f,bool tortureColors=false,string evidencePath=null,bool rigidAnchor=false,Shader shaderOverride=null,Shader prepassShaderOverride=null,string forwardPass=null)
         {
             Assert.That(SystemInfo.graphicsDeviceType,Is.Not.EqualTo(GraphicsDeviceType.Null));
-            var shader=shaderPath==null?Shader.Find(visible?"Omni/RadialGlobalLit":"Hidden/Omni/RadialGpuPicker"):AssetDatabase.LoadAssetAtPath<Shader>(shaderPath);
+            var shader=shaderOverride!=null?shaderOverride:shaderPath==null?Shader.Find(visible?"Omni/RadialGlobalLit":"Hidden/Omni/RadialGpuPicker"):AssetDatabase.LoadAssetAtPath<Shader>(shaderPath);
             Assert.That(shader,Is.Not.Null);
-            Shader sourceShader = shader;
+            Shader sourceShader = prepassShaderOverride != null ? prepassShaderOverride : shader;
             // DrawMesh does not apply URP's RenderStateBlock. Reproduce Forced priming's
             // actual Equal/ZWrite Off state in an in-memory copy of the generated shader.
+            // Shader Graphは生成コードを書き換えられないので、Equal/ZWrite Offを設定した別のGraph（shaderOverride）で描く。
             Shader temporaryShader = null;
-            if (depthPass != null || diagnostic != DiagnosticRenderState.Normal)
+            if (shaderOverride == null && (depthPass != null || diagnostic != DiagnosticRenderState.Normal))
             {
                 string source = File.ReadAllText(shaderPath)
                     .Replace(
@@ -736,6 +869,8 @@ namespace Omni.Editor.Manager.Tests
                 // uses the original generated shader, so resolve and draw the prepass there.
                 int prepass = depthPass == null ? -1 : prepassMaterial.FindPass(depthPass);
                 if (depthPass != null) Assert.That(prepass, Is.GreaterThanOrEqualTo(0), depthPass);
+                int colorPass = forwardPass == null ? 0 : material.FindPass(forwardPass);
+                Assert.That(colorPass, Is.GreaterThanOrEqualTo(0), forwardPass);
                 for (int phase = 0; phase < (depthPass == null ? 1 : 2); phase++)
                 {
                 if (renderingLayers)
@@ -744,7 +879,7 @@ namespace Omni.Editor.Manager.Tests
                     else command.DisableShaderKeyword("_WRITE_RENDERING_LAYERS");
                 }
                 if (phase == 1) command.ClearRenderTarget(false, true, Color.black);
-                int pass = depthPass != null && phase == 0 ? prepass : 0;
+                int pass = depthPass != null && phase == 0 ? prepass : colorPass;
                 for(int step=0;step<count;step++)
                 {
                     int i=reverse?count-1-step:step;
@@ -800,7 +935,7 @@ namespace Omni.Editor.Manager.Tests
                 RenderTexture.active=target;
                 readback.ReadPixels(new Rect(0,0,width,height),0,0);readback.Apply();
                 string outputPath = evidencePath ??
-                    $"Temp/OmniLogDepthVerification/gpu-{radial}-{ortho}-{reverse}-{excluded}-{crossing}-{visible}-{centerX}-{depthPass ?? "no-prepass"}-layers{renderingLayers}-d32{depth32}-negative{inconsistentDepth}-e{encodedExponent}-{diagnostic}-{(shaderPath == null ? "dedicated" : shaderPath.Contains("/BRG/") ? "brg-sidecar" : "generated-lit")}.png";
+                    $"Temp/OmniLogDepthVerification/gpu-{radial}-{ortho}-{reverse}-{excluded}-{crossing}-{visible}-{centerX}-{depthPass ?? "no-prepass"}-layers{renderingLayers}-d32{depth32}-negative{inconsistentDepth}-e{encodedExponent}-{diagnostic}-{(shaderOverride != null ? "graph-" + shaderOverride.name.Replace('/', '_') : shaderPath == null ? "dedicated" : shaderPath.Contains("/BRG/") ? "brg-sidecar" : "generated-lit")}.png";
                 string outputDirectory = Path.GetDirectoryName(outputPath);
                 if (!string.IsNullOrEmpty(outputDirectory)) Directory.CreateDirectory(outputDirectory);
                 File.WriteAllBytes(outputPath,readback.EncodeToPNG());
