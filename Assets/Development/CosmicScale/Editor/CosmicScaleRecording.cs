@@ -46,16 +46,21 @@ namespace Omni.CosmicScale.Development{
             string request=File.ReadAllText(RequestPath).Trim();
             File.Delete(RequestPath);
             string name="CosmicScale";
-            if(request.StartsWith("start:",StringComparison.Ordinal)){name=request.Substring(6);}
+            bool raw=false;
+            if(request.StartsWith("start:",StringComparison.Ordinal)){
+                name=request.Substring(6);
+                // "start:<名前>:raw" は ProRes 422 HQ の中間ファイルで録る（Tools/Convert-OmniVideoToH266.ps1 で H.266 へ圧縮する）。
+                if(name.EndsWith(":raw",StringComparison.Ordinal)){raw=true;name=name.Substring(0,name.Length-4);}
+            }
             else if(request!="start"){WriteStatus("error: unknown request "+request);return;}
-            try{Start(name);}catch(Exception e){WriteStatus("error: "+e.Message);Debug.LogException(e);}
+            try{Start(name,raw);}catch(Exception e){WriteStatus("error: "+e.Message);Debug.LogException(e);}
         }
 
-        private static void Start(string name){
+        private static void Start(string name,bool raw){
             if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中に要求してください。");}
             s_Director=UnityEngine.Object.FindFirstObjectByType<CosmicScaleDirector>();
             if(s_Director==null||!s_Director.Started){throw new InvalidOperationException("CosmicScale Director が再生されていません。");}
-            RecorderControllerSettings settings=CreateSettings(name);
+            RecorderControllerSettings settings=CreateSettings(name,raw);
             s_Director.InputSuppressed=true;
             s_Director.Restart();
             s_LastU=0;s_PassedMiddle=false;s_StartedAt=EditorApplication.timeSinceStartup;
@@ -107,11 +112,11 @@ namespace Omni.CosmicScale.Development{
         }
 
         /// <summary>録画の設定（Game View 1920×1080、60 fps 固定、音声あり。H.265 HEVC NVIDIA の Recordings/&lt;name&gt;.mp4、または ProRes 422 HQ の Recordings/&lt;name&gt;_ProRes.mov）。</summary>
-        private static RecorderControllerSettings CreateSettings(string name){
+        private static RecorderControllerSettings CreateSettings(string name,bool raw){
             var movie=ScriptableObject.CreateInstance<MovieRecorderSettings>();
             movie.name=name;
             movie.Enabled=true;
-            IEncoderSettings hevc=CreateFFmpegHevc();
+            IEncoderSettings hevc=raw?null:CreateFFmpegHevc();
             movie.EncoderSettings=hevc??new ProResEncoderSettings{Format=ProResEncoderSettings.OutputFormat.ProRes422HQ};
             movie.CaptureAlpha=false;
             movie.CaptureAudio=true;

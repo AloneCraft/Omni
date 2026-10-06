@@ -176,3 +176,4 @@ Cosmic Scale は、陽子から観測可能な宇宙まで、カメラがほぼ�
     - 否定した仮説: 体積のミップ、半透明の殻、不透明面の視線の再計算の精度、Depth Priming の穴（Mobile High は Depth Priming が無効）、LOD 切り替えのディザ。
     - 注意: ビルドで SSAO の資産を保存し直すと、Unity が資産の形式を新しくして差分が出る（`m_AssetVersion`、`xrSystemData` など）。ビルドの後は `git checkout` で戻し、コミットしない。
 - 未実施: 配布物のクリーン import（共有 Editor のほかに Unity を起動する必要があり、Editor は全体で1つまでの取り決めのため、共有 Editor が閉じているときに行う）、ワイプを軽くした後の Windows Player の通し再生の段ごとの計測。
+- 録画と H.266（2026-10-06 のユーザーの指示）: 通常の録画は H.265 HEVC NVIDIA の mp4。最高画質で残すときは `Temp/CosmicScale/record-request.txt` に `start:<名前>:raw` を書き、ProRes 422 HQ の `Recordings/<名前>_ProRes.mov` で録る（劣化の少ない中間ファイル）。その後 `Tools/Convert-OmniVideoToH266.ps1 -Source <mov>` で H.266（libvvenc、10bit、既定 qp 26・medium、CPU のみで実時間の約 0.05 倍）の `<名前>_h266.mp4` へ圧縮する。H.265 の mp4 から変換すると二重圧縮で劣化するので、最終版は raw から作る。H.266 は Windows 標準プレーヤーやブラウザでは再生できないことが多い（VLC・mpv は可）。
