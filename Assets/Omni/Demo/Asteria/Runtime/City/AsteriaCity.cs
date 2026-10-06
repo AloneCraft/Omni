@@ -10,6 +10,8 @@ namespace Omni.Asteria{
     /// 建物・公園・広場・回廊・運河を、カメラの近くの区画だけ実行時に作ります（Scene には保存しない）。
     /// 計画は起動時に実証都市の窓（寸法表 city.plan.demo、中心と 1 辺 + 余白）で作ります。
     /// 遠景は、同じ計画から焼いたラスタ（AsteriaCityRaster）を地表シェーダーが窓の中で塗ります（SCALE-1）。
+    /// 窓の外は、中央都市区の全体の粗い計画（AsteriaCityRegion。升 500 m）と、その平均を保つ細部（近隣・街路・街区。AsteriaCityDetail）を地表シェーダーが塗り、
+    /// 外縁（半径 150 km）の手前でその外側の模様へつなぎます。
     /// 作った区画は小さなテクスチャ（_AsteriaCityTiles、区画ごとに 1 画素）でシェーダーへ知らせ、そこの地面は舗装だけにします（建物はメッシュ）。
     /// </summary>
     [DisallowMultipleComponent]
@@ -33,6 +35,9 @@ namespace Omni.Asteria{
         private static readonly int RegionPlanId=Shader.PropertyToID("_AsteriaCityRegionPlan");
         private static readonly int RegionLightsId=Shader.PropertyToID("_AsteriaCityRegionLights");
         private static readonly int RegionRectId=Shader.PropertyToID("_AsteriaCityRegionRect");
+        private static readonly int RegionFrameId=Shader.PropertyToID("_AsteriaCityRegionFrame");
+        private static readonly int RegionDetailId=Shader.PropertyToID("_AsteriaCityRegionDetail");
+        private static readonly int RegionRolesId=Shader.PropertyToID("_AsteriaCityRegionRoles");
         /// <summary>1 フレームに粗い計画（段 2）を作ってよい時間（ミリ秒。BUD-1）。</summary>
         public const double RegionMillisecondsPerFrame=3;
 
@@ -168,6 +173,13 @@ namespace Omni.Asteria{
             Shader.SetGlobalTexture(RegionPlanId,this.m_RegionPlan);
             Shader.SetGlobalTexture(RegionLightsId,this.m_RegionLights);
             Shader.SetGlobalVector(RegionRectId,new Vector4((float)g.X0,(float)g.Y0,(float)(g.Nx*g.Cell),(float)(g.Ny*g.Cell)));
+            // 升より細かい模様（近隣・街路・街区）の規則。粗い計画の平均を保ったまま、地表のシェーダーが画素ごとに足す
+            this.m_Region.Detail.ShaderValues(out float[] frame,out float[] parameters,out float[] roleValues);
+            Shader.SetGlobalVector(RegionFrameId,new Vector4(frame[0],frame[1],frame[2],frame[3]));
+            Shader.SetGlobalVector(RegionDetailId,new Vector4(parameters[0],parameters[1],parameters[2],parameters[3]));
+            var roles=new Vector4[AsteriaCityDetail.RoleSlots];
+            for(int slot=0;slot<roles.Length;slot++){roles[slot]=new Vector4(roleValues[4*slot],roleValues[4*slot+1],roleValues[4*slot+2],roleValues[4*slot+3]);}
+            Shader.SetGlobalVectorArray(RegionRolesId,roles);
         }
 
         private void Update(){
@@ -235,6 +247,7 @@ namespace Omni.Asteria{
                 // 窓を無効（幅 0）にして、地表を元の模様へ戻す
                 Shader.SetGlobalVector(PlanRectId,Vector4.zero);
                 Shader.SetGlobalVector(RegionRectId,Vector4.zero);
+                Shader.SetGlobalVector(RegionDetailId,Vector4.zero);
                 Shader.SetGlobalTexture(RegionPlanId,Texture2D.blackTexture);
                 Shader.SetGlobalTexture(RegionLightsId,Texture2D.blackTexture);
                 if(this.m_RegionPlan!=null){Destroy(this.m_RegionPlan);}

@@ -20,6 +20,9 @@ static const float3 AsteriaSolarColor = float3(0.07, 0.10, 0.17);
 #define ASTERIA_STREET_WIDTH 60.0
 // 護岸の線の幅(m)
 #define ASTERIA_SEAWALL_WIDTH 240.0
+// 中央都市区の外縁の手前で、計画の模様を外側の区域の模様へつなぐ距離(m)。公園の近隣の緑の割合の上限（C# の AsteriaCityDetail.ParkGreen と同じ）。
+#define ASTERIA_CITY_EDGE_BLEND 16000.0
+#define ASTERIA_CITY_PARK_GREEN 0.5
 
 // 階層 level の区画の 1 辺（m、等角の立方体面の近似）。
 float AsteriaCellSize(uint level)
@@ -282,7 +285,8 @@ static const float3 AsteriaCityPark = float3(0.20, 0.27, 0.23);
 static const float3 AsteriaCityWater = float3(0.025, 0.05, 0.09);
 
 // 計画のラスタの値（窓の詳しいラスタと窓の外の粗い計画で同じ層）から、地表の色を求めます。far は 1 なら建物の壁も描く（近景のメッシュがある所は 0）。
-AsteriaSurfaceColor AsteriaCityShade(AsteriaSurfaceInfo s, float3 d, float4 plan, float4 cityLights, float aroundHeight, float aroundLit, float far)
+// windowGain は窓の灯りの倍率（窓の外の街区ごとのばらつき、平均 1。詳しいラスタは建物ごとのばらつきが近景のメッシュにあるので 1）。
+AsteriaSurfaceColor AsteriaCityShade(AsteriaSurfaceInfo s, float3 d, float4 plan, float4 cityLights, float aroundHeight, float aroundLit, float far, float windowGain)
 {
     // 建物の壁が見える割合: 視線の天頂角 θ から見ると、高さ h の壁は足元から h tanθ 先までの屋根と地面を隠すので、
     // 建物の間隔（約 40 m）との比から 1 − exp(−h tanθ / 40)（真上から 0、斜めほど・高いほど 1）。h は画素の平均の高さ。
@@ -313,7 +317,7 @@ AsteriaSurfaceColor AsteriaCityShade(AsteriaSurfaceInfo s, float3 d, float4 plan
     // 夜の窓の灯り（遠景だけ。近景は壁のメッシュ）: 近景の壁と同じ平均に、壁の見える割合と灯りの点いた地区の割合を掛けます。
     // 地表の灯りは AsteriaShadeSurface で _AsteriaParams.y 倍されるので、構造物の窓（倍率なし）と揃えるために割っておきます。
     float litShare = AsteriaAwakeActivity(saturate(cityLights.r * ASTERIA_CITY_HEIGHT_SCALE / max(height, 1e-3)));
-    float3 windows = AsteriaCityWindowAverage(cityLights.b) * _AsteriaLandmarkGlow.y * facade * litShare / max(_AsteriaParams.y, 1e-3);
+    float3 windows = AsteriaCityWindowAverage(cityLights.b) * _AsteriaLandmarkGlow.y * facade * litShare * windowGain / max(_AsteriaParams.y, 1e-3);
     // 街路の灯り（舗装の地面。灯りの点いた市街だけ）と線の灯り
     float pavingShare = saturate(1.0 - plan.r - plan.g - plan.b);
     float awakeLit = lerp(aroundLit, aroundHeight, AsteriaAwakeLevel * saturate(_AsteriaCityAwake.x));
@@ -322,12 +326,108 @@ AsteriaSurfaceColor AsteriaCityShade(AsteriaSurfaceInfo s, float3 d, float4 plan
     return city;
 }
 
-// 窓の外は粗い計画（中央都市区の全体）、窓の中は詳しいラスタ（窓の縁の 1 km でなめらかにつなぐ）。どちらもできていなければ元の模様のまま。
-AsteriaSurfaceColor AsteriaCityPlanOverlay(AsteriaSurfaceInfo s, float3 d, AsteriaSurfaceColor old)
+// 窓の外の粗い計画（升の 1 辺 500 m）の 1 画素に、画素より細かい模様（近隣・街路・街区）を足します。C# の AsteriaCityDetail.Apply と同じ式です。
+// 計画の値の平均を保ちます（SCALE-1）: 足す係数はどれも平均が 1 で、画素が模様より小さい（AsteriaResolved が 0）と 1 へ戻るので、遠景は計画の平均のままで、ちらつきません。
+// ・近隣（支線の駅の格子 1 km、名所の塔が原点・向きは大通りの軸。実際の近隣と同じ格子）: 近隣ごとに用途（寸法表 landUse）を引き、高さと灯りに用途の係数（density.roleFactor を平均 1 へ直したもの）を掛けます。
+//   landUse.park の割合の近隣は公園で、緑が広がり屋根・高さ・灯りが減ります。公園の強さ（parkness）は計画の緑に比例し（緑が無い所では公園の近隣も他と同じ）、
+//   緑の平均は計画の値のまま、減らした分の屋根・高さ・灯りは公園以外の近隣へ配り直します（keep）。
+// ・街路（近隣の中の街区の格子。街区の 1 辺は用途ごと、街路の幅は寸法表 streetWidth）: 街路の上は屋根・緑・高さ・灯りが 0、街区の中は 1 / (1 − 街路の割合の平均) 倍。
+//   街路の割合の平均は、計画の舗装の割合（1 − 屋根 − 緑 − 水）を超えないようにします。街路は舗装（夜は街路の灯り）、街区の中は屋根と壁になります。
+// ・街区ごとの高さ（0.5〜1.5 倍）と窓の灯り（0.4〜1.6 倍）のばらつき。
+// 引数 plan は粗い計画の Plan（R 屋根と広場、G 緑、B 水、A 平均の高さ ÷ 600 m）、cityLights は Lights（R 灯りの点いた高さ ÷ 600 m）。windowGain は窓の灯りの倍率。
+void AsteriaCityRegionDetail(float2 p, float footprint, inout float4 plan, inout float4 cityLights, out float windowGain)
 {
-    AsteriaSurfaceColor result = old;
-    float2 regionUv;
-    if (AsteriaCityRegionCoordinates(d, regionUv))
+    windowGain = 1.0;
+    float pitch = _AsteriaCityRegionDetail.x;
+    if (pitch <= 0.0)
+    {
+        return;
+    }
+    float streetWidth = _AsteriaCityRegionDetail.y;
+    float parkShare = _AsteriaCityRegionDetail.z;
+    float rest = 1.0 - parkShare;
+
+    // 近隣の格子（原点は名所の塔、軸は大通りの軸とその直角）
+    float2 axis = _AsteriaCityRegionFrame.xy;
+    float2 relative = p - _AsteriaCityRegionFrame.zw;
+    float2 lattice = float2(dot(relative, axis), dot(relative, float2(-axis.y, axis.x)));
+    float2 hood = floor(lattice / pitch + 0.5);
+    float2 local = lattice - hood * pitch;
+    uint hx = (uint)(int)hood.x;
+    uint hy = (uint)(int)hood.y;
+    uint seed = AsteriaSeed();
+
+    bool park = AsteriaUnit(AsteriaHash4(hx, hy, seed ^ 0x4F0Du, 0u)) < parkShare;
+    float roleDraw = AsteriaUnit(AsteriaHash4(hx, hy, seed ^ 0x70E1u, 1u));
+    float4 role = _AsteriaCityRegionRoles[ASTERIA_CITY_ROLE_COUNT - 1];
+    [unroll] for (int i = ASTERIA_CITY_ROLE_COUNT - 1; i >= 0; i--)
+    {
+        if (roleDraw < _AsteriaCityRegionRoles[i].x)
+        {
+            role = _AsteriaCityRegionRoles[i];
+        }
+    }
+    float period = lerp(role.y, role.z, AsteriaUnit(AsteriaHash4(hx, hy, seed ^ 0xB10Cu, 2u))) + streetWidth;
+    float resolvedHood = AsteriaResolved(pitch, footprint);
+    float resolvedBlock = AsteriaResolved(period, footprint);
+
+    // 近隣: 公園は緑が広がり（緑の強さは計画の緑から。足りなければ弱める）屋根・高さ・灯りが減り、他は用途の係数倍（公園が減らした分を足す）
+    float roof = plan.r;
+    float green = plan.g;
+    float water = plan.b;
+    float parkGreen = min(ASTERIA_CITY_PARK_GREEN, green / max(parkShare, 1e-4));
+    float parkness = parkGreen / ASTERIA_CITY_PARK_GREEN;
+    float keep = 1.0 - parkShare * parkness;
+    float restGreen = (green - parkShare * parkGreen) / rest;
+    float roofScale = (park ? 1.0 - parkness : 1.0) / keep;
+    float heightScale = (park ? 1.0 - parkness : role.w) / keep;
+    float roof1 = lerp(roof, roof * roofScale, resolvedHood);
+    float green1 = lerp(green, park ? parkGreen : restGreen, resolvedHood);
+    float height1 = lerp(plan.a, plan.a * heightScale, resolvedHood);
+    float lit1 = lerp(cityLights.r, cityLights.r * heightScale, resolvedHood);
+
+    // 街路と街区（公園の強さに応じて弱まり、完全な公園には無い）。街路は幅 streetWidth の線を period ごとに引き、近隣の中の平均の割合を求めて正規化する。
+    float streetKeep = 1.0;
+    float heightJitter = 1.0;
+    float blockWeight = resolvedBlock * (park ? 1.0 - parkness : 1.0);
+    if (blockWeight > 0.0)
+    {
+        float lineMean = AsteriaLineCoverage(0.5 * period, period, streetWidth, pitch);
+        float streetMean = 1.0 - (1.0 - lineMean) * (1.0 - lineMean);
+        float paving = max(0.0, 1.0 - roof1 - green1 - water);
+        float usable = min(streetMean, paving);
+        float fraction = streetMean > 1e-6 ? usable / streetMean : 0.0;
+        float lineX = AsteriaLineCoverage(local.x + 0.5 * period, period, streetWidth, footprint);
+        float lineY = AsteriaLineCoverage(local.y + 0.5 * period, period, streetWidth, footprint);
+        float streets = (1.0 - (1.0 - lineX) * (1.0 - lineY)) * fraction;
+        float blockInside = (1.0 - streets) / max(1.0 - usable, 1e-3);
+        float2 block = floor((local + 0.5 * period) / period);
+        uint bx = (uint)(int)block.x;
+        uint by = (uint)(int)block.y;
+        float heightDraw = AsteriaUnit(AsteriaHash4(hx, hy, AsteriaHash4(bx, by, 0u, 3u), seed ^ 0xB10Du));
+        float lightDraw = AsteriaUnit(AsteriaHash4(hx, hy, AsteriaHash4(bx, by, 0u, 4u), seed ^ 0xB10Eu));
+        streetKeep = lerp(1.0, blockInside, blockWeight);
+        heightJitter = lerp(1.0, 0.5 + heightDraw, blockWeight);
+        windowGain = lerp(1.0, 0.4 + 1.2 * lightDraw, blockWeight);
+    }
+    float roof2 = roof1 * streetKeep;
+    float green2 = green1 * streetKeep;
+    // 屋根と緑が水の残りを超えたら詰める（街路の割合を舗装の割合までにしてあるので、ほとんど起きない）
+    float room = max(1.0 - water, 0.0);
+    float fit = roof2 + green2 > room ? room / max(roof2 + green2, 1e-6) : 1.0;
+    plan.r = roof2 * fit;
+    plan.g = green2 * fit;
+    plan.a = height1 * streetKeep * heightJitter;
+    cityLights.r = lit1 * streetKeep * heightJitter;
+}
+
+// 窓の外は粗い計画（中央都市区の全体。細部つき）、窓の中は詳しいラスタ（窓の縁の 1 km でなめらかにつなぐ）。
+// 粗い計画ができるまで（起動の数十秒）は、元の中央都市区の模様。
+AsteriaSurfaceColor AsteriaCityPlanOverlay(AsteriaSurfaceInfo s, float3 d, float footprint)
+{
+    AsteriaSurfaceColor result;
+    float2 regionUv, regionP;
+    if (AsteriaCityRegionCoordinates(d, regionUv, regionP))
     {
         // 分岐の中なので、勾配は明示します（異方性のフィルターに使う）
         float2 dx = ddx(regionUv), dy = ddy(regionUv);
@@ -337,7 +437,13 @@ AsteriaSurfaceColor AsteriaCityPlanOverlay(AsteriaSurfaceInfo s, float3 d, Aster
         float aroundLod = max(log2(max(max(length(dx * texels), length(dy * texels)), 1e-4)), 1.0);
         float aroundHeight = SAMPLE_TEXTURE2D_LOD(_AsteriaCityRegionPlan, sampler_AsteriaCityRegionPlan, regionUv, aroundLod).a * ASTERIA_CITY_HEIGHT_SCALE;
         float aroundLit = SAMPLE_TEXTURE2D_LOD(_AsteriaCityRegionLights, sampler_AsteriaCityRegionLights, regionUv, aroundLod).r * ASTERIA_CITY_HEIGHT_SCALE;
-        result = AsteriaCityShade(s, d, plan, cityLights, aroundHeight, aroundLit, 1.0);
+        float windowGain;
+        AsteriaCityRegionDetail(regionP, footprint, plan, cityLights, windowGain);
+        result = AsteriaCityShade(s, d, plan, cityLights, aroundHeight, aroundLit, 1.0, windowGain);
+    }
+    else
+    {
+        result = AsteriaUrban(s, d, footprint, 1.6, float3(1.35, 1.27, 1.12));
     }
     float2 p, uv;
     float weight;
@@ -350,9 +456,88 @@ AsteriaSurfaceColor AsteriaCityPlanOverlay(AsteriaSurfaceInfo s, float3 d, Aster
         float aroundHeight = SAMPLE_TEXTURE2D_LOD(_AsteriaCityPlan, sampler_AsteriaCityPlan, uv, aroundLod).a * ASTERIA_CITY_HEIGHT_SCALE;
         float aroundLit = SAMPLE_TEXTURE2D_LOD(_AsteriaCityLights, sampler_AsteriaCityLights, uv, aroundLod).r * ASTERIA_CITY_HEIGHT_SCALE;
         float far = 1.0 - AsteriaCityTileBuilt(p);
-        result = AsteriaBlendColor(result, AsteriaCityShade(s, d, plan, cityLights, aroundHeight, aroundLit, far), weight);
+        result = AsteriaBlendColor(result, AsteriaCityShade(s, d, plan, cityLights, aroundHeight, aroundLit, far, 1.0), weight);
     }
     return result;
+}
+
+// 区域ごとの地表（AsteriaSurfaceAppearance の switch の枝。中央都市区の外縁の継ぎ目でも、外側の区域の模様として使います）。
+AsteriaSurfaceColor AsteriaBeltAppearance(AsteriaSurfaceInfo s, float3 d, float footprint)
+{
+    return AsteriaUrban(s, d, footprint, 1.3, float3(1.18, 1.18, 1.20));
+}
+
+AsteriaSurfaceColor AsteriaMeridianAppearance(AsteriaSurfaceInfo s, float footprint)
+{
+    AsteriaSurfaceColor c = (AsteriaSurfaceColor)0;
+    float spine = 1.0 - smoothstep(3000.0, 6000.0 + footprint, s.meridianDistance);
+    c.albedo = lerp(float3(0.52, 0.54, 0.58), float3(0.78, 0.74, 0.62), spine);
+    c.roughness = 0.5;
+    float panels = AsteriaGridLines(s.ab, 11u, 300.0, footprint);
+    c.albedo *= 1.0 - 0.25 * panels;
+    c.emission = float3(1.0, 0.85, 0.6) * (0.25 + 0.8 * spine) * (0.4 + panels);
+    return c;
+}
+
+AsteriaSurfaceColor AsteriaHubAppearance(AsteriaSurfaceInfo s, float footprint)
+{
+    AsteriaSurfaceColor c = (AsteriaSurfaceColor)0;
+    float rings = AsteriaRings(s.hubDistance, 80000.0, 6000.0, footprint);
+    c.albedo = lerp(float3(0.36, 0.38, 0.42), float3(0.70, 0.72, 0.76), rings);
+    c.roughness = 0.5;
+    c.emission = float3(0.85, 0.9, 1.0) * (0.15 + 0.8 * rings);
+    return c;
+}
+
+// 海・陸・結晶地帯は、岸と結晶地帯の縁でなめらかにつなぎます。
+AsteriaSurfaceColor AsteriaLandAppearance(AsteriaSurfaceInfo s, float3 d, float footprint)
+{
+    AsteriaSurfaceColor land = AsteriaUrban(s, d, footprint, 1.0, float3(1.0, 1.0, 1.0));
+    AsteriaSurfaceColor crystal = (AsteriaSurfaceColor)0;
+    float facets = AsteriaFilteredHash(s.face, s.ab, 14u, 0xC5Bu, 0.5, footprint);
+    crystal.albedo = float3(0.30, 0.17, 0.44) * (0.8 + 0.4 * facets);
+    crystal.specular = 0.5;
+    crystal.roughness = 0.2;
+    crystal.emission = float3(0.45, 0.18, 0.9) * 0.08;
+    land = AsteriaBlendColor(land, crystal, s.crystal);
+    AsteriaSurfaceColor c = AsteriaBlendColor(AsteriaSea(s, footprint), land, s.landness);
+    // 護岸（岸に沿う明るい線）
+    float wall = AsteriaSingleLine(s.coastDistance, ASTERIA_SEAWALL_WIDTH, footprint);
+    c.albedo = lerp(c.albedo, float3(0.55, 0.56, 0.58), wall);
+    c.emission += float3(1.0, 0.8, 0.55) * 0.6 * wall;
+    return c;
+}
+
+// 中央都市区の外側の模様（そこが中央都市区でなかったときの区域）。AsteriaClassify の区域の判定のうち、中央都市区より前の順
+// （海・陸・結晶 → 赤道帯 → 子午線 → 極の中枢。後ろが優先）と同じです。AsteriaClassify の順を変えたらここも合わせます。
+AsteriaSurfaceColor AsteriaOuterAppearance(AsteriaSurfaceInfo s, float3 d, float footprint)
+{
+    if (s.hubDistance < _AsteriaLayout2.z || (PI * 0.5 + s.latitude) * _AsteriaLayout0.x < _AsteriaLayout2.w)
+    {
+        return AsteriaHubAppearance(s, footprint);
+    }
+    if (s.meridianDistance < _AsteriaLayout2.y)
+    {
+        return AsteriaMeridianAppearance(s, footprint);
+    }
+    if (abs(s.latitude) < _AsteriaLayout2.x)
+    {
+        return AsteriaBeltAppearance(s, d, footprint);
+    }
+    return AsteriaLandAppearance(s, d, footprint);
+}
+
+// 中央都市区（スパイアから広場の外 150 km まで）の地表。計画で塗り、外縁の手前 ASTERIA_CITY_EDGE_BLEND で、その外側の区域の模様へなめらかにつなぎます
+// （縁では外側の模様と一致するので、区域の境で色と灯りが急に変わらない。計画は縁の外へはみ出さなくてよい）。
+AsteriaSurfaceColor AsteriaCentralAppearance(AsteriaSurfaceInfo s, float3 d, float footprint)
+{
+    AsteriaSurfaceColor c = AsteriaCityPlanOverlay(s, d, footprint);
+    float edge = smoothstep(_AsteriaLayout1.y - ASTERIA_CITY_EDGE_BLEND, _AsteriaLayout1.y, s.spireDistance);
+    if (edge > 0.0)
+    {
+        c = AsteriaBlendColor(c, AsteriaOuterAppearance(s, d, footprint), edge);
+    }
+    return c;
 }
 
 // d は配置の座標の単位方向（地方の濃淡のノイズに使う）。
@@ -362,28 +547,16 @@ AsteriaSurfaceColor AsteriaSurfaceAppearance(AsteriaSurfaceInfo s, float3 d, flo
     switch (s.zone)
     {
         case ASTERIA_ZONE_BELT:
-            c = AsteriaUrban(s, d, footprint, 1.3, float3(1.18, 1.18, 1.20));
+            c = AsteriaBeltAppearance(s, d, footprint);
             break;
         case ASTERIA_ZONE_MERIDIAN:
-        {
-            float spine = 1.0 - smoothstep(3000.0, 6000.0 + footprint, s.meridianDistance);
-            c.albedo = lerp(float3(0.52, 0.54, 0.58), float3(0.78, 0.74, 0.62), spine);
-            c.roughness = 0.5;
-            float panels = AsteriaGridLines(s.ab, 11u, 300.0, footprint);
-            c.albedo *= 1.0 - 0.25 * panels;
-            c.emission = float3(1.0, 0.85, 0.6) * (0.25 + 0.8 * spine) * (0.4 + panels);
+            c = AsteriaMeridianAppearance(s, footprint);
             break;
-        }
         case ASTERIA_ZONE_HUB:
-        {
-            float rings = AsteriaRings(s.hubDistance, 80000.0, 6000.0, footprint);
-            c.albedo = lerp(float3(0.36, 0.38, 0.42), float3(0.70, 0.72, 0.76), rings);
-            c.roughness = 0.5;
-            c.emission = float3(0.85, 0.9, 1.0) * (0.15 + 0.8 * rings);
+            c = AsteriaHubAppearance(s, footprint);
             break;
-        }
         case ASTERIA_ZONE_CENTRAL:
-            c = AsteriaCityPlanOverlay(s, d, AsteriaUrban(s, d, footprint, 1.6, float3(1.35, 1.27, 1.12)));
+            c = AsteriaCentralAppearance(s, d, footprint);
             break;
         case ASTERIA_ZONE_PLAZA:
         {
@@ -406,23 +579,8 @@ AsteriaSurfaceColor AsteriaSurfaceAppearance(AsteriaSurfaceInfo s, float3 d, flo
             c.emission = float3(0.7, 0.85, 1.0) * 1.2;
             break;
         default:
-        {
-            // 海・陸・結晶地帯は、岸と結晶地帯の縁でなめらかにつなぎます。
-            AsteriaSurfaceColor land = AsteriaUrban(s, d, footprint, 1.0, float3(1.0, 1.0, 1.0));
-            AsteriaSurfaceColor crystal = (AsteriaSurfaceColor)0;
-            float facets = AsteriaFilteredHash(s.face, s.ab, 14u, 0xC5Bu, 0.5, footprint);
-            crystal.albedo = float3(0.30, 0.17, 0.44) * (0.8 + 0.4 * facets);
-            crystal.specular = 0.5;
-            crystal.roughness = 0.2;
-            crystal.emission = float3(0.45, 0.18, 0.9) * 0.08;
-            land = AsteriaBlendColor(land, crystal, s.crystal);
-            c = AsteriaBlendColor(AsteriaSea(s, footprint), land, s.landness);
-            // 護岸（岸に沿う明るい線）
-            float wall = AsteriaSingleLine(s.coastDistance, ASTERIA_SEAWALL_WIDTH, footprint);
-            c.albedo = lerp(c.albedo, float3(0.55, 0.56, 0.58), wall);
-            c.emission += float3(1.0, 0.8, 0.55) * 0.6 * wall;
+            c = AsteriaLandAppearance(s, d, footprint);
             break;
-        }
     }
     return c;
 }

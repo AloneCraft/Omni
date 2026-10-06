@@ -17,6 +17,13 @@ TEXTURE2D(_AsteriaCityRegionLights);
 SAMPLER(sampler_AsteriaCityRegionLights);
 // 粗い計画の升の 1 辺（m、C# の AsteriaCityRegion.DefaultCell）
 #define ASTERIA_CITY_REGION_CELL 500.0
+// 粗い計画へ足す細部（近隣・街路・街区。C# の AsteriaCityDetail が決め、AsteriaCity が粗い計画と同時に渡す）。_AsteriaCityRegionDetail.x = 0 なら無効。
+// 近隣は支線の駅の格子（間隔 x m）で、原点は名所の塔、向きは大通りの軸（駅の生活圏と同じ）。
+float4 _AsteriaCityRegionFrame;   // xy = 大通りの軸の向き（東・北の単位ベクトル）、zw = 近隣の格子の原点（平面座標 m）
+float4 _AsteriaCityRegionDetail;  // x = 近隣の格子の間隔(m)、y = 街路の幅(m)、z = 公園の近隣の割合
+#define ASTERIA_CITY_ROLE_COUNT 8
+// 近隣の用途の表（公園を除く）。x = 累積確率（最後の用途は 2）、yz = 街区の 1 辺の範囲(m)、w = 高さの係数（確率の重みの平均が 1）。使わない枠は最後の用途の複製。
+float4 _AsteriaCityRegionRoles[ASTERIA_CITY_ROLE_COUNT];
 // RGBA: R 屋根と広場、G 緑、B 水、A 建物の平均の高さ ÷ 600 m
 TEXTURE2D(_AsteriaCityPlan);
 SAMPLER(sampler_AsteriaCityPlan);
@@ -48,16 +55,17 @@ bool AsteriaCityPlanCoordinates(float3 d, out float2 p, out float2 uv, out float
     return weight > 0.0;
 }
 
-// 配置の座標の単位方向 d → 粗い計画の uv。中央都市区の外か、粗い計画ができていなければ false。
-bool AsteriaCityRegionCoordinates(float3 d, out float2 uv)
+// 配置の座標の単位方向 d → 粗い計画の uv と平面座標 p（m）。中央都市区の外か、粗い計画ができていなければ false。
+bool AsteriaCityRegionCoordinates(float3 d, out float2 uv, out float2 p)
 {
     uv = 0;
+    p = 0;
     float denominator = dot(d, _AsteriaCityAxes0.xyz);
     if (_AsteriaCityRegionRect.z <= 0.0 || denominator <= 0.0)
     {
         return false;
     }
-    float2 p = _AsteriaCityAxes0.w * float2(dot(d, _AsteriaCityAxes1.xyz), dot(d, _AsteriaCityAxes2.xyz)) / denominator;
+    p = _AsteriaCityAxes0.w * float2(dot(d, _AsteriaCityAxes1.xyz), dot(d, _AsteriaCityAxes2.xyz)) / denominator;
     uv = (p - _AsteriaCityRegionRect.xy) / _AsteriaCityRegionRect.zw;
     return all(uv >= 0.0) && all(uv <= 1.0);
 }
