@@ -15,6 +15,7 @@ namespace Omni.Verification.Editor
         public const string Folder = "Assets/Omni/Demo/CosmicScale/Shaders/Graphs";
         public const string NodesHlslPath = Folder + "/CosmicGraphNodes.hlsl";
         public const string MoonGraphPath = Folder + "/CosmicMoon.shadergraph";
+        public const string EarthGraphPath = Folder + "/CosmicEarth.shadergraph";
 
         private static readonly string[] s_UnlitBlocks =
         {
@@ -27,7 +28,7 @@ namespace Omni.Verification.Editor
 
         public static string AuthorAll()
         {
-            var authored = new List<string> { AuthorMoon() };
+            var authored = new List<string> { AuthorMoon(), AuthorEarth() };
             AssetDatabase.SaveAssets();
             return "Authored CosmicScale Shader Graphs: " + string.Join(", ", authored);
         }
@@ -166,6 +167,149 @@ namespace Omni.Verification.Editor
 
             g.Write(MoonGraphPath);
             return MoonGraphPath;
+        }
+
+        /// <summary>グラフの「出力の端子」（ノードと出力の slot の組）。式の形でノードを繋ぐための薄い入れ物です。</summary>
+        private readonly struct Port
+        {
+            public readonly object Node;
+            public readonly int Slot;
+            public Port(object node, int slot) { Node = node; Slot = slot; }
+        }
+
+        /// <summary>ノードを足して式の形で繋ぐ小さな補助（位置は並べるだけで意味を持たない）。</summary>
+        private sealed class Wiring
+        {
+            private readonly GraphSampleBuilder m_G;
+            private int m_Count;
+            public Wiring(GraphSampleBuilder g) { m_G = g; }
+            private Vector2 Next() { int i = m_Count++; return new Vector2(-1800 + (i % 14) * 260, -700 + (i / 14) * 150); }
+            public object Node(string type, params (string, object)[] settings) => m_G.AddNode("UnityEditor.ShaderGraph." + type + "Node", Next(), settings);
+            public Port Float(float value) { object n = Node("Vector1"); m_G.SetInputValue(n, 1, value); return new Port(n, 0); }
+            public Port Vec3(float x, float y, float z) { object n = Node("Vector3"); m_G.SetInputValues(n, 1, x, y, z); return new Port(n, 0); }
+            public Port Property(object property) => new Port(m_G.AddPropertyNode(property, Next()), 0);
+            /// <summary>2 入力・出力が slot 2 のノード（Add・Subtract・Multiply・Divide・Dot・Maximum・Minimum・Power）。</summary>
+            public Port Bin(string type, Port a, Port b) { object n = Node(type); Link(a, n, 0); Link(b, n, 1); return new Port(n, 2); }
+            /// <summary>1 入力・出力が slot 1 のノード（Saturate・Normalize・Fraction・OneMinus）。</summary>
+            public Port Un(string type, Port a) { object n = Node(type); Link(a, n, 0); return new Port(n, 1); }
+            public Port Swizzle(Port a, string mask) { object n = Node("Swizzle", ("maskInput", mask)); Link(a, n, 0); return new Port(n, 1); }
+            public Port Lerp(Port a, Port b, Port t) { object n = Node("Lerp"); Link(a, n, 0); Link(b, n, 1); Link(t, n, 2); return new Port(n, 3); }
+            public Port Smoothstep(Port edge1, Port edge2, Port x) { object n = Node("Smoothstep"); Link(edge1, n, 0); Link(edge2, n, 1); Link(x, n, 2); return new Port(n, 3); }
+            /// <summary>Split ノードの成分（0 = R … 3 = A）。</summary>
+            public Port Channel(Port a, int index) { object n = Node("Split"); Link(a, n, 0); return new Port(n, 1 + index); }
+            public void Link(Port from, object to, int toSlot) => m_G.Connect(from.Node, from.Slot, to, toSlot);
+        }
+
+        /// <summary>
+        /// 地球（CosmicPlanetLit の kind 1）: URP Unlit、不透明。昼の画像、雲（流れる）、街明かり、海の照り返し、大気の縁を、
+        /// Graph のノードで組みます（手書き版 CosmicPlanetSurface.hlsl と同じ式）。球の UV の継ぎ目の選択だけ Custom Function です。
+        /// 画像は _BaseMap（昼）・_CloudMap・_LandMask・_NightMap。_CosmicP0: x = 自転の周期（秒）、y = 雲の追加の流れ（周/分）、
+        /// z = 雲の不透明度、w = 街明かりの強さ。
+        /// </summary>
+        public static string AuthorEarth()
+        {
+            var g = GraphSampleBuilder.Create(new GraphSampleBuilder.TargetSettings("UniversalUnlitSubTarget", s_UnlitBlocks,
+                ("surfaceType", "Opaque"), ("renderFace", "Front"), ("castShadows", false), ("receiveShadows", false)));
+            g.SetShaderPath("Omni/CosmicScale/Graph");
+            object baseMap = g.AddTexture2DProperty("Base Map", "_BaseMap");
+            object nightMap = g.AddTexture2DProperty("Night Lights", "_NightMap");
+            object cloudMap = g.AddTexture2DProperty("Clouds", "_CloudMap");
+            object landMask = g.AddTexture2DProperty("Land Mask", "_LandMask");
+            object baseColor = g.AddVector4Property("Color", "_BaseColor", Vector4.one);
+            object p0 = g.AddVector4Property("Parameters 0", "_CosmicP0", Vector4.zero);
+            g.AddVector4Property("Body (index, kind, seed, -)", "_CosmicBody", Vector4.zero);
+            g.AddVector4Property("Parameters 1", "_CosmicP1", Vector4.zero);
+            g.AddVector4Property("Parameters 2", "_CosmicP2", Vector4.zero);
+            g.AddVector4Property("Parameters 3", "_CosmicP3", Vector4.zero);
+            object keyLight = g.AddVector4Property("Key Light", "_CosmicKeyLight", new Vector4(0f, 1f, 0f, 1f));
+            object time = g.AddVector4Property("Time", "_CosmicTime", Vector4.zero);
+            g.SetGlobal(keyLight);
+            g.SetGlobal(time);
+            var w = new Wiring(g);
+
+            // ── 自転と雲の流れ ──
+            Port p0Value = w.Property(p0);
+            Port period = w.Channel(p0Value, 0);
+            Port cloudFlow = w.Channel(p0Value, 1);
+            Port cloudOpacity = w.Channel(p0Value, 2);
+            Port nightStrength = w.Channel(p0Value, 3);
+            Port seconds = w.Channel(w.Property(time), 0);
+            object spinStep = w.Node("Step");
+            g.SetInputValue(spinStep, 0, 1e-6f);
+            w.Link(period, spinStep, 1);
+            var spinOn = new Port(spinStep, 2);
+            Port safePeriod = w.Bin("Maximum", period, w.Float(1e-6f));
+            Port spin = w.Bin("Multiply", w.Un("Fraction", w.Bin("Divide", seconds, safePeriod)), spinOn);
+
+            // ── 球の UV（継ぎ目の選択だけ Custom Function）──
+            object position = g.AddNode("UnityEditor.ShaderGraph.PositionNode", new Vector2(-1900, 600), ("m_Space", "Object"));
+            object uvFunction = g.AddCustomFunction("CosmicSphereUv", NodesHlslPath, new Vector2(-1600, 600),
+                new[] { ("PositionOS", "Vector3"), ("Spin", "Float") }, new[] { ("UV", "Vector2") });
+            g.Connect(position, 0, uvFunction, 0);
+            w.Link(spin, uvFunction, 1);
+            var uv = new Port(uvFunction, 2);
+
+            // 雲の UV = (uv.x - frac(秒 × P0.y / 60), uv.y)
+            Port cloudShift = w.Un("Fraction", w.Bin("Divide", w.Bin("Multiply", seconds, cloudFlow), w.Float(60f)));
+            object shiftVector = w.Node("Vector2");
+            w.Link(w.Bin("Multiply", cloudShift, w.Float(-1f)), shiftVector, 1);
+            g.SetInputValue(shiftVector, 2, 0f);
+            Port cloudUv = w.Bin("Add", uv, new Port(shiftVector, 0));
+
+            // ── 画像 ──
+            Port Sample(object map, Port coordinate)
+            {
+                object sample = w.Node("SampleTexture2D");
+                w.Link(w.Property(map), sample, 1);
+                w.Link(coordinate, sample, 2);
+                return new Port(sample, 0);
+            }
+            Port albedo = w.Swizzle(w.Bin("Multiply", Sample(baseMap, uv), w.Property(baseColor)), "xyz");
+            Port land = w.Channel(Sample(landMask, uv), 0);
+            Port cloud = w.Un("Saturate", w.Bin("Multiply", w.Channel(Sample(cloudMap, cloudUv), 0), cloudOpacity));
+            Port nightLights = w.Swizzle(Sample(nightMap, uv), "xyz");
+
+            // ── 照明の入力: N、V、L、強さ I、mu0 = dot(N, L)、mu = saturate(dot(N, V)) ──
+            object normalRaw = g.AddNode("UnityEditor.ShaderGraph.NormalVectorNode", new Vector2(-1900, 800), ("m_Space", "World"));
+            Port normal = w.Un("Normalize", new Port(normalRaw, 0));
+            object viewRaw = g.AddNode("UnityEditor.ShaderGraph.ViewDirectionNode", new Vector2(-1900, 950), ("m_Space", "World"));
+            Port view = w.Un("Normalize", new Port(viewRaw, 0));
+            Port key = w.Property(keyLight);
+            Port light = w.Un("Normalize", w.Swizzle(key, "xyz"));
+            Port intensity = w.Channel(key, 3);
+            Port mu0 = w.Bin("DotProduct", normal, light);
+            Port mu = w.Un("Saturate", w.Bin("DotProduct", normal, view));
+            Port lambert = w.Un("Saturate", mu0);
+
+            // ── 昼の面: 霞を screen 合成（1 - (1 - albedo)(1 - haze)）、雲で白へ ──
+            Port haze = w.Vec3(0.02f, 0.045f, 0.12f);
+            Port hazed = w.Un("OneMinus", w.Bin("Multiply", w.Un("OneMinus", albedo), w.Un("OneMinus", haze)));
+            Port surface = w.Lerp(hazed, w.Vec3(0.92f, 0.93f, 0.95f), cloud);
+
+            // ── 海の照り返し ──
+            Port water = w.Bin("Multiply", w.Un("Saturate", w.Un("OneMinus", land)), w.Un("OneMinus", cloud));
+            Port halfVector = w.Un("Normalize", w.Bin("Add", light, view));
+            Port specular = w.Bin("Power", w.Un("Saturate", w.Bin("DotProduct", normal, halfVector)), w.Float(200f));
+            Port glintRaw = w.Bin("Multiply", w.Bin("Multiply", w.Bin("Multiply", water, w.Float(0.02f * 202f / (2f * Mathf.PI))), specular), lambert);
+            Port glint = w.Bin("Minimum", glintRaw, w.Float(0.6f));
+
+            // ── 夜の街明かり ──
+            Port night = w.Bin("Multiply", w.Smoothstep(w.Float(0.08f), w.Float(-0.12f), mu0),
+                w.Un("OneMinus", w.Bin("Multiply", cloud, w.Float(0.8f))));
+            Port lights = w.Bin("Multiply", w.Bin("Multiply", nightLights, nightStrength), night);
+
+            // ── 大気の縁 ──
+            Port rim = w.Bin("Multiply", w.Bin("Power", w.Un("OneMinus", mu), w.Float(4f)),
+                w.Un("Saturate", w.Bin("Add", mu0, w.Float(0.15f))));
+            Port rimColor = w.Bin("Multiply", w.Vec3(0.10f, 0.24f, 0.60f), w.Bin("Multiply", w.Bin("Multiply", intensity, rim), w.Float(0.35f)));
+
+            // 色 = 面 × (I·saturate(mu0) + 環境光) + I·glint + 街明かり + 縁
+            Port diffuse = w.Bin("Add", w.Bin("Multiply", intensity, lambert), w.Vec3(0.012f, 0.013f, 0.016f));
+            Port color = w.Bin("Add", w.Bin("Add", w.Bin("Add", w.Bin("Multiply", surface, diffuse),
+                w.Bin("Multiply", intensity, glint)), lights), rimColor);
+            w.Link(color, g.Block("SurfaceDescription.BaseColor"), 0);
+            g.Write(EarthGraphPath);
+            return EarthGraphPath;
         }
     }
 }
