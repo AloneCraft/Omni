@@ -81,6 +81,40 @@ namespace Omni.CosmicScale{
             double ra=SpacingRadius(a),rb=SpacingRadius(b);
             return ra+rb+GapFactor*Math.Min(ra,rb);
         }
+        /// <summary>
+        /// 2 つ先の天体を、主画面の外に置くための余裕（度）。主画面の横の半角（縦の画角 50°・縦横比 <see cref="CosmicShot.MaxMainAspect"/> で約 59°）と、
+        /// カメラのヨー（<see cref="CosmicShot.BaseYawDegrees"/>、視線が右へ向く）の外側へ、さらにこの角だけ離します。
+        /// </summary>
+        public const double HiddenMarginDegrees=4;
+
+        /// <summary>
+        /// 段 a（枠取りの距離 framingDistance）のカメラの主画面に、天体 b（見た目の半径 radius の球）が入らない最小の距離 X（a の中心から b の中心まで、並びの方向）。
+        /// カメラは a の中心から視線の反対へ framingDistance だけ下がり、並びの平面（Z = 0）を横から見ます。球の画面に最も近い縁の視線との角
+        /// （中心の方向の角 − 球の見かけの半径）が、主画面の横の半角 + ヨー + <see cref="HiddenMarginDegrees"/> 以上になる X です
+        /// （2026-10-06 のユーザーの指示: 2 つ以上先の天体は、離れた位置に置いて見えなくする）。
+        /// b の平面上の縁を画面の外に出すだけでは足りません。大きい球は、平面の奥側が画面に入るためです（中心の角が 90° に近づき、見かけの半径が約 24° 以下になる X）。
+        /// </summary>
+        public static double HiddenDistance(double radius,double framingDistance){
+            double halfFov=Math.Atan(Math.Tan(CosmicShot.VerticalFovDegrees*Math.PI/360)*CosmicShot.MaxMainAspect);
+            double limit=halfFov+(CosmicShot.BaseYawDegrees+HiddenMarginDegrees)*Math.PI/180;
+            double Edge(double x){
+                double distance=Math.Sqrt(x*x+framingDistance*framingDistance);
+                return Math.Atan2(x,framingDistance)-Math.Asin(Math.Min(1.0,radius/distance));
+            }
+            double low=0,high=Math.Max(radius,framingDistance);
+            while(Edge(high)<limit){high*=2;}
+            for(int i=0;i<80;i++){
+                double mid=0.5*(low+high);
+                if(Edge(mid)<limit){low=mid;}else{high=mid;}
+            }
+            return high;
+        }
+
+        /// <summary>
+        /// 並びの天体の、画面から隠すときの球の半径。レンズのある天体は、レンズの境界の球（星空を曲げる範囲）まで画面に入れないようにします。
+        /// </summary>
+        public static double HiddenRadius(CosmicEntry entry)=>entry.VisualRadiusMeters*(entry.Lensing?LensScale(entry):1.0);
+
         private readonly CosmicPlacement[] m_Placements;
         private readonly L.Vector3[] m_Markers;
         public static CosmicLayout Default=>s_Default??=new CosmicLayout();
@@ -93,12 +127,25 @@ namespace Omni.CosmicScale{
             int anchor=CosmicCatalog.AnchorIndex;
             if(anchor<0){throw new InvalidOperationException("天の川（原点）が梯子にありません。");}
             // 比較の並び: X を左から積み上げ、天の川の X を後で引いて原点に合わせます。
+            // 2 つ先の天体は、2 つ前の段のカメラの主画面の外に置きます（HiddenDistance）。1 つ前の段へ進むと、右端から入ってきます。
+            // 2 つ前の段が入れ子（陽子・鉄原子核）のときのカメラは、それを内側に含む並びの天体（鉄原子）の中心にいます。
+            // その段の中のカメラが同じ天体の中なら（その天体自身が b を含む）、隠しません。
             L.Scalar cursor=L.Scalar.Zero;int previous=-1;
             for(int i=0;i<count;i++){
                 CosmicEntry entry=CosmicCatalog.All[i];
                 if(entry.Phase!=CosmicPhase.Row){continue;}
                 if(previous>=0){
-                    double step=CosmicMath.CeilToResolution(Spacing(CosmicCatalog.All[previous],entry));
+                    double step=Spacing(CosmicCatalog.All[previous],entry);
+                    int stage=i-2;
+                    int owner=stage;
+                    while(owner>=0&&owner<i&&CosmicCatalog.All[owner].Phase==CosmicPhase.Nested){owner++;}
+                    if(stage>=0&&owner<i&&CosmicCatalog.All[owner].Phase==CosmicPhase.Row){
+                        double hidden=HiddenDistance(HiddenRadius(entry),CosmicShot.FramingDistance(stage));
+                        L.Scalar.TrySubtract(cursor,x[owner],out L.Scalar difference);
+                        double offset=CosmicMath.Read(difference);
+                        step=Math.Max(step,hidden-offset);
+                    }
+                    step=CosmicMath.CeilToResolution(step);
                     if(!L.Scalar.TryAdd(cursor,CosmicMath.Number(step),out cursor)){throw new ArithmeticException("並びの位置が範囲外です。");}
                 }
                 x[i]=cursor;previous=i;

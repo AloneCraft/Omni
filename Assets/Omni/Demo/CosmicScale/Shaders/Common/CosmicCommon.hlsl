@@ -41,8 +41,7 @@ bool CosmicIsObserverPass()
 CBUFFER_START(UnityPerMaterial)
     float4 _BaseMap_ST;
     float4 _BaseColor;
-    // x = 段の番号（global 配列の添字）、y = 種類・形の番号、z = シード、
-    // w = 体積・星雲の星は焼いた密度のスラブの番号、不透明の天体（CosmicOpaquePass）は表示の重みで消すか（1 = CosmicScale の材質）。
+    // x = 段の番号（global 配列の添字）、y = 種類・形の番号、z = シード、w = 予備。
     float4 _CosmicBody;
     float4 _CosmicP0;
     float4 _CosmicP1;

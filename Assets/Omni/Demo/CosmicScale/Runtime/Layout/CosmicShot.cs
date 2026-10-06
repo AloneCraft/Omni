@@ -241,7 +241,8 @@ namespace Omni.CosmicScale{
             for(int k=0;k<count;k++){
                 CosmicEntry entry=CosmicCatalog.All[k];
                 float fade;
-                if(k==anchor||entry.IsRowLike){fade=RowFadeBeforeAhead(k,map)*(float)AheadFade(k,u);}
+                if(k==anchor){fade=1;}
+                else if(entry.IsRowLike){fade=1-map;}
                 // 入れ子の構造は、カメラが近づく直前の区間で1つずつ現れます（カメラを内側に含む大きな構造が先に画面を覆わないように）。
                 else{fade=(float)CosmicMath.SmoothStep(Math.Max(handover,k-1)+0.35,Math.Max(handover,k-1)+0.95,u);}
                 state.Fade[k]=fade;
@@ -255,16 +256,6 @@ namespace Omni.CosmicScale{
             }
             state.ExposureEv=(float)ExposureAt(u);
         }
-
-        /// <summary>
-        /// 並びの天体は、次の天体になるまで出しません（2026-10-06 のユーザーの指示「最初のほうは次に出現する天体以外も右に表示されている。これはやめて」。
-        /// 序盤は大きさの比が極端なので、何段も先の巨大な天体が遠くても右に大きく写っていた）。段 k の天体は、2 つ前の段から 1 つ前の段へ移る途中
-        /// （u = k − 2 + <see cref="AheadAppearStart"/> 〜 k − 2 + <see cref="AheadAppearEnd"/>）で現れ、1 つ前の段（次の天体として右に見える段）では完全に出ています。
-        /// </summary>
-        public static double AheadFade(int k,double u)=>CosmicMath.SmoothStep(k-2+AheadAppearStart,k-2+AheadAppearEnd,u);
-        public const double AheadAppearStart=0.35,AheadAppearEnd=0.65;
-        /// <summary>並びの天体（入れ子の手前、天の川を含む）の、<see cref="AheadFade"/> を掛ける前の重み（天の川は 1、ほかは並びから入れ子へ移る区間で消える）。</summary>
-        public static float RowFadeBeforeAhead(int k,float mapWeight)=>k==CosmicCatalog.AnchorIndex?1f:1f-mapWeight;
 
         private static int NextStar(int index){
             for(int k=index+1;k<CosmicCatalog.Count;k++){if(CosmicCatalog.All[k].IsStar){return k;}}

@@ -849,6 +849,9 @@ namespace Omni.CosmicScale.Tests{
                 // NextEntryEntersFromTheEdgeWhileRetreating）。小さい側（原子〜赤血球）と、見た目の大きさの順で生じた跳び
                 // （Stephenson 2-18 → M87* の影 約 33 倍、2026-10-05 のユーザーの判断「円盤の大きさで並べ替え」）。
                 if(CosmicCatalog.All[i+1].DisplayDiameterMeters/CosmicCatalog.All[i].DisplayDiameterMeters>12){continue;}
+                // 次の天体が 2 つ前の段のカメラの主画面の外に置かれる（TwoAheadEntriesAreOutsideTheMainView）ので、大きさの比が大きい次の天体は
+                // この段でも画面の右端のすぐ外に縁を置き（外へ余裕 HiddenMarginDegrees）、次の段へ進む途中で端から入ってくる。縁が端から余裕の角の内側なら許す。
+                double edgeMargin=(CosmicLayout.HiddenMarginDegrees+1.5)*Math.PI/180;
                 CosmicPlacement next=layout[i+1];
                 Quaternion inverse=Quaternion.Inverse(state.CameraRotation);
                 CosmicVector toCenter=CosmicMath.Difference(next.Center,state.CameraPosition);
@@ -859,9 +862,45 @@ namespace Omni.CosmicScale.Tests{
                     CosmicVector v=CosmicVector.Rotate(inverse,toCenter+CosmicVector.Rotate(next.Rotation,new CosmicVector(Math.Cos(t)*ring,0,Math.Sin(t)*ring)));
                     seen=v.Z>0&&Math.Abs(v.X/v.Z)<tanH&&Math.Abs(v.Y/v.Z)<tanV;
                 }
+                if(!seen){
+                    // 球の縁が画面の右端のすぐ外（余裕の角の内側）か。
+                    CosmicVector center=CosmicVector.Rotate(inverse,toCenter);
+                    double radiusNext=CosmicLayout.HiddenRadius(CosmicCatalog.All[i+1]);
+                    double angle=Math.Atan2(center.X,center.Z)-Math.Asin(Math.Min(1.0,radiusNext/center.Length));
+                    seen=angle<Math.Atan(tanH)+edgeMargin;
+                }
                 if(!seen){missing.Add("u="+i+" "+CosmicCatalog.All[i+1].Id);}
             }
             Assert.That(missing,Is.Empty);
+        }
+
+        /// <summary>
+        /// 2 つ以上先の並びの天体は、離れた位置に置かれて、段の主画面（俯瞰の分割中の最も横長の画面）に入りません
+        /// （2026-10-06 のユーザーの指示: 先出しのフェードをやめ、配置で隠す）。球が主画面の錐台の左右の面の外にあること（見た目の半径 +
+        /// レンズの境界の球）と、次の天体は引き続き見えること（NextEntryShowsPartOfItselfInTheMainView）。
+        /// </summary>
+        [Test]
+        public void TwoAheadEntriesAreOutsideTheMainView(){
+            CosmicLayout layout=CosmicLayout.Default;
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            var problems=new List<string>();
+            for(int i=0;i<CosmicCatalog.FirstMapIndex;i++){
+                CosmicShot.Evaluate(layout,i,state);
+                double tanH=state.TanHalfFov*CosmicShot.MaxMainAspect;
+                double cosine=1/Math.Sqrt(1+tanH*tanH),sine=tanH*cosine;
+                Quaternion inverse=Quaternion.Inverse(state.CameraRotation);
+                for(int k=i+2;k<CosmicCatalog.FirstMapIndex;k++){
+                    if(CosmicCatalog.All[k].Phase!=CosmicPhase.Row){continue;}
+                    CosmicVector v=CosmicVector.Rotate(inverse,CosmicMath.Difference(layout[k].Center,state.CameraPosition));
+                    double radius=CosmicLayout.HiddenRadius(CosmicCatalog.All[k]);
+                    // カメラが球の中にいる（鉄原子の中の陽子・鉄原子核の段）ときは、その天体が外にあることは求めません。
+                    if(v.Length<radius){continue;}
+                    // 右の面は内向きの法線 (−cos, 0, sin) の逆（外側が正）、左の面は鏡像。球の中心が面の外側に radius より離れていれば、球全体が外。
+                    double right=v.X*cosine-v.Z*sine,left=-v.X*cosine-v.Z*sine;
+                    if(Math.Max(right,left)<=radius){problems.Add($"u={i} 主役 {CosmicCatalog.All[i].Id} で {CosmicCatalog.All[k].Id} が主画面に入る（面からの距離 {Math.Max(right,left)/radius:0.00} × 半径）");}
+                }
+            }
+            Assert.That(problems,Is.Empty);
         }
 
         /// <summary>
@@ -895,35 +934,6 @@ namespace Omni.CosmicScale.Tests{
             Assert.That(state.Fade[firstMap],Is.EqualTo(1));
             Assert.That(state.Fade[0],Is.EqualTo(0));
             Assert.That(state.Fade[anchor],Is.EqualTo(1));
-        }
-
-        /// <summary>
-        /// 並びの天体は次の天体になるまで出ません（2026-10-06 のユーザーの指示）: 段 i の再生位置では、主役より 2 つ以上先の天体の重みは 0、
-        /// 次の天体は 1、通り過ぎた天体と主役は 1。段と段の間で 2 つ先の天体が現れ、重みは u について連続です。
-        /// </summary>
-        [Test]
-        public void RowEntriesAppearOnlyWhenTheyBecomeTheNext(){
-            var state=new CosmicShotState(CosmicCatalog.Count);
-            int handover=CosmicCatalog.FirstMapIndex-1;
-            var problems=new List<string>();
-            for(int i=0;i<handover;i++){
-                CosmicShot.EvaluateWeights(i,state);
-                for(int k=0;k<CosmicCatalog.FirstMapIndex;k++){
-                    float expected=k<=i+1?1f:0f;
-                    if(state.Fade[k]!=expected){problems.Add($"u={i} {CosmicCatalog.All[k].Id} fade={state.Fade[k]} 期待 {expected}");}
-                }
-            }
-            var previous=new CosmicShotState(CosmicCatalog.Count);
-            CosmicShot.EvaluateWeights(0,previous);
-            for(double u=0.01;u<=handover;u+=0.01){
-                CosmicShot.EvaluateWeights(u,state);
-                for(int k=0;k<CosmicCatalog.FirstMapIndex;k++){
-                    if(k>Math.Floor(u)+2&&state.Fade[k]!=0){problems.Add($"u={u:0.00} {CosmicCatalog.All[k].Id} は 2 つより先なのに fade={state.Fade[k]}");}
-                    if(Math.Abs(state.Fade[k]-previous.Fade[k])>0.06f){problems.Add($"u={u:0.00} {CosmicCatalog.All[k].Id} の重みが跳んだ {previous.Fade[k]}→{state.Fade[k]}");}
-                }
-                CosmicShot.EvaluateWeights(u,previous);
-            }
-            Assert.That(problems,Is.Empty);
         }
 
         [Test]

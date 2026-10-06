@@ -360,8 +360,6 @@ namespace Omni.CosmicScale{
         /// その距離の球の中に圧縮後の天体が収まります）。
         /// 再生位置 u に沿って連続に変わるよう、天体 floor(u) + 2 は u の小数部 0〜0.5 で重み 0 から 1 へ、
         /// 見え方（Fade）が 0〜0.1 の天体も重みを連続に上げて入れます（以前は主役の切り替えと Fade の閾値で far が跳んでいた）。
-        /// 天体 floor(u) + 2 が並びの天体のときは、次の天体になるまで出さない重み（<see cref="CosmicShot.AheadFade"/>、約 0.3 段で 0 から 1）ではなく、
-        /// その前の重みを使います（その速さで広げると、桁で遠い天体のとき far が跳んだ。現れる少し前から far に含めても、far が少し広がるだけ）。
         /// 重みが 1 の天体の最大値から、重みの途中の天体の写した距離へ、比で（最大値 × (距離 ÷ 最大値)^重み）近づけます
         /// （次の次の天体が桁で遠い月のとき、差で混ぜると重みが上がり始めた所で広がりが急に何割も変わるため）。
         /// </summary>
@@ -373,8 +371,7 @@ namespace Omni.CosmicScale{
             Span<float> weights=stackalloc float[last+1];
             float full=0;
             for(int i=0;i<=last;i++){
-                float fade=i==lower+2&&i<CosmicCatalog.FirstMapIndex?CosmicShot.RowFadeBeforeAhead(i,state.MapWeight):state.Fade[i];
-                weights[i]=Mathf.Clamp01(fade/0.1f)*(i==lower+2?Mathf.Clamp01(2f*fraction):1f);
+                weights[i]=Mathf.Clamp01(state.Fade[i]/0.1f)*(i==lower+2?Mathf.Clamp01(2f*fraction):1f);
                 mappedReach[i]=0;
                 if(weights[i]<=0f){continue;}
                 double outer=CosmicMath.Difference(layout[i].Center,state.CameraPosition).Length+layout[i].VisualRadius;
