@@ -23,6 +23,11 @@ namespace Omni.CosmicScale{
         /// <summary>主カメラ（Radial）の論理 near（メートル）。小さい物の段では、カメラから最も近い物の面の手前に収まるよう小さくします
         /// （<see cref="CosmicShot.LogicalNearAt"/>）。Camera の Near ÷ この値が View Scale M です。</summary>
         public double LogicalNear;
+        /// <summary>
+        /// 主カメラの論理 far（m）。観測可能な宇宙の奥側の縁まで（中心までの距離 + 見た目の半径）の <see cref="CosmicShot.LogicalFarMargin"/> 倍
+        /// （<see cref="CosmicShot.LogicalFarAt"/>。2026-10-06 のユーザーの指示「観測可能な宇宙が収まるよう、その位置から自動で計算」）。
+        /// 俯瞰の視錐台のワイヤーフレームは、この far を写した距離まで描きます。</summary>
+        public double LogicalFar;
         /// <summary>描画するカメラの縦の画角の tan(半角)（<see cref="CosmicShot.VerticalFovDegrees"/>）。</summary>
         public double TanHalfFov=Math.Tan(CosmicShot.VerticalFovDegrees*Math.PI/360);
         /// <summary>描画するカメラの縦の画角（度）。</summary>
@@ -55,6 +60,18 @@ namespace Omni.CosmicScale{
         public const float ComparedStarEmission=0.5f;
         /// <summary>論理 near の上限（メートル）。Camera の Near 0.3 に対して M = 10 で、サッカーボール（面まで約 0.17 m）以降はずっとこの値です。</summary>
         public const double DefaultLogicalNear=0.03;
+        /// <summary>論理 far の、観測可能な宇宙の奥側の縁までの距離に対する倍率（縁を確実に含める余裕）。</summary>
+        public const double LogicalFarMargin=1.02;
+
+        /// <summary>
+        /// 主カメラの論理 far（m）: 観測可能な宇宙（カタログの最後の構造）の奥側の縁まで（中心までの距離 + 見た目の半径）× <see cref="LogicalFarMargin"/>。
+        /// 以前は Radial の上限（Scalar の最大値）で、写すと俯瞰の外の遠くになり、視錐台の far の面が見えなかった。空（スカイボックス）は far に依りません。
+        /// </summary>
+        public static double LogicalFarAt(CosmicLayout layout,L.Vector3 cameraPosition){
+            int universe=CosmicCatalog.IndexOf("ObservableUniverse");
+            double distance=CosmicMath.Difference(layout[universe].Center,cameraPosition).Length;
+            return (distance+layout[universe].VisualRadius)*LogicalFarMargin;
+        }
         /// <summary>Camera の Near（描画空間の距離）。View Scale M = この値 ÷ 論理 near。</summary>
         public const double CameraNear=0.3;
         /// <summary>主画面の縦横比の最大。俯瞰を表示している間は画面の上半分なので、16:9 の 2 倍です。</summary>
@@ -203,6 +220,7 @@ namespace Omni.CosmicScale{
             }
             state.CameraRotation=rotation;
             state.LogicalNear=LogicalNearAt(layout,state.CameraPosition,u,state.TanHalfFov);
+            state.LogicalFar=LogicalFarAt(layout,state.CameraPosition);
             EvaluateWeights(u,state);
             // 入れ子の構造は、カメラがその外へ出てから現れます（中から見た構造が画面を急に覆わないように）。
             for(int k=CosmicCatalog.FirstMapIndex;k<count;k++){

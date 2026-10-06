@@ -336,7 +336,10 @@ namespace Omni.CosmicScale{
                 float reach=ContentReach(settings,this.m_Director.Layout,state);
                 LensSettings lens=this.m_OverviewCamera.Lens;
                 lens.FieldOfView=this.FieldOfView;
-                lens.FarClipPlane=Mathf.Max((this.Height+reach)*1.3f,10f);
+                // 主カメラの視錐台（far の面まで）も切らないよう、far の面の角までの距離（高さ + far × 2.4。分割した主画面の横の半角 59° の
+                // 角は far の約 2.2 倍）も含めます。
+                float frustumReach=this.m_RenderClip.z>0?this.Height+this.m_RenderClip.y*2.4f:0f;
+                lens.FarClipPlane=Mathf.Max(Mathf.Max((this.Height+reach)*1.3f,frustumReach),10f);
                 lens.NearClipPlane=Mathf.Max(lens.FarClipPlane*1e-4f,0.01f);
                 this.m_OverviewCamera.Lens=lens;
             }

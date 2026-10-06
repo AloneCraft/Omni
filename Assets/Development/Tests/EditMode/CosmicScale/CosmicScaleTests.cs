@@ -864,6 +864,25 @@ namespace Omni.CosmicScale.Tests{
             Assert.That(missing,Is.Empty);
         }
 
+        /// <summary>
+        /// 主カメラの論理 far は、どの段でも観測可能な宇宙の奥側の縁（中心までの距離 + 見た目の半径）を含み、その 1.05 倍を超えず、near より大きく、
+        /// Logical の値にできます（俯瞰の視錐台の far の面が、観測可能な宇宙の外側に見える。2026-10-06 のユーザーの指示）。
+        /// </summary>
+        [Test]
+        public void LogicalFarJustContainsTheObservableUniverse(){
+            CosmicLayout layout=CosmicLayout.Default;
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            int universe=CosmicCatalog.IndexOf("ObservableUniverse");
+            Assert.That(universe,Is.EqualTo(CosmicCatalog.Count-1),"観測可能な宇宙はカタログの最後");
+            for(double u=0;u<=CosmicShot.MaxU;u+=0.05){
+                CosmicShot.Evaluate(layout,u,state);
+                double edge=CosmicMath.Difference(layout[universe].Center,state.CameraPosition).Length+layout[universe].VisualRadius;
+                Assert.That(state.LogicalFar,Is.GreaterThanOrEqualTo(edge).And.LessThanOrEqualTo(edge*1.05),"u="+u.ToString("0.00"));
+                Assert.That(state.LogicalFar,Is.GreaterThan(state.LogicalNear),"u="+u.ToString("0.00"));
+                Assert.DoesNotThrow(()=>CosmicMath.Number(state.LogicalFar),"u="+u.ToString("0.00"));
+            }
+        }
+
         [Test]
         public void ShotWeightsHandOverFromRowToMap(){
             var state=new CosmicShotState(CosmicCatalog.Count);

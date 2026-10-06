@@ -246,6 +246,8 @@ namespace Omni.CosmicScale{
                 if(k.rightArrowKey.wasPressedThisFrame){this.TravelTo(Math.Floor(this.m_U+0.5)+1);}
                 if(k.leftArrowKey.wasPressedThisFrame){this.TravelTo(Math.Ceiling(this.m_U-0.5)-1);}
                 if(k.homeKey.wasPressedThisFrame){this.Restart();}
+                // End は最後の段へ（シークバーの右端の「End」。2026-10-06 のユーザーの指示）。
+                if(k.endKey.wasPressedThisFrame){this.Seek(CosmicShot.MaxU);}
                 if(k.hKey.wasPressedThisFrame){this.UiHidden=!this.UiHidden;}
                 if(k.f3Key.wasPressedThisFrame){this.TechVisible=!this.TechVisible;}
                 if(k.lKey.wasPressedThisFrame){this.RequestLanguageToggle();}
@@ -323,7 +325,8 @@ namespace Omni.CosmicScale{
                 this.m_Camera.fieldOfView=(float)this.m_State.VerticalFovDegrees;
                 // 論理 near は、カメラから最も近い物の面の手前に収まるよう、小さい物の段で小さくします（View Scale M = Camera の Near ÷ 論理 near）。
                 if(this.m_Radial==null){this.m_Radial=this.m_Camera.GetComponent<RadialCamera>();}
-                if(this.m_Radial!=null){this.m_Radial.nearClip=CosmicMath.Number(this.m_State.LogicalNear);}
+                // 論理 far は観測可能な宇宙の奥側の縁まで（CosmicShot.LogicalFarAt。俯瞰の視錐台の far の面が見える距離になる）。
+                if(this.m_Radial!=null){this.m_Radial.nearClip=CosmicMath.Number(this.m_State.LogicalNear);this.m_Radial.farClip=CosmicMath.Number(this.m_State.LogicalFar);}
                 this.WriteMainView();
             }
             CosmicVolumeAtlas.EnsureBaked(this.m_VolumeBake);

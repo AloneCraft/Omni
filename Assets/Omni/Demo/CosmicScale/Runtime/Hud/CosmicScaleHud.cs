@@ -38,7 +38,9 @@ namespace Omni.CosmicScale{
         /// 離すと元の再生の状態へ戻ります。Play 中は Input System のマウス、Edit Mode は Game View の OnGUI のイベントで受けます
         /// （UI Toolkit の実行時のパネルは Edit Mode では入力を受けないため）。高さ（パネルの画素）と線の位置。
         /// </summary>
-        public const float SeekHeight=52f,SeekTrackY=40f;
+        public const float SeekHeight=70f,SeekTrackY=58f;
+        /// <summary>シークバーの天体の名前の行の上端（その上の行に左端の「Home」と右端の「End」）。</summary>
+        public const float SeekNameTop=18f;
         private VisualElement m_Seek,m_SeekTrack;
         private readonly List<Label> m_SeekLabels=new List<Label>();
         private float m_SeekFraction,m_SeekLaidOutWidth=-1,m_SeekDrawnFraction=-1;
@@ -177,9 +179,12 @@ namespace Omni.CosmicScale{
             this.m_SeekTrack=Layer();this.m_SeekTrack.generateVisualContent+=this.DrawSeekBar;this.m_Seek.Add(this.m_SeekTrack);
             this.m_SeekLabels.Clear();
             foreach(CosmicEntry entry in CosmicCatalog.All){
-                Label label=Text(CosmicStrings.Name(entry),16);label.style.position=Position.Absolute;label.style.top=0;label.style.color=new Color(0.6f,0.68f,0.75f);
+                Label label=Text(CosmicStrings.Name(entry),16);label.style.position=Position.Absolute;label.style.top=SeekNameTop;label.style.color=new Color(0.6f,0.68f,0.75f);
                 this.m_Seek.Add(label);this.m_SeekLabels.Add(label);
             }
+            // 左端（陽子）の上に「Home」、右端の上に「End」（キーの名前。2026-10-06 のユーザーの指示）。
+            Label home=Text("Home",16);home.style.position=Position.Absolute;home.style.top=0;home.style.left=0;home.style.color=new Color(0.6f,0.68f,0.75f);this.m_Seek.Add(home);
+            Label end=Text("End",16);end.style.position=Position.Absolute;end.style.top=0;end.style.right=0;end.style.color=new Color(0.6f,0.68f,0.75f);this.m_Seek.Add(end);
             this.m_Ui.Add(this.m_Seek);
             this.m_SeekLaidOutWidth=-1;this.m_SeekDrawnFraction=-1;
             this.m_RulerLayer=Layer();this.m_Ui.Add(this.m_RulerLayer);this.m_RulerLayer.generateVisualContent+=this.DrawRuler;
@@ -198,9 +203,9 @@ namespace Omni.CosmicScale{
             // 下地: 星空の上でも読めるように、また定規の引き出し線（注視点から左の定規へ）が文字の上を横切らないように。
             this.m_WipeCaption.style.backgroundColor=new Color(0.01f,0.02f,0.04f,0.45f);
             this.m_WipeCaption.style.paddingLeft=8;this.m_WipeCaption.style.paddingRight=8;this.m_WipeCaption.style.paddingTop=4;this.m_WipeCaption.style.paddingBottom=6;
-            Label caption=Text(CosmicStrings.Get("wipe.caption"),24);caption.style.color=new Color(0.7f,0.78f,0.85f,0.92f);caption.style.whiteSpace=WhiteSpace.Normal;
-            Label legend=Text(CosmicStrings.Get("wipe.legend"),20);legend.style.color=new Color(0.62f,0.72f,0.8f,0.85f);legend.style.whiteSpace=WhiteSpace.Normal;
-            this.m_WipeCaption.Add(caption);this.m_WipeCaption.Add(legend);this.m_Ui.Add(this.m_WipeCaption);
+            // 俯瞰の説明は 1 文（2026-10-06 のユーザーの指示。以前の模型・視錐台・定規の凡例は外した）。
+            Label caption=Text(CosmicStrings.Get("wipe.overview"),24);caption.style.color=new Color(0.7f,0.78f,0.85f,0.92f);caption.style.whiteSpace=WhiteSpace.Normal;
+            this.m_WipeCaption.Add(caption);this.m_Ui.Add(this.m_WipeCaption);
             this.BuildFovControl();
             this.m_Built=true;
         }
