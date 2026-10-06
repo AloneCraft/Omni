@@ -81,7 +81,7 @@ URP更新時はアンカー不一致を部分変換せず失敗させます。Un
 
 `RadialSceneBrgEditorIntegration` がScene BRG用のsidecarを管理します。
 
-- 単位: sidecar Materialは元Material（Authoring Material）のGUIDごとに `Assets/Radial/BRG/Materials/<元GUID>_BRG.mat`、BRG Shaderは変換元Radial ShaderのGUIDごとに `Assets/Radial/BRG/Shaders/<Radial Shader GUID>_BRG.shader` です。同じMaterialを使う全Sceneで共有します。Shader Graphは元GraphがDOTS variantを持つため、sidecarは元Graphを直接参照します。対応表はEditor用manifest `Assets/Radial/BRG/Editor/RadialBrgMaterialManifest.asset` です。
+- 単位: sidecar Materialは元Material（Authoring Material）のGUIDごとに `Assets/Radial/BRG/Materials/<元GUID>_BRG.mat`、BRG Shaderは変換元Radial ShaderのGUIDごとに `Assets/Radial/BRG/Shaders/<Radial Shader GUID>_BRG.shader` です。同じMaterialを使う全Sceneで共有します。Shader Graphは元GraphがDOTS variantを持つため、sidecarは元Graphを直接参照します。その元GraphにはBRG Shaderが付ける`OMNI_BRG_SIDECAR`が無いため、`RadialWarpNode.hlsl`がDOTS variant（`DOTS_INSTANCING_ON`）でだけ同じ定義を足し、camera packetとobject値をDOTS instance dataから読ませます（足さないと、Unity側のposeを無効化した遠いLogical物体が描かれません。2026-10-07にCosmicScaleの地球で確認）。対応表はEditor用manifest `Assets/Radial/BRG/Editor/RadialBrgMaterialManifest.asset` です。
 - 必要条件: backendがBRGなら、標準／対数のどちらでもsidecarが必要です。標準Materialは対応する生成Radial ShaderからBRG Shaderを作ります。Legacy backendでは描画に使いませんが、backend切替に備えて準備は続けます。準備失敗のConsole出力はBRGではError、LegacyではWarningです。
 - 契機: InitializeOnLoad後、Scene開閉、`projectChanged`、Undo／Redo、構造・Renderer・Material・Shaderの変更通知、Play切替を `EditorApplication.update` の同じ更新境界へ集約し、ロード済みSceneのMaterialを収集します。Omni Managerの表示や標準／対数のラジオには依存しません。自分が発行した `SaveAssets`／`Refresh` による `projectChanged` は件数分だけ無視し、自己誘発の再準備を防ぎます。
 - 3段階の準備: (1) 書込み前に、全MaterialのAuthoring正規化、Radial基礎Material、BRG変換元Shaderの解決、BRG Shader本文の変換を検証します。(2) BRG Shaderを書き込み、全件のImport成功を確認します。(3) その後にだけsidecar MaterialとManifestを更新します。後続Materialの失敗で、Manifestに載らない書換え済みsidecarを残しません。

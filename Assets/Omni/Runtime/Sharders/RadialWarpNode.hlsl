@@ -30,6 +30,11 @@
     #define OMNI_RADIAL_HOOKS_DISABLED
 #endif
 
+// Scene BRG は Graph を元のまま参照するため、手書き shader の BRG 版が prologue で付ける OMNI_BRG_SIDECAR が付きません。
+// Graph の DOTS variant を描くのは Scene BRG だけなので、同じ契約（camera packet と object 値を DOTS instance data から読む）を使います。
+#if defined(DOTS_INSTANCING_ON) && !defined(OMNI_BRG_SIDECAR)
+    #define OMNI_BRG_SIDECAR 1
+#endif
 #define OMNI_RADIAL_SHADERGRAPH_PROPERTIES 1
 #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
 

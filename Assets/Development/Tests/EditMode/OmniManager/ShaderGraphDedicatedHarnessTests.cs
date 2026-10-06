@@ -674,5 +674,19 @@ namespace Omni.Editor.Manager.Tests
                 text.Substring(numberStart, numberEnd - numberStart), out value);
         }
 
+        // Scene BRGはShader Graphを元のまま参照するため、手書きShaderのBRG版が付けるOMNI_BRG_SIDECARが付かない。
+        // 無いと遠いLogical物体（Unity側のposeを無効化したもの）が描かれない（2026-10-07、CosmicScaleの地球で確認）。
+        // GPUでの確認はCosmicScaleのBRG Active Playで行う。ここでは契約の欠落だけを早期に検出する。
+        [Test]
+        public void GraphInclude_DefinesBrgSidecarContractForDotsVariants()
+        {
+            string text = File.ReadAllText("Assets/Omni/Runtime/Sharders/RadialWarpNode.hlsl");
+            int define = text.IndexOf("#define OMNI_BRG_SIDECAR", StringComparison.Ordinal);
+            int inject = text.IndexOf("#include \"Assets/Omni/Runtime/Sharders/RadialInject.hlsl\"", StringComparison.Ordinal);
+            Assert.That(define, Is.GreaterThanOrEqualTo(0), "Graph include must define OMNI_BRG_SIDECAR for DOTS variants.");
+            Assert.That(inject, Is.GreaterThan(define), "OMNI_BRG_SIDECAR must be defined before RadialInject.hlsl is included.");
+            Assert.That(text.Substring(Math.Max(0, define - 120), 120), Does.Contain("DOTS_INSTANCING_ON"),
+                "The definition must be limited to DOTS variants.");
+        }
     }
 }
