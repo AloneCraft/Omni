@@ -47,6 +47,11 @@ VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
 {
     _OmniRadialTrueWS = TransformObjectToWorld(positionOS);
     _OmniRadialHasSample = 0.0f;
+#if defined(OMNI_RADIAL_GRAPH_FRAGMENT_DEPTH)
+    // Graphの画素ごとの深度の元（RadialWarpNodeのvertがvaryingへ写す）。頂点変形後の位置です。
+    precise float4 depthPositionOS = OmniRadialDepthPosition(positionOS);
+    _OmniRadialGraphDepthPositionOS = depthPositionOS;
+#endif
 
     if (!OmniRadialUsesAnyTransform())
     {

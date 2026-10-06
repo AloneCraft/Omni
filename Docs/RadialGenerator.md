@@ -66,6 +66,7 @@ Color、Depth、Picking、境界の投影は同じ空間契約を満たします
 
 - DepthNormals系の元HLSL（Lit、BakedLit、SimpleLit、Unlit、共通`DepthNormalsPass.hlsl`、`Terrain/TerrainLitDepthNormalsPass.hlsl`）もfork対象にし、Forwardと同じ深度へ写します。
 - URP 17.6のParticle Passが使う`GetParticleVertexPositionInputs`は、Radialの頂点フックより前に定義されるため変換されません。Forwardと同じく、深度・選択のPassでもフック済みの`GetVertexPositionInputs`へ置き換えます。
+- Shader Graphの物体用Pass（ForwardLit、Unlit、DepthOnly、DepthNormals、DepthNormalsOnly）も同じ深度を書きます（`RadialWarpNode.hlsl`がURPのvert/fragを包む）。方向の正規化は`normalize`型で書きます。`v / length(v)`はGPUの最適化でPassごとに別の命令列になり、深度が数ulpずれてDepth Primingで画素が欠けました（`LogDepthGpuTests.GeneratedGraph_*`、`run-shader-graph-module-verification`で検査）。
 - 製造済みの製品Shaderでこの契約が成り立つことは `LogDepthRegressionTests.ProductShaders_DepthPrepassesWriteFragmentDepthWhenForwardDoes` が検査します。Depth Primingを無効にしたときだけ正しく見えることを、対応済みの根拠にしません。
 
 現行の製品不変条件はURP Forward／Forward+です。Deferred／Deferred+は生成したGBuffer passの`LightMode`を非対応tagへ変更し、RadialCameraを含むSceneのPlayer buildではvalidatorが拒否します。標準meshのLit／ComplexLit／SimpleLit／BakedLit／Unlit、URP Particle、SpeedTree 7／7 Billboard／8、Terrain表面を専用sidecarで扱います。Spatial Mapping Occlusion／Wireframeはinline pass専用rewriteでRadial fragment depthを出力します。Terrainのtree/detail foliageは別描画経路であり、現時点ではRadial対応に含めません。Shader Graph、VFX Graph、Decalは既存の専用変換経路を使用します（VFX Graph は下の節）。URP の 2D のシェーダー（Sprite・Mesh2D・Sprite Mask、VFX の Sprite 用の Graph）は Radial へ変換しません（2026-09-30 のユーザー判断 RENDER-2D-001、`OmniRadialExemptShaders`）。

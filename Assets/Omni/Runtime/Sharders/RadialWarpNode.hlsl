@@ -149,9 +149,99 @@ static float3 _OmniRadialGraphLogicalViewDirection;
 static float _OmniRadialGraphLogicalViewDirectionValid;
 static float3 _OmniRadialGraphFragmentLogicalViewDirection;
 static float _OmniRadialGraphFragmentLogicalViewDirectionValid;
+// 物体のGraphで深度を書くパス（色、DepthOnly、DepthNormals、Scene選択・Picking）は、手書きShaderの変換と同じく
+// 画素ごとに写像した深度（SV_Depth）を書きます。頂点の深度を三角形の中で補間するだけでは、対数写像が曲げた
+// 大きな面の深度がずれ、交差や前後関係を誤ります。URPのGraphにはfragmentの深度を出すブロックが無いので、
+// 下でURPのvert/fragを包み直します（ShadowCaster、Meta、MotionVectors、GBuffer、2Dは包みません）。
+// ForwardOnlyパスのSHADERPASS_FORWARDONLYはURPが定義しないため、#ifでは0（SHADERPASS_FORWARD）として扱われます。
+#if defined(UNIVERSAL_PIPELINE_CORE_INCLUDED) && !defined(OMNI_RADIAL_HOOKS_DISABLED) && \
+    !defined(HAVE_VFX_MODIFICATION) && defined(SHADERPASS) && \
+    (SHADERPASS == SHADERPASS_FORWARD || SHADERPASS == SHADERPASS_UNLIT || \
+     SHADERPASS == SHADERPASS_DEPTHONLY || SHADERPASS == SHADERPASS_DEPTHNORMALS || \
+     SHADERPASS == SHADERPASS_DEPTHNORMALSONLY)
+    #define OMNI_RADIAL_GRAPH_FRAGMENT_DEPTH 1
+    // GetVertexPositionInputsのフックが、Graphの頂点変形後のObject位置から書きます（RadialVertexHooks）。
+    static float4 _OmniRadialGraphDepthPositionOS;
+#endif
 #include "Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl"
 #undef OMNI_RADIAL_SHADERGRAPH_PATH
 #undef OMNI_RADIAL_SHADERGRAPH_PROPERTIES
+
+#if defined(OMNI_RADIAL_GRAPH_FRAGMENT_DEPTH)
+// このincludeはGraph Includesとして、Varyings・PackedVaryingsの宣言の後、URPのpass include
+// （PBRForwardPass、UnlitPass、DepthOnlyPass、DepthNormalsOnlyPass、SelectionPickingPass）より前に展開されます。
+// `#pragma vertex vert` / `#pragma fragment frag` が指す入口をここで定義し、後から展開されるURPの
+// vert/fragは#defineで別名にして中から呼びます。深度の元になるObject位置は、PackedVaryingsの外の
+// 1つのvaryingで運びます（Custom Interpolatorはfragmentで使うパスにしか生成されず、DepthOnlyへ届かない）。
+// 深度を書く全パスが同じ式をpreciseで評価し、Depth Priming（ZTest Equal）で画素が欠けないようにします。
+struct OmniRadialGraphDepthVaryings
+{
+    // SV_IsFrontFaceなどのシステム生成値はPackedVaryingsの末尾に入るので、追加のvaryingは先頭に置きます。
+    float4 depthPositionOS : OMNI_RADIAL_DEPTH_POSITION;
+    PackedVaryings packed;
+};
+
+PackedVaryings OmniRadialGraphVert(Attributes input);
+
+OmniRadialGraphDepthVaryings vert(Attributes input)
+{
+    _OmniRadialGraphDepthPositionOS = float4(0.0f, 0.0f, 0.0f, 0.0f);
+    OmniRadialGraphDepthVaryings output;
+    output.packed = OmniRadialGraphVert(input);
+    output.depthPositionOS = _OmniRadialGraphDepthPositionOS;
+    return output;
+}
+
+float OmniRadialGraphFragmentDepth(OmniRadialGraphDepthVaryings input)
+{
+    Varyings unpacked = UnpackVaryings(input.packed);
+    UNITY_SETUP_INSTANCE_ID(unpacked);
+    precise float depth = OmniRadialResolveFragmentDepth(
+        input.depthPositionOS, input.packed.positionCS.z);
+    return depth;
+}
+
+#if SHADERPASS == SHADERPASS_DEPTHONLY
+half4 OmniRadialGraphFrag(PackedVaryings packedInput) : SV_TARGET;
+
+half4 frag(OmniRadialGraphDepthVaryings input, out float outputDepth : SV_Depth) : SV_TARGET
+{
+    half4 color = OmniRadialGraphFrag(input.packed);
+    outputDepth = OmniRadialGraphFragmentDepth(input);
+    return color;
+}
+#else
+// 色パス（ForwardLit、Unlit）とDepthNormalsは、出力が1枚目のSV_Target（とRendering Layers）で同じ形です。
+void OmniRadialGraphFrag(
+    PackedVaryings packedInput
+    , out half4 outColor : SV_Target0
+#ifdef _WRITE_RENDERING_LAYERS
+    , out uint outRenderingLayers : SV_Target1
+#endif
+);
+
+void frag(
+    OmniRadialGraphDepthVaryings input
+    , out half4 outColor : SV_Target0
+#ifdef _WRITE_RENDERING_LAYERS
+    , out uint outRenderingLayers : SV_Target1
+#endif
+    , out float outputDepth : SV_Depth)
+{
+    OmniRadialGraphFrag(
+        input.packed
+        , outColor
+#ifdef _WRITE_RENDERING_LAYERS
+        , outRenderingLayers
+#endif
+    );
+    outputDepth = OmniRadialGraphFragmentDepth(input);
+}
+#endif
+
+#define vert OmniRadialGraphVert
+#define frag OmniRadialGraphFrag
+#endif
 
 // Graphのfragmentが見る位置（Position、Screen Position）は物理（Logical）値ですが、
 // 深度バッファにはRadialで写像した位置の深度が入っています。Scene Depthノードや

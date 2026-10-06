@@ -30,7 +30,7 @@ img{max-width:100%;border-radius:6px}hr{border:0;border-top:1px solid var(--line
 <li class="toc-2"><a href="#見本の一覧">見本の一覧</a></li>
 <li class="toc-2"><a href="#scene-の見方">Scene の見方</a></li>
 <li class="toc-2"><a href="#深度の制限">深度の制限</a></li>
-<li class="toc-3"><a href="#物体の-graph-lit-unlit-は画素ごとの深度を書けない">物体の Graph（Lit／Unlit）は画素ごとの深度を書けない</a></li>
+<li class="toc-3"><a href="#物体の-graph-lit-unlit-の深度">物体の Graph（Lit／Unlit）の深度</a></li>
 <li class="toc-3"><a href="#全画面の-graph-fullscreen-は深度を書ける">全画面の Graph（Fullscreen）は深度を書ける</a></li>
 <li class="toc-2"><a href="#自分の-graph-を作るとき">自分の Graph を作るとき</a></li>
 <li class="toc-2"><a href="#文書について">文書について</a></li>
@@ -78,8 +78,9 @@ img{max-width:100%;border-radius:6px}hr{border:0;border-top:1px solid var(--line
 <p>全画面の見本（DepthMarch）は、床と柱も同じく Radial 版へ差し替えます。Radial の Camera では、全画面の Graph も Radial 版で描きます。</p>
 <p>画面のパネルで、Radial／標準の切り替え、往復の動き、Motion Vectors の表示ができます。Edit Mode では、Scene View の「Omni Verification」Overlay と、主 Camera の Inspector に同じ操作と「文書を開く」があります。</p>
 <h2 id="深度の制限">深度の制限</h2>
-<h3 id="物体の-graph-lit-unlit-は画素ごとの深度を書けない">物体の Graph（Lit／Unlit）は画素ごとの深度を書けない</h3>
-<p>URP の Lit／Unlit の Shader Graph には、画素ごとの深度（<code>SV_Depth</code>）を出すブロックがありません（HDRP の Depth Offset に当たるものが URP には無い）。深度の比較は、描いたメッシュの面で行われます。</p>
+<h3 id="物体の-graph-lit-unlit-の深度">物体の Graph（Lit／Unlit）の深度</h3>
+<p>URP の Lit／Unlit の Shader Graph には、画素ごとの深度（<code>SV_Depth</code>）を出すブロックがありません（HDRP の Depth Offset に当たるものが URP には無い）。Omni の変換器は、変換した Graph の深度を書くパス（色、DepthOnly、DepthNormals、Scene の選択・Picking）に、Radial で写像した画素ごとの深度を足します（<code>RadialWarpNode.hlsl</code>）。手書きのシェーダーの変換と同じ契約なので、大きな面どうしの交差や Depth Priming（ZTest Equal）でも、標準の描画に近い前後関係になります。Graph のノードで深度を指定することはできません。深度は描いたメッシュの面から決まります。</p>
+<p>次の効果は、面の深度では足りないので、下の制限が残ります。</p>
 <p>光線追跡で中身を描く効果（ブラックホール、体積の星雲）は、外側の殻のメッシュに描くので、次の違いが出ます。</p>
 <ul>
 <li><strong>ブラックホール</strong>: 手書き版は、画素の視線の上で、中心と同じ距離にある点の深度を <code>SV_Depth</code> で出し、その深度で比べます。境界の球の中にある物体も、中心より手前か奥かで正しく前後します。Graph 版は深度を書かない透明で、殻の裏面（奥側の面）で比べます。殻の中で中心より奥にある物体は、本来は影や円盤に隠れるはずですが、Graph 版では隠れません。</li>

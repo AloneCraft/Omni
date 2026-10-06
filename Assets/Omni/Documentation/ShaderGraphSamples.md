@@ -47,9 +47,11 @@ Scene は変換前の Material だけを保存します。Radial の2列は、Ed
 
 ## 深度の制限
 
-### 物体の Graph（Lit／Unlit）は画素ごとの深度を書けない
+### 物体の Graph（Lit／Unlit）の深度
 
-URP の Lit／Unlit の Shader Graph には、画素ごとの深度（`SV_Depth`）を出すブロックがありません（HDRP の Depth Offset に当たるものが URP には無い）。深度の比較は、描いたメッシュの面で行われます。
+URP の Lit／Unlit の Shader Graph には、画素ごとの深度（`SV_Depth`）を出すブロックがありません（HDRP の Depth Offset に当たるものが URP には無い）。Omni の変換器は、変換した Graph の深度を書くパス（色、DepthOnly、DepthNormals、Scene の選択・Picking）に、Radial で写像した画素ごとの深度を足します（`RadialWarpNode.hlsl`）。手書きのシェーダーの変換と同じ契約なので、大きな面どうしの交差や Depth Priming（ZTest Equal）でも、標準の描画に近い前後関係になります。Graph のノードで深度を指定することはできません。深度は描いたメッシュの面から決まります。
+
+次の効果は、面の深度では足りないので、下の制限が残ります。
 
 光線追跡で中身を描く効果（ブラックホール、体積の星雲）は、外側の殻のメッシュに描くので、次の違いが出ます。
 

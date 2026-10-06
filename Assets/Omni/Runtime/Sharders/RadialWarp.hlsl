@@ -172,7 +172,9 @@ RadialMapSample RadialSampleRelativeExponent(
         return sample;
     }
 
-    sample.direction = relativeMantissa / mantissaDistance;
+    // 方向は normalize（= v * rsqrt(dot(v, v))）で求めます。v / length(v) の形は、GPU の最適化で深度Pass・色Passごとに
+    // 別の命令列へ書き換わり、画素ごとの深度（SV_Depth）が数 ulp ずれて Depth Priming の ZTest Equal で色が落ちます（実測）。
+    sample.direction = normalize(relativeMantissa);
     sample.log2Distance = log2(mantissaDistance) + relativeExponent;
 
     if (mode < -0.5f)
