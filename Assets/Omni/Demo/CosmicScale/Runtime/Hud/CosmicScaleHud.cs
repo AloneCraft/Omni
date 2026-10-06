@@ -277,9 +277,15 @@ namespace Omni.CosmicScale{
                 if(!(controlHeight>0f)){controlHeight=110f;}
                 this.m_FovControl.style.right=StyleKeyword.Auto;this.m_FovControl.style.left=AboveControlLeft;
                 this.m_FovControl.style.top=height-SeekHeight-40f-controlHeight;
+                // 俯瞰の説明は、視点のボタンのすぐ上（上端の中央は主役の天体の場所、2026-10-06 のユーザーの指示）。
+                float captionHeight=this.m_WipeCaption.resolvedStyle.height;
+                if(!(captionHeight>0f)){captionHeight=60f;}
+                this.m_WipeCaption.style.left=AboveControlLeft;
+                this.m_WipeCaption.style.top=height-SeekHeight-40f-controlHeight-captionHeight-6f;
             }else{
                 this.m_FovControl.style.left=StyleKeyword.Auto;this.m_FovControl.style.right=40;
                 this.m_FovControl.style.top=this.m_MainHeight+16f;
+                this.m_WipeCaption.style.left=WipeCaptionLeft;
             }
             this.UpdateFovControl();
             // 主役の説明は主画面の下端寄り（俯瞰を表示中は境目の少し上、全体のときは操作の説明の上）。
@@ -534,7 +540,8 @@ namespace Omni.CosmicScale{
             this.m_FarPoint=point;
             string text=CosmicStrings.Format("wipe.far",CosmicStrings.Size(state.LogicalFar),view.FarRenderDistance.ToString("0.0",CultureInfo.InvariantCulture));
             if(text!=this.m_FarText){this.m_FarText=text;this.m_FarLabel.text=text;}
-            this.m_FarLabel.style.left=point.x+14f;this.m_FarLabel.style.top=this.m_FarAbove?point.y:point.y-26f;
+            // 文字は印より右、俯瞰の画面の右寄り（上端の中央の天体を隠さない、2026-10-06 のユーザーの指示）。
+            this.m_FarLabel.style.left=this.m_FarAbove?Mathf.Max(point.x+14f,width*0.66f):point.x+14f;this.m_FarLabel.style.top=this.m_FarAbove?point.y:point.y-26f;
         }
 
         private void DrawRuler(MeshGenerationContext context){
