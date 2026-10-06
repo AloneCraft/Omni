@@ -3,8 +3,12 @@
 // 帯から離れた方向に、故郷の天の川が小さな渦巻き（直径 約2°）として見えます。主星は視直径 0.71° の円盤です。
 // 星は方向の 3 次元格子のセルごとに 1 個まで置き、画素の角度の大きさで描きます（解像度に合わせて鋭く見える）。
 // CosmicScale の CosmicSkyFunctions.hlsl と同じ考え方の、Asteria 用の書き直しです（デモどうしはコードを共有しない）。
+// 超大質量ブラックホール（影・光子リング・重力レンズ・降着円盤）は Common/AsteriaBlackHole.hlsl。慣性の空に固定で、空の回転で星空と一緒に回ります。
+// ブラックホールの方向の周りでは、背景（星・アンドロメダの帯・故郷の天の川）を重力レンズでずらし、影の内側と円盤の裏では背景を隠します。主星の円盤は前景なのでずらしません。
 #ifndef ASTERIA_SKY_INCLUDED
 #define ASTERIA_SKY_INCLUDED
+
+#include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaBlackHole.hlsl"
 
 // 天体座標 → 空の慣性座標（自転と公転の向き。M5 で物語の時刻から書く。既定は単位行列）
 float4x4 _AsteriaSkyRotation;
@@ -129,12 +133,18 @@ float3 AsteriaSunDisc(float3 d, float3 sunDirection, float3 sunColor, float pixe
 float3 AsteriaSkyColor(float3 bodyDirection, float pixelAngle, float3 sunDirection, float3 sunColor)
 {
     float3 d = normalize(mul((float3x3)_AsteriaSkyRotation, bodyDirection));
+    // ブラックホールの層: 背景を引く方向（重力レンズでずらす）、背景が見える割合（影の内側と円盤の裏は 0）、円盤・コロナの放射。無効なら d・1・0 のまま
+    float3 backgroundDirection;
+    float backgroundMask;
+    float3 blackHole;
+    AsteriaBlackHoleSky(d, pixelAngle, backgroundDirection, backgroundMask, blackHole);
     float3 c = 0;
-    c += AsteriaStarLayer(d, 40.0, 0.35, pixelAngle, 0) * 1.4;
-    c += AsteriaStarLayer(d, 120.0, 0.16, pixelAngle, 1) * 0.6;
-    c += AsteriaStarLayer(d, 360.0, 0.035, pixelAngle, 2) * 0.35;
-    c += AsteriaAndromedaBand(d, pixelAngle);
-    c += AsteriaHomeGalaxy(d, pixelAngle);
+    c += AsteriaStarLayer(backgroundDirection, 40.0, 0.35, pixelAngle, 0) * 1.4;
+    c += AsteriaStarLayer(backgroundDirection, 120.0, 0.16, pixelAngle, 1) * 0.6;
+    c += AsteriaStarLayer(backgroundDirection, 360.0, 0.035, pixelAngle, 2) * 0.35;
+    c += AsteriaAndromedaBand(backgroundDirection, pixelAngle);
+    c += AsteriaHomeGalaxy(backgroundDirection, pixelAngle);
+    c = c * backgroundMask + blackHole;
     c += AsteriaSunDisc(bodyDirection, sunDirection, sunColor, pixelAngle);
     return c;
 }

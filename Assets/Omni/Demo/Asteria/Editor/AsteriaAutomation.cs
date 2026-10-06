@@ -22,6 +22,8 @@ namespace Omni.Asteria.Editor{
     ///   shots  … M2 の遠景の標準ショット（100 万 km → 1,000 km）。
     ///   sun:&lt;高度°&gt;:&lt;方位°&gt;  … 名所の塔から見て主星がその高度・方位（北 0、東 90）にあるよう主星を置きます（Play 中）。sun:reset で Play を始めたときの位置へ戻します。
     ///   sun:day | sun:dusk | sun:night  … 探検の時刻（AsteriaTimeOfDay）を名所の塔で。
+    ///   bh:&lt;f&gt;:&lt;仰角°&gt;[:&lt;フレア&gt;]  … 空のブラックホールのエディントン比 f（例 3e-9）・観測者の円盤面からの仰角（−10〜10°）・フレアの強さ（0〜）。
+    ///   bh:reset | bh:on | bh:off | bh:&lt;状態名&gt;（dormant quiet operating boosted brightening flare catastrophe）  … 既定へ戻す・表示の切替・運転の状態（設計書 §7）。
     /// </summary>
     [InitializeOnLoad]
     public static class AsteriaAutomation{
@@ -95,7 +97,39 @@ namespace Omni.Asteria.Editor{
             if(text=="stop"){EditorApplication.isPlaying=false;return "exiting play";}
             if(text.StartsWith("view:",StringComparison.Ordinal)){Place(Shot.Parse(text));return Status();}
             if(text.StartsWith("sun:",StringComparison.Ordinal)){return Sun(text.Substring(4));}
+            if(text=="bh"||text.StartsWith("bh:",StringComparison.Ordinal)){return BlackHole(text.Length>2?text.Substring(3):"");}
             throw new ArgumentException("未知のコマンド: "+text);
+        }
+
+        /// <summary>空のブラックホールの設定（bh:&lt;f&gt;:&lt;仰角°&gt;[:&lt;フレア&gt;]、bh:reset、bh:on、bh:off、bh:&lt;状態名&gt;）。撮影は shot:（名所の塔の近くから方位 95°・高度 20° を見る）。</summary>
+        private static string BlackHole(string spec){
+            AsteriaShading shading=UnityEngine.Object.FindAnyObjectByType<AsteriaShading>();
+            if(shading==null){throw new InvalidOperationException("AsteriaShading がありません。");}
+            AsteriaBlackHoleSettings settings=shading.BlackHole;
+            if(spec.Length==0){
+                // 状態の表示だけ
+            }else if(spec=="reset"){
+                settings.Enabled=true;
+                settings.ElevationDegrees=AsteriaBlackHoleSettings.DefaultElevationDegrees;
+                settings.SetState(AsteriaBlackHoleState.Operating);
+                settings.FlareStrength=AsteriaBlackHoleSettings.DefaultFlareStrength;
+                settings.Exposure=1f;
+            }else if(spec=="on"){
+                settings.Enabled=true;
+            }else if(spec=="off"){
+                settings.Enabled=false;
+            }else if(Enum.TryParse(spec,true,out AsteriaBlackHoleState state)&&!char.IsDigit(spec[0])){
+                settings.SetState(state);
+            }else{
+                string[] p=spec.Split(':');
+                if(p.Length<2||p.Length>3){throw new ArgumentException("bh:<f>:<仰角°>[:<フレア>]、bh:reset、bh:on、bh:off、bh:<状態名> の形式で指定します: "+spec);}
+                settings.Enabled=true;
+                settings.EddingtonFraction=(float)Number(p[0]);
+                settings.ElevationDegrees=(float)Number(p[1]);
+                if(p.Length==3){settings.FlareStrength=(float)Number(p[2]);}
+            }
+            double f=settings.EddingtonFraction;
+            return FormattableString.Invariant($"blackHole enabled={settings.Enabled} ready={shading.BlackHoleReady} f={f:0.###e+0} irradiance={AsteriaBlackHolePhysics.IrradianceWattPerSquareMeter(f):0.##}W/m2 ({AsteriaBlackHolePhysics.SolarConstantRatio(f):P2} of S0) elevation={settings.ElevationDegrees:0.##} flare={settings.FlareStrength:0.##} exposure={settings.Exposure:0.##} skyAzimuth={settings.SkyAzimuthDegrees:0.#} skyElevation={settings.SkyElevationDegrees:0.#}");
         }
 
         /// <summary>名所の塔から見た主星の高度・方位で主星を置きます（reset で元へ）。</summary>
@@ -159,6 +193,7 @@ namespace Omni.Asteria.Editor{
                     HeroSite(shading,out double lat,out double lon);
                     Vector2 subsolar=shading.SubsolarPoint;
                     b.AppendLine(FormattableString.Invariant($"sun subsolar={subsolar.x:0.###},{subsolar.y:0.###} heroElevation={shading.SunElevationAt(lat,lon):0.0}"));
+                    b.AppendLine(FormattableString.Invariant($"blackHole enabled={shading.BlackHole.Enabled} ready={shading.BlackHoleReady} f={shading.BlackHole.EddingtonFraction:0.###e+0} elevation={shading.BlackHole.ElevationDegrees:0.##}"));
                 }
                 b.AppendLine("frame="+Time.frameCount+" dt="+Time.unscaledDeltaTime.ToString("0.0000",CultureInfo.InvariantCulture));
             }

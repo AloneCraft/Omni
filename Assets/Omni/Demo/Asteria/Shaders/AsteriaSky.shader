@@ -1,6 +1,7 @@
-// アステリアのスカイボックス（手続き生成の星、アンドロメダの円盤の帯、故郷の天の川、主星の円盤。画像なし）。
+// アステリアのスカイボックス（手続き生成の星、アンドロメダの円盤の帯、故郷の天の川、主星の円盤、超大質量ブラックホール。画像なし）。
 // 無限遠の方向だけを描くので Radial の契約は持ちません。色は Common/AsteriaSky.hlsl。keyword は使いません。
 // 主星の向きと色は AsteriaShading（C#）が書く global（_AsteriaSunDirection、_AsteriaSunColor）を使います。
+// ブラックホールの層（Common/AsteriaBlackHole.hlsl）の表と値も AsteriaShading が global で書きます（_AsteriaBlackHole*、_AsteriaBh*。未完成・無効なら描かない）。
 Shader "Omni/Asteria/AsteriaSky"
 {
     Properties

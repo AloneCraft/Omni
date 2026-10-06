@@ -1,0 +1,46 @@
+// AsteriaBlackHoleShaderContractTests が、描画と同じ HLSL（AsteriaBlackHole.hlsl）を GPU で評価し、CPU の基準モデル（AsteriaBlackHoleReference）と比べます。
+// 表のテクスチャと global の値は、試験が AsteriaBlackHoleSky の Apply と同じ値をそのまま写します（製品の空のシェーダーはコンピュートを使わない。これは検証用）。
+#pragma kernel Lookups
+#pragma kernel Sky
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+#include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaBlackHole.hlsl"
+
+StructuredBuffer<float4> _Inputs;
+RWStructuredBuffer<float4> _Results;
+int _Count;
+
+// Lookups: 入力 (b, φ, 色温度 K, 0)。結果は 2 つずつ: (u(b, φ)、b の表の座標、全偏向角 α(b)、0)、(色の表 rgb、0)。
+[numthreads(64, 1, 1)]
+void Lookups(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)_Count)
+    {
+        return;
+    }
+    float4 input = _Inputs[id.x];
+    float tb = AsteriaBhAxisCoordinate(input.x);
+    _Results[id.x * 2] = float4(AsteriaBhInverseRadius(tb, input.y), tb, AsteriaBhDeflection(input.x), 0);
+    _Results[id.x * 2 + 1] = float4(AsteriaBhChroma(input.z), 0);
+}
+
+// Sky: 入力 (ψ, α, 画素の角度 rad, 0)。方向は、ブラックホールの方向 n と円盤の軸の像の向き up（global の _AsteriaBlackHole0・1）から作る。
+// ψ は n からの角、α は up から right = cross(up, n) へ測った像の方位。結果は 2 つずつ: (放射 rgb、背景の見える割合)、(背景を引く方向、0)。
+[numthreads(64, 1, 1)]
+void Sky(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)_Count)
+    {
+        return;
+    }
+    float4 input = _Inputs[id.x];
+    float3 n = _AsteriaBlackHole0.xyz;
+    float3 up = _AsteriaBlackHole1.xyz;
+    float3 right = cross(up, n);
+    float3 d = normalize(n * cos(input.x) + sin(input.x) * (up * cos(input.y) + right * sin(input.y)));
+    float3 backgroundDirection;
+    float backgroundMask;
+    float3 emission;
+    AsteriaBlackHoleSky(d, input.z, backgroundDirection, backgroundMask, emission);
+    _Results[id.x * 2] = float4(emission, backgroundMask);
+    _Results[id.x * 2 + 1] = float4(backgroundDirection, 0);
+}

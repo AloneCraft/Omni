@@ -243,6 +243,16 @@ MonoBehaviour:
   m_Ambient: 0.02
   m_Exposure: 1
   m_CityAwake: 1
+  m_BlackHole:
+    m_Enabled: 1
+    m_ElevationDegrees: 6
+    m_EddingtonFraction: 0.000000003
+    m_FlareStrength: 0.25
+    m_Exposure: 1
+    m_SkyAzimuthDegrees: 95
+    m_SkyElevationDegrees: 20
+    m_PeakTemperature: 8000
+    m_ReverseRotation: 0
 --- !u!114 &300135303
 MonoBehaviour:
   m_ObjectHideFlags: 0
