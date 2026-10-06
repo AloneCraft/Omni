@@ -76,6 +76,8 @@ namespace Omni.CosmicScale{
         public enum OverviewCycle{Off,Sequential,Random}
         /// <summary>自動の切り替えの間隔（秒、移動の時間を含む）と、視点を移る時間（秒）。</summary>
         public const float CycleSeconds=8f,TransitionSeconds=1.5f;
+        /// <summary>横の視点で視錐台を収める画面の横の範囲（左端 0、右端 1）。右の約 3 割は視点のボタンと画角のスライダー。</summary>
+        public const float SideViewScreenMin=0.04f,SideViewScreenMax=0.66f;
         /// <summary>
         /// 俯瞰カメラを主カメラの下の向きから前へ傾ける角度（度）。真下の C が画面の下から <see cref="OverviewCameraFraction"/> に写る角度
         /// atan((1 − 2 × 0.1) × tan(視野 ÷ 2))。tanHalfFov は縦の視野の半分の tan。
@@ -226,7 +228,17 @@ namespace Omni.CosmicScale{
                     float halfHeight=length*tanV*1.1f,halfWidth=length*1.1f;
                     float fit=Mathf.Max(halfWidth/(tanHalfFov*aspect),halfHeight/tanHalfFov);
                     float wing=length*tanV*mainAspect*1.15f;
-                    position=new Vector3(side*Mathf.Max(fit,wing),0f,far?length:0f);
+                    float distance=Mathf.Max(fit,wing);
+                    // 右上のボタンと画角のスライダーに重ならないよう、視錐台（z = 0〜length）を画面の横 SideViewScreenMin〜SideViewScreenMax に収める
+                    // 範囲で、袖・果ての位置に最も近い奥行きへカメラをずらします（2026-10-06 のユーザーの指示「右の UI にかぶる。カメラを動かして対処」）。
+                    // 左の視点は主カメラの前（+Z）が画面の左、右の視点は画面の右に写るので、ずらす向きが左右で逆になります。
+                    float halfScreen=2f*distance*tanHalfFov*aspect; // 画面の横幅（距離 distance での m）
+                    float low,high;
+                    if(side<0f){low=length-(0.5f-SideViewScreenMin)*halfScreen;high=(SideViewScreenMax-0.5f)*halfScreen;}
+                    else{low=length-(SideViewScreenMax-0.5f)*halfScreen;high=(0.5f-SideViewScreenMin)*halfScreen;}
+                    float z=far?length:0f;
+                    z=low<=high?Mathf.Clamp(z,low,high):0.5f*(low+high);
+                    position=new Vector3(side*distance,0f,z);
                     rotation=Quaternion.LookRotation(new Vector3(-side,0f,0f),Vector3.up);
                     break;
                 }

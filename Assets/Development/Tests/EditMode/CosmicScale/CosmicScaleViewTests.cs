@@ -164,7 +164,16 @@ namespace Omni.CosmicScale.Tests{
                 Assert.That(Mathf.Sign(position.x),Is.EqualTo(side),preset+" の側");
                 Assert.That(Mathf.Abs(position.x),Is.GreaterThan(length*tanV*aspect),preset+" は側面の翼の外");
                 Assert.That(position.y,Is.EqualTo(0f),preset+" の高さ");
-                Assert.That(position.z,Is.EqualTo(z).Within(1e-3f),preset+" の奥行きの位置");
+                // 視錐台の両端（主カメラ z = 0 と far z = length）が、画面の右の UI を避けた範囲に写る。
+                float halfScreen=2f*Mathf.Abs(position.x)*tanHalf*aspect;
+                foreach(float end in new[]{0f,length}){
+
+                    float screen=side<0f?0.5f-(end-position.z)/halfScreen:0.5f+(end-position.z)/halfScreen;
+                    Assert.That(screen,Is.InRange(CosmicObserverView.SideViewScreenMin-1e-3f,CosmicObserverView.SideViewScreenMax+1e-3f),preset+" の端 z="+end+" の画面の位置");
+                }
+                // 袖は果てより主カメラの側（同じ視点にならない）。
+                if(z>0f){CosmicObserverView.PresetPose(preset==CosmicObserverView.OverviewPreset.LeftFar?CosmicObserverView.OverviewPreset.LeftNear:CosmicObserverView.OverviewPreset.RightNear,length,fov,aspect,tanHalf,aspect,out Vector3 near,out _);
+                    Assert.That(near.z,Is.LessThan(position.z),preset+" は袖より奥");}
                 Assert.That(Vector3.Dot(rotation*Vector3.forward,new Vector3(-side,0,0)),Is.GreaterThan(0.999f),preset+" は軸に直角に軸を向く");
                 Assert.That(Vector3.Dot(rotation*Vector3.up,Vector3.up),Is.GreaterThan(0.999f),preset+" の上は主カメラの上");
             }
