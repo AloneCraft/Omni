@@ -26,6 +26,9 @@ namespace Omni.CosmicScale{
         private VisualElement m_Root,m_LabelLayer,m_Ui,m_RulerLayer,m_Tech,m_Wipe,m_WipeCaption,m_TopBlock,m_BottomBlock;
         // 俯瞰の画角のスライダー（下半分の右上）。UI Toolkit の Slider はテーマの USS が無いと見えないので、溝とつまみを自分で描きます。
         private VisualElement m_FovControl,m_FovHit,m_FovTrack,m_FovFill,m_FovKnob;
+        // 俯瞰の視点のプリセットのボタン（上・左・右・内部）。
+        private readonly List<Label> m_PresetButtons=new List<Label>();
+        private int m_PresetShown=-1;
         private Label m_FovLabel;
         private float m_FovShown=-1;
         /// <summary>スライダーの溝の幅（パネルの画素）。</summary>
@@ -458,7 +461,7 @@ namespace Omni.CosmicScale{
         private void UpdateUnityRuler(CosmicShotState state,float width){
             CosmicObserverView view=this.m_ObserverView;
             float height=this.m_Root.layout.height;
-            this.m_UnityVisible=this.m_Split&&view!=null&&view.HasView&&view.RulerTickCount>1&&Screen.width>0&&Screen.height>0;
+            this.m_UnityVisible=this.m_Split&&view!=null&&view.HasView&&view.ShowsRuler&&view.RulerTickCount>1&&Screen.width>0&&Screen.height>0;
             DisplayStyle display=this.m_UnityVisible?DisplayStyle.Flex:DisplayStyle.None;
             this.m_UnityTitle.style.display=display;this.m_UnityValue.style.display=display;this.m_UnityTarget.style.display=display;this.m_UnityCamera.style.display=display;
             if(!this.m_UnityVisible){foreach(Label tick in this.m_UnityTicks){tick.style.display=DisplayStyle.None;}return;}
@@ -589,6 +592,21 @@ namespace Omni.CosmicScale{
             this.m_FovControl.style.backgroundColor=new Color(0.01f,0.02f,0.04f,0.45f);
             this.m_FovControl.style.paddingLeft=10;this.m_FovControl.style.paddingRight=10;this.m_FovControl.style.paddingTop=4;this.m_FovControl.style.paddingBottom=10;
             this.m_FovLabel=Text("",22);this.m_FovLabel.style.color=new Color(0.7f,0.78f,0.85f,0.92f);this.m_FovControl.Add(this.m_FovLabel);
+            // 視点のプリセット（2026-10-06 のユーザーの指示: 自由に動かすのは難しいのでプリセット）。押した視点へ切り替えます。
+            var presetRow=new VisualElement{pickingMode=PickingMode.Ignore};
+            presetRow.style.flexDirection=FlexDirection.Row;presetRow.style.marginTop=2;presetRow.style.marginBottom=6;
+            this.m_PresetButtons.Clear();this.m_PresetShown=-1;
+            string[] presetKeys={"preset.top","preset.left","preset.right","preset.inside"};
+            for(int i=0;i<presetKeys.Length;i++){
+                int index=i;
+                Label button=Text(CosmicStrings.Get(presetKeys[i]),22);
+                button.pickingMode=PickingMode.Position;
+                button.style.marginRight=12;button.style.paddingLeft=8;button.style.paddingRight=8;
+                button.style.borderTopWidth=1.5f;button.style.borderBottomWidth=1.5f;button.style.borderLeftWidth=1.5f;button.style.borderRightWidth=1.5f;
+                button.RegisterCallback<PointerDownEvent>(e=>{this.SetPreset((CosmicObserverView.OverviewPreset)index);e.StopPropagation();});
+                presetRow.Add(button);this.m_PresetButtons.Add(button);
+            }
+            this.m_FovControl.Add(presetRow);
             // クリックの判定は、見た目の溝（高さ 8）の上下に広げた透明の帯（高さ FovHitHeight）で受けます
             // （溝の高さだけでは、つまみをつかめなかった。2026-10-06 のユーザーの指摘）。
             this.m_FovHit=new VisualElement{pickingMode=PickingMode.Position};
@@ -627,8 +645,32 @@ namespace Omni.CosmicScale{
             this.UpdateFovControl();
         }
 
+        /// <summary>俯瞰の視点を切り替えます（視野はプリセットごとに覚えている）。Edit Mode では、見え方を作り直します。</summary>
+        private void SetPreset(CosmicObserverView.OverviewPreset preset){
+            if(this.m_ObserverView==null){return;}
+            this.m_ObserverView.Preset=preset;
+            this.m_FovShown=-1;
+            this.UpdateFovControl();
+            if(!Application.isPlaying&&this.m_Director!=null){this.m_Director.ChooseEditModeU(this.m_Director.U);}
+        }
+
+        private void UpdatePresetButtons(){
+            int current=(int)this.m_ObserverView.Preset;
+            if(current==this.m_PresetShown){return;}
+            this.m_PresetShown=current;
+            for(int i=0;i<this.m_PresetButtons.Count;i++){
+                bool selected=i==current;
+                Color color=selected?Accent:new Color(0.6f,0.68f,0.75f,0.9f);
+                Label button=this.m_PresetButtons[i];
+                button.style.color=color;
+                button.style.borderTopColor=color;button.style.borderBottomColor=color;button.style.borderLeftColor=color;button.style.borderRightColor=color;
+                button.style.backgroundColor=selected?new Color(0.1f,0.2f,0.3f,0.6f):new Color(0,0,0,0);
+            }
+        }
+
         private void UpdateFovControl(){
             if(this.m_ObserverView==null||this.m_FovLabel==null){return;}
+            this.UpdatePresetButtons();
             float fov=this.m_ObserverView.FieldOfView;
             if(fov==this.m_FovShown){return;}
             this.m_FovShown=fov;
@@ -758,6 +800,11 @@ namespace Omni.CosmicScale{
             switch(e.type){
                 case EventType.MouseDown:
                     if(e.button!=0||!uiShown){break;}
+                    if(this.m_FovControl.resolvedStyle.display!=DisplayStyle.None){
+                        int pressed=-1;
+                        for(int i=0;i<this.m_PresetButtons.Count;i++){if(this.m_PresetButtons[i].worldBound.Contains(point)){pressed=i;break;}}
+                        if(pressed>=0){this.SetPreset((CosmicObserverView.OverviewPreset)pressed);e.Use();break;}
+                    }
                     if(this.m_Seek.worldBound.Contains(point)){this.m_EditDrag=1;this.m_Director.ChooseEditModeU(SeekU(point.x,this.m_Seek.worldBound));e.Use();}
                     else if(this.m_FovHit!=null&&this.m_FovControl.resolvedStyle.display!=DisplayStyle.None&&this.m_FovHit.worldBound.Contains(point)){
                         this.m_EditDrag=2;this.SetFovFromTrack(point.x-this.m_FovHit.worldBound.xMin);this.m_Director.ChooseEditModeU(this.m_Director.U);e.Use();

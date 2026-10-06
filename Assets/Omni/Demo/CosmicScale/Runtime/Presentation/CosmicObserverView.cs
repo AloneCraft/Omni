@@ -61,6 +61,15 @@ namespace Omni.CosmicScale{
         public const float DefaultFieldOfView=20f;
         /// <summary>HUD のスライダーで選べる視野の範囲（度）。1° はほぼ平行投影（Radial は平行投影では恒等になるので 0 にはしない）。</summary>
         public const float MinimumFieldOfView=1f,MaximumFieldOfView=90f;
+        /// <summary>視錐台の内部のプリセットの既定の視野（度）。内側から 6 つの面を見渡すので広くします。</summary>
+        public const float InsideDefaultFieldOfView=60f;
+
+        /// <summary>
+        /// 俯瞰カメラの視点（プリセット。自由に動かすのは難しいので固定の視点から選ぶ、2026-10-06 のユーザーの指示）。
+        /// Top = 主カメラの上から見下ろす基準の視点、Left・Right = 主カメラの左・右の横から軸に直角に水平に見る（天体の大きさが左右で違う）、
+        /// Inside = 視錐台の内側から前方を見渡す。
+        /// </summary>
+        public enum OverviewPreset{Top,Left,Right,Inside}
         /// <summary>
         /// 俯瞰カメラを主カメラの下の向きから前へ傾ける角度（度）。真下の C が画面の下から <see cref="OverviewCameraFraction"/> に写る角度
         /// atan((1 − 2 × 0.1) × tan(視野 ÷ 2))。tanHalfFov は縦の視野の半分の tan。
@@ -120,12 +129,57 @@ namespace Omni.CosmicScale{
         private Vector3 m_Target;
         private readonly Vector2[] m_RulerTicks=new Vector2[MaximumRulerTicks];
         private Camera[] m_Cameras=Array.Empty<Camera>();
-        private float m_FieldOfView=DefaultFieldOfView;
+        private readonly float[] m_PresetFieldOfView={DefaultFieldOfView,DefaultFieldOfView,DefaultFieldOfView,InsideDefaultFieldOfView};
+        private OverviewPreset m_Preset;
+        private Mesh m_FrustumFaces;
+        private Material m_FaceMaterial;
+
+        /// <summary>俯瞰カメラの視点（HUD のボタンが変える）。視野はプリセットごとに覚えます。</summary>
+        public OverviewPreset Preset{
+            get=>this.m_Preset;
+            set=>this.m_Preset=Enum.IsDefined(typeof(OverviewPreset),value)?value:OverviewPreset.Top;
+        }
+
+        /// <summary>主カメラから注視点への距離の定規（C から T の線分）が意味を持つ視点か（上からの視点だけ）。</summary>
+        public bool ShowsRuler=>this.m_Preset==OverviewPreset.Top;
 
         /// <summary>俯瞰の縦の視野（度、<see cref="MinimumFieldOfView"/>〜<see cref="MaximumFieldOfView"/>）。HUD のスライダーが変えます。</summary>
         public float FieldOfView{
-            get=>this.m_FieldOfView;
-            set=>this.m_FieldOfView=Mathf.Clamp(float.IsFinite(value)?value:DefaultFieldOfView,MinimumFieldOfView,MaximumFieldOfView);
+            get=>this.m_PresetFieldOfView[(int)this.m_Preset];
+            set=>this.m_PresetFieldOfView[(int)this.m_Preset]=Mathf.Clamp(float.IsFinite(value)?value:DefaultFieldOfView,MinimumFieldOfView,MaximumFieldOfView);
+        }
+
+        /// <summary>
+        /// 上以外のプリセットの、主カメラの座標系（C が原点、+Z が前、+X が右、+Y が上、圧縮した世界の m）での俯瞰カメラの位置と向き。
+        /// length は視錐台の奥行き（写した far、無ければ注視点までの距離）、mainFov・mainAspect は主カメラの縦の画角と縦横比、
+        /// tanHalfFov・aspect は俯瞰の縦の画角の tan(半角)と縦横比。
+        /// Left・Right: 視錐台の奥行きの中央の横から（Right は +X 側から −X を見る。画面の右が主カメラの前）、奥行き全体と上下の広がりが画面に入り、
+        /// 手前に張り出す側面の翼（far の幅 × 1.15）より外に出る距離。
+        /// Inside: 視錐台の内側（near の面のすぐ先、軸のわずかに上）から、前方をやや下向きに見る。主カメラの後ろ（C の手前）は視錐台の外なので、
+        /// 周りの面を内側から見るには near の面より先に置く必要がある。
+        /// </summary>
+        public static void PresetPose(OverviewPreset preset,float length,float mainFov,float mainAspect,float tanHalfFov,float aspect,out Vector3 position,out Quaternion rotation){
+            length=Mathf.Max(length,1f);
+            float tanV=Mathf.Tan(mainFov*0.5f*Mathf.Deg2Rad);
+            switch(preset){
+                case OverviewPreset.Left:
+                case OverviewPreset.Right:{
+                    float side=preset==OverviewPreset.Right?1f:-1f;
+                    float halfHeight=length*tanV*1.1f,halfWidth=length*0.6f;
+                    float fit=Mathf.Max(halfWidth/(tanHalfFov*aspect),halfHeight/tanHalfFov);
+                    float wing=length*tanV*mainAspect*1.15f;
+                    position=new Vector3(side*Mathf.Max(fit,wing),0f,length*0.5f);
+                    rotation=Quaternion.LookRotation(new Vector3(-side,0f,0f),Vector3.up);
+                    break;
+                }
+                case OverviewPreset.Inside:
+                    position=new Vector3(0f,length*0.02f,length*0.1f);
+                    rotation=Quaternion.LookRotation(new Vector3(0f,-0.08f,1f),Vector3.up);
+                    break;
+                default:
+                    position=Vector3.zero;rotation=Quaternion.identity;
+                    break;
+            }
         }
 
         public void Configure(CosmicScaleDirector director,RadialObserverRig rig,Material modelMaterial,
@@ -307,6 +361,8 @@ namespace Omni.CosmicScale{
         private void OnDestroy(){
             DestroyMesh(this.m_Model);
             DestroyMesh(this.m_Frustum);
+            DestroyMesh(this.m_FrustumFaces);
+            if(this.m_FaceMaterial!=null){if(Application.isPlaying){Destroy(this.m_FaceMaterial);}else{DestroyImmediate(this.m_FaceMaterial);}}
         }
 
         private static void DestroyMesh(Mesh mesh){
@@ -336,10 +392,20 @@ namespace Omni.CosmicScale{
             Vector3 origin=this.m_Rig.transform.position;
             Quaternion mainRotation=state.CameraRotation;
             float tanHalfFov=Mathf.Tan(this.FieldOfView*0.5f*Mathf.Deg2Rad);
-            if(this.m_FollowTarget!=null){this.m_FollowTarget.SetPositionAndRotation(origin,OverviewRotation(mainRotation,tanHalfFov));}
             float aspect=Screen.height>0?Screen.width*OverviewRect.width/(Screen.height*OverviewRect.height):16f/9f*2f;
-            this.Height=this.m_HeightOverride>0?this.m_HeightOverride:OverviewHeightFor(settings,this.m_Director.Layout,state,target,tanHalfFov,aspect);
-            if(this.m_Follow!=null){this.m_Follow.FollowOffset=mainRotation*new Vector3(0,this.Height,0);}
+            if(this.m_Preset==OverviewPreset.Top){
+                if(this.m_FollowTarget!=null){this.m_FollowTarget.SetPositionAndRotation(origin,OverviewRotation(mainRotation,tanHalfFov));}
+                this.Height=this.m_HeightOverride>0?this.m_HeightOverride:OverviewHeightFor(settings,this.m_Director.Layout,state,target,tanHalfFov,aspect);
+                if(this.m_Follow!=null){this.m_Follow.FollowOffset=mainRotation*new Vector3(0,this.Height,0);}
+            }else{
+                Camera mainCamera=this.m_Director.RenderCamera;
+                float length=this.m_MappedFar>0?this.m_MappedFar:Mathf.Max(target.magnitude,1f);
+                PresetPose(this.m_Preset,length,mainCamera!=null?mainCamera.fieldOfView:50f,mainCamera!=null&&mainCamera.aspect>0?mainCamera.aspect:(float)CosmicShot.MaxMainAspect,
+                    tanHalfFov,aspect,out Vector3 localPosition,out Quaternion localRotation);
+                if(this.m_FollowTarget!=null){this.m_FollowTarget.SetPositionAndRotation(origin,mainRotation*localRotation);}
+                this.Height=localPosition.magnitude;
+                if(this.m_Follow!=null){this.m_Follow.FollowOffset=mainRotation*localPosition;}
+            }
             if(this.m_OverviewCamera!=null){
                 // 圧縮した世界の内容は C から ContentReach の球の中にあり、俯瞰カメラは C から Height の点にあります。
                 float reach=ContentReach(settings,this.m_Director.Layout,state);
@@ -409,7 +475,18 @@ namespace Omni.CosmicScale{
             bool frustum=shape.x>0&&shape.y>shape.x&&shape.z>0&&shape.w>0;
             if(frustum&&(this.m_Frustum==null||shape!=this.m_FrustumShape)){
                 if(this.m_Frustum==null){this.m_Frustum=new Mesh{name="CosmicObserverCameraFrustum",hideFlags=HideFlags.DontSave};}
-                BuildFrustum(this.m_Frustum,shape.x,shape.y,shape.z,shape.w);this.m_FrustumShape=shape;
+                BuildFrustum(this.m_Frustum,shape.x,shape.y,shape.z,shape.w);
+                if(this.m_FrustumFaces==null){this.m_FrustumFaces=new Mesh{name="CosmicObserverCameraFrustumFaces",hideFlags=HideFlags.DontSave};}
+                BuildFrustumFaces(this.m_FrustumFaces,shape.x,shape.y,shape.z,shape.w);
+                this.m_FrustumShape=shape;
+            }
+            if(this.m_FaceMaterial==null&&this.m_ModelMaterial!=null&&this.m_ModelMaterial.shader!=null){
+                // 面だけ深度テストあり（不透明の天体より奥の面は隠れる）・内側から見て表（外側は裏面で消える）・明滅。線とカメラの模型は常に手前のまま。
+                this.m_FaceMaterial=new Material(this.m_ModelMaterial.shader){name="CosmicObserverFrustumFaces",hideFlags=HideFlags.DontSave};
+                this.m_FaceMaterial.SetFloat("_ZTest",(float)UnityEngine.Rendering.CompareFunction.LessEqual);
+                this.m_FaceMaterial.SetFloat("_Cull",(float)UnityEngine.Rendering.CullMode.Back);
+                this.m_FaceMaterial.SetFloat("_Pulse",FacePulse);
+                this.m_FaceMaterial.SetColor(ColorId,Color.white);
             }
             Matrix4x4 frustumMatrix=Matrix4x4.TRS(origin,rotation,Vector3.one);
             if(this.m_ModelMaterial!=null){this.m_ModelMaterial.SetColor(ColorId,this.m_ModelColor);}
@@ -422,6 +499,10 @@ namespace Omni.CosmicScale{
                     if(frustum){
                         var frustumParameters=new RenderParams(this.m_ModelMaterial){camera=camera,worldBounds=new Bounds(origin,Vector3.one*(shape.y*4f))};
                         Graphics.RenderMesh(frustumParameters,this.m_Frustum,0,frustumMatrix);
+                        if(this.m_FaceMaterial!=null&&this.m_FrustumFaces!=null){
+                            var faceParameters=new RenderParams(this.m_FaceMaterial){camera=camera,worldBounds=new Bounds(origin,Vector3.one*(shape.y*4f))};
+                            Graphics.RenderMesh(faceParameters,this.m_FrustumFaces,0,frustumMatrix);
+                        }
                     }
                 }
                 if(this.HasView){continue;}
@@ -494,6 +575,43 @@ namespace Omni.CosmicScale{
         /// near の面と far の面の四角形、その4つの角を結ぶ辺、原点から near の面の角への線。縦の画角 <paramref name="verticalFovDegrees"/>、
         /// 横は縦横比 <paramref name="aspect"/>（Camera.fieldOfView・Camera.aspect と同じ定義）。頂点色の a は薄い線の濃さです。
         /// </summary>
+        /// <summary>視錐台の面の最大の濃さ（アルファ）。面は透明 ⇔ この濃さで明滅します。</summary>
+        public const float FacePulse=0.16f;
+
+        /// <summary>
+        /// 視錐台の 6 面（near・far・左・右・上・下）の面のメッシュ。向き（巻き順）は視錐台の内側から見て表（Cull Back で、外側からは裏面になって見えない）。
+        /// 頂点色は面ごとの色合い（a = 1）。形は <see cref="BuildFrustum"/> と同じ座標です。
+        /// </summary>
+        public static void BuildFrustumFaces(Mesh mesh,float near,float far,float verticalFovDegrees,float aspect){
+            float tanHalf=Mathf.Tan(verticalFovDegrees*0.5f*Mathf.Deg2Rad);
+            Vector3 Corner(float z,int c)=>new Vector3((c==1||c==2?1f:-1f)*tanHalf*aspect*z,(c>=2?1f:-1f)*tanHalf*z,z);
+            Vector3 center=new Vector3(0,0,(near+far)*0.5f);
+            var points=new System.Collections.Generic.List<Vector3>(24);
+            var colors=new System.Collections.Generic.List<Color>(24);
+            var indices=new System.Collections.Generic.List<int>(36);
+            void Face(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Color color){
+                // 内側（中心の側）が表になる巻き順にします（Unity は、見る側から時計回りの面が表。cross(b − a, c − a) が見る側を向く）。
+                Vector3 normal=Vector3.Cross(b-a,c-a);
+                if(Vector3.Dot(normal,center-(a+b+c+d)*0.25f)<0f){Vector3 t=b;b=d;d=t;}
+                int first=points.Count;
+                points.Add(a);points.Add(b);points.Add(c);points.Add(d);
+                for(int i=0;i<4;i++){colors.Add(color);}
+                indices.Add(first);indices.Add(first+1);indices.Add(first+2);
+                indices.Add(first);indices.Add(first+2);indices.Add(first+3);
+            }
+            Face(Corner(near,0),Corner(near,1),Corner(near,2),Corner(near,3),new Color(1f,0.9f,0.5f,1f));
+            Face(Corner(far,0),Corner(far,1),Corner(far,2),Corner(far,3),new Color(0.6f,0.9f,1f,1f));
+            Face(Corner(near,0),Corner(near,3),Corner(far,3),Corner(far,0),new Color(0.6f,1f,0.7f,1f));
+            Face(Corner(near,1),Corner(near,2),Corner(far,2),Corner(far,1),new Color(1f,0.7f,0.7f,1f));
+            Face(Corner(near,2),Corner(near,3),Corner(far,3),Corner(far,2),new Color(0.8f,0.7f,1f,1f));
+            Face(Corner(near,0),Corner(near,1),Corner(far,1),Corner(far,0),new Color(1f,0.8f,0.6f,1f));
+            mesh.Clear();
+            mesh.indexFormat=UnityEngine.Rendering.IndexFormat.UInt16;
+            mesh.SetVertices(points);mesh.SetColors(colors);
+            mesh.SetIndices(indices,MeshTopology.Triangles,0);
+            mesh.RecalculateBounds();
+        }
+
         public static void BuildFrustum(Mesh mesh,float near,float far,float verticalFovDegrees,float aspect){
             float tanHalf=Mathf.Tan(verticalFovDegrees*0.5f*Mathf.Deg2Rad);
             Vector3 Corner(float z,int c)=>new Vector3((c==1||c==2?1f:-1f)*tanHalf*aspect*z,(c>=2?1f:-1f)*tanHalf*z,z);

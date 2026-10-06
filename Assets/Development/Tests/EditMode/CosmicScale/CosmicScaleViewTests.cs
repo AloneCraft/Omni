@@ -128,6 +128,67 @@ namespace Omni.CosmicScale.Tests{
         /// 主役（u の四捨五入）の縁だけで高さを決めていたとき、高さを 1.25 倍刻みで探していたとき、far に入れる天体を主役で切り替えていたときは、
         /// 天体が 1 つ進むたびに高さや far が跳び、俯瞰がワープして見えました。
         /// </summary>
+        /// <summary>
+        /// 視錐台の 6 面は、どれも内側（視錐台の中心の側）が表になる巻き順で、4 つの角が同じ平面にあり、外側から見ると裏面です
+        /// （2026-10-06 のユーザーの指示「この視錐台の中から見える面の向きにして」）。
+        /// </summary>
+        [Test]
+        public void FrustumFacesFaceInward(){
+            var mesh=new Mesh();
+            try{
+                CosmicObserverView.BuildFrustumFaces(mesh,0.3f,100f,50f,3.5f);
+                Vector3[] vertices=mesh.vertices;int[] indices=mesh.GetIndices(0);
+                Assert.That(indices.Length,Is.EqualTo(36),"6 面 × 2 三角形");
+                Vector3 center=new Vector3(0,0,50.15f);
+                for(int t=0;t<indices.Length;t+=3){
+                    Vector3 a=vertices[indices[t]],b=vertices[indices[t+1]],c=vertices[indices[t+2]];
+                    Vector3 normal=Vector3.Cross(b-a,c-a);
+                    Assert.That(Vector3.Dot(normal,center-(a+b+c)/3f),Is.GreaterThan(0f),"三角形 "+(t/3)+" は内側が表");
+                }
+            }finally{UnityEngine.Object.DestroyImmediate(mesh);}
+        }
+
+        /// <summary>
+        /// 俯瞰のプリセット: 左・右は主カメラの軸に直角に横から、視錐台の奥行きの中央を向き、手前に張り出す側面の翼の外に置く。
+        /// 内部は視錐台の内側（near の面の先、側面の内側）で前方を向く。
+        /// </summary>
+        [Test]
+        public void OverviewPresetsPlaceTheCameraBesideAndInsideTheFrustum(){
+            const float length=93.5f,fov=50f,aspect=3.5f;
+            float tanHalf=Mathf.Tan(20f*0.5f*Mathf.Deg2Rad),tanV=Mathf.Tan(fov*0.5f*Mathf.Deg2Rad);
+            foreach(var preset in new[]{CosmicObserverView.OverviewPreset.Left,CosmicObserverView.OverviewPreset.Right}){
+                CosmicObserverView.PresetPose(preset,length,fov,aspect,tanHalf,aspect,out Vector3 position,out Quaternion rotation);
+                float side=preset==CosmicObserverView.OverviewPreset.Right?1f:-1f;
+                Assert.That(Mathf.Sign(position.x),Is.EqualTo(side),preset+" の側");
+                Assert.That(Mathf.Abs(position.x),Is.GreaterThan(length*tanV*aspect),preset+" は側面の翼の外");
+                Assert.That(position.z,Is.EqualTo(length*0.5f).Within(1e-3f),preset+" は奥行きの中央");
+                Vector3 forward=rotation*Vector3.forward,up=rotation*Vector3.up;
+                Assert.That(Vector3.Dot(forward,new Vector3(-side,0,0)),Is.GreaterThan(0.999f),preset+" は軸に直角に軸を向く");
+                Assert.That(Vector3.Dot(up,Vector3.up),Is.GreaterThan(0.999f),preset+" の上は主カメラの上");
+            }
+            CosmicObserverView.PresetPose(CosmicObserverView.OverviewPreset.Inside,length,fov,aspect,tanHalf,aspect,out Vector3 inside,out Quaternion insideRotation);
+            Assert.That(inside.z,Is.GreaterThan(0.3f),"near の面の先");
+            Assert.That(Mathf.Abs(inside.y),Is.LessThan(inside.z*tanV),"上下の面の内側");
+            Assert.That(Mathf.Abs(inside.x),Is.LessThan(inside.z*tanV*aspect),"左右の面の内側");
+            Assert.That(Vector3.Dot(insideRotation*Vector3.forward,Vector3.forward),Is.GreaterThan(0.99f),"前方を向く");
+        }
+
+        [Test]
+        public void OverviewFieldOfViewIsRememberedPerPreset(){
+            var host=new GameObject("ObserverViewTest");
+            try{
+                var view=host.AddComponent<CosmicObserverView>();
+                Assert.That(view.FieldOfView,Is.EqualTo(CosmicObserverView.DefaultFieldOfView));
+                view.FieldOfView=35f;
+                view.Preset=CosmicObserverView.OverviewPreset.Inside;
+                Assert.That(view.FieldOfView,Is.EqualTo(CosmicObserverView.InsideDefaultFieldOfView));
+                Assert.That(view.ShowsRuler,Is.False);
+                view.Preset=CosmicObserverView.OverviewPreset.Top;
+                Assert.That(view.FieldOfView,Is.EqualTo(35f));
+                Assert.That(view.ShowsRuler,Is.True);
+            }finally{UnityEngine.Object.DestroyImmediate(host);}
+        }
+
         [Test]
         public void OverviewHeightAndReachChangeContinuously(){
             float tan=Mathf.Tan(CosmicObserverView.DefaultFieldOfView*0.5f*Mathf.Deg2Rad),aspect=16f/9f*2f;
