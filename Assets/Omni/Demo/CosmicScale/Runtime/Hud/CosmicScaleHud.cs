@@ -304,6 +304,7 @@ namespace Omni.CosmicScale{
             if(entry.Kind==CosmicKind.Structure||entry.Kind==CosmicKind.Universe){notes.Add(CosmicStrings.Get("caption.approximate"));}
             this.m_Note.text=string.Join("  ",notes);
             this.m_Phase.text=CosmicStrings.Get(state.MapWeight>0.5f?"caption.map":"caption.row");
+            this.FitCaption();
             // 冒頭の題名は最初の数段だけ。
             float title=(float)(1-CosmicMath.SmoothStep(1.5,2.5,state.U));
             this.m_Title.style.opacity=title;this.m_Subtitle.style.opacity=title;
@@ -317,6 +318,40 @@ namespace Omni.CosmicScale{
             float subtitleBottom=this.m_Subtitle.worldBound.yMax;
             this.m_Phase.style.opacity=titleShown&&this.m_Phase.worldBound.yMin<subtitleBottom?0f:1f;
             if(titleShown&&this.m_Name.worldBound.yMin<subtitleBottom){this.m_Subtitle.style.opacity=0f;}
+        }
+
+        /// <summary>主役の説明の文字の大きさの基準（事実の文・注記）。</summary>
+        private const int FactFontSize=32,NoteFontSize=26;
+        /// <summary>説明が上へ伸びてよい限り（画面の上端から、ブランドの行の下まで）。</summary>
+        private const float CaptionTopLimit=100f;
+        private string m_FitKey;
+
+        /// <summary>
+        /// 主役の説明（事実の文と注記）が長くて、ブランドの行まで伸びるときは、文字を小さくして収めます（下端は固定なので、長いと名前が上へはみ出て
+        /// 「OMNI/COSMICSCALE」に重なった。中性子星の段など）。収まるまで 0.92 倍ずつ（0.5 倍まで）小さくし、文字・幅・高さが変わったときだけ測ります。
+        /// </summary>
+        private void FitCaption(){
+            float rootWidth=this.m_Root.layout.width,rootHeight=this.m_Root.layout.height;
+            if(!(rootWidth>0&&rootHeight>0)){return;}
+            float bottomOffset=this.m_BottomBlock.style.bottom.value.value;
+            float available=rootHeight-bottomOffset-CaptionTopLimit;
+            string key=this.m_Fact.text+"|"+this.m_Note.text+"|"+this.m_Name.text+"|"+(int)rootWidth+"|"+(int)available;
+            if(key==this.m_FitKey){return;}
+            this.m_FitKey=key;
+            float blockWidth=rootWidth*InfoWidthPercent/100f;
+            float scale=1f;
+            for(int i=0;i<8;i++){
+                int fact=Mathf.RoundToInt(FactFontSize*scale),note=Mathf.RoundToInt(NoteFontSize*scale);
+                this.m_Fact.style.fontSize=fact;this.m_Note.style.fontSize=note;
+                float height=this.m_Phase.MeasureTextSize(this.m_Phase.text,blockWidth,VisualElement.MeasureMode.Exactly,0,VisualElement.MeasureMode.Undefined).y
+                    +6+this.m_Name.MeasureTextSize(this.m_Name.text,blockWidth,VisualElement.MeasureMode.Exactly,0,VisualElement.MeasureMode.Undefined).y
+                    +this.m_Size.MeasureTextSize(this.m_Size.text,blockWidth,VisualElement.MeasureMode.Exactly,0,VisualElement.MeasureMode.Undefined).y
+                    +4+this.m_Fact.MeasureTextSize(this.m_Fact.text,blockWidth,VisualElement.MeasureMode.Exactly,0,VisualElement.MeasureMode.Undefined).y
+                    +2+this.m_Note.MeasureTextSize(this.m_Note.text,blockWidth,VisualElement.MeasureMode.Exactly,0,VisualElement.MeasureMode.Undefined).y;
+                // 測った高さより実際のレイアウトは少し高いので、余裕を見ます。
+                if(height*1.06f<=available||scale<=0.5f){break;}
+                scale*=0.92f;
+            }
         }
 
         private void UpdateLabels(CosmicShotState state,float width,float height){
