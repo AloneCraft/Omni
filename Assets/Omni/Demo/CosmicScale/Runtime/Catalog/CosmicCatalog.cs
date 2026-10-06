@@ -59,6 +59,14 @@ namespace Omni.CosmicScale{
         public double MassSolar{get;set;}
         /// <summary>自転の実際の周期（秒）。中性子星の扁平化と説明に使います（描く速さは表示上の周期、CosmicScaleLooks）。ほかの天体は 0。</summary>
         public double SpinPeriodSeconds{get;set;}
+        /// <summary>
+        /// 惑星の環の内縁と外縁（天体の半径の倍数）。土星は D 環の内縁から A 環の外縁まで（2026-10-06 のユーザーの指示で土星を追加）。
+        /// 外縁が 0 より大きい天体は、見た目の直径を環の外縁の直径にし（梯子の順）、環の物体を別に置きます（CosmicSaturnRing.shader）。
+        /// <see cref="DiskOuterRadii"/>（降着円盤）とは別の値です（円盤のある天体の撮り方・レンズの分岐に入らないように）。
+        /// </summary>
+        public double RingInnerRadii{get;set;}
+        public double RingOuterRadii{get;set;}
+        public bool HasRings=>this.RingOuterRadii>0;
         /// <summary>恒星の表面とコロナの作風（2026-10-06 のユーザーの判断。星ごとに 1 つ、CosmicStarSurfaceShading.hlsl）。ほかの天体は Photosphere。</summary>
         public CosmicStarStyle StarStyle{get;set;}
 
@@ -81,7 +89,7 @@ namespace Omni.CosmicScale{
         /// （直径 × <see cref="DiskOuterRadii"/>）、ほかのブラックホールは事象の地平面ではなく見えている黒い影（光が捕まる範囲、地平面の
         /// <see cref="CosmicCatalog.ShadowPerHorizon"/> 倍）、ほかは直径そのものです。
         /// </summary>
-        public double DisplayDiameterMeters=>this.DiskOuterRadii>0?this.DiameterMeters*this.DiskOuterRadii:
+        public double DisplayDiameterMeters=>this.RingOuterRadii>0?this.DiameterMeters*this.RingOuterRadii:this.DiskOuterRadii>0?this.DiameterMeters*this.DiskOuterRadii:
             this.Kind==CosmicKind.BlackHole?this.DiameterMeters*CosmicCatalog.ShadowPerHorizon:this.DiameterMeters;
         /// <summary>光を曲げるレンズの境界の球（見た目の半径 × CosmicLayout.BlackHoleLensScale）で描く段か（ブラックホールと中性子星）。</summary>
         public bool Lensing=>this.Kind==CosmicKind.BlackHole||this.Kind==CosmicKind.NeutronStar;
@@ -144,6 +152,8 @@ namespace Omni.CosmicScale{
             return -omegaBar2*(1.030*compactness-0.788);
         }
         public const string AnchorId="MilkyWay";
+        /// <summary>土星の環: D 環の内縁 66,900 km と A 環の外縁 136,775 km（半径 58,232 km の倍数）、見た目の広がりは F 環 140,180 km まで。</summary>
+        public const double SaturnRingInnerRadii=66900.0/58232.0,SaturnRingOuterRadii=136775.0/58232.0,SaturnExtent=140600.0/58232.0;
 
         public static readonly IReadOnlyList<CosmicEntry> All=Build();
         public static int Count=>All.Count;
@@ -231,6 +241,12 @@ namespace Omni.CosmicScale{
                     "An ice giant with the fastest winds in the Solar System.","太陽系で最も速い風が吹く氷の巨大惑星。","NASA Neptune Fact Sheet (volumetric mean radius 24622 km)"),
                 new CosmicEntry("Jupiter","Jupiter","木星",CosmicKind.GasGiant,R,"139822000",m,1,
                     "The largest planet. Its bands flow at different speeds.","最大の惑星。帯ごとに違う速さで大気が流れる。","NASA Jupiter Fact Sheet (volumetric mean radius 69911 km)"),
+                // 土星: 見た目の直径は A 環の外縁（136,775 km）。見た目の広がりは F 環（140,180 km）まで。カメラは土星の段で A 環のすぐ上に降ります（CosmicShot.RingHover）。
+                new CosmicEntry("Saturn","Saturn","土星",CosmicKind.GasGiant,R,"116464000",m,SaturnExtent,
+                    "Its rings are countless pieces of water ice, from grains to boulders, in a sheet often only about 10 m thick.",
+                    "環は砂粒から岩ほどの大きさの無数の水の氷。厚さは多くの所でわずか 10 m ほど。",
+                    "NASA Saturn Fact Sheet (volumetric mean radius 58232 km; rings D 66900 km to A 136775 km, F 140180 km)")
+                    {RingInnerRadii=SaturnRingInnerRadii,RingOuterRadii=SaturnRingOuterRadii},
                 new CosmicEntry("Sun","Sun","太陽",CosmicKind.Star,R,"1391400000",m,1.25,
                     "A G-type main-sequence star.","G 型の主系列星。","IAU 2015 nominal solar radius 695700 km"){StarStyle=CosmicStarStyle.BrightRim},
                 new CosmicEntry("Pollux","Pollux","ポルックス",CosmicKind.Star,R,"8.8",rs,1.2,

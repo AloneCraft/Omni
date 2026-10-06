@@ -213,6 +213,8 @@ namespace Omni.CosmicScale{
                 case "Earth":return Q.Euler(0,0,23.44f);
                 case "Neptune":return Q.Euler(0,0,28.3f);
                 case "Jupiter":return Q.Euler(0,0,3.1f);
+                // 土星: 環の面（物体の Y が法線）を主カメラの水平面からカメラの側へ傾けた向き（CosmicShot.RingOrientation）。
+                case "Saturn":return CosmicShot.RingOrientation;
                 case "Sun":return Q.Euler(0,0,7.25f);
                 // 中性子星: 自転軸（物体の Y）。PSR J0740+6620 は自転軸をカメラ（並びの −Z 側）の方へ 56° 傾け、磁軸のビームが回るたびに視線を横切る向き
                 // （磁軸の傾きは主役のカメラの向きから決める。CosmicScaleLooks）。SAX J1808.4−3658 は降着円盤（XZ 面）を真横から約 28° 上から見る向き。

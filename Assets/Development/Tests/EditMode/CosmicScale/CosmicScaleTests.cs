@@ -778,6 +778,8 @@ namespace Omni.CosmicScale.Tests{
             CosmicLayout layout=CosmicLayout.Default;
             var state=new CosmicShotState(CosmicCatalog.Count);
             for(int i=0;i<CosmicCatalog.Count;i++){
+                // 土星の段は環の上に降りて土星を見上げる特別な撮り方（SaturnStageHoversJustAboveTheRingsWithoutCrossingThem）。
+                if(CosmicCatalog.All[i].HasRings){continue;}
                 CosmicShot.Evaluate(layout,i,state);
                 CosmicLabelPlacement p=CosmicLabelProjection.Project(state.CameraPosition,Quaternion.Inverse(state.CameraRotation),state.TanHalfFov,1920,1080,layout[i].Center,
                     CosmicShot.FrameRadius(CosmicCatalog.All[i]),out _,out _);
@@ -805,6 +807,8 @@ namespace Omni.CosmicScale.Tests{
                     // 入れ子の段を包む物（原子核を包む原子）は、自分が主役になるまでカメラが中にいます（殻の内側から後退して出てくる）。
                     if(i>0&&CosmicCatalog.All[i-1].Phase==CosmicPhase.Nested&&u<i){continue;}
                     double d=CosmicMath.Difference(state.CameraPosition,layout[i].Center).Length;
+                    // 環のある天体（土星）は、カメラが環の殻の中（環の面の上）に入ります。本体の外にいることだけを確かめます。
+                    if(CosmicCatalog.All[i].HasRings){Assert.That(d,Is.GreaterThan(CosmicCatalog.All[i].RadiusMeters*1.02),"u="+u.ToString("0.00")+" 土星の本体");continue;}
                     // 余裕は見た目の半径の 5% と、注視点までの距離の 10%（軌道が次の天体との間に保つ距離、CosmicShot.NextClearanceFraction）の
                     // 小さい方。冒頭のサッカーボールの段では、月の表面は 0.26 m 先のボールのすぐ横にあり、月の半径の 5%（87 km）は撮影の尺度に合わないため。
                     double margin=Math.Min(layout[i].VisualRadius*0.05,state.Distance*CosmicShot.NextClearanceFraction*0.999);
@@ -916,6 +920,45 @@ namespace Omni.CosmicScale.Tests{
             foreach(Color32 c in normal){z+=c.b/255.0*2-1;if(c.b<128){below++;}}
             Assert.That(z/normal.Length,Is.GreaterThan(0.98),"平均はほぼ平ら");
             Assert.That(below,Is.EqualTo(0),"内向きの法線が無い");
+        }
+
+        /// <summary>
+        /// 土星の段（2026-10-06 のユーザーの指示）: 木星から土星の段を経て太陽へ向かう間、カメラは環の面の同じ側（上）にいて面を横切らず、
+        /// 土星の段では A 環の上 RingHoverHeight m に降りる。高さはなめらかに変わり（面の近くでは u の 0.01 ごとに 1.3 倍以内）、
+        /// 土星の中心は段の間ずっと主画面の中（画角の内側）にある。
+        /// </summary>
+        [Test]
+        public void SaturnStageHoversJustAboveTheRingsWithoutCrossingThem(){
+            int k=CosmicShot.RingIndex;
+            Assert.That(k,Is.EqualTo(CosmicCatalog.IndexOf("Saturn")));
+            Assert.That(CosmicCatalog.All[k-1].Id,Is.EqualTo("Jupiter"));
+            Assert.That(CosmicCatalog.All[k+1].Id,Is.EqualTo("Sun"));
+            CosmicLayout layout=CosmicLayout.Default;
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            CosmicVector n=CosmicVector.Rotate(CosmicLayout.OrientationOf(CosmicCatalog.All[k]),new CosmicVector(0,1,0)).Normalized;
+            double previous=double.NaN;
+            var problems=new List<string>();
+            for(double u=k-1;u<=k+1+1e-9;u+=0.01){
+                CosmicShot.Evaluate(layout,u,state);
+                CosmicVector g=CosmicMath.Difference(state.CameraPosition,layout[k].Center);
+                double height=CosmicVector.Dot(g,n);
+                if(!(height>=CosmicShot.RingHoverHeight*0.99)){problems.Add($"u={u:0.00} 高さ {height:0.0} m");}
+                // 面の近く（200 m 未満）では u の 0.01 ごとに 1.3 倍以内、ほかは 3 倍以内（氷の粒が一瞬で通り過ぎない）。
+                double limit=Math.Min(height,previous)<200?1.3:3.0;
+                if(!double.IsNaN(previous)&&Math.Abs(Math.Log(height/previous))>Math.Log(limit)){problems.Add($"u={u:0.00} 高さが跳んだ {previous:0.0}→{height:0.0}");}
+                previous=height;
+                if(Math.Abs(u-k)<=0.5){
+                    CosmicVector v=CosmicVector.Rotate(Quaternion.Inverse(state.CameraRotation),-g);
+                    double tanV=state.TanHalfFov;
+                    if(!(v.Z>0&&Math.Abs(v.Y/v.Z)<tanV&&Math.Abs(v.X/v.Z)<tanV*CosmicShot.MaxMainAspect)){problems.Add($"u={u:0.00} 土星の中心が主画面の外");}
+                }
+            }
+            CosmicShot.Evaluate(layout,k,state);
+            CosmicVector hover=CosmicMath.Difference(state.CameraPosition,layout[k].Center);
+            Assert.That(CosmicVector.Dot(hover,n),Is.EqualTo(CosmicShot.RingHoverHeight).Within(0.5),"土星の段の高さ");
+            double radius=(hover-n*CosmicVector.Dot(hover,n)).Length/CosmicCatalog.All[k].RadiusMeters;
+            Assert.That(radius,Is.InRange(2.098,2.29),"A 環（エンケの間隙より内側）の上");
+            Assert.That(problems,Is.Empty);
         }
 
         [Test]

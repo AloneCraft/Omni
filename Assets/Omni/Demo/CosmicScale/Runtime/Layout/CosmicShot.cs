@@ -219,6 +219,7 @@ namespace Omni.CosmicScale{
                 state.CameraPosition=CosmicMath.Offset(aim,back);
             }
             state.CameraRotation=rotation;
+            ApplyRingHover(layout,u,state);
             state.LogicalNear=LogicalNearAt(layout,state.CameraPosition,u,state.TanHalfFov);
             state.LogicalFar=LogicalFarAt(layout,state.CameraPosition);
             EvaluateWeights(u,state);
@@ -228,6 +229,69 @@ namespace Omni.CosmicScale{
                 double outside=CosmicMath.Difference(state.CameraPosition,layout[k].Center).Length/layout[k].VisualRadius;
                 state.Fade[k]*=(float)CosmicMath.SmoothStep(1.08,1.6,outside);
             }
+        }
+
+        /// <summary>
+        /// 土星の段の撮り方（2026-10-06 のユーザーの指示「輪が視点のすぐ近くに来る。氷が一瞬で通り過ぎたり、止まって土星が見えないのは避ける。
+        /// 土星が見えて輪がやや下」）。環の面は主カメラの水平面を <see cref="RingTiltDegrees"/> だけカメラの側へ傾けた面（CosmicLayout.OrientationOf）で、
+        /// 木星から来るカメラは環の面の上側にいます。段の前後（u = k ± <see cref="RingHoverStart"/>）からカメラを環の面の座標（半径・方位・高さ）で
+        /// 補間して、土星の段では A 環の上（中心から <see cref="RingHoverRadii"/> × 半径、面から <see cref="RingHoverHeight"/> m。氷の粒の層は厚さ ±6 m）に降ろします。
+        /// 高さは対数で補間するので、面に近づくほどゆっくり降り、面を横切りません。視線は土星の中心より <see cref="RingHoverLookUpDegrees"/> 上
+        /// （土星が画面の上寄り、環の面が画面の下、足元に氷の粒）。向きは段の前後の通常の向きから球面補間します。
+        /// </summary>
+        public const double RingTiltDegrees=20,RingHoverRadii=2.2,RingHoverHeight=12,RingHoverLookUpDegrees=8,RingHoverStart=0.85,RingHoverFull=0.12;
+
+        /// <summary>環の面の向き（物体の Y が環の面の法線）。主カメラの水平面をカメラの側へ <see cref="RingTiltDegrees"/> 傾けた面。</summary>
+        public static Q RingOrientation=>Q.Euler((float)PitchDegrees,(float)BaseYawDegrees,0)*Q.Euler(-(float)RingTiltDegrees,0,0);
+
+        /// <summary>土星の段 k の降りる重み（0..1）。u = k ± <see cref="RingHoverFull"/> の間は 1、u = k ± <see cref="RingHoverStart"/> の外は 0、間はなめらかに。</summary>
+        public static double RingHoverWeight(int k,double u){
+            double d=Math.Abs(u-k);
+            if(d>=RingHoverStart){return 0;}
+            if(d<=RingHoverFull){return 1;}
+            double t=(RingHoverStart-d)/(RingHoverStart-RingHoverFull);
+            return t*t*t*(t*(t*6-15)+10);
+        }
+
+        /// <summary>土星の段の降りた位置（土星の中心からの差、メートル）と向き。</summary>
+        public static void RingHoverPose(int k,out CosmicVector offset,out Q rotation){
+            CosmicEntry entry=CosmicCatalog.All[k];
+            CosmicVector n=CosmicVector.Rotate(CosmicLayout.OrientationOf(entry),new CosmicVector(0,1,0)).Normalized;
+            CosmicVector back=CosmicVector.Rotate(Q.Euler((float)PitchDegrees,(float)BaseYawDegrees,0),new CosmicVector(0,0,-1));
+            CosmicVector along=(back-n*CosmicVector.Dot(back,n)).Normalized;
+            offset=along*(RingHoverRadii*entry.RadiusMeters)+n*RingHoverHeight;
+            double e=RingHoverLookUpDegrees*Math.PI/180;
+            CosmicVector forward=(-along)*Math.Cos(e)+n*Math.Sin(e);
+            rotation=Q.LookRotation(forward.ToVector3(),n.ToVector3());
+        }
+
+        /// <summary>環のある天体の添字（無ければ −1）。</summary>
+        public static int RingIndex{get{if(s_RingIndex==-2){s_RingIndex=-1;for(int i=0;i<CosmicCatalog.Count;i++){if(CosmicCatalog.All[i].HasRings){s_RingIndex=i;break;}}}return s_RingIndex;}}
+        private static int s_RingIndex=-2;
+
+        private static void ApplyRingHover(CosmicLayout layout,double u,CosmicShotState state){
+            int k=RingIndex;
+            if(k<0){return;}
+            double w=RingHoverWeight(k,u);
+            if(w<=0){return;}
+            CosmicVector n=CosmicVector.Rotate(CosmicLayout.OrientationOf(CosmicCatalog.All[k]),new CosmicVector(0,1,0)).Normalized;
+            CosmicVector g=CosmicMath.Difference(state.CameraPosition,layout[k].Center);
+            RingHoverPose(k,out CosmicVector h,out Q hoverRotation);
+            double gz=CosmicVector.Dot(g,n),hz=CosmicVector.Dot(h,n);
+            CosmicVector gp=g-n*gz,hp=h-n*hz;
+            double gr=Math.Max(gp.Length,1),hr=hp.Length;
+            CosmicVector ga=gp/gr,ha=hp/hr;
+            // 方位は環の面の中で球面補間します。
+            double cosine=Math.Clamp(CosmicVector.Dot(ga,ha),-1,1),angle=Math.Acos(cosine);
+            CosmicVector a=angle<1e-9?ha:(ga*Math.Sin((1-w)*angle)+ha*Math.Sin(w*angle))/Math.Sin(angle);
+            double r=Math.Exp(CosmicMath.Lerp(Math.Log(gr),Math.Log(hr),w));
+            // 高さは対数を 1 − (1 − t)³（t は段からの距離の直線の重み）で補間します。降り始めは速く、面の近くほど遅くなり、氷の粒が一瞬で通り過ぎません
+            // （なめらかな重み w で補間すると、途中で u の 0.01 あたり 2 倍以上の速さで面へ落ちた）。
+            double d=Math.Abs(u-k),t=Math.Clamp((RingHoverStart-d)/(RingHoverStart-RingHoverFull),0,1);
+            double p=1-(1-t)*(1-t)*(1-t);
+            double z=Math.Exp(CosmicMath.Lerp(Math.Log(Math.Max(gz,hz)),Math.Log(hz),p));
+            state.CameraPosition=CosmicMath.Offset(layout[k].Center,a.Normalized*r+n*z);
+            state.CameraRotation=Q.Slerp(state.CameraRotation,hoverRotation,(float)w);
         }
 
         /// <summary>表示の重み・発光の倍率・露出・入れ子の重み。</summary>

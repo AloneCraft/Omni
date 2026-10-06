@@ -1,0 +1,200 @@
+// 土星の環（CosmicSaturnRing の ForwardLit）。殻（単位直径の球、半径 0.5 = 土星の半径 × 見た目の広がり）の中で、環の面（物体の y = 0）と
+// 氷の粒を光線で描きます。画像は使いません（環の動径の濃さは観測の値に基づく関数、粒は手続き）。
+// ・遠景: 光線と環の面の交点の動径（土星の半径の単位）から光学的厚さ τ を求め、薄い層の一回散乱で反射（光と同じ側）と透過（逆光、前方散乱）を
+//   求めます。不透明度は 1 − exp(−τ/μ)。土星の本影は交点から光源への線分と土星の球で判定します。
+// ・近景: カメラが環の面のすぐ上（_CosmicRingEye.w > 0.5）のとき、面の厚さ ±H の層を一辺 c の立方体の格子に区切り、格子ごとの乱数で氷の粒
+//   （半径 0.12〜0.9 m の球）を置き、光線を格子でたどって最初の粒を描きます。座標はカメラの近くの基準点からのメートル
+//   （_CosmicRingEye.xyz、格子の通し番号は _CosmicRingAnchor）。物体空間の座標（単位 2.8e8 m）では粒の大きさを表せないためです。
+//   氷: 拡散、なめらかな鏡面、粒ごとの小さな面（ファセット）のきらめき（時間で少し瞬く）、逆光の透け。画面で小さすぎる粒は遠景に任せます。
+// _CosmicP0: x = 見た目の広がり（殻の半径 ÷ 土星の半径）、y = 環の内縁、z = A 環の外縁（土星の半径の倍数）、w = 明るさ。
+// _CosmicP1: xyz = 光源の向き（物体空間）。_CosmicP2: x = 物体空間の単位の長さ（m、殻の直径）。
+#ifndef COSMIC_SATURN_RING_SHADING_INCLUDED
+#define COSMIC_SATURN_RING_SHADING_INCLUDED
+
+// x = カメラの基準点からの位置（環の面の座標、m）、y = 環の面からの高さ（m）、z = 位置、w = 1 なら近景を描く。
+float4 _CosmicRingEye;
+// x, z = 基準点の格子の通し番号（環の面の座標）。
+float4 _CosmicRingAnchor;
+
+#define COSMIC_RING_SLAB 4.0
+#define COSMIC_RING_CELL 2.0
+#define COSMIC_RING_STEPS 96
+// 近景で深度に使う距離の下限（物体空間の単位、約 28 万 km）。カメラの数十 m 先の点は、物体空間の float（単位 2.8 億 m）ではカメラの位置と区別できず、
+// 深度がカメラの位置になって深度テストで消えていました。土星の面（約 0.25 単位先）よりずっと手前なので、環は土星の手前に描かれます。
+#define COSMIC_RING_MIN_DEPTH 0.001
+
+float CosmicRingBand(float x, float a, float b, float edge)
+{
+    return smoothstep(a - edge, a + edge, x) * (1.0 - smoothstep(b - edge, b + edge, x));
+}
+
+// 動径 x（土星の半径の単位）の光学的厚さと、色合い。edge は画素の動径方向の大きさ（境界のちらつきを抑える）。
+float CosmicRingTau(float x, float edge, out float3 tint)
+{
+    // 細い環の重なり（リングレット）: 動径の 1 次元のノイズ。画素より細かい成分は弱めます。
+    float fine = CosmicNoise(float3(x * 420.0, 1.7, 0.3));
+    float fineWeight = saturate(1.0 - edge * 900.0);
+    float ringlets = 1.0 + 0.45 * fine * fineWeight;
+    float mid = CosmicNoise(float3(x * 60.0, 5.1, 2.9));
+    float d = 0.012 * CosmicRingBand(x, 1.149, 1.279, edge);
+    float c = 0.09 * (1.0 + 0.5 * mid) * CosmicRingBand(x, 1.282, 1.580, edge) * ringlets;
+    float bInner = lerp(1.1, 2.6, smoothstep(1.58, 1.76, x));
+    float b = bInner * (1.0 + 0.15 * mid) * CosmicRingBand(x, 1.580, 2.019, edge) * ringlets;
+    float cassini = 0.10 * CosmicRingBand(x, 2.019, 2.098, edge);
+    float encke = CosmicRingBand(x, 2.2912, 2.2967, max(edge, 0.0004));
+    float keeler = CosmicRingBand(x, 2.3438, 2.3448, max(edge, 0.0003));
+    float a = lerp(0.65, 0.45, smoothstep(2.10, 2.34, x)) * CosmicRingBand(x, 2.098, 2.3488, edge) * (1.0 - 0.95 * encke) * (1.0 - 0.8 * keeler) * ringlets;
+    float f = 0.35 * CosmicRingBand(x, 2.4060, 2.4086, max(edge, 0.0006));
+    float tau = d + c + b + cassini + a + f;
+    float3 colorC = float3(0.50, 0.46, 0.42), colorB = float3(0.86, 0.77, 0.62), colorA = float3(0.78, 0.74, 0.68);
+    tint = (c * colorC + b * colorB + (a + cassini + d + f) * colorA) / max(tau, 1e-4);
+    return tau;
+}
+
+// 点 p（物体空間）が土星の本影の中か（1 = 日なた、0 = 影）。
+float CosmicRingSunlit(float3 p, float3 lightDir)
+{
+    float planet = 0.5 / max(_CosmicP0.x, 1.0);
+    float along = dot(p, lightDir);
+    if (along >= 0.0) return 1.0;
+    float miss = length(p - lightDir * along);
+    return smoothstep(planet * 0.97, planet * 1.03, miss);
+}
+
+// 遠景の環（面の交点）。premultiplied の色と、当たった距離（物体空間、当たらなければ −1）。
+float4 CosmicRingFar(float3 origin, float3 direction, float pixelAngle, out float hitDistance)
+{
+    hitDistance = -1.0;
+    if (abs(direction.y) < 1e-6) return 0;
+    float t = -origin.y / direction.y;
+    if (t <= 0.0) return 0;
+    float3 p = origin + direction * t;
+    float toRadii = 2.0 * _CosmicP0.x;
+    float x = length(p.xz) * toRadii;
+    if (x < _CosmicP0.y || x > 2.42) return 0;
+    float mu = abs(direction.y);
+    float edge = max(pixelAngle * t * toRadii / max(mu, 0.02), 1e-5);
+    float3 tint;
+    float tau = CosmicRingTau(x, edge, tint);
+    if (tau <= 1e-5) return 0;
+    float3 lightDir = normalize(_CosmicP1.xyz);
+    float mu0 = max(abs(lightDir.y), 0.02);
+    bool lit = sign(lightDir.y) == sign(origin.y);
+    float intensity;
+    if (lit)
+    {
+        // 光と同じ側から見る（反射）。後方散乱でやや明るい。
+        intensity = mu0 / (mu0 + mu) * (1.0 - exp(-tau * (1.0 / mu + 1.0 / mu0))) * 1.6;
+    }
+    else
+    {
+        // 逆光（透過）。薄い所ほど光が抜け、前方散乱で光源の近くが明るい。
+        float transmitted = abs(exp(-tau / mu0) - exp(-tau / mu)) * mu0 / max(abs(mu0 - mu), 1e-3);
+        intensity = transmitted * (0.6 + 2.0 * pow(saturate(dot(direction, lightDir)), 4.0));
+    }
+    float sunlit = CosmicRingSunlit(p, lightDir);
+    float alpha = 1.0 - exp(-tau / mu);
+    float3 color = tint * intensity * sunlit * _CosmicKeyLight.w * _CosmicP0.w;
+    hitDistance = t;
+    return float4(color, alpha);
+}
+
+// 近景の氷の粒。当たれば true（color は不透明の色、distanceMeters はカメラからの距離 m）。marchEnd はたどり終えた距離。
+bool CosmicRingNear(float3 eye, float3 direction, float pixelAngle, out float3 color, out float distanceMeters, out float marchEnd)
+{
+    color = 0;
+    distanceMeters = 0;
+    marchEnd = 0;
+    if (direction.y >= -1e-4 || eye.y <= COSMIC_RING_SLAB) return false;
+    float tEnter = (eye.y - COSMIC_RING_SLAB) / -direction.y;
+    float tExit = (eye.y + COSMIC_RING_SLAB) / -direction.y;
+    float3 p = eye + direction * (tEnter + 1e-3);
+    float c = COSMIC_RING_CELL;
+    int3 cell = int3(floor(p / c));
+    int3 stepDir = int3(direction.x > 0 ? 1 : -1, direction.y > 0 ? 1 : -1, direction.z > 0 ? 1 : -1);
+    float3 inv = 1.0 / max(abs(direction), 1e-6);
+    float3 next = (float3(cell) + max(float3(stepDir), 0)) * c;
+    float3 tMax = tEnter + abs(next - p) * inv;
+    float3 tDelta = c * inv;
+    float t = tEnter;
+    int2 anchor = int2(_CosmicRingAnchor.x, _CosmicRingAnchor.z);
+    float3 lightDir = normalize(_CosmicP1.xyz);
+    [loop] for (int i = 0; i < COSMIC_RING_STEPS; i++)
+    {
+        if (t > tExit) break;
+        int3 global = int3(cell.x + anchor.x, cell.y, cell.z + anchor.y);
+        float3 h = CosmicHash3(global);
+        if (h.x < 0.16)
+        {
+            float3 h2 = CosmicHash3(global + int3(7, 131, 17));
+            float radius = 0.12 + 0.78 * h.y * h.y * h.y;
+            float room = max(c * 0.5 - radius, 0.0);
+            float3 center = (float3(cell) + 0.5) * c + (h2 - 0.5) * 2.0 * room;
+            float2 hit = CosmicRaySphere(eye - center, direction, radius);
+            // 画面で小さすぎる粒（1 画素未満）は描かず、遠景の帯に任せます。
+            if (hit.x > 0.0 && radius / max(hit.x * pixelAngle, 1e-6) > 0.6)
+            {
+                float3 position = eye + direction * hit.x;
+                float3 normal = normalize(position - center);
+                // 氷の塊の凸凹（3 次元ノイズ）と、小さな平らな面（ファセット）。
+                float3 local = (position - center) / radius;
+                normal = normalize(normal + 0.35 * float3(CosmicNoise(local * 2.3 + h * 17.0), CosmicNoise(local * 2.3 + h * 29.0 + 3.1), CosmicNoise(local * 2.3 + h * 41.0 + 7.3)));
+                // 小さな平らな面（ファセット）: 粒の表面の向きを 3 次元のノイズの勾配で細かく傾けます（格子で区切ると四角い模様になった）。
+                float3 fq = local * 6.0 + h * 13.0;
+                float3 facet = normalize(normal + 0.6 * float3(CosmicNoise(fq) - CosmicNoise(fq + float3(0.7, 0, 0)), CosmicNoise(fq) - CosmicNoise(fq + float3(0, 0.7, 0)), CosmicNoise(fq) - CosmicNoise(fq + float3(0, 0, 0.7))) * 4.0);
+                float3 ice = lerp(float3(0.94, 0.93, 0.91), float3(0.86, 0.80, 0.70), h.z * 0.6);
+                float nl = dot(normal, lightDir);
+                float diffuse = saturate(nl) * 0.85 + saturate(-nl) * 0.06;
+                float3 view = -direction;
+                float smoothSpecular = pow(saturate(dot(reflect(-lightDir, normal), view)), 40.0) * 0.5;
+                float twinkle = 0.55 + 0.45 * sin(CosmicSeconds() * (2.0 + 3.0 * h2.x) + h2.y * 40.0);
+                float glint = pow(saturate(dot(reflect(-lightDir, facet), view)), 300.0) * 9.0 * twinkle;
+                float backlit = pow(saturate(dot(direction, lightDir)), 6.0) * 0.35;
+                // 層の下の方の粒ほど、上の粒の影で暗い（光が上から来るとき）。
+                float depthShade = lerp(0.55, 1.0, saturate((position.y + COSMIC_RING_SLAB) / (2.0 * COSMIC_RING_SLAB)));
+                float sunlit = CosmicRingSunlit(float3(0, 0, 0), lightDir);
+                float3 saturnshine = float3(0.06, 0.05, 0.035) * saturate(0.5 + 0.5 * normal.y);
+                color = (ice * (diffuse * depthShade + backlit) + (smoothSpecular + glint) * float3(1.0, 0.98, 0.94)) * sunlit * _CosmicKeyLight.w * _CosmicP0.w
+                    + ice * saturnshine;
+                distanceMeters = hit.x;
+                return true;
+            }
+        }
+        // 次の格子へ。
+        if (tMax.x < tMax.y && tMax.x < tMax.z) { t = tMax.x; tMax.x += tDelta.x; cell.x += stepDir.x; }
+        else if (tMax.y < tMax.z) { t = tMax.y; tMax.y += tDelta.y; cell.y += stepDir.y; }
+        else { t = tMax.z; tMax.z += tDelta.z; cell.z += stepDir.z; }
+    }
+    marchEnd = t;
+    return false;
+}
+
+float4 CosmicShellShade(CosmicRay ray)
+{
+    float hit;
+    float scale = max(_CosmicP2.x, 1.0);
+    bool near = _CosmicRingEye.w > 0.5 && !CosmicIsObserverPass();
+    float3 origin = ray.origin;
+    if (near)
+    {
+        // 近景の間は、環の面からの高さを正確な値（m）に置き換えます（物体空間の位置の精度は数十 m しかない）。
+        origin.y = _CosmicRingEye.y / scale;
+        float3 color;
+        float meters, marchEnd;
+        if (CosmicRingNear(_CosmicRingEye.xyz, ray.direction, ray.pixelAngle, color, meters, marchEnd))
+        {
+            g_CosmicShellHitDistance = max(meters / scale, COSMIC_RING_MIN_DEPTH);
+            return float4(color, 1.0);
+        }
+        // 粒に当たらなかった光線は、描き分けられない小さな粒の層（遠景の帯と同じ光学的厚さ）を通ります。
+        float4 far = CosmicRingFar(origin, ray.direction, ray.pixelAngle, hit);
+        if (hit < 0.0) return 0;
+        g_CosmicShellHitDistance = max(hit, COSMIC_RING_MIN_DEPTH);
+        return far;
+    }
+    float4 color = CosmicRingFar(origin, ray.direction, ray.pixelAngle, hit);
+    if (hit >= 0.0) g_CosmicShellHitDistance = hit;
+    return color;
+}
+
+#endif

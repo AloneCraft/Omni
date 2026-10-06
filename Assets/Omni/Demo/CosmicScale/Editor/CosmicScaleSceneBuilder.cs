@@ -65,6 +65,10 @@ namespace Omni.CosmicScale.Editor{
             CosmicShaderKind.BlackHole=>"CosmicBlackHole",CosmicShaderKind.Micro=>"CosmicMicroLit",CosmicShaderKind.Marks=>"CosmicMicroMarks",_=>"CosmicVolume",
         }+".shader";
         public const string CoronaShaderPath=ShaderFolder+"/CosmicStarCorona.shader";
+        public const string RingShaderPath=ShaderFolder+"/CosmicSaturnRing.shader";
+        /// <summary>土星の環の明るさ（土星の大気の明るさとそろえる演出の倍率）と描画の順（不透明の後、コロナ・ブラックホールの前）。</summary>
+        public const float RingBrightness=1.0f;
+        public const int RingRenderQueue=2940;
         /// <summary>画像のガイドの星雲の星（形の模型がある星雲ごとに、本体と同じ位置・向き・大きさの別の Logical Transform に描く）。</summary>
         public const string NebulaStarsShaderPath=ShaderFolder+"/CosmicNebulaStars.shader";
         /// <summary>星雲の星の点の半径の最小と最大（画素）。</summary>
@@ -166,6 +170,14 @@ namespace Omni.CosmicScale.Editor{
                     var surface=surfacePose.GetComponent<CosmicPlanetSurface>();if(surface==null){surface=surfacePose.gameObject.AddComponent<CosmicPlanetSurface>();}
                     splitSurfaces.Add((surface,entry,BodyMaterial(i,entry,look,SurfaceMaterialSuffix,PatchShaderPath),pose.GetComponent<MeshRenderer>()));
                 }
+                if(entry.HasRings){
+                    // 土星の環: 土星と同じ位置・向きの別の Logical Transform（直径 × 見た目の広がりの殻、CosmicSaturnRing.shader）。
+                    L.Transform ring=Root(world,entry.Id+" Ring",placement.Center,CosmicMath.Rotation(placement.Rotation));
+                    double ringScaleMeters=entry.DiameterMeters*entry.Extent;
+                    L.Scalar ringScale=CosmicMath.Number(ringScaleMeters);
+                    ring.LocalScale=new L.Vector3(ringScale,ringScale,ringScale);ring.SyncUnityTransform();
+                    Renderer(ring.gameObject,sphere,RingMaterial(i,entry,look,ringScaleMeters,placement.Rotation));
+                }
                 if(look.CoronaRatio>0){
                     // コロナの殻は恒星と同じ位置・向きで、直径 × CoronaRatio の Scale を持つ別の Logical Transform にします。
                     // 恒星の Unity の子（localScale）にすると、シェーダーが物体空間へ戻す視点に子の倍率が入らず、
@@ -258,6 +270,20 @@ namespace Omni.CosmicScale.Editor{
             Apply(material,index,0,look.Seed,new Vector4(0,0,0,look.P0.w*look.P1.w),Vector4.zero,new Vector4(NebulaStarMinRadius,NebulaStarMaxRadius,0,0),Vector4.zero);
             Vector4 body=material.GetVector("_CosmicBody");body.w=CosmicVolumeAtlas.CodeOf(entry.Id);material.SetVector("_CosmicBody",body);
             material.renderQueue=look.RenderQueue+1;
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        /// <summary>
+        /// 土星の環の材質: P0 = (見た目の広がり, 環の内縁, A 環の外縁, 明るさ)、P1 = 光源の向き（物体空間、主光源 CosmicScaleDirector.KeyLightDirection を
+        /// 環の向きの逆で戻したもの）、P2.x = 物体空間の単位の長さ（m、殻の直径）。
+        /// </summary>
+        private static Material RingMaterial(int index,CosmicEntry entry,CosmicLook look,double scaleMeters,Quaternion rotation){
+            Material material=ShaderMaterial(Folder+"/Materials/"+entry.Id+"Ring.mat",entry.Id+"Ring",RingShaderPath);
+            Vector3 light=(Quaternion.Inverse(rotation)*CosmicScaleDirector.KeyLightDirection).normalized;
+            Apply(material,index,0,look.Seed,new Vector4((float)entry.Extent,(float)entry.RingInnerRadii,(float)entry.RingOuterRadii,RingBrightness),
+                new Vector4(light.x,light.y,light.z,0),new Vector4((float)scaleMeters,0,0,0),Vector4.zero);
+            material.renderQueue=RingRenderQueue;
             EditorUtility.SetDirty(material);
             return material;
         }

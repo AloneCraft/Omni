@@ -342,6 +342,35 @@ namespace Omni.CosmicScale{
 
         private void OnDisable(){Shader.SetGlobalVector(MainViewId,Vector4.zero);}
 
+        private static readonly int RingEyeId=Shader.PropertyToID("_CosmicRingEye"),RingAnchorId=Shader.PropertyToID("_CosmicRingAnchor");
+        /// <summary>土星の環の近景（氷の粒）を描く高さの上限（m）と、粒の座標の基準点の格子（m、環の粒の格子 2 m の倍数）。</summary>
+        public const double RingNearHeight=3000,RingAnchorSize=1024;
+
+        /// <summary>
+        /// 土星の環の近景のための、カメラの環の面の座標（CosmicSaturnRingShading.hlsl の _CosmicRingEye・_CosmicRingAnchor）。
+        /// 土星の中心からの差を Logical のまま求めてから倍精度で環の面の座標へ回し、基準点（<see cref="RingAnchorSize"/> m の格子）からの差（m）と
+        /// 基準点の格子の通し番号に分けます（物体空間の float では、中心から 1.3 億 m の所の数 m の粒を表せない）。
+        /// 環の面のすぐ上（高さ <see cref="RingNearHeight"/> m 未満）のときだけ w = 1。
+        /// </summary>
+        public static void WriteRingEye(CosmicShotState state){
+            int k=CosmicShot.RingIndex;
+            var eye=Vector4.zero;var anchor=Vector4.zero;
+            if(k>=0&&state!=null){
+                CosmicVector offset=CosmicMath.Difference(state.CameraPosition,CosmicLayout.Default[k].Center);
+                CosmicVector local=CosmicVector.Rotate(Quaternion.Inverse(CosmicLayout.OrientationOf(CosmicCatalog.All[k])),offset);
+                if(Math.Abs(local.Y)<RingNearHeight){
+                    double ax=Math.Floor(local.X/RingAnchorSize),az=Math.Floor(local.Z/RingAnchorSize);
+                    eye=new Vector4((float)(local.X-ax*RingAnchorSize),(float)local.Y,(float)(local.Z-az*RingAnchorSize),1);
+                    // 格子の通し番号（2 m の格子で、基準点 1 つあたり 512 個）。int に収まるよう 65536 の剰余を取ります。
+                    int cells=(int)(RingAnchorSize/2.0);
+                    anchor=new Vector4((float)(Mod(ax,65536)*cells),0,(float)(Mod(az,65536)*cells),0);
+                }
+            }
+            Shader.SetGlobalVector(RingEyeId,eye);
+            Shader.SetGlobalVector(RingAnchorId,anchor);
+        }
+        private static double Mod(double a,double m)=>a-Math.Floor(a/m)*m;
+
         /// <summary>shader の global を書きます（Edit モードの見た目を整えるため Scene Builder からも呼びます）。</summary>
         public static void WriteGlobals(CosmicShotState state,double time,Vector4[] buffer){
             CosmicNoiseVolume.EnsureGlobal();
@@ -351,6 +380,7 @@ namespace Omni.CosmicScale{
             Shader.SetGlobalVectorArray(StateId,buffer);
             Shader.SetGlobalVector(TimeId,new Vector4((float)time,(float)(time/60.0),0,0));
             Shader.SetGlobalVector(KeyLightId,new Vector4(KeyLightDirection.x,KeyLightDirection.y,KeyLightDirection.z,1.05f));
+            WriteRingEye(state);
             // 空: x = 星の明るさ（銀河の外へ出たら減らす）、y = 遠方の銀河の場、z = 入れ子の重み。
             double galaxy=CosmicMath.SmoothStep(CosmicCatalog.AnchorIndex-0.5,CosmicCatalog.AnchorIndex+0.6,state.U);
             float stars=(float)(1-galaxy);

@@ -82,6 +82,12 @@ struct CosmicRay
 
 float4 CosmicShellShade(CosmicRay ray);
 
+#if defined(COSMIC_SHELL_DEPTH_FROM_HIT)
+// 殻の中の物（土星の環の面と氷の粒）が当たった点の、視線の上の距離（物体空間の単位）。CosmicShellShade が書き、深度に使います。
+// 当たらなかった画素は負のまま（殻の面の深度）。
+static float g_CosmicShellHitDistance = -1.0;
+#endif
+
 void CosmicShellFragment(CosmicShellVaryings input, out half4 outputColor : SV_Target, out float outputDepth : SV_Depth)
 {
     UNITY_SETUP_INSTANCE_ID(input);
@@ -105,7 +111,13 @@ void CosmicShellFragment(CosmicShellVaryings input, out half4 outputColor : SV_T
     float4 color = CosmicShellShade(ray) * fade;
 #endif
     outputColor = half4(color);
-#if defined(COSMIC_SHELL_CENTER_DEPTH)
+#if defined(COSMIC_SHELL_DEPTH_FROM_HIT)
+    // 当たった点の深度（手前の不透明の天体との前後を正しくする。土星の環が土星の手前と奥で隠れ方を変える）。
+    if (g_CosmicShellHitDistance >= 0.0)
+        outputDepth = CosmicInvariantFragmentDepth(float4(ray.origin + ray.direction * g_CosmicShellHitDistance, 1), input.positionCS.z);
+    else
+        outputDepth = CosmicInvariantFragmentDepth(input.positionOS, input.positionCS.z);
+#elif defined(COSMIC_SHELL_CENTER_DEPTH)
     // 境界の球の中心と同じ距離にある、この画素の視線上の点の深度（ブラックホール。球の中にある隣の天体を上書きしないため）。
     // 中心そのものの深度（奥行き z）を全画素に使うと、画面の横にある大きな球（カメラからほぼ真横の中心）では z がほぼ 0 で
     // 深度が最も手前になり、ずっと手前の天体の上に円盤が描かれていました（太陽の段で、はくちょう座A がポルックスの上に出た）。

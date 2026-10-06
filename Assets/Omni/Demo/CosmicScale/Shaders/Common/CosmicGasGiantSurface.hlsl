@@ -6,7 +6,7 @@
 // ・巨大渦（GiantVortex）: 局所の回転軸まわりに、中心ほど速い角速度で標本化点を回す楕円の渦。帯とは別の速さで経度方向に漂流します。
 // ・小渦: シードで決まる白い楕円の渦。寿命（出現→成熟→消滅）を持ち、消えるたびに別の場所へ現れます。
 // 実際の木星では帯の相対的な流れは自転の約1%で目に見えないため、演出として 5〜10% に強めています（設計書「時間スケール」）。
-// _CosmicBody.y: 0 = 木星、1 = 海王星。_CosmicP0: x = 自転の表示周期（秒）、y = 流れの強さ、z = リセットの周期（秒）、w = 巨大渦の内部回転の周期（秒）。
+// _CosmicBody.y: 0 = 木星、1 = 海王星、2 = 土星（淡い黄土色の帯、目立つ渦は無し）。_CosmicP0: x = 自転の表示周期（秒）、y = 流れの強さ、z = リセットの周期（秒）、w = 巨大渦の内部回転の周期（秒）。
 #ifndef COSMIC_GAS_GIANT_SURFACE_INCLUDED
 #define COSMIC_GAS_GIANT_SURFACE_INCLUDED
 
@@ -18,6 +18,11 @@ float CosmicZonalWind(float b, uint style)
     {
         // 海王星: 赤道で逆行（-）、中緯度で順行（+）の滑らかな分布。
         return -0.9 * cos(phi * 2.2) + 0.25;
+    }
+    if (style == 2)
+    {
+        // 土星: 赤道の幅広く強い順行ジェットと、弱い交互の帯。
+        return 0.8 * exp(-phi * phi * 6.0) + 0.25 * sin(phi * 14.0);
     }
     // 木星: 交互の帯のジェット（緯度方向に約 7 往復）を、極へ向かって弱めます。
     float jets = sin(phi * 21.0 + 0.4) * 0.5 + sin(phi * 9.5) * 0.3;
@@ -34,6 +39,15 @@ float3 CosmicBandColor(float b, float detail, uint style)
         float band = 0.5 + 0.5 * sin(phi * 9.0 + detail * 1.5);
         float3 c = lerp(deep, light, band * 0.45 + 0.25 * detail);
         return lerp(c, float3(0.55, 0.68, 0.92), smoothstep(0.75, 0.95, abs(b)));
+    }
+    if (style == 2)
+    {
+        // 土星: 淡い黄土色の帯（コントラストは木星よりずっと弱い）、極は青みがかった灰色。
+        float s2 = sin(phi * 13.0 + detail * 1.2) + 0.4 * sin(phi * 37.0 + 0.7 + detail * 2.0);
+        float3 pale = float3(0.88, 0.80, 0.62), ochre = float3(0.74, 0.62, 0.42);
+        float3 c2 = lerp(ochre, pale, smoothstep(-0.8, 0.9, s2)) * (0.9 + 0.2 * (0.5 + 0.5 * detail));
+        c2 = lerp(c2, c2 * float3(1.04, 1.0, 0.9), exp(-phi * phi * 20.0));
+        return lerp(c2, float3(0.55, 0.60, 0.66), smoothstep(0.8, 0.97, abs(b)));
     }
     // 木星: 明るい「帯（zone）」と赤茶色の「縞（belt）」。
     // 主な帯（約 7 本）と細い縞（約 3 倍の細かさ）を重ねます。
@@ -112,6 +126,8 @@ float3 CosmicGasGiantAtmosphere(float3 q, float t, float footprint, uint style, 
         float3 c = CosmicBandColor(b, clouds, style);
         // 大赤斑の色（赤橙の芯）と、海王星の大暗斑（暗い青）。
         float3 spot = style == 1 ? float3(0.05, 0.10, 0.35) : float3(0.72, 0.30, 0.16);
+        // 土星には大赤斑のような目立つ渦を描きません。
+        if (style == 2) { grsMask = 0.0; ovalMask *= 0.3; }
         c = lerp(c, spot * (0.8 + 0.4 * clouds), smoothstep(0.25, 0.75, grsMask));
         // 大赤斑のまわりの明るい輪（渦の縁を流れる雲）。
         c = lerp(c, float3(0.9, 0.85, 0.75), smoothstep(0.05, 0.2, grsMask) * smoothstep(0.45, 0.2, grsMask) * 0.5 * (style == 1 ? 0.0 : 1.0));
@@ -144,7 +160,7 @@ float3 CosmicSurfaceColor(CosmicSurface s)
     // 大気の周縁減光と、明暗境界のなだらかさ（厚い大気）。
     float limb = 0.55 + 0.45 * pow(mu, 0.35);
     float diffuse = smoothstep(-0.08, 0.25, mu0) * saturate(mu0 * 0.85 + 0.15);
-    float3 haze = (style == 1 ? float3(0.10, 0.20, 0.45) : float3(0.25, 0.22, 0.18)) * pow(1.0 - mu, 3.0) * saturate(mu0 + 0.2);
+    float3 haze = (style == 1 ? float3(0.10, 0.20, 0.45) : style == 2 ? float3(0.28, 0.24, 0.16) : float3(0.25, 0.22, 0.18)) * pow(1.0 - mu, 3.0) * saturate(mu0 + 0.2);
     return albedo * (diffuse * limb * _CosmicKeyLight.w + 0.012) + haze * _CosmicKeyLight.w * 0.4;
 }
 

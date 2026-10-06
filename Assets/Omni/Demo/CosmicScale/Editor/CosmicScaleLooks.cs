@@ -104,6 +104,8 @@ namespace Omni.CosmicScale.Editor{
                 case "Earth":return new CosmicLook{Shader=CosmicShaderKind.Planet,Kind=1,P0=new Vector4(240,0.6f,0.85f,1.5f),UsesEarthMaps=true};
                 case "Neptune":return new CosmicLook{Shader=CosmicShaderKind.GasGiant,Kind=1,Seed=3,P0=new Vector4(150,0.55f,30,22)};
                 case "Jupiter":return new CosmicLook{Shader=CosmicShaderKind.GasGiant,Kind=0,Seed=7,P0=new Vector4(120,0.45f,30,18)};
+                // 土星: 淡い黄土色の帯（style 2）。環は別の物体（CosmicScaleSceneBuilder の Ring、CosmicSaturnRing.shader）。
+                case "Saturn":return new CosmicLook{Shader=CosmicShaderKind.GasGiant,Kind=2,Seed=5,P0=new Vector4(130,0.35f,30,20)};
                 // 太陽の実際の色はほぼ白ですが、写真で見慣れた印象に合わせ、表示上の色温度を 4300 K にしています（演出）。
                 // 太陽: 黒体の色の代わりに鮮やかな橙を基調にし、明るい所ほど黄白色へ（色の幅 1）。円板の活動領域、ループの束のフレア、
                 // 縁のプロミネンス（5 本、寿命 50 秒、噴出して消える）を動かします。表示の演出で、特定の観測画像の再現ではありません。
