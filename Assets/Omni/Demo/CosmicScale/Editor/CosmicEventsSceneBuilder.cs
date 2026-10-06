@@ -265,8 +265,9 @@ namespace Omni.CosmicScale.Editor{
             L.Transform gridPose=H.Logical(root.transform,"Spacetime Grid",L.Vector3.Zero,L.Quaternion.Identity,radius);
             H.Renderer(gridPose.gameObject,grid,gridMaterial);
             CosmicLook look=CosmicScaleLooks.For(CosmicCatalog.Find("OJ287"));
-            // 円盤を光らせず（実際には光を出さない）、影と重力レンズだけにします。境界の球は小さめ（BoundaryRadii）。
-            look.P0.x=CosmicBinaryBlackHoleStage.BoundaryRadii;look.P1.y=0;
+            // 淡い演出の円盤（実際には無い、注記で明記）と重力レンズ。境界の球は BoundaryRadii。
+            look.P0=new Vector4(CosmicBinaryBlackHoleStage.BoundaryRadii,CosmicBinaryBlackHoleStage.DiskInnerRadii,CosmicBinaryBlackHoleStage.DiskOuterRadii,look.P0.w);
+            look.P1.y=CosmicBinaryBlackHoleStage.DiskBrightness;
             look.P2.w=Mathf.Min(look.P2.w,CosmicBinaryBlackHoleStage.BoundaryRadii*0.9f);
             Material primaryMaterial=Body("BinaryHoleA",11,CosmicShaderKind.BlackHole,look,0);
             Material secondaryMaterial=Body("BinaryHoleB",12,CosmicShaderKind.BlackHole,look,0);
@@ -357,7 +358,8 @@ namespace Omni.CosmicScale.Editor{
             L.Transform gridPose=H.Logical(root.transform,"Swallow Grid",L.Vector3.Zero,L.Quaternion.Identity,radius);
             H.Renderer(gridPose.gameObject,grid,gridMaterial);
             CosmicLook look=CosmicScaleLooks.For(CosmicCatalog.Find("OJ287"));
-            look.P0.x=CosmicNeutronStarBlackHoleStage.BoundaryRadii;look.P1.y=0;
+            look.P0=new Vector4(CosmicNeutronStarBlackHoleStage.BoundaryRadii,CosmicBinaryBlackHoleStage.DiskInnerRadii,CosmicBinaryBlackHoleStage.DiskOuterRadii,look.P0.w);
+            look.P1.y=CosmicBinaryBlackHoleStage.DiskBrightness;
             look.P2.w=Mathf.Min(look.P2.w,CosmicNeutronStarBlackHoleStage.BoundaryRadii*0.9f);
             Material holeMaterial=Body("SwallowHole",51,CosmicShaderKind.BlackHole,look,0);
             double a=CosmicNeutronStarBlackHoleStage.Separation(0),total=CosmicNeutronStarBlackHoleStage.HoleMass+CosmicNeutronStarBlackHoleStage.StarMass;

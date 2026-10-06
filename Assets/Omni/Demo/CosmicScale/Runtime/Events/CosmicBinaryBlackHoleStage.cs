@@ -85,6 +85,11 @@ namespace Omni.CosmicScale{
         /// 重力レンズで曲げる境界の球の半径（シュバルツシルト半径の倍数）。2 つが近づいても殻が大きく重ならないよう小さめにします。
         /// 境界の球の中は背景の星空だけを曲げて描き、手前の格子を隠すので、影（約 2.6 倍）より少し大きい 3.2 倍にします（5 倍では影の 2 倍の黒い円になった）。
         /// </summary>
-        public const float BoundaryRadii=3.2f;
+        public const float BoundaryRadii=6f;
+        /// <summary>
+        /// 演出の淡い降着円盤の内縁・外縁（シュバルツシルト半径の倍数）と明るさ。実際の GW150914 には円盤はありませんが、黒い丸だけではブラックホールに見えなかったので
+        /// （2026-10-06 のユーザー指摘「ブラックホールっぽくない。少なくとも重力レンズは必要」）、淡い円盤を足し、境界の球を 3.2 → 6 倍に広げて円盤と星の像が曲がって見えるようにします。
+        /// </summary>
+        public const float DiskInnerRadii=3f,DiskOuterRadii=5f,DiskBrightness=0.35f;
     }
 }

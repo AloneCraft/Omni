@@ -41,7 +41,7 @@ namespace Omni.CosmicScale{
 
             ["ev.bbh.title"]=("Black holes merge","ブラックホールの合体と重力波"),
             ["ev.bbh.body"]=("Black holes of 36 and 29 solar masses collide, and three solar masses turn into ripples of spacetime (gravitational waves) within 0.2 seconds. LIGO caught this merger, 1.3 billion light-years away, in 2015: the first detection ever.","太陽の36倍と29倍のブラックホールが衝突し、太陽3個分の質量が、0.2秒で時空のゆがみの波（重力波）になりました。2015年に LIGO が初めて捉えた、13億光年先の合体です。"),
-            ["ev.bbh.note"]=("Merging black holes give off no light. The gravitational waves are shown, exaggerated, as a rippling grid.","実際には光を出しません。重力波は格子のゆがみとして強調して描いています。"),
+            ["ev.bbh.note"]=("Merging black holes give off no light and have no disk: the faint disks are drawn so they read as black holes. The gravitational waves are shown, exaggerated, as a rippling grid.","実際には光を出さず、円盤もありません。ブラックホールと分かるよう淡い円盤を描き、重力波は格子のゆがみとして強調しています。"),
             ["ev.bbh.seek"]=("BH merger","BH合体"),
 
             ["ev.bns.title"]=("Neutron stars merge","中性子星の合体"),
@@ -51,7 +51,7 @@ namespace Omni.CosmicScale{
 
             ["ev.nsbh.title"]=("If the partner is a black hole","相手がブラックホールだと"),
             ["ev.nsbh.body"]=("A black hole of 9 solar masses swallowed a neutron star of 1.9 solar masses whole, without tearing it apart (GW200105, 2020). No flash and no kilonova are thought to have followed.","太陽の9倍のブラックホールが、1.9倍の中性子星を引き裂かずに丸呑みしました（2020年の GW200105）。閃光もキロノバも起きなかったと考えられています。"),
-            ["ev.nsbh.note"]=("The gravitational waves are shown, exaggerated, as a rippling grid.","重力波は格子のゆがみとして強調して描いています。"),
+            ["ev.nsbh.note"]=("The faint disk is drawn so the black hole reads as one; the gravitational waves are shown, exaggerated, as a rippling grid.","ブラックホールと分かるよう淡い円盤を描き、重力波は格子のゆがみとして強調しています。"),
 
             ["ev.proxima.planet"]=("Proxima b","プロキシマ b"),
             ["ev.sun.earth"]=("Earth","地球"),

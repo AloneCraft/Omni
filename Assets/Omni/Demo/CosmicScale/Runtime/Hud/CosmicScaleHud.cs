@@ -146,7 +146,7 @@ namespace Omni.CosmicScale{
             this.m_Root=document.rootVisualElement;if(this.m_Root==null){return;}
             this.ResolveLanguage();
             this.m_Root.Clear();this.m_Root.pickingMode=PickingMode.Ignore;
-            this.m_Root.style.unityFont=CosmicFonts.For(CosmicStrings.Language);
+            this.m_Root.style.unityFontDefinition=CosmicFonts.DefinitionFor(CosmicStrings.Language);
             this.m_Root.style.color=Soft;
             this.m_LabelLayer=Layer();this.m_Root.Add(this.m_LabelLayer);
             this.m_Markers.Clear();this.m_Names.Clear();this.m_MapMarkers.Clear();this.m_MapNames.Clear();

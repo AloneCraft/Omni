@@ -9,9 +9,9 @@ namespace Omni.CosmicScale{
     /// </summary>
     public static class CosmicHudText{
         /// <summary>縁の太さ（TextCore の距離場の単位）と色、影のずれ（画素）とぼかし（画素）と色。</summary>
-        public const float OutlineWidth=0.42f,ShadowOffset=2f,ShadowBlur=3f;
+        public const float OutlineWidth=0.6f,ShadowOffset=2f,ShadowBlur=5f;
         public static readonly Color OutlineColor=Color.black;
-        public static readonly Color ShadowColor=new Color(0f,0f,0f,0.85f);
+        public static readonly Color ShadowColor=new Color(0f,0f,0f,1f);
 
         /// <summary>文字に黒い縁と影を付けます。</summary>
         public static void Outline(Label label){
