@@ -221,6 +221,23 @@ CosmicMedium CosmicUniverse(float3 q, float t, float fp)
 
 int CosmicSlabCode() { return (int)(_CosmicBody.w + 0.5); }
 
+// 歩みの始点のずらし（0..1）。光線の上の点 x（物体空間に固定した座標）を、その点での画素の大きさ footprint の升目に切り、升目のハッシュで決めます。
+// 以前は画素座標のハッシュで、視点が動くと構造は動くのに粒の模様だけが画面に貼り付いて取り残された（2026-10-06 のユーザー指摘）。
+// 連続な関数で物体空間のずらしを作ると隣の画素とほぼ同じ値になり、標本の殻と薄い壁の交わりが同心円の縞になった（以前の記録）。
+// 升目は画素の大きさなので隣の画素は別の升目になり、縞になりません。升目の大きさは 2 の冪へ丸め、隣の 2 つの冪のどちらを使うかを
+// 端数の確率で升目ごとに選びます（値を混ぜると一様でなくなるため。距離が変わっても粒が一斉に跳ばない）。
+float CosmicAnchoredJitter(float3 x, float footprint)
+{
+    float level = log2(max(footprint, 1e-6));
+    float lower = floor(level);
+    float above = level - lower;
+    int3 cellA = (int3)floor(x / exp2(lower));
+    int3 cellB = (int3)floor(x / exp2(lower + 1.0));
+    float3 a = CosmicHash3(cellA + int3(977, 31 * (int)lower, 0));
+    float3 b = CosmicHash3(cellB + int3(977, 31 * (int)lower + 31, 0));
+    return a.y < above ? b.x : a.x;
+}
+
 // 距離 d（細胞の単位）の細い稜線。幅は画素の大きさ（cells）より細くせず、太らせた分だけ暗くします（光の総量を保つ）。
 float CosmicRidge(float d, float width, float cells)
 {
@@ -654,9 +671,10 @@ float4 CosmicGuidedNebula(CosmicRay ray, uint slab)
     // 下地の体積の歩数（ワイプでは半分、CosmicShellShade と同じ）。
     int steps = max((int)(COSMIC_VOLUME_STEPS * max(_CosmicP3.w, 0.25) * CosmicQualitySteps() * (CosmicIsObserverPass() ? 0.5 : 1.0)), 8);
     float du = (uOut - uIn) / steps;
-    // 歩みの始点のずらし（CosmicShellShade と同じ、画素座標のハッシュの白色ノイズ）。
-    float2 pixel = floor(ray.screenUV * _ScaledScreenParams.xy);
-    float jitter = CosmicHash3(int3((int)pixel.x, (int)pixel.y, 977)).x;
+    // 歩みの始点のずらし（CosmicShellShade と同じ、物体空間に固定した升目のハッシュ。CosmicAnchoredJitter）。
+    // 入る点（カメラが中なら 1 歩目の点）で決めます。u は q の単位なので、画素の大きさも q の単位です。
+    float uAnchor = max(uIn, du);
+    float jitter = CosmicAnchoredJitter(o + d * uAnchor, ray.pixelAngle * uAnchor);
     [loop] for (int step = 0; step <= steps; step++)
     {
         float uStep = step < steps ? uIn + (step + jitter) * du : 1e30;
@@ -744,12 +762,11 @@ float4 CosmicShellShade(CosmicRay ray)
     // ワイプでは歩数を半分にします（画素が少なく、視線の復元も近似なので細部は見えない）。
     if (CosmicIsObserverPass()) steps = max(steps / 2, 8);
     float dt = length01 / steps;
-    // 画素ごとに始点をずらして段差の縞を消します。ずらしは画面の画素の座標から求めます（物体空間の面の位置から求めると
-    // 隣の画素とほぼ同じ値になり、等間隔の標本の殻と薄い壁の交わりが指紋のような同心円の縞として残ったため）。
-    // 値は画素座標のハッシュの白色ノイズです。インターリーブド勾配ノイズは歩数の少ない体積で 2 画素周期の斜めの規則的な網点
-    // （スクリーントーン）になった（CosmicHierarchy のおとめ座超銀河団・ラニアケア、2026-10-05。ブラックホールの円盤も同じ理由で白色ノイズ）。
-    float2 pixel = floor(ray.screenUV * _ScaledScreenParams.xy);
-    float jitter = CosmicHash3(int3((int)pixel.x, (int)pixel.y, 977)).x;
+    // 画素ごとに始点をずらして段差の縞を消します。ずらしは、光線が体積に入る点（カメラが中なら 1 歩目の点）の、物体空間に固定した
+    // 升目のハッシュです（CosmicAnchoredJitter）。画素座標のハッシュでは粒の模様が画面に貼り付き、視点が動くと取り残された（2026-10-06）。
+    // インターリーブド勾配ノイズは歩数の少ない体積で 2 画素周期の斜めの規則的な網点（スクリーントーン）になった（2026-10-05）。
+    float sAnchor = max(enter, dt);
+    float jitter = CosmicAnchoredJitter((ray.origin + ray.direction * sAnchor) * 2.0, ray.pixelAngle * sAnchor * 2.0);
     float3 color = 0;
     float transmittance = 1;
     float density = _CosmicP1.w;

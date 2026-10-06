@@ -14,7 +14,9 @@ namespace Omni.CosmicScale{
     /// GPU から読み戻して ffmpeg の標準入力へ生の画素で渡し、可逆に近い H.264 の中間ファイルにします。VP9 などへの変換は後で行います。
     /// 画面を外から撮ると、ほかの窓が重なったときに写り込んだ（2026-10-05、gdigrab で後半に Claude の窓が写った）ため、Player の中で撮ります。
     /// ffmpeg は PATH から探し、-hierarchy-record-ffmpeg=&lt;ffmpeg.exe&gt; で指定もできます。音は入れません（BGM は後で重ねる）。
-    /// 出力を tcp://&lt;ホスト&gt;:&lt;ポート&gt; にすると、ffmpeg を起動せず、待ち受けている ffmpeg（-i "tcp://...?listen"）へ生の画素（RGBA、下の行から）を送ります。
+    /// 出力を tcp://&lt;ホスト&gt;:&lt;ポート&gt; にすると、ffmpeg を起動せず、待ち受けている ffmpeg（-i "tcp://...?listen"）へ生の画素（RGBA）を送ります。
+    /// 行の順は読み戻しのとおりで、D3D12 の Player では上の行から届きました（受け側で vflip すると上下が逆の動画になった、2026-10-06）。
+    /// 受け側は <see cref="SystemInfo.graphicsUVStartsAtTop"/> が true の API では上下を反転しません。
     /// IL2CPP の Player では ffmpeg を起動できなかった（Process.Start が失敗、2026-10-05）ため、Player ではこちらを使います。
     /// </summary>
     public sealed class CosmicHierarchyRecorder:MonoBehaviour{
@@ -56,9 +58,11 @@ namespace Omni.CosmicScale{
                 try{client=new System.Net.Sockets.TcpClient(parts[0],int.Parse(parts[1],System.Globalization.CultureInfo.InvariantCulture));this.m_Input=client.GetStream();}
                 catch(Exception e){UnityEngine.Debug.LogError("[CosmicHierarchy録画] 送り先に接続できません: "+e.Message);Application.Quit(2);yield break;}
             }else{
-            // 生の画素（RGBA、下の行から）を受け、上下を戻して H.264（CRF 12、yuv420p）の中間ファイルにします。
+            // 生の画素（RGBA）を受け、H.264（CRF 12、yuv420p）の中間ファイルにします。D3D 系（UV が上から）では読み戻しが上の行からなので反転しません
+            // （D3D12 で観測）。OpenGL 系は下の行からと推定して反転します（未確認）。
+            string flip=SystemInfo.graphicsUVStartsAtTop?"":"-vf vflip ";
             var info=new ProcessStartInfo(ffmpeg,
-                "-y -loglevel error -f rawvideo -pix_fmt rgba -s "+width+"x"+height+" -r "+FramesPerSecond+" -i - -vf vflip "+
+                "-y -loglevel error -f rawvideo -pix_fmt rgba -s "+width+"x"+height+" -r "+FramesPerSecond+" -i - "+flip+
                 "-c:v libx264 -preset veryfast -crf 12 -pix_fmt yuv420p \""+output+"\""){
                 UseShellExecute=false,RedirectStandardInput=true,CreateNoWindow=true};
             try{this.m_Process=Process.Start(info);this.m_Input=this.m_Process.StandardInput.BaseStream;}

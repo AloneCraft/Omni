@@ -2496,7 +2496,7 @@ AudioSource:
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
   m_audioClip: {fileID: 0}
-  m_Resource: {fileID: 8300000, guid: f7ca32eae8624040b60ec638a83e4507, type: 3}
+  m_Resource: {fileID: 8300000, guid: 365590ae79d6ae845b175277e211cbdd, type: 3}
   m_PlayOnAwake: 0
   m_Volume: 0.4
   m_Pitch: 1
@@ -8541,6 +8541,10 @@ PrefabInstance:
       propertyPath: m_OrbitWipeArea
       value: 0.28
       objectReference: {fileID: 0}
+    - target: {fileID: 4113188821502231136, guid: 8fff3a104c875574f981785a8f094381, type: 3}
+      propertyPath: m_RunInEditMode
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 5115825926955183985, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_RenderPostProcessing
       value: 1
@@ -14331,7 +14335,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2065715551}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.123599686, y: 0.9798215, z: 0.1557811, w: -0.020131944}
+  m_LocalRotation: {x: 0.12359963, y: 0.97982144, z: 0.15578115, w: -0.020132268}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -14423,10 +14427,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000000000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
-  m_RotationX: 774d71df5d690c4903857465a40ee907q
-  m_RotationY: 7162802fd63e4f0b1a166cba0565b53eq
-  m_RotationZ: 8679b61ad4dc072404723e984c51f809q
-  m_RotationW: af0ded94998502776f981d5c8428b6feq
+  m_RotationX: 6838a7ca10318216f97c9ecc6c0ee907q
+  m_RotationY: 2e4319931ae99034c9f3108bfe64b53eq
+  m_RotationZ: 4ab18115f3afc949779fd7b47851f809q
+  m_RotationW: d456d7f8114c382061ae65ab2627b6feq
   m_ScaleX: 000000000000000000000000000034adf8a7664933000000q
   m_ScaleY: 000000000000000000000000000034adf8a7664933000000q
   m_ScaleZ: 000000000000000000000000000034adf8a7664933000000q

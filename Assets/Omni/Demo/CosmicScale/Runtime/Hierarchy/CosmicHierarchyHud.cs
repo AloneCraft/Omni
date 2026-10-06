@@ -40,6 +40,12 @@ namespace Omni.CosmicScale{
         public const float SeekHeight=52,SeekTrackY=40;
         private readonly List<Label> m_Tree=new List<Label>();
         private VisualElement m_TreeRoot;
+        /// <summary>
+        /// 題と副題の箱と、その本来の高さ（画素、最初に全部見えたときに測る）。題が消えるのに合わせて箱の高さも縮め、入れ子の階層を上へ寄せます。
+        /// 以前は題を透明にするだけで場所が残り、階層の下の段（地球・月）が下の説明の見出しに重なった（2026-10-06 のユーザー指摘）。
+        /// </summary>
+        private VisualElement m_TitleBox;
+        private float m_TitleHeight;
         /// <summary>通過天体のラベル（明るい・大きい順に最大 <see cref="FlybyLabelCount"/> 個）。</summary>
         public const int FlybyLabelCount=3;
         /// <summary>右の端の距離の目盛りの幅（画素、基準 1080p）と、幅が分からないときの通過天体のラベルの幅。</summary>
@@ -70,8 +76,6 @@ namespace Omni.CosmicScale{
         private static readonly Color NoteColor=new Color(0.94f,0.97f,1f,0.95f);
         private static readonly Color Muted=new Color(0.55f,0.78f,0.6f,0.85f);
         /// <summary>文字の輪郭の太さ（TextCore の距離場の単位）と色。</summary>
-        public const float OutlineWidth=0.28f;
-        private static readonly Color OutlineColor=new Color(0f,0.02f,0f,0.92f);
         public const float MarkerHideRadiusPixels=18;
         /// <summary>
         /// 文字の大きさ（基準 1920x1080 の画素）。YouTube の標準の再生枠（約 0.6 倍）で見ても読める大きさにしています
@@ -132,8 +136,9 @@ namespace Omni.CosmicScale{
             this.m_Ui=Layer();this.m_Root.Add(this.m_Ui);
             var top=new VisualElement{pickingMode=PickingMode.Ignore};top.style.position=Position.Absolute;top.style.left=40;top.style.top=28;top.style.maxWidth=1300;this.m_Ui.Add(top);
             this.m_Brand=Text(CosmicHierarchyStrings.Get("hier.brand"),BrandSize);this.m_Brand.style.color=Accent;top.Add(this.m_Brand);
-            this.m_Title=Text(CosmicHierarchyStrings.Get("hier.title"),TitleSize);top.Add(this.m_Title);
-            this.m_Subtitle=Text(CosmicHierarchyStrings.Get("hier.subtitle"),NoteSize);this.m_Subtitle.style.whiteSpace=WhiteSpace.Normal;top.Add(this.m_Subtitle);
+            this.m_TitleBox=new VisualElement{pickingMode=PickingMode.Ignore};this.m_TitleBox.style.overflow=Overflow.Hidden;top.Add(this.m_TitleBox);this.m_TitleHeight=0;
+            this.m_Title=Text(CosmicHierarchyStrings.Get("hier.title"),TitleSize);this.m_TitleBox.Add(this.m_Title);
+            this.m_Subtitle=Text(CosmicHierarchyStrings.Get("hier.subtitle"),NoteSize);this.m_Subtitle.style.whiteSpace=WhiteSpace.Normal;this.m_TitleBox.Add(this.m_Subtitle);
             this.m_State=Text("",NoteSize);this.m_State.style.marginTop=8;this.m_State.style.color=Warm;top.Add(this.m_State);
             // 入れ子の階層（上が外側）。題・副題・状態の下に続けて並べます（副題が折り返して状態の行が下がっても重ならない）。
             // 9 段が下の説明に重ならないよう、行間は詰めます（基準 1080p で 1 段 約 32 px）。
@@ -179,7 +184,7 @@ namespace Omni.CosmicScale{
             this.m_Wipe.style.right=0;this.m_Wipe.style.bottom=0;this.m_Wipe.style.width=Length.Percent(wipe);this.m_Wipe.style.height=Length.Percent(wipe);
             var wipeColor=new Color(Muted.r,Muted.g,Muted.b,0.55f);
             this.m_Wipe.style.borderLeftWidth=1;this.m_Wipe.style.borderTopWidth=1;this.m_Wipe.style.borderLeftColor=wipeColor;this.m_Wipe.style.borderTopColor=wipeColor;
-            Label caption=Text(CosmicStrings.Get("wipe.caption"),SmallSize);caption.style.color=Muted;caption.style.marginLeft=8;caption.style.marginTop=5;
+            Label caption=Text(CosmicStrings.Get("wipe.overview"),SmallSize);caption.style.color=Muted;caption.style.marginLeft=8;caption.style.marginTop=5;
             this.m_Wipe.Add(caption);this.m_Ui.Add(this.m_Wipe);
             this.m_Built=true;
         }
@@ -304,6 +309,7 @@ namespace Omni.CosmicScale{
             this.m_Note.text=string.Join("  ",notes);
             float title=(float)(1-CosmicMath.SmoothStep(0.6,1.4,state.U));
             this.m_Title.style.opacity=title;this.m_Subtitle.style.opacity=title;
+            this.FitTitleBox(title);
             if(this.m_TreeKey!=key){
                 this.m_TreeKey=key;
                 for(int line=0;line<this.m_Tree.Count;line++){
@@ -341,6 +347,20 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>突入中の説明: 中心からの距離、落下の速さ（地平面の外だけ）、地平面または終わりまでの固有時。</summary>
+        /// <summary>題と副題の箱の高さを、題の見え方（0..1）に合わせて縮めます（0 で場所も無くし、入れ子の階層が上へ寄る）。</summary>
+        private void FitTitleBox(float title){
+            if(title<=0.001f){this.m_TitleBox.style.display=DisplayStyle.None;return;}
+            this.m_TitleBox.style.display=DisplayStyle.Flex;
+            if(this.m_TitleHeight<=0){
+                // 本来の高さは、高さを縛らずに全部見えているときに測ります（文言・言語が変わると Build で測り直す）。
+                this.m_TitleBox.style.maxHeight=StyleKeyword.None;
+                float height=this.m_TitleBox.layout.height;
+                if(title>=0.999f&&height>0&&!float.IsNaN(height)){this.m_TitleHeight=height;}
+                if(this.m_TitleHeight<=0){return;}
+            }
+            this.m_TitleBox.style.maxHeight=this.m_TitleHeight*title;
+        }
+
         private void UpdatePlungeCaption(){
             CosmicPlungeSample sample=this.m_Director.PlungeSample;
             this.m_Heading.text=CosmicHierarchyStrings.Get("hier.plunge.title");
@@ -583,7 +603,7 @@ namespace Omni.CosmicScale{
         }
         private static Label Text(string text,int size){
             var label=new Label(text){pickingMode=PickingMode.Ignore};
-            label.style.fontSize=size;label.style.unityTextOutlineWidth=OutlineWidth;label.style.unityTextOutlineColor=OutlineColor;label.style.marginLeft=0;label.style.marginRight=0;label.style.paddingLeft=0;label.style.paddingRight=0;
+            label.style.fontSize=size;CosmicHudText.Outline(label);label.style.marginLeft=0;label.style.marginRight=0;label.style.paddingLeft=0;label.style.paddingRight=0;
             return label;
         }
     }

@@ -4,7 +4,8 @@
 // 2. 静止系の向きを、静止系で描いた画面（対称、縦の半画角の tan = _CosmicRelativityView.y）へ投影して色を引きます。
 // 3. ドップラー因子 D = 1 / (γ (1 − β·見る向き)) で色と明るさを変えます。画素の R・B から色温度 T を Wien 近似で推定し、チャンネルごとに
 //    exp((hν/kT)(1 − 1/D)) を掛けます（黒体なら温度 D·T の黒体に一致）。輝度の倍率は 1/16〜16 に制限してから
-//    0.2 乗に圧縮します（表示用。色の変わり方はそのまま。CosmicRelativity.MaxGain・BrightnessExponent）。式は CosmicRelativity.cs と同じです。
+//    0.2 乗に圧縮します（表示用。色の変わり方はそのまま。CosmicRelativity.MaxGain・BrightnessExponent）。
+// 4. 前方の強い青方偏移は、輝度を保って色合いを紫へ寄せます（演出。黒体の色は物理では青白で止まる）。式は CosmicRelativity.cs と同じです。
 Shader "Hidden/Omni/CosmicScale/CosmicRelativity"
 {
     SubShader
@@ -34,6 +35,10 @@ Shader "Hidden/Omni/CosmicScale/CosmicRelativity"
             // チャンネルの代表波長（610・550・465 nm）の hν/k（K）。
             static const float3 CosmicChannelKelvin = float3(0.014388 / 610e-9, 0.014388 / 550e-9, 0.014388 / 465e-9);
             static const float3 CosmicLuminance = float3(0.2126, 0.7152, 0.0722);
+            // 紫の演出（CosmicRelativity.VioletStart・VioletFull・VioletTint と同じ値）。
+            static const float CosmicVioletStart = 1.1;
+            static const float CosmicVioletFull = 2.0;
+            static const float3 CosmicVioletTint = float3(0.75, 0.45, 1.0);
 
             struct CosmicRelativityVaryings
             {
@@ -59,7 +64,15 @@ Shader "Hidden/Omni/CosmicScale/CosmicRelativity"
                 float ratio = dot(shifted, CosmicLuminance) / before;
                 float limit = _CosmicRelativityView.z;
                 float limited = clamp(ratio, 1.0 / limit, limit);
-                return shifted * (pow(limited, _CosmicRelativityView.w) / max(ratio, 1e-20));
+                float3 result = shifted * (pow(limited, _CosmicRelativityView.w) / max(ratio, 1e-20));
+                float violet = smoothstep(CosmicVioletStart, CosmicVioletFull, doppler);
+                if (violet > 0.0)
+                {
+                    float3 tinted = result * lerp(1.0, CosmicVioletTint, violet);
+                    float tintedLuminance = dot(tinted, CosmicLuminance);
+                    if (tintedLuminance > 1e-20) result = tinted * (dot(result, CosmicLuminance) / tintedLuminance);
+                }
+                return result;
             }
 
             half4 CosmicRelativityFragment(CosmicRelativityVaryings input) : SV_Target

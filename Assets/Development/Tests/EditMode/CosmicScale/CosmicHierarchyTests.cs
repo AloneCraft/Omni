@@ -165,6 +165,43 @@ namespace Omni.CosmicScale.Tests{
             }
         }
 
+        /// <summary>
+        /// 光速に近い旅の色は、見た目の動きに合わせる（2026-10-06 のユーザー指摘「離れて見えない所で赤い・一気に変わる」）。
+        /// ・見た目の速さの倍率は 0 から単調に増え、1 未満。回り込むだけ（Drift）の速さでは小さい。
+        /// ・台本の経路を同じ時刻で進めたとき、注視点までの距離が速く伸びる（ズームアウト）区間では β が後ろ向き（前方の色は赤）、縮む区間では前向き（青）。
+        /// </summary>
+        [Test]
+        public void RelativityFollowsTheVisibleZoomAndFadesWhileOnlyCircling(){
+            Assert.That(CosmicRelativity.PerceivedFactor(0),Is.EqualTo(0));
+            double previous=0;
+            // tanh は double で 1 に丸まるので、倍率が 1 未満で区別できる範囲（見た目の速さ 2/秒まで）で確かめます。
+            for(double rate=0.01;rate<2;rate*=1.5){
+                double factor=CosmicRelativity.PerceivedFactor(rate);
+                Assert.That(factor,Is.GreaterThan(previous).And.LessThan(1),rate.ToString());
+                previous=factor;
+            }
+            for(int k=0;k<CosmicHierarchyShot.Keys.Length;k++){
+                double rate=CosmicHierarchyShot.Keys[k].Drift*Math.PI/180/CosmicHierarchyShot.SegmentSeconds(k,CosmicHierarchyDirector.SegmentSeconds);
+                Assert.That(CosmicRelativity.PerceivedFactor(rate),Is.LessThan(0.1),CosmicHierarchyShot.Keys[k].CaptionId);
+            }
+            CosmicHierarchyModel model=CosmicHierarchyModel.Default;
+            var a=new CosmicHierarchyState();var b=new CosmicHierarchyState();
+            const double h=1e-3;
+            int checkedSteps=0;
+            for(double u=0;u+h<=CosmicHierarchyShot.MaxU;u+=0.01){
+                CosmicHierarchyShot.Evaluate(model,u,J2026,0,0,a);
+                CosmicHierarchyShot.Evaluate(model,u+h,J2026,0,0,b);
+                double seconds=h*CosmicHierarchyShot.SegmentSeconds((int)Math.Floor(u),CosmicHierarchyDirector.SegmentSeconds);
+                double zoom=(Math.Log(b.Distance)-Math.Log(a.Distance))/seconds;
+                if(Math.Abs(zoom)<0.1){continue;}
+                CosmicVector beta=CosmicRelativity.TravelBeta(CosmicMath.Difference(b.CameraPosition,a.CameraPosition),seconds,a.Distance);
+                double along=CosmicVector.Dot(beta,a.CameraRotation.Rotate(new CosmicVector(0,0,1)));
+                Assert.That(Math.Sign(along),Is.EqualTo(-Math.Sign(zoom)),FormattableString.Invariant($"u={u:0.00} zoom={zoom:0.000}/s beta={beta.Length:0.000}"));
+                checkedSteps++;
+            }
+            Assert.That(checkedSteps,Is.GreaterThan(500));
+        }
+
         /// <summary>レンズの場面: カメラは いて座A* の太陽と反対側にあり、太陽はブラックホールの真後ろ（視線の中心）。カメラは境界の球の中。</summary>
         [Test]
         public void LensKeyPutsTheSunBehindTheBlackHole(){
@@ -581,7 +618,8 @@ namespace Omni.CosmicScale.Tests{
                 double Channel(int c)=>Math.Pow(k[c],3)*Math.Exp(-k[c]/kelvin);
                 return (Channel(0),Channel(1),Channel(2));
             }
-            foreach(double doppler in new[]{0.8,1.0,1.2}){
+            // 紫の演出が始まる D（VioletStart）以下では、黒体はそのまま温度 D·T の黒体になる。
+            foreach(double doppler in new[]{0.8,1.0,CosmicRelativity.VioletStart}){
                 var rest=Wien(5800);
                 Assert.That(CosmicRelativity.Temperature(rest.r,rest.b),Is.EqualTo(5800).Within(1e-6).Percent);
                 var shifted=CosmicRelativity.Shift(rest.r,rest.g,rest.b,doppler);
@@ -592,6 +630,16 @@ namespace Omni.CosmicScale.Tests{
                 double Lum((double r,double g,double b) c)=>0.2126*c.r+0.7152*c.g+0.0722*c.b;
                 Assert.That(Lum(shifted)/Lum(rest),Is.EqualTo(Math.Pow(Lum(expected)/Lum(rest),CosmicRelativity.BrightnessExponent)).Within(1e-9).Percent,doppler.ToString());
             }
+            // 強い青方偏移では、白は紫（青 > 赤 > 緑）になる。紫の演出は色合いだけを変え、輝度は保つ。
+            foreach(double doppler in new[]{CosmicRelativity.VioletFull,3.0}){
+                var violet=CosmicRelativity.Shift(1,1,1,doppler);
+                Assert.That(violet.b,Is.GreaterThan(violet.r),doppler.ToString());
+                Assert.That(violet.r,Is.GreaterThan(violet.g),doppler.ToString());
+                double Lum((double r,double g,double b) c)=>0.2126*c.r+0.7152*c.g+0.0722*c.b;
+                Assert.That(Lum(CosmicRelativity.Violet(0.6,0.7,1.0,doppler)),Is.EqualTo(Lum((0.6,0.7,1.0))).Within(1e-12),doppler.ToString());
+            }
+            var notViolet=CosmicRelativity.Violet(0.3,0.5,0.7,CosmicRelativity.VioletStart);
+            Assert.That(notViolet,Is.EqualTo((0.3,0.5,0.7)));
             // 青方偏移で明るく、赤方偏移で暗くなり、倍率は上限で止まる。
             Assert.That(CosmicRelativity.NeutralGain(2),Is.GreaterThan(1));
             Assert.That(CosmicRelativity.NeutralGain(0.5),Is.LessThan(1));

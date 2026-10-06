@@ -68,7 +68,12 @@ namespace Omni.CosmicScale{
     /// </summary>
     public static class CosmicHierarchyShot{
         public const double VerticalFovDegrees=50;
-        public const double Easing=0.72;
+        /// <summary>
+        /// 場面の間の距離・向き・注視点・時間の倍率の ease in/out の強さ。1 で場面の上で速さ 0 になり、前後の場面の動きへ滑らかにつながる
+        /// （2026-10-07 のユーザー指摘「視点移動がいきなりなる。ease in out してブレンドするように」。以前の 0.72 では場面の上でも速さが残り、
+        /// 向きの回る向きが場面の上で一瞬で反転していた）。場面の上でも方位のゆっくりした回転（Drift）は続く。
+        /// </summary>
+        public const double Easing=1.0;
         public const double Day=86400,Year=CosmicOrbit.JulianYearSeconds;
         /// <summary>レンズの場面のカメラといて座A* の距離（シュバルツシルト半径 Rs の倍数）。</summary>
         public const double LensCameraRs=30;
@@ -127,6 +132,7 @@ namespace Omni.CosmicScale{
         }
 
         public static double Ease(double f)=>f-Easing/(2*Math.PI)*Math.Sin(2*Math.PI*f);
+
 
         /// <summary>場面 k の注視点からカメラまでの距離。</summary>
         public static double KeyDistance(int k){
@@ -252,6 +258,11 @@ namespace Omni.CosmicScale{
         /// 光点は親の系の広がりが画面上で十分に大きいときだけ出します（遠くで光点が1画素に重なって明るい塊にならないため）。
         /// 軌道線と境界の殻は、その関係を説明する場面の前後だけ出します。
         /// </summary>
+        /// <summary>観測可能な宇宙の体積を出し始める、中心からの距離（半径の何倍か）。他の構造は 1.05（外へ出てから）。</summary>
+        public const double UniverseFadeStart=0.25;
+        /// <summary>宇宙の網の点群を消す、観測可能な宇宙の中心からの距離（半径の何倍か。始めと終わり）。</summary>
+        public const double WebPointsFadeStart=0.8,WebPointsFadeEnd=1.3;
+
         public static void EvaluateWeights(CosmicHierarchyModel model,CosmicHierarchyState state){
             int count=CosmicHierarchyCatalog.Count;
             double u=state.U;
@@ -263,8 +274,11 @@ namespace Omni.CosmicScale{
                 if(node.Visual==CosmicNodeVisual.Galaxy){fade=(float)CosmicMath.SmoothStep(1.02,1.3,distance/node.Radius);}
                 else if(node.Visual==CosmicNodeVisual.Structure||node.Visual==CosmicNodeVisual.Universe){
                     // 構造は、その段を親として説明する場面の手前から出します（まだ説明していない上の段が先に画面を占めないように）。
+                    // 観測可能な宇宙は中にいるうちから出し、中で見た網目が外へ出ても同じ網目として続くようにします（外へ出てから現れると、
+                    // 中の網の点と外から見た球が結びつかなかった。2026-10-06 のユーザー指摘）。
                     double first=FirstKeyWithParentLevel(node.Level);
-                    fade=(float)(CosmicMath.SmoothStep(1.05,1.6,distance/node.Radius)*CosmicMath.SmoothStep(first-0.9,first-0.4,u));
+                    double near=node.Visual==CosmicNodeVisual.Universe?UniverseFadeStart:1.05;
+                    fade=(float)(CosmicMath.SmoothStep(near,1.6,distance/node.Radius)*CosmicMath.SmoothStep(first-0.9,first-0.4,u));
                 }
                 state.Fade[i]=fade;state.Emission[i]=1;state.Angle[i]=0;
                 // 光点: 親の系の広がり（親の半径と、親から見た自分の距離の大きい方）が画面で 15〜40 画素以上のとき。
@@ -291,9 +305,14 @@ namespace Omni.CosmicScale{
                 int bit=1<<shell;
                 state.Fade[index]=(float)KeyWeight(u,key=>(key.Shells&bit)!=0);state.Emission[index]=1;state.Angle[index]=0;state.Glow[index]=0;
             }
+            // 宇宙の網の点群は、観測可能な宇宙の外では消し、網目は体積に任せます。外からは 3 万点を見分けられず、光速の旅の復路で近づくと
+            // 光行差で狭い範囲に集まった点が青白く飽和して、白い点の球になった（2026-10-06 のユーザー指摘）。
+            int universe=CosmicHierarchyCatalog.IndexOf("ObservableUniverse");
+            double universeDistance=CosmicMath.Difference(state.World[universe],state.CameraPosition).Length/CosmicHierarchyCatalog.All[universe].Radius;
             for(int cloud=0;cloud<CosmicHierarchyModel.CloudCount;cloud++){
                 int index=CosmicHierarchyModel.CloudStateIndex(cloud);
-                state.Fade[index]=1;state.Emission[index]=1;state.Angle[index]=0;state.Glow[index]=0;
+                double fade=cloud==CosmicHierarchyModel.WebCloud?1-CosmicMath.SmoothStep(WebPointsFadeStart,WebPointsFadeEnd,universeDistance):1;
+                state.Fade[index]=(float)fade;state.Emission[index]=1;state.Angle[index]=0;state.Glow[index]=0;
             }
         }
 

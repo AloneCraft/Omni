@@ -118,7 +118,7 @@ namespace Omni.CosmicScale{
             ["hier.seek.lens"]=("Lensing","重力レンズ"),["hier.seek.group"]=("Local Group","局所銀河群"),["hier.seek.virgo"]=("Virgo","おとめ座"),
             ["hier.seek.laniakea"]=("Laniakea","ラニアケア"),["hier.seek.complex"]=("Complex","複合体"),["hier.seek.universe"]=("Universe","宇宙"),
             ["hier.seek.return"]=("Return","復路"),["hier.seek.plunge"]=("Plunge","突入"),
-            ["hier.rel.note"]=("Light gathers ahead and turns blue and bright; behind, it spreads out, reddens and dims. The speed (at most 0.9 c) and the brightness change are compressed so that the view stays visible; the time outside follows physics.","光は進む向きへ集まって青く明るくなり、後ろでは広がって赤く暗くなります。見えなくならないよう、速さ（光速の 0.9 倍以下）と明るさの変化は縮めて描いています。外の時間は物理どおりです。"),
+            ["hier.rel.note"]=("Light gathers ahead and turns blue and bright; behind, it spreads out, reddens and dims. The speed (at most 0.9 c) and the brightness change are compressed so that the view stays visible, and strong blueshift is emphasized in violet (thermal starlight would stop at bluish white); the time outside follows physics.","光は進む向きへ集まって青く明るくなり、後ろでは広がって赤く暗くなります。見えなくならないよう、速さ（光速の 0.9 倍以下）と明るさの変化は縮め、強い青方偏移は紫で強調しています（星の熱放射は物理では青白どまり）。外の時間は物理どおりです。"),
             ["hier.dur.second"]=("{0} s","{0} 秒"),
             ["hier.dur.minute"]=("{0} min {1} s","{0} 分 {1} 秒"),
             ["hier.dur.day"]=("{0} days","{0} 日"),

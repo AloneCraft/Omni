@@ -29,7 +29,11 @@ namespace Omni.CosmicScale.Editor{
         public const string PanelPath=Folder+"/UI/CosmicHierarchyPanel.asset";
         public const string PostProcessPath=Folder+"/Configuration/HierarchyPostProcess.asset";
         /// <summary>BGM（wipics「Outer Space Loop」、CC0、OpenGameArt。配布元の MP3 からエンコーダーの前後の無音を除いて OGG へ変換）。</summary>
-        public const string MusicPath=Folder+"/Audio/outer_space_loop.ogg";
+        /// <summary>
+        /// BGM（Outer Space Loop、CC0）。元のファイルは終わりに 1.26 秒の無音があり、ループのたびに途切れたので、曲が繰り返す区切り
+        /// （1.974 秒 → 49.967 秒、波形の継ぎ目が最も滑らかな標本）で切り出した outer_space_seamless.ogg（47.99 秒）をループします（2026-10-06）。
+        /// </summary>
+        public const string MusicPath=Folder+"/Audio/outer_space_seamless.ogg";
         public const string OrbitShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicOrbitLine.shader";
         public const string GlowShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicPointGlow.shader";
         public const string ShellShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicBoundaryShell.shader";
@@ -40,10 +44,15 @@ namespace Omni.CosmicScale.Editor{
         public const string SkyShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicHierarchySky.shader";
         public const string SkyBakeShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicHierarchySkyBake.shader";
         public const string StarMapPath=CosmicScaleSceneBuilder.Folder+"/Data/HierarchySgrAStarMap.asset";
+        public const string WebSamplePath=CosmicScaleSceneBuilder.Folder+"/Editor/CosmicWebSample.compute";
         /// <summary>カタログを変換した小さなバイナリ（Tools/Build-CosmicHierarchyCatalogs.py が作る）。</summary>
         public const string StarDataPath=Folder+"/Data/HierarchyStars.bytes",GalaxyDataPath=Folder+"/Data/HierarchyGalaxies.bytes";
         /// <summary>手続き生成の点の数とシード（推定の点群）。</summary>
         public const int MilkyWayPointCount=40000,WebPointCount=30000,MilkyWaySeed=7,WebSeed=11;
+        /// <summary>網の点を置く外側の半径（体積の q）。外縁の CMB の殻と一様な減光の切れ目（0.94〜1）には置きません。</summary>
+        private const float WebOuterRadius=0.93f;
+        /// <summary>観測可能な宇宙の体積の密度（材質の P1.w、CosmicScale は 1.6）と明るさ（P0.w、CosmicScale は 1.0）。</summary>
+        private const float UniverseDensity=0.6f,UniverseBrightness=1.0f;
         /// <summary>網目の淡い光の、銀河 1 つあたりの半径（pc）。重なって網目のなめらかな光になる大きさ（3 Mpc、壁とフィラメントの太さ程度）。</summary>
         public const float GalaxyGlowParsecs=3.0e6f;
         /// <summary>グレアを付ける恒星（基準の等級より何等明るいか）と芯の倍率、銀河の形の拡大率（推定の直径の何倍で描くか）。</summary>
@@ -95,6 +104,9 @@ namespace Omni.CosmicScale.Editor{
                 if(opened&&!scene.isDirty&&previous!=scene&&SceneManager.sceneCount>1){EditorSceneManager.CloseScene(scene,true);}
             }
         }
+
+        /// <summary>生成の始め（作り直した生成子の記録を消す。Sweep が記録に無い生成子を消す）。CosmicEventsSceneBuilder と共有します。</summary>
+        internal static void BeginGeneration(){s_Touched.Clear();}
 
         private static string Populate(Scene scene){
             s_Touched.Clear();
@@ -277,7 +289,7 @@ namespace Omni.CosmicScale.Editor{
                 CosmicHierarchyCatalogData.StarPoints(stars),
                 CosmicHierarchyCatalogData.MilkyWayPoints(MilkyWayPointCount,MilkyWaySeed,stars),
                 CosmicHierarchyCatalogData.GalaxyPoints(galaxies),
-                CosmicHierarchyCatalogData.WebPoints(WebPointCount,WebSeed),
+                WebPointsOnVolume(model,WebPointCount,WebSeed),
             };
             // 基準の等級（露出）はカメラの距離に合わせて上げ、下限と上限で止めます（CosmicPointCloudShading.hlsl）。恒星の下限は肉眼の限界 6.5 等。
             // 上限は、その点群を外から見たときに白く飛ばない面輝度になる値（撮影で決めた。天の川は円盤の外へ出た場面 約 30 kpc の露出）。
@@ -311,6 +323,88 @@ namespace Omni.CosmicScale.Editor{
                 }
             }
             return total;
+        }
+
+        /// <summary>
+        /// 宇宙の網の点群を、観測可能な宇宙の体積の網目（CosmicVolumeShading.hlsl の CosmicMediumAt、形 9）の上に置きます。
+        /// 一様に置いた候補の点を GPU（CosmicWebSample.compute）で体積と同じ関数に通し、網の強さの 2 乗の確率で選びます（棄却法）。
+        /// 色はその点の網の放射の色（空洞の暗い主の色 → 主の色 → 副の色 → 白い結節点）、明るさは網の強い所ほど明るくします。
+        /// 以前の点は値ノイズの稜線に置いた白い点で体積の網目と無関係だったため、中で見た網と外から見た球が結びつかなかった（2026-10-06 のユーザー指摘）。
+        /// compute shader が使えないときは以前の手続き生成（<see cref="CosmicHierarchyCatalogData.WebPoints"/>）に戻します。
+        /// </summary>
+        private static List<CosmicCloudPoint> WebPointsOnVolume(CosmicHierarchyModel model,int count,int seed){
+            var sampler=AssetDatabase.LoadAssetAtPath<ComputeShader>(WebSamplePath);
+            ComputeShader volumeBake=CosmicScaleSceneBuilder.Load<ComputeShader>(CosmicScaleSceneBuilder.VolumeBakePath);
+            CosmicNoiseVolume.EnsureGlobal();
+            CosmicVolumeAtlas.EnsureBaked(volumeBake);
+            int code=BakedVolumeCode("ObservableUniverse");
+            if(sampler==null||!SystemInfo.supportsComputeShaders||code<=0||Shader.GetGlobalFloat("_CosmicVolumeBaked")<0.5f){
+                Debug.LogWarning("[CosmicHierarchy] 宇宙の網の点群を体積から作れないため、以前の手続き生成の点群を使います。");
+                return CosmicHierarchyCatalogData.WebPoints(count,seed);
+            }
+            int universe=CosmicHierarchyCatalog.IndexOf("ObservableUniverse");
+            CosmicNode node=CosmicHierarchyCatalog.All[universe];
+            CosmicRotation rotation=model.Rotation(universe,0);
+            // 体積の q（境界の球の単位半径、体積の向き）→ 点群の座標（点群の向きは単位、半径 WebCloudRadius を 1）。
+            double scale=node.Radius/CosmicHierarchyCatalogData.WebCloudRadius;
+            double inner=CosmicHierarchyCatalogData.GalaxyCloudRadius/node.Radius;
+            CosmicLook look=VolumeLook("ObservableUniverse");
+            int kernel=sampler.FindKernel("SampleWeb");
+            const int Batch=1<<18;
+            var candidates=new GraphicsBuffer(GraphicsBuffer.Target.Structured,Batch,16);
+            var results=new GraphicsBuffer(GraphicsBuffer.Target.Structured,Batch,16);
+            var material=new GraphicsBuffer(GraphicsBuffer.Target.Constant,7,16);
+            var points=new List<CosmicCloudPoint>(count);
+            try{
+                // UnityPerMaterial（CosmicCommon.hlsl と同じ並び）: _BaseMap_ST、_BaseColor、_CosmicBody、_CosmicP0〜P3。
+                material.SetData(new[]{new Vector4(1,1,0,0),Vector4.one,new Vector4(universe,look.Kind,look.Seed,code),look.P0,look.P1,look.P2,look.P3});
+                sampler.SetConstantBuffer("UnityPerMaterial",material,0,7*16);
+                sampler.SetFloat("_CosmicVolumeBaked",1);
+                sampler.SetFloat("_CosmicGuidedMask",Shader.GetGlobalFloat("_CosmicGuidedMask"));
+                sampler.SetVector("_CosmicAtlasInfo",Shader.GetGlobalVector("_CosmicAtlasInfo"));
+                sampler.SetVector("_CosmicAtlasPlane",Shader.GetGlobalVector("_CosmicAtlasPlane"));
+                foreach(string texture in new[]{"_CosmicNebulaAtlas","_CosmicGalaxyAtlas","_CosmicNoise3D","_CosmicGuideArray","_CosmicGuideColumn","_CosmicNebulaStars"}){
+                    Texture value=Shader.GetGlobalTexture(texture);
+                    if(value!=null){sampler.SetTexture(kernel,texture,value);}
+                }
+                sampler.SetBuffer(kernel,"_WebCandidates",candidates);sampler.SetBuffer(kernel,"_WebResults",results);
+                sampler.SetInt("_WebCount",Batch);
+                var random=new System.Random(seed);
+                var q=new Vector4[Batch];var medium=new Vector4[Batch];
+                // 画素の大きさ: 宇宙の直径が画面の約 1000 画素（網の稜線が細く、点群を外から見る場面に近い）。
+                const float Footprint=0.002f;
+                for(int round=0;round<64&&points.Count<count;round++){
+                    for(int i=0;i<Batch;i++){
+                        float x,y,z,r2;
+                        do{x=(float)(random.NextDouble()*2-1);y=(float)(random.NextDouble()*2-1);z=(float)(random.NextDouble()*2-1);r2=x*x+y*y+z*z;}while(r2>WebOuterRadius*WebOuterRadius||r2<inner*inner);
+                        q[i]=new Vector4(x,y,z,Footprint);
+                    }
+                    candidates.SetData(q);
+                    sampler.Dispatch(kernel,Batch/64,1,1);
+                    results.GetData(medium);
+                    for(int i=0;i<Batch&&points.Count<count;i++){
+                        // 網の強さ: 吸収 = 網 × 3 + 宇宙の一様な減光 1.8（境界の内側）。候補は境界の内側だけなので、一様な減光をそのまま引きます。
+                        float web=Mathf.Max((medium[i].w-1.8f)/3f,0);
+                        float pick=Mathf.Clamp01(web);
+                        if(random.NextDouble()>=pick*pick){continue;}
+                        // 色: 空洞の淡い主の色（0.08 × 主の色）を引いた網の放射の色合い（最大の成分を 1）。
+                        Vector3 emission=new Vector3(medium[i].x,medium[i].y,medium[i].z)-0.08f*new Vector3(look.P0.x,look.P0.y,look.P0.z);
+                        float peak=Mathf.Max(emission.x,Mathf.Max(emission.y,emission.z));
+                        if(peak<=0){continue;}
+                        emission/=peak;
+                        CosmicVector p=rotation.Rotate(new CosmicVector(q[i].x,q[i].y,q[i].z))*scale;
+                        float magnitude=(float)(-22.5-1.5*Math.Min(web,1.5)+(random.NextDouble()-0.5));
+                        points.Add(new CosmicCloudPoint(p,magnitude,emission.x,emission.y,emission.z,1.6f,true));
+                    }
+                }
+            }
+            finally{candidates.Release();results.Release();material.Release();}
+            if(points.Count<count/2){
+                Debug.LogWarning(FormattableString.Invariant($"[CosmicHierarchy] 宇宙の網の上の点が {points.Count} 個しか選べないため、以前の手続き生成の点群を使います。"));
+                return CosmicHierarchyCatalogData.WebPoints(count,seed);
+            }
+            Debug.Log(FormattableString.Invariant($"[CosmicHierarchy] 宇宙の網の点群: 体積の網目の上に {points.Count} 個。"));
+            return points;
         }
 
         /// <summary>点群 <paramref name="cloud"/>（CosmicHierarchyModel.CloudIds の順）のメッシュの保存先。</summary>
@@ -468,7 +562,9 @@ namespace Omni.CosmicScale.Editor{
                 case "VirgoSC":return From("SloanWall",229,2965);
                 case "Laniakea":return From("Laniakea",233,2960);
                 case "PiscesCetus":return From("HerculesWall",239,2955);
-                case "ObservableUniverse":return From("ObservableUniverse",193,2950);
+                // 観測可能な宇宙は一様な減光を弱め（密度 1.6 → 0.6）、外から中の網目が透けて見えるようにします（直径方向の透過率 約 0.003 → 0.1）。
+                // 密度は放射にも掛かるので、明るさを上げて網の明るさを保ちます。CosmicScale の見た目は変えません。
+                case "ObservableUniverse":{CosmicLook look=From("ObservableUniverse",193,2950);look.P1.w=UniverseDensity;look.P0.w=UniverseBrightness;return look;}
                 default:throw new ArgumentException("体積の見た目がありません: "+id);
             }
         }
@@ -500,13 +596,13 @@ namespace Omni.CosmicScale.Editor{
             return material;
         }
 
-        private static void Apply(Material material,int index,float kind,float seed,Vector4 p0,Vector4 p1,Vector4 p2,Vector4 p3){
+        internal static void Apply(Material material,int index,float kind,float seed,Vector4 p0,Vector4 p1,Vector4 p2,Vector4 p3){
             material.SetColor("_BaseColor",Color.white);
             material.SetVector("_CosmicBody",new Vector4(index,kind,seed,0));
             material.SetVector("_CosmicP0",p0);material.SetVector("_CosmicP1",p1);material.SetVector("_CosmicP2",p2);material.SetVector("_CosmicP3",p3);
         }
 
-        private static Material ShaderMaterial(string path,string name,string shaderPath){
+        internal static Material ShaderMaterial(string path,string name,string shaderPath){
             Shader shader=CosmicScaleSceneBuilder.Load<Shader>(shaderPath);
             Material material=AssetDatabase.LoadAssetAtPath<Material>(path);
             if(material==null){material=new Material(shader){name=name};AssetDatabase.CreateAsset(material,path);}
@@ -514,7 +610,7 @@ namespace Omni.CosmicScale.Editor{
             return material;
         }
 
-        private static void Renderer(GameObject target,Mesh mesh,Material material){
+        internal static void Renderer(GameObject target,Mesh mesh,Material material){
             var filter=target.GetComponent<MeshFilter>();if(filter==null){filter=target.AddComponent<MeshFilter>();}
             filter.sharedMesh=mesh;
             var renderer=target.GetComponent<MeshRenderer>();if(renderer==null){renderer=target.AddComponent<MeshRenderer>();}
@@ -558,7 +654,7 @@ namespace Omni.CosmicScale.Editor{
             return mesh;
         }
 
-        private static Camera ConfigureCamera(GameObject g){
+        internal static Camera ConfigureCamera(GameObject g){
             g.tag="MainCamera";
             Camera camera=g.GetComponent<Camera>();if(camera==null){camera=g.AddComponent<Camera>();}
             camera.clearFlags=CameraClearFlags.Skybox;camera.orthographic=false;camera.fieldOfView=(float)CosmicHierarchyShot.VerticalFovDegrees;camera.nearClipPlane=0.3f;camera.farClipPlane=1000;
@@ -588,7 +684,7 @@ namespace Omni.CosmicScale.Editor{
         }
 
         /// <summary>ポストエフェクト: ACES、Bloom、弱い Vignette。露出は Director が場面ごとに postExposure へ書きます。</summary>
-        private static Volume ConfigurePostProcess(Scene scene){
+        internal static Volume ConfigurePostProcess(Scene scene){
             VolumeProfile profile=AssetDatabase.LoadAssetAtPath<VolumeProfile>(PostProcessPath);
             if(profile==null){profile=ScriptableObject.CreateInstance<VolumeProfile>();AssetDatabase.CreateAsset(profile,PostProcessPath);}
             ProfileComponent<Tonemapping>(profile).mode.Override(TonemappingMode.ACES);
@@ -627,7 +723,7 @@ namespace Omni.CosmicScale.Editor{
         }
 
         /// <summary>右下のワイプ（製品の RadialObserverRig、O キーで切り替え）。CosmicScale と同じ設定です。</summary>
-        private static GameObject ConfigureObserver(Scene scene,RadialCamera source){
+        internal static GameObject ConfigureObserver(Scene scene,RadialCamera source){
             GameObject prefab=CosmicScaleSceneBuilder.Load<GameObject>(CosmicScaleSceneBuilder.ObserverPrefabPath);
             GameObject rigObject=null;
             foreach(GameObject root in scene.GetRootGameObjects()){
@@ -659,7 +755,7 @@ namespace Omni.CosmicScale.Editor{
             return rigObject;
         }
 
-        private static GameObject RootObject(Scene scene,string id){
+        internal static GameObject RootObject(Scene scene,string id){
             foreach(GameObject root in scene.GetRootGameObjects()){
                 var role=root.GetComponent<CosmicScaleGeneratedRole>();
                 if(role!=null&&role.Id==id){return root;}
@@ -671,7 +767,7 @@ namespace Omni.CosmicScale.Editor{
         }
 
         /// <summary>Logical Transform を持つ生成子（Logical Transform は SetParent より先に付けます）。scale はメートル（均一）。</summary>
-        private static L.Transform Logical(Transform parent,string id,L.Vector3 position,L.Quaternion rotation,double scale){
+        internal static L.Transform Logical(Transform parent,string id,L.Vector3 position,L.Quaternion rotation,double scale){
             Transform child=FindOwned(parent,id);GameObject g;
             if(child==null){g=new GameObject(id);g.AddComponent<L.Transform>();g.transform.SetParent(parent,false);g.AddComponent<CosmicScaleGeneratedRole>().Configure(id);}
             else{g=child.gameObject;}
@@ -688,7 +784,7 @@ namespace Omni.CosmicScale.Editor{
             return null;
         }
 
-        private static int Sweep(Transform root){
+        internal static int Sweep(Transform root){
             int removed=0;
             var children=new List<Transform>();foreach(Transform child in root){children.Add(child);}
             foreach(Transform child in children){

@@ -26,5 +26,11 @@ namespace Omni.Editor.Manager
         /// 2026-10-03のユーザー判断でCosmicScaleデモの2つ目のSceneとして同梱し、Build Settingsには登録しません。Docs/Plans/CosmicHierarchyDesign.mdを参照してください。
         /// </summary>
         public const string CosmicHierarchyScenePath="Assets/Omni/Demo/CosmicScale/CosmicHierarchy.unity";
+
+        /// <summary>
+        /// 宇宙で起きる突発的な現象（パルサー、ブラックホールや中性子星の合体、フレア、超新星、ジェット、銀河の衝突など）を、時間スケールの短い順に連続で見せるSceneです。
+        /// 2026-10-05のユーザー判断でCosmicScaleデモの3つ目のSceneとして同梱し、Build Settingsには登録しません。Docs/Plans/CosmicEventsDesign.mdを参照してください。
+        /// </summary>
+        public const string CosmicEventsScenePath="Assets/Omni/Demo/CosmicScale/CosmicEvents.unity";
     }
 }

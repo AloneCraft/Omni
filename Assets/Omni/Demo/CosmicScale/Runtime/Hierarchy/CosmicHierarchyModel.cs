@@ -34,6 +34,8 @@ namespace Omni.CosmicScale{
         /// 銀河と宇宙の網は観測可能な宇宙の中心（J2000 の観測者）に置きます。
         /// </summary>
         public static readonly string[] CloudIds={"StarCloud","MilkyWayCloud","GalaxyCloud","WebCloud"};
+        /// <summary>宇宙の網の点群の番号（<see cref="CloudIds"/> の順）。</summary>
+        public const int WebCloud=3;
         public static readonly string[] CloudParents={"Sun","MilkyWay","ObservableUniverse","ObservableUniverse"};
         public static readonly double[] CloudRadii={CosmicHierarchyCatalogData.StarCloudRadius,CosmicHierarchyCatalogData.MilkyWayCloudRadius,CosmicHierarchyCatalogData.GalaxyCloudRadius,CosmicHierarchyCatalogData.WebCloudRadius};
         public static int CloudStateIndex(int cloud)=>CosmicHierarchyCatalog.Count+OrbitLineCount+ShellCount+cloud;

@@ -27,8 +27,11 @@ namespace Omni.CosmicScale{
     public sealed class CosmicHierarchyDirector:MonoBehaviour,ICosmicEditModeAnimated{
         public const string EpochArgument="cosmic-epoch=";
         public const string RelativityArgument="cosmic-relativity=";
-        /// <summary>見た目の β を平滑化する時定数（実時間の秒）。場面の境目でカメラの速さが不連続に変わるため。</summary>
-        public const double BetaSmoothingSeconds=0.3;
+        /// <summary>
+        /// 見た目の β を平滑化する時定数（実時間の秒）。場面の境目でカメラの速さと向きが不連続に変わるため。0.3 秒では往路から復路への折り返しで
+        /// 色が赤から紫へ一気に変わり、同じ天体に見えなかった（2026-10-06 のユーザー指摘）。1.5 秒では β のベクトルが数秒かけて 0 を通って向きを変える。
+        /// </summary>
+        public const double BetaSmoothingSeconds=1.5;
         /// <summary>
         /// 診断用の起動引数 cosmic-sky=off（スカイボックスの淡い光を描かない）| sgra-off（いて座A* の近くの空を星の地図だけにする）。
         /// Player の受入で空の重さを切り分けるためのもので、既定では何も変えません。
@@ -42,6 +45,8 @@ namespace Omni.CosmicScale{
         public const double SegmentSeconds=14.0;
         public const double OpeningHoldSeconds=4.0,EndingHoldSeconds=12.0;
         public const double TravelSpeed=1.2;
+        /// <summary>再生の速さ（u/秒）を目標へ寄せる時定数（秒）。止まった所から動き出すとき・場面の秒数が変わるとき・シークバーで飛ぶときに、いきなり全速にしない。</summary>
+        public const double PaceSmoothingSeconds=1.2;
         public const double TimeWrapSeconds=3600.0;
         /// <summary>ドラッグ 1 画素あたりの回転（度）。</summary>
         public const double DragDegreesPerPixel=0.15;
@@ -135,6 +140,8 @@ namespace Omni.CosmicScale{
         private readonly Vector4[] m_GlobalState=new Vector4[CosmicScaleDirector.MaxBodies];
         private ColorAdjustments m_Adjustments;
         private double m_U,m_Hold,m_Seconds,m_SimulationTime,m_DragYaw,m_DragPitch;
+        /// <summary>今の再生の速さ（u/秒、符号つき）。</summary>
+        private double m_Pace;
         private double? m_Target;
         private bool m_Playing=true,m_Started,m_MusicDisabled;
 
@@ -220,6 +227,9 @@ namespace Omni.CosmicScale{
         private CosmicVector m_BetaWorld,m_AppliedBeta;
         private L.Vector3 m_PreviousCamera;
         private bool m_PreviousValid,m_BetaPinned;
+        private double m_PreviousU;
+        /// <summary>経路の動きを測るための作業用の状態（前のフレームの u を今の時刻で評価する）。</summary>
+        private CosmicHierarchyState m_PathScratch;
         /// <summary>突入中か、固有時（Rs/c）、今の状態、終わりまでの固有時（秒）。</summary>
         public bool Plunging=>this.m_Plunging;
         public double PlungeTau=>this.m_PlungeTau;
@@ -391,22 +401,28 @@ namespace Omni.CosmicScale{
         public double DragPitch=>this.m_DragPitch;
 
         private void Advance(double dt){
+            double blend=1-Math.Exp(-dt/PaceSmoothingSeconds);
             if(this.m_Target.HasValue){
                 double delta=this.m_Target.Value-this.m_U;
-                double step=TravelSpeed*dt*Math.Max(0.25,Math.Min(1,Math.Abs(delta)));
-                if(Math.Abs(delta)<=step){this.m_U=this.m_Target.Value;this.m_Target=null;}
-                else{this.m_U+=Math.Sign(delta)*step;}
+                // 目標の速さは近づくほど下げ（ease out）、今の速さはそこへ時定数で寄せる（ease in）。
+                double want=Math.Sign(delta)*TravelSpeed*Math.Max(0.25,Math.Min(1,Math.Abs(delta)));
+                this.m_Pace+=(want-this.m_Pace)*blend;
+                if(this.m_Pace*delta<=0){this.m_Pace=Math.Sign(delta)*TravelSpeed*0.05;}
+                double step=this.m_Pace*dt;
+                if(Math.Abs(delta)<=Math.Abs(step)){this.m_U=this.m_Target.Value;this.m_Target=null;this.m_Pace=0;}
+                else{this.m_U+=step;}
                 return;
             }
-            if(!this.m_Playing){return;}
-            if(this.m_Plunging){return;}
+            if(!this.m_Playing||this.m_Plunging){this.m_Pace=0;return;}
             if(this.m_Hold>0){
-                this.m_Hold-=dt;
+                this.m_Hold-=dt;this.m_Pace=0;
                 // 最後の場面（いて座A* を外から見る）で少し止まった後、突入します。
                 if(this.m_Hold<=0&&this.m_U>=CosmicHierarchyShot.MaxU){this.BeginPlunge();}
                 return;
             }
-            this.m_U=Math.Min(CosmicHierarchyShot.MaxU,this.m_U+dt/CosmicHierarchyShot.SegmentSeconds((int)Math.Floor(this.m_U),SegmentSeconds));
+            double target=1/CosmicHierarchyShot.SegmentSeconds((int)Math.Floor(this.m_U),SegmentSeconds);
+            this.m_Pace+=(target-this.m_Pace)*blend;
+            this.m_U=Math.Min(CosmicHierarchyShot.MaxU,this.m_U+this.m_Pace*dt);
             if(this.m_U>=CosmicHierarchyShot.MaxU){this.m_Hold=4;}
         }
 
@@ -805,7 +821,7 @@ namespace Omni.CosmicScale{
             CosmicVector step=CosmicMath.Difference(b.CameraPosition,a.CameraPosition);
             double seconds=(u1-u0)*CosmicHierarchyShot.SegmentSeconds((int)Math.Floor(Math.Min(this.m_U,CosmicHierarchyShot.MaxU-1e-9)),SegmentSeconds);
             this.m_ProperSpeed=seconds>0?step.Length/seconds:0;
-            this.m_BetaWorld=step.Normalized*CosmicRelativity.DisplayBeta(this.m_ProperSpeed);
+            this.m_BetaWorld=CosmicRelativity.TravelBeta(step,seconds,b.Distance);
             this.m_BetaPinned=true;
             this.Apply();
             return this.m_ProperSpeed;
@@ -827,13 +843,18 @@ namespace Omni.CosmicScale{
                 CosmicVector step=CosmicMath.Difference(camera,this.m_PreviousCamera);
                 this.m_StepLength=step.Length;
                 this.m_ProperSpeed=this.m_StepLength/dt;
-                target=step.Normalized*CosmicRelativity.DisplayBeta(this.m_ProperSpeed);
+                // 見た目の β は経路の動きだけから求めます: 前のフレームの u を今の時刻・今のドラッグで評価したカメラとの差（CosmicRelativity.TravelBeta）。
+                // 実際の変位には、時間の早送りで天体ごと動く分（太陽の銀河公転は 1秒 = 10万年で光速の約 24 億倍）とドラッグが入り、カメラが天体に対して
+                // 止まって見えるのに β が上限になって、離れて見えない所で赤くなった（2026-10-06 のユーザー指摘）。外の時間と HUD の γ は実際の変位のまま。
+                if(this.m_PathScratch==null){this.m_PathScratch=new CosmicHierarchyState();}
+                CosmicHierarchyShot.Evaluate(this.m_Model,this.m_PreviousU,this.m_SimulationTime,this.m_DragYaw,this.m_DragPitch,this.m_PathScratch);
+                target=CosmicRelativity.TravelBeta(CosmicMath.Difference(camera,this.m_PathScratch.CameraPosition),dt,this.m_State.Distance);
             }else{
                 this.m_StepLength=0;this.m_ProperSpeed=0;
             }
             double blend=this.m_PreviousValid?1-Math.Exp(-dt/BetaSmoothingSeconds):1;
             this.m_BetaWorld=this.m_BetaWorld+(target-this.m_BetaWorld)*blend;
-            this.m_PreviousCamera=camera;this.m_PreviousValid=true;
+            this.m_PreviousCamera=camera;this.m_PreviousU=this.m_U;this.m_PreviousValid=true;
         }
 
         /// <summary>

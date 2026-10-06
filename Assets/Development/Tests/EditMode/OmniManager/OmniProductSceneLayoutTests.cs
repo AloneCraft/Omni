@@ -15,9 +15,9 @@ namespace Omni.Editor.Tests
     public sealed class OmniProductSceneLayoutTests
     {
         // 製品デモ(Build Settings)はDemoSceneだけです。2026-09-25にEarthToMoonへ切り替え、2026-09-30に旧EarthToMoonを削除しました。
-        // 2026-09-26にSolarSystem、2026-10-03にCosmicScaleとその2つ目のCosmicHierarchy(いずれもBuild Settings未登録)を並存するデモとして追加しました。
+        // 2026-09-26にSolarSystem、2026-10-03にCosmicScaleとその2つ目のCosmicHierarchy、2026-10-06に3つ目のCosmicEvents(いずれもBuild Settings未登録)を並存するデモとして追加しました。
         private const string DemoScene=OmniProductDemo.ScenePath;
-        private static readonly string[] AllowedDemoScenes={DemoScene,OmniProductDemo.SolarSystemScenePath,OmniProductDemo.CosmicScaleScenePath,OmniProductDemo.CosmicHierarchyScenePath};
+        private static readonly string[] AllowedDemoScenes={DemoScene,OmniProductDemo.SolarSystemScenePath,OmniProductDemo.CosmicScaleScenePath,OmniProductDemo.CosmicHierarchyScenePath,OmniProductDemo.CosmicEventsScenePath};
         // Build Settingsの正本（2026-09-29決定）: 先頭が製品デモ、続いてTerminalが実行時にロードする4 Scene。
         private static readonly string[] BuildScenes={
             DemoScene,
@@ -54,6 +54,8 @@ namespace Omni.Editor.Tests
                 Has.None.EqualTo(OmniProductDemo.CosmicScaleScenePath));
             Assert.That(EditorBuildSettings.scenes.Select(scene=>scene.path),
                 Has.None.EqualTo(OmniProductDemo.CosmicHierarchyScenePath));
+            Assert.That(EditorBuildSettings.scenes.Select(scene=>scene.path),
+                Has.None.EqualTo(OmniProductDemo.CosmicEventsScenePath));
             string[] modules=Directory.GetFiles(
                 Path.GetFullPath(ModuleRoot),"*.unity",SearchOption.TopDirectoryOnly);
             Assert.That(modules.Length,Is.EqualTo(18));
@@ -191,7 +193,8 @@ namespace Omni.Editor.Tests
             string developmentSamples=Path.GetFullPath("Assets/Development/Samples");
             Assert.That(Directory.Exists(developmentSamples),Is.True);
             Assert.That(Directory.GetDirectories(developmentSamples)
-                .Select(Path.GetFileName),Is.EquivalentTo(new[] { "DotsRadial" }));
+                .Select(Path.GetFileName),Is.EquivalentTo(new[] { "DotsRadial", "UrpPackageSamples" }));
+            // UrpPackageSamples は URP Package Samples を対数（Radial）で描くための代わりのシェーダーの登録（006ae263、2026-10-01）。
             Assert.That(Directory.Exists(Path.GetFullPath("Assets/Samples/Universal Render Pipeline")),Is.True);
             Assert.That(Directory.Exists(Path.GetFullPath("Assets/SharedAssets")),Is.True);
             Assert.That(Directory.Exists(Path.GetFullPath("Assets/Settings")),Is.True);

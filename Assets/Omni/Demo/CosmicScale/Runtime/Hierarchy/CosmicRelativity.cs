@@ -61,6 +61,28 @@ namespace Omni.CosmicScale{
             return Math.Tanh(Atanh(DisplayBetaMax)*Math.Pow(fraction,DisplayExponent));
         }
 
+        /// <summary>
+        /// 見た目の速さ（1 秒に注視点までの距離の何倍動くか）の基準（1/秒）。見た目の β は <see cref="DisplayBeta"/>（速さの圧縮、太陽系の場面は弱い）に
+        /// tanh(見た目の速さ / この値) を掛けます。ズームで遠ざかる・近づく区間（場面の間の平均で約 0.15〜0.5/秒）は強く、回り込むだけの場面
+        /// （Drift、約 0.01/秒）はほぼ 0 です。速さだけで決めると天の川より外では常に上限に張り付き、色が向きだけで決まって、離れて見えない所で
+        /// 赤くなった。折り返しでは向きが一気に反転した（2026-10-06 のユーザー指摘）。
+        /// </summary>
+        public const double PerceivedRateScale=0.25;
+
+        /// <summary>見た目の速さ（1/秒）から、見た目の β に掛ける倍率（0 以上 1 未満、単調）。</summary>
+        public static double PerceivedFactor(double rate)=>Math.Tanh(Math.Max(rate,0)/PerceivedRateScale);
+
+        /// <summary>
+        /// 台本の経路の変位 <paramref name="step"/>（m、同じ時刻・同じドラッグで u だけ進めたカメラの位置の差）を <paramref name="seconds"/> 秒で動き、
+        /// 注視点までの距離が <paramref name="distance"/>（m）のときの見た目の β（変位と同じ軸）。時間の早送りで天体ごと動く分とドラッグは含めません。
+        /// </summary>
+        public static CosmicVector TravelBeta(CosmicVector step,double seconds,double distance){
+            double length=step.Length;
+            if(!(seconds>0)||!(distance>0)||!(length>0)){return CosmicVector.Zero;}
+            double speed=length/seconds;
+            return step*(DisplayBeta(speed)*PerceivedFactor(speed/distance)/length);
+        }
+
         /// <summary>固有時 <paramref name="properSeconds"/> の間に <paramref name="distance"/>（m）動いたときに外で過ぎる時間 √(dt² + (Δx / c)²)。</summary>
         public static double OutsideSeconds(double properSeconds,double distance){
             double light=distance/SpeedOfLight;
@@ -123,6 +145,14 @@ namespace Omni.CosmicScale{
         public const double BrightnessExponent=0.2;
         /// <summary>輝度の重み（線形 sRGB）。</summary>
         public static readonly double[] Luminance={0.2126,0.7152,0.0722};
+        /// <summary>
+        /// 紫の演出: 青方偏移の強さ v = smoothstep(<see cref="VioletStart"/>, <see cref="VioletFull"/>, D) で、色に lerp(1, <see cref="VioletTint"/>, v) を掛け、
+        /// 輝度は保ちます（線形 sRGB）。熱放射（黒体）の色は物理ではどれだけ速くても青白で止まり紫にはならないので、これは演出です
+        /// （2026-10-06 のユーザー判断「人間の目には紫もあるので入れては」→「演出として紫を足す」）。後退（D &lt; 1）には掛けません。
+        /// CosmicRelativity.shader の CosmicVioletStart・CosmicVioletFull・CosmicVioletTint と同じ値です。
+        /// </summary>
+        public const double VioletStart=1.1,VioletFull=2.0;
+        public static readonly double[] VioletTint={0.75,0.45,1.0};
 
         /// <summary>R・B の比から色温度（K）。</summary>
         public static double Temperature(double red,double blue){
@@ -147,7 +177,19 @@ namespace Omni.CosmicScale{
                 double limited=Math.Clamp(gain,1/MaxGain,MaxGain);
                 scale=Math.Pow(limited,BrightnessExponent)/gain;
             }
-            return (r*gr*scale,g*gg*scale,b*gb*scale);
+            return Violet(r*gr*scale,g*gg*scale,b*gb*scale,doppler);
+        }
+
+        /// <summary>紫の演出（<see cref="VioletTint"/>）。輝度を保って色合いだけを紫へ寄せます。</summary>
+        public static (double r,double g,double b) Violet(double r,double g,double b,double doppler){
+            double t=Math.Clamp((doppler-VioletStart)/(VioletFull-VioletStart),0,1);
+            double v=t*t*(3-2*t);
+            if(v<=0){return (r,g,b);}
+            double tr=r*(1+(VioletTint[0]-1)*v),tg=g*(1+(VioletTint[1]-1)*v),tb=b*(1+(VioletTint[2]-1)*v);
+            double before=Luminance[0]*r+Luminance[1]*g+Luminance[2]*b,after=Luminance[0]*tr+Luminance[1]*tg+Luminance[2]*tb;
+            if(after<=1e-20){return (r,g,b);}
+            double scale=before/after;
+            return (tr*scale,tg*scale,tb*scale);
         }
 
         /// <summary>白（R = G = B）の画素の輝度の倍率（圧縮の後）。</summary>
