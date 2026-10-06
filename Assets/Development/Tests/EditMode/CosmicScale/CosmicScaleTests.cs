@@ -499,9 +499,96 @@ namespace Omni.CosmicScale.Tests{
         }
 
         /// <summary>
+        /// 梯子のクエーサー型だけレンズを広げます（2026-10-06 のユーザーの判断 A）: 境界の球は見た目の広がり × 3、厳密に曲げる範囲は × 1.5、
+        /// _CosmicP3 = (広げた印 1, 描画の順位, 俯瞰と選択の当たりで縮める比 0.5, 0)。ほかの段と、CosmicEvents・Shader Graph の見本が使う
+        /// <see cref="CosmicScaleLooks.For"/> は変えません。描画の順位は材質の renderQueue − 2950 と一致し（レンズの値の添字）、
+        /// Scene の物体の大きさ（<see cref="CosmicScaleDirector.LensObjectScaleMeters"/>）は材質の境界の球（P0.x）の 2 Rs 倍と一致します。
+        /// </summary>
+        [Test]
+        public void LadderQuasarsWidenTheLensWithoutChangingTheSharedLook(){
+            foreach(CosmicEntry entry in CosmicCatalog.All){
+                CosmicLook shared=CosmicScaleLooks.For(entry),ladder=CosmicScaleLooks.ForLadder(entry);
+                if(CosmicLayout.HasWideLens(entry)){
+                    Assert.That(shared.P0.x,Is.EqualTo((float)entry.Extent*CosmicScaleLooks.BlackHoleLensScale).Within(1e-4f),entry.Id+" の共有の境界の球");
+                    Assert.That(shared.P2.w,Is.EqualTo(CosmicScaleLooks.BlackHoleExactLensRadius),entry.Id+" の共有の core");
+                    Assert.That(shared.P3,Is.EqualTo(Vector4.zero),entry.Id+" の共有の P3");
+                    Assert.That(ladder.P0.x,Is.EqualTo((float)(entry.Extent*CosmicLayout.WideLensScale)).Within(1e-4f),entry.Id+" の梯子の境界の球");
+                    Assert.That(ladder.P2.w,Is.EqualTo((float)(entry.Extent*CosmicLayout.WideLensCoreScale)).Within(1e-4f),entry.Id+" の梯子の core");
+                    Assert.That(ladder.P3,Is.EqualTo(new Vector4(1,CosmicLayout.LensDrawRank(entry),0.5f,0)),entry.Id+" の梯子の P3");
+                }else{
+                    Assert.That(new[]{ladder.P0,ladder.P1,ladder.P2,ladder.P3},Is.EqualTo(new[]{shared.P0,shared.P1,shared.P2,shared.P3}),entry.Id+" は共有と同じ");
+                }
+                Assert.That(ladder.RenderQueue,Is.EqualTo(shared.RenderQueue),entry.Id+" の描画順");
+                if(entry.Lensing){
+                    Assert.That(shared.RenderQueue,Is.EqualTo(2950+CosmicLayout.LensDrawRank(entry)),entry.Id+" の描画の順位");
+                    double rs=entry.DiameterMeters*0.5;
+                    if(entry.Kind==CosmicKind.BlackHole){
+                        Assert.That(CosmicScaleDirector.LensObjectScaleMeters(entry)/(2*rs),Is.EqualTo((double)ladder.P0.x).Within(1e-4*ladder.P0.x),entry.Id+" の物体の大きさと境界の球");
+                    }
+                }else{
+                    Assert.That(CosmicLayout.LensDrawRank(entry),Is.EqualTo(-1),entry.Id);
+                }
+            }
+            Assert.That(CosmicCatalog.All.Count(e=>e.Lensing),Is.LessThanOrEqualTo(CosmicScaleDirector.MaxLensGuards),"レンズの天体の数");
+        }
+
+        /// <summary>
+        /// 広げたレンズは、先に描いた天体のレンズが曲げる光線（その中心への最接近距離が境界の 0.85 倍未満）では星空を置き換えません
+        /// （<see cref="CosmicScaleDirector.LensGuardScale"/>、シェーダーの CosmicLensGuardScale と同じ式）。
+        /// ・主役の段（u = その天体）では、主役自身の中心と円盤の縁（外縁の 1.1 倍）の向きの光線を抑えない（主役のレンズが消えない）。
+        /// ・M87 の段では、M87 の中心への光線を、後に描くはくちょう座A は置き換えない（主役の M87 の像を消さない）。
+        /// ・相手が表示されていない（重み 0）ときは抑えない。抑える倍率は u について連続（0.01 段で 0.25 以下の変化）。
+        /// </summary>
+        [Test]
+        public void WideLensesKeepTheEarlierLensesAndTheirOwnBending(){
+            CosmicLayout layout=CosmicLayout.Default;
+            Vector4[] neighbors=CosmicScaleDirector.LensNeighbors(layout),fades=new Vector4[CosmicScaleDirector.MaxLensGuards];
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            var problems=new List<string>();
+            foreach(CosmicEntry wide in CosmicCatalog.All.Where(CosmicLayout.HasWideLens)){
+                int index=CosmicCatalog.IndexOf(wide.Id),rank=CosmicLayout.LensDrawRank(wide);
+                // 主役の段と前後 0.5 段: 主役自身の中心と円盤の縁の向き。
+                float previous=-1;
+                for(double u=index-0.5;u<=index+0.5+1e-9;u+=0.01){
+                    CosmicShot.Evaluate(layout,u,state);
+                    CosmicScaleDirector.WriteLensFades(state,fades);
+                    Vector3 eye=CosmicScaleDirector.ToLensUnits(wide,CosmicMath.Difference(state.CameraPosition,layout[index].Center));
+                    float scale=CosmicScaleDirector.LensGuardScale(neighbors,fades,rank,eye,(-eye).normalized);
+                    if(Math.Abs(u-index)<1e-6){
+                        // 円盤の縁（物体空間で外縁 50 Rs の 1.1 倍 = 境界 150 Rs の球の半径 0.5 に対して 0.5 × 55/150）の 8 方向。
+                        float edge=0.5f*(float)(1.1*wide.Extent/(wide.Extent*CosmicLayout.WideLensScale));
+                        for(int k=0;k<8;k++){
+                            double a=2*Math.PI*k/8;
+                            Vector3 target=CosmicVector.Rotate(layout[index].Rotation,new CosmicVector(Math.Cos(a)*edge,0,Math.Sin(a)*edge)).ToVector3();
+                            float s=CosmicScaleDirector.LensGuardScale(neighbors,fades,rank,eye,(target-eye).normalized);
+                            if(s<0.999f){problems.Add($"{wide.Id} の主役の段で円盤の縁の向き {k} が抑えられた {s}");}
+                        }
+                        if(scale<0.999f){problems.Add($"{wide.Id} の主役の段で中心の向きが抑えられた {scale}");}
+                    }
+                    if(previous>=0&&Math.Abs(scale-previous)>0.25f){problems.Add($"{wide.Id} u={u:0.00} の倍率が跳んだ {previous}→{scale}");}
+                    previous=scale;
+                }
+            }
+            // M87 の段: はくちょう座A（後に描く広げたレンズ）は、M87 の中心への光線を置き換えない。
+            int m87=CosmicCatalog.IndexOf("M87"),cygnus=CosmicCatalog.IndexOf("CygnusA");
+            CosmicShot.Evaluate(layout,m87,state);
+            CosmicScaleDirector.WriteLensFades(state,fades);
+            Assert.That(state.Fade[cygnus],Is.GreaterThan(0f),"M87 の段で、はくちょう座A は次の天体として出ている");
+            Vector3 eyeCygnus=CosmicScaleDirector.ToLensUnits(CosmicCatalog.All[cygnus],CosmicMath.Difference(state.CameraPosition,layout[cygnus].Center));
+            Vector3 m87Center=CosmicScaleDirector.ToLensUnits(CosmicCatalog.All[cygnus],CosmicMath.Difference(layout[m87].Center,layout[cygnus].Center));
+            Assert.That(CosmicScaleDirector.LensGuardScale(neighbors,fades,CosmicLayout.LensDrawRank(CosmicCatalog.All[cygnus]),eyeCygnus,(m87Center-eyeCygnus).normalized),
+                Is.EqualTo(0f).Within(1e-6f),"M87 の中心への光線");
+            // 相手が表示されていなければ抑えない。
+            var hidden=new Vector4[CosmicScaleDirector.MaxLensGuards];
+            Assert.That(CosmicScaleDirector.LensGuardScale(neighbors,hidden,CosmicLayout.LensDrawRank(CosmicCatalog.All[cygnus]),eyeCygnus,(m87Center-eyeCygnus).normalized),Is.EqualTo(1f));
+            Assert.That(problems.Take(20),Is.Empty);
+        }
+
+        /// <summary>
         /// ブラックホールの見た目の直径は黒い影（地平面の √27/2 倍）、クエーサー型の 3 つ（はくちょう座A・OJ 287・TON 618）は明るい降着円盤
         /// （外縁は影の約 20 倍）の直径で、大きさの表示は地平面と影（と円盤）を出します。円盤のあるものは見た目の広がりも円盤の外縁で、
-        /// レンズの境界の球（材質の P0.x）は Scene の物体の大きさ（見た目の広がり × BlackHoleLensScale）と同じです。
+        /// 共有の見た目（<see cref="CosmicScaleLooks.For"/>）のレンズの境界の球（材質の P0.x）は見た目の広がり × BlackHoleLensScale です
+        /// （梯子のクエーサー型の広げたレンズは LadderQuasarsWidenTheLensWithoutChangingTheSharedLook）。
         /// 中性子星は半径が光子球（1.5 Rs）より外で表面が見え、見かけの半径は R/√(1 − Rs/R)（PSR J0740+6620 で約 1.4 R）です。
         /// </summary>
         [Test]
@@ -667,7 +754,7 @@ namespace Omni.CosmicScale.Tests{
             for(int a=0;a<rows.Length;a++){
                 for(int b=a+1;b<rows.Length;b++){
                     CosmicVector d=CosmicMath.Difference(layout[rows[b]].Center,layout[rows[a]].Center);
-                    // ブラックホールはレンズの境界の球どうしも重ならない（大きい方のレンズが小さい方の空を塗らない）。
+                    // ブラックホールは見た目の広がりの 1.5 倍（共有のレンズの境界の球）どうしも重ならない（梯子のクエーサー型の広げたレンズ 3 倍は隣にかかるが、先に描いた天体のレンズが曲げる光線では置き換えない）。
                     double reach=CosmicLayout.SpacingRadius(CosmicCatalog.All[rows[a]])+CosmicLayout.SpacingRadius(CosmicCatalog.All[rows[b]]);
                     Assert.That(d.Length,Is.GreaterThan(reach),CosmicCatalog.All[rows[a]].Id+" / "+CosmicCatalog.All[rows[b]].Id);
                 }
@@ -745,7 +832,7 @@ namespace Omni.CosmicScale.Tests{
 
         /// <summary>
         /// 主役の段では、次の段の天体の一部（姿勢で傾けた赤道・円盤の、見た目の広がりの 0.9 倍の輪。広がりは並べる間隔に使う半径で、
-        /// ブラックホールはレンズの境界の球）が主画面（俯瞰を表示中の上半分）に写ります
+        /// ブラックホールは見た目の広がりの 1.5 倍）が主画面（俯瞰を表示中の上半分）に写ります
         /// （傾いた大きな円盤の手前側がカメラの後ろへ回ると、次の天体が画面に何も写らない。マリン1 が天の川の段でそうなっていた）。
         /// </summary>
         [Test]

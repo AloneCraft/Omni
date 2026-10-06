@@ -31,8 +31,48 @@ namespace Omni.CosmicScale{
         public const double BlackHoleLensScale=1.5;
 
         /// <summary>
-        /// 並べる間隔に使う半径。ブラックホールはレンズの境界の球（見た目の半径 × <see cref="BlackHoleLensScale"/>）にします
+        /// 並びのクエーサー型（降着円盤のあるブラックホール）のレンズの境界の球と、厳密に曲げる範囲の、見た目の半径（円盤の外縁 50 Rs）に対する倍率
+        /// （2026-10-06 のユーザーの判断 A「物理に近づける」。150 Rs と 75 Rs）。1.5 倍（75 Rs）の球はカメラ（中心から約 90 Rs）より小さく、
+        /// 6 Rs から外で曲がりを弱めていたので、円盤の外の星のずれが物理の約 2 割しかなかった。CosmicScale の梯子だけで、
+        /// CosmicEvents が CosmicScaleLooks.For から作る OJ 287 などは 1.5 倍のまま（<see cref="BlackHoleLensScale"/>）。
+        /// </summary>
+        public const double WideLensScale=3.0,WideLensCoreScale=1.5;
+
+        /// <summary>梯子でレンズを広げる天体か（クエーサー型: 降着円盤のあるブラックホール）。</summary>
+        public static bool HasWideLens(CosmicEntry entry)=>entry.Kind==CosmicKind.BlackHole&&entry.HasBrightDisk;
+
+        /// <summary>梯子のレンズの境界の球の、見た目の半径に対する倍率（Scene の物体の大きさと材質の _CosmicP0.x）。</summary>
+        public static double LensScale(CosmicEntry entry)=>HasWideLens(entry)?WideLensScale:BlackHoleLensScale;
+
+        /// <summary>
+        /// レンズを持つ天体（ブラックホールと中性子星）の描画の順位（renderQueue − 2950）。直径の大きいものから先に描きます。
+        /// 広げたレンズが、先に描いた天体のレンズの範囲で星空を置き換えないための添字（<see cref="CosmicScaleDirector.LensNeighbors"/>）。
+        /// レンズの無い天体は −1。カタログは変わらないので一度だけ求めます（毎フレーム呼ぶため）。
+        /// </summary>
+        public static int LensDrawRank(CosmicEntry entry){
+            if(s_LensRanks==null){
+                var ranks=new int[CosmicCatalog.Count];
+                for(int i=0;i<ranks.Length;i++){
+                    CosmicEntry e=CosmicCatalog.All[i];
+                    ranks[i]=-1;
+                    if(!e.Lensing){continue;}
+                    double diameter=e.DiameterMeters;
+                    int rank=0;
+                    for(int j=0;j<ranks.Length;j++){if(CosmicCatalog.All[j].Lensing&&CosmicCatalog.All[j].DiameterMeters>diameter){rank++;}}
+                    ranks[i]=rank;
+                }
+                s_LensRanks=ranks;
+            }
+            int index=CosmicCatalog.IndexOf(entry.Id);
+            return index>=0?s_LensRanks[index]:-1;
+        }
+        private static int[] s_LensRanks;
+
+        /// <summary>
+        /// 並べる間隔に使う半径。ブラックホールは見た目の半径の <see cref="BlackHoleLensScale"/> 倍にします
         /// （中心を横一直線に並べると、大きいブラックホールのレンズの球が隣の小さいブラックホールに重なり、その空を曲げた星空で塗っていたため）。
+        /// 並びのクエーサー型のレンズの球（<see cref="WideLensScale"/> 倍）はこれより大きく隣にかかるので、先に描いた天体のレンズが曲げる光線では
+        /// 星空を置き換えません（CosmicBlackHoleShading.hlsl の CosmicLensGuardScale）。
         /// </summary>
         public static double SpacingRadius(CosmicEntry entry)=>entry.VisualRadiusMeters*(entry.Lensing?BlackHoleLensScale:1.0);
 

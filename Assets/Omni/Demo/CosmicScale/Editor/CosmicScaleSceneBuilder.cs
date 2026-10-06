@@ -70,6 +70,8 @@ namespace Omni.CosmicScale.Editor{
         public const float NebulaStarMinRadius=1.5f,NebulaStarMaxRadius=5f;
         /// <summary>分割した地面（PlanetSurfaceLod のパッチ）を描くシェーダーと、その材質の名前の接尾辞（例: MoonSurface.mat）。</summary>
         public const string PatchShaderPath=ShaderFolder+"/CosmicPlanetPatch.shader",SurfaceMaterialSuffix="Surface";
+        /// <summary>広げたレンズ（並びのクエーサー型）の梯子の材質の名前の接尾辞（例: CygnusAWide.mat）。</summary>
+        public const string WideLensMaterialSuffix="Wide";
         public const string SkyShaderPath=ShaderFolder+"/CosmicSky.shader";
 
         /// <summary>Scene を生成・差分更新して保存します。呼出し前のアクティブ Scene へ戻し、自分で開いた Scene は閉じます。</summary>
@@ -130,14 +132,19 @@ namespace Omni.CosmicScale.Editor{
             for(int i=0;i<CosmicCatalog.Count;i++){
                 CosmicEntry entry=CosmicCatalog.All[i];
                 CosmicPlacement placement=layout[i];
-                CosmicLook look=CosmicScaleLooks.For(entry);
+                CosmicLook look=CosmicScaleLooks.ForLadder(entry);
                 L.Transform pose=Root(world,entry.Id,placement.Center,CosmicMath.Rotation(placement.Rotation));
-                // 球のメッシュは単位直径。見た目の広がり（ブラックホールの境界の球）まで含めた直径を Logical の Scale にします。
-                double scaleMeters=entry.ShaderKind()==CosmicShaderKind.BlackHole?entry.DiameterMeters*entry.Extent*CosmicScaleLooks.BlackHoleLensScale
+                // 球のメッシュは単位直径。見た目の広がり（ブラックホールの境界の球）まで含めた直径を Logical の Scale にします
+                // （材質の _CosmicP0.x と同じ倍率。並びのクエーサー型は広げたレンズ）。
+                double scaleMeters=entry.ShaderKind()==CosmicShaderKind.BlackHole?CosmicScaleDirector.LensObjectScaleMeters(entry)
                     :entry.ShaderKind()==CosmicShaderKind.Volume?entry.DiameterMeters*entry.Extent:entry.DiameterMeters;
                 L.Scalar scale=CosmicMath.Number(scaleMeters);
                 pose.LocalScale=new L.Vector3(scale,scale,scale);pose.SyncUnityTransform();
-                Renderer(pose.gameObject,MeshOf(look.Mesh),BodyMaterial(i,entry,look));
+                // 広げたレンズは別の材質（<Id>Wide.mat）。<Id>.mat は共有の見た目（CosmicScaleLooks.For）のまま書き、Shader Graph の見本
+                // （Verification の GraphSamples/BlackHole.unity が CygnusA.mat を使う）を変えません。
+                Material bodyMaterial=CosmicLayout.HasWideLens(entry)?BodyMaterial(i,entry,look,WideLensMaterialSuffix,ShaderPath(look.Shader)):BodyMaterial(i,entry,look);
+                if(CosmicLayout.HasWideLens(entry)){BodyMaterial(i,entry,CosmicScaleLooks.For(entry));}
+                Renderer(pose.gameObject,MeshOf(look.Mesh),bodyMaterial);
                 if(look.HasMarks){
                     L.Transform marks=Root(world,entry.Id+" Marks",placement.Center,CosmicMath.Rotation(placement.Rotation));
                     marks.LocalScale=new L.Vector3(scale,scale,scale);marks.SyncUnityTransform();

@@ -63,6 +63,23 @@ namespace Omni.CosmicScale.Editor{
         public const float BlackHoleLensScale=(float)CosmicLayout.BlackHoleLensScale;
         /// <summary>厳密に曲げる範囲（Rs）。その外は境界の球まで曲がりを滑らかに弱めます。</summary>
         public const float BlackHoleExactLensRadius=6;
+        /// <summary>
+        /// CosmicScale の梯子（CosmicScale.unity）の見た目。<see cref="For"/> と同じで、並びのクエーサー型だけレンズを広げます
+        /// （境界の球 = 見た目の広がり × <see cref="CosmicLayout.WideLensScale"/>、厳密に曲げる範囲 = × <see cref="CosmicLayout.WideLensCoreScale"/>）。
+        /// _CosmicP3（mode 0 では未使用）: x = 広げたレンズの印、y = 描画の順位（<see cref="CosmicLayout.LensDrawRank"/>）、
+        /// z = 俯瞰で殻を縮める比（従来の 1.5 倍の球へ。主カメラを包む大きな殻が俯瞰でドームにならないように）。
+        /// CosmicEvents は <see cref="For"/> を使うので変わりません。
+        /// </summary>
+        public static CosmicLook ForLadder(CosmicEntry entry){
+            CosmicLook look=For(entry);
+            if(CosmicLayout.HasWideLens(entry)){
+                look.P0.x=(float)(entry.Extent*CosmicLayout.WideLensScale);
+                look.P2.w=(float)(entry.Extent*CosmicLayout.WideLensCoreScale);
+                look.P3=new Vector4(1,CosmicLayout.LensDrawRank(entry),(float)(CosmicLayout.BlackHoleLensScale/CosmicLayout.WideLensScale),0);
+            }
+            return look;
+        }
+
         public static CosmicLook For(CosmicEntry entry){
             switch(entry.Id){
                 // 陽子から砂粒まで（CosmicMicroLit）。Kind 0 = ゴルフボール、1 = 砂粒、3 = ヘモグロビン（4 本の鎖とヘム）、4 = 赤血球。

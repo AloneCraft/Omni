@@ -62,6 +62,8 @@ Shader "Omni/CosmicScale/CosmicBlackHole"
             #pragma fragment CosmicShellFragment
             #pragma target 4.5
             #define COSMIC_SHELL_CENTER_DEPTH
+            #define COSMIC_SHELL_SHRINK_WIDE_LENS_IN_OBSERVER
+            #define COSMIC_SHELL_SHADE_APPLIES_FADE
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
@@ -83,11 +85,20 @@ Shader "Omni/CosmicScale/CosmicBlackHole"
 
             HLSLPROGRAM
             #pragma target 4.5
-            #pragma vertex OmniPickingVert
+            #pragma vertex CosmicBlackHolePickingVert
             #pragma fragment OmniPickingPickFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
+            #include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicDepthInvariance.hlsl"
+            #include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicCommon.hlsl"
+            // 広げたレンズ（mode 0 で _CosmicP3.x = 1）は、選択の当たりを従来の大きさ（_CosmicP3.z 倍、75 Rs）にします
+            // （150 Rs の球は隣の M87 などを包み、隣をクリックしてもこのブラックホールが選ばれたため）。
+            OmniPickingVaryings CosmicBlackHolePickingVert(OmniPickingAttributes input)
+            {
+                if (_CosmicP3.x > 0.5 && _CosmicP0.w < 0.5) input.positionOS.xyz *= _CosmicP3.z;
+                return OmniPickingVert(input);
+            }
             ENDHLSL
         }
 
@@ -101,11 +112,20 @@ Shader "Omni/CosmicScale/CosmicBlackHole"
 
             HLSLPROGRAM
             #pragma target 4.5
-            #pragma vertex OmniPickingVert
+            #pragma vertex CosmicBlackHolePickingVert
             #pragma fragment OmniPickingSelectionFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
+            #include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicDepthInvariance.hlsl"
+            #include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicCommon.hlsl"
+            // 広げたレンズ（mode 0 で _CosmicP3.x = 1）は、選択の当たりを従来の大きさ（_CosmicP3.z 倍、75 Rs）にします
+            // （150 Rs の球は隣の M87 などを包み、隣をクリックしてもこのブラックホールが選ばれたため）。
+            OmniPickingVaryings CosmicBlackHolePickingVert(OmniPickingAttributes input)
+            {
+                if (_CosmicP3.x > 0.5 && _CosmicP0.w < 0.5) input.positionOS.xyz *= _CosmicP3.z;
+                return OmniPickingVert(input);
+            }
             ENDHLSL
         }
     }

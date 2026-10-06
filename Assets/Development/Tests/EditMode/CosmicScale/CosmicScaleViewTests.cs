@@ -28,7 +28,8 @@ namespace Omni.CosmicScale.Tests{
                 jets++;
                 Assert.That(look.Shader,Is.EqualTo(CosmicShaderKind.BlackHole),entry.Id);
                 Assert.That(look.JetRenderQueue,Is.GreaterThan(lastHole).And.LessThan(firstVolume),entry.Id);
-                // ジェットの境界の球（半径 = 長さ）はレンズの境界の球より大きい（そうでなければ別の物体にする意味がない）。
+                // ジェットの境界の球（半径 = 長さ）は共有の見た目（CosmicScaleLooks.For）のレンズの境界の球より大きい（別の物体にする理由）。
+                // 梯子の広げたレンズ（150 Rs）は OJ 287 のジェット（130 Rs）より大きいが、ジェットは別の物体で描くので切れない。
                 // ブラックホールのジェットは Rs、中性子星のビームは星の半径の単位です。
                 bool neutronStar=entry.Kind==CosmicKind.NeutronStar;
                 float lensBoundary=neutronStar?(float)entry.Extent*CosmicScaleLooks.BlackHoleLensScale:look.P0.x;

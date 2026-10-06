@@ -49,6 +49,12 @@ CosmicShellVaryings CosmicShellVertex(CosmicShellAttributes input)
     CosmicShellVaryings output = (CosmicShellVaryings)0;
     UNITY_TRANSFER_INSTANCE_ID(input, output);
     float3 positionOS = input.positionOS.xyz;
+#if defined(COSMIC_SHELL_SHRINK_WIDE_LENS_IN_OBSERVER)
+    // 広げたレンズ（ブラックホールの mode 0 で _CosmicP3.x = 1）は、観察者の目では殻を _CosmicP3.z 倍（従来の大きさ）に縮めます。
+    // 主カメラ（中心から約 90 Rs）が 150 Rs の殻の中に入り、俯瞰で主カメラを包むドームに円盤が貼られるため。光線は単位直径の球で
+    // 求めるので、積分の始点と範囲は変わりません。
+    if (CosmicIsObserverPass() && _CosmicP3.x > 0.5 && _CosmicP0.w < 0.5) positionOS *= _CosmicP3.z;
+#endif
     output.positionCS = OmniRadialUsesLogicalTransform() ? CosmicInvariantLogicalClip(positionOS) : CosmicInvariantObjectClip(positionOS);
     output.positionOS = CosmicInvariantDepthPosition(positionOS);
     output.eyeOS = CosmicEyeObjectSpace();
@@ -92,7 +98,12 @@ void CosmicShellFragment(CosmicShellVaryings input, out half4 outputColor : SV_T
     float3 dx = ddx(ray.direction), dy = ddy(ray.direction);
     ray.pixelAngle = max(sqrt(max(dot(dx, dx), dot(dy, dy))), 1e-6);
     ray.screenUV = input.positionCS.xy / _ScaledScreenParams.xy;
+#if defined(COSMIC_SHELL_SHADE_APPLIES_FADE)
+    // 表示の重みはシェーダーの側で掛けます（ブラックホール: 広げたレンズは現れる途中に曲がりを重みに比例させ、星空を二重にしない）。
+    float4 color = CosmicShellShade(ray);
+#else
     float4 color = CosmicShellShade(ray) * fade;
+#endif
     outputColor = half4(color);
 #if defined(COSMIC_SHELL_CENTER_DEPTH)
     // 境界の球の中心と同じ距離にある、この画素の視線上の点の深度（ブラックホール。球の中にある隣の天体を上書きしないため）。

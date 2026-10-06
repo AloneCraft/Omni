@@ -35,8 +35,52 @@
 // _CosmicP1: x = 円盤の最高温度（K）、y = 明るさ、z = 未使用、w = 円盤の内縁の回転の表示周期（秒）。
 // _CosmicP2: x = リングの半径（Rs）、y = リングの幅（Rs）、z = 乱流の強さ、w = 厳密に曲げる範囲の半径 core（Rs、外側は境界の球まで滑らかに弱める）。
 // 深度はブラックホールの中心の深度を書きます（境界の球の面の深度だと、球の中にある隣の天体を影・円盤で上書きするため）。
+// ・広げたレンズ（_CosmicP3.x = 1、CosmicScale の梯子のクエーサー型だけ。2026-10-06 のユーザーの判断 A「物理に近づける」）:
+//   境界の球 150 Rs・厳密に曲げる範囲 75 Rs（円盤の外縁の 3 倍・1.5 倍）。上の 15 Rs・6 Rs は光子リング型（M87・いて座A*）の値で、
+//   CosmicEvents の OJ 287 などは従来どおり境界 75 Rs（見た目の広がりの 1.5 倍）・6 Rs（CosmicScaleLooks.For）。
+//   遠くの歩幅を半径に比例させ（mode 3 と同じ。歩数 280 のまま足りる）、始点のずらしも曲がりを入れて積分します（直進で飛ばすと曲がりを落とす）。
+//   置き換えは、先に描いた天体（描画の順位 _CosmicP3.y より前）のレンズが曲げる光線（その中心への最接近距離が境界の 0.85 倍未満）ではせず、
+//   0.85〜1 倍で曲がりを 0 から戻します（_CosmicLensNeighbors、CosmicScaleDirector.LensNeighbors。目に依らない物体空間の値）。
+//   俯瞰（観察者の目）では殻を _CosmicP3.z 倍（従来の 75 Rs）に縮めます（主カメラを包む殻がドームにならないよう、CosmicShellPass.hlsl）。
 #ifndef COSMIC_BLACK_HOLE_SHADING_INCLUDED
 #define COSMIC_BLACK_HOLE_SHADING_INCLUDED
+
+// 先に描くレンズの天体（CosmicScaleDirector.LensNeighbors）: [自分の順位 × 8 + 相手の順位] = (相手の中心, 相手の境界の球の半径)。
+// 自分の中心からの差を Logical の世界の軸のまま、自分の物体（単位直径の球）の大きさで割った値（回転の約束に依らないよう、光線の側を世界の軸へ戻す）。
+float4 _CosmicLensNeighbors[64];
+// x = 描画の順位ごとの表示の重み（0 は描いていない。global を書かない Scene では既定値 0 で、守る相手が無い）。
+float4 _CosmicLensFade[8];
+
+// 物体空間のベクトルを、長さを保ったまま Logical の世界の軸へ（星空を引く CosmicBackground と同じ変換）。
+float3 CosmicLensWorldAxes(float3 vectorOS)
+{
+    float len = length(vectorOS);
+    if (!(len > 0.0)) return float3(0, 0, 0);
+    float3 direction = vectorOS / len;
+    return (OmniRadialUsesLogicalTransform() ? OmniRadialObjectToLogicalDirection(direction) : normalize(TransformObjectToWorldDir(direction))) * len;
+}
+
+// 広げたレンズの曲がりの倍率（1 = そのまま）: 光線（物体空間の目から向き direction）が、先に描いた天体の中心へ最も近づく距離が
+// その境界の球の 0.85 倍未満なら 0、1 倍まででそのまま戻します（相手のレンズが曲げる光線だけを守る）。効き方は相手の表示の重み。
+// C# の CosmicScaleDirector.LensGuardScale と同じ式（目と向きは世界の軸へ戻してから比べる）。
+float CosmicLensGuardScale(float3 originOS, float3 directionOS, int rank)
+{
+    float scale = 1.0;
+    float3 originWorld = CosmicLensWorldAxes(originOS);
+    float3 directionWorld = CosmicLensWorldAxes(directionOS);
+    [loop] for (int g = 0; g < min(rank, 8); g++)
+    {
+        float weight = _CosmicLensFade[g].x;
+        if (!(weight > 0.0)) continue;
+        float4 neighbor = _CosmicLensNeighbors[rank * 8 + g];
+        if (!(neighbor.w > 0.0)) continue;
+        float3 toCenter = neighbor.xyz - originWorld;
+        float along = max(dot(toCenter, directionWorld), 0.0);
+        float closest = length(toCenter - directionWorld * along);
+        scale *= lerp(1.0, smoothstep(0.85, 1.0, closest / neighbor.w), weight);
+    }
+    return scale;
+}
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 #include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicSkyFunctions.hlsl"
@@ -341,13 +385,17 @@ float4 CosmicPulsarBeamShade(CosmicRay ray)
 float4 CosmicShellShade(CosmicRay ray)
 {
     // mode 2 だけがジェット（mode 3 の中性子星をジェットとして描いていた）。mode 4 はパルサーのビーム。
-    if (abs(_CosmicP0.w - 2.0) < 0.5) return CosmicJetShade(ray);
-    if (abs(_CosmicP0.w - 4.0) < 0.5) return CosmicPulsarBeamShade(ray);
+    // 表示の重みはここで掛けます（COSMIC_SHELL_SHADE_APPLIES_FADE。広げたレンズ以外は従来どおり結果に掛けるだけ）。
+    float fade = CosmicFade();
+    if (abs(_CosmicP0.w - 2.0) < 0.5) return CosmicJetShade(ray) * fade;
+    if (abs(_CosmicP0.w - 4.0) < 0.5) return CosmicPulsarBeamShade(ray) * fade;
     float boundary = _CosmicP0.x;
     float scale = boundary / 0.5;
     float rin = _CosmicP0.y, rout = _CosmicP0.z;
     float core = _CosmicP2.w > 0 ? _CosmicP2.w : boundary;
     uint mode = (uint)(_CosmicP0.w + 0.5);
+    // 広げたレンズ（CosmicScale の梯子のクエーサー型）。CosmicEvents の OJ 287 などは _CosmicP3 = 0 で従来どおり。
+    bool wide = mode == 0 && _CosmicP3.x > 0.5;
     float peakTemperature = _CosmicP1.x;
     float brightness = _CosmicP1.y * CosmicEmission();
     float t = CosmicSeconds();
@@ -361,12 +409,25 @@ float4 CosmicShellShade(CosmicRay ray)
     // 物体空間ではなく画面の座標の白色ノイズにします（物体空間のずらしは同心円の縞、規則的なノイズは格子模様になる）。
     float2 pixelCoord = floor(ray.screenUV * _ScaledScreenParams.xy);
     float startJitter = CosmicHash3(int3((int)pixelCoord.x, (int)pixelCoord.y, 977)).x;
+    float h2;
     {
         float r0 = length(x);
-        x += v * startJitter * clamp(0.08 * r0 * r0 / (r0 + 2.0), 0.02, 2.0);
+        if (wide)
+        {
+            // 広げたレンズは最初の歩幅が大きい（r = 150 Rs で約 12 Rs）ので、ずらす分も曲がりを入れて 1 歩積分します（h は保存量）。
+            h2 = dot(cross(x, v), cross(x, v));
+            float firstStep = startJitter * clamp(0.08 * r0 * r0 / (r0 + 2.0), 0.02, max(2.0, 0.08 * r0));
+            float3 a0 = -1.5 * h2 * x / (r0 * r0 * r0 * r0 * r0) * (1.0 - smoothstep(core, boundary, r0));
+            v += a0 * firstStep;
+            x += v * firstStep;
+        }
+        else
+        {
+            x += v * startJitter * clamp(0.08 * r0 * r0 / (r0 + 2.0), 0.02, 2.0);
+            h2 = dot(cross(x, v), cross(x, v));
+        }
     }
     float impact = length(cross(x, v)) / boundary;
-    float h2 = dot(cross(x, v), cross(x, v));
     float3 emission = 0;
     float transmittance = 1;
     bool captured = false;
@@ -389,7 +450,8 @@ float4 CosmicShellShade(CosmicRay ray)
         float r = length(x);
         // 歩幅は中心の近くほど細かく、遠くは 2 Rs まで。降着円盤のある中性子星は境界の球が約 200 Rs と大きいので、遠くは半径に比例して広げます
         // （円盤は面を横切る所で足すので、歩幅で飛び越えません。曲がりは core の外で弱めてあります）。
-        float dt = clamp(0.08 * r * r / (r + 2.0), 0.02, mode == 3 ? max(2.0, 0.08 * r) : 2.0);
+        // 広げたレンズ（境界 150 Rs）も同じく遠くは半径に比例させます（上限 2 Rs のままでは歩数 280 が足りず、俯瞰で円盤まで届かなかった）。
+        float dt = clamp(0.08 * r * r / (r + 2.0), 0.02, mode == 3 || wide ? max(2.0, 0.08 * r) : 2.0);
         // 体積の円盤（mode 0）の中と近くでは、厚さに合わせて歩幅を細かくします（薄い層を飛び越えないため）。
         float rhoHere = length(x.xz);
         float diskHalf = 0.06 * rhoHere + 0.05;
@@ -535,18 +597,33 @@ float4 CosmicShellShade(CosmicRay ray)
         float glow = flash * exp(-max(sqrt(h2) - apparent, 0.0) / (0.2 * apparent));
         emission += transmittance * float3(0.75, 0.85, 1.0) * glow * 0.5;
     }
-    float3 endDirection = normalize(v);
-    float bend = atan2(length(cross(endDirection, startDirection)), dot(endDirection, startDirection));
-    float edge = 1.0 - smoothstep(0.92, 1.0, impact);
     float rawDepth = SampleSceneDepth(ray.screenUV);
     // 観察者の目（ワイプ）では、物体空間の視線の復元が近似（曲がりを大きく誤り、背景とは別の星空を広く塗っていた）なので置き換えません。
     bool sky = rawDepth == UNITY_RAW_FAR_CLIP_VALUE && !CosmicIsObserverPass();
-    float coverage = captured || surfaceHit ? 1.0 : (sky ? smoothstep(0.4, 1.5, bend / max(ray.pixelAngle, 1e-6)) * edge : 0.0);
-    float3 background = captured || surfaceHit || !sky ? 0 : CosmicBackground(normalize(v), ray.pixelAngle);
+    float3 endDirection = normalize(v);
+    if (wide)
+    {
+        // 現れる途中（表示の重み < 1）は曲がりを重みに比例させます（曲げた星空をアルファで重ねると、球の広い範囲で星空が二重になった）。
+        // 先に描いた天体のレンズが曲げる光線では置き換えず、その縁で曲がりを 0 から戻します（境目で星が跳ばない）。
+        float bendScale = fade;
+        if (sky) bendScale *= CosmicLensGuardScale(ray.origin, startDirection, (int)(_CosmicP3.y + 0.5));
+        if (bendScale < 1.0) endDirection = normalize(lerp(startDirection, endDirection, bendScale));
+    }
+    float bend = atan2(length(cross(endDirection, startDirection)), dot(endDirection, startDirection));
+    float edge = 1.0 - smoothstep(0.92, 1.0, impact);
+    // 広げたレンズの影は表示の重みで現れます（星空の置き換えは上で曲がりごと重みに比例させてある）。
+    float coverage = captured || surfaceHit ? (wide ? fade : 1.0) : (sky ? smoothstep(0.4, 1.5, bend / max(ray.pixelAngle, 1e-6)) * edge : 0.0);
+    float3 background = captured || surfaceHit || !sky ? 0 : CosmicBackground(endDirection, ray.pixelAngle);
     // 発光の倍率は体積の円盤（mode 0）だけに掛けます（光子リング型の mode 1 に掛けると、いて座A*・M87 のガスが白く飛んだ）。
     float gain = mode == 0 ? COSMIC_DISK_EMISSION_GAIN : 1.0;
+    if (wide)
+    {
+        // 円盤の光と、円盤が後ろを隠す度合いは表示の重みで現れます。星空は重みを掛けずに置き換えます（重みは曲がりに入れてある）。
+        float occlusion = (1.0 - transmittance) * fade;
+        return float4(emission * brightness * gain * fade + background * (1.0 - occlusion) * coverage, max(coverage, occlusion));
+    }
     float3 color = emission * brightness * gain + background * transmittance * coverage;
-    return float4(color, max(coverage, 1.0 - transmittance));
+    return float4(color, max(coverage, 1.0 - transmittance)) * fade;
 }
 
 #endif

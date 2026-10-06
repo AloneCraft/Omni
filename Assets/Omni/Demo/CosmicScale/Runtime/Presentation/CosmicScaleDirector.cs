@@ -37,6 +37,12 @@ namespace Omni.CosmicScale{
         private static readonly int DebugViewId=Shader.PropertyToID("_CosmicDebugView");
         /// <summary>x = 主カメラの 1 画素の角度（rad）。原子と陽子の印（CosmicMicroMarks）は、俯瞰カメラでも主カメラから見た大きさで表示を決めます。</summary>
         private static readonly int MainViewId=Shader.PropertyToID("_CosmicMainView");
+        private static readonly int LensNeighborsId=Shader.PropertyToID("_CosmicLensNeighbors");
+        private static readonly int LensFadeId=Shader.PropertyToID("_CosmicLensFade");
+        /// <summary>レンズの天体の数の上限（描画の順位の上限。シェーダーの配列と同じ）。</summary>
+        public const int MaxLensGuards=8;
+        private static Vector4[] s_LensNeighbors;
+        private static readonly Vector4[] s_LensFade=new Vector4[MaxLensGuards];
         /// <summary>惑星を照らす演出用の主光源（天体から光源への向き、Logical の世界軸）。カメラ側の左上から。物理的な照明ではありません。</summary>
         public static readonly Vector3 KeyLightDirection=new Vector3(-0.78f,0.42f,-0.46f).normalized;
 
@@ -347,7 +353,76 @@ namespace Omni.CosmicScale{
             float stars=(float)(1-galaxy);
             float field=(float)(galaxy*(1-state.MapWeight));
             Shader.SetGlobalVector(SkyId,new Vector4(stars,field,state.MapWeight,0));
+            s_LensNeighbors??=LensNeighbors(CosmicLayout.Default);
+            WriteLensFades(state,s_LensFade);
+            Shader.SetGlobalVectorArray(LensNeighborsId,s_LensNeighbors);
+            Shader.SetGlobalVectorArray(LensFadeId,s_LensFade);
         }
+
+        /// <summary>
+        /// 広げたレンズ（並びのクエーサー型）が、先に描いた（描画の順位が小さい）レンズの天体の像とレンズを消さないための値。
+        /// 置き換えはそれまでの色を上書きするので、無いと隣の M87 などの像を曲げた星空で塗っていた。
+        /// [自分の順位 × 8 + 相手の順位] = (相手の中心, 相手の境界の球の半径)。自分の中心からの差を Logical の世界の軸のまま、自分の物体
+        /// （殻の単位直径の球。半径 0.5 が自分の境界の球）の大きさで割った値です。シェーダーは光線（目と向き）を星空を引くのと同じ変換で
+        /// 世界の軸へ戻して比べます（物体空間の回転の約束に依らない。C# で物体空間へ回すと、シェーダーと約束が食い違って守る範囲がずれた）。
+        /// 天体の位置・大きさは変わらないので一度だけ求めます。目の位置に依らないので、主カメラでも Scene View でも同じ規約です。
+        /// シェーダーは光線（目から画素の向き）が相手の中心に最も近づく距離 ÷ 相手の半径で、0.85 未満は置き換えず、1 まででそのまま戻します
+        /// （相手のレンズが曲げる光線だけを守る。境目で曲がりを連続に戻すので星が跳ばない）。
+        /// </summary>
+        public static Vector4[] LensNeighbors(CosmicLayout layout){
+            var neighbors=new Vector4[MaxLensGuards*MaxLensGuards];
+            for(int own=0;own<CosmicCatalog.Count;own++){
+                CosmicEntry ownEntry=CosmicCatalog.All[own];
+                int ownRank=CosmicLayout.LensDrawRank(ownEntry);
+                if(ownRank<0||ownRank>=MaxLensGuards){continue;}
+                for(int other=0;other<CosmicCatalog.Count;other++){
+                    CosmicEntry otherEntry=CosmicCatalog.All[other];
+                    int otherRank=CosmicLayout.LensDrawRank(otherEntry);
+                    if(other==own||otherRank<0||otherRank>=MaxLensGuards){continue;}
+                    Vector3 center=ToLensUnits(ownEntry,CosmicMath.Difference(layout[other].Center,layout[own].Center));
+                    float radius=(float)(otherEntry.VisualRadiusMeters*CosmicLayout.LensScale(otherEntry)/LensObjectScaleMeters(ownEntry));
+                    neighbors[ownRank*MaxLensGuards+otherRank]=new Vector4(center.x,center.y,center.z,radius);
+                }
+            }
+            return neighbors;
+        }
+
+        /// <summary>レンズの天体の物体（単位直径の球）の大きさ（m）。Scene の物体の Scale と材質の _CosmicP0.x（× 2 Rs）と同じ。</summary>
+        public static double LensObjectScaleMeters(CosmicEntry entry)=>entry.DiameterMeters*entry.Extent*CosmicLayout.LensScale(entry);
+
+        /// <summary>レンズの天体の中心からの差（m、Logical の世界の軸）を、世界の軸のまま、その物体（単位直径の球）の大きさを単位にした値へ。</summary>
+        public static Vector3 ToLensUnits(CosmicEntry entry,CosmicVector offset)=>(offset/LensObjectScaleMeters(entry)).ToVector3();
+
+        /// <summary>描画の順位ごとの効き方（x = その天体の表示の重み。次の天体として現れる途中に、後のレンズの置き換えが急に切り替わらないように）。</summary>
+        public static void WriteLensFades(CosmicShotState state,Vector4[] fades){
+            for(int i=0;i<fades.Length;i++){fades[i]=Vector4.zero;}
+            for(int k=0;k<CosmicCatalog.Count&&k<state.Fade.Length;k++){
+                int rank=CosmicLayout.LensDrawRank(CosmicCatalog.All[k]);
+                if(rank>=0&&rank<fades.Length){fades[rank]=new Vector4(Mathf.Clamp01(state.Fade[k]),0,0,0);}
+            }
+        }
+
+        /// <summary>
+        /// シェーダーの CosmicLensGuardScale と同じ式（テスト用）。順位 <paramref name="rank"/> の広げたレンズの、目 <paramref name="originOS"/> から
+        /// 向き <paramref name="directionOS"/>（単位）の光線の曲がりの倍率（1 = そのまま、0 = 置き換えない）。目と向きは <see cref="ToLensUnits"/> と同じ
+        /// 世界の軸・自分の物体の大きさの単位です。
+        /// </summary>
+        public static float LensGuardScale(Vector4[] neighbors,Vector4[] fades,int rank,Vector3 originOS,Vector3 directionOS){
+            float scale=1f;
+            for(int g=0;g<Math.Min(rank,MaxLensGuards);g++){
+                float weight=fades[g].x;
+                if(!(weight>0f)){continue;}
+                Vector4 n=neighbors[rank*MaxLensGuards+g];
+                if(!(n.w>0f)){continue;}
+                Vector3 toCenter=new Vector3(n.x,n.y,n.z)-originOS;
+                float along=Mathf.Max(Vector3.Dot(toCenter,directionOS),0f);
+                float closest=(toCenter-directionOS*along).magnitude;
+                scale*=Mathf.Lerp(1f,SmoothStep(0.85f,1f,closest/n.w),weight);
+            }
+            return scale;
+        }
+
+        private static float SmoothStep(float a,float b,float x){float t=Mathf.Clamp01((x-a)/(b-a));return t*t*(3f-2f*t);}
 
         /// <summary>起動引数・URL クエリの <paramref name="prefix"/>（例 "cosmic-u="）の値。無ければ null。</summary>
         /// <summary>役割 ID（<see cref="CosmicScaleGeneratedRole"/>）が、カンマ区切りのどれかで始まる生成物を非アクティブにします。</summary>

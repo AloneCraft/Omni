@@ -687,9 +687,10 @@ namespace Omni.CosmicScale.Editor{
             CosmicScaleDirector director=UnityEngine.Object.FindFirstObjectByType<CosmicScaleDirector>();
             Camera camera=director!=null?director.RenderCamera:null;
             if(camera==null){throw new InvalidOperationException("CosmicScale の主カメラがありません。");}
-            // Edit Mode は Director が動かないので、Scene の生成器と同じく再生位置 0 の global を書いてから撮ります。
+            // Edit Mode の進行役が選んでいる段（Inspector のスライダー・editu。主カメラの姿勢はその段）の global を、時間 0 で書いてから撮ります
+            // （時間を固定するので、シェーダーの変更の前後を画素で比べられる）。
             var state=new CosmicShotState(CosmicCatalog.Count);
-            CosmicShot.Evaluate(CosmicLayout.Default,0,state);
+            CosmicShot.Evaluate(CosmicLayout.Default,director.U,state);
             CosmicScaleDirector.WriteGlobals(state,0,new Vector4[CosmicScaleDirector.MaxBodies]);
             CosmicPlanetSurface[] surfaces=UnityEngine.Object.FindObjectsByType<CosmicPlanetSurface>(FindObjectsSortMode.None);
             for(int i=0;i<64;i++){foreach(CosmicPlanetSurface surface in surfaces){if(surface.Lod!=null){surface.Lod.Tick();}}}
