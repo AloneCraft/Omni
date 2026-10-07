@@ -969,6 +969,30 @@ namespace Omni.CosmicScale.Tests{
         /// 海王星の環（2026-10-07 のユーザーの指摘）: ボイジャー 2 号の半径（ガレ 40,900 km〜アダムス 62,930 km）、見た目の直径は外縁のアダムス環で
         /// 梯子の昇順（地球 &lt; 海王星 &lt; 木星）を保ち、環の面はカメラへ開いている（真横から見て線にならない）。環の足元へ降りるのは土星だけ。
         /// </summary>
+        /// <summary>
+        /// 環のある惑星（土星・海王星）の大きさの表示は、直径と環の外縁までの直径の両方を出し（2026-10-08 のユーザーの指摘「49,244 km 前の9.9倍」は
+        /// 本体の直径に環の外縁の比が付いて紛らわしかった）、「前の何倍」はその環の外縁までの直径の比と一致する。
+        /// 海王星の説明文は、注記（実際の約 40 倍の濃さ）と同じ内容を繰り返さない。
+        /// </summary>
+        [Test]
+        public void RingedPlanetsShowTheRimDiameterThatTheRatioIsBasedOn(){
+            foreach(CosmicEntry entry in CosmicCatalog.All.Where(e=>e.HasRings)){
+                string size=CosmicStrings.EntrySize(entry);
+                Assert.That(size,Does.Contain(CosmicStrings.Size(entry.NominalDiameterMeters)),entry.Id+" の本体");
+                Assert.That(size,Does.Contain(CosmicStrings.Size(entry.NominalDiameterMeters*entry.RingOuterRadii)),entry.Id+" の環の外縁まで");
+                Assert.That(entry.DisplayDiameterMeters,Is.EqualTo(entry.DiameterMeters*entry.RingOuterRadii).Within(1e-6),entry.Id+" の比の基準");
+            }
+            foreach(CosmicLanguage language in new[]{CosmicLanguage.English,CosmicLanguage.Japanese}){
+                CosmicLanguage saved=CosmicStrings.Language;
+                try{
+                    CosmicStrings.Language=language;
+                    string fact=CosmicStrings.Fact(CosmicCatalog.Find("Neptune"));
+                    Assert.That(fact,Does.Not.Contain("40"),language+" の説明文");
+                    Assert.That(fact,Does.Not.Contain("denser").And.Not.Contain("濃く"),language+" の説明文は注記の繰り返しをしない");
+                }finally{CosmicStrings.Language=saved;}
+            }
+        }
+
         [Test]
         public void NeptuneHasFaintRingsThatOpenTowardTheCamera(){
             CosmicEntry neptune=CosmicCatalog.Find("Neptune");

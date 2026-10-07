@@ -35,6 +35,7 @@ namespace Omni.CosmicScale{
             ["size.blackhole"]=("horizon {0} / shadow {1}","地平面 {0}・影 {1}"),
             ["size.blackholedisk"]=("horizon {0} / shadow {1} / disk {2}","地平面 {0}・影 {1}・円盤 {2}"),
             ["size.disk"]=("diameter {0} / disk {1}","直径 {0}・円盤 {1}"),
+            ["size.ring"]=("diameter {0} / to the rim of the rings {1}","直径 {0}・環の外縁まで {1}"),
             ["label.ratio"]=("x{0} previous","前の{0}倍"),
             ["label.here"]=("You are here","あなたはここ"),
             ["ruler.title"]=("Camera distance","カメラの距離"),
@@ -120,10 +121,14 @@ namespace Omni.CosmicScale{
         public static string BlackHoleDiskSize(double horizonDiameterMeters,double diskOuterRs)=>
             Format("size.blackholedisk",Size(horizonDiameterMeters),Size(horizonDiameterMeters*CosmicCatalog.ShadowPerHorizon),Size(horizonDiameterMeters*diskOuterRs));
 
-        /// <summary>段の大きさの表示（ブラックホールは地平面と影、明るい降着円盤があれば円盤も。円盤のある中性子星は直径と円盤。ほかは直径）。</summary>
+        /// <summary>
+        /// 段の大きさの表示（ブラックホールは地平面と影、明るい降着円盤があれば円盤も。円盤のある中性子星は直径と円盤。環のある惑星は直径と環の外縁まで。
+        /// ほかは直径）。「前の何倍」は見た目の直径（円盤・環の外縁）の比なので、その大きさをここに並べて表示する（2026-10-08 のユーザーの指摘）。
+        /// </summary>
         public static string EntrySize(CosmicEntry entry){
             double diameter=entry.NominalDiameterMeters;
             if(entry.Kind==CosmicKind.BlackHole){return entry.HasBrightDisk?BlackHoleDiskSize(diameter,entry.DiskOuterRadii):BlackHoleSize(diameter);}
+            if(entry.HasRings){return Format("size.ring",Size(diameter),Size(diameter*entry.RingOuterRadii));}
             return entry.HasBrightDisk?Format("size.disk",Size(diameter),Size(diameter*entry.DiskOuterRadii)):Size(diameter);
         }
 

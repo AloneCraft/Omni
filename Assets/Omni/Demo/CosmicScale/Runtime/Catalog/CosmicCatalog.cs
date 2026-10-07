@@ -246,8 +246,8 @@ namespace Omni.CosmicScale{
                 // 海王星: 自転軸が公転面に対して 28.3° 傾き、ごく淡い塵の環（ガレ・ルヴェリエ・ラッセル・アラゴ・アダムス）を持つ（ボイジャー 2 号、1989）。
                 // 見た目の直径は最外縁のアダムス環（62,930 km）。環は実際よりずっと濃く描く（演出、HUD に注記）。
                 new CosmicEntry("Neptune","Neptune","海王星",CosmicKind.GasGiant,R,"49244000",m,NeptuneExtent,
-                    "An ice giant with the fastest winds in the Solar System. Its rings are faint dust, drawn far denser than they are.",
-                    "太陽系で最も速い風が吹く氷の巨大惑星。環は淡い塵で、実際よりずっと濃く描いている。",
+                    "An ice giant with the fastest winds in the Solar System, circled by faint rings of dust.",
+                    "太陽系で最も速い風が吹く氷の巨大惑星。淡い塵の環をもつ。",
                     "NASA Neptune Fact Sheet (volumetric mean radius 24622 km; rings Galle 40900 km to Adams 62930 km, Voyager 2)")
                     {RingInnerRadii=NeptuneRingInnerRadii,RingOuterRadii=NeptuneRingOuterRadii,RingProfile=1},
                 new CosmicEntry("Jupiter","Jupiter","木星",CosmicKind.GasGiant,R,"139822000",m,1,
