@@ -125,6 +125,8 @@ namespace Omni.CosmicScale{
                 new CosmicNode("Sun","MilkyWay","Sun","太陽",2,star,1391400000,"IAU 2015 nominal solar radius; R0 = 8.275 kpc (GRAVITY 2021); orbit about 230 million years (NASA)"),
                 new CosmicNode("Earth","Sun","Earth","地球",1,planet,12742000,"NASA Earth Fact Sheet; JPL approximate Keplerian elements (Standish)"),
                 new CosmicNode("Moon","Earth","Moon","月",0,planet,3474800,"NASA Moon Fact Sheet; mean orbital elements (Meeus)"),
+                // 土星（2026-10-07 のユーザー指示「CosmicScale の土星の環を CosmicHierarchy にも」）。入れ子の段には入れず（段 -1）、地球と太陽の場面の間に寄る場面を置きます。
+                new CosmicNode("Saturn","Sun","Saturn","土星",-1,planet,116464000,"NASA Saturn Fact Sheet; JPL approximate Keplerian elements (Standish); IAU WGCCRE 2015 pole"),
                 // ラニアケアの外の大きな銀河団（どの段の構成員でもないので、観測可能な宇宙の直下に置きます）。距離は視線速度 ÷ H0（67.4）。
                 new CosmicNode("Coma","ObservableUniverse","Coma Cluster","かみのけ座銀河団",-1,marker,4.6*mpc,
                     "Abell 1656; NGC 4874; cz about 6,925 km/s (Struble & Rood 1999); r200 about 2.3 Mpc (Kubo et al. 2007)",false,194.8988,27.9593,103*mpc),

@@ -13,8 +13,8 @@ namespace Omni.CosmicScale{
 
         /// <summary>名前を付ける場面（場面の番号と文言の ID）。突入の区間の名前は <see cref="PlungeLabel"/>（銀河中心の場面は突入の名前と重なるので名前を付けない）。</summary>
         public static readonly (int key,string id)[] Majors={
-            (0,"hier.seek.moon"),(1,"hier.seek.earth"),(2,"hier.seek.sun"),(3,"hier.seek.milkyway"),(6,"hier.seek.lens"),(9,"hier.seek.group"),
-            (11,"hier.seek.virgo"),(13,"hier.seek.laniakea"),(15,"hier.seek.complex"),(16,"hier.seek.universe"),(18,"hier.seek.return"),
+            (0,"hier.seek.moon"),(1,"hier.seek.earth"),(2,"hier.seek.saturn"),(3,"hier.seek.sun"),(4,"hier.seek.milkyway"),(7,"hier.seek.lens"),(10,"hier.seek.group"),
+            (12,"hier.seek.virgo"),(14,"hier.seek.laniakea"),(16,"hier.seek.complex"),(17,"hier.seek.universe"),(19,"hier.seek.return"),
         };
         public const string PlungeLabel="hier.seek.plunge";
 

@@ -89,6 +89,8 @@ namespace Omni.CosmicScale{
             // ── 往路 ──
             new CosmicHierarchyKey{Pivot="Moon",Basis=CosmicViewBasis.TowardParent,Yaw=30,Pitch=10,Drift=3,FrameRadius=1737400,Fill=0.8,TimeRate=3600,ChildLevel=0,ParentLevel=0,ExposureEv=0.2,CaptionId="hier.key.moon",Lines=1},
             new CosmicHierarchyKey{Pivot="Earth",Basis=CosmicViewBasis.EclipticSun,Yaw=110,Pitch=32,Drift=6,FrameRadius=4.3e8,TimeRate=Day,ChildLevel=0,ParentLevel=1,ExposureEv=0.2,CaptionId="hier.key.earth",Lines=1|2},
+            // 土星（2026-10-07 追加）: 昼の側から斜めに環を見る向き（基準 = 太陽から土星への向き、方位 150°、黄道面から仰角 18°。環は自転軸で約 27° 傾くので、環の面からは斜め上になる。開始時刻は環がよく照らされる 2017 年、CosmicHierarchyDirector.DefaultEpoch）。
+            new CosmicHierarchyKey{Pivot="Saturn",Basis=CosmicViewBasis.TowardParent,Yaw=150,Pitch=18,Drift=6,FrameRadius=1.45e8,Fill=0.85,TimeRate=3600,ChildLevel=1,ParentLevel=2,ExposureEv=0.2,CaptionId="hier.key.saturn"},
             new CosmicHierarchyKey{Pivot="Sun",Basis=CosmicViewBasis.Ecliptic,Yaw=40,Pitch=28,Drift=6,FrameRadius=1.2*CosmicOrbit.AstronomicalUnit,TimeRate=12*Day,ChildLevel=1,ParentLevel=2,ExposureEv=0,CaptionId="hier.key.sun",Lines=2},
             new CosmicHierarchyKey{Pivot="Sun",Basis=CosmicViewBasis.Galactic,Yaw=70,Pitch=12,Drift=14,FrameRadius=120*Ly,Fill=0.6,TimeRate=1e3*Year,ChildLevel=2,ParentLevel=3,ExposureEv=0.3,CaptionId="hier.key.inmw"},
             new CosmicHierarchyKey{Pivot="Sun",Basis=CosmicViewBasis.Galactic,Yaw=110,Pitch=55,Drift=6,FrameRadius=6000*Ly,TimeRate=1e5*Year,ChildLevel=2,ParentLevel=3,ExposureEv=0.5,CaptionId="hier.key.leavemw",Lines=4},

@@ -26,6 +26,12 @@ namespace Omni.CosmicScale{
     [DefaultExecutionOrder(-100)]
     public sealed class CosmicHierarchyDirector:MonoBehaviour,ICosmicEditModeAnimated{
         public const string EpochArgument="cosmic-epoch=";
+        /// <summary>
+        /// 起動引数で時刻を指定しないときの開始時刻（UTC）。土星の環が太陽によく照らされる 2017 年 6 月 15 日（土星の衝の頃、環の傾きは約 26°）。
+        /// 以前は今の時刻で、2025 年に環の面を太陽が通過した直後の今は環がほぼ真横から照らされて暗い灰色に写った
+        /// （2026-10-07 のユーザー判断「太陽の位置からの光源のままに」「2017 年がいい」）。
+        /// </summary>
+        public static readonly DateTime DefaultEpoch=new DateTime(2017,6,15,0,0,0,DateTimeKind.Utc);
         public const string RelativityArgument="cosmic-relativity=";
         /// <summary>
         /// 見た目の β を平滑化する時定数（実時間の秒）。場面の境目でカメラの速さと向きが不連続に変わるため。0.3 秒では往路から復路への折り返しで
@@ -139,6 +145,7 @@ namespace Omni.CosmicScale{
         private CosmicHierarchyState m_State;
         private readonly Vector4[] m_GlobalState=new Vector4[CosmicScaleDirector.MaxBodies];
         private ColorAdjustments m_Adjustments;
+        private static readonly int RingEyeId=Shader.PropertyToID("_CosmicRingEye"),RingAnchorId=Shader.PropertyToID("_CosmicRingAnchor");
         private double m_U,m_Hold,m_Seconds,m_SimulationTime,m_DragYaw,m_DragPitch;
         /// <summary>今の再生の速さ（u/秒、符号つき）。</summary>
         private double m_Pace;
@@ -256,7 +263,7 @@ namespace Omni.CosmicScale{
             string start=CosmicScaleDirector.FindArgument(CosmicScaleDirector.StartArgument,arguments,Application.absoluteURL);
             this.m_U=start!=null&&double.TryParse(start,NumberStyles.Float,CultureInfo.InvariantCulture,out double u)?u:this.m_StartU;
             if(CosmicScaleDirector.FindArgument(CosmicScaleDirector.AutoplayArgument,arguments,Application.absoluteURL)=="0"){this.m_Playing=false;}
-            this.m_SimulationTime=ParseEpoch(CosmicScaleDirector.FindArgument(EpochArgument,arguments,Application.absoluteURL),DateTime.UtcNow);
+            this.m_SimulationTime=ParseEpoch(CosmicScaleDirector.FindArgument(EpochArgument,arguments,Application.absoluteURL),DefaultEpoch);
             string seed=CosmicScaleDirector.FindArgument(FlybySeedArgument,arguments,Application.absoluteURL);
             if(seed!=null&&int.TryParse(seed,NumberStyles.Integer,CultureInfo.InvariantCulture,out int fixedSeed)){this.m_FixedFlybySeed=fixedSeed;}
             this.RegenerateFlybys(this.m_FixedFlybySeed??Environment.TickCount);
@@ -469,7 +476,9 @@ namespace Omni.CosmicScale{
             if(this.m_State==null){return;}
             CosmicHierarchyShot.Evaluate(this.m_Model,this.m_U,this.m_SimulationTime,this.m_DragYaw,this.m_DragPitch,this.m_State);
             double t=this.m_SimulationTime;
-            foreach(string id in new[]{"Sun","Earth","Moon"}){
+            // 土星の環のシェーダー（CosmicScale と共有）の「環の面のすぐそば」の値。このデモでは環の面へ近づかないので常に 0（CosmicScale を再生した後の値が残らないように毎回書く）。
+            Shader.SetGlobalVector(RingEyeId,Vector4.zero);Shader.SetGlobalVector(RingAnchorId,Vector4.zero);
+            foreach(string id in new[]{"Sun","Earth","Moon","Saturn"}){
                 int i=CosmicHierarchyCatalog.IndexOf(id);
                 L.Transform node=Get(this.m_Nodes,i);
                 if(node!=null){node.LocalPosition=CosmicMath.Vector(this.m_Model.LocalPosition(i,t));node.SyncUnityTransform();}

@@ -368,7 +368,7 @@ namespace Omni.CosmicScale.Tests{
                     if(info.Kind==CosmicFlybyKind.Galaxy){galaxies++;Assert.That(CosmicFlybyModel.Apparent(e.AbsoluteMagnitude,fromSun),Is.GreaterThan(CosmicFlybyModel.GalaxySurveyLimitV-1e-6));}
                     Assert.That(e.U,Is.InRange(0.0,CosmicHierarchyShot.MaxU));
                     Assert.That(e.Window,Is.InRange(0.0,1.0));
-                    if(e.U>2.5&&e.U<4.5){outbound++;}
+                    if(e.U>3.5&&e.U<5.5){outbound++;}
                 }
             }
             // 天の川の円盤から出る区間では、明るい恒星が「たまに」通る（試算: 1 回の再生で 0〜6 個、平均 2.3）。銀河はまれ（試算: 60 回で 0 個）。
