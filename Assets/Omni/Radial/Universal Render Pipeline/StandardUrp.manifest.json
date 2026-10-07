@@ -450,7 +450,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "cd2c618b4f7ba45dee68b433690a486f50e7b13d2f2ffb4f046d0d57631e5516",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/SpatialMappingOcclusion.shader",
-            "outputHash": "e9942e5b1736f3ee4faac0b75786deadd1672a61b1a539330a00323898848531",
+            "outputHash": "efe1f6282debae1274886e5cf2583d90deebd52740d2f39ca8f9db9dacaf83ab",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingOcclusion",
             "capabilities": [
                 "LightMode:Picking",
@@ -498,7 +498,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "dcf82197592086c45d5b797dec16205864d1fb181a6d49a9fe7abe2894539ed3",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Terrain/TerrainLit.shader",
-            "outputHash": "cb5fdb18d1b470af007a9ce8761134101bdcfc817b6c5d4285aa2c83d140ca7a",
+            "outputHash": "7375ce2523e764dd072a6952d3faf0d77a2af8bfd03d7915b90acbef5c579358",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit",
             "capabilities": [
                 "DepthNormals",
@@ -539,7 +539,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "2322c4888099ae3ac4ea3ab6e73ea75dffcf4aa9301453fa20cc74a54d8421ec",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Terrain/TerrainLitAdd.shader",
-            "outputHash": "d0dcf56e7a25f34dc46b0dfa8fe6f8eb62900bf97ca2e57fd7921546d9e02308",
+            "outputHash": "a3c52cc7472767f7bac657d8e2d03f8e1572bf227512977c5e912993aa544cfe",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitAdd",
             "capabilities": [
                 "LightMode:OmniRadialUnsupportedGBuffer",
@@ -562,7 +562,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "e49ee69e700cc4686e84a9473d0b73bbf2eccf06f37edc1836e15faba6ad68a1",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Terrain/TerrainLitBase.shader",
-            "outputHash": "648502a33e3fe4f9a8b83d8763dae3b82061ad68469d8e294d0cd71e60b6759c",
+            "outputHash": "dc5e26317fa478c477d1432898f197a55e64df5f75170369742510cafc26da53",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBase",
             "capabilities": [
                 "DepthNormals",
@@ -603,7 +603,7 @@
             "sourceVersion": "17.6.0",
             "inputHash": "7ecc9b0bb21aaf75108944c63934c31421bef42d104ff6cfaf34931cacb9ec2e",
             "outputPath": "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Terrain/TerrainLitBasemapGen.shader",
-            "outputHash": "0e43850aeb80766de3c1e1d9f2884228f779687c9a30144ef39ff375512edc8e",
+            "outputHash": "703aa6d74748d5cd317ddd1962edb35fa60949bf9ae7b82f6fa19ac7199281cd",
             "shaderName": "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBasemapGen",
             "capabilities": [
                 "Pass:<Unnamed Pass 0>",

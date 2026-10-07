@@ -6,8 +6,10 @@ namespace Omni.Verification
     /// <summary>
     /// Terrainの追加・Basemap生成など、通常のDrawObjects対象ではないPassを
     /// 検証Sceneから明示実行します。製品描画には使用しません。
-    /// URP本来のShader、Radial恒等、Radial対数の3つを描きます。Radial恒等はOmni Materialを
+    /// URP本来のShader、Radial恒等、Radial対数の3つを描きます。Radial恒等はRadialの列のMaterialを
     /// 恒等の値のMaterialPropertyBlockで描きます（Rendererを持たないためRadialIdentityWarpを付けられません）。
+    /// 保存するのは元（URP）のMaterialだけで、Radialの列は比較スコープが<see cref="SetRadialOverride"/>で
+    /// Radial版を渡している間だけRadial版で描きます。
     /// </summary>
     [ExecuteAlways]
     public sealed class StandardUrpShaderExplicitPassFixture : MonoBehaviour
@@ -22,6 +24,19 @@ namespace Omni.Verification
         [SerializeField] private int _passIndex;
 
         private static MaterialPropertyBlock s_IdentityBlock;
+
+        [System.NonSerialized] private Material _radialOverride;
+
+        /// <summary>Radialの列が保存しているMaterialです（元のMaterial）。</summary>
+        public Material OmniMaterial=>_omniMaterial;
+
+        /// <summary>Radialの列で描くMaterialを一時的に差し替えます。nullで保存したMaterialへ戻します。保存しません。</summary>
+        public void SetRadialOverride(Material material)
+        {
+            _radialOverride=material;
+        }
+
+        private Material RadialMaterial=>_radialOverride!=null?_radialOverride:_omniMaterial;
 
         private void OnEnable()
         {
@@ -105,9 +120,9 @@ namespace Omni.Verification
             RadialGlobalRenderSystem.WriteIdentityWarpParameters(s_IdentityBlock);
             RadialGlobalRenderSystem.ClearRadialTransformParameters(s_IdentityBlock);
             command.DrawMesh(
-                _mesh,GetMatrix(_identityLocalPosition),_omniMaterial,0,_passIndex,s_IdentityBlock);
+                _mesh,GetMatrix(_identityLocalPosition),RadialMaterial,0,_passIndex,s_IdentityBlock);
             command.DrawMesh(
-                _mesh,GetMatrix(_omniLocalPosition),_omniMaterial,0,_passIndex);
+                _mesh,GetMatrix(_omniLocalPosition),RadialMaterial,0,_passIndex);
         }
 
         private Matrix4x4 GetMatrix(Vector3 localPosition)

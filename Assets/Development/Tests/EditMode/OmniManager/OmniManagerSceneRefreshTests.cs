@@ -143,7 +143,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void TerrainBasemapModule_HasFiveSupportedMaterialsAndRoundTrips()
+        public void TerrainBasemapModule_HasThreeSupportedMaterialsAndRoundTrips()
         {
             EditorSceneManager.OpenScene(TerrainBasemapScene,OpenSceneMode.Single);
             RadialRenderingSwitch.RadialRenderingSwitchResult reset=
@@ -153,9 +153,10 @@ namespace Omni.Editor.Manager.Tests
             // Moduleは共通操作の主Cameraを持ちます。標準へ戻した後は、そのRadialCameraが無効です。
             Assert.That(Object.FindObjectsByType<Camera>(FindObjectsInactive.Include).All(camera=>
                 camera.GetComponent<RadialCamera>()==null||!camera.GetComponent<RadialCamera>().enabled),Is.True);
-            // 元／Omniの組と閉包ownerの組、影を受ける床の5枚です（名札は共通操作のUIで出し、材質を持たない）。
+            // 元のMaterialと閉包ownerのMaterial、影を受ける床の3枚です（Radialの列も元のMaterialを保存し、
+            // 比較スコープが撮影の間だけ差し替えます。名札は共通操作のUIで出し、材質を持たない）。
             var initial=OmniMaterialScanner.ScanUsedInActiveScene();
-            Assert.That(initial,Has.Count.EqualTo(5));
+            Assert.That(initial,Has.Count.EqualTo(3));
             Assert.That(initial.Any(entry=>entry.ShaderName=="GUI/Text Shader"),Is.False);
             Assert.That(initial.Any(entry=>
                 entry.RadialState==RadialVersionState.Unsupported||
@@ -163,20 +164,14 @@ namespace Omni.Editor.Manager.Tests
 
             MaterialEntry closureSource=initial.Single(entry=>
                 entry.SourceMaterial.name.EndsWith("_ClosureSource"));
-            MaterialEntry closureOmni=initial.Single(entry=>
-                entry.SourceMaterial.name.EndsWith("_ClosureOmni"));
             MaterialEntry source=initial.Single(entry=>
                 entry.SourceMaterial.name.EndsWith("_Source"));
-            MaterialEntry omni=initial.Single(entry=>
-                entry.SourceMaterial.name.EndsWith("_Omni"));
             Assert.That(OmniShaderCatalogResolver.TryResolve(
                 closureSource.SourceMaterial.shader,out Shader closureTarget,out _),Is.True);
             Assert.That(closureTarget,Is.Not.SameAs(closureSource.SourceMaterial.shader));
-            Assert.That(closureOmni.SourceMaterial,Is.Not.Null);
             Assert.That(OmniShaderCatalogResolver.TryResolve(
                 source.SourceMaterial.shader,out Shader basemapTarget,out _),Is.True);
             Assert.That(basemapTarget,Is.Not.SameAs(source.SourceMaterial.shader));
-            Assert.That(omni.SourceMaterial,Is.Not.Null);
 
             RadialRenderingSwitch.RadialRenderingSwitchResult radial=
                 RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Logarithmic);

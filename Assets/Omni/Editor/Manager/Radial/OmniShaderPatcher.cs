@@ -327,7 +327,6 @@ namespace Omni.Editor.Manager.Radial
             bool supportsRadialTransform)
         {
             PropertiesNode props = doc.Shader.Properties;
-            if (props == null) return;
 
             // MaterialPropertyBlock / Material.SetXxx が GPU の uniform へ届くには
             // Properties 宣言が要ります（未宣言だと HasProperty=false で書き込みが
@@ -336,6 +335,29 @@ namespace Omni.Editor.Manager.Radial
             if (supportsRadialTransform)
             {
                 properties += Lf(RadialTransformProperties);
+            }
+
+            // Properties ブロックを持たない Shader（URP の SpatialMappingOcclusion 等）は、ブロックごと
+            // 最初の SubShader の前へ足す。足さないと Radial の契約（_RadialGlobal_UseRadialTransform）を
+            // 宣言しない生成物になり、Radial 版として扱われない。
+            if (props == null)
+            {
+                if (doc.Shader.SubShaders.Count == 0) return;
+                int brace = doc.Shader.SubShaders[0].OpenBrace;
+                int keyword = source.LastIndexOf("SubShader", brace, StringComparison.Ordinal);
+                if (keyword < 0) return;
+                int lineStart = source.LastIndexOf('\n', keyword) + 1;
+                string indent = source.Substring(lineStart, keyword - lineStart);
+                if (indent.Trim().Length != 0)
+                {
+                    lineStart = keyword;
+                    indent = string.Empty;
+                }
+                edits.Add(Edit.Insert(
+                    lineStart,
+                    indent + "Properties\n" + indent + "{" + properties.TrimEnd() + "\n" +
+                    indent + "}\n\n"));
+                return;
             }
 
             string existing = source.Substring(

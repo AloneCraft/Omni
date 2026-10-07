@@ -210,7 +210,7 @@ namespace Omni.Editor.Tests
         }
 
         [Test]
-        public void VerificationMaterialsReferenceEveryCatalogShaderExactly()
+        public void VerificationMaterialsReferenceEverySourceShaderExactlyWithoutRadialMaterials()
         {
             OmniShaderCatalog catalog=AssetDatabase.LoadAssetAtPath<OmniShaderCatalog>(
                 OmniGeneratedAssetPaths.ProductShaderCatalogPath);
@@ -219,19 +219,20 @@ namespace Omni.Editor.Tests
             System.Collections.Generic.IReadOnlyList<OmniShaderCatalog.Entry> modules=
                 OmniStandardUrpShaderVerificationBuilder.GetModuleEntries(catalog);
             Assert.That(modules.Count,Is.EqualTo(OmniStandardUrpShaderVerificationBuilder.ModuleCount));
-            Material[] materials=AssetDatabase.FindAssets("t:Material",new[] { MaterialRoot })
+            Material[] all=AssetDatabase.FindAssets("t:Material",new[] { MaterialRoot })
                 .Select(AssetDatabase.GUIDToAssetPath)
                 .Select(AssetDatabase.LoadAssetAtPath<Material>)
-                .Where(material=>material!=null&&
-                    (material.name.EndsWith("_Source")||material.name.EndsWith("_Omni")))
+                .Where(material=>material!=null)
                 .ToArray();
-            Assert.That(materials.Length,Is.EqualTo(OmniStandardUrpShaderVerificationBuilder.ModuleCount*2));
+            // 比較Sceneは全ての列で元のMaterialを保存し、Radialの列は比較スコープが撮影の間だけ差し替えます。
+            Assert.That(all.Where(material=>RadialMaterialContract.DeclaresRadialTransform(material))
+                .Select(material=>material.name),Is.Empty);
+            Material[] materials=all.Where(material=>material.name.EndsWith("_Source")).ToArray();
+            Assert.That(materials.Length,Is.EqualTo(OmniStandardUrpShaderVerificationBuilder.ModuleCount));
             foreach(OmniShaderCatalog.Entry entry in modules)
             {
                 Assert.That(materials.Count(material=>material.shader==entry.SourceShader),Is.EqualTo(1),
                     entry.SourcePath+" source reference");
-                Assert.That(materials.Count(material=>material.shader==entry.OmniShader),Is.EqualTo(1),
-                    entry.SourcePath+" Omni reference");
             }
         }
 

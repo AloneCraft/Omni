@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Omni.Converter;
 using Omni.Verification;
+using Omni.Verification.Editor;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -38,7 +39,7 @@ namespace Omni.Editor.Manager
             TerrainFixtureRoot+"/ComparisonTerrain.asset";
         private const string EvidenceRoot="TestResults/ShaderVerification";
         private const string ModuleGenerationStamp=
-            "__OmniStandardUrpVerificationModule_v7";
+            "__OmniStandardUrpVerificationModule_v8";
         private const string UnsupportedGenerationStamp=
             "__OmniUnsupportedShaderVerification_v5";
         private const string ModuleCameraName="Main Camera";
@@ -413,16 +414,16 @@ namespace Omni.Editor.Manager
             int row=index/4;
             root.transform.position=new Vector3(column*7f,0f,row*7f);
 
+            // 全ての列が元（URP）のMaterialを保存します。Radialの列は撮影や確認の間だけ
+            // RadialComparisonScopeがRadial版へ差し替えます（追跡する資産はRadialの生成物を参照しない）。
             Material source=GetOrCreateMaterial(
                 $"{MaterialRoot}/{index+1:00}_{safeName}_Source.mat",entry.SourceShader,index);
-            Material omni=GetOrCreateMaterial(
-                $"{MaterialRoot}/{index+1:00}_{safeName}_Omni.mat",entry.OmniShader,index);
             GameObject sourceFixture=CreateFixture(
                 root.transform,"Source",UrpFixturePosition,source,entry.SourcePath,urp:true);
             GameObject identityFixture=CreateFixture(
-                root.transform,"Identity",IdentityFixturePosition,omni,entry.SourcePath,identity:true);
+                root.transform,"Identity",IdentityFixturePosition,source,entry.SourcePath,identity:true);
             GameObject omniFixture=CreateFixture(
-                root.transform,"Omni",LogFixturePosition,omni,entry.SourcePath);
+                root.transform,"Omni",LogFixturePosition,source,entry.SourcePath);
             bool terrainShader=IsTerrainShader(entry.SourcePath);
             if(RequiresTerrainClosureFixture(entry.SourcePath))
             {
@@ -430,19 +431,14 @@ namespace Omni.Editor.Manager
                 identityFixture.GetComponent<Renderer>().enabled=false;
                 omniFixture.GetComponent<Renderer>().enabled=false;
                 Shader sourceOwner=Shader.Find("Universal Render Pipeline/Terrain/Lit");
-                Shader omniOwner=Shader.Find(
-                    "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit");
-                if(sourceOwner==null||omniOwner==null)
+                if(sourceOwner==null)
                 {
                     throw new InvalidOperationException(
-                        "Terrain closure verification requires both source and Omni Terrain/Lit shaders.");
+                        "Terrain closure verification requires the URP Terrain/Lit shader.");
                 }
                 Material sourceClosure=GetOrCreateMaterial(
                     $"{MaterialRoot}/{index+1:00}_{safeName}_ClosureSource.mat",
                     sourceOwner,index);
-                Material omniClosure=GetOrCreateMaterial(
-                    $"{MaterialRoot}/{index+1:00}_{safeName}_ClosureOmni.mat",
-                    omniOwner,index);
                 const string closureOwnerPath=
                     "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit.shader";
                 CreateFixture(
@@ -450,19 +446,19 @@ namespace Omni.Editor.Manager
                     UrpFixturePosition,sourceClosure,closureOwnerPath,urp:true);
                 CreateFixture(
                     root.transform,"Identity Terrain/Lit closure owner",
-                    IdentityFixturePosition,omniClosure,closureOwnerPath,identity:true);
+                    IdentityFixturePosition,sourceClosure,closureOwnerPath,identity:true);
                 CreateFixture(
                     root.transform,"Omni Terrain/Lit closure owner",
-                    LogFixturePosition,omniClosure,closureOwnerPath);
+                    LogFixturePosition,sourceClosure,closureOwnerPath);
                 CreateTerrainFixture(
                     root.transform,"Source Terrain",UrpFixturePosition,
                     sourceClosure,entry.SourcePath);
                 CreateTerrainFixture(
                     root.transform,"Identity Terrain",IdentityFixturePosition,
-                    omniClosure,entry.SourcePath,identity:true);
+                    sourceClosure,entry.SourcePath,identity:true);
                 CreateTerrainFixture(
                     root.transform,"Omni Terrain",LogFixturePosition,
-                    omniClosure,entry.SourcePath);
+                    sourceClosure,entry.SourcePath);
             }
             else if(terrainShader)
             {
@@ -474,10 +470,10 @@ namespace Omni.Editor.Manager
                     source,entry.SourcePath);
                 CreateTerrainFixture(
                     root.transform,"Identity Terrain",IdentityFixturePosition,
-                    omni,entry.SourcePath,identity:true);
+                    source,entry.SourcePath,identity:true);
                 CreateTerrainFixture(
                     root.transform,"Omni Terrain",LogFixturePosition,
-                    omni,entry.SourcePath);
+                    source,entry.SourcePath);
             }
             else if(RequiresExplicitPassFixture(entry.SourcePath))
             {
@@ -488,7 +484,7 @@ namespace Omni.Editor.Manager
                 var explicitPass=
                     root.AddComponent<StandardUrpShaderExplicitPassFixture>();
                 explicitPass.Configure(
-                    mesh,source,omni,
+                    mesh,source,source,
                     sourceFixture.transform.localPosition,
                     identityFixture.transform.localPosition,
                     omniFixture.transform.localPosition,
@@ -519,11 +515,9 @@ namespace Omni.Editor.Manager
                     Path.GetFileNameWithoutExtension(entries[index].SourcePath));
                 string prefix=$"{MaterialRoot}/{index+1:00}_{safeName}";
                 expected.Add(prefix+"_Source.mat");
-                expected.Add(prefix+"_Omni.mat");
                 if(RequiresTerrainClosureFixture(entries[index].SourcePath))
                 {
                     expected.Add(prefix+"_ClosureSource.mat");
-                    expected.Add(prefix+"_ClosureOmni.mat");
                 }
             }
             foreach(string guid in AssetDatabase.FindAssets(
@@ -569,6 +563,7 @@ namespace Omni.Editor.Manager
                 ? new Vector3(0.3f,0.3f,0.3f)
                 : Vector3.one*1.4f;
             fixture.GetComponent<Renderer>().sharedMaterial=material;
+            fixture.AddComponent<RadialComparisonColumn>().Configure(ColumnKindOf(identity,urp));
             if(identity)
             {
                 fixture.AddComponent<RadialIdentityWarp>();
@@ -604,6 +599,7 @@ namespace Omni.Editor.Manager
             shape.shapeType=ParticleSystemShapeType.Sphere;
             shape.radius=0.7f;
             particleObject.GetComponent<ParticleSystemRenderer>().sharedMaterial=material;
+            particleObject.AddComponent<RadialComparisonColumn>().Configure(ColumnKindOf(identity,urp));
             if(identity)
             {
                 particleObject.AddComponent<RadialIdentityWarp>();
@@ -637,10 +633,21 @@ namespace Omni.Editor.Manager
                     ?0f
                     :1000f;
             terrain.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.On;
+            bool urp=name.StartsWith("Source",StringComparison.Ordinal);
+            terrainObject.AddComponent<RadialComparisonColumn>().Configure(ColumnKindOf(identity,urp));
             if(identity)
             {
                 terrainObject.AddComponent<RadialIdentityWarp>();
             }
+        }
+
+        private static RadialComparisonColumn.ColumnKind ColumnKindOf(bool identity,bool urp)
+        {
+            return urp
+                ?RadialComparisonColumn.ColumnKind.Urp
+                :identity
+                    ?RadialComparisonColumn.ColumnKind.RadialIdentity
+                    :RadialComparisonColumn.ColumnKind.RadialLog;
         }
 
         private static TerrainData GetOrCreateTerrainData()
@@ -978,11 +985,15 @@ namespace Omni.Editor.Manager
             if(root.GetComponentsInChildren<TextMesh>(true).Length!=0)
                 return false;
             Renderer[] renderers=root.GetComponentsInChildren<Renderer>(true);
+            RadialComparisonColumn[] columns=root.GetComponentsInChildren<RadialComparisonColumn>(true);
             bool shaderReferencesCurrent=
                 renderers.Any(renderer=>renderer.sharedMaterials.Any(material=>
                        material!=null&&material.shader==entry.SourceShader))&&
-                renderers.Any(renderer=>renderer.sharedMaterials.Any(material=>
-                    material!=null&&material.shader==entry.OmniShader));
+                renderers.All(renderer=>renderer.sharedMaterials.All(material=>
+                    material==null||!RadialMaterialContract.DeclaresRadialTransform(material)))&&
+                columns.Any(column=>column.Kind==RadialComparisonColumn.ColumnKind.Urp)&&
+                columns.Any(column=>column.Kind==RadialComparisonColumn.ColumnKind.RadialIdentity)&&
+                columns.Any(column=>column.Kind==RadialComparisonColumn.ColumnKind.RadialLog);
             if(!shaderReferencesCurrent||
                root.GetComponentsInChildren<RadialIdentityWarp>(true).Length==0||
                root.GetComponentsInChildren<Omni.BatchRendering.RadialSceneBatchRendererExclusion>(true)
@@ -1001,13 +1012,9 @@ namespace Omni.Editor.Manager
                 prefix+(RequiresTerrainClosureFixture(entry.SourcePath)
                     ?"_ClosureSource.mat"
                     :"_Source.mat"));
-            Material expectedOmni=AssetDatabase.LoadAssetAtPath<Material>(
-                prefix+(RequiresTerrainClosureFixture(entry.SourcePath)
-                    ?"_ClosureOmni.mat"
-                    :"_Omni.mat"));
-            return expectedSource!=null&&expectedOmni!=null&&
-                terrains.Any(terrain=>terrain.materialTemplate==expectedSource)&&
-                terrains.Any(terrain=>terrain.materialTemplate==expectedOmni);
+            return expectedSource!=null&&
+                terrains.All(terrain=>terrain.materialTemplate==expectedSource&&
+                    terrain.GetComponent<RadialComparisonColumn>()!=null);
         }
 
         private static bool IsUnsupportedModuleCurrent()
@@ -1248,13 +1255,10 @@ namespace Omni.Editor.Manager
                 bool sourceAssigned=renderers.Any(renderer=>
                     renderer.sharedMaterials.Any(material=>
                         material!=null&&material.shader==entries[index].SourceShader));
-                bool omniAssigned=renderers.Any(renderer=>
-                    renderer.sharedMaterials.Any(material=>
-                        material!=null&&material.shader==entries[index].OmniShader));
-                if(!sourceAssigned||!omniAssigned)
+                if(!sourceAssigned)
                 {
                     throw new InvalidOperationException(
-                        "Shader verification module does not reference both shaders: "+
+                        "Shader verification module does not reference the source shader: "+
                         modulePaths[index]);
                 }
                 ImageMetrics metrics=CaptureModuleRoot(camera,root,modulePaths[index]);
@@ -1336,6 +1340,27 @@ namespace Omni.Editor.Manager
         /// </summary>
         private static ImageMetrics CaptureModuleRoot(Camera camera,GameObject root,string scenePath,
             bool standard=false)
+        {
+            // Radialの列は保存せず、撮影の間だけRadial版へ差し替えます。標準の撮影も同じ差し替えで、
+            // RadialCameraを無効にしたRadial版が標準と同じに描かれることを見ます。
+            using(RadialComparisonScope.Apply(root.scene))
+            {
+                Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration
+                    .PrepareLoadedSceneSidecarsForAutomation();
+                // Scene BRGは差し替える前のMaterialで所有を作っているため、変更を処理し、2回描いて安定させてから撮ります。
+                Omni.BatchRendering.RadialSceneBatchRendererService.ProcessPendingChanges();
+                RadialGlobalRenderSystem.MarkDirty();
+                for(int warmup=0;warmup<2;warmup++)
+                {
+                    RadialGlobalRenderSystem.ApplyForCamera(camera);
+                    camera.Render();
+                }
+                return CaptureModuleRootCore(camera,root,scenePath,standard);
+            }
+        }
+
+        private static ImageMetrics CaptureModuleRootCore(Camera camera,GameObject root,string scenePath,
+            bool standard)
         {
             RadialCamera radial=camera.GetComponent<RadialCamera>();
             bool radialEnabled=radial!=null&&radial.enabled;

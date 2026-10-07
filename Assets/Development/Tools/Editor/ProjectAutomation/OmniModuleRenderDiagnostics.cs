@@ -77,6 +77,54 @@ internal static class OmniModuleRenderDiagnostics
         s_ColumnBoundaries[1] = Mathf.RoundToInt((centers[1] + centers[2]) * 0.5f * s_Width);
     }
 
+    /// <summary>
+    /// 比較スコープでRadialの列を差し替えた状態の、列ごとのRendererとScene BRGの状態を報告します（差し替えは戻します）。
+    /// </summary>
+    private static string DiagnoseComparisonScopeState(Scene scene, Camera camera)
+    {
+        var builder = new StringBuilder();
+        using (Omni.Verification.Editor.RadialComparisonScope scope =
+               Omni.Verification.Editor.RadialComparisonScope.Apply(scene))
+        {
+            string preparation = Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration
+                .PrepareLoadedSceneSidecarsForAutomation();
+            Omni.BatchRendering.RadialSceneBatchRendererService.ProcessPendingChanges();
+            RadialGlobalRenderSystem.MarkDirty();
+            for (int warmup = 0; warmup < 2; warmup++)
+            {
+                RadialGlobalRenderSystem.ApplyForCamera(camera);
+                camera.Render();
+            }
+
+            builder.Append("replacedRenderers=").Append(scope.ReplacedRendererCount)
+                .Append("; preparation=").Append(preparation)
+                .Append("; backend=").Append(Omni.BatchRendering.RadialBatchRendererRegistry.Mode)
+                .Append("; serviceState=").Append(Omni.BatchRendering.RadialSceneBatchRendererService.BackendState)
+                .Append("; residents=").Append(Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount)
+                .Append("; lastFailure=").Append(Omni.BatchRendering.RadialSceneBatchRendererService.LastFailureReason)
+                .AppendLine();
+            foreach (RadialComparisonColumn column in scene.GetRootGameObjects()
+                         .SelectMany(root => root.GetComponentsInChildren<RadialComparisonColumn>(true)))
+            {
+                foreach (Renderer renderer in column.GetComponentsInChildren<Renderer>(true))
+                {
+                    Material material = renderer.sharedMaterial;
+                    builder.Append(column.Kind).Append(" | ").Append(renderer.name)
+                        .Append(" | enabled=").Append(renderer.enabled)
+                        .Append(" active=").Append(renderer.gameObject.activeInHierarchy)
+                        .Append(" forceOff=").Append(renderer.forceRenderingOff)
+                        .Append(" visible=").Append(renderer.isVisible)
+                        .Append(" shader=").Append(material != null && material.shader != null ? material.shader.name : "<null>")
+                        .Append(" radialContract=").Append(RadialMaterialContract.DeclaresRadialTransform(material))
+                        .Append(" material=").Append(material != null ? UnityEditor.AssetDatabase.GetAssetPath(material) : "<null>")
+                        .AppendLine();
+                }
+            }
+        }
+
+        return builder.ToString();
+    }
+
     internal static string DiagnoseModule(string variant)
     {
         Scene scene = SceneManager.GetActiveScene();
@@ -86,6 +134,11 @@ internal static class OmniModuleRenderDiagnostics
         if (camera == null)
         {
             throw new InvalidOperationException("The active scene has no verification main camera: " + scene.path);
+        }
+
+        if (variant == "scope-state")
+        {
+            return DiagnoseComparisonScopeState(scene, camera);
         }
 
         RadialCamera radial = camera.GetComponent<RadialCamera>();

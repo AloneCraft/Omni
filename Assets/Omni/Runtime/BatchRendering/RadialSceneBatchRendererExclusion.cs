@@ -86,11 +86,50 @@ namespace Omni.BatchRendering
                     return true;
                 }
 
+                if (UsesSrpBatcherIncompatibleShader(renderer))
+                {
+                    LogNativeExclusionOnce(renderer,
+                        "uses a Shader that is not SRP Batcher compatible (BatchRendererGroup rejects its draw commands)");
+                    return true;
+                }
+
                 return false;
             }
 
             marker.LogExclusionOnce(renderer);
             return true;
+        }
+
+        /// <summary>
+        /// SRP Batcherに対応しないShader（Material propertyがUnityPerMaterialの外のcbufferにある）の名前です。
+        /// BatchRendererGroupはこれらのDraw Commandを拒否して何も描かないため、使うRendererはScene BRGへ載せません。
+        /// URPのSpeedTree（_WindQuality、_Cutoff、_Color）とそのRadial版です。名前から推測せず、完全一致で判定します。
+        /// </summary>
+        private static readonly System.Collections.Generic.HashSet<string> s_SrpBatcherIncompatibleShaderNames =
+            new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal)
+            {
+                "Universal Render Pipeline/Nature/SpeedTree7",
+                "Universal Render Pipeline/Nature/SpeedTree7 Billboard",
+                "Universal Render Pipeline/Nature/SpeedTree8",
+                "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7",
+                "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7Billboard",
+                "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8",
+            };
+
+        private static bool UsesSrpBatcherIncompatibleShader(MeshRenderer renderer)
+        {
+            Material[] materials = renderer.sharedMaterials;
+            for (int index = 0; materials != null && index < materials.Length; index++)
+            {
+                Material material = materials[index];
+                if (material != null && material.shader != null &&
+                    s_SrpBatcherIncompatibleShaderNames.Contains(material.shader.name))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>

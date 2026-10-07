@@ -8,6 +8,7 @@
         "Omni.Editor",
         "Radial.Runtime",
         "OmniVerification.Runtime",
+        "OmniVerification.Editor",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.TextMeshPro"
     ],
