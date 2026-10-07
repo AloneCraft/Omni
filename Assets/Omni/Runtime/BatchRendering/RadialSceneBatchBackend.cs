@@ -817,7 +817,7 @@ namespace Omni.BatchRendering
                 m_CameraPacketUpload[7] = packet.PreviousState;
                 m_CameraPacketUpload[8] = packet.PreviousCurve;
                 m_CameraPacketUpload[9] = packet.PreviousEyeRelative;
-                m_CameraPacketUpload[10] = packet.PreviousOriginRelative;
+                m_CameraPacketUpload[10] = packet.PreviousCenterShift;
                 m_CameraPacketUpload[11] = packet.PreviousViewRow0;
                 m_CameraPacketUpload[12] = packet.PreviousViewRow1;
                 m_CameraPacketUpload[13] = packet.PreviousViewRow2;

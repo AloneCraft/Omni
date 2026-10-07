@@ -47,7 +47,7 @@ namespace Omni.Editor.Overlay
             destination[7] = packet.PreviousState;
             destination[8] = packet.PreviousCurve;
             destination[9] = packet.PreviousEyeRelative;
-            destination[10] = packet.PreviousOriginRelative;
+            destination[10] = packet.PreviousCenterShift;
             destination[11] = packet.PreviousViewRow0;
             destination[12] = packet.PreviousViewRow1;
             destination[13] = packet.PreviousViewRow2;

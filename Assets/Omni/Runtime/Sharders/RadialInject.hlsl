@@ -99,7 +99,8 @@ float4 _OmniRadialCamera_ViewRow2;
 float4 _OmniRadialCamera_PreviousState;
 float4 _OmniRadialCamera_PreviousCurve;
 float4 _OmniRadialCamera_PreviousEyeRelative;
-float4 _OmniRadialCamera_PreviousOriginRelative;
+// PreviousCenterShift=(現在warp center - 前回warp center)の(mantissa.xyz, exponent)です（CPUがLogical精度で差を取る）。
+float4 _OmniRadialCamera_PreviousCenterShift;
 float4 _OmniRadialCamera_PreviousViewRow0;
 float4 _OmniRadialCamera_PreviousViewRow1;
 float4 _OmniRadialCamera_PreviousViewRow2;
@@ -163,7 +164,7 @@ UNITY_DOTS_INSTANCING_START(UserPropertyMetadata)
     UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_PreviousState)
     UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_PreviousCurve)
     UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_PreviousEyeRelative)
-    UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_PreviousOriginRelative)
+    UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_PreviousCenterShift)
     UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_PreviousViewRow0)
     UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_PreviousViewRow1)
     UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_PreviousViewRow2)
@@ -622,13 +623,26 @@ float4 OmniRadialCameraPreviousEyeRelativeValue()
 #endif
 }
 
-float4 OmniRadialCameraPreviousOriginRelativeValue()
+float4 OmniRadialCameraPreviousCenterShiftValue()
 {
 #if defined(UNITY_DOTS_INSTANCING_ENABLED) && defined(OMNI_BRG_SIDECAR)
-    return UNITY_ACCESS_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_PreviousOriginRelative);
+    return UNITY_ACCESS_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_PreviousCenterShift);
 #else
-    return _OmniRadialCamera_PreviousOriginRelative;
+    return _OmniRadialCamera_PreviousCenterShift;
 #endif
+}
+
+// 前回のOriginRelative（world origin - 前回warp center）です。現在のOriginRelativeと同じ精度で、
+// 原点から遠いと近い位置を表せません。現在center基準の位置を前回center基準へ移すときは、
+// これを経由せずPreviousCenterShiftを1回足してください。
+void OmniRadialCameraPreviousOrigin(out float3 mantissa, out float exponent)
+{
+    float4 currentOrigin = OmniRadialCameraOriginRelativeValue();
+    float4 shift = OmniRadialCameraPreviousCenterShiftValue();
+    RadialAddExponentVectors(
+        currentOrigin.xyz, currentOrigin.w,
+        shift.xyz, shift.w,
+        mantissa, exponent);
 }
 
 float4 OmniRadialCameraPreviousViewRow0Value()

@@ -117,8 +117,8 @@ namespace Omni
             Shader.PropertyToID("_OmniRadialCamera_PreviousCurve");
         private static readonly int s_SharedPreviousEyeRelativeId =
             Shader.PropertyToID("_OmniRadialCamera_PreviousEyeRelative");
-        private static readonly int s_SharedPreviousOriginRelativeId =
-            Shader.PropertyToID("_OmniRadialCamera_PreviousOriginRelative");
+        private static readonly int s_SharedPreviousCenterShiftId =
+            Shader.PropertyToID("_OmniRadialCamera_PreviousCenterShift");
         private static readonly int s_SharedPreviousViewRow0Id =
             Shader.PropertyToID("_OmniRadialCamera_PreviousViewRow0");
         private static readonly int s_SharedPreviousViewRow1Id =
@@ -160,7 +160,11 @@ namespace Omni
             internal readonly Vector4 PreviousState;
             internal readonly Vector4 PreviousCurve;
             internal readonly Vector4 PreviousEyeRelative;
-            internal readonly Vector4 PreviousOriginRelative;
+            // 前回warp centerから見た現在warp centerの位置（現在center - 前回center）です。
+            // 現在center基準の位置にこれを1回足すと前回center基準になります。巨大なOriginRelativeを
+            // 引いて足し戻すとfloat仮数で近い物体の位置が消えるため（原点1.7e21 mで静止カメラの
+            // Motion Blurが破綻した、2026-10-07）、差はLogical精度で求めてから符号化します。
+            internal readonly Vector4 PreviousCenterShift;
             internal readonly Vector4 PreviousViewRow0;
             internal readonly Vector4 PreviousViewRow1;
             internal readonly Vector4 PreviousViewRow2;
@@ -235,7 +239,7 @@ namespace Omni
                 this.PreviousState = this.State;
                 this.PreviousCurve = this.Curve;
                 this.PreviousEyeRelative = this.EyeRelative;
-                this.PreviousOriginRelative = this.OriginRelative;
+                this.PreviousCenterShift = Vector4.zero;
                 this.PreviousViewRow0 = this.ViewRow0;
                 this.PreviousViewRow1 = this.ViewRow1;
                 this.PreviousViewRow2 = this.ViewRow2;
@@ -258,7 +262,7 @@ namespace Omni
                 this.PreviousState = previous.State;
                 this.PreviousCurve = previous.Curve;
                 this.PreviousEyeRelative = previous.EyeRelative;
-                this.PreviousOriginRelative = previous.OriginRelative;
+                this.PreviousCenterShift = CenterShift(in current, in previous);
                 this.PreviousViewRow0 = previous.ViewRow0;
                 this.PreviousViewRow1 = previous.ViewRow1;
                 this.PreviousViewRow2 = previous.ViewRow2;
@@ -266,6 +270,24 @@ namespace Omni
                 this.HasLogicalCenter = current.HasLogicalCenter;
                 this.SuppressRadialComparisonTargets =
                     current.SuppressRadialComparisonTargets;
+            }
+
+            /// <summary>現在center - 前回centerをLogical精度で求めて符号化します。どちらかにcenterが無いか符号化できなければ0です。</summary>
+            private static Vector4 CenterShift(
+                in SharedCameraPacket current,
+                in SharedCameraPacket previous)
+            {
+                if (!current.HasLogicalCenter || !previous.HasLogicalCenter ||
+                    !Omni.Logical.Position3.TryDifference(
+                        current.LogicalCenter, previous.LogicalCenter,
+                        out Omni.Logical.Vector3 shift) ||
+                    !Omni.Rendering.Radial.DrawTransform.TryEncodeRelativeVector(
+                        shift, out Vector3 mantissa, out float exponent))
+                {
+                    return Vector4.zero;
+                }
+
+                return new Vector4(mantissa.x, mantissa.y, mantissa.z, exponent);
             }
 
             internal SharedCameraPacket WithPrevious(in SharedCameraPacket previous) =>
@@ -284,7 +306,7 @@ namespace Omni
                 this.PreviousState.Equals(other.PreviousState) &&
                 this.PreviousCurve.Equals(other.PreviousCurve) &&
                 this.PreviousEyeRelative.Equals(other.PreviousEyeRelative) &&
-                this.PreviousOriginRelative.Equals(other.PreviousOriginRelative) &&
+                this.PreviousCenterShift.Equals(other.PreviousCenterShift) &&
                 this.PreviousViewRow0.Equals(other.PreviousViewRow0) &&
                 this.PreviousViewRow1.Equals(other.PreviousViewRow1) &&
                 this.PreviousViewRow2.Equals(other.PreviousViewRow2) &&
@@ -301,7 +323,7 @@ namespace Omni
                 HashCode.Combine(this.ViewRow0, this.ViewRow1, this.ViewRow2),
                 HashCode.Combine(
                     this.PreviousState, this.PreviousCurve,
-                    this.PreviousEyeRelative, this.PreviousOriginRelative,
+                    this.PreviousEyeRelative, this.PreviousCenterShift,
                     this.PreviousViewRow0, this.PreviousViewRow1,
                     this.PreviousViewRow2),
                 this.LogicalCenter,
@@ -5892,7 +5914,7 @@ namespace Omni
                 s_SharedPacketCommandBuffer.SetGlobalVector(
                     s_SharedPreviousEyeRelativeId, packet.PreviousEyeRelative);
                 s_SharedPacketCommandBuffer.SetGlobalVector(
-                    s_SharedPreviousOriginRelativeId, packet.PreviousOriginRelative);
+                    s_SharedPreviousCenterShiftId, packet.PreviousCenterShift);
                 s_SharedPacketCommandBuffer.SetGlobalVector(
                     s_SharedPreviousViewRow0Id, packet.PreviousViewRow0);
                 s_SharedPacketCommandBuffer.SetGlobalVector(
@@ -5917,7 +5939,7 @@ namespace Omni
                 Shader.SetGlobalVector(
                     s_SharedPreviousEyeRelativeId, packet.PreviousEyeRelative);
                 Shader.SetGlobalVector(
-                    s_SharedPreviousOriginRelativeId, packet.PreviousOriginRelative);
+                    s_SharedPreviousCenterShiftId, packet.PreviousCenterShift);
                 Shader.SetGlobalVector(
                     s_SharedPreviousViewRow0Id, packet.PreviousViewRow0);
                 Shader.SetGlobalVector(

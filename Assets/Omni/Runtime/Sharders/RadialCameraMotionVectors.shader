@@ -92,20 +92,17 @@ Shader "Hidden/Omni/Radial Camera Motion Vectors"
                     objectExponent = restoredExponent;
                 }
 
-                // current warp center基準からprevious warp center基準へ、world originを
-                // 中継して指数表現のまま移します。巨大な絶対world座標は作りません。
-                float4 currentOrigin = OmniRadialCameraOriginRelativeValue();
-                float4 previousOrigin = OmniRadialCameraPreviousOriginRelativeValue();
-                float3 originRelativeMantissa;
-                float originRelativeExponent;
+                // current warp center基準からprevious warp center基準へ、centerの移動量を1回足して
+                // 移します。world originを中継すると、原点から遠いとき近い物体の位置がfloat仮数から消えます。
+                float4 centerShift = OmniRadialCameraPreviousCenterShiftValue();
+                float3 previousRelativeMantissa;
+                float previousRelativeExponent;
                 RadialAddExponentVectors(
                     objectMantissa, objectExponent,
-                    -currentOrigin.xyz, currentOrigin.w,
-                    originRelativeMantissa, originRelativeExponent);
-                RadialAddExponentVectors(
-                    originRelativeMantissa, originRelativeExponent,
-                    previousOrigin.xyz, previousOrigin.w,
-                    objectMantissa, objectExponent);
+                    centerShift.xyz, centerShift.w,
+                    previousRelativeMantissa, previousRelativeExponent);
+                objectMantissa = previousRelativeMantissa;
+                objectExponent = previousRelativeExponent;
 
                 float4 previousState = OmniRadialCameraPreviousStateValue();
                 float4 previousCurve = OmniRadialCameraPreviousCurveValue();

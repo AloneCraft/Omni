@@ -99,7 +99,7 @@ namespace Omni.Development.DotsRadial.Editor
             "_OmniRadialCamera_PreviousState",
             "_OmniRadialCamera_PreviousCurve",
             "_OmniRadialCamera_PreviousEyeRelative",
-            "_OmniRadialCamera_PreviousOriginRelative",
+            "_OmniRadialCamera_PreviousCenterShift",
             "_OmniRadialCamera_PreviousViewRow0",
             "_OmniRadialCamera_PreviousViewRow1",
             "_OmniRadialCamera_PreviousViewRow2",

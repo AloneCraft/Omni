@@ -339,7 +339,7 @@ namespace Omni.BatchRendering
             cameraOffset += sizeof(float) * 4;
             WriteConstant(metadata, ref index, "_OmniRadialCamera_PreviousEyeRelative", cameraOffset);
             cameraOffset += sizeof(float) * 4;
-            WriteConstant(metadata, ref index, "_OmniRadialCamera_PreviousOriginRelative", cameraOffset);
+            WriteConstant(metadata, ref index, "_OmniRadialCamera_PreviousCenterShift", cameraOffset);
             cameraOffset += sizeof(float) * 4;
             WriteConstant(metadata, ref index, "_OmniRadialCamera_PreviousViewRow0", cameraOffset);
             cameraOffset += sizeof(float) * 4;

@@ -47,7 +47,7 @@ float4 _OmniRadialCamera_OriginRelative;
 float4 _OmniRadialCamera_PreviousState;
 float4 _OmniRadialCamera_PreviousCurve;
 float4 _OmniRadialCamera_PreviousEyeRelative;
-float4 _OmniRadialCamera_PreviousOriginRelative;
+float4 _OmniRadialCamera_PreviousCenterShift;
 
 uint OmniEcsBaseAddress()
 {
@@ -152,19 +152,12 @@ float3 OmniEcsEvaluateRelative(float3 positionOS)
 float3 OmniEcsEvaluatePreviousRelative(float3 positionOS)
 {
     float4 center = OmniEcsLoad4(64u);
-    float3 shiftedMantissa;
-    float shiftedExponent;
-    RadialAddExponentVectors(
-        center.xyz, center.w,
-        -_OmniRadialCamera_OriginRelative.xyz,
-        _OmniRadialCamera_OriginRelative.w,
-        shiftedMantissa, shiftedExponent);
     float3 previousMantissa;
     float previousExponent;
     RadialAddExponentVectors(
-        shiftedMantissa, shiftedExponent,
-        _OmniRadialCamera_PreviousOriginRelative.xyz,
-        _OmniRadialCamera_PreviousOriginRelative.w,
+        center.xyz, center.w,
+        _OmniRadialCamera_PreviousCenterShift.xyz,
+        _OmniRadialCamera_PreviousCenterShift.w,
         previousMantissa, previousExponent);
     center = float4(previousMantissa, previousExponent);
 

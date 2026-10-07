@@ -699,7 +699,7 @@ namespace Omni.Editor.Manager.Tests
                 "通常Unity Transformの前回Object行列を保持してください。");
             StringAssert.Contains("OmniRadialCameraPreviousCurveValue", text);
             StringAssert.Contains("OmniRadialCameraPreviousEyeRelativeValue", text);
-            StringAssert.Contains("OmniRadialCameraPreviousOriginRelativeValue", text);
+            StringAssert.Contains("OmniRadialCameraPreviousCenterShiftValue", text);
             StringAssert.Contains("OmniRadialCameraPreviousViewRow2Value", text);
             StringAssert.Contains("_PrevViewProjMatrix, float4(cameraRelative, 0.0f)", text,
                 "透視投影の前回VPへ巨大な絶対world位置を渡してはいけません。");
@@ -716,8 +716,10 @@ namespace Omni.Editor.Manager.Tests
 
             StringAssert.Contains("RadialUnmapRelativeExponent(", text,
                 "Radial depthから得たmapped位置を論理相対位置へ戻してください。");
-            StringAssert.Contains("OmniRadialCameraOriginRelativeValue", text);
-            StringAssert.Contains("OmniRadialCameraPreviousOriginRelativeValue", text);
+            StringAssert.Contains("OmniRadialCameraPreviousCenterShiftValue", text,
+                "前回warp center基準へは、centerの移動量（CPUがLogical精度で求めた差）を1回足して移してください。");
+            StringAssert.DoesNotContain("OmniRadialCameraOriginRelativeValue", text,
+                "world originを中継すると、原点から遠いとき近い物体の位置がfloat仮数から消えます（静止カメラのMotion Blurが破綻した）。");
             StringAssert.Contains("OmniRadialCameraPreviousCurveValue", text);
             StringAssert.Contains("OmniRadialCameraPreviousEyeRelativeValue", text);
             StringAssert.Contains("OmniRadialCameraPreviousViewRow2Value", text,

@@ -23,7 +23,6 @@ float3 OmniRadialPreviousCameraRelative(float3 previousPositionOS)
     float4 previousState = OmniRadialCameraPreviousStateValue();
     float4 previousCurve = OmniRadialCameraPreviousCurveValue();
     float4 previousEye = OmniRadialCameraPreviousEyeRelativeValue();
-    float4 previousOrigin = OmniRadialCameraPreviousOriginRelativeValue();
     float3 objectMantissa;
     float objectExponent;
 
@@ -31,31 +30,33 @@ float3 OmniRadialPreviousCameraRelative(float3 previousPositionOS)
     {
         float3 previousWorld = mul(
             UNITY_PREV_MATRIX_M, float4(previousPositionOS, 1.0f)).xyz;
+        // Unity Transformの位置はworld origin基準のfloatなので、前回originを経由します。
+        float3 previousOriginMantissa;
+        float previousOriginExponent;
+        OmniRadialCameraPreviousOrigin(previousOriginMantissa, previousOriginExponent);
         RadialAddExponentVectors(
-            previousOrigin.xyz, previousOrigin.w,
+            previousOriginMantissa, previousOriginExponent,
             previousWorld, 0.0f,
             objectMantissa, objectExponent);
     }
     else
     {
         // Precise/BRG packetのobject centerは現在のwarp center基準です。
-        // OriginRelative=(world origin - warp center)の現在/前回差を加えると、
-        // 絶対座標へ戻さず前回warp center基準へ移せます。
+        // centerの移動量（現在center - 前回center）を1回足すと、world originを
+        // 中継せず（原点から遠いと近い位置がfloat仮数から消える）前回warp center基準へ移せます。
         float3 centerMantissa;
         float centerExponent;
         OmniRadialCenterRelative(centerMantissa, centerExponent);
 
-        float4 currentOrigin = OmniRadialCameraOriginRelativeValue();
+        float4 centerShift = OmniRadialCameraPreviousCenterShiftValue();
         float3 shiftedCenterMantissa;
         float shiftedCenterExponent;
         RadialAddExponentVectors(
             centerMantissa, centerExponent,
-            -currentOrigin.xyz, currentOrigin.w,
+            centerShift.xyz, centerShift.w,
             shiftedCenterMantissa, shiftedCenterExponent);
-        RadialAddExponentVectors(
-            shiftedCenterMantissa, shiftedCenterExponent,
-            previousOrigin.xyz, previousOrigin.w,
-            centerMantissa, centerExponent);
+        centerMantissa = shiftedCenterMantissa;
+        centerExponent = shiftedCenterExponent;
 
         float4 exponents = OmniRadialTransformExponentsValue();
         float3 localMantissa = mul(OmniRadialBasis(), previousPositionOS);

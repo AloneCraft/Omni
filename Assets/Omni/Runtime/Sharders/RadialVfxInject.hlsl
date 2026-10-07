@@ -153,12 +153,14 @@ float3 OmniVfxPreviousWorldToCameraRelative(float3 previousPositionWS)
     float4 previousState = OmniRadialCameraPreviousStateValue();
     float4 previousCurve = OmniRadialCameraPreviousCurveValue();
     float4 previousEye = OmniRadialCameraPreviousEyeRelativeValue();
-    float4 previousOrigin = OmniRadialCameraPreviousOriginRelativeValue();
+    float3 previousOriginMantissa;
+    float previousOriginExponent;
+    OmniRadialCameraPreviousOrigin(previousOriginMantissa, previousOriginExponent);
     float3 relativeMantissa;
     float relativeExponent;
     RadialAddExponentVectors(
-        previousOrigin.xyz,
-        previousOrigin.w,
+        previousOriginMantissa,
+        previousOriginExponent,
         previousPositionWS,
         0.0f,
         relativeMantissa,
