@@ -21,6 +21,8 @@
 
 `RadialKeepObjectPosition_float`の`PositionOS`はObject空間で、出力もObject空間である。実際のRadial投影はvertex hookが行う。`RadialGetLogicalViewDirection_float`もObject空間位置を入力し、fragment lightingへ渡す正規化前の論理視線方向を出力する。Shader Graph includeは全Passへ展開されるため、ShadowCasterとMetaではhookが自動的に無効化される。
 
+Unlit（またはLit以外）のShader Graphで、`View Direction`ノード（World）の値を法線との内積などに使うと、Radialに変換したGraphでは論理視線にならない（写像後のworld位置から求めた別の方向になり、球の法線との内積が0になる）。論理視線へ差し替えるのはLit GraphのPBRライティングだけである。ライティング用の視線が要る場合は、Custom Functionで`RadialGetLogicalViewDirection_float(PositionOS)`を呼ぶ。元のGraph（標準描画）がRadialの宣言なしでコンパイルできるよう、変換器が`RadialWarpNode.hlsl`を取り込んだときだけ（`#if defined(OMNI_RADIAL_WARP_NODE_INCLUDED)`）使い、なければURP標準の視線にする。見本はCosmicScaleの`CosmicGasGiantNodes.hlsl`の`CosmicLogicalMu_float`（2026-10-07に、周縁減光とかすみがずれてコントラストが約0.65倍になった原因として確認）。
+
 Shader Graphの頂点ステージでは、URPが`VertexDescriptionFunction`（頂点側のCustom Interpolatorなど）を`GetVertexPositionInputs`より先に評価する。このとき`View Direction`ノードの値は、まだ論理視線を保存していないため、URP標準と同じ物理視線（カメラ位置 − 頂点のworld位置）で求める。保存済みの論理視線を使うのは、`GetVertexPositionInputs`の後に呼ばれる頂点SH・tangentの計算だけである。以前は未設定の0ベクトルが返り、View Directionを使うSubGraphのFog（空間の霧など）が標準と食い違った。なお`Fog`ノードはURP標準の`shadergraph_LWFog`が物理のworld位置とView行列から距離を求めるので、この経路の影響を受けない。
 
 相対includeは元Shaderの論理位置を基準に解析し、同梱sidecarへ決定的に写します。UsePass、Fallback、Dependency、CustomEditorは解析対象です。公式パッケージの未変換Passへ描画が逃げる参照は製造検証の失敗として扱います。
