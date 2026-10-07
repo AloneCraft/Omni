@@ -38,17 +38,19 @@ float CosmicNeptuneRingTau(float x, float edge, float azimuth, out float3 tint)
     float leVerrier = 2.0e-3 * CosmicRingBand(x, 2.1604, 2.1643, max(edge, 0.0008));
     float lassell = 3.0e-4 * CosmicRingBand(x, 2.1643, 2.3232, edge);
     float arago = 1.5e-4 * CosmicRingBand(x, 2.3200, 2.3260, max(edge, 0.0008));
-    // アダムス: 薄い全周の環に、4 つの弧（方位角 約 0°、8°、14°、40°、幅 約 2〜4°）。
+    // アダムス: 薄い全周の環に、4 つの弧（フラテルニテ・エガリテ・リベルテ・クラージュ）。弧は合わせて約 40° の範囲に固まり、濃い部分は全周の約 1 割
+    // （ボイジャー 2 号。位置と幅は概略。方位は回転の 1 周 = 1。幅 σ は 0.012（約 4°）と 0.006（約 2°）。2026-10-08 のユーザーの指摘「リングの右側だけ
+    // 半径が大きく見える」は、広すぎた弧（全周の約 4 割）が片側だけ外縁を濃く見せたため）。
     float phase = azimuth - CosmicSeconds() * 0.015;
     float arcs = 0.0;
-    const float centers[4] = { 0.0, 0.14, 0.25, 0.70 };
-    const float widths[4] = { 0.07, 0.03, 0.04, 0.035 };
+    const float centers[4] = { 0.0, 0.04, 0.07, 0.10 };
+    const float widths[4] = { 0.012, 0.006, 0.006, 0.006 };
     [unroll] for (int k = 0; k < 4; k++)
     {
         float d = frac(phase - centers[k] + 0.5) - 0.5;
         arcs = max(arcs, exp(-d * d / (2.0 * widths[k] * widths[k])));
     }
-    float adams = (0.0015 + 0.06 * arcs) * CosmicRingBand(x, 2.5530, 2.5600, max(edge, 0.0006));
+    float adams = (0.0025 + 0.06 * arcs) * CosmicRingBand(x, 2.5530, 2.5600, max(edge, 0.0006));
     float tau = (galle + leVerrier + lassell + arago + adams) * COSMIC_NEPTUNE_RING_BOOST;
     // 塵の色: 灰色がかった赤褐色（アダムスの弧はやや青白い）。
     tint = lerp(float3(0.58, 0.52, 0.46), float3(0.66, 0.70, 0.78), saturate(adams * 20.0));

@@ -993,6 +993,37 @@ namespace Omni.CosmicScale.Tests{
             }
         }
 
+        /// <summary>
+        /// 海王星のアダムス環の弧（フラテルニテ・エガリテ・リベルテ・クラージュ）は、ボイジャー 2 号では合わせて約 40°、濃い部分は全周の約 1 割
+        /// （2026-10-08 のユーザーの指摘「リングの右側だけ半径が大きく見える」は、弧が全周の約 4 割あり片側の外縁だけが濃く見えたため）。
+        /// 弧の方位と幅は CosmicSaturnRingShading.hlsl の定数（シェーダーは C# から読めない）なので、その定数を読んで確かめる。
+        /// </summary>
+        [Test]
+        public void NeptuneAdamsArcsCoverAboutOneTenthOfTheRing(){
+            string path=System.IO.Path.Combine(Application.dataPath,"Omni/Demo/CosmicScale/Shaders/Common/CosmicSaturnRingShading.hlsl");
+            string source=System.IO.File.ReadAllText(path);
+            double[] Read(string name){
+                var match=System.Text.RegularExpressions.Regex.Match(source,name+@"\[4\]\s*=\s*\{([^}]*)\}");
+                Assert.That(match.Success,Is.True,name);
+                return match.Groups[1].Value.Split(',').Select(v=>double.Parse(v.Trim(),System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            }
+            double[] centers=Read("centers"),widths=Read("widths");
+            Assert.That(centers.Length,Is.EqualTo(4));
+            const int samples=3600;
+            int covered=0;
+            for(int i=0;i<samples;i++){
+                double phase=(double)i/samples,arc=0;
+                for(int k=0;k<4;k++){double d=(phase-centers[k]+0.5)%1.0;if(d<0){d+=1.0;}d-=0.5;arc=Math.Max(arc,Math.Exp(-d*d/(2*widths[k]*widths[k])));}
+                if(arc>0.5){covered++;}
+            }
+            double fraction=(double)covered/samples;
+            Assert.That(fraction,Is.InRange(0.05,0.15),"濃い弧が全周に占める割合");
+            double[] sorted=centers.OrderBy(c=>c).ToArray();
+            double largestGap=1.0-(sorted[3]-sorted[0]);
+            for(int k=0;k<3;k++){largestGap=Math.Max(largestGap,sorted[k+1]-sorted[k]);}
+            Assert.That(1.0-largestGap,Is.LessThanOrEqualTo(40.0/360*1.5),"4 つの弧が固まる範囲（約 40°）");
+        }
+
         [Test]
         public void NeptuneHasFaintRingsThatOpenTowardTheCamera(){
             CosmicEntry neptune=CosmicCatalog.Find("Neptune");
