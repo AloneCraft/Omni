@@ -94,6 +94,18 @@ URP更新時はアンカー不一致を部分変換せず失敗させます。Un
 - UsePass: `UsePass "Shader/Pass"` の参照先がOmni RadialのShaderLabなら、参照先のBRG Shaderを先に生成して `Omni/Generated/BRG/<GUID>/Pass` へ差し替えます。参照先を変換できない場合は、非DOTSのPassをBRGへ混ぜずに失敗します。
 - 依存Hash: Hashには生成器の版（`SidecarGeneratorSchema`）を含めます。生成規則を変えたら版を変え、既存sidecarを1度ずつ再生成させます。Hashの確定は今回作り直したentryだけに行い、他Sceneのentryは変更しません（作り直していない古いsidecarへ最新Hashを付けて陳腐化を隠さないため）。
 - 準備完了はsidecarとManifestの整合を示すだけで、BRGの描画受理やGPU画像の正しさを示しません（Object MotionVectorsの未検証部分は `CurrentWork.md` の RENDER-BRG-MV-001）。描画受理は、BatchDrawCommand拒否のConsoleエラー、マゼンタ、Legacyとの画像比較で確認します。
+- SRP Batcher非対応のShader: URPのSpeedTree（7、7 Billboard、8）はMaterial propertyを`UnityPerMaterial`の外に置く（`_WindQuality`、`_Cutoff`、`_Color`）ため、BRGがDraw Commandを拒否して何も描きません。これらとRadial版を使うRendererは`RadialSceneBatchRendererExclusion`がShader名の完全一致でScene BRGから外し、通常のRadial MeshRenderer経路に残します（2026-10-07）。準備時にSRP Batcher互換を判定する方法は無く（`ShaderUtil.GetSRPBatcherCompatibilityCode`のReflection呼び出しはEditorを落とす）、一覧に無いShaderは描画時の拒否エラーで見つけます。
+- Materialの差し替え: Scene BRGは、引き受けたRendererの`sharedMaterial(s)`の差し替えを検知しません。差し替えた側が`RadialSceneBatchRendererService.RequestRebuild()`を呼び、自動化ではsidecarの準備の後に`ProcessPendingChanges()`で消化します。作り直した直後は常駐データが揃っていないことがあり、撮影の前にSceneの有効なCameraで2回描きます。ComponentがdisabledのCamera（RenderRequestで描く撮影用Camera）まで描くと、BRGのCamera別の状態が崩れて物体が描かれなくなりました（2026-10-07、LightmapとModuleの撮影で観測）。
+
+## 比較Scene
+
+URPとRadialを並べて見比べる検証Sceneは、全ての列で元のMaterialを保存し、Radialの列は比較スコープだけが差し替えます（追跡する資産はRadialの生成物もカタログのforkも参照しない）。
+
+- 列の印: `RadialComparisonColumn`（`Assets/Omni/Verification/Runtime`、`Urp`／`RadialIdentity`／`RadialLog`／`RadialLogBrg`）。印の無いRadialの列は、`RadialComparisonAssets`（`Assets/Omni/Verification/Editor`）に登録したRadial版の候補のMaterial（Lightingの検証の`Omni*.mat`、保存はURP Lit）で示します。
+- 比較スコープ: `RadialComparisonScope.Apply(scene)`が、印の下のRenderer、Terrainの`materialTemplate`、`StandardUrpShaderExplicitPassFixture`のRadialの列、候補のMaterialの枠、`LightingVerificationController`の対数側の見本を、`RadialMaterialPreparationService.TryEnsure`の生成物へ差し替え、Disposeで戻します。開始時に未保存の変更が無かったSceneは、戻した後も未保存の変更なしに戻します。撮影では`ApplyForCapture`を使います（Scene BRGの準備・消化と2回の空撮り）。
+- Play／Player Build: `RadialComparisonPlayAndBuild`が、Playの開始時とPlay中に読み込まれた比較Scene、Build用の比較Sceneの写しへスコープを当てます（戻しません）。Buildの前に候補のRadial版を作り、用意できなければBuildを止めます。
+- 全体切替との関係: `OmniComparisonAssets`（Converter）に検証側が判定を登録し、ロード済みScene範囲の対数切替は比較Sceneがあれば止め、Project範囲では比較用のMaterialを対象外にします。テストが比較Sceneを全体切替の題材にするときは`OmniComparisonAssets.SuspendForTests()`の間だけ保護を止めます。
+- 現時点の制限: Edit ModeではRadialの列もURPで描かれます（自動で差し替えると、保存のたびに戻し、Sceneの中のMaterialを確かめるテストとも衝突するため、明示的なスコープだけにした）。`Functions/Shaders/Graphs`、`Vfx/Modules`、`GraphSamples`は、それぞれの差し替え（`ShaderGraphModuleVerification`、`VfxModuleVerification.MaterialSwap`、`GraphSampleRadialMaterials`）のままで、比較スコープへまとめていません。
 
 ## VFX Graph
 

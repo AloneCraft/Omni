@@ -63,6 +63,8 @@ Materialタブは診断表示専用です。通常操作の「再スキャン」
 
 `GUI/Text Shader`や`Legacy Shaders/Diffuse`は独自ShaderではなくBuiltinRPとして分類します。BuiltinRP分類そのものは対応済みを意味せず、完全一致する対数Shaderがなければ変換不能です。詳細欄には準備状態として `更新が必要`、`使用中・更新が必要`、`生成中…`、`生成失敗`、`変換非対応`、`変換エラー・診断表示中`、`参照切れ` も表示します。「表示: すべて／準備が必要／問題あり」で絞り込めます。準備状態の「使用中」はMaterialに対数Shaderが割り当てられている意味です。診断ShaderはRadial座標変換を実装していても対応済みには数えません。Camera、VFX、Rendererの準備状態は切替時の検証と警告へ残しますが、上部ラジオは選択範囲内のMaterial Shader構成だけを表します。「対数」が選ばれるのは、標準と未解決が0件で、残りがすべて対数または診断表示のときです（診断表示が1件以上なら「対数（警告 N件）」）。
 
+比較用の検証Scene（URPとRadialを並べるScene）は、元のURPのMaterialを保存し、Radialの列は比較スコープだけが差し替えます。比較Sceneがロードされている間はロード済みScene範囲の対数切替を止め、Project範囲では比較用のMaterialを「変換不要・対象外」にします（`Verification/README.md`の「比較Sceneと標準／対数の切替」）。
+
 上部の「対象範囲」は「ロード済みScene」と「プロジェクト全体（書換可能なAssets）」を切り替えます。Project範囲は`Assets/`配下の独立した書換可能な`.mat`だけを集計・切替し、`Packages/`、モデル内蔵Material、読取専用Materialは理由付きの「読取専用・対象外」件数として別表示します。
 
 Project範囲の分類は次のとおりです（`OmniMaterialScanner.ScanWritableProjectAssets`）。
@@ -145,6 +147,11 @@ sidecarはOmni Managerを開いていなくても、Sceneの開閉、Asset変更
 Playの開始時（ExitingEditMode）は、sidecarを作り直した直後の状態がPlay中の検証と食い違わないよう、編集中のうちにPlay中と同じ検証（依存Hash）を通し、通らなければ保存とRefreshで状態を確定させて作り直します（最大2回）。変換やShader変更の直後の最初のPlayだけが「BRG sidecar is stale」「BRG sidecar is incomplete」で止まる不具合への安全網です。根本原因は、新しいMaterialのsidecarを作成してから設定していたため、後続のimportが設定を捨てていたことで、いまは設定を終えてから作成します。それでも通らなければFail Closedで止め、理由に保存済みHash・現在のHash・sidecarのShader・Instancing・DOTS keywordを出します。
 
 「Scene BRG」タブの「ロード済みSceneのsidecarを再確認・再生成」は、ロード済みSceneのsidecarを確認し、不足・古いものを再生成し、全sidecarを元Materialから写し直します。保存前にスクリプトで変更した元Materialの値を反映したい場合にも使います。「Build SettingsのSceneを含めて全体生成…」は、Build Settingsの有効Sceneとロード済みSceneを対象に全sidecarを生成し、manifestをその集合で作り直します。どちらも次の安全なEditor更新で実行し、Play中・コンパイル中は実行できません。
+
+Scene BRGの現時点の制限:
+
+- URPのSpeedTree（`Nature/SpeedTree7`、`SpeedTree7 Billboard`、`SpeedTree8`）とそのRadial版はSRP Batcherに対応しない（Material propertyが`UnityPerMaterial`の外のcbufferにある）ため、BatchRendererGroupが描画を拒否します。これらを使うRendererはScene BRGへ載せず、通常のRadial MeshRenderer経路で描きます（Shader名の完全一致で判定します）。
+- Scene BRGは、引き受けたRendererの`sharedMaterial(s)`をスクリプトが差し替えたことを検知しません。差し替えたら`RadialSceneBatchRendererService.RequestRebuild()`を呼んでください。次の更新で引き受け直します（その場で反映させるには、続けて`ProcessPendingChanges()`を呼びます）。Materialのプロパティを書き換えるだけなら不要です。
 
 「準備完了」はsidecarが揃ったことを示し、GPUがすべての描画を受理したことまでは示しません。Unityが「not SRP Batcher compatible」などでBRG描画を拒否した場合はConsoleにエラーが出ます。Terrain系Shader（TerrainLit／TerrainLitAdd／TerrainLitBase／TerrainLitBasemapGen）をMeshRendererへ割り当てた場合も、BRG用に入力を変換したsidecarで描画します。
 

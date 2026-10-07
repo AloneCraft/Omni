@@ -434,14 +434,18 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - Fact: censusのビルド（Shaderのコンパイルなし）の工程別時間は、EarthToMoonで174秒のうち「Writing asset files」が158秒（`resources.assets` 85秒、Sceneの`sharedassets0` 71秒）、Player向けのスクリプトのコンパイルは1.8秒（`report-last-build-steps`）。ビルドの前に、ステージした資産の取り込み（Asset Pipeline Refresh）が毎回25〜32秒ある。
 - 次: 目録経由の分は、目録の Resources での同梱をやめる計画（[Plans/ShaderConversionGuarantee.md](Plans/ShaderConversionGuarantee.md)、2026-10-04 決定、未実装）で解消する見込み。TextMeshPro の Resources 経由の分は残る。
 
-### SHADER-CONVERT-001: 同梱カタログを変換方式と変換保証表へ移す（計画、2026-10-04）
+### SHADER-CONVERT-001: 同梱カタログを変換方式と変換保証表へ移す（実施中、2026-10-07）
 
-- 決定と設計: [Plans/ShaderConversionGuarantee.md](Plans/ShaderConversionGuarantee.md)。未実装。
-- 移行の前に直す不整合（Fact、2026-10-04）:
-  - 標準 URP の Module 22 Scene は、2026-09-29 の決定（保存は元の Material だけ）に反して、`_Omni.mat`（カタログの fork）を保存している。例: `03_Lit.unity`。
-  - `TerminalShadowIsolationRadialMaterials` が Radial 版を用意すると、元の Terminal の Material が URP の既定値プロパティ付きで保存し直される。実行後に毎回 `git checkout -- Assets/Scenes/Terminal` が必要。
-  - 追跡済みの資産に、カタログの Shader を参照するものが 159 件ある。
-- 最初の確認: 生成物の決定性。別の環境でも出力の指紋が一致するか。
+- 決定と設計: [Plans/ShaderConversionGuarantee.md](Plans/ShaderConversionGuarantee.md)、手順は [Plans/ShaderConversionGuaranteeImplementation.md](Plans/ShaderConversionGuaranteeImplementation.md)。
+- 済み（2026-10-07）:
+  - P0: 同じ環境で製造を2回行い、全出力がバイト単位で一致した。コミット済みmanifestのTerrain 4本の`outputHash`は中身と合っていなかった（改行を正規化せず生のバイトで取っていた）。別の環境での一致は未確認。
+  - P1: 標準URPのModule 17 SceneとLightingの比較Sceneを、元のMaterialだけを保存して比較スコープで差し替える形にした（9f774f78、3b536dd2）。規則は [RadialGenerator.md](RadialGenerator.md) の「比較Scene」。
+  - P2の一部: `Assets/Scenes`とEarthToMoonの材質207件を元のShaderへ戻した（bb4f3651）。パッケージ出力は、配布するYAML資産が生成物か解決できないGUIDを参照していると止まる（69b2c8c8）。
+- 残り:
+  - カタログのShaderを参照する追跡済み資産: `Assets/Development` 25件（DotsRadial 17、PlanetTour 7、`FloorUvDemo_Current` 1。どれもビルダーがRadial版を意図して作る）と`UniversalRenderPipelineGlobalSettings`（SSAO）。P4で生成の入口を作るときに移す。
+  - P3（変換規約と保証表）、P4（切替時の生成とカタログの削除）、P5、P6。
+- 移行中に分かった不具合（直した）: PropertiesブロックのないURP Shader（SpatialMappingOcclusion）のRadial版がRadialの契約を宣言せず、Radial版として扱われていなかった。Scene BRGがSRP Batcher非対応のSpeedTreeを引き受けて何も描いていなかった。
+- `TerminalShadowIsolationRadialMaterials`が元のTerminalのMaterialを保存し直す件は、今回の作業では再現を確かめていない（原因は未確定）。
 
 ### SHADER-BUDGET-001: デモの実Windows Playerビルドが variant 予算で止まる（解決済み、2026-09-30）
 
@@ -510,13 +514,15 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 解決済み（2026-09-29）: Terminal Sceneの切替（Radial化・標準化）で出ていた「Local keyword _EMISSION doesn't exist in the shader.」のErrorログ。原因は、`ControlPanel_Mat`（`Shader Graphs/ScreenBlockerDissolve_Graph`。このGraphは`_EMISSION`を宣言しない）が古い`_EMISSION` keywordを保存していたこと（`report-material-keyword-mismatch`で切替履歴46件中この1件と特定）。`OmniMaterialShaderSwitchService.ApplyDefinedKeywords`は宣言の無いkeywordを読み飛ばす意図だったが、`new LocalKeyword(shader, name)`が先にErrorを出していた（描画への影響は無い）。`LocalKeywordSpace.FindKeyword`に替え、`OmniMaterialShaderSwitchServiceTests.ApplyDefinedKeywords_SkipsKeywordsTheShaderDoesNotDeclareWithoutLoggingAnError`が修正前に失敗・修正後に合格。切替の往復でErrorログは増えず、`OwnedHiddenSceneViewSsaoGpuTests`も合格（`CaptureRendererGpuMask`の既定引数の経路もこれで確認）。Materialの保存済みkeywordは変えていない。
 - 切替の履歴（`Assets/Radial/Mappings/MaterialShaderMappings.asset`）に古い記録が残ると、`switch-rendering-radial` が「Applied Material has a conflicting Shader」で止まる（2026-09-29、`ShadowReceiver.mat`。履歴は「適用済み」、Materialは元のURP Shaderのまま。Editorが異常終了したあとに起きたと推測、未確認）。解決済み（2026-10-03）: 切替の前に台帳を整理する `OmniMaterialShaderSwitchService.ReconcileLedger` を追加した（規則は `Assets/Omni/Documentation/ShaderAndMaterialWorkflow.md` の「台帳の自動整理」）。4 Sceneのフォルダを上書きしたあとの「プロジェクト全体」の対数切替が、この記録86件で止まったのが発端。
 - `OmniManagerSceneRefreshTests.TerrainBasemapModule_ManifestIoFailureStillRestoresStandardState`: 切替で新しく記録する生成物があることを前提にし、既に生成済みだと保存が試行されず失敗する（実行順に依存）。
-- 統合切替の標準化は、検証用に意図してOmni同梱Shaderを使うMaterial（Module 16の`_Omni`、`FloorUvDemo_Current`等）も元のURP Shaderへ戻す。それを往復するテストは実行のたびに差分を作る（HEADへ戻して扱った）。
+- `TerrainBasemapModule_ManifestIoFailureStillRestoresStandardState`は失敗すると標準へ戻す前に止まり、Module 16の`_Source`／`_ClosureSource`をRadial版のまま残す。そのまま`build-standard-urp-verification`を走らせると、Module 16のSceneを作り直す（fileIDだけが変わる）。実行後は`git checkout`で材質とSceneを戻す（2026-10-07に2回発生）。
+- `DecalVerificationSceneTests`は`RadialGpuFrame.RadialScale`が段（1／0.1／0.01）と一致することを確かめているが、SはRadialScale = 1で固定なので0.1と0.01では成り立たないはず（未実行、2026-10-07にコードから判断）。
+- `RadialBrgSceneMaterialCollectionTests`（2026-10-07）: 2026-09-17に記録した失敗に加え、`ControlPanelPrefab_AnimatedMaterialRenderersAreExcluded`、`RoomScreensPrefab_AnimatorRendererHasSceneBrgExclusion`、`RoomScreensSceneInstance_InheritsExclusion`（Oasis、Terminal）、`ResolveBrgShader_GalaxySourceUsesGeneratedRadialShader`が失敗する。RoomScreensのPrefabに除外の印が無い、ControlPanelのPrefabは別セッションが変更中、Galaxyはローカルの生成物に依存。今回の変更の前から（推測）。
 - Garden（21件）とOasis（30件）の切れた参照: MeshCollider／MeshFilter／Particleのメッシュ、PlayableDirectorのSceneバインディング。今回の書き換えの対象外。
 - ほかに`OmniL10nTests`（ja.poに無い原文）、`OmniPresentationOrbitTests`、`OmniSmallScaleNavigationTests`、`RadialDepthTargetTests`、`UpstreamContractTests`、`OmniEditorSpatialBoundaryTests`、`SceneViewViewportVetoTests`。`LogDepthSceneViewTests`の外部入力系は実際のOS入力を送るため、利用者の了解を得て実行する。
 
 ### RADIAL-GEN-003: Assets/Scenes の Material が Radial のままコミットされている
 
-- 状態: 未対応（2026-10-03）。ユーザー判断で、CosmicScale の作業が終わってから共有 Editor でまとめて行う。
+- 状態: 解決（2026-10-07、bb4f3651）。`Assets/Scenes`とEarthToMoonの材質207件の`m_Shader`を元のShaderへ戻した。以下は経緯。
 - Fact: HEAD（22e8343c）の `Assets/Scenes` の Material 190件が、Radial 版の Shader（`Assets/Omni/Radial/...`）か、無視対象の生成 Graph（`Assets/Radial/User/<相対パス>`）を参照している。新規 clone では生成 Graph への参照が解決できない。保存は元資産だけという方針（RADIAL-GEN-001）に反する。
 - 次: Scenes の190件だけを `RadialRenderingSwitch.TrySwitchProjectMaterials(Standard, 対象)` で標準化する → Assets/Radial を退避・削除し、再生成とテストを確認する → コミットされる Material の Radial 参照を止める検査を追加する。`Assets/Omni` と `Assets/Development` で意図して Omni Shader を使う Material（`_Omni`、`Generated`、DotsRadial）は対象外にする。EarthToMoon の Material を Radial のまま保存するのが意図どおりかは要確認。
 - 注意: 差分の向きは、HEAD 側の `m_Shader` GUID を .meta で解決してから判断する（`de63d0f5…` は Radial Lit、`933532a4…` は URP 標準 Lit）。
@@ -535,7 +541,10 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ### LIGHT-CAPTURE-001: Lightmapの撮影で比較できる画素が0
 
-- 状態: 未解決（2026-09-30に見つかった）。
+- 状態: 2026-10-07に合格（比較画素988、一致率0.9993）。比較スコープの撮影（`RadialComparisonScope.ApplyForCapture`）で、撮影の前にScene BRGを作り直してSceneの有効なCameraで2回描くようにした後から。なぜ直ったかは確かめていない（推測: 深度の標本が揃わなかったのは、撮影の最初の描画で常駐データが揃っていなかったため）。以下は2026-09-30の記録。
+- APVの撮影（`capture-lighting-apv`）は2026-10-07に比較画素0（2026-09-20は142）。標準側の見本を含む部屋全体が画像に写らない。比較スコープを入れる前の材質（カタログのLit）へ戻しても同じなので、今回の変更より前からの不具合。撮影の後、品質レベルのURP資産が外れたままになり、続く撮影が「requires an active URP asset」で止まる（`restore-pc-high-pipeline`で戻す）。
+- Reflection Probeの撮影は2026-10-07も比較画素984、一致率0.936で2026-09-30と同じ。その後の地面の影の確認（標準側とOmni側とも影の画素0）で止まる。
+- Lightingのテストを流した直後の`build-standard-urp-verification`で、Module 11（SpatialMappingOcclusion）が1回だけ0画素で失敗した。続けて2回流すと合格（2026-10-07、原因未確定）。
 - 事実: `Lightmaps.unity`の`LightingVerificationController.feature`が2（固定した列挙値ではTerminalLighting）で保存されていて、`capture-lighting-lightmap`は「Lightmap verification controller was not found.」で止まっていた（以前の合格記録は無い）。値を3（Lightmaps）へ直すと撮影まで進むが、`pixels=0`で不合格になる。`Lightmaps-inputs.json`では、GPU IDの画素は標準側とOmni側とも2975あるのに、深度で見える標本が標準側21、Omni側988で、比較した深度標本は0（2197件すべて除外）。品質レベルはPC High（PC_High）で、撮影に使うURP資産は修正前と同じ。
 - 同じ撮影条件のReflection Probe（`capture-lighting-reflection`）は、比較画素984、一致率0.936で不合格（今回の変更の前後で撮影条件は同じ）。
 - 次: 標準側のCameraで深度の標本がほとんど見えない理由を確かめる（深度テクスチャの取得、深度の許容幅、Lightmapの床とwitnessの位置関係）。Reflectionの合格条件（一致率の閾値）と不一致の画素の分布を確認する。

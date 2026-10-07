@@ -1,6 +1,10 @@
 # Shader 変換保証の実装計画
 
-- 状態: 計画。未着手です。
+- 状態: 実施中（2026-10-07）。P0とP1（Module 17 SceneとLighting）は済み、P2は`Assets/Scenes`とEarthToMoonだけ済み。進捗と残りは`CurrentWork.md`のSHADER-CONVERT-001にあります。
+- 計画との違い（2026-10-07）:
+  - Module Sceneは22ではなく17（＋変換不能の負例1）。カタログを参照していたVerificationの29件は、Moduleの`_Omni`17件と`_ClosureOmni`3件、Lightingの`Omni*.mat`9件。
+  - Lightingの`Omni*.mat`は削除せず、名前とGUIDを保ったままURP Litへ戻し、Radial版の候補として登録した（Scene・ベイクを作り直さないため）。実行中にURPとRadialを切り替えるLightingの検証のため、PlayとPlayer Buildでも比較スコープを当てる（ユーザー判断 2026-10-07）。
+  - 全体切替の保護は、Scene範囲のHardBlockerに加え、Project範囲で比較用のMaterialを対象外にした。
 - 方針と決定事項は [ShaderConversionGuarantee.md](ShaderConversionGuarantee.md) にあります。この文書は、それを実装する手順だけを書きます。
 - 段階は、それぞれ単独でコミット・検証できる大きさに分けます。カタログは P4 まで残し、P3 までは今の動作を変えずに並走させます。
 - 作業のたびに守る前提:

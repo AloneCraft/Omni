@@ -69,7 +69,19 @@ HubのDecal fixtureは、URPのDecal Graph（package内の資産をGUIDで参照
 
 `Functions/Decal.unity`は、不透明なcyan／magentaの64×64投影checkerと、赤／緑の64×64床checkerを別々に確かめる専用Sceneです。checker textureとMaterialは`Generated`にあり、MaterialのShaderはURP既定のDecal Graph（package内の資産をGUIDで参照）です。Radialへ切り替えると、Radial版のMaterialが既存の変換器を通して`Assets/Radial`に作られ、Shaderには同梱カタログのDecal Graphを使います。View Scale Mを`1 / 10 / 100`と変えても、床と投影の模様の位置が変わらないことを確認します。
 
-各Module Sceneを開くと、左がURP元Shader、中央がRadial恒等、右が同梱Omni Shader（Radial対数）です。各列の見出しとSceneの説明は、Play中は画面上に、Edit ModeではScene ViewとOverlayに出ます。Playで「Motion」をONにすると組が往復し、「Motion Vectors」で速度を確認できます。Particle系はPlay ModeでParticle Systemも確認し、Scene保存後にMaterialのShader参照が変化していないことも確認してください。
+各Module Sceneは、左がURP元Shader、中央がRadial恒等、右がRadial対数の3列です。保存しているのは3列とも元のURPのMaterialで、中央と右の列は、Play中と撮影（Scene操作の「Capture Module」）の間だけRadial版へ差し替えます（下の「比較Sceneと標準／対数の切替」）。各列の見出しとSceneの説明は、Play中は画面上に、Edit ModeではScene ViewとOverlayに出ます。Playで「Motion」をONにすると組が往復し、「Motion Vectors」で速度を確認できます。Particle系はPlay ModeでParticle Systemも確認してください。
+
+## 比較Sceneと標準／対数の切替
+
+URPとRadialを並べて見比べるScene（比較Scene）は、全ての列で元のURPのMaterialを保存し、Radialの列は比較スコープ（`RadialComparisonScope`）が使う間だけRadial版へ差し替えます。Radial版は`Assets/Radial`に作る生成物です。比較Sceneは`Functions/Shaders/Modules`の17 Module（列の印`RadialComparisonColumn`を持つ）と、`Functions/Lighting`のLightmap、Reflection Probe、Realtime Shadowです。LightingのSceneの対数側の見本（`Generated/Lighting/Materials/Omni*.mat`）は、元のURP Litで保存したRadial版の候補です。
+
+現時点の制限:
+
+- Edit Modeでは、Radialの列も元のURPのMaterialで描かれます。Radialの列を見るのは、Play中、Scene操作の撮影（Capture）、Player Buildです。
+- Playの開始時とPlay中に読み込まれた比較Scene（HubがLightingのSceneを追加で読み込む場合を含む）では、Radial版へ差し替えます。PlayのSceneは終了で捨てられるので、元のSceneは変わりません。
+- Player Buildでは、Buildの前にRadial版を`Assets/Radial`へ作り、Build用のSceneの写しだけを差し替えます。Radial版を用意できなければBuildを止めます（Fail Closed）。
+- 比較Sceneがロードされている間は、Omni Manager上部の「対数レンダリング」（ロード済みScene範囲）は理由を出して止まります。比較Sceneを閉じてから切り替えてください。
+- 「プロジェクト全体」の切替は、比較用のMaterial（`Functions/Shaders/Materials`のうち`Unsupported`以外と、`Generated/Lighting/Materials`）を「変換不要・対象外」にして書き換えません。変換できないShaderの負例（`90_UnsupportedShaderConversion`）は、全体の切替で診断表示になることを確かめるSceneなので、比較Sceneではありません。
 
 ## 判定上の注意
 
