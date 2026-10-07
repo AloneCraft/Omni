@@ -7,6 +7,10 @@ Omniは、非常に小さい尺度から天体規模までの位置・姿勢をL
 - Unity `6000.6.0f1`
 - Universal Render Pipeline `17.6.0`
 - Input System `1.20.0`
+- Timeline `6.6.0`（`Omni.Sequencer.Runtime`とEarthToMoonデモが参照します）
+- Visual Effect Graph `17.6.0`（`Converter`が参照します）
+- Cinemachine `6.6.0`（CosmicScaleデモが参照します。`RadialObserverRig`のCinemachine連携は、Cinemachineがあるときだけ有効です）
+- Entities／Entities Graphicsは任意です（あるときだけDOTSの検査を有効にします）。
 - Windows EditorおよびWindows Playerを主な検証環境としています。
 
 上記はこのパッケージを作成・検証した環境です。別バージョンへ導入する場合は、まず`Verification/Hub.unity`で描画経路を確認してください。
@@ -38,11 +42,11 @@ Omniは独自の品質プロファイルや品質設定を持ちません。品�
 | `Converter` | Shader、Material、VFXの変換と生成物GUID管理 |
 | `Resources` | Omniが実行時に読み込む設定と描画資産 |
 | `Localization` | Editor UIの翻訳カタログ |
-| `Demo` | `EarthToMoon`、`SolarSystem`、`CosmicScale`（2つのScene）のデモ、デモ共有の部品（`PlanetSurface`、`Materials`） |
+| `Demo` | `EarthToMoon`、`SolarSystem`、`CosmicScale`（3つのScene）のデモ、デモ共有の部品（`PlanetSurface`、`Materials`） |
 | `Verification` | 購入者が導入環境を確認できるHubと機能別fixture |
-| `Radial/VFX` | パッケージと一緒に配布するVFX変換マニフェスト |
 | `Radial/Universal Render Pipeline` | 製品製造で事前変換したURP Shader／Shader Graphと製造manifest |
 | `Radial/Hlsl` | Radial座標・Depth・照明契約のため変更が必要な製品同梱HLSL |
+| `Radial/Diagnostics` | 変換できないMaterialの使用箇所を示す診断Shader（`Omni/Radial/Diagnostics/UnsupportedConversion`） |
 
 ## 最初の確認
 
@@ -61,8 +65,8 @@ Hubの詳しい操作と機能別Sceneは[Verification README](../Verification/R
   - SolarSystemは地球の画像を`Demo/EarthToMoon`、月の画像を`Demo/PlanetSurface`から読むので、`Demo`フォルダー全体を取り込んでください（`SolarSystem`だけを取り込むと地球と月の画像が欠けます）。
   - 実行にはRadial（対数）描画への切替が必要です。Webで動かすときはWebGPU対応のブラウザー（Chrome、Edge）を使い、Build SettingsでAuto Graphics APIを外してWebGPUだけにしてください。
   - 日本語の表示は、デスクトップではOSの日本語フォントを使います（無い環境では英語になります）。WebGLには日本語フォントの部分集合を同梱しています。
-- `Assets/Omni/Demo/CosmicScale/CosmicScale.unity`は、サッカーボールから観測可能な宇宙まで、カメラがほぼ真後ろへ後退し続けて天体の大きさの違いを見せるデモです。Omniが何を可能にするか（cmの細部から10の27乗mまでを、ひとつのLogical空間と1台のRadialカメラで途切れずに描く）を一目で示します。
-  - 月、地球、海王星、木星、太陽、巨星、超巨大ブラックホール、星雲、星団、銀河、超銀河団、グレートウォール、観測可能な宇宙の34段を、直径の比が2〜10倍になるように並べています。大きさは実寸です。銀河までは比較のために横に並べ、超銀河団から先は天の川銀河を中心にした実際の位置で表示します。
+- `Assets/Omni/Demo/CosmicScale/CosmicScale.unity`は、陽子から観測可能な宇宙まで、カメラがほぼ真後ろへ後退し続けて天体の大きさの違いを見せるデモです。Omniが何を可能にするか（cmの細部から10の27乗mまでを、ひとつのLogical空間と1台のRadialカメラで途切れずに描く）を一目で示します。
+  - 陽子、原子、細胞、身近な球、中性子星、月、地球、海王星、木星、土星、太陽、巨星、ブラックホール、星雲、星団、銀河、超銀河団、グレートウォール、観測可能な宇宙の45段を、見た目の直径の小さい順に並べています（隣の段との比は一定ではありません）。大きさは実寸です。銀河までは比較のために横に並べ、超銀河団から先は天の川銀河を中心にした実際の位置で表示します。
   - 木星から先の天体は画像を使わず、シェーダーの手続き生成で表面・大気・円盤・ガスが動きます（木星の帯ごとの流れと渦、恒星の対流と黒点とフレア、ブラックホールの重力レンズと降着円盤など）。地球と月だけ既存の画像を使います。
   - 自動で再生し、最後まで行くと最初に戻ります。Spaceで一時停止、←→で前後の天体へ、ホイールで前後、Homeで最初から、Lで言語、Mで音楽、Oで下半分の俯瞰（Radial で圧縮した世界を、主カメラの上から見下ろす RadialObserverRig と Cinemachine のカメラ。主カメラの位置にカメラの模型を置き、俯瞰の中の黄色の定規で主カメラから注視点までの Unity 距離（圧縮後の描画空間の m）を測ります。主画面の下端の対数の物差し（論理の距離）と見比べられます。隠すと主カメラが画面全体になります）、Hで UI非表示、F3で技術情報（float32なら生じる位置の誤差など）です。
   - 地球の画像を`Demo/EarthToMoon`、月の画像を`Demo/PlanetSurface`から読むので、`Demo`フォルダー全体を取り込んでください。
@@ -74,7 +78,8 @@ Hubの詳しい操作と機能別Sceneは[Verification README](../Verification/R
   - 銀河より大きい段は、その中から外へ出ます。中では実際のカタログ（恒星はエール輝星カタログ、銀河は2MASS赤方偏移サーベイ）の星や銀河に囲まれ、外へ出ると一つの構造に見えます。
   - 観測可能な宇宙からは逆に近づき、最後はいて座A*へ自由落下して事象の地平面を越えます。落下するカメラから見た光をシュバルツシルト時空で追跡して描きます（NASA SVS 14576の演出を参考に、映像は使わず独自に計算）。
   - 操作はCosmicScaleと同じで、ドラッグで注視点のまわりを回せます（Homeで戻ります）。
-- 公開デモSceneは`EarthToMoon.unity`、`SolarSystem.unity`、`CosmicScale.unity`、`CosmicHierarchy.unity`です。Shaderと月面の確認Sceneは`Assets/Omni/Verification`配下にあります。
+- `Assets/Omni/Demo/CosmicScale/CosmicEvents.unity`は、同じデモの3つ目のSceneです。宇宙で起きる突発的な現象を、時間の短いもの（ミリ秒のパルサー）から長いもの（億年の銀河衝突）へ続けて再生します。場面ごとに時間の速さを示し、画面下のシークバーで任意の場面へ移れます。
+- 公開デモSceneは`EarthToMoon.unity`、`SolarSystem.unity`、`CosmicScale.unity`、`CosmicHierarchy.unity`、`CosmicEvents.unity`です。Shaderと月面の確認Sceneは`Assets/Omni/Verification`配下にあります。
 
 ## 生成物
 

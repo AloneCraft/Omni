@@ -34,18 +34,8 @@ namespace Omni.Logical
         /// </summary>
         private const float WorldPoseNativeLimit = 1.0e18f;
 
-        /// <summary>
-        /// Unity Transformへ書き出す座標の安全域です。この大きさでのfloat 1ulpは約6cmで、
-        /// RadialWarp.hlslが引用する誤差許容量と同じ値です。つまりこれは余裕を持った
-        /// 安全マージンではなく、描画がまともに成立する限界そのものです。通常運用で
-        /// ここへ到達するのはcamera-relative Radialのリベースが機能していないときだけなので、
-        /// クランプが発動したら（インスタンスにつき1回だけ）警告します。
-        /// </summary>
-
-        // 論理値（正本）。LogicalScalar/LogicalRotationScalarの生の2の補数表現
-        // （Limb0..Limb3順）をulong[4]配列としてシリアライズする
-        // （個別ulongフィールドではなく配列にまとめ、フィールド数の爆発を避ける）。
-        // 論理値の正本です。各成分は固定小数点raw limbをそのまま保存します。
+        // 論理値の正本です。各成分の固定小数点の2の補数rawを、Limb0（最下位）から順に
+        // ulong配列として保存します。
         [SerializeField] private ulong[] m_PositionX = new ulong[Omni.Logical.Precision.LimbCount];
         [SerializeField] private ulong[] m_PositionY = new ulong[Omni.Logical.Precision.LimbCount];
         [SerializeField] private ulong[] m_PositionZ = new ulong[Omni.Logical.Precision.LimbCount];
@@ -98,7 +88,7 @@ namespace Omni.Logical
         private bool m_LimbLengthWarningShown;
 
 
-        // 安全域(LogicalPhysicalSafety.Limit)を超えたためUnity Transformが論理値の正本ではなく
+        // 安全域(PhysicalSafety.Limit)を超えたためUnity Transformが論理値の正本ではなく
         // なっている（精度を落とした写しか、表現不能なプレースホルダのいずれか）かどうかです。
         // どちらの場合も CaptureFromTransform で取り込んではいけません（取り込むと真の姿勢が
         // 消えるか、精度が落ちた値で正本を上書きしてしまいます）。

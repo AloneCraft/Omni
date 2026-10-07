@@ -14,7 +14,7 @@
 
 ## 実在includeと入口
 
-- `Assets/Omni/Runtime/Sharders/RadialWarpNode.hlsl`: Shader GraphのCustom Function入口。`RadialKeepObjectPosition_float`、`RadialGetLogicalViewDirection_float`、`RadialPreserveEmission_float`、`RadialPreserveDecalAlpha_float`を公開する。`half`版も同名で用意されている。
+- `Assets/Omni/Runtime/Sharders/RadialWarpNode.hlsl`: Shader GraphのCustom Function入口。`RadialKeepObjectPosition_float`、`RadialGetLogicalViewDirection_float`、`RadialPreserveEmission_float`、`RadialPreserveDecalAlpha_float`、`RadialPreserveFullscreenColor_float`、`RadialFullscreenDepth_float`を公開する。`half`版も同名で用意されている。`RadialPreserveFullscreenColor`は色を変えない恒等ノードで、Fullscreen GraphのScene Depthを物理の値へ戻す置換を有効にする。`RadialFullscreenDepth`はFullscreen GraphのDepth Writeが書く物理の深度を写像後の深度へ直す（Mode 0=Eye、1=Linear01、2=Raw）。この2つは変換器がGraphへ自動で挿入する。
 - `Assets/Omni/Runtime/Sharders/RadialInject.hlsl`: ShaderLab／HLSL変換が使うRadial packet、座標変換、深度復元の共通実装。
 - `Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl`: `RadialInject.hlsl`の後で読み、URPの頂点入口をObject空間からcamera-relative mapped clip空間へ接続する。単独includeしない。
 - `Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl`: 現在／前フレームのObject位置からMotionVectorsを作る専用入口。通常Forward Passへ流用しない。

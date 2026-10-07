@@ -13,7 +13,8 @@ using UnityEngine.SceneManagement;
 namespace Omni.Editor.Build
 {
     /// <summary>
-    /// Omni Radial カメラが使用する URP Renderer を Forward / Forward+ に限定します。
+    /// Build に入る全 Scene で URP を必須とし、Omni Radial カメラが使用する URP Renderer を
+    /// Forward / Forward+ に限定します。
     /// Renderer asset は利用者の共有設定なので自動変更せず、Player Build を fail-closed
     /// で中止します。最初の Radial カメラでは、ビルド対象と Graphics API の能力
     /// （<see cref="OmniBuildTargetCapabilityValidator"/>）も検証します。

@@ -3,9 +3,8 @@ using UnityEngine;
 namespace Omni.BatchRendering
 {
     /// <summary>
-    /// 外部のMaterialPropertyBlockを維持するScene RendererをScene BRGの自動所有から除外します。
-    /// OasisSceneとTerminalSceneのRoomScreens_Prefabでは、Animatorがmaterial._SwitchAnimationを
-    /// 書くScreensへ付与し、通常のOmni Radial MeshRenderer経路へ残すために使用します。
+    /// 外部のMaterialPropertyBlockを維持するScene Renderer（Animatorがmaterialのプロパティを書くもの等）を
+    /// Scene BRGの自動所有から除外し、通常のOmni Radial MeshRenderer経路へ残します。
     /// </summary>
     [ExecuteAlways]
     [DisallowMultipleComponent]
@@ -73,8 +72,6 @@ namespace Omni.BatchRendering
             {
                 // マーカーが無くても、外部のMaterialPropertyBlock（Animatorがmaterial.*を書く等）を
                 // 持つRendererはBRGで表現できないので、そのRendererだけ通常のMeshRenderer経路へ残します。
-                // 以前はScene全体のBRGを中止していたため、マーカーを付け忘れた（素材を上書きして
-                // 失った）だけでSceneのBRGが動きませんでした。
                 if (HasExternalPropertyBlock(renderer))
                 {
                     LogNativeExclusionOnce(renderer,

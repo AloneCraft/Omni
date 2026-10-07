@@ -12,7 +12,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace Omni.Editor.Build
 {
-    /// <summary>Gardenを含むPlayer Buildで必須となるURP Shader stripping設定を検証します。</summary>
+    /// <summary>Player Buildで必須となるURP Shader stripping設定を検証します。</summary>
     internal static class OmniShaderBuildPolicy
     {
         /// <summary>未使用variantのStrip設定値をBuild可否へ変換します。</summary>

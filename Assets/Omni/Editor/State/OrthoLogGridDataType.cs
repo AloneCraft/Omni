@@ -9,7 +9,7 @@ namespace Omni.Editor.State
         /// <summary>画面端が<c>float.MaxValue</c>に対応します。</summary>
         Float,
 
-        /// <summary>画面端が<c>Omni.Core.LogicalScalar.MaxValue</c>に対応します。</summary>
+        /// <summary>画面端が<c>Omni.Logical.Scalar.MaxValue</c>に対応します。</summary>
         Logic,
     }
 }

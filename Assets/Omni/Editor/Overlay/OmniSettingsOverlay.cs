@@ -228,8 +228,8 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>
-        /// 描画経路（Auto/常にプロキシ）と実座標圏（物体）の設定です。
-        /// 以前はOmni Debugにあった対話的コントロールで、値は共通の実行時状態
+        /// 描画経路（Auto/Force Proxy）と実座標圏（物体）の設定です。
+        /// 値は共通の実行時状態
         /// （<see cref="Omni.Logical.PhysicalSafety"/>）を
         /// そのまま読み書きするため、Scene View単位の<see cref="OmniViewState"/>は使いません。
         /// </summary>
@@ -240,7 +240,7 @@ namespace Omni.Editor.Overlay
                 name = RenderPathFieldName,
                 tooltip = OmniL10n.Tr(
                     "Auto uses the original Renderer only for targets whose full AABB is within the " +
-                    "real-space extent (object). Always Proxy uses the bounded-render proxy even " +
+                    "real-space extent (object). Force Proxy uses the bounded-render proxy even " +
                     "within the real-space extent (object)."),
             };
             var limitField = new OmniScientificLengthField(OmniL10n.Tr("Real-Space Extent (Object)"), false, false)

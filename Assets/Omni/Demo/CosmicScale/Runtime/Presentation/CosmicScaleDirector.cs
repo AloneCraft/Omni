@@ -22,7 +22,7 @@ namespace Omni.CosmicScale{
         public const string StartArgument="cosmic-u=",AutoplayArgument="cosmic-autoplay=",WipeArgument="cosmic-wipe=",DebugArgument="cosmic-debug=",HideArgument="cosmic-hide=";
         /// <summary>自動再生の1段あたりの秒数。</summary>
         public const double SegmentSeconds=6.0;
-        /// <summary>最初（月）と最後（観測可能な宇宙）で止まる秒数。最後の後は最初へ戻ります。</summary>
+        /// <summary>最初（陽子）と最後（観測可能な宇宙）で止まる秒数。最後の後は最初へ戻ります。</summary>
         public const double OpeningHoldSeconds=3.0,EndingHoldSeconds=10.0;
         /// <summary>前後の段への移動の最大速さ（段/秒）。</summary>
         public const double TravelSpeed=1.6;

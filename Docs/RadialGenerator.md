@@ -14,7 +14,7 @@ Radial Generatorは、Unity Shader、ShaderGraph、MaterialをOmni Radial描画�
 
 ## 生成物の管理（2026-09-29〜）
 
-- `Assets/Radial`（生成Shader、生成・管理Material、Scene BRG sidecar、Bake、Materialの対応表）と`ProjectSettings/Omni/Generated.manifest.json`はバージョン管理しません（`.gitignore`）。統合切替が必要に応じて作り直します。
+- この開発リポジトリでは、`Assets/Radial`（生成Shader、生成・管理Material、Scene BRG sidecar、Bake、Materialの対応表）と`ProjectSettings/Omni/Generated.manifest.json`をバージョン管理しません（`.gitignore`）。保存するSceneは元の資産だけを参照し、フォルダごと消して再生成を確かめるためです。統合切替が必要に応じて作り直します。購入者には、生成物を参照するSceneがある場合にmanifest（と`Assets/Radial`）をバージョン管理またはバックアップへ含めるよう勧めています（`Assets/Omni/Documentation/README.md`、`ShaderAndMaterialWorkflow.md`）。
 - 保存するScene・Prefab・Materialは元の資産だけを参照します（標準状態で保存）。Radialは表示や検証のたびに切り替えて使い、Radial状態のまま保存しません。確認は`report-scene-references`（`Verification.md`）で、生成物への参照が0件であることを見ます。
 - 切替は、書き換えられる独立Materialのその場でShaderを差し替え、元の状態を対応表へ記録します。書き換えられないMaterial（`unity_builtin_extra`、Package内）とMaterial Variant（Shaderを親から受け継ぐ）は、管理Material（`Assets/Radial/ManagedBuiltInMaterials`の写し。Variantは親を外した独立Material）を作ってScene等の参照を差し替えます。
 - 標準へ戻すときは対応表の元の状態へ戻します。URPがPropertyとShaderの種類から決めるPass（`MotionVectors`、`XRMotionVectors`）は利用者の編集とみなさず、常に元へ戻します（Radial ShaderはURPにとって未知なので、適用中の保存でURPが`MotionVectors`を有効にします）。適用中だけ増えたProperty（元に無く、元のShaderも宣言しないもの）は取り除きます。ロード済みSceneの`RadialBakeBinding`のBake参照も外します。往復で残る差分は、URPが保存時に足す既定値のPropertyだけです（保存し直すだけでも出る差分）。

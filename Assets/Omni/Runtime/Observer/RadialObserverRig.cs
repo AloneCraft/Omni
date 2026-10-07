@@ -28,7 +28,7 @@ namespace Omni.Observer
         [Tooltip("ワープ中心と曲線を借りるRadialCamera。未設定ならMainCamera、無ければシーン内の有効なRadialCameraを探します。")]
         [SerializeField] private RadialCamera m_Source;
 
-        [Tooltip("Cからカメラまでの距離をRadialの尺度S（Octave Step）の何倍にするか。")]
+        [Tooltip("Cからカメラまでの距離をRadialの尺度S（RadialSettings.RadialScale、1で固定）の何倍にするか。")]
         [SerializeField, Range(5f, 200f)] private float m_DistanceInScale = 40f;
 
         [SerializeField] private ObserverLayoutPreset m_Layout = ObserverLayoutPreset.OrbitWipe;

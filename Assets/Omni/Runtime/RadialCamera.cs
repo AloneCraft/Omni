@@ -37,7 +37,7 @@ namespace Omni
             Omni.Logical.ScalarField.FromString("0.3");
 
         /// <summary>
-        /// 論理 Far Clip の既定値です。現行デモの最大サイズ（約6.3e29 m）を余裕をもって覆います。
+        /// 論理 Far Clip の既定値です。表現できる最大値（Scalar.MaxValue、約3.96e28 m）で、実質的に無制限です。
         /// </summary>
         public static readonly Omni.Logical.Scalar DefaultFarClip =
             (Omni.Logical.ScalarField)Omni.Logical.Scalar.MaxValue;

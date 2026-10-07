@@ -16,10 +16,7 @@ namespace Omni.Logical
     /// </para>
     /// <para>
     /// Position/Scaleは<see cref="Omni.Logical.Scalar.ToString"/>/<see cref="Omni.Logical.Scalar.TryParse"/>
-    /// を使い、Logical正本のまま任意精度10進文字列として編集します
-    /// （<see cref="Omni.Logical.Transform.LocalPosition"/> はdoubleへ丸めてしまうため、
-    /// このプロジェクト設定のフル精度編集には<see cref="Omni.Logical.Transform.LocalPosition"/>等の
-    /// 固定小数点のままのAPIを使う必要があります）。
+    /// を使い、Logical正本のまま任意精度10進文字列として編集します。
     /// Rotationは向きの精度要件がPosition/Scaleほど厳しくないため、
     /// 標準の<see cref="EditorGUILayout.Vector3Field(string, global::UnityEngine.Vector3)"/>(float精度)をそのまま使います。
     /// </para>

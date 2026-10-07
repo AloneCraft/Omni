@@ -26,7 +26,7 @@ namespace Omni.Observer
         [Tooltip("固定枠の水平角（度）。0でCから見て+Z側の世界を正面に見ます。")]
         [SerializeField, Range(-180f, 180f)] private float m_Yaw;
 
-        [Tooltip("固定枠の仰角（度）。90で真上から見ます。")]
+        [Tooltip("固定枠の仰角（度、±89）。正の値で上から見下ろします。")]
         [SerializeField, Range(-89f, 89f)] private float m_Pitch;
 
         [SerializeField, Range(5f, 120f)] private float m_FieldOfView = 50f;

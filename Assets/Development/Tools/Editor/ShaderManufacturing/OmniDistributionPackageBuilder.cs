@@ -25,7 +25,6 @@ namespace Omni.Editor.Manager
             "Assets/Omni/Radial/Resources",
             "Assets/Omni/Radial/Universal Render Pipeline",
             "Assets/Omni/Radial/Hlsl",
-            "Assets/Omni/Radial/VFX",
             "Assets/Omni/Localization",
             "Assets/Omni/Resources",
             "Assets/Omni/Runtime",

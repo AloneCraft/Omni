@@ -143,7 +143,7 @@ namespace Omni.Logical
 
         /// <summary>
         /// 逆数（1/value）を固定長整数除算で求め、最後に最近接偶数丸めします。
-        /// Q32未満の結果はゼロに丸め、ゼロ除算・表現範囲外では失敗します。
+        /// 最小単位の半分未満の結果はゼロになり、ゼロ除算・表現範囲外では失敗します。
         /// </summary>
         /// <param name="value">逆数を求める値。</param>
         /// <param name="result">逆数。失敗時はゼロ。</param>
@@ -155,7 +155,7 @@ namespace Omni.Logical
 
         /// <summary>
         /// 除算（left / right）を固定長整数カーネルで求めます。
-        /// 大きな分母の逆数を先にQ32へ丸めず、商を最近接偶数丸めします。
+        /// 逆数を経由せず、商を一度だけ最近接偶数丸めします。
         /// </summary>
         public static bool TryDivide(in Omni.Logical.Scalar left, in Omni.Logical.Scalar right, out Omni.Logical.Scalar result)
         {
@@ -165,9 +165,9 @@ namespace Omni.Logical
         /// <summary>
         /// 逆平方根（1/sqrt(value)）を試みます。Newton-Raphson法
         /// （y_(n+1) = y_n*(1.5 - 0.5*value*y_n^2)）で平方根・除算を使わず反復収束させます。
-        /// Quaternion正規化係数の計算に使うため、value（成分二乗和）はLogicalRotationScalarの
+        /// Quaternion正規化係数の計算に使うため、value（成分二乗和）はRotationScalarの
         /// 範囲(最大約2)を超え得る値（最大16程度）を受け取れるよう、この十分な整数部を持つ
-        /// LogicalScalar側に実装します。valueがゼロまたは負の場合は失敗します。
+        /// Scalar側に実装します。valueがゼロまたは負の場合は失敗します。
         /// </summary>
         public static bool TryReciprocalSqrt(in Omni.Logical.Scalar value, out Omni.Logical.Scalar result)
         {
@@ -361,7 +361,7 @@ namespace Omni.Logical
 
         /// <summary>
         /// IEEE 754単精度値からの変換を試みます。
-        /// 小数部32bitへ最近接偶数で丸めます。非有限値と表現範囲外は失敗します。
+        /// 小数部へ最近接偶数で丸めます。非有限値と表現範囲外は失敗します。
         /// </summary>
         public static bool TryFromFloat(float value, out Omni.Logical.Scalar result)
         {

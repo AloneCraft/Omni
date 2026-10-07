@@ -333,8 +333,8 @@ msgstr "画面中央50%を無歪みの矩形として、その外側を対数圧
 msgid "Data Type"
 msgstr "データ型"
 
-msgid "The minimum/maximum value of the data type the screen edge corresponds to.\nfloat = float.MaxValue, Logic = the maximum value of Omni.Core.LogicalScalar."
-msgstr "画面端が対応するデータ型の最大値・最小値です。\nfloat = float.MaxValue、Logic = Omni.Core.LogicalScalarの最大値。"
+msgid "The minimum/maximum value of the data type the screen edge corresponds to.\nfloat = float.MaxValue, Logic = the maximum value of Omni.Logical.Scalar."
+msgstr "画面端が対応するデータ型の最大値・最小値です。\nfloat = float.MaxValue、Logic = Omni.Logical.Scalarの最大値。"
 
 msgid "Center = Game Camera"
 msgstr "中心 = ゲームカメラ"
@@ -361,7 +361,7 @@ msgid "⚠ Comparison display is not rendered because no reference camera with a
 msgstr "⚠ 有効な RadialCamera を持つ基準カメラが見つからないため、比較表示は描画されません。"
 
 msgid "⚠ This scene has no targets with a Radial material. Apply a radial material in Omni Manager."
-msgstr "⚠ このシーンに Radial マテリアルの対象がありません。Omni Manager で放射マテリアルを適用してください。"
+msgstr "⚠ このシーンに Radial マテリアルの対象がありません。Omni Manager で Radial マテリアルを適用してください。"
 
 msgid "No comparison targets are on screen (all are outside the view frustum)."
 msgstr "比較対象が画面内にありません（すべて視錐台の外です）。"
@@ -393,8 +393,8 @@ msgstr "70%詰める"
 msgid "Render Path"
 msgstr "描画経路"
 
-msgid "Auto uses the original Renderer only for targets whose full AABB is within the real-space extent (object). Always Proxy uses the bounded-render proxy even within the real-space extent (object)."
-msgstr "Autoは全AABBが実座標圏（物体）内の対象だけ元Rendererを使います。常にプロキシは実座標圏（物体）内も有限描画プロキシを使います。"
+msgid "Auto uses the original Renderer only for targets whose full AABB is within the real-space extent (object). Force Proxy uses the bounded-render proxy even within the real-space extent (object)."
+msgstr "Autoは全AABBが実座標圏（物体）内の対象だけ元Rendererを使います。Force Proxyは実座標圏（物体）内も有限描画プロキシを使います。"
 
 msgid "Real-Space Extent (Object) (m)"
 msgstr "実座標圏（物体） (m)"
@@ -559,7 +559,7 @@ msgid "Restored original materials:"
 msgstr "元のマテリアルへ復元:"
 
 msgid "Applied radial materials: {0} Renderers, {1} Terrains"
-msgstr "放射マテリアル適用: Renderer {0}件, Terrain {1}件"
+msgstr "Radial マテリアル適用: Renderer {0}件, Terrain {1}件"
 
 msgid "Scene Summary"
 msgstr "シーン概要"
@@ -2140,7 +2140,7 @@ msgid "World"
 msgstr "ワールド"
 
 msgid "View"
-msgstr "視点"
+msgstr "ビュー"
 
 msgid "While Omni Navigator is visible, World rotates horizontally around the world Y axis. View rotates around the camera up axis captured when RMB is pressed. Vertical look uses the yawed camera right axis in both modes."
 msgstr "Omni Navigatorの表示中、ワールドはワールドY軸を中心に水平回転します。視点はRMB押下時に記録したカメラ上軸を中心に回転します。上下の見回しは、どちらのモードでもヨー適用後のカメラ右軸を使用します。"

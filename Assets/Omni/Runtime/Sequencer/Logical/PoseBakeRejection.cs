@@ -35,7 +35,7 @@ namespace Omni.Logical{
         /// <summary>サンプルが1つも入っていないか、配列長が宣言と食い違っています。</summary>
         EmptySamples=7,
 
-        /// <summary>要求された時刻がベイク範囲の外です。</summary>
+        /// <summary>この時刻に有効な（重みが正の）ベイククリップがありません。ベイク範囲の外の時刻は端のサンプルへ寄せるので、このコードにはなりません。</summary>
         TimeOutOfRange=8,
 
         /// <summary>チャンネルが要求された種類のデータを持っていません。</summary>

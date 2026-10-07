@@ -101,7 +101,7 @@ namespace Omni.Editor.Manager.Hlsl
     /// <summary>
     /// Radial の mapped clip-W で補間される Lit UV を、物理 clip-W の補間へ戻します。
     /// 深度・物理位置と同じ同次重みを使うため、Base/Normal と Lightmap の UV は
-    /// OctaveStep によらず同じ物理面上の点を参照します。
+    /// View Scale によらず同じ物理面上の点を参照します。
     /// </summary>
     internal static class HlslRadialSurfaceUvRewrite
     {

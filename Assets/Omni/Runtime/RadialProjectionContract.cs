@@ -7,7 +7,7 @@ namespace Omni
     /// <para>
     /// <see cref="Camera.nearClipPlane"/>/<see cref="Camera.farClipPlane"/>は、放射写像
     /// （<see cref="RadialSettings.TryMapLog2Distance"/>）の出力レンジそのものを正本とします。
-    /// 論理Far Clipがどれだけ巨大でも、写像後のFarは有限の描画距離（既定R=S=10なら数百〜数千m）に
+    /// 論理Far Clipがどれだけ巨大でも、写像後のFarは有限の描画距離（S=1・M=1でfar=Scalar.MaxValueなら約95）に
     /// 収まるため、未ワープの実SceneバウンドからCamera.farClipPlaneを実距離スケール（1e6m級）まで
     /// 押し上げる必要はRadial描画には存在しません。Radial非対応コンテンツは既に
     /// <c>RadialGlobalRenderSystem.WarnCompatibilityOnce(NonRadialRendererHidden)</c>でRadialカメラ

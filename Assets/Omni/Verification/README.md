@@ -42,7 +42,7 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 
 | フォルダ | 用途 |
 | --- | --- |
-| `Functions/Decal.unity` | checker DecalのOctaveStep変更時の位置固定と原点依存性 |
+| `Functions/Decal.unity` | checker DecalのView Scale変更時の位置固定と原点依存性 |
 | `Functions/Depth` | eye plane、depth priming、巨大床の境界確認 |
 | `Functions/Isolation` | VFX Decal、Scale Projection、Render Buffer、ECS/VFX履歴の分離確認 |
 | `Functions/Diagnostics` | Scene View専用の確認（Selection、Picking、Gizmo、複数View） |
@@ -67,7 +67,7 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 
 HubのDecal fixtureは、URPのDecal Graph（package内の資産をGUIDで参照）へOmniが生成した模様（中央の円だけ不透明）を割り当てた`Generated/Materials/RenderingRegression_Decal.mat`を使います。URP既定の`Decal.mat`は投影範囲の全面を白く塗り、同じ範囲に置いたVFXなど他のFixtureの色を上書きするため使いません。Radialへ切り替えると、同梱カタログのDecal Graph（`Assets/Omni/Radial/Universal Render Pipeline/Shaders/Decal.shadergraph`）を使うRadial版のMaterialが`Assets/Radial`配下にその場で作られます。
 
-`Functions/Decal.unity`は、不透明なcyan／magentaの64×64投影checkerと、赤／緑の64×64床checkerを別々に確かめる専用Sceneです。checker textureとMaterialは`Generated`にあり、MaterialのShaderはURP既定のDecal Graph（package内の資産をGUIDで参照）です。Radialへ切り替えると、Radial版のMaterialが既存の変換器を通して`Assets/Radial`に作られ、Shaderには同梱カタログのDecal Graphを使います。OctaveStepを`1 / 0.1 / 0.01`と変えても、床と投影の模様の位置が変わらないことを確認します。
+`Functions/Decal.unity`は、不透明なcyan／magentaの64×64投影checkerと、赤／緑の64×64床checkerを別々に確かめる専用Sceneです。checker textureとMaterialは`Generated`にあり、MaterialのShaderはURP既定のDecal Graph（package内の資産をGUIDで参照）です。Radialへ切り替えると、Radial版のMaterialが既存の変換器を通して`Assets/Radial`に作られ、Shaderには同梱カタログのDecal Graphを使います。View Scale Mを`1 / 10 / 100`と変えても、床と投影の模様の位置が変わらないことを確認します。
 
 各Module Sceneを開くと、左がURP元Shader、中央がRadial恒等、右が同梱Omni Shader（Radial対数）です。各列の見出しとSceneの説明は、Play中は画面上に、Edit ModeではScene ViewとOverlayに出ます。Playで「Motion」をONにすると組が往復し、「Motion Vectors」で速度を確認できます。Particle系はPlay ModeでParticle Systemも確認し、Scene保存後にMaterialのShader参照が変化していないことも確認してください。
 

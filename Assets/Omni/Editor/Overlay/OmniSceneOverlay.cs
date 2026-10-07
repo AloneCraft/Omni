@@ -1701,7 +1701,7 @@ namespace Omni.Editor.Overlay
                 name = OrthoLogGridDataTypeFieldName,
                 tooltip = OmniL10n.Tr(
                     "The minimum/maximum value of the data type the screen edge corresponds to.\n" +
-                    "float = float.MaxValue, Logic = the maximum value of Omni.Core.LogicalScalar.")
+                    "float = float.MaxValue, Logic = the maximum value of Omni.Logical.Scalar.")
             };
             dataTypeField.RegisterValueChangedCallback(change =>
                 controller.SetOrthoLogGridDataType((OrthoLogGridDataType)change.newValue));

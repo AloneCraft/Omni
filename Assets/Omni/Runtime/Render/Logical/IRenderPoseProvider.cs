@@ -8,7 +8,7 @@ namespace Omni.Logical
     /// </summary>
     /// <remarks>
     /// 惑星地形のように面内でもRadial写像を連続評価すべき対象には実装しないでください。
-    /// 建築物、機械、UIラベルなど、単一アンカーを基準に形を保つ対象だけが使用します。
+    /// 建築物、機械、UIラベルなど、アンカーから見て狭い距離比・立体角に収まり、単一アンカーを基準に形を保つ対象だけが使用します。
     /// </remarks>
     public interface IRadialRigidAnchorProvider
     {

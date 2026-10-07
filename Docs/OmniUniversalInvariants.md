@@ -5,6 +5,7 @@
 ## 座標と有限値への変換
 
 - `Logical` の `Scalar`、`Position3`、`Quaternion` と `Transform` の raw 値が位置・姿勢の正本である。Unity `Transform` は有限な表示 Proxy であり、正本ではない。
+- `Scalar` は Q95.96 の固定小数点（192 bit、3 limb）である。範囲は ±3.96×10²⁸ m、分解能は 2^-96 m ≈ 1.26×10⁻²⁹ m。回転の成分（`RotationScalar`）は Q1.126（128 bit、2 limb）である。保存値は位置・長さを 3 limb、回転を 2 limb で書き、位置・長さの 2 limb（旧 Q95.32）は同じ数値として読む。単位型（`Duration` など）も `Scalar` と同じ 192 bit の raw を使い、小数部のビット数は型ごとに固定する。
 - 巨大な絶対座標や精度を要する値を早期に `float` へ狭小化しない。Logical 空間で差分を求め、カメラ基準へ正規化した描画・Proxy・GPU 境界でだけ有限値へ変換する。
 - Camera／View ごとの投影、Near、比較表示、キャッシュ状態は分離する。View A の処理後に View B を処理しても、A を再描画した結果は A 自身の状態だけから復元できる。
 - Standard と Radial の座標変換、深度、Culling、Shadow、Picking は同じ空間契約を満たす。ある描画経路だけが正しく見えることは、全経路の正しさを示さない。
@@ -17,7 +18,7 @@
 - Radial の写像、深度（`SV_Depth`）、Physical Lighting Data は、品質レベルやビルド対象によって変えない。品質は利用者の URP 資産と Quality Settings が持ち、Omni は品質プロファイルも品質の keyword も持たない（`ShaderVariantPolicy.md` の「品質・能力・内容の分担」）。
 - Radial の Shader は Shader Model 4.5（OpenGL ES 3.1 相当）を必要とする。RadialCamera を含む Player build は、Shader Model 4.5 未満の Graphics API（WebGL 2、OpenGL ES 3.0、macOS の OpenGL）を含むとき、Web で WebGPU だけになっていないとき、0.1 で対応外のモバイル（Android、iOS、tvOS、visionOS）のときに Fail Closed とする（`OmniBuildTargetCapabilityValidator`）。Player には Material を URP 原本へ戻す仕組みが無いので、実行時に Radial を止めても表示は直らない。
 - Omni 0.1 は DOTS／Entities Graphics の描画を対数レンダリングの対象にしない。SubScene や Entities Graphics の描画 Entity を検出したら、対数切替と Player Build（RadialCamera と SubScene の併用）を変更前に Fail Closed とする。対応は ver0.2 で扱う（`CurrentWork.md` の RENDER-EG-001、RENDER-SRPB-001）。
-- Radial 対応 URP Lit の Base／Normal／Lightmap UV は、mapped clip-W ではなく物理 clip-W に基づく透視補間を維持する。`OctaveStep` の変更で同一物理面の模様が滑ってはならず、Forward と Alpha／DepthNormals の UV 規約も一致させる。Decal Projector の投影 UV は別経路として検証する。
+- Radial 対応 URP Lit の Base／Normal／Lightmap UV は、mapped clip-W ではなく物理 clip-W に基づく透視補間を維持する。View Scale M の変更で同一物理面の模様が滑ってはならず、Forward と Alpha／DepthNormals の UV 規約も一致させる。Decal Projector の投影 UV は別経路として検証する。
 - Scene BRG の Light Probe 補間は表示用world座標ではなく、Probeが焼かれた有限空間の物理点を使う。通常world空間と焼成空間が一致するSceneへ不要な変換を追加せず、別空間を明示するRootは `OmniLightProbeSpaceRequirement` と `OmniLightProbeSpace` の一致をPlayer Build前にFail Closedで検証する。
 - 焼成 Reflection Probe（Baked、Dynamic Objects なしの Custom）には Reflection Probe Static の Renderer だけを写し、影も static な caster だけから作る。Scene BRG も、焼成する Probe の位置に置かれた Reflection Camera の Camera view と、その描画中の Light view では Reflection Probe Static の resident だけを描く。Realtime／Dynamic Objects ありの Probe と Play 中は全 resident を写す。
 - Legacy backend は Unity 標準の Light Probe 補間のままで、`OmniLightProbeSpace` による焼成空間への写像を行わない。表示 Root を移動した Scene では Light Probe で照らす物体の照明が変わるため、Reflection Probe は製品の Scene BRG backend で焼く。
@@ -27,7 +28,7 @@
 - 標準 Mesh（Lit／SimpleLit／BakedLit／Unlit）、標準 Particle、SpeedTree 7／8、Terrain surface、Spatial Mapping は、それぞれ専用 rewrite または sidecar の深度・物理照明契約を通す。手書き inline URP Lit を頂点ワープだけで成功扱いにしない。
 - Terrain の tree/detail foliage は Terrain surface と別の配置・所有経路であるため、Shader 変換だけで対応済みとみなさない。
 - Near の論理条件、Unity projection の clip plane、CPU culling 条件は別の責務である。[LogicalNearClip仕様](LogicalNearClip仕様.md) を正本とする。
-- View Scaleの入力MはCameraに設定されたNearとLogical Nearから求め、描画スコープで同期したhardware nearを再入力しない。OctaveStepを変えても入力Mは不変で、CPU設定・GPU packet・安全なprojection nearは同じ写像から導出する。
+- View Scaleの入力MはCameraに設定されたNearとLogical Nearから求め、描画スコープで同期したhardware nearを再入力しない。CPU設定・GPU packet・安全なprojection nearは同じ写像（S = 1 固定）から導出する。
 - 自己中心Radial（Scene Viewの主観、Game View）では、写像が視線方向を保つため、安全域内の画像はStandardと同一画面でなければならない（位置・遮蔽・照明・影・Lightmap）。安全域外はStandardで表示できないため、Radial描画だけで表示する。
 - Scene Viewの補助描画（安全域の面・辺）は、同じRepaintでシーン描画が実際に使ったcamera packet（写像中心、eye marker、曲線とM）と深度補間の規約だけから座標系を作る。設定元RadialCameraから曲線や視点を組み直さない。packetが得られない回は描かない。通常編集は境界線だけを表示し、シーンを覆う塗りつぶし面はScene View単位の明示設定でのみ表示する。
 - Renderer収集外の描画経路も独自のcamera packet writerを追加せず、`RadialGlobalRenderSystem`のCamera別packetへ要件登録する。Shader globalの必要性、Scene Viewへ実ジオメトリを提出する事実、BRG用camera-relative instance dataは別の要件として合成し、一方の存在から他方を推論しない。

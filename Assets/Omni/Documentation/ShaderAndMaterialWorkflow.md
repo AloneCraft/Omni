@@ -5,19 +5,19 @@
 Omni Manager上部の「標準レンダリング／対数レンダリング」が通常の切替入口です。対数レンダリングを選ぶと、全ロード済みSceneを対象として次の処理を一続きで行います。
 
 1. Camera、Renderer、Terrain、Decal、VFXとMaterialを解析する
-2. 必要な独自Shader／VFXだけを生成する
+2. 必要な独自Shaderだけを生成し、パッチの無いVFXを取り込み直す
 3. 生成物のコンパイルと対数描画契約を再検証する
 4. 全対象の準備完了後にRadialCameraを追加・有効化し、Materialへ対数Shaderを適用する
+5. Camera、Material、VFX、復元台帳を事後確認して完了状態を更新する
+6. 必要なSceneだけを最適化ベイクする
 
 RadialCameraを追加・有効化する対象はロード済みSceneのCameraです。Project範囲の切替でも、Materialを切り替えた後にロード済みSceneのCameraへ同じ追加・有効化を行います（標準へ戻すときは無効化。手動で付けたComponentは削除しません。自動で付けた分は下記のとおり外れます）。Materialが全て対数でもCameraのRadialCameraが無効または未追加なら「対数レンダリング」は選択済みと見なされず、選ぶと追加・有効化が走ります。観察Rig（`RadialObserverRig`）の枠Cameraと、保存されない隠しCamera（Scene Viewの隠しアンカー等）は対象外です。観察CameraへRadialCameraを付けると、そのCamera自身がワープ中心になって観察が成立しないためです。
 
 切替が完了すると、選んだ描画方式を`ProjectSettings/Omni/RenderingMode.json`に記録します（対象範囲によらず、対数なら`Logarithmic`、標準なら`Standard`）。Cameraへ付けたRadialCameraはSceneの変更なので、保存しないまま開き直す、別のSceneを開く、Player Buildする、のいずれでも失われます。そのため対数が記録されている間は、Sceneを開いたとき、Domain Reloadの後、Playを終えて編集に戻ったとき（`OmniRenderingModeAutoApply`）と、Playの開始時とPlayer Build時（`OmniRenderingModeSceneProcessor`）に、対象Cameraへ自動でRadialCameraを付けて有効にします。対象Cameraの規則は上と同じです。自動で付けるときはUndoへ記録せず、Sceneを未保存にもしません。開くたびに保存を求めないためと、未保存のSceneがあるとテストが始まらないためです。自動で付けたRadialCameraには`DontSaveInEditor`を付けるので、Sceneを保存してもファイルへ書き出しません。保存済みで無効だったRadialCameraを自動で有効にした分は、保存の間だけ無効へ戻し（`sceneSaving`）、保存後に有効へ戻します（`sceneSaved`。記録は`SessionState`）。`DontSaveInEditor`のComponentはPlay用のSceneへ引き継がれないため、Playが始まった直後（`EnteredPlayMode`）、Play中にロードしたScene、`DontDestroyOnLoad`のSceneにも付け直します。PlayとBuildでは毎回付け直すので、保存しなくても対数で表示されます。Build時はBuild用のSceneの写しだけを変え、元のSceneファイルは変えません。標準が記録されているとき、または記録が無いときは、自動で付けた分だけを外し、自動で有効にした分は保存済みの無効へ戻します。保存済みのRadialCameraには触れません（RadialCameraを有効にして保存したデモSceneを壊さないためです）。Project範囲の切替は`Assets`配下の書換可能なMaterialをすべて対数にするので、対数を記録したあとは、開いていなかったSceneも開けば対数で表示されます。Scene範囲で切り替えた場合は、ほかのSceneのMaterialは標準のままです。テスト実行中は自動付与と記録の書き換えを止めます（開発用の`OmniRenderingModeTestRunGuard`）。記録はManager上部の「RadialCameraを自動で付ける（開いたScene・Play・Build）」で確認・変更できます。オフにしても付いているRadialCameraは外しません（外すのは「標準レンダリング」です）。
-5. Camera、Material、VFX、復元台帳を事後確認して完了状態を更新する
-6. 必要なSceneだけを最適化ベイクする
 
 切替対象には非アクティブオブジェクトを含みます。Preview Scene、Prefab Stage、Editor専用一時オブジェクトは含みません。対象Scene名と件数はManager上部とMaterialタブに表示されます。Materialアセットを書き換える方式のため、同じMaterialを共有する未ロードSceneやPrefabにもShader変更が及ぶ場合があります。Materialタブの詳細欄で、ロード済みSceneのオブジェクト／スロットとプロジェクト内の依存箇所を確認できます。
 
-対数を選択しただけでは成功扱いになりません。処理中は「処理中」、事後確認後にだけ「標準」「対数」「混在」の実測状態を表示します。Prefab Stage、復元台帳の競合、診断Shader欠落、Asset書込み失敗など、安全な復元を保証できない問題はHardBlockerとして適用前に停止します。一方、厳密な対数Shaderがない、同梱カタログ外、生成失敗、コンパイル失敗など、元Material参照を安全に保持できる変換不能はDiagnosticEligibleとして扱います。正常対象は対数化し、変換不能の使用スロットは専用診断Materialへ置換して、結果を成功ではない`CompletedWithConversionErrors`とします。この場合は自動ロールバックせず、上部には「変換エラー・診断表示中」と件数を表示し、標準／対数のどちらも選択完了にしません。
+対数を選択しただけでは成功扱いになりません。処理中は「処理中」、事後確認後にだけ「標準」「対数」「混在」の実測状態を表示します。Prefab Stage、復元台帳の競合、診断Shader欠落、Asset書込み失敗など、安全な復元を保証できない問題はHardBlockerとして適用前に停止します。一方、厳密な対数Shaderがない、同梱カタログ外、生成失敗、コンパイル失敗など、元Material参照を安全に保持できる変換不能はDiagnosticEligibleとして扱います。正常対象は対数化し、変換不能の使用スロットは専用診断Materialへ置換して、結果を成功ではない`CompletedWithConversionErrors`とします。この場合は自動ロールバックしません。対象Cameraがすべて有効なRadialCameraを持てば、上部は「対数レンダリング」を選択済みとし、「現在: 対数（警告 N件）」と表示します（Nは診断表示のMaterial数）。切替の直後は、警告欄に「変換エラー・診断表示中: N件」と「標準レンダリング」で戻せることを表示します（この警告欄はManagerを開き直すと消えます）。Cameraが条件を満たさないときは「現在: 混在／エラー」です。診断表示のMaterialの行には「変換エラー・診断表示中」と表示します。
 
 Omni 0.1 はDOTS／Entities Graphicsの描画を対数レンダリングの対象にしません。ロード済みSceneにSubScene、またはEditor WorldにEntities Graphicsの描画Entityがある場合、対数切替（ロード済みScene範囲・Project範囲とも）はCamera・Material・VFXへ触れる前に理由を示して停止します。Player Buildでも、有効なRadialCameraを含むSceneとSubSceneを含むSceneが同じBuildにあれば停止します。実行時にコードで作るEntityはBuild前に静的検出できないため、この検査の対象外です。
 
@@ -102,13 +102,13 @@ Project範囲の分類は次のとおりです（`OmniMaterialScanner.ScanWritab
 
 独自Shader／Shader Graphは`Assets/Radial/User`へ、変換が必要な独自HLSLは元の論理パスを保って`Assets/Radial/Hlsl`へ生成します。未変更のPackage includeは複製せず元の`Packages/...`を参照します。手動の事前生成は不要で、対数レンダリングへの統合切替が必要な生成と再検証を行います。Forward、Depth、DepthNormals、ShadowCaster、MotionVectors、Picking、MetaとカスタムPassを個別に診断します。Shadow／Metaへ描画Cameraの変換を一律注入しません。
 
-Shader Graphは既存Injector、VFXは専用出力変換とmanifestを使用します。生成物を手編集した場合は出力ハッシュ不一致として上書きを停止します。VFXの互換処理にはUnity 6000.6／VFX Graph 17.6向けの既存Reflection境界が残っています。新しい内部API依存は追加していません。
+Shader Graphは既存Injectorで変換します。生成物を手編集した場合は出力ハッシュ不一致として上書きを停止します。VFX Graphは生成物を作りません。取り込みのたびに`RadialVfxImportHook`が各VFXの表示用Shaderへパッチを当てます（RadialCameraの無いCameraの描画は変わりません）。状態は描画Shaderにパッチの目印があるかで判定し、パッチの前に取り込まれたVFXは統合切替が取り込み直します。このパッチはVFX Graph 17.6の内部コールバックをReflectionで包んでおり、見つからない版ではFail Closedです。
 
 ## Shadersタブ
 
 Shadersタブは、ロード済みScene（または`Assets`全体）が使うShaderと、その対数版の状態を確認する画面です。生成は上部の統合切替が行うため、生成ボタンは置きません。
 
-- 状態は、`済`（生成済み、または同梱カタログ）、`対応済`（Shader自身がRadial変換を実装していて生成不要。例: `StencilOnly.shader`）、`未生成`、`要再生成`（生成物が現在の生成器の出力と食い違う）、`不正参照`（同梱対数Shaderと同じ名前で別GUIDのShaderを参照）です。`対応済`の判定は切替処理と同じ`_RadialGlobal_UseRadialTransform`の宣言です。
+- 状態は、`生成済`（対数版がある）、`対応済`（Shader自身がRadial変換を実装していて生成不要。例: `StencilOnly.shader`）、`未生成`、`要再生成`（生成物が現在の生成器の出力と食い違う）、`不正`（Omniの対数Shaderと同じ名前で別GUIDのShaderを参照）、`スキップ`（変換の対象外）です。`対応済`の判定は切替処理と同じ`_RadialGlobal_UseRadialTransform`の宣言です。
 - 「生成が必要なものだけ表示」は`未生成`と`要再生成`だけに絞る表示フィルターです。
 - 「Camera MotionVectors / SSAO」の折りたたみ欄は、URPの共有resource（画面全体のCamera MotionVectors Shaderと、SSAOのShader）がOmni版かどうかを示します。対数の深度を論理位置へ戻してから計算するOmni版でないと、RadialCameraを含むSceneのPlayer Buildは止まります。対数への切替が完了すると自動で接続します（Omni版はRadialCameraの無いCameraでは標準と同じ計算をするため、標準へ戻しても外しません）。URP標準以外の値へ他者が変えている場合は上書きせず、理由をManager上部に警告として出します。欄内のボタンで手動の導入とURP標準への復元もでき、結果はタブ内のログに出ます。
 
@@ -118,7 +118,7 @@ Shadersタブは、ロード済みScene（または`Assets`全体）が使うSha
 
 次は通常の自動切替範囲外です。
 
-- 読取専用Packageまたはモデル内蔵Material（Project範囲では理由付き対象外）
+- Project範囲での`Packages/`のMaterial、組み込みMaterial、モデル内蔵Material（理由付きの対象外。ロード済みScene範囲では、Package Materialと組み込みMaterialは`Assets/Radial/ManagedBuiltInMaterials`の管理Materialへ参照を差し替えて切り替え、対数版が無ければ診断表示にします）
 - 未対応Renderer
 - 変換不能Shaderまたは厳密な対応がない組み込みMaterial
 - 生成物の手編集競合
@@ -136,13 +136,13 @@ sidecarはOmni Managerを開いていなくても、Sceneの開閉、Asset変更
 - 準備完了: ロード済みSceneが必要とするsidecarとmanifestが揃っています。
 - 準備中: 準備を予約済み、または実行中です。
 - 失敗: 段階、元Material、Shader、理由、影響するRendererを表示します。準備が成功するまで、Scene BRGはRendererの引き継ぎと更新を行いません（Fail Closed）。Material切替の成否とは別の結果です。
+- 不要（Legacy backend）: 描画にsidecarを使いません。直近の準備結果は参考として表示します。
 
 外部のMaterialPropertyBlock（Animatorが`material.*`を書くRenderer等）を持つRendererは、BRGで表現できないので、そのRendererだけを通常のRadial MeshRenderer経路へ残します（MPBは保持します）。`RadialSceneBatchRendererExclusion`を付けた場合と同じ扱いで、Scene全体のBRGは止めません。Omniが配ったMPBと明示登録されたRendererは対象外です。判定はBRGの構築時に行うため、構築の後で付いたMPBは次の再構築で判定されます。
 
-スクリプトがEditモードで作る照明ごとの複製のように、元の資産へ戻せない（永続資産でない）Materialを使うRendererも、同じ理由でそのRendererだけを通常経路へ残します（`RadialSceneBatchRendererExclusion.RegisterUnmappedSceneMaterial`。登録はEditorの`RadialSceneBrgUnmappedMaterialRegistration`）。以前は「Scene Material is not a persistent asset」でPlayの準備全体が中止されました。
+スクリプトがEditモードで作る照明ごとの複製のように、元の資産へ戻せない（永続資産でない）Materialを使うRendererも、同じ理由でそのRendererだけを通常経路へ残します（`RadialSceneBatchRendererExclusion.RegisterUnmappedSceneMaterial`。登録はEditorの`RadialSceneBrgUnmappedMaterialRegistration`）。
 
 Playの開始時（ExitingEditMode）は、sidecarを作り直した直後の状態がPlay中の検証と食い違わないよう、編集中のうちにPlay中と同じ検証（依存Hash）を通し、通らなければ保存とRefreshで状態を確定させて作り直します（最大2回）。変換やShader変更の直後の最初のPlayだけが「BRG sidecar is stale」「BRG sidecar is incomplete」で止まる不具合への安全網です。根本原因は、新しいMaterialのsidecarを作成してから設定していたため、後続のimportが設定を捨てていたことで、いまは設定を終えてから作成します。それでも通らなければFail Closedで止め、理由に保存済みHash・現在のHash・sidecarのShader・Instancing・DOTS keywordを出します。
-- 不要（Legacy backend）: 描画にsidecarを使いません。直近の準備結果は参考として表示します。
 
 「Scene BRG」タブの「ロード済みSceneのsidecarを再確認・再生成」は、ロード済みSceneのsidecarを確認し、不足・古いものを再生成し、全sidecarを元Materialから写し直します。保存前にスクリプトで変更した元Materialの値を反映したい場合にも使います。「Build SettingsのSceneを含めて全体生成…」は、Build Settingsの有効Sceneとロード済みSceneを対象に全sidecarを生成し、manifestをその集合で作り直します。どちらも次の安全なEditor更新で実行し、Play中・コンパイル中は実行できません。
 
