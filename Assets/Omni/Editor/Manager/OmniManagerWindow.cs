@@ -1058,10 +1058,69 @@ namespace Omni.Editor.Manager
                 OnSceneBrgPreparationStatusChanged;
         }
 
+        private string m_PersistentContentSignature;
+
+        /// <remarks>
+        /// 再走査の入力は、保存対象のRenderer・Terrain・Decal Projectorとそのmaterialです。保存しないGameObject
+        /// （LODの地面パッチなど、毎フレーム作って壊すもの）でも<c>hierarchyChanged</c>は発火するため、
+        /// 入力が変わったときだけ再走査を頼みます。そうしないと、再走査のたびに「Scene変更を反映中…」の行が
+        /// 出入りして、画面が振動します。
+        /// </remarks>
         private void OnHierarchyChange()
         {
+            if (!PersistentContentChanged()) return;
             InvalidateRadialSwitchState();
             ScheduleSceneDependentTabRefresh();
+        }
+
+        private bool PersistentContentChanged()
+        {
+            string signature = BuildPersistentContentSignature();
+            if (signature == m_PersistentContentSignature)
+            {
+                return false;
+            }
+
+            m_PersistentContentSignature = signature;
+            return true;
+        }
+
+        /// <summary>
+        /// 再走査の入力（保存対象のRenderer・Terrain・Decal Projector、その名前と使うmaterial）の署名を返します。
+        /// 保存しないGameObjectは<see cref="RadialSceneMaterialState"/>の列挙に含まれないため、署名を変えません。
+        /// </summary>
+        internal static string BuildPersistentContentSignature()
+        {
+            var hash = new HashCode();
+            int count = 0;
+            foreach (Renderer renderer in RadialSceneMaterialState.EnumerateRenderers())
+            {
+                count++;
+                hash.Add(renderer.GetEntityId());
+                hash.Add(renderer.gameObject.name);
+                foreach (Material material in renderer.sharedMaterials)
+                {
+                    hash.Add(material != null ? material.GetEntityId() : default);
+                }
+            }
+
+            foreach (Terrain terrain in RadialSceneMaterialState.EnumerateTerrains())
+            {
+                count++;
+                hash.Add(terrain.GetEntityId());
+                hash.Add(terrain.gameObject.name);
+                hash.Add(terrain.materialTemplate != null ? terrain.materialTemplate.GetEntityId() : default);
+            }
+
+            foreach (UnityEngine.Rendering.Universal.DecalProjector projector in RadialSceneMaterialState.EnumerateDecalProjectors())
+            {
+                count++;
+                hash.Add(projector.GetEntityId());
+                hash.Add(projector.gameObject.name);
+                hash.Add(projector.material != null ? projector.material.GetEntityId() : default);
+            }
+
+            return count + ":" + hash.ToHashCode();
         }
 
         private void OnProjectChange()
