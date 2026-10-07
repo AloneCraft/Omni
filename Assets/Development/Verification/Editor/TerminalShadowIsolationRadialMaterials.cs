@@ -12,7 +12,7 @@ namespace Omni.Verification.Editor
     /// <remarks>
     /// 保存するSceneは元のMaterialだけを参照するため（Radialの生成物は追跡しない）、撮影やテストで
     /// Radialの列を使う間だけ差し替え、<see cref="Dispose"/> で元へ戻します。Sceneは保存しません。
-    /// 既にRadialの契約を宣言するMaterial（OmniDiffuse等）はそのまま使います。
+    /// 既にRadialの契約を宣言するMaterialはそのまま使います（OmniDiffuseは元のURP Litで保存したRadial版の候補なので差し替えます）。
     /// Radial版は <see cref="RadialMaterialPreparationService"/> が作る追跡しない生成物です。
     /// </remarks>
     public sealed class TerminalShadowIsolationRadialMaterials : IDisposable
@@ -57,6 +57,8 @@ namespace Omni.Verification.Editor
                 throw;
             }
 
+            // Scene BRGはMaterialの差し替えを検知しないので、所有を作り直させます（呼び出し側が更新を消化する）。
+            Omni.BatchRendering.RadialSceneBatchRendererService.RequestRebuild();
             return scope;
         }
 
@@ -71,6 +73,7 @@ namespace Omni.Verification.Editor
                 }
             }
             m_Originals.Clear();
+            Omni.BatchRendering.RadialSceneBatchRendererService.RequestRebuild();
         }
 
         private void Replace(Renderer renderer, Dictionary<Material, Material> radialBySource)

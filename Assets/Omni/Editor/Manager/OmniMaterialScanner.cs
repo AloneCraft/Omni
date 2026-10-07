@@ -621,6 +621,11 @@ namespace Omni.Editor.Manager
             Material material,string shaderPath,out string reason)
         {
             reason=string.Empty;
+            if(OmniComparisonAssets.IsComparisonMaterial(material))
+            {
+                reason="変換不要・対象外: 比較Sceneの元のMaterialです。Radialの列は比較スコープ（撮影・Play・Player Build）でRadial版へ差し替えます。";
+                return true;
+            }
             if(OmniRadialExemptShaders.IsExemptPath(shaderPath))
             {
                 reason="変換不要・対象外: URP標準の2D ShaderはRadialの変換対象にしません。";

@@ -3942,3 +3942,6 @@ msgstr "原点近くの傾きは M / ln(2) です。M = 1 でも曲線は恒等�
 
 msgid "This scene uses a RadialCamera, but {0} Renderers under a LogicalTransform still use standard materials and are hidden in the Radial view. Select \"Logarithmic Rendering\" at the top of Omni Manager (opened from the Omni overlay in the Scene View) to convert them."
 msgstr "このSceneはRadialCameraを使っていますが、LogicalTransformの下のRenderer {0}個が標準のMaterialのままで、Radialの画面では非表示です。Omni Manager（Scene ViewのOmniのOverlayから開きます）の上部で「対数レンダリング」を選ぶと切り替わります。"
+
+msgid "A comparison scene is loaded: {0}. Comparison scenes keep the standard materials and show the Radial columns through the comparison scope (capture, Play and Player build). Close it before switching the loaded scenes to logarithmic rendering."
+msgstr "比較Sceneがロードされています: {0}。比較Sceneは標準のMaterialのまま保存し、Radialの列は比較スコープ（撮影・Play・Player Build）で表示します。ロード済みSceneを対数レンダリングへ切り替える前に閉じてください。"

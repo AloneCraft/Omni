@@ -145,6 +145,8 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TerrainBasemapModule_HasThreeSupportedMaterialsAndRoundTrips()
         {
+            // 比較Sceneは全体切替から守られるので、Terrainの閉包の変換を見る間だけ保護を止めます。
+            using var suspension=OmniComparisonAssets.SuspendForTests();
             EditorSceneManager.OpenScene(TerrainBasemapScene,OpenSceneMode.Single);
             RadialRenderingSwitch.RadialRenderingSwitchResult reset=
                 RadialRenderingSwitch.TrySwitch(
@@ -201,6 +203,7 @@ namespace Omni.Editor.Manager.Tests
                 File.Delete(canonicalFullPath);
             }
 
+            using var suspension=OmniComparisonAssets.SuspendForTests();
             OmniGuidManifest.SetManifestPathsForTests(canonicalPath,legacyPath);
             OmniGuidManifest.SetPersistenceFailureForTests(_=>
                 new IOException("Win32 IO returned 1224."));

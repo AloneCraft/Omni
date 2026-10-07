@@ -19,7 +19,9 @@ namespace Omni.Verification.Editor
     /// </para>
     /// <para>
     /// 差し替えるもの: 印の下のRendererの<c>sharedMaterials</c>、Terrainの<c>materialTemplate</c>、
-    /// Sceneの<see cref="StandardUrpShaderExplicitPassFixture"/>のRadialの列。URPの列には触れません。
+    /// Sceneの<see cref="StandardUrpShaderExplicitPassFixture"/>のRadialの列、Radial版の候補として登録したMaterial
+    /// （<see cref="RadialComparisonAssets"/>）を使うRendererの枠、<see cref="LightingVerificationController"/>の
+    /// Omni側の見本のMaterial。URPの列には触れません。
     /// 既にRadialの契約を宣言するMaterialはそのまま使います。元の<c>.mat</c>は書き換えず、Sceneも保存しません。
     /// 開始時に未保存の変更が無かったSceneは、戻した後も未保存の変更なしに戻します。
     /// </para>
@@ -32,6 +34,8 @@ namespace Omni.Verification.Editor
             new List<(Terrain Terrain, Material Template)>();
         private readonly List<StandardUrpShaderExplicitPassFixture> m_ExplicitPasses =
             new List<StandardUrpShaderExplicitPassFixture>();
+        private readonly List<(LightingVerificationController Controller, Material Previous)> m_Controllers =
+            new List<(LightingVerificationController Controller, Material Previous)>();
         private readonly Dictionary<Material, Material> m_RadialBySource =
             new Dictionary<Material, Material>();
         private readonly Scene m_Scene;
@@ -96,6 +100,25 @@ namespace Omni.Verification.Editor
                         }
                     }
 
+                    // 印の無いRadialの列: Radial版の候補として登録したMaterial（Lightingの検証のOmni*.mat）を使うRenderer。
+                    foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+                    {
+                        scope.ReplaceCandidateSlots(renderer);
+                    }
+
+                    foreach (LightingVerificationController controller in
+                             root.GetComponentsInChildren<LightingVerificationController>(true))
+                    {
+                        Material candidate = controller.OmniWitnessMaterial;
+                        if (candidate == null || RadialMaterialContract.DeclaresRadialTransform(candidate))
+                        {
+                            continue;
+                        }
+
+                        Material previous = controller.ReplaceOmniWitnessMaterial(scope.GetRadial(candidate));
+                        scope.m_Controllers.Add((controller, previous));
+                    }
+
                     foreach (StandardUrpShaderExplicitPassFixture fixture in
                              root.GetComponentsInChildren<StandardUrpShaderExplicitPassFixture>(true))
                     {
@@ -121,6 +144,44 @@ namespace Omni.Verification.Editor
             return scope;
         }
 
+        /// <summary>
+        /// 撮影用に差し替えます。<see cref="Apply"/>の後、差し替えたMaterialのScene BRG sidecarを用意し、
+        /// Scene BRGの再構築を消化します（BRGは差し替えを検知しないため）。
+        /// </summary>
+        public static RadialComparisonScope ApplyForCapture(Scene scene)
+        {
+            RadialComparisonScope scope = Apply(scene);
+            try
+            {
+                Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration
+                    .PrepareLoadedSceneSidecarsForAutomation();
+                Omni.BatchRendering.RadialSceneBatchRendererService.ProcessPendingChanges();
+                RadialGlobalRenderSystem.MarkDirty();
+                // 作り直したScene BRGは最初の描画で常駐データを揃えるため、Sceneのカメラで2回描いてから撮らせます。
+                for (int warmup = 0; warmup < 2; warmup++)
+                {
+                    foreach (GameObject root in scene.GetRootGameObjects())
+                    {
+                        foreach (Camera camera in root.GetComponentsInChildren<Camera>(false))
+                        {
+                            if (!camera.isActiveAndEnabled)
+                            {
+                                continue;
+                            }
+                            RadialGlobalRenderSystem.ApplyForCamera(camera);
+                            camera.Render();
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                scope.Dispose();
+                throw;
+            }
+            return scope;
+        }
+
         /// <summary>差し替えたMaterialを元へ戻します。</summary>
         public void Dispose()
         {
@@ -130,6 +191,14 @@ namespace Omni.Verification.Editor
             }
 
             m_Disposed = true;
+            for (int index = m_Controllers.Count - 1; index >= 0; index--)
+            {
+                if (m_Controllers[index].Controller != null)
+                {
+                    m_Controllers[index].Controller.ReplaceOmniWitnessMaterial(m_Controllers[index].Previous);
+                }
+            }
+
             for (int index = m_ExplicitPasses.Count - 1; index >= 0; index--)
             {
                 if (m_ExplicitPasses[index] != null)
@@ -154,6 +223,7 @@ namespace Omni.Verification.Editor
                 }
             }
 
+            m_Controllers.Clear();
             m_ExplicitPasses.Clear();
             m_Terrains.Clear();
             m_Renderers.Clear();
@@ -179,6 +249,30 @@ namespace Omni.Verification.Editor
 
                 replaced ??= (Material[])materials.Clone();
                 replaced[index] = GetRadial(source);
+            }
+
+            if (replaced == null)
+            {
+                return;
+            }
+
+            m_Renderers.Add((renderer, materials));
+            renderer.sharedMaterials = replaced;
+        }
+
+        private void ReplaceCandidateSlots(Renderer renderer)
+        {
+            Material[] materials = renderer.sharedMaterials;
+            Material[] replaced = null;
+            for (int index = 0; index < materials.Length; index++)
+            {
+                if (!RadialComparisonAssets.IsCandidateMaterial(materials[index]))
+                {
+                    continue;
+                }
+
+                replaced ??= (Material[])materials.Clone();
+                replaced[index] = GetRadial(materials[index]);
             }
 
             if (replaced == null)

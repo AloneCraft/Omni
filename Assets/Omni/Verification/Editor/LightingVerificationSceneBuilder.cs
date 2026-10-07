@@ -27,9 +27,6 @@ namespace Omni.Verification.Editor
         public const string LightmapLightingSettingsPath =
             GeneratedRoot + "/Lightmaps Lighting Settings.asset";
 
-        private const string OmniLitPath =
-            "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader";
-
         [MenuItem("Window/Omni Development/Verification/Build Lighting Verification")]
         public static string BuildAll()
         {
@@ -245,6 +242,8 @@ namespace Omni.Verification.Editor
                     throw new InvalidOperationException(
                         "Lightmap verification controller was not found.");
                 }
+                // 対数側の見本（Omni*）は元のURP Litで保存しているので、撮影の間だけRadial版へ差し替えます。
+                using RadialComparisonScope comparison = RadialComparisonScope.ApplyForCapture(scene);
                 // 導入先の有効なURP資産で撮ります。必要な設定が無ければ撮影しません。
                 if (!controller.TryValidateActivePipeline(out string pipelineReason))
                 {
@@ -346,6 +345,8 @@ namespace Omni.Verification.Editor
                     throw new InvalidOperationException(
                         "Reflection Probe verification controller was not found.");
                 }
+                // 対数側の見本（Omni*）は元のURP Litで保存しているので、撮影の間だけRadial版へ差し替えます。
+                using RadialComparisonScope comparison = RadialComparisonScope.ApplyForCapture(scene);
                 // 導入先の有効なURP資産で撮ります。必要な設定が無ければ撮影しません。
                 if (!controller.TryValidateActivePipeline(out string pipelineReason))
                 {
@@ -1179,10 +1180,12 @@ namespace Omni.Verification.Editor
 
         private static MaterialSet CreateMaterials()
         {
+            // Omni*は対数側の見本のMaterialです。保存するのは元のURP Litで、比較スコープ（撮影・Play・Player Build）が
+            // Radial版へ差し替えます（RadialComparisonAssetsにRadial版の候補として登録）。
             Shader standard = Shader.Find("Universal Render Pipeline/Lit");
-            Shader omni = AssetDatabase.LoadAssetAtPath<Shader>(OmniLitPath);
-            if (standard == null || omni == null)
-                throw new InvalidOperationException("Standard or Omni Lit shader is missing.");
+            Shader omni = standard;
+            if (standard == null)
+                throw new InvalidOperationException("URP Lit shader is missing.");
 
             return new MaterialSet
             {

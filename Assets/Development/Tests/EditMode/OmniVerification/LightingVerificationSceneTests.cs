@@ -2,6 +2,7 @@ using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Omni.BatchRendering;
+using Omni.Verification.Editor;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -155,19 +156,17 @@ namespace Omni.Verification.Tests
                         .Within(1.0e-6f));
                 Assert.That(controller.StandardWitnessMaterial.shader.name,
                     Is.EqualTo("Universal Render Pipeline/Lit"));
+                // 対数側の見本は元のURP Litで保存し、Radial版の候補として登録します（比較スコープが差し替える）。
                 Assert.That(controller.OmniWitnessMaterial.shader.name,
-                    Does.Contain("Omni"));
-                Assert.That(
-                    AssetDatabase.GetAssetPath(
-                        controller.OmniWitnessMaterial.shader),
-                    Does.StartWith(
-                        "Assets/Omni/Radial/Universal Render Pipeline/"));
+                    Is.EqualTo("Universal Render Pipeline/Lit"));
+                Assert.That(RadialComparisonAssets.IsCandidateMaterial(controller.OmniWitnessMaterial),
+                    Is.True);
                 Renderer ceiling = scene.GetRootGameObjects()
                     .SelectMany(root => root.GetComponentsInChildren<Renderer>(true))
                     .Single(renderer => renderer.name == "Ceiling");
-                Assert.That(ceiling.sharedMaterial.shader.name,
-                    Does.Contain("Omni"),
-                    "Ceiling は対数カメラ用 Shader を使用する必要があります。");
+                Assert.That(RadialComparisonAssets.IsCandidateMaterial(ceiling.sharedMaterial),
+                    Is.True,
+                    "Ceiling は対数カメラで Radial 版へ差し替える候補の Material を使用する必要があります。");
             }
             finally
             {
@@ -209,7 +208,7 @@ namespace Omni.Verification.Tests
                     renderer.sharedMaterial.shader.name == "Universal Render Pipeline/Lit"));
                 Assert.That(omniNative.Concat(omniBrg),
                     Has.All.Matches<MeshRenderer>(renderer =>
-                        renderer.sharedMaterial.shader.name.StartsWith("Omni/Radial/")));
+                        RadialComparisonAssets.IsCandidateMaterial(renderer.sharedMaterial)));
 
                 Light directional = scene.GetRootGameObjects()
                     .SelectMany(root => root.GetComponentsInChildren<Light>(true))
@@ -410,14 +409,18 @@ namespace Omni.Verification.Tests
                     }
                 }
 
-                // 拡散面は、URPの列だけがURPのShader、Radialの列は同梱のRadial拡散面。
+                // 拡散面は全ての列が元のURPのShaderで、Radialの列はRadial版の候補（撮影の間だけ差し替える）。
                 foreach (TerminalShadowIsolationRoute route in
                          routes.Where(candidate => candidate.Subject == "Diffuse"))
                 {
                     Material material = route.Caster.GetComponent<MeshRenderer>().sharedMaterial;
                     Assert.That(
                         RadialMaterialContract.DeclaresRadialTransform(material),
-                        Is.EqualTo(route.UsesRadialMaterials), route.name);
+                        Is.False, route.name);
+                    if (route.UsesRadialMaterials)
+                    {
+                        Assert.That(RadialComparisonAssets.IsCandidateMaterial(material), Is.True, route.name);
+                    }
                 }
             }
             finally

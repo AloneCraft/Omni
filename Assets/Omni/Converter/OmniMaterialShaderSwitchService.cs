@@ -908,6 +908,12 @@ namespace Omni.Converter{
                     continue;
                 }
 
+                // 比較Sceneの元のMaterialは、その場で対数へ書き換えません（Radialの列は比較スコープが差し替える）。
+                if(OmniComparisonAssets.IsComparisonMaterial(material)){
+                    plan.ExemptMaterials.Add(material);
+                    continue;
+                }
+
                 // Package内のMaterialは読取専用で、Material VariantはShaderを親から受け継ぐため
                 // Variant自身のShaderを変えられません（Shader Graph埋込みMaterialを親に持つ等、
                 // 親も書き換えられないことが多い）。どちらもその場では差し替えず、組込みMaterialと

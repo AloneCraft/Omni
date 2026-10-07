@@ -584,6 +584,17 @@ namespace Omni.Editor.Manager
                 return Failed(FailureStage.PreValidation, dotsReason, rollbackSucceeded: true);
             }
 
+            // 比較Sceneは全ての列で元のMaterialを保存し、Radialの列は比較スコープが差し替えます。全体の切替で
+            // 元のMaterialを書き換えるとURPの列までRadialになるため、Material・Cameraへ触れる前に止めます。
+            if (OmniComparisonAssets.TryFindLoadedComparisonScene(out string comparisonScene))
+            {
+                return Failed(FailureStage.PreValidation, OmniL10n.Tr(
+                    "A comparison scene is loaded: {0}. Comparison scenes keep the standard materials and show the " +
+                    "Radial columns through the comparison scope (capture, Play and Player build). Close it before " +
+                    "switching the loaded scenes to logarithmic rendering.", comparisonScene),
+                    rollbackSucceeded: true);
+            }
+
             // 過去に（sourceGuid 追跡が無かった頃に）生成された古いマテリアルの逆引きを
             // 先回りで埋めます。安価な操作（manifest 規模のパス照合のみ）なので毎回無条件に呼びます。
             // これが無いと、シーンに既に適用されている・または生成済みだが manifest が古い

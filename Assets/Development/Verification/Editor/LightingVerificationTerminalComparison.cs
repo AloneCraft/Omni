@@ -635,14 +635,19 @@ namespace Omni.Verification.Editor
             string metal = standard ? "StandardMetal.mat" : "OmniMetal.mat";
             string red = standard ? "Red.mat" : "OmniRed.mat";
             string blue = standard ? "Blue.mat" : "OmniBlue.mat";
+            // Omni*は元のURP Litで保存したRadial版の候補なので、Radial版を用意して使います。
+            Func<string, Material> load = standard
+                ? name => AssetDatabase.LoadAssetAtPath<Material>(MaterialRoot + "/" + name)
+                : name => Omni.Verification.Editor.RadialComparisonAssets.LoadRadialCandidate(
+                    MaterialRoot + "/" + name);
             Material[] result =
             {
-                AssetDatabase.LoadAssetAtPath<Material>(MaterialRoot + "/" + diffuse),
-                AssetDatabase.LoadAssetAtPath<Material>(MaterialRoot + "/" + diffuse),
-                AssetDatabase.LoadAssetAtPath<Material>(MaterialRoot + "/" + metal),
-                AssetDatabase.LoadAssetAtPath<Material>(MaterialRoot + "/" + diffuse),
-                AssetDatabase.LoadAssetAtPath<Material>(MaterialRoot + "/" + red),
-                AssetDatabase.LoadAssetAtPath<Material>(MaterialRoot + "/" + blue)
+                load(diffuse),
+                load(diffuse),
+                load(metal),
+                load(diffuse),
+                load(red),
+                load(blue)
             };
             if (result.Any(material => material == null))
                 throw new InvalidOperationException(

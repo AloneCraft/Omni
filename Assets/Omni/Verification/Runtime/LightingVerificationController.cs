@@ -103,6 +103,23 @@ namespace Omni.Verification
             radial.SetViewScale(Mathf.Max(value, 1.0e-6f));
         }
 
+        /// <summary>
+        /// Omni側の見本で使うMaterialを差し替え、差し替える前のMaterialを返します。保存するのは元（URP）のMaterialで、
+        /// 比較スコープ（撮影・Play・Player Build）がRadial版を渡します。Omni側を表示中なら見本へすぐ反映します。
+        /// </summary>
+        public Material ReplaceOmniWitnessMaterial(Material material)
+        {
+            Material previous = omniWitnessMaterial;
+            omniWitnessMaterial = material;
+            if (standardWitness != null && standardWitness == omniWitness &&
+                standardWitness.sharedMaterial == previous)
+            {
+                standardWitness.sharedMaterial = material;
+                Omni.RadialGlobalRenderSystem.MarkDirty();
+            }
+            return previous;
+        }
+
         public void SelectOmni(bool useOmni)
         {
             if (standardWitness != null && standardWitness == omniWitness)

@@ -433,6 +433,8 @@ namespace Omni.Verification.Editor
                 Scene scene = EditorSceneManager.OpenScene(
                     LightingVerificationPaths.AdaptiveProbeVolumeScene,
                     OpenSceneMode.Single);
+                // 対数側の見本（Omni*）は元のURP Litで保存しているので、撮影の間だけRadial版へ差し替えます。
+                using RadialComparisonScope comparison = RadialComparisonScope.ApplyForCapture(scene);
                 LightingVerificationController controller =
                     Object.FindAnyObjectByType<LightingVerificationController>();
                 if (controller == null ||
@@ -537,19 +539,19 @@ namespace Omni.Verification.Editor
 
                 Material standardDiffuse = AssetDatabase.LoadAssetAtPath<Material>(
                     MaterialRoot + "/StandardDiffuse.mat");
-                Material omniDiffuse = AssetDatabase.LoadAssetAtPath<Material>(
+                Material omniDiffuse = RadialComparisonAssets.LoadRadialCandidate(
                     MaterialRoot + "/OmniDiffuse.mat");
                 Material standardMetal = AssetDatabase.LoadAssetAtPath<Material>(
                     MaterialRoot + "/StandardMetal.mat");
-                Material omniMetal = AssetDatabase.LoadAssetAtPath<Material>(
+                Material omniMetal = RadialComparisonAssets.LoadRadialCandidate(
                     MaterialRoot + "/OmniMetal.mat");
                 Material standardRed = AssetDatabase.LoadAssetAtPath<Material>(
                     MaterialRoot + "/Red.mat");
-                Material omniRed = AssetDatabase.LoadAssetAtPath<Material>(
+                Material omniRed = RadialComparisonAssets.LoadRadialCandidate(
                     MaterialRoot + "/OmniRed.mat");
                 Material standardBlue = AssetDatabase.LoadAssetAtPath<Material>(
                     MaterialRoot + "/Blue.mat");
-                Material omniBlue = AssetDatabase.LoadAssetAtPath<Material>(
+                Material omniBlue = RadialComparisonAssets.LoadRadialCandidate(
                     MaterialRoot + "/OmniBlue.mat");
                 if (new[]
                     {

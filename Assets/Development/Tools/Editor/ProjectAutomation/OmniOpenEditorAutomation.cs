@@ -6323,6 +6323,10 @@ public static class OmniOpenEditorAutomation
                 "Realtime shadow capture requires RealtimeShadows.unity.");
         }
 
+        // Omni側のレーン（OmniDiffuse）は元のURP Litで保存しているので、撮影の間だけRadial版へ差し替えます。
+        using Omni.Verification.Editor.RadialComparisonScope comparison =
+            Omni.Verification.Editor.RadialComparisonScope.ApplyForCapture(scene);
+
         Camera camera = Camera.main;
         if (camera == null || !camera.gameObject.activeInHierarchy)
             throw new InvalidOperationException(
@@ -6669,8 +6673,9 @@ public static class OmniOpenEditorAutomation
                 Omni.Verification.Editor.TerminalShadowIsolationRadialMaterials.Apply(scene);
             report.AppendLine(
                 $"radialMaterialRenderers={radialMaterials.ReplacedRendererCount}");
-            // Scene BRGはRadial版の材質からsidecarを作るため、差替の後に準備します。
+            // Scene BRGはRadial版の材質からsidecarを作るため、差替の後に準備し、再構築を消化します。
             RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation();
+            RadialSceneBatchRendererService.ProcessPendingChanges();
 
             for (int routeIndex = 0; routeIndex < routes.Length; routeIndex++)
             {
