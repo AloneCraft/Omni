@@ -2901,6 +2901,7 @@ MonoBehaviour:
   m_StartU: 0
   m_Observer: {fileID: 2045834567}
   m_VolumeBake: {fileID: 7200000, guid: 12939ec7b5d937b47a907461313dfae2, type: 3}
+  m_GasGiantMaps: {fileID: 11400000, guid: eaa8f734f99f51d4bbec2f36f3f9912e, type: 2}
 --- !u!114 &686458372
 MonoBehaviour:
   m_ObjectHideFlags: 0

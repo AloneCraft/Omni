@@ -65,9 +65,10 @@ namespace Omni.CosmicScale.Editor{
                 PlayerSettings.WebGL.maximumMemorySize=4096;
                 Action restore=RestrictQuality("WebGL",WebGpuQualityLevel);
                 Action restoreSsao=DisableSsao(WebGpuQualityLevel);
+                Action restoreMaps=StripGasGiantMaps();
                 string output=WebGpuOutputOverride??WebGpuOutput;
                 try{return Build(output,output,BuildTarget.WebGL,BuildTargetGroup.WebGL,WebGpuSizeLimitBytes);}
-                finally{restoreSsao();restore();}
+                finally{restoreMaps();restoreSsao();restore();}
             }finally{
                 PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL,apis);
                 PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL,automatic);
@@ -225,6 +226,23 @@ namespace Omni.CosmicScale.Editor{
         /// Radial の圧縮した深度から作る誤った遮蔽が、画面全体の粒状のノイズ（月とボールの重なる所で目立つ）になります（Windows の PC High は
         /// 照明の中だけに掛かるので出ない。Editor で WebGPU 版の設定にすると同じノイズが出ることを確かめた: 自動化 ssao:web）。
         /// </summary>
+        /// <summary>
+        /// ガス惑星の NASA の画像（<see cref="CosmicGasGiantMapSet"/>）の参照を外します（WebGPU のビルドは手続きで描き、大きな画像を入れない。
+        /// 2026-10-08 のユーザーの指示）。返り値の Action で元へ戻す（ビルドの後に必ず呼ぶ）。資産が無ければ何もしない。
+        /// </summary>
+        internal static Action StripGasGiantMaps(string path=CosmicGasGiantMapBuilder.SetPath){
+            var set=AssetDatabase.LoadAssetAtPath<CosmicGasGiantMapSet>(path);
+            if(set==null){return ()=>{};}
+            Texture2D jupiter=set.Jupiter,neptune=set.Neptune;
+            set.Jupiter=null;set.Neptune=null;
+            EditorUtility.SetDirty(set);AssetDatabase.SaveAssets();
+            return ()=>{
+                if(set==null){return;}
+                set.Jupiter=jupiter;set.Neptune=neptune;
+                EditorUtility.SetDirty(set);AssetDatabase.SaveAssets();
+            };
+        }
+
         private static Action DisableSsao(string levelName){
             var changed=new List<UnityEngine.Rendering.Universal.ScriptableRendererFeature>();
             int level=Array.IndexOf(QualitySettings.names,levelName);

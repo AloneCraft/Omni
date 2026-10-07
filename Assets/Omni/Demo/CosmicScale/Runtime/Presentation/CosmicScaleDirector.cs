@@ -19,7 +19,7 @@ namespace Omni.CosmicScale{
     [ExecuteAlways]
     [DefaultExecutionOrder(-100)]
     public sealed class CosmicScaleDirector:MonoBehaviour,ICosmicEditModeAnimated{
-        public const string StartArgument="cosmic-u=",AutoplayArgument="cosmic-autoplay=",WipeArgument="cosmic-wipe=",DebugArgument="cosmic-debug=",HideArgument="cosmic-hide=";
+        public const string StartArgument="cosmic-u=",AutoplayArgument="cosmic-autoplay=",WipeArgument="cosmic-wipe=",DebugArgument="cosmic-debug=",HideArgument="cosmic-hide=",GasMapsArgument="cosmic-gasmaps=";
         /// <summary>自動再生の1段あたりの秒数。</summary>
         public const double SegmentSeconds=6.0;
         /// <summary>最初（陽子）と最後（観測可能な宇宙）で止まる秒数。最後の後は最初へ戻ります。</summary>
@@ -54,6 +54,8 @@ namespace Omni.CosmicScale{
         [SerializeField]private GameObject m_Observer;
         [Tooltip("星雲・銀河の3次元密度を起動時に焼く compute shader（CosmicVolumeBake）。")]
         [SerializeField]private ComputeShader m_VolumeBake;
+        [Tooltip("木星・海王星の表面の NASA の画像（Windows のビルドが使う。WebGPU のビルドは参照を外して手続きで描く）。")]
+        [SerializeField]private CosmicGasGiantMapSet m_GasGiantMaps;
 
         private CosmicLayout m_Layout;
         private CosmicShotState m_State;
@@ -82,6 +84,8 @@ namespace Omni.CosmicScale{
         public string EditModeStageName(double u)=>CosmicStrings.Name(CosmicCatalog.All[Math.Clamp((int)Math.Round(u),0,CosmicCatalog.Count-1)]);
         public void ConfigureObserver(GameObject observer){this.m_Observer=observer;}
         public void ConfigureVolumeBake(ComputeShader bake){this.m_VolumeBake=bake;}
+        public void ConfigureGasGiantMaps(CosmicGasGiantMapSet maps){this.m_GasGiantMaps=maps;if(this.isActiveAndEnabled){CosmicGasGiantMaps.Use(maps);}}
+        public CosmicGasGiantMapSet GasGiantMaps=>this.m_GasGiantMaps;
         /// <summary>ワイプ（RadialObserverRig）。無ければ null。</summary>
         public GameObject Observer=>this.m_Observer;
 
@@ -119,6 +123,8 @@ namespace Omni.CosmicScale{
             // 診断の表示（cosmic-debug=<番号>。CosmicCommon.hlsl の _CosmicDebugView）。
             string debugView=FindArgument(DebugArgument,arguments,Application.absoluteURL);
             Shader.SetGlobalFloat(DebugViewId,debugView!=null&&int.TryParse(debugView,NumberStyles.Integer,CultureInfo.InvariantCulture,out int mode)?mode:0);
+            // 診断: cosmic-gasmaps=0 で、画像があってもガス惑星を手続きだけで描きます（Windows の Player で手続きの見た目と見比べる）。
+            if(FindArgument(GasMapsArgument,arguments,Application.absoluteURL)=="0"){CosmicGasGiantMaps.Enabled=false;}
             if(FindArgument(WipeArgument,arguments,Application.absoluteURL)=="0"&&this.m_Observer!=null){this.m_Observer.SetActive(false);}
             // 診断: cosmic-hide=<役割 ID の前方一致>[,<…>] で、生成物を最初から隠します（Player で、どの物が描画に効いているかの切り分け）。
             HideRoles(FindArgument(HideArgument,arguments,Application.absoluteURL));
@@ -340,7 +346,8 @@ namespace Omni.CosmicScale{
             Shader.SetGlobalVector(MainViewId,new Vector4(pixelAngle,0,0,0));
         }
 
-        private void OnDisable(){Shader.SetGlobalVector(MainViewId,Vector4.zero);}
+        private void OnEnable(){CosmicGasGiantMaps.Use(this.m_GasGiantMaps);}
+        private void OnDisable(){Shader.SetGlobalVector(MainViewId,Vector4.zero);CosmicGasGiantMaps.Clear();}
 
         private static readonly int RingEyeId=Shader.PropertyToID("_CosmicRingEye"),RingAnchorId=Shader.PropertyToID("_CosmicRingAnchor");
         /// <summary>土星の環の近景（氷の粒）を描く高さの上限（m）と、粒の座標の基準点の格子（m、環の粒の格子 2 m の倍数）。</summary>
@@ -381,6 +388,7 @@ namespace Omni.CosmicScale{
             Shader.SetGlobalVector(TimeId,new Vector4((float)time,(float)(time/60.0),0,0));
             Shader.SetGlobalVector(KeyLightId,new Vector4(KeyLightDirection.x,KeyLightDirection.y,KeyLightDirection.z,1.05f));
             WriteRingEye(state);
+            CosmicGasGiantMaps.Write();
             // 空: x = 星の明るさ（銀河の外へ出たら減らす）、y = 遠方の銀河の場、z = 入れ子の重み。
             double galaxy=CosmicMath.SmoothStep(CosmicCatalog.AnchorIndex-0.5,CosmicCatalog.AnchorIndex+0.6,state.U);
             float stars=(float)(1-galaxy);

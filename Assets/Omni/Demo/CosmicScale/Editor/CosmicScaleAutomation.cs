@@ -110,6 +110,11 @@ namespace Omni.CosmicScale.Editor{
                 if(!switched){throw new InvalidOperationException("ビルド対象を切り替えられませんでした: "+target);}
                 return "switched to "+target+" (active="+EditorUserBuildSettings.activeBuildTarget+")";
             }
+            if(text=="gasmaps:on"||text=="gasmaps:off"){
+                // 木星・海王星の NASA の画像を使うか（Windows）。off で手続きだけの描き方（WebGPU と同じ）と見比べる。
+                CosmicGasGiantMaps.Enabled=text=="gasmaps:on";CosmicGasGiantMaps.Write();
+                return "gasmaps="+CosmicGasGiantMaps.Enabled+" mix="+CosmicGasGiantMaps.Mix;
+            }
             if(text=="procedural:on"||text=="procedural:off"){
                 // 配布物（画像のガイドが無い）の星雲の見た目を、開発用のプロジェクトで確かめるための切り替え。焼き直しは次の EnsureBaked。
                 CosmicVolumeAtlas.PreferProceduralGuides=text=="procedural:on";

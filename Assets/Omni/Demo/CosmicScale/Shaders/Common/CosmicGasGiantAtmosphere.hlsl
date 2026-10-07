@@ -1,9 +1,10 @@
 // ガス惑星の大気（帯・流れ・渦・小渦）の色を求める関数（CosmicGasGiantSurface.hlsl と Graphs/CosmicGraphNodes.hlsl が共有します）。
-// global も材質の定数も読まない自己完結の部品です（_CosmicP0 は p0 引数で渡します: x = 自転の周期、y = 流れの強さ、z = リセットの周期、w = 巨大渦の周期）。
+// 材質の定数は読まず（画像は CosmicGasGiantMap.hlsl の global。無ければ手続きだけ）、自己完結の部品です（_CosmicP0 は p0 引数で渡します: x = 自転の周期、y = 流れの強さ、z = リセットの周期、w = 巨大渦の周期）。
 #ifndef COSMIC_GAS_GIANT_ATMOSPHERE_INCLUDED
 #define COSMIC_GAS_GIANT_ATMOSPHERE_INCLUDED
 
 #include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicNoise.hlsl"
+#include "Assets/Omni/Demo/CosmicScale/Shaders/Common/CosmicGasGiantMap.hlsl"
 
 // 緯度（sinφ = b）ごとの相対風速（自転に対する、右回りを正）。木星は赤道の強い順行ジェットと交互のジェット、海王星は赤道が逆行。
 float CosmicZonalWind(float b, uint style)
@@ -80,6 +81,9 @@ float3 CosmicGasGiantAtmosphere(float3 q, float t, float footprint, uint style, 
     float vortexPeriod = max(p0.w, 1.0);
     float3 color = 0;
     vortexTint = 0;
+    // NASA の画像を土台にする量（Windows。0 なら従来どおり手続きだけ）。画像には本物の大赤斑があるので、手続きの大赤斑の渦と色は消し、
+    // 帯の流れは弱めて（画像が引き伸ばされて崩れないよう）、動きと細かい雲・小渦・海王星の暗斑は手続きで重ねる。
+    float mapAmount = CosmicGasMapAmount(style);
     [unroll] for (int j = 0; j < 2; j++)
     {
         float tau, weight, epoch;
@@ -87,13 +91,13 @@ float3 CosmicGasGiantAtmosphere(float3 q, float t, float footprint, uint style, 
         float advance = tau * period;
         // 帯ごとの相対流（極軸まわり）。
         float wind = CosmicZonalWind(q.y, style);
-        float3 p = CosmicRotateY(q, wind * flowStrength * advance * 0.02);
+        float3 p = CosmicRotateY(q, wind * flowStrength * advance * 0.02 * lerp(1.0, 0.3, mapAmount));
         // 巨大渦: 木星の大赤斑（南緯22°）、海王星の大暗斑（南緯20°）。経度方向にゆっくり漂流します。
         float drift = (style == 1 ? 0.010 : -0.004) * t;
         float lat = style == 1 ? -0.35 : -0.38;
         float3 center = normalize(float3(cos(lat) * cos(drift + seed), sin(lat), cos(lat) * sin(drift + seed)));
         float grsMask;
-        p = CosmicApplyVortex(p, center, style == 1 ? 0.10 : 0.15, 1.6, advance * 6.2831 / vortexPeriod, grsMask);
+        p = CosmicApplyVortex(p, center, style == 1 ? 0.10 : 0.15, 1.6, advance * 6.2831 / vortexPeriod * (style == 0 ? 1.0 - mapAmount : 1.0), grsMask);
         // 小渦（白斑）: 寿命のある 8 個。
         float ovalMask = 0;
         [loop] for (int k = 0; k < 8; k++)
@@ -119,6 +123,13 @@ float3 CosmicGasGiantAtmosphere(float3 q, float t, float footprint, uint style, 
         // 経度方向に伸びた細かい雲（緯度方向の周波数を高く）。
         float clouds = CosmicFbm(domain * float3(2.5, 9.0, 2.5) + warp * 2.0, 7, footprint * 9.0, 2.2, 0.55);
         float3 c = CosmicBandColor(b, clouds, style);
+        if (mapAmount > 0.0)
+        {
+            // 画像の色の上に、画像より細かい雲の濃淡を重ねる（海王星は 1024×512 なので特に効く）。
+            float3 mapColor = CosmicGasMapColor(p, style, footprint) * (0.84 + 0.32 * (0.5 + 0.5 * clouds));
+            c = lerp(c, mapColor, mapAmount);
+            if (style == 0u) { grsMask *= 1.0 - mapAmount; }
+        }
         // 大赤斑の色（赤橙の芯）と、海王星の大暗斑（暗い青）。
         float3 spot = style == 1 ? float3(0.05, 0.10, 0.35) : float3(0.72, 0.30, 0.16);
         // 土星には大赤斑のような目立つ渦を描きません。

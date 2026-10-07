@@ -998,6 +998,58 @@ namespace Omni.CosmicScale.Tests{
         /// （2026-10-08 のユーザーの指摘「リングの右側だけ半径が大きく見える」は、弧が全周の約 4 割あり片側の外縁だけが濃く見えたため）。
         /// 弧の方位と幅は CosmicSaturnRingShading.hlsl の定数（シェーダーは C# から読めない）なので、その定数を読んで確かめる。
         /// </summary>
+        /// <summary>
+        /// ガス惑星の NASA の画像（2026-10-08 のユーザーの指示「Windows ビルドは NASA の画像、WebGPU はプロシージャル」）: 画像は木星・海王星だけで、
+        /// 資産が無い・参照が無い・無効のときは混ぜる量が 0（手続きだけ）。画像の資産は Scene Builder が用意した 4096×2048 と 1024×512 で、
+        /// ミップを持つ。WebGPU のビルドは参照を外し（元へ戻せる）、Windows のビルドは参照したまま。
+        /// </summary>
+        [Test]
+        public void GasGiantMapsAreUsedOnlyWhereAnImageIsAssigned(){
+            bool savedEnabled=CosmicGasGiantMaps.Enabled;
+            try{
+                CosmicGasGiantMaps.Enabled=true;
+                CosmicGasGiantMaps.Clear();
+                Assert.That(CosmicGasGiantMaps.Mix,Is.EqualTo(Vector4.zero),"資産が無いときは手続きだけ");
+                var set=ScriptableObject.CreateInstance<CosmicGasGiantMapSet>();
+                try{
+                    CosmicGasGiantMaps.Use(set);
+                    Assert.That(CosmicGasGiantMaps.Mix,Is.EqualTo(Vector4.zero),"画像の参照が無いときは手続きだけ");
+                    set.Jupiter=Texture2D.whiteTexture;
+                    Assert.That(CosmicGasGiantMaps.Mix,Is.EqualTo(new Vector4(1,0,0,0)),"木星だけ画像");
+                    set.Neptune=Texture2D.whiteTexture;
+                    Assert.That(CosmicGasGiantMaps.Mix,Is.EqualTo(new Vector4(1,1,0,0)),"木星と海王星（土星は画像を持たない）");
+                    CosmicGasGiantMaps.Enabled=false;
+                    Assert.That(CosmicGasGiantMaps.Mix,Is.EqualTo(Vector4.zero),"無効のときは手続きだけ");
+                }finally{CosmicGasGiantMaps.Clear();UnityEngine.Object.DestroyImmediate(set);}
+            }finally{CosmicGasGiantMaps.Enabled=savedEnabled;}
+        }
+
+        [Test]
+        public void SceneBuilderPreparesTheNasaMapsAndTheWebGpuBuildStripsThemReversibly(){
+            var assets=UnityEditor.AssetDatabase.LoadAssetAtPath<CosmicGasGiantMapSet>(CosmicGasGiantMapBuilder.SetPath);
+            Assert.That(assets,Is.Not.Null,"Scene Builder が用意する資産");
+            Assert.That(assets.Jupiter,Is.Not.Null);Assert.That(assets.Neptune,Is.Not.Null);
+            Assert.That((assets.Jupiter.width,assets.Jupiter.height),Is.EqualTo((4096,2048)),"木星は Cassini の地図から作った 4096×2048");
+            Assert.That((assets.Neptune.width,assets.Neptune.height),Is.EqualTo((1024,512)),"海王星は NASA の 3D モデルの画像 1024×512");
+            Assert.That(assets.Jupiter.mipmapCount,Is.GreaterThan(1));
+            Assert.That(assets.Jupiter.wrapModeU,Is.EqualTo(TextureWrapMode.Repeat));
+            Assert.That(assets.Jupiter.wrapModeV,Is.EqualTo(TextureWrapMode.Clamp));
+            // 本物の資産は触らず、同じ手順を一時の資産で確かめる。
+            const string temporary=CosmicScaleSceneBuilder.Folder+"/Data/GasGiantMapsTemporary.asset";
+            var copy=ScriptableObject.CreateInstance<CosmicGasGiantMapSet>();
+            copy.Jupiter=assets.Jupiter;copy.Neptune=assets.Neptune;
+            UnityEditor.AssetDatabase.CreateAsset(copy,temporary);
+            try{
+                Action restore=CosmicScalePlayerBuilder.StripGasGiantMaps(temporary);
+                Assert.That(copy.Jupiter,Is.Null,"WebGPU のビルドの間は参照を外す");
+                Assert.That(copy.Neptune,Is.Null);
+                restore();
+                Assert.That(copy.Jupiter,Is.SameAs(assets.Jupiter),"ビルドの後は元へ戻す");
+                Assert.That(copy.Neptune,Is.SameAs(assets.Neptune));
+                Assert.That(CosmicScalePlayerBuilder.StripGasGiantMaps(CosmicScaleSceneBuilder.Folder+"/Data/NoSuchMaps.asset"),Is.Not.Null,"資産が無くても落ちない");
+            }finally{UnityEditor.AssetDatabase.DeleteAsset(temporary);}
+        }
+
         [Test]
         public void NeptuneAdamsArcsCoverAboutOneTenthOfTheRing(){
             string path=System.IO.Path.Combine(Application.dataPath,"Omni/Demo/CosmicScale/Shaders/Common/CosmicSaturnRingShading.hlsl");

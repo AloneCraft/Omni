@@ -235,6 +235,8 @@ namespace Omni.CosmicScale.Editor{
             ConfigureObserverView(directorObject,director,observer);
             ComputeShader volumeBake=Load<ComputeShader>(VolumeBakePath);
             director.ConfigureVolumeBake(volumeBake);EditorUtility.SetDirty(director);
+            // 木星・海王星の NASA の画像（Windows のビルドだけが使う。WebGPU のビルドは CosmicScalePlayerBuilder が参照を外す）。
+            director.ConfigureGasGiantMaps(CosmicGasGiantMapBuilder.EnsureAssets());EditorUtility.SetDirty(director);
             CosmicVolumeAtlas.EnsureBaked(volumeBake);
             int swept=Sweep(world);
             RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=Color.black;
