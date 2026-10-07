@@ -1,42 +1,76 @@
 using System;
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
 namespace Omni.Verification.Editor
 {
     /// <summary>
-    /// PlayとPlayer Buildで、比較SceneのRadialの列をRadial版へ差し替えます（<see cref="RadialComparisonScope"/>）。
+    /// Edit Mode、Play、Player Buildで、比較SceneのRadialの列をRadial版へ差し替えます（<see cref="RadialComparisonScope"/>）。
     /// </summary>
     /// <remarks>
-    /// 比較Sceneは元（URP）のMaterialだけを保存します。Lightingの検証のように実行中にURPとRadialを切り替えて見比べる
-    /// Sceneは、実行の前にRadial版が要ります。Playでは開始時とPlay中に読み込まれたSceneへ、Player Buildでは
-    /// Build用のSceneの写しへ差し替えます。どちらも元のSceneファイルは変えません（PlayのSceneは終了で捨てられる）。
-    /// Radial版は<c>Assets/Radial</c>に作る追跡しない生成物で、Player Buildの前にRadial版の候補を用意します。
+    /// <para>
+    /// 比較Sceneは元（URP）のMaterialだけを保存します。Edit Modeでは、比較Sceneを開くと次のEditor更新でRadialの列を差し替え、
+    /// 保存の直前・閉じる時・Domain Reloadの前・Playへ入る前に元へ戻します（保存の後とEdit Modeへ戻った後に差し替え直す）。
+    /// Sceneは未保存の変更にしません。差し替えている間にRadialの列のRendererのMaterialを手で替えると、戻す時に保存していた
+    /// 元のMaterialへ戻ります。開いた直後に同じ処理の中でSceneを調べる自動化とテストは、差し替える前の状態を見ます。
+    /// </para>
+    /// <para>
+    /// Playでは開始時とPlay中に読み込まれたSceneへ、Player BuildではBuild用のSceneの写しへ差し替えます（戻さない。
+    /// PlayのSceneは終了で捨てられ、Buildの写しは元のSceneファイルではない）。Radial版は<c>Assets/Radial</c>に作る
+    /// 追跡しない生成物で、Player Buildの前にRadial版の候補を用意します。
+    /// </para>
     /// </remarks>
     [InitializeOnLoad]
     internal static class RadialComparisonPlayAndBuild
     {
+        private static readonly Dictionary<Scene, RadialComparisonScope> s_EditScopes =
+            new Dictionary<Scene, RadialComparisonScope>();
+
         static RadialComparisonPlayAndBuild()
         {
             EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
             SceneManager.sceneLoaded -= OnSceneLoaded;
             SceneManager.sceneLoaded += OnSceneLoaded;
+            EditorSceneManager.sceneOpened -= OnSceneOpened;
+            EditorSceneManager.sceneOpened += OnSceneOpened;
+            EditorSceneManager.sceneSaving -= OnSceneSaving;
+            EditorSceneManager.sceneSaving += OnSceneSaving;
+            EditorSceneManager.sceneSaved -= OnSceneSaved;
+            EditorSceneManager.sceneSaved += OnSceneSaved;
+            EditorSceneManager.sceneClosing -= OnSceneClosing;
+            EditorSceneManager.sceneClosing += OnSceneClosing;
+            AssemblyReloadEvents.beforeAssemblyReload -= RestoreAllEditScopes;
+            AssemblyReloadEvents.beforeAssemblyReload += RestoreAllEditScopes;
+            // 起動時のScene復元とDomain Reloadの後は sceneOpened を通らないため、ロード済みSceneへ当て直します。
+            ScheduleEditApply();
         }
+
+        /// <summary>Edit Modeで差し替えている比較Sceneの数です。</summary>
+        internal static int EditScopeCount => s_EditScopes.Count;
 
         private static void OnPlayModeStateChanged(PlayModeStateChange change)
         {
-            if (change != PlayModeStateChange.EnteredPlayMode)
+            switch (change)
             {
-                return;
-            }
-
-            for (int index = 0; index < SceneManager.sceneCount; index++)
-            {
-                ApplyForPlay(SceneManager.GetSceneAt(index));
+                case PlayModeStateChange.ExitingEditMode:
+                    // Play用のSceneは編集中の状態から作られるので、元のMaterialへ戻してから入ります。
+                    RestoreAllEditScopes();
+                    break;
+                case PlayModeStateChange.EnteredPlayMode:
+                    for (int index = 0; index < SceneManager.sceneCount; index++)
+                    {
+                        ApplyForPlay(SceneManager.GetSceneAt(index));
+                    }
+                    break;
+                case PlayModeStateChange.EnteredEditMode:
+                    ScheduleEditApply();
+                    break;
             }
         }
 
@@ -45,6 +79,86 @@ namespace Omni.Verification.Editor
             if (EditorApplication.isPlaying)
             {
                 ApplyForPlay(scene);
+            }
+        }
+
+        private static void OnSceneOpened(Scene scene, OpenSceneMode mode)
+        {
+            ScheduleEditApply();
+        }
+
+        private static void OnSceneSaving(Scene scene, string path)
+        {
+            RestoreEditScope(scene);
+        }
+
+        private static void OnSceneSaved(Scene scene)
+        {
+            ScheduleEditApply();
+        }
+
+        private static void OnSceneClosing(Scene scene, bool removingScene)
+        {
+            RestoreEditScope(scene);
+        }
+
+        private static void ScheduleEditApply()
+        {
+            EditorApplication.delayCall -= ApplyToLoadedScenesInEditMode;
+            EditorApplication.delayCall += ApplyToLoadedScenesInEditMode;
+        }
+
+        private static void ApplyToLoadedScenesInEditMode()
+        {
+            if (Application.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode ||
+                BuildPipeline.isBuildingPlayer)
+            {
+                return;
+            }
+
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+            {
+                // コンパイルや取り込みの最中は、次の更新でやり直します（Domain Reloadなら静的コンストラクタが当て直す）。
+                ScheduleEditApply();
+                return;
+            }
+
+            for (int index = 0; index < SceneManager.sceneCount; index++)
+            {
+                Scene scene = SceneManager.GetSceneAt(index);
+                if (s_EditScopes.ContainsKey(scene) || !RadialComparisonAssets.IsComparisonScene(scene))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    s_EditScopes.Add(scene, RadialComparisonScope.Apply(scene));
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogWarning("[Omni] Could not show the Radial columns of a comparison scene: " +
+                        scene.path + ". " + exception.Message);
+                }
+            }
+        }
+
+        private static void RestoreEditScope(Scene scene)
+        {
+            if (s_EditScopes.TryGetValue(scene, out RadialComparisonScope scope))
+            {
+                s_EditScopes.Remove(scene);
+                scope.Dispose();
+            }
+        }
+
+        private static void RestoreAllEditScopes()
+        {
+            var scopes = new List<RadialComparisonScope>(s_EditScopes.Values);
+            s_EditScopes.Clear();
+            for (int index = scopes.Count - 1; index >= 0; index--)
+            {
+                scopes[index].Dispose();
             }
         }
 

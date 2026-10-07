@@ -69,7 +69,7 @@ HubのDecal fixtureは、URPのDecal Graph（package内の資産をGUIDで参照
 
 `Functions/Decal.unity`は、不透明なcyan／magentaの64×64投影checkerと、赤／緑の64×64床checkerを別々に確かめる専用Sceneです。checker textureとMaterialは`Generated`にあり、MaterialのShaderはURP既定のDecal Graph（package内の資産をGUIDで参照）です。Radialへ切り替えると、Radial版のMaterialが既存の変換器を通して`Assets/Radial`に作られ、Shaderには同梱カタログのDecal Graphを使います。View Scale Mを`1 / 10 / 100`と変えても、床と投影の模様の位置が変わらないことを確認します。
 
-各Module Sceneは、左がURP元Shader、中央がRadial恒等、右がRadial対数の3列です。保存しているのは3列とも元のURPのMaterialで、中央と右の列は、Play中と撮影（Scene操作の「Capture Module」）の間だけRadial版へ差し替えます（下の「比較Sceneと標準／対数の切替」）。各列の見出しとSceneの説明は、Play中は画面上に、Edit ModeではScene ViewとOverlayに出ます。Playで「Motion」をONにすると組が往復し、「Motion Vectors」で速度を確認できます。Particle系はPlay ModeでParticle Systemも確認してください。
+各Module Sceneは、左がURP元Shader、中央がRadial恒等、右がRadial対数の3列です。保存しているのは3列とも元のURPのMaterialで、中央と右の列は、Sceneを開いている間（Edit ModeとPlay）と撮影の間だけRadial版へ差し替えます（下の「比較Sceneと標準／対数の切替」）。各列の見出しとSceneの説明は、Play中は画面上に、Edit ModeではScene ViewとOverlayに出ます。Playで「Motion」をONにすると組が往復し、「Motion Vectors」で速度を確認できます。Particle系はPlay ModeでParticle Systemも確認してください。
 
 ## 比較Sceneと標準／対数の切替
 
@@ -77,7 +77,7 @@ URPとRadialを並べて見比べるScene（比較Scene）は、全ての列で�
 
 現時点の制限:
 
-- Edit Modeでは、Radialの列も元のURPのMaterialで描かれます。Radialの列を見るのは、Play中、Scene操作の撮影（Capture）、Player Buildです。
+- Edit Modeでは、比較Sceneを開いた次のEditor更新でRadialの列を差し替えます。Sceneは未保存の変更にしません。保存の直前、閉じる時、スクリプトの再コンパイル（Domain Reload）の前、Playへ入る前に元のMaterialへ戻し、保存の後とEdit Modeへ戻った後に差し替え直します。差し替えている間にRadialの列のRendererのMaterialを手で替えても、保存では元のMaterialが書かれます（Radialの列のMaterialを変えるときは、元のURPのMaterialを編集してください）。
 - Playの開始時とPlay中に読み込まれた比較Scene（HubがLightingのSceneを追加で読み込む場合を含む）では、Radial版へ差し替えます。PlayのSceneは終了で捨てられるので、元のSceneは変わりません。
 - Player Buildでは、Buildの前にRadial版を`Assets/Radial`へ作り、Build用のSceneの写しだけを差し替えます。Radial版を用意できなければBuildを止めます（Fail Closed）。
 - 比較Sceneがロードされている間は、Omni Manager上部の「対数レンダリング」（ロード済みScene範囲）は理由を出して止まります。比較Sceneを閉じてから切り替えてください。

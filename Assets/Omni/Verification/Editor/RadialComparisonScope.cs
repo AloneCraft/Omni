@@ -141,6 +141,11 @@ namespace Omni.Verification.Editor
             // Scene BRGはMaterialの差し替えを検知しないので、所有を作り直させます（呼び出し側が更新を消化する）。
             Omni.BatchRendering.RadialSceneBatchRendererService.RequestRebuild();
             RadialGlobalRenderSystem.MarkDirty();
+            // 差し替えは表示のためのもので、保存する変更ではありません（開いただけで「保存しますか」と聞かれないように）。
+            if (!Application.isPlaying && !scope.m_WasDirty && scene.IsValid() && scene.isLoaded && scene.isDirty)
+            {
+                ClearSceneDirtiness(scene);
+            }
             return scope;
         }
 

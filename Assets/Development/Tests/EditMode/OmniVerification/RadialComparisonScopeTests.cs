@@ -87,6 +87,33 @@ namespace Omni.Verification.Tests
                 Is.EqualTo(candidateBytes));
         }
 
+        [UnityEngine.TestTools.UnityTest]
+        public System.Collections.IEnumerator EditMode_ShowsRadialColumnsAfterOpeningWithoutDirtyingTheScene()
+        {
+            Scene scene = EditorSceneManager.OpenScene(LightmapScene, OpenSceneMode.Single);
+            LightingVerificationController controller = scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<LightingVerificationController>(true))
+                .Single();
+            Assert.That(RadialMaterialContract.DeclaresRadialTransform(controller.OmniWitnessMaterial), Is.False,
+                "開いた直後の同じ処理の中では、まだ差し替えていません。");
+
+            for (int frame = 0; frame < 5 &&
+                 !RadialMaterialContract.DeclaresRadialTransform(controller.OmniWitnessMaterial); frame++)
+            {
+                yield return null;
+            }
+
+            Assert.That(RadialMaterialContract.DeclaresRadialTransform(controller.OmniWitnessMaterial), Is.True);
+            Assert.That(scene.isDirty, Is.False);
+            Renderer candidateRenderer = scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<Renderer>(true))
+                .First(renderer => renderer.name == "Ceiling" || renderer.sharedMaterials.Any(material =>
+                    material != null && material.name.StartsWith("Omni")));
+            Assert.That(candidateRenderer.sharedMaterials.All(material =>
+                material == null || !RadialComparisonAssets.IsCandidateMaterial(material)), Is.True,
+                "候補のMaterialの枠はRadial版へ差し替わっています。");
+        }
+
         [Test]
         public void LoadedSceneLogarithmicSwitch_RefusesComparisonScenesBeforeTouchingMaterials()
         {

@@ -105,7 +105,8 @@ URPとRadialを並べて見比べる検証Sceneは、全ての列で元のMateri
 - 比較スコープ: `RadialComparisonScope.Apply(scene)`が、印の下のRenderer、Terrainの`materialTemplate`、`StandardUrpShaderExplicitPassFixture`のRadialの列、候補のMaterialの枠、`LightingVerificationController`の対数側の見本を、`RadialMaterialPreparationService.TryEnsure`の生成物へ差し替え、Disposeで戻します。開始時に未保存の変更が無かったSceneは、戻した後も未保存の変更なしに戻します。撮影では`ApplyForCapture`を使います（Scene BRGの準備・消化と2回の空撮り）。
 - Play／Player Build: `RadialComparisonPlayAndBuild`が、Playの開始時とPlay中に読み込まれた比較Scene、Build用の比較Sceneの写しへスコープを当てます（戻しません）。Buildの前に候補のRadial版を作り、用意できなければBuildを止めます。
 - 全体切替との関係: `OmniComparisonAssets`（Converter）に検証側が判定を登録し、ロード済みScene範囲の対数切替は比較Sceneがあれば止め、Project範囲では比較用のMaterialを対象外にします。テストが比較Sceneを全体切替の題材にするときは`OmniComparisonAssets.SuspendForTests()`の間だけ保護を止めます。
-- 現時点の制限: Edit ModeではRadialの列もURPで描かれます（自動で差し替えると、保存のたびに戻し、Sceneの中のMaterialを確かめるテストとも衝突するため、明示的なスコープだけにした）。`Functions/Shaders/Graphs`、`Vfx/Modules`、`GraphSamples`は、それぞれの差し替え（`ShaderGraphModuleVerification`、`VfxModuleVerification.MaterialSwap`、`GraphSampleRadialMaterials`）のままで、比較スコープへまとめていません。
+- Edit Mode: `RadialComparisonPlayAndBuild`が、比較Sceneを開いた次の`EditorApplication.delayCall`で差し替え、`sceneSaving`・`sceneClosing`・`beforeAssemblyReload`・`ExitingEditMode`で戻し、`sceneSaved`・`EnteredEditMode`・Domain Reloadの後に差し替え直します（2026-10-07、ユーザー判断）。開いた直後に同じ処理の中でSceneを調べる自動化とテスト（Moduleのビルダーの現行判定など）は、差し替える前の状態を見ます。差し替え中にRadialの列のRendererのMaterialを手で替えても、戻す時に保存していたMaterialへ戻ります。
+- 現時点の制限: `Functions/Shaders/Graphs`、`Vfx/Modules`、`GraphSamples`は、それぞれの差し替え（`ShaderGraphModuleVerification`、`VfxModuleVerification.MaterialSwap`、`GraphSampleRadialMaterials`）のままで、比較スコープへまとめていません。
 
 ## VFX Graph
 
