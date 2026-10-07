@@ -6325,7 +6325,7 @@ public static class OmniOpenEditorAutomation
 
         // Omni側のレーン（OmniDiffuse）は元のURP Litで保存しているので、撮影の間だけRadial版へ差し替えます。
         using Omni.Verification.Editor.RadialComparisonScope comparison =
-            Omni.Verification.Editor.RadialComparisonScope.ApplyForCapture(scene);
+            Omni.Verification.Editor.RadialComparisonScope.Apply(scene);
 
         Camera camera = Camera.main;
         if (camera == null || !camera.gameObject.activeInHierarchy)

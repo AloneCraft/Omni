@@ -243,7 +243,7 @@ namespace Omni.Verification.Editor
                         "Lightmap verification controller was not found.");
                 }
                 // 対数側の見本（Omni*）は元のURP Litで保存しているので、撮影の間だけRadial版へ差し替えます。
-                using RadialComparisonScope comparison = RadialComparisonScope.ApplyForCapture(scene);
+                using RadialComparisonScope comparison = RadialComparisonScope.Apply(scene);
                 // 導入先の有効なURP資産で撮ります。必要な設定が無ければ撮影しません。
                 if (!controller.TryValidateActivePipeline(out string pipelineReason))
                 {
@@ -346,7 +346,7 @@ namespace Omni.Verification.Editor
                         "Reflection Probe verification controller was not found.");
                 }
                 // 対数側の見本（Omni*）は元のURP Litで保存しているので、撮影の間だけRadial版へ差し替えます。
-                using RadialComparisonScope comparison = RadialComparisonScope.ApplyForCapture(scene);
+                using RadialComparisonScope comparison = RadialComparisonScope.Apply(scene);
                 // 導入先の有効なURP資産で撮ります。必要な設定が無ければ撮影しません。
                 if (!controller.TryValidateActivePipeline(out string pipelineReason))
                 {

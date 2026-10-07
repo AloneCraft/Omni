@@ -541,9 +541,9 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ### LIGHT-CAPTURE-001: Lightmapの撮影で比較できる画素が0
 
-- 状態: 2026-10-07に合格（比較画素988、一致率0.9993）。比較スコープの撮影（`RadialComparisonScope.ApplyForCapture`）で、撮影の前にScene BRGを作り直してSceneの有効なCameraで2回描くようにした後から。なぜ直ったかは確かめていない（推測: 深度の標本が揃わなかったのは、撮影の最初の描画で常駐データが揃っていなかったため）。以下は2026-09-30の記録。
-- APVの撮影（`capture-lighting-apv`）は2026-10-07に比較画素0（2026-09-20は142）。標準側の見本を含む部屋全体が画像に写らない。比較スコープを入れる前の材質（カタログのLit）へ戻しても同じなので、今回の変更より前からの不具合。撮影の後、品質レベルのURP資産が外れたままになり、続く撮影が「requires an active URP asset」で止まる（`restore-pc-high-pipeline`で戻す）。
-- Reflection Probeの撮影は2026-10-07も比較画素984、一致率0.936で2026-09-30と同じ。その後の地面の影の確認（標準側とOmni側とも影の画素0）で止まる。
+- 状態: 2026-10-07に合格（比較画素988）。2026-09-30の0画素から何が変わって合格したかは確かめていない。以下は2026-09-30の記録。
+- 2026-10-07の経緯: Lightingの撮影に比較スコープを入れた3b536dd2で、撮影の前にScene BRGの準備と消化（`PrepareLoadedSceneSidecarsForAutomation`と`ProcessPendingChanges`）を挟んだため、APVが0画素、反射が地面の影の確認（標準側も影0）で止まった。私（このセッション）は一度「変更前からの不具合」と誤って判断した（材質だけを戻し、撮影のコードは戻していなかった）。別セッションが隔離環境で0bcb758d・9f774f78・3b536dd2を比べて原因を確定し、Lightingの撮影を`RadialComparisonScope.Apply`だけにして直した。直した後はAPV 747画素・比1.0001で合格、反射は地面の影の確認を通り、主な計測は比較画素984・一致率0.936（不合格、2026-09-30と同じ）、Lightmapは988画素で合格、実時間の影の一致も合格。
+- APVの撮影の後、品質レベルのURP資産が外れたままになり、続く撮影が「requires an active URP asset」で止まることがある（`restore-pc-high-pipeline`で戻す）。
 - Lightingのテストを流した直後の`build-standard-urp-verification`で、Module 11（SpatialMappingOcclusion）が1回だけ0画素で失敗した。続けて2回流すと合格（2026-10-07、原因未確定）。
 - 事実: `Lightmaps.unity`の`LightingVerificationController.feature`が2（固定した列挙値ではTerminalLighting）で保存されていて、`capture-lighting-lightmap`は「Lightmap verification controller was not found.」で止まっていた（以前の合格記録は無い）。値を3（Lightmaps）へ直すと撮影まで進むが、`pixels=0`で不合格になる。`Lightmaps-inputs.json`では、GPU IDの画素は標準側とOmni側とも2975あるのに、深度で見える標本が標準側21、Omni側988で、比較した深度標本は0（2197件すべて除外）。品質レベルはPC High（PC_High）で、撮影に使うURP資産は修正前と同じ。
 - 同じ撮影条件のReflection Probe（`capture-lighting-reflection`）は、比較画素984、一致率0.936で不合格（今回の変更の前後で撮影条件は同じ）。

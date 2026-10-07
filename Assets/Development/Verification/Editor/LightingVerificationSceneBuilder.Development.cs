@@ -434,7 +434,7 @@ namespace Omni.Verification.Editor
                     LightingVerificationPaths.AdaptiveProbeVolumeScene,
                     OpenSceneMode.Single);
                 // 対数側の見本（Omni*）は元のURP Litで保存しているので、撮影の間だけRadial版へ差し替えます。
-                using RadialComparisonScope comparison = RadialComparisonScope.ApplyForCapture(scene);
+                using RadialComparisonScope comparison = RadialComparisonScope.Apply(scene);
                 LightingVerificationController controller =
                     Object.FindAnyObjectByType<LightingVerificationController>();
                 if (controller == null ||

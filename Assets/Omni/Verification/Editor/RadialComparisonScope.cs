@@ -149,44 +149,6 @@ namespace Omni.Verification.Editor
             return scope;
         }
 
-        /// <summary>
-        /// 撮影用に差し替えます。<see cref="Apply"/>の後、差し替えたMaterialのScene BRG sidecarを用意し、
-        /// Scene BRGの再構築を消化します（BRGは差し替えを検知しないため）。
-        /// </summary>
-        public static RadialComparisonScope ApplyForCapture(Scene scene)
-        {
-            RadialComparisonScope scope = Apply(scene);
-            try
-            {
-                Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration
-                    .PrepareLoadedSceneSidecarsForAutomation();
-                Omni.BatchRendering.RadialSceneBatchRendererService.ProcessPendingChanges();
-                RadialGlobalRenderSystem.MarkDirty();
-                // 作り直したScene BRGは最初の描画で常駐データを揃えるため、Sceneのカメラで2回描いてから撮らせます。
-                for (int warmup = 0; warmup < 2; warmup++)
-                {
-                    foreach (GameObject root in scene.GetRootGameObjects())
-                    {
-                        foreach (Camera camera in root.GetComponentsInChildren<Camera>(false))
-                        {
-                            if (!camera.isActiveAndEnabled)
-                            {
-                                continue;
-                            }
-                            RadialGlobalRenderSystem.ApplyForCamera(camera);
-                            camera.Render();
-                        }
-                    }
-                }
-            }
-            catch
-            {
-                scope.Dispose();
-                throw;
-            }
-            return scope;
-        }
-
         /// <summary>差し替えたMaterialを元へ戻します。</summary>
         public void Dispose()
         {
