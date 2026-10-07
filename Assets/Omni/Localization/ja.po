@@ -3939,3 +3939,6 @@ msgstr "写像はごく近い範囲も圧縮するため、論理 Near 平面を
 
 msgid "The slope near the origin is M / ln(2); even M = 1 does not make the curve an identity transform."
 msgstr "原点近くの傾きは M / ln(2) です。M = 1 でも曲線は恒等変換になりません。"
+
+msgid "This scene uses a RadialCamera, but {0} Renderers under a LogicalTransform still use standard materials and are hidden in the Radial view. Select \"Logarithmic Rendering\" at the top of Omni Manager (opened from the Omni overlay in the Scene View) to convert them."
+msgstr "このSceneはRadialCameraを使っていますが、LogicalTransformの下のRenderer {0}個が標準のMaterialのままで、Radialの画面では非表示です。Omni Manager（Scene ViewのOmniのOverlayから開きます）の上部で「対数レンダリング」を選ぶと切り替わります。"

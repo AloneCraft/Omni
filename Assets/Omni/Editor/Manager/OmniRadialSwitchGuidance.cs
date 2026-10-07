@@ -1,0 +1,135 @@
+using System.Collections.Generic;
+using Omni.Converter;
+using Omni.Localization;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Omni.Editor.Manager
+{
+    /// <summary>
+    /// RadialCameraが有効なのにLogical Transformの下の物体が標準Materialのままのとき、対数への切替が必要だと案内します。
+    /// </summary>
+    /// <remarks>
+    /// 配布するデモは標準状態で保存し、利用者が対数へ切り替えます（RadialCameraは有効のまま保存）。
+    /// 標準Materialの物体はRadialCameraの画面で安全側に非表示になるため、案内が無いと開いた直後に何も見えません。
+    /// Sceneを開いたときと起動後（起動時のScene復元は<see cref="EditorSceneManager.sceneOpened"/>を通らない）に判定し、
+    /// Scene Viewへ一時通知を出します。常設の案内はOmni Manager上部が<see cref="Describe"/>で表示します。
+    /// </remarks>
+    [InitializeOnLoad]
+    internal static class OmniRadialSwitchGuidance
+    {
+        static OmniRadialSwitchGuidance()
+        {
+            EditorSceneManager.sceneOpened += (_, _) => Schedule();
+            Schedule();
+        }
+
+        private static void Schedule()
+        {
+            EditorApplication.delayCall -= NotifyIfNeeded;
+            EditorApplication.delayCall += NotifyIfNeeded;
+        }
+
+        private static void NotifyIfNeeded()
+        {
+            if (Application.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode)
+                return;
+            string message = Describe();
+            if (string.IsNullOrEmpty(message))
+                return;
+            Debug.Log("[Omni] " + message + "\n" + string.Join("\n", s_Examples));
+            foreach (SceneView view in SceneView.sceneViews)
+                view.ShowNotification(new GUIContent(message), 8.0);
+        }
+
+        /// <summary>
+        /// 案内が必要なら文面を、不要なら空文字を返します。対象はロード済みSceneで、有効なRadialCameraがあり、
+        /// Logical Transformの下に対数版でない（2Dなど変換対象外を除く）Materialを使うRendererがある場合です。
+        /// </summary>
+        internal static string Describe()
+        {
+            if (!HasEnabledRadialCamera())
+                return string.Empty;
+            int count = CountStandardRenderersUnderLogicalTransforms();
+            if (count == 0)
+                return string.Empty;
+            return OmniL10n.Tr(
+                "This scene uses a RadialCamera, but {0} Renderers under a LogicalTransform still use standard " +
+                "materials and are hidden in the Radial view. Select \"Logarithmic Rendering\" at the top of " +
+                "Omni Manager (opened from the Omni overlay in the Scene View) to convert them.", count);
+        }
+
+        private static string s_CachedDescription = string.Empty;
+        private static double s_CachedAt = double.NegativeInfinity;
+
+        /// <summary>OnGUIから毎回全Rendererを走査しないよう、2秒だけ結果を使い回します。</summary>
+        internal static string DescribeCached()
+        {
+            double now = EditorApplication.timeSinceStartup;
+            if (now - s_CachedAt > 2.0)
+            {
+                s_CachedDescription = Describe();
+                s_CachedAt = now;
+            }
+            return s_CachedDescription;
+        }
+
+        private static bool HasEnabledRadialCamera()
+        {
+            foreach (Camera camera in OmniCameraScanner.EnumerateCameras())
+            {
+                RadialCamera radial = camera.GetComponent<RadialCamera>();
+                if (radial != null && radial.enabled && camera.isActiveAndEnabled)
+                    return true;
+            }
+            return false;
+        }
+
+        private static readonly List<string> s_Examples = new List<string>();
+
+        private static string GetHierarchyPath(UnityEngine.Transform transform)
+        {
+            string path = transform.name;
+            for (UnityEngine.Transform parent = transform.parent; parent != null; parent = parent.parent)
+                path = parent.name + "/" + path;
+            return path;
+        }
+
+        private static int CountStandardRenderersUnderLogicalTransforms()
+        {
+            int count = 0;
+            s_Examples.Clear();
+            var materials = new List<Material>();
+            for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
+            {
+                Scene scene = SceneManager.GetSceneAt(sceneIndex);
+                if (!scene.isLoaded)
+                    continue;
+                foreach (GameObject root in scene.GetRootGameObjects())
+                {
+                    foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+                    {
+                        if (renderer.GetComponentInParent<Omni.Logical.Transform>(true) == null)
+                            continue;
+                        renderer.GetSharedMaterials(materials);
+                        for (int index = 0; index < materials.Count; index++)
+                        {
+                            Material material = materials[index];
+                            if (material == null || material.shader == null ||
+                                RadialMaterialContract.DeclaresRadialTransform(material) ||
+                                OmniRadialExemptShaders.IsExempt(material.shader))
+                                continue;
+                            count++;
+                            if (s_Examples.Count < 10)
+                                s_Examples.Add(scene.name + ": " + GetHierarchyPath(renderer.transform) + " (" + material.name + ")");
+                            break;
+                        }
+                    }
+                }
+            }
+            return count;
+        }
+    }
+}

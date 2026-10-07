@@ -60,6 +60,12 @@ Hubの詳しい操作と機能別Sceneは[Verification README](../Verification/R
 
 ## デモ
 
+デモは標準レンダリングの状態で配布しています。標準から対数へ切り替える手順を、デモで試せるようにするためです。デモのSceneはRadialCameraが有効なまま保存してあり、Materialが標準のままだとLogical Transformの下の物体はRadialの画面に表示されません。Sceneを開くとScene Viewに案内が出るので、次の手順で切り替えます。
+
+1. Scene ViewのOmniのOverlayからOmni Managerを開きます。
+2. 上部の「対数レンダリング」を選びます。必要な対数版のShaderが作られ、MaterialのShaderが対数版へ切り替わります。
+3. 元に戻すときは「標準レンダリング」を選びます。
+
 - `Assets/Omni/Demo/EarthToMoon/EarthToMoon.unity`は、巨大座標、天体間移動、月面詳細をまとめて確認するデモです。
 - `Assets/Omni/Demo/SolarSystem/SolarSystem.unity`は、太陽、8惑星、月と19衛星の計29天体を実寸・実距離・実時刻（1900〜2050年）で見て回るデモです。クリックで天体を選び、ドラッグで周回、ホイールでズームできます。日食・月食・土星の環の影を含む照明、情報パネル、日本語／英語の表示を備えます。操作は画面下の説明にあります。
   - SolarSystemは地球の画像を`Demo/EarthToMoon`、月の画像を`Demo/PlanetSurface`から読むので、`Demo`フォルダー全体を取り込んでください（`SolarSystem`だけを取り込むと地球と月の画像が欠けます）。

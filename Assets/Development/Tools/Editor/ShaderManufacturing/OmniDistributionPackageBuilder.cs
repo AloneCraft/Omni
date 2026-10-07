@@ -194,6 +194,8 @@ namespace Omni.Editor.Manager
                 }
             }
 
+            violations.AddRange(CollectStandardStateViolations(paths));
+
             HashSet<string> importedGuids=CollectImportedSampleGuids();
             foreach(string path in paths)
             {
@@ -212,6 +214,67 @@ namespace Omni.Editor.Manager
                     $"Package dependency check failed: {violations.Count} violation(s). First: "+
                     violations[0]+". See "+reportPath);
             }
+        }
+
+        private static readonly string[] s_YamlAssetExtensions=
+        {
+            ".mat",".unity",".prefab",".asset",".controller",".overrideController",".anim",
+            ".playable",".signal",".mask",".lighting",".terrainlayer",".brush",".preset",
+        };
+
+        private static readonly System.Text.RegularExpressions.Regex s_GuidReference=
+            new System.Text.RegularExpressions.Regex(@"guid: ([0-9a-f]{32})");
+
+        /// <summary>
+        /// 配布物は標準状態で保存し、利用者が対数へ切り替えます。配布するYAML資産が
+        /// <c>Assets/Radial</c>の生成物を参照している（対数のまま保存した）か、解決できないGUID
+        /// （生成物を消したcloneで対数のまま保存した参照など）を持つなら、違反として返します。
+        /// <see cref="AssetDatabase.GetDependencies(string,bool)"/>は解決できないGUIDを返さないので、本文を読みます。
+        /// </summary>
+        internal static List<string> CollectStandardStateViolations(IEnumerable<string> paths)
+        {
+            var violations=new List<string>();
+            var resolved=new Dictionary<string,string>(StringComparer.Ordinal);
+            foreach(string path in paths)
+            {
+                string extension=Path.GetExtension(path);
+                if(Array.FindIndex(s_YamlAssetExtensions,
+                        candidate=>candidate.Equals(extension,StringComparison.OrdinalIgnoreCase))<0)
+                {
+                    continue;
+                }
+                string text=File.ReadAllText(Path.GetFullPath(path));
+                if(!text.StartsWith("%YAML",StringComparison.Ordinal))
+                {
+                    continue;
+                }
+                var reported=new HashSet<string>(StringComparer.Ordinal);
+                foreach(System.Text.RegularExpressions.Match match in s_GuidReference.Matches(text))
+                {
+                    string guid=match.Groups[1].Value;
+                    if(!reported.Add(guid))
+                    {
+                        continue;
+                    }
+                    if(!resolved.TryGetValue(guid,out string target))
+                    {
+                        target=AssetDatabase.GUIDToAssetPath(guid);
+                        resolved.Add(guid,target);
+                    }
+                    if(string.IsNullOrEmpty(target))
+                    {
+                        violations.Add("Unresolved GUID (save the asset in the standard state): "+
+                            path+" -> "+guid);
+                    }
+                    else if(target.StartsWith(
+                                OmniGeneratedAssetPaths.UserDataRoot+"/",StringComparison.OrdinalIgnoreCase))
+                    {
+                        violations.Add("References a generated Radial asset (switch to standard before export): "+
+                            path+" -> "+target);
+                    }
+                }
+            }
+            return violations;
         }
 
         /// <summary>配布物、package内の資産、Assets外（組込み資源など）への依存ならtrueです。</summary>

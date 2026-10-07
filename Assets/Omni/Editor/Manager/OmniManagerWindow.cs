@@ -256,6 +256,12 @@ namespace Omni.Editor.Manager
             }
 
             DrawPlayModeNotice();
+            if(!m_SwitchPending){
+                string guidance=OmniRadialSwitchGuidance.DescribeCached();
+                if(!string.IsNullOrEmpty(guidance)){
+                    EditorGUILayout.HelpBox(guidance,MessageType.Info);
+                }
+            }
             RadialRenderingSwitch.State warningState =
                 m_RadialSwitchStateCache != null &&
                 m_RadialSwitchStateCache.HasUnreliableWarning
