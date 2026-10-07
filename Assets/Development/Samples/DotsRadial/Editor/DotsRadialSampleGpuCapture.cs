@@ -70,6 +70,14 @@ namespace Omni.Development.DotsRadial.Editor
                         "DOTS Radial GPU capture requires stable, unpaused Play Mode.");
                 }
 
+                // 展示の観測はRadial版のMaterialで行います。標準で保存したサンプルは先に変換します。
+                if (DotsRadialSampleConversion.GetState() != DotsRadialSampleShaderState.Radial)
+                {
+                    throw new InvalidOperationException(
+                        "Convert the DOTS Radial sample to Radial before the GPU capture " +
+                        "(dots-radial-convert). State: " + DotsRadialSampleConversion.GetState());
+                }
+
                 Scene scene = SceneManager.GetActiveScene();
                 string expectedPath = DotsRadialSampleBuilder.ThreeDimensionalScenePath;
                 if (!scene.IsValid() || !scene.isLoaded ||

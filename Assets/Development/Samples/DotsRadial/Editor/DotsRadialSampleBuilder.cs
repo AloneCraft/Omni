@@ -149,8 +149,8 @@ namespace Omni.Development.DotsRadial.Editor
             for (int index = 0; index < catalog.Entries.Count; index++)
             {
                 DotsRadialCatalogAsset.Entry entry = catalog.Entries[index];
-                if (entry.Material == null || entry.Mesh == null || entry.Material.shader == null ||
-                    !string.Equals(entry.Material.shader.name, entry.ShaderName, StringComparison.Ordinal) ||
+                if (entry.Material == null || entry.Mesh == null ||
+                    !entry.IsExpectedShader(entry.Material.shader) ||
                     !shaderNames.Add(entry.ShaderName))
                 {
                     throw new InvalidOperationException(
@@ -193,6 +193,7 @@ namespace Omni.Development.DotsRadial.Editor
             {
                 DotsRadialShaderDefinition definition = definitions[index];
                 Material material = CreateMaterial(definition, index);
+                string standardShaderName = material.shader.name;
                 Mesh mesh = SelectMesh(definition.Family, index, in meshes);
                 GetExhibitTransform(
                     definition.Family,
@@ -203,6 +204,7 @@ namespace Omni.Development.DotsRadial.Editor
                 var entry = new DotsRadialCatalogAsset.Entry();
                 entry.Configure(
                     in definition,
+                    standardShaderName,
                     material,
                     mesh,
                     position.x.ToString("R", CultureInfo.InvariantCulture),
@@ -222,12 +224,12 @@ namespace Omni.Development.DotsRadial.Editor
             in DotsRadialShaderDefinition definition,
             int index)
         {
-            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(definition.AssetPath);
-            shader ??= Shader.Find(definition.ShaderName);
+            // サンプルは標準URPのShaderで保存します。Radial版へはDotsRadialSampleConversionで切り替えます。
+            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(definition.SourceAssetPath);
             if (shader == null)
             {
                 throw new InvalidOperationException(
-                    "Manufactured Radial shader is missing: " + definition.ShaderName);
+                    "URP source shader is missing: " + definition.SourceAssetPath);
             }
 
             string path = MaterialRoot + "/" + definition.Id + "_" +

@@ -19,23 +19,6 @@ namespace Omni.Development.DotsRadial.Tests
 {
     public sealed class DotsRadialSampleTests
     {
-        private const string StandardUrpManifestPath =
-            "Assets/Omni/Radial/Universal Render Pipeline/StandardUrp.manifest.json";
-
-        [Serializable]
-        private sealed class StandardUrpManifest
-        {
-            public StandardUrpManifestEntry[] entries;
-        }
-
-        [Serializable]
-        private sealed class StandardUrpManifestEntry
-        {
-            public string outputPath;
-            public string shaderName;
-            public string[] capabilities;
-        }
-
         [Test]
         public void ShaderDefinitions_CoverSeventeenUniqueManufacturedShaders()
         {
@@ -50,6 +33,21 @@ namespace Omni.Development.DotsRadial.Tests
                 value.Route == DotsRadialRenderRoute.Explicit3D), Is.EqualTo(11));
             Assert.That(definitions.All(value =>
                 value.ShaderName.StartsWith("Omni/Radial/", StringComparison.Ordinal)), Is.True);
+            foreach (DotsRadialShaderDefinition definition in definitions)
+            {
+                StringAssert.StartsWith(
+                    "Packages/com.unity.render-pipelines.universal/Shaders/",
+                    definition.SourceAssetPath,
+                    definition.Id);
+                Assert.That(
+                    AssetDatabase.LoadAssetAtPath<Shader>(definition.SourceAssetPath),
+                    Is.Not.Null,
+                    definition.SourceAssetPath);
+                Assert.That(
+                    Omni.Converter.OmniStandardUrpSources.GetRadialShaderName(definition.SourceAssetPath),
+                    Is.EqualTo(definition.ShaderName),
+                    definition.Id);
+            }
         }
 
         [Test]
@@ -78,16 +76,8 @@ namespace Omni.Development.DotsRadial.Tests
         }
 
         [Test]
-        public void EntitiesGraphicsShaders_ManifestKeepsPickingAndSelectionPassCapabilities()
+        public void EntitiesGraphicsShaders_KeepPickingAndSelectionPasses()
         {
-            string manifestFullPath = Path.GetFullPath(StandardUrpManifestPath);
-            Assert.That(File.Exists(manifestFullPath), Is.True, StandardUrpManifestPath);
-
-            StandardUrpManifest manifest = JsonUtility.FromJson<StandardUrpManifest>(
-                File.ReadAllText(manifestFullPath));
-            Assert.That(manifest, Is.Not.Null, StandardUrpManifestPath);
-            Assert.That(manifest.entries, Is.Not.Null, StandardUrpManifestPath);
-
             DotsRadialShaderDefinition[] entitiesGraphics =
                 DotsRadialShaderDefinitions.All
                     .Where(value => value.Route == DotsRadialRenderRoute.EntitiesGraphics)
@@ -96,42 +86,20 @@ namespace Omni.Development.DotsRadial.Tests
 
             foreach (DotsRadialShaderDefinition definition in entitiesGraphics)
             {
-                StandardUrpManifestEntry[] matches = manifest.entries
-                    .Where(entry => entry != null &&
-                        string.Equals(
-                            entry.outputPath,
-                            definition.AssetPath,
-                            StringComparison.Ordinal))
-                    .ToArray();
+                // 変換で得るRadial版に、Scene ViewのPickingと選択の輪郭のPassが要ります（標準URPのBakedLit等には無く、変換が足す）。
+                Shader source = AssetDatabase.LoadAssetAtPath<Shader>(definition.SourceAssetPath);
+                Assert.That(source, Is.Not.Null, definition.SourceAssetPath);
                 Assert.That(
-                    matches,
-                    Has.Length.EqualTo(1),
-                    $"{definition.DisplayName}: manifest entry must be unique.");
-
-                StandardUrpManifestEntry entry = matches[0];
-                Assert.That(
-                    entry.shaderName,
-                    Is.EqualTo(definition.ShaderName),
-                    definition.DisplayName);
-                var capabilities = new HashSet<string>(
-                    entry.capabilities ?? Array.Empty<string>(),
-                    StringComparer.Ordinal);
-                Assert.That(
-                    capabilities,
-                    Does.Contain("LightMode:Picking"),
-                    $"{definition.DisplayName}: Picking LightMode is missing.");
-                Assert.That(
-                    capabilities,
-                    Does.Contain("Pass:ScenePickingPass"),
-                    $"{definition.DisplayName}: ScenePickingPass is missing.");
-                Assert.That(
-                    capabilities,
-                    Does.Contain("LightMode:SceneSelectionPass"),
-                    $"{definition.DisplayName}: SceneSelection LightMode is missing.");
-                Assert.That(
-                    capabilities,
-                    Does.Contain("Pass:SceneSelectionPass"),
-                    $"{definition.DisplayName}: SceneSelectionPass is missing.");
+                    Omni.Converter.RadialMaterialPreparationService.TryResolveRadialShader(
+                        source, true, out Shader shader, out _, out string reason),
+                    Is.True,
+                    definition.SourceAssetPath + ": " + reason);
+                Assert.That(shader.name, Is.EqualTo(definition.ShaderName), definition.Id);
+                string[] passes = Omni.Converter.OmniUrpSubshader.PassNames(shader);
+                Assert.That(passes, Does.Contain("ScenePickingPass"),
+                    $"{shader.name}: ScenePickingPass is missing.");
+                Assert.That(passes, Does.Contain("SceneSelectionPass"),
+                    $"{shader.name}: SceneSelectionPass is missing.");
             }
         }
 
@@ -520,7 +488,11 @@ namespace Omni.Development.DotsRadial.Tests
                 DotsRadialShaderDefinition definition = DotsRadialShaderDefinitions.All[index];
                 Assert.That(entry.Material, Is.Not.Null, entry.Id);
                 Assert.That(entry.Mesh, Is.Not.Null, entry.Id);
-                Assert.That(entry.Material.shader.name, Is.EqualTo(entry.ShaderName), entry.Id);
+                // サンプルは標準URPのShaderで保存します（Radial版へはサンプル専用の変換で切り替える）。
+                Assert.That(entry.Material.shader.name, Is.EqualTo(entry.StandardShaderName),
+                    entry.Id + ": revert with Window/Omni Development/DOTS Radial/Revert Sample to Standard.");
+                Assert.That(entry.Material.shader,
+                    Is.EqualTo(AssetDatabase.LoadAssetAtPath<Shader>(definition.SourceAssetPath)), entry.Id);
                 Assert.That(entry.Route, Is.EqualTo(definition.Route), entry.Id);
                 Assert.That(entry.Material.enableInstancing,
                     Is.EqualTo(definition.Route == DotsRadialRenderRoute.EntitiesGraphics),

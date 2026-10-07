@@ -52,7 +52,7 @@ Camera packetはDevelopment専用Featureで再生成せず、`RadialGlobalRender
 
 ## 合格境界
 
-- カタログは17件で、Shader名と実Material参照が一致する。
+- カタログは17件で、実MaterialのShaderは標準URP版かRadial版のどちらかに一致する。保存する状態は標準URP版で、Radial版へはサンプル専用の変換で切り替える。
 - 3D SceneはForward+ Rendererを選び、実測互換6件をEntities Graphics、拒否11件をEntity所有の明示adapterへ登録する。
 - 編集時のScene Viewでも3D Gallery 21件を実Entityとして生成・描画し、負荷Entityは自動生成しない。Scene切替、Play移行、World再生成時の所有を一重に保つ。
 - 明示3D 12件（Shader展示11件と床1件）の選択は実Entity IDを持つPicking／Selection Outline専用BRGで行う。通常CameraとLightへの追加色drawは0件とする。

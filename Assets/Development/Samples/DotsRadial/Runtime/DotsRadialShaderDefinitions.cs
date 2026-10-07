@@ -20,7 +20,10 @@ namespace Omni.Development.DotsRadial
         Explicit3D,
     }
 
-    /// <summary>製造済み標準URP Radial Material Shader 17件の固定順序です。</summary>
+    /// <summary>
+    /// 標準URPのMaterial Shader 17件の固定順序です。サンプルは標準のShaderで保存し、
+    /// サンプル専用の変換操作で同じMaterialを対数（Radial）版のShaderへ切り替えます。
+    /// </summary>
     public readonly struct DotsRadialShaderDefinition
     {
         /// <summary>定義を構築します。</summary>
@@ -28,14 +31,14 @@ namespace Omni.Development.DotsRadial
             string id,
             string displayName,
             string shaderName,
-            string assetPath,
+            string sourceAssetPath,
             DotsRadialShaderFamily family,
             DotsRadialRenderRoute route)
         {
             Id = id;
             DisplayName = displayName;
             ShaderName = shaderName;
-            AssetPath = assetPath;
+            SourceAssetPath = sourceAssetPath;
             Family = family;
             Route = route;
         }
@@ -44,21 +47,21 @@ namespace Omni.Development.DotsRadial
         public string Id { get; }
         /// <summary>展示名です。</summary>
         public string DisplayName { get; }
-        /// <summary>Shader.Findで解決できる製品Shader名です。</summary>
+        /// <summary>変換後のRadial版のShader名です（<c>Omni/Radial/&lt;package相対パス&gt;</c>）。</summary>
         public string ShaderName { get; }
-        /// <summary>製造済みShader asset pathです。</summary>
-        public string AssetPath { get; }
+        /// <summary>変換元の標準URPのShaderのasset pathです。</summary>
+        public string SourceAssetPath { get; }
         /// <summary>展示用途です。</summary>
         public DotsRadialShaderFamily Family { get; }
         /// <summary>このサンプルが使用する描画経路です。</summary>
         public DotsRadialRenderRoute Route { get; }
     }
 
-    /// <summary>manifestのMaterialConversion 17件と同じ順序を共有するカタログです。</summary>
+    /// <summary>標準URPの手書きShader 13件とTerrainLitの閉包4件を、パスの順に並べたカタログです。</summary>
     public static class DotsRadialShaderDefinitions
     {
         private const string ShaderRoot =
-            "Assets/Omni/Radial/Universal Render Pipeline/Shaders/";
+            "Packages/com.unity.render-pipelines.universal/Shaders/";
         private const string ShaderPrefix =
             "Omni/Radial/com.unity.render-pipelines.universal/Shaders/";
 

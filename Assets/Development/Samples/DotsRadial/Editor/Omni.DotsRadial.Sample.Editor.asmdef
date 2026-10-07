@@ -4,6 +4,7 @@
   "references": [
     "Omni.DotsRadial.Sample",
     "Omni.BatchRendering.Runtime",
+    "Omni.Converter",
     "Omni.Editor",
     "OmniVerification.Runtime",
     "Radial.Runtime",

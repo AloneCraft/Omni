@@ -35,6 +35,22 @@ namespace Omni.Development.DotsRadial.Editor
             DotsRadialSceneViewInitialFramer.ScheduleForInitialEditorSession();
         }
 
+        /// <summary>
+        /// 読み込み中のサンプルのEditor Worldの展示を作り直します。MaterialのShaderを差し替えた後に、
+        /// Entities GraphicsのRenderMeshArrayと明示描画の登録を新しいShaderで取り直すために使います。
+        /// </summary>
+        internal static void RestartLoadedOwners()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                return;
+            }
+
+            ReleaseLoadedOwners();
+            s_ObservedWorld = null;
+            s_RefreshRequired = true;
+        }
+
         private static void OnSceneOpened(Scene scene, OpenSceneMode mode)
         {
             if (!IsSampleScene(scene))

@@ -98,6 +98,9 @@ namespace Omni.Editor.Manager
         {
             if (!HasEnabledRadialCamera())
                 return string.Empty;
+            // DOTSのコンテンツを読み込んでいる間は対数への切替を拒否するため、Omni Managerへは案内しません。
+            if (!Omni.Editor.Build.OmniDotsRadialGuard.TryValidateLoadedScenesForRadial(out _))
+                return string.Empty;
             int count = CountStandardRenderersUnderLogicalTransforms();
             if (count == 0)
                 return string.Empty;

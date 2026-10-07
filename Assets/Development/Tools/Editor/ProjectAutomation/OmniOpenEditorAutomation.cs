@@ -2082,6 +2082,13 @@ public static class OmniOpenEditorAutomation
                     Omni.Development.DotsRadial.Editor.DotsRadialSampleBuilder.Build(),
                 "validate-dots-radial-sample" =>
                     Omni.Development.DotsRadial.Editor.DotsRadialSampleBuilder.Validate(),
+                "dots-radial-convert" =>
+                    Omni.Development.DotsRadial.Editor.DotsRadialSampleConversion.ConvertToRadial(),
+                "dots-radial-revert" =>
+                    Omni.Development.DotsRadial.Editor.DotsRadialSampleConversion.RevertToStandard(),
+                "dots-radial-state" =>
+                    "DOTS Radial sample state: " +
+                    Omni.Development.DotsRadial.Editor.DotsRadialSampleConversion.GetState(),
                 "build-dots-radial-comparison" =>
                     Omni.Development.DotsRadial.Editor.DotsRadialSampleBuilder.BuildComparison(),
                 "open-dots-radial-comparison" =>

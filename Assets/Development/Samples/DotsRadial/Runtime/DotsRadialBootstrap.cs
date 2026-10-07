@@ -594,11 +594,7 @@ namespace Omni.Development.DotsRadial
                 materials[index] = entry.Material;
                 meshes[index] = entry.Mesh;
                 if (materials[index] == null || meshes[index] == null ||
-                    materials[index].shader == null ||
-                    !string.Equals(
-                        materials[index].shader.name,
-                        entry.ShaderName,
-                        StringComparison.Ordinal))
+                    !entry.IsExpectedShader(materials[index].shader))
                 {
                     FailClosed("Catalog material or mesh is invalid at " + entry.Id + ".");
                     return false;
@@ -710,7 +706,7 @@ namespace Omni.Development.DotsRadial
                 entry.Id + "  " + entry.DisplayName,
                 copy.Summary,
                 copy.Detail,
-                entry.ShaderName,
+                entry.CurrentShaderName,
                 DotsRadialExplanationCatalog.FamilyLabel(entry.Family),
                 DotsRadialExplanationCatalog.RouteLabel(entry.Route),
                 copy.MeshLabel,
@@ -742,7 +738,7 @@ namespace Omni.Development.DotsRadial
                 title,
                 summary,
                 detail,
-                entry.ShaderName,
+                entry.CurrentShaderName,
                 "Distance Reference",
                 DotsRadialExplanationCatalog.RouteLabel(entry.Route),
                 entry.Mesh != null ? entry.Mesh.name : "Proxy",

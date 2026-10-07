@@ -5,6 +5,7 @@
     "Omni.DotsRadial.Sample",
     "Omni.DotsRadial.Sample.Editor",
     "Omni.BatchRendering.Runtime",
+    "Omni.Converter",
     "Omni.Editor",
     "Radial.Runtime",
     "Unity.Collections",

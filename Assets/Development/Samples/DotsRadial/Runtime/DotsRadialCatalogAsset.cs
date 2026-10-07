@@ -15,6 +15,7 @@ namespace Omni.Development.DotsRadial
             [SerializeField] private string id;
             [SerializeField] private string displayName;
             [SerializeField] private string shaderName;
+            [SerializeField] private string standardShaderName;
             [SerializeField] private DotsRadialShaderFamily family;
             [SerializeField] private DotsRadialRenderRoute route;
             [SerializeField] private Material material;
@@ -29,8 +30,26 @@ namespace Omni.Development.DotsRadial
             public string Id => id;
             /// <summary>展示名です。</summary>
             public string DisplayName => displayName;
-            /// <summary>期待するShader名です。</summary>
+            /// <summary>変換後のRadial版のShader名です。</summary>
             public string ShaderName => shaderName;
+            /// <summary>保存時の標準URPのShader名です。</summary>
+            public string StandardShaderName => standardShaderName;
+            /// <summary>Materialが今使っているShader名です（無ければRadial版の名前）。</summary>
+            public string CurrentShaderName =>
+                material != null && material.shader != null ? material.shader.name : shaderName;
+
+            /// <summary>標準版またはRadial版のどちらかのShaderかを返します。</summary>
+            public bool IsExpectedShader(Shader shader)
+            {
+                return shader != null &&
+                    (string.Equals(shader.name, shaderName, StringComparison.Ordinal) ||
+                     string.Equals(shader.name, standardShaderName, StringComparison.Ordinal));
+            }
+
+            /// <summary>MaterialがRadial版のShaderに変換済みかを返します。</summary>
+            public bool UsesRadialShader =>
+                material != null && material.shader != null &&
+                string.Equals(material.shader.name, shaderName, StringComparison.Ordinal);
             /// <summary>展示用途です。</summary>
             public DotsRadialShaderFamily Family => family;
             /// <summary>実測互換性に基づく描画経路です。</summary>
@@ -47,6 +66,7 @@ namespace Omni.Development.DotsRadial
             /// <summary>Editor生成器が決定済み値を一括設定します。</summary>
             public void Configure(
                 in DotsRadialShaderDefinition definition,
+                string standardShader,
                 Material targetMaterial,
                 Mesh targetMesh,
                 string x,
@@ -58,6 +78,7 @@ namespace Omni.Development.DotsRadial
                 id = definition.Id;
                 displayName = definition.DisplayName;
                 shaderName = definition.ShaderName;
+                standardShaderName = standardShader;
                 family = definition.Family;
                 route = definition.Route;
                 material = targetMaterial;

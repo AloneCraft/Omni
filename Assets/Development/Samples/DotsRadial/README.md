@@ -1,6 +1,6 @@
 # DOTS Radial Research Base
 
-URP向けに製造したOmni Radial Material Shader 17件を、DOTSが所有する描画データから確認するDevelopmentサンプルです。製品のOmni 0.1はDOTS／Entities Graphicsの対数レンダリングを対象外とし、Omni Managerの対数切替とPlayer BuildをFail Closedにします（ver0.2で対応）。このサンプルはver0.2へ向けた研究用で、Sceneの構築時にRadialCameraを直接設定します。配布用`Assets/Omni`にはまだ入れず、`Assets/Development/Samples/DotsRadial`内で実装、Scene、生成Material、テストを完結させています。
+標準URPのMaterial Shader 17件のRadial版を、DOTSが所有する描画データから確認するDevelopmentサンプルです。サンプルは標準URPのMaterialで保存し、サンプル専用の変換操作でRadial版へ切り替えます（「標準からRadialへの変換」）。製品のOmni 0.1はDOTS／Entities Graphicsの対数レンダリングを対象外とし、Omni Managerの対数切替とPlayer BuildをFail Closedにします（ver0.2で対応）。このサンプルはver0.2へ向けた研究用で、Sceneの構築時にRadialCameraを直接設定します。配布用`Assets/Omni`にはまだ入れず、`Assets/Development/Samples/DotsRadial`内で実装、Scene、生成Material、テストを完結させています。
 
 ## Scene
 
@@ -48,7 +48,16 @@ Entities GraphicsとEntity所有adapterが読む`_OmniRadialCamera_*`は、製�
 
 `Window > Omni Development > DOTS Radial > Build Sample`
 
-生成物は`Generated/`に作られます。17個のMaterialはVerification配下のMaterialを参照せず、製造済みShaderからDevelopmentサンプル自身が生成します。
+生成物は`Generated/`に作られます。17個のMaterialはVerification配下のMaterialを参照せず、標準URPのShader（`Packages/com.unity.render-pipelines.universal/Shaders/`）からDevelopmentサンプル自身が生成し、標準の状態で保存します。
+
+## 標準からRadialへの変換
+
+サンプルのSceneを開くと、Scene Viewの左下に変換の案内が出ます。「Radialに変換」（メニュー `Window > Omni Development > DOTS Radial > Convert Sample to Radial`、自動化は`dots-radial-convert`）は、17個のMaterialのShaderを、製品と同じShader変換（`RadialMaterialPreparationService.TryResolveRadialShader`、利用者の環境での生成）で得たRadial版へ差し替え、Editor Worldの展示を作り直します。先に17件すべてのRadial版を解決し、1件でも用意できなければ何も書き換えません。
+
+- Omni Managerの対数への切替は、DOTSのコンテンツを読み込んでいる間は拒否します（`OmniDotsRadialGuard`）。そのため変換はこのサンプル専用の操作で、Sceneは書き換えずMaterialのShaderだけを差し替えます。製品の案内（Omni Managerを示すもの）はDOTSのコンテンツがある間は出しません。
+- 保存とコミットの前に「標準に戻す」（`Revert Sample to Standard`、`dots-radial-revert`）で標準URPへ戻します。`GeneratedCatalog_ReferencesEveryShaderAndOwnsDevelopmentMaterials`は、保存された状態が標準であることを検査します。状態は`dots-radial-state`で読めます。
+- GPU撮影（`capture-dots-radial-sample`）と経路比較の対数の列（`capture-dots-radial-comparison:*:radial`）は、Radialへ変換した状態でだけ撮ります。標準のままでは理由を示して止まります。
+- サンプルのフォルダは`RadialMaterialConverter.RegisterExternalAssetOwnership`でサンプルが所有し、製品の切替が別の生成物へ取り込みません。
 
 `Build Sample`は有効なURP資産（既定では`Assets/Settings/PC/PC_High.asset`）のRenderer一覧へ、開発用の`DotsRadialForwardPlusRenderer`を足します。製品のURP資産に開発用Rendererを残さないため、生成後は`git checkout -- Assets/Settings/PC/PC_High.asset`で戻してからコミットしてください。RadialCameraを含むPlayer Buildは、ビルド対象のURP資産に`Assets/Development`のRendererがあると、理由を示して停止します（`OmniForwardRenderingPathValidator`）。
 
