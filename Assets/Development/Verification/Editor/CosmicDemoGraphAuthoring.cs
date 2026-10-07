@@ -101,9 +101,10 @@ namespace Omni.Verification.Editor
             object normalRaw = g.AddNode("UnityEditor.ShaderGraph.NormalVectorNode", new Vector2(-1650, 0), ("m_Space", "World"));
             object normal = g.AddNode("UnityEditor.ShaderGraph.NormalizeNode", new Vector2(-1400, 0));
             g.Connect(normalRaw, 0, normal, 0);
-            object viewRaw = g.AddNode("UnityEditor.ShaderGraph.ViewDirectionNode", new Vector2(-1650, 150), ("m_Space", "World"));
-            object view = g.AddNode("UnityEditor.ShaderGraph.NormalizeNode", new Vector2(-1400, 150));
-            g.Connect(viewRaw, 0, view, 0);
+            // 視線: Unlit の Graph では View Direction ノードが論理視線にならないので、Custom Function（Radial の論理視線）を使う。
+            object view = g.AddCustomFunction("CosmicLogicalView", NodesHlslPath, new Vector2(-1650, 150),
+                new[] { ("PositionOS", "Vector3") }, new[] { ("ViewWS", "Vector3") });
+            g.Connect(position, 0, view, 0);
             object keyNode = g.AddPropertyNode(keyLight, new Vector2(-1900, 350));
             object keyDirection = g.AddNode("UnityEditor.ShaderGraph.SwizzleNode", new Vector2(-1650, 300), ("maskInput", "xyz"));
             g.Connect(keyNode, 0, keyDirection, 0);
@@ -274,8 +275,11 @@ namespace Omni.Verification.Editor
             // ── 照明の入力: N、V、L、強さ I、mu0 = dot(N, L)、mu = saturate(dot(N, V)) ──
             object normalRaw = g.AddNode("UnityEditor.ShaderGraph.NormalVectorNode", new Vector2(-1900, 800), ("m_Space", "World"));
             Port normal = w.Un("Normalize", new Port(normalRaw, 0));
-            object viewRaw = g.AddNode("UnityEditor.ShaderGraph.ViewDirectionNode", new Vector2(-1900, 950), ("m_Space", "World"));
-            Port view = w.Un("Normalize", new Port(viewRaw, 0));
+            // 視線: Unlit の Graph では View Direction ノードが論理視線にならないので、Custom Function（Radial の論理視線）を使う。
+            object viewFunction = g.AddCustomFunction("CosmicLogicalView", NodesHlslPath, new Vector2(-1900, 950),
+                new[] { ("PositionOS", "Vector3") }, new[] { ("ViewWS", "Vector3") });
+            g.Connect(position, 0, viewFunction, 0);
+            var view = new Port(viewFunction, 1);
             Port key = w.Property(keyLight);
             Port light = w.Un("Normalize", w.Swizzle(key, "xyz"));
             Port intensity = w.Channel(key, 3);
