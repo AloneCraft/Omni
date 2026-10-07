@@ -22,20 +22,4 @@ void CosmicGasGiantAlbedo_float(float3 PositionOS, float Seconds, float4 Body, f
     Haze = style == 1 ? float3(0.10, 0.20, 0.45) : style == 2 ? float3(0.28, 0.24, 0.16) : float3(0.25, 0.22, 0.18);
 }
 
-// 法線と視線の内積 mu = saturate(dot(N, V))。Unlit の Graph では View Direction ノードが論理視線にならない（Radial の写像後の
-// world 位置から求める）ので、Radial に変換した Graph では Radial の論理視線（RadialGetLogicalViewDirection、物体空間の位置 → 論理視線）を使います。
-// 変換器が RadialWarpNode.hlsl を先に取り込んでいる（OMNI_RADIAL_WARP_NODE_INCLUDED）ときだけ使い、変換していない元の Graph
-// （標準描画）では URP 標準の視線にします（ここで RadialWarpNode.hlsl を直接 include すると、元の Graph が Radial の宣言を持たずコンパイルできません）。
-// NormalWS は Normal Vector ノード（World）の値です。
-void CosmicLogicalMu_float(float3 PositionOS, float3 NormalWS, out float Mu)
-{
-#if defined(OMNI_RADIAL_WARP_NODE_INCLUDED)
-    float3 viewWS;
-    RadialGetLogicalViewDirection_float(PositionOS, viewWS);
-#else
-    float3 viewWS = GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(PositionOS));
-#endif
-    Mu = saturate(dot(normalize(NormalWS), normalize(viewWS)));
-}
-
 #endif

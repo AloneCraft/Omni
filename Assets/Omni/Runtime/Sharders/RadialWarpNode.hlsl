@@ -448,4 +448,42 @@ void RadialGetLogicalViewDirection_half(half3 PositionOS, out half3 Out)
 }
 #endif
 
+// 変換器（OmniShaderGraphInjector）が、写しの Graph の View Direction ノードをこの関数の Custom Function に差し替えます。
+// Radial では URP の視線（IN.*ViewDirection）が論理視線にならないため（BuildSurfaceDescriptionInputs がフックより先に展開される）、
+// ノードの値を論理視線にします。Fresnel Effect などの視線の入力が未接続のときも、この関数をつなぎます。
+// 値はノードと同じく正規化します。Radial を使わない描画（標準・フック無効）では URP 標準の視線と同じです。
+float3 RadialLogicalViewDirectionWorld(float3 PositionOS)
+{
+#if defined(UNIVERSAL_PIPELINE_CORE_INCLUDED) && !defined(OMNI_RADIAL_HOOKS_DISABLED)
+    return OmniRadialSafeNormalize(OmniGetLogicalViewDirection(PositionOS), float3(0.0f, 0.0f, 1.0f));
+#elif defined(UNIVERSAL_PIPELINE_CORE_INCLUDED)
+    return GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(PositionOS));
+#else
+    return float3(0.0f, 0.0f, 1.0f);
+#endif
+}
+
+void RadialLogicalViewDirectionWS_float(float3 PositionOS, out float3 Out)
+{
+    Out = RadialLogicalViewDirectionWorld(PositionOS);
+}
+
+void RadialLogicalViewDirectionOS_float(float3 PositionOS, out float3 Out)
+{
+#if defined(UNIVERSAL_PIPELINE_CORE_INCLUDED)
+    Out = TransformWorldToObjectDir(RadialLogicalViewDirectionWorld(PositionOS), true);
+#else
+    Out = float3(0.0f, 0.0f, 1.0f);
+#endif
+}
+
+void RadialLogicalViewDirectionVS_float(float3 PositionOS, out float3 Out)
+{
+#if defined(UNIVERSAL_PIPELINE_CORE_INCLUDED)
+    Out = TransformWorldToViewDir(RadialLogicalViewDirectionWorld(PositionOS), true);
+#else
+    Out = float3(0.0f, 0.0f, 1.0f);
+#endif
+}
+
 #endif // OMNI_RADIAL_WARP_NODE_INCLUDED

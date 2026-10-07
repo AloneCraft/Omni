@@ -21,6 +21,7 @@
 | 検証側（`OmniVerification.Tests`）の名前指定 | `run-verification-tests:<完全修飾名>`（`run-editmode-tests:` はManager側のテスト専用。Scene単位の検証はこちらで1クラスずつ実行する） |
 | Radial Shader 変換・Forward制約 | `run-shader-pipeline-validator-tests` |
 | Shader Graph の変換できる範囲と契約（Cosmic の Graph と深度の確認用 Graph の変換、拒否する SubTarget、標準・DOTS バリアントのコンパイル） | `run-editmode-tests:Omni.Editor.Manager.Tests.GraphRadialContractTests` |
+| Shader Graph の視線（View Direction などの差し替え、直せない使い方の判定と Sub Graph、写しの線・冪等・コンパイル、確認済みの表と解除） | `run-editmode-tests:Omni.Editor.Manager.Tests.GraphViewDirectionTests` |
 | デモの Shader Graph が手書きシェーダーと同じ絵になること（Moon・Earth・Neptune・Jupiter・Saturn、空 Scene・時間 0・標準描画の画素比較。`Omni.CosmicScale.Tests` 全体と一緒に実行） | `Tools/Invoke-CosmicScale.ps1 test`（`CosmicScaleAutomation` の `test` リクエスト。失敗時の絵は `Temp/CosmicGraphRenderTests`） |
 | Shader Graph の標準とRadialの一致（URP の Graph 5 本の Scene、Legacy の Renderer 経路。Scene BRG は除く） | `run-shader-graph-module-verification`（先に `build-shader-graph-module-verification`）、見本の撮影は `capture-shader-graph-samples` |
 | Earth to Moon デモのテスト（`Omni.EarthToMoon.Tests`。演出計算、島、月面、大気、Scene生成、Player受入の契約） | `run-earthtomoon-tests` |

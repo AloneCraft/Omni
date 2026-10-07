@@ -14,7 +14,7 @@ namespace Omni.Converter
     /// VertexDescription はObject座標を保持したままにし、Absolute World → Object の
     /// float round-trip をGraph経路へ作りません。
     /// </summary>
-    public static class OmniShaderGraphInjector
+    public static partial class OmniShaderGraphInjector
     {
         private const string WARP_NODE_GUID = "6e2e3a1bc1263e542af0686d40fdbe2e";
         private const string FUNCTION_NAME = "RadialKeepObjectPosition";
@@ -181,16 +181,21 @@ namespace Omni.Converter
             if (objects.Count == 0)
                 throw new InvalidDataException(
                     $"ShaderGraph contains no serializable objects: {destinationGraphPath}");
+            // 視線を作るノードを論理視線へ差し替えます（OmniShaderGraphViewDirection.cs）。投影の注入より先に行い、
+            // 投影が現行schemaの Graph でも、差し替えが要るなら書き換えた写しを返します。
+            var stableIds = new StableIds(destinationGraphPath);
+            string rootJson = objects[0].json;
+            var newObjs = new List<string>();
+            bool rewroteView = RewriteViewDirectionUsage(objects, ref rootJson, newObjs, stableIds);
             if (IsCurrentSchema(objects))
             {
                 Debug.Log($"[ShaderGraphInjector] 現行schema: {destinationGraphPath}");
-                return sourceBytes;
+                return rewroteView ? BuildGraphBytes(rootJson, objects, newObjs) : sourceBytes;
             }
 
             string posBlockId = FindPositionBlockId(objects);
             bool hasPositionBlock = !string.IsNullOrEmpty(posBlockId);
 
-            string rootJson = objects[0].json;
             bool upgrading = HasOwnedInjection(objects);
             bool hasPositionSource;
             string positionSourceNode;
@@ -232,9 +237,7 @@ namespace Omni.Converter
                 }
             }
 
-            var stableIds = new StableIds(destinationGraphPath);
             var d = new Ids(stableIds);
-            var newObjs = new List<string>();
             int posBlockSlot = hasPositionBlock
                 ? FindFirstSlotNumber(objects, posBlockId)
                 : 0;

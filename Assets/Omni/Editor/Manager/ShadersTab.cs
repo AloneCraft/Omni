@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Omni.Converter;
 using Omni.Editor.Build;
 using Omni.Localization;
 using UnityEditor;
@@ -23,6 +24,10 @@ namespace Omni.Editor.Manager
         private EditorWindow m_HostWindow;
         private bool m_RefreshScheduled;
         private ShaderEntry m_SelectedEntry;
+
+        // Shader Graph の視線の警告（変換器が直せない使い方）。元の Graph のパスごと。
+        private readonly Dictionary<string, OmniGraphViewWarnings.Result> m_ViewWarnings =
+            new Dictionary<string, OmniGraphViewWarnings.Result>(StringComparer.OrdinalIgnoreCase);
 
         private OmniGridView<ShaderEntry> m_Grid;
 
@@ -102,8 +107,32 @@ namespace Omni.Editor.Manager
             m_SelectedEntry=m_Entries.Find(entry=>
                 string.Equals(entry.SourcePath,selectedSource,StringComparison.OrdinalIgnoreCase)&&
                 string.Equals(entry.ActualShaderPath,selectedActual,StringComparison.OrdinalIgnoreCase));
+            RefreshViewWarnings();
             m_LastRefreshTime = Time.realtimeSinceStartup;
         }
+
+        private void RefreshViewWarnings()
+        {
+            m_ViewWarnings.Clear();
+            foreach (ShaderEntry entry in m_Entries)
+            {
+                if (entry.Kind != ShaderKind.ShaderGraph || string.IsNullOrEmpty(entry.SourcePath) ||
+                    m_ViewWarnings.ContainsKey(entry.SourcePath))
+                {
+                    continue;
+                }
+
+                OmniGraphViewWarnings.Result result = OmniGraphViewWarnings.InspectCached(entry.SourcePath);
+                if (result != null && result.Report.Hazards.Count > 0)
+                    m_ViewWarnings[entry.SourcePath] = result;
+            }
+        }
+
+        private OmniGraphViewWarnings.Result ViewWarningOf(ShaderEntry entry) =>
+            entry != null && !string.IsNullOrEmpty(entry.SourcePath) &&
+            m_ViewWarnings.TryGetValue(entry.SourcePath, out OmniGraphViewWarnings.Result result)
+                ? result
+                : null;
 
         public void OnGUI()
         {
@@ -263,10 +292,49 @@ namespace Omni.Editor.Manager
                 DrawSummaryItem(OmniL10n.Tr("Skipped"),
                     $"{total - generated - notGenerated - stale - invalid}", Color.white);
             }
+
+            DrawViewWarningSummary();
+        }
+
+        // 視線の警告の件数と、確認済みの記録をすべて外すボタン。
+        private void DrawViewWarningSummary()
+        {
+            int warning = 0, handled = 0;
+            foreach (OmniGraphViewWarnings.Result result in m_ViewWarnings.Values)
+            {
+                if (result.ShouldWarn) warning++;
+                else handled++;
+            }
+
+            int recorded = OmniRadialGraphWarningAcknowledgements.CountAll();
+            if (warning == 0 && handled == 0 && recorded == 0) return;
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                DrawSummaryItem(OmniL10n.Tr("View Direction Warnings"), $"{warning}",
+                    warning > 0 ? new Color(0.95f, 0.75f, 0.2f) : Color.white);
+                DrawSummaryItem(OmniL10n.Tr("Marked as Handled"), $"{handled}", Color.white);
+                GUILayout.FlexibleSpace();
+                using (new EditorGUI.DisabledScope(recorded == 0))
+                {
+                    if (GUILayout.Button(OmniL10n.Tr("Clear All Handled Marks"), GUILayout.ExpandWidth(false)) &&
+                        EditorUtility.DisplayDialog(
+                            OmniL10n.Tr("Clear All Handled Marks"),
+                            OmniL10n.Tr("Remove all {0} handled marks? The view-direction warnings of those Shader Graphs come back. You can undo this.", recorded),
+                            OmniL10n.Tr("Clear"),
+                            OmniL10n.Tr("Cancel")))
+                    {
+                        int removed = OmniRadialGraphWarningAcknowledgements.UnacknowledgeAll();
+                        OmniGraphViewWarnings.ClearCache();
+                        RefreshViewWarnings();
+                        AppendLog(OmniL10n.Tr("Removed {0} handled marks.", removed));
+                    }
+                }
+            }
         }
 
         private void DrawSelectedProblem()
         {
+            DrawSelectedViewWarning();
             if(m_SelectedEntry==null||
                 m_SelectedEntry.Status!=ShaderStatus.InvalidReference)
                 return;
@@ -280,6 +348,61 @@ namespace Omni.Editor.Manager
                 OmniL10n.Tr("Current Shader"),m_SelectedEntry.ActualShaderPath);
             EditorGUILayout.LabelField(
                 OmniL10n.Tr("Expected Shader"),m_SelectedEntry.OmniPath);
+        }
+
+        // 選んだ Shader Graph の視線の警告。確認済みにする・外すボタンつき。
+        private void DrawSelectedViewWarning()
+        {
+            OmniGraphViewWarnings.Result result = ViewWarningOf(m_SelectedEntry);
+            if (result == null) return;
+            string hazards = OmniGraphViewWarnings.DescribeHazards(result.Report.Hazards);
+            Shader graph = AssetDatabase.LoadAssetAtPath<Shader>(m_SelectedEntry.SourcePath);
+            if (result.ShouldWarn)
+            {
+                string head = result.Acknowledgement == OmniRadialGraphWarningAcknowledgements.State.Changed
+                    ? OmniL10n.Tr("This Shader Graph changed after it was marked as handled. In the Radial copy these view-direction uses still show the raster view:")
+                    : OmniL10n.Tr("In the Radial copy these view-direction uses show the raster view instead of the logical one (Omni could not rewrite them):");
+                EditorGUILayout.HelpBox(head + "\n" + hazards, MessageType.Warning);
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.FlexibleSpace();
+                    using (new EditorGUI.DisabledScope(graph == null))
+                    {
+                        if (GUILayout.Button(
+                                new GUIContent(
+                                    OmniL10n.Tr("Mark as Handled"),
+                                    OmniL10n.Tr("Stop this warning for the current content of the Shader Graph. The mark is saved in a project asset (shared through version control); editing the Graph brings the warning back.")),
+                                GUILayout.ExpandWidth(false)))
+                        {
+                            string text = File.ReadAllText(Path.GetFullPath(m_SelectedEntry.SourcePath));
+                            OmniRadialGraphWarningAcknowledgements registry =
+                                OmniRadialGraphWarningAcknowledgements.Acknowledge(graph, text);
+                            OmniGraphViewWarnings.ClearCache();
+                            RefreshViewWarnings();
+                            AppendLog(OmniL10n.Tr("Marked {0} as handled in {1}.",
+                                m_SelectedEntry.SourcePath, AssetDatabase.GetAssetPath(registry)));
+                        }
+                    }
+                }
+            }
+            else
+            {
+                EditorGUILayout.HelpBox(
+                    OmniL10n.Tr("Marked as handled. Omni does not warn about these view-direction uses while the Shader Graph stays unchanged:") +
+                    "\n" + hazards,
+                    MessageType.Info);
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.FlexibleSpace();
+                    if (GUILayout.Button(OmniL10n.Tr("Remove Handled Mark"), GUILayout.ExpandWidth(false)))
+                    {
+                        OmniRadialGraphWarningAcknowledgements.Unacknowledge(graph);
+                        OmniGraphViewWarnings.ClearCache();
+                        RefreshViewWarnings();
+                        AppendLog(OmniL10n.Tr("Removed the handled mark of {0}.", m_SelectedEntry.SourcePath));
+                    }
+                }
+            }
         }
 
         private static void DrawSummaryItem(string label, string value, Color color)
@@ -322,6 +445,16 @@ namespace Omni.Editor.Manager
             };
             labelStyle.normal.textColor = StatusColor(entry.Status);
             GUI.Label(cellRect, StatusLabel(entry.Status), labelStyle);
+
+            // 視線の警告（確認済みでないもの）は、状態の右に警告の印を出す。詳細は行を選ぶと上に出る。
+            OmniGraphViewWarnings.Result warning = ViewWarningOf(entry);
+            if (warning != null && warning.ShouldWarn)
+            {
+                GUIContent icon = EditorGUIUtility.IconContent("console.warnicon.sml");
+                icon.tooltip = OmniL10n.Tr("View-direction warning. Select the row for details.");
+                var iconRect = new Rect(cellRect.xMax - 20f, cellRect.y + (cellRect.height - 16f) * 0.5f, 16f, 16f);
+                GUI.Label(iconRect, icon);
+            }
         }
 
         private void ScheduleRefresh()

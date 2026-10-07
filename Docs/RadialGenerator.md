@@ -56,12 +56,12 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 
 ## Shader Graph の変換できる範囲
 
-対数（Radial）へ切り替えると、Shader Graph は変換器（`OmniShaderGraphInjector`、`RadialMaterialConverter.ConvertShaderGraphToPath`）が生成物の Graph を作り、材質がそれを参照します（`Assets/Radial/User/...`、追跡しない）。変換の可否は次のとおりです。範囲は自動テストで固定します（`GraphRadialContractTests`、`UrpShaderCoverageTests`、`ShaderGraphDedicatedHarnessTests`、CosmicScale の `CosmicGraphRenderTests`）。
+対数（Radial）へ切り替えると、Shader Graph は変換器（`OmniShaderGraphInjector`、`RadialMaterialConverter.ConvertShaderGraphToPath`）が生成物の Graph を作り、材質がそれを参照します（`Assets/Radial/User/...`、追跡しない）。変換の可否は次のとおりです。範囲は自動テストで固定します（`GraphRadialContractTests`、`GraphViewDirectionTests`、`UrpShaderCoverageTests`、`ShaderGraphDedicatedHarnessTests`、CosmicScale の `CosmicGraphRenderTests`）。
 
 | Graph の種類 | 変換 | 限界・注意 | 根拠 |
 |---|---|---|---|
-| URP Lit | できる（一般の注入） | 頂点の Position を Radial へ渡すノードが入る。Emission ブロックがある Graph だけ、PBR の視線が論理視線になる（Emission の入力が 2 本以上だと止まる） | `OmniShaderGraphInjector.cs:157-423` |
-| URP Unlit | できる（一般の注入） | Emission ブロックが無いので、論理視線の注入は入らない。View Direction ノードの値は論理視線にならない（下記） | 同 `:288-290`、`GraphRadialContractTests` |
+| URP Lit | できる（一般の注入） | 頂点の Position を Radial へ渡すノードが入る。Emission ブロックがある Graph だけ、PBR の視線が論理視線になる（Emission の入力が 2 本以上だと止まる）。View Direction ノードなどは論理視線へ差し替える（下記「視線」） | `OmniShaderGraphInjector.CreateInjectedGraphBytes` |
+| URP Unlit | できる（一般の注入） | Emission ブロックが無いので、PBR 用の論理視線の注入は入らない。View Direction ノードなどの差し替えは Lit と同じ（下記「視線」） | 同、`GraphRadialContractTests`、`GraphViewDirectionTests` |
 | 旧形式（Master Node）の Graph | できる | 今の形式へ上げてから注入する。上げられないと止まる | `OmniShaderGraphLegacyUpgrader`、`UrpShaderCoverageTests.LegacyGraph_UpgradesToCurrentFormat` |
 | URP Fullscreen | できる（専用の経路） | 頂点は変換しない。Scene Depth は物理の深度へ戻す。Depth Write は `RadialFullscreenDepth` で写像後へ直す。BaseColor の入力が 2 本以上、深度ブロックが無い、は止まる | 同 `:490-660` |
 | URP Decal | できる（専用の経路） | Projector の Pass は頂点を変換しない。Decal の SubTarget が 1 つだけで、BaseColor か Emission に影響する設定が必要。Projector の Pass が無い Graph は止まる | 同 `:434-480`、`RadialMaterialConverter.cs:480-515` |
@@ -79,14 +79,25 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 ### 深度（SV_Depth）
 - 画素ごとの写像した深度を書くのは、Forward・Unlit・DepthOnly・DepthNormals・DepthNormalsOnly と、Scene の選択・Picking の Pass だけ（`RadialWarpNode.hlsl` がURPの vert/frag を包む）。ShadowCaster・Meta・MotionVectors・GBuffer・2D の Pass には入らない。
 
-### View Direction ノードは論理視線にならない
-- Radial へ変換した Graph では、Unlit でも Lit でも、`View Direction` ノードの値は写像後の world 位置から求めた方向になり、法線との内積（`mu`）がほぼ 0 になる。論理視線へ差し替わるのは、Emission ブロックのある Lit の PBR 照明の視線だけで、ノードの値は変わらない。
-- URP の `BuildSurfaceDescriptionInputs` が、Radial のマクロ置換より前に展開されるため、変換器（`RadialWarpNode.hlsl` のフック）では直せない（実装して確認、2026-10-07）。
-- 回避: Custom Function で `RadialGetLogicalViewDirection_float(PositionOS)` を呼ぶ。元の Graph（標準描画）でもコンパイルできるよう、`#if defined(OMNI_RADIAL_WARP_NODE_INCLUDED)` のときだけ使い、なければ URP 標準の視線にする。見本は CosmicScale の `CosmicGraphNodes.hlsl` の `CosmicLogicalView_float`。
-- 影響: 球の縁の減光・大気の縁・拡散の位相など、`mu` に依存する式がずれる（地球で全体が青く明るくなり、ガス惑星でコントラストが約 0.65 倍になった）。
+### 視線（View Direction）: 写しの中で自動で差し替え、直せない使い方は警告
+- URP が Graph へ渡す視線（`IN.*ViewDirection`）は、Radial では論理視線にならない（写像後の world 位置から求めた方向になり、球の法線との内積 `mu` がほぼ 0）。URP の `BuildSurfaceDescriptionInputs` が Radial のマクロ置換より前に展開されるため、`RadialWarpNode.hlsl` のフックでは直せない（2026-10-07、実装して確認）。そのまま使うと、球の縁の減光・大気の縁など `mu` に依存する式がずれる（地球で全体が青く明るくなり、ガス惑星でコントラストが約 0.65 倍になった）。
+- そこで変換器は、**生成する写しの Graph の中で**視線を作るノードを差し替える（元の Graph は変えない。`OmniShaderGraphViewDirection.cs`）:
+  - `View Direction`（Object・View・World・Absolute World）: 同じノード ID と出力 slot のまま、論理視線の Custom Function（`RadialWarpNode.hlsl` の `RadialLogicalViewDirectionWS/OS/VS_float`、正規化済み）に置き換え、Position（Object）をつなぐ。ノードにつながる線はそのまま有効。
+  - `Fresnel Effect`（World）・`Reflection Probe`・`Sample Reflected Cubemap`（Object）で、視線の入力が未接続のもの: 論理視線をつなぐ（接続済みなら、つながる先の View Direction が差し替わる）。
+  - Radial を使わない描画（標準・フック無効の Pass）では、これらの関数は URP 標準の視線と同じ値を返す。
+  - 差し替えたノードは所有の印（古い注入を外す対象）に入れない。外すとノードにつながる線が切れるため。ID は生成先パスから決まり、再変換しても同じ写しになる。
+- 直せない使い方は、変換のたびに Console に警告し、Omni Manager の Shaders タブにも出す（行の警告の印、選んだ行の詳細、要約の件数。`OmniGraphViewWarnings`）:
+  - `View Direction`（Tangent）: 接空間の基底が要るため差し替えない。World にするか、World の View Direction から接空間の視線を作る。
+  - `View Vector`: 長さがラスタの距離になる（論理の距離は巨大座標で溢れる）。向きだけなら View Direction を使う。
+  - `Parallax Mapping`・`Parallax Occlusion Mapping`: ノードの中のコードが視線を読み、つなぐ口がない。
+  - Sub Graph の中の視線（入れ子を含む）: 変換器は Sub Graph を写さない。Sub Graph に Vector3 の入力を足し、親の Graph の View Direction をつなぐ。
+  - 例（2026-10-07）: Cockpit の `SpaceFog`・`ToonLighting`、Terminal の `ScreenLighting`・`WorldSpaceGridNoise` の Sub Graph を使う Graph、Garden の `Gravels_ShaderGraph`（Parallax Occlusion）、Cockpit の `ExplosionParticle_Graph`（View Vector）。
+- 直した・この結果で問題ないと確かめた Graph は、Shaders タブで行を選んで「確認済みにする」を押すと警告が止まる。記録はプロジェクトのアセット `OmniRadialGraphWarningAcknowledgements`（既定は `Assets/Settings/Omni/`、Git で共有。Create > Omni > Radial Graph Warning Acknowledgements でも作れる）に、元の Graph と内容の指紋（改行を LF にそろえた SHA-256）で残る。Graph を編集すると指紋が合わなくなり、警告が「確認済みの後で変わった」として戻る。
+- 解除: Shaders タブで確認済みの行を選んで「確認済みを解除」（1 件）、要約の「確認済みをすべて解除」（確認つき）、または表のアセットの Inspector で項目を消すか「確認済みをすべて解除」。どれも Undo できる。
+- 限界: 論理視線は透視カメラを前提にする（正射影では向きが一定にならない）。
 
 ### 確認した見本（CosmicScale のデモ）
-- 地球（ノードで組んだ Graph）、ガス惑星（Custom Function で手続き計算の HLSL を呼ぶ Graph）、月は、変換して手書きシェーダーと比べて同じ絵になることを確認した。Edit Mode の標準描画は `CosmicGraphRenderTests` が自動で確かめる。Radial（Play・Scene BRG）の撮影では、地球は回転と雲を止めて手書き版との画素差が 0.1〜0.2/255、海王星は平均差 0.01、月は 0.05〜0.09 だった。
+- 地球（ノードで組んだ Graph）、ガス惑星（Custom Function で手続き計算の HLSL を呼ぶ Graph）、月は、変換して手書きシェーダーと比べて同じ絵になることを確認した。視線はどれも普通の View Direction ノード（World）で、変換器の差し替えの見本を兼ねる。Edit Mode の標準描画は `CosmicGraphRenderTests` が自動で確かめる。Radial（Play・Scene BRG）の撮影では、地球は回転と雲を止めて手書き版との画素差が 0.1〜0.2/255、海王星は平均差 0.01、月は 0.05〜0.09 だった（いずれも論理視線を Custom Function で求めていたとき）。View Direction ノードの差し替えに替えた後の海王星（Play、段 12）は、円盤の中心からの距離ごとの平均の明るさが手書き版と 0.002 以内で一致した（帯の流れは撮影時刻の差で動く。2026-10-07）。
 - 範囲外: 恒星・ブラックホール・体積などの手続き計算（数百行）やレイマーチは Graph にしていない。移すなら Custom Function で HLSL を包む。
 
 変換できないShader（固定機能、Built-in専用など）は、利用者が登録表 `OmniRadialShaderSubstitutes`（Create > Omni > Radial Shader Substitutes）で代わりのURP Shaderを指定できます。Materialを切り替えるときだけ代わりのShaderからRadial版を生成し、元のShaderとそのファイルは変えません（標準へ戻すと元のShaderへ戻る）。代わりのShaderは元の全Propertyを同じ名前・同じ型で宣言し、`Hidden/` 以外の名前で、通常の検証を通らなければなりません。表どうしが食い違う、Propertyが足りないなどの場合は理由を出して変換しません（`OmniRadialShaderSubstitutes.TryGetSubstitute`、`RadialMaterialPreparationService`）。

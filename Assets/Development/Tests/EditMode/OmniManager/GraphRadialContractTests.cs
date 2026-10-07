@@ -82,8 +82,8 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// Emission ブロックが無い Graph（Unlit）には、論理視線の注入は入りません。つまり View Direction ノードは論理視線にならない
-        /// （Lit でも、PBR の照明の視線だけが差し替わり、ノードの値は変わらない）。論理視線が要るときは Custom Function を使います。
+        /// Emission ブロックが無い Graph（Unlit）には、PBR の照明用の論理視線の注入（Custom Interpolator と Emission の恒等ノード）は入りません。
+        /// View Direction ノードの値は、これとは別に、ノードの差し替えで論理視線になります（GraphViewDirectionTests）。
         /// </summary>
         [TestCase(CosmicGraphs + "/CosmicEarth.shadergraph")]
         [TestCase(CosmicGraphs + "/CosmicGasGiant.shadergraph")]

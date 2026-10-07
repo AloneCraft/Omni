@@ -71,7 +71,7 @@ URP の Fullscreen の Shader Graph は、Graph の設定で **Depth Write** を
 
 ## 自分の Graph を作るとき
 
-1. 重い処理（ループを持つ光線追跡など）は、Custom Function ノード（Type = File）の HLSL に書きます。Graph では、入力のノード（Position、Camera、Screen Position、Scene Depth、Time、Normal Vector）とプロパティを繋ぎます。**View Direction ノードは、Radial へ変換すると論理視線にならない**（Unlit でも Lit でも、法線との内積がほぼ 0 になる）ので、法線との内積など視線に依存する式には使わず、Custom Function で `RadialGetLogicalViewDirection_float(PositionOS)` を呼びます（見本: CosmicScale の `CosmicGraphNodes.hlsl` の `CosmicLogicalView_float`。詳細は `ShaderApi.md`）。見本の Graph を開くと、どの値がどこから来るかが分かります。変換できる Graph の種類は「Docs/RadialGenerator.md」の「Shader Graph の変換できる範囲」にまとめています。
+1. 重い処理（ループを持つ光線追跡など）は、Custom Function ノード（Type = File）の HLSL に書きます。Graph では、入力のノード（Position、Camera、Screen Position、Scene Depth、Time、Normal Vector）とプロパティを繋ぎます。視線は普通の View Direction ノードで構いません。Radial へ変換すると、変換器が写しの中で論理視線に差し替えます（見本: CosmicScale の地球・月・ガス惑星の Graph）。Tangent 空間の View Direction、View Vector、Parallax 系、Sub Graph の中の視線は差し替えられないので、変換時に警告が出ます（Omni Manager の Shaders タブで確認し、直したら「確認済みにする」。詳細は `ShaderApi.md`）。見本の Graph を開くと、どの値がどこから来るかが分かります。変換できる Graph の種類は「Docs/RadialGenerator.md」の「Shader Graph の変換できる範囲」にまとめています。
 2. Custom Function の関数は `関数名_float` を定義し、Graph の精度を Single にします。
 3. 物体空間での光線追跡は、Position（Object）と、Camera の Position を Transform（World → Object、Position）で物体空間へ移した値から始めます（BlackHole・Nebula の見本と同じ）。
 4. 深度は Scene Depth ノードで読みます。Radial では、変換器がこのノードの値を物理の深度へ戻します。Custom Function の HLSL の中で `SampleSceneDepth` を呼ぶ場合も同じ置き換えが効きますが、Graph に Scene Depth ノードを置いて深度テクスチャを要求させる必要があります。

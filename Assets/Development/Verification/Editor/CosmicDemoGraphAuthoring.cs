@@ -101,10 +101,8 @@ namespace Omni.Verification.Editor
             object normalRaw = g.AddNode("UnityEditor.ShaderGraph.NormalVectorNode", new Vector2(-1650, 0), ("m_Space", "World"));
             object normal = g.AddNode("UnityEditor.ShaderGraph.NormalizeNode", new Vector2(-1400, 0));
             g.Connect(normalRaw, 0, normal, 0);
-            // 視線: Unlit の Graph では View Direction ノードが論理視線にならないので、Custom Function（Radial の論理視線）を使う。
-            object view = g.AddCustomFunction("CosmicLogicalView", NodesHlslPath, new Vector2(-1650, 150),
-                new[] { ("PositionOS", "Vector3") }, new[] { ("ViewWS", "Vector3") });
-            g.Connect(position, 0, view, 0);
+            // 視線: 普通の View Direction ノード（World）。Radial へ変換すると、変換器が写しの中で論理視線の Custom Function に差し替える。
+            object view = g.AddNode("UnityEditor.ShaderGraph.ViewDirectionNode", new Vector2(-1650, 150), ("m_Space", "World"));
             object keyNode = g.AddPropertyNode(keyLight, new Vector2(-1900, 350));
             object keyDirection = g.AddNode("UnityEditor.ShaderGraph.SwizzleNode", new Vector2(-1650, 300), ("maskInput", "xyz"));
             g.Connect(keyNode, 0, keyDirection, 0);
@@ -119,7 +117,7 @@ namespace Omni.Verification.Editor
             g.Connect(light, 1, mu0, 1);
             object muDot = g.AddNode("UnityEditor.ShaderGraph.DotProductNode", new Vector2(-1100, 250));
             g.Connect(normal, 1, muDot, 0);
-            g.Connect(view, 1, muDot, 1);
+            g.Connect(view, 0, muDot, 1);
             object mu = g.AddNode("UnityEditor.ShaderGraph.SaturateNode", new Vector2(-850, 250));
             g.Connect(muDot, 2, mu, 0);
 
@@ -275,11 +273,8 @@ namespace Omni.Verification.Editor
             // ── 照明の入力: N、V、L、強さ I、mu0 = dot(N, L)、mu = saturate(dot(N, V)) ──
             object normalRaw = g.AddNode("UnityEditor.ShaderGraph.NormalVectorNode", new Vector2(-1900, 800), ("m_Space", "World"));
             Port normal = w.Un("Normalize", new Port(normalRaw, 0));
-            // 視線: Unlit の Graph では View Direction ノードが論理視線にならないので、Custom Function（Radial の論理視線）を使う。
-            object viewFunction = g.AddCustomFunction("CosmicLogicalView", NodesHlslPath, new Vector2(-1900, 950),
-                new[] { ("PositionOS", "Vector3") }, new[] { ("ViewWS", "Vector3") });
-            g.Connect(position, 0, viewFunction, 0);
-            var view = new Port(viewFunction, 1);
+            // 視線: 普通の View Direction ノード（World）。Radial へ変換すると、変換器が写しの中で論理視線の Custom Function に差し替える。
+            var view = new Port(g.AddNode("UnityEditor.ShaderGraph.ViewDirectionNode", new Vector2(-1900, 950), ("m_Space", "World")), 0);
             Port key = w.Property(keyLight);
             Port light = w.Un("Normalize", w.Swizzle(key, "xyz"));
             Port intensity = w.Channel(key, 3);
@@ -357,17 +352,13 @@ namespace Omni.Verification.Editor
             // ── 照明の入力: N、V、L、強さ I、mu0 = dot(N, L)、mu = saturate(dot(N, V)) ──
             object normalRaw = g.AddNode("UnityEditor.ShaderGraph.NormalVectorNode", new Vector2(-1900, 800), ("m_Space", "World"));
             Port normal = w.Un("Normalize", new Port(normalRaw, 0));
-            // 視線との内積 mu: Unlit の Graph では View Direction ノードが論理視線にならない（Lit だけ変換器が差し替える）ので、
-            // Radial の論理視線（物体空間の位置から求める）と法線の内積を Custom Function で求める。
-            object muFunction = g.AddCustomFunction("CosmicLogicalMu", GasGiantNodesHlslPath, new Vector2(-1400, 1100),
-                new[] { ("PositionOS", "Vector3"), ("NormalWS", "Vector3") }, new[] { ("Mu", "Float") });
-            g.Connect(position, 0, muFunction, 0);
-            w.Link(normal, muFunction, 1);
+            // 視線: 普通の View Direction ノード（World）。Radial へ変換すると、変換器が写しの中で論理視線の Custom Function に差し替える。
+            var view = new Port(g.AddNode("UnityEditor.ShaderGraph.ViewDirectionNode", new Vector2(-1900, 1100), ("m_Space", "World")), 0);
             Port key = w.Property(keyLight);
             Port light = w.Un("Normalize", w.Swizzle(key, "xyz"));
             Port intensity = w.Channel(key, 3);
             Port mu0 = w.Bin("DotProduct", normal, light);
-            var mu = new Port(muFunction, 2);
+            Port mu = w.Un("Saturate", w.Bin("DotProduct", normal, view));
 
             // 周縁減光 limb = 0.55 + 0.45 mu^0.35、明暗境界 diffuse = smoothstep(-0.08, 0.25, mu0) × saturate(0.85 mu0 + 0.15)
             Port limb = w.Bin("Add", w.Float(0.55f), w.Bin("Multiply", w.Float(0.45f), w.Bin("Power", mu, w.Float(0.35f))));

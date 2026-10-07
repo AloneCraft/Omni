@@ -3960,3 +3960,69 @@ msgstr "Omni Managerで場所を示す"
 
 msgid "Dismiss"
 msgstr "閉じる"
+
+msgid "View Direction (Tangent) node '{0}': Omni rewrites only Object, View and World space. Use World space, or build the tangent-space view from a World View Direction."
+msgstr "View Direction（Tangent）ノード「{0}」: Omni が差し替えるのは Object・View・World の空間だけです。World にするか、World の View Direction から接空間の視線を作ってください。"
+
+msgid "View Vector node '{0}': its length is the raster distance, not the logical one. Use View Direction (it is rewritten to the logical direction) when you only need the direction."
+msgstr "View Vector ノード「{0}」: 長さが論理の距離ではなく、ラスタの距離です。向きだけが要るなら View Direction（論理の向きに差し替わります）を使ってください。"
+
+msgid "{0}: the node reads the view direction inside its own code, so the parallax offset follows the raster view."
+msgstr "{0}: ノードの中のコードが視線を読むため、視差のずれがラスタの視線に従います。"
+
+msgid "Sub Graph '{0}' ({1}) uses the view direction inside. Omni does not convert Sub Graphs. Add a Vector3 input to the Sub Graph and connect a View Direction node from the parent Graph to it."
+msgstr "Sub Graph「{0}」（{1}）の中で視線を使っています。Omni は Sub Graph を変換しません。Sub Graph に Vector3 の入力を足し、親の Graph の View Direction ノードをつないでください。"
+
+msgid "[RadialConverter] {0} changed after it was marked as handled, so the view-direction warning is back. In the Radial copy these uses still show the raster view instead of the logical one:"
+msgstr "[RadialConverter] {0} は確認済みにした後で変わったため、視線の警告が戻りました。Radial の写しでは、次の使い方が今も論理ではなくラスタの視線になります:"
+
+msgid "[RadialConverter] {0}: in the Radial copy these view-direction uses show the raster view instead of the logical one (Omni could not rewrite them):"
+msgstr "[RadialConverter] {0}: Radial の写しでは、次の視線の使い方が論理ではなくラスタの視線になります（Omni が差し替えられませんでした）:"
+
+msgid "Fix them in the Graph, or if the result is acceptable, select the Graph in Omni Manager > Shaders and press 'Mark as Handled'."
+msgstr "Graph で直すか、この結果で問題なければ Omni Manager の Shaders タブで Graph を選び、「確認済みにする」を押してください。"
+
+msgid "View Direction Warnings"
+msgstr "視線の警告"
+
+msgid "Marked as Handled"
+msgstr "確認済み"
+
+msgid "Clear All Handled Marks"
+msgstr "確認済みをすべて解除"
+
+msgid "Remove all {0} handled marks? The view-direction warnings of those Shader Graphs come back. You can undo this."
+msgstr "確認済みの {0} 件をすべて解除しますか？ それらの Shader Graph の視線の警告が戻ります。元に戻す（Undo）ことができます。"
+
+msgid "Removed {0} handled marks."
+msgstr "確認済みを {0} 件解除しました。"
+
+msgid "This Shader Graph changed after it was marked as handled. In the Radial copy these view-direction uses still show the raster view:"
+msgstr "この Shader Graph は確認済みにした後で変わりました。Radial の写しでは、次の視線の使い方が今もラスタの視線になります:"
+
+msgid "In the Radial copy these view-direction uses show the raster view instead of the logical one (Omni could not rewrite them):"
+msgstr "Radial の写しでは、次の視線の使い方が論理ではなくラスタの視線になります（Omni が差し替えられませんでした）:"
+
+msgid "Mark as Handled"
+msgstr "確認済みにする"
+
+msgid "Stop this warning for the current content of the Shader Graph. The mark is saved in a project asset (shared through version control); editing the Graph brings the warning back."
+msgstr "今の内容の Shader Graph について、この警告を止めます。記録はプロジェクトのアセットに保存され（バージョン管理で共有されます）、Graph を編集すると警告が戻ります。"
+
+msgid "Marked {0} as handled in {1}."
+msgstr "{0} を確認済みにしました（記録: {1}）。"
+
+msgid "Marked as handled. Omni does not warn about these view-direction uses while the Shader Graph stays unchanged:"
+msgstr "確認済みです。Shader Graph が変わらない間、次の視線の使い方を警告しません:"
+
+msgid "Remove Handled Mark"
+msgstr "確認済みを解除"
+
+msgid "Removed the handled mark of {0}."
+msgstr "{0} の確認済みを解除しました。"
+
+msgid "View-direction warning. Select the row for details."
+msgstr "視線の警告があります。行を選ぶと詳細が出ます。"
+
+msgid "Shader Graphs listed here do not show the Radial view-direction warning while their content matches the recorded fingerprint. Remove an entry, or clear all, to bring the warnings back."
+msgstr "ここにある Shader Graph は、内容が記録した指紋と合う間、Radial の視線の警告を出しません。項目を消すか、すべて解除すると警告が戻ります。"

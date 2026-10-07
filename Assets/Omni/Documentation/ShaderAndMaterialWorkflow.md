@@ -104,7 +104,7 @@ Project範囲の分類は次のとおりです（`OmniMaterialScanner.ScanWritab
 
 独自Shader／Shader Graphは`Assets/Radial/User`へ、変換が必要な独自HLSLは元の論理パスを保って`Assets/Radial/Hlsl`へ生成します。未変更のPackage includeは複製せず元の`Packages/...`を参照します。手動の事前生成は不要で、対数レンダリングへの統合切替が必要な生成と再検証を行います。Forward、Depth、DepthNormals、ShadowCaster、MotionVectors、Picking、MetaとカスタムPassを個別に診断します。Shadow／Metaへ描画Cameraの変換を一律注入しません。
 
-Shader Graphは既存Injectorで変換します。変換できるのはURPのLit・Unlit・Fullscreen・Decal・TMPと旧形式（Master Node）のGraphで、Canvas・UI・2DのSprite・Six-Way・Terrain Lit、URP以外だけのGraphは理由つきで変換されません（一覧と根拠は`Docs/RadialGenerator.md`の「Shader Graphの変換できる範囲」）。`View Direction`ノードはRadial変換後は論理視線にならないため、視線に依存する式にはCustom Functionを使います（`ShaderApi.md`）。生成物を手編集した場合は出力ハッシュ不一致として上書きを停止します。VFX Graphは生成物を作りません。取り込みのたびに`RadialVfxImportHook`が各VFXの表示用Shaderへパッチを当てます（RadialCameraの無いCameraの描画は変わりません）。状態は描画Shaderにパッチの目印があるかで判定し、パッチの前に取り込まれたVFXは統合切替が取り込み直します。このパッチはVFX Graph 17.6の内部コールバックをReflectionで包んでおり、見つからない版ではFail Closedです。
+Shader Graphは既存Injectorで変換します。変換できるのはURPのLit・Unlit・Fullscreen・Decal・TMPと旧形式（Master Node）のGraphで、Canvas・UI・2DのSprite・Six-Way・Terrain Lit、URP以外だけのGraphは理由つきで変換されません（一覧と根拠は`Docs/RadialGenerator.md`の「Shader Graphの変換できる範囲」）。`View Direction`ノード（Object・View・World）と、視線の入力が未接続のFresnel Effectなどは、変換器が写しの中で論理視線へ差し替えます。差し替えられない使い方（Tangent空間、View Vector、Parallax系、Sub Graphの中）は変換時とShadersタブで警告し、直したGraphは「確認済み」にできます（`ShaderApi.md`）。生成物を手編集した場合は出力ハッシュ不一致として上書きを停止します。VFX Graphは生成物を作りません。取り込みのたびに`RadialVfxImportHook`が各VFXの表示用Shaderへパッチを当てます（RadialCameraの無いCameraの描画は変わりません）。状態は描画Shaderにパッチの目印があるかで判定し、パッチの前に取り込まれたVFXは統合切替が取り込み直します。このパッチはVFX Graph 17.6の内部コールバックをReflectionで包んでおり、見つからない版ではFail Closedです。
 
 ## Shadersタブ
 

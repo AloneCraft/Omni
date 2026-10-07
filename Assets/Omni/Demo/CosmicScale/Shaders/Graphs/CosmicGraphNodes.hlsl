@@ -17,19 +17,4 @@ void CosmicSphereUv_float(float3 PositionOS, float Spin, out float2 UV)
     UV = float2((fwidth(u) <= fwidth(wrapped) + 1e-6 ? u : wrapped) - Spin, v);
 }
 
-// 視線（World、正規化済み）。Unlit の Graph（Lit でも）では View Direction ノードが論理視線にならない（Radial の写像後の world 位置から
-// 求めるので、法線との内積が 0 になる）ので、Radial に変換した Graph では Radial の論理視線（RadialGetLogicalViewDirection、物体空間の位置 → 論理視線）を使う。
-// 変換器が RadialWarpNode.hlsl を先に取り込んでいる（OMNI_RADIAL_WARP_NODE_INCLUDED）ときだけ使い、変換していない元の Graph（標準描画）では
-// URP 標準の視線にする（ここで RadialWarpNode.hlsl を直接 include すると、元の Graph が Radial の宣言を持たずコンパイルできない）。
-void CosmicLogicalView_float(float3 PositionOS, out float3 ViewWS)
-{
-#if defined(OMNI_RADIAL_WARP_NODE_INCLUDED)
-    float3 view;
-    RadialGetLogicalViewDirection_float(PositionOS, view);
-#else
-    float3 view = GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(PositionOS));
-#endif
-    ViewWS = normalize(view);
-}
-
 #endif
