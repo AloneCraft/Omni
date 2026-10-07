@@ -42,7 +42,7 @@ Radial Generatorは、Unity Shader、ShaderGraph、MaterialをOmni Radial描画�
 4. validatorとcorpusで、生成物が必要なpass、property、tag、深度・照明契約を持つことを検査します。
 5. Materialを適用するときは、既存参照、Preview／DontSave、Scene外asset、BRG所有状態を区別します。
 
-ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接続できないGraph、fullscreen用途、対応外pass、必要なPropertyやincludeを安全に解決できないassetは、黙って通常の成功結果へ混ぜません。
+ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接続できないGraph、対応外のSubTarget・pass、必要なPropertyやincludeを安全に解決できないassetは、黙って通常の成功結果へ混ぜず、理由つきで止めます（Fullscreen と Decal は専用の経路で変換します）。変換できる範囲は次の「Shader Graph の変換できる範囲」にまとめます。
 
 - Shader Graph は出どころ（プロジェクト・URP・ほかのパッケージ）によらず、一般の注入器（`OmniShaderGraphInjector`）で利用者の環境に生成します（`Assets/Radial/User/...`、追跡しない）。
   - 例: URP 同梱の AutodeskInteractive・SpeedTree8_PBRLit・SpeedTree9_URP。
@@ -53,6 +53,40 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
   - Fullscreen: 頂点は変換しません。Scene Depth ノード（と Custom Function の `SampleSceneDepth`）は、写像後の深度を物理の深度へ戻して返します。Depth Write を有効にした Graph は、深度のブロック（Eye／Linear01／Raw）の手前に `RadialFullscreenDepth` を挟み、Graph が書く物理の深度を写像後の深度へ直します。写像は視線の向きを保つので、画面の位置はそのままです。「当たらない」画素の印（Eye の 1e20 m 以上、Linear01 の 1 以上、Raw の far）はそのまま書きます。見本は `Assets/Omni/Verification/Functions/Shaders/GraphSamples/DepthMarch.unity`（`Documentation/ShaderGraphSamples.md`）。
 - Shader Graph 10 より前の形式（Master Node の形式）の Graph は、Shader Graph の取り込みと同じ方法で今の形式へ上げてから注入します（`OmniShaderGraphLegacyUpgrader`）。
 - URP 同梱の全シェーダーが「カタログ・一般の Graph・Fullscreen・対象外（2D）・変換しない・Runtime 未対応（Terrain の detail・草）」のどれかに分類されていることは、`UrpShaderCoverageTests` が確かめます。URP を更新してシェーダーが増えたら、ここで失敗します。
+
+## Shader Graph の変換できる範囲
+
+対数（Radial）へ切り替えると、Shader Graph は変換器（`OmniShaderGraphInjector`、`RadialMaterialConverter.ConvertShaderGraphToPath`）が生成物の Graph を作り、材質がそれを参照します（`Assets/Radial/User/...`、追跡しない）。変換の可否は次のとおりです。範囲は自動テストで固定します（`GraphRadialContractTests`、`UrpShaderCoverageTests`、`ShaderGraphDedicatedHarnessTests`、CosmicScale の `CosmicGraphRenderTests`）。
+
+| Graph の種類 | 変換 | 限界・注意 | 根拠 |
+|---|---|---|---|
+| URP Lit | できる（一般の注入） | 頂点の Position を Radial へ渡すノードが入る。Emission ブロックがある Graph だけ、PBR の視線が論理視線になる（Emission の入力が 2 本以上だと止まる） | `OmniShaderGraphInjector.cs:157-423` |
+| URP Unlit | できる（一般の注入） | Emission ブロックが無いので、論理視線の注入は入らない。View Direction ノードの値は論理視線にならない（下記） | 同 `:288-290`、`GraphRadialContractTests` |
+| 旧形式（Master Node）の Graph | できる | 今の形式へ上げてから注入する。上げられないと止まる | `OmniShaderGraphLegacyUpgrader`、`UrpShaderCoverageTests.LegacyGraph_UpgradesToCurrentFormat` |
+| URP Fullscreen | できる（専用の経路） | 頂点は変換しない。Scene Depth は物理の深度へ戻す。Depth Write は `RadialFullscreenDepth` で写像後へ直す。BaseColor の入力が 2 本以上、深度ブロックが無い、は止まる | 同 `:490-660` |
+| URP Decal | できる（専用の経路） | Projector の Pass は頂点を変換しない。Decal の SubTarget が 1 つだけで、BaseColor か Emission に影響する設定が必要。Projector の Pass が無い Graph は止まる | 同 `:434-480`、`RadialMaterialConverter.cs:480-515` |
+| TextMeshPro の URP Graph | できる | Lit は論理視線を注入し、Unlit は注入しない | `OmniShaderPipelineValidatorTests.OfficialTmpUrpShaderGraph_...` |
+| Canvas・UI・2D の Sprite・Six-Way・Terrain Lit の SubTarget | できない | 物理照明の約束を確かめていない。`ShaderGraph uses a URP SubTarget whose Radial lighting contract is not verified (<名前>)` で止まる | 同 `:175-178,823-828`、`GraphRadialContractTests.UnverifiedUrpSubTargets_AreRejectedWithTheirName` |
+| URP の SubTarget が無い Graph（HDRP・Built-in・VFX だけの Target） | できない | `ShaderGraph has no URP SubTarget that Omni can make Radial` で止まる。URP 以外の RenderPipeline タグは `OmniShaderPipelineValidator` でも止まる | 同 `:812-816`、`OmniShaderPipelineValidator.cs:49-60` |
+| Sub Graph（`.shadersubgraph`）単体 | 単体では変換しない | 親の Graph を変換するときに、親の中で使われる。単体は走査の対象外 | `RadialMaterialConverter.cs:61-76` |
+| VFX Graph（`.vfx`） | Shader Graph の変換とは別の仕組み | 生成した Shader を取り込みフックで直す | 「VFX Graph」の節 |
+
+### Scene BRG（DOTS）での描画
+- Graph は BRG 用に写しを作らず、sidecar が変換後の Graph をそのまま参照する（`RadialSceneBrgEditorIntegration.cs:2174-2177,2247-2261`）。手書きシェーダーの BRG 版は `OMNI_BRG_SIDECAR` を定義するが、Graph には付かないため、`RadialWarpNode.hlsl` が `DOTS_INSTANCING_ON` のときだけ同じ定義を足す（camera packet と object 値を DOTS の instance data から読ませる。無いと、Unity 側の位置を無効化した遠い Logical 物体が描かれない。契約テスト `ShaderGraphDedicatedHarnessTests.GraphInclude_DefinesBrgSidecarContractForDotsVariants`）。
+- 拒否は `source.isSupported == false` のときだけ（`Shader Graph is not supported for BRG: <名前> (<パス>)`）。
+
+### 深度（SV_Depth）
+- 画素ごとの写像した深度を書くのは、Forward・Unlit・DepthOnly・DepthNormals・DepthNormalsOnly と、Scene の選択・Picking の Pass だけ（`RadialWarpNode.hlsl` がURPの vert/frag を包む）。ShadowCaster・Meta・MotionVectors・GBuffer・2D の Pass には入らない。
+
+### View Direction ノードは論理視線にならない
+- Radial へ変換した Graph では、Unlit でも Lit でも、`View Direction` ノードの値は写像後の world 位置から求めた方向になり、法線との内積（`mu`）がほぼ 0 になる。論理視線へ差し替わるのは、Emission ブロックのある Lit の PBR 照明の視線だけで、ノードの値は変わらない。
+- URP の `BuildSurfaceDescriptionInputs` が、Radial のマクロ置換より前に展開されるため、変換器（`RadialWarpNode.hlsl` のフック）では直せない（実装して確認、2026-10-07）。
+- 回避: Custom Function で `RadialGetLogicalViewDirection_float(PositionOS)` を呼ぶ。元の Graph（標準描画）でもコンパイルできるよう、`#if defined(OMNI_RADIAL_WARP_NODE_INCLUDED)` のときだけ使い、なければ URP 標準の視線にする。見本は CosmicScale の `CosmicGraphNodes.hlsl` の `CosmicLogicalView_float`。
+- 影響: 球の縁の減光・大気の縁・拡散の位相など、`mu` に依存する式がずれる（地球で全体が青く明るくなり、ガス惑星でコントラストが約 0.65 倍になった）。
+
+### 確認した見本（CosmicScale のデモ）
+- 地球（ノードで組んだ Graph）、ガス惑星（Custom Function で手続き計算の HLSL を呼ぶ Graph）、月は、変換して手書きシェーダーと比べて同じ絵になることを確認した。Edit Mode の標準描画は `CosmicGraphRenderTests` が自動で確かめる。Radial（Play・Scene BRG）の撮影では、地球は回転と雲を止めて手書き版との画素差が 0.1〜0.2/255、海王星は平均差 0.01、月は 0.05〜0.09 だった。
+- 範囲外: 恒星・ブラックホール・体積などの手続き計算（数百行）やレイマーチは Graph にしていない。移すなら Custom Function で HLSL を包む。
 
 変換できないShader（固定機能、Built-in専用など）は、利用者が登録表 `OmniRadialShaderSubstitutes`（Create > Omni > Radial Shader Substitutes）で代わりのURP Shaderを指定できます。Materialを切り替えるときだけ代わりのShaderからRadial版を生成し、元のShaderとそのファイルは変えません（標準へ戻すと元のShaderへ戻る）。代わりのShaderは元の全Propertyを同じ名前・同じ型で宣言し、`Hidden/` 以外の名前で、通常の検証を通らなければなりません。表どうしが食い違う、Propertyが足りないなどの場合は理由を出して変換しません（`OmniRadialShaderSubstitutes.TryGetSubstitute`、`RadialMaterialPreparationService`）。
 

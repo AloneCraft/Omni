@@ -1,0 +1,116 @@
+using System.IO;
+using NUnit.Framework;
+using Omni.Converter;
+using UnityEditor;
+using UnityEngine;
+
+namespace Omni.Editor.Manager.Tests
+{
+    /// <summary>
+    /// Shader Graph が Radial（対数）へ変換できる範囲と、できない範囲を固定します（文書: Docs/RadialGenerator.md「Shader Graph の変換できる範囲」）。
+    /// 変換できる側は、デモ（CosmicScale）の Unlit Graph と、深度の確認用 Graph を実際に変換して契約を確かめます。
+    /// できない側は、URP の SubTarget ごとに、拒否の理由が出ることを確かめます。
+    /// </summary>
+    [TestFixture]
+    public sealed class GraphRadialContractTests
+    {
+        private const string CosmicGraphs = "Assets/Omni/Demo/CosmicScale/Shaders/Graphs";
+        private const string DepthFixtures = "Assets/Development/Tests/EditMode/OmniManager/ShaderGraphDepth";
+
+        /// <summary>
+        /// 変換すると、頂点の位置を Radial へ渡すノードと Radial の契約プロパティが入り、元の Graph は変わらず、
+        /// 再変換しても同じで、Shader としてエラーなく読め、Radial 対応（_RadialGlobal_UseRadialTransform を宣言）と判定されます。
+        /// </summary>
+        [TestCase(CosmicGraphs + "/CosmicEarth.shadergraph")]
+        [TestCase(CosmicGraphs + "/CosmicMoon.shadergraph")]
+        [TestCase(CosmicGraphs + "/CosmicGasGiant.shadergraph")]
+        [TestCase(DepthFixtures + "/OmniGraphDepthFixtureUnlit.shadergraph")]
+        [TestCase(DepthFixtures + "/OmniGraphDepthFixtureLit.shadergraph")]
+        public void UnlitAndLitGraphs_ConvertToTheRadialContract(string sourcePath)
+        {
+            Assert.That(File.Exists(Path.GetFullPath(sourcePath)), Is.True, sourcePath);
+            string sourceBefore = File.ReadAllText(Path.GetFullPath(sourcePath));
+            Assert.That(OmniShaderPipelineValidator.TryValidatePath(sourcePath, out string error), Is.True, error);
+
+            string generatedPath = OmniShaderGenerator.Generate(sourcePath);
+            Assert.That(generatedPath, Is.EqualTo(RadialMaterialConverter.GetOmniOutputPath(sourcePath)));
+            string generated = File.ReadAllText(Path.GetFullPath(generatedPath));
+            StringAssert.Contains("RadialKeepObjectPosition", generated, "Radial の頂点ノードが入っていません");
+            StringAssert.Contains("_RadialGlobal_UseRadialTransform", generated, "Radial の契約プロパティが入っていません");
+            Assert.That(File.ReadAllText(Path.GetFullPath(sourcePath)), Is.EqualTo(sourceBefore), "変換が元の Graph を書き換えました");
+
+            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(generatedPath);
+            Assert.That(shader, Is.Not.Null, "生成した Graph を Shader として読めません: " + generatedPath);
+            Assert.That(ShaderUtil.ShaderHasError(shader), Is.False, "生成した Graph にコンパイルエラーがあります: " + generatedPath);
+            Assert.That(RadialMaterialContract.DeclaresRadialTransform(shader), Is.True,
+                "Radial 対応（_RadialGlobal_UseRadialTransform の宣言）と判定されません: " + generatedPath);
+
+            Assert.That(OmniShaderGenerator.Generate(sourcePath), Is.EqualTo(generatedPath));
+            Assert.That(File.ReadAllText(Path.GetFullPath(generatedPath)), Is.EqualTo(generated), "再変換が冪等ではありません");
+        }
+
+        /// <summary>
+        /// Emission ブロックが無い Graph（Unlit）には、論理視線の注入は入りません。つまり View Direction ノードは論理視線にならない
+        /// （Lit でも、PBR の照明の視線だけが差し替わり、ノードの値は変わらない）。論理視線が要るときは Custom Function を使います。
+        /// </summary>
+        [TestCase(CosmicGraphs + "/CosmicEarth.shadergraph")]
+        [TestCase(CosmicGraphs + "/CosmicGasGiant.shadergraph")]
+        public void UnlitGraph_GetsNoLogicalViewInjection(string sourcePath)
+        {
+            string generated = File.ReadAllText(Path.GetFullPath(OmniShaderGenerator.Generate(sourcePath)));
+            StringAssert.DoesNotContain("RadialGetLogicalViewDirection", generated);
+            StringAssert.DoesNotContain("RadialPreserveEmission", generated);
+        }
+
+        /// <summary>
+        /// 一般の注入で扱う URP の SubTarget は Lit と Unlit だけです。Canvas・UI・Six-Way・Terrain Lit・2D の Sprite は、
+        /// 物理照明の約束を確かめていないため、SubTarget の名前つきの理由で拒否されます。
+        /// </summary>
+        [TestCase("UniversalCanvasSubTarget")]
+        [TestCase("UniversalUISubTarget")]
+        [TestCase("UniversalSixWaySubTarget")]
+        [TestCase("UniversalTerrainLitSubTarget")]
+        [TestCase("UniversalSpriteLitSubTarget")]
+        [TestCase("UniversalSpriteUnlitSubTarget")]
+        public void UnverifiedUrpSubTargets_AreRejectedWithTheirName(string subTarget)
+        {
+            string text = "{\"m_Type\": \"UnityEditor.Rendering.Universal.ShaderGraph." + subTarget + "\"}";
+            Assert.That(OmniShaderGraphInjector.TryValidateGeneralSubTargets(text, out string reason), Is.False);
+            StringAssert.Contains(subTarget, reason);
+            StringAssert.Contains("not verified", reason);
+        }
+
+        /// <summary>URP の SubTarget が 1 つも無い Graph（HDRP・Built-in・VFX だけの Target）は、Radial にできません。</summary>
+        [Test]
+        public void GraphWithoutUrpSubTarget_IsRejected()
+        {
+            const string hdrp = "{\"m_Type\": \"UnityEditor.Rendering.HighDefinition.ShaderGraph.HDLitSubTarget\"}";
+            Assert.That(OmniShaderGraphInjector.TryValidateGeneralSubTargets(hdrp, out string reason), Is.False);
+            StringAssert.Contains("no URP SubTarget", reason);
+        }
+
+        /// <summary>Lit と Unlit の組み合わせは通り、Lit と未確認の組み合わせは、未確認の側の名前で拒否されます。</summary>
+        [Test]
+        public void MixedSubTargets_AreJudgedPerSubTarget()
+        {
+            const string lit = "\"m_Type\": \"UnityEditor.Rendering.Universal.ShaderGraph.UniversalLitSubTarget\"";
+            const string unlit = "\"m_Type\": \"UnityEditor.Rendering.Universal.ShaderGraph.UniversalUnlitSubTarget\"";
+            const string sixWay = "\"m_Type\": \"UnityEditor.Rendering.Universal.ShaderGraph.UniversalSixWaySubTarget\"";
+            Assert.That(OmniShaderGraphInjector.TryValidateGeneralSubTargets("{" + lit + "}{" + unlit + "}", out string reason), Is.True, reason);
+            Assert.That(OmniShaderGraphInjector.TryValidateGeneralSubTargets("{" + lit + "}{" + sixWay + "}", out reason), Is.False);
+            StringAssert.Contains("UniversalSixWaySubTarget", reason);
+            StringAssert.DoesNotContain("UniversalLitSubTarget", reason);
+        }
+
+        /// <summary>一般の注入が扱う SubTarget の一覧が、文書（Lit と Unlit）と一致していることを固定します。</summary>
+        [Test]
+        public void SupportedGeneralSubTargets_AreLitAndUnlitOnly()
+        {
+            Assert.That(OmniShaderGraphInjector.SupportedGeneralSubTargets, Is.EquivalentTo(new[]
+            {
+                "UnityEditor.Rendering.Universal.ShaderGraph.UniversalLitSubTarget",
+                "UnityEditor.Rendering.Universal.ShaderGraph.UniversalUnlitSubTarget",
+            }));
+        }
+    }
+}
