@@ -3945,3 +3945,12 @@ msgstr "このSceneはRadialCameraを使っていますが、LogicalTransformの
 
 msgid "A comparison scene is loaded: {0}. Comparison scenes keep the standard materials and show the Radial columns through the comparison scope (capture, Play and Player build). Close it before switching the loaded scenes to logarithmic rendering."
 msgstr "比較Sceneがロードされています: {0}。比較Sceneは標準のMaterialのまま保存し、Radialの列は比較スコープ（撮影・Play・Player Build）で表示します。ロード済みSceneを対数レンダリングへ切り替える前に閉じてください。"
+
+msgid "Select here"
+msgstr "ここを選択"
+
+msgid "Show me where in Omni Manager"
+msgstr "Omni Managerで場所を示す"
+
+msgid "Dismiss"
+msgstr "閉じる"

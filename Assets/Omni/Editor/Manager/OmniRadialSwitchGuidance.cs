@@ -15,7 +15,8 @@ namespace Omni.Editor.Manager
     /// 配布するデモは標準状態で保存し、利用者が対数へ切り替えます（RadialCameraは有効のまま保存）。
     /// 標準Materialの物体はRadialCameraの画面で安全側に非表示になるため、案内が無いと開いた直後に何も見えません。
     /// Sceneを開いたときと起動後（起動時のScene復元は<see cref="EditorSceneManager.sceneOpened"/>を通らない）に判定し、
-    /// Scene Viewへ一時通知を出します。常設の案内はOmni Manager上部が<see cref="Describe"/>で表示します。
+    /// Consoleへ対象を出します。Scene Viewの左下には案内を出し続け、「場所を示す」でOmni Managerの対数レンダリングの
+    /// ラジオを枠で示します。Omni Manager上部も<see cref="Describe"/>で同じ案内を表示します。
     /// </remarks>
     [InitializeOnLoad]
     internal static class OmniRadialSwitchGuidance
@@ -23,7 +24,53 @@ namespace Omni.Editor.Manager
         static OmniRadialSwitchGuidance()
         {
             EditorSceneManager.sceneOpened += (_, _) => Schedule();
+            SceneView.duringSceneGui -= OnSceneGui;
+            SceneView.duringSceneGui += OnSceneGui;
             Schedule();
+        }
+
+        private static string s_DismissedScenes = string.Empty;
+
+        /// <summary>
+        /// 案内が必要な間、Scene Viewの左下に案内を出し続けます。「場所を示す」でOmni Managerを開き、
+        /// 選ぶラジオを枠で示します（チュートリアルの案内）。閉じると、読み込むSceneの組が変わるまで出しません。
+        /// </summary>
+        private static void OnSceneGui(SceneView view)
+        {
+            if (Application.isPlaying)
+                return;
+            string message = DescribeCached();
+            if (string.IsNullOrEmpty(message))
+                return;
+            string scenes = LoadedSceneKey();
+            if (scenes == s_DismissedScenes)
+                return;
+
+            Handles.BeginGUI();
+            float width = Mathf.Min(380f, view.position.width - 20f);
+            var style = new GUIStyle(EditorStyles.wordWrappedLabel);
+            float textHeight = style.CalcHeight(new GUIContent(message), width - 16f);
+            float height = textHeight + 52f;
+            var area = new Rect(10f, view.position.height - height - 32f, width, height);
+            GUILayout.BeginArea(area, EditorStyles.helpBox);
+            GUILayout.Label(message, style);
+            using (new GUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button(OmniL10n.Tr("Show me where in Omni Manager")))
+                    OmniManagerWindow.OpenAndHighlight(OmniManagerWindow.GuideLogarithmicRendering);
+                if (GUILayout.Button(OmniL10n.Tr("Dismiss"), GUILayout.Width(80f)))
+                    s_DismissedScenes = scenes;
+            }
+            GUILayout.EndArea();
+            Handles.EndGUI();
+        }
+
+        private static string LoadedSceneKey()
+        {
+            var paths = new List<string>();
+            for (int index = 0; index < SceneManager.sceneCount; index++)
+                paths.Add(SceneManager.GetSceneAt(index).path);
+            return string.Join("|", paths);
         }
 
         private static void Schedule()
@@ -40,8 +87,7 @@ namespace Omni.Editor.Manager
             if (string.IsNullOrEmpty(message))
                 return;
             Debug.Log("[Omni] " + message + "\n" + string.Join("\n", s_Examples));
-            foreach (SceneView view in SceneView.sceneViews)
-                view.ShowNotification(new GUIContent(message), 8.0);
+            SceneView.RepaintAll();
         }
 
         /// <summary>

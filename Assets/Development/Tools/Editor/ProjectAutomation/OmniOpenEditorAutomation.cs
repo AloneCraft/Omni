@@ -2169,6 +2169,7 @@ public static class OmniOpenEditorAutomation
                 "scene-brg-state" => ReportSceneBrgState(),
                 "scene-brg-failure" => ReportSceneBrgFailure(),
                 "scene-brg-preparation-status" => ReportSceneBrgPreparationStatus(),
+                "guide-highlight-logarithmic" => ShowLogarithmicGuideHighlight(),
                 "play-attach-radial-camera-toggle" => AttachRadialCameraToggleInPlayMode(),
                 "play-add-radial-camera" => AddRadialCameraInPlayMode(),
                 "radial-camera-toggle-state" => ReportRadialCameraToggleState(),
@@ -5482,6 +5483,13 @@ public static class OmniOpenEditorAutomation
     /// <summary>
     /// Omni ManagerのScene BRGタブと同じ準備状態を、生成や再構築を起こさずに読み取ります。
     /// </summary>
+    /// <summary>案内の「Omni Managerで場所を示す」と同じく、Omni Managerを開いて対数レンダリングのラジオを示します。</summary>
+    private static string ShowLogarithmicGuideHighlight()
+    {
+        OmniManagerWindow.OpenAndHighlight(OmniManagerWindow.GuideLogarithmicRendering);
+        return "Omni Manager opened with the logarithmic rendering guide highlight.";
+    }
+
     private static string ReportSceneBrgPreparationStatus()
     {
         RadialSceneBrgPreparationReport report =

@@ -67,6 +67,74 @@ namespace Omni.Editor.Manager
             OmniManagerOverlayBridge.RegisterOpenHandler(Open);
         }
 
+        /// <summary>案内（<see cref="OpenAndHighlight"/>）が示す、対数レンダリングのラジオです。</summary>
+        public const string GuideLogarithmicRendering = "logarithmic-rendering";
+
+        private const double GuideHighlightSeconds = 12.0;
+        private static string s_GuideTarget;
+        private static double s_GuideUntil;
+        private static Rect s_GuideHintAnchor;
+        private static Color s_GuideHintColor;
+        private static bool s_GuideHintPending;
+
+        /// <summary>
+        /// 統合管理ウィンドウを開き、操作する場所を枠と「ここを選択」で数秒間示します（チュートリアルの案内）。
+        /// </summary>
+        public static void OpenAndHighlight(string target)
+        {
+            Open();
+            s_GuideTarget = target;
+            s_GuideUntil = EditorApplication.timeSinceStartup + GuideHighlightSeconds;
+            GetWindow<OmniManagerWindow>().Repaint();
+        }
+
+        /// <summary>直前に描いた操作が案内の対象なら、枠と「ここを選択」を重ねます。</summary>
+        private void DrawGuideHighlight(string target, Rect rect)
+        {
+            if (Event.current.type != EventType.Repaint || s_GuideTarget != target)
+            {
+                return;
+            }
+
+            double now = EditorApplication.timeSinceStartup;
+            if (now > s_GuideUntil)
+            {
+                s_GuideTarget = null;
+                return;
+            }
+
+            // 点滅で目を引きます（1秒周期）。
+            float alpha = 0.55f + 0.45f * Mathf.Abs(Mathf.Sin((float)now * Mathf.PI));
+            var color = new Color(0.2f, 0.85f, 0.35f, alpha);
+            Rect outline = new Rect(rect.x - 3f, rect.y - 2f, rect.width + 6f, rect.height + 4f);
+            const float thickness = 2f;
+            EditorGUI.DrawRect(new Rect(outline.x, outline.y, outline.width, thickness), color);
+            EditorGUI.DrawRect(new Rect(outline.x, outline.yMax - thickness, outline.width, thickness), color);
+            EditorGUI.DrawRect(new Rect(outline.x, outline.y, thickness, outline.height), color);
+            EditorGUI.DrawRect(new Rect(outline.xMax - thickness, outline.y, thickness, outline.height), color);
+            // 「ここを選択」は後から描く行に隠れないよう、OnGUIの最後に描きます（DrawGuideHint）。
+            s_GuideHintAnchor = outline;
+            s_GuideHintPending = true;
+            s_GuideHintColor = color;
+            Repaint();
+        }
+
+        private static void DrawGuideHint()
+        {
+            if (!s_GuideHintPending || Event.current.type != EventType.Repaint)
+            {
+                return;
+            }
+
+            s_GuideHintPending = false;
+            var style = new GUIStyle(EditorStyles.miniBoldLabel) { normal = { textColor = s_GuideHintColor } };
+            GUIContent hint = new GUIContent(OmniL10n.Tr("Select here"));
+            Vector2 size = style.CalcSize(hint);
+            var hintRect = new Rect(s_GuideHintAnchor.x, s_GuideHintAnchor.yMax + 1f, size.x + 8f, size.y + 2f);
+            EditorGUI.DrawRect(hintRect, new Color(0.08f, 0.08f, 0.08f, 0.95f));
+            GUI.Label(new Rect(hintRect.x + 4f, hintRect.y + 1f, size.x, size.y), hint, style);
+        }
+
         /// <summary>Omni Overlayから統合管理ウィンドウを開きます。</summary>
         public static void Open()
         {
@@ -134,6 +202,8 @@ namespace Omni.Editor.Manager
             {
                 m_Tabs[m_SelectedTabIndex].OnGUI();
             }
+
+            DrawGuideHint();
         }
 
         /// <summary>
@@ -219,8 +289,12 @@ namespace Omni.Editor.Manager
                         bool newRadial = GUILayout.Toggle(
                             radialSelected, radialLabel, EditorStyles.radioButton,
                             GUILayout.Width(RadioButtonWidth(radialLabel)));
+                        DrawGuideHighlight(GuideLogarithmicRendering, GUILayoutUtility.GetLastRect());
                         if (newRadial && !radialSelected)
+                        {
+                            if (s_GuideTarget == GuideLogarithmicRendering) s_GuideTarget = null;
                             RequestSwitch(RadialRenderingSwitch.RenderingMode.Logarithmic,scope);
+                        }
                     }
                     GUILayout.Space(8f);
                     string actualMode=m_SwitchPending
