@@ -779,7 +779,7 @@ namespace Omni.CosmicScale.Tests{
             var state=new CosmicShotState(CosmicCatalog.Count);
             for(int i=0;i<CosmicCatalog.Count;i++){
                 // 土星の段は環の上に降りて土星を見上げる特別な撮り方（SaturnStageHoversJustAboveTheRingsWithoutCrossingThem）。
-                if(CosmicCatalog.All[i].HasRings){continue;}
+                if(CosmicCatalog.All[i].RingHover){continue;}
                 CosmicShot.Evaluate(layout,i,state);
                 CosmicLabelPlacement p=CosmicLabelProjection.Project(state.CameraPosition,Quaternion.Inverse(state.CameraRotation),state.TanHalfFov,1920,1080,layout[i].Center,
                     CosmicShot.FrameRadius(CosmicCatalog.All[i]),out _,out _);
@@ -808,7 +808,7 @@ namespace Omni.CosmicScale.Tests{
                     if(i>0&&CosmicCatalog.All[i-1].Phase==CosmicPhase.Nested&&u<i){continue;}
                     double d=CosmicMath.Difference(state.CameraPosition,layout[i].Center).Length;
                     // 環のある天体（土星）は、カメラが環の殻の中（環の面の上）に入ります。本体の外にいることだけを確かめます。
-                    if(CosmicCatalog.All[i].HasRings){Assert.That(d,Is.GreaterThan(CosmicCatalog.All[i].RadiusMeters*1.02),"u="+u.ToString("0.00")+" 土星の本体");continue;}
+                    if(CosmicCatalog.All[i].RingHover){Assert.That(d,Is.GreaterThan(CosmicCatalog.All[i].RadiusMeters*1.02),"u="+u.ToString("0.00")+" 土星の本体");continue;}
                     // 余裕は見た目の半径の 5% と、注視点までの距離の 10%（軌道が次の天体との間に保つ距離、CosmicShot.NextClearanceFraction）の
                     // 小さい方。冒頭のサッカーボールの段では、月の表面は 0.26 m 先のボールのすぐ横にあり、月の半径の 5%（87 km）は撮影の尺度に合わないため。
                     double margin=Math.Min(layout[i].VisualRadius*0.05,state.Distance*CosmicShot.NextClearanceFraction*0.999);
@@ -963,6 +963,31 @@ namespace Omni.CosmicScale.Tests{
             double radius=(hover-n*CosmicVector.Dot(hover,n)).Length/CosmicCatalog.All[k].RadiusMeters;
             Assert.That(radius,Is.InRange(2.098,2.29),"A 環（エンケの間隙より内側）の上");
             Assert.That(problems,Is.Empty);
+        }
+
+        /// <summary>
+        /// 海王星の環（2026-10-07 のユーザーの指摘）: ボイジャー 2 号の半径（ガレ 40,900 km〜アダムス 62,930 km）、見た目の直径は外縁のアダムス環で
+        /// 梯子の昇順（地球 &lt; 海王星 &lt; 木星）を保ち、環の面はカメラへ開いている（真横から見て線にならない）。環の足元へ降りるのは土星だけ。
+        /// </summary>
+        [Test]
+        public void NeptuneHasFaintRingsThatOpenTowardTheCamera(){
+            CosmicEntry neptune=CosmicCatalog.Find("Neptune");
+            Assert.That(neptune.HasRings,Is.True);
+            Assert.That(neptune.RingHover,Is.False,"環へ降りるのは土星だけ");
+            Assert.That(neptune.RingInnerRadii*neptune.RadiusMeters/1000,Is.EqualTo(40900).Within(5));
+            Assert.That(neptune.RingOuterRadii*neptune.RadiusMeters/1000,Is.EqualTo(62930).Within(5));
+            Assert.That(neptune.Extent,Is.GreaterThan(neptune.RingOuterRadii));
+            Assert.That(CosmicCatalog.Find("Saturn").RingHover,Is.True);
+            Assert.That(CosmicShot.RingIndex,Is.EqualTo(CosmicCatalog.IndexOf("Saturn")));
+            // 軸の傾きは実際の 28.3° 以上（カメラへ傾けた分が加わる）、環の面の法線がカメラの視線の反対側に 10° 以上傾いている。
+            Quaternion orientation=CosmicLayout.OrientationOf(neptune);
+            Vector3 normal=orientation*Vector3.up;
+            Assert.That(Vector3.Angle(normal,Vector3.up),Is.GreaterThanOrEqualTo(28.3f-0.01f));
+            var state=new CosmicShotState(CosmicCatalog.Count);
+            CosmicShot.Evaluate(CosmicLayout.Default,CosmicCatalog.IndexOf("Neptune"),state);
+            Vector3 toCamera=-(state.CameraRotation*Vector3.forward);
+            float elevation=90f-Vector3.Angle(normal,toCamera);
+            Assert.That(Mathf.Abs(elevation),Is.GreaterThan(10f),"環の面とカメラの視線の角（0 に近いと線になる）");
         }
 
         [Test]

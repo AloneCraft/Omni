@@ -51,6 +51,7 @@ namespace Omni.CosmicScale{
             ["wipe.far"]=("Far plane {0} (Unity {1} m)","far の面 {0}（Unity {1} m）"),
             ["wipe.overview"]=("Top-down view of the space log-compressed around the main camera","主カメラ基準で対数で圧縮した空間を上から見下ろす"),
             ["wipe.meters"]=("{0} m","{0} m"),
+            ["caption.dustRings"]=("The rings are drawn about 40 times denser than they are, so they can be seen.","環は見えるよう、実際の約 40 倍の濃さで描いている。"),
             ["preset.above"]=("Above","真上"),
             ["preset.leftNear"]=("Left wing","左の袖"),
             ["preset.leftFar"]=("Left edge","左の果て"),

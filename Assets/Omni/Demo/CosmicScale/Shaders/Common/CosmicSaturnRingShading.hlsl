@@ -28,9 +28,37 @@ float CosmicRingBand(float x, float a, float b, float edge)
     return smoothstep(a - edge, a + edge, x) * (1.0 - smoothstep(b - edge, b + edge, x));
 }
 
-// 動径 x（土星の半径の単位）の光学的厚さと、色合い。edge は画素の動径方向の大きさ（境界のちらつきを抑える）。
-float CosmicRingTau(float x, float edge, out float3 tint)
+// 海王星の環（_CosmicP3.x = 1。ボイジャー 2 号の値、動径は体積平均半径 24,622 km の倍数）: ガレ 1.66〜1.74、ルヴェリエ 2.16、ラッセル 2.16〜2.32、
+// アラゴ 2.32、アダムス 2.556。アダムスの弧（リベルテ・エガリテ・フラテルニテ・クラージュ）は方位角の狭い範囲だけ濃く、環と一緒にゆっくり回る
+// （弧の位置と幅は概略の演出）。実際の光学的厚さ（約 1e-4〜0.1）は目に見えないので、_NEPTUNE_RING_BOOST 倍して描く（HUD に注記）。
+#define COSMIC_NEPTUNE_RING_BOOST 40.0
+float CosmicNeptuneRingTau(float x, float edge, float azimuth, out float3 tint)
 {
+    float galle = 3.0e-4 * CosmicRingBand(x, 1.661, 1.742, edge * 2.0);
+    float leVerrier = 2.0e-3 * CosmicRingBand(x, 2.1604, 2.1643, max(edge, 0.0008));
+    float lassell = 3.0e-4 * CosmicRingBand(x, 2.1643, 2.3232, edge);
+    float arago = 1.5e-4 * CosmicRingBand(x, 2.3200, 2.3260, max(edge, 0.0008));
+    // アダムス: 薄い全周の環に、4 つの弧（方位角 約 0°、8°、14°、40°、幅 約 2〜4°）。
+    float phase = azimuth - CosmicSeconds() * 0.015;
+    float arcs = 0.0;
+    const float centers[4] = { 0.0, 0.14, 0.25, 0.70 };
+    const float widths[4] = { 0.07, 0.03, 0.04, 0.035 };
+    [unroll] for (int k = 0; k < 4; k++)
+    {
+        float d = frac(phase - centers[k] + 0.5) - 0.5;
+        arcs = max(arcs, exp(-d * d / (2.0 * widths[k] * widths[k])));
+    }
+    float adams = (0.0015 + 0.06 * arcs) * CosmicRingBand(x, 2.5530, 2.5600, max(edge, 0.0006));
+    float tau = (galle + leVerrier + lassell + arago + adams) * COSMIC_NEPTUNE_RING_BOOST;
+    // 塵の色: 灰色がかった赤褐色（アダムスの弧はやや青白い）。
+    tint = lerp(float3(0.58, 0.52, 0.46), float3(0.66, 0.70, 0.78), saturate(adams * 20.0));
+    return tau;
+}
+
+// 動径 x（土星の半径の単位）の光学的厚さと、色合い。edge は画素の動径方向の大きさ（境界のちらつきを抑える）。
+float CosmicRingTau(float x, float edge, float azimuth, out float3 tint)
+{
+    if (_CosmicP3.x > 0.5) { return CosmicNeptuneRingTau(x, edge, azimuth, tint); }
     // 細い環の重なり（リングレット）: 動径の 1 次元のノイズ。画素より細かい成分は弱めます。
     float fine = CosmicNoise(float3(x * 420.0, 1.7, 0.3));
     float fineWeight = saturate(1.0 - edge * 900.0);
@@ -71,11 +99,12 @@ float4 CosmicRingFar(float3 origin, float3 direction, float pixelAngle, out floa
     float3 p = origin + direction * t;
     float toRadii = 2.0 * _CosmicP0.x;
     float x = length(p.xz) * toRadii;
-    if (x < _CosmicP0.y || x > 2.42) return 0;
+    // 土星は F 環（2.41）まで、海王星はメッシュの外縁（アダムス環）まで。
+    if (x < _CosmicP0.y || x > (_CosmicP3.x > 0.5 ? _CosmicP0.z + 0.01 : 2.42)) return 0;
     float mu = abs(direction.y);
     float edge = max(pixelAngle * t * toRadii / max(mu, 0.02), 1e-5);
     float3 tint;
-    float tau = CosmicRingTau(x, edge, tint);
+    float tau = CosmicRingTau(x, edge, atan2(p.z, p.x) * 0.15915494 + 0.5, tint);
     if (tau <= 1e-5) return 0;
     float3 lightDir = normalize(_CosmicP1.xyz);
     float mu0 = max(abs(lightDir.y), 0.02);
@@ -83,14 +112,16 @@ float4 CosmicRingFar(float3 origin, float3 direction, float pixelAngle, out floa
     float intensity;
     if (lit)
     {
-        // 光と同じ側から見る（反射）。後方散乱でやや明るい。
-        intensity = mu0 / (mu0 + mu) * (1.0 - exp(-tau * (1.0 / mu + 1.0 / mu0))) * 1.6;
+        // 光と同じ側から見る（反射）。後方散乱でやや明るい（塵の環は後方へほとんど散らさない）。
+        intensity = mu0 / (mu0 + mu) * (1.0 - exp(-tau * (1.0 / mu + 1.0 / mu0))) * (_CosmicP3.x > 0.5 ? 0.5 : 1.6);
     }
     else
     {
         // 逆光（透過）。薄い所ほど光が抜け、前方散乱で光源の近くが明るい。
         float transmitted = abs(exp(-tau / mu0) - exp(-tau / mu)) * mu0 / max(abs(mu0 - mu), 1e-3);
-        intensity = transmitted * (0.6 + 2.0 * pow(saturate(dot(direction, lightDir)), 4.0));
+        // 塵の環（海王星）は前方散乱が強く、逆光の光源の近くが特に明るい。
+        float forward = _CosmicP3.x > 0.5 ? 6.0 * pow(saturate(dot(direction, lightDir)), 6.0) : 2.0 * pow(saturate(dot(direction, lightDir)), 4.0);
+        intensity = transmitted * (0.6 + forward);
     }
     float sunlit = CosmicRingSunlit(p, lightDir);
     float alpha = 1.0 - exp(-tau / mu);

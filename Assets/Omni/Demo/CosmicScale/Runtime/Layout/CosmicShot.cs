@@ -266,7 +266,7 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>環のある天体の添字（無ければ −1）。</summary>
-        public static int RingIndex{get{if(s_RingIndex==-2){s_RingIndex=-1;for(int i=0;i<CosmicCatalog.Count;i++){if(CosmicCatalog.All[i].HasRings){s_RingIndex=i;break;}}}return s_RingIndex;}}
+        public static int RingIndex{get{if(s_RingIndex==-2){s_RingIndex=-1;for(int i=0;i<CosmicCatalog.Count;i++){if(CosmicCatalog.All[i].RingHover){s_RingIndex=i;break;}}}return s_RingIndex;}}
         private static int s_RingIndex=-2;
 
         private static void ApplyRingHover(CosmicLayout layout,double u,CosmicShotState state){

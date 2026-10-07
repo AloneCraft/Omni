@@ -320,6 +320,7 @@ namespace Omni.CosmicScale{
                 notes.Add(CosmicStrings.Get(entry.HasBrightDisk?"caption.accreting":"caption.pulsar"));
             }
             if(entry.StarStyle==CosmicStarStyle.ExtremeUltraviolet){notes.Add(CosmicStrings.Get("caption.euv"));}
+            if(entry.RingProfile==1){notes.Add(CosmicStrings.Get("caption.dustRings"));}
             if(entry.Uncertain){notes.Add(CosmicStrings.Get("caption.uncertain"));}
             // 画像のガイドから形を作った天体は、出典を画面に出します（CC BY 4.0 の表示）。
             if(CosmicVolumeAtlas.TryGetCredit(entry.Id,out string credit,out string license)){notes.Add(CosmicStrings.Format("caption.guide",credit,license));}

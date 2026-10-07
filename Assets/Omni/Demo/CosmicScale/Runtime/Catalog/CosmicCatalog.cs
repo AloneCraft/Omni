@@ -67,6 +67,10 @@ namespace Omni.CosmicScale{
         public double RingInnerRadii{get;set;}
         public double RingOuterRadii{get;set;}
         public bool HasRings=>this.RingOuterRadii>0;
+        /// <summary>環の描き分け（0 = 土星の D〜F 環、1 = 海王星の塵の環とアダムスの弧。CosmicSaturnRingShading.hlsl の CosmicRingTau）。</summary>
+        public int RingProfile{get;set;}
+        /// <summary>カメラが環の面のすぐ上へ降りて、足元の氷の粒を見せる段か（土星だけ。CosmicShot.ApplyRingHover）。</summary>
+        public bool RingHover{get;set;}
         /// <summary>恒星の表面とコロナの作風（2026-10-06 のユーザーの判断。星ごとに 1 つ、CosmicStarSurfaceShading.hlsl）。ほかの天体は Photosphere。</summary>
         public CosmicStarStyle StarStyle{get;set;}
 
@@ -153,6 +157,8 @@ namespace Omni.CosmicScale{
         }
         public const string AnchorId="MilkyWay";
         /// <summary>土星の環: D 環の内縁 66,900 km と A 環の外縁 136,775 km（半径 58,232 km の倍数）、見た目の広がりは F 環 140,180 km まで。</summary>
+        /// <summary>海王星の環: ガレ環の内縁 40,900 km からアダムス環 62,930 km まで（体積平均半径 24,622 km の倍数）。見た目の広がりは外縁の少し外。</summary>
+        public const double NeptuneRingInnerRadii=40900.0/24622.0,NeptuneRingOuterRadii=62930.0/24622.0,NeptuneExtent=2.62;
         public const double SaturnRingInnerRadii=66900.0/58232.0,SaturnRingOuterRadii=136775.0/58232.0,SaturnExtent=140600.0/58232.0;
 
         public static readonly IReadOnlyList<CosmicEntry> All=Build();
@@ -237,8 +243,13 @@ namespace Omni.CosmicScale{
                     "Earth's only natural satellite.","地球のただ一つの衛星。","NASA Moon Fact Sheet (mean radius 1737.4 km)"),
                 new CosmicEntry("Earth","Earth","地球",CosmicKind.Rocky,R,"12742000",m,1.02,
                     "Our home planet.","私たちの惑星。","NASA Earth Fact Sheet (volumetric mean radius 6371.0 km)"),
-                new CosmicEntry("Neptune","Neptune","海王星",CosmicKind.GasGiant,R,"49244000",m,1,
-                    "An ice giant with the fastest winds in the Solar System.","太陽系で最も速い風が吹く氷の巨大惑星。","NASA Neptune Fact Sheet (volumetric mean radius 24622 km)"),
+                // 海王星: 自転軸が公転面に対して 28.3° 傾き、ごく淡い塵の環（ガレ・ルヴェリエ・ラッセル・アラゴ・アダムス）を持つ（ボイジャー 2 号、1989）。
+                // 見た目の直径は最外縁のアダムス環（62,930 km）。環は実際よりずっと濃く描く（演出、HUD に注記）。
+                new CosmicEntry("Neptune","Neptune","海王星",CosmicKind.GasGiant,R,"49244000",m,NeptuneExtent,
+                    "An ice giant with the fastest winds in the Solar System. Its rings are faint dust, drawn far denser than they are.",
+                    "太陽系で最も速い風が吹く氷の巨大惑星。環は淡い塵で、実際よりずっと濃く描いている。",
+                    "NASA Neptune Fact Sheet (volumetric mean radius 24622 km; rings Galle 40900 km to Adams 62930 km, Voyager 2)")
+                    {RingInnerRadii=NeptuneRingInnerRadii,RingOuterRadii=NeptuneRingOuterRadii,RingProfile=1},
                 new CosmicEntry("Jupiter","Jupiter","木星",CosmicKind.GasGiant,R,"139822000",m,1,
                     "The largest planet. Its bands flow at different speeds.","最大の惑星。帯ごとに違う速さで大気が流れる。","NASA Jupiter Fact Sheet (volumetric mean radius 69911 km)"),
                 // 土星: 見た目の直径は A 環の外縁（136,775 km）。見た目の広がりは F 環（140,180 km）まで。カメラは土星の段で A 環のすぐ上に降ります（CosmicShot.RingHover）。
@@ -246,7 +257,7 @@ namespace Omni.CosmicScale{
                     "Its rings are countless pieces of water ice, from grains to boulders, in a sheet often only about 10 m thick.",
                     "環は砂粒から岩ほどの大きさの無数の水の氷。厚さは多くの所でわずか 10 m ほど。",
                     "NASA Saturn Fact Sheet (volumetric mean radius 58232 km; rings D 66900 km to A 136775 km, F 140180 km)")
-                    {RingInnerRadii=SaturnRingInnerRadii,RingOuterRadii=SaturnRingOuterRadii},
+                    {RingInnerRadii=SaturnRingInnerRadii,RingOuterRadii=SaturnRingOuterRadii,RingHover=true},
                 new CosmicEntry("Sun","Sun","太陽",CosmicKind.Star,R,"1391400000",m,1.25,
                     "A G-type main-sequence star.","G 型の主系列星。","IAU 2015 nominal solar radius 695700 km"){StarStyle=CosmicStarStyle.BrightRim},
                 new CosmicEntry("Pollux","Pollux","ポルックス",CosmicKind.Star,R,"8.8",rs,1.2,

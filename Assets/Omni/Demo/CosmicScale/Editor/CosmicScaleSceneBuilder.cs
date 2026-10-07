@@ -172,14 +172,19 @@ namespace Omni.CosmicScale.Editor{
                     splitSurfaces.Add((surface,entry,BodyMaterial(i,entry,look,SurfaceMaterialSuffix,PatchShaderPath),pose.GetComponent<MeshRenderer>()));
                 }
                 if(entry.HasRings){
-                    // 土星の環: 土星と同じ位置・向きの別の Logical Transform（直径 × 見た目の広がりの殻、CosmicSaturnRing.shader）。
-                    L.Transform ring=Root(world,entry.Id+" Ring",placement.Center,CosmicMath.Rotation(placement.Rotation));
-                    double ringScaleMeters=entry.DiameterMeters*entry.Extent;
-                    L.Scalar ringScale=CosmicMath.Number(ringScaleMeters);
-                    ring.LocalScale=new L.Vector3(ringScale,ringScale,ringScale);ring.SyncUnityTransform();
-                    Renderer(ring.gameObject,sphere,RingMaterial(i,entry,look,ringScaleMeters,placement.Rotation));
+                    // 環の足元の氷の粒（近景）の殻: 土星と同じ位置・向きの別の Logical Transform（直径 × 見た目の広がりの殻、CosmicSaturnRing.shader）。
+                    // 環の面の上へ降りる段（RingHover、土星）だけ。ほかの環（海王星）は遠景のメッシュだけ。
+                    if(entry.RingHover){
+                        L.Transform ring=Root(world,entry.Id+" Ring",placement.Center,CosmicMath.Rotation(placement.Rotation));
+                        double ringScaleMeters=entry.DiameterMeters*entry.Extent;
+                        L.Scalar ringScale=CosmicMath.Number(ringScaleMeters);
+                        ring.LocalScale=new L.Vector3(ringScale,ringScale,ringScale);ring.SyncUnityTransform();
+                        Renderer(ring.gameObject,sphere,RingMaterial(i,entry,look,ringScaleMeters,placement.Rotation));
+                    }
                     // 遠景の帯: 土星と同じ位置・向きの平らな円環のメッシュ（直径 1 = 土星の直径）。主画面でも俯瞰でも同じ描き方。
-                    Mesh ringDisk=SaveAsset(CosmicScaleMeshBuilder.CreateRingDisk(entry.RingInnerRadii,entry.RingOuterRadii,192,48,"CosmicSaturnRingDisk"),RingDiskMeshPath);
+                    // 環の半径は天体ごとに違うので、メッシュ資産も天体ごと（Cosmic<Id>RingDisk.asset。土星は従来の RingDiskMeshPath）。
+                    string diskPath=Folder+"/Meshes/Cosmic"+entry.Id+"RingDisk.asset";
+                    Mesh ringDisk=SaveAsset(CosmicScaleMeshBuilder.CreateRingDisk(entry.RingInnerRadii,entry.RingOuterRadii,192,48,"Cosmic"+entry.Id+"RingDisk"),diskPath);
                     L.Transform far=Root(world,entry.Id+" Ring Far",placement.Center,CosmicMath.Rotation(placement.Rotation));
                     L.Scalar diskScale=CosmicMath.Number(entry.DiameterMeters);
                     far.LocalScale=new L.Vector3(diskScale,diskScale,diskScale);far.SyncUnityTransform();
@@ -305,7 +310,7 @@ namespace Omni.CosmicScale.Editor{
             Material material=ShaderMaterial(Folder+"/Materials/"+entry.Id+"RingFar.mat",entry.Id+"RingFar",RingFarShaderPath);
             Vector3 light=(Quaternion.Inverse(rotation)*CosmicScaleDirector.KeyLightDirection).normalized;
             Apply(material,index,0,look.Seed,new Vector4(1f,(float)entry.RingInnerRadii,(float)entry.RingOuterRadii,RingBrightness),
-                new Vector4(light.x,light.y,light.z,0),new Vector4((float)scaleMeters,0,0,0),Vector4.zero);
+                new Vector4(light.x,light.y,light.z,0),new Vector4((float)scaleMeters,0,0,0),new Vector4(entry.RingProfile,0,0,0));
             material.renderQueue=RingRenderQueue;
             EditorUtility.SetDirty(material);
             return material;
