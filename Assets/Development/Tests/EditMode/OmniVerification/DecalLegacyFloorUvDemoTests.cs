@@ -22,6 +22,7 @@ namespace Omni.Verification.Tests
         [Test]
         public void LegacyFloorUvGeneratedShader_OnlyRevertsSurfaceInterpolation()
         {
+            LegacyFloorUvDemoBuilder.EnsureSource();
             Assert.That(File.Exists(LegacyFloorUvDemoBuilder.ShaderPath), Is.True,
                 "承認済みの Editor 生成で LegacyFloorUvDemoBuilder.Build() を先に実行してください。");
             string source = File.ReadAllText(LegacyFloorUvDemoBuilder.SourceShaderPath);
@@ -114,6 +115,7 @@ namespace Omni.Verification.Tests
 
         private IEnumerator CaptureHistoricalFloorUv(bool persistentDemo)
         {
+            LegacyFloorUvDemoBuilder.EnsureSource();
             LegacyFloorUvGeneratedShader_OnlyRevertsSurfaceInterpolation();
             for (int index = 0; index < SceneManager.sceneCount; index++)
                 Assert.That(SceneManager.GetSceneAt(index).isDirty, Is.False, "未保存Sceneは閉じません。");

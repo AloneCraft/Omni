@@ -22,6 +22,9 @@ namespace Omni.Verification.Editor
         internal static readonly string SourceShaderPath = Omni.Converter.OmniStandardUrpSources.GetGeneratedShaderPath("Shaders/Lit.shader");
         internal static readonly string SourceIncludes = Omni.Converter.OmniStandardUrpSources.GetGeneratedHlslPath("Shaders").TrimEnd('/');
 
+        /// <summary>保存するDecalDemoの床と、FloorUvDemoの現行（Current）材質が使う標準URPのLitです（保存は標準状態。対数は切替で生成します）。</summary>
+        internal const string StandardLitPath = "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader";
+
         /// <summary>対数のLitとそのpass fileの生成物を、対数への切替の準備と同じ生成で用意します。</summary>
         internal static void EnsureSource()
         {
@@ -88,11 +91,14 @@ namespace Omni.Verification.Editor
                 MeshRenderer floor = FindDemoComponent<MeshRenderer>(generated, DecalVerificationSceneBuilder.ReceiverName);
                 MeshFilter filter = floor.GetComponent<MeshFilter>();
                 if (filter == null || filter.sharedMesh == null ||
-                    AssetDatabase.GetAssetPath(floor.sharedMaterial.shader) != SourceShaderPath)
+                    (AssetDatabase.GetAssetPath(floor.sharedMaterial.shader) != StandardLitPath &&
+                     AssetDatabase.GetAssetPath(floor.sharedMaterial.shader) != SourceShaderPath))
                     throw new InvalidOperationException("元DecalDemoの床Lit/mesh契約が一致しません。");
                 Bounds bounds = filter.sharedMesh.bounds;
                 if (bounds.size.y > 1e-5f) throw new InvalidOperationException("元の床が平面ではありません。");
                 Material current = new Material(floor.sharedMaterial) { name = "Floor UV - current correction", hideFlags = HideFlags.None };
+                // 保存する現行材質は標準URPのLitです（元の床の材質が対数のままでも標準へ戻して保存します）。
+                current.shader = AssetDatabase.LoadAssetAtPath<Shader>(StandardLitPath);
                 current.SetTexture("_BaseMap", checker);
                 current.SetTextureScale("_BaseMap", Vector2.one);
                 current.SetTextureOffset("_BaseMap", Vector2.zero);

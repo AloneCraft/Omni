@@ -20,6 +20,7 @@ namespace Omni.Verification.Tests
         [UnityTest]
         public IEnumerator FloorUvDemo_PersistentReferencesSurviveSaveReload()
         {
+            LegacyFloorUvDemoBuilder.EnsureSource();
             foreach (Scene scene in Enumerable.Range(0, SceneManager.sceneCount).Select(SceneManager.GetSceneAt))
                 Assert.That(scene.isDirty, Is.False, "元の未保存Sceneを閉じません。");
             SceneSetup[] setup = EditorSceneManager.GetSceneManagerSetup();
@@ -106,7 +107,7 @@ namespace Omni.Verification.Tests
             Material expected = AssetDatabase.LoadAssetAtPath<Material>(expectedPath);
             Assert.That(floor.sharedMaterial, Is.EqualTo(expected));
             Assert.That(EditorUtility.IsPersistent(expected) && expected.hideFlags == HideFlags.None, Is.True);
-            Assert.That(AssetDatabase.GetAssetPath(expected.shader), Is.EqualTo(historical ? LegacyFloorUvDemoBuilder.ShaderPath : LegacyFloorUvDemoBuilder.SourceShaderPath));
+            Assert.That(AssetDatabase.GetAssetPath(expected.shader), Is.EqualTo(historical ? LegacyFloorUvDemoBuilder.ShaderPath : LegacyFloorUvDemoBuilder.StandardLitPath));
             Mesh mesh = floor.GetComponent<MeshFilter>().sharedMesh;
             Assert.That(mesh, Is.EqualTo(AssetDatabase.LoadAssetAtPath<Mesh>(LegacyFloorUvDemoBuilder.MeshPath)));
             Assert.That(EditorUtility.IsPersistent(mesh) && mesh.hideFlags == HideFlags.None, Is.True);

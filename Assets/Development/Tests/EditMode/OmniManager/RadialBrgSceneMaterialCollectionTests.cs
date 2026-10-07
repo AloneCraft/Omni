@@ -620,9 +620,12 @@ namespace Omni.Editor.Manager.Tests
             Material source = AssetDatabase.LoadAssetAtPath<Material>(sourcePath);
             Assert.That(source, Is.Not.Null, sourcePath);
 
-            string radialPath =
-                RadialMaterialConverter.GetOmniMaterialOutputPath(source);
-            Material radial = AssetDatabase.LoadAssetAtPath<Material>(radialPath);
+            // 生成した対数Materialは追跡しない生成物で、古い生成物は失われたShaderを指し得ます。切替の準備と同じ生成で用意します。
+            Assert.That(
+                RadialMaterialPreparationService.TryEnsure(
+                    source, false, out Material radial, out _, out string prepareReason),
+                Is.True, prepareReason);
+            string radialPath = AssetDatabase.GetAssetPath(radial);
             Assert.That(radial, Is.Not.Null, radialPath);
             Assert.That(radial.shader, Is.Not.Null, radialPath);
 
