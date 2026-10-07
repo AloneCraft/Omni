@@ -348,6 +348,7 @@ namespace Omni.Verification.Editor
                     shaderScope = OmniBuildShaderScope.Begin(CreateShaderRequest(scene, target));
                 }
 
+                OmniRadialBuildPreparation.Prepare(new[] { scene });
                 report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
                 {
                     scenes = new[] { scene },

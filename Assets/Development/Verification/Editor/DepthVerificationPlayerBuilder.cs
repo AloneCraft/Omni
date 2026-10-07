@@ -30,6 +30,7 @@ namespace Omni.Verification.Editor
                 DepthVerificationSceneBuilder.D04Path,
             };
 
+            Omni.Editor.Build.OmniRadialBuildPreparation.Prepare(scenes);
             BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = scenes,

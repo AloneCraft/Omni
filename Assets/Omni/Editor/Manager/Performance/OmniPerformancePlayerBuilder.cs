@@ -114,6 +114,7 @@ namespace Omni.Editor.Performance{
                 options=BuildOptions.Development,
             };
             BuildReport report=null;
+            Omni.Editor.Build.OmniRadialBuildPreparation.Prepare(options.scenes);
             Action buildAction=()=>report=BuildPipeline.BuildPlayer(options);
             if(RequiresDx12Build(sceneName)){
                 ExecuteWithBenchmarkGraphicsApis(

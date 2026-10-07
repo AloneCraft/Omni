@@ -154,6 +154,9 @@ namespace Omni.Editor.Manager
             SceneManager.sceneLoaded += OnSceneLoadedInPlay;
             // Domain Reload直後のロード済みSceneにも付けます（AssetDatabaseが使える次の更新で）。
             EditorApplication.delayCall += ApplyToLoadedScenes;
+            // Player Buildの前の準備(Omni.Editor)は、Managerを参照できないため、対数が記録されているかをここから教えます。
+            Omni.Editor.Build.OmniRadialBuildPreparation.RegisterRadialModeProbe(
+                () => OmniRenderingModeSettings.AutoApplyActive);
         }
 
         private static void OnSceneOpened(Scene scene, OpenSceneMode mode)

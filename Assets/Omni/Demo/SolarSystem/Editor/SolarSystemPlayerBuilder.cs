@@ -113,6 +113,7 @@ namespace Omni.SolarSystem.Editor{
             Debug.Log(LogPrefix+target+" のビルドを始めます。出力="+location);
             BuildReport report;
             RequireDirect3D12Only(target);
+            OmniRadialBuildPreparation.Prepare(new[]{SolarSystemSceneBuilder.ScenePath});
             Building=true;
             try{
                 // デモのカメラは Forward+ の Renderer だけを使うので、ビルドの間だけ Forward の Renderer も Forward+ にする(OmniForwardPlusOnlyBuildScope)。

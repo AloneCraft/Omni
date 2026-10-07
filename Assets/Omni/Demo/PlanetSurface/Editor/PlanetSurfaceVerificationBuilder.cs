@@ -112,6 +112,7 @@ namespace Omni.PlanetSurface.Editor{
             }
             Directory.CreateDirectory("Build/PlanetSurfaceVerification");
             PlanetSurfaceBuildDataPipeline.ValidateProfileAssetPaths(AssetDatabase.GetDependencies(ScenePath,true),false);
+            Omni.Editor.Build.OmniRadialBuildPreparation.Prepare(new[]{ScenePath});
             var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{
                 scenes=new[]{ScenePath},locationPathName="Build/PlanetSurfaceVerification/PlanetSurfaceVerification.exe",
                 target=BuildTarget.StandaloneWindows64,options=GetAuthoritativeBuildOptions()
@@ -159,6 +160,7 @@ namespace Omni.PlanetSurface.Editor{
                 }
                 string output="Build/PlanetSurfaceWebGpu";
                 Directory.CreateDirectory(output);
+                Omni.Editor.Build.OmniRadialBuildPreparation.Prepare(new[]{buildScene});
                 var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{
                     scenes=new[]{buildScene},locationPathName=output,
                     target=BuildTarget.WebGL,targetGroup=BuildTargetGroup.WebGL,options=GetAuthoritativeBuildOptions()

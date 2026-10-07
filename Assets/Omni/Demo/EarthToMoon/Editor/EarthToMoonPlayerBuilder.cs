@@ -147,6 +147,7 @@ namespace Omni.EarthToMoon.Editor{
 
         private static string Build(string location,string folder,BuildTarget target,BuildTargetGroup group,long sizeLimit){
             PrepareScene();
+            OmniRadialBuildPreparation.Prepare(new[]{EarthToMoonSceneBuilder.ScenePath});
             if(Directory.Exists(folder)){Directory.Delete(folder,true);}
             Debug.Log(LogPrefix+target+"のビルドを始めます。出力="+location);
             BuildReport report;

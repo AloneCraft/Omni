@@ -1,6 +1,6 @@
 # Shader 変換保証の実装計画
 
-- 状態: 実施中（2026-10-07）。P0、P1、P2は済み。P4のうち「カタログの削除と切替時の生成への置換」は済み（P3の保証表より先に実施した。計画の順序とは違う）。保証表（P3）、Player Buildの準備、P5、P6は未実施。進捗と残りは`CurrentWork.md`のSHADER-CONVERT-001にあります。
+- 状態: 実施中（2026-10-07）。P0、P1、P2は済み。P4のうち「カタログの削除と切替時の生成への置換」は済み（P3の保証表より先に実施した。計画の順序とは違う）。Player Buildの準備（`OmniRadialBuildPreparation`）も済み（2026-10-08）。保証表（P3）、P5、P6は未実施。進捗と残りは`CurrentWork.md`のSHADER-CONVERT-001にあります。
 - 計画との違い（2026-10-07）:
   - Module Sceneは22ではなく17（＋変換不能の負例1）。カタログを参照していたVerificationの29件は、Moduleの`_Omni`17件と`_ClosureOmni`3件、Lightingの`Omni*.mat`9件。
   - Lightingの`Omni*.mat`は削除せず、名前とGUIDを保ったままURP Litへ戻し、Radial版の候補として登録した（Scene・ベイクを作り直さないため）。実行中にURPとRadialを切り替えるLightingの検証のため、PlayとPlayer Buildでも比較スコープを当てる（ユーザー判断 2026-10-07）。

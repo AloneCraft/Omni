@@ -442,8 +442,8 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - P1: 標準URPのModule 17 SceneとLightingの比較Sceneを、元のMaterialだけを保存して比較スコープで差し替える形にした（9f774f78、3b536dd2）。規則は [RadialGenerator.md](RadialGenerator.md) の「比較Scene」。
   - P2の一部: `Assets/Scenes`とEarthToMoonの材質207件を元のShaderへ戻した（bb4f3651）。パッケージ出力は、配布するYAML資産が生成物か解決できないGUIDを参照していると止まる（69b2c8c8）。
   - P4の主要部（2026-10-07）: `Assets/Omni/Radial`の`Universal Render Pipeline`・`Hlsl`・`Resources`（同梱のURP派生Shader、HLSL、目録）を削除した。`OmniShaderCatalogResolver`は、`OmniStandardUrpSources`の一覧と出力先の規則（`Assets/Radial/User`、HLSLは`Assets/Radial/Hlsl`）から利用者の環境の生成物を解決する。製品用と購入者用に分けていた生成profileと出力先は、購入者用に一本化した（`RadialPipelineProfile.Universal`）。SSAOは、対数への切替で生成して共有resourceへ接続し、生成物が失われたら起動時と切替の前にURP原本へ戻す（`OmniSsaoResourceAdapter`。Unity／URPの版の一致は求めない）。`UniversalRenderPipelineGlobalSettings`はURP原本のSSAOでコミットする。開発用の製造器（`OmniStandardUrpShaderManufacturer`）と比較ツールは削除し、`generate-radial-shaders`は標準URPの対数版を全て生成する入口にした。テストは、対数版を`RadialTestShaders`で生成して使う形へ直した。
+  - Player Buildの前の準備（2026-10-08）: `OmniRadialBuildPreparation.Prepare(scenes)`（Omni.Editor）。対数が要るビルド（Managerが対数を記録／ビルドSceneがRadialCameraを持つ／生成したShaderを参照）のとき、足りない標準URPの対数版（17本とDecal Graph）を生成し、揃わなければ`BuildFailedException`で止める。Build Settingsからのビルドは`BuildPlayerWindow.RegisterBuildPlayerHandler`が自動で呼び、デモ・性能・回帰のビルダーは`BuildPipeline.BuildPlayer`の前に呼ぶ。呼ばずにビルドを始めた場合は`OmniRadialBuildPreparationGuard`（`IPreprocessBuildWithReport`、ビルドの最中には生成しない）が理由つきで止める。SSAOの接続は含めない（有効なSSAOは従来の検査が止める）。標準材質のSceneを対数のPlayerで描くための材質の切替はこの入口の仕事ではない（対数への切替を先に行う）。
 - 残り:
-  - Player Buildの前の準備（足りない対数版を生成する入口`OmniRadialBuildPreparation.Prepare()`。標準状態のデモをPlayerへ出すとき）。
   - 新しいURPテンプレートへのクリーンimportと、実Playerの受入、censusの測り直し。
   - 文書と`Third-Party Notices`は更新済み。計画の文書（`Plans/ShaderConversionGuarantee*.md`）の、実装した部分の整理は未実施。
   - 済み（2026-10-07）: DotsRadialの17件は標準URPで保存し、開発環境ではOmni Managerの「対数レンダリング」で切り替える形にした（許可の登録と所有者の仕組み。設計は [Plans/DotsRadialDevelopmentSwitch.md](Plans/DotsRadialDevelopmentSwitch.md)、規則はサンプルのREADMEの「標準からRadialへの変換」）。
