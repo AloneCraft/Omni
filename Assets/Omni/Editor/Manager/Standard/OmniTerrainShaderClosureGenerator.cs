@@ -103,6 +103,16 @@ namespace Omni.Editor.Manager
     /// Terrain Material を置換する直前の Editor 経路から呼び出します。
     /// </para>
     /// </summary>
+    /// <summary>Terrain閉包の生成先です。</summary>
+    public enum TerrainClosureTarget
+    {
+        /// <summary>開発時の製品同梱の製造（<c>Assets/Omni/Radial</c>、HLSLは製品のルート、閉包manifestを書く）。</summary>
+        Product = 0,
+
+        /// <summary>利用者の環境の生成（<c>Assets/Radial/User</c>、HLSLは利用者のルート。対数への切替時に作る）。</summary>
+        User = 1,
+    }
+
     public static class OmniTerrainShaderClosureGenerator
     {
         internal const string TerrainLitSourcePath =
@@ -186,6 +196,12 @@ namespace Omni.Editor.Manager
         /// <returns>閉包の成否、source fingerprint、生成先と不足依存を含む診断結果。</returns>
         public static TerrainShaderClosureResult Generate()
         {
+            return Generate(TerrainClosureTarget.Product);
+        }
+
+        /// <summary>指定した生成先へ閉包を生成します（<see cref="Generate()"/>と同じ検証と書換え）。</summary>
+        public static TerrainShaderClosureResult Generate(TerrainClosureTarget target)
+        {
             var sources = new Dictionary<string, string>(StringComparer.Ordinal);
             var readFailures = new List<string>();
 
@@ -210,9 +226,21 @@ namespace Omni.Editor.Manager
                     readFailures);
             }
 
-            if (!TryBuildArtifacts(sources, out List<StagedArtifact> artifacts, out TerrainShaderClosureResult build))
+            if (!TryBuildArtifacts(sources, target, out List<StagedArtifact> artifacts, out TerrainShaderClosureResult build))
             {
                 return build;
+            }
+
+            // TerrainLitが読むpass fileのRadial版（TerrainLitPasses.hlsl等）を、閉包と同じ生成先のHLSLのルートへ用意します。
+            // 製品の製造では後に続く標準Shaderの生成が作るため、利用者の環境の生成でだけここで作ります。
+            if (target == TerrainClosureTarget.User &&
+                !OmniShaderGenerator.EnsurePassFileSidecarsFor(RadialPipelineProfile.UniversalUser, out string sidecarError))
+            {
+                return CreateFailure(
+                    TerrainShaderClosureStatus.PublishFailed,
+                    build.SourceFingerprint,
+                    Array.Empty<string>(),
+                    new[] { sidecarError });
             }
 
             if (!TryPublishArtifacts(artifacts, out string publishError))
@@ -306,7 +334,17 @@ namespace Omni.Editor.Manager
             out Dictionary<string, string> outputByPath)
         {
             outputByPath = new Dictionary<string, string>(StringComparer.Ordinal);
-            if (!TryBuildArtifacts(sourceByPath, out List<StagedArtifact> artifacts, out TerrainShaderClosureResult result))
+            return BuildInMemoryForTests(sourceByPath, TerrainClosureTarget.Product, out outputByPath);
+        }
+
+        /// <summary>指定した生成先の閉包を、ディスクへ書き込まずに構築します。</summary>
+        internal static TerrainShaderClosureResult BuildInMemoryForTests(
+            IReadOnlyDictionary<string, string> sourceByPath,
+            TerrainClosureTarget target,
+            out Dictionary<string, string> outputByPath)
+        {
+            outputByPath = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (!TryBuildArtifacts(sourceByPath, target, out List<StagedArtifact> artifacts, out TerrainShaderClosureResult result))
             {
                 return result;
             }
@@ -342,8 +380,17 @@ namespace Omni.Editor.Manager
             return TryRewriteReferences(source, replacements, requiredReferences, out rewritten, out missingReferences);
         }
 
+        /// <summary>生成先ごとの出力パスです。</summary>
+        internal static string GetOutputPath(string sourcePath, TerrainClosureTarget target)
+        {
+            return target == TerrainClosureTarget.Product
+                ? OmniShaderGenerator.GetProductStandardOutputPath(sourcePath)
+                : RadialMaterialConverter.GetOmniOutputPath(sourcePath);
+        }
+
         private static bool TryBuildArtifacts(
             IReadOnlyDictionary<string, string> sourceByPath,
+            TerrainClosureTarget target,
             out List<StagedArtifact> artifacts,
             out TerrainShaderClosureResult result)
         {
@@ -398,7 +445,11 @@ namespace Omni.Editor.Manager
             {
                 SourceSpec spec = s_SourceSpecs[i];
                 string source = sourceByPath[spec.SourcePath];
-                OmniShaderPatcher.PatchResult patch = OmniShaderGenerator.PatchText(source, spec.SourcePath);
+                OmniShaderPatcher.PatchResult patch = OmniShaderGenerator.PatchText(
+                    source, spec.SourcePath,
+                    target == TerrainClosureTarget.Product
+                        ? RadialPipelineProfile.Universal
+                        : RadialPipelineProfile.UniversalUser);
                 if (!patch.Parsed)
                 {
                     diagnostics.Add(spec.SourcePath + ": ShaderLab 解析に失敗しました。");
@@ -452,28 +503,32 @@ namespace Omni.Editor.Manager
                 artifacts.Add(new StagedArtifact(
                     spec.Id,
                     spec.SourcePath,
-                    OmniShaderGenerator.GetProductStandardOutputPath(spec.SourcePath),
+                    GetOutputPath(spec.SourcePath, target),
                     rewritten,
                     ComputeSha256(source),
                     patch.InjectedCount,
                     true));
             }
 
-            string terrainLitOutputPath = OmniShaderGenerator.GetProductStandardOutputPath(TerrainLitSourcePath);
-            string manifest = BuildManifest(fingerprint, artifacts);
-            artifacts.Add(new StagedArtifact(
-                "manifest",
-                null,
-                GeneratedManifestPath,
-                manifest,
-                null,
-                0,
-                false));
+            string terrainLitOutputPath = GetOutputPath(TerrainLitSourcePath, target);
+            // 閉包manifestは製品の製造の記録です。利用者の環境の生成は書きません（生成物のGUIDはGenerated.manifest.jsonが保つ）。
+            if (target == TerrainClosureTarget.Product)
+            {
+                string manifest = BuildManifest(fingerprint, artifacts);
+                artifacts.Add(new StagedArtifact(
+                    "manifest",
+                    null,
+                    GeneratedManifestPath,
+                    manifest,
+                    null,
+                    0,
+                    false));
+            }
 
             string[] generatedPaths = new string[s_SourceSpecs.Length];
             for (int i = 0; i < s_SourceSpecs.Length; i++)
             {
-                generatedPaths[i] = OmniShaderGenerator.GetProductStandardOutputPath(s_SourceSpecs[i].SourcePath);
+                generatedPaths[i] = GetOutputPath(s_SourceSpecs[i].SourcePath, target);
             }
 
             result = new TerrainShaderClosureResult(
