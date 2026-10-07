@@ -85,11 +85,7 @@ namespace Omni.CosmicScale{
         public static double StarDiskPixels(CosmicFlybyClass cls,double score)=>
             Math.Clamp(StarDiskBasePixels*cls.DiskScale*Math.Pow(Math.Max(score,0),StarDiskExponent),StarDiskMinPixels,StarDiskMaxPixels);
         /// <summary>体積の枠の見た目（CosmicScaleLooks の Id）。0..5 星雲、6..9 銀河。</summary>
-        /// <remarks>
-        /// 矮小不規則銀河は不規則銀河と同じ見た目（大マゼラン雲）の枠を使います。2026-10-07 に土星のノードを足したとき、シェーダーへ渡す状態の数が上限
-        /// （COSMIC_MAX_BODIES = 64）を 1 つ超えたので、ほぼ同じ形だった「Barnard」の枠を外しました。
-        /// </remarks>
-        public static readonly string[] VolumeLooks={"Ring","CatsEye","Helix","Crab","Orion","Eagle",CosmicCatalog.AnchorId,"LMC","IC1101"};
+        public static readonly string[] VolumeLooks={"Ring","CatsEye","Helix","Crab","Orion","Eagle",CosmicCatalog.AnchorId,"LMC","Barnard","IC1101"};
         public static int SlotCount=>StarSlots+VolumeLooks.Length;
         /// <summary>
         /// 目に留まる条件。見えている時間の下限 0.3 秒（18 フレーム）は、0.5 秒では銀河が一度も出ず、0.2 秒では 60 回に 1 回だった試算から、
@@ -130,9 +126,9 @@ namespace Omni.CosmicScale{
             // 銀河（確率で置くもの。形の割合は明るさで分けます）。
             new CosmicFlybyClass("galaxy.spiral",CosmicFlybyKind.Galaxy,0,0,0,0,0,false,0,0,6),
             new CosmicFlybyClass("galaxy.irregular",CosmicFlybyKind.Galaxy,0,0,0,0,0,false,0,0,7),
-            new CosmicFlybyClass("galaxy.dwarf",CosmicFlybyKind.Galaxy,0,0,0,0,0,false,0,0,7),
-            new CosmicFlybyClass("galaxy.elliptical",CosmicFlybyKind.Galaxy,0,0,0,0,0,false,0,0,8),
-            new CosmicFlybyClass("galaxy.dwarfelliptical",CosmicFlybyKind.Galaxy,0,0,0,0,0,false,0,0,8),
+            new CosmicFlybyClass("galaxy.dwarf",CosmicFlybyKind.Galaxy,0,0,0,0,0,false,0,0,8),
+            new CosmicFlybyClass("galaxy.elliptical",CosmicFlybyKind.Galaxy,0,0,0,0,0,false,0,0,9),
+            new CosmicFlybyClass("galaxy.dwarfelliptical",CosmicFlybyKind.Galaxy,0,0,0,0,0,false,0,0,9),
         };
         public static int ClassIndex(string id){for(int i=0;i<Classes.Length;i++){if(Classes[i].Id==id){return i;}}return -1;}
 

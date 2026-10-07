@@ -411,6 +411,146 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &106708741
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 106708742}
+  - component: {fileID: 106708747}
+  - component: {fileID: 106708746}
+  - component: {fileID: 106708745}
+  - component: {fileID: 106708744}
+  - component: {fileID: 106708743}
+  m_Layer: 0
+  m_Name: FlybyBarnard
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &106708742
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 106708741}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 862490010}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &106708743
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 106708741}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a56c8f358b6d4c7b87c5c76eabf58476, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.BatchRendering.Runtime::Omni.BatchRendering.RadialSceneBatchRendererExclusion
+--- !u!23 &106708744
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 106708741}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 0
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 0
+  m_LightProbeUsage: 0
+  m_ReflectionProbeUsage: 0
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 8851ac145fcd3d849b73a2b13763c544, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!33 &106708745
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 106708741}
+  m_Mesh: {fileID: 4300000, guid: 1c07d9af53f84f947a380d29699e8a3f, type: 2}
+--- !u!114 &106708746
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 106708741}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c099237a317f7fd419fb274e18682bac, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicScaleGeneratedRole
+  m_Id: FlybyBarnard
+--- !u!114 &106708747
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 106708741}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 000000000000000000000000000000000000000000000000q
+  m_PositionY: 000000000000000000000000000000000000000000000000q
+  m_PositionZ: 000000000000000000000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 000000000000000000000000010000000000000000000000q
+  m_ScaleY: 000000000000000000000000010000000000000000000000q
+  m_ScaleZ: 000000000000000000000000010000000000000000000000q
 --- !u!1 &109080499
 GameObject:
   m_ObjectHideFlags: 0
@@ -1322,8 +1462,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 166222720}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.025866183, y: 0.7704893, z: 0.6368174, w: 0.011868025}
-  m_LocalPosition: {x: 21069322, y: 522178.8, z: 1081184.1}
+  m_LocalRotation: {x: -0.024181386, y: 0.7692174, z: 0.6259999, w: -0.12587295}
+  m_LocalPosition: {x: 20410098, y: 4110844.8, z: -3447726.8}
   m_LocalScale: {x: 384399000, y: 384399000, z: 384399000}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1411,13 +1551,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000090c1123f097e41010000000000000000q
-  m_PositionY: 000000000000008019fc27d1c2f707000000000000000000q
-  m_PositionZ: 00000000000000005e846313607f10000000000000000000q
-  m_RotationX: 38a2a9cc23dd4343de22bec55e3558feq
-  m_RotationY: 99c1b18f2f88e325579431f52fb24f31q
-  m_RotationZ: 6732eefb16bbfbdaa07c0c72bb9dc128q
-  m_RotationW: 276b5352ef3fb67481bd510d1b72c200q
+  m_PositionX: 0000000000000000205b9513f16e37010000000000000000q
+  m_PositionY: 00000000000000009ab5aecafcb93e000000000000000000q
+  m_PositionZ: 0000000000000000fcabf8385164cbffffffffffffffffffq
+  m_RotationX: cacc8ac49ac0e91aa496bb60e9cf73feq
+  m_RotationY: 9d6c2584058c216a7d11e76376db3a31q
+  m_RotationZ: 8e047aa10f3c4dba95f90bc9fe611028q
+  m_RotationW: 1a4b7c5a49ff625e95ffcd318eb2f1f7q
   m_ScaleX: 0000000000000000000000009876e9160000000000000000q
   m_ScaleY: 0000000000000000000000009876e9160000000000000000q
   m_ScaleZ: 0000000000000000000000009876e9160000000000000000q
@@ -3056,13 +3196,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000000000000807d9f628219e364a43d00000000000000q
-  m_PositionY: 0000000000000000d818af6e89ff5e13a0ddffffffffffffq
-  m_PositionZ: 0000000000000000f40413675628abc94169000000000000q
-  m_RotationX: 059e1cdf8726652dd23b1ae4fd45ed04q
-  m_RotationY: 0654fefe1430f1d112ba0c37b3d20635q
-  m_RotationZ: 42af897d44e914aab7bc8fdfed774d23q
-  m_RotationW: 343e290460201cabbd0075f204fbb003q
+  m_PositionX: 0000000000000000a86b2f54b8a3c3f20800000000000000q
+  m_PositionY: 000000000000000004aae65a661d0803e2ccffffffffffffq
+  m_PositionZ: 0000000000000000e52d1df2b693704ccc9c000000000000q
+  m_RotationX: 46d6bd57d24c500accd84fcc429acc15q
+  m_RotationY: ea5607502589667f8bfb2c334fa4e030q
+  m_RotationZ: 9df6a114c18b0381baa0a0e23f0c281dq
+  m_RotationW: c954b56e706ed96ed16277234a698913q
   m_ScaleX: 000000000000000000000000010000000000000000000000q
   m_ScaleY: 000000000000000000000000010000000000000000000000q
   m_ScaleZ: 000000000000000000000000010000000000000000000000q
@@ -3074,7 +3214,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 435279218}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.07698202, y: 0.82854146, z: 0.5516033, w: 0.057677034}
+  m_LocalRotation: {x: 0.34061298, y: 0.76371104, z: 0.45556936, w: 0.3052619}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -3644,6 +3784,7 @@ MonoBehaviour:
   - {fileID: 987427142}
   - {fileID: 418271228}
   - {fileID: 1046217259}
+  - {fileID: 106708747}
   - {fileID: 2001386390}
   m_FlybyCoronas:
   - {fileID: 1932123084}
@@ -3674,7 +3815,7 @@ MonoBehaviour:
   m_StarMap: {fileID: 2800000, guid: 8fe33794dd7031841af3a69cb5e495a7, type: 2}
   m_MilkyWayCloudMesh: {fileID: 4300000, guid: a437582db9427a34a885a261bd1e03d8, type: 2}
   m_StarCloudMesh: {fileID: 4300000, guid: ff65d833597286641bb3a6b48d5037cb, type: 2}
-  m_StarMapTime: 550756800
+  m_StarMapTime: 820497600
   m_SkyBakeMaterial: {fileID: 2100000, guid: 5841bfbcaa6d9b647aa0d7e0b411c003, type: 2}
   m_CameraPose: {fileID: 435279224}
   m_Camera: {fileID: 435279222}
@@ -3708,7 +3849,6 @@ MonoBehaviour:
   - {fileID: 1139008705}
   - {fileID: 1106178657}
   - {fileID: 1375633826}
-  - {fileID: 871307396}
   - {fileID: 778823787}
   - {fileID: 1099989431}
   m_Bodies:
@@ -3741,7 +3881,6 @@ MonoBehaviour:
   - {fileID: 1965655116}
   - {fileID: 540316398}
   - {fileID: 1078210547}
-  - {fileID: 1155787988}
   - {fileID: 0}
   - {fileID: 0}
   m_OrbitLines:
@@ -3920,7 +4059,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 540316393}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.58257383, y: -0.17588162, z: 0.09486021, w: 0.7878293}
+  m_LocalRotation: {x: -0.0067242137, y: 0.7526934, z: 0.59020805, w: 0.2916538}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 12742000, y: 12742000, z: 12742000}
   m_ConstrainProportionsScale: 0
@@ -4012,10 +4151,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000000000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
-  m_RotationX: 0892c1156b0d1dcbe99105b6d0e34825q
-  m_RotationY: 1b43df917cd34ab486c097b20d5bbef4q
-  m_RotationZ: b0a60aeaee2e55627c9a36938f301206q
-  m_RotationW: c0afdc14f26a2ff8e1cb4ed655cb6b32q
+  m_RotationX: 7d9459f41c2c1bfe8ddb67829ad491ffq
+  m_RotationY: cf8f6a2abc2addf3205b22f8dd202c30q
+  m_RotationZ: 0813dfa7cc9b2d1a515d4128f2f7c525q
+  m_RotationW: c0a1af32f410d492a97452079974aa12q
   m_ScaleX: 000000000000000000000000706dc2000000000000000000q
   m_ScaleY: 000000000000000000000000706dc2000000000000000000q
   m_ScaleZ: 000000000000000000000000706dc2000000000000000000q
@@ -5756,6 +5895,7 @@ Transform:
   - {fileID: 1202926785}
   - {fileID: 421452607}
   - {fileID: 2127267194}
+  - {fileID: 106708742}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &862490011
@@ -5793,78 +5933,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicScaleGeneratedRole
   m_Id: LogicalWorld
---- !u!1 &871307393
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 871307394}
-  - component: {fileID: 871307396}
-  - component: {fileID: 871307395}
-  m_Layer: 0
-  m_Name: Saturn
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &871307394
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 871307393}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 1.4798505e+12, y: -2.5625585e+11, z: 4.1806324e+10}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 1155787984}
-  - {fileID: 1895356056}
-  - {fileID: 1337712291}
-  - {fileID: 1518710742}
-  m_Father: {fileID: 1139008703}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &871307395
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 871307393}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c099237a317f7fd419fb274e18682bac, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicScaleGeneratedRole
-  m_Id: Saturn
---- !u!114 &871307396
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 871307393}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000000000000000000a025e42ff68d5801000000000000q
-  m_PositionY: 00000000000000000000948e750ff655c4ffffffffffffffq
-  m_PositionZ: 00000000000000000000099331e6d9bb0900000000000000q
-  m_RotationX: 00000000000000000000000000000000q
-  m_RotationY: 00000000000000000000000000000000q
-  m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 00000000000000000000000000000040q
-  m_ScaleX: 000000000000000000000000010000000000000000000000q
-  m_ScaleY: 000000000000000000000000010000000000000000000000q
-  m_ScaleZ: 000000000000000000000000010000000000000000000000q
 --- !u!1 &885308900
 GameObject:
   m_ObjectHideFlags: 0
@@ -5893,8 +5961,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 885308900}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.166954, y: 0.7569447, z: 0.604565, w: 0.18347286}
-  m_LocalPosition: {x: 2.192295e+9, y: -1.1864672e+9, z: 189718960}
+  m_LocalRotation: {x: 0.16709225, y: 0.75690067, z: 0.6045247, w: 0.1836614}
+  m_LocalPosition: {x: 2.191718e+9, y: -1.1874866e+9, z: 190008030}
   m_LocalScale: {x: 1.4959826e+11, y: 1.4959826e+11, z: 1.4959826e+11}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -5982,13 +6050,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000605c7715c4ab820000000000000000q
-  m_PositionY: 00000000000000000030929e8af247b9ffffffffffffffffq
-  m_PositionZ: 000000000000000080eefd97ace14e0b0000000000000000q
-  m_RotationX: 850c6ff9538e9bd8c1862ef7cf5faf0aq
-  m_RotationY: 33cd0087cca75b892a9d28d6f4c77130q
-  m_RotationZ: f544ff56fa0c4370eedada258e31b126q
-  m_RotationW: eb2eb5579726715cc8025ab1d904be0bq
+  m_PositionX: 000000000000000000d0b1d2e8f5a2820000000000000000q
+  m_PositionY: 0000000000000000003c1fa2586438b9ffffffffffffffffq
+  m_PositionZ: 000000000000000000fea5c0db4a530b0000000000000000q
+  m_RotationX: 9695d3f0581df56f75d6a701b3a3b10aq
+  m_RotationY: 98f83d36ece72027d0073bb3600f7130q
+  m_RotationZ: 7a0890d3c0ae04c9d95729154988b026q
+  m_RotationW: 8aba776025e8d163748c8c54c71bc10bq
   m_ScaleX: 0000000000000000000048719e4fc0d42200000000000000q
   m_ScaleY: 0000000000000000000048719e4fc0d42200000000000000q
   m_ScaleZ: 0000000000000000000048719e4fc0d42200000000000000q
@@ -6565,7 +6633,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1078210542}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.373514, y: 0.6400626, z: 0.50385034, w: 0.44378164}
+  m_LocalRotation: {x: 0.6269256, y: 0.047618896, z: 0.018498436, w: 0.77740246}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 3474800, y: 3474800, z: 3474800}
   m_ConstrainProportionsScale: 0
@@ -6657,10 +6725,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000000000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
-  m_RotationX: 8962ebe778446ceae3c22c5346a7e717q
-  m_RotationY: 76851edd9f03c5dfcf73b74fa4c8f628q
-  m_RotationZ: b5da3394ce6aa51ddaddf9938e153f20q
-  m_RotationW: 5558ce0f5fc8e0a1def1bc0905eb661cq
+  m_RotationX: e9da5fb368a7cb9aad87fb5f848c1f28q
+  m_RotationY: 7acc89e5700bd7bd590373721f300c03q
+  m_RotationZ: b47995894a899c91ed00afa310142f01q
+  m_RotationW: 04769c274f84eed39957fb1a28f6c031q
   m_ScaleX: 000000000000000000000000700535000000000000000000q
   m_ScaleY: 000000000000000000000000700535000000000000000000q
   m_ScaleZ: 000000000000000000000000700535000000000000000000q
@@ -7224,7 +7292,7 @@ Transform:
   m_GameObject: {fileID: 1106178654}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 1.4977956e+11, y: -2.5609992e+10, z: 852189900}
+  m_LocalPosition: {x: -1.3227357e+11, y: 6.3625163e+10, z: -9.71109e+9}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -7259,9 +7327,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000009ab458a68edf2200000000000000q
-  m_PositionY: 0000000000000000000001bd5c868609faffffffffffffffq
-  m_PositionZ: 0000000000000000002eab76a862cb320000000000000000q
+  m_PositionX: 000000000000000000000f5e3b79e133e1ffffffffffffffq
+  m_PositionY: 00000000000000000000d55b21ec5ad00e00000000000000q
+  m_PositionZ: 000000000000000000c0d2c2b4872cbdfdffffffffffffffq
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
   m_RotationZ: 00000000000000000000000000000000q
@@ -7296,7 +7364,7 @@ Transform:
   m_GameObject: {fileID: 1139008702}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -2.4717099e+20, y: 6.0835424e+19, z: 2.0099187e+19}
+  m_LocalPosition: {x: -2.4717099e+20, y: 6.0835407e+19, z: 2.0099244e+19}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -7306,7 +7374,6 @@ Transform:
   - {fileID: 885308901}
   - {fileID: 504129188}
   - {fileID: 1663251705}
-  - {fileID: 871307394}
   m_Father: {fileID: 1447205484}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1139008704
@@ -7334,9 +7401,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 0000000000000000000000000000390dd43fd099f2ffffffq
-  m_PositionY: 00000000000000000000000000a0ba5b83d8424c03000000q
-  m_PositionZ: 000000000000000000000000002019e5e9a7ee1601000000q
+  m_PositionX: 00000000000000000000000000807424e13fd099f2ffffffq
+  m_PositionY: 00000000000000000000000000007170b0c7424c03000000q
+  m_PositionZ: 000000000000000000000000003008df76dbee1601000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
   m_RotationZ: 00000000000000000000000000000000q
@@ -7344,133 +7411,6 @@ MonoBehaviour:
   m_ScaleX: 000000000000000000000000010000000000000000000000q
   m_ScaleY: 000000000000000000000000010000000000000000000000q
   m_ScaleZ: 000000000000000000000000010000000000000000000000q
---- !u!1 &1155787983
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1155787984}
-  - component: {fileID: 1155787988}
-  - component: {fileID: 1155787987}
-  - component: {fileID: 1155787986}
-  - component: {fileID: 1155787985}
-  m_Layer: 0
-  m_Name: Saturn Body
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1155787984
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1155787983}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0.31937444, y: 0.41608152, z: 0.5305655, w: 0.6658651}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 116464000, y: 116464000, z: 116464000}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 871307394}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!23 &1155787985
-MeshRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1155787983}
-  m_Enabled: 1
-  m_CastShadows: 0
-  m_ReceiveShadows: 0
-  m_DynamicOccludee: 1
-  m_StaticShadowCaster: 0
-  m_MotionVectors: 0
-  m_LightProbeUsage: 0
-  m_ReflectionProbeUsage: 0
-  m_RayTracingMode: 2
-  m_RayTraceProcedural: 0
-  m_RayTracingAccelStructBuildFlagsOverride: 0
-  m_RayTracingAccelStructBuildFlags: 1
-  m_SmallMeshCulling: 1
-  m_ForceMeshLod: -1
-  m_MeshLodSelectionBias: 0
-  m_RenderingLayerMask: 1
-  m_RendererPriority: 0
-  m_Materials:
-  - {fileID: 2100000, guid: 8c6e00ca2eee1094c8cf11f0d555403f, type: 2}
-  m_StaticBatchInfo:
-    firstSubMesh: 0
-    subMeshCount: 0
-  m_StaticBatchRoot: {fileID: 0}
-  m_ProbeAnchor: {fileID: 0}
-  m_LightProbeVolumeOverride: {fileID: 0}
-  m_ScaleInLightmap: 1
-  m_ReceiveGI: 1
-  m_PreserveUVs: 0
-  m_IgnoreNormalsForChartDetection: 0
-  m_ImportantGI: 0
-  m_StitchLightmapSeams: 1
-  m_SelectedEditorRenderState: 3
-  m_MinimumChartSize: 4
-  m_AutoUVMaxDistance: 0.5
-  m_AutoUVMaxAngle: 89
-  m_LightmapParameters: {fileID: 0}
-  m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 0
-  m_MaskInteraction: 0
-  m_AdditionalVertexStreams: {fileID: 0}
---- !u!33 &1155787986
-MeshFilter:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1155787983}
-  m_Mesh: {fileID: 4300000, guid: 1c07d9af53f84f947a380d29699e8a3f, type: 2}
---- !u!114 &1155787987
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1155787983}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c099237a317f7fd419fb274e18682bac, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicScaleGeneratedRole
-  m_Id: Saturn Body
---- !u!114 &1155787988
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1155787983}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000000000000000000000000000000000q
-  m_PositionY: 000000000000000000000000000000000000000000000000q
-  m_PositionZ: 000000000000000000000000000000000000000000000000q
-  m_RotationX: ac08e3c5513d9d16df77e1a886a17014q
-  m_RotationY: d2642c9d2819651fd57a75a65114a11aq
-  m_RotationZ: e1ca83f5f1393453c9ef67c6fcc8f421q
-  m_RotationW: 6bb2fde22f94e061bbdda175db889d2aq
-  m_ScaleX: 0000000000000000000000008019f1060000000000000000q
-  m_ScaleY: 0000000000000000000000008019f1060000000000000000q
-  m_ScaleZ: 0000000000000000000000008019f1060000000000000000q
 --- !u!1 &1161253950
 GameObject:
   m_ObjectHideFlags: 0
@@ -9106,133 +9046,6 @@ MonoBehaviour:
   m_ScaleX: 0000000000000000000000000000008660905c3f9a130000q
   m_ScaleY: 0000000000000000000000000000008660905c3f9a130000q
   m_ScaleZ: 0000000000000000000000000000008660905c3f9a130000q
---- !u!1 &1337712290
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1337712291}
-  - component: {fileID: 1337712295}
-  - component: {fileID: 1337712294}
-  - component: {fileID: 1337712293}
-  - component: {fileID: 1337712292}
-  m_Layer: 0
-  m_Name: Saturn Ring Far
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1337712291
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1337712290}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0.31937444, y: 0.41608152, z: 0.5305655, w: 0.6658651}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 116464000, y: 116464000, z: 116464000}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 871307394}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!23 &1337712292
-MeshRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1337712290}
-  m_Enabled: 1
-  m_CastShadows: 0
-  m_ReceiveShadows: 0
-  m_DynamicOccludee: 1
-  m_StaticShadowCaster: 0
-  m_MotionVectors: 0
-  m_LightProbeUsage: 0
-  m_ReflectionProbeUsage: 0
-  m_RayTracingMode: 2
-  m_RayTraceProcedural: 0
-  m_RayTracingAccelStructBuildFlagsOverride: 0
-  m_RayTracingAccelStructBuildFlags: 1
-  m_SmallMeshCulling: 1
-  m_ForceMeshLod: -1
-  m_MeshLodSelectionBias: 0
-  m_RenderingLayerMask: 1
-  m_RendererPriority: 0
-  m_Materials:
-  - {fileID: 2100000, guid: a5b9c76a467cb3a4fb8e2eaf7ba75b5a, type: 2}
-  m_StaticBatchInfo:
-    firstSubMesh: 0
-    subMeshCount: 0
-  m_StaticBatchRoot: {fileID: 0}
-  m_ProbeAnchor: {fileID: 0}
-  m_LightProbeVolumeOverride: {fileID: 0}
-  m_ScaleInLightmap: 1
-  m_ReceiveGI: 1
-  m_PreserveUVs: 0
-  m_IgnoreNormalsForChartDetection: 0
-  m_ImportantGI: 0
-  m_StitchLightmapSeams: 1
-  m_SelectedEditorRenderState: 3
-  m_MinimumChartSize: 4
-  m_AutoUVMaxDistance: 0.5
-  m_AutoUVMaxAngle: 89
-  m_LightmapParameters: {fileID: 0}
-  m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 0
-  m_MaskInteraction: 0
-  m_AdditionalVertexStreams: {fileID: 0}
---- !u!33 &1337712293
-MeshFilter:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1337712290}
-  m_Mesh: {fileID: 4300000, guid: a8be1901f0e2dbf4fac42b0a66f1763f, type: 2}
---- !u!114 &1337712294
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1337712290}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c099237a317f7fd419fb274e18682bac, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicScaleGeneratedRole
-  m_Id: Saturn Ring Far
---- !u!114 &1337712295
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1337712290}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000000000000000000000000000000000q
-  m_PositionY: 000000000000000000000000000000000000000000000000q
-  m_PositionZ: 000000000000000000000000000000000000000000000000q
-  m_RotationX: ac08e3c5513d9d16df77e1a886a17014q
-  m_RotationY: d2642c9d2819651fd57a75a65114a11aq
-  m_RotationZ: e1ca83f5f1393453c9ef67c6fcc8f421q
-  m_RotationW: 6bb2fde22f94e061bbdda175db889d2aq
-  m_ScaleX: 0000000000000000000000008019f1060000000000000000q
-  m_ScaleY: 0000000000000000000000008019f1060000000000000000q
-  m_ScaleZ: 0000000000000000000000008019f1060000000000000000q
 --- !u!1 &1341160601
 GameObject:
   m_ObjectHideFlags: 0
@@ -9793,7 +9606,7 @@ Transform:
   m_GameObject: {fileID: 1375633823}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 127593890, y: -360546000, z: 76117400}
+  m_LocalPosition: {x: -359099840, y: -25087260, z: 50176344}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -9826,9 +9639,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 0000000000000000405931e7a3ed9a070000000000000000q
-  m_PositionY: 0000000000000000005b43303c8182eaffffffffffffffffq
-  m_PositionZ: 00000000000000008097b848997589040000000000000000q
+  m_PositionX: 00000000000000000058bab6329298eaffffffffffffffffq
+  m_PositionY: 000000000000000010c8ee82e43281feffffffffffffffffq
+  m_PositionZ: 0000000000000000803e45e357a1fd020000000000000000q
   m_RotationX: 00000000000000000000000000000000q
   m_RotationY: 00000000000000000000000000000000q
   m_RotationZ: 00000000000000000000000000000000q
@@ -10985,133 +10798,6 @@ MonoBehaviour:
   m_ScaleX: 000000000000000000000000000000407169f3dd77150400q
   m_ScaleY: 000000000000000000000000000000407169f3dd77150400q
   m_ScaleZ: 000000000000000000000000000000407169f3dd77150400q
---- !u!1 &1518710741
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1518710742}
-  - component: {fileID: 1518710746}
-  - component: {fileID: 1518710745}
-  - component: {fileID: 1518710744}
-  - component: {fileID: 1518710743}
-  m_Layer: 0
-  m_Name: Saturn Glow
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1518710742
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1518710741}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 116464000, y: 116464000, z: 116464000}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 871307394}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!23 &1518710743
-MeshRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1518710741}
-  m_Enabled: 1
-  m_CastShadows: 0
-  m_ReceiveShadows: 0
-  m_DynamicOccludee: 1
-  m_StaticShadowCaster: 0
-  m_MotionVectors: 0
-  m_LightProbeUsage: 0
-  m_ReflectionProbeUsage: 0
-  m_RayTracingMode: 2
-  m_RayTraceProcedural: 0
-  m_RayTracingAccelStructBuildFlagsOverride: 0
-  m_RayTracingAccelStructBuildFlags: 1
-  m_SmallMeshCulling: 1
-  m_ForceMeshLod: -1
-  m_MeshLodSelectionBias: 0
-  m_RenderingLayerMask: 1
-  m_RendererPriority: 0
-  m_Materials:
-  - {fileID: 2100000, guid: 3562b56d4fc4d5a41bc736f4a116289d, type: 2}
-  m_StaticBatchInfo:
-    firstSubMesh: 0
-    subMeshCount: 0
-  m_StaticBatchRoot: {fileID: 0}
-  m_ProbeAnchor: {fileID: 0}
-  m_LightProbeVolumeOverride: {fileID: 0}
-  m_ScaleInLightmap: 1
-  m_ReceiveGI: 1
-  m_PreserveUVs: 0
-  m_IgnoreNormalsForChartDetection: 0
-  m_ImportantGI: 0
-  m_StitchLightmapSeams: 1
-  m_SelectedEditorRenderState: 3
-  m_MinimumChartSize: 4
-  m_AutoUVMaxDistance: 0.5
-  m_AutoUVMaxAngle: 89
-  m_LightmapParameters: {fileID: 0}
-  m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 0
-  m_MaskInteraction: 0
-  m_AdditionalVertexStreams: {fileID: 0}
---- !u!33 &1518710744
-MeshFilter:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1518710741}
-  m_Mesh: {fileID: 4300000, guid: bb88da643ed1ea74982c5795e5358262, type: 2}
---- !u!114 &1518710745
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1518710741}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c099237a317f7fd419fb274e18682bac, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicScaleGeneratedRole
-  m_Id: Saturn Glow
---- !u!114 &1518710746
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1518710741}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000000000000000000000000000000000q
-  m_PositionY: 000000000000000000000000000000000000000000000000q
-  m_PositionZ: 000000000000000000000000000000000000000000000000q
-  m_RotationX: 00000000000000000000000000000000q
-  m_RotationY: 00000000000000000000000000000000q
-  m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 00000000000000000000000000000040q
-  m_ScaleX: 0000000000000000000000008019f1060000000000000000q
-  m_ScaleY: 0000000000000000000000008019f1060000000000000000q
-  m_ScaleZ: 0000000000000000000000008019f1060000000000000000q
 --- !u!1 &1559369125
 GameObject:
   m_ObjectHideFlags: 0
@@ -13727,133 +13413,6 @@ MonoBehaviour:
   m_ScaleX: 000000000000000000000000010000000000000000000000q
   m_ScaleY: 000000000000000000000000010000000000000000000000q
   m_ScaleZ: 000000000000000000000000010000000000000000000000q
---- !u!1 &1895356055
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1895356056}
-  - component: {fileID: 1895356060}
-  - component: {fileID: 1895356059}
-  - component: {fileID: 1895356058}
-  - component: {fileID: 1895356057}
-  m_Layer: 0
-  m_Name: Saturn Ring
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1895356056
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1895356055}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0.31937444, y: 0.41608152, z: 0.5305655, w: 0.6658651}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 281200000, y: 281200000, z: 281200000}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 871307394}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!23 &1895356057
-MeshRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1895356055}
-  m_Enabled: 1
-  m_CastShadows: 0
-  m_ReceiveShadows: 0
-  m_DynamicOccludee: 1
-  m_StaticShadowCaster: 0
-  m_MotionVectors: 0
-  m_LightProbeUsage: 0
-  m_ReflectionProbeUsage: 0
-  m_RayTracingMode: 2
-  m_RayTraceProcedural: 0
-  m_RayTracingAccelStructBuildFlagsOverride: 0
-  m_RayTracingAccelStructBuildFlags: 1
-  m_SmallMeshCulling: 1
-  m_ForceMeshLod: -1
-  m_MeshLodSelectionBias: 0
-  m_RenderingLayerMask: 1
-  m_RendererPriority: 0
-  m_Materials:
-  - {fileID: 2100000, guid: 50afa9a76e0dd164bbd625f57824c4e4, type: 2}
-  m_StaticBatchInfo:
-    firstSubMesh: 0
-    subMeshCount: 0
-  m_StaticBatchRoot: {fileID: 0}
-  m_ProbeAnchor: {fileID: 0}
-  m_LightProbeVolumeOverride: {fileID: 0}
-  m_ScaleInLightmap: 1
-  m_ReceiveGI: 1
-  m_PreserveUVs: 0
-  m_IgnoreNormalsForChartDetection: 0
-  m_ImportantGI: 0
-  m_StitchLightmapSeams: 1
-  m_SelectedEditorRenderState: 3
-  m_MinimumChartSize: 4
-  m_AutoUVMaxDistance: 0.5
-  m_AutoUVMaxAngle: 89
-  m_LightmapParameters: {fileID: 0}
-  m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 0
-  m_MaskInteraction: 0
-  m_AdditionalVertexStreams: {fileID: 0}
---- !u!33 &1895356058
-MeshFilter:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1895356055}
-  m_Mesh: {fileID: 4300000, guid: 1c07d9af53f84f947a380d29699e8a3f, type: 2}
---- !u!114 &1895356059
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1895356055}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c099237a317f7fd419fb274e18682bac, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicScaleGeneratedRole
-  m_Id: Saturn Ring
---- !u!114 &1895356060
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1895356055}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000000000000000000000000000000000q
-  m_PositionY: 000000000000000000000000000000000000000000000000q
-  m_PositionZ: 000000000000000000000000000000000000000000000000q
-  m_RotationX: ac08e3c5513d9d16df77e1a886a17014q
-  m_RotationY: d2642c9d2819651fd57a75a65114a11aq
-  m_RotationZ: e1ca83f5f1393453c9ef67c6fcc8f421q
-  m_RotationW: 6bb2fde22f94e061bbdda175db889d2aq
-  m_ScaleX: 00000000000000000000000080c5c2100000000000000000q
-  m_ScaleY: 00000000000000000000000080c5c2100000000000000000q
-  m_ScaleZ: 00000000000000000000000080c5c2100000000000000000q
 --- !u!1 &1932123078
 GameObject:
   m_ObjectHideFlags: 0
@@ -14776,7 +14335,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2065715551}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.123599656, y: 0.9798215, z: 0.15578115, w: -0.020132162}
+  m_LocalRotation: {x: 0.12359963, y: 0.97982144, z: 0.15578115, w: -0.020132268}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -14868,10 +14427,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000000000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
-  m_RotationX: f42548b77d6b24d670e8b3137f0ee907q
-  m_RotationY: 0084ce53d45309cb8743c3e70065b53eq
-  m_RotationZ: 7d613be95f8d6de3ece05e346a51f809q
-  m_RotationW: e358ea3b53ea4878422a93a19927b6feq
+  m_RotationX: 6838a7ca10318216f97c9ecc6c0ee907q
+  m_RotationY: 2e4319931ae99034c9f3108bfe64b53eq
+  m_RotationZ: 4ab18115f3afc949779fd7b47851f809q
+  m_RotationW: d456d7f8114c382061ae65ab2627b6feq
   m_ScaleX: 000000000000000000000000000034adf8a7664933000000q
   m_ScaleY: 000000000000000000000000000034adf8a7664933000000q
   m_ScaleZ: 000000000000000000000000000034adf8a7664933000000q

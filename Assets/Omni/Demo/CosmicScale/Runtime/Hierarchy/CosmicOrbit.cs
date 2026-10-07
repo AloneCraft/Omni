@@ -74,24 +74,6 @@ namespace Omni.CosmicScale{
             return FromElements(EarthSemiMajorAxisAu*AstronomicalUnit,EarthEccentricity,Degrees(inclination),0,Degrees(perihelion),Degrees(WrapDegrees(meanLongitude-perihelion)));
         }
 
-        /// <summary>
-        /// 土星の太陽中心の黄道座標（J2000）。JPL の近似ケプラー要素（Standish、1800〜2050 年用）: a = 9.53667594 au、e = 0.05386179、i = 2.48599187°、
-        /// 平均黄経 L = 49.95424423° + 1222.49362201°/世紀、近日点黄経 ϖ = 92.59887831°、昇交点黄経 Ω = 113.66242448°（変化率も Standish の値）。
-        /// </summary>
-        public static CosmicOrbitState Saturn(double secondsSinceJ2000){
-            double t=secondsSinceJ2000/SecondsPerCentury;
-            // 要素の変化率は 1800〜2050 年用なので、それより外は変化を止めます（このデモは数百万年先まで時刻を進めるので、そのままでは離心率が負になって NaN になった）。
-            double c=Math.Clamp(t,-2,0.5);
-            double a=(9.53667594-0.00125060*c)*AstronomicalUnit,e=0.05386179-0.00050991*c,inclination=2.48599187+0.00193609*c;
-            double meanLongitude=WrapDegrees(49.95424423+1222.49362201*t),perihelion=WrapDegrees(92.59887831-0.41897216*c),node=WrapDegrees(113.66242448-0.28867794*c);
-            return FromElements(a,e,Degrees(inclination),Degrees(node),Degrees(WrapDegrees(perihelion-node)),Degrees(WrapDegrees(meanLongitude-perihelion)));
-        }
-
-        /// <summary>土星の自転軸の向き（赤道座標の単位ベクトル。IAU WGCCRE 2015: 赤経 40.589°、赤緯 83.537°）。</summary>
-        public static CosmicVector SaturnPoleEquatorial{
-            get{double a=Degrees(40.589),d=Degrees(83.537);return new CosmicVector(Math.Cos(d)*Math.Cos(a),Math.Cos(d)*Math.Sin(a),Math.Sin(d));}
-        }
-
         /// <summary>月の地球中心の黄道座標（平均要素の楕円）。</summary>
         public static CosmicOrbitState Moon(double secondsSinceJ2000){
             double t=secondsSinceJ2000/SecondsPerCentury;

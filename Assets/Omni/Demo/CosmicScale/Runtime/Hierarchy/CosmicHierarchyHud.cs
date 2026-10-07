@@ -30,6 +30,13 @@ namespace Omni.CosmicScale{
         private float m_SeekFraction;
         private bool m_SeekDragging,m_SeekWasPlaying;
         /// <summary>
+        /// 再生・一時停止のボタン（2026-10-07 のユーザー指示「再生ボタンと一時停止ボタンにするべき」）。再生中は一時停止の記号、止まっている間は再生の記号を
+        /// 図形で描き（字形に頼らない）、押すと切り替えます。Edit Mode では出さず、状態の文字（Edit Mode）を出します。
+        /// </summary>
+        private VisualElement m_PlayButton;
+        private bool m_PlayButtonDrawnPlaying,m_PlayButtonDrawnHover;
+        private const float PlayButtonSize=34;
+        /// <summary>
         /// 名前の配置を計算した幅（変わったときだけ計算し直す）と、最後に描いたつまみの位置と状態（変わったときだけ描き直す）。
         /// 毎フレーム文字の幅を測り、位置のスタイルを書き、描き直していたときは、Player で多くの場面の p95 が約 23 ms に跳ねた（2026-10-05）。
         /// </summary>
@@ -135,7 +142,11 @@ namespace Omni.CosmicScale{
             }
             this.m_Ui=Layer();this.m_Root.Add(this.m_Ui);
             var top=new VisualElement{pickingMode=PickingMode.Ignore};top.style.position=Position.Absolute;top.style.left=40;top.style.top=28;top.style.maxWidth=1300;this.m_Ui.Add(top);
-            this.m_Brand=Text(CosmicHierarchyStrings.Get("hier.brand"),BrandSize);this.m_Brand.style.color=Accent;top.Add(this.m_Brand);
+            // 再生・一時停止のボタンはブランドの行の右に置きます（題の箱が縮む途中で、題の下に置いたボタンへ副題が重なったため）。
+            var brandRow=new VisualElement{pickingMode=PickingMode.Ignore};brandRow.style.flexDirection=FlexDirection.Row;brandRow.style.alignItems=Align.Center;top.Add(brandRow);
+            this.m_Brand=Text(CosmicHierarchyStrings.Get("hier.brand"),BrandSize);this.m_Brand.style.color=Accent;brandRow.Add(this.m_Brand);
+            this.m_PlayButton=new VisualElement{pickingMode=PickingMode.Ignore};this.m_PlayButton.style.width=PlayButtonSize;this.m_PlayButton.style.height=PlayButtonSize;this.m_PlayButton.style.marginLeft=16;
+            this.m_PlayButton.generateVisualContent+=this.DrawPlayButton;brandRow.Add(this.m_PlayButton);
             this.m_TitleBox=new VisualElement{pickingMode=PickingMode.Ignore};this.m_TitleBox.style.overflow=Overflow.Hidden;top.Add(this.m_TitleBox);this.m_TitleHeight=0;
             this.m_Title=Text(CosmicHierarchyStrings.Get("hier.title"),TitleSize);this.m_TitleBox.Add(this.m_Title);
             this.m_Subtitle=Text(CosmicHierarchyStrings.Get("hier.subtitle"),NoteSize);this.m_Subtitle.style.whiteSpace=WhiteSpace.Normal;this.m_TitleBox.Add(this.m_Subtitle);
@@ -164,7 +175,8 @@ namespace Omni.CosmicScale{
             this.m_Seek=new VisualElement{pickingMode=PickingMode.Ignore};
             this.m_Seek.style.position=Position.Absolute;this.m_Seek.style.left=40;this.m_Seek.style.right=RightReservedWidth;this.m_Seek.style.bottom=6;this.m_Seek.style.height=SeekHeight;
             this.m_SeekTrack=Layer();this.m_SeekTrack.generateVisualContent+=this.DrawSeekBar;this.m_Seek.Add(this.m_SeekTrack);
-            this.m_SeekLabels.Clear();this.m_SeekLabelFractions.Clear();
+            // 作り直したラベルは配置されていないので、幅が前と同じでも配置し直させます（言語の切替の後に名前が左端へ積み重なった）。
+            this.m_SeekLabels.Clear();this.m_SeekLabelFractions.Clear();this.m_SeekLaidOutWidth=-1;
             foreach((int key,string id) in CosmicHierarchySeekBar.Majors){this.AddSeekLabel(CosmicHierarchyStrings.Get(id),CosmicHierarchySeekBar.FromU(key));}
             this.AddSeekLabel(CosmicHierarchyStrings.Get(CosmicHierarchySeekBar.PlungeLabel),CosmicHierarchySeekBar.PlungeStart);
             this.m_Ui.Add(this.m_Seek);
@@ -219,7 +231,7 @@ namespace Omni.CosmicScale{
                     }else{this.EndSeekDrag();}
                 }
             }else if(this.m_SeekDragging){this.EndSeekDrag();}
-            d.PointerOnUi=over||this.m_SeekDragging;
+            d.PointerOnUi=over||this.m_SeekDragging||this.UpdatePlayButton(hidden,mouse);
             // 段の名前: 目盛りの位置に中央を合わせ、前の名前に重なるものと右端からはみ出すものは出しません（幅が変わったときだけ）。
             float width=this.m_Seek.layout.width,right=float.MinValue;
             if(width>0&&!Mathf.Approximately(width,this.m_SeekLaidOutWidth)){
@@ -239,6 +251,49 @@ namespace Omni.CosmicScale{
             if(Mathf.Abs(this.m_SeekFraction-this.m_SeekDrawnFraction)*Mathf.Max(width,1)>=0.5f||this.m_SeekDrawnDragging!=this.m_SeekDragging){
                 this.m_SeekDrawnFraction=this.m_SeekFraction;this.m_SeekDrawnDragging=this.m_SeekDragging;
                 this.m_SeekTrack.MarkDirtyRepaint();
+            }
+        }
+
+        /// <summary>再生・一時停止のボタン: マウスが上にあるかを返し、押されたら再生と一時停止を切り替えます。記号が変わったときだけ描き直します。</summary>
+        private bool UpdatePlayButton(bool hidden,Mouse mouse){
+            bool show=Application.isPlaying;
+            this.m_PlayButton.style.display=show?DisplayStyle.Flex:DisplayStyle.None;
+            bool over=false;
+            Rect rect=this.m_PlayButton.worldBound;
+            if(show&&!hidden&&mouse!=null&&this.m_PlayButton.panel!=null&&rect.width>0&&!this.m_SeekDragging){
+                Vector2 screen=mouse.position.ReadValue();
+                Vector2 point=RuntimePanelUtils.ScreenToPanel(this.m_PlayButton.panel,new Vector2(screen.x,Screen.height-screen.y));
+                over=rect.Contains(point);
+                if(over&&mouse.leftButton.wasPressedThisFrame){this.m_Director.Playing=!this.m_Director.Playing;}
+            }
+
+            bool playing=this.m_Director.Playing;
+            if(playing!=this.m_PlayButtonDrawnPlaying||over!=this.m_PlayButtonDrawnHover){
+                this.m_PlayButtonDrawnPlaying=playing;this.m_PlayButtonDrawnHover=over;
+                this.m_PlayButton.MarkDirtyRepaint();
+            }
+            return over;
+        }
+
+        /// <summary>再生中は一時停止の記号（縦の 2 本）、止まっている間は再生の記号（右向きの三角）を、HUD の緑で描きます（上にマウスがあると明るく）。</summary>
+        private void DrawPlayButton(MeshGenerationContext context){
+            float w=this.m_PlayButton.layout.width,h=this.m_PlayButton.layout.height;
+            if(!(w>0&&h>0)){return;}
+            Painter2D painter=context.painter2D;
+            Color color=this.m_PlayButtonDrawnHover?Color.white:Accent;
+            painter.fillColor=new Color(0f,0f,0f,0.35f);
+            painter.BeginPath();painter.Arc(new Vector2(w*0.5f,h*0.5f),Mathf.Min(w,h)*0.5f,0f,360f);painter.Fill();
+            painter.strokeColor=color;painter.lineWidth=1.5f;
+            painter.BeginPath();painter.Arc(new Vector2(w*0.5f,h*0.5f),Mathf.Min(w,h)*0.5f-1f,0f,360f);painter.Stroke();
+            painter.fillColor=color;
+            if(this.m_PlayButtonDrawnPlaying){
+                float bar=w*0.12f,gap=w*0.10f,top=h*0.30f,bottom=h*0.70f;
+                for(int i=0;i<2;i++){
+                    float left=i==0?w*0.5f-gap*0.5f-bar:w*0.5f+gap*0.5f;
+                    painter.BeginPath();painter.MoveTo(new Vector2(left,top));painter.LineTo(new Vector2(left+bar,top));painter.LineTo(new Vector2(left+bar,bottom));painter.LineTo(new Vector2(left,bottom));painter.ClosePath();painter.Fill();
+                }
+            }else{
+                painter.BeginPath();painter.MoveTo(new Vector2(w*0.39f,h*0.28f));painter.LineTo(new Vector2(w*0.73f,h*0.5f));painter.LineTo(new Vector2(w*0.39f,h*0.72f));painter.ClosePath();painter.Fill();
             }
         }
 
@@ -284,7 +339,8 @@ namespace Omni.CosmicScale{
             this.UpdateRuler(state,height);
             if(this.m_Director.TechVisible){this.UpdateTech(state);}
             this.UpdateSeekBar(hidden);
-            this.m_State.text=!Application.isPlaying?CosmicStrings.Get("state.edit"):this.m_Director.Playing?"":CosmicStrings.Get("state.paused");
+            // Play 中は再生・一時停止のボタンが状態を表すので、文字は Edit Mode のときだけです。
+            this.m_State.text=!Application.isPlaying?CosmicStrings.Get("state.edit"):"";
         }
 
         private void UpdateCaption(CosmicHierarchyState state){

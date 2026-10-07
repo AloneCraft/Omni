@@ -57,7 +57,7 @@ namespace Omni.CosmicScale{
         private readonly CosmicVector[] m_StaticLocal;
         private readonly CosmicRotation[] m_StaticRotation;
         private readonly CosmicShellPlacement[] m_Shells;
-        private readonly int m_Sun,m_Earth,m_Moon,m_MilkyWay,m_Saturn;
+        private readonly int m_Sun,m_Earth,m_Moon,m_MilkyWay;
         private readonly CosmicVector m_GalacticNormal,m_SunRadial,m_SunTangent;
         private readonly double m_SunOrbitRadius;
 
@@ -71,7 +71,7 @@ namespace Omni.CosmicScale{
                 this.m_Parent[i]=CosmicHierarchyCatalog.ParentIndex(i);
                 if(this.m_Parent[i]>=i){throw new InvalidOperationException("親は子より前に並べてください: "+CosmicHierarchyCatalog.All[i].Id);}
             }
-            this.m_Sun=Index("Sun");this.m_Earth=Index("Earth");this.m_Moon=Index("Moon");this.m_MilkyWay=Index("MilkyWay");this.m_Saturn=Index("Saturn");
+            this.m_Sun=Index("Sun");this.m_Earth=Index("Earth");this.m_Moon=Index("Moon");this.m_MilkyWay=Index("MilkyWay");
             this.m_Heliocentric=new CosmicVector[this.m_Count];
             for(int i=0;i<this.m_Count;i++){
                 CosmicNode node=CosmicHierarchyCatalog.All[i];
@@ -156,7 +156,6 @@ namespace Omni.CosmicScale{
             }
             if(index==this.m_Earth){return CosmicFrames.WorldFromEcliptic.Transform(CosmicOrbit.Earth(t).Position);}
             if(index==this.m_Moon){return CosmicFrames.WorldFromEcliptic.Transform(CosmicOrbit.Moon(t).Position);}
-            if(index==this.m_Saturn){return CosmicFrames.WorldFromEcliptic.Transform(CosmicOrbit.Saturn(t).Position);}
             return this.m_StaticLocal[index];
         }
 
@@ -171,12 +170,6 @@ namespace Omni.CosmicScale{
             if(index==this.m_Moon){
                 CosmicVector toEarth=-this.LocalPosition(this.m_Moon,t);
                 return CosmicRotation.FromAxes(toEarth,CosmicFrames.WorldFromEcliptic.Transform(new CosmicVector(0,0,1)));
-            }
-            if(index==this.m_Saturn){
-                // 自転軸（物体の Y）を IAU の極へ向けます。環は物体の赤道面（XZ）にあるので、環の傾き（約 27°）もこれで決まります。
-                CosmicVector pole=CosmicFrames.WorldFromEquatorial.Transform(CosmicOrbit.SaturnPoleEquatorial);
-                CosmicVector right=CosmicVector.Cross(pole,CosmicFrames.WorldFromEcliptic.Transform(new CosmicVector(0,0,1))).Normalized;
-                return CosmicRotation.FromAxes(right,pole);
             }
             return this.m_StaticRotation[index];
         }

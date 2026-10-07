@@ -26,12 +26,6 @@ namespace Omni.CosmicScale{
     [DefaultExecutionOrder(-100)]
     public sealed class CosmicHierarchyDirector:MonoBehaviour,ICosmicEditModeAnimated{
         public const string EpochArgument="cosmic-epoch=";
-        /// <summary>
-        /// 起動引数で時刻を指定しないときの開始時刻（UTC）。土星の環が太陽によく照らされる 2017 年 6 月 15 日（土星の衝の頃、環の傾きは約 26°）。
-        /// 以前は今の時刻で、2025 年に環の面を太陽が通過した直後の今は環がほぼ真横から照らされて暗い灰色に写った
-        /// （2026-10-07 のユーザー判断「太陽の位置からの光源のままに」「2017 年がいい」）。
-        /// </summary>
-        public static readonly DateTime DefaultEpoch=new DateTime(2017,6,15,0,0,0,DateTimeKind.Utc);
         public const string RelativityArgument="cosmic-relativity=";
         /// <summary>
         /// 見た目の β を平滑化する時定数（実時間の秒）。場面の境目でカメラの速さと向きが不連続に変わるため。0.3 秒では往路から復路への折り返しで
@@ -145,12 +139,16 @@ namespace Omni.CosmicScale{
         private CosmicHierarchyState m_State;
         private readonly Vector4[] m_GlobalState=new Vector4[CosmicScaleDirector.MaxBodies];
         private ColorAdjustments m_Adjustments;
-        private static readonly int RingEyeId=Shader.PropertyToID("_CosmicRingEye"),RingAnchorId=Shader.PropertyToID("_CosmicRingAnchor");
         private double m_U,m_Hold,m_Seconds,m_SimulationTime,m_DragYaw,m_DragPitch;
         /// <summary>今の再生の速さ（u/秒、符号つき）。</summary>
         private double m_Pace;
         private double? m_Target;
         private bool m_Playing=true,m_Started,m_MusicDisabled;
+        /// <summary>
+        /// Edit Mode の表示で初期化した（一時停止の状態）。Play へ入るときに Scene を読み直さない設定（Enter Play Mode Options）では Start が呼ばれ直さず、
+        /// Edit Mode の一時停止のまま再生が動かなかった（2026-10-07 のユーザー指摘「再生ボタン押したら画面が動かなくなっている」）。Play の最初の Update で再生用に初期化し直します。
+        /// </summary>
+        private bool m_EditModeSession;
 
         public void Configure(L.Transform cameraPose,Camera camera,L.Transform[] nodes,L.Transform[] bodies,L.Transform[] orbitLines){
             this.m_CameraPose=cameraPose;this.m_Camera=camera;this.m_Nodes=nodes;this.m_Bodies=bodies;this.m_OrbitLines=orbitLines;
@@ -263,7 +261,7 @@ namespace Omni.CosmicScale{
             string start=CosmicScaleDirector.FindArgument(CosmicScaleDirector.StartArgument,arguments,Application.absoluteURL);
             this.m_U=start!=null&&double.TryParse(start,NumberStyles.Float,CultureInfo.InvariantCulture,out double u)?u:this.m_StartU;
             if(CosmicScaleDirector.FindArgument(CosmicScaleDirector.AutoplayArgument,arguments,Application.absoluteURL)=="0"){this.m_Playing=false;}
-            this.m_SimulationTime=ParseEpoch(CosmicScaleDirector.FindArgument(EpochArgument,arguments,Application.absoluteURL),DefaultEpoch);
+            this.m_SimulationTime=ParseEpoch(CosmicScaleDirector.FindArgument(EpochArgument,arguments,Application.absoluteURL),DateTime.UtcNow);
             string seed=CosmicScaleDirector.FindArgument(FlybySeedArgument,arguments,Application.absoluteURL);
             if(seed!=null&&int.TryParse(seed,NumberStyles.Integer,CultureInfo.InvariantCulture,out int fixedSeed)){this.m_FixedFlybySeed=fixedSeed;}
             this.RegenerateFlybys(this.m_FixedFlybySeed??Environment.TickCount);
@@ -309,7 +307,7 @@ namespace Omni.CosmicScale{
                 this.m_U=Math.Clamp(this.m_StartU,0,CosmicHierarchyShot.MaxU);
                 this.m_SimulationTime=this.m_StarMapTime;
                 this.m_Playing=false;
-                this.m_Started=true;
+                this.m_Started=true;this.m_EditModeSession=true;
                 ApplyStarMap(this.m_StarMap);
                 this.Apply();
             }
@@ -359,6 +357,8 @@ namespace Omni.CosmicScale{
                 WriteGlobals(this.m_Model,this.m_State,this.m_Seconds,this.m_GlobalState);
                 return;
             }
+            // ドメインの読み直しの後に Edit Mode の Update が一度も回らないまま Play へ入ると、m_Started も false のままで、Start も呼ばれない（同じ理由）。
+            if(this.m_EditModeSession||!this.m_Started){this.m_EditModeSession=false;this.m_Playing=true;this.Start();}
             if(!this.m_Started){return;}
             double dt=FixedFrameSeconds>0?FixedFrameSeconds:Math.Min(Time.unscaledDeltaTime,0.1);
             this.m_Seconds=(this.m_Seconds+dt)%TimeWrapSeconds;
@@ -476,9 +476,7 @@ namespace Omni.CosmicScale{
             if(this.m_State==null){return;}
             CosmicHierarchyShot.Evaluate(this.m_Model,this.m_U,this.m_SimulationTime,this.m_DragYaw,this.m_DragPitch,this.m_State);
             double t=this.m_SimulationTime;
-            // 土星の環のシェーダー（CosmicScale と共有）の「環の面のすぐそば」の値。このデモでは環の面へ近づかないので常に 0（CosmicScale を再生した後の値が残らないように毎回書く）。
-            Shader.SetGlobalVector(RingEyeId,Vector4.zero);Shader.SetGlobalVector(RingAnchorId,Vector4.zero);
-            foreach(string id in new[]{"Sun","Earth","Moon","Saturn"}){
+            foreach(string id in new[]{"Sun","Earth","Moon"}){
                 int i=CosmicHierarchyCatalog.IndexOf(id);
                 L.Transform node=Get(this.m_Nodes,i);
                 if(node!=null){node.LocalPosition=CosmicMath.Vector(this.m_Model.LocalPosition(i,t));node.SyncUnityTransform();}
@@ -887,6 +885,7 @@ namespace Omni.CosmicScale{
             Shader.SetGlobalVector(RelativityBetaId,new Vector4((float)beta.X,(float)beta.Y,(float)beta.Z,RelativityActive?1:0));
             Shader.SetGlobalVector(RelativityViewId,new Vector4((float)tanHalf,(float)restTan,(float)CosmicRelativity.MaxGain,(float)CosmicRelativity.BrightnessExponent));
         }
+
 
         private void UpdateMusic(){
             if(this.m_Music==null||this.m_Music.clip==null||this.m_MusicDisabled){return;}

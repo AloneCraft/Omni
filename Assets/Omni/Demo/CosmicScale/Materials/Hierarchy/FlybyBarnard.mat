@@ -38,7 +38,7 @@ Material:
     - _RadialGlobal_UseRigidAnchor: 0
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
-    - _CosmicBody: {r: 63, g: 5, b: 309, a: 0}
+    - _CosmicBody: {r: 62, g: 5, b: 309, a: 0}
     - _CosmicP0: {r: 0.55, g: 0.7, b: 1, a: 2}
     - _CosmicP1: {r: 1, g: 0.85, b: 0.65, a: 2.5}
     - _CosmicP2: {r: 2, g: 0.5, b: 0.2, a: 1}

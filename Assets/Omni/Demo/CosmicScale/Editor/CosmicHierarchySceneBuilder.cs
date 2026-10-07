@@ -70,8 +70,8 @@ namespace Omni.CosmicScale.Editor{
         /// <summary>点群の基準の等級（光束 1 の見かけの等級）の上限と、間引きの閾値（光束）。</summary>
         public const float StarReferenceLimit=8.5f,MilkyWayReferenceLimit=16.4f,GalaxyReferenceLimit=12.5f,WebReferenceLimit=24f,PointThreshold=0.04f;
         /// <summary>保存する Scene の時刻（2026-01-01 00:00 UTC）。実行時は起動時の時刻から始めます。</summary>
-        /// <summary>Scene に保存する配置と星図を作る時刻（再生の既定の開始時刻と同じ。土星の環の光の向きもこの時刻の太陽から決める）。</summary>
-        public static readonly DateTime BuildEpoch=CosmicHierarchyDirector.DefaultEpoch;
+        /// <summary>保存する Scene の時刻（2026-01-01 00:00 UTC）。実行時は起動時の時刻から始めます。</summary>
+        public static readonly DateTime BuildEpoch=new DateTime(2026,1,1,0,0,0,DateTimeKind.Utc);
         /// <summary>重力レンズの境界の球の半径と、厳密に曲げる範囲（シュバルツシルト半径 Rs の倍数）。カメラ（30 Rs）は球の内側です。</summary>
         public const float LensBoundaryRs=80,LensCoreRs=36;
         private const string ObserverRole="RadialObserverRig";
@@ -138,7 +138,6 @@ namespace Omni.CosmicScale.Editor{
                         if(look.Shader==CosmicShaderKind.Planet){look.P0.x=0;}
                         body=Logical(system.transform,node.Id+" Body",L.Vector3.Zero,model.Rotation(i,t).ToLogical(),node.Diameter);
                         Renderer(body.gameObject,sphere,BodyMaterial(i,node.Id,CosmicScaleSceneBuilder.ShaderPath(look.Shader),look));
-                        if(entry.HasRings){AddRings(system.transform,sphere,i,entry,look,model.Rotation(i,t),model.LocalPosition(i,t));}
                         break;
                     }
                     case CosmicNodeVisual.Star:{
@@ -522,30 +521,6 @@ namespace Omni.CosmicScale.Editor{
                 slots[CosmicFlybyModel.StarSlots+v]=Exclude(pose);
             }
             return slots;
-        }
-
-        /// <summary>
-        /// 土星の環（CosmicScale と同じ CosmicSaturnRing の殻と、遠景の平らな帯 CosmicSaturnRingFar）。本体と同じ位置・向きの別の Logical Transform に描き、
-        /// 状態の添字は本体と同じ（表示の重みが揃う）。光の向きは生成した時刻の太陽の向き（物体空間。土星の公転は 29.5 年なので場面の間はほぼ変わらない）。
-        /// </summary>
-        private static void AddRings(Transform system,Mesh sphere,int index,CosmicEntry entry,CosmicLook look,CosmicRotation rotation,CosmicVector fromSun){
-            CosmicVector toSun=(-fromSun).Normalized;
-            CosmicRotation inverse=new CosmicRotation(-rotation.X,-rotation.Y,-rotation.Z,rotation.W);
-            CosmicVector local=inverse.Rotate(toSun);
-            var light=new Vector4((float)local.X,(float)local.Y,(float)local.Z,0);
-            double shell=entry.DiameterMeters*entry.Extent;
-            Material ringMaterial=ShaderMaterial(MaterialFolder+"/"+entry.Id+"Ring.mat",entry.Id+"Ring",CosmicScaleSceneBuilder.RingShaderPath);
-            Apply(ringMaterial,index,0,look.Seed,new Vector4((float)entry.Extent,(float)entry.RingInnerRadii,(float)entry.RingOuterRadii,CosmicScaleSceneBuilder.RingBrightness),light,new Vector4((float)shell,0,0,0),Vector4.zero);
-            ringMaterial.renderQueue=CosmicScaleSceneBuilder.RingRenderQueue;EditorUtility.SetDirty(ringMaterial);
-            L.Transform ring=Logical(system,entry.Id+" Ring",L.Vector3.Zero,rotation.ToLogical(),shell);
-            Renderer(ring.gameObject,sphere,ringMaterial);
-            Mesh disk=CosmicScaleSceneBuilder.Load<Mesh>(CosmicScaleSceneBuilder.RingDiskMeshPath);
-            if(disk==null){disk=CosmicScaleSceneBuilder.SaveAsset(CosmicScaleMeshBuilder.CreateRingDisk(entry.RingInnerRadii,entry.RingOuterRadii,192,48,"CosmicSaturnRingDisk"),CosmicScaleSceneBuilder.RingDiskMeshPath);}
-            Material farMaterial=ShaderMaterial(MaterialFolder+"/"+entry.Id+"RingFar.mat",entry.Id+"RingFar",CosmicScaleSceneBuilder.RingFarShaderPath);
-            Apply(farMaterial,index,0,look.Seed,new Vector4(1f,(float)entry.RingInnerRadii,(float)entry.RingOuterRadii,CosmicScaleSceneBuilder.RingBrightness),light,new Vector4((float)entry.DiameterMeters,0,0,0),Vector4.zero);
-            farMaterial.renderQueue=CosmicScaleSceneBuilder.RingRenderQueue;EditorUtility.SetDirty(farMaterial);
-            L.Transform far=Logical(system,entry.Id+" Ring Far",L.Vector3.Zero,rotation.ToLogical(),entry.DiameterMeters);
-            Renderer(far.gameObject,disk,farMaterial);
         }
 
         /// <summary>
