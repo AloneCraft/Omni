@@ -10,6 +10,8 @@ namespace Omni.SolarSystem{
         LookFrom,
         /// <summary>惑星系の遠景（惑星と衛星の軌道全体）。</summary>
         SystemOverview,
+        /// <summary>地球から海王星まで、惑星のまわりを回りながら離れていき、最後は太陽の上空から全体を見下ろす（<see cref="SolarSystemPullBack"/>）。</summary>
+        PullBack,
     }
 
     /// <summary>
@@ -74,6 +76,8 @@ namespace Omni.SolarSystem{
                 new SolarPreset("JupiterSystem",SolarPresetKind.SystemOverview,SolarSystemShots.DefaultEpochUtc,600,SolarBody.Jupiter,none,0,0,0,0),
                 new SolarPreset("SaturnSystem",SolarPresetKind.SystemOverview,SolarSystemShots.DefaultEpochUtc,600,SolarBody.Saturn,none,0,0,0,0),
                 new SolarPreset("EarthMoonSystem",SolarPresetKind.SystemOverview,SolarSystemShots.DefaultEpochUtc,3600,SolarBody.Earth,none,0,0,0,0),
+                // 地球から海王星まで惑星のまわりを回りながら離れ、太陽の約 100 au 上空から小惑星帯とカイパーベルトを見下ろす（1 秒 = 1 時間、約 66 秒）。
+                new SolarPreset("PullBack",SolarPresetKind.PullBack,SolarSystemShots.DefaultEpochUtc,3600,SolarBody.Earth,none,0,0,0,0),
             };
         }
 

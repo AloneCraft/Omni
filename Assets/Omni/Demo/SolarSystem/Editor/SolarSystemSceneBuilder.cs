@@ -28,6 +28,10 @@ namespace Omni.SolarSystem.Editor{
         public const string ScenePath=Folder+"/SolarSystem.unity";
         public const string BodyShaderPath=Folder+"/Shaders/SolarBodyLit.shader";
         public const string RingShaderPath=Folder+"/Shaders/SolarRing.shader";
+        /// <summary>小天体の層（全衛星・準惑星・小惑星・TNO）の表と、点・軌道線のシェーダー。</summary>
+        public const string MinorBodiesPath=Folder+"/Data/MinorBodies.bytes";
+        public const string MinorPointsShaderPath=Folder+"/Shaders/SolarMinorBodyPoints.shader";
+        public const string OrbitLinesShaderPath=Folder+"/Shaders/SolarOrbitLines.shader";
         /// <summary>地球と月は共有資産（EarthToMoon の地球画像、PlanetSurface の LROC 月画像）を参照で再利用します。取り込み設定には触れません。</summary>
         public const string EarthDayPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthDay8k.jpg";
         public const string EarthNightPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthNight8k.jpg";
@@ -124,12 +128,13 @@ namespace Omni.SolarSystem.Editor{
             director.Configure(bodies,cameraPose,camera);EditorUtility.SetDirty(director);
             var shading=ConfigureShading(scene,director);
             ConfigureHud(scene,director);
+            int minorBodies=ConfigureMinorBodies(scene,director);
             ConfigureMusic(scene,director);
             ConfigurePostProcess(scene,shading);
             int swept=Sweep(world);
             RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=new Color(0.015f,0.016f,0.02f);
             RenderSettings.skybox=Load<Material>(StarfieldPath);RenderSettings.sun=null;
-            return FormattableString.Invariant($"bodies={bodies.Length}; sphere={SphereLongitudeSegments}x{SphereLatitudeSegments} vertices={sphere.vertexCount}; ring={ringInner:0.#####}-{ringOuter:0.#####} Req; swept={swept}; texturesReimported={reimported}; epoch={BuildEpochUtc:O}");
+            return FormattableString.Invariant($"bodies={bodies.Length}; minorBodies={minorBodies}; sphere={SphereLongitudeSegments}x{SphereLatitudeSegments} vertices={sphere.vertexCount}; ring={ringInner:0.#####}-{ringOuter:0.#####} Req; swept={swept}; texturesReimported={reimported}; epoch={BuildEpochUtc:O}");
         }
 
         /// <summary>派生 manifest から環の内縁・外縁（赤道半径の倍数）を読みます。共有カタログの土星の環（SaturnRingSnapshot）との差は検査で報告します。</summary>
@@ -244,6 +249,19 @@ namespace Omni.SolarSystem.Editor{
                 var role=root.GetComponent<SolarSystemGeneratedRole>();
                 if(role!=null&&role.Id==id){UnityEngine.Object.DestroyImmediate(root);}
             }
+        }
+
+        /// <summary>小天体の層（SolarMinorBodySystem）。表は Tools/GenerateSolarSystemMinorBodies.py が作ります。戻り値は天体の数。</summary>
+        private static int ConfigureMinorBodies(Scene scene,SolarSystemDirector director){
+            TextAsset table=Load<TextAsset>(MinorBodiesPath);
+            if(table==null){throw new FileNotFoundException("小天体の表がありません（Tools/GenerateSolarSystemMinorBodies.py を実行してください）。",MinorBodiesPath);}
+            int count=SolarMinorBodyTable.Read(table.bytes).Count;
+            GameObject g=RootObject(scene,"SolarSystem Minor Bodies");
+            var system=g.GetComponent<SolarMinorBodySystem>();if(system==null){system=g.AddComponent<SolarMinorBodySystem>();}
+            Material points=ShaderMaterial(Folder+"/Materials/MinorBodyPoints.mat","MinorBodyPoints",MinorPointsShaderPath);
+            Material lines=ShaderMaterial(Folder+"/Materials/OrbitLines.mat","OrbitLines",OrbitLinesShaderPath);
+            system.Configure(table,points,lines,director);EditorUtility.SetDirty(system);
+            return count;
         }
 
         private static void ConfigureHud(Scene scene,SolarSystemDirector director){

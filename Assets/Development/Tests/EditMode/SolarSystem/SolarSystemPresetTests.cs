@@ -73,6 +73,40 @@ namespace Omni.SolarSystem.Tests{
             Assert.That(SolarSystemPresets.Find("eclipse2027"),Is.Not.Null,"Id は大文字小文字を区別しない");
         }
 
+        [Test]
+        public void PullBackCirclesEachPlanetMovesSmoothlyAndEndsHighAboveTheSun(){
+            var simulation=new SolarSystemSimulation(SolarSystemEphemeris.DefaultMoonMassFraction);
+            simulation.Evaluate(SolarTime.UtcToTtSeconds(SolarSystemShots.DefaultEpochUtc));
+            Double3 Position(SolarBody b)=>SolarSystemMath.Read(simulation.Position(b));
+            double Radius(SolarBody b)=>SolarSystemEphemeris.RadiiMeters(b).X;
+            Double3 previous=default;
+            double step=1.0/30;
+            for(double t=0;t<=SolarSystemPullBack.Duration;t+=step){
+                SolarSystemPullBack.Evaluate(t,Position,Radius,out Double3 camera,out Double3 look);
+                Assert.That(camera.IsFinite&&look.IsFinite,"t={0}",t);
+                // どの天体の中にも入らない（太陽と惑星の半径の 1.5 倍より外）。
+                foreach(SolarBody body in SolarBodies.Primary){
+                    Assert.That((camera-Position(body)).Length,Is.GreaterThan(Radius(body)*1.5),"t={0:0.00} で {1} に近すぎる",t,body);
+                }
+                if(t>0){
+                    // 1 フレームの移動は、その時の太陽からの距離の 10% 以下（跳ばない）。
+                    double move=(camera-previous).Length;
+                    Assert.That(move,Is.LessThan(Math.Max(camera.Length,previous.Length)*0.1),"t={0:0.00} で跳んだ: {1:0} m",t,move);
+                }
+                previous=camera;
+            }
+            SolarSystemPullBack.Evaluate(SolarSystemPullBack.Duration,Position,Radius,out Double3 end,out Double3 endLook);
+            Assert.That(end.Length,Is.EqualTo(SolarSystemPullBack.FinalDistanceMeters).Within(1e-6).Percent);
+            Assert.That(endLook.Length,Is.LessThan(1),"最後は太陽を見る");
+            // 各惑星の区間の始めは、その惑星のまわり（指定の距離）にいる。
+            for(int i=0;i<SolarSystemPullBack.Stops.Length;i++){
+                (SolarBody body,double radii)=SolarSystemPullBack.Stops[i];
+                SolarSystemPullBack.Evaluate(i*SolarSystemPullBack.StopSeconds+0.5,Position,Radius,out Double3 camera,out Double3 look);
+                Assert.That((camera-Position(body)).Length,Is.EqualTo(Radius(body)*radii).Within(1).Percent,body.ToString());
+                Assert.That((look-Position(body)).Length,Is.LessThan(1),body+" を見る");
+            }
+        }
+
         // ---- 場面が主張する出来事（暦の上で起きていること） ----
 
         [Test]

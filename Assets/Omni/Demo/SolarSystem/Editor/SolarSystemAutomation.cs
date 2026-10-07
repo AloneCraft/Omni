@@ -179,7 +179,7 @@ namespace Omni.SolarSystem.Editor{
             foreach(string id in ids){
                 SolarSystemShot shot=SolarSystemShots.Resolve(id);
                 job.Steps.Enqueue(new Step{
-                    Setup=()=>{director.InputSuppressed=true;director.Clock.SetScale(0);director.SetEpoch(shot.EpochUtc);director.PlaceShot(shot.Body,shot.DistanceInRadii,shot.PhaseDegrees,shot.ElevationDegrees);},
+                    Setup=()=>{director.InputSuppressed=true;director.MinorBodiesVisible=false;director.Clock.SetScale(0);director.SetEpoch(shot.EpochUtc);director.PlaceShot(shot.Body,shot.DistanceInRadii,shot.PhaseDegrees,shot.ElevationDegrees);},
                     Capture=()=>CaptureShot(director,job,shot),
                 });
             }
@@ -192,7 +192,7 @@ namespace Omni.SolarSystem.Editor{
             foreach(double altitude in SweepAltitudes){
                 double h=altitude;
                 job.Steps.Enqueue(new Step{
-                    Setup=()=>{director.InputSuppressed=true;director.Clock.SetScale(0);director.SetEpoch(SolarSystemShots.DefaultEpochUtc);director.PlaceShot(body,1+h,0,0,SweepYaw(h));},
+                    Setup=()=>{director.InputSuppressed=true;director.MinorBodiesVisible=false;director.Clock.SetScale(0);director.SetEpoch(SolarSystemShots.DefaultEpochUtc);director.PlaceShot(body,1+h,0,0,SweepYaw(h));},
                     Capture=()=>CaptureLimb(director,job,body,h),
                 });
             }
@@ -237,7 +237,7 @@ namespace Omni.SolarSystem.Editor{
 
         private static void RestoreInput(){
             SolarSystemDirector director=EditorApplication.isPlaying?UnityEngine.Object.FindAnyObjectByType<SolarSystemDirector>():null;
-            if(director!=null){director.InputSuppressed=false;}
+            if(director!=null){director.InputSuppressed=false;director.MinorBodiesVisible=true;}
         }
 
         private static string CaptureShot(SolarSystemDirector director,Job job,SolarSystemShot shot){

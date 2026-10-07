@@ -57,6 +57,15 @@ namespace Omni.SolarSystem{
         public bool LabelsVisible{get;set;}=true;
         /// <summary>選択中の天体（HUD の情報パネルに出す）。クリック・Tab・ボタン・数字キーで変わり、Esc で外れます。</summary>
         public SolarBody? SelectedBody{get;private set;}
+        /// <summary>小天体の層（SolarMinorBodySystem が OnEnable で登録します）。無ければ小天体は選べません。</summary>
+        public SolarMinorBodySystem MinorBodies{get;set;}
+        /// <summary>
+        /// 小天体の層（点と軌道線）を描くか。撮影の受入（shots）の間だけ false にします。受入は背景の黒い画素から天体の円板の大きさを測るので、
+        /// 全画面に薄く引く軌道線があると円板を測れません。性能の計測（tour など）は小天体を含めたまま測ります。
+        /// </summary>
+        public bool MinorBodiesVisible{get;set;}=true;
+        /// <summary>「引き」の名場面を始めた実時間（秒）。流していなければ NaN。</summary>
+        private double m_PullBackStart=double.NaN;
         /// <summary>H で UI（HUD）を隠す撮影用の表示。</summary>
         public bool UiHidden{get;set;}
         /// <summary>F3 の技術情報オーバーレイ。</summary>
@@ -136,6 +145,7 @@ namespace Omni.SolarSystem{
             this.EvaluateAndApply();
             this.m_CameraController.Update(input,this);
             if(this.m_TrackTarget.HasValue){this.AimAtTrackTarget();}
+            if(!double.IsNaN(this.m_PullBackStart)){this.PlacePullBack(UnityEngine.Time.realtimeSinceStartupAsDouble-this.m_PullBackStart);}
             this.WriteCamera();
             this.UpdateLight(dt);
         }
@@ -149,6 +159,7 @@ namespace Omni.SolarSystem{
 
         /// <summary>選択を変えます（null で解除）。変わったときだけ <see cref="SelectionChanged"/> を呼びます。</summary>
         public void Select(SolarBody? body){
+            if(body.HasValue&&this.MinorBodies!=null){this.MinorBodies.Selected=-1;}
             if(this.SelectedBody==body){return;}
             this.SelectedBody=body;
             this.SelectionChanged?.Invoke(body);
@@ -215,6 +226,12 @@ namespace Omni.SolarSystem{
                 if(again||doubleClick){input.Jump=result.Body;}
             }else if(result.Kind==SolarPickKind.Miss&&left){
                 this.Select(null);
+                // 詳しく描く天体に当たらなければ、小天体を探します（点の近くを押したとき）。
+                if(this.MinorBodies!=null&&this.m_Camera!=null){
+                    Rect rect=this.m_Camera.pixelRect;
+                    this.MinorBodies.Selected=this.MinorBodies.Pick(this.m_CameraController.Position,this.m_CameraController.Rotation,this.m_Camera.fieldOfView,
+                        this.m_Camera.pixelWidth,this.m_Camera.pixelHeight,screen.x-rect.x,rect.yMax-screen.y);
+                }
             }
         }
 
@@ -346,6 +363,11 @@ namespace Omni.SolarSystem{
                     this.Select(preset.Target==SolarBody.Sun?(SolarBody?)null:preset.Target);
                     this.PlaceLookFrom(preset.Body,preset.Target,preset.DistanceInRadii,preset.FovDegrees);
                     break;
+                case SolarPresetKind.PullBack:
+                    this.Select(null);
+                    this.m_PullBackStart=UnityEngine.Time.realtimeSinceStartupAsDouble;
+                    this.PlacePullBack(0);
+                    break;
                 default:
                     this.ShowSystemOverview(preset.Body);
                     break;
@@ -368,6 +390,14 @@ namespace Omni.SolarSystem{
             this.WriteCamera();this.UpdateLight(1);
         }
 
+        /// <summary>「引き」の経路の <paramref name="seconds"/> 秒の位置へカメラを置き、経由する惑星（最後は太陽）を見ます。</summary>
+        private void PlacePullBack(double seconds){
+            SolarSystemPullBack.Evaluate(seconds,b=>SolarSystemMath.Read(this.Position(b)),this.Radius,out Double3 camera,out Double3 look);
+            this.m_CameraController.Place(SolarSystemMath.Vector(camera),this.m_CameraController.Rotation);
+            this.m_CameraController.AimAlong(look-camera);
+            this.WriteCamera();
+        }
+
         private void AimAtTrackTarget(){
             if(!this.m_TrackTarget.HasValue){return;}
             this.m_CameraController.AimAlong(SolarSystemMath.Difference(this.Position(this.m_TrackTarget.Value),this.m_CameraController.Position));
@@ -375,7 +405,7 @@ namespace Omni.SolarSystem{
 
         /// <summary>名場面の追尾と視野を戻します。keepPreset が true なら今の名場面は外しません（惑星系の遠景は名場面の一部）。</summary>
         private void ClearPresetView(bool keepPreset=false){
-            this.m_TrackTarget=null;this.m_Lighting.ForcedTarget=null;
+            this.m_TrackTarget=null;this.m_Lighting.ForcedTarget=null;this.m_PullBackStart=double.NaN;
             if(this.m_Camera!=null){this.m_Camera.fieldOfView=this.m_DefaultFov;}
             if(!keepPreset&&this.ActivePreset!=null){this.ActivePreset=null;this.PresetChanged?.Invoke(null);}
         }

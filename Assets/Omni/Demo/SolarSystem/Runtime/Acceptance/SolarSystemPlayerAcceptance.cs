@@ -127,6 +127,8 @@ namespace Omni.SolarSystem{
         }
 
         private IEnumerator Shots(SolarSystemDirector director){
+            // 円板の大きさは背景の黒い画素から測るので、全画面に薄く引く小天体の軌道線は撮影の間だけ隠します。
+            director.MinorBodiesVisible=false;
             foreach(SolarSystemShot shot in SolarSystemShots.All){
                 Pose(director,shot);
                 for(int i=0;i<5;i++){yield return null;}
@@ -137,6 +139,7 @@ namespace Omni.SolarSystem{
                 if(!summary.diskPassed){this.Fail("ショット"+shot.Id+"の検査に失敗しました: "+summary.note+" NaN/Inf="+summary.nanCount);}
                 if(summary.shadowChecked&&!summary.shadowPassed){this.Fail("ショット"+shot.Id+"の影の検査に失敗しました: "+summary.shadowNote);}
             }
+            director.MinorBodiesVisible=true;
         }
 
         /// <summary>

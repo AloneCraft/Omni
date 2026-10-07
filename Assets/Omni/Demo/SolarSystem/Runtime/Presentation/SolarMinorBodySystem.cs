@@ -1,0 +1,206 @@
+using System;
+using Omni.SolarSystem.Ephemeris;
+using UnityEngine;
+using UnityEngine.Rendering;
+using L=Omni.Logical;
+using Q=UnityEngine.Quaternion;
+
+namespace Omni.SolarSystem{
+    /// <summary>
+    /// 小天体の層（2026-10-07 のユーザー指示「太陽系を完全再現。カイパーベルト・小惑星帯・全ての惑星の衛星も。軌道線を入れる」）。
+    /// 詳しく描く 29 天体（<see cref="SolarBody"/>）以外の全衛星・準惑星・小惑星（H &lt; 14.4）・TNO を、GPU のインスタンスで点と軌道線として描きます。
+    /// 楕円（親の中心から）と平均近点角を毎フレーム GPU へ渡し、位置と Radial の写像はシェーダー（Common/SolarMinorBodies.hlsl）が求めます。
+    /// 軌道線は全部の天体に薄く引き、O キー（<see cref="SolarSystemDirector.OrbitsVisible"/>）で切り替えます。大きさ比較の間は隠します。
+    /// </summary>
+    public sealed class SolarMinorBodySystem:MonoBehaviour{
+        /// <summary>GPU の天体の 1 行（Common/SolarMinorBodies.hlsl の SolarMinorBodyGpu と同じ並び、64 バイト）。</summary>
+        private struct BodyGpu{
+            public Vector3 Center;public float Eccentricity;
+            public Vector3 AxisA;public float Radius;
+            public Vector3 AxisB;public float ParentSlot;
+            public Vector4 Look;
+        }
+
+        /// <summary>親の位置の添字: 0 = 太陽、1..9 = 惑星（SolarBody の値）、10 = 冥王星。</summary>
+        public const int ParentSlotCount=11,PlutoSlot=10;
+        /// <summary>軌道線の 1 本の線分の数。衛星と準惑星は近づいて大きく見るので細かく、数の多い小惑星・TNO は粗く。</summary>
+        public const int FineOrbitSegments=256,CoarseOrbitSegments=64;
+
+        [Tooltip("小天体の表（Data/MinorBodies.bytes、Tools/GenerateSolarSystemMinorBodies.py が作る）。")]
+        [SerializeField]private TextAsset m_Table;
+        [SerializeField]private Material m_PointMaterial;
+        [SerializeField]private Material m_LineMaterial;
+        [SerializeField]private SolarSystemDirector m_Director;
+        [Tooltip("点の最小の大きさ（画素、半径）。")]
+        [SerializeField]private float m_MinPointPixels=1.2f;
+        [SerializeField]private float m_PointBrightness=1f;
+        [SerializeField]private float m_OrbitStrength=1f;
+
+        private static readonly int BodiesId=Shader.PropertyToID("_SolarMinorBodies"),AnomalyId=Shader.PropertyToID("_SolarMinorMeanAnomaly"),
+            ParentsId=Shader.PropertyToID("_SolarMinorParents"),ViewId=Shader.PropertyToID("_SolarMinorView"),KindColorId=Shader.PropertyToID("_SolarMinorKindColor"),
+            NearId=Shader.PropertyToID("_SolarMinorNear"),OrbitLinesId=Shader.PropertyToID("_SolarOrbitLines");
+
+        /// <summary>種類ごとの色（rgb）と軌道線の濃さ（a）。添字は <see cref="SolarMinorBodyKind"/>。</summary>
+        private static readonly Vector4[] KindColors={
+            new Vector4(0.75f,0.80f,0.90f,0.020f), // 衛星（土星だけで 270 本あり、内側から見ると周りじゅうを横切るので薄く）
+            new Vector4(1.00f,0.95f,0.85f,0.120f), // 準惑星
+            new Vector4(0.85f,0.75f,0.60f,0.0015f),// 小惑星帯（3 万本あるので、重なりで帯の形が見える程度）
+            new Vector4(0.95f,0.70f,0.45f,0.0025f),// トロヤ群
+            new Vector4(0.55f,0.75f,1.00f,0.0040f),// TNO
+            new Vector4(0.65f,0.90f,0.70f,0.0080f),// ケンタウルス族
+            new Vector4(1.00f,0.50f,0.45f,0.0200f),// 地球近傍
+            new Vector4(0.70f,0.70f,0.70f,0.0040f),// その他
+        };
+
+        private SolarMinorBodyTable m_Rows;
+        private BodyGpu[] m_Bodies;
+        private float[] m_Anomalies;
+        private readonly Vector4[] m_Parents=new Vector4[ParentSlotCount];
+        private GraphicsBuffer m_BodyBuffer,m_AnomalyBuffer,m_ParentBuffer;
+        private MaterialPropertyBlock m_Block,m_FineLines,m_CoarseLines;
+        private int m_MoonCount,m_FineCount,m_PlutoRow=-1;
+
+        public SolarMinorBodyTable Table=>this.m_Rows;
+        public int Count=>this.m_Rows?.Count??0;
+        /// <summary>選んでいる小天体の行（−1 は無し）。詳しく描く天体を選ぶと解除されます（<see cref="SolarSystemDirector.Select"/>）。</summary>
+        public int Selected{get;set;}=-1;
+        /// <summary>クリックで選べる範囲（画素、点の中心から）。</summary>
+        public const float PickRadiusPixels=10;
+
+        public void Configure(TextAsset table,Material points,Material lines,SolarSystemDirector director){
+            this.m_Table=table;this.m_PointMaterial=points;this.m_LineMaterial=lines;this.m_Director=director;
+        }
+
+        private void OnEnable(){
+            if(this.m_Director!=null){this.m_Director.MinorBodies=this;}
+            if(this.m_Table==null){return;}
+            this.m_Rows=SolarMinorBodyTable.Read(this.m_Table.bytes);
+            int count=this.m_Rows.Count;
+            this.m_Bodies=new BodyGpu[count];
+            this.m_Anomalies=new float[count];
+            this.m_MoonCount=0;
+            for(int i=0;i<count;i++){
+                SolarMinorBodyTable.Row row=this.m_Rows[i];
+                if(row.IsMoon){this.m_MoonCount=i+1;}
+                if(row.IsMoon||row.Kind==SolarMinorBodyKind.DwarfPlanet){this.m_FineCount=i+1;}
+                if(row.Kind==SolarMinorBodyKind.DwarfPlanet&&row.Name=="Pluto"){this.m_PlutoRow=i;}
+                this.m_Bodies[i]=new BodyGpu{
+                    Eccentricity=(float)row.Eccentricity,Radius=(float)row.Radius,ParentSlot=ParentSlot(row.Parent),
+                    Look=new Vector4((int)row.Kind,(float)row.AbsoluteMagnitude,(float)row.Albedo,0),
+                };
+                this.WriteEllipse(i,0);
+            }
+            this.m_BodyBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,count,64);
+            this.m_AnomalyBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,count,4);
+            this.m_ParentBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,ParentSlotCount,16);
+            this.m_BodyBuffer.SetData(this.m_Bodies);
+            this.m_Block=new MaterialPropertyBlock();this.m_FineLines=new MaterialPropertyBlock();this.m_CoarseLines=new MaterialPropertyBlock();
+        }
+
+        private void OnDisable(){
+            this.m_BodyBuffer?.Release();this.m_BodyBuffer=null;
+            this.m_AnomalyBuffer?.Release();this.m_AnomalyBuffer=null;
+            this.m_ParentBuffer?.Release();this.m_ParentBuffer=null;
+        }
+
+        private static float ParentSlot(int parent){
+            if(parent<0){return 0;}
+            if(parent<SolarMinorBodyTable.MinorParentBase){return parent;}
+            return PlutoSlot;
+        }
+
+        /// <summary>行 <paramref name="index"/> の楕円（黄道座標）を Unity 軸へ直して書きます。</summary>
+        private void WriteEllipse(int index,double ttSeconds){
+            SolarMinorBodyTable.Ellipse(this.m_Rows[index],ttSeconds,out Double3 center,out Double3 axisA,out Double3 axisB);
+            ref BodyGpu body=ref this.m_Bodies[index];
+            body.Center=Unity(center);body.AxisA=Unity(axisA);body.AxisB=Unity(axisB);
+        }
+
+        private static Vector3 Unity(Double3 ecliptic)=>new Vector3((float)ecliptic.X,(float)ecliptic.Z,(float)ecliptic.Y);
+        private static Double3 UnityDouble(Double3 ecliptic)=>ecliptic.SwapYZ;
+
+        /// <summary>行 <paramref name="index"/> の太陽中心の位置（Unity 軸・メートル・倍精度）。親の惑星は詳しく描く天体の位置を使います。</summary>
+        public Double3 HeliocentricPosition(int index,double ttSeconds){
+            SolarMinorBodyTable.Row row=this.m_Rows[index];
+            Double3 local=UnityDouble(SolarMinorBodyTable.Position(row,ttSeconds));
+            if(row.Parent<0){return local;}
+            if(row.Parent<SolarMinorBodyTable.MinorParentBase){return SolarSystemMath.Read(this.m_Director.Simulation.Position((SolarBody)row.Parent))+local;}
+            return this.HeliocentricPosition(row.Parent-SolarMinorBodyTable.MinorParentBase,ttSeconds)+local;
+        }
+
+        /// <summary>
+        /// 画面のクリック位置（左上原点の画素）に最も近い小天体の行（<see cref="PickRadiusPixels"/> 以内、無ければ −1）。
+        /// クリックのときだけ全天体の位置を倍精度で求めます（数万回のケプラー方程式、1 回あたり数十ミリ秒）。
+        /// </summary>
+        public int Pick(L.Vector3 cameraPosition,Q cameraRotation,float verticalFovDegrees,float pixelWidth,float pixelHeight,float pointerX,float pointerY){
+            if(this.m_Rows==null||this.m_Director==null||!(pixelWidth>0)||!(pixelHeight>0)){return -1;}
+            double t=this.m_Director.Clock.TtSeconds;
+            Double3 camera=SolarSystemMath.Read(cameraPosition);
+            Q inverse=Q.Inverse(cameraRotation);
+            double tanHalf=Math.Tan(verticalFovDegrees*0.5*Math.PI/180);
+            double pixelsPerUnit=pixelHeight/(2*tanHalf);
+            int best=-1;double bestDistance=PickRadiusPixels*PickRadiusPixels;
+            for(int i=0;i<this.m_Rows.Count;i++){
+                Double3 relative=this.HeliocentricPosition(i,t)-camera;
+                Vector3 view=inverse*new Vector3((float)relative.X,(float)relative.Y,(float)relative.Z);
+                if(!(view.z>0)){continue;}
+                double x=pixelWidth*0.5+view.x/view.z*pixelsPerUnit;
+                double y=pixelHeight*0.5-view.y/view.z*pixelsPerUnit;
+                double dx=x-pointerX,dy=y-pointerY,d=dx*dx+dy*dy;
+                if(d<bestDistance){bestDistance=d;best=i;}
+            }
+            return best;
+        }
+
+        private void LateUpdate(){
+            if(this.m_Rows==null||this.m_Director==null||this.m_Director.Simulation==null){return;}
+            double t=this.m_Director.Clock.TtSeconds;
+            // 親の太陽中心の位置。惑星は詳しく描く天体と同じ Logical 位置、冥王星は小天体の表から。
+            this.m_Parents[0]=Vector4.zero;
+            for(int slot=1;slot<=9;slot++){
+                Double3 p=SolarSystemMath.Read(this.m_Director.Simulation.Position((SolarBody)slot));
+                this.m_Parents[slot]=new Vector4((float)p.X,(float)p.Y,(float)p.Z,0);
+            }
+            if(this.m_PlutoRow>=0){
+                Vector3 pluto=Unity(SolarMinorBodyTable.Position(this.m_Rows[this.m_PlutoRow],t));
+                this.m_Parents[PlutoSlot]=pluto;
+            }
+            this.m_ParentBuffer.SetData(this.m_Parents);
+            // 衛星は近点と昇交点が歳差で動くので、楕円を毎フレーム作り直します（表の先頭に並ぶ）。
+            for(int i=0;i<this.m_MoonCount;i++){this.WriteEllipse(i,t);}
+            if(this.m_MoonCount>0){this.m_BodyBuffer.SetData(this.m_Bodies,0,0,this.m_MoonCount);}
+            for(int i=0;i<this.m_Anomalies.Length;i++){this.m_Anomalies[i]=(float)SolarMinorBodyTable.MeanAnomaly(this.m_Rows[i],t);}
+            this.m_AnomalyBuffer.SetData(this.m_Anomalies);
+            this.Render();
+        }
+
+        private void Render(){
+            if(!this.m_Director.MinorBodiesVisible){return;}
+            Camera main=this.m_Director.RenderCamera;
+            float tanHalf=Mathf.Tan((main!=null?main.fieldOfView:50f)*0.5f*Mathf.Deg2Rad);
+            var view=new Vector4(tanHalf,Screen.height,this.m_MinPointPixels,this.m_PointBrightness);
+            foreach(MaterialPropertyBlock block in new[]{this.m_Block,this.m_FineLines,this.m_CoarseLines}){
+                block.SetBuffer(BodiesId,this.m_BodyBuffer);
+                block.SetBuffer(AnomalyId,this.m_AnomalyBuffer);
+                block.SetBuffer(ParentsId,this.m_ParentBuffer);
+                block.SetVector(ViewId,view);
+                block.SetVectorArray(KindColorId,KindColors);
+            }
+            this.m_Block.SetVector(NearId,Vector4.zero);
+            this.m_FineLines.SetVector(OrbitLinesId,new Vector4(FineOrbitSegments,this.m_OrbitStrength,0,0));
+            this.m_CoarseLines.SetVector(OrbitLinesId,new Vector4(CoarseOrbitSegments,this.m_OrbitStrength,this.m_FineCount,0));
+            var bounds=new Bounds(Vector3.zero,Vector3.one*1e30f);
+            int count=this.m_Rows.Count;
+            if(this.m_PointMaterial!=null){
+                var points=new RenderParams(this.m_PointMaterial){worldBounds=bounds,matProps=this.m_Block,layer=this.gameObject.layer,shadowCastingMode=ShadowCastingMode.Off,receiveShadows=false};
+                Graphics.RenderPrimitives(points,MeshTopology.Triangles,6,count);
+            }
+            if(this.m_LineMaterial!=null&&this.m_Director.OrbitsVisible&&!this.m_Director.CompareActive){
+                var fine=new RenderParams(this.m_LineMaterial){worldBounds=bounds,matProps=this.m_FineLines,layer=this.gameObject.layer,shadowCastingMode=ShadowCastingMode.Off,receiveShadows=false};
+                if(this.m_FineCount>0){Graphics.RenderPrimitives(fine,MeshTopology.Lines,FineOrbitSegments*2,this.m_FineCount);}
+                var coarse=new RenderParams(this.m_LineMaterial){worldBounds=bounds,matProps=this.m_CoarseLines,layer=this.gameObject.layer,shadowCastingMode=ShadowCastingMode.Off,receiveShadows=false};
+                if(count>this.m_FineCount){Graphics.RenderPrimitives(coarse,MeshTopology.Lines,CoarseOrbitSegments*2,count-this.m_FineCount);}
+            }
+        }
+    }
+}

@@ -321,6 +321,8 @@ namespace Omni.SolarSystem{
 
         private void UpdatePanel(double now){
             SolarBody? selected=this.m_Director.SelectedBody;
+            SolarMinorBodySystem minor=this.m_Director.MinorBodies;
+            if(!selected.HasValue&&minor!=null&&minor.Selected>=0){this.UpdateMinorPanel(now,minor);return;}
             if(!selected.HasValue){this.m_Panel.style.display=DisplayStyle.None;return;}
             this.m_Panel.style.display=DisplayStyle.Flex;
             if(now<this.m_NextPanelUpdate){return;}
@@ -352,6 +354,39 @@ namespace Omni.SolarSystem{
                     :SolarSystemStrings.Format("panel.error.angle",info.ErrorArcsec.ToString("0.#",CultureInfo.InvariantCulture),info.ErrorKm.ToString("#,0",CultureInfo.InvariantCulture));
             }
             this.AddRow("panel.error",error);
+        }
+
+        /// <summary>小天体の種類の文言 ID（添字は SolarMinorBodyKind）。</summary>
+        private static readonly string[] MinorKindIds={"panel.kind.minor.0","panel.kind.minor.1","panel.kind.minor.2","panel.kind.minor.3",
+            "panel.kind.minor.4","panel.kind.minor.5","panel.kind.minor.6","panel.kind.minor.7"};
+
+        /// <summary>小天体（全衛星・準惑星・小惑星・TNO）の情報。物理量は表にあるものだけで、位置は概算（要素と誤差の説明つき）。</summary>
+        private void UpdateMinorPanel(double now,SolarMinorBodySystem minor){
+            this.m_Panel.style.display=DisplayStyle.Flex;
+            if(now<this.m_NextPanelUpdate){return;}
+            this.m_NextPanelUpdate=now+0.25;
+            SolarMinorBodyTable.Row row=minor.Table[minor.Selected];
+            double t=this.m_Director.Clock.TtSeconds;
+            this.m_PanelTitle.text=row.Name;
+            this.m_PanelKind.text=SolarSystemStrings.Get(MinorKindIds[Math.Min((int)row.Kind,MinorKindIds.Length-1)]);
+            this.m_PanelRows.Clear();
+            string radius=FormatKilometres(row.Radius);
+            this.AddRow("panel.radius",row.HasEstimatedRadius?SolarSystemStrings.Format("panel.estimated",radius):radius);
+            if(row.AbsoluteMagnitude<90){this.AddRow("panel.magnitude",row.AbsoluteMagnitude.ToString("0.0#",CultureInfo.InvariantCulture));}
+            double period=2*Math.PI/row.MeanMotion/86400;
+            this.AddRow("panel.orbit",SolarSystemStrings.Format("panel.orbit.line",FormatDistance(row.SemiMajorAxis),row.Eccentricity.ToString("0.0000",CultureInfo.InvariantCulture),
+                (row.Inclination*180/Math.PI).ToString("0.0",CultureInfo.InvariantCulture),FormatDays(period)));
+            Double3 position=minor.HeliocentricPosition(minor.Selected,t);
+            if(row.IsMoon){
+                Double3 local=SolarMinorBodyTable.Position(row,t);
+                string parent=row.Parent<SolarMinorBodyTable.MinorParentBase?SolarSystemStrings.BodyName((SolarBody)row.Parent):minor.Table[row.Parent-SolarMinorBodyTable.MinorParentBase].Name;
+                this.AddRow("panel.distance.parent",FormatDistance(local.Length),parent);
+            }else{
+                this.AddRow("panel.distance.sun",FormatDistance(position.Length));
+            }
+            this.AddRow("panel.distance.camera",FormatDistance((position-SolarSystemMath.Read(this.m_Director.CameraController.Position)).Length));
+            this.AddRow("panel.model",SolarSystemStrings.Get(row.IsMoon?"model.minorMoon":"model.minorBody"));
+            this.AddRow("panel.error",SolarSystemStrings.Get(row.IsMoon?"panel.error.minorMoon":"panel.error.minorBody"));
         }
 
         private void AddRow(string labelId,string value,string labelArgument=null){

@@ -78,6 +78,8 @@ namespace Omni.SolarSystem{
             Add("preset.SaturnSystem.name","Saturn and its moons","土星と衛星");
             Add("preset.SaturnSystem.text","Saturn, its rings and seven large moons (10 minutes per second).","土星と環、7つの大きな衛星（1秒で10分）。");
             Add("preset.EarthMoonSystem.name","Earth and the Moon","地球と月");
+            Add("preset.PullBack.name","Pull back through the Solar System","太陽系を引いて見る");
+            Add("preset.PullBack.text","Leave Earth and circle each planet out to Neptune, then rise about 100 au above the Sun: the asteroid belt, the Jupiter trojans and the Kuiper belt in one view (1 hour per second).","地球を出て、海王星まで惑星のまわりを回りながら離れ、太陽の約100天文単位の上空へ上がります。小惑星帯・木星のトロヤ群・カイパーベルトを一望します（1秒で1時間）。");
             Add("preset.EarthMoonSystem.text","The Moon's orbit at true scale: 384,000 km, about 30 Earth diameters. Earth spins once in 24 s, the Moon circles it in 11 minutes (1 hour per second).","実寸の月の公転: 38万4千 km、地球の直径の約30倍。地球は24秒で1回転、月は11分で1周します（1秒で1時間）。");
             // 計測と大きさ比較
             Add("toggle.measure","Measure","計測");Add("toggle.compare","Size","大きさ比較");
@@ -127,6 +129,17 @@ namespace Omni.SolarSystem{
             Add("panel.orbit","Orbit","軌道");Add("panel.orbit.line","a {0}  ·  e {1}  ·  i {2}°  ·  period {3}","長半径 {0}  ·  離心率 {1}  ·  傾き {2}°  ·  周期 {3}");
             Add("panel.orbit.plane","Reference plane","基準面");
             Add("plane.ecliptic","J2000 ecliptic (osculating elements)","J2000 黄道（接触要素）");
+            // 小天体の層（全衛星・準惑星・小惑星・TNO）。添字は SolarMinorBodyKind。
+            Add("panel.kind.minor.0","Moon","衛星");Add("panel.kind.minor.1","Dwarf planet","準惑星");Add("panel.kind.minor.2","Main-belt asteroid","小惑星帯の小惑星");
+            Add("panel.kind.minor.3","Jupiter trojan","木星のトロヤ群");Add("panel.kind.minor.4","Trans-Neptunian object","太陽系外縁天体");Add("panel.kind.minor.5","Centaur","ケンタウルス族");
+            Add("panel.kind.minor.6","Near-Earth asteroid","地球近傍小惑星");Add("panel.kind.minor.7","Small body","小天体");
+            Add("panel.estimated","{0} (estimated)","{0}（推定）");
+            Add("panel.magnitude","Absolute magnitude H","絶対等級 H");
+            Add("panel.distance.camera","Distance from camera","カメラからの距離");
+            Add("model.minorMoon","JPL mean orbital elements (Kepler motion with apsidal and nodal precession)","JPL の平均軌道要素（ケプラー運動、近点と昇交点の歳差つき）");
+            Add("model.minorBody","JPL SBDB osculating elements (Kepler motion, no perturbations)","JPL SBDB の接触軌道要素（ケプラー運動、摂動なし）");
+            Add("panel.error.minorMoon","Approximate: the orbit's size and plane are right, but small inner moons drift along the orbit within decades","概算: 軌道の大きさと面は正しいが、内側の小さな衛星は数十年で軌道上の位置がずれる");
+            Add("panel.error.minorBody","Approximate: grows away from the 2026 epoch (planetary perturbations are not modeled)","概算: 2026 年の元期から離れるほど大きくなる（惑星の摂動を入れていない）");
             Add("panel.distance.sun","Distance from the Sun","太陽からの距離");Add("panel.distance.parent","Distance from {0}","{0} からの距離");
             Add("panel.speed","Speed","速さ");
             Add("panel.model","Ephemeris model","暦のモデル");Add("panel.error","Typical error","典型誤差");
