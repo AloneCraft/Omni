@@ -53,6 +53,14 @@ namespace Omni.Converter
         private static bool s_Subscribed;
 
         /// <summary>
+        /// どれかの表の中身が変わったときに呼ばれます（確認済みにする・解除・Inspector での編集・Undo／Redo）。
+        /// Omni Manager の Shaders タブは、どの経路で変えても警告の件数と詳細をこれで表に合わせます。
+        /// </summary>
+        public static event Action Changed;
+
+        internal static void NotifyChanged() => Changed?.Invoke();
+
+        /// <summary>
         /// Graph の内容の指紋です。改行は LF にそろえてから求めます（Git の改行の変換で、同じ Graph の指紋が変わらないように）。
         /// </summary>
         public static string ComputeContentHash(string graphText)
@@ -198,6 +206,27 @@ namespace Omni.Converter
         {
             EditorUtility.SetDirty(registry);
             AssetDatabase.SaveAssetIfDirty(registry);
+            NotifyChanged();
+        }
+
+        // 確認済みにする・解除は、その場でファイルへ保存する（Git で共有するため）。Undo／Redo はメモリ上の表だけを戻すので、
+        // ファイルも同じ内容にそろえる。そろえないと、画面は確認済みなのにファイルは空、という食い違いが残る。
+        [InitializeOnLoadMethod]
+        private static void SaveAfterUndoRedo()
+        {
+            Undo.undoRedoPerformed += () =>
+            {
+                // 表に関係のない Undo では何もしない（保存も通知もしない）。
+                bool changed = false;
+                foreach (OmniRadialGraphWarningAcknowledgements registry in LoadRegistries())
+                {
+                    if (!EditorUtility.IsDirty(registry)) continue;
+                    AssetDatabase.SaveAssetIfDirty(registry);
+                    changed = true;
+                }
+
+                if (changed) NotifyChanged();
+            };
         }
 
         /// <summary>表の一覧を探し直させます（アセットを作った直後など、projectChanged より先に読むとき）。</summary>

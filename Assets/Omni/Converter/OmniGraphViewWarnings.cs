@@ -61,7 +61,7 @@ namespace Omni.Converter
             {
                 s_CacheSubscribed = true;
                 EditorApplication.projectChanged += ClearCache;
-                Undo.undoRedoPerformed += ClearCache;
+                OmniRadialGraphWarningAcknowledgements.Changed += ClearCache;
             }
 
             if (string.IsNullOrEmpty(sourceGraphPath)) return null;

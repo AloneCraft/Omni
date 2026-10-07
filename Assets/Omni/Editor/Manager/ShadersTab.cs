@@ -34,7 +34,17 @@ namespace Omni.Editor.Manager
         public void OnEnable()
         {
             m_Grid ??= BuildGrid();
+            OmniRadialGraphWarningAcknowledgements.Changed -= OnAcknowledgementsChanged;
+            OmniRadialGraphWarningAcknowledgements.Changed += OnAcknowledgementsChanged;
             Refresh();
+        }
+
+        // 確認済みの表は、このタブのボタンのほか、表の Inspector や Undo／Redo でも変わる。どの経路でも警告の件数と詳細を表に合わせる。
+        private void OnAcknowledgementsChanged()
+        {
+            OmniGraphViewWarnings.ClearCache();
+            RefreshViewWarnings();
+            m_HostWindow?.Repaint();
         }
 
         private OmniGridView<ShaderEntry> BuildGrid()
@@ -89,6 +99,7 @@ namespace Omni.Editor.Manager
 
         public void OnDisable()
         {
+            OmniRadialGraphWarningAcknowledgements.Changed -= OnAcknowledgementsChanged;
             if(m_RefreshScheduled)
             {
                 EditorApplication.delayCall-=RunScheduledRefresh;
@@ -104,6 +115,15 @@ namespace Omni.Editor.Manager
             m_Entries = m_ScanScope == 0
                 ? OmniShaderScanner.ScanUsedInScene()
                 : OmniShaderScanner.Scan(OmniShaderScanner.DefaultScanRoots);
+            // シーン使用中の走査は Renderer を数えた順（辞書の順）で返り、作り直すたびに並びが変わる。
+            // 並びが変わると、見えている行とクリックで選ばれる行がずれるので、マテリアルの一覧と同じくパス順にする。
+            m_Entries.Sort((left,right)=>
+            {
+                int bySource=string.Compare(left.SourcePath,right.SourcePath,StringComparison.OrdinalIgnoreCase);
+                return bySource!=0
+                    ? bySource
+                    : string.Compare(left.ActualShaderPath,right.ActualShaderPath,StringComparison.OrdinalIgnoreCase);
+            });
             m_SelectedEntry=m_Entries.Find(entry=>
                 string.Equals(entry.SourcePath,selectedSource,StringComparison.OrdinalIgnoreCase)&&
                 string.Equals(entry.ActualShaderPath,selectedActual,StringComparison.OrdinalIgnoreCase));
@@ -324,8 +344,6 @@ namespace Omni.Editor.Manager
                             OmniL10n.Tr("Cancel")))
                     {
                         int removed = OmniRadialGraphWarningAcknowledgements.UnacknowledgeAll();
-                        OmniGraphViewWarnings.ClearCache();
-                        RefreshViewWarnings();
                         AppendLog(OmniL10n.Tr("Removed {0} handled marks.", removed));
                     }
                 }
@@ -377,8 +395,6 @@ namespace Omni.Editor.Manager
                             string text = File.ReadAllText(Path.GetFullPath(m_SelectedEntry.SourcePath));
                             OmniRadialGraphWarningAcknowledgements registry =
                                 OmniRadialGraphWarningAcknowledgements.Acknowledge(graph, text);
-                            OmniGraphViewWarnings.ClearCache();
-                            RefreshViewWarnings();
                             AppendLog(OmniL10n.Tr("Marked {0} as handled in {1}.",
                                 m_SelectedEntry.SourcePath, AssetDatabase.GetAssetPath(registry)));
                         }
@@ -397,8 +413,6 @@ namespace Omni.Editor.Manager
                     if (GUILayout.Button(OmniL10n.Tr("Remove Handled Mark"), GUILayout.ExpandWidth(false)))
                     {
                         OmniRadialGraphWarningAcknowledgements.Unacknowledge(graph);
-                        OmniGraphViewWarnings.ClearCache();
-                        RefreshViewWarnings();
                         AppendLog(OmniL10n.Tr("Removed the handled mark of {0}.", m_SelectedEntry.SourcePath));
                     }
                 }
@@ -432,6 +446,9 @@ namespace Omni.Editor.Manager
                 OmniL10n.Tr("Shader List ({0}/{1})", filtered.Count, m_Entries.Count), EditorStyles.boldLabel);
 
             m_Grid.SetEntries(filtered);
+            // 一覧の青い行は行番号で残るので、作り直しや絞り込みの後も、選んだ項目（詳細欄の対象）の行に合わせる。
+            int selectedRow = m_SelectedEntry == null ? -1 : filtered.IndexOf(m_SelectedEntry);
+            m_Grid.SetSelection(selectedRow >= 0 ? new[] { selectedRow } : null);
             m_Grid.DrawLayout();
         }
 

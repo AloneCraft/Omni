@@ -26,7 +26,6 @@ namespace Omni.Converter
                         OmniL10n.Tr("Cancel")))
                 {
                     registry.Clear();
-                    OmniGraphViewWarnings.ClearCache();
                 }
             }
 
@@ -37,7 +36,9 @@ namespace Omni.Converter
             if (EditorGUI.EndChangeCheck())
             {
                 serializedObject.ApplyModifiedProperties();
-                OmniGraphViewWarnings.ClearCache();
+                // 項目の削除・編集も、ボタンと同じくその場でファイルへ保存し、Shaders タブへ知らせる。
+                AssetDatabase.SaveAssetIfDirty(registry);
+                OmniRadialGraphWarningAcknowledgements.NotifyChanged();
             }
         }
     }
