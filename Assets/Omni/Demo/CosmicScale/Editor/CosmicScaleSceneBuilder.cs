@@ -247,8 +247,9 @@ namespace Omni.CosmicScale.Editor{
         private static CosmicShaderKind ShaderKind(this CosmicEntry entry)=>CosmicScaleLooks.ShaderOf(entry);
 
         /// <summary>天体の材質のシェーダー。手書きのシェーダー（Shaders/Graphs/ に Graph 版の月・地球があるが、Play 中の実シーンでの描画を確かめられていないため使わない）。</summary>
-        // 地球は Shader Graph（利用者に使い方を示す見本）。月の球は Play 中パッチで隠れる（パッチは手書き）ので手書きのまま。
-        private static string BodyShaderPath(CosmicEntry entry,CosmicLook look)=>entry.Id=="Earth"?EarthGraphShaderPath:ShaderPath(look.Shader);
+        // 地球とガス惑星は Shader Graph（利用者に使い方を示す見本）。月の球は Play 中パッチで隠れる（パッチは手書き）ので手書きのまま。
+        private static string BodyShaderPath(CosmicEntry entry,CosmicLook look)=>entry.Id=="Earth"?EarthGraphShaderPath:look.Shader==CosmicShaderKind.GasGiant?GasGiantGraphShaderPath:ShaderPath(look.Shader);
+        public const string GasGiantGraphShaderPath=ShaderFolder+"/Graphs/CosmicGasGiant.shadergraph";
         public const string MoonGraphShaderPath=ShaderFolder+"/Graphs/CosmicMoon.shadergraph";
         public const string EarthGraphShaderPath=ShaderFolder+"/Graphs/CosmicEarth.shadergraph";
         private static Material BodyMaterial(int index,CosmicEntry entry,CosmicLook look)=>BodyMaterial(index,entry,look,"",BodyShaderPath(entry,look));

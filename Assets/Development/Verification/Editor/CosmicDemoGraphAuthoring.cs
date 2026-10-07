@@ -16,6 +16,8 @@ namespace Omni.Verification.Editor
         public const string NodesHlslPath = Folder + "/CosmicGraphNodes.hlsl";
         public const string MoonGraphPath = Folder + "/CosmicMoon.shadergraph";
         public const string EarthGraphPath = Folder + "/CosmicEarth.shadergraph";
+        public const string GasGiantNodesHlslPath = Folder + "/CosmicGasGiantNodes.hlsl";
+        public const string GasGiantGraphPath = Folder + "/CosmicGasGiant.shadergraph";
 
         private static readonly string[] s_UnlitBlocks =
         {
@@ -28,7 +30,7 @@ namespace Omni.Verification.Editor
 
         public static string AuthorAll()
         {
-            var authored = new List<string> { AuthorMoon(), AuthorEarth() };
+            var authored = new List<string> { AuthorMoon(), AuthorEarth(), AuthorGasGiant() };
             AssetDatabase.SaveAssets();
             return "Authored CosmicScale Shader Graphs: " + string.Join(", ", authored);
         }
@@ -310,6 +312,73 @@ namespace Omni.Verification.Editor
             w.Link(color, g.Block("SurfaceDescription.BaseColor"), 0);
             g.Write(EarthGraphPath);
             return EarthGraphPath;
+        }
+
+        /// <summary>
+        /// ガス惑星（木星・海王星・土星）: URP Unlit、不透明。帯・流れ・渦の大気は手続き生成（数百行のノイズ）なので、手書き版と共有する
+        /// 部品を Custom Function ノード 1 つで呼び（HLSL の資産を Graph から使う見本）、周縁減光・明暗境界・かすみの照明は
+        /// Graph のノードで組みます（手書き版 CosmicGasGiantSurface.hlsl と同じ式）。_CosmicBody: y = 種類、z = シード。
+        /// _CosmicP0: x = 自転の周期、y = 流れの強さ、z = リセットの周期、w = 巨大渦の周期。
+        /// </summary>
+        public static string AuthorGasGiant()
+        {
+            var g = GraphSampleBuilder.Create(new GraphSampleBuilder.TargetSettings("UniversalUnlitSubTarget", s_UnlitBlocks,
+                ("surfaceType", "Opaque"), ("renderFace", "Front"), ("castShadows", false), ("receiveShadows", false)));
+            g.SetShaderPath("Omni/CosmicScale/Graph");
+            g.AddTexture2DProperty("Base Map", "_BaseMap");
+            g.AddVector4Property("Color", "_BaseColor", Vector4.one);
+            object body = g.AddVector4Property("Body (index, kind, seed, -)", "_CosmicBody", Vector4.zero);
+            object p0 = g.AddVector4Property("Parameters 0", "_CosmicP0", Vector4.zero);
+            g.AddVector4Property("Parameters 1", "_CosmicP1", Vector4.zero);
+            g.AddVector4Property("Parameters 2", "_CosmicP2", Vector4.zero);
+            g.AddVector4Property("Parameters 3", "_CosmicP3", Vector4.zero);
+            object keyLight = g.AddVector4Property("Key Light", "_CosmicKeyLight", new Vector4(0f, 1f, 0f, 1f));
+            object time = g.AddVector4Property("Time", "_CosmicTime", Vector4.zero);
+            g.SetGlobal(keyLight);
+            g.SetGlobal(time);
+            var w = new Wiring(g);
+
+            // ── 大気の色とかすみの色（Custom Function）──
+            object position = g.AddNode("UnityEditor.ShaderGraph.PositionNode", new Vector2(-1900, 600), ("m_Space", "Object"));
+            object atmosphere = g.AddCustomFunction("CosmicGasGiantAlbedo", GasGiantNodesHlslPath, new Vector2(-1500, 600),
+                new[] { ("PositionOS", "Vector3"), ("Seconds", "Float"), ("Body", "Vector4"), ("P0", "Vector4") },
+                new[] { ("Albedo", "Vector3"), ("Haze", "Vector3") });
+            g.Connect(position, 0, atmosphere, 0);
+            w.Link(w.Channel(w.Property(time), 0), atmosphere, 1);
+            w.Link(w.Property(body), atmosphere, 2);
+            w.Link(w.Property(p0), atmosphere, 3);
+            var albedo = new Port(atmosphere, 4);
+            var hazeColor = new Port(atmosphere, 5);
+
+            // ── 照明の入力: N、V、L、強さ I、mu0 = dot(N, L)、mu = saturate(dot(N, V)) ──
+            object normalRaw = g.AddNode("UnityEditor.ShaderGraph.NormalVectorNode", new Vector2(-1900, 800), ("m_Space", "World"));
+            Port normal = w.Un("Normalize", new Port(normalRaw, 0));
+            // 視線との内積 mu: Unlit の Graph では View Direction ノードが論理視線にならない（Lit だけ変換器が差し替える）ので、
+            // Radial の論理視線（物体空間の位置から求める）と法線の内積を Custom Function で求める。
+            object muFunction = g.AddCustomFunction("CosmicLogicalMu", GasGiantNodesHlslPath, new Vector2(-1400, 1100),
+                new[] { ("PositionOS", "Vector3"), ("NormalWS", "Vector3") }, new[] { ("Mu", "Float") });
+            g.Connect(position, 0, muFunction, 0);
+            w.Link(normal, muFunction, 1);
+            Port key = w.Property(keyLight);
+            Port light = w.Un("Normalize", w.Swizzle(key, "xyz"));
+            Port intensity = w.Channel(key, 3);
+            Port mu0 = w.Bin("DotProduct", normal, light);
+            var mu = new Port(muFunction, 2);
+
+            // 周縁減光 limb = 0.55 + 0.45 mu^0.35、明暗境界 diffuse = smoothstep(-0.08, 0.25, mu0) × saturate(0.85 mu0 + 0.15)
+            Port limb = w.Bin("Add", w.Float(0.55f), w.Bin("Multiply", w.Float(0.45f), w.Bin("Power", mu, w.Float(0.35f))));
+            Port diffuse = w.Bin("Multiply", w.Smoothstep(w.Float(-0.08f), w.Float(0.25f), mu0),
+                w.Un("Saturate", w.Bin("Add", w.Bin("Multiply", mu0, w.Float(0.85f)), w.Float(0.15f))));
+            // かすみ = 色 × (1 - mu)^3 × saturate(mu0 + 0.2)
+            Port haze = w.Bin("Multiply", w.Bin("Multiply", hazeColor, w.Bin("Power", w.Un("OneMinus", mu), w.Float(3f))),
+                w.Un("Saturate", w.Bin("Add", mu0, w.Float(0.2f))));
+
+            // 色 = albedo × (diffuse × limb × I + 0.012) + かすみ × I × 0.4
+            Port lit = w.Bin("Add", w.Bin("Multiply", w.Bin("Multiply", diffuse, limb), intensity), w.Float(0.012f));
+            Port color = w.Bin("Add", w.Bin("Multiply", albedo, lit), w.Bin("Multiply", haze, w.Bin("Multiply", intensity, w.Float(0.4f))));
+            w.Link(color, g.Block("SurfaceDescription.BaseColor"), 0);
+            g.Write(GasGiantGraphPath);
+            return GasGiantGraphPath;
         }
     }
 }
