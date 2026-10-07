@@ -21,7 +21,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: StoneSet_01_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: 50034d0dea21f3d419ed3c54c74aa713, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 3b215c3e58f4f47418634a57cc5c6c2e, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Room3Screen_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: e50fbc4a596511744a7c7662b54cf826, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 7140740f73345994ead61cd42f1d2b4c, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:

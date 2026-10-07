@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Glass_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: 71e022abc4985f04184f4343d49c6aed, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: e47a03b2d4acf4cd2b2b794b86e740d4, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

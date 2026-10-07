@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: CapitalShipMain_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: 023df898adb705e4d81107723a1a462d, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 9def3b77e7cfe423889ec12e2ebc928a, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

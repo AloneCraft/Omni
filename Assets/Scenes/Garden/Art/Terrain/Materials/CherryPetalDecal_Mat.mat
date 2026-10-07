@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: CherryPetalDecal_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: bd05557ac2901974aa92306aa08ae89e, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: f1c1fc2729f05844ea26d001f99da4c9, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

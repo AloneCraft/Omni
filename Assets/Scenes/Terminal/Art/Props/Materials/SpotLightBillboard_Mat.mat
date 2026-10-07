@@ -21,7 +21,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: SpotLightBillboard_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: aa90e9beb62c1e545a8563dadf0bdfe7, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: d5fedef4e1ec1884084134f86fecd459, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

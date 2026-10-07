@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: DetailDecal_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: 72494caef1ef08f40bbd98c8e1ae76ee, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: c38e0b6b5dc6b47e2aa2f4d0eebf838c, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: CausticsDecal_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: c6f4b3fc2e489714ab7f924e9366fd34, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 94e8c7d345857324c86224e799f9883e, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

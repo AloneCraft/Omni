@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Coal_01_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: 3aff37134f60b744f835be87bd443dcb, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 3bd9eba058e0fb745907168ec0738caf, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
