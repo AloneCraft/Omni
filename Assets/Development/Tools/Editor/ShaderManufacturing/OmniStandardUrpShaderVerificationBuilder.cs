@@ -185,15 +185,12 @@ namespace Omni.Editor.Manager
         private static string BuildCore()
         {
             ValidateProductBuildScene();
-            OmniShaderCatalog catalog=AssetDatabase.LoadAssetAtPath<OmniShaderCatalog>(
-                OmniGeneratedAssetPaths.ProductShaderCatalogPath);
-            IReadOnlyList<OmniShaderCatalog.Entry> entries=
-                catalog!=null?GetModuleEntries(catalog):Array.Empty<OmniShaderCatalog.Entry>();
-            if(entries.Count!=ModuleCount)
+            IReadOnlyList<ModuleSpec> entries=GetModuleSpecs();
+            if(entries.Count!=ModuleCount||entries.Any(entry=>entry.SourceShader==null))
             {
                 throw new InvalidOperationException(
-                    "Verified OmniShaderCatalog with "+ModuleCount+
-                    " module entries is required before building the verification scenes.");
+                    ModuleCount+" URP source Shaders are required before building the verification scenes: "+
+                    string.Join(", ",entries.Where(entry=>entry.SourceShader==null).Select(entry=>entry.SourcePath)));
             }
 
             EnsureFolder(MaterialRoot);
@@ -398,11 +395,11 @@ namespace Omni.Editor.Manager
         }
 
         private static GameObject CreatePair(
-            Transform parent,OmniShaderCatalog.Entry entry,int index)
+            Transform parent,ModuleSpec entry,int index)
         {
-            if(entry==null||entry.SourceShader==null||entry.OmniShader==null)
+            if(entry==null||entry.SourceShader==null)
             {
-                throw new InvalidOperationException("Catalog entry has a missing Shader reference: "+index);
+                throw new InvalidOperationException("Module source Shader is missing: "+index);
             }
 
             string sourceName=Path.GetFileNameWithoutExtension(entry.SourcePath);
@@ -506,7 +503,7 @@ namespace Omni.Editor.Manager
         }
 
         private static void DeleteUnexpectedGeneratedMaterials(
-            IReadOnlyList<OmniShaderCatalog.Entry> entries)
+            IReadOnlyList<ModuleSpec> entries)
         {
             var expected=new HashSet<string>(StringComparer.Ordinal);
             for(int index=0;index<entries.Count;index++)
@@ -952,7 +949,7 @@ namespace Omni.Editor.Manager
         }
 
         private static bool IsCurrentModuleScene(
-            string modulePath,string rootName,OmniShaderCatalog.Entry entry,int index)
+            string modulePath,string rootName,ModuleSpec entry,int index)
         {
             if(!SceneHasGenerationStamp(modulePath,ModuleGenerationStamp))
                 return false;
@@ -980,7 +977,7 @@ namespace Omni.Editor.Manager
         }
 
         private static bool IsCurrentModuleStructure(
-            GameObject root,OmniShaderCatalog.Entry entry,int index)
+            GameObject root,ModuleSpec entry,int index)
         {
             if(root.GetComponentsInChildren<TextMesh>(true).Length!=0)
                 return false;
@@ -1132,7 +1129,7 @@ namespace Omni.Editor.Manager
             return radial!=null&&radial.enabled;
         }
 
-        private static string GetModuleRootName(OmniShaderCatalog.Entry entry,int index)
+        private static string GetModuleRootName(ModuleSpec entry,int index)
         {
             return $"{index+1:00} {Path.GetFileNameWithoutExtension(entry.SourcePath)} Module";
         }
@@ -1228,7 +1225,7 @@ namespace Omni.Editor.Manager
         }
 
         private static CaptureReport Capture(
-            IReadOnlyList<OmniShaderCatalog.Entry> entries,
+            IReadOnlyList<ModuleSpec> entries,
             IReadOnlyList<string> modulePaths,
             IReadOnlyList<string> rootNames)
         {
@@ -1274,8 +1271,7 @@ namespace Omni.Editor.Manager
                       $"magenta={metrics.ErrorMagentaPixels}, "+
                       $"graphics={SystemInfo.graphicsDeviceType}, "+
                       $"geometry={SystemInfo.supportsGeometryShaders}, "+
-                      $"sourceSupported={entries[index].SourceShader.isSupported}, "+
-                      $"omniSupported={entries[index].OmniShader.isSupported}";
+                      $"sourceSupported={entries[index].SourceShader.isSupported}";
                 if(!visualVerified)
                 {
                     visualFailures.Add(modulePaths[index]+": "+visualStatus);
@@ -1286,7 +1282,7 @@ namespace Omni.Editor.Manager
                     scenePath=modulePaths[index],
                     radialEnabled=IsRadialEnabled(camera),
                     sourceShader=entries[index].SourceShader.name,
-                    omniShader=entries[index].OmniShader.name,
+                    omniShader=entries[index].OmniShaderName,
                     rendererCount=renderers.Length,
                     particleSystemCount=
                         root.GetComponentsInChildren<ParticleSystem>(true).Length,
@@ -1343,6 +1339,12 @@ namespace Omni.Editor.Manager
         {
             // Radialの列は保存せず、撮影の間だけRadial版へ差し替えます。標準の撮影も同じ差し替えで、
             // RadialCameraを無効にしたRadial版が標準と同じに描かれることを見ます。
+            // 差し替えたRadial版とScene BRGのShaderを、空撮りの前に同期でコンパイルします（非同期のままだと、
+            // Domain Reloadの直後の最初の撮影でRadialの列が欠けることがあった）。
+            bool asyncCompilation=ShaderUtil.allowAsyncCompilation;
+            ShaderUtil.allowAsyncCompilation=false;
+            try
+            {
             using(RadialComparisonScope.Apply(root.scene))
             {
                 Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration
@@ -1356,6 +1358,11 @@ namespace Omni.Editor.Manager
                     camera.Render();
                 }
                 return CaptureModuleRootCore(camera,root,scenePath,standard);
+            }
+            }
+            finally
+            {
+                ShaderUtil.allowAsyncCompilation=asyncCompilation;
             }
         }
 
@@ -1554,33 +1561,40 @@ namespace Omni.Editor.Manager
 
         public static string[] GetModuleScenePaths()
         {
-            OmniShaderCatalog catalog=AssetDatabase.LoadAssetAtPath<OmniShaderCatalog>(
-                OmniGeneratedAssetPaths.ProductShaderCatalogPath);
-            if(catalog==null)
-            {
-                return Array.Empty<string>();
-            }
-            return GetModuleEntries(catalog).Select(GetModuleScenePath).ToArray();
+            return GetModuleSpecs().Select(GetModuleScenePath).ToArray();
         }
 
         /// <summary>
-        /// 比較Module Sceneを持つカタログ項目です。Decal Projector用のShaderはMeshの比較対に
-        /// ならないため除き、<c>Functions/Decal.unity</c>で検証します。並びはカタログ順のままです。
+        /// 比較Module Sceneを持つ標準URPのShaderです（<see cref="OmniStandardUrpSources.ModuleSources"/>の順）。
+        /// URP既定のDecal Graphは、Meshの比較対にならないため除き、<c>Functions/Decal.unity</c>で検証します。
         /// </summary>
-        public static IReadOnlyList<OmniShaderCatalog.Entry> GetModuleEntries(OmniShaderCatalog catalog)
+        public static IReadOnlyList<ModuleSpec> GetModuleSpecs()
         {
-            return catalog.Entries
-                .Where(entry=>entry!=null&&!IsDecalProjectorEntry(entry))
+            return OmniStandardUrpSources.ModuleSources
+                .Select(path=>new ModuleSpec(path,AssetDatabase.LoadAssetAtPath<Shader>(path)))
                 .ToArray();
         }
 
-        private static bool IsDecalProjectorEntry(OmniShaderCatalog.Entry entry)
+        /// <summary>比較Module Sceneの元のShaderです。</summary>
+        public sealed class ModuleSpec
         {
-            return entry.ValidatedCapabilities!=null&&
-                entry.ValidatedCapabilities.Contains("LightMode:DBufferProjector");
+            public ModuleSpec(string sourcePath,Shader sourceShader)
+            {
+                SourcePath=sourcePath;
+                SourceShader=sourceShader;
+            }
+
+            /// <summary>URP packageの元のShaderのパスです。</summary>
+            public string SourcePath { get; }
+
+            /// <summary>元のShaderです。packageに無ければnullです。</summary>
+            public Shader SourceShader { get; }
+
+            /// <summary>Radial版の生成名です。</summary>
+            public string OmniShaderName=>OmniStandardUrpSources.GetRadialShaderName(SourcePath);
         }
 
-        private static string GetModuleScenePath(OmniShaderCatalog.Entry entry,int index)
+        private static string GetModuleScenePath(ModuleSpec entry,int index)
         {
             string name=Sanitize(Path.GetFileNameWithoutExtension(entry.SourcePath));
             return $"{ModuleSceneRoot}/{index+1:00}_{name}.unity";

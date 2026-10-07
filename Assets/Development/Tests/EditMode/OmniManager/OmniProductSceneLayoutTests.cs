@@ -212,12 +212,8 @@ namespace Omni.Editor.Tests
         [Test]
         public void VerificationMaterialsReferenceEverySourceShaderExactlyWithoutRadialMaterials()
         {
-            OmniShaderCatalog catalog=AssetDatabase.LoadAssetAtPath<OmniShaderCatalog>(
-                OmniGeneratedAssetPaths.ProductShaderCatalogPath);
-            Assert.That(catalog,Is.Not.Null);
-            Assert.That(catalog.Entries.Count,Is.EqualTo(OmniStandardUrpShaderManufacturer.ProductCatalogEntryCount));
-            System.Collections.Generic.IReadOnlyList<OmniShaderCatalog.Entry> modules=
-                OmniStandardUrpShaderVerificationBuilder.GetModuleEntries(catalog);
+            System.Collections.Generic.IReadOnlyList<OmniStandardUrpShaderVerificationBuilder.ModuleSpec> modules=
+                OmniStandardUrpShaderVerificationBuilder.GetModuleSpecs();
             Assert.That(modules.Count,Is.EqualTo(OmniStandardUrpShaderVerificationBuilder.ModuleCount));
             Material[] all=AssetDatabase.FindAssets("t:Material",new[] { MaterialRoot })
                 .Select(AssetDatabase.GUIDToAssetPath)
@@ -229,7 +225,7 @@ namespace Omni.Editor.Tests
                 .Select(material=>material.name),Is.Empty);
             Material[] materials=all.Where(material=>material.name.EndsWith("_Source")).ToArray();
             Assert.That(materials.Length,Is.EqualTo(OmniStandardUrpShaderVerificationBuilder.ModuleCount));
-            foreach(OmniShaderCatalog.Entry entry in modules)
+            foreach(OmniStandardUrpShaderVerificationBuilder.ModuleSpec entry in modules)
             {
                 Assert.That(materials.Count(material=>material.shader==entry.SourceShader),Is.EqualTo(1),
                     entry.SourcePath+" source reference");
