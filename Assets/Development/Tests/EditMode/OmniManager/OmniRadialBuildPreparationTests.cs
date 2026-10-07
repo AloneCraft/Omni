@@ -2,7 +2,9 @@ using System;
 using NUnit.Framework;
 using Omni.Converter;
 using Omni.Editor.Build;
+using System.Reflection;
 using UnityEditor;
+using UnityEditor.Build;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -90,6 +92,49 @@ namespace Omni.Editor.Manager.Tests
             {
                 OmniRadialBuildPreparation.Prepare(new[] { "Assets/NoSuchScene.unity" });
             }
+        }
+
+        [Test]
+        public void Guard_StopsABuildThatSkippedThePreparation()
+        {
+            OmniRadialBuildPreparation.RegisterRadialModeProbe(() => true);
+            Assert.DoesNotThrow(() => OmniRadialBuildPreparation.Prepare(new[] { "Assets/NoSuchScene.unity" }));
+            string output = RadialMaterialConverter.GetOmniOutputPath(
+                OmniStandardUrpSources.UrpPrefix + "Shaders/SpatialMappingWireframe.shader");
+            try
+            {
+                Assert.IsTrue(AssetDatabase.DeleteAsset(output), output);
+
+                var guard = new OmniRadialBuildPreparationGuard();
+                BuildFailedException exception =
+                    Assert.Throws<BuildFailedException>(() => guard.OnPreprocessBuild(null));
+                StringAssert.Contains(output, exception.Message);
+                // ビルドの最中には生成しない。
+                Assert.IsNull(AssetDatabase.LoadAssetAtPath<UnityEngine.Shader>(output));
+            }
+            finally
+            {
+                OmniRadialBuildPreparation.Prepare(new[] { "Assets/NoSuchScene.unity" });
+            }
+
+            Assert.DoesNotThrow(() => new OmniRadialBuildPreparationGuard().OnPreprocessBuild(null));
+        }
+
+        [Test]
+        public void BuildPlayerHandler_IsRegisteredByTheEditor()
+        {
+            bool found = false;
+            foreach (FieldInfo field in typeof(BuildPlayerWindow).GetFields(
+                         BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public))
+            {
+                if (typeof(Delegate).IsAssignableFrom(field.FieldType) && field.GetValue(null) != null &&
+                    field.Name.IndexOf("handler", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    found = true;
+                }
+            }
+
+            Assert.IsTrue(found, "BuildPlayerWindowのビルドハンドラが登録されていない。");
         }
     }
 }
