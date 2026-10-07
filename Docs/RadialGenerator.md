@@ -74,6 +74,7 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 ### Scene BRG（DOTS）での描画
 - Graph は BRG 用に写しを作らず、sidecar が変換後の Graph をそのまま参照する（`RadialSceneBrgEditorIntegration.cs:2174-2177,2247-2261`）。手書きシェーダーの BRG 版は `OMNI_BRG_SIDECAR` を定義するが、Graph には付かないため、`RadialWarpNode.hlsl` が `DOTS_INSTANCING_ON` のときだけ同じ定義を足す（camera packet と object 値を DOTS の instance data から読ませる。無いと、Unity 側の位置を無効化した遠い Logical 物体が描かれない。契約テスト `ShaderGraphDedicatedHarnessTests.GraphInclude_DefinesBrgSidecarContractForDotsVariants`）。
 - 拒否は `source.isSupported == false` のときだけ（`Shader Graph is not supported for BRG: <名前> (<パス>)`）。
+- 自動テストが確かめるのは、契約（`OMNI_BRG_SIDECAR` の定義）と、標準・`DOTS_INSTANCING_ON` の両バリアントのコンパイルまで（`GraphRadialContractTests.ConvertedGraph_CompilesForStandardAndDotsVariants`）。Scene BRG の実際の描画は、Play の撮影（手動）で確かめた。自動の GPU テストは未整備: 既存の Scene BRG の回帰テスト（`RadialSceneBatchRendererServiceTests` など約 50 件）は、HEAD でも backend が作られず失敗する（`TryInitialize` が Empty を返し、理由が空。Renderer が BRG の対象にならない条件は未特定。2026-10-07）。これが直るまで、BRG の GPU テストは足さない。
 
 ### 深度（SV_Depth）
 - 画素ごとの写像した深度を書くのは、Forward・Unlit・DepthOnly・DepthNormals・DepthNormalsOnly と、Scene の選択・Picking の Pass だけ（`RadialWarpNode.hlsl` がURPの vert/frag を包む）。ShadowCaster・Meta・MotionVectors・GBuffer・2D の Pass には入らない。

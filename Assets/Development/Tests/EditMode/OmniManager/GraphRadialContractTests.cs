@@ -50,6 +50,38 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// 変換した Graph は、標準のバリアントと Scene BRG（DOTS_INSTANCING_ON）のバリアントの両方で、描画に使う Pass が D3D でコンパイルできます。
+        /// DOTS のバリアントは、変換器の include が OMNI_BRG_SIDECAR を定義して camera packet と object 値を instance data から読むためのものです
+        /// （無いと、遠い Logical 物体が BRG で描かれない。契約テスト GraphInclude_DefinesBrgSidecarContractForDotsVariants）。
+        /// </summary>
+        [TestCase(CosmicGraphs + "/CosmicEarth.shadergraph", "Unlit")]
+        [TestCase(CosmicGraphs + "/CosmicGasGiant.shadergraph", "Unlit")]
+        public void ConvertedGraph_CompilesForStandardAndDotsVariants(string sourcePath, string forwardPass)
+        {
+            string generatedPath = OmniShaderGenerator.Generate(sourcePath);
+            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(generatedPath);
+            Assert.That(shader, Is.Not.Null, generatedPath);
+            ShaderData.Subshader subshader = ShaderUtil.GetShaderData(shader).GetSubshader(0);
+            int compiled = 0;
+            for (int passIndex = 0; passIndex < subshader.PassCount; passIndex++)
+            {
+                ShaderData.Pass pass = subshader.GetPass(passIndex);
+                if (pass.Name != forwardPass && pass.Name != "DepthOnly") continue;
+                foreach (string[] keywords in new[] { new string[0], new[] { "DOTS_INSTANCING_ON" } })
+                    foreach (UnityEditor.Rendering.ShaderType stage in new[] { UnityEditor.Rendering.ShaderType.Vertex, UnityEditor.Rendering.ShaderType.Fragment })
+                    {
+                        ShaderData.VariantCompileInfo info = pass.CompileVariant(
+                            stage, keywords, UnityEditor.Rendering.ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64);
+                        Assert.That(info.Success, Is.True,
+                            $"{sourcePath} pass={pass.Name} [{string.Join(",", keywords)}] {stage}: " +
+                            string.Join("; ", System.Array.ConvertAll(info.Messages, message => message.message)));
+                        compiled++;
+                    }
+            }
+            Assert.That(compiled, Is.EqualTo(8), "Forward(Unlit) と DepthOnly の 2 Pass × 2 バリアント × 2 ステージを確かめます");
+        }
+
+        /// <summary>
         /// Emission ブロックが無い Graph（Unlit）には、論理視線の注入は入りません。つまり View Direction ノードは論理視線にならない
         /// （Lit でも、PBR の照明の視線だけが差し替わり、ノードの値は変わらない）。論理視線が要るときは Custom Function を使います。
         /// </summary>
