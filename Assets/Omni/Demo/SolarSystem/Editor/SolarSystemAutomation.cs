@@ -84,6 +84,7 @@ namespace Omni.SolarSystem.Editor{
             }
             if(text.StartsWith("timescale:",StringComparison.Ordinal)){director.Clock.SetScale(double.Parse(text.Substring(10),CultureInfo.InvariantCulture));return Status();}
             if(text.StartsWith("jump:",StringComparison.Ordinal)){director.JumpTo(ParseBody(text.Substring(5)));return "jump requested";}
+            if(text.StartsWith("minor-screen:",StringComparison.Ordinal)){return MinorScreen(director,text.Substring(13));}
             if(text.StartsWith("overview:",StringComparison.Ordinal)){director.ShowOverview(ParseBody(text.Substring(9)));return "overview requested";}
             if(text.StartsWith("measure:",StringComparison.Ordinal)){
                 string[] parts=text.Split(':');
@@ -139,6 +140,17 @@ namespace Omni.SolarSystem.Editor{
             EditorSceneManager.OpenScene(SolarSystemSceneBuilder.ScenePath,OpenSceneMode.Single);
         }
 
+        /// <summary>小天体 <paramref name="name"/> の画面上の位置（描画領域の画素、左上原点）。実入力でその点を押す検証に使います。</summary>
+        private static string MinorScreen(SolarSystemDirector director,string name){
+            SolarMinorBodySystem minor=director.MinorBodies;
+            if(minor==null){throw new InvalidOperationException("小天体の層がありません。");}
+            int index=minor.Find(name);
+            if(index<0){throw new ArgumentException("小天体が見つかりません: "+name);}
+            Camera camera=director.RenderCamera;
+            bool visible=minor.TryScreenPoint(index,director.CameraController.Position,director.CameraController.Rotation,camera.fieldOfView,camera.pixelWidth,camera.pixelHeight,out double x,out double y);
+            return FormattableString.Invariant($"MinorScreen name={name} visible={visible} x={x:0} y={y:0} screen={camera.pixelWidth}x{camera.pixelHeight}");
+        }
+
         private static string Status(){
             var text=new StringBuilder();
             text.Append("PlayMode="+EditorApplication.isPlaying+"\nActiveScene="+SceneManager.GetActiveScene().path);
@@ -155,6 +167,8 @@ namespace Omni.SolarSystem.Editor{
             text.Append("\nLight target="+director.Lighting.Target+" intensity="+director.Lighting.Intensity.ToString("R",CultureInfo.InvariantCulture));
             text.Append("\nLabels="+director.LabelsVisible+" pointerOverUi="+director.PointerOverUi+" frame="+Time.frameCount);
             text.Append("\nSelected="+(director.SelectedBody.HasValue?director.SelectedBody.Value.ToString():"None")+" language="+SolarSystemStrings.Language+" ui="+(director.UiHidden?"Hidden":"Shown")+" tech="+director.TechVisible+" music="+(director.MusicMuted?"muted":"on")+" preset="+(director.ActivePreset!=null?director.ActivePreset.Id:"None")+" compare="+(director.CompareActive?director.CompareSet.Id:"None")+" measure="+(director.MeasureActive?(director.MeasureA.HasValue?director.MeasureA.Value.ToString():"-")+"/"+(director.MeasureB.HasValue?director.MeasureB.Value.ToString():"-"):"None")+" fov="+(director.RenderCamera!=null?director.RenderCamera.fieldOfView.ToString("0.###",CultureInfo.InvariantCulture):"?"));
+            SolarMinorBodySystem minor=director.MinorBodies;
+            text.Append("\nMinor count="+(minor!=null?minor.Count:0)+" selected="+(minor!=null&&minor.Selected>=0?minor.Table[minor.Selected].Name.Replace(' ','_'):"None"));
             SolarSystemHud hud=UnityEngine.Object.FindAnyObjectByType<SolarSystemHud>();
             text.Append("\nHudButtons "+(hud!=null?hud.DescribeButtons():""));
             text.Append("\nBRG="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+" residents="+Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount);

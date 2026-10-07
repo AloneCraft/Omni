@@ -64,8 +64,8 @@ namespace Omni.SolarSystem{
         public int Count=>this.m_Rows?.Count??0;
         /// <summary>選んでいる小天体の行（−1 は無し）。詳しく描く天体を選ぶと解除されます（<see cref="SolarSystemDirector.Select"/>）。</summary>
         public int Selected{get;set;}=-1;
-        /// <summary>クリックで選べる範囲（画素、点の中心から）。</summary>
-        public const float PickRadiusPixels=10;
+        /// <summary>クリックで選べる範囲（描画の画素、点の中心から）。詳しく描く天体の最小の半径（SolarSystemPicking.MinimumRadiusPixels）と同じ。</summary>
+        public const float PickRadiusPixels=SolarSystemPicking.MinimumRadiusPixels;
 
         public void Configure(TextAsset table,Material points,Material lines,SolarSystemDirector director){
             this.m_Table=table;this.m_PointMaterial=points;this.m_LineMaterial=lines;this.m_Director=director;
@@ -139,17 +139,56 @@ namespace Omni.SolarSystem{
             Q inverse=Q.Inverse(cameraRotation);
             double tanHalf=Math.Tan(verticalFovDegrees*0.5*Math.PI/180);
             double pixelsPerUnit=pixelHeight/(2*tanHalf);
-            int best=-1;double bestDistance=PickRadiusPixels*PickRadiusPixels;
+            // 範囲内に複数あれば、見かけの等級が最も明るい天体（画面で目立つ点）を選びます。同じ明るさなら近い方。
+            // 小惑星が密な所では、押した点に最も近いだけの天体だと暗い無名の小惑星になり、狙った明るい天体（ケレスなど）を選べなかった。
+            int best=-1;double bestMagnitude=double.PositiveInfinity,bestDistance=double.PositiveInfinity,radius2=PickRadiusPixels*PickRadiusPixels;
             for(int i=0;i<this.m_Rows.Count;i++){
-                Double3 relative=this.HeliocentricPosition(i,t)-camera;
-                Vector3 view=inverse*new Vector3((float)relative.X,(float)relative.Y,(float)relative.Z);
-                if(!(view.z>0)){continue;}
-                double x=pixelWidth*0.5+view.x/view.z*pixelsPerUnit;
-                double y=pixelHeight*0.5-view.y/view.z*pixelsPerUnit;
+                Double3 heliocentric=this.HeliocentricPosition(i,t);
+                Double3 relative=heliocentric-camera;
+                if(!Project(relative,inverse,pixelsPerUnit,pixelWidth,pixelHeight,out double x,out double y)){continue;}
                 double dx=x-pointerX,dy=y-pointerY,d=dx*dx+dy*dy;
-                if(d<bestDistance){bestDistance=d;best=i;}
+                if(d>radius2){continue;}
+                double magnitude=ApparentMagnitude(this.m_Rows[i],heliocentric.Length,relative.Length);
+                if(magnitude<bestMagnitude-1e-6||(Math.Abs(magnitude-bestMagnitude)<=1e-6&&d<bestDistance)){bestMagnitude=magnitude;bestDistance=d;best=i;}
             }
             return best;
+        }
+
+        /// <summary>
+        /// 見かけの等級（位相角は無視、点のシェーダーと同じ式）: m = H + 5 log10(太陽からの距離 au × 観測者からの距離 au)。
+        /// 衛星は絶対等級が無いので直径とアルベドから H = 5 log10(1329 / (D km √p))。
+        /// </summary>
+        public static double ApparentMagnitude(in SolarMinorBodyTable.Row row,double sunDistanceMeters,double observerDistanceMeters){
+            const double au=PlanetEphemeris.AstronomicalUnitMeters;
+            double h=row.AbsoluteMagnitude<90?row.AbsoluteMagnitude:5*Math.Log10(1329/Math.Max(2*row.Radius*0.001*Math.Sqrt(Math.Max(row.Albedo,0.01)),1e-3));
+            return h+5*Math.Log10(Math.Max(sunDistanceMeters/au*observerDistanceMeters/au,1e-12));
+        }
+
+        /// <summary>カメラからの相対位置を、描画領域の画素（左上原点、y は下向き）へ投影します。カメラの後ろなら false。</summary>
+        private static bool Project(Double3 relative,Q inverse,double pixelsPerUnit,float pixelWidth,float pixelHeight,out double x,out double y){
+            Vector3 view=inverse*new Vector3((float)relative.X,(float)relative.Y,(float)relative.Z);
+            x=y=double.NaN;
+            if(!(view.z>0)){return false;}
+            x=pixelWidth*0.5+view.x/view.z*pixelsPerUnit;
+            y=pixelHeight*0.5-view.y/view.z*pixelsPerUnit;
+            return true;
+        }
+
+        /// <summary>名前が <paramref name="name"/> の行（大文字小文字を区別しない、最初の一致）。無ければ −1。</summary>
+        public int Find(string name){
+            if(this.m_Rows==null){return -1;}
+            for(int i=0;i<this.m_Rows.Count;i++){if(string.Equals(this.m_Rows[i].Name,name,StringComparison.OrdinalIgnoreCase)){return i;}}
+            return -1;
+        }
+
+        /// <summary>行 <paramref name="index"/> の今の画面上の位置（描画領域の画素、左上原点）。自動化の実入力の検証に使います。</summary>
+        public bool TryScreenPoint(int index,L.Vector3 cameraPosition,Q cameraRotation,float verticalFovDegrees,float pixelWidth,float pixelHeight,out double x,out double y){
+            x=y=double.NaN;
+            if(this.m_Rows==null||index<0||index>=this.m_Rows.Count){return false;}
+            double tanHalf=Math.Tan(verticalFovDegrees*0.5*Math.PI/180);
+            // 描画領域の外は見えていない（カメラの前でも画面の外の天体は押せない）。
+            return Project(this.HeliocentricPosition(index,this.m_Director.Clock.TtSeconds)-SolarSystemMath.Read(cameraPosition),Q.Inverse(cameraRotation),
+                pixelHeight/(2*tanHalf),pixelWidth,pixelHeight,out x,out y)&&x>=0&&y>=0&&x<=pixelWidth&&y<=pixelHeight;
         }
 
         private void LateUpdate(){

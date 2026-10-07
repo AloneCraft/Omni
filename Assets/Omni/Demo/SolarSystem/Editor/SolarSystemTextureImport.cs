@@ -9,14 +9,15 @@ namespace Omni.SolarSystem.Editor{
     /// 経度方向は継ぎ目で連続するので Repeat、緯度方向は極で折り返さないよう Clamp。WebGL（WebGPU 版）は容量のため 2048 に抑えます。
     /// </summary>
     public static class SolarSystemTextureImport{
-        public const string Folder=SolarSystemSceneBuilder.Folder+"/Textures";
-        public const string RingPath=Folder+"/SaturnRing.png";
+        public static readonly string Folder=SolarSystemSceneBuilder.Folder+"/Textures";
+        public static readonly string RingPath=Folder+"/SaturnRing.png";
         public static string TexturePath(SolarBody body)=>Folder+"/"+body+".jpg";
 
-        /// <summary>Standalone での上限。元画像より大きい値は取り込みで拡大しないので、元の解像度が上限を兼ねます。</summary>
-        public static int StandaloneMaxSize(SolarBody body)=>body switch{
-            SolarBody.Uranus=>1024,SolarBody.Neptune=>1024,SolarBody.Sun=>2048,SolarBody.Venus=>2048,SolarBody.Mars=>2048,_=>4096,
-        };
+        /// <summary>
+        /// Standalone での上限（Unity の最大 16384）。元画像より大きい値は取り込みで拡大しないので、画像の解像度が上限を兼ねます
+        /// （2026-10-08 のユーザー指示「テクスチャは最高画質」。解像度の切り替えは品質設定のミップマップ制限で行い、元の画像は落としません）。
+        /// </summary>
+        public static int StandaloneMaxSize(SolarBody body)=>16384;
         public const int WebGlMaxSize=2048;
 
         /// <summary>全天体と環の設定を確認し、違っていれば直して再取り込みします。変更した数を返します。</summary>

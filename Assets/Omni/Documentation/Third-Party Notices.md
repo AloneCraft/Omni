@@ -50,6 +50,7 @@ SolarSystemデモの天体画像と形状は、次のNASAの公開資料を加�
 - Venus: NASA/JPL-Caltech, Magellan radar mosaic (NASA 3D Resources)
 - Jupiter: NASA/JPL/Space Science Institute (Cassini, PIA07782)
 - Earth（EarthToMoonデモの資産を共用）: NASA Earth Observatory, Blue Marble: Next Generation (Reto Stöckli)の昼・雲の画像、NASA Earth Observatory images by Joshua Stevens, using Suomi NPP VIIRS data from Miguel Román, NASA's Goddard Space Flight Center（Black Marble 2016）の夜の画像、およびGEBCO（General Bathymetric Chart of the Oceans）に基づく陸海マスク
+- Io, Europa, Ganymede, Callisto, Iapetus, Rhea, Tethys, Dione, Enceladus, Triton, Mercury, Mars（高解像度化したテクスチャ）: USGS Astrogeology Science Center（Astropedia、<https://planetarymaps.usgs.gov/mosaic/>）が公開するNASAの探査機画像のグローバルモザイク（Voyager、Galileo SSI、Cassini ISS、MESSENGER MDIS、Viking Orbiter）。米国政府の著作物です。8192 px幅のJPEGに加工し（色の元画像がない天体は白黒のまま）、正確な元ファイル、SHA-256、加工内容は`ExternalData/SolarSystem/sources.json`と`derived.manifest.json`にあります（`Tools/PrepareSolarSystemBestMaps.py`）。
 - Moon（PlanetSurfaceデモの資産を共用）: 上の「NASA lunar data」を参照
 
 軌道と自転の計算には、次の値を使っています。

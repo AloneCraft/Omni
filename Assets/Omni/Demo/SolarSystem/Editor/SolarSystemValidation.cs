@@ -127,7 +127,7 @@ namespace Omni.SolarSystem.Editor{
                 foreach(Match id in Regex.Matches(row.Groups[3].Value,"\"([a-z0-9-]+)\"")){
                     Match source=Regex.Match(sources,"\"id\"\\s*:\\s*\""+Regex.Escape(id.Groups[1].Value)+"\"\\s*,\\s*\"provider\"\\s*:\\s*\"([a-z-]+)\"");
                     if(!source.Success){continue;}
-                    if(source.Groups[1].Value!="nasa"&&source.Groups[1].Value!="nasa-jpl"){failures.Add("NASA 以外の出典のテクスチャです: "+asset+" <- "+id.Groups[1].Value);}
+                    if(source.Groups[1].Value!="nasa"&&source.Groups[1].Value!="nasa-jpl"&&source.Groups[1].Value!="usgs"){failures.Add("NASA／JPL／USGS 以外の出典のテクスチャです: "+asset+" <- "+id.Groups[1].Value);}
                 }
             }
             notes.Add("textures: "+Directory.GetFiles(SolarSystemTextureImport.Folder).Count(p=>!p.EndsWith(".meta",StringComparison.Ordinal))+" files verified against "+SolarSystemSceneBuilder.DerivedManifestPath);
