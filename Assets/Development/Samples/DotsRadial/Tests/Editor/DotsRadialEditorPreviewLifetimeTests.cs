@@ -75,10 +75,11 @@ namespace Omni.Development.DotsRadial.Tests
         }
 
         [UnityTest]
-        public IEnumerator ResearchBase_EntitiesGraphicsContentBlocksLogarithmicSwitch()
+        public IEnumerator ResearchBase_EntitiesGraphicsContentBlocksLogarithmicSwitchForUsers()
         {
-            // Omni 0.1 はEntities Graphicsの描画を対数レンダリングの対象にしません。
+            // Omni 0.1 はEntities Graphicsの描画を対数レンダリングの対象にしません（利用者の環境）。
             // 実Entities検出器がEditor Worldの描画Entityを数え、切替前に拒否することを確認します。
+            // 開発環境の許可は、利用者の環境を再現するため一時的に無効にします。
             DefaultWorldInitialization.DefaultLazyEditModeInitialize();
             m_ChangedScene = true;
             EditorSceneManager.OpenScene(
@@ -96,11 +97,23 @@ namespace Omni.Development.DotsRadial.Tests
 
             Assert.That(bootstrap, Is.Not.Null);
             Assert.That(bootstrap.EntitiesGraphicsShaderEntityCount, Is.GreaterThan(0));
+            using (Omni.Editor.Build.OmniDotsRadialGuard.SuspendDevelopmentAllowanceForTests())
+            {
+                Assert.That(
+                    Omni.Editor.Build.OmniDotsRadialGuard.TryValidateLoadedScenesForRadial(
+                        out string reason),
+                    Is.False);
+                Assert.That(reason, Does.Contain("Entities Graphics"));
+            }
+
+            // 開発環境（Omni.ProjectMaintenanceの許可がある）では、拒否の代わりに警告を返します。
+            Assert.That(Omni.Editor.Build.OmniDotsRadialGuard.DevelopmentAllowed, Is.True);
             Assert.That(
                 Omni.Editor.Build.OmniDotsRadialGuard.TryValidateLoadedScenesForRadial(
-                    out string reason),
-                Is.False);
-            Assert.That(reason, Does.Contain("Entities Graphics"));
+                    out string developmentReason),
+                Is.True, developmentReason);
+            string warnings = Omni.Editor.Build.OmniDotsRadialGuard.DescribeDevelopmentWarnings(refresh: true);
+            Assert.That(warnings, Is.Not.Empty, "DOTSコンテンツがあるので、未対応の点を警告として示します。");
         }
 
         [Test]

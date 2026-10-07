@@ -443,7 +443,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - P2の一部: `Assets/Scenes`とEarthToMoonの材質207件を元のShaderへ戻した（bb4f3651）。パッケージ出力は、配布するYAML資産が生成物か解決できないGUIDを参照していると止まる（69b2c8c8）。
 - 残り:
   - カタログのShaderを参照する追跡済み資産: `Assets/Development` 8件（PlanetTour 7、`FloorUvDemo_Current` 1。どれもビルダーがRadial版を意図して作る）と`UniversalRenderPipelineGlobalSettings`（SSAO）。P4で生成の入口を作るときに移す。
-  - 済み（2026-10-07）: DotsRadialの17件は標準URPで保存し、サンプル専用の「Radialに変換」で切り替える形にした（Scene Viewの案内つき。規則はサンプルのREADMEの「標準からRadialへの変換」）。
+  - 済み（2026-10-07）: DotsRadialの17件は標準URPで保存し、開発環境ではOmni Managerの「対数レンダリング」で切り替える形にした（許可の登録と所有者の仕組み。設計は [Plans/DotsRadialDevelopmentSwitch.md](Plans/DotsRadialDevelopmentSwitch.md)、規則はサンプルのREADMEの「標準からRadialへの変換」）。
   - P3（変換規約と保証表）、P4（切替時の生成とカタログの削除）、P5、P6。
 - 移行中に分かった不具合（直した）: PropertiesブロックのないURP Shader（SpatialMappingOcclusion）のRadial版がRadialの契約を宣言せず、Radial版として扱われていなかった。Scene BRGがSRP Batcher非対応のSpeedTreeを引き受けて何も描いていなかった。
 - `TerminalShadowIsolationRadialMaterials`が元のTerminalのMaterialを保存し直す件は、今回の作業では再現を確かめていない（原因は未確定）。

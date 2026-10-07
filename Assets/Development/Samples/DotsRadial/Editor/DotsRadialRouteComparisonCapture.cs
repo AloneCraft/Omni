@@ -99,11 +99,11 @@ namespace Omni.Development.DotsRadial.Editor
                 Parse(arguments, out route, out radialEnabled);
                 // 対数の列はRadial版のMaterialで撮ります。標準で保存したサンプルは先に変換します。
                 if (radialEnabled &&
-                    DotsRadialSampleConversion.GetState() != DotsRadialSampleShaderState.Radial)
+                    DotsRadialSampleState.GetState() != DotsRadialSampleShaderState.Radial)
                 {
                     throw new InvalidOperationException(
                         "Convert the DOTS Radial sample to Radial before the radial capture " +
-                        "(dots-radial-convert). State: " + DotsRadialSampleConversion.GetState());
+                        "(Omni Manager: logarithmic rendering). State: " + DotsRadialSampleState.GetState());
                 }
 
                 if (!EditorApplication.isPlaying || EditorApplication.isPaused ||

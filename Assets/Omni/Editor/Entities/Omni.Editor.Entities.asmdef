@@ -2,6 +2,7 @@
   "name": "Omni.Editor.Entities",
   "rootNamespace": "Omni.Editor.Entities",
   "references": [
+    "Omni.Converter",
     "Omni.Editor",
     "Unity.Collections",
     "Unity.Entities",

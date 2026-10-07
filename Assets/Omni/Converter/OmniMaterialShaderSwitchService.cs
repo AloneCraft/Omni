@@ -1082,6 +1082,11 @@ namespace Omni.Converter{
                 AddMaterial(projector.material,materials,usageCount);
             }
 
+            // 閉じたSubSceneの依存Materialや、実行時にEntityを作る所有者のMaterial（開発環境の許可がある間だけ）。
+            foreach(Material material in OmniExternalMaterialSources.Enumerate()){
+                AddMaterial(material,materials,usageCount);
+            }
+
             var pipeline=GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             foreach(Material material in CollectRenderObjectsOverrideMaterials(pipeline)){
                 AddMaterial(material,materials,usageCount);

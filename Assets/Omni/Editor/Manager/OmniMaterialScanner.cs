@@ -730,6 +730,18 @@ namespace Omni.Editor.Manager
             foreach(DecalProjector projector in RadialSceneMaterialState.EnumerateDecalProjectors())
                 AddUsage(result,projector.material,projector.gameObject,"Decal",0);
 
+            // 閉じたSubSceneの依存Materialと、実行時にEntityを作る所有者のMaterial（開発環境の許可がある間だけ）。
+            foreach(Material material in OmniExternalMaterialSources.Enumerate())
+            {
+                if(!result.TryGetValue(material,out UsageRecord record))
+                {
+                    record=new UsageRecord();
+                    result.Add(material,record);
+                }
+                record.Count++;
+                record.Locations.Add("DOTS [SubScene / Entity owner]");
+            }
+
             return result;
         }
 

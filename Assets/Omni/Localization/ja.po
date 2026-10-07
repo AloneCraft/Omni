@@ -3567,6 +3567,12 @@ msgstr "Omni 0.1ではDOTS／Entities Graphicsのコンテンツを対数レン�
 msgid "Omni 0.1 cannot build logarithmic rendering together with DOTS SubScenes. RadialCamera scenes: {0}. SubScene scenes: {1}"
 msgstr "Omni 0.1では対数レンダリングとDOTSのSubSceneを同じBuildに含められません。RadialCameraのScene: {0}。SubSceneのScene: {1}"
 
+msgid "Development switch for DOTS content (not supported in Omni 0.1): SubScenes {0}, Entities Graphics entities {1}, without a Radial position {2}. Entities without a Radial position are not drawn at their logarithmic position. Non-linear culling, per-object motion vectors and shadows at huge coordinates are not supported yet."
+msgstr "DOTSコンテンツの開発用の切替です（Omni 0.1では未対応）: SubScene {0}、Entities Graphicsの描画Entity {1} 件、対数の位置情報を持たないもの {2} 件。位置情報を持たないEntityは、対数の位置には描かれません。非線形カリング、物体ごとのMotion Vector、巨大座標での影も未対応です。"
+
+msgid "Development build with DOTS SubScenes and logarithmic rendering: entities without a Radial position, non-linear culling, per-object motion vectors and shadows at huge coordinates are not supported."
+msgstr "開発環境でDOTSのSubSceneと対数レンダリングを併せてビルドします。対数の位置情報を持たないEntity、非線形カリング、物体ごとのMotion Vector、巨大座標での影は未対応です。"
+
 msgid "Scene BRG"
 msgstr "Scene BRG"
 

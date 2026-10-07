@@ -102,6 +102,13 @@ namespace Omni.Editor.Manager
             if (!Omni.Editor.Build.OmniDotsRadialGuard.TryValidateLoadedScenesForRadial(out _))
                 return string.Empty;
             int count = CountStandardRenderersUnderLogicalTransforms();
+            // DOTSの所有者・SubSceneのMaterial（開発環境の許可がある間だけ）。Rendererを持たないので別に数える。
+            foreach (Material material in OmniExternalMaterialSources.Enumerate())
+            {
+                if (material.shader != null && !RadialMaterialContract.DeclaresRadialTransform(material) &&
+                    !OmniRadialExemptShaders.IsExempt(material.shader))
+                    count++;
+            }
             if (count == 0)
                 return string.Empty;
             return OmniL10n.Tr(

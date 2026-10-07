@@ -245,9 +245,16 @@ namespace Omni.Editor.Manager
         {
             try
             {
-                return RecordRenderingMode(mode, mode == RenderingMode.Logarithmic
+                RadialRenderingSwitchResult switched = RecordRenderingMode(mode, mode == RenderingMode.Logarithmic
                     ? SweepOrphansAfterRadial(EnsureRendererResourcesAfterRadial(TrySwitchToRadial()))
                     : TrySwitchToUnity());
+                if (switched.Succeeded)
+                {
+                    // 開発環境でDOTSの所有者がいれば、Shaderが変わった描画の作り直しを通知します。
+                    Omni.Editor.Build.OmniDotsRadialGuard.NotifyMaterialsSwitched();
+                }
+
+                return switched;
             }
             catch (Exception exception)
             {
@@ -280,10 +287,13 @@ namespace Omni.Editor.Manager
 
             try
             {
-                return RecordRenderingMode(mode,mode==RenderingMode.Logarithmic
+                RadialRenderingSwitchResult switched=RecordRenderingMode(mode,mode==RenderingMode.Logarithmic
                     ?SweepOrphansAfterRadial(
                         EnsureRendererResourcesAfterRadial(TrySwitchProjectToRadial(unique)))
                     :TrySwitchProjectToStandard(unique));
+                if(switched.Succeeded)
+                    Omni.Editor.Build.OmniDotsRadialGuard.NotifyMaterialsSwitched();
+                return switched;
             }
             catch(Exception exception)
             {

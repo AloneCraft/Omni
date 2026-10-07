@@ -330,6 +330,10 @@ namespace Omni.Editor.Manager
             }
 
             DrawPlayModeNotice();
+            string dotsWarning=Omni.Editor.Build.OmniDotsRadialGuard.DescribeDevelopmentWarnings();
+            if(!string.IsNullOrEmpty(dotsWarning)){
+                EditorGUILayout.HelpBox(dotsWarning,MessageType.Warning);
+            }
             if(!m_SwitchPending){
                 string guidance=OmniRadialSwitchGuidance.DescribeCached();
                 if(!string.IsNullOrEmpty(guidance)){

@@ -71,11 +71,11 @@ namespace Omni.Development.DotsRadial.Editor
                 }
 
                 // 展示の観測はRadial版のMaterialで行います。標準で保存したサンプルは先に変換します。
-                if (DotsRadialSampleConversion.GetState() != DotsRadialSampleShaderState.Radial)
+                if (DotsRadialSampleState.GetState() != DotsRadialSampleShaderState.Radial)
                 {
                     throw new InvalidOperationException(
                         "Convert the DOTS Radial sample to Radial before the GPU capture " +
-                        "(dots-radial-convert). State: " + DotsRadialSampleConversion.GetState());
+                        "(Omni Manager: logarithmic rendering). State: " + DotsRadialSampleState.GetState());
                 }
 
                 Scene scene = SceneManager.GetActiveScene();

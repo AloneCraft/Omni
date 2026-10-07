@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using Omni.Converter;
 using Omni.Editor.Build;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -11,7 +13,9 @@ namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
     /// Omni 0.1 はDOTS／Entities Graphicsのコンテンツを対数レンダリングへ切り替えず、
-    /// SubSceneとRadialCameraを同じPlayer Buildへ含めないことを確認します。
+    /// SubSceneとRadialCameraを同じPlayer Buildへ含めないことを確認します（利用者の環境）。
+    /// 開発環境の許可（Docs/Plans/DotsRadialDevelopmentSwitch.md）がある間は、拒否の代わりに警告を返します。
+    /// 既定のテストは許可を一時的に無効にして、利用者の環境の挙動を検証します。
     /// </summary>
     public sealed class OmniDotsRadialGuardTests
     {
@@ -36,6 +40,21 @@ namespace Omni.Editor.Manager.Tests
 
         private SceneSetup[] m_PreviousSceneSetup;
         private IDisposable m_Registration;
+        private IDisposable m_Suspension;
+        private readonly List<IDisposable> m_Disposables = new List<IDisposable>();
+
+        private sealed class FakeOwner : OmniDotsRadialGuard.IMaterialOwner
+        {
+            internal Material Material;
+            internal int Positioned;
+            internal int Switched;
+
+            public IEnumerable<Material> EnumerateMaterials() => new[] { Material };
+
+            public int CountRadialPositionedEntities() => Positioned;
+
+            public void OnMaterialsSwitched() => Switched++;
+        }
 
         [SetUp]
         public void SetUp()
@@ -48,6 +67,7 @@ namespace Omni.Editor.Manager.Tests
             }
 
             m_PreviousSceneSetup = EditorSceneManager.GetSceneManagerSetup();
+            m_Suspension = OmniDotsRadialGuard.SuspendDevelopmentAllowanceForTests();
         }
 
         [TearDown]
@@ -55,6 +75,14 @@ namespace Omni.Editor.Manager.Tests
         {
             m_Registration?.Dispose();
             m_Registration = null;
+            foreach (IDisposable disposable in m_Disposables)
+            {
+                disposable.Dispose();
+            }
+
+            m_Disposables.Clear();
+            m_Suspension?.Dispose();
+            m_Suspension = null;
             if (m_PreviousSceneSetup != null &&
                 m_PreviousSceneSetup.Any(setup => !string.IsNullOrEmpty(setup.path)))
             {
@@ -122,6 +150,70 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(OmniDotsRadialGuard.TryValidateBuildScenes(
                     new[] { OtherScene }, out reason),
                 Is.True, reason);
+        }
+
+        [Test]
+        public void DevelopmentAllowance_ReplacesRejectionWithWarnings()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var detector = new FakeDetector { EntitiesGraphicsEntities = 5 };
+            m_Registration = OmniDotsRadialGuard.Register(detector);
+            Assert.That(OmniDotsRadialGuard.TryValidateLoadedScenesForRadial(out _), Is.False,
+                "許可が無い（利用者の環境）間は拒否します。");
+
+            m_Suspension.Dispose();
+            m_Suspension = null;
+            m_Disposables.Add(OmniDotsRadialGuard.RegisterDevelopmentAllowance());
+            var owner = new FakeOwner { Positioned = 2 };
+            m_Disposables.Add(OmniDotsRadialGuard.RegisterMaterialOwner(owner));
+
+            Assert.That(OmniDotsRadialGuard.DevelopmentAllowed, Is.True);
+            Assert.That(OmniDotsRadialGuard.TryValidateLoadedScenesForRadial(out string reason),
+                Is.True, reason);
+            string warnings = OmniDotsRadialGuard.DescribeDevelopmentWarnings(refresh: true);
+            Assert.That(warnings, Does.Contain("5"));
+            Assert.That(warnings, Does.Contain("3"), "位置情報の無いEntityは 5 - 2 = 3 件です。");
+
+            detector.EntitiesGraphicsEntities = 0;
+            Assert.That(OmniDotsRadialGuard.DescribeDevelopmentWarnings(refresh: true), Is.Empty,
+                "DOTSコンテンツが無ければ警告しません。");
+        }
+
+        [Test]
+        public void DevelopmentAllowance_LetsBuildPassWithRadialCameraAndSubScene()
+        {
+            var detector = new FakeDetector { SubScenePath = OtherScene };
+            m_Registration = OmniDotsRadialGuard.Register(detector);
+            string[] scenes = { RadialCameraScene, OtherScene };
+            Assert.That(OmniDotsRadialGuard.TryValidateBuildScenes(scenes, out _), Is.False);
+
+            m_Suspension.Dispose();
+            m_Suspension = null;
+            m_Disposables.Add(OmniDotsRadialGuard.RegisterDevelopmentAllowance());
+            UnityEngine.TestTools.LogAssert.Expect(LogType.Warning,
+                new System.Text.RegularExpressions.Regex(@"^\[Omni\] "));
+            Assert.That(OmniDotsRadialGuard.TryValidateBuildScenes(scenes, out string reason),
+                Is.True, reason);
+        }
+
+        [Test]
+        public void MaterialOwner_SuppliesMaterialsOnlyWhileAllowed_AndIsNotifiedOfSwitches()
+        {
+            var owner = new FakeOwner();
+            m_Disposables.Add(OmniDotsRadialGuard.RegisterMaterialOwner(owner));
+            string path = "Assets/Development/Samples/DotsRadial/Generated/Materials/03_Lit.mat";
+            owner.Material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            Assert.That(owner.Material, Is.Not.Null, path);
+            Assert.That(OmniExternalMaterialSources.Enumerate().Contains(owner.Material), Is.False,
+                "許可が無い間は所有者のMaterialを切替の対象にしません。");
+
+            m_Suspension.Dispose();
+            m_Suspension = null;
+            m_Disposables.Add(OmniDotsRadialGuard.RegisterDevelopmentAllowance());
+            Assert.That(OmniExternalMaterialSources.Enumerate().Contains(owner.Material), Is.True);
+
+            OmniDotsRadialGuard.NotifyMaterialsSwitched();
+            Assert.That(owner.Switched, Is.EqualTo(1));
         }
     }
 }
