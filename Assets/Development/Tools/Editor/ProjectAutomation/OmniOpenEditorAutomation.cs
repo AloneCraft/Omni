@@ -2170,6 +2170,7 @@ public static class OmniOpenEditorAutomation
                 "scene-brg-failure" => ReportSceneBrgFailure(),
                 "scene-brg-preparation-status" => ReportSceneBrgPreparationStatus(),
                 "guide-highlight-logarithmic" => ShowLogarithmicGuideHighlight(),
+                "compare-standard-user-patch" => OmniStandardUserPatchComparison.Compare(),
                 "play-attach-radial-camera-toggle" => AttachRadialCameraToggleInPlayMode(),
                 "play-add-radial-camera" => AddRadialCameraInPlayMode(),
                 "radial-camera-toggle-state" => ReportRadialCameraToggleState(),

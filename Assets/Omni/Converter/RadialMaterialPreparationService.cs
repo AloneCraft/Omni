@@ -188,18 +188,9 @@ namespace Omni.Converter
             }
 
             string shaderPath=AssetDatabase.GetAssetPath(conversionSource);
-            // URP 同梱の手書き Shader はカタログ（手で fork を検証した版）だけを正本にします。
-            // Shader Graph は出どころ（プロジェクト・URP・ほかのパッケージ）によらず、一般の注入器で
-            // 利用者の環境に生成します（AutodeskInteractive、SpeedTree8_PBRLit、SpeedTree9_URP など）。
-            if(shaderPath.StartsWith(
-                    "Packages/com.unity.render-pipelines.universal/",
-                    StringComparison.OrdinalIgnoreCase)&&
-                !shaderPath.EndsWith(".shadergraph",StringComparison.OrdinalIgnoreCase))
-            {
-                reason="The installed URP Shader is not present in the shipped Omni catalog: "+
-                    shaderPath;
-                return false;
-            }
+            // 同梱カタログに無いShaderは、出どころ（プロジェクト・URP・ほかのパッケージ）によらず、
+            // 対数への切替の準備の段（allowUserGeneration）でだけ利用者の環境に生成します。URPの手書きShaderは
+            // 同梱カタログの製造と同じ変換規則で、HLSLのルートだけが利用者の環境になります（TerrainLitは4本の閉包）。
 
             string radialShaderPath=RadialMaterialConverter.GetOmniOutputPath(shaderPath);
             radialShader=LoadShader(radialShaderPath);

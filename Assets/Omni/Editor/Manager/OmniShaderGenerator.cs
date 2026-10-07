@@ -36,6 +36,23 @@ namespace Omni.Editor.Manager
             if (string.IsNullOrEmpty(shaderPath)) return null;
             if (Omni.Converter.RadialMaterialConverter.ShouldSkip(shaderPath)) return null;
 
+            // URPのTerrainLitは、Add／Base／Basemap GenのHidden Shaderを名前で参照する閉包です。1本ずつ複製すると
+            // 参照先が元のURPのままになるため、閉包の生成器で4本をまとめて利用者の環境へ作ります。
+            if (OmniTerrainShaderClosureGenerator.IsTerrainClosureSource(shaderPath))
+            {
+                TerrainShaderClosureResult closure =
+                    OmniTerrainShaderClosureGenerator.Generate(TerrainClosureTarget.User);
+                if (!closure.IsReady)
+                {
+                    Debug.LogError("[OmniShaderGen] Terrain Shader closure: " +
+                        string.Join(" / ", closure.Diagnostics));
+                    return null;
+                }
+
+                RadialGlobalRenderSystem.MarkDirty();
+                return OmniTerrainShaderClosureGenerator.GetOutputPath(shaderPath, TerrainClosureTarget.User);
+            }
+
             bool isShaderGraph =
                 shaderPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase);
             if (!isShaderGraph &&
@@ -567,6 +584,12 @@ namespace Omni.Editor.Manager
                 if (source.IndexOf(Path.GetFileName(path), StringComparison.OrdinalIgnoreCase) >= 0)
                     return true;
             return false;
+        }
+
+        /// <summary>profileのpass fileのRadial版（Lit／SimpleLit等のForward・DepthOnly等）を、そのHLSLのルートへ用意します。</summary>
+        internal static bool EnsurePassFileSidecarsFor(RadialPipelineProfile profile, out string error)
+        {
+            return EnsurePassFileSidecars(profile, out error);
         }
 
         private static bool EnsurePassFileSidecars(
