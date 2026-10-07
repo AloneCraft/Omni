@@ -203,7 +203,7 @@ namespace Omni.Editor.Manager.Tests
                 //Radial TerrainLitのPropertiesに宣言された変数だけをUnityPerMaterialへ移すテスト
                 HashSet<string> declared = RadialBrgTerrainInputRewriter.ExtractDeclaredProperties(
                     File.ReadAllText(
-                        "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Terrain/TerrainLit.shader"));
+                        RadialTestShaders.Path("Shaders/Terrain/TerrainLit.shader")));
                 bool built = RadialBrgTerrainInputRewriter.TryBuild(
                     sourceText, declared, out string generated, out List<string> moved, out string reason);
                 Assert.That(built, Is.True, reason);

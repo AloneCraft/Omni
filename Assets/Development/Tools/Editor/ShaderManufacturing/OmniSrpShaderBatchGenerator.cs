@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Omni.Converter;
 using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
@@ -30,36 +31,12 @@ namespace Omni.Editor.Manager
         private const string GeneratedUserRoot =
             Omni.Converter.OmniGeneratedAssetPaths.UserShaderRoot + "/";
 
-        private static readonly string[] s_ProductStandardSourcePaths=
-        {
-            "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader",
-            "Packages/com.unity.render-pipelines.universal/Shaders/ComplexLit.shader",
-            "Packages/com.unity.render-pipelines.universal/Shaders/SimpleLit.shader",
-            "Packages/com.unity.render-pipelines.universal/Shaders/BakedLit.shader",
-            "Packages/com.unity.render-pipelines.universal/Shaders/Unlit.shader",
-            "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLit.shader",
-            "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLit.shader",
-            "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesUnlit.shader",
-            "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7.shader",
-            "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7Billboard.shader",
-            "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8.shader",
-            "Packages/com.unity.render-pipelines.universal/Shaders/SpatialMappingOcclusion.shader",
-            "Packages/com.unity.render-pipelines.universal/Shaders/SpatialMappingWireframe.shader",
-        };
+        /// <summary>対数版を生成する標準URPの手書きShaderの確定一覧です（13本。Terrainの閉包とDecal Graphは別に生成します）。</summary>
+        public static IReadOnlyList<string> StandardSourcePaths=>OmniStandardUrpSources.HandWrittenShaders;
 
-        /// <summary>製品へ同梱する標準URP Shaderソースの確定一覧です。</summary>
-        public static IReadOnlyList<string> ProductStandardSourcePaths=>s_ProductStandardSourcePaths;
-
-        // URPが既定Materialとして提供するShaderGraphです。購入者がURP既定のDecalを使っても
-        // Radial化できるよう、手書きShaderと同じ製品カタログへ入れます。
-        private static readonly string[] s_ProductStandardShaderGraphPaths=
-        {
-            "Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph",
-        };
-
-        /// <summary>製品へ同梱する標準URP ShaderGraphソースの確定一覧です。</summary>
-        public static IReadOnlyList<string> ProductStandardShaderGraphPaths=>
-            s_ProductStandardShaderGraphPaths;
+        /// <summary>対数版を生成する標準URP Shader Graphの確定一覧です。</summary>
+        public static IReadOnlyList<string> StandardShaderGraphPaths=>
+            new[]{OmniStandardUrpSources.DecalGraph};
 
         public static void RunAndLog()
         {
@@ -77,16 +54,19 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// SRP パッケージ配下の非 Hidden シェーダーを全変換します。
+        /// 標準URPのShader（手書き13本、Terrainの閉包4本、Decal Graph、SSAO）の対数版を、対数への切替の準備と
+        /// 同じ生成（利用者の環境）で全て用意します。検証・テストの前提を揃える入口です。
         /// </summary>
         /// <returns>生成数・スキップ数・失敗したソースパス一覧。</returns>
         public static (int generated, int skipped, List<string> failed) GenerateAll()
         {
-            List<string> targets = CollectProductStandardTargets(
-                s_ProductStandardSourcePaths, out int skipped);
+            var handWritten = new string[OmniStandardUrpSources.HandWrittenShaders.Count];
+            for (int index = 0; index < handWritten.Length; index++)
+                handWritten[index] = OmniStandardUrpSources.HandWrittenShaders[index];
+            List<string> targets = CollectProductStandardTargets(handWritten, out int skipped);
             targets.Sort(StringComparer.Ordinal);
             List<string> graphTargets = CollectProductStandardTargets(
-                s_ProductStandardShaderGraphPaths, out int skippedGraphs);
+                new[] { OmniStandardUrpSources.DecalGraph }, out int skippedGraphs);
             skipped += skippedGraphs;
             if (!OmniShaderPipelineValidator.TryValidateAllPaths(
                     targets, out string validationReport))
@@ -126,14 +106,14 @@ namespace Omni.Editor.Manager
                         OmniL10n.Tr("Omni: SRP Shader Conversion"), path,
                         (float)i / Mathf.Max(1, targets.Count));
 
-                    string result = OmniShaderGenerator.GenerateProductStandard(path);
+                    string result = OmniShaderGenerator.Generate(path);
                     if (result != null) generated++;
                     else failed.Add(path);
                 }
 
-                string ssaoResult = OmniShaderGenerator.GenerateProductSsao();
+                string ssaoResult = OmniShaderGenerator.GenerateSsao();
                 if (ssaoResult != null) generated++;
-                else failed.Add(OmniShaderGenerator.ProductSsaoShaderSourcePath);
+                else failed.Add(OmniShaderGenerator.SsaoShaderSourcePath);
             }
             finally
             {
@@ -144,7 +124,7 @@ namespace Omni.Editor.Manager
             // ShaderGraphは変換器自身が同期importと検証まで行うため、StartAssetEditingの外で生成します。
             for (int i = 0; i < graphTargets.Count; i++)
             {
-                string result = OmniShaderGenerator.GenerateProductStandardShaderGraph(graphTargets[i]);
+                string result = OmniShaderGenerator.Generate(graphTargets[i]);
                 if (result != null) generated++;
                 else failed.Add(graphTargets[i]);
             }

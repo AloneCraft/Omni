@@ -181,12 +181,12 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/Parti
 
             // -------------------------------------
             // Includes
-            #include_with_pragmas "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl"
+            #include_with_pragmas "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl"
 #pragma target 4.5
 
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitForwardPass.hlsl"
+            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitForwardPass.hlsl"
             ENDHLSL
         }
 
@@ -260,7 +260,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/Parti
 
             // -------------------------------------
             // Includes
-            #include_with_pragmas "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl"
+            #include_with_pragmas "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
 #pragma target 4.5
@@ -308,12 +308,12 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/Parti
 
             // -------------------------------------
             // Includes
-            #include_with_pragmas "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl"
+            #include_with_pragmas "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
 #pragma target 4.5
 
-            #include "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesDepthOnlyPass.hlsl"
+            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesDepthOnlyPass.hlsl"
             ENDHLSL
         }
 
@@ -360,7 +360,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/Parti
 
             // -------------------------------------
             // Includes
-            #include_with_pragmas "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl"
+            #include_with_pragmas "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl"
 #pragma target 4.5
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesShadowCasterPass.hlsl"
@@ -404,12 +404,12 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/Parti
 
             // -------------------------------------
             // Includes
-            #include_with_pragmas "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl"
+            #include_with_pragmas "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl"
 #pragma target 4.5
 
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesDepthNormalsPass.hlsl"
+            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesDepthNormalsPass.hlsl"
 
             // -------------------------------------
             // Universal Pipeline keywords
@@ -456,12 +456,12 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/Parti
 
             // -------------------------------------
             // Includes
-            #include_with_pragmas "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl"
+            #include_with_pragmas "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
 #pragma target 4.5
 
-            #include_with_pragmas "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesEditorPass.hlsl"
+            #include_with_pragmas "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesEditorPass.hlsl"
 
             ENDHLSL
         }
@@ -505,12 +505,12 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/Parti
 
             // -------------------------------------
             // Includes
-            #include_with_pragmas "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl"
+            #include_with_pragmas "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl"
 #pragma target 4.5
 
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include_with_pragmas "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesEditorPass.hlsl"
+            #include_with_pragmas "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesEditorPass.hlsl"
 
             ENDHLSL
         }
@@ -543,7 +543,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/Parti
 
             // -------------------------------------
             // Includes
-            #include_with_pragmas "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl"
+            #include_with_pragmas "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
 #pragma target 4.5

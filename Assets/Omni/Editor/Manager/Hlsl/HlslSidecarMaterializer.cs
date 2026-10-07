@@ -224,18 +224,10 @@ namespace Omni.Editor.Manager.Hlsl
         /// プレフィックスごと <c>Assets/Radial/Hlsl/</c> 配下へ鏡映するため、
         /// 異なる由来のファイル同士が衝突することもありません）。
         /// </summary>
-        internal static string DestinationPathForProduct(string logicalPath) =>
-            DestinationPathFor(
-                logicalPath,
-                Omni.Converter.OmniGeneratedAssetPaths.ProductHlslRoot);
-
-        internal static string DestinationPathForUser(string logicalPath) =>
+        internal static string DestinationPathFor(string logicalPath) =>
             DestinationPathFor(
                 logicalPath,
                 Omni.Converter.OmniGeneratedAssetPaths.UserHlslRoot);
-
-        internal static string DestinationPathFor(string logicalPath) =>
-            DestinationPathForProduct(logicalPath);
 
         internal static string DestinationPathFor(string logicalPath, string ownerRoot)
         {

@@ -150,41 +150,6 @@ namespace Omni.Editor.Manager.Radial
                 "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitDepthNormalsPass.hlsl"),
         };
 
-        /// <summary>
-        /// 購入者Shader変換専用のURPプロファイルです。変換規則は製品製造と同一ですが、
-        /// HLSLの参照先は購入者領域に限定し、Assets/Omniを一切書き換えません。
-        /// </summary>
-        internal static readonly RadialPipelineProfile UniversalUser =
-            CloneWithPassFileRoot(
-                Universal,
-                Omni.Converter.OmniGeneratedAssetPaths.UserHlslRoot);
-
-        private static RadialPipelineProfile CloneWithPassFileRoot(
-            RadialPipelineProfile source,
-            string hlslRoot)
-        {
-            var forks = new Dictionary<string, string>();
-            foreach (string logicalPath in source.PassFileForks.Keys)
-            {
-                forks[logicalPath] =
-                    HlslSidecarMaterializer.DestinationPathFor(logicalPath, hlslRoot);
-            }
-
-            return new RadialPipelineProfile
-            {
-                Id = source.Id,
-                GuardMacro = source.GuardMacro,
-                HookSymbols = source.HookSymbols,
-                InjectIncludePath = source.InjectIncludePath,
-                CoreIncludePath = source.CoreIncludePath,
-                ExpectActiveMacro = source.ExpectActiveMacro,
-                PackagePrefixes = source.PackagePrefixes,
-                SkipLightModes = source.SkipLightModes,
-                FullscreenMarkerPaths = source.FullscreenMarkerPaths,
-                PassFileForks = forks,
-            };
-        }
-
         private static Dictionary<string, string> BuildPassFileForks(params string[] logicalPaths)
         {
             var map = new Dictionary<string, string>();

@@ -62,5 +62,5 @@ URP Package Samples の Camera は `PackageSamplesURPAsset` の Renderer 一覧�
 ## 導入後の検証
 
 導入ごとに、元資産が既定パスにあること、GUID差分が意図したImportだけであること、Omniの生成物が
-`Assets/Radial` に限定されることを確認する。標準URP Shaderは同梱カタログで解決し、不足を
-開発用生成器の自動実行で補わない。検証終了後も外部資産をOmni配布一覧へ追加しない。
+`Assets/Radial` に限定されることを確認する。標準URP Shaderの対数版は、対数への切替の準備の段が利用者の環境で生成する
+（検証の途中で、開発用の一括生成を自動実行して補わない）。検証終了後も外部資産をOmni配布一覧へ追加しない。

@@ -253,13 +253,13 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// URPがまだ描画していない（Shader.globalRenderPipelineが空の）Editorでも、同梱Decal Graphの
+        /// URPがまだ描画していない（Shader.globalRenderPipelineが空の）Editorでも、生成したDecal Graphの
         /// Projector Passを読めること。クリーンなプロジェクトのbatchmodeでRadial切替が誤って止まった回帰です。
         /// </summary>
         [Test]
         public void ImportedDecalGraphValidation_DoesNotDependOnTheActivePipelineTag()
         {
-            string shippedPath = OmniShaderGenerator.GetProductStandardOutputPath(DecalPackageGraphPath);
+            string shippedPath = RadialTestShaders.Path("Shaders/Decal.shadergraph");
             string previous = UnityEngine.Shader.globalRenderPipeline;
             try
             {
@@ -285,63 +285,50 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// URP既定のDecal Graphは製品カタログに入り、同梱Graphは変換器の現在の出力と一致しなければいけません。
-        /// Shader名はURP原本（Shader Graphs/Decal）と衝突しない同梱名にします。
+        /// URP既定のDecal Graphは対数版の生成一覧に入り、生成したGraphはDecal Projectorの復元契約を満たし、元GraphのPass構成を変えません。
+        /// Shader名はURP原本（Shader Graphs/Decal）と衝突しない名前にします。
         /// </summary>
         [Test]
-        public void ShippedDecalShaderGraph_IsCatalogedAndMatchesConverterOutput()
+        public void GeneratedDecalShaderGraph_IsRegisteredAndKeepsTheProjectorContract()
         {
             CollectionAssert.Contains(
-                OmniSrpShaderBatchGenerator.ProductStandardShaderGraphPaths, DecalPackageGraphPath);
-            string shippedPath = OmniShaderGenerator.GetProductStandardOutputPath(DecalPackageGraphPath);
+                OmniSrpShaderBatchGenerator.StandardShaderGraphPaths, DecalPackageGraphPath);
+            string generatedPath = RadialTestShaders.Path("Shaders/Decal.shadergraph");
             Assert.AreEqual(
-                "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Decal.shadergraph", shippedPath);
+                Converter.RadialMaterialConverter.GetOmniOutputPath(DecalPackageGraphPath), generatedPath);
             var source = AssetDatabase.LoadAssetAtPath<UnityEngine.Shader>(DecalPackageGraphPath);
-            var shipped = AssetDatabase.LoadAssetAtPath<UnityEngine.Shader>(shippedPath);
+            var generated = RadialTestShaders.Load("Shaders/Decal.shadergraph");
             Assert.IsNotNull(source);
-            Assert.IsNotNull(shipped, "同梱Decal Graphがありません（Manufacture Standard URP Shaders）。");
 
-            // カタログの項目は元Graphの実参照（GUID、localId、パス）と同梱Graphを結ぶ
+            // 元Graphの実参照と、生成したGraphが結ばれる
             Assert.IsTrue(Converter.OmniShaderCatalogResolver.TryResolve(
                 source, out UnityEngine.Shader resolved, out string reason), reason);
-            Assert.That(resolved, Is.SameAs(shipped));
-            OmniShaderCatalog.Entry entry = null;
-            foreach (OmniShaderCatalog.Entry item in Converter.OmniShaderCatalogResolver.Catalog.Entries)
-            {
-                if (item.OmniShader == shipped) entry = item;
-            }
-            Assert.IsNotNull(entry);
-            Assert.IsTrue(AssetDatabase.TryGetGUIDAndLocalFileIdentifier(
-                source, out string sourceGuid, out long sourceLocalId));
-            Assert.AreEqual(sourceGuid, entry.SourceGuid);
-            Assert.AreEqual(sourceLocalId, entry.SourceLocalId);
-            Assert.AreEqual(DecalPackageGraphPath, entry.SourcePath);
+            Assert.That(resolved, Is.SameAs(generated));
+            Assert.IsTrue(Converter.OmniShaderCatalogResolver.TryResolveSource(
+                generated, out UnityEngine.Shader resolvedSource, out reason), reason);
+            Assert.That(resolvedSource, Is.SameAs(source));
 
-            // 同梱名はURP原本と衝突しない
-            Assert.AreEqual("Omni/Radial/com.unity.render-pipelines.universal/Shaders/Decal", shipped.name);
-            Assert.AreNotEqual(source.name, shipped.name);
-
-            // 同梱Graphは変換器の現在の出力と一致する
-            Assert.IsFalse(OmniShaderGenerator.IsProductStandardShaderStale(
-                DecalPackageGraphPath, out string staleReason), staleReason);
+            // 生成名はURP原本と衝突しない
+            Assert.AreEqual("Omni/Radial/com.unity.render-pipelines.universal/Shaders/Decal", generated.name);
+            Assert.AreNotEqual(source.name, generated.name);
 
             // Decal Projectorの復元契約を満たし、元GraphのPass構成を変えない
             Assert.IsTrue(Converter.OmniShaderGraphInjector.TryValidateDecalProjectorGraph(
-                File.ReadAllText(Path.GetFullPath(shippedPath)), out string contractReason), contractReason);
-            CollectionAssert.AreEqual(ReadPassNames(source), ReadPassNames(shipped));
+                File.ReadAllText(Path.GetFullPath(generatedPath)), out string contractReason), contractReason);
+            CollectionAssert.AreEqual(ReadPassNames(source), ReadPassNames(generated));
         }
 
         /// <summary>
-        /// 同梱の対数Shader（Assets/Omni/Radial）は利用者のShaderとして作り直しません。作り直すと
-        /// 同名の写しがAssets/Radial/User/Omni/Radialへでき、同梱Decal Graphと衝突しました。
+        /// 利用者の環境で生成した対数のShader（Assets/Radial）と、Omniが自分で書いた対数のShader
+        /// （Assets/Omni/Radial/Diagnostics）は、利用者のShaderとして作り直しません。作り直すと同名の写しができ、衝突します。
         /// </summary>
         [Test]
-        public void ShippedRadialShaders_AreNeverRegeneratedAsUserShaders()
+        public void GeneratedAndOmniOwnedRadialShaders_AreNeverRegeneratedAsUserShaders()
         {
             Assert.IsTrue(Converter.RadialMaterialConverter.ShouldSkip(
-                "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Decal.shadergraph"));
+                "Assets/Omni/Radial/Diagnostics/UnsupportedConversion.shader"));
             Assert.IsTrue(Converter.RadialMaterialConverter.ShouldSkip(
-                "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader"));
+                Converter.OmniStandardUrpSources.GetGeneratedShaderPath("Shaders/Lit.shader")));
             Assert.IsFalse(Converter.RadialMaterialConverter.ShouldSkip(
                 "Assets/SharedAssets/Shaders/Water.shadergraph"));
         }
@@ -1124,23 +1111,11 @@ namespace Omni.Editor.Manager.Tests
                 // 専用規則の回帰は OmniTerrainShaderClosureGeneratorTests が担当します。
                 if (OmniTerrainShaderClosureGenerator.IsTerrainClosureSource(path)) continue;
 
-                string shippedPath=OmniShaderGenerator.GetProductStandardOutputPath(path);
-                bool shippedStandard=!string.IsNullOrEmpty(shippedPath)&&
-                    File.Exists(Path.GetFullPath(shippedPath));
-                string omniPath=shippedStandard
-                    ?shippedPath
-                    :Converter.RadialMaterialConverter.GetOmniOutputPath(path);
-                if (!File.Exists(Path.GetFullPath(omniPath)))
-                {
-                    if(shippedStandard) stale.Add(omniPath+": 同梱標準Shaderがありません");
-                    continue;
-                }
+                string omniPath=Converter.RadialMaterialConverter.GetOmniOutputPath(path);
+                if (!File.Exists(Path.GetFullPath(omniPath))) continue;
 
                 inspected++;
-                bool isStale=shippedStandard
-                    ?OmniShaderGenerator.IsProductStandardShaderStale(path,out string reason)
-                    :OmniShaderGenerator.IsGeneratedShaderStale(path,out reason);
-                if (isStale)
+                if (OmniShaderGenerator.IsGeneratedShaderStale(path,out string reason))
                     stale.Add($"{omniPath}: {reason}");
             }
 

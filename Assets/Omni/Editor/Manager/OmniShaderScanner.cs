@@ -173,8 +173,8 @@ namespace Omni.Editor.Manager
                 string problemDetail = string.Empty;
                 Shader actualShader = LoadShader(actualPath);
 
-                // 製品同梱ShaderはAssets/RadialではなくAssets/Omni/Radialにあるため、
-                // パス規則より先にカタログの実参照から元URP Shaderへ戻します。
+                // 標準URP Shaderから生成した対数Shaderは、パス規則より先に生成の対応（OmniShaderCatalogResolver）で
+                // 元URP Shaderへ戻します。
                 if (actualShader != null &&
                     Omni.Converter.OmniShaderCatalogResolver.TryResolveSource(
                         actualShader,out Shader catalogSource,out _))

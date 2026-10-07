@@ -103,16 +103,6 @@ namespace Omni.Editor.Manager
     /// Terrain Material を置換する直前の Editor 経路から呼び出します。
     /// </para>
     /// </summary>
-    /// <summary>Terrain閉包の生成先です。</summary>
-    public enum TerrainClosureTarget
-    {
-        /// <summary>開発時の製品同梱の製造（<c>Assets/Omni/Radial</c>、HLSLは製品のルート、閉包manifestを書く）。</summary>
-        Product = 0,
-
-        /// <summary>利用者の環境の生成（<c>Assets/Radial/User</c>、HLSLは利用者のルート。対数への切替時に作る）。</summary>
-        User = 1,
-    }
-
     public static class OmniTerrainShaderClosureGenerator
     {
         internal const string TerrainLitSourcePath =
@@ -136,9 +126,6 @@ namespace Omni.Editor.Manager
             "Hidden/Universal Render Pipeline/Terrain/Lit (Base Pass)";
         private const string NativeTerrainBasemapGenShaderName =
             "Hidden/Universal Render Pipeline/Terrain/Lit (Basemap Gen)";
-        private const string GeneratedManifestPath =
-            OmniGeneratedAssetPaths.ProductUniversalRenderPipelineRoot+
-            "/Terrain/TerrainRadialShaderClosure.manifest.json";
         private const string PackageRoot = "Packages/com.unity.render-pipelines.universal/";
 
         private static readonly SourceSpec[] s_SourceSpecs =
@@ -148,16 +135,6 @@ namespace Omni.Editor.Manager
             new SourceSpec("TerrainLitBase", TerrainLitBaseSourcePath, true),
             new SourceSpec("TerrainLitBasemapGen", TerrainLitBasemapGenSourcePath, false),
         };
-
-        /// <summary>製品へ同梱するTerrain依存閉包の確定ソース一覧です。</summary>
-        public static IReadOnlyList<string> ProductStandardSourcePaths =>
-            new[]
-            {
-                TerrainLitSourcePath,
-                TerrainLitAddSourcePath,
-                TerrainLitBaseSourcePath,
-                TerrainLitBasemapGenSourcePath,
-            };
 
         /// <summary>
         /// Terrain 専用閉包に属する URP Shader かを返します。
@@ -196,12 +173,6 @@ namespace Omni.Editor.Manager
         /// <returns>閉包の成否、source fingerprint、生成先と不足依存を含む診断結果。</returns>
         public static TerrainShaderClosureResult Generate()
         {
-            return Generate(TerrainClosureTarget.Product);
-        }
-
-        /// <summary>指定した生成先へ閉包を生成します（<see cref="Generate()"/>と同じ検証と書換え）。</summary>
-        public static TerrainShaderClosureResult Generate(TerrainClosureTarget target)
-        {
             var sources = new Dictionary<string, string>(StringComparer.Ordinal);
             var readFailures = new List<string>();
 
@@ -226,15 +197,13 @@ namespace Omni.Editor.Manager
                     readFailures);
             }
 
-            if (!TryBuildArtifacts(sources, target, out List<StagedArtifact> artifacts, out TerrainShaderClosureResult build))
+            if (!TryBuildArtifacts(sources, out List<StagedArtifact> artifacts, out TerrainShaderClosureResult build))
             {
                 return build;
             }
 
             // TerrainLitが読むpass fileのRadial版（TerrainLitPasses.hlsl等）を、閉包と同じ生成先のHLSLのルートへ用意します。
-            // 製品の製造では後に続く標準Shaderの生成が作るため、利用者の環境の生成でだけここで作ります。
-            if (target == TerrainClosureTarget.User &&
-                !OmniShaderGenerator.EnsurePassFileSidecarsFor(RadialPipelineProfile.UniversalUser, out string sidecarError))
+            if (!OmniShaderGenerator.EnsurePassFileSidecarsFor(RadialPipelineProfile.Universal, out string sidecarError))
             {
                 return CreateFailure(
                     TerrainShaderClosureStatus.PublishFailed,
@@ -334,17 +303,7 @@ namespace Omni.Editor.Manager
             out Dictionary<string, string> outputByPath)
         {
             outputByPath = new Dictionary<string, string>(StringComparer.Ordinal);
-            return BuildInMemoryForTests(sourceByPath, TerrainClosureTarget.Product, out outputByPath);
-        }
-
-        /// <summary>指定した生成先の閉包を、ディスクへ書き込まずに構築します。</summary>
-        internal static TerrainShaderClosureResult BuildInMemoryForTests(
-            IReadOnlyDictionary<string, string> sourceByPath,
-            TerrainClosureTarget target,
-            out Dictionary<string, string> outputByPath)
-        {
-            outputByPath = new Dictionary<string, string>(StringComparer.Ordinal);
-            if (!TryBuildArtifacts(sourceByPath, target, out List<StagedArtifact> artifacts, out TerrainShaderClosureResult result))
+            if (!TryBuildArtifacts(sourceByPath, out List<StagedArtifact> artifacts, out TerrainShaderClosureResult result))
             {
                 return result;
             }
@@ -380,17 +339,14 @@ namespace Omni.Editor.Manager
             return TryRewriteReferences(source, replacements, requiredReferences, out rewritten, out missingReferences);
         }
 
-        /// <summary>生成先ごとの出力パスです。</summary>
-        internal static string GetOutputPath(string sourcePath, TerrainClosureTarget target)
+        /// <summary>閉包の各Shaderの出力パスです（利用者の環境の生成先）。</summary>
+        internal static string GetOutputPath(string sourcePath)
         {
-            return target == TerrainClosureTarget.Product
-                ? OmniShaderGenerator.GetProductStandardOutputPath(sourcePath)
-                : RadialMaterialConverter.GetOmniOutputPath(sourcePath);
+            return RadialMaterialConverter.GetOmniOutputPath(sourcePath);
         }
 
         private static bool TryBuildArtifacts(
             IReadOnlyDictionary<string, string> sourceByPath,
-            TerrainClosureTarget target,
             out List<StagedArtifact> artifacts,
             out TerrainShaderClosureResult result)
         {
@@ -446,10 +402,7 @@ namespace Omni.Editor.Manager
                 SourceSpec spec = s_SourceSpecs[i];
                 string source = sourceByPath[spec.SourcePath];
                 OmniShaderPatcher.PatchResult patch = OmniShaderGenerator.PatchText(
-                    source, spec.SourcePath,
-                    target == TerrainClosureTarget.Product
-                        ? RadialPipelineProfile.Universal
-                        : RadialPipelineProfile.UniversalUser);
+                    source, spec.SourcePath, RadialPipelineProfile.Universal);
                 if (!patch.Parsed)
                 {
                     diagnostics.Add(spec.SourcePath + ": ShaderLab 解析に失敗しました。");
@@ -503,32 +456,19 @@ namespace Omni.Editor.Manager
                 artifacts.Add(new StagedArtifact(
                     spec.Id,
                     spec.SourcePath,
-                    GetOutputPath(spec.SourcePath, target),
+                    GetOutputPath(spec.SourcePath),
                     rewritten,
                     ComputeSha256(source),
                     patch.InjectedCount,
                     true));
             }
 
-            string terrainLitOutputPath = GetOutputPath(TerrainLitSourcePath, target);
-            // 閉包manifestは製品の製造の記録です。利用者の環境の生成は書きません（生成物のGUIDはGenerated.manifest.jsonが保つ）。
-            if (target == TerrainClosureTarget.Product)
-            {
-                string manifest = BuildManifest(fingerprint, artifacts);
-                artifacts.Add(new StagedArtifact(
-                    "manifest",
-                    null,
-                    GeneratedManifestPath,
-                    manifest,
-                    null,
-                    0,
-                    false));
-            }
+            string terrainLitOutputPath = GetOutputPath(TerrainLitSourcePath);
 
             string[] generatedPaths = new string[s_SourceSpecs.Length];
             for (int i = 0; i < s_SourceSpecs.Length; i++)
             {
-                generatedPaths[i] = GetOutputPath(s_SourceSpecs[i].SourcePath, target);
+                generatedPaths[i] = GetOutputPath(s_SourceSpecs[i].SourcePath);
             }
 
             result = new TerrainShaderClosureResult(
@@ -980,80 +920,6 @@ namespace Omni.Editor.Manager
             }
         }
 
-        private static string BuildManifest(string sourceFingerprint, List<StagedArtifact> artifacts)
-        {
-            var entries = new List<TerrainClosureManifestEntry>();
-            for (int i = 0; i < artifacts.Count; i++)
-            {
-                StagedArtifact artifact = artifacts[i];
-                if (!artifact.IsShader)
-                {
-                    continue;
-                }
-
-                entries.Add(new TerrainClosureManifestEntry
-                {
-                    id = artifact.Id,
-                    sourcePath = artifact.SourcePath,
-                    sourceHash = artifact.SourceHash,
-                    generatedPath = artifact.OutputPath,
-                    generatedShaderName = GetGeneratedShaderNameForSource(artifact.SourcePath),
-                    injectedPassCount = artifact.InjectedPassCount,
-                });
-            }
-
-            var manifest = new TerrainClosureManifest
-            {
-                schemaVersion = TerrainShaderClosureResult.CurrentSchemaVersion,
-                sourceFingerprint = sourceFingerprint,
-                urpPackageId = TryReadUrpPackageId(),
-                entries = entries.ToArray(),
-            };
-            return JsonUtility.ToJson(manifest, true) + "\n";
-        }
-
-        /// <summary>
-        /// PackageInfo API の実装差異に依存せず、実際に変換対象として読んだ
-        /// URP package.json からパッケージ識別子を復元する。
-        /// </summary>
-        private static string TryReadUrpPackageId()
-        {
-            try
-            {
-                string terrainLitFullPath = UnityAssetPathResolver.GetFullPath(TerrainLitSourcePath);
-                if (string.IsNullOrEmpty(terrainLitFullPath))
-                {
-                    return null;
-                }
-
-                string packageDirectory = Directory.GetParent(terrainLitFullPath)?.Parent?.Parent?.FullName;
-                if (string.IsNullOrEmpty(packageDirectory))
-                {
-                    return null;
-                }
-
-                string packageJsonPath = Path.Combine(packageDirectory, "package.json");
-                if (!File.Exists(packageJsonPath))
-                {
-                    return null;
-                }
-
-                TerrainPackageManifest package = JsonUtility.FromJson<TerrainPackageManifest>(
-                    File.ReadAllText(packageJsonPath));
-                if (package == null || string.IsNullOrEmpty(package.name) ||
-                    string.IsNullOrEmpty(package.version))
-                {
-                    return null;
-                }
-
-                return package.name + "@" + package.version;
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
         private static TerrainShaderClosureResult CreateFailure(
             TerrainShaderClosureStatus status,
             string fingerprint,
@@ -1201,31 +1067,5 @@ namespace Omni.Editor.Manager
             internal string BackupPath { get; }
         }
 
-        [Serializable]
-        private sealed class TerrainPackageManifest
-        {
-            public string name = string.Empty;
-            public string version = string.Empty;
-        }
-
-        [Serializable]
-        private sealed class TerrainClosureManifest
-        {
-            public string schemaVersion;
-            public string sourceFingerprint;
-            public string urpPackageId;
-            public TerrainClosureManifestEntry[] entries;
-        }
-
-        [Serializable]
-        private sealed class TerrainClosureManifestEntry
-        {
-            public string id;
-            public string sourcePath;
-            public string sourceHash;
-            public string generatedPath;
-            public string generatedShaderName;
-            public int injectedPassCount;
-        }
     }
 }

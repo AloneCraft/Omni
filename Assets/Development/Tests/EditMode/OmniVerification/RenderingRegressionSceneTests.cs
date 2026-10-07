@@ -276,12 +276,12 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
-        public void SharedFixture_DecalUsesOmniPatternOnUrpGraphAndRadialVersionUsesBundledGraph()
+        public void SharedFixture_DecalUsesOmniPatternOnUrpGraphAndRadialVersionUsesGeneratedGraph()
         {
             const string urpDecalGraphPath =
                 "Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph";
-            const string bundledRadialGraphPath =
-                "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Decal.shadergraph";
+            string bundledRadialGraphPath =
+                Omni.Converter.OmniStandardUrpSources.GetGeneratedShaderPath("Shaders/Decal.shadergraph");
 
             Assert.That(AssetDatabase.AssetPathToGUID(Editor.RenderingRegressionSceneBuilder.DecalMaterialPath),
                 Is.EqualTo("f4bae0fedc991cc46abfeb312b837a8a"));
@@ -312,13 +312,12 @@ namespace Omni.Verification.Tests
             Assert.That(pattern.GetPixel(pattern.width / 2, 2).a, Is.EqualTo(0f));
             Assert.That(pattern.GetPixel(pattern.width / 2, pattern.height / 2).a, Is.EqualTo(1f));
 
-            // Radial版は利用者環境で生成せず、同梱カタログのDecal Graphを使う。
+            // Radial版は、対数への切替の準備と同じ生成（利用者の環境）で作ったDecal Graphを使う。
             Assert.That(
                 Omni.Converter.RadialMaterialPreparationService.TryResolveRadialShader(
-                    projector.material.shader, false, out UnityEngine.Shader radial, out bool changed,
+                    projector.material.shader, true, out UnityEngine.Shader radial, out _,
                     out string reason),
                 Is.True, reason);
-            Assert.That(changed, Is.False);
             Assert.That(AssetDatabase.GetAssetPath(radial), Is.EqualTo(bundledRadialGraphPath));
             StringAssert.Contains(
                 "RadialPreserveDecalAlpha (Custom Function)",

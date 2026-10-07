@@ -352,21 +352,16 @@ namespace Omni.Development.ShaderManufacturing
             return comparison;
         }
 
-        /// <summary>目録（OmniShaderCatalog）の全組を比べます。目録が無ければ空。</summary>
+        /// <summary>標準URP Shaderと、利用者の環境に生成した対数版の全組を比べます。生成していない組は含みません。</summary>
         internal static List<PairComparison> CompareCatalog()
         {
             var result = new List<PairComparison>();
-            OmniShaderCatalog catalog = OmniShaderCatalogResolver.Catalog;
-            if (catalog == null)
+            foreach (string sourcePath in OmniShaderCatalogResolver.SourcePaths)
             {
-                return result;
-            }
-
-            foreach (OmniShaderCatalog.Entry entry in catalog.Entries)
-            {
-                if (entry?.SourceShader != null && entry.OmniShader != null)
+                Shader source = AssetDatabase.LoadAssetAtPath<Shader>(sourcePath);
+                if (source != null && OmniShaderCatalogResolver.TryResolve(source, out Shader omni, out _))
                 {
-                    result.Add(Compare(entry.SourceShader, entry.OmniShader));
+                    result.Add(Compare(source, omni));
                 }
             }
 
@@ -374,21 +369,15 @@ namespace Omni.Development.ShaderManufacturing
         }
 
         /// <summary>
-        /// 目録の URP 原本が使う keyword の和集合です。手書き Shader の宣言のうち、これだけでできた行は URP の軸
+        /// 標準URP Shader（対数版を生成する一覧）の原本が使う keyword の和集合です。手書き Shader の宣言のうち、これだけでできた行は URP の軸
         /// （Omni が所有しない）として Budget から除きます。
         /// </summary>
         internal static HashSet<string> UrpOwnedKeywords()
         {
             var result = new HashSet<string>(StringComparer.Ordinal);
-            OmniShaderCatalog catalog = OmniShaderCatalogResolver.Catalog;
-            if (catalog == null)
+            foreach (string sourcePath in OmniShaderCatalogResolver.SourcePaths)
             {
-                return result;
-            }
-
-            foreach (OmniShaderCatalog.Entry entry in catalog.Entries)
-            {
-                foreach (PassStage stage in Collect(entry?.SourceShader))
+                foreach (PassStage stage in Collect(AssetDatabase.LoadAssetAtPath<Shader>(sourcePath)))
                 {
                     result.UnionWith(stage.Keywords);
                 }

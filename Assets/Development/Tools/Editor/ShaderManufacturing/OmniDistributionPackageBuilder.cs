@@ -22,9 +22,6 @@ namespace Omni.Editor.Manager
             "Assets/Omni/Documentation",
             "Assets/Omni/Editor",
             "Assets/Omni/Radial/Diagnostics",
-            "Assets/Omni/Radial/Resources",
-            "Assets/Omni/Radial/Universal Render Pipeline",
-            "Assets/Omni/Radial/Hlsl",
             "Assets/Omni/Localization",
             "Assets/Omni/Resources",
             "Assets/Omni/Runtime",
@@ -48,17 +45,6 @@ namespace Omni.Editor.Manager
 
         public static string Export()
         {
-            OmniShaderCatalog catalog=AssetDatabase.LoadAssetAtPath<OmniShaderCatalog>(
-                OmniGeneratedAssetPaths.ProductShaderCatalogPath);
-            if(catalog==null||
-                catalog.Entries.Count!=OmniStandardUrpShaderManufacturer.ProductCatalogEntryCount)
-            {
-                throw new InvalidOperationException(
-                    "Verified OmniShaderCatalog with "+
-                    OmniStandardUrpShaderManufacturer.ProductCatalogEntryCount+
-                    " entries is required before export.");
-            }
-
             var paths=new HashSet<string>(StringComparer.Ordinal);
             paths.Add("Assets/Omni");
             paths.Add("Assets/Omni/Third-Party Notices.txt");
@@ -147,8 +133,6 @@ namespace Omni.Editor.Manager
                 }
             }
 
-            Require(paths,OmniGeneratedAssetPaths.ProductShaderCatalogPath);
-            Require(paths,OmniStandardUrpShaderManufacturer.ManifestPath);
             Require(paths,"Assets/Omni/Runtime/Sharders/RadialCameraMotionVectors.shader");
             Require(paths,"Assets/Omni/Third-Party Notices.txt");
             Require(paths,

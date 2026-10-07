@@ -851,10 +851,9 @@ namespace Omni.Verification.Tests
         [Test]
         public void TerminalRadialLitShader_ImportsShadowCasterPass()
         {
-            const string shaderPath =
-                "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader";
-            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(shaderPath);
-            Assert.That(shader, Is.Not.Null, shaderPath + " を読み込めません。");
+            Shader shader = Omni.Converter.OmniStandardUrpSources.EnsureGenerated("Shaders/Lit.shader", out string generationReason);
+            Assert.That(shader, Is.Not.Null, "対数のLitを生成できません: " + generationReason);
+            string shaderPath = AssetDatabase.GetAssetPath(shader);
 
             // Material.FindPass は SRP が未初期化の batch EditMode では fallback の
             // 1 pass だけを返す。専用Cameraの空描画で実際のURPを初期化して検査する。
@@ -1121,11 +1120,10 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
-        public void GlobalSsaoResource_UsesGeneratedRadialAndStandardCompatibleShader()
+        public void GeneratedSsaoShader_IsRadialAndStandardCompatible()
         {
-            const string generatedPath =
-                "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Utils/" +
-                "ScreenSpaceAmbientOcclusion.shader";
+            string generatedPath = Omni.Editor.Manager.OmniShaderGenerator.GenerateSsao();
+            Assert.That(generatedPath, Is.Not.Null.And.Not.Empty, "SSAO shaderを生成できません。");
             Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(generatedPath);
             Assert.That(shader, Is.Not.Null, generatedPath);
             Assert.That(
@@ -1147,11 +1145,6 @@ namespace Omni.Verification.Tests
 
             string guid = AssetDatabase.AssetPathToGUID(generatedPath);
             Assert.That(guid, Is.Not.Empty);
-            const string globalSettingsPath =
-                "Assets/Settings/UniversalRenderPipelineGlobalSettings.asset";
-            string settings = File.ReadAllText(globalSettingsPath);
-            Assert.That(settings, Does.Contain("guid: " + guid),
-                "URP core resourceは生成済みRadial/Standard互換SSAOへ接続します。");
 
             Shader standard = Shader.Find(
                 "Hidden/Universal Render Pipeline/ScreenSpaceAmbientOcclusion");

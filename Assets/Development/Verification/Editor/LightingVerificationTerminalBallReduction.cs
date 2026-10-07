@@ -95,8 +95,8 @@ namespace Omni.Verification.Editor
                 if (controlLayer < 0)
                     throw new InvalidOperationException("No unused layer is available for the ball reduction fixture.");
                 report.AppendLine($"fixtureLayer={controlLayer}; named={LayerMask.LayerToName(controlLayer)}");
-                Shader productShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader");
-                if (productShader == null || ShaderUtil.ShaderHasError(productShader)) throw new InvalidOperationException("Product Lit shader unavailable.");
+                Shader productShader = Omni.Converter.OmniStandardUrpSources.EnsureGenerated("Shaders/Lit.shader", out string litReason);
+                if (productShader == null || ShaderUtil.ShaderHasError(productShader)) throw new InvalidOperationException("Radial Lit shader unavailable: " + litReason);
                 for (int i = 0; i < names.Length; i++)
                 {
                     Transform source = ball.Find("Ball/" + names[i]);

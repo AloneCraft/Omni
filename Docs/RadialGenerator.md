@@ -46,13 +46,13 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 
 - Shader Graph は出どころ（プロジェクト・URP・ほかのパッケージ）によらず、一般の注入器（`OmniShaderGraphInjector`）で利用者の環境に生成します（`Assets/Radial/User/...`、追跡しない）。
   - 例: URP 同梱の AutodeskInteractive・SpeedTree8_PBRLit・SpeedTree9_URP。
-  - URP 同梱の手書き `.shader` だけは、カタログ（手で fork を検証した版）を正本にします（`RadialMaterialPreparationService`）。
+  - URP 同梱の手書き `.shader`（17本。Terrain Lit の閉包4本を含む）と Decal Graph も、同じく対数への切替の準備の段で利用者の環境に生成します（同梱はしません）。元のShaderと生成物の対応は、`OmniStandardUrpSources` の一覧と出力先の規則で決まります（`OmniShaderCatalogResolver`）。生成物は、切替の準備のたびに現在の変換規則で作り直します（内容が同じなら書き込まず、判定はEditorのセッションにつき1回です）。
 - 一般の注入（Vertex の Position）は、物理照明の約束を確かめた URP の Lit／Unlit の SubTarget だけを通します。それ以外は理由付きで止めます（`OmniShaderGraphInjector.TryValidateGeneralSubTargets`）。
   - 止めるもの: Canvas・UI、2D の Sprite、Six-way、Terrain Lit、URP 以外の Target だけの Graph。
   - 専用の経路: Fullscreen と Decal。
   - Fullscreen: 頂点は変換しません。Scene Depth ノード（と Custom Function の `SampleSceneDepth`）は、写像後の深度を物理の深度へ戻して返します。Depth Write を有効にした Graph は、深度のブロック（Eye／Linear01／Raw）の手前に `RadialFullscreenDepth` を挟み、Graph が書く物理の深度を写像後の深度へ直します。写像は視線の向きを保つので、画面の位置はそのままです。「当たらない」画素の印（Eye の 1e20 m 以上、Linear01 の 1 以上、Raw の far）はそのまま書きます。見本は `Assets/Omni/Verification/Functions/Shaders/GraphSamples/DepthMarch.unity`（`Documentation/ShaderGraphSamples.md`）。
 - Shader Graph 10 より前の形式（Master Node の形式）の Graph は、Shader Graph の取り込みと同じ方法で今の形式へ上げてから注入します（`OmniShaderGraphLegacyUpgrader`）。
-- URP 同梱の全シェーダーが「カタログ・一般の Graph・Fullscreen・対象外（2D）・変換しない・Runtime 未対応（Terrain の detail・草）」のどれかに分類されていることは、`UrpShaderCoverageTests` が確かめます。URP を更新してシェーダーが増えたら、ここで失敗します。
+- URP 同梱の全シェーダーが「変換の一覧（`OmniStandardUrpSources`）・一般の Graph・Fullscreen・対象外（2D）・変換しない・Runtime 未対応（Terrain の detail・草）」のどれかに分類されていることは、`UrpShaderCoverageTests` が確かめます。URP を更新してシェーダーが増えたら、ここで失敗します。
 
 ## Shader Graph の変換できる範囲
 
@@ -113,7 +113,7 @@ Color、Depth、Picking、境界の投影は同じ空間契約を満たします
 - DepthNormals系の元HLSL（Lit、BakedLit、SimpleLit、Unlit、共通`DepthNormalsPass.hlsl`、`Terrain/TerrainLitDepthNormalsPass.hlsl`）もfork対象にし、Forwardと同じ深度へ写します。
 - URP 17.6のParticle Passが使う`GetParticleVertexPositionInputs`は、Radialの頂点フックより前に定義されるため変換されません。Forwardと同じく、深度・選択のPassでもフック済みの`GetVertexPositionInputs`へ置き換えます。
 - Shader Graphの物体用Pass（ForwardLit、Unlit、DepthOnly、DepthNormals、DepthNormalsOnly）も同じ深度を書きます（`RadialWarpNode.hlsl`がURPのvert/fragを包む）。方向の正規化は`normalize`型で書きます。`v / length(v)`はGPUの最適化でPassごとに別の命令列になり、深度が数ulpずれてDepth Primingで画素が欠けました（`LogDepthGpuTests.GeneratedGraph_*`、`run-shader-graph-module-verification`で検査）。
-- 製造済みの製品Shaderでこの契約が成り立つことは `LogDepthRegressionTests.ProductShaders_DepthPrepassesWriteFragmentDepthWhenForwardDoes` が検査します。Depth Primingを無効にしたときだけ正しく見えることを、対応済みの根拠にしません。
+- 生成した対数のURP Shaderでこの契約が成り立つことは `LogDepthRegressionTests.ProductShaders_DepthPrepassesWriteFragmentDepthWhenForwardDoes` が検査します。Depth Primingを無効にしたときだけ正しく見えることを、対応済みの根拠にしません。
 
 現行の製品不変条件はURP Forward／Forward+です。Deferred／Deferred+は生成したGBuffer passの`LightMode`を非対応tagへ変更し、RadialCameraを含むSceneのPlayer buildではvalidatorが拒否します。標準meshのLit／ComplexLit／SimpleLit／BakedLit／Unlit、URP Particle、SpeedTree 7／7 Billboard／8、Terrain表面を専用sidecarで扱います。Spatial Mapping Occlusion／Wireframeはinline pass専用rewriteでRadial fragment depthを出力します。Terrainのtree/detail foliageは別描画経路であり、現時点ではRadial対応に含めません。Shader Graph、VFX Graph、Decalは既存の専用変換経路を使用します（VFX Graph は下の節）。URP の 2D のシェーダー（Sprite・Mesh2D・Sprite Mask、VFX の Sprite 用の Graph）は Radial へ変換しません（2026-09-30 のユーザー判断 RENDER-2D-001、`OmniRadialExemptShaders`）。
 

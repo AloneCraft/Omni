@@ -50,13 +50,14 @@ namespace Omni.Editor.Manager.Tests
                     "元のMaterialを書き換えてはいけません。");
             }
             {
-                //URP既定のDecal GraphのMaterialは、利用者環境で生成せず同梱カタログのDecal Graphへ解決する
+                //URP既定のDecal GraphのMaterialは、利用者の環境で生成した対数のDecal Graphへ解決する
                 if (!AssetDatabase.IsValidFolder(Folder))
                 {
                     AssetDatabase.CreateFolder("Assets", "__RadialMaterialPreparationServiceTests");
                 }
                 var urpDecal = AssetDatabase.LoadAssetAtPath<Shader>(UrpDecalGraphPath);
                 Assert.That(urpDecal, Is.Not.Null);
+                RadialTestShaders.Load("Shaders/Decal.shadergraph");
                 Assert.That(OmniShaderCatalogResolver.TryResolve(
                         urpDecal, out Shader bundled, out string catalogReason),
                     Is.True, catalogReason);

@@ -58,17 +58,9 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void DestinationPathFor_MirrorsFullPath()
+        public void DestinationPathFor_MirrorsFullPathOutsideProductArea()
         {
-            string dest = HlslSidecarMaterializer.DestinationPathForProduct(LitForwardPassPath);
-            Assert.AreEqual(
-                "Assets/Omni/Radial/Hlsl/"+LitForwardPassPath,dest);
-        }
-
-        [Test]
-        public void DestinationPathForUser_MirrorsFullPathOutsideProductArea()
-        {
-            string dest = HlslSidecarMaterializer.DestinationPathForUser(LitForwardPassPath);
+            string dest = HlslSidecarMaterializer.DestinationPathFor(LitForwardPassPath);
             Assert.AreEqual("Assets/Radial/Hlsl/" + LitForwardPassPath, dest);
             StringAssert.DoesNotStartWith("Assets/Omni/", dest);
         }
@@ -77,7 +69,7 @@ namespace Omni.Editor.Manager.Tests
         public void UserProfile_RedirectsEveryChangedHlslToUserOwnership()
         {
             foreach (string destination in
-                     RadialPipelineProfile.UniversalUser.PassFileForks.Values)
+                     RadialPipelineProfile.Universal.PassFileForks.Values)
             {
                 StringAssert.StartsWith("Assets/Radial/Hlsl/", destination);
                 StringAssert.DoesNotStartWith("Assets/Omni/", destination);
@@ -100,7 +92,7 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.IsTrue(result.Parsed, "Lit.shader の ShaderLab 解析に失敗しました。");
 
-            string sidecar = HlslSidecarMaterializer.DestinationPathForProduct(LitForwardPassPath);
+            string sidecar = HlslSidecarMaterializer.DestinationPathFor(LitForwardPassPath);
             StringAssert.Contains($"#include \"{sidecar}\"", result.Text,
                 "LitForwardPass.hlsl への include がサイドカーへ差し替わっていません。");
             StringAssert.DoesNotContain($"#include \"{LitForwardPassPath}\"", result.Text,
@@ -317,7 +309,7 @@ namespace Omni.Editor.Manager.Tests
                     ParticlesEditorPassPath, out string sidecarPath),
                 "Particle Editor passが製品sidecar生成対象に登録されていません。");
             Assert.AreEqual(
-                HlslSidecarMaterializer.DestinationPathForProduct(
+                HlslSidecarMaterializer.DestinationPathFor(
                     ParticlesEditorPassPath),
                 sidecarPath);
             string source = fs.ReadAllText(ParticlesEditorPassPath);
@@ -410,7 +402,7 @@ namespace Omni.Editor.Manager.Tests
                 HlslSidecarMaterializer.Materialize(logicalPath, new UnityShaderFileSystem());
 
             Assert.IsFalse(result.Failed, result.FailureReason);
-            string shared = HlslSidecarMaterializer.DestinationPathForProduct(
+            string shared = HlslSidecarMaterializer.DestinationPathFor(
                 "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesInput.hlsl");
             StringAssert.Contains($"#include \"{shared}\"", result.Text);
         }
@@ -441,7 +433,7 @@ namespace Omni.Editor.Manager.Tests
             }
             else
             {
-                string common = HlslSidecarMaterializer.DestinationPathForProduct(
+                string common = HlslSidecarMaterializer.DestinationPathFor(
                     "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7CommonPasses.hlsl");
                 StringAssert.Contains($"#include \"{common}\"", result.Text);
             }

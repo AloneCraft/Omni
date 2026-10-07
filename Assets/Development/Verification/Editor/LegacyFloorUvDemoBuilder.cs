@@ -18,8 +18,16 @@ namespace Omni.Verification.Editor
     /// <summary>DecalDemo の床だけに使う実旧 UV 補間の負例を生成します。製品 Shader/生成器は変更しません。</summary>
     internal static class LegacyFloorUvDemoBuilder
     {
-        internal const string SourceShaderPath = "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader";
-        internal const string SourceIncludes = "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders";
+        // 利用者の環境で生成した対数のLit（BuildSceneの前にEnsureSourceで用意します）。
+        internal static readonly string SourceShaderPath = Omni.Converter.OmniStandardUrpSources.GetGeneratedShaderPath("Shaders/Lit.shader");
+        internal static readonly string SourceIncludes = Omni.Converter.OmniStandardUrpSources.GetGeneratedHlslPath("Shaders").TrimEnd('/');
+
+        /// <summary>対数のLitとそのpass fileの生成物を、対数への切替の準備と同じ生成で用意します。</summary>
+        internal static void EnsureSource()
+        {
+            if (Omni.Converter.OmniStandardUrpSources.EnsureGenerated("Shaders/Lit.shader", out string reason) == null)
+                throw new InvalidOperationException("対数のLitを生成できません: " + reason);
+        }
         internal const string OutputRoot = DevelopmentVerificationPaths.Generated + "/Shaders/LegacyFloorUvNegative";
         internal const string ShaderPath = OutputRoot + "/LegacyFloorUv.shader";
         internal const string ShaderName = "Hidden/Omni/Verification/LegacyFloorUvNegative";
@@ -37,6 +45,7 @@ namespace Omni.Verification.Editor
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating)
                 throw new InvalidOperationException("安定したEdit Modeで生成してください。");
+            EnsureSource();
             Scene[] previousScenes = Enumerable.Range(0, SceneManager.sceneCount).Select(SceneManager.GetSceneAt).ToArray();
             if (previousScenes.Any(scene => string.IsNullOrEmpty(scene.path)))
                 throw new InvalidOperationException("加算生成の前に、未命名Sceneを一度保存してください。");

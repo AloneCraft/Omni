@@ -103,12 +103,6 @@ namespace Omni.Editor.Build
         /// <summary>Terrain の層が少ないので残さなかった Shader（AddPassShader）の資産パス。</summary>
         public IReadOnlyCollection<string> SkippedAddPassShaders => this.m_Skipped;
 
-        /// <summary>目録の Unity / URP の版が今の版と一致したか。目録が無いか、版が合わないと false で、そのときは何も外さない。</summary>
-        public bool CatalogUsable { get; private set; }
-
-        /// <summary>テストが目録を差し替える入口。null なら同梱の目録を使う。</summary>
-        internal static Func<OmniShaderCatalog> CatalogOverrideForTests;
-
         /// <summary>どの理由にも当たらない <c>Hidden/</c> の Shader も外す設定か。</summary>
         public bool StripUnclassifiedHidden { get; private set; }
 
@@ -139,13 +133,12 @@ namespace Omni.Editor.Build
                 return Decision.Engine;
             }
 
-            // 目録が使えない（版が合わない）ときは、除外は最適化にすぎないので何も外さない（fail-closed）。
             if (this.m_Skipped.Contains(path))
             {
                 return Decision.Strip;
             }
 
-            if (!this.CatalogUsable || this.m_Keep.ContainsKey(path))
+            if (this.m_Keep.ContainsKey(path))
             {
                 return Decision.Keep;
             }
@@ -248,7 +241,6 @@ namespace Omni.Editor.Build
             }
 
             // 5. 従属（Dependency / UsePass / Fallback）の Shader を、増えなくなるまで辿る
-            closure.CatalogUsable = closure.ResolveUsableCatalog() != null;
             while (closure.m_Pending.Count > 0)
             {
                 Shader shader = closure.m_Pending.Dequeue();
@@ -694,33 +686,6 @@ namespace Omni.Editor.Build
 
                 this.Add(entry.SidecarMaterial.shader, "brg-sidecar");
             }
-        }
-
-        /// <summary>目録の Unity / URP の版が今の版と一致するときだけ目録を返す。不一致は警告して null。</summary>
-        private OmniShaderCatalog ResolveUsableCatalog()
-        {
-            OmniShaderCatalog catalog = CatalogOverrideForTests != null
-                ? CatalogOverrideForTests()
-                : OmniShaderCatalogResolver.Catalog;
-            if (catalog == null)
-            {
-                this.m_Warnings.Add("Omni Shader 目録が見つかりません。Shader は外しません。");
-                return null;
-            }
-
-            UnityEditor.PackageManager.PackageInfo urp =
-                UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(UniversalRenderPipelineAsset).Assembly);
-            string urpVersion = urp?.version ?? "(unknown)";
-            if (catalog.UnityVersion != Application.unityVersion || catalog.UrpVersion != urpVersion)
-            {
-                this.m_Warnings.Add(
-                    "Omni Shader 目録の版が今の版と一致しません。Shader は外しません（ビルドは続けます）。" +
-                    " 目録=Unity " + catalog.UnityVersion + " / URP " + catalog.UrpVersion +
-                    "、今=Unity " + Application.unityVersion + " / URP " + urpVersion + "。");
-                return null;
-            }
-
-            return catalog;
         }
 
         private void FollowShaderLabDeclarations(Shader shader)

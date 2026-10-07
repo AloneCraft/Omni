@@ -25,7 +25,6 @@ namespace Omni.Editor.Manager.Tests
         [TearDown]
         public void TearDown()
         {
-            OmniBuildShaderClosure.CatalogOverrideForTests = null;
             if (AssetDatabase.IsValidFolder(TemporaryFolder))
             {
                 AssetDatabase.DeleteAsset(TemporaryFolder);
@@ -38,28 +37,9 @@ namespace Omni.Editor.Manager.Tests
             Shader complexLit = Shader.Find(UrpComplexLit);
             Assert.IsNotNull(complexLit, UrpComplexLit);
             {
-                // 目録の版が今の版と一致すれば、Scene も宣言も参照しない Shader は外す
+                // Scene も宣言も参照しない Shader は外す（Unity／URPの版に依らない。除外は最適化で、残す根拠が無いものだけを外す）
                 OmniBuildShaderClosure closure = OmniBuildShaderClosure.Compute(new OmniBuildShaderRequest());
-                Assert.IsTrue(closure.CatalogUsable, string.Join("\n", closure.Warnings));
                 Assert.AreEqual(OmniBuildShaderClosure.Decision.Strip, closure.Classify(complexLit));
-            }
-            {
-                // 目録の版が一致しなければ、何も外さない（ビルドは止めずに警告だけ出す）
-                var catalog = ScriptableObject.CreateInstance<OmniShaderCatalog>();
-                try
-                {
-                    catalog.ReplaceManufacturedEntries("0.1.0", "0000.0.0f1", "0.0.0", new List<OmniShaderCatalog.Entry>());
-                    OmniBuildShaderClosure.CatalogOverrideForTests = () => catalog;
-                    OmniBuildShaderClosure closure = OmniBuildShaderClosure.Compute(new OmniBuildShaderRequest());
-                    Assert.IsFalse(closure.CatalogUsable);
-                    Assert.AreEqual(OmniBuildShaderClosure.Decision.Keep, closure.Classify(complexLit));
-                    Assert.IsTrue(closure.Warnings.Any(warning => warning.Contains("0000.0.0f1")),
-                        string.Join("\n", closure.Warnings));
-                }
-                finally
-                {
-                    Object.DestroyImmediate(catalog);
-                }
             }
             {
                 // エンジン内蔵（Assets / Packages の外）は判定しない
@@ -122,11 +102,12 @@ namespace Omni.Editor.Manager.Tests
                 }
             }
             {
-                // 目録の対応だけでは、残した元 Shader の Radial 版を残さない（Player に元 ↔ Radial の切り替えは無い）
+                // 残した元 Shader の Radial 版を、対応があるだけでは残さない（Player に元 ↔ Radial の切り替えは無い）
                 Shader terrain = Shader.Find(UrpTerrainLit);
                 var request = new OmniBuildShaderRequest();
                 request.KeepShader(terrain, "test");
                 OmniBuildShaderClosure closure = OmniBuildShaderClosure.Compute(request);
+                RadialTestShaders.Load("Shaders/Terrain/TerrainLit.shader");
                 Assert.IsTrue(Omni.Converter.OmniShaderCatalogResolver.TryResolve(terrain, out Shader radial, out string reason), reason);
                 Assert.AreEqual(OmniBuildShaderClosure.Decision.Strip, closure.Classify(radial), KeepReason(closure, radial));
             }

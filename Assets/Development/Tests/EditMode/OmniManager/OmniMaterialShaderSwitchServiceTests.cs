@@ -9,7 +9,6 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniMaterialShaderSwitchServiceTests
     {
         private const string TestRoot="Assets/Radial/Tests/MaterialShaderSwitch";
-        private OmniShaderCatalog m_Catalog;
         private OmniMaterialShaderMappingStore m_Store;
         private Shader m_Source;
         private Shader m_Target;
@@ -24,14 +23,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(this.m_Source,Is.Not.Null);
             Assert.That(this.m_Target,Is.Not.Null);
 
-            this.m_Catalog=ScriptableObject.CreateInstance<OmniShaderCatalog>();
-            var entry=new OmniShaderCatalog.Entry();
-            entry.SetManufacturedData(
-                this.m_Source,this.m_Target,"test","1",AssetDatabase.GetAssetPath(this.m_Source),
-                "test-guid",1,"input","output","test","test",new[] { "Forward" });
-            this.m_Catalog.ReplaceManufacturedEntries(
-                "test",Application.unityVersion,"test",new List<OmniShaderCatalog.Entry> { entry });
-            OmniShaderCatalogResolver.SetCatalogForTests(this.m_Catalog);
+            OmniShaderCatalogResolver.SetPairForTests(this.m_Source,this.m_Target);
             this.m_Store=ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
             OmniMaterialShaderSwitchService.SetStoreForTests(this.m_Store);
             OmniMaterialShaderSwitchService.SetProjectDirtySceneGuardOverrideForTests(false);
@@ -43,7 +35,6 @@ namespace Omni.Editor.Manager.Tests
             OmniShaderCatalogResolver.ResetForTests();
             OmniMaterialShaderSwitchService.SetProjectDirtySceneGuardOverrideForTests(false);
             OmniMaterialShaderSwitchService.SetStoreForTests(null);
-            Object.DestroyImmediate(this.m_Catalog);
             Object.DestroyImmediate(this.m_Store);
             AssetDatabase.DeleteAsset(TestRoot);
             AssetDatabase.Refresh();
@@ -131,15 +122,10 @@ namespace Omni.Editor.Manager.Tests
         public void ApplyAndRevert_RestoresDisabledPassAndDropsPropertiesAddedWhileApplied()
         {
             // 適用先を、Radial用Property（_RadialGlobal_*）を宣言する正規のOmni Litにします。
-            Shader radialLit=AssetDatabase.LoadAssetAtPath<Shader>(
-                "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader");
-            Assert.That(radialLit,Is.Not.Null);
-            var entry=new OmniShaderCatalog.Entry();
-            entry.SetManufacturedData(
-                this.m_Source,radialLit,"test","1",AssetDatabase.GetAssetPath(this.m_Source),
-                "test-guid",1,"input","output","test","test",new[] { "Forward" });
-            this.m_Catalog.ReplaceManufacturedEntries(
-                "test",Application.unityVersion,"test",new List<OmniShaderCatalog.Entry> { entry });
+            // SetUpが差し込んだ対（Lit→Unlit）を外してから、実際に生成した対数のLitを取得します。
+            OmniShaderCatalogResolver.ResetForTests();
+            Shader radialLit=RadialTestShaders.Load("Shaders/Lit.shader");
+            OmniShaderCatalogResolver.SetPairForTests(this.m_Source,radialLit);
 
             Material material=CreateMaterial("PassRoundTrip",this.m_Source);
             Assert.That(material.FindPass("MotionVectors"),Is.GreaterThanOrEqualTo(0));
@@ -184,15 +170,10 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ApplyAndRevert_BeforeUrpHasRendered_RestoresDisabledPass()
         {
-            Shader radialLit=AssetDatabase.LoadAssetAtPath<Shader>(
-                "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader");
-            Assert.That(radialLit,Is.Not.Null);
-            var entry=new OmniShaderCatalog.Entry();
-            entry.SetManufacturedData(
-                this.m_Source,radialLit,"test","1",AssetDatabase.GetAssetPath(this.m_Source),
-                "test-guid",1,"input","output","test","test",new[] { "Forward" });
-            this.m_Catalog.ReplaceManufacturedEntries(
-                "test",Application.unityVersion,"test",new List<OmniShaderCatalog.Entry> { entry });
+            // SetUpが差し込んだ対（Lit→Unlit）を外してから、実際に生成した対数のLitを取得します。
+            OmniShaderCatalogResolver.ResetForTests();
+            Shader radialLit=RadialTestShaders.Load("Shaders/Lit.shader");
+            OmniShaderCatalogResolver.SetPairForTests(this.m_Source,radialLit);
 
             Material material=CreateMaterial("PassBeforeRender",this.m_Source);
             material.SetShaderPassEnabled("MotionVectors",false);
@@ -494,12 +475,7 @@ namespace Omni.Editor.Manager.Tests
             Material builtIn=AssetDatabase.GetBuiltinExtraResource<Material>("Default-Material.mat");
             Assert.That(builtIn,Is.Not.Null);
             Assert.That(builtIn.shader,Is.Not.Null);
-            var entry=new OmniShaderCatalog.Entry();
-            entry.SetManufacturedData(
-                builtIn.shader,this.m_Target,"test","1",AssetDatabase.GetAssetPath(builtIn.shader),
-                "builtin-guid",1,"input","output","test","test",new[] { "Forward" });
-            this.m_Catalog.ReplaceManufacturedEntries(
-                "test",Application.unityVersion,"test",new List<OmniShaderCatalog.Entry> { entry });
+            OmniShaderCatalogResolver.SetPairForTests(builtIn.shader,this.m_Target);
 
             OmniMaterialShaderSwitchService.Plan plan=
                 OmniMaterialShaderSwitchService.Analyze(new[] { builtIn });

@@ -168,6 +168,7 @@ namespace Omni.Editor.Manager.Tests
                 entry.SourceMaterial.name.EndsWith("_ClosureSource"));
             MaterialEntry source=initial.Single(entry=>
                 entry.SourceMaterial.name.EndsWith("_Source"));
+            RadialTestShaders.Load("Shaders/Terrain/TerrainLit.shader");
             Assert.That(OmniShaderCatalogResolver.TryResolve(
                 closureSource.SourceMaterial.shader,out Shader closureTarget,out _),Is.True);
             Assert.That(closureTarget,Is.Not.SameAs(closureSource.SourceMaterial.shader));

@@ -9,8 +9,7 @@ namespace Omni.Editor.Manager.Tests
     [TestFixture]
     public sealed class RadialPhysicalLightingContractTests
     {
-        private const string LitForwardPath =
-            "Assets/Omni/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl";
+        private static string LitForwardPath => RadialTestShaders.HlslPath("Shaders/LitForwardPass.hlsl");
         private const string InjectPath = "Assets/Omni/Runtime/Sharders/RadialInject.hlsl";
 
         [Test]

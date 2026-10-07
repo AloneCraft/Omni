@@ -17,6 +17,7 @@ namespace Omni.Editor.Manager
         {
             RadialMaterialPreparationService.RegisterShaderGenerator(
                 OmniShaderGenerator.Generate);
+            Omni.Editor.Build.OmniSsaoResourceAdapter.RegisterGenerator(OmniShaderGenerator.GenerateSsao);
         }
 
         /// <summary>

@@ -210,8 +210,7 @@ internal static class OmniShaderClosureReport
         text.AppendLine("=== " + label + " ===");
         text.AppendLine("Scene: " + string.Join(", ", analysis.ScenePaths));
         text.AppendLine("残す Shader: " + analysis.Closure.KeepReasons.Count + " 個 / 理由別: " +
-            string.Join(", ", analysis.KeepByReason.OrderBy(pair => pair.Key).Select(pair => pair.Key + "=" + pair.Value)) +
-            " / 目録の対応: " + (analysis.Closure.CatalogUsable ? "使用" : "不使用"));
+            string.Join(", ", analysis.KeepByReason.OrderBy(pair => pair.Key).Select(pair => pair.Key + "=" + pair.Value)));
         foreach (string warning in analysis.Closure.Warnings)
         {
             text.AppendLine("警告: " + warning);

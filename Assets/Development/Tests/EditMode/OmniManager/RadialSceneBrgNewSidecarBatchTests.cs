@@ -14,8 +14,7 @@ namespace Omni.Editor.Manager.Tests
     /// </summary>
     public sealed class RadialSceneBrgNewSidecarBatchTests
     {
-        private const string CanonicalLitPath =
-            "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader";
+        private static string CanonicalLitPath => RadialTestShaders.Path("Shaders/Lit.shader");
         private const string Root = "Assets/Development/Tests/EditMode/OmniManager/NewSidecarBatch.Temp";
         private const int MaterialCount = 12;
 

@@ -165,9 +165,11 @@ namespace Omni.Editor.Manager
             DrawLog();
             EditorGUILayout.Space(); // マテリアルタブとグリッド開始位置を揃える
             DrawShaderSummary();
-            DrawSelectedProblem();
             EditorGUILayout.Space();
             DrawShaderList();
+            // 選んだ行の警告・問題は一覧の下に出します。上に出すと、行を選ぶたびに一覧が押し下げられ、
+            // クリックした行がずれてスクロールされて見にくくなります（一覧の上端は動かさず、一覧の高さだけが縮みます）。
+            DrawSelectedProblem();
         }
 
         private void DrawRendererResourceSettings()
@@ -350,11 +352,25 @@ namespace Omni.Editor.Manager
             }
         }
 
+        private Vector2 m_ProblemScroll;
+
         private void DrawSelectedProblem()
         {
+            bool invalidReference=m_SelectedEntry!=null&&
+                m_SelectedEntry.Status==ShaderStatus.InvalidReference;
+            if(!invalidReference&&ViewWarningOf(m_SelectedEntry)==null)
+                return;
+
+            // 長い警告でも一覧を押し潰さないよう、高さに上限をつけてスクロールで吸収します。
+            m_ProblemScroll=EditorGUILayout.BeginScrollView(m_ProblemScroll,GUILayout.MaxHeight(200f));
+            DrawSelectedProblemBody(invalidReference);
+            EditorGUILayout.EndScrollView();
+        }
+
+        private void DrawSelectedProblemBody(bool invalidReference)
+        {
             DrawSelectedViewWarning();
-            if(m_SelectedEntry==null||
-                m_SelectedEntry.Status!=ShaderStatus.InvalidReference)
+            if(!invalidReference)
                 return;
 
             EditorGUILayout.HelpBox(

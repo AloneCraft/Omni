@@ -15,7 +15,7 @@ using UnityEngine;
 internal static class OmniShaderKeywordReport
 {
     internal const string OutputDirectory = "TestResults/ShaderKeywords";
-    private const string ForkRoot = "Assets/Omni/Radial/Universal Render Pipeline/";
+    private const string ForkRoot = "Assets/Radial/";
 
     internal static string Run()
     {

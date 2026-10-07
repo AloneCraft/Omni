@@ -51,6 +51,33 @@ namespace Omni.Converter{
         /// <summary>URPのSSAOのShaderです（Renderer Featureの資源。Materialでは使いません）。</summary>
         public const string Ssao=UrpPrefix+"Shaders/Utils/ScreenSpaceAmbientOcclusion.shader";
 
+        /// <summary>URP package内の相対パス（例: <c>Shaders/Lit.shader</c>）から、元Shaderの資産パスを返します。</summary>
+        public static string GetSourcePath(string urpRelativePath)=>UrpPrefix+urpRelativePath;
+
+        /// <summary>URP package内の相対パスから、利用者の環境に生成したRadial Shaderの資産パスを返します（生成は別）。</summary>
+        public static string GetGeneratedShaderPath(string urpRelativePath)=>
+            RadialMaterialConverter.GetOmniOutputPath(GetSourcePath(urpRelativePath));
+
+        /// <summary>URP package内の相対パスから、利用者の環境に生成したHLSLの資産パスを返します（生成は別）。</summary>
+        public static string GetGeneratedHlslPath(string urpRelativePath)=>
+            OmniGeneratedAssetPaths.UserHlslRoot+"/"+GetSourcePath(urpRelativePath);
+
+        /// <summary>
+        /// 元のURP Shaderから、対数への切替の準備と同じ生成で対数版を用意して返します（検証・テスト・自動化の入口）。
+        /// 生成できなければ、理由を<paramref name="reason"/>へ返してnullを返します。
+        /// </summary>
+        public static UnityEngine.Shader EnsureGenerated(string urpRelativePath,out string reason){
+            UnityEngine.Shader source=UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.Shader>(GetSourcePath(urpRelativePath));
+            if(source==null){
+                reason="URP source shader is missing: "+GetSourcePath(urpRelativePath);
+                return null;
+            }
+
+            return RadialMaterialPreparationService.TryResolveRadialShader(source,true,out UnityEngine.Shader radial,out _,out reason)
+                ?radial
+                :null;
+        }
+
         /// <summary>このShaderのRadial版の生成名（<c>Omni/Radial/&lt;package相対パス&gt;</c>）を返します。</summary>
         public static string GetRadialShaderName(string sourcePath){
             string path=sourcePath.Replace('\\','/');

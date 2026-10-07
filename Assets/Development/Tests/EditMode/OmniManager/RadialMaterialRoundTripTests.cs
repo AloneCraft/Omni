@@ -139,12 +139,12 @@ namespace Omni.Editor.Manager.Tests
         /// </summary>
         private static Material FindConvertibleMaterial()
         {
-            OmniShaderCatalog catalog = AssetDatabase.LoadAssetAtPath<OmniShaderCatalog>(
-                OmniGeneratedAssetPaths.ProductShaderCatalogPath);
-            if (catalog == null) return null;
             var supported = new HashSet<Shader>();
-            foreach (OmniShaderCatalog.Entry entry in catalog.Entries)
-                if (entry.SourceShader != null) supported.Add(entry.SourceShader);
+            foreach (string sourcePath in OmniShaderCatalogResolver.SourcePaths)
+            {
+                Shader sourceShader = AssetDatabase.LoadAssetAtPath<Shader>(sourcePath);
+                if (sourceShader != null) supported.Add(sourceShader);
+            }
 
             foreach (string guid in AssetDatabase.FindAssets("t:Material", new[] { "Assets" }))
             {
@@ -182,8 +182,8 @@ namespace Omni.Editor.Manager.Tests
                 Assert.Ignore("変換できるマテリアルがプロジェクトに見つかりませんでした。");
 
             Shader originalShader = source.shader;
-            Assert.That(OmniShaderCatalogResolver.TryResolve(
-                originalShader, out Shader expectedShader, out string reason), Is.True, reason);
+            Assert.That(RadialMaterialPreparationService.TryResolveRadialShader(
+                originalShader, true, out Shader expectedShader, out _, out string reason), Is.True, reason);
 
             CreateCube(source, "OmniTest_Active");
 

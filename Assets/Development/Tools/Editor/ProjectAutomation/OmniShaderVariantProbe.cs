@@ -311,8 +311,7 @@ internal sealed class OmniShaderVariantProbe : IPreprocessShaders
     /// <summary>Shader が Radial 対象か（fork の置き場、生成物の置き場、Omni の Shader 名）。</summary>
     internal static bool IsRadialShader(string shaderName, string assetPath)
     {
-        return (assetPath ?? string.Empty).StartsWith("Assets/Omni/Radial/", StringComparison.Ordinal) ||
-            (assetPath ?? string.Empty).StartsWith("Assets/Radial/", StringComparison.Ordinal) ||
+        return (assetPath ?? string.Empty).StartsWith("Assets/Radial/", StringComparison.Ordinal) ||
             (shaderName ?? string.Empty).StartsWith("Omni/", StringComparison.Ordinal);
     }
 

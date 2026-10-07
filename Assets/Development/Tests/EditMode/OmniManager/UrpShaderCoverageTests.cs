@@ -13,7 +13,7 @@ namespace Omni.Editor.Manager.Tests
     /// URP に同梱された全てのシェーダーが、Radial の扱いのどれかに分類されていることを固定します
     /// （URP を更新してシェーダーが増えたら、ここで失敗して分類を求めます）。
     /// <list type="bullet">
-    /// <item>カタログ: 手で fork を検証した Radial 版を同梱する（`OmniShaderCatalog`）。</item>
+    /// <item>カタログ: 対数版を利用者の環境で生成する標準URPの一覧（`OmniStandardUrpSources`）。</item>
     /// <item>一般の Shader Graph: 一般の注入器で利用者の環境に生成する（Lit／Unlit の SubTarget）。</item>
     /// <item>専用の Graph の経路: Fullscreen（物理の深度の復元だけ）。Decal はカタログ。</item>
     /// <item>対象外: 2D（RENDER-2D-001 のユーザー判断、`OmniRadialExemptShaders`）。</item>
@@ -143,7 +143,7 @@ namespace Omni.Editor.Manager.Tests
             if (Array.IndexOf(NotSurfaceShaders, path) >= 0) return "変換しない";
             if (Array.IndexOf(RuntimeUnsupportedShaders, path) >= 0) return "Runtime 未対応";
             Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
-            if (shader != null && OmniShaderCatalogResolver.TryResolve(shader, out _, out _)) return "カタログ";
+            if (shader != null && System.Linq.Enumerable.Contains(OmniShaderCatalogResolver.SourcePaths, path)) return "カタログ";
             if (path.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
             {
                 string text = ReadCurrentFormat(path);

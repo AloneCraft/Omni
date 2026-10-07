@@ -5,19 +5,6 @@ namespace Omni.Converter
     /// </summary>
     public static class OmniGeneratedAssetPaths
     {
-        /// <summary>Omni開発者が製品へ同梱するRadial成果物のルートです。</summary>
-        public const string ProductRadialRoot = "Assets/Omni/Radial";
-
-        /// <summary>同梱するURP派生Shader／Shader Graphの生成先です。</summary>
-        public const string ProductUniversalRenderPipelineRoot =
-            ProductRadialRoot + "/Universal Render Pipeline";
-
-        /// <summary>製品変換で内容を変更した同梱HLSLのルートです。</summary>
-        public const string ProductHlslRoot = ProductRadialRoot + "/Hlsl";
-
-        /// <summary>標準URP Shaderの実参照をPlayerへ保持するカタログです。</summary>
-        public const string ProductShaderCatalogPath =
-            ProductRadialRoot + "/Resources/OmniShaderCatalog.asset";
         /// <summary>購入者のプロジェクト内でOmniが生成するRadial成果物のルートです。</summary>
         public const string UserDataRoot = "Assets/Radial";
 
@@ -26,13 +13,6 @@ namespace Omni.Converter
 
         /// <summary>購入者の独自HLSL変換物の出力先です。</summary>
         public const string UserHlslRoot = UserDataRoot + "/Hlsl";
-
-        // 旧名は移行期間中のソース互換だけに残す。新規コードは所有者を明示する名前を使う。
-        [System.Obsolete("Use ProductUniversalRenderPipelineRoot.")]
-        public const string ProductStandardShaderRoot = ProductUniversalRenderPipelineRoot;
-
-        [System.Obsolete("Use ProductHlslRoot.")]
-        public const string ProductStandardHlslRoot = ProductHlslRoot;
 
         /// <summary>再生成可能な変換、Bake、BRG、Shader出力のルートです。</summary>
         public const string GeneratedRoot = UserDataRoot;

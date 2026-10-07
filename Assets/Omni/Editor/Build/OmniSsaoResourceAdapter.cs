@@ -9,16 +9,21 @@ using UnityEngine.Rendering.Universal;
 namespace Omni.Editor.Build
 {
     /// <summary>
-    /// URP 17.6のSSAO core resourceを、Omniが生成したRadial/Standard両対応shaderへ
-    /// 接続します。内部APIの版、型、field/property形状が変わった場合はFail Closedします。
+    /// URPのSSAO core resourceを、Omniが利用者の環境に生成したRadial/Standard両対応shaderへ
+    /// 接続します。内部APIの型、field/property形状が変わった場合はFail Closedします（Unity／URPの版の一致は求めません）。
+    /// 生成物（<c>Assets/Radial</c>）は追跡しないため、無い環境ではURP原本のまま使い、対数への切替で生成して接続します。
+    /// 接続後に生成物が失われても、起動時と切替の前にURP原本へ戻します（自己修復）。
     /// </summary>
     [InitializeOnLoad]
     internal static class OmniSsaoResourceAdapter
     {
-        internal const string SupportedUnityVersion = "6000.6.0f1";
-        internal const string SupportedUrpVersion = "17.6.0";
         internal const string SourceShaderPath =
             "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ScreenSpaceAmbientOcclusion.shader";
+
+        private static System.Func<string> s_Generator;
+
+        /// <summary>SSAO shaderの生成器を登録します（Managerが登録。Editor assemblyはManagerを参照しません）。</summary>
+        internal static void RegisterGenerator(System.Func<string> generator) => s_Generator = generator;
 
         private const string ResourceTypeName =
             "UnityEngine.Rendering.Universal.ScreenSpaceAmbientOcclusionCoreResources";
@@ -36,7 +41,11 @@ namespace Omni.Editor.Build
 
         static OmniSsaoResourceAdapter()
         {
-            EditorApplication.delayCall += SynchronizeInstalledFeatures;
+            EditorApplication.delayCall += () =>
+            {
+                TryHealMissingGenerated(out _);
+                SynchronizeInstalledFeatures();
+            };
             EditorApplication.projectChanged += MarkBindingDirty;
             RenderPipelineManager.activeRenderPipelineTypeChanged += MarkBindingDirty;
             RenderPipelineManager.beginContextRendering += (_, _) => SynchronizeInstalledFeatures();
@@ -51,7 +60,7 @@ namespace Omni.Editor.Build
             if (!TryGetResources(out object resources, out _)) return;
             Shader expected = s_Field.GetValue(resources) as Shader;
             // 未導入のプロジェクトや、別所有者のresourceへ自動インストールしない。
-            if (expected == null || AssetDatabase.GetAssetPath(expected) != ProductShaderPath)
+            if (expected == null || AssetDatabase.GetAssetPath(expected) != GeneratedShaderPath)
                 return;
             s_BindingDirty = false;
             foreach (ScreenSpaceAmbientOcclusion feature in Resources.FindObjectsOfTypeAll<ScreenSpaceAmbientOcclusion>())
@@ -62,29 +71,33 @@ namespace Omni.Editor.Build
             }
         }
 
-        internal const string ProductShaderPath =
-            "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Utils/" +
-            "ScreenSpaceAmbientOcclusion.shader";
+        /// <summary>利用者の環境に生成したSSAO shaderの資産パスです。</summary>
+        internal static string GeneratedShaderPath =>
+            Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(SourceShaderPath);
+
+        /// <summary>
+        /// 共有resourceが、失われた生成物を指している（参照が解決できない）ときだけ、URP原本へ戻します。
+        /// 他の所有者が設定した値は上書きしません。
+        /// </summary>
+        internal static bool TryHealMissingGenerated(out string message)
+        {
+            message = string.Empty;
+            if (!TryGetResources(out object resources, out _))
+                return false;
+            if (s_Field.GetValue(resources) is Shader current && current != null)
+                return false;
+            Shader source = AssetDatabase.LoadAssetAtPath<Shader>(SourceShaderPath);
+            if (source == null)
+                return false;
+            s_Property.SetValue(resources, source);
+            SaveAndReinitialize();
+            message = "The Omni SSAO shader was missing (Assets/Radial is not tracked); restored the URP SSAO shader.";
+            Debug.LogWarning("[Omni SSAO] " + message);
+            return true;
+        }
 
         internal static bool TryValidateContract(out string error)
         {
-            if (Application.unityVersion != SupportedUnityVersion)
-            {
-                error = $"SSAO adapter requires Unity {SupportedUnityVersion}; " +
-                    $"current={Application.unityVersion}.";
-                return false;
-            }
-
-            UnityEditor.PackageManager.PackageInfo package =
-                UnityEditor.PackageManager.PackageInfo.FindForAssetPath(
-                "Packages/com.unity.render-pipelines.universal/package.json");
-            if (package == null || package.version != SupportedUrpVersion)
-            {
-                error = $"SSAO adapter requires URP {SupportedUrpVersion}; " +
-                    $"current={package?.version ?? "<missing>"}.";
-                return false;
-            }
-
             s_Type ??= typeof(UniversalRenderPipelineAsset).Assembly.GetType(
                 ResourceTypeName, false);
             if (s_Type == null)
@@ -147,10 +160,17 @@ namespace Omni.Editor.Build
             if (!TryGetResources(out object resources, out error))
                 return false;
 
-            Shader product = AssetDatabase.LoadAssetAtPath<Shader>(ProductShaderPath);
+            TryHealMissingGenerated(out _);
+            Shader product = AssetDatabase.LoadAssetAtPath<Shader>(GeneratedShaderPath);
+            if (product == null && s_Generator != null)
+            {
+                s_Generator();
+                product = AssetDatabase.LoadAssetAtPath<Shader>(GeneratedShaderPath);
+            }
+
             if (product == null || ShaderUtil.ShaderHasError(product))
             {
-                error = "Omni SSAO shader is missing or invalid: " + ProductShaderPath;
+                error = "Omni SSAO shader is missing or invalid: " + GeneratedShaderPath;
                 return false;
             }
 
@@ -174,14 +194,14 @@ namespace Omni.Editor.Build
             if (!TryGetResources(out object resources, out error))
                 return false;
 
-            Shader expected = AssetDatabase.LoadAssetAtPath<Shader>(ProductShaderPath);
+            Shader expected = AssetDatabase.LoadAssetAtPath<Shader>(GeneratedShaderPath);
             Shader actual = (Shader)s_Field.GetValue(resources);
             if (expected == null || ShaderUtil.ShaderHasError(expected) ||
                 actual != expected)
             {
                 error =
                     "Omni SSAO resource is not connected. " +
-                    $"Expected={ProductShaderPath}, " +
+                    $"Expected={GeneratedShaderPath}, " +
                     $"Actual={AssetDatabase.GetAssetPath(actual)}.";
                 return false;
             }
@@ -209,7 +229,7 @@ namespace Omni.Editor.Build
                 return false;
 
             Shader source = AssetDatabase.LoadAssetAtPath<Shader>(SourceShaderPath);
-            Shader product = AssetDatabase.LoadAssetAtPath<Shader>(ProductShaderPath);
+            Shader product = AssetDatabase.LoadAssetAtPath<Shader>(GeneratedShaderPath);
             Shader current = (Shader)s_Field.GetValue(resources);
             if (current != product && current != source)
             {
@@ -247,8 +267,8 @@ namespace Omni.Editor.Build
             Shader current = s_FeatureShader.GetValue(feature) as Shader;
             string currentPath = AssetDatabase.GetAssetPath(current);
             string expectedPath = AssetDatabase.GetAssetPath(expected);
-            if ((expectedPath != SourceShaderPath && expectedPath != ProductShaderPath) ||
-                (current != null && currentPath != SourceShaderPath && currentPath != ProductShaderPath))
+            if ((expectedPath != SourceShaderPath && expectedPath != GeneratedShaderPath) ||
+                (current != null && currentPath != SourceShaderPath && currentPath != GeneratedShaderPath))
             {
                 error = "SSAO feature shader belongs to another owner; cache was not replaced.";
                 return false;

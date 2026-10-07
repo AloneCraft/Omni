@@ -14,22 +14,6 @@ namespace Omni.Editor.Manager.Tests
     [TestFixture]
     public sealed class OmniAssetGenerationContractTests
     {
-        [Serializable]
-        private sealed class ProductManifest
-        {
-            public ProductHlslEntry[] hlsl;
-        }
-
-        [Serializable]
-        private sealed class ProductHlslEntry
-        {
-            public string sourcePath;
-            public string outputPath;
-            public string inputHash;
-            public string outputHash;
-            public string classification;
-        }
-
         private const string PresentationClipScriptPath =
             "Assets/Omni/Demo/EarthToMoon/Runtime/Journey/EarthToMoonPresentationPlayableClip.cs";
         private const string TimelinePath =
@@ -48,21 +32,11 @@ namespace Omni.Editor.Manager.Tests
             "Assets/Development/Tests/EditMode/OmniManager/BakedLitPreparation.Temp.mat";
 
         /// <summary>
-        /// 製品同梱成果物と購入者プロジェクトの生成物が、同名のRadialルートへ
-        /// それぞれ分離されることを保証します。
+        /// 生成物は購入者のプロジェクトのRadialルート（追跡しない）へ作ります。製品へ同梱するRadial成果物はありません。
         /// </summary>
         [Test]
-        public void RadialOutputRoots_SeparateProductAndUserAssets()
+        public void RadialOutputRoots_AreUserOwned()
         {
-            Assert.That(
-                OmniGeneratedAssetPaths.ProductRadialRoot,
-                Is.EqualTo("Assets/Omni/Radial"));
-            Assert.That(
-                OmniGeneratedAssetPaths.ProductUniversalRenderPipelineRoot,
-                Is.EqualTo("Assets/Omni/Radial/Universal Render Pipeline"));
-            Assert.That(
-                OmniGeneratedAssetPaths.ProductHlslRoot,
-                Is.EqualTo("Assets/Omni/Radial/Hlsl"));
             Assert.That(
                 OmniGeneratedAssetPaths.UserShaderRoot,
                 Is.EqualTo("Assets/Radial/User"));
@@ -70,41 +44,11 @@ namespace Omni.Editor.Manager.Tests
                 OmniGeneratedAssetPaths.UserHlslRoot,
                 Is.EqualTo("Assets/Radial/Hlsl"));
             Assert.That(
-                OmniGeneratedAssetPaths.ProductShaderCatalogPath,
-                Is.EqualTo("Assets/Omni/Radial/Resources/OmniShaderCatalog.asset"));
-            Assert.That(
                 OmniGeneratedAssetPaths.GeneratedRoot,
                 Is.EqualTo("Assets/Radial"));
             Assert.That(
                 OmniGeneratedAssetPaths.MaterialMappingPath,
                 Is.EqualTo("Assets/Radial/Mappings/MaterialShaderMappings.asset"));
-        }
-
-        [Test]
-        public void ProductManifest_TracksEveryModifiedHlslByLogicalSourcePath()
-        {
-            const string manifestPath =
-                "Assets/Omni/Radial/Universal Render Pipeline/StandardUrp.manifest.json";
-            ProductManifest manifest=JsonUtility.FromJson<ProductManifest>(
-                File.ReadAllText(Path.GetFullPath(manifestPath)));
-            Assert.That(manifest,Is.Not.Null);
-            Assert.That(manifest.hlsl,Is.Not.Null);
-            string[] outputs=Directory.GetFiles(
-                Path.GetFullPath(OmniGeneratedAssetPaths.ProductHlslRoot),
-                "*.hlsl",SearchOption.AllDirectories);
-            Assert.That(manifest.hlsl,Has.Length.EqualTo(outputs.Length));
-            foreach(ProductHlslEntry entry in manifest.hlsl)
-            {
-                Assert.That(entry.sourcePath,
-                    Does.StartWith("Packages/").Or.StartWith("Assets/"));
-                Assert.That(entry.outputPath,
-                    Does.StartWith(OmniGeneratedAssetPaths.ProductHlslRoot+"/"));
-                Assert.That(entry.outputPath,
-                    Does.Not.Contain("Assets/OmniUserData/Generated/Hlsl"));
-                Assert.That(entry.inputHash,Has.Length.EqualTo(64));
-                Assert.That(entry.outputHash,Has.Length.EqualTo(64));
-                Assert.That(entry.classification,Is.EqualTo("ModifiedDependency"));
-            }
         }
 
         /// <summary>
@@ -203,8 +147,9 @@ namespace Omni.Editor.Manager.Tests
         /// 旧ユーザー生成パスで再解決すると元Shaderのコピーが残り、Scene BRGの自動準備が失敗します。
         /// </summary>
         [Test]
-        public void StandardUrpMaterialPreparation_UsesShippedCatalogShader()
+        public void StandardUrpMaterialPreparation_UsesTheGeneratedShader()
         {
+            RadialTestShaders.Load("Shaders/BakedLit.shader");
             Material verificationSource = AssetDatabase.LoadAssetAtPath<Material>(
                 BakedLitVerificationMaterialPath);
             Assert.That(verificationSource, Is.Not.Null, BakedLitVerificationMaterialPath);

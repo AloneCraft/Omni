@@ -638,8 +638,7 @@ namespace Omni.Editor.Manager.Tests
             string resolvedPath = AssetDatabase.GetAssetPath(resolved);
             Assert.That(
                 resolvedPath,
-                Is.EqualTo(
-                    "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader"),
+                Is.EqualTo(RadialTestShaders.Path("Shaders/Lit.shader")),
                 resolvedPath);
         }
 
@@ -812,9 +811,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void PrepareBrgShader_IncludedInputStructSetsUpInstanceId()
         {
-            const string sourcePath =
-                "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Terrain/" +
-                "TerrainLitBasemapGen.shader";
+            string sourcePath = RadialTestShaders.Path("Shaders/Terrain/TerrainLitBasemapGen.shader");
             string source = File.ReadAllText(sourcePath);
 
             string result = RadialSceneBrgEditorIntegration

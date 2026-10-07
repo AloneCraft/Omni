@@ -19,6 +19,20 @@ namespace Omni.Editor.Manager.Tests
         private const string ScreenRendererPath =
             "Assets/Settings/PC/PC_High_ScreenRenderer.asset";
 
+        // 追跡する状態は標準URPのSSAO（生成物は追跡しない）です。Radial側の接続を検査するテストは、
+        // 対数への切替と同じ接続（生成して共有resourceへ設定）を先に行い、終わったら標準へ戻します。
+        [SetUp]
+        public void ConnectGeneratedSsao()
+        {
+            Assert.That(OmniSsaoResourceAdapter.TryInstall(out string error), Is.True, error);
+        }
+
+        [TearDown]
+        public void RestoreStandardSsao()
+        {
+            OmniSsaoResourceAdapter.TryRestore(out _);
+        }
+
         [TestCase(-1f, 1f, true)]
         [TestCase(-1f, 0f, false)]
         [TestCase(1f, 1f, false)]
@@ -79,7 +93,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(field, Is.Not.Null);
             if (field.GetValue(feature) == null) feature.Create();
             Assert.That(AssetDatabase.GetAssetPath(field.GetValue(feature) as Shader),
-                Is.EqualTo(OmniSsaoResourceAdapter.ProductShaderPath),
+                Is.EqualTo(OmniSsaoResourceAdapter.GeneratedShaderPath),
                 "共有resourceだけを更新しても、URP SSAO内部の旧shader cacheは更新されません。");
         }
 
@@ -97,7 +111,7 @@ namespace Omni.Editor.Manager.Tests
                 shaderField.SetValue(feature, AssetDatabase.LoadAssetAtPath<Shader>(OmniSsaoResourceAdapter.SourceShaderPath));
                 feature.Create();
                 string before = EditorJsonUtility.ToJson(feature);
-                Shader product = AssetDatabase.LoadAssetAtPath<Shader>(OmniSsaoResourceAdapter.ProductShaderPath);
+                Shader product = AssetDatabase.LoadAssetAtPath<Shader>(OmniSsaoResourceAdapter.GeneratedShaderPath);
                 Assert.That(OmniSsaoResourceAdapter.TrySynchronizeFeature(feature, product, out string error), Is.True, error);
                 Assert.That(EditorJsonUtility.ToJson(feature), Is.EqualTo(before));
                 Assert.That(feature.isActive, Is.False);
@@ -128,7 +142,7 @@ namespace Omni.Editor.Manager.Tests
                 FieldInfo field = typeof(ScreenSpaceAmbientOcclusion).GetField("m_RasterizationShader",
                     BindingFlags.Instance | BindingFlags.NonPublic);
                 field.SetValue(feature, custom);
-                Shader product = AssetDatabase.LoadAssetAtPath<Shader>(OmniSsaoResourceAdapter.ProductShaderPath);
+                Shader product = AssetDatabase.LoadAssetAtPath<Shader>(OmniSsaoResourceAdapter.GeneratedShaderPath);
                 Assert.That(OmniSsaoResourceAdapter.TrySynchronizeFeature(feature, product, out string error), Is.False);
                 Assert.That(error, Does.Contain("another owner"));
                 Assert.That(field.GetValue(feature), Is.SameAs(custom));
@@ -176,7 +190,7 @@ namespace Omni.Editor.Manager.Tests
                 installError);
 
             Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(
-                OmniShaderGenerator.ProductSsaoShaderOutputPath);
+                OmniShaderGenerator.SsaoShaderOutputPath);
             Assert.That(shader, Is.Not.Null);
             Assert.That(ShaderUtil.ShaderHasError(shader), Is.False);
         }
@@ -184,8 +198,8 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void 生成SsaoShaderはFullscreen専用Sidecarだけを参照する()
         {
-            string shaderPath = OmniShaderGenerator.ProductSsaoShaderOutputPath;
-            string hlslPath = OmniShaderGenerator.ProductSsaoHlslOutputPath;
+            string shaderPath = OmniShaderGenerator.SsaoShaderOutputPath;
+            string hlslPath = OmniShaderGenerator.SsaoHlslOutputPath;
             Assert.That(File.Exists(shaderPath), Is.True, shaderPath);
             Assert.That(File.Exists(hlslPath), Is.True, hlslPath);
 
@@ -193,7 +207,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 Count(shader, "#include \"" + hlslPath + "\""),
                 Is.EqualTo(11));
-            Assert.That(shader, Does.Contain(OmniShaderGenerator.ProductSsaoShaderName));
+            Assert.That(shader, Does.Contain(OmniShaderGenerator.SsaoShaderName));
             Assert.That(shader, Does.Not.Contain("ScenePickingPass"));
             Assert.That(shader, Does.Not.Contain("RadialVertexInject"));
 

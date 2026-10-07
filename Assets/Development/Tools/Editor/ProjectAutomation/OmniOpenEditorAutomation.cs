@@ -2075,7 +2075,6 @@ public static class OmniOpenEditorAutomation
                 "resume-playmode" => ResumePlayMode(),
                 "sync-csharp-project" => SyncCSharpProject(),
                 "generate-radial-shaders" => GenerateRadialShaders(),
-                "manufacture-standard-urp-shaders" => GenerateRadialShaders(),
                 "build-standard-urp-verification" =>
                     OmniStandardUrpShaderVerificationBuilder.Build(),
                 "build-dots-radial-sample" =>
@@ -2173,7 +2172,6 @@ public static class OmniOpenEditorAutomation
                 "scene-brg-failure" => ReportSceneBrgFailure(),
                 "scene-brg-preparation-status" => ReportSceneBrgPreparationStatus(),
                 "guide-highlight-logarithmic" => ShowLogarithmicGuideHighlight(),
-                "compare-standard-user-patch" => OmniStandardUserPatchComparison.Compare(),
                 "play-attach-radial-camera-toggle" => AttachRadialCameraToggleInPlayMode(),
                 "play-add-radial-camera" => AddRadialCameraInPlayMode(),
                 "radial-camera-toggle-state" => ReportRadialCameraToggleState(),
@@ -5050,9 +5048,7 @@ public static class OmniOpenEditorAutomation
     private static string GenerateRadialLitSidecar(bool userProfile = false)
     {
         const string path = "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader";
-        string generated = userProfile
-            ? OmniShaderGenerator.Generate(path)
-            : OmniShaderGenerator.GenerateProductStandard(path);
+        string generated = OmniShaderGenerator.Generate(path);
         if (string.IsNullOrEmpty(generated))
         {
             throw new InvalidOperationException("URP Lit shader generation returned no output.");
@@ -5068,11 +5064,16 @@ public static class OmniOpenEditorAutomation
     }
     private static string GenerateRadialShaders()
     {
-        if (!OmniStandardUrpShaderManufacturer.TryManufacture(out string report))
+        (int generated, int skipped, System.Collections.Generic.List<string> failed) =
+            OmniSrpShaderBatchGenerator.GenerateAll();
+        if (failed.Count > 0)
         {
-            throw new InvalidOperationException(report);
+            throw new InvalidOperationException(
+                $"Standard URP Radial shader generation failed={failed.Count}:" +
+                Environment.NewLine + string.Join(Environment.NewLine, failed));
         }
-        return report;
+
+        return $"Standard URP Radial shaders generated={generated}, skipped={skipped}, failed=0";
     }
 
     /// <summary>

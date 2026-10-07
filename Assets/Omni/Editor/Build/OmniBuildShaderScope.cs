@@ -102,7 +102,7 @@ namespace Omni.Editor.Build
                 .GroupBy(pair => pair.Value.Split(':', ' ')[0]);
             Debug.Log("[" + this.m_Request.Label + "] 残す Shader " + this.Closure.KeepReasons.Count + " 個（理由別: " +
                 string.Join(", ", byReason.OrderBy(group => group.Key).Select(group => group.Key + "=" + group.Count())) +
-                "）。目録の対応=" + (this.Closure.CatalogUsable ? "使用" : "不使用"));
+                "）。");
             foreach (string warning in this.Closure.Warnings)
             {
                 Debug.LogWarning("[" + this.m_Request.Label + "] " + warning);

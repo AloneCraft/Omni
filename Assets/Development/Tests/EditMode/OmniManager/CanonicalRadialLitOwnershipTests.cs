@@ -14,10 +14,9 @@ namespace Omni.Editor.Manager.Tests
     {
         private const string SourceLitGuid =
             "933532a4fcc9baf4fa0491de14d08ed7";
-        private const string CanonicalLitGuid =
-            "de63d0f55e2a4524f8b16cfb10945afa";
-        private const string CanonicalLitPath =
-            "Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader";
+        // 標準URPのLitから利用者の環境で生成した、対数のLitの資産パス（生成は各テストがRadialTestShadersで行う）。
+        private static readonly string CanonicalLitPath =
+            OmniStandardUrpSources.GetGeneratedShaderPath("Shaders/Lit.shader");
         private const string DuplicateShaderPath =
             "Assets/Development/Tests/EditMode/OmniManager/CanonicalRadialLitDuplicate.Temp.shader";
         private const string SourceMaterialPath =
@@ -40,15 +39,14 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void Catalog_MapsPackageLitToCanonicalProductShader()
+        public void Resolver_MapsPackageLitToTheGeneratedShader()
         {
+            RadialTestShaders.Load("Shaders/Lit.shader");
             string sourcePath = AssetDatabase.GUIDToAssetPath(SourceLitGuid);
             Assert.That(
                 sourcePath,
                 Is.EqualTo(
                     "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader"));
-            Assert.That(AssetDatabase.AssetPathToGUID(CanonicalLitPath),
-                Is.EqualTo(CanonicalLitGuid));
 
             Shader source = AssetDatabase.LoadAssetAtPath<Shader>(sourcePath);
             Shader canonical = AssetDatabase.LoadAssetAtPath<Shader>(CanonicalLitPath);
@@ -63,8 +61,9 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void AssetContract_HasNoLegacyLitReferencesOrCatalogNameCollisions()
+        public void AssetContract_HasNoLegacyLitReferencesOrGeneratedNameCollisions()
         {
+            RadialTestShaders.Load("Shaders/Lit.shader");
             string retiredGuid = string.Concat(
                 "0a450276aa1ad5b4d", "a9aa415f33c64b2");
             foreach (string materialGuid in AssetDatabase.FindAssets(
@@ -81,28 +80,32 @@ namespace Omni.Editor.Manager.Tests
                 "/", "Assets", "Omni", "Demo", "EarthToMoon", "Generated");
             Assert.That(AssetDatabase.IsValidFolder(legacyGeneratedRoot), Is.False);
 
-            OmniShaderCatalog catalog = OmniShaderCatalogResolver.Catalog;
-            Assert.That(catalog, Is.Not.Null);
             Shader[] managedShaders = AssetDatabase.FindAssets(
                     "t:Shader", new[] { "Assets" })
                 .Select(AssetDatabase.GUIDToAssetPath)
                 .Select(AssetDatabase.LoadAssetAtPath<Shader>)
                 .Where(shader => shader != null)
                 .ToArray();
-            foreach (OmniShaderCatalog.Entry entry in catalog.Entries)
+            foreach (string sourcePath in OmniShaderCatalogResolver.SourcePaths)
             {
-                Assert.That(entry.OmniShader, Is.Not.Null, entry.SourcePath);
+                Shader source = AssetDatabase.LoadAssetAtPath<Shader>(sourcePath);
+                if (source == null ||
+                    !OmniShaderCatalogResolver.TryResolve(source, out Shader generated, out _))
+                {
+                    continue;
+                }
+
                 Shader[] collisions = managedShaders.Where(shader =>
-                        shader != entry.OmniShader &&
+                        shader != generated &&
                         string.Equals(
                             shader.name,
-                            entry.OmniShader.name,
+                            generated.name,
                             StringComparison.Ordinal))
                     .ToArray();
                 Assert.That(
                     collisions,
                     Is.Empty,
-                    $"{entry.OmniShader.name}: " +
+                    $"{generated.name}: " +
                     string.Join(", ", collisions.Select(AssetDatabase.GetAssetPath)));
             }
         }
@@ -110,6 +113,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void Preparation_RepairsExistingMaterialWithWrongShaderReference()
         {
+            RadialTestShaders.Load("Shaders/Lit.shader");
             Shader sourceShader = AssetDatabase.LoadAssetAtPath<Shader>(
                 AssetDatabase.GUIDToAssetPath(SourceLitGuid));
             Assert.That(sourceShader, Is.Not.Null);
@@ -165,6 +169,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void Scanner_AggregatesCanonicalLitAndRejectsSameNameDifferentShader()
         {
+            RadialTestShaders.Load("Shaders/Lit.shader");
             Shader canonical = AssetDatabase.LoadAssetAtPath<Shader>(CanonicalLitPath);
             Assert.That(canonical, Is.Not.Null, CanonicalLitPath);
             Shader duplicate = CreateDuplicateShader(canonical.name);
@@ -212,6 +217,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void CanonicalLitBrgSidecar_ReloadsWithExpectedShaderAndDotsState()
         {
+            RadialTestShaders.Load("Shaders/Lit.shader");
             // sidecarは追跡しない生成物（Assets/Radial/BRG）なので、正規Litの一時Materialを
             // Rendererへ割り当ててsidecar準備を実行し、その場で作られたsidecarを検証します。
             Shader canonical = AssetDatabase.LoadAssetAtPath<Shader>(CanonicalLitPath);

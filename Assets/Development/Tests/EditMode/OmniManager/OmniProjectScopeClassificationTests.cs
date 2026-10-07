@@ -18,7 +18,6 @@ namespace Omni.Editor.Manager.Tests
         private const string UserRoot = "Assets/Development/Tests/Temp/ProjectScopeClassification";
         private const string GeneratedTestRoot = OmniGeneratedAssetPaths.GeneratedRoot + "/Tests/ProjectScopeClassification";
 
-        private OmniShaderCatalog m_Catalog;
         private OmniMaterialShaderMappingStore m_Store;
         private Shader m_Source;
         private Shader m_Target;
@@ -34,14 +33,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(m_Source, Is.Not.Null);
             Assert.That(m_Target, Is.Not.Null);
 
-            m_Catalog = ScriptableObject.CreateInstance<OmniShaderCatalog>();
-            var entry = new OmniShaderCatalog.Entry();
-            entry.SetManufacturedData(
-                m_Source, m_Target, "test", "1", AssetDatabase.GetAssetPath(m_Source),
-                "test-guid", 1, "input", "output", "test", "test", new[] { "Forward" });
-            m_Catalog.ReplaceManufacturedEntries(
-                "test", Application.unityVersion, "test", new List<OmniShaderCatalog.Entry> { entry });
-            OmniShaderCatalogResolver.SetCatalogForTests(m_Catalog);
+            OmniShaderCatalogResolver.SetPairForTests(m_Source, m_Target);
             m_Store = ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
             OmniMaterialShaderSwitchService.SetStoreForTests(m_Store);
             OmniMaterialShaderSwitchService.SetProjectDirtySceneGuardOverrideForTests(true);
@@ -53,7 +45,6 @@ namespace Omni.Editor.Manager.Tests
             OmniShaderCatalogResolver.ResetForTests();
             OmniMaterialShaderSwitchService.SetProjectDirtySceneGuardOverrideForTests(false);
             OmniMaterialShaderSwitchService.SetStoreForTests(null);
-            Object.DestroyImmediate(m_Catalog);
             Object.DestroyImmediate(m_Store);
             DeleteFolders();
             AssetDatabase.Refresh();

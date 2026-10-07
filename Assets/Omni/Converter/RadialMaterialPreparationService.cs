@@ -12,6 +12,9 @@ namespace Omni.Converter
     public static class RadialMaterialPreparationService
     {
         private static Func<string, string> s_ShaderGenerator;
+        // 現在の変換規則で作り直した標準URP Shaderの元の資産パス。Editorのセッション（ドメイン）ごとに1回だけ行います。
+        private static readonly System.Collections.Generic.HashSet<string> s_RefreshedStandardSources =
+            new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
 
         /// <summary>
         /// 上位のShaderパッチャを登録します。ConverterからManager assemblyを参照しないための
@@ -139,8 +142,9 @@ namespace Omni.Converter
         }
 
         /// <summary>
-        /// 標準URPの手書きShaderは同梱カタログ、Shader Graph（URP同梱を含む）とユーザーShaderは明示的な生成器から置換先を解決します。
-        /// 標準URPの手書きShaderの欠落を利用者環境の一括生成で補わない境界です。
+        /// 標準URPのShader（手書き、Terrainの閉包、Decal Graph）は、利用者の環境に生成した対数版（OmniShaderCatalogResolver）から、
+        /// それ以外（Shader Graph、ユーザーShader）は明示的な生成器から、置換先を解決します。生成は<paramref name="allowUserGeneration"/>が
+        /// trueのとき（対数への切替の準備の段）だけ行います。
         /// </summary>
         public static bool TryResolveRadialShader(
             Shader source,bool allowUserGeneration,out Shader radialShader,
@@ -161,6 +165,15 @@ namespace Omni.Converter
             {
                 reason="Source Shader is missing.";
                 return false;
+            }
+
+            // 標準URP Shaderの生成物は、利用者の環境で作った追跡しないファイルなので、Omniの更新（変換規則の変更）の後に
+            // 古いまま残ります。対数への切替の準備の段では、現在の変換規則で作り直します（内容が同じなら書き込みません）。
+            if(allowUserGeneration&&s_ShaderGenerator!=null&&
+               OmniShaderCatalogResolver.TryGetRegisteredSourcePath(source,out string registeredSourcePath)&&
+               s_RefreshedStandardSources.Add(registeredSourcePath))
+            {
+                s_ShaderGenerator(registeredSourcePath);
             }
 
             if(OmniShaderCatalogResolver.TryResolve(source,out radialShader,out _))

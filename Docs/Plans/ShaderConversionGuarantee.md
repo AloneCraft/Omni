@@ -1,6 +1,6 @@
 # Shader 変換保証（同梱カタログの廃止）
 
-- 状態: 計画。判断はすべて 2026-10-04 のユーザー判断で確定し、未実装です。
+- 状態: 一部実装（2026-10-07）。同梱カタログの廃止と、利用者の環境での生成は実装した。変換保証表（指紋・規約の版・判定）、Player Buildの前の準備、TMP／Graphの保証の拡張は未実装です。判断は 2026-10-04 のユーザー判断で確定しています。
 - 現行の仕様は [RadialGenerator.md](../RadialGenerator.md) と [ShaderAndMaterialWorkflow.md](../../Assets/Omni/Documentation/ShaderAndMaterialWorkflow.md) のままです。実装したら、そちらを更新してこの文書の該当部分を消します。
 
 ## 目的
