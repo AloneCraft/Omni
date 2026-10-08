@@ -63,13 +63,18 @@ namespace Omni.CosmicScale.Editor{
                 PlayerSettings.WebGL.compressionFormat=WebGLCompressionFormat.Brotli;
                 PlayerSettings.WebGL.decompressionFallback=true;
                 PlayerSettings.WebGL.maximumMemorySize=4096;
-                Action restore=RestrictQuality("WebGL",WebGpuQualityLevel);
-                Action restoreSsao=DisableSsao(WebGpuQualityLevel);
-                Action restoreMaps=StripGasGiantMaps();
-                string output=WebGpuOutputOverride??WebGpuOutput;
-                s_ExcludeGuides=true;
-                try{return Build(output,output,BuildTarget.WebGL,BuildTargetGroup.WebGL,WebGpuSizeLimitBytes);}
-                finally{s_ExcludeGuides=false;restoreMaps();restoreSsao();restore();}
+                // 途中の準備で失敗しても、それまでに変えた分は戻します（null はまだ変えていない）。
+                Action restore=null,restoreSsao=null,restoreMaps=null;
+                Exception failure=null;
+                try{
+                    restore=RestrictQuality("WebGL",WebGpuQualityLevel);
+                    restoreSsao=DisableSsao(WebGpuQualityLevel);
+                    restoreMaps=StripGasGiantMaps();
+                    string output=WebGpuOutputOverride??WebGpuOutput;
+                    s_ExcludeGuides=true;
+                    return Build(output,output,BuildTarget.WebGL,BuildTargetGroup.WebGL,WebGpuSizeLimitBytes);
+                }catch(Exception e){failure=e;throw;}
+                finally{s_ExcludeGuides=false;RestoreAll(failure,restoreMaps,restoreSsao,restore);}
             }finally{
                 PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL,apis);
                 PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL,automatic);
@@ -78,6 +83,22 @@ namespace Omni.CosmicScale.Editor{
                 PlayerSettings.WebGL.maximumMemorySize=maximumMemory;
                 AssetDatabase.SaveAssets();
             }
+        }
+
+        /// <summary>
+        /// ビルドの間だけ変えた資産を全部戻します。1つが戻せなくても残りを戻してから、失敗をまとめて投げます（Run を経て終了コード 1）。
+        /// finally から投げると元の例外が消えるので、ビルド自身の失敗（<paramref name="buildFailure"/>）も一緒に入れます。
+        /// </summary>
+        internal static void RestoreAll(Exception buildFailure,params Action[] restores){
+            var failures=new List<Exception>();
+            foreach(Action restore in restores){
+                if(restore==null){continue;}
+                try{restore();}catch(Exception e){failures.Add(e);}
+            }
+            if(failures.Count==0){return;}
+            string message="ビルドの間に変えた資産のうち "+failures.Count+" 件を元へ戻せませんでした。";
+            if(buildFailure!=null){failures.Insert(0,buildFailure);}
+            throw new AggregateException(message,failures);
         }
 
         private static void Run(Func<string> build){
@@ -228,19 +249,53 @@ namespace Omni.CosmicScale.Editor{
         /// <summary>
         /// ガス惑星の NASA の画像（<see cref="CosmicGasGiantMapSet"/>）の参照を外します（WebGPU のビルドは手続きで描き、大きな画像を入れない。
         /// 2026-10-08 のユーザーの指示）。返り値の Action で元へ戻す（ビルドの後に必ず呼ぶ）。資産が無ければ何もしない。
+        /// 元の値は資産のパスで覚え、戻すときに読み直します（掴んだ参照で戻す作りは、ビルドの間に資産が読み直されて参照が偽の null になると、
+        /// 黙って戻さなかった）。参照が空なら、前回の戻し損ねを固定しないよう Scene Builder の既定の画像を元の値にします。
         /// </summary>
         internal static Action StripGasGiantMaps(string path=null){
             path=path??CosmicGasGiantMapBuilder.SetPath;
             var set=AssetDatabase.LoadAssetAtPath<CosmicGasGiantMapSet>(path);
             if(set==null){return ()=>{};}
-            Texture2D jupiter=set.Jupiter,neptune=set.Neptune;
+            string jupiter=OriginalMapPath(path,"Jupiter",set.Jupiter,CosmicGasGiantMapBuilder.JupiterPath);
+            string neptune=OriginalMapPath(path,"Neptune",set.Neptune,CosmicGasGiantMapBuilder.NeptunePath);
             set.Jupiter=null;set.Neptune=null;
             EditorUtility.SetDirty(set);AssetDatabase.SaveAssets();
-            return ()=>{
-                if(set==null){return;}
-                set.Jupiter=jupiter;set.Neptune=neptune;
-                EditorUtility.SetDirty(set);AssetDatabase.SaveAssets();
-            };
+            return ()=>RestoreGasGiantMaps(path,jupiter,neptune);
+        }
+
+        /// <summary>戻す画像の資産パス。null は「画像なし」に戻す（既定の画像も無い環境: SolarSystem の画像を含まない配布物）。</summary>
+        private static string OriginalMapPath(string setPath,string slot,Texture2D current,string defaultPath){
+            if(current!=null){
+                // 戻すときはパスから読み直すので、同じ画像が返るパスでなければ（資産でない、同じファイルの別の画像が先に返る）何も変えずに止めます。
+                string path=AssetDatabase.GetAssetPath(current);
+                if(string.IsNullOrEmpty(path)||AssetDatabase.LoadAssetAtPath<Texture2D>(path)!=current){
+                    throw new InvalidOperationException(setPath+" の "+slot+" は資産パスから読み直せない画像（"+current.name+"）を参照しているので、外すと戻せません。");
+                }
+                return path;
+            }
+            if(AssetDatabase.LoadAssetAtPath<Texture2D>(defaultPath)==null){
+                Debug.LogWarning(LogPrefix+setPath+" の "+slot+" の参照が空で、既定の画像（"+defaultPath+"）も無いので、画像なしのまま戻します。");
+                return null;
+            }
+            Debug.LogWarning(LogPrefix+setPath+" の "+slot+" の参照が空でした（前回のビルドの戻し損ねの可能性）。ビルドの後は既定の画像（"+defaultPath+"）へ戻します。");
+            return defaultPath;
+        }
+
+        private static void RestoreGasGiantMaps(string setPath,string jupiterPath,string neptunePath){
+            var set=AssetDatabase.LoadAssetAtPath<CosmicGasGiantMapSet>(setPath);
+            Texture2D jupiter=jupiterPath==null?null:AssetDatabase.LoadAssetAtPath<Texture2D>(jupiterPath);
+            Texture2D neptune=neptunePath==null?null:AssetDatabase.LoadAssetAtPath<Texture2D>(neptunePath);
+            var missing=new List<string>();
+            if(set==null){missing.Add(setPath);}
+            if(jupiterPath!=null&&jupiter==null){missing.Add(jupiterPath);}
+            if(neptunePath!=null&&neptune==null){missing.Add(neptunePath);}
+            if(missing.Count>0){
+                string message="ガス惑星の画像の参照を戻せません（読めない資産: "+string.Join(", ",missing)+"）。";
+                Debug.LogError(LogPrefix+message);
+                throw new InvalidOperationException(message);
+            }
+            set.Jupiter=jupiter;set.Neptune=neptune;
+            EditorUtility.SetDirty(set);AssetDatabase.SaveAssets();
         }
 
         /// <summary>
@@ -253,29 +308,63 @@ namespace Omni.CosmicScale.Editor{
         /// 一覧から外しても、資産ファイルに残る feature の OnEnable で同じエラーが出るので消えない（2026-10-08 に確かめた）。
         /// </summary>
         private static Action DisableSsao(string levelName){
-            var changed=new List<UnityEngine.Rendering.Universal.ScriptableRendererFeature>();
             int level=Array.IndexOf(QualitySettings.names,levelName);
             var asset=level<0?null:QualitySettings.GetRenderPipelineAssetAt(level) as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
             if(asset==null){throw new InvalidOperationException("品質「"+levelName+"」の URP の資産がありません。");}
             SerializedProperty list=new SerializedObject(asset).FindProperty("m_RendererDataList");
+            var renderers=new List<UnityEngine.Rendering.Universal.ScriptableRendererData>();
             for(int i=0;i<list.arraySize;i++){
                 var data=list.GetArrayElementAtIndex(i).objectReferenceValue as UnityEngine.Rendering.Universal.ScriptableRendererData;
-                if(data==null){continue;}
-                foreach(UnityEngine.Rendering.Universal.ScriptableRendererFeature feature in data.rendererFeatures){
-                    if(feature==null||!feature.isActive||feature.GetType().Name!="ScreenSpaceAmbientOcclusion"){continue;}
+                if(data!=null){renderers.Add(data);}
+            }
+            return DisableSsao(renderers);
+        }
+
+        private const string SsaoFeatureTypeName="ScreenSpaceAmbientOcclusion";
+
+        /// <summary>
+        /// 渡した Renderer の有効な SSAO を無効にして保存し、戻す Action を返します。無効にした feature は（Renderer の資産パス、一覧の位置）で覚え、
+        /// 戻すときに読み直します（掴んだ feature で戻す作りは、Renderer が読み直されて feature が偽の null になると、黙って飛ばしていた）。
+        /// </summary>
+        internal static Action DisableSsao(IReadOnlyList<UnityEngine.Rendering.Universal.ScriptableRendererData> renderers){
+            // 戻せない Renderer（資産でないもの）があれば、何も変えないうちに止めます。
+            var paths=new List<string>();
+            foreach(UnityEngine.Rendering.Universal.ScriptableRendererData data in renderers){
+                string path=AssetDatabase.GetAssetPath(data);
+                if(string.IsNullOrEmpty(path)){throw new InvalidOperationException("Renderer「"+data.name+"」は資産でないので、SSAO を無効にすると戻せません。");}
+                paths.Add(path);
+            }
+            var changed=new List<(string path,int index)>();
+            for(int r=0;r<renderers.Count;r++){
+                UnityEngine.Rendering.Universal.ScriptableRendererData data=renderers[r];
+                for(int i=0;i<data.rendererFeatures.Count;i++){
+                    UnityEngine.Rendering.Universal.ScriptableRendererFeature feature=data.rendererFeatures[i];
+                    if(feature==null||!feature.isActive||feature.GetType().Name!=SsaoFeatureTypeName){continue;}
                     feature.SetActive(false);
                     EditorUtility.SetDirty(feature);EditorUtility.SetDirty(data);
-                    changed.Add(feature);
+                    changed.Add((paths[r],i));
                 }
             }
             AssetDatabase.SaveAssets();
-            return ()=>{
-                foreach(UnityEngine.Rendering.Universal.ScriptableRendererFeature feature in changed){
-                    if(feature==null){continue;}
-                    feature.SetActive(true);EditorUtility.SetDirty(feature);
-                }
-                AssetDatabase.SaveAssets();
-            };
+            return ()=>RestoreSsao(changed);
+        }
+
+        /// <summary>覚えた SSAO を全部有効へ戻してから、戻せなかったものをまとめて投げます。</summary>
+        private static void RestoreSsao(List<(string path,int index)> changed){
+            var missing=new List<string>();
+            foreach((string path,int index) in changed){
+                var data=AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.Universal.ScriptableRendererData>(path);
+                UnityEngine.Rendering.Universal.ScriptableRendererFeature feature=data!=null&&index<data.rendererFeatures.Count?data.rendererFeatures[index]:null;
+                if(feature==null||feature.GetType().Name!=SsaoFeatureTypeName){missing.Add(path+" の "+index+" 番目");continue;}
+                feature.SetActive(true);
+                EditorUtility.SetDirty(feature);EditorUtility.SetDirty(data);
+            }
+            AssetDatabase.SaveAssets();
+            if(missing.Count>0){
+                string message="SSAO を有効へ戻せません（読めない feature: "+string.Join(", ",missing)+"）。";
+                Debug.LogError(LogPrefix+message);
+                throw new InvalidOperationException(message);
+            }
         }
 
         private static Action RestrictQuality(string platform,string levelName){

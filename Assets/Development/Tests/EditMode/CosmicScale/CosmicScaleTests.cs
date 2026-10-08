@@ -1050,6 +1050,130 @@ namespace Omni.CosmicScale.Tests{
             }finally{UnityEditor.AssetDatabase.DeleteAsset(temporary);}
         }
 
+        /// <summary>
+        /// WebGPU のビルドの戻しは、ビルドの間に資産が読み直されて掴んだ参照が偽の null になっても、資産パスから読み直して戻す
+        /// （掴んだ参照のままだと黙って戻さず、次のビルドが null を元の値として覚えてしまう）。
+        /// 作り直し（ImportAsset）で参照が死ぬかは Unity の内部の動き次第なので、資産を消して同じパスへ置き直し、掴んだ参照を確実に死なせる。
+        /// </summary>
+        [Test]
+        public void WebGpuBuildRestoresTheNasaMapsAfterTheAssetIsReimported(){
+            var assets=UnityEditor.AssetDatabase.LoadAssetAtPath<CosmicGasGiantMapSet>(CosmicGasGiantMapBuilder.SetPath);
+            Assert.That(assets,Is.Not.Null,"Scene Builder が用意する資産");
+            string jupiter=UnityEditor.AssetDatabase.GetAssetPath(assets.Jupiter),neptune=UnityEditor.AssetDatabase.GetAssetPath(assets.Neptune);
+            string temporary=CosmicScaleSceneBuilder.Folder+"/Data/GasGiantMapsReimportedTemporary.asset";
+            string scratch=CosmicScaleSceneBuilder.Folder+"/Data/GasGiantMapsReimportedScratchTemporary.asset";
+            CreateTemporaryMapSet(temporary,assets.Jupiter,assets.Neptune);
+            try{
+                var held=UnityEditor.AssetDatabase.LoadAssetAtPath<CosmicGasGiantMapSet>(temporary);
+                Action restore=CosmicScalePlayerBuilder.StripGasGiantMaps(temporary);
+                UnityEditor.AssetDatabase.ImportAsset(temporary,UnityEditor.ImportAssetOptions.ForceUpdate);
+                Assert.That(UnityEditor.AssetDatabase.LoadAssetAtPath<CosmicGasGiantMapSet>(temporary).Jupiter,Is.Null,"作り直した資産も参照を外したまま");
+                ReplaceAtSamePath(temporary,scratch);
+                Assert.That(held==null,Is.True,"外す前に掴んだ参照は死んでいる（ビルド中の偽の null の再現）");
+                restore();
+                // 戻した値がファイルへ書かれたことも、もう一度作り直して確かめる。
+                UnityEditor.AssetDatabase.ImportAsset(temporary,UnityEditor.ImportAssetOptions.ForceUpdate);
+                var restored=UnityEditor.AssetDatabase.LoadAssetAtPath<CosmicGasGiantMapSet>(temporary);
+                Assert.That(UnityEditor.AssetDatabase.GetAssetPath(restored.Jupiter),Is.EqualTo(jupiter),"ビルドの後は元へ戻す");
+                Assert.That(UnityEditor.AssetDatabase.GetAssetPath(restored.Neptune),Is.EqualTo(neptune));
+            }finally{DeleteTemporaryAsset(temporary);DeleteTemporaryAsset(scratch);}
+        }
+
+        /// <summary>参照が空の資産（前回のビルドの戻し損ね）は、空を元の値にせず Scene Builder の既定の画像へ戻す。</summary>
+        [Test]
+        public void WebGpuBuildRestoresAnEmptyMapSetToTheDefaultImages(){
+            Assert.That(UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(CosmicGasGiantMapBuilder.JupiterPath),Is.Not.Null,"Scene Builder が用意する木星の画像");
+            Assert.That(UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(CosmicGasGiantMapBuilder.NeptunePath),Is.Not.Null,"Scene Builder が用意する海王星の画像");
+            string temporary=CosmicScaleSceneBuilder.Folder+"/Data/GasGiantMapsEmptyTemporary.asset";
+            CreateTemporaryMapSet(temporary,null,null);
+            try{
+                CosmicScalePlayerBuilder.StripGasGiantMaps(temporary)();
+                var restored=UnityEditor.AssetDatabase.LoadAssetAtPath<CosmicGasGiantMapSet>(temporary);
+                Assert.That(UnityEditor.AssetDatabase.GetAssetPath(restored.Jupiter),Is.EqualTo(CosmicGasGiantMapBuilder.JupiterPath));
+                Assert.That(UnityEditor.AssetDatabase.GetAssetPath(restored.Neptune),Is.EqualTo(CosmicGasGiantMapBuilder.NeptunePath));
+            }finally{UnityEditor.AssetDatabase.DeleteAsset(temporary);}
+        }
+
+        /// <summary>
+        /// 戻せないとき（資産が消えた）は黙らずに例外にする（Run を経て終了コード 1）。まとめて戻す処理は、1つが失敗しても残りを戻してから投げる。
+        /// </summary>
+        [Test]
+        public void WebGpuBuildFailsLoudlyWhenTheMapsCannotBeRestored(){
+            var assets=UnityEditor.AssetDatabase.LoadAssetAtPath<CosmicGasGiantMapSet>(CosmicGasGiantMapBuilder.SetPath);
+            Assert.That(assets,Is.Not.Null,"Scene Builder が用意する資産");
+            string temporary=CosmicScaleSceneBuilder.Folder+"/Data/GasGiantMapsDeletedTemporary.asset";
+            CreateTemporaryMapSet(temporary,assets.Jupiter,assets.Neptune);
+            Action restore;
+            try{restore=CosmicScalePlayerBuilder.StripGasGiantMaps(temporary);}
+            finally{UnityEditor.AssetDatabase.DeleteAsset(temporary);}
+            bool restoredTheRest=false;
+            UnityEngine.TestTools.LogAssert.Expect(LogType.Error,new Regex("ガス惑星の画像の参照を戻せません"));
+            var error=Assert.Throws<AggregateException>(()=>CosmicScalePlayerBuilder.RestoreAll(null,restore,()=>restoredTheRest=true));
+            Assert.That(error.InnerExceptions.Count,Is.EqualTo(1));
+            Assert.That(error.InnerExceptions[0],Is.TypeOf<InvalidOperationException>());
+            Assert.That(restoredTheRest,Is.True,"1つが失敗しても残りを戻す");
+        }
+
+        /// <summary>
+        /// WebGPU のビルドで無効にした SSAO は、Renderer の資産が作り直されても読み直して有効へ戻す（本物の Renderer は触らず一時の資産で）。
+        /// 地図と同じく、資産を消して同じパスへ置き直し、無効にしたときに掴んだ feature を確実に死なせる。
+        /// </summary>
+        [Test]
+        public void WebGpuBuildRestoresSsaoAfterTheRendererIsReimported(){
+            string temporary=CosmicScaleSceneBuilder.Folder+"/Data/SsaoRendererTemporary.asset";
+            string scratch=CosmicScaleSceneBuilder.Folder+"/Data/SsaoRendererScratchTemporary.asset";
+            var data=ScriptableObject.CreateInstance<UnityEngine.Rendering.Universal.UniversalRendererData>();
+            var feature=ScriptableObject.CreateInstance<UnityEngine.Rendering.Universal.ScreenSpaceAmbientOcclusion>();
+            try{
+                UnityEditor.AssetDatabase.CreateAsset(data,temporary);
+                feature.name="ScreenSpaceAmbientOcclusion";
+                UnityEditor.AssetDatabase.AddObjectToAsset(feature,data);
+                data.rendererFeatures.Add(feature);
+                UnityEditor.EditorUtility.SetDirty(data);UnityEditor.AssetDatabase.SaveAssets();
+                Assert.That(feature.isActive,Is.True);
+                Action restore=CosmicScalePlayerBuilder.DisableSsao(new UnityEngine.Rendering.Universal.ScriptableRendererData[]{data});
+                Assert.That(feature.isActive,Is.False,"WebGPU のビルドの間は SSAO を無効にする");
+                UnityEditor.AssetDatabase.ImportAsset(temporary,UnityEditor.ImportAssetOptions.ForceUpdate);
+                // 置き直すと消えるので、Create() が確保した資源を先に放す。
+                feature.Dispose();
+                ReplaceAtSamePath(temporary,scratch);
+                Assert.That(feature==null,Is.True,"無効にしたときに掴んだ feature は死んでいる（ビルド中の偽の null の再現）");
+                restore();
+                UnityEditor.AssetDatabase.ImportAsset(temporary,UnityEditor.ImportAssetOptions.ForceUpdate);
+                var restored=UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.Universal.UniversalRendererData>(temporary);
+                Assert.That(restored.rendererFeatures.Count,Is.EqualTo(1));
+                Assert.That(restored.rendererFeatures[0],Is.Not.Null);
+                Assert.That(restored.rendererFeatures[0].isActive,Is.True,"ビルドの後は有効へ戻す");
+            }finally{
+                // Create() が確保した資源を放してから消す。
+                var features=new[]{temporary,scratch}.SelectMany(UnityEditor.AssetDatabase.LoadAllAssetsAtPath).OfType<UnityEngine.Rendering.Universal.ScriptableRendererFeature>().Append(feature).Where(f=>f!=null).Distinct().ToList();
+                foreach(var created in features){created.Dispose();}
+                DeleteTemporaryAsset(temporary);DeleteTemporaryAsset(scratch);
+                // 資産にする前に失敗したときは、作っただけの物が残るので消す。
+                if(data!=null&&!UnityEditor.EditorUtility.IsPersistent(data)){UnityEngine.Object.DestroyImmediate(data);}
+                if(feature!=null&&!UnityEditor.EditorUtility.IsPersistent(feature)){UnityEngine.Object.DestroyImmediate(feature);}
+            }
+        }
+
+        private static void CreateTemporaryMapSet(string path,Texture2D jupiter,Texture2D neptune){
+            var set=ScriptableObject.CreateInstance<CosmicGasGiantMapSet>();
+            set.Jupiter=jupiter;set.Neptune=neptune;
+            UnityEditor.AssetDatabase.CreateAsset(set,path);
+            UnityEditor.AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>資産を消して、同じ内容を同じパスへ置き直します（それまでに掴んだ参照は確実に死に、パスからは読める）。</summary>
+        private static void ReplaceAtSamePath(string path,string scratch){
+            Assert.That(UnityEditor.AssetDatabase.CopyAsset(path,scratch),Is.True,"置き直す内容の控え");
+            Assert.That(UnityEditor.AssetDatabase.DeleteAsset(path),Is.True);
+            Assert.That(UnityEditor.AssetDatabase.MoveAsset(scratch,path),Is.Empty,"同じパスへ置き直す");
+        }
+
+        /// <summary>途中で失敗して作られなかった・置き直しで無くなった一時資産もあるので、あるものだけ消します。</summary>
+        private static void DeleteTemporaryAsset(string path){
+            if(File.Exists(path)){UnityEditor.AssetDatabase.DeleteAsset(path);}
+        }
+
         [Test]
         public void NeptuneAdamsArcsCoverAboutOneTenthOfTheRing(){
             string path=System.IO.Path.Combine(Application.dataPath,"Omni/Demo/CosmicScale/Shaders/Common/CosmicSaturnRingShading.hlsl");

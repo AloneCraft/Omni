@@ -6,7 +6,9 @@
     "Omni.CosmicScale.Editor",
     "Radial.Runtime",
     "Omni.Editor",
-    "Omni.Manager"
+    "Omni.Manager",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime"
   ],
   "includePlatforms": [
     "Editor"
