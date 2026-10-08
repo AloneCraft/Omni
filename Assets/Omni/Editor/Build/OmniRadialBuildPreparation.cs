@@ -81,8 +81,9 @@ namespace Omni.Editor.Build
         }
 
         /// <summary>
-        /// 対数が要るビルドの前に、足りない対数版を生成します。生成できない、または生成後も揃わないときは
-        /// <see cref="BuildFailedException"/>を投げます（ビルドを始めてはいけません）。対数が要らなければ何もしません。
+        /// 対数が要るビルドの前に、足りない対数版を生成し、読み込み済みのSSAO featureのshader cacheを共有resourceへ揃えます。
+        /// 生成できない、または生成後も揃わないときは<see cref="BuildFailedException"/>を投げます（ビルドを始めてはいけません）。
+        /// 対数が要らなければ何もしません。
         /// </summary>
         /// <param name="scenePaths">ビルドするScene。nullまたは空ならBuild Settingsで有効なSceneです。</param>
         public static void Prepare(IReadOnlyList<string> scenePaths = null)
@@ -98,6 +99,7 @@ namespace Omni.Editor.Build
                 return;
             }
 
+            OmniSsaoResourceAdapter.SynchronizeLoadedFeatures();
             if (TryVerify(out _))
             {
                 return;

@@ -1,10 +1,13 @@
 using System;
+using System.Linq;
 using NUnit.Framework;
 using Omni.Converter;
 using Omni.Editor.Build;
 using System.Reflection;
 using UnityEditor;
 using UnityEditor.Build;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -16,6 +19,7 @@ namespace Omni.Editor.Manager.Tests
     {
         private const string MissingSource =
             OmniStandardUrpSources.UrpPrefix + "Shaders/OmniBuildPreparationTestMissing.shader";
+        private const string SsaoRendererPath = "Assets/Settings/PC/PC_High_Renderer.asset";
 
         [TearDown]
         public void TearDown()
@@ -91,6 +95,39 @@ namespace Omni.Editor.Manager.Tests
             finally
             {
                 OmniRadialBuildPreparation.Prepare(new[] { "Assets/NoSuchScene.unity" });
+            }
+        }
+
+        [Test]
+        public void Prepare_SynchronizesAStaleSsaoCacheWithoutRendering()
+        {
+            // 切替の前に作られたSSAO featureは、URP原本のshaderをcacheに持ち続ける。通常の同期は描画の直前なので、
+            // 描画の起きない背面のEditorやbatchmodeでは古いまま残り、ビルドの検査で止まっていた。
+            Assert.That(OmniSsaoResourceAdapter.TryInstall(out string error), Is.True, error);
+            var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(SsaoRendererPath);
+            Assert.That(renderer, Is.Not.Null, SsaoRendererPath);
+            var feature = (ScreenSpaceAmbientOcclusion)renderer.rendererFeatures.Single(
+                candidate => candidate is ScreenSpaceAmbientOcclusion);
+            FieldInfo shaderField = typeof(ScreenSpaceAmbientOcclusion).GetField(
+                "m_RasterizationShader", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(shaderField, Is.Not.Null);
+            try
+            {
+                feature.Dispose();
+                shaderField.SetValue(feature, AssetDatabase.LoadAssetAtPath<Shader>(OmniSsaoResourceAdapter.SourceShaderPath));
+                feature.Create();
+                Assert.That(OmniSsaoResourceAdapter.TryValidateInstalled(out string stale), Is.False,
+                    "前提: 描画を挟まなければcacheは古いままになる。");
+                StringAssert.Contains("stale", stale);
+
+                OmniRadialBuildPreparation.RegisterRadialModeProbe(() => true);
+                Assert.DoesNotThrow(() => OmniRadialBuildPreparation.Prepare(new[] { "Assets/NoSuchScene.unity" }));
+
+                Assert.That(OmniSsaoResourceAdapter.TryValidateInstalled(out error), Is.True, error);
+            }
+            finally
+            {
+                OmniSsaoResourceAdapter.TryRestore(out _);
             }
         }
 

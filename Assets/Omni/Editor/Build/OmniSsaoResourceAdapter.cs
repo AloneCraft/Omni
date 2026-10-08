@@ -53,10 +53,38 @@ namespace Omni.Editor.Build
 
         private static void MarkBindingDirty() => s_BindingDirty = true;
 
+        /// <summary>
+        /// プロジェクトの全RendererDataを読み込んで保持し、SSAO featureのshader cacheを共有resourceへ今すぐ揃えます
+        /// （ビルドの準備から呼びます）。通常の同期は描画の直前に行うため、描画の起きない背面のEditorやbatchmodeでは
+        /// featureが古いshaderを持ち続けます。また、同期の後に初めて読み込まれたfeatureはcacheが空のままです。どちらも
+        /// ビルドの検査（<see cref="OmniForwardRenderingPathValidator"/>）が「SSAO runtime shader cache is stale」で止まります。
+        /// </summary>
+        internal static void SynchronizeLoadedFeatures()
+        {
+            // 検査は読み込み済みの全featureを見るので、同期の後に読み込まれ直して未同期のものが出ないよう、参照を持ち続ける。
+            s_HeldRenderers.Clear();
+            foreach (string guid in AssetDatabase.FindAssets("t:UniversalRendererData"))
+            {
+                var data = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(AssetDatabase.GUIDToAssetPath(guid));
+                if (data != null) s_HeldRenderers.Add(data);
+            }
+            MarkBindingDirty();
+            if (!EditorApplication.isCompiling)
+                SynchronizeDirtyFeatures();
+        }
+
+        private static readonly System.Collections.Generic.List<UniversalRendererData> s_HeldRenderers = new();
+
         private static void SynchronizeInstalledFeatures()
         {
-            if (!s_BindingDirty || EditorApplication.isCompiling || EditorApplication.isUpdating)
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating)
                 return;
+            SynchronizeDirtyFeatures();
+        }
+
+        private static void SynchronizeDirtyFeatures()
+        {
+            if (!s_BindingDirty) return;
             if (!TryGetResources(out object resources, out _)) return;
             Shader expected = s_Field.GetValue(resources) as Shader;
             // 未導入のプロジェクトや、別所有者のresourceへ自動インストールしない。
