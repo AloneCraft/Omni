@@ -4,14 +4,14 @@
   python Packaging/validate_packages.py --dir dist --tag v0.1.0
 
 失敗したら終了コード1。検査の内容:
-  - 3つのファイル名・package.json の version・タグ・unity の欄が全て一致する
+  - 3つのファイル名・package.json の version・タグが全て一致し、unity／unityRelease が packages.json の minimumUnity と一致する
   - package.json が JSON として正しく、name/version/依存/samples が正しい
   - 禁止のパス(Library/Temp/Logs/obj/Build/UserSettings/.git)が無い、Git LFS のポインタが残っていない
   - 個人名・利用者のフォルダが本文に無い
   - 全ての資産に .meta があり、GUID が重複しない(Core・Samples・Demo をまたいで)
   - asmdef の参照が、パッケージ内の asmdef か Unity 標準の assembly に解決できる
   - Samples の依存が Core と同じバージョン、samples の path が実在する
-  - Demo は Unity プロジェクトとして開ける構造(Assets/Packages/ProjectSettings、同じ Unity バージョン、Core の .tgz を同梱)
+  - Demo は Unity プロジェクトとして開ける構造(Assets/Packages/ProjectSettings、開発環境の ProjectVersion.txt と同じ Unity バージョン、Core の .tgz を同梱)
 """
 import argparse
 import io
@@ -136,9 +136,9 @@ def validate_package_json(data, expected_name, expected_version, config, report,
     if not op.SEMVER.match(str(package.get('version', ''))):
         report.error('%s: invalid version %r' % (label, package.get('version')))
     if expected_unity and package.get('unity') != expected_unity[1]:
-        report.error('%s: unity %r != %r (ProjectVersion.txt)' % (label, package.get('unity'), expected_unity[1]))
+        report.error('%s: unity %r != %r (packages.json minimumUnity)' % (label, package.get('unity'), expected_unity[1]))
     if expected_unity and package.get('unityRelease') != expected_unity[2]:
-        report.error('%s: unityRelease %r != %r' % (label, package.get('unityRelease'), expected_unity[2]))
+        report.error('%s: unityRelease %r != %r (packages.json minimumUnity)' % (label, package.get('unityRelease'), expected_unity[2]))
     if 'author' in package:
         report.error('%s: package.json must not name an individual (author)' % label)
     return package
@@ -147,6 +147,7 @@ def validate_package_json(data, expected_name, expected_version, config, report,
 def validate(directory, tag, out_report=None):
     root = op.repo_root()
     config = op.load_config(root)
+    minimum_unity = op.minimum_unity_version(config)
     report = Report()
     version = op.version_from_tag(tag)
     unity = op.unity_version(root)
@@ -172,7 +173,7 @@ def validate(directory, tag, out_report=None):
         report.error('core: package/package.json is missing')
     else:
         package = validate_package_json(core_files['package/package.json'][1], core_cfg['name'], version, config,
-                                        report, 'core', unity)
+                                        report, 'core', minimum_unity)
         if package:
             for name in core_cfg['dependencies']:
                 if name not in package.get('dependencies', {}):
@@ -195,7 +196,7 @@ def validate(directory, tag, out_report=None):
     package = None
     if 'package/package.json' in samples_files:
         package = validate_package_json(samples_files['package/package.json'][1], samples_cfg['name'], version,
-                                        config, report, 'samples', unity)
+                                        config, report, 'samples', minimum_unity)
     else:
         report.error('samples: package/package.json is missing')
     if package:

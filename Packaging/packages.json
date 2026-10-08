@@ -1,6 +1,7 @@
 {
-  "_comment": "配布物の定義(唯一の元)。build_packages.py と validate_packages.py が読む。パッケージ名・収録範囲・依存を変えるときはここだけを変える。バージョンはGitのタグから決まる(ここには書かない)。",
+  "_comment": "配布物の定義(唯一の元)。build_packages.py と validate_packages.py が読む。パッケージ名・収録範囲・依存を変えるときはここだけを変える。バージョンはGitのタグから決まる(ここには書かない)。minimumUnity は UPM パッケージが対応する Unity の最低版(package.json の unity/unityRelease)で、開発環境の ProjectVersion.txt とは別に決める(開発環境を上げても、古いパッチ版のプロジェクトへ入るように)。",
   "repository": "AloneCraft/Omni",
+  "minimumUnity": "6000.6.0f1",
   "core": {
     "name": "com.omni.rendering",
     "displayName": "Omni",

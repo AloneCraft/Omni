@@ -4,7 +4,8 @@
   python Packaging/check_release.py --tag v0.1.0
 
 - タグが vMAJOR.MINOR.PATCH[-prerelease] か
-- ProjectSettings/ProjectVersion.txt から Unity のバージョンが取れるか(取れなければ失敗)
+- ProjectSettings/ProjectVersion.txt から Unity のバージョン(開発環境。Unity での検査に使う)が取れるか(取れなければ失敗)
+- packages.json の minimumUnity(UPM パッケージが対応する最低版)が取れ、開発環境の版より新しくないか
 - 正式版(prereleaseなし)なら CHANGELOG.md にそのバージョンの節があるか
 - リポジトリに packages.json があり、パッケージ名が有効か
 """
@@ -33,6 +34,10 @@ def main(argv=None):
         config = op.load_config(root)
         version = op.version_from_tag(args.tag)
         full, unity, release = op.unity_version(root)
+        minimum = op.minimum_unity_version(config)[0]
+        # 開発環境より新しい最低版は、開発環境でもCIの Unity での検査でも確かめていない。
+        if op.unity_version_key(minimum) > op.unity_version_key(full):
+            raise op.PackagingError('packages.json minimumUnity %s is newer than ProjectVersion.txt %s.' % (minimum, full))
         for key in ('core', 'samples'):
             if not op.PACKAGE_NAME.match(config[key]['name']):
                 raise op.PackagingError('Invalid package name in packages.json: %s' % config[key]['name'])
@@ -43,8 +48,8 @@ def main(argv=None):
             section = changelog_section(open(changelog, encoding='utf-8').read(), version)
         if section is None and not prerelease:
             raise op.PackagingError('CHANGELOG.md has no "## [%s]" section for this release.' % version)
-        print('tag=%s version=%s unity=%s prerelease=%s changelog=%s' % (
-            args.tag, version, full, str(prerelease).lower(), 'yes' if section else 'no'))
+        print('tag=%s version=%s unity=%s minimumUnity=%s prerelease=%s changelog=%s' % (
+            args.tag, version, full, minimum, str(prerelease).lower(), 'yes' if section else 'no'))
         output = os.environ.get('GITHUB_OUTPUT')
         if output:
             with open(output, 'a', encoding='utf-8') as handle:

@@ -1,10 +1,17 @@
+import contextlib
+import io
+import json
 import os
 import sys
+import tarfile
 import tempfile
 import unittest
+import zipfile
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import omni_pkg as op  # noqa: E402
+import build_packages  # noqa: E402
 import check_release  # noqa: E402
 import release_notes  # noqa: E402
 import validate_packages as vp  # noqa: E402
@@ -24,6 +31,156 @@ class VersionTests(unittest.TestCase):
         full, unity, release = op.unity_version()
         self.assertRegex(full, r'^\d+\.\d+\.\d+[a-z]\d+$')
         self.assertEqual(unity, '.'.join(full.split('.')[:2]))
+
+
+class MinimumUnityTests(unittest.TestCase):
+    def test_minimum_is_split_into_unity_and_unity_release(self):
+        self.assertEqual(op.minimum_unity_version({'minimumUnity': '6000.6.0f1'}), ('6000.6.0f1', '6000.6', '0f1'))
+
+    def test_missing_or_malformed_minimum_fails(self):
+        for config in ({}, {'minimumUnity': ''}, {'minimumUnity': None}, {'minimumUnity': 6000.6},
+                       {'minimumUnity': '6000.6'}, {'minimumUnity': '6000.6.0'}, {'minimumUnity': ' 6000.6.0f1'},
+                       {'minimumUnity': '6000.6.0f1\n'}):
+            with self.assertRaises(op.PackagingError, msg=repr(config)):
+                op.minimum_unity_version(config)
+
+    def test_project_minimum_is_not_newer_than_the_development_editor(self):
+        minimum = op.minimum_unity_version(op.load_config())[0]
+        self.assertLessEqual(op.unity_version_key(minimum), op.unity_version_key(op.unity_version()[0]))
+
+    def test_unity_versions_compare_by_number_and_stage(self):
+        key = op.unity_version_key
+        self.assertLess(key('6000.6.0f1'), key('6000.6.4f1'))
+        self.assertLess(key('6000.6.9f1'), key('6000.6.10f1'))
+        self.assertLess(key('6000.6.0b3'), key('6000.6.0f1'))
+        self.assertLess(key('6000.6.0f1'), key('6000.6.0p1'))
+        with self.assertRaises(op.PackagingError):
+            key('6000.6.0x1')
+
+
+class FakeRepository:
+    """最小の開発プロジェクト(Core 1ファイル、Samples 1ファイル)。開発環境の版と最低版を別々に決められる。"""
+
+    def __init__(self, folder, project_unity='6000.6.4f1', minimum_unity='6000.6.0f1'):
+        self.root = folder
+        self.config = op.load_config()
+        self.config['core'].update({'roots': ['Runtime'], 'files': [], 'dependencies': [], 'standIns': {},
+                                    'requiredFiles': ['Runtime/A.txt']})
+        self.config['samples']['items'] = [{'folder': 'QuickStart', 'source': 'Assets/Samples/QuickStart',
+                                            'displayName': 'Quick Start', 'description': 'd'}]
+        if minimum_unity is None:
+            self.config.pop('minimumUnity', None)
+        else:
+            self.config['minimumUnity'] = minimum_unity
+        self._write('Packaging/packages.json', json.dumps(self.config))
+        self._write('ProjectSettings/ProjectVersion.txt', 'm_EditorVersion: %s\n' % project_unity)
+        self._write('Packages/manifest.json', '{"dependencies": {}}')
+        self._asset('Assets/Omni/Runtime', None, '1')
+        self._asset('Assets/Omni/Runtime/A.txt', 'a', '2')
+        self._asset('Assets/Samples/QuickStart', None, '3')
+        self._asset('Assets/Samples/QuickStart/B.txt', 'b', '4')
+
+    def _write(self, relative, text):
+        path = os.path.join(self.root, relative)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w', encoding='utf-8', newline='\n') as handle:
+            handle.write(text)
+
+    def _asset(self, relative, text, guid_digit):
+        if text is None:
+            os.makedirs(os.path.join(self.root, relative), exist_ok=True)
+        else:
+            self._write(relative, text)
+        self._write(relative + '.meta', 'fileFormatVersion: 2\nguid: %s\n' % (guid_digit * 32))
+
+    def build(self, out_dir, config=None):
+        config = config or self.config
+        os.makedirs(out_dir, exist_ok=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            core = build_packages.build_core(self.root, config, '0.1.0', out_dir, 0)
+            samples = build_packages.build_samples(self.root, config, '0.1.0', out_dir, 0)
+        return core, samples
+
+    def patch_root(self):
+        return mock.patch.object(op, 'repo_root', return_value=self.root)
+
+
+def package_json_of(tgz):
+    with tarfile.open(tgz, 'r:gz') as archive:
+        return json.loads(archive.extractfile('package/package.json').read().decode('utf-8'))
+
+
+@contextlib.contextmanager
+def quiet():
+    with mock.patch.dict(os.environ), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        os.environ.pop('GITHUB_OUTPUT', None)
+        yield
+
+
+class MinimumUnityBuildTests(unittest.TestCase):
+    def setUp(self):
+        self._folder = tempfile.TemporaryDirectory()
+        self.folder = self._folder.name
+        self.out = os.path.join(self.folder, 'dist')
+
+    def tearDown(self):
+        self._folder.cleanup()
+
+    def test_packages_keep_the_minimum_when_the_development_editor_is_newer(self):
+        repo = FakeRepository(os.path.join(self.folder, 'repo'), project_unity='6000.6.4f1', minimum_unity='6000.6.0f1')
+        for tgz in repo.build(self.out):
+            package = package_json_of(tgz)
+            self.assertEqual((package['unity'], package['unityRelease']), ('6000.6', '0f1'), tgz)
+
+    def test_build_stops_without_a_minimum(self):
+        repo = FakeRepository(os.path.join(self.folder, 'repo'), minimum_unity=None)
+        os.makedirs(self.out)
+        for build in (build_packages.build_core, build_packages.build_samples):
+            with self.assertRaises(op.PackagingError):
+                build(repo.root, repo.config, '0.1.0', self.out, 0)
+        self.assertEqual(os.listdir(self.out), [])
+
+    def test_validator_compares_package_json_with_the_minimum(self):
+        repo = FakeRepository(os.path.join(self.folder, 'repo'), project_unity='6000.6.4f1', minimum_unity='6000.6.0f1')
+        repo.build(self.out)
+        zipfile.ZipFile(os.path.join(self.out, 'Omni.Demo-0.1.0.zip'), 'w').close()
+        with repo.patch_root():
+            matching = [e for e in vp.validate(self.out, 'v0.1.0').errors if 'minimumUnity' in e]
+            # 以前の書き出し(開発環境の版を最低版にした package.json)を、packages.json の値と食い違いとして見つける。
+            stale = dict(repo.config, minimumUnity='6000.6.4f1')
+            repo.build(self.out, stale)
+            mismatched = [e for e in vp.validate(self.out, 'v0.1.0').errors if 'minimumUnity' in e]
+        self.assertEqual(matching, [])
+        self.assertEqual(sorted(e.split(':')[0] for e in mismatched), ['core', 'samples'])
+        self.assertTrue(all('unityRelease' in e and "'4f1'" in e for e in mismatched), mismatched)
+
+    def test_validator_stops_without_a_minimum(self):
+        repo = FakeRepository(os.path.join(self.folder, 'repo'), minimum_unity=None)
+        with repo.patch_root(), self.assertRaises(op.PackagingError):
+            vp.validate(self.out, 'v0.1.0')
+
+    def test_check_release_requires_a_minimum_not_newer_than_the_development_editor(self):
+        cases = (('6000.6.0f1', 0), ('6000.6.4f1', 0), ('6000.6.5f1', 1), (None, 1), ('6000.6', 1))
+        for index, (minimum, expected) in enumerate(cases):
+            repo = FakeRepository(os.path.join(self.folder, 'repo%d' % index), project_unity='6000.6.4f1',
+                                  minimum_unity=minimum)
+            with repo.patch_root(), quiet():
+                code = check_release.main(['--tag', 'v0.1.0-test'])
+            self.assertEqual(code, expected, minimum)
+
+    def test_release_notes_name_the_minimum_for_install_and_the_development_editor_for_the_demo(self):
+        repo = FakeRepository(os.path.join(self.folder, 'repo'), project_unity='6000.6.4f1', minimum_unity='6000.6.0f1')
+        os.makedirs(self.out)
+        with open(os.path.join(self.out, 'release-manifest.json'), 'w', encoding='utf-8') as handle:
+            json.dump({'files': []}, handle)
+        notes_path = os.path.join(self.folder, 'notes.md')
+        with repo.patch_root(), quiet():
+            code = release_notes.main(['--tag', 'v0.1.0', '--dist', self.out, '--repo', 'o/r', '--out', notes_path])
+        self.assertEqual(code, 0)
+        with open(notes_path, encoding='utf-8') as handle:
+            notes = handle.read()
+        self.assertIn('In Unity 6000.6.0f1 or later', notes)
+        self.assertIn('open the folder with Unity 6000.6.4f1', notes)
 
 
 class ChangelogTests(unittest.TestCase):

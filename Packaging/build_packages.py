@@ -110,7 +110,7 @@ def common_files(root, out_dir_files):
 
 def build_core(root, config, version, out_dir, epoch):
     cfg = config['core']
-    full_unity, unity, release = op.unity_version(root)
+    _, unity, release = op.minimum_unity_version(config)
     versions = op.manifest_versions(root)
     entries, seen = [], set()
     mapper = lambda asset: core_target(asset, cfg)  # noqa: E731
@@ -163,7 +163,7 @@ def build_core(root, config, version, out_dir, epoch):
 def build_samples(root, config, version, out_dir, epoch):
     cfg = config['samples']
     core = config['core']
-    full_unity, unity, release = op.unity_version(root)
+    _, unity, release = op.minimum_unity_version(config)
     sample_list, entries, seen = [], [], set()
     for item in cfg['items']:
         source = item['source']

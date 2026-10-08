@@ -11,6 +11,8 @@ import zipfile
 
 SEMVER = re.compile(r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$')
 PACKAGE_NAME = re.compile(r'^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+$')
+UNITY_VERSION = re.compile(r'^(\d+)\.(\d+)\.(\d+)([a-z])(\d+)$')
+UNITY_STAGES = 'abfp'
 DEVELOPMENT_ROOT = 'Assets/Omni'
 LFS_POINTER_PREFIX = b'version https://git-lfs.github.com/spec/'
 
@@ -42,8 +44,25 @@ def version_from_tag(tag):
     return version
 
 
+def split_unity_version(full, source):
+    """6000.6.0f1 → (6000.6.0f1, package.json の unity 欄 6000.6, unityRelease 0f1)。形式が違えば失敗する。"""
+    parts = UNITY_VERSION.fullmatch(full) if isinstance(full, str) else None
+    if not parts:
+        raise PackagingError('Unexpected Unity version format in %s: %r' % (source, full))
+    return full, '%s.%s' % (parts.group(1), parts.group(2)), '%s%s%s' % (parts.group(3), parts.group(4), parts.group(5))
+
+
+def unity_version_key(full):
+    """Unity のバージョンを大小比較できる形にする(a < b < f < p)。"""
+    parts = UNITY_VERSION.fullmatch(full)
+    if not parts or parts.group(4) not in UNITY_STAGES:
+        raise PackagingError('Cannot compare Unity version: %s' % full)
+    return (int(parts.group(1)), int(parts.group(2)), int(parts.group(3)),
+            UNITY_STAGES.index(parts.group(4)), int(parts.group(5)))
+
+
 def unity_version(root=None):
-    """ProjectSettings/ProjectVersion.txt から (完全なバージョン, package.json の unity 欄, unityRelease) を返す。"""
+    """開発環境の ProjectSettings/ProjectVersion.txt から (完全なバージョン, unity 欄, unityRelease) を返す(デモのプロジェクトと Unity での検査の版)。"""
     root = root or repo_root()
     path = os.path.join(root, 'ProjectSettings', 'ProjectVersion.txt')
     if not os.path.isfile(path):
@@ -53,11 +72,18 @@ def unity_version(root=None):
     match = re.search(r'm_EditorVersion:\s*(\S+)', text)
     if not match:
         raise PackagingError('m_EditorVersion was not found in ProjectVersion.txt.')
-    full = match.group(1)
-    parts = re.match(r'^(\d+)\.(\d+)\.(\d+)([a-z]\d+)$', full)
-    if not parts:
-        raise PackagingError('Unexpected Unity version format: %s' % full)
-    return full, '%s.%s' % (parts.group(1), parts.group(2)), '%s%s' % (parts.group(3), parts.group(4))
+    return split_unity_version(match.group(1), 'ProjectVersion.txt')
+
+
+def minimum_unity_version(config):
+    """UPM パッケージが対応する Unity の最低版(package.json の unity／unityRelease)を packages.json の minimumUnity から返す。
+
+    開発環境の ProjectVersion.txt から取らないのは、開発環境を上げただけで最低版も上がり、
+    古いパッチ版のプロジェクトへ入らなくなるため。無ければ開発環境の版で代用せず失敗する。
+    """
+    if 'minimumUnity' not in config:
+        raise PackagingError('packages.json has no "minimumUnity" (the oldest Unity the packages support, e.g. "6000.6.0f1").')
+    return split_unity_version(config['minimumUnity'], 'packages.json minimumUnity')
 
 
 def manifest_versions(root=None):

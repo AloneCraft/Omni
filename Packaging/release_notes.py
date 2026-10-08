@@ -36,6 +36,7 @@ def main(argv=None):
         if not repo:
             raise op.PackagingError('The repository (owner/name) is unknown.')
         full_unity, unity, release = op.unity_version(root)
+        minimum_unity = op.minimum_unity_version(config)[0]
         with open(os.path.join(args.dist, 'release-manifest.json'), encoding='utf-8') as handle:
             manifest = json.load(handle)
         core, samples = config['core'], config['samples']
@@ -55,7 +56,7 @@ def main(argv=None):
                   % (version, full_unity), '']
         lines += ['## Installation', '',
                   '1. Download `Omni-%s.tgz` from the assets below.' % version,
-                  '2. In Unity %s or later, open `Window > Package Management > Package Manager`.' % full_unity,
+                  '2. In Unity %s or later, open `Window > Package Management > Package Manager`.' % minimum_unity,
                   '3. Click `+` > `Add package from tarball...` and select `Omni-%s.tgz`.' % version,
                   '4. (Optional) Do the same with `Omni.Samples-%s.tgz`, select the Omni Samples package and import `Quick Start`.' % version,
                   '5. (Optional) Unzip `Omni.Demo-%s.zip` and open the folder with Unity %s.' % (version, full_unity), '',
