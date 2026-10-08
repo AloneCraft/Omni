@@ -34,6 +34,8 @@ namespace Omni.SolarSystem{
         private Label m_Time,m_Scale,m_Status,m_Fps,m_Warning,m_PanelTitle,m_PanelKind,m_TechText;
         private Button m_PauseButton;
         private Button m_TextureButton;
+        /// <summary>情報パネルの「降りる」。詳しく描く天体（太陽以外）を選んだときだけ出す（小天体は表面の画像が無い）。</summary>
+        private Button m_ApproachButton;
         private static readonly string[] TextureLevelIds={"texture.level0","texture.level1","texture.level2","texture.level3"};
         private readonly VisualElement[] m_Markers=new VisualElement[SolarBodies.Count];
         private readonly Label[] m_Names=new Label[SolarBodies.Count];
@@ -167,7 +169,7 @@ namespace Omni.SolarSystem{
                 this.m_Director.ShowOverview(SolarBodies.IsSatellite(s.Value)?SolarBodies.Parent(s.Value):s.Value);
             },112);
             this.AddButton(buttons,SolarSystemStrings.Get("panel.systemView"),()=>{if(this.m_Director.SelectedBody.HasValue){this.m_Director.ShowSystemOverview(this.m_Director.SelectedBody.Value);}},124);
-            this.AddButton(buttons,SolarSystemStrings.Get("panel.approach"),()=>{SolarBody? s=this.m_Director.SelectedBody;if(s.HasValue&&s.Value!=SolarBody.Sun&&this.m_Director.LoadedTextureWidth(s.Value)>0){this.m_Director.BeginApproach(s.Value);}},84);
+            this.m_ApproachButton=this.AddButton(buttons,SolarSystemStrings.Get("panel.approach"),()=>{SolarBody? s=this.m_Director.SelectedBody;if(s.HasValue&&s.Value!=SolarBody.Sun&&this.m_Director.LoadedTextureWidth(s.Value)>0){this.m_Director.BeginApproach(s.Value);}},84);
             this.AddButton(buttons,SolarSystemStrings.Get("panel.close"),()=>this.m_Director.Select(null),72);
             this.m_Ui.Add(this.m_Panel);
         }
@@ -351,6 +353,7 @@ namespace Omni.SolarSystem{
             if(!selected.HasValue&&minor!=null&&minor.Selected>=0){this.UpdateMinorPanel(now,minor);return;}
             if(!selected.HasValue){this.m_Panel.style.display=DisplayStyle.None;return;}
             this.m_Panel.style.display=DisplayStyle.Flex;
+            this.m_ApproachButton.style.display=selected.Value!=SolarBody.Sun&&this.m_Director.LoadedTextureWidth(selected.Value)>0?DisplayStyle.Flex:DisplayStyle.None;
             if(now<this.m_NextPanelUpdate){return;}
             this.m_NextPanelUpdate=now+0.25;
             SolarBody body=selected.Value;
@@ -389,6 +392,7 @@ namespace Omni.SolarSystem{
         /// <summary>小天体（全衛星・準惑星・小惑星・TNO）の情報。物理量は表にあるものだけで、位置は概算（要素と誤差の説明つき）。</summary>
         private void UpdateMinorPanel(double now,SolarMinorBodySystem minor){
             this.m_Panel.style.display=DisplayStyle.Flex;
+            this.m_ApproachButton.style.display=DisplayStyle.None;
             if(now<this.m_NextPanelUpdate){return;}
             this.m_NextPanelUpdate=now+0.25;
             SolarMinorBodyTable.Row row=minor.Table[minor.Selected];
