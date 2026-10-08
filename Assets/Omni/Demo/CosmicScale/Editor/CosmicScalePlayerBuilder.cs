@@ -67,8 +67,9 @@ namespace Omni.CosmicScale.Editor{
                 Action restoreSsao=DisableSsao(WebGpuQualityLevel);
                 Action restoreMaps=StripGasGiantMaps();
                 string output=WebGpuOutputOverride??WebGpuOutput;
+                s_ExcludeGuides=true;
                 try{return Build(output,output,BuildTarget.WebGL,BuildTargetGroup.WebGL,WebGpuSizeLimitBytes);}
-                finally{restoreMaps();restoreSsao();restore();}
+                finally{s_ExcludeGuides=false;restoreMaps();restoreSsao();restore();}
             }finally{
                 PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL,apis);
                 PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL,automatic);
@@ -171,8 +172,12 @@ namespace Omni.CosmicScale.Editor{
         /// <summary>
         /// 開発用の画像のガイドの一覧（CosmicGuideLibrary）があれば、ビルドの間だけ PlayerSettings の preloadedAssets に加えて Player に含めます
         /// （Resources に置くと、ガイドを使わない CosmicHierarchy の Player にも入った）。終わったら元の一覧へ戻します。配布物では資産が無いので何もしません。
+        /// WebGPU のビルドは入れません（2026-10-08 のユーザーの判断: 実写の細部より容量を優先し、星雲は手続きのガイドで描く。約 39 MB）。
         /// </summary>
+        private static bool s_ExcludeGuides;
+
         private static IDisposable IncludeGuideLibrary(){
+            if(s_ExcludeGuides){return new PreloadedAssetsRestore(null);}
             var library=AssetDatabase.LoadAssetAtPath<CosmicGuideLibrary>(CosmicGuideLibrary.EditorPath);
             UnityEngine.Object[] previous=PlayerSettings.GetPreloadedAssets();
             if(library==null||Array.IndexOf(previous,library)>=0){return new PreloadedAssetsRestore(null);}
@@ -221,16 +226,11 @@ namespace Omni.CosmicScale.Editor{
         private static readonly List<ScriptableRendererData> s_Renderers=new List<ScriptableRendererData>();
 
         /// <summary>
-        /// WebGPU 版の品質（Mobile High）の Renderer の SSAO を、ビルドの間だけ無効にします（終わったら元へ戻して保存します）。
-        /// このデモの不透明な天体は自前のシェーダーで SSAO を読みません。Mobile High の SSAO は AfterOpaque（描画した色へそのまま掛ける）なので、
-        /// Radial の圧縮した深度から作る誤った遮蔽が、画面全体の粒状のノイズ（月とボールの重なる所で目立つ）になります（Windows の PC High は
-        /// 照明の中だけに掛かるので出ない。Editor で WebGPU 版の設定にすると同じノイズが出ることを確かめた: 自動化 ssao:web）。
-        /// </summary>
-        /// <summary>
         /// ガス惑星の NASA の画像（<see cref="CosmicGasGiantMapSet"/>）の参照を外します（WebGPU のビルドは手続きで描き、大きな画像を入れない。
         /// 2026-10-08 のユーザーの指示）。返り値の Action で元へ戻す（ビルドの後に必ず呼ぶ）。資産が無ければ何もしない。
         /// </summary>
-        internal static Action StripGasGiantMaps(string path=CosmicGasGiantMapBuilder.SetPath){
+        internal static Action StripGasGiantMaps(string path=null){
+            path=path??CosmicGasGiantMapBuilder.SetPath;
             var set=AssetDatabase.LoadAssetAtPath<CosmicGasGiantMapSet>(path);
             if(set==null){return ()=>{};}
             Texture2D jupiter=set.Jupiter,neptune=set.Neptune;
@@ -243,6 +243,15 @@ namespace Omni.CosmicScale.Editor{
             };
         }
 
+        /// <summary>
+        /// WebGPU 版の品質（Mobile High）の Renderer の SSAO を、ビルドの間だけ無効にします（終わったら元へ戻して保存します）。
+        /// このデモの不透明な天体は自前のシェーダーで SSAO を読みません。Mobile High の SSAO は AfterOpaque（描画した色へそのまま掛ける）なので、
+        /// Radial の圧縮した深度から作る誤った遮蔽が、画面全体の粒状のノイズ（月とボールの重なる所で目立つ）になります（Windows の PC High は
+        /// 照明の中だけに掛かるので出ない。Editor で WebGPU 版の設定にすると同じノイズが出ることを確かめた: 自動化 ssao:web）。
+        /// 既知の副作用: 無効にすると URP が SSAO の資源を Player から外す一方、feature 自身の OnEnable が Create() を呼んで資源を探すので、
+        /// Player の起動で「Couldn't find the required resources for the ScreenSpaceAmbientOcclusion render feature」が 6 回出る（描画への影響なし）。
+        /// 一覧から外しても、資産ファイルに残る feature の OnEnable で同じエラーが出るので消えない（2026-10-08 に確かめた）。
+        /// </summary>
         private static Action DisableSsao(string levelName){
             var changed=new List<UnityEngine.Rendering.Universal.ScriptableRendererFeature>();
             int level=Array.IndexOf(QualitySettings.names,levelName);
