@@ -25,7 +25,7 @@ namespace Omni.SolarSystem{
 
     /// <summary>
     /// 大きさ比較: 天体を実寸のまま X 軸に沿って一列に並べる表示用の配置（実際の距離は無視する）。組は 3 つ:
-    /// 太陽と惑星（太陽からの順）、惑星と月（大きさの順）、大きな衛星と水星・地球（大きさの順）。
+    /// 太陽と惑星（太陽からの順）、惑星と月（大きさの順）、大きな衛星と水星・地球（大きさの順）、準惑星（ケレス・冥王星・カロン）と衛星・月・水星（大きさの順）。
     /// 純粋な計算で、カメラの距離は行全体（左右 5% の余白）と最大の天体（上下、下の HUD が覆う分を除く）が視野に収まるように決めます。
     /// </summary>
     public static class SolarSystemCompare{
@@ -36,6 +36,7 @@ namespace Omni.SolarSystem{
                 new SolarCompareSet("SunPlanets",new[]{SolarBody.Sun,SolarBody.Mercury,SolarBody.Venus,SolarBody.Earth,SolarBody.Mars,SolarBody.Jupiter,SolarBody.Saturn,SolarBody.Uranus,SolarBody.Neptune}),
                 new SolarCompareSet("PlanetsMoon",BySize(SolarBody.Moon,SolarBody.Mercury,SolarBody.Mars,SolarBody.Venus,SolarBody.Earth,SolarBody.Neptune,SolarBody.Uranus,SolarBody.Saturn,SolarBody.Jupiter)),
                 new SolarCompareSet("Moons",BySize(SolarBody.Mercury,SolarBody.Earth,SolarBody.Moon,SolarBody.Io,SolarBody.Europa,SolarBody.Ganymede,SolarBody.Callisto,SolarBody.Titan,SolarBody.Triton,SolarBody.Mars)),
+                new SolarCompareSet("Dwarfs",BySize(SolarBody.Ceres,SolarBody.Charon,SolarBody.Pluto,SolarBody.Triton,SolarBody.Europa,SolarBody.Moon,SolarBody.Io,SolarBody.Mercury)),
             };
         }
 

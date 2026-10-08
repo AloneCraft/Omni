@@ -227,10 +227,12 @@ namespace Omni.SolarSystem.Tests{
                 foreach(SolarBody body in SolarBodies.All){
                     if(body==SolarBody.Sun){continue;}
                     OrbitEllipse orbit=SolarSystemEphemeris.Orbit(body,tt);
-                    // 軌道線は、惑星は日心（地球は地球月系の重心）、衛星（月を含む）は親の天体の中心から見た位置を通る。
+                    // 軌道線は、惑星は日心（地球は地球月系の重心、冥王星は冥王星系の重心）、衛星（月を含む）は親の天体の中心から見た位置を通る。
                     Double3 expected=SolarBodies.IsSatellite(body)?frame.ParentRelativeEclipticMeters[(int)body]:
-                        body==SolarBody.Earth?frame.EarthMoonBarycenterMeters:frame.EclipticPositionMeters[(int)body];
-                    Assert.That((orbit.Point(orbit.CurrentEccentricAnomaly)-expected).Length,Is.LessThan(1e-3),body.ToString());
+                        body==SolarBody.Earth?frame.EarthMoonBarycenterMeters:
+                        body==SolarBody.Pluto?frame.EclipticPositionMeters[(int)body]+frame.ParentRelativeEclipticMeters[(int)SolarBody.Charon]*DwarfEphemeris.CharonMassFraction:frame.EclipticPositionMeters[(int)body];
+                    // 冥王星の位置は重心から μ·r を引いた和（6e12 m の倍精度の刻みは約 1 mm）なので、許容を少し広げる。
+                    Assert.That((orbit.Point(orbit.CurrentEccentricAnomaly)-expected).Length,Is.LessThan(body==SolarBody.Pluto?5e-3:1e-3),body.ToString());
                 }
             }
         }

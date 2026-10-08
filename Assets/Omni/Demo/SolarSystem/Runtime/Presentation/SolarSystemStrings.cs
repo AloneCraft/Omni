@@ -55,6 +55,11 @@ namespace Omni.SolarSystem{
             Add("body.Dione","Dione","ディオーネ");Add("body.Rhea","Rhea","レア");Add("body.Titan","Titan","タイタン");Add("body.Iapetus","Iapetus","イアペトス");
             Add("body.Uranus","Uranus","天王星");Add("body.Miranda","Miranda","ミランダ");Add("body.Ariel","Ariel","アリエル");Add("body.Umbriel","Umbriel","アンブリエル");
             Add("body.Titania","Titania","タイタニア");Add("body.Oberon","Oberon","オベロン");Add("body.Neptune","Neptune","海王星");Add("body.Triton","Triton","トリトン");
+            Add("minor.Eris","Eris","エリス");Add("minor.Haumea","Haumea","ハウメア");Add("minor.Makemake","Makemake","マケマケ");Add("minor.Gonggong","Gonggong","ゴンゴン");
+            Add("minor.Quaoar","Quaoar","クワオアー");Add("minor.Orcus","Orcus","オルクス");Add("minor.Sedna","Sedna","セドナ");Add("minor.Arrokoth","Arrokoth","アロコス");
+            Add("minor.Vesta","Vesta","ベスタ");Add("minor.Pallas","Pallas","パラス");Add("minor.Hygiea","Hygiea","ヒギエア");Add("minor.Juno","Juno","ジュノー");
+            Add("minor.Eros","Eros","エロス");Add("minor.Hektor","Hektor","ヘクトル");
+            Add("body.Pluto","Pluto","冥王星");Add("body.Charon","Charon","カロン");Add("body.Ceres","Ceres","ケレス");
             // 名場面
             Add("preset.title","Scenes","名場面");
             Add("preset.Eclipse2027.name","Total solar eclipse 2027","2027年 皆既日食");
@@ -80,8 +85,20 @@ namespace Omni.SolarSystem{
             Add("preset.EarthMoonSystem.name","Earth and the Moon","地球と月");
             Add("preset.PullBack.name","Pull back through the Solar System","太陽系を引いて見る");
             Add("preset.PullBack.text","Leave Earth and circle each planet out to Neptune, then rise about 100 au above the Sun: the asteroid belt, the Jupiter trojans and the Kuiper belt in one view (1 hour per second).","地球を出て、海王星まで惑星のまわりを回りながら離れ、太陽の約100天文単位の上空へ上がります。小惑星帯・木星のトロヤ群・カイパーベルトを一望します（1秒で1時間）。");
+            Add("preset.AsteroidBelt.name","Asteroid belt and Jupiter's trojans","小惑星帯と木星のトロヤ群");
+            Add("preset.AsteroidBelt.text","Look down on the inner Solar System from 11 au above the Sun. The 47,000 brightest asteroids fill the belt between Mars and Jupiter and gather in the two trojan clouds along Jupiter's orbit; the faint lines are their orbits (1 month per second).","太陽の 11 天文単位上空から内側の太陽系を見下ろします。明るい 4.7 万個の小惑星が、火星と木星の間の帯と、木星の軌道上の 2 つのトロヤ群に集まります。薄い線は軌道です（1 秒 = 1 か月）。");
+            Add("preset.KuiperBelt.name","Kuiper belt and Pluto","カイパーベルトと冥王星");
+            Add("preset.KuiperBelt.text","110 au above the Sun. The 7,000 known trans-Neptunian objects form a belt beyond Neptune; Pluto's orbit is tilted and crosses Neptune's (1 year per second).","太陽の 110 天文単位上空。既知の 7 千個の太陽系外縁天体が海王星の外に帯をつくり、冥王星の軌道は傾いて海王星の軌道と交差します（1 秒 = 1 年）。");
+            Add("preset.PlutoSystem.name","Pluto and Charon","冥王星とカロン");
+            Add("preset.PlutoSystem.text","Pluto and Charon lock their faces to each other and circle a point 2,100 km above Pluto's surface every 6.39 days. The south of both maps is unimaged and shown as an estimate (1 hour per second).","冥王星とカロンは同じ面を向け合い、冥王星の表面から 2,100 km 上の点のまわりを 6.39 日で回ります。両方の地図の南側は撮影されておらず、推定で描いています（1 秒 = 1 時間）。");
+            Add("preset.ApproachMars.name","Descend to the Mars map","火星の地図まで降りる");
+            Add("preset.ApproachMars.text","Circle down from the sunlit side until one texel of the 8192-pixel Viking map covers one screen pixel, then stop: closer would only magnify it (about 16 seconds).","太陽の側から回り込んで降り、バイキングの 8192 画素の地図の 1 テクセルが画面の 1 画素に等しくなる高さで止まります。これより近づくと画像を引き伸ばすだけです（約 16 秒）。");
+            Add("preset.ApproachGanymede.name","Descend to Ganymede","ガニメデまで降りる");
+            Add("preset.ApproachGanymede.text","Descend until one texel of the Voyager/Galileo mosaic covers one screen pixel and stop there. The stop height follows the texture quality setting (about 16 seconds).","ボイジャーとガリレオのモザイクの 1 テクセルが画面の 1 画素に等しくなる高さまで降りて止まります。止まる高さは画像の品質設定に従います（約 16 秒）。");
             Add("preset.EarthMoonSystem.text","The Moon's orbit at true scale: 384,000 km, about 30 Earth diameters. Earth spins once in 24 s, the Moon circles it in 11 minutes (1 hour per second).","実寸の月の公転: 38万4千 km、地球の直径の約30倍。地球は24秒で1回転、月は11分で1周します（1秒で1時間）。");
             // 計測と大きさ比較
+            Add("toggle.texture","Texture: {0}","画像: {0}");
+            Add("texture.level0","Full","最高");Add("texture.level1","1/2","1/2");Add("texture.level2","1/4","1/4");Add("texture.level3","1/8","1/8");
             Add("toggle.measure","Measure","計測");Add("toggle.compare","Size","大きさ比較");
             Add("measure.title","Measure","計測");
             Add("measure.pickFirst","Click the first body","1つ目の天体をクリック");Add("measure.pickSecond","Click the second body","2つ目の天体をクリック");
@@ -94,6 +111,8 @@ namespace Omni.SolarSystem{
             Add("compare.SunPlanets.text","All to true scale in one row (distances are not to scale). The Sun is about 109 times wider than Earth.","すべて実寸で一列に並べています（距離は実際とは違います）。太陽の直径は地球の約109倍です。");
             Add("compare.PlanetsMoon.name","Planets and the Moon, by size","惑星と月（大きさ順）");
             Add("compare.PlanetsMoon.text","Jupiter is about 11 times wider than Earth, and Earth is about 3.7 times wider than the Moon.","木星は地球の約11倍、地球は月の約3.7倍の直径です。");
+            Add("compare.Dwarfs.name","Dwarf planets, moons and Mercury","準惑星と衛星・水星");
+            Add("compare.Dwarfs.text","Pluto (2,377 km) is about two thirds the width of the Moon, and Charon (1,212 km) is half of Pluto. Ceres (940 km) is the largest object in the asteroid belt.","冥王星（2,377 km）は月の約 2/3 の直径で、カロン（1,212 km）は冥王星の半分です。ケレス（940 km）は小惑星帯で最大の天体です。");
             Add("compare.Moons.name","Large moons, Mercury and Earth","大きな衛星と水星・地球");
             Add("compare.Moons.text","Ganymede (5,268 km) and Titan (5,150 km) are larger than Mercury (4,879 km).","ガニメデ（5,268 km）とタイタン（5,150 km）は水星（4,879 km）より大きい衛星です。");
             // 画面の見出し
@@ -122,7 +141,7 @@ namespace Omni.SolarSystem{
                 "クリック 選択  ·  ドラッグ 周回  ·  ホイール ズーム  ·  右ドラッグ 見回し  ·  WASD/QE 自由飛行  ·  F 移動  ·  Tab 衛星  ·  Home 太陽  ·  Esc 解除  ·  H UI非表示  ·  F3 技術情報  ·  , . 時間  ·  Space 停止");
             Add("hint.start","Click a planet or moon to select it. Drag to orbit, wheel to zoom.","惑星や衛星をクリックで選択。ドラッグで周回、ホイールでズーム。");
             // 情報パネル
-            Add("panel.kind.star","Star","恒星");Add("panel.kind.planet","Planet","惑星");Add("panel.kind.moon","Moon","衛星");
+            Add("panel.kind.star","Star","恒星");Add("panel.kind.planet","Planet","惑星");Add("panel.kind.moon","Moon","衛星");Add("panel.kind.dwarf","Dwarf planet","準惑星");
             Add("panel.mass","Mass","質量");Add("panel.radius","Mean radius","平均半径");Add("panel.density","Mean density","平均密度");
             Add("panel.gravity","Surface gravity","表面重力");Add("panel.escape","Escape velocity","脱出速度");
             Add("panel.rotation","Rotation period","自転周期");Add("panel.rotation.retrograde","{0} (retrograde)","{0}（逆行）");
@@ -146,9 +165,11 @@ namespace Omni.SolarSystem{
             Add("model.none","Reference body","基準の天体");
             Add("model.standish","JPL approximate positions (Standish, 1800-2050)","JPL 近似暦（Standish、1800〜2050 年）");
             Add("model.moonSeries","Trigonometric series fitted to JPL Horizons","JPL Horizons へ当てた三角級数");
+            Add("model.dwarf","Precessing Kepler ellipses fitted to JPL Horizons in 1-year windows (Pluto: system barycenter)","JPL Horizons へ 1 年ごとの窓で当てた歳差つきケプラー楕円（冥王星は系の重心）");
+            Add("model.charon","Circular tidally locked orbit about Pluto (Charon always faces Pluto's longitude 0 meridian)","冥王星のまわりの円軌道（同期自転、カロンは冥王星の経度 0° の側にいつもいる）");
             Add("model.satellite","Precessing ellipses fitted to JPL Horizons, with perturbation terms","JPL Horizons へ当てた歳差楕円と摂動項");
             Add("panel.error.angle","{0}″ and {1} km","{0}″・{1} km");Add("panel.error.km","up to {0} km","最大 {0} km");Add("panel.error.none","(none)","（なし）");
-            Add("panel.go","Go to","移動");Add("panel.orbitView","Orbit view","軌道の遠景");Add("panel.systemView","System view","惑星系の遠景");Add("panel.close","Close","閉じる");
+            Add("panel.go","Go to","移動");Add("panel.orbitView","Orbit view","軌道の遠景");Add("panel.systemView","System view","惑星系の遠景");Add("panel.close","Close","閉じる");Add("panel.approach","Descend","降りる");
             // 単位
             Add("unit.day","{0} d","{0} 日");Add("unit.kg","{0} kg","{0} kg");Add("unit.density","{0} g/cm³","{0} g/cm³");Add("unit.gravity","{0} m/s²","{0} m/s²");
             Add("unit.kms","{0} km/s","{0} km/s");

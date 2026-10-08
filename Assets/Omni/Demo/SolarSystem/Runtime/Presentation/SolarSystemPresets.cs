@@ -12,6 +12,13 @@ namespace Omni.SolarSystem{
         SystemOverview,
         /// <summary>地球から海王星まで、惑星のまわりを回りながら離れていき、最後は太陽の上空から全体を見下ろす（<see cref="SolarSystemPullBack"/>）。</summary>
         PullBack,
+        /// <summary>天体の表面の画像の 1 テクセルが画面の 1 画素を超えて拡大されない高さまで降りる（<see cref="SolarSystemApproach"/>）。Body が対象。</summary>
+        Approach,
+        /// <summary>
+        /// 太陽の上空から領域を見下ろす（小惑星帯とトロヤ群、カイパーベルト）。<see cref="SolarPreset.DistanceInRadii"/> は太陽からの距離（天文単位）、
+        /// PhaseDegrees は地球の方向からの方位角、ElevationDegrees は黄道面からの仰角、FovDegrees は縦の視野角（0 なら既定）。
+        /// </summary>
+        Region,
     }
 
     /// <summary>
@@ -78,6 +85,14 @@ namespace Omni.SolarSystem{
                 new SolarPreset("EarthMoonSystem",SolarPresetKind.SystemOverview,SolarSystemShots.DefaultEpochUtc,3600,SolarBody.Earth,none,0,0,0,0),
                 // 地球から海王星まで惑星のまわりを回りながら離れ、太陽の約 100 au 上空から小惑星帯とカイパーベルトを見下ろす（1 秒 = 1 時間、約 66 秒）。
                 new SolarPreset("PullBack",SolarPresetKind.PullBack,SolarSystemShots.DefaultEpochUtc,3600,SolarBody.Earth,none,0,0,0,0),
+                // 高解像度の表面の画像を使う天体へ、画像の 1 テクセルが画面の 1 画素に等しくなる高さまで降りる（実時間の倍率、約 16 秒）。
+                // 太陽の上空から、小惑星帯・木星のトロヤ群（木星の軌道まで）と、カイパーベルト・冥王星の軌道を見下ろす（1 秒 = 1 か月、1 年）。
+                new SolarPreset("AsteroidBelt",SolarPresetKind.Region,SolarSystemShots.DefaultEpochUtc,2629800,SolarBody.Sun,none,11,0,64,55),
+                new SolarPreset("KuiperBelt",SolarPresetKind.Region,SolarSystemShots.DefaultEpochUtc,31557600,SolarBody.Sun,none,110,0,62,55),
+                // 冥王星とカロン（冥王星の自転 6.39 日が約 2.5 分、1 秒 = 1 時間）。
+                new SolarPreset("PlutoSystem",SolarPresetKind.SystemOverview,SolarSystemShots.DefaultEpochUtc,3600,SolarBody.Pluto,none,0,0,0,0),
+                new SolarPreset("ApproachMars",SolarPresetKind.Approach,SolarSystemShots.DefaultEpochUtc,1,SolarBody.Mars,none,0,0,0,0),
+                new SolarPreset("ApproachGanymede",SolarPresetKind.Approach,SolarSystemShots.DefaultEpochUtc,1,SolarBody.Ganymede,none,0,0,0,0),
             };
         }
 

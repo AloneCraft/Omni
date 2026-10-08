@@ -16,7 +16,7 @@ struct SolarMinorBodyGpu
     float radius;       // 半径（メートル）
     float3 axisB;       // 軌道面内で 90° 進んだ向き × 短半径
     float parentSlot;   // 親の位置の添字（_SolarMinorParents）
-    float4 look;        // x = 種類、y = 絶対等級 H（衛星は 99）、z = アルベド、w = 未使用
+    float4 look;        // x = 種類、y = 絶対等級 H（衛星は 99）、z = アルベド、w = 1 なら描かない（詳しく描く天体と重なる行）
 };
 
 StructuredBuffer<SolarMinorBodyGpu> _SolarMinorBodies;

@@ -4,7 +4,8 @@ using System.Collections.Generic;
 namespace Omni.SolarSystem.Ephemeris{
     /// <summary>
     /// SolarSystem デモが扱う天体。0〜9 は IauRotationTable と SolarSystemFrame の配列の添字と一致し、値を変えません。
-    /// 10〜28 は主要な衛星 19 個（惑星の外側へ、各惑星系は内側から外側の順）で、<see cref="SolarBodies.Total"/> が全数です。
+    /// 10〜28 は主要な衛星 19 個（惑星の外側へ、各惑星系は内側から外側の順）、29〜31 は詳しく描く準惑星（冥王星、その衛星カロン、ケレス）で、
+    /// <see cref="SolarBodies.Total"/> が全数です（影の配列の上限 32 ちょうど）。
     /// </summary>
     public enum SolarBody{
         Sun=0,
@@ -36,6 +37,9 @@ namespace Omni.SolarSystem.Ephemeris{
         Titania=26,
         Oberon=27,
         Triton=28,
+        Pluto=29,
+        Charon=30,
+        Ceres=31,
     }
 
     /// <summary>Standish の Table 1 の行。地球の行は地球月系の重心です。</summary>
@@ -52,7 +56,7 @@ namespace Omni.SolarSystem.Ephemeris{
 
     public static class SolarBodies{
         /// <summary>太陽・惑星・月・衛星を合わせた天体の数（<see cref="SolarBody"/> の値の個数）。暦・姿勢・Scene の配列の長さです。</summary>
-        public const int Count=29;
+        public const int Count=32;
         /// <summary><see cref="Count"/> の別名（全天体の数）。</summary>
         public const int Total=Count;
         /// <summary>
@@ -65,13 +69,19 @@ namespace Omni.SolarSystem.Ephemeris{
             SolarBody.Saturn,SolarBody.Mimas,SolarBody.Enceladus,SolarBody.Tethys,SolarBody.Dione,SolarBody.Rhea,SolarBody.Titan,SolarBody.Iapetus,
             SolarBody.Uranus,SolarBody.Miranda,SolarBody.Ariel,SolarBody.Umbriel,SolarBody.Titania,SolarBody.Oberon,
             SolarBody.Neptune,SolarBody.Triton,
+            SolarBody.Ceres,SolarBody.Pluto,SolarBody.Charon,
         };
         /// <summary>太陽・惑星・月（従来の 10 天体、表示順）。惑星の一覧・遠景・数字キーなど、衛星を含めない操作に使います。</summary>
         public static readonly SolarBody[] Primary={
             SolarBody.Sun,SolarBody.Mercury,SolarBody.Venus,SolarBody.Earth,SolarBody.Moon,
             SolarBody.Mars,SolarBody.Jupiter,SolarBody.Saturn,SolarBody.Uranus,SolarBody.Neptune,
         };
-        /// <summary>主要な衛星 19 個（<see cref="SolarBody.Phobos"/> から <see cref="SolarBody.Triton"/>）。月は含みません。</summary>
+        /// <summary>詳しく描く準惑星（太陽を回るもの、表示順）。カロンは冥王星の衛星なので含みません。</summary>
+        public static readonly SolarBody[] Dwarfs={SolarBody.Ceres,SolarBody.Pluto};
+        /// <summary>
+        /// 主要な衛星 19 個（<see cref="SolarBody.Phobos"/> から <see cref="SolarBody.Triton"/>）。月とカロンは含みません
+        /// （この配列は衛星の暦の表 <c>SatelliteElementsTable</c> の並び）。
+        /// </summary>
         public static readonly SolarBody[] Satellites={
             SolarBody.Phobos,SolarBody.Deimos,
             SolarBody.Io,SolarBody.Europa,SolarBody.Ganymede,SolarBody.Callisto,
@@ -87,7 +97,10 @@ namespace Omni.SolarSystem.Ephemeris{
         public static bool HasRealShape(SolarBody body)=>body==SolarBody.Mimas||body==SolarBody.Phobos||body==SolarBody.Deimos;
 
         /// <summary>衛星（月を含む）なら true。</summary>
-        public static bool IsSatellite(SolarBody body)=>body==SolarBody.Moon||(body>=SolarBody.Phobos&&body<=SolarBody.Triton);
+        public static bool IsSatellite(SolarBody body)=>body==SolarBody.Moon||body==SolarBody.Charon||(body>=SolarBody.Phobos&&body<=SolarBody.Triton);
+
+        /// <summary>太陽を回る準惑星（ケレス、冥王星）なら true。</summary>
+        public static bool IsDwarf(SolarBody body)=>body==SolarBody.Ceres||body==SolarBody.Pluto;
 
         /// <summary>衛星の親の惑星。太陽と惑星は親を持たないので例外にします。</summary>
         public static SolarBody Parent(SolarBody body){
@@ -97,6 +110,7 @@ namespace Omni.SolarSystem.Ephemeris{
             if(body>=SolarBody.Mimas&&body<=SolarBody.Iapetus){return SolarBody.Saturn;}
             if(body>=SolarBody.Miranda&&body<=SolarBody.Oberon){return SolarBody.Uranus;}
             if(body==SolarBody.Triton){return SolarBody.Neptune;}
+            if(body==SolarBody.Charon){return SolarBody.Pluto;}
             throw new ArgumentOutOfRangeException(nameof(body),body,"衛星ではありません。");
         }
 
@@ -109,11 +123,12 @@ namespace Omni.SolarSystem.Ephemeris{
                 case SolarBody.Saturn:return SaturnSatellites;
                 case SolarBody.Uranus:return UranusSatellites;
                 case SolarBody.Neptune:return NeptuneSatellites;
+                case SolarBody.Pluto:return PlutoSatellites;
                 default:return Array.Empty<SolarBody>();
             }
         }
 
-        /// <summary>NAIF の天体 ID（太陽 10、惑星 n99、月 301、衛星 4xx〜8xx）。</summary>
+        /// <summary>NAIF の天体 ID（太陽 10、惑星 n99、月 301、衛星 4xx〜8xx、冥王星 999、カロン 901、ケレス 2000001）。</summary>
         public static int NaifId(SolarBody body){
             switch(body){
                 case SolarBody.Sun:return 10;
@@ -145,6 +160,9 @@ namespace Omni.SolarSystem.Ephemeris{
                 case SolarBody.Titania:return 703;
                 case SolarBody.Oberon:return 704;
                 case SolarBody.Triton:return 801;
+                case SolarBody.Pluto:return 999;
+                case SolarBody.Charon:return 901;
+                case SolarBody.Ceres:return 2000001;
                 default:throw new ArgumentOutOfRangeException(nameof(body),body,null);
             }
         }
@@ -155,5 +173,6 @@ namespace Omni.SolarSystem.Ephemeris{
         private static readonly SolarBody[] SaturnSatellites={SolarBody.Mimas,SolarBody.Enceladus,SolarBody.Tethys,SolarBody.Dione,SolarBody.Rhea,SolarBody.Titan,SolarBody.Iapetus};
         private static readonly SolarBody[] UranusSatellites={SolarBody.Miranda,SolarBody.Ariel,SolarBody.Umbriel,SolarBody.Titania,SolarBody.Oberon};
         private static readonly SolarBody[] NeptuneSatellites={SolarBody.Triton};
+        private static readonly SolarBody[] PlutoSatellites={SolarBody.Charon};
     }
 }

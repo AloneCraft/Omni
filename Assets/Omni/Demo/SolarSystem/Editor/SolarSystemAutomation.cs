@@ -85,6 +85,15 @@ namespace Omni.SolarSystem.Editor{
             if(text.StartsWith("timescale:",StringComparison.Ordinal)){director.Clock.SetScale(double.Parse(text.Substring(10),CultureInfo.InvariantCulture));return Status();}
             if(text.StartsWith("jump:",StringComparison.Ordinal)){director.JumpTo(ParseBody(text.Substring(5)));return "jump requested";}
             if(text.StartsWith("minor-screen:",StringComparison.Ordinal)){return MinorScreen(director,text.Substring(13));}
+            if(text.StartsWith("texture:",StringComparison.Ordinal)){
+                director.TextureQuality=int.Parse(text.Substring(8),CultureInfo.InvariantCulture);
+                return "TextureQuality="+director.TextureQuality+" mipLimit="+QualitySettings.globalTextureMipmapLimit;
+            }
+            if(text.StartsWith("approach:",StringComparison.Ordinal)){
+                SolarBody body=ParseBody(text.Substring(9));
+                director.BeginApproach(body);
+                return FormattableString.Invariant($"Approach body={body} textureWidth={director.LoadedTextureWidth(body)} stopAltitudeKm={director.ApproachStopAltitudeMeters/1000:0.###} mipLimit={QualitySettings.globalTextureMipmapLimit}");
+            }
             if(text.StartsWith("overview:",StringComparison.Ordinal)){director.ShowOverview(ParseBody(text.Substring(9)));return "overview requested";}
             if(text.StartsWith("measure:",StringComparison.Ordinal)){
                 string[] parts=text.Split(':');
@@ -167,6 +176,10 @@ namespace Omni.SolarSystem.Editor{
             text.Append("\nLight target="+director.Lighting.Target+" intensity="+director.Lighting.Intensity.ToString("R",CultureInfo.InvariantCulture));
             text.Append("\nLabels="+director.LabelsVisible+" pointerOverUi="+director.PointerOverUi+" frame="+Time.frameCount);
             text.Append("\nSelected="+(director.SelectedBody.HasValue?director.SelectedBody.Value.ToString():"None")+" language="+SolarSystemStrings.Language+" ui="+(director.UiHidden?"Hidden":"Shown")+" tech="+director.TechVisible+" music="+(director.MusicMuted?"muted":"on")+" preset="+(director.ActivePreset!=null?director.ActivePreset.Id:"None")+" compare="+(director.CompareActive?director.CompareSet.Id:"None")+" measure="+(director.MeasureActive?(director.MeasureA.HasValue?director.MeasureA.Value.ToString():"-")+"/"+(director.MeasureB.HasValue?director.MeasureB.Value.ToString():"-"):"None")+" fov="+(director.RenderCamera!=null?director.RenderCamera.fieldOfView.ToString("0.###",CultureInfo.InvariantCulture):"?"));
+            if(director.ApproachBody.HasValue){
+                SolarBody approach=director.ApproachBody.Value;
+                text.Append(FormattableString.Invariant($"\nApproach body={approach} stopAltitudeKm={director.ApproachStopAltitudeMeters/1000:0.###} textureWidth={director.LoadedTextureWidth(approach)} mipLimit={QualitySettings.globalTextureMipmapLimit}"));
+            }
             SolarMinorBodySystem minor=director.MinorBodies;
             text.Append("\nMinor count="+(minor!=null?minor.Count:0)+" selected="+(minor!=null&&minor.Selected>=0?minor.Table[minor.Selected].Name.Replace(' ','_'):"None"));
             SolarSystemHud hud=UnityEngine.Object.FindAnyObjectByType<SolarSystemHud>();

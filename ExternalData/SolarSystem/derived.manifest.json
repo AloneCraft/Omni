@@ -96,6 +96,34 @@
       "script": "Tools/PrepareSolarSystemBestMaps.py"
     },
     {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Ceres.jpg",
+      "bytes": 9863326,
+      "sha256": "3385be93d47441fd94fd13a25862b874c00e0ab82c4c883132e1206759fd8270",
+      "size": [
+        7383,
+        3691
+      ],
+      "sources": [
+        "ceres-usgs-dawn-fc-20ppd"
+      ],
+      "processing": "USGS simple-cylindrical/equirectangular mosaic (7383 px wide, gray) rolled by the label CenterLongitude 180 deg to u=0.5 at longitude 0, east increases with u, north at the top; box-filtered to 7383 px; Assumed near-neutral albedo colour (rgb gain 1.00, 0.99, 0.97); sRGB JPEG q95 4:4:4",
+      "script": "Tools/PrepareSolarSystemBestMaps.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Charon.jpg",
+      "bytes": 6065846,
+      "sha256": "525eaad58ebd0bd042a1eb1d67bb8b6951bbb0271ee02c66afd3d182e2c234e0",
+      "size": [
+        8192,
+        4096
+      ],
+      "sources": [
+        "charon-usgs-newhorizons-300m"
+      ],
+      "processing": "USGS simple-cylindrical/equirectangular mosaic (12693 px wide, gray) rolled by the label CenterLongitude 0 deg to u=0.5 at longitude 0, east increases with u, north at the top; box-filtered to 8192 px; Assumed near-neutral albedo colour (rgb gain 1.00, 0.97, 0.93); the unimaged south (about 34% of the map) is NOT data: it is an estimate filled procedurally (smeared edge, relaxed to the mean tone, fractal noise); sRGB JPEG q95 4:4:4",
+      "script": "Tools/PrepareSolarSystemBestMaps.py"
+    },
+    {
       "path": "Assets/Omni/Demo/SolarSystem/Textures/Deimos.jpg",
       "bytes": 135554,
       "sha256": "4f43bdfb07cb6b1c3427abfd1c3f7e3b8492e6d2365af5d71cf8abb506e813b2",
@@ -281,6 +309,20 @@
       "script": "Tools/PrepareSolarSystemTextures.py"
     },
     {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Moon.jpg",
+      "bytes": 10672547,
+      "sha256": "4bd78264bb609e155b1acc511c4af5d1465b9f05f9c9e008c1a19f99e66746f3",
+      "size": [
+        8192,
+        4096
+      ],
+      "sources": [
+        "moon-lroc-svs4720-16k"
+      ],
+      "processing": "LROC colour mosaic (16384 px wide, equirectangular, u=0.5 at longitude 0, east increases with u, same orientation as the shared PlanetSurface LrocGlobal4k.png: correlation 0.9996, no shift) box-filtered to 8192 px; sRGB JPEG q95 4:4:4",
+      "script": "Tools/PrepareSolarSystemBestMaps.py (resize only; no tint)"
+    },
+    {
       "path": "Assets/Omni/Demo/SolarSystem/Textures/Neptune.jpg",
       "bytes": 88362,
       "sha256": "500eb18dbb36d334752d2016379a12326b5e858ef49ba6bb5166375ea94a1a45",
@@ -325,6 +367,20 @@
       ],
       "processing": "glb embedded phobos_tex_01.jpg (the model's own UV atlas, used with the model mesh) -> sRGB JPEG <=2048 wide",
       "script": "Tools/PrepareSolarSystemTextures.py"
+    },
+    {
+      "path": "Assets/Omni/Demo/SolarSystem/Textures/Pluto.jpg",
+      "bytes": 9171185,
+      "sha256": "8758f3837507b0f8fabad59e9ceace23c2691c584e44e188b1d06c4194aee3e8",
+      "size": [
+        8192,
+        4096
+      ],
+      "sources": [
+        "pluto-usgs-newhorizons-300m"
+      ],
+      "processing": "USGS simple-cylindrical/equirectangular mosaic (24888 px wide, gray) rolled by the label CenterLongitude 180 deg to u=0.5 at longitude 0, east increases with u, north at the top; box-filtered to 8192 px; Assumed tan albedo colour (rgb gain 1.00, 0.84, 0.68); the unimaged south (about 32% of the map) is NOT data: it is an estimate filled procedurally (smeared edge, relaxed to the mean tone, fractal noise); sRGB JPEG q95 4:4:4",
+      "script": "Tools/PrepareSolarSystemBestMaps.py"
     },
     {
       "path": "Assets/Omni/Demo/SolarSystem/Textures/Rhea.jpg",

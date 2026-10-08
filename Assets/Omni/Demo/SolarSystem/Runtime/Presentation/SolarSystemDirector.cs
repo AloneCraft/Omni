@@ -66,6 +66,31 @@ namespace Omni.SolarSystem{
         public bool MinorBodiesVisible{get;set;}=true;
         /// <summary>「引き」の名場面を始めた実時間（秒）。流していなければ NaN。</summary>
         private double m_PullBackStart=double.NaN;
+        /// <summary>「近づく」演出を始めた実時間（秒）。流していなければ NaN。対象の天体と、止まる高さ（メートル）を併せて持ちます。</summary>
+        private double m_ApproachStart=double.NaN;
+        private SolarBody m_ApproachBody;
+        private double m_ApproachStopAltitude;
+        /// <summary>起動時のグローバルミップマップ制限（終了時に戻す。URP の資産へ書き込みを残さない）。</summary>
+        private int m_InitialMipmapLimit=-1;
+        /// <summary>表面の画像の品質の段数（0 = 元の解像度、1 = 1/2、2 = 1/4、3 = 1/8）。</summary>
+        public const int TextureQualityLevels=4;
+        /// <summary>
+        /// 表面の画像の品質。元の画像は落とさず、読み込む最大のミップを品質設定のグローバルミップマップ制限で選びます
+        /// （2026-10-08 のユーザー指示「テクスチャは最高画質のものをダウンロードしたうえで、選択できるとよい」）。
+        /// 0 が最高画質（既定）。値を下げると GPU メモリが 1/4 ずつ減ります。
+        /// </summary>
+        public int TextureQuality{
+            get=>Mathf.Clamp(QualitySettings.globalTextureMipmapLimit,0,TextureQualityLevels-1);
+            set{
+                if(this.m_InitialMipmapLimit<0){this.m_InitialMipmapLimit=QualitySettings.globalTextureMipmapLimit;}
+                QualitySettings.globalTextureMipmapLimit=Mathf.Clamp(value,0,TextureQualityLevels-1);
+            }
+        }
+        public void CycleTextureQuality(){this.TextureQuality=(this.TextureQuality+1)%TextureQualityLevels;}
+        private void OnDestroy(){if(this.m_InitialMipmapLimit>=0){QualitySettings.globalTextureMipmapLimit=this.m_InitialMipmapLimit;}}
+        /// <summary>「近づく」演出の対象と止まる高さ（表面から、メートル）。流していなければ null。</summary>
+        public SolarBody? ApproachBody=>double.IsNaN(this.m_ApproachStart)?(SolarBody?)null:this.m_ApproachBody;
+        public double ApproachStopAltitudeMeters=>this.m_ApproachStopAltitude;
         /// <summary>H で UI（HUD）を隠す撮影用の表示。</summary>
         public bool UiHidden{get;set;}
         /// <summary>F3 の技術情報オーバーレイ。</summary>
@@ -146,6 +171,7 @@ namespace Omni.SolarSystem{
             this.m_CameraController.Update(input,this);
             if(this.m_TrackTarget.HasValue){this.AimAtTrackTarget();}
             if(!double.IsNaN(this.m_PullBackStart)){this.PlacePullBack(UnityEngine.Time.realtimeSinceStartupAsDouble-this.m_PullBackStart);}
+            if(!double.IsNaN(this.m_ApproachStart)){this.PlaceApproach(UnityEngine.Time.realtimeSinceStartupAsDouble-this.m_ApproachStart);}
             this.WriteCamera();
             this.UpdateLight(dt);
         }
@@ -363,6 +389,13 @@ namespace Omni.SolarSystem{
                     this.Select(preset.Target==SolarBody.Sun?(SolarBody?)null:preset.Target);
                     this.PlaceLookFrom(preset.Body,preset.Target,preset.DistanceInRadii,preset.FovDegrees);
                     break;
+                case SolarPresetKind.Approach:
+                    this.BeginApproach(preset.Body);
+                    break;
+                case SolarPresetKind.Region:
+                    this.Select(null);
+                    this.PlaceRegion(preset.DistanceInRadii,preset.PhaseDegrees,preset.ElevationDegrees,preset.FovDegrees);
+                    break;
                 case SolarPresetKind.PullBack:
                     this.Select(null);
                     this.m_PullBackStart=UnityEngine.Time.realtimeSinceStartupAsDouble;
@@ -398,6 +431,67 @@ namespace Omni.SolarSystem{
             this.WriteCamera();
         }
 
+        /// <summary>
+        /// 天体の表面の画像の 1 テクセルが画面の 1 画素を超えて拡大されない高さまで、太陽の側から回り込んで降りていきます（<see cref="SolarSystemApproach"/>）。
+        /// 止まる高さは、今読み込まれている画像の幅（品質設定のミップマップ制限の後）と、今の視野角・画面の高さから決めます。操作で外れます。
+        /// </summary>
+        public void BeginApproach(SolarBody body){
+            if(body==SolarBody.Sun){throw new ArgumentException("太陽には近づけません（表面の画像がありません）。",nameof(body));}
+            int width=this.LoadedTextureWidth(body);
+            if(width<=0){throw new InvalidOperationException("表面の画像がありません: "+body);}
+            float fov=this.m_Camera!=null?this.m_Camera.fieldOfView:50f;
+            int height=this.m_Camera!=null&&this.m_Camera.pixelHeight>0?this.m_Camera.pixelHeight:Screen.height;
+            this.ClearPresetView();
+            this.m_ApproachBody=body;
+            this.m_ApproachStopAltitude=SolarSystemApproach.StopAltitudeMeters(this.Radius(body),width,fov,Math.Max(height,1));
+            this.Select(body);
+            this.m_Lighting.ForcedTarget=body;
+            this.m_ApproachStart=UnityEngine.Time.realtimeSinceStartupAsDouble;
+            this.PlaceApproach(0);this.UpdateLight(1);
+        }
+
+        /// <summary>
+        /// 太陽の上空 <paramref name="distanceAu"/> 天文単位から太陽を見下ろします。方位は地球の方向から <paramref name="azimuthDegrees"/>、
+        /// 黄道面からの仰角は <paramref name="elevationDegrees"/>。<paramref name="fovDegrees"/> が正ならその縦の視野角にします。
+        /// </summary>
+        public void PlaceRegion(double distanceAu,double azimuthDegrees,double elevationDegrees,double fovDegrees){
+            Double3 earth=SolarSystemMath.Read(this.Position(SolarBody.Earth));
+            Double3 horizontal=new Double3(earth.X,0,earth.Z).Normalized;
+            double azimuth=azimuthDegrees*Math.PI/180,elevation=elevationDegrees*Math.PI/180;
+            double c=Math.Cos(azimuth),s=Math.Sin(azimuth);
+            horizontal=new Double3(horizontal.X*c-horizontal.Z*s,0,horizontal.X*s+horizontal.Z*c);
+            Double3 camera=(horizontal*Math.Cos(elevation)+new Double3(0,Math.Sin(elevation),0))*(distanceAu*PlanetEphemeris.AstronomicalUnitMeters);
+            this.m_CameraController.Place(SolarSystemMath.Vector(camera),this.m_CameraController.Rotation);
+            this.m_CameraController.AimAlong(-camera);
+            if(fovDegrees>0&&this.m_Camera!=null){this.m_Camera.fieldOfView=(float)fovDegrees;}
+            this.WriteCamera();this.UpdateLight(1);
+        }
+
+        /// <summary>天体の表面の画像の、今読み込まれている幅（画素）。品質設定のミップマップ制限で小さくなります。画像が無ければ 0。</summary>
+        public int LoadedTextureWidth(SolarBody body){
+            SolarSystemBody view=this.m_Bodies!=null&&(int)body<this.m_Bodies.Length?this.m_Bodies[(int)body]:null;
+            Renderer renderer=view!=null?view.GetComponentInChildren<Renderer>():null;
+            Material material=renderer!=null?renderer.sharedMaterial:null;
+            Texture texture=material!=null&&material.HasProperty("_BaseMap")?material.GetTexture("_BaseMap"):null;
+            if(texture==null){return 0;}
+            int limit=Mathf.Clamp(QualitySettings.globalTextureMipmapLimit,0,Mathf.Max(0,texture is Texture2D t?t.mipmapCount-1:0));
+            return Mathf.Max(1,texture.width>>limit);
+        }
+
+        private void PlaceApproach(double seconds){
+            // 品質（ミップマップ制限）を降下の途中で変えても、止まる高さが読み込まれた幅に追従する。
+            int width=this.LoadedTextureWidth(this.m_ApproachBody);
+            if(width>0&&this.m_Camera!=null&&this.m_Camera.pixelHeight>0){
+                this.m_ApproachStopAltitude=SolarSystemApproach.StopAltitudeMeters(this.Radius(this.m_ApproachBody),width,this.m_Camera.fieldOfView,this.m_Camera.pixelHeight);
+            }
+            Double3 center=SolarSystemMath.Read(this.Position(this.m_ApproachBody));
+            Double3 sunward=(-center).Normalized;
+            Double3 camera=SolarSystemApproach.Evaluate(seconds,center,sunward,this.Radius(this.m_ApproachBody),this.m_ApproachStopAltitude);
+            this.m_CameraController.Place(SolarSystemMath.Vector(camera),this.m_CameraController.Rotation);
+            this.m_CameraController.AimAlong(center-camera);
+            this.WriteCamera();
+        }
+
         private void AimAtTrackTarget(){
             if(!this.m_TrackTarget.HasValue){return;}
             this.m_CameraController.AimAlong(SolarSystemMath.Difference(this.Position(this.m_TrackTarget.Value),this.m_CameraController.Position));
@@ -405,7 +499,7 @@ namespace Omni.SolarSystem{
 
         /// <summary>名場面の追尾と視野を戻します。keepPreset が true なら今の名場面は外しません（惑星系の遠景は名場面の一部）。</summary>
         private void ClearPresetView(bool keepPreset=false){
-            this.m_TrackTarget=null;this.m_Lighting.ForcedTarget=null;this.m_PullBackStart=double.NaN;
+            this.m_TrackTarget=null;this.m_Lighting.ForcedTarget=null;this.m_PullBackStart=double.NaN;this.m_ApproachStart=double.NaN;
             if(this.m_Camera!=null){this.m_Camera.fieldOfView=this.m_DefaultFov;}
             if(!keepPreset&&this.ActivePreset!=null){this.ActivePreset=null;this.PresetChanged?.Invoke(null);}
         }

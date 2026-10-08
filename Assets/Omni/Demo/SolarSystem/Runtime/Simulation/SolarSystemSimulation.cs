@@ -38,6 +38,10 @@ namespace Omni.SolarSystem{
                 if(body==SolarBody.Moon){continue;}
                 this.m_Positions[(int)body]=SolarSystemMath.Vector(this.m_Frame.UnityPosition(body));
             }
+            // 準惑星（ケレス、冥王星）。冥王星の位置は系の重心ではなく中心（暦の評価が重心から求めたもの）。
+            foreach(SolarBody body in SolarBodies.Dwarfs){
+                this.m_Positions[(int)body]=SolarSystemMath.Vector(this.m_Frame.UnityPosition(body));
+            }
             // 衛星（月を含む）は親の Logical 位置へ親中心の位置を足して置きます（相対位置が巨大な日心座標の丸めを受けないように）。
             foreach(SolarBody body in SolarBodies.All){
                 if(!SolarBodies.IsSatellite(body)){continue;}

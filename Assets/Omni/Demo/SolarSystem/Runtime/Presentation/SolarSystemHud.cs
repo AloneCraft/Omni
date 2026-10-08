@@ -33,6 +33,8 @@ namespace Omni.SolarSystem{
         private static readonly Color MoonOrbitColor=new Color(0.75f,0.8f,0.85f,0.3f);
         private Label m_Time,m_Scale,m_Status,m_Fps,m_Warning,m_PanelTitle,m_PanelKind,m_TechText;
         private Button m_PauseButton;
+        private Button m_TextureButton;
+        private static readonly string[] TextureLevelIds={"texture.level0","texture.level1","texture.level2","texture.level3"};
         private readonly VisualElement[] m_Markers=new VisualElement[SolarBodies.Count];
         private readonly Label[] m_Names=new Label[SolarBodies.Count];
         private readonly Button[] m_BodyButtons=new Button[SolarBodies.Count];
@@ -42,10 +44,21 @@ namespace Omni.SolarSystem{
         private SolarBody? m_SatelliteRowSystem;
         private bool m_Built,m_LanguageResolved;
         private static readonly Color Accent=new Color(0.4f,0.88f,0.86f);
+        private static readonly Color MinorLabelColor=new Color(0.55f,0.68f,0.78f,0.9f);
         private static readonly Color ButtonColor=new Color(0.08f,0.16f,0.2f);
         private static readonly Color SelectedColor=new Color(0.14f,0.42f,0.46f);
         /// <summary>画面上の半径がこの画素数を超えた天体はマーカーを出さず、ラベルだけを円板の上へ置きます。</summary>
         public const float MarkerHideRadiusPixels=20;
+        /// <summary>名前を出す小天体（準惑星と名高い小惑星・TNO）。ラベルの文言は文言表の ID、行は小天体の表の名前で引きます（無い名前は飛ばす）。</summary>
+        private static readonly (string name,string id)[] MinorLabelEntries={
+            ("Eris","minor.Eris"),("Haumea","minor.Haumea"),("Makemake","minor.Makemake"),("Gonggong","minor.Gonggong"),("Quaoar","minor.Quaoar"),
+            ("Orcus","minor.Orcus"),("Sedna","minor.Sedna"),("Arrokoth","minor.Arrokoth"),("Vesta","minor.Vesta"),("Pallas","minor.Pallas"),
+            ("Hygiea","minor.Hygiea"),("Juno","minor.Juno"),("Eros","minor.Eros"),("Hektor","minor.Hektor"),
+        };
+        private readonly VisualElement[] m_MinorMarkers=new VisualElement[MinorLabelEntries.Length];
+        private readonly Label[] m_MinorNames=new Label[MinorLabelEntries.Length];
+        private readonly int[] m_MinorRows=new int[MinorLabelEntries.Length];
+        private bool m_MinorRowsResolved;
         /// <summary>画面上で親の天体から離れる距離（画素）。衛星のラベルを出す最小の距離です。</summary>
         public const float SatelliteLabelMinimumSeparationPixels=28;
         /// <summary>衛星の軌道線を描く、軌道の見かけの半径（画素）の下限。これより小さいと親の円板の中に潰れます。</summary>
@@ -85,6 +98,15 @@ namespace Omni.SolarSystem{
                 var name=Text(SolarSystemStrings.BodyName(body),13);name.style.position=Position.Absolute;name.style.color=Accent;
                 this.m_LabelLayer.Add(marker);this.m_LabelLayer.Add(name);
                 this.m_Markers[(int)body]=marker;this.m_Names[(int)body]=name;
+            }
+            for(int i=0;i<MinorLabelEntries.Length;i++){
+                var marker=new VisualElement{pickingMode=PickingMode.Ignore};
+                marker.style.position=Position.Absolute;marker.style.width=6;marker.style.height=6;
+                SetBorder(marker,1f,MinorLabelColor);SetRadius(marker,3);
+                var label=Text(SolarSystemStrings.Get(MinorLabelEntries[i].id),12);label.style.position=Position.Absolute;label.style.color=MinorLabelColor;
+                this.m_LabelLayer.Add(marker);this.m_LabelLayer.Add(label);
+                this.m_MinorMarkers[i]=marker;this.m_MinorNames[i]=label;
+                marker.style.display=DisplayStyle.None;label.style.display=DisplayStyle.None;
             }
             // 撮影用に H で隠す UI（ラベルと軌道線は別に切り替える）。
             this.m_Ui=new VisualElement{pickingMode=PickingMode.Ignore};
@@ -145,6 +167,7 @@ namespace Omni.SolarSystem{
                 this.m_Director.ShowOverview(SolarBodies.IsSatellite(s.Value)?SolarBodies.Parent(s.Value):s.Value);
             },112);
             this.AddButton(buttons,SolarSystemStrings.Get("panel.systemView"),()=>{if(this.m_Director.SelectedBody.HasValue){this.m_Director.ShowSystemOverview(this.m_Director.SelectedBody.Value);}},124);
+            this.AddButton(buttons,SolarSystemStrings.Get("panel.approach"),()=>{SolarBody? s=this.m_Director.SelectedBody;if(s.HasValue&&s.Value!=SolarBody.Sun&&this.m_Director.LoadedTextureWidth(s.Value)>0){this.m_Director.BeginApproach(s.Value);}},84);
             this.AddButton(buttons,SolarSystemStrings.Get("panel.close"),()=>this.m_Director.Select(null),72);
             this.m_Ui.Add(this.m_Panel);
         }
@@ -182,6 +205,7 @@ namespace Omni.SolarSystem{
             this.AddButton(controls,SolarSystemStrings.Get("toggle.orbits"),()=>this.m_Director.OrbitsVisible=!this.m_Director.OrbitsVisible,96);
             this.AddButton(controls,SolarSystemStrings.Get("toggle.music"),()=>this.m_Director.MusicMuted=!this.m_Director.MusicMuted,72);
             this.m_NamedButtons["language"]=this.AddButton(controls,SolarSystemStrings.Get("toggle.language"),()=>this.SetLanguage(SolarSystemStrings.Language==SolarLanguage.Japanese?SolarLanguage.English:SolarLanguage.Japanese),120);
+            this.m_TextureButton=this.AddButton(controls,"",()=>this.m_Director.CycleTextureQuality(),132);
             this.AddButton(controls,SolarSystemStrings.Get("toggle.tech"),()=>this.m_Director.TechVisible=!this.m_Director.TechVisible,96);
             this.m_NamedButtons["measure"]=this.AddButton(controls,SolarSystemStrings.Get("toggle.measure"),()=>{if(this.m_Director.MeasureActive){this.m_Director.CancelMeasure();}else{this.m_Director.BeginMeasure();}},84);
             this.m_NamedButtons["compare"]=this.AddButton(controls,SolarSystemStrings.Get("toggle.compare"),()=>this.m_Director.CycleCompare(),96);
@@ -191,6 +215,7 @@ namespace Omni.SolarSystem{
                 if(body==SolarBody.Moon){continue;}
                 this.m_BodyButtons[(int)body]=this.AddBodyButton(this.m_PlanetRow,body);
             }
+            foreach(SolarBody body in SolarBodies.Dwarfs){this.m_BodyButtons[(int)body]=this.AddBodyButton(this.m_PlanetRow,body);}
             this.m_PresetRow=Row();this.m_PresetRow.style.marginTop=4;this.m_PresetRow.style.display=this.m_PresetsOpen?DisplayStyle.Flex:DisplayStyle.None;bottom.Add(this.m_PresetRow);
             Label presetTitle=Text(SolarSystemStrings.Get("preset.title"),12);presetTitle.style.width=150;this.m_PresetRow.Add(presetTitle);
             this.m_PresetButtons.Clear();
@@ -293,6 +318,7 @@ namespace Omni.SolarSystem{
             this.m_Time.text=clock.Utc.ToString("yyyy-MM-dd  HH:mm:ss 'UTC'",CultureInfo.InvariantCulture);
             this.m_Scale.text=SolarSystemStrings.Format("time.scale",ScaleText(clock.ScaleLabel));
             this.m_PauseButton.text=SolarSystemStrings.Get(clock.Paused?"time.play":"time.pause");
+            this.m_TextureButton.text=SolarSystemStrings.Format("toggle.texture",SolarSystemStrings.Get(TextureLevelIds[this.m_Director.TextureQuality]));
             SolarSystemCameraController camera=this.m_Director.CameraController;
             double altitude=camera.SurfaceAltitude(camera.Position,this.m_Director,out SolarBody nearest);
             string mode=camera.CurrentMode switch{
@@ -330,7 +356,7 @@ namespace Omni.SolarSystem{
             SolarBody body=selected.Value;
             SolarBodyInfo info=SolarSystemBodyInfo.Compute(body,this.m_Director.Clock.TtSeconds,SolarSystemSimulation.MoonMassFractionFromCatalog());
             this.m_PanelTitle.text=SolarSystemStrings.BodyName(body);
-            this.m_PanelKind.text=SolarSystemStrings.Get(body==SolarBody.Sun?"panel.kind.star":SolarBodies.IsSatellite(body)?"panel.kind.moon":"panel.kind.planet");
+            this.m_PanelKind.text=SolarSystemStrings.Get(body==SolarBody.Sun?"panel.kind.star":SolarBodies.IsSatellite(body)?"panel.kind.moon":SolarBodies.IsDwarf(body)?"panel.kind.dwarf":"panel.kind.planet");
             this.m_PanelRows.Clear();
             this.AddRow("panel.mass",SolarSystemStrings.Format("unit.kg",info.MassKg.ToString("0.000e+0",CultureInfo.InvariantCulture)));
             this.AddRow("panel.radius",FormatKilometres(info.MeanRadiusMeters));
@@ -437,6 +463,30 @@ namespace Omni.SolarSystem{
                 name.style.display=DisplayStyle.Flex;
                 float offset=large?Mathf.Min(placement.RadiusPixels,Screen.height)+8:9;
                 name.style.left=panel.x+(large?-24:9);name.style.top=panel.y-(large?offset+16:offset+2);
+            }
+            this.UpdateMinorLabels(camera,pixelRect);
+        }
+
+        /// <summary>名前を出す小天体のラベル（惑星の名前より控えめな色）。画面の外・カメラの後ろ・大きさ比較の間は出しません。</summary>
+        private void UpdateMinorLabels(Camera camera,Rect pixelRect){
+            SolarMinorBodySystem minor=this.m_Director.MinorBodies;
+            bool available=minor!=null&&minor.Table!=null&&!this.m_Director.CompareActive&&this.m_Director.MinorBodiesVisible;
+            if(available&&!this.m_MinorRowsResolved){
+                for(int i=0;i<MinorLabelEntries.Length;i++){this.m_MinorRows[i]=minor.Find(MinorLabelEntries[i].name);}
+                this.m_MinorRowsResolved=true;
+            }
+            for(int i=0;i<MinorLabelEntries.Length;i++){
+                VisualElement marker=this.m_MinorMarkers[i];Label label=this.m_MinorNames[i];
+                bool shown=false;
+                if(available&&this.m_MinorRows[i]>=0&&minor.TryScreenPoint(this.m_MinorRows[i],this.m_Director.CameraController.Position,this.m_Director.CameraController.Rotation,
+                    camera.fieldOfView,camera.pixelWidth,camera.pixelHeight,out double x,out double y)){
+                    Vector2 screen=new Vector2((float)x+pixelRect.x,(float)y+(Screen.height-pixelRect.yMax));
+                    Vector2 panel=RuntimePanelUtils.ScreenToPanel(this.m_Root.panel,screen);
+                    marker.style.left=panel.x-3;marker.style.top=panel.y-3;
+                    label.style.left=panel.x+7;label.style.top=panel.y-9;
+                    shown=true;
+                }
+                marker.style.display=shown?DisplayStyle.Flex:DisplayStyle.None;label.style.display=shown?DisplayStyle.Flex:DisplayStyle.None;
             }
         }
 

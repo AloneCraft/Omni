@@ -83,7 +83,9 @@ namespace Omni.SolarSystem{
                 distance=Relative(now).Length;
                 speed=(Relative(after)-Relative(before)).Length/(2*VelocityStepSeconds);
                 if(body==SolarBody.Moon){model="model.moonSeries";errorArcsec=13.1;errorKm=23.9;}
+                else if(body==SolarBody.Charon){model="model.charon";errorKm=700;}
                 else if(SolarBodies.IsSatellite(body)){model="model.satellite";errorKm=SatelliteEphemeris.ValidationMaxKm(body);}
+                else if(SolarBodies.IsDwarf(body)){model="model.dwarf";errorKm=DwarfEphemeris.ValidationMaxKm(body);}
                 else{model="model.standish";(errorArcsec,errorKm)=StandishError(body);}
             }
             return new SolarBodyInfo(body,mass,mean,radii.X,radii.Z,mass/volume,gm/(mean*mean),Math.Sqrt(2*gm/mean),rotationDays,rate<0,hasOrbit,center,

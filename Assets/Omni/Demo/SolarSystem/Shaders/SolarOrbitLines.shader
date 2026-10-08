@@ -39,7 +39,7 @@ Shader "Hidden/Omni/SolarSystem/SolarOrbitLines"
                 float3 world = SolarMinorWorldAt(body, anomaly);
                 float distanceMeters;
                 float3 cameraRelative = SolarMinorCameraRelative(world, distanceMeters);
-                output.positionCS = SolarMinorClip(cameraRelative);
+                output.positionCS = body.look.w > 0.5f ? float4(0, 0, -1, 1) : SolarMinorClip(cameraRelative);
                 float4 kindColor = _SolarMinorKindColor[(uint)body.look.x];
                 output.color = kindColor.rgb * kindColor.a * _SolarOrbitLines.y;
                 return output;

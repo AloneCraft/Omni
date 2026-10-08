@@ -2,14 +2,14 @@
 
 ## 範囲
 
-Solar System は、太陽・8 惑星・月と 19 の衛星(計 29 天体)・土星の環を**実寸**(距離も半径も実測値)で置き、実際の日時の配置から軌道運動させるデモである。Scene は `Assets/Omni/Demo/SolarSystem/SolarSystem.unity`。各天体は単一の球で、近づいても LOD・地形・大気を切り替えない(テクスチャはそのまま拡大されてぼやける)。天体とカメラの位置は Logical(`Omni.Logical.Scalar`、メートル)が正本で、Radial 表示で巨大な距離を描く。Scene、Runtime/Editor asmdef、テストが現在の実装状態の根拠であり、本書は構造と運用上の制約だけを記載する。
+Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケレス、冥王星、冥王星の衛星カロン)(計 32 天体)・土星の環を**実寸**(距離も半径も実測値)で置き、実際の日時の配置から軌道運動させるデモである。Scene は `Assets/Omni/Demo/SolarSystem/SolarSystem.unity`。各天体は単一の球で、近づいても LOD・地形・大気を切り替えない(テクスチャはそのまま拡大されてぼやける)。天体とカメラの位置は Logical(`Omni.Logical.Scalar`、メートル)が正本で、Radial 表示で巨大な距離を描く。Scene、Runtime/Editor asmdef、テストが現在の実装状態の根拠であり、本書は構造と運用上の制約だけを記載する。
 
 2026-09-26 のユーザー判断で、製品デモとして並存させる(`OmniProductDemo.SolarSystemScenePath`)。Build Settings には登録しない(先頭は Earth to Moon のまま)。表示は日本語と英語(OS の言語、`solar-lang=ja|en` で上書き)。
 
 ## 構成
 
 - asmdef は 3 つ。`Omni.SolarSystem.Ephemeris`(`Runtime/Ephemeris`、`noEngineReferences`、倍精度の暦だけ)、`Omni.SolarSystem.Runtime`(`Runtime`)、`Omni.SolarSystem.Editor`(`Editor`)。テストは `Assets/Development/Tests/EditMode/SolarSystem`(`Omni.SolarSystem.Tests`)。
-- Scene は `SolarSystemSceneBuilder.Build()` が役割 ID(`SolarSystemGeneratedRole`)ごとの差分で生成・更新する(GUID を保つ。MenuItem は持たない)。`LogicalWorld`(Logical Transform、原点 = 太陽中心)の直下に 29 天体と `Main Camera`、土星の子に環(Unity Transform の葉)。ルートに `SolarSystem Director`、`SolarSystem Shading`(照明と影の入力)、`SolarSystem HUD`、`Post Process`(Directional Light は使わない)。保存する初期姿勢は 2026-09-26 00:00 UTC の暦で、Play 開始時に Director が起動時刻へ置き直す。
+- Scene は `SolarSystemSceneBuilder.Build()` が役割 ID(`SolarSystemGeneratedRole`)ごとの差分で生成・更新する(GUID を保つ。MenuItem は持たない)。`LogicalWorld`(Logical Transform、原点 = 太陽中心)の直下に 32 天体と `Main Camera`、土星の子に環(Unity Transform の葉)。ルートに `SolarSystem Director`、`SolarSystem Shading`(照明と影の入力)、`SolarSystem HUD`、`Post Process`(Directional Light は使わない)。保存する初期姿勢は 2026-09-26 00:00 UTC の暦で、Play 開始時に Director が起動時刻へ置き直す。
 - 1 フレームの処理は `SolarSystemDirector.Update`(実行順 −100)が一括で行う: 時計 → 暦 → 天体の Logical 位置と姿勢の書き込み → カメラ → 照明の対象(見かけ最大の天体、露出用)。その後に `SolarSystemShading`(実行順 −90、ExecuteAlways)が天体ごとの太陽方向・放射照度・掩蔽体を shader の global 配列へ書く。ラベルは HUD の `LateUpdate`。
 - Logical と倍精度の変換は `SolarSystemScalarConversion`(`EarthToMoonScalarConversion` と同じ規約を小数ビット数で一般化し、回転成分は float を経由せず小数 126 bit へ丸める)。内部実装との一致をテストで固定する。
 
@@ -20,7 +20,7 @@ Solar System は、太陽・8 惑星・月と 19 の衛星(計 29 天体)・土�
 | 天体 | 元データ | 加工 |
 | --- | --- | --- |
 | 地球 | EarthToMoon の `EarthDay8k.jpg`(昼)・`EarthNight8k.jpg`(街明かり)・`EarthLandMask8k.png`(陸海)・`EarthClouds8k.png`(雲)を参照で再利用 | 取り込み設定には触れない。霞は shader で足す |
-| 月 | PlanetSurface の `LrocGlobal4k.png`(SVS 4720 LROC カラー、旧 `Moon.jpg` と同じ画像・同じ向きで相関 0.9999)を参照で再利用 | 取り込み設定には触れない |
+| 月 | SVS 4720 の LROC カラー 16384 px 版(`Textures/Moon.jpg`、8192 px、PlanetSurface の 4k 版と同じ向きで相関 0.9996) | 縮小のみ |
 | 水星 | MESSENGER 全球モザイク PIA15063(6132×3066、単色) | 極の未撮影域を行平均で埋めて 4096×2048 |
 | 金星 | NASA 3D Resources の Magellan レーダー図 1440×720 | 2048×1024 |
 | 木星 | Cassini PIA07782(3601×1801、両端含む格子登録) | 画素中心 4096×2048 |
@@ -119,6 +119,18 @@ Solar System は、太陽・8 惑星・月と 19 の衛星(計 29 天体)・土�
 - クリーン import(`Tools/Invoke-OmniCleanImportAcceptance.ps1`、URP テンプレートの新規プロジェクトへ配布パッケージ 1312 資産を取り込み): コンパイルエラー 0、欠落した参照 0、Hub の Smoke 成功、SolarSystem の Smoke(Scene を開き 600 フレーム再生、Director 開始・29 天体・BRG Active 30 件・Play 後のエラー 0)成功。最初の実行で、Earth と Moon の材質が削除済みの旧テクスチャを `_MainTex` に残して「欠落した参照」になっていたのを見つけ、ビルダーが `_BaseMap` と同じ画像で上書きするよう直した(開発プロジェクトでは見えない不具合)。
 - 未対応: Third-Party Notices の EarthToMoon 側の抜け(GEBCO、Poly Haven、Black Marble、別作業)。
 - 地球の海: 昼の画像(EarthDay8k、Blue Marble)は大気を除いた地表の反射率で、海はほぼ黒い。宇宙から見た海が青いのは大気のレイリー散乱の光路輝度なので、`SolarBodyLit` が線形の (0.02, 0.045, 0.12) を screen 合成で足す。海面には太陽の照り返し(Blinn-Phong、フレネル反射率 0.02、指数 4000、上限 6)、陸海マスクで陸は照り返さない。
+
+## 小天体・準惑星・高解像度の表面(2026-10-08)
+
+- **32 天体**: 29 に、`SolarBody` の 29〜31 として冥王星・カロン・ケレスを足した(影の配列の上限 32 ちょうど)。IAU の自転・半径・GM は `GenerateSolarSystemModelData.py` が pck00011 / gm_de440 から生成(`GM_DWARFS`)。`SolarBodies.Dwarfs` = ケレス・冥王星、`IsSatellite(Charon)` は true(親 = 冥王星)、`SolarBodies.Satellites`(19、衛星の暦の表の並び)にはカロンを含めない。
+- **準惑星の暦**: ケレスと冥王星系の重心は `Tools/FitSolarSystemDwarfElements.py` が Horizons の日心ベクトル(5 日間隔)へ 1 年ごとの窓で Standish 形式の 12 要素(a, e, I, L, ϖ, Ω と変化率)を当て、`DwarfElementsTable.g.cs` に出す。`DwarfEphemeris` が Hann 窓で混ぜる。独立標本(2.5 日ずらし)の誤差: 冥王星系の重心 rms 1,514 km / 最大 3,054 km、ケレス rms 3,454 km / 最大 17,850 km。線形の要素を 10 年窓で当てると誤差が 100 万 km になる(短周期の摂動を表せない)ので窓を 1 年にした。
+- **カロン**: 冥王星の赤道面の円軌道(半長軸 19,596 km)で、向きは冥王星の経度 0° の方向(同期自転、IAU の本初子午線の定義)。冥王星 = 重心 − μ·r(μ = GM_カロン/(GM_冥王星+GM_カロン) = 0.1085、約 2,126 km)、カロン = 冥王星 + r。Horizons のカロンとの差: 向き 1.2〜1.6°(約 500 km)、距離 3 km 以内。情報パネルの誤差は 700 km と出す。
+- **小天体の層との重なり**: 小天体の表(`MinorBodies.bytes`、再生成しない)に冥王星・カロン・ケレスの行が残るので、`SolarMinorBodySystem` が `look.w = 1` で隠す(点も軌道線も描かず、選べない)。冥王星の衛星(ニクス、ヒドラ…)の親は詳しく描く冥王星の中心。
+- **ラベル**: 準惑星と名高い小惑星・TNO 14 個(エリス、ハウメア、マケマケ、ゴンゴン、クワオアー、オルクス、セドナ、アロコス、ベスタ、パラス、ヒギエア、ジュノー、エロス、ヘクトル)の名前を、`SolarMinorBodySystem.TryScreenPoint` の位置へ控えめな色で出す(全小天体の投影は毎フレームやらない)。
+- **高解像度の表面**: Io・Europa・Ganymede・Callisto・Iapetus・Rhea・Tethys・Dione・Enceladus・Triton・Mercury・Mars・Pluto・Charon・Ceres・Moon を USGS Astropedia / NASA SVS の最高解像度の全球地図から作り直した(8192 px の JPEG q95 4:4:4、`PrepareSolarSystemBestMaps.py`)。経度は USGS ラベルの CenterLongitude で巻く(u_demo = u_map − 中心/360、鏡像なし)。色の元画像の無い天体は白黒の地図のまま、既存の色画像があれば色比(ratio)や元の色(detail)を使う。冥王星・カロン・ケレスは想定のアルベド色を掛け、冥王星とカロンの撮影されていない南側(約 1/3)は縁を引き伸ばして平均の色調へ緩め、フラクタルの雑音を足した**推定**で埋める。Titan・Venus・ガス惑星・天王星系の衛星は公開地図に良いものが無く従来のまま。
+- **画質の選択**: 元の画像は落とさず、品質設定の `QualitySettings.globalTextureMipmapLimit`(`SolarSystemDirector.TextureQuality`、0 = 最高、1〜3 で 1/2、1/4、1/8)で GPU が持つ最大のミップを選ぶ。HUD のボタン「画像: 最高」が循環する。取り込みの最大は 16384(元画像が上限を兼ねる)、WebGL は 2048。終了時に起動時の値へ戻す。
+- **近づく演出**(`SolarSystemApproach`、パネルの「降りる」ボタン、名場面 ApproachMars・ApproachGanymede、自動化 `approach:<Body>`): 画像の 1 テクセルが画面の 1 画素を超えて拡大されない高さで止まる。高さ = (2πR ÷ 読み込まれた画像の幅) ÷ (2·tan(視野/2) ÷ 画面の高さ)。画像の幅は `texture.width >> globalTextureMipmapLimit`、視野と画面の高さは今のカメラの値で、降下の途中で品質を変えると止まる高さが追従する。実測(1920×1080、視野 50°): 火星 3,016 km(8192 px)、品質 1 で 6,033 km、品質 2 で 12,066 km。月 1,543 km、冥王星 1,055 km、ケレス 480 km、カロン 538 km。経路は太陽の側(昼の面)から位相角 70°→32°、仰角 30°→8° で回り込み、距離は対数で 16 秒かけて縮める。操作で外れる。
+- **新しい名場面**: AsteroidBelt(太陽の 11 天文単位上空、仰角 64°、視野 55°、1 秒 = 1 か月)、KuiperBelt(110 天文単位上空、1 秒 = 1 年)、PlutoSystem(冥王星の惑星系の遠景)、ApproachMars、ApproachGanymede。大きさ比較に Dwarfs(準惑星・衛星・月・水星の 8 天体)を足した。
 
 ## 既知の制限
 

@@ -8,7 +8,7 @@ using Q=UnityEngine.Quaternion;
 namespace Omni.SolarSystem{
     /// <summary>
     /// 小天体の層（2026-10-07 のユーザー指示「太陽系を完全再現。カイパーベルト・小惑星帯・全ての惑星の衛星も。軌道線を入れる」）。
-    /// 詳しく描く 29 天体（<see cref="SolarBody"/>）以外の全衛星・準惑星・小惑星（H &lt; 14.4）・TNO を、GPU のインスタンスで点と軌道線として描きます。
+    /// 詳しく描く 32 天体（<see cref="SolarBody"/>）以外の全衛星・準惑星・小惑星（H &lt; 14.4）・TNO を、GPU のインスタンスで点と軌道線として描きます。
     /// 楕円（親の中心から）と平均近点角を毎フレーム GPU へ渡し、位置と Radial の写像はシェーダー（Common/SolarMinorBodies.hlsl）が求めます。
     /// 軌道線は全部の天体に薄く引き、O キー（<see cref="SolarSystemDirector.OrbitsVisible"/>）で切り替えます。大きさ比較の間は隠します。
     /// </summary>
@@ -59,6 +59,8 @@ namespace Omni.SolarSystem{
         private GraphicsBuffer m_BodyBuffer,m_AnomalyBuffer,m_ParentBuffer;
         private MaterialPropertyBlock m_Block,m_FineLines,m_CoarseLines;
         private int m_MoonCount,m_FineCount,m_PlutoRow=-1;
+        /// <summary>詳しく描く天体（<see cref="SolarBody.Pluto"/>、<see cref="SolarBody.Charon"/>、<see cref="SolarBody.Ceres"/>）と重なる行。点も軌道線も描かず、選べません。</summary>
+        private bool[] m_Hidden;
 
         public SolarMinorBodyTable Table=>this.m_Rows;
         public int Count=>this.m_Rows?.Count??0;
@@ -79,14 +81,16 @@ namespace Omni.SolarSystem{
             this.m_Bodies=new BodyGpu[count];
             this.m_Anomalies=new float[count];
             this.m_MoonCount=0;
+            this.m_Hidden=new bool[count];
             for(int i=0;i<count;i++){
                 SolarMinorBodyTable.Row row=this.m_Rows[i];
+                this.m_Hidden[i]=IsDrawnInDetail(row);
                 if(row.IsMoon){this.m_MoonCount=i+1;}
                 if(row.IsMoon||row.Kind==SolarMinorBodyKind.DwarfPlanet){this.m_FineCount=i+1;}
                 if(row.Kind==SolarMinorBodyKind.DwarfPlanet&&row.Name=="Pluto"){this.m_PlutoRow=i;}
                 this.m_Bodies[i]=new BodyGpu{
                     Eccentricity=(float)row.Eccentricity,Radius=(float)row.Radius,ParentSlot=ParentSlot(row.Parent),
-                    Look=new Vector4((int)row.Kind,(float)row.AbsoluteMagnitude,(float)row.Albedo,0),
+                    Look=new Vector4((int)row.Kind,(float)row.AbsoluteMagnitude,(float)row.Albedo,this.m_Hidden[i]?1:0),
                 };
                 this.WriteEllipse(i,0);
             }
@@ -103,7 +107,14 @@ namespace Omni.SolarSystem{
             this.m_ParentBuffer?.Release();this.m_ParentBuffer=null;
         }
 
+        /// <summary>この行の天体は詳しく描く天体（ケレス、冥王星、カロン）として別に描くので、小天体の層では隠す。</summary>
+        private static bool IsDrawnInDetail(in SolarMinorBodyTable.Row row){
+            if(row.Kind==SolarMinorBodyKind.DwarfPlanet){return row.Name=="Pluto"||row.Name=="Ceres";}
+            return row.IsMoon&&row.Name=="Charon";
+        }
+
         private static float ParentSlot(int parent){
+            if(parent==(int)SolarBody.Pluto){return PlutoSlot;}
             if(parent<0){return 0;}
             if(parent<SolarMinorBodyTable.MinorParentBase){return parent;}
             return PlutoSlot;
@@ -125,6 +136,8 @@ namespace Omni.SolarSystem{
             Double3 local=UnityDouble(SolarMinorBodyTable.Position(row,ttSeconds));
             if(row.Parent<0){return local;}
             if(row.Parent<SolarMinorBodyTable.MinorParentBase){return SolarSystemMath.Read(this.m_Director.Simulation.Position((SolarBody)row.Parent))+local;}
+            // 冥王星の衛星は、詳しく描く冥王星の中心のまわりを回す（表の冥王星の行ではなく）。
+            if(row.Parent-SolarMinorBodyTable.MinorParentBase==this.m_PlutoRow){return SolarSystemMath.Read(this.m_Director.Simulation.Position(SolarBody.Pluto))+local;}
             return this.HeliocentricPosition(row.Parent-SolarMinorBodyTable.MinorParentBase,ttSeconds)+local;
         }
 
@@ -143,6 +156,7 @@ namespace Omni.SolarSystem{
             // 小惑星が密な所では、押した点に最も近いだけの天体だと暗い無名の小惑星になり、狙った明るい天体（ケレスなど）を選べなかった。
             int best=-1;double bestMagnitude=double.PositiveInfinity,bestDistance=double.PositiveInfinity,radius2=PickRadiusPixels*PickRadiusPixels;
             for(int i=0;i<this.m_Rows.Count;i++){
+                if(this.m_Hidden[i]){continue;}
                 Double3 heliocentric=this.HeliocentricPosition(i,t);
                 Double3 relative=heliocentric-camera;
                 if(!Project(relative,inverse,pixelsPerUnit,pixelWidth,pixelHeight,out double x,out double y)){continue;}
@@ -177,7 +191,7 @@ namespace Omni.SolarSystem{
         /// <summary>名前が <paramref name="name"/> の行（大文字小文字を区別しない、最初の一致）。無ければ −1。</summary>
         public int Find(string name){
             if(this.m_Rows==null){return -1;}
-            for(int i=0;i<this.m_Rows.Count;i++){if(string.Equals(this.m_Rows[i].Name,name,StringComparison.OrdinalIgnoreCase)){return i;}}
+            for(int i=0;i<this.m_Rows.Count;i++){if(!this.m_Hidden[i]&&string.Equals(this.m_Rows[i].Name,name,StringComparison.OrdinalIgnoreCase)){return i;}}
             return -1;
         }
 
@@ -200,10 +214,9 @@ namespace Omni.SolarSystem{
                 Double3 p=SolarSystemMath.Read(this.m_Director.Simulation.Position((SolarBody)slot));
                 this.m_Parents[slot]=new Vector4((float)p.X,(float)p.Y,(float)p.Z,0);
             }
-            if(this.m_PlutoRow>=0){
-                Vector3 pluto=Unity(SolarMinorBodyTable.Position(this.m_Rows[this.m_PlutoRow],t));
-                this.m_Parents[PlutoSlot]=pluto;
-            }
+            // 冥王星の衛星の親は、詳しく描く冥王星の中心。
+            Double3 plutoCenter=SolarSystemMath.Read(this.m_Director.Simulation.Position(SolarBody.Pluto));
+            this.m_Parents[PlutoSlot]=new Vector4((float)plutoCenter.X,(float)plutoCenter.Y,(float)plutoCenter.Z,0);
             this.m_ParentBuffer.SetData(this.m_Parents);
             // 衛星は近点と昇交点が歳差で動くので、楕円を毎フレーム作り直します（表の先頭に並ぶ）。
             for(int i=0;i<this.m_MoonCount;i++){this.WriteEllipse(i,t);}

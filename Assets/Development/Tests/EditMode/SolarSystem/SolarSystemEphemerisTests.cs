@@ -261,8 +261,8 @@ namespace Omni.SolarSystem.Tests{
         [Test]
         public void SatelliteTopologyAndGmTableAreConsistent(){
             Assert.That(SolarBodies.Satellites.Length,Is.EqualTo(19));
-            Assert.That(SolarBodies.Total,Is.EqualTo(29));Assert.That(SolarBodies.All.Length,Is.EqualTo(29));Assert.That(SolarBodies.Primary.Length,Is.EqualTo(10));
-            Assert.That(SolarBodies.All.Distinct().Count(),Is.EqualTo(29),"全天体は重複しない");
+            Assert.That(SolarBodies.Total,Is.EqualTo(32));Assert.That(SolarBodies.All.Length,Is.EqualTo(32));Assert.That(SolarBodies.Primary.Length,Is.EqualTo(10));
+            Assert.That(SolarBodies.All.Distinct().Count(),Is.EqualTo(32),"全天体は重複しない");
             var ids=new HashSet<int>();
             var counts=new Dictionary<SolarBody,int>();
             foreach(SolarBody body in SolarBodies.Primary){Assert.That(ids.Add(SolarBodies.NaifId(body)),Is.True,body.ToString());}

@@ -32,16 +32,15 @@ namespace Omni.SolarSystem.Editor{
         public const string MinorBodiesPath=Folder+"/Data/MinorBodies.bytes";
         public const string MinorPointsShaderPath=Folder+"/Shaders/SolarMinorBodyPoints.shader";
         public const string OrbitLinesShaderPath=Folder+"/Shaders/SolarOrbitLines.shader";
-        /// <summary>地球と月は共有資産（EarthToMoon の地球画像、PlanetSurface の LROC 月画像）を参照で再利用します。取り込み設定には触れません。</summary>
+        /// <summary>地球は共有資産（EarthToMoon の地球画像）を参照で再利用します。取り込み設定には触れません（月は SolarSystem/Textures/Moon.jpg、LROC の 16384 画素の地図から作った 8192 画素）。</summary>
         public const string EarthDayPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthDay8k.jpg";
         public const string EarthNightPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthNight8k.jpg";
         public const string EarthLandMaskPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthLandMask8k.png";
         public const string EarthCloudsPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthClouds8k.png";
         /// <summary>BGM（SolarSystem 専用の claimed_by_the_void_loop.mp3）。</summary>
         public const string MusicPath="Assets/Omni/Demo/SolarSystem/Audio/claimed_by_the_void_loop.mp3";
-        public const string MoonTexturePath="Assets/Omni/Demo/PlanetSurface/Textures/LrocGlobal4k.png";
         /// <summary>天体の表面の画像。地球と月は共有資産、それ以外は SolarSystem/Textures。</summary>
-        public static string BodyTexturePath(SolarBody body)=>body==SolarBody.Earth?EarthDayPath:body==SolarBody.Moon?MoonTexturePath:SolarSystemTextureImport.TexturePath(body);
+        public static string BodyTexturePath(SolarBody body)=>body==SolarBody.Earth?EarthDayPath:SolarSystemTextureImport.TexturePath(body);
         /// <summary>EarthToMoon の手続き生成の星空（共有資産。ここへは書き込みません）。</summary>
         public const string StarfieldPath="Assets/Omni/Demo/EarthToMoon/Materials/Starfield.mat";
         public const string SphereMeshPath=Folder+"/Meshes/SolarSystemSphere.asset";

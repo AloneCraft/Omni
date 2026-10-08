@@ -48,7 +48,15 @@ namespace Omni.SolarSystem.Ephemeris{
         public static OrbitEllipse Orbit(SolarBody body,double ttSeconds){
             if(body==SolarBody.Sun){throw new ArgumentOutOfRangeException(nameof(body));}
             if(body==SolarBody.Moon){return MoonEphemeris.Orbit(SolarTime.Days(ttSeconds));}
+            if(body==SolarBody.Charon){
+                // 冥王星の中心まわりの円軌道。位置と速度（中心差分）から接触楕円を求めます（衛星と同じ）。
+                double step=60.0;
+                Double3 position=CharonRelative(ttSeconds);
+                Double3 velocity=(CharonRelative(ttSeconds+step)-CharonRelative(ttSeconds-step))*(1.0/(2*step));
+                return OrbitEllipse.FromState(position,velocity,BodyGm.SystemGmM3PerS2(SolarBody.Charon));
+            }
             if(SolarBodies.IsSatellite(body)){return SatelliteEphemeris.Orbit(body,SolarTime.Days(ttSeconds));}
+            if(SolarBodies.IsDwarf(body)){return DwarfEphemeris.HeliocentricOrbit(DwarfEphemeris.Row(body),ttSeconds);}
             PlanetEphemeris.TryGetRow(body,out StandishBody row);
             return PlanetEphemeris.Orbit(row,SolarTime.JulianCenturies(ttSeconds));
         }
@@ -83,6 +91,18 @@ namespace Omni.SolarSystem.Ephemeris{
             foreach(SolarBody body in SolarBodies.All){
                 frame.BodyToEcliptic[(int)body]=Rotation(body).BodyToEcliptic(ttSeconds);
             }
+            // 準惑星。ケレスは日心位置。冥王星とカロンは重心のまわり: 冥王星 = 重心 − μ·r、カロン = 冥王星 + r（r は冥王星から見たカロン、
+            // 冥王星の経度 0° の方向。地球と月と同じ扱い）。
+            frame.EclipticPositionMeters[(int)SolarBody.Ceres]=DwarfEphemeris.HeliocentricPosition(DwarfEphemeris.CeresRow,ttSeconds);
+            Double3 plutoBarycenter=DwarfEphemeris.HeliocentricPosition(DwarfEphemeris.PlutoBarycenterRow,ttSeconds);
+            Double3 charon=DwarfEphemeris.CharonRelativePosition(frame.BodyToEcliptic[(int)SolarBody.Pluto]);
+            Double3 pluto=plutoBarycenter-charon*DwarfEphemeris.CharonMassFraction;
+            frame.EclipticPositionMeters[(int)SolarBody.Pluto]=pluto;
+            frame.EclipticPositionMeters[(int)SolarBody.Charon]=pluto+charon;
+            frame.ParentRelativeEclipticMeters[(int)SolarBody.Charon]=charon;
         }
+
+        /// <summary>冥王星の中心から見たカロンの位置（J2000 黄道、メートル）。軌道線と速度の計算に使います。</summary>
+        private static Double3 CharonRelative(double ttSeconds)=>DwarfEphemeris.CharonRelativePosition(Rotation(SolarBody.Pluto).BodyToEcliptic(ttSeconds));
     }
 }

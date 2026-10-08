@@ -106,14 +106,14 @@ namespace Omni.SolarSystem.Tests{
 
         [Test]
         public void CompareSetsAreDefinedWithStringsAndSizeOrder(){
-            Assert.That(SolarSystemCompare.Sets.Count,Is.EqualTo(3));
+            Assert.That(SolarSystemCompare.Sets.Count,Is.EqualTo(4));
             foreach(SolarCompareSet set in SolarSystemCompare.Sets){
                 Assert.That(SolarSystemStrings.Contains(set.NameId),Is.True,set.NameId);
                 Assert.That(SolarSystemStrings.Contains(set.TextId),Is.True,set.TextId);
                 Assert.That(set.Bodies.Count,Is.GreaterThanOrEqualTo(8));
             }
             // 惑星と月、衛星の組は、大きさ（赤道半径）の小さい順。
-            foreach(string id in new[]{"PlanetsMoon","Moons"}){
+            foreach(string id in new[]{"PlanetsMoon","Moons","Dwarfs"}){
                 SolarCompareSet set=SolarSystemCompare.Find(id);
                 for(int i=1;i<set.Bodies.Count;i++){
                     Assert.That(SolarSystemEphemeris.RadiiMeters(set.Bodies[i]).X,Is.GreaterThanOrEqualTo(SolarSystemEphemeris.RadiiMeters(set.Bodies[i-1]).X),id);

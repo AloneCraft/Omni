@@ -62,7 +62,7 @@ namespace Omni.SolarSystem.Tests{
                 Assert.That(SolarSystemStrings.Contains(preset.NameId),Is.True,preset.NameId);
                 Assert.That(SolarSystemStrings.Contains(preset.TextId),Is.True,preset.TextId);
                 Assert.That(SolarTime.IsWithinValidRange(preset.EpochUtc),Is.True,preset.Id+" の時刻が暦の範囲外です。");
-                if(preset.Kind!=SolarPresetKind.SystemOverview){Assert.That(preset.Body,Is.Not.EqualTo(SolarBody.Sun),preset.Id);}
+                if(preset.Kind!=SolarPresetKind.SystemOverview&&preset.Kind!=SolarPresetKind.Region){Assert.That(preset.Body,Is.Not.EqualTo(SolarBody.Sun),preset.Id);}
                 if(preset.Kind==SolarPresetKind.LookFrom){
                     Assert.That(preset.FovDegrees,Is.InRange(0.01,5.0),preset.Id+" の視野角");
                     Assert.That(preset.Target,Is.Not.EqualTo(preset.Body),preset.Id);

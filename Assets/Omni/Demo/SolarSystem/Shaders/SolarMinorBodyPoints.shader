@@ -57,7 +57,8 @@ Shader "Hidden/Omni/SolarSystem/SolarMinorBodyPoints"
                 if (radiusPixels > _SolarMinorView.z) brightness = _SolarMinorView.w;
                 uint kind = (uint)body.look.x;
                 output.color = _SolarMinorKindColor[kind].rgb * brightness;
-                if (distanceMeters < _SolarMinorNear.x)
+                // 詳しく描く天体（冥王星、カロン、ケレス）と重なる行は描かない。
+                if (distanceMeters < _SolarMinorNear.x || body.look.w > 0.5f)
                 {
                     output.color = 0;
                     clip = float4(0, 0, -1, 1);

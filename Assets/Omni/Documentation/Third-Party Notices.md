@@ -50,8 +50,8 @@ SolarSystemデモの天体画像と形状は、次のNASAの公開資料を加�
 - Venus: NASA/JPL-Caltech, Magellan radar mosaic (NASA 3D Resources)
 - Jupiter: NASA/JPL/Space Science Institute (Cassini, PIA07782)
 - Earth（EarthToMoonデモの資産を共用）: NASA Earth Observatory, Blue Marble: Next Generation (Reto Stöckli)の昼・雲の画像、NASA Earth Observatory images by Joshua Stevens, using Suomi NPP VIIRS data from Miguel Román, NASA's Goddard Space Flight Center（Black Marble 2016）の夜の画像、およびGEBCO（General Bathymetric Chart of the Oceans）に基づく陸海マスク
-- Io, Europa, Ganymede, Callisto, Iapetus, Rhea, Tethys, Dione, Enceladus, Triton, Mercury, Mars（高解像度化したテクスチャ）: USGS Astrogeology Science Center（Astropedia、<https://planetarymaps.usgs.gov/mosaic/>）が公開するNASAの探査機画像のグローバルモザイク（Voyager、Galileo SSI、Cassini ISS、MESSENGER MDIS、Viking Orbiter）。米国政府の著作物です。8192 px幅のJPEGに加工し（色の元画像がない天体は白黒のまま）、正確な元ファイル、SHA-256、加工内容は`ExternalData/SolarSystem/sources.json`と`derived.manifest.json`にあります（`Tools/PrepareSolarSystemBestMaps.py`）。
-- Moon（PlanetSurfaceデモの資産を共用）: 上の「NASA lunar data」を参照
+- Io, Europa, Ganymede, Callisto, Iapetus, Rhea, Tethys, Dione, Enceladus, Triton, Mercury, Mars, Pluto, Charon, Ceres（高解像度化したテクスチャ）: USGS Astrogeology Science Center（Astropedia、<https://planetarymaps.usgs.gov/mosaic/>）が公開するNASAの探査機画像のグローバルモザイク（Voyager、Galileo SSI、Cassini ISS、MESSENGER MDIS、Viking Orbiter、New Horizons LORRI/MVIC、Dawn Framing Camera）。米国政府の著作物です。8192 px幅のJPEG（ケレスは元の7383 px）に加工し（色の元画像がない天体は白黒のまま。冥王星・カロン・ケレスは白黒の地図へ想定のアルベド色を掛け、冥王星とカロンの撮影されていない南側は推定で埋めています）、正確な元ファイル、SHA-256、加工内容は`ExternalData/SolarSystem/sources.json`と`derived.manifest.json`にあります（`Tools/PrepareSolarSystemBestMaps.py`）。
+- Moon: NASA/Goddard Space Flight Center/Arizona State University, LROC WAC color mosaic（CGI Moon Kit、SVS 4720、<https://svs.gsfc.nasa.gov/4720/>）の16384 px版を8192 px幅のJPEGにしたもの（`Textures/Moon.jpg`、PlanetSurfaceの4k版と同じ向き）。Moonの形状・地形データは上の「NASA lunar data」を参照
 
 軌道と自転の計算には、次の値を使っています。
 
@@ -59,6 +59,7 @@ SolarSystemデモの天体画像と形状は、次のNASAの公開資料を加�
 - NAIF generic PCK `pck00011.tpc`（IAU WGCCRE 2015、Archinal et al. 2018）と`gm_de440.tpc`（質量のGM値、DE440）
 - 月と19衛星の位置は、JPL Horizons System（<https://ssd.jpl.nasa.gov/horizons/>）の暦に当てた三角級数と歳差楕円（`Tools/FitSolarSystemMoonSeries.py`、`Tools/FitSolarSystemSatelliteElements.py`）です。精度は設計書（`Docs/Plans/SolarSystemDesign.md`）に記録しています。
 - 土星の環の寸法: NASA NSSDC Planetary Fact Sheet（Saturn Ring Fact Sheet）
+- 冥王星系の重心とケレスの日心位置は、JPL Horizons System（<https://ssd.jpl.nasa.gov/horizons/>）の太陽中心ベクトル（冥王星系の重心 = 9、ケレス = 2000001）に1年ごとの窓で当てた歳差つきケプラー楕円です（`Tools/FitSolarSystemDwarfElements.py`）。カロンは冥王星の赤道面の円軌道（半長軸19,596 km、Brozović et al. 2015）で、同期自転の向きは冥王星の経度0°です。冥王星・カロン・ケレスの自転と半径はNAIF `pck00011.tpc`、GMは`gm_de440.tpc`です。
 
 これらの画像とデータは描画用に加工したもので、科学的な解析には元のデータを使ってください。NASA、JPLの名称や識別標章は、NASAによるOmniの承認を意味しません。
 
