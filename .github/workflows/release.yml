@@ -98,9 +98,29 @@ jobs:
       - name: Validate package structure
         run: python Packaging/validate_packages.py --dir dist --tag "$OMNI_TAG"
 
+  # Unity のライセンスの Secrets があるか(値は出力しない)。無ければ Unity の検査は行わず、Release の説明にそう書く。
+  unity-config:
+    runs-on: ubuntu-24.04
+    outputs:
+      has_license: ${{ steps.detect.outputs.has_license }}
+    steps:
+      - id: detect
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        run: |
+          if [ -n "$UNITY_LICENSE" ] || [ -n "$UNITY_SERIAL" ]; then
+            echo "has_license=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_license=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Unity license secrets are not configured: the Unity validation is skipped for this run (see README.md)."
+          fi
+
   # 4. Unity での検査: Package Manager での導入・コンパイル・Samples の取り込み・デモのプロジェクトを開く
+  #    Secrets があるときは必須(失敗したら Release を作らない)。無いときは行わない。
   validate-unity:
-    needs: [validate, build]
+    needs: [validate, build, unity-config]
+    if: needs.unity-config.outputs.has_license == 'true'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: true
@@ -155,8 +175,12 @@ jobs:
 
   # 5. すべて通ったときだけ Release を作る(タグの push のときだけ)
   release:
-    if: github.event_name == 'push'
-    needs: [validate, build, validate-static, validate-unity]
+    if: >-
+      ${{ always() && github.event_name == 'push'
+      && needs.validate.result == 'success' && needs.build.result == 'success'
+      && needs.validate-static.result == 'success'
+      && (needs.validate-unity.result == 'success' || needs.validate-unity.result == 'skipped') }}
+    needs: [validate, build, validate-static, unity-config, validate-unity]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -172,7 +196,9 @@ jobs:
           name: dist
           path: dist
       - name: Write release notes
-        run: python Packaging/release_notes.py --tag "$OMNI_TAG" --dist dist --repo "$GITHUB_REPOSITORY" --out release-notes.md
+        env:
+          UNITY_VALIDATION: ${{ needs.validate-unity.result }}
+        run: python Packaging/release_notes.py --tag "$OMNI_TAG" --dist dist --repo "$GITHUB_REPOSITORY" --out release-notes.md --unity-validation "$UNITY_VALIDATION"
       - name: Create the release as a draft with all assets
         env:
           GH_TOKEN: ${{ github.token }}

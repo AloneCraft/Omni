@@ -61,7 +61,7 @@ validate ─ build ─┬─ validate-static ─┐
 - `validate`: タグの形式、Unity のバージョン、正式版なら CHANGELOG の節、同じタグの Release が無いこと、Packaging の単体テスト。
 - `build`: Git LFS は `Assets/Omni/**` だけを取り（帯域の節約）、`build_packages.py all` で3つを作る。
 - `validate-static`: `validate_packages.py`（構造、JSON、名前とバージョンの一致、禁止パス、LFS ポインタ、個人名、`.meta` と GUID、asmdef の参照、Samples の依存、デモが Unity プロジェクトの形であること）。
-- `validate-unity`: 上の「Unity での検査」を `game-ci/unity-test-runner` で `packages` と `demo` の2つ実行する。
+- `validate-unity`: 上の「Unity での検査」を `game-ci/unity-test-runner` で `packages` と `demo` の2つ実行する。ライセンスの Secrets がある場合だけ実行し（ある場合は必須）、無い場合は行わずに、Release の説明に「CI の Unity 検査は省略した」と明記する。
 - `release`: すべて通ったときだけ、下書きの Release に全ての配布物を載せてから公開する。失敗したら下書きを消す（空の Release を残さない）。権限 `contents: write` はこの job だけ。
 
 `workflow_dispatch`（手動）は配布物を作って検査するだけで、Release は作らない。試験用のタグ（例: `v0.0.0-test`）で動かすと、プレリリースの Release ができる（不要なら Releases から削除する）。

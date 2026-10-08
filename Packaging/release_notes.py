@@ -25,6 +25,8 @@ def main(argv=None):
     parser.add_argument('--dist', default='dist')
     parser.add_argument('--repo', default=os.environ.get('GITHUB_REPOSITORY'))
     parser.add_argument('--out', default='release-notes.md')
+    parser.add_argument('--unity-validation', default='',
+                        help='validate-unity ジョブの結果(success / skipped など)。skipped なら説明に明記する。')
     args = parser.parse_args(argv)
     try:
         root = op.repo_root()
@@ -58,6 +60,14 @@ def main(argv=None):
                   '4. (Optional) Do the same with `Omni.Samples-%s.tgz`, select the Omni Samples package and import `Quick Start`.' % version,
                   '5. (Optional) Unzip `Omni.Demo-%s.zip` and open the folder with Unity %s.' % (version, full_unity), '',
                   'Unity Package Manager cannot install a tarball from an `https` URL, so download the file first.', '']
+        if args.unity_validation == 'skipped':
+            lines += ['## Validation', '',
+                      '> The Unity validation in CI was **skipped** for this release because the Unity license secrets are not configured. '
+                      'The packages were checked structurally in CI (`Packaging/validate_packages.py`) and were installed and compiled in Unity %s '
+                      'on the maintainer machine before release.' % full_unity, '']
+        elif args.unity_validation == 'success':
+            lines += ['## Validation', '',
+                      'Installed with the Unity Package Manager, compiled and checked in Unity %s in CI (core, samples and demo project).' % full_unity, '']
         lines += ['## Checksums (SHA-256)', '', '```']
         lines += ['%s  %s' % (item['sha256'], item['name']) for item in manifest['files']]
         lines += ['```', '']

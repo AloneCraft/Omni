@@ -62,4 +62,4 @@ Unity での検査（Package Manager での導入、コンパイル、Samples �
 | `UNITY_PASSWORD` | Unity アカウントのパスワード |
 | `UNITY_SERIAL` | Plus／Pro のシリアル（Personal の場合は不要） |
 
-Personal と Plus／Pro のどちらか一方の組み合わせを登録します。登録が無いと Unity での検査が失敗し、Release は作られません。
+Personal と Plus／Pro のどちらか一方の組み合わせを登録します。Secrets がある場合、Unity での検査は必須です（失敗したら Release を作りません）。Secrets が無い場合は Unity での検査を行わず（警告を出し）、Release の説明にその旨を書きます。ほかの検査（構造・LFS・GUID・asmdef など）は常に必須です。
