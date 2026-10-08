@@ -162,14 +162,15 @@ namespace Omni.Editor.Manager
             // 自動で行うため（RadialRenderingSwitch.EnsureRadialRendererResources）、ここは状態の確認と
             // 手動の導入・復元のための折りたたみ欄です。
             DrawRendererResourceSettings();
-            DrawLog();
             EditorGUILayout.Space(); // マテリアルタブとグリッド開始位置を揃える
             DrawShaderSummary();
             EditorGUILayout.Space();
             DrawShaderList();
-            // 選んだ行の警告・問題は一覧の下に出します。上に出すと、行を選ぶたびに一覧が押し下げられ、
-            // クリックした行がずれてスクロールされて見にくくなります（一覧の上端は動かさず、一覧の高さだけが縮みます）。
+            // 選んだ行の警告・問題と、操作の結果を示すログは一覧の下に出します。上に出すと、行を選ぶたび・
+            // ボタンを押すたびに一覧が押し下げられ、クリックした行がずれてスクロールされて見にくくなります
+            // （一覧の上端は動かさず、一覧の高さだけが縮みます）。
             DrawSelectedProblem();
+            DrawLog();
         }
 
         private void DrawRendererResourceSettings()
@@ -194,14 +195,14 @@ namespace Omni.Editor.Manager
             {
                 EditorGUILayout.LabelField(
                     OmniL10n.Tr("Camera MotionVectors:"), GUILayout.Width(145f));
-                if (GUILayout.Button(OmniL10n.Tr("Install Omni Shader")))
+                if (GUILayout.Button(OmniL10n.Tr("Install Omni Shader"), OmniGUI.WideButtonStyle))
                 {
                     if (OmniUniversalRendererResourceInstaller.TryInstall(out string error))
                         AppendLog(OmniL10n.Tr("Installed the Omni Camera MotionVectors Shader."));
                     else
                         AppendLog(OmniL10n.Tr("Camera MotionVectors installation failed: {0}", error));
                 }
-                if (GUILayout.Button(OmniL10n.Tr("Restore URP Shader")))
+                if (GUILayout.Button(OmniL10n.Tr("Restore URP Shader"), OmniGUI.WideButtonStyle))
                 {
                     OmniUniversalRendererResourceInstaller.RestoreDefault();
                     AppendLog(OmniL10n.Tr("Restored the URP Camera MotionVectors Shader."));
@@ -214,14 +215,14 @@ namespace Omni.Editor.Manager
             using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
             {
                 EditorGUILayout.LabelField(OmniL10n.Tr("SSAO:"), GUILayout.Width(145f));
-                if (GUILayout.Button(OmniL10n.Tr("Install Omni Shader")))
+                if (GUILayout.Button(OmniL10n.Tr("Install Omni Shader"), OmniGUI.WideButtonStyle))
                 {
                     if (OmniSsaoResourceAdapter.TryInstall(out string error))
                         AppendLog(OmniL10n.Tr("Installed the Omni SSAO Shader."));
                     else
                         AppendLog(OmniL10n.Tr("SSAO installation failed: {0}", error));
                 }
-                if (GUILayout.Button(OmniL10n.Tr("Restore URP Shader")))
+                if (GUILayout.Button(OmniL10n.Tr("Restore URP Shader"), OmniGUI.WideButtonStyle))
                 {
                     if (OmniSsaoResourceAdapter.TryRestore(out string error))
                         AppendLog(OmniL10n.Tr("Restored the URP SSAO Shader."));
@@ -328,8 +329,8 @@ namespace Omni.Editor.Manager
                 else handled++;
             }
 
+            // 0件でも行を描きます。件数によって行が出入りすると、下の一覧の位置が動くためです。
             int recorded = OmniRadialGraphWarningAcknowledgements.CountAll();
-            if (warning == 0 && handled == 0 && recorded == 0) return;
             using (new EditorGUILayout.HorizontalScope())
             {
                 DrawSummaryItem(OmniL10n.Tr("View Direction Warnings"), $"{warning}",
@@ -466,6 +467,23 @@ namespace Omni.Editor.Manager
             int selectedRow = m_SelectedEntry == null ? -1 : filtered.IndexOf(m_SelectedEntry);
             m_Grid.SetSelection(selectedRow >= 0 ? new[] { selectedRow } : null);
             m_Grid.DrawLayout();
+            if (Event.current.type == EventType.Repaint)
+                ListRectForTesting = GUILayoutUtility.GetLastRect();
+        }
+
+        /// <summary>直近のRepaintで描いた一覧の矩形です。Logなどの出入りで動かないことの検証に使います。</summary>
+        internal Rect ListRectForTesting { get; private set; }
+
+        internal void AppendLogForTesting(string message)
+        {
+            AppendLog(message);
+            m_HostWindow?.Repaint();
+        }
+
+        internal void ClearLogForTesting()
+        {
+            m_Log = "";
+            m_HostWindow?.Repaint();
         }
 
         // ── 列1: 状態 ──

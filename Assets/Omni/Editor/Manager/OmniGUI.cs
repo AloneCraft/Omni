@@ -29,6 +29,26 @@ namespace Omni.Editor.Manager
                 new Option(t.label, t.width);
         }
 
+        private static GUIStyle s_WideButtonStyle;
+
+        /// <summary>
+        /// 幅いっぱいに伸びるボタン用の左寄せスタイルです。幅は押しやすさのために広いままにし、
+        /// 中央寄せだと左の説明文から文字が離れて読みにくいため、ラベルだけを左に置きます。
+        /// OnGUI の中だけで使います（<c>GUI.skin</c> を基にするため）。
+        /// </summary>
+        internal static GUIStyle WideButtonStyle
+        {
+            get
+            {
+                s_WideButtonStyle ??= new GUIStyle(GUI.skin.button)
+                {
+                    alignment = TextAnchor.MiddleLeft,
+                    padding = new RectOffset(10, 6, 4, 4),
+                };
+                return s_WideButtonStyle;
+            }
+        }
+
         /// <summary>
         /// ラジオボタンの列を描画し、選択されているインデックスを返します。
         /// 呼び出し側は戻り値が引数と変わったかどうかで「選択が変わったか」を判定してください。

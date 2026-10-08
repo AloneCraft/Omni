@@ -84,10 +84,38 @@ namespace Omni.Editor.Manager
             Refresh();
         }
 
+        /// <summary>
+        /// 状態枠の高さを行数で示します。ベイク済みの詳細（ラベル4行＋ボタン付きの1行）は、行間と
+        /// ボタンの高さを含めて5行分を少し超えるため、余裕をもって6行分にします。枠より中身が大きいと
+        /// 枠が伸びて、下のLogの位置が動きます。未ベイクの案内もこの高さに収めます。
+        /// </summary>
+        private const int ActiveSceneStatusRows = 6;
+
+        private static GUIStyle s_StatusFrameStyle;
+
         private void DrawActiveSceneStatus()
         {
             EditorGUILayout.LabelField(OmniL10n.Tr("Active Scene"), EditorStyles.boldLabel);
 
+            // 未ベイク（案内1つ）とベイク済み（詳細5行）で高さが違うと、下のLogの位置が動きます。
+            // どちらも同じ高さの枠に入れます。
+            float height = ActiveSceneStatusRows *
+                (EditorGUIUtility.singleLineHeight + EditorGUIUtility.standardVerticalSpacing);
+            // スタイルを持たない枠（GUIStyle.noneを含む）は、外側の余白を最後の子（HelpBoxかボタン行）の
+            // 余白から取るため、状態でLogの位置が1pxずれます。余白0の実体のスタイルで固定します。
+            s_StatusFrameStyle ??= new GUIStyle
+            {
+                margin = new RectOffset(0, 0, 0, 0),
+                padding = new RectOffset(0, 0, 0, 0),
+            };
+            using (new EditorGUILayout.VerticalScope(s_StatusFrameStyle, GUILayout.Height(height)))
+            {
+                DrawActiveSceneStatusBody();
+            }
+        }
+
+        private void DrawActiveSceneStatusBody()
+        {
             Scene scene=m_StatusScene;
             RadialBakeBinding binding=m_StatusBinding;
 
@@ -148,6 +176,8 @@ namespace Omni.Editor.Manager
         {
             if (string.IsNullOrEmpty(m_Log)) return;
             EditorGUILayout.LabelField(OmniL10n.Tr("Log"), EditorStyles.boldLabel);
+            if (Event.current.type == EventType.Repaint)
+                LogRectForTesting = GUILayoutUtility.GetLastRect();
             using (new EditorGUILayout.HorizontalScope())
             {
                 m_LogScrollPos = EditorGUILayout.BeginScrollView(
@@ -159,6 +189,22 @@ namespace Omni.Editor.Manager
                         GUILayout.Width(ToolbarButtonWidth(clearLabel)), GUILayout.Height(80f)))
                     m_Log = "";
             }
+        }
+
+        /// <summary>直近のRepaintで描いたLog見出しの矩形です。状態枠の高さで動かないことの検証に使います。</summary>
+        internal Rect LogRectForTesting { get; private set; }
+
+        internal void SetStatusForTesting(Scene scene, RadialBakeBinding binding)
+        {
+            m_StatusScene = scene;
+            m_StatusBinding = binding;
+            m_HostWindow?.Repaint();
+        }
+
+        internal void AppendLogForTesting(string message)
+        {
+            AppendLog(message);
+            m_HostWindow?.Repaint();
         }
 
         private void AppendLog(string msg)

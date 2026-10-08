@@ -17,6 +17,18 @@ namespace Omni.Editor.Manager
     /// </summary>
     public sealed class SceneBrgTab : IOmniManagerTab
     {
+        /// <summary>Legacy backendの説明を入れる固定枠の高さです（ミニ文字2行分）。</summary>
+        private const float LegacyNoteHeight = 30f;
+
+        /// <summary>検証がbackendを仮定するための差し替えです。nullなら実際のbackendを使います。</summary>
+        internal static RadialSceneBatchBackendMode? BackendOverrideForTesting { get; set; }
+
+        /// <summary>検証が「実行できない理由」の行を仮定するための差し替えです。nullなら実際の状態を使います。</summary>
+        internal static string UnavailableReasonOverrideForTesting { get; set; }
+
+        /// <summary>直近のRepaintで描いた「再確認」ボタンの矩形です。表示の出入りで動かないことの検証に使います。</summary>
+        internal static Rect ActionButtonRectForTesting { get; private set; }
+
         private EditorWindow m_HostWindow;
         private Vector2 m_Scroll;
         private Vector2 m_ReasonScroll;
@@ -30,7 +42,8 @@ namespace Omni.Editor.Manager
 
         public void OnGUI()
         {
-            RadialSceneBatchBackendMode backend = RadialBatchRendererRegistry.Mode;
+            RadialSceneBatchBackendMode backend =
+                BackendOverrideForTesting ?? RadialBatchRendererRegistry.Mode;
             RadialSceneBrgReadiness readiness =
                 RadialSceneBrgEditorIntegration.CurrentReadiness;
             RadialSceneBrgPreparationReport report =
@@ -44,13 +57,16 @@ namespace Omni.Editor.Manager
                 MessageType.Info);
             EditorGUILayout.LabelField(
                 OmniL10n.Tr("Backend: {0}", SceneBrgStatusText.Backend(backend)));
-            if (backend == RadialSceneBatchBackendMode.Legacy)
-            {
-                EditorGUILayout.HelpBox(
-                    OmniL10n.Tr(
-                        "The Legacy backend draws with the original Renderers, so sidecars are not required for drawing. The last result below is for reference."),
-                    MessageType.None);
-            }
+            // Legacyのときだけ出る説明は、出入りさせず固定の枠に入れます。行が出入りすると、
+            // 下のStatusとボタンの位置がbackendの切替で動くためです。
+            string legacyNote = backend == RadialSceneBatchBackendMode.Legacy
+                ? OmniL10n.Tr(
+                    "The Legacy backend draws with the original Renderers, so sidecars are not required for drawing. The last result below is for reference.")
+                : string.Empty;
+            EditorGUILayout.LabelField(
+                new GUIContent(legacyNote, legacyNote),
+                EditorStyles.wordWrappedMiniLabel,
+                GUILayout.Height(LegacyNoteHeight));
 
             EditorGUILayout.LabelField(
                 OmniL10n.Tr("Status: {0}", SceneBrgStatusText.Readiness(readiness)),
@@ -171,18 +187,17 @@ namespace Omni.Editor.Manager
             bool blocked = Application.isPlaying || EditorApplication.isCompiling ||
                 EditorApplication.isUpdating;
             bool pending = RadialSceneBrgEditorIntegration.IsManualRequestPending;
-            if (blocked)
-            {
-                EditorGUILayout.LabelField(
-                    OmniL10n.Tr("Cannot run during Play Mode or compilation."),
-                    EditorStyles.miniLabel);
-            }
-            else if (pending)
-            {
-                EditorGUILayout.LabelField(
-                    OmniL10n.Tr("A request is waiting for the next safe editor update."),
-                    EditorStyles.miniLabel);
-            }
+            // 実行できない理由は常に1行ぶん確保します。出入りすると、押した直後に「要求待ち」の行が現れて
+            // ボタン自体が動いてしまうためです。
+            string unavailableReason = UnavailableReasonOverrideForTesting ?? (blocked
+                ? OmniL10n.Tr("Cannot run during Play Mode or compilation.")
+                : pending
+                    ? OmniL10n.Tr("A request is waiting for the next safe editor update.")
+                    : string.Empty);
+            EditorGUILayout.LabelField(
+                unavailableReason,
+                EditorStyles.miniLabel,
+                GUILayout.Height(EditorGUIUtility.singleLineHeight));
 
             using (new EditorGUI.DisabledScope(blocked || pending))
             {
@@ -193,8 +208,12 @@ namespace Omni.Editor.Manager
                             "Target: {0} loaded Scene(s). Missing or stale sidecars are regenerated and every sidecar is copied again from its source material.",
                             CountLoadedScenes()),
                         EditorStyles.wordWrappedMiniLabel);
-                    if (GUILayout.Button(
-                            OmniL10n.Tr("Recheck / regenerate loaded Scene sidecars")))
+                    bool recheck = GUILayout.Button(
+                        OmniL10n.Tr("Recheck / regenerate loaded Scene sidecars"),
+                        OmniGUI.WideButtonStyle);
+                    if (Event.current.type == EventType.Repaint)
+                        ActionButtonRectForTesting = GUILayoutUtility.GetLastRect();
+                    if (recheck)
                     {
                         RadialSceneBrgEditorIntegration.RequestLoadedSceneRegeneration();
                     }
@@ -212,7 +231,9 @@ namespace Omni.Editor.Manager
                             SceneBrgStatusText.BuildSummary(
                                 RadialSceneBrgEditorIntegration.LastBuildScenesReport)),
                         EditorStyles.miniLabel);
-                    if (GUILayout.Button(OmniL10n.Tr("Generate for Build Settings Scenes…")) &&
+                    if (GUILayout.Button(
+                            OmniL10n.Tr("Generate for Build Settings Scenes…"),
+                            OmniGUI.WideButtonStyle) &&
                         EditorUtility.DisplayDialog(
                             OmniL10n.Tr("Generate Scene BRG sidecars"),
                             OmniL10n.Tr(

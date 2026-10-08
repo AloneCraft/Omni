@@ -4051,6 +4051,12 @@ msgstr "対象を選択"
 msgid "Selects the object that uses a standard material."
 msgstr "標準マテリアルを使っている物体を選択します。"
 
+msgid "Notifications ({0})"
+msgstr "通知 ({0})"
+
+msgid "No notifications"
+msgstr "通知はありません"
+
 msgid "While checked, the Scene View's eye position follows the reference camera every frame (also while the camera moves in Play Mode). The orientation is not changed, so you can click the X/Y/Z axes of the view gizmo to see the warp from each direction."
 msgstr "チェック中は、Scene Viewの目の位置を毎フレーム設定元カメラの位置に合わせます(Play中にカメラが動いても追従します)。向きは変えないので、視点ギズモのX/Y/Z軸をクリックして各方向から変形を見られます。"
 
@@ -4059,3 +4065,84 @@ msgstr "向きを合わせる"
 
 msgid "Aligns the Scene View's orientation and vertical field of view to the reference camera once, keeping the eye position.\nIf the reference camera uses part of a split screen, the aspect ratio differs from the Scene View window, so the horizontal framing will not match exactly (the vertical framing does match). When the reference camera is Orthographic, only the orientation is aligned."
 msgstr "目の位置を保ったまま、Scene Viewの向きと垂直画角を設定元カメラに1回だけ合わせます。\n設定元カメラが画面分割の一部を使う場合、縦横比がScene Viewと異なるため横方向の写る範囲は完全には一致しません(縦方向は一致します)。設定元カメラがOrthographicの場合は向きだけを合わせます。"
+
+msgid "[OmniGuidManifest] Failed to remove temporary manifest: {0}"
+msgstr "[OmniGuidManifest] 一時manifestを削除できませんでした: {0}"
+
+msgid "[Omni] Radial Observer prefab was not found at '{0}'."
+msgstr "[Omni] Radial Observerのprefabが '{0}' に見つかりません。"
+
+msgid "[Omni] Cinemachine is already being installed."
+msgstr "[Omni] Cinemachineは既に導入中です。"
+
+msgid "Radial Observer Camera"
+msgstr "Radial Observer Camera"
+
+msgid "The Radial Observer Camera uses Cinemachine, which is not installed in this project.\n\nInstall the Cinemachine package ({0}) now?"
+msgstr "Radial Observer CameraはCinemachineを使いますが、このプロジェクトには導入されていません。\n\nCinemachineパッケージ ({0}) を今すぐ導入しますか？"
+
+msgid "Install"
+msgstr "導入"
+
+msgid "[Omni] Installed {0}. Run Radial Observer Camera again after scripts recompile."
+msgstr "[Omni] {0} を導入しました。スクリプトの再コンパイル後に、もう一度Radial Observer Cameraを実行してください。"
+
+msgid "[Omni] Failed to install {0}: {1}"
+msgstr "[Omni] {0} の導入に失敗しました: {1}"
+
+msgid "GUID manifestの保存は保留中です。再試行できます。"
+msgstr "GUID manifestの保存は保留中です。再試行できます。"
+
+msgid "manifest保存を再試行"
+msgstr "manifest保存を再試行"
+
+msgid "GUID manifestの保存は保留中です。再試行できます。理由: {0}"
+msgstr "GUID manifestの保存は保留中です。再試行できます。理由: {0}"
+
+msgid "Omni: Enable Radial Cameras"
+msgstr "Omni: Radial Cameraを有効化"
+
+msgid "Omni: Disable Radial Cameras"
+msgstr "Omni: Radial Cameraを無効化"
+
+msgid "[RadialSwitch] Loaded Scene cameras: added {0}, enabled {1}, disabled {2}"
+msgstr "[RadialSwitch] ロード済みSceneのCamera: 追加 {0}、有効化 {1}、無効化 {2}"
+
+msgid "変換エラー・診断表示中: {0}件。「標準レンダリング」で元に戻せます。"
+msgstr "変換エラー・診断表示中: {0}件。「標準レンダリング」で元に戻せます。"
+
+msgid "Could not apply the Radial SSAO reconstruction contract to {0}: {1}"
+msgstr "{0} にRadial SSAOの再構成契約を適用できませんでした: {1}"
+
+msgid "Specify a supported interaction stage, EarthToMoon, Scale, Garden, or Terminal for {0}."
+msgstr "{0} には、対応するinteraction stage、EarthToMoon、Scale、Garden、Terminalのいずれかを指定してください。"
+
+msgid "Unknown benchmark scene: {0}. Specify a supported interaction stage, EarthToMoon, Scale, Garden, or Terminal."
+msgstr "不明なベンチマークScene: {0}。対応するinteraction stage、EarthToMoon、Scale、Garden、Terminalのいずれかを指定してください。"
+
+msgid "[Omni] Shader Hidden/Omni/RadialWireDebug was not found. The comparison Wireframe display will be skipped."
+msgstr "[Omni] Shader Hidden/Omni/RadialWireDebug が見つかりません。比較のWireframe表示は省略します。"
+
+msgid "{0}: Scene BRG lightmap material preparation failed: {1}"
+msgstr "{0}: Scene BRGのlightmap Material準備に失敗しました: {1}"
+
+msgid "[Omni] Radial Observer Rig '{0}' has no Focus transform."
+msgstr "[Omni] Radial Observer Rig '{0}' にFocus transformがありません。"
+
+msgid "[Omni] Radial Observer Rig '{0}' found no RadialCamera to observe."
+msgstr "[Omni] Radial Observer Rig '{0}' が観察するRadialCameraを見つけられませんでした。"
+
+msgid "[Omni] RadialCamera on '{0}' is disabled, so Radial Observer Rig '{1}' shows nothing. Enable Radial (F8 / RadialCameraToggle) to observe the warped world."
+msgstr "[Omni] '{0}' のRadialCameraが無効のため、Radial Observer Rig '{1}' は何も表示しません。Radial（F8 / RadialCameraToggle）を有効にすると、ワープした世界を観察できます。"
+
+msgid "Radial is OFF - enable it (F8) to show the observer view."
+msgstr "RadialがOFFです。観察ビューを表示するには有効にしてください（F8）。"
+
+msgid "[Omni] Observer camera '{0}' has a RadialCamera and would become its own warp center. Remove it; the rig borrows the warp source through the registry."
+msgstr "[Omni] 観察Camera '{0}' にRadialCameraがあり、自分自身がワープの中心になってしまいます。取り除いてください。rigはregistry経由でワープ元を借ります。"
+
+msgid "[Omni] Radial Observer Slot '{0}' uses an orthographic camera. Radial mapping is always identity for orthographic cameras, so the warped world cannot be observed. Use a perspective camera."
+msgstr "[Omni] Radial Observer Slot '{0}' は正射影Cameraを使っています。正射影ではRadialの写像は常に恒等のため、ワープした世界を観察できません。透視投影Cameraを使ってください。"
+
+msgid "[Omni] More than {0} far Logical VFX are active. '{1}' is drawn with the shared path and may appear at a wrong position."
+msgstr "[Omni] 遠方のLogical VFXが{0}個を超えて有効です。'{1}' は共有経路で描かれ、位置がずれて見える場合があります。"

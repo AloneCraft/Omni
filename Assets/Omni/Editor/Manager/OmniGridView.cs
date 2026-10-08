@@ -65,6 +65,12 @@ namespace Omni.Editor.Manager
         private Vector2 m_ScrollPos;
         private int m_SelectedIndex = -1;
 
+        /// <summary>
+        /// 行がないときに一覧の枠の中へ描く説明です。一覧の上に別の行を足すと一覧の位置が動くため、
+        /// 説明は枠の中に出します。
+        /// </summary>
+        public string EmptyMessage { get; set; }
+
         public OmniGridView(OmniGridColumn[] columns, CellDrawer[] cellDrawers, float rowHeight = 18f)
         {
             if (columns.Length != cellDrawers.Length)
@@ -125,6 +131,12 @@ namespace Omni.Editor.Manager
             m_ScrollPos = GUI.BeginScrollView(bodyRect, m_ScrollPos, contentRect);
             DrawRows(bodyRect.height);
             GUI.EndScrollView();
+
+            if (m_Entries.Count == 0 && !string.IsNullOrEmpty(EmptyMessage))
+            {
+                var style = new GUIStyle(EditorStyles.centeredGreyMiniLabel) { wordWrap = true };
+                GUI.Label(bodyRect, EmptyMessage, style);
+            }
         }
 
         /// <summary>

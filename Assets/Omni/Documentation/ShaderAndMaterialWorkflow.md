@@ -47,7 +47,7 @@ URP標準の2D Shaderを使う材質は、変換も診断表示もせず標準�
 
 Materialタブは診断表示専用です。通常操作の「再スキャン」「生成」「不足を生成」「検証」「設定」「放射を適用」「元に戻す」は置かず、生成・適用・復元を上部の統合切替へ集約しています。Scene開閉、Hierarchy変更、Material／ShaderのAsset変更、Undo／Redo、Play終了後は、連続通知をまとめてGUI描画外で自動更新します。
 
-「ロード済みSceneで使用中」は、非アクティブオブジェクトを含む全ロード済みSceneの和集合です。SingleでSceneを開くと新しいScene集合へ置換し、Additiveで開くと追加分を合算します。Scene切替中は直前の整合した一覧と「Scene変更を反映中…」を表示し、同じロード済みScene集合が2 Editor更新連続してからMaterial、Shader、Bake、上部の標準／対数状態を一括更新します。検索文字と表示フィルターは維持し、切替後の集合に存在しない選択行だけ解除します。コンパイル、Asset Database更新、Play Mode遷移中は確定走査を延期します。
+「ロード済みSceneで使用中」は、非アクティブオブジェクトを含む全ロード済みSceneの和集合です。SingleでSceneを開くと新しいScene集合へ置換し、Additiveで開くと追加分を合算します。Scene切替中は直前の整合した一覧を保ち、「Scene変更を反映中…」はウィンドウ上部の通知パネルに表示し（通知の有無でタブ本体の位置は動きません）、同じロード済みScene集合が2 Editor更新連続してからMaterial、Shader、Bake、上部の標準／対数状態を一括更新します。検索文字と表示フィルターは維持し、切替後の集合に存在しない選択行だけ解除します。コンパイル、Asset Database更新、Play Mode遷移中は確定走査を延期します。
 
 一覧は一つのMaterial参照につき一行です。同名でも別のMaterialは別行です。VFX Graphが所有する非Assetの実行時Materialはこの一覧へ入れず、VFXの準備状態で別途検証します。主列は「Material」「使用中のShader」「現在のShader状態」「使用数」で、行を選択するとアセットパス、元／対数Shader、対数版の準備状態、生成元、復元可否、使用Scene・オブジェクト・スロットを表示します。
 

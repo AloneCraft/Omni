@@ -197,17 +197,34 @@ namespace Omni.Editor.Manager.Tests
         {
             const string canonicalPath =
                 "Temp/OmniTests/GuidManifestSwitch/ProjectSettings/Omni/Generated.manifest.json";
-            const string legacyPath = "Assets/Radial/Generated.manifest.json";
+            const string legacyPath =
+                "Temp/OmniTests/GuidManifestSwitch/Assets/Radial/Generated.manifest.json";
             string canonicalFullPath=Path.GetFullPath(canonicalPath);
             if(File.Exists(canonicalFullPath))
             {
                 File.Delete(canonicalFullPath);
             }
 
+            // 切替は元Materialをその場で差し替えるため、切替自体はGUID manifestを書き換えません。
+            // 保存できない保留中の変更がある状態を、この試験用のlegacy manifestの移行で用意します
+            // （以前はプロジェクトの Assets/Radial/Generated.manifest.json が偶然あることに頼っていました。
+            // そのフォルダは追跡されず、無ければ保留中の変更が生じず試験が成立しません）。
+            string legacyFullPath=Path.GetFullPath(legacyPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(legacyFullPath));
+            File.WriteAllText(legacyFullPath,
+                "{\n  \"version\": 2,\n  \"entries\": [\n    {\n" +
+                "      \"path\": \"Assets/Radial/User/Test/Generated.shader\",\n" +
+                "      \"guid\": \"0123456789abcdef0123456789abcdef\",\n" +
+                "      \"sourceGuid\": \"fedcba9876543210fedcba9876543210\",\n" +
+                "      \"sourceLocalId\": 123456,\n" +
+                "      \"sourceName\": \"Source Asset\"\n    }\n  ]\n}");
+
             using var suspension=OmniComparisonAssets.SuspendForTests();
             OmniGuidManifest.SetManifestPathsForTests(canonicalPath,legacyPath);
             OmniGuidManifest.SetPersistenceFailureForTests(_=>
                 new IOException("Win32 IO returned 1224."));
+            Assert.That(OmniGuidManifest.HasPendingChanges,Is.True,
+                "legacy manifestの移行で保留中の変更が生じていること");
             EditorSceneManager.OpenScene(TerrainBasemapScene,OpenSceneMode.Single);
 
             RadialRenderingSwitch.RadialRenderingSwitchResult radial=

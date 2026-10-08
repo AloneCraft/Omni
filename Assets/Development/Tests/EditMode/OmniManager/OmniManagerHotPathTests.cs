@@ -19,7 +19,7 @@ namespace Omni.Editor.Manager.Tests
             string switchBar = Slice(
                 manager,
                 "private void DrawRadialSwitchBar()",
-                "private void DrawPlayModeNotice()");
+                "private void SelectTab<TTab>()");
             StringAssert.DoesNotContain("RadialRenderingSwitch.Scan()", switchBar);
 
             string materials = ReadProjectFile(
@@ -32,7 +32,7 @@ namespace Omni.Editor.Manager.Tests
 
             string displayMode = Slice(
                 materials,
-                "private void DrawDisplayModeBar()",
+                "internal void CollectStatusNotices(",
                 "private void RevertToOriginal()");
             StringAssert.DoesNotContain("RadialSceneMaterialState.Scan()", displayMode);
         }

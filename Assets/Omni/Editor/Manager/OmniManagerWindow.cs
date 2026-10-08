@@ -195,10 +195,24 @@ namespace Omni.Editor.Manager
             }
         }
 
+        /// <summary>直近のRepaintで描いたタブバーの矩形です。通知の有無で動かないことの検証に使います。</summary>
+        internal Rect TabBarRectForTesting { get; private set; }
+
+        /// <summary>Repaintまで描画が進んだ回数です。検証が描画の完了を待つために使います。</summary>
+        internal int RepaintCountForTesting { get; private set; }
+
+        /// <summary>検証が通知パネルへ足す通知です。通常は空で、製品の表示には影響しません。</summary>
+        internal List<OmniManagerNotice> InjectedNoticesForTesting { get; } = new List<OmniManagerNotice>();
+
         private void OnGUI()
         {
             DrawRadialSwitchBar();
             DrawTabBar();
+            if (Event.current.type == EventType.Repaint)
+            {
+                TabBarRectForTesting = GUILayoutUtility.GetLastRect();
+                RepaintCountForTesting++;
+            }
 
             if (m_SelectedTabIndex >= 0 && m_SelectedTabIndex < m_Tabs.Length)
             {
@@ -217,6 +231,28 @@ namespace Omni.Editor.Manager
             return EditorStyles.radioButton.CalcSize(new GUIContent(label)).x + 4f;
         }
 
+        /// <summary>左ヘッダの行数です。通知で増減させないため、条件付きの行は持ちません。</summary>
+        private const int HeaderRows = 8;
+        private const float HeaderRowHeight = 18f;
+        private const float HeaderLabelWidth = 92f;
+        private const float HeaderCurrentMinWidth = 170f;
+        private const float HeaderPadding = 28f;
+        private const float NoticeGutter = 4f;
+        private const float NoticePanelMinWidth = 220f;
+        private const float NoticePanelMaxWidth = 380f;
+
+        /// <summary>通知パネルを下に置く（狭い幅の）ときの表示行数です。</summary>
+        private const int StackedNoticeRows = 4;
+
+        [NonSerialized]
+        private List<OmniManagerNotice> m_Notices;
+
+        [NonSerialized]
+        private Vector2 m_NoticeScroll;
+
+        [NonSerialized]
+        private float m_NoticeTextWidth;
+
         /// <summary>
         /// 「標準レンダリング / 対数レンダリング」の統合スイッチです。マテリアル・シェーダー・
         /// ベイク・カメラへの RadialCamera 付与は、どのタブを見ているかに関わらず常に切り替え可能で
@@ -228,6 +264,11 @@ namespace Omni.Editor.Manager
         /// 常に「正しい」という前提を持たせると、以前 Materials タブで実際に踏んだ詰みを
         /// 再現することになるためです。
         /// </para>
+        /// <para>
+        /// 条件付きの警告・通知は縦の通常フローへ積まず、固定寸法の通知パネルへ集めます。
+        /// 通知の有無でヘッダの高さが変わると、下のタブ本体の位置が動くためです。
+        /// パネルは幅に余裕があればヘッダの右、なければヘッダの下に置き、どちらでも高さは固定です。
+        /// </para>
         /// </summary>
         private void DrawRadialSwitchBar()
         {
@@ -238,108 +279,270 @@ namespace Omni.Editor.Manager
                 materials?.RenderingCompositionSnapshot??default;
             MaterialScanScope scope=materials?.ScanScope??MaterialScanScope.LoadedScenes;
 
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            // 通知はLayoutイベントで組み立て、同じ描画のRepaintや入力イベントでは同じ一覧を使います
+            // （イベントごとに項目数が変わるとIMGUIのレイアウトが食い違うため）。
+            if (m_Notices == null || Event.current.type == EventType.Layout)
+            {
+                RebuildNotices(in state, materials);
+            }
+
+            float headerWidth = MeasureHeaderWidth();
+            bool beside = OmniManagerNoticeLayout.PlacesBeside(
+                position.width, headerWidth, NoticePanelMinWidth, NoticeGutter);
+            float boxHeight = OmniManagerNoticeLayout.BoxHeight(
+                HeaderRows, HeaderRowHeight, EditorGUIUtility.standardVerticalSpacing,
+                EditorStyles.helpBox.padding.vertical);
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                // 右に置くときは、ヘッダを実測幅で止めて通知パネルをその隣へ詰め、余白は右端へ逃がします。
+                // 窓が広いときにヘッダを伸ばすと、通知が右端へ離れて読みにくくなります。
+                GUILayoutOption[] headerOptions = beside
+                    ? new[] { GUILayout.Width(headerWidth), GUILayout.Height(boxHeight) }
+                    : new[] { GUILayout.Height(boxHeight) };
+                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox, headerOptions))
+                {
+                    DrawSwitchControls(in state, in composition, scope, materials);
+                }
+
+                if (beside)
+                {
+                    GUILayout.Space(NoticeGutter);
+                    float panelWidth = OmniManagerNoticeLayout.PanelWidth(
+                        position.width, headerWidth, NoticePanelMinWidth,
+                        NoticePanelMaxWidth, NoticeGutter);
+                    DrawNoticePanel(panelWidth, boxHeight);
+                    GUILayout.FlexibleSpace();
+                }
+            }
+
+            if (!beside)
+            {
+                float stackedHeight = OmniManagerNoticeLayout.BoxHeight(
+                    StackedNoticeRows, HeaderRowHeight,
+                    EditorGUIUtility.standardVerticalSpacing,
+                    EditorStyles.helpBox.padding.vertical);
+                DrawNoticePanel(0f, stackedHeight);
+            }
+        }
+
+        /// <summary>左ヘッダが必要とする幅です。通知パネルを右に置けるかの判断に使います。</summary>
+        private static float MeasureHeaderWidth()
+        {
+            float scopeRow = HeaderLabelWidth +
+                RadioButtonWidth(OmniL10n.Tr("Loaded Scenes")) +
+                RadioButtonWidth(OmniL10n.Tr("Project-wide (writable Assets)"));
+            float modeRow = HeaderLabelWidth +
+                RadioButtonWidth(OmniL10n.Tr("Standard Rendering")) +
+                RadioButtonWidth(OmniL10n.Tr("Logarithmic Rendering")) +
+                8f + HeaderCurrentMinWidth;
+            return Mathf.Max(scopeRow, modeRow) + HeaderPadding;
+        }
+
+        private static void DrawInfoLine(string text)
+        {
+            EditorGUILayout.LabelField(
+                new GUIContent(text, text), EditorStyles.miniLabel,
+                GUILayout.Height(HeaderRowHeight));
+        }
+
+        /// <summary>
+        /// ヘッダ左の固定8行です。行の有無は状態で変えません（変える情報は通知パネルへ）。
+        /// </summary>
+        private void DrawSwitchControls(
+            in RadialRenderingSwitch.State state,
+            in MaterialRenderingComposition composition,
+            MaterialScanScope scope,
+            MaterialsTab materials)
+        {
+            EditorGUILayout.LabelField(
+                OmniL10n.Tr("Material Rendering Switch"),EditorStyles.boldLabel,
+                GUILayout.Height(HeaderRowHeight));
+
+            using(new EditorGUILayout.HorizontalScope(GUILayout.Height(HeaderRowHeight)))
             {
                 EditorGUILayout.LabelField(
-                    OmniL10n.Tr("Material Rendering Switch"),EditorStyles.boldLabel);
-
-                using(new EditorGUILayout.HorizontalScope())
+                    OmniL10n.Tr("Target scope:"),GUILayout.Width(HeaderLabelWidth));
+                string sceneLabel=OmniL10n.Tr("Loaded Scenes");
+                bool sceneSelected=GUILayout.Toggle(
+                    scope==MaterialScanScope.LoadedScenes,
+                    sceneLabel,EditorStyles.radioButton,
+                    GUILayout.Width(RadioButtonWidth(sceneLabel)));
+                string projectLabel=OmniL10n.Tr("Project-wide (writable Assets)");
+                bool projectSelected=GUILayout.Toggle(
+                    scope==MaterialScanScope.ProjectAssets,
+                    projectLabel,EditorStyles.radioButton,
+                    GUILayout.Width(RadioButtonWidth(projectLabel)));
+                if(sceneSelected&&scope!=MaterialScanScope.LoadedScenes)
                 {
-                    EditorGUILayout.LabelField(
-                        OmniL10n.Tr("Target scope:"),GUILayout.Width(92f));
-                    string sceneLabel=OmniL10n.Tr("Loaded Scenes");
-                    bool sceneSelected=GUILayout.Toggle(
-                        scope==MaterialScanScope.LoadedScenes,
-                        sceneLabel,EditorStyles.radioButton,
-                        GUILayout.Width(RadioButtonWidth(sceneLabel)));
-                    string projectLabel=OmniL10n.Tr("Project-wide (writable Assets)");
-                    bool projectSelected=GUILayout.Toggle(
-                        scope==MaterialScanScope.ProjectAssets,
-                        projectLabel,EditorStyles.radioButton,
-                        GUILayout.Width(RadioButtonWidth(projectLabel)));
-                    if(sceneSelected&&scope!=MaterialScanScope.LoadedScenes)
-                    {
-                        ClearSwitchFailure();
-                        materials?.SetScanScope(MaterialScanScope.LoadedScenes);
-                    }
-                    else if(projectSelected&&scope!=MaterialScanScope.ProjectAssets)
-                    {
-                        ClearSwitchFailure();
-                        materials?.SetScanScope(MaterialScanScope.ProjectAssets);
-                    }
-                    GUILayout.FlexibleSpace();
+                    ClearSwitchFailure();
+                    materials?.SetScanScope(MaterialScanScope.LoadedScenes);
                 }
-
-                using(new EditorGUILayout.HorizontalScope())
+                else if(projectSelected&&scope!=MaterialScanScope.ProjectAssets)
                 {
-                    EditorGUILayout.LabelField(
-                        OmniL10n.Tr("Rendering mode:"),GUILayout.Width(92f));
-                    bool disabled=Application.isPlaying||EditorApplication.isCompiling||
-                        EditorApplication.isUpdating||m_SwitchPending||
-                        materials==null||materials.ScopeRefreshPending;
-                    using (new EditorGUI.DisabledScope(disabled))
-                    {
-                        string standardLabel = OmniL10n.Tr("Standard Rendering");
-                        bool newUnity = GUILayout.Toggle(
-                            composition.IsFullyStandard, standardLabel, EditorStyles.radioButton,
-                            GUILayout.Width(RadioButtonWidth(standardLabel)));
-                        if (newUnity && !composition.IsFullyStandard)
-                            RequestSwitch(RadialRenderingSwitch.RenderingMode.Standard,scope);
-
-                        string radialLabel = OmniL10n.Tr("Logarithmic Rendering");
-                        bool radialSelected = IsRadialSelected(composition.IsRadialComplete, in state);
-                        bool newRadial = GUILayout.Toggle(
-                            radialSelected, radialLabel, EditorStyles.radioButton,
-                            GUILayout.Width(RadioButtonWidth(radialLabel)));
-                        DrawGuideHighlight(GuideLogarithmicRendering, GUILayoutUtility.GetLastRect());
-                        if (newRadial && !radialSelected)
-                        {
-                            if (s_GuideTarget == GuideLogarithmicRendering) s_GuideTarget = null;
-                            RequestSwitch(RadialRenderingSwitch.RenderingMode.Logarithmic,scope);
-                        }
-                    }
-                    GUILayout.Space(8f);
-                    string actualMode=m_SwitchPending
-                        ?OmniL10n.Tr("Processing...")
-                        :materials!=null&&materials.ScopeRefreshPending
-                            ?OmniL10n.Tr("Scanning...")
-                            :IsRadialSelected(composition.IsRadialComplete,in state)
-                                ?composition.IsRadialWithWarnings
-                                    ?OmniL10n.Tr("Logarithmic (warnings {0})",
-                                        composition.DiagnosticMaterials)
-                                    :OmniL10n.Tr("Logarithmic")
-                                :composition.IsFullyStandard
-                                    ?OmniL10n.Tr("Standard")
-                                    :OmniL10n.Tr("Mixed / Error");
-                    EditorGUILayout.LabelField(
-                        OmniL10n.Tr("Current: {0}",actualMode),EditorStyles.miniLabel,
-                        GUILayout.Width(220f));
-                    GUILayout.FlexibleSpace();
+                    ClearSwitchFailure();
+                    materials?.SetScanScope(MaterialScanScope.ProjectAssets);
                 }
+                GUILayout.FlexibleSpace();
+            }
 
+            using(new EditorGUILayout.HorizontalScope(GUILayout.Height(HeaderRowHeight)))
+            {
                 EditorGUILayout.LabelField(
-                    OmniL10n.Tr(
-                        "State: Standard {0} / Logarithmic {1} / Diagnostic {2} / Unresolved {3} / Excluded {4}",
-                        composition.StandardMaterials,composition.RadialMaterials,
-                        composition.DiagnosticMaterials,composition.UnresolvedMaterials,
-                        composition.ExcludedMaterials),
-                    EditorStyles.miniLabel);
-                EditorGUILayout.LabelField(DescribeLoadedSceneTarget(),EditorStyles.miniLabel);
-                EditorGUILayout.LabelField(DescribeState(in state),EditorStyles.miniLabel);
-                DrawSceneBrgStatusLine();
-                DrawOrphanSweepStatusLine();
-                DrawSwitchMaintenanceLines();
+                    OmniL10n.Tr("Rendering mode:"),GUILayout.Width(HeaderLabelWidth));
+                bool disabled=Application.isPlaying||EditorApplication.isCompiling||
+                    EditorApplication.isUpdating||m_SwitchPending||
+                    materials==null||materials.ScopeRefreshPending;
+                using (new EditorGUI.DisabledScope(disabled))
+                {
+                    string standardLabel = OmniL10n.Tr("Standard Rendering");
+                    bool newUnity = GUILayout.Toggle(
+                        composition.IsFullyStandard, standardLabel, EditorStyles.radioButton,
+                        GUILayout.Width(RadioButtonWidth(standardLabel)));
+                    if (newUnity && !composition.IsFullyStandard)
+                        RequestSwitch(RadialRenderingSwitch.RenderingMode.Standard,scope);
+
+                    string radialLabel = OmniL10n.Tr("Logarithmic Rendering");
+                    bool radialSelected = IsRadialSelected(composition.IsRadialComplete, in state);
+                    bool newRadial = GUILayout.Toggle(
+                        radialSelected, radialLabel, EditorStyles.radioButton,
+                        GUILayout.Width(RadioButtonWidth(radialLabel)));
+                    DrawGuideHighlight(GuideLogarithmicRendering, GUILayoutUtility.GetLastRect());
+                    if (newRadial && !radialSelected)
+                    {
+                        if (s_GuideTarget == GuideLogarithmicRendering) s_GuideTarget = null;
+                        RequestSwitch(RadialRenderingSwitch.RenderingMode.Logarithmic,scope);
+                    }
+                }
+                GUILayout.Space(8f);
+                string actualMode=m_SwitchPending
+                    ?OmniL10n.Tr("Processing...")
+                    :materials!=null&&materials.ScopeRefreshPending
+                        ?OmniL10n.Tr("Scanning...")
+                        :IsRadialSelected(composition.IsRadialComplete,in state)
+                            ?composition.IsRadialWithWarnings
+                                ?OmniL10n.Tr("Logarithmic (warnings {0})",
+                                    composition.DiagnosticMaterials)
+                                :OmniL10n.Tr("Logarithmic")
+                            :composition.IsFullyStandard
+                                ?OmniL10n.Tr("Standard")
+                                :OmniL10n.Tr("Mixed / Error");
+                string currentText=OmniL10n.Tr("Current: {0}",actualMode);
+                EditorGUILayout.LabelField(
+                    new GUIContent(currentText,currentText),EditorStyles.miniLabel,
+                    GUILayout.MinWidth(HeaderCurrentMinWidth));
+                GUILayout.FlexibleSpace();
             }
 
-            DrawPlayModeNotice();
-            string dotsWarning=Omni.Editor.Build.OmniDotsRadialGuard.DescribeDevelopmentWarnings();
-            if(!string.IsNullOrEmpty(dotsWarning)){
-                EditorGUILayout.HelpBox(dotsWarning,MessageType.Warning);
+            DrawInfoLine(OmniL10n.Tr(
+                "State: Standard {0} / Logarithmic {1} / Diagnostic {2} / Unresolved {3} / Excluded {4}",
+                composition.StandardMaterials,composition.RadialMaterials,
+                composition.DiagnosticMaterials,composition.UnresolvedMaterials,
+                composition.ExcludedMaterials));
+            DrawInfoLine(DescribeLoadedSceneTarget());
+            DrawInfoLine(DescribeState(in state));
+            DrawSceneBrgStatusLine();
+            DrawRenderingModeSetting();
+        }
+
+        /// <summary>
+        /// 通知パネルです。通知がなくても同じ寸法で表示し、内容が収まらないときはパネル内でスクロールします。
+        /// <paramref name="width"/> が 0 以下ならヘッダの下に全幅で置きます。
+        /// </summary>
+        private void DrawNoticePanel(float width, float height)
+        {
+            GUILayoutOption widthOption = width > 0f
+                ? GUILayout.Width(width)
+                : GUILayout.ExpandWidth(true);
+            float outerWidth = width > 0f ? width : position.width;
+            m_NoticeTextWidth = Mathf.Max(60f, outerWidth - 64f);
+
+            using (new EditorGUILayout.VerticalScope(
+                EditorStyles.helpBox, widthOption, GUILayout.Height(height)))
+            {
+                EditorGUILayout.LabelField(
+                    OmniL10n.Tr("Notifications ({0})", m_Notices.Count),
+                    EditorStyles.boldLabel, GUILayout.Height(HeaderRowHeight));
+                m_NoticeScroll = EditorGUILayout.BeginScrollView(m_NoticeScroll);
+                if (m_Notices.Count == 0)
+                {
+                    EditorGUILayout.LabelField(
+                        OmniL10n.Tr("No notifications"), EditorStyles.miniLabel);
+                }
+
+                for (int index = 0; index < m_Notices.Count; index++)
+                {
+                    DrawNotice(m_Notices[index]);
+                }
+
+                EditorGUILayout.EndScrollView();
             }
-            if(!m_SwitchPending){
+        }
+
+        private static GUIContent NoticeIcon(OmniNoticeSeverity severity)
+        {
+            string name = severity == OmniNoticeSeverity.Error
+                ? "console.erroricon.sml"
+                : severity == OmniNoticeSeverity.Warning
+                    ? "console.warnicon.sml"
+                    : "console.infoicon.sml";
+            return new GUIContent(EditorGUIUtility.IconContent(name).image);
+        }
+
+        private void DrawNotice(OmniManagerNotice notice)
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                GUILayout.Label(NoticeIcon(notice.Severity), GUILayout.Width(18f), GUILayout.Height(16f));
+                EditorGUILayout.LabelField(
+                    new GUIContent(notice.Text, notice.Tooltip ?? notice.Text),
+                    EditorStyles.wordWrappedMiniLabel);
+                if (notice.Action != null && GUILayout.Button(
+                        notice.ActionLabel, EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
+                {
+                    notice.Action();
+                }
+            }
+
+            if (string.IsNullOrEmpty(notice.Details))
+            {
+                return;
+            }
+
+            m_ShowSwitchFailureDetails = EditorGUILayout.Foldout(
+                m_ShowSwitchFailureDetails, OmniL10n.Tr("Details"));
+            if (m_ShowSwitchFailureDetails)
+            {
+                GUIStyle style = EditorStyles.wordWrappedMiniLabel;
+                float detailsHeight = style.CalcHeight(
+                    new GUIContent(notice.Details), m_NoticeTextWidth);
+                EditorGUILayout.SelectableLabel(
+                    notice.Details, style, GUILayout.Height(detailsHeight));
+            }
+        }
+
+        /// <summary>
+        /// 通知パネルの項目を組み立てます。状態はSnapshotと保持済みの結果だけを読み、Scene走査はしません。
+        /// 重大度の高い順に並べます。
+        /// </summary>
+        private void RebuildNotices(
+            in RadialRenderingSwitch.State state, MaterialsTab materials)
+        {
+            m_Notices ??= new List<OmniManagerNotice>();
+            m_Notices.Clear();
+
+            CollectPlayModeNotice(m_Notices);
+            string dotsWarning=Omni.Editor.Build.OmniDotsRadialGuard.DescribeDevelopmentWarnings();
+            if(!string.IsNullOrEmpty(dotsWarning))
+            {
+                m_Notices.Add(new OmniManagerNotice(OmniNoticeSeverity.Warning,dotsWarning));
+            }
+            if(!m_SwitchPending)
+            {
                 string guidance=OmniRadialSwitchGuidance.DescribeCached();
-                if(!string.IsNullOrEmpty(guidance)){
-                    EditorGUILayout.HelpBox(guidance,MessageType.Info);
+                if(!string.IsNullOrEmpty(guidance))
+                {
+                    m_Notices.Add(new OmniManagerNotice(OmniNoticeSeverity.Info,guidance));
                 }
             }
             RadialRenderingSwitch.State warningState =
@@ -347,78 +550,141 @@ namespace Omni.Editor.Manager
                 m_RadialSwitchStateCache.HasUnreliableWarning
                     ? m_RadialSwitchStateCache.UnreliableState
                     : state;
-            DrawUnresolvedWarning(in warningState);
-            DrawVfxBackendWarning(in state);
-
-            if(!string.IsNullOrEmpty(m_SwitchFailureReason))
-            {
-                string firstLine=m_SwitchFailureReason.Split('\n')[0].Trim();
-                string target=string.IsNullOrEmpty(m_SwitchFailureTarget)
-                    ?string.Empty:" / "+m_SwitchFailureTarget;
-                if(m_SwitchCompletedWithWarnings)
-                {
-                    EditorGUILayout.HelpBox(OmniL10n.Tr(
-                        "Switched to logarithmic rendering. Materials that cannot be converted are shown with the diagnostic Shader: {0}",
-                        firstLine),MessageType.Warning);
-                }
-                else
-                {
-                    EditorGUILayout.HelpBox(OmniL10n.Tr(
-                        "Rendering switch did not complete at {0}{1}: {2}",
-                        m_SwitchFailureStage,target,firstLine),MessageType.Error);
-                }
-                if(m_SwitchFailureReason.Contains("\n"))
-                {
-                    m_ShowSwitchFailureDetails=EditorGUILayout.Foldout(
-                        m_ShowSwitchFailureDetails,OmniL10n.Tr("Details"));
-                    if(m_ShowSwitchFailureDetails)
-                    {
-                        m_SwitchFailureDetailsScroll=EditorGUILayout.BeginScrollView(
-                            m_SwitchFailureDetailsScroll,GUILayout.Height(120f));
-                        EditorGUILayout.SelectableLabel(m_SwitchFailureReason,
-                            EditorStyles.wordWrappedLabel,GUILayout.ExpandHeight(true));
-                        EditorGUILayout.EndScrollView();
-                    }
-                }
-            }
-
-            DrawSceneBrgFailure();
-
+            CollectUnresolvedNotice(in warningState, m_Notices);
+            CollectVfxBackendNotice(in state, m_Notices);
+            CollectSwitchFailureNotice(m_Notices);
+            CollectSceneBrgFailureNotice(m_Notices);
             if (!string.IsNullOrEmpty(m_ManifestPersistenceWarning))
             {
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    EditorGUILayout.HelpBox(
-                        m_ManifestPersistenceWarning,
-                        MessageType.Warning);
-                    if (GUILayout.Button(
-                            OmniL10n.Tr("manifest保存を再試行"),
-                            GUILayout.Width(160f)))
-                    {
-                        RetryManifestPersistence();
-                    }
-                }
+                m_Notices.Add(new OmniManagerNotice(
+                    OmniNoticeSeverity.Warning,
+                    m_ManifestPersistenceWarning,
+                    actionLabel: OmniL10n.Tr("manifest保存を再試行"),
+                    action: RetryManifestPersistence));
             }
+            CollectOrphanSweepNotice(m_Notices);
+            CollectSwitchMaintenanceNotices(m_Notices);
+            materials?.CollectStatusNotices(m_Notices);
+            m_Notices.AddRange(InjectedNoticesForTesting);
+
+            OmniManagerNoticeLayout.SortBySeverity(m_Notices);
         }
 
-        /// <summary>
-        /// 直前の切替で自動的に行った整備（古い切替記録の整理、URP共有resourceの接続）を示します。
-        /// </summary>
-        private static void DrawSwitchMaintenanceLines()
+        /// <summary>直前の切替で自動的に行った整備（古い切替記録の整理、URP共有resourceの接続）を通知にします。</summary>
+        private static void CollectSwitchMaintenanceNotices(List<OmniManagerNotice> notices)
         {
-            DrawRenderingModeSetting();
             string reconciled=RadialRenderingSwitch.LastLedgerReconcileSummary;
             if(!string.IsNullOrEmpty(reconciled))
             {
-                EditorGUILayout.LabelField(reconciled,EditorStyles.miniLabel);
+                notices.Add(new OmniManagerNotice(OmniNoticeSeverity.Info,reconciled));
             }
             string resourceWarning=RadialRenderingSwitch.LastRendererResourceWarning;
             if(!string.IsNullOrEmpty(resourceWarning))
             {
-                EditorGUILayout.HelpBox(resourceWarning,MessageType.Warning);
+                notices.Add(new OmniManagerNotice(OmniNoticeSeverity.Warning,resourceWarning));
             }
         }
 
+        /// <summary>
+        /// 対数切替後に行った、元を失った生成物の掃除の結果を通知にします。
+        /// 参照中で残したもの・削除に失敗したものがあれば警告にします。
+        /// </summary>
+        private static void CollectOrphanSweepNotice(List<OmniManagerNotice> notices)
+        {
+            RadialOrphanGeneratedAssetSweeper.Result result =
+                RadialOrphanGeneratedAssetSweeper.LastResult;
+            if (result == null || (!result.HasWork && result.SkipReason == null))
+            {
+                return;
+            }
+
+            if (result.SkipReason != null)
+            {
+                notices.Add(new OmniManagerNotice(
+                    OmniNoticeSeverity.Info,
+                    OmniL10n.Tr("Orphaned generated assets: cleanup skipped ({0})", result.SkipReason)));
+                return;
+            }
+
+            string text = OmniL10n.Tr(
+                "Orphaned generated assets: moved to trash {0} / kept (referenced) {1} / " +
+                "unverifiable {2} / failed {3}",
+                result.Trashed.Count, result.KeptReferenced, result.Unverifiable, result.Failed.Count);
+            if (result.KeptReferenced > 0 || result.Failed.Count > 0)
+            {
+                notices.Add(new OmniManagerNotice(
+                    OmniNoticeSeverity.Warning,
+                    text + "\n" + OmniL10n.Tr("See the Console for the paths and referrers.")));
+            }
+            else
+            {
+                notices.Add(new OmniManagerNotice(OmniNoticeSeverity.Info, text));
+            }
+        }
+
+        /// <summary>切替の失敗、または診断表示つきの完了を通知にします。長い詳細は折りたたみにします。</summary>
+        private void CollectSwitchFailureNotice(List<OmniManagerNotice> notices)
+        {
+            if(string.IsNullOrEmpty(m_SwitchFailureReason))
+            {
+                return;
+            }
+
+            string firstLine=m_SwitchFailureReason.Split('\n')[0].Trim();
+            string target=string.IsNullOrEmpty(m_SwitchFailureTarget)
+                ?string.Empty:" / "+m_SwitchFailureTarget;
+            string details=m_SwitchFailureReason.Contains("\n")?m_SwitchFailureReason:null;
+            if(m_SwitchCompletedWithWarnings)
+            {
+                notices.Add(new OmniManagerNotice(
+                    OmniNoticeSeverity.Warning,
+                    OmniL10n.Tr(
+                        "Switched to logarithmic rendering. Materials that cannot be converted are shown with the diagnostic Shader: {0}",
+                        firstLine),
+                    details: details));
+            }
+            else
+            {
+                notices.Add(new OmniManagerNotice(
+                    OmniNoticeSeverity.Error,
+                    OmniL10n.Tr(
+                        "Rendering switch did not complete at {0}{1}: {2}",
+                        m_SwitchFailureStage,target,firstLine),
+                    details: details));
+            }
+        }
+
+        /// <summary>
+        /// BRG backendで準備が失敗しているとき、原因の段階・元Material・理由を通知にします。
+        /// 失敗中のScene BRGはRendererの引き継ぎと更新を止めたまま（Fail Closed）であり、
+        /// Material切替の成否とは別の結果です。
+        /// </summary>
+        private void CollectSceneBrgFailureNotice(List<OmniManagerNotice> notices)
+        {
+            if (RadialSceneBrgEditorIntegration.CurrentReadiness !=
+                RadialSceneBrgReadiness.Failed)
+            {
+                return;
+            }
+
+            RadialSceneBrgPreparationFailure failure =
+                RadialSceneBrgEditorIntegration.LastPreparationReport?.Failure;
+            if (failure == null)
+            {
+                return;
+            }
+
+            string firstLine = failure.Reason.Split('\n')[0].Trim();
+            notices.Add(new OmniManagerNotice(
+                OmniNoticeSeverity.Error,
+                OmniL10n.Tr(
+                    "Scene BRG preparation failed at {0}: {1} — {2} Until preparation succeeds, Scene BRG does not take over or update Renderers (Fail Closed). This is separate from the material switch result.",
+                    SceneBrgStatusText.Stage(failure.Stage),
+                    SceneBrgStatusText.OrUnknown(failure.SourceMaterialPath),
+                    firstLine),
+                actionLabel: OmniL10n.Tr("Open Scene BRG tab"),
+                action: SelectTab<SceneBrgTab>));
+        }
         /// <summary>
         /// 対数モードの記録（<see cref="OmniRenderingModeSettings"/>）を表示・変更します。
         /// オンの間は、開いたScene・Play・Player BuildでCameraへRadialCameraを自動で付けます。
@@ -439,43 +705,6 @@ namespace Omni.Editor.Manager
                         ?OmniRenderingModeSettings.RenderingMode.Logarithmic
                         :OmniRenderingModeSettings.RenderingMode.Standard);
                 }
-            }
-        }
-
-        /// <summary>
-        /// 対数切替後に行った、元を失った生成物の掃除の結果を1行で示します。
-        /// 参照中で残したもの・削除に失敗したものがあれば警告にします。
-        /// </summary>
-        private static void DrawOrphanSweepStatusLine()
-        {
-            RadialOrphanGeneratedAssetSweeper.Result result =
-                RadialOrphanGeneratedAssetSweeper.LastResult;
-            if (result == null || (!result.HasWork && result.SkipReason == null))
-            {
-                return;
-            }
-
-            if (result.SkipReason != null)
-            {
-                EditorGUILayout.LabelField(
-                    OmniL10n.Tr("Orphaned generated assets: cleanup skipped ({0})", result.SkipReason),
-                    EditorStyles.miniLabel);
-                return;
-            }
-
-            string text = OmniL10n.Tr(
-                "Orphaned generated assets: moved to trash {0} / kept (referenced) {1} / " +
-                "unverifiable {2} / failed {3}",
-                result.Trashed.Count, result.KeptReferenced, result.Unverifiable, result.Failed.Count);
-            if (result.KeptReferenced > 0 || result.Failed.Count > 0)
-            {
-                EditorGUILayout.HelpBox(
-                    text + "\n" + OmniL10n.Tr("See the Console for the paths and referrers."),
-                    MessageType.Warning);
-            }
-            else
-            {
-                EditorGUILayout.LabelField(text, EditorStyles.miniLabel);
             }
         }
 
@@ -512,45 +741,6 @@ namespace Omni.Editor.Manager
             EditorGUILayout.LabelField(text, EditorStyles.miniLabel);
         }
 
-        /// <summary>
-        /// BRG backendで準備が失敗しているとき、原因の段階・元Material・理由を示します。
-        /// 失敗中のScene BRGはRendererの引き継ぎと更新を止めたまま（Fail Closed）であり、
-        /// Material切替の成否とは別の結果です。
-        /// </summary>
-        private void DrawSceneBrgFailure()
-        {
-            if (RadialSceneBrgEditorIntegration.CurrentReadiness !=
-                RadialSceneBrgReadiness.Failed)
-            {
-                return;
-            }
-
-            RadialSceneBrgPreparationFailure failure =
-                RadialSceneBrgEditorIntegration.LastPreparationReport?.Failure;
-            if (failure == null)
-            {
-                return;
-            }
-
-            string firstLine = failure.Reason.Split('\n')[0].Trim();
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                EditorGUILayout.HelpBox(
-                    OmniL10n.Tr(
-                        "Scene BRG preparation failed at {0}: {1} — {2} Until preparation succeeds, Scene BRG does not take over or update Renderers (Fail Closed). This is separate from the material switch result.",
-                        SceneBrgStatusText.Stage(failure.Stage),
-                        SceneBrgStatusText.OrUnknown(failure.SourceMaterialPath),
-                        firstLine),
-                    MessageType.Error);
-                if (GUILayout.Button(
-                        OmniL10n.Tr("Open Scene BRG tab"),
-                        GUILayout.Width(140f)))
-                {
-                    SelectTab<SceneBrgTab>();
-                }
-            }
-        }
-
         private void SelectTab<TTab>() where TTab : IOmniManagerTab
         {
             if (m_Tabs == null)
@@ -578,7 +768,7 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// Play モード中はラジオボタンを無効化していることと、その理由を説明します。
+        /// Play モード中はラジオボタンを無効化していることと、その理由を通知にします。
         /// </summary>
         /// <remarks>
         /// Play中は <see cref="Omni.RadialGlobalRenderSystem"/> の
@@ -590,30 +780,25 @@ namespace Omni.Editor.Manager
         /// 誤クリックだけでPlay中のRadial描画が止まる事故になります。無効化してこの説明を
         /// 出すことで、両方を防ぎます。
         /// </remarks>
-        private void DrawPlayModeNotice()
+        private static void CollectPlayModeNotice(List<OmniManagerNotice> notices)
         {
             if (!Application.isPlaying)
             {
                 return;
             }
 
-            GUILayout.Space(8f);
-
-            var content = OmniL10n.TrContent(
+            GUIContent content = OmniL10n.TrContent(
                 "Cannot switch during Play Mode",
                 "During Play Mode, Radial-target materials are temporarily replaced with runtime " +
                 "clones, so the material scan results cannot be trusted. The switch controls are also " +
                 "disabled because any change would be discarded when Play Mode ends. You can check the " +
                 "correct selection state after exiting Play Mode.");
-            var style = new GUIStyle(EditorStyles.miniLabel)
-            {
-                normal = { textColor = new Color(0.6f, 0.6f, 0.6f) },
-            };
-            GUILayout.Label(content, style);
+            notices.Add(new OmniManagerNotice(
+                OmniNoticeSeverity.Info, content.text, content.tooltip));
         }
 
         /// <summary>
-        /// 元マテリアルを解決できないスロットがある場合に警告を出します。
+        /// 元マテリアルを解決できないスロットがある場合に警告にします。
         /// <para>
         /// 以前はこれがコンソールの <c>Debug.LogWarning</c> にしか出ておらず、
         /// 「なぜ 標準レンダリングが選べないのか」がコンソールを見ない限り分からない
@@ -622,12 +807,11 @@ namespace Omni.Editor.Manager
         /// ここを見れば原因がすぐ分かるようにしておきます。
         /// </para>
         /// </summary>
-        private void DrawUnresolvedWarning(in RadialRenderingSwitch.State state)
+        private static void CollectUnresolvedNotice(
+            in RadialRenderingSwitch.State state, List<OmniManagerNotice> notices)
         {
             System.Collections.Generic.List<string> unresolved = state.Materials.Unresolved;
             if (unresolved == null || unresolved.Count == 0) return;
-
-            GUILayout.Space(8f);
 
             int shown = Mathf.Min(10, unresolved.Count);
             var detail = new System.Text.StringBuilder();
@@ -645,37 +829,30 @@ namespace Omni.Editor.Manager
                 detail.AppendLine(OmniL10n.Tr("… {0} more", unresolved.Count - shown));
             }
 
-            var content = new GUIContent(
-                OmniL10n.Tr("⚠ {0} unresolved", unresolved.Count), detail.ToString());
-            var style = new GUIStyle(EditorStyles.miniLabel)
-            {
-                normal = { textColor = new Color(0.85f, 0.55f, 0.1f) },
-            };
-            GUILayout.Label(content, style);
+            notices.Add(new OmniManagerNotice(
+                OmniNoticeSeverity.Warning,
+                OmniL10n.Tr("⚠ {0} unresolved", unresolved.Count).TrimStart('⚠', ' '),
+                detail.ToString()));
         }
 
-        private static void DrawVfxBackendWarning(in RadialRenderingSwitch.State state)
+        private static void CollectVfxBackendNotice(
+            in RadialRenderingSwitch.State state, List<OmniManagerNotice> notices)
         {
             RadialVfxSceneState vfx = state.Materials.Vfx;
             if (vfx.RequiredAssets == 0 || vfx.IsReady) return;
 
-            GUILayout.Space(8f);
             string detail = string.IsNullOrWhiteSpace(vfx.LastError)
                 ? OmniL10n.Tr(
                     "The VFX backend will be generated when Logarithmic Rendering is selected.")
                 : vfx.LastError;
-            var content = new GUIContent(
+            notices.Add(new OmniManagerNotice(
+                OmniNoticeSeverity.Warning,
                 OmniL10n.Tr(
                     "⚠ VFX {0}: ready {1}/{2}",
                     vfx.Backend,
                     vfx.ReadyAssets,
-                    vfx.RequiredAssets),
-                detail);
-            var style = new GUIStyle(EditorStyles.miniLabel)
-            {
-                normal = { textColor = new Color(0.85f, 0.55f, 0.1f) },
-            };
-            GUILayout.Label(content, style);
+                    vfx.RequiredAssets).TrimStart('⚠', ' '),
+                detail));
         }
 
         private static string DescribeState(in RadialRenderingSwitch.State state)
@@ -1269,6 +1446,24 @@ namespace Omni.Editor.Manager
             }
             return builder.ToString();
         }
+
+        internal TTab TabForTesting<TTab>() where TTab : class, IOmniManagerTab
+        {
+            if (m_Tabs != null)
+            {
+                for (int index = 0; index < m_Tabs.Length; index++)
+                {
+                    if (m_Tabs[index] is TTab tab)
+                    {
+                        return tab;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        internal void SelectTabForTesting<TTab>() where TTab : IOmniManagerTab => SelectTab<TTab>();
 
         internal MaterialsTab MaterialsTabForTesting =>
             m_Tabs != null && m_Tabs.Length > 0 ? m_Tabs[0] as MaterialsTab : null;

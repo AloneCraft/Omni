@@ -119,6 +119,9 @@ namespace Omni.Editor.Manager
         internal bool SceneRefreshPendingForTesting=>m_SceneRefreshPending;
         internal float DetailsHeightForTesting=>m_DetailsHeight;
 
+        /// <summary>直近のRepaintで描いた一覧の矩形です。通知の有無で動かないことの検証に使います。</summary>
+        internal Rect GridRectForTesting { get; private set; }
+
         internal static float CalculateDetailsHeightAfterDrag(
             float currentHeight,float verticalDelta)
         {
@@ -152,14 +155,10 @@ namespace Omni.Editor.Manager
 
         public void OnGUI()
         {
+            // 状態の通知（Scene反映中・Runtime Material・問題Material）はウィンドウの通知パネルへ出し、
+            // ここでは縦に積みません。有無で下の一覧の位置が動くのを避けるためです。
             DrawToolbar();
-            if(m_SceneRefreshPending)
-            {
-                EditorGUILayout.HelpBox(
-                    OmniL10n.Tr("Applying Scene changes..."),MessageType.Info);
-            }
             EditorGUILayout.Space();
-            DrawDisplayModeBar();
             EditorGUILayout.Space();
             DrawSceneSummary();
             EditorGUILayout.Space();
@@ -194,24 +193,35 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// 旧Material単独切替は廃止し、ここでは統合切替を止める問題だけを表示します。
+        /// 旧Material単独切替は廃止し、ここでは統合切替を止める問題と更新待ちを通知にします。
         /// 状態はRefresh時のSnapshotで、GUI描画中にScene全走査しません。
         /// </summary>
-        private void DrawDisplayModeBar()
+        internal void CollectStatusNotices(List<OmniManagerNotice> notices)
         {
-            if(m_RadialSceneState.Unreliable)
+            if(m_SceneRefreshPending)
             {
-                EditorGUILayout.HelpBox(
-                    OmniL10n.Tr("Runtime Materialを検出したため状態を確定できません。Play終了後に自動更新されます。"),
-                    MessageType.Warning);
+                notices.Add(new OmniManagerNotice(
+                    OmniNoticeSeverity.Info,OmniL10n.Tr("Applying Scene changes...")));
             }
 
-            List<MaterialEntry> problems=m_MaterialEntries.FindAll(entry=>entry.HasProblem);
-            if(problems.Count>0)
+            if(m_RadialSceneState.Unreliable)
             {
-                EditorGUILayout.HelpBox(
-                    OmniL10n.Tr("対数切替を自動完了できないMaterialが{0}件あります。一覧の「問題あり」と詳細を確認してください。",problems.Count),
-                    MessageType.Error);
+                notices.Add(new OmniManagerNotice(
+                    OmniNoticeSeverity.Warning,
+                    OmniL10n.Tr("Runtime Materialを検出したため状態を確定できません。Play終了後に自動更新されます。")));
+            }
+
+            int problemCount=0;
+            for(int index=0;index<m_MaterialEntries.Count;index++)
+            {
+                if(m_MaterialEntries[index].HasProblem)
+                    problemCount++;
+            }
+            if(problemCount>0)
+            {
+                notices.Add(new OmniManagerNotice(
+                    OmniNoticeSeverity.Error,
+                    OmniL10n.Tr("対数切替を自動完了できないMaterialが{0}件あります。一覧の「問題あり」と詳細を確認してください。",problemCount)));
             }
         }
 
@@ -223,20 +233,15 @@ namespace Omni.Editor.Manager
         private void DrawSceneSummary()
         {
             EditorGUILayout.LabelField(OmniL10n.Tr("Switch target"),EditorStyles.boldLabel);
-            if(m_ScanScope==MaterialScanScope.LoadedScenes)
-            {
-                EditorGUILayout.LabelField(
-                    OmniL10n.Tr("Loaded Scenes: {0} ({1})",m_TargetSceneCount,m_TargetScenes),
-                    EditorStyles.wordWrappedLabel);
-            }
-            else
-            {
-                EditorGUILayout.LabelField(
-                    OmniL10n.Tr(
-                        "Project Materials (writable Assets): {0} / Read-only or embedded exclusions: {1}",
-                        m_MaterialEntries.Count,m_ProjectExclusions.Count),
-                    EditorStyles.wordWrappedLabel);
-            }
+            // 折り返すと、Sceneの数や名前の長さで下の一覧の位置が動くため、1行に収めて全文はツールチップに出します。
+            string targetLine=m_ScanScope==MaterialScanScope.LoadedScenes
+                ?OmniL10n.Tr("Loaded Scenes: {0} ({1})",m_TargetSceneCount,m_TargetScenes)
+                :OmniL10n.Tr(
+                    "Project Materials (writable Assets): {0} / Read-only or embedded exclusions: {1}",
+                    m_MaterialEntries.Count,m_ProjectExclusions.Count);
+            EditorGUILayout.LabelField(
+                new GUIContent(targetLine,targetLine),EditorStyles.label,
+                GUILayout.Height(EditorGUIUtility.singleLineHeight));
 
             using(new EditorGUILayout.HorizontalScope())
             {
@@ -292,14 +297,16 @@ namespace Omni.Editor.Manager
             EditorGUILayout.LabelField(
                 OmniL10n.Tr("Material List ({0}/{1})",filtered.Count,m_MaterialEntries.Count),
                 EditorStyles.boldLabel);
-            if(filtered.Count==0)
-            {
-                EditorGUILayout.LabelField(m_MaterialEntries.Count==0
+            // 空のときの説明は一覧の枠の中に描きます。タイトルと一覧の間へ行を足すと、一覧の位置が動くためです。
+            m_Grid.EmptyMessage=filtered.Count==0
+                ?m_MaterialEntries.Count==0
                     ?OmniL10n.Tr("対象シーンにMaterialがありません。")
-                    :OmniL10n.Tr("表示条件に一致しません。"));
-            }
+                    :OmniL10n.Tr("表示条件に一致しません。")
+                :null;
             m_Grid.SetEntries(filtered);
             m_Grid.DrawLayout(150f);
+            if(Event.current.type==EventType.Repaint)
+                GridRectForTesting=GUILayoutUtility.GetLastRect();
         }
 
         private void DrawMaterialCell(Rect rect,MaterialEntry entry,int rowIndex)
