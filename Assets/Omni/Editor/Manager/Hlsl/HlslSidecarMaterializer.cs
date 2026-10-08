@@ -186,23 +186,7 @@ namespace Omni.Editor.Manager.Hlsl
             if (depth.Failed)
                 return depth;
 
-            MaterializeResult surfaceUv = HlslRadialSurfaceUvRewrite.Apply(depth.Text, normalized);
-            if (surfaceUv.Failed)
-                return surfaceUv;
-
-            HlslRewriteRules.RuleResult forwardLights = HlslForwardLightsRewrite.Apply(surfaceUv.Text);
-            if (forwardLights.Failed)
-            {
-                return new MaterializeResult
-                {
-                    Failed = true,
-                    FailureReason = OmniL10n.Tr(
-                        "Could not apply the Forward additional lights contract to {0}: {1}",
-                        logicalPath, forwardLights.FailureReason),
-                };
-            }
-
-            return new MaterializeResult { Text = forwardLights.Text };
+            return HlslRadialSurfaceUvRewrite.Apply(depth.Text, normalized);
         }
 
         /// <summary>

@@ -260,13 +260,14 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ### RENDER-FWD-LIGHT-001: Forward + RadialCamera で追加ライトが Radial Lit に当たらなかった（解決、2026-10-08）
 
-- 症状: 回帰の VFX-012（Isolation/Omni_Test_VfxDecal）が Forward で、受け面の球が暗い（最大輝度 7）。Forward+ では 255。10-01 の撮影では Forward も明るかった。DEP-001（Forward+）と SCL-001 の失敗も同じ原因で、直した後に合格した。
-- Fact（対照実験、Play 中）: 球を照らすのは Point／Spot（強度 1200）。RadialCamera を切ると Forward も 255 に戻る。Point／Spot の range を 100000 にしても戻る。診断として Forward のフラグメントで `GetAdditionalLightsCount()`（物体ごとの個数）と `_AdditionalLightsCount.x`（全体）を色に出すと、前者 0・後者 4 以上だった（物体ごとのライト一覧が空）。Camera.cullingMatrix は標準と同一、Bounds（物理）はライトの範囲内。
-- 原因（推測を含む）: 10-04 の Smooth Log・S=1 一本化（4fc62335）で、標準プリセット（P-STD）でも近距離の物体が写像されるようになった。Forward の物体ごとのライト一覧は Unity が決めるため、写像した描画位置と物理位置のライトが合わず空になる。一覧が空になる正確な機構（描画時の位置）は直接は読んでいない。
-- 修正: `Assets/Omni/Runtime/Sharders/RadialForwardLights.hlsl`。Forward のとき `unity_LightData`（個数を全可視ライトにする）と `unity_PackedLightIndices`（添字を恒等にする。`uint4` を直接返す。`asfloat` を介すと非正規化数が 0 に潰れる）をマクロで置き換え、URP 本体のコピーは持たない。手書きの `RadialGlobalLit` は Lighting.hlsl の前で include し、変換した URP シェーダーは `HlslForwardLightsRewrite`（`HlslSidecarMaterializer.MaterializeRadialLighting` の最後）が Lighting.hlsl の直前へ注入する。URP の Forward+（クラスタ）では何もしない。
-- 検証: 専用 Scene で Forward が Forward+ と同じ画素分布（255 が 869 画素ほか）になった。Smoke は 20 件中 18 件合格（以前は DEP-001・SCL-001・VFX-012 が不合格）。残りの VFX-012 は Forward と Forward+ が同値（サンプル 1699／1691、色誤差 0.103）になり、標準との Decal の色の差が残る（9-29 の値 0.101 と同じ系統で、10-01 の合格は床の画素だけで一致した偽合格）。単体テスト `HlslForwardLightsRewriteTests`（4）、`HlslSidecarMaterializerTests`（35）ほか関連クラスは合格。
-- 残り: (1) VFX の Lit 出力（`RadialVfxInject.hlsl` 側）に同じ置き換えが要るか未確認（入れても VFX-012 の数値は変わらず、測れなかったので戻した）。(2) VFX-012 の Decal の色の差（0.103）の原因は未調査。(3) 追加ライトが多い Forward の処理時間は未測定。
-- Guardrail: Radial の Forward 照明を調べるときは、まず物体ごとのライト数と全体のライト数を色で読み、RadialCamera 有無と Forward／Forward+ の対照を取る。Lit の照明が違うとき、Forward+ の絵だけを正解にしない。
+- 症状: 回帰の VFX-012（Isolation/Omni_Test_VfxDecal）が Forward で、受け面の球が暗い（最大輝度 7）。Forward+ では 255。10-01 の撮影では Forward も明るかった。DEP-001 と SCL-001 の失敗も同じ原因で、直した後に合格した。
+- Fact（対照実験、Play 中）: 球を照らすのは Point／Spot（強度 1200）。RadialCamera を切ると Forward も 255 に戻る。Point／Spot の range を 100000 にしても戻る。Forward のフラグメントで `GetAdditionalLightsCount()`（物体ごとの個数）と全体の個数を色に出すと、前者は 0 だった（物体ごとのライト一覧が空）。Camera.cullingMatrix は標準と同一。
+- 原因: 10-04 の Smooth Log・S=1 一本化（4fc62335）で、標準プリセットでも近距離の物体が写像される。Omni が Unity 標準カリングへ渡す Renderer の代理 Bounds はワープ後のカメラ近傍だけ（`RadialCullingBoundsBuilder`。非ワープの範囲を含める `includeUnwarpedCullingVolume` は Observer だけ）で、Unity が Bounds とライトの範囲の重なりで決める Forward の物体ごとのライト一覧が空になる。Forward+ はクラスタなので無事。
+- 修正: Forward の Camera では `includeUnwarpedCullingVolume` を常に有効にする（`RadialGlobalRenderSystem.ResolveIncludeUnwarpedCullingVolume`、`OmniCameraRenderingPath.UsesForwardPerObjectLights` で判定）。Bounds が物理の範囲も含むので、Unity 自身が正しい一覧を作る。
+- 退けた案（9e57df86）: シェーダーで一覧を迂回して全可視ライトで評価（`RadialForwardLights.hlsl`）。URP の `_AdditionalLightsCount.x` は物体ごとの上限（既定 4）で可視ライト数ではなく、配列の使われていない部分に古いライトが残る（ゴースト）ため、ライト数の変化やケースの連続で誤る。Smoke を連続で流すと前のケースのライトが残り、VFX-012 の Forward と Forward+ の差（0.103）になっていた。取り除いた（このコミットで 9e57df86 の変更を戻した）。
+- 検証: 専用 Scene で Forward が Forward+ と同じ画素分布（255 が 814 画素 対 869 画素）。Smoke は 20 件中 18 件合格（DEP-001・SCL-001 は合格）。VFX-012 は Forward と Forward+ の差が 0.103 から 0.024 に下がった（許容 0.01）。単体テスト `OmniCameraRenderingPathTests`（2）、`HlslSidecarMaterializerTests`（35）ほかは合格。
+- 残り: (1) VFX-012 の差 0.024。平行光と追加ライトの影が両方有効なときだけ Forward と Forward+ で terminator 付近が違う（どちらか一方の影を切ると差 0、影を全部切っても 0）。Forward のほうが縞状に荒い。原因は未調査。RadialGlobalLit の ShadowCaster はバイアスが無く、点・スポット用の `_CASTING_PUNCTUAL_LIGHT_SHADOW` も未対応（バイアスを付ける試作は 0.0239 から 0.0212 にしか下がらず採らなかった）。(2) Bounds が大きくなるぶんの描画コスト（Forward のみ）は未測定。(3) VFX の Lit 出力が Forward の追加ライトを受けるかは未確認。
+- Guardrail: Radial の Forward 照明を調べるときは、物体ごとのライト数と全体のライト数を色で読み、RadialCamera 有無と Forward／Forward+ の対照を取る。ライト数や有効／無効を切り替える実験では、前回の配列の残りが見える（ゴースト）ことを疑う。
 
 ### RENDER-VFX-002: VFX-006（Soft particle）が soft particle を描かずに合格していた（解決、2026-10-01）
 

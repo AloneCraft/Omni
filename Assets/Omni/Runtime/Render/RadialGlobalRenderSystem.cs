@@ -3829,6 +3829,11 @@ namespace Omni
                 physicalWarpCenter = camera.transform.position;
             }
             ulong cameraBoundsRevision = EntityId.ToULong(camera.GetEntityId());
+            // Forward（Forward+ ではない）の追加ライトは、Unity が Renderer の Bounds とライトの範囲の重なりで決める
+            // 物体ごとの一覧で渡ります。Bounds がワープ後のカメラ近傍だけだと、物理位置のライトと重ならず一覧が空になるので、
+            // Forward のカメラでは非ワープ（物理）の範囲も Bounds へ含めます（RENDER-FWD-LIGHT-001）。
+            bool includeUnwarpedVolume =
+                ResolveIncludeUnwarpedCullingVolume(source.IncludeUnwarpedCullingVolume, camera);
             if (useConservativeRadialBounds)
             {
                 // indexed staticとprecise fallbackを同じrevisionへ記録する。適用完了直後に
@@ -3852,7 +3857,7 @@ namespace Omni
                     in logicalEye,
                     physicalWarpCenter,
                     in cullingBoundsSettings,
-                    source.IncludeUnwarpedCullingVolume,
+                    includeUnwarpedVolume,
                     cameraBoundsRevision);
                 boundsBuildCount += RadialIndexedRendererCulling.LastCandidateCount;
             }
@@ -4019,7 +4024,7 @@ namespace Omni
                                 renderTarget, in cachedSafety, hasCacheCenter,
                                 in logicalCacheCenter, hasMappedEyeDistance, mappedEyeDistance,
                                 physicalWarpCenter,
-                                in cullingBoundsSettings, source.IncludeUnwarpedCullingVolume,
+                                in cullingBoundsSettings, includeUnwarpedVolume,
                                 cameraBoundsRevision, EntityId.ToULong(r.GetEntityId()));
                         }
                         else
@@ -4028,7 +4033,7 @@ namespace Omni
                                 renderTarget, in safetyResult, hasCacheCenter,
                                 in logicalCacheCenter, hasMappedEyeDistance, mappedEyeDistance,
                                 physicalWarpCenter,
-                                in cullingBoundsSettings, source.IncludeUnwarpedCullingVolume,
+                                in cullingBoundsSettings, includeUnwarpedVolume,
                                 cameraBoundsRevision, EntityId.ToULong(r.GetEntityId()));
                         }
                     }
@@ -4209,7 +4214,7 @@ namespace Omni
                             mappedEyeDistance,
                             physicalWarpCenter,
                             in cullingBoundsSettings,
-                            source.IncludeUnwarpedCullingVolume,
+                            includeUnwarpedVolume,
                             cameraBoundsRevision,
                             EntityId.ToULong(patchRenderer.GetEntityId()));
                     }
@@ -4234,6 +4239,15 @@ namespace Omni
         /// ordinary static BVHを使える自己中心viewかを判定します。旧forceRenderingOff shellの
         /// 権限とは独立しており、Play中Scene Viewでもeyeとwarp centerが一致すれば使用できます。
         /// </summary>
+        /// <summary>
+        /// Unity 標準カリングへ渡す Renderer Bounds に、非ワープ（物理）の範囲も和集合で含めるかを返します。
+        /// Observer など要求したソースに加え、Forward（Forward+ ではない）の Camera では常に含めます。Forward の追加ライトは
+        /// Unity が Bounds とライトの範囲の重なりで決める物体ごとの一覧で渡るため、ワープ後の Bounds だけだと物理位置のライトと
+        /// 重ならず、一覧が空になって追加ライトが当たりません（RENDER-FWD-LIGHT-001）。
+        /// </summary>
+        internal static bool ResolveIncludeUnwarpedCullingVolume(bool requestedBySource, Camera camera) =>
+            requestedBySource || OmniCameraRenderingPath.UsesForwardPerObjectLights(camera);
+
         internal static bool IsRendererLayerVisibleToCamera(Camera camera, Renderer renderer)
         {
             if (camera == null || renderer == null)

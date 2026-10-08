@@ -55,5 +55,22 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(OmniCameraRenderingPath.UsesForwardPerObjectLights(null), Is.False);
             }
         }
+
+        [Test]
+        public void ForwardCameraIncludesTheUnwarpedCullingVolume()
+        {
+            Camera camera = m_CameraObject.GetComponent<Camera>();
+            var cameraData = m_CameraObject.AddComponent<UniversalAdditionalCameraData>();
+
+            // Forward の物体ごとのライト一覧は Bounds で決まるので、Forward では物理の範囲も含める（RENDER-FWD-LIGHT-001）。
+            cameraData.SetRenderer(3);
+            Assert.That(RadialGlobalRenderSystem.ResolveIncludeUnwarpedCullingVolume(false, camera), Is.True);
+
+            // Forward+ はクラスタで引くので、ソースの要求だけに従う。
+            cameraData.SetRenderer(4);
+            Assert.That(RadialGlobalRenderSystem.ResolveIncludeUnwarpedCullingVolume(false, camera), Is.False);
+            Assert.That(RadialGlobalRenderSystem.ResolveIncludeUnwarpedCullingVolume(true, camera), Is.True);
+            Assert.That(RadialGlobalRenderSystem.ResolveIncludeUnwarpedCullingVolume(false, null), Is.False);
+        }
     }
 }
