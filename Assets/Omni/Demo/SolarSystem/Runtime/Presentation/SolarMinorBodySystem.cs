@@ -73,7 +73,20 @@ namespace Omni.SolarSystem{
             this.m_Table=table;this.m_PointMaterial=points;this.m_LineMaterial=lines;this.m_Director=director;
         }
 
+        /// <summary>
+        /// 描画は LateUpdate ではなく各カメラの描画の直前（beginCameraRendering）に出す。LateUpdate で出した描画は、そのフレームの通常のカメラの描画にだけ届き、
+        /// 受入の撮影のように別のタイミングで <c>Camera.Render()</c> を呼ぶと含まれなかった（Player の受入の撮影に小天体の層が写らなかった）。
+        /// </summary>
+        private bool m_DataReady;
+
+        private void OnBeginCameraRendering(ScriptableRenderContext context,Camera camera){
+            if(!this.m_DataReady||this.m_Rows==null||camera==null){return;}
+            if(camera.cameraType==CameraType.Preview||camera.cameraType==CameraType.Reflection){return;}
+            this.Render(camera);
+        }
+
         private void OnEnable(){
+            RenderPipelineManager.beginCameraRendering+=this.OnBeginCameraRendering;
             if(this.m_Director!=null){this.m_Director.MinorBodies=this;}
             if(this.m_Table==null){return;}
             this.m_Rows=SolarMinorBodyTable.Read(this.m_Table.bytes);
@@ -102,6 +115,8 @@ namespace Omni.SolarSystem{
         }
 
         private void OnDisable(){
+            RenderPipelineManager.beginCameraRendering-=this.OnBeginCameraRendering;
+            this.m_DataReady=false;
             this.m_BodyBuffer?.Release();this.m_BodyBuffer=null;
             this.m_AnomalyBuffer?.Release();this.m_AnomalyBuffer=null;
             this.m_ParentBuffer?.Release();this.m_ParentBuffer=null;
@@ -223,14 +238,13 @@ namespace Omni.SolarSystem{
             if(this.m_MoonCount>0){this.m_BodyBuffer.SetData(this.m_Bodies,0,0,this.m_MoonCount);}
             for(int i=0;i<this.m_Anomalies.Length;i++){this.m_Anomalies[i]=(float)SolarMinorBodyTable.MeanAnomaly(this.m_Rows[i],t);}
             this.m_AnomalyBuffer.SetData(this.m_Anomalies);
-            this.Render();
+            this.m_DataReady=true;
         }
 
-        private void Render(){
+        private void Render(Camera camera){
             if(!this.m_Director.MinorBodiesVisible){return;}
-            Camera main=this.m_Director.RenderCamera;
-            float tanHalf=Mathf.Tan((main!=null?main.fieldOfView:50f)*0.5f*Mathf.Deg2Rad);
-            var view=new Vector4(tanHalf,Screen.height,this.m_MinPointPixels,this.m_PointBrightness);
+            float tanHalf=Mathf.Tan(camera.fieldOfView*0.5f*Mathf.Deg2Rad);
+            var view=new Vector4(tanHalf,camera.pixelHeight,this.m_MinPointPixels,this.m_PointBrightness);
             foreach(MaterialPropertyBlock block in new[]{this.m_Block,this.m_FineLines,this.m_CoarseLines}){
                 block.SetBuffer(BodiesId,this.m_BodyBuffer);
                 block.SetBuffer(AnomalyId,this.m_AnomalyBuffer);
