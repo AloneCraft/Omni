@@ -276,7 +276,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 同じ原因の既存の不具合: `Lighting/AdaptiveProbeVolumes` は見本の球が URP の Material のまま Scene BRG に所有され、Play に入れなかった。ビルダーと Scene に除外マーカーを付けた。`Depth/D04` と GraphSamples の Star・Planet（球が列の間隔より大きく重なる）は既定の値を直した。
 - 否定: Radial identity の列が ON で描かれないのは、Material 差し替え後の互換性通知の欠落ではなかった（通知を足しても変わらず、取り除いた）。TERRAIN-IDENTITY-001 のとおり仕様として扱う。
 - 検証: 全 Scene の再撮影で、上の設計どおりの例外を除き全て Play に入り対象が映る。`RadialComparisonScopeTests` 5件、`run-rendering-regression-smoke` は 18/20（VFX-012 の 0.0239 は RENDER-FWD-LIGHT-001 の既知）。`run-verification-tests` 全体は 36 件失敗（Decal 検証 29 は Radial S=1 固定前の期待値による既存の失敗、`OmniRadialSwitchGuidance.OnSceneGui` が Scene View の再描画で IMGUI 例外を出して 6 件、`RenderingRegressionResultsTests` 1）で、今回の変更に由来しない。
-- 残り: `OmniRadialSwitchGuidance.OnSceneGui`（`Assets/Omni/Editor/Manager/OmniRadialSwitchGuidance.cs:55`）の `GUILayout.BeginArea` が Scene View の再描画で「Getting control 0's position in a group with only 0 controls」の例外を出す（原因は未調査。推測: Layout イベントを経ない再描画）。
+- 追記（2026-10-08）: `OmniRadialSwitchGuidance.OnSceneGui` の例外を直した。案内を出すかどうかをイベントごとに判定していたため、Layout と Repaint の間で IMGUI の Control の並びが食い違っていた。出すかどうかと文面を Layout イベントで決め、同じフレームの他のイベントでは決めた結果を使う。修正後、`ShaderGraphModuleVerificationTests` 5 件（以前は全て失敗）と `VfxModuleVerificationTests`（失敗 0）が通り、Editor.log に再発していない。Scene View のオーバーレイ（検証）は Edit Mode で日本語表示を確認した（ボタン 4 つと見出し）。
 
 ### RENDER-VFX-002: VFX-006（Soft particle）が soft particle を描かずに合格していた（解決、2026-10-01）
 

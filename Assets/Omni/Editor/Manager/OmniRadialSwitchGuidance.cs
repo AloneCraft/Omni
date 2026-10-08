@@ -37,33 +37,54 @@ namespace Omni.Editor.Manager
         /// </summary>
         private static void OnSceneGui(SceneView view)
         {
-            if (Application.isPlaying)
+            Event current = Event.current;
+            // IMGUIはLayoutイベントで作ったControlの並びを、同じフレームのRepaint・入力イベントで読み直す。
+            // 案内を出すかどうかをイベントごとに判定し直すと、LayoutとRepaintの間（再計算・非表示の操作・Play開始）で
+            // 並びが食い違い「Getting control 0's position in a group with only 0 controls」の例外になる。
+            // そのため、出すかどうかと文面はLayoutで決め、同じフレームの他のイベントでは決めた結果を使う。
+            if (current.type == EventType.Layout)
+            {
+                s_ShowMessage = string.Empty;
+                s_ShowScenes = string.Empty;
+                if (!Application.isPlaying)
+                {
+                    string message = DescribeCached();
+                    string scenes = LoadedSceneKey();
+                    if (!string.IsNullOrEmpty(message) && scenes != s_DismissedScenes)
+                    {
+                        s_ShowMessage = message;
+                        s_ShowScenes = scenes;
+                    }
+                }
+            }
+
+            if (string.IsNullOrEmpty(s_ShowMessage))
                 return;
-            string message = DescribeCached();
-            if (string.IsNullOrEmpty(message))
-                return;
-            string scenes = LoadedSceneKey();
-            if (scenes == s_DismissedScenes)
-                return;
+            string shownMessage = s_ShowMessage;
+            string shownScenes = s_ShowScenes;
 
             Handles.BeginGUI();
             float width = Mathf.Min(380f, view.position.width - 20f);
             var style = new GUIStyle(EditorStyles.wordWrappedLabel);
-            float textHeight = style.CalcHeight(new GUIContent(message), width - 16f);
+            float textHeight = style.CalcHeight(new GUIContent(shownMessage), width - 16f);
             float height = textHeight + 52f;
             var area = new Rect(10f, view.position.height - height - 32f, width, height);
             GUILayout.BeginArea(area, EditorStyles.helpBox);
-            GUILayout.Label(message, style);
+            GUILayout.Label(shownMessage, style);
             using (new GUILayout.HorizontalScope())
             {
                 if (GUILayout.Button(OmniL10n.Tr("Show me where in Omni Manager")))
                     OmniManagerWindow.OpenAndHighlight(OmniManagerWindow.GuideLogarithmicRendering);
                 if (GUILayout.Button(OmniL10n.Tr("Dismiss"), GUILayout.Width(80f)))
-                    s_DismissedScenes = scenes;
+                    s_DismissedScenes = shownScenes;
             }
             GUILayout.EndArea();
             Handles.EndGUI();
         }
+
+        // Layoutイベントで決めた、このフレームの案内の文面と読み込み中のSceneの組（空なら出さない）。
+        private static string s_ShowMessage = string.Empty;
+        private static string s_ShowScenes = string.Empty;
 
         private static string LoadedSceneKey()
         {
