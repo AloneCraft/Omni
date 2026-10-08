@@ -46,8 +46,11 @@ namespace Omni.Verification
         private void OnGUI()
         {
             if (!Application.isPlaying) return;
-            // 左上は各Scene共通の操作パネル、右上は回帰UIが使うため、その下へ置く。
-            GUILayout.BeginArea(new Rect(12f, 210f, 390f, 205f), GUI.skin.box);
+            // 左端は共通操作パネル（回帰の欄を含む）が使うため、検証の対象を隠さないよう右上へ置く。Hキーで隠れる。
+            if (!OmniVerificationUiVisibility.BeginRightImguiArea(
+                    390f, 205f, OmniVerificationUiVisibility.Margin, out Rect area))
+                return;
+            GUILayout.BeginArea(area, GUI.skin.box);
             GUILayout.Label("Omni Lighting Verification");
             GUILayout.Label("Loaded: " + (string.IsNullOrEmpty(LoadedScenePath)
                 ? "none" : LoadedScenePath));
@@ -75,6 +78,7 @@ namespace Omni.Verification
                     controller.RenderRealtimeProbe();
             }
             GUILayout.EndArea();
+            OmniVerificationUiVisibility.EndImgui();
         }
     }
 }

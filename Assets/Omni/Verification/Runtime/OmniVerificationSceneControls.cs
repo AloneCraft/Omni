@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
@@ -8,7 +9,7 @@ using UnityEngine.UIElements;
 namespace Omni.Verification
 {
     /// <summary>
-    /// Functions検証Sceneの主Cameraへ付ける共通操作です。Play中は画面左上のパネルから、
+    /// Functions検証Sceneの主Cameraへ付ける共通操作です。Play中は画面左端のパネルから、
     /// 対数（Radial）／標準描画の切替、物体の往復、MotionVectorsの表示、検証一覧への復帰を行います。
     /// Edit ModeではScene ViewのOverlayとInspectorが同じ <see cref="SetRadialEnabled"/> を使います。
     /// Sceneの説明文と比較列の見出しもここが持ち、Play中はパネルと画面上に、Edit ModeではScene Viewに出します
@@ -31,6 +32,13 @@ namespace Omni.Verification
         internal const string BackButtonName = "omni-verification-back";
         internal const string DescriptionLabelName = "omni-verification-description";
         internal const string ColumnLabelClassName = "omni-verification-column-label";
+        internal const string BodyName = "omni-verification-body";
+        internal const string CollapseButtonName = "omni-verification-collapse";
+        internal const string RestoreButtonName = "omni-verification-restore";
+        internal const string MotionVectorsLegendName = "omni-verification-motion-vectors-legend";
+
+        /// <summary>パネルの幅です（1280x720基準の座標）。検証の対象を隠さないよう細い1列にします。</summary>
+        public const float PanelWidth = 440f;
 
         /// <summary>列見出しを基準の物体から上へ離す距離（m）です。</summary>
         public const float ColumnLabelHeight = 1.6f;
@@ -80,6 +88,20 @@ namespace Omni.Verification
         private ColumnLabel[] m_ColumnLabels = System.Array.Empty<ColumnLabel>();
 
         private static string s_ReturnScenePath;
+        private static OmniVerificationSceneControls s_Active;
+
+        /// <summary>パネルを作ったときに呼ばれます（描画回帰の欄を足すため）。</summary>
+        public static event System.Action<OmniVerificationSceneControls> PanelCreated;
+
+        /// <summary>Play中にパネルを出している共通操作です。無ければnullです。</summary>
+        public static OmniVerificationSceneControls Active => s_Active != null && s_Active.m_Body != null ? s_Active : null;
+
+        private VisualElement m_Panel;
+        private ScrollView m_Body;
+        private Button m_CollapseButton;
+        private Button m_RestoreButton;
+        private Label m_MotionVectorsLegend;
+        private bool m_Collapsed;
 
         private GameObject m_UiObject;
         private PanelSettings m_PanelSettings;
@@ -280,6 +302,8 @@ namespace Omni.Verification
         private static void ResetStatics()
         {
             s_ReturnScenePath = null;
+            s_Active = null;
+            PanelCreated = null;
         }
 
         private void OnEnable()
@@ -373,42 +397,66 @@ namespace Omni.Verification
             VisualElement root = document.rootVisualElement;
             root.pickingMode = PickingMode.Ignore;
 
+            // 検証の対象を隠さないよう、パネルは左端の縦1列にまとめる（描画回帰の欄もここへ入る）。
+            // 上下いっぱいの枠は透明で、入力を素通しする。中身が入らなければ縦にスクロールする。
             VisualElement panel = new VisualElement
             {
-                name = PanelName
+                name = PanelName,
+                pickingMode = PickingMode.Ignore
             };
             panel.style.position = Position.Absolute;
-            panel.style.left = 12;
-            panel.style.top = 12;
+            panel.style.left = OmniVerificationUiVisibility.Margin;
+            panel.style.top = OmniVerificationUiVisibility.Margin;
+            panel.style.bottom = OmniVerificationUiVisibility.Margin;
+            panel.style.width = PanelWidth;
             panel.style.flexDirection = FlexDirection.Column;
             root.Add(panel);
+            this.m_Panel = panel;
+
+            VisualElement header = new VisualElement();
+            header.style.flexDirection = FlexDirection.Row;
+            header.style.alignItems = Align.Center;
+            header.style.flexShrink = 0f;
+            header.style.backgroundColor = OmniVerificationUiText.PanelColor;
+            panel.Add(header);
 
             Label title = new Label(this.gameObject.scene.name);
+            title.style.flexGrow = 1f;
+            title.style.flexShrink = 1f;
             title.style.color = OmniVerificationUiText.TextColor;
-            title.style.backgroundColor = new Color(0.1f, 0.1f, 0.1f, 0.85f);
             title.style.paddingLeft = 8;
             title.style.paddingRight = 8;
-            title.style.paddingTop = 6;
-            title.style.paddingBottom = 6;
+            title.style.paddingTop = 8;
+            title.style.paddingBottom = 8;
             title.style.fontSize = OmniVerificationUiText.TitleFontSize;
-            panel.Add(title);
+            title.style.whiteSpace = WhiteSpace.Normal;
+            title.style.unityTextAlign = TextAnchor.MiddleLeft;
+            title.style.minHeight = OmniVerificationUiText.TitleFontSize + 18;
+            header.Add(title);
+            // Sceneの説明は常時は出さず、見出しにマウスを乗せたときに出す。
+            OmniVerificationUiText.AttachHelp(title, string.IsNullOrEmpty(this.m_Description)
+                ? OmniVerificationUiText.HideHint
+                : this.m_Description + "\n\n" + OmniVerificationUiText.HideHint);
 
-            if (!string.IsNullOrEmpty(this.m_Description))
+            this.m_CollapseButton = CreateButton(CollapseButtonName, () => this.SetCollapsed(!this.m_Collapsed));
+            this.m_CollapseButton.style.marginTop = 0;
+            this.m_CollapseButton.style.marginLeft = 4;
+            this.m_CollapseButton.style.paddingLeft = 10;
+            this.m_CollapseButton.style.paddingRight = 10;
+            OmniVerificationUiText.AttachHelp(this.m_CollapseButton, OmniVerificationUiText.CollapseHelp);
+            header.Add(this.m_CollapseButton);
+
+            ScrollView body = new ScrollView(ScrollViewMode.Vertical)
             {
-                Label description = new Label(this.m_Description)
-                {
-                    name = DescriptionLabelName
-                };
-                description.style.color = OmniVerificationUiText.HelpColor;
-                description.style.backgroundColor = new Color(0.1f, 0.1f, 0.1f, 0.85f);
-                description.style.whiteSpace = WhiteSpace.Normal;
-                description.style.maxWidth = 560;
-                description.style.paddingLeft = 8;
-                description.style.paddingRight = 8;
-                description.style.paddingBottom = 4;
-                description.style.fontSize = OmniVerificationUiText.HelpFontSize + 1;
-                panel.Add(description);
-            }
+                name = BodyName
+            };
+            body.style.flexShrink = 1f;
+            body.style.backgroundColor = OmniVerificationUiText.PanelColor;
+            body.style.paddingLeft = 6;
+            body.style.paddingRight = 6;
+            body.style.paddingBottom = 6;
+            panel.Add(body);
+            this.m_Body = body;
 
             foreach (ColumnLabel column in this.m_ColumnLabels)
             {
@@ -427,34 +475,113 @@ namespace Omni.Verification
             }
 
             this.m_RadialButton = CreateButton(RadialButtonName, () => this.SetRadialEnabled(!this.RadialEnabled));
-            panel.Add(this.m_RadialButton);
+            OmniVerificationUiText.AttachHelp(this.m_RadialButton, OmniVerificationUiText.RadialHelp);
+            body.Add(this.m_RadialButton);
             this.m_MotionButton = CreateButton(MotionButtonName, () => this.SetMotionPlaying(this.Motion == null || !this.Motion.Playing));
-            panel.Add(this.m_MotionButton);
+            OmniVerificationUiText.AttachHelp(this.m_MotionButton, OmniVerificationUiText.MotionHelp);
+            body.Add(this.m_MotionButton);
             this.m_MotionVectorsButton = CreateButton(MotionVectorsButtonName, () => this.SetMotionVectorsVisible(!this.m_ShowingMotionVectors));
-            panel.Add(this.m_MotionVectorsButton);
-            Label buttonHelp = OmniVerificationUiText.CreateHelpLabel(OmniVerificationUiText.Tr(
-                "Radial switches between logarithmic (Radial) and standard rendering. " +
-                "Motion moves the comparison objects back and forth. " +
-                "Motion Vectors shows the velocity buffer (development builds only).",
-                "対数描画は、対数（Radial）描画と標準描画を切り替えます。" +
-                "動きは、比較用の物体を往復させます。" +
-                "モーションベクトル表示は、速度バッファを画面に出します（開発ビルドのみ）。"));
-            buttonHelp.style.maxWidth = 560;
-            buttonHelp.style.color = OmniVerificationUiText.HelpColor;
-            buttonHelp.style.backgroundColor = new Color(0.05f, 0.06f, 0.09f, 0.85f);
-            buttonHelp.style.paddingLeft = 8;
-            buttonHelp.style.paddingRight = 8;
-            buttonHelp.style.paddingTop = 4;
-            buttonHelp.style.marginTop = 4;
-            panel.Add(buttonHelp);
+            OmniVerificationUiText.AttachHelp(this.m_MotionVectorsButton, OmniVerificationUiText.MotionVectorsHelp);
+            body.Add(this.m_MotionVectorsButton);
+            // 全面が黄色になるのは「動きが無い」正常な表示なので、表示中は色の意味を出す。
+            this.m_MotionVectorsLegend = OmniVerificationUiText.CreateHelpLabel(OmniVerificationUiText.MotionVectorsLegend);
+            this.m_MotionVectorsLegend.name = MotionVectorsLegendName;
+            this.m_MotionVectorsLegend.style.marginTop = 4;
+            body.Add(this.m_MotionVectorsLegend);
             if (!string.IsNullOrEmpty(s_ReturnScenePath))
             {
                 Button back = CreateButton(BackButtonName, () => this.ReturnToList());
                 back.text = OmniVerificationUiText.Tr("Back to List", "一覧へ戻る");
-                panel.Add(back);
+                OmniVerificationUiText.AttachHelp(back, OmniVerificationUiText.BackHelp);
+                body.Add(back);
             }
 
+            // Hキーや畳むボタンで隠したときに、もう一度出すための小さなボタン。
+            this.m_RestoreButton = CreateButton(RestoreButtonName, () =>
+            {
+                OmniVerificationUiVisibility.SetHidden(false);
+                this.SetCollapsed(false);
+            });
+            this.m_RestoreButton.text = OmniVerificationUiText.RestoreButton;
+            this.m_RestoreButton.style.position = Position.Absolute;
+            this.m_RestoreButton.style.left = OmniVerificationUiVisibility.Margin;
+            this.m_RestoreButton.style.top = OmniVerificationUiVisibility.Margin;
+            this.m_RestoreButton.style.marginTop = 0;
+            OmniVerificationUiText.AttachHelp(this.m_RestoreButton, OmniVerificationUiText.RestoreHelp);
+            root.Add(this.m_RestoreButton);
+
+            OmniVerificationUiVisibility.Changed -= this.ApplyVisibility;
+            OmniVerificationUiVisibility.Changed += this.ApplyVisibility;
+            this.ApplyVisibility();
             this.UpdateButtons();
+            s_Active = this;
+            PanelCreated?.Invoke(this);
+        }
+
+        /// <summary>
+        /// このパネルの本体へ欄を足して返します（描画回帰の操作など）。同じ1つのパネルに入るので、
+        /// ドロップダウンの一覧が別のパネルの下に隠れることがありません。パネルが無ければnullです。
+        /// </summary>
+        public VisualElement AddSection()
+        {
+            if (this.m_Body == null)
+            {
+                return null;
+            }
+
+            var section = new VisualElement();
+            section.style.marginTop = 10;
+            section.style.paddingTop = 8;
+            section.style.borderTopWidth = 1;
+            section.style.borderTopColor = OmniVerificationUiText.BorderColor;
+            this.m_Body.Add(section);
+            return section;
+        }
+
+        /// <summary>パネルの本体を畳む（true）か開く（false）かを設定します。</summary>
+        public void SetCollapsed(bool collapsed)
+        {
+            this.m_Collapsed = collapsed;
+            this.ApplyVisibility();
+        }
+
+        private void ApplyVisibility()
+        {
+            bool hidden = OmniVerificationUiVisibility.Hidden;
+            if (hidden || this.m_Collapsed)
+            {
+                // 隠した後に、開いていたドロップダウンの一覧やホバーの説明だけが残らないようにする。
+                OmniVerificationUiText.ClosePopups(this.m_Panel);
+            }
+
+            if (this.m_Panel != null)
+            {
+                this.m_Panel.style.display = hidden || this.m_Collapsed ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+
+            if (this.m_RestoreButton != null)
+            {
+                this.m_RestoreButton.style.display = hidden || this.m_Collapsed ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+
+            foreach (Label element in this.m_ColumnElements)
+            {
+                element.visible = !hidden;
+            }
+
+            if (this.m_CollapseButton != null)
+            {
+                this.m_CollapseButton.text = "▲";
+            }
+        }
+
+        private void Update()
+        {
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.hKey.wasPressedThisFrame)
+            {
+                OmniVerificationUiVisibility.Toggle();
+            }
         }
 
         private static Button CreateButton(string name, System.Action clicked)
@@ -506,9 +633,20 @@ namespace Omni.Verification
                 this.m_PanelSettings = null;
             }
 
+            OmniVerificationUiVisibility.Changed -= this.ApplyVisibility;
+            if (s_Active == this)
+            {
+                s_Active = null;
+            }
+
             this.m_RadialButton = null;
             this.m_MotionButton = null;
             this.m_MotionVectorsButton = null;
+            this.m_Panel = null;
+            this.m_Body = null;
+            this.m_CollapseButton = null;
+            this.m_RestoreButton = null;
+            this.m_MotionVectorsLegend = null;
             this.m_ColumnElements.Clear();
         }
 
@@ -551,6 +689,12 @@ namespace Omni.Verification
                 {
                     this.m_MotionButton.text = OmniVerificationUiText.Tr("Motion: OFF", "動き（Motion）: OFF");
                 }
+            }
+
+            if (this.m_MotionVectorsLegend != null)
+            {
+                this.m_MotionVectorsLegend.style.display =
+                    this.m_ShowingMotionVectors ? DisplayStyle.Flex : DisplayStyle.None;
             }
 
             if (this.m_MotionVectorsButton != null)

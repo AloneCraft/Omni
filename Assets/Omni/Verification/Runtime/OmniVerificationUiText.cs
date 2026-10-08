@@ -191,6 +191,240 @@ namespace Omni.Verification
             return english ?? string.Empty;
         }
 
+        // ── Scene共通の操作パネル ────────────────────────────────────
+
+        internal static string RadialHelp =>
+            Tr("Switches between logarithmic (Radial) rendering and standard rendering.",
+                "対数（Radial）描画と標準描画を切り替えます。");
+
+        internal static string MotionHelp =>
+            Tr("Moves the comparison objects back and forth (used to check motion vectors and moving objects).",
+                "比較用の物体を往復させます（モーションベクトルや動く物体の確認に使います）。");
+
+        internal static string MotionVectorsHelp =>
+            Tr("Shows the velocity buffer on the whole screen (URP Rendering Debugger, development builds only). " +
+               MotionVectorsLegendEnglish,
+                "画面全体に速度バッファ（モーションベクトル）を出します（URP の Rendering Debugger。開発ビルドのみ）。" +
+                MotionVectorsLegendJapanese);
+
+        private const string MotionVectorsLegendEnglish =
+            "Yellow = no motion. Redder = moving right, darker red = left; greener = up, darker green = down. " +
+            "It saturates at 1% of the screen per frame.";
+
+        private const string MotionVectorsLegendJapanese =
+            "黄色＝動きなし。赤み＝右へ、暗い赤＝左へ、緑み＝上へ、暗い緑＝下へ。1コマで画面の1%動くと振り切ります。";
+
+        internal static string MotionVectorsLegend =>
+            Tr("Motion vectors: " + MotionVectorsLegendEnglish, "モーションベクトル: " + MotionVectorsLegendJapanese);
+
+        internal static string BackHelp => Tr("Returns to the verification list.", "検証の一覧へ戻ります。");
+
+        internal static string CollapseHelp =>
+            Tr("Folds this panel. Press H to hide or show all on-screen verification UI.",
+                "このパネルを畳みます。H キーで、画面の検証UIを全部隠す／出す、を切り替えます。");
+
+        internal static string RestoreButton => Tr("≡ UI (H)", "≡ UI（H）");
+
+        internal static string RestoreHelp =>
+            Tr("Shows the verification UI again (H).", "検証UIを再び表示します（H キー）。");
+
+        internal static string HideHint =>
+            Tr("H: hide / show the UI", "H: UIを隠す／出す");
+
+        // ── ホバーで出す説明 ──────────────────────────────────────────
+
+        private const string HelpPopupName = "omni-verification-help-popup";
+
+        /// <summary>
+        /// マウスを乗せたときに説明を出します。UI Toolkit の Runtime パネルでは <c>tooltip</c> が表示されないため、
+        /// パネルの最上位に浮かせた Label を、対象の右（入らなければ下）に出し、画面内に収めます。
+        /// </summary>
+        internal static void AttachHelp(VisualElement target, string text)
+        {
+            if (target == null || string.IsNullOrEmpty(text))
+            {
+                return;
+            }
+
+            target.RegisterCallback<PointerEnterEvent>(_ => ShowHelp(target, text));
+            target.RegisterCallback<PointerLeaveEvent>(_ => HideHelp(target));
+            target.RegisterCallback<DetachFromPanelEvent>(_ => HideHelp(target));
+        }
+
+        /// <summary>表示中の説明の文字です。出ていなければnullです（テスト用）。</summary>
+        internal static string VisibleHelpText(VisualElement anyElementInPanel)
+        {
+            VisualElement root = anyElementInPanel?.panel?.visualTree;
+            Label popup = root?.Q<Label>(HelpPopupName);
+            return popup != null && popup.style.display == DisplayStyle.Flex ? popup.text : null;
+        }
+
+        internal static void ShowHelp(VisualElement target, string text)
+        {
+            VisualElement root = target.panel?.visualTree;
+            if (root == null)
+            {
+                return;
+            }
+
+            Label popup = root.Q<Label>(HelpPopupName);
+            if (popup == null)
+            {
+                popup = new Label { name = HelpPopupName, pickingMode = PickingMode.Ignore };
+                popup.style.position = Position.Absolute;
+                popup.style.maxWidth = 380f;
+                popup.style.whiteSpace = WhiteSpace.Normal;
+                popup.style.color = TextColor;
+                popup.style.fontSize = HelpFontSize + 1;
+                popup.style.backgroundColor = new Color(0.02f, 0.03f, 0.05f, 0.97f);
+                popup.style.paddingLeft = 10f;
+                popup.style.paddingRight = 10f;
+                popup.style.paddingTop = 8f;
+                popup.style.paddingBottom = 8f;
+                popup.style.borderTopWidth = 1f;
+                popup.style.borderBottomWidth = 1f;
+                popup.style.borderLeftWidth = 1f;
+                popup.style.borderRightWidth = 1f;
+                popup.style.borderTopColor = BorderColor;
+                popup.style.borderBottomColor = BorderColor;
+                popup.style.borderLeftColor = BorderColor;
+                popup.style.borderRightColor = BorderColor;
+                root.Add(popup);
+            }
+
+            popup.userData = target;
+            popup.text = text;
+            popup.style.display = DisplayStyle.Flex;
+            popup.BringToFront();
+            popup.style.transitionProperty = new List<StylePropertyName> { new StylePropertyName("opacity") };
+            popup.style.transitionDuration = new List<TimeValue> { new TimeValue(0.12f, TimeUnit.Second) };
+            popup.style.opacity = 0f;
+            popup.schedule.Execute(() => popup.style.opacity = 1f).StartingIn(16);
+
+            Rect bound = target.worldBound;
+            float rootWidth = root.layout.width;
+            float rootHeight = root.layout.height;
+            float x = bound.xMax + 8f;
+            float y = bound.yMin;
+            if (float.IsNaN(rootWidth) || x + 380f > rootWidth)
+            {
+                x = Mathf.Max(8f, bound.xMin);
+                y = bound.yMax + 4f;
+            }
+
+            popup.style.left = x;
+            popup.style.top = y;
+            // 高さは文字の折り返し後に決まるので、配置が決まってから画面の下端に収める。
+            popup.schedule.Execute(() =>
+            {
+                float height = popup.layout.height;
+                if (!float.IsNaN(height) && !float.IsNaN(rootHeight) && y + height > rootHeight - 8f)
+                {
+                    popup.style.top = Mathf.Max(8f, rootHeight - 8f - height);
+                }
+            });
+        }
+
+        internal static void HideHelp(VisualElement target)
+        {
+            VisualElement root = target.panel?.visualTree;
+            Label popup = root?.Q<Label>(HelpPopupName);
+            if (popup != null && ReferenceEquals(popup.userData, target))
+            {
+                popup.style.display = DisplayStyle.None;
+            }
+        }
+
+        // ── ドロップダウンの一覧 ──────────────────────────────────────
+
+        /// <summary>開いたドロップダウンの一覧を広げる幅です（基準の座標）。細い1列のパネルでも項目名を読めるようにします。</summary>
+        internal const float DropdownOpenWidth = 600f;
+
+        private const string DropdownOuterClass = "unity-base-dropdown__container-outer";
+        private const string DropdownInnerClass = "unity-base-dropdown__container-inner";
+        private const string DropdownItemClass = "unity-base-dropdown__item";
+        private const string DropdownLabelClass = "unity-base-dropdown__label";
+        private const string DropdownRootClass = "unity-base-dropdown";
+
+        /// <summary>
+        /// ドロップダウンを開いたときに、一覧を値の欄の幅から <see cref="DropdownOpenWidth"/> まで広げるアニメーションを付け、
+        /// 暗い背景と大きめの文字にします。一覧は開くたびに UI Toolkit が作り直すので、開いた直後に整えます。
+        /// </summary>
+        internal static void EnhanceDropdown(DropdownField field)
+        {
+            if (field == null)
+            {
+                return;
+            }
+
+            void Schedule() => field.schedule.Execute(() => StyleOpenDropdown(field));
+            field.RegisterCallback<PointerDownEvent>(_ => Schedule(), TrickleDown.TrickleDown);
+            field.RegisterCallback<NavigationSubmitEvent>(_ => Schedule(), TrickleDown.TrickleDown);
+        }
+
+        /// <summary>開いているドロップダウンの一覧を整えます。一覧が無ければ何もしません（自動確認からも呼べます）。</summary>
+        internal static bool StyleOpenDropdown(DropdownField field)
+        {
+            VisualElement root = field?.panel?.visualTree;
+            VisualElement outer = root?.Q(className: DropdownOuterClass);
+            if (outer == null)
+            {
+                return false;
+            }
+
+            float available = float.IsNaN(root.layout.width) ? DropdownOpenWidth : root.layout.width - outer.worldBound.xMin - 8f;
+            float target = Mathf.Max(field.worldBound.width, Mathf.Min(DropdownOpenWidth, available));
+            outer.style.transitionProperty = new List<StylePropertyName> { new StylePropertyName("width"), new StylePropertyName("opacity") };
+            outer.style.transitionDuration = new List<TimeValue> { new TimeValue(0.16f, TimeUnit.Second), new TimeValue(0.16f, TimeUnit.Second) };
+            outer.style.transitionTimingFunction = new List<EasingFunction> { new EasingFunction(EasingMode.EaseOut), new EasingFunction(EasingMode.EaseOut) };
+            // UI Toolkit は一覧の幅を値の欄の幅に合わせ直すので、width に加えて minWidth でも広げる（minWidth が優先される）。
+            outer.style.transitionProperty = new List<StylePropertyName>
+                { new StylePropertyName("min-width"), new StylePropertyName("opacity") };
+            outer.style.minWidth = field.worldBound.width;
+            outer.style.opacity = 0.4f;
+            // 次のフレームで目標の幅へ変えると、上の遷移で広がる。
+            outer.schedule.Execute(() =>
+            {
+                outer.style.minWidth = target;
+                outer.style.width = target;
+                outer.style.opacity = 1f;
+            }).StartingIn(16);
+
+            VisualElement inner = outer.Q(className: DropdownInnerClass) ?? outer;
+            inner.style.backgroundColor = new Color(0.08f, 0.1f, 0.14f, 0.99f);
+            inner.style.borderTopColor = BorderColor;
+            inner.style.borderBottomColor = BorderColor;
+            inner.style.borderLeftColor = BorderColor;
+            inner.style.borderRightColor = BorderColor;
+            outer.Query<ScrollView>().ForEach(scroll => scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden);
+            outer.Query(className: DropdownItemClass).ForEach(item => item.style.minHeight = 30f);
+            outer.Query<TextElement>(className: DropdownLabelClass).ForEach(label =>
+            {
+                label.style.color = TextColor;
+                label.style.fontSize = HelpFontSize + 2;
+                label.style.whiteSpace = WhiteSpace.NoWrap;
+            });
+            return true;
+        }
+
+        /// <summary>このパネルで開いているドロップダウンの一覧と、ホバーの説明を閉じます（UIを隠すとき）。</summary>
+        internal static void ClosePopups(VisualElement anyElementInPanel)
+        {
+            VisualElement root = anyElementInPanel?.panel?.visualTree;
+            if (root == null)
+            {
+                return;
+            }
+
+            Label popup = root.Q<Label>(HelpPopupName);
+            if (popup != null)
+            {
+                popup.style.display = DisplayStyle.None;
+            }
+
+            root.Query(className: DropdownRootClass).ForEach(menu => menu.RemoveFromHierarchy());
+        }
+
         // ── 共通の見た目 ──────────────────────────────────────────────
 
         /// <summary>
@@ -218,10 +452,10 @@ namespace Omni.Verification
                 button.style.borderBottomColor = BorderColor;
                 button.style.borderLeftColor = BorderColor;
                 button.style.borderRightColor = BorderColor;
-                button.style.paddingTop = 8;
-                button.style.paddingBottom = 8;
-                button.style.paddingLeft = 14;
-                button.style.paddingRight = 14;
+                button.style.paddingTop = 6;
+                button.style.paddingBottom = 6;
+                button.style.paddingLeft = 10;
+                button.style.paddingRight = 10;
                 button.style.marginRight = 6;
                 button.style.marginTop = 4;
             });
@@ -234,6 +468,12 @@ namespace Omni.Verification
                     input.style.backgroundColor = ControlColor;
                     input.style.minHeight = 36;
                 }
+
+                // 細い1列のパネルでも値の欄を広く取るため、見出しの幅を詰める。
+                dropdown.labelElement.style.minWidth = 104;
+                dropdown.labelElement.style.width = 104;
+                dropdown.labelElement.style.whiteSpace = WhiteSpace.NoWrap;
+                EnhanceDropdown(dropdown);
             });
         }
 

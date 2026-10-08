@@ -58,6 +58,7 @@ namespace Omni.Verification
         private string m_InstanceConfigurationReason = string.Empty;
         private RenderingRegressionMaskResolution m_Resolution;
         private Label m_StateLabel;
+        private VisualElement m_HostSection;
         private int m_PreviousEnabled;
         private int m_PreviousMask;
         private bool m_OwnsGlobals;
@@ -96,6 +97,8 @@ namespace Omni.Verification
             ApplyExecutionPath();
             SelectRenderer();
             ResolveExecutionContext();
+            OmniVerificationSceneControls.PanelCreated -= OnScenePanelCreated;
+            OmniVerificationSceneControls.PanelCreated += OnScenePanelCreated;
             BuildUi();
         }
 
@@ -112,6 +115,13 @@ namespace Omni.Verification
 
         private void OnDisable()
         {
+            OmniVerificationSceneControls.PanelCreated -= OnScenePanelCreated;
+            if (m_HostSection != null)
+            {
+                m_HostSection.RemoveFromHierarchy();
+                m_HostSection = null;
+            }
+
             RestoreGlobals();
         }
 
@@ -785,37 +795,62 @@ namespace Omni.Verification
                 document = GetComponent<UIDocument>();
             }
 
-            VisualElement root = document == null ? null : document.rootVisualElement;
-            if (root == null)
+            VisualElement ownRoot = document == null ? null : document.rootVisualElement;
+            OmniVerificationSceneControls host = OmniVerificationSceneControls.Active;
+            VisualElement content;
+            if (host != null)
+            {
+                // 同じSceneの共通操作パネル（左端の1列）へ欄として入れる。1つのパネルなので、
+                // ドロップダウンの一覧が別のパネルの下に隠れず、検証の対象も隠さない。
+                if (ownRoot != null)
+                {
+                    ownRoot.Clear();
+                    ownRoot.style.display = DisplayStyle.None;
+                }
+
+                if (m_HostSection != null)
+                {
+                    m_HostSection.RemoveFromHierarchy();
+                }
+
+                content = host.AddSection();
+                m_HostSection = content;
+            }
+            else
+            {
+                if (ownRoot == null)
+                {
+                    return;
+                }
+
+                // 共通操作パネルが無いSceneだけ、自前のパネルを左端に置く。
+                ownRoot.Clear();
+                ownRoot.style.display = DisplayStyle.Flex;
+                ownRoot.style.position = Position.Absolute;
+                ownRoot.style.left = OmniVerificationUiVisibility.Margin;
+                ownRoot.style.right = StyleKeyword.Auto;
+                ownRoot.style.top = OmniVerificationUiVisibility.Margin;
+                ownRoot.style.bottom = OmniVerificationUiVisibility.Margin;
+                ownRoot.style.width = OmniVerificationSceneControls.PanelWidth;
+                ownRoot.style.paddingLeft = 10f;
+                ownRoot.style.paddingRight = 10f;
+                ownRoot.style.paddingTop = 8f;
+                ownRoot.style.paddingBottom = 8f;
+                ownRoot.style.backgroundColor = OmniVerificationUiText.PanelColor;
+                var scroll = new ScrollView(ScrollViewMode.Vertical);
+                scroll.style.flexShrink = 1f;
+                ownRoot.Add(scroll);
+                content = scroll;
+            }
+
+            if (content == null)
             {
                 return;
             }
 
-            root.Clear();
-            // 検証の対象は画面の中央に出るので、パネルは中央を空けて左下へ寄せる。
-            // 左上は各Scene共通の操作パネル（OmniVerificationSceneControls）が使うため、その下に置く。
-            root.style.position = Position.Absolute;
-            root.style.left = 12f;
-            root.style.right = StyleKeyword.Auto;
-            root.style.top = StyleKeyword.Auto;
-            root.style.bottom = 12f;
-            root.style.width = 560f;
-            root.style.maxHeight = new Length(58f, LengthUnit.Percent);
-            root.style.paddingLeft = 16f;
-            root.style.paddingRight = 16f;
-            root.style.paddingTop = 12f;
-            root.style.paddingBottom = 12f;
-            root.style.backgroundColor = OmniVerificationUiText.PanelColor;
-
-            // 項目が多いので、画面（16:9でも）に収まらない分は縦にスクロールする。
-            var content = new ScrollView(ScrollViewMode.Vertical);
-            content.style.flexGrow = 1f;
-            content.style.flexShrink = 1f;
-            root.Add(content);
-
             var title = new Label(OmniVerificationUiText.PanelTitle);
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
-            title.style.marginBottom = 8f;
+            title.style.marginBottom = 6f;
             content.Add(title);
 
             // 値は識別子のまま、表示だけ「識別子 — 題名」にして、何を検証するかを分かるようにする。
@@ -825,9 +860,8 @@ namespace Omni.Verification
             caseField.formatListItemCallback = FormatCaseName;
             caseField.formatSelectedValueCallback = FormatCaseName;
             caseField.RegisterValueChangedCallback(evt => SelectCase(evt.newValue));
+            OmniVerificationUiText.AttachHelp(caseField, OmniVerificationUiText.CaseHelp);
             content.Add(caseField);
-            Label caseHelp = OmniVerificationUiText.CreateHelpLabel(OmniVerificationUiText.CaseHelp);
-            content.Add(caseHelp);
 
             var presetField = new DropdownField(
                 OmniVerificationUiText.PresetLabel, m_Presets.Select(item => item.id).ToList(),
@@ -835,9 +869,8 @@ namespace Omni.Verification
             presetField.formatListItemCallback = OmniVerificationUiText.PresetName;
             presetField.formatSelectedValueCallback = OmniVerificationUiText.PresetName;
             presetField.RegisterValueChangedCallback(evt => SelectPreset(evt.newValue));
+            OmniVerificationUiText.AttachHelp(presetField, OmniVerificationUiText.PresetHelp);
             content.Add(presetField);
-            Label presetHelp = OmniVerificationUiText.CreateHelpLabel(OmniVerificationUiText.PresetHelp);
-            content.Add(presetHelp);
 
             var executionField = new DropdownField(
                 OmniVerificationUiText.ExecutionPathLabel,
@@ -852,9 +885,8 @@ namespace Omni.Verification
                     SelectExecutionPath(path);
                 }
             });
+            OmniVerificationUiText.AttachHelp(executionField, OmniVerificationUiText.ExecutionPathHelp);
             content.Add(executionField);
-            Label executionHelp = OmniVerificationUiText.CreateHelpLabel(OmniVerificationUiText.ExecutionPathHelp);
-            content.Add(executionHelp);
 
             var rendererField = new DropdownField(
                 OmniVerificationUiText.RendererLabel,
@@ -869,33 +901,27 @@ namespace Omni.Verification
                     SelectRenderingMode(mode);
                 }
             });
+            OmniVerificationUiText.AttachHelp(rendererField, OmniVerificationUiText.RendererHelp);
             content.Add(rendererField);
-            Label rendererHelp = OmniVerificationUiText.CreateHelpLabel(OmniVerificationUiText.RendererHelp);
-            content.Add(rendererHelp);
 
             var buttons = new VisualElement
             {
                 style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap },
             };
-            buttons.Add(new Button(PlayTimeline) { text = OmniVerificationUiText.Button("Play") });
-            buttons.Add(new Button(PauseTimeline) { text = OmniVerificationUiText.Button("Pause") });
-            buttons.Add(new Button(ResetTimeline) { text = OmniVerificationUiText.Button("Rewind") });
-            buttons.Add(new Button(StepTimeline) { text = OmniVerificationUiText.Button("Step") });
-            buttons.Add(new Button(SelectAbBaseline) { text = OmniVerificationUiText.Button("A") });
-            buttons.Add(new Button(SelectAbCandidate) { text = OmniVerificationUiText.Button("B") });
-            buttons.Add(new Button(() => CaptureCurrent()) { text = OmniVerificationUiText.Button("Capture") });
+            AddButton(buttons, "Play", PlayTimeline, OmniVerificationUiText.PlayHelp);
+            AddButton(buttons, "Pause", PauseTimeline, OmniVerificationUiText.PlayHelp);
+            AddButton(buttons, "Rewind", ResetTimeline, OmniVerificationUiText.PlayHelp);
+            AddButton(buttons, "Step", StepTimeline, OmniVerificationUiText.PlayHelp);
+            AddButton(buttons, "A", SelectAbBaseline, OmniVerificationUiText.AbHelp);
+            AddButton(buttons, "B", SelectAbCandidate, OmniVerificationUiText.AbHelp);
+            AddButton(buttons, "Capture", () => CaptureCurrent(), OmniVerificationUiText.CaptureHelp);
             content.Add(buttons);
-            Label buttonHelp = OmniVerificationUiText.CreateHelpLabel(
-                OmniVerificationUiText.PlayHelp + "\n" + OmniVerificationUiText.AbHelp + "\n" +
-                OmniVerificationUiText.CaptureHelp);
-            content.Add(buttonHelp);
 
             var diagnosticToggle = new Toggle(OmniVerificationUiText.DiagnosticMaskLabel) { value = diagnosticsEnabled };
             diagnosticToggle.RegisterValueChangedCallback(evt =>
                 ConfigureMask(evt.newValue, maskPreset, selectedFeature, customMask));
+            OmniVerificationUiText.AttachHelp(diagnosticToggle, OmniVerificationUiText.DiagnosticMaskHelp);
             content.Add(diagnosticToggle);
-            Label maskHelp = OmniVerificationUiText.CreateHelpLabel(OmniVerificationUiText.DiagnosticMaskHelp);
-            content.Add(maskHelp);
 
             m_StateLabel = new Label();
             m_StateLabel.style.marginTop = 4f;
@@ -903,14 +929,24 @@ namespace Omni.Verification
             RefreshStateLabel();
 
             // 子要素を全部足してから、暗いままの既定テーマの文字色と小さい文字サイズを上書きする。
-            // その後で、見出しと補足説明だけ個別の大きさ・色へ戻す。
-            OmniVerificationUiText.ApplyReadableTextStyle(root, OmniVerificationUiText.BaseFontSize);
+            OmniVerificationUiText.ApplyReadableTextStyle(content, OmniVerificationUiText.BaseFontSize);
             title.style.fontSize = OmniVerificationUiText.TitleFontSize;
-            foreach (Label help in new[] { caseHelp, presetHelp, executionHelp, rendererHelp, buttonHelp, maskHelp })
-            {
-                help.style.color = OmniVerificationUiText.HelpColor;
-                help.style.fontSize = OmniVerificationUiText.HelpFontSize;
-            }
+            m_StateLabel.style.color = OmniVerificationUiText.HelpColor;
+            m_StateLabel.style.fontSize = OmniVerificationUiText.HelpFontSize;
+        }
+
+        private static void AddButton(VisualElement parent, string key, Action clicked, string help)
+        {
+            var button = new Button(clicked) { text = OmniVerificationUiText.Button(key) };
+            OmniVerificationUiText.AttachHelp(button, help);
+            parent.Add(button);
+        }
+
+        private void OnScenePanelCreated(OmniVerificationSceneControls controls)
+        {
+            // 共通操作パネルが後から作られた（または作り直された）ときも、その欄へ入れ直す。
+            m_HostSection = null;
+            BuildUi();
         }
 
         private string FormatCaseName(string id)

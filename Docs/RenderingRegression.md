@@ -117,7 +117,7 @@ Editor の結果は `git rev-parse HEAD` と `git status --porcelain` を取得�
 
 UI Toolkit panel で Case / Preset を選択し、Play、Pause、Rewind、Step、A、B、Capture を操作します。Capture のJSON/XMLは Editor では `Logs/OmniRenderingRegression/<RunId>/`、Player では `Application.persistentDataPath/OmniRenderingRegression/<RunId>/` に保存します。Windows PlayerはRun終了時に未完了または失敗があれば終了コード1、全項目が合格なら0を返します。
 
-Panel の表示（2026-10-08）: Scene 共通の操作 panel（左上）と描画回帰 panel（左下）は、画面の大きさに合わせて拡大し（基準 1280×720）、明るい文字色と大きめの文字で、暗い背景でも読めるようにしました。検証の対象が画面の中央に出るので、中央を空けて左へ寄せています。回帰 panel は項目が多いので縦にスクロールします。文言は実行環境の言語が日本語なら日本語、それ以外は英語です（Editor では Omni の表示言語に従う。`OmniVerificationUiText`）。各項目の下に、何をする操作かの説明を出し、Case は「識別子 — 題名」で表示します。
+Panel の表示（2026-10-08）: 検証の対象を隠さないよう、UI は画面の左端の縦1列（幅 440、基準 1280×720 で画面に合わせて拡大）にまとめます。描画回帰の操作は、同じ Scene の共通操作 panel（`OmniVerificationSceneControls`）へ欄として入るので（`AddSection`）、ドロップダウンの一覧が別の panel の下に隠れません。共通操作 panel が無い Scene だけ、回帰 panel が自前で左端に出ます。照明の Hub と APV の IMGUI の補助 panel は右上に置きます（`OmniVerificationUiVisibility.BeginRightImguiArea`）。各操作の説明はマウスを乗せたときに出し（`OmniVerificationUiText.AttachHelp`）、ドロップダウンは開くと一覧が幅 600 まで広がります。H キーで全ての検証 UI を隠す／出す、を切り替えます。文言は実行環境の言語が日本語なら日本語、それ以外は英語です（Editor では Omni の表示言語に従う）。撮影は画面のカメラの targetTexture を差し替えて描くので、画面の UI は写りません（Camera.rect には触れない）。
 
 ## 現在の保証境界
 

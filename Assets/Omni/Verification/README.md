@@ -63,7 +63,7 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 各Sceneの主Cameraには共通操作（`OmniVerificationSceneControls`）があります。
 
 - Edit Mode: Scene Viewの「Omni Verification」OverlayとInspectorで、Radial（対数）と標準描画を切り替えます。BakeやCaptureなどScene固有の操作も同じ場所に出ます（メニューには置きません）。
-- Play: 画面左上のパネルで、Radial／標準の切替、Motion（比較対象の往復）、Motion Vectors（URP Rendering Debuggerの全画面表示）、一覧へ戻る、を操作します。自由飛行は右ドラッグです。
+- Play: 画面左端のパネルで、Radial／標準の切替、Motion（比較対象の往復）、Motion Vectors（URP Rendering Debuggerの全画面表示）、一覧へ戻る、を操作します。自由飛行は右ドラッグです。各操作の意味は、マウスを乗せると出ます。H キー（またはパネル右上の ▲）でUIを隠し、左上の「≡ UI」で戻します。Motion Vectors の全面の黄色は「動きが無い」ことを表します（URP の表示。赤み＝右へ、暗い赤＝左へ、緑み＝上へ、暗い緑＝下へ。1コマで画面の1%動くと振り切り）。
 
 HubのDecal fixtureは、URPのDecal Graph（package内の資産をGUIDで参照）へOmniが生成した模様（中央の円だけ不透明）を割り当てた`Generated/Materials/RenderingRegression_Decal.mat`を使います。URP既定の`Decal.mat`は投影範囲の全面を白く塗り、同じ範囲に置いたVFXなど他のFixtureの色を上書きするため使いません。Radialへ切り替えると、同梱カタログのDecal Graph（`Assets/Omni/Radial/Universal Render Pipeline/Shaders/Decal.shadergraph`）を使うRadial版のMaterialが`Assets/Radial`配下にその場で作られます。
 

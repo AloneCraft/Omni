@@ -63,5 +63,50 @@ namespace Omni.Verification.Tests
 
             Assert.That(OmniVerificationUiText.BaseFontSize, Is.GreaterThanOrEqualTo(16));
         }
+
+        [Test]
+        public void Visibility_TogglesAndNotifies()
+        {
+            OmniVerificationUiVisibility.SetHidden(false);
+            int notified = 0;
+            void OnChanged() => notified++;
+            OmniVerificationUiVisibility.Changed += OnChanged;
+            try
+            {
+                OmniVerificationUiVisibility.Toggle();
+                Assert.IsTrue(OmniVerificationUiVisibility.Hidden);
+                Assert.IsFalse(OmniVerificationUiVisibility.BeginRightImguiArea(100f, 50f, 12f, out _));
+                OmniVerificationUiVisibility.Toggle();
+                Assert.IsFalse(OmniVerificationUiVisibility.Hidden);
+                OmniVerificationUiVisibility.SetHidden(false);
+                Assert.AreEqual(2, notified);
+            }
+            finally
+            {
+                OmniVerificationUiVisibility.Changed -= OnChanged;
+                OmniVerificationUiVisibility.SetHidden(false);
+                OmniVerificationUiVisibility.EndImgui();
+            }
+        }
+
+        [Test]
+        public void MotionVectorsLegend_ExplainsThatYellowMeansNoMotion()
+        {
+            OmniVerificationUiText.SetJapaneseForTests(true);
+            StringAssert.Contains("黄色＝動きなし", OmniVerificationUiText.MotionVectorsLegend);
+            StringAssert.Contains("黄色＝動きなし", OmniVerificationUiText.MotionVectorsHelp);
+
+            OmniVerificationUiText.SetJapaneseForTests(false);
+            StringAssert.Contains("Yellow = no motion", OmniVerificationUiText.MotionVectorsLegend);
+        }
+
+        [Test]
+        public void HelpPopup_IsIgnoredOutsideAPanel()
+        {
+            var button = new Button();
+            OmniVerificationUiText.AttachHelp(button, "help");
+            Assert.DoesNotThrow(() => OmniVerificationUiText.ShowHelp(button, "help"));
+            Assert.IsNull(OmniVerificationUiText.VisibleHelpText(button));
+        }
     }
 }

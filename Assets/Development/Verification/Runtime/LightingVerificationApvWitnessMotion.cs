@@ -72,8 +72,11 @@ namespace Omni.Verification
         private void OnGUI()
         {
             if (!Application.isPlaying) return;
-            GUILayout.BeginArea(new Rect(16f, 16f, 340f, 166f),
-                GUI.skin.box);
+            // 左上は共通操作パネルが使うため、検証の対象を隠さないよう右上へ置く。Hキーで隠れる。
+            if (!OmniVerificationUiVisibility.BeginRightImguiArea(
+                    340f, 166f, OmniVerificationUiVisibility.Margin, out Rect area))
+                return;
+            GUILayout.BeginArea(area, GUI.skin.box);
             GUILayout.Label("APV indirect light: same moving sphere");
             bool selectedRadial = GUILayout.Toggle(radial,
                 radial ? "Radial / LogDepth" : "Standard URP");
@@ -87,6 +90,7 @@ namespace Omni.Verification
                 SetNormalizedPosition(requested);
             }
             GUILayout.EndArea();
+            OmniVerificationUiVisibility.EndImgui();
         }
     }
 }

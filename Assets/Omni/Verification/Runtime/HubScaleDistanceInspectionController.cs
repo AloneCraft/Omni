@@ -235,8 +235,11 @@ namespace Omni.Verification
             if (!Application.isPlaying || m_Specs == null || m_Specs.Length != 4)
                 return;
 
-            // 共通操作は左上、回帰UIは右上にあるため、照明の読込口の下へ重ねずに置く。
-            GUILayout.BeginArea(new Rect(12f, 425f, 390f, 270f), GUI.skin.box);
+            // 左端は共通操作パネルが使うため、右上の照明の読込口（高さ205）の下へ重ねずに置く。Hキーで隠れる。
+            if (!OmniVerificationUiVisibility.BeginRightImguiArea(
+                    390f, 270f, OmniVerificationUiVisibility.Margin + 205f + 8f, out Rect area))
+                return;
+            GUILayout.BeginArea(area, GUI.skin.box);
             GUILayout.Label("Scale / distance inspection (runtime only)");
             GUILayout.Label("1-4: teleport, 0: back, RMB+WASDQE: move, Shift: fast");
             for (int index = 0; index < m_Specs.Length; index++)
@@ -251,6 +254,7 @@ namespace Omni.Verification
             GUILayout.Label("Selected: " +
                 (string.IsNullOrEmpty(SelectedPatternId) ? "regression view" : SelectedPatternId));
             GUILayout.EndArea();
+            OmniVerificationUiVisibility.EndImgui();
         }
 
         public bool SelectPattern(int index)
