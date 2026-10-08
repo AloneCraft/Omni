@@ -176,3 +176,9 @@ __pycache__/
 # Release packaging output (Packaging/build_packages.py)
 /dist/
 /Packaging/**/__pycache__/
+
+# 生成可能なものはgitで管理しない（例外は Docs/OmniUniversalInvariants.md の「生成物」節）。
+# 録画の出力と、Recorder の package sample（再取り込み可能）および手元専用の録画コード。
+/records/
+/Assets/Samples/Recorder/
+/Assets/Samples/Recorder.meta
