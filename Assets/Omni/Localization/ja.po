@@ -249,7 +249,7 @@ msgstr "Scene ViewカメラのLogical座標です。\n値を入力してEnterを
 msgid "The orientation of the Scene View camera (Euler angles, in degrees).\nEnter a value and press Enter to change the orientation while keeping the position."
 msgstr "Scene Viewカメラの向き（オイラー角、度）です。\n値を入力してEnterを押すと、位置を保ったまま向きを変えます。"
 
-msgid "The absolute world-space orientation of the Scene View camera (World Euler angles, in degrees).\nRMB navigation uses the World or View rotation basis selected in Omni Settings; these fields are not yaw/pitch/roll controls.\nEnter a value and press Enter to change the orientation while keeping the position."
+msgid "The absolute world-space orientation of the Scene View camera (World Euler angles, in degrees).\nRMB navigation uses the rotation basis selected in Omni Settings; these fields are not yaw/pitch/roll controls.\nEnter a value and press Enter to change the orientation while keeping the position."
 msgstr "Scene Viewカメラのワールド空間での絶対的な向き（World Euler角、度）です。\nRMB操作にはOmni Settingsで選択した「ワールド」または「視点」の回転基準を使用します。この欄はヨー・ピッチ・ロールの操作ではありません。\n値を入力してEnterを押すと、位置を保ったまま向きを変えます。"
 
 msgid "Position"
@@ -2136,11 +2136,14 @@ msgstr "飛行速度(RMB+WASD)は選択対象までの距離に追従。\nRMB+�
 msgid "RMB Rotation Basis"
 msgstr "RMB回転基準"
 
-msgid "World"
-msgstr "ワールド"
+msgid "World Lock"
+msgstr "ワールド固定"
 
-msgid "View"
-msgstr "ビュー"
+msgid "View Lock"
+msgstr "ビュー固定"
+
+msgid "Roll Lock"
+msgstr "ロール固定"
 
 msgid "While Omni Navigator is visible, World rotates horizontally around the world Y axis. View rotates around the camera up axis captured when RMB is pressed. Vertical look uses the yawed camera right axis in both modes."
 msgstr "Omni Navigatorの表示中、ワールドはワールドY軸を中心に水平回転します。視点はRMB押下時に記録したカメラ上軸を中心に回転します。上下の見回しは、どちらのモードでもヨー適用後のカメラ右軸を使用します。"
@@ -3201,11 +3204,11 @@ msgstr "操作・表示設定"
 msgid "View Editing"
 msgstr "視点編集"
 
-msgid "Open Source Inspector"
-msgstr "設定元のInspectorを開く"
+msgid "Source Inspector"
+msgstr "設定元Inspector"
 
-msgid "Align to Source Camera"
-msgstr "設定元カメラへ視点を合わせる"
+msgid "Position Sync"
+msgstr "位置を同期"
 
 msgid "Before Warp"
 msgstr "変形前"
@@ -3216,8 +3219,8 @@ msgstr "変形後"
 msgid "Connect Corresponding Points"
 msgstr "対応点を結ぶ"
 
-msgid "World uses the world Y axis for horizontal look and switches smoothly to the captured camera up axis near a straight up or down view to prevent roll. View always uses the camera up axis captured when RMB is pressed."
-msgstr "ワールドは通常、水平回転にワールドY軸を使います。真上・真下付近ではロールを防ぐため、RMBを押した時点のカメラ上方向へ滑らかに切り替えます。視点は常にRMBを押した時点のカメラ上方向を使います。"
+msgid "World Lock: horizontal look turns around the world Y axis (switching smoothly to the captured camera up axis near a straight up or down view to prevent roll).\nView Lock: horizontal look always turns around the camera up axis captured when RMB is pressed.\nRoll Lock: keeps the roll (tilt from the horizon) captured when RMB is pressed and only changes pitch and yaw."
+msgstr "ワールド固定: 水平回転にワールドY軸を使います。真上・真下付近ではロールを防ぐため、RMBを押した時点のカメラ上方向へ滑らかに切り替えます。\nビュー固定: 水平回転に常にRMBを押した時点のカメラ上方向を使います。\nロール固定: RMBを押した時点のロール(水平線に対する傾き)を保ち、ピッチとヨーだけを変えます。"
 
 msgid "[RadialApplier] Switched {0} persistent Material(s) in place; references are unchanged (Renderer {1}, Terrain {2})."
 msgstr "[RadialApplier] 永続Material {0}件のShaderを同一アセット上で切り替えました。参照は維持されています（Renderer {1}、Terrain {2}）。"
@@ -4026,3 +4029,33 @@ msgstr "視線の警告があります。行を選ぶと詳細が出ます。"
 
 msgid "Shader Graphs listed here do not show the Radial view-direction warning while their content matches the recorded fingerprint. Remove an entry, or clear all, to bring the warnings back."
 msgstr "ここにある Shader Graph は、内容が記録した指紋と合う間、Radial の視線の警告を出しません。項目を消すか、すべて解除すると警告が戻ります。"
+
+msgid "⚠ This scene has no objects drawn with logarithmic (Radial) materials, so distant objects cannot be drawn correctly. Switch to \"{0}\" in Omni Manager."
+msgstr "⚠ このSceneには対数(Radial)マテリアルで描く物体がないため、遠くを正しく描けません。Omni Managerで「{0}」に切り替えてください。"
+
+msgid "⚠ \"{0}\" uses a standard material, so distant objects cannot be drawn correctly. Switch to \"{1}\" in Omni Manager."
+msgstr "⚠ 「{0}」が標準マテリアルのため、遠くを正しく描けません。Omni Managerで「{1}」に切り替えてください。"
+
+msgid "⚠ Waiting for the scene to update before the high-precision viewport can be used."
+msgstr "⚠ 高精度ビューポートを使う前のSceneの更新を待っています。"
+
+msgid "Switch in Omni Manager"
+msgstr "Omni Managerで切り替える"
+
+msgid "Opens Omni Manager and highlights the \"Logarithmic Rendering\" option to select."
+msgstr "Omni Managerを開き、選ぶ「対数レンダリング」を枠で示します。"
+
+msgid "Select Object"
+msgstr "対象を選択"
+
+msgid "Selects the object that uses a standard material."
+msgstr "標準マテリアルを使っている物体を選択します。"
+
+msgid "While checked, the Scene View's eye position follows the reference camera every frame (also while the camera moves in Play Mode). The orientation is not changed, so you can click the X/Y/Z axes of the view gizmo to see the warp from each direction."
+msgstr "チェック中は、Scene Viewの目の位置を毎フレーム設定元カメラの位置に合わせます(Play中にカメラが動いても追従します)。向きは変えないので、視点ギズモのX/Y/Z軸をクリックして各方向から変形を見られます。"
+
+msgid "Align Rotation"
+msgstr "向きを合わせる"
+
+msgid "Aligns the Scene View's orientation and vertical field of view to the reference camera once, keeping the eye position.\nIf the reference camera uses part of a split screen, the aspect ratio differs from the Scene View window, so the horizontal framing will not match exactly (the vertical framing does match). When the reference camera is Orthographic, only the orientation is aligned."
+msgstr "目の位置を保ったまま、Scene Viewの向きと垂直画角を設定元カメラに1回だけ合わせます。\n設定元カメラが画面分割の一部を使う場合、縦横比がScene Viewと異なるため横方向の写る範囲は完全には一致しません(縦方向は一致します)。設定元カメラがOrthographicの場合は向きだけを合わせます。"

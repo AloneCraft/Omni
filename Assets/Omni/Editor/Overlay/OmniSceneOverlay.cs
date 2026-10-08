@@ -49,6 +49,8 @@ namespace Omni.Editor.Overlay
         internal const string RadialDetailsName = "omni-radial-details";
         internal const string ShowRadialDriverToggleName = "omni-show-radial-driver";
         internal const string SyncToggleName = "omni-sync";
+        internal const string SyncRotationButtonName = "omni-sync-rotation";
+        internal const string SyncRowName = "omni-sync-row";
         internal const string StandardDisplayModeFieldName = "omni-standard-display-mode";
         internal const string RadialDisplayModeFieldName = "omni-radial-display-mode";
         internal const string ConnectionWireToggleName = "omni-connection-wire";
@@ -62,6 +64,9 @@ namespace Omni.Editor.Overlay
         internal const string RotationYFieldName = "omni-coordinate-rotation-y";
         internal const string RotationZFieldName = "omni-coordinate-rotation-z";
         internal const string PrecisionWarningLabelName = "omni-precision-warning";
+        internal const string PrecisionActionsName = "omni-precision-actions";
+        internal const string PrecisionOpenSwitchButtonName = "omni-precision-open-switch";
+        internal const string PrecisionSelectCulpritButtonName = "omni-precision-select-culprit";
         internal const string NavigationStatusLabelName = "omni-navigation-status";
         internal const string ManagerToggleName = "omni-manager-visible";
         internal const string ManagerToggleContainerName = "omni-manager-entry";
@@ -789,19 +794,23 @@ namespace Omni.Editor.Overlay
             SceneView ownerSceneView,
             Action repaint)
         {
-            var labels = new List<string>
+            var labels = new List<string>();
+            foreach (OmniLookRotationBasis choice in OmniSettingsOverlay.LookRotationBasisChoices)
             {
-                OmniL10n.Tr("World"),
-                OmniL10n.Tr("View"),
-            };
+                labels.Add(OmniSettingsOverlay.ResolveLookRotationBasisLabel(choice));
+            }
+
             var field = new DropdownField(
                 OmniL10n.Tr("RMB Rotation Basis"), labels, 0)
             {
                 name = OmniSettingsOverlay.LookRotationBasisFieldName,
                 tooltip = OmniL10n.Tr(
-                    "World uses the world Y axis for horizontal look and switches smoothly to the " +
-                    "captured camera up axis near a straight up or down view to prevent roll. " +
-                    "View always uses the camera up axis captured when RMB is pressed."),
+                    "World Lock: horizontal look turns around the world Y axis (switching smoothly " +
+                    "to the captured camera up axis near a straight up or down view to prevent roll).\n" +
+                    "View Lock: horizontal look always turns around the camera up axis captured when " +
+                    "RMB is pressed.\n" +
+                    "Roll Lock: keeps the roll (tilt from the horizon) captured when RMB is pressed " +
+                    "and only changes pitch and yaw."),
             };
             field.AddToClassList("omni-primary-control");
             field.SetValueWithoutNotify(OmniSettingsOverlay.ResolveLookRotationBasisLabel(
@@ -891,6 +900,39 @@ namespace Omni.Editor.Overlay
             precisionLabel.style.whiteSpace = WhiteSpace.Normal;
             precisionLabel.style.color = new Color(1.0f, 0.72f, 0.25f);
 
+            // 警告に対処の導線を付けます。押すとOmni Managerを開き、「対数レンダリング」のラジオを
+            // 点滅枠と「ここを選択」で示します（OmniRadialSwitchGuidanceと同じ案内）。
+            UnityEngine.Object precisionCulprit = null;
+            var precisionActions = new VisualElement
+            {
+                name = PrecisionActionsName,
+                style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap, marginBottom = 2.0f },
+            };
+            var openSwitchButton = new Button(() =>
+                OmniManagerOverlayBridge.OpenGuide(OmniManagerOverlayBridge.GuideLogarithmicRendering))
+            {
+                name = PrecisionOpenSwitchButtonName,
+                text = OmniL10n.Tr("Switch in Omni Manager"),
+                tooltip = OmniL10n.Tr(
+                    "Opens Omni Manager and highlights the \"Logarithmic Rendering\" option to select."),
+            };
+            var selectCulpritButton = new Button(() =>
+            {
+                if (precisionCulprit != null)
+                {
+                    Selection.activeObject = precisionCulprit;
+                    EditorGUIUtility.PingObject(precisionCulprit);
+                }
+            })
+            {
+                name = PrecisionSelectCulpritButtonName,
+                text = OmniL10n.Tr("Select Object"),
+                tooltip = OmniL10n.Tr("Selects the object that uses a standard material."),
+            };
+            precisionActions.Add(openSwitchButton);
+            precisionActions.Add(selectCulpritButton);
+            precisionActions.style.display = DisplayStyle.None;
+
             var navigationLabel = new SelectableLabel { name = NavigationStatusLabelName };
             navigationLabel.style.whiteSpace = WhiteSpace.Normal;
 
@@ -918,7 +960,7 @@ namespace Omni.Editor.Overlay
             string rotationTooltip = OmniL10n.Tr(
                 "The absolute world-space orientation of the Scene View camera " +
                 "(World Euler angles, in degrees).\n" +
-                "RMB navigation uses the World or View rotation basis selected in Omni Settings; " +
+                "RMB navigation uses the rotation basis selected in Omni Settings; " +
                 "these fields are not yaw/pitch/roll controls.\n" +
                 "Enter a value and press Enter to change the orientation while keeping the position.");
             foreach (DoubleField field in rotationFields)
@@ -948,6 +990,7 @@ namespace Omni.Editor.Overlay
             logicalGroup.Add(rotationRow);
 
             root.Add(precisionLabel);
+            root.Add(precisionActions);
             root.Add(navigationLabel);
             root.Add(logicalHeaderLabel);
             root.Add(logicalGroup);
@@ -976,6 +1019,16 @@ namespace Omni.Editor.Overlay
             // 次に位置・角度を確定できたとき、または欄の文字を編集し始めたときまで保持します（UB-023）。
             string coordinateInputError = null;
 
+            void UpdatePrecision()
+            {
+                string warning = BuildPrecisionWarning(
+                    sceneView, out bool offerSwitch, out UnityEngine.Object culprit);
+                precisionLabel.text = ResolvePrecisionLabel(coordinateInputError, warning);
+                precisionCulprit = culprit;
+                precisionActions.style.display = offerSwitch ? DisplayStyle.Flex : DisplayStyle.None;
+                selectCulpritButton.style.display = culprit != null ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+
             // Refreshはカメラ座標が変わった描画でしか呼ばれないため、視点が止まったまま文字を編集しても
             // 警告行が残らないよう、消したときはここで書き直します（UB-023、実機で確認）。
             void ClearCoordinateInputError()
@@ -986,7 +1039,7 @@ namespace Omni.Editor.Overlay
                 }
 
                 coordinateInputError = null;
-                precisionLabel.text = ResolvePrecisionLabel(coordinateInputError, BuildPrecisionWarning(sceneView));
+                UpdatePrecision();
             }
 
             void Refresh()
@@ -1011,7 +1064,7 @@ namespace Omni.Editor.Overlay
                         new float3(unity.x, unity.y, unity.z), out logical);
                 }
 
-                precisionLabel.text = ResolvePrecisionLabel(coordinateInputError, BuildPrecisionWarning(sceneView));
+                UpdatePrecision();
                 navigationLabel.text = BuildNavigationStatus(sceneView);
 
                 if (focusedFields.Count == 0)
@@ -1050,7 +1103,7 @@ namespace Omni.Editor.Overlay
                 {
                     coordinateInputError = OmniL10n.Tr(
                         "⚠ Could not move the position (enter a finite Logical decimal or scientific value).");
-                    precisionLabel.text = ResolvePrecisionLabel(coordinateInputError, BuildPrecisionWarning(sceneView));
+                    UpdatePrecision();
                     // 解析できなかった入力では移動を試みていないため、移動失敗としては記録しない。
                     if (resolved)
                     {
@@ -1098,7 +1151,7 @@ namespace Omni.Editor.Overlay
                     coordinateInputError = OmniL10n.Tr(
                         "⚠ Could not change the orientation (enter a finite angle within the " +
                         "floating-point representable range).");
-                    precisionLabel.text = ResolvePrecisionLabel(coordinateInputError, BuildPrecisionWarning(sceneView));
+                    UpdatePrecision();
                     // 無効な利用者入力はOverlayで説明し、Consoleを汚さない。
                     // 妥当な回転を作れたのに適用できなかった場合だけ製品異常として記録します。
                     if (resolved)
@@ -1259,11 +1312,7 @@ namespace Omni.Editor.Overlay
                 label.style.minWidth = 14.0f;
             }
 
-            VisualElement input = field.Q(className: "unity-base-text-field__input");
-            if (input != null)
-            {
-                input.style.unityTextAlign = TextAnchor.MiddleRight;
-            }
+            OmniNumericFieldStyle.RightAlign(field);
         }
 
         /// <summary>
@@ -1288,8 +1337,20 @@ namespace Omni.Editor.Overlay
         /// </description></item>
         /// </list>
         /// </remarks>
-        private static string BuildPrecisionWarning(SceneView sceneView)
+        private static string BuildPrecisionWarning(SceneView sceneView) =>
+            BuildPrecisionWarning(sceneView, out _, out _);
+
+        /// <summary>
+        /// 警告文に加え、利用者が取れる対処（Omni Managerで対数レンダリングへ切り替える、
+        /// 原因の物体を選択する）を返します。
+        /// </summary>
+        /// <param name="offerSwitch">Omni Managerの「対数レンダリング」へ案内すべきときtrue。</param>
+        /// <param name="culprit">原因の物体。特定できないときはnull。</param>
+        internal static string BuildPrecisionWarning(
+            SceneView sceneView, out bool offerSwitch, out UnityEngine.Object culprit)
         {
+            offerSwitch = false;
+            culprit = null;
             if (sceneView == null || sceneView.camera == null)
             {
                 return string.Empty;
@@ -1301,11 +1362,30 @@ namespace Omni.Editor.Overlay
                 state.IsRadialSceneViewActive;
 
             if (wantsViewport &&
-                RadialGlobalRenderSystem.TryGetViewportVeto(out string veto))
+                RadialGlobalRenderSystem.TryGetViewportVeto(
+                    out ViewportVetoKind vetoKind, out UnityEngine.Object vetoCulprit))
             {
-                return OmniL10n.Tr(
-                    "⚠ The high-precision viewport is disabled ({0}). Outside the real-space extent " +
-                    "(viewpoint), rendering will be incorrect.", veto);
+                // 対処の語はOmni Managerのラジオのラベルと同じ訳を差し込み、画面上で一致させます。
+                string logarithmicRendering = OmniL10n.Tr("Logarithmic Rendering");
+                switch (vetoKind)
+                {
+                    case ViewportVetoKind.NoRadialTargets:
+                        offerSwitch = true;
+                        return OmniL10n.Tr(
+                            "⚠ This scene has no objects drawn with logarithmic (Radial) materials, so " +
+                            "distant objects cannot be drawn correctly. Switch to \"{0}\" in Omni Manager.",
+                            logarithmicRendering);
+                    case ViewportVetoKind.StandardMaterial:
+                        offerSwitch = true;
+                        culprit = vetoCulprit;
+                        return OmniL10n.Tr(
+                            "⚠ \"{0}\" uses a standard material, so distant objects cannot be drawn " +
+                            "correctly. Switch to \"{1}\" in Omni Manager.",
+                            vetoCulprit != null ? vetoCulprit.name : "?", logarithmicRendering);
+                    default:
+                        return OmniL10n.Tr(
+                            "⚠ Waiting for the scene to update before the high-precision viewport can be used.");
+                }
             }
 
             if (!Omni.Logical.SceneViewViewportController.IsPositionRepresentable(sceneView))
@@ -1460,7 +1540,7 @@ namespace Omni.Editor.Overlay
                     "Subjective: apply the selected RadialCamera's settings to this Scene View and " +
                     "look at the logical space from this Scene View itself."),
             };
-            var showRadialDriverToggle = new Toggle(OmniL10n.Tr("Open Source Inspector"))
+            var showRadialDriverToggle = new Toggle(OmniL10n.Tr("Source Inspector"))
             {
                 name = ShowRadialDriverToggleName,
                 tooltip = OmniL10n.Tr(
@@ -1468,21 +1548,74 @@ namespace Omni.Editor.Overlay
                     "window locked to that target. The Hierarchy selection does not change.\n" +
                     "Closing the window by hand also unchecks this automatically."),
             };
-            var syncButton = new Button
+            var syncButton = new Toggle(OmniL10n.Tr("Position Sync"))
             {
                 name = SyncToggleName,
-                text = OmniL10n.Tr("Align to Source Camera"),
+                value = state.FollowSourceCamera,
                 tooltip = OmniL10n.Tr(
-                    "Aligns the Scene View's position, orientation, and vertical field of view to " +
-                    "the reference camera only at the moment you press this. After aligning, you can " +
-                    "keep operating manually as usual\n" +
-                    "(a persistent sync would silently overwrite manual orbit or angle-field rotation " +
-                    "input every frame, so this is a one-shot action instead).\n" +
-                    "If the reference camera uses part of a split screen, the aspect ratio differs from " +
-                    "the Scene View window, so the horizontal framing will not match exactly\n" +
-                    "(the vertical framing does match). When the reference camera is Orthographic, only " +
-                    "the position and orientation are aligned; the field of view is not synced."),
+                    "While checked, the Scene View's eye position follows the reference camera every " +
+                    "frame (also while the camera moves in Play Mode). The orientation is not changed, " +
+                    "so you can click the X/Y/Z axes of the view gizmo to see the warp from each " +
+                    "direction."),
             };
+            var syncRotationButton = new Button(() => controller.RequestRotationSync())
+            {
+                name = SyncRotationButtonName,
+                text = OmniL10n.Tr("Align Rotation"),
+                tooltip = OmniL10n.Tr(
+                    "Aligns the Scene View's orientation and vertical field of view to the reference " +
+                    "camera once, keeping the eye position.\n" +
+                    "If the reference camera uses part of a split screen, the aspect ratio differs from " +
+                    "the Scene View window, so the horizontal framing will not match exactly " +
+                    "(the vertical framing does match). When the reference camera is Orthographic, only " +
+                    "the orientation is aligned."),
+            };
+            // 位置の同期チェックと向きの一回合わせは同じ行に並べます。
+            var syncRow = new VisualElement
+            {
+                name = SyncRowName,
+                style = { flexDirection = FlexDirection.Row, alignItems = Align.Center },
+            };
+            // Toggleは既定の余白と最小高さ(26px)を持ちます。ボタンの既定余白が加わると縦位置が
+            // ずれるため、どちらも余白を0にして行の中央へ揃えます。
+            syncButton.style.flexGrow = 0.0f;
+            syncButton.style.marginTop = 0.0f;
+            syncButton.style.marginBottom = 0.0f;
+            syncButton.style.alignSelf = Align.Center;
+            syncRotationButton.style.marginTop = 0.0f;
+            syncRotationButton.style.marginBottom = 0.0f;
+            syncRotationButton.style.marginLeft = 8.0f;
+            syncRotationButton.style.alignSelf = Align.Center;
+            syncRow.style.minHeight = 26.0f;
+
+            // それでも残るずれ(Toggle内部のチェック欄の余白)は、レイアウト確定後にチェック欄の
+            // 縦中心へボタンの縦中心を合わせて補正します。差が収まれば再調整は止まります。
+            void AlignSyncButtonToCheckmark()
+            {
+                VisualElement checkmark = syncButton.Q(className: "unity-toggle__checkmark")
+                    ?? syncButton.Q(className: "unity-toggle__input");
+                if (checkmark == null || syncRotationButton.panel == null ||
+                    float.IsNaN(checkmark.worldBound.y) || checkmark.worldBound.height <= 0.0f ||
+                    float.IsNaN(syncRotationButton.worldBound.y))
+                {
+                    return;
+                }
+
+                float delta = checkmark.worldBound.center.y - syncRotationButton.worldBound.center.y;
+                if (Mathf.Abs(delta) < 0.5f)
+                {
+                    return;
+                }
+
+                float margin = syncRotationButton.resolvedStyle.marginTop + delta;
+                syncRotationButton.style.alignSelf = Align.FlexStart;
+                syncRotationButton.style.marginTop = Mathf.Max(0.0f, margin);
+            }
+
+            syncRotationButton.RegisterCallback<GeometryChangedEvent>(_ => AlignSyncButtonToCheckmark());
+            syncButton.RegisterCallback<GeometryChangedEvent>(_ => AlignSyncButtonToCheckmark());
+            syncRow.Add(syncButton);
+            syncRow.Add(syncRotationButton);
 
             // ── Standard / Radial 比較表示 ──
             var standardDisplayModeField = new EnumField(OmniL10n.Tr("Before Warp"), state.StandardDisplayMode)
@@ -1600,9 +1733,93 @@ namespace Omni.Editor.Overlay
             }
 
             root.Add(warpCameraRow);
+            // 全行のラベル幅を「最長ラベルの文字幅」へ動的にそろえ、入力部の左端も揃えます。
+            // 文字幅が変わる（言語切替など）たびに共通幅を取り直し、残るレイアウト上の
+            // 微小なずれ（余白・枠）は、視点ドロップダウンとの左端の差だけラベル幅へ足し引きします。
+            VisualElement viewpointInput = viewpointField.Q(className: "unity-base-field__input");
+            var alignRows = new List<(VisualElement input, VisualElement label, string text)>
+            {
+                (viewpointInput, viewpointField.labelElement, viewpointField.label),
+                (showRadialDriverToggle.Q(className: "unity-toggle__checkmark") ?? showRadialDriverToggle.Q(className: "unity-toggle__input"), showRadialDriverToggle.labelElement, showRadialDriverToggle.label),
+                (syncButton.Q(className: "unity-toggle__checkmark") ?? syncButton.Q(className: "unity-toggle__input"), syncButton.labelElement, syncButton.label),
+                (connectionWireToggle.Q(className: "unity-toggle__checkmark") ?? connectionWireToggle.Q(className: "unity-toggle__input"), connectionWireToggle.labelElement, connectionWireToggle.label),
+                (standardDisplayModeField.Q(className: "unity-base-field__input"), standardDisplayModeField.labelElement, standardDisplayModeField.label),
+                (radialDisplayModeField.Q(className: "unity-base-field__input"), radialDisplayModeField.labelElement, radialDisplayModeField.label),
+                (warpCameraButton, warpCameraLabel, OmniL10n.Tr("RadialCamera")),
+            };
+            float appliedLabelWidth = -1.0f;
+            const float LabelPadding = 12.0f;
+
+            void AlignInputsToViewpoint()
+            {
+                if (viewpointInput == null || viewpointInput.panel == null ||
+                    float.IsNaN(viewpointInput.worldBound.x))
+                {
+                    return;
+                }
+
+                // RMB回転基準は別Rootにあるため、同じPanelから探して同じ表へ加えます。
+                var rows = new List<(VisualElement input, VisualElement label, string text)>(alignRows);
+                if (viewpointInput.panel.visualTree.Q(OmniSettingsOverlay.LookRotationBasisFieldName)
+                    is BaseField<string> look)
+                {
+                    rows.Add((look.Q(className: "unity-base-field__input"), look.labelElement, look.label));
+                }
+
+                // 共通幅 = 最長テキスト幅 + 余白。Overlay自体はmaxWidthの範囲で広がります。
+                float commonWidth = 0.0f;
+                foreach ((VisualElement _, VisualElement label, string text) in rows)
+                {
+                    commonWidth = Mathf.Max(commonWidth, viewpointField.labelElement.MeasureTextSize(
+                        text ?? string.Empty, 0.0f, VisualElement.MeasureMode.Undefined,
+                        0.0f, VisualElement.MeasureMode.Undefined).x);
+                }
+
+                commonWidth = Mathf.Ceil(commonWidth) + LabelPadding;
+                if (!Mathf.Approximately(commonWidth, appliedLabelWidth))
+                {
+                    appliedLabelWidth = commonWidth;
+                    foreach ((VisualElement _, VisualElement label, string _) in rows)
+                    {
+                        label.style.width = commonWidth;
+                        label.style.minWidth = commonWidth;
+                        label.style.flexShrink = 0.0f;
+                    }
+
+                    // 幅を取り直した直後は再レイアウト後の差分で微調整します。
+                    return;
+                }
+
+                float targetX = viewpointInput.worldBound.x;
+                foreach ((VisualElement input, VisualElement label, string _) in rows)
+                {
+                    if (input == null || label == null || input.resolvedStyle.display == DisplayStyle.None ||
+                        float.IsNaN(input.worldBound.x) || input.worldBound.width <= 0.0f)
+                    {
+                        continue;
+                    }
+
+                    float delta = targetX - input.worldBound.x;
+                    if (Mathf.Abs(delta) < 0.5f)
+                    {
+                        continue;
+                    }
+
+                    float width = Mathf.Max(0.0f, label.resolvedStyle.width + delta);
+                    label.style.width = width;
+                    label.style.minWidth = width;
+                    label.style.flexShrink = 0.0f;
+                }
+            }
+
+            viewpointField.RegisterCallback<GeometryChangedEvent>(_ => AlignInputsToViewpoint());
+            foreach ((VisualElement input, VisualElement _, string _) in alignRows)
+            {
+                input?.RegisterCallback<GeometryChangedEvent>(_ => AlignInputsToViewpoint());
+            }
             radialDetails.Add(viewpointField);
             radialDetails.Add(showRadialDriverToggle);
-            radialDetails.Add(syncButton);
+            radialDetails.Add(syncRow);
             radialDetails.Add(standardDisplayModeField);
             radialDetails.Add(radialDisplayModeField);
             radialDetails.Add(connectionWireToggle);
@@ -1623,6 +1840,7 @@ namespace Omni.Editor.Overlay
                     standardDisplayModeField.SetValueWithoutNotify(state.StandardDisplayMode);
                     radialDisplayModeField.SetValueWithoutNotify(state.RadialDisplayMode);
                     connectionWireToggle.SetValueWithoutNotify(state.ConnectionWireEnabled);
+                    syncButton.SetValueWithoutNotify(state.FollowSourceCamera);
                 }
                 finally
                 {
@@ -1643,7 +1861,13 @@ namespace Omni.Editor.Overlay
                 OmniInspectorTargets.SetPropertyEditorOpen(
                     OmniInspectorTargets.ResolveActiveRadialDriver(state),
                     change.newValue));
-            syncButton.clicked += () => controller.RequestViewSync();
+            syncButton.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetFollowSourceCamera(change.newValue);
+                }
+            });
             standardDisplayModeField.RegisterValueChangedCallback(change =>
             {
                 if (!isRefreshing)
@@ -1844,6 +2068,42 @@ namespace Omni.Editor.Overlay
         internal static void SetOpenHandlerForTests(Action openHandler)
         {
             SetOpenHandler(openHandler);
+        }
+
+        /// <summary>案内で示す、Omni Managerの「対数レンダリング」ラジオの識別子です。</summary>
+        public const string GuideLogarithmicRendering = "logarithmic-rendering";
+
+        private static Action<string> s_GuideHandler;
+
+        /// <summary>
+        /// Omni Managerを開いて操作する場所を枠で示す処理を登録します（Managerアセンブリから呼びます）。
+        /// </summary>
+        public static void RegisterGuideHandler(Action<string> guideHandler)
+        {
+            s_GuideHandler = guideHandler ?? throw new ArgumentNullException(nameof(guideHandler));
+        }
+
+        /// <summary>登録済みの案内処理を差し替えます（テスト用）。戻り値は差し替え前の処理です。</summary>
+        internal static Action<string> SetGuideHandlerForTests(Action<string> guideHandler)
+        {
+            Action<string> previous = s_GuideHandler;
+            s_GuideHandler = guideHandler;
+            return previous;
+        }
+
+        /// <summary>
+        /// Omni Managerを開き、<paramref name="target"/>の操作を点滅枠と「ここを選択」で示します。
+        /// 案内処理が未登録ならManagerを開くだけにします。
+        /// </summary>
+        public static void OpenGuide(string target)
+        {
+            if (s_GuideHandler != null)
+            {
+                s_GuideHandler(target);
+                return;
+            }
+
+            SetVisible(true);
         }
 
         /// <summary>

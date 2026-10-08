@@ -12,6 +12,25 @@ using UnityEngine.Rendering.Universal;
 namespace Omni
 {
     /// <summary>
+    /// Scene Viewの高精度（仮想）ビューポートを使えない理由の種類です。
+    /// UIはこの種類から利用者へ対処（対数レンダリングへの切替など）を案内します。
+    /// </summary>
+    public enum ViewportVetoKind
+    {
+        /// <summary>拒否はありません。</summary>
+        None = 0,
+
+        /// <summary>対象の収集・判定が未完了、または破棄済みの対象を収集した一時状態です。</summary>
+        Pending = 1,
+
+        /// <summary>読み込み中のSceneに対数(Radial)で描ける物体が1つもありません。</summary>
+        NoRadialTargets = 2,
+
+        /// <summary>LogicalTransform外のRenderer／Terrainが標準マテリアルのままです。</summary>
+        StandardMaterial = 3,
+    }
+
+    /// <summary>
     /// RadialGlobal対数ワープのcamera共有packetと、Logical/特殊Renderer用の精密
     /// MaterialPropertyBlockを配布する描画システムです。ordinary opaque MeshRendererは
     /// unity_ObjectToWorldを使う共有経路へ移し、CameraごとのRenderer走査を行いません。
@@ -473,6 +492,8 @@ namespace Omni
         private static bool s_ViewportVetoCacheValid;
         private static bool s_HasViewportVeto = true;
         private static string s_ViewportVetoReason = ViewportVetoPendingReason;
+        private static ViewportVetoKind s_ViewportVetoKind = ViewportVetoKind.Pending;
+        private static UnityEngine.Object s_ViewportVetoCulprit;
         private static long s_ViewportVetoRefreshCount;
         private static long s_ViewportVetoRendererScanCount;
         private static long s_ViewportVetoMaterialReadCount;
@@ -1076,6 +1097,26 @@ namespace Omni
                 : true;
         }
 
+        /// <summary>
+        /// 仮想ビューポートを拒否している理由を、UIが対処を案内できる種類と対象で返します。
+        /// </summary>
+        /// <param name="kind">拒否の種類。拒否が無い場合は<see cref="ViewportVetoKind.None"/>です。</param>
+        /// <param name="culprit">原因のRenderer／Terrain。特定できない場合は<c>null</c>です。</param>
+        public static bool TryGetViewportVeto(out ViewportVetoKind kind, out UnityEngine.Object culprit)
+        {
+            EnsureTargetsCollected();
+            if (!s_ViewportVetoCacheValid)
+            {
+                kind = ViewportVetoKind.Pending;
+                culprit = null;
+                return true;
+            }
+
+            kind = s_HasViewportVeto ? s_ViewportVetoKind : ViewportVetoKind.None;
+            culprit = s_HasViewportVeto ? s_ViewportVetoCulprit : null;
+            return s_HasViewportVeto;
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetAdditionalSharedCameraPacketTargetRegistrations()
         {
@@ -1361,6 +1402,8 @@ namespace Omni
             s_ViewportVetoCacheValid = false;
             s_HasViewportVeto = true;
             s_ViewportVetoReason = ViewportVetoPendingReason;
+            s_ViewportVetoKind = ViewportVetoKind.Pending;
+            s_ViewportVetoCulprit = null;
             ViewportVetoInvalidated?.Invoke();
         }
 
@@ -1855,6 +1898,8 @@ namespace Omni
             s_ViewportVetoRefreshCount++;
             s_HasViewportVeto = true;
             s_ViewportVetoReason = null;
+            s_ViewportVetoKind = ViewportVetoKind.Pending;
+            s_ViewportVetoCulprit = null;
 
             // Scene MeshをBRGやEntities Graphicsが所有すると、元MeshRendererはLegacy収集対象から
             // 外れます。そのSceneを「Radial対象なし」と判定すると描画は正常なのに高精度Scene View
@@ -1870,7 +1915,7 @@ namespace Omni
                 !hasAdditionalTargets)
             {
                 SetViewportVeto(
-                    OmniL10n.Tr("There are no Radial targets"));
+                    OmniL10n.Tr("There are no Radial targets"), ViewportVetoKind.NoRadialTargets, null);
                 return;
             }
 
@@ -1881,7 +1926,7 @@ namespace Omni
                 if (renderer == null)
                 {
                     SetViewportVeto(
-                        OmniL10n.Tr("A destroyed Renderer was collected"));
+                        OmniL10n.Tr("A destroyed Renderer was collected"), ViewportVetoKind.Pending, null);
                     return;
                 }
 
@@ -1899,7 +1944,7 @@ namespace Omni
 
                 SetViewportVeto(OmniL10n.Tr(
                     "'{0}''s material does not support high-precision object-relative coordinates",
-                    renderer.name));
+                    renderer.name), ViewportVetoKind.StandardMaterial, renderer);
                 return;
             }
 
@@ -1909,7 +1954,7 @@ namespace Omni
                 if (terrain == null)
                 {
                     SetViewportVeto(
-                        OmniL10n.Tr("A destroyed Terrain was collected"));
+                        OmniL10n.Tr("A destroyed Terrain was collected"), ViewportVetoKind.Pending, null);
                     return;
                 }
 
@@ -1926,20 +1971,25 @@ namespace Omni
 
                 SetViewportVeto(OmniL10n.Tr(
                     "'{0}''s Terrain material does not support high-precision object-relative coordinates",
-                    terrain.name));
+                    terrain.name), ViewportVetoKind.StandardMaterial, terrain);
                 return;
             }
 
             s_HasViewportVeto = false;
             s_ViewportVetoReason = null;
+            s_ViewportVetoKind = ViewportVetoKind.None;
+            s_ViewportVetoCulprit = null;
             s_ViewportVetoCacheValid = true;
         }
 
         /// <summary>再計算済みのfail-open vetoと理由文字列を同時に確定します。</summary>
-        private static void SetViewportVeto(string reason)
+        private static void SetViewportVeto(
+            string reason, ViewportVetoKind kind, UnityEngine.Object culprit)
         {
             s_HasViewportVeto = true;
             s_ViewportVetoReason = reason;
+            s_ViewportVetoKind = kind;
+            s_ViewportVetoCulprit = culprit;
             s_ViewportVetoCacheValid = true;
         }
 

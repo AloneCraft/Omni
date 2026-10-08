@@ -50,19 +50,22 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>
-        /// 「基準カメラに視点を合わせる」を1回だけ要求します。
+        /// 設定元カメラへの視点の追従を切り替えます。ONの間は毎フレーム視点が上書きされます。
         /// </summary>
-        /// <remarks>
-        /// 以前は持続的なトグルでしたが、ONの間毎フレーム基準カメラの回転を強制代入し
-        /// 続けるため、手動オービットや角度入力欄からの回転設定が1リペイントで無言で
-        /// 元へ戻される不具合がありました（実機で確認済み。<c>TrySyncViewToWarpCamera</c>の
-        /// doc参照）。単発の要求にすることで、合わせた直後から手動操作を自由に受け付けます。
-        /// </remarks>
-        internal void RequestViewSync()
+        internal void SetFollowSourceCamera(bool value)
         {
             if (m_IsDisposed) return;
 
-            State.PendingViewSync = true;
+            State.FollowSourceCamera = value;
+        }
+
+        /// <summary>目の位置を保ったまま、設定元カメラの向きと画角へ1回だけ合わせます。</summary>
+        internal void RequestRotationSync()
+        {
+            if (m_IsDisposed) return;
+
+            State.PendingRotationSync = true;
+            m_Repaint();
         }
 
         internal void SetOrthoLogGridEnabled(bool value)

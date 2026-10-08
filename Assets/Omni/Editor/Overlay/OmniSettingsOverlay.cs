@@ -686,6 +686,15 @@ namespace Omni.Editor.Overlay
                 tooltip = OmniL10n.Tr("Inverts the vertical direction of the RMB look."),
             };
 
+            foreach (VisualElement numericField in new VisualElement[]
+            {
+                flightAutoSpeedSecondsField, flightSpeedBaseField, flightSpeedStepRatioField,
+                approachMinimumSurfaceDistanceField, scrollThresholdField, scrollMaxPerEventField,
+            })
+            {
+                OmniNumericFieldStyle.RightAlign(numericField);
+            }
+
             root.Add(header);
             root.Add(helpBox);
             root.Add(flightAutoSpeedSecondsField);
@@ -768,25 +777,36 @@ namespace Omni.Editor.Overlay
             return Refresh;
         }
 
+        /// <summary>RMB回転基準のドロップダウン選択肢を、表示順に返します。</summary>
+        internal static readonly OmniLookRotationBasis[] LookRotationBasisChoices =
+        {
+            OmniLookRotationBasis.World,
+            OmniLookRotationBasis.View,
+            OmniLookRotationBasis.RollLock,
+        };
+
         /// <summary>保存値に対応する、現在のロケールのRMB回転基準ラベルを返します。</summary>
         internal static string ResolveLookRotationBasisLabel(OmniLookRotationBasis basis) =>
-            OmniL10n.Tr(basis == OmniLookRotationBasis.View ? "View" : "World");
+            OmniL10n.Tr(basis switch
+            {
+                OmniLookRotationBasis.View => "View Lock",
+                OmniLookRotationBasis.RollLock => "Roll Lock",
+                _ => "World Lock",
+            });
 
         /// <summary>現在のロケールの表示ラベルを、保存用のRMB回転基準へ変換します。</summary>
         internal static bool TryResolveLookRotationBasisFromLabel(
             string label,
             out OmniLookRotationBasis basis)
         {
-            if (string.Equals(label, OmniL10n.Tr("World"), StringComparison.Ordinal))
+            foreach (OmniLookRotationBasis candidate in LookRotationBasisChoices)
             {
-                basis = OmniLookRotationBasis.World;
-                return true;
-            }
-
-            if (string.Equals(label, OmniL10n.Tr("View"), StringComparison.Ordinal))
-            {
-                basis = OmniLookRotationBasis.View;
-                return true;
+                if (string.Equals(
+                        label, ResolveLookRotationBasisLabel(candidate), StringComparison.Ordinal))
+                {
+                    basis = candidate;
+                    return true;
+                }
             }
 
             basis = OmniLookRotationBasis.World;

@@ -317,6 +317,9 @@ namespace Omni.Editor.SceneViewNavigation
         /// <summary>World基準のYaw軸を開始時View Upへ完全に切り替える平行度です。</summary>
         private const float WorldYawAxisFallbackFullAlignment = 0.999f;
 
+        /// <summary>ロール固定の見回しで許すピッチの絶対値(度)。極での反転を避けます。</summary>
+        private const float RollLockMaxPitchDegrees = 89.9f;
+
         /// <summary>ドラッグDollyで接近・後退の1段階に対応するGUIピクセル数です。</summary>
         /// <remarks>
         /// 80px の右/下ドラッグは、ホイール1段とまったく同じ距離比になります。
@@ -1391,9 +1394,24 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             if (rotationBasis != OmniLookRotationBasis.World &&
-                rotationBasis != OmniLookRotationBasis.View)
+                rotationBasis != OmniLookRotationBasis.View &&
+                rotationBasis != OmniLookRotationBasis.RollLock)
             {
                 return false;
+            }
+
+            if (rotationBasis == OmniLookRotationBasis.RollLock)
+            {
+                // 開始姿勢をUnityのEuler(YXZ順: y=ヨー, x=ピッチ, z=ロール)へ分解し、
+                // ロール(z)を保ったままヨーとピッチだけを加えます。
+                // ピッチは頭上・足元を越えて反転しないよう極の手前で止めます。
+                Vector3 startEuler = normalizedStart.eulerAngles;
+                float startPitch = Mathf.DeltaAngle(0.0f, startEuler.x);
+                float pitch = Mathf.Clamp(
+                    startPitch + pitchDegrees, -RollLockMaxPitchDegrees, RollLockMaxPitchDegrees);
+                Quaternion locked = Quaternion.Euler(pitch, startEuler.y + yawDegrees, startEuler.z);
+                rotation = locked;
+                return IsFinite(rotation);
             }
 
             Vector3 yawAxis;

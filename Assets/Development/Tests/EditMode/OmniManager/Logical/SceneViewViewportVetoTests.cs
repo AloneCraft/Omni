@@ -95,6 +95,15 @@ namespace Omni.Logical
                     "拒否理由が対象を名指ししていません。原因の切り分けに実測が要る状態です。");
                 Assert.That(
                     RadialGlobalRenderSystem.SupportsSceneViewViewport(), Is.False);
+
+                // UIが「対数レンダリングへ切替」と「対象を選択」を案内できるよう、種類と対象を返す。
+                Assert.That(
+                    RadialGlobalRenderSystem.TryGetViewportVeto(
+                        out ViewportVetoKind kind, out Object culprit),
+                    Is.True);
+                Assert.That(kind, Is.EqualTo(ViewportVetoKind.StandardMaterial));
+                Assert.That(culprit, Is.Not.Null);
+                Assert.That(culprit.name, Is.EqualTo("Drawn"));
             }
         }
 

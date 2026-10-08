@@ -19,6 +19,9 @@ namespace Omni.Editor.State
 
         /// <summary>RMB押下時のカメラlocal upを上方向として水平回転します。</summary>
         View = 1,
+
+        /// <summary>RMB押下時のロール（水平線に対する傾き）を固定し、ピッチとヨーだけで見回します。</summary>
+        RollLock = 2,
     }
 
     /// <summary>
@@ -693,7 +696,9 @@ namespace Omni.Editor.State
         }
 
         private static bool IsValidLookRotationBasis(OmniLookRotationBasis value) =>
-            value == OmniLookRotationBasis.World || value == OmniLookRotationBasis.View;
+            value == OmniLookRotationBasis.World ||
+            value == OmniLookRotationBasis.View ||
+            value == OmniLookRotationBasis.RollLock;
 
         /// <summary>
         /// Near Clip設定が厳密な2の冪でなければConsoleへ警告します（強制はしません）。

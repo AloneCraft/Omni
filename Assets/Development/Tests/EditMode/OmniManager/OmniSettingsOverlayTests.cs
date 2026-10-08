@@ -256,7 +256,7 @@ namespace Omni.Editor.Manager.Tests
                 VisualElement first = OmniSceneOverlay.CreateContent(m_SceneView, () => { });
                 Assert.That(
                     first.Q<DropdownField>(OmniSettingsOverlay.LookRotationBasisFieldName).value,
-                    Is.EqualTo("World"));
+                    Is.EqualTo("World Lock"));
 
                 OmniEditorSettings.instance.LookRotationBasis = OmniLookRotationBasis.View;
                 VisualElement second = OmniSceneOverlay.CreateContent(secondSceneView, () => { });
@@ -264,10 +264,10 @@ namespace Omni.Editor.Manager.Tests
 
                 Assert.That(
                     second.Q<DropdownField>(OmniSettingsOverlay.LookRotationBasisFieldName).value,
-                    Is.EqualTo("View"));
+                    Is.EqualTo("View Lock"));
                 Assert.That(
                     reopened.Q<DropdownField>(OmniSettingsOverlay.LookRotationBasisFieldName).value,
-                    Is.EqualTo("View"));
+                    Is.EqualTo("View Lock"));
             }
             finally
             {
@@ -287,7 +287,7 @@ namespace Omni.Editor.Manager.Tests
             m_SceneView.rootVisualElement.Add(root);
             try
             {
-                dropdown.value = "View";
+                dropdown.value = "View Lock";
 
                 Assert.That(
                     OmniEditorSettings.instance.LookRotationBasis,
@@ -299,7 +299,7 @@ namespace Omni.Editor.Manager.Tests
                         m_SceneView, Omni.Logical.Position3.Zero, pitched),
                     Is.True);
 
-                dropdown.value = "World";
+                dropdown.value = "World Lock";
 
                 Assert.That(
                     OmniEditorSettings.instance.LookRotationBasis,
@@ -324,22 +324,29 @@ namespace Omni.Editor.Manager.Tests
         {
             Assert.That(
                 OmniSettingsOverlay.ResolveLookRotationBasisLabel(OmniLookRotationBasis.World),
-                Is.EqualTo("World"));
+                Is.EqualTo("World Lock"));
             Assert.That(
                 OmniSettingsOverlay.TryResolveLookRotationBasisFromLabel(
-                    "View", out OmniLookRotationBasis view),
+                    "View Lock", out OmniLookRotationBasis view),
                 Is.True);
             Assert.That(view, Is.EqualTo(OmniLookRotationBasis.View));
 
             OmniL10n.SetLocale("ja");
             string worldLabel = OmniSettingsOverlay.ResolveLookRotationBasisLabel(
                 OmniLookRotationBasis.World);
-            Assert.That(worldLabel, Is.EqualTo(OmniL10n.Tr("World")));
+            Assert.That(worldLabel, Is.EqualTo(OmniL10n.Tr("World Lock")));
             Assert.That(
                 OmniSettingsOverlay.TryResolveLookRotationBasisFromLabel(
                     worldLabel, out OmniLookRotationBasis world),
                 Is.True);
             Assert.That(world, Is.EqualTo(OmniLookRotationBasis.World));
+
+            Assert.That(
+                OmniSettingsOverlay.TryResolveLookRotationBasisFromLabel(
+                    OmniSettingsOverlay.ResolveLookRotationBasisLabel(OmniLookRotationBasis.RollLock),
+                    out OmniLookRotationBasis rollLock),
+                Is.True);
+            Assert.That(rollLock, Is.EqualTo(OmniLookRotationBasis.RollLock));
         }
 
         /// <summary>コード上の新規既定値だけを固定し、ユーザーの保存値には依存しません。</summary>

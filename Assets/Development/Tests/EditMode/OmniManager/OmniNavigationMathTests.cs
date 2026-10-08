@@ -951,6 +951,40 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void ResolveSpaceLookRotation_RollLockKeepsStartRollWhileYawAndPitchChange()
+        {
+            Quaternion start = Quaternion.Euler(10f, 40f, 30f);
+            var delta = new Vector2(120f, 45f);
+
+            Assert.That(
+                OmniNavigationMath.TryResolveSpaceLookRotation(
+                    start, delta, OmniLookRotationBasis.RollLock, false, false, out Quaternion actual),
+                Is.True);
+
+            Vector3 euler = actual.eulerAngles;
+            Assert.That(Mathf.DeltaAngle(euler.z, 30f), Is.EqualTo(0f).Within(1e-3f), "ロールは開始時のまま。");
+            float yaw = delta.x * OmniNavigationMath.LookRadiansPerPixel * Mathf.Rad2Deg;
+            float pitch = delta.y * OmniNavigationMath.LookRadiansPerPixel * Mathf.Rad2Deg;
+            Assert.That(Mathf.DeltaAngle(euler.y, 40f + yaw), Is.EqualTo(0f).Within(1e-3f));
+            Assert.That(Mathf.DeltaAngle(euler.x, 10f + pitch), Is.EqualTo(0f).Within(1e-3f));
+        }
+
+        [Test]
+        public void ResolveSpaceLookRotation_RollLockClampsPitchBeforeThePole()
+        {
+            Quaternion start = Quaternion.Euler(80f, 0f, 0f);
+
+            Assert.That(
+                OmniNavigationMath.TryResolveSpaceLookRotation(
+                    start, new Vector2(0f, 100000f), OmniLookRotationBasis.RollLock,
+                    false, false, out Quaternion actual),
+                Is.True);
+
+            Assert.That(
+                Mathf.DeltaAngle(0f, actual.eulerAngles.x), Is.EqualTo(89.9f).Within(1e-2f));
+        }
+
+        [Test]
         public void ResolveSpaceLookRotation_VerticalUsesYawedCameraLocalRight()
         {
             Quaternion start = Quaternion.Euler(63f, 117f, 41f);

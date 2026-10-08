@@ -2077,28 +2077,33 @@ namespace Omni.Logical
         /// 基準カメラへ一致させるには <c>cameraDistance</c> 分だけ前方へ押し戻す必要があります。
         /// </para>
         /// <para>
-        /// <b><see cref="OmniViewState.PendingViewSync"/>は一回限りの要求です</b>
-        /// （かつての持続的なトグル<c>SyncViewToCamera</c>から変更）。持続的な同期は
-        /// ONの間毎フレーム基準カメラの回転を強制代入するため、手動オービットや
-        /// Omniオーバーレイの角度入力欄からの回転設定が1リペイントで無言で元へ戻される
-        /// 不具合がありました（実機で確認済み）。ボタンを押した瞬間だけ合わせ、
-        /// 以降は通常どおり手動操作を受け付けます。
+        /// <see cref="OmniViewState.FollowSourceCamera"/>がONの間は毎フレーム目の位置だけを合わせ、
+        /// 向きは変えません（XYZ視点ギズモで向きを変えて変形を見るため）。
+        /// <see cref="OmniViewState.PendingRotationSync"/>は向きと画角だけを一回合わせ、目の位置を保ちます。
+        /// <see cref="OmniViewState.PendingViewSync"/>は自動化用の一回限りの完全同期です。
         /// </para>
         /// </remarks>
         /// <returns>同期を実行した場合はtrue。呼び出し側はこのフレームのパン差分積算を飛ばします。</returns>
         private static bool TrySyncViewToWarpCamera(
             SceneView sceneView, OmniViewState viewState, ViewportState state, bool useVirtualViewport)
         {
-            if (viewState == null || !viewState.PendingViewSync)
+            if (viewState == null ||
+                (!viewState.PendingViewSync && !viewState.PendingRotationSync &&
+                 !viewState.FollowSourceCamera))
             {
                 return false;
             }
 
-            // 一回限りの要求なので読んだら即座に消費します（PendingLevelResetと同じ形）。
-            // 基準カメラが解決できず同期に失敗しても、要求そのものは使い切ったものとして
-            // 扱います（次のフレームで無条件に再試行され続けると、基準カメラが一時的に
-            // 見つからないだけの状況で無限リトライになるためです）。
+            // PendingViewSync（自動化入口）は位置＋向き＋画角、PendingRotationSync（「向きを合わせる」）は
+            // 向き＋画角だけ、FollowSourceCamera（同期チェック）は毎フレーム位置だけを合わせます。
+            // 位置だけの追従では向きを書かないので、XYZ視点ギズモで向きを変えても戻されません。
+            bool syncRotation = viewState.PendingViewSync || viewState.PendingRotationSync;
+            bool syncPosition = viewState.PendingViewSync || viewState.FollowSourceCamera;
+
+            // 一回限りの要求は読んだら即座に消費します（PendingLevelResetと同じ形）。
+            // 基準カメラが解決できず同期に失敗しても、要求そのものは使い切ったものとして扱います。
             viewState.PendingViewSync = false;
+            viewState.PendingRotationSync = false;
 
             Camera warpCamera = Omni.Logical.WarpCameraSelection.Resolve(viewState);
             if (warpCamera == null)
@@ -2106,11 +2111,21 @@ namespace Omni.Logical
                 return false;
             }
 
-            global::UnityEngine.Transform cameraTransform = warpCamera.transform;
-            sceneView.rotation = cameraTransform.rotation;
+            // 向きだけを合わせるときは、向きと画角を変える前の目の位置を保ちます。
+            Omni.Logical.Position3 keptEye = Omni.Logical.Position3.Zero;
+            if (!syncPosition && !TryGetLogicalNavigationEye(sceneView, out keptEye))
+            {
+                return false;
+            }
 
-            // cameraDistanceは画角から導出されるため、ピボット計算より先に画角を合わせます。
-            SyncFieldOfView(sceneView, warpCamera);
+            Omni.Logical.Position3 previousPivot = state.Pivot;
+            if (syncRotation)
+            {
+                sceneView.rotation = warpCamera.transform.rotation;
+
+                // cameraDistanceは画角から導出されるため、ピボット計算より先に画角を合わせます。
+                SyncFieldOfView(sceneView, warpCamera);
+            }
 
             global::UnityEngine.Vector3 offset = SceneViewCameraSyncMath.ComputePivotOffset(
                 sceneView.rotation, sceneView.cameraDistance);
@@ -2118,22 +2133,34 @@ namespace Omni.Logical
             // 仮想・非仮想のどちらでも、先に正本を決めてから反映します。以前は非仮想側だけ
             // 「物理ピボットを書いてから逆算で正本を導出する」という逆向きの手順で、
             // 同期した位置が正本へ反映されないままRadialモードへ切り替わると無関係な場所へ
-            // 飛ぶ不具合の温床でした。TryResolveLogicalPivotは基準カメラがLogicalTransformを
+            // 飛ぶ不具合の温床でした。TryResolvePivotは基準カメラがLogicalTransformを
             // 持たない場合もfloat経由で同じ値を返すため、両分岐で共通に使えます。
-            if (TryResolvePivot(warpCamera, offset, out Omni.Logical.Position3 logicalPivot))
+            if (syncPosition)
             {
-                state.Pivot = logicalPivot;
-                state.FocusPivot = logicalPivot;
-                state.PrecisionGuaranteed = warpCamera.GetComponent<Omni.Logical.Transform>() != null;
-                state.FloatFallbackActive = !state.PrecisionGuaranteed;
+                if (TryResolvePivot(warpCamera, offset, out Omni.Logical.Position3 logicalPivot))
+                {
+                    state.Pivot = logicalPivot;
+                    state.FocusPivot = logicalPivot;
+                    state.PrecisionGuaranteed = warpCamera.GetComponent<Omni.Logical.Transform>() != null;
+                    state.FloatFallbackActive = !state.PrecisionGuaranteed;
+                }
+            }
+            else if (TryAddUnityDelta(keptEye, offset, out Omni.Logical.Position3 keptPivot))
+            {
+                state.Pivot = keptPivot;
+                state.FocusPivot = keptPivot;
             }
 
             CommitCameraState(sceneView, state, -offset);
-            // 「設定元カメラへ視点を合わせる」は、現在のScene View姿勢を一回で
-            // 明示的に置き換える操作です。OverlayのButtonと自動化入口はいずれも
-            // Scene ViewのIMGUI入力としては観測されないため、比較基準を更新しないと
-            // 正常な同期が Stable without input として記録されます。
-            NotifyEditingViewReplaced(sceneView, "Align to Source Camera");
+
+            // 同期はScene ViewのIMGUI入力としては観測されないため、比較基準を更新しないと
+            // 正常な同期が Stable without input として記録されます。位置だけの追従で
+            // 何も動かなかったフレームは基準を更新しません。
+            if (syncRotation || !state.Pivot.Equals(previousPivot))
+            {
+                NotifyEditingViewReplaced(sceneView, "Align to Source Camera");
+            }
+
             return true;
         }
 

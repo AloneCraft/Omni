@@ -65,10 +65,12 @@ namespace Omni.Editor.Manager
         static OmniManagerWindow()
         {
             OmniManagerOverlayBridge.RegisterOpenHandler(Open);
+            OmniManagerOverlayBridge.RegisterGuideHandler(OpenAndHighlight);
         }
 
         /// <summary>案内（<see cref="OpenAndHighlight"/>）が示す、対数レンダリングのラジオです。</summary>
-        public const string GuideLogarithmicRendering = "logarithmic-rendering";
+        public const string GuideLogarithmicRendering =
+            OmniManagerOverlayBridge.GuideLogarithmicRendering;
 
         private const double GuideHighlightSeconds = 12.0;
         private static string s_GuideTarget;

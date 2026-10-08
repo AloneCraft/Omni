@@ -23,6 +23,8 @@ namespace Omni.Editor.State
         private ulong m_WarpCameraEntityId;
         private bool m_InitialRadialCameraSelectionCompleted;
         private bool m_PendingViewSync;
+        private bool m_FollowSourceCamera;
+        private bool m_PendingRotationSync;
         private const string ShowSafetyBoundaryFacesSessionSuffix = "ShowSafetyBoundaryFaces";
         private bool m_ShowSafetyBoundaryFaces;
 
@@ -81,18 +83,35 @@ namespace Omni.Editor.State
         public event Action Changed;
 
         /// <summary>
-        /// 次のScene View描画時に、基準カメラへ視点を1回だけ合わせることを要求する
-        /// 一回限りのフラグです。「基準カメラに視点を合わせる」ボタンを押すと立ちます。
+        /// ONの間、毎フレームScene Viewの目の位置だけを設定元カメラの位置へ合わせ続けます
+        /// （Play中にカメラが動いても追従します）。向きと画角は変えません。
         /// </summary>
         /// <remarks>
-        /// 以前は持続的なトグル（かつての<c>SyncViewToCamera</c>）でしたが、ONの間は
-        /// 毎フレーム基準カメラの回転を強制代入し続けるため、手動オービットや
-        /// Omniオーバーレイの角度入力欄からの回転設定が1リペイントで無言で
-        /// 元へ戻される不具合がありました（実機で確認済み）。単発の要求へ変えることで、
-        /// 合わせた直後から手動操作を自由に受け付けられるようにします。
+        /// 向きを毎フレーム合わせると、XYZ視点ギズモや手動オービットで向きを変えても
+        /// 1リペイントで戻されます（実機で確認済み）。位置だけを固定し、向きは
+        /// <see cref="PendingRotationSync"/>（「向きを合わせる」）で必要なときだけ合わせます。
+        /// </remarks>
+        public bool FollowSourceCamera
+        {
+            get => m_FollowSourceCamera;
+            set => SetValue(ref m_FollowSourceCamera, value);
+        }
+
+        /// <summary>
+        /// 次のScene View描画時に、目の位置を保ったまま基準カメラの向きと画角へ1回だけ合わせる
+        /// 一回限りのフラグです。「向きを合わせる」ボタンで立ちます。
         /// UIの変更通知（<see cref="Changed"/>）とは無関係な内部シグナルなので、
         /// あえて<see cref="SetValue{T}"/>を経由しません。
-        /// </remarks>
+        /// </summary>
+        internal bool PendingRotationSync
+        {
+            get => m_PendingRotationSync;
+            set => m_PendingRotationSync = value;
+        }
+
+        /// <summary>
+        /// 次のScene View描画時に、基準カメラへ位置・向き・画角を1回だけ合わせる内部フラグです（自動化入口用）。
+        /// </summary>
         internal bool PendingViewSync
         {
             get => m_PendingViewSync;
