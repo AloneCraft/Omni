@@ -18,6 +18,7 @@ namespace Omni.Verification
 
         private static int s_ActiveCount;
         private static RenderPipelineAsset s_Previous;
+        private static int s_PreviousAntiAliasing;
         private bool m_Entered;
 
         public RenderPipelineAsset PipelineAsset => pipelineAsset;
@@ -55,9 +56,13 @@ namespace Omni.Verification
             if (s_ActiveCount == 0)
             {
                 s_Previous = QualitySettings.renderPipeline;
+                // URP は差し替えた資産でパイプラインを作るときに、その MSAA を antiAliasing へ書き写す。
+                s_PreviousAntiAliasing = QualitySettings.antiAliasing;
             }
 
             s_ActiveCount++;
+            // Play 中の QualitySettings の変更は Play の終了で戻らないため、保存ガードにも差し替え中を知らせる。
+            OmniPipelineOverrideRegistry.Acquire();
             if (QualitySettings.renderPipeline != asset)
             {
                 QualitySettings.renderPipeline = asset;
@@ -75,8 +80,12 @@ namespace Omni.Verification
             if (s_ActiveCount == 0)
             {
                 QualitySettings.renderPipeline = s_Previous;
+                // 元の資産で URP が描き直す前に保存されても、差し替え中の値を残さない。
+                QualitySettings.antiAliasing = s_PreviousAntiAliasing;
                 s_Previous = null;
             }
+
+            OmniPipelineOverrideRegistry.Release();
         }
 
         internal static int ActiveCount => s_ActiveCount;
@@ -86,6 +95,7 @@ namespace Omni.Verification
         {
             s_ActiveCount = 0;
             s_Previous = null;
+            s_PreviousAntiAliasing = 0;
         }
     }
 }

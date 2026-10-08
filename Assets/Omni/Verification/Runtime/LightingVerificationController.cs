@@ -37,6 +37,7 @@ namespace Omni.Verification
         [SerializeField] private UnityEngine.Object bakedDataAsset;
 
         private RenderPipelineAsset previousPipelineAsset;
+        private int previousAntiAliasing;
         private bool ownsPipelineOverride;
         private int realtimeRenderId = -1;
 
@@ -349,6 +350,9 @@ namespace Omni.Verification
 
         private void OnEnable()
         {
+            // 差し替えを持ったまま呼ばれても、二重に数えず、控えた元の資産も上書きしない。
+            if (ownsPipelineOverride) return;
+
             if (requiredPipelineAsset == null)
             {
                 if (!this.TryValidateActivePipeline(out string reason))
@@ -362,22 +366,29 @@ namespace Omni.Verification
             if (currentPipeline == requiredPipelineAsset)
             {
                 previousPipelineAsset = null;
-                ownsPipelineOverride = false;
                 return;
             }
 
             previousPipelineAsset = currentPipeline;
+            // URP は差し替えた資産でパイプラインを作るときに、その MSAA を antiAliasing へ書き写す。
+            previousAntiAliasing = QualitySettings.antiAliasing;
             ownsPipelineOverride = true;
+            OmniPipelineOverrideRegistry.Acquire();
             QualitySettings.renderPipeline = requiredPipelineAsset;
         }
 
         private void OnDisable()
         {
-            if (requiredPipelineAsset == null || !ownsPipelineOverride) return;
-            if (QualitySettings.renderPipeline == requiredPipelineAsset)
+            if (!ownsPipelineOverride) return;
+            if (requiredPipelineAsset != null && QualitySettings.renderPipeline == requiredPipelineAsset)
+            {
                 QualitySettings.renderPipeline = previousPipelineAsset;
+                // 元の資産で URP が描き直す前に保存されても、差し替え中の値を残さない。
+                QualitySettings.antiAliasing = previousAntiAliasing;
+            }
             previousPipelineAsset = null;
             ownsPipelineOverride = false;
+            OmniPipelineOverrideRegistry.Release();
         }
     }
 }
