@@ -23,12 +23,12 @@ namespace Omni.Editor.Localization
     /// </remarks>
     internal static class OmniL10nTools
     {
-        private const string CatalogDirectory = "Assets/Omni/Localization";
-        private const string PotPath = CatalogDirectory + "/omni.pot";
+        private static string CatalogDirectory => OmniProductPaths.Combine("Localization");
+        private static string PotPath => CatalogDirectory + "/omni.pot";
 
         private static readonly string[] SourceRoots =
         {
-            "Assets/Omni",
+            OmniProductPaths.Root,
         };
 
         private readonly struct CatalogEntry
@@ -422,6 +422,7 @@ namespace Omni.Editor.Localization
 
         private static string ProjectPathToAbsolute(string projectRelativePath)
         {
+            if (OmniProductPaths.IsUnder(projectRelativePath)) return OmniProductPaths.ToAbsolute(projectRelativePath);
             string projectRoot = Directory.GetParent(Application.dataPath).FullName;
             return Path.Combine(projectRoot, projectRelativePath);
         }

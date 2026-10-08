@@ -13,7 +13,7 @@ namespace Omni.PlanetSurface.Editor{
     /// <summary>専用月面検証シーンを生成します。デモのSceneは変更しません。</summary>
     [InitializeOnLoad]
     public static class PlanetSurfaceVerificationBuilder{
-        public const string ScenePath="Assets/Omni/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity";
+        public static readonly string ScenePath="Assets/Omni/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity";
         private const string DefinitionPath="Assets/Omni/Demo/PlanetSurface/Configuration/MoonProcedural.asset";
         private const string MaterialPath="Assets/Omni/Demo/PlanetSurface/Materials/MoonProcedural.mat";
         private const string Root="Assets/Omni/Demo/PlanetSurface/";

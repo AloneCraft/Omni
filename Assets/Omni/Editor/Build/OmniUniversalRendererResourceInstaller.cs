@@ -11,8 +11,8 @@ namespace Omni.Editor.Build
     /// </summary>
     internal static class OmniUniversalRendererResourceInstaller
     {
-        internal const string RadialCameraMotionShaderPath =
-            "Assets/Omni/Runtime/Sharders/RadialCameraMotionVectors.shader";
+        internal static readonly string RadialCameraMotionShaderPath =
+            OmniProductPaths.Combine("Runtime/Sharders/RadialCameraMotionVectors.shader");
         internal const string DefaultCameraMotionShaderPath =
             "Packages/com.unity.render-pipelines.universal/Shaders/CameraMotionVectors.shader";
 

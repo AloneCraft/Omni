@@ -26,7 +26,7 @@ namespace Omni.Editor.Manager.Hlsl
             internal string FailureReason;
         }
 
-        private const string ShadowSpaceIncludePath = "Assets/Omni/Runtime/Sharders/RadialShadowSpace.hlsl";
+        private static readonly string ShadowSpaceIncludePath = OmniProductPaths.Combine("Runtime/Sharders/RadialShadowSpace.hlsl");
         private const string TrueShadowCoordFunction = "OmniGetShadowCoordTrue";
 
         // ── R-SHADOW-VERT ────────────────────────────────────────────

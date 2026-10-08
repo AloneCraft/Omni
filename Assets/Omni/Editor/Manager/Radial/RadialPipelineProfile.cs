@@ -102,7 +102,7 @@ namespace Omni.Editor.Manager.Radial
                 "TransformObjectToHClip",
                 "TransformWorldToHClip",
             },
-            InjectIncludePath = "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl",
+            InjectIncludePath = OmniProductPaths.Combine("Runtime/Sharders/RadialVertexInject.hlsl"),
             CoreIncludePath = "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl",
             ExpectActiveMacro = "OMNI_RADIAL_EXPECT_ACTIVE",
             PackagePrefixes = new[]

@@ -12,7 +12,7 @@ Shader "Hidden/OmniVerification/RadialCurveContract"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+            #include "../../Runtime/Sharders/RadialInject.hlsl"
 
             float4 Vert(uint id : SV_VertexID) : SV_POSITION
             {

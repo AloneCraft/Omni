@@ -23,9 +23,9 @@ namespace Omni.Verification.Editor
     [InitializeOnLoad]
     public static class RadialComparisonAssets
     {
-        private const string ModuleMaterialRoot = "Assets/Omni/Verification/Functions/Shaders/Materials/";
-        private const string ModuleUnsupportedMaterialRoot = ModuleMaterialRoot + "Unsupported/";
-        private const string LightingMaterialRoot = "Assets/Omni/Verification/Generated/Lighting/Materials/";
+        private static readonly string ModuleMaterialRoot = OmniProductPaths.Combine("Verification/Functions/Shaders/Materials/");
+        private static readonly string ModuleUnsupportedMaterialRoot = ModuleMaterialRoot + "Unsupported/";
+        private static readonly string LightingMaterialRoot = OmniProductPaths.Combine("Verification/Generated/Lighting/Materials/");
 
         private static readonly HashSet<string> s_CandidatePaths = new HashSet<string>(StringComparer.Ordinal)
         {

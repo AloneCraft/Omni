@@ -12,12 +12,12 @@ namespace Omni.Verification.Editor
     /// </summary>
     internal static class CosmicDemoGraphAuthoring
     {
-        public const string Folder = "Assets/Omni/Demo/CosmicScale/Shaders/Graphs";
-        public const string NodesHlslPath = Folder + "/CosmicGraphNodes.hlsl";
-        public const string MoonGraphPath = Folder + "/CosmicMoon.shadergraph";
-        public const string EarthGraphPath = Folder + "/CosmicEarth.shadergraph";
-        public const string GasGiantNodesHlslPath = Folder + "/CosmicGasGiantNodes.hlsl";
-        public const string GasGiantGraphPath = Folder + "/CosmicGasGiant.shadergraph";
+        public static readonly string Folder = "Assets/Omni/Demo/CosmicScale/Shaders/Graphs";
+        public static readonly string NodesHlslPath = Folder + "/CosmicGraphNodes.hlsl";
+        public static readonly string MoonGraphPath = Folder + "/CosmicMoon.shadergraph";
+        public static readonly string EarthGraphPath = Folder + "/CosmicEarth.shadergraph";
+        public static readonly string GasGiantNodesHlslPath = Folder + "/CosmicGasGiantNodes.hlsl";
+        public static readonly string GasGiantGraphPath = Folder + "/CosmicGasGiant.shadergraph";
 
         private static readonly string[] s_UnlitBlocks =
         {

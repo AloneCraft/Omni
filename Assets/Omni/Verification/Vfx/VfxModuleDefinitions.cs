@@ -72,10 +72,11 @@ namespace Omni.Verification.Vfx
 
     public static class VfxModuleDefinitions
     {
-        public const string FixtureFolder = "Assets/Omni/Verification/Generated/VFX/Modules";
-        public const string SceneFolder = "Assets/Omni/Verification/Functions/Vfx/Modules";
+        public static readonly string FixtureFolder = OmniProductPaths.Combine("Verification/Generated/VFX/Modules");
+        public const string SceneFolderRelative = "Verification/Functions/Vfx/Modules";
+        public static readonly string SceneFolder = OmniProductPaths.Combine(SceneFolderRelative);
         /// <summary>生成器が書く、各 Module の作成の結果（作れなかった出力と理由を含む）。</summary>
-        public const string ManifestPath = FixtureFolder + "/modules.json";
+        public static readonly string ManifestPath = FixtureFolder + "/modules.json";
 
         /// <summary>粒子の格子（3×3）の間隔と大きさ（Graph の局所の単位）。</summary>
         public const float Spacing = 1.2f;

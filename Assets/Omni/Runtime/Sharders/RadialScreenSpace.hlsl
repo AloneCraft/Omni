@@ -5,7 +5,7 @@
 #ifndef OMNI_RADIAL_SCREEN_SPACE_INCLUDED
 #define OMNI_RADIAL_SCREEN_SPACE_INCLUDED
 
-#include "Assets/Omni/Runtime/Sharders/RadialWarp.hlsl"
+#include "RadialWarp.hlsl"
 
 float4 _OmniRadialCamera_State;
 float4 _OmniRadialCamera_Curve;

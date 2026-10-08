@@ -2,6 +2,12 @@
 
 Omniは、非常に小さい尺度から天体規模までの位置・姿勢をLogical座標で保持し、UnityのScene View、Game View、Player、GPUへ有限精度の表示座標として投影するためのUnityアセットです。
 
+## 導入
+
+1. `Window > Package Manager`を開き、`+`から`Add package from tarball...`で`com.omni.rendering-0.1.0.tgz`を選びます。URP、Input System、Timeline、VFX Graph、Cinemachine、uGUIは依存として入ります。
+2. 使い方の例は、Package Managerの Omni の`Samples`タブで`Quick Start`を取り込みます（`Assets/Samples/Omni/0.1.0/Quick Start`に入ります）。
+3. デモ（EarthToMoon、SolarSystem、CosmicScale）は容量が大きいので、パッケージとは別の`Omni-Demos-0.1.0.unitypackage`です。`Assets > Import Package > Custom Package...`で取り込むと、`Assets/Samples/Omni/0.1.0/Demos`に入ります。
+
 ## 対応環境
 
 - Unity `6000.6.0f1`
@@ -9,7 +15,7 @@ Omniは、非常に小さい尺度から天体規模までの位置・姿勢をL
 - Input System `1.20.0`
 - Timeline `6.6.0`（`Omni.Sequencer.Runtime`とEarthToMoonデモが参照します）
 - Visual Effect Graph `17.6.0`（`Converter`が参照します）
-- Cinemachine `6.6.0`（CosmicScaleデモが参照します。`RadialObserverRig`のCinemachine連携は、Cinemachineがあるときだけ有効です）
+- Cinemachine `6.6.0`（パッケージの依存として自動で入ります。`RadialObserverRig`のCinemachine連携で使います）
 - Entities／Entities Graphicsは任意です（あるときだけDOTSの検査を有効にします）。
 - Windows EditorおよびWindows Playerを主な検証環境としています。
 
@@ -35,6 +41,8 @@ Omniは独自の品質プロファイルや品質設定を持ちません。品�
 
 ## フォルダ
 
+パッケージ（`Packages/com.omni.rendering`）の内容です。
+
 | フォルダ | 内容 |
 | --- | --- |
 | `Runtime` | Logical座標、Radial投影、描画、Pickingなどの実行時コード |
@@ -42,16 +50,16 @@ Omniは独自の品質プロファイルや品質設定を持ちません。品�
 | `Converter` | Shader、Material、VFXの変換と生成物GUID管理 |
 | `Resources` | Omniが実行時に読み込む設定と描画資産 |
 | `Localization` | Editor UIの翻訳カタログ |
-| `Demo` | `EarthToMoon`、`SolarSystem`、`CosmicScale`（3つのScene）のデモ、デモ共有の部品（`PlanetSurface`、`Materials`） |
 | `Verification` | 購入者が導入環境を確認できるHubと機能別fixture |
-| `Radial/Universal Render Pipeline` | 製品製造で事前変換したURP Shader／Shader Graphと製造manifest |
-| `Radial/Hlsl` | Radial座標・Depth・照明契約のため変更が必要な製品同梱HLSL |
 | `Radial/Diagnostics` | 変換できないMaterialの使用箇所を示す診断Shader（`Omni/Radial/Diagnostics/UnsupportedConversion`） |
+| `Samples~/QuickStart` | Package Managerの`Samples`タブから取り込む使い方の例 |
+
+デモ（`EarthToMoon`、`SolarSystem`、`CosmicScale`の各Sceneと、共有の部品`PlanetSurface`、`Materials`）は、パッケージに含まれません（上の「導入」を参照）。
 
 ## 最初の確認
 
 1. プロジェクトのRender Pipeline AssetをURPへ設定します。
-2. `Assets/Omni/Verification/Hub.unity`を開きます。
+2. `Assets/Omni/Verification/Hub.unity`を開きます（パッケージのSceneは読み取り専用なので、確認のダイアログが出ます。そのまま開いて構いません）。
 3. Play Modeへ入り、画面左上のCase、Preset、Execution Path、Renderer Requestを切り替えます。
 4. `A`と`B`で診断対象機能の有効・無効を同じ時刻で比較します。
 5. `Capture`で現在のフレームと結果JSONを保存します。
@@ -68,14 +76,14 @@ Hubの詳しい操作と機能別Sceneは[Verification README](../Verification/R
 
 - `Assets/Omni/Demo/EarthToMoon/EarthToMoon.unity`は、巨大座標、天体間移動、月面詳細をまとめて確認するデモです。
 - `Assets/Omni/Demo/SolarSystem/SolarSystem.unity`は、太陽、8惑星、月と19衛星の計29天体を実寸・実距離・実時刻（1900〜2050年）で見て回るデモです。クリックで天体を選び、ドラッグで周回、ホイールでズームできます。日食・月食・土星の環の影を含む照明、情報パネル、日本語／英語の表示を備えます。操作は画面下の説明にあります。
-  - SolarSystemは地球の画像を`Demo/EarthToMoon`、月の画像を`Demo/PlanetSurface`から読むので、`Demo`フォルダー全体を取り込んでください（`SolarSystem`だけを取り込むと地球と月の画像が欠けます）。
+  - SolarSystemは地球の画像を`Demo/EarthToMoon`、月の画像を`Demo/PlanetSurface`から読むので、デモのunitypackageは丸ごと取り込んでください（`SolarSystem`だけを取り込むと地球と月の画像が欠けます）。
   - 実行にはRadial（対数）描画への切替が必要です。Webで動かすときはWebGPU対応のブラウザー（Chrome、Edge）を使い、Build SettingsでAuto Graphics APIを外してWebGPUだけにしてください。
   - 日本語の表示は、デスクトップではOSの日本語フォントを使います（無い環境では英語になります）。WebGLには日本語フォントの部分集合を同梱しています。
 - `Assets/Omni/Demo/CosmicScale/CosmicScale.unity`は、陽子から観測可能な宇宙まで、カメラがほぼ真後ろへ後退し続けて天体の大きさの違いを見せるデモです。Omniが何を可能にするか（cmの細部から10の27乗mまでを、ひとつのLogical空間と1台のRadialカメラで途切れずに描く）を一目で示します。
   - 陽子、原子、細胞、身近な球、中性子星、月、地球、海王星、木星、土星、太陽、巨星、ブラックホール、星雲、星団、銀河、超銀河団、グレートウォール、観測可能な宇宙の45段を、見た目の直径の小さい順に並べています（隣の段との比は一定ではありません）。大きさは実寸です。銀河までは比較のために横に並べ、超銀河団から先は天の川銀河を中心にした実際の位置で表示します。
   - 木星から先の天体は画像を使わず、シェーダーの手続き生成で表面・大気・円盤・ガスが動きます（木星の帯ごとの流れと渦、恒星の対流と黒点とフレア、ブラックホールの重力レンズと降着円盤など）。地球と月だけ既存の画像を使います。
   - 自動で再生し、最後まで行くと最初に戻ります。Spaceで一時停止、←→で前後の天体へ、ホイールで前後、Homeで最初から、Lで言語、Mで音楽、Oで下半分の俯瞰（Radial で圧縮した世界を、主カメラの上から見下ろす RadialObserverRig と Cinemachine のカメラ。主カメラの位置にカメラの模型を置き、俯瞰の中の黄色の定規で主カメラから注視点までの Unity 距離（圧縮後の描画空間の m）を測ります。主画面の下端の対数の物差し（論理の距離）と見比べられます。隠すと主カメラが画面全体になります）、Hで UI非表示、F3で技術情報（float32なら生じる位置の誤差など）です。
-  - 地球の画像を`Demo/EarthToMoon`、月の画像を`Demo/PlanetSurface`から読むので、`Demo`フォルダー全体を取り込んでください。
+  - 地球の画像を`Demo/EarthToMoon`、月の画像を`Demo/PlanetSurface`から読むので、デモのunitypackageは丸ごと取り込んでください。
   - 日本語の表示は、デスクトップではOSの日本語フォントを使います（無い環境では英語）。Web（WebGPU）版は英語だけで、フォントは同梱しません。
 - `Assets/Omni/Demo/CosmicScale/CosmicHierarchy.unity`は、同じデモの2つ目のSceneです。月は地球を、地球は太陽を、太陽は天の川銀河の中心のブラックホール（いて座A*）を回り、天の川銀河は局所銀河群に、局所銀河群はおとめ座超銀河団に、それはラニアケア超銀河団に、ラニアケアはうお座・くじら座超銀河団複合体（フィラメント）に、それは観測可能な宇宙に属します。この入れ子を、実際の配置の3D空間で、視点の向きを変えながら見せます。
   - 位置と座標系は公表された値（IAUの座標系の定義、JPLの軌道要素、査読論文の距離）を使い、分からない部分は推定で補って画面に明示します。月の満ち欠けは実行した日時のとおりです。

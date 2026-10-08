@@ -69,7 +69,7 @@ namespace Omni.Editor.Manager.Hlsl
                     "\n    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z);");
                 if (fragment == "DepthOnlyFragment")
                     source = Replace(source, @"return input.positionCS.z;", "return outputDepth;");
-                return new() { Text = "#include \"Assets/Omni/Runtime/Sharders/RadialInject.hlsl\"\n" + source };
+                return new() { Text = "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl") + "\"\n" + source };
             }
             catch (InvalidOperationException error)
             {

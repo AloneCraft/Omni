@@ -32,7 +32,7 @@ namespace Omni.Converter
         /// <summary>全ての VFX の取り込みが依存する custom dependency の名前。</summary>
         public const string DependencyName = "Omni/RadialVfxPatch";
         /// <summary>VFX の表示用シェーダーが include する注入シェーダーの置き場（この下の HLSL の内容が依存の hash に入ります）。</summary>
-        public const string InjectDirectory = "Assets/Omni/Runtime/Sharders";
+        public static string InjectDirectory => OmniProductPaths.Combine("Runtime/Sharders");
 
         private const string ResourceTypeName = "UnityEditor.VFX.VisualEffectResource, UnityEditor.VFXModule";
         private const string PreprocessorTypeName = "UnityEditor.VFX.VFXGraphPreprocessor, Unity.VisualEffectGraph.Editor";
@@ -72,13 +72,13 @@ namespace Omni.Converter
         {
             var fingerprint = new StringBuilder();
             fingerprint.Append("patch-schema=").Append(RadialVfxShaderPatcher.SchemaVersion).Append('\n');
-            if (Directory.Exists(InjectDirectory))
+            if (Directory.Exists(OmniProductPaths.CombineAbsolute("Runtime/Sharders")))
             {
-                string[] files = Directory.GetFiles(InjectDirectory, "*.hlsl", SearchOption.AllDirectories);
+                string[] files = Directory.GetFiles(OmniProductPaths.CombineAbsolute("Runtime/Sharders"), "*.hlsl", SearchOption.AllDirectories);
                 Array.Sort(files, StringComparer.Ordinal);
                 foreach (string file in files)
                 {
-                    fingerprint.Append(file.Replace('\\', '/')).Append('\n');
+                    fingerprint.Append(InjectDirectory + file.Replace('\\', '/').Substring(OmniProductPaths.CombineAbsolute("Runtime/Sharders").Length)).Append('\n');
                     fingerprint.Append(Hash128.Compute(File.ReadAllBytes(file))).Append('\n');
                 }
             }

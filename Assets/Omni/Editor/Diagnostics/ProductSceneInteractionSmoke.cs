@@ -137,13 +137,13 @@ namespace Omni.Editor.Diagnostics
                 throw new InvalidOperationException("The active product Scene is unavailable.");
             }
             bool productScene =
-                scene.path.StartsWith("Assets/Omni/Demo/", StringComparison.Ordinal) ||
+                OmniProductPaths.IsDemoPath(scene.path) ||
                 scene.path.StartsWith(
                     "Assets/Scenes/", StringComparison.Ordinal) ||
                 scene.path.StartsWith(
                     "Assets/Development/Tests/Functions/", StringComparison.Ordinal) ||
                 scene.path.StartsWith(
-                    "Assets/Omni/Verification/Functions/Lighting/", StringComparison.Ordinal) ||
+                    OmniProductPaths.Combine("Verification/Functions/Lighting/"), StringComparison.Ordinal) ||
                 scene.path.StartsWith(
                     "Assets/Development/Verification/Functions/Lighting/", StringComparison.Ordinal);
             bool interactionStage = scene.path.StartsWith(

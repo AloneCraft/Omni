@@ -19,7 +19,7 @@ namespace Omni.Galaxy.Editor{
         internal const string MeshFolder="Assets/Development/Tests/LegacyScenarios/Galaxy/Meshes";
         internal const string StandardSpherePath=MeshFolder+"/GalaxySphere_512x256.asset";
         internal const string HighSpherePath=MeshFolder+"/GalaxySphere_1024x512.asset";
-        internal const string RingPath=MeshFolder+"/GalaxyRing.asset";
+        internal static readonly string RingPath=MeshFolder+"/GalaxyRing.asset";
 
         /// <summary>通常の天体に使う分割数（経度方向）。</summary>
         private const int StandardLongitudeSegments=512;

@@ -15,7 +15,7 @@ namespace Omni.Verification.Editor
     /// </summary>
     public static class GraphSampleDocument
     {
-        [OmniVerificationSceneAction(GraphSamplePaths.SceneFolder + "/", "文書を開く", Order = -10,
+        [OmniVerificationSceneAction(GraphSamplePaths.SceneFolderRelative + "/", "文書を開く", Order = -10,
             Tooltip = "Shader Graph の見本の文書（深度の制限、作り方、変換の確かめ方）をブラウザで開きます。")]
         private static string OpenAction(string scenePath) => Open();
 

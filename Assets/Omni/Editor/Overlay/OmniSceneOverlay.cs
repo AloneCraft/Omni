@@ -65,7 +65,7 @@ namespace Omni.Editor.Overlay
         internal const string NavigationStatusLabelName = "omni-navigation-status";
         internal const string ManagerToggleName = "omni-manager-visible";
         internal const string ManagerToggleContainerName = "omni-manager-entry";
-        private const string OverlayStyleSheetPath = "Assets/Omni/Editor/Overlay/OmniSceneOverlay.uss";
+        private static readonly string OverlayStyleSheetPath = OmniProductPaths.Combine("Editor/Overlay/OmniSceneOverlay.uss");
         internal const string DebugFoldoutName = "omni-debug-foldout";
         internal const string SettingsFoldoutName = "omni-settings-foldout";
         internal const string CompactToggleClassName = "omni-compact-toggle";

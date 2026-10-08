@@ -52,15 +52,15 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
-        public void ObjectSampleScenesHaveFourColumnsAndConvertOnlyTheRadialColumns([ValueSource(nameof(s_ObjectSamples))] string sample)
+        public void ObjectSampleScenesHaveThreeColumnsAndConvertOnlyTheRadialColumns([ValueSource(nameof(s_ObjectSamples))] string sample)
         {
             string path = GraphSamplePaths.ScenePath(sample);
             Assert.That(AssetDatabase.LoadAssetAtPath<SceneAsset>(path), Is.Not.Null, path);
             // Scene のファイルは日本語を \uXXXX で保存するので、元の文字へ戻してから比べます。
             string text = System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(path), @"\\u([0-9A-Fa-f]{4})",
                 match => ((char)System.Convert.ToInt32(match.Groups[1].Value, 16)).ToString());
-            // 列の見出し（既存のシェーダーの Module と同じ3列＋手書き）。
-            foreach (string label in new[] { "Shader Graph（URP）", "Radial 恒等", "Radial 対数", "手書き（CosmicScale）" })
+            // 列の見出し（既存のシェーダーの Module と同じ3列）。
+            foreach (string label in new[] { "Shader Graph（URP）", "Radial 恒等", "Radial 対数" })
                 StringAssert.Contains(label, text);
             // Scene は変換前の Material だけを参照します（Assets/Radial の生成物を保存しない）。
             string sourceGuid = AssetDatabase.AssetPathToGUID(GraphSamplePaths.MaterialFolder + "/" + sample + ".mat");

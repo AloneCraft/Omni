@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Omni.CosmicScale;
-using Omni.CosmicScale.Editor;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -16,27 +14,26 @@ namespace Omni.Verification.Editor{
     /// <summary>
     /// Shader Graph の見本の Scene（<see cref="GraphSamplePaths.SceneFolder"/>）を作ります。
     /// <para>
-    /// 物体の見本（BlackHole・Nebula・Star・Planet）は、既存のシェーダーの Module の Scene と同じ並びの4列です:
-    /// Shader Graph（URP、変換前）／ Radial 恒等（同じ Graph を製品の変換器で Radial 化し、写像を恒等にした列）／ Radial 対数 ／
-    /// 手書き（同じ効果の CosmicScale のシェーダー。Graph 版を作るときの手本）。全ての列は同じ球のメッシュ（CosmicScale と同じ単位直径の球）です。
+    /// 物体の見本（BlackHole・Nebula・Star・Planet）は、既存のシェーダーの Module の Scene と同じ並びの3列です:
+    /// Shader Graph（URP、変換前）／ Radial 恒等（同じ Graph を製品の変換器で Radial 化し、写像を恒等にした列）／ Radial 対数。全ての列は同じ球のメッシュ（組込みの単位直径の球）です。
     /// Scene は変換前の Material だけを保存し、Radial の列は Editor が開いたときに利用者の環境で生成した Radial 版へ差し替えます（<see cref="GraphSampleFixture"/>）。
     /// </para>
     /// <para>
     /// 全画面の見本（DepthMarch）は、Fullscreen の Graph が書く深度と、普通のメッシュ（URP Lit の床と柱。Radial の切替で Radial 版へ差し替える）の前後を見せます。
     /// </para>
-    /// 手書きのシェーダーは CosmicScale のデモの資産です。製品（デモを含む）は Verification を参照せず、製品の Verification はデモに依存しないので、
-    /// この生成器は両方を参照できる開発用の Editor（Assembly-CSharp-Editor）に置きます。
+    /// 製品の Verification はデモに依存しないので（デモは別に配ります）、見本の Scene は組込みの球と、Verification の中の体積プロファイル・月の画像だけを使います。
+    /// この生成器は開発用の Editor（Assembly-CSharp-Editor）に置きます。
     /// </summary>
     public static class GraphSampleSceneBuilder{
-        /// <summary>見本の名前と、比べる CosmicScale の材質（無ければ null）。</summary>
-        public static readonly IReadOnlyList<(string Sample,string HandWritten,float Size)> ObjectSamples=new[]{
-            ("BlackHole","CygnusA",3.2f),
-            ("Nebula","Ring",2.8f),
-            ("Star","Sun",2.4f),
-            ("Planet","Moon",2.4f),
+        /// <summary>見本の名前と球の大きさ。</summary>
+        public static readonly IReadOnlyList<(string Sample,float Size)> ObjectSamples=new[]{
+            ("BlackHole",3.2f),
+            ("Nebula",2.8f),
+            ("Star",2.4f),
+            ("Planet",2.4f),
         };
         public const string DepthMarchSample="DepthMarch";
-        public const string MoonTexturePath=CosmicScaleSceneBuilder.MoonTexturePath;
+        public static string MoonTexturePath=>GraphSamplePaths.MoonTexturePath;
         private const string CameraName="Main Camera";
         private const float ColumnGap=0.9f,ColumnHeight=1.6f;
         private static readonly Color Background=new Color(0.004f,0.006f,0.012f,1f);
@@ -65,7 +62,7 @@ namespace Omni.Verification.Editor{
             try{
                 EnsureFolder(GraphSamplePaths.SceneFolder);
                 EnsureFolder(GraphSamplePaths.MaterialFolder);
-                foreach(var (sample,handWritten,size) in ObjectSamples){BuildObjectScene(sample,handWritten,size);built.Add(sample);}
+                foreach(var (sample,size) in ObjectSamples){BuildObjectScene(sample,size);built.Add(sample);}
                 BuildDepthMarchScene();built.Add(DepthMarchSample);
                 AssetDatabase.SaveAssets();
             }finally{
@@ -74,11 +71,11 @@ namespace Omni.Verification.Editor{
             return "Built Shader Graph sample scenes: "+string.Join(", ",built);
         }
 
-        private static void BuildObjectScene(string sample,string handWrittenName,float size){
+        private static void BuildObjectScene(string sample,float size){
             Shader graph=Load<Shader>(GraphSamplePaths.GraphPath(sample));
             Material source=GraphMaterial(sample,graph);
-            Material handWritten=Load<Material>(CosmicScaleSceneBuilder.Folder+"/Materials/"+handWrittenName+".mat");
-            Mesh sphere=Load<Mesh>(CosmicScaleSceneBuilder.SphereMeshPath);
+            // 単位直径の球（本体だけで動くよう、組込みの球を使う）。
+            Mesh sphere=Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
             string path=GraphSamplePaths.ScenePath(sample);
             string previousGuid=AssetDatabase.AssetPathToGUID(path);
             Scene scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
@@ -87,26 +84,22 @@ namespace Omni.Verification.Editor{
             var root=new GameObject(sample+" Shader Graph Sample");
             float pitch=size+ColumnGap;
             Quaternion tilt=Tilt(sample);
-            Renderer graphColumn=Column(root.transform,"Shader Graph",-1.5f*pitch,size,tilt,sphere,source);
-            Renderer identityColumn=Column(root.transform,"Radial Identity",-0.5f*pitch,size,tilt,sphere,source);
+            Renderer graphColumn=Column(root.transform,"Shader Graph",-1.0f*pitch,size,tilt,sphere,source);
+            Renderer identityColumn=Column(root.transform,"Radial Identity",0.0f*pitch,size,tilt,sphere,source);
             identityColumn.gameObject.AddComponent<RadialIdentityWarp>();
-            Renderer logColumn=Column(root.transform,"Radial Log",0.5f*pitch,size,tilt,sphere,source);
-            Renderer handColumn=Column(root.transform,"Hand Written",1.5f*pitch,size,tilt,sphere,handWritten);
+            Renderer logColumn=Column(root.transform,"Radial Log",1.0f*pitch,size,tilt,sphere,source);
 
-            var globals=new GameObject("CosmicScale Globals");
-            globals.transform.SetParent(root.transform,false);
-            globals.AddComponent<CosmicGraphSampleGlobals>();
             var fixture=root.AddComponent<GraphSampleFixture>();
-            fixture.Configure(sample,source,new[]{identityColumn,logColumn},null,handColumn,DepthLimit(sample));
+            fixture.Configure(sample,source,new[]{identityColumn,logColumn},null,null,DepthLimit(sample));
 
             // 4 列の幅がちょうど画面に入る距離（縦の画角 50°、横長 16:9）。
-            Camera camera=CreateCamera(new Vector3(0f,ColumnHeight+0.4f,-(3f*pitch+size)*0.8f),new Vector3(0f,ColumnHeight,0f));
-            // 手書きの CosmicScale と同じ露出とトーンマッピングで比べます（発光の強い効果は、無いと白く飛ぶ）。
+            Camera camera=CreateCamera(new Vector3(0f,ColumnHeight+0.4f,-(2f*pitch+size)*0.8f),new Vector3(0f,ColumnHeight,0f));
+            // 露出とトーンマッピングは CosmicScale のデモと同じ設定の体積プロファイルを使います（発光の強い効果は、無いと白く飛ぶ）。
             camera.GetUniversalAdditionalCameraData().renderPostProcessing=true;
-            var volumeObject=new GameObject("CosmicScale Post Process");
+            var volumeObject=new GameObject("Sample Post Process");
             volumeObject.transform.SetParent(root.transform,false);
             var volume=volumeObject.AddComponent<Volume>();
-            volume.isGlobal=true;volume.sharedProfile=Load<VolumeProfile>(CosmicScaleSceneBuilder.PostProcessPath);
+            volume.isGlobal=true;volume.sharedProfile=Load<VolumeProfile>(GraphSamplePaths.PostProcessPath);
             OmniVerificationMotion motion=root.AddComponent<OmniVerificationMotion>();
             motion.Configure(new[]{graphColumn.transform.parent},1f);
             OmniVerificationSceneControls controls=InstallControls(camera,motion);
@@ -114,7 +107,6 @@ namespace Omni.Verification.Editor{
                 new OmniVerificationSceneControls.ColumnLabel("Shader Graph（URP）",graphColumn.transform),
                 new OmniVerificationSceneControls.ColumnLabel("Radial 恒等",identityColumn.transform),
                 new OmniVerificationSceneControls.ColumnLabel("Radial 対数",logColumn.transform),
-                new OmniVerificationSceneControls.ColumnLabel("手書き（CosmicScale）",handColumn.transform),
             });
             Save(scene,path,previousGuid);
         }

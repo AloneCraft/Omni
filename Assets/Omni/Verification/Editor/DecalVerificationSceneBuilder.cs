@@ -15,21 +15,21 @@ namespace Omni.Verification.Editor
     /// <summary>固定64分割のDecal fixture Sceneを生成します。</summary>
     public static partial class DecalVerificationSceneBuilder
     {
-        public const string ScenePath = RenderingRegressionSceneBuilder.Scenes + "/Decal.unity";
+        public static readonly string ScenePath = RenderingRegressionSceneBuilder.Scenes + "/Decal.unity";
         public const string CameraName = "Decal Verification Camera";
         public const string ReceiverName = "Decal Checker Receiver";
         public const string ProjectorName = "Decal Checker Projector";
-        public const string CheckerTexturePath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalChecker_Texture.asset";
-        public const string CheckerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalChecker_Source.mat";
-        public const string SurfaceCheckerTexturePath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalSurfaceChecker_Texture.asset";
-        public const string SurfaceCheckerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalSurfaceChecker_Source.mat";
-        public const string NormalCheckerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalNormalChecker_Source.mat";
-        public const string AlphaCheckerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalAlphaChecker_Source.mat";
-        public const string LightmapCheckerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalLightmapChecker_Source.mat";
-        public const string LightmapCheckerTexturePath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalLightmapChecker_Texture.asset";
+        public static readonly string CheckerTexturePath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalChecker_Texture.asset";
+        public static readonly string CheckerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalChecker_Source.mat";
+        public static readonly string SurfaceCheckerTexturePath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalSurfaceChecker_Texture.asset";
+        public static readonly string SurfaceCheckerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalSurfaceChecker_Source.mat";
+        public static readonly string NormalCheckerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalNormalChecker_Source.mat";
+        public static readonly string AlphaCheckerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalAlphaChecker_Source.mat";
+        public static readonly string LightmapCheckerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalLightmapChecker_Source.mat";
+        public static readonly string LightmapCheckerTexturePath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalLightmapChecker_Texture.asset";
         private const string PackageDecalGraphPath = "Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph";
-        private const string ReceiverMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalReceiver_Source.mat";
-        private const string MarkerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalMarker_Source.mat";
+        private static readonly string ReceiverMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalReceiver_Source.mat";
+        private static readonly string MarkerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalMarker_Source.mat";
 
         [MenuItem("Window/Omni Development/Verification/Build Decal Verification")]
         private static void BuildMenu() => Debug.Log(Build());

@@ -2262,6 +2262,8 @@ namespace Omni.Editor.BatchRendering
 
                 string shaderName = $"Omni/Generated/BRG/{sourceGuid}";
                 string text = RenameShaderDeclaration(sourceText, shaderName);
+                // 本体のシェーダーの相対includeは、sidecar（Assets/Radial/BRG/Shaders）の位置では解決できないので、元の位置を基準にした資産パスへ直す。
+                text = Omni.Converter.OmniShaderIncludePaths.AbsolutizeRelativeIncludes(text, sourcePath);
                 text = StripBrgOnlyRadialMaterialProperties(text);
                 text = RewriteBrgRadialPropertyAccess(text);
                 text = PrepareBrgShaderPrograms(text, sourcePath);

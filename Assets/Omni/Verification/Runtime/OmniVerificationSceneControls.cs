@@ -53,7 +53,7 @@ namespace Omni.Verification
         }
 
         /// <summary>Editorの生成器がパネルへ設定する、Omni同梱のRuntimeテーマです。</summary>
-        public const string DefaultThemePath = "Assets/Omni/Runtime/UI/UnityDefaultRuntimeTheme.tss";
+        public static readonly string DefaultThemePath = OmniProductPaths.Combine("Runtime/UI/UnityDefaultRuntimeTheme.tss");
 
         [Tooltip("対数／標準を切り替えるRadialCameraです。空なら同じGameObjectのものを使います。")]
         [SerializeField]

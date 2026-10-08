@@ -46,18 +46,18 @@ namespace Omni.Verification.Editor
         public const string NearReferenceName = "Near Reference";
         public const string FarReferenceName = "Far Reference";
 
-        private const string MaterialFolder = RenderingRegressionSceneBuilder.Generated + "/Materials";
-        public const string ReferenceLitPath = MaterialFolder + "/VfxModule_ReferenceLit.mat";
-        public const string ReferenceUnlitPath = MaterialFolder + "/VfxModule_ReferenceUnlit.mat";
-        public const string ReceiverPath = MaterialFolder + "/VfxModule_Receiver.mat";
-        public const string OccluderPath = MaterialFolder + "/VfxModule_Occluder.mat";
+        private static readonly string MaterialFolder = RenderingRegressionSceneBuilder.Generated + "/Materials";
+        public static readonly string ReferenceLitPath = MaterialFolder + "/VfxModule_ReferenceLit.mat";
+        public static readonly string ReferenceUnlitPath = MaterialFolder + "/VfxModule_ReferenceUnlit.mat";
+        public static readonly string ReceiverPath = MaterialFolder + "/VfxModule_Receiver.mat";
+        public static readonly string OccluderPath = MaterialFolder + "/VfxModule_Occluder.mat";
         /// <summary>VFX の URP Lit の出力の既定の smoothness（参照の材質をそろえます）。</summary>
         public const float LitSmoothness = 0.5f;
 
         [MenuItem("Window/Omni Development/Verification/Build VFX Module Verification")]
         private static void BuildMenu() => Debug.Log(Build());
 
-        [OmniVerificationSceneAction(VfxModuleDefinitions.SceneFolder + "/", "Module を全て作り直す", Order = 20,
+        [OmniVerificationSceneAction(VfxModuleDefinitions.SceneFolderRelative + "/", "Module を全て作り直す", Order = 20,
             Tooltip = "全ての VFX の Module Scene を作り直して保存します。")]
         private static string RebuildAction() => Build();
 

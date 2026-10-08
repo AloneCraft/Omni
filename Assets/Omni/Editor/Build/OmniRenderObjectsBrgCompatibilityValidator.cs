@@ -30,12 +30,12 @@ namespace Omni.Editor.Build
             "#pragma multi_compile _ DOTS_INSTANCING_ON";
         private const string RequiredDotsPragma =
             "#pragma multi_compile DOTS_INSTANCING_ON";
-        private const string RadialInjectPath =
-            "Assets/Omni/Runtime/Sharders/RadialInject.hlsl";
+        private static readonly string RadialInjectPath =
+            OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl");
         private static readonly string[] ProductRendererRoots =
         {
             "Assets/Settings/",
-            "Assets/Omni/Verification/Settings/",
+            OmniProductPaths.Combine("Verification/Settings/"),
         };
 
         /// <summary>現在の URP Asset が保持する全 RendererData を、Radial 投影まで要求して検証します（Build 用）。</summary>

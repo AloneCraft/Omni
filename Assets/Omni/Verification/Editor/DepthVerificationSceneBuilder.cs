@@ -14,13 +14,13 @@ namespace Omni.Verification.Editor
     /// </summary>
     public static class DepthVerificationSceneBuilder
     {
-        public const string Root = "Assets/Omni/Verification";
-        public const string ScenesFolder = Root + "/Functions/Depth";
-        public const string GeneratedFolder = Root + "/Generated";
-        public const string D01Path = Root + "/Hub.unity";
-        public const string D02Path = ScenesFolder + "/D02_EyePlaneStraddling.unity";
-        public const string D03Path = ScenesFolder + "/D03_DepthPrimingPasses.unity";
-        public const string D04Path = ScenesFolder + "/D04_HugeFloorLimit.unity";
+        public static readonly string Root = OmniProductPaths.Combine("Verification");
+        public static readonly string ScenesFolder = Root + "/Functions/Depth";
+        public static readonly string GeneratedFolder = Root + "/Generated";
+        public static readonly string D01Path = Root + "/Hub.unity";
+        public static readonly string D02Path = ScenesFolder + "/D02_EyePlaneStraddling.unity";
+        public static readonly string D03Path = ScenesFolder + "/D03_DepthPrimingPasses.unity";
+        public static readonly string D04Path = ScenesFolder + "/D04_HugeFloorLimit.unity";
 
         private const int DebugLayer = 2;
         private static readonly int[] SubdivisionValues = { 1, 8, 32, 128 };

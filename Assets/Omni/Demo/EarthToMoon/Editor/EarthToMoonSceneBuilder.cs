@@ -23,10 +23,10 @@ namespace Omni.EarthToMoon.Editor{
     /// 共有資産(Radial Lit材質・月面LOD資産・音源)は旧EarthToMoonの既存GUIDを参照し、BRG sidecarの新規生成を必要としません。
     /// </summary>
     public static partial class EarthToMoonSceneBuilder{
-        public const string Folder="Assets/Omni/Demo/EarthToMoon";
+        public static readonly string Folder="Assets/Omni/Demo/EarthToMoon";
         /// <summary>WebGPU版のHUDの日本語フォント(Tools/Build-EarthToMoonHudFont.pyで作る)。</summary>
-        public const string HudFontPath=Folder+"/UI/Fonts/EarthToMoonHudJP.ttf";
-        public const string ScenePath=Folder+"/EarthToMoon.unity";
+        public static readonly string HudFontPath=Folder+"/UI/Fonts/EarthToMoonHudJP.ttf";
+        public static readonly string ScenePath=Folder+"/EarthToMoon.unity";
         /// <summary>月面の共有資産（Omni.PlanetSurface。定義・材質・基礎データ・詳細計算）の置き場です。ここへは書き込みません。</summary>
         public const string PlanetSurfaceFolder="Assets/Omni/Demo/PlanetSurface";
         public const string MoonDefinitionPath=PlanetSurfaceFolder+"/Configuration/MoonProcedural.asset";
@@ -290,8 +290,8 @@ namespace Omni.EarthToMoon.Editor{
             if(owned!=null){UnityEngine.Object.DestroyImmediate(owned.gameObject);}
         }
 
-        public const string EarthShaderPath=Folder+"/Shaders/EarthSurfaceLit.shader";
-        public const string LunarShaderPath=Folder+"/Shaders/LunarSurfaceLit.shader";
+        public static readonly string EarthShaderPath=Folder+"/Shaders/EarthSurfaceLit.shader";
+        public static readonly string LunarShaderPath=Folder+"/Shaders/LunarSurfaceLit.shader";
 
         /// <summary>
         /// 月面の材質(LunarSurfaceLit)。共有のMoonProcedural.matの値とキーワードを写し、シェーダーと近景の詳細層だけを差し替えます。
@@ -311,7 +311,7 @@ namespace Omni.EarthToMoon.Editor{
             EditorUtility.SetDirty(material);
             return material;
         }
-        public const string EarthHeightPath=Folder+"/Data/earth-gebco08-2880x1440-meters.bytes";
+        public static readonly string EarthHeightPath=Folder+"/Data/earth-gebco08-2880x1440-meters.bytes";
 
         /// <summary>地球表面の材質(EarthSurfaceLit)。昼・夜・陸マスク・雲の生成済みテクスチャを割り当てます。</summary>
         private static Material EarthMaterial(){

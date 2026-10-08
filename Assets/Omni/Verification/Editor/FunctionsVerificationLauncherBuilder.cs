@@ -16,8 +16,8 @@ namespace Omni.Verification.Editor
     /// </summary>
     public static class FunctionsVerificationLauncherBuilder
     {
-        public const string FunctionsRoot = "Assets/Omni/Verification/Functions";
-        public const string EntryScenePath = FunctionsRoot + "/FunctionsVerification.unity";
+        public static readonly string FunctionsRoot = OmniProductPaths.Combine("Verification/Functions");
+        public static readonly string EntryScenePath = FunctionsRoot + "/FunctionsVerification.unity";
         private const string LauncherObjectName = "Functions Verification Launcher";
         private const string CameraObjectName = "Launcher Camera";
 

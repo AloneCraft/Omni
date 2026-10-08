@@ -38,7 +38,7 @@ Shader "Omni/Radial/BRG Particle"
             #pragma fragment RadialBrgParticleFragment
             #pragma multi_compile _ DOTS_INSTANCING_ON
 
-            #include "Assets/Omni/Runtime/Sharders/RadialBrgParticle.hlsl"
+            #include "RadialBrgParticle.hlsl"
             ENDHLSL
         }
 
@@ -58,7 +58,7 @@ Shader "Omni/Radial/BRG Particle"
             #pragma fragment RadialBrgParticleDepthFragment
             #pragma multi_compile _ DOTS_INSTANCING_ON
 
-            #include "Assets/Omni/Runtime/Sharders/RadialBrgParticle.hlsl"
+            #include "RadialBrgParticle.hlsl"
             ENDHLSL
         }
     }

@@ -36,7 +36,7 @@
     #define OMNI_BRG_SIDECAR 1
 #endif
 #define OMNI_RADIAL_SHADERGRAPH_PROPERTIES 1
-#include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+#include "RadialInject.hlsl"
 
 #if defined(OMNI_RADIAL_DECAL_PROJECTOR)
 float3 OmniRadialDecalComputeWorldSpacePosition(
@@ -168,7 +168,7 @@ static float _OmniRadialGraphFragmentLogicalViewDirectionValid;
     // GetVertexPositionInputsのフックが、Graphの頂点変形後のObject位置から書きます（RadialVertexHooks）。
     static float4 _OmniRadialGraphDepthPositionOS;
 #endif
-#include "Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl"
+#include "RadialVertexHooks.hlsl"
 #undef OMNI_RADIAL_SHADERGRAPH_PATH
 #undef OMNI_RADIAL_SHADERGRAPH_PROPERTIES
 

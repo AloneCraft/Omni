@@ -16,14 +16,14 @@ namespace Omni.CosmicScale.Editor{
     /// 材質は Materials/Events に作ります（CosmicScale の材質は変えない）。何度実行しても同じ結果になります（生成子は役割名で探し、記録に無いものは消す）。
     /// </summary>
     public static class CosmicEventsSceneBuilder{
-        public const string Folder=CosmicScaleSceneBuilder.Folder;
-        public const string ScenePath=Folder+"/CosmicEvents.unity";
-        public const string MaterialFolder=Folder+"/Materials/Events";
+        public static readonly string Folder=CosmicScaleSceneBuilder.Folder;
+        public static readonly string ScenePath=Folder+"/CosmicEvents.unity";
+        public static readonly string MaterialFolder=Folder+"/Materials/Events";
         /// <summary>
         /// BGM: OpenGameArt の "Last Journey"（Crocdent、CC0）のループ用素材 Loop1.ogg を、終わりの 20 ms を始めへ重ねて継ぎ目なくしたもの
         /// （2026-10-06 のユーザー指示「ループ可能な別の BGM、クラシック的なやつ」。CosmicHierarchy とは別の曲）。
         /// </summary>
-        public const string MusicPath=Folder+"/Audio/last_journey_loop.ogg";
+        public static readonly string MusicPath=Folder+"/Audio/last_journey_loop.ogg";
 
         public static string Build(){
             if(EditorApplication.isPlaying||EditorApplication.isCompiling){throw new InvalidOperationException("Play とコンパイルの終了が必要です。");}
@@ -238,13 +238,13 @@ namespace Omni.CosmicScale.Editor{
             return -omegaBar2*(1.030*compactness-0.788);
         }
 
-        public const string GridMeshPath=Folder+"/Meshes/CosmicSpacetimeGrid.asset";
+        public static readonly string GridMeshPath=Folder+"/Meshes/CosmicSpacetimeGrid.asset";
         /// <summary>
         /// 格子の描画順。ブラックホール・中性子星の本体（2950〜2956）より前に描き、ブラックホールの影（不透明度 1 の黒）が格子を隠すようにします
         /// （シェーダーの既定 Transparent+4 では格子が影の上に描かれ、ブラックホールが見えなかった）。
         /// </summary>
         public const int GridRenderQueue=2940;
-        public const string GridShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicSpacetimeGrid.shader";
+        public static readonly string GridShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicSpacetimeGrid.shader";
 
         /// <summary>
         /// ブラックホール合体の場面（GW150914）: 時空の格子（半径 <see cref="CosmicBinaryBlackHoleStage.GridRadius"/>）と、円盤の無い 2 つのブラックホール

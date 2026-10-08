@@ -11,8 +11,8 @@ namespace Omni.Editor.Manager.Hlsl
     {
         internal const string SourcePath =
             "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl";
-        internal const string RuntimeInclude =
-            "Assets/Omni/Runtime/Sharders/RadialScreenSpace.hlsl";
+        internal static readonly string RuntimeInclude =
+            OmniProductPaths.Combine("Runtime/Sharders/RadialScreenSpace.hlsl");
 
         internal static HlslRewriteRules.RuleResult Apply(
             string logicalPath,

@@ -568,7 +568,7 @@ namespace Omni.Editor.Manager
             #pragma vertex OmniTerrainPickingVert
             #pragma fragment OmniTerrainPickingPickFrag
             #include ""Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl""
-            #include ""Assets/Omni/Runtime/Sharders/RadialInject.hlsl""
+            #include ""@OMNI_INJECT@""
             #include ""Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl""
 
             float4 _SelectionID;
@@ -625,7 +625,7 @@ namespace Omni.Editor.Manager
             #pragma vertex OmniTerrainPickingVert
             #pragma fragment OmniTerrainPickingSelectionFrag
             #include ""Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl""
-            #include ""Assets/Omni/Runtime/Sharders/RadialInject.hlsl""
+            #include ""@OMNI_INJECT@""
             #include ""Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl""
 
             float _ObjectId;
@@ -666,7 +666,7 @@ namespace Omni.Editor.Manager
 ");
             }
 
-            return builder.ToString();
+            return builder.ToString().Replace("@OMNI_INJECT@", OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl"));
         }
 
         private static bool TryRewriteReferences(

@@ -40,8 +40,8 @@ namespace Omni.Verification
             /// <summary>Functions直下のフォルダ名などの分類です。</summary>
             public string Group => this.m_Group;
 
-            /// <summary>Assetsから始まるScene pathです。</summary>
-            public string ScenePath => this.m_ScenePath;
+            /// <summary>Assetsから始まるScene pathです。保存値が開発プロジェクトの配置（<c>Assets/Omni/</c>）なら、現在の配置へ読み替えます。</summary>
+            public string ScenePath => OmniProductPaths.FromDevelopmentPath(this.m_ScenePath);
 
             /// <summary>表示名（Scene file名）です。</summary>
             public string DisplayName => System.IO.Path.GetFileNameWithoutExtension(this.m_ScenePath);

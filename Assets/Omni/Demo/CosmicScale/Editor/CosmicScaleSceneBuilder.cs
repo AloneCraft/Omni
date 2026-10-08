@@ -23,17 +23,17 @@ namespace Omni.CosmicScale.Editor{
     /// 地球と月の画像は既存の共有資産（EarthToMoon の地球画像、PlanetSurface の LROC 月画像）を参照し、取り込み設定には触れません。
     /// </summary>
     public static class CosmicScaleSceneBuilder{
-        public const string Folder="Assets/Omni/Demo/CosmicScale";
+        public static readonly string Folder="Assets/Omni/Demo/CosmicScale";
         private static (Texture2D color,Texture2D normal) s_GolfBallMaps;
-        public const string ScenePath=Folder+"/CosmicScale.unity";
-        public const string ShaderFolder=Folder+"/Shaders";
+        public static readonly string ScenePath=Folder+"/CosmicScale.unity";
+        public static readonly string ShaderFolder=Folder+"/Shaders";
         public const string EarthDayPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthDay8k.jpg";
         public const string EarthNightPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthNight8k.jpg";
         public const string EarthLandMaskPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthLandMask8k.png";
         public const string EarthCloudsPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthClouds8k.png";
         public const string MoonTexturePath="Assets/Omni/Demo/PlanetSurface/Textures/LrocGlobal4k.png";
-        public const string SphereMeshPath=Folder+"/Meshes/CosmicSphere.asset";
-        public const string GolfBallMeshPath=Folder+"/Meshes/CosmicGolfBall.asset",AtomMarksMeshPath=Folder+"/Meshes/CosmicAtomMarks.asset",HemoglobinMeshPath=Folder+"/Meshes/CosmicHemoglobin.asset",
+        public static readonly string SphereMeshPath=Folder+"/Meshes/CosmicSphere.asset";
+        public static readonly string GolfBallMeshPath=Folder+"/Meshes/CosmicGolfBall.asset",AtomMarksMeshPath=Folder+"/Meshes/CosmicAtomMarks.asset",HemoglobinMeshPath=Folder+"/Meshes/CosmicHemoglobin.asset",
             ProtonMarksMeshPath=Folder+"/Meshes/CosmicProtonMarks.asset",
             NeutronStarFieldLinesMeshPath=Folder+"/Meshes/CosmicNeutronStarFieldLines.asset",AccretingFieldLinesMeshPath=Folder+"/Meshes/CosmicAccretingFieldLines.asset",
             RedBloodCellMeshPath=Folder+"/Meshes/CosmicRedBloodCell.asset",GrainMeshPath=Folder+"/Meshes/CosmicGrain.asset",
@@ -43,14 +43,14 @@ namespace Omni.CosmicScale.Editor{
         public const int GolfBallFacets=144;
         /// <summary>砂粒の形のシード。</summary>
         public const int GrainSeed=3;
-        public const string PanelPath=Folder+"/UI/CosmicScalePanel.asset";
-        public const string PostProcessPath=Folder+"/Configuration/PostProcess.asset";
-        public const string SkyMaterialPath=Folder+"/Materials/CosmicSky.mat";
-        public const string ObserverModelMaterialPath=Folder+"/Materials/CosmicObserverModel.mat";
-        public const string ObserverModelShaderPath=ShaderFolder+"/CosmicObserverModel.shader";
-        public const string VolumeBakePath=ShaderFolder+"/CosmicVolumeBake.compute";
+        public static readonly string PanelPath=Folder+"/UI/CosmicScalePanel.asset";
+        public static readonly string PostProcessPath=Folder+"/Configuration/PostProcess.asset";
+        public static readonly string SkyMaterialPath=Folder+"/Materials/CosmicSky.mat";
+        public static readonly string ObserverModelMaterialPath=Folder+"/Materials/CosmicObserverModel.mat";
+        public static readonly string ObserverModelShaderPath=ShaderFolder+"/CosmicObserverModel.shader";
+        public static readonly string VolumeBakePath=ShaderFolder+"/CosmicVolumeBake.compute";
         /// <summary>BGM（Synth-thetic「Cosmic Navigation」、CC0、OpenGameArt。ループ用に作られた曲を OGG へ変換）。</summary>
-        public const string MusicPath=Folder+"/Audio/cosmic_navigation_loop.ogg";
+        public static readonly string MusicPath=Folder+"/Audio/cosmic_navigation_loop.ogg";
         /// <summary>製品の観察 Rig（Prefab）。ワイプとして右下に置きます。</summary>
         public const string ObserverPrefabPath="Assets/Omni/Runtime/Observer/Prefabs/RadialObserverRig.prefab";
         private const string ObserverRole="RadialObserverRig";
@@ -64,21 +64,21 @@ namespace Omni.CosmicScale.Editor{
             CosmicShaderKind.Planet=>"CosmicPlanetLit",CosmicShaderKind.GasGiant=>"CosmicGasGiant",CosmicShaderKind.Star=>"CosmicStarSurface",
             CosmicShaderKind.BlackHole=>"CosmicBlackHole",CosmicShaderKind.Micro=>"CosmicMicroLit",CosmicShaderKind.Marks=>"CosmicMicroMarks",_=>"CosmicVolume",
         }+".shader";
-        public const string CoronaShaderPath=ShaderFolder+"/CosmicStarCorona.shader";
-        public const string RingShaderPath=ShaderFolder+"/CosmicSaturnRing.shader",RingFarShaderPath=ShaderFolder+"/CosmicSaturnRingFar.shader";
-        public const string RingDiskMeshPath=Folder+"/Meshes/CosmicSaturnRingDisk.asset";
+        public static readonly string CoronaShaderPath=ShaderFolder+"/CosmicStarCorona.shader";
+        public static readonly string RingShaderPath=ShaderFolder+"/CosmicSaturnRing.shader",RingFarShaderPath=ShaderFolder+"/CosmicSaturnRingFar.shader";
+        public static readonly string RingDiskMeshPath=Folder+"/Meshes/CosmicSaturnRingDisk.asset";
         /// <summary>土星の環の明るさ（土星の大気の明るさとそろえる演出の倍率）と描画の順（不透明の後、コロナ・ブラックホールの前）。</summary>
         public const float RingBrightness=1.0f;
         public const int RingRenderQueue=2940;
         /// <summary>画像のガイドの星雲の星（形の模型がある星雲ごとに、本体と同じ位置・向き・大きさの別の Logical Transform に描く）。</summary>
-        public const string NebulaStarsShaderPath=ShaderFolder+"/CosmicNebulaStars.shader";
+        public static readonly string NebulaStarsShaderPath=ShaderFolder+"/CosmicNebulaStars.shader";
         /// <summary>星雲の星の点の半径の最小と最大（画素）。</summary>
         public const float NebulaStarMinRadius=1.5f,NebulaStarMaxRadius=5f;
         /// <summary>分割した地面（PlanetSurfaceLod のパッチ）を描くシェーダーと、その材質の名前の接尾辞（例: MoonSurface.mat）。</summary>
-        public const string PatchShaderPath=ShaderFolder+"/CosmicPlanetPatch.shader",SurfaceMaterialSuffix="Surface";
+        public static readonly string PatchShaderPath=ShaderFolder+"/CosmicPlanetPatch.shader",SurfaceMaterialSuffix="Surface";
         /// <summary>広げたレンズ（並びのクエーサー型）の梯子の材質の名前の接尾辞（例: CygnusAWide.mat）。</summary>
         public const string WideLensMaterialSuffix="Wide";
-        public const string SkyShaderPath=ShaderFolder+"/CosmicSky.shader";
+        public static readonly string SkyShaderPath=ShaderFolder+"/CosmicSky.shader";
 
         /// <summary>Scene を生成・差分更新して保存します。呼出し前のアクティブ Scene へ戻し、自分で開いた Scene は閉じます。</summary>
         public static string Build(){
@@ -251,9 +251,9 @@ namespace Omni.CosmicScale.Editor{
         /// <summary>天体の材質のシェーダー。手書きのシェーダー（Shaders/Graphs/ に Graph 版の月・地球があるが、Play 中の実シーンでの描画を確かめられていないため使わない）。</summary>
         // 地球とガス惑星は Shader Graph（利用者に使い方を示す見本）。月の球は Play 中パッチで隠れる（パッチは手書き）ので手書きのまま。
         private static string BodyShaderPath(CosmicEntry entry,CosmicLook look)=>entry.Id=="Earth"?EarthGraphShaderPath:look.Shader==CosmicShaderKind.GasGiant?GasGiantGraphShaderPath:ShaderPath(look.Shader);
-        public const string GasGiantGraphShaderPath=ShaderFolder+"/Graphs/CosmicGasGiant.shadergraph";
-        public const string MoonGraphShaderPath=ShaderFolder+"/Graphs/CosmicMoon.shadergraph";
-        public const string EarthGraphShaderPath=ShaderFolder+"/Graphs/CosmicEarth.shadergraph";
+        public static readonly string GasGiantGraphShaderPath=ShaderFolder+"/Graphs/CosmicGasGiant.shadergraph";
+        public static readonly string MoonGraphShaderPath=ShaderFolder+"/Graphs/CosmicMoon.shadergraph";
+        public static readonly string EarthGraphShaderPath=ShaderFolder+"/Graphs/CosmicEarth.shadergraph";
         private static Material BodyMaterial(int index,CosmicEntry entry,CosmicLook look)=>BodyMaterial(index,entry,look,"",BodyShaderPath(entry,look));
 
         /// <summary>天体の材質（suffix と shader を変えると、同じ値で別のシェーダーの材質。分割した地面のパッチ用）。</summary>

@@ -13,7 +13,7 @@ namespace Omni.EarthToMoon.Tests{
     /// (変わると読み込むたびに照明の発光が外れ、BRG sidecarも古いと判定されてPlayerのビルドが止まった)。
     /// </summary>
     public sealed class EarthToMoonSceneBuilderTests{
-        private const string TestMeshPath=EarthToMoonSceneBuilder.Folder+"/Meshes/SaveAssetGpuTest.asset";
+        private static readonly string TestMeshPath=EarthToMoonSceneBuilder.Folder+"/Meshes/SaveAssetGpuTest.asset";
 
         private static Mesh Fan(int count,float x){
             var vertices=new Vector3[count];var normals=new Vector3[count];var uv=new Vector2[count];

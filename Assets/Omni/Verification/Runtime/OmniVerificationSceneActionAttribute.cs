@@ -16,12 +16,13 @@ namespace Omni.Verification
     {
         public OmniVerificationSceneActionAttribute(string scenePath, string label)
         {
-            this.ScenePath = scenePath;
+            this.m_ScenePath = scenePath;
             this.Label = label;
         }
 
-        /// <summary>対象のScene path、または「/」で終わるフォルダです。</summary>
-        public string ScenePath { get; }
+        /// <summary>対象のScene path、または「/」で終わるフォルダです。<c>Assets/</c>か<c>Packages/</c>で始まらない値は、本体の根からの相対パスとして扱います（属性の引数は定数なので、本体の置き場所に依存する値は相対で渡します）。</summary>
+        private readonly string m_ScenePath;
+        public string ScenePath => m_ScenePath != null && (m_ScenePath.StartsWith("Assets/", StringComparison.Ordinal) || m_ScenePath.StartsWith("Packages/", StringComparison.Ordinal)) ? m_ScenePath : OmniProductPaths.Combine(m_ScenePath ?? string.Empty);
 
         /// <summary>ボタンの表示名です。</summary>
         public string Label { get; }

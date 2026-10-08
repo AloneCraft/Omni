@@ -147,14 +147,16 @@ namespace Omni.Editor.Manager.Radial
 
         internal const string RadialTagName = "OmniRadial";
         private const string RadialTag = "\"" + RadialTagName + "\" = \"True\"";
-        private const string FullRadialRuntimeInclude =
-            "Assets/Omni/Runtime/Sharders/RadialInject.hlsl";
+        private static readonly string RadialPickingPassInclude =
+            OmniProductPaths.Combine("Runtime/Sharders/RadialPickingPass.hlsl");
+        private static readonly string FullRadialRuntimeInclude =
+            OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl");
         private const string RadialTransformContractProperty =
             "_RadialGlobal_UseRadialTransform";
         private const string UrpObjectMotionVectorsInclude =
             "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl";
-        private const string RadialObjectMotionVectorsInclude =
-            "Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl";
+        private static readonly string RadialObjectMotionVectorsInclude =
+            OmniProductPaths.Combine("Runtime/Sharders/RadialObjectMotionVectors.hlsl");
 
         // ── 結果 ────────────────────────────────────────────────────
 
@@ -1117,8 +1119,8 @@ namespace Omni.Editor.Manager.Radial
             #pragma vertex OmniPickingVert
             #pragma fragment {fragmentName}
             #include ""{profile.CoreIncludePath}""
-            #include ""Assets/Omni/Runtime/Sharders/RadialInject.hlsl""
-            #include ""Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl""
+            #include ""{FullRadialRuntimeInclude}""
+            #include ""{RadialPickingPassInclude}""
             ENDHLSL
         }}
 ";

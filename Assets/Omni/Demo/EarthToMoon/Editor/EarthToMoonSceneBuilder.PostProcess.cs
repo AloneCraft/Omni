@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;
 
 namespace Omni.EarthToMoon.Editor{
     public static partial class EarthToMoonSceneBuilder{
-        public const string PostProcessPath=Folder+"/Configuration/PostProcess.asset";
+        public static readonly string PostProcessPath=Folder+"/Configuration/PostProcess.asset";
 
         /// <summary>
         /// P10のポストエフェクト。Main Cameraだけがポストエフェクトを描き(ConfigureCamera)、このSceneのグローバルVolumeで

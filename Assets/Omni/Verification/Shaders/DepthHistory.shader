@@ -36,7 +36,7 @@ Shader "Hidden/OmniVerification/DepthHistory"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-        #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+        #include "../../Runtime/Sharders/RadialInject.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseColor;

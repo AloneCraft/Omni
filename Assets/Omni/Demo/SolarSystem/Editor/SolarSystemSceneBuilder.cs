@@ -24,30 +24,30 @@ namespace Omni.SolarSystem.Editor{
     /// ルートに SolarSystem Director、SolarSystem Shading（照明と影の入力）、SolarSystem HUD、Post Process（Directional Light は使いません）。初期姿勢は <see cref="BuildEpochUtc"/> の暦です。
     /// </summary>
     public static class SolarSystemSceneBuilder{
-        public const string Folder="Assets/Omni/Demo/SolarSystem";
-        public const string ScenePath=Folder+"/SolarSystem.unity";
-        public const string BodyShaderPath=Folder+"/Shaders/SolarBodyLit.shader";
-        public const string RingShaderPath=Folder+"/Shaders/SolarRing.shader";
+        public static readonly string Folder="Assets/Omni/Demo/SolarSystem";
+        public static readonly string ScenePath=Folder+"/SolarSystem.unity";
+        public static readonly string BodyShaderPath=Folder+"/Shaders/SolarBodyLit.shader";
+        public static readonly string RingShaderPath=Folder+"/Shaders/SolarRing.shader";
         /// <summary>小天体の層（全衛星・準惑星・小惑星・TNO）の表と、点・軌道線のシェーダー。</summary>
-        public const string MinorBodiesPath=Folder+"/Data/MinorBodies.bytes";
-        public const string MinorPointsShaderPath=Folder+"/Shaders/SolarMinorBodyPoints.shader";
-        public const string OrbitLinesShaderPath=Folder+"/Shaders/SolarOrbitLines.shader";
+        public static readonly string MinorBodiesPath=Folder+"/Data/MinorBodies.bytes";
+        public static readonly string MinorPointsShaderPath=Folder+"/Shaders/SolarMinorBodyPoints.shader";
+        public static readonly string OrbitLinesShaderPath=Folder+"/Shaders/SolarOrbitLines.shader";
         /// <summary>地球は共有資産（EarthToMoon の地球画像）を参照で再利用します。取り込み設定には触れません（月は SolarSystem/Textures/Moon.jpg、LROC の 16384 画素の地図から作った 8192 画素）。</summary>
         public const string EarthDayPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthDay8k.jpg";
         public const string EarthNightPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthNight8k.jpg";
         public const string EarthLandMaskPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthLandMask8k.png";
         public const string EarthCloudsPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthClouds8k.png";
         /// <summary>BGM（SolarSystem 専用の claimed_by_the_void_loop.mp3）。</summary>
-        public const string MusicPath="Assets/Omni/Demo/SolarSystem/Audio/claimed_by_the_void_loop.mp3";
+        public static readonly string MusicPath="Assets/Omni/Demo/SolarSystem/Audio/claimed_by_the_void_loop.mp3";
         /// <summary>天体の表面の画像。地球と月は共有資産、それ以外は SolarSystem/Textures。</summary>
         public static string BodyTexturePath(SolarBody body)=>body==SolarBody.Earth?EarthDayPath:SolarSystemTextureImport.TexturePath(body);
         /// <summary>EarthToMoon の手続き生成の星空（共有資産。ここへは書き込みません）。</summary>
         public const string StarfieldPath="Assets/Omni/Demo/EarthToMoon/Materials/Starfield.mat";
-        public const string SphereMeshPath=Folder+"/Meshes/SolarSystemSphere.asset";
-        public const string RingMeshPath=Folder+"/Meshes/SaturnRing.asset";
-        public const string RingMaterialPath=Folder+"/Materials/SaturnRing.mat";
-        public const string PanelPath=Folder+"/UI/SolarSystemPanel.asset";
-        public const string PostProcessPath=Folder+"/Configuration/PostProcess.asset";
+        public static readonly string SphereMeshPath=Folder+"/Meshes/SolarSystemSphere.asset";
+        public static readonly string RingMeshPath=Folder+"/Meshes/SaturnRing.asset";
+        public static readonly string RingMaterialPath=Folder+"/Materials/SaturnRing.mat";
+        public static readonly string PanelPath=Folder+"/UI/SolarSystemPanel.asset";
+        public static readonly string PostProcessPath=Folder+"/Configuration/PostProcess.asset";
         /// <summary>環の半径（赤道半径の倍数）を記録した派生 manifest（Tools/PrepareSolarSystemTextures.py）。</summary>
         public const string DerivedManifestPath="ExternalData/SolarSystem/derived.manifest.json";
         /// <summary>Scene に保存する初期姿勢の時刻。Play 開始時は SolarSystemDirector が現在時刻（または指定時刻）へ置き直します。</summary>

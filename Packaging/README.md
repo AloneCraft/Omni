@@ -1,0 +1,77 @@
+# Packaging
+
+Omni の配布物（GitHub Releases 用）を作り、検査するスクリプトです。GitHub Actions（`.github/workflows/release.yml`）もローカルも、同じスクリプトを使います。Python 3.9 以降の標準ライブラリだけで動きます（Windows、Linux）。
+
+## 配布物
+
+| 配布物 | 中身 | 作るもの |
+| --- | --- | --- |
+| `Omni-<ver>.tgz` | **Core**。UPM パッケージ `com.omni.rendering`（`Assets/Omni` の `Runtime`、`Editor`、`Converter`、`Resources`、`Localization`、`Documentation`、`Radial/Diagnostics`、`Verification`） | `build_packages.py core` |
+| `Omni.Samples-<ver>.tgz` | **Samples**。UPM パッケージ `com.omni.rendering.samples`。Core と同じバージョンに依存し、`Samples~/QuickStart` を持つ（Package Manager の Samples タブで取り込む） | `build_packages.py samples` |
+| `Omni.Demo-<ver>.zip` | **デモのプロジェクト**。`Assets/Samples/Omni/<ver>/Demos`（EarthToMoon、SolarSystem、CosmicScale）、`Packages`（Core の `.tgz` を同梱して `file:` で参照）、`ProjectSettings`（URP の設定） | `build_packages.py demo` |
+
+構成の理由:
+
+- Core に Samples を入れない: Samples は Core と別のバージョンで更新できる。Core は Asset Store 版にもそのまま使える（Samples とデモは、Asset Store では別の形で出せる）。
+- デモを UPM にしない: 約 480 MB あり、Scene・シェーダー・設定をそろえた「プロジェクト」として開けることが目的のため。
+- Unity Package Manager は `https` の `.tgz` を manifest に書いて入れられない（`file:` かレジストリか Git のみ）。そのため、Release からダウンロードして `Add package from tarball` で入れる。デモのプロジェクトは `.tgz` を `Packages` に同梱している。
+
+## 設計の元
+
+- `packages.json`: パッケージ名、収録範囲、依存、禁止するパス、サイズの上限。**配布物の定義はここだけ**に置く。バージョンはここに書かない。
+- バージョンは **Git のタグだけ**から決まる（`v0.1.0` → `0.1.0`）。`package.json` の version、ファイル名、Release の版が全てこれに一致する。タグの形式が違えば失敗する。
+- 依存のバージョンは、リポジトリの `Packages/manifest.json` から取る。`package.json` の `unity`／`unityRelease` は `ProjectSettings/ProjectVersion.txt` から取る（取れなければ失敗）。
+- 本文の読み替え: デモの全ての本文と、本体の文書・保存された資産パスの `Assets/Omni/Demo` は取り込み先へ、`Assets/Omni` は `Packages/com.omni.rendering` へ変える。本体の C#・シェーダーは置き場所に依存しない書き方（`OmniProductPaths`、相対 include）にしてあるので触らない。
+- デモの資産を使う検証 Scene（`MoonSurfaceVerification`）は、Core では `Assets/Development/PackageStandIns` の代わりの Scene に差し替える（GUID は本体のまま）。代わりの Scene と Quick Start は、Unity で `build-package-sample-scenes`（`OmniPackageSampleBuilder`）が作る。
+- 出力は再現できる（時刻・所有者を固定）。同じ入力から同じバイト列ができる。
+
+## ローカルで作る
+
+```bash
+git lfs pull --include="Assets/Omni/**"           # Git LFS の実体が必要（ポインタが残っていると失敗する）
+python Packaging/build_packages.py all --version 0.1.0 --out dist
+python Packaging/validate_packages.py --dir dist --version 0.1.0
+python -m unittest discover -s Packaging/tests
+```
+
+`--tag v0.1.0` でも指定できる（Actions は `GITHUB_REF_NAME` を使う）。Unity エディターの中から作る場合は、メニュー `Window > Omni Development > Export Omni Package (UPM + Demos)` が同じ収録範囲を書き出す（Unity の AssetDatabase で依存の閉包も検査する。`Assets/Development/Tools/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs`）。
+
+## Unity での検査
+
+Unity を使う検査は、配布物を実際にプロジェクトへ入れて、`Packaging/unity-validation` の EditMode テストを走らせる。
+
+```bash
+python Packaging/make_validation_project.py packages --dist dist --version 0.1.0 --out work/validate-packages
+Unity -batchmode -projectPath work/validate-packages -runTests -testPlatform EditMode \
+      -assemblyNames Omni.PackageValidation.Tests -testResults work/result.xml
+```
+
+- `packages`: 空のプロジェクトに Core と Samples の `.tgz` を `file:` 依存で入れる（`Add package from tarball` と同じ解決）。テストは、コンパイルエラーが無いこと、Package Manager が `com.omni.rendering` をバージョンつきで認識すること、Omni のアセンブリが読み込めること、Hub の Scene が開けること、Samples の依存と一覧、`Quick Start` の取り込みを確かめる。
+- `demo`: `Omni.Demo-<ver>.zip` を展開したプロジェクトを開き、デモの Scene が missing script なしで開けることを確かめる。
+
+## GitHub Actions
+
+タグ（`v*`）の push だけで動く。
+
+```
+validate ─ build ─┬─ validate-static ─┐
+                  └─ validate-unity ──┴─ release（タグの push のときだけ）
+```
+
+- `validate`: タグの形式、Unity のバージョン、正式版なら CHANGELOG の節、同じタグの Release が無いこと、Packaging の単体テスト。
+- `build`: Git LFS は `Assets/Omni/**` だけを取り（帯域の節約）、`build_packages.py all` で3つを作る。
+- `validate-static`: `validate_packages.py`（構造、JSON、名前とバージョンの一致、禁止パス、LFS ポインタ、個人名、`.meta` と GUID、asmdef の参照、Samples の依存、デモが Unity プロジェクトの形であること）。
+- `validate-unity`: 上の「Unity での検査」を `game-ci/unity-test-runner` で `packages` と `demo` の2つ実行する。
+- `release`: すべて通ったときだけ、下書きの Release に全ての配布物を載せてから公開する。失敗したら下書きを消す（空の Release を残さない）。権限 `contents: write` はこの job だけ。
+
+`workflow_dispatch`（手動）は配布物を作って検査するだけで、Release は作らない。試験用のタグ（例: `v0.0.0-test`）で動かすと、プレリリースの Release ができる（不要なら Releases から削除する）。
+
+### Secrets
+
+Unity のライセンスは Secrets に置く（コミットしない）。`UNITY_LICENSE`（Personal の `.ulf`）または `UNITY_SERIAL`（Plus／Pro）と、`UNITY_EMAIL`、`UNITY_PASSWORD`。値はログへ出さず、環境変数でだけ渡す。
+
+## Asset Store へ移すとき
+
+- `Packaging/packages.json` の `core` の収録範囲が、そのまま Asset Store 用の `.unitypackage` の元になる（パッケージ名・`package.json` の形はそのまま使える）。
+- Asset Store では Samples とデモを別の配布物にする場合、`samples`／`demo` の定義を変えるだけで済む。
+- Asset Store の審査は、外部由来の資産と Unity の同梱サンプルを嫌う。`validate_packages.py` と `OmniDistributionPackageBuilder` は、取り込んだサンプルの複製・個人名・外部の資産を検査している。

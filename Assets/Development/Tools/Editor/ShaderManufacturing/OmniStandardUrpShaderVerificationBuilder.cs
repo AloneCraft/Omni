@@ -1623,7 +1623,7 @@ namespace Omni.Editor.Manager
         /// </summary>
         private static void ValidateProductBuildScene()
         {
-            const string demoScene=OmniProductDemo.ScenePath;
+            string demoScene=OmniProductDemo.ScenePath;
             if(string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(demoScene)))
             {
                 throw new FileNotFoundException("Product demo scene is missing.",demoScene);

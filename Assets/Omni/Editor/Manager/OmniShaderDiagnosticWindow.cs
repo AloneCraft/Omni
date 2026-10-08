@@ -62,7 +62,7 @@ namespace Omni.Editor.Manager
                 if(GUILayout.Button("Open Offline Guide"))
                 {
                     UnityEngine.Object guide=AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(
-                        "Assets/Omni/Documentation/ShaderAndMaterialWorkflow.md");
+                        OmniProductPaths.Combine("Documentation/ShaderAndMaterialWorkflow.md"));
                     AssetDatabase.OpenAsset(guide);
                 }
                 EditorGUI.BeginDisabledGroup(this.m_Record==null);
@@ -170,14 +170,14 @@ namespace Omni.Editor.Manager
             builder.AppendLine(report);
             builder.AppendLine();
             builder.AppendLine("実在する公開include（プロジェクトルート基準）:");
-            builder.AppendLine("- Assets/Omni/Runtime/Sharders/RadialWarpNode.hlsl（Shader Graph Custom Function）");
-            builder.AppendLine("- Assets/Omni/Runtime/Sharders/RadialInject.hlsl（ShaderLab/HLSL共通packet）");
-            builder.AppendLine("- Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl（RadialInject.hlslの後でinclude）");
-            builder.AppendLine("- Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl（MotionVectors専用）");
+            builder.AppendLine("- " + OmniProductPaths.Combine("Runtime/Sharders/RadialWarpNode.hlsl（Shader Graph Custom Function）"));
+            builder.AppendLine("- " + OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl（ShaderLab/HLSL共通packet）"));
+            builder.AppendLine("- " + OmniProductPaths.Combine("Runtime/Sharders/RadialVertexHooks.hlsl（RadialInject.hlslの後でinclude）"));
+            builder.AppendLine("- " + OmniProductPaths.Combine("Runtime/Sharders/RadialObjectMotionVectors.hlsl（MotionVectors専用）"));
             builder.AppendLine("Shader Graphで使用できる実在関数: RadialKeepObjectPosition_float、RadialGetLogicalViewDirection_float、RadialPreserveEmission_float、RadialPreserveDecalAlpha_float。");
             builder.AppendLine();
             builder.AppendLine("Forward、Depth、DepthNormals、ShadowCaster、MotionVectors、Picking、Meta、カスタムPassを個別に確認してください。ShadowとMetaへ描画Cameraの変換を機械的に追加しないでください。相対includeを維持し、UsePass、Fallback、Dependency、CustomEditorを確認してください。");
-            builder.AppendLine("変更を許可する範囲は対象Shaderと、そのShaderから直接参照されるユーザー所有HLSLだけです。Packages配下、Assets/Omni配下、他のMaterialやSceneは変更しないでください。外部送信やAPIキーは不要です。");
+            builder.AppendLine("変更を許可する範囲は対象Shaderと、そのShaderから直接参照されるユーザー所有HLSLだけです。Packages配下、" + OmniProductPaths.Root + "配下、他のMaterialやSceneは変更しないでください。外部送信やAPIキーは不要です。");
             return builder.ToString();
         }
 

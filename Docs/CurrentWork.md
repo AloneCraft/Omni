@@ -676,6 +676,19 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - Fact（2026-09-30）: `OmniL10nTests.Tr_SourceLiteralsHaveJapaneseCatalogEntries` が失敗する。対象は `OmniGuidManifest.cs`、`OmniManagerWindow.cs`、`RadialRenderingSwitch.cs`、`RadialSceneBatchBackend.Build.cs`、`HlslSidecarMaterializer.cs`、`OmniPerformancePlayerBuilder.cs`、`LinearReferenceMeshRenderer.cs` の既存の原文 13 件。2026-09-30 に能力検査で足した原文は含まれない。
 - 次: 原文と ja.po の msgid をそろえるか、訳さない原文を許可リスト（`Assets/Development/Tests/EditMode/OmniManager/OmniL10nUntranslatedSourceLiterals.txt`）へ入れる。
 
+## 配布の分割（UPM とデモ、2026-10-08、未コミット）
+
+- 状態: 実装済み・受入済み（クリーンな URP テンプレートで、`.tgz` と demos の取り込み、Hub の Smoke、Quick Start、SolarSystem デモ）。コミットはしていない。
+- 判断（ユーザー、2026-10-07）: 配布は UPM の `.tgz`（`com.omni.rendering`、表示名 Omni、0.1.0、個人名なし）と、デモの別の `.unitypackage`（取り込み先 `Assets/Samples/Omni/0.1.0/Demos`、UPM の上限 550 MB を超えるため）。Verification は本体に含める。Samples タブには数 MB の使い方の例を新しく作る。デモの資産を使う検証 Scene は、本体だけで動く代わりに置き換える。開発プロジェクトは `Assets/Omni` のまま。
+- 実装と使い方は [Verification](Verification.md) の「配布物の書き出しと受入」と [OmniUniversalInvariants](OmniUniversalInvariants.md) の置き場所の不変条件に書いた。
+- 実測（Run `split-2`、2026-10-08）: `.tgz` 約 15 MB、デモの `.unitypackage` 約 485 MB。書き出しの違反は 0。コンパイルエラー 0。Scene 67 個の missing script／reference 0、Shader エラー 0。Hub の Smoke は Passed 14／Failed 2／Unsupported 4（ECS は Entities 未導入）。Quick Start は Samples タブと同じ API で取り込み、開いて、missing script 0・Logical Transform 4・RadialCamera 1・エラー 0。SolarSystem デモは 32 天体、BRG Active、エラー 0。
+- GitHub Releases の自動配布（2026-10-08、未コミット）: `Packaging/`（`build_packages.py`、`validate_packages.py`、`make_validation_project.py`、`check_release.py`、`release_notes.py`、`unity-validation` の EditMode テスト）と `.github/workflows/release.yml`。ローカルで確かめたもの: 3つの配布物の生成、構造の検査、Core と Samples を空のプロジェクトへ `file:` で入れた Unity の検査（コンパイル、Package Manager の認識、Hub、Quick Start の取り込み）、デモの ZIP を展開したプロジェクトを Unity で開く検査。**未実施**: GitHub Actions の実行（タグの push が要る）、Actions 上の Unity ライセンスでの検査（`game-ci/unity-test-runner` が Unity 6000.6 の image を使えるかは未確認）。
+- 残り:
+  - Hub の Smoke の Failed 2 件（`VFX-012`、`VFX_LitDecal`）は、今回の変更より前の旧 `.unitypackage` の受入（Run `20261008-full`）でも同じく Failed で、分割の影響ではない。原因は未調査（Decal の描画サンプルが得られない）。
+  - Entities を足した構成と Windows Player（`-WithEntities -WithPlayer`）の受入は、分割の後に実行していない。
+  - `Localization/ja.po` が、package では「assembly definition was not found」の警告を出す（無害。対処していない）。
+- 今回の変更と関係なく失敗している既存のテスト（2026-10-08 に確認）: `OmniL10nTests.Tr_SourceLiteralsHaveJapaneseCatalogEntries`（`ja.po` に未翻訳の文字列）、`UpstreamContractTests.SceneViewComparison_UsesGpuForWireframeAndShading`（`hideSceneViewRenderers` の行が別の作業で消えた）、`OmniManagerSceneRefreshTests.TerrainBasemapModule_ManifestIoFailureStillRestoresStandardState`（保存先が既にあると「保存の延期」にならない状態依存。失敗すると `Assets/Omni/Verification/Functions/Shaders/Materials/16_TerrainLitBasemapGen_*.mat` を Radial の生成物の参照のまま残し、追跡ファイルを汚す。書き出しの検査が止めるので気づける）、`RadialBrgSceneMaterialCollectionTests` の `Assets/Scenes` の Scene に依存する数件、SolarSystem の冥王星のテスト。
+
 ## 製品判断待ち
 
 ### SAMPLES-BRG-001: URP Package Samples の Scene BRG が有効にならない（解決）

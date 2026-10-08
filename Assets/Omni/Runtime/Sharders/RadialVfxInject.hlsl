@@ -11,7 +11,7 @@
 #ifndef OMNI_RADIAL_VFX_INJECT_INCLUDED
 #define OMNI_RADIAL_VFX_INJECT_INCLUDED
 
-#include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+#include "RadialInject.hlsl"
 
 bool OmniVfxUsesPresentationWarp()
 {

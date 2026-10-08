@@ -18,7 +18,7 @@ namespace Omni.Editor.Performance{
             "Assets/Development/Tests/Fixtures/OmniInteractionStages/Scenes/";
         private const string GalaxyIntermediateSceneRoot=
             InteractionStageSceneRoot+"GalaxyIntermediate/";
-        private const string EarthToMoonScenePath="Assets/Omni/Demo/EarthToMoon/EarthToMoon.unity";
+        private static string EarthToMoonScenePath=>OmniProductPaths.DemoPath("EarthToMoon/EarthToMoon.unity");
         private const string ScaleScenePath="Assets/Development/Tests/Functions/Scale/Scale.unity";
         private const string GardenScenePath="Assets/Scenes/Garden/GardenScene.unity";
         private const string TerminalScenePath="Assets/Scenes/Terminal/TerminalScene.unity";

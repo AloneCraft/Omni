@@ -24,7 +24,7 @@ namespace Omni.Logical
     internal static class TransformSceneBuilder
     {
         internal const string SceneFolderPath = "Assets/Development/Tests/Functions/Logical/Transform";
-        internal const string ScenePath = SceneFolderPath + "/LogicalTransform.unity";
+        internal static readonly string ScenePath = SceneFolderPath + "/LogicalTransform.unity";
 
         /// <summary>
         /// 9箇所のテスト座標です（軸上6点＋対角2点＋原点）。

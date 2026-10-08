@@ -24,7 +24,7 @@ namespace Omni.Galaxy.Editor{
         internal const string SceneFolderPath="Assets/Development/Tests/LegacyScenarios/Galaxy";
 
         /// <summary>生成するシーンのパス。外部の自動化（ファイルIPC）からも参照します。</summary>
-        public const string ScenePath=SceneFolderPath+"/Galaxy.unity";
+        public static readonly string ScenePath=SceneFolderPath+"/Galaxy.unity";
         internal const string PostFxFolder=SceneFolderPath+"/PostFX";
         internal const string VolumeProfilePath=PostFxFolder+"/GalaxyVolumeProfile.asset";
         internal const string SourceVolumeProfilePath="Assets/Development/Tests/LegacyScenarios/PlanetTour/GlobalVolumeProfile.asset";

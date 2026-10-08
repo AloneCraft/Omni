@@ -11,9 +11,9 @@ namespace Omni.CosmicScale.Editor{
     /// SolarSystem の画像が無い環境（そのデモを含まない配布物）では何もせず、ガス惑星は手続きの描き方のままです。
     /// </summary>
     public static class CosmicGasGiantMapBuilder{
-        public const string JupiterPath=CosmicScaleSceneBuilder.Folder+"/Materials/Textures/GasGiantJupiter.jpg";
-        public const string NeptunePath=CosmicScaleSceneBuilder.Folder+"/Materials/Textures/GasGiantNeptune.jpg";
-        public const string SetPath=CosmicScaleSceneBuilder.Folder+"/Data/GasGiantMaps.asset";
+        public static readonly string JupiterPath=CosmicScaleSceneBuilder.Folder+"/Materials/Textures/GasGiantJupiter.jpg";
+        public static readonly string NeptunePath=CosmicScaleSceneBuilder.Folder+"/Materials/Textures/GasGiantNeptune.jpg";
+        public static readonly string SetPath=CosmicScaleSceneBuilder.Folder+"/Data/GasGiantMaps.asset";
         public const string JupiterSource="Assets/Omni/Demo/SolarSystem/Textures/Jupiter.jpg";
         public const string NeptuneSource="Assets/Omni/Demo/SolarSystem/Textures/Neptune.jpg";
 

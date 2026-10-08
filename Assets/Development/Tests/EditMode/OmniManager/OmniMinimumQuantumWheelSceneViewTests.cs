@@ -20,7 +20,7 @@ namespace Omni.Editor.Manager.Tests
     /// <summary>保存済み最小Logical量子オブジェクトの実SceneView Wheel回帰です。</summary>
     public sealed class OmniMinimumQuantumWheelSceneViewTests
     {
-        private const string ScenePath =
+        private static readonly string ScenePath =
             "Assets/Development/Tests/Functions/CameraCombinationVerification/CameraCombinationVerification.unity";
         private const string TargetName =
             "2.3283e-10,4.6566e-10";

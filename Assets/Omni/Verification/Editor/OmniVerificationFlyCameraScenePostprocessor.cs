@@ -11,8 +11,8 @@ namespace Omni.Verification.Editor
     /// </summary>
     internal sealed class OmniVerificationFlyCameraScenePostprocessor : AssetPostprocessor
     {
-        private const string MoonSurfaceScenePath =
-            "Assets/Omni/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity";
+        private static readonly string MoonSurfaceScenePath =
+            OmniProductPaths.Combine("Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity");
         private static bool s_InstallQueued;
 
         private static void OnPostprocessAllAssets(

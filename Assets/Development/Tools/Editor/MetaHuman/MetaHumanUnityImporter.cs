@@ -13,7 +13,7 @@ internal static class MetaHumanUnityImporter
 {
     private const string Root = "Assets/SharedAssets";
     private const string ModelPath = Root + "/Meshes/MetaHuman/NomadWaveUndercut/SK_FemaleHead_BA.fbx";
-    private const string NormalPath = Root + "/Textures/MetaHuman/NomadWaveUndercut/T_FemaleHead_N.tga";
+    private static readonly string NormalPath = Root + "/Textures/MetaHuman/NomadWaveUndercut/T_FemaleHead_N.tga";
     private const string HairNoisePath = Root + "/Textures/MetaHuman/NomadWaveUndercut/T_TilingNoise_005.tga";
     private const string HairBlackPath = Root + "/Textures/MetaHuman/NomadWaveUndercut/T_Black_Linear.tga";
     private const string MaterialDirectory = Root + "/Materials/MetaHuman/NomadWaveUndercut";

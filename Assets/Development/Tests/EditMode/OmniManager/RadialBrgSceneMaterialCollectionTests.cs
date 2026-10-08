@@ -768,10 +768,11 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 CountOccurrences(result, "#pragma editor_sync_compilation"),
                 Is.EqualTo(programCount));
-            const string commonPassPath =
-                "Assets/Omni/Runtime/Sharders/RadialStencilPass.hlsl";
-            StringAssert.Contains(commonPassPath, result);
-            string commonPass = File.ReadAllText(commonPassPath);
+            // 本体のシェーダーは、同じフォルダのHLSLを相対パスでincludeする（置き場所に依存しないため）。
+            const string commonPassName = "RadialStencilPass.hlsl";
+            StringAssert.Contains("#include \"" + commonPassName + "\"", result);
+            string commonPass = File.ReadAllText(
+                "Assets/Omni/Runtime/Sharders/" + commonPassName);
             StringAssert.Contains("UNITY_VERTEX_INPUT_INSTANCE_ID", commonPass);
             StringAssert.Contains("UNITY_SETUP_INSTANCE_ID(input);", commonPass);
         }

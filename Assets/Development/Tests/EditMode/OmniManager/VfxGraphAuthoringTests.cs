@@ -14,7 +14,7 @@ namespace Omni.Editor.Manager.Tests
     /// </summary>
     public sealed class VfxGraphAuthoringTests
     {
-        private const string Folder = "Assets/__OmniVfxGraphAuthoringTest";
+        private static readonly string Folder = "Assets/__OmniVfxGraphAuthoringTest";
 
         [TearDown]
         public void TearDown()

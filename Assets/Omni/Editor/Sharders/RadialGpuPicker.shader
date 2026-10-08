@@ -46,8 +46,8 @@ Shader "Hidden/Omni/RadialGpuPicker"
             float4x4 _OmniPickerViewProjection;
             #define OMNI_RADIAL_DEPTH_PROJECTION _OmniPickerProjection
             #define OMNI_RADIAL_PICKER_PROJECTION 1
-            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
+            #include "../../Runtime/Sharders/RadialInject.hlsl"
+            #include "../../Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }
     }

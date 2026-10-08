@@ -16,7 +16,7 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniRenderingModeTests
     {
         private const string TestRoot = "Assets/Radial/Tests/RenderingMode";
-        private const string ScenePath = TestRoot + "/RenderingModeTest.unity";
+        private static readonly string ScenePath = TestRoot + "/RenderingModeTest.unity";
         private const string SettingsPath = "Temp/OmniTests/RenderingMode/RenderingMode.json";
         private int m_ResumedSuspensions;
 

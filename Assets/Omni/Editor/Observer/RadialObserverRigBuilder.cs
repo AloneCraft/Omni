@@ -15,7 +15,7 @@ namespace Omni.Observer.Editor
     /// </summary>
     public static class RadialObserverRigBuilder
     {
-        public const string PrefabPath = "Assets/Omni/Runtime/Observer/Prefabs/RadialObserverRig.prefab";
+        public static readonly string PrefabPath = OmniProductPaths.Combine("Runtime/Observer/Prefabs/RadialObserverRig.prefab");
 
         private const float OrbitFieldOfView = 50f;
         private const float FixedFieldOfView = 35f;

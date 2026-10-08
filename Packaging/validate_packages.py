@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+"""build_packages.py が作った配布物を、Unity を使わずに検査する(Unity での検査は Packaging/unity-validation)。
+
+  python Packaging/validate_packages.py --dir dist --tag v0.1.0
+
+失敗したら終了コード1。検査の内容:
+  - 3つのファイル名・package.json の version・タグ・unity の欄が全て一致する
+  - package.json が JSON として正しく、name/version/依存/samples が正しい
+  - 禁止のパス(Library/Temp/Logs/obj/Build/UserSettings/.git)が無い、Git LFS のポインタが残っていない
+  - 個人名・利用者のフォルダが本文に無い
+  - 全ての資産に .meta があり、GUID が重複しない(Core・Samples・Demo をまたいで)
+  - asmdef の参照が、パッケージ内の asmdef か Unity 標準の assembly に解決できる
+  - Samples の依存が Core と同じバージョン、samples の path が実在する
+  - Demo は Unity プロジェクトとして開ける構造(Assets/Packages/ProjectSettings、同じ Unity バージョン、Core の .tgz を同梱)
+"""
+import argparse
+import io
+import json
+import os
+import re
+import sys
+import tarfile
+import zipfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import omni_pkg as op  # noqa: E402
+
+# Unity が提供する assembly(asmdef の参照を解決できなくても許す接頭辞)。
+UNITY_ASSEMBLY_PREFIXES = ('Unity.', 'UnityEngine', 'UnityEditor', 'System', 'mscorlib', 'nunit.')
+
+
+class Report:
+    def __init__(self):
+        self.errors = []
+        self.notes = []
+
+    def error(self, message):
+        self.errors.append(message)
+
+    def note(self, message):
+        self.notes.append(message)
+
+
+def forbidden(path, config):
+    """プロジェクト/パッケージの直下にあってはいけないもの(Library など)と、どこにあってもいけないもの(.git など)。"""
+    segments = path.split('/')
+    return segments[0] in config['forbiddenRootParts'] or any(part in segments for part in config['forbiddenAnywhere'])
+
+
+def read_tar(path, report, label):
+    """tgz の (名前→内容) を返す。大きいファイルは先頭だけ。"""
+    members = {}
+    with tarfile.open(path, 'r:gz') as archive:
+        for member in archive:
+            if not member.isfile():
+                continue
+            data = archive.extractfile(member).read() if member.size <= 8 * 1024 * 1024 else b''
+            members[member.name] = (member.size, data)
+    if not members:
+        report.error('%s: the archive is empty' % label)
+    return members
+
+
+def check_common_files(files, root_prefix, config, report, label, check_meta=True):
+    """files: 名前→(size, data)。root_prefix は 'package/' など。"""
+    guids = {}
+    names = set(files)
+    for name, (size, data) in files.items():
+        rel = name[len(root_prefix):] if name.startswith(root_prefix) else name
+        if forbidden(rel, config):
+            report.error('%s: forbidden path: %s' % (label, name))
+        if op.is_lfs_pointer(data):
+            report.error('%s: Git LFS pointer instead of content: %s' % (label, name))
+        ext = os.path.splitext(name)[1].lower()
+        if ext in config['textExtensions'] and data:
+            text = data.decode('utf-8', 'replace')
+            for marker in config['personalMarkers']:
+                if marker in text:
+                    report.error('%s: personal name or user folder "%s" in %s' % (label, marker, name))
+        if name.endswith('.meta'):
+            guid = op.read_meta_guid(data)
+            if guid is None:
+                report.error('%s: no guid in %s' % (label, name))
+            elif guid in guids:
+                report.error('%s: duplicate guid %s: %s and %s' % (label, guid, guids[guid], name))
+            else:
+                guids[guid] = name
+        elif check_meta and '~' not in rel.split('/')[0] and not rel.startswith(('Samples~/', 'Documentation~/')):
+            if name + '.meta' not in names:
+                report.error('%s: missing .meta for %s' % (label, name))
+    return guids
+
+
+def asmdef_check(files, root_prefix, report, label, extra_known=()):
+    """package 内の asmdef の参照が解決できるか。"""
+    asmdefs = {}
+    guid_to_name = {}
+    for name, (size, data) in files.items():
+        if name.endswith('.asmdef'):
+            try:
+                definition = json.loads(data.decode('utf-8-sig'))
+            except ValueError:
+                report.error('%s: invalid asmdef JSON: %s' % (label, name))
+                continue
+            asmdefs[definition.get('name')] = (name, definition)
+            meta = files.get(name + '.meta')
+            if meta:
+                guid = op.read_meta_guid(meta[1])
+                if guid:
+                    guid_to_name[guid] = definition.get('name')
+    known = set(asmdefs) | set(extra_known)
+    for name, (path, definition) in asmdefs.items():
+        for reference in definition.get('references', []):
+            if reference.startswith('GUID:'):
+                if reference[5:] not in guid_to_name and not reference[5:].startswith('0000'):
+                    report.note('%s: %s references a GUID outside the package (%s)' % (label, name, reference))
+                continue
+            if reference in known or reference.startswith(UNITY_ASSEMBLY_PREFIXES):
+                continue
+            report.error('%s: %s references unknown assembly %s' % (label, path, reference))
+    return set(asmdefs)
+
+
+def validate_package_json(data, expected_name, expected_version, config, report, label, expected_unity=None):
+    try:
+        package = json.loads(data.decode('utf-8'))
+    except ValueError as error:
+        report.error('%s: package.json is not valid JSON: %s' % (label, error))
+        return None
+    if package.get('name') != expected_name:
+        report.error('%s: package name %r != %r' % (label, package.get('name'), expected_name))
+    if not op.PACKAGE_NAME.match(str(package.get('name', ''))):
+        report.error('%s: invalid package name %r' % (label, package.get('name')))
+    if package.get('version') != expected_version:
+        report.error('%s: package.json version %r != tag version %r' % (label, package.get('version'), expected_version))
+    if not op.SEMVER.match(str(package.get('version', ''))):
+        report.error('%s: invalid version %r' % (label, package.get('version')))
+    if expected_unity and package.get('unity') != expected_unity[1]:
+        report.error('%s: unity %r != %r (ProjectVersion.txt)' % (label, package.get('unity'), expected_unity[1]))
+    if expected_unity and package.get('unityRelease') != expected_unity[2]:
+        report.error('%s: unityRelease %r != %r' % (label, package.get('unityRelease'), expected_unity[2]))
+    if 'author' in package:
+        report.error('%s: package.json must not name an individual (author)' % label)
+    return package
+
+
+def validate(directory, tag, out_report=None):
+    root = op.repo_root()
+    config = op.load_config(root)
+    report = Report()
+    version = op.version_from_tag(tag)
+    unity = op.unity_version(root)
+    core_cfg, samples_cfg = config['core'], config['samples']
+
+    core_path = os.path.join(directory, 'Omni-%s.tgz' % version)
+    samples_path = os.path.join(directory, 'Omni.Samples-%s.tgz' % version)
+    demo_path = os.path.join(directory, 'Omni.Demo-%s.zip' % version)
+    for path in (core_path, samples_path, demo_path):
+        if not os.path.isfile(path):
+            report.error('Release asset is missing: %s' % os.path.basename(path))
+    if report.errors:
+        return report
+
+    # --- Core ---
+    if os.path.getsize(core_path) > config['limits']['tgzMaxBytes']:
+        report.error('Core .tgz exceeds the UPM size limit')
+    core_files = read_tar(core_path, report, 'core')
+    if not all(name.startswith('package/') for name in core_files):
+        report.error('core: every entry must be under package/')
+    core_guids = check_common_files(core_files, 'package/', config, report, 'core')
+    if 'package/package.json' not in core_files:
+        report.error('core: package/package.json is missing')
+    else:
+        package = validate_package_json(core_files['package/package.json'][1], core_cfg['name'], version, config,
+                                        report, 'core', unity)
+        if package:
+            for name in core_cfg['dependencies']:
+                if name not in package.get('dependencies', {}):
+                    report.error('core: dependency %s is missing' % name)
+    for required in core_cfg['requiredFiles']:
+        if 'package/' + required not in core_files:
+            report.error('core: required file is missing: %s' % required)
+    core_asm = asmdef_check(core_files, 'package/', report, 'core')
+    if not core_asm:
+        report.error('core: no assembly definitions found')
+    if 'package/Samples~' in ' '.join(core_files):
+        report.error('core: Samples~ must live in the samples package')
+    for name, (size, data) in core_files.items():
+        if name.endswith('.cs') and b'Assets/Omni/' in data:
+            pass  # コメントや文字列の説明。直書きの検査は C# 側のテストが行う
+
+    # --- Samples ---
+    samples_files = read_tar(samples_path, report, 'samples')
+    sample_guids = check_common_files(samples_files, 'package/', config, report, 'samples', check_meta=True)
+    package = None
+    if 'package/package.json' in samples_files:
+        package = validate_package_json(samples_files['package/package.json'][1], samples_cfg['name'], version,
+                                        config, report, 'samples', unity)
+    else:
+        report.error('samples: package/package.json is missing')
+    if package:
+        if package.get('dependencies', {}).get(core_cfg['name']) != version:
+            report.error('samples: must depend on %s %s' % (core_cfg['name'], version))
+        sample_entries = package.get('samples', [])
+        if not sample_entries:
+            report.error('samples: package.json lists no samples')
+        for sample in sample_entries:
+            prefix = 'package/' + sample.get('path', '') + '/'
+            if not any(n.startswith(prefix) for n in samples_files):
+                report.error('samples: path does not exist: %s' % sample.get('path'))
+            for key in ('displayName', 'description', 'path'):
+                if not sample.get(key):
+                    report.error('samples: a sample is missing %s' % key)
+    overlap = set(core_guids) & set(sample_guids)
+    if overlap:
+        report.error('GUIDs shared between core and samples: %s' % sorted(overlap)[:3])
+
+    # --- Demo project ---
+    folder = 'Omni.Demo-%s/' % version
+    if os.path.getsize(demo_path) > config['limits']['demoZipMaxBytes']:
+        report.error('demo: the zip exceeds the GitHub release asset limit')
+    with zipfile.ZipFile(demo_path) as archive:
+        names = archive.namelist()
+        if archive.testzip() is not None:
+            report.error('demo: the zip is corrupt')
+        for name in names:
+            if not name.startswith(folder):
+                report.error('demo: entry outside %s: %s' % (folder, name))
+                break
+        rel_names = [n[len(folder):] for n in names if n.startswith(folder)]
+        for top in ('Assets/', 'Packages/', 'ProjectSettings/'):
+            if not any(n.startswith(top) for n in rel_names):
+                report.error('demo: %s is missing (not a Unity project)' % top)
+        for name in rel_names:
+            if forbidden(name, config):
+                report.error('demo: forbidden path: %s' % name)
+        try:
+            version_text = archive.read(folder + 'ProjectSettings/ProjectVersion.txt').decode('utf-8')
+            if unity[0] not in version_text:
+                report.error('demo: ProjectVersion.txt is not %s' % unity[0])
+        except KeyError:
+            report.error('demo: ProjectSettings/ProjectVersion.txt is missing')
+        try:
+            manifest = json.loads(archive.read(folder + 'Packages/manifest.json').decode('utf-8'))
+            dependency = manifest['dependencies'].get(core_cfg['name'])
+            expected = 'file:Omni-%s.tgz' % version
+            if dependency != expected:
+                report.error('demo: manifest dependency %s is %r, expected %r' % (core_cfg['name'], dependency, expected))
+            if folder + 'Packages/Omni-%s.tgz' % version not in names:
+                report.error('demo: the Core .tgz is not embedded')
+            else:
+                embedded = archive.read(folder + 'Packages/Omni-%s.tgz' % version)
+                with open(core_path, 'rb') as handle:
+                    if handle.read() != embedded:
+                        report.error('demo: the embedded Core .tgz differs from the release asset')
+        except (KeyError, ValueError) as error:
+            report.error('demo: Packages/manifest.json problem: %s' % error)
+        demo_root = 'Assets/Samples/Omni/%s/Demos/' % version
+        scenes = [n for n in rel_names if n.startswith(demo_root) and n.endswith('.unity')]
+        if len(scenes) < 3:
+            report.error('demo: expected at least 3 demo scenes, found %d' % len(scenes))
+        demo_guids = {}
+        for name in names:
+            if not name.endswith('.meta') or not name.startswith(folder + 'Assets/'):
+                continue
+            guid = op.read_meta_guid(archive.read(name)[:4096])
+            if guid is None:
+                report.error('demo: no guid in %s' % name)
+            elif guid in demo_guids:
+                report.error('demo: duplicate guid %s' % guid)
+            else:
+                demo_guids[guid] = name
+        shared = set(demo_guids) & set(core_guids)
+        if shared:
+            report.error('GUIDs shared between demo and core: %s' % sorted(shared)[:3])
+        for name in rel_names:
+            if name.startswith(demo_root) and name.endswith('.asmdef'):
+                try:
+                    json.loads(archive.read(folder + name).decode('utf-8-sig'))
+                except ValueError:
+                    report.error('demo: invalid asmdef %s' % name)
+        for name in names:
+            if name.endswith(('.cs', '.shader', '.hlsl')):
+                head = archive.read(name)
+                if op.is_lfs_pointer(head[:1024]):
+                    report.error('demo: Git LFS pointer: %s' % name)
+                    break
+        # Demo 内のコードが Core の asmdef だけを参照すること(Demo の asmdef と Core と Unity)。
+        demo_asm = {}
+        for name in names:
+            if name.endswith('.asmdef'):
+                definition = json.loads(archive.read(name).decode('utf-8-sig'))
+                demo_asm[definition['name']] = definition
+        known = set(demo_asm) | core_asm
+        for asm_name, definition in demo_asm.items():
+            for reference in definition.get('references', []):
+                if reference.startswith('GUID:') or reference in known or reference.startswith(UNITY_ASSEMBLY_PREFIXES):
+                    continue
+                report.error('demo: %s references unknown assembly %s' % (asm_name, reference))
+
+    if out_report:
+        with open(out_report, 'w', encoding='utf-8') as handle:
+            json.dump({'version': version, 'errors': report.errors, 'notes': report.notes}, handle, indent=2)
+    return report
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--dir', default='dist')
+    parser.add_argument('--tag', default=os.environ.get('GITHUB_REF_NAME') or os.environ.get('OMNI_TAG'))
+    parser.add_argument('--version', help='ローカル用: タグの代わりにバージョンを指定')
+    parser.add_argument('--report')
+    args = parser.parse_args(argv)
+    try:
+        tag = args.tag if not args.version else 'v' + args.version
+        report = validate(os.path.abspath(args.dir), tag, args.report)
+    except op.PackagingError as error:
+        print('ERROR: %s' % error, file=sys.stderr)
+        return 1
+    for note in report.notes:
+        print('note: %s' % note)
+    if report.errors:
+        for error in report.errors:
+            print('ERROR: %s' % error, file=sys.stderr)
+        print('%d validation error(s).' % len(report.errors), file=sys.stderr)
+        return 1
+    print('Static validation passed.')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

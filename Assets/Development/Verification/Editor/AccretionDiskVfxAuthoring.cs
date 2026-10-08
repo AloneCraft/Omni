@@ -23,11 +23,11 @@ namespace Omni.Verification.Editor
     /// </summary>
     public static class AccretionDiskVfxAuthoring
     {
-        public const string Folder = RenderingRegressionSceneBuilder.Generated + "/VFX";
+        public static readonly string Folder = RenderingRegressionSceneBuilder.Generated + "/VFX";
         public const string VfxName = FarLogicalVfxVerificationSceneBuilder.AccretionDiskVfxName;
         public const string StreakName = "VFX_AccretionStreak";
-        public const string VfxPath = Folder + "/" + VfxName + ".vfx";
-        public const string StreakPath = Folder + "/" + StreakName + ".png";
+        public static readonly string VfxPath = Folder + "/" + VfxName + ".vfx";
+        public static readonly string StreakPath = Folder + "/" + StreakName + ".png";
 
         private const int StreakWidth = 32;
         private const int StreakLength = 128;

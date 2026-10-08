@@ -1035,7 +1035,7 @@ namespace Omni.CosmicScale.Tests{
             Assert.That(assets.Jupiter.wrapModeU,Is.EqualTo(TextureWrapMode.Repeat));
             Assert.That(assets.Jupiter.wrapModeV,Is.EqualTo(TextureWrapMode.Clamp));
             // 本物の資産は触らず、同じ手順を一時の資産で確かめる。
-            const string temporary=CosmicScaleSceneBuilder.Folder+"/Data/GasGiantMapsTemporary.asset";
+            string temporary=CosmicScaleSceneBuilder.Folder+"/Data/GasGiantMapsTemporary.asset";
             var copy=ScriptableObject.CreateInstance<CosmicGasGiantMapSet>();
             copy.Jupiter=assets.Jupiter;copy.Neptune=assets.Neptune;
             UnityEditor.AssetDatabase.CreateAsset(copy,temporary);

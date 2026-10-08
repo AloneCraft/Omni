@@ -26,7 +26,7 @@ Shader "Hidden/Omni/RadialWireDebug"
             #pragma fragment RadialWireFragment
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialWarp.hlsl"
+            #include "../../Runtime/Sharders/RadialWarp.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;

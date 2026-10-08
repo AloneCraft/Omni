@@ -13,8 +13,8 @@ namespace Omni.CosmicScale.Editor{
     /// </summary>
     public static class CosmicScaleTextureBuilder{
         public const int Width=2048,Height=1024;
-        public const string ColorPath=CosmicScaleSceneBuilder.Folder+"/Materials/Textures/GolfBallColor.png";
-        public const string NormalPath=CosmicScaleSceneBuilder.Folder+"/Materials/Textures/GolfBallNormal.png";
+        public static readonly string ColorPath=CosmicScaleSceneBuilder.Folder+"/Materials/Textures/GolfBallColor.png";
+        public static readonly string NormalPath=CosmicScaleSceneBuilder.Folder+"/Materials/Textures/GolfBallNormal.png";
         /// <summary>印刷の字の高さ（v の単位。0.07 で緯度 12.6°）と、字の中心の経度（u）。経度 0（u = 0、1）の継ぎ目と極を避けます。</summary>
         public const float LetterHeight=0.07f;
         public static readonly float[] LogoCenters={0.25f,0.75f};

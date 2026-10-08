@@ -22,7 +22,7 @@ namespace Omni.Converter
     /// </summary>
     public static class RadialMaterialConverter
     {
-        private const string OmniProductRoot = "Assets/Omni";
+        private static string OmniProductRoot => OmniProductPaths.Root;
         private const string OmniOutputRoot = OmniGeneratedAssetPaths.UserDataRoot;
         private static Func<string, bool> s_ExternalAssetOwnership;
 
@@ -562,7 +562,7 @@ namespace Omni.Converter
                     .Equals("StencilOnly", StringComparison.OrdinalIgnoreCase))
             {
                 var stencilShader = AssetDatabase.LoadAssetAtPath<Shader>(
-                    "Assets/Omni/Runtime/Sharders/RadialStencilOnly.shader");
+                    OmniProductPaths.Combine("Runtime/Sharders/RadialStencilOnly.shader"));
                 if (stencilShader != null) return stencilShader;
             }
 

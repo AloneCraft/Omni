@@ -16,7 +16,7 @@ namespace Omni.Editor.Samples
     internal static class CameraCombinationVerificationSceneBuilder
     {
         internal const string SceneFolderPath = "Assets/Development/Tests/Functions/CameraCombinationVerification";
-        internal const string ScenePath = SceneFolderPath + "/CameraCombinationVerification.unity";
+        internal static readonly string ScenePath = SceneFolderPath + "/CameraCombinationVerification.unity";
 
         private static readonly Vector3 CameraPosition = new(0f, 1f, -10f);
         private const float ViewportSize = 1.0f / 3.0f;

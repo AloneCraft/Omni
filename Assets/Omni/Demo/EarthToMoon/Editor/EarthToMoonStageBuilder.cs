@@ -13,7 +13,7 @@ namespace Omni.EarthToMoon.Editor{
     /// 本番Sceneを変更しないため、読み込んで複製したら閉じます。段階Sceneは製品デモの許可リスト外の試験用fixtureに置きます。
     /// </summary>
     internal static class EarthToMoonStageBuilder{
-        internal const string Folder="Assets/Development/Tests/Fixtures/EarthToMoonStages/Scenes";
+        internal static readonly string Folder="Assets/Development/Tests/Fixtures/EarthToMoonStages/Scenes";
 
         internal static string PathOf(string id){return Folder+"/"+id+".unity";}
 

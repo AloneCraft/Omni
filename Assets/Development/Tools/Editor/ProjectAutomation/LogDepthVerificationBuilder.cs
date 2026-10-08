@@ -10,7 +10,7 @@ namespace Omni.Editor
     /// <summary>対数深度・重なり選択・Transform回転を確認する独立デモを生成します。</summary>
     public static class LogDepthVerificationBuilder
     {
-        public const string ScenePath = "Assets/Development/Tests/Functions/LogDepthVerification/LogDepthVerification.unity";
+        public static readonly string ScenePath = "Assets/Development/Tests/Functions/LogDepthVerification/LogDepthVerification.unity";
 
         public static string Build()
         {

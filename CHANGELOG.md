@@ -1,0 +1,12 @@
+# Changelog
+
+All notable changes to Omni are listed here. The release workflow copies the section of the tagged version into the GitHub Release notes (a release tag `vX.Y.Z` needs a `## [X.Y.Z]` section).
+
+## [0.1.0]
+
+First public release.
+
+- Omni Core (`com.omni.rendering`): Logical coordinates (fixed-point position, rotation and scale), the Radial (logarithmic) projection for the Scene View, Game View and Player, Scene BRG batching, the shader and material converter, the Omni Manager, and the Verification Hub.
+- Omni Samples (`com.omni.rendering.samples`): Quick Start.
+- Omni Demo project: EarthToMoon, SolarSystem and CosmicScale (a Unity project that installs the Core package from the bundled tarball).
+- Requires Unity 6000.6 (URP 17.6, Input System 1.20, Timeline, VFX Graph, Cinemachine).

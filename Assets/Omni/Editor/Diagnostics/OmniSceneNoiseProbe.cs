@@ -46,7 +46,7 @@ namespace Omni.Editor.Diagnostics
         {
             if (filter == "reimport")
             {
-                AssetDatabase.ImportAsset("Assets/Omni/Runtime/Sharders/RadialInject.hlsl", ImportAssetOptions.ForceUpdate);
+                AssetDatabase.ImportAsset(OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl"), ImportAssetOptions.ForceUpdate);
                 AssetDatabase.ImportAsset(Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(
                     Omni.Converter.OmniStandardUrpSources.UrpPrefix + "Shaders/Lit.shader"), ImportAssetOptions.ForceUpdate);
                 completed(true, "Radial Lit reimported.");

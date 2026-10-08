@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Omni.EarthToMoon.Editor{
     public static partial class EarthToMoonSceneBuilder{
-        public const string CloudNoisePath=Folder+"/Textures/Clouds/CloudNoise64.asset";
+        public static readonly string CloudNoisePath=Folder+"/Textures/Clouds/CloudNoise64.asset";
 
         /// <summary>
         /// 体積雲の3Dノイズ(EarthToMoonCloudNoise)を資産として返します。生成規則の版(資産名)が同じなら既存の資産をそのまま使い、

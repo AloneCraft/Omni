@@ -12,7 +12,7 @@ using UnityEngine.SceneManagement;
 /// </summary>
 internal static class CameraCombinationVerificationSphereRebuildAutomation
 {
-    private const string ScenePath =
+    private static readonly string ScenePath =
         "Assets/Development/Tests/Functions/CameraCombinationVerification/CameraCombinationVerification.unity";
     private const string PrefabPath =
         "Assets/Development/Tests/Functions/CameraCombinationVerification/Sphere.prefab";

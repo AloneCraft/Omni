@@ -152,16 +152,44 @@ Standard URP ShaderのModule Scene（`Functions/Shaders/Modules`。カタログ�
 
 Radial状態を前提にするテストは、Sceneを開いた直後に `RadialLoadedScenesScope.Enter(scene)` で切り替え、finallyで `Dispose` して標準へ戻します（`Omni.Manager.Tests`と`OmniVerification.Tests`に同じ補助があります）。切替はMaterialのShaderをその場で差し替えるため、戻さないと追跡中のMaterialがRadialのまま残ります。対象Sceneを渡し、テストランナーの既定Scene（Main CameraとDirectional Light）にRadialCameraを足してdirtyにしないようにします。
 
-## 配布パッケージの受入
+## 配布物の書き出しと受入
 
-1. `export-omni-package` で `TestResults/Distribution/Omni-0.1.0.unitypackage` を書き出す。書き出しの前に `OmniDistributionPackageBuilder` が依存の閉包と取り込み資産（package の `Samples~` や TMP Essentials と同じ GUID）を検査し、違反があれば `Omni-0.1.0.dependency-violations.txt` に一覧を書いて止まる。
-2. `Tools/Test-OmniUnityPackage.ps1` で、パッケージの中身が manifest と一致し、開発専用の資産を含まないことを確かめる。
-3. マイルストーンでは `Tools/Invoke-OmniCleanImportAcceptance.ps1` を、テンプレートのまま（構成名 `Urp`）と、`-WithEntities -WithVfxGraph`（`Urp-Entities-VfxGraph`）で1回ずつ実行する。Unity 同梱の URP テンプレート（`com.unity.template.urp-blank`）から、Unity Hub と同じ `-createProject … -cloneFromTemplate …` で試験用プロジェクトを `..\OmniCleanImport\<RunId>-<構成>` に作り、Input System と、指定したときは Entities、VFX Graph だけをこのリポジトリと同じ版にそろえて import する。
-   - 合格の条件: コンパイルエラーが 0。`Assets/Omni` の Scene・Prefab・asset・Material に missing script／reference が 0。Shader エラーが 0。Hub の Smoke に Failed が無い（VFX Graph や Entities が無い環境の経路は理由付きの Unsupported）。
+GitHub Releases への配布は、`Packaging/`（Python のスクリプト。`Packaging/README.md`）と `.github/workflows/release.yml` が行う。タグ `vX.Y.Z` の push で、Core（`Omni-<ver>.tgz`）、Samples（`Omni.Samples-<ver>.tgz`、`com.omni.rendering.samples`）、デモのプロジェクト（`Omni.Demo-<ver>.zip`）を作り、構造の検査と Unity での検査（Package Manager での導入、コンパイル、Samples の取り込み、デモのプロジェクトを開く）が全部通ったときだけ Release を作る。以下の Unity エディター内の書き出しは、同じ収録範囲を AssetDatabase の依存の閉包つきで確かめるための手動の道で、`Packaging/packages.json` と収録範囲を揃えてある（2026-10-08、ファイル一覧と本文は同一で、`package.json` だけが `repository` などで異なる）。
+
+配布物は2つで、`export-omni-package`（メニュー `Window/Omni Development/Export Omni Package (UPM + Demos)`）が `TestResults/Distribution/` に書く（2026-10-08 ユーザー判断で、1つの `.unitypackage` から分けた）。
+
+- `com.omni.rendering-0.1.0.tgz`: UPM のパッケージ（表示名 Omni、パッケージ名 `com.omni.rendering`、個人名は入れない）。`Assets/Omni` の `Converter`・`Documentation`・`Editor`・`Radial/Diagnostics`・`Localization`・`Resources`・`Runtime`・`Verification` と、`Samples~/QuickStart`（Samples タブの使い方の例）を含む。依存は `package.json` に書く（URP、Input System、Timeline、VFX Graph、Cinemachine、uGUI。Entities／Entities Graphics は任意）。
+- `Omni-Demos-0.1.0.unitypackage`: デモ（`Assets/Omni/Demo` 全体: EarthToMoon、SolarSystem、CosmicScale、共有部品の PlanetSurface と Materials）。取り込み先は `Assets/Samples/Omni/0.1.0/Demos`。UPM の上限（550 MB）を超えるため別にする。
+
+書き出しの前後に `OmniDistributionPackageBuilder` が検査する。違反があれば `Omni-0.1.0.dependency-violations.txt` に一覧を書き、出力した2つのファイルを消して止まる（検査に通らなかった配布物を残さない）。
+
+- 依存の閉包: 本体は本体と package と組込み資源だけに依存する（デモへの依存は違反）。サンプルは本体＋サンプル、デモは本体＋デモに閉じる。asmdef の参照も同じ。
+- 取り込み資産: 導入済み package の `Samples~` や TMP Essentials と同じ GUID の資産が無いこと。
+- 標準状態: 配布する YAML 資産が `Assets/Radial` の生成物を参照せず、解決できない GUID も持たないこと。
+- 個人名・利用者のフォルダ（`kazuh`、`C:\Users\`、`D:\Unity` など）が、書き出す本文に無いこと。
+- 大きさ: `.tgz` が 550 MB 以下であること。
+
+置き場所に依存しない書き方（本体の `Assets/Omni` の直書きを持たない）:
+
+- C# は `OmniProductPaths`（`Runtime/Core/OmniProductPaths.cs`）で本体の根を1か所で解決する。開発プロジェクトでは `Assets/Omni`、package では `Packages/com.omni.rendering`。デモの根は `OmniProductPaths.DemoRoot`（開発では `Assets/Omni/Demo`、利用者では取り込み先）。属性の引数は定数なので、本体の置き場所に依存する値は「本体の根からの相対パス」で渡す（`OmniVerificationSceneAction`）。
+- 本体のシェーダーの include は、含むファイルからの相対パス。生成するシェーダーの include は `OmniProductPaths.Combine` で書く。
+- 書き出しの本文の読み替え: デモの全ての本文（C#、HLSL、Shader、Scene など）と本体の文書・保存された資産パスの `Assets/Omni/Demo` を取り込み先へ、それ以外の `Assets/Omni` を `Packages/com.omni.rendering` へ変える。本体の C#・シェーダー・翻訳カタログは触らない。
+
+デモの資産に依存する検証 Scene は、本体だけで動く小さな代わりに置き換えてある。
+
+- GraphSamples（BlackHole／Nebula／Star／Planet）: 手書き列（デモのシェーダー）と `CosmicGraphSampleGlobals` を外した3列。球は組込み、体積プロファイルと月の画像（1024×512）は `Verification/Generated/GraphSamples` の複製。生成器 `GraphSampleSceneBuilder`（`build-shader-graph-sample-scenes`）。
+- EarthToMoonStandardComparison: スカイボックスの参照を外した。
+- MoonSurfaceVerification: 配布物では `Assets/Development/PackageStandIns/MoonSurfaceVerification.unity`（地面と岩だけの Scene）に差し替える（GUID は本体の Scene のまま）。開発では本物（PlanetSurface デモの資産を使う）を使い続ける。作成は `build-package-sample-scenes`。
+
+受入の手順:
+
+1. `export-omni-package` を実行し、違反が 0 で2つのファイルができることを確かめる。
+2. マイルストーンでは `Tools/Invoke-OmniCleanImportAcceptance.ps1` を実行する。Unity 同梱の URP テンプレート（`com.unity.template.urp-blank`）から、Unity Hub と同じ `-createProject ... -cloneFromTemplate` で新規プロジェクトを作り、`.tgz` を `file:` 依存で入れ、続けてデモの `.unitypackage` を取り込む（`-SkipDemos` で本体だけを試せる）。コンパイル、missing の検査、Hub の Smoke、SolarSystem デモの Smoke を行う。
+   - 構成: 必須（URP、Input System、Timeline、VFX Graph、Cinemachine）は `.tgz` の依存で入る。`-WithEntities` で Entities／Entities Graphics を足す。`-WithPlayer` で Hub を含む Windows Player を作って Smoke を自動実行する。
+   - 合格の条件: コンパイルエラーが 0。`Packages/com.omni.rendering` と `Assets/Samples/Omni/0.1.0/Demos` の Scene・Prefab・asset・Material に missing script／reference が 0。Shader エラーが 0。Hub の Smoke に Failed が無い（Entities が無い環境の経路は理由付きの Unsupported）。
    - 結果は `TestResults/CleanImport/<RunId>-<構成>/` の `clean-import.json`、各段のログ、`scan.txt`、`smoke.json`。
-   - `-WithPlayer` を付けると、購入者の手順（`Assets/Omni/Verification/README.md` の「Playerで確認する場合」。Radial 切替、Shaders タブの Camera MotionVectors と SSAO の接続、`OmniVerification_URP` を割り当てた品質レベルの追加、Build Settings への Hub の追加）と Scene BRG の準備で Hub を含む Windows Player を作り、Smoke を自動実行して `player-smoke.json` を残す。自動実行と終了の設定だけは Hub の複製に入れる（購入者は画面のパネルから実行する）。
-   - 検査コード（`Tools/CleanImportCheck`）は試験用プロジェクトにだけ置き、Omni の型へは反射で触れる（Omni の assembly がコンパイルに失敗しても検査コードは動く）。Smoke は購入者と同じく Hub を開いて Play へ入り、`RenderingRegressionSuiteRunner.RunSuite` を呼ぶ。Smoke だけはウィンドウのある Editor で実行する（batchmode では VFX Graph の粒子がシミュレーションされても描かれず、VFX 系と ECS-002 の描画サンプルが 0 になる）。テンプレートのフォルダーを写すだけで作ると、Unity が版の無い古いプロジェクトとして既定 package を足し、非推奨の `com.unity.purchasing` のために「Packages with Errors」ダイアログが出て Smoke が止まる（Hub と同じ作り方なら出ない）。
-   - 自分が動かす Unity を1つに保つため、開発 Editor を閉じてから実行する。メモリ使用率が 85% を超えていれば止まる。
+   - 検査コード（`Tools/CleanImportCheck`）は試験用プロジェクトにだけ置き、Omni の型へは反射で触れる（Omni の assembly がコンパイルに失敗しても検査コードは動く）。Smoke は購入者と同じく Hub を開いて Play へ入る。Smoke だけはウィンドウのある Editor で実行する（batchmode では VFX Graph の粒子がシミュレーションされても描かれず、VFX 系と ECS-002 の描画サンプルが 0 になる）。
+   - 自分が動かす Unity を増やす前に、メモリ使用率を確かめる（80% 未満で起動可、90% 超で止めて解放）。
 
 ## Omni導入前の状態へ戻す（デバッグ用）
 

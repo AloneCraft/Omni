@@ -19,7 +19,7 @@ namespace Omni.Editor
     internal static class OmniRadialObserverMenu
     {
         private const string MenuPath = "GameObject/Omni/Radial Observer Camera";
-        private const string PrefabPath = "Assets/Omni/Runtime/Observer/Prefabs/RadialObserverRig.prefab";
+        private static readonly string PrefabPath = OmniProductPaths.Combine("Runtime/Observer/Prefabs/RadialObserverRig.prefab");
         private const string CinemachinePackageId = "com.unity.cinemachine";
         private const string CinemachineBrainTypeName = "Unity.Cinemachine.CinemachineBrain, Unity.Cinemachine";
 

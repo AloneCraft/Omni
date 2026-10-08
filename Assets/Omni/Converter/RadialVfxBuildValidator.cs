@@ -28,7 +28,7 @@ namespace Omni.Converter
             string[] dependencies = AssetDatabase.GetDependencies(scene.path, true);
             bool radialScene = Array.IndexOf(
                 dependencies,
-                "Assets/Omni/Runtime/RadialCamera.cs") >= 0;
+                OmniProductPaths.Combine("Runtime/RadialCamera.cs")) >= 0;
             if (!radialScene) return;
 
             for (int dependencyIndex = 0;

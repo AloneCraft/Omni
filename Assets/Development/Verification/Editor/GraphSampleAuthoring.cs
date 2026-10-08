@@ -12,21 +12,21 @@ namespace Omni.Verification.Editor
     /// </summary>
     internal static class GraphSampleAuthoring
     {
-        public const string Folder = "Assets/Omni/Verification/Shaders/GraphSamples";
-        public const string BlackHoleGraphPath = Folder + "/OmniGraphBlackHole.shadergraph";
-        public const string BlackHoleHlslPath = Folder + "/OmniGraphBlackHole.hlsl";
-        public const string NebulaGraphPath = Folder + "/OmniGraphNebula.shadergraph";
-        public const string NebulaHlslPath = Folder + "/OmniGraphNebula.hlsl";
-        public const string StarGraphPath = Folder + "/OmniGraphStar.shadergraph";
-        public const string StarHlslPath = Folder + "/OmniGraphStar.hlsl";
-        public const string PlanetGraphPath = Folder + "/OmniGraphPlanet.shadergraph";
-        public const string PlanetHlslPath = Folder + "/OmniGraphPlanet.hlsl";
+        public static readonly string Folder = "Assets/Omni/Verification/Shaders/GraphSamples";
+        public static readonly string BlackHoleGraphPath = Folder + "/OmniGraphBlackHole.shadergraph";
+        public static readonly string BlackHoleHlslPath = Folder + "/OmniGraphBlackHole.hlsl";
+        public static readonly string NebulaGraphPath = Folder + "/OmniGraphNebula.shadergraph";
+        public static readonly string NebulaHlslPath = Folder + "/OmniGraphNebula.hlsl";
+        public static readonly string StarGraphPath = Folder + "/OmniGraphStar.shadergraph";
+        public static readonly string StarHlslPath = Folder + "/OmniGraphStar.hlsl";
+        public static readonly string PlanetGraphPath = Folder + "/OmniGraphPlanet.shadergraph";
+        public static readonly string PlanetHlslPath = Folder + "/OmniGraphPlanet.hlsl";
         /// <summary>見本の値の出どころ（CosmicScale の手書き版の材質。値をそろえて比べるため）。</summary>
         public const string CosmicMaterials = "Assets/Omni/Demo/CosmicScale/Materials";
         /// <summary>CosmicScale の演出用の主光源（CosmicScaleDirector.KeyLightDirection と強さ 1.05）。</summary>
         public static readonly Vector4 KeyLight = new Vector4(-0.78f, 0.42f, -0.46f, 0f).normalized + new Vector4(0f, 0f, 0f, 1.05f);
-        public const string DepthMarchGraphPath = Folder + "/OmniGraphDepthMarch.shadergraph";
-        public const string DepthMarchHlslPath = Folder + "/OmniGraphDepthMarch.hlsl";
+        public static readonly string DepthMarchGraphPath = Folder + "/OmniGraphDepthMarch.shadergraph";
+        public static readonly string DepthMarchHlslPath = Folder + "/OmniGraphDepthMarch.hlsl";
 
         /// <summary>全画面の深度の見本の値（世界空間、メートル）。Radial の線形の範囲（100 m）の中に置きます。</summary>
         public static readonly Vector4 DepthMarchSphere = new Vector4(0f, 1.2f, 0f, 1.2f);

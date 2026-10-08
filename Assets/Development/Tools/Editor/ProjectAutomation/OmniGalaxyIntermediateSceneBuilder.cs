@@ -127,9 +127,9 @@ namespace Omni.Editor
             "Assets/Development/Tests/LegacyScenarios/Galaxy/Meshes/GalaxySphere_512x256.asset";
         private const string HighSpherePath =
             "Assets/Development/Tests/LegacyScenarios/Galaxy/Meshes/GalaxySphere_1024x512.asset";
-        private const string RingMeshPath =
+        private static readonly string RingMeshPath =
             "Assets/Development/Tests/LegacyScenarios/Galaxy/Meshes/GalaxyRing.asset";
-        private const string RingMaterialPath =
+        private static readonly string RingMaterialPath =
             "Assets/Development/Tests/LegacyScenarios/Galaxy/Materials/GalaxyRing.mat";
         private const string SkyboxMaterialPath =
             "Assets/Development/Tests/LegacyScenarios/Galaxy/Materials/GalaxyStars.mat";

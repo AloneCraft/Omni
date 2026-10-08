@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""GitHub Release の説明文を作る(CHANGELOG の節、配布物の一覧とsha256、導入の手順)。
+
+  python Packaging/release_notes.py --tag v0.1.0 --dist dist --repo AloneCraft/Omni --out notes.md
+
+ダウンロードURLは、リポジトリ・タグ・配布物の名前から規則的に作る(固定値を書かない)。
+"""
+import argparse
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import omni_pkg as op  # noqa: E402
+from check_release import changelog_section  # noqa: E402
+
+
+def asset_url(repo, tag, name):
+    return 'https://github.com/%s/releases/download/%s/%s' % (repo, tag, name)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--tag', default=os.environ.get('GITHUB_REF_NAME') or os.environ.get('OMNI_TAG'))
+    parser.add_argument('--dist', default='dist')
+    parser.add_argument('--repo', default=os.environ.get('GITHUB_REPOSITORY'))
+    parser.add_argument('--out', default='release-notes.md')
+    args = parser.parse_args(argv)
+    try:
+        root = op.repo_root()
+        config = op.load_config(root)
+        version = op.version_from_tag(args.tag)
+        repo = args.repo or config.get('repository')
+        if not repo:
+            raise op.PackagingError('The repository (owner/name) is unknown.')
+        full_unity, unity, release = op.unity_version(root)
+        with open(os.path.join(args.dist, 'release-manifest.json'), encoding='utf-8') as handle:
+            manifest = json.load(handle)
+        core, samples = config['core'], config['samples']
+        changelog = os.path.join(root, 'CHANGELOG.md')
+        section = None
+        if os.path.isfile(changelog):
+            section = changelog_section(open(changelog, encoding='utf-8').read(), version)
+
+        lines = ['# Omni v%s' % version, '']
+        lines += ['## Changes', '', section or 'See the commit history for this release.', '']
+        lines += ['## Packages', '',
+                  '| File | What it is |', '| --- | --- |',
+                  '| `Omni-%s.tgz` | **Omni Core** (`%s`). Install this with the Unity Package Manager. |' % (version, core['name']),
+                  '| `Omni.Samples-%s.tgz` | **Omni Samples** (`%s`). Requires Omni Core %s. Import the samples from the Samples tab. |'
+                  % (version, samples['name'], version),
+                  '| `Omni.Demo-%s.zip` | **Demo project**: a Unity %s project with the EarthToMoon, SolarSystem and CosmicScale demos. |'
+                  % (version, full_unity), '']
+        lines += ['## Installation', '',
+                  '1. Download `Omni-%s.tgz` from the assets below.' % version,
+                  '2. In Unity %s or later, open `Window > Package Management > Package Manager`.' % full_unity,
+                  '3. Click `+` > `Add package from tarball...` and select `Omni-%s.tgz`.' % version,
+                  '4. (Optional) Do the same with `Omni.Samples-%s.tgz`, select the Omni Samples package and import `Quick Start`.' % version,
+                  '5. (Optional) Unzip `Omni.Demo-%s.zip` and open the folder with Unity %s.' % (version, full_unity), '',
+                  'Unity Package Manager cannot install a tarball from an `https` URL, so download the file first.', '']
+        lines += ['## Checksums (SHA-256)', '', '```']
+        lines += ['%s  %s' % (item['sha256'], item['name']) for item in manifest['files']]
+        lines += ['```', '']
+        lines += ['## Direct links', '']
+        for item in manifest['files']:
+            lines.append('- %s' % asset_url(repo, args.tag if args.tag.startswith('v') else 'v' + version, item['name']))
+        lines.append('')
+        with open(args.out, 'w', encoding='utf-8', newline='\n') as handle:
+            handle.write('\n'.join(lines))
+        print('Wrote %s' % args.out)
+        return 0
+    except op.PackagingError as error:
+        print('ERROR: %s' % error, file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

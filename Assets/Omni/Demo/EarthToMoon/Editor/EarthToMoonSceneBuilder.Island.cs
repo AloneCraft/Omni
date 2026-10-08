@@ -9,13 +9,13 @@ using Layout=Omni.EarthToMoon.EarthToMoonIslandLayout;
 
 namespace Omni.EarthToMoon.Editor{
     public static partial class EarthToMoonSceneBuilder{
-        public const string IslandHeightsPath=Folder+"/Data/island-heights-2049.bytes";
-        public const string IslandRecordPath=Folder+"/Data/island.json";
-        public const string IslandTextureFolder=Folder+"/Textures/Island";
-        public const string IslandLayersPath=IslandTextureFolder+"/IslandLayers.json";
-        public const string IslandAlbedoPath=IslandTextureFolder+"/IslandAlbedo.png";
-        public const string IslandMaskPath=IslandTextureFolder+"/IslandMask.png";
-        public const string IslandHeightTexturePath=IslandTextureFolder+"/IslandHeight.png";
+        public static readonly string IslandHeightsPath=Folder+"/Data/island-heights-2049.bytes";
+        public static readonly string IslandRecordPath=Folder+"/Data/island.json";
+        public static readonly string IslandTextureFolder=Folder+"/Textures/Island";
+        public static readonly string IslandLayersPath=IslandTextureFolder+"/IslandLayers.json";
+        public static readonly string IslandAlbedoPath=IslandTextureFolder+"/IslandAlbedo.png";
+        public static readonly string IslandMaskPath=IslandTextureFolder+"/IslandMask.png";
+        public static readonly string IslandHeightTexturePath=IslandTextureFolder+"/IslandHeight.png";
         /// <summary>近景レイヤーを使う最大距離(メートル)。これより遠くは焼き込みだけで描きます。</summary>
         public const float IslandDetailDistance=600;
 

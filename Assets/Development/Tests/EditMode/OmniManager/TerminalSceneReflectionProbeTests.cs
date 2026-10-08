@@ -19,7 +19,7 @@ namespace Omni.Editor.Manager.Tests
     /// </summary>
     public sealed class TerminalSceneReflectionProbeTests
     {
-        private const string ScenePath="Assets/Scenes/Terminal/TerminalScene.unity";
+        private static readonly string ScenePath="Assets/Scenes/Terminal/TerminalScene.unity";
         private const string MainProbeData="Assets/Scenes/Terminal/TerminalScene/ReflectionProbe-2.exr";
         // 焼成データの+Z面の最大輝度は、展示球のハイライトを含むと約170、含まない旧データでは約13です。
         private const float DisplayBallHighlightMinimum=50f;

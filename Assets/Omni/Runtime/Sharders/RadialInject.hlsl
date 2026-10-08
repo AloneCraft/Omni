@@ -9,7 +9,7 @@
 #ifndef OMNI_RADIAL_INJECT_INCLUDED
 #define OMNI_RADIAL_INJECT_INCLUDED
 
-#include "Assets/Omni/Runtime/Sharders/RadialWarp.hlsl"
+#include "RadialWarp.hlsl"
 
 // Vertex hookと専用Pass sidecarが共有するinvocation-local値です。SpeedTreeのように
 // Forward/ShadowCasterが同じHLSLを共有する場合も宣言自体は必要ですが、ShadowCasterでは

@@ -20,7 +20,7 @@ namespace Omni.Verification.Editor
         public const int Width = 1280;
         public const int Height = 720;
 
-        [OmniVerificationSceneAction(GraphSamplePaths.SceneFolder + "/", "撮影", Order = 0,
+        [OmniVerificationSceneAction(GraphSamplePaths.SceneFolderRelative + "/", "撮影", Order = 0,
             Tooltip = "主 Camera で Radial 有効と標準の両方を撮影します（Logs/OmniShaderGraphSamples）。")]
         private static string CaptureAction(string scenePath)
         {

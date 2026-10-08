@@ -11,7 +11,7 @@ namespace Omni.Celestial{
         public const string ResourcePath="Omni/CelestialCatalog";
 
         /// <summary>Editor Builderが同一GUIDを維持して読み書きするassetパスです。</summary>
-        public const string AssetPath="Assets/Omni/Resources/Omni/CelestialCatalog.asset";
+        public static string AssetPath=>OmniProductPaths.Combine("Resources/Omni/CelestialCatalog.asset");
 
         private static CelestialCatalogAsset s_CachedAsset;
         private static int s_CachedRevision;

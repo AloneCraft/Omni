@@ -13,7 +13,7 @@ namespace Omni.CosmicScale.Tests{
     /// </summary>
     public sealed class CosmicGraphRenderTests{
         private const string Materials="Assets/Omni/Demo/CosmicScale/Materials/";
-        private const string Graphs=CosmicScaleSceneBuilder.ShaderFolder+"/Graphs/";
+        private static readonly string Graphs=CosmicScaleSceneBuilder.ShaderFolder+"/Graphs/";
         // 失敗したときに見比べられるよう、両方の絵を残す（Temp は追跡しない）。
         private const string EvidenceFolder="Temp/CosmicGraphRenderTests";
 

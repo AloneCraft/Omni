@@ -11,7 +11,7 @@ namespace Omni.CosmicScale.Tests{
     /// 手書きシェーダーの誤りは取り込みでは出ず、描画したときに初めて（ピンクで）分かるので、共通の include を変えたらここで確かめます。
     /// </summary>
     public sealed class CosmicScaleShaderTests{
-        private const string ShaderFolder="Assets/Omni/Demo/CosmicScale/Shaders";
+        private static readonly string ShaderFolder="Assets/Omni/Demo/CosmicScale/Shaders";
 
         [Test]
         public void EveryCosmicShaderPassCompilesWithoutErrors(){

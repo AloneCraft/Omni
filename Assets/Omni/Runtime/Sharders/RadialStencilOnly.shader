@@ -53,8 +53,8 @@ Shader "Omni/RadialStencilOnly"
             #pragma fragment OmniStencilFragment
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialStencilPass.hlsl"
+            #include "RadialInject.hlsl"
+            #include "RadialStencilPass.hlsl"
             ENDHLSL
         }
 
@@ -74,8 +74,8 @@ Shader "Omni/RadialStencilOnly"
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingPickFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
+            #include "RadialInject.hlsl"
+            #include "RadialPickingPass.hlsl"
             ENDHLSL
         }
 
@@ -92,8 +92,8 @@ Shader "Omni/RadialStencilOnly"
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingSelectionFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
+            #include "RadialInject.hlsl"
+            #include "RadialPickingPass.hlsl"
             ENDHLSL
         }
     }

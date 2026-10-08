@@ -33,8 +33,9 @@ namespace Omni.Verification.Editor
     /// </summary>
     public static class ShaderGraphModuleVerification
     {
-        public const string SceneFolder = "Assets/Omni/Verification/Functions/Shaders/Graphs";
-        private const string MaterialFolder = RenderingRegressionSceneBuilder.Generated + "/Materials";
+        public const string SceneFolderRelative = "Verification/Functions/Shaders/Graphs";
+        public static readonly string SceneFolder = OmniProductPaths.Combine(SceneFolderRelative);
+        private static readonly string MaterialFolder = RenderingRegressionSceneBuilder.Generated + "/Materials";
         private const string Urp = "Packages/com.unity.render-pipelines.universal/Shaders/";
 
         /// <summary>確かめる Shader Graph（URP 同梱で、Material に割り当てられるもの）。</summary>
@@ -52,7 +53,7 @@ namespace Omni.Verification.Editor
         [MenuItem("Window/Omni Development/Verification/Build Shader Graph Module Verification")]
         private static void BuildMenu() => Debug.Log(Build());
 
-        [OmniVerificationSceneAction(SceneFolder + "/", "撮影して採点", Order = 0,
+        [OmniVerificationSceneAction(SceneFolderRelative + "/", "撮影して採点", Order = 0,
             Tooltip = "標準と Radial で撮影し、近い群が一致するかを採点します（結果は Logs/OmniShaderGraphModules）。")]
         private static string ScoreAction(string scenePath)
         {

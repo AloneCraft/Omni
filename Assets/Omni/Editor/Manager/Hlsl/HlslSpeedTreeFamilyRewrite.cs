@@ -34,7 +34,7 @@ namespace Omni.Editor.Manager.Hlsl
             if (!ReplaceOne(ref text,
                     "#include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl\"",
                     "#include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl\"\n" +
-                    "#include \"Assets/Omni/Runtime/Sharders/RadialShadowSpace.hlsl\"",
+                    "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialShadowSpace.hlsl") + "\"",
                     ref matches))
                 return Fail("SpeedTree7 Lighting include anchor changed.");
             if (!ReplaceOne(ref text,
@@ -120,7 +120,7 @@ namespace Omni.Editor.Manager.Hlsl
                     "        input.omniDepthPositionOS, input.clipPos.z);", ref matches))
                 return Fail("SpeedTree7 depth-normal fragment contract changed.");
 
-            text = "#include \"Assets/Omni/Runtime/Sharders/RadialInject.hlsl\"\n" + text;
+            text = "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl") + "\"\n" + text;
             return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches };
         }
 
@@ -177,7 +177,7 @@ namespace Omni.Editor.Manager.Hlsl
             if (!ReplaceOne(ref text,
                     "#include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl\"",
                     "#include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl\"\n" +
-                    "#include \"Assets/Omni/Runtime/Sharders/RadialShadowSpace.hlsl\"",
+                    "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialShadowSpace.hlsl") + "\"",
                     ref matches))
                 return Fail("SpeedTree8 Lighting include anchor changed.");
             if (!ReplaceAll(ref text,
@@ -257,7 +257,7 @@ namespace Omni.Editor.Manager.Hlsl
                     "        input.interpolated.omniDepthPositionOS, input.interpolated.clipPos.z);", ref matches))
                 return Fail("SpeedTree8 depth-normal fragment contract changed.");
 
-            text = "#include \"Assets/Omni/Runtime/Sharders/RadialInject.hlsl\"\n" + text;
+            text = "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl") + "\"\n" + text;
             return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches };
         }
 

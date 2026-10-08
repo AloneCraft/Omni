@@ -16,7 +16,7 @@ namespace Omni.Verification.Tests
     /// </summary>
     public sealed class VfxGeneratorAuthoringTests
     {
-        private const string Folder = "Assets/__OmniVfxGeneratorTest";
+        private static readonly string Folder = "Assets/__OmniVfxGeneratorTest";
 
         [TearDown]
         public void TearDown()

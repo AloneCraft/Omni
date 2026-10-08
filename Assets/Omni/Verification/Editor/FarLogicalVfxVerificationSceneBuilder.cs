@@ -29,10 +29,11 @@ namespace Omni.Verification.Editor
     /// </summary>
     public static class FarLogicalVfxVerificationSceneBuilder
     {
-        public const string ScenePath = RenderingRegressionSceneBuilder.Scenes + "/Vfx/FarLogicalAccretionDisk.unity";
+        public const string ScenePathRelative = RenderingRegressionSceneBuilder.ScenesRelative + "/Vfx/FarLogicalAccretionDisk.unity";
+        public static readonly string ScenePath = OmniProductPaths.Combine(ScenePathRelative);
         public const string AccretionDiskVfxName = "VFX_AccretionDisk";
-        public const string AccretionDiskVfxPath = RenderingRegressionSceneBuilder.Generated + "/VFX/" + AccretionDiskVfxName + ".vfx";
-        public const string ShadowMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/FarLogicalAccretionDisk_Shadow.mat";
+        public static readonly string AccretionDiskVfxPath = RenderingRegressionSceneBuilder.Generated + "/VFX/" + AccretionDiskVfxName + ".vfx";
+        public static readonly string ShadowMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/FarLogicalAccretionDisk_Shadow.mat";
         public const string RootName = "Far Logical Accretion Disk";
         public const string FarFrameName = "Far Frame";
         public const string BlackHoleName = "Black Hole";
@@ -57,11 +58,11 @@ namespace Omni.Verification.Editor
         [MenuItem("Window/Omni Development/Verification/Build Far Logical VFX Verification")]
         private static void BuildMenu() => Debug.Log(Build());
 
-        [OmniVerificationSceneAction(ScenePath, "Scene を作り直す", Order = 10,
+        [OmniVerificationSceneAction(ScenePathRelative, "Scene を作り直す", Order = 10,
             Tooltip = "Scene を生成器で作り直して保存します（未保存の変更がある Scene が開いていると止まります）。")]
         private static string RebuildAction() => Build();
 
-        [OmniVerificationSceneAction(ScenePath, "レンズ 切替", Order = 0,
+        [OmniVerificationSceneAction(ScenePathRelative, "レンズ 切替", Order = 0,
             Tooltip = "粒子を光線の表で見かけの位置へ移すかを切り替えます（切ると粒子の実際の位置に描きます）。")]
         private static string ToggleLensAction()
         {

@@ -7,7 +7,7 @@
     #error "RadialVertexInject.hlsl must be included after the pipeline Core.hlsl."
 #endif
 
-#include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+#include "RadialInject.hlsl"
 
 // ShadowCaster と Meta はカメラ相対Radial投影の対象外です。
 #if defined(SHADERPASS) && \
@@ -15,6 +15,6 @@
     #define OMNI_RADIAL_HOOKS_DISABLED
 #endif
 
-#include "Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl"
+#include "RadialVertexHooks.hlsl"
 
 #endif // OMNI_RADIAL_VERTEX_INJECT_INCLUDED

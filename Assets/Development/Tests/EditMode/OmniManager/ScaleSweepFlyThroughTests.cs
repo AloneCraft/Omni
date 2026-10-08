@@ -30,7 +30,7 @@ namespace Omni.Editor.Manager.Tests
     [TestFixture]
     public sealed class ScaleSweepFlyThroughTests
     {
-        private const string ScenePath = "Assets/Development/Tests/Functions/Scale/Scale.unity";
+        private static readonly string ScenePath = "Assets/Development/Tests/Functions/Scale/Scale.unity";
         private const string CameraName = "1_Origin+Logical+Radial:Black:Camera";
         private const int ExpectedSphereCount = 55;
         private static readonly Omni.Logical.Scalar ExpectedGrowthRatio =

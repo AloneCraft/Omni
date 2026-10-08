@@ -22,7 +22,7 @@ namespace Omni.Localization {
         public static event Action Changed;
 
 #if UNITY_EDITOR
-        private const string CatalogDirectory="Assets/Omni/Localization";
+        private static string CatalogDirectory=>OmniProductPaths.Combine("Localization");
         private const string EditorPrefsLocaleKey="Omni.L10n.Locale";
 
         private static readonly Dictionary<string,string> s_EmptyCatalog=new Dictionary<string,string>(0);
@@ -164,6 +164,7 @@ namespace Omni.Localization {
         }
 
         private static string ProjectPathToAbsolute(string projectRelativePath) {
+            if(OmniProductPaths.IsUnder(projectRelativePath)) {return OmniProductPaths.ToAbsolute(projectRelativePath);}
             string projectRoot=Directory.GetParent(Application.dataPath).FullName;
             return Path.Combine(projectRoot,projectRelativePath);
         }

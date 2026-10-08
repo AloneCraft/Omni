@@ -61,7 +61,7 @@ namespace Omni.Verification.Editor
             public bool passed;
         }
 
-        [OmniVerificationSceneAction(VfxModuleDefinitions.SceneFolder + "/", "撮影して採点", Order = 0,
+        [OmniVerificationSceneAction(VfxModuleDefinitions.SceneFolderRelative + "/", "撮影して採点", Order = 0,
             Tooltip = "開いている Module を、標準と Radial で撮影して採点します（結果は Logs/OmniVfxModules）。")]
         private static string ScoreAction(string scenePath)
         {
@@ -72,7 +72,7 @@ namespace Omni.Verification.Editor
             return "撮影と採点を始めました（結果は Console と Logs/OmniVfxModules）。";
         }
 
-        [OmniVerificationSceneAction(VfxModuleDefinitions.SceneFolder + "/", "VFX ／参照 切替", Order = 1,
+        [OmniVerificationSceneAction(VfxModuleDefinitions.SceneFolderRelative + "/", "VFX ／参照 切替", Order = 1,
             Tooltip = "遠い群で VFX と参照メッシュのどちらを表示するかを切り替えます（Scene は保存しません）。")]
         private static string ToggleReferenceAction(string scenePath)
         {
@@ -89,7 +89,7 @@ namespace Omni.Verification.Editor
             return "遠い群: " + (showingReference || fixture.FarReference.Count == 0 ? "VFX" : "参照メッシュ");
         }
 
-        [OmniVerificationSceneAction(VfxModuleDefinitions.SceneFolder + "/", "霧 切替", Order = 2,
+        [OmniVerificationSceneAction(VfxModuleDefinitions.SceneFolderRelative + "/", "霧 切替", Order = 2,
             Tooltip = "線形の霧を切り替えます（霧の計算が写像後の深度と物理の距離のどちらに従うかを見る）。")]
         private static string ToggleFogAction(string scenePath)
         {

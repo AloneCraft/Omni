@@ -165,8 +165,14 @@ __pycache__/
 /*.slnx
 /.vscode/
 /.claude/
-/.github/
+# GitHub: workflows are versioned; the rest (e.g. local copilot instructions) stays local.
+/.github/*
+!/.github/workflows/
 /qa/
 /QA_WORKFLOW.md
 /ExploratoryDebugging/
 /Tools/
+
+# Release packaging output (Packaging/build_packages.py)
+/dist/
+/Packaging/**/__pycache__/

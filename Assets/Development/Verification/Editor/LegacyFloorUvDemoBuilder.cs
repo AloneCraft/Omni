@@ -38,7 +38,7 @@ namespace Omni.Verification.Editor
         internal const string Header = "// Omni verification: actual pre-fix surface UV interpolation; radial geometry/depth remain enabled.\n";
         internal static readonly string[] PassFiles = { "LitForwardPass.hlsl", "DepthOnlyPass.hlsl", "LitDepthNormalsPass.hlsl" };
         internal const string HistoricalCommit = "e1af224c8864428c895081724355fbb868bcee04";
-        internal const string ScenePath = DevelopmentVerificationPaths.Scenes + "/FloorUvDemo.unity";
+        internal static readonly string ScenePath = DevelopmentVerificationPaths.Scenes + "/FloorUvDemo.unity";
         internal const string CurrentMaterialPath = DevelopmentVerificationPaths.Generated + "/Materials/FloorUvDemo_Current.mat";
         internal const string HistoricalMaterialPath = DevelopmentVerificationPaths.Generated + "/Materials/FloorUvDemo_Historical.mat";
         internal const string MeshPath = DevelopmentVerificationPaths.Generated + "/Meshes/FloorUvDemo_Quad.asset";

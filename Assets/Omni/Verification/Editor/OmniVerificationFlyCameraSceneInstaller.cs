@@ -39,21 +39,21 @@ namespace Omni.Verification.Editor
 
         private static readonly SceneCameraTarget[] s_ProductTargets =
         {
-            new("Assets/Omni/Verification/Hub.unity", "Regression Camera"),
+            new(OmniProductPaths.Combine("Verification/Hub.unity"), "Regression Camera"),
             new(DecalVerificationSceneBuilder.ScenePath, DecalVerificationSceneBuilder.CameraName),
-            new("Assets/Omni/Verification/Functions/Depth/D02_EyePlaneStraddling.unity", "Reference Camera"),
-            new("Assets/Omni/Verification/Functions/Depth/D03_DepthPrimingPasses.unity", "Reference Camera"),
-            new("Assets/Omni/Verification/Functions/Depth/D04_HugeFloorLimit.unity", "Reference Camera"),
-            new("Assets/Omni/Verification/Functions/Diagnostics/Omni_EditorSceneView.unity", "Regression Camera"),
-            new("Assets/Omni/Verification/Functions/Isolation/Omni_Test_EcsVfxHistory.unity", "Regression Camera"),
-            new("Assets/Omni/Verification/Functions/Isolation/Omni_Test_RenderBuffers.unity", "Regression Camera"),
-            new("Assets/Omni/Verification/Functions/Isolation/Omni_Test_ScaleProjection.unity", "Regression Camera"),
-            new("Assets/Omni/Verification/Functions/Isolation/Omni_Test_VfxDecal.unity", "Regression Camera"),
-            new("Assets/Omni/Verification/Functions/Lighting/ReflectionProbes.unity", "Lighting Verification Camera"),
-            new("Assets/Omni/Verification/Functions/Lighting/Lightmaps.unity", "Lighting Verification Camera"),
-            new("Assets/Omni/Verification/Functions/Lighting/RealtimeShadows.unity", "Lighting Verification Camera"),
-            new("Assets/Omni/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity", "Main Camera"),
-            new("Assets/Omni/Verification/Functions/Shaders/EarthToMoonStandardComparison.unity", "Standard Main Camera"),
+            new(OmniProductPaths.Combine("Verification/Functions/Depth/D02_EyePlaneStraddling.unity"), "Reference Camera"),
+            new(OmniProductPaths.Combine("Verification/Functions/Depth/D03_DepthPrimingPasses.unity"), "Reference Camera"),
+            new(OmniProductPaths.Combine("Verification/Functions/Depth/D04_HugeFloorLimit.unity"), "Reference Camera"),
+            new(OmniProductPaths.Combine("Verification/Functions/Diagnostics/Omni_EditorSceneView.unity"), "Regression Camera"),
+            new(OmniProductPaths.Combine("Verification/Functions/Isolation/Omni_Test_EcsVfxHistory.unity"), "Regression Camera"),
+            new(OmniProductPaths.Combine("Verification/Functions/Isolation/Omni_Test_RenderBuffers.unity"), "Regression Camera"),
+            new(OmniProductPaths.Combine("Verification/Functions/Isolation/Omni_Test_ScaleProjection.unity"), "Regression Camera"),
+            new(OmniProductPaths.Combine("Verification/Functions/Isolation/Omni_Test_VfxDecal.unity"), "Regression Camera"),
+            new(OmniProductPaths.Combine("Verification/Functions/Lighting/ReflectionProbes.unity"), "Lighting Verification Camera"),
+            new(OmniProductPaths.Combine("Verification/Functions/Lighting/Lightmaps.unity"), "Lighting Verification Camera"),
+            new(OmniProductPaths.Combine("Verification/Functions/Lighting/RealtimeShadows.unity"), "Lighting Verification Camera"),
+            new(OmniProductPaths.Combine("Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity"), "Main Camera"),
+            new(OmniProductPaths.Combine("Verification/Functions/Shaders/EarthToMoonStandardComparison.unity"), "Standard Main Camera"),
         };
 
         // s_ProductTargets より後に初期化する（静的初期化子は宣言順に実行される）。

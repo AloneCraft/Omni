@@ -39,7 +39,7 @@ namespace Omni.Editor.Manager.Hlsl
             if (!ReplaceOne(ref text,
                     "#include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl\"",
                     "#include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl\"\n" +
-                    "#include \"Assets/Omni/Runtime/Sharders/RadialShadowSpace.hlsl\"",
+                    "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialShadowSpace.hlsl") + "\"",
                     out int count))
                 return Fail("SimpleLit Lighting include anchor changed.");
             matches += count;

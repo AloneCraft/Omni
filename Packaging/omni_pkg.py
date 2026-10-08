@@ -1,0 +1,222 @@
+"""Omni の配布物を作る・検査するための共通部品（標準ライブラリだけ。Windows でも Linux でも動く）。"""
+import gzip
+import hashlib
+import io
+import json
+import os
+import re
+import sys
+import tarfile
+import zipfile
+
+SEMVER = re.compile(r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$')
+PACKAGE_NAME = re.compile(r'^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+$')
+DEVELOPMENT_ROOT = 'Assets/Omni'
+LFS_POINTER_PREFIX = b'version https://git-lfs.github.com/spec/'
+
+
+class PackagingError(Exception):
+    """検査に通らない、または入力が足りない。CI を失敗させる。"""
+
+
+def repo_root():
+    return os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+
+
+def load_config(root=None):
+    root = root or repo_root()
+    with open(os.path.join(root, 'Packaging', 'packages.json'), encoding='utf-8') as handle:
+        return json.load(handle)
+
+
+def version_from_tag(tag):
+    """Git のタグ(v0.1.0 または refs/tags/v0.1.0)からバージョンを取る。形式が違えば失敗する。"""
+    if not tag:
+        raise PackagingError('The Git tag is empty. Pass --tag vX.Y.Z or set GITHUB_REF_NAME.')
+    name = tag[len('refs/tags/'):] if tag.startswith('refs/tags/') else tag
+    if not name.startswith('v'):
+        raise PackagingError('Tag "%s" does not start with "v".' % name)
+    version = name[1:]
+    if not SEMVER.match(version):
+        raise PackagingError('Tag "%s" is not a semantic version (vMAJOR.MINOR.PATCH[-prerelease]).' % name)
+    return version
+
+
+def unity_version(root=None):
+    """ProjectSettings/ProjectVersion.txt から (完全なバージョン, package.json の unity 欄, unityRelease) を返す。"""
+    root = root or repo_root()
+    path = os.path.join(root, 'ProjectSettings', 'ProjectVersion.txt')
+    if not os.path.isfile(path):
+        raise PackagingError('ProjectSettings/ProjectVersion.txt was not found.')
+    with open(path, encoding='utf-8') as handle:
+        text = handle.read()
+    match = re.search(r'm_EditorVersion:\s*(\S+)', text)
+    if not match:
+        raise PackagingError('m_EditorVersion was not found in ProjectVersion.txt.')
+    full = match.group(1)
+    parts = re.match(r'^(\d+)\.(\d+)\.(\d+)([a-z]\d+)$', full)
+    if not parts:
+        raise PackagingError('Unexpected Unity version format: %s' % full)
+    return full, '%s.%s' % (parts.group(1), parts.group(2)), '%s%s' % (parts.group(3), parts.group(4))
+
+
+def manifest_versions(root=None):
+    """リポジトリの Packages/manifest.json の依存のバージョン(配布物の依存はここへ揃える)。"""
+    root = root or repo_root()
+    with open(os.path.join(root, 'Packages', 'manifest.json'), encoding='utf-8') as handle:
+        return json.load(handle)['dependencies']
+
+
+def is_lfs_pointer(data):
+    return len(data) < 1024 and data.startswith(LFS_POINTER_PREFIX)
+
+
+def read_file(path, allow_lfs_pointers=False):
+    with open(path, 'rb') as handle:
+        data = handle.read()
+    if not allow_lfs_pointers and is_lfs_pointer(data):
+        raise PackagingError('Git LFS pointer found instead of the file content (run git lfs pull): %s' % path)
+    return data
+
+
+def rewrite_paths(text, demo_root, package_name):
+    """開発プロジェクトの配置(Assets/Omni)を書いた本文を、配布先の配置へ読み替える。"""
+    return (text
+            .replace(DEVELOPMENT_ROOT + '/Demo', demo_root)
+            .replace(DEVELOPMENT_ROOT, 'Packages/' + package_name))
+
+
+def read_meta_guid(meta_bytes):
+    match = re.search(rb'^guid: ([0-9a-f]{32})', meta_bytes, re.M)
+    return match.group(1).decode('ascii') if match else None
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+class Entry:
+    """配布するファイルまたはフォルダ1つ。"""
+
+    def __init__(self, source_asset, source_path, is_folder, target, meta_path):
+        self.source_asset = source_asset
+        self.source_path = source_path
+        self.is_folder = is_folder
+        self.target = target
+        self.meta_path = meta_path
+        self.dependency_asset = None
+
+
+def collect_tree(root, asset_root, mapper, entries, seen):
+    """asset_root(Assets/... の相対)の下を、フォルダ・ファイル・.meta の組として集める。"""
+    top = os.path.join(root, asset_root)
+    if not os.path.isdir(top):
+        raise PackagingError('Required folder is missing: %s' % asset_root)
+    _add(root, asset_root, True, mapper, entries, seen)
+    for current, dirs, files in os.walk(top):
+        dirs.sort()
+        for name in sorted(dirs):
+            rel = os.path.relpath(os.path.join(current, name), root).replace('\\', '/')
+            _add(root, rel, True, mapper, entries, seen)
+        for name in sorted(files):
+            if name.endswith('.meta'):
+                continue
+            # 保存の途中にUnityが作る一時ファイル(Scene~RF1234abcd.TMP)は含めない。
+            if '~RF' in name and name.upper().endswith('.TMP'):
+                continue
+            rel = os.path.relpath(os.path.join(current, name), root).replace('\\', '/')
+            _add(root, rel, False, mapper, entries, seen)
+
+
+def _add(root, asset, is_folder, mapper, entries, seen):
+    if asset in seen:
+        return
+    seen.add(asset)
+    path = os.path.join(root, asset)
+    meta = path + '.meta'
+    if not os.path.isfile(meta):
+        raise PackagingError('Missing .meta (open the project in Unity once): %s' % asset)
+    entries.append(Entry(asset, path, is_folder, mapper(asset), meta))
+
+
+def remove_empty_folders(entries):
+    """中にファイルが無いフォルダはtarに入らない(.metaだけだと取り込みで警告になる)ので外す。"""
+    has_file = set()
+    for entry in entries:
+        if not entry.is_folder:
+            parts = entry.target.split('/')
+            for i in range(1, len(parts)):
+                has_file.add('/'.join(parts[:i]))
+    entries[:] = [e for e in entries if not e.is_folder or e.target in has_file]
+
+
+class TarGzWriter:
+    """再現できる(時刻・所有者を固定した)tar.gz。名前が長すぎるときは失敗する(USTAR)。"""
+
+    def __init__(self, path, epoch=0):
+        self._file = open(path, 'wb')
+        self._gzip = gzip.GzipFile(filename='', mode='wb', fileobj=self._file, compresslevel=9, mtime=epoch)
+        self._tar = tarfile.open(fileobj=self._gzip, mode='w', format=tarfile.USTAR_FORMAT)
+        self._epoch = epoch
+
+    def add_bytes(self, name, data):
+        info = tarfile.TarInfo(name)
+        info.size = len(data)
+        info.mtime = self._epoch
+        info.mode = 0o644
+        info.uid = info.gid = 0
+        info.uname = info.gname = ''
+        self._tar.addfile(info, io.BytesIO(data))
+
+    def add_file(self, name, path):
+        info = tarfile.TarInfo(name)
+        info.size = os.path.getsize(path)
+        info.mtime = self._epoch
+        info.mode = 0o644
+        info.uid = info.gid = 0
+        info.uname = info.gname = ''
+        with open(path, 'rb') as handle:
+            self._tar.addfile(info, handle)
+
+    def close(self):
+        self._tar.close()
+        self._gzip.close()
+        self._file.close()
+
+
+class ZipWriter:
+    """再現できるzip(時刻を固定)。"""
+
+    def __init__(self, path):
+        self._zip = zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED, compresslevel=9, allowZip64=True)
+
+    @staticmethod
+    def _info(name):
+        info = zipfile.ZipInfo(name, date_time=(2020, 1, 1, 0, 0, 0))
+        info.compress_type = zipfile.ZIP_DEFLATED
+        info.external_attr = 0o644 << 16
+        return info
+
+    def add_bytes(self, name, data):
+        self._zip.writestr(self._info(name), data)
+
+    def add_file(self, name, path):
+        info = self._info(name)
+        with open(path, 'rb') as source, self._zip.open(info, 'w', force_zip64=True) as target:
+            for block in iter(lambda: source.read(1024 * 1024), b''):
+                target.write(block)
+
+    def close(self):
+        self._zip.close()
+
+
+def log(message):
+    print(message, flush=True)
+
+
+def fail(message):
+    raise PackagingError(message)

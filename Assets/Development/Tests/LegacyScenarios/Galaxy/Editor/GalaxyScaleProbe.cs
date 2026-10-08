@@ -17,7 +17,7 @@ namespace Omni.Galaxy.Editor{
     /// </summary>
     public static class GalaxyScaleProbe{
         internal const string SceneFolderPath="Assets/Development/Tests/LegacyScenarios/Galaxy";
-        internal const string ScenePath=SceneFolderPath+"/ScaleProbe.unity";
+        internal static readonly string ScenePath=SceneFolderPath+"/ScaleProbe.unity";
         internal const string OutputFolder="Temp/GalaxyVerification";
         internal const string ResultPath=OutputFolder+"/probe.txt";
 

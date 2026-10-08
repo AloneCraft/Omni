@@ -22,7 +22,7 @@ namespace Omni.Editor.Manager.Hlsl
             if (!ReplaceOne(ref text,
                     "#include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl\"",
                     "#include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl\"\n" +
-                    "#include \"Assets/Omni/Runtime/Sharders/RadialShadowSpace.hlsl\"", ref matches))
+                    "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialShadowSpace.hlsl") + "\"", ref matches))
                 return Fail("TerrainLit Lighting include anchor changed.");
             if (!ReplaceOne(ref text,
                     "    float4 clipPos                  : SV_POSITION;\n" +
@@ -133,7 +133,7 @@ namespace Omni.Editor.Manager.Hlsl
                     "        IN.omniDepthPositionOS, IN.clipPos.z);", ref matches))
                 return Fail("TerrainLit depth fragment setup changed.");
 
-            text = "#include \"Assets/Omni/Runtime/Sharders/RadialInject.hlsl\"\n" + text;
+            text = "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl") + "\"\n" + text;
             return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches };
         }
 
@@ -172,7 +172,7 @@ namespace Omni.Editor.Manager.Hlsl
                     "        IN.omniDepthPositionOS, IN.clipPos.z);", ref matches))
                 return Fail("TerrainLit depth-normals fragment setup changed.");
 
-            text = "#include \"Assets/Omni/Runtime/Sharders/RadialInject.hlsl\"\n" + text;
+            text = "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl") + "\"\n" + text;
             return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches };
         }
 

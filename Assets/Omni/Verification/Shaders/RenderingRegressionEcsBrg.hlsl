@@ -4,7 +4,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/MotionVectorsCommon.hlsl"
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/UnityInstancing.hlsl"
-#include "Assets/Omni/Runtime/Sharders/RadialWarp.hlsl"
+#include "../../Runtime/Sharders/RadialWarp.hlsl"
 
 #define OMNI_REGRESSION_ECS_RECORD_BYTES 128u
 #define OMNI_BRG_PROJECTION_ADDRESS 128u

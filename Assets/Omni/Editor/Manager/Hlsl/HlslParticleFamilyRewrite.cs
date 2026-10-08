@@ -130,10 +130,10 @@ namespace Omni.Editor.Manager.Hlsl
             string text = source;
             int matches = 0;
             if (!text.StartsWith(
-                    "#include \"Assets/Omni/Runtime/Sharders/RadialInject.hlsl\"",
+                    "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl") + "\"",
                     StringComparison.Ordinal))
             {
-                text = "#include \"Assets/Omni/Runtime/Sharders/RadialInject.hlsl\"\n" + text;
+                text = "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl") + "\"\n" + text;
                 matches++;
             }
 
@@ -142,7 +142,7 @@ namespace Omni.Editor.Manager.Hlsl
                 if (!ReplaceOne(ref text,
                         "#include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl\"",
                         "#include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl\"\n" +
-                        "#include \"Assets/Omni/Runtime/Sharders/RadialShadowSpace.hlsl\"",
+                        "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialShadowSpace.hlsl") + "\"",
                         out int includeCount))
                     return Fail("Particle Lighting include anchor changed.");
                 matches += includeCount;
@@ -378,7 +378,7 @@ namespace Omni.Editor.Manager.Hlsl
         }
 
         private static string IncludeRadial(string source) =>
-            "#include \"Assets/Omni/Runtime/Sharders/RadialInject.hlsl\"\n" + source;
+            "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl") + "\"\n" + source;
 
         private static int Count(string text, string value)
         {

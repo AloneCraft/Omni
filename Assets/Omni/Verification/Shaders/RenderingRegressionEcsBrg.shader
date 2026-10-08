@@ -19,7 +19,7 @@ Shader "Omni/Verification/ECS BRG"
             #pragma fragment OmniEcsFragment
             #pragma editor_sync_compilation
             #pragma multi_compile DOTS_INSTANCING_ON
-            #include "Assets/Omni/Verification/Shaders/RenderingRegressionEcsBrg.hlsl"
+            #include "RenderingRegressionEcsBrg.hlsl"
             ENDHLSL
         }
         Pass
@@ -35,7 +35,7 @@ Shader "Omni/Verification/ECS BRG"
             #pragma fragment OmniEcsDepthFragment
             #pragma editor_sync_compilation
             #pragma multi_compile DOTS_INSTANCING_ON
-            #include "Assets/Omni/Verification/Shaders/RenderingRegressionEcsBrg.hlsl"
+            #include "RenderingRegressionEcsBrg.hlsl"
             ENDHLSL
         }
         Pass
@@ -51,7 +51,7 @@ Shader "Omni/Verification/ECS BRG"
             #pragma editor_sync_compilation
             #pragma multi_compile DOTS_INSTANCING_ON
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
-            #include "Assets/Omni/Verification/Shaders/RenderingRegressionEcsBrg.hlsl"
+            #include "RenderingRegressionEcsBrg.hlsl"
             ENDHLSL
         }
         Pass
@@ -68,7 +68,7 @@ Shader "Omni/Verification/ECS BRG"
             #pragma editor_sync_compilation
             #pragma multi_compile DOTS_INSTANCING_ON
             #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
-            #include "Assets/Omni/Verification/Shaders/RenderingRegressionEcsBrg.hlsl"
+            #include "RenderingRegressionEcsBrg.hlsl"
             ENDHLSL
         }
     }

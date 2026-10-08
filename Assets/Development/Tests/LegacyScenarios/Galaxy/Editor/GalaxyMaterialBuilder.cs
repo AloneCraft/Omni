@@ -16,12 +16,12 @@ namespace Omni.Galaxy.Editor{
     /// </para>
     /// </summary>
     internal static class GalaxyMaterialBuilder{
-        internal const string MaterialFolder="Assets/Development/Tests/LegacyScenarios/Galaxy/Materials";
+        internal static readonly string MaterialFolder="Assets/Development/Tests/LegacyScenarios/Galaxy/Materials";
         internal const string SourceShaderName="Universal Render Pipeline/Lit";
         internal const string SkyboxShaderName="Skybox/Panoramic";
 
-        internal const string RingMaterialPath=MaterialFolder+"/GalaxyRing.mat";
-        internal const string StarfieldMaterialPath=MaterialFolder+"/GalaxyStars.mat";
+        internal static readonly string RingMaterialPath=MaterialFolder+"/GalaxyRing.mat";
+        internal static readonly string StarfieldMaterialPath=MaterialFolder+"/GalaxyStars.mat";
 
         internal static void RebuildAndSave(){
             BuildAll();

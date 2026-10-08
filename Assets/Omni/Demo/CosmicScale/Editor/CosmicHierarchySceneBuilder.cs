@@ -21,32 +21,32 @@ namespace Omni.CosmicScale.Editor{
     /// URP のライトは使いません（月・地球は地球から太陽への実際の向きの global で照らす）。
     /// </summary>
     public static class CosmicHierarchySceneBuilder{
-        public const string Folder=CosmicScaleSceneBuilder.Folder;
-        public const string ScenePath=Folder+"/CosmicHierarchy.unity";
-        public const string MaterialFolder=Folder+"/Materials/Hierarchy";
-        public const string RingMeshPath=Folder+"/Meshes/CosmicOrbitRing.asset";
-        public const string QuadMeshPath=Folder+"/Meshes/CosmicGlowQuad.asset";
-        public const string PanelPath=Folder+"/UI/CosmicHierarchyPanel.asset";
-        public const string PostProcessPath=Folder+"/Configuration/HierarchyPostProcess.asset";
+        public static readonly string Folder=CosmicScaleSceneBuilder.Folder;
+        public static readonly string ScenePath=Folder+"/CosmicHierarchy.unity";
+        public static readonly string MaterialFolder=Folder+"/Materials/Hierarchy";
+        public static readonly string RingMeshPath=Folder+"/Meshes/CosmicOrbitRing.asset";
+        public static readonly string QuadMeshPath=Folder+"/Meshes/CosmicGlowQuad.asset";
+        public static readonly string PanelPath=Folder+"/UI/CosmicHierarchyPanel.asset";
+        public static readonly string PostProcessPath=Folder+"/Configuration/HierarchyPostProcess.asset";
         /// <summary>BGM（wipics「Outer Space Loop」、CC0、OpenGameArt。配布元の MP3 からエンコーダーの前後の無音を除いて OGG へ変換）。</summary>
         /// <summary>
         /// BGM（Outer Space Loop、CC0）。元のファイルは終わりに 1.26 秒の無音があり、ループのたびに途切れたので、曲が繰り返す区切り
         /// （1.974 秒 → 49.967 秒、波形の継ぎ目が最も滑らかな標本）で切り出した outer_space_seamless.ogg（47.99 秒）をループします（2026-10-06）。
         /// </summary>
-        public const string MusicPath=Folder+"/Audio/outer_space_seamless.ogg";
-        public const string OrbitShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicOrbitLine.shader";
-        public const string GlowShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicPointGlow.shader";
-        public const string ShellShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicBoundaryShell.shader";
-        public const string LensShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicLensingBlackHole.shader";
-        public const string CloudShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicPointCloud.shader";
-        public const string PlungeShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicPlunge.shader";
-        public const string RelativityShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicRelativity.shader";
-        public const string SkyShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicHierarchySky.shader";
-        public const string SkyBakeShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicHierarchySkyBake.shader";
-        public const string StarMapPath=CosmicScaleSceneBuilder.Folder+"/Data/HierarchySgrAStarMap.asset";
-        public const string WebSamplePath=CosmicScaleSceneBuilder.Folder+"/Editor/CosmicWebSample.compute";
+        public static readonly string MusicPath=Folder+"/Audio/outer_space_seamless.ogg";
+        public static readonly string OrbitShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicOrbitLine.shader";
+        public static readonly string GlowShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicPointGlow.shader";
+        public static readonly string ShellShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicBoundaryShell.shader";
+        public static readonly string LensShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicLensingBlackHole.shader";
+        public static readonly string CloudShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicPointCloud.shader";
+        public static readonly string PlungeShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicPlunge.shader";
+        public static readonly string RelativityShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicRelativity.shader";
+        public static readonly string SkyShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicHierarchySky.shader";
+        public static readonly string SkyBakeShaderPath=CosmicScaleSceneBuilder.ShaderFolder+"/CosmicHierarchySkyBake.shader";
+        public static readonly string StarMapPath=CosmicScaleSceneBuilder.Folder+"/Data/HierarchySgrAStarMap.asset";
+        public static readonly string WebSamplePath=CosmicScaleSceneBuilder.Folder+"/Editor/CosmicWebSample.compute";
         /// <summary>カタログを変換した小さなバイナリ（Tools/Build-CosmicHierarchyCatalogs.py が作る）。</summary>
-        public const string StarDataPath=Folder+"/Data/HierarchyStars.bytes",GalaxyDataPath=Folder+"/Data/HierarchyGalaxies.bytes";
+        public static readonly string StarDataPath=Folder+"/Data/HierarchyStars.bytes",GalaxyDataPath=Folder+"/Data/HierarchyGalaxies.bytes";
         /// <summary>手続き生成の点の数とシード（推定の点群）。</summary>
         public const int MilkyWayPointCount=40000,WebPointCount=30000,MilkyWaySeed=7,WebSeed=11;
         /// <summary>網の点を置く外側の半径（体積の q）。外縁の CMB の殻と一様な減光の切れ目（0.94〜1）には置きません。</summary>

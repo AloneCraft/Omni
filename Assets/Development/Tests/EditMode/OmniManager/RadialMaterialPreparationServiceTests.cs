@@ -10,7 +10,7 @@ namespace Omni.Editor.Manager.Tests
     [TestFixture]
     public sealed class RadialMaterialPreparationServiceTests
     {
-        private const string Folder = "Assets/__RadialMaterialPreparationServiceTests";
+        private static readonly string Folder = "Assets/__RadialMaterialPreparationServiceTests";
         private const string UrpDecalGraphPath =
             "Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph";
         private readonly List<string> m_GeneratedPaths = new List<string>();

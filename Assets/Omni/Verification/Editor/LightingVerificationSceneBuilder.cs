@@ -19,12 +19,12 @@ namespace Omni.Verification.Editor
     /// <summary>Reflection Probe・APV・Lightmapの独立検証シーンを決定的に生成します。</summary>
     public static partial class LightingVerificationSceneBuilder
     {
-        public const string GeneratedRoot =
-            "Assets/Omni/Verification/Generated/Lighting";
-        public const string MaterialRoot = GeneratedRoot + "/Materials";
-        public const string ReflectionLightingSettingsPath =
+        public static readonly string GeneratedRoot =
+            OmniProductPaths.Combine("Verification/Generated/Lighting");
+        public static readonly string MaterialRoot = GeneratedRoot + "/Materials";
+        public static readonly string ReflectionLightingSettingsPath =
             GeneratedRoot + "/ReflectionProbes Lighting Settings.asset";
-        public const string LightmapLightingSettingsPath =
+        public static readonly string LightmapLightingSettingsPath =
             GeneratedRoot + "/Lightmaps Lighting Settings.asset";
 
         [MenuItem("Window/Omni Development/Verification/Build Lighting Verification")]
@@ -180,7 +180,7 @@ namespace Omni.Verification.Editor
             return "Opened " + scene.path;
         }
 
-        [OmniVerificationSceneAction(LightingVerificationPaths.LightmapScene, "Bake Lightmaps", Order = 0)]
+        [OmniVerificationSceneAction(LightingVerificationPaths.LightmapSceneRelative, "Bake Lightmaps", Order = 0)]
         public static string BakeLightmaps()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -224,7 +224,7 @@ namespace Omni.Verification.Editor
             }
         }
 
-        [OmniVerificationSceneAction(LightingVerificationPaths.LightmapScene, "Capture Lightmaps", Order = 10)]
+        [OmniVerificationSceneAction(LightingVerificationPaths.LightmapSceneRelative, "Capture Lightmaps", Order = 10)]
         public static string CaptureLightmaps()
         {
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
@@ -300,7 +300,7 @@ namespace Omni.Verification.Editor
                         renderer.lightmapIndex < 0xFFFE);
         }
 
-        [OmniVerificationSceneAction(LightingVerificationPaths.ReflectionScene, "Bake Reflection Probes", Order = 0)]
+        [OmniVerificationSceneAction(LightingVerificationPaths.ReflectionSceneRelative, "Bake Reflection Probes", Order = 0)]
         public static string BakeReflectionProbes()
         {
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
@@ -317,7 +317,7 @@ namespace Omni.Verification.Editor
             }
         }
 
-        [OmniVerificationSceneAction(LightingVerificationPaths.ReflectionScene, "Capture Reflection Probes", Order = 10)]
+        [OmniVerificationSceneAction(LightingVerificationPaths.ReflectionSceneRelative, "Capture Reflection Probes", Order = 10)]
         public static string CaptureReflectionProbes()
         {
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();

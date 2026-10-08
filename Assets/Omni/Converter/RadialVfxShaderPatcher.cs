@@ -9,8 +9,8 @@ namespace Omni.Converter
         public const int SchemaVersion = 7;
         public const string SchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 7";
         public const string SentinelProperty = "_OmniRadialVfxPatched";
-        public const string InjectInclude =
-            "#include \"Assets/Omni/Runtime/Sharders/RadialVfxInject.hlsl\"";
+        public static readonly string InjectInclude =
+            "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialVfxInject.hlsl") + "\"";
         public const string DecalOutputMarker = "#define OMNI_RADIAL_VFX_DECAL_OUTPUT 1";
 
         private const string LegacySchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 1";

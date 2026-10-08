@@ -2,11 +2,11 @@
 
 Omni は Shader Graph（URP の Lit／Unlit、Fullscreen、Decal）を、利用者の環境で Radial（対数）用へ変換します。変換は Graph の構造（どのノードがどの値を使うか）から作るので、手書きの `.shader` を Radial へ合わせるより確実です。自分の効果を作るときは、Shader Graph から始めることを勧めます。
 
-この文書の見本は、CosmicScale のデモの手書きのシェーダーと同じ効果を Shader Graph で作り直したものです。Graph で作るときの作り方と、Graph では表せない「深度」の制限を、実際に並べて確かめられます。
+この文書の見本は、CosmicScale のデモ（別配布）の手書きのシェーダーと同じ効果を Shader Graph で作り直したものです。Graph で作るときの作り方と、Graph では表せない「深度」の制限を、実際に並べて確かめられます。
 
 ## 見本の一覧
 
-| Scene | Graph | 内容 | 手本（手書きのシェーダー） |
+| Scene | Graph | 内容 | 手本（デモの手書きのシェーダー） |
 | --- | --- | --- | --- |
 | `BlackHole.unity` | `OmniGraphBlackHole`（Unlit、透明 Premultiply、裏面） | ブラックホールの重力レンズ。光線をシュヴァルツシルト時空に沿って曲げた星空、光子リング、降着円盤とドップラーの色 | はくちょう座A（`CosmicBlackHole.shader`） |
 | `Nebula.unity` | `OmniGraphNebula`（Unlit、透明 Premultiply、裏面） | 環状の惑星状星雲。殻の中を等間隔に歩いて放射を足す体積（写真を使わない手続き生成） | 環状星雲（`CosmicVolume.shader` の手続き生成の体積） |
@@ -17,27 +17,26 @@ Omni は Shader Graph（URP の Lit／Unlit、Fullscreen、Decal）を、利用�
 - Scene: `Assets/Omni/Verification/Functions/Shaders/GraphSamples/`
 - Graph と Custom Function の HLSL: `Assets/Omni/Verification/Shaders/GraphSamples/`
 - 見本の Material: `Assets/Omni/Verification/Generated/Materials/GraphSamples/`
-- 手本の手書きのシェーダー: `Assets/Omni/Demo/CosmicScale/Shaders/`
+- 手本の手書きのシェーダー（別配布のデモ。Scene には並べません）: `Assets/Omni/Demo/CosmicScale/Shaders/`
 
 ## Scene の見方
 
-物体の見本（BlackHole・Nebula・Star・Planet）は、ほかのシェーダーの検証 Scene（`Functions/Shaders/Modules`）と同じ並びの4列です。全ての列は同じ球のメッシュ（単位直径）で、列の見出しが物体の上に出ます。
+物体の見本（BlackHole・Nebula・Star・Planet）は、ほかのシェーダーの検証 Scene（`Functions/Shaders/Modules`）と同じ並びの3列です。全ての列は同じ球のメッシュ（単位直径）で、列の見出しが物体の上に出ます。
 
 | 列 | 中身 |
 | --- | --- |
 | Shader Graph（URP） | 変換前の Graph。標準の URP の描画 |
 | Radial 恒等 | 同じ Graph を Omni の変換器で Radial 化し、写像を恒等にして描いたもの |
 | Radial 対数 | 変換した Graph を、対数の写像で描いたもの |
-| 手書き（CosmicScale） | 同じ効果の手書きのシェーダー（あるべき効果の手本） |
 
 比べ方:
 
 1. **Shader Graph と Radial 恒等**が同じに見えれば、変換が見た目を変えていません。
 2. **Radial 恒等と Radial 対数**の違いは、対数の写像だけの影響です。写像はカメラから見た向きを変えずに距離だけを縮めるので、形と位置は同じに見え、深度と照明の計算だけが写像の影響を受けます。
-3. **Radial 対数と手書き**の違いは、Graph へ移したときの違いです。星雲の模様のノイズは、手書き版が焼いた3次元のノイズを使い、Graph 版は同じ種類のノイズを計算で求めるので、細部が一致しません。CosmicScale のデモの環状星雲は写真を手がかりにした板で描きますが、見本の Scene の手書きの列は、Graph 版と同じ手続き生成の体積（`CosmicRingNebula`）で描きます。
+3. 手本（デモの手書きのシェーダー）との違いは、Graph へ移したときの違いです。星雲の模様のノイズは、手書き版が焼いた3次元のノイズを使い、Graph 版は同じ種類のノイズを計算で求めるので、細部が一致しません。デモを取り込んでいれば、手本と並べて比べられます。
 4. 列は横に並んでいるので、カメラから見る角度が列ごとに少し違います。月の欠け方が列で違うのはこのためです（光は左前から当たる）。
 
-見本の Scene は、CosmicScale と同じ露出とトーンマッピング（Post Process）で描きます。発光の強い効果は、トーンマッピングが無いと白く飛びます。
+見本の Scene は、CosmicScale のデモと同じ設定の露出とトーンマッピング（Post Process。`Verification/Generated/GraphSamples/PostProcess.asset`）で描きます。球は組込みの球、Planet の画像は縮小した月の反射率（1024×512）です。発光の強い効果は、トーンマッピングが無いと白く飛びます。
 
 Scene は変換前の Material だけを保存します。Radial の2列は、Editor で Scene を開いたときに、Omni の変換器が利用者の環境で生成した Radial 版（`Assets/Radial/User/` の下）へ差し替えます。保存の直前に元へ戻すので、Scene の変更にはなりません。変換できなかったときは、その列を描かず、理由を Console に出します（変換前の Graph をそのまま見せて、変換できたように見せることはしません）。
 

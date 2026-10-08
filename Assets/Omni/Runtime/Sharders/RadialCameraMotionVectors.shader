@@ -19,7 +19,7 @@ Shader "Hidden/Omni/Radial Camera Motion Vectors"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/UnityInput.hlsl"
             #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRendering.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+            #include "RadialInject.hlsl"
 
             struct Attributes
             {

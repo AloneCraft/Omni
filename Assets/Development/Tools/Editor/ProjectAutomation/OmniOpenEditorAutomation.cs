@@ -2107,6 +2107,7 @@ public static class OmniOpenEditorAutomation
                 "capture-unsupported-shader-verification" =>
                     OmniStandardUrpShaderVerificationBuilder.CaptureUnsupportedModule(),
                 "export-omni-package" => OmniDistributionPackageBuilder.Export(),
+                "build-package-sample-scenes" => Omni.Development.OmniPackageSampleBuilder.Build(),
                 "generate-stale-radial-shaders" => GenerateStaleRadialShaders(),
                 "generate-radial-lit-sidecar" => GenerateRadialLitSidecar(),
                 "generate-radial-user-lit-sidecar" => GenerateRadialLitSidecar(userProfile: true),

@@ -15,8 +15,9 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 | Batch Rendering | `Assets/Omni/Runtime/BatchRendering/`、`Editor/BatchRendering/` | BRG resident、culling、GPU buffer、Camera Component Entity ID単位のpacket。 |
 | Editor | `Assets/Omni/Editor/` | Scene View viewport、Overlay、入力、Picking、診断、生成・検証ツール。 |
 | Generator | `Assets/Omni/Editor/Manager/` | ShaderLab/HLSL/ShaderGraph変換、sidecar、manifest、Material適用、検証。 |
-| Verification | `Assets/Omni/Verification/` | 購入者向けHub、深度fixture、機能別Scene、Playerでの導入確認。外部から取り込んだ資産を含まない。 |
-| Demos | `Assets/Omni/Demo/` | Earth to Moon、Solar System、Cosmic Scale（大きさの比較と入れ子の階層の2 Scene）の配布デモ。 |
+| Verification | `Assets/Omni/Verification/` | 購入者向けHub、深度fixture、機能別Scene、Playerでの導入確認。外部から取り込んだ資産もデモの資産も含まない（デモの資産を使う検証Sceneは、配布物では本体だけで動く代わりのSceneに差し替える）。 |
+| Demos | `Assets/Omni/Demo/` | Earth to Moon、Solar System、Cosmic Scale（大きさの比較、入れ子の階層、宇宙イベント）のデモ。本体の UPM パッケージには入れず、別の unitypackage（`Assets/Samples/Omni/<version>/Demos` へ取り込む）で配る。 |
+| Distribution | `Assets/Development/Tools/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs`、`Assets/Development/PackageSamples/`、`Assets/Development/PackageStandIns/` | `Assets/Omni` から UPM の `.tgz`（`com.omni.rendering`）とデモの `.unitypackage` を書き出し、検査する。Samples タブの例と代わりの Scene の元は `Assets/Development` に置く。詳細は [Verification](Verification.md) の「配布物の書き出しと受入」。 |
 | Development | `Assets/Development/`、`Tools/` | 内部テスト、Shader製造、検証自動化、開発専用の検証Scene（`Assets/Development/Verification/`。Terminal、APV、性能計測、目視デモ）。Asset Store配布対象外。 |
 | External templates | `Assets/Scenes/` など各提供物の既定パス | 提供元の構造を変更せず導入する検証用プロジェクト。Asset Store配布対象外。 |
 | User Generated | `Assets/Radial/`、`ProjectSettings/Omni/Generated.manifest.json` | 利用プロジェクト固有の変換、Bake、BRG、Shader生成物とGUIDマニフェスト。 |

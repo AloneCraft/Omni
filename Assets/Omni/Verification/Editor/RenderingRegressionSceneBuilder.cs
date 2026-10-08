@@ -18,42 +18,43 @@ namespace Omni.Verification.Editor
     /// <summary>共通 Fixture と3つの統合入口 Scene を決定的に生成します。</summary>
     public static partial class RenderingRegressionSceneBuilder
     {
-        public const string Root = "Assets/Omni/Verification";
-        public const string Scenes = Root + "/Functions";
-        public const string Generated = Root + "/Generated";
-        public const string RuntimeScene = Root + "/Hub.unity";
-        public const string EditorScene = Scenes + "/Diagnostics/Omni_EditorSceneView.unity";
-        public const string IsolationScenes = Scenes + "/Isolation";
-        public const string VfxDecalIsolationScene =
+        public static readonly string Root = OmniProductPaths.Combine("Verification");
+        public const string ScenesRelative = "Verification/Functions";
+        public static readonly string Scenes = Root + "/Functions";
+        public static readonly string Generated = Root + "/Generated";
+        public static readonly string RuntimeScene = Root + "/Hub.unity";
+        public static readonly string EditorScene = Scenes + "/Diagnostics/Omni_EditorSceneView.unity";
+        public static readonly string IsolationScenes = Scenes + "/Isolation";
+        public static readonly string VfxDecalIsolationScene =
             IsolationScenes + "/Omni_Test_VfxDecal.unity";
-        public const string ScaleProjectionIsolationScene =
+        public static readonly string ScaleProjectionIsolationScene =
             IsolationScenes + "/Omni_Test_ScaleProjection.unity";
-        public const string RenderBuffersIsolationScene =
+        public static readonly string RenderBuffersIsolationScene =
             IsolationScenes + "/Omni_Test_RenderBuffers.unity";
-        public const string EcsVfxHistoryIsolationScene =
+        public static readonly string EcsVfxHistoryIsolationScene =
             IsolationScenes + "/Omni_Test_EcsVfxHistory.unity";
-        public const string FixturePrefab = Generated + "/Prefabs/RenderingRegressionFixture.prefab";
-        public const string PanelSettingsPath = Generated + "/UI/RenderingRegressionPanelSettings.asset";
-        public const string EcsMaterialPath = Generated + "/Materials/RenderingRegression_ECS_BRG.mat";
-        public const string VfxDecalReceiverMaterialPath =
+        public static readonly string FixturePrefab = Generated + "/Prefabs/RenderingRegressionFixture.prefab";
+        public static readonly string PanelSettingsPath = Generated + "/UI/RenderingRegressionPanelSettings.asset";
+        public static readonly string EcsMaterialPath = Generated + "/Materials/RenderingRegression_ECS_BRG.mat";
+        public static readonly string VfxDecalReceiverMaterialPath =
             Generated + "/Materials/RenderingRegression_VFX_DecalReceiver.mat";
-        public const string AlphaClipMaterialPath = Generated + "/Materials/RenderingRegression_AlphaClip.mat";
-        public const string TransparentRedMaterialPath = Generated + "/Materials/RenderingRegression_TransparentRed.mat";
-        public const string TransparentBlueMaterialPath = Generated + "/Materials/RenderingRegression_TransparentBlue.mat";
-        public const string DecalMaterialPath = Generated + "/Materials/RenderingRegression_Decal.mat";
-        public const string DecalPatternTexturePath =
+        public static readonly string AlphaClipMaterialPath = Generated + "/Materials/RenderingRegression_AlphaClip.mat";
+        public static readonly string TransparentRedMaterialPath = Generated + "/Materials/RenderingRegression_TransparentRed.mat";
+        public static readonly string TransparentBlueMaterialPath = Generated + "/Materials/RenderingRegression_TransparentBlue.mat";
+        public static readonly string DecalMaterialPath = Generated + "/Materials/RenderingRegression_Decal.mat";
+        public static readonly string DecalPatternTexturePath =
             Generated + "/Materials/RenderingRegression_DecalPattern.asset";
         private const string UrpDecalGraphPath =
             "Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph";
-        public const string AlphaTexturePath = Generated + "/Materials/RenderingRegression_AlphaMask.asset";
-        public const string ForwardRendererPath = Generated + "/Rendering/RenderingRegression_ForwardRenderer.asset";
-        public const string ForwardPlusRendererPath = Generated + "/Rendering/RenderingRegression_ForwardPlusRenderer.asset";
-        public const string VerificationPipelinePath = Root + "/Settings/OmniVerification_URP.asset";
-        public const string TerrainDataPath = Generated + "/Geometry/RenderingRegressionTerrain.asset";
-        public const string SkinnedMeshPath = Generated + "/Geometry/RenderingRegressionSkinnedMesh.asset";
-        public const string VfxDecalSkinnedMeshPath =
+        public static readonly string AlphaTexturePath = Generated + "/Materials/RenderingRegression_AlphaMask.asset";
+        public static readonly string ForwardRendererPath = Generated + "/Rendering/RenderingRegression_ForwardRenderer.asset";
+        public static readonly string ForwardPlusRendererPath = Generated + "/Rendering/RenderingRegression_ForwardPlusRenderer.asset";
+        public static readonly string VerificationPipelinePath = Root + "/Settings/OmniVerification_URP.asset";
+        public static readonly string TerrainDataPath = Generated + "/Geometry/RenderingRegressionTerrain.asset";
+        public static readonly string SkinnedMeshPath = Generated + "/Geometry/RenderingRegressionSkinnedMesh.asset";
+        public static readonly string VfxDecalSkinnedMeshPath =
             Generated + "/Geometry/RenderingRegressionVfxDecalSkinnedMesh.asset";
-        private const string LegacyD01 = Root + "/Scenes/D01_HugeTriangleAndCrossing.unity";
+        private static readonly string LegacyD01 = Root + "/Scenes/D01_HugeTriangleAndCrossing.unity";
 
         // 回帰用VFX fixtureはOmniが作ってコミットした資産です（VFX Graph packageのContext・Blockと
         // URPの出力だけで構成し、packageのTemplateやSamples~を複製しない）。開発環境の
