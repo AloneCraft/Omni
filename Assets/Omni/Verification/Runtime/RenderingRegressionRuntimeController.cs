@@ -792,36 +792,59 @@ namespace Omni.Verification
             }
 
             root.Clear();
-            // 左上は各Scene共通の操作パネル（OmniVerificationSceneControls）が使うため右上へ置く。
+            // 検証の対象は画面の中央に出るので、パネルは中央を空けて左下へ寄せる。
+            // 左上は各Scene共通の操作パネル（OmniVerificationSceneControls）が使うため、その下に置く。
             root.style.position = Position.Absolute;
-            root.style.left = StyleKeyword.Auto;
-            root.style.bottom = StyleKeyword.Auto;
-            root.style.right = 12f;
-            root.style.top = 12f;
-            root.style.width = 420f;
-            root.style.paddingLeft = 12f;
-            root.style.paddingRight = 12f;
-            root.style.paddingTop = 8f;
-            root.style.paddingBottom = 8f;
-            root.style.backgroundColor = new Color(0.04f, 0.05f, 0.07f, 0.92f);
+            root.style.left = 12f;
+            root.style.right = StyleKeyword.Auto;
+            root.style.top = StyleKeyword.Auto;
+            root.style.bottom = 12f;
+            root.style.width = 560f;
+            root.style.maxHeight = new Length(58f, LengthUnit.Percent);
+            root.style.paddingLeft = 16f;
+            root.style.paddingRight = 16f;
+            root.style.paddingTop = 12f;
+            root.style.paddingBottom = 12f;
+            root.style.backgroundColor = OmniVerificationUiText.PanelColor;
 
-            root.Add(new Label("Omni Rendering Regression"));
+            // 項目が多いので、画面（16:9でも）に収まらない分は縦にスクロールする。
+            var content = new ScrollView(ScrollViewMode.Vertical);
+            content.style.flexGrow = 1f;
+            content.style.flexShrink = 1f;
+            root.Add(content);
+
+            var title = new Label(OmniVerificationUiText.PanelTitle);
+            title.style.unityFontStyleAndWeight = FontStyle.Bold;
+            title.style.marginBottom = 8f;
+            content.Add(title);
+
+            // 値は識別子のまま、表示だけ「識別子 — 題名」にして、何を検証するかを分かるようにする。
             var caseField = new DropdownField(
-                "Case", m_Cases.Select(item => item.id).ToList(),
+                OmniVerificationUiText.CaseLabel, m_Cases.Select(item => item.id).ToList(),
                 Math.Max(0, m_Cases.ToList().FindIndex(item => item.id == selectedCaseId)));
+            caseField.formatListItemCallback = FormatCaseName;
+            caseField.formatSelectedValueCallback = FormatCaseName;
             caseField.RegisterValueChangedCallback(evt => SelectCase(evt.newValue));
-            root.Add(caseField);
+            content.Add(caseField);
+            Label caseHelp = OmniVerificationUiText.CreateHelpLabel(OmniVerificationUiText.CaseHelp);
+            content.Add(caseHelp);
 
             var presetField = new DropdownField(
-                "Preset", m_Presets.Select(item => item.id).ToList(),
+                OmniVerificationUiText.PresetLabel, m_Presets.Select(item => item.id).ToList(),
                 Math.Max(0, m_Presets.ToList().FindIndex(item => item.id == selectedPresetId)));
+            presetField.formatListItemCallback = OmniVerificationUiText.PresetName;
+            presetField.formatSelectedValueCallback = OmniVerificationUiText.PresetName;
             presetField.RegisterValueChangedCallback(evt => SelectPreset(evt.newValue));
-            root.Add(presetField);
+            content.Add(presetField);
+            Label presetHelp = OmniVerificationUiText.CreateHelpLabel(OmniVerificationUiText.PresetHelp);
+            content.Add(presetHelp);
 
             var executionField = new DropdownField(
-                "Execution Path",
+                OmniVerificationUiText.ExecutionPathLabel,
                 Enum.GetNames(typeof(RenderingRegressionExecutionPath)).ToList(),
                 (int)executionPath);
+            executionField.formatListItemCallback = OmniVerificationUiText.ExecutionPathName;
+            executionField.formatSelectedValueCallback = OmniVerificationUiText.ExecutionPathName;
             executionField.RegisterValueChangedCallback(evt =>
             {
                 if (Enum.TryParse(evt.newValue, out RenderingRegressionExecutionPath path))
@@ -829,12 +852,16 @@ namespace Omni.Verification
                     SelectExecutionPath(path);
                 }
             });
-            root.Add(executionField);
+            content.Add(executionField);
+            Label executionHelp = OmniVerificationUiText.CreateHelpLabel(OmniVerificationUiText.ExecutionPathHelp);
+            content.Add(executionHelp);
 
             var rendererField = new DropdownField(
-                "Renderer Request",
+                OmniVerificationUiText.RendererLabel,
                 Enum.GetNames(typeof(RenderingRegressionRenderingMode)).ToList(),
                 (int)renderingMode);
+            rendererField.formatListItemCallback = OmniVerificationUiText.RendererName;
+            rendererField.formatSelectedValueCallback = OmniVerificationUiText.RendererName;
             rendererField.RegisterValueChangedCallback(evt =>
             {
                 if (Enum.TryParse(evt.newValue, out RenderingRegressionRenderingMode mode))
@@ -842,29 +869,54 @@ namespace Omni.Verification
                     SelectRenderingMode(mode);
                 }
             });
-            root.Add(rendererField);
+            content.Add(rendererField);
+            Label rendererHelp = OmniVerificationUiText.CreateHelpLabel(OmniVerificationUiText.RendererHelp);
+            content.Add(rendererHelp);
 
             var buttons = new VisualElement
             {
                 style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap },
             };
-            buttons.Add(new Button(PlayTimeline) { text = "Play" });
-            buttons.Add(new Button(PauseTimeline) { text = "Pause" });
-            buttons.Add(new Button(ResetTimeline) { text = "Rewind" });
-            buttons.Add(new Button(StepTimeline) { text = "Step" });
-            buttons.Add(new Button(SelectAbBaseline) { text = "A" });
-            buttons.Add(new Button(SelectAbCandidate) { text = "B" });
-            buttons.Add(new Button(() => CaptureCurrent()) { text = "Capture" });
-            root.Add(buttons);
+            buttons.Add(new Button(PlayTimeline) { text = OmniVerificationUiText.Button("Play") });
+            buttons.Add(new Button(PauseTimeline) { text = OmniVerificationUiText.Button("Pause") });
+            buttons.Add(new Button(ResetTimeline) { text = OmniVerificationUiText.Button("Rewind") });
+            buttons.Add(new Button(StepTimeline) { text = OmniVerificationUiText.Button("Step") });
+            buttons.Add(new Button(SelectAbBaseline) { text = OmniVerificationUiText.Button("A") });
+            buttons.Add(new Button(SelectAbCandidate) { text = OmniVerificationUiText.Button("B") });
+            buttons.Add(new Button(() => CaptureCurrent()) { text = OmniVerificationUiText.Button("Capture") });
+            content.Add(buttons);
+            Label buttonHelp = OmniVerificationUiText.CreateHelpLabel(
+                OmniVerificationUiText.PlayHelp + "\n" + OmniVerificationUiText.AbHelp + "\n" +
+                OmniVerificationUiText.CaptureHelp);
+            content.Add(buttonHelp);
 
-            var diagnosticToggle = new Toggle("Diagnostic Mask") { value = diagnosticsEnabled };
+            var diagnosticToggle = new Toggle(OmniVerificationUiText.DiagnosticMaskLabel) { value = diagnosticsEnabled };
             diagnosticToggle.RegisterValueChangedCallback(evt =>
                 ConfigureMask(evt.newValue, maskPreset, selectedFeature, customMask));
-            root.Add(diagnosticToggle);
+            content.Add(diagnosticToggle);
+            Label maskHelp = OmniVerificationUiText.CreateHelpLabel(OmniVerificationUiText.DiagnosticMaskHelp);
+            content.Add(maskHelp);
 
             m_StateLabel = new Label();
-            root.Add(m_StateLabel);
+            m_StateLabel.style.marginTop = 4f;
+            content.Add(m_StateLabel);
             RefreshStateLabel();
+
+            // 子要素を全部足してから、暗いままの既定テーマの文字色と小さい文字サイズを上書きする。
+            // その後で、見出しと補足説明だけ個別の大きさ・色へ戻す。
+            OmniVerificationUiText.ApplyReadableTextStyle(root, OmniVerificationUiText.BaseFontSize);
+            title.style.fontSize = OmniVerificationUiText.TitleFontSize;
+            foreach (Label help in new[] { caseHelp, presetHelp, executionHelp, rendererHelp, buttonHelp, maskHelp })
+            {
+                help.style.color = OmniVerificationUiText.HelpColor;
+                help.style.fontSize = OmniVerificationUiText.HelpFontSize;
+            }
+        }
+
+        private string FormatCaseName(string id)
+        {
+            RenderingRegressionCase item = m_Cases?.FirstOrDefault(c => c.id == id);
+            return item == null ? id : id + " — " + OmniVerificationUiText.CaseTitle(item.title);
         }
 
         private void RefreshStateLabel()
@@ -877,17 +929,22 @@ namespace Omni.Verification
             RenderingRegressionRendererModeObservation rendererObservation =
                 RenderingRegressionRendererModeValidator.Inspect(
                     ResolveCaptureCamera(), renderingMode);
+            bool ja = OmniVerificationUiText.Japanese;
             m_StateLabel.text =
                 $"{selectedCaseId} / {selectedPresetId}\n" +
-                $"{executionPath} → {renderingPath}\n" +
-                $"Renderer requested={rendererObservation.RequestedModeName} " +
-                $"actual={rendererObservation.ActualModeName} " +
-                $"verified={rendererObservation.Verified}\n" +
-                $"t={m_Clock.TimeSeconds:F3}s step={m_Clock.StepIndex}\n" +
-                $"Context={(m_HasExecutionContext ? "Ready" : "Invalid")} " +
-                $"Fixture={(m_HasExecutionContext ? m_ExecutionContext.FixtureId : "-")}\n" +
-                $"Mask requested={m_Resolution.Requested}\n" +
-                $"Mask effective={m_Resolution.Effective}\n" +
+                $"{OmniVerificationUiText.ExecutionPathName(executionPath.ToString())} → {renderingPath}\n" +
+                (ja ? "レンダラー: 要求=" : "Renderer requested=") +
+                $"{OmniVerificationUiText.RendererName(rendererObservation.RequestedModeName)} " +
+                (ja ? "実際=" : "actual=") +
+                $"{OmniVerificationUiText.RendererName(rendererObservation.ActualModeName)} " +
+                (ja ? "確認済み=" : "verified=") + $"{rendererObservation.Verified}\n" +
+                (ja ? $"時刻={m_Clock.TimeSeconds:F3}秒 コマ={m_Clock.StepIndex}\n"
+                    : $"t={m_Clock.TimeSeconds:F3}s step={m_Clock.StepIndex}\n") +
+                (ja ? "実行条件=" : "Context=") +
+                (m_HasExecutionContext ? (ja ? "準備完了" : "Ready") : (ja ? "不正" : "Invalid")) + " " +
+                (ja ? "検証物=" : "Fixture=") + (m_HasExecutionContext ? m_ExecutionContext.FixtureId : "-") + "\n" +
+                (ja ? "マスク要求=" : "Mask requested=") + $"{m_Resolution.Requested}\n" +
+                (ja ? "マスク有効=" : "Mask effective=") + $"{m_Resolution.Effective}\n" +
                 (string.IsNullOrEmpty(m_Resolution.Reason) ? string.Empty : m_Resolution.Reason) +
                 (string.IsNullOrEmpty(LastCapturePath) ? string.Empty : "\n" + LastCapturePath);
         }

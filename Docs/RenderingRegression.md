@@ -117,6 +117,8 @@ Editor の結果は `git rev-parse HEAD` と `git status --porcelain` を取得�
 
 UI Toolkit panel で Case / Preset を選択し、Play、Pause、Rewind、Step、A、B、Capture を操作します。Capture のJSON/XMLは Editor では `Logs/OmniRenderingRegression/<RunId>/`、Player では `Application.persistentDataPath/OmniRenderingRegression/<RunId>/` に保存します。Windows PlayerはRun終了時に未完了または失敗があれば終了コード1、全項目が合格なら0を返します。
 
+Panel の表示（2026-10-08）: Scene 共通の操作 panel（左上）と描画回帰 panel（左下）は、画面の大きさに合わせて拡大し（基準 1280×720）、明るい文字色と大きめの文字で、暗い背景でも読めるようにしました。検証の対象が画面の中央に出るので、中央を空けて左へ寄せています。回帰 panel は項目が多いので縦にスクロールします。文言は実行環境の言語が日本語なら日本語、それ以外は英語です（Editor では Omni の表示言語に従う。`OmniVerificationUiText`）。各項目の下に、何をする操作かの説明を出し、Case は「識別子 — 題名」で表示します。
+
 ## 現在の保証境界
 
 契約テストは Case/scale/mask/status、Deferred/GBuffer拒否、Camera実使用Rendererの照合、実 Entity/System 更新、BRG record stride、Scene/Prefab/VFX参照、D01 GUID、検証用manifest所有境界、4つのIsolation Scene、A/B隣接順、Windows command lineとWebGPU URLによるSuite／Case選択、標準JSONの未測定値表現、VFX MotionVectors生成、Depth／Normals coverage採点を検証します。2026-09-17にUnity `6000.6.0f1`で統合契約`71/71`、VFX生成`5/5 Ready`、generated shader error `0`を確認しました。
