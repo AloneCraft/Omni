@@ -3,7 +3,7 @@
 描画機能を足すときに、Shader variant を掛け算で増やさないための原則と、その自動検査です。目的は今の数を減らすことではなく、新しい機能を **runtime parameter／compile-time variant（keyword）／別 Shader・別 Pass** のどれで作るかを決められるようにすることです。
 
 - 根拠のうち **Fact** はコードと実測で確かめたもの、**Hypothesis** は未計測のものです。エンジン側の一般仕様（`dynamic_branch` の扱いなど）は、URP 17.6 の実ソースと筆者の知識に基づく仮説として書き、実装で使う前に Unity 6000.6 の公式文書で確かめます。
-- 前提: Unity 6000.6.0f1、URP 17.6.0。対応する URP Renderer は Forward と Forward+ で、Deferred／Deferred+ は Fail Closed です（`OmniUniversalInvariants.md`）。
+- 前提: Unity 6000.6.4f1、URP 17.6.0。対応する URP Renderer は Forward と Forward+ で、Deferred／Deferred+ は Fail Closed です（`OmniUniversalInvariants.md`）。
 
 ## 現状（Fact）
 

@@ -78,7 +78,7 @@ Logical Bounds provider は Camera の Logical near/far と各 Entity の半径�
 
 ## Package 解決の事実
 
-計画時の導入候補は Entities 1.4.8 でしたが、現在のUnity 6000.6.0f1ではPackage Managerが組み込みpackage `com.unity.entities 6.6.0`へ解決します。`manifest.json`とlockは実際に使用される6.6.0へ揃え、URPとVFX Graphは17.6.0を使用しています。
+計画時の導入候補は Entities 1.4.8 でしたが、現在のUnity 6000.6.x（6000.6.0f1〜6000.6.4f1で確認）ではPackage Managerが組み込みpackage `com.unity.entities 6.6.0`へ解決します。`manifest.json`とlockは実際に使用される6.6.0へ揃え、URPとVFX Graphは17.6.0を使用しています。
 
 ## 実行
 

@@ -105,7 +105,7 @@ TerminalScene単独・dirty=falseへ復元し、selection、SceneView姿勢/pivo
 
 | 項目 | 実確認 |
 | --- | --- |
-| Unity | `ProjectSettings/ProjectVersion.txt`: 6000.6.0f1、revision f7f8ed4d1e24。EditorのprojectPathはD側。 |
+| Unity | `ProjectSettings/ProjectVersion.txt`: 6000.6.4f1、revision 12bfff696524（2026-10-09 に 6000.6.0f1 から更新）。EditorのprojectPathはD側。 |
 | URP / Core | manifest/lockと導入済みPackageCacheのpackage.json: 17.6.0。URP suffixは8457e85b8184、Coreは2d66c71e606e。 |
 | Input System / Test Framework | manifestとPackageCache: 1.20.0 / 1.8.0。 |
 | Burst | manifest: 2.0.0。Jobs/Collectionsを使用するBRG asmdefあり。Burst/Jobの性能は本フェーズで測定しない。 |

@@ -39,7 +39,7 @@ You are a professional assistant. You must conduct all interactions, explanation
 
 ### 実行環境と根拠
 
-- 現在の前提環境は Unity `6000.6.0f1`、URP `17.6.0`、Input System `1.20.0`、Unity Test Framework／NUnit である。バージョンや検証導線を変更する前には `ProjectSettings/ProjectVersion.txt`、`Packages/manifest.json`、対象スクリプトを確認する。
+- 現在の前提環境は Unity `6000.6.4f1`、URP `17.6.0`、Input System `1.20.0`、Unity Test Framework／NUnit である。バージョンや検証導線を変更する前には `ProjectSettings/ProjectVersion.txt`、`Packages/manifest.json`、対象スクリプトを確認する。
 - デバッグに必要な場合は、まず `Docs/README.md`、`Docs/OmniUniversalInvariants.md` を読み、検証を行うときだけ `Docs/Verification.md` を読む。これらは現行の入口、共通制約、検証導線の正本である。
 
 ### 座標・描画・照明の不変条件
