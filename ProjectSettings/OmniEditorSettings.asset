@@ -14,33 +14,33 @@ MonoBehaviour:
   m_EditorClassIdentifier: Omni.Editor::Omni.Editor.State.OmniEditorSettings
   m_UiLanguage: 
   m_DefaultEditorAnchorX:
-    m_Limbs: 00000000000000000000000000000000q
+    m_Limbs: 000000000000000000000000000000000000000000000000q
   m_DefaultEditorAnchorY:
-    m_Limbs: 00000000000000000000000000000000q
+    m_Limbs: 000000000000000000000000000000000000000000000000q
   m_DefaultEditorAnchorZ:
-    m_Limbs: 00000000000000000000000000000000q
+    m_Limbs: 000000000000000000000000000000000000000000000000q
   m_DefaultEditorUnitSize:
-    m_Limbs: 00000000010000000000000000000000q
+    m_Limbs: 000000000000000000000000010000000000000000000000q
   m_DefaultBounds: 0
   m_DefaultDistortionGuides: 0
   m_StandardSceneViewNearClip: 0.01
   m_StandardSceneViewFarClip: 10000
   m_RadialNearClip:
-    m_Limbs: 01000000000000000000000000000000q
+    m_Limbs: 010000000000000000000000000000000000000000000000q
   m_RadialFarClip:
-    m_Limbs: ffffffffffffffffffffffffffffff7fq
+    m_Limbs: ffffffffffffffffffffffffffffffffffffffffffffff7fq
   m_PhysicalCameraPivotFloatLimit: 1000000
   m_LogViewportReconstruction: 0
   m_LogInvariantViolations: 1
   m_FlightSpeedBase:
-    m_Limbs: 00000000640000000000000000000000q
+    m_Limbs: 0000000000000000000000000a0000000000000000000000q
   m_FlightSpeedStepMultiplier: 1000
   m_FlightAutoSpeedSeconds: 5.4375
   m_FlightAutoSpeedFourfoldApplied: 1
   m_FlightMaxFrameDeltaSeconds: 0.25
   m_ApproachStepMultiplier: 1.0526316
   m_ApproachMinimumSurfaceDistance:
-    m_Limbs: c7100000000000000000000000000000q
+    m_Limbs: c8b4368dedb5a0f7c6100000000000000000000000000000q
   m_NavigationScrollInputThreshold: 1
   m_NavigationScrollStepMaxPerEvent: 8
   m_TrackballOrbitEnabled: 1
