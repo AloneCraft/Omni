@@ -366,6 +366,44 @@ namespace Omni.Verification.Tests
             Assert.That(fixtureDriver.ApplyCurrent(), Is.True);
         }
 
+        /// <summary>
+        /// Suite・Editorの自動化がSelect系で状態を変えても、パネルの選択欄が古い値を表示しないことを固定します
+        /// （古い「Forward」の表示を見て、実際はForward+で正しく動いていたScene BRGを不具合と誤認した）。
+        /// </summary>
+        [Test]
+        public void RuntimeController_ExternalSelections_UpdatePanelFields()
+        {
+            var cameraObject = new GameObject("Regression panel test camera");
+            var controllerObject = new GameObject("Regression panel test controller");
+            try
+            {
+                Camera camera = cameraObject.AddComponent<Camera>();
+                cameraObject.AddComponent<UniversalAdditionalCameraData>();
+                var controller = controllerObject.AddComponent<RenderingRegressionRuntimeController>();
+                controller.ConfigureCaptureCamera(camera);
+                var root = new VisualElement();
+                controller.BuildControlsForTesting(root);
+                List<DropdownField> fields = root.Query<DropdownField>().ToList();
+                Assert.That(fields, Has.Count.EqualTo(4), "Case・Preset・実行経路・Rendererの4欄");
+
+                Assert.That(controller.SelectCase("SHD-001"), Is.True);
+                controller.SelectExecutionPath(RenderingRegressionExecutionPath.VfxMonoBehaviour);
+                controller.SelectRenderingMode(RenderingRegressionRenderingMode.ForwardPlus);
+
+                Assert.That(fields[0].value, Is.EqualTo("SHD-001"));
+                Assert.That(fields[1].value, Is.EqualTo(controller.SelectedPresetId));
+                Assert.That(fields[2].value,
+                    Is.EqualTo(nameof(RenderingRegressionExecutionPath.VfxMonoBehaviour)));
+                Assert.That(fields[3].value,
+                    Is.EqualTo(nameof(RenderingRegressionRenderingMode.ForwardPlus)));
+            }
+            finally
+            {
+                Object.DestroyImmediate(controllerObject);
+                Object.DestroyImmediate(cameraObject);
+            }
+        }
+
         [Test]
         public void RuntimeScene_ConnectsUiEcsAndActualVfxAssets()
         {

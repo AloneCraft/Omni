@@ -9,6 +9,7 @@
 ## 対象契約
 
 - 比較対象集合は Legacy Renderer、BRG、Terrain を含む各対応描画経路から構成する。
+- 無効（`enabled == false`）または非アクティブ（`activeInHierarchy == false`）の Renderer／Terrain は、Unity 標準の Scene View と同じく変形前・変形後・Wireframe・対応点の線・Picking のどれにも出さない。Scene BRG は非アクティブの Renderer も resident として保持し（描画はしない）、その恒久抑止から比較対象集合へ戻るため、集合は active で絞らず、描画と Picking の入口（`LinearReferenceMeshRenderer.TryGetTarget`／`TryGetTerrainTarget`）で判定する。
 - 表示、Picking、Hover、Outline、Shadow、カメラ単位の抑止は同じ対象集合と所有者情報を使う。見えている対象だけを別の規則で選択・非表示にしない。
 - Standard と Radial の切替は Scene View ごとの状態であり、別の Scene View、Game View、Player へ波及しない。
 - 比較中に選択対象が変わっても、比較状態は Selection に依存して再構成しない。

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UIElements;
 
 namespace Omni.Verification
@@ -58,6 +59,12 @@ namespace Omni.Verification
         private string m_InstanceConfigurationReason = string.Empty;
         private RenderingRegressionMaskResolution m_Resolution;
         private Label m_StateLabel;
+        private DropdownField m_CaseField;
+        private DropdownField m_PresetField;
+        private DropdownField m_ExecutionField;
+        private DropdownField m_RendererField;
+        private Toggle m_DiagnosticToggle;
+        private object m_ObservedRenderer;
         private VisualElement m_HostSection;
         private int m_PreviousEnabled;
         private int m_PreviousMask;
@@ -111,6 +118,11 @@ namespace Omni.Verification
                 fixtureDriver?.ApplyCurrent();
                 RefreshStateLabel();
             }
+            else if (!ReferenceEquals(ResolveObservedRenderer(), m_ObservedRenderer))
+            {
+                // Suiteや診断がCameraのRendererを直接替えても、「実際=」を古いまま残さない。
+                RefreshStateLabel();
+            }
         }
 
         private void OnDisable()
@@ -139,6 +151,7 @@ namespace Omni.Verification
 
             ResetTimeline();
             ResolveExecutionContext();
+            SyncUi();
             return true;
         }
 
@@ -153,6 +166,7 @@ namespace Omni.Verification
             selectedPresetId = presetId;
             ResetTimeline();
             ResolveExecutionContext();
+            SyncUi();
             return true;
         }
 
@@ -171,14 +185,14 @@ namespace Omni.Verification
                 _ => RenderingRegressionRenderingPath.MeshRenderer,
             };
             ApplyExecutionPath();
-            RefreshStateLabel();
+            SyncUi();
         }
 
         public void SelectRenderingMode(RenderingRegressionRenderingMode mode)
         {
             renderingMode = mode;
             SelectRenderer();
-            RefreshStateLabel();
+            SyncUi();
         }
 
         public void ConfigureExecutionRoots(
@@ -301,7 +315,7 @@ namespace Omni.Verification
             selectedFeature = selected;
             customMask = custom;
             ApplyMask();
-            RefreshStateLabel();
+            SyncUi();
         }
 
         public void SelectAbBaseline()
@@ -848,6 +862,18 @@ namespace Omni.Verification
                 return;
             }
 
+            BuildControls(content);
+        }
+
+        /// <summary>選択欄・ボタン・状態欄を作るテスト入口です（UIDocumentやPlayを要しない）。</summary>
+        internal void BuildControlsForTesting(VisualElement content)
+        {
+            EnsureDefinitions();
+            BuildControls(content);
+        }
+
+        private void BuildControls(VisualElement content)
+        {
             var title = new Label(OmniVerificationUiText.PanelTitle);
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
             title.style.marginBottom = 6f;
@@ -862,6 +888,7 @@ namespace Omni.Verification
             caseField.RegisterValueChangedCallback(evt => SelectCase(evt.newValue));
             OmniVerificationUiText.AttachHelp(caseField, OmniVerificationUiText.CaseHelp);
             content.Add(caseField);
+            m_CaseField = caseField;
 
             var presetField = new DropdownField(
                 OmniVerificationUiText.PresetLabel, m_Presets.Select(item => item.id).ToList(),
@@ -871,6 +898,7 @@ namespace Omni.Verification
             presetField.RegisterValueChangedCallback(evt => SelectPreset(evt.newValue));
             OmniVerificationUiText.AttachHelp(presetField, OmniVerificationUiText.PresetHelp);
             content.Add(presetField);
+            m_PresetField = presetField;
 
             var executionField = new DropdownField(
                 OmniVerificationUiText.ExecutionPathLabel,
@@ -887,6 +915,7 @@ namespace Omni.Verification
             });
             OmniVerificationUiText.AttachHelp(executionField, OmniVerificationUiText.ExecutionPathHelp);
             content.Add(executionField);
+            m_ExecutionField = executionField;
 
             var rendererField = new DropdownField(
                 OmniVerificationUiText.RendererLabel,
@@ -903,6 +932,7 @@ namespace Omni.Verification
             });
             OmniVerificationUiText.AttachHelp(rendererField, OmniVerificationUiText.RendererHelp);
             content.Add(rendererField);
+            m_RendererField = rendererField;
 
             var buttons = new VisualElement
             {
@@ -922,6 +952,7 @@ namespace Omni.Verification
                 ConfigureMask(evt.newValue, maskPreset, selectedFeature, customMask));
             OmniVerificationUiText.AttachHelp(diagnosticToggle, OmniVerificationUiText.DiagnosticMaskHelp);
             content.Add(diagnosticToggle);
+            m_DiagnosticToggle = diagnosticToggle;
 
             m_StateLabel = new Label();
             m_StateLabel.style.marginTop = 4f;
@@ -955,6 +986,30 @@ namespace Omni.Verification
             return item == null ? id : id + " — " + OmniVerificationUiText.CaseTitle(item.title);
         }
 
+        /// <summary>
+        /// Suite、Editorの自動化、Scene生成がSelect系を呼んだときも、選択欄と状態欄を現在の値へ揃えます。
+        /// 欄はUIの操作でしか更新されず、外から変えた後も古いCase・実行経路・Rendererを表示していた。
+        /// </summary>
+        private void SyncUi()
+        {
+            m_CaseField?.SetValueWithoutNotify(selectedCaseId);
+            m_PresetField?.SetValueWithoutNotify(selectedPresetId);
+            m_ExecutionField?.SetValueWithoutNotify(executionPath.ToString());
+            m_RendererField?.SetValueWithoutNotify(renderingMode.ToString());
+            m_DiagnosticToggle?.SetValueWithoutNotify(diagnosticsEnabled);
+            RefreshStateLabel();
+        }
+
+        /// <summary>撮影Cameraが今使っているRendererです。表示の更新判定にだけ使います。</summary>
+        private object ResolveObservedRenderer()
+        {
+            Camera camera = ResolveCaptureCamera();
+            return camera != null &&
+                camera.TryGetComponent(out UniversalAdditionalCameraData cameraData)
+                    ? cameraData.scriptableRenderer
+                    : null;
+        }
+
         private void RefreshStateLabel()
         {
             if (m_StateLabel == null)
@@ -962,6 +1017,7 @@ namespace Omni.Verification
                 return;
             }
 
+            m_ObservedRenderer = ResolveObservedRenderer();
             RenderingRegressionRendererModeObservation rendererObservation =
                 RenderingRegressionRendererModeValidator.Inspect(
                     ResolveCaptureCamera(), renderingMode);

@@ -3746,9 +3746,7 @@ namespace Omni.Logical
         private static bool TryGetSelfCenteredRadialTarget(
             Renderer renderer, out ComparisonTarget target)
         {
-            target = default;
-            return renderer != null && renderer.enabled && renderer.gameObject.activeInHierarchy &&
-                   TryGetTarget(renderer, out target);
+            return TryGetTarget(renderer, out target);
         }
 
         /// <summary>
@@ -3757,10 +3755,23 @@ namespace Omni.Logical
         private static bool TryGetSelfCenteredRadialTerrainTarget(
             Terrain terrain, out ComparisonTarget target)
         {
-            target = default;
-            return terrain != null && terrain.enabled && terrain.gameObject.activeInHierarchy &&
-                   TryGetTerrainTarget(terrain, out target);
+            return TryGetTerrainTarget(terrain, out target);
         }
+
+        /// <summary>
+        /// Unity標準のScene Viewと同じく、無効・非アクティブの対象を比較表示とPickingから外します。
+        /// </summary>
+        /// <remarks>
+        /// 比較対象の一覧（<see cref="OmniComparisonTargetCatalog"/>）は、enabledやactiveで絞らない
+        /// 契約です。Scene BRGは非アクティブのRendererもresidentとして保持し（描画はしない）、
+        /// その恒久抑止leaseから一覧へ戻るため、ここで見ないと変形前Shading・Wireframe・
+        /// Standard側Pickingだけが、実物（変形後Shading）に無い物を描いて拾います。
+        /// </remarks>
+        private static bool IsComparisonVisible(Renderer renderer) =>
+            renderer.enabled && renderer.gameObject.activeInHierarchy;
+
+        private static bool IsComparisonVisible(Terrain terrain) =>
+            terrain.enabled && terrain.gameObject.activeInHierarchy;
 
         private static void AddMarqueeHit(GameObject candidate)
         {
@@ -3815,7 +3826,7 @@ namespace Omni.Logical
                 for (int i = 0; i < comparisonTargets.Count; i++)
                 {
                     Renderer renderer = comparisonTargets[i];
-                    if (renderer == null)
+                    if (renderer == null || !IsComparisonVisible(renderer))
                     {
                         continue;
                     }
@@ -4078,6 +4089,13 @@ namespace Omni.Logical
         {
             RefreshRadialTargetLookups();
             return s_ComparisonTargets.Contains(renderer);
+        }
+
+        /// <summary>比較表示の描画とPickingがRendererを対象として扱うかを返すテスト入口です。</summary>
+        internal static bool IsDrawnComparisonTargetForTesting(Renderer renderer)
+        {
+            RefreshRadialTargetLookups();
+            return TryGetTarget(renderer, out _);
         }
 
         /// <summary>
@@ -5153,7 +5171,8 @@ namespace Omni.Logical
         {
             target = default;
 
-            if (candidate == null || !s_ComparisonTargets.Contains(candidate))
+            if (candidate == null || !s_ComparisonTargets.Contains(candidate) ||
+                !IsComparisonVisible(candidate))
             {
                 return false;
             }
@@ -5187,7 +5206,8 @@ namespace Omni.Logical
         {
             target = default;
 
-            if (candidate == null || !s_ComparisonTargets.Contains(candidate))
+            if (candidate == null || !s_ComparisonTargets.Contains(candidate) ||
+                !IsComparisonVisible(candidate))
             {
                 return false;
             }

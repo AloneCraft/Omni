@@ -83,6 +83,43 @@ namespace Omni.Logical
                 "BRG対象だけのSceneを「Radial対象なし」と警告してはいけません。");
         }
 
+        /// <summary>
+        /// Scene BRGは非アクティブのRendererもresidentとして保持し、恒久抑止leaseから比較一覧へ戻ります。
+        /// 一覧に残っても、変形前Shading・Wireframe・Pickingは実物と同じく描かず拾わないことを固定します
+        /// （VFX-012で、非アクティブのFixtureが変形前とWireframeにだけ出ていた）。
+        /// </summary>
+        [Test]
+        public void BrgOwnedRenderer_InactiveOrDisabled_IsNotDrawnButComesBack()
+        {
+            Assert.That(
+                Omni.Logical.LinearReferenceMeshRenderer.IsDrawnComparisonTargetForTesting(m_Renderer),
+                Is.True,
+                "前提として、アクティブで有効なBRG所有Rendererは比較表示に描かれる必要があります。");
+
+            m_Owner.SetActive(false);
+            Assert.That(
+                Omni.Logical.LinearReferenceMeshRenderer.IsEffectiveRadialTargetForTesting(m_Renderer),
+                Is.True,
+                "一覧はactiveで絞らない契約です（OmniComparisonTargetCatalogTests）。");
+            Assert.That(
+                Omni.Logical.LinearReferenceMeshRenderer.IsDrawnComparisonTargetForTesting(m_Renderer),
+                Is.False,
+                "非アクティブのRendererを比較表示に描いてはいけません。");
+
+            m_Owner.SetActive(true);
+            m_Renderer.enabled = false;
+            Assert.That(
+                Omni.Logical.LinearReferenceMeshRenderer.IsDrawnComparisonTargetForTesting(m_Renderer),
+                Is.False,
+                "無効のRendererを比較表示に描いてはいけません。");
+
+            m_Renderer.enabled = true;
+            Assert.That(
+                Omni.Logical.LinearReferenceMeshRenderer.IsDrawnComparisonTargetForTesting(m_Renderer),
+                Is.True,
+                "有効に戻したら比較表示へ戻る必要があります。");
+        }
+
         [Test]
         public void StandardProxy_InheritsSourceRendererLightingStateAndPropertyBlock()
         {
