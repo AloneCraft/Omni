@@ -13,8 +13,8 @@ MonoBehaviour:
   m_Name: JourneyPoseBake
   m_EditorClassIdentifier: Omni.Sequencer.Runtime::Omni.Logical.PoseBake
   m_FormatVersion: 1
-  m_TotalBits: 128
-  m_FractionalBits: 32
+  m_TotalBits: 192
+  m_FractionalBits: 96
   m_RotationFractionalBits: 126
   m_SceneGuid: bbc68b9cb602cd34a8b1c4ba23454471
   m_SourceGuid: 8bbaee6154f53fa478c1f9a8b6d697e8

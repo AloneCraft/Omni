@@ -6,7 +6,8 @@
     "Omni.EarthToMoon.Editor",
     "Radial.Runtime",
     "Omni.PlanetSurface.Runtime",
-    "Omni.Celestial.Core"
+    "Omni.Celestial.Core",
+    "Omni.Sequencer.Runtime"
   ],
   "includePlatforms": [
     "Editor"
