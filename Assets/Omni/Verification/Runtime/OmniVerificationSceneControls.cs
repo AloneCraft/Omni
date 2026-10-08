@@ -33,8 +33,15 @@ namespace Omni.Verification
         internal const string DescriptionLabelName = "omni-verification-description";
         internal const string ColumnLabelClassName = "omni-verification-column-label";
         internal const string BodyName = "omni-verification-body";
-        internal const string CollapseButtonName = "omni-verification-collapse";
-        internal const string RestoreButtonName = "omni-verification-restore";
+        internal const string PinButtonName = "omni-verification-pin";
+        internal const string TabButtonName = "omni-verification-tab";
+        internal const string ResetViewButtonName = "omni-verification-reset-view";
+
+        /// <summary>パネルが滑り出る・畳まれる時間（秒）です。</summary>
+        private const float SlideSeconds = 0.18f;
+
+        /// <summary>マウスがパネルから離れてから畳むまでの時間（ミリ秒）です。</summary>
+        private const long CollapseDelayMilliseconds = 600;
         internal const string MotionVectorsLegendName = "omni-verification-motion-vectors-legend";
 
         /// <summary>パネルの幅です（1280x720基準の座標）。検証の対象を隠さないよう細い1列にします。</summary>
@@ -98,10 +105,13 @@ namespace Omni.Verification
 
         private VisualElement m_Panel;
         private ScrollView m_Body;
-        private Button m_CollapseButton;
-        private Button m_RestoreButton;
+        private Button m_PinButton;
+        private Button m_Tab;
+        private int m_PointerInsideCount;
+        private int m_CollapseRequestId;
+        private bool m_Expanded;
+        private bool m_Pinned;
         private Label m_MotionVectorsLegend;
-        private bool m_Collapsed;
 
         private GameObject m_UiObject;
         private PanelSettings m_PanelSettings;
@@ -397,21 +407,36 @@ namespace Omni.Verification
             VisualElement root = document.rootVisualElement;
             root.pickingMode = PickingMode.Ignore;
 
-            // 検証の対象を隠さないよう、パネルは左端の縦1列にまとめる（描画回帰の欄もここへ入る）。
-            // 上下いっぱいの枠は透明で、入力を素通しする。中身が入らなければ縦にスクロールする。
+            // 検証の対象を隠さないよう、普段は左上の小さなタブだけを出し、タブにマウスを乗せると
+            // パネル（描画回帰の欄もここへ入る）が左から滑り出る。離れると畳む。「固定」で開いたままにできる。
             VisualElement panel = new VisualElement
             {
-                name = PanelName,
-                pickingMode = PickingMode.Ignore
+                name = PanelName
             };
             panel.style.position = Position.Absolute;
             panel.style.left = OmniVerificationUiVisibility.Margin;
             panel.style.top = OmniVerificationUiVisibility.Margin;
-            panel.style.bottom = OmniVerificationUiVisibility.Margin;
+            panel.style.maxHeight = new Length(100f, LengthUnit.Percent);
+            panel.style.bottom = StyleKeyword.Auto;
             panel.style.width = PanelWidth;
             panel.style.flexDirection = FlexDirection.Column;
+            panel.style.transitionProperty = new List<StylePropertyName>
+                { new StylePropertyName("translate"), new StylePropertyName("opacity") };
+            panel.style.transitionDuration = new List<TimeValue>
+                { new TimeValue(SlideSeconds, TimeUnit.Second), new TimeValue(SlideSeconds, TimeUnit.Second) };
+            panel.style.transitionTimingFunction = new List<EasingFunction>
+                { new EasingFunction(EasingMode.EaseOut), new EasingFunction(EasingMode.EaseOut) };
             root.Add(panel);
             this.m_Panel = panel;
+            // 画面の高さに収まるよう、最大の高さは root の高さから余白を引いた値にする。
+            root.RegisterCallback<GeometryChangedEvent>(_ =>
+            {
+                float height = root.layout.height;
+                if (!float.IsNaN(height))
+                {
+                    panel.style.maxHeight = Mathf.Max(120f, height - OmniVerificationUiVisibility.Margin * 2f);
+                }
+            });
 
             VisualElement header = new VisualElement();
             header.style.flexDirection = FlexDirection.Row;
@@ -438,13 +463,13 @@ namespace Omni.Verification
                 ? OmniVerificationUiText.HideHint
                 : this.m_Description + "\n\n" + OmniVerificationUiText.HideHint);
 
-            this.m_CollapseButton = CreateButton(CollapseButtonName, () => this.SetCollapsed(!this.m_Collapsed));
-            this.m_CollapseButton.style.marginTop = 0;
-            this.m_CollapseButton.style.marginLeft = 4;
-            this.m_CollapseButton.style.paddingLeft = 10;
-            this.m_CollapseButton.style.paddingRight = 10;
-            OmniVerificationUiText.AttachHelp(this.m_CollapseButton, OmniVerificationUiText.CollapseHelp);
-            header.Add(this.m_CollapseButton);
+            this.m_PinButton = CreateButton(PinButtonName, () => this.SetPinned(!this.m_Pinned));
+            this.m_PinButton.style.marginTop = 0;
+            this.m_PinButton.style.marginLeft = 4;
+            this.m_PinButton.style.paddingLeft = 10;
+            this.m_PinButton.style.paddingRight = 10;
+            OmniVerificationUiText.AttachHelp(this.m_PinButton, OmniVerificationUiText.PinHelp);
+            header.Add(this.m_PinButton);
 
             ScrollView body = new ScrollView(ScrollViewMode.Vertical)
             {
@@ -488,6 +513,10 @@ namespace Omni.Verification
             this.m_MotionVectorsLegend.name = MotionVectorsLegendName;
             this.m_MotionVectorsLegend.style.marginTop = 4;
             body.Add(this.m_MotionVectorsLegend);
+            Button resetView = CreateButton(ResetViewButtonName, () => this.ResetView());
+            resetView.text = OmniVerificationUiText.ResetViewButton;
+            OmniVerificationUiText.AttachHelp(resetView, OmniVerificationUiText.ResetViewHelp);
+            body.Add(resetView);
             if (!string.IsNullOrEmpty(s_ReturnScenePath))
             {
                 Button back = CreateButton(BackButtonName, () => this.ReturnToList());
@@ -496,22 +525,29 @@ namespace Omni.Verification
                 body.Add(back);
             }
 
-            // Hキーや畳むボタンで隠したときに、もう一度出すための小さなボタン。
-            this.m_RestoreButton = CreateButton(RestoreButtonName, () =>
+            // 畳んでいる間に出す小さなタブ。乗せると開き、クリックで固定／隠した状態からの復帰。
+            this.m_Tab = CreateButton(TabButtonName, () =>
             {
                 OmniVerificationUiVisibility.SetHidden(false);
-                this.SetCollapsed(false);
+                this.SetExpanded(true);
             });
-            this.m_RestoreButton.text = OmniVerificationUiText.RestoreButton;
-            this.m_RestoreButton.style.position = Position.Absolute;
-            this.m_RestoreButton.style.left = OmniVerificationUiVisibility.Margin;
-            this.m_RestoreButton.style.top = OmniVerificationUiVisibility.Margin;
-            this.m_RestoreButton.style.marginTop = 0;
-            OmniVerificationUiText.AttachHelp(this.m_RestoreButton, OmniVerificationUiText.RestoreHelp);
-            root.Add(this.m_RestoreButton);
+            this.m_Tab.text = OmniVerificationUiText.TabButton;
+            this.m_Tab.style.position = Position.Absolute;
+            this.m_Tab.style.left = OmniVerificationUiVisibility.Margin;
+            this.m_Tab.style.top = OmniVerificationUiVisibility.Margin;
+            this.m_Tab.style.marginTop = 0;
+            OmniVerificationUiText.AttachHelp(this.m_Tab, OmniVerificationUiText.TabHelp);
+            root.Add(this.m_Tab);
+
+            // マウスが乗ったら開き、パネルからもタブからも離れたら、少し待って畳む。
+            this.m_Tab.RegisterCallback<PointerEnterEvent>(_ => this.OnPointerEnterUi());
+            this.m_Tab.RegisterCallback<PointerLeaveEvent>(_ => this.OnPointerLeaveUi());
+            panel.RegisterCallback<PointerEnterEvent>(_ => this.OnPointerEnterUi());
+            panel.RegisterCallback<PointerLeaveEvent>(_ => this.OnPointerLeaveUi());
 
             OmniVerificationUiVisibility.Changed -= this.ApplyVisibility;
             OmniVerificationUiVisibility.Changed += this.ApplyVisibility;
+            this.m_Expanded = this.m_Pinned;
             this.ApplyVisibility();
             this.UpdateButtons();
             s_Active = this;
@@ -538,40 +574,103 @@ namespace Omni.Verification
             return section;
         }
 
-        /// <summary>パネルの本体を畳む（true）か開く（false）かを設定します。</summary>
-        public void SetCollapsed(bool collapsed)
+        /// <summary>パネルを開いている（true）か、タブに畳んでいる（false）かです。</summary>
+        public bool Expanded => this.m_Expanded;
+
+        /// <summary>パネルを開いたままにする（true）かどうかです。</summary>
+        public bool Pinned => this.m_Pinned;
+
+        /// <summary>パネルを開く（true）か、タブに畳む（false）かを設定します。固定中は畳みません。</summary>
+        public void SetExpanded(bool expanded)
         {
-            this.m_Collapsed = collapsed;
+            this.m_Expanded = expanded || this.m_Pinned;
             this.ApplyVisibility();
+        }
+
+        /// <summary>パネルを開いたままにする（true）か、離れたら畳む（false）かを設定します。</summary>
+        public void SetPinned(bool pinned)
+        {
+            this.m_Pinned = pinned;
+            this.m_Expanded = pinned || this.m_Expanded;
+            this.ApplyVisibility();
+            this.UpdateButtons();
+        }
+
+        /// <summary>自由飛行で動かした視点を Play 開始時の姿勢へ戻します。</summary>
+        public bool ResetView()
+        {
+            return this.TryGetComponent(out OmniVerificationFlyCamera fly) && fly.ResetToInitialPose();
+        }
+
+        private void OnPointerEnterUi()
+        {
+            this.m_PointerInsideCount++;
+            OmniVerificationUiVisibility.PointerOverUi = true;
+            this.m_CollapseRequestId++;
+            if (!OmniVerificationUiVisibility.Hidden && !this.m_Expanded)
+            {
+                this.SetExpanded(true);
+            }
+        }
+
+        private void OnPointerLeaveUi()
+        {
+            this.m_PointerInsideCount = Mathf.Max(0, this.m_PointerInsideCount - 1);
+            if (this.m_PointerInsideCount > 0)
+            {
+                return;
+            }
+
+            OmniVerificationUiVisibility.PointerOverUi = false;
+            int request = ++this.m_CollapseRequestId;
+            this.m_Panel?.schedule.Execute(() => this.TryCollapse(request)).StartingIn(CollapseDelayMilliseconds);
+        }
+
+        private void TryCollapse(int request)
+        {
+            if (request != this.m_CollapseRequestId || this.m_Pinned || this.m_PointerInsideCount > 0)
+            {
+                return;
+            }
+
+            // ドロップダウンの一覧はパネルの外に出るので、開いている間は畳まずに待つ。
+            if (OmniVerificationUiText.HasOpenDropdown(this.m_Panel))
+            {
+                this.m_Panel.schedule.Execute(() => this.TryCollapse(request)).StartingIn(CollapseDelayMilliseconds);
+                return;
+            }
+
+            this.SetExpanded(false);
         }
 
         private void ApplyVisibility()
         {
             bool hidden = OmniVerificationUiVisibility.Hidden;
-            if (hidden || this.m_Collapsed)
+            bool open = !hidden && this.m_Expanded;
+            if (!open)
             {
-                // 隠した後に、開いていたドロップダウンの一覧やホバーの説明だけが残らないようにする。
+                // 畳んだ後に、開いていたドロップダウンの一覧やホバーの説明だけが残らないようにする。
                 OmniVerificationUiText.ClosePopups(this.m_Panel);
             }
 
             if (this.m_Panel != null)
             {
-                this.m_Panel.style.display = hidden || this.m_Collapsed ? DisplayStyle.None : DisplayStyle.Flex;
+                this.m_Panel.style.translate = new Translate(
+                    open ? 0f : -(PanelWidth + OmniVerificationUiVisibility.Margin * 2f), 0f);
+                this.m_Panel.style.opacity = open ? 1f : 0f;
+                this.m_Panel.pickingMode = open ? PickingMode.Position : PickingMode.Ignore;
+                this.m_Panel.SetEnabled(open);
             }
 
-            if (this.m_RestoreButton != null)
+            if (this.m_Tab != null)
             {
-                this.m_RestoreButton.style.display = hidden || this.m_Collapsed ? DisplayStyle.Flex : DisplayStyle.None;
+                this.m_Tab.style.display = open ? DisplayStyle.None : DisplayStyle.Flex;
+                this.m_Tab.text = hidden ? OmniVerificationUiText.RestoreButton : OmniVerificationUiText.TabButton;
             }
 
             foreach (Label element in this.m_ColumnElements)
             {
                 element.visible = !hidden;
-            }
-
-            if (this.m_CollapseButton != null)
-            {
-                this.m_CollapseButton.text = "▲";
             }
         }
 
@@ -644,8 +743,10 @@ namespace Omni.Verification
             this.m_MotionVectorsButton = null;
             this.m_Panel = null;
             this.m_Body = null;
-            this.m_CollapseButton = null;
-            this.m_RestoreButton = null;
+            this.m_PinButton = null;
+            this.m_Tab = null;
+            this.m_PointerInsideCount = 0;
+            OmniVerificationUiVisibility.PointerOverUi = false;
             this.m_MotionVectorsLegend = null;
             this.m_ColumnElements.Clear();
         }
@@ -689,6 +790,13 @@ namespace Omni.Verification
                 {
                     this.m_MotionButton.text = OmniVerificationUiText.Tr("Motion: OFF", "動き（Motion）: OFF");
                 }
+            }
+
+            if (this.m_PinButton != null)
+            {
+                this.m_PinButton.text = this.m_Pinned
+                    ? OmniVerificationUiText.PinnedButton
+                    : OmniVerificationUiText.PinButton;
             }
 
             if (this.m_MotionVectorsLegend != null)

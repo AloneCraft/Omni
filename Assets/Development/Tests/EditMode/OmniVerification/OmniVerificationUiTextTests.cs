@@ -108,5 +108,36 @@ namespace Omni.Verification.Tests
             Assert.DoesNotThrow(() => OmniVerificationUiText.ShowHelp(button, "help"));
             Assert.IsNull(OmniVerificationUiText.VisibleHelpText(button));
         }
+
+        [Test]
+        public void ActionLabels_FollowTheLanguageInBothDirections()
+        {
+            OmniVerificationUiText.SetJapaneseForTests(true);
+            Assert.AreEqual("Lightmap をベイク", OmniVerificationUiText.ActionLabel("Bake Lightmaps"));
+            Assert.AreEqual("撮影して採点", OmniVerificationUiText.ActionLabel("撮影して採点"));
+            Assert.AreEqual("未知の操作", OmniVerificationUiText.ActionLabel("未知の操作"));
+
+            OmniVerificationUiText.SetJapaneseForTests(false);
+            Assert.AreEqual("Bake Lightmaps", OmniVerificationUiText.ActionLabel("Bake Lightmaps"));
+            Assert.AreEqual("Capture and score", OmniVerificationUiText.ActionLabel("撮影して採点"));
+        }
+
+        [Test]
+        public void EveryJapaneseOrEnglishSceneActionLabelHasAPair()
+        {
+            OmniVerificationUiText.SetJapaneseForTests(true);
+            foreach (System.Reflection.MethodInfo method in UnityEditor.TypeCache.GetMethodsWithAttribute<OmniVerificationSceneActionAttribute>())
+            {
+                foreach (OmniVerificationSceneActionAttribute attribute in
+                         method.GetCustomAttributes(typeof(OmniVerificationSceneActionAttribute), false))
+                {
+                    string japanese = OmniVerificationUiText.ActionLabel(attribute.Label);
+                    OmniVerificationUiText.SetJapaneseForTests(false);
+                    string english = OmniVerificationUiText.ActionLabel(attribute.Label);
+                    OmniVerificationUiText.SetJapaneseForTests(true);
+                    Assert.AreNotEqual(japanese, english, method.Name + ": no English/Japanese pair for " + attribute.Label);
+                }
+            }
+        }
     }
 }

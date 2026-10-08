@@ -43,7 +43,9 @@ namespace Omni.Verification.Editor
 
             if (!Application.isPlaying)
             {
-                Undo.RecordObject(radialCamera, enabled ? "Enable Radial" : "Disable Radial");
+                Undo.RecordObject(radialCamera, enabled
+                    ? OmniVerificationUiText.Tr("Enable Radial", "対数描画を有効にする")
+                    : OmniVerificationUiText.Tr("Disable Radial", "対数描画を無効にする"));
             }
 
             controls.SetRadialEnabled(enabled);
@@ -115,7 +117,8 @@ namespace Omni.Verification.Editor
         {
             if (controls == null || controls.RadialCamera == null)
             {
-                button.text = "Radial: none (standard only)";
+                button.text = OmniVerificationUiText.Tr(
+                    "Radial: none (standard only)", "対数描画（Radial）: なし（標準のみ）");
                 button.SetEnabled(false);
                 return;
             }
@@ -123,11 +126,12 @@ namespace Omni.Verification.Editor
             button.SetEnabled(true);
             if (controls.RadialEnabled)
             {
-                button.text = "Radial: ON";
+                button.text = OmniVerificationUiText.Tr("Radial: ON", "対数描画（Radial）: ON");
             }
             else
             {
-                button.text = "Radial: OFF (standard)";
+                button.text = OmniVerificationUiText.Tr(
+                    "Radial: OFF (standard)", "対数描画（Radial）: OFF（標準）");
             }
         }
     }
@@ -167,6 +171,8 @@ namespace Omni.Verification.Editor
 
         public override void OnCreated()
         {
+            // 属性の表示名は定数なので、表示言語に合わせてここで差し替える。
+            this.displayName = OmniVerificationUiText.OverlayTitle;
             EditorApplication.hierarchyChanged += this.OnHierarchyChanged;
             EditorSceneManager.activeSceneChangedInEditMode += this.OnActiveSceneChanged;
         }
@@ -276,7 +282,10 @@ namespace Omni.Verification.Editor
 
             var selectCamera = new Button(() => Selection.activeGameObject = controls.gameObject)
             {
-                text = "Select Main Camera"
+                text = OmniVerificationUiText.Tr("Select Main Camera", "主カメラを選択"),
+                tooltip = OmniVerificationUiText.Tr(
+                    "Selects the main camera of this verification scene.",
+                    "この検証 Scene の主カメラを選択します。")
             };
             this.m_Root.Add(selectCamera);
 
@@ -287,7 +296,10 @@ namespace Omni.Verification.Editor
             {
                 var openList = new Button(FunctionsVerificationLauncherEditor.OpenEntryScene)
                 {
-                    text = "Functions Verification List"
+                    text = OmniVerificationUiText.Tr("Functions Verification List", "検証の一覧を開く"),
+                    tooltip = OmniVerificationUiText.Tr(
+                        "Opens the scene that lists all verification scenes.",
+                        "全ての検証 Scene を並べた一覧の Scene を開きます。")
                 };
                 this.m_Root.Add(openList);
             }

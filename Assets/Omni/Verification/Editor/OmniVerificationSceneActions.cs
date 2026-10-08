@@ -59,7 +59,9 @@ namespace Omni.Verification.Editor
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
             {
-                throw new InvalidOperationException("Exit Play Mode before running " + action.Label + ".");
+                throw new InvalidOperationException(OmniVerificationUiText.Tr(
+                    "Exit Play Mode before running " + action.Label + ".",
+                    "「" + OmniVerificationUiText.ActionLabel(action.Label) + "」は Play を終了してから実行してください。"));
             }
 
             object[] arguments;
@@ -83,7 +85,8 @@ namespace Omni.Verification.Editor
                 throw;
             }
 
-            string message = action.Label + ": " + (result as string ?? "done");
+            string message = OmniVerificationUiText.ActionLabel(action.Label) + ": " +
+                (result as string ?? OmniVerificationUiText.Tr("done", "完了"));
             Debug.Log(message);
             return message;
         }
@@ -100,7 +103,7 @@ namespace Omni.Verification.Editor
                 SceneAction captured = action;
                 var button = new Button(() => RunFromUi(captured, scenePath(), status))
                 {
-                    text = captured.Label,
+                    text = OmniVerificationUiText.ActionLabel(captured.Label),
                     tooltip = captured.Attribute.Tooltip ?? string.Empty
                 };
                 container.Add(button);
@@ -122,10 +125,15 @@ namespace Omni.Verification.Editor
                 Debug.LogException(exception);
                 if (status != null)
                 {
-                    status.text = action.Label + " failed: " + exception.Message;
+                    status.text = OmniVerificationUiText.ActionLabel(action.Label) +
+                        OmniVerificationUiText.Tr(" failed: ", " に失敗しました: ") + exception.Message;
                 }
 
-                EditorUtility.DisplayDialog("Omni Verification", action.Label + " failed:\n" + exception.Message, "OK");
+                EditorUtility.DisplayDialog(
+                    OmniVerificationUiText.Tr("Omni Verification", "Omni 検証"),
+                    OmniVerificationUiText.ActionLabel(action.Label) +
+                    OmniVerificationUiText.Tr(" failed:\n", " に失敗しました:\n") + exception.Message,
+                    "OK");
             }
         }
 

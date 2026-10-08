@@ -219,17 +219,78 @@ namespace Omni.Verification
 
         internal static string BackHelp => Tr("Returns to the verification list.", "検証の一覧へ戻ります。");
 
-        internal static string CollapseHelp =>
-            Tr("Folds this panel. Press H to hide or show all on-screen verification UI.",
-                "このパネルを畳みます。H キーで、画面の検証UIを全部隠す／出す、を切り替えます。");
-
         internal static string RestoreButton => Tr("≡ UI (H)", "≡ UI（H）");
 
-        internal static string RestoreHelp =>
-            Tr("Shows the verification UI again (H).", "検証UIを再び表示します（H キー）。");
+        internal static string TabButton => Tr("≡ Controls", "≡ 操作");
+
+        internal static string TabHelp =>
+            Tr("Hover to open the verification controls. They fold again when the pointer leaves. Press H to hide or show all UI.",
+                "マウスを乗せると検証の操作パネルが開き、離れると畳みます。H キーで全部のUIを隠す／出す、を切り替えます。");
+
+        internal static string PinButton => Tr("Pin", "固定");
+
+        internal static string PinnedButton => Tr("Pinned", "固定中");
+
+        internal static string PinHelp =>
+            Tr("Keeps the panel open. Press again to let it fold when the pointer leaves.",
+                "パネルを開いたままにします。もう一度押すと、マウスが離れたら畳むようになります。");
+
+        internal static string ResetViewButton => Tr("Reset view (Home)", "視点を戻す（Home）");
+
+        internal static string ResetViewHelp =>
+            Tr("Returns the camera to its pose at the start of Play (right-drag flight can leave it turned away from the subject).",
+                "カメラを Play 開始時の姿勢へ戻します（右ドラッグの自由飛行で、検証の対象から向きがずれたときに使います）。");
 
         internal static string HideHint =>
-            Tr("H: hide / show the UI", "H: UIを隠す／出す");
+            Tr("H: hide / show the UI. Home: reset the view. Right-drag + WASDQE: fly.",
+                "H: UIを隠す／出す。Home: 視点を戻す。右ドラッグ＋WASDQE: 自由飛行。");
+
+        // ── Edit Mode の Scene View オーバーレイ ──────────────────────
+
+        // Scene 固有の操作ボタン（OmniVerificationSceneAction の Label）の英語と日本語の対です。
+        private static readonly (string English, string Japanese)[] s_ActionLabels =
+        {
+            ("Bake Adaptive Probe Volumes", "APV をベイク"),
+            ("Bake Legacy Light Probes", "従来の Light Probe をベイク"),
+            ("Capture Adaptive Probe Volumes", "APV を撮影"),
+            ("Capture Shared APV and Light Probe Comparison", "APV と Light Probe の比較を撮影"),
+            ("Bake Lightmaps", "Lightmap をベイク"),
+            ("Capture Lightmaps", "Lightmap を撮影"),
+            ("Bake Reflection Probes", "Reflection Probe をベイク"),
+            ("Capture Reflection Probes", "Reflection Probe を撮影"),
+            ("Capture Terminal Lighting Comparison", "Terminal の照明の比較を撮影"),
+            ("Capture Terminal Lighting Inputs", "Terminal の照明の入力を撮影"),
+            ("Capture Module", "Module を撮影"),
+            ("Capture", "撮影"),
+            ("Open document", "文書を開く"),
+            ("Capture and score", "撮影して採点"),
+            ("Rebuild scene", "Scene を作り直す"),
+            ("Toggle lens", "レンズ 切替"),
+            ("Rebuild all modules", "Module を全て作り直す"),
+            ("Toggle VFX / reference", "VFX ／参照 切替"),
+            ("Toggle fog", "霧 切替"),
+        };
+
+        /// <summary>Scene 固有の操作ボタンの名前を、表示言語に合わせて返します（対が無ければそのまま）。</summary>
+        internal static string ActionLabel(string label)
+        {
+            if (string.IsNullOrEmpty(label))
+            {
+                return label ?? string.Empty;
+            }
+
+            foreach ((string english, string japanese) in s_ActionLabels)
+            {
+                if (label == english || label == japanese)
+                {
+                    return Japanese ? japanese : english;
+                }
+            }
+
+            return label;
+        }
+
+        internal static string OverlayTitle => Tr("Omni Verification", "Omni 検証");
 
         // ── ホバーで出す説明 ──────────────────────────────────────────
 
@@ -405,6 +466,13 @@ namespace Omni.Verification
                 label.style.whiteSpace = WhiteSpace.NoWrap;
             });
             return true;
+        }
+
+        /// <summary>このパネルでドロップダウンの一覧が開いているならtrueです。</summary>
+        internal static bool HasOpenDropdown(VisualElement anyElementInPanel)
+        {
+            VisualElement root = anyElementInPanel?.panel?.visualTree;
+            return root?.Q(className: DropdownRootClass) != null;
         }
 
         /// <summary>このパネルで開いているドロップダウンの一覧と、ホバーの説明を閉じます（UIを隠すとき）。</summary>

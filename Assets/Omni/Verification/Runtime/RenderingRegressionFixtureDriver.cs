@@ -198,7 +198,7 @@ namespace Omni.Verification
                 return true;
             }
 
-            ApplyCamera(context);
+            ApplyCamera(context, caseChanged);
             ApplyFixtureSelection(context.FixtureId);
             ApplyLogicalPose(context, caseChanged);
             m_AppliedCaseId = context.CaseId;
@@ -206,7 +206,7 @@ namespace Omni.Verification
             return true;
         }
 
-        private void ApplyCamera(in RenderingRegressionExecutionContext context)
+        private void ApplyCamera(in RenderingRegressionExecutionContext context, bool resetRotation)
         {
             if (captureCamera == null)
             {
@@ -243,7 +243,17 @@ namespace Omni.Verification
                     Omni.Logical.Scalar.One,
                     Omni.Logical.Scalar.One,
                     Omni.Logical.Scalar.One);
+                // 撮影と期待位置の計算は無回転のカメラを前提にするので、Case を切り替えたときは、
+                // 自由飛行で付いた回転も戻す（再生中のコマごとには戻さず、見回しは続けられる）。
+                if (resetRotation)
+                {
+                    m_CameraLogicalTransform.LocalRotation = Omni.Logical.Quaternion.Identity;
+                }
                 m_CameraLogicalTransform.SyncUnityTransform();
+                if (resetRotation && captureCamera.TryGetComponent(out OmniVerificationFlyCamera fly))
+                {
+                    fly.SyncFromCurrentRotation();
+                }
             }
         }
 

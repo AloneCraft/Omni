@@ -26,6 +26,14 @@ namespace Omni.Verification
         private bool m_WaitForRightMouseRelease;
         private CursorLockMode m_PreviousLockState;
         private bool m_PreviousCursorVisible;
+        private bool m_HasInitialPose;
+        private Omni.Logical.Vector3 m_InitialLogicalPosition;
+        private Omni.Logical.Quaternion m_InitialLogicalRotation;
+        private UnityEngine.Vector3 m_InitialPosition;
+        private UnityEngine.Quaternion m_InitialRotation;
+
+        /// <summary>Play開始時の姿勢を覚えているならtrueです（「視点を戻す」で戻せる）。</summary>
+        public bool HasInitialPose => m_HasInitialPose;
 
         /// <summary>Inspector又は生成器が主操作Cameraへ安全に付与する入口です。</summary>
         public static OmniVerificationFlyCamera GetOrAdd(Camera camera)
@@ -50,6 +58,65 @@ namespace Omni.Verification
         private void Awake()
         {
             RefreshLogicalTransform();
+            ReadPitchAndYaw(ReadUnityRotation());
+        }
+
+        private void Start()
+        {
+            if (Application.isPlaying)
+            {
+                RememberInitialPose();
+            }
+        }
+
+        /// <summary>今の姿勢を「視点を戻す」の戻り先として覚えます。</summary>
+        public void RememberInitialPose()
+        {
+            RefreshLogicalTransform();
+            if (m_LogicalTransform != null)
+            {
+                m_InitialLogicalPosition = m_LogicalTransform.LocalPosition;
+                m_InitialLogicalRotation = m_LogicalTransform.LocalRotation;
+            }
+
+            m_InitialPosition = transform.position;
+            m_InitialRotation = transform.rotation;
+            m_HasInitialPose = true;
+        }
+
+        /// <summary>
+        /// 自由飛行で動かした視点を、Play開始時の姿勢へ戻します（パネルのボタンと Home キー）。
+        /// 右ドラッグで付いた回転が残って、検証の対象が画面の端やパネルの下へずれたときに使います。
+        /// </summary>
+        public bool ResetToInitialPose()
+        {
+            if (!m_HasInitialPose)
+            {
+                return false;
+            }
+
+            ReleaseCursorAndWaitForRightMouseRelease();
+            RefreshLogicalTransform();
+            if (m_LogicalTransform != null)
+            {
+                m_LogicalTransform.LocalPosition = m_InitialLogicalPosition;
+                m_LogicalTransform.LocalRotation = m_InitialLogicalRotation;
+                m_LogicalTransform.SyncUnityTransform();
+            }
+            else
+            {
+                transform.SetPositionAndRotation(m_InitialPosition, m_InitialRotation);
+            }
+
+            ReadPitchAndYaw(ReadUnityRotation());
+            return true;
+        }
+
+        /// <summary>
+        /// 外部（描画回帰の配置など）が姿勢を書き換えた後に、内部の向き（yaw/pitch）を読み直します。
+        /// </summary>
+        public void SyncFromCurrentRotation()
+        {
             ReadPitchAndYaw(ReadUnityRotation());
         }
 
@@ -89,6 +156,18 @@ namespace Omni.Verification
             {
                 ReleaseCursorAndWaitForRightMouseRelease();
                 return;
+            }
+
+            if (keyboard.homeKey.wasPressedThisFrame)
+            {
+                ResetToInitialPose();
+                return;
+            }
+
+            // 右ボタンを検証UIのパネルの上で押し始めたときは、視点を動かさない（誤って向きが変わるのを防ぐ）。
+            if (mouse.rightButton.wasPressedThisFrame && OmniVerificationUiVisibility.PointerOverUi)
+            {
+                m_WaitForRightMouseRelease = true;
             }
 
             if (!mouse.rightButton.isPressed)

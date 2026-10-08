@@ -21,6 +21,12 @@ namespace Omni.Verification
         /// <summary>表示・非表示が変わったときに呼ばれます。</summary>
         public static event Action Changed;
 
+        /// <summary>
+        /// マウスが検証UIのパネル（またはタブ）の上にあるならtrueです。自由飛行の視点操作が、パネルの上で
+        /// 始まらないようにするために使います（UI Toolkit の PointerEnter／Leave で更新）。
+        /// </summary>
+        public static bool PointerOverUi { get; internal set; }
+
         /// <summary>表示・非表示を設定します。</summary>
         public static void SetHidden(bool hidden)
         {
@@ -70,6 +76,7 @@ namespace Omni.Verification
         {
             Hidden = false;
             Changed = null;
+            PointerOverUi = false;
         }
     }
 }
