@@ -187,7 +187,13 @@ namespace Omni.Logical
             }
 
             Omni.Logical.Scalar y = new Omni.Logical.Scalar(y0Raw);
+            Omni.Logical.Scalar previousY = y;
 
+            // 結果は固定回数（ReciprocalSqrtIterationCount回）の反復とビット単位で一致させる
+            // （保存済みの姿勢を変えないため）。1回の更新 y_(i+1)=f(y_i) はinputとy_iだけで決まり、
+            // iには依存しないので、y_(i+1)==y_i なら以後は不変、y_(i+1)==y_(i-1) なら2周期で、
+            // 最終値は残り回数の偶奇で決まる。周期に入った後の反復は成功済みの計算の繰り返しなので
+            // 失敗もしない。それ以外（収束前・3周期以上）は最後まで回す。
             for (int i = 0; i < ReciprocalSqrtIterationCount; i++)
             {
                 if (!TryMultiply(y, y, out Omni.Logical.Scalar ySquared))
@@ -215,6 +221,20 @@ namespace Omni.Logical
                     return false;
                 }
 
+                if (nextY == y)
+                {
+                    result = y;
+                    return true;
+                }
+
+                if (nextY == previousY)
+                {
+                    int remainingIterations = ReciprocalSqrtIterationCount - (i + 1);
+                    result = (remainingIterations % 2) == 0 ? nextY : y;
+                    return true;
+                }
+
+                previousY = y;
                 y = nextY;
             }
 
