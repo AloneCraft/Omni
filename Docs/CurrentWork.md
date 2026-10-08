@@ -269,6 +269,15 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 残り: (1) VFX-012 の差 0.024。平行光と追加ライトの影が両方有効なときだけ Forward と Forward+ で terminator 付近が違う（どちらか一方の影を切ると差 0、影を全部切っても 0）。Forward のほうが縞状に荒い。原因は未調査。RadialGlobalLit の ShadowCaster はバイアスが無く、点・スポット用の `_CASTING_PUNCTUAL_LIGHT_SHADOW` も未対応（バイアスを付ける試作は 0.0239 から 0.0212 にしか下がらず採らなかった）。(2) Bounds が大きくなるぶんの描画コスト（Forward のみ）は未測定。(3) VFX の Lit 出力が Forward の追加ライトを受けるかは未確認。
 - Guardrail: Radial の Forward 照明を調べるときは、物体ごとのライト数と全体のライト数を色で読み、RadialCamera 有無と Forward／Forward+ の対照を取る。ライト数や有効／無効を切り替える実験では、前回の配列の残りが見える（ゴースト）ことを疑う。
 
+### RENDER-VERIF-VIEW-001: 検証 Scene を対数描画 ON で撮ると、列の無い Scene が何も映らなかった（解決、2026-10-08）
+
+- 事実: 全 68 の検証 Scene を Play の Game View で撮った。Shaders/Graphs（5）、Vfx/Modules の参照メッシュ、Isolation/Omni_Test_VfxDecal などは、Radial ON で対象が映らなかった（OFF では映る）。比較の列を持たない Scene は URP の Material のままで、URP の Material は対数描画では描かれない。
+- 修正: `RadialVerificationPlaySwap`（Play だけ、ON の間だけ）が、`RadialComparisonScope.ApplyAll` で VFX 以外かつ Scene BRG が所有しない Renderer と Terrain を Radial 版へ差し替える。最初は Scene BRG 所有の Renderer も替えて、Decal・DecalDemo・TerminalShadowIsolation・FarLogicalAccretionDisk が「BRG sidecar is missing/stale」で Play に入れなくなった（Radial 版には sidecar が無い）。所有する Renderer を除いて直った。
+- 同じ原因の既存の不具合: `Lighting/AdaptiveProbeVolumes` は見本の球が URP の Material のまま Scene BRG に所有され、Play に入れなかった。ビルダーと Scene に除外マーカーを付けた。`Depth/D04` と GraphSamples の Star・Planet（球が列の間隔より大きく重なる）は既定の値を直した。
+- 否定: Radial identity の列が ON で描かれないのは、Material 差し替え後の互換性通知の欠落ではなかった（通知を足しても変わらず、取り除いた）。TERRAIN-IDENTITY-001 のとおり仕様として扱う。
+- 検証: 全 Scene の再撮影で、上の設計どおりの例外を除き全て Play に入り対象が映る。`RadialComparisonScopeTests` 5件、`run-rendering-regression-smoke` は 18/20（VFX-012 の 0.0239 は RENDER-FWD-LIGHT-001 の既知）。`run-verification-tests` 全体は 36 件失敗（Decal 検証 29 は Radial S=1 固定前の期待値による既存の失敗、`OmniRadialSwitchGuidance.OnSceneGui` が Scene View の再描画で IMGUI 例外を出して 6 件、`RenderingRegressionResultsTests` 1）で、今回の変更に由来しない。
+- 残り: `OmniRadialSwitchGuidance.OnSceneGui`（`Assets/Omni/Editor/Manager/OmniRadialSwitchGuidance.cs:55`）の `GUILayout.BeginArea` が Scene View の再描画で「Getting control 0's position in a group with only 0 controls」の例外を出す（原因は未調査。推測: Layout イベントを経ない再描画）。
+
 ### RENDER-VFX-002: VFX-006（Soft particle）が soft particle を描かずに合格していた（解決、2026-10-01）
 
 - 原因: VFX-006 の fixture は `VFX_Quad`（不透明で soft particle を使わない）で、Forward と Forward+ の一致（前景 2 サンプル）だけで合格していた。soft particle を使う出力はどの fixture にも無く、この機能は回帰で一度も描かれていなかった。

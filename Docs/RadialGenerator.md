@@ -152,6 +152,7 @@ URPとRadialを並べて見比べる検証Sceneは、全ての列で元のMateri
 - Play／Player Build: `RadialComparisonPlayAndBuild`が、Playの開始時とPlay中に読み込まれた比較Scene、Build用の比較Sceneの写しへスコープを当てます（戻しません）。Buildの前に候補のRadial版を作り、用意できなければBuildを止めます。
 - 全体切替との関係: `OmniComparisonAssets`（Converter）に検証側が判定を登録し、ロード済みScene範囲の対数切替は比較Sceneがあれば止め、Project範囲では比較用のMaterialを対象外にします。テストが比較Sceneを全体切替の題材にするときは`OmniComparisonAssets.SuspendForTests()`の間だけ保護を止めます。
 - Edit Mode: `RadialComparisonPlayAndBuild`が、比較Sceneを開いた次の`EditorApplication.delayCall`で差し替え、`sceneSaving`・`sceneClosing`・`beforeAssemblyReload`・`ExitingEditMode`で戻し、`sceneSaved`・`EnteredEditMode`・Domain Reloadの後に差し替え直します（2026-10-07、ユーザー判断）。開いた直後に同じ処理の中でSceneを調べる自動化とテスト（Moduleのビルダーの現行判定など）は、差し替える前の状態を見ます。差し替え中にRadialの列のRendererのMaterialを手で替えても、戻す時に保存していたMaterialへ戻ります。
+- 比較の列を持たない検証Scene（Vfx/Modules、Shaders/Graphs、Isolation など。`OmniVerificationSceneControls`を持ち、`RadialComparisonAssets.IsComparisonScene`が偽）: 保存するSceneはURPのMaterialのままで、URPのMaterialは対数描画では描かれない（Fail Closed）。Playで対数描画（Radial）が有効な間だけ、`RadialVerificationPlaySwap`が`RadialComparisonScope.ApplyAll`でVFX以外の全RendererとTerrainをRadial版へ差し替え、標準描画へ切り替える（`OmniVerificationSceneControls.RadialEnabledChanged`）と元へ戻す。Radial版を用意できないMaterialはURPのまま残して警告する。Edit Modeでは差し替えない（Moduleの撮影は自分で差し替える）。比較の列を持つSceneでは、URPの列は対数描画のON中、Radialの列は標準描画のOFF中は描かれない（それぞれの契約を満たす経路だけが映る。仕様）。
 - 現時点の制限: `Functions/Shaders/Graphs`、`Vfx/Modules`、`GraphSamples`は、それぞれの差し替え（`ShaderGraphModuleVerification`、`VfxModuleVerification.MaterialSwap`、`GraphSampleRadialMaterials`）のままで、比較スコープへまとめていません。
 
 ## VFX Graph

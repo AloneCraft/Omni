@@ -1743,6 +1743,9 @@ namespace Omni.Verification.Editor
                 new Vector3(0f, 1.1f, 1.5f));
             witness.lightProbeUsage = LightProbeUsage.BlendProbes;
             witness.gameObject.isStatic = false;
+            // 見本はURPのMaterialを保存し、比較の間だけ対数側へ差し替える。Scene BRGの自動所有に載せると、
+            // Play開始の検証がURPのMaterialのsidecar不足で止まる（Playに入れない）ので、Radialのネイティブ経路で描く。
+            witness.gameObject.AddComponent<RadialSceneBatchRendererExclusion>();
             // Legacy Light Probes and APV authoring data intentionally coexist in this
             // one fixture. URP selects one probe system per pipeline asset, so capture
             // switches pipelines and never treats both as simultaneous GI inputs.

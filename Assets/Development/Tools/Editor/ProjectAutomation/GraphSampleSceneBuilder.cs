@@ -29,13 +29,15 @@ namespace Omni.Verification.Editor{
         public static readonly IReadOnlyList<(string Sample,float Size)> ObjectSamples=new[]{
             ("BlackHole",3.2f),
             ("Nebula",2.8f),
-            ("Star",2.4f),
-            ("Planet",2.4f),
+            ("Star",1.6f),
+            ("Planet",1.6f),
         };
         public const string DepthMarchSample="DepthMarch";
         public static string MoonTexturePath=>GraphSamplePaths.MoonTexturePath;
         private const string CameraName="Main Camera";
         private const float ColumnGap=0.9f,ColumnHeight=1.6f;
+        // 不透明の球（Star・Planet）は、対数描画（Radial）で球が列の間隔に比べて約1.9倍に広がって見えるので、球を小さく・間隔を広く取る。
+        private static float GapFor(string sample)=>sample=="Star"||sample=="Planet"?1.8f:ColumnGap;
         private static readonly Color Background=new Color(0.004f,0.006f,0.012f,1f);
 
         /// <summary>見本ごとの深度の制限（画面の説明と文書に同じ内容を書きます）。</summary>
@@ -82,7 +84,7 @@ namespace Omni.Verification.Editor{
             ConfigureEnvironment();
 
             var root=new GameObject(sample+" Shader Graph Sample");
-            float pitch=size+ColumnGap;
+            float pitch=size+GapFor(sample);
             Quaternion tilt=Tilt(sample);
             Renderer graphColumn=Column(root.transform,"Shader Graph",-1.0f*pitch,size,tilt,sphere,source);
             Renderer identityColumn=Column(root.transform,"Radial Identity",0.0f*pitch,size,tilt,sphere,source);

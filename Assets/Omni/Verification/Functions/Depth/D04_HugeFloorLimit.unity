@@ -1496,7 +1496,7 @@ MonoBehaviour:
   connectionMaterial: {fileID: 2100000, guid: f308665b598b13b45b0d8232fb0c117d, type: 2}
   stage: 3
   curveCondition: 1
-  subdivisions: 1
+  subdivisions: 128
   reverseDrawOrder: 0
   showOriginalEdges: 1
   showWarpedEdges: 1

@@ -242,8 +242,15 @@ namespace Omni.Verification
 
             radialCamera.enabled = enabled;
             this.UpdateButtons();
+            RadialEnabledChanged?.Invoke(this);
             return true;
         }
+
+        /// <summary>
+        /// <see cref="SetRadialEnabled"/>でRadialの有効／無効が切り替わった後に呼ばれます。
+        /// 比較の列を持たない検証Sceneの、Radial版のMaterialへの差し替えと復元に使います（Editor側が購読）。
+        /// </summary>
+        public static event System.Action<OmniVerificationSceneControls> RadialEnabledChanged;
 
         /// <summary>往復を開始または停止します。Play中で対象があるときだけ動きます。</summary>
         public bool SetMotionPlaying(bool playing)

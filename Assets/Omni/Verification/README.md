@@ -83,6 +83,16 @@ URPとRadialを並べて見比べるScene（比較Scene）は、全ての列で�
 - 比較Sceneがロードされている間は、Omni Manager上部の「対数レンダリング」（ロード済みScene範囲）は理由を出して止まります。比較Sceneを閉じてから切り替えてください。
 - 「プロジェクト全体」の切替は、比較用のMaterial（`Functions/Shaders/Materials`のうち`Unsupported`以外と、`Generated/Lighting/Materials`）を「変換不要・対象外」にして書き換えません。変換できないShaderの負例（`90_UnsupportedShaderConversion`）は、全体の切替で診断表示になることを確かめるSceneなので、比較Sceneではありません。
 
+## 対数描画（Radial）の ON／OFF と見え方
+
+Play の共通操作で「対数描画（Radial）」を切り替えたときの見え方は、Scene の種類で決まります（2026-10-08 に全 Scene を ON で撮って確認）。
+
+- 比較の列（URP／Radial identity／Radial log）がある Scene: ON は Radial log の列だけが描かれ、URP と Radial identity の列は描かれません（URP の Material は対数描画では描かない契約、identity はユーザー判断で描かない: `CurrentWork.md` の TERRAIN-IDENTITY-001）。OFF にすると全ての列が見えます。この説明は「対数描画」ボタンのホバー説明にも出ます。
+- 比較の列を持たない検証 Scene（Vfx/Modules、Shaders/Graphs、Isolation など）: 保存は URP の Material のままで、Play で対数描画が ON の間だけ `RadialVerificationPlaySwap` が Scene BRG の所有でない Renderer を Radial 版へ差し替え、OFF で元へ戻します。Scene BRG が所有する Renderer（URP の Material の sidecar で描くもの）は差し替えません（Radial 版には sidecar が無く、Play 開始の検証が止まるため）。
+- 次は設計どおりで、既定の視点では対象が見えません。`Vfx/Modules/05_UnlitCube`（Unity 6.6 の VFX Graph の立方体出力が描かれない既知の問題。参照メッシュだけ映る）、`Vfx/Modules/09_UnlitPoint` と `08_UnlitLineStrip`（点・線は1画素幅）、`Depth/D02_EyePlaneStraddling`（板が目の面をまたぐので既定の視点では辺が見えない。飛行カメラで動かして見る）、`Shaders/EarthToMoonStandardComparison`（標準の float 精度の悪さを見せる比較で、月が面の粗い巨大な球として映る）。
+- `Shaders/Modules/90_UnsupportedShaderConversion` は変換できない Shader の負例で、Play の準備が Fail Closed で止まります（Play に入れないのが正しい）。
+- `Depth/D04_HugeFloorLimit` の既定の分割は 128×128 です。1×1 の巨大な2三角形は、対数描画では頂点の写像で崩れて何も映りません（既知の制約）。撮影は全ての分割値を順に調べます。
+
 ## 判定上の注意
 
 - `Passed`は、そのCaseで定義された独立測定が許容差内にあることを示します。

@@ -202,10 +202,12 @@ namespace Omni.Verification.Editor
                             subdivisions == 1 ? 12 : 96);
                     }
 
+                    // 既定は最も細かい分割。1×1の巨大な2三角形は、対数描画では頂点の写像で崩れて何も映らない（既知の制約）。
+                    // 撮影は全ての分割値を順に調べるので、既定値は撮影に影響しない。
                     controller.SetConfiguration(
                         DepthVerificationStage.PositiveRadialScaleCurrent,
                         DepthVerificationCurveCondition.RadialSmoothLog,
-                        1,
+                        SubdivisionValues[SubdivisionValues.Length - 1],
                         false);
                 }, debugMaterials);
         }

@@ -149,6 +149,64 @@ namespace Omni.Verification.Editor
             return scope;
         }
 
+        /// <summary>
+        /// 比較の列を持たない検証Sceneの、VFX以外の全Rendererと全TerrainをRadial版へ差し替えます。
+        /// Radial有効の間だけ使います（無効にするときは<see cref="Dispose"/>で元へ戻す）。
+        /// Scene BRGが自動で所有するRenderer（URPのMaterialからsidecarを作って描く）は差し替えません。Radial版のMaterialにはsidecarが無く、
+        /// Play開始のScene BRGの検証が「sidecarが無い」で止まるためです。
+        /// Radial版を用意できないMaterialはURPのまま残し（Radialでは描かれない＝Fail Closed）、その名前を<paramref name="skipped"/>へ返します。
+        /// </summary>
+        public static RadialComparisonScope ApplyAll(Scene scene, out List<string> skipped)
+        {
+            var scope = new RadialComparisonScope(scene);
+            skipped = new List<string>();
+            try
+            {
+                foreach (GameObject root in scene.GetRootGameObjects())
+                {
+                    foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+                    {
+                        // VFXのRendererのMaterialは生成物なので触らない（Radialの取り込みの経路が扱う）。
+                        if (renderer.GetComponent<UnityEngine.VFX.VisualEffect>() != null ||
+                            IsOwnedBySceneBrg(renderer))
+                        {
+                            continue;
+                        }
+
+                        try
+                        {
+                            scope.ReplaceRenderer(renderer);
+                        }
+                        catch (InvalidOperationException exception)
+                        {
+                            skipped.Add(renderer.name + ": " + exception.Message);
+                        }
+                    }
+
+                    foreach (Terrain terrain in root.GetComponentsInChildren<Terrain>(true))
+                    {
+                        try
+                        {
+                            scope.ReplaceTerrain(terrain);
+                        }
+                        catch (InvalidOperationException exception)
+                        {
+                            skipped.Add(terrain.name + ": " + exception.Message);
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                scope.Dispose();
+                throw;
+            }
+
+            Omni.BatchRendering.RadialSceneBatchRendererService.RequestRebuild();
+            RadialGlobalRenderSystem.MarkDirty();
+            return scope;
+        }
+
         /// <summary>差し替えたMaterialを元へ戻します。</summary>
         public void Dispose()
         {
@@ -200,6 +258,37 @@ namespace Omni.Verification.Editor
             {
                 ClearSceneDirtiness(m_Scene);
             }
+        }
+
+        private static MethodInfo s_IsExcluded;
+        private static MethodInfo s_HasAutomaticDrawMaterial;
+
+        /// <summary>Scene BRGが自動で所有する（URPのMaterialのsidecarで描く）MeshRendererならtrueです。</summary>
+        private static bool IsOwnedBySceneBrg(Renderer renderer)
+        {
+            if (!(renderer is MeshRenderer meshRenderer))
+            {
+                return false;
+            }
+
+            s_IsExcluded ??= FindExclusionMethod("IsExcluded");
+            s_HasAutomaticDrawMaterial ??= FindExclusionMethod("HasAutomaticDrawMaterial");
+            var arguments = new object[] { meshRenderer };
+            return !(bool)s_IsExcluded.Invoke(null, arguments) &&
+                (bool)s_HasAutomaticDrawMaterial.Invoke(null, arguments);
+        }
+
+        private static MethodInfo FindExclusionMethod(string name)
+        {
+            MethodInfo method = typeof(Omni.BatchRendering.RadialSceneBatchRendererExclusion).GetMethod(
+                name, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+            if (method == null)
+            {
+                throw new MissingMethodException(
+                    typeof(Omni.BatchRendering.RadialSceneBatchRendererExclusion).FullName, name);
+            }
+
+            return method;
         }
 
         private void ReplaceRenderer(Renderer renderer)

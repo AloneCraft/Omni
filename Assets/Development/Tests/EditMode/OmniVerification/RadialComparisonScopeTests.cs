@@ -135,6 +135,47 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
+        public void ApplyAll_SwapsOnlyRenderersTheSceneBrgDoesNotOwnAndRestores()
+        {
+            // 比較用でも外部所有でもない、パッケージの永続Material（Scene BRGの自動所有の候補になる）。
+            const string litPath = "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Lit.mat";
+            Material source = AssetDatabase.LoadAssetAtPath<Material>(litPath);
+            Assert.That(source, Is.Not.Null, litPath);
+            Assert.That(RadialMaterialContract.DeclaresRadialTransform(source), Is.False);
+
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            Renderer excluded = CreateCube("Excluded", source, true);
+            Renderer owned = CreateCube("Owned", source, false);
+
+            using (RadialComparisonScope scope = RadialComparisonScope.ApplyAll(scene, out var skipped))
+            {
+                Assert.That(skipped, Is.Empty);
+                Assert.That(scope.ReplacedRendererCount, Is.EqualTo(1));
+                Assert.That(RadialMaterialContract.DeclaresRadialTransform(excluded.sharedMaterial), Is.True,
+                    "Scene BRGが所有しないRendererはRadial版へ差し替える。");
+                Assert.That(owned.sharedMaterial, Is.SameAs(source),
+                    "Scene BRGが所有するRendererは、sidecarの無いRadial版へ替えない（Play開始の検証が止まる）。");
+            }
+
+            Assert.That(excluded.sharedMaterial, Is.SameAs(source));
+            Assert.That(owned.sharedMaterial, Is.SameAs(source));
+        }
+
+        private static Renderer CreateCube(string name, Material material, bool excludeFromSceneBrg)
+        {
+            GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cube.name = name;
+            if (excludeFromSceneBrg)
+            {
+                cube.AddComponent<Omni.BatchRendering.RadialSceneBatchRendererExclusion>();
+            }
+
+            var renderer = cube.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            return renderer;
+        }
+
+        [Test]
         public void ComparisonMaterials_AreExcludedFromTheProjectSwitch()
         {
             Material source = AssetDatabase.LoadAssetAtPath<Material>(
