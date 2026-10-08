@@ -4,13 +4,15 @@ Omniは、非常に小さい尺度から天体規模までの位置・姿勢をL
 
 ## 導入
 
-1. `Window > Package Manager`を開き、`+`から`Add package from tarball...`で`com.omni.rendering-0.1.0.tgz`を選びます。URP、Input System、Timeline、VFX Graph、Cinemachine、uGUIは依存として入ります。
-2. 使い方の例は、Package Managerの Omni の`Samples`タブで`Quick Start`を取り込みます（`Assets/Samples/Omni/0.1.0/Quick Start`に入ります）。
-3. デモ（EarthToMoon、SolarSystem、CosmicScale）は容量が大きいので、パッケージとは別の`Omni-Demos-0.1.0.unitypackage`です。`Assets > Import Package > Custom Package...`で取り込むと、`Assets/Samples/Omni/0.1.0/Demos`に入ります。
+配布物はGitHub Releasesにあります（`<version>`はリリースのバージョンです）。
+
+1. `Window > Package Manager`を開き、`+`から`Add package from tarball...`で`Omni-<version>.tgz`（Omni本体、`com.omni.rendering`）を選びます。URP、Input System、Timeline、VFX Graph、Cinemachine、uGUIは依存として入ります。
+2. 使い方の例は、別のパッケージ`Omni.Samples-<version>.tgz`（`com.omni.rendering.samples`）です。同じバージョンのOmni本体に依存するので、Omni本体を先に入れてから、同じ`Add package from tarball...`で入れます。Package Managerで`Omni Samples`を選び、`Samples`タブで`Quick Start`を取り込むと、`Assets/Samples/Omni Samples/<version>/Quick Start`に入ります。
+3. デモ（EarthToMoon、SolarSystem、CosmicScale）は容量が大きいので、パッケージではなく、Unityプロジェクト`Omni.Demo-<version>.zip`として配布します。展開したフォルダをUnity Hubでプロジェクトとして開きます（プロジェクトのUnityの版は、下の「対応環境」にある開発と検証の版です）。プロジェクトの`Packages`にOmni本体の`.tgz`を同梱しているので、Package Managerでの導入は要りません。デモは`Assets/Samples/Omni/<version>/Demos`にあります。
 
 ## 対応環境
 
-- Unity `6000.6.0f1`
+- Unity `6000.6.0f1`以降の6000.6系（`6000.6.0f1`はパッケージが対応する最低版です）。開発と検証は`6000.6.4f1`で行っています。
 - Universal Render Pipeline `17.6.0`
 - Input System `1.20.0`
 - Timeline `6.6.0`（`Omni.Sequencer.Runtime`とEarthToMoonデモが参照します）
@@ -19,7 +21,7 @@ Omniは、非常に小さい尺度から天体規模までの位置・姿勢をL
 - Entities／Entities Graphicsは任意です（あるときだけDOTSの検査を有効にします）。
 - Windows EditorおよびWindows Playerを主な検証環境としています。
 
-上記はこのパッケージを作成・検証した環境です。別バージョンへ導入する場合は、まず`Verification/Hub.unity`で描画経路を確認してください。
+URPなどのパッケージの版は、このパッケージを作成・検証した環境の版です。別バージョンへ導入する場合は、まず`Verification/Hub.unity`で描画経路を確認してください。
 
 ### ビルド対象（0.1）
 
@@ -52,9 +54,8 @@ Omniは独自の品質プロファイルや品質設定を持ちません。品�
 | `Localization` | Editor UIの翻訳カタログ |
 | `Verification` | 購入者が導入環境を確認できるHubと機能別fixture |
 | `Radial/Diagnostics` | 変換できないMaterialの使用箇所を示す診断Shader（`Omni/Radial/Diagnostics/UnsupportedConversion`） |
-| `Samples~/QuickStart` | Package Managerの`Samples`タブから取り込む使い方の例 |
 
-デモ（`EarthToMoon`、`SolarSystem`、`CosmicScale`の各Sceneと、共有の部品`PlanetSurface`、`Materials`）は、パッケージに含まれません（上の「導入」を参照）。
+使い方の例（Quick Start）は別のパッケージ`com.omni.rendering.samples`です。デモ（`EarthToMoon`、`SolarSystem`、`CosmicScale`の各Sceneと、共有の部品`PlanetSurface`、`Materials`）は別のUnityプロジェクトです。どちらもこのパッケージには含まれません（上の「導入」を参照）。
 
 ## 最初の確認
 
@@ -75,15 +76,15 @@ Hubの詳しい操作と機能別Sceneは[Verification README](../Verification/R
 3. 元に戻すときは「標準レンダリング」を選びます。
 
 - `Assets/Omni/Demo/EarthToMoon/EarthToMoon.unity`は、巨大座標、天体間移動、月面詳細をまとめて確認するデモです。
-- `Assets/Omni/Demo/SolarSystem/SolarSystem.unity`は、太陽、8惑星、月と19衛星の計29天体を実寸・実距離・実時刻（1900〜2050年）で見て回るデモです。クリックで天体を選び、ドラッグで周回、ホイールでズームできます。日食・月食・土星の環の影を含む照明、情報パネル、日本語／英語の表示を備えます。操作は画面下の説明にあります。
-  - SolarSystemは地球の画像を`Demo/EarthToMoon`、月の画像を`Demo/PlanetSurface`から読むので、デモのunitypackageは丸ごと取り込んでください（`SolarSystem`だけを取り込むと地球と月の画像が欠けます）。
+- `Assets/Omni/Demo/SolarSystem/SolarSystem.unity`は、太陽、8惑星、月と19衛星、ケレス、冥王星、カロンの計32天体を実寸・実距離・実時刻（1900〜2050年）で見て回るデモです。クリックで天体を選び、ドラッグで周回、ホイールでズームできます。日食・月食・土星の環の影を含む照明、情報パネル、日本語／英語の表示を備えます。操作は画面下の説明にあります。
+  - SolarSystemは地球の画像と星空を`Assets/Omni/Demo/EarthToMoon`から読みます。デモを別のプロジェクトへ写すときは、`SolarSystem`だけでなく`Assets/Omni/Demo`を丸ごと写してください（`SolarSystem`だけでは地球の画像と星空が欠けます）。
   - 実行にはRadial（対数）描画への切替が必要です。Webで動かすときはWebGPU対応のブラウザー（Chrome、Edge）を使い、Build SettingsでAuto Graphics APIを外してWebGPUだけにしてください。
   - 日本語の表示は、デスクトップではOSの日本語フォントを使います（無い環境では英語になります）。WebGLには日本語フォントの部分集合を同梱しています。
 - `Assets/Omni/Demo/CosmicScale/CosmicScale.unity`は、陽子から観測可能な宇宙まで、カメラがほぼ真後ろへ後退し続けて天体の大きさの違いを見せるデモです。Omniが何を可能にするか（cmの細部から10の27乗mまでを、ひとつのLogical空間と1台のRadialカメラで途切れずに描く）を一目で示します。
   - 陽子、原子、細胞、身近な球、中性子星、月、地球、海王星、木星、土星、太陽、巨星、ブラックホール、星雲、星団、銀河、超銀河団、グレートウォール、観測可能な宇宙の45段を、見た目の直径の小さい順に並べています（隣の段との比は一定ではありません）。大きさは実寸です。銀河までは比較のために横に並べ、超銀河団から先は天の川銀河を中心にした実際の位置で表示します。
   - 木星から先の天体は画像を使わず、シェーダーの手続き生成で表面・大気・円盤・ガスが動きます（木星の帯ごとの流れと渦、恒星の対流と黒点とフレア、ブラックホールの重力レンズと降着円盤など）。地球と月だけ既存の画像を使います。
   - 自動で再生し、最後まで行くと最初に戻ります。Spaceで一時停止、←→で前後の天体へ、ホイールで前後、Homeで最初から、Lで言語、Mで音楽、Oで下半分の俯瞰（Radial で圧縮した世界を、主カメラの上から見下ろす RadialObserverRig と Cinemachine のカメラ。主カメラの位置にカメラの模型を置き、俯瞰の中の黄色の定規で主カメラから注視点までの Unity 距離（圧縮後の描画空間の m）を測ります。主画面の下端の対数の物差し（論理の距離）と見比べられます。隠すと主カメラが画面全体になります）、Hで UI非表示、F3で技術情報（float32なら生じる位置の誤差など）です。
-  - 地球の画像を`Demo/EarthToMoon`、月の画像を`Demo/PlanetSurface`から読むので、デモのunitypackageは丸ごと取り込んでください。
+  - 地球の画像を`Assets/Omni/Demo/EarthToMoon`から、月の画像と`Omni.PlanetSurface.Runtime`のコードを`Assets/Omni/Demo/PlanetSurface`から使います。デモを別のプロジェクトへ写すときは、`Assets/Omni/Demo`を丸ごと写してください。
   - 日本語の表示は、デスクトップではOSの日本語フォントを使います（無い環境では英語）。Web（WebGPU）版は英語だけで、フォントは同梱しません。
 - `Assets/Omni/Demo/CosmicScale/CosmicHierarchy.unity`は、同じデモの2つ目のSceneです。月は地球を、地球は太陽を、太陽は天の川銀河の中心のブラックホール（いて座A*）を回り、天の川銀河は局所銀河群に、局所銀河群はおとめ座超銀河団に、それはラニアケア超銀河団に、ラニアケアはうお座・くじら座超銀河団複合体（フィラメント）に、それは観測可能な宇宙に属します。この入れ子を、実際の配置の3D空間で、視点の向きを変えながら見せます。
   - 位置と座標系は公表された値（IAUの座標系の定義、JPLの軌道要素、査読論文の距離）を使い、分からない部分は推定で補って画面に明示します。月の満ち欠けは実行した日時のとおりです。
@@ -97,7 +98,9 @@ Hubの詳しい操作と機能別Sceneは[Verification README](../Verification/R
 
 ## 生成物
 
-標準URP Shaderは製品内へ事前生成済みで、利用者環境では再生成しません。Material切替、独自Shader、Graph、VFXの詳しい運用は[ShaderとMaterialの運用](ShaderAndMaterialWorkflow.md)を参照してください。公開includeの空間・Pass契約は[Shader／HLSL API契約](ShaderApi.md)に記載しています。
+標準URP Shaderの対数版はパッケージに同梱していません。利用者の環境で、標準から対数への切替のときと、対数を使うPlayer Buildの前に、プロジェクトのURPのShaderから`Assets/Radial`へ生成します。通常のビルド（Build Settings、Build And Run）では自動で生成します。`BuildPipeline.BuildPlayer`を直接呼ぶスクリプトでは、その前に`Omni.Editor.Build.OmniRadialBuildPreparation.Prepare()`を呼んでください（引数はビルドするSceneのパスで、省略するとBuild Settingsで有効なSceneを使います）。対数版が揃わないときは、理由を示してビルドを止めます。
+
+Material切替、独自Shader、Graph、VFXの詳しい運用は[ShaderとMaterialの運用](ShaderAndMaterialWorkflow.md)を参照してください。変換の保証の段階（保証済み、検査のみ合格、変換不能）も[ShaderとMaterialの運用](ShaderAndMaterialWorkflow.md)で説明しています。公開includeの空間・Pass契約は[Shader／HLSL API契約](ShaderApi.md)に記載しています。
 
 Omniが独自Shader／Graphを変換すると、プロジェクト固有の成果物を`Assets/Radial/User`へ、変換が必要な独自includeを`Assets/Radial/Hlsl`へ保存します。Bake、BRG、復元台帳など既存の管理資産は用途別に`Assets/Radial`配下へ保存します。これらは購入したパッケージ本体と分離されているため、パッケージを更新しても利用者の生成物を上書きしません。MaterialのShader切替を戻すための台帳は`Assets/Radial/Mappings`へ保存します。
 
@@ -105,4 +108,4 @@ Omniが独自Shader／Graphを変換すると、プロジェクト固有の成�
 
 ## ライセンスと出典
 
-同梱する標準URP派生Shader、Unityサンプル由来資産、NASAデータの出典は[Third-Party Notices](Third-Party%20Notices.md)と配布ルートの`Third-Party Notices.txt`に記載しています。
+標準URP Shaderから生成する対数版の扱い、同梱するUnity由来の資産、NASAデータなどの出典は[Third-Party Notices](Third-Party%20Notices.md)と配布ルートの`Third-Party Notices.txt`に記載しています。

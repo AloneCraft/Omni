@@ -11,5 +11,6 @@ from a 2 m cube 10 m away to a star-sized sphere one light year away.
 4. Each body has an `Omni/Logical Transform`: its position and scale are exact fixed-point values,
    and the Unity Transform is only a finite proxy for display.
 
-The demos (EarthToMoon, SolarSystem, CosmicScale) are a separate download, and
-`Verification/Hub.unity` in this package checks your project's rendering paths.
+The demos (EarthToMoon, SolarSystem, CosmicScale) are a separate download (`Omni.Demo-<version>.zip`,
+a Unity project to open in Unity Hub), and `Packages/com.omni.rendering/Verification/Hub.unity`
+in the Omni package checks your project's rendering paths.

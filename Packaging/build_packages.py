@@ -236,9 +236,15 @@ def build_demo(root, config, version, out_dir, epoch, core_tgz):
         manifest = {'dependencies': dict(sorted(deps.items()))}
         writer.add_bytes(folder + 'Packages/manifest.json', (json.dumps(manifest, indent=2) + '\n').encode('utf-8'))
         writer.add_file(folder + 'Packages/' + tgz_name, core_tgz)
+        # The demos ship in the standard rendering state (the logarithmic shaders are generated for each project),
+        # so the README has to say how to switch before Play.
         readme = ('# Omni Demo %s\n\nA Unity %s project with the Omni demos (EarthToMoon, SolarSystem, CosmicScale).\n\n'
                   '1. Open this folder with Unity %s in Unity Hub.\n'
-                  '2. Open a scene under `Assets/Samples/Omni/%s/Demos` and press Play.\n\n'
+                  '2. Open a scene under `Assets/Samples/Omni/%s/Demos`.\n'
+                  '3. The demos are saved in the standard rendering state. Open Omni Manager from the Omni overlay in the Scene View '
+                  'and choose **Logarithmic Rendering**: Omni generates the logarithmic shaders for this project and switches the '
+                  'materials. Choose **Standard Rendering** to switch back.\n'
+                  '4. Press Play.\n\n'
                   'The Omni package (%s) is installed from `Packages/%s`.\n'
                   % (version, unity, full_unity, version, core['name'], tgz_name)).encode('utf-8')
         writer.add_bytes(folder + 'README.md', readme)
