@@ -493,6 +493,23 @@ namespace Omni.Editor.Manager
                 rowsByItem.Add(rowItem, row);
             }
 
+            // 表は、変更していない組み込みパッケージを使う利用者の環境で照合されます。この領域が組み込みの原本と違う入力
+            // （埋め込みで直した universal-config など）で作った行は、利用者の環境では一致しないので、書きません。
+            var differing = new List<string>();
+            foreach (KeyValuePair<string, string> pair in hashes)
+            {
+                string builtIn = BuiltInPackageHash(pair.Key);
+                if (builtIn != null && !string.Equals(builtIn, pair.Value, StringComparison.Ordinal)) differing.Add(pair.Key);
+            }
+            if (differing.Count > 0)
+            {
+                error = "These input files differ from the built-in package originals of this Unity: " +
+                    string.Join(", ", differing.Take(5)) + (differing.Count > 5 ? " (+" + (differing.Count - 5) + ")" : "") +
+                    ". A table written here would not match a project that uses the unmodified packages. Run the update in a project " +
+                    "that uses the unmodified built-in packages (for example, without an embedded com.unity.render-pipelines.universal-config).";
+                return false;
+            }
+
             rows = rowsByItem.Values.OrderBy(row => row.Item, StringComparer.Ordinal).ToList();
             files = hashes.Select(pair => new OmniConversionGuaranteeTable.FileEntry
             {
@@ -502,6 +519,47 @@ namespace Omni.Editor.Manager
             }).ToList();
             error = null;
             return true;
+        }
+
+        private static Func<string, string> s_BuiltInHashOverride;
+
+        /// <summary>試験用に、組み込みパッケージの原本の指紋の取り方を差し替えます（鍵 → hash。確かめられない物は null）。</summary>
+        internal static IDisposable OverrideBuiltInPackageHashForTests(Func<string, string> hashOf)
+        {
+            Func<string, string> previous = s_BuiltInHashOverride;
+            s_BuiltInHashOverride = hashOf;
+            return new Restore(() => s_BuiltInHashOverride = previous);
+        }
+
+        private sealed class Restore : IDisposable
+        {
+            private Action m_Action;
+            internal Restore(Action action) => m_Action = action;
+
+            public void Dispose()
+            {
+                m_Action?.Invoke();
+                m_Action = null;
+            }
+        }
+
+        /// <summary>
+        /// 論理パス <c>Packages/&lt;name&gt;/&lt;相対&gt;</c> のファイルを、この Unity の組み込みパッケージの原本から指紋にします。
+        /// 組み込みでないパッケージや <c>Packages/</c> 以外の鍵は確かめられないので null、原本に無いファイルは空文字列（一致しない）です。
+        /// </summary>
+        private static string BuiltInPackageHash(string key)
+        {
+            if (s_BuiltInHashOverride != null) return s_BuiltInHashOverride(key);
+            const string prefix = "Packages/";
+            if (!key.StartsWith(prefix, StringComparison.Ordinal)) return null;
+            string rest = key.Substring(prefix.Length);
+            int slash = rest.IndexOf('/');
+            if (slash <= 0) return null;
+            string folder = Path.Combine(EditorApplication.applicationContentsPath, "Resources", "PackageManager",
+                "BuiltInPackages", rest.Substring(0, slash));
+            if (!Directory.Exists(folder)) return null;
+            string path = Path.Combine(folder, rest.Substring(slash + 1));
+            return File.Exists(path) && OmniFingerprintText.TryHashFile(path, false, out string hash, out _) ? hash : string.Empty;
         }
 
         private static bool TryCheckVerdict(OmniConversionVerdict verdict, OmniConversionFamily family, string ruleId,

@@ -143,8 +143,72 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void Rows_RefuseInputsThatDifferFromTheBuiltInPackages()
+        {
+            OmniFingerprint source = Compose("source", "urp-shaderlab",
+                new OmniFingerprintEntry(OmniFingerprintEntryKind.File, Lit, HashA),
+                new OmniFingerprintEntry(OmniFingerprintEntryKind.File, UnityInput, HashB));
+            OmniFingerprint output = Compose("output", "urp-shaderlab",
+                new OmniFingerprintEntry(OmniFingerprintEntryKind.File, LitOutput, HashC),
+                new OmniFingerprintEntry(OmniFingerprintEntryKind.Attribute, "format=test", null));
+            var verdict = new OmniConversionVerdict
+            {
+                kind = OmniConversionVerdictKind.ValidatedOnly,
+                family = OmniConversionFamily.UrpShaderLab,
+                match = OmniRuleMatch.InRange,
+                item = Lit,
+                rowItem = Lit,
+                ruleId = OmniConversionRuleRegistry.UrpRuleId,
+                sourceFingerprint = source.Value,
+                outputFingerprint = output.Value,
+                contract = Contract,
+                unityVersion = OmniConversionGuaranteeUpdater.TargetUnityVersion,
+                reasons = new List<OmniVerdictReason> { OmniVerdictReason.SourceNotVerified },
+            };
+            OmniConversionGuaranteeUpdater.FingerprintProbe probe = (OmniConversionVerdict _, out OmniFingerprint s,
+                out OmniFingerprint o, out string e) => { s = source; o = output; e = null; return true; };
+            bool Build(out string error) =>
+                OmniConversionGuaranteeUpdater.TryBuildRows(OmniConversionFamily.UrpShaderLab,
+                    OmniConversionRuleRegistry.UrpRuleId, new[] { verdict }, new[] { Lit }, probe,
+                    OmniConversionGuaranteeUpdater.TargetUnityVersion, new[] { "com.unity.render-pipelines.universal@17.6.0" },
+                    "20261009-061500", null, out _, out _, out error);
+
+            // 埋め込みで直した universal-config のように、組み込みの原本と違う入力で作った行は、利用者の環境で一致しないので書かない。
+            using (OmniConversionGuaranteeUpdater.OverrideBuiltInPackageHashForTests(
+                       key => key == Lit ? HashA : key == UnityInput ? HashD : null))
+            {
+                Assert.IsFalse(Build(out string error));
+                StringAssert.Contains(UnityInput, error);
+                StringAssert.Contains("built-in", error);
+                StringAssert.DoesNotContain(Lit, error);
+            }
+
+            // 原本に無いファイルも違う入力として扱い、組み込みでないパッケージ（null）と Assets 側は確かめない。
+            using (OmniConversionGuaranteeUpdater.OverrideBuiltInPackageHashForTests(
+                       key => key == Lit ? string.Empty : key == UnityInput ? HashB : null))
+            {
+                Assert.IsFalse(Build(out string error));
+                StringAssert.Contains(Lit, error);
+            }
+
+            using (OmniConversionGuaranteeUpdater.OverrideBuiltInPackageHashForTests(
+                       key => key == Lit ? HashA : key == UnityInput ? HashB : null))
+            {
+                Assert.IsTrue(Build(out string error), error);
+            }
+
+            using (OmniConversionGuaranteeUpdater.OverrideBuiltInPackageHashForTests(_ => null))
+            {
+                Assert.IsTrue(Build(out string error), error);
+            }
+        }
+
+        [Test]
         public void Rows_OnlyFromGuardedVerdicts_RejectChangedOutput()
         {
+            // この試験は門と出力の判断を見るので、組み込みパッケージの原本との照合は常に一致させる。
+            using var builtIn = OmniConversionGuaranteeUpdater.OverrideBuiltInPackageHashForTests(
+                key => key == Lit ? HashA : key == UnityInput ? HashB : null);
             OmniFingerprint source = Compose("source", "urp-shaderlab",
                 new OmniFingerprintEntry(OmniFingerprintEntryKind.File, Lit, HashA),
                 new OmniFingerprintEntry(OmniFingerprintEntryKind.File, UnityInput, HashB));
