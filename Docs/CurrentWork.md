@@ -258,6 +258,16 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 残り: 対象範囲の画素が VFX 由来であること（ID mask など）はまだ確かめていない。VFX-012 のように受け側の床も対象範囲に写る Case では、粒子があっても床の画素だけで一致しうる。
 - Guardrail: 目視用の機能を回帰の撮影と同居させるときは、撮影前に必ず回帰の配置へ戻す。背景だけに近い画像を合格証拠にしない。
 
+### RENDER-FWD-LIGHT-001: Forward + RadialCamera で追加ライトが Radial Lit に当たらなかった（解決、2026-10-08）
+
+- 症状: 回帰の VFX-012（Isolation/Omni_Test_VfxDecal）が Forward で、受け面の球が暗い（最大輝度 7）。Forward+ では 255。10-01 の撮影では Forward も明るかった。DEP-001（Forward+）と SCL-001 の失敗も同じ原因で、直した後に合格した。
+- Fact（対照実験、Play 中）: 球を照らすのは Point／Spot（強度 1200）。RadialCamera を切ると Forward も 255 に戻る。Point／Spot の range を 100000 にしても戻る。診断として Forward のフラグメントで `GetAdditionalLightsCount()`（物体ごとの個数）と `_AdditionalLightsCount.x`（全体）を色に出すと、前者 0・後者 4 以上だった（物体ごとのライト一覧が空）。Camera.cullingMatrix は標準と同一、Bounds（物理）はライトの範囲内。
+- 原因（推測を含む）: 10-04 の Smooth Log・S=1 一本化（4fc62335）で、標準プリセット（P-STD）でも近距離の物体が写像されるようになった。Forward の物体ごとのライト一覧は Unity が決めるため、写像した描画位置と物理位置のライトが合わず空になる。一覧が空になる正確な機構（描画時の位置）は直接は読んでいない。
+- 修正: `Assets/Omni/Runtime/Sharders/RadialForwardLights.hlsl`。Forward のとき `unity_LightData`（個数を全可視ライトにする）と `unity_PackedLightIndices`（添字を恒等にする。`uint4` を直接返す。`asfloat` を介すと非正規化数が 0 に潰れる）をマクロで置き換え、URP 本体のコピーは持たない。手書きの `RadialGlobalLit` は Lighting.hlsl の前で include し、変換した URP シェーダーは `HlslForwardLightsRewrite`（`HlslSidecarMaterializer.MaterializeRadialLighting` の最後）が Lighting.hlsl の直前へ注入する。URP の Forward+（クラスタ）では何もしない。
+- 検証: 専用 Scene で Forward が Forward+ と同じ画素分布（255 が 869 画素ほか）になった。Smoke は 20 件中 18 件合格（以前は DEP-001・SCL-001・VFX-012 が不合格）。残りの VFX-012 は Forward と Forward+ が同値（サンプル 1699／1691、色誤差 0.103）になり、標準との Decal の色の差が残る（9-29 の値 0.101 と同じ系統で、10-01 の合格は床の画素だけで一致した偽合格）。単体テスト `HlslForwardLightsRewriteTests`（4）、`HlslSidecarMaterializerTests`（35）ほか関連クラスは合格。
+- 残り: (1) VFX の Lit 出力（`RadialVfxInject.hlsl` 側）に同じ置き換えが要るか未確認（入れても VFX-012 の数値は変わらず、測れなかったので戻した）。(2) VFX-012 の Decal の色の差（0.103）の原因は未調査。(3) 追加ライトが多い Forward の処理時間は未測定。
+- Guardrail: Radial の Forward 照明を調べるときは、まず物体ごとのライト数と全体のライト数を色で読み、RadialCamera 有無と Forward／Forward+ の対照を取る。Lit の照明が違うとき、Forward+ の絵だけを正解にしない。
+
 ### RENDER-VFX-002: VFX-006（Soft particle）が soft particle を描かずに合格していた（解決、2026-10-01）
 
 - 原因: VFX-006 の fixture は `VFX_Quad`（不透明で soft particle を使わない）で、Forward と Forward+ の一致（前景 2 サンプル）だけで合格していた。soft particle を使う出力はどの fixture にも無く、この機能は回帰で一度も描かれていなかった。

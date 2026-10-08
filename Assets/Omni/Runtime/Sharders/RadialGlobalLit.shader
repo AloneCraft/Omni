@@ -111,6 +111,7 @@ Shader "Omni/RadialGlobalLit"
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "RadialForwardLights.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "RadialInject.hlsl"
             #include "RadialVertexHooks.hlsl"
