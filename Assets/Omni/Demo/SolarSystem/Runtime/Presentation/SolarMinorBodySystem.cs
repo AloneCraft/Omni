@@ -242,7 +242,8 @@ namespace Omni.SolarSystem{
         }
 
         private void Render(Camera camera){
-            if(!this.m_Director.MinorBodiesVisible){return;}
+            // 大きさ比較の間は天体を実寸で一列に並べ替えているので、実際の位置の小天体の点は意味を持たない（軌道線と同じく出さない）。
+            if(!this.m_Director.MinorBodiesVisible||this.m_Director.CompareActive){return;}
             float tanHalf=Mathf.Tan(camera.fieldOfView*0.5f*Mathf.Deg2Rad);
             var view=new Vector4(tanHalf,camera.pixelHeight,this.m_MinPointPixels,this.m_PointBrightness);
             foreach(MaterialPropertyBlock block in new[]{this.m_Block,this.m_FineLines,this.m_CoarseLines}){

@@ -77,6 +77,17 @@ namespace Omni.SolarSystem.Editor{
             if(text=="play"){OpenSceneSingle();EditorApplication.isPlaying=true;return "entering play";}
             if(text=="stop"){EditorApplication.isPlaying=false;return "exiting play";}
             if(text=="gameview-rect"){return GameViewRect();}
+            if(text=="build-webgpu"){return SolarSystemPlayerBuilder.BuildWebGpu();}
+            if(text=="target:webgl"||text=="target:windows"){
+                // ビルド対象の切り替え（WebGPU のビルドの前後）。取り込み直しが終わるまで応答を返しません（CosmicScale の同名の命令と同じ）。
+                bool web=text=="target:webgl";
+                BuildTarget target=web?BuildTarget.WebGL:BuildTarget.StandaloneWindows64;
+                BuildTargetGroup group=web?BuildTargetGroup.WebGL:BuildTargetGroup.Standalone;
+                if(EditorApplication.isPlaying){throw new InvalidOperationException("Play を終えてから切り替えてください。");}
+                if(EditorUserBuildSettings.activeBuildTarget==target){return "target already "+target;}
+                if(!EditorUserBuildSettings.SwitchActiveBuildTarget(group,target)){throw new InvalidOperationException("ビルド対象を切り替えられませんでした: "+target);}
+                return "switched to "+target+" (active="+EditorUserBuildSettings.activeBuildTarget+")";
+            }
             SolarSystemDirector director=PlayingDirector();
             if(text.StartsWith("epoch:",StringComparison.Ordinal)){
                 DateTime utc=DateTime.Parse(text.Substring(6),CultureInfo.InvariantCulture,DateTimeStyles.AdjustToUniversal|DateTimeStyles.AssumeUniversal);
@@ -182,6 +193,7 @@ namespace Omni.SolarSystem.Editor{
             }
             SolarMinorBodySystem minor=director.MinorBodies;
             text.Append("\nMinor count="+(minor!=null?minor.Count:0)+" selected="+(minor!=null&&minor.Selected>=0?minor.Table[minor.Selected].Name.Replace(' ','_'):"None"));
+            text.Append("\nBuildTarget="+EditorUserBuildSettings.activeBuildTarget);
             SolarSystemHud hud=UnityEngine.Object.FindAnyObjectByType<SolarSystemHud>();
             text.Append("\nHudButtons "+(hud!=null?hud.DescribeButtons():""));
             text.Append("\nBRG="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+" residents="+Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount);
