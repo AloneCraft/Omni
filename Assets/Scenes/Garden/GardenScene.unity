@@ -24854,7 +24854,7 @@ PrefabInstance:
     - target: {fileID: 8847043092717223111, guid: c42ca2b913920f94db2c6565ffab2986, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: cdff231056098cd43a492d6a1b9d646f, type: 2}
+      objectReference: {fileID: 2100000, guid: 47230054d18ac1f47ba8232c28373d9f, type: 2}
     - target: {fileID: 8847043093352150224, guid: c42ca2b913920f94db2c6565ffab2986, type: 3}
       propertyPath: m_Name
       value: Water_probe
