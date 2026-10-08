@@ -27,7 +27,7 @@ env:
 jobs:
   # 1. タグ・Unity のバージョン・CHANGELOG の検査
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.check.outputs.version }}
       unity: ${{ steps.check.outputs.unity }}
@@ -58,7 +58,7 @@ jobs:
   # 2. Core / Samples / Demo を作る(同じ Packaging/build_packages.py を使う)
   build:
     needs: validate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -83,7 +83,7 @@ jobs:
   # 3. Unity を使わない構造の検査
   validate-static:
     needs: [validate, build]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -101,7 +101,7 @@ jobs:
   # 4. Unity での検査: Package Manager での導入・コンパイル・Samples の取り込み・デモのプロジェクトを開く
   validate-unity:
     needs: [validate, build]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: true
       matrix:
@@ -157,7 +157,7 @@ jobs:
   release:
     if: github.event_name == 'push'
     needs: [validate, build, validate-static, validate-unity]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
