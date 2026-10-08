@@ -438,6 +438,12 @@ namespace Omni.Editor.Manager
                         warnings.Add(OmniL10n.Tr("SSAO installation failed: {0}", error));
                     }
                 }
+                // 接続済みでも、このドメインでまだ作り直していなければ作り直します（前のドメインの変換器で作った生成物を、
+                // 判定の無いまま使い続けないため。決定13・F1'）。失敗したら古い生成物は外れます。
+                else if (!Omni.Editor.Build.OmniSsaoResourceAdapter.TryRegenerateConnected(out string regenerateError))
+                {
+                    warnings.Add(OmniL10n.Tr("SSAO installation failed: {0}", regenerateError));
+                }
             }
             catch (Exception exception)
             {
@@ -631,6 +637,8 @@ namespace Omni.Editor.Manager
                     vfxError));
                 return Failed(FailureStage.Generation, vfxError, rollbackSucceeded: true);
             }
+            // VFXの判定は、取り込み直しが済んだ後の描画シェーダーで記録します。
+            Omni.Converter.Guarantees.OmniConversionGuarantee.EvaluateVfxAssets(RadialVfxBackend.CollectLoadedSceneAssetPaths());
 
             // 解析、必要なユーザーShader生成、生成後の再解析をScene変更前に完了します。
             // 同梱URP Shaderはカタログから解決され、製品Shader生成器へは渡されません。

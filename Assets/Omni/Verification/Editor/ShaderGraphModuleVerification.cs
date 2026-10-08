@@ -36,17 +36,12 @@ namespace Omni.Verification.Editor
         public const string SceneFolderRelative = "Verification/Functions/Shaders/Graphs";
         public static readonly string SceneFolder = OmniProductPaths.Combine(SceneFolderRelative);
         private static readonly string MaterialFolder = RenderingRegressionSceneBuilder.Generated + "/Materials";
-        private const string Urp = "Packages/com.unity.render-pipelines.universal/Shaders/";
 
-        /// <summary>確かめる Shader Graph（URP 同梱で、Material に割り当てられるもの）。</summary>
-        public static readonly IReadOnlyList<string> Graphs = new[]
-        {
-            Urp + "AutodeskInteractive/AutodeskInteractive.shadergraph",
-            Urp + "AutodeskInteractive/AutodeskInteractiveMasked.shadergraph",
-            Urp + "AutodeskInteractive/AutodeskInteractiveTransparent.shadergraph",
-            Urp + "Nature/SpeedTree8_PBRLit.shadergraph",
-            Urp + "Nature/SpeedTree9_URP.shadergraph",
-        };
+        /// <summary>近い群の比較で、標準と Radial の撮影のそれぞれに要る前景の画素数です（背景だけの一致を合格にしない）。</summary>
+        public const int NearMinimumForeground = 200;
+
+        /// <summary>確かめる Shader Graph（URP 同梱で、Material に割り当てられるもの）。変換保証表の Graph の行と同じ一覧です。</summary>
+        public static IReadOnlyList<string> Graphs => OmniStandardUrpSources.StandardGraphs;
 
         public static string ScenePath(string graphPath) => SceneFolder + "/" + Path.GetFileNameWithoutExtension(graphPath) + ".unity";
 
@@ -90,13 +85,20 @@ namespace Omni.Verification.Editor
         }
 
         /// <summary>全ての Graph の Scene を順に開いて採点し、終わったら一覧の要約を <paramref name="done"/> へ渡します。</summary>
-        public static IEnumerator RunRoutine(Action<string> done)
+        public static IEnumerator RunRoutine(Action<string> done) => RunRoutine(NewRunId(), null, done);
+
+        /// <summary>
+        /// <see cref="RunRoutine(Action{string})"/> と同じ採点を、呼び出し側の Run ID で行い、Module ごとの結果を
+        /// <paramref name="results"/>（null なら捨てる）へ足します。Scene が無い Graph は結果に現れないので、
+        /// 全ての Graph が揃ったかは呼び出し側が確かめます。
+        /// </summary>
+        public static IEnumerator RunRoutine(string runId, List<VfxModuleVerification.ModuleResult> results, Action<string> done)
         {
+            if (string.IsNullOrEmpty(runId)) throw new ArgumentException("Run ID がありません。", nameof(runId));
             RequireCleanEditMode();
-            string runId = NewRunId();
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
             bool restore = previousSetup.Length > 0 && previousSetup.All(setup => !string.IsNullOrEmpty(setup.path));
-            var results = new List<VfxModuleVerification.ModuleResult>();
+            results ??= new List<VfxModuleVerification.ModuleResult>();
             try
             {
                 foreach (string graph in Graphs)
@@ -170,7 +172,7 @@ namespace Omni.Verification.Editor
             else
             {
                 result.comparisons.Add(VfxModuleVerification.Compare("近い群: 標準 ↔ Radial", standardNear, radialNear,
-                    minimumAgreement: 0.97f, maximumErrorP95: 0.05f, ratioTolerance: 0.05f));
+                    minimumAgreement: 0.97f, maximumErrorP95: 0.05f, ratioTolerance: 0.05f, minimumForeground: NearMinimumForeground));
                 int drawn = VfxModuleVerification.Foreground(radialFar).Count(value => value);
                 result.comparisons.Add(new VfxModuleVerification.Comparison
                 {

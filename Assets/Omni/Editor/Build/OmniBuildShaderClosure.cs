@@ -66,7 +66,7 @@ namespace Omni.Editor.Build
     /// Player に残す Shader を、資産（パス）と理由で求めた結果です。名前は表示にだけ使います。
     /// 理由: scene、pipeline（対象ビルドの URP 資産・Renderer と、グローバル設定のうち Player に入る設定が直接参照する Shader）、
     /// brg-sidecar、dependency / usepass / fallback（ShaderLab の宣言を辿ったもの）、runtime-lookup、extra。
-    /// 目録（元 ↔ Radial の対応）は版の一致の確認にだけ使う。Player 側に元 ↔ Radial の切り替えは無いので、対応する Shader は残さない。
+    /// 元 ↔ Radial の対応は使わない。Player 側に元 ↔ Radial の切り替えは無いので、対応する Shader は残さない（変換の版の確認は、ビルドの前の準備 <c>OmniRadialBuildPreparation</c> の変換保証が行う）。
     /// </summary>
     public sealed class OmniBuildShaderClosure
     {
@@ -97,7 +97,7 @@ namespace Omni.Editor.Build
         /// <summary>残す Shader の資産パス → 最初に当たった理由。</summary>
         public IReadOnlyDictionary<string, string> KeepReasons => this.m_Keep;
 
-        /// <summary>目録の版が合わない、宣言を解決できないなど、除外を弱めた理由。</summary>
+        /// <summary>Scene を開けない、宣言や実行時に探す Shader を解決できない、2D Renderer や Terrain の細部が無いので残さないなど、除外の判断についての注意。</summary>
         public IReadOnlyList<string> Warnings => this.m_Warnings;
 
         /// <summary>Terrain の層が少ないので残さなかった Shader（AddPassShader）の資産パス。</summary>

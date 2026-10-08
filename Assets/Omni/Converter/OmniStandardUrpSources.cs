@@ -45,6 +45,20 @@ namespace Omni.Converter{
         /// <summary>手書きShaderとTerrainの閉包をパスの順に並べた17本です（検証のModule Sceneの番号の順）。</summary>
         public static IReadOnlyList<string> ModuleSources=>s_ModuleSources;
 
+        private static readonly string[] s_StandardGraphs={
+            UrpPrefix+"Shaders/AutodeskInteractive/AutodeskInteractive.shadergraph",
+            UrpPrefix+"Shaders/AutodeskInteractive/AutodeskInteractiveMasked.shadergraph",
+            UrpPrefix+"Shaders/AutodeskInteractive/AutodeskInteractiveTransparent.shadergraph",
+            UrpPrefix+"Shaders/Nature/SpeedTree8_PBRLit.shadergraph",
+            UrpPrefix+"Shaders/Nature/SpeedTree9_URP.shadergraph",
+        };
+
+        /// <summary>
+        /// URPに同梱され、Materialに割り当てるShader Graph（5本）です。一般のShader Graphの注入器で変換し、保証表の対象です
+        /// （検証のGraphのModule Sceneと同じ一覧）。
+        /// </summary>
+        public static IReadOnlyList<string> StandardGraphs=>s_StandardGraphs;
+
         /// <summary>URP既定のDecal Projector用のShader Graphです（一般のShader Graphの注入器で変換します）。</summary>
         public const string DecalGraph=UrpPrefix+"Shaders/Decal.shadergraph";
 

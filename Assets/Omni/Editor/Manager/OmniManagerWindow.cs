@@ -552,6 +552,7 @@ namespace Omni.Editor.Manager
                     : state;
             CollectUnresolvedNotice(in warningState, m_Notices);
             CollectVfxBackendNotice(in state, m_Notices);
+            OmniConversionGuaranteeNotices.Collect(m_Notices);
             CollectSwitchFailureNotice(m_Notices);
             CollectSceneBrgFailureNotice(m_Notices);
             if (!string.IsNullOrEmpty(m_ManifestPersistenceWarning))
@@ -764,6 +765,12 @@ namespace Omni.Editor.Manager
         private void OnSceneBrgPreparationStatusChanged()
         {
             // 通知は結果の表示更新だけに使い、ここから生成や走査を始めません。
+            Repaint();
+        }
+
+        private void OnConversionVerdictsChanged()
+        {
+            // 判定は生成の門の中で記録されます。ここでは通知パネルを描き直すだけです。
             Repaint();
         }
 
@@ -1223,6 +1230,7 @@ namespace Omni.Editor.Manager
             AssemblyReloadEvents.beforeAssemblyReload += OnBeforeAssemblyReload;
             RadialSceneBrgEditorIntegration.PreparationStatusChanged +=
                 OnSceneBrgPreparationStatusChanged;
+            Omni.Converter.Guarantees.OmniConversionGuarantee.Changed += OnConversionVerdictsChanged;
         }
 
         private void UnsubscribeRadialStateEvents()
@@ -1235,6 +1243,7 @@ namespace Omni.Editor.Manager
             AssemblyReloadEvents.beforeAssemblyReload -= OnBeforeAssemblyReload;
             RadialSceneBrgEditorIntegration.PreparationStatusChanged -=
                 OnSceneBrgPreparationStatusChanged;
+            Omni.Converter.Guarantees.OmniConversionGuarantee.Changed -= OnConversionVerdictsChanged;
         }
 
         private string m_PersistentContentSignature;

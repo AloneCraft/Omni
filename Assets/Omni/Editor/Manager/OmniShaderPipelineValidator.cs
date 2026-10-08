@@ -201,8 +201,20 @@ namespace Omni.Editor.Manager
             error = OmniL10n.Tr(
                 "{0} Shader cannot be converted by Omni. Material conversion was not started. Shader={1}, Path={2}",
                 category, shaderName, sourcePath);
+            // TMP の ShaderLab 版には変換規約を作らないので、変換できる代わりの道を示します。
+            if (IsTextMeshProShaderLab(shaderName))
+            {
+                error += " " + OmniL10n.Tr(
+                    "TextMesh Pro ShaderLab shaders (TMP_SDF and others) cannot be converted. " +
+                    "Use the TMP_SDF-URP Lit/Unlit Shader Graph, or register a substitute in OmniRadialShaderSubstitutes.");
+            }
+
             return false;
         }
+
+        // TMP の ShaderLab Shader は全て "TextMeshPro/" の下に宣言されています。置き場所やファイル名は写しで変わるので、宣言名で見分けます。
+        private static bool IsTextMeshProShaderLab(string shaderName) =>
+            shaderName != null && shaderName.StartsWith("TextMeshPro/", StringComparison.Ordinal);
 
         private static bool TryValidateLitLightingContract(
             string sourcePath, string source, out string error)

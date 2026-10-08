@@ -1,13 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni.Converter;
+using Omni.Converter.Guarantees;
 using Omni.Editor.Build;
 using System.Reflection;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.TestTools;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -103,6 +107,7 @@ namespace Omni.Editor.Manager.Tests
         {
             // 切替の前に作られたSSAO featureは、URP原本のshaderをcacheに持ち続ける。通常の同期は描画の直前なので、
             // 描画の起きない背面のEditorやbatchmodeでは古いまま残り、ビルドの検査で止まっていた。
+            bool wasConnected = OmniSsaoResourceAdapter.IsConnectedToGenerated();
             Assert.That(OmniSsaoResourceAdapter.TryInstall(out string error), Is.True, error);
             var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(SsaoRendererPath);
             Assert.That(renderer, Is.Not.Null, SsaoRendererPath);
@@ -121,13 +126,32 @@ namespace Omni.Editor.Manager.Tests
                 StringAssert.Contains("stale", stale);
 
                 OmniRadialBuildPreparation.RegisterRadialModeProbe(() => true);
-                Assert.DoesNotThrow(() => OmniRadialBuildPreparation.Prepare(new[] { "Assets/NoSuchScene.unity" }));
+                // この試験が見るのはSSAOのcacheの同期だけです。Prepareは毎回の作り直しと判定で止まり得るので、生成物があれば
+                // 作り直さずに使い、判定は全て保証済みに固定します（共有Editorの判定の置き場や生成の結果に依らず決定的にする）。
+                using (OmniRadialBuildPreparation.OverrideForTests(
+                           (string urpRelativePath, out string reason) =>
+                           {
+                               Shader existing = AssetDatabase.LoadAssetAtPath<Shader>(
+                                   OmniStandardUrpSources.GetGeneratedShaderPath(urpRelativePath));
+                               if (existing != null && !ShaderUtil.ShaderHasError(existing))
+                               {
+                                   reason = string.Empty;
+                                   return existing;
+                               }
+
+                               return OmniStandardUrpSources.EnsureGenerated(urpRelativePath, out reason);
+                           },
+                           item => Verdict(item, OmniConversionVerdictKind.Guaranteed)))
+                {
+                    Assert.DoesNotThrow(() => OmniRadialBuildPreparation.Prepare(new[] { "Assets/NoSuchScene.unity" }));
+                }
 
                 Assert.That(OmniSsaoResourceAdapter.TryValidateInstalled(out error), Is.True, error);
             }
             finally
             {
-                OmniSsaoResourceAdapter.TryRestore(out _);
+                // 試験の前に接続していなかったときだけ外します（共有Editorの対数表示のSSAOを外したままにしない）。
+                if (!wasConnected) OmniSsaoResourceAdapter.TryRestore(out _);
             }
         }
 
@@ -154,7 +178,130 @@ namespace Omni.Editor.Manager.Tests
                 OmniRadialBuildPreparation.Prepare(new[] { "Assets/NoSuchScene.unity" });
             }
 
-            Assert.DoesNotThrow(() => new OmniRadialBuildPreparationGuard().OnPreprocessBuild(null));
+            // Guardは、このテストのPrepareが扱った項目のほかに、Build SettingsのSceneが参照するVFXやGraphの判定も読みます。
+            // それらの判定は共有Editorの前の切替の結果（SessionStateに残った「変換不能」など）で変わるので、この確認は
+            // Prepareが付けた判定（標準の元と、接続済みのSSAO）だけで行い、他の項目は判定なし（警告だけ）として読みます。
+            var prepared = new HashSet<string>(OmniStandardUrpSources.ModuleSources, StringComparer.Ordinal)
+            {
+                OmniStandardUrpSources.DecalGraph,
+            };
+            if (OmniSsaoResourceAdapter.IsConnectedToGenerated())
+            {
+                prepared.Add(OmniStandardUrpSources.Ssao);
+            }
+
+            using (OmniRadialBuildPreparation.OverrideForTests(
+                       null,
+                       item => prepared.Contains(item) &&
+                               OmniConversionGuarantee.TryGetVerdict(item, out OmniConversionVerdict verdict)
+                           ? verdict
+                           : null))
+            {
+                Assert.DoesNotThrow(() => new OmniRadialBuildPreparationGuard().OnPreprocessBuild(null));
+            }
+        }
+
+        [Test]
+        public void Prepare_RegeneratesEvenWhenOutputsExist_LogsVerdicts()
+        {
+            OmniRadialBuildPreparation.RegisterRadialModeProbe(() => true);
+            Assert.DoesNotThrow(() => OmniRadialBuildPreparation.Prepare(new[] { "Assets/NoSuchScene.unity" }));
+            Assert.IsTrue(OmniRadialBuildPreparation.TryVerify(out string ready), ready);
+
+            var expected = new List<string>();
+            foreach (string source in OmniStandardUrpSources.ModuleSources)
+            {
+                expected.Add(source.Substring(OmniStandardUrpSources.UrpPrefix.Length));
+            }
+
+            expected.Add(OmniStandardUrpSources.DecalGraph.Substring(OmniStandardUrpSources.UrpPrefix.Length));
+            string validatedOnly = OmniStandardUrpSources.UrpPrefix + "Shaders/SpatialMappingWireframe.shader";
+            // 共有resourceへ接続したSSAOも、UrpShaderLab の判定に数えます（このEditorの接続の状態に合わせる）。
+            int guaranteedShaderLab = 16 + (OmniSsaoResourceAdapter.IsConnectedToGenerated() ? 1 : 0);
+            var requested = new List<string>();
+            using (OmniRadialBuildPreparation.OverrideForTests(
+                       (string urpRelativePath, out string reason) =>
+                       {
+                           requested.Add(urpRelativePath);
+                           return OmniStandardUrpSources.EnsureGenerated(urpRelativePath, out reason);
+                       },
+                       item => Verdict(
+                           item,
+                           item == validatedOnly
+                               ? OmniConversionVerdictKind.ValidatedOnly
+                               : OmniConversionVerdictKind.Guaranteed)))
+            {
+                LogAssert.Expect(LogType.Log, new Regex(
+                    @"^\[Omni\]\[Build Preparation\] 変換保証 UrpShaderLab: 保証済み " + guaranteedShaderLab +
+                    @"／検査のみ合格 1／変換不能 0（Urp\.17_6、検証 6000\.6\.4f1）。"));
+                LogAssert.Expect(LogType.Log, new Regex(
+                    @"^\[Omni\]\[Build Preparation\] 変換保証 UrpShaderGraph: 保証済み 1／検査のみ合格 0／変換不能 0（UrpGraph\.17_6、"));
+                // 「検査のみ合格」ではビルドを止めない。
+                Assert.DoesNotThrow(() => OmniRadialBuildPreparation.Prepare(new[] { "Assets/NoSuchScene.unity" }));
+            }
+
+            // 生成物が揃っていても、標準の全ての元について作り直しを頼む。
+            CollectionAssert.AreEquivalent(expected, requested);
+        }
+
+        [Test]
+        public void Guard_FailsOnUnconvertible_WarnsWithoutVerdict()
+        {
+            OmniRadialBuildPreparation.RegisterRadialModeProbe(() => true);
+            Assert.DoesNotThrow(() => OmniRadialBuildPreparation.Prepare(new[] { "Assets/NoSuchScene.unity" }));
+            string broken = OmniStandardUrpSources.UrpPrefix + "Shaders/SpatialMappingWireframe.shader";
+            var guard = new OmniRadialBuildPreparationGuard();
+
+            using (OmniRadialBuildPreparation.OverrideForTests(
+                       null,
+                       item => Verdict(
+                           item,
+                           item == broken ? OmniConversionVerdictKind.Unconvertible : OmniConversionVerdictKind.Guaranteed)))
+            {
+                BuildFailedException exception =
+                    Assert.Throws<BuildFailedException>(() => guard.OnPreprocessBuild(null));
+                StringAssert.Contains(broken, exception.Message);
+                StringAssert.Contains("anchor not found", exception.Message);
+            }
+
+            // 判定が無い（Prepare を通っていない）ときは、止めずに警告だけ出す。
+            using (OmniRadialBuildPreparation.OverrideForTests(null, item => null))
+            {
+                LogAssert.Expect(LogType.Warning, new Regex(@"^\[Omni\]\[Build Preparation\] 変換保証の判定がありません"));
+                Assert.DoesNotThrow(() => guard.OnPreprocessBuild(null));
+            }
+
+            // 「検査のみ合格」だけなら止めない。
+            using (OmniRadialBuildPreparation.OverrideForTests(
+                       null, item => Verdict(item, OmniConversionVerdictKind.ValidatedOnly)))
+            {
+                Assert.DoesNotThrow(() => guard.OnPreprocessBuild(null));
+            }
+        }
+
+        private static OmniConversionVerdict Verdict(string item, OmniConversionVerdictKind kind)
+        {
+            bool graph = item.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase);
+            bool vfx = item.EndsWith(".vfx", StringComparison.OrdinalIgnoreCase);
+            var verdict = new OmniConversionVerdict
+            {
+                kind = kind,
+                family = vfx
+                    ? OmniConversionFamily.Vfx
+                    : graph ? OmniConversionFamily.UrpShaderGraph : OmniConversionFamily.UrpShaderLab,
+                item = item,
+                rowItem = item,
+                ruleId = vfx ? "Vfx.17_6" : graph ? "UrpGraph.17_6" : "Urp.17_6",
+                unityVersion = "6000.6.4f1",
+                verifiedUnity = "6000.6.4f1",
+            };
+            if (kind == OmniConversionVerdictKind.Unconvertible)
+            {
+                verdict.reasons.Add(OmniVerdictReason.ConversionFailed);
+                verdict.detail = "anchor not found";
+            }
+
+            return verdict;
         }
 
         [Test]

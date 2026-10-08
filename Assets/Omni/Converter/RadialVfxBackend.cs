@@ -66,6 +66,19 @@ namespace Omni.Converter
             return ScanAssets(assets, managedMaterials);
         }
 
+        /// <summary>読み込み中の Scene（切替の対象）が参照する VFX 資産のパス（パスの順）。</summary>
+        public static IReadOnlyList<string> CollectLoadedSceneAssetPaths()
+        {
+            List<VisualEffectAsset> assets = CollectLoadedSceneAssets(out _);
+            var paths = new List<string>(assets.Count);
+            foreach (VisualEffectAsset asset in assets)
+            {
+                string path = AssetDatabase.GetAssetPath(asset);
+                if (!string.IsNullOrEmpty(path)) paths.Add(path);
+            }
+            return paths;
+        }
+
         /// <summary>指定した VFX 資産の状態（Build の対象など）。</summary>
         public static RadialVfxSceneState ScanAssetPaths(IEnumerable<string> assetPaths)
         {

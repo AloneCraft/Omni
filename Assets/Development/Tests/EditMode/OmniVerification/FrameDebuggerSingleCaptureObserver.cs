@@ -239,7 +239,7 @@ namespace Omni.Verification.Tests
             return record;
         }
 
-        /// <summary>6000.6.0f1実DLLに存在する形だけを接続します。native実行可否は実測前に推定しません。</summary>
+        /// <summary>6000.6.0f1と6000.6.4f1の実DLLで同じ形を確認した形だけを接続します。native実行可否は実測前に推定しません。</summary>
         private sealed class Api
         {
             internal readonly Type DataType;

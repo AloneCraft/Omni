@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using Omni.Converter.Guarantees;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 
@@ -12,7 +14,8 @@ namespace Omni.Converter
     public static class RadialMaterialPreparationService
     {
         private static Func<string, string> s_ShaderGenerator;
-        // 現在の変換規則で作り直した標準URP Shaderの元の資産パス。Editorのセッション（ドメイン）ごとに1回だけ行います。
+        // 現在の変換規則で作り直した、保証表の対象の元の資産パス。Editorのセッション（ドメイン）ごとに1回だけ行い、
+        // 生成に成功したときだけ足します（失敗した元を作り直し済みと数えると、古い生成物がそのまま使われるため）。
         private static readonly System.Collections.Generic.HashSet<string> s_RefreshedStandardSources =
             new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
 
@@ -169,15 +172,44 @@ namespace Omni.Converter
 
             // 標準URP Shaderの生成物は、利用者の環境で作った追跡しないファイルなので、Omniの更新（変換規則の変更）の後に
             // 古いまま残ります。対数への切替の準備の段では、現在の変換規則で作り直します（内容が同じなら書き込みません）。
+            // 作り直しに失敗したら、古い生成物では描かずに止めます（Fail Closed）。
             if(allowUserGeneration&&s_ShaderGenerator!=null&&
                OmniShaderCatalogResolver.TryGetRegisteredSourcePath(source,out string registeredSourcePath)&&
-               s_RefreshedStandardSources.Add(registeredSourcePath))
+               NeedsRefresh(registeredSourcePath))
             {
-                s_ShaderGenerator(registeredSourcePath);
+                if(string.IsNullOrEmpty(s_ShaderGenerator(registeredSourcePath)))
+                {
+                    s_RefreshedStandardSources.Remove(registeredSourcePath);
+                    // 単位（TerrainLitの閉包の4本）の仲間も外します（成功したときに全員を数えるのと対称にする）。
+                    if(OmniConversionRuleRegistry.TryClassify(registeredSourcePath,out OmniConversionItem failedUnit))
+                    {
+                        foreach(string member in failedUnit.UnitSources)
+                        {
+                            s_RefreshedStandardSources.Remove(member);
+                        }
+                    }
+                    reason="Radial Shader generation failed: "+registeredSourcePath;
+                    return false;
+                }
+                s_RefreshedStandardSources.Add(registeredSourcePath);
+                // TerrainLitの閉包は、どの1本から生成しても4本とも作り直し、門も4本ぶんの判定を記録します。残りの3本も
+                // 作り直し済みと数えます（Player Buildの準備は17本を順に解決するので、数えないと同じ生成と指紋の計算を4回繰り返します）。
+                if(OmniConversionRuleRegistry.TryClassify(registeredSourcePath,out OmniConversionItem unit))
+                {
+                    foreach(string member in unit.UnitSources)
+                    {
+                        s_RefreshedStandardSources.Add(member);
+                    }
+                }
             }
 
             if(OmniShaderCatalogResolver.TryResolve(source,out radialShader,out _))
             {
+                if(IsRecordedUnconvertible(AssetDatabase.GetAssetPath(source),out reason))
+                {
+                    radialShader=null;
+                    return false;
+                }
                 IsGeneratedRadialDecal(radialShader, out reason);
                 if (!string.IsNullOrEmpty(reason))
                 {
@@ -211,7 +243,11 @@ namespace Omni.Converter
             // そのまま使わず、現行の注入器で作り直す。
             bool outdatedDecal=radialShader!=null&&
                 (IsOutdatedGeneratedDecalGraph(radialShader)||IsOutdatedGeneratedFullscreenGraph(radialShader));
-            if(regenerateUserShader||radialShader==null||outdatedDecal)
+            // 保証表の対象の元（URP同梱のGraph 5本、TMPの原本）は、生成物があってもドメインに1回は現在の変換器で作り直し、
+            // 判定を記録します（生成物があるだけでは、どの変換器で作ったかが分からないため）。
+            bool classified=allowUserGeneration&&OmniConversionRuleRegistry.TryClassify(shaderPath,out _);
+            bool refreshClassified=classified&&NeedsRefresh(shaderPath);
+            if(regenerateUserShader||radialShader==null||outdatedDecal||refreshClassified)
             {
                 if(!allowUserGeneration)
                 {
@@ -228,8 +264,13 @@ namespace Omni.Converter
                 string generatedShaderPath=s_ShaderGenerator(shaderPath);
                 if(string.IsNullOrEmpty(generatedShaderPath))
                 {
+                    s_RefreshedStandardSources.Remove(shaderPath);
                     reason="Radial Shader generation failed: "+shaderPath;
                     return false;
+                }
+                if(classified)
+                {
+                    s_RefreshedStandardSources.Add(shaderPath);
                 }
 
                 // ShaderGraph の通常生成器は、変更があった場合だけ同期 Import まで完了する。
@@ -241,6 +282,12 @@ namespace Omni.Converter
                         ImportAssetOptions.ForceSynchronousImport|ImportAssetOptions.ForceUpdate);
                 radialShader=LoadShader(generatedShaderPath);
                 changed=true;
+            }
+
+            if(IsRecordedUnconvertible(shaderPath,out reason))
+            {
+                radialShader=null;
+                return false;
             }
 
             if(radialShader==null)
@@ -257,6 +304,41 @@ namespace Omni.Converter
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// このドメインで変換不能と判定した元なら、古い生成物を使わないよう理由を返します（生成しない経路でも同じ）。
+        /// </summary>
+        private static bool IsRecordedUnconvertible(string sourcePath,out string reason)
+        {
+            reason=string.Empty;
+            if(string.IsNullOrEmpty(sourcePath)||
+               !OmniConversionGuarantee.TryGetVerdict(sourcePath,out OmniConversionVerdict verdict)||
+               verdict.kind!=OmniConversionVerdictKind.Unconvertible)
+            {
+                return false;
+            }
+
+            reason=OmniL10n.Tr(
+                "{0} was recorded as unconvertible to logarithmic rendering; the previously generated Shader is not used. {1}",
+                sourcePath,verdict.detail??string.Empty).TrimEnd();
+            return true;
+        }
+
+        /// <summary>
+        /// このドメインで、まだ現在の変換器で作り直していない（または作り直した後に、ShadersTab などの別の入口の生成で
+        /// 変換不能と記録された）元なら true です。変換不能の記録があるときは、次の準備でも作り直しを試みます
+        /// （作り直し済みの記録だけで止めたままにすると、ドメインを読み直すまで直せないため）。
+        /// </summary>
+        private static bool NeedsRefresh(string sourcePath)
+        {
+            return !s_RefreshedStandardSources.Contains(sourcePath)||IsRecordedUnconvertible(sourcePath,out _);
+        }
+
+        /// <summary>テストが、ドメインに1回の作り直しの記録を空にします。</summary>
+        internal static void ResetRefreshedSourcesForTests()
+        {
+            s_RefreshedStandardSources.Clear();
         }
 
         /// <summary>

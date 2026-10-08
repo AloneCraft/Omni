@@ -127,8 +127,9 @@ namespace Omni.Development
                    "   The bodies now draw at their true distances and apparent sizes.\n" +
                    "4. Each body has an `Omni/Logical Transform`: its position and scale are exact fixed-point values,\n" +
                    "   and the Unity Transform is only a finite proxy for display.\n\n" +
-                   "The demos (EarthToMoon, SolarSystem, CosmicScale) are a separate download, and\n" +
-                   "`Verification/Hub.unity` in this package checks your project's rendering paths.\n";
+                   "The demos (EarthToMoon, SolarSystem, CosmicScale) are a separate download (`Omni.Demo-<version>.zip`,\n" +
+                   "a Unity project to open in Unity Hub), and `Packages/com.omni.rendering/Verification/Hub.unity`\n" +
+                   "in the Omni package checks your project's rendering paths.\n";
         }
 
         private static void CreateLogicalSphere(Transform parent, string name, string distance, string diameter, Material material)

@@ -4146,3 +4146,93 @@ msgstr "[Omni] Radial Observer Slot '{0}' は正射影Cameraを使っていま�
 
 msgid "[Omni] More than {0} far Logical VFX are active. '{1}' is drawn with the shared path and may appear at a wrong position."
 msgstr "[Omni] 遠方のLogical VFXが{0}個を超えて有効です。'{1}' は共有経路で描かれ、位置がずれて見える場合があります。"
+
+msgid "Validated only: {0}. This Unity ({1}) differs in inputs from the verified {2}. Rendering is available. Differing files: {3}"
+msgstr "検査のみ合格: {0}。この Unity（{1}）は、検証済みの {2} と入力が違います。表示は使えます。違うファイル: {3}"
+
+msgid "Validated only: {0}. The conversion guarantee table has no verified record to compare with this Unity ({1}). Rendering is available."
+msgstr "検査のみ合格: {0}。変換保証表に、この Unity（{1}）と照合できる検証済みの記録がありません。表示は使えます。"
+
+msgid "{0} item(s) cannot be converted to logarithmic rendering: {1}. See [OmniShaderGen] in the Console for the anchor that failed."
+msgstr "対数レンダリングへ変換できない物が {0} 件あります: {1}。外れたアンカーは Console の [OmniShaderGen] を見てください。"
+
+msgid "The Omni conversion guarantee table cannot be read ({0}). Nothing is treated as guaranteed. Reinstall Omni."
+msgstr "Omni の変換保証表を読めません（{0}）。保証済みの扱いはしません。Omni を入れ直してください。"
+
+msgid "This TextMesh Pro copy comes from ugui {0}, whose rule is retired. Re-import TMP Essential Resources."
+msgstr "この TextMesh Pro の写しは ugui {0} のもので、規約は引退しました。TMP Essential Resources を取り込み直してください。"
+
+msgid "TextMesh Pro ShaderLab shaders (TMP_SDF and others) cannot be converted. Use the TMP_SDF-URP Lit/Unlit Shader Graph, or register a substitute in OmniRadialShaderSubstitutes."
+msgstr "TextMesh Pro の ShaderLab Shader（TMP_SDF など）は変換できません。TMP_SDF-URP Lit／Unlit の Shader Graph を使うか、OmniRadialShaderSubstitutes に代わりの Shader を登録してください。"
+
+msgid "Details in Console"
+msgstr "Console に詳細"
+
+msgid "Fingerprint input path is empty."
+msgstr "指紋を取るパスが空です。"
+
+msgid "File not found: {0}"
+msgstr "ファイルがありません: {0}"
+
+msgid "Cannot read {0}: {1}"
+msgstr "{0} を読めません: {1}"
+
+msgid "{0} contains {1} and cannot be fingerprinted."
+msgstr "{0} は {1} を含むので、指紋を取れません。"
+
+msgid "Fingerprint entry is malformed: {0}"
+msgstr "指紋の行の形が正しくありません: {0}"
+
+msgid "Fingerprint key has two different hashes: {0}"
+msgstr "指紋の鍵 {0} に、違う hash が2つあります。"
+
+msgid "Path has no portable fingerprint key: {0}"
+msgstr "環境によらない指紋の鍵を作れないパスです: {0}"
+
+msgid "File is outside its fingerprint root: {0}"
+msgstr "ファイルが指紋の根の外にあります: {0}"
+
+msgid "Fingerprint folder is missing: {0}"
+msgstr "指紋を取るフォルダがありません: {0}"
+
+msgid "Radial contract directory has no HLSL: {0}"
+msgstr "Radial の約束のフォルダに HLSL がありません: {0}"
+
+msgid "Unknown template set: {0}"
+msgstr "未知の雛形の組です: {0}"
+
+msgid "ShaderLab unit is empty."
+msgstr "ShaderLab の変換単位が空です。"
+
+msgid "ShaderLab include closure collector is not registered."
+msgstr "ShaderLab の include の閉包を集める処理が登録されていません。"
+
+msgid "ShaderLab include closure failed for {0}: {1}"
+msgstr "{0} の include の閉包を集められません: {1}"
+
+msgid "Output format is empty."
+msgstr "出力の形式が空です。"
+
+msgid "Cannot read include file: {0}"
+msgstr "include のファイルを読めません: {0}"
+
+msgid "Include closure of {1} exceeds {0} files."
+msgstr "{1} の include の閉包が {0} 個のファイルを超えました。"
+
+msgid "[OmniShaderGen] The SSAO shader shape differs from rule {0}; generation failed closed."
+msgstr "[OmniShaderGen] SSAO の Shader の形が規約 {0} と違うため、生成を止めました（Fail Closed）。"
+
+msgid "The SSAO resource contract of rule {0} changed at {1}/{2}."
+msgstr "規約 {0} の SSAO の資源の契約が {1}/{2} で変わりました。"
+
+msgid "The SSAO feature/pass cache contract of rule {0} changed."
+msgstr "規約 {0} の SSAO の Feature／Pass のキャッシュの契約が変わりました。"
+
+msgid "The Omni SSAO shader generator is not registered."
+msgstr "Omni の SSAO の Shader の生成器が登録されていません。"
+
+msgid "Omni SSAO shader generation failed under rule {0}; see [OmniShaderGen] in the Console. The previously generated shader is not used."
+msgstr "規約 {0} で Omni の SSAO の Shader を生成できませんでした。Console の [OmniShaderGen] を見てください。前に生成した Shader は使いません。"
+
+msgid "{0} was recorded as unconvertible to logarithmic rendering; the previously generated Shader is not used. {1}"
+msgstr "{0} は対数レンダリングへ変換できないと記録されたため、前に生成した Shader は使いません。{1}"

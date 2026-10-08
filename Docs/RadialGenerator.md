@@ -104,6 +104,22 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 
 1つの三角形が、写像が大きく曲がる範囲（論理距離で約 1/M より先）までまたがる面（例: Unity標準のPlaneを50倍した床、三角形1つが約50 m）は、頂点ごとの写像では被覆と深度が崩れ、近くの物体を覆うことがあります。こうした面は分割して作ります（`LogDepthGpuTests` の巨大床の診断、DEP-003/004）。
 
+## 変換保証
+
+URP の標準 Shader（手書き17本、SSAO、Decal Graph）、URP 同梱の Graph、TMP の原本の Graph、VFX の出力は、生成のたびに判定が付きます。判定は生成器を包む門（`OmniShaderGenerator.Generate`／`GenerateSsao`）の中でだけ作り、利用者と同じ変換器で生成した物だけが対象です。自作の Shader と Graph には判定がありません（表示もしません）。
+
+| 判定 | 意味 | 表示 | 何をすればよいか |
+|---|---|---|---|
+| 保証済み | 元と出力の指紋、約束の版が変換保証表の行と一致する | なし | なし |
+| 検査のみ合格 | アンカーと契約検査は全部通ったが、指紋が表と違う（Unity やパッケージの版が違う、ファイルが違う、規約の範囲より新しい版、表を読めない、未検証の項目） | Manager 上部の警告、Console の `[OmniConversion]`、ビルドログ | 描画を目で確かめる。「違うファイル」に自分で書き換えたパッケージのファイルが無いか確かめる。描画もビルドも止まらない |
+| 変換不能 | アンカーが合わない、契約検査に落ちた、引退した規約しか合わない | Manager 上部のエラー、Console のエラー、ビルドの中止 | Console の `[OmniShaderGen]` で外れたアンカーを見る。パッケージを規約の範囲の版にする。引退した TMP は TMP Essential Resources を取り込み直す |
+
+- 変換不能の元には、古い生成物も使いません（部分変換をしない）。Player Build の前の準備（`OmniRadialBuildPreparation.Prepare`）は、標準の17本と Decal Graph、ビルドする Scene が生成物を参照する URP 同梱の Graph と TMP の原本、共有 resource へ接続済みの SSAO を、生成物が揃っていても作り直しを頼み（ドメインに1回）、系統ごとの判定を `[Omni][Build Preparation]` に1行ずつ出します。変換不能ならビルドを止めます。準備を通らずに判定が無いビルドは、警告だけ出して続けます。
+- 接続済みの SSAO も、切替と準備でドメインに1回作り直します。作り直しに失敗したら、前の生成物を外して URP 原本の SSAO へ戻します（他の所有者が設定した値は変えません）。
+- 変換保証表（`Assets/Omni/Converter/Guarantees/OmniConversionGuarantees.json`）が壊れているときは、表の全体を使わず、保証済みを1つも出しません（Fail Closed）。Omni を入れ直します。
+- TMP の ShaderLab Shader（`TextMeshPro/` の Shader）は変換しません。拒否の文に、TMP_SDF-URP Lit／Unlit の Shader Graph を使うか、`OmniRadialShaderSubstitutes` に代わりの Shader を登録する案内を出します。
+- 文面は `OmniConversionReport`、Manager の通知は `OmniConversionGuaranteeNotices` が作ります。通知は判定の写しを読むだけで、指紋を計算しません。
+
 ## 描画・深度・照明
 
 Color、Depth、Picking、境界の投影は同じ空間契約を満たします。`HlslRadialDepthRewrite`と`RadialInject.hlsl`の出力は、対応するForward passで整合していなければなりません。Physical Lighting Dataを注入できないLit経路はFail Closedです。

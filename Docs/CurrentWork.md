@@ -466,7 +466,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - Fact: censusのビルド（Shaderのコンパイルなし）の工程別時間は、EarthToMoonで174秒のうち「Writing asset files」が158秒（`resources.assets` 85秒、Sceneの`sharedassets0` 71秒）、Player向けのスクリプトのコンパイルは1.8秒（`report-last-build-steps`）。ビルドの前に、ステージした資産の取り込み（Asset Pipeline Refresh）が毎回25〜32秒ある。
 - 次: 目録経由の分は、目録の削除（2026-10-07）で無くなった。時間が減ったかは、census で測り直す（未実施）。TextMeshPro の Resources 経由の分は残る。
 
-### SHADER-CONVERT-001: 同梱カタログを変換方式と変換保証表へ移す（実施中、2026-10-07。カタログは削除済み、保証表（P3）は未実装）
+### SHADER-CONVERT-001: 同梱カタログを変換方式と変換保証表へ移す（実施中、2026-10-07。カタログは削除済み、保証表（P3）は実装済み・Unityでの検証と表の記入は未了）
 
 - 決定と設計: [Plans/ShaderConversionGuarantee.md](Plans/ShaderConversionGuarantee.md)、手順は [Plans/ShaderConversionGuaranteeImplementation.md](Plans/ShaderConversionGuaranteeImplementation.md)。
 - 済み（2026-10-07）:
@@ -474,12 +474,14 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - P1: 標準URPのModule 17 SceneとLightingの比較Sceneを、元のMaterialだけを保存して比較スコープで差し替える形にした（9f774f78、3b536dd2）。規則は [RadialGenerator.md](RadialGenerator.md) の「比較Scene」。
   - P2の一部: `Assets/Scenes`とEarthToMoonの材質207件を元のShaderへ戻した（bb4f3651）。パッケージ出力は、配布するYAML資産が生成物か解決できないGUIDを参照していると止まる（69b2c8c8）。
   - P4の主要部（2026-10-07）: `Assets/Omni/Radial`の`Universal Render Pipeline`・`Hlsl`・`Resources`（同梱のURP派生Shader、HLSL、目録）を削除した。`OmniShaderCatalogResolver`は、`OmniStandardUrpSources`の一覧と出力先の規則（`Assets/Radial/User`、HLSLは`Assets/Radial/Hlsl`）から利用者の環境の生成物を解決する。製品用と購入者用に分けていた生成profileと出力先は、購入者用に一本化した（`RadialPipelineProfile.Universal`）。SSAOは、対数への切替で生成して共有resourceへ接続し、生成物が失われたら起動時と切替の前にURP原本へ戻す（`OmniSsaoResourceAdapter`。Unity／URPの版の一致は求めない）。`UniversalRenderPipelineGlobalSettings`はURP原本のSSAOでコミットする。開発用の製造器（`OmniStandardUrpShaderManufacturer`）と比較ツールは削除し、`generate-radial-shaders`は標準URPの対数版を全て生成する入口にした。テストは、対数版を`RadialTestShaders`で生成して使う形へ直した。
-  - Player Buildの前の準備（2026-10-08）: `OmniRadialBuildPreparation.Prepare(scenes)`（Omni.Editor）。対数が要るビルド（Managerが対数を記録／ビルドSceneがRadialCameraを持つ／生成したShaderを参照）のとき、足りない標準URPの対数版（17本とDecal Graph）を生成し、揃わなければ`BuildFailedException`で止める。Build Settingsからのビルドは`BuildPlayerWindow.RegisterBuildPlayerHandler`が自動で呼び、デモ・性能・回帰のビルダーは`BuildPipeline.BuildPlayer`の前に呼ぶ。呼ばずにビルドを始めた場合は`OmniRadialBuildPreparationGuard`（`IPreprocessBuildWithReport`、ビルドの最中には生成しない）が理由つきで止める。SSAOの接続は含めない（有効なSSAOは従来の検査が止める）。標準材質のSceneを対数のPlayerで描くための材質の切替はこの入口の仕事ではない（対数への切替を先に行う）。
+  - Player Buildの前の準備（2026-10-08）: `OmniRadialBuildPreparation.Prepare(scenes)`（Omni.Editor）。対数が要るビルド（Managerが対数を記録／ビルドSceneがRadialCameraを持つ／生成したShaderを参照）のとき、標準URPの対数版（17本とDecal Graph）と、ビルドするSceneが生成物を参照するURP同梱のGraph・TMPの原本、共有resourceへ接続済みのSSAOを、生成物が揃っていても作り直しを頼み（ドメインに1回）、揃わない、または変換保証の判定が「変換不能」なら`BuildFailedException`で止める（P3で変更、2026-10-09）。作り直しと保存の後で、読み込み済みのSSAO featureのshader cacheを共有resourceへ揃える（描画の起きない背面のEditorやbatchmodeでcacheが古いまま残り、ビルドの検査が「SSAO runtime shader cache is stale」で止まっていたため）。Build Settingsからのビルドは`BuildPlayerWindow.RegisterBuildPlayerHandler`が自動で呼び、デモ・性能・回帰のビルダーは`BuildPipeline.BuildPlayer`の前に呼ぶ。呼ばずにビルドを始めた場合は`OmniRadialBuildPreparationGuard`（`IPreprocessBuildWithReport`、ビルドの最中には生成しない）が理由つきで止める。SSAOを新しく接続することはしない（未接続で有効なSSAOは従来の検査が止める）。標準材質のSceneを対数のPlayerで描くための材質の切替はこの入口の仕事ではない（対数への切替を先に行う）。
 - 残り:
   - 新しいURPテンプレートへのクリーンimportと、実Playerの受入、censusの測り直し。
-  - 文書と`Third-Party Notices`は更新済み。計画の文書（`Plans/ShaderConversionGuarantee*.md`）の、実装した部分の整理は未実施。
+  - 文書と`Third-Party Notices`は更新済み。計画の文書（`Plans/ShaderConversionGuarantee*.md`）は、P3の実装に合わせて状態と段の記述を直した（2026-10-09）。
   - 済み（2026-10-07）: DotsRadialの17件は標準URPで保存し、開発環境ではOmni Managerの「対数レンダリング」で切り替える形にした（許可の登録と所有者の仕組み。設計は [Plans/DotsRadialDevelopmentSwitch.md](Plans/DotsRadialDevelopmentSwitch.md)、規則はサンプルのREADMEの「標準からRadialへの変換」）。
-  - P3（変換規約と保証表）、P5、P6。
+  - P3（2026-10-09、実装済み・未検証）: 指紋（`OmniFingerprint*`、`OmniSourceFingerprints`、`OmniRadialContractVersion`）、4つの規約（`OmniConversionRuleRegistry`）、生成器を包む門と判定（`OmniConversionGuarantee`）、保証表（`OmniConversionGuaranteeTable`、`Assets/Omni/Converter/Guarantees/OmniConversionGuarantees.json`、同梱は空の有効な表）、表示（`OmniConversionReport`、Managerの通知）、更新器（`update-conversion-guarantees`、`report-conversion-verdicts`）。規則は [RadialGenerator.md](RadialGenerator.md) の「変換保証」。生成の失敗を無視していた経路（`RadialMaterialPreparationService`、`OmniSsaoResourceAdapter`、sidecarの1本ずつの書き込み、`Prepare`の早期return）も直した。反証検証で見つかった穴も直した: 接続済みのSSAOも切替と`Prepare`でドメインに1回作り直し、失敗したら前の生成物を外してURP原本へ戻す。作り直し済みの元が後で「変換不能」と記録されたら次の準備で作り直しを試みる。指紋の計算の例外は「指紋が取れない」として記録する。`OmniRegenerateAll`の分類された元は門を通す。Unityではテストを1件も実行しておらず（オフラインコンパイルだけ）、保証表は空なので、今は分類された元が全て「検査のみ合格」になる。
+  - P3の残り: `run-shader-pipeline-validator-tests`で追加の9クラス（と回帰の`OmniL10nTests.Tr_SourceLiteralsHaveJapaneseCatalogEntries`・`OmniManagerNoticeLayoutTests`）が実行されて合格することを結果XMLの完全修飾名で確かめる。`build-*`で比較Sceneを最新にしてから`update-conversion-guarantees`と`update-conversion-guarantees:vfx`で表を埋め、Gate（除外以外が全て保証済み）を通す。SSAOとDecal Graphは採点器が無いので除外に載せる（計画のGate「SSAOがGuaranteed」は満たさない）。
+  - P5、P6。
 - 移行中に分かった不具合（直した）: PropertiesブロックのないURP Shader（SpatialMappingOcclusion）のRadial版がRadialの契約を宣言せず、Radial版として扱われていなかった。Scene BRGがSRP Batcher非対応のSpeedTreeを引き受けて何も描いていなかった。
 - `TerminalShadowIsolationRadialMaterials`が元のTerminalのMaterialを保存し直す件は、今回の作業では再現を確かめていない（原因は未確定）。
 

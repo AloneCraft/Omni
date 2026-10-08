@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Omni.Converter;
+using Omni.Converter.Guarantees;
 using UnityEditor;
 using UnityEngine;
 
@@ -27,7 +28,12 @@ namespace Omni.Editor.Manager
             int sgConverted = 0;
             for (int i = 0; i < shaderGraphs.Count; i++)
             {
-                if (RadialMaterialConverter.ConvertShaderGraph(shaderGraphs[i]) != null)
+                // 保証表の対象の元（TMP の原本）は、利用者の切替と同じ門（OmniShaderGenerator.Generate）を通します。
+                // 直接変換すると、引退した規約や規約の無い版の元まで変換し、判定の無い生成物が残ります。
+                string generated = OmniConversionRuleRegistry.TryClassify(shaderGraphs[i], out _)
+                    ? OmniShaderGenerator.Generate(shaderGraphs[i])
+                    : RadialMaterialConverter.ConvertShaderGraph(shaderGraphs[i]);
+                if (generated != null)
                     sgConverted++;
             }
 

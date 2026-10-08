@@ -33,7 +33,7 @@ CameraだけのSceneは、対象Cameraがすべて指定状態なら成功しま
 
 標準URPのShaderは、Omniが同梱せず、お使いのプロジェクトのURPから、対数（Radial）への切替の準備の段で変換して作ります。生成物は`Assets/Radial`（Unityの管理外のローカル生成物。追跡しません）に置き、お使いのUnity／URPの版に合う形で作られます。元のShaderと生成した対数Shaderの対応は、元のURP Shaderの資産パスと出力先の規則で決まり（`OmniShaderCatalogResolver`）、名前の一致だけでは推測しません。Import、Editor起動、Play、通常Buildは、Shaderを生成しません。
 
-Player Buildでは、対数が要るビルド（Omni Managerが対数を記録している、ビルドするSceneがRadialCameraを持つ、またはビルドするSceneが生成した対数Shaderを参照している）の前に、足りない対数版を自動で生成します（Build Settingsからのビルド）。`BuildPipeline.BuildPlayer`を自分で呼ぶCIやビルド用スクリプトは、その前に`Omni.Editor.Build.OmniRadialBuildPreparation.Prepare(scenePaths)`を呼んでください。生成できない、または揃わない場合は、理由を示してビルドを中止します（ビルドの最中には生成しません）。
+Player Buildでは、対数が要るビルド（Omni Managerが対数を記録している、ビルドするSceneがRadialCameraを持つ、またはビルドするSceneが生成した対数Shaderを参照している）の前に、対数版を今の変換器で作り直します（Build Settingsからのビルド。作り直しはスクリプトを読み直すたびに1回だけです）。変換保証の判定は、ビルドログの`[Omni][Build Preparation]`に系統ごとに1行で出ます。`BuildPipeline.BuildPlayer`を自分で呼ぶCIやビルド用スクリプトは、その前に`Omni.Editor.Build.OmniRadialBuildPreparation.Prepare(scenePaths)`を呼んでください。生成できない、揃わない、または「変換不能」がある場合は、理由を示してビルドを中止します（ビルドの最中には生成しません）。
 
 対数版を作る標準URPのShaderは、手書きShaderの17系統（Terrain Litの閉包4本を含む）と、URP既定のDecal Shader Graph（`Decal.shadergraph`。URP既定の`Decal.mat`が使う）です。Decal Graphの生成物のShader名は`Omni/Radial/com.unity.render-pipelines.universal/Shaders/Decal`です（URP原本の`Shader Graphs/Decal`と別名）。Decal Projector用のPassでは頂点を写像せず、scene depthから復元した位置だけをRadialで逆変換します。Mesh用のPass（DBufferMesh等）は他のGraphと同じく頂点を写像します。URP標準の2D Shader（Sprite／Mesh2DのLit・Unlit、Sprite Mask）とRenderer2D内部のLight／Shadow用Shaderは、Radialへ変換しません。Radial版を持たず、変換の一覧にも入れません（一覧は「標準→Radial」の対なので、Radial側が空の登録は未登録扱いになり、診断表示とPlayer Buildの中止を招くためです）。`RadialCameraMotionVectors.shader`も製品資産として収録検査されます。変換の一覧にない標準URP Shaderは似たShaderへ推測置換せず、対象Material、Shader、使用Scene、オブジェクト、スロットと理由を復元台帳へ記録して専用診断表示にします。
 
@@ -42,6 +42,16 @@ URP標準の2D Shaderを使う材質は、変換も診断表示もせず標準�
 遠い位置の2Dを出したいときは、RadialCameraを付けない別カメラで2DをRenderTextureへ描き、メインカメラで合成します。2D用カメラの`cullingMask`を2D専用のレイヤーに絞り、2Dの物体は`Omni.Logical.Transform`の下に置かず、2Dカメラの近く（局所座標）に置きます。合成はFullscreenパス（Radialの変換対象外）か画面固定のクアッドで行います。Camera Stackingは、BaseとOverlayのRendererの種類が違うとURPが描かないため、2D RendererとUniversal Rendererを混ぜるときは使えません。3Dとの前後関係（深度）は付きません。
 
 生成した対数Shaderと生成したHLSLのGUIDは、`ProjectSettings/Omni/Generated.manifest.json`が保ちます（再生成しても同じGUIDで上書きし、参照が切れません）。生成本文には日時や開発機の絶対パスを入れません。
+
+### 変換保証の表示
+
+標準URPのShader、URP同梱のGraph、TMPの原本のGraph、VFXは、対数版を作るたびに、Omniが検証した変換と同じかどうかを判定します。お使いの独自Shaderには判定が無く、何も表示しません。
+
+- 保証済み: Omniが検証したUnityとパッケージの組と同じ変換です。表示はありません。
+- 検査のみ合格: 変換の検査は全部通りましたが、Unityやパッケージの版、またはファイルの中身が検証済みのものと違います。Omni Manager上部の警告、Consoleの`[OmniConversion]`、ビルドログに、版と違うファイルが出ます（お使いのUnityと照合できる検証済みの記録が変換保証表に無いときは、Manager上部の警告はその旨だけを示します）。描画もビルドもそのまま使えます。気になるときは描画を目で確かめ、パッケージのファイルを自分で書き換えていないかを確かめてください。
+- 変換不能: 対数へ変換できませんでした。古い対数版は使わず、その材質は診断表示になり、Player Buildは止まります。Consoleの`[OmniShaderGen]`で外れた箇所を確かめ、URPやVFX Graphの版をOmniの対応範囲に合わせてください。TextMesh Proで「規約は引退しました」と出たときは、TMP Essential Resourcesを取り込み直してください。
+- 「変換保証表を読めません」と出たときは、Omniを入れ直してください。そのあいだ、保証済みの扱いはしません。
+- TextMesh ProのShaderLab Shader（TMP_SDFなど）は変換できません。TMP_SDF-URP Lit／UnlitのShader Graphを使うか、`OmniRadialShaderSubstitutes`に代わりのShaderを登録してください。
 
 ## Material一覧と状態
 

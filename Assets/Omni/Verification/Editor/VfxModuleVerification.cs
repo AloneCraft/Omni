@@ -157,8 +157,16 @@ namespace Omni.Verification.Editor
         /// Enter Play Mode Options を一時的に「ドメインも Scene も再読み込みしない」にして、このコルーチンと Scene の部品を
         /// Play Mode をまたいで保ちます（終わったら元の設定へ戻します）。
         /// </summary>
-        public static IEnumerator RunPlayRoutine(string module, Action<string> done)
+        public static IEnumerator RunPlayRoutine(string module, Action<string> done) => RunPlayRoutine(module, NewRunId(), null, done);
+
+        /// <summary>
+        /// <see cref="RunPlayRoutine(string, Action{string})"/> と同じ採点を、呼び出し側の Run ID で行い、Module ごとの結果を
+        /// <paramref name="results"/>（null なら捨てる）へ足します。Scene が無い Module は結果に現れないので、
+        /// 全ての Module が揃ったかは呼び出し側が確かめます。
+        /// </summary>
+        public static IEnumerator RunPlayRoutine(string module, string runId, List<ModuleResult> results, Action<string> done)
         {
+            if (string.IsNullOrEmpty(runId)) throw new ArgumentException("Run ID がありません。", nameof(runId));
             if (EditorApplication.isPlayingOrWillChangePlaymode)
                 throw new InvalidOperationException("Play Mode を終えてから採点してください。");
             string[] dirty = Enumerable.Range(0, SceneManager.sceneCount)
@@ -169,12 +177,11 @@ namespace Omni.Verification.Editor
             if (dirty.Length > 0)
                 throw new InvalidOperationException("未保存の変更がある Scene が開いているので止めました: " + string.Join(", ", dirty));
 
-            string runId = NewRunId();
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
             bool restore = previousSetup.Length > 0 && previousSetup.All(setup => !string.IsNullOrEmpty(setup.path));
             bool previousEnabled = EditorSettings.enterPlayModeOptionsEnabled;
             EnterPlayModeOptions previousOptions = EditorSettings.enterPlayModeOptions;
-            var results = new List<ModuleResult>();
+            results ??= new List<ModuleResult>();
             var missing = new List<string>();
             try
             {
@@ -507,6 +514,15 @@ namespace Omni.Verification.Editor
             return $"VFX module verification {runId}: passed={passed}/{results.Count} missing={missing.Count} " +
                 $"summary={Path.Combine(directory, "summary.md")}\n" + string.Join("\n", results.Select(Summarize));
         }
+
+        /// <summary>
+        /// 全ての Module の名前と VFX 資産のパス、既知の問題（無ければ null）です。変換保証表の更新器が、
+        /// 合格した Module の出力の種類を資産から読むときに使います。
+        /// </summary>
+        public static IReadOnlyList<(string Module, string AssetPath, string KnownIssue)> ModuleFixtures() =>
+            VfxModuleDefinitions.All
+                .Select(definition => (definition.Name, VfxModuleDefinitions.FixturePath(definition), definition.KnownIssue))
+                .ToArray();
 
         private static VfxModuleVerificationFixture FindFixture(Scene scene)
         {

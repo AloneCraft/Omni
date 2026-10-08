@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using Omni.Converter.Guarantees;
 using Omni.Editor.Manager.Radial;
 using Omni.Editor.Manager.Hlsl;
 using Omni.Editor.Manager.ShaderLab;
@@ -31,7 +32,22 @@ namespace Omni.Editor.Manager
     /// </summary>
     public static class OmniShaderGenerator
     {
+        /// <summary>
+        /// 元Shaderの対数版を生成し、生成先のパスを返します（変換できなければnull）。保証表の対象の元は、判定を記録する門
+        /// （<see cref="OmniConversionGuarantee.RunGuarded"/>）を通します。自作Shaderはそのまま変換します。
+        /// </summary>
         public static string Generate(string shaderPath)
+        {
+            // SSAOの変換器はGenerateSsaoで、この入口はHidden Shaderとして生成しません。門を通すと変換不能と記録してしまうため、
+            // 判定はGenerateSsaoだけが作ります。
+            // 分類（TryClassify）と同じく区切りを揃えて比べます。揃えないと、区切りの違う同じ元が門を通って変換不能と記録されます。
+            if (shaderPath != null &&
+                string.Equals(shaderPath.Replace('\\', '/'), SsaoShaderSourcePath, StringComparison.OrdinalIgnoreCase))
+                return GenerateUnguarded(shaderPath);
+            return OmniConversionGuarantee.RunGuarded(shaderPath, GenerateUnguarded);
+        }
+
+        private static string GenerateUnguarded(string shaderPath)
         {
             if (string.IsNullOrEmpty(shaderPath)) return null;
             if (Omni.Converter.RadialMaterialConverter.ShouldSkip(shaderPath)) return null;
@@ -107,6 +123,11 @@ namespace Omni.Editor.Manager
         /// </summary>
         public static string GenerateSsao()
         {
+            return OmniConversionGuarantee.RunGuarded(SsaoShaderSourcePath, _ => GenerateSsaoUnguarded());
+        }
+
+        private static string GenerateSsaoUnguarded()
+        {
             const string sourceShaderName =
                 "Hidden/Universal Render Pipeline/ScreenSpaceAmbientOcclusion";
             const string sourceInclude =
@@ -119,9 +140,9 @@ namespace Omni.Editor.Manager
                 if (CountOccurrences(source, "Shader \"" + sourceShaderName + "\"") != 1 ||
                     CountOccurrences(source, sourceInclude) != 11)
                 {
-                    Debug.LogError(
-                        "[OmniShaderGen] URP 17.6 SSAO shader shape changed; " +
-                        "generation failed closed.");
+                    Debug.LogError(OmniL10n.Tr(
+                        "[OmniShaderGen] The SSAO shader shape differs from rule {0}; generation failed closed.",
+                        OmniConversionRuleRegistry.UrpRuleId));
                     return null;
                 }
 
@@ -488,6 +509,9 @@ namespace Omni.Editor.Manager
             out string error)
         {
             error = null;
+            // 先に全てのsidecarをメモリ上で作り、1本でも失敗したら1本も書きません。1本ずつ書くと、途中で失敗したときに
+            // それまでのsidecarだけが新しくなり、古いものと混ざります（部分変換）。
+            var materializedTexts = new List<KeyValuePair<string, string>>(profile.PassFileForks.Count);
             foreach (KeyValuePair<string, string> pair in
                      profile.PassFileForks)
             {
@@ -502,10 +526,15 @@ namespace Omni.Editor.Manager
                     return false;
                 }
 
-                EnsureDir(pair.Value);
-                if (WriteGeneratedText(pair.Value, materialized.Text))
+                materializedTexts.Add(new KeyValuePair<string, string>(pair.Value, materialized.Text));
+            }
+
+            foreach (KeyValuePair<string, string> sidecar in materializedTexts)
+            {
+                EnsureDir(sidecar.Key);
+                if (WriteGeneratedText(sidecar.Key, sidecar.Value))
                 {
-                    AssetDatabase.ImportAsset(pair.Value, ImportAssetOptions.ForceUpdate);
+                    AssetDatabase.ImportAsset(sidecar.Key, ImportAssetOptions.ForceUpdate);
                 }
             }
 

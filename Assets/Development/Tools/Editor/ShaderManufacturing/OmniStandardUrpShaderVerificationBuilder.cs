@@ -394,6 +394,172 @@ namespace Omni.Editor.Manager
             }
         }
 
+        /// <summary>変換保証表の採点で、各列に要る前景の画素数です（背景だけの一致を合格にしない）。</summary>
+        internal const int GuaranteeMinimumColumnPixels=200;
+        internal const int GuaranteeMaximumMagentaPixels=20;
+        // 比の範囲は 6000.6.0f1 の実測（Modules.json、2026-10-07）の最小〜最大（恒等/URP の画素 0.859〜1.066、
+        // 恒等/URP の明るさ 0.944〜1.083、対数/恒等の明るさ 0.888〜1.092）に余裕を持たせて決めた。版を上げて外れたら、
+        // 範囲を広げずに原因を調べる。
+        internal const float GuaranteeIdentityPixelRatioMin=0.80f;
+        internal const float GuaranteeIdentityPixelRatioMax=1.25f;
+        internal const float GuaranteeIdentityLumaRatioMin=0.85f;
+        internal const float GuaranteeIdentityLumaRatioMax=1.15f;
+        internal const float GuaranteeLogLumaRatioMin=0.80f;
+        internal const float GuaranteeLogLumaRatioMax=1.25f;
+
+        /// <summary>変換保証表の更新器が使う、Module 1つの採点です。</summary>
+        [Serializable]
+        internal sealed class GuaranteeModuleScore
+        {
+            public string module;
+            public string scenePath;
+            public string sourcePath;
+            public int urpPixels;
+            public int identityPixels;
+            public int logPixels;
+            public float urpMeanLuma;
+            public float identityMeanLuma;
+            public float logMeanLuma;
+            public int standardUrpPixels;
+            public int standardIdentityPixels;
+            public int standardLogPixels;
+            public int errorMagentaPixels;
+            public float identityPixelRatio;
+            public float identityLumaRatio;
+            public float logLumaRatio;
+            public bool passed;
+            public string failure;
+        }
+
+        /// <summary>
+        /// 撮影の値から、変換保証表に載せてよいかを決めます（<see cref="GuaranteeModuleScore.passed"/> と理由を埋める）。
+        /// Radial と標準の撮影で3列とも前景があり、マゼンタが無く、列どうしの比が範囲に入ることを求めます。
+        /// 列は画面上の別の位置にあるので、画素どうしは比べず、画素数と平均の明るさの比だけを使います。
+        /// </summary>
+        internal static void ScoreForGuarantee(GuaranteeModuleScore score)
+        {
+            if(score==null)
+                throw new ArgumentNullException(nameof(score));
+            var reasons=new List<string>();
+            int[] foreground=
+            {
+                score.urpPixels,score.identityPixels,score.logPixels,
+                score.standardUrpPixels,score.standardIdentityPixels,score.standardLogPixels,
+            };
+            if(foreground.Any(pixels=>pixels<GuaranteeMinimumColumnPixels))
+            {
+                reasons.Add("too few foreground pixels (radial "+score.urpPixels+"/"+score.identityPixels+"/"+
+                    score.logPixels+", standard "+score.standardUrpPixels+"/"+score.standardIdentityPixels+"/"+
+                    score.standardLogPixels+" < "+GuaranteeMinimumColumnPixels+")");
+            }
+            if(score.errorMagentaPixels>GuaranteeMaximumMagentaPixels)
+                reasons.Add("error magenta "+score.errorMagentaPixels+" > "+GuaranteeMaximumMagentaPixels);
+            score.identityPixelRatio=Ratio(score.identityPixels,score.urpPixels);
+            score.identityLumaRatio=Ratio(score.identityMeanLuma,score.urpMeanLuma);
+            score.logLumaRatio=Ratio(score.logMeanLuma,score.identityMeanLuma);
+            AddRangeReason(reasons,"identity/URP pixels",score.identityPixelRatio,
+                GuaranteeIdentityPixelRatioMin,GuaranteeIdentityPixelRatioMax);
+            AddRangeReason(reasons,"identity/URP luma",score.identityLumaRatio,
+                GuaranteeIdentityLumaRatioMin,GuaranteeIdentityLumaRatioMax);
+            AddRangeReason(reasons,"log/identity luma",score.logLumaRatio,
+                GuaranteeLogLumaRatioMin,GuaranteeLogLumaRatioMax);
+            score.passed=reasons.Count==0;
+            score.failure=score.passed?null:string.Join("; ",reasons);
+        }
+
+        private static float Ratio(float numerator,float denominator)
+        {
+            return denominator>0f?numerator/denominator:float.NaN;
+        }
+
+        private static void AddRangeReason(List<string> reasons,string name,float value,float min,float max)
+        {
+            // NaN（分母が0）も範囲外として扱う。
+            if(!(value>=min&&value<=max))
+                reasons.Add(name+" ratio "+value.ToString("0.000",System.Globalization.CultureInfo.InvariantCulture)+
+                    " outside "+min.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)+".."+
+                    max.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>
+        /// 17組の Module Scene を、保存済みのまま（作り直さずに）順に開き、比較スコープで Radial と標準を撮って採点します。
+        /// 画像は <paramref name="evidenceDirectory"/>（プロジェクトからの相対）へ書きます。Scene が現行の形でなければ、
+        /// 作り直さずに止めます（追跡する Scene を更新器が書き換えないため）。開いていた Scene の構成は元へ戻します。
+        /// </summary>
+        internal static IReadOnlyList<GuaranteeModuleScore> ScoreModulesForGuarantee(string evidenceDirectory)
+        {
+            if(string.IsNullOrEmpty(evidenceDirectory))
+                throw new ArgumentException("Evidence directory is required.",nameof(evidenceDirectory));
+            string[] dirtyScenes=Enumerable.Range(0,SceneManager.sceneCount)
+                .Select(SceneManager.GetSceneAt)
+                .Where(scene=>scene.IsValid()&&scene.isLoaded&&scene.isDirty)
+                .Select(scene=>string.IsNullOrEmpty(scene.path)?scene.name:scene.path)
+                .ToArray();
+            if(dirtyScenes.Length>0)
+            {
+                throw new InvalidOperationException(
+                    "Module scoring refused because loaded Scenes have unsaved changes: "+
+                    string.Join(", ",dirtyScenes));
+            }
+
+            IReadOnlyList<ModuleSpec> entries=GetModuleSpecs();
+            if(entries.Count!=ModuleCount||entries.Any(entry=>entry.SourceShader==null))
+            {
+                throw new InvalidOperationException(
+                    ModuleCount+" URP source Shaders are required before scoring: "+
+                    string.Join(", ",entries.Where(entry=>entry.SourceShader==null).Select(entry=>entry.SourcePath)));
+            }
+
+            SceneSetup[] previousSetup=EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
+                Directory.CreateDirectory(Path.GetFullPath(evidenceDirectory));
+                var scores=new List<GuaranteeModuleScore>(entries.Count);
+                for(int index=0;index<entries.Count;index++)
+                {
+                    string modulePath=GetModuleScenePath(entries[index],index);
+                    string rootName=GetModuleRootName(entries[index],index);
+                    if(!IsCurrentModuleScene(modulePath,rootName,entries[index],index))
+                    {
+                        throw new InvalidOperationException(
+                            "Module scene is missing or outdated; run build-standard-urp-verification first: "+
+                            modulePath);
+                    }
+                    Scene module=SceneManager.GetSceneByPath(modulePath);
+                    GameObject root=module.GetRootGameObjects().First(item=>item.name==rootName);
+                    Camera camera=FindModuleCamera(module);
+                    ImageMetrics radial=CaptureModuleRoot(camera,root,modulePath,false,evidenceDirectory);
+                    ImageMetrics standard=CaptureModuleRoot(camera,root,modulePath,true,evidenceDirectory);
+                    var score=new GuaranteeModuleScore
+                    {
+                        module=Path.GetFileNameWithoutExtension(modulePath),
+                        scenePath=modulePath,
+                        sourcePath=entries[index].SourcePath,
+                        urpPixels=radial.ColumnPixels[UrpColumn],
+                        identityPixels=radial.ColumnPixels[IdentityColumn],
+                        logPixels=radial.ColumnPixels[LogColumn],
+                        urpMeanLuma=radial.ColumnMeanLuma[UrpColumn],
+                        identityMeanLuma=radial.ColumnMeanLuma[IdentityColumn],
+                        logMeanLuma=radial.ColumnMeanLuma[LogColumn],
+                        standardUrpPixels=standard.ColumnPixels[UrpColumn],
+                        standardIdentityPixels=standard.ColumnPixels[IdentityColumn],
+                        standardLogPixels=standard.ColumnPixels[LogColumn],
+                        errorMagentaPixels=radial.ErrorMagentaPixels+standard.ErrorMagentaPixels,
+                    };
+                    ScoreForGuarantee(score);
+                    scores.Add(score);
+                }
+                return scores;
+            }
+            finally
+            {
+                if(previousSetup!=null&&previousSetup.Any(item=>!string.IsNullOrEmpty(item.path)))
+                    EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
+                else
+                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+            }
+        }
+
         private static GameObject CreatePair(
             Transform parent,ModuleSpec entry,int index)
         {
@@ -1335,7 +1501,7 @@ namespace Omni.Editor.Manager
         /// （作り直した直後の1枚目で床とOmni側が欠けたまま合格した観測に対する修正）。
         /// </summary>
         private static ImageMetrics CaptureModuleRoot(Camera camera,GameObject root,string scenePath,
-            bool standard=false)
+            bool standard=false,string evidenceDirectory=null)
         {
             // Radialの列は保存せず、撮影の間だけRadial版へ差し替えます。標準の撮影も同じ差し替えで、
             // RadialCameraを無効にしたRadial版が標準と同じに描かれることを見ます。
@@ -1357,7 +1523,7 @@ namespace Omni.Editor.Manager
                     RadialGlobalRenderSystem.ApplyForCamera(camera);
                     camera.Render();
                 }
-                return CaptureModuleRootCore(camera,root,scenePath,standard);
+                return CaptureModuleRootCore(camera,root,scenePath,standard,evidenceDirectory);
             }
             }
             finally
@@ -1367,7 +1533,7 @@ namespace Omni.Editor.Manager
         }
 
         private static ImageMetrics CaptureModuleRootCore(Camera camera,GameObject root,string scenePath,
-            bool standard)
+            bool standard,string evidenceDirectory)
         {
             RadialCamera radial=camera.GetComponent<RadialCamera>();
             bool radialEnabled=radial!=null&&radial.enabled;
@@ -1397,7 +1563,7 @@ namespace Omni.Editor.Manager
                 string suffix=standard?"_Standard":string.Empty;
                 return RenderCapture(
                     camera,ModuleCaptureWidth,ModuleCaptureHeight,
-                    $"{EvidenceRoot}/Modules/{safeName}{suffix}.png",0,int.MaxValue,
+                    $"{evidenceDirectory??EvidenceRoot+"/Modules"}/{safeName}{suffix}.png",0,int.MaxValue,
                     ComputeColumnBoundaries(camera,root));
             }
             finally

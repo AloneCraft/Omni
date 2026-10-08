@@ -1,6 +1,6 @@
 # Shader 変換保証（同梱カタログの廃止）
 
-- 状態: 一部実装（2026-10-07）。同梱カタログの廃止と、利用者の環境での生成は実装した。変換保証表（指紋・規約の版・判定）、TMP／Graphの保証の拡張は未実装です（Player Buildの前の準備は実装済み）。判断は 2026-10-04 のユーザー判断で確定しています。
+- 状態: 一部実装（2026-10-07）。同梱カタログの廃止と、利用者の環境での生成は実装した。変換保証表（指紋・規約の版・判定、P3）は実装しました（2026-10-09。Unityでの検証と表の記入は未了）。TMP／Graphの保証の拡張（P5）は未実装です（Player Buildの前の準備は実装済み）。判断は 2026-10-04 のユーザー判断で確定しています。
 - 現行の仕様は [RadialGenerator.md](../RadialGenerator.md) と [ShaderAndMaterialWorkflow.md](../../Assets/Omni/Documentation/ShaderAndMaterialWorkflow.md) のままです。実装したら、そちらを更新してこの文書の該当部分を消します。
 
 ## 目的
@@ -93,7 +93,7 @@ URP 標準 Shader の Radial 版を「変換済みの写し（カタログ）」
 ### 生成とビルド
 
 - 対数への切替時に、必要な物だけを `Assets/Radial`（追跡しない）へ生成します。
-- Player ビルドの前に、足りない物を生成します。clean clone や CI では `Assets/Radial` が空だからです。
+- Player ビルドの前に、生成物が揃っていても作り直しを頼みます（ドメインに1回）。clean clone や CI では `Assets/Radial` が空で、揃っていても古い変換器の出力かもしれないからです。判定は生成の門の中でだけ付きます。
 - `OmniShaderCatalog` の Resources での同梱をやめます。Player へは使う物だけを入れます。`OmniBuildShaderClosure` の目録への依存と、Runtime の `OmniShaderCatalog` の役割を見直します。
 - 開発専用の製造器は、保証表を更新する道具に変えます。新しい版で変換し、比較 Scene で検証し、合格したら指紋と Run ID を保証表へ追記します。
 - 同梱を受け入れる検査（`OmniDistributionPackageBuilder`）からは、`Assets/Omni/Radial` の Shader と HLSL を外します。

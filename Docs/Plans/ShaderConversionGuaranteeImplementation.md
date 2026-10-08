@@ -1,6 +1,6 @@
 # Shader 変換保証の実装計画
 
-- 状態: 実施中（2026-10-07）。P0、P1、P2は済み。P4のうち「カタログの削除と切替時の生成への置換」は済み（P3の保証表より先に実施した。計画の順序とは違う）。Player Buildの準備（`OmniRadialBuildPreparation`）も済み（2026-10-08）。保証表（P3）、P5、P6は未実施。進捗と残りは`CurrentWork.md`のSHADER-CONVERT-001にあります。
+- 状態: 実施中（2026-10-07）。P0、P1、P2は済み。P4のうち「カタログの削除と切替時の生成への置換」は済み（P3の保証表より先に実施した。計画の順序とは違う）。Player Buildの準備（`OmniRadialBuildPreparation`）も済み（2026-10-08）。P3（変換規約と保証表）は実装した（2026-10-09。Unityでのテストと保証表の記入、Gateは未了）。P5、P6は未実施。進捗と残りは`CurrentWork.md`のSHADER-CONVERT-001にあります。
 - 計画との違い（2026-10-07）:
   - Module Sceneは22ではなく17（＋変換不能の負例1）。カタログを参照していたVerificationの29件は、Moduleの`_Omni`17件と`_ClosureOmni`3件、Lightingの`Omni*.mat`9件。
   - Lightingの`Omni*.mat`は削除せず、名前とGUIDを保ったままURP Litへ戻し、Radial版の候補として登録した（Scene・ベイクを作り直さないため）。実行中にURPとRadialを切り替えるLightingの検証のため、PlayとPlayer Buildでも比較スコープを当てる（ユーザー判断 2026-10-07）。
@@ -95,39 +95,18 @@
   - 各デモを標準へ戻し、全体切替で対数へ切り替えた後の撮影が、戻す前と一致すること。物体の画素があることも確かめます。
   - 参照 0 件のテストが合格すること。
 
-## P3: 変換規約と保証表の骨格（カタログと並走）
+## P3: 変換規約と保証表（実装済み・未検証、2026-10-09）
 
-- 新しく作る型（Editor、製品）:
-  - `OmniConversionFamily`: `UrpShaderLab`、`UrpShaderGraph`、`Vfx`、`Tmp`
-  - `IOmniConversionRule`: Id、系統、版、扱える元の範囲（指紋の集合とパッケージの版の範囲）、アンカー、出力の形式の版、変換
-  - `OmniConversionRuleRegistry`: 系統ごとの規約の一覧、規約の選び方、引退した規約の扱い
-  - `OmniSourceFingerprint`: include の閉包の指紋。改行を正規化して取ります。製造器と Terrain の閉包にある指紋の処理を1つにまとめます
-  - `OmniRadialContractVersion`: `Assets/Omni/Runtime/Sharders` の HLSL から作る指紋。VFX の custom dependency と同じ作り方です
-  - `OmniConversionGuaranteeTable`: 製品の Editor 用の JSON。置き場所は `Assets/Omni/Converter/Guarantees/` で、Resources には置きません
-  - `OmniConversionVerdict`: `Guaranteed`、`ValidatedOnly`、`Unconvertible` と、その理由
-- 最初に作る規約:
-  - `Urp.17_6`: 手書き Shader 17本、Decal Graph、SSAO、Terrain の閉包
-    - 今の `OmniShaderGenerator` の製品向けの生成を包みます。
-    - `OmniSrpShaderBatchGenerator` の一覧と、`OmniTerrainShaderClosureGenerator` を製品へ移します。
-  - `UrpGraph.17_6`: URP 同梱の Graph 5本。今の一般の注入器を包みます。
-  - `Vfx.17_6`: 今のパッチ（schema 7）を包みます。指紋の対象は、VFX パッケージの Shader の雛形と patcher の schema です。
-  - `Tmp.Ugui2_6`: TMP の原本の Shader
-    - 原本の指紋は、ugui パッケージの `TMP Essential Resources.unitypackage` から取れます。
-    - 判定には、保証表に記録した指紋を使います。
-- 判定の表示:
-  - Manager の上部、Console、ビルドログに出します。
-  - 「検査のみ合格」と「変換不能」では、版、使った規約、指紋が違うファイルを示します。
-- この段では、判定を記録するだけにします（並走）。変換は今までどおりカタログを使い、各 Shader の判定を Console に出すだけです。
-- 製造器を、保証表を更新する道具へ変えます。
-  - `OmniStandardUrpShaderManufacturer` を、Development の `OmniConversionGuaranteeUpdater` にします。
-  - 流れ: 規約で変換する → P1 のスコープで比較 Scene を撮影し、採点する → 合格した行の（元の指紋、規約の版、約束の版）から、出力の指紋と Run ID を保証表へ書く。
-- テスト:
-  - 指紋の正規化（改行の違いで同じ値になること）
-  - 規約の選び方（指紋が一致、版の範囲内、範囲より新しい、引退した規約しか合わない）
-  - 部分変換をしないこと（アンカーが1つでも合わなければ変換不能）
-  - 保証表の読み込みと、壊れた表は Fail Closed になること
-- Gate:
-  - 今の環境で、URP 18本、SSAO、Graph 5本、VFX の各出力の判定が全て `Guaranteed` になること。保証表は、ここで撮影した Run ID で埋めます。
+- 実装した物（現行の規則は [RadialGenerator.md](../RadialGenerator.md) の「変換保証」、Gate の手順は [Verification.md](../Verification.md) の Gate の表の「変換保証表の更新」の行）:
+  - 指紋: `OmniFingerprintText`（改行と BOM の正規化、出力と約束の版は本体の根を `{omni}/` に置き換える）、`OmniLogicalKey`、`OmniSourceFingerprints`（ShaderLab の include の閉包は Manager の `OmniShaderLabClosureCollector` が登録）、`OmniRadialContractVersion`（`Runtime/Sharders` の HLSL と epoch）。
+  - 規約: `OmniConversionRuleRegistry` に `Urp.17_6`（17本と SSAO）、`UrpGraph.17_6`（Graph 5本と Decal Graph）、`Vfx.17_6`、`Tmp.Ugui2_6`（原本は規約が持つ本文の指紋で見分ける）をコードで凍結した。
+  - 判定: `OmniConversionGuarantee.RunGuarded` が `OmniShaderGenerator.Generate`／`GenerateSsao` を包み、その中でだけ判定を作る。VFX は `EvaluateVfxAssets`。変換不能の元には古い生成物を使わない。
+  - 保証表: `OmniConversionGuaranteeTable`（壊れた表は全体を使わない）。同梱は空の有効な表。
+  - 表示: `OmniConversionReport`（Console とビルドログ）、Manager の通知（`OmniConversionGuaranteeNotices`）。
+  - 更新器: `OmniConversionGuaranteeUpdater`（`update-conversion-guarantees`、`report-conversion-verdicts`）。製造器を変えるのではなく新しく作った（製造器は P4 で削除済み）。
+- 残り（Gate）:
+  - `run-shader-pipeline-validator-tests` で、追加した9クラスが実行されて合格すること（結果 XML の完全修飾名で確かめる）。
+  - `update-conversion-guarantees` と `update-conversion-guarantees:vfx` で保証表を埋め、除外以外の判定が全て `Guaranteed` になること。SSAO と Decal Graph は自動の採点器が無いので除外に載せる（「SSAO が Guaranteed」は満たさない）。VFX の `VFXBasicCubeOutput`（05_UnlitCube）も除外に載せる。
   - P1 の Gate を、もう一度全て通すこと。
 
 ## P4: 切替時の生成へ置き換え、カタログを削除する

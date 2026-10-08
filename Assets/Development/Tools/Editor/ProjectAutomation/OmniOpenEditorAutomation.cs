@@ -1185,6 +1185,27 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            // "update-conversion-guarantees[:urp|graph|urp,graph|vfx]": 変換保証表の行を作り直す（開発専用、6000.6.4f1 だけ）。
+            // 既定は urp,graph。VFX は Module ごとに Play Mode をまたぐので、別に1回流す。
+            const string conversionGuaranteeCommand = "update-conversion-guarantees";
+            if (command == conversionGuaranteeCommand ||
+                command.StartsWith(conversionGuaranteeCommand + ":", StringComparison.Ordinal))
+            {
+                string families = command.Length > conversionGuaranteeCommand.Length
+                    ? command.Substring(conversionGuaranteeCommand.Length + 1).Trim()
+                    : OmniConversionGuaranteeUpdater.DefaultFamilies;
+                string summary = null;
+                StartEditorCoroutine(id, OmniConversionGuaranteeUpdater.Run(families, text => summary = text),
+                    () => summary ?? "Conversion guarantee update finished without a summary.");
+                return;
+            }
+
+            if (command == "report-conversion-verdicts")
+            {
+                WriteResponse(id, true, OmniConversionGuaranteeUpdater.ReportVerdicts());
+                return;
+            }
+
             if (command == "capture-shader-graph-samples")
             {
                 string summary = null;
@@ -1625,6 +1646,20 @@ public static class OmniOpenEditorAutomation
                         "RadialCameraMotionVectors_UnmapsDepthAndRemapsPreviousCameraPacket",
                         "Omni.Editor.Manager.Tests.UpstreamContractTests." +
                         "UrpParticleShaders_DoNotInventUnsupportedMotionVectorPasses",
+                        // 変換保証表（指紋・規約・判定・門・表・表示・Build の準備・更新器）。
+                        "Omni.Editor.Manager.Tests.OmniFingerprintTests",
+                        "Omni.Editor.Manager.Tests.OmniShaderLabClosureTests",
+                        "Omni.Editor.Manager.Tests.OmniConversionRuleRegistryTests",
+                        "Omni.Editor.Manager.Tests.OmniConversionEvaluateTests",
+                        "Omni.Editor.Manager.Tests.OmniConversionGateTests",
+                        "Omni.Editor.Manager.Tests.OmniConversionGuaranteeTableTests",
+                        "Omni.Editor.Manager.Tests.OmniConversionNoticeTests",
+                        "Omni.Editor.Manager.Tests.OmniRadialBuildPreparationTests",
+                        "Omni.Editor.Manager.Tests.OmniConversionGuaranteeUpdaterTests",
+                        // 変換保証の文面（ja.po の追加分）と通知パネルの回帰（統合仕様 I 節の「既存（回帰）」）。
+                        "Omni.Editor.Manager.Tests.OmniL10nTests." +
+                        "Tr_SourceLiteralsHaveJapaneseCatalogEntries",
+                        "Omni.Editor.Manager.Tests.OmniManagerNoticeLayoutTests",
                     });
                 return;
             }

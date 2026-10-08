@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Omni.Converter;
+using Omni.Converter.Guarantees;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -22,7 +23,11 @@ namespace Omni.Editor.Build
     /// </para>
     /// <para>
     /// <see cref="Prepare"/>を通らずに足りない状態でビルドを始めると、<see cref="OmniRadialBuildPreparationGuard"/>が
-    /// 理由を示してビルドを止めます（Fail Closed）。ビルドの最中には生成しません。
+    /// 理由を示してビルドを止めます（Fail Closed）。「変換不能」の判定があるときも止めます。ビルドの最中には生成しません。
+    /// </para>
+    /// <para>
+    /// 変換保証の判定（保証済み／検査のみ合格／変換不能）は、ビルドログの<c>[Omni][Build Preparation]</c>に系統ごとの1行で出します。
+    /// 「検査のみ合格」ではビルドを止めません。
     /// </para>
     /// <para>
     /// 対数が要るかは、次のどれかで判断します。Managerが対数を記録している／ビルドするSceneがRadialCameraを持つ／
@@ -81,9 +86,10 @@ namespace Omni.Editor.Build
         }
 
         /// <summary>
-        /// 対数が要るビルドの前に、足りない対数版を生成し、読み込み済みのSSAO featureのshader cacheを共有resourceへ揃えます。
-        /// 生成できない、または生成後も揃わないときは<see cref="BuildFailedException"/>を投げます（ビルドを始めてはいけません）。
-        /// 対数が要らなければ何もしません。
+        /// 対数が要るビルドの前に、対数版を今の変換器で作り直し、変換保証の判定をビルドログへ系統ごとに1行で出し、
+        /// 読み込み済みのSSAO featureのshader cacheを共有resourceへ揃えます。
+        /// 生成できない、「変換不能」がある、または生成後も揃わないときは<see cref="BuildFailedException"/>を投げます
+        /// （ビルドを始めてはいけません）。「検査のみ合格」では止めません。対数が要らなければ何もしません。
         /// </summary>
         /// <param name="scenePaths">ビルドするScene。nullまたは空ならBuild Settingsで有効なSceneです。</param>
         public static void Prepare(IReadOnlyList<string> scenePaths = null)
@@ -99,43 +105,326 @@ namespace Omni.Editor.Build
                 return;
             }
 
-            OmniSsaoResourceAdapter.SynchronizeLoadedFeatures();
-            if (TryVerify(out _))
-            {
-                return;
-            }
-
-            Debug.Log($"[Omni][Build Preparation] 対数版の標準URP Shaderを生成します（理由: {why}）。");
+            // 生成物が揃っていても作り直しを頼みます。古い変換器の出力をそのままビルドに入れないためと、
+            // 変換保証の判定は生成の門の中でだけ付くためです。作り直しはEditorのドメインにつき1回です。
+            Debug.Log($"[Omni][Build Preparation] 対数版の標準URP Shaderを用意します（理由: {why}）。");
             var failures = new List<string>();
-            foreach (string source in EnumerateSources())
+            var sources = new List<string>(EnumerateSources());
+            foreach (string source in sources)
             {
-                if (OmniStandardUrpSources.EnsureGenerated(
-                        source.Substring(OmniStandardUrpSources.UrpPrefix.Length), out string reason) == null)
+                if (EnsureGenerated(source.Substring(OmniStandardUrpSources.UrpPrefix.Length), out string reason) == null)
                 {
                     failures.Add($"{source}: {reason}");
                 }
             }
 
+            // 標準の一覧の外でも、ビルドするSceneが生成物を参照している保証表の対象（URP同梱のGraph 5本、TMPの原本）は、
+            // 同じく作り直して判定を付けます（古い変換器の出力や、変換不能と記録された元の生成物をビルドに入れないため）。
+            List<string> sceneSources = CollectClassifiedSceneSources(scenes);
+            foreach (string source in sceneSources)
+            {
+                if (!EnsureClassifiedGenerated(source, out string reason))
+                {
+                    failures.Add($"{source}: {reason}");
+                }
+            }
+
+            // SSAOはSceneではなくURPの共有resourceから使われます。生成物が接続されているなら、このドメインで作り直して判定を付けます。
+            // 接続の検査（featureのcacheを含む）はビルドの検査（OmniForwardRenderingPathValidator）が行うので、ここは作り直しだけです
+            // （featureのcacheは、保存の後で揃えます）。
+            bool ssaoConnected = OmniSsaoResourceAdapter.IsConnectedToGenerated();
+            if (ssaoConnected && !OmniSsaoResourceAdapter.TryRegenerateConnected(out string ssaoError))
+            {
+                failures.Add($"{OmniStandardUrpSources.Ssao}: {ssaoError}");
+            }
+
+            List<string> vfxAssets = CollectRadialSceneVfxAssets(scenes);
+            if (vfxAssets.Count > 0)
+            {
+                OmniConversionGuarantee.EvaluateVfxAssets(vfxAssets);
+            }
+
             AssetDatabase.SaveAssets();
+            // 読み込み済みのSSAO featureのshader cacheを共有resourceへ揃えます。通常の同期は描画の直前なので、描画の起きない
+            // 背面のEditorやbatchmodeでは古いまま残り、ビルドの検査（OmniForwardRenderingPathValidator）で止まります。
+            // 上の作り直しの書き込みはprojectChangedで揃え直しの印を立て直し、その揃え直しは次の描画まで起きないので、
+            // 作り直しの前ではなく、作り直しと保存の後（ビルドの検査の前の最後）で1回だけ揃えます。
+            OmniSsaoResourceAdapter.SynchronizeLoadedFeatures();
+            var items = new List<string>(sources);
+            items.AddRange(sceneSources);
+            if (ssaoConnected)
+            {
+                items.Add(OmniStandardUrpSources.Ssao);
+            }
+
+            items.AddRange(vfxAssets);
+            VerdictSummary verdicts = CollectVerdicts(items);
+            LogVerdicts(verdicts);
+
             string verifyReason = string.Empty;
-            if (failures.Count == 0 && TryVerify(out verifyReason))
+            if (failures.Count == 0 && verdicts.Unconvertible.Count == 0 && TryVerify(out verifyReason))
             {
                 Debug.Log("[Omni][Build Preparation] 対数版の標準URP Shaderが揃いました。");
                 return;
             }
 
-            var message = new StringBuilder("対数版の標準URP Shaderを用意できないため、Player Buildを中止しました。");
+            var message = new StringBuilder("対数版の標準URP Shader・VFXを用意できないため、Player Buildを中止しました。");
             foreach (string failure in failures)
             {
                 message.Append("\n  ・").Append(failure);
             }
 
-            if (failures.Count == 0)
+            AppendUnconvertible(message, verdicts, failures);
+            if (failures.Count == 0 && verdicts.Unconvertible.Count == 0)
             {
                 message.Append('\n').Append(verifyReason);
             }
 
             throw new BuildFailedException(message.ToString());
+        }
+
+        /// <summary>生成器を差し替えるテスト用の型です（<see cref="OmniStandardUrpSources.EnsureGenerated"/>と同じ形）。</summary>
+        internal delegate Shader GenerateForTests(string urpRelativePath, out string reason);
+
+        private static GenerateForTests s_GenerateOverride;
+        private static Func<string, OmniConversionVerdict> s_VerdictOverride;
+
+        /// <summary>
+        /// 生成器と判定の読み先を差し替えます。null の引数は差し替えません。Dispose で元に戻します。
+        /// </summary>
+        internal static IDisposable OverrideForTests(GenerateForTests generate, Func<string, OmniConversionVerdict> verdicts)
+        {
+            GenerateForTests previousGenerate = s_GenerateOverride;
+            Func<string, OmniConversionVerdict> previousVerdicts = s_VerdictOverride;
+            if (generate != null) s_GenerateOverride = generate;
+            if (verdicts != null) s_VerdictOverride = verdicts;
+            return new Restore(() =>
+            {
+                s_GenerateOverride = previousGenerate;
+                s_VerdictOverride = previousVerdicts;
+            });
+        }
+
+        /// <summary>ビルドの項目ごとの判定です。判定が無い項目は<see cref="Missing"/>に入ります。</summary>
+        internal sealed class VerdictSummary
+        {
+            public readonly List<OmniConversionVerdict> Verdicts = new List<OmniConversionVerdict>();
+            public readonly List<OmniConversionVerdict> Unconvertible = new List<OmniConversionVerdict>();
+            public readonly List<string> Missing = new List<string>();
+        }
+
+        /// <summary>判定の写しを読むだけで、生成も指紋の計算もしません（Guardからも呼びます）。</summary>
+        internal static VerdictSummary CollectVerdicts(IEnumerable<string> items)
+        {
+            var summary = new VerdictSummary();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string item in items)
+            {
+                if (string.IsNullOrEmpty(item) || !seen.Add(item)) continue;
+                OmniConversionVerdict verdict = LookupVerdict(item);
+                if (verdict == null)
+                {
+                    summary.Missing.Add(item);
+                    continue;
+                }
+
+                summary.Verdicts.Add(verdict);
+                if (verdict.kind == OmniConversionVerdictKind.Unconvertible) summary.Unconvertible.Add(verdict);
+            }
+
+            return summary;
+        }
+
+        /// <summary>系統ごとに1行、判定の無い項目があれば警告を1行出します。</summary>
+        internal static void LogVerdicts(VerdictSummary summary)
+        {
+            var families = new List<OmniConversionFamily>();
+            foreach (OmniConversionVerdict verdict in summary.Verdicts)
+            {
+                if (!families.Contains(verdict.family)) families.Add(verdict.family);
+            }
+
+            families.Sort();
+            foreach (OmniConversionFamily family in families)
+            {
+                Debug.Log(OmniConversionReport.BuildLogLine(family, summary.Verdicts));
+            }
+
+            if (summary.Missing.Count > 0)
+            {
+                Debug.LogWarning(MissingVerdictsMessage(summary.Missing));
+            }
+        }
+
+        internal static string MissingVerdictsMessage(List<string> missing)
+        {
+            var message = new StringBuilder("[Omni][Build Preparation] 変換保証の判定がありません（")
+                .Append(missing.Count).Append(" 件）。保証済みとは扱いません。")
+                .Append("OmniRadialBuildPreparation.Prepare() を通すと、生成と同時に判定が付きます:");
+            int shown = Math.Min(missing.Count, 5);
+            for (int index = 0; index < shown; index++)
+            {
+                message.Append("\n  ・").Append(missing[index]);
+            }
+
+            if (missing.Count > shown)
+            {
+                message.Append("\n  ・…（ほか ").Append(missing.Count - shown).Append(" 件）");
+            }
+
+            return message.ToString();
+        }
+
+        internal static void AppendUnconvertible(StringBuilder message, VerdictSummary summary, List<string> alreadyListed)
+        {
+            foreach (OmniConversionVerdict verdict in summary.Unconvertible)
+            {
+                string prefix = verdict.item + ":";
+                if (alreadyListed != null && alreadyListed.Exists(line => line.StartsWith(prefix, StringComparison.Ordinal)))
+                {
+                    continue;
+                }
+
+                message.Append("\n  ・").Append(verdict.item).Append(": 変換不能（")
+                    .Append(OmniConversionReport.FamilyLabel(verdict.family));
+                if (!string.IsNullOrEmpty(verdict.ruleId)) message.Append("、").Append(verdict.ruleId);
+                message.Append("）");
+                if (!string.IsNullOrEmpty(verdict.detail)) message.Append(" ").Append(verdict.detail);
+            }
+        }
+
+        /// <summary>
+        /// ビルドするSceneのうちRadialCameraを使うものが参照する<c>.vfx</c>です。
+        /// VFXの検査（<c>RadialVfxBuildValidator</c>）と同じく、RadialCameraの無いSceneのVFXは対象にしません。
+        /// </summary>
+        internal static List<string> CollectRadialSceneVfxAssets(IReadOnlyList<string> scenes)
+        {
+            var assets = new List<string>();
+            foreach (string scenePath in scenes)
+            {
+                string[] dependencies = AssetDatabase.GetDependencies(scenePath, true);
+                bool radialScene = false;
+                for (int index = 0; index < dependencies.Length && !radialScene; index++)
+                {
+                    radialScene = dependencies[index].EndsWith("/" + RadialCameraScriptName, StringComparison.Ordinal);
+                }
+
+                if (!radialScene) continue;
+                for (int index = 0; index < dependencies.Length; index++)
+                {
+                    string dependency = dependencies[index];
+                    if (dependency.EndsWith(".vfx", StringComparison.OrdinalIgnoreCase) && !assets.Contains(dependency))
+                    {
+                        assets.Add(dependency);
+                    }
+                }
+            }
+
+            assets.Sort(StringComparer.Ordinal);
+            return assets;
+        }
+
+        /// <summary>
+        /// Guardが判定を読む項目です。標準URPの元、ビルドするSceneが生成物を参照する保証表の対象（Graph 5本、TMPの原本）、
+        /// 共有resourceへ接続したSSAO、Radial Sceneが参照するVFXです。
+        /// </summary>
+        internal static List<string> ItemsForGuard(IReadOnlyList<string> scenes)
+        {
+            var items = new List<string>(EnumerateSources());
+            items.AddRange(CollectClassifiedSceneSources(scenes));
+            if (OmniSsaoResourceAdapter.IsConnectedToGenerated())
+            {
+                items.Add(OmniStandardUrpSources.Ssao);
+            }
+
+            items.AddRange(CollectRadialSceneVfxAssets(scenes));
+            return items;
+        }
+
+        /// <summary>
+        /// ビルドするSceneが参照する対数の生成物（<c>Assets/Radial/User</c>）のうち、標準の一覧（<see cref="EnumerateSources"/>）の外にある、
+        /// 保証表の対象の元です（URP同梱のGraph 5本、TMPの原本）。生成先の規則
+        /// （<see cref="RadialMaterialConverter.GetOmniOutputPath"/>）から元を逆に引き、規則で同じ生成先に戻るものだけを数えます。
+        /// SSAOはSceneから参照されず共有resourceで使うので、ここには入れません（汎用の生成器はSSAOを生成しないため）。
+        /// </summary>
+        internal static List<string> CollectClassifiedSceneSources(IReadOnlyList<string> scenes)
+        {
+            var standard = new HashSet<string>(EnumerateSources(), StringComparer.OrdinalIgnoreCase);
+            var sources = new SortedSet<string>(StringComparer.Ordinal);
+            string root = OmniGeneratedAssetPaths.UserShaderRoot + "/";
+            foreach (string scenePath in scenes ?? Array.Empty<string>())
+            {
+                if (string.IsNullOrEmpty(scenePath))
+                {
+                    continue;
+                }
+
+                foreach (string dependency in AssetDatabase.GetDependencies(scenePath, true))
+                {
+                    if (!dependency.StartsWith(root, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    string rest = dependency.Substring(root.Length);
+                    foreach (string candidate in new[] { "Packages/" + rest, "Assets/" + rest })
+                    {
+                        if (standard.Contains(candidate) ||
+                            string.Equals(candidate, OmniStandardUrpSources.Ssao, StringComparison.OrdinalIgnoreCase) ||
+                            !string.Equals(RadialMaterialConverter.GetOmniOutputPath(candidate), dependency,
+                                StringComparison.Ordinal) ||
+                            !OmniConversionRuleRegistry.TryClassify(candidate, out OmniConversionItem item))
+                        {
+                            continue;
+                        }
+
+                        sources.Add(item.Item);
+                    }
+                }
+            }
+
+            return new List<string>(sources);
+        }
+
+        private static bool EnsureClassifiedGenerated(string source, out string reason)
+        {
+            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(source);
+            if (shader == null)
+            {
+                reason = "The source shader is missing: " + source;
+                return false;
+            }
+
+            return RadialMaterialPreparationService.TryResolveRadialShader(shader, true, out _, out _, out reason);
+        }
+
+        private static Shader EnsureGenerated(string urpRelativePath, out string reason)
+        {
+            return s_GenerateOverride != null
+                ? s_GenerateOverride(urpRelativePath, out reason)
+                : OmniStandardUrpSources.EnsureGenerated(urpRelativePath, out reason);
+        }
+
+        private static OmniConversionVerdict LookupVerdict(string item)
+        {
+            if (s_VerdictOverride != null) return s_VerdictOverride(item);
+            return OmniConversionGuarantee.TryGetVerdict(item, out OmniConversionVerdict verdict) ? verdict : null;
+        }
+
+        private sealed class Restore : IDisposable
+        {
+            private Action m_Restore;
+
+            public Restore(Action restore)
+            {
+                m_Restore = restore;
+            }
+
+            public void Dispose()
+            {
+                m_Restore?.Invoke();
+                m_Restore = null;
+            }
         }
 
         /// <summary>生成物が揃っていて、生成を伴わずにビルドを始められるかを返します（生成はしません）。</summary>
@@ -254,8 +543,8 @@ namespace Omni.Editor.Build
     }
 
     /// <summary>
-    /// 対数が要るビルドで、対数版の標準URP Shaderが揃っていなければビルドを止めます（Fail Closed）。
-    /// 生成はしません。<see cref="OmniRadialBuildPreparation.Prepare"/>を先に呼びます。
+    /// 対数が要るビルドで、対数版の標準URP Shaderが揃っていない、または「変換不能」の判定があればビルドを止めます（Fail Closed）。
+    /// 生成も判定の計算もしません。<see cref="OmniRadialBuildPreparation.Prepare"/>を先に呼びます。
     /// </summary>
     internal sealed class OmniRadialBuildPreparationGuard : IPreprocessBuildWithReport
     {
@@ -276,6 +565,23 @@ namespace Omni.Editor.Build
                     "対数版の標準URP Shaderが揃っていないため、Player Buildを中止しました（理由: " + why + "）。\n" +
                     reason + "\nビルドの前に OmniRadialBuildPreparation.Prepare() を呼ぶか、" +
                     "Build SettingsからBuildしてください。");
+            }
+
+            // 判定は読むだけです。判定が無い（Prepareを通っていない）ときは、既存のBuildPlayerの流れを壊さないよう警告に留めます。
+            OmniRadialBuildPreparation.VerdictSummary verdicts =
+                OmniRadialBuildPreparation.CollectVerdicts(OmniRadialBuildPreparation.ItemsForGuard(scenes));
+            if (verdicts.Unconvertible.Count > 0)
+            {
+                var message = new StringBuilder(
+                    "対数レンダリングへ変換できない物があるため、Player Buildを中止しました（理由: " + why + "）。");
+                OmniRadialBuildPreparation.AppendUnconvertible(message, verdicts, null);
+                message.Append("\n外れたアンカーは Console の [OmniShaderGen] を見てください。");
+                throw new BuildFailedException(message.ToString());
+            }
+
+            if (verdicts.Missing.Count > 0)
+            {
+                Debug.LogWarning(OmniRadialBuildPreparation.MissingVerdictsMessage(verdicts.Missing));
             }
         }
     }

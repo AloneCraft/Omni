@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
 using System.Reflection;
+using Omni.Converter.Guarantees;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -21,9 +23,29 @@ namespace Omni.Editor.Build
             "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ScreenSpaceAmbientOcclusion.shader";
 
         private static System.Func<string> s_Generator;
+        // このドメインで現在の変換器で作り直したか。生成に成功したときだけ立てます。
+        private static bool s_Regenerated;
 
         /// <summary>SSAO shaderの生成器を登録します（Managerが登録。Editor assemblyはManagerを参照しません）。</summary>
         internal static void RegisterGenerator(System.Func<string> generator) => s_Generator = generator;
+
+        /// <summary>テストが、ドメインに1回の作り直しの記録を消します。</summary>
+        internal static void ResetRegenerationForTests() => s_Regenerated = false;
+
+        /// <summary>このドメインで、現在の変換器による作り直し（と判定の記録）に成功したかです。</summary>
+        internal static bool RegeneratedInThisDomain => s_Regenerated;
+
+        /// <summary>
+        /// 共有resourceが、利用者の環境に生成したSSAO shaderを指しているかを返します（生成も保存もしません）。
+        /// 指していれば、その生成物は対数の描画とPlayer Buildで使われます。
+        /// </summary>
+        internal static bool IsConnectedToGenerated()
+        {
+            if (!TryGetResources(out object resources, out _))
+                return false;
+            Shader current = s_Field.GetValue(resources) as Shader;
+            return current != null && AssetDatabase.GetAssetPath(current) == GeneratedShaderPath;
+        }
 
         private const string ResourceTypeName =
             "UnityEngine.Rendering.Universal.ScreenSpaceAmbientOcclusionCoreResources";
@@ -143,8 +165,9 @@ namespace Omni.Editor.Build
                 s_Property == null || s_Property.PropertyType != typeof(Shader) ||
                 s_Property.SetMethod == null)
             {
-                error =
-                    $"URP 17.6 SSAO resource contract changed at {FieldName}/{PropertyName}.";
+                error = OmniL10n.Tr(
+                    "The SSAO resource contract of rule {0} changed at {1}/{2}.",
+                    OmniConversionRuleRegistry.UrpRuleId, FieldName, PropertyName);
                 return false;
             }
 
@@ -157,7 +180,9 @@ namespace Omni.Editor.Build
             if (s_FeatureShader?.FieldType != typeof(Shader) ||
                 s_PassMaterial?.FieldType != typeof(Material))
             {
-                error = "URP 17.6 SSAO feature/pass cache contract changed.";
+                error = OmniL10n.Tr(
+                    "The SSAO feature/pass cache contract of rule {0} changed.",
+                    OmniConversionRuleRegistry.UrpRuleId);
                 return false;
             }
 
@@ -190,9 +215,12 @@ namespace Omni.Editor.Build
 
             TryHealMissingGenerated(out _);
             Shader product = AssetDatabase.LoadAssetAtPath<Shader>(GeneratedShaderPath);
-            if (product == null && s_Generator != null)
+            // 生成物があっても、ドメインに1回は現在の変換器で作り直して判定を記録します（どの変換器で作ったかが分からない
+            // 古い生成物を、そのまま接続しないため）。生成に失敗したら古い生成物は使いません。
+            if (product == null || !s_Regenerated)
             {
-                s_Generator();
+                if (!TryRegenerate(out error))
+                    return false;
                 product = AssetDatabase.LoadAssetAtPath<Shader>(GeneratedShaderPath);
             }
 
@@ -215,6 +243,66 @@ namespace Omni.Editor.Build
             s_Property.SetValue(resources, product);
             SaveAndReinitialize();
             return TryValidateInstalled(out error);
+        }
+
+        /// <summary>
+        /// 共有resourceへ接続済みの生成物を、このドメインでまだ作り直していなければ、今の変換器（判定を記録する門）で作り直します。
+        /// 接続も保存もしません（同じパス・同じGUIDへ書くので接続はそのまま有効です）。接続していないときは何もしません。
+        /// 作り直しに失敗したら、古い生成物を外してfalseを返します（前のドメインの変換器の出力を使い続けないため）。
+        /// </summary>
+        internal static bool TryRegenerateConnected(out string error)
+        {
+            error = string.Empty;
+            if (s_Regenerated || !IsConnectedToGenerated())
+                return true;
+            return TryRegenerate(out error);
+        }
+
+        // 現在の変換器で作り直します。成功したときだけ、このドメインで作り直した印を立てます。
+        private static bool TryRegenerate(out string error)
+        {
+            if (s_Generator == null)
+            {
+                error = OmniL10n.Tr("The Omni SSAO shader generator is not registered.");
+                DisconnectStaleGenerated();
+                return false;
+            }
+
+            if (string.IsNullOrEmpty(s_Generator()))
+            {
+                error = OmniL10n.Tr(
+                    "Omni SSAO shader generation failed under rule {0}; see [OmniShaderGen] in the Console. " +
+                    "The previously generated shader is not used.",
+                    OmniConversionRuleRegistry.UrpRuleId);
+                // 前のドメインで接続した古い生成物が共有resourceに残っていると、失敗しても描画とPlayer Buildで使われ続けます。
+                DisconnectStaleGenerated();
+                return false;
+            }
+
+            s_Regenerated = true;
+            error = string.Empty;
+            return true;
+        }
+
+        /// <summary>
+        /// 作り直しに失敗したとき、共有resourceが前に接続した生成物を指していれば、URP原本へ戻します（Fail Closed）。
+        /// 他の所有者が設定した値は変えません。戻した後は対数のPlayer Buildを
+        /// <see cref="OmniForwardRenderingPathValidator"/>が止めます。
+        /// </summary>
+        private static void DisconnectStaleGenerated()
+        {
+            if (!IsConnectedToGenerated())
+                return;
+            if (TryRestore(out string restoreError))
+            {
+                Debug.LogWarning(
+                    "[Omni SSAO] The Omni SSAO shader could not be regenerated with the current converter; " +
+                    "restored the URP SSAO shader instead of keeping the previously generated one.");
+            }
+            else
+            {
+                Debug.LogWarning("[Omni SSAO] Could not disconnect the previously generated SSAO shader: " + restoreError);
+            }
         }
 
         internal static bool TryValidateInstalled(out string error)

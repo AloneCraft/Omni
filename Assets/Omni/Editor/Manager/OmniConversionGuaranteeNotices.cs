@@ -1,0 +1,68 @@
+using System.Collections.Generic;
+using Omni.Converter.Guarantees;
+using Omni.Localization;
+
+namespace Omni.Editor.Manager
+{
+    /// <summary>
+    /// 変換保証の判定を、Omni Manager の通知パネルの項目にします。
+    /// </summary>
+    /// <remarks>
+    /// 通知は描画のたびに組み立て直すので、ここでは判定の写しと読み込み済みの表の状態だけを読みます。
+    /// 指紋の計算、生成、Scene の走査はしません（判定は生成の門の中でだけ作ります）。
+    /// </remarks>
+    internal static class OmniConversionGuaranteeNotices
+    {
+        /// <summary>通知の折りたたみに出す最大の行数です。</summary>
+        internal const int DetailLines = 10;
+
+        /// <summary>現在の判定と表の状態から通知を足します。</summary>
+        internal static void Collect(List<OmniManagerNotice> notices)
+        {
+            Collect(notices, OmniConversionGuarantee.Snapshot, OmniConversionGuarantee.LoadedTable);
+        }
+
+        /// <summary>
+        /// 表が壊れていれば Error、「変換不能」があれば Error、「検査のみ合格」があれば Warning を、それぞれ1件だけ足します。
+        /// <paramref name="table"/> が null（まだ評価していない）なら表の通知は出しません。
+        /// </summary>
+        internal static void Collect(
+            List<OmniManagerNotice> notices,
+            IReadOnlyList<OmniConversionVerdict> verdicts,
+            OmniConversionGuaranteeTable table)
+        {
+            if (table != null && !table.IsValid)
+            {
+                notices.Add(new OmniManagerNotice(
+                    OmniNoticeSeverity.Error,
+                    OmniConversionReport.TableUnavailableText(table.Error)));
+            }
+
+            AddKind(notices, verdicts, OmniConversionVerdictKind.Unconvertible, OmniNoticeSeverity.Error);
+            AddKind(notices, verdicts, OmniConversionVerdictKind.ValidatedOnly, OmniNoticeSeverity.Warning);
+        }
+
+        private static void AddKind(
+            List<OmniManagerNotice> notices,
+            IReadOnlyList<OmniConversionVerdict> verdicts,
+            OmniConversionVerdictKind kind,
+            OmniNoticeSeverity severity)
+        {
+            if (verdicts == null) return;
+            var matching = new List<OmniConversionVerdict>();
+            foreach (OmniConversionVerdict verdict in verdicts)
+            {
+                if (verdict != null && verdict.kind == kind) matching.Add(verdict);
+            }
+
+            if (matching.Count == 0) return;
+            notices.Add(new OmniManagerNotice(
+                severity,
+                OmniConversionReport.NoticeText(kind, matching),
+                tooltip: OmniConversionReport.TooltipText(matching),
+                actionLabel: OmniL10n.Tr("Details in Console"),
+                action: () => OmniConversionReport.LogDetailsToConsole(matching),
+                details: OmniConversionReport.Details(matching, DetailLines)));
+        }
+    }
+}

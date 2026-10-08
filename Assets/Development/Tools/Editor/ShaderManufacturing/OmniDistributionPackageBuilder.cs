@@ -6,6 +6,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Omni.Converter;
+using Omni.Converter.Guarantees;
 using UnityEditor;
 using UnityEditor.Compilation;
 using UnityEngine;
@@ -89,6 +90,9 @@ namespace Omni.Editor.Manager
         {
             "kazuh","C:\\Users\\","C:/Users/","D:\\Unity","D:/Unity","G:\\","F:\\",
         };
+
+        // 同梱する変換保証表の検査が、書き出しと同じ一覧で確かめるため。
+        internal static IReadOnlyList<string> PersonalMarkers=>s_PersonalMarkers;
 
         // 本文を読み替える拡張子（デモの C# 文字列、文書、保存された資産パスなど）。
         private static readonly string[] s_TextExtensions=
@@ -473,6 +477,8 @@ namespace Omni.Editor.Manager
             Require(paths,
                 "Assets/Omni/Documentation/Licenses/com.unity.render-pipelines.universal-LICENSE.md");
             Require(paths,"Assets/Omni/Radial/Diagnostics/UnsupportedConversion.shader");
+            // 無いと配布物ではどの変換も保証済みにならない（表が無い＝無効として読む）ので、書き出しで止める。
+            Require(paths,DevelopmentSourceRoot+"/"+OmniConversionGuaranteeTable.RelativePath);
             Require(paths,"Assets/Omni/Verification/Hub.unity");
             Require(paths,"Assets/Omni/Verification/Functions/FunctionsVerification.unity");
             Require(paths,"Assets/Omni/Demo/EarthToMoon/EarthToMoon.unity");
