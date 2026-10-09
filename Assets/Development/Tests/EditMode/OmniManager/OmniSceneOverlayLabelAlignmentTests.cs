@@ -45,7 +45,13 @@ namespace Omni.Editor.Manager.Tests
         {
             SceneView view = SceneView.lastActiveSceneView;
             Assume.That(view, Is.Not.Null, "Scene View is required");
+            Assume.That(view.rootVisualElement.panel, Is.Not.Null, "the Scene View must be shown (not a background tab)");
+            // Orthographic／2DではPerspectiveのOverlayが隠れ、この確認の前提（標準カメラ状態のラベル幅）が成り立たない。
+            Assume.That(view.orthographic || view.in2DMode, Is.False, "the Perspective overlay must be shown");
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
+            // WarpCameraOverrideのsetterは「初期選択を確定した」フラグを立てて元へ戻せない。確定済みの状態でだけ走らせ、
+            // フラグを変えない（RadialCameraが1台も無い状態で走らせると、後からSceneを開いても最初のRadialCameraが自動選択されなくなる）。
+            Assume.That(state.InitialRadialCameraSelectionCompleted, Is.True, "the initial RadialCamera selection must be completed");
             Camera previousCamera = state.WarpCameraOverride;
             bool overlayFound = view.TryGetOverlay(OmniSceneOverlay.OverlayId, out UnityEditor.Overlays.Overlay overlay);
             Assume.That(overlayFound, "Omni Scene Overlay is required");
