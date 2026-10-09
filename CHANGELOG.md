@@ -9,4 +9,5 @@ First public release.
 - Omni Core (`com.omni.rendering`): Logical coordinates (fixed-point position, rotation and scale), the Radial (logarithmic) projection for the Scene View, Game View and Player, Scene BRG batching, the shader and material converter, the Omni Manager, and the Verification Hub.
 - Omni Samples (`com.omni.rendering.samples`): Quick Start.
 - Omni Demo project: EarthToMoon, SolarSystem and CosmicScale (a Unity project that installs the Core package from the bundled tarball).
-- Requires Unity 6000.6 (URP 17.6, Input System 1.20, Timeline, VFX Graph, Cinemachine).
+- Requires Unity 6000.6 (URP 17.6, Input System 1.20, Timeline, VFX Graph, Cinemachine, Unity.Mathematics).
+- License: Omni is proprietary software under the Omni Commercial License (`LICENSE.md`, included in each package).

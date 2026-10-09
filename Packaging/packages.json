@@ -2,6 +2,7 @@
   "_comment": "配布物の定義(唯一の元)。build_packages.py と validate_packages.py が読む。パッケージ名・収録範囲・依存を変えるときはここだけを変える。バージョンはGitのタグから決まる(ここには書かない)。minimumUnity は UPM パッケージが対応する Unity の最低版(package.json の unity/unityRelease)で、開発環境の ProjectVersion.txt とは別に決める(開発環境を上げても、古いパッチ版のプロジェクトへ入るように)。",
   "repository": "AloneCraft/Omni",
   "minimumUnity": "6000.6.0f1",
+  "license": "SEE LICENSE IN LICENSE.md",
   "core": {
     "name": "com.omni.rendering",
     "displayName": "Omni",
@@ -25,6 +26,7 @@
       "com.unity.timeline",
       "com.unity.visualeffectgraph",
       "com.unity.cinemachine",
+      "com.unity.mathematics",
       "com.unity.ugui",
       "com.unity.modules.terrain",
       "com.unity.modules.physics",
@@ -59,7 +61,7 @@
         "folder": "QuickStart",
         "source": "Assets/Development/PackageSamples/QuickStart",
         "displayName": "Quick Start",
-        "description": "A small scene that shows Omni: bodies from a 2 m cube to a star-sized sphere one light year away, in one scene."
+        "description": "A small scene that shows Omni: bodies from a 2 m sphere to a star-sized sphere one light year away, in one scene."
       }
     ]
   },

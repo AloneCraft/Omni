@@ -44,7 +44,7 @@ def dependencies_for(names, versions):
     return result
 
 
-def package_json(cfg_pkg, version, unity, unity_release, dependencies, repository, samples=None):
+def package_json(cfg_pkg, version, unity, unity_release, dependencies, repository, samples=None, license_text=None):
     data = {
         'name': cfg_pkg['name'],
         'displayName': cfg_pkg['displayName'],
@@ -55,6 +55,8 @@ def package_json(cfg_pkg, version, unity, unity_release, dependencies, repositor
         'keywords': cfg_pkg['keywords'],
         'dependencies': dependencies,
     }
+    if license_text:
+        data['license'] = license_text
     if repository:
         data['repository'] = {'type': 'git', 'url': 'https://github.com/%s.git' % repository}
         data['changelogUrl'] = 'https://github.com/%s/blob/v%s/CHANGELOG.md' % (repository, version)
@@ -149,7 +151,7 @@ def build_core(root, config, version, out_dir, epoch):
             write_entry(writer, 'package/', entry, config, demo_root, False, cfg['name'])
         deps = dependencies_for(cfg['dependencies'], versions)
         writer.add_bytes('package/package.json', package_json(
-            cfg, version, unity, release, deps, config.get('repository')))
+            cfg, version, unity, release, deps, config.get('repository'), license_text=config.get('license')))
         writer.add_bytes('package/package.json.meta', deterministic_meta(cfg['name'], 'package.json'))
         for name, data in common_files(root, None):
             writer.add_bytes('package/' + name, data)
@@ -181,7 +183,7 @@ def build_samples(root, config, version, out_dir, epoch):
             write_entry(writer, 'package/', entry, config, demo_root, False, core['name'])
         deps = {core['name']: version}
         writer.add_bytes('package/package.json', package_json(
-            cfg, version, unity, release, deps, config.get('repository'), sample_list))
+            cfg, version, unity, release, deps, config.get('repository'), sample_list, config.get('license')))
         writer.add_bytes('package/package.json.meta', deterministic_meta(cfg['name'], 'package.json'))
         readme = ('# %s\n\nSamples for [Omni](https://github.com/%s). Install the Omni package (`%s` %s) first, '
                   'then import the samples from the Samples tab of this package in the Package Manager.\n'

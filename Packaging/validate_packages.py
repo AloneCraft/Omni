@@ -10,6 +10,7 @@
   - 個人名・利用者のフォルダが本文に無い
   - 全ての資産に .meta があり、GUID が重複しない(Core・Samples・Demo をまたいで)
   - asmdef の参照が、パッケージ内の asmdef か Unity 標準の assembly に解決できる
+  - C# の開発メニュー(Window/Omni Development/)は、開発プロジェクトだけが定義する OMNI_DEVELOPMENT の中でしか登録されていない(利用者のメニューへ出さない)
   - Samples の依存が Core と同じバージョン、samples の path が実在する
   - Demo は Unity プロジェクトとして開ける構造(Assets/Packages/ProjectSettings、開発環境の ProjectVersion.txt と同じ Unity バージョン、Core の .tgz を同梱)
 """
@@ -121,6 +122,16 @@ def asmdef_check(files, root_prefix, report, label, extra_known=()):
     return set(asmdefs)
 
 
+def check_development_menus(files, report, label):
+    """配布物の C# が、開発メニュー(Window/Omni Development/)を OMNI_DEVELOPMENT の外で登録していないこと(利用者のメニューへ出さない)。"""
+    for name, (size, data) in files.items():
+        if not name.endswith('.cs') or not data:
+            continue
+        for line, path in op.ungated_development_menus(data.decode('utf-8-sig', 'replace')):
+            report.error('%s: development menu %s is registered outside #if %s: %s:%d'
+                         % (label, path, op.DEVELOPMENT_SYMBOL, name, line))
+
+
 def validate_package_json(data, expected_name, expected_version, config, report, label, expected_unity=None):
     try:
         package = json.loads(data.decode('utf-8'))
@@ -141,6 +152,8 @@ def validate_package_json(data, expected_name, expected_version, config, report,
         report.error('%s: unityRelease %r != %r (packages.json minimumUnity)' % (label, package.get('unityRelease'), expected_unity[2]))
     if 'author' in package:
         report.error('%s: package.json must not name an individual (author)' % label)
+    if config.get('license') and package.get('license') != config['license']:
+        report.error('%s: package.json license %r != %r (packages.json license)' % (label, package.get('license'), config['license']))
     return package
 
 
@@ -182,6 +195,7 @@ def validate(directory, tag, out_report=None):
         if 'package/' + required not in core_files:
             report.error('core: required file is missing: %s' % required)
     core_asm = asmdef_check(core_files, 'package/', report, 'core')
+    check_development_menus(core_files, report, 'core')
     if not core_asm:
         report.error('core: no assembly definitions found')
     if 'package/Samples~' in ' '.join(core_files):
@@ -193,6 +207,7 @@ def validate(directory, tag, out_report=None):
     # --- Samples ---
     samples_files = read_tar(samples_path, report, 'samples')
     sample_guids = check_common_files(samples_files, 'package/', config, report, 'samples', check_meta=True)
+    check_development_menus(samples_files, report, 'samples')
     package = None
     if 'package/package.json' in samples_files:
         package = validate_package_json(samples_files['package/package.json'][1], samples_cfg['name'], version,
@@ -286,6 +301,7 @@ def validate(directory, tag, out_report=None):
                 if op.is_lfs_pointer(head[:1024]):
                     report.error('demo: Git LFS pointer: %s' % name)
                     break
+        check_development_menus({name: (0, archive.read(name)) for name in names if name.endswith('.cs')}, report, 'demo')
         # Demo 内のコードが Core の asmdef だけを参照すること(Demo の asmdef と Core と Unity)。
         demo_asm = {}
         for name in names:
