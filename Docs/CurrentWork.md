@@ -496,7 +496,8 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
     - Fact: 作る前の確認で3つの原因を直した（Scene BRG の撮影が Editor の更新を待たない、列境界の計算が撮影の縦横比を使わず Terrain と Occlusion の画素比がずれる、AutodeskInteractive の旧形式 Graph の更新が毎回違う id を付ける）。VFX の採点は SSAO が URP 原本のままだと 04_UnlitMesh と 15_URPLitMesh が不合格になり（14/17）、Radial 対応の SSAO を接続すると 16/17（`RadialSsaoConnection`、下の VFX の節）。
     - 注意: 表の入力の指紋には、埋め込みの `universal-config`（32）と組み込み（256）の差が入る。表は組み込みで作ったので、埋め込み版を持つこのプロジェクトでは ShaderLab の項目が「検査のみ合格」（違うファイル: `ShaderConfig.cs.hlsl`）になる。新しい URP テンプレートのプロジェクトで「保証済み」になることは、取り込み試験で確かめる（2026-10-09 時点の P3 入りの配布物の試験は、空の表でのもの）。
     - 他の版（6.6.0〜6.6.3 など）の行は未記入で、その版では「検査のみ合格」になる。行を足すには、その版で`update-conversion-guarantees`を流す。
-  - P5、P6。
+  - P5（2026-10-09）: Graph の遠い群を標準との比較へ上げた（5/5）。TMP の保証表の行は作らない（既定案。TMP の ShaderLab は変換不能の案内に留める）。
+  - P6（2026-10-09）: 手順を [RadialGenerator.md](RadialGenerator.md) の「版の運用」に書いた。公式のサポート期間（Update release は次の版が出るまで）と、6.6.0〜6.6.4 の組み込みパッケージと表の指紋の照合を載せた。表は 6000.6.4f1 の1環境で、更新器は系統ごとに丸ごと置き換える（別の版の行を足すには更新器の変更と、その版の Editor で開く開発 Project の隔離した複製が要る。未実装）。
 - 移行中に分かった不具合（直した）: PropertiesブロックのないURP Shader（SpatialMappingOcclusion）のRadial版がRadialの契約を宣言せず、Radial版として扱われていなかった。Scene BRGがSRP Batcher非対応のSpeedTreeを引き受けて何も描いていなかった。
 - `TerminalShadowIsolationRadialMaterials`が元のTerminalのMaterialを保存し直す件は、今回の作業では再現を確かめていない（原因は未確定）。
 

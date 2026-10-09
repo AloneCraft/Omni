@@ -1,6 +1,6 @@
 # Shader 変換保証の実装計画
 
-- 状態: 実施中（2026-10-07）。P0、P1、P2は済み。P4のうち「カタログの削除と切替時の生成への置換」は済み（P3の保証表より先に実施した。計画の順序とは違う）。Player Buildの準備（`OmniRadialBuildPreparation`）も済み（2026-10-08）。P3（変換規約と保証表）は実装した（2026-10-09。Unityでのテストと保証表の記入、Gateは未了）。P5、P6は未実施。進捗と残りは`CurrentWork.md`のSHADER-CONVERT-001にあります。
+- 状態: 実施中（2026-10-07）。P0、P1、P2は済み。P4のうち「カタログの削除と切替時の生成への置換」は済み（P3の保証表より先に実施した。計画の順序とは違う）。Player Buildの準備（`OmniRadialBuildPreparation`）も済み（2026-10-08）。P3（変換規約と保証表）は実装し、6000.6.4f1 の表を記入した（2026-10-09。Gate は通過、取り込み試験の確認中）。P5 のうち Graph の遠い群の比較は実装した（TMP の比較 Scene は作らない。TMP の ShaderLab は変換不能の案内に留める）。P6 の手順は具体化した（[RadialGenerator.md](../RadialGenerator.md) の「版の運用」）。進捗と残りは`CurrentWork.md`のSHADER-CONVERT-001にあります。
 - 計画との違い（2026-10-07）:
   - Module Sceneは22ではなく17（＋変換不能の負例1）。カタログを参照していたVerificationの29件は、Moduleの`_Omni`17件と`_ClosureOmni`3件、Lightingの`Omni*.mat`9件。
   - Lightingの`Omni*.mat`は削除せず、名前とGUIDを保ったままURP Litへ戻し、Radial版の候補として登録した（Scene・ベイクを作り直さないため）。実行中にURPとRadialを切り替えるLightingの検証のため、PlayとPlayer Buildでも比較スコープを当てる（ユーザー判断 2026-10-07）。
@@ -95,7 +95,7 @@
   - 各デモを標準へ戻し、全体切替で対数へ切り替えた後の撮影が、戻す前と一致すること。物体の画素があることも確かめます。
   - 参照 0 件のテストが合格すること。
 
-## P3: 変換規約と保証表（実装済み・未検証、2026-10-09）
+## P3: 変換規約と保証表（実装済み、6000.6.4f1 の表を記入済み、2026-10-09）
 
 - 実装した物（現行の規則は [RadialGenerator.md](../RadialGenerator.md) の「変換保証」、Gate の手順は [Verification.md](../Verification.md) の Gate の表の「変換保証表の更新」の行）:
   - 指紋: `OmniFingerprintText`（改行と BOM の正規化、出力と約束の版は本体の根を `{omni}/` に置き換える）、`OmniLogicalKey`、`OmniSourceFingerprints`（ShaderLab の include の閉包は Manager の `OmniShaderLabClosureCollector` が登録）、`OmniRadialContractVersion`（`Runtime/Sharders` の HLSL と epoch）。
@@ -152,11 +152,12 @@
     - デモの実 Player ビルドと受入
     - census で、SHADER-PREP-001 の用意の時間が減ったことを測る
 
-## P5: TMP と Graph の保証を広げる
+## P5: TMP と Graph の保証を広げる（Graph の遠い群は実装済み、TMP は作らない）
 
-- 新しく作るもの:
+- 済み（2026-10-09）: Graph の比較 Scene の遠い群（対数で縮める群）を、「描かれている」から標準 ↔ Radial の比較へ上げた（5/5）。比較の明るさの比は、最も明るい画素の上位 0.1% を除き、輝度に下限 0.05 を置く（`VfxModuleVerification.Compare`）。
+- 決定（2026-10-09、既定案）: TMP の保証表の行は作らない。TMP の ShaderLab（`TextMeshPro/` の Shader）は変換不能の案内（TMP_SDF-URP Lit／Unlit の Shader Graph を使うか、代わりの Shader を登録する）に留める。TMP の Graph の比較 Scene は、必要になったときに作る。
+- 当初の計画（TMP の行を作る場合の内容）:
   - TMP の比較 Scene（`Functions/Shaders/Tmp`）: TMP_SDF 系の ShaderLab と、TMP の URP 用 Graph（Lit と Unlit）を対象にします。
-  - Graph の比較 Scene に、遠くの物体（対数で縮める群）を足します。
 - 保証表の更新器で撮影し、Run ID を付けて保証表へ載せます。
 - 引退した TMP の版では、変換不能の診断表示に、TMP Essential Resources を取り込み直す案内を出します。
 - Gate:
@@ -165,7 +166,7 @@
 
 ## P6: 版の運用（下位互換）
 
-- 次の Unity の版が出たときに初めて具体化する段です。ここでは手順を決めておきます。
+- 手順は具体化した（2026-10-09）。現行の規則は [RadialGenerator.md](../RadialGenerator.md) の「版の運用」にある（公式のサポート期間、6.6.0〜6.6.4 の実例、手順）。ここには当初の計画を残す。
 - 新しい版への対応:
   1. 隔離したプロジェクトで、一番新しい規約で変換します。前方互換の経路です。
   2. アンカーが合わなければ、新しい規約（例: `Urp.17_7`）を足します。古い規約は凍結したまま残します。

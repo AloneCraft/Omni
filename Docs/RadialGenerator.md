@@ -122,6 +122,24 @@ URP の標準 Shader（手書き17本、SSAO、Decal Graph）、URP 同梱の Gr
 - TMP の ShaderLab Shader（`TextMeshPro/` の Shader）は変換しません。拒否の文に、TMP_SDF-URP Lit／Unlit の Shader Graph を使うか、`OmniRadialShaderSubstitutes` に代わりの Shader を登録する案内を出します。
 - 文面は `OmniConversionReport`、Manager の通知は `OmniConversionGuaranteeNotices` が作ります。通知は判定の写しを読むだけで、指紋を計算しません。
 
+### 版の運用（Unity の版が増えたとき）
+
+- 対応する Unity は、Unity 公式のサポート期間に合わせます。公式のページ（unity.com/releases/unity-6/support、2026-10-09 に確認）: LTS は2年（Unity Enterprise と Industry はさらに1年。6.0 LTS は 2026年10月まで、6.3 LTS は 2027年12月まで）、Update release は「次の版が公開されるまで」。6000.6.x は Update release なので、公式のページに終了日は無く、次の版が公開されるまでが期間です。配布物の最低版は `Packaging/packages.json` の `minimumUnity`（6000.6.0f1）。
+- 判定は Unity の版の文字列では決まりません。規約（`OmniConversionRuleRegistry`）は URP・Shader Graph・VFX Graph・ugui の**パッケージの版の範囲**（`Urp.17_6` は URP 17.6.0 以上 17.7.0 未満）で選び、保証表の行は、元と出力と約束の**ファイルの中身の指紋**で照合します。行の `unity` は、検証した版の記録です。同じ中身なら別のパッチ版でも「保証済み」になり、1ファイルでも違えば、その行は「検査のみ合格」（違うファイルを表示）になります。
+- 表の入力の指紋（6000.6.4f1 で作った 644 件）を、インストール済みの各 Editor の組み込みパッケージと照合した結果（2026-10-09、Editor の `Data/Resources/PackageManager/BuiltInPackages`。改行と BOM を正規化した SHA-256）:
+  - 6000.6.4f1: 全て一致（Graph 190、ShaderLab 167、VFX 287）。
+  - 6000.6.3f1: Graph の 1 件だけが違う（`com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/Varyings.hlsl`）。ShaderLab と VFX は全て一致。
+  - 6000.6.2f1 と 6000.6.0f1（6000.6.1 は Editor が無く未確認）: `com.unity.render-pipelines.universal/ShaderLibrary/UnityInput.hlsl` が違い（推測: URP の共通の include から取り込まれるので、ShaderLab・Graph・VFX の多くの行の閉包に入る。行ごとの影響は未確認）、Graph はさらに `com.unity.shadergraph/ShaderGraphLibrary/ShaderVariables.hlsl` と上の `Varyings.hlsl` が違う。
+  - つまり、6.6.0〜6.6.2 の利用者には、保証表の行が合わず「検査のみ合格」の警告が出る（描画も Build も止まらない）。6.6.3 は Graph の一部だけ。
+- 表は、今は 6000.6.4f1 の1環境です。更新器（`OmniConversionGuaranteeUpdater.Merge`）は、採点した系統の行・除外・files を丸ごと置き換えるので、別の版で流すと 6000.6.4f1 の行が消えます。表の形式は、同じ項目に元の指紋が違う行を複数持てます（`files` は系統ごとに鍵1つにつき1つの hash）。複数の版を持つには、更新器を「同じ版の行だけを置き換える」形へ変える必要があります（未実装）。更新器は 6000.6.4f1 の開発 Project だけで動くので、別の版の行を足すには、その版の Editor で開く開発 Project の隔離した複製が要ります。
+- 新しい版（パッチ版・Update release）が出たときの手順:
+  1. 隔離した Project に配布物を取り込み、対数へ切り替えて、Manager の通知か `[OmniConversion]` の行を見る。「保証済み」なら何もしない。
+  2. 「検査のみ合格」なら、違うファイルを見る（`changed:` が違う中身、`new:` が表に無い鍵）。変換に関わらない Editor 側のファイルだけなら、描画を確かめて表を足す。
+  3. 変換不能（アンカーが合わない）なら、新しい規約（例: `Urp.17_7`）を足し、古い規約は凍結して残す。版で有無が変わる internal API（VFX、Shader Graph）は、asmdef の Version Defines か反射の境界に閉じ込め、サポート中の全ての Editor でコンパイルの Gate を通す。
+  4. 比較 Scene を最新にして（`build-standard-urp-verification`、`build-shader-graph-module-verification`、VFX の Module）、`update-conversion-guarantees`（`urp,graph`）と `update-conversion-guarantees:vfx` を、組み込み版の `universal-config`（開発 Project の埋め込み版を外した状態）で流し、Gate を通す。Editor は同時に1つなので、版ごとに直列で行う。
+- 引退: Unity 公式のサポートが終わった版の URP と VFX の規約は `retired` にし、引退した規約しか合わない元は変換不能になります。サポート中のどのエディタにも入っていない ugui の TMP の規約も引退させます。
+- Omni の約束（`Assets/Omni/Runtime/Sharders`）を変えたとき: 保証表の全ての行が「検査のみ合格」に下がるので、サポート中の全ての版で表を作り直します。
+
 ## 描画・深度・照明
 
 Color、Depth、Picking、境界の投影は同じ空間契約を満たします。`HlslRadialDepthRewrite`と`RadialInject.hlsl`の出力は、対応するForward passで整合していなければなりません。Physical Lighting Dataを注入できないLit経路はFail Closedです。
