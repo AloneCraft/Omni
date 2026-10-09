@@ -1742,7 +1742,7 @@ namespace Omni.Editor.Manager
                 return RenderCapture(
                     camera,ModuleCaptureWidth,ModuleCaptureHeight,
                     $"{evidenceDirectory??EvidenceRoot+"/Modules"}/{safeName}{suffix}.png",0,int.MaxValue,
-                    ComputeColumnBoundaries(camera,root));
+                    ComputeColumnBoundaries(camera,root,ModuleCaptureWidth,ModuleCaptureHeight));
             }
             finally
             {
@@ -1760,15 +1760,22 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// 列の境界（Viewportの横位置0〜1）を返します。3列の固定位置（名前が「Source - 」「Identity - 」「Omni - 」の
-        /// Fixture。TerrainやExplicit PassのModuleでも無効のまま同じ位置に残ります）を撮影Cameraへ投影し、隣どうしの中点に置きます。
+        /// 列の境界（撮影画像の横位置0〜1）を返します。3列の固定位置（名前が「Source - 」「Identity - 」「Omni - 」の
+        /// Fixture。TerrainやExplicit PassのModuleでも無効のまま同じ位置に残ります）を、<b>撮影画像（<paramref name="captureWidth"/>×
+        /// <paramref name="captureHeight"/>）の縦横比</b>で投影し、隣どうしの中点に置きます。
         /// 画像の3等分にすると、画角によっては両端の物体が境界にかかって中央の列に数えられます。
+        /// <para>
+        /// <see cref="Camera.WorldToViewportPoint"/>は使いません。撮影の前のCameraには出力先のRenderTextureが無く、縦横比はGame Viewの
+        /// 大きさ（環境で変わる）になります。撮影画像（16:9）と違う縦横比で投影すると、境界が物体の中へ入り込み、
+        /// 同じ大きさの3つの物体の画素数が列ごとに食い違って数えられます（Game Viewが4:3のとき、Terrainは3898/5398/3898になった。2026-10-09）。
+        /// </para>
         /// </summary>
-        private static float[] ComputeColumnBoundaries(Camera camera,GameObject root)
+        internal static float[] ComputeColumnBoundaries(Camera camera,GameObject root,int captureWidth,int captureHeight)
         {
             string[] prefixes={ "Source - ","Identity - ","Omni - " };
             var centers=new float[prefixes.Length];
             Transform[] transforms=root.GetComponentsInChildren<Transform>(true);
+            float aspect=captureWidth/(float)captureHeight;
             for(int column=0;column<prefixes.Length;column++)
             {
                 Transform anchor=transforms.FirstOrDefault(item=>
@@ -1777,9 +1784,46 @@ namespace Omni.Editor.Manager
                 {
                     return null;
                 }
-                centers[column]=camera.WorldToViewportPoint(anchor.position).x;
+                centers[column]=ProjectViewportX(camera,anchor.position,aspect);
             }
             return new[] { (centers[0]+centers[1])*0.5f,(centers[1]+centers[2])*0.5f };
+        }
+
+        /// <summary>
+        /// 世界の位置が、指定の縦横比で撮ったときの画像の横位置（0〜1）のどこに写るかを返します。
+        /// Cameraの縦横比や出力先には依りません（画角の縦、near／far、位置と向きだけを使います）。
+        /// 射影を明示したCamera、物理Camera、レンズのずれ（lens shift）など、画角・near・farと縦横比だけからは再現できない射影は、
+        /// この計算で再現できないので止めます（黙って違う位置を返さない）。
+        /// </summary>
+        internal static float ProjectViewportX(Camera camera,Vector3 worldPosition,float aspect)
+        {
+            Matrix4x4 own=BuildProjection(camera,camera.aspect);
+            Matrix4x4 actual=camera.nonJitteredProjectionMatrix;
+            for(int element=0;element<16;element++)
+            {
+                if(camera.usePhysicalProperties||
+                   Mathf.Abs(own[element]-actual[element])>1e-4f*(1f+Mathf.Abs(actual[element])))
+                {
+                    throw new InvalidOperationException(
+                        "Column boundaries need a projection built from the field of view, near and far only; "+
+                        camera.name+" uses a custom, physical or shifted projection.");
+                }
+            }
+            Matrix4x4 projection=BuildProjection(camera,aspect);
+            Vector4 clip=projection*camera.worldToCameraMatrix*new Vector4(worldPosition.x,worldPosition.y,worldPosition.z,1f);
+            if(Mathf.Approximately(clip.w,0f))
+            {
+                throw new InvalidOperationException("A column anchor is on the camera plane: "+worldPosition);
+            }
+            return clip.x/clip.w*0.5f+0.5f;
+        }
+
+        private static Matrix4x4 BuildProjection(Camera camera,float aspect)
+        {
+            return camera.orthographic
+                ?Matrix4x4.Ortho(-camera.orthographicSize*aspect,camera.orthographicSize*aspect,
+                    -camera.orthographicSize,camera.orthographicSize,camera.nearClipPlane,camera.farClipPlane)
+                :Matrix4x4.Perspective(camera.fieldOfView,aspect,camera.nearClipPlane,camera.farClipPlane);
         }
 
         private static void SimulateParticles(IEnumerable<ParticleSystem> systems)

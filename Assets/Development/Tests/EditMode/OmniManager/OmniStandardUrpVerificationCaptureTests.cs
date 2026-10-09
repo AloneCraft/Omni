@@ -78,6 +78,53 @@ namespace Omni.Editor.Tests
             }
         }
 
+        // 同じ大きさの3つのTerrain（Source／Identity／Omni）の列は、Game Viewの縦横比に関わらず、ほぼ同じ画素数になる。
+        // 列の境界を撮影の前のCameraの縦横比（Game View）で投影すると、Game Viewが4:3のとき端の列が食い込まれて
+        // 3898/5398/3898になり、変換保証表の採点が落ちた（2026-10-09）。
+        private const string TerrainModuleScene =
+            OmniStandardUrpShaderVerificationBuilder.ModuleSceneRoot + "/13_TerrainLit.unity";
+
+        [UnityTest]
+        public IEnumerator CaptureModuleSceneRoutine_ThreeEqualTerrains_HaveEqualColumnPixels()
+        {
+            SceneSetup[] setup = EditorSceneManager.GetSceneManagerSetup();
+            bool ignoreFailingMessages = LogAssert.ignoreFailingMessages;
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                EditorSceneManager.OpenScene(TerrainModuleScene, OpenSceneMode.Single);
+                yield return null;
+                yield return null;
+
+                string result = null;
+                yield return Drive(OmniStandardUrpShaderVerificationBuilder.CaptureModuleSceneRoutine(
+                    TerrainModuleScene, text => result = text));
+
+                Assert.That(result, Is.Not.Null);
+                foreach (string prefix in new[] { string.Empty, "standard" })
+                {
+                    int urp = Count(result, prefix + (prefix.Length == 0 ? "urp=" : "Urp="));
+                    int identity = Count(result, prefix + (prefix.Length == 0 ? "identity=" : "Identity="));
+                    int log = Count(result, prefix + (prefix.Length == 0 ? " log=" : "Log="));
+                    Assert.That(urp, Is.GreaterThanOrEqualTo(MinimumColumnPixels), result);
+                    Assert.That(identity / (float)urp, Is.InRange(0.95f, 1.05f), "列の画素数が食い違う: " + result);
+                    Assert.That(log / (float)urp, Is.InRange(0.95f, 1.05f), "列の画素数が食い違う: " + result);
+                }
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = ignoreFailingMessages;
+                if (setup != null && setup.Length > 0)
+                {
+                    EditorSceneManager.RestoreSceneManagerSetup(setup);
+                }
+                else
+                {
+                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                }
+            }
+        }
+
         private static int Count(string result, string key)
         {
             Match match = Regex.Match(result, Regex.Escape(key) + @"(\d+)");
