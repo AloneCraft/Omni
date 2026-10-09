@@ -124,7 +124,19 @@ namespace Omni.Converter
                     sourceGraphPath);
             return head + "\n" + DescribeHazards(result.Report.Hazards) + "\n" +
                 OmniL10n.Tr(
-                    "Fix them in the Graph, or if the result is acceptable, select the Graph in Omni Manager > Shaders and press 'Mark as Handled'.");
+                    "Fix them in the Graph, or if the result is acceptable, select the Graph in Omni Manager > Shaders and press 'Mark as Handled'.") +
+                "\n" + GuaranteeNote();
+        }
+
+        /// <summary>
+        /// この警告と変換保証の関係です。警告は見た目についてのもので、保証（変換が再現すること）とは別の軸なので、
+        /// 保証済みの Graph（URP 同梱の SpeedTree の Graph の Sub Graph の視線など）にも出ます（矛盾ではありません）。
+        /// </summary>
+        internal static string GuaranteeNote()
+        {
+            return OmniL10n.Tr(
+                "This warning is about how the result looks and is separate from the conversion guarantee, so it can also " +
+                "appear on a guaranteed Shader Graph (the guarantee only means that the same inputs reproduce the verified output).");
         }
     }
 }

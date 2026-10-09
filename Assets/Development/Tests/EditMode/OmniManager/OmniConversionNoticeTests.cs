@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
+using Omni.Converter;
 using Omni.Converter.Guarantees;
 using Omni.Editor.Manager.Radial;
 using UnityEngine;
@@ -152,6 +153,69 @@ namespace Omni.Editor.Manager.Tests
                 StringAssert.DoesNotContain("Some files differ", text);
                 StringAssert.DoesNotContain("Differing files", text);
                 StringAssert.Contains("conversion contract or output", text);
+            }
+        }
+
+        /// <summary>
+        /// 保証は「変換が再現すること（入力が検証済みと同じなら同じ出力）」で、見た目の正しさの保証ではない（2026-10-09 のユーザー判断）。
+        /// 「検査のみ合格」の本文と通知の tooltip がその意味を示し、保証が適用されないことを見た目の誤りと読ませない。
+        /// </summary>
+        [Test]
+        public void ValidatedOnly_StatesThatTheGuaranteeIsReproductionNotAppearance()
+        {
+            using (new OmniL10nLocaleScope("en"))
+            {
+                OmniConversionVerdict verdict = Verdict(Lit, OmniConversionVerdictKind.ValidatedOnly);
+                verdict.differingFiles.Add("changed:" + UnityInput);
+                string text = OmniConversionReport.NoticeText(OmniConversionVerdictKind.ValidatedOnly, new[] { verdict });
+                StringAssert.Contains("the same inputs as the verified ones reproduce the same output", text);
+                StringAssert.Contains("not a guarantee that the result looks correct", text);
+
+                // 照合できる検証済みの行が無いときも同じ意味を添える。
+                OmniConversionVerdict unverified = Verdict(Lit, OmniConversionVerdictKind.ValidatedOnly);
+                unverified.verifiedUnity = null;
+                StringAssert.Contains(
+                    "not a guarantee that the result looks correct",
+                    OmniConversionReport.NoticeText(OmniConversionVerdictKind.ValidatedOnly, new[] { unverified }));
+
+                // 変換不能は変換の失敗の知らせなので、保証の意味は添えない。
+                StringAssert.DoesNotContain(
+                    "reproduce",
+                    OmniConversionReport.NoticeText(
+                        OmniConversionVerdictKind.Unconvertible,
+                        new[] { Verdict(Lit, OmniConversionVerdictKind.Unconvertible) }));
+
+                List<OmniManagerNotice> notices = CollectFrom(verdict);
+                Assert.That(notices.Count, Is.EqualTo(1));
+                StringAssert.StartsWith(OmniConversionReport.GuaranteeMeaningText(), notices[0].Tooltip);
+                StringAssert.Contains("Urp.17_6", notices[0].Tooltip);
+            }
+        }
+
+        /// <summary>
+        /// Shader Graph の視線の警告は見た目についてのもので、保証とは別の軸。保証済みの Graph（URP 同梱の SpeedTree の Graph の
+        /// Sub Graph の視線）に出ても矛盾しないことを、警告の文面が示す。
+        /// </summary>
+        [Test]
+        public void ViewDirectionWarning_SaysItIsSeparateFromTheGuarantee()
+        {
+            using (new OmniL10nLocaleScope("en"))
+            {
+                var report = new GraphViewDirectionReport();
+                report.Hazards.Add(new GraphViewHazard(
+                    GraphViewHazardKind.SubGraph, "SpeedTreeWind", "Assets/Tests/SpeedTreeWind.shadersubgraph"));
+                var result = new OmniGraphViewWarnings.Result
+                {
+                    Report = report,
+                    Acknowledgement = OmniRadialGraphWarningAcknowledgements.State.None,
+                };
+
+                string message = OmniGraphViewWarnings.ConsoleMessage(
+                    "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree9_URP.shadergraph", result);
+
+                StringAssert.Contains("SpeedTreeWind", message);
+                StringAssert.Contains("separate from the conversion guarantee", message);
+                StringAssert.Contains("guaranteed Shader Graph", message);
             }
         }
 

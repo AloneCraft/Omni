@@ -4371,3 +4371,45 @@ msgstr "。自動の検証の対象外: {0}"
 
 msgid "Validated only: {0}. The conversion contract or output for this Unity ({1}) differs from the verified record, so the guarantee does not apply. Rendering is available."
 msgstr "検査のみ合格: {0}。この Unity（{1}）の変換の契約か出力が、検証済みの記録と違うため、保証は適用されません。表示は使えます。"
+
+msgid "The VFX import hook is not installed."
+msgstr "VFX の取り込みのフックが入っていません。"
+
+msgid "The conversion guarantee means that the same inputs as the verified ones reproduce the same output. It is not a guarantee that the result looks correct."
+msgstr "変換保証は、変換の入力が検証済みのものと同じなら同じ出力になること（変換の再現）を指します。見た目の正しさの保証ではありません。"
+
+msgid "This warning is about how the result looks and is separate from the conversion guarantee, so it can also appear on a guaranteed Shader Graph (the guarantee only means that the same inputs reproduce the verified output)."
+msgstr "この警告は見た目についてのもので、変換保証とは別です。そのため、保証済みの Shader Graph にも出ることがあります（保証は、同じ入力から検証済みと同じ出力が再現されることだけを指します）。"
+
+msgid "VFX without the Radial patch: checking…"
+msgstr "パッチの無い VFX: 確認中…"
+
+msgid "VFX without the Radial patch: unavailable (the VFX import hook is not installed)"
+msgstr "パッチの無い VFX: 確認できません（VFX の取り込みのフックが入っていません）"
+
+msgid "VFX without the Radial patch: {0} of {1}"
+msgstr "パッチの無い VFX: {0} 件（全 {1} 件）"
+
+msgid "Omni patches the VFX used by the loaded Scenes and by the Radial Scenes in Build Settings (VisualEffect components and VFX referenced through Prefabs) automatically. VFX loaded only from Resources, Addressables or code are not patched automatically and are drawn without the Radial mapping (Fail Open). Reimport them here when you use such VFX with a RadialCamera."
+msgstr "読み込み済みの Scene と、Build Settings の Radial の Scene が使う VFX（VisualEffect コンポーネントと、Prefab 経由で参照する VFX）には、Omni が自動でパッチを当てます。Resources・Addressables・コードからだけ読み込む VFX には自動では当てず、Radial の写像なしで描かれます（Fail Open）。そうした VFX を RadialCamera で使うときは、ここで取り込み直してください。"
+
+msgid "Reimport All Unpatched VFX…"
+msgstr "パッチの無い VFX を全部取り込み直す…"
+
+msgid "Reimport VFX"
+msgstr "VFX の取り込み直し"
+
+msgid "Reimport {0} VFX that have no Radial patch? They are reimported in one batch, which can take a while."
+msgstr "Radial のパッチの無い VFX {0} 件を取り込み直しますか？まとめて1回で取り込み直しますが、時間がかかることがあります。"
+
+msgid "Reimport"
+msgstr "取り込み直す"
+
+msgid "VFX reimport failed: {0}"
+msgstr "VFX の取り込み直しに失敗しました: {0}"
+
+msgid "Reimported {0} VFX. All of them have the Radial patch."
+msgstr "VFX を {0} 件取り込み直しました。すべてにパッチが当たっています。"
+
+msgid "Reimported {0} VFX. {1} of them still have no Radial patch (they use an output that the patcher does not support):"
+msgstr "VFX を {0} 件取り込み直しました。そのうち {1} 件は、まだパッチがありません（patcher が対応しない出力を使っています）:"

@@ -31,13 +31,22 @@ namespace Omni.Editor.Manager
 
         private OmniGridView<ShaderEntry> m_Grid;
 
+        // パッチの無い VFX の欄（折りたたみ）と、取り込み直しの要求待ち。
+        private bool m_ShowVfxPatch;
+        private bool m_VfxReimportPending;
+        private const int VfxListLimit = 10;
+
         public void OnEnable()
         {
             m_Grid ??= BuildGrid();
             OmniRadialGraphWarningAcknowledgements.Changed -= OnAcknowledgementsChanged;
             OmniRadialGraphWarningAcknowledgements.Changed += OnAcknowledgementsChanged;
+            RadialVfxPatchCensus.Changed -= OnVfxCensusChanged;
+            RadialVfxPatchCensus.Changed += OnVfxCensusChanged;
             Refresh();
         }
+
+        private void OnVfxCensusChanged() => m_HostWindow?.Repaint();
 
         // 確認済みの表は、このタブのボタンのほか、表の Inspector や Undo／Redo でも変わる。どの経路でも警告の件数と詳細を表に合わせる。
         private void OnAcknowledgementsChanged()
@@ -100,6 +109,12 @@ namespace Omni.Editor.Manager
         public void OnDisable()
         {
             OmniRadialGraphWarningAcknowledgements.Changed -= OnAcknowledgementsChanged;
+            RadialVfxPatchCensus.Changed -= OnVfxCensusChanged;
+            if (m_VfxReimportPending)
+            {
+                EditorApplication.delayCall -= RunVfxReimport;
+                m_VfxReimportPending = false;
+            }
             if(m_RefreshScheduled)
             {
                 EditorApplication.delayCall-=RunScheduledRefresh;
@@ -162,6 +177,7 @@ namespace Omni.Editor.Manager
             // 自動で行うため（RadialRenderingSwitch.EnsureRadialRendererResources）、ここは状態の確認と
             // 手動の導入・復元のための折りたたみ欄です。
             DrawRendererResourceSettings();
+            DrawVfxPatchSettings();
             EditorGUILayout.Space(); // マテリアルタブとグリッド開始位置を揃える
             DrawShaderSummary();
             EditorGUILayout.Space();
@@ -230,6 +246,108 @@ namespace Omni.Editor.Manager
                         AppendLog(OmniL10n.Tr("SSAO restore failed: {0}", error));
                 }
             }
+        }
+
+        // 使う VFX（読み込み済みの Scene と、Build Settings の Radial Scene が参照する VFX）には、待機中に自動でパッチを当てます
+        // （RadialVfxAssetPostprocessor）。ここは、プロジェクト全体のパッチの無い VFX の件数と、Resources・Addressables・コードからだけ
+        // 使う VFX のための取り込み直しの折りたたみ欄です。件数は RadialVfxPatchCensus が描画の外で数えた結果を読むだけです。
+        private void DrawVfxPatchSettings()
+        {
+            RadialVfxPatchCensus.Result census = RadialVfxPatchCensus.Current;
+            if (census == null) RadialVfxPatchCensus.RequestUpdate();
+            string summary = census == null
+                ? OmniL10n.Tr("VFX without the Radial patch: checking…")
+                : !census.HookInstalled
+                    ? OmniL10n.Tr("VFX without the Radial patch: unavailable (the VFX import hook is not installed)")
+                    : OmniL10n.Tr("VFX without the Radial patch: {0} of {1}", census.Unpatched.Count, census.Total);
+            m_ShowVfxPatch = EditorGUILayout.Foldout(m_ShowVfxPatch, summary, true);
+            if (!m_ShowVfxPatch)
+                return;
+
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                EditorGUILayout.LabelField(
+                    OmniL10n.Tr(
+                        "Omni patches the VFX used by the loaded Scenes and by the Radial Scenes in Build Settings " +
+                        "(VisualEffect components and VFX referenced through Prefabs) automatically. VFX loaded only from " +
+                        "Resources, Addressables or code are not patched automatically and are drawn without the Radial mapping " +
+                        "(Fail Open). Reimport them here when you use such VFX with a RadialCamera."),
+                    EditorStyles.wordWrappedMiniLabel);
+                if (census != null && !census.HookInstalled && !string.IsNullOrEmpty(census.HookFault))
+                {
+                    EditorGUILayout.LabelField(census.HookFault, EditorStyles.wordWrappedMiniLabel);
+                }
+
+                if (census != null && census.Unpatched.Count > 0)
+                {
+                    int shown = Math.Min(census.Unpatched.Count, VfxListLimit);
+                    for (int index = 0; index < shown; index++)
+                    {
+                        EditorGUILayout.LabelField(census.Unpatched[index], EditorStyles.miniLabel);
+                    }
+
+                    if (census.Unpatched.Count > shown)
+                    {
+                        EditorGUILayout.LabelField(
+                            OmniL10n.Tr("… {0} more", census.Unpatched.Count - shown), EditorStyles.miniLabel);
+                    }
+                }
+
+                bool blocked = Application.isPlaying || EditorApplication.isCompiling || EditorApplication.isUpdating;
+                // 実行できない理由は常に1行ぶん確保します（押した直後に行が現れてボタンが動かないように。Scene BRG タブと同じ）。
+                string unavailableReason = blocked
+                    ? OmniL10n.Tr("Cannot run during Play Mode or compilation.")
+                    : m_VfxReimportPending
+                        ? OmniL10n.Tr("A request is waiting for the next safe editor update.")
+                        : string.Empty;
+                EditorGUILayout.LabelField(
+                    unavailableReason, EditorStyles.miniLabel, GUILayout.Height(EditorGUIUtility.singleLineHeight));
+                bool canReimport = census != null && census.HookInstalled && census.Unpatched.Count > 0;
+                using (new EditorGUI.DisabledScope(blocked || m_VfxReimportPending || !canReimport))
+                {
+                    if (GUILayout.Button(OmniL10n.Tr("Reimport All Unpatched VFX…"), OmniGUI.WideButtonStyle) &&
+                        census != null &&
+                        EditorUtility.DisplayDialog(
+                            OmniL10n.Tr("Reimport VFX"),
+                            OmniL10n.Tr(
+                                "Reimport {0} VFX that have no Radial patch? They are reimported in one batch, which can take a while.",
+                                census.Unpatched.Count),
+                            OmniL10n.Tr("Reimport"),
+                            OmniL10n.Tr("Cancel")))
+                    {
+                        // 取り込みは描画の外（次の Editor の更新）で行います。
+                        m_VfxReimportPending = true;
+                        EditorApplication.delayCall += RunVfxReimport;
+                    }
+                }
+            }
+        }
+
+        private void RunVfxReimport()
+        {
+            EditorApplication.delayCall -= RunVfxReimport;
+            m_VfxReimportPending = false;
+            if (!RadialVfxPatchCensus.ReimportUnpatched(out int reimported, out List<string> stillUnpatched, out string error))
+            {
+                AppendLog(OmniL10n.Tr("VFX reimport failed: {0}", error));
+                m_HostWindow?.Repaint();
+                return;
+            }
+
+            if (stillUnpatched.Count == 0)
+            {
+                AppendLog(OmniL10n.Tr("Reimported {0} VFX. All of them have the Radial patch.", reimported));
+            }
+            else
+            {
+                string message = OmniL10n.Tr(
+                    "Reimported {0} VFX. {1} of them still have no Radial patch (they use an output that the patcher does not support):",
+                    reimported, stillUnpatched.Count) + "\n" + string.Join("\n", stillUnpatched);
+                AppendLog(message);
+                Debug.LogWarning("[Omni VFX] " + message);
+            }
+
+            m_HostWindow?.Repaint();
         }
 
         private void DrawToolbar()
@@ -397,7 +515,8 @@ namespace Omni.Editor.Manager
                 string head = result.Acknowledgement == OmniRadialGraphWarningAcknowledgements.State.Changed
                     ? OmniL10n.Tr("This Shader Graph changed after it was marked as handled. In the Radial copy these view-direction uses still show the raster view:")
                     : OmniL10n.Tr("In the Radial copy these view-direction uses show the raster view instead of the logical one (Omni could not rewrite them):");
-                EditorGUILayout.HelpBox(head + "\n" + hazards, MessageType.Warning);
+                EditorGUILayout.HelpBox(
+                    head + "\n" + hazards + "\n" + OmniGraphViewWarnings.GuaranteeNote(), MessageType.Warning);
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     GUILayout.FlexibleSpace();

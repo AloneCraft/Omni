@@ -1672,6 +1672,8 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.OmniL10nTests." +
                         "Tr_SourceLiteralsHaveJapaneseCatalogEntries",
                         "Omni.Editor.Manager.Tests.OmniManagerNoticeLayoutTests",
+                        // 自動でパッチを当てる「使う VFX」の集合と、Manager のパッチの無い VFX の数え方（IMPORT-SPEED-001 の案C）。
+                        "Omni.Editor.Manager.Tests.RadialVfxUsageTests",
                         // 利用者向けの文言と分類（固定機能の Pass、変換エラーの件数の単位）。
                         "Omni.Editor.Manager.Tests.OmniManagerSceneRefreshTests." +
                         "UnsupportedMaterialSharedByRenderers_CountsMaterialsAndSlotsSeparately",

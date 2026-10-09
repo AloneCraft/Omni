@@ -47,8 +47,11 @@ URP標準の2D Shaderを使う材質は、変換も診断表示もせず標準�
 
 標準URPのShader、URP同梱のGraph、TMPの原本のGraph、VFXは、対数版を作るたびに、Omniが検証した変換と同じかどうかを判定します。お使いの独自Shaderには判定が無く、何も表示しません。
 
+- 保証の意味: 保証は、変換が再現すること（変換の入力が検証済みのものと同じなら、検証済みと同じ出力になること）です。見た目の正しさの保証ではありません。
 - 保証済み: Omniが検証したUnityとパッケージの組と同じ変換です。表示はありません。
-- 検査のみ合格: 変換の検査は全部通りましたが、Unityやパッケージの版、またはファイルの中身が検証済みのものと違います。Omni Manager上部の警告、Consoleの`[OmniConversion]`、ビルドログに、版と違うファイルが出ます（お使いのUnityと照合できる検証済みの記録が変換保証表に無いときは、Manager上部の警告はその旨だけを示します）。描画もビルドもそのまま使えます。気になるときは描画を目で確かめ、パッケージのファイルを自分で書き換えていないかを確かめてください。
+- 検査のみ合格: 変換の検査は全部通りましたが、Unityやパッケージの版、またはファイルの中身が検証済みのものと違い、変換の再現を確かめられません（見た目の誤りが見つかったという意味ではありません）。Omni Manager上部の警告、Consoleの`[OmniConversion]`、ビルドログに、版と違うファイルが出ます（お使いのUnityと照合できる検証済みの記録が変換保証表に無いときは、Manager上部の警告はその旨だけを示します）。描画もビルドもそのまま使えます。気になるときは描画を目で確かめ、パッケージのファイルを自分で書き換えていないかを確かめてください。
+- 保証表の対象は、いまはUnity 6000.6.4f1と、組み込みの`com.unity.render-pipelines.universal-config`（Unity 6.6のURPテンプレートの既定）の組だけです。6000.6.0〜6000.6.3では「検査のみ合格」になります。古いテンプレートの`universal-config`をプロジェクトに埋め込んでいる場合は、ShaderLabのShaderが「検査のみ合格」になります。
+- Shader Graphの視線の警告（下の「独自Shader、Shader Graph、VFX」）は見た目についての警告で、変換保証とは別です。保証済みのGraph（URP同梱のSpeedTreeのGraphなど）にも出ます。
 - 変換不能: 対数へ変換できませんでした。古い対数版は使わず、その材質は診断表示になり、Player Buildは止まります。Consoleの`[OmniShaderGen]`で外れた箇所を確かめ、URPやVFX Graphの版をOmniの対応範囲に合わせてください。TextMesh Proで「規約は引退しました」と出たときは、TMP Essential Resourcesを取り込み直してください。
 - 「変換保証表を読めません」と出たときは、Omniを入れ直してください。そのあいだ、保証済みの扱いはしません。
 - TextMesh ProのShaderLab Shader（TMP_SDFなど）は変換できません。TMP_SDF-URP Lit／UnlitのShader Graphを使うか、`OmniRadialShaderSubstitutes`に代わりのShaderを登録してください。
@@ -117,7 +120,7 @@ Project範囲の分類は次のとおりです（`OmniMaterialScanner.ScanWritab
 
 独自Shader／Shader Graphは`Assets/Radial/User`へ、変換が必要な独自HLSLは元の論理パスを保って`Assets/Radial/Hlsl`へ生成します。未変更のPackage includeは複製せず元の`Packages/...`を参照します。手動の事前生成は不要で、対数レンダリングへの統合切替が必要な生成と再検証を行います。Forward、Depth、DepthNormals、ShadowCaster、MotionVectors、Picking、MetaとカスタムPassを個別に診断します。Shadow／Metaへ描画Cameraの変換を一律注入しません。
 
-Shader Graphは既存Injectorで変換します。変換できるのはURPのLit・Unlit・Fullscreen・Decal・TMPと旧形式（Master Node）のGraphで、Canvas・UI・2DのSprite・Six-Way・Terrain Lit、URP以外だけのGraphは理由つきで変換されません（一覧と根拠は`Docs/RadialGenerator.md`の「Shader Graphの変換できる範囲」）。`View Direction`ノード（Object・View・World）と、視線の入力が未接続のFresnel Effectなどは、変換器が写しの中で論理視線へ差し替えます。差し替えられない使い方（Tangent空間、View Vector、Parallax系、Sub Graphの中）は変換時とShadersタブで警告し、直したGraphは「確認済み」にできます（`ShaderApi.md`）。生成物を手編集した場合は出力ハッシュ不一致として上書きを停止します。VFX Graphは生成物を作りません。取り込みのたびに`RadialVfxImportHook`が各VFXの表示用Shaderへパッチを当てます（RadialCameraの無いCameraの描画は変わりません）。状態は描画Shaderにパッチの目印があるかで判定し、パッチの前に取り込まれたVFXは統合切替が取り込み直します。このパッチはVFX Graph 17.6の内部コールバックをReflectionで包んでおり、見つからない版ではFail Closedです。
+Shader Graphは既存Injectorで変換します。変換できるのはURPのLit・Unlit・Fullscreen・Decal・TMPと旧形式（Master Node）のGraphで、Canvas・UI・2DのSprite・Six-Way・Terrain Lit、URP以外だけのGraphは理由つきで変換されません（一覧と根拠は`Docs/RadialGenerator.md`の「Shader Graphの変換できる範囲」）。`View Direction`ノード（Object・View・World）と、視線の入力が未接続のFresnel Effectなどは、変換器が写しの中で論理視線へ差し替えます。差し替えられない使い方（Tangent空間、View Vector、Parallax系、Sub Graphの中）は変換時とShadersタブで警告し、直したGraphは「確認済み」にできます（`ShaderApi.md`）。生成物を手編集した場合は出力ハッシュ不一致として上書きを停止します。VFX Graphは生成物を作りません。取り込みのたびに`RadialVfxImportHook`が各VFXの表示用Shaderへパッチを当てます（RadialCameraの無いCameraの描画は変わりません）。状態は描画Shaderにパッチの目印があるかで判定します。Omniを入れる前から取り込まれていたVFXにはパッチが無く、そのうちロード済みSceneとBuild SettingsのRadial Sceneが使うVFX（VisualEffectコンポーネントと、Prefab経由で参照するVFX）は、Omniが待機中（Sceneを開く・保存する、Build Settingsの一覧を変えるなど）と統合切替で取り込み直します。Resources・Addressables・コードからだけ読み込むVFXは自動では取り込み直さず、パッチ無し（対数の写像なし）で描かれます。Shadersタブの「パッチの無いVFX」の欄で確かめて取り込み直してください。このパッチはVFX Graph 17.6の内部コールバックをReflectionで包んでおり、見つからない版ではFail Closedです。
 
 ## Shadersタブ
 
@@ -126,6 +129,7 @@ Shadersタブは、ロード済みScene（または`Assets`全体）が使うSha
 - 状態は、`生成済`（対数版がある）、`対応済`（Shader自身がRadial変換を実装していて生成不要。例: Radial変換を自分で組み込んだ独自Shader）、`未生成`、`要再生成`（生成物が現在の生成器の出力と食い違う）、`不正`（Omniの対数Shaderと同じ名前で別GUIDのShaderを参照）、`スキップ`（変換の対象外）です。`対応済`の判定は切替処理と同じ`_RadialGlobal_UseRadialTransform`の宣言です。
 - 「生成が必要なものだけ表示」は`未生成`と`要再生成`だけに絞る表示フィルターです。
 - 「Camera MotionVectors / SSAO」の折りたたみ欄は、URPの共有resource（画面全体のCamera MotionVectors Shaderと、SSAOのShader）がOmni版かどうかを示します。対数の深度を論理位置へ戻してから計算するOmni版でないと、RadialCameraを含むSceneのPlayer Buildは止まります。対数への切替が完了すると自動で接続します（Omni版はRadialCameraの無いCameraでは標準と同じ計算をするため、標準へ戻しても外しません）。URP標準以外の値へ他者が変えている場合は上書きせず、理由をManager上部に警告として出します。欄内のボタンで手動の導入とURP標準への復元もでき、結果はタブ内のログに出ます。
+- 「パッチの無いVFX: N件（全M件）」の折りたたみ欄は、プロジェクトの全VFX（Packagesを含む）のうち、表示用ShaderにRadialのパッチが無いものの数と、そのパスを示します。Omniが自動で取り込み直すのは、ロード済みSceneとBuild SettingsのRadial Sceneが使うVFXだけです（下の「独自Shader、Shader Graph、VFX」）。Resources・Addressables・コードからだけ読み込むVFXをRadialCameraで使うときは、「パッチの無いVFXを全部取り込み直す…」を押してください（確認のあと、まとめて1回で取り込み直します。結果はタブ内のログに出ます）。
 
 ## BuiltinRP Materialと自動対応の限界
 

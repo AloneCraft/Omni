@@ -10,6 +10,8 @@ namespace Omni.Editor.Manager
     /// <remarks>
     /// 通知は描画のたびに組み立て直すので、ここでは判定の写しと読み込み済みの表の状態だけを読みます。
     /// 指紋の計算、生成、Scene の走査はしません（判定は生成の門の中でだけ作ります）。
+    /// 保証は「変換が再現すること（入力が検証済みと同じなら同じ出力）」で、見た目の正しさの保証ではありません。
+    /// 通知の tooltip の先頭に、その意味（<see cref="OmniConversionReport.GuaranteeMeaningText"/>）を出します。
     /// </remarks>
     internal static class OmniConversionGuaranteeNotices
     {
@@ -61,7 +63,7 @@ namespace Omni.Editor.Manager
             notices.Add(new OmniManagerNotice(
                 severity,
                 OmniConversionReport.NoticeText(kind, matching),
-                tooltip: OmniConversionReport.TooltipText(matching),
+                tooltip: OmniConversionReport.GuaranteeMeaningText() + "\n" + OmniConversionReport.TooltipText(matching),
                 actionLabel: OmniL10n.Tr("Details in Console"),
                 action: () => OmniConversionReport.LogDetailsToConsole(matching),
                 details: OmniConversionReport.Details(matching, DetailLines)));

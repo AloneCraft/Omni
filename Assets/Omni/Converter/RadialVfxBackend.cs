@@ -39,7 +39,9 @@ namespace Omni.Converter
     /// （VFX Graph 17.6 では、以前の外部化した .vfxshader と manifest の方式は使われていませんでした）。
     /// この窓口は、フックが入っていることと、各 VFX 資産の描画シェーダーがパッチの目印（<see cref="RadialVfxShaderPatcher.SentinelProperty"/>）を
     /// 公開していることを確かめます。パッチ無しのシェーダーは Unity が Properties を公開しないので、目印の有無で判別できます。
-    /// 古い（パッチ前に取り込まれた）資産は <see cref="GenerateForLoadedScenes"/> / <see cref="GenerateForAssetPaths"/> で取り込み直します。
+    /// 古い（パッチ前に取り込まれた）資産は <see cref="GenerateForLoadedScenes"/> / <see cref="GenerateForAssetPaths(IEnumerable{string}, out string)"/>
+    /// で取り込み直します。待機中に自動で取り込み直すのは、使う VFX（<see cref="RadialVfxUsage"/>）だけです
+    /// （<see cref="RadialVfxAssetPostprocessor"/>）。
     /// </para>
     /// </summary>
     public static class RadialVfxBackend
@@ -88,13 +90,23 @@ namespace Omni.Converter
         /// <summary>読み込み中の Scene が参照する VFX のうち、パッチの無い資産を取り込み直します。</summary>
         public static bool GenerateForLoadedScenes(out string error)
         {
-            return Reimport(CollectLoadedSceneAssets(out _), out error);
+            return Reimport(CollectLoadedSceneAssets(out _), out error, out _);
         }
 
         /// <summary>指定した VFX 資産のうち、パッチの無い資産を取り込み直します。</summary>
         public static bool GenerateForAssetPaths(IEnumerable<string> assetPaths, out string error)
         {
-            return Reimport(CollectAssetPathAssets(assetPaths), out error);
+            return Reimport(CollectAssetPathAssets(assetPaths), out error, out _);
+        }
+
+        /// <summary>
+        /// <see cref="GenerateForAssetPaths(IEnumerable{string}, out string)"/> と同じです。取り込み直してもパッチが付かなかった資産のパスを
+        /// <paramref name="failedPaths"/> に返します（待機中の取り込み直しが、同じ資産を何度も試さないため）。
+        /// </summary>
+        internal static bool GenerateForAssetPaths(
+            IEnumerable<string> assetPaths, out string error, out List<string> failedPaths)
+        {
+            return Reimport(CollectAssetPathAssets(assetPaths), out error, out failedPaths);
         }
 
         internal static void ClearFault()
@@ -160,9 +172,10 @@ namespace Omni.Converter
             return state;
         }
 
-        private static bool Reimport(List<VisualEffectAsset> assets, out string error)
+        private static bool Reimport(List<VisualEffectAsset> assets, out string error, out List<string> failedPaths)
         {
             error = null;
+            failedPaths = new List<string>();
             if (!RadialVfxImportHook.IsInstalled)
             {
                 error = RadialVfxImportHook.Fault ?? "VFX の取り込みのフックが入っていません。";
@@ -190,6 +203,7 @@ namespace Omni.Converter
                 VisualEffectAsset reloaded = AssetDatabase.LoadAssetAtPath<VisualEffectAsset>(AssetDatabase.GetAssetPath(asset));
                 CountPatchedShaders(reloaded, out int renderShaders, out int patchedShaders);
                 if (patchedShaders == renderShaders) continue;
+                failedPaths.Add(AssetDatabase.GetAssetPath(asset));
                 if (failures.Length > 0) failures.Append("; ");
                 failures.Append(AssetDatabase.GetAssetPath(asset)).Append(' ')
                     .Append(patchedShaders).Append('/').Append(renderShaders);

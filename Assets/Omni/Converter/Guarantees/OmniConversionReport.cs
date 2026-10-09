@@ -15,6 +15,9 @@ namespace Omni.Converter.Guarantees
     /// <remarks>
     /// 同じ項目の判定が重なって渡されても1件として数えます（後の判定を使います）。
     /// 「保証済み」は Console へ出しません（決定2: 表示は警告と変換不能だけ）。
+    /// 保証の意味（2026-10-09 のユーザー判断）: 変換が再現すること、つまり変換の入力が検証済みのものと同じなら同じ出力になること。
+    /// 見た目の正しさの保証ではありません（<see cref="GuaranteeMeaningText"/>）。Shader Graph の視線の警告（変換器が直せない使い方）は
+    /// 見た目についての別の軸なので、保証済みの Graph（URP 同梱の SpeedTree の Graph など）に出ても矛盾しません。
     /// </remarks>
     public static class OmniConversionReport
     {
@@ -43,9 +46,29 @@ namespace Omni.Converter.Guarantees
         }
 
         /// <summary>
+        /// 変換保証の意味の1文です（通知の本文の末尾、通知の tooltip、Console の詳細に添えます）。
+        /// 保証は「変換が再現すること」で、見た目の正しさの保証ではありません。
+        /// </summary>
+        public static string GuaranteeMeaningText()
+        {
+            return OmniL10n.Tr(
+                "The conversion guarantee means that the same inputs as the verified ones reproduce the same output. " +
+                "It is not a guarantee that the result looks correct.");
+        }
+
+        /// <summary>
         /// 判定の種類ごとの通知の本文です。該当する判定が無いとき、または「保証済み」のときは空文字です。
+        /// 「検査のみ合格」の本文には、保証の意味（<see cref="GuaranteeMeaningText"/>）を添えます（保証が適用されないことを、
+        /// 見た目の誤りが見つかったと読ませないため）。
         /// </summary>
         public static string NoticeText(OmniConversionVerdictKind kind, IReadOnlyList<OmniConversionVerdict> verdicts)
+        {
+            string text = NoticeBody(kind, verdicts);
+            if (kind != OmniConversionVerdictKind.ValidatedOnly || string.IsNullOrEmpty(text)) return text;
+            return text + "\n" + GuaranteeMeaningText();
+        }
+
+        private static string NoticeBody(OmniConversionVerdictKind kind, IReadOnlyList<OmniConversionVerdict> verdicts)
         {
             if (kind == OmniConversionVerdictKind.Guaranteed) return string.Empty;
             List<OmniConversionVerdict> matching = Unique(verdicts, kind);
@@ -246,10 +269,11 @@ namespace Omni.Converter.Guarantees
             return line.ToString();
         }
 
-        /// <summary>Manager の「Console に詳細」の操作です。全項目を1回の Log にまとめます。</summary>
+        /// <summary>Manager の「Console に詳細」の操作です。全項目と保証の意味を1回の Log にまとめます。</summary>
         public static void LogDetailsToConsole(IReadOnlyList<OmniConversionVerdict> verdicts)
         {
-            Debug.Log(ConsolePrefix + "details\n" + Details(verdicts, 0) + "\n" + TooltipText(verdicts));
+            Debug.Log(ConsolePrefix + "details\n" + Details(verdicts, 0) + "\n" + TooltipText(verdicts) + "\n" +
+                GuaranteeMeaningText());
         }
 
         /// <summary>
