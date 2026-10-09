@@ -679,7 +679,8 @@ namespace Omni.Editor.Manager
             }
             return count;
         }
-        private static string NormalizeLineEndings(string text)
+        /// <summary>生成物の改行を、この環境の改行1種類にそろえます（Terrain の閉包の書き込みも使う）。</summary>
+        internal static string NormalizeLineEndings(string text)
         {
             return text.Replace("\r\n", "\n")
                 .Replace("\r", "\n")

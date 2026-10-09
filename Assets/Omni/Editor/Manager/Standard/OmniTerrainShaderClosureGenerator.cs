@@ -852,8 +852,11 @@ namespace Omni.Editor.Manager
                 {
                     StagedArtifact artifact = artifacts[i];
                     string fullOutputPath = Path.GetFullPath(artifact.OutputPath);
+                    // 元の本文（LF）と注入した行（この環境の改行）が混ざった TerrainLit.shader は、Unity の ShaderImporter が
+                    // 「改行が混在」と「inconsistent result」を出す。ほかの生成物と同じく、この環境の改行1種類にそろえる。
+                    string content = OmniShaderGenerator.NormalizeLineEndings(artifact.Content);
                     string existing = File.Exists(fullOutputPath) ? File.ReadAllText(fullOutputPath) : null;
-                    if (string.Equals(existing, artifact.Content, StringComparison.Ordinal))
+                    if (string.Equals(existing, content, StringComparison.Ordinal))
                     {
                         continue;
                     }
@@ -866,7 +869,7 @@ namespace Omni.Editor.Manager
 
                     string temporaryPath = fullOutputPath + token + ".tmp";
                     string backupPath = fullOutputPath + token + ".bak";
-                    File.WriteAllText(temporaryPath, artifact.Content, new UTF8Encoding(false));
+                    File.WriteAllText(temporaryPath, content, new UTF8Encoding(false));
                     pending.Add(new PendingFile(fullOutputPath, temporaryPath, backupPath));
                 }
 

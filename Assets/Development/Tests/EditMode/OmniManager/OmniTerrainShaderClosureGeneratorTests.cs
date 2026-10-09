@@ -14,6 +14,22 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniTerrainShaderClosureGeneratorTests
     {
         /// <summary>
+        /// 生成した TerrainLit.shader は、元の本文（LF）と注入した行（この環境の改行）が混ざり、Unity の ShaderImporter が
+        /// 改行の混在と inconsistent result の警告を出していた（取り込み試験: CRLF 52 行・LF 356 行）。
+        /// 書き込みは、この環境の改行1種類にそろえた本文で行う。
+        /// </summary>
+        [Test]
+        public void LineEndings_MixedText_IsNormalizedToOneKindWithoutChangingTheLines()
+        {
+            string normalized = OmniShaderGenerator.NormalizeLineEndings("a\nb\r\nc\rd\n");
+
+            bool hasCrLf = normalized.Contains("\r\n");
+            bool hasLoneLf = System.Text.RegularExpressions.Regex.IsMatch(normalized, "(?<!\r)\n");
+            Assert.That(hasCrLf && hasLoneLf, Is.False, "改行が混在している");
+            Assert.That(normalized.Replace("\r\n", "\n").Split('\n'), Is.EqualTo(new[] { "a", "b", "c", "d", "" }));
+        }
+
+        /// <summary>
         /// 依存参照の書換えは UsePass/Dependency の値だけに限定し、コメントや Property の表示名を
         /// 変更してはいけません。文字列置換で HLSL やコメントを壊す回帰を防ぎます。
         /// </summary>
