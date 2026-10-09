@@ -3,9 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using Omni.Localization;
 using UnityEditor;
-using UnityEditor.Build;
-using UnityEditor.Build.Reporting;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -38,12 +37,45 @@ namespace Omni.Editor.Build
             OmniProductPaths.Combine("Verification/Settings/"),
         };
 
-        /// <summary>現在の URP Asset が保持する全 RendererData を、Radial 投影まで要求して検証します（Build 用）。</summary>
+        /// <summary>非互換の上書き Pass 1 件です。Player Build の拒否文で全件を並べるために集めます。</summary>
+        internal readonly struct Incompatibility
+        {
+            internal Incompatibility(
+                UniversalRendererData rendererData,
+                RenderObjects feature,
+                Shader shader,
+                int passIndex,
+                string materialPath,
+                LayerMask layerMask,
+                OmniBrgOverrideCompatibility compatibility,
+                string detail)
+            {
+                RendererData = rendererData;
+                Feature = feature;
+                Shader = shader;
+                PassIndex = passIndex;
+                MaterialPath = materialPath;
+                LayerMask = layerMask;
+                Compatibility = compatibility;
+                Detail = detail;
+            }
+
+            internal UniversalRendererData RendererData { get; }
+            internal RenderObjects Feature { get; }
+            internal Shader Shader { get; }
+            internal int PassIndex { get; }
+            internal string MaterialPath { get; }
+            internal LayerMask LayerMask { get; }
+            internal OmniBrgOverrideCompatibility Compatibility { get; }
+            internal string Detail { get; }
+        }
+
+        /// <summary>現在の URP Asset が保持する全 RendererData を、Radial 投影まで要求して検証します。</summary>
         internal static bool TryValidateActiveRendererData(out string reason) =>
             TryValidateActiveRendererData(true, out reason);
 
         /// <summary>
-        /// 現在の URP Asset が保持する全 RendererData を検証します。
+        /// 現在の URP Asset が保持する全 RendererData を検証します（Editor の Scene BRG 有効化用）。
         /// <paramref name="requireRadialProjection"/> が false なら、上書き Pass には BRG の instance を読めること
         /// （DOTS instancing）だけを要求します。RadialCamera が無い Scene では Radial 投影を使わないためです。
         /// </summary>
@@ -69,6 +101,73 @@ namespace Omni.Editor.Build
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// Player Build の検査です。ビルドに入る URP 資産（対象プラットフォームの品質レベルが参照する資産と、
+        /// 品質レベルが上書きしないときの既定の資産。<see cref="OmniForwardRenderingPathValidator.CollectBuildTargetPipelineAssets"/>）の
+        /// 全 Renderer の Render Objects を調べ、非互換を全件、直し方と一緒に返します。
+        /// </summary>
+        /// <remarks>
+        /// Player の Scene BRG は、標準・対数を問わず Build Scene の MeshRenderer を描きます
+        /// （<c>RadialBrgSceneManifestBuildProcessor</c> が Scene ごとに manifest を埋め込みます）。上書き Pass には
+        /// DOTS instancing と Radial 投影の両方を要求します。Radial 投影を RadialCamera の有無で緩めるのは Editor の自動準備だけで、
+        /// Player Build は常に要求します（ユーザー判断 2026-10-01 の案A。<c>Docs/CurrentWork.md</c> の SAMPLES-BRG-001）。
+        /// Player はどの品質レベルでも描けるので、Editor で今選んでいる品質レベルの資産だけでは足りません。
+        /// </remarks>
+        internal static bool TryValidateForPlayerBuild(BuildTarget target, out string reason)
+        {
+            List<UniversalRenderPipelineAsset> assets =
+                OmniForwardRenderingPathValidator.CollectBuildTargetPipelineAssets(target);
+            if (assets.Count == 0)
+            {
+                reason = OmniL10n.Tr(
+                    "Omni stopped the Player build: no URP asset is used for {0}. Omni needs the Universal Render Pipeline; " +
+                    "assign a URP asset in Project Settings > Graphics or Quality.",
+                    target);
+                return false;
+            }
+
+            var rendererDataList = new List<ScriptableRendererData>();
+            foreach (UniversalRenderPipelineAsset asset in assets)
+            {
+                foreach (ScriptableRendererData rendererData in asset.rendererDataList)
+                {
+                    if (rendererData != null && !rendererDataList.Contains(rendererData))
+                    {
+                        rendererDataList.Add(rendererData);
+                    }
+                }
+            }
+
+            return TryValidateRendererDataForPlayerBuild(rendererDataList, out reason);
+        }
+
+        /// <summary>
+        /// 渡された RendererData の Render Objects を、Player Build の基準（DOTS instancing と Radial 投影）で全件調べ、
+        /// 非互換があれば Player Build の拒否文を返します。
+        /// </summary>
+        internal static bool TryValidateRendererDataForPlayerBuild(
+            IReadOnlyList<ScriptableRendererData> rendererDataList,
+            out string reason)
+        {
+            var found = new List<Incompatibility>();
+            for (int index = 0; rendererDataList != null && index < rendererDataList.Count; index++)
+            {
+                if (rendererDataList[index] is UniversalRendererData rendererData)
+                {
+                    CollectIncompatibilities(rendererData, true, found, stopAtFirst: false);
+                }
+            }
+
+            if (found.Count == 0)
+            {
+                reason = string.Empty;
+                return true;
+            }
+
+            reason = FormatPlayerBuildFailure(found);
+            return false;
         }
 
         /// <summary>販売物が所有する PC／Mobile RendererData を静的監査します。</summary>
@@ -101,7 +200,7 @@ namespace Omni.Editor.Build
             UniversalRendererData rendererData,
             out string reason) => TryValidateRendererData(rendererData, true, out reason);
 
-        /// <summary>一つの RendererData に含まれる有効な Render Objects を検証します。</summary>
+        /// <summary>一つの RendererData に含まれる有効な Render Objects を検証し、最初の非互換を返します。</summary>
         internal static bool TryValidateRendererData(
             UniversalRendererData rendererData,
             bool requireRadialProjection,
@@ -114,6 +213,24 @@ namespace Omni.Editor.Build
                 return false;
             }
 
+            var found = new List<Incompatibility>(1);
+            CollectIncompatibilities(rendererData, requireRadialProjection, found, stopAtFirst: true);
+            if (found.Count == 0)
+            {
+                return true;
+            }
+
+            reason = FormatReason(found[0]);
+            return false;
+        }
+
+        /// <summary>有効な Render Objects の上書き Pass のうち、Scene BRG と共有できないものを集めます。</summary>
+        private static void CollectIncompatibilities(
+            UniversalRendererData rendererData,
+            bool requireRadialProjection,
+            List<Incompatibility> found,
+            bool stopAtFirst)
+        {
             IReadOnlyList<ScriptableRendererFeature> features = rendererData.rendererFeatures;
             for (int index = 0; index < features.Count; index++)
             {
@@ -153,12 +270,16 @@ namespace Omni.Editor.Build
                         materialPath = "<override-shader>";
                         break;
                     default:
-                        reason = FormatReason(
+                        found.Add(new Incompatibility(
                             rendererData, renderObjects, null, -1, "<unknown>",
                             settings.filterSettings.LayerMask,
                             OmniBrgOverrideCompatibility.Unknown,
-                            "URP returned an unknown override mode.");
-                        return false;
+                            "URP returned an unknown override mode."));
+                        if (stopAtFirst)
+                        {
+                            return;
+                        }
+                        continue;
                 }
 
                 OmniBrgOverrideCompatibility compatibility =
@@ -168,13 +289,14 @@ namespace Omni.Editor.Build
                     continue;
                 }
 
-                reason = FormatReason(
+                found.Add(new Incompatibility(
                     rendererData, renderObjects, shader, passIndex, materialPath,
-                    settings.filterSettings.LayerMask, compatibility, detail);
-                return false;
+                    settings.filterSettings.LayerMask, compatibility, detail));
+                if (stopAtFirst)
+                {
+                    return;
+                }
             }
-
-            return true;
         }
 
         internal static OmniBrgOverrideCompatibility ValidateSourceForTests(
@@ -363,24 +485,79 @@ namespace Omni.Editor.Build
             return true;
         }
 
-        private static string FormatReason(
-            UniversalRendererData rendererData,
-            RenderObjects feature,
-            Shader shader,
-            int passIndex,
-            string materialPath,
-            LayerMask layerMask,
-            OmniBrgOverrideCompatibility compatibility,
-            string detail)
+        /// <summary>1 件の非互換を、資産のパスと Layer の名前を含む 1 行にします（Editor と Player Build で共通）。</summary>
+        private static string FormatReason(Incompatibility incompatibility)
         {
-            string rendererPath = AssetDatabase.GetAssetPath(rendererData);
+            Shader shader = incompatibility.Shader;
+            string rendererPath = AssetDatabase.GetAssetPath(incompatibility.RendererData);
             string shaderPath = shader != null ? AssetDatabase.GetAssetPath(shader) : "<null>";
             string shaderName = shader != null ? shader.name : "<null>";
-            string passName = ResolvePassName(shader, passIndex);
-            return $"RendererData='{rendererPath}', Feature='{feature.name}', " +
-                $"Material='{materialPath}', Shader='{shaderName}' ({shaderPath}), " +
-                $"Pass={passIndex} ('{passName}'), LayerMask=0x{layerMask.value:X8}, " +
-                $"Compatibility={compatibility}: {detail}";
+            string passName = ResolvePassName(shader, incompatibility.PassIndex);
+            LayerMask layerMask = incompatibility.LayerMask;
+            return $"RendererData='{rendererPath}', Feature='{incompatibility.Feature.name}', " +
+                $"Material='{incompatibility.MaterialPath}', Shader='{shaderName}' ({shaderPath}), " +
+                $"Pass={incompatibility.PassIndex} ('{passName}'), LayerMask=0x{layerMask.value:X8} " +
+                $"({DescribeLayers(layerMask)}), " +
+                $"Compatibility={incompatibility.Compatibility}: {incompatibility.Detail}";
+        }
+
+        /// <summary>
+        /// Player Build の拒否文です。止めた理由（Scene BRG が Player で何を描くか）、直す対象の全件、
+        /// 直し方の選択肢を、利用者がこの文だけで直せるように並べます。
+        /// </summary>
+        private static string FormatPlayerBuildFailure(List<Incompatibility> found)
+        {
+            var message = new StringBuilder(OmniL10n.Tr(
+                "Omni stopped the Player build: {0} URP Render Objects feature(s) redraw objects that Omni Scene BRG " +
+                "draws in the Player, but their override pass does not meet the Scene BRG contract.",
+                found.Count));
+            message.Append('\n').Append(OmniL10n.Tr(
+                "In the Player, Omni Scene BRG draws the MeshRenderers of the build scenes, also in standard " +
+                "rendering, and a Render Objects override redraws the objects on its Layer Mask with its own pass. " +
+                "For a Player build, Omni requires that pass to support DOTS instancing and to apply the Omni Radial " +
+                "projection."));
+            message.Append('\n').Append(OmniL10n.Tr("Render Objects features to fix:"));
+            foreach (Incompatibility incompatibility in found)
+            {
+                message.Append("\n  - ").Append(FormatReason(incompatibility));
+            }
+
+            message.Append('\n').Append(OmniL10n.Tr("Fix each of them in one of these ways, then build again:"));
+            message.Append("\n  1. ").Append(OmniL10n.Tr(
+                "Make the override shader (the Shader path above) meet the contract: in that pass, add " +
+                "\"#pragma multi_compile _ DOTS_INSTANCING_ON\", put UNITY_VERTEX_INPUT_INSTANCE_ID in the vertex " +
+                "input, call UNITY_SETUP_INSTANCE_ID(input) at the start of the vertex function, include \"{0}\", " +
+                "define OMNI_BRG_SIDECAR in the DOTS_INSTANCING_ON variant, and compute the clip position with the " +
+                "Omni Radial projection, as the shaders that Omni generates do. A pass without HLSLPROGRAM (a " +
+                "fixed-function pass, such as a stencil-only pass) needs a vertex and fragment program for this.",
+                RadialInjectPath));
+            message.Append("\n  2. ").Append(OmniL10n.Tr(
+                "If the pass is not needed, turn off the Render Objects feature on the Renderer asset above, or set " +
+                "its Filters > Layer Mask to Nothing. The Player then no longer draws that pass."));
+            return message.ToString();
+        }
+
+        /// <summary>LayerMask の各 bit を「番号 名前」で並べます。名前の無い Layer は番号だけです。</summary>
+        internal static string DescribeLayers(LayerMask layerMask)
+        {
+            var layers = new StringBuilder();
+            uint bits = unchecked((uint)layerMask.value);
+            for (int layer = 0; layer < 32; layer++)
+            {
+                if ((bits & (1u << layer)) == 0)
+                {
+                    continue;
+                }
+
+                string name = LayerMask.LayerToName(layer);
+                layers.Append(layers.Length == 0 ? "Layer " : ", ").Append(layer);
+                if (!string.IsNullOrEmpty(name))
+                {
+                    layers.Append(" '").Append(name).Append('\'');
+                }
+            }
+
+            return layers.Length == 0 ? "Nothing" : layers.ToString();
         }
 
         private static string ResolvePassName(Shader shader, int passIndex)
@@ -422,22 +599,6 @@ namespace Omni.Editor.Build
                 }
             }
             return false;
-        }
-    }
-
-    /// <summary>BRG 非互換の Render Objects override を Player Build 前に拒否します。</summary>
-    internal sealed class OmniRenderObjectsBrgBuildValidator : IPreprocessBuildWithReport
-    {
-        public int callbackOrder => -1100;
-
-        public void OnPreprocessBuild(BuildReport report)
-        {
-            if (!OmniRenderObjectsBrgCompatibilityValidator.TryValidateActiveRendererData(
-                    out string reason))
-            {
-                throw new BuildFailedException(
-                    "Omni Scene BRG Render Objects compatibility validation failed. " + reason);
-            }
         }
     }
 }

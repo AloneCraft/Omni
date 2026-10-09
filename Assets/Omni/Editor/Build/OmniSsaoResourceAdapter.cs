@@ -305,10 +305,32 @@ namespace Omni.Editor.Build
             }
         }
 
-        internal static bool TryValidateInstalled(out string error)
+        internal static bool TryValidateInstalled(out string error) =>
+            DiagnoseInstalled(out error) == InstallProblem.None;
+
+        /// <summary><see cref="DiagnoseInstalled"/> が見つけた、SSAO が使えない理由の種類です（直し方が違うので分けます）。</summary>
+        internal enum InstallProblem
+        {
+            None,
+            /// <summary>URP の SSAO resource の内部の形が変わった、または resource を読めない。</summary>
+            Unavailable,
+            /// <summary>共有 resource が Omni の SSAO shader を指していない（未接続、生成物が無い、Shader のエラー）。</summary>
+            NotConnected,
+            /// <summary>
+            /// 接続済みだが、読み込み済みの SSAO Renderer feature が保存しないフィールドに別の shader を持ったまま
+            /// （描画の直前の同期か <see cref="SynchronizeLoadedFeatures"/> で揃う）。
+            /// </summary>
+            StaleFeatureCache,
+        }
+
+        /// <summary>
+        /// 共有 resource が Omni の SSAO shader を指し、読み込み済みの有効な SSAO feature の cache もそれに揃っているかを調べ、
+        /// 揃っていなければ理由の種類を返します（変更はしません）。
+        /// </summary>
+        internal static InstallProblem DiagnoseInstalled(out string error)
         {
             if (!TryGetResources(out object resources, out error))
-                return false;
+                return InstallProblem.Unavailable;
 
             Shader expected = AssetDatabase.LoadAssetAtPath<Shader>(GeneratedShaderPath);
             Shader actual = (Shader)s_Field.GetValue(resources);
@@ -319,7 +341,7 @@ namespace Omni.Editor.Build
                     "Omni SSAO resource is not connected. " +
                     $"Expected={GeneratedShaderPath}, " +
                     $"Actual={AssetDatabase.GetAssetPath(actual)}.";
-                return false;
+                return InstallProblem.NotConnected;
             }
 
             foreach (ScreenSpaceAmbientOcclusion feature in Resources.FindObjectsOfTypeAll<ScreenSpaceAmbientOcclusion>())
@@ -331,12 +353,12 @@ namespace Omni.Editor.Build
                     (pass != null && (material == null || material.shader != expected)))
                 {
                     error = "SSAO runtime shader cache is stale: " + AssetDatabase.GetAssetPath(feature);
-                    return false;
+                    return InstallProblem.StaleFeatureCache;
                 }
             }
 
             error = string.Empty;
-            return true;
+            return InstallProblem.None;
         }
 
         internal static bool TryRestore(out string error)

@@ -27,6 +27,8 @@ namespace Omni.Editor.Manager.Tests
         private const string UnsupportedScene =
             "Assets/Omni/Verification/Functions/Shaders/Modules/90_UnsupportedShaderConversion.unity";
         private const string OasisScene="Assets/Scenes/Oasis/OasisScene.unity";
+        private const string LegacyDiffuseMaterial=
+            "Assets/Omni/Verification/Functions/Shaders/Materials/Unsupported/LegacyDiffuse.mat";
 
         private SceneSetup[] m_PreviousSceneSetup;
         private OmniManagerWindow m_Window;
@@ -255,7 +257,7 @@ namespace Omni.Editor.Manager.Tests
             LogAssert.Expect(LogType.Error,new Regex(
                 @"\[OmniShaderGen\].*UnsupportedUrpForward\.shader.*UniversalForward"));
             LogAssert.Expect(LogType.Error,
-                "[RadialSwitch] 変換エラー・診断表示中: 3件。「標準レンダリング」で元に戻せます。");
+                "[RadialSwitch] "+RadialRenderingSwitch.DescribeConversionErrors(3,3));
             RadialRenderingSwitch.RadialRenderingSwitchResult first=
                 RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Logarithmic);
             Assert.That(first.Succeeded,Is.False);
@@ -277,7 +279,7 @@ namespace Omni.Editor.Manager.Tests
                 entry.RestoreDetail.Contains("標準レンダリング")),Is.True);
 
             LogAssert.Expect(LogType.Error,
-                "[RadialSwitch] 変換エラー・診断表示中: 3件。「標準レンダリング」で元に戻せます。");
+                "[RadialSwitch] "+RadialRenderingSwitch.DescribeConversionErrors(3,3));
             RadialRenderingSwitch.RadialRenderingSwitchResult repeated=
                 RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Logarithmic);
             Assert.That(repeated.Outcome,
@@ -292,6 +294,75 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(restored.FinalState.Materials.DiagnosticSlots,Is.Zero);
             Assert.That(OmniMaterialScanner.ScanUsedInActiveScene().Any(entry=>
                 entry.ShaderUsage==MaterialShaderUsageKind.DiagnosticRadial),Is.False);
+        }
+
+        [Test]
+        public void UnsupportedMaterialSharedByRenderers_CountsMaterialsAndSlotsSeparately()
+        {
+            // 取り込み試験（URPDemo の TerminalScene）で、変換できない Material 1 件を Renderer 3 つが使い、
+            // 「変換エラー・診断表示中: 3件」と出た（Material の数とスロットの数の大きい方を「件」と出していた）。
+            // 件数は Material の単位で数え、スロットの数は分けて示します。
+            EditorSceneManager.OpenScene(UnsupportedScene,OpenSceneMode.Single);
+            RadialRenderingSwitch.TrySwitch(
+                RadialRenderingSwitch.RenderingMode.Standard);
+            Material shared=AssetDatabase.LoadAssetAtPath<Material>(LegacyDiffuseMaterial);
+            Assert.That(shared,Is.Not.Null,LegacyDiffuseMaterial);
+            // 同じ変換できない Material を使う Renderer を2つ足します（Scene は保存しません）。
+            for(int index=0;index<2;index++)
+            {
+                GameObject extra=GameObject.CreatePrimitive(PrimitiveType.Cube);
+                extra.name="SharedUnsupported"+index;
+                extra.GetComponent<Renderer>().sharedMaterial=shared;
+            }
+
+            LogAssert.Expect(LogType.Error,new Regex(
+                @"\[OmniShaderGen\].*UnsupportedUrpForward\.shader.*UniversalForward"));
+            LogAssert.Expect(LogType.Error,new Regex(
+                @"\[OmniShaderGen\].*UnsupportedUrpForward\.shader.*UniversalForward"));
+            LogAssert.Expect(LogType.Error,
+                "[RadialSwitch] "+RadialRenderingSwitch.DescribeConversionErrors(3,5));
+            RadialRenderingSwitch.RadialRenderingSwitchResult radial=
+                RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Logarithmic);
+            Assert.That(radial.Outcome,
+                Is.EqualTo(RadialRenderingSwitch.SwitchOutcome.CompletedWithConversionErrors));
+            Assert.That(radial.FinalState.Materials.DiagnosticSlots,Is.EqualTo(5));
+            Assert.That(radial.FinalState.Materials.DiagnosticMaterials,Is.EqualTo(3));
+            Assert.That(radial.ConversionErrorCount,Is.EqualTo(3),"件数は Material の単位です。");
+            Assert.That(radial.Reason.Split('\n')[0].Trim(),
+                Is.EqualTo(RadialRenderingSwitch.DescribeConversionErrors(3,5)));
+            // 理由の詳細は Material ごとに1行で、パスを重ねません。
+            string legacyLine=radial.Reason.Split('\n')
+                .FirstOrDefault(line=>line.Contains("LegacyDiffuse.mat"));
+            Assert.That(legacyLine,Is.Not.Null,radial.Reason);
+            Assert.That(Regex.Matches(legacyLine,Regex.Escape(LegacyDiffuseMaterial)).Count,Is.EqualTo(1),legacyLine);
+
+            RadialRenderingSwitch.RadialRenderingSwitchResult restored=
+                RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Standard);
+            Assert.That(restored.Succeeded,Is.True,restored.Reason);
+            Assert.That(restored.FinalState.Materials.DiagnosticSlots,Is.Zero);
+            Assert.That(restored.FinalState.Materials.DiagnosticMaterials,Is.Zero);
+        }
+
+        [Test]
+        public void DescribeConversionErrors_SeparatesMaterialsAndSlots()
+        {
+            string previous=EditorPrefs.GetString(OmniL10nLocaleScope.EditorPrefsLocaleKey,string.Empty);
+            using(new OmniL10nLocaleScope("en"))
+            {
+                Assert.That(RadialRenderingSwitch.DescribeConversionErrors(1,3),Is.EqualTo(
+                    "Conversion errors: 1 Material(s) cannot be converted and are shown with the diagnostic Shader " +
+                    "in 3 Renderer slot(s). Switch back with \"Standard Rendering\"."));
+                Assert.That(RadialRenderingSwitch.DescribeConversionErrors(2,0),Does.Not.Contain("slot"),
+                    "Project範囲はスロットを数えません。");
+            }
+            using(new OmniL10nLocaleScope("ja"))
+            {
+                Assert.That(RadialRenderingSwitch.DescribeConversionErrors(1,3),Is.EqualTo(
+                    "変換エラー・診断表示中: 変換できない Material 1 件（使っている Renderer のスロット 3 か所）。" +
+                    "「標準レンダリング」で元に戻せます。"));
+            }
+            Assert.That(EditorPrefs.GetString(OmniL10nLocaleScope.EditorPrefsLocaleKey,string.Empty),
+                Is.EqualTo(previous),"表示言語の設定を元に戻します。");
         }
 
         [UnityTest]

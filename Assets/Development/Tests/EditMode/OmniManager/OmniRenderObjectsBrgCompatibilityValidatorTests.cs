@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
@@ -6,6 +7,7 @@ using Omni.Editor.Build;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.TestTools;
 
 namespace Omni.Editor.Manager.Tests
@@ -246,6 +248,183 @@ namespace Omni.Editor.Manager.Tests
                     out string reason),
                 Is.True,
                 reason);
+        }
+
+        // 取り込み試験の URPDemo（URP 3D Sample）の Custom/StencilOnly と同じ形: プログラムの無い固定機能の Pass で、ステンシルだけを書く。
+        private const string FixedFunctionStencilSource =
+            "Shader \"Hidden/OmniTests/FixedFunctionStencilOnly\" {\n" +
+            "    Properties { _Color(\"Color\", Color) = (1,1,1,1) }\n" +
+            "    SubShader {\n" +
+            "        Tags { \"RenderType\" = \"Opaque\" \"Queue\" = \"Geometry\" }\n" +
+            "        ZWrite Off\n" +
+            "        Stencil { Ref 1 Comp Always Pass Replace }\n" +
+            "        ColorMask 0\n" +
+            "        Pass {}\n" +
+            "    }\n" +
+            "}\n";
+
+        private const string OcclusionEffectRendererPath =
+            "Assets/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/RendererFeatures/OcclusionEffect/OcclusionEffect_Renderer.asset";
+
+        [Test]
+        public void PlayerBuild_AlwaysRequiresRadialProjection()
+        {
+            //OcclusionEffect の Render Objects は、Radial 化していない Shader Graph（Dither_Graph。importer が DOTS instancing の variant を作る）で上書きする。
+            //Editor の自動準備は RadialCamera の無い Scene で Radial 投影を求めないが、Player Build は常に求める（ユーザー判断 2026-10-01 の案A）
+            UniversalRendererData rendererData =
+                AssetDatabase.LoadAssetAtPath<UniversalRendererData>(OcclusionEffectRendererPath);
+            Assert.That(rendererData, Is.Not.Null, OcclusionEffectRendererPath);
+            {
+                //Editor の標準の基準（DOTS instancing だけ）では通る
+                Assert.That(
+                    OmniRenderObjectsBrgCompatibilityValidator.TryValidateRendererData(rendererData, false, out string reason),
+                    Is.True,
+                    reason);
+            }
+            {
+                //Player Build の基準では止め、拒否文に Radial 投影の手順を入れる
+                Assert.That(
+                    OmniRenderObjectsBrgCompatibilityValidator.TryValidateRendererDataForPlayerBuild(
+                        new ScriptableRendererData[] { rendererData }, out string reason),
+                    Is.False);
+                StringAssert.Contains("Feature='NewRenderObjects'", reason);
+                StringAssert.Contains("not converted to Radial", reason);
+                StringAssert.Contains("OMNI_BRG_SIDECAR", reason);
+            }
+        }
+
+        [Test]
+        public void PlayerBuild_FixedFunctionStencilOverride_ListsEveryFeatureWithFixes()
+        {
+            //取り込み試験の URPDemo の Player Build は FullscreenMask で止まり、拒否文は最初の 1 件の技術的な 1 行だけで、
+            //直し方が無く、同じ文が 2 つの検査から 2 回出た。拒否文は、直す対象の全件（Renderer・Feature・Material・Shader の
+            //パスと Layer）と、直し方の選択肢を持つ。表示言語に依らない部分（パス、名前、Shader の記述）だけを確かめる
+            const string tempRoot = "Assets/OmniTestTemp_RenderObjectsPlayerBuild";
+            var created = new List<Object>();
+            AssetDatabase.DeleteAsset(tempRoot);
+            AssetDatabase.CreateFolder("Assets", tempRoot.Substring("Assets/".Length));
+            try
+            {
+                string shaderPath = tempRoot + "/FixedFunctionStencilOnly.shader";
+                File.WriteAllText(shaderPath, FixedFunctionStencilSource);
+                AssetDatabase.ImportAsset(shaderPath, ImportAssetOptions.ForceSynchronousImport);
+                Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(shaderPath);
+                Assert.That(shader, Is.Not.Null, shaderPath);
+                var material = new Material(shader);
+                created.Add(material);
+                UniversalRendererData rendererData =
+                    CreateRendererData(created, material, "FullscreenMask", "ScreenStencil");
+                var list = new ScriptableRendererData[] { rendererData };
+                {
+                    //2 件とも並べ、資産のパスと Layer、DOTS instancing と Radial 投影の足し方、feature を無効にする選択肢を示す
+                    Assert.That(
+                        OmniRenderObjectsBrgCompatibilityValidator.TryValidateRendererDataForPlayerBuild(
+                            list, out string reason),
+                        Is.False);
+                    StringAssert.Contains("Feature='FullscreenMask'", reason);
+                    StringAssert.Contains("Feature='ScreenStencil'", reason);
+                    StringAssert.Contains("(" + shaderPath + ")", reason);
+                    StringAssert.Contains("LayerMask=0x00000600 (Layer 9", reason);
+                    StringAssert.Contains("DOTS_INSTANCING_ON variant is missing.", reason);
+                    StringAssert.Contains("\"#pragma multi_compile _ DOTS_INSTANCING_ON\"", reason);
+                    StringAssert.Contains("UNITY_VERTEX_INPUT_INSTANCE_ID", reason);
+                    StringAssert.Contains("UNITY_SETUP_INSTANCE_ID(input)", reason);
+                    StringAssert.Contains(
+                        Omni.OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl"), reason);
+                    StringAssert.Contains("OMNI_BRG_SIDECAR", reason);
+                    StringAssert.Contains("Layer Mask", reason);
+                    StringAssert.Contains("Nothing", reason);
+                }
+                {
+                    //Editor の Scene BRG の判定は、従来どおり最初の 1 件を 1 行で返す
+                    Assert.That(
+                        OmniRenderObjectsBrgCompatibilityValidator.TryValidateRendererData(
+                            rendererData, false, out string reason),
+                        Is.False);
+                    StringAssert.Contains("Feature='FullscreenMask'", reason);
+                    StringAssert.DoesNotContain("ScreenStencil", reason);
+                }
+                {
+                    //無効にした feature と、Layer Mask が Nothing の feature は検査しない（拒否文の選択肢 2 が効く）
+                    rendererData.rendererFeatures[0].SetActive(false);
+                    ((RenderObjects)rendererData.rendererFeatures[1]).settings.filterSettings.LayerMask = 0;
+                    Assert.That(
+                        OmniRenderObjectsBrgCompatibilityValidator.TryValidateRendererDataForPlayerBuild(
+                            list, out string reason),
+                        Is.True,
+                        reason);
+                }
+            }
+            finally
+            {
+                foreach (Object createdObject in created)
+                {
+                    if (createdObject != null)
+                    {
+                        Object.DestroyImmediate(createdObject);
+                    }
+                }
+
+                AssetDatabase.DeleteAsset(tempRoot);
+            }
+        }
+
+        [TestCase(BuildTarget.StandaloneWindows64)]
+        [TestCase(BuildTarget.WebGL)]
+        public void PlayerBuild_ProductBuildTargetsPassTheRenderObjectsCheck(BuildTarget target)
+        {
+            //Player Build の検査は、Editor で今選んでいる品質レベルの資産だけでなく、ビルドに入る全 URP 資産を調べる。
+            //製品のビルド対象（OmniForwardRenderingPathValidatorTests と同じ）の資産は、どれも通る
+            Assert.That(
+                OmniRenderObjectsBrgCompatibilityValidator.TryValidateForPlayerBuild(target, out string reason),
+                Is.True,
+                reason);
+        }
+
+        [Test]
+        public void DescribeLayers()
+        {
+            {
+                //空の LayerMask は Nothing
+                Assert.That(OmniRenderObjectsBrgCompatibilityValidator.DescribeLayers(0), Is.EqualTo("Nothing"));
+            }
+            {
+                //bit の番号を小さい順に並べる
+                StringAssert.StartsWith(
+                    "Layer 9",
+                    OmniRenderObjectsBrgCompatibilityValidator.DescribeLayers((1 << 9) | (1 << 10)));
+                StringAssert.Contains(
+                    ", 10",
+                    OmniRenderObjectsBrgCompatibilityValidator.DescribeLayers((1 << 9) | (1 << 10)));
+            }
+            {
+                //符号の bit（Layer 31）も数える
+                StringAssert.StartsWith(
+                    "Layer 31",
+                    OmniRenderObjectsBrgCompatibilityValidator.DescribeLayers(unchecked((int)0x80000000)));
+            }
+        }
+
+        private static UniversalRendererData CreateRendererData(
+            List<Object> created,
+            Material overrideMaterial,
+            params string[] featureNames)
+        {
+            var rendererData = ScriptableObject.CreateInstance<UniversalRendererData>();
+            created.Add(rendererData);
+            foreach (string featureName in featureNames)
+            {
+                var feature = ScriptableObject.CreateInstance<RenderObjects>();
+                feature.name = featureName;
+                feature.settings.overrideMode = RenderObjects.RenderObjectsSettings.OverrideMaterialMode.Material;
+                feature.settings.overrideMaterial = overrideMaterial;
+                feature.settings.overrideMaterialPassIndex = 0;
+                feature.settings.filterSettings.LayerMask = (1 << 9) | (1 << 10);
+                rendererData.rendererFeatures.Add(feature);
+                created.Add(feature);
+            }
+
+            return rendererData;
         }
     }
 }

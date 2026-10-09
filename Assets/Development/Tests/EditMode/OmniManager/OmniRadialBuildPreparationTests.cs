@@ -124,6 +124,14 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(OmniSsaoResourceAdapter.TryValidateInstalled(out string stale), Is.False,
                     "前提: 描画を挟まなければcacheは古いままになる。");
                 StringAssert.Contains("stale", stale);
+                // ビルドの検査は、この状態に Manager の導入ではなく、ビルドの前の準備（Prepare）を案内する。
+                Assert.That(OmniSsaoResourceAdapter.DiagnoseInstalled(out string diagnosed),
+                    Is.EqualTo(OmniSsaoResourceAdapter.InstallProblem.StaleFeatureCache), diagnosed);
+                string guidance = OmniForwardRenderingPathValidator.DescribeSsaoBuildFailure(
+                    "Main Camera", "Assets/Scenes/A.unity", renderer.name,
+                    OmniSsaoResourceAdapter.InstallProblem.StaleFeatureCache, diagnosed);
+                StringAssert.Contains("OmniRadialBuildPreparation.Prepare", guidance);
+                StringAssert.DoesNotContain(Omni.Localization.OmniL10n.Tr("Install Omni Shader"), guidance);
 
                 OmniRadialBuildPreparation.RegisterRadialModeProbe(() => true);
                 // この試験が見るのはSSAOのcacheの同期だけです。Prepareは毎回の作り直しと判定で止まり得るので、生成物があれば
@@ -219,6 +227,8 @@ namespace Omni.Editor.Manager.Tests
             // 共有resourceへ接続したSSAOも、UrpShaderLab の判定に数えます（このEditorの接続の状態に合わせる）。
             int guaranteedShaderLab = 16 + (OmniSsaoResourceAdapter.IsConnectedToGenerated() ? 1 : 0);
             var requested = new List<string>();
+            // ビルドログの行は Omni の表示言語へ訳します。日本語の文で確かめるので、言語を日本語に固定します。
+            using (new OmniL10nLocaleScope("ja"))
             using (OmniRadialBuildPreparation.OverrideForTests(
                        (string urpRelativePath, out string reason) =>
                        {
@@ -264,7 +274,8 @@ namespace Omni.Editor.Manager.Tests
                 StringAssert.Contains("anchor not found", exception.Message);
             }
 
-            // 判定が無い（Prepare を通っていない）ときは、止めずに警告だけ出す。
+            // 判定が無い（Prepare を通っていない）ときは、止めずに警告だけ出す（文は日本語に固定して確かめる）。
+            using (new OmniL10nLocaleScope("ja"))
             using (OmniRadialBuildPreparation.OverrideForTests(null, item => null))
             {
                 LogAssert.Expect(LogType.Warning, new Regex(@"^\[Omni\]\[Build Preparation\] 変換保証の判定がありません"));

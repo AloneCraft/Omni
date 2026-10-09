@@ -68,9 +68,9 @@ namespace Omni.Editor.Build
 
                         if (!TryValidateBuildTargetRenderers(platform, out string targetReason))
                         {
-                            throw new BuildFailedException(
-                                $"Omni camera '{radialCameras[cameraIndex].name}' in scene '{scene.path}' " +
-                                $"is built with unsupported URP Renderers. {targetReason}");
+                            throw new BuildFailedException(OmniL10n.Tr(
+                                "Omni camera '{0}' in scene '{1}' is built with unsupported URP Renderers. {2}",
+                                radialCameras[cameraIndex].name, scene.path, targetReason));
                         }
                     }
 
@@ -88,45 +88,16 @@ namespace Omni.Editor.Build
         /// </summary>
         internal static bool TryValidateBuildTargetRenderers(BuildTarget target, out string reason)
         {
-            var renderers = new List<(string label, RenderingMode mode)>();
-            var developmentRenderers = new List<(string label, string path)>();
-            var assets = new List<UniversalRenderPipelineAsset>();
             NamedBuildTarget named =
                 NamedBuildTarget.FromBuildTargetGroup(BuildPipeline.GetBuildTargetGroup(target));
-            QualitySettings.GetRenderPipelineAssetsForPlatform(
-                named.TargetName, out HashSet<UniversalRenderPipelineAsset> qualityAssets,
-                out bool allQualityLevelsAreOverridden);
-            assets.AddRange(qualityAssets);
-            if ((assets.Count == 0 || !allQualityLevelsAreOverridden) &&
-                GraphicsSettings.defaultRenderPipeline is UniversalRenderPipelineAsset defaultAsset)
+            List<BuildRendererInfo> renderers = CollectBuildRenderers(named.TargetName);
+            var developmentRenderers = new List<(string label, string path)>();
+            foreach (BuildRendererInfo renderer in renderers)
             {
-                assets.Add(defaultAsset);
+                developmentRenderers.Add((renderer.Label, renderer.RendererPath));
             }
 
-            for (int assetIndex = 0; assetIndex < assets.Count; assetIndex++)
-            {
-                UniversalRenderPipelineAsset asset = assets[assetIndex];
-                if (asset == null)
-                {
-                    continue;
-                }
-
-                foreach (ScriptableRendererData data in asset.rendererDataList)
-                {
-                    if (data is UniversalRendererData universal)
-                    {
-                        renderers.Add(($"{asset.name} > {universal.name}", universal.renderingMode));
-                    }
-
-                    if (data != null)
-                    {
-                        developmentRenderers.Add(
-                            ($"{asset.name} > {data.name}", AssetDatabase.GetAssetPath(data)));
-                    }
-                }
-            }
-
-            string deferred = DescribeUnsupportedRenderers(renderers);
+            string deferred = DescribeUnsupportedRenderers(renderers, named.TargetName);
             string development = DescribeDevelopmentRenderers(developmentRenderers);
             reason = deferred.Length == 0
                 ? development
@@ -134,6 +105,120 @@ namespace Omni.Editor.Build
                     ? deferred
                     : deferred + " " + development;
             return reason.Length == 0;
+        }
+
+        /// <summary>ビルドに入る URP 資産の Renderer 1 つ分です（Deferred の拒否文で、直す資産と品質レベルを示すため）。</summary>
+        internal readonly struct BuildRendererInfo
+        {
+            internal BuildRendererInfo(
+                string label, RenderingMode? mode, string rendererPath, string pipelinePath, string qualityLevels)
+            {
+                Label = label;
+                Mode = mode;
+                RendererPath = rendererPath;
+                PipelinePath = pipelinePath;
+                QualityLevels = qualityLevels;
+            }
+
+            /// <summary>「URP 資産名 &gt; Renderer 名」です。</summary>
+            internal readonly string Label;
+            /// <summary>UniversalRendererData の Rendering Path です。それ以外の RendererData は null です。</summary>
+            internal readonly RenderingMode? Mode;
+            internal readonly string RendererPath;
+            internal readonly string PipelinePath;
+            /// <summary>この URP 資産を使う、ビルド対象の品質レベルの名前（「, 」区切り）です。無ければ空です。</summary>
+            internal readonly string QualityLevels;
+        }
+
+        /// <summary>
+        /// ビルド対象（<paramref name="buildTargetGroupName"/>）の品質レベルが使う URP 資産と、その Renderer を列挙します。
+        /// 品質レベルが URP 資産を上書きしていなければ、Graphics Settings の既定の URP 資産を使います（URP の判断と同じ）。
+        /// </summary>
+        internal static List<BuildRendererInfo> CollectBuildRenderers(string buildTargetGroupName)
+        {
+            List<UniversalRenderPipelineAsset> assets = CollectPipelineAssets(buildTargetGroupName);
+            UniversalRenderPipelineAsset defaultAsset =
+                GraphicsSettings.defaultRenderPipeline as UniversalRenderPipelineAsset;
+
+            // URP 資産ごとに、それを使う品質レベルの名前を集めます。
+            var levels = new Dictionary<UniversalRenderPipelineAsset, List<string>>();
+            string[] names = QualitySettings.names;
+            foreach (int level in QualitySettings.GetActiveQualityLevelsForPlatform(buildTargetGroupName))
+            {
+                UniversalRenderPipelineAsset asset =
+                    QualitySettings.GetRenderPipelineAssetAt(level) as UniversalRenderPipelineAsset ?? defaultAsset;
+                if (asset == null || level < 0 || level >= names.Length)
+                {
+                    continue;
+                }
+
+                if (!levels.TryGetValue(asset, out List<string> list))
+                {
+                    list = new List<string>();
+                    levels.Add(asset, list);
+                }
+
+                list.Add(names[level]);
+            }
+
+            var renderers = new List<BuildRendererInfo>();
+            foreach (UniversalRenderPipelineAsset asset in assets)
+            {
+                if (asset == null)
+                {
+                    continue;
+                }
+
+                string pipelinePath = AssetDatabase.GetAssetPath(asset);
+                string qualityLevels = levels.TryGetValue(asset, out List<string> assetLevels)
+                    ? string.Join(", ", assetLevels)
+                    : string.Empty;
+                foreach (ScriptableRendererData data in asset.rendererDataList)
+                {
+                    if (data == null)
+                    {
+                        continue;
+                    }
+
+                    renderers.Add(new BuildRendererInfo(
+                        $"{asset.name} > {data.name}",
+                        data is UniversalRendererData universal ? universal.renderingMode : (RenderingMode?)null,
+                        AssetDatabase.GetAssetPath(data),
+                        pipelinePath,
+                        qualityLevels));
+                }
+            }
+
+            return renderers;
+        }
+
+        /// <summary>
+        /// ビルド対象の Player に入る URP 資産です。対象プラットフォームの品質レベルが参照する資産と、
+        /// 品質レベルが上書きしない（または 1 つも無い）ときの Graphics 設定の既定の資産です。
+        /// Deferred の検査と Render Objects の検査（<see cref="OmniRenderObjectsBrgCompatibilityValidator.TryValidateForPlayerBuild"/>）が共有します。
+        /// </summary>
+        internal static List<UniversalRenderPipelineAsset> CollectBuildTargetPipelineAssets(BuildTarget target)
+        {
+            NamedBuildTarget named =
+                NamedBuildTarget.FromBuildTargetGroup(BuildPipeline.GetBuildTargetGroup(target));
+            return CollectPipelineAssets(named.TargetName);
+        }
+
+        private static List<UniversalRenderPipelineAsset> CollectPipelineAssets(string buildTargetGroupName)
+        {
+            var assets = new List<UniversalRenderPipelineAsset>();
+            QualitySettings.GetRenderPipelineAssetsForPlatform(
+                buildTargetGroupName, out HashSet<UniversalRenderPipelineAsset> qualityAssets,
+                out bool allQualityLevelsAreOverridden);
+            assets.AddRange(qualityAssets);
+            if ((assets.Count == 0 || !allQualityLevelsAreOverridden) &&
+                GraphicsSettings.defaultRenderPipeline is UniversalRenderPipelineAsset defaultAsset &&
+                !assets.Contains(defaultAsset))
+            {
+                assets.Add(defaultAsset);
+            }
+
+            return assets;
         }
 
         /// <summary>
@@ -160,22 +245,38 @@ namespace Omni.Editor.Build
                 return string.Empty;
             }
 
-            return "The URP assets included in this build list Development-only Renderers: " +
-                found + ". Development samples must not modify product URP assets; remove them " +
-                "from the Renderer List (URP keeps the union of every listed Renderer's Shader variants).";
+            return OmniL10n.Tr(
+                "The URP assets included in this build list Development-only Renderers: {0}. Development samples " +
+                "must not modify product URP assets; remove them from the Renderer List (URP keeps the union of " +
+                "every listed Renderer's Shader variants).",
+                found);
         }
 
-        /// <summary>Deferred / Deferred+ の Renderer を列挙した文言を返します。無ければ空文字列です。</summary>
+        /// <summary>
+        /// Deferred / Deferred+ の Renderer を、直す資産（Renderer と URP 資産のパス）と、その URP 資産を使う品質レベルつきで
+        /// 列挙した文言を返します。無ければ空文字列です。直し方は、Rendering Path を Forward+／Forward にするか、
+        /// その品質レベルをビルド対象（<paramref name="buildTargetGroupName"/>）から外すかの2つです。
+        /// </summary>
         internal static string DescribeUnsupportedRenderers(
-            IEnumerable<(string label, RenderingMode mode)> renderers)
+            IEnumerable<BuildRendererInfo> renderers, string buildTargetGroupName)
         {
             var found = new StringBuilder();
-            foreach ((string label, RenderingMode mode) in renderers)
+            foreach (BuildRendererInfo renderer in renderers)
             {
-                if (mode == RenderingMode.Deferred || mode == RenderingMode.DeferredPlus)
+                if (renderer.Mode != RenderingMode.Deferred && renderer.Mode != RenderingMode.DeferredPlus)
                 {
-                    found.Append(found.Length == 0 ? string.Empty : ", ").Append(label).Append(" (").Append(mode).Append(')');
+                    continue;
                 }
+
+                found.Append(found.Length == 0 ? string.Empty : "; ").Append(OmniL10n.Tr(
+                    "{0} ({1}; Renderer {2}; URP asset {3}; quality levels: {4})",
+                    renderer.Label,
+                    renderer.Mode,
+                    string.IsNullOrEmpty(renderer.RendererPath) ? "-" : renderer.RendererPath,
+                    string.IsNullOrEmpty(renderer.PipelinePath) ? "-" : renderer.PipelinePath,
+                    string.IsNullOrEmpty(renderer.QualityLevels)
+                        ? OmniL10n.Tr("Graphics Settings default")
+                        : renderer.QualityLevels));
             }
 
             if (found.Length == 0)
@@ -183,9 +284,12 @@ namespace Omni.Editor.Build
                 return string.Empty;
             }
 
-            return "Omni supports only URP Forward and Forward+. These Renderers are in the URP assets " +
-                "included in this build and use Deferred, which adds unused GBuffer passes to every " +
-                "shader: " + found + ". Set them to Forward+ (or Forward).";
+            return OmniL10n.Tr(
+                "Omni supports only URP Forward and Forward+. These Renderers are in the URP assets included in " +
+                "this {0} build and use Deferred, which adds unused GBuffer passes to every shader: {1}. " +
+                "Fix one of these: set the Rendering Path of each listed Renderer to Forward+ (or Forward), or, if " +
+                "this build does not need those quality levels, exclude them from {0} in Project Settings > Quality.",
+                buildTargetGroupName, found);
         }
 
         internal static bool TryValidateRenderingMode(
@@ -244,14 +348,15 @@ namespace Omni.Editor.Build
                     "as Forward or Forward+.");
             }
 
-            if (HasActiveSsao(universalRenderer) &&
-                !OmniSsaoResourceAdapter.TryValidateInstalled(out string ssaoError))
+            if (HasActiveSsao(universalRenderer))
             {
-                throw new BuildFailedException(
-                    $"Omni camera '{camera.name}' in scene '{scenePath}' uses active " +
-                    $"SSAO on renderer '{universalRenderer.name}', but the Radial-aware " +
-                    $"URP 17.6 resource is not ready. {ssaoError} " +
-                    "Connect it with Omni Manager > Shaders > SSAO > Install Omni Shader before building.");
+                OmniSsaoResourceAdapter.InstallProblem ssaoProblem =
+                    OmniSsaoResourceAdapter.DiagnoseInstalled(out string ssaoError);
+                if (ssaoProblem != OmniSsaoResourceAdapter.InstallProblem.None)
+                {
+                    throw new BuildFailedException(DescribeSsaoBuildFailure(
+                        camera.name, scenePath, universalRenderer.name, ssaoProblem, ssaoError));
+                }
             }
             if (!OmniUniversalRendererResourceInstaller.TryValidateInstalled(
                     out string resourceError))
@@ -279,6 +384,36 @@ namespace Omni.Editor.Build
                     $"'{universalRenderer.name}' with a BRG-incompatible Render Objects " +
                     $"override. {renderObjectsReason}");
             }
+        }
+
+        /// <summary>
+        /// SSAO の検査に落ちたときの文です。直し方は原因で違います。共有 resource へ接続していなければ Manager の導入、
+        /// 接続済みで Renderer feature の shader cache だけが古いなら、ビルドの前の準備
+        /// （<see cref="OmniRadialBuildPreparation.Prepare"/>）です。cache は URP が保存しないフィールドに持つ Editor の中の状態で、
+        /// 描画の直前か準備でしか揃わないため、Manager の導入を押しても、これから読み込まれる Renderer の cache は揃いません。
+        /// </summary>
+        internal static string DescribeSsaoBuildFailure(
+            string cameraName, string scenePath, string rendererName,
+            OmniSsaoResourceAdapter.InstallProblem problem, string detail)
+        {
+            if (problem == OmniSsaoResourceAdapter.InstallProblem.StaleFeatureCache)
+            {
+                return OmniL10n.Tr(
+                    "Omni camera '{0}' in scene '{1}' uses active SSAO on renderer '{2}'. The Omni SSAO shader is " +
+                    "connected, but an SSAO renderer feature loaded in this Editor still holds another shader. {3} " +
+                    "URP keeps this shader in a non-serialized field and Omni re-binds it only right before rendering, " +
+                    "so a batch-mode or background Editor keeps the old one. Call " +
+                    "Omni.Editor.Build.OmniRadialBuildPreparation.Prepare(scenePaths) right before " +
+                    "BuildPipeline.BuildPlayer (a build started from Build Settings calls it automatically); it re-binds the SSAO " +
+                    "features of every URP Renderer.",
+                    cameraName, scenePath, rendererName, detail);
+            }
+
+            return OmniL10n.Tr(
+                "Omni camera '{0}' in scene '{1}' uses active SSAO on renderer '{2}', but the Radial-aware URP SSAO " +
+                "resource is not ready. {3} Connect it with Omni Manager > Shaders > Camera MotionVectors / SSAO > " +
+                "SSAO: Install Omni Shader (switching the scenes to logarithmic rendering also connects it), then build.",
+                cameraName, scenePath, rendererName, detail);
         }
 
         private static bool HasActiveSsao(UniversalRendererData renderer)

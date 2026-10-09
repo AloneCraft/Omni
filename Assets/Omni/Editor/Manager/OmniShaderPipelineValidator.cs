@@ -162,6 +162,25 @@ namespace Omni.Editor.Manager
                 return false;
             }
 
+            // プログラムの無い固定機能の Pass（Stencil／ColorMask 0 だけの Pass など）は、どのパイプラインでも描ける
+            // 普通の Shader で、「URP 以外のパイプライン」ではありません。頂点を Unity 自身が変換するので写像を足す所が無く、
+            // RenderPipeline タグの有無によらず変換しません（Fail Closed）。理由と、代わりの Shader の登録を示します。
+            if (IsFixedFunctionOnly(document))
+            {
+                error = OmniL10n.Tr(
+                    "Fixed-function Shader cannot be converted by Omni. Material conversion was not started. " +
+                    "Shader={0}, Path={1}. No Pass has a shader program (HLSLPROGRAM/CGPROGRAM), so Unity transforms " +
+                    "its vertices itself and Omni has no vertex program to add the logarithmic (Radial) projection to; " +
+                    "drawn as is, it would stay at its physical position (a stencil mask would be written in the wrong place). " +
+                    "To use it with logarithmic rendering, write a URP Shader with an HLSLPROGRAM Pass that keeps the same " +
+                    "render state (Stencil, ColorMask, ZWrite and so on) and declares the same Properties, and register it " +
+                    "as the substitute for this Shader in an OmniRadialShaderSubstitutes asset " +
+                    "(Create > Omni > Radial Shader Substitutes). Omni generates the Radial version from the substitute " +
+                    "and leaves this Shader unchanged.",
+                    OmniShaderGenerator.ReadDeclaredShaderName(source) ?? "(unknown)", sourcePath);
+                return false;
+            }
+
             if (patched.LightingContractFailed)
             {
                 error = OmniL10n.Tr(
@@ -210,6 +229,36 @@ namespace Omni.Editor.Manager
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Pass はあるが、どこにも Shader のプログラム（HLSLPROGRAM／CGPROGRAM、HLSLINCLUDE／CGINCLUDE）が無い、
+        /// 固定機能だけの Shader なら true です。UsePass（別の Shader の Pass を使う）を含む Shader は、
+        /// 参照先にプログラムがあり得るので含めません。
+        /// </summary>
+        internal static bool IsFixedFunctionOnly(ShaderLabDocument document)
+        {
+            if (document?.Shader == null || document.Shader.IncludeBlocks.Count > 0) return false;
+            bool hasPass = false;
+            for (int s = 0; s < document.Shader.SubShaders.Count; s++)
+            {
+                SubShaderNode subShader = document.Shader.SubShaders[s];
+                if (subShader.Programs.Count > 0 || subShader.IncludeBlocks.Count > 0) return false;
+                for (int i = 0; i < subShader.Leaves.Count; i++)
+                {
+                    if (string.Equals(subShader.Leaves[i].Keyword, "UsePass", StringComparison.OrdinalIgnoreCase))
+                        return false;
+                }
+
+                for (int p = 0; p < subShader.Passes.Count; p++)
+                {
+                    PassNode pass = subShader.Passes[p];
+                    if (pass.Programs.Count > 0 || pass.IncludeBlocks.Count > 0) return false;
+                    hasPass = true;
+                }
+            }
+
+            return hasPass;
         }
 
         // TMP の ShaderLab Shader は全て "TextMeshPro/" の下に宣言されています。置き場所やファイル名は写しで変わるので、宣言名で見分けます。

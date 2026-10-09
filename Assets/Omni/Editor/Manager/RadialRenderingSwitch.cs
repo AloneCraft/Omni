@@ -96,6 +96,8 @@ namespace Omni.Editor.Manager
             public string TargetAsset { get; }
             public string Reason { get; }
             public bool RollbackSucceeded { get; }
+            /// <summary>変換できず診断表示にした元Materialの数です（Rendererのスロットの数は<see cref="State"/>の
+            /// <c>Materials.DiagnosticSlots</c>）。</summary>
             public int ConversionErrorCount { get; }
             public int DiagnosticsApplied { get; }
             public bool RollbackAttempted { get; }
@@ -519,9 +521,8 @@ namespace Omni.Editor.Manager
             if(composition.DiagnosticMaterials>0)
             {
                 OmniGuidManifest.SaveResult manifest=PersistBestEffortManifest();
-                string reason=OmniL10n.Tr(
-                    "変換エラー・診断表示中: {0}件。「標準レンダリング」で元に戻せます。",
-                    composition.DiagnosticMaterials);
+                // Project範囲はRendererのスロットを数えないので、Materialの数だけを示します。
+                string reason=DescribeConversionErrors(composition.DiagnosticMaterials,0);
                 string details=DescribeDiagnosticPlanIssues(plan);
                 return new RadialRenderingSwitchResult(
                     succeeded:false,
@@ -684,15 +685,17 @@ namespace Omni.Editor.Manager
             }
 
             State completedState = Scan();
+            // 件数はMaterialの単位で数えます。1つのMaterialを複数のRendererが使うとスロットの方が多くなるので、
+            // スロットの数は混ぜずに別に示します。
+            // 計画の診断の項目は今回診断表示にしたMaterial、走査の数は前の切替で診断表示になっていたものも含みます。
             int conversionErrorCount=Math.Max(
-                materialResult.ConversionErrorCount,completedState.Materials.DiagnosticSlots);
+                materialResult.ConversionErrorCount,completedState.Materials.DiagnosticMaterials);
+            int diagnosticSlots=completedState.Materials.DiagnosticSlots;
             if(conversionErrorCount>0){
                 OmniGuidManifest.SaveResult manifestResult = PersistBestEffortManifest();
                 Undo.CollapseUndoOperations(undoGroup);
                 WarnIfBrokenPrefabMaterialSlots();
-                string reason=OmniL10n.Tr(
-                    "変換エラー・診断表示中: {0}件。「標準レンダリング」で元に戻せます。",
-                    conversionErrorCount);
+                string reason=DescribeConversionErrors(conversionErrorCount,diagnosticSlots);
                 Debug.LogError("[RadialSwitch] "+reason);
                 string details=DescribeDiagnosticPlanIssues(materialPlan);
                 return new RadialRenderingSwitchResult(
@@ -1078,11 +1081,34 @@ namespace Omni.Editor.Manager
                     plan.DiagnosticItems[index];
                 if(index>0)
                     builder.AppendLine();
-                builder.Append(item.AssetPath);
-                builder.Append(": ");
-                builder.Append(item.FailureReason);
+                // 理由は計画の段で「Materialのパス: 理由」の形になっています。パスを重ねて付けません。
+                string failureReason=item.FailureReason??string.Empty;
+                if(!string.IsNullOrEmpty(item.AssetPath)&&
+                    !failureReason.StartsWith(item.AssetPath,StringComparison.Ordinal))
+                {
+                    builder.Append(item.AssetPath);
+                    builder.Append(": ");
+                }
+                builder.Append(failureReason);
             }
             return builder.ToString();
+        }
+
+        /// <summary>
+        /// 変換エラーで完了した切替の要約（理由の最初の行）です。変換できない元Materialの数と、それを使う
+        /// Rendererのスロットの数を分けて示します。<paramref name="slots"/>が0なら（Project範囲など）スロットは出しません。
+        /// </summary>
+        internal static string DescribeConversionErrors(int materials,int slots)
+        {
+            return slots>0
+                ?OmniL10n.Tr(
+                    "Conversion errors: {0} Material(s) cannot be converted and are shown with the diagnostic Shader " +
+                    "in {1} Renderer slot(s). Switch back with \"Standard Rendering\".",
+                    materials,slots)
+                :OmniL10n.Tr(
+                    "Conversion errors: {0} Material(s) cannot be converted and are shown with the diagnostic Shader. " +
+                    "Switch back with \"Standard Rendering\".",
+                    materials);
         }
 
         private static OmniGuidManifest.SaveResult PersistBestEffortManifest()

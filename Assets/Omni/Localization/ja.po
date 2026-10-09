@@ -4108,9 +4108,6 @@ msgstr "Omni: Radial Cameraを無効化"
 msgid "[RadialSwitch] Loaded Scene cameras: added {0}, enabled {1}, disabled {2}"
 msgstr "[RadialSwitch] ロード済みSceneのCamera: 追加 {0}、有効化 {1}、無効化 {2}"
 
-msgid "変換エラー・診断表示中: {0}件。「標準レンダリング」で元に戻せます。"
-msgstr "変換エラー・診断表示中: {0}件。「標準レンダリング」で元に戻せます。"
-
 msgid "Could not apply the Radial SSAO reconstruction contract to {0}: {1}"
 msgstr "{0} にRadial SSAOの再構成契約を適用できませんでした: {1}"
 
@@ -4236,3 +4233,129 @@ msgstr "規約 {0} で Omni の SSAO の Shader を生成できませんでし�
 
 msgid "{0} was recorded as unconvertible to logarithmic rendering; the previously generated Shader is not used. {1}"
 msgstr "{0} は対数レンダリングへ変換できないと記録されたため、前に生成した Shader は使いません。{1}"
+
+msgid "Omni stopped the Player build: no URP asset is used for {0}. Omni needs the Universal Render Pipeline; assign a URP asset in Project Settings > Graphics or Quality."
+msgstr "Omni が Player Build を止めました: {0} 向けに使う URP 資産がありません。Omni には Universal Render Pipeline が要ります。Project Settings の Graphics か Quality で URP 資産を設定してください。"
+
+msgid "Omni stopped the Player build: {0} URP Render Objects feature(s) redraw objects that Omni Scene BRG draws in the Player, but their override pass does not meet the Scene BRG contract."
+msgstr "Omni が Player Build を止めました: URP の Render Objects の {0} 件は、Player で Omni の Scene BRG が描く物体を描き直しますが、その上書きの Pass が Scene BRG の契約を満たしていません。"
+
+msgid "In the Player, Omni Scene BRG draws the MeshRenderers of the build scenes, also in standard rendering, and a Render Objects override redraws the objects on its Layer Mask with its own pass. For a Player build, Omni requires that pass to support DOTS instancing and to apply the Omni Radial projection."
+msgstr "Player では、標準レンダリングでも、Omni の Scene BRG がビルドする Scene の MeshRenderer を描きます。Render Objects の上書きは、Layer Mask の物体を自分の Pass で描き直します。Player Build では、Omni はその Pass に DOTS instancing への対応と Omni の Radial 投影を求めます。"
+
+msgid "Render Objects features to fix:"
+msgstr "直す Render Objects:"
+
+msgid "Fix each of them in one of these ways, then build again:"
+msgstr "それぞれを次のどちらかで直してから、もう一度ビルドしてください:"
+
+msgid "Make the override shader (the Shader path above) meet the contract: in that pass, add \"#pragma multi_compile _ DOTS_INSTANCING_ON\", put UNITY_VERTEX_INPUT_INSTANCE_ID in the vertex input, call UNITY_SETUP_INSTANCE_ID(input) at the start of the vertex function, include \"{0}\", define OMNI_BRG_SIDECAR in the DOTS_INSTANCING_ON variant, and compute the clip position with the Omni Radial projection, as the shaders that Omni generates do. A pass without HLSLPROGRAM (a fixed-function pass, such as a stencil-only pass) needs a vertex and fragment program for this."
+msgstr "上書きの Shader（上の Shader のパス）を契約に合わせる: その Pass に \"#pragma multi_compile _ DOTS_INSTANCING_ON\" を足し、頂点の入力に UNITY_VERTEX_INPUT_INSTANCE_ID を置き、頂点関数の最初で UNITY_SETUP_INSTANCE_ID(input) を呼び、\"{0}\" を include し、DOTS_INSTANCING_ON の variant で OMNI_BRG_SIDECAR を定義し、Omni が生成する Shader と同じく Omni の Radial 投影でクリップ位置を求めます。HLSLPROGRAM の無い Pass（ステンシルだけを書く Pass などの固定機能の Pass）には、そのための頂点とフラグメントのプログラムが要ります。"
+
+msgid "If the pass is not needed, turn off the Render Objects feature on the Renderer asset above, or set its Filters > Layer Mask to Nothing. The Player then no longer draws that pass."
+msgstr "その Pass が要らないなら、上の Renderer 資産でその Render Objects の feature を無効にするか、Filters > Layer Mask を Nothing にしてください。Player はその Pass を描かなくなります。"
+
+msgid "Fixed-function Shader cannot be converted by Omni. Material conversion was not started. Shader={0}, Path={1}. No Pass has a shader program (HLSLPROGRAM/CGPROGRAM), so Unity transforms its vertices itself and Omni has no vertex program to add the logarithmic (Radial) projection to; drawn as is, it would stay at its physical position (a stencil mask would be written in the wrong place). To use it with logarithmic rendering, write a URP Shader with an HLSLPROGRAM Pass that keeps the same render state (Stencil, ColorMask, ZWrite and so on) and declares the same Properties, and register it as the substitute for this Shader in an OmniRadialShaderSubstitutes asset (Create > Omni > Radial Shader Substitutes). Omni generates the Radial version from the substitute and leaves this Shader unchanged."
+msgstr "固定機能の Shader は Omni で変換できません。Material の変換は始めていません。Shader={0}, Path={1}。どの Pass にも Shader のプログラム（HLSLPROGRAM／CGPROGRAM）が無く、頂点は Unity 自身が変換するため、Omni には対数（Radial）の写像を足す頂点のプログラムがありません。このまま描くと物理の位置に残ります（ステンシルのマスクなら違う場所に書かれます）。対数レンダリングで使うには、同じ描画の状態（Stencil、ColorMask、ZWrite など）と同じ Properties を持ち、HLSLPROGRAM の Pass で描く URP の Shader を作り、OmniRadialShaderSubstitutes の資産（Create > Omni > Radial Shader Substitutes）で、この Shader の代わりとして登録してください。Omni は代わりの Shader から Radial 版を生成し、この Shader は変えません。"
+
+msgid "(see the Console for the cause)"
+msgstr "（原因は Console を見てください）"
+
+msgid "Conversion errors: {0} Material(s) cannot be converted and are shown with the diagnostic Shader in {1} Renderer slot(s). Switch back with \"Standard Rendering\"."
+msgstr "変換エラー・診断表示中: 変換できない Material {0} 件（使っている Renderer のスロット {1} か所）。「標準レンダリング」で元に戻せます。"
+
+msgid "Conversion errors: {0} Material(s) cannot be converted and are shown with the diagnostic Shader. Switch back with \"Standard Rendering\"."
+msgstr "変換エラー・診断表示中: 変換できない Material {0} 件。「標準レンダリング」で元に戻せます。"
+
+msgid "Omni camera '{0}' in scene '{1}' is built with unsupported URP Renderers. {2}"
+msgstr "Omni のカメラ '{0}'（Scene '{1}'）は、対応していない URP の Renderer でビルドされます。{2}"
+
+msgid "The URP assets included in this build list Development-only Renderers: {0}. Development samples must not modify product URP assets; remove them from the Renderer List (URP keeps the union of every listed Renderer's Shader variants)."
+msgstr "このビルドに入る URP 資産の Renderer の一覧に、開発用の Renderer があります: {0}。開発用のサンプルは製品の URP 資産を変えてはいけません。Renderer の一覧から外してください（URP は一覧の全 Renderer の Shader variant の和を残します）。"
+
+msgid "{0} ({1}; Renderer {2}; URP asset {3}; quality levels: {4})"
+msgstr "{0}（{1}、Renderer {2}、URP 資産 {3}、品質レベル: {4}）"
+
+msgid "Graphics Settings default"
+msgstr "Graphics Settings の既定"
+
+msgid "Omni supports only URP Forward and Forward+. These Renderers are in the URP assets included in this {0} build and use Deferred, which adds unused GBuffer passes to every shader: {1}. Fix one of these: set the Rendering Path of each listed Renderer to Forward+ (or Forward), or, if this build does not need those quality levels, exclude them from {0} in Project Settings > Quality."
+msgstr "Omni が対応する URP の描画方式は Forward と Forward+ だけです。この {0} のビルドに入る URP 資産の次の Renderer は Deferred で、使わない GBuffer の Pass を全 Shader に足します: {1}。次のどちらかで直してください: 一覧の各 Renderer の Rendering Path を Forward+（または Forward）にする。このビルドにその品質レベルが要らなければ、Project Settings > Quality で、その品質レベルを {0} から外す。"
+
+msgid "Omni camera '{0}' in scene '{1}' uses active SSAO on renderer '{2}'. The Omni SSAO shader is connected, but an SSAO renderer feature loaded in this Editor still holds another shader. {3} URP keeps this shader in a non-serialized field and Omni re-binds it only right before rendering, so a batch-mode or background Editor keeps the old one. Call Omni.Editor.Build.OmniRadialBuildPreparation.Prepare(scenePaths) right before BuildPipeline.BuildPlayer (a build started from Build Settings calls it automatically); it re-binds the SSAO features of every URP Renderer."
+msgstr "Omni のカメラ '{0}'（Scene '{1}'）は、Renderer '{2}' で SSAO を使っています。Omni の SSAO の Shader は接続済みですが、この Editor に読み込まれた SSAO の Renderer feature が、まだ別の Shader を持っています。{3} URP はこの Shader を保存しないフィールドに持ち、Omni は描画の直前にだけ揃え直すため、batchmode や背面の Editor では古いまま残ります。BuildPipeline.BuildPlayer の直前に Omni.Editor.Build.OmniRadialBuildPreparation.Prepare(scenePaths) を呼んでください（Build Settings から始めたビルドは自動で呼びます）。全ての URP Renderer の SSAO feature を揃え直します。"
+
+msgid "Omni camera '{0}' in scene '{1}' uses active SSAO on renderer '{2}', but the Radial-aware URP SSAO resource is not ready. {3} Connect it with Omni Manager > Shaders > Camera MotionVectors / SSAO > SSAO: Install Omni Shader (switching the scenes to logarithmic rendering also connects it), then build."
+msgstr "Omni のカメラ '{0}'（Scene '{1}'）は、Renderer '{2}' で SSAO を使っていますが、対数に対応した URP の SSAO の resource が用意されていません。{3} Omni Manager > シェーダー > Camera MotionVectors / SSAO > SSAO: Omni Shaderを導入 で接続してから（対数レンダリングへ切り替えても接続されます）、ビルドしてください。"
+
+msgid "Omni Manager records logarithmic rendering"
+msgstr "Omni Managerが対数レンダリングを記録しています"
+
+msgid "{0} references a generated logarithmic Shader: {1}"
+msgstr "{0} が生成した対数Shaderを参照しています: {1}"
+
+msgid "{0} uses RadialCamera"
+msgstr "{0} がRadialCameraを使っています"
+
+msgid "[Omni][Build Preparation] Preparing the logarithmic versions of the standard URP Shaders (reason: {0})."
+msgstr "[Omni][Build Preparation] 対数版の標準URP Shaderを用意します（理由: {0}）。"
+
+msgid "[Omni][Build Preparation] The logarithmic versions of the standard URP Shaders are ready."
+msgstr "[Omni][Build Preparation] 対数版の標準URP Shaderが揃いました。"
+
+msgid "The Player build was stopped because the logarithmic versions of the standard URP Shaders and VFX could not be prepared."
+msgstr "対数版の標準URP Shader・VFXを用意できないため、Player Buildを中止しました。"
+
+msgid "[Omni][Build Preparation] No conversion guarantee verdict for {0} item(s); they are not treated as guaranteed. OmniRadialBuildPreparation.Prepare() generates them and records the verdicts:"
+msgstr "[Omni][Build Preparation] 変換保証の判定がありません（{0} 件）。保証済みとは扱いません。OmniRadialBuildPreparation.Prepare() を通すと、生成と同時に判定が付きます:"
+
+msgid "… ({0} more)"
+msgstr "…（ほか {0} 件）"
+
+msgid "{0}: unconvertible ({1})"
+msgstr "{0}: 変換不能（{1}）"
+
+msgid "{0}: unconvertible ({1}, {2})"
+msgstr "{0}: 変換不能（{1}、{2}）"
+
+msgid "{0} (missing)"
+msgstr "{0}（無い）"
+
+msgid "{0} (the Shader has errors)"
+msgstr "{0}（Shaderにエラー）"
+
+msgid "The logarithmic versions of the standard URP Shaders are incomplete:"
+msgstr "対数版の標準URP Shaderが揃っていません:"
+
+msgid "[Omni][Build Preparation] Could not register the BuildPlayerWindow handler. Call OmniRadialBuildPreparation.Prepare() before building: {0}"
+msgstr "[Omni][Build Preparation] BuildPlayerWindowのハンドラを登録できません。ビルドの前に OmniRadialBuildPreparation.Prepare() を呼んでください: {0}"
+
+msgid "The Player build was stopped because the logarithmic versions of the standard URP Shaders are incomplete (reason: {0}).\n{1}\nCall OmniRadialBuildPreparation.Prepare() before building, or build from Build Settings."
+msgstr "対数版の標準URP Shaderが揃っていないため、Player Buildを中止しました（理由: {0}）。\n{1}\nビルドの前に OmniRadialBuildPreparation.Prepare() を呼ぶか、Build SettingsからBuildしてください。"
+
+msgid "The Player build was stopped because some items cannot be converted to logarithmic rendering (reason: {0})."
+msgstr "対数レンダリングへ変換できない物があるため、Player Buildを中止しました（理由: {0}）。"
+
+msgid "See [OmniShaderGen] in the Console for the anchors that failed."
+msgstr "外れたアンカーは Console の [OmniShaderGen] を見てください。"
+
+msgid "{0}Conversion guarantee {1}: guaranteed {2} / validated only {3} / unconvertible {4} ({5}, verified {6}). Differing files: {7}"
+msgstr "{0}変換保証 {1}: 保証済み {2}／検査のみ合格 {3}／変換不能 {4}（{5}、検証 {6}）。違うファイル: {7}"
+
+msgid "no rule"
+msgstr "規約なし"
+
+msgid "not verified"
+msgstr "未検証"
+
+msgid "none"
+msgstr "なし"
+
+msgid ". Unconvertible: {0}"
+msgstr "。変換不能: {0}"
+
+msgid "Omni does not convert this Shader: it is an Omni-generated or bundled Omni Shader, or an asset owned by another tool. Path={0}"
+msgstr "この Shader は Omni の変換の対象外です（Omni が生成した、または同梱した Shader か、ほかのツールが持つ資産です）。Path={0}"
+
+msgid "Omni does not convert Hidden/ Shaders (internal utility Shaders). Path={0}"
+msgstr "Hidden/ の Shader（内部のユーティリティ）は Omni で変換しません。Path={0}"

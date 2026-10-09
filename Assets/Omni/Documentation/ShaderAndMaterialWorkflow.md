@@ -17,7 +17,7 @@ RadialCameraを追加・有効化する対象はロード済みSceneのCameraで
 
 切替対象には非アクティブオブジェクトを含みます。Preview Scene、Prefab Stage、Editor専用一時オブジェクトは含みません。対象Scene名と件数はManager上部とMaterialタブに表示されます。Materialアセットを書き換える方式のため、同じMaterialを共有する未ロードSceneやPrefabにもShader変更が及ぶ場合があります。Materialタブの詳細欄で、ロード済みSceneのオブジェクト／スロットとプロジェクト内の依存箇所を確認できます。
 
-対数を選択しただけでは成功扱いになりません。処理中は「処理中」、事後確認後にだけ「標準」「対数」「混在」の実測状態を表示します。Prefab Stage、復元台帳の競合、診断Shader欠落、Asset書込み失敗など、安全な復元を保証できない問題はHardBlockerとして適用前に停止します。一方、厳密な対数Shaderがない、同梱カタログ外、生成失敗、コンパイル失敗など、元Material参照を安全に保持できる変換不能はDiagnosticEligibleとして扱います。正常対象は対数化し、変換不能の使用スロットは専用診断Materialへ置換して、結果を成功ではない`CompletedWithConversionErrors`とします。この場合は自動ロールバックしません。対象Cameraがすべて有効なRadialCameraを持てば、上部は「対数レンダリング」を選択済みとし、「現在: 対数（警告 N件）」と表示します（Nは診断表示のMaterial数）。切替の直後は、警告欄に「変換エラー・診断表示中: N件」と「標準レンダリング」で戻せることを表示します（この警告欄はManagerを開き直すと消えます）。Cameraが条件を満たさないときは「現在: 混在／エラー」です。診断表示のMaterialの行には「変換エラー・診断表示中」と表示します。
+対数を選択しただけでは成功扱いになりません。処理中は「処理中」、事後確認後にだけ「標準」「対数」「混在」の実測状態を表示します。Prefab Stage、復元台帳の競合、診断Shader欠落、Asset書込み失敗など、安全な復元を保証できない問題はHardBlockerとして適用前に停止します。一方、厳密な対数Shaderがない、同梱カタログ外、生成失敗、コンパイル失敗など、元Material参照を安全に保持できる変換不能はDiagnosticEligibleとして扱います。正常対象は対数化し、変換不能の使用スロットは専用診断Materialへ置換して、結果を成功ではない`CompletedWithConversionErrors`とします。この場合は自動ロールバックしません。対象Cameraがすべて有効なRadialCameraを持てば、上部は「対数レンダリング」を選択済みとし、「現在: 対数（警告 N件）」と表示します（Nは診断表示のMaterial数）。切替の直後は、警告欄に「変換エラー・診断表示中: 変換できない Material N 件（使っている Renderer のスロット M か所）」と「標準レンダリング」で戻せることを表示し、詳細に変換できないMaterialごとのパスと原因を出します（1つのMaterialを複数のRendererが使うと、スロットの数の方が多くなります。この警告欄はManagerを開き直すと消えます）。Cameraが条件を満たさないときは「現在: 混在／エラー」です。診断表示のMaterialの行には「変換エラー・診断表示中」と表示します。
 
 Omni 0.1 はDOTS／Entities Graphicsの描画を対数レンダリングの対象にしません。ロード済みSceneにSubScene、またはEditor WorldにEntities Graphicsの描画Entityがある場合、対数切替（ロード済みScene範囲・Project範囲とも）はCamera・Material・VFXへ触れる前に理由を示して停止します。Player Buildでも、有効なRadialCameraを含むSceneとSubSceneを含むSceneが同じBuildにあれば停止します。実行時にコードで作るEntityはBuild前に静的検出できないため、この検査の対象外です。
 
@@ -33,7 +33,7 @@ CameraだけのSceneは、対象Cameraがすべて指定状態なら成功しま
 
 標準URPのShaderは、Omniが同梱せず、お使いのプロジェクトのURPから、対数（Radial）への切替の準備の段で変換して作ります。生成物は`Assets/Radial`（Unityの管理外のローカル生成物。追跡しません）に置き、お使いのUnity／URPの版に合う形で作られます。元のShaderと生成した対数Shaderの対応は、元のURP Shaderの資産パスと出力先の規則で決まり（`OmniShaderCatalogResolver`）、名前の一致だけでは推測しません。Import、Editor起動、Play、通常Buildは、Shaderを生成しません。
 
-Player Buildでは、対数が要るビルド（Omni Managerが対数を記録している、ビルドするSceneがRadialCameraを持つ、またはビルドするSceneが生成した対数Shaderを参照している）の前に、対数版を今の変換器で作り直します（Build Settingsからのビルド。作り直しはスクリプトを読み直すたびに1回だけです）。変換保証の判定は、ビルドログの`[Omni][Build Preparation]`に系統ごとに1行で出ます。`BuildPipeline.BuildPlayer`を自分で呼ぶCIやビルド用スクリプトは、その前に`Omni.Editor.Build.OmniRadialBuildPreparation.Prepare(scenePaths)`を呼んでください。生成できない、揃わない、または「変換不能」がある場合は、理由を示してビルドを中止します（ビルドの最中には生成しません）。
+Player Buildでは、対数が要るビルド（Omni Managerが対数を記録している、ビルドするSceneがRadialCameraを持つ、またはビルドするSceneが生成した対数Shaderを参照している）の前に、対数版を今の変換器で作り直します（Build Settingsからのビルド。作り直しはスクリプトを読み直すたびに1回だけです）。変換保証の判定は、ビルドログの`[Omni][Build Preparation]`に系統ごとに1行で出ます。`BuildPipeline.BuildPlayer`を自分で呼ぶCIやビルド用スクリプトは、その前に`Omni.Editor.Build.OmniRadialBuildPreparation.Prepare(scenePaths)`を呼んでください（URPのSSAOのRenderer featureが持つShaderの写しも、ここで揃えます。揃えずに始めると「SSAO runtime shader cache is stale」でビルドが止まります）。生成できない、揃わない、または「変換不能」がある場合は、理由を示してビルドを中止します（ビルドの最中には生成しません）。
 
 対数版を作る標準URPのShaderは、手書きShaderの17系統（Terrain Litの閉包4本を含む）と、URP既定のDecal Shader Graph（`Decal.shadergraph`。URP既定の`Decal.mat`が使う）です。Decal Graphの生成物のShader名は`Omni/Radial/com.unity.render-pipelines.universal/Shaders/Decal`です（URP原本の`Shader Graphs/Decal`と別名）。Decal Projector用のPassでは頂点を写像せず、scene depthから復元した位置だけをRadialで逆変換します。Mesh用のPass（DBufferMesh等）は他のGraphと同じく頂点を写像します。URP標準の2D Shader（Sprite／Mesh2DのLit・Unlit、Sprite Mask）とRenderer2D内部のLight／Shadow用Shaderは、Radialへ変換しません。Radial版を持たず、変換の一覧にも入れません（一覧は「標準→Radial」の対なので、Radial側が空の登録は未登録扱いになり、診断表示とPlayer Buildの中止を招くためです）。`RadialCameraMotionVectors.shader`も製品資産として収録検査されます。変換の一覧にない標準URP Shaderは似たShaderへ推測置換せず、対象Material、Shader、使用Scene、オブジェクト、スロットと理由を復元台帳へ記録して専用診断表示にします。
 
@@ -52,6 +52,7 @@ URP標準の2D Shaderを使う材質は、変換も診断表示もせず標準�
 - 変換不能: 対数へ変換できませんでした。古い対数版は使わず、その材質は診断表示になり、Player Buildは止まります。Consoleの`[OmniShaderGen]`で外れた箇所を確かめ、URPやVFX Graphの版をOmniの対応範囲に合わせてください。TextMesh Proで「規約は引退しました」と出たときは、TMP Essential Resourcesを取り込み直してください。
 - 「変換保証表を読めません」と出たときは、Omniを入れ直してください。そのあいだ、保証済みの扱いはしません。
 - TextMesh ProのShaderLab Shader（TMP_SDFなど）は変換できません。TMP_SDF-URP Lit／UnlitのShader Graphを使うか、`OmniRadialShaderSubstitutes`に代わりのShaderを登録してください。
+- プログラム（HLSLPROGRAM／CGPROGRAM）の無い固定機能のShader（`Stencil`や`ColorMask 0`だけのPass。URP 3D Sampleの`Custom/StencilOnly`など）は変換できません。どの描画方式でも使える普通のShaderですが、頂点をUnity自身が変換するので、対数の写像を足す所がありません（そのまま描くと物理の位置に残り、ステンシルのマスクなら違う場所に書かれます）。同じ描画の状態（Stencil、ColorMask、ZWriteなど）と同じPropertiesを持ち、HLSLPROGRAMのPassで描くURP Shaderを作り、`OmniRadialShaderSubstitutes`（Create > Omni > Radial Shader Substitutes）でその代わりとして登録してください。
 
 ## Material一覧と状態
 
@@ -93,7 +94,7 @@ Project範囲の分類は次のとおりです（`OmniMaterialScanner.ScanWritab
 
 再適用は無変更です。同じ未対応Materialが複数スロットで使われている場合は一つの管理診断Materialを再利用し、台帳へ元Materialとの対応を記録します。ロード済みScene範囲の標準復元では診断スロットを元Material参照へ戻してから、対象になっている通常MaterialとCameraを復元します。Project範囲ではScene、Prefab、ScriptableObject等の書換可能なForceText参照を管理診断Materialへ置換し、標準復元で元Materialへ戻します。安全に書き換えられない依存資産があれば、Material変更前のHardBlockerとして停止します。同梱対数Shaderを使用中のMaterialは、カタログの逆対応で同じMaterialを標準Shaderへ戻します。
 
-復元時、Omniが変更した値は現在値が適用直後と同じ場合だけ元へ戻します。適用後に利用者が変更した共通プロパティと、元Shaderでも意味を保てるKeyword、Pass、Queue設定は保持します。元Shader消失、意味を保持できない状態では変更前に停止します。対数描画に対応していても標準Shaderへの対応が確定できない独自Shaderは、詳細に「標準へ復元不可」と理由を表示します。
+復元時、Omniが変更した値は現在値が適用直後と同じ場合だけ元へ戻します。適用後に利用者が変更した共通プロパティと、元Shaderでも意味を保てるKeyword、Pass、Queue設定は保持します。標準へ戻すときはUnityのAPIで状態を戻して保存します。このときUnityは、Shaderが宣言していて`.mat`に無かったPropertyを既定値で書き足し、Shaderが宣言しないKeyword（`m_InvalidKeywords`）を外します（見た目は変わりません）。そのため、古いURPで保存されたMaterialでは、対数へ切り替えて標準へ戻しただけでも`.mat`に差分が出ることがあります。元Shader消失、意味を保持できない状態では変更前に停止します。対数描画に対応していても標準Shaderへの対応が確定できない独自Shaderは、詳細に「標準へ復元不可」と理由を表示します。
 
 ### 台帳の自動整理
 
@@ -122,7 +123,7 @@ Shader Graphは既存Injectorで変換します。変換できるのはURPのLit
 
 Shadersタブは、ロード済みScene（または`Assets`全体）が使うShaderと、その対数版の状態を確認する画面です。生成は上部の統合切替が行うため、生成ボタンは置きません。
 
-- 状態は、`生成済`（対数版がある）、`対応済`（Shader自身がRadial変換を実装していて生成不要。例: `StencilOnly.shader`）、`未生成`、`要再生成`（生成物が現在の生成器の出力と食い違う）、`不正`（Omniの対数Shaderと同じ名前で別GUIDのShaderを参照）、`スキップ`（変換の対象外）です。`対応済`の判定は切替処理と同じ`_RadialGlobal_UseRadialTransform`の宣言です。
+- 状態は、`生成済`（対数版がある）、`対応済`（Shader自身がRadial変換を実装していて生成不要。例: Radial変換を自分で組み込んだ独自Shader）、`未生成`、`要再生成`（生成物が現在の生成器の出力と食い違う）、`不正`（Omniの対数Shaderと同じ名前で別GUIDのShaderを参照）、`スキップ`（変換の対象外）です。`対応済`の判定は切替処理と同じ`_RadialGlobal_UseRadialTransform`の宣言です。
 - 「生成が必要なものだけ表示」は`未生成`と`要再生成`だけに絞る表示フィルターです。
 - 「Camera MotionVectors / SSAO」の折りたたみ欄は、URPの共有resource（画面全体のCamera MotionVectors Shaderと、SSAOのShader）がOmni版かどうかを示します。対数の深度を論理位置へ戻してから計算するOmni版でないと、RadialCameraを含むSceneのPlayer Buildは止まります。対数への切替が完了すると自動で接続します（Omni版はRadialCameraの無いCameraでは標準と同じ計算をするため、標準へ戻しても外しません）。URP標準以外の値へ他者が変えている場合は上書きせず、理由をManager上部に警告として出します。欄内のボタンで手動の導入とURP標準への復元もでき、結果はタブ内のログに出ます。
 
@@ -143,13 +144,13 @@ Shadersタブは、ロード済みScene（または`Assets`全体）が使うSha
 
 ## Scene BRGの準備状態
 
-Scene BRG backendは、Rendererの元Materialごとに作るBRG用sidecar Materialで描画します。sidecarはScene単位ではなく元MaterialのGUID単位で`Assets/Radial/BRG`へ生成され、同じMaterialを使う全Sceneで共有されます。標準レンダリングでも対数レンダリングでも、BRG backendで描画する限りsidecarが必要です。Legacy backendは元のRendererで描画するため、sidecarは描画の必須条件ではありません。
+Scene BRG backendは、Rendererの元Materialごとに作るBRG用sidecar Materialで描画します。sidecarはScene単位ではなく元MaterialのGUID単位で`Assets/Radial/BRG`へ生成され、同じMaterialを使う全Sceneで共有されます。標準レンダリングでも対数レンダリングでも、BRG backendで描画する限りsidecarが必要です。sidecarのShaderは元MaterialのShaderの対数版から作るので、標準レンダリングでも対数版のShaderを用意します（`Assets/Radial/User` など。Materialの写しは作りません）。Legacy backendは元のRendererで描画するため、sidecarは描画の必須条件ではありません。
 
 sidecarはOmni Managerを開いていなくても、Sceneの開閉、Asset変更、Undo、Play開始、標準／対数の切替のあと、次のEditor更新でロード済みScene（非アクティブオブジェクトを含む）について自動的に準備されます。Manager上部の「Scene BRG」行と「Scene BRG」タブで、次の状態を確認できます。
 
 - 準備完了: ロード済みSceneが必要とするsidecarとmanifestが揃っています。
 - 準備中: 準備を予約済み、または実行中です。
-- 失敗: 段階、元Material、Shader、理由、影響するRendererを表示します。準備が成功するまで、Scene BRGはRendererの引き継ぎと更新を行いません（Fail Closed）。Material切替の成否とは別の結果です。
+- 失敗: 段階、元Material、Shader、理由、影響するRendererを表示します。準備が成功するまで、Scene BRGはRendererの引き継ぎと更新を行いません（Fail Closed）。Material切替の成否とは別の結果です。対数版を生成できないShader（プログラムを持たないステンシル専用のShaderなど）の失敗は、Editorがスクリプトを読み直す（コンパイルなど）までの間、自動の準備では生成を繰り返さず、Consoleへも同じエラーを繰り返し出しません。そのShaderを直すか代わりのShader（`OmniRadialShaderSubstitutes`）を登録すると、次の自動の準備で試み直します。すぐに試すときは下の「再確認・再生成」を使います。
 - 不要（Legacy backend）: 描画にsidecarを使いません。直近の準備結果は参考として表示します。
 
 外部のMaterialPropertyBlock（Animatorが`material.*`を書くRenderer等）を持つRendererは、BRGで表現できないので、そのRendererだけを通常のRadial MeshRenderer経路へ残します（MPBは保持します）。`RadialSceneBatchRendererExclusion`を付けた場合と同じ扱いで、Scene全体のBRGは止めません。Omniが配ったMPBと明示登録されたRendererは対象外です。判定はBRGの構築時に行うため、構築の後で付いたMPBは次の再構築で判定されます。
@@ -164,6 +165,7 @@ Scene BRGの現時点の制限:
 
 - URPのSpeedTree（`Nature/SpeedTree7`、`SpeedTree7 Billboard`、`SpeedTree8`）とそのRadial版はSRP Batcherに対応しない（Material propertyが`UnityPerMaterial`の外のcbufferにある）ため、BatchRendererGroupが描画を拒否します。これらを使うRendererはScene BRGへ載せず、通常のRadial MeshRenderer経路で描きます（Shader名の完全一致で判定します）。
 - Scene BRGは、引き受けたRendererの`sharedMaterial(s)`をスクリプトが差し替えたことを検知しません。差し替えたら`RadialSceneBatchRendererService.RequestRebuild()`を呼んでください。次の更新で引き受け直します（その場で反映させるには、続けて`ProcessPendingChanges()`を呼びます）。Materialのプロパティを書き換えるだけなら不要です。
+- URPのRender Objects（Renderer Feature）が上書きのMaterial／Shaderで物体を描き直す場合、その上書きのPassはScene BRGが描く物体も描くので、DOTS instancingに対応している必要があります（`#pragma multi_compile _ DOTS_INSTANCING_ON`、頂点の入力の`UNITY_VERTEX_INPUT_INSTANCE_ID`、頂点関数の`UNITY_SETUP_INSTANCE_ID`）。対数レンダリングでは、OmniのRadial投影（`RadialInject.hlsl`のincludeと、DOTS_INSTANCING_ONのvariantでの`OMNI_BRG_SIDECAR`の定義）も要ります。Editorは、読み込み済みのSceneに有効なRadialCameraが無ければRadial投影を求めず、満たさないRender ObjectsがあるとScene BRGを止めます。Player Buildは、PlayerのScene BRGが標準レンダリングでもビルドするSceneのMeshRendererを描くので、対数を使わないビルドでもDOTS instancingとRadial投影の両方を求め、満たさなければ止まります。拒否文に、直す対象（Renderer・Feature・Material・Shaderのパスと Layer）の全件と直し方が出ます。プログラムの無い固定機能のPass（URP 3D Sampleの`Custom/StencilOnly`など）は、そのままでは対応しません。
 
 「準備完了」はsidecarが揃ったことを示し、GPUがすべての描画を受理したことまでは示しません。Unityが「not SRP Batcher compatible」などでBRG描画を拒否した場合はConsoleにエラーが出ます。Terrain系Shader（TerrainLit／TerrainLitAdd／TerrainLitBase／TerrainLitBasemapGen）をMeshRendererへ割り当てた場合も、BRG用に入力を変換したsidecarで描画します。
 

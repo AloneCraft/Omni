@@ -610,7 +610,9 @@ namespace Omni.Editor.Manager.Tests
 
         /// <summary>
         /// 元のURP MaterialをそのままBRG化するとGPU pickingだけ命中し、Forward描画は
-        /// Radial座標へ移動しません。BRG Shaderは必ず生成済みRadial Materialから解決します。
+        /// Radial座標へ移動しません。BRG Shaderは必ず生成済みのRadial Shader（切替やManagerが作るRadial Materialと
+        /// 同じShader）から解決します。Radial Materialの写しには依りません（写しの有無は
+        /// <c>RadialSceneBrgStandardBaseTests</c>）。
         /// </summary>
         [Test]
         public void ResolveBrgShader_GalaxySourceUsesGeneratedRadialShader()

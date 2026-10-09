@@ -154,7 +154,8 @@ namespace Omni.Converter.Guarantees
         }
 
         /// <summary>
-        /// ビルドログの1行です（既存のビルドログに合わせて日本語の固定文）。<paramref name="family"/> の判定だけを数えます。
+        /// ビルドログの1行です（ほかの <c>[Omni][Build Preparation]</c> の行と同じく、英語の原文を Omni の表示言語へ訳します）。
+        /// <paramref name="family"/> の判定だけを数えます。
         /// </summary>
         public static string BuildLogLine(OmniConversionFamily family, IReadOnlyList<OmniConversionVerdict> verdicts)
         {
@@ -172,17 +173,16 @@ namespace Omni.Converter.Guarantees
                 }
             }
 
-            var line = new StringBuilder(BuildLogPrefix)
-                .Append("変換保証 ").Append(family).Append(": ")
-                .Append("保証済み ").Append(guaranteed)
-                .Append("／検査のみ合格 ").Append(validatedOnly)
-                .Append("／変換不能 ").Append(unconvertible.Count)
-                .Append("（").Append(JoinDistinct(Collect(members, v => v.ruleId), "規約なし"))
-                .Append("、検証 ").Append(VerifiedOf(members, "未検証")).Append("）。")
-                .Append("違うファイル: ").Append(DifferingFilesSummary(members, LineFileLimit, false, "なし"));
+            var line = new StringBuilder(OmniL10n.Tr(
+                "{0}Conversion guarantee {1}: guaranteed {2} / validated only {3} / unconvertible {4} " +
+                "({5}, verified {6}). Differing files: {7}",
+                BuildLogPrefix, family, guaranteed, validatedOnly, unconvertible.Count,
+                JoinDistinct(Collect(members, v => v.ruleId), OmniL10n.Tr("no rule")),
+                VerifiedOf(members, OmniL10n.Tr("not verified")),
+                DifferingFilesSummary(members, LineFileLimit, false, OmniL10n.Tr("none"))));
             if (unconvertible.Count > 0)
             {
-                line.Append("。変換不能: ").Append(JoinLimited(unconvertible, LineFileLimit));
+                line.Append(OmniL10n.Tr(". Unconvertible: {0}", JoinLimited(unconvertible, LineFileLimit)));
             }
 
             return line.ToString();

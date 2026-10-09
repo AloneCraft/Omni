@@ -1432,6 +1432,8 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
                         "ResolveBrgShader_GalaxySourceUsesGeneratedRadialShader",
                         "Omni.Editor.Manager.Tests.OmniTmpUrpMaterialMigrationTests",
+                        // 標準のMaterialからRadial Materialの写しを作らずにsidecarを作り、生成の失敗を繰り返さないこと。
+                        "Omni.Editor.Manager.Tests.RadialSceneBrgStandardBaseTests",
                     });
                 return;
             }
@@ -1670,6 +1672,11 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.OmniL10nTests." +
                         "Tr_SourceLiteralsHaveJapaneseCatalogEntries",
                         "Omni.Editor.Manager.Tests.OmniManagerNoticeLayoutTests",
+                        // 利用者向けの文言と分類（固定機能の Pass、変換エラーの件数の単位）。
+                        "Omni.Editor.Manager.Tests.OmniManagerSceneRefreshTests." +
+                        "UnsupportedMaterialSharedByRenderers_CountsMaterialsAndSlotsSeparately",
+                        "Omni.Editor.Manager.Tests.OmniManagerSceneRefreshTests." +
+                        "DescribeConversionErrors_SeparatesMaterialsAndSlots",
                     });
                 return;
             }

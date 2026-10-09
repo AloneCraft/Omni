@@ -736,6 +736,30 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ## 製品判断待ち
 
+### IMPORT-BUILD-001: Omni を入れただけで、利用者の標準の Player Build が止まる（2026-10-09、取り込み試験）
+
+- 状態: 拒否文と検査の範囲は修正済み（未コミット）。ビルドが止まること自体は製品判断待ち。
+- Fact（URPDemo＝URP 3D Sample、6000.6.4f1、ffa1389c の `.tgz`、標準のまま `BuildPipeline.BuildPlayer` で Windows Player）: ビルドする 4 Scene はどれも RadialCamera を使わない（`OmniRadialBuildPreparation.RequiresRadial`＝false）が、Preprocess で止まった。止めたのは Render Objects の検査で、`OmniRenderObjectsBrgBuildValidator`（-1100）と `RadialSceneBrgBuildValidator`（-1000）が同じ検査を 2 回行い、同じ 1 件（`PC_High_Renderer` の `FullscreenMask`）だけを直し方なしで出した（Unity は Preprocess の 1 つが失敗しても残りを呼ぶ）。対象は URP 3D Sample の `Custom/StencilOnly`（プログラムの無い固定機能の Pass）を上書きに使う feature で、ビルドに入る PC_High と PC_Low の資産に 4 つある。
+- Fact（Render Objects をメモリ上で無効にした診断のビルド）: 次は sidecar manifest の準備（`TryValidateBuildManifestAvailability` → `GenerateSidecars`）が、Scene の `StencilOnly_Mat` の Radial 化に失敗して止めた（`[OmniShaderGen] non-URP render pipeline…`）。その前に、標準のビルドなのに利用者の Material と Shader の Radial 版 548 ファイルを `Assets/Radial` へ書いた。
+- Fact: Render Objects で止まったビルドでも、Verification の `RadialComparisonBuildProcessor.OnPreprocessBuild`（callbackOrder 0）が、比較 Scene を含まないビルドで Omni の検証用 Material の Radial 版（Radial の Lit と pass include など 62 資産）を `Assets/Radial` へ作る（修正していない）。
+- 原因: Player の Scene BRG は標準・対数を問わず Build Scene の MeshRenderer を描く（SAMPLES-BRG-001 の案A）。そのため Player Build は、Render Objects の上書きに DOTS instancing と Radial 投影を、Build Scene の全 Material に Radial 版（sidecar の元）を求める。利用者が対数を使っていなくても、Omni を入れただけでこの要求がかかる。
+- 修正（未コミット）: Player Build の Render Objects の検査を `RadialSceneBrgBuildValidator` の 1 か所にまとめ、ビルドに入る URP 資産（対象プラットフォームの品質レベルが参照する資産と既定の資産）の全 Renderer を調べ、非互換を全件、資産のパスと Layer、直し方の選択肢と一緒に 1 つの拒否文で出す（`OmniRenderObjectsBrgCompatibilityValidator.TryValidateForPlayerBuild`）。Render Objects で止めたビルドでは sidecar manifest の準備をしない。止める条件（常に Radial 投影まで求める）は変えていない。
+- 判断待ち: (1) 対数を使わない Player Build でも Scene BRG を使うか（使わないなら、Render Objects の検査、sidecar の生成、Scene ごとの manifest をそのビルドでは行わない）。(2) 使う場合、Player Build でも Editor と同じく、RadialCamera を使わないビルドでは Radial 投影を求めないか。(3) 変換できない Material（固定機能の Shader など）を使う Renderer を、ビルドを止めずに Scene BRG から外すか。
+- 関連: `Assets/Omni/Editor/Build/OmniRenderObjectsBrgCompatibilityValidator.cs`、`Assets/Omni/Editor/BatchRendering/RadialSceneBrgEditorIntegration.cs`（`RadialSceneBrgBuildValidator`）、`Assets/Omni/Editor/BatchRendering/RadialBrgSceneManifestBuildProcessor.cs`、`Assets/Omni/Verification/Editor/RadialComparisonPlayAndBuild.cs`。
+
+### IMPORT-MATERIAL-001: 対数→標準の往復で、古い URP で保存された Material の `.mat` に差分が残る（未解決、2026-10-09、取り込み試験）
+
+- Fact（URPDemo＝URP 3D Sample、6000.6.4f1）: 往復の後、追跡している Terminal の `.mat` 24 件に既定値の Property（`_ScreenSpaceReflections`、`_XRMotionVectorsPass` など）の追加と、`ControlPanel_Mat` の `m_InvalidKeywords`（`_EMISSION`）の削除が残る。隔離プロジェクトの実験で、Shader の代入・`Material.shaderKeywords` の設定・`CopyPropertiesFromMaterial` のどれでも Unity が宣言済みの Property を既定値で補い、宣言の無い keyword を落とすことが分かった。読み込んで保存し直すだけでは変わらない（従来の文書の「保存し直すだけでも出る差分」は誤りだった）。
+- 試した修正と結果: 適用前の `.mat` を台帳に持ち、標準へ戻した後に書き戻して読み込み直す案。隔離プロジェクト（batchmode）では差分 0 で Material も同一のオブジェクトのままだったが、共有 Editor の EditMode テストでは、バイト列は元に戻る一方で `AssetDatabase.LoadAssetAtPath` が返す Material が適用前のオブジェクトと別になった（同名の2つが生存）。ロード済み Scene の Renderer が古いオブジェクトを指す恐れがあり、実 Editor で確かめられていない設計は入れないことにした（コミットしていない）。
+- 次の案（未試験）: 適用前の状態を `EditorJsonUtility.ToJson` で持ち、APIで戻した後に `FromJsonOverwrite` で上書きして、オブジェクトを保ったまま保存内容を戻す。GUI の Editor で URPDemo の switch を再実行して `.mat` の差分 0 を確かめる。
+
+### IMPORT-SPEED-001: 対数への最初の切替が遅い（112 秒、未解決、2026-10-09、取り込み試験）
+
+- Fact（TerminalScene、6000.6.4f1、URPDemo）: `TrySwitch(Logarithmic)` が 112 秒（6.3 でも 111 秒）。Asset Pipeline の Refresh は 320 回・229 秒（切替の中 105 回・24 秒、切替の後の Scene BRG の準備 76 回・15 秒、VFX の移行 62 回・82 秒）。VFX の移行は、待機中にプロジェクトの全 VFX（Packages のテンプレート 6 件を含む。Terminal が参照する VFX は 0 件）を 1 件ずつ取り込み直す（`RadialVfxAssetPostprocessor.MigrateWhenIdle`）。Refresh の外の約 88 秒の主因は未確定（ログに時刻が無い）。
+- 対応済み: VFX の取り込み直しを 1 回の Refresh にまとめた（`RadialVfxBackend.ForceReimport`。出力と Fail Closed は同じ。短縮は固定費の約 5 秒だけ）。
+- 判断待ち: VFX の移行の範囲。A: 今のまま（全 VFX を自動でパッチ）。B: 読み込み済み Scene と Build する Radial Scene が参照する VFX だけにし、待機中の全体の移行をやめる（Resources・Addressables・コード生成だけの VFX はパッチ無しで描かれる＝Fail Open）。C: B に加えて、Manager に「パッチの無い VFX N 件」と「全 VFX を取り込み直す」ボタンを置く。推奨は C。
+- 次の一手: `-timestamps` 付きで同じ切替を動かして Refresh の外の 88 秒を分け、1 件ずつの保存（Material・台帳・sidecar）をまとめられるかを確かめる。
+
 ### SAMPLES-BRG-001: URP Package Samples の Scene BRG が有効にならない（解決）
 
 - 状態: 解決（2026-10-01）。BRG を有効にして見えた差も解決した（下の「BRG で見えた差」）。

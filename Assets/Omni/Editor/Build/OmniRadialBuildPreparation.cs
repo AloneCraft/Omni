@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using Omni.Converter;
 using Omni.Converter.Guarantees;
+using Omni.Localization;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -57,7 +58,7 @@ namespace Omni.Editor.Build
         {
             if (s_RadialModeProbe != null && s_RadialModeProbe())
             {
-                why = "Omni Managerが対数レンダリングを記録しています";
+                why = OmniL10n.Tr("Omni Manager records logarithmic rendering");
                 return true;
             }
 
@@ -69,13 +70,13 @@ namespace Omni.Editor.Build
                     string dependency = dependencies[index];
                     if (dependency.StartsWith(OmniGeneratedAssetPaths.UserShaderRoot + "/", StringComparison.Ordinal))
                     {
-                        why = $"{scenePath} が生成した対数Shaderを参照しています: {dependency}";
+                        why = OmniL10n.Tr("{0} references a generated logarithmic Shader: {1}", scenePath, dependency);
                         return true;
                     }
 
                     if (dependency.EndsWith("/" + RadialCameraScriptName, StringComparison.Ordinal))
                     {
-                        why = $"{scenePath} がRadialCameraを使っています";
+                        why = OmniL10n.Tr("{0} uses RadialCamera", scenePath);
                         return true;
                     }
                 }
@@ -107,7 +108,9 @@ namespace Omni.Editor.Build
 
             // 生成物が揃っていても作り直しを頼みます。古い変換器の出力をそのままビルドに入れないためと、
             // 変換保証の判定は生成の門の中でだけ付くためです。作り直しはEditorのドメインにつき1回です。
-            Debug.Log($"[Omni][Build Preparation] 対数版の標準URP Shaderを用意します（理由: {why}）。");
+            Debug.Log(OmniL10n.Tr(
+                "[Omni][Build Preparation] Preparing the logarithmic versions of the standard URP Shaders (reason: {0}).",
+                why));
             var failures = new List<string>();
             var sources = new List<string>(EnumerateSources());
             foreach (string source in sources)
@@ -164,11 +167,14 @@ namespace Omni.Editor.Build
             string verifyReason = string.Empty;
             if (failures.Count == 0 && verdicts.Unconvertible.Count == 0 && TryVerify(out verifyReason))
             {
-                Debug.Log("[Omni][Build Preparation] 対数版の標準URP Shaderが揃いました。");
+                Debug.Log(OmniL10n.Tr(
+                    "[Omni][Build Preparation] The logarithmic versions of the standard URP Shaders are ready."));
                 return;
             }
 
-            var message = new StringBuilder("対数版の標準URP Shader・VFXを用意できないため、Player Buildを中止しました。");
+            var message = new StringBuilder(OmniL10n.Tr(
+                "The Player build was stopped because the logarithmic versions of the standard URP Shaders and VFX " +
+                "could not be prepared."));
             foreach (string failure in failures)
             {
                 message.Append("\n  ・").Append(failure);
@@ -258,9 +264,10 @@ namespace Omni.Editor.Build
 
         internal static string MissingVerdictsMessage(List<string> missing)
         {
-            var message = new StringBuilder("[Omni][Build Preparation] 変換保証の判定がありません（")
-                .Append(missing.Count).Append(" 件）。保証済みとは扱いません。")
-                .Append("OmniRadialBuildPreparation.Prepare() を通すと、生成と同時に判定が付きます:");
+            var message = new StringBuilder(OmniL10n.Tr(
+                "[Omni][Build Preparation] No conversion guarantee verdict for {0} item(s); they are not treated as " +
+                "guaranteed. OmniRadialBuildPreparation.Prepare() generates them and records the verdicts:",
+                missing.Count));
             int shown = Math.Min(missing.Count, 5);
             for (int index = 0; index < shown; index++)
             {
@@ -269,7 +276,7 @@ namespace Omni.Editor.Build
 
             if (missing.Count > shown)
             {
-                message.Append("\n  ・…（ほか ").Append(missing.Count - shown).Append(" 件）");
+                message.Append("\n  ・").Append(OmniL10n.Tr("… ({0} more)", missing.Count - shown));
             }
 
             return message.ToString();
@@ -285,10 +292,11 @@ namespace Omni.Editor.Build
                     continue;
                 }
 
-                message.Append("\n  ・").Append(verdict.item).Append(": 変換不能（")
-                    .Append(OmniConversionReport.FamilyLabel(verdict.family));
-                if (!string.IsNullOrEmpty(verdict.ruleId)) message.Append("、").Append(verdict.ruleId);
-                message.Append("）");
+                message.Append("\n  ・").Append(string.IsNullOrEmpty(verdict.ruleId)
+                    ? OmniL10n.Tr("{0}: unconvertible ({1})",
+                        verdict.item, OmniConversionReport.FamilyLabel(verdict.family))
+                    : OmniL10n.Tr("{0}: unconvertible ({1}, {2})",
+                        verdict.item, OmniConversionReport.FamilyLabel(verdict.family), verdict.ruleId));
                 if (!string.IsNullOrEmpty(verdict.detail)) message.Append(" ").Append(verdict.detail);
             }
         }
@@ -437,11 +445,11 @@ namespace Omni.Editor.Build
                 Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(output);
                 if (shader == null)
                 {
-                    missing.Add(output + "（無い）");
+                    missing.Add(OmniL10n.Tr("{0} (missing)", output));
                 }
                 else if (ShaderUtil.ShaderHasError(shader))
                 {
-                    missing.Add(output + "（Shaderにエラー）");
+                    missing.Add(OmniL10n.Tr("{0} (the Shader has errors)", output));
                 }
             }
 
@@ -451,7 +459,8 @@ namespace Omni.Editor.Build
                 return true;
             }
 
-            var message = new StringBuilder("対数版の標準URP Shaderが揃っていません:");
+            var message = new StringBuilder(OmniL10n.Tr(
+                "The logarithmic versions of the standard URP Shaders are incomplete:"));
             foreach (string item in missing)
             {
                 message.Append("\n  ・").Append(item);
@@ -535,9 +544,10 @@ namespace Omni.Editor.Build
             }
             catch (Exception exception)
             {
-                Debug.LogWarning(
-                    "[Omni][Build Preparation] BuildPlayerWindowのハンドラを登録できません。ビルドの前に " +
-                    "OmniRadialBuildPreparation.Prepare() を呼んでください: " + exception.Message);
+                Debug.LogWarning(OmniL10n.Tr(
+                    "[Omni][Build Preparation] Could not register the BuildPlayerWindow handler. Call " +
+                    "OmniRadialBuildPreparation.Prepare() before building: {0}",
+                    exception.Message));
             }
         }
     }
@@ -561,10 +571,11 @@ namespace Omni.Editor.Build
 
             if (!OmniRadialBuildPreparation.TryVerify(out string reason))
             {
-                throw new BuildFailedException(
-                    "対数版の標準URP Shaderが揃っていないため、Player Buildを中止しました（理由: " + why + "）。\n" +
-                    reason + "\nビルドの前に OmniRadialBuildPreparation.Prepare() を呼ぶか、" +
-                    "Build SettingsからBuildしてください。");
+                throw new BuildFailedException(OmniL10n.Tr(
+                    "The Player build was stopped because the logarithmic versions of the standard URP Shaders are " +
+                    "incomplete (reason: {0}).\n{1}\nCall OmniRadialBuildPreparation.Prepare() before building, or " +
+                    "build from Build Settings.",
+                    why, reason));
             }
 
             // 判定は読むだけです。判定が無い（Prepareを通っていない）ときは、既存のBuildPlayerの流れを壊さないよう警告に留めます。
@@ -572,10 +583,13 @@ namespace Omni.Editor.Build
                 OmniRadialBuildPreparation.CollectVerdicts(OmniRadialBuildPreparation.ItemsForGuard(scenes));
             if (verdicts.Unconvertible.Count > 0)
             {
-                var message = new StringBuilder(
-                    "対数レンダリングへ変換できない物があるため、Player Buildを中止しました（理由: " + why + "）。");
+                var message = new StringBuilder(OmniL10n.Tr(
+                    "The Player build was stopped because some items cannot be converted to logarithmic rendering " +
+                    "(reason: {0}).",
+                    why));
                 OmniRadialBuildPreparation.AppendUnconvertible(message, verdicts, null);
-                message.Append("\n外れたアンカーは Console の [OmniShaderGen] を見てください。");
+                message.Append('\n').Append(OmniL10n.Tr(
+                    "See [OmniShaderGen] in the Console for the anchors that failed."));
                 throw new BuildFailedException(message.ToString());
             }
 

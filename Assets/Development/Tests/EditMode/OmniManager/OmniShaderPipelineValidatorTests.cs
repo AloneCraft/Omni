@@ -1,9 +1,12 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
+using Omni.Converter;
 using Omni.Editor.Manager.Radial;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -14,6 +17,134 @@ namespace Omni.Editor.Manager.Tests
     [TestFixture]
     public sealed class OmniShaderPipelineValidatorTests
     {
+        // URP 3D Sample の Custom/StencilOnly（Render Objects の上書き Material が使う）と同じ形の、
+        // プログラムの無い固定機能の Shader です。
+        private const string FixedFunctionStencilSource = @"Shader ""Custom/StencilOnly"" {
+    Properties{
+        _Color(""Color"", Color) = (1,1,1,1)
+    }
+        SubShader{
+            Tags { ""RenderType"" = ""Opaque"" ""Queue"" = ""Geometry""}
+            LOD 200
+            ZWrite Off
+
+            Stencil
+            {
+                Ref 1
+                Comp Always
+                Pass Replace
+            }
+
+            ColorMask 0
+
+            Pass{}
+    }
+}";
+
+        private const string FixedFunctionTempRoot = "Assets/__OmniFixedFunctionShaderTest";
+
+        [Test]
+        public void FixedFunctionStencilShader_IsRejectedAsFixedFunctionWithSubstituteGuidance()
+        {
+            // 取り込み試験（URPDemo の TerminalScene）で「non-URP render pipeline」と誤って分類された Shader です。
+            // 変換しない（Fail Closed）のは正しく、理由は「プログラムが無い」、直し方は代わりの Shader の登録です。
+            const string path = "Assets/SharedAssets/Shaders/HLSL/StencilOnly.shader";
+            OmniShaderPatcher.PatchResult patched =
+                OmniShaderGenerator.PatchText(FixedFunctionStencilSource, path);
+
+            Assert.IsFalse(OmniShaderPipelineValidator.TryValidateText(
+                FixedFunctionStencilSource, path, patched, out string error));
+            // 文はEditorの言語で訳されるので、言語に依らない語で確かめます。
+            StringAssert.Contains(path, error);
+            StringAssert.Contains("Custom/StencilOnly", error);
+            StringAssert.Contains("HLSLPROGRAM", error);
+            StringAssert.Contains("OmniRadialShaderSubstitutes", error);
+            StringAssert.DoesNotContain("non-URP render pipeline", error);
+            StringAssert.DoesNotContain("Built-in Render Pipeline", error);
+        }
+
+        [Test]
+        public void FixedFunctionPassWithUrpTag_IsRejectedBeforeGeneration()
+        {
+            // RenderPipeline タグが URP でも、プログラムが無ければ写像を足す所が無い。以前は検証を通り、
+            // 写像の無い写しを生成してから Material の段で止まっていた。
+            const string path = "Assets/Tests/UrpTaggedFixedFunction.shader";
+            const string source = @"Shader ""Tests/UrpTaggedFixedFunction""
+{
+    SubShader
+    {
+        Tags { ""RenderPipeline"" = ""UniversalPipeline"" }
+        Pass { ColorMask 0 ZWrite Off }
+    }
+}";
+            OmniShaderPatcher.PatchResult patched = OmniShaderGenerator.PatchText(source, path);
+
+            Assert.IsFalse(OmniShaderPipelineValidator.TryValidateText(source, path, patched, out string error));
+            StringAssert.Contains("OmniRadialShaderSubstitutes", error);
+            StringAssert.Contains(path, error);
+        }
+
+        [Test]
+        public void ProgramlessShaderWithUsePass_IsNotClassifiedAsFixedFunction()
+        {
+            // UsePass は別の Shader の Pass（プログラムを持ち得る）を使うので、固定機能とは言えない。
+            const string path = "Assets/Tests/UsePassOnly.shader";
+            const string source = @"Shader ""Tests/UsePassOnly""
+{
+    SubShader
+    {
+        UsePass ""Tests/Other/MAIN""
+        Pass { ColorMask 0 }
+    }
+}";
+            Assert.IsFalse(OmniShaderPipelineValidator.IsFixedFunctionOnly(Parse(source)));
+            Assert.IsTrue(OmniShaderPipelineValidator.IsFixedFunctionOnly(Parse(FixedFunctionStencilSource)));
+            OmniShaderPatcher.PatchResult patched = OmniShaderGenerator.PatchText(source, path);
+            Assert.IsFalse(OmniShaderPipelineValidator.TryValidateText(source, path, patched, out string error));
+            StringAssert.DoesNotContain("OmniRadialShaderSubstitutes", error);
+        }
+
+        [Test]
+        public void FixedFunctionShaderGeneration_ReportsTheCauseInTheMaterialReason()
+        {
+            // 生成器の戻り値はパスだけなので、以前は切替の理由が「Radial Shader generation failed: パス」だけで、
+            // 原因と直し方は Console にしか出なかった。Material の理由（切替の結果、Omni Manager）にも同じ原因を付ける。
+            string shaderPath = FixedFunctionTempRoot + "/FixedFunctionStencil.shader";
+            AssetDatabase.DeleteAsset(FixedFunctionTempRoot);
+            AssetDatabase.CreateFolder("Assets", FixedFunctionTempRoot.Substring("Assets/".Length));
+            try
+            {
+                // この開発環境には Radial 版に書き換えた同名の Custom/StencilOnly があるので、名前だけ替えて取り込みます。
+                File.WriteAllText(Path.GetFullPath(shaderPath), FixedFunctionStencilSource.Replace(
+                    "Custom/StencilOnly", "Tests/FixedFunctionStencil"));
+                AssetDatabase.ImportAsset(shaderPath, ImportAssetOptions.ForceSynchronousImport);
+                Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(shaderPath);
+                Assert.IsNotNull(shader, shaderPath);
+
+                LogAssert.Expect(LogType.Error, new Regex(
+                    @"^\[OmniShaderGen\] .*" + Regex.Escape(shaderPath)));
+                Assert.IsFalse(RadialMaterialPreparationService.TryResolveRadialShader(
+                    shader, true, out Shader radial, out _, out string reason));
+                Assert.IsNull(radial);
+                StringAssert.Contains("Radial Shader generation failed: " + shaderPath, reason);
+                StringAssert.Contains("OmniRadialShaderSubstitutes", reason);
+                StringAssert.DoesNotContain("\n", reason, "理由は1行に収めます（最初の行だけを出す通知があるため）。");
+                Assert.IsFalse(File.Exists(Path.GetFullPath(RadialMaterialConverter.GetOmniOutputPath(shaderPath))),
+                    "変換しない Shader の写しを書いてはいけません。");
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(FixedFunctionTempRoot);
+            }
+        }
+
+        private static Omni.Editor.Manager.ShaderLab.ShaderLabDocument Parse(string source)
+        {
+            Assert.IsTrue(Omni.Editor.Manager.ShaderLab.ShaderLabParser.TryParse(
+                source, out Omni.Editor.Manager.ShaderLab.ShaderLabDocument document, out string error, out _), error);
+            return document;
+        }
+
         [Test]
         public void BrpOnlyShader_IsRejected()
         {

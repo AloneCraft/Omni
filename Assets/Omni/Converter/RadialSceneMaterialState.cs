@@ -36,6 +36,13 @@ namespace Omni.Converter
         /// <summary>変換不能を可視化する管理診断Materialを参照しているスロット数。</summary>
         public int DiagnosticSlots;
 
+        /// <summary>
+        /// そのスロットが参照する管理診断Materialの数（重複なし）。変換できなかった元Materialの数と同じです
+        /// （元Material 1つにつき管理診断Materialは1つ）。1つのMaterialを複数のRendererが使うと
+        /// <see cref="DiagnosticSlots"/> より少なくなります。
+        /// </summary>
+        public int DiagnosticMaterials;
+
         /// <summary>Radial未適用の永続Materialで、現在は標準描画として残るスロット数。</summary>
         public int StandardSlots;
 
@@ -172,6 +179,7 @@ namespace Omni.Converter
         public static RadialSceneState Scan()
         {
             var state = new RadialSceneState { Unresolved = new List<string>() };
+            var diagnosticMaterials = new HashSet<Material>();
 
             foreach (Renderer r in EnumerateRenderers())
             {
@@ -179,15 +187,16 @@ namespace Omni.Converter
                 if (mats == null) continue;
 
                 for (int i = 0; i < mats.Length; i++)
-                    Count(ref state, r, mats[i], $"{r.name}[{i}]");
+                    Count(ref state, diagnosticMaterials, r, mats[i], $"{r.name}[{i}]");
             }
 
             foreach (Terrain t in EnumerateTerrains())
-                Count(ref state, null, t.materialTemplate, $"{t.name}(Terrain)");
+                Count(ref state, diagnosticMaterials, null, t.materialTemplate, $"{t.name}(Terrain)");
 
             foreach (DecalProjector projector in EnumerateDecalProjectors())
-                Count(ref state, null, projector.material, $"{projector.name}(DecalProjector)");
+                Count(ref state, diagnosticMaterials, null, projector.material, $"{projector.name}(DecalProjector)");
 
+            state.DiagnosticMaterials = diagnosticMaterials.Count;
             state.Vfx = RadialVfxBackend.ScanLoadedScenes();
 
             return state;
@@ -222,7 +231,8 @@ namespace Omni.Converter
         }
 
         private static void Count(
-            ref RadialSceneState state, Renderer owner, Material mat, string label)
+            ref RadialSceneState state, HashSet<Material> diagnosticMaterials, Renderer owner, Material mat,
+            string label)
         {
             if (mat == null) return;
 
@@ -250,6 +260,7 @@ namespace Omni.Converter
                     mat,out _,out Shader originalShader,out string failureReason))
             {
                 state.DiagnosticSlots++;
+                diagnosticMaterials.Add(mat);
                 state.RevertibleSlots++;
                 state.Unresolved.Add(
                     $"{label}: 変換エラー・診断表示中; 元Shader="+

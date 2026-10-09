@@ -29,6 +29,51 @@ namespace Omni.Converter
             s_ShaderGenerator = generator;
         }
 
+        // 生成器が直前に失敗したときの元のパスと理由です（生成器の戻り値はパスだけなので、理由はここで受け取ります）。
+        private static string s_FailedGenerationSource;
+        private static string s_FailedGenerationReason;
+
+        /// <summary>
+        /// 生成器が、元の Shader を変換できなかった理由を知らせます（Console の <c>[OmniShaderGen]</c> と同じ理由）。
+        /// 直後の「生成に失敗」の理由に付け、切替の結果と Omni Manager に原因と直し方を出すために使います。
+        /// </summary>
+        internal static void RecordShaderGenerationFailure(string shaderPath, string reason)
+        {
+            s_FailedGenerationSource = shaderPath;
+            s_FailedGenerationReason = reason;
+        }
+
+        // 生成器を呼んで、失敗したら理由つきの文を返します（成功なら生成先のパス、reason は空）。
+        private static string Generate(string shaderPath, out string reason)
+        {
+            s_FailedGenerationSource = null;
+            s_FailedGenerationReason = null;
+            string generated = s_ShaderGenerator(shaderPath);
+            if (!string.IsNullOrEmpty(generated))
+            {
+                reason = string.Empty;
+                return generated;
+            }
+
+            // 1行に収めます（Scene BRG の通知などは理由の最初の行だけを出すため）。
+            reason = "Radial Shader generation failed: " + shaderPath;
+            if (string.Equals(s_FailedGenerationSource, shaderPath, StringComparison.Ordinal) &&
+                !string.IsNullOrEmpty(s_FailedGenerationReason))
+            {
+                reason += " — " + s_FailedGenerationReason.Replace("\r", string.Empty).Replace('\n', ' ');
+            }
+            else if (IsRecordedUnconvertible(shaderPath, out string unconvertible))
+            {
+                reason += " — " + unconvertible.Replace("\r", string.Empty).Replace('\n', ' ');
+            }
+            else
+            {
+                reason += " " + OmniL10n.Tr("(see the Console for the cause)");
+            }
+
+            return null;
+        }
+
         /// <summary>
         /// 元Materialに対応するRadial Materialを、Shader生成後に確保します。
         /// </summary>
@@ -116,7 +161,7 @@ namespace Omni.Converter
 
             if (!TryResolveRadialShaderInternal(
                     source.shader,true,regenerateShader,out Shader radialShader,
-                    out bool shaderChanged,out reason))
+                    out bool shaderChanged,out _,out reason))
             {
                 return false;
             }
@@ -145,6 +190,106 @@ namespace Omni.Converter
         }
 
         /// <summary>
+        /// 元Materialを描くRadial Shaderだけを確保します。Radial Materialの写し（<c>Assets/Radial/Project</c> など）は作りません。
+        /// <para>
+        /// Scene BRGのsidecarは元Materialの値を写し、ShaderだけをRadial ShaderのBRG版にするので、写しを使いません。
+        /// 以前のScene BRGは<see cref="TryEnsure"/>で写しを作り、そのShaderを読んでいました。対数への切替は元Materialの
+        /// Shaderを直接差し替えるので写しを作らず、標準へ戻した直後の自動準備だけが全Materialの写しを1件ずつ作って
+        /// 取り込んでいました（URP 3DサンプルのTerminalでRefresh 71回、34.6秒）。
+        /// </para>
+        /// </summary>
+        /// <param name="source">SceneまたはManagerが保持する永続元Materialです。</param>
+        /// <param name="radialShader">元MaterialのRadial Shaderです。元からRadialならそのShaderです。</param>
+        /// <param name="changed">Shaderを生成した場合はtrueです。</param>
+        /// <param name="generationFailed">
+        /// 生成器を呼んで出力が無かった場合はtrueです。同じ元Shaderと同じ変換器では同じ結果になります
+        /// （生成器はそのたびにConsoleへ理由を出すので、自動の呼出し側が同じ入力で繰り返さないための印です）。
+        /// </param>
+        /// <param name="reason">失敗時の一次原因です。</param>
+        /// <returns>Radial契約を満たすShaderを確保できた場合はtrueです。</returns>
+        public static bool TryEnsureRadialShader(
+            Material source,
+            out Shader radialShader,
+            out bool changed,
+            out bool generationFailed,
+            out string reason)
+        {
+            radialShader = null;
+            changed = false;
+            generationFailed = false;
+            reason = string.Empty;
+            if (source == null || source.shader == null)
+            {
+                reason = "Source Material or Shader is missing.";
+                return false;
+            }
+
+            // 判定の順序と条件は TryEnsure と同じです（写しを作るかどうかだけが違います）。
+            bool sourceIsRadialDecal = IsGeneratedRadialDecal(source.shader, out reason);
+            if (!string.IsNullOrEmpty(reason))
+            {
+                return false;
+            }
+
+            if (OmniShaderCatalogResolver.TryResolveSource(
+                    source.shader,out _,out _))
+            {
+                radialShader = source.shader;
+                return true;
+            }
+
+            if (OmniShaderCatalogResolver.TryResolveConflictingOmniName(
+                    source.shader,out _,out Shader expectedOmniShader))
+            {
+                reason = "Material references a non-canonical Shader with a shipped Omni name: " +
+                    AssetDatabase.GetAssetPath(source.shader) + " (expected " +
+                    AssetDatabase.GetAssetPath(expectedOmniShader) + ").";
+                return false;
+            }
+
+            if (RadialMaterialContract.DeclaresRadialTransform(source) ||
+                sourceIsRadialDecal)
+            {
+                radialShader = source.shader;
+                return true;
+            }
+
+            string sourcePath = AssetDatabase.GetAssetPath(source);
+            string shaderPath = AssetDatabase.GetAssetPath(source.shader);
+            if (!EditorUtility.IsPersistent(source) ||
+                string.IsNullOrEmpty(sourcePath) ||
+                string.IsNullOrEmpty(shaderPath))
+            {
+                reason = $"Radial generation requires persistent source assets: {source.name}";
+                return false;
+            }
+
+            if (!TryResolveRadialShaderInternal(
+                    source.shader,true,false,out radialShader,
+                    out changed,out generationFailed,out reason))
+            {
+                radialShader = null;
+                return false;
+            }
+
+            bool radialIsDecal = IsGeneratedRadialDecal(radialShader, out reason);
+            if (radialShader == null ||
+                !radialShader.isSupported ||
+                !string.IsNullOrEmpty(reason) ||
+                (!RadialMaterialContract.DeclaresRadialTransform(radialShader) && !radialIsDecal))
+            {
+                if (string.IsNullOrEmpty(reason))
+                    reason = "Generated Radial Shader is invalid: " +
+                        (radialShader != null ? AssetDatabase.GetAssetPath(radialShader) : "<missing>") +
+                        " (source " + shaderPath + ")";
+                radialShader = null;
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// 標準URPのShader（手書き、Terrainの閉包、Decal Graph）は、利用者の環境に生成した対数版（OmniShaderCatalogResolver）から、
         /// それ以外（Shader Graph、ユーザーShader）は明示的な生成器から、置換先を解決します。生成は<paramref name="allowUserGeneration"/>が
         /// trueのとき（対数への切替の準備の段）だけ行います。
@@ -154,15 +299,17 @@ namespace Omni.Converter
             out bool changed,out string reason)
         {
             return TryResolveRadialShaderInternal(
-                source,allowUserGeneration,false,out radialShader,out changed,out reason);
+                source,allowUserGeneration,false,out radialShader,out changed,out _,out reason);
         }
 
+        /// <param name="generationFailed">生成器を呼んで出力が無かったときtrueです。</param>
         private static bool TryResolveRadialShaderInternal(
             Shader source,bool allowUserGeneration,bool regenerateUserShader,
-            out Shader radialShader,out bool changed,out string reason)
+            out Shader radialShader,out bool changed,out bool generationFailed,out string reason)
         {
             radialShader=null;
             changed=false;
+            generationFailed=false;
             reason=string.Empty;
             if(source==null)
             {
@@ -177,7 +324,7 @@ namespace Omni.Converter
                OmniShaderCatalogResolver.TryGetRegisteredSourcePath(source,out string registeredSourcePath)&&
                NeedsRefresh(registeredSourcePath))
             {
-                if(string.IsNullOrEmpty(s_ShaderGenerator(registeredSourcePath)))
+                if(string.IsNullOrEmpty(Generate(registeredSourcePath,out string refreshFailure)))
                 {
                     s_RefreshedStandardSources.Remove(registeredSourcePath);
                     // 単位（TerrainLitの閉包の4本）の仲間も外します（成功したときに全員を数えるのと対称にする）。
@@ -188,7 +335,8 @@ namespace Omni.Converter
                             s_RefreshedStandardSources.Remove(member);
                         }
                     }
-                    reason="Radial Shader generation failed: "+registeredSourcePath;
+                    generationFailed=true;
+                    reason=refreshFailure;
                     return false;
                 }
                 s_RefreshedStandardSources.Add(registeredSourcePath);
@@ -261,11 +409,12 @@ namespace Omni.Converter
                     return false;
                 }
 
-                string generatedShaderPath=s_ShaderGenerator(shaderPath);
+                string generatedShaderPath=Generate(shaderPath,out string generationFailure);
                 if(string.IsNullOrEmpty(generatedShaderPath))
                 {
                     s_RefreshedStandardSources.Remove(shaderPath);
-                    reason="Radial Shader generation failed: "+shaderPath;
+                    generationFailed=true;
+                    reason=generationFailure;
                     return false;
                 }
                 if(classified)

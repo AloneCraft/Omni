@@ -55,6 +55,20 @@ namespace Omni.Editor.BatchRendering
         /// </remarks>
         private static int s_SelfInducedProjectChanges;
 
+        /// <summary>
+        /// 自動準備で生成器を呼んでもRadial Shaderを作れなかった元Shaderと、その理由です（このドメインの間だけ）。
+        /// </summary>
+        /// <remarks>
+        /// 自動準備はScene開閉・<c>projectChanged</c>・Undo・Materialの変更のたびに走ります。生成器は失敗のたびに
+        /// Consoleへ理由を出すので、変換できないShader（URP 3DサンプルのStencilOnlyなど）が読み込み済みSceneにあると、
+        /// 同じエラーを繰り返し出していました。鍵は元Shaderのパスと名前、値は生成の入力（元Shaderの依存Hashと
+        /// 登録された代わりのShader）と理由で、入力が変われば作り直しを試みます。Omni ManagerのScene BRGタブの再確認と
+        /// 全体生成（Build）は記録を見ずに試みます。失敗の内容は従来どおり準備結果（Managerの表示）に残し、
+        /// Scene BRGは準備保留のまま（Fail Closed）です。
+        /// </remarks>
+        private static readonly Dictionary<string, (string Input, string Reason)> s_FailedRadialBaseGenerations =
+            new Dictionary<string, (string Input, string Reason)>(StringComparer.Ordinal);
+
         /// <summary>最後に全突合したときの、対象Material集合の署名です。</summary>
         private static ulong s_LastReconciledSourceSignature;
         private static bool s_HasReconciledSourceSet;
@@ -254,6 +268,7 @@ namespace Omni.Editor.BatchRendering
                             collected,
                             forceRewrite: true,
                             replaceEntries: true,
+                            retryFailedRadialBases: true,
                             result);
                 }
                 finally
@@ -1010,6 +1025,8 @@ namespace Omni.Editor.BatchRendering
         /// true なら依存Hashが一致するsidecarも元Materialから複製し直します。Omni Managerの
         /// 明示的な再生成だけが使います。保存せずに変更された元Materialの値は依存Hashに
         /// 現れないため、利用者が明示した場合に限り全件を写し直します。
+        /// 同じ明示操作なので、生成に失敗したと記録した元Shaderの生成も試み直します
+        /// （<see cref="s_FailedRadialBaseGenerations"/>）。
         /// </param>
         /// <param name="result">準備結果。失敗時は段階・元Material・影響Rendererを保持します。</param>
         private static bool TryEnsureLoadedSceneSidecars(
@@ -1059,6 +1076,7 @@ namespace Omni.Editor.BatchRendering
                         collectedSources,
                         forceRewrite,
                         replaceEntries: false,
+                        retryFailedRadialBases: forceRewrite,
                         result))
                 {
                     // 失敗した集合を「突合済み」のまま残すと、次のmembership通知で上の近道が
@@ -1104,11 +1122,16 @@ namespace Omni.Editor.BatchRendering
         /// trueならManifestをこの集合だけで置き換え、対象外になった生成Shaderを削除します
         /// （Build Settingsを含む全体生成）。falseなら既存entryへ差分を統合します。
         /// </param>
+        /// <param name="retryFailedRadialBases">
+        /// trueなら、このドメインで生成に失敗したと記録した元Shaderも生成を試み直します（明示操作）。
+        /// falseなら記録した理由で失敗し、生成器を呼びません（自動準備）。
+        /// </param>
         /// <param name="result">結果の格納先。呼出し側で <see cref="s_IsGeneratingSidecars"/> を保持します。</param>
         private static bool TryPrepareSidecars(
             HashSet<Material> collectedSources,
             bool forceRewrite,
             bool replaceEntries,
+            bool retryFailedRadialBases,
             SidecarPreparationResult result)
         {
             var stage = RadialSceneBrgPreparationStage.LoadManifest;
@@ -1118,6 +1141,7 @@ namespace Omni.Editor.BatchRendering
                     collectedSources,
                     forceRewrite,
                     replaceEntries,
+                    retryFailedRadialBases,
                     result,
                     ref stage);
             }
@@ -1133,6 +1157,7 @@ namespace Omni.Editor.BatchRendering
             HashSet<Material> collectedSources,
             bool forceRewrite,
             bool replaceEntries,
+            bool retryFailedRadialBases,
             SidecarPreparationResult result,
             ref RadialSceneBrgPreparationStage stage)
         {
@@ -1174,6 +1199,7 @@ namespace Omni.Editor.BatchRendering
             stage = RadialSceneBrgPreparationStage.PrepareRadialMaterial;
             if (!TryEnsureRadialMaterialBases(
                     orderedSources,
+                    retryFailedRadialBases,
                     out bool radialBasesChanged,
                     out Material radialFailureSource,
                     out reason))
@@ -1922,11 +1948,21 @@ namespace Omni.Editor.BatchRendering
             out string reason) =>
             TryResolveBrgShader(material, out brgShader, out reason);
         /// <summary>
-        /// BRG sidecarより先に、全元MaterialのRadial基礎Materialを検証・確保します。
+        /// BRG sidecarより先に、全元MaterialのRadial基礎Shader（BRG Shaderの変換元）を検証・確保します。
         /// 検証passではAssetを書き換えず、全件が有効な場合だけ生成passへ進みます。
         /// </summary>
+        /// <remarks>
+        /// Radial Materialの写しは作りません（<see cref="RadialMaterialPreparationService.TryEnsureRadialShader"/>）。
+        /// sidecarは元Materialの値を写し、ShaderだけをRadial ShaderのBRG版にするので、写しは使わないためです。
+        /// 標準の描画方式でもScene BRGは物体を描く（2026-10-01のユーザー判断）ので、Radial Shaderは標準でも要ります。
+        /// </remarks>
+        /// <param name="retryFailedGeneration">
+        /// falseなら、このドメインで生成に失敗したと記録した元Shaderは生成器を呼ばずに同じ理由で失敗します
+        /// （<see cref="s_FailedRadialBaseGenerations"/>）。trueなら記録を消して試み直します。
+        /// </param>
         private static bool TryEnsureRadialMaterialBases(
             IEnumerable<Material> sources,
+            bool retryFailedGeneration,
             out bool changed,
             out Material failedSource,
             out string reason)
@@ -1982,17 +2018,40 @@ namespace Omni.Editor.BatchRendering
 
             foreach (Material source in ordered)
             {
-                if (!RadialMaterialPreparationService.TryEnsure(
+                // 記録の無いShader（ふつうの場合）は、依存Hashを読みません。
+                string shaderIdentity = GetShaderIdentity(source.shader);
+                if (s_FailedRadialBaseGenerations.TryGetValue(
+                        shaderIdentity, out (string Input, string Reason) recorded))
+                {
+                    if (!retryFailedGeneration &&
+                        string.Equals(
+                            recorded.Input,
+                            GetRadialBaseGenerationInput(source.shader),
+                            StringComparison.Ordinal))
+                    {
+                        failedSource = source;
+                        reason = DescribeRadialBaseFailure(source, recorded.Reason);
+                        return false;
+                    }
+
+                    s_FailedRadialBaseGenerations.Remove(shaderIdentity);
+                }
+
+                if (!RadialMaterialPreparationService.TryEnsureRadialShader(
                         source,
-                        regenerateShader: false,
                         out _,
                         out bool sourceChanged,
+                        out bool generationFailed,
                         out string sourceReason))
                 {
+                    if (generationFailed)
+                    {
+                        s_FailedRadialBaseGenerations[shaderIdentity] =
+                            (GetRadialBaseGenerationInput(source.shader), sourceReason);
+                    }
+
                     failedSource = source;
-                    reason =
-                        $"Radial base preparation failed for " +
-                        $"{AssetDatabase.GetAssetPath(source)}: {sourceReason}";
+                    reason = DescribeRadialBaseFailure(source, sourceReason);
                     return false;
                 }
 
@@ -2001,6 +2060,56 @@ namespace Omni.Editor.BatchRendering
 
             RadialMaterialConverter.SaveGuidManifest();
             return true;
+        }
+
+        private static string DescribeRadialBaseFailure(Material source, string sourceReason)
+        {
+            return $"Radial base preparation failed for " +
+                   $"{AssetDatabase.GetAssetPath(source)}: {sourceReason}";
+        }
+
+        /// <summary>
+        /// 記録の鍵にする元Shaderの識別です。Built-inのShaderは同じパス（Resources/unity_builtin_extra）を
+        /// 共有するので名前も含めます。
+        /// </summary>
+        private static string GetShaderIdentity(Shader shader)
+        {
+            return shader == null
+                ? string.Empty
+                : AssetDatabase.GetAssetPath(shader) + "|" + shader.name;
+        }
+
+        /// <summary>
+        /// Radial Shaderの生成の入力（元Shaderの依存Hashと、登録された代わりのShader）です。
+        /// 元Shaderの内容・取り込み設定が変わるか、代わりのShaderの登録が変われば別の値になります。
+        /// </summary>
+        private static string GetRadialBaseGenerationInput(Shader shader)
+        {
+            if (shader == null)
+            {
+                return string.Empty;
+            }
+
+            string shaderPath = AssetDatabase.GetAssetPath(shader);
+            string shaderHash = string.IsNullOrEmpty(shaderPath)
+                ? string.Empty
+                : AssetDatabase.GetAssetDependencyHash(shaderPath).ToString();
+            string substitute;
+            if (OmniRadialShaderSubstitutes.TryGetSubstitute(
+                    shader, out Shader substituteShader, out string substituteReason) &&
+                substituteShader != null)
+            {
+                string substitutePath = AssetDatabase.GetAssetPath(substituteShader);
+                substitute = substitutePath + "@" + (string.IsNullOrEmpty(substitutePath)
+                    ? string.Empty
+                    : AssetDatabase.GetAssetDependencyHash(substitutePath).ToString());
+            }
+            else
+            {
+                substitute = substituteReason ?? string.Empty;
+            }
+
+            return shaderHash + "|" + substitute;
         }
 
 
@@ -2034,43 +2143,35 @@ namespace Omni.Editor.BatchRendering
                     return false;
                 }
 
-                string radialPath =
-                    RadialMaterialConverter.GetOmniMaterialOutputPath(material);
-                Material radialMaterial = string.IsNullOrEmpty(radialPath)
-                    ? null
-                    : AssetDatabase.LoadAssetAtPath<Material>(radialPath);
-                if (radialMaterial == null)
+                // 元のShaderからRadial Shaderを解決します。ここでは生成しません（生成は
+                // TryEnsureRadialMaterialBasesが先に済ませ、Build・Playの検証は生成済みのものだけを読みます）。
+                // Radial Materialの写しは使いません。sidecarは元Materialの値を写し、ShaderだけをこのRadial Shaderの
+                // BRG版にするためです（以前は写しを作ってそのShaderを読んでおり、標準へ戻した直後の準備が
+                // 全Materialの写しを1件ずつ作っていました）。
+                if (!RadialMaterialPreparationService.TryResolveRadialShader(
+                        material.shader,
+                        false,
+                        out Shader radialShader,
+                        out _,
+                        out string resolveReason) ||
+                    radialShader == null)
                 {
                     reason =
-                        $"Generated Omni Radial Material is missing for BRG: {sourcePath}";
+                        $"Generated Omni Radial Shader is missing for BRG: {sourcePath}" +
+                        (string.IsNullOrEmpty(resolveReason) ? string.Empty : ": " + resolveReason);
                     return false;
                 }
 
-                Material resolvedSource =
-                    RadialSourceResolver.ResolveSourceMaterial(
-                        radialMaterial,
-                        out string resolveReason);
-                if (resolvedSource != material)
+                if (!radialShader.isSupported ||
+                    !RadialMaterialContract.DeclaresRadialTransform(radialShader))
                 {
                     reason =
-                        $"Generated Omni Radial Material does not map to its BRG source: " +
-                        $"source={sourcePath}, generated={radialPath}, " +
-                        $"resolved={AssetDatabase.GetAssetPath(resolvedSource)}, " +
-                        $"reason={resolveReason}";
+                        "Generated Omni Radial Shader has no supported Radial contract: " +
+                        AssetDatabase.GetAssetPath(radialShader) + " (source " + sourcePath + ")";
                     return false;
                 }
 
-                if (radialMaterial.shader == null ||
-                    !radialMaterial.shader.isSupported ||
-                    !RadialMaterialContract.DeclaresRadialTransform(radialMaterial))
-                {
-                    reason =
-                        "Generated Omni Radial Material has no supported Radial Shader: " +
-                        radialPath;
-                    return false;
-                }
-
-                brgShader = radialMaterial.shader;
+                brgShader = radialShader;
             }
 
             if (brgShader == null)
@@ -3221,17 +3322,26 @@ namespace Omni.Editor.BatchRendering
         }
     }
 
-    /// <summary>古いsidecarを含むBuildを開始前に失敗させます。</summary>
+    /// <summary>
+    /// Scene BRGを含むPlayer Buildを、開始前にRender Objectsの互換とsidecar manifestの順で検査します。
+    /// </summary>
+    /// <remarks>
+    /// Unityは1つのIPreprocessBuildWithReportが失敗しても残りを呼ぶため、2つの検査を別の型に分けると、
+    /// Render Objectsで止めたビルドでもmanifestの準備（sidecarの全件生成）が走り、同じ拒否文も2回出ます。
+    /// 1つの型の中で順に検査し、Render Objectsで止めたときはmanifestの準備をしません。
+    /// </remarks>
     internal sealed class RadialSceneBrgBuildValidator : IPreprocessBuildWithReport
     {
         public int callbackOrder => -1000;
         public void OnPreprocessBuild(BuildReport report)
         {
-            if (!OmniRenderObjectsBrgCompatibilityValidator.TryValidateActiveRendererData(
+            BuildTarget target = report != null
+                ? report.summary.platform
+                : EditorUserBuildSettings.activeBuildTarget;
+            if (!OmniRenderObjectsBrgCompatibilityValidator.TryValidateForPlayerBuild(
+                    target,
                     out string compatibilityReason))
-                throw new BuildFailedException(
-                    "Scene BRG Render Objects compatibility validation failed: " +
-                    compatibilityReason);
+                throw new BuildFailedException(compatibilityReason);
             if (!RadialSceneBrgEditorIntegration.TryValidateBuildManifestAvailability(
                     out string reason))
                 throw new BuildFailedException(reason);

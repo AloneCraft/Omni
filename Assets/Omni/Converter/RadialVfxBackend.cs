@@ -172,18 +172,18 @@ namespace Omni.Converter
 
             RadialVfxImportHook.RefreshDependency();
             var stale = new List<VisualEffectAsset>();
+            var stalePaths = new List<string>();
             foreach (VisualEffectAsset asset in assets)
             {
                 CountPatchedShaders(asset, out int renderShaders, out int patchedShaders);
-                if (patchedShaders != renderShaders) stale.Add(asset);
+                if (patchedShaders == renderShaders) continue;
+                stale.Add(asset);
+                stalePaths.Add(AssetDatabase.GetAssetPath(asset));
             }
-            foreach (VisualEffectAsset asset in stale)
-            {
-                AssetDatabase.ImportAsset(AssetDatabase.GetAssetPath(asset),
-                    ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
-            }
+            ForceReimport(stalePaths);
 
             // 取り込み直してもパッチが付かない資産は、patcher が対応できない出力を含みます（Fail Closed）。
+            // 判定は ForceReimport が全ての取り込みを終えた後（StopAssetEditing の後）に読みます。
             var failures = new StringBuilder();
             foreach (VisualEffectAsset asset in stale)
             {
@@ -205,6 +205,39 @@ namespace Omni.Converter
 
             s_LastError = null;
             return true;
+        }
+
+        /// <summary>
+        /// 指定した資産を取り込み直します（取り込みのフックにパッチを当て直させるため ForceUpdate）。
+        /// <para>
+        /// 1件ずつ <see cref="AssetDatabase.ImportAsset(string, ImportAssetOptions)"/> を呼ぶと、資産ごとに Asset Pipeline の
+        /// Refresh（全ての AssetPostprocessor の呼び出しを含む）が1回ずつ走ります。そこで
+        /// <see cref="AssetDatabase.StartAssetEditing"/>／<see cref="AssetDatabase.StopAssetEditing"/> で1回の Refresh にまとめます。
+        /// 各資産の取り込みとフックのパッチは1件ずつのときと同じです。
+        /// </para>
+        /// <para>
+        /// 取り込みは <see cref="AssetDatabase.StopAssetEditing"/> の中で終わります。まとめている間は取り込んだ結果を読めないので、
+        /// 呼び出し側は、この関数から戻った後で資産を読み直してください。
+        /// </para>
+        /// </summary>
+        internal static void ForceReimport(IReadOnlyList<string> assetPaths)
+        {
+            if (assetPaths == null || assetPaths.Count == 0) return;
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                for (int i = 0; i < assetPaths.Count; i++)
+                {
+                    string path = assetPaths[i];
+                    if (string.IsNullOrEmpty(path)) continue;
+                    AssetDatabase.ImportAsset(path,
+                        ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+                }
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
+            }
         }
 
         private static List<VisualEffectAsset> CollectAssetPathAssets(IEnumerable<string> assetPaths)

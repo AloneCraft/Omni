@@ -19,7 +19,10 @@ namespace Omni.Editor.BatchRendering
         /// <summary>Renderer上のMaterialを永続Authoring Materialへ戻す段階です。</summary>
         ResolveAuthoringMaterial,
 
-        /// <summary>BRGより先に必要なRadial基礎Materialの検証・生成です。</summary>
+        /// <summary>
+        /// BRGより先に必要なRadial基礎Shaderの検証・生成です（Radial Materialの写しは作りません）。
+        /// 段階の名前は、Omni Managerの表示とテストが参照するので変えていません。
+        /// </summary>
         PrepareRadialMaterial,
 
         /// <summary>sidecarの元になるRadial Shaderの解決です。</summary>

@@ -50,7 +50,14 @@ namespace Omni.Editor.Manager
         private static string GenerateUnguarded(string shaderPath)
         {
             if (string.IsNullOrEmpty(shaderPath)) return null;
-            if (Omni.Converter.RadialMaterialConverter.ShouldSkip(shaderPath)) return null;
+            if (Omni.Converter.RadialMaterialConverter.ShouldSkip(shaderPath))
+            {
+                // 対象外は Console へ出しません（一括の生成でも通るため）。切替の理由にだけ渡します。
+                return Skip(shaderPath, OmniL10n.Tr(
+                    "Omni does not convert this Shader: it is an Omni-generated or bundled Omni Shader, or an asset " +
+                    "owned by another tool. Path={0}",
+                    shaderPath));
+            }
 
             // URPのTerrainLitは、Add／Base／Basemap GenのHidden Shaderを名前で参照する閉包です。1本ずつ複製すると
             // 参照先が元のURPのままになるため、閉包の生成器で4本をまとめて利用者の環境へ作ります。
@@ -60,9 +67,8 @@ namespace Omni.Editor.Manager
                     OmniTerrainShaderClosureGenerator.Generate();
                 if (!closure.IsReady)
                 {
-                    Debug.LogError("[OmniShaderGen] Terrain Shader closure: " +
+                    return Fail(shaderPath, "[OmniShaderGen] Terrain Shader closure: " +
                         string.Join(" / ", closure.Diagnostics));
-                    return null;
                 }
 
                 RadialGlobalRenderSystem.MarkDirty();
@@ -74,10 +80,9 @@ namespace Omni.Editor.Manager
             if (!isShaderGraph &&
                 !shaderPath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase))
             {
-                Debug.LogError(OmniL10n.Tr(
+                return Fail(shaderPath, OmniL10n.Tr(
                     "[OmniShaderGen] Built-in Render Pipeline or non-source Shader cannot be converted. Path={0}",
                     shaderPath));
-                return null;
             }
 
             // Hidden/ の除外は入口で行います。以前は「SRP全生成」だけがこれを呼んでいたため、
@@ -87,7 +92,11 @@ namespace Omni.Editor.Manager
             // 注入され、シェーダースコープの HLSLINCLUDE にある #pragma fragment FragCMB が
             // 追記パスへも継承されて「Did not find shader kernel 'FragCMB'」で常時エラーに
             // なっていました。フルスクリーンのポストエフェクトにピッキングパスは無意味です。
-            if (IsHiddenShader(shaderPath)) return null;
+            if (IsHiddenShader(shaderPath))
+            {
+                return Skip(shaderPath, OmniL10n.Tr(
+                    "Omni does not convert Hidden/ Shaders (internal utility Shaders). Path={0}", shaderPath));
+            }
 
             string generatedPath = isShaderGraph
                 ? CopyShaderGraph(shaderPath)
@@ -331,8 +340,7 @@ namespace Omni.Editor.Manager
         {
             if (!OmniShaderPipelineValidator.TryValidatePath(srcPath, out string validationError))
             {
-                Debug.LogError("[OmniShaderGen] " + validationError);
-                return null;
+                return Fail(srcPath, "[OmniShaderGen] " + validationError);
             }
 
             string dstPath = string.IsNullOrEmpty(destinationPath)
@@ -372,16 +380,14 @@ namespace Omni.Editor.Manager
                 if (RequiresPassFileSidecars(text) &&
                     !EnsurePassFileSidecars(profile, out string sidecarError))
                 {
-                    Debug.LogError("[OmniShaderGen] " + sidecarError);
-                    return null;
+                    return Fail(srcPath, "[OmniShaderGen] " + sidecarError);
                 }
 
                 OmniShaderPatcher.PatchResult result = PatchText(text, srcPath, profile);
                 if (!OmniShaderPipelineValidator.TryValidateText(
                         text, srcPath, result, out string validationError))
                 {
-                    Debug.LogError("[OmniShaderGen] " + validationError);
-                    return null;
+                    return Fail(srcPath, "[OmniShaderGen] " + validationError);
                 }
 
                 ReportDiagnostics(srcPath, result);
@@ -396,9 +402,34 @@ namespace Omni.Editor.Manager
             }
             catch (Exception ex)
             {
-                Debug.LogError(OmniL10n.Tr("[OmniShaderGen] Wrapper generation failed: {0}\n{1}", srcPath, ex));
-                return null;
+                return Fail(
+                    srcPath,
+                    OmniL10n.Tr("[OmniShaderGen] Wrapper generation failed: {0}\n{1}", srcPath, ex),
+                    ex.GetType().Name + ": " + ex.Message);
             }
+        }
+
+        /// <summary>
+        /// 生成の失敗を Console へ出し、Material の切替の理由（<see cref="Omni.Converter.RadialMaterialPreparationService"/>）にも
+        /// 同じ理由を渡して null を返します。生成器の戻り値はパスだけなので、渡さないと切替の理由が「生成に失敗」だけになり、
+        /// 利用者は原因と直し方を Console で探すしかありません。
+        /// </summary>
+        private static string Fail(string shaderPath, string loggedMessage, string reason = null)
+        {
+            Debug.LogError(loggedMessage);
+            const string prefix = "[OmniShaderGen] ";
+            string recorded = reason ?? (loggedMessage.StartsWith(prefix, StringComparison.Ordinal)
+                ? loggedMessage.Substring(prefix.Length)
+                : loggedMessage);
+            Omni.Converter.RadialMaterialPreparationService.RecordShaderGenerationFailure(shaderPath, recorded);
+            return null;
+        }
+
+        // 変換の対象外として生成しないとき、Console へは出さずに切替の理由にだけ渡して null を返します。
+        private static string Skip(string shaderPath, string reason)
+        {
+            Omni.Converter.RadialMaterialPreparationService.RecordShaderGenerationFailure(shaderPath, reason);
+            return null;
         }
 
         /// <summary>

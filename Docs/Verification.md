@@ -219,9 +219,10 @@ Galaxyの最終受入は `Tools/Invoke-OmniGalaxyFull.ps1` を使用します。
 - 複数Camera、A→B→A、Scene Reload、Domain Reload、Scene View複数化、明示的Camera置換では、View Entity IDとScene世代ごとに状態を分離して確認します。
 - Still Capture等の状態復元は、先に`SetActive`を終え、最後に親から順にLogical raw値を復元します。見た目だけでは精度保持を証明できません。
 - Acceptance stateは全Scene ViewのView Entity ID、Logical pivot、rotation、size、投影、Radial状態とScene setupを同じsnapshotへ保存します。Scene setup、描画backend、各ViewのLogical raw値、Selectionの順で復元し、dirty Sceneを含む開始状態は変更を失わないよう専有セッション要求として拒否します。
-- URP Render ObjectsがBRG対象レイヤーへOverride Material／Shaderを適用する場合、対象passはDOTS variant、instance ID初期化、Omni Radial BRG投影契約を満たす必要があります。Editor有効化・Player Build・製品RendererData監査は同じvalidatorでFail Closedします。
+- URP Render Objectsが（有効で、Layer MaskがNothingでない）Override Material／Shaderを適用する場合、その上書きpassはScene BRGが描く物体も描き直すので、DOTS variantとinstance ID初期化を満たす必要があり、Radial投影を使うときはOmni Radial BRG投影契約も満たす必要があります。Editor有効化・Player Build・製品RendererData監査は同じvalidator（`OmniRenderObjectsBrgCompatibilityValidator`）でFail Closedします。
   - Shader Graphの上書きは、BRG sidecarと同じ基準で判定します（Radial契約の宣言、`isSupported`、上書きpassのvertexに`DOTS_INSTANCING_ON`。`ShaderUtil.GetPassKeywords`で確認）。Radial化していないGraphは非互換として理由を出します。統合切替は、有効なURP資産のRender Objectsの上書きMaterialもSceneのMaterialと一緒にRadialへ切り替え、標準で戻します。
-  - Editorの自動準備だけは、読み込み済みSceneに有効なRadialCameraが無いとき、Radial投影契約を要求せずDOTS variantとinstance IDだけを要求します（標準ではRadial投影を使わないため）。その状態でRadialCameraが有効になったら、描画前にRadial投影まで要求して検査し直し、通らなければScene BRGを止めます（Play中は`RadialCamera.Enabled`、Edit ModeはInspector等のプロパティ変更）。Player Buildと製品RendererData監査は常にRadial投影まで要求します。
+  - Editorの自動準備だけは、読み込み済みSceneに有効なRadialCameraが無いとき、Radial投影契約を要求せずDOTS variantとinstance IDだけを要求します（標準ではRadial投影を使わないため）。その状態でRadialCameraが有効になったら、描画前にRadial投影まで要求して検査し直し、通らなければScene BRGを止めます（Play中は`RadialCamera.Enabled`、Edit ModeはInspector等のプロパティ変更）。
+  - Player Build（`RadialSceneBrgBuildValidator`）と製品RendererData監査は、常にRadial投影まで要求します（PlayerのScene BRGは標準レンダリングでもBuild SceneのMeshRendererを描きます）。Player Buildは、Editorで今選んでいる品質レベルの資産だけでなく、ビルドに入るURP資産（対象プラットフォームの品質レベルが参照する資産と既定の資産）の全Rendererを検査し、拒否文に非互換の全件（Renderer・Feature・Material・Shaderのパス、Layer）と直し方（上書きpassを契約に合わせる／featureを無効にするかLayer MaskをNothingにする）を並べます。UnityはIPreprocessBuildWithReportの1つが失敗しても残りを呼ぶため、Render Objectsの検査とsidecar manifestの準備は同じ型の中で順に行い、Render Objectsで止めたビルドではmanifestの準備（全sidecarの生成）をしません。
 - 既知のDX12 upload buffer警告は、発生条件、GPU画像、GCへの影響を記録して製品回帰と検証基盤・Unity環境の問題を分離します。
 
 ## Light Probe空間診断
