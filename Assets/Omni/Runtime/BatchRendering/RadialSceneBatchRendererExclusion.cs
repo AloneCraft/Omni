@@ -79,18 +79,27 @@ namespace Omni.BatchRendering
                     return true;
                 }
 
-                if (HasUnmappedSceneMaterial(renderer))
+                // 除外されない大多数のRendererも毎回ここを通るので、sharedMaterialsの配列を確保せず一時リストで読みます。
+                renderer.GetSharedMaterials(s_MaterialScratch);
+                try
                 {
-                    LogNativeExclusionOnce(renderer,
-                        "uses a Material that is not a persistent asset (for example a per-light copy made by a script)");
-                    return true;
-                }
+                    if (HasUnmappedSceneMaterial(renderer, s_MaterialScratch))
+                    {
+                        LogNativeExclusionOnce(renderer,
+                            "uses a Material that is not a persistent asset (for example a per-light copy made by a script)");
+                        return true;
+                    }
 
-                if (UsesSrpBatcherIncompatibleShader(renderer))
+                    if (UsesSrpBatcherIncompatibleShader(s_MaterialScratch))
+                    {
+                        LogNativeExclusionOnce(renderer,
+                            "uses a Shader that is not SRP Batcher compatible (BatchRendererGroup rejects its draw commands)");
+                        return true;
+                    }
+                }
+                finally
                 {
-                    LogNativeExclusionOnce(renderer,
-                        "uses a Shader that is not SRP Batcher compatible (BatchRendererGroup rejects its draw commands)");
-                    return true;
+                    s_MaterialScratch.Clear();
                 }
 
                 return false;
@@ -116,14 +125,44 @@ namespace Omni.BatchRendering
                 "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8",
             };
 
-        private static bool UsesSrpBatcherIncompatibleShader(MeshRenderer renderer)
+        /// <summary>
+        /// Shaderごとの判定結果です。<see cref="Shader"/>の名前は読むたびに文字列を確保するので、Shaderごとに1回だけ
+        /// 名前を照合して覚えます（ドメインの再読み込みで消えます）。対象はURPパッケージとその生成版の固定名です。
+        /// Editorで既存のShaderの<c>Shader "..."</c>行を書き換えて対象名へ変えた場合だけは、再読み込みまで反映しません。
+        /// </summary>
+        private static readonly System.Collections.Generic.Dictionary<Shader, bool> s_SrpBatcherIncompatibleByShader =
+            new System.Collections.Generic.Dictionary<Shader, bool>();
+
+        /// <summary>
+        /// <see cref="IsExcluded"/>の材質走査で使い回す一時リストです（メインスレッド専用）。
+        /// 登録された判定関数の中から<see cref="IsExcluded"/>を呼び返してはいけません。
+        /// </summary>
+        private static readonly System.Collections.Generic.List<Material> s_MaterialScratch =
+            new System.Collections.Generic.List<Material>(4);
+
+        private static bool UsesSrpBatcherIncompatibleShader(System.Collections.Generic.List<Material> materials)
         {
-            Material[] materials = renderer.sharedMaterials;
-            for (int index = 0; materials != null && index < materials.Length; index++)
+            for (int index = 0; index < materials.Count; index++)
             {
                 Material material = materials[index];
-                if (material != null && material.shader != null &&
-                    s_SrpBatcherIncompatibleShaderNames.Contains(material.shader.name))
+                if (material == null)
+                {
+                    continue;
+                }
+
+                Shader shader = material.shader;
+                if (shader == null)
+                {
+                    continue;
+                }
+
+                if (!s_SrpBatcherIncompatibleByShader.TryGetValue(shader, out bool incompatible))
+                {
+                    incompatible = s_SrpBatcherIncompatibleShaderNames.Contains(shader.name);
+                    s_SrpBatcherIncompatibleByShader.Add(shader, incompatible);
+                }
+
+                if (incompatible)
                 {
                     return true;
                 }
@@ -211,17 +250,18 @@ namespace Omni.BatchRendering
                 !RadialGlobalRenderSystem.IsWarpExcluded(renderer);
         }
 
-        private static bool HasUnmappedSceneMaterial(MeshRenderer renderer)
+        private static bool HasUnmappedSceneMaterial(MeshRenderer renderer,
+            System.Collections.Generic.List<Material> materials)
         {
-            if (s_UnmappedSceneMaterial == null)
+            System.Func<MeshRenderer, int, Material, bool> unmapped = s_UnmappedSceneMaterial;
+            if (unmapped == null)
             {
                 return false;
             }
 
-            Material[] materials = renderer.sharedMaterials;
-            for (int index = 0; materials != null && index < materials.Length; index++)
+            for (int index = 0; index < materials.Count; index++)
             {
-                if (materials[index] != null && s_UnmappedSceneMaterial(renderer, index, materials[index]))
+                if (materials[index] != null && unmapped(renderer, index, materials[index]))
                 {
                     return true;
                 }

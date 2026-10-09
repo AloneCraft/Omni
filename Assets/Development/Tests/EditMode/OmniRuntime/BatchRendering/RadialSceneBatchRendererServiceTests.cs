@@ -28,6 +28,8 @@ namespace Omni.BatchRendering.Tests
         private RadialSceneBatchManifestTestState m_PreviousManifestState;
         private bool m_PreviousStableResidentCacheEnabled;
         private string m_PreviousLocale;
+        private System.Func<MeshRenderer, int, Material, bool> m_PreviousUnmappedSceneMaterial;
+        private bool m_UnmappedSceneMaterialSaved;
 
         /// <summary>
         /// Space追加とConfigureが同じ変更境界で複数通知しても、専用reasonの再構築は1回へ集約します。
@@ -1003,6 +1005,40 @@ namespace Omni.BatchRendering.Tests
             Assert.That(exponents[index], Is.EqualTo(new Vector4(expected.RelativePositionExponent, expected.BasisExponent, 0, 1)));
         }
 
+        /// <summary>
+        /// Editorの判定は、明示登録もOmniの実行時クローンでもない非永続Materialを使うRendererだけを
+        /// Scene BRGから外します（スクリプトがEditモードで作る照明ごとの複製でPlay準備全体を止めないため）。
+        /// このFixtureはSetUpで判定を外すので、ここでだけ登録し直して確かめます。
+        /// </summary>
+        [Test]
+        public void UnmappedSceneMaterial_EditorPredicate_ExcludesOnlyUnregisteredNonPersistentMaterial()
+        {
+            CreateRenderer(out MeshRenderer renderer, out _, out _, out _);
+            Assert.That(RadialSceneBatchRendererExclusion.IsExcluded(renderer), Is.False,
+                "Without the Editor predicate the fixture material stands in for an asset.");
+
+            RadialSceneBatchRendererExclusion.RegisterUnmappedSceneMaterial(
+                Omni.Editor.BatchRendering.RadialSceneBrgUnmappedMaterialRegistration.IsUnmapped);
+            LogAssert.Expect(
+                LogType.Log,
+                new Regex(
+                    @"\[Omni\]\[Scene BRG\] Scene BRG Service Test Renderer uses a Material that is not a persistent asset",
+                    RegexOptions.CultureInvariant));
+            Assert.That(RadialSceneBatchRendererExclusion.IsExcluded(renderer), Is.True);
+
+            RadialBatchInstanceHandle registration = RadialBatchRendererRegistry.Register(renderer);
+            try
+            {
+                Assert.That(RadialSceneBatchRendererExclusion.IsExcluded(renderer), Is.False,
+                    "An explicitly registered renderer keeps its own material contract.");
+            }
+            finally
+            {
+                RadialBatchRendererRegistry.Unregister(registration);
+            }
+            LogAssert.NoUnexpectedReceived();
+        }
+
         /// <summary>除外マーカーがない通常の地形を調べるだけでEditorのmissing-component文字列を生成しません。</summary>
         [Test]
         public void ExclusionCheck_MissingMarker_DoesNotAllocate()
@@ -1027,6 +1063,15 @@ namespace Omni.BatchRendering.Tests
         [SetUp]
         public void SetUp()
         {
+            // Editorは「永続資産でないMaterialはsidecarを作れない」として、そのRendererをScene BRGの候補から外す
+            // 判定を登録します（RadialSceneBrgUnmappedMaterialRegistration）。このFixtureはsidecarの対応を
+            // Manifestで直接与え、メモリ上のMaterialを資産の代わりに使うので、その判定はテスト中だけ外します。
+            // 外さないと全Rendererが候補から外れ、backendが作られません（2026-10-09のEditor.logで確認）。
+            // 判定そのものはUnmappedSceneMaterial_EditorPredicate_*が登録し直して確かめます。退避はSetUpの最初に行います。
+            m_PreviousUnmappedSceneMaterial = ReadUnmappedSceneMaterialPredicate();
+            m_UnmappedSceneMaterialSaved = true;
+            RadialSceneBatchRendererExclusion.RegisterUnmappedSceneMaterial(null);
+
             // reasonの文言はTr()経由でロケール依存になったため、実行環境のEditor言語に
             // 関わらず結果が安定するよう、テスト中は明示的に英語へ固定します。
             m_PreviousLocale = OmniL10n.CurrentLocale;
@@ -1089,6 +1134,23 @@ namespace Omni.BatchRendering.Tests
                 m_PreviousStableResidentCacheEnabled);
             RadialBatchRendererRegistry.Mode = m_PreviousMode;
             OmniL10n.SetLocale(m_PreviousLocale);
+            if (m_UnmappedSceneMaterialSaved)
+            {
+                RadialSceneBatchRendererExclusion.RegisterUnmappedSceneMaterial(
+                    m_PreviousUnmappedSceneMaterial);
+                m_PreviousUnmappedSceneMaterial = null;
+                m_UnmappedSceneMaterialSaved = false;
+            }
+        }
+
+        private static System.Func<MeshRenderer, int, Material, bool> ReadUnmappedSceneMaterialPredicate()
+        {
+            System.Reflection.FieldInfo field = typeof(RadialSceneBatchRendererExclusion).GetField(
+                "s_UnmappedSceneMaterial",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            Assert.That(field, Is.Not.Null,
+                "RadialSceneBatchRendererExclusion.s_UnmappedSceneMaterial was not found.");
+            return (System.Func<MeshRenderer, int, Material, bool>)field.GetValue(null);
         }
 
         /// <summary>互換RendererがないSceneは失敗ではなく停止中の正常状態になります。</summary>

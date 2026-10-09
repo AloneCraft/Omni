@@ -17,7 +17,10 @@ using UnityEngine.TestTools;
 
 namespace Omni.Verification.Tests
 {
-    /// <summary>Functions/Decal.unity の模様が OctaveStep に依存しないことを実描画で検証します。</summary>
+    /// <summary>
+    /// Functions/Decal.unity の模様が写像の段に依存しないことを実描画で検証します。段は旧 OctaveStep の値 s で、
+    /// S = 1 固定の今は View Scale M = 1/s として与えます（<see cref="AssertStepCurve"/>）。
+    /// </summary>
     public sealed partial class DecalVerificationSceneTests
     {
         private bool previousAllowAsyncCompilation;
@@ -558,9 +561,10 @@ namespace Omni.Verification.Tests
                     Assert.That(frame.brgActive && frame.receiverSuppressed && frame.hasCulling && frame.visible > 0 && frame.commands > 0, Is.True);
                     Assert.That(frame.cameraType, Is.EqualTo(CameraType.Game.ToString()));
                     Assert.That(capture.HasRadialSnapshot && capture.RadialActive, Is.True);
-                    Assert.That(capture.RadialGpuFrame.RadialScale, Is.EqualTo(steps[index]));
+                    AssertStepCurve(capture, steps[index]);
                     Assert.That(Vector3.Distance(capture.CameraPosition, new Vector3(74f, 372f, -2428f)), Is.LessThan(1e-4f));
-                    Assert.That(capture.RadialGpuFrame.Log2ViewScale, Is.EqualTo(captures[0].RadialGpuFrame.Log2ViewScale),
+                    Assert.That(capture.RadialGpuFrame.Log2ViewScale,
+                        Is.EqualTo(captures[Array.IndexOf(steps, steps[index])].RadialGpuFrame.Log2ViewScale),
                         "Logical view scale M must not feed back from a temporary projection.");
                     Assert.That(capture.CameraPosition, Is.EqualTo(captures[0].CameraPosition));
                     Assert.That(capture.ViewMatrix, Is.EqualTo(captures[0].ViewMatrix));
@@ -843,9 +847,10 @@ namespace Omni.Verification.Tests
                 radial.SetViewScale(1f / (1f));
                 using var returned = CaptureWithShaderDiagnostics(
                     camera, receiver, directory, "octave-1-return");
-                Assert.That(one.RadialGpuFrame.RadialScale, Is.EqualTo(1f).Within(1e-6f));
-                Assert.That(tenth.RadialGpuFrame.RadialScale, Is.EqualTo(.1f).Within(1e-6f));
-                Assert.That(hundredth.RadialGpuFrame.RadialScale, Is.EqualTo(.01f).Within(1e-6f));
+                AssertStepCurve(one, 1f);
+                AssertStepCurve(tenth, .1f);
+                AssertStepCurve(hundredth, .01f);
+                AssertStepCurve(returned, 1f);
                 if (brg)
                 {
                     Assert.That(RadialSceneBatchRendererService.IsActive, Is.True,
@@ -1318,7 +1323,7 @@ namespace Omni.Verification.Tests
                                 captureRendererMask: false);
                             captures.Add(capture);
                             Assert.That(capture.RadialActive, Is.True);
-                            Assert.That(capture.RadialGpuFrame.RadialScale, Is.EqualTo(steps[stepIndex]).Within(1e-6f));
+                            AssertStepCurve(capture, steps[stepIndex]);
                             Assert.That(capture.ViewMatrix, Is.EqualTo(footprint.ViewMatrix));
                             if (input == "alpha")
                             {
@@ -1573,9 +1578,9 @@ namespace Omni.Verification.Tests
                 Assert.That(one.HasRadialSnapshot && one.RadialActive, Is.True, "Radial capture must use a Radial camera packet.");
                 Assert.That(small.HasRadialSnapshot && small.RadialActive, Is.True);
                 if (!brg) Assert.That(standard.RadialActive, Is.False);
-                Assert.That(one.RadialGpuFrame.RadialScale, Is.EqualTo(1f).Within(1e-6f));
-                Assert.That(tenth.RadialGpuFrame.RadialScale, Is.EqualTo(.1f).Within(1e-6f));
-                Assert.That(small.RadialGpuFrame.RadialScale, Is.EqualTo(.01f).Within(1e-6f));
+                AssertStepCurve(one, 1f);
+                AssertStepCurve(tenth, .1f);
+                AssertStepCurve(small, .01f);
                 if (brg)
                 {
                     Assert.That(RadialSceneBatchRendererService.IsActive, Is.True,
@@ -1604,10 +1609,10 @@ namespace Omni.Verification.Tests
                     runId = runId, renderer = mode.ToString(), technique = technique,
                     rendererDataPath = rendererDataPath, techniqueValue = techniqueValue,
                     terminalOffset = terminalOffset, cameraPosition = one.CameraPosition,
-                    octaveOne = one.RadialGpuFrame.RadialScale,
-                    octaveTenth = tenth.RadialGpuFrame.RadialScale,
-                    octaveSmall = small.RadialGpuFrame.RadialScale,
+                    radialScale = one.RadialGpuFrame.RadialScale,
                     log2ViewScale = one.RadialGpuFrame.Log2ViewScale,
+                    log2ViewScaleTenth = tenth.RadialGpuFrame.Log2ViewScale,
+                    log2ViewScaleSmall = small.RadialGpuFrame.Log2ViewScale,
                     comparisons = measurements.ToArray()
                 };
                 string json = JsonUtility.ToJson(report, true);
@@ -1634,6 +1639,19 @@ namespace Omni.Verification.Tests
                     RadialSceneBatchRendererService.ProcessPendingChanges();
                 }
             }
+        }
+
+        /// <summary>
+        /// 段（旧 OctaveStep の値 s）の撮影が、意図した曲線で描かれたかを確かめます。写像は S = 1 の Smooth Log ひとつだけなので
+        /// （2026-10-04）、段は View Scale M = 1/s として与え（<see cref="RadialCamera.SetViewScale"/>）、GPU の packet では
+        /// RadialScale が常に 1、Log2ViewScale が log2(1/s) になります。旧来の「S = s、M = 1」と同じ形の曲線です。
+        /// </summary>
+        private static void AssertStepCurve(LightingVerificationCaptureService.Capture capture, float step)
+        {
+            Assert.That(capture.RadialGpuFrame.RadialScale, Is.EqualTo(RadialSettings.RadialScale),
+                "The Radial curve is the single Smooth Log with S = 1.");
+            Assert.That(capture.RadialGpuFrame.Log2ViewScale, Is.EqualTo(Mathf.Log(1f / step, 2f)).Within(1e-4f),
+                $"The step {step} must reach the GPU packet as the view scale M = 1/{step}.");
         }
 
         private static T Find<T>(Scene scene, string name) where T : Component =>
@@ -1765,7 +1783,7 @@ namespace Omni.Verification.Tests
             public int techniqueValue;
             public bool terminalOffset;
             public Vector3 cameraPosition;
-            public float octaveOne, octaveTenth, octaveSmall, log2ViewScale;
+            public float radialScale, log2ViewScale, log2ViewScaleTenth, log2ViewScaleSmall;
             public Comparison[] comparisons;
         }
 

@@ -280,14 +280,23 @@ namespace Omni.Verification.Tests
         [Test]
         public void RadialGlobalLit_ConnectsUrpMotionVectorsToRadialHistory()
         {
-            string source = File.ReadAllText(
-                Path.Combine(Application.dataPath,
-                    "Omni/Runtime/Sharders/RadialGlobalLit.shader"));
+            // 本体のシェーダーは根（開発の Assets/Omni、配布の Packages/com.omni.rendering）に依存しないよう、
+            // 同じフォルダーの HLSL を相対パスで include します。本文を BRG の sidecar へ写すときは、
+            // OmniShaderIncludePaths が元の位置を基準に、そのときの本体の根の資産パスへ直します。
+            const string shaderPath = "Runtime/Sharders/RadialGlobalLit.shader";
+            const string motionVectorsPath = "Runtime/Sharders/RadialObjectMotionVectors.hlsl";
+            string source = File.ReadAllText(OmniProductPaths.CombineAbsolute(shaderPath));
 
             Assert.That(source, Does.Contain("Name \"MotionVectors\""));
             Assert.That(source, Does.Contain("\"LightMode\" = \"MotionVectors\""));
-            Assert.That(source, Does.Contain(
-                "Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl"));
+            Assert.That(source, Does.Contain("#include_with_pragmas \"RadialObjectMotionVectors.hlsl\""),
+                "The product shader must include its motion vector HLSL relative to itself, not under a fixed root.");
+            Assert.That(File.Exists(OmniProductPaths.CombineAbsolute(motionVectorsPath)), Is.True);
+            Assert.That(
+                Omni.Converter.OmniShaderIncludePaths.AbsolutizeRelativeIncludes(
+                    source, OmniProductPaths.Combine(shaderPath)),
+                Does.Contain("#include_with_pragmas \"" + OmniProductPaths.Combine(motionVectorsPath) + "\""),
+                "A copied shader body must include the motion vector HLSL under the current product root.");
             Assert.That(source, Does.Contain("_AddPrecomputedVelocity"));
         }
 

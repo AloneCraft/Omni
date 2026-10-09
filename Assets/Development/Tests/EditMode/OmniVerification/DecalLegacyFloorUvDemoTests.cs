@@ -267,8 +267,10 @@ namespace Omni.Verification.Tests
                     var capture = captures[stage];
                     Array.Copy(fixedFloor, capture.Mask, fixedFloor.Length);
                     Assert.That(capture.HasRadialSnapshot && capture.RadialActive, Is.True);
-                    Assert.That(capture.RadialGpuFrame.Log2ViewScale, Is.EqualTo(Mathf.Log(1f / steps[stage % 3], 2f)).Within(1e-3f));
-                    Assert.That(capture.RadialGpuFrame.Log2ViewScale, Is.EqualTo(captures[0].RadialGpuFrame.Log2ViewScale));
+                    AssertStepCurve(capture, steps[stage % 3]);
+                    // 段は M を変えるので、M が一時的な投影から戻らないことは、同じ段の最初の撮影との一致で確かめます。
+                    Assert.That(capture.RadialGpuFrame.Log2ViewScale,
+                        Is.EqualTo(captures[Array.IndexOf(steps, steps[stage % 3])].RadialGpuFrame.Log2ViewScale));
                     Assert.That(capture.CameraPosition, Is.EqualTo(captures[0].CameraPosition));
                     Assert.That(capture.ViewMatrix, Is.EqualTo(captures[0].ViewMatrix));
                     Assert.That(report.frames[stage].invalidPixels, Is.Zero);
