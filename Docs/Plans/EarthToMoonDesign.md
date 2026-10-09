@@ -22,6 +22,7 @@ Earth to Moon は、旧デモの見た目を全面刷新したデモである。
 - 本編は 360 秒、11 章。上昇区間（28〜125 秒）の高度は、節点（床、1 km、30 km、200 km、静止軌道）を log(高度+10) 上の単調 3 次 Hermite でつなぐ。節点ごとに停止せず、雲の層（2 km）は章 2、カーマン線（100 km）は章 3 の中で通過する。
 - 上昇中は、水平線の見下ろし角だけ視線を下げる。これで地球の縁と、暗くなっていく空が画面に残る。
 - 月側確認区間（85 秒）は、本編の 265〜360 秒を圧縮したもの。
+- 姿勢は build が 120 Hz でベイクする。カメラは `Timeline/<Journey|LunarGate>PoseBake.asset`（git 管理）、乗り物（地上キャビン・月側キャビン・輸送船）は `Timeline/<Journey|LunarGate>Rides.asset`（2026-10-09 から git 管理外、`.meta` も）。Rides は約 64 MB と 15 MB のテキストで、`EarthToMoonRideModel` から決定的に作れるので、Editor が無いときに固定 GUID（コードの定数が正本）で作り直す（`EarthToMoonRideBakeAssets`: 起動・ドメイン再読み込みの後、`EarthToMoonSceneBuilder.Build()` と `EarthToMoonPlayerBuilder` の前、Player ビルドの前処理。EarthToMoon を含むビルドは参照が欠けていれば失敗させる）。作り直した Rides は今の生成器の出力になるので、カメラの PoseBake も同じ生成器の出力でなければならない（`EarthToMoonRideBakeTests`）。管理から外したのは、再生成できる生成物を管理しない方針（[OmniUniversalInvariants](../OmniUniversalInvariants.md)）による。なお Rides は Git LFS ではなく通常の Git のファイルで、履歴の容量への影響は小さい（圧縮後で1版あたり約 0.6 MB と 0.07 MB。作業ツリーでは約 79 MB）。
 
 ## 地上アンカーの島
 

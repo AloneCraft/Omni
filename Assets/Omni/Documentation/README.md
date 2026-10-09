@@ -100,7 +100,7 @@ Hubの詳しい操作と機能別Sceneは[Verification README](../Verification/R
 
 標準URP Shaderの対数版はパッケージに同梱していません。利用者の環境で、標準から対数への切替のときと、対数を使うPlayer Buildの前に、プロジェクトのURPのShaderから`Assets/Radial`へ生成します。通常のビルド（Build Settings、Build And Run）では自動で生成します。`BuildPipeline.BuildPlayer`を直接呼ぶスクリプトでは、その前に`Omni.Editor.Build.OmniRadialBuildPreparation.Prepare()`を呼んでください（引数はビルドするSceneのパスで、省略するとBuild Settingsで有効なSceneを使います）。対数版が揃わないときは、理由を示してビルドを止めます。
 
-Material切替、独自Shader、Graph、VFXの詳しい運用は[ShaderとMaterialの運用](ShaderAndMaterialWorkflow.md)を参照してください。変換の保証の段階（保証済み、検査のみ合格、変換不能）も[ShaderとMaterialの運用](ShaderAndMaterialWorkflow.md)で説明しています。公開includeの空間・Pass契約は[Shader／HLSL API契約](ShaderApi.md)に記載しています。
+Material切替、独自Shader、Graph、VFXの詳しい運用は[ShaderとMaterialの運用](ShaderAndMaterialWorkflow.md)を参照してください。変換の保証の段階（保証済み、検査のみ合格、変換不能）も[ShaderとMaterialの運用](ShaderAndMaterialWorkflow.md)で説明しています。公開includeの空間・Pass契約は[Shader／HLSL API契約](ShaderApi.md)に記載しています。自分で書いたShaderやShader Graphを対数描画に対応させる方法（書き方の規則、変換できないときの対処、対応したかの確かめ方）は[自作Shaderを対数描画に対応させるガイド](CustomShaderGuide.md)に、最後の手段としてAIに書き換えさせるときのプロンプトは[CustomShaderAiPrompt.md](CustomShaderAiPrompt.md)にあります。
 
 Omniが独自Shader／Graphを変換すると、プロジェクト固有の成果物を`Assets/Radial/User`へ、変換が必要な独自includeを`Assets/Radial/Hlsl`へ保存します。Bake、BRG、復元台帳など既存の管理資産は用途別に`Assets/Radial`配下へ保存します。これらは購入したパッケージ本体と分離されているため、パッケージを更新しても利用者の生成物を上書きしません。MaterialのShader切替を戻すための台帳は`Assets/Radial/Mappings`へ保存します。
 

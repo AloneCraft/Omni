@@ -102,7 +102,8 @@
   - 規約: `OmniConversionRuleRegistry` に `Urp.17_6`（17本と SSAO）、`UrpGraph.17_6`（Graph 5本と Decal Graph）、`Vfx.17_6`、`Tmp.Ugui2_6`（原本は規約が持つ本文の指紋で見分ける）をコードで凍結した。
   - 判定: `OmniConversionGuarantee.RunGuarded` が `OmniShaderGenerator.Generate`／`GenerateSsao` を包み、その中でだけ判定を作る。VFX は `EvaluateVfxAssets`。変換不能の元には古い生成物を使わない。
   - 保証表: `OmniConversionGuaranteeTable`（壊れた表は全体を使わない）。同梱は空の有効な表。
-  - 表示: `OmniConversionReport`（Console とビルドログ）、Manager の通知（`OmniConversionGuaranteeNotices`）。
+  - 表示: `OmniConversionReport`（Console とビルドログ）、Manager の通知（`OmniConversionGuaranteeNotices`）。保証の意味（変換が再現すること。見た目の正しさの保証ではない、2026-10-09 のユーザー判断）を「検査のみ合格」の通知の本文と tooltip、Console の詳細、Shader Graph の視線の警告に添える。
+  - 保証表の対象（2026-10-09 のユーザー判断）: いまは Unity 6000.6.4f1 と組み込みの `universal-config` の1環境だけ。複数のパッチ版は P6 の将来の対応。
   - 更新器: `OmniConversionGuaranteeUpdater`（`update-conversion-guarantees`、`report-conversion-verdicts`）。製造器を変えるのではなく新しく作った（製造器は P4 で削除済み）。
 - 残り（Gate）:
   - `run-shader-pipeline-validator-tests` で、追加した9クラスが実行されて合格すること（結果 XML の完全修飾名で確かめる）。

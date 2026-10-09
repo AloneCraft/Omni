@@ -61,7 +61,8 @@
 - 再生成後も GUID、Scene／Material 参照、RenderQueue、Keywords、Pass、Properties を保持する。変換経路と命名は [RadialGenerator](RadialGenerator.md) を正本とする。
 - 生成元から再生成できるもの（Radial 変換の出力、録画・動画、package sample の取り込み、ログ、テスト結果、ビルド出力）は git で管理せず、`.gitignore` に入れる。
 - 例外として管理するのは次のものに限る。(1) 追跡中の Scene、Prefab、設定、配布物から GUID で参照されるもの（生成器は既存の `.meta` が無いと GUID を保てない）。(2) 実行時や Player ビルドに必須で、自動生成の工程が無いもの。(3) 再生成が重い、または環境に依存するもの（ライトのベイクなど）。
-- 現在の例外は `Assets/Omni/Generated/StandardUrp`、`Assets/Omni/Verification/Generated`、`Assets/Development/Verification/Generated`、`Assets/Development/Samples/DotsRadial/Generated`、EarthToMoon の Timeline ベイクである。自動生成と GUID 固定の工程ができたものから、追跡を外す。例外の生成物は、生成元の変更と同時に再生成してコミットする。
+- 現在の例外は `Assets/Omni/Generated/StandardUrp`、`Assets/Omni/Verification/Generated`、`Assets/Development/Verification/Generated`、`Assets/Development/Samples/DotsRadial/Generated`、EarthToMoon のカメラの Timeline ベイク（`Timeline/*PoseBake.asset`）である。自動生成と GUID 固定の工程ができたものから、追跡を外す。例外の生成物は、生成元の変更と同時に再生成してコミットする（値の形式だけを変換で済ませない。変換した値は生成器の出力と一致しない）。
+- EarthToMoon の乗り物のベイク（`Timeline/JourneyRides.asset`・`LunarGateRides.asset`、2026-10-09 から）は追跡せず、`.meta` も管理しない。GUID はコードの定数（`EarthToMoonRideBakeAssets`）が正本で、Editor が無いときに固定 GUID で作り直す（起動・ドメイン再読み込みの後、`EarthToMoonSceneBuilder.Build()` と `EarthToMoonPlayerBuilder` の前、Player ビルドの前処理）。同じ生成器から作るカメラのベイクと揃っていなければならない。
 - URP 更新で include、関数、Pass、resource フィールドの anchor が変わった場合は、部分変換を継続せず生成または build を失敗させる。対象 Unity／URP 版で sidecar、Camera MotionVectors resource、Shader compile、Forward／Forward+ の回帰を再確認してから対応版とする。
 
 - Editor の検査・変換は、URP がすでに描画したかどうかで結果を変えない。SubShader の Pass やタグは `Material`／`Shader.passCount` からではなく、URP 用 SubShader から読む（`OmniUrpSubshader`）。`Shader.globalRenderPipeline` は URP が初めて描画するまで空で、そのあいだ Material は代替 SubShader を見るため、起動直後の自動処理、batchmode、CI で判定が変わる。
