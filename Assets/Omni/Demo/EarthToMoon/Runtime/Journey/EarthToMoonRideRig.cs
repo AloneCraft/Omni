@@ -10,13 +10,26 @@ namespace Omni.EarthToMoon{
         [SerializeField]private L.Transform[] m_Vehicles;
         [SerializeField]private Transform[] m_Doors;
         [SerializeField]private Transform[] m_Grips;
+        private bool m_MissingBakeReported;
         public void Configure(EarthToMoonRideBake bake,EarthToMoonRideBake preview,L.Transform[] vehicles,Transform[] doors,Transform[] grips){this.m_Bake=bake;this.m_PreviewBake=preview;this.m_Vehicles=vehicles;this.m_Doors=doors;this.m_Grips=grips;}
+        /// <summary>本編の乗り物Bake(Timeline/JourneyRides.asset)。資産が無ければnullです。</summary>
+        public EarthToMoonRideBake Bake=>this.m_Bake;
+        /// <summary>月側確認区間の乗り物Bake(Timeline/LunarGateRides.asset)。資産が無ければnullです。</summary>
+        public EarthToMoonRideBake PreviewBake=>this.m_PreviewBake;
         /// <summary>演出時刻(秒)の乗り物・扉・把持部を適用します。</summary>
         /// <param name="time">再生中Timelineの秒。previewがtrueなら確認区間の0〜85秒です。</param>
         /// <param name="preview">月側確認区間のBakeを使うときtrueです。</param>
         public void Apply(double time,bool preview=false){
-            if(this.m_Bake==null){return;}
             var bake=this.m_Bake;if(preview){bake=this.m_PreviewBake;}
+            if(this.m_Bake==null||bake==null){
+                // 乗り物Bakeはgitで管理しない生成物なので、資産が無いまま読み込まれることがある。乗り物が止まる原因を黙らずに1回だけ知らせる。
+                if(!this.m_MissingBakeReported){
+                    this.m_MissingBakeReported=true;
+                    Debug.LogError("[EarthToMoon] 乗り物の姿勢Bake(Timeline/JourneyRides.asset・LunarGateRides.asset)の参照がないため、乗り物と扉を動かせません。"+
+                        "Editorでは起動時に固定GUIDで作り直されます(できなければConsoleに[EarthToMoon]のエラーが出ます)。Playerでは、ビルドに含まれていません。",this);
+                }
+                return;
+            }
             for(int i=0;i<this.m_Vehicles.Length;i++){
                 var pose=bake.Sample(i,time);this.m_Vehicles[i].LocalPosition=pose.Position;this.m_Vehicles[i].LocalRotation=EarthToMoonMath.Rotation(pose.Rotation);this.m_Vehicles[i].SyncUnityTransform();
             }

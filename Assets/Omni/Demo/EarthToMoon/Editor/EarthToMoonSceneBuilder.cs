@@ -43,6 +43,8 @@ namespace Omni.EarthToMoon.Editor{
             if(EditorApplication.isPlaying||EditorApplication.isCompiling){throw new InvalidOperationException("Playとコンパイルの終了が必要です。");}
             Scene previous=SceneManager.GetActiveScene();
             foreach(string dir in new[]{"Configuration","Materials","Meshes","Timeline","UI"}){Directory.CreateDirectory(Folder+"/"+dir);}
+            // 乗り物Bake(gitで管理しない)が無ければ、Sceneを開く前に固定GUIDで作る(Timeline()は既存の資産へ写すだけにし、新しいGUIDを振らない)。
+            EarthToMoonRideBakeAssets.EnsureExist();
             Scene scene=SceneManager.GetSceneByPath(ScenePath);
             bool opened=false;
             if(!scene.IsValid()){
@@ -416,20 +418,16 @@ namespace Omni.EarthToMoon.Editor{
             var timeline=AssetDatabase.LoadAssetAtPath<TimelineAsset>(path);
             if(timeline==null){timeline=ScriptableObject.CreateInstance<TimelineAsset>();AssetDatabase.CreateAsset(timeline,path);}
             int rate=EarthToMoonRideBake.SamplesPerSecond;double interval=1d/rate;int count=(int)(definition.Duration*rate)+1;
-            var camera=L.PoseBakeChannel.CreateForBake("Camera",L.PoseBakeChannelKind.CameraPose,count);
-            var vehicles=new L.PoseBakeChannel[3];for(int v=0;v<3;v++){vehicles[v]=L.PoseBakeChannel.CreateForBake("Ride"+v,L.PoseBakeChannelKind.CameraPose,count);}
-            for(int i=0;i<count;i++){
-                double time=i*interval;definition.Sample(time,out L.Position3 p,out L.Quaternion q);
-                camera.WritePosition(i,p);camera.WriteRotation(i,q);camera.WriteCameraSettings(i,0,55,0.03f,1000);camera.WriteDistance(i,EarthToMoonMath.Number(1));camera.WriteLookOffset(i,L.Vector3.Zero);
-                var frame=EarthToMoonRideModel.Evaluate(definition.MainTime(time));var poses=new[]{frame.EarthCabin,frame.MoonCabin,frame.Ship};
-                for(int v=0;v<3;v++){vehicles[v].WritePosition(i,new L.Position3(poses[v].Position));vehicles[v].WriteRotation(i,EarthToMoonMath.Rotation(poses[v].Rotation));}
-            }
+            L.PoseBakeChannel camera=CameraChannel(definition);
             string sceneGuid=AssetDatabase.AssetPathToGUID(ScenePath);guid=AssetDatabase.AssetPathToGUID(path);hash=Hash128.Compute(EditorJsonUtility.ToJson(definition)).ToString();
             var bake=ScriptableObject.CreateInstance<L.PoseBake>();bake.name=name+"PoseBake";
             bake.SetData(sceneGuid,guid,hash,"static-route-v1",0,interval,count,new[]{"Earth","Moon"},new[]{camera});
             bake=SaveAsset(bake,Folder+"/Timeline/"+name+"PoseBake.asset");
-            rides=ScriptableObject.CreateInstance<EarthToMoonRideBake>();rides.name=name+"Rides";rides.Configure(vehicles,definition.Duration,interval);
-            rides=SaveAsset(rides,Folder+"/Timeline/"+name+"Rides.asset");
+            // 乗り物Bakeは作り直し(EarthToMoonRideBakeAssets)と同じ計算で、Build()の最初に固定GUIDで用意した資産へ写す。
+            EarthToMoonRideBakeAssets.Sequence sequence=EarthToMoonRideBakeAssets.Find(name);
+            if(sequence.Preview!=definition.LunarPreview){throw new InvalidOperationException(name+"の章定義と乗り物Bakeの区間(本編/月側確認区間)が食い違っています。");}
+            EarthToMoonRideBakeAssets.RequireFixedGuid(sequence);
+            rides=SaveAsset(EarthToMoonRideBakeAssets.Create(definition,name),sequence.AssetPath);
             L.PoseBakeTrack cameraTrack=null;EarthToMoonPresentationTrack captions=null;AudioTrack audio=null;
             foreach(var track in timeline.GetRootTracks()){
                 if(track is L.PoseBakeTrack pt&&cameraTrack==null){cameraTrack=pt;}
@@ -457,6 +455,19 @@ namespace Omni.EarthToMoon.Editor{
             EditorUtility.SetDirty(timeline);
             Omni.Editor.ReferencedSubAssetCleaner.RemoveUnreferencedSubAssets(timeline);
             return timeline;
+        }
+        /// <summary>
+        /// カメラのPoseBakeチャンネル(120 Hz)を計算します。Timeline()と、保存済みのPoseBakeが今の生成器の出力と一致するかのテストが使います
+        /// (乗り物Bakeは無ければ今の生成器で作り直すので、カメラのPoseBakeが古いと輸送船の中でカメラと船の位置が食い違う)。
+        /// </summary>
+        internal static L.PoseBakeChannel CameraChannel(EarthToMoonDefinition definition){
+            int rate=EarthToMoonRideBake.SamplesPerSecond;double interval=1d/rate;int count=(int)(definition.Duration*rate)+1;
+            var camera=L.PoseBakeChannel.CreateForBake("Camera",L.PoseBakeChannelKind.CameraPose,count);
+            for(int i=0;i<count;i++){
+                double time=i*interval;definition.Sample(time,out L.Position3 p,out L.Quaternion q);
+                camera.WritePosition(i,p);camera.WriteRotation(i,q);camera.WriteCameraSettings(i,0,55,0.03f,1000);camera.WriteDistance(i,EarthToMoonMath.Number(1));camera.WriteLookOffset(i,L.Vector3.Zero);
+            }
+            return camera;
         }
         /// <summary>生成AssetのGUIDを保った更新です。EarthToMoonフォルダ内の専用生成物だけを対象にします。</summary>
         internal static T SaveAsset<T>(T asset,string path) where T:UnityEngine.Object{

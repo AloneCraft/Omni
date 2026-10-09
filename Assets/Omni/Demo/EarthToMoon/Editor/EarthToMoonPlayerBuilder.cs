@@ -146,6 +146,8 @@ namespace Omni.EarthToMoon.Editor{
         }
 
         private static string Build(string location,string folder,BuildTarget target,BuildTargetGroup group,long sizeLimit){
+            // 乗り物Bake(gitで管理しない)が無ければ、Sceneを開く前に固定GUIDで作る。バッチモードの-executeMethodでは起動時の作り直し(delayCall)が先に走らないため。
+            EarthToMoonRideBakeAssets.EnsureExist();
             PrepareScene();
             OmniRadialBuildPreparation.Prepare(new[]{EarthToMoonSceneBuilder.ScenePath});
             if(Directory.Exists(folder)){Directory.Delete(folder,true);}

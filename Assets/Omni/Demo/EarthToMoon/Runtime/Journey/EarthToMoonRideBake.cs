@@ -3,13 +3,21 @@ using UnityEngine;
 using L=Omni.Logical;
 
 namespace Omni.EarthToMoon{
-    /// <summary>Omniのraw Logicalチャンネルで乗り物(地上キャビン・月側キャビン・輸送船)の姿勢を保存します。Timeline/JourneyRides.assetとして生成されます。</summary>
+    /// <summary>
+    /// Omniのraw Logicalチャンネルで乗り物(地上キャビン・月側キャビン・輸送船)の姿勢を保存します。Timeline/JourneyRides.assetとLunarGateRides.assetとして生成されます。
+    /// 2つはgitで管理せず(.metaも)、Editorが無ければSceneが参照する固定GUIDで作り直します(Omni.EarthToMoon.Editor.EarthToMoonRideBakeAssets)。
+    /// </summary>
     public sealed class EarthToMoonRideBake:ScriptableObject{
         public const int SamplesPerSecond=120;
         [SerializeField]private L.PoseBakeChannel[] m_Channels=Array.Empty<L.PoseBakeChannel>();
         [SerializeField]private double m_Duration;
         [SerializeField]private double m_SampleIntervalSeconds=1d/SamplesPerSecond;
         public void Configure(L.PoseBakeChannel[] channels,double duration,double sampleIntervalSeconds){this.m_Channels=channels;this.m_Duration=duration;this.m_SampleIntervalSeconds=sampleIntervalSeconds;}
+        public double Duration=>this.m_Duration;
+        public double SampleIntervalSeconds=>this.m_SampleIntervalSeconds;
+        public int ChannelCount=>this.m_Channels.Length;
+        /// <summary>チャンネル番号(0=地上キャビン,1=月側キャビン,2=輸送船)の保存値です。</summary>
+        public L.PoseBakeChannel GetChannel(int index)=>this.m_Channels[index];
         /// <summary>チャンネル番号(0=地上キャビン,1=月側キャビン,2=輸送船)の姿勢を秒で補間取得します。</summary>
         public EarthToMoonRideModel.Pose Sample(int channel,double time){
             L.PoseBakeChannel c=this.m_Channels[channel];

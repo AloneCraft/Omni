@@ -51,6 +51,11 @@ namespace Omni.EarthToMoon.Editor{
             Require(Math.Abs(director.Definition.Duration-EarthToMoonRideModel.Duration)<1e-9,"本編の長さが一致しません。");
             Require(director.RenderCamera.GetComponent<RadialCamera>()!=null,"Main CameraにRadialCameraがありません。");
             Require(director.GetComponent<EarthToMoonRideRig>()!=null&&director.GetComponent<EarthToMoonPhaseLighting>()!=null,"RideRigまたはPhaseLightingがありません。");
+            // 乗り物Bakeはgitで管理しない生成物なので、資産が無いとRideRigの参照が欠ける(Editorは起動時に固定GUIDで作り直す)。
+            var rig=director.GetComponent<EarthToMoonRideRig>();
+            Require(rig.Bake!=null&&rig.PreviewBake!=null,"RideRigに乗り物の姿勢Bake(Timeline/JourneyRides.asset・LunarGateRides.asset)の参照がありません。Consoleの[EarthToMoon]のエラーを確認してください。");
+            Require(AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(rig.Bake))==EarthToMoonRideBakeAssets.Journey.Guid&&
+                AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(rig.PreviewBake))==EarthToMoonRideBakeAssets.LunarGate.Guid,"RideRigの乗り物Bakeが固定GUIDの資産ではありません。");
             Require(!RenderSettings.fog,"Radial描画ではUnityフォグを使いません(空気遠近は大気合成パスが担います)。");
             int renderers=0,rigid=0;
             var materials=new HashSet<string>();
