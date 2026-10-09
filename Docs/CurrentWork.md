@@ -375,6 +375,11 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
     - 残る差: 色の誤差 P95 が 0.077。粒子の頂点だけを写像するので、四角形の内側の深度が写像後の曲面に厳密には沿わず、受け面との交線の縁で色がずれる。許容は Module ごとの `NearErrorP95`（10_SoftParticle は 0.10、ほかは 0.05）。
     - 制限: 目が写像の中心にない描画（観察者・比較の目・Scene View の表示残差）では、Soft Particle は元の値を使う。
     - 回帰: `RadialVfxPhysicalLightingContractTests` に `SceneDepth_写像後の深度を物理へ戻して比べる` を足した。Manager の VFX 関連（パッチャー 8・契約 4・アンカー表 4・コーパス 44）と `VfxModuleVerificationTests`（35 件合格・1 件は既知の問題で飛ばす）が通る。
+- VFX の採点は Radial 対応の SSAO を接続して行う（2026-10-09、`RadialSsaoConnection`）:
+  - Fact: 標準の状態のまま（Global Settings の SSAO が URP 原本）`run-vfx-module-verification:play` を流すと 14/17 で、04_UnlitMesh（色の誤差 P95 0.067）と 15_URPLitMesh（0.077）が許容 0.05 を超えて不合格になった（前景の一致率は 1.0、明るさの比は 0.973）。同じ Editor で SSAO を Radial 対応の生成物へ接続すると 16/17（残りは既知の 05_UnlitCube）。SSAO は `PC_High_Renderer` で有効、採点のカメラは深度テクスチャを要求する。
+  - 原因（推測、未検証）: URP 原本の SSAO が、Radial の描画の深度を標準の射影として読む。
+  - 対策: `VfxModuleVerification` の `RunRoutine`・`RunPlayRoutine`・`ScoreRoutine` が採点の間だけ接続し（入れ子可）、最後の解放で、接続した分だけを URP 原本へ戻す。既に接続していれば（Radial の状態）触らない。接続できなければ例外で止める（Radial の比較を意味のない状態で流さない）。接続したまま Domain Reload や強制終了が起きると、接続が残る。そのときは Manager の Shaders タブで戻す。Shader Graph の採点（`ShaderGraphModuleVerification`）は原本の SSAO のままで全件合格しているので変えていない。
+  - 修正後の確認: SSAO が原本の状態から `run-vfx-module-verification:play` が 16/17（不合格は 05_UnlitCube だけ、Run 20261009-094037）、終了後の Global Settings は原本のまま。`OmniVerification.Tests` の `RadialSsaoConnectionTests` 1/1。
 - 霧（コードの比較）: VFX Lit はメッシュの Radial Lit と同じ作りになった。
   - 頂点の霧の係数は、どちらも写像後の clip の z から求める（`ComputeFogFactor(positionCS.z)`）。
   - `_FOG_FRAGMENT` のときは、どちらも物理位置から求め直す（`InitializeInputDataFog`）。
@@ -466,7 +471,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - Fact: censusのビルド（Shaderのコンパイルなし）の工程別時間は、EarthToMoonで174秒のうち「Writing asset files」が158秒（`resources.assets` 85秒、Sceneの`sharedassets0` 71秒）、Player向けのスクリプトのコンパイルは1.8秒（`report-last-build-steps`）。ビルドの前に、ステージした資産の取り込み（Asset Pipeline Refresh）が毎回25〜32秒ある。
 - 次: 目録経由の分は、目録の削除（2026-10-07）で無くなった。時間が減ったかは、census で測り直す（未実施）。TextMeshPro の Resources 経由の分は残る。
 
-### SHADER-CONVERT-001: 同梱カタログを変換方式と変換保証表へ移す（実施中、2026-10-07。カタログは削除済み、保証表（P3）は実装済み・Unityでの検証と表の記入は未了）
+### SHADER-CONVERT-001: 同梱カタログを変換方式と変換保証表へ移す（実施中、2026-10-07。カタログは削除済み、保証表（P3）は実装済み・6000.6.4f1の行を記入済み、他の版の行は未記入）
 
 - 決定と設計: [Plans/ShaderConversionGuarantee.md](Plans/ShaderConversionGuarantee.md)、手順は [Plans/ShaderConversionGuaranteeImplementation.md](Plans/ShaderConversionGuaranteeImplementation.md)。
 - 済み（2026-10-07）:
@@ -479,10 +484,13 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - 新しいURPテンプレートへのクリーンimportと、実Playerの受入、censusの測り直し。
   - 文書と`Third-Party Notices`は更新済み。計画の文書（`Plans/ShaderConversionGuarantee*.md`）は、P3の実装に合わせて状態と段の記述を直した（2026-10-09）。
   - 済み（2026-10-07）: DotsRadialの17件は標準URPで保存し、開発環境ではOmni Managerの「対数レンダリング」で切り替える形にした（許可の登録と所有者の仕組み。設計は [Plans/DotsRadialDevelopmentSwitch.md](Plans/DotsRadialDevelopmentSwitch.md)、規則はサンプルのREADMEの「標準からRadialへの変換」）。
-  - P3（2026-10-09、実装済み・未検証）: 指紋（`OmniFingerprint*`、`OmniSourceFingerprints`、`OmniRadialContractVersion`）、4つの規約（`OmniConversionRuleRegistry`）、生成器を包む門と判定（`OmniConversionGuarantee`）、保証表（`OmniConversionGuaranteeTable`、`Assets/Omni/Converter/Guarantees/OmniConversionGuarantees.json`、同梱は空の有効な表）、表示（`OmniConversionReport`、Managerの通知）、更新器（`update-conversion-guarantees`、`report-conversion-verdicts`）。規則は [RadialGenerator.md](RadialGenerator.md) の「変換保証」。生成の失敗を無視していた経路（`RadialMaterialPreparationService`、`OmniSsaoResourceAdapter`、sidecarの1本ずつの書き込み、`Prepare`の早期return）も直した。反証検証で見つかった穴も直した: 接続済みのSSAOも切替と`Prepare`でドメインに1回作り直し、失敗したら前の生成物を外してURP原本へ戻す。作り直し済みの元が後で「変換不能」と記録されたら次の準備で作り直しを試みる。指紋の計算の例外は「指紋が取れない」として記録する。`OmniRegenerateAll`の分類された元は門を通す。Unityではテストを1件も実行しておらず（オフラインコンパイルだけ）、保証表は空なので、今は分類された元が全て「検査のみ合格」になる。
+  - P3（2026-10-09、実装済み・6000.6.4f1の表を記入済み）: 指紋（`OmniFingerprint*`、`OmniSourceFingerprints`、`OmniRadialContractVersion`）、4つの規約（`OmniConversionRuleRegistry`）、生成器を包む門と判定（`OmniConversionGuarantee`）、保証表（`OmniConversionGuaranteeTable`、`Assets/Omni/Converter/Guarantees/OmniConversionGuarantees.json`、同梱は空の有効な表）、表示（`OmniConversionReport`、Managerの通知）、更新器（`update-conversion-guarantees`、`report-conversion-verdicts`）。規則は [RadialGenerator.md](RadialGenerator.md) の「変換保証」。生成の失敗を無視していた経路（`RadialMaterialPreparationService`、`OmniSsaoResourceAdapter`、sidecarの1本ずつの書き込み、`Prepare`の早期return）も直した。反証検証で見つかった穴も直した: 接続済みのSSAOも切替と`Prepare`でドメインに1回作り直し、失敗したら前の生成物を外してURP原本へ戻す。作り直し済みの元が後で「変換不能」と記録されたら次の準備で作り直しを試みる。指紋の計算の例外は「指紋が取れない」として記録する。`OmniRegenerateAll`の分類された元は門を通す。Unityではテストを1件も実行しておらず（オフラインコンパイルだけ）、保証表は空なので、今は分類された元が全て「検査のみ合格」になる。
   - P3の検証（2026-10-09、6000.6.4f1）: `run-shader-pipeline-validator-tests` 232/232 合格（追加の9クラスと回帰の`OmniL10nTests.Tr_SourceLiteralsHaveJapaneseCatalogEntries`・`OmniManagerNoticeLayoutTests`を結果XMLの完全修飾名で確認）、関連する既存クラス（`RadialSsaoCompatibilityTests`・`GraphRadialContractTests`・`UrpShaderCoverageTests`・`RadialMaterialPreparationServiceTests`・`OmniMaterialShaderSwitchServiceTests`・`OmniScenePipelineSwitcherTests`・`GraphViewDirectionTests`）も合格。
   - universal-config: 開発プロジェクトと G: の URPDemo 2つは、古いテンプレート由来の埋め込み版（`MAX_VISIBLE_LIGHT_COUNT_DESKTOP` 32）を持つ。Unity 6.6 の URP テンプレートは組み込み版（256）を使うので、新規プロジェクトと合う表を作るには、更新器を組み込みの原本と同じ入力で動かす必要がある（更新器が違えば書かずに止める）。埋め込み版を持つプロジェクトは、ShaderLab の項目が「検査のみ合格」（違うファイル: `ShaderConfig.cs.hlsl`）になる。埋め込み版を開発プロジェクトに残すかは未決（ユーザー判断）。
-  - P3の残り: `build-*`で比較Sceneを最新にしてから`update-conversion-guarantees`と`update-conversion-guarantees:vfx`で表を埋め、Gate（除外以外が全て保証済み）を通す。SSAOとDecal Graphは採点器が無いので除外に載せる（計画のGate「SSAOがGuaranteed」は満たさない）。
+  - P3の表の記入（2026-10-09、6000.6.4f1、組み込みの `universal-config` で作成）: `update-conversion-guarantees`（urp,graph）と`update-conversion-guarantees:vfx`で、行23件（URP ShaderLab 17、URP Shader Graph 5、VFX 1）と除外3件（SSAO、Decal Graph、VFX の`05_UnlitCube`）、入力の指紋644件を書いた（Gate 通過）。除外には理由を載せる（SSAOとDecal Graphは自動の採点器が無い、`05_UnlitCube`は既知の描画の問題）。計画のGate「SSAOがGuaranteed」は満たさない。同じ入力で2回作ると、`runId`以外が同じ表になった（URP＋Graph）。
+    - Fact: 作る前の確認で3つの原因を直した（Scene BRG の撮影が Editor の更新を待たない、列境界の計算が撮影の縦横比を使わず Terrain と Occlusion の画素比がずれる、AutodeskInteractive の旧形式 Graph の更新が毎回違う id を付ける）。VFX の採点は SSAO が URP 原本のままだと 04_UnlitMesh と 15_URPLitMesh が不合格になり（14/17）、Radial 対応の SSAO を接続すると 16/17（`RadialSsaoConnection`、下の VFX の節）。
+    - 注意: 表の入力の指紋には、埋め込みの `universal-config`（32）と組み込み（256）の差が入る。表は組み込みで作ったので、埋め込み版を持つこのプロジェクトでは ShaderLab の項目が「検査のみ合格」（違うファイル: `ShaderConfig.cs.hlsl`）になる。新しい URP テンプレートのプロジェクトで「保証済み」になることは、取り込み試験で確かめる（2026-10-09 時点の P3 入りの配布物の試験は、空の表でのもの）。
+    - 他の版（6.6.0〜6.6.3 など）の行は未記入で、その版では「検査のみ合格」になる。行を足すには、その版で`update-conversion-guarantees`を流す。
   - P5、P6。
 - 移行中に分かった不具合（直した）: PropertiesブロックのないURP Shader（SpatialMappingOcclusion）のRadial版がRadialの契約を宣言せず、Radial版として扱われていなかった。Scene BRGがSRP Batcher非対応のSpeedTreeを引き受けて何も描いていなかった。
 - `TerminalShadowIsolationRadialMaterials`が元のTerminalのMaterialを保存し直す件は、今回の作業では再現を確かめていない（原因は未確定）。

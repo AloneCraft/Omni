@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Omni.PlanetSurface.Tests")]
 [assembly: InternalsVisibleTo("Omni.Manager")]
 [assembly: InternalsVisibleTo("Omni.ShaderManufacturing")]
+[assembly: InternalsVisibleTo("OmniVerification.Editor")]
 [assembly: InternalsVisibleTo("Omni.ProjectMaintenance")]
 [assembly: InternalsVisibleTo("Omni.Galaxy.Editor")]
 [assembly: InternalsVisibleTo("Omni.DotsRadial.Sample.Editor")]

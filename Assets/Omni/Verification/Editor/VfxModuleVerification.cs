@@ -118,6 +118,8 @@ namespace Omni.Verification.Editor
                 throw new InvalidOperationException("未保存の変更がある Scene が開いているので止めました: " + string.Join(", ", dirty));
 
             string runId = NewRunId();
+            // Radial の撮影は Radial 対応の SSAO で行う（採点の間だけ接続し、終えたら戻す）。
+            using IDisposable ssao = RadialSsaoConnection.Acquire();
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
             bool restore = previousSetup.Length > 0 && previousSetup.All(setup => !string.IsNullOrEmpty(setup.path));
             var results = new List<ModuleResult>();
@@ -177,6 +179,8 @@ namespace Omni.Verification.Editor
             if (dirty.Length > 0)
                 throw new InvalidOperationException("未保存の変更がある Scene が開いているので止めました: " + string.Join(", ", dirty));
 
+            // Play Mode に入る前に接続する（Play Mode 中に Global Settings を書き換えない）。
+            using IDisposable ssao = RadialSsaoConnection.Acquire();
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
             bool restore = previousSetup.Length > 0 && previousSetup.All(setup => !string.IsNullOrEmpty(setup.path));
             bool previousEnabled = EditorSettings.enterPlayModeOptionsEnabled;
@@ -243,6 +247,8 @@ namespace Omni.Verification.Editor
             Renderer target = fixture.NearEffect != null ? fixture.NearEffect.GetComponent<Renderer>() : null;
             if (target == null) throw new InvalidOperationException("近い群の VFX の Renderer がありません: " + fixture.Module);
 
+            // 個別に呼ばれたとき（テスト）も Radial の撮影は Radial 対応の SSAO で行う。Run* の中では取得が入れ子になり何もしない。
+            using IDisposable ssao = RadialSsaoConnection.Acquire();
             string directory = Path.Combine("Logs", "OmniVfxModules", runId, definition.Name);
             Directory.CreateDirectory(directory);
             var result = new ModuleResult
