@@ -34,6 +34,8 @@ namespace Omni.Verification.Editor
         public const int Height = 540;
         public const int MinimumForeground = 40;
         public const float ForegroundThreshold = 0.004f;
+        /// <summary>色の誤差の分母と、明るさの比の画素の輝度の下限（線形）です。これより暗い差は、比較では見えないものとして扱います。</summary>
+        public const float DarkFloor = 0.05f;
 
         [Serializable]
         public sealed class Comparison
@@ -447,7 +449,7 @@ namespace Omni.Verification.Editor
             bool[] a = Foreground(reference);
             bool[] b = Foreground(candidate);
             int union = 0, intersection = 0, countA = 0, countB = 0;
-            double luminanceA = 0d, luminanceB = 0d;
+            var luminances = new List<(float A, float B)>();
             var errors = new List<float>();
             for (int i = 0; i < a.Length; i++)
             {
@@ -457,18 +459,30 @@ namespace Omni.Verification.Editor
                 union++;
                 Color x = reference[i];
                 Color y = candidate[i];
-                float denominator = Mathf.Max(Mathf.Max(Mathf.Max(x.r, x.g), Mathf.Max(x.b, Mathf.Max(y.r, Mathf.Max(y.g, y.b)))), 0.05f);
+                float denominator = Mathf.Max(Mathf.Max(Mathf.Max(x.r, x.g), Mathf.Max(x.b, Mathf.Max(y.r, Mathf.Max(y.g, y.b)))), DarkFloor);
                 errors.Add(Mathf.Max(Mathf.Abs(x.r - y.r), Mathf.Max(Mathf.Abs(x.g - y.g), Mathf.Abs(x.b - y.b))) / denominator);
                 if (a[i] && b[i])
                 {
                     intersection++;
-                    luminanceA += 0.2126 * x.r + 0.7152 * x.g + 0.0722 * x.b;
-                    luminanceB += 0.2126 * y.r + 0.7152 * y.g + 0.0722 * y.b;
+                    luminances.Add((0.2126f * x.r + 0.7152f * x.g + 0.0722f * x.b, 0.2126f * y.r + 0.7152f * y.g + 0.0722f * y.b));
                 }
             }
             comparison.referenceForeground = countA;
             comparison.candidateForeground = countB;
             comparison.maskAgreement = union > 0 ? (float)intersection / union : 0f;
+            // 明るさの比は、(1) 両方の画像で最も明るい画素の上位 0.1% を除いた和で取り（同じ画素を両方から除く）、
+            // (2) 画素の輝度に色の誤差と同じ下限（DarkFloor）を置く。
+            // (1) HDR の撮影では、1 画素の鏡面反射（輝度が数百）が和のほとんどを占めることがあり、その 1 画素の揺れ（標準 554、Radial 622）
+            //     だけで比が 1.115 になった（SpeedTree9_URP の遠い群。画像は P95 0.005 で一致）。
+            // (2) ほぼ黒の物体（SpeedTree9_URP の近い群は平均の輝度が 0.001）では、見えない差（1e-4）が比を 0.93 にした。
+            luminances.Sort((left, right) => Mathf.Max(right.A, right.B).CompareTo(Mathf.Max(left.A, left.B)));
+            int skipped = luminances.Count / 1000;
+            double luminanceA = 0d, luminanceB = 0d;
+            for (int i = skipped; i < luminances.Count; i++)
+            {
+                luminanceA += Mathf.Max(luminances[i].A, DarkFloor);
+                luminanceB += Mathf.Max(luminances[i].B, DarkFloor);
+            }
             comparison.meanLuminanceRatio = luminanceA > 1e-9 ? (float)(luminanceB / luminanceA) : 0f;
             errors.Sort();
             comparison.rgbErrorP95 = errors.Count > 0 ? errors[Mathf.Clamp(Mathf.CeilToInt(errors.Count * 0.95f) - 1, 0, errors.Count - 1)] : 1f;

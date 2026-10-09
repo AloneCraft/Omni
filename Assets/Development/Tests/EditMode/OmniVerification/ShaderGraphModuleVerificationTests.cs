@@ -28,6 +28,10 @@ namespace Omni.Verification.Tests
             bool openedForTest = !scene.IsValid() || !scene.isLoaded;
             if (openedForTest) scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
             VfxModuleVerification.ModuleResult result = null;
+            // 空気（スカイボックス・環境光・霧）は Active Scene の RenderSettings で決まるので、Module の Scene を Active にして撮る
+            // （Additive で開いたままだと、テストランナーの既定 Scene の設定で撮って、標準と Radial の差が出る）。
+            Scene previousActive = SceneManager.GetActiveScene();
+            SceneManager.SetActiveScene(scene);
             try
             {
                 ShaderGraphModuleVerificationFixture fixture = scene.GetRootGameObjects()
@@ -36,6 +40,7 @@ namespace Omni.Verification.Tests
             }
             finally
             {
+                if (previousActive.IsValid() && previousActive.isLoaded) SceneManager.SetActiveScene(previousActive);
                 if (openedForTest) EditorSceneManager.CloseScene(scene, true);
             }
             string detail = string.Join("\n", result.comparisons.Select(comparison =>

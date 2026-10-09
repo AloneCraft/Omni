@@ -142,13 +142,14 @@ namespace Omni.Verification.Editor
             Renderer[] all = fixture.Near.Concat(fixture.Far).Where(renderer => renderer != null).ToArray();
             Material[][] original = all.Select(renderer => renderer.sharedMaterials).ToArray();
             bool previousRadial = radial.enabled;
-            Color[] standardNear = null, radialNear = null, radialFar = null;
+            Color[] standardNear = null, standardFar = null, radialNear = null, radialFar = null;
             string failure = null;
             try
             {
                 radial.enabled = false;
                 Notify(all);
                 yield return CaptureRoutine(fixture, camera, directory, "standard-near", true, pixels => standardNear = pixels);
+                yield return CaptureRoutine(fixture, camera, directory, "standard-far", false, pixels => standardFar = pixels);
                 radial.enabled = true;
                 failure = TryUseRadialMaterials(all);
                 Notify(all);
@@ -173,14 +174,11 @@ namespace Omni.Verification.Editor
             {
                 result.comparisons.Add(VfxModuleVerification.Compare("近い群: 標準 ↔ Radial", standardNear, radialNear,
                     minimumAgreement: 0.97f, maximumErrorP95: 0.05f, ratioTolerance: 0.05f, minimumForeground: NearMinimumForeground));
-                int drawn = VfxModuleVerification.Foreground(radialFar).Count(value => value);
-                result.comparisons.Add(new VfxModuleVerification.Comparison
-                {
-                    name = "遠い群（Radial）: 描かれている",
-                    candidateForeground = drawn,
-                    passed = drawn >= VfxModuleVerification.MinimumForeground,
-                    failureReason = drawn >= VfxModuleVerification.MinimumForeground ? null : "遠い群が描かれていない（前景 " + drawn + " 画素）",
-                });
+                // 遠い群（倍率 40・400 m 先）は、標準の描画が物理どおりの基準になる（写像は視線の向きを保つので、形と位置は同じ）。
+                // 前景が少なすぎる撮影は、背景だけの一致を合格にしないため不合格になる。
+                result.comparisons.Add(VfxModuleVerification.Compare("遠い群: 標準 ↔ Radial", standardFar, radialFar,
+                    minimumAgreement: 0.9f, maximumErrorP95: 0.1f, ratioTolerance: 0.07f,
+                    minimumForeground: VfxModuleVerification.MinimumForeground));
             }
             result.passed = result.comparisons.Count > 0 && result.comparisons.All(comparison => comparison.passed);
             File.WriteAllText(Path.Combine(directory, "result.json"), JsonUtility.ToJson(result, true), new UTF8Encoding(false));

@@ -410,6 +410,11 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - Fact（GPU、写像が ThresholdLinearLog だったとき。Smooth Log での再確認は RENDER-VFX-004 と同じ）: 5件とも一般の経路で Radial 版を生成して切り替えられた。近い群の標準 ↔ Radial は5件とも合格した（20261004-162755、`ShaderGraphModuleVerificationTests` 5/5）。AutodeskInteractive の旧形式の上げも成功した（`UrpShaderCoverageTests` 13/13）。
   - 単体 Scene: `Functions/Shaders/Graphs`
   - 採点: `ShaderGraphModuleVerification`、自動化 `run-shader-graph-module-verification`
+  - 遠い群の採点（2026-10-09、P5）: 「描かれている」だけだったものを、標準（物理どおりの基準）↔ Radial の比較（一致率 0.9、色の誤差 P95 0.1、明るさの比 0.07。VFX の遠い群と同じ許容）へ上げた。5/5 合格（20261009-100110）。
+    - Fact: 比較を足すと SpeedTree9_URP の遠い群が明るさの比 1.115 で不合格になった。標準を2回撮った対照は一致率 1.000・比 1.000・P95 0.000（時間変動のノイズではない）。EXR では、前景 9533 画素の輝度の和 585 のうち 554（標準）／622（Radial）が1画素の鏡面反射で、残りの画素はほぼ同じ（P95 0.005）。
+    - 対策: 比較（`VfxModuleVerification.Compare`）の明るさの比を、(1) 両方の画像で最も明るい画素の上位 0.1% を同じ画素で除き、(2) 画素の輝度に色の誤差と同じ下限 0.05（`DarkFloor`）を置いて取る。(1) だけにすると、SpeedTree9_URP の近い群（平均の輝度 0.001 のほぼ黒）が見えない差で比 0.930 になり不合格になった。(2) で 5/5。`VerificationCompareTests` 4件（1画素の極端な輝度に左右されない、全体の明るさのずれは検出する、0.05 より暗い差は数えない、999 画素以下は除かない）。VFX の採点は変わらず 16/17（20261009-100127）。
+    - Fact: `ShaderGraphModuleVerificationTests` を Module の Scene を Additive で開いたまま流すと 4/5 が不合格だった（SpeedTree9_URP の近い群は比 0.781・P95 0.687、他の3本は遠い群の P95 0.106〜0.107）。空気（スカイボックス・環境光・霧）は Active Scene の RenderSettings で決まるので、Module の Scene を Active にして撮る形へ直すと 5/5（自動化 `run-shader-graph-module-verification` は Module を単独で開くので最初から 5/5）。テストランナーの既定 Scene の RenderSettings（既定のスカイボックス）では標準と Radial の差が出る原因は未調査（Radial の環境光の扱いの差か、この Module の物体の暗さによるかは分からない）。
+    - 注意（推測）: SpeedTree9_URP の Module Scene の物体はほぼ黒に描かれる（標準でも Radial でも）。SpeedTree 用のメッシュ（頂点データ）が無いためとみられるが、確かめていない。この Module で確かめられるのは形と暗さの一致までで、明るい見た目の一致は確かめていない。
 - Fact（静的）: プロジェクトの全 Shader Graph（`Assets/Radial` を除く 109 個）の URP の SubTarget は、Decal 13・Fullscreen 9・Lit 23・Unlit 62 で、全て扱える。
   - TMP の URP 用の2つは Lit と Unlit。
   - 新しく止まるのは、URP の SubTarget を持たない HDRP 専用の TMP の Graph 2つだけ（URP では描けない）。
