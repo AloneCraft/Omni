@@ -557,15 +557,8 @@ namespace Omni.Converter
             string srcPath = AssetDatabase.GetAssetPath(srcShader);
             if (string.IsNullOrEmpty(srcPath)) return null;
 
-            // StencilOnly だけは手書きの Radial 版を用意してある
-            if (Path.GetFileNameWithoutExtension(srcPath)
-                    .Equals("StencilOnly", StringComparison.OrdinalIgnoreCase))
-            {
-                var stencilShader = AssetDatabase.LoadAssetAtPath<Shader>(
-                    OmniProductPaths.Combine("Runtime/Sharders/RadialStencilOnly.shader"));
-                if (stencilShader != null) return stencilShader;
-            }
-
+            // ファイル名が StencilOnly の Shader も、同梱の Radial 版へは差し替えません。固定機能の StencilOnly は
+            // 生成器が Radial のプログラムを足して作った生成物（下の出力先）を使います（2026-10-09 のユーザー判断）。
             string omniPath = GetOmniOutputPath(srcPath);
 
             var radialShader = AssetDatabase.LoadAssetAtPath<Shader>(omniPath);

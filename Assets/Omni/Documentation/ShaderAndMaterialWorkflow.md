@@ -55,7 +55,7 @@ URP標準の2D Shaderを使う材質は、変換も診断表示もせず標準�
 - 変換不能: 対数へ変換できませんでした。古い対数版は使わず、その材質は診断表示になり、Player Buildは止まります。Consoleの`[OmniShaderGen]`で外れた箇所を確かめ、URPやVFX Graphの版をOmniの対応範囲に合わせてください。TextMesh Proで「規約は引退しました」と出たときは、TMP Essential Resourcesを取り込み直してください。
 - 「変換保証表を読めません」と出たときは、Omniを入れ直してください。そのあいだ、保証済みの扱いはしません。
 - TextMesh ProのShaderLab Shader（TMP_SDFなど）は変換できません。TMP_SDF-URP Lit／UnlitのShader Graphを使うか、`OmniRadialShaderSubstitutes`に代わりのShaderを登録してください。
-- プログラム（HLSLPROGRAM／CGPROGRAM）の無い固定機能のShader（`Stencil`や`ColorMask 0`だけのPass。URP 3D Sampleの`Custom/StencilOnly`など）は変換できません。どの描画方式でも使える普通のShaderですが、頂点をUnity自身が変換するので、対数の写像を足す所がありません（そのまま描くと物理の位置に残り、ステンシルのマスクなら違う場所に書かれます）。同じ描画の状態（Stencil、ColorMask、ZWriteなど）と同じPropertiesを持ち、HLSLPROGRAMのPassで描くURP Shaderを作り、`OmniRadialShaderSubstitutes`（Create > Omni > Radial Shader Substitutes）でその代わりとして登録してください。
+- プログラム（HLSLPROGRAM／CGPROGRAM）の無い固定機能のShaderは、頂点をUnity自身が変換するので、そのままでは対数の写像を足す所がありません。全てのPassが色を書かず（`ColorMask 0`）、描画の状態（Cull、ZWrite、ZTest、ZClip、`Offset 0, 0`、Blend、BlendOp、ColorMask、`AlphaToMask Off`、Conservative、Stencil）とName・Tags・LODだけを持つShader（URP 3D Sampleの`Custom/StencilOnly`など）は、Omniが各Passに対数の写像と深度を持つプログラムを足して変換します。描画の状態は元のままで、元のShaderのファイルは変えません。それ以外の固定機能のShader（`SetTexture`の合成、`Lighting`、`Color`などで色を作るもの、0以外の`Offset`、`AlphaToMask On`、ShadowCasterなどのLightModeのPass）は変換できません。同じ描画の状態と同じPropertiesを持ち、HLSLPROGRAMのPassで描くURP Shaderを作り、`OmniRadialShaderSubstitutes`（Create > Omni > Radial Shader Substitutes）でその代わりとして登録してください。
 
 ## Material一覧と状態
 

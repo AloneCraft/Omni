@@ -17,7 +17,7 @@ namespace Omni.Editor.Manager.Tests
     /// <para>
     /// 利用者の取り込み試験（URP 3DサンプルのTerminal）で、対数から標準へ戻した直後の自動準備が
     /// 全MaterialのRadial Materialの写し（<c>Assets/Radial/Project</c>）を1件ずつ作って取り込み（Refresh 71回、34.6秒）、
-    /// 変換できないStencilOnlyで生成器のエラーとScene BRGのエラーを出していました。
+    /// 当時は変換できなかったStencilOnly（2026-10-09から、生成器がプログラムを足して変換する）で生成器のエラーとScene BRGのエラーを出していました。
     /// sidecarは元Materialの値を写し、ShaderだけをRadial ShaderのBRG版にするので、写しは要りません。
     /// また、自動準備はScene開閉や<c>projectChanged</c>のたびに走るので、同じ元Shaderの生成を繰り返すと
     /// 生成器が同じエラーを繰り返し出します。
@@ -142,7 +142,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// 生成器が出力を返さない元Shader（URP 3DサンプルのStencilOnlyと同じ、プログラムの無い固定機能のPass）は、
+        /// 生成器が出力を返さない元Shader（変換できないShader。ここでは生成器を差し替えて、常に出力を返さないようにします）は、
         /// 自動準備のたびに生成を繰り返しません。失敗は同じ理由で返し続けます（Fail Closedは変えない）。
         /// Omni Managerの再確認（forceRewrite）と、元Shaderが変わった後は、生成を試み直します。
         /// </summary>
@@ -174,7 +174,7 @@ namespace Omni.Editor.Manager.Tests
                     calls++;
                 }
 
-                // StencilOnlyと同じく、変換器が出力を返しません（本物の生成器はここでConsoleへエラーを出します）。
+                // 変換できないShaderと同じく、変換器が出力を返しません（本物の生成器はここでConsoleへエラーを出します）。
                 return null;
             });
             m_GeneratorReplaced = true;

@@ -163,22 +163,43 @@ namespace Omni.Editor.Manager
             }
 
             // プログラムの無い固定機能の Pass（Stencil／ColorMask 0 だけの Pass など）は、どのパイプラインでも描ける
-            // 普通の Shader で、「URP 以外のパイプライン」ではありません。頂点を Unity 自身が変換するので写像を足す所が無く、
+            // 普通の Shader で、「URP 以外のパイプライン」ではありません。頂点を Unity 自身が変換するので、そのままでは写像を
+            // 足す所がありません。色を書かず描画の状態だけを持つ Pass なら、パッチャが Radial のプログラムを足して変換します
+            // （OmniFixedFunctionShaderConversion）。それ以外（SetTexture の合成など、固定機能の色の計算を使う Pass）は、
             // RenderPipeline タグの有無によらず変換しません（Fail Closed）。理由と、代わりの Shader の登録を示します。
+            bool fixedFunctionConverted = false;
             if (IsFixedFunctionOnly(document))
             {
-                error = OmniL10n.Tr(
-                    "Fixed-function Shader cannot be converted by Omni. Material conversion was not started. " +
-                    "Shader={0}, Path={1}. No Pass has a shader program (HLSLPROGRAM/CGPROGRAM), so Unity transforms " +
-                    "its vertices itself and Omni has no vertex program to add the logarithmic (Radial) projection to; " +
-                    "drawn as is, it would stay at its physical position (a stencil mask would be written in the wrong place). " +
-                    "To use it with logarithmic rendering, write a URP Shader with an HLSLPROGRAM Pass that keeps the same " +
-                    "render state (Stencil, ColorMask, ZWrite and so on) and declares the same Properties, and register it " +
-                    "as the substitute for this Shader in an OmniRadialShaderSubstitutes asset " +
-                    "(Create > Omni > Radial Shader Substitutes). Omni generates the Radial version from the substitute " +
-                    "and leaves this Shader unchanged.",
-                    OmniShaderGenerator.ReadDeclaredShaderName(source) ?? "(unknown)", sourcePath);
-                return false;
+                OmniFixedFunctionShaderConversion.Classification fixedFunction =
+                    OmniFixedFunctionShaderConversion.Classify(document);
+                if (!fixedFunction.IsConvertible)
+                {
+                    error = OmniL10n.Tr(
+                        "Fixed-function Shader cannot be converted by Omni. Material conversion was not started. " +
+                        "Shader={0}, Path={1}. Reason: {2}. A Shader without shader programs (HLSLPROGRAM/CGPROGRAM) is " +
+                        "converted only when every Pass writes no color (ColorMask 0) and has only render state (Cull, " +
+                        "ZWrite, ZTest, ZClip, Offset 0, Blend, BlendOp, ColorMask, AlphaToMask Off, Conservative, " +
+                        "Stencil) besides Name, Tags and LOD; Omni then adds a vertex program with the logarithmic " +
+                        "(Radial) projection. To use this Shader with logarithmic rendering, write a URP Shader with an " +
+                        "HLSLPROGRAM Pass that keeps the same render state and declares the same Properties, and register " +
+                        "it as the substitute for this Shader in an OmniRadialShaderSubstitutes asset " +
+                        "(Create > Omni > Radial Shader Substitutes). Omni generates the Radial version from the " +
+                        "substitute and leaves this Shader unchanged.",
+                        OmniShaderGenerator.ReadDeclaredShaderName(source) ?? "(unknown)", sourcePath,
+                        fixedFunction.Reason);
+                    return false;
+                }
+
+                // パッチ結果が別の本文のものだと、プログラムを足していない Pass を「変換済み」と通してしまいます。
+                if (patched.FixedFunctionConvertedPasses != CountPasses(document))
+                {
+                    error = OmniL10n.Tr(
+                        "ShaderLab could not be validated before Omni conversion. Path={0}, Position={1}, Error={2}",
+                        sourcePath, -1, "The patch result does not match the source.");
+                    return false;
+                }
+
+                fixedFunctionConverted = true;
             }
 
             if (patched.LightingContractFailed)
@@ -187,6 +208,12 @@ namespace Omni.Editor.Manager
                     "URP Lit physical lighting contract is unavailable; conversion is aborted. Path={0}, Error={1}",
                     sourcePath, patched.LightingContractFailureReason ?? "unknown");
                 return false;
+            }
+
+            // 固定機能の Pass に足すプログラムは照明を使わない（色を出さない）ので、Lit の照明の約束は要りません。
+            if (fixedFunctionConverted)
+            {
+                return true;
             }
 
             bool hasCgProgram = false;
@@ -234,7 +261,8 @@ namespace Omni.Editor.Manager
         /// <summary>
         /// Pass はあるが、どこにも Shader のプログラム（HLSLPROGRAM／CGPROGRAM、HLSLINCLUDE／CGINCLUDE）が無い、
         /// 固定機能だけの Shader なら true です。UsePass（別の Shader の Pass を使う）を含む Shader は、
-        /// 参照先にプログラムがあり得るので含めません。
+        /// 参照先にプログラムがあり得るので含めません。変換できるか（色を書かず描画の状態だけの Pass か）は
+        /// <see cref="OmniFixedFunctionShaderConversion.Classify"/> が決めます。
         /// </summary>
         internal static bool IsFixedFunctionOnly(ShaderLabDocument document)
         {
@@ -259,6 +287,14 @@ namespace Omni.Editor.Manager
             }
 
             return hasPass;
+        }
+
+        private static int CountPasses(ShaderLabDocument document)
+        {
+            int count = 0;
+            for (int s = 0; s < document.Shader.SubShaders.Count; s++)
+                count += document.Shader.SubShaders[s].Passes.Count;
+            return count;
         }
 
         // TMP の ShaderLab Shader は全て "TextMeshPro/" の下に宣言されています。置き場所やファイル名は写しで変わるので、宣言名で見分けます。

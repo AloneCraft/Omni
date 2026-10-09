@@ -212,6 +212,11 @@ namespace Omni.Editor.Manager.Radial
             internal int InjectedCount;
             internal bool LightingContractFailed;
             internal string LightingContractFailureReason;
+            /// <summary>固定機能だけの Shader かどうかと、変換できるかの判定（<see cref="OmniFixedFunctionShaderConversion"/>）。</summary>
+            internal OmniFixedFunctionShaderConversion.Classification FixedFunction =
+                OmniFixedFunctionShaderConversion.Classification.NotFixedFunction;
+            /// <summary>Radial のプログラムを足した、固定機能の Pass の数です。</summary>
+            internal int FixedFunctionConvertedPasses;
             internal readonly List<PassDiagnostic> Diagnostics = new List<PassDiagnostic>();
             /// <summary>別シェーダーを名前で参照していて、変換が届かない箇所。</summary>
             internal readonly List<string> UnreachableReferences = new List<string>();
@@ -255,6 +260,7 @@ namespace Omni.Editor.Manager.Radial
                                              profile.PackagePrefixes, profile.FullscreenMarkerPaths);
             var edits = new List<Edit>();
             string sourceDir = HlslIncludeResolver.DirectoryOf(sourcePath);
+            result.FixedFunction = OmniFixedFunctionShaderConversion.Classify(doc);
 
             AddShaderNameEdit(doc, uniqueShaderName, edits);
             AddSubShaderTagEdits(source, doc, edits);
@@ -400,6 +406,33 @@ namespace Omni.Editor.Manager.Radial
                     props.CloseBrace,
                     missing.ToString().TrimEnd() + "\n    "));
             }
+        }
+
+        /// <summary>
+        /// Radial の頂点のプログラムを持つ Shader に足す Material property（<see cref="RadialProperties"/> と
+        /// <see cref="RadialTransformProperties"/>）の名前と HLSL の型を、足す順に返します。固定機能の Pass に足すプログラムが
+        /// UnityPerMaterial へ同じ property を宣言するのに使います（Properties と cbuffer の食い違いを作らないため、宣言は1か所から作ります）。
+        /// </summary>
+        internal static List<KeyValuePair<string, string>> RadialMaterialPropertyDeclarations()
+        {
+            var declarations = new List<KeyValuePair<string, string>>();
+            string[] lines = Lf(RadialProperties + RadialTransformProperties).Split('\n');
+            foreach (string line in lines)
+            {
+                int nameStart = line.IndexOf("_RadialGlobal_", StringComparison.Ordinal);
+                if (nameStart < 0) continue;
+                int nameEnd = line.IndexOf('(', nameStart);
+                int typeStart = line.IndexOf(", ", nameEnd, StringComparison.Ordinal) + 2;
+                int typeEnd = line.IndexOf(')', typeStart);
+                string type = line.Substring(typeStart, typeEnd - typeStart);
+                string hlslType = type == "Vector" ? "float4" : type == "Float" ? "float" : null;
+                if (hlslType == null)
+                    throw new InvalidOperationException("Unsupported Radial property type: " + line.Trim());
+                declarations.Add(new KeyValuePair<string, string>(
+                    line.Substring(nameStart, nameEnd - nameStart), hlslType));
+            }
+
+            return declarations;
         }
 
         // ── パッチ 3: SubShader タグ ────────────────────────────────
@@ -751,7 +784,21 @@ namespace Omni.Editor.Manager.Radial
                 {
                     if (pass.Programs.Count == 0)
                     {
-                        // R9: プログラムを持たない Pass{}。何もしません。
+                        // R9: プログラムを持たない Pass{}。固定機能だけの Shader で、変換できる（色を書かず、描画の状態だけの）
+                        //     Pass なら、Radial の頂点の写像と深度を持つプログラムを末尾に足します。描画の状態には触れません。
+                        //     ほかは何もしません（変換できない固定機能の Shader は OmniShaderPipelineValidator が拒否します）。
+                        if (result.FixedFunction.IsConvertible)
+                        {
+                            OmniFixedFunctionShaderConversion.BuildProgramEdit(
+                                source, pass, profile.CoreIncludePath, FullRadialRuntimeInclude,
+                                RadialMaterialPropertyDeclarations(), out int start, out int end, out string program);
+                            edits.Add(Edit.Replace(start, end, program));
+                            result.InjectedCount++;
+                            result.FixedFunctionConvertedPasses++;
+                            result.Diagnostics.Add(Diag(sub, pass, InjectionOutcome.Injected));
+                            continue;
+                        }
+
                         result.Diagnostics.Add(Diag(sub, pass, InjectionOutcome.SkippedNoProgram));
                         continue;
                     }
@@ -1025,7 +1072,8 @@ namespace Omni.Editor.Manager.Radial
 
                 edits.Add(Edit.Insert(
                     insertAt,
-                    BuildScenePickingPasses(profile, addPicking, addSceneSelection)));
+                    BuildScenePickingPasses(
+                        profile, addPicking, addSceneSelection, result.FixedFunction.IsConvertible)));
             }
         }
 
@@ -1065,17 +1113,24 @@ namespace Omni.Editor.Manager.Radial
         /// PickingとSceneSelectionPassは独立に判定し、既存パスを重複させず欠けた側だけを追加します。
         /// Shader target の分岐は URP の <c>DOTS.hlsl</c> と一致させ、Android、WebGL、UWP の
         /// 対応 variant を無条件の Shader Model 4.5 で除外しないようにします。
+        /// <para>
+        /// 固定機能だけの Shader（<paramref name="resetInheritedState"/>）は、Stencil や ColorMask 0 を SubShader に置くことが多く、
+        /// 足すパスがそれを受け継ぐと ID の色を書けず（ColorMask 0）、ステンシルも書いてしまいます。そのときだけ、色の書き込み・
+        /// 合成・ステンシルを既定へ戻します（変換を許すのは Offset 0 と AlphaToMask Off だけなので、それらは戻しません）。
+        /// </para>
         /// </summary>
         private static string BuildScenePickingPasses(
             RadialPipelineProfile profile,
             bool addPicking,
-            bool addSceneSelection)
+            bool addSceneSelection,
+            bool resetInheritedState)
         {
+            string stateReset = resetInheritedState ? PickingInheritedStateReset : string.Empty;
             var builder = new StringBuilder();
             if (addPicking)
             {
                 builder.Append(BuildScenePickingPass(
-                    profile, "ScenePickingPass", "Picking", "OmniPickingPickFrag"));
+                    profile, "ScenePickingPass", "Picking", "OmniPickingPickFrag", stateReset));
             }
 
             if (addSceneSelection)
@@ -1084,11 +1139,22 @@ namespace Omni.Editor.Manager.Radial
                     profile,
                     "SceneSelectionPass",
                     "SceneSelectionPass",
-                    "OmniPickingSelectionFrag"));
+                    "OmniPickingSelectionFrag",
+                    stateReset));
             }
 
             return Lf(builder.ToString());
         }
+
+        // 固定機能だけの Shader の SubShader から受け継ぐ描画の状態を、選択・Picking のパスでは既定へ戻します。
+        private const string PickingInheritedStateReset =
+            "            ColorMask RGBA\n" +
+            "            Blend Off\n" +
+            "            Stencil\n" +
+            "            {\n" +
+            "                Comp Always\n" +
+            "                Pass Keep\n" +
+            "            }\n";
 
         /// <summary>
         /// 逐語的文字列のテンプレートは、このファイルのチェックアウト時の改行（autocrlfでCRLF）を
@@ -1100,7 +1166,8 @@ namespace Omni.Editor.Manager.Radial
             RadialPipelineProfile profile,
             string passName,
             string lightMode,
-            string fragmentName) => $@"
+            string fragmentName,
+            string stateReset) => $@"
         Pass
         {{
             Name ""{passName}""
@@ -1108,7 +1175,7 @@ namespace Omni.Editor.Manager.Radial
             ZWrite On
             ZTest LEqual
             Cull Off
-
+{stateReset}
             HLSLPROGRAM
             #if UNITY_PLATFORM_ANDROID || (UNITY_PLATFORM_WEBGL && !SHADER_API_WEBGPU) || UNITY_PLATFORM_UWP
                 #pragma target 3.5

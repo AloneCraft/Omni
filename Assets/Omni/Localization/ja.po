@@ -4413,3 +4413,24 @@ msgstr "VFX を {0} 件取り込み直しました。すべてにパッチが当
 
 msgid "Reimported {0} VFX. {1} of them still have no Radial patch (they use an output that the patcher does not support):"
 msgstr "VFX を {0} 件取り込み直しました。そのうち {1} 件は、まだパッチがありません（patcher が対応しない出力を使っています）:"
+
+msgid "Fixed-function Shader cannot be converted by Omni. Material conversion was not started. Shader={0}, Path={1}. Reason: {2}. A Shader without shader programs (HLSLPROGRAM/CGPROGRAM) is converted only when every Pass writes no color (ColorMask 0) and has only render state (Cull, ZWrite, ZTest, ZClip, Offset 0, Blend, BlendOp, ColorMask, AlphaToMask Off, Conservative, Stencil) besides Name, Tags and LOD; Omni then adds a vertex program with the logarithmic (Radial) projection. To use this Shader with logarithmic rendering, write a URP Shader with an HLSLPROGRAM Pass that keeps the same render state and declares the same Properties, and register it as the substitute for this Shader in an OmniRadialShaderSubstitutes asset (Create > Omni > Radial Shader Substitutes). Omni generates the Radial version from the substitute and leaves this Shader unchanged."
+msgstr "固定機能の Shader は Omni で変換できません。Material の変換は始めていません。Shader={0}, Path={1}。理由: {2}。Shader のプログラム（HLSLPROGRAM／CGPROGRAM）の無い Shader を変換するのは、全ての Pass が色を書かず（ColorMask 0）、Name・Tags・LOD のほかは描画の状態（Cull、ZWrite、ZTest、ZClip、Offset 0、Blend、BlendOp、ColorMask、AlphaToMask Off、Conservative、Stencil）だけを持つときです。そのとき Omni は対数（Radial）の写像を持つ頂点のプログラムを足します。この Shader を対数レンダリングで使うには、同じ描画の状態と同じ Properties を持ち、HLSLPROGRAM の Pass で描く URP の Shader を作り、OmniRadialShaderSubstitutes の資産（Create > Omni > Radial Shader Substitutes）で、この Shader の代わりとして登録してください。Omni は代わりの Shader から Radial 版を生成し、この Shader は変えません。"
+
+msgid "{0} is for the render pipeline '{1}'"
+msgstr "{0} はレンダーパイプライン '{1}' 用です"
+
+msgid "{0} has LightMode '{1}'. Omni converts only Passes drawn as SRPDefaultUnlit, UniversalForward or UniversalForwardOnly"
+msgstr "{0} の LightMode は '{1}' です。Omni が変換するのは、SRPDefaultUnlit、UniversalForward、UniversalForwardOnly として描かれる Pass だけです"
+
+msgid "{0} writes color: its ColorMask is not the constant 0. Omni cannot reproduce the color of a fixed-function Pass"
+msgstr "{0} は色を書きます（ColorMask が定数の 0 ではありません）。Omni は固定機能の Pass の色を再現できません"
+
+msgid "{0} uses '{1}'. The converted Pass writes the Radial depth of each pixel (SV_Depth), and the GPU does not apply Offset to that depth"
+msgstr "{0} は '{1}' を使います。変換した Pass は画素ごとの Radial の深度（SV_Depth）を書き、GPU はその深度に Offset を適用しません"
+
+msgid "{0} uses '{1}'. The converted Pass outputs alpha 0, which would change the samples that AlphaToMask writes"
+msgstr "{0} は '{1}' を使います。変換した Pass はアルファ 0 を出すので、AlphaToMask が書くサンプルが変わってしまいます"
+
+msgid "{0} uses '{1}', which is not render state (fixed-function texturing or lighting, or a command Omni does not know)"
+msgstr "{0} は '{1}' を使います。これは描画の状態ではありません（固定機能のテクスチャの合成やライティング、または Omni の知らない命令です）"
