@@ -13,6 +13,24 @@ namespace Omni.Editor.BatchRendering
     {
         public int callbackOrder => 10000;
 
+        /// <summary>
+        /// sidecar の不足・古さ（<c>BRG sidecar is missing/stale</c>、<c>Scene BRG manifest is missing</c>）は、Scene の処理で初めて分かる。
+        /// このときだけ、直し方（Manager の Scene BRG タブで全体生成）を添える。Material や Shader の失敗には、効かない直し方を添えない。
+        /// </summary>
+        internal static string ComposeFailureMessage(string reason)
+        {
+            if (!IsSidecarRelated(reason)) return reason;
+            return reason + " " + OmniL10n.Tr(
+                "Open Omni Manager > Scene BRG, press \"Generate Scene BRG sidecars\" to rebuild the sidecars, then build again.");
+        }
+
+        internal static bool IsSidecarRelated(string reason)
+        {
+            return reason != null &&
+                   (reason.StartsWith("BRG sidecar is ", System.StringComparison.Ordinal) ||
+                    reason.StartsWith("Scene BRG manifest is missing", System.StringComparison.Ordinal));
+        }
+
         /// <summary>元Sceneを保存せず、Build Pipeline内のSceneコピーだけへManifestを追加します。</summary>
         public void OnProcessScene(Scene scene, BuildReport report)
         {
@@ -21,9 +39,7 @@ namespace Omni.Editor.BatchRendering
                     out List<RadialBrgMaterialManifestEntry> entries,
                     out string reason))
             {
-                // sidecar の不足・古さは、Scene の処理で初めて分かる。直し方を添えて止める。
-                throw new BuildFailedException(reason + " " + OmniL10n.Tr(
-                    "Open Omni Manager > Scene BRG, press \"Generate Scene BRG sidecars\" to rebuild the sidecars, then build again."));
+                throw new BuildFailedException(ComposeFailureMessage(reason));
             }
 
             if (entries.Count == 0)

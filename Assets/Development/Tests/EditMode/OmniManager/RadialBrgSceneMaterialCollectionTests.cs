@@ -1295,11 +1295,12 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// Playerへ埋め込むSceneの処理が、sidecarの不足・古さ（BRG sidecar is missing/stale）で止まるとき、
-        /// 利用者が次にすること（ManagerのScene BRGタブで全体生成）を添えます。ビルドが理由だけで止まり、直し方が無い状態にしません。
+        /// Playerへ埋め込むSceneの処理が止まるときの文面です。sidecarの不足・古さには、利用者が次にすること（ManagerのScene BRGタブで
+        /// 全体生成）を添えますが、MaterialやShaderの失敗には添えません（効かない直し方になる）。実際にsidecarの不足へ届く
+        /// Materialを用意できないので、組み立ては<c>ComposeFailureMessage</c>を直接確かめます。
         /// </summary>
         [Test]
-        public void PlayerBuildSceneProcessing_FailureNamesTheRemedy()
+        public void PlayerBuildSceneProcessing_NonSidecarFailure_HasNoSidecarRemedy()
         {
             using (new OmniL10nLocaleScope("en"))
             {
@@ -1318,7 +1319,31 @@ namespace Omni.Editor.Manager.Tests
                 var thrown = Assert.Throws<BuildFailedException>(
                     () => new RadialBrgSceneManifestBuildProcessor().OnProcessScene(scene, null));
 
-                StringAssert.Contains("Generate Scene BRG sidecars", thrown.Message);
+                // この Material は sidecar の不足ではなく「BRG の元の Material か対応する Shader が無い」で止まる。
+                // 効かない直し方（sidecar の全体生成）を添えない。
+                StringAssert.DoesNotContain("Generate Scene BRG sidecars", thrown.Message);
+            }
+        }
+
+        [Test]
+        public void PlayerBuildSceneProcessing_SidecarFailuresNameTheRemedyOthersDoNot()
+        {
+            using (new OmniL10nLocaleScope("en"))
+            {
+                foreach (string reason in new[]
+                         {
+                             "BRG sidecar is missing: Assets/A.mat",
+                             "BRG sidecar is stale: Assets/A.mat; storedHash=a; currentHash=b",
+                             "Scene BRG manifest is missing.",
+                         })
+                {
+                    StringAssert.Contains("Generate Scene BRG sidecars",
+                        RadialBrgSceneManifestBuildProcessor.ComposeFailureMessage(reason), reason);
+                    StringAssert.StartsWith(reason, RadialBrgSceneManifestBuildProcessor.ComposeFailureMessage(reason));
+                }
+
+                const string other = "BRG source Material or supported Shader is missing.";
+                Assert.That(RadialBrgSceneManifestBuildProcessor.ComposeFailureMessage(other), Is.EqualTo(other));
             }
         }
 
