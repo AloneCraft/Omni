@@ -1,4 +1,7 @@
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
 using NUnit.Framework;
 using Omni.Converter;
 using UnityEditor;
@@ -206,6 +209,249 @@ namespace Omni.Editor.Manager.Tests
             Material reloaded=AssetDatabase.LoadAssetAtPath<Material>(path);
             Assert.That(reloaded.shader,Is.SameAs(this.m_Source));
             Assert.That(reloaded.GetShaderPassEnabled("MotionVectors"),Is.False);
+        }
+
+        /// <summary>
+        /// IMPORT-MATERIAL-001。適用中に変えなかったMaterialは、標準へ戻すと .mat がバイト単位で元に戻り、
+        /// 同じMaterialオブジェクトのままです。古いURPで保存されたMaterial（今のShaderが宣言するPropertyの一部を
+        /// 持たない）や、Shaderが宣言しないkeywordを保存したMaterial（URP 3D SampleのControlPanel_Matの_EMISSION）
+        /// では、Shaderの代入やkeywordの設定でUnityが既定値のPropertyを補い、宣言の無いkeywordを落とすため、
+        /// APIで戻すだけでは往復の後に追跡ファイルへ差分が残っていました（取り込み試験のTerminalで24件）。
+        /// 同一性は参照の一致（Is.SameAs）ではなくEntityIdと == で見ます。Unity 6000.6.4f1では、Materialを
+        /// 保存するとLoadAssetAtPathやRenderer.sharedMaterialが別のC#の包みを返すためです（中身は同じ1つ）。
+        /// </summary>
+        [Test]
+        public void ApplyAndRevert_UntouchedMaterial_RestoresTheOriginalFileByteForByteOnTheSameMaterial()
+        {
+            const string UndeclaredKeyword="_OMNI_TEST_KEYWORD_THE_SHADER_DOES_NOT_DECLARE";
+            OmniShaderCatalogResolver.ResetForTests();
+            Shader radialLit=RadialTestShaders.Load("Shaders/Lit.shader");
+            OmniShaderCatalogResolver.SetPairForTests(this.m_Source,radialLit);
+
+            Material material=CreateStaleMaterial("UntouchedRoundTrip",UndeclaredKeyword,out List<string> removed);
+            string path=AssetDatabase.GetAssetPath(material);
+            string fullPath=Path.GetFullPath(path);
+            byte[] original=File.ReadAllBytes(fullPath);
+            EntityId id=material.GetEntityId();
+            GameObject owner=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Renderer renderer=owner.GetComponent<Renderer>();
+            renderer.sharedMaterial=material;
+            try
+            {
+                OmniMaterialShaderSwitchService.Result applied=OmniMaterialShaderSwitchService.Apply(
+                    OmniMaterialShaderSwitchService.Analyze(new[] { material }));
+                Assert.That(applied.Succeeded,Is.True,applied.Reason);
+                Assert.That(material.shader,Is.SameAs(radialLit));
+                Assert.That(File.ReadAllBytes(fullPath),Is.Not.EqualTo(original));
+
+                OmniMaterialShaderSwitchService.Result reverted=OmniMaterialShaderSwitchService.RevertAll(false);
+                Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
+                {
+                    //.matは元とバイト単位で同じです
+                    Assert.That(File.ReadAllBytes(fullPath),Is.EqualTo(original));
+                    Assert.That(EditorUtility.IsDirty(material),Is.False);
+                }
+                {
+                    //同じMaterialのままで、ロード済みSceneのRendererも同じMaterialを指します
+                    Assert.That(material!=null,Is.True);
+                    Assert.That(material.GetEntityId(),Is.EqualTo(id));
+                    Material loaded=AssetDatabase.LoadAssetAtPath<Material>(path);
+                    Assert.That(loaded.GetEntityId(),Is.EqualTo(id));
+                    Assert.That(renderer.sharedMaterial.GetEntityId(),Is.EqualTo(id));
+                    Assert.That(CountLoadedMaterialsAt(path),Is.EqualTo(1));
+                }
+                {
+                    //Shader、Queue、keyword（宣言の無いものを含む）、Pass、Propertyが元へ戻ります
+                    Assert.That(material.shader,Is.SameAs(this.m_Source));
+                    Assert.That(GetSerializedQueue(material),Is.EqualTo(-1));
+                    Assert.That(InvalidKeywords(material),Does.Contain(UndeclaredKeyword));
+                    List<string> saved=SavedPropertyNames(material);
+                    foreach(string name in removed)
+                    {
+                        Assert.That(saved,Does.Not.Contain(name));
+                    }
+                    Assert.That(saved.Exists(name=>name.StartsWith("_RadialGlobal_")),Is.False);
+                    Assert.That(OmniMaterialShaderSwitchService.IsApplied(material),Is.False);
+                }
+                {
+                    //その後に保存しても変わりません
+                    EditorUtility.SetDirty(material);
+                    AssetDatabase.SaveAssets();
+                    Assert.That(File.ReadAllBytes(fullPath),Is.EqualTo(original));
+                }
+                {
+                    //書き込みは同じ1つのMaterialに届きます（Rendererから読んでも同じ値）
+                    material.SetFloat("_Smoothness",0.25f);
+                    Assert.That(renderer.sharedMaterial.GetFloat("_Smoothness"),Is.EqualTo(0.25f));
+                    Assert.That(AssetDatabase.LoadAssetAtPath<Material>(path).GetFloat("_Smoothness"),Is.EqualTo(0.25f));
+                }
+            }
+            finally
+            {
+                if(this.m_Store.Entries.Count>0)
+                {
+                    OmniMaterialShaderSwitchService.RevertAll(false);
+                }
+                Object.DestroyImmediate(owner);
+            }
+        }
+
+        /// <summary>
+        /// 対数の間にMaterialが描かれても、標準へ戻すと .mat がバイト単位で元に戻ります。Unityは描くときに、
+        /// Shaderが宣言していて保存されていないProperty（Radialの <c>_RadialGlobal_*</c> など）を既定値で書き足し、
+        /// URPが決めるPass（MotionVectors）を有効にします。これを利用者の編集とみなすと、Scene View を開いて
+        /// いるだけで上書きされなくなっていました（隔離プロジェクトのGUIのEditorで確認）。ここでは描画と、
+        /// 描画が行う書き足しの両方を起こします。
+        /// </summary>
+        [Test]
+        public void ApplyAndRevert_UntouchedMaterialRenderedWhileApplied_RestoresTheOriginalFileByteForByte()
+        {
+            const string UndeclaredKeyword="_OMNI_TEST_KEYWORD_THE_SHADER_DOES_NOT_DECLARE";
+            OmniShaderCatalogResolver.ResetForTests();
+            Shader radialLit=RadialTestShaders.Load("Shaders/Lit.shader");
+            OmniShaderCatalogResolver.SetPairForTests(this.m_Source,radialLit);
+
+            Material material=CreateStaleMaterial("RenderedRoundTrip",UndeclaredKeyword,out _);
+            material.SetShaderPassEnabled("MotionVectors",false);
+            EditorUtility.SetDirty(material);
+            AssetDatabase.SaveAssets();
+            string path=AssetDatabase.GetAssetPath(material);
+            string fullPath=Path.GetFullPath(path);
+            byte[] original=File.ReadAllBytes(fullPath);
+            EntityId id=material.GetEntityId();
+            GameObject owner=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            owner.transform.position=new Vector3(0f,0f,5f);
+            owner.GetComponent<Renderer>().sharedMaterial=material;
+            var cameraObject=new GameObject("RenderedRoundTripCamera");
+            Camera camera=cameraObject.AddComponent<Camera>();
+            // 描画先を専用のRenderTextureにする。既定のままだとEditorのGame Viewの大きさと合わず、
+            // 「The dimensions or sample count of attachment 1 do not match RenderPass specifications」のErrorログでテストが失敗する。
+            RenderTexture target=RenderTexture.GetTemporary(64,64,16);
+            camera.targetTexture=target;
+            try
+            {
+                Assert.That(OmniMaterialShaderSwitchService.Apply(
+                    OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
+                Assert.That(material.shader,Is.SameAs(radialLit));
+                int savedAfterApply=SavedPropertyNames(material).Count;
+                {
+                    //描画と、描画が行う書き足し（宣言済みPropertyの既定値、MotionVectorsの有効化）を起こします
+                    camera.Render();
+                    List<string> saved=SavedPropertyNames(material);
+                    for(int index=0;index<radialLit.GetPropertyCount();index++)
+                    {
+                        string name=radialLit.GetPropertyName(index);
+                        if(saved.Contains(name))
+                        {
+                            continue;
+                        }
+                        switch(radialLit.GetPropertyType(index))
+                        {
+                            case UnityEngine.Rendering.ShaderPropertyType.Float:
+                            case UnityEngine.Rendering.ShaderPropertyType.Range:
+                                material.SetFloat(name,radialLit.GetPropertyDefaultFloatValue(index));
+                                break;
+                            case UnityEngine.Rendering.ShaderPropertyType.Color:
+                            case UnityEngine.Rendering.ShaderPropertyType.Vector:
+                                material.SetVector(name,radialLit.GetPropertyDefaultVectorValue(index));
+                                break;
+                        }
+                    }
+                    material.SetShaderPassEnabled("MotionVectors",true);
+                    EditorUtility.SetDirty(material);
+                    AssetDatabase.SaveAssets();
+                    Assert.That(SavedPropertyNames(material).Count,Is.GreaterThan(savedAfterApply),
+                        "The Radial Shader must declare Properties the applied Material does not save.");
+                }
+
+                OmniMaterialShaderSwitchService.Result reverted=OmniMaterialShaderSwitchService.RevertAll(false);
+                Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
+                Assert.That(File.ReadAllBytes(fullPath),Is.EqualTo(original));
+                Assert.That(material.GetEntityId(),Is.EqualTo(id));
+                Assert.That(material.shader,Is.SameAs(this.m_Source));
+                Assert.That(material.GetShaderPassEnabled("MotionVectors"),Is.False);
+                Assert.That(InvalidKeywords(material),Does.Contain(UndeclaredKeyword));
+            }
+            finally
+            {
+                if(this.m_Store.Entries.Count>0)
+                {
+                    OmniMaterialShaderSwitchService.RevertAll(false);
+                }
+                camera.targetTexture=null;
+                RenderTexture.ReleaseTemporary(target);
+                Object.DestroyImmediate(cameraObject);
+                Object.DestroyImmediate(owner);
+            }
+        }
+
+        /// <summary>
+        /// 適用中に利用者がMaterialを編集していたら、適用前の保存内容では上書きせず、編集を残します。
+        /// 判定は適用直後の保存内容との一致で、1か所でも違えばAPIで戻すだけにします。
+        /// </summary>
+        [Test]
+        public void ApplyAndRevert_MaterialEditedWhileApplied_KeepsTheEditInsteadOfTheSavedForm()
+        {
+            const string UndeclaredKeyword="_OMNI_TEST_KEYWORD_THE_SHADER_DOES_NOT_DECLARE";
+            OmniShaderCatalogResolver.ResetForTests();
+            Shader radialLit=RadialTestShaders.Load("Shaders/Lit.shader");
+            OmniShaderCatalogResolver.SetPairForTests(this.m_Source,radialLit);
+
+            Material material=CreateStaleMaterial("EditedRoundTrip",UndeclaredKeyword,out _);
+            string path=AssetDatabase.GetAssetPath(material);
+            EntityId id=material.GetEntityId();
+            Color originalColor=material.GetColor("_BaseColor");
+            var editedColor=new Color(0.8f,0.1f,0.2f,1f);
+            Assert.That(originalColor,Is.Not.EqualTo(editedColor));
+
+            Assert.That(OmniMaterialShaderSwitchService.Apply(
+                OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
+            material.SetColor("_BaseColor",editedColor);
+            EditorUtility.SetDirty(material);
+            AssetDatabase.SaveAssets();
+
+            OmniMaterialShaderSwitchService.Result reverted=OmniMaterialShaderSwitchService.RevertAll(false);
+            Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
+            Assert.That(material.GetEntityId(),Is.EqualTo(id));
+            Assert.That(material.shader,Is.SameAs(this.m_Source));
+            AssertColor(material.GetColor("_BaseColor"),editedColor);
+            AssertColor(AssetDatabase.LoadAssetAtPath<Material>(path).GetColor("_BaseColor"),editedColor);
+            Assert.That(OmniMaterialShaderSwitchService.IsApplied(material),Is.False);
+        }
+
+        /// <summary>
+        /// 適用前の保存内容（EditorJsonUtility.ToJson）はShaderとTextureの参照をinstance IDで持ち、Editorを開き直すと無効になる。
+        /// 台帳に残った記録が別のEditorの起動のものなら、上書きせずAPIで戻し、Shaderを壊さない（nullのピンクにしない）。
+        /// </summary>
+        [Test]
+        public void ApplyAndRevert_RecordFromAnotherEditorSession_FallsBackToTheApiRestoreWithoutBreakingReferences()
+        {
+            const string UndeclaredKeyword="_OMNI_TEST_KEYWORD_THE_SHADER_DOES_NOT_DECLARE";
+            OmniShaderCatalogResolver.ResetForTests();
+            Shader radialLit=RadialTestShaders.Load("Shaders/Lit.shader");
+            OmniShaderCatalogResolver.SetPairForTests(this.m_Source,radialLit);
+
+            Material material=CreateStaleMaterial("OtherSessionRoundTrip",UndeclaredKeyword,out _);
+            string path=AssetDatabase.GetAssetPath(material);
+            Color originalColor=material.GetColor("_BaseColor");
+
+            Assert.That(OmniMaterialShaderSwitchService.Apply(
+                OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
+            Assert.That(this.m_Store.Entries,Has.Count.EqualTo(1));
+            OmniMaterialShaderMappingStore.Entry entry=this.m_Store.Entries[0];
+            Assert.That(entry.OriginalStateJson,Is.Not.Empty);
+            Assert.That(entry.OriginalStateSession,Is.EqualTo(OmniMaterialShaderSwitchService.CurrentEditorSession()),
+                "記録は今のEditorの起動の識別子で書かれる");
+
+            // Editorを開き直した後の台帳を再現する（instance IDが失効した記録）。
+            entry.OriginalStateSession="another-editor-session";
+            OmniMaterialShaderSwitchService.Result reverted=OmniMaterialShaderSwitchService.RevertAll(false);
+            Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
+            Assert.That(material.shader,Is.SameAs(this.m_Source),"Shaderの参照が壊れていない");
+            AssertColor(material.GetColor("_BaseColor"),originalColor);
+            Material saved=AssetDatabase.LoadAssetAtPath<Material>(path);
+            Assert.That(saved.shader,Is.SameAs(this.m_Source));
+            Assert.That(OmniMaterialShaderSwitchService.IsApplied(material),Is.False);
         }
 
         [Test]
@@ -918,6 +1164,117 @@ namespace Omni.Editor.Manager.Tests
                 //URP 資産が無ければ空
                 Assert.That(OmniMaterialShaderSwitchService.CollectRenderObjectsOverrideMaterials(null),Is.Empty);
             }
+        }
+
+        /// <summary>
+        /// 古いURPで保存された形のMaterialを作ります。今のShaderが宣言するFloat Propertyのうち既定値のものを
+        /// 最大3件外し（URPの版が上がって増えたPropertyに当たる）、Shaderが宣言しないkeywordを
+        /// <c>m_InvalidKeywords</c>へ足して読み込み直します。読み込み直した後に保存し直しても .mat が
+        /// 変わらないこと（差分が切替で生まれること）も確かめます。
+        /// </summary>
+        private Material CreateStaleMaterial(string name,string undeclaredKeyword,out List<string> removed)
+        {
+            Material material=CreateMaterial(name,this.m_Source);
+            // URPは新しいMaterialの取り込みでAssetVersionのsub-assetを足します（未保存）。先に保存してファイルへ
+            // 含めます。含めないと、書き換えた後の取り込みでまた足され、保存し直すだけでファイルが変わります。
+            AssetDatabase.SaveAssets();
+            string path=AssetDatabase.GetAssetPath(material);
+            string fullPath=Path.GetFullPath(path);
+            removed=WriteStaleSerialization(fullPath,this.m_Source,undeclaredKeyword);
+            AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate);
+            material=AssetDatabase.LoadAssetAtPath<Material>(path);
+            byte[] original=File.ReadAllBytes(fullPath);
+            Assert.That(removed,Is.Not.Empty);
+            List<string> saved=SavedPropertyNames(material);
+            foreach(string removedName in removed)
+            {
+                Assert.That(saved,Does.Not.Contain(removedName));
+            }
+            Assert.That(InvalidKeywords(material),Does.Contain(undeclaredKeyword));
+            EditorUtility.SetDirty(material);
+            AssetDatabase.SaveAssets();
+            Assert.That(File.ReadAllBytes(fullPath),Is.EqualTo(original),
+                "Re-saving the untouched Material changed it, so the difference is not made by the switch.");
+            return material;
+        }
+
+        private static List<string> WriteStaleSerialization(string fullPath,Shader shader,string undeclaredKeyword)
+        {
+            string text=File.ReadAllText(fullPath,new UTF8Encoding(false));
+            string newline=text.Contains("\r\n")?"\r\n":"\n";
+            var lines=new List<string>(text.Split(new[] { newline },System.StringSplitOptions.None));
+            var removed=new List<string>();
+            bool inFloats=false;
+            for(int index=0;index<lines.Count&&removed.Count<3;index++)
+            {
+                string line=lines[index];
+                if(line=="    m_Floats:")
+                {
+                    inFloats=true;
+                    continue;
+                }
+                if(!line.StartsWith("    - "))
+                {
+                    inFloats=false;
+                }
+                int colon=line.IndexOf(':');
+                if(!inFloats||colon<=6)
+                {
+                    continue;
+                }
+                string name=line.Substring(6,colon-6);
+                int propertyIndex=shader.FindPropertyIndex(name);
+                if(propertyIndex<0)
+                {
+                    continue;
+                }
+                UnityEngine.Rendering.ShaderPropertyType type=shader.GetPropertyType(propertyIndex);
+                if(type!=UnityEngine.Rendering.ShaderPropertyType.Float&&
+                    type!=UnityEngine.Rendering.ShaderPropertyType.Range)
+                {
+                    continue;
+                }
+                if(!float.TryParse(line.Substring(colon+1).Trim(),NumberStyles.Float,CultureInfo.InvariantCulture,
+                        out float value)||
+                    value!=shader.GetPropertyDefaultFloatValue(propertyIndex))
+                {
+                    continue;
+                }
+                lines.RemoveAt(index);
+                index--;
+                removed.Add(name);
+            }
+            int invalid=lines.IndexOf("  m_InvalidKeywords: []");
+            Assert.That(invalid,Is.GreaterThanOrEqualTo(0),"The new Material must have an empty m_InvalidKeywords line.");
+            lines[invalid]="  m_InvalidKeywords:";
+            lines.Insert(invalid+1,"  - "+undeclaredKeyword);
+            File.WriteAllText(fullPath,string.Join(newline,lines),new UTF8Encoding(false));
+            return removed;
+        }
+
+        private static List<string> InvalidKeywords(Material material)
+        {
+            var keywords=new List<string>();
+            SerializedProperty array=new SerializedObject(material).FindProperty("m_InvalidKeywords");
+            for(int index=0;array!=null&&index<array.arraySize;index++)
+            {
+                keywords.Add(array.GetArrayElementAtIndex(index).stringValue);
+            }
+            return keywords;
+        }
+
+        /// <summary>そのパスの資産として読み込まれているMaterialの数です（同じ資産の2つ目が生まれていないことを見ます）。</summary>
+        private static int CountLoadedMaterialsAt(string path)
+        {
+            int count=0;
+            foreach(Material loaded in Resources.FindObjectsOfTypeAll<Material>())
+            {
+                if(string.Equals(AssetDatabase.GetAssetPath(loaded),path,System.StringComparison.Ordinal))
+                {
+                    count++;
+                }
+            }
+            return count;
         }
 
         private static int GetSerializedQueue(Material material)

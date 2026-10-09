@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -193,6 +194,7 @@ namespace Omni.Converter{
                     AssetDatabase.SaveAssets();
                     // 最初の保存でURPが検証し直した後の状態を、適用後の基準として取り直します。
                     CaptureAppliedState(item.Material,entry);
+                    entry.AppliedStateHash=ComputeComparableStateHash(item.Material);
                     EditorUtility.SetDirty(store);
                 }
 
@@ -464,6 +466,8 @@ namespace Omni.Converter{
                 }else if(IsRadialShader(material)){
                     entry.OmniShader=current;
                     CaptureAppliedState(material,entry);
+                    // Omniの適用の外でShaderが替わったので、適用前の保存内容での上書きはしません（APIで戻します）。
+                    entry.AppliedStateHash=string.Empty;
                     AddDetail(details,OmniL10n.Tr(
                         "Material uses a different logarithmic Shader; updated the record: {0}",
                         path));
@@ -682,8 +686,13 @@ namespace Omni.Converter{
             Undo.RecordObject(store,"Omni: Restore Original Shaders");
             var restoredQueues=new List<int>(entries.Count);
             var restoredPassStates=new List<List<OmniMaterialShaderMappingStore.PassState>>(entries.Count);
+            // 適用前の保存内容で上書きするかは、APIで戻す前の（適用中の）状態で決めます。
+            var exactRestores=new List<OmniMaterialShaderMappingStore.Entry>();
             for(int index=0;index<entries.Count;index++){
                 OmniMaterialShaderMappingStore.Entry entry=entries[index];
+                if(CanRestoreOriginalState(entry)){
+                    exactRestores.Add(entry);
+                }
                 Undo.RecordObject(entry.Material,"Omni: Restore Original Shaders");
                 restoredQueues.Add(RestoreOriginal(
                     entry,false,out List<OmniMaterialShaderMappingStore.PassState> passes));
@@ -745,6 +754,10 @@ namespace Omni.Converter{
                 EditorUtility.SetDirty(entries[index].Material);
             }
             AssetDatabase.SaveAssets();
+            if(RestoreOriginalStates(exactRestores)){
+                AssetDatabase.SaveAssets();
+                Undo.CollapseUndoOperations(undoGroup);
+            }
             RadialGlobalRenderSystem.MarkDirty();
             return new Result(
                 true,entries.Count+bundled.Count+builtInReplacements.Count+
@@ -1713,6 +1726,8 @@ namespace Omni.Converter{
                 OriginalGiFlags=material.globalIlluminationFlags,
                 OriginalPasses=CapturePasses(material),
                 OriginalSavedPropertyNames=CaptureSavedPropertyNames(material),
+                OriginalStateJson=EditorJsonUtility.ToJson(material,false),
+                OriginalStateSession=CurrentEditorSession(),
             };
         }
 
@@ -1796,6 +1811,258 @@ namespace Omni.Converter{
             SetRawRenderQueue(material,restoredRawQueue);
             EditorUtility.SetDirty(material);
             return restoredRawQueue;
+        }
+
+        private const string EditorSessionKey="Omni.MaterialSwitch.EditorSession";
+
+        /// <summary>
+        /// このEditorの起動の識別子です（SessionStateはEditorを開き直すまで残り、Domain Reloadでは消えません）。
+        /// 適用前の保存内容（<see cref="OmniMaterialShaderMappingStore.Entry.OriginalStateJson"/>）のinstance IDが有効な範囲を表します。
+        /// </summary>
+        internal static string CurrentEditorSession(){
+            string id=SessionState.GetString(EditorSessionKey,string.Empty);
+            if(string.IsNullOrEmpty(id)){
+                id=Guid.NewGuid().ToString("N");
+                SessionState.SetString(EditorSessionKey,id);
+            }
+
+            return id;
+        }
+
+        /// <summary>
+        /// 適用前の保存内容で上書きしてよいかを返します。適用直後と今とで、比べる形
+        /// （<see cref="ComputeComparableStateHash"/>）が一致する（適用中に利用者の編集も、外からの書換えも無い）
+        /// ときだけ上書きします。変わっていれば、編集を消さないようにAPIで戻した状態を残します（利用者の編集で
+        /// .mat はどのみち変わるので、Unityが補う既定値のPropertyが残っても見た目は同じです）。
+        /// 編集のあった項目だけを残して他を上書きする混ぜ方はしません。Surface、keyword、Queue、Passは
+        /// 互いに決め合うので、項目ごとに元と今を混ぜると、どの操作でも作られない組み合わせになり得るためです。
+        /// </summary>
+        private static bool CanRestoreOriginalState(OmniMaterialShaderMappingStore.Entry entry){
+            return entry!=null&&entry.Material!=null&&
+                !string.IsNullOrEmpty(entry.OriginalStateJson)&&
+                string.Equals(entry.OriginalStateSession,CurrentEditorSession(),StringComparison.Ordinal)&&
+                !string.IsNullOrEmpty(entry.AppliedStateHash)&&
+                string.Equals(ComputeComparableStateHash(entry.Material),entry.AppliedStateHash,
+                    StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// 適用中の変更が利用者の編集かを見るための、Materialの保存内容のhashです。次の2つは利用者の編集では
+        /// ないので比べる形から外します。
+        /// ・Shaderが宣言していて値が既定値の保存Property：UnityはShaderの代入の後、Materialを描くときに、
+        ///   Shaderが宣言していて保存されていないPropertyを既定値で書き足します（対数の間にSceneやGame Viewが
+        ///   描くだけで <c>_RadialGlobal_*</c> などが増える）。値が既定値なら、無いときと描画は同じです。
+        /// ・URPが決めるPass（<see cref="UrpDerivedPasses"/>）の有効／無効：同じく描くときに有効へ変わります。
+        ///   標準へ戻すときは常に元へ戻す扱いで、APIで戻す経路と同じです。
+        /// Shader・Texture参照はGUIDとlocal idで書くので、Editorを開き直しても同じhashになります。
+        /// </summary>
+        private static string ComputeComparableStateHash(Material material){
+            var builder=new StringBuilder();
+            var serialized=new SerializedObject(material);
+            SerializedProperty iterator=serialized.GetIterator();
+            bool enterChildren=true;
+            while(iterator.Next(enterChildren)){
+                enterChildren=true;
+                string path=iterator.propertyPath;
+                int arrayIndex=Array.IndexOf(SavedPropertyPaths,path);
+                if(arrayIndex>=0){
+                    AppendComparableSavedProperties(
+                        builder,material.shader,iterator.Copy(),SavedPropertyArrays[arrayIndex]);
+                    enterChildren=false;
+                    continue;
+                }
+                if(string.Equals(path,"disabledShaderPasses",StringComparison.Ordinal)&&iterator.isArray){
+                    builder.Append(path).Append('\n');
+                    for(int index=0;index<iterator.arraySize;index++){
+                        string pass=iterator.GetArrayElementAtIndex(index).stringValue;
+                        if(!IsUrpDerivedPass(pass)){
+                            builder.Append(pass).Append('\n');
+                        }
+                    }
+                    enterChildren=false;
+                    continue;
+                }
+                AppendComparableLeaf(builder,iterator);
+            }
+            return ComputeTextHash(builder.ToString());
+        }
+
+        private static readonly string[] SavedPropertyPaths={
+            "m_SavedProperties.m_TexEnvs","m_SavedProperties.m_Ints",
+            "m_SavedProperties.m_Floats","m_SavedProperties.m_Colors",
+        };
+
+        private static bool IsUrpDerivedPass(string disabledPass){
+            // disabledShaderPassesはLightModeの値を大文字で保存します（例: MOTIONVECTORS）。
+            foreach(string pass in UrpDerivedPasses){
+                if(string.Equals(pass,disabledPass,StringComparison.OrdinalIgnoreCase)){
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static void AppendComparableSavedProperties(
+            StringBuilder builder,Shader shader,SerializedProperty array,string kind){
+            builder.Append(array.propertyPath).Append('\n');
+            for(int index=0;index<array.arraySize;index++){
+                SerializedProperty element=array.GetArrayElementAtIndex(index);
+                SerializedProperty nameProperty=element.FindPropertyRelative("first");
+                SerializedProperty value=element.FindPropertyRelative("second");
+                if(nameProperty==null||value==null){
+                    continue;
+                }
+                string name=nameProperty.stringValue;
+                if(IsShaderDefaultValue(shader,name,kind,value)){
+                    continue;
+                }
+                builder.Append(name).Append('=');
+                switch(kind){
+                    case "m_TexEnvs":
+                        AppendComparableReference(builder,value.FindPropertyRelative("m_Texture"));
+                        builder.Append(';').Append(FormatVector(value.FindPropertyRelative("m_Scale").vector2Value))
+                            .Append(';').Append(FormatVector(value.FindPropertyRelative("m_Offset").vector2Value));
+                        break;
+                    case "m_Ints":
+                        builder.Append(value.intValue.ToString(CultureInfo.InvariantCulture));
+                        break;
+                    case "m_Floats":
+                        builder.Append(value.floatValue.ToString("R",CultureInfo.InvariantCulture));
+                        break;
+                    default:
+                        Color color=value.colorValue;
+                        builder.Append(FormatVector(new Vector4(color.r,color.g,color.b,color.a)));
+                        break;
+                }
+                builder.Append('\n');
+            }
+        }
+
+        /// <summary>Shaderが宣言していて、値がShaderの既定値と同じ保存Propertyかを返します。</summary>
+        private static bool IsShaderDefaultValue(Shader shader,string name,string kind,SerializedProperty value){
+            int index=shader!=null?shader.FindPropertyIndex(name):-1;
+            if(index<0){
+                return false;
+            }
+            ShaderPropertyType type=shader.GetPropertyType(index);
+            switch(kind){
+                case "m_TexEnvs":
+                    return type==ShaderPropertyType.Texture&&
+                        value.FindPropertyRelative("m_Texture").objectReferenceValue==null&&
+                        value.FindPropertyRelative("m_Scale").vector2Value==Vector2.one&&
+                        value.FindPropertyRelative("m_Offset").vector2Value==Vector2.zero;
+                case "m_Ints":
+                    return type==ShaderPropertyType.Int&&
+                        value.intValue==shader.GetPropertyDefaultIntValue(index);
+                case "m_Floats":
+                    return (type==ShaderPropertyType.Float||type==ShaderPropertyType.Range)&&
+                        value.floatValue.Equals(shader.GetPropertyDefaultFloatValue(index));
+                default:
+                    if(type!=ShaderPropertyType.Color&&type!=ShaderPropertyType.Vector){
+                        return false;
+                    }
+                    Color color=value.colorValue;
+                    Vector4 defaultValue=shader.GetPropertyDefaultVectorValue(index);
+                    return color.r.Equals(defaultValue.x)&&color.g.Equals(defaultValue.y)&&
+                        color.b.Equals(defaultValue.z)&&color.a.Equals(defaultValue.w);
+            }
+        }
+
+        private static void AppendComparableLeaf(StringBuilder builder,SerializedProperty property){
+            string text;
+            switch(property.propertyType){
+                case SerializedPropertyType.Generic:
+                    return;
+                case SerializedPropertyType.ObjectReference:
+                    builder.Append(property.propertyPath).Append('=');
+                    AppendComparableReference(builder,property);
+                    builder.Append('\n');
+                    return;
+                case SerializedPropertyType.Integer:
+                case SerializedPropertyType.LayerMask:
+                case SerializedPropertyType.Character:
+                    text=property.longValue.ToString(CultureInfo.InvariantCulture);
+                    break;
+                case SerializedPropertyType.ArraySize:
+                case SerializedPropertyType.Enum:
+                    text=property.intValue.ToString(CultureInfo.InvariantCulture);
+                    break;
+                case SerializedPropertyType.Boolean:
+                    text=property.boolValue?"1":"0";
+                    break;
+                case SerializedPropertyType.Float:
+                    text=property.doubleValue.ToString("R",CultureInfo.InvariantCulture);
+                    break;
+                case SerializedPropertyType.String:
+                    text=property.stringValue;
+                    break;
+                case SerializedPropertyType.Color:
+                    Color color=property.colorValue;
+                    text=FormatVector(new Vector4(color.r,color.g,color.b,color.a));
+                    break;
+                case SerializedPropertyType.Vector2:
+                    text=FormatVector(property.vector2Value);
+                    break;
+                case SerializedPropertyType.Vector3:
+                    text=FormatVector(property.vector3Value);
+                    break;
+                case SerializedPropertyType.Vector4:
+                    text=FormatVector(property.vector4Value);
+                    break;
+                default:
+                    // Materialに無い型です。値を読めないので型名だけを書きます（値の変化は見えません）。
+                    text="("+property.propertyType+")";
+                    break;
+            }
+            builder.Append(property.propertyPath).Append('=').Append(text).Append('\n');
+        }
+
+        private static void AppendComparableReference(StringBuilder builder,SerializedProperty property){
+            UnityEngine.Object value=property!=null?property.objectReferenceValue:null;
+            if(value==null){
+                builder.Append("null");
+            }else if(AssetDatabase.TryGetGUIDAndLocalFileIdentifier(value,out string guid,out long localId)){
+                builder.Append(guid).Append(':').Append(localId.ToString(CultureInfo.InvariantCulture));
+            }else{
+                builder.Append("entity:").Append(value.GetEntityId().ToString());
+            }
+        }
+
+        private static string FormatVector(Vector4 value){
+            return value.x.ToString("R",CultureInfo.InvariantCulture)+","+
+                value.y.ToString("R",CultureInfo.InvariantCulture)+","+
+                value.z.ToString("R",CultureInfo.InvariantCulture)+","+
+                value.w.ToString("R",CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// APIで戻して保存したMaterialを、適用前の保存内容で上書きします。<c>FromJsonOverwrite</c>は同じ
+        /// Materialオブジェクト（同じEntityId）の中身だけを書き換えるので、ロード済みSceneのRendererや
+        /// 他の参照はそのまま同じMaterialを指します（Unity 6000.6.4f1の隔離プロジェクトで確認）。
+        /// 上書きできなかったMaterialは、APIで戻した状態（見た目は元と同じ）のまま警告します。
+        /// </summary>
+        /// <returns>1件でも上書きしたらtrueです（呼び出し側で保存します）。</returns>
+        private static bool RestoreOriginalStates(List<OmniMaterialShaderMappingStore.Entry> entries){
+            bool changed=false;
+            for(int index=0;index<entries.Count;index++){
+                OmniMaterialShaderMappingStore.Entry entry=entries[index];
+                Material material=entry.Material;
+                if(material==null){
+                    continue;
+                }
+                Undo.RecordObject(material,"Omni: Restore Original Shaders");
+                try{
+                    EditorJsonUtility.FromJsonOverwrite(entry.OriginalStateJson,material);
+                }catch(ArgumentException exception){
+                    Debug.LogWarning(OmniL10n.Tr(
+                        "[Omni Material] Could not restore the saved form of the Material from before the switch; it keeps the state restored through the API (Unity adds default Properties): {0}: {1}",
+                        AssetDatabase.GetAssetPath(material),exception.Message));
+                    continue;
+                }
+                EditorUtility.SetDirty(material);
+                changed=true;
+            }
+            return changed;
         }
 
         private static readonly string[] SavedPropertyArrays={"m_TexEnvs","m_Ints","m_Floats","m_Colors"};

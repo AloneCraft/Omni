@@ -41,6 +41,28 @@ namespace Omni.Converter{
             /// 空の場合（この記録が無い旧Entry）は取り除きません。
             /// </summary>
             public string[] OriginalSavedPropertyNames=Array.Empty<string>();
+            /// <summary>
+            /// 適用前のMaterialの保存内容（<c>EditorJsonUtility.ToJson</c>）です。標準へ戻すとき、適用中に
+            /// Materialが変わっていなければ（<see cref="AppliedStateHash"/>が一致すれば）、APIで戻した後に
+            /// <c>EditorJsonUtility.FromJsonOverwrite</c>で上書きし、同じMaterialオブジェクトのまま保存内容を
+            /// 適用前へ戻します。Shaderの代入やkeywordの設定でUnityが既定値のPropertyを補い、Shaderが宣言しない
+            /// keyword（<c>m_InvalidKeywords</c>）を落とすため、APIだけでは <c>.mat</c> が元と一致しません。
+            /// 空の場合（この記録が無い旧Entry）はAPIで戻すだけです。
+            /// </summary>
+            public string OriginalStateJson=string.Empty;
+            /// <summary>
+            /// <see cref="OriginalStateJson"/>を書いたEditorの起動の識別子です。<c>EditorJsonUtility.ToJson</c>はShaderとTextureの参照を
+            /// その起動の中でだけ有効なinstance IDで書くので、Editorを開き直した後の上書きは参照を壊します（Shaderがnullのピンクになる）。
+            /// 今の起動の識別子と違えば、上書きはせずAPIで戻します。
+            /// </summary>
+            public string OriginalStateSession=string.Empty;
+            /// <summary>
+            /// 適用直後（最初の保存でURPが検証し直した後）のMaterialの保存内容を、利用者の編集かを見る形にした
+            /// hashです（Unityが描画時に書き足す既定値のPropertyと、URPが決めるPassの状態は含めません）。
+            /// 標準へ戻す時点のhashと一致すれば、適用中に利用者の編集も外からの書換えも無かったとみなします。
+            /// 空なら一致しないものとして扱います。
+            /// </summary>
+            public string AppliedStateHash=string.Empty;
         }
 
         [Serializable]
