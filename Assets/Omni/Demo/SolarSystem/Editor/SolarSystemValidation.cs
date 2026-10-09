@@ -60,7 +60,7 @@ namespace Omni.SolarSystem.Editor{
                 var pose=t.GetComponent<L.Transform>();
                 if(pose==null){failures.Add("Logical Transform がありません: "+body);continue;}
                 if(!pose.LocalScale.Equals(SolarSystemBody.DiameterScale(body))){failures.Add("直径の Logical 値が IAU の三軸半径と一致しません: "+body);}
-                if(AssetDatabase.LoadAssetAtPath<Texture2D>(SolarSystemSceneBuilder.BodyTexturePath(body))==null){failures.Add("表面の画像がありません（地球は EarthToMoon、月は PlanetSurface の共有資産が必要です）: "+SolarSystemSceneBuilder.BodyTexturePath(body));}
+                if(AssetDatabase.LoadAssetAtPath<Texture2D>(SolarSystemSceneBuilder.BodyTexturePath(body))==null){failures.Add("表面の画像がありません（地球は EarthToMoon の共有資産を使い、他の天体は Tools/PrepareSolarSystemTextures.py が作ります）: "+SolarSystemSceneBuilder.BodyTexturePath(body));}
             }
             foreach(MeshRenderer renderer in world.GetComponentsInChildren<MeshRenderer>(true)){
                 foreach(Material material in renderer.sharedMaterials){
