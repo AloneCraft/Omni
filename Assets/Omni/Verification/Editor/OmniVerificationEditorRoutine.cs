@@ -48,6 +48,13 @@ namespace Omni.Verification.Editor
                 catch (Exception exception)
                 {
                     EditorApplication.update -= poll;
+                    // 例外を投げたのは積んだ最も内側のイテレータで、外側は止まったまま。外側の using と finally（SSAO の接続の戻し、
+                    // Scene の復元など）を走らせるため、内側から順に Dispose する。
+                    while (stack.Count > 0)
+                    {
+                        try { (stack.Pop() as IDisposable)?.Dispose(); }
+                        catch (Exception disposeException) { Debug.LogException(disposeException); }
+                    }
                     if (failed != null) failed(exception);
                     else Debug.LogException(exception);
                 }

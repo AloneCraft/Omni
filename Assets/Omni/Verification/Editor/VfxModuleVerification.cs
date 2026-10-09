@@ -435,7 +435,9 @@ namespace Omni.Verification.Editor
 
         /// <summary>
         /// 2つの撮影を比べます。一致率 = 前景の共通部分 ÷ 和集合。誤差は前景の和集合の画素の RGB の差の P95
-        /// （明るい方の最大の成分で正規化、分母の下限 0.05）。明るさの比は共通部分の平均輝度の比（候補 ÷ 基準）です。
+        /// （明るい方の最大の成分で正規化、分母の下限 0.05）。明るさの比は共通部分の輝度の和の比（候補 ÷ 基準）です。基準と候補の
+        /// 大きい方の輝度が上位 0.1%（画素数 ÷ 1000、切り捨て）の画素を両方から除き、各画素の輝度に <see cref="DarkFloor"/> の下限を置きます。
+        /// このため、平均の輝度が <see cref="DarkFloor"/> より暗い物体や、上位 0.1% に収まる鏡面の違いは、比に現れません。
         /// </summary>
         internal static Comparison Compare(string name, Color[] reference, Color[] candidate,
             float minimumAgreement, float maximumErrorP95, float ratioTolerance, int minimumForeground = MinimumForeground)

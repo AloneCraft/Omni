@@ -1661,16 +1661,35 @@ namespace Omni.Editor.Manager
         {
             var stack=new Stack<IEnumerator>();
             stack.Push(routine);
+            try
+            {
+                while(stack.Count>0)
+                {
+                    IEnumerator current=stack.Peek();
+                    if(!current.MoveNext())
+                    {
+                        stack.Pop();
+                        continue;
+                    }
+                    if(current.Current is IEnumerator nested)
+                        stack.Push(nested);
+                }
+            }
+            catch(Exception)
+            {
+                // 例外を投げたのは積んだ最も内側のイテレータで、外側は止まったまま。外側の finally（Scene の復元、
+                // 比較スコープの解除、非同期コンパイルの設定の戻し）を走らせるため、内側から順に Dispose する。
+                DisposeAll(stack);
+                throw;
+            }
+        }
+
+        private static void DisposeAll(Stack<IEnumerator> stack)
+        {
             while(stack.Count>0)
             {
-                IEnumerator current=stack.Peek();
-                if(!current.MoveNext())
-                {
-                    stack.Pop();
-                    continue;
-                }
-                if(current.Current is IEnumerator nested)
-                    stack.Push(nested);
+                try{(stack.Pop() as IDisposable)?.Dispose();}
+                catch(Exception exception){Debug.LogException(exception);}
             }
         }
 
@@ -1705,6 +1724,7 @@ namespace Omni.Editor.Manager
                 {
                     EditorApplication.update-=poll;
                     Debug.LogException(exception);
+                    DisposeAll(stack);
                 }
             };
             EditorApplication.update+=poll;

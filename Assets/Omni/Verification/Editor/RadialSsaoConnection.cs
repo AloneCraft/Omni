@@ -18,6 +18,7 @@ namespace Omni.Verification.Editor
     /// <para>
     /// 最初の取得で、まだ接続していなければ接続し、最後の解放で元（URP 原本）へ戻します。既に接続していた（Radial の状態）なら
     /// 触りません。入れ子で取得でき、接続を戻すのは接続した側だけです。接続に失敗したら、Radial の比較は意味を持たないので例外で止めます。
+    /// 取得の状態は静的なので、採点の途中でドメインの再読み込みが起きると接続だけが残ります（そのときは Manager の Shaders タブで戻す）。
     /// </para>
     /// </remarks>
     internal static class RadialSsaoConnection
@@ -41,6 +42,13 @@ namespace Omni.Verification.Editor
                 {
                     if (!OmniSsaoResourceAdapter.TryInstall(out string error))
                     {
+                        // 接続した後の検証で失敗したときは、接続が残る（取得の前は未接続だった）。戻してから止める。
+                        if (OmniSsaoResourceAdapter.IsConnectedToGenerated() &&
+                            !OmniSsaoResourceAdapter.TryRestore(out string rollbackError))
+                        {
+                            error += "（戻せませんでした: " + rollbackError + "）";
+                        }
+
                         throw new InvalidOperationException(
                             "Radial 対応の SSAO を接続できないので、Radial の比較を止めました: " + error);
                     }

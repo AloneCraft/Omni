@@ -3702,6 +3702,13 @@ public static class OmniOpenEditorAutomation
             {
                 EditorApplication.update -= poll;
                 Debug.LogException(exception);
+                // 例外を投げたのは積んだ最も内側のイテレータで、外側は止まったまま。外側の using と finally（SSAO の接続の戻し、
+                // Scene の復元など）を走らせるため、内側から順に Dispose する。
+                while (stack.Count > 0)
+                {
+                    try { (stack.Pop() as System.IDisposable)?.Dispose(); }
+                    catch (Exception disposeException) { Debug.LogException(disposeException); }
+                }
                 if (writeResponse)
                 {
                     WriteResponse(requestId, false, exception.ToString());
