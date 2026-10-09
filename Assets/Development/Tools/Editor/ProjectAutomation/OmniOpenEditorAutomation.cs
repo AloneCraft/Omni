@@ -1200,6 +1200,16 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            // Scene BRG は、Shader が使えるようになった直後は Editor が更新するまで描かないので、撮影の前に Editor の更新を進める
+            // ルーチンで流す（同期版の Build() だと、Domain Reload の直後などに BRG が引き受ける列が 0 画素になる）。
+            if (command == "build-standard-urp-verification")
+            {
+                string summary = null;
+                StartEditorCoroutine(id, OmniStandardUrpShaderVerificationBuilder.BuildRoutine(text => summary = text),
+                    () => summary ?? "Standard URP verification build finished without a summary.");
+                return;
+            }
+
             if (command == "report-conversion-verdicts")
             {
                 WriteResponse(id, true, OmniConversionGuaranteeUpdater.ReportVerdicts());
@@ -2110,8 +2120,6 @@ public static class OmniOpenEditorAutomation
                 "resume-playmode" => ResumePlayMode(),
                 "sync-csharp-project" => SyncCSharpProject(),
                 "generate-radial-shaders" => GenerateRadialShaders(),
-                "build-standard-urp-verification" =>
-                    OmniStandardUrpShaderVerificationBuilder.Build(),
                 "build-dots-radial-sample" =>
                     Omni.Development.DotsRadial.Editor.DotsRadialSampleBuilder.Build(),
                 "validate-dots-radial-sample" =>

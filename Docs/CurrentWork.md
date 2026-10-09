@@ -487,6 +487,15 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 移行中に分かった不具合（直した）: PropertiesブロックのないURP Shader（SpatialMappingOcclusion）のRadial版がRadialの契約を宣言せず、Radial版として扱われていなかった。Scene BRGがSRP Batcher非対応のSpeedTreeを引き受けて何も描いていなかった。
 - `TerminalShadowIsolationRadialMaterials`が元のTerminalのMaterialを保存し直す件は、今回の作業では再現を確かめていない（原因は未確定）。
 
+### SHADER-VERIFY-BRG-001: Module Scene の撮影で、Scene BRG が引き受ける列が 0 画素になる（修正済み、2026-10-09。Overlay の撮影だけ未対応）
+
+- 症状（Fact）: `build-standard-urp-verification` の `radialOmniMissing` に、Scene BRG が引き受ける Module（01_BakedLit、02_ComplexLit、03_Lit、10_SimpleLit、17_Unlit）が出る。Radial 有効と標準（RadialCamera 無効）の両方で Omni 列が 0 画素。URP 列と Radial 恒等の列（Scene BRG の外）は描かれる。`set-scene-brg-legacy` では出ない。どの Module が出るかは実行ごとに違い（Domain Reload の直後の1回目に `[17]`、`[02,10,17]`、`[01,10,17]` など。続けて流すと2〜3回で `[]`）、`11_SpatialMappingOcclusion` が `pixels=0` で止まる回もあった。
+- 切り分け（Fact）: 描かれない回と描かれる回で、BRG の draw command（visible=2、commands=1、Material・Mesh・Batch ID）、GPU buffer（resident の行列と camera packet の読み戻し）、Scene culling mask、BRG の Shader の中身、生成物は同一。Editor.log に Shader のコンパイルの記録は無い。BRG 側の入力は正しく、Unity が命令を描かない。10-07（6.6.0）の 1921 画素に対し、6.6.4 では観測した Domain Reload の直後の1回目のすべてで1 Module 以上が欠けた（6.6.0 で同じ手順を試してはいない）。
+- 原因（Fact）: 保留中の Shader コンパイルがあるとき（`ShaderUtil.anythingCompiling`。例: URP の `Unlit.shader` を再取り込みした直後）、同じ Editor の更新の中の撮影は Omni 列が `log=0 standardLog=0`、更新を1〜2回進めると 1921 画素に戻る（`run-editmode-tests:Omni.Editor.Tests.OmniStandardUrpVerificationCaptureTests` で、更新を進めない同期の撮影は失敗、`CaptureModuleSceneRoutine` は合格。各3回以上で一致）。`ShaderUtil.allowAsyncCompilation = false`（通常の Renderer にしか効かない）、同期の空撮り2回、同じ Material の通常描画での先行、`ShaderUtil.CompilePass(forceSync: true)`（かえって欠ける）では直らない。
+- 推測: `anythingCompiling` が偽のまま欠ける回（Domain Reload の直後の 01 と 10）もあるので、条件は「Shader が使えるようになってから Editor が最初に更新するまで」で、内部の仕組み（SRP Batcher の配置の用意など）は未確認。RADIAL-GEN-002 の `MissingDetailAttribute_BrgPreservesMeshNormal`（BRG の draw が1つあるのに背景色だけ。生成直後の最初の1回だけ失敗）も同じ挙動の可能性があるが、確かめていない。
+- 修正（2026-10-09）: `OmniStandardUrpShaderVerificationBuilder` の撮影を、Editor の更新を進めるルーチン（`BuildRoutine`、`CaptureModuleSceneRoutine`、`CaptureModuleRootRoutine`）にし、空撮りの後に Editor を2回以上更新して保留中のコンパイルが無くなるまで待つ（上限180秒、越えたら止める）。`build-standard-urp-verification` はこのルーチンで流す。同期の `Build()`／`CaptureModuleScene` は待たずに従来どおり（同じ処理を共有）。検証: Domain Reload の直後の最初の `build-standard-urp-verification` を6回続けて `radialOmniMissing=[]`、`errorMagentaPixels=0`（修正前は同じ条件で毎回1〜3 Module が欠けた）。
+- 変換保証表の更新器（`OmniConversionGuaranteeUpdater`）も、待ちを入れた `ScoreModulesForGuaranteeRoutine` を呼ぶ。残り: Overlay の `Capture Module` は同期のまま。製品への影響（Edit Mode で Shader の取り込み直後に BRG の物が1〜2フレーム描かれない）は未確認。
+
 ### SHADER-BUDGET-001: デモの実Windows Playerビルドが variant 予算で止まる（解決済み、2026-09-30）
 
 - Fact（症状）: `build-earthtomoon-windows`（D3D12単独）は、開始の約9分後に `Shader variant上限超過: shader=Omni/Radial/.../Shaders/Lit, pass=ForwardLit, stage=Fragment, variants=9,984, limit=8,192` で失敗した（`OmniShaderVariantBudget.PerStageLimit`、`Logs/Editor.log`）。census は生き残りを記録した後に全部外す（order int.MaxValue-1）ので、予算検査（order int.MaxValue、`OmniShaderBuildGuard`）に一度も掛からず、気づけなかった。リネームとは無関係（census の値はリネーム前後で同じ）。
@@ -584,7 +593,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 状態: 2026-10-07に合格（比較画素988）。2026-09-30の0画素から何が変わって合格したかは確かめていない。以下は2026-09-30の記録。
 - 2026-10-07の経緯: Lightingの撮影に比較スコープを入れた3b536dd2で、撮影の前にScene BRGの準備と消化（`PrepareLoadedSceneSidecarsForAutomation`と`ProcessPendingChanges`）を挟んだため、APVが0画素、反射が地面の影の確認（標準側も影0）で止まった。私（このセッション）は一度「変更前からの不具合」と誤って判断した（材質だけを戻し、撮影のコードは戻していなかった）。別セッションが隔離環境で0bcb758d・9f774f78・3b536dd2を比べて原因を確定し、Lightingの撮影を`RadialComparisonScope.Apply`だけにして直した。直した後はAPV 747画素・比1.0001で合格、反射は地面の影の確認を通り、主な計測は比較画素984・一致率0.936（不合格、2026-09-30と同じ）、Lightmapは988画素で合格、実時間の影の一致も合格。
 - APVの撮影の後、品質レベルのURP資産が外れたままになり、続く撮影が「requires an active URP asset」で止まることがある（`restore-pc-high-pipeline`で戻す）。
-- Lightingのテストを流した直後の`build-standard-urp-verification`で、Module 11（SpatialMappingOcclusion）が1回だけ0画素で失敗した。続けて2回流すと合格（2026-10-07、原因未確定）。
+- Lightingのテストを流した直後の`build-standard-urp-verification`で、Module 11（SpatialMappingOcclusion）が1回だけ0画素で失敗した。続けて2回流すと合格（2026-10-07、原因未確定）。2026-10-09にも、Domain Reloadの直後の同期版で同じ失敗が出た。SHADER-VERIFY-BRG-001の待ちを入れた版では、Domain Reloadの直後の最初の6回が全て合格した（同じ原因かは未確認）。
 - 事実: `Lightmaps.unity`の`LightingVerificationController.feature`が2（固定した列挙値ではTerminalLighting）で保存されていて、`capture-lighting-lightmap`は「Lightmap verification controller was not found.」で止まっていた（以前の合格記録は無い）。値を3（Lightmaps）へ直すと撮影まで進むが、`pixels=0`で不合格になる。`Lightmaps-inputs.json`では、GPU IDの画素は標準側とOmni側とも2975あるのに、深度で見える標本が標準側21、Omni側988で、比較した深度標本は0（2197件すべて除外）。品質レベルはPC High（PC_High）で、撮影に使うURP資産は修正前と同じ。
 - 同じ撮影条件のReflection Probe（`capture-lighting-reflection`）は、比較画素984、一致率0.936で不合格（今回の変更の前後で撮影条件は同じ）。
 - 次: 標準側のCameraで深度の標本がほとんど見えない理由を確かめる（深度テクスチャの取得、深度の許容幅、Lightmapの床とwitnessの位置関係）。Reflectionの合格条件（一致率の閾値）と不一致の画素の分布を確認する。

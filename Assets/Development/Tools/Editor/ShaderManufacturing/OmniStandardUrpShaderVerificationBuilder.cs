@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -47,6 +48,10 @@ namespace Omni.Editor.Manager
         private const int ModuleCaptureWidth=640;
         private const int ModuleCaptureHeight=360;
         private const int RadialOmniVisiblePixels=100;
+        /// <summary>撮影の前に、Editorの更新を最低でも進める回数です（<see cref="SettleShaderCompilation"/>）。</summary>
+        private const int SettleMinimumFrames=2;
+        /// <summary>Shaderのコンパイルが終わるのを待つ上限（秒）です。越えたら黙って撮らず、原因を示して止めます。</summary>
+        private const double SettleTimeoutSeconds=180.0;
         private const int ColumnCount=3;
         private const int UrpColumn=0;
         private const int IdentityColumn=1;
@@ -147,14 +152,37 @@ namespace Omni.Editor.Manager
         [MenuItem("Window/Omni Development/Verification/Build Standard URP Shader Verification")]
         public static void BuildMenu()
         {
-            Debug.Log(Build());
+            DriveOnEditorUpdate(BuildRoutine(summary=>Debug.Log(summary)));
         }
 
         /// <summary>
         /// 17組の比較Module Scene（カタログのうちDecal Projector用を除く項目）を決定的に再構築し、
         /// 各Sceneの主Cameraで撮影します。
         /// </summary>
+        /// <remarks>
+        /// この同期版はEditorの更新を進めません。Scene BRGは、Shaderが新しく使えるようになった直後（Domain Reload、
+        /// Shaderの取り込み・コンパイルの直後）に、Editorが1回以上更新するまでdraw commandを描かないので
+        /// （<c>ShaderUtil.allowAsyncCompilation</c>を止めても、同じ処理の中で何度描いても変わらない）、
+        /// そうした直後に呼ぶと、Scene BRGが引き受けるModule（Baked／Complex／Simple Lit、Lit、Unlit）の
+        /// Omni列が0画素になることがあります。自動化は更新を進める<see cref="BuildRoutine"/>を使います。
+        /// </remarks>
         public static string Build()
+        {
+            string summary=null;
+            RunWithoutEditorFrames(BuildRoutine(text=>summary=text,settle:false));
+            return summary;
+        }
+
+        /// <summary>
+        /// <see cref="Build"/>と同じ処理を、撮影の前にEditorの更新を進めながら行います（<c>StartEditorCoroutine</c>などで進める）。
+        /// Scene BRGが描くようになるまで待つので、直後に何を変更していても、列が欠けた撮影を採点に使いません。
+        /// </summary>
+        public static IEnumerator BuildRoutine(Action<string> done)
+        {
+            return BuildRoutine(done,settle:true);
+        }
+
+        private static IEnumerator BuildRoutine(Action<string> done,bool settle)
         {
             SceneSetup[] previousSetup=EditorSceneManager.GetSceneManagerSetup();
             string[] dirtyScenes=Enumerable.Range(0,SceneManager.sceneCount)
@@ -169,9 +197,10 @@ namespace Omni.Editor.Manager
                     "unsaved changes: "+string.Join(", ",dirtyScenes));
             }
 
+            string summary=null;
             try
             {
-                return BuildCore();
+                yield return BuildCoreRoutine(text=>summary=text,settle);
             }
             finally
             {
@@ -180,9 +209,10 @@ namespace Omni.Editor.Manager
                 else
                     EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
             }
+            done?.Invoke(summary);
         }
 
-        private static string BuildCore()
+        private static IEnumerator BuildCoreRoutine(Action<string> done,bool settle)
         {
             ValidateProductBuildScene();
             IReadOnlyList<ModuleSpec> entries=GetModuleSpecs();
@@ -237,7 +267,8 @@ namespace Omni.Editor.Manager
             expectedModulePaths.Add(UnsupportedModuleScenePath);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-            CaptureReport capture=Capture(entries,modulePaths,rootNames);
+            CaptureReport capture=null;
+            yield return CaptureRoutine(entries,modulePaths,rootNames,settle,report=>capture=report);
             if(!IsUnsupportedModuleCurrent())
                 CreateUnsupportedShaderModule();
             DeleteUnexpectedModuleScenes(expectedModulePaths);
@@ -265,12 +296,12 @@ namespace Omni.Editor.Manager
                     module.identityMeanLuma<module.urpMeanLuma*0.5f)
                 .Select(module=>module.name)
                 .ToArray();
-            return $"Standard URP verification modules built: modules={entries.Count}, "+
+            done($"Standard URP verification modules built: modules={entries.Count}, "+
                 $"errorMagentaPixels={capture.errorMagentaPixels}, "+
                 $"radialOmniMissing=[{string.Join(",",radialOmniMissing)}], "+
                 $"radialOmniDark=[{string.Join(",",radialOmniDark)}], "+
                 $"radialIdentityMissing=[{string.Join(",",radialIdentityMissing)}], "+
-                $"radialIdentityDark=[{string.Join(",",radialIdentityDark)}], root={ModuleSceneRoot}";
+                $"radialIdentityDark=[{string.Join(",",radialIdentityDark)}], root={ModuleSceneRoot}");
         }
 
         /// <summary>
@@ -281,8 +312,28 @@ namespace Omni.Editor.Manager
             Tooltip="Render this module with its main camera and record magenta and non-background pixels under TestResults/ShaderVerification/Modules.")]
         public static string CaptureModuleScene(string scenePath)
         {
+            string result=null;
+            RunWithoutEditorFrames(CaptureModuleSceneRoutine(scenePath,text=>result=text,settle:false));
+            return result;
+        }
+
+        /// <summary>
+        /// <see cref="CaptureModuleScene"/>と同じ撮影を、撮影の前にEditorの更新を進めながら行います。
+        /// Scene BRGは、Shaderが使えるようになった直後はEditorが更新するまでdraw commandを描かないので、
+        /// その直後でもOmni列が欠けません。
+        /// </summary>
+        public static IEnumerator CaptureModuleSceneRoutine(string scenePath,Action<string> done)
+        {
+            return CaptureModuleSceneRoutine(scenePath,done,settle:true);
+        }
+
+        private static IEnumerator CaptureModuleSceneRoutine(string scenePath,Action<string> done,bool settle)
+        {
             if(scenePath==UnsupportedModuleScenePath)
-                return CaptureUnsupportedModule();
+            {
+                done(CaptureUnsupportedModule());
+                yield break;
+            }
             Scene scene=SceneManager.GetSceneByPath(scenePath);
             if(!scene.IsValid()||!scene.isLoaded)
                 throw new InvalidOperationException("Open the module scene before capturing it: "+scenePath);
@@ -292,15 +343,17 @@ namespace Omni.Editor.Manager
             if(root==null)
                 throw new InvalidOperationException("Module root with the current generation stamp is missing: "+scenePath);
             Directory.CreateDirectory(Path.GetFullPath(EvidenceRoot+"/Modules"));
-            ImageMetrics metrics=CaptureModuleRoot(camera,root,scenePath);
-            ImageMetrics standard=CaptureModuleRoot(camera,root,scenePath,standard:true);
-            return $"Captured {scenePath}: radial={IsRadialEnabled(camera)}, "+
+            ImageMetrics metrics=default;
+            ImageMetrics standard=default;
+            yield return CaptureModuleRootRoutine(camera,root,scenePath,false,null,settle,item=>metrics=item);
+            yield return CaptureModuleRootRoutine(camera,root,scenePath,true,null,settle,item=>standard=item);
+            done($"Captured {scenePath}: radial={IsRadialEnabled(camera)}, "+
                 $"urp={metrics.ColumnPixels[UrpColumn]}, identity={metrics.ColumnPixels[IdentityColumn]}, "+
                 $"log={metrics.ColumnPixels[LogColumn]}, "+
                 $"standardUrp={standard.ColumnPixels[UrpColumn]}, "+
                 $"standardIdentity={standard.ColumnPixels[IdentityColumn]}, "+
                 $"standardLog={standard.ColumnPixels[LogColumn]}, "+
-                $"magenta={metrics.ErrorMagentaPixels+standard.ErrorMagentaPixels}";
+                $"magenta={metrics.ErrorMagentaPixels+standard.ErrorMagentaPixels}");
         }
 
         public static string CaptureUnsupportedModule()
@@ -488,6 +541,25 @@ namespace Omni.Editor.Manager
         /// </summary>
         internal static IReadOnlyList<GuaranteeModuleScore> ScoreModulesForGuarantee(string evidenceDirectory)
         {
+            IReadOnlyList<GuaranteeModuleScore> result=null;
+            RunWithoutEditorFrames(ScoreModulesForGuaranteeRoutine(evidenceDirectory,scores=>result=scores,settle:false));
+            return result;
+        }
+
+        /// <summary>
+        /// <see cref="ScoreModulesForGuarantee"/>と同じ採点を、撮影の前にEditorの更新を進めながら行います（<c>StartEditorCoroutine</c>などで進める）。
+        /// Scene BRGが引き受ける列は、Shaderが使えるようになった直後はEditorが更新するまで描かれないので、更新器は必ずこちらを使います
+        /// （欠けた撮影を採点に使うと、描かれているはずの列が前景不足で不合格になる）。
+        /// </summary>
+        internal static IEnumerator ScoreModulesForGuaranteeRoutine(string evidenceDirectory,
+            Action<IReadOnlyList<GuaranteeModuleScore>> done)
+        {
+            return ScoreModulesForGuaranteeRoutine(evidenceDirectory,done,settle:true);
+        }
+
+        private static IEnumerator ScoreModulesForGuaranteeRoutine(string evidenceDirectory,
+            Action<IReadOnlyList<GuaranteeModuleScore>> done,bool settle)
+        {
             if(string.IsNullOrEmpty(evidenceDirectory))
                 throw new ArgumentException("Evidence directory is required.",nameof(evidenceDirectory));
             string[] dirtyScenes=Enumerable.Range(0,SceneManager.sceneCount)
@@ -528,8 +600,10 @@ namespace Omni.Editor.Manager
                     Scene module=SceneManager.GetSceneByPath(modulePath);
                     GameObject root=module.GetRootGameObjects().First(item=>item.name==rootName);
                     Camera camera=FindModuleCamera(module);
-                    ImageMetrics radial=CaptureModuleRoot(camera,root,modulePath,false,evidenceDirectory);
-                    ImageMetrics standard=CaptureModuleRoot(camera,root,modulePath,true,evidenceDirectory);
+                    ImageMetrics radial=default;
+                    ImageMetrics standard=default;
+                    yield return CaptureModuleRootRoutine(camera,root,modulePath,false,evidenceDirectory,settle,item=>radial=item);
+                    yield return CaptureModuleRootRoutine(camera,root,modulePath,true,evidenceDirectory,settle,item=>standard=item);
                     var score=new GuaranteeModuleScore
                     {
                         module=Path.GetFileNameWithoutExtension(modulePath),
@@ -549,7 +623,7 @@ namespace Omni.Editor.Manager
                     ScoreForGuarantee(score);
                     scores.Add(score);
                 }
-                return scores;
+                done(scores);
             }
             finally
             {
@@ -1390,10 +1464,12 @@ namespace Omni.Editor.Manager
             return changed;
         }
 
-        private static CaptureReport Capture(
+        private static IEnumerator CaptureRoutine(
             IReadOnlyList<ModuleSpec> entries,
             IReadOnlyList<string> modulePaths,
-            IReadOnlyList<string> rootNames)
+            IReadOnlyList<string> rootNames,
+            bool settle,
+            Action<CaptureReport> done)
         {
             if(entries.Count!=modulePaths.Count||entries.Count!=rootNames.Count)
             {
@@ -1424,8 +1500,10 @@ namespace Omni.Editor.Manager
                         "Shader verification module does not reference the source shader: "+
                         modulePaths[index]);
                 }
-                ImageMetrics metrics=CaptureModuleRoot(camera,root,modulePaths[index]);
-                ImageMetrics standard=CaptureModuleRoot(camera,root,modulePaths[index],standard:true);
+                ImageMetrics metrics=default;
+                ImageMetrics standard=default;
+                yield return CaptureModuleRootRoutine(camera,root,modulePaths[index],false,null,settle,item=>metrics=item);
+                yield return CaptureModuleRootRoutine(camera,root,modulePaths[index],true,null,settle,item=>standard=item);
                 totalMagenta+=metrics.ErrorMagentaPixels+standard.ErrorMagentaPixels;
                 bool visualVerified=
                     metrics.NonBackgroundPixels>=200&&metrics.ErrorMagentaPixels<=20;
@@ -1490,7 +1568,7 @@ namespace Omni.Editor.Manager
                     "Shader verification module captures failed:\n"+
                     string.Join("\n",visualFailures));
             }
-            return report;
+            done(report);
         }
 
         /// <summary>
@@ -1499,16 +1577,28 @@ namespace Omni.Editor.Manager
         /// Particleは1秒進めてから撮ります。表示状態は撮影後に戻します。
         /// 非同期Shaderコンパイル中の最初の描画は未コンパイルの物体を描かないため、撮影中は同期コンパイルにします
         /// （作り直した直後の1枚目で床とOmni側が欠けたまま合格した観測に対する修正）。
+        /// 同期コンパイルは通常のRendererにしか効かないので、Scene BRGが引き受けた列は<see cref="CaptureModuleRootRoutine"/>が
+        /// Editorの更新を進めて待ちます（この同期版は待たない）。
         /// </summary>
         private static ImageMetrics CaptureModuleRoot(Camera camera,GameObject root,string scenePath,
             bool standard=false,string evidenceDirectory=null)
         {
+            ImageMetrics metrics=default;
+            RunWithoutEditorFrames(CaptureModuleRootRoutine(
+                camera,root,scenePath,standard,evidenceDirectory,false,item=>metrics=item));
+            return metrics;
+        }
+
+        /// <param name="settle">trueなら、撮影の前にEditorの更新を進めてShaderのコンパイルを終わらせます（<see cref="SettleShaderCompilation"/>）。</param>
+        private static IEnumerator CaptureModuleRootRoutine(Camera camera,GameObject root,string scenePath,
+            bool standard,string evidenceDirectory,bool settle,Action<ImageMetrics> done)
+        {
             // Radialの列は保存せず、撮影の間だけRadial版へ差し替えます。標準の撮影も同じ差し替えで、
             // RadialCameraを無効にしたRadial版が標準と同じに描かれることを見ます。
-            // 差し替えたRadial版とScene BRGのShaderを、空撮りの前に同期でコンパイルします（非同期のままだと、
-            // Domain Reloadの直後の最初の撮影でRadialの列が欠けることがあった）。
+            // 差し替えたRadial版とScene BRGのShaderを、空撮りの前に同期でコンパイルします。
             bool asyncCompilation=ShaderUtil.allowAsyncCompilation;
             ShaderUtil.allowAsyncCompilation=false;
+            ImageMetrics metrics;
             try
             {
             using(RadialComparisonScope.Apply(root.scene))
@@ -1523,13 +1613,101 @@ namespace Omni.Editor.Manager
                     RadialGlobalRenderSystem.ApplyForCamera(camera);
                     camera.Render();
                 }
-                return CaptureModuleRootCore(camera,root,scenePath,standard,evidenceDirectory);
+                // 同期コンパイルを指定しても、Scene BRGのdraw commandは、Shaderが使えるようになった直後（保留中のコンパイルがある間、
+                // 初めて使うShaderを描いた直後）にEditorが更新するまで描かれない。同じ処理の中で何度描いても変わらないので、
+                // 撮影の前にEditorの更新を進める。
+                if(settle)
+                    yield return SettleShaderCompilation();
+                metrics=CaptureModuleRootCore(camera,root,scenePath,standard,evidenceDirectory);
             }
             }
             finally
             {
                 ShaderUtil.allowAsyncCompilation=asyncCompilation;
             }
+            done(metrics);
+        }
+
+        /// <summary>
+        /// Editorを少なくとも<see cref="SettleMinimumFrames"/>回更新し、保留中のShaderのコンパイルが無くなるまで待ちます。
+        /// Scene BRGは、Shaderが使えるようになった直後はEditorが更新するまでdraw commandを描かないため、
+        /// 待たずに撮ると、BRGが引き受けたRendererの列が0画素になります（Radialの不具合ではない）。
+        /// 上限（<see cref="SettleTimeoutSeconds"/>）を越えたら、欠けた撮影を採点に使わないよう止めます。
+        /// </summary>
+        private static IEnumerator SettleShaderCompilation()
+        {
+            double deadline=EditorApplication.timeSinceStartup+SettleTimeoutSeconds;
+            int frames=0;
+            while(frames<SettleMinimumFrames||ShaderUtil.anythingCompiling)
+            {
+                if(EditorApplication.timeSinceStartup>deadline)
+                {
+                    throw new InvalidOperationException(
+                        "Shader compilation was still pending after "+SettleTimeoutSeconds.ToString("0")+
+                        " s; the Scene BRG columns cannot be captured until it finishes.");
+                }
+                EditorApplication.QueuePlayerLoopUpdate();
+                SceneView.RepaintAll();
+                frames++;
+                yield return null;
+            }
+        }
+
+        /// <summary>
+        /// ルーチンを、Editorの更新を待たずに最後まで進めます（<c>yield return null</c>は無視する）。
+        /// 同期版（<see cref="Build"/>、<see cref="CaptureModuleScene"/>、採点）が、同じ処理を共有するためのものです。
+        /// </summary>
+        private static void RunWithoutEditorFrames(IEnumerator routine)
+        {
+            var stack=new Stack<IEnumerator>();
+            stack.Push(routine);
+            while(stack.Count>0)
+            {
+                IEnumerator current=stack.Peek();
+                if(!current.MoveNext())
+                {
+                    stack.Pop();
+                    continue;
+                }
+                if(current.Current is IEnumerator nested)
+                    stack.Push(nested);
+            }
+        }
+
+        /// <summary>ルーチンをEditorの更新ごとに1段ずつ進めます（メニューから実行するとき）。</summary>
+        private static void DriveOnEditorUpdate(IEnumerator routine)
+        {
+            var stack=new Stack<IEnumerator>();
+            stack.Push(routine);
+            EditorApplication.CallbackFunction poll=null;
+            poll=()=>
+            {
+                try
+                {
+                    while(stack.Count>0)
+                    {
+                        IEnumerator current=stack.Peek();
+                        if(!current.MoveNext())
+                        {
+                            stack.Pop();
+                            continue;
+                        }
+                        if(current.Current is IEnumerator nested)
+                        {
+                            stack.Push(nested);
+                            continue;
+                        }
+                        return;
+                    }
+                    EditorApplication.update-=poll;
+                }
+                catch(Exception exception)
+                {
+                    EditorApplication.update-=poll;
+                    Debug.LogException(exception);
+                }
+            };
+            EditorApplication.update+=poll;
         }
 
         private static ImageMetrics CaptureModuleRootCore(Camera camera,GameObject root,string scenePath,

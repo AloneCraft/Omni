@@ -213,8 +213,17 @@ namespace Omni.Editor.Manager
                     switch (work.Scope)
                     {
                         case Scope.Urp:
-                            ScoreUrp(work, evidence + "/urp");
+                        {
+                            // Scene BRG が引き受ける列は、Shader が使えるようになった直後は Editor が更新するまで描かれないので、
+                            // 更新を進めながら撮る（待たずに撮ると、描かれているはずの列が前景不足で不合格になる）。
+                            IReadOnlyList<OmniStandardUrpShaderVerificationBuilder.GuaranteeModuleScore> scores = null;
+                            yield return Catching(
+                                OmniStandardUrpShaderVerificationBuilder.ScoreModulesForGuaranteeRoutine(
+                                    evidence + "/urp", result => scores = result),
+                                exception => work.Fail("Module scoring threw: " + exception.Message));
+                            if (work.Ok && scores != null) CheckUrpScores(work, scores);
                             break;
+                        }
                         case Scope.Graph:
                         {
                             var results = new List<VfxModuleVerification.ModuleResult>();
@@ -724,18 +733,9 @@ namespace Omni.Editor.Manager
             }
         }
 
-        private static void ScoreUrp(FamilyWork work, string directory)
+        private static void CheckUrpScores(FamilyWork work,
+            IReadOnlyList<OmniStandardUrpShaderVerificationBuilder.GuaranteeModuleScore> scores)
         {
-            IReadOnlyList<OmniStandardUrpShaderVerificationBuilder.GuaranteeModuleScore> scores;
-            try
-            {
-                scores = OmniStandardUrpShaderVerificationBuilder.ScoreModulesForGuarantee(directory);
-            }
-            catch (Exception exception)
-            {
-                work.Fail("Module scoring threw: " + exception.Message);
-                return;
-            }
             work.Report.modules.AddRange(scores);
             string[] missing = work.RowSources
                 .Where(source => !scores.Any(score => string.Equals(score.sourcePath, source, StringComparison.Ordinal)))
