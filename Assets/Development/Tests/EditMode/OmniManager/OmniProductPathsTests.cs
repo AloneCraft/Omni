@@ -36,9 +36,9 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// Package Managerが資産パスだけを答えてフォルダを空で返すとき、そこから組み立てた「プロジェクト/Packages/com.omni.rendering」は
-        /// tarballのpackageでは実在しない。それを確定した絶対パスにすると、表の読み込みなどのFile.Existsが静かに外れる
-        /// （取り込み試験p3c、VFXのSceneの切替の後に再現）。実在するフォルダを探して使う。
+        /// Package Managerが資産パスだけを答えてフォルダを空で返すとき、資産パスから組み立てた絶対パスを確定せず、
+        /// 実在するフォルダ（PackageCacheの単一のフォルダ）を探して使う（取り込み試験p3cで、VFXのSceneの切替の後に再現）。
+        /// 注意: Editorの実機ではSystem.IOが「プロジェクト/Packages/名前」を仮想パスで解決するので、実体が無くても通る。
         /// </summary>
         [Test]
         public void Decide_PackageManagerWithoutAFolder_UsesTheRealPackageCacheFolder()

@@ -274,9 +274,10 @@ namespace Omni
         /// 本体の根を決めます。Package Managerの答え（無ければnull）が、実在するフォルダ（<c>package.json</c>がある）を指すならそれ、
         /// 無ければファイルの有無の順です: 開発プロジェクトの本体のファイルがある、packageを埋め込んである、
         /// Library/PackageCacheに1つだけある。どれでもなければ、解決できていません。
-        /// 実在を確かめるのは、Package Managerが資産パス（<c>Packages/com.omni.rendering</c>）だけを答えてフォルダを空で返すことがあり、
-        /// そこから組み立てた<c>プロジェクト/Packages/com.omni.rendering</c>は、tarballのpackageでは実在しないためです
-        /// （取り込み試験p3cで、VFXのSceneの切替の後に再現）。
+        /// 実在を確かめるのは、Package Managerが資産パス（<c>Packages/com.omni.rendering</c>）だけを答えてフォルダを空で返すことがあるためです
+        /// （取り込み試験p3cで、VFXのSceneの切替の後に再現）。注意: UnityのEditorの<c>System.IO</c>は<c>プロジェクト/Packages/&lt;名前&gt;</c>を
+        /// 仮想パスとして解決するので、<c>File.Exists</c>はOSに実体が無くても通り、そのとき確定する絶対パスはEditorの中のIOでは使えます
+        /// （OSやほかのツールには実在しない）。
         /// </summary>
         internal static RootResolution Decide(string packageAssetPath,string packageResolvedPath,string projectRoot,
             Func<string,bool> fileExists,Func<string,string,string[]> findDirectories)
