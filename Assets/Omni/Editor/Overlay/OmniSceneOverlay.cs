@@ -789,6 +789,37 @@ namespace Omni.Editor.Overlay
             });
         }
 
+        /// <summary>
+        /// ラベル幅をそろえる基準の左端を、候補（優先順）のうち最初に「実際に表示されている」入力部から返します。
+        /// 非表示の欄（自身や祖先が display:none）は幅0で、worldBoundの位置も未計算か古いままなので基準にしません。
+        /// </summary>
+        internal static bool TryResolveAlignmentTargetX(
+            IEnumerable<VisualElement> candidates, out float targetX)
+        {
+            foreach (VisualElement candidate in candidates)
+            {
+                if (candidate == null || candidate.panel == null)
+                {
+                    continue;
+                }
+
+                if (TryResolveAlignmentTargetX(candidate.worldBound, out targetX))
+                {
+                    return true;
+                }
+            }
+
+            targetX = 0.0f;
+            return false;
+        }
+
+        /// <summary>左端と幅が有効（NaNでなく、幅が正）なら、その左端を基準として返します。</summary>
+        internal static bool TryResolveAlignmentTargetX(Rect worldBound, out float targetX)
+        {
+            targetX = worldBound.x;
+            return !float.IsNaN(worldBound.x) && !float.IsNaN(worldBound.width) && worldBound.width > 0.0f;
+        }
+
         /// <summary>常用するRMB回転基準をOverlay最上段へ構築します。</summary>
         private static DropdownField BuildLookRotationBasisField(
             SceneView ownerSceneView,
@@ -1752,18 +1783,19 @@ namespace Omni.Editor.Overlay
 
             void AlignInputsToViewpoint()
             {
-                if (viewpointInput == null || viewpointInput.panel == null ||
-                    float.IsNaN(viewpointInput.worldBound.x))
+                if (viewpointInput == null || viewpointInput.panel == null)
                 {
                     return;
                 }
 
                 // RMB回転基準は別Rootにあるため、同じPanelから探して同じ表へ加えます。
                 var rows = new List<(VisualElement input, VisualElement label, string text)>(alignRows);
+                VisualElement lookInput = null;
                 if (viewpointInput.panel.visualTree.Q(OmniSettingsOverlay.LookRotationBasisFieldName)
                     is BaseField<string> look)
                 {
-                    rows.Add((look.Q(className: "unity-base-field__input"), look.labelElement, look.label));
+                    lookInput = look.Q(className: "unity-base-field__input");
+                    rows.Add((lookInput, look.labelElement, look.label));
                 }
 
                 // 共通幅 = 最長テキスト幅 + 余白。Overlay自体はmaxWidthの範囲で広がります。
@@ -1790,7 +1822,15 @@ namespace Omni.Editor.Overlay
                     return;
                 }
 
-                float targetX = viewpointInput.worldBound.x;
+                // 揃える基準は、いま表示されている最初の入力部です（視点 → RMB回転基準 → RadialCamera）。
+                // 標準カメラのときは「視点」欄ごと隠れていて、その入力部は幅0・位置は未計算か古いままなので、
+                // それを基準にすると表示中の行のラベル幅が0へ潰れる（RMB回転基準・RadialCameraのラベルが消える不具合）。
+                if (!TryResolveAlignmentTargetX(
+                        new[] { viewpointInput, lookInput, warpCameraButton }, out float targetX))
+                {
+                    return;
+                }
+
                 foreach ((VisualElement input, VisualElement label, string _) in rows)
                 {
                     if (input == null || label == null || input.resolvedStyle.display == DisplayStyle.None ||
