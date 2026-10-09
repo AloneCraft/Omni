@@ -250,6 +250,11 @@ def build_demo(root, config, version, out_dir, epoch, core_tgz):
                   'The Omni package (%s) is installed from `Packages/%s`.\n'
                   % (version, unity, full_unity, version, core['name'], tgz_name)).encode('utf-8')
         writer.add_bytes(folder + 'README.md', readme)
+        license_path = os.path.join(root, 'LICENSE.md')
+        if config.get('license'):
+            if not os.path.isfile(license_path):
+                raise op.PackagingError('packages.json declares a license, but LICENSE.md is missing.')
+            writer.add_file(folder + 'LICENSE.md', license_path)
     finally:
         writer.close()
     op.log('demo: %s (%d bytes, %d entries)' % (path, os.path.getsize(path), len(entries)))

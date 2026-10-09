@@ -71,6 +71,7 @@ namespace Omni.Editor.Manager
             new[]{"com.unity.timeline","6.6.0"},
             new[]{"com.unity.visualeffectgraph","17.6.0"},
             new[]{"com.unity.cinemachine","6.6.0"},
+            new[]{"com.unity.mathematics","1.4.0"},
             new[]{"com.unity.ugui","2.6.0"},
             // 本体が使う組込みモジュール（空のプロジェクトでは入っていない）。Packaging/packages.json と同じにする。
             new[]{"com.unity.modules.terrain","1.0.0"},
@@ -672,6 +673,17 @@ namespace Omni.Editor.Manager
         {
             tar.AddFile("package/package.json",Encoding.UTF8.GetBytes(BuildPackageJson()));
             tar.AddFile("package/package.json.meta",Encoding.ASCII.GetBytes(BuildFileMeta("package.json")));
+            // リポジトリ直下の LICENSE.md と CHANGELOG.md を、Packaging/build_packages.py（common_files）と同じく、パッケージの直下へ入れます。
+            string projectRoot=Directory.GetParent(Application.dataPath)?.FullName;
+            foreach(string name in new[]{"CHANGELOG.md","LICENSE.md"})
+            {
+                string path=projectRoot==null?null:Path.Combine(projectRoot,name);
+                if(path!=null&&File.Exists(path))
+                {
+                    tar.AddFile("package/"+name,File.ReadAllBytes(path));
+                    tar.AddFile("package/"+name+".meta",Encoding.ASCII.GetBytes(BuildFileMeta(name)));
+                }
+            }
         }
 
         internal static string BuildPackageJson()
@@ -682,6 +694,8 @@ namespace Omni.Editor.Manager
             builder.Append("  \"displayName\": \"Omni\",\n");
             builder.Append("  \"version\": \"").Append(ProductVersion).Append("\",\n");
             builder.Append("  \"unity\": \"6000.6\",\n");
+            // Packaging/packages.json の license と同じ（LICENSE.md はパッケージの直下へ入れます）。
+            builder.Append("  \"license\": \"SEE LICENSE IN LICENSE.md\",\n");
             builder.Append("  \"description\": \"Omni holds positions and orientations in Logical coordinates, from very small scales to astronomical ones, and projects them to finite display coordinates for the Scene View, Game View, Player and GPU.\",\n");
             builder.Append("  \"keywords\": [\"rendering\", \"large world\", \"logarithmic\", \"URP\"],\n");
             builder.Append("  \"dependencies\": {\n");

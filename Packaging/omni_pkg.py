@@ -119,7 +119,7 @@ def read_meta_guid(meta_bytes):
 
 DEVELOPMENT_SYMBOL = 'OMNI_DEVELOPMENT'
 DEVELOPMENT_MENU_PREFIX = 'Window/Omni Development/'
-_MENU_ITEM = re.compile(r'\[\s*(?:UnityEditor\.)?MenuItem\s*\(\s*("(?:[^"\\]|\\.)*"|[A-Za-z_][A-Za-z0-9_.]*)')
+_MENU_ITEM = re.compile(r'\b(?:UnityEditor\.)?MenuItem(?:Attribute)?\s*\(\s*("(?:[^"\\]|\\.)*"|[A-Za-z_][A-Za-z0-9_.]*)')
 _CONST_STRING = re.compile(r'\bconst\s+string\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*("(?:[^"\\]|\\.)*")')
 _DIRECTIVE = re.compile(r'^\s*#\s*(if|elif|else|endif)\b(.*)$')
 
@@ -135,7 +135,8 @@ def development_gate_lines(text):
         if match:
             kind, rest = match.group(1), match.group(2).split('//')[0].strip()
             if kind == 'if':
-                stack.append([bool(re.fullmatch(DEVELOPMENT_SYMBOL + r'(\s*&&.*)?', rest)),
+                # OMNI_DEVELOPMENT を `&&` でつなぐ条件だけを囲みとみなす。`||` を含む条件は、他の条件だけで真になり得るので囲みと見ない。
+                stack.append([bool(re.fullmatch(DEVELOPMENT_SYMBOL + r'(\s*&&[^|]*)?', rest)),
                               bool(re.fullmatch(r'!\s*' + DEVELOPMENT_SYMBOL, rest))])
             elif kind == 'elif' and stack:
                 stack[-1] = [False, False]

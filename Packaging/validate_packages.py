@@ -194,6 +194,9 @@ def validate(directory, tag, out_report=None):
     for required in core_cfg['requiredFiles']:
         if 'package/' + required not in core_files:
             report.error('core: required file is missing: %s' % required)
+    if config.get('license'):
+        if 'package/LICENSE.md' not in core_files:
+            report.error('core: package/LICENSE.md is missing (packages.json declares a license)')
     core_asm = asmdef_check(core_files, 'package/', report, 'core')
     check_development_menus(core_files, report, 'core')
     if not core_asm:
@@ -208,6 +211,8 @@ def validate(directory, tag, out_report=None):
     samples_files = read_tar(samples_path, report, 'samples')
     sample_guids = check_common_files(samples_files, 'package/', config, report, 'samples', check_meta=True)
     check_development_menus(samples_files, report, 'samples')
+    if config.get('license') and 'package/LICENSE.md' not in samples_files:
+        report.error('samples: package/LICENSE.md is missing (packages.json declares a license)')
     package = None
     if 'package/package.json' in samples_files:
         package = validate_package_json(samples_files['package/package.json'][1], samples_cfg['name'], version,
@@ -244,6 +249,8 @@ def validate(directory, tag, out_report=None):
                 report.error('demo: entry outside %s: %s' % (folder, name))
                 break
         rel_names = [n[len(folder):] for n in names if n.startswith(folder)]
+        if config.get('license') and 'LICENSE.md' not in rel_names:
+            report.error('demo: LICENSE.md is missing (packages.json declares a license)')
         for top in ('Assets/', 'Packages/', 'ProjectSettings/'):
             if not any(n.startswith(top) for n in rel_names):
                 report.error('demo: %s is missing (not a Unity project)' % top)

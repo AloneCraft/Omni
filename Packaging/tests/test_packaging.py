@@ -288,6 +288,18 @@ class DevelopmentMenuGateTests(unittest.TestCase):
     def test_comments_are_ignored(self):
         self.assertEqual(self.found('    // ' + self.MENU + '\n    /// <c>' + self.MENU + '</c>\n'), [])
 
+    def test_conditions_with_or_are_not_a_gate(self):
+        # `||` を含む条件は、OMNI_DEVELOPMENT が無くても真になり得るので、囲みとみなさない（配布の検査を通さない側へ倒す）。
+        for condition in ('OMNI_DEVELOPMENT || DEBUG', 'OMNI_DEVELOPMENT && UNITY_EDITOR || DEBUG'):
+            self.assertEqual(len(self.found('#if %s\n%s\n#endif\n' % (condition, self.MENU))), 1, condition)
+
+    def test_attribute_forms_are_found(self):
+        # 属性のリストの中や、Attribute つきの名前でも見逃さない。
+        for attribute in ('[Foo, MenuItem("Window/Omni Development/X")]',
+                          '[MenuItemAttribute("Window/Omni Development/X")]',
+                          '[UnityEditor.MenuItem("Window/Omni Development/X")]'):
+            self.assertEqual(len(self.found(attribute + '\nstatic void A() {}\n')), 1, attribute)
+
     def test_validator_reports_an_ungated_menu_in_a_package(self):
         report = vp.Report()
         files = {'package/Editor/A.cs': (1, ('class A {\n' + self.MENU + '\n}\n').encode('utf-8')),
