@@ -45,8 +45,11 @@ namespace Omni.Verification.Editor
 
         public static string ScenePath(string graphPath) => SceneFolder + "/" + Path.GetFileNameWithoutExtension(graphPath) + ".unity";
 
+        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。Docs/Verification.md）。
+#if OMNI_DEVELOPMENT
         [MenuItem("Window/Omni Development/Verification/Build Shader Graph Module Verification")]
         private static void BuildMenu() => Debug.Log(Build());
+#endif
 
         [OmniVerificationSceneAction(SceneFolderRelative + "/", "撮影して採点", Order = 0,
             Tooltip = "標準と Radial で撮影し、近い群が一致するかを採点します（結果は Logs/OmniShaderGraphModules）。")]

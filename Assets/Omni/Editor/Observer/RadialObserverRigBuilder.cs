@@ -46,7 +46,10 @@ namespace Omni.Observer.Editor
             new("Iso", ObserverSlotKind.Fixed, 45f, 35.264f),
         };
 
+        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。Docs/Verification.md）。
+#if OMNI_DEVELOPMENT
         [MenuItem("Window/Omni Development/Observer/Rebuild Radial Observer Prefab")]
+#endif
         public static void RebuildPrefab()
         {
             GameObject root = BuildRig();

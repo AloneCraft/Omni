@@ -27,7 +27,10 @@ namespace Omni.Verification.Editor
         public static readonly string LightmapLightingSettingsPath =
             GeneratedRoot + "/Lightmaps Lighting Settings.asset";
 
+        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。Docs/Verification.md）。
+#if OMNI_DEVELOPMENT
         [MenuItem("Window/Omni Development/Verification/Build Lighting Verification")]
+#endif
         public static string BuildAll()
         {
             EnsureFolder(LightingVerificationPaths.Root);
@@ -66,7 +69,9 @@ namespace Omni.Verification.Editor
 
         static partial void BakeDevelopmentScenes(ref string description);
 
+#if OMNI_DEVELOPMENT
         [MenuItem("Window/Omni Development/Verification/Build Realtime Shadow Verification")]
+#endif
         public static string BuildRealtimeShadows()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -107,7 +112,9 @@ namespace Omni.Verification.Editor
         }
 
 
+#if OMNI_DEVELOPMENT
         [MenuItem("Window/Omni Development/Verification/Bake Lighting Verification")]
+#endif
         public static string BakeAll()
         {
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();

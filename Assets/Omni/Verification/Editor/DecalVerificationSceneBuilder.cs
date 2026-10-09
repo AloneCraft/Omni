@@ -31,8 +31,11 @@ namespace Omni.Verification.Editor
         private static readonly string ReceiverMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalReceiver_Source.mat";
         private static readonly string MarkerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalMarker_Source.mat";
 
+        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。Docs/Verification.md）。
+#if OMNI_DEVELOPMENT
         [MenuItem("Window/Omni Development/Verification/Build Decal Verification")]
         private static void BuildMenu() => Debug.Log(Build());
+#endif
 
         /// <summary>専用Sceneだけを加算生成し、元Sceneの未保存内容とactive Sceneを保持します。</summary>
         public static string Build()

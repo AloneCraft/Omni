@@ -247,6 +247,73 @@ class ValidatorTests(unittest.TestCase):
         self.assertFalse(any('Unity.Mathematics' in e for e in report.errors))
 
 
+class DevelopmentMenuGateTests(unittest.TestCase):
+    """開発メニュー(Window/Omni Development/)は OMNI_DEVELOPMENT の中だけで登録する(利用者のメニューへ出さない)。"""
+
+    MENU = '[MenuItem("Window/Omni Development/Verification/Build X")]'
+
+    def found(self, source):
+        return op.ungated_development_menus(source)
+
+    def test_ungated_menu_is_reported_with_its_line(self):
+        self.assertEqual(self.found('class A {\n    ' + self.MENU + '\n    static void B() {}\n}\n'),
+                         [(2, 'Window/Omni Development/Verification/Build X')])
+
+    def test_menu_inside_the_symbol_is_accepted(self):
+        for condition in ('OMNI_DEVELOPMENT', 'OMNI_DEVELOPMENT && UNITY_EDITOR'):
+            self.assertEqual(self.found('#if %s\n%s\n#endif\n' % (condition, self.MENU)), [], condition)
+
+    def test_nested_conditions_keep_the_outer_gate(self):
+        source = '#if OMNI_DEVELOPMENT\n#if UNITY_EDITOR\nint a;\n#endif\n%s\n#endif\n%s\n' % (self.MENU, self.MENU)
+        self.assertEqual([line for line, _ in self.found(source)], [7])
+
+    def test_other_branches_are_not_gated(self):
+        self.assertEqual(len(self.found('#if OMNI_DEVELOPMENT\n#else\n%s\n#endif\n' % self.MENU)), 1)
+        self.assertEqual(len(self.found('#if OMNI_DEVELOPMENT\n#elif FOO\n%s\n#endif\n' % self.MENU)), 1)
+        self.assertEqual(len(self.found('#if !OMNI_DEVELOPMENT\n%s\n#endif\n' % self.MENU)), 1)
+        self.assertEqual(len(self.found('#if FOO\n%s\n#endif\n' % self.MENU)), 1)
+        self.assertEqual(self.found('#if !OMNI_DEVELOPMENT\n#else\n%s\n#endif\n' % self.MENU), [])
+
+    def test_const_path_is_resolved(self):
+        source = 'const string P = "Window/Omni Development/X/Y";\n%s\n[MenuItem(P, true)]\n'
+        self.assertEqual([line for line, _ in self.found(source % '[MenuItem(P)]')], [2, 3])
+        gated = 'const string P = "Window/Omni Development/X/Y";\n#if OMNI_DEVELOPMENT\n[MenuItem(P)]\n[MenuItem(P, true)]\n#endif\n'
+        self.assertEqual(self.found(gated), [])
+
+    def test_unknown_path_is_reported_but_user_menus_are_not(self):
+        self.assertEqual(len(self.found('[MenuItem(Paths.Menu)]\n')), 1)
+        self.assertEqual(self.found('[MenuItem("GameObject/Omni/Radial Observer Camera", false, 100)]\n'), [])
+        self.assertEqual(self.found('const string P = "GameObject/Omni/X";\n[MenuItem(P)]\n'), [])
+
+    def test_comments_are_ignored(self):
+        self.assertEqual(self.found('    // ' + self.MENU + '\n    /// <c>' + self.MENU + '</c>\n'), [])
+
+    def test_validator_reports_an_ungated_menu_in_a_package(self):
+        report = vp.Report()
+        files = {'package/Editor/A.cs': (1, ('class A {\n' + self.MENU + '\n}\n').encode('utf-8')),
+                 'package/Editor/B.cs': (1, ('#if OMNI_DEVELOPMENT\n' + self.MENU + '\n#endif\n').encode('utf-8'))}
+        vp.check_development_menus(files, report, 'core')
+        self.assertEqual(len(report.errors), 1)
+        self.assertIn('package/Editor/A.cs:2', report.errors[0])
+
+    def test_distributed_sources_register_development_menus_only_under_the_symbol(self):
+        config = op.load_config()
+        source_root = os.path.join(op.repo_root(), config['core']['sourceRoot'])
+        folders = [os.path.join(source_root, *root.split('/')) for root in config['core']['roots']]
+        folders.append(os.path.join(op.repo_root(), *config['demo']['source'].split('/')))
+        found = []
+        for folder in folders:
+            for current, _, names in os.walk(folder):
+                for name in names:
+                    if not name.endswith('.cs'):
+                        continue
+                    path = os.path.join(current, name)
+                    with open(path, encoding='utf-8-sig') as handle:
+                        found += ['%s:%d %s' % (os.path.relpath(path, op.repo_root()), line, menu)
+                                  for line, menu in op.ungated_development_menus(handle.read())]
+        self.assertEqual(found, [])
+
+
 class ArchiveTests(unittest.TestCase):
     def test_tgz_is_reproducible(self):
         with tempfile.TemporaryDirectory() as folder:

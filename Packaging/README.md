@@ -24,6 +24,7 @@ Omni の配布物（GitHub Releases 用）を作り、検査するスクリプ�
 - 対応する Unity の最低版（`package.json` の `unity`／`unityRelease`）は、`packages.json` の `minimumUnity`（例: `6000.6.0f1` → `6000.6`／`0f1`）だけで決まり、開発環境の `ProjectSettings/ProjectVersion.txt` を上げても変わらない（無い・形式が違えば失敗する）。デモのプロジェクトの版と Unity での検査の版は、開発環境の `ProjectVersion.txt` に従う。
 - 本文の読み替え: デモの全ての本文と、本体の文書・保存された資産パスの `Assets/Omni/Demo` は取り込み先へ、`Assets/Omni` は `Packages/com.omni.rendering` へ変える。本体の C#・シェーダーは置き場所に依存しない書き方（`OmniProductPaths`、相対 include）にしてあるので触らない。
 - デモの資産を使う検証 Scene（`MoonSurfaceVerification`）は、Core では `Assets/Development/PackageStandIns` の代わりの Scene に差し替える（GUID は本体のまま）。代わりの Scene と Quick Start は、Unity で `build-package-sample-scenes`（`OmniPackageSampleBuilder`）が作る。
+- 開発メニュー: Core とデモの `Window/Omni Development/...` の `[MenuItem]` は `#if OMNI_DEVELOPMENT` の中で登録する。シンボルは開発プロジェクトの ProjectSettings（Scripting Define Symbols の `Standalone` と `WebGL`）だけが定義するので、配布の Core とデモのプロジェクトでは利用者のメニューに出ない（コードは配布に残る）。`validate_packages.py` が配布物の C# を、`Packaging/tests` が `Assets/Omni` の元ソースを検査し、Unity での検査が導入したプロジェクトの登録を確かめる。
 - 出力は再現できる（時刻・所有者を固定）。同じ入力から同じバイト列ができる。
 
 ## ローカルで作る
@@ -47,7 +48,7 @@ Unity -batchmode -projectPath work/validate-packages -runTests -testPlatform Edi
       -assemblyNames Omni.PackageValidation.Tests -testResults work/result.xml
 ```
 
-- `packages`: 空のプロジェクトに Core と Samples の `.tgz` を `file:` 依存で入れる（`Add package from tarball` と同じ解決）。テストは、コンパイルエラーが無いこと、Package Manager が `com.omni.rendering` をバージョンつきで認識すること、Omni のアセンブリが読み込めること、Hub の Scene が開けること、Samples の依存と一覧、`Quick Start` の取り込みを確かめる。
+- `packages`: 空のプロジェクトに Core と Samples の `.tgz` を `file:` 依存で入れる（`Add package from tarball` と同じ解決）。テストは、コンパイルエラーが無いこと、Package Manager が `com.omni.rendering` をバージョンつきで認識すること、Omni のアセンブリが読み込めること、Hub の Scene が開けること、開発メニュー（`Window/Omni Development/`）が登録されていないこと（`DevelopmentMenusAreNotRegistered`）、Samples の依存と一覧、`Quick Start` の取り込みを確かめる。
 - `demo`: `Omni.Demo-<ver>.zip` を展開したプロジェクトを開き、デモの Scene が missing script なしで開けることを確かめる。
 
 ## GitHub Actions
@@ -61,7 +62,7 @@ validate ─ build ─┬─ validate-static ─┐
 
 - `validate`: タグの形式、Unity のバージョン（最低版が開発環境の版より新しくないこと）、正式版なら CHANGELOG の節、同じタグの Release が無いこと、Packaging の単体テスト。
 - `build`: Git LFS は `Assets/Omni/**` だけを取り（帯域の節約）、`build_packages.py all` で3つを作る。
-- `validate-static`: `validate_packages.py`（構造、JSON、名前とバージョンの一致、禁止パス、LFS ポインタ、個人名、`.meta` と GUID、asmdef の参照、Samples の依存、デモが Unity プロジェクトの形であること）。
+- `validate-static`: `validate_packages.py`（構造、JSON、名前とバージョンの一致、禁止パス、LFS ポインタ、個人名、`.meta` と GUID、asmdef の参照、開発メニューが `#if OMNI_DEVELOPMENT` の外で登録されていないこと、Samples の依存、デモが Unity プロジェクトの形であること）。
 - `validate-unity`: 上の「Unity での検査」を `game-ci/unity-test-runner` で `packages` と `demo` の2つ実行する。ライセンスの Secrets がある場合だけ実行し（ある場合は必須）、無い場合は行わずに、Release の説明に「CI の Unity 検査は省略した」と明記する。
 - `release`: すべて通ったときだけ、下書きの Release に全ての配布物を載せてから公開する。失敗したら下書きを消す（空の Release を残さない）。権限 `contents: write` はこの job だけ。
 

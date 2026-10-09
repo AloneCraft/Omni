@@ -117,6 +117,60 @@ def read_meta_guid(meta_bytes):
     return match.group(1).decode('ascii') if match else None
 
 
+DEVELOPMENT_SYMBOL = 'OMNI_DEVELOPMENT'
+DEVELOPMENT_MENU_PREFIX = 'Window/Omni Development/'
+_MENU_ITEM = re.compile(r'\[\s*(?:UnityEditor\.)?MenuItem\s*\(\s*("(?:[^"\\]|\\.)*"|[A-Za-z_][A-Za-z0-9_.]*)')
+_CONST_STRING = re.compile(r'\bconst\s+string\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*("(?:[^"\\]|\\.)*")')
+_DIRECTIVE = re.compile(r'^\s*#\s*(if|elif|else|endif)\b(.*)$')
+
+
+def development_gate_lines(text):
+    """C# の各行が `#if OMNI_DEVELOPMENT`(と、その `#if !OMNI_DEVELOPMENT` の `#else`)の中にあるかを、行ごとに返す。
+
+    `#elif` と、OMNI_DEVELOPMENT を先頭に置かない条件は、囲まれていないものとして扱う(誤って通さない側に倒す)。
+    """
+    gated, stack = [], []
+    for line in text.split('\n'):  # 行番号を text.count('\n') と揃えるため splitlines は使わない
+        match = _DIRECTIVE.match(line)
+        if match:
+            kind, rest = match.group(1), match.group(2).split('//')[0].strip()
+            if kind == 'if':
+                stack.append([bool(re.fullmatch(DEVELOPMENT_SYMBOL + r'(\s*&&.*)?', rest)),
+                              bool(re.fullmatch(r'!\s*' + DEVELOPMENT_SYMBOL, rest))])
+            elif kind == 'elif' and stack:
+                stack[-1] = [False, False]
+            elif kind == 'else' and stack:
+                stack[-1] = [stack[-1][1], False]
+            elif kind == 'endif' and stack:
+                stack.pop()
+        gated.append(any(entry[0] for entry in stack))
+    return gated
+
+
+def ungated_development_menus(text):
+    """開発メニュー(`Window/Omni Development/...`)を `#if OMNI_DEVELOPMENT` の外で登録している [MenuItem] を (行番号, パス) で返す。
+
+    配布の C# では、開発用のメニューを利用者のメニューへ出さないため、開発プロジェクトが定義する OMNI_DEVELOPMENT の中だけで登録する。
+    パスは文字列リテラルか、同じファイルの const string から読む。読めない場合も開発メニューの可能性があるので返す。
+    コメント(///を含む)の中の記述は数えない。
+    """
+    gated = development_gate_lines(text)
+    constants = {name: literal[1:-1] for name, literal in _CONST_STRING.findall(text)}
+    found = []
+    for match in _MENU_ITEM.finditer(text):
+        line_start = text.rfind('\n', 0, match.start()) + 1
+        if text[line_start:match.start()].lstrip().startswith('//'):
+            continue
+        argument = match.group(1)
+        path = argument[1:-1] if argument.startswith('"') else constants.get(argument.split('.')[-1])
+        if path is not None and not path.startswith(DEVELOPMENT_MENU_PREFIX):
+            continue
+        line = text.count('\n', 0, match.start()) + 1
+        if not gated[line - 1]:
+            found.append((line, path if path is not None else '<%s: not a literal or a const in the same file>' % argument))
+    return found
+
+
 def sha256_file(path):
     digest = hashlib.sha256()
     with open(path, 'rb') as handle:

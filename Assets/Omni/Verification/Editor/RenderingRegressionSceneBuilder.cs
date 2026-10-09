@@ -80,7 +80,10 @@ namespace Omni.Verification.Editor
             ("EmitterRange", typeof(float)),
         };
 
+        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。Docs/Verification.md）。
+#if OMNI_DEVELOPMENT
         [MenuItem("Window/Omni Development/Verification/Build Rendering Regression")]
+#endif
         public static string BuildAll()
         {
             EnsureFolders();

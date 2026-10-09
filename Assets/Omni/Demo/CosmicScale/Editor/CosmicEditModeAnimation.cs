@@ -16,7 +16,7 @@ namespace Omni.CosmicScale.Editor{
     /// ・Edit Mode で写す段（Inspector のスライダー、<see cref="SetEditU"/>）は SessionState に Scene のパスと進行役の型ごとに覚え、
     ///   ドメインの再読み込みの後も写し直します（Scene には保存しない）。
     /// ・Scene の保存の前に主カメラを開始位置へ戻して俯瞰も書き直し（Scene に保存する値を Play の開始と同じにする）、保存の後に選んだ段へ戻します。
-    /// ・メニュー <see cref="MenuPath"/> でアニメーションを止められます（EditorPrefs。止めても 2 分割と HUD は 1 秒に 1 回更新して表示したまま）。
+    /// ・開発プロジェクト（OMNI_DEVELOPMENT）では、メニュー <see cref="MenuPath"/> でアニメーションを止められます（EditorPrefs。止めても 2 分割と HUD は 1 秒に 1 回更新して表示したまま）。配布のデモにはこのメニューを出さず、進行役の Inspector（<see cref="CosmicEditModeInspector"/>）の「アニメーション」で止めます。
     /// </summary>
     [InitializeOnLoad]
     public static class CosmicEditModeAnimation{
@@ -51,11 +51,14 @@ namespace Omni.CosmicScale.Editor{
         /// <summary>Edit Mode のアニメーション（既定でオン）。</summary>
         public static bool Enabled{get=>EditorPrefs.GetBool(EnabledKey,true);set=>EditorPrefs.SetBool(EnabledKey,value);}
 
+        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。Docs/Verification.md）。
+#if OMNI_DEVELOPMENT
         [MenuItem(MenuPath)]
         private static void ToggleEnabled(){Enabled=!Enabled;}
 
         [MenuItem(MenuPath,true)]
         private static bool ValidateToggleEnabled(){Menu.SetChecked(MenuPath,Enabled);return true;}
+#endif
 
         /// <summary>
         /// Editor が背面でも、次の count 回はアニメーションを進めます（自動化の確認用。edittick:&lt;回数&gt;）。

@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.Compilation;
 using UnityEditor.PackageManager;
 using UnityEditor.PackageManager.UI;
 using UnityEditor.SceneManagement;
@@ -109,6 +112,70 @@ namespace OmniPackageValidation
             var scene = EditorSceneManager.OpenScene(copy, OpenSceneMode.Single);
             Assert.That(scene.isLoaded, Is.True);
             Assert.That(CountMissingScripts(scene), Is.Zero, "Hub has missing scripts.");
+        }
+
+        [Test]
+        public void DevelopmentMenusAreNotRegistered()
+        {
+            Expected expected = Load();
+            if (!expected.core)
+            {
+                Assert.Ignore("This project does not install the core package.");
+            }
+
+            // 開発用のメニュー（Window/Omni Development/）は、開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する。
+            // 配布のパッケージを入れた利用者のメニューには出ない。
+            var registered = new List<string>();
+            var inspected = new List<string>();
+            foreach (var assembly in CompilationPipeline.GetAssemblies(AssembliesType.Editor))
+            {
+                if (!assembly.sourceFiles.Any(file => file.StartsWith("Packages/" + CoreName + "/", StringComparison.Ordinal) ||
+                                                      file.StartsWith("Assets/Samples/Omni/", StringComparison.Ordinal)))
+                {
+                    continue;
+                }
+
+                System.Reflection.Assembly loaded = AppDomain.CurrentDomain.GetAssemblies()
+                    .FirstOrDefault(candidate => candidate.GetName().Name == assembly.name);
+                if (loaded == null)
+                {
+                    continue;
+                }
+
+                inspected.Add(assembly.name);
+                foreach (Type type in LoadableTypes(loaded))
+                {
+                    foreach (MethodInfo method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic |
+                                                                  BindingFlags.Static | BindingFlags.Instance |
+                                                                  BindingFlags.DeclaredOnly))
+                    {
+                        foreach (MenuItem attribute in method.GetCustomAttributes<MenuItem>(false))
+                        {
+                            if (attribute.menuItem.StartsWith("Window/Omni Development/", StringComparison.Ordinal))
+                            {
+                                registered.Add(attribute.menuItem + " (" + type.FullName + "." + method.Name + ")");
+                            }
+                        }
+                    }
+                }
+            }
+
+            Assert.That(inspected, Does.Contain("OmniVerification.Editor"),
+                "The Omni editor assemblies were not found, so this check would pass without looking at anything.");
+            Assert.That(registered, Is.Empty,
+                "Development menus must be registered only under OMNI_DEVELOPMENT:\n" + string.Join("\n", registered));
+        }
+
+        private static Type[] LoadableTypes(System.Reflection.Assembly assembly)
+        {
+            try
+            {
+                return assembly.GetTypes();
+            }
+            catch (ReflectionTypeLoadException exception)
+            {
+                return exception.Types.Where(type => type != null).ToArray();
+            }
         }
 
         [Test]
