@@ -4359,3 +4359,6 @@ msgstr "この Shader は Omni の変換の対象外です（Omni が生成し�
 
 msgid "Omni does not convert Hidden/ Shaders (internal utility Shaders). Path={0}"
 msgstr "Hidden/ の Shader（内部のユーティリティ）は Omni で変換しません。Path={0}"
+
+msgid "Open Omni Manager > Scene BRG, press \"Generate Scene BRG sidecars\" to rebuild the sidecars, then build again."
+msgstr "Omni Manager の Scene BRG タブで「Scene BRG sidecarの全体生成」を押して sidecar を作り直してから、もう一度ビルドしてください。"

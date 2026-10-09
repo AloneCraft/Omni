@@ -1294,6 +1294,34 @@ namespace Omni.Editor.Manager.Tests
                 integration);
         }
 
+        /// <summary>
+        /// Playerへ埋め込むSceneの処理が、sidecarの不足・古さ（BRG sidecar is missing/stale）で止まるとき、
+        /// 利用者が次にすること（ManagerのScene BRGタブで全体生成）を添えます。ビルドが理由だけで止まり、直し方が無い状態にしません。
+        /// </summary>
+        [Test]
+        public void PlayerBuildSceneProcessing_FailureNamesTheRemedy()
+        {
+            using (new OmniL10nLocaleScope("en"))
+            {
+                // 永続でないMaterialは、sidecarの対象にならない（検査されない）ので、資産のMaterialを使う。
+                const string folder = "Assets/__RadialBrgRemedyTest";
+                if (!AssetDatabase.IsValidFolder(folder))
+                {
+                    AssetDatabase.CreateFolder("Assets", "__RadialBrgRemedyTest");
+                }
+                m_TemporaryAssetFolders.Add(folder);
+                var material = new Material(Shader.Find("Hidden/InternalErrorShader"));
+                AssetDatabase.CreateAsset(material, folder + "/NoSidecar.mat");
+                Scene scene = CreateScene();
+                CreateRenderer(scene, material, HideFlags.None);
+
+                var thrown = Assert.Throws<BuildFailedException>(
+                    () => new RadialBrgSceneManifestBuildProcessor().OnProcessScene(scene, null));
+
+                StringAssert.Contains("Generate Scene BRG sidecars", thrown.Message);
+            }
+        }
+
         [Test]
         public void BrgPropertyChange_TransformAndPose_DoNotRequestFullRebuild()
         {

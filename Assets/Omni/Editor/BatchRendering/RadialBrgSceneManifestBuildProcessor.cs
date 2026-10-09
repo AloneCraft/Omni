@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Omni.BatchRendering;
+using Omni.Localization;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
@@ -20,7 +21,9 @@ namespace Omni.Editor.BatchRendering
                     out List<RadialBrgMaterialManifestEntry> entries,
                     out string reason))
             {
-                throw new BuildFailedException(reason);
+                // sidecar の不足・古さは、Scene の処理で初めて分かる。直し方を添えて止める。
+                throw new BuildFailedException(reason + " " + OmniL10n.Tr(
+                    "Open Omni Manager > Scene BRG, press \"Generate Scene BRG sidecars\" to rebuild the sidecars, then build again."));
             }
 
             if (entries.Count == 0)
