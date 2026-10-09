@@ -1,5 +1,7 @@
 using System;
+using System.IO;
 using NUnit.Framework;
+using Omni.Converter;
 using Omni.Editor.Manager;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -20,20 +22,11 @@ namespace Omni.Editor.Manager.Tests
         private const string FallbackFontAssetPath =
             "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/" +
             "LiberationSansSDF-Fallback.asset";
-        private const string FallbackGeneratedMaterialPath =
-            "Assets/Radial/Project/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/" +
-            "FontsAndMaterials/LiberationSansSDF-Fallback_Materials/" +
-            "LiberationSans_SDF_Material.mat";
-        private const string MainGeneratedMaterialPath =
-            "Assets/Radial/Project/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/" +
-            "FontsAndMaterials/LiberationSansSDF_Materials/" +
-            "LiberationSans_SDF_Material.mat";
         private const string CameraCubeSourceMaterialPath =
             "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/" +
             "TMP_SDF_URP_Lit_LiberationSans.mat";
-        private const string CameraCubeGeneratedMaterialPath =
-            "Assets/Radial/Project/Development/ReferenceAssets/SharedAssets/TextMeshPro/Resources/" +
-            "FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat";
+        private const string GenerationTempMaterialPath =
+            "Assets/Development/Tests/EditMode/OmniManager/TmpUrpGeneration.Temp.mat";
         private const string RadialContractProperty =
             "_RadialGlobal_UseRadialTransform";
 
@@ -100,22 +93,19 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// CameraCombinationVerificationのLogical camera表示Cubeが、通常TMP Materialへ
-        /// 戻ってRadial表示から消える回帰を防ぎます。
+        /// CameraCombinationVerificationのLogical camera表示Cubeは、保存されたSceneでは元のURP TMP Material
+        /// （Authoring正本）を参照します。生成Radial Materialを直接参照させると、BRG Manifestのsource→sidecar
+        /// 対応が切れるためです（<see cref="OmniTmpUrpMaterialMigration"/>、f67a887c）。
         /// </summary>
         [Test]
-        public void CameraCombinationVerification_CameraCubeUsesGeneratedRadialMaterial()
+        public void CameraCombinationVerification_CameraCubeKeepsTheUrpSourceMaterial()
         {
             Scene scene = OpenCameraCombinationScene();
             Material source = AssetDatabase.LoadAssetAtPath<Material>(
                 CameraCubeSourceMaterialPath);
-            Material generated = AssetDatabase.LoadAssetAtPath<Material>(
-                CameraCubeGeneratedMaterialPath);
             Assert.That(source, Is.Not.Null, CameraCubeSourceMaterialPath);
-            Assert.That(generated, Is.Not.Null, CameraCubeGeneratedMaterialPath);
-            Assert.That(generated.HasProperty(RadialContractProperty), Is.True);
 
-            bool foundGeneratedCameraCube = false;
+            bool foundSourceCube = false;
             foreach (GameObject root in scene.GetRootGameObjects())
             {
                 foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
@@ -129,30 +119,39 @@ namespace Omni.Editor.Manager.Tests
                     foreach (Material material in renderer.sharedMaterials)
                     {
                         Assert.That(
-                            material,
-                            Is.Not.SameAs(source),
-                            renderer.name + " が非Radial TMP Materialを参照しています。");
-                        foundGeneratedCameraCube |= material == generated;
+                            AssetDatabase.GetAssetPath(material),
+                            Does.Not.StartWith(OmniGeneratedAssetPaths.GeneratedRoot + "/"),
+                            renderer.name + " が生成Radial Materialを直接参照しています。保存されるSceneは元のMaterialを参照します。");
+                        foundSourceCube |= material == source;
                     }
                 }
             }
 
-            Assert.That(foundGeneratedCameraCube, Is.True,
-                "Camera可視化Cubeに生成済みRadial TMP Materialが割り当てられていません。");
+            Assert.That(foundSourceCube, Is.True,
+                "Camera可視化Cubeに元のURP TMP Materialが割り当てられていません。");
         }
 
+        /// <summary>
+        /// 生成物（Assets/Radial）は追跡せず、必要なときに作る方針です。保存済みの生成物に頼らず、公式URP TMP Graph
+        /// から今のOmniが生成するRadial版が契約を持つことを確かめます。
+        /// </summary>
         [Test]
-        public void CameraCombinationFallbackGeneratedMaterial_ExposesRadialContract()
+        public void GeneratedRadialMaterial_FromTheOfficialUrpTmpGraph_ExposesRadialContract()
         {
-            Material material = AssetDatabase.LoadAssetAtPath<Material>(
-                FallbackGeneratedMaterialPath);
-            Assert.That(material, Is.Not.Null, FallbackGeneratedMaterialPath);
-            Assert.That(material.shader, Is.Not.Null, FallbackGeneratedMaterialPath);
-            Assert.That(material.HasProperty(RadialContractProperty), Is.True,
-                "旧BRP TMP生成Materialが残るとBRG sidecar準備が停止します。");
-            Assert.That(
-                AssetDatabase.GetAssetPath(material.shader),
-                Does.Not.EndWith("TMP_SDF-Mobile.shader"));
+            Shader urpShader = AssetDatabase.LoadAssetAtPath<Shader>(
+                OmniTmpUrpMaterialMigration.SourceShaderPath);
+            Assert.That(urpShader, Is.Not.Null, OmniTmpUrpMaterialMigration.SourceShaderPath);
+
+            var template = new Material(urpShader);
+            try
+            {
+                AssertGeneratedRadialMaterialExposesContract(
+                    template, "official URP TMP Lit graph");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(template);
+            }
         }
 
         [Test]
@@ -186,11 +185,73 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(AssetDatabase.GetAssetPath(embedded.shader),
                 Is.EqualTo(OmniTmpUrpMaterialMigration.SourceShaderPath));
 
-            Material radial = AssetDatabase.LoadAssetAtPath<Material>(
-                MainGeneratedMaterialPath);
-            Assert.That(radial, Is.Not.Null, MainGeneratedMaterialPath);
-            Assert.That(radial.HasProperty(RadialContractProperty), Is.True,
-                "BRG sidecar preparation requires the generated TMP Material to expose the Radial contract.");
+            // BRG sidecarの準備は、生成されたTMP MaterialがRadial契約を持つことを要求します。
+            // 生成物は追跡しないので、埋め込みMaterialの複製から今のOmniが生成して確かめます。
+            AssertGeneratedRadialMaterialExposesContract(
+                embedded, "main font asset embedded material");
+        }
+
+        /// <summary>
+        /// <paramref name="template"/> の複製を一時のsourceとして資産化し、Omni版を生成して契約を確かめます。
+        /// 生成物と一時sourceは終わりに消し、GUID台帳もテスト専用の場所へ分けます。
+        /// </summary>
+        private static void AssertGeneratedRadialMaterialExposesContract(Material template, string label)
+        {
+            string manifestPath = "Temp/OmniTests/GuidManifest/TmpUrpGeneration.json";
+            string manifestFullPath = Path.GetFullPath(manifestPath);
+            if (File.Exists(manifestFullPath))
+            {
+                File.Delete(manifestFullPath);
+            }
+
+            OmniGuidManifest.SetManifestPathForTests(manifestPath);
+            string generatedPath = null;
+            try
+            {
+                var source = new Material(template) { name = "TmpUrpGeneration Temp" };
+                AssetDatabase.CreateAsset(source, GenerationTempMaterialPath);
+                generatedPath = RadialMaterialConverter.GetOmniMaterialOutputPath(source);
+
+                Assert.That(
+                    RadialMaterialPreparationService.TryEnsure(
+                        source,
+                        regenerateShader: false,
+                        out Material generated,
+                        out _,
+                        out string reason),
+                    Is.True,
+                    label + ": " + reason);
+                Assert.That(generated, Is.Not.Null, label);
+                Assert.That(generated.shader, Is.Not.Null, label);
+                Assert.That(generated.HasProperty(RadialContractProperty), Is.True,
+                    label + ": 旧BRP TMP生成Materialが残るとBRG sidecar準備が停止します。");
+                Assert.That(
+                    AssetDatabase.GetAssetPath(generated.shader),
+                    Does.Not.EndWith("TMP_SDF-Mobile.shader"),
+                    label);
+            }
+            finally
+            {
+                if (!string.IsNullOrEmpty(generatedPath))
+                {
+                    AssetDatabase.DeleteAsset(generatedPath);
+                }
+
+                try
+                {
+                    AssetDatabase.DeleteAsset(GenerationTempMaterialPath);
+                    OmniGuidManifest.RemoveEntriesForSourcePathPrefix(GenerationTempMaterialPath);
+                    OmniGuidManifest.SaveIfDirty(OmniGuidManifest.SaveIntent.BestEffortMetadata);
+                }
+                finally
+                {
+                    OmniGuidManifest.SetManifestPathForTests(null);
+                    if (File.Exists(manifestFullPath))
+                    {
+                        File.Delete(manifestFullPath);
+                    }
+                }
+            }
         }
 
         private Scene OpenCameraCombinationScene()
