@@ -881,8 +881,9 @@ namespace Omni.Editor.Manager
                         File.Copy(file.OutputPath, file.BackupPath, true);
                     }
 
-                    File.Copy(file.TemporaryPath, file.OutputPath, true);
+                    // 本体のコピーが途中で失敗しても巻き戻せるよう、コピーの前に記録する（元が無ければ中途半端な出力を消す）。
                     published.Add(file);
+                    File.Copy(file.TemporaryPath, file.OutputPath, true);
                 }
 
                 return true;

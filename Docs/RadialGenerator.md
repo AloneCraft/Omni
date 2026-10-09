@@ -62,7 +62,7 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 |---|---|---|---|
 | URP Lit | できる（一般の注入） | 頂点の Position を Radial へ渡すノードが入る。Emission ブロックがある Graph だけ、PBR の視線が論理視線になる（Emission の入力が 2 本以上だと止まる）。View Direction ノードなどは論理視線へ差し替える（下記「視線」） | `OmniShaderGraphInjector.CreateInjectedGraphBytes` |
 | URP Unlit | できる（一般の注入） | Emission ブロックが無いので、PBR 用の論理視線の注入は入らない。View Direction ノードなどの差し替えは Lit と同じ（下記「視線」） | 同、`GraphRadialContractTests`、`GraphViewDirectionTests` |
-| 旧形式（Master Node）の Graph | できる | 今の形式へ上げてから注入する。上げられないと止まる。Shader Graph の上げ方は Object の Id と書き出し順を乱数にするので、Id を根から参照をたどる順の通し番号だけから決まる形へそろえ、同じ入力から同じバイト列を作る（生成物の指紋のため） | `OmniShaderGraphLegacyUpgrader`、`UrpShaderCoverageTests.LegacyGraph_UpgradesToCurrentFormat`、`OmniShaderGraphLegacyUpgradeDeterminismTests` |
+| 旧形式（Master Node）の Graph | できる | 今の形式へ上げてから注入する。上げられないと止まる。Shader Graph の上げ方は Object の Id と書き出し順を乱数にするので、Id を根から参照をたどる順の通し番号だけから決まる形へそろえ、同じ入力から同じバイト列を作る（生成物の指紋のため）。未解決: 根の `m_Edges` は Shader Graph が（乱数の Id の）順に並べて書くので、同じ出力から複数の入力へ向かう辺があると、並びが実行ごとに変わりうる（独立した検証で見つかった。AutodeskInteractive の3本では、保証表を作った2回の生成で出力が一致した）。並べ直すと保証表の Graph の出力の指紋が変わるので、表の作り直しと一緒に行う | `OmniShaderGraphLegacyUpgrader`、`UrpShaderCoverageTests.LegacyGraph_UpgradesToCurrentFormat`、`OmniShaderGraphLegacyUpgradeDeterminismTests` |
 | URP Fullscreen | できる（専用の経路） | 頂点は変換しない。Scene Depth は物理の深度へ戻す。Depth Write は `RadialFullscreenDepth` で写像後へ直す。BaseColor の入力が 2 本以上、深度ブロックが無い、は止まる | 同 `:490-660` |
 | URP Decal | できる（専用の経路） | Projector の Pass は頂点を変換しない。Decal の SubTarget が 1 つだけで、BaseColor か Emission に影響する設定が必要。Projector の Pass が無い Graph は止まる | 同 `:434-480`、`RadialMaterialConverter.cs:480-515` |
 | TextMeshPro の URP Graph | できる | Lit は論理視線を注入し、Unlit は注入しない | `OmniShaderPipelineValidatorTests.OfficialTmpUrpShaderGraph_...` |

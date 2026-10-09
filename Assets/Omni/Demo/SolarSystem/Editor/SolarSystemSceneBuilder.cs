@@ -39,7 +39,7 @@ namespace Omni.SolarSystem.Editor{
         public const string EarthCloudsPath="Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthClouds8k.png";
         /// <summary>BGM（SolarSystem 専用の claimed_by_the_void_loop.mp3）。</summary>
         public static readonly string MusicPath="Assets/Omni/Demo/SolarSystem/Audio/claimed_by_the_void_loop.mp3";
-        /// <summary>天体の表面の画像。地球と月は共有資産、それ以外は SolarSystem/Textures。</summary>
+        /// <summary>天体の表面の画像。地球は共有資産（EarthToMoon）、月を含む他の天体は SolarSystem/Textures。</summary>
         public static string BodyTexturePath(SolarBody body)=>body==SolarBody.Earth?EarthDayPath:SolarSystemTextureImport.TexturePath(body);
         /// <summary>EarthToMoon の手続き生成の星空（共有資産。ここへは書き込みません）。</summary>
         public const string StarfieldPath="Assets/Omni/Demo/EarthToMoon/Materials/Starfield.mat";

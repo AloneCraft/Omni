@@ -26,7 +26,9 @@ namespace Omni.Editor.Manager.Hlsl
             internal string FailureReason;
         }
 
-        private static readonly string ShadowSpaceIncludePath = OmniProductPaths.Combine("Runtime/Sharders/RadialShadowSpace.hlsl");
+        // 生成 Shader の #include に書く。型の初期化で1回だけ評価すると、本体の根が未解決の間の暫定値がドメインの再読み込みまで残るので、
+        // 使うたびに評価する。
+        private static string ShadowSpaceIncludePath => OmniProductPaths.Combine("Runtime/Sharders/RadialShadowSpace.hlsl");
         private const string TrueShadowCoordFunction = "OmniGetShadowCoordTrue";
 
         // ── R-SHADOW-VERT ────────────────────────────────────────────

@@ -21,7 +21,9 @@ namespace Omni
         // 再読み込みされるまで固定しない）。
         private static string s_Root;
         private static string s_AbsoluteRoot;
+#if UNITY_EDITOR
         private static bool s_WarnedUnresolved;
+#endif
 
         /// <summary>本体の根の資産パス（末尾の区切りなし）。</summary>
         public static string Root
@@ -185,8 +187,8 @@ namespace Omni
         }
 
         /// <summary>
-        /// 本体の置き場所を解決します。確かに解決できたときだけ値を保持します。解決できなかったときは、開発プロジェクトの
-        /// 配置の値を返しますが保持せず、次の呼び出しでもう一度解決します。ドメインの再読み込みの直後は、Package Manager が
+        /// 本体の置き場所を解決します。確かに解決できたときだけ値を保持します。解決できなかったときは、暫定の値（Package Manager が
+        /// 資産パスを答えていればそれ、無ければ開発プロジェクトの配置）を返しますが保持せず、次の呼び出しでもう一度解決します。ドメインの再読み込みの直後は、Package Manager が
         /// まだ答えられないことがあり、そのとき<c>Assets/Omni</c>へ固定すると、packageで入れた本体の保証表や生成Shaderの
         /// includeパスが見つからなくなります（取り込み試験で、VFXのSceneの切替の途中のドメイン再読み込みの後に再現）。
         /// </summary>
@@ -251,7 +253,11 @@ namespace Omni
         {
             public readonly string Root;
             public readonly string AbsoluteRoot;
-            /// <summary>確かに解決できたときtrue。falseのときは開発プロジェクトの配置の値で、保持してはなりません。</summary>
+            /// <summary>
+            /// 確かに解決できたときtrue。falseのときは暫定の値で、保持してはなりません（Package Managerが資産パスを答えていれば
+            /// Rootはその資産パスで、AbsoluteRootは実在しないことがある。答えていなければ開発プロジェクトの配置）。
+            /// 呼び出し元がstatic readonlyで<c>Combine</c>を呼ぶと、その暫定値が固定されるので、使うたびに評価する。
+            /// </summary>
             public readonly bool Definitive;
             public readonly string Source;
 
