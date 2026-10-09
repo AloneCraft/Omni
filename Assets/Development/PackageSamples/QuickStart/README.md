@@ -1,7 +1,7 @@
 # Omni Quick Start
 
 This sample shows what Omni is for: one scene whose objects sit at very different distances and sizes,
-from a 2 m cube 10 m away to a star-sized sphere one light year away.
+from a 2 m sphere 10 m away to a star-sized sphere one light year away.
 
 1. Open `QuickStart.unity`. The project must use the Universal Render Pipeline.
 2. The camera already has a `RadialCamera`. In the standard rendering state the far bodies do not

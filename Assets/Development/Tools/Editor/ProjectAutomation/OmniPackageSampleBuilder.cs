@@ -28,13 +28,14 @@ namespace Omni.Development
         // 代わりの Scene が使う材質は、配布物に入るよう本体の中に置きます。
         public static string StandInMaterialFolder => OmniProductPaths.Combine("Verification/Generated/StandIns");
 
-        // (名前, 距離[m], 直径[m], 色)。見かけの大きさが似るよう、直径は距離の約 1/5 です。
-        private static readonly (string Name, string Distance, string Diameter, Color Color)[] s_QuickStartBodies =
+        // (名前, 距離[m], 直径[m], 色, Materialのファイル名)。見かけの大きさが似るよう、直径は距離の約 1/5 です。
+        // 最初の天体は球です（名前は以前「Cube 10 m」でした）。配布済みの Material の GUID を保つため、ファイル名は元のまま「Cube 10 m」から作ります。
+        private static readonly (string Name, string Distance, string Diameter, Color Color, string MaterialName)[] s_QuickStartBodies =
         {
-            ("Cube 10 m", "10", "2", new Color(0.95f, 0.55f, 0.25f)),
-            ("Hill 10 km", "10000", "2000", new Color(0.35f, 0.7f, 0.4f)),
-            ("Moon-sized 1 million km", "1000000000", "200000000", new Color(0.75f, 0.75f, 0.8f)),
-            ("Star-sized 1 light year", "9460730472580800", "1892146094516160", new Color(1.0f, 0.85f, 0.4f)),
+            ("Sphere 10 m", "10", "2", new Color(0.95f, 0.55f, 0.25f), "Cube 10 m"),
+            ("Hill 10 km", "10000", "2000", new Color(0.35f, 0.7f, 0.4f), "Hill 10 km"),
+            ("Moon-sized 1 million km", "1000000000", "200000000", new Color(0.75f, 0.75f, 0.8f), "Moon-sized 1 million km"),
+            ("Star-sized 1 light year", "9460730472580800", "1892146094516160", new Color(1.0f, 0.85f, 0.4f), "Star-sized 1 light year"),
         };
 
         [MenuItem("Window/Omni Development/Packaging/Build Package Sample Scenes")]
@@ -79,9 +80,9 @@ namespace Omni.Development
             camera.backgroundColor = new Color(0.01f, 0.012f, 0.02f);
 
             var root = new GameObject("Bodies");
-            foreach ((string name, string distance, string diameter, Color color) in s_QuickStartBodies)
+            foreach ((string name, string distance, string diameter, Color color, string materialName) in s_QuickStartBodies)
             {
-                Material material = LitMaterial(QuickStartFolder + "/Materials/" + SafeName(name) + ".mat", color);
+                Material material = LitMaterial(QuickStartFolder + "/Materials/" + SafeName(materialName) + ".mat", color);
                 CreateLogicalSphere(root.transform, name, distance, diameter, material);
             }
 
@@ -119,7 +120,7 @@ namespace Omni.Development
         {
             return "# Omni Quick Start\n\n" +
                    "This sample shows what Omni is for: one scene whose objects sit at very different distances and sizes,\n" +
-                   "from a 2 m cube 10 m away to a star-sized sphere one light year away.\n\n" +
+                   "from a 2 m sphere 10 m away to a star-sized sphere one light year away.\n\n" +
                    "1. Open `QuickStart.unity`. The project must use the Universal Render Pipeline.\n" +
                    "2. The camera already has a `RadialCamera`. In the standard rendering state the far bodies do not\n" +
                    "   draw correctly, because their positions are far outside what a single-precision renderer can hold.\n" +

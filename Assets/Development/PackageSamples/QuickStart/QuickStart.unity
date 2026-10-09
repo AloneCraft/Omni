@@ -703,7 +703,7 @@ GameObject:
   - component: {fileID: 2101948629}
   - component: {fileID: 2101948628}
   m_Layer: 0
-  m_Name: Cube 10 m
+  m_Name: Sphere 10 m
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

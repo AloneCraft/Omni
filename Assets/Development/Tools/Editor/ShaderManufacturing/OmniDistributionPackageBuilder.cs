@@ -55,7 +55,7 @@ namespace Omni.Editor.Manager
         private static readonly string[][] s_Samples =
         {
             new[]{"QuickStart", "Assets/Development/PackageSamples/QuickStart",
-                  "Quick Start", "A small scene that shows Omni: bodies from a 2 m cube to a star-sized sphere one light year away, in one scene."},
+                  "Quick Start", "A small scene that shows Omni: bodies from a 2 m sphere to a star-sized sphere one light year away, in one scene."},
         };
 
         private static readonly string[] s_ProductFiles=
