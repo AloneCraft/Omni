@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
+using Omni.Localization;
 using Omni.Observer;
 using Unity.Cinemachine;
 using Unity.Mathematics;
@@ -25,10 +26,22 @@ namespace Omni.Editor.Manager.Tests
                 x, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero));
         }
 
+        private string m_PreviousLocale;
+
+        [SetUp]
+        public void SetUp()
+        {
+            // 警告の文面はOmniL10n.Trを通りロケール依存になったため、実行環境のEditor言語に
+            // 関わらず結果が安定するよう、テスト中は明示的に英語へ固定します。
+            m_PreviousLocale = OmniL10n.CurrentLocale;
+            OmniL10n.SetLocale("en");
+        }
+
         [TearDown]
         public void TearDown()
         {
             RadialGlobalWarpSourceRegistry.Clear();
+            OmniL10n.SetLocale(m_PreviousLocale);
         }
 
         // ── Framing ───────────────────────────────────────────

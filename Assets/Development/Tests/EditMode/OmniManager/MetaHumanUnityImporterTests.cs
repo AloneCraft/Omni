@@ -1,7 +1,9 @@
 using System;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.Callbacks;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -24,8 +26,17 @@ namespace Omni.Editor.Manager.Tests
                 .GetCustomAttributes(typeof(InitializeOnLoadAttribute), inherit: false)
                 .Any();
 
+            // 型初期化子の有無は見ない。static readonlyのフィールド初期化子があるだけで生成されるが、型が最初に使われるまで
+            // 実行されず、Editor起動時の自動実行にはならない（自動実行を起こすのはInitializeOnLoad系の属性）。
+            bool hasAutomaticMethod = importerType
+                .GetMethods(BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public |
+                            BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+                .Any(method =>
+                    method.IsDefined(typeof(InitializeOnLoadMethodAttribute), false) ||
+                    method.IsDefined(typeof(DidReloadScripts), false));
+
             Assert.That(hasInitializeOnLoad, Is.False);
-            Assert.That(importerType.TypeInitializer, Is.Null);
+            Assert.That(hasAutomaticMethod, Is.False);
         }
     }
 }

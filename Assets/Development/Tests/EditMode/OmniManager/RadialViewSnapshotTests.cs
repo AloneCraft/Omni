@@ -18,7 +18,7 @@ namespace Omni.Editor.Manager.Tests{
             var zeroScale=new Omni.Rendering.Radial.GpuFrame(
                 0.0f,0.0f,10.0f,0.0f,Vector4.zero,0.0f,
                 new Vector4(1.0f,0.0f,0.0f,0.0f),new Vector4(0.0f,1.0f,0.0f,0.0f),new Vector4(0.0f,0.0f,1.0f,0.0f));
-            var zeroRadius=new Omni.Rendering.Radial.GpuFrame(
+            var reservedLinearRadius=new Omni.Rendering.Radial.GpuFrame(
                 1.0f,0.0f,0.0f,0.0f,Vector4.zero,0.0f,
                 new Vector4(1.0f,0.0f,0.0f,0.0f),new Vector4(0.0f,1.0f,0.0f,0.0f),new Vector4(0.0f,0.0f,1.0f,0.0f));
             var nonFinite=new Omni.Rendering.Radial.GpuFrame(
@@ -27,7 +27,8 @@ namespace Omni.Editor.Manager.Tests{
 
             Assert.That(valid.IsUsable,Is.True);
             Assert.That(zeroScale.IsUsable,Is.False);
-            Assert.That(zeroRadius.IsUsable,Is.False);
+            // LinearRadiusはSmooth Log一本化で常に0の予約値になり、IsUsableの条件から外れた（075d9831）。
+            Assert.That(reservedLinearRadius.IsUsable,Is.True);
             Assert.That(nonFinite.IsUsable,Is.False);
         }
 

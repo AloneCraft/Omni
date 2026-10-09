@@ -169,16 +169,38 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void SceneBatchExclusion_MarkedRendererIsExcluded()
         {
-            Material material = CreateRadialMaterial();
-            MeshRenderer renderer = CreateMeshRenderer("IdentityWarp_Brg", CreateMesh(), material);
-            Assert.That(RadialSceneBatchRendererExclusion.IsExcluded(renderer), Is.False);
+            // Editorは「永続資産でないMaterialはsidecarを作れない」として、そのRendererをScene BRGの候補から外す判定を
+            // 登録します（RadialSceneBrgUnmappedMaterialRegistration）。このテストが確かめるのは恒等の印による除外だけで、
+            // メモリ上のMaterialを使うので、その判定はテスト中だけ外します（RadialSceneBatchRendererServiceTestsと同じ扱い）。
+            System.Func<MeshRenderer, int, Material, bool> previous = ReadUnmappedSceneMaterialPredicate();
+            RadialSceneBatchRendererExclusion.RegisterUnmappedSceneMaterial(null);
+            try
+            {
+                Material material = CreateRadialMaterial();
+                MeshRenderer renderer = CreateMeshRenderer("IdentityWarp_Brg", CreateMesh(), material);
+                Assert.That(RadialSceneBatchRendererExclusion.IsExcluded(renderer), Is.False);
 
-            RadialIdentityWarp marker = renderer.gameObject.AddComponent<RadialIdentityWarp>();
-            Assert.That(RadialSceneBatchRendererExclusion.IsExcluded(renderer), Is.True,
-                "Scene BRGにはInstanceごとの恒等が無いため、恒等の印はLegacy経路に残す必要があります。");
+                RadialIdentityWarp marker = renderer.gameObject.AddComponent<RadialIdentityWarp>();
+                Assert.That(RadialSceneBatchRendererExclusion.IsExcluded(renderer), Is.True,
+                    "Scene BRGにはInstanceごとの恒等が無いため、恒等の印はLegacy経路に残す必要があります。");
 
-            marker.enabled = false;
-            Assert.That(RadialSceneBatchRendererExclusion.IsExcluded(renderer), Is.False);
+                marker.enabled = false;
+                Assert.That(RadialSceneBatchRendererExclusion.IsExcluded(renderer), Is.False);
+            }
+            finally
+            {
+                RadialSceneBatchRendererExclusion.RegisterUnmappedSceneMaterial(previous);
+            }
+        }
+
+        private static System.Func<MeshRenderer, int, Material, bool> ReadUnmappedSceneMaterialPredicate()
+        {
+            System.Reflection.FieldInfo field = typeof(RadialSceneBatchRendererExclusion).GetField(
+                "s_UnmappedSceneMaterial",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            Assert.That(field, Is.Not.Null,
+                "RadialSceneBatchRendererExclusion.s_UnmappedSceneMaterial was not found.");
+            return (System.Func<MeshRenderer, int, Material, bool>)field.GetValue(null);
         }
 
         private Material CreateRadialMaterial()

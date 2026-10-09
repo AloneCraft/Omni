@@ -682,7 +682,9 @@ namespace Omni.Editor.Manager.Tests
         {
             string text = File.ReadAllText("Assets/Omni/Runtime/Sharders/RadialWarpNode.hlsl");
             int define = text.IndexOf("#define OMNI_BRG_SIDECAR", StringComparison.Ordinal);
-            int inject = text.IndexOf("#include \"Assets/Omni/Runtime/Sharders/RadialInject.hlsl\"", StringComparison.Ordinal);
+            // 本体のShaderは置き場所に依存しないよう、同じフォルダからの相対パスでincludeする（81077503）。
+            // 本文を別の場所へ写すとき（BRGのsidecar）に、変換器が資産パスへ直す。
+            int inject = text.IndexOf("#include \"RadialInject.hlsl\"", StringComparison.Ordinal);
             Assert.That(define, Is.GreaterThanOrEqualTo(0), "Graph include must define OMNI_BRG_SIDECAR for DOTS variants.");
             Assert.That(inject, Is.GreaterThan(define), "OMNI_BRG_SIDECAR must be defined before RadialInject.hlsl is included.");
             Assert.That(text.Substring(Math.Max(0, define - 120), 120), Does.Contain("DOTS_INSTANCING_ON"),

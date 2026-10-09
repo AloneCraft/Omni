@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
+using Omni.Converter;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -779,7 +780,10 @@ namespace Omni.Editor.Manager.Tests
             Shader temporaryShader = null;
             if (shaderOverride == null && (depthPass != null || diagnostic != DiagnosticRenderState.Normal))
             {
-                string source = File.ReadAllText(shaderPath)
+                // 本体のShaderはファイル相対のincludeを使う。資産パスの無いメモリ上の写しでは解決できないので、
+                // 元のファイルの位置を基準にした資産パスへ直してから写す（BRGのsidecarと同じ変換、81077503）。
+                string source = OmniShaderIncludePaths.AbsolutizeRelativeIncludes(
+                        File.ReadAllText(shaderPath), shaderPath)
                     .Replace(
                         "Shader \"Omni/Radial",
                         "Shader \"Hidden/Omni/LogDepthTest/Radial");
