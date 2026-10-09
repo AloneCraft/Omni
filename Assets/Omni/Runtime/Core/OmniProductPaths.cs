@@ -265,19 +265,28 @@ namespace Omni
         }
 
         /// <summary>
-        /// 本体の根を決めます。Package Managerの答え（無ければnull）、無ければファイルの有無の順です:
-        /// 開発プロジェクトの本体のファイルがある、packageを埋め込んである、Library/PackageCacheに1つだけある。
-        /// どれでもなければ、解決できていません。
+        /// 本体の根を決めます。Package Managerの答え（無ければnull）が、実在するフォルダ（<c>package.json</c>がある）を指すならそれ、
+        /// 無ければファイルの有無の順です: 開発プロジェクトの本体のファイルがある、packageを埋め込んである、
+        /// Library/PackageCacheに1つだけある。どれでもなければ、解決できていません。
+        /// 実在を確かめるのは、Package Managerが資産パス（<c>Packages/com.omni.rendering</c>）だけを答えてフォルダを空で返すことがあり、
+        /// そこから組み立てた<c>プロジェクト/Packages/com.omni.rendering</c>は、tarballのpackageでは実在しないためです
+        /// （取り込み試験p3cで、VFXのSceneの切替の後に再現）。
         /// </summary>
         internal static RootResolution Decide(string packageAssetPath,string packageResolvedPath,string projectRoot,
             Func<string,bool> fileExists,Func<string,string,string[]> findDirectories)
         {
+            string packageRoot="Packages/"+PackageName;
             if(!string.IsNullOrEmpty(packageAssetPath))
             {
-                string resolved=string.IsNullOrEmpty(packageResolvedPath)
-                    ?projectRoot+"/"+packageAssetPath
-                    :packageResolvedPath;
-                return new RootResolution(packageAssetPath,resolved.Replace('\\','/').TrimEnd('/'),true,"PackageManager");
+                packageRoot=packageAssetPath;
+                if(!string.IsNullOrEmpty(packageResolvedPath))
+                {
+                    string resolved=packageResolvedPath.Replace('\\','/').TrimEnd('/');
+                    if(fileExists(resolved+"/package.json"))
+                    {
+                        return new RootResolution(packageAssetPath,resolved,true,"PackageManager");
+                    }
+                }
             }
 
             string developmentAbsolute=projectRoot+"/"+DevelopmentRoot;
@@ -286,7 +295,6 @@ namespace Omni
                 return new RootResolution(DevelopmentRoot,developmentAbsolute,true,"development");
             }
 
-            string packageRoot="Packages/"+PackageName;
             string embedded=projectRoot+"/"+packageRoot;
             if(fileExists(embedded+"/package.json"))
             {
@@ -301,6 +309,12 @@ namespace Omni
                 {
                     return new RootResolution(packageRoot,directory,true,"PackageCache");
                 }
+            }
+
+            // 解決できていない。資産パスはPackage Managerが答えていればそれが正しいので、根はそれを返す（保持はしない）。
+            if(!string.IsNullOrEmpty(packageAssetPath))
+            {
+                return new RootResolution(packageAssetPath,projectRoot+"/"+packageAssetPath,false,"unresolved");
             }
 
             return new RootResolution(DevelopmentRoot,developmentAbsolute,false,"unresolved");

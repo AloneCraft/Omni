@@ -25,13 +25,42 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void Decide_PackageManagerAnswerWins()
         {
+            string folder = Project + "/Library/PackageCache/com.omni.rendering@abc";
             OmniProductPaths.RootResolution resolution = Decide("Packages/com.omni.rendering",
-                Project + "/Library/PackageCache/com.omni.rendering@abc", null);
+                folder, new[] { folder + "/package.json" });
 
             Assert.That(resolution.Definitive, Is.True);
             Assert.That(resolution.Root, Is.EqualTo("Packages/com.omni.rendering"));
             Assert.That(resolution.AbsoluteRoot, Is.EqualTo(Project + "/Library/PackageCache/com.omni.rendering@abc"));
             Assert.That(resolution.Source, Is.EqualTo("PackageManager"));
+        }
+
+        /// <summary>
+        /// Package Managerが資産パスだけを答えてフォルダを空で返すとき、そこから組み立てた「プロジェクト/Packages/com.omni.rendering」は
+        /// tarballのpackageでは実在しない。それを確定した絶対パスにすると、表の読み込みなどのFile.Existsが静かに外れる
+        /// （取り込み試験p3c、VFXのSceneの切替の後に再現）。実在するフォルダを探して使う。
+        /// </summary>
+        [Test]
+        public void Decide_PackageManagerWithoutAFolder_UsesTheRealPackageCacheFolder()
+        {
+            string cache = Project + "/Library/PackageCache/com.omni.rendering@1bde2ef559a3";
+
+            OmniProductPaths.RootResolution resolution = Decide("Packages/com.omni.rendering", null,
+                new[] { cache + "/package.json" }, cache);
+
+            Assert.That(resolution.Definitive, Is.True);
+            Assert.That(resolution.Root, Is.EqualTo("Packages/com.omni.rendering"));
+            Assert.That(resolution.AbsoluteRoot, Is.EqualTo(cache), "実在しない「プロジェクト/Packages/...」にしない");
+        }
+
+        [Test]
+        public void Decide_PackageManagerFolderNotOnDisk_IsNotTrustedAndNotKept()
+        {
+            OmniProductPaths.RootResolution resolution = Decide("Packages/com.omni.rendering",
+                Project + "/Library/PackageCache/com.omni.rendering@gone", null);
+
+            Assert.That(resolution.Definitive, Is.False, "実在しないフォルダを確定しない");
+            Assert.That(resolution.Root, Is.EqualTo("Packages/com.omni.rendering"), "資産パスはPackage Managerの答えが正しい");
         }
 
         [Test]
