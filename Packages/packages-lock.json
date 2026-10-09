@@ -167,7 +167,7 @@
     },
     "com.unity.mathematics": {
       "version": "1.4.0",
-      "depth": 1,
+      "depth": 0,
       "source": "builtin",
       "dependencies": {}
     },
@@ -246,11 +246,11 @@
       }
     },
     "com.unity.render-pipelines.universal-config": {
-      "version": "file:com.unity.render-pipelines.universal-config",
+      "version": "17.6.0",
       "depth": 0,
-      "source": "embedded",
+      "source": "builtin",
       "dependencies": {
-        "com.unity.render-pipelines.core": "17.0.1"
+        "com.unity.render-pipelines.core": "17.6.0"
       }
     },
     "com.unity.scriptablebuildpipeline": {
