@@ -448,6 +448,90 @@ namespace Omni.Editor.Diagnostics
         }
 
         /// <summary>
+        /// 安全境界面の切り分け用に、辺の抑止・面の抑止・1面だけの描画を切り替えます。
+        /// <c>reset</c>で全て元へ戻します。切り替え後にScene Viewを再描画し、現在の設定を返します。
+        /// </summary>
+        /// <param name="mode">edges-off、edges-on、faces-off、faces-on、face-next（-1→0→…→5→-1）、reset。</param>
+        public static string ConfigureBoundaryDebug(string mode)
+        {
+            SceneView sceneView = SceneView.lastActiveSceneView;
+            if (sceneView == null || sceneView.camera == null)
+            {
+                throw new InvalidOperationException("An active Scene View is required.");
+            }
+
+            switch (mode)
+            {
+                case "edges-off":
+                    Omni.Editor.Viewport.OmniEditorSpatialBoundary.SuppressBoundaryEdgesForTesting = true;
+                    break;
+                case "edges-on":
+                    Omni.Editor.Viewport.OmniEditorSpatialBoundary.SuppressBoundaryEdgesForTesting = false;
+                    break;
+                case "faces-off":
+                    Omni.Editor.Viewport.OmniEditorSpatialBoundary.SuppressBoundaryFacesForTesting = true;
+                    break;
+                case "faces-on":
+                    Omni.Editor.Viewport.OmniEditorSpatialBoundary.SuppressBoundaryFacesForTesting = false;
+                    break;
+                case "face-next":
+                {
+                    int next = Omni.Editor.Viewport.OmniEditorSpatialBoundary.BoundaryFaceIndexForTesting + 1;
+                    Omni.Editor.Viewport.OmniEditorSpatialBoundary.BoundaryFaceIndexForTesting =
+                        next > 5 ? -1 : next;
+                    break;
+                }
+                case "reset":
+                    Omni.Editor.Viewport.OmniEditorSpatialBoundary
+                        .ResetBoundaryGpuVerificationOverridesForTesting();
+                    break;
+                default:
+                    throw new ArgumentException("Unknown boundary debug mode: " + mode);
+            }
+
+            // 辺・グリッドは固定グリッドのキャッシュ再生の回は再計算されないため、設定を反映させます。
+            Omni.Editor.Viewport.OmniEditorSpatialBoundary.InvalidateBoundaryGpuVerificationCacheForTesting();
+            SceneView.RepaintAll();
+            return "suppressEdges=" +
+                (Omni.Editor.Viewport.OmniEditorSpatialBoundary.SuppressBoundaryEdgesForTesting ? 1 : 0) +
+                ", suppressFaces=" +
+                (Omni.Editor.Viewport.OmniEditorSpatialBoundary.SuppressBoundaryFacesForTesting ? 1 : 0) +
+                ", faceIndex=" +
+                Omni.Editor.Viewport.OmniEditorSpatialBoundary.BoundaryFaceIndexForTesting;
+        }
+
+        /// <summary>
+        /// 直近に辺を描いたRepaintで、12辺ごとの結果（描いた・捨てた理由・画面外の大きさ・最小深度）を報告します。
+        /// 固定グリッドのキャッシュ再生の回は辺を再計算しないため、報告は最後に描いた回のものです。
+        /// </summary>
+        public static string DescribeBoundaryEdgeState()
+        {
+            SceneView sceneView = SceneView.lastActiveSceneView;
+            if (sceneView == null || sceneView.camera == null)
+            {
+                throw new InvalidOperationException("An active Scene View is required.");
+            }
+
+            return Omni.Editor.Viewport.OmniEditorSpatialBoundary.DescribeBoundaryEdgeDiagnostic();
+        }
+
+        /// <summary>
+        /// 直近のScene View Repaintで安全境界面を描いた条件（far/near、各面の入る側判定、
+        /// 各頂点の視点前判定とnear/far内判定）を報告します。
+        /// </summary>
+        public static string DescribeBoundaryFaceState()
+        {
+            SceneView sceneView = SceneView.lastActiveSceneView;
+            if (sceneView == null || sceneView.camera == null)
+            {
+                throw new InvalidOperationException("An active Scene View is required.");
+            }
+
+            return Omni.Editor.Viewport.OmniEditorSpatialBoundary.DescribeBoundaryFaceDiagnostic(
+                sceneView, OmniViewStateRegistry.GetOrCreate(sceneView));
+        }
+
+        /// <summary>
         /// Scene Viewの位置・回転・サイズについて、Unity内部のアニメーション値（現在値と目標値）と、
         /// Omniが最後に記録した物理ピボットの基底を並べて報告します。
         /// </summary>

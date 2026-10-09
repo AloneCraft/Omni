@@ -151,6 +151,7 @@ namespace Omni.Editor.Viewport
         private static readonly int BoundaryColorId = Shader.PropertyToID("_Color");
         private static readonly int BoundaryWarpCamPosId = Shader.PropertyToID("_WarpCamPos");
         private static readonly int BoundaryVPId = Shader.PropertyToID("_BoundaryVP");
+        private static readonly int BoundaryClipVPId = Shader.PropertyToID("_BoundaryClipVP");
         private static readonly Vector3[] BoundaryCornerBuffer = new Vector3[8];
         // beginCameraRenderingで適用された投影はendCameraRendering内でCameraから復元されるため、
         // duringSceneGuiからCameraを読み直してもシーン深度と同じ条件を得られません。
@@ -2303,12 +2304,10 @@ namespace Omni.Editor.Viewport
         }
 
         /// <summary>
-        /// 観察位置が面の平面の外側にある面（視線が箱へ入る側の面）ならtrueです。
+        /// 観察位置が面の平面の外側にある面（視線が箱へ入る側の面）ならtrueです。診断表示で使います。
         /// </summary>
         /// <remarks>
-        /// 安全域は凸な箱なので、内側から見える面は視線が箱から出る側だけです。入る側の面を描かなければ、
-        /// 残る面はどの視線上でも安全域内の点より奥にあり、深度テストだけで安全域内の物体表面に
-        /// 色が重ならなくなります。写像は中心からの距離について単調なので、判定は写像前の位置で行います。
+        /// 描画では入る側の面も描きます（外側から見たとき境界の物体に色を乗せるため）。判定は写像前の位置で行います。
         /// </remarks>
         internal static bool IsBoundaryEntryFace(int face, Vector3 observerPreimage)
         {
@@ -2377,6 +2376,26 @@ namespace Omni.Editor.Viewport
                 BoundaryVPId,
                 boundaryViewProjection);
 
+            // ラスタ（頂点段のクリップ）だけは、隅を含むfarまで広げた投影を使います。深度は上の
+            // シーンと同じ投影で出すため、広げたfarは深度の符号化に影響しません。シーンのfarや
+            // far/near比の契約を経由させると、隅が三角形状に欠けます（2026-08-19の回帰）。
+            float clipFar = GetRequiredBoundaryFarClip(camera, in frame);
+            Matrix4x4 boundaryClipViewProjection = BuildBoundaryViewProjection(
+                BuildBoundaryClipProjection(
+                    effectiveProjection.Projection,
+                    effectiveProjection.NearClipPlane,
+                    effectiveProjection.FarClipPlane,
+                    clipFar,
+                    camera.orthographic),
+                worldToCamera,
+                flipY);
+            material.SetMatrix(
+                BoundaryClipVPId,
+                boundaryClipViewProjection);
+
+            RecordBoundaryFaceDiagnostics(
+                in frame, in effectiveProjection, in boundaryViewProjection, clipFar, flipY);
+
             for (int i = 0; i < BoundaryFaces.GetLength(0); i++)
             {
                 if (BoundaryFaceIndexForTesting >= 0 &&
@@ -2385,11 +2404,7 @@ namespace Omni.Editor.Viewport
                     continue;
                 }
 
-                if (IsBoundaryEntryFace(i, frame.ObserverPreimage))
-                {
-                    continue;
-                }
-
+                // 入る側の面も描きます。外側から見たとき境界の物体に色を乗せるためです。
                 Color faceColor = GetGridPlaneColor(state, BoundaryFaces[i, 4]);
                 faceColor.a = float.IsFinite(BoundaryFaceOpacityForTesting)
                     ? Mathf.Clamp01(BoundaryFaceOpacityForTesting)
@@ -2403,6 +2418,109 @@ namespace Omni.Editor.Viewport
                 material.SetPass(0);
                 Graphics.DrawMeshNow(mesh, Matrix4x4.identity, i);
             }
+        }
+
+        private static readonly Vector4[] s_BoundaryFaceClipDiagnostic = new Vector4[24];
+        private static BoundaryFrame s_BoundaryDiagnosticFrame;
+        private static Vector2 s_BoundaryDiagnosticNearFar;
+        private static bool s_BoundaryDiagnosticFlipY;
+        private static float s_BoundaryDiagnosticClipFar;
+
+        // 辺ごとの描画結果の診断です。Repaintごとに固定配列へ記録し、確保は行いません。
+        private const int EdgeOutcomeDrawn = 0;
+        private const int EdgeOutcomeFrontHemisphereRejected = 1;
+        private const int EdgeOutcomeDepthNotPositive = 2;
+        private const int EdgeOutcomeProjectionRejected = 3;
+        private const int EdgeOutcomeGpuVertexRejected = 4;
+        private const int EdgeOutcomeNotGpuPath = 5;
+        private static readonly int[] s_BoundaryEdgeOutcomes = new int[12];
+        private static readonly float[] s_BoundaryEdgeMaxAbsNdc = new float[12];
+        private static readonly float[] s_BoundaryEdgeMinDepth = new float[12];
+        private static int s_BoundaryEdgeCursor;
+        private static int s_BoundaryEdgeRecordedCount;
+        private static bool s_BoundaryDiagnosticRecorded;
+
+        // 直近のRepaintで面を描いた条件と、各頂点のクリップ座標（w, z/w）を固定配列へ残します。
+        // 画面では「面が欠けた原因」がfar不足・頂点の後方・Y反転のどれか区別できないためです。
+        private static void RecordBoundaryFaceDiagnostics(
+            in BoundaryFrame frame,
+            in EffectiveProjectionSnapshot effectiveProjection,
+            in Matrix4x4 boundaryViewProjection,
+            float clipFar,
+            bool flipY)
+        {
+            s_BoundaryDiagnosticClipFar = clipFar;
+            Vector4 originClip = boundaryViewProjection *
+                new Vector4(frame.WarpCenter.x, frame.WarpCenter.y, frame.WarpCenter.z, 1.0f);
+            for (int i = 0; i < BoundaryMappedFaceVertexBuffer.Length; i++)
+            {
+                Vector3 relative = BoundaryMappedFaceVertexBuffer[i] - frame.WarpCenter;
+                s_BoundaryFaceClipDiagnostic[i] = originClip + (boundaryViewProjection *
+                    new Vector4(relative.x, relative.y, relative.z, 0.0f));
+            }
+
+            s_BoundaryDiagnosticFrame = frame;
+            s_BoundaryDiagnosticNearFar = new Vector2(
+                effectiveProjection.NearClipPlane, effectiveProjection.FarClipPlane);
+            s_BoundaryDiagnosticFlipY = flipY;
+            s_BoundaryDiagnosticRecorded = true;
+        }
+
+        /// <summary>
+        /// 直近のRepaintの境界面の描画条件を報告します。面ごとに、入る側で省かれたか、
+        /// 4頂点のうち視点の前(w&gt;0)にある数、near/far内(0&lt;=z/w&lt;=1)にある数を示します。
+        /// </summary>
+        internal static string DescribeBoundaryFaceDiagnostic(SceneView sceneView, OmniViewState state)
+        {
+            if (!s_BoundaryDiagnosticRecorded)
+            {
+                return "boundaryFaces=none (no Repaint has drawn the faces yet)";
+            }
+
+            System.Globalization.CultureInfo inv = System.Globalization.CultureInfo.InvariantCulture;
+            BoundaryFrame f = s_BoundaryDiagnosticFrame;
+            var text = new System.Text.StringBuilder(768);
+            text.Append("radial=").Append(f.Radial ? 1 : 0)
+                .Append(", selfCentered=").Append(f.UsesInterpolationWeight ? 1 : 0)
+                .Append(", near=").Append(s_BoundaryDiagnosticNearFar.x.ToString("G6", inv))
+                .Append(", far=").Append(s_BoundaryDiagnosticNearFar.y.ToString("G6", inv))
+                .Append(", clipFar=").Append(s_BoundaryDiagnosticClipFar.ToString("G6", inv))
+                .Append(", flipY=").Append(s_BoundaryDiagnosticFlipY ? 1 : 0)
+                .Append(", observer=").Append(f.ObserverPosition.ToString("G6", inv))
+                .Append(", preimage=").Append(f.ObserverPreimage.ToString("G6", inv))
+                .Append(", warpCenter=").Append(f.WarpCenter.ToString("G6", inv))
+                .Append(", log2M=").Append(f.Curve.Log2ViewScale.ToString("G6", inv))
+                .Append(", showFaces=").Append(state != null && ShouldDrawBoundaryFaces(state) ? 1 : 0)
+                // 要求farが十分(約1.7e4)なのに実farが足りなければ、要求が投影へ反映されていません。
+                .Append(", requiredFar=").Append(
+                    ResolveProjectionFarRequirement(sceneView.camera).ToString("G6", inv))
+                .Append(", cameraFar=").Append(sceneView.camera.farClipPlane.ToString("G6", inv))
+                .Append(", cameraNear=").Append(sceneView.camera.nearClipPlane.ToString("G6", inv));
+            Vector3 preimage = f.ObserverPreimage;
+            for (int face = 0; face < BoundaryFaces.GetLength(0); face++)
+            {
+                int front = 0;
+                int inDepth = 0;
+                var w = new System.Text.StringBuilder(64);
+                for (int corner = 0; corner < 4; corner++)
+                {
+                    Vector4 clip = s_BoundaryFaceClipDiagnostic[(face * 4) + corner];
+                    bool isFront = clip.w > 0.0f;
+                    front += isFront ? 1 : 0;
+                    float zOverW = isFront ? clip.z / clip.w : float.NaN;
+                    inDepth += isFront && zOverW >= 0.0f && zOverW <= 1.0f ? 1 : 0;
+                    w.Append(corner == 0 ? "" : "/").Append(
+                        clip.w.ToString("G4", System.Globalization.CultureInfo.InvariantCulture));
+                }
+
+                text.Append(", f").Append(face)
+                    .Append("[entry=").Append(IsBoundaryEntryFace(face, preimage) ? 1 : 0)
+                    .Append(" front=").Append(front)
+                    .Append(" inDepth=").Append(inDepth)
+                    .Append(" w=").Append(w).Append(']');
+            }
+
+            return text.ToString();
         }
 
         /// <summary>
@@ -2774,6 +2892,42 @@ namespace Omni.Editor.Viewport
         }
 
         /// <summary>
+        /// 境界キューブの面のラスタ用に、far平面だけを<paramref name="requiredFar"/>まで伸ばした投影を返します。
+        /// 既に足りていれば<paramref name="projection"/>をそのまま返します。
+        /// </summary>
+        /// <remarks>
+        /// 深度（SV_Depth）は別の行列で出すため、ここで広げたfarは深度の符号化を変えません。
+        /// x/w・y/wはfar平面に依存しないので、面の画面上の形も変わりません。
+        /// <c>Camera.projectionMatrix</c>を組み直さず、深度に関わる2要素（m22/m23）だけを書き換えるのは、
+        /// 物理カメラのセンサーサイズ・Gate Fit・レンズシフトを落とさないためです。
+        /// 透視は<c>m22=-(f+n)/(f-n)</c>・<c>m23=-2fn/(f-n)</c>、平行は<c>m22=-2/(f-n)</c>・
+        /// <c>m23=-(f+n)/(f-n)</c>です（OpenGL規約）。
+        /// </remarks>
+        internal static Matrix4x4 BuildBoundaryClipProjection(
+            Matrix4x4 projection, float near, float far, float requiredFar, bool orthographic)
+        {
+            if (!float.IsFinite(requiredFar) || !float.IsFinite(near) || !float.IsFinite(far) ||
+                near <= 0.0f || far <= near || requiredFar <= far)
+            {
+                return projection;
+            }
+
+            Matrix4x4 clip = projection;
+            if (orthographic)
+            {
+                clip.m22 = -2.0f / (requiredFar - near);
+                clip.m23 = -(requiredFar + near) / (requiredFar - near);
+            }
+            else
+            {
+                clip.m22 = -(requiredFar + near) / (requiredFar - near);
+                clip.m23 = -(2.0f * requiredFar * near) / (requiredFar - near);
+            }
+
+            return clip;
+        }
+
+        /// <summary>
         /// 境界キューブの隅を、面（シェーダー頂点段）と同じ規則でワープします。実際に
         /// ワープされるオブジェクトと同じ見かけの位置になるようにするためです。
         /// </summary>
@@ -2811,7 +2965,7 @@ namespace Omni.Editor.Viewport
         /// 圧縮中心R(<paramref name="warpCenter"/>)で写像した境界キューブの最も遠い隅までの距離に余裕を足して返します。
         /// </summary>
         /// <remarks>
-        /// 対数モードでは頂点シェーダーが8隅をワープしてから<c>_BoundaryVP</c>を適用するため、
+        /// 対数モードでは頂点シェーダーが8隅をワープしてから<c>_BoundaryClipVP</c>を適用するため、
         /// ここでも<see cref="WarpBoundaryCorner"/>でワープした後の隅で距離を測ります
         /// （ワープ後は通常大幅に近くなりますが、退化ケースでも安全側を保つため実測します）。
         /// 標準モードは無変換のまま、Scene Viewの物理位置から距離を測ります。
@@ -3140,6 +3294,8 @@ namespace Omni.Editor.Viewport
 
             FillBoundaryCorners(BoundaryCornerBuffer);
             Vector3[] corners = BoundaryCornerBuffer;
+            s_BoundaryEdgeCursor = 0;
+            s_BoundaryEdgeRecordedCount = 0;
 
             for (int i = 0; i < BoundaryEdges.GetLength(0); i++)
             {
@@ -3153,6 +3309,7 @@ namespace Omni.Editor.Viewport
                     frame.Radial,
                     frame.Curve,
                     frame.WarpCenter,
+                    frame.ObserverPosition,
                     worldToCamera);
             }
 
@@ -3167,46 +3324,202 @@ namespace Omni.Editor.Viewport
         /// </summary>
         private static void DrawBoundaryEdge(
             SceneView sceneView,
-            Vector3 worldA,
-            Vector3 worldB,
+            Vector3 cornerA,
+            Vector3 cornerB,
             Color color,
             float width,
             bool radial,
             in RadialSettings curve,
             Vector3 warpCenter,
+            Vector3 observerPosition,
             Matrix4x4 worldToCamera)
         {
             Camera camera = sceneView.camera;
             Rect guiRect = new Rect(0.0f, 0.0f, camera.pixelWidth, camera.pixelHeight);
+            int edgeIndex = s_BoundaryEdgeCursor++;
 
-            if (radial)
-            {
-                worldA = WarpBoundaryCorner(worldA, warpCenter, in curve);
-                worldB = WarpBoundaryCorner(worldB, warpCenter, in curve);
-            }
+            // 端点は観察位置からの相対位置で作り、camera座標へは線形部分だけを掛けます。
+            // 絶対座標のままfloatで平行移動すると、観察位置の近くの深度が丸め誤差に埋もれます。
+            Vector3 cameraA = worldToCamera.MultiplyVector(
+                ResolveEdgeRelativeToObserver(cornerA, radial, in curve, warpCenter, observerPosition));
+            Vector3 cameraB = worldToCamera.MultiplyVector(
+                ResolveEdgeRelativeToObserver(cornerB, radial, in curve, warpCenter, observerPosition));
 
-            if (!TryClipSegmentToFrontHemisphere(worldToCamera, worldA, worldB, out worldA, out worldB))
+            if (!TryClipCameraSegmentToFront(cameraA, cameraB, out cameraA, out cameraB))
             {
+                RecordBoundaryEdgeOutcome(edgeIndex, EdgeOutcomeFrontHemisphereRejected);
                 return;
             }
 
-            float depthA = -worldToCamera.MultiplyPoint3x4(worldA).z;
-            float depthB = -worldToCamera.MultiplyPoint3x4(worldB).z;
+            Matrix4x4 boundaryProjection = GetBoundaryProjection(camera);
+
+            float depthA = -cameraA.z;
+            float depthB = -cameraB.z;
             if (!float.IsFinite(depthA) || !float.IsFinite(depthB) ||
                 depthA <= 0.0001f || depthB <= 0.0001f)
             {
+                RecordBoundaryEdgeOutcome(edgeIndex, EdgeOutcomeDepthNotPositive,
+                    0.0f, Mathf.Min(depthA, depthB));
                 return;
             }
 
-            if (!TryProjectPointIgnoringClipPlanes(
-                    worldToCamera, GetBoundaryProjection(camera), guiRect, worldA, out Vector2 guiA) ||
-                !TryProjectPointIgnoringClipPlanes(
-                    worldToCamera, GetBoundaryProjection(camera), guiRect, worldB, out Vector2 guiB))
+            if (!TryProjectCameraSpacePointIgnoringClipPlanes(
+                    boundaryProjection, guiRect, cameraA, out Vector2 guiA) ||
+                !TryProjectCameraSpacePointIgnoringClipPlanes(
+                    boundaryProjection, guiRect, cameraB, out Vector2 guiB))
+            {
+                RecordBoundaryEdgeOutcome(edgeIndex, EdgeOutcomeProjectionRejected);
+                return;
+            }
+
+            int gpuLinesBefore = GpuGridLines.Count;
+            DrawGuiSegment(guiRect, guiA, guiB, depthA, depthB, color, width, true);
+            int outcome = !s_UseGpuGrid
+                ? EdgeOutcomeNotGpuPath
+                : GpuGridLines.Count > gpuLinesBefore
+                    ? EdgeOutcomeDrawn
+                    : EdgeOutcomeGpuVertexRejected;
+            RecordBoundaryEdgeOutcome(
+                edgeIndex, outcome,
+                Mathf.Max(ResolveMaxAbsNdc(guiA, guiRect), ResolveMaxAbsNdc(guiB, guiRect)),
+                Mathf.Min(depthA, depthB));
+        }
+
+        /// <summary>
+        /// 辺の端点を、観察位置からの相対位置として返します。対数時は隅を写像してから差分を取ります。
+        /// </summary>
+        /// <remarks>
+        /// 写像と差分を倍精度で行い、最後にfloatへ変換します。隅は絶対座標（約1e4 m）なので、
+        /// floatのまま観察位置を引くと、観察位置の近くの深度（約1e-4 m）が丸め誤差（約1e-3 m）に埋もれます。
+        /// 写像できない場合は未写像の相対位置を返します（<see cref="WarpBoundaryCorner"/>と同じ戻し方）。
+        /// </remarks>
+        private static Vector3 ResolveEdgeRelativeToObserver(
+            Vector3 corner, bool radial, in RadialSettings curve, Vector3 warpCenter, Vector3 observerPosition)
+        {
+            double observerX = observerPosition.x;
+            double observerY = observerPosition.y;
+            double observerZ = observerPosition.z;
+            if (!radial)
+            {
+                return new Vector3(
+                    (float)(corner.x - observerX),
+                    (float)(corner.y - observerY),
+                    (float)(corner.z - observerZ));
+            }
+
+            Vector3 offsetFromCenter = new Vector3(
+                (float)(corner.x - (double)warpCenter.x),
+                (float)(corner.y - (double)warpCenter.y),
+                (float)(corner.z - (double)warpCenter.z));
+            if (!Omni.Logical.Vector3.TryFromFloat3(
+                    new float3(offsetFromCenter.x, offsetFromCenter.y, offsetFromCenter.z),
+                    out Omni.Logical.Vector3 logicalOffset) ||
+                !curve.TryMap(logicalOffset, out float3 mapped))
+            {
+                return new Vector3(
+                    (float)(corner.x - observerX),
+                    (float)(corner.y - observerY),
+                    (float)(corner.z - observerZ));
+            }
+
+            // 写像後の点 = 写像中心 + mapped。観察位置からの差は (中心 - 観察位置) + mapped で、どちらも倍精度です。
+            return new Vector3(
+                (float)((warpCenter.x - observerX) + mapped.x),
+                (float)((warpCenter.y - observerY) + mapped.y),
+                (float)((warpCenter.z - observerZ) + mapped.z));
+        }
+
+        /// <summary>カメラ座標の線分を、前方の深度が最小値以上の部分へ切り詰めます（<see cref="TryClipSegmentToFrontHemisphere"/>のカメラ座標版）。</summary>
+        private static bool TryClipCameraSegmentToFront(
+            Vector3 cameraA, Vector3 cameraB, out Vector3 clippedA, out Vector3 clippedB)
+        {
+            clippedA = cameraA;
+            clippedB = cameraB;
+            const float minimumDepth = 0.0001f;
+
+            float depthA = -cameraA.z;
+            float depthB = -cameraB.z;
+            if (!float.IsFinite(depthA) || !float.IsFinite(depthB) ||
+                (depthA <= minimumDepth && depthB <= minimumDepth))
+            {
+                return false;
+            }
+
+            if (depthA <= minimumDepth)
+            {
+                clippedA = Vector3.Lerp(cameraA, cameraB, (minimumDepth - depthA) / (depthB - depthA));
+            }
+
+            if (depthB <= minimumDepth)
+            {
+                clippedB = Vector3.Lerp(cameraB, cameraA, (minimumDepth - depthB) / (depthA - depthB));
+            }
+
+            return IsFinite(clippedA) && IsFinite(clippedB);
+        }
+
+        private static void RecordBoundaryEdgeOutcome(
+            int index, int outcome, float maxAbsNdc = 0.0f, float minDepth = 0.0f)
+        {
+            if (index < 0 || index >= s_BoundaryEdgeOutcomes.Length)
             {
                 return;
             }
 
-            DrawGuiSegment(guiRect, guiA, guiB, depthA, depthB, color, width, true);
+            s_BoundaryEdgeOutcomes[index] = outcome;
+            s_BoundaryEdgeMaxAbsNdc[index] = maxAbsNdc;
+            s_BoundaryEdgeMinDepth[index] = minDepth;
+            s_BoundaryEdgeRecordedCount = Mathf.Max(s_BoundaryEdgeRecordedCount, index + 1);
+        }
+
+        /// <summary>GUI座標をNDCへ戻したとき、x/yの絶対値の大きい方を返します（画面外の端点の大きさの指標）。</summary>
+        private static float ResolveMaxAbsNdc(Vector2 gui, Rect guiRect)
+        {
+            if (!(guiRect.width > 0.0f) || !(guiRect.height > 0.0f))
+            {
+                return float.NaN;
+            }
+
+            float x = Mathf.Abs((gui.x / guiRect.width) * 2.0f - 1.0f);
+            float y = Mathf.Abs(1.0f - (gui.y / guiRect.height) * 2.0f);
+            return Mathf.Max(x, y);
+        }
+
+        /// <summary>直近のRepaintで辺ごとに何が起きたかを、捨てた理由つきで報告します。</summary>
+        internal static string DescribeBoundaryEdgeDiagnostic()
+        {
+            if (s_BoundaryEdgeRecordedCount == 0)
+            {
+                return "boundaryEdges=none (no Repaint has drawn the edges yet)";
+            }
+
+            System.Globalization.CultureInfo inv = System.Globalization.CultureInfo.InvariantCulture;
+            var text = new System.Text.StringBuilder(512);
+            text.Append("boundaryEdges=").Append(s_BoundaryEdgeRecordedCount);
+            for (int i = 0; i < s_BoundaryEdgeRecordedCount; i++)
+            {
+                text.Append(", e").Append(i).Append('[')
+                    .Append(OutcomeName(s_BoundaryEdgeOutcomes[i]))
+                    .Append(" maxNdc=").Append(s_BoundaryEdgeMaxAbsNdc[i].ToString("G4", inv))
+                    .Append(" minDepth=").Append(s_BoundaryEdgeMinDepth[i].ToString("G4", inv))
+                    .Append(']');
+            }
+
+            return text.ToString();
+        }
+
+        private static string OutcomeName(int outcome)
+        {
+            switch (outcome)
+            {
+                case EdgeOutcomeDrawn: return "drawn";
+                case EdgeOutcomeFrontHemisphereRejected: return "frontRejected";
+                case EdgeOutcomeDepthNotPositive: return "depthNonPositive";
+                case EdgeOutcomeProjectionRejected: return "projectionRejected";
+                case EdgeOutcomeGpuVertexRejected: return "gpuVertexRejected";
+                case EdgeOutcomeNotGpuPath: return "cpuPath";
+                default: return "unknown";
+            }
         }
 
         /// <summary>

@@ -30,9 +30,9 @@
 - Near の論理条件、Unity projection の clip plane、CPU culling 条件は別の責務である。[LogicalNearClip仕様](LogicalNearClip仕様.md) を正本とする。
 - View Scaleの入力MはCameraに設定されたNearとLogical Nearから求め、描画スコープで同期したhardware nearを再入力しない。CPU設定・GPU packet・安全なprojection nearは同じ写像（S = 1 固定）から導出する。
 - 自己中心Radial（Scene Viewの主観、Game View）では、写像が視線方向を保つため、安全域内の画像はStandardと同一画面でなければならない（位置・遮蔽・照明・影・Lightmap）。安全域外はStandardで表示できないため、Radial描画だけで表示する。
-- Scene Viewの補助描画（安全域の面・辺）は、同じRepaintでシーン描画が実際に使ったcamera packet（写像中心、eye marker、曲線とM）と深度補間の規約だけから座標系を作る。設定元RadialCameraから曲線や視点を組み直さない。packetが得られない回は描かない。通常編集は境界線だけを表示し、シーンを覆う塗りつぶし面はScene View単位の明示設定でのみ表示する。
+- Scene Viewの補助描画（安全域の面・辺）は、同じRepaintでシーン描画が実際に使ったcamera packet（写像中心、eye marker、曲線とM）と深度補間の規約だけから座標系を作る。設定元RadialCameraから曲線や視点を組み直さない。packetが得られない回は描かない。面のラスタのクリップは、隅を含むfarまで広げた専用の投影（`_BoundaryClipVP`）で行い、シーンのfarやfar/near比の契約に依存させない。深度（SV_Depth）だけはシーンと同じ確定投影（`_BoundaryVP`）で出す。通常編集は境界線だけを表示し、シーンを覆う塗りつぶし面はScene View単位の明示設定でのみ表示する。
 - Renderer収集外の描画経路も独自のcamera packet writerを追加せず、`RadialGlobalRenderSystem`のCamera別packetへ要件登録する。Shader globalの必要性、Scene Viewへ実ジオメトリを提出する事実、BRG用camera-relative instance dataは別の要件として合成し、一方の存在から他方を推論しない。
-- 有効化した安全域の面は、安全域内の物体表面の色を変えず、ベイク・Probe・照明の入力にも入らない。視線が箱へ入る側の面は描かない。境界面のGPU診断は実行中だけ面を有効化し、完了時に元のScene View設定へ復元する。
+- 有効化した安全域の面は、ベイク・Probe・照明の入力にはならない。視線が箱へ入る側の面も描き、外側から見たとき境界の物体に半透明の色を乗せる（面より奥にある物体には色が乗り、面より手前の物体には乗らない。安全域の内側の物体の表面にも色が乗る）。境界面のGPU診断は実行中だけ面を有効化し、完了時に元のScene View設定へ復元する。
 
 ## Picking と入力
 

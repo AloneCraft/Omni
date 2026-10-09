@@ -2610,6 +2610,20 @@ public static class OmniOpenEditorAutomation
                     OmniSceneViewVerification.DescribeGridSubmissionState(),
                 "boundary-face-state" =>
                     OmniSceneViewVerification.DescribeBoundaryFaceState(),
+                "boundary-edge-state" =>
+                    OmniSceneViewVerification.DescribeBoundaryEdgeState(),
+                "boundary-debug-edges-off" =>
+                    OmniSceneViewVerification.ConfigureBoundaryDebug("edges-off"),
+                "boundary-debug-edges-on" =>
+                    OmniSceneViewVerification.ConfigureBoundaryDebug("edges-on"),
+                "boundary-debug-faces-off" =>
+                    OmniSceneViewVerification.ConfigureBoundaryDebug("faces-off"),
+                "boundary-debug-faces-on" =>
+                    OmniSceneViewVerification.ConfigureBoundaryDebug("faces-on"),
+                "boundary-debug-face-next" =>
+                    OmniSceneViewVerification.ConfigureBoundaryDebug("face-next"),
+                "boundary-debug-reset" =>
+                    OmniSceneViewVerification.ConfigureBoundaryDebug("reset"),
                 "grid-planes-on" =>
                     OmniSceneViewVerification.ConfigureGridPlanesForVerification(true),
                 "grid-planes-off" =>

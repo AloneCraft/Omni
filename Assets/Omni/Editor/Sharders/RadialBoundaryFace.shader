@@ -39,8 +39,11 @@ Shader "Hidden/Omni/RadialBoundaryFace"
                 float4 _BoundaryCurve;
                 float _BoundaryRadial;
                 // シーン描画で実際に使われた投影条件へ、境界固有の観察Viewを組み合わせた
-                // view-projectionです。ラスタ位置とSV_Depthを同じ規約で生成します。
+                // view-projectionです。SV_Depthはこれだけで計算し、シーンの深度と同じ符号化にします。
                 float4x4 _BoundaryVP;
+                // _BoundaryVPと同じ投影ですが、far平面だけを立方体の最遠隅より外へ伸ばしてあります。
+                // 頂点段のクリップだけに使い、隅がシーンのfarで欠けるのを防ぎます。深度は使いません。
+                float4x4 _BoundaryClipVP;
             CBUFFER_END
 
             struct Attributes
@@ -58,7 +61,7 @@ Shader "Hidden/Omni/RadialBoundaryFace"
                 float4 rawRelative : TEXCOORD0;
             };
 
-            // _BoundaryVP はcamera位置を含む既存Immediate-mode行列です。絶対の
+            // _BoundaryVP / _BoundaryClipVP はcamera位置を含む既存Immediate-mode行列です。絶対の
             // camPos + mappedを作らず、camera原点の同次項と相対ベクトルの線形項を別々に
             // 加算して、現在のcamera-relative Radial契約を保ったまま既存の遠方clip設定を使います。
             float4 ProjectBoundaryCameraRelative(
@@ -84,7 +87,7 @@ Shader "Hidden/Omni/RadialBoundaryFace"
 
 
                 // TransformWorldToHClip(=unity_MatrixVP)ではなく、同じ描画の確定投影を使います。
-                output.positionCS = ProjectBoundaryCameraRelative(mappedRelative, _BoundaryVP);
+                output.positionCS = ProjectBoundaryCameraRelative(mappedRelative, _BoundaryClipVP);
                 float3 rawRelative = input.rawPositionAndWeight.xyz - _WarpCamPos.xyz;
                 // weightはシーンのLit経路（OmniRadialDepthPosition）と同じ規約でC#が決めます。
                 // 自己中心は接線倍率F(d)/d、それ以外は1です。写像前後のwの比から求めると、

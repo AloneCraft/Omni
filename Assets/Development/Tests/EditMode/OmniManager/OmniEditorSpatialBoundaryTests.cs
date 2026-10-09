@@ -165,9 +165,11 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("ProjectBoundaryCameraRelative(", source);
             StringAssert.Contains(
                 "float3 mappedRelative = input.positionOS.xyz - _WarpCamPos.xyz;", source);
+            // 頂点のクリップだけはfarを隅まで広げた行列、SV_Depthはシーンと同じ行列を使います。
             StringAssert.Contains(
-                "output.positionCS = ProjectBoundaryCameraRelative(mappedRelative, _BoundaryVP);",
+                "output.positionCS = ProjectBoundaryCameraRelative(mappedRelative, _BoundaryClipVP);",
                 source);
+            StringAssert.Contains("float4x4 _BoundaryClipVP;", source);
             StringAssert.Contains(
                 "output.rawRelative = float4(rawRelative * weight, weight);", source);
             StringAssert.Contains(
@@ -182,6 +184,45 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain("logicalPositionOS", source);
             StringAssert.DoesNotContain("RadialWarp(", source);
         }
+
+        /// <summary>
+        /// 面のクリップ用投影は、far平面だけを伸ばすべきです。隅がシーンのfarの外にあっても
+        /// 頂点段で欠けないよう奥へ広げつつ、x/w・y/wは変えてはいけません（三角形状の欠けの回帰）。
+        /// </summary>
+        [Test]
+        public void BuildBoundaryClipProjection_ExtendsFarPlaneWithoutChangingScreenPositions()
+        {
+            const float near = 1.0f;
+            const float sceneFar = 10000.0f;
+            const float requiredFar = 17493.0f;
+            Matrix4x4 projection = Matrix4x4.Perspective(60.0f, 16.0f / 9.0f, near, sceneFar);
+            Matrix4x4 clip = OmniEditorSpatialBoundary.BuildBoundaryClipProjection(
+                projection, near, sceneFar, requiredFar, false);
+
+            Vector4 point = new Vector4(3000.0f, -2000.0f, -5000.0f, 1.0f);
+            Vector4 before = projection * point;
+            Vector4 after = clip * point;
+            Assert.That(after.x / after.w, Is.EqualTo(before.x / before.w).Within(1.0e-5f));
+            Assert.That(after.y / after.w, Is.EqualTo(before.y / before.w).Within(1.0e-5f));
+
+            // 距離17000の隅は、シーンのfar(10000)の外なので旧投影ではクリップされる。
+            Vector4 corner = new Vector4(0.0f, 0.0f, -17000.0f, 1.0f);
+            Assert.That((projection * corner).z / (projection * corner).w, Is.GreaterThan(1.0f));
+            Vector4 cornerAfter = clip * corner;
+            Assert.That(cornerAfter.z / cornerAfter.w, Is.LessThanOrEqualTo(1.0f));
+        }
+
+        [Test]
+        public void BuildBoundaryClipProjection_ReturnsTheSceneProjectionWhenFarIsSufficient()
+        {
+            Matrix4x4 projection = Matrix4x4.Perspective(60.0f, 16.0f / 9.0f, 1.0f, 10000.0f);
+            Matrix4x4 clip = OmniEditorSpatialBoundary.BuildBoundaryClipProjection(
+                projection, 1.0f, 10000.0f, 5000.0f, false);
+
+            Assert.That(clip.m22, Is.EqualTo(projection.m22));
+            Assert.That(clip.m23, Is.EqualTo(projection.m23));
+        }
+
 
         /// <summary>
         /// 安全域の面・辺はScene View表示専用で、ベイク（Lightmap／Reflection Probe／APV）と
@@ -1839,7 +1880,7 @@ namespace Omni.Editor.Manager.Tests
         {
             float limit = OmniEditorSpatialBoundary.FloatLimit;
             {
-                //安全域の内側から見ると、入る側の面は無く6面すべてを描きます。
+                //安全域の内側から見ると、入る側の面は無く6面すべてが視線の出る側です（診断表示の判定）。
                 for (int face = 0; face < 6; face++)
                 {
                     Assert.That(
