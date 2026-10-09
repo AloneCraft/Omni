@@ -1667,6 +1667,8 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.OmniConversionGuaranteeTableTests",
                         "Omni.Editor.Manager.Tests.OmniConversionNoticeTests",
                         "Omni.Editor.Manager.Tests.OmniRadialBuildPreparationTests",
+                        // Player Build が対数を使うかの判定（使わないビルドに Omni は関与しない）。
+                        "Omni.Editor.Manager.Tests.OmniBuildRadialScopeTests",
                         "Omni.Editor.Manager.Tests.OmniConversionGuaranteeUpdaterTests",
                         // 変換保証の文面（ja.po の追加分）と通知パネルの回帰（統合仕様 I 節の「既存（回帰）」）。
                         "Omni.Editor.Manager.Tests.OmniL10nTests." +
@@ -2606,6 +2608,8 @@ public static class OmniOpenEditorAutomation
                     OmniSceneViewVerification.ClearRadialSourceForVerification(),
                 "grid-submission-state" =>
                     OmniSceneViewVerification.DescribeGridSubmissionState(),
+                "boundary-face-state" =>
+                    OmniSceneViewVerification.DescribeBoundaryFaceState(),
                 "grid-planes-on" =>
                     OmniSceneViewVerification.ConfigureGridPlanesForVerification(true),
                 "grid-planes-off" =>

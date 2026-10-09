@@ -63,7 +63,9 @@ namespace Omni.Editor.Manager
             notices.Add(new OmniManagerNotice(
                 severity,
                 OmniConversionReport.NoticeText(kind, matching),
-                tooltip: OmniConversionReport.GuaranteeMeaningText() + "\n" + OmniConversionReport.TooltipText(matching),
+                tooltip: kind == OmniConversionVerdictKind.Unconvertible
+                    ? OmniConversionReport.TooltipText(matching)
+                    : OmniConversionReport.GuaranteeMeaningText() + "\n" + OmniConversionReport.TooltipText(matching),
                 actionLabel: OmniL10n.Tr("Details in Console"),
                 action: () => OmniConversionReport.LogDetailsToConsole(matching),
                 details: OmniConversionReport.Details(matching, DetailLines)));

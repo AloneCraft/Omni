@@ -341,7 +341,7 @@ namespace Omni.Editor.Manager
             else
             {
                 string message = OmniL10n.Tr(
-                    "Reimported {0} VFX. {1} of them still have no Radial patch (they use an output that the patcher does not support):",
+                    "Reimported {0} VFX. {1} of them still have no Radial patch (they may use an output that the patcher does not support, or the patch failed: see the Console for \"[Omni VFX]\" errors):",
                     reimported, stillUnpatched.Count) + "\n" + string.Join("\n", stillUnpatched);
                 AppendLog(message);
                 Debug.LogWarning("[Omni VFX] " + message);

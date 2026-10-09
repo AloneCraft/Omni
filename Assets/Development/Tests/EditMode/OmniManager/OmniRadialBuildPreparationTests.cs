@@ -18,6 +18,7 @@ namespace Omni.Editor.Manager.Tests
     /// <summary>
     /// Player Buildの前の準備（<see cref="OmniRadialBuildPreparation"/>）の契約です。
     /// 対数が要らないビルドでは何もせず、要るビルドでは生成物が揃わなければ止めます（Fail Closed）。
+    /// 対数が要るかは<see cref="OmniBuildRadialScope"/>の判定です（判定できないSceneは対数とみなす）。
     /// </summary>
     public sealed class OmniRadialBuildPreparationTests
     {
@@ -37,9 +38,25 @@ namespace Omni.Editor.Manager.Tests
         {
             OmniRadialBuildPreparation.RegisterRadialModeProbe(() => false);
 
-            // 存在しないSceneは依存が空で、対数を示す根拠が無い。
-            Assert.IsFalse(
-                OmniRadialBuildPreparation.RequiresRadial(new[] { "Assets/NoSuchScene.unity" }, out string why), why);
+            // 有効なRadialCameraの無いSceneだけなら、対数は要らない。
+            using (OmniBuildRadialScope.OverrideClassifierForTests(
+                       _ => new OmniSceneRadialClassification(OmniSceneRadialUsage.Standard, "no RadialCamera")))
+            {
+                Assert.IsFalse(
+                    OmniRadialBuildPreparation.RequiresRadial(new[] { "Assets/StandardScene.unity" }, out string why), why);
+                Assert.IsEmpty(why);
+            }
+        }
+
+        [Test]
+        public void RequiresRadial_IsTrueWhenASceneCannotBeJudged()
+        {
+            OmniRadialBuildPreparation.RegisterRadialModeProbe(() => false);
+
+            // 存在しないSceneは判定できないので、対数が要るものとみなす（Fail Closed）。理由にSceneを出す。
+            Assert.IsTrue(
+                OmniRadialBuildPreparation.RequiresRadial(new[] { "Assets/NoSuchScene.unity" }, out string why));
+            StringAssert.Contains("Assets/NoSuchScene.unity", why);
         }
 
         [Test]
@@ -64,7 +81,23 @@ namespace Omni.Editor.Manager.Tests
         {
             OmniRadialBuildPreparation.RegisterRadialModeProbe(() => false);
 
-            Assert.DoesNotThrow(() => OmniRadialBuildPreparation.Prepare(new[] { "Assets/NoSuchScene.unity" }));
+            // 対数を使わないビルドでは、対数版を作り直さない（Omniはそのビルドに関与しない）。
+            var requested = new List<string>();
+            using (OmniBuildRadialScope.OverrideClassifierForTests(
+                       _ => new OmniSceneRadialClassification(OmniSceneRadialUsage.Standard, "no RadialCamera")))
+            using (OmniRadialBuildPreparation.OverrideForTests(
+                       (string urpRelativePath, out string reason) =>
+                       {
+                           requested.Add(urpRelativePath);
+                           reason = "must not be called";
+                           return null;
+                       },
+                       null))
+            {
+                Assert.DoesNotThrow(() => OmniRadialBuildPreparation.Prepare(new[] { "Assets/StandardScene.unity" }));
+            }
+
+            CollectionAssert.IsEmpty(requested);
         }
 
         [Test]
@@ -313,6 +346,23 @@ namespace Omni.Editor.Manager.Tests
             }
 
             return verdict;
+        }
+
+        /// <summary>
+        /// ビルドするSceneが空のとき、準備の判定（Prepare／RequiresRadial）はビルド本体の判定
+        /// （<see cref="OmniBuildRadialScope.ForBuild"/>）と同じSceneの集合を使う。空のまま判定すると「判定できない」として
+        /// 標準のビルドにも対数の準備が走り、「対数を使わないビルドにOmniは関与しない」に反する（レビューで見つかった回帰）。
+        /// </summary>
+        [Test]
+        public void ResolveScenes_EmptyList_UsesTheSameScenesAsTheBuildDecision()
+        {
+            Assert.That(OmniRadialBuildPreparation.ResolveScenes(null),
+                Is.EqualTo(OmniBuildRadialScope.ResolveRequestedScenes(null)));
+            Assert.That(OmniRadialBuildPreparation.ResolveScenes(Array.Empty<string>()),
+                Is.EqualTo(OmniBuildRadialScope.ResolveRequestedScenes(null)));
+            // 明示したSceneは、そのまま（重複と空は除く）。
+            Assert.That(OmniRadialBuildPreparation.ResolveScenes(new[] { "Assets/A.unity", "Assets/A.unity", "" }),
+                Is.EqualTo(new List<string> { "Assets/A.unity" }));
         }
 
         [Test]

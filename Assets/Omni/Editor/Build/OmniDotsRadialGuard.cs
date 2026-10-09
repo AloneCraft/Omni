@@ -428,19 +428,35 @@ namespace Omni.Editor.Build
         }
     }
 
-    /// <summary>Player Build前に、対数レンダリングとDOTS SubSceneの併用を拒否します。</summary>
+    /// <summary>
+    /// Player Build前に、対数レンダリングとDOTS SubSceneの併用を拒否します。対数を使わないPlayer Build
+    /// （<see cref="OmniBuildRadialScope"/>）では何もしません。調べるSceneは、このビルドの判定に使ったビルドのSceneです
+    /// （Build Settingsからのビルドと<c>BuildPipeline.BuildPlayer</c>で同じ）。
+    /// </summary>
     internal sealed class OmniDotsRadialBuildGuard : IPreprocessBuildWithReport
     {
         public int callbackOrder => 0;
 
         public void OnPreprocessBuild(BuildReport report)
         {
-            var paths = new List<string>();
-            foreach (EditorBuildSettingsScene scene in EditorBuildSettings.scenes)
+            if (OmniBuildRadialScope.IsStandardPlayerBuild(report))
             {
-                if (scene != null && scene.enabled)
+                return;
+            }
+
+            var paths = new List<string>();
+            if (report != null)
+            {
+                paths.AddRange(OmniBuildRadialScope.ForBuild(report).Scenes);
+            }
+            else
+            {
+                foreach (EditorBuildSettingsScene scene in EditorBuildSettings.scenes)
                 {
-                    paths.Add(scene.path);
+                    if (scene != null && scene.enabled)
+                    {
+                        paths.Add(scene.path);
+                    }
                 }
             }
 

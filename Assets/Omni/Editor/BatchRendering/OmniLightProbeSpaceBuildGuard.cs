@@ -1,4 +1,5 @@
 using Omni.BatchRendering;
+using Omni.Converter;
 using Omni.Lighting;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -19,10 +20,14 @@ namespace Omni.Editor.BatchRendering
 
         public int callbackOrder => -290;
 
-        /// <summary>Play開始を妨げず、実際のPlayer Build Sceneだけを検証します。</summary>
+        /// <summary>
+        /// Play開始を妨げず、実際のPlayer Build Sceneだけを検証します。対数を使わないPlayer Build
+        /// （<see cref="OmniBuildRadialScope"/>）では検証しません。
+        /// </summary>
         public void OnProcessScene(Scene scene, BuildReport report)
         {
-            if (report == null || !scene.IsValid() || !scene.isLoaded)
+            if (report == null || !scene.IsValid() || !scene.isLoaded ||
+                OmniBuildRadialScope.IsStandardPlayerBuild(report))
             {
                 return;
             }

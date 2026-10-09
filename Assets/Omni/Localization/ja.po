@@ -4411,8 +4411,8 @@ msgstr "VFX の取り込み直しに失敗しました: {0}"
 msgid "Reimported {0} VFX. All of them have the Radial patch."
 msgstr "VFX を {0} 件取り込み直しました。すべてにパッチが当たっています。"
 
-msgid "Reimported {0} VFX. {1} of them still have no Radial patch (they use an output that the patcher does not support):"
-msgstr "VFX を {0} 件取り込み直しました。そのうち {1} 件は、まだパッチがありません（patcher が対応しない出力を使っています）:"
+msgid "Reimported {0} VFX. {1} of them still have no Radial patch (they may use an output that the patcher does not support, or the patch failed: see the Console for \"[Omni VFX]\" errors):"
+msgstr "VFX を {0} 件取り込み直しました。そのうち {1} 件は、まだパッチがありません（patcher が対応しない出力を使っているか、パッチに失敗しています。Console の \"[Omni VFX]\" のエラーを見てください）:"
 
 msgid "Fixed-function Shader cannot be converted by Omni. Material conversion was not started. Shader={0}, Path={1}. Reason: {2}. A Shader without shader programs (HLSLPROGRAM/CGPROGRAM) is converted only when every Pass writes no color (ColorMask 0) and has only render state (Cull, ZWrite, ZTest, ZClip, Offset 0, Blend, BlendOp, ColorMask, AlphaToMask Off, Conservative, Stencil) besides Name, Tags and LOD; Omni then adds a vertex program with the logarithmic (Radial) projection. To use this Shader with logarithmic rendering, write a URP Shader with an HLSLPROGRAM Pass that keeps the same render state and declares the same Properties, and register it as the substitute for this Shader in an OmniRadialShaderSubstitutes asset (Create > Omni > Radial Shader Substitutes). Omni generates the Radial version from the substitute and leaves this Shader unchanged."
 msgstr "固定機能の Shader は Omni で変換できません。Material の変換は始めていません。Shader={0}, Path={1}。理由: {2}。Shader のプログラム（HLSLPROGRAM／CGPROGRAM）の無い Shader を変換するのは、全ての Pass が色を書かず（ColorMask 0）、Name・Tags・LOD のほかは描画の状態（Cull、ZWrite、ZTest、ZClip、Offset 0、Blend、BlendOp、ColorMask、AlphaToMask Off、Conservative、Stencil）だけを持つときです。そのとき Omni は対数（Radial）の写像を持つ頂点のプログラムを足します。この Shader を対数レンダリングで使うには、同じ描画の状態と同じ Properties を持ち、HLSLPROGRAM の Pass で描く URP の Shader を作り、OmniRadialShaderSubstitutes の資産（Create > Omni > Radial Shader Substitutes）で、この Shader の代わりとして登録してください。Omni は代わりの Shader から Radial 版を生成し、この Shader は変えません。"
@@ -4434,3 +4434,33 @@ msgstr "{0} は '{1}' を使います。変換した Pass はアルファ 0 を�
 
 msgid "{0} uses '{1}', which is not render state (fixed-function texturing or lighting, or a command Omni does not know)"
 msgstr "{0} は '{1}' を使います。これは描画の状態ではありません（固定機能のテクスチャの合成やライティング、または Omni の知らない命令です）"
+
+msgid "[Omni Material] Could not restore the saved form of the Material from before the switch; it keeps the state restored through the API (Unity adds default Properties): {0}: {1}"
+msgstr "[Omni Material] 切替前の Material の保存内容へ戻せませんでした。API で戻した状態のままです（Unity が既定値の Property を補います）: {0}: {1}"
+
+msgid "no enabled RadialCamera in {0} scene(s)"
+msgstr "有効な RadialCamera が、{0} 個の Scene のどれにもありません"
+
+msgid "{0} references an asset generated for logarithmic rendering: {1}"
+msgstr "{0} は、対数描画のために生成された資産を参照しています: {1}"
+
+msgid "{0} uses RadialCameraToggle, which can enable RadialCamera while the Player runs"
+msgstr "{0} は RadialCameraToggle を使っています。Player の実行中に RadialCamera を有効にできます"
+
+msgid "{0} references {1}, which contains RadialCamera"
+msgstr "{0} は、RadialCamera を含む {1} を参照しています"
+
+msgid "Omni judged this Player build not to use logarithmic rendering ({0}), but a scene being built uses it: {1}. The logarithmic preparation and checks did not run, so the build was stopped. Put the scenes in BuildPlayerOptions.scenes (or Build Settings) so that Omni can judge them before the build."
+msgstr "Omni は、この Player ビルドは対数描画を使わないと判定しました（{0}）が、ビルドする Scene が使っています: {1}。対数描画の準備と検査が行われていないので、ビルドを止めました。Omni がビルドの前に判定できるよう、Scene を BuildPlayerOptions.scenes（または Build Settings）に入れてください。"
+
+msgid "This Player build does not use logarithmic rendering ({0}). Omni does not prepare or check it (no Scene BRG, no BRG sidecars or manifests, no logarithmic Shader preparation)."
+msgstr "この Player ビルドは対数描画を使いません（{0}）。Omni は準備も検査もしません（Scene BRG、BRG の sidecar・manifest、対数の Shader の準備を行いません）。"
+
+msgid "Omni could not judge whether this Player build uses logarithmic rendering, so it prepares and checks the build as logarithmic: {0}"
+msgstr "この Player ビルドが対数描画を使うかを Omni は判定できませんでした。対数描画として準備と検査を行います: {0}"
+
+msgid "This Player build uses logarithmic rendering ({0}). Omni prepares and checks it."
+msgstr "この Player ビルドは対数描画を使います（{0}）。Omni が準備と検査を行います。"
+
+msgid "could not judge {0} ({1}), so it is treated as using logarithmic rendering"
+msgstr "{0} を判定できませんでした（{1}）。対数描画を使うものとして扱います"

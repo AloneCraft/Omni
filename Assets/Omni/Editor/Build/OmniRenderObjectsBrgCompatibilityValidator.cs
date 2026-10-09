@@ -109,10 +109,11 @@ namespace Omni.Editor.Build
         /// 全 Renderer の Render Objects を調べ、非互換を全件、直し方と一緒に返します。
         /// </summary>
         /// <remarks>
-        /// Player の Scene BRG は、標準・対数を問わず Build Scene の MeshRenderer を描きます
-        /// （<c>RadialBrgSceneManifestBuildProcessor</c> が Scene ごとに manifest を埋め込みます）。上書き Pass には
-        /// DOTS instancing と Radial 投影の両方を要求します。Radial 投影を RadialCamera の有無で緩めるのは Editor の自動準備だけで、
-        /// Player Build は常に要求します（ユーザー判断 2026-10-01 の案A。<c>Docs/CurrentWork.md</c> の SAMPLES-BRG-001）。
+        /// 対数を使う Player Build（<see cref="Omni.Converter.OmniBuildRadialScope"/>）だけが呼びます。その Player の Scene BRG は
+        /// Build Scene の MeshRenderer を描きます（<c>RadialBrgSceneManifestBuildProcessor</c> が Scene ごとに manifest を埋め込みます）。
+        /// 上書き Pass には DOTS instancing と Radial 投影の両方を要求します。Radial 投影を RadialCamera の有無で緩めるのは Editor の
+        /// 自動準備だけで、対数を使う Player Build は常に要求します（ユーザー判断 2026-10-01 の案A。<c>Docs/CurrentWork.md</c> の SAMPLES-BRG-001）。
+        /// 対数を使わない Player Build は Scene BRG を使わないので、この検査をしません（2026-10-09 のユーザー判断、IMPORT-BUILD-001）。
         /// Player はどの品質レベルでも描けるので、Editor で今選んでいる品質レベルの資産だけでは足りません。
         /// </remarks>
         internal static bool TryValidateForPlayerBuild(BuildTarget target, out string reason)

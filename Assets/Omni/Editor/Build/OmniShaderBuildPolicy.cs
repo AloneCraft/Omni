@@ -145,7 +145,10 @@ namespace Omni.Editor.Build
         }
     }
 
-    /// <summary>全Player BuildでStrip設定とvariant予算をfail-closed検証します。</summary>
+    /// <summary>
+    /// 対数を使うPlayer BuildでStrip設定とvariant予算をfail-closed検証します。対数を使わないPlayer Build
+    /// （<see cref="OmniBuildRadialScope"/>）では検証も集計もしません（Omniはそのビルドに関与しない）。
+    /// </summary>
     internal sealed class OmniShaderBuildGuard :
         IPreprocessBuildWithReport,
         IPostprocessBuildWithReport,
@@ -153,6 +156,7 @@ namespace Omni.Editor.Build
     {
         private static readonly OmniShaderVariantBudget Budget = new();
         private static bool s_BuildActive;
+        private static bool s_BuildInScope;
         private static BuildTarget s_BuildTarget;
 
         // URPのShader stripperより後で、最終的に残ったvariantだけを数えます。
@@ -163,7 +167,14 @@ namespace Omni.Editor.Build
         {
             Budget.Reset();
             s_BuildActive = false;
+            s_BuildInScope = false;
             s_BuildTarget = report.summary.platform;
+            if (OmniBuildRadialScope.IsStandardPlayerBuild(report))
+            {
+                return;
+            }
+
+            s_BuildInScope = true;
             if (!OmniShaderBuildPolicy.TryValidateCurrentSettings(out string reason))
             {
                 throw new BuildFailedException(reason);
@@ -180,6 +191,12 @@ namespace Omni.Editor.Build
         public void OnPostprocessBuild(BuildReport report)
         {
             s_BuildActive = false;
+            if (!s_BuildInScope)
+            {
+                return;
+            }
+
+            s_BuildInScope = false;
             Debug.Log(
                 $"[Omni][Shader Build Guard] accepted variants={Budget.TotalVariantCount:N0}, " +
                 $"target={report.summary.platform}.");

@@ -16,12 +16,38 @@ namespace Omni.Editor.Build
     /// ForwardLit に Forward 用の組合せ（<c>_CLUSTER_LIGHT_LOOP</c> なし）を残すので、Forward+ だけなら約 4分の1 になります。
     /// ビルドする Scene のカメラが Forward の Renderer を使っていたら、見た目が変わるので切り替えずに止めます。
     /// 製品と回帰 Player は Forward と Forward+ の両方を対象にするので使いません。Dispose で元の設定へ戻して保存します。
+    /// 戻せない Renderer があれば、戻せた分を戻してから LogError と <see cref="InvalidOperationException"/> でビルドを失敗させます
+    /// （黙って飛ばすと、Renderer が Forward+ のまま残る）。
     /// </summary>
     public sealed class OmniForwardPlusOnlyBuildScope : IDisposable
     {
-        private readonly List<KeyValuePair<UniversalRendererData, int>> m_Switched =
-            new List<KeyValuePair<UniversalRendererData, int>>();
+        private readonly List<SwitchedRenderer> m_Switched = new List<SwitchedRenderer>();
         private bool m_Disposed;
+
+        /// <summary>
+        /// 切り替えた Renderer 1つ分です。資産は資産パスで覚え、戻すときに読み直します（掴んだ参照は、ビルドの間に資産が読み直されると
+        /// 偽の null になる）。資産でない Renderer（テストの一時的なもの）は、掴んだ参照でだけ戻せます。
+        /// </summary>
+        private readonly struct SwitchedRenderer
+        {
+            internal SwitchedRenderer(UniversalRendererData data, int original)
+            {
+                Data = data;
+                Path = EditorUtility.IsPersistent(data) ? AssetDatabase.GetAssetPath(data) : null;
+                Name = data.name;
+                Original = original;
+            }
+
+            internal readonly UniversalRendererData Data;
+            internal readonly string Path;
+            internal readonly string Name;
+            internal readonly int Original;
+
+            internal UniversalRendererData Resolve()
+            {
+                return string.IsNullOrEmpty(Path) ? Data : AssetDatabase.LoadAssetAtPath<UniversalRendererData>(Path);
+            }
+        }
 
         private OmniForwardPlusOnlyBuildScope()
         {
@@ -39,9 +65,9 @@ namespace Omni.Editor.Build
             get
             {
                 var names = new List<string>();
-                foreach (KeyValuePair<UniversalRendererData, int> pair in this.m_Switched)
+                foreach (SwitchedRenderer switched in this.m_Switched)
                 {
-                    names.Add(pair.Key != null ? pair.Key.name : "<destroyed>");
+                    names.Add(switched.Data != null ? switched.Data.name : "<destroyed>");
                 }
 
                 return names;
@@ -116,12 +142,22 @@ namespace Omni.Editor.Build
                     int original = mode.intValue;
                     mode.intValue = (int)RenderingMode.ForwardPlus;
                     serialized.ApplyModifiedPropertiesWithoutUndo();
-                    scope.m_Switched.Add(new KeyValuePair<UniversalRendererData, int>(data, original));
+                    scope.m_Switched.Add(new SwitchedRenderer(data, original));
                 }
             }
-            catch
+            catch (Exception failure)
             {
-                scope.Dispose();
+                // 途中で失敗しても、それまでに切り替えた分は戻します。戻せなければ、元の失敗と一緒に投げます（元の失敗を消さない）。
+                try
+                {
+                    scope.Dispose();
+                }
+                catch (Exception restoreFailure)
+                {
+                    throw new AggregateException(
+                        "Forward+ への切り替えに失敗し、切り替えた Renderer を戻すこともできませんでした。", failure, restoreFailure);
+                }
+
                 throw;
             }
 
@@ -134,7 +170,11 @@ namespace Omni.Editor.Build
             return scope;
         }
 
-        /// <summary>切り替えた Renderer を元の方式へ戻し、ファイルへ保存し直します。</summary>
+        /// <summary>
+        /// 切り替えた Renderer を元の方式へ戻し、ファイルへ保存し直します。資産は資産パスから読み直して戻します。
+        /// 戻せない Renderer（資産が消えた、資産でない Renderer が破棄された）があれば、残りを全部戻してから LogError を出し、
+        /// <see cref="InvalidOperationException"/> を投げます（ビルドを失敗させる）。
+        /// </summary>
         public void Dispose()
         {
             if (this.m_Disposed)
@@ -143,22 +183,35 @@ namespace Omni.Editor.Build
             }
 
             this.m_Disposed = true;
-            foreach (KeyValuePair<UniversalRendererData, int> pair in this.m_Switched)
+            var missing = new List<string>();
+            foreach (SwitchedRenderer switched in this.m_Switched)
             {
-                if (pair.Key == null)
+                UniversalRendererData data = switched.Resolve();
+                SerializedObject serialized = data != null ? new SerializedObject(data) : null;
+                SerializedProperty mode = serialized?.FindProperty("m_RenderingMode");
+                if (mode == null)
                 {
+                    missing.Add(string.IsNullOrEmpty(switched.Path) ? switched.Name : switched.Path);
                     continue;
                 }
 
-                var serialized = new SerializedObject(pair.Key);
-                serialized.FindProperty("m_RenderingMode").intValue = pair.Value;
+                mode.intValue = switched.Original;
                 serialized.ApplyModifiedPropertiesWithoutUndo();
-                if (EditorUtility.IsPersistent(pair.Key))
+                if (EditorUtility.IsPersistent(data))
                 {
                     // ビルドは開始時に変更済みの資産を保存するので、戻した値も保存してファイルを元に戻す。
-                    EditorUtility.SetDirty(pair.Key);
-                    AssetDatabase.SaveAssetIfDirty(pair.Key);
+                    EditorUtility.SetDirty(data);
+                    AssetDatabase.SaveAssetIfDirty(data);
                 }
+            }
+
+            if (missing.Count > 0)
+            {
+                string message = "ビルドの間だけ Forward+ にした Renderer のうち " + missing.Count +
+                    " 件を元の方式へ戻せませんでした（読めない Renderer: " + string.Join(", ", missing) + "）。" +
+                    "Forward+ のまま残っていないか確かめてください。";
+                Debug.LogError("[Omni] " + message);
+                throw new InvalidOperationException(message);
             }
         }
 

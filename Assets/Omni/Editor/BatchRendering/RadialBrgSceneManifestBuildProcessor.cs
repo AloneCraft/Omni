@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Omni.BatchRendering;
+using Omni.Converter;
 using Omni.Localization;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -31,9 +32,17 @@ namespace Omni.Editor.BatchRendering
                     reason.StartsWith("Scene BRG manifest is missing", System.StringComparison.Ordinal));
         }
 
-        /// <summary>元Sceneを保存せず、Build Pipeline内のSceneコピーだけへManifestを追加します。</summary>
+        /// <summary>
+        /// 元Sceneを保存せず、Build Pipeline内のSceneコピーだけへManifestを追加します。対数を使わないPlayer Build
+        /// （<see cref="OmniBuildRadialScope"/>）ではScene BRGを使わないので、何もしません（PlayerはLegacyの描画のまま）。
+        /// </summary>
         public void OnProcessScene(Scene scene, BuildReport report)
         {
+            if (OmniBuildRadialScope.IsStandardPlayerBuild(report))
+            {
+                return;
+            }
+
             if (!RadialSceneBrgEditorIntegration.TryBuildSceneManifestEntries(
                     scene,
                     out List<RadialBrgMaterialManifestEntry> entries,

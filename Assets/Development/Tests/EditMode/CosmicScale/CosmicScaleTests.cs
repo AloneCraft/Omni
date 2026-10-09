@@ -1174,6 +1174,58 @@ namespace Omni.CosmicScale.Tests{
             if(File.Exists(path)){UnityEditor.AssetDatabase.DeleteAsset(path);}
         }
 
+        /// <summary>
+        /// ガイドの一覧を preloadedAssets へ加えたビルドの後は、元の一覧を資産パスから読み直して戻す。ビルドの間に資産が読み直されて
+        /// 掴んだ参照が偽の null になっても、その要素を空で書き戻さない（元から空の欄は空のまま）。PlayerSettings には触れず、一覧の読み書きを差し替える。
+        /// </summary>
+        [Test]
+        public void GuidePreloadRestoresTheListByAssetPathAfterAReimport(){
+            string folder=CosmicScaleSceneBuilder.Folder+"/Data";
+            string kept=folder+"/PreloadKeptTemporary.asset",added=folder+"/PreloadAddedTemporary.asset",scratch=folder+"/PreloadKeptScratchTemporary.asset";
+            CreateTemporaryMapSet(kept,null,null);CreateTemporaryMapSet(added,null,null);
+            try{
+                var held=UnityEditor.AssetDatabase.LoadAssetAtPath<CosmicGasGiantMapSet>(kept);
+                UnityEngine.Object[] list={held,null};
+                IDisposable scope=CosmicScalePlayerBuilder.IncludeInPreloadedAssets(
+                    UnityEditor.AssetDatabase.LoadAssetAtPath<CosmicGasGiantMapSet>(added),()=>list,value=>list=value);
+                Assert.That(list.Length,Is.EqualTo(3),"ビルドの間は最後に加える");
+                Assert.That(UnityEditor.AssetDatabase.GetAssetPath(list[2]),Is.EqualTo(added));
+                ReplaceAtSamePath(kept,scratch);
+                Assert.That(held==null,Is.True,"加える前に掴んだ参照は死んでいる（ビルド中の偽の null の再現）");
+                scope.Dispose();
+                Assert.That(list.Length,Is.EqualTo(2),"加えた資産を外す");
+                Assert.That(list[0]!=null,Is.True,"読み直した資産で戻す（空で書き戻さない）");
+                Assert.That(UnityEditor.AssetDatabase.GetAssetPath(list[0]),Is.EqualTo(kept));
+                Assert.That(list[1]==null,Is.True,"元から空の欄は空のまま");
+            }finally{DeleteTemporaryAsset(kept);DeleteTemporaryAsset(added);DeleteTemporaryAsset(scratch);}
+        }
+
+        /// <summary>
+        /// 元の一覧の資産を戻せない（掴んだ参照が null になり、読み直す資産も無い）ときは、黙って飛ばさずに LogError と例外にする。
+        /// 戻せた分（加えた資産を外し、読めた要素を戻す）は書き戻してから投げる。
+        /// </summary>
+        [Test]
+        public void GuidePreloadFailsLoudlyWhenAnAssetCannotBeRestored(){
+            string folder=CosmicScaleSceneBuilder.Folder+"/Data";
+            string kept=folder+"/PreloadKeptTemporary.asset",gone=folder+"/PreloadGoneTemporary.asset",added=folder+"/PreloadAddedTemporary.asset";
+            CreateTemporaryMapSet(kept,null,null);CreateTemporaryMapSet(gone,null,null);CreateTemporaryMapSet(added,null,null);
+            try{
+                UnityEngine.Object[] list={
+                    UnityEditor.AssetDatabase.LoadAssetAtPath<CosmicGasGiantMapSet>(kept),
+                    UnityEditor.AssetDatabase.LoadAssetAtPath<CosmicGasGiantMapSet>(gone),
+                };
+                IDisposable scope=CosmicScalePlayerBuilder.IncludeInPreloadedAssets(
+                    UnityEditor.AssetDatabase.LoadAssetAtPath<CosmicGasGiantMapSet>(added),()=>list,value=>list=value);
+                Assert.That(UnityEditor.AssetDatabase.DeleteAsset(gone),Is.True);
+                Assert.That(list[1]==null,Is.True,"掴んだ参照は null になった");
+                UnityEngine.TestTools.LogAssert.Expect(LogType.Error,new Regex("preloadedAssets を元へ戻せません"));
+                var error=Assert.Throws<InvalidOperationException>(()=>scope.Dispose());
+                StringAssert.Contains(gone,error.Message);
+                Assert.That(list.Length,Is.EqualTo(1),"戻せた分は書き戻す（加えた資産は外れる）");
+                Assert.That(UnityEditor.AssetDatabase.GetAssetPath(list[0]),Is.EqualTo(kept));
+            }finally{DeleteTemporaryAsset(kept);DeleteTemporaryAsset(gone);DeleteTemporaryAsset(added);}
+        }
+
         [Test]
         public void NeptuneAdamsArcsCoverAboutOneTenthOfTheRing(){
             string path=System.IO.Path.Combine(Application.dataPath,"Omni/Demo/CosmicScale/Shaders/Common/CosmicSaturnRingShading.hlsl");

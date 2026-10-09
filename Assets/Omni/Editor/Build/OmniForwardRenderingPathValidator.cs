@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Omni.Converter;
 using Omni.Localization;
 using UnityEditor;
 using UnityEditor.Build;
@@ -18,6 +19,7 @@ namespace Omni.Editor.Build
     /// Renderer asset は利用者の共有設定なので自動変更せず、Player Build を fail-closed
     /// で中止します。最初の Radial カメラでは、ビルド対象と Graphics API の能力
     /// （<see cref="OmniBuildTargetCapabilityValidator"/>）も検証します。
+    /// 対数を使わない Player Build（<see cref="OmniBuildRadialScope"/>）では何も検証しません。
     /// </summary>
     internal sealed class OmniForwardRenderingPathValidator : IProcessSceneWithReport
     {
@@ -27,7 +29,8 @@ namespace Omni.Editor.Build
         {
             // IProcessSceneWithReport は Play 開始時にも呼ばれる。設定を自動変更したり
             // Play を妨げたりせず、Player に実際に入る Scene だけを検証する。
-            if (report == null || !scene.IsValid() || !scene.isLoaded)
+            if (report == null || !scene.IsValid() || !scene.isLoaded ||
+                OmniBuildRadialScope.IsStandardPlayerBuild(report))
             {
                 return;
             }

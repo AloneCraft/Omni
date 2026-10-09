@@ -60,7 +60,7 @@ namespace Omni.Editor.BatchRendering
         /// </summary>
         /// <remarks>
         /// 自動準備はScene開閉・<c>projectChanged</c>・Undo・Materialの変更のたびに走ります。生成器は失敗のたびに
-        /// Consoleへ理由を出すので、変換できないShader（URP 3DサンプルのStencilOnlyなど）が読み込み済みSceneにあると、
+        /// Consoleへ理由を出すので、変換できないShader（SetTextureやLightingを使う固定機能のShaderなど）が読み込み済みSceneにあると、
         /// 同じエラーを繰り返し出していました。鍵は元Shaderのパスと名前、値は生成の入力（元Shaderの依存Hashと
         /// 登録された代わりのShader）と理由で、入力が変われば作り直しを試みます。Omni ManagerのScene BRGタブの再確認と
         /// 全体生成（Build）は記録を見ずに試みます。失敗の内容は従来どおり準備結果（Managerの表示）に残し、
@@ -3324,6 +3324,7 @@ namespace Omni.Editor.BatchRendering
 
     /// <summary>
     /// Scene BRGを含むPlayer Buildを、開始前にRender Objectsの互換とsidecar manifestの順で検査します。
+    /// 対数を使わないPlayer Build（<see cref="OmniBuildRadialScope"/>）はScene BRGを使わないので、何もしません。
     /// </summary>
     /// <remarks>
     /// Unityは1つのIPreprocessBuildWithReportが失敗しても残りを呼ぶため、2つの検査を別の型に分けると、
@@ -3335,6 +3336,8 @@ namespace Omni.Editor.BatchRendering
         public int callbackOrder => -1000;
         public void OnPreprocessBuild(BuildReport report)
         {
+            if (OmniBuildRadialScope.IsStandardPlayerBuild(report))
+                return;
             BuildTarget target = report != null
                 ? report.summary.platform
                 : EditorUserBuildSettings.activeBuildTarget;

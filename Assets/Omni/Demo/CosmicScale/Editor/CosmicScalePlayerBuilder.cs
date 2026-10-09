@@ -198,22 +198,76 @@ namespace Omni.CosmicScale.Editor{
         private static bool s_ExcludeGuides;
 
         private static IDisposable IncludeGuideLibrary(){
-            if(s_ExcludeGuides){return new PreloadedAssetsRestore(null);}
+            if(s_ExcludeGuides){return PreloadedAssetsRestore.None;}
             var library=AssetDatabase.LoadAssetAtPath<CosmicGuideLibrary>(CosmicGuideLibrary.EditorPath);
-            UnityEngine.Object[] previous=PlayerSettings.GetPreloadedAssets();
-            if(library==null||Array.IndexOf(previous,library)>=0){return new PreloadedAssetsRestore(null);}
-            var assets=new List<UnityEngine.Object>(previous){library};
-            PlayerSettings.SetPreloadedAssets(assets.ToArray());
-            return new PreloadedAssetsRestore(previous);
+            if(library==null){return PreloadedAssetsRestore.None;}
+            return IncludeInPreloadedAssets(library,PlayerSettings.GetPreloadedAssets,PlayerSettings.SetPreloadedAssets);
+        }
+
+        /// <summary>
+        /// <paramref name="asset"/> を preloadedAssets（<paramref name="get"/>／<paramref name="set"/>）の最後に加え、Dispose で元の一覧へ戻します。
+        /// 既に入っていれば何もしません。元の一覧は資産のパスとファイル内の ID で覚え、戻すときに読み直します（掴んだ参照で戻す作りは、
+        /// ビルドの間に資産が読み直されて参照が偽の null になると、その要素を黙って空で書き戻していた）。資産でない要素があれば、何も変えずに止めます。
+        /// </summary>
+        internal static IDisposable IncludeInPreloadedAssets(UnityEngine.Object asset,Func<UnityEngine.Object[]> get,Action<UnityEngine.Object[]> set){
+            UnityEngine.Object[] previous=get()??Array.Empty<UnityEngine.Object>();
+            if(Array.IndexOf(previous,asset)>=0){return PreloadedAssetsRestore.None;}
+            var remembered=new List<PreloadedEntry>();
+            foreach(UnityEngine.Object item in previous){remembered.Add(PreloadedEntry.Capture(item));}
+            var assets=new List<UnityEngine.Object>(previous){asset};
+            set(assets.ToArray());
+            return new PreloadedAssetsRestore(remembered,set);
+        }
+
+        /// <summary>preloadedAssets の 1 要素（資産のパスとファイル内の ID）。元から空の欄は空のまま戻します。</summary>
+        private readonly struct PreloadedEntry{
+            private PreloadedEntry(string path,long localId,string label){this.Path=path;this.LocalId=localId;this.Label=label;}
+            internal readonly string Path;
+            internal readonly long LocalId;
+            internal readonly string Label;
+            internal bool IsEmpty=>this.Path==null;
+
+            internal static PreloadedEntry Capture(UnityEngine.Object item){
+                if(item==null){return new PreloadedEntry(null,0,"<none>");}
+                if(!AssetDatabase.TryGetGUIDAndLocalFileIdentifier(item,out string guid,out long localId)||string.IsNullOrEmpty(AssetDatabase.GUIDToAssetPath(guid))){
+                    throw new InvalidOperationException("preloadedAssets の「"+item.name+"」は資産でないので、一覧を変えると戻せません。");
+                }
+                return new PreloadedEntry(AssetDatabase.GUIDToAssetPath(guid),localId,item.name);
+            }
+
+            internal UnityEngine.Object Load(){
+                foreach(UnityEngine.Object candidate in AssetDatabase.LoadAllAssetsAtPath(this.Path)){
+                    if(candidate!=null&&AssetDatabase.TryGetGUIDAndLocalFileIdentifier(candidate,out string _,out long id)&&id==this.LocalId){return candidate;}
+                }
+                return null;
+            }
         }
 
         private sealed class PreloadedAssetsRestore:IDisposable{
-            private UnityEngine.Object[] m_Previous;
-            public PreloadedAssetsRestore(UnityEngine.Object[] previous){this.m_Previous=previous;}
+            internal static readonly IDisposable None=new PreloadedAssetsRestore(null,null);
+            private List<PreloadedEntry> m_Previous;
+            private readonly Action<UnityEngine.Object[]> m_Set;
+            public PreloadedAssetsRestore(List<PreloadedEntry> previous,Action<UnityEngine.Object[]> set){this.m_Previous=previous;this.m_Set=set;}
+
+            /// <summary>元の一覧を読み直して書き戻します。読めない要素があれば、読めた分で書き戻してから LogError と例外にします。</summary>
             public void Dispose(){
                 if(this.m_Previous==null){return;}
-                PlayerSettings.SetPreloadedAssets(this.m_Previous);
+                List<PreloadedEntry> previous=this.m_Previous;
                 this.m_Previous=null;
+                var restored=new List<UnityEngine.Object>();
+                var missing=new List<string>();
+                foreach(PreloadedEntry entry in previous){
+                    if(entry.IsEmpty){restored.Add(null);continue;}
+                    UnityEngine.Object item=entry.Load();
+                    if(item==null){missing.Add(entry.Path+"（"+entry.Label+"）");continue;}
+                    restored.Add(item);
+                }
+                this.m_Set(restored.ToArray());
+                if(missing.Count>0){
+                    string message="preloadedAssets を元へ戻せません（読めない資産: "+string.Join(", ",missing)+"）。読めた分だけで一覧を書き戻しました。";
+                    Debug.LogError(LogPrefix+message);
+                    throw new InvalidOperationException(message);
+                }
             }
         }
 

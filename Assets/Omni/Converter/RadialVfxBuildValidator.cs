@@ -15,7 +15,8 @@ namespace Omni.Converter
         public void OnProcessScene(Scene scene, BuildReport report)
         {
             // Play開始時にも呼ばれますが、従来のBuild検証をPlayへ拡張しません。
-            if (report == null) return;
+            // 対数を使わないPlayer Build（OmniBuildRadialScope）では検証しません。
+            if (report == null || OmniBuildRadialScope.IsStandardPlayerBuild(report)) return;
             ValidateScene(scene);
         }
 
@@ -51,7 +52,9 @@ namespace Omni.Converter
             throw new BuildFailedException(
                 "Omni Radial VFX backend is not ready. " +
                 $"State={state.Backend}, Ready={state.ReadyAssets}/{state.RequiredAssets}, " +
-                $"Error={state.LastError}");
+                $"Error={state.LastError}. " +
+                "VFX that were imported before Omni and are not used by a loaded Scene are not patched automatically: " +
+                "in Omni Manager > Shaders, use \"Reimport All Unpatched VFX\", or reimport the .vfx assets.");
         }
     }
 }

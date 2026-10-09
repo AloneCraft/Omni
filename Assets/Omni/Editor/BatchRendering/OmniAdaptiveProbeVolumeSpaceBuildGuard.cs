@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Omni.Converter;
 using Omni.Lighting;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -17,9 +18,11 @@ namespace Omni.Editor.BatchRendering
     {
         public int callbackOrder => -289;
 
+        /// <summary>対数を使わないPlayer Build（<see cref="OmniBuildRadialScope"/>）では検証しません。</summary>
         public void OnProcessScene(Scene scene, BuildReport report)
         {
-            if (report == null || !scene.IsValid() || !scene.isLoaded)
+            if (report == null || !scene.IsValid() || !scene.isLoaded ||
+                OmniBuildRadialScope.IsStandardPlayerBuild(report))
                 return;
             ValidateOrThrow(scene);
         }

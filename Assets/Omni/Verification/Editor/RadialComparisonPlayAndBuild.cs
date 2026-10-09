@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Omni.Converter;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -193,13 +194,22 @@ namespace Omni.Verification.Editor
         }
     }
 
-    /// <summary>Player Buildの前にRadial版の候補を用意し、Build用の比較SceneのRadialの列を差し替えます。</summary>
+    /// <summary>
+    /// Player Buildの前にRadial版の候補を用意し、Build用の比較SceneのRadialの列を差し替えます。
+    /// 対数を使わないPlayer Build（<see cref="OmniBuildRadialScope"/>。比較SceneはRadialCameraを持つので、含むビルドは対数を使う）では、
+    /// Radial版を<c>Assets/Radial</c>へ作らず、何もしません。
+    /// </summary>
     internal sealed class RadialComparisonBuildProcessor : IPreprocessBuildWithReport, IProcessSceneWithReport
     {
         public int callbackOrder => 0;
 
         public void OnPreprocessBuild(BuildReport report)
         {
+            if (OmniBuildRadialScope.IsStandardPlayerBuild(report))
+            {
+                return;
+            }
+
             foreach (string path in RadialComparisonAssets.CandidatePaths)
             {
                 if (AssetDatabase.LoadAssetAtPath<Material>(path) != null)
@@ -211,7 +221,8 @@ namespace Omni.Verification.Editor
 
         public void OnProcessScene(Scene scene, BuildReport report)
         {
-            if (report == null || !BuildPipeline.isBuildingPlayer)
+            if (report == null || !BuildPipeline.isBuildingPlayer ||
+                OmniBuildRadialScope.IsStandardPlayerBuild(report))
             {
                 return;
             }

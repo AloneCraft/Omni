@@ -31,59 +31,33 @@ namespace Omni.Editor.Build
     /// 「検査のみ合格」ではビルドを止めません。
     /// </para>
     /// <para>
-    /// 対数が要るかは、次のどれかで判断します。Managerが対数を記録している／ビルドするSceneがRadialCameraを持つ／
-    /// ビルドするSceneが<c>Assets/Radial</c>の生成物を参照している。どれでもなければ何もしません。
+    /// 対数が要るかは<see cref="OmniBuildRadialScope"/>の判定で決めます（Managerが対数を記録している／ビルドするSceneが有効な
+    /// RadialCameraやRadialCameraToggleを持つ／<c>Assets/Radial</c>の生成物を参照している、のどれか。判定できないSceneは対数とみなす）。
+    /// 対数を使わないビルドでは何もしません（Omniはそのビルドに関与しない）。
     /// </para>
     /// </remarks>
     public static class OmniRadialBuildPreparation
     {
         private const string RadialCameraScriptName = "RadialCamera.cs";
 
-        private static readonly HashSet<string> s_PreparedScenes = new(StringComparer.OrdinalIgnoreCase);
-        private static Func<bool> s_RadialModeProbe;
-
         /// <summary>
         /// 対数の描画方式が記録されているかを返す関数を登録します（Omni.Managerが登録します。Omni.EditorはManagerを参照しないため）。
+        /// 判定は<see cref="OmniBuildRadialScope"/>が持ちます。
         /// </summary>
         public static void RegisterRadialModeProbe(Func<bool> probe)
         {
-            s_RadialModeProbe = probe;
+            OmniBuildRadialScope.RegisterRadialModeProbe(probe);
         }
 
         /// <summary>
-        /// 指定したSceneのビルドに対数が要るかを返します。<paramref name="scenePaths"/>がnullまたは空なら、
-        /// Build Settingsで有効なSceneを使います。
+        /// 指定したSceneのビルドに対数が要るかを返します（<see cref="OmniBuildRadialScope.Evaluate"/>）。<paramref name="scenePaths"/>が
+        /// nullまたは空なら、Build Settingsで有効なSceneを使います。判定できないSceneがあれば、対数が要るものとして理由つきでtrueを返します。
         /// </summary>
         public static bool RequiresRadial(IReadOnlyList<string> scenePaths, out string why)
         {
-            if (s_RadialModeProbe != null && s_RadialModeProbe())
-            {
-                why = OmniL10n.Tr("Omni Manager records logarithmic rendering");
-                return true;
-            }
-
-            foreach (string scenePath in ResolveScenes(scenePaths))
-            {
-                string[] dependencies = AssetDatabase.GetDependencies(scenePath, true);
-                for (int index = 0; index < dependencies.Length; index++)
-                {
-                    string dependency = dependencies[index];
-                    if (dependency.StartsWith(OmniGeneratedAssetPaths.UserShaderRoot + "/", StringComparison.Ordinal))
-                    {
-                        why = OmniL10n.Tr("{0} references a generated logarithmic Shader: {1}", scenePath, dependency);
-                        return true;
-                    }
-
-                    if (dependency.EndsWith("/" + RadialCameraScriptName, StringComparison.Ordinal))
-                    {
-                        why = OmniL10n.Tr("{0} uses RadialCamera", scenePath);
-                        return true;
-                    }
-                }
-            }
-
-            why = string.Empty;
-            return false;
+            OmniBuildRadialDecision decision = OmniBuildRadialScope.Evaluate(ResolveScenes(scenePaths));
+            why = decision.UsesRadial ? decision.Reason : string.Empty;
+            return decision.UsesRadial;
         }
 
         /// <summary>
@@ -96,10 +70,7 @@ namespace Omni.Editor.Build
         public static void Prepare(IReadOnlyList<string> scenePaths = null)
         {
             List<string> scenes = ResolveScenes(scenePaths);
-            foreach (string scene in scenes)
-            {
-                s_PreparedScenes.Add(scene);
-            }
+            OmniBuildRadialScope.NotePreparedScenes(scenes);
 
             if (!RequiresRadial(scenes, out string why))
             {
@@ -144,6 +115,14 @@ namespace Omni.Editor.Build
             List<string> vfxAssets = CollectRadialSceneVfxAssets(scenes);
             if (vfxAssets.Count > 0)
             {
+                // 待機中の自動の取り込み直しは、読み込み済みのSceneとBuild Settingsの対数Sceneが使うVFXだけを対象にします。
+                // BuildPlayerOptions.scenesで渡したSceneや、後から変えたPrefabのVFXがパッチ無しのまま残らないよう、
+                // ビルドするSceneが使うVFXをここで取り込み直します（パッチが付かないものは、ビルドの検査が止めます）。
+                if (!RadialVfxBackend.GenerateForAssetPaths(vfxAssets, out string vfxReimportError))
+                {
+                    Debug.LogWarning("[Omni][Build Preparation] VFX reimport: " + vfxReimportError);
+                }
+
                 OmniConversionGuarantee.EvaluateVfxAssets(vfxAssets);
             }
 
@@ -473,16 +452,7 @@ namespace Omni.Editor.Build
         /// <summary>Guardが検査するSceneです。Build Settingsで有効なSceneと、<see cref="Prepare"/>が受けたSceneの和集合です。</summary>
         internal static List<string> ScenesForGuard()
         {
-            var scenes = new List<string>(s_PreparedScenes);
-            foreach (string scene in ResolveScenes(null))
-            {
-                if (!scenes.Contains(scene))
-                {
-                    scenes.Add(scene);
-                }
-            }
-
-            return scenes;
+            return OmniBuildRadialScope.ScenesWithoutBuildOptions();
         }
 
         private static IEnumerable<string> EnumerateSources()
@@ -495,7 +465,7 @@ namespace Omni.Editor.Build
             yield return OmniStandardUrpSources.DecalGraph;
         }
 
-        private static List<string> ResolveScenes(IReadOnlyList<string> scenePaths)
+        internal static List<string> ResolveScenes(IReadOnlyList<string> scenePaths)
         {
             var scenes = new List<string>();
             if (scenePaths != null && scenePaths.Count > 0)
@@ -511,15 +481,10 @@ namespace Omni.Editor.Build
                 return scenes;
             }
 
-            foreach (EditorBuildSettingsScene scene in EditorBuildSettings.scenes)
-            {
-                if (scene.enabled && !string.IsNullOrEmpty(scene.path))
-                {
-                    scenes.Add(scene.path);
-                }
-            }
-
-            return scenes;
+            // Sceneが空のとき、Unityは開いているSceneをビルドします。ビルド本体の判定（OmniBuildRadialScope.ForBuild）と同じく、
+            // 読み込み済みのSceneとBuild Settingsで有効なSceneで判定します（空のまま判定すると「判定できない」として
+            // 標準のビルドにも対数の準備が走り、ビルドの判定と食い違う）。
+            return OmniBuildRadialScope.ResolveRequestedScenes(null);
         }
 
         [InitializeOnLoadMethod]
@@ -555,6 +520,7 @@ namespace Omni.Editor.Build
     /// <summary>
     /// 対数が要るビルドで、対数版の標準URP Shaderが揃っていない、または「変換不能」の判定があればビルドを止めます（Fail Closed）。
     /// 生成も判定の計算もしません。<see cref="OmniRadialBuildPreparation.Prepare"/>を先に呼びます。
+    /// 対数が要るかは、このビルドの判定（<see cref="OmniBuildRadialScope.ForBuild"/>、ビルドのScene）で決めます。
     /// </summary>
     internal sealed class OmniRadialBuildPreparationGuard : IPreprocessBuildWithReport
     {
@@ -563,11 +529,14 @@ namespace Omni.Editor.Build
 
         public void OnPreprocessBuild(BuildReport report)
         {
-            List<string> scenes = OmniRadialBuildPreparation.ScenesForGuard();
-            if (!OmniRadialBuildPreparation.RequiresRadial(scenes, out string why))
+            OmniBuildRadialDecision decision = OmniBuildRadialScope.ForBuild(report);
+            if (!decision.UsesRadial)
             {
                 return;
             }
+
+            string why = decision.Reason;
+            List<string> scenes = OmniRadialBuildPreparation.ScenesForGuard();
 
             if (!OmniRadialBuildPreparation.TryVerify(out string reason))
             {

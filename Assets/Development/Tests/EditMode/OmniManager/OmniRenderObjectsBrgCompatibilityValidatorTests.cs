@@ -270,7 +270,8 @@ namespace Omni.Editor.Manager.Tests
         public void PlayerBuild_AlwaysRequiresRadialProjection()
         {
             //OcclusionEffect の Render Objects は、Radial 化していない Shader Graph（Dither_Graph。importer が DOTS instancing の variant を作る）で上書きする。
-            //Editor の自動準備は RadialCamera の無い Scene で Radial 投影を求めないが、Player Build は常に求める（ユーザー判断 2026-10-01 の案A）
+            //Editor の自動準備は RadialCamera の無い Scene で Radial 投影を求めないが、対数を使う Player Build は常に求める（ユーザー判断 2026-10-01 の案A）。
+            //対数を使わない Player Build はこの検査をしない（2026-10-09 のユーザー判断、OmniBuildRadialScope）
             UniversalRendererData rendererData =
                 AssetDatabase.LoadAssetAtPath<UniversalRendererData>(OcclusionEffectRendererPath);
             Assert.That(rendererData, Is.Not.Null, OcclusionEffectRendererPath);
