@@ -347,13 +347,21 @@ namespace Omni.Converter.Guarantees
             if (fingerprintsComplete && tableValid)
             {
                 OmniConversionFamily family = evidence.family;
-                if (table.TryGetExclusion(family, evidence.rowItem, evidence.ruleId, out string exclusionReason))
+                // 除外は「採点器が無い」「Unity 側の既知の問題」など、利用者が直せない理由で保証の対象にしない項目です。
+                // 除外の項目には表の行もファイルの記録も無いので、「未検証」や全ファイルが new: の差分は付けません
+                // （付けると、標準の構成でも「入力が違います」と読める警告が消えない）。
+                bool excluded = table.TryGetExclusion(family, evidence.rowItem, evidence.ruleId, out string exclusionReason);
+                if (excluded)
                 {
                     AddReason(verdict, OmniVerdictReason.Excluded);
                     detail = Join(detail, exclusionReason);
                 }
 
-                if (table.TryFindRow(family, evidence.rowItem, evidence.ruleId, verdict.contract, verdict.sourceFingerprint,
+                if (excluded)
+                {
+                    // 行の照合はしない。
+                }
+                else if (table.TryFindRow(family, evidence.rowItem, evidence.ruleId, verdict.contract, verdict.sourceFingerprint,
                         out OmniConversionGuaranteeTable.Row row))
                 {
                     verdict.verifiedUnity = row.Unity;

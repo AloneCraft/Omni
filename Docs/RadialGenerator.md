@@ -113,9 +113,10 @@ URP の標準 Shader（手書き17本、SSAO、Decal Graph）、URP 同梱の Gr
 | 判定 | 意味 | 表示 | 何をすればよいか |
 |---|---|---|---|
 | 保証済み | 元と出力の指紋、約束の版が変換保証表の行と一致する | なし | なし |
-| 検査のみ合格 | アンカーと契約検査は全部通ったが、指紋が表と違う（Unity やパッケージの版が違う、ファイルが違う、規約の範囲より新しい版、表を読めない、未検証の項目） | Manager 上部の警告、Console の `[OmniConversion]`、ビルドログ | 描画を目で確かめる。「違うファイル」に自分で書き換えたパッケージのファイルが無いか確かめる。描画もビルドも止まらない |
+| 検査のみ合格 | アンカーと契約検査は全部通ったが、指紋が表と違う（Unity やパッケージの版が違う、ファイルが違う、規約の範囲より新しい版、表を読めない、未検証の項目） | Manager 上部の警告、Console の `[OmniConversion]`、ビルドログ | 描画を目で確かめる。「違うファイル」に自分で書き換えたパッケージのファイル（プロジェクトに埋め込んだ `universal-config` など）が無いか確かめる。描画もビルドも止まらない |
 | 変換不能 | アンカーが合わない、契約検査に落ちた、引退した規約しか合わない | Manager 上部のエラー、Console のエラー、ビルドの中止 | Console の `[OmniShaderGen]` で外れたアンカーを見る。パッケージを規約の範囲の版にする。引退した TMP は TMP Essential Resources を取り込み直す |
 
+- 表の除外（採点器が無い SSAO と Decal Graph、Unity 側の既知の問題の VFX 出力）は、理由が除外だけのときは「検査のみ合格」でも、Manager の警告と Console の警告には数えません（利用者が直せないため）。ビルドログの行に「自動の検証の対象外: N」と別に出すだけです（Manager の詳細と tooltip には出さない。`report-conversion-verdicts` では見える）。
 - 変換不能の元には、古い生成物も使いません（部分変換をしない）。Player Build の前の準備（`OmniRadialBuildPreparation.Prepare`）は、標準の17本と Decal Graph、ビルドする Scene が生成物を参照する URP 同梱の Graph と TMP の原本、共有 resource へ接続済みの SSAO を、生成物が揃っていても作り直しを頼み（ドメインに1回）、系統ごとの判定を `[Omni][Build Preparation]` に1行ずつ出します。変換不能ならビルドを止めます。準備を通らずに判定が無いビルドは、警告だけ出して続けます。
 - 接続済みの SSAO も、切替と準備でドメインに1回作り直します。作り直しに失敗したら、前の生成物を外して URP 原本の SSAO へ戻します（他の所有者が設定した値は変えません）。
 - 変換保証表（`Assets/Omni/Converter/Guarantees/OmniConversionGuarantees.json`）が壊れているときは、表の全体を使わず、保証済みを1つも出しません（Fail Closed）。Omni を入れ直します。

@@ -141,6 +141,26 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(verdict.detail, Does.Contain("scorer is not ready"));
         }
 
+        /// <summary>
+        /// 除外の項目には表の行もファイルの記録も無い（更新器が除外にした項目は行を持たない）。そのとき「検査のみ合格」の理由は
+        /// 除外だけで、「未検証」や全ファイルが new: の差分は付かない（付けると、標準の構成でも「入力が違います」と読める警告が消えない）。
+        /// </summary>
+        [Test]
+        public void Excluded_WithoutARow_OnlyExcluded_NoDifferingFiles()
+        {
+            OmniConversionGuaranteeTable table = OmniConversionTestData.Table(
+                new OmniConversionGuaranteeTable.Row[0],
+                new[] { OmniConversionTestData.Exclusion(OmniConversionFamily.UrpShaderLab, LitPath,
+                    OmniConversionRuleRegistry.UrpRuleId, "scorer is not ready") });
+
+            OmniConversionVerdict verdict = OmniConversionGuarantee.Evaluate(UrpInput(), table);
+
+            Assert.That(verdict.kind, Is.EqualTo(OmniConversionVerdictKind.ValidatedOnly));
+            Assert.That(verdict.reasons, Is.EquivalentTo(new[] { OmniVerdictReason.Excluded }));
+            Assert.That(verdict.differingFiles, Is.Empty);
+            Assert.That(OmniConversionReport.IsExcludedOnly(verdict), Is.True);
+        }
+
         [Test]
         public void ConversionFailed_UnconvertibleEvenIfFingerprintsMatch()
         {

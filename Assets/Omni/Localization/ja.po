@@ -4362,3 +4362,9 @@ msgstr "Hidden/ の Shader（内部のユーティリティ）は Omni で変換
 
 msgid "Open Omni Manager > Scene BRG, press \"Generate Scene BRG sidecars\" to rebuild the sidecars, then build again."
 msgstr "Omni Manager の Scene BRG タブで「Scene BRG sidecarの全体生成」を押して sidecar を作り直してから、もう一度ビルドしてください。"
+
+msgid "Validated only: {0}. Some files differ from the verified record of this Unity ({1}), so the guarantee does not apply. Rendering is available. Differing files: {2}"
+msgstr "検査のみ合格: {0}。この Unity（{1}）の検証済みの記録と、ファイルの中身が違うため、保証は適用されません。表示は使えます。違うファイル: {2}"
+
+msgid ". Excluded from automatic verification: {0}"
+msgstr "。自動の検証の対象外: {0}"

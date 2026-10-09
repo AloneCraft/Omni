@@ -69,6 +69,74 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain("UnityInput.hlsl", withoutRecord);
         }
 
+        /// <summary>
+        /// 除外（採点器が無い、Unity 側の既知の問題）だけの判定は、利用者が直せないので、Manager の警告にも Console の警告にも数えない。
+        /// 数えると、組み込みの universal-config の標準の構成でも（SSAO と Decal の除外のために）警告が消えなかった。
+        /// </summary>
+        [Test]
+        public void ExcludedOnly_IsNotAWarning()
+        {
+            OmniConversionVerdict excluded = Verdict(Lit, OmniConversionVerdictKind.ValidatedOnly);
+            excluded.reasons.Clear();
+            excluded.reasons.Add(OmniVerdictReason.Excluded);
+            Assert.That(CollectFrom(excluded), Is.Empty, "除外だけの判定が警告に出ている");
+
+            string unlit = "Packages/com.unity.render-pipelines.universal/Shaders/Unlit.shader";
+            List<OmniManagerNotice> mixed = CollectFrom(excluded, Verdict(unlit, OmniConversionVerdictKind.ValidatedOnly));
+            Assert.That(mixed.ConvertAll(notice => notice.Severity), Is.EqualTo(new[] { OmniNoticeSeverity.Warning }));
+            StringAssert.Contains("URP ShaderLab 1", mixed[0].Text, "除外を数えている");
+            StringAssert.Contains("Unlit.shader", mixed[0].Details);
+            StringAssert.DoesNotContain("Lit.shader", mixed[0].Details, "除外の項目が詳細に出ている");
+
+            string saved = OmniConversionReport.ReportedSignaturesForTests;
+            try
+            {
+                OmniConversionReport.ReportedSignaturesForTests = string.Empty;
+                Assert.That(OmniConversionReport.ReportToConsole(new[] { excluded }), Is.EqualTo(0),
+                    "除外だけの判定が Console の警告に出ている");
+            }
+            finally
+            {
+                OmniConversionReport.ReportedSignaturesForTests = saved;
+            }
+        }
+
+        [Test]
+        public void ExcludedOnly_IsCountedSeparatelyInTheBuildLog()
+        {
+            OmniConversionVerdict excluded = Verdict(Lit, OmniConversionVerdictKind.ValidatedOnly);
+            excluded.reasons.Clear();
+            excluded.reasons.Add(OmniVerdictReason.Excluded);
+            OmniConversionVerdict guaranteed = Verdict(
+                "Packages/com.unity.render-pipelines.universal/Shaders/Unlit.shader", OmniConversionVerdictKind.Guaranteed);
+
+            using (new OmniL10nLocaleScope("en"))
+            {
+                string line = OmniConversionReport.BuildLogLine(
+                    OmniConversionFamily.UrpShaderLab, new[] { excluded, guaranteed });
+
+                StringAssert.Contains("guaranteed 1 / validated only 0 / unconvertible 0", line);
+                StringAssert.Contains("Excluded from automatic verification: 1", line);
+            }
+        }
+
+        /// <summary>検証した Unity と今の Unity が同じ版なら、同じ版を2回並べる文にしない（埋め込みの universal-config などで起きる）。</summary>
+        [Test]
+        public void ValidatedOnly_SameUnity_SaysTheFilesDiffer()
+        {
+            OmniConversionVerdict verdict = Verdict(Lit, OmniConversionVerdictKind.ValidatedOnly);
+            verdict.differingFiles.Add("changed:Packages/com.unity.render-pipelines.universal-config/Runtime/ShaderConfig.cs.hlsl");
+
+            using (new OmniL10nLocaleScope("en"))
+            {
+                string text = OmniConversionReport.NoticeText(OmniConversionVerdictKind.ValidatedOnly, new[] { verdict });
+
+                StringAssert.DoesNotContain("differs in inputs", text);
+                StringAssert.Contains("record of this Unity (6000.6.4f1)", text);
+                StringAssert.Contains("ShaderConfig.cs.hlsl", text);
+            }
+        }
+
         [Test]
         public void InvalidTable_Error()
         {

@@ -17,19 +17,23 @@ namespace Omni
         /// <summary>開発プロジェクトでの本体の根です。</summary>
         public const string DevelopmentRoot = "Assets/Omni";
 
+        // 確かに解決できたときだけ入れます。解決できなかった間は、呼ぶたびに解決し直します（誤った値を、ドメインが
+        // 再読み込みされるまで固定しない）。
         private static string s_Root;
         private static string s_AbsoluteRoot;
+        private static bool s_WarnedUnresolved;
 
         /// <summary>本体の根の資産パス（末尾の区切りなし）。</summary>
         public static string Root
         {
             get
             {
-                if(s_Root==null)
+                string root=s_Root;
+                if(root==null)
                 {
-                    Resolve();
+                    Resolve(out root,out _);
                 }
-                return s_Root;
+                return root;
             }
         }
 
@@ -38,11 +42,12 @@ namespace Omni
         {
             get
             {
-                if(s_AbsoluteRoot==null)
+                string absolute=s_AbsoluteRoot;
+                if(absolute==null)
                 {
-                    Resolve();
+                    Resolve(out _,out absolute);
                 }
-                return s_AbsoluteRoot;
+                return absolute;
             }
         }
 
@@ -179,37 +184,133 @@ namespace Omni
                 normalized[prefix.Length]=='/';
         }
 
-        private static void Resolve()
+        /// <summary>
+        /// 本体の置き場所を解決します。確かに解決できたときだけ値を保持します。解決できなかったときは、開発プロジェクトの
+        /// 配置の値を返しますが保持せず、次の呼び出しでもう一度解決します。ドメインの再読み込みの直後は、Package Manager が
+        /// まだ答えられないことがあり、そのとき<c>Assets/Omni</c>へ固定すると、packageで入れた本体の保証表や生成Shaderの
+        /// includeパスが見つからなくなります（取り込み試験で、VFXのSceneの切替の途中のドメイン再読み込みの後に再現）。
+        /// </summary>
+        private static void Resolve(out string root,out string absolute)
         {
-            string root=DevelopmentRoot;
-            string absolute=null;
 #if UNITY_EDITOR
+            string packageRoot=null;
+            string packageAbsolute=null;
             try
             {
                 var package=UnityEditor.PackageManager.PackageInfo.FindForAssembly(
                     typeof(OmniProductPaths).Assembly);
+                if(package==null||!string.Equals(package.name,PackageName,StringComparison.Ordinal))
+                {
+                    package=UnityEditor.PackageManager.PackageInfo.FindForPackageName(PackageName);
+                }
                 if(package!=null&&string.Equals(package.name,PackageName,StringComparison.Ordinal))
                 {
-                    root=package.assetPath;
-                    absolute=package.resolvedPath;
+                    packageRoot=package.assetPath;
+                    packageAbsolute=package.resolvedPath;
                 }
             }
             catch(Exception)
             {
-                // 解決できないときは開発プロジェクトの配置として扱う。
+                // Package Managerが答えられない。ファイルの有無で決める。
             }
 
-            if(absolute==null)
+            string projectRoot;
+            try
             {
-                absolute=Path.Combine(
-                    Directory.GetParent(UnityEngine.Application.dataPath).FullName,root);
+                projectRoot=Directory.GetParent(UnityEngine.Application.dataPath).FullName;
             }
-            absolute=absolute.Replace('\\','/').TrimEnd('/');
+            catch(Exception)
+            {
+                projectRoot=Directory.GetCurrentDirectory();
+            }
+            projectRoot=projectRoot.Replace('\\','/').TrimEnd('/');
+
+            RootResolution resolution=Decide(packageRoot,packageAbsolute,projectRoot,File.Exists,FindDirectories);
+            root=resolution.Root;
+            absolute=resolution.AbsoluteRoot;
+            if(resolution.Definitive)
+            {
+                s_AbsoluteRoot=absolute;
+                s_Root=root;
+            }
+            else if(!s_WarnedUnresolved)
+            {
+                s_WarnedUnresolved=true;
+                UnityEngine.Debug.LogWarning("[Omni] Could not locate the Omni product folder yet (Package Manager is not ready and "+
+                    "Assets/Omni does not exist). Using "+root+" for now and resolving again on the next access.");
+            }
 #else
+            root=DevelopmentRoot;
             absolute=root;
-#endif
-            s_Root=root;
             s_AbsoluteRoot=absolute;
+            s_Root=root;
+#endif
         }
+
+        internal readonly struct RootResolution
+        {
+            public readonly string Root;
+            public readonly string AbsoluteRoot;
+            /// <summary>確かに解決できたときtrue。falseのときは開発プロジェクトの配置の値で、保持してはなりません。</summary>
+            public readonly bool Definitive;
+            public readonly string Source;
+
+            public RootResolution(string root,string absoluteRoot,bool definitive,string source)
+            {
+                Root=root;
+                AbsoluteRoot=absoluteRoot;
+                Definitive=definitive;
+                Source=source;
+            }
+        }
+
+        /// <summary>
+        /// 本体の根を決めます。Package Managerの答え（無ければnull）、無ければファイルの有無の順です:
+        /// 開発プロジェクトの本体のファイルがある、packageを埋め込んである、Library/PackageCacheに1つだけある。
+        /// どれでもなければ、解決できていません。
+        /// </summary>
+        internal static RootResolution Decide(string packageAssetPath,string packageResolvedPath,string projectRoot,
+            Func<string,bool> fileExists,Func<string,string,string[]> findDirectories)
+        {
+            if(!string.IsNullOrEmpty(packageAssetPath))
+            {
+                string resolved=string.IsNullOrEmpty(packageResolvedPath)
+                    ?projectRoot+"/"+packageAssetPath
+                    :packageResolvedPath;
+                return new RootResolution(packageAssetPath,resolved.Replace('\\','/').TrimEnd('/'),true,"PackageManager");
+            }
+
+            string developmentAbsolute=projectRoot+"/"+DevelopmentRoot;
+            if(fileExists(developmentAbsolute+"/Runtime/Core/OmniProductPaths.cs"))
+            {
+                return new RootResolution(DevelopmentRoot,developmentAbsolute,true,"development");
+            }
+
+            string packageRoot="Packages/"+PackageName;
+            string embedded=projectRoot+"/"+packageRoot;
+            if(fileExists(embedded+"/package.json"))
+            {
+                return new RootResolution(packageRoot,embedded,true,"embedded");
+            }
+
+            string[] cached=findDirectories(projectRoot+"/Library/PackageCache",PackageName+"@*");
+            if(cached!=null&&cached.Length==1)
+            {
+                string directory=cached[0].Replace('\\','/').TrimEnd('/');
+                if(fileExists(directory+"/package.json"))
+                {
+                    return new RootResolution(packageRoot,directory,true,"PackageCache");
+                }
+            }
+
+            return new RootResolution(DevelopmentRoot,developmentAbsolute,false,"unresolved");
+        }
+
+#if UNITY_EDITOR
+        private static string[] FindDirectories(string parent,string pattern)
+        {
+            return Directory.Exists(parent)?Directory.GetDirectories(parent,pattern):Array.Empty<string>();
+        }
+#endif
     }
 }

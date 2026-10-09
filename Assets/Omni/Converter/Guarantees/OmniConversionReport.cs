@@ -49,6 +49,7 @@ namespace Omni.Converter.Guarantees
         {
             if (kind == OmniConversionVerdictKind.Guaranteed) return string.Empty;
             List<OmniConversionVerdict> matching = Unique(verdicts, kind);
+            if (kind == OmniConversionVerdictKind.ValidatedOnly) matching = WithoutExcludedOnly(matching);
             if (matching.Count == 0) return string.Empty;
 
             if (kind == OmniConversionVerdictKind.Unconvertible)
@@ -81,11 +82,50 @@ namespace Omni.Converter.Guarantees
                     FamilyCounts(matching), UnityOf(matching));
             }
 
+            // 検証した Unity と今の Unity が同じ版なら、「この Unity は検証済みの同じ版と入力が違う」と同じ版を2回並べず、
+            // ファイルの中身が違うことを言います（例: プロジェクトに埋め込んだ universal-config）。
+            if (string.Equals(verified, UnityOf(matching), StringComparison.Ordinal))
+            {
+                return OmniL10n.Tr(
+                    "Validated only: {0}. Some files differ from the verified record of this Unity ({1}), so the guarantee does not apply. " +
+                    "Rendering is available. Differing files: {2}",
+                    FamilyCounts(matching), verified,
+                    DifferingFilesSummary(matching, NoticeFileLimit, true, "-"));
+            }
+
             return OmniL10n.Tr(
                 "Validated only: {0}. This Unity ({1}) differs in inputs from the verified {2}. " +
                 "Rendering is available. Differing files: {3}",
                 FamilyCounts(matching), UnityOf(matching), verified,
                 DifferingFilesSummary(matching, NoticeFileLimit, true, "-"));
+        }
+
+        /// <summary>
+        /// 除外（採点器が無い、Unity 側の既知の問題など）だけが理由の「検査のみ合格」かを返します。
+        /// 利用者が直せないので、Manager の警告と Console の警告には数えません（ビルドログには別に数えて出します）。
+        /// </summary>
+        internal static bool IsExcludedOnly(OmniConversionVerdict verdict)
+        {
+            if (verdict == null || verdict.kind != OmniConversionVerdictKind.ValidatedOnly) return false;
+            if (verdict.reasons == null || verdict.reasons.Count == 0) return false;
+            foreach (OmniVerdictReason reason in verdict.reasons)
+            {
+                if (reason != OmniVerdictReason.Excluded) return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>除外だけが理由の判定（<see cref="IsExcludedOnly"/>）を除いた一覧です。</summary>
+        internal static List<OmniConversionVerdict> WithoutExcludedOnly(IEnumerable<OmniConversionVerdict> verdicts)
+        {
+            var kept = new List<OmniConversionVerdict>();
+            foreach (OmniConversionVerdict verdict in verdicts)
+            {
+                if (!IsExcludedOnly(verdict)) kept.Add(verdict);
+            }
+
+            return kept;
         }
 
         /// <summary>変換保証表を読めないときの通知の本文です。</summary>
@@ -162,13 +202,17 @@ namespace Omni.Converter.Guarantees
             List<OmniConversionVerdict> members = OfFamily(Unique(verdicts, null), family);
             int guaranteed = 0;
             int validatedOnly = 0;
+            int excluded = 0;
             var unconvertible = new List<string>();
             foreach (OmniConversionVerdict verdict in members)
             {
                 switch (verdict.kind)
                 {
                     case OmniConversionVerdictKind.Guaranteed: guaranteed++; break;
-                    case OmniConversionVerdictKind.ValidatedOnly: validatedOnly++; break;
+                    case OmniConversionVerdictKind.ValidatedOnly:
+                        if (IsExcludedOnly(verdict)) excluded++;
+                        else validatedOnly++;
+                        break;
                     default: unconvertible.Add(verdict.item); break;
                 }
             }
@@ -183,6 +227,11 @@ namespace Omni.Converter.Guarantees
             if (unconvertible.Count > 0)
             {
                 line.Append(OmniL10n.Tr(". Unconvertible: {0}", JoinLimited(unconvertible, LineFileLimit)));
+            }
+
+            if (excluded > 0)
+            {
+                line.Append(OmniL10n.Tr(". Excluded from automatic verification: {0}", excluded));
             }
 
             return line.ToString();
@@ -212,6 +261,7 @@ namespace Omni.Converter.Guarantees
                          })
                 {
                     List<OmniConversionVerdict> group = Unique(members, kind);
+                    if (kind == OmniConversionVerdictKind.ValidatedOnly) group = WithoutExcludedOnly(group);
                     if (group.Count == 0) continue;
                     if (!reported.Add(Signature(family, kind, group))) continue;
 

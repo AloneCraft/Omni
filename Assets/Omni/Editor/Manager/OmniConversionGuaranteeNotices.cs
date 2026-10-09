@@ -55,6 +55,8 @@ namespace Omni.Editor.Manager
                 if (verdict != null && verdict.kind == kind) matching.Add(verdict);
             }
 
+            // 除外（採点器が無い、Unity 側の既知の問題）だけの判定は、利用者が直せないので警告にしない。
+            if (kind == OmniConversionVerdictKind.ValidatedOnly) matching = OmniConversionReport.WithoutExcludedOnly(matching);
             if (matching.Count == 0) return;
             notices.Add(new OmniManagerNotice(
                 severity,
