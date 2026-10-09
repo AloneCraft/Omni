@@ -151,6 +151,10 @@ namespace Omni.Editor.Manager.Tests
             "        Pass\n        {\n            Name \"Mask\"\n            Tags { \"LightMode\" = \"UniversalForward\" }\n" +
             "            ColorMask 0\n            Offset 0, 0\n            AlphaToMask Off\n            Conservative True\n" +
             "            ZClip False\n            Stencil { Ref [_Ref] Comp Always Pass Replace }\n        }", 1)]
+        [TestCase("Blend and BlendOp forms",
+            "ColorMask 0\n        Blend Off\n        BlendOp Max\n" +
+            "        Pass { Blend One Zero BlendOp Add, Max }\n" +
+            "        Pass { Blend 1 One Zero Blend SrcAlpha OneMinusSrcAlpha, One Zero BlendOp 1 Add, Max }", 2)]
         [TestCase("Two passes",
             "ColorMask 0\n        Pass { Stencil { Ref 1 Comp Always Pass Replace } }\n" +
             "        Pass { Stencil { Ref 2 Comp Equal Pass IncrSat } ZWrite On }", 2)]
@@ -210,6 +214,11 @@ namespace Omni.Editor.Manager.Tests
             "Tags { \"RenderPipeline\" = \"HDRenderPipeline\" }\n        ColorMask 0\n        Pass { }", "HDRenderPipeline")]
         [TestCase("Unknown command",
             "ColorMask 0\n        Pass { ZWrite Off Unknown }", "ZWrite Off Unknown")]
+        // 値の数に幅のある命令（Blend／BlendOp）でも、後ろに続く知らない語は値として読まず、拒否する（Fail Closed）。
+        [TestCase("Blend followed by an unknown word",
+            "ColorMask 0\n        Pass { Blend One Zero Frobnicate }", "Blend One Zero Frobnicate")]
+        [TestCase("BlendOp followed by an unknown word",
+            "ColorMask 0\n        Pass { BlendOp Add Frobnicate 5 }", "BlendOp Add Frobnicate 5")]
         public void FixedFunctionShaderThatOmniCannotKeep_IsRejectedWithReason(
             string label, string subShaderBody, string expected)
         {

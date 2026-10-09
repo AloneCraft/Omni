@@ -345,14 +345,39 @@ namespace Omni.Editor.Manager.Radial
                 case "offset":
                     return count == 2 && command.Commas == 1;
                 case "blend":
-                    return count >= 1 && count <= 5 && command.Commas <= 1;
+                    // Blend Off／Blend src dst／Blend N src dst、アルファ別は「, srcA dstA」を続ける。
+                    // 数の幅だけで受けると、後ろの知らない語が値として読まれて素通りするので、形ごとの数にする。
+                    {
+                        bool indexed = count > 0 && IsNumber(command.Values[0]);
+                        if (command.Commas == 0)
+                        {
+                            return count == 1 || count == 2 || (count == 3 && indexed);
+                        }
+
+                        return command.Commas == 1 && (count == 4 || (count == 5 && indexed));
+                    }
                 case "blendop":
-                    return count >= 1 && count <= 3 && command.Commas <= 1;
+                    {
+                        bool indexed = count > 0 && IsNumber(command.Values[0]);
+                        if (command.Commas == 0)
+                        {
+                            return count == 1 || (count == 2 && indexed);
+                        }
+
+                        return command.Commas == 1 && (count == 2 || (count == 3 && indexed));
+                    }
                 case "colormask":
                     return (count == 1 || count == 2) && command.Commas == 0;
                 default:
                     return count == 1 && command.Commas == 0;
             }
+        }
+
+        private static bool IsNumber(string text)
+        {
+            return !string.IsNullOrEmpty(text) && int.TryParse(
+                text, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out _);
         }
 
         /// <summary>Shader の直下の Category（中の SubShader へ描画の状態を渡す古い形）は扱いません。</summary>
