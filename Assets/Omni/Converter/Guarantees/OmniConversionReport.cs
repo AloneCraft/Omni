@@ -86,11 +86,20 @@ namespace Omni.Converter.Guarantees
             // ファイルの中身が違うことを言います（例: プロジェクトに埋め込んだ universal-config）。
             if (string.Equals(verified, UnityOf(matching), StringComparison.Ordinal))
             {
+                if (DifferingFiles(matching).Count > 0)
+                {
+                    return OmniL10n.Tr(
+                        "Validated only: {0}. Some files differ from the verified record of this Unity ({1}), so the guarantee does not apply. " +
+                        "Rendering is available. Differing files: {2}",
+                        FamilyCounts(matching), verified,
+                        DifferingFilesSummary(matching, NoticeFileLimit, true, "-"));
+                }
+
+                // ファイルの差が無いのに同じ版なら、理由は変換の契約・出力の指紋・VFX の出力の種類などで、「ファイルが違う」とは言えない。
                 return OmniL10n.Tr(
-                    "Validated only: {0}. Some files differ from the verified record of this Unity ({1}), so the guarantee does not apply. " +
-                    "Rendering is available. Differing files: {2}",
-                    FamilyCounts(matching), verified,
-                    DifferingFilesSummary(matching, NoticeFileLimit, true, "-"));
+                    "Validated only: {0}. The conversion contract or output for this Unity ({1}) differs from the verified record, " +
+                    "so the guarantee does not apply. Rendering is available.",
+                    FamilyCounts(matching), verified);
             }
 
             return OmniL10n.Tr(

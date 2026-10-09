@@ -137,6 +137,39 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>同じ版でファイルの差が無い（契約・出力・VFX の出力の種類が理由）ときは、「ファイルが違う」と言わない。</summary>
+        [Test]
+        public void ValidatedOnly_SameUnityWithoutDifferingFiles_DoesNotBlameFiles()
+        {
+            OmniConversionVerdict verdict = Verdict(Lit, OmniConversionVerdictKind.ValidatedOnly);
+            verdict.reasons.Clear();
+            verdict.reasons.Add(OmniVerdictReason.ContractChanged);
+
+            using (new OmniL10nLocaleScope("en"))
+            {
+                string text = OmniConversionReport.NoticeText(OmniConversionVerdictKind.ValidatedOnly, new[] { verdict });
+
+                StringAssert.DoesNotContain("Some files differ", text);
+                StringAssert.DoesNotContain("Differing files", text);
+                StringAssert.Contains("conversion contract or output", text);
+            }
+        }
+
+        /// <summary>除外に別の理由が混ざる判定は、除外だけではないので、警告に数える。</summary>
+        [Test]
+        public void ExcludedWithAnotherReason_IsStillAWarning()
+        {
+            OmniConversionVerdict mixed = Verdict(Lit, OmniConversionVerdictKind.ValidatedOnly);
+            mixed.reasons.Clear();
+            mixed.reasons.Add(OmniVerdictReason.Excluded);
+            mixed.reasons.Add(OmniVerdictReason.VfxOutputNotVerified);
+
+            List<OmniManagerNotice> notices = CollectFrom(mixed);
+
+            Assert.That(notices.ConvertAll(notice => notice.Severity), Is.EqualTo(new[] { OmniNoticeSeverity.Warning }));
+            Assert.That(OmniConversionReport.IsExcludedOnly(mixed), Is.False);
+        }
+
         [Test]
         public void InvalidTable_Error()
         {

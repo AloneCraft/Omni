@@ -4368,3 +4368,6 @@ msgstr "検査のみ合格: {0}。この Unity（{1}）の検証済みの記録�
 
 msgid ". Excluded from automatic verification: {0}"
 msgstr "。自動の検証の対象外: {0}"
+
+msgid "Validated only: {0}. The conversion contract or output for this Unity ({1}) differs from the verified record, so the guarantee does not apply. Rendering is available."
+msgstr "検査のみ合格: {0}。この Unity（{1}）の変換の契約か出力が、検証済みの記録と違うため、保証は適用されません。表示は使えます。"
