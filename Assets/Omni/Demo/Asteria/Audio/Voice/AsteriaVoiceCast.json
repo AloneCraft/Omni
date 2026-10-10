@@ -1,0 +1,72 @@
+{
+  "schema": "omni.asteria.voicecast/1",
+  "description": "Asteria の台詞の声（VOICEVOX）。台詞の正本は 仕様/Asteria/台詞台本.md。生成は Tools/Generate-AsteriaVoice.py（ローカル）。話者を差し替えたら全台詞を作り直す。",
+  "engine": "VOICEVOX ENGINE 0.25.2 (windows-cpu)",
+  "decidedBy": "AI（2026-10-06 ユーザーが一任。声の高さの実測と利用規約で選んだ）",
+  "cast": {
+    "トウコ": {
+      "speaker": "夜語トバリ",
+      "styleId": 118,
+      "credit": "VOICEVOX:夜語トバリ",
+      "speedScale": 0.95,
+      "pitchScale": -0.03,
+      "intonationScale": 0.9,
+      "pauseLengthScale": 1.3
+    },
+    "ジン": {
+      "speaker": "玄野武宏",
+      "styleId": 11,
+      "credit": "VOICEVOX:玄野武宏",
+      "speedScale": 1.0,
+      "pitchScale": 0.0,
+      "intonationScale": 1.0,
+      "pauseLengthScale": 1.0
+    },
+    "トワ": {
+      "speaker": "春日部つむぎ",
+      "styleId": 8,
+      "credit": "VOICEVOX:春日部つむぎ",
+      "speedScale": 1.05,
+      "pitchScale": 0.0,
+      "intonationScale": 1.15,
+      "pauseLengthScale": 1.0
+    },
+    "ハルカ": {
+      "speaker": "ナースロボ＿タイプＴ",
+      "styleId": 47,
+      "credit": "VOICEVOX:ナースロボ＿タイプＴ",
+      "speedScale": 1.0,
+      "pitchScale": 0.0,
+      "intonationScale": 0.7,
+      "pauseLengthScale": 1.0
+    }
+  },
+  "readings": {
+    "〇・八五G": "れいてんはちごジー",
+    "一・八三": "いってんはちさん",
+    "四千基": "よんせんき",
+    "十五時": "じゅうごじ",
+    "三センチ": "さんセンチ",
+    "七十センチ": "ななじゅっセンチ",
+    "十七倍": "じゅうななばい",
+    "十七万キロ": "じゅうななまんキロ",
+    "二百五十三万": "にひゃくごじゅうさんまん",
+    "二百五十四万": "にひゃくごじゅうよんまん",
+    "星図": "せいず",
+    "灯る": "ともる",
+    "灯した": "ともした",
+    "二対一": "にたいいち",
+    "軌条": "きじょう",
+    "三つめ": "みっつめ",
+    "索だ": "さくだ",
+    "二十八年": "にじゅうはちねん"
+  },
+  "loudness": {
+    "integratedLufs": -20,
+    "truePeakDb": -2
+  },
+  "output": {
+    "format": "ogg (Vorbis q5)",
+    "sampleRate": 24000
+  }
+}
