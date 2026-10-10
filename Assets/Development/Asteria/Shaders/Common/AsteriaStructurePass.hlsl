@@ -303,12 +303,14 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
         color += reflectTint * weight * AsteriaSkyReflection(reflect(-viewWS, n), up, l, planet, bh) * occlusion;
     }
     // 灯りは夜に点く（昼の明るさに埋もれる分は弱める）。名所の窓と金の縁は、昼はほぼ消す（窓の白い四角に見えるため）。
+    // 人工の灯りは、どれも目の順応の補償（AsteriaLightsExposure）を掛けます。
     float daylightLights = _AsteriaStructure.x > 1.5 ? 0.03 : 0.15;
-    color += lightColor * _AsteriaStructure.w * lights * lerp(daylightLights, 1.0, lightsOn);
+    float lightsExposure = AsteriaLightsExposure();
+    color += lightColor * _AsteriaStructure.w * lights * lerp(daylightLights, 1.0, lightsOn) * lightsExposure;
     // 名所の照らし上げ（夜だけ。暖かい白の投光）
-    color += albedo * AsteriaFloodlightColor * AsteriaFloodlight * flood * lightsOn;
+    color += albedo * AsteriaFloodlightColor * AsteriaFloodlight * flood * lightsOn * lightsExposure;
     // 都市の地面のメッシュの線と広場の灯り（地表の灯りと同じく _AsteriaParams.y 倍）
-    color += groundLights * _AsteriaParams.y * lightsOn;
+    color += groundLights * _AsteriaParams.y * lightsOn * lightsExposure;
     outputColor = half4(color * _AsteriaSunColor.a, 1);
 #elif defined(ASTERIA_PASS_DEPTH_NORMALS)
     outputColor = half4(normalize(input.normalWS) * 0.5 + 0.5, 0);

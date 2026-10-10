@@ -40,6 +40,7 @@ namespace Omni.Asteria{
         private static readonly int SkyRotationId=Shader.PropertyToID("_AsteriaSkyRotation");
         private static readonly int BlackHoleLightId=Shader.PropertyToID("_AsteriaBlackHoleLight");
         private static readonly int BlackHoleLightColorId=Shader.PropertyToID("_AsteriaBlackHoleLightColor");
+        private static readonly int LandmarkGlowId=Shader.PropertyToID("_AsteriaLandmarkGlow");
         /// <summary>天体の数の上限（0 = 惑星、1.. = 衛星。シェーダーの配列の大きさと同じ）。</summary>
         public const int MaxBodies=3;
 
@@ -66,6 +67,8 @@ namespace Omni.Asteria{
         [SerializeField,Range(0,1)]private float m_CityAwake=1.0f;
         /// <summary>空に見える超大質量ブラックホール（影・光子リング・重力レンズ・降着円盤。方向・仰角・明るさ・フレア）。設計は Docs/Plans/AsteriaBlackHole.md。</summary>
         [SerializeField]private AsteriaBlackHoleSettings m_BlackHole=new AsteriaBlackHoleSettings();
+        /// <summary>暗さへの目の順応（自動露出。URP の Color Adjustments の Post Exposure を、いまの場所の明るさで動かす）。計算は <see cref="AsteriaAdaptation"/>。</summary>
+        [SerializeField]private AsteriaAdaptationSettings m_Adaptation=new AsteriaAdaptationSettings();
 
         // 実行時の生成物（Editor のドメイン再読込で古い値が戻らないよう、保存しない）
         [NonSerialized]private AsteriaWorld world;
@@ -79,6 +82,25 @@ namespace Omni.Asteria{
         /// <summary>ブラックホールの光の放射照度の前回の値（f と仰角が同じなら計算し直さない）。</summary>
         [NonSerialized]private float lightFraction=float.NaN,lightElevation=float.NaN;
         [NonSerialized]private Vector3 lightColor;
+        /// <summary>順応の状態（いまの EV）。</summary>
+        [NonSerialized]private readonly AsteriaAdaptationState adaptation=new AsteriaAdaptationState();
+        /// <summary>次の順応の更新で即座に収束させる（時刻の設定・Scene の読み込み直後・設定の切替）。</summary>
+        [NonSerialized]private bool adaptationJump=true;
+        /// <summary>人工の灯りの倍率（目の順応の補償。<see cref="AsteriaPostProcess.LightsScale"/>）。</summary>
+        [NonSerialized]private float lightsScale=1f;
+        /// <summary>最後に描いたカメラ（Game と Scene View）から各天体の中心への差（<see cref="cameraBodies"/> の写し。Play 外の status の見積り用）。</summary>
+        [NonSerialized]private readonly Vector4[] lastCameraBodies=new Vector4[MaxBodies];
+        [NonSerialized]private bool haveCameraBodies;
+        /// <summary>順応の見積りの作業用（カメラから各天体の中心への差）。</summary>
+        [NonSerialized]private readonly Vector4[] viewBodies=new Vector4[MaxBodies];
+        /// <summary>天体の半径（m。0 = 惑星、1.. = 衛星。寸法表の順）。</summary>
+        [NonSerialized]private double[] bodyRadii;
+        /// <summary>順応の照度を宇宙の照度へ移し始める地面からの高度（m。惑星の大気の上端の高度。衛星も同じ値を使う）。</summary>
+        [NonSerialized]private double spaceFadeStart;
+        [NonSerialized]private AsteriaPostProcess postProcess;
+        /// <summary>順応に使うブラックホールの法線照度（lx）の前回の値と、その f・仰角・有効（同じなら計算し直さない）。</summary>
+        [NonSerialized]private double adaptationHoleLux,adaptationHoleFraction=double.NaN,adaptationHoleElevation=double.NaN;
+        [NonSerialized]private bool adaptationHoleEnabled;
         /// <summary>ブラックホールの表を 1 回の更新で作る時間の上限（ミリ秒）。</summary>
         private const double BlackHoleTableBudgetMilliseconds=3.0;
 
@@ -114,13 +136,19 @@ namespace Omni.Asteria{
             this.world=null;
             this.layout=null;
             this.celestial=null;
+            this.bodyRadii=null;
+            this.adaptationJump=true;
             this.ReleaseTexture();
             if(this.isActiveAndEnabled){this.EnsureInitialized();}
         }
 
-        /// <summary>主星が真上にある地点を変えます（撮影や物語の時刻から）。</summary>
-        public void SetSubsolarPoint(double latitudeDeg,double longitudeDeg){
+        /// <summary>
+        /// 主星が真上にある地点を変えます（撮影や物語の時刻から）。jump が true（既定）なら時刻の飛びとして、目の順応（<see cref="Adaptation"/>）を即座に収束させる。
+        /// 物語が時刻を毎フレーム少しずつ進める場合は false を渡すと、順応が時定数で追従します。
+        /// </summary>
+        public void SetSubsolarPoint(double latitudeDeg,double longitudeDeg,bool jump=true){
             this.m_SubsolarLatLon=new Vector2((float)latitudeDeg,(float)longitudeDeg);
+            if(jump){this.adaptationJump=true;}
         }
 
         /// <summary>主星が真上にある地点（緯度・経度、度）。</summary>
@@ -150,9 +178,9 @@ namespace Omni.Asteria{
         /// デモの日（主星の赤緯 +5°、ブラックホールは反対側の季節）の名所の塔の地方の太陽時 hours（時）にします。主星・ブラックホール・星空が自転の回転で一緒に回ります。
         /// 18:00 に日没、18:10 にブラックホールの中心が東に昇り、19:30 に中心の高度 約 20°（設計書 §13）。
         /// </summary>
-        public void SetLocalTime(double hours){
+        public void SetLocalTime(double hours,bool jump=true){
             this.Celestial.SubsolarAtLocalTime(hours,out double lat,out double lon);
-            this.SetSubsolarPoint(lat,lon);
+            this.SetSubsolarPoint(lat,lon,jump);
         }
 
         /// <summary>ブラックホールの中心へ向かう単位方向（天体座標。いまの自転の回転で慣性の空から戻した向き）。</summary>
@@ -169,9 +197,9 @@ namespace Omni.Asteria{
         /// 地点（緯度・経度、度）から見て、主星が高度 elevationDeg・方位 azimuthDeg（北 0°、東 90°）にあるよう、主星が真上にある地点を置きます。
         /// 惑星は回さず主星の向きを動かします。直下点の経度から自転の回転（時角）が決まるので、ブラックホールと星空も同じ時刻の向きへ回ります（直下点の緯度は主星の赤緯として使う）。
         /// </summary>
-        public void SetSunAt(double latitudeDeg,double longitudeDeg,double elevationDeg,double azimuthDeg){
+        public void SetSunAt(double latitudeDeg,double longitudeDeg,double elevationDeg,double azimuthDeg,bool jump=true){
             SubsolarFor(latitudeDeg,longitudeDeg,elevationDeg,azimuthDeg,out double lat,out double lon);
-            this.SetSubsolarPoint(lat,lon);
+            this.SetSubsolarPoint(lat,lon,jump);
         }
 
         /// <summary>地点から見た主星の高度・方位から、主星が真上にある地点（緯度・経度、度）を求めます。</summary>
@@ -221,9 +249,9 @@ namespace Omni.Asteria{
         }
 
         /// <summary>地点（緯度・経度、度。自由カメラの真下など）で、探検の時刻の主星になるよう主星を置きます。</summary>
-        public void SetTimeOfDay(AsteriaTimeOfDay time,double latitudeDeg,double longitudeDeg){
+        public void SetTimeOfDay(AsteriaTimeOfDay time,double latitudeDeg,double longitudeDeg,bool jump=true){
             TimeOfDaySun(time,out double elevation,out double azimuth);
-            this.SetSunAt(latitudeDeg,longitudeDeg,elevation,azimuth);
+            this.SetSunAt(latitudeDeg,longitudeDeg,elevation,azimuth,jump);
         }
 
         /// <summary>地点（緯度・経度、度）から見た主星の高度（度）。</summary>
@@ -234,6 +262,7 @@ namespace Omni.Asteria{
         }
 
         private void OnEnable(){
+            this.adaptationJump=true;
             RenderPipelineManager.beginCameraRendering+=this.BeginCamera;
             // AddComponent の直後（Configure の前）は寸法表が未設定なので、Configure まで待ちます。
             if(this.m_World!=null){this.EnsureInitialized();}
@@ -248,6 +277,10 @@ namespace Omni.Asteria{
             Shader.SetGlobalVector(BlackHoleLightColorId,Vector4.zero);
             Shader.SetGlobalMatrix(SkyRotationId,Matrix4x4.identity);
             this.lightFraction=float.NaN;
+            this.haveCameraBodies=false;
+            if(this.postProcess!=null&&this.postProcess.AppliedEv!=0f){this.postProcess.SetExposure(0f,1f);}
+            this.lightsScale=1f;
+            this.WriteLandmarkGlow();
             this.ReleaseTexture();
         }
 
@@ -273,6 +306,13 @@ namespace Omni.Asteria{
             }
             this.layout??=new AsteriaLayout(this.world);
             this.celestial??=new AsteriaCelestial(this.world);
+            if(this.bodyRadii==null){
+                AsteriaMoon[] moons=AsteriaMoon.Read(this.world);
+                this.bodyRadii=new double[1+moons.Length];
+                this.bodyRadii[0]=this.layout.Radius;
+                for(int i=0;i<moons.Length;i++){this.bodyRadii[i+1]=moons[i].Radius;}
+                this.spaceFadeStart=this.world.Node("planet","atmosphere").Number("topAltitude");
+            }
             this.UploadLayout();
         }
 
@@ -386,6 +426,13 @@ namespace Omni.Asteria{
 
         private static Vector4 Disc(AsteriaLayout.Disc d,double w)=>new Vector4((float)d.X,(float)d.Y,(float)d.Z,(float)w);
 
+        /// <summary>
+        /// 名所の灯り（x = 金の縁、y = 窓。エンディングの点灯は M5 で物語が書き換えます）と、人工の灯り全体の倍率 z（目の順応の補償 2^(−補償 × EV)。Play 外と EV 0 では 1）。
+        /// </summary>
+        private void WriteLandmarkGlow(){
+            Shader.SetGlobalVector(LandmarkGlowId,new Vector4(1,1,this.lightsScale,0));
+        }
+
         private void Update(){
             if(this.layout==null||this.celestial==null){return;}
             Vector3 sun=this.SunDirection;
@@ -396,8 +443,7 @@ namespace Omni.Asteria{
             // z = 夜の星明かり（照明の単位）
             Shader.SetGlobalVector(ParamsId,new Vector4(Time.time,this.m_NightLights,(float)(Math.Max(this.m_StarlightLux,0f)/AsteriaBlackHoleLight.UnitIlluminanceLux),0));
             Shader.SetGlobalVector(CityAwakeId,new Vector4(this.m_CityAwake,0,0,0));
-            // 名所の灯り（x = 金の縁、y = 窓）。エンディングの点灯は M5 で物語が書き換えます。
-            Shader.SetGlobalVector("_AsteriaLandmarkGlow",new Vector4(1,1,0,0));
+            this.WriteLandmarkGlow();
             // 自転の回転（時角）。星空・アンドロメダの帯・ブラックホールの像は慣性の空にあり、主星の直下点の経度で一緒に回る
             double rotation=this.celestial.RotationDegrees(this.m_SubsolarLatLon.y);
             Shader.SetGlobalMatrix(SkyRotationId,AsteriaCelestial.SkyRotation(rotation));
@@ -454,6 +500,124 @@ namespace Omni.Asteria{
             return Vector4.zero;
         }
 
+        // ─────────────────────────── 暗さへの目の順応（自動露出） ───────────────────────────
+
+        /// <summary>暗さへの目の順応の設定（自動露出の有効・強さ・最大 EV・時定数・人工の灯りの補償・固定の EV）。</summary>
+        public AsteriaAdaptationSettings Adaptation=>this.m_Adaptation;
+
+        /// <summary>順応の状態（いまの EV・目標の EV・地上の照度）。Play 中の LateUpdate が更新する。</summary>
+        public AsteriaAdaptationState AdaptationState=>this.adaptation;
+
+        /// <summary>次の更新で、目の順応を目標へ即座に収束させる（自動化の adapt:on など）。</summary>
+        public void MarkAdaptationJump(){
+            this.adaptationJump=true;
+        }
+
+        /// <summary>
+        /// いまの場所の明るさから、目の順応を目標へ即座に収束させて後処理へ書きます（撮影の直前に呼ぶ。Play 中だけ）。
+        /// カメラの位置が分からなければ何もしません。
+        /// </summary>
+        public void SnapAdaptation(){
+            this.adaptationJump=true;
+            this.AdvanceAdaptation(0.0);
+        }
+
+        /// <summary>
+        /// 順応に使う照度（lx）の見積り: カメラに最も近い天体の、カメラの真下の地面の照度を、地面からの高度で宇宙の照度へ移したもの（<see cref="AsteriaAdaptation.ViewIlluminance"/>）。
+        /// カメラの位置が分からなければ NaN。
+        /// </summary>
+        public double SceneIlluminanceLux=>this.ViewIlluminance(out _,out _);
+
+        /// <summary>status 用の 1 行（順応の状態）。body は見積りに使った天体（planet / moon1 / moon2）、altitude はその地面からのカメラの高度。</summary>
+        public string DescribeAdaptation(){
+            AsteriaAdaptationSettings a=this.m_Adaptation;
+            string mode=a.UseFixedEv?"fixed":(a.AutoExposure?"auto":"off");
+            double lux=this.ViewIlluminance(out int body,out double altitude);
+            string bodyName=body<0?"none":(body==0?"planet":"moon"+body.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            AsteriaAdaptationState s=this.adaptation;
+            float applied=this.postProcess!=null?this.postProcess.AppliedEv:0f;
+            return FormattableString.Invariant($"adapt mode={mode} ev={s.CurrentEv:+0.00;-0.00;0.00} target={s.TargetEv:+0.00;-0.00;0.00} sceneLux={lux:0.###} body={bodyName} altitude={altitude:0}m settled={s.Settled} snapped={s.Snapped} strength={a.AdaptationStrength:0.##} maxEv={a.MaxExposureEv:0.##} referenceLux={a.ReferenceLux:0} tauDark={a.DarkAdaptationSeconds:0.##}s tauLight={a.LightAdaptationSeconds:0.##}s lightsCompensation={a.LightsCompensation:0.##} lightsScale={this.lightsScale:0.####} applied={applied:+0.00;-0.00;0.00}");
+        }
+
+        /// <summary>カメラから各天体の中心への差を bodies に書きます（0 = 惑星、1.. = 衛星。w = 1 が有効）。Play 中は Main Camera、なければ最後に描いたカメラ。</summary>
+        private bool TryViewBodies(Vector4[] bodies){
+            Array.Clear(bodies,0,bodies.Length);
+            Camera main=Application.isPlaying?Camera.main:null;
+            if(main!=null&&AsteriaMath.TryGetEye(main,out L.Position3 eye)){
+                bodies[0]=Relative(eye,this.m_Planet);
+                for(int i=0;i<this.m_Moons.Length&&i+1<bodies.Length;i++){bodies[i+1]=Relative(eye,this.m_Moons[i]);}
+                return true;
+            }
+            if(this.haveCameraBodies){
+                Array.Copy(this.lastCameraBodies,bodies,bodies.Length);
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 順応に使う照度（lx）。カメラに最も近い天体（地面からの高度が最小。惑星は大気あり、衛星は大気なし）の、カメラの真下の地面の照度を求め、
+        /// 高度が惑星の大気の上端を超えると宇宙の照度へ移します（その 10 倍の高度で移り終える）。天体の位置が分からなければ NaN（body = −1）。
+        /// </summary>
+        private double ViewIlluminance(out int body,out double altitude){
+            body=-1;
+            altitude=double.NaN;
+            if(this.bodyRadii==null||!this.TryViewBodies(this.viewBodies)){return double.NaN;}
+            Vector3 up=Vector3.up;
+            double best=double.PositiveInfinity;
+            for(int i=0;i<this.viewBodies.Length&&i<this.bodyRadii.Length;i++){
+                Vector4 b=this.viewBodies[i];
+                if(b.w<0.5f){continue;}
+                double distance=Math.Sqrt((double)b.x*b.x+(double)b.y*b.y+(double)b.z*b.z);
+                if(!(distance>0)){continue;}
+                double h=distance-this.bodyRadii[i];
+                if(h<best){
+                    best=h;
+                    body=i;
+                    up=new Vector3((float)(b.x/distance),(float)(b.y/distance),(float)(b.z/distance));
+                }
+            }
+            if(body<0){return double.NaN;}
+            altitude=best;
+            double ground=AsteriaAdaptation.SceneIlluminance(Vector3.Dot(up,this.SunDirection),Vector3.Dot(up,this.BlackHoleDirection),this.BlackHoleNormalLux(),Math.Max(this.m_StarlightLux,0f),body==0);
+            return AsteriaAdaptation.ViewIlluminance(ground,altitude,this.spaceFadeStart,this.spaceFadeStart*AsteriaAdaptation.SpaceFadeRatio);
+        }
+
+        /// <summary>ブラックホールの法線入射の照度（lx。無効なら 0）。f・仰角・有効が前回と同じなら前回の値。</summary>
+        private double BlackHoleNormalLux(){
+            AsteriaBlackHoleSettings settings=this.m_BlackHole;
+            bool enabled=settings!=null&&settings.Enabled;
+            if(!enabled){this.adaptationHoleEnabled=false;this.adaptationHoleLux=0.0;return 0.0;}
+            if(!this.adaptationHoleEnabled||settings.EddingtonFraction!=this.adaptationHoleFraction||settings.ElevationDegrees!=this.adaptationHoleElevation){
+                AsteriaBlackHoleLight.Irradiance(settings.EddingtonFraction,settings.ElevationDegrees,out double r,out double g,out double b);
+                this.adaptationHoleLux=AsteriaBlackHoleLight.Lux(r,g,b);
+                this.adaptationHoleFraction=settings.EddingtonFraction;
+                this.adaptationHoleElevation=settings.ElevationDegrees;
+                this.adaptationHoleEnabled=true;
+            }
+            return this.adaptationHoleLux;
+        }
+
+        /// <summary>目の順応を dt 秒進め、EV を後処理へ書きます（Play 中だけ）。</summary>
+        private void AdvanceAdaptation(double dt){
+            if(!Application.isPlaying||this.layout==null||this.celestial==null){return;}
+            double lux=this.ViewIlluminance(out _,out _);
+            if(double.IsNaN(lux)){return;}
+            bool jump=this.adaptationJump;
+            this.adaptationJump=false;
+            double ev=this.adaptation.Advance(this.m_Adaptation,lux,dt,jump);
+            if(this.postProcess==null){this.postProcess=FindAnyObjectByType<AsteriaPostProcess>();}
+            // 人工の灯りの補償は、露出を後処理へ書けるときだけ（書けなければ灯りも EV 0 のまま）
+            this.lightsScale=this.postProcess!=null?AsteriaPostProcess.LightsScale((float)ev,this.m_Adaptation.LightsCompensation):1f;
+            this.postProcess?.SetExposure((float)ev,this.lightsScale);
+            // 撮影の直前の即座の収束でも、同じフレームの描画に灯りの倍率が効くよう、ここでも書く
+            this.WriteLandmarkGlow();
+        }
+
+        private void LateUpdate(){
+            this.AdvanceAdaptation(Time.unscaledDeltaTime);
+        }
+
         private void BeginCamera(ScriptableRenderContext context,Camera camera){
             if(this.layout==null){return;}
             this.Update();
@@ -464,6 +628,10 @@ namespace Omni.Asteria{
                 this.cameraBodies[0]=Relative(eye,this.m_Planet,out double distance);
                 if(double.IsFinite(distance)){altitude=distance-this.layout.Radius;}
                 for(int i=0;i<this.m_Moons.Length&&i+1<MaxBodies;i++){this.cameraBodies[i+1]=Relative(eye,this.m_Moons[i]);}
+                if(camera.cameraType==CameraType.Game||camera.cameraType==CameraType.SceneView){
+                    Array.Copy(this.cameraBodies,this.lastCameraBodies,MaxBodies);
+                    this.haveCameraBodies=true;
+                }
             }
             Shader.SetGlobalVector(CameraPlanetId,this.cameraBodies[0]);
             Shader.SetGlobalVectorArray(CameraBodiesId,this.cameraBodies);

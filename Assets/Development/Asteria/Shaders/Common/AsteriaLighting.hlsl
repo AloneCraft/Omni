@@ -11,7 +11,15 @@
 #include "Assets/Development/Asteria/Shaders/Common/AsteriaAtmosphere.hlsl"
 
 // 名所の灯り（x = 金の縁の灯り、y = 窓の灯り。AsteriaShading が書く。エンディングで物語が変える）。都市の窓（近景と遠景）も y を掛けます。
+// z = 人工の灯り全体（窓・街路と線の灯り・照らし上げ・金の縁・地表の発光）の倍率。目の順応の補償 2^(−補償 × EV)（AsteriaAdaptationSettings.LightsCompensation）で、
+// 灯りの放射は昼の目（EV 0）で見える値で作ってあるため、夜の露出で白く飛ばないよう下げる。Play 外と EV 0 では 1。
 float4 _AsteriaLandmarkGlow;
+
+// 人工の灯りの倍率（_AsteriaLandmarkGlow.z）。
+float AsteriaLightsExposure()
+{
+    return _AsteriaLandmarkGlow.z;
+}
 
 // 地面の平均の反射率（砂と舗装と屋根。照り返しに使う）
 static const float AsteriaGroundAlbedo = 0.25;

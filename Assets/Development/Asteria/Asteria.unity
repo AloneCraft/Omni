@@ -252,6 +252,17 @@ MonoBehaviour:
     m_PeakTemperature: 8000
     m_ReverseRotation: 0
     m_PhysicalColor: 1
+    m_VisibleBand: 1
+  m_Adaptation:
+    m_AutoExposure: 1
+    m_AdaptationStrength: 0.6
+    m_MaxExposureEv: 6
+    m_ReferenceLux: 10000
+    m_DarkAdaptationSeconds: 6
+    m_LightAdaptationSeconds: 1.2
+    m_LightsCompensation: 0.75
+    m_UseFixedEv: 0
+    m_FixedEv: 0
 --- !u!114 &300135303
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1259,6 +1270,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d0f688a98dd5c794b915404aa28c7d8f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaPostProcess
+  m_BaseBloomThreshold: -1
 --- !u!114 &1889824224
 MonoBehaviour:
   m_ObjectHideFlags: 0

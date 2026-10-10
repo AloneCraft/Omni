@@ -605,8 +605,8 @@ float3 AsteriaShadeSurface(AsteriaSurfaceColor c, float3 normalWS, float3 viewWS
         color += c.specular * fresnel * AsteriaSkyReflection(reflect(-viewWS, normalWS), up, l, planet, bh) * atmosphere;
     }
     color += c.albedo * AsteriaAmbientIrradiance(normalWS, up, l, planet, sun, atmosphere, bh);
-    // 灯りは夜側と夕方だけ（主星が地平線の 7° 上から点き始める）
-    color += c.emission * _AsteriaParams.y * AsteriaLightsOn(up, l);
+    // 灯りは夜側と夕方だけ（主星が地平線の 7° 上から点き始める）。目の順応の補償（AsteriaLightsExposure）を掛ける
+    color += c.emission * _AsteriaParams.y * AsteriaLightsOn(up, l) * AsteriaLightsExposure();
     return color * _AsteriaSunColor.a;
 }
 

@@ -27,7 +27,12 @@ namespace Omni.Asteria.Editor{
     ///   bh:&lt;f&gt;:&lt;仰角°&gt;[:&lt;フレア&gt;]  … 空のブラックホールのエディントン比 f（例 4.5e-7）・観測者の円盤面からの仰角（−10〜10°）・フレアの強さ（0〜）。
     ///   bh:reset | bh:on | bh:off | bh:&lt;状態名&gt;（dormant quiet reduced operating boosted flare catastrophe）  … 既定へ戻す・表示の切替・運転の状態（設計書 §7）。
     ///   bh と status の応答の irradiance は惑星での全放射（W/m²）、star は主星の放射照度（照明の単位 1 = 198.86 W/m²）との比。
-    ///   bh:phys | bh:style  … 円盤の色を物理（輝度温度。f と仰角から最高温度 T_peak が決まる。既定）か、演出（最高温度 8,000 K 固定。従来の見え方）にする。status と bh の応答に T_peak（peak）と色の種類（color）が出る。
+    ///   bh:band | bh:phys | bh:style  … 円盤の色を、可視の帯（偽色。物理の色の全放射輝度と輝度温度を可視の赤〜橙へ写し、円盤全体が帯として見える。既定）、物理（輝度温度のまま。可視は内側の近づく側だけ）、
+    ///   演出（最高温度 8,000 K 固定。従来の見え方）にする。status と bh の応答に T_peak（peak）と色の種類（color = band / physical / style）が出る。地面を照らす光は物理のままで、色の種類によらない。
+    ///   adapt:on | adapt:off | adapt:&lt;EV&gt;  … 暗さへの目の順応（自動露出。Color Adjustments の Post Exposure）。on = いまの場所の明るさで自動（既定）、off = EV 0（今までの固定の見た目）、
+    ///   数値（例 +4、-1）= その EV に固定（撮影での比較用）。切り替えたときは目標へ即座に収束する。adapt だけなら状態の表示。status の adapt 行に、モード・いまの EV・目標・
+    ///   順応の照度（sceneLux。カメラに最も近い天体 body の真下の地面の照度を、その地面からの高度 altitude で宇宙の照度へ移したもの）・設定が出る。
+    ///   time: sun: view: の直後も即座に収束する。shot: は撮影の直前に即座に収束させる。画素の比較で回帰を確かめる撮影は adapt:off で撮る（昼でも主星が低いと EV が 0 でない）。
     /// </summary>
     [InitializeOnLoad]
     public static class AsteriaAutomation{
@@ -99,14 +104,20 @@ namespace Omni.Asteria.Editor{
             }
             if(text=="play"){OpenSceneSingle();EditorApplication.isPlaying=true;return "entering play";}
             if(text=="stop"){EditorApplication.isPlaying=false;return "exiting play";}
-            if(text.StartsWith("view:",StringComparison.Ordinal)){Place(Shot.Parse(text));return Status();}
+            if(text.StartsWith("view:",StringComparison.Ordinal)){
+                Place(Shot.Parse(text));
+                // 瞬間移動なので、目の順応を新しい場所の目標へ即座に収束させる（応答の adapt 行が移動後の値になる）
+                UnityEngine.Object.FindAnyObjectByType<AsteriaShading>()?.SnapAdaptation();
+                return Status();
+            }
             if(text.StartsWith("sun:",StringComparison.Ordinal)){return Sun(text.Substring(4));}
             if(text.StartsWith("time:",StringComparison.Ordinal)){return LocalTime(text.Substring(5));}
             if(text=="bh"||text.StartsWith("bh:",StringComparison.Ordinal)){return BlackHole(text.Length>2?text.Substring(3):"");}
+            if(text=="adapt"||text.StartsWith("adapt:",StringComparison.Ordinal)){return Adapt(text.Length>5?text.Substring(6):"");}
             throw new ArgumentException("未知のコマンド: "+text);
         }
 
-        /// <summary>空のブラックホールの設定（bh:&lt;f&gt;:&lt;仰角°&gt;[:&lt;フレア&gt;]、bh:reset、bh:on、bh:off、bh:phys、bh:style、bh:&lt;状態名&gt;）。撮影は shot:（名所の塔の近くから方位 95°・高度 20° を見る）。</summary>
+        /// <summary>空のブラックホールの設定（bh:&lt;f&gt;:&lt;仰角°&gt;[:&lt;フレア&gt;]、bh:reset、bh:on、bh:off、bh:band、bh:phys、bh:style、bh:&lt;状態名&gt;）。撮影は shot:（名所の塔の近くから方位 95°・高度 20° を見る）。</summary>
         private static string BlackHole(string spec){
             AsteriaShading shading=UnityEngine.Object.FindAnyObjectByType<AsteriaShading>();
             if(shading==null){throw new InvalidOperationException("AsteriaShading がありません。");}
@@ -120,8 +131,13 @@ namespace Omni.Asteria.Editor{
                 settings.FlareStrength=AsteriaBlackHoleSettings.DefaultFlareStrength;
                 settings.Exposure=1f;
                 settings.PhysicalColor=AsteriaBlackHoleSettings.DefaultPhysicalColor;
+                settings.VisibleBand=AsteriaBlackHoleSettings.DefaultVisibleBand;
+            }else if(spec=="band"){
+                settings.PhysicalColor=true;
+                settings.VisibleBand=true;
             }else if(spec=="phys"){
                 settings.PhysicalColor=true;
+                settings.VisibleBand=false;
             }else if(spec=="style"){
                 settings.PhysicalColor=false;
             }else if(spec=="on"){
@@ -132,7 +148,7 @@ namespace Omni.Asteria.Editor{
                 settings.SetState(state);
             }else{
                 string[] p=spec.Split(':');
-                if(p.Length<2||p.Length>3){throw new ArgumentException("bh:<f>:<仰角°>[:<フレア>]、bh:reset、bh:on、bh:off、bh:phys、bh:style、bh:<状態名> の形式で指定します: "+spec);}
+                if(p.Length<2||p.Length>3){throw new ArgumentException("bh:<f>:<仰角°>[:<フレア>]、bh:reset、bh:on、bh:off、bh:band、bh:phys、bh:style、bh:<状態名> の形式で指定します: "+spec);}
                 settings.Enabled=true;
                 settings.EddingtonFraction=(float)Number(p[0]);
                 settings.ElevationDegrees=(float)Number(p[1]);
@@ -140,12 +156,40 @@ namespace Omni.Asteria.Editor{
             }
             double f=settings.EddingtonFraction;
             string color="style";
-            if(settings.PhysicalColor){color="physical";}
+            if(settings.EffectiveVisibleBand){color="band";}else if(settings.PhysicalColor){color="physical";}
             HeroSite(shading,out double lat,out double lon);
             Vector3 n=shading.BlackHoleDirection;
             AsteriaCelestial.Horizontal(lat,lon,n.x,n.y,n.z,out double heroElevation,out double heroAzimuth);
             Vector3 light=shading.BlackHoleIrradiance;
             return FormattableString.Invariant($"blackHole enabled={settings.Enabled} ready={shading.BlackHoleReady} f={f:0.###e+0} irradiance={AsteriaBlackHolePhysics.IrradianceWattPerSquareMeter(f):0.##}W/m2 star={AsteriaBlackHolePhysics.StarIrradianceRatio(f):0.####} color={color} peak={settings.EffectivePeakTemperature:0}K elevation={settings.ElevationDegrees:0.##} flare={settings.FlareStrength:0.##} exposure={settings.Exposure:0.##} heroElevation={heroElevation:0.0} heroAzimuth={heroAzimuth:0.0} light={light.x:0.#####},{light.y:0.#####},{light.z:0.#####} lightNormalLux={AsteriaBlackHoleLight.Lux(light.x,light.y,light.z):0.#}");
+        }
+
+        /// <summary>暗さへの目の順応（adapt:on、adapt:off、adapt:&lt;EV&gt;）。Play 中だけ。切り替えたら目標へ即座に収束させ、状態を返す。</summary>
+        private static string Adapt(string spec){
+            if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
+            AsteriaShading shading=UnityEngine.Object.FindAnyObjectByType<AsteriaShading>();
+            if(shading==null){throw new InvalidOperationException("AsteriaShading がありません。");}
+            AsteriaAdaptationSettings settings=shading.Adaptation;
+            if(spec.Length==0){
+                // 状態の表示だけ
+            }else if(spec=="on"){
+                settings.AutoExposure=true;
+                settings.UseFixedEv=false;
+                shading.MarkAdaptationJump();
+            }else if(spec=="off"){
+                settings.AutoExposure=false;
+                settings.UseFixedEv=false;
+                shading.MarkAdaptationJump();
+            }else{
+                if(!double.TryParse(spec,NumberStyles.Float,CultureInfo.InvariantCulture,out double ev)||double.IsNaN(ev)||double.IsInfinity(ev)){
+                    throw new ArgumentException("adapt:on、adapt:off、adapt:<EV>（例 +4）の形式で指定します: "+spec);
+                }
+                settings.UseFixedEv=true;
+                settings.FixedEv=(float)ev;
+                shading.MarkAdaptationJump();
+            }
+            shading.SnapAdaptation();
+            return shading.DescribeAdaptation();
         }
 
         /// <summary>デモの日の名所の塔の地方の太陽時（time:&lt;時&gt;:&lt;分&gt;）。sun:reset で Play を始めたときの位置へ戻せます。</summary>
@@ -159,6 +203,7 @@ namespace Omni.Asteria.Editor{
             if(hours<0||hours>=24||minutes<0||minutes>=60){throw new ArgumentOutOfRangeException(nameof(spec),spec,"時は 0〜23、分は 0〜59 です。");}
             s_DefaultSubsolar??=shading.SubsolarPoint;
             shading.SetLocalTime(hours+minutes/60.0);
+            shading.SnapAdaptation();
             return Status();
         }
 
@@ -179,6 +224,7 @@ namespace Omni.Asteria.Editor{
                 HeroSite(shading,out double lat,out double lon);
                 shading.SetSunAt(lat,lon,Number(p[0]),Number(p[1]));
             }
+            shading.SnapAdaptation();
             return Status();
         }
 
@@ -226,11 +272,12 @@ namespace Omni.Asteria.Editor{
                     int localMinutes=(int)Math.Round(local*60.0)%(24*60);
                     b.AppendLine(FormattableString.Invariant($"sun subsolar={subsolar.x:0.###},{subsolar.y:0.###} heroElevation={shading.SunElevationAt(lat,lon):0.0} local={localMinutes/60:00}:{localMinutes%60:00} rotation={shading.SkyRotationDegrees:0.###}"));
                     string bhColor="style";
-                    if(shading.BlackHole.PhysicalColor){bhColor="physical";}
+                    if(shading.BlackHole.EffectiveVisibleBand){bhColor="band";}else if(shading.BlackHole.PhysicalColor){bhColor="physical";}
                     Vector3 n=shading.BlackHoleDirection;
                     AsteriaCelestial.Horizontal(lat,lon,n.x,n.y,n.z,out double bhElevation,out double bhAzimuth);
                     Vector3 light=shading.BlackHoleIrradiance;
                     b.AppendLine(FormattableString.Invariant($"blackHole enabled={shading.BlackHole.Enabled} ready={shading.BlackHoleReady} f={shading.BlackHole.EddingtonFraction:0.###e+0} irradiance={AsteriaBlackHolePhysics.IrradianceWattPerSquareMeter(shading.BlackHole.EddingtonFraction):0.##}W/m2 color={bhColor} peak={shading.BlackHole.EffectivePeakTemperature:0}K elevation={shading.BlackHole.ElevationDegrees:0.##} heroElevation={bhElevation:0.0} heroAzimuth={bhAzimuth:0.0} lightNormalLux={AsteriaBlackHoleLight.Lux(light.x,light.y,light.z):0.#}"));
+                    b.AppendLine(shading.DescribeAdaptation());
                 }
                 b.AppendLine("frame="+Time.frameCount+" dt="+Time.unscaledDeltaTime.ToString("0.0000",CultureInfo.InvariantCulture));
             }
@@ -413,6 +460,8 @@ namespace Omni.Asteria.Editor{
         /// </summary>
         private static string Capture(Job job,Shot shot,string lod){
             Camera camera=FindCamera(out _);
+            // 撮影の位置・時刻での目の順応へ収束させてから描く（時定数の途中の露出を撮らない）
+            UnityEngine.Object.FindAnyObjectByType<AsteriaShading>()?.SnapAdaptation();
             string png=RenderPng(camera,job.Folder,shot.Label);
             float[] pixels=RenderLinear(camera);
             double radius=shot.Radius,r=radius+shot.Altitude;

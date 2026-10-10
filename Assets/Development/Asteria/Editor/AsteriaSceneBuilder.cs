@@ -162,7 +162,7 @@ namespace Omni.Asteria.Editor{
         }
 
         /// <summary>
-        /// 後処理の設定資産（URP の Bloom だけ）。しきい値 1.5（昼の地表と空は超えないので、明るい窓・金・照り返し・主星だけがにじむ。
+        /// 後処理の設定資産（URP の Bloom と、Post Exposure だけを上書きする無効の Color Adjustments）。Bloom はしきい値 1.5（昼の地表と空は超えないので、明るい窓・金・照り返し・主星だけがにじむ。
         /// しきい値 1 では、全地区を点けた夜に点いた窓のにじみが重なって、街全体が茶色いかすみに包まれた）。
         /// 値はここで毎回書き直します（資産を手で直さない）。
         /// </summary>
@@ -188,6 +188,16 @@ namespace Omni.Asteria.Editor{
             bloom.downscale.Override(BloomDownscaleMode.Half);
             bloom.maxIterations.Override(6);
             EditorUtility.SetDirty(bloom);
+            // 暗さへの目の順応の露出（Color Adjustments の Post Exposure）。資産では無効・0 EV（今までの見た目）で、
+            // AsteriaShading の自動露出が Play 中の Volume の複製へ EV を書く（AsteriaPostProcess.SetExposure）。
+            // 上書きは Post Exposure だけ（コントラスト・色・彩度は品質の既定の Volume のまま。Web の Mobile High は色調整を持つ）。
+            if(!profile.TryGet(out ColorAdjustments color)){
+                color=profile.Add<ColorAdjustments>(false);
+                color.name=nameof(ColorAdjustments);
+                AssetDatabase.AddObjectToAsset(color,profile);
+            }
+            AsteriaPostProcess.ConfigureExposureOverride(color);
+            EditorUtility.SetDirty(color);
             EditorUtility.SetDirty(profile);
             return profile;
         }
