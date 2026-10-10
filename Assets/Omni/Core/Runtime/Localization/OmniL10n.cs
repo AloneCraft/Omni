@@ -10,8 +10,8 @@ using UnityEditor;
 
 namespace Omni.Localization {
     /// <summary>
-    /// Omni独自のgettext方式ローカライズAPIです。カタログは<c>Assets/Omni/Core/Localization/&lt;locale&gt;.po</c>から
-    /// Editor専用に読み込みます。Playerビルドにはカタログを含めず、Tr()はmsgid(英語原文)をそのまま返します。
+    /// Omni独自のgettext方式ローカライズAPIです。カタログは<c>Assets/Omni/Core/Localization~/&lt;locale&gt;.po</c>から
+    /// Editor専用に読み込みます。フォルダ名の<c>~</c>は、.poをUnityの翻訳機能（LocalizationImporter）に取り込ませないためです（取り込ませるとpackageで「will not be compiled」のエラーになります）。Playerビルドにはカタログを含めず、Tr()はmsgid(英語原文)をそのまま返します。
     /// </summary>
     /// <remarks>
     /// UnityEditor.L10nをそのまま使わない理由は、対応言語がEditorの言語(ja/ko/zh-hans/zh-hant等)に固定されており
@@ -22,7 +22,7 @@ namespace Omni.Localization {
         public static event Action Changed;
 
 #if UNITY_EDITOR
-        private static string CatalogDirectory=>OmniProductPaths.Combine("Localization");
+        private static string CatalogDirectory=>OmniProductPaths.Combine("Localization~");
         private const string EditorPrefsLocaleKey="Omni.L10n.Locale";
 
         private static readonly Dictionary<string,string> s_EmptyCatalog=new Dictionary<string,string>(0);
@@ -41,7 +41,7 @@ namespace Omni.Localization {
 
         /// <summary>
         /// 選択可能なロケールコード一覧です。"en"(msgidの言語なのでカタログ不要)は常に含み、
-        /// それ以外は<c>Assets/Omni/Core/Localization/*.po</c>から見つかったものです。
+        /// それ以外は<c>Assets/Omni/Core/Localization~/*.po</c>から見つかったものです。
         /// </summary>
         public static IReadOnlyList<string> AvailableLocales {
             get {

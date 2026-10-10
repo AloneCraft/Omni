@@ -97,7 +97,8 @@ def write_entry(writer, prefix, entry, config, demo_root, rewrite_code, package_
         else:
             op.read_file(entry.source_path)  # LFSポインタの検出
             writer.add_file(name, entry.source_path)
-    writer.add_file(name + '.meta', entry.meta_path)
+    if entry.meta_path is not None:
+        writer.add_file(name + '.meta', entry.meta_path)
 
 
 def common_files(root, out_dir_files):

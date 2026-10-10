@@ -37,7 +37,7 @@ namespace Omni.Editor.Manager
             "Documentation",
             "Editor",
             "Radial/Diagnostics",
-            "Localization",
+            "Localization~",
             "Resources",
             "Runtime",
             "Verification",
@@ -406,11 +406,25 @@ namespace Omni.Editor.Manager
             entries.Add(NewEntry(projectRoot,assetPath,false,map));
         }
 
+        internal static bool IsUnderHiddenFolder(string assetPath)
+        {
+            string[] parts=assetPath.Replace('\\','/').Split('/');
+            for(int index=0;index<parts.Length-1;index++)
+            {
+                if(parts[index].EndsWith("~",StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+            return parts.Length>0&&parts[parts.Length-1].EndsWith("~",StringComparison.Ordinal);
+        }
+
         private static Entry NewEntry(string projectRoot,string assetPath,bool folder,Func<string,string> map)
         {
             string full=Path.Combine(projectRoot,assetPath);
-            string meta=full+".meta";
-            if(!File.Exists(meta))
+            // 名前が ~ で終わるフォルダの中は Unity が取り込まない（.meta を持たない）ので、.meta 無しで収録します。
+            string meta=IsUnderHiddenFolder(assetPath)?null:full+".meta";
+            if(meta!=null&&!File.Exists(meta))
             {
                 throw new FileNotFoundException("Missing .meta (open the project in Unity once): "+assetPath);
             }
@@ -662,7 +676,10 @@ namespace Omni.Editor.Manager
                             tar.AddFile(name,entry.SourceFullPath);
                         }
                     }
-                    tar.AddFile(name+".meta",entry.MetaFullPath);
+                    if(entry.MetaFullPath!=null)
+                    {
+                        tar.AddFile(name+".meta",entry.MetaFullPath);
+                    }
                 }
                 AddGeneratedPackageFiles(tar);
                 tar.Finish();
@@ -742,6 +759,10 @@ namespace Omni.Editor.Manager
                 var tar=new TarWriter(gzip);
                 foreach(Entry entry in entries.OrderBy(item=>item.Target,StringComparer.Ordinal))
                 {
+                    if(entry.MetaFullPath==null)
+                    {
+                        throw new InvalidDataException(".unitypackage cannot contain a ~ folder: "+entry.SourceAssetPath);
+                    }
                     string guid=ReadMetaGuid(entry.MetaFullPath);
                     if(guid==null)
                     {

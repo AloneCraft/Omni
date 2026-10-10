@@ -67,11 +67,23 @@ namespace Omni.Verification.Tests
             Assert.That(source, Does.Contain("Verification53DepthPosition"));
         }
 
+        // 製品から検証への参照として許すもの（製品の Core からの相対パスと、その行）。
+        // Core/Verification は製品と同じ package（com.omni.rendering）で配布されるので、同じ package の中の
+        // アセンブリへ internal を見せる許可は逆参照ではありません。製品は検証が無くてもコンパイルできます。
+        // Core/Verification を別の package へ分けるときは、この許可を見直します。
+        private static readonly (string File, string Line)[] s_AllowedProductReferences =
+        {
+            ("Editor/AssemblyInfo.cs", "[assembly: InternalsVisibleTo(\"OmniVerification.Editor\")]"),
+        };
+
         [Test]
         public void ProductSources_DoNotReferenceVerificationAssemblyOrAssets()
         {
+            // 製品は Assets/Omni/Core のうち Verification を除いた部分です（Packaging/packages.json の core.roots と同じ範囲）。
             string productRoot = Path.Combine(Application.dataPath, "Omni", "Core");
             string verificationRoot = Path.Combine(productRoot, "Verification");
+            Assert.That(Directory.Exists(verificationRoot), Is.True, verificationRoot);
+            int scanned = 0;
             foreach (string path in Directory.GetFiles(productRoot, "*", SearchOption.AllDirectories))
             {
                 if (path.StartsWith(
@@ -90,11 +102,38 @@ namespace Omni.Verification.Tests
                 {
                     continue;
                 }
-                Assert.That(
-                    File.ReadAllText(path),
-                    Does.Not.Contain("OmniVerification"),
-                    "製品本体からVerificationへ逆参照しています: " + path);
+
+                scanned++;
+                string relative = path.Substring(productRoot.Length + 1).Replace('\\', '/');
+                string[] lines = File.ReadAllLines(path);
+                for (int index = 0; index < lines.Length; index++)
+                {
+                    if (!lines[index].Contains("OmniVerification", StringComparison.Ordinal) ||
+                        IsAllowedProductReference(relative, lines[index]))
+                    {
+                        continue;
+                    }
+
+                    Assert.Fail("製品本体からVerificationへ逆参照しています: " + relative + ":" + (index + 1) +
+                        " " + lines[index].Trim());
+                }
             }
+
+            Assert.That(scanned, Is.GreaterThan(100), "製品のソースを走査できていません: " + productRoot);
+        }
+
+        private static bool IsAllowedProductReference(string relativePath, string line)
+        {
+            foreach ((string file, string allowedLine) in s_AllowedProductReferences)
+            {
+                if (string.Equals(relativePath, file, StringComparison.Ordinal) &&
+                    string.Equals(line.Trim(), allowedLine, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         [Test]

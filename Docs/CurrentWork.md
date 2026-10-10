@@ -769,7 +769,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 残り:
   - Hub の Smoke の Failed 2 件（`VFX-012`、`VFX_LitDecal`）は、今回の変更より前の旧 `.unitypackage` の受入（Run `20261008-full`）でも同じく Failed で、分割の影響ではない。原因は未調査（Decal の描画サンプルが得られない）。
   - Entities を足した構成と Windows Player（`-WithEntities -WithPlayer`）の受入は、分割の後に実行していない。
-  - `Localization/ja.po` が、package では「assembly definition was not found」の警告を出す（無害。対処していない）。
+  - 解決済み（2026-10-11）: package で `Localization/ja.po` が「will not be compiled」（または「assembly definition was not found」）を出していた。`.meta` が `LocalizationImporter` で、Unity の翻訳機能に取り込ませようとしていたため。Omni の翻訳はファイルを直接読む独自方式なので、カタログのフォルダを `Assets/Omni/Core/Localization~`（Unity が取り込まない、`.meta` 無し）へ移した。package の作り方（`Packaging/omni_pkg.py`、`OmniDistributionPackageBuilder`）は、名前が `~` で終わるフォルダの中を `.meta` 無しで収録する。
 - 今回の変更と関係なく失敗している既存のテスト（2026-10-08 に確認）: `OmniL10nTests.Tr_SourceLiteralsHaveJapaneseCatalogEntries`（`ja.po` に未翻訳の文字列）、`UpstreamContractTests.SceneViewComparison_UsesGpuForWireframeAndShading`（`hideSceneViewRenderers` の行が別の作業で消えた）、`OmniManagerSceneRefreshTests.TerrainBasemapModule_ManifestIoFailureStillRestoresStandardState`（保存先が既にあると「保存の延期」にならない状態依存。失敗すると `Assets/Omni/Core/Verification/Functions/Shaders/Materials/16_TerrainLitBasemapGen_*.mat` を Radial の生成物の参照のまま残し、追跡ファイルを汚す。書き出しの検査が止めるので気づける）、`RadialBrgSceneMaterialCollectionTests` の `Assets/Scenes` の Scene に依存する数件、SolarSystem の冥王星のテスト。
 
 ## 製品判断待ち

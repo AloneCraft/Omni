@@ -6,7 +6,7 @@ Omni の配布物（GitHub Releases 用）を作り、検査するスクリプ�
 
 | 配布物 | 中身 | 作るもの |
 | --- | --- | --- |
-| `Omni-<ver>.tgz` | **Core**。UPM パッケージ `com.omni.rendering`（`Assets/Omni/Core` の `Runtime`、`Editor`、`Converter`、`Resources`、`Localization`、`Documentation`、`Radial/Diagnostics`、`Verification`） | `build_packages.py core` |
+| `Omni-<ver>.tgz` | **Core**。UPM パッケージ `com.omni.rendering`（`Assets/Omni/Core` の `Runtime`、`Editor`、`Converter`、`Resources`、`Localization~`、`Documentation`、`Radial/Diagnostics`、`Verification`） | `build_packages.py core` |
 | `Omni.Samples-<ver>.tgz` | **Samples**。UPM パッケージ `com.omni.rendering.samples`。Core と同じバージョンに依存し、`Samples~/QuickStart` を持つ（Package Manager の Samples タブで取り込む） | `build_packages.py samples` |
 | `Omni.Demo-<ver>.zip` | **デモのプロジェクト**。`Assets/Samples/Omni/<ver>/Demos`（EarthToMoon、SolarSystem、CosmicScale）、`Packages`（Core の `.tgz` を同梱して `file:` で参照）、`ProjectSettings`（URP の設定） | `build_packages.py demo` |
 

@@ -214,14 +214,23 @@ def collect_tree(root, asset_root, mapper, entries, seen):
             _add(root, rel, False, mapper, entries, seen)
 
 
+def is_under_hidden_folder(asset):
+    """asset 自身かその上のフォルダの名前が ~ で終わるか(Unity はその中を取り込まない)。"""
+    return any(part.endswith('~') for part in asset.replace(os.sep, '/').split('/'))
+
+
 def _add(root, asset, is_folder, mapper, entries, seen):
     if asset in seen:
         return
     seen.add(asset)
     path = os.path.join(root, asset)
-    meta = path + '.meta'
-    if not os.path.isfile(meta):
-        raise PackagingError('Missing .meta (open the project in Unity once): %s' % asset)
+    # 名前が ~ で終わるフォルダの中は Unity が取り込まない(.meta を持たない)ので、.meta 無しで収録する。
+    if is_under_hidden_folder(asset):
+        meta = None
+    else:
+        meta = path + '.meta'
+        if not os.path.isfile(meta):
+            raise PackagingError('Missing .meta (open the project in Unity once): %s' % asset)
     entries.append(Entry(asset, path, is_folder, mapper(asset), meta))
 
 

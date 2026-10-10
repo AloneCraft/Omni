@@ -159,7 +159,7 @@ namespace Omni.Editor.Manager.Tests
             //UB-045／UB-046。コードのTr原文リテラルがja.poのmsgidにあることのテスト。
             //一度も訳していない原文は許可リストで明示し、原文を変えてja.poが追随しない漏れと、新しい未翻訳を検出します
             string omniRoot = Path.Combine(Application.dataPath, "Omni", "Core");
-            HashSet<string> msgids = ReadRawMsgids(Path.Combine(omniRoot, "Localization", "ja.po"));
+            HashSet<string> msgids = ReadRawMsgids(Path.Combine(omniRoot, "Localization~", "ja.po"));
             HashSet<string> allowed = new HashSet<string>(
                 File.ReadAllLines(
                         Path.Combine(Application.dataPath, "Omni", "Development", "Tests", "EditMode", "OmniManager",

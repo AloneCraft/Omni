@@ -11,7 +11,7 @@ namespace Omni.Editor.Localization
 {
     /// <summary>
     /// <c>OmniL10n.Tr/TrCtx/TrContent</c>呼び出しをソースから抽出し、
-    /// <c>Assets/Omni/Core/Localization/*.po</c>を保守するEditorツールです。
+    /// <c>Assets/Omni/Core/Localization~/*.po</c>を保守するEditorツールです。
     /// </summary>
     /// <remarks>
     /// 新しい言語を追加する手順はこれで「&lt;lang&gt;.poを置く → Merge Catalogsを実行 → 訳を埋める」の
@@ -23,7 +23,7 @@ namespace Omni.Editor.Localization
     /// </remarks>
     internal static class OmniL10nTools
     {
-        private static string CatalogDirectory => OmniProductPaths.Combine("Localization");
+        private static string CatalogDirectory => OmniProductPaths.Combine("Localization~");
         private static string PotPath => CatalogDirectory + "/omni.pot";
 
         private static readonly string[] SourceRoots =
