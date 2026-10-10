@@ -43,6 +43,27 @@ namespace Omni.Converter
             s_FailedGenerationReason = reason;
         }
 
+        /// <summary>直前の生成の失敗の記録を消します（自作 Shader の機械判定が、生成の直前に呼びます）。</summary>
+        internal static void ClearShaderGenerationFailure()
+        {
+            s_FailedGenerationSource = null;
+            s_FailedGenerationReason = null;
+        }
+
+        /// <summary>
+        /// 直前の生成が、この元の Shader で失敗していたときの理由を返します
+        /// （自作 Shader の機械判定が、生成の失敗の理由を結果に残すために読みます）。記録が無ければ false です。
+        /// </summary>
+        internal static bool TryGetShaderGenerationFailure(string shaderPath, out string reason)
+        {
+            reason = null;
+            if (!string.Equals(s_FailedGenerationSource, shaderPath, StringComparison.Ordinal) ||
+                string.IsNullOrEmpty(s_FailedGenerationReason))
+                return false;
+            reason = s_FailedGenerationReason;
+            return true;
+        }
+
         // 生成器を呼んで、失敗したら理由つきの文を返します（成功なら生成先のパス、reason は空）。
         private static string Generate(string shaderPath, out string reason)
         {

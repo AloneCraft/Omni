@@ -449,8 +449,17 @@ namespace Omni.Editor.Manager
                 ? GetStandardShaderGraphCategory(srcPath)
                 : null;
             // ManagerとMaterial変換で、import成功判定と失敗時のGUID復旧を二重実装しません。
-            return Omni.Converter.RadialMaterialConverter.ConvertShaderGraphToPath(
-                srcPath, dstPath, graphCategory: category);
+            string converted = Omni.Converter.RadialMaterialConverter.ConvertShaderGraphToPath(
+                srcPath, dstPath, out string failureReason, graphCategory: category);
+            if (converted == null)
+            {
+                // 失敗の Console 出力は変換器が済ませています。ここは Fail にせず Skip で理由だけを記録し、二重に出しません。
+                // 理由は Material の切替と、自作 Shader の AI 依頼の判定（OmniCustomShaderJudge の G2）が読みます。
+                return Skip(srcPath, failureReason ?? OmniL10n.Tr(
+                    "ShaderGraph conversion failed. Path={0}", srcPath));
+            }
+
+            return converted;
         }
 
         /// <summary>標準URP Graphの生成物の分類です。Shader名は「分類/ファイル名」になります。</summary>

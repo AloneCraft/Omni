@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Omni.Localization;
+using Omni.Editor.Manager.AiConversion;
 using Omni.Editor.Overlay;
 using Omni.Converter;
 using Omni.BatchRendering;
@@ -169,6 +170,8 @@ namespace Omni.Editor.Manager
                 ScheduleDelayCall,
                 Repaint);
             SubscribeRadialStateEvents();
+            OmniAiConversionCoordinator.Shared.Changed -= OnAiConversionChanged;
+            OmniAiConversionCoordinator.Shared.Changed += OnAiConversionChanged;
             RefreshRadialSwitchState(reuseMaterialsSnapshot: true);
             if (OmniGuidManifest.HasPendingChanges)
             {
@@ -181,6 +184,7 @@ namespace Omni.Editor.Manager
         {
             CancelSceneDependentTabRefresh();
             UnsubscribeRadialStateEvents();
+            OmniAiConversionCoordinator.Shared.Changed -= OnAiConversionChanged;
             m_RadialSwitchStateCache?.Dispose();
             m_RadialSwitchStateCache = null;
             OmniManagerOverlayBridge.Unregister(this);
@@ -555,6 +559,7 @@ namespace Omni.Editor.Manager
             OmniConversionGuaranteeNotices.Collect(m_Notices);
             CollectSwitchFailureNotice(m_Notices);
             CollectSceneBrgFailureNotice(m_Notices);
+            CollectAiConversionNotice(m_Notices);
             if (!string.IsNullOrEmpty(m_ManifestPersistenceWarning))
             {
                 m_Notices.Add(new OmniManagerNotice(
@@ -569,6 +574,49 @@ namespace Omni.Editor.Manager
             m_Notices.AddRange(InjectedNoticesForTesting);
 
             OmniManagerNoticeLayout.SortBySeverity(m_Notices);
+        }
+
+        /// <summary>
+        /// 自作Shaderの AI 変換依頼の件数を通知にします。コーディネータが覚えた件数を読むだけで、判定も走査もしません。
+        /// 依頼中と、変換済み・未確認（利用者の確認待ち）が1件でもあれば Info で出し、Shaders タブへ移る操作を付けます。
+        /// </summary>
+        private void CollectAiConversionNotice(List<OmniManagerNotice> notices)
+        {
+            OmniAiConversionCoordinator coordinator = OmniAiConversionCoordinator.Shared;
+            int pending = coordinator.PendingRequestCount;
+            int unconfirmed = coordinator.UnconfirmedCount;
+            if (pending <= 0 && unconfirmed <= 0)
+            {
+                return;
+            }
+
+            notices.Add(new OmniManagerNotice(
+                OmniNoticeSeverity.Info,
+                OmniL10n.Tr("AI requests pending: {0} / Converted, not confirmed: {1}", pending, unconfirmed),
+                actionLabel: OmniL10n.Tr("Open Shaders tab"),
+                action: SelectTab<ShadersTab>));
+        }
+
+        private void OnAiConversionChanged()
+        {
+            // 通知は結果の表示更新だけに使い、ここから判定や走査を始めません。
+            Repaint();
+        }
+
+        /// <summary>
+        /// Shaders タブを開き、元のShaderの行を選びます（Materials タブの「ShadersタブでAI変換を依頼」から）。
+        /// 一覧に無ければ「Assets全体」で走査し直して選びます。
+        /// </summary>
+        internal void OpenShaderRow(string sourceShaderPath)
+        {
+            if (string.IsNullOrEmpty(sourceShaderPath))
+            {
+                return;
+            }
+
+            SelectTab<ShadersTab>();
+            TabForTesting<ShadersTab>()?.FocusSource(sourceShaderPath);
+            Repaint();
         }
 
         /// <summary>直前の切替で自動的に行った整備（古い切替記録の整理、URP共有resourceの接続）を通知にします。</summary>

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Omni.Converter;
+using Omni.Editor.Manager.AiConversion;
 using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
@@ -387,6 +388,7 @@ namespace Omni.Editor.Manager
                         EditorGUILayout.HelpBox(m_SelectedEntry.ExclusionDetail,MessageType.Info);
                     if(!string.IsNullOrEmpty(m_SelectedEntry.ProblemDetail))
                         EditorGUILayout.HelpBox(m_SelectedEntry.ProblemDetail,MessageType.Error);
+                    DrawAiRequestShortcut(m_SelectedEntry);
                     if(m_SelectedEntry.UsageLocations.Count>0)
                     {
                         EditorGUILayout.LabelField(OmniL10n.Tr("Scene / Object / Slot"));
@@ -401,6 +403,29 @@ namespace Omni.Editor.Manager
                 }
             }
             EditorGUILayout.EndScrollView();
+        }
+
+        /// <summary>
+        /// 元のShaderが「利用者が編集できる自作Shader」なら、ShadersタブのAI変換依頼の欄へ移るボタンを出します。
+        /// 自作かどうかの判定はコーディネータが覚えた結果を読むだけで、判定や走査はしません。
+        /// </summary>
+        private void DrawAiRequestShortcut(MaterialEntry entry)
+        {
+            string shaderPath=entry.SourceShaderPath;
+            if(string.IsNullOrEmpty(shaderPath)||!OmniAiConversionCoordinator.Shared.IsUserOwnedCached(shaderPath))
+                return;
+            using(new EditorGUILayout.HorizontalScope())
+            {
+                GUILayout.FlexibleSpace();
+                if(GUILayout.Button(
+                    OmniL10n.TrContent("Ask AI to Convert in Shaders Tab",
+                        "Open this Shader in the Shaders tab, where you can copy a prompt for an AI chat or agent and see the machine judgement."),
+                    GUILayout.ExpandWidth(false)))
+                {
+                    // タブの切替と走査は描画の外で行う。
+                    EditorApplication.delayCall+=()=>(m_HostWindow as OmniManagerWindow)?.OpenShaderRow(shaderPath);
+                }
+            }
         }
 
         /// <summary>

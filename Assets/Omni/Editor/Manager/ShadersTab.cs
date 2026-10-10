@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using Omni.Converter;
 using Omni.Editor.Build;
+using Omni.Editor.Manager.AiConversion;
 using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
@@ -31,6 +32,13 @@ namespace Omni.Editor.Manager
 
         private OmniGridView<ShaderEntry> m_Grid;
 
+        // 自作 Shader の AI 変換依頼。状態は Refresh（描画の外）で更新し、描画は覚えた結果を読むだけです。
+        private OmniAiConversionCoordinator m_AiCoordinatorOverride;
+        private OmniAiConversionPanel m_AiPanel;
+        private readonly HashSet<string> m_AiOwnedSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private string m_PendingFocusPath;
+        private const float AiProblemMaxHeight = 320f;
+
         // パッチの無い VFX の欄（折りたたみ）と、取り込み直しの要求待ち。
         private bool m_ShowVfxPatch;
         private bool m_VfxReimportPending;
@@ -43,8 +51,20 @@ namespace Omni.Editor.Manager
             OmniRadialGraphWarningAcknowledgements.Changed += OnAcknowledgementsChanged;
             RadialVfxPatchCensus.Changed -= OnVfxCensusChanged;
             RadialVfxPatchCensus.Changed += OnVfxCensusChanged;
+            AiCoordinator.Changed -= OnAiConversionChanged;
+            AiCoordinator.Changed += OnAiConversionChanged;
+            OmniCustomShaderConversionConfirmations.Changed -= OnCustomConfirmationsChanged;
+            OmniCustomShaderConversionConfirmations.Changed += OnCustomConfirmationsChanged;
             Refresh();
         }
+
+        private OmniAiConversionCoordinator AiCoordinator => m_AiCoordinatorOverride ?? OmniAiConversionCoordinator.Shared;
+
+        // AI 変換依頼の状態が変わった（判定の完了、結果の取り込みなど）。描き直すだけで、ここから判定や走査は始めない。
+        private void OnAiConversionChanged() => m_HostWindow?.Repaint();
+
+        // 自作 Shader の確認済みの表は、このタブのボタンのほか、表の Inspector や Undo／Redo でも変わる。状態だけを表に合わせる。
+        private void OnCustomConfirmationsChanged() => AiCoordinator.RecomputeAll();
 
         private void OnVfxCensusChanged() => m_HostWindow?.Repaint();
 
@@ -110,6 +130,8 @@ namespace Omni.Editor.Manager
         {
             OmniRadialGraphWarningAcknowledgements.Changed -= OnAcknowledgementsChanged;
             RadialVfxPatchCensus.Changed -= OnVfxCensusChanged;
+            AiCoordinator.Changed -= OnAiConversionChanged;
+            OmniCustomShaderConversionConfirmations.Changed -= OnCustomConfirmationsChanged;
             if (m_VfxReimportPending)
             {
                 EditorApplication.delayCall -= RunVfxReimport;
@@ -143,7 +165,63 @@ namespace Omni.Editor.Manager
                 string.Equals(entry.SourcePath,selectedSource,StringComparison.OrdinalIgnoreCase)&&
                 string.Equals(entry.ActualShaderPath,selectedActual,StringComparison.OrdinalIgnoreCase));
             RefreshViewWarnings();
+            RefreshAiConversion();
             m_LastRefreshTime = Time.realtimeSinceStartup;
+        }
+
+        // 自作 Shader の AI 変換依頼の状態を更新する（描画の外）。自作かどうかの判定と、元の指紋の比較、事前判定の順番待ちはコーディネータが行う。
+        private void RefreshAiConversion()
+        {
+            try
+            {
+                var paths = new List<string>(m_Entries.Count);
+                foreach (ShaderEntry entry in m_Entries)
+                {
+                    if (!string.IsNullOrEmpty(entry.SourcePath)) paths.Add(entry.SourcePath);
+                }
+
+                OmniAiConversionCoordinator coordinator = AiCoordinator;
+                coordinator.Refresh(paths);
+                m_AiOwnedSources.Clear();
+                foreach (string path in paths)
+                {
+                    if (coordinator.IsUserOwnedCached(path)) m_AiOwnedSources.Add(path);
+                }
+            }
+            catch (Exception exception)
+            {
+                // AI 欄の失敗で、一覧の更新を止めない。
+                Debug.LogException(exception);
+            }
+        }
+
+        /// <summary>
+        /// 元の Shader の行を選びます（Materials タブの「ShadersタブでAI変換を依頼」から）。一覧に無ければ「Assets全体」で走査し直して選びます
+        /// （走査は描画の外で行う）。絞り込みで隠れていれば絞り込みを外します。
+        /// </summary>
+        internal void FocusSource(string sourcePath)
+        {
+            if (string.IsNullOrEmpty(sourcePath)) return;
+            if (TrySelectSource(sourcePath)) return;
+            m_PendingFocusPath = sourcePath;
+            if (m_ScanScope != 1) m_ScanScope = 1;
+            ScheduleRefresh();
+        }
+
+        private bool TrySelectSource(string sourcePath)
+        {
+            ShaderEntry found = m_Entries.Find(entry =>
+                string.Equals(entry.SourcePath, sourcePath, StringComparison.OrdinalIgnoreCase));
+            if (found == null) return false;
+            m_SelectedEntry = found;
+            if (!GetFiltered().Contains(found))
+            {
+                m_SearchFilter = "";
+                m_ShowOnlyMissing = false;
+            }
+
+            m_HostWindow?.Repaint();
+            return true;
         }
 
         private void RefreshViewWarnings()
@@ -477,12 +555,21 @@ namespace Omni.Editor.Manager
         {
             bool invalidReference=m_SelectedEntry!=null&&
                 m_SelectedEntry.Status==ShaderStatus.InvalidReference;
-            if(!invalidReference&&ViewWarningOf(m_SelectedEntry)==null)
+            // 自作 Shader（AI 変換依頼の対象）は、警告が無くても AI 欄を出す。
+            bool showAi=m_SelectedEntry!=null&&m_AiOwnedSources.Contains(m_SelectedEntry.SourcePath);
+            if(!invalidReference&&ViewWarningOf(m_SelectedEntry)==null&&!showAi)
                 return;
 
-            // 長い警告でも一覧を押し潰さないよう、高さに上限をつけてスクロールで吸収します。
-            m_ProblemScroll=EditorGUILayout.BeginScrollView(m_ProblemScroll,GUILayout.MaxHeight(200f));
+            // 長い警告でも一覧を押し潰さないよう、高さに上限をつけてスクロールで吸収します（AI 欄は操作が多いので上限を広げる）。
+            m_ProblemScroll=EditorGUILayout.BeginScrollView(
+                m_ProblemScroll,GUILayout.MaxHeight(showAi?AiProblemMaxHeight:200f));
             DrawSelectedProblemBody(invalidReference);
+            if(showAi)
+            {
+                EditorGUILayout.Space();
+                m_AiPanel??=new OmniAiConversionPanel(AiCoordinator,AppendLog,()=>m_HostWindow);
+                m_AiPanel.Draw(m_SelectedEntry.SourcePath);
+            }
             EditorGUILayout.EndScrollView();
         }
 
@@ -605,6 +692,34 @@ namespace Omni.Editor.Manager
             m_HostWindow?.Repaint();
         }
 
+        /// <summary>検証用: AI 変換依頼のコーディネータを差し替える（GUI が判定を走らせないことを数えるため）。</summary>
+        internal OmniAiConversionCoordinator AiCoordinatorForTesting
+        {
+            get => m_AiCoordinatorOverride;
+            set
+            {
+                AiCoordinator.Changed -= OnAiConversionChanged;
+                m_AiCoordinatorOverride = value;
+                m_AiPanel = null;
+                AiCoordinator.Changed -= OnAiConversionChanged;
+                AiCoordinator.Changed += OnAiConversionChanged;
+            }
+        }
+
+        /// <summary>検証用: 一覧の中身を差し替え、AI 欄の対象を決め直す（走査しない）。</summary>
+        internal void SetEntriesForTesting(List<ShaderEntry> entries, IEnumerable<string> aiOwnedSources)
+        {
+            m_Entries = entries ?? new List<ShaderEntry>();
+            m_SelectedEntry = null;
+            m_AiOwnedSources.Clear();
+            if (aiOwnedSources != null)
+            {
+                foreach (string path in aiOwnedSources) m_AiOwnedSources.Add(path);
+            }
+        }
+
+        internal void SelectSourceForTesting(string sourcePath) => TrySelectSource(sourcePath);
+
         // ── 列1: 状態 ──
         private void DrawStatusCell(Rect cellRect, ShaderEntry entry, int rowIndex)
         {
@@ -625,6 +740,19 @@ namespace Omni.Editor.Manager
                 var iconRect = new Rect(cellRect.xMax - 20f, cellRect.y + (cellRect.height - 16f) * 0.5f, 16f, 16f);
                 GUI.Label(iconRect, icon);
             }
+
+            // 自作 Shader は、AI 変換依頼の状態アイコンを警告の印の左に出す。状態の文字（Done／None など）は変えない。
+            // 「Done」でも機械判定に合格していなければ赤になり、ツールチップで理由を見せる。
+            if (m_AiOwnedSources.Contains(entry.SourcePath))
+            {
+                OmniAiShaderView ai = AiCoordinator.TryGetView(entry.SourcePath);
+                if (ai != null && ai.Status != OmniAiConversionStatus.None)
+                {
+                    var aiRect = new Rect(cellRect.xMax - 40f, cellRect.y + (cellRect.height - 16f) * 0.5f, 16f, 16f);
+                    OmniAiConversionIcons.Draw(aiRect, ai.Status, ai.ShowsBeta, ai.Attempt,
+                        OmniAiPanelText.RowTooltip(ai, entry.Status == ShaderStatus.Generated));
+                }
+            }
         }
 
         private void ScheduleRefresh()
@@ -642,6 +770,12 @@ namespace Omni.Editor.Manager
             if(EditorApplication.isPlayingOrWillChangePlaymode)
                 return;
             Refresh();
+            if (m_PendingFocusPath != null)
+            {
+                string focus = m_PendingFocusPath;
+                m_PendingFocusPath = null;
+                TrySelectSource(focus);
+            }
             m_HostWindow?.Repaint();
         }
 

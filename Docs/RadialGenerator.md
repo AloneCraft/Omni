@@ -115,7 +115,7 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 
 ## 変換保証
 
-URP の標準 Shader（手書き17本、SSAO、Decal Graph）、URP 同梱の Graph、TMP の原本の Graph、VFX の出力は、生成のたびに判定が付きます。判定は生成器を包む門（`OmniShaderGenerator.Generate`／`GenerateSsao`）の中でだけ作り、利用者と同じ変換器で生成した物だけが対象です。自作の Shader と Graph には判定がありません（表示もしません）。
+URP の標準 Shader（手書き17本、SSAO、Decal Graph）、URP 同梱の Graph、TMP の原本の Graph、VFX の出力は、生成のたびに判定が付きます。判定は生成器を包む門（`OmniShaderGenerator.Generate`／`GenerateSsao`）の中でだけ作り、利用者と同じ変換器で生成した物だけが対象です。自作の Shader と Graph には、この判定がありません（表示もしません）。自作には別の機械判定があり、Shaders タブの状態アイコンで示します（下の「自作 Shader の機械判定と AI 変換依頼」）。
 
 - 保証の意味（2026-10-09 のユーザー判断）: 保証は**変換が再現すること**、つまり変換の入力（元とその include の閉包、規約、Omni の約束の版）が検証済みのものと同じなら、検証済みと同じ出力になることです。**見た目の正しさの保証ではありません。** 見た目は、表を作るときの比較 Scene の採点で確かめた範囲の事実で、判定には入りません。「検査のみ合格」は、この再現を確かめられないという意味で、見た目の誤りが見つかったという意味ではありません。
 - 視線の警告（上の「視線（View Direction）」）は見た目についての別の軸で、判定と独立です。保証済みの Graph にも出ます。例: URP 同梱の SpeedTree の Graph 2本（`SpeedTree8_PBRLit`、`SpeedTree9_URP`）は「保証済み」ですが、Sub Graph の中の視線を変換器が直せないので、視線の警告が出ます。保証が言うのは、その写し（ラスタの視線のまま残る使い方を含む）が検証済みと同じに作られることで、その視線が論理視線になることではありません。結果を確かめたら、Shaders タブの「確認済みにする」で警告を止めます。
@@ -158,6 +158,19 @@ URP の標準 Shader（手書き17本、SSAO、Decal Graph）、URP 同梱の Gr
   4. 比較 Scene を最新にして（`build-standard-urp-verification`、`build-shader-graph-module-verification`、VFX の Module）、`update-conversion-guarantees`（`urp,graph`）と `update-conversion-guarantees:vfx` を、組み込み版の `universal-config`（開発 Project の埋め込み版は削除済み）で流し、Gate を通す。Editor は同時に1つなので、版ごとに直列で行う。
 - 引退: Unity 公式のサポートが終わった版の URP と VFX の規約は `retired` にし、引退した規約しか合わない元は変換不能になります。サポート中のどのエディタにも入っていない ugui の TMP の規約も引退させます。
 - Omni の約束（`Assets/Omni/Runtime/Sharders`）を変えたとき: 保証表の全ての行が「検査のみ合格」に下がるので、サポート中の全ての版で表を作り直します。
+
+## 自作 Shader の機械判定と AI 変換依頼
+
+利用者が編集できる自作の Shader と Graph（`Assets/` の下と、埋め込み／ローカル package の `.shader`／`.shadergraph`。`OmniCustomShaderJudge.IsUserOwnedCustom`）は、変換保証の対象外です。代わりに、Omni Manager の Shaders タブが機械判定を出し、失敗した自作 Shader の AI への変換依頼を支えます。プロンプトの正本は `Assets/Omni/Documentation/CustomShaderAiPrompt.md`、利用者向けの手順は `CustomShaderGuide.md` の「ManagerからAIに変換を依頼する」です。
+
+- 判定（`OmniCustomShaderJudge`）: ShaderLab は J1（`OmniShaderPipelineValidator.TryValidateText`）、J2（`OmniShaderGenerator.PatchText` の Pass ごとの診断。ShadowCaster／Meta 以外は `Injected` か `SkippedAlreadyInjected` のみ。URP が使わない予備の SubShader は外す）、J3（`OmniSilentWarpScanner`。`mul(UNITY_MATRIX_VP|MVP,`、`UnityObjectToClipPos`、`GetParticleVertexPositionInputs`、`TransformWorldToHClip` を Pass 本体、`HLSLINCLUDE`、届く自作 include から検出し、承認した検出は除く）、J4（`OmniShaderGenerator.Generate`）、J5（生成物が `PatchText` の出力と一致）、J6（`OmniGeneratedShaderCompileCheck`。全 Pass の頂点と fragment を既定の keyword でコンパイル）。Shader Graph は G1（`TryValidatePath`）、G2（注入。失敗の理由は `RadialMaterialPreparationService` が覚える）、G3（`OmniGraphViewWarnings`）、G4（コンパイル）と、警告だけの G5（Custom Function の自作 HLSL がカメラ位置を直接読む）です。
+- 事前判定（`PreJudge`）は副作用が無く軽い（生成もコンパイルもしない）ので、Shaders タブの更新で使います。合格しても「変換済み」にしません。完全な判定（`Judge`）の合格だけが「変換済み」で、コンパイルを飛ばした合格（`SkipCompile`）や、中断された判定（`Cancelled`、合否不明）は「変換済み」にも失敗にもしません。結果は `OmniJudgeReport`（`judge.json`）で、元の指紋と出力の指紋を持ちます。
+- 状態（`OmniAiConversionState.Evaluate`、純粋関数）: 変換不能、AI依頼中、AI判定: 対応不可、AI修正後も変換不能（n回目）、変換済み・未確認、確認済み。機械判定が最終です。確認済みは、プロジェクトのアセット `OmniCustomShaderConversionConfirmations`（Git で共有、Undo 可）が持つ（元の指紋、出力の指紋、判定の版）と一致するときです。元か出力か判定の版が変わると青へ戻ります。判定の版（`CurrentJudgeSchema`）は、J／G の規則を変えて過去の合格を信用できなくなったときに上げます。
+- 窓口（`OmniAiConversionCoordinator`）: Shaders タブが覚える状態（`OmniAiShaderView`）の更新、事前判定の順番待ち（Editor の更新で少しずつ消化）、依頼（`PrepareRequest`／`CommitRequest`）、結果の取り込み（`IngestResult`）、確認、検出の承認、退避から戻す。GUI の描画中は覚えた結果を読むだけで、判定も走査もしません（`OmniAiConversionGuiContractTests`）。Unity への口は `IOmniAiConversionEnvironment` で、テストは判定器を差し替えます。
+- 見張り（`OmniAiWatcherCore`、取り付けは `OmniAiConversionWatcher`）: `AssetPostprocessor` で依頼の見張る対象の変更を積み、依頼中だけ約1秒ごとに `result.json` と更新時刻を見ます。最後の変更から3秒（`OmniAiWatcherRules.QuietSeconds`）静かになったら完全な判定を順番待ちへ積みます（`OmniManagerSceneRefreshState` が更新回数で数えるのに対し、秒で数える `OmniAiDebounce`）。`Assets/Radial` は無視します。コンパイル中、更新中、Play 中は待機を保ち、Unity が背面のときは更新時刻が変わった見張る対象を `ImportAsset` で1つずつ取り込みます。
+- 保存: 個人の作業記録は Git の外の `UserSettings/Omni/AiConversion/<元の Shader の GUID>/`（`request.json`、`judge.json`、`result.json`、`snapshots/<試行回数>/`）。確認済みと承認した検出は、上のアセット（Git で共有）。
+- 実験的機能: Deferred 専用の URP 自作 Shader に UniversalForward の Pass を足す振り分け I は、`OmniManagerUserSettings.ExperimentalDeferredConversion`（EditorPrefs、既定は無効）が有効な依頼にだけ、プロンプトと結果 JSON の検査に現れます。アイコンに「β」が付きます。
+- 自作 Shader の検証用の fixture は `Assets/Development/Tests/Fixtures/CustomShaders/`（配布物に含めない）。
 
 ## 描画・深度・照明
 
@@ -265,4 +278,4 @@ URPとRadialを並べて見比べる検証Sceneは、全ての列で元のMateri
 
 ## 検証
 
-Generator変更時は、対応するcorpus、sidecar materializer、ShaderGraph harness、Terrain shader closure、命名契約、Material収集テストを選びます。実行入口と結果の扱いは [Verification.md](Verification.md) を参照してください。生成物が存在すること、文字列置換が成功すること、画像が背景だけで一致することは、変換契約の十分な証拠ではありません。
+Generator変更時は、対応するcorpus、sidecar materializer、ShaderGraph harness、Terrain shader closure、命名契約、Material収集テストを選びます。自作Shaderの機械判定とAI変換依頼を変えたときは、`Omni.Editor.Manager.Tests` の `OmniCustomShaderJudgeTests`、`OmniSilentWarpScannerTests`、`OmniGeneratedShaderCompileCheckTests`、`OmniCustomShaderConversionConfirmationsTests`、`OmniAiConversion*Tests`、`OmniAiPrompt*Tests` を選びます（一覧と実行方法は [Verification.md](Verification.md)）。実行入口と結果の扱いは [Verification.md](Verification.md) を参照してください。生成物が存在すること、文字列置換が成功すること、画像が背景だけで一致することは、変換契約の十分な証拠ではありません。

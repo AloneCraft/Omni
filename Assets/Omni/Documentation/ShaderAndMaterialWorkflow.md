@@ -47,7 +47,7 @@ URP標準の2D Shaderを使う材質は、変換も診断表示もせず標準�
 
 ### 変換保証の表示
 
-標準URPのShader、URP同梱のGraph、TMPの原本のGraph、VFXは、対数版を作るたびに、Omniが検証した変換と同じかどうかを判定します。お使いの独自Shaderには判定が無く、何も表示しません。
+標準URPのShader、URP同梱のGraph、TMPの原本のGraph、VFXは、対数版を作るたびに、Omniが検証した変換と同じかどうかを判定します。お使いの独自Shader（自作）には、この変換保証の判定が無く、何も表示しません。自作Shaderの状態は、下の「Shadersタブ」の状態アイコン（機械判定とAI変換依頼）で示します。
 
 - 保証の意味: 保証は、変換が再現すること（変換の入力が検証済みのものと同じなら、検証済みと同じ出力になること）です。見た目の正しさの保証ではありません。
 - 保証済み: Omniが検証したUnityとパッケージの組と同じ変換です。表示はありません。
@@ -130,6 +130,8 @@ Shadersタブは、ロード済みScene（または`Assets`全体）が使うSha
 
 - 状態は、`生成済`（対数版がある）、`対応済`（Shader自身がRadial変換を実装していて生成不要。例: Radial変換を自分で組み込んだ独自Shader）、`未生成`、`要再生成`（生成物が現在の生成器の出力と食い違う）、`不正`（Omniの対数Shaderと同じ名前で別GUIDのShaderを参照）、`スキップ`（変換の対象外）です。`対応済`の判定は切替処理と同じ`_RadialGlobal_UseRadialTransform`の宣言です。
 - 「生成が必要なものだけ表示」は`未生成`と`要再生成`だけに絞る表示フィルターです。
+- 自作Shader（`Assets/`の下と、埋め込み／ローカルpackageの`.shader`と`.shadergraph`）の行には、状態の文字とは別に、状態の右端（警告アイコンの左）に**AI変換依頼の状態アイコン**が出ます: 赤＝変換不能、黄＝AI依頼中、灰＝AI判定: 対応不可、赤と数字＝AI修正後も変換不能（n回目）、青＝変換済み・未確認、緑＝確認済み。完全な機械判定（生成とコンパイルまで）に合格したものだけが青になり、事前の検査だけの合格はアイコンを出しません。`生成済`でも機械判定に合格していなければ赤です（状態の文字は変わりません）。行を選ぶと、一覧の下に「AI 変換依頼」の欄が出ます（最初の失敗、判定の詳細、チャット用・エージェント用のプロンプトのコピー、AIの返事の取り込み、再判定、確認済みにする、誤検出の承認、退避から戻す、実験的なDeferred）。判定は描画の外で行い、一覧の位置は欄の内容で動きません。意味と手順は`CustomShaderGuide.md`の「ManagerからAIに変換を依頼する」を参照してください。
+- 依頼中と未確認が1件でもあるとき、Manager上部の通知に「AI依頼中 n件 / 変換済み・未確認 n件」が出ます。Materialsタブの詳細欄の「ShadersタブでAI変換を依頼」は、そのMaterialの元のShaderが自作のときだけ出て、この欄へ移ります。
 - 「Camera MotionVectors / SSAO」の折りたたみ欄は、URPの共有resource（画面全体のCamera MotionVectors Shaderと、SSAOのShader）がOmni版かどうかを示します。対数の深度を論理位置へ戻してから計算するOmni版でないと、RadialCameraを含むSceneのPlayer Buildは止まります。対数への切替が完了すると自動で接続します（Omni版はRadialCameraの無いCameraでは標準と同じ計算をするため、標準へ戻しても外しません）。URP標準以外の値へ他者が変えている場合は上書きせず、理由をManager上部に警告として出します。欄内のボタンで手動の導入とURP標準への復元もでき、結果はタブ内のログに出ます。
 - URPのScreen Space Shadows Renderer featureを使うRendererは、対数への切替でそのfeatureのShaderをOmni版（`Hidden/Omni/Radial Screen Space Shadows`）へ自動で差し替えます（標準へ戻すと元へ戻します）。差し替えないと対数の描画で影が消えるため、接続していない有効なfeatureがある場合はPlayer Buildが止まります。他者が別のShaderを設定している場合は上書きせず、理由を警告に出します。
 - 「パッチの無いVFX: N件（全M件）」の折りたたみ欄は、プロジェクトの全VFX（Packagesを含む）のうち、表示用ShaderにRadialのパッチが無いものの数と、そのパスを示します。Omniが自動で取り込み直すのは、ロード済みSceneとBuild SettingsのRadial Sceneが使うVFXだけです（下の「独自Shader、Shader Graph、VFX」）。Resources・Addressables・コードからだけ読み込むVFXをRadialCameraで使うときは、「パッチの無いVFXを全部取り込み直す…」を押してください（確認のあと、まとめて1回で取り込み直します。結果はタブ内のログに出ます）。

@@ -13,8 +13,15 @@
 
 貼ってはいけないもの: `Assets/Radial/`の生成物（再生成で上書きされる写しです。正解としても、編集対象としても渡さない）、OmniのHLSL（`RadialInject.hlsl`など。変換器が注入するので、AIには要りません）、個人のパスやマシン固有の情報。
 
+Omni Managerの「Shaders」タブからは、このプロンプトに対象のファイル、失敗の理由、Omniが機械判定する条件を足したものを、「チャット用にコピー」（全文を埋め込む）と「エージェント用にコピー」（パスだけを渡し、保存を検知して自動で再判定する）で取り出せます。取り出すときは、この文書の次の目印の間を読み込みます。**目印と、その間の見出し（`# 対象`など）の名前は変えないでください。**
+
+- `<!-- omni:ai-prompt begin -->`と`<!-- omni:ai-prompt end -->`: 下の「プロンプト」の本体。手で貼るときも、これを使います。
+- `<!-- omni:ai-prompt-manager begin -->`と`<!-- omni:ai-prompt-manager end -->`: Omni Managerからの依頼にだけ足す節（結果JSONの形式など）。手で貼るときは要りません。
+- `<!-- omni:ai-prompt-experimental begin -->`と`<!-- omni:ai-prompt-experimental end -->`: Managerの実験的機能を有効にした依頼にだけ足す節。
+
 ## プロンプト
 
+<!-- omni:ai-prompt begin -->
 ````text
 あなたはUnity（6000.6、URP 17.6、Forward／Forward+）のShaderを書き換える専門家です。
 Omniという対数描画（Radial）のパッケージが、Shaderを自動で変換します。あなたの仕事は、私のShaderを「Omniの変換器が通せるURPのHLSL」に整えることです。
@@ -26,7 +33,7 @@ Omniの内部の関数を自分で書いたり、Radialの写像を再実装し�
   他のMaterial、Scene、Assets/Radialの生成物は、変更も参照もしない。Packages内やOmniのパッケージ内のファイルは、編集も複製もしない（#includeで読み込むのは構わない）。
 - 不変にするもの: 見た目、Propertiesの名前・型・既定値、shader keyword、Passの名前と順序、描画状態（Cull／ZWrite／ZTest／Blend／Stencilなど）、既存のTags、LOD。
   ただし、次は規則に従って行う変更として例外にする: 規則1（Hidden/の名前の変更）、規則3（RenderPipelineタグの追加）、規則4（Core.hlslのincludeの追加）、規則8（#pragma targetの追加と、頂点関数の形の整え）、規則9（相対includeのパスの整え）、規則14（URPへの移植に必要なkeywordの追加）。
-- 私の目的: <例: 距離10 km以上の遠景でも崩れずに描きたい／Built-inのShaderをURPへ移したい>
+- 私の目的: <例: 距離10 km以上の遠景でも崩れずに描きたい>
 
 # 守る規則
 1. Shader名を`Hidden/`で始めない。Omniが作るShader名（`Omni/Radial/`に元のShaderのパスを続けた名前）や、Omniに同梱のShaderと同じ名前にしない。
@@ -36,7 +43,9 @@ Omniの内部の関数を自分で書いたり、Radialの写像を再実装し�
 4. Core.hlslを、`#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"`の形で、引用符つきで、`#if`の外に、頂点関数の呼び出しより前にincludeする（Pass本体かHLSLINCLUDEのどちらでもよい）。
    HLSLINCLUDEに置くのはCore.hlslのincludeまでにし、頂点関数（`TransformObjectToHClip`などを呼ぶ関数）はHLSLINCLUDEに書かない。
 5. 頂点のクリップ座標は`TransformObjectToHClip(positionOS)`か`GetVertexPositionInputs(positionOS).positionCS`で作る。
-   `mul(UNITY_MATRIX_VP, …)`、`mul(UNITY_MATRIX_MVP, …)`、`UnityObjectToClipPos`、`GetParticleVertexPositionInputs`、`TransformWorldToHClip(TransformObjectToWorld(…))`は使わない。
+   `mul(UNITY_MATRIX_VP, …)`、`mul(UNITY_MATRIX_MVP, …)`、`UnityObjectToClipPos`、`GetParticleVertexPositionInputs`は使わない。
+   **`TransformWorldToHClip`は、ShadowCasterとMeta以外のPassでは、引数が何であっても使わない**（`TransformWorldToHClip(TransformObjectToWorld(…))`の形も、`GetVertexPositionInputs`が返したpositionWSを渡す形も含む）。Pass本体、`HLSLINCLUDE`、Passから届く自作.hlslのどこに書いてあっても同じ。Omniは、これらの書き方を機械判定で見つけて失敗にする。
+   ワープと関係ない使い方（例: fragmentでの画面効果）をどうしても避けられないときは、使わずに済む形にできないかを先に検討し、できなければ、この規則をUNKNOWNとして、使った場所を「人が判断すべき箇所」に書く（人が「この検出は誤り」と承認できる）。
    **この規則は、ShadowCasterとMetaのPassには適用しない。** それらのPassは、元のクリップ変換（例: `TransformWorldToHClip(ApplyShadowBias(…))`）をそのまま残す。
 6. `GetVertexPositionInputs`、`TransformObjectToHClip`、`TransformWorldToHClip`を`#define`／`#undef`しない（`HLSLINCLUDE`の中も含む）。
 7. Texture／Samplerを除く全Property（`_ST`、`_TexelSize`を含む）を`CBUFFER_START(UnityPerMaterial)`に入れ、全Passで同じ宣言にする。Texture／Samplerはcbufferの外に置く。
@@ -64,7 +73,7 @@ Omniの内部の関数を自分で書いたり、Radialの写像を再実装し�
 
 - H. `_RadialGlobal_UseRadialTransform`をPropertyとして宣言している（Radialの変換を自前で実装した上級経路）: 書き換えず、「Omniは深度・照明の契約を検査しない上級経路で、変換も検証もしない」と報告する。
   `RadialInject.hlsl`をincludeしているだけでPropertyの宣言が無いものは、書き換えず、「Radialの手書き実装として扱われうる。Omniは契約を検査しないので、変換の結果は未確認」と報告する。
-- F. 2D、Deferred専用、HDRP専用: 書き換えず、対応できない理由を報告する。
+- F. 2D、Deferred専用、HDRP専用: 書き換えず、対応できない理由を報告する。HDRP専用はサポート外で、報告だけにする（HDRP用の書き換えを提案しない）。
 - G. 次のどちらか。
   - TextMesh ProのShaderLab: 書き換えず、報告に「TMP_SDF-URPのLit／UnlitのShader Graphを使うか、代わりのShaderを登録する」という選択肢を添える。
   - 手書きの全画面（ポスト／Blit）のうち、URPのポスト用ヘッダ（`PostProcessing/Common.hlsl`など）を使うもの: 書き換えず、報告に「Shader GraphのFullscreenへ移す」という選択肢を添える。代わりのShaderの登録は、全画面の解決にならない。Core.hlslとフック名だけで書いた全画面Passは、変換されてワープが入るので、ここには当たらず、Aとして扱う。見た目の確認が必要だと報告する。
@@ -74,8 +83,8 @@ Omniの内部の関数を自分で書いたり、Radialの写像を再実装し�
   書き換えず、「Omniが自動で変換する。ただしステンシルの実描画は未確認なので、人が確かめる」と報告する。
   満たさない固定機能は、Eに入れずBへ回す。
 - B. 色を書く固定機能（`SetTexture`／`Lighting`／`Color`／`Fog`／`GrabPass`）、またはURP用のSubShaderが無いCGPROGRAM（Built-in形式）、またはEの条件を満たさない固定機能:
-  同じPropertiesと描画状態のURP HLSL Shaderを、別名で新しく書く。名前は`Hidden/`で始めない。元の全Propertyを同名・同型で宣言する。
-  登録手順（`Create > Omni > Radial Shader Substitutes`で、sourceに元、substituteに新しいShader）を最後に書く。
+  Built-inのShaderはサポート外。**書き換えず、報告だけにする**（別名のShaderを新しく書くこともしない）。
+  報告には、見つけた形（`SetTexture`、`Lighting`、`CGPROGRAM`など。どのPassのどの行か）と、人が選べる道（URP用のHLSL Shaderとして人が書き直す、またはShader Graphへ移す）を書く。
 - C. インラインの自作Lit（照明を`.shader`の中で自分で計算している、または`UniversalFragmentPBR`などを自分で呼んでいる）:
   書き換えず、報告する。選択肢は「Shader GraphのLitへ移す」か「URPのPassファイルを使う形へ作り直す」で、作り直しは人が判断する。
 - A. 上のどれにも当たらない通常のURP HLSL（頂点を自前の行列で作っているものも含む）: 規則に合わない箇所（特に規則5）だけ、最小に直す。すでに規則を満たしているなら、「変更なし」と報告する。
@@ -88,14 +97,122 @@ Omniの内部の関数を自分で書いたり、Radialの写像を再実装し�
 
 # 出力の形式
 1. 振り分けの結果（A〜Hのどれか、判定の順で最初に当たったもの、理由）。
-2. Shaderを出すのは、規則のFAILが1つも無く、かつ、Bの代わりのShader、またはAで変更があった場合に限る。それ以外（C、D、E、F、G、H、Aで変更なし、規則のFAILで断念した場合）は、Shaderを出さず、「書き換えない」または「変更なし」と書く。
+2. Shaderを出すのは、規則のFAILが1つも無く、かつ、Aで変更があった場合に限る。それ以外（B、C、D、E、F、G、H、Aで変更なし、規則のFAILで断念した場合）は、Shaderを出さず、「書き換えない」または「変更なし」と書く。
    Shaderを出す場合は、書き換えたShaderの全文（変更が必要なら、自作.hlslも全文）。
 3. 元との差分の一覧（何をなぜ変えたか）。Shaderを出した場合だけ。
 4. 上の規則1〜14ごとの結果: PASS／FAIL／UNKNOWN／N/A（規則の対象外。固定機能のEや、Shader Graphなど、規則が当たらないもの）。FAILとUNKNOWNには理由を書く。規則のFAILで断念した場合は、FAILの規則と理由を必ず書く。
-5. 人が判断すべき箇所: 規則13で列挙した`positionWS`の箇所、規則12で借りているPass（UsePass）と参照先のShader名（Dependency）、規則14の例外（Render Objects）、断念の理由と選択肢。
+5. 人が判断すべき箇所: 規則13で列挙した`positionWS`の箇所、規則5でUNKNOWNにした`TransformWorldToHClip`などの使用箇所、規則12で借りているPass（UsePass）と参照先のShader名（Dependency）、規則14の例外（Render Objects）、断念の理由と選択肢。
 6. 「Unityで未コンパイル・未実行」であることと、未確認の事項。
-7. 代わりのShaderを作った場合は、登録手順。
 ````
+<!-- omni:ai-prompt end -->
+
+## Omni Managerが足す節
+
+手で貼るときは要りません。Omni Managerが、依頼ごとに必要な節だけを、上のプロンプトの後ろへ足します。
+
+### 結果JSONと作業の進め方
+
+<!-- omni:ai-prompt-manager begin -->
+````text
+# エージェントとして作業するとき
+あなたは私のプロジェクトのファイルを直接読み書きできる。次の順に作業する。
+1. 「対象」に書いたファイルを読む。#includeされているURPのファイルも、必要なら読んでよい（編集はしない）。
+2. 「状況別の振り分け」で振り分けを決める。
+3. 書き換えが必要で、規則のFAILが1つも無いときだけ、「変更してよいファイル」を直接編集して保存する。新しいファイルは、対象と同じフォルダに、拡張子が.shader／.hlsl／.shadergraphのものだけ作ってよい。
+4. 書き換えないとき（Aで変更なし、B〜H、規則のFAILで断念した場合）は、ファイルを1つも変更しない。
+5. 作業の最後に、「結果JSONの形式」のJSONを、指定のパスへ保存する。結果JSONを書くのは、すべてのファイルの保存が終わった後の、最後の1回だけ。
+6. 保存が終わったら、作業を終える。Unityを操作したり、コンパイルや実行を待ったりしない。Omni Managerが保存を検知して、自動で再判定する。
+最終の返事は短くする: 振り分けの結果、変更したファイル、人が判断すべき箇所、「Unityで未コンパイル・未実行」であること。Shaderの全文は、ファイルに保存したので返事には書かない。
+
+# チャットで答えるとき
+上の「出力の形式」に従って答えたうえで、返事の最後に、「結果JSONの形式」のJSONを、```json で囲んだブロック1つとして付ける。ブロックは返事に1つだけにする。JSONの中にコメントや省略記号（...）を書かない。
+
+# 結果JSONの形式
+結果は、次のキーを持つJSONオブジェクト1つで書く。キー名と、決まった値の綴りは、ここに書いたとおりにする。
+```json
+{
+  "schema": "omni.ai-conversion-result/1",
+  "source": "Assets/Example/Foo.shader",
+  "attempt": 1,
+  "route": "A",
+  "routeReason": "通常のURP HLSL。規則5に合わない箇所だけ直した。",
+  "action": "modified",
+  "modifiedFiles": ["Assets/Example/Foo.shader"],
+  "rules": [
+    { "id": 1, "result": "PASS", "reason": "" },
+    { "id": 2, "result": "PASS", "reason": "" },
+    { "id": 3, "result": "PASS", "reason": "" },
+    { "id": 4, "result": "PASS", "reason": "" },
+    { "id": 5, "result": "PASS", "reason": "" },
+    { "id": 6, "result": "PASS", "reason": "" },
+    { "id": 7, "result": "PASS", "reason": "" },
+    { "id": 8, "result": "PASS", "reason": "" },
+    { "id": 9, "result": "PASS", "reason": "" },
+    { "id": 10, "result": "N/A", "reason": "照明のPassファイルを使わない" },
+    { "id": 11, "result": "PASS", "reason": "" },
+    { "id": 12, "result": "PASS", "reason": "" },
+    { "id": 13, "result": "UNKNOWN", "reason": "positionWSをノイズに使っている" },
+    { "id": 14, "result": "PASS", "reason": "" }
+  ],
+  "humanDecisions": [
+    { "kind": "positionWS", "location": "Assets/Example/Foo.shader:120", "detail": "positionWSをノイズの座標に使っている" }
+  ],
+  "unverified": ["Unityで未コンパイル・未実行"],
+  "graph": { "mode": "", "customFunctionFiles": [], "steps": [] },
+  "experimental": false
+}
+```
+- schema: 上の文字列そのまま。
+- source: 「対象」に書いたShaderのパスそのまま。
+- attempt: 「今回の状況」に書いた試行回数の数字。
+- route: 振り分けの記号1文字（A〜H。実験的な振り分けIが示されている依頼では、Iも）。
+- routeReason: その振り分けにした理由。
+- action: ファイルを書き換えた（チャットでは、返事にShaderを出した）なら"modified"、書き換えないなら"none"。"none"のとき、modifiedFilesは空にする。
+- modifiedFiles: 書き換えた、または新しく作ったファイル。「変更してよいファイル」の中のものか、対象と同じフォルダの新しいファイルだけ。
+- rules: 規則1〜14を、1つずつ、ちょうど1回。resultは"PASS"、"FAIL"、"UNKNOWN"、"N/A"のどれか。FAILとUNKNOWNでは、reasonを必ず書く。
+- humanDecisions: 人が判断すべき箇所。kindは分類（例: "positionWS"、"usePass"、"dependency"、"silent-warp"、"render-objects"、"lighting"、"other"）、locationは"ファイルのパス:行"、detailは内容。
+- unverified: 確かめられていない事項を、1事項1文字列で。
+- graph: Shader Graphのときだけ使う。modeは"direct"（.shadergraphを直接編集した）か"manual"（手順書にした）、customFunctionFilesはCustom Function Nodeの.hlsl、stepsは手順書の手順（1手順1文字列）。Shader Graphでなければ、modeを""、customFunctionFilesとstepsを空にする。
+- experimental: 実験的な振り分けIを使ったときだけtrue。
+- パスは、プロジェクトからの相対パスで、区切りは/。絶対パス、..、バックスラッシュ、ドライブ名、個人のフォルダ名は書かない。
+
+# Shader Graphの視線の直し方
+視線を使う箇所の直し方。直接編集するときも、手順書にするときも、これに従う。
+- 第一案（勧める）: Custom Function Nodeの中で`_WorldSpaceCameraPos`などから視線を作っているなら、そのノードにVector3の入力を足し、その入力へ、WorldのView Directionノードをつなぐ。Omniは、そのView Directionノードを論理視線へ自動で差し替える。Radialの関数を自分で書くことにはならない。
+- 第二案（第一案が使えないときだけ。画素段（fragment）に限る）: `#ifdef OMNI_RADIAL_WARP_NODE_INCLUDED`で囲んだ分岐。この分岐は、頂点段では、includeの順のせいで黙って効かない。頂点段のCustom Function Nodeには使わない。
+- 直せないもの（View Vector、TangentのView Direction、Parallax、Sub Graph内の視線の使用など、ノードの意味が変わるもの）は、書き換えず、人が判断すべき箇所に書く。
+
+# Shader Graphを直接編集するとき
+対象は.shadergraph（JSON）。規則1〜14はShaderLab用なので、Custom Function Nodeの自作.hlslに当たるもの（規則4、5、6、13など）だけ適用し、当たらないものはN/Aにする。
+1. 「Omniが機械判定する条件」のG1〜G5と、「今回の状況」の失敗の理由、Graphのノード要約から、直す箇所を決める。直し方は、「Shader Graphの視線の直し方」に従う。
+2. .shadergraphのJSONを直接編集するときは、JSONを壊さない: 新しいオブジェクトのm_ObjectIdは、既存と重複しない新しいGUID（ハイフンなしの32桁の16進）にする。ノード、スロット、エッジ（m_Edges）は、既存のものと同じ形で書く。参照されなくなったオブジェクトを残さない。関係ないノードの位置、名前、Propertyの参照名は変えない。
+3. JSONの形式に自信がない編集は、行わない。その場合は、ファイルを変更せず、「Shader Graphの手順書」の形で答える（結果JSONのgraph.modeを"manual"にする）。
+4. 結果JSONのgraph.modeは"direct"にし、Custom Function Nodeの.hlslを変更したら、graph.customFunctionFilesに書く。
+
+# Shader Graphの手順書
+Graphのファイルは編集しない（Custom Function Nodeの.hlslの編集も、人の手順として書く）。人がShader Graphエディタで行う手順を、番号付きで書く。
+- 1手順は1つの操作にする（「ノードAを追加する」「ノードAの出力Xを、ノードBの入力Yにつなぐ」）。ノード名とポート名は、Shader Graphに表示される名前にする。
+- 視線を使う箇所の直し方は、「Shader Graphの視線の直し方」に従う。Vector3の入力を足したCustom Function Nodeには、変更後の.hlslの全文も添える。
+- 直せないものは、手順にせず、人が判断すべき箇所に書く。
+- 結果JSONは、actionを"none"、modifiedFilesを空、graph.modeを"manual"にし、手順を1手順1文字列でgraph.stepsに入れる（返事の本文にも同じ手順を書く）。
+````
+<!-- omni:ai-prompt-manager end -->
+
+### 実験的な振り分け
+
+<!-- omni:ai-prompt-experimental begin -->
+````text
+# 実験的な振り分けI
+この依頼では、実験的な振り分けIを使う。判定の順は I → H → F → G → D → E → B → C → A とし、上の振り分けFの「Deferred専用」に当たるものは、Fではなく次のIとして扱う（2DとHDRP専用は、Fのまま、報告だけにする）。
+- I. （実験的）`UniversalGBuffer`（Deferred）のPassだけを持ち、`UniversalForward`／`UniversalForwardOnly`のPassが無い、URPの自作Shader:
+  規則11の「書き換えずに報告する」の例外として、`UniversalForward`のPassを1つ足す。
+  - 足すPassの`LightMode`は`UniversalForward`にし、Nameは既存のPassと重ならない名前にする。足すPassにも規則1〜9を適用する。
+  - 頂点側は、GBuffer Passと同じ頂点関数と入力structの形にする。Properties、UnityPerMaterial、描画状態（Cull／ZWrite／ZTest／Blendなど）は、GBuffer Passと同じにする。
+  - fragmentは、GBuffer Passが計算している表面（ベース色、法線、エミッション、スムースネス、メタリックなど）から、色を1つ返す。照明は、規則10に従って、URPのPassファイルを使う形にできるときだけ使う。できないときは、照明を再現せず（ベース色とエミッションだけ）、見た目が変わることを「人が判断すべき箇所」にkind "lighting"で書く。
+  - 元のGBuffer Pass、ShadowCaster、DepthOnly、Metaなど、既にあるPassは変更しない。
+  - 結果JSONは、routeを"I"、experimentalをtrueにする。出力の形式の1では、振り分けの結果にIも使ってよい。
+````
+<!-- omni:ai-prompt-experimental end -->
 
 ## 上級経路について
 

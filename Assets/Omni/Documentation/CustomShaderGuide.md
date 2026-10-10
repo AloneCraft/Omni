@@ -5,14 +5,14 @@
 
 1. 「どの方法を選ぶか」（振り分け表）で、自分のShaderの種類を確かめる。
 2. 手書きShaderなら「手書きShaderの書き方」、Shader Graphなら「Shader Graphの書き方」を読む。
-3. 変換できないときは「変換できないときの対処」。最後の手段として、AIに書き換えさせる方法を別紙`CustomShaderAiPrompt.md`に用意しています。
+3. 変換できないときは「変換できないときの対処」。最後の手段として、AIに書き換えさせる方法があります。Omni ManagerのShadersタブから依頼する方法は「ManagerからAIに変換を依頼する」、手で貼るプロンプトは別紙`CustomShaderAiPrompt.md`です。
 4. どの方法でも、最後に「対数に対応したと判断する方法」で確かめる。**変換が通ったことと、対数で正しく描けることは別です。Consoleに診断が無いことは、ワープされたことの証拠になりません。生成されたShaderを開いて確かめてください。**
 
 ## このガイドの前提
 
 - 対象は Unity 6000.6／URP 17.6 の **Forward と Forward+** です。Deferred、2D、Built-in Render Pipeline、HDRP の Shader は対象外です。Radialの複製Pass（URPのForward、DepthOnly、DepthNormalsの複製）は Shader Model 4.5 を必要とします（契約の一覧は`ShaderApi.md`）。
 - 「変換」とは、対数への切替（Omni Manager上部の「対数レンダリング（Logarithmic Rendering）」）のときにOmniが、元のShaderを書き換えずに、Radial対応の写しを生成することです。Shader・Shader Graphの写しは`Assets/Radial/User/`以下へ（先頭の`Assets/`か`Packages/`を外した相対パスで）、差し替え先になるURPのPassファイルの複製は論理パスを保って`Assets/Radial/Hlsl/`以下へ生成されます。元のファイルは変わりません。標準へ戻すと元のShaderへ戻ります。
-- 「変換保証」の判定（保証済み／検査のみ合格／変換不能）が付く対象は、標準のURP Shader 17本とSSAO、URP同梱のShader Graph 5本とDecal、VFX資産、そして TMP_SDF-URP の Shader Graph の一部です。TMP_SDF-URP は、ugui 2.6.0 の原本（Lit／Unlit）と本文が一致する写しだけが判定の対象になり、編集した写しや別の版は自作と同じ扱いで、判定が付きません。このうち「保証済み」になりうるのは、標準のURP ShaderLab 17本、Shader Graph 5本、VFX資産で、Decal、SSAO、TMP_SDF-URP は現在の保証表では「検査のみ合格」止まりです。TextMesh Pro の ShaderLab 版（`TextMeshPro/…`）は変換せず拒否します。**自作のShaderとShader Graphには判定が付きません。** そのため、対策したあとの確認は、この文書の最後の手順で利用者が行います。
+- 「変換保証」の判定（保証済み／検査のみ合格／変換不能）が付く対象は、標準のURP Shader 17本とSSAO、URP同梱のShader Graph 5本とDecal、VFX資産、そして TMP_SDF-URP の Shader Graph の一部です。TMP_SDF-URP は、ugui 2.6.0 の原本（Lit／Unlit）と本文が一致する写しだけが判定の対象になり、編集した写しや別の版は自作と同じ扱いで、判定が付きません。このうち「保証済み」になりうるのは、標準のURP ShaderLab 17本、Shader Graph 5本、VFX資産で、Decal、SSAO、TMP_SDF-URP は現在の保証表では「検査のみ合格」止まりです。TextMesh Pro の ShaderLab 版（`TextMeshPro/…`）は変換せず拒否します。**自作のShaderとShader Graphには、この変換保証の判定は付きません。** 代わりに、Omni ManagerのShadersタブが自作Shaderを機械判定して、状態アイコンで示します（「ManagerからAIに変換を依頼する」）。ただし機械判定の合格は、対数で正しく描けることの証明ではないので、対策したあとの確認は、この文書の最後の手順で利用者が行います。
 - この文書は、変換器・検証器・生成器のコードと、既存の文書・テストの読み取りから書いています。Unityで一つ一つ動かして確かめたものではありません。「（推測）」は、読み取りからの導出で、実機で確かめていないことです。Shader Graphの画面の名称や操作は、版によって変わるので、Unityで確かめてください。取りこぼしがあるかもしれないので、最後の確認手順を省かないでください。
 - Omni Managerの表示は、既定ではEditorの言語に従います。この文書では、日本語の名称に英語の名称を添えます。
 
@@ -48,7 +48,7 @@
 | 画素ごとの深度が必須（レイマーチ、体積、殻メッシュの光線追跡） | Shader GraphのFullscreen（Depth Write）を検討する。足りなければ上級経路（Radialの変換を手で実装する経路。`CustomShaderAiPrompt.md`の「上級経路について」を参照。人が責任を持って書く） | 利用者自身のPassが計算する深度は、手書きの変換では足されません。Lit／UnlitのGraphも、ノードで画素ごとの深度を指定できません |
 | 手書きShaderでSceneの深度バッファ（`SampleSceneDepth`など）を読む | Shader GraphのScene Depthノードで作る | 手書きShaderの深度の読み取りは補正されません。Radialの深度バッファには、写像後の深度が入ります（不整合になる可能性が高いです。推測） |
 | 手書きの全画面（ポスト／Blit） | URPのポスト用ヘッダ（`PostProcessing/Common.hlsl`など）を使う形は、Shader GraphのFullscreenへ移す。Core.hlslとフック名だけで書いた全画面Passは変換されてワープが入りますが、診断は出ないので、見た目の確認が必要です | `Blit.hlsl`だけの形は警告だけで、ワープされません。ポスト用ヘッダに届くPassは変換されません |
-| 2D、Deferred専用、HDRP／他パイプライン専用 | 対応できません | 対象外です |
+| 2D、Deferred専用、HDRP／他パイプライン専用 | 対応できません。Deferred専用のURP自作Shaderだけは、実験的機能（β）でAIにForward Passを足させる試みができます（「ManagerからAIに変換を依頼する」の「Deferredの実験（β）」） | 対象外です。HDRPとBuilt-in形式はサポート外で、AIも書き換えず報告するだけです |
 | TextMesh ProのShaderLab（`TextMeshPro/…`） | TMP_SDF-URPのLit／UnlitのShader Graphを使う、または代わりのShaderを登録する | 変換せず、案内つきで拒否されます |
 
 ## 手書きShaderの書き方
@@ -115,7 +115,7 @@ Omniの変換は、URPが頂点位置を作る関数（`TransformObjectToHClip`�
 1. **Shader Graphへ移す**（新しく作るなら第一選択）。
 2. **規則に直す**（上の「手書きShaderの書き方」）。
 3. **代わりのShaderを登録する**（上の「代わりのShaderを登録する」）。
-4. **AIに書き換えさせる**（最後の手段。`CustomShaderAiPrompt.md`）。
+4. **AIに書き換えさせる**（最後の手段。Omni Managerから依頼するか、`CustomShaderAiPrompt.md`のプロンプトを手で貼る）。
 5. **対応できない**と受け入れる（2D、Deferred専用、HDRP専用、Built-in固有の機能）。
 
 ### 変換を拒否する文
@@ -168,9 +168,102 @@ Consoleで探すには、行頭が`[OmniShaderGen]`の行が主な出力先で�
 - 別のShaderのPassを借りている（借り先が標準のURP Shaderなど対数版でない`UsePass`は、借りたPassがワープされません（Legacy経路）。`Dependency`は参照先を複製しないため、その参照先で描かれる部分は未ワープになりえます。どちらも情報のログ（Debug.Log）が1件出ます）。
 - 自作の`.hlsl`の中でURPのPassファイルをincludeしている形のうち、`.shader`本体で先にCore.hlslをincludeしているもの（警告は出ず、頂点のワープは入りますが、画素ごとの深度と物理照明の書き換えは入りません。勧めません）。本体でCore.hlslをincludeせず、本体に頂点関数の呼び出しも無い形は、`UnsupportedNoHookCallSite`の警告が出て、ワープされません。
 
+## ManagerからAIに変換を依頼する
+
+自作Shaderの変換に失敗するとき、または変換は通ってもワープされないままになるときは、Omni Managerの「Shaders」タブからAIに書き換えを依頼できます。Omniがプロンプトを組み立てて渡し、AIが直したあとの結果をOmniが機械判定して、アイコンで示します。AIに許すのは「Omniの変換器が通せるURPのHLSLに整える」ことだけです。Radialの関数を自分で呼んで写像を再実装する上級経路は扱いません（`CustomShaderAiPrompt.md`の「上級経路について」）。プロンプトは日本語のみです。
+
+この節の画面と動作は、コードの読み取りから書いています。実機のEditorでの見た目と操作は未確認です。
+
+### 対象
+
+対象は、利用者が編集できる自作Shaderです（`OmniCustomShaderJudge.IsUserOwnedCustom`）。
+
+- `Assets/`の下と、埋め込み／ローカルpackage（Package Managerの`source`がEmbeddedかLocal）の`.shader`と`.shadergraph`。
+- 次は対象外です: 変換保証表で分類済みの標準URPなどのShader、同梱カタログの対になるShader、変換の対象外のShader（生成物の`Assets/Radial`、Omni本体のRadialとSharders）、Omni本体とデモのShader、埋め込み／ローカル以外のpackage。
+
+対象のShaderの行だけに、状態アイコンと「AI 変換依頼」の欄が出ます。Materialsタブで選んだMaterialの元のShaderが対象のときは、詳細欄に「ShadersタブでAI変換を依頼」ボタンが出て、Shadersタブの該当行へ移ります（一覧に無ければ「Assets全体」で走査し直します）。Manager上部の通知には、依頼中と未確認が1件以上あるとき「AI依頼中 n件 / 変換済み・未確認 n件」が出ます。
+
+### 状態アイコン
+
+アイコンは、Shadersタブの一覧の「状態」欄の右端の、警告アイコンの左に出ます。状態の文字（生成済、未生成など）は変わりません。生成物があって「生成済」でも、機械判定に合格していなければ赤になります。アイコンのツールチップに、状態名と最初の失敗の理由が出ます。
+
+| アイコン | 状態 | 意味 |
+| --- | --- | --- |
+| 赤（×） | 変換不能 | 機械判定が失敗していて、AIへの依頼は無い |
+| 黄（回転） | AI依頼中 | 依頼のあとで元がまだ変わっておらず、AIの結果も来ていない。または、元が変わったあとの再判定を待っている |
+| 灰 | AI判定: 対応不可 | AIが「書き換えない」と答え、元は依頼のときのまま。理由は詳細欄に出る |
+| 赤（×）と数字 | AI修正後も変換不能（n回目） | 元が変わったあとの判定が失敗した |
+| 青（○） | 変換済み・未確認 | 機械判定に合格したが、確認済みの記録が無い。または確認のあとで内容が変わった |
+| 緑（✓） | 確認済み | 合格し、「確認済みにする」を押したときの内容と一致している |
+
+- 実験的な経路（下の「Deferredの実験」）の依頼には「β」が付きます。
+- アイコンが無いのは、まだ判定していない、または事前の検査だけが合格している状態です（下の「判定の流れ」）。
+- 機械判定が最終です。依頼のあとでも、今の内容に対する判定が合格なら、AIの結果の有無にかかわらず青（または緑）になります。
+
+### 機械判定が見るもの
+
+ShaderLabは、次をこの順に判定します。
+
+- J1: ShaderLabとして読め、Omniの形の検査（Shader名、Pass、Core.hlslのinclude、相対includeなど）を通る。
+- J2: Omniの変換器がShaderを変換し、ShadowCasterとMeta以外の全Passへワープが差し込まれる。差し込めないPass、黙って効かないPassがあれば失敗。`UsePass`と`Dependency`があれば失敗。固定機能だけのShaderは、変換された固定機能のPassがあること。
+- J3: ShadowCasterとMeta以外のPassで、`mul(UNITY_MATRIX_VP, …)`、`mul(UNITY_MATRIX_MVP, …)`、`UnityObjectToClipPos`、`GetParticleVertexPositionInputs`、`TransformWorldToHClip`を使っていない（コメントと文字列は除く。Pass本体、`HLSLINCLUDE`、Passから届く自作`.hlsl`が対象）。ワープと無関係な使い方の誤検出は、行ごとに「誤検出として承認」できる。
+- J4: Omniの変換の生成が成功する。
+- J5: 生成されたShaderが、変換器の出力と一致する。
+- J6: 生成されたShaderが、Unityで全Passの頂点とfragmentを既定のkeywordでコンパイルできる。
+
+Shader Graphは、G1（Shader Graphとして読め、形の検査を通る）、G2（対数描画用の変換、つまりGraphへの注入に成功する）、G3（変換器が直せない視線の使い方の警告が残っていない。「確認済み」にした警告は残っていても通る）、G4（生成物がコンパイルできる）を満たすと合格です。G5（Custom Functionの自作`.hlsl`が`_WorldSpaceCameraPos`などを直接読む）は警告だけで、合否に入りません。
+
+**機械判定の合格は、対数で正しく描けることの証明ではありません。** 変換とコンパイルが通り、既知の未ワープの書き方が無い、という確認です。見た目は、後の「対数に対応したと判断する方法」で人が確かめます。
+
+### 判定の流れ
+
+- Shadersタブを開く・更新すると、対象のShaderごとに元の指紋を調べ、判定が今の内容に対するものでなければ、軽い事前判定（ShaderLabはJ1〜J3、Shader GraphはG1、G3、G5）を順番に行います。事前判定は生成もコンパイルもしません。失敗は確定で、赤になります。**合格しても「変換済み」にはならず**、詳細欄の見出しが「完全な判定は未実施（事前の検査は合格）」になり、アイコンは出ません。
+- 完全な判定（生成とコンパイルを含む）は、詳細欄の「再判定」、検出の承認・取り消し、AIの保存を検知したあとの再判定で行います。大きなShaderでは数十秒かかることがあり、進捗バーで中断できます。中断すると結果は「不明」で、失敗として保存しません。完全な判定の合格だけが「変換済み」になります。コンパイルを飛ばした合格（テスト用）も「変換済み」にしません。
+- 判定は、GUIの描画中には走りません。コンパイル中、アセットの更新中、Play中は、終わるまで待ちます。
+- 判定の結果と、依頼・結果JSON・退避は、Gitの外の`UserSettings/Omni/AiConversion/<元のShaderのGUID>/`に保存します（`request.json`、`judge.json`、`result.json`、`snapshots/<試行回数>/`）。
+
+### 依頼の手順
+
+1. 一覧で対象のShaderの行を選びます。詳細欄の「AI 変換依頼」に、状態、最初の失敗、検出（承認のボタンつき）、判定の詳細（折りたたみ）が出ます。
+2. 「チャット用にコピー」か「エージェント用にコピー」を押します。確認のダイアログに、プロンプトに含めるファイルの一覧、含めなかったファイル（AIに見せてはいけない場所のもの）、警告（個人のパスらしき文字列、合計200KB超など）が出ます。「コピー」を押すと、依頼を記録し、AIに変更を許すファイルを退避して、プロンプトをクリップボードへ入れます。プロンプトは、`CustomShaderAiPrompt.md`の規則と振り分けに、対象、今回の状況（Unity／URPの版、試行回数、最初の失敗を含む判定の失敗、2回目以降は前回の結果JSON）、Omniが機械判定する条件、ヒントを足したものです。
+   - **チャット用**: 対象と、それが届く自作includeの全文を埋め込みます（Shader Graphは全文でなく、ノード、Custom Function、Sub Graph、プロパティの要約）。AIのチャットに貼ります。
+   - **エージェント用**: ファイルはプロジェクト相対パスだけで示します。ファイルを直接編集できるAIエージェントがこのプロジェクトで作業し、最後に結果JSONを`UserSettings/Omni/AiConversion/<元のShaderのGUID>/result.json`へ1回だけ書きます。
+3. エージェントの場合、Omniが変更を見張ります。`AssetPostprocessor`が見張る対象（依頼のときに挙げたファイルと、対象と同じフォルダの新しい`.shader`／`.hlsl`／`.shadergraph`。`Assets/Radial`は無視）の変更を積み、依頼中だけ約1秒ごとに`result.json`と見張る対象の更新時刻を見ます。最後の変更から約3秒静かになったら、完全な判定を始めます。Unityが背面のときは、更新時刻が変わったファイルをOmniが1つずつ`ImportAsset`で取り込みます。`result.json`は、更新時刻が1回の見張りの間変わらなくなってから取り込みます（書きかけを読まないため）。
+4. チャットの場合は、AIが出したShaderを自分でファイルへ反映し、返事の最後の```` ```json ````ブロックを、詳細欄の「AIの返事を取り込む」へ貼って「貼り付けた返事を取り込む」を押します（返事の全文を貼っても、最初の`{`から最後の`}`までと```` ```json ````で囲んだブロックから探します）。エージェントの結果を今すぐ読むときは「result.jsonを読む」です。
+5. 取り込む前に、結果JSONを検査します。`schema`、`source`（依頼した対象と同じ）、`attempt`（今回の依頼の試行回数）、`route`（A〜I。Iは実験的機能を有効にした依頼だけ）、`action`（`modified`か`none`）、`modifiedFiles`（依頼で許したファイル、または対象と同じフォルダの新しい`.shader`／`.hlsl`／`.shadergraph`。絶対パスと`..`は不可）、規則1〜14が1つずつあること。通らないときは理由を出して取り込みません。
+6. 判定が合格すると青になります。見た目を確かめてから「確認済みにする」を押すと緑になります。
+
+AIの結果JSONの規則ごとの結果（PASS／FAIL／UNKNOWN／N/A）は自己申告です。Omniは、取り込んだ結果ではなく、元のShader自身を機械判定します。
+
+### 灰色の「AI判定: 対応不可」
+
+AIが`action`を`none`と答え、元が依頼のときのままなら、灰色になります。詳細欄に、振り分け（route）、理由、FAILにした規則、人が判断すべき箇所が出ます。HDRP専用とBuilt-in形式（CGPROGRAMだけ、固定機能の色の計算など）は**サポート外**で、AIは書き換えず、見つけた形と人が選べる道（URP用のHLSL Shaderとして書き直す、またはShader Graphへ移す）を報告するだけです。2D、Deferred専用（実験的機能を使わないとき）、インラインの自作Lit、`UsePass`や`Dependency`を使うShaderなども、書き換えずに報告されます。
+
+### 確認済みと、検出の承認
+
+- 「確認済みにする」は、機械判定に合格した（青の）Shaderにだけ出ます。元の指紋と出力（生成物）の指紋を、プロジェクトのアセット`OmniCustomShaderConversionConfirmations`（表が無ければ`Assets/Settings/Omni/OmniCustomShaderConversionConfirmations.asset`に作ります）へ記録します。Gitで共有でき、Undoできます。
+- 元のShader、Shaderが届くinclude、または生成物が変わると、指紋が合わなくなり、緑から青（変換済み・未確認）へ戻ります。生成物がまだ無い状態（clone直後）で確認済みにした記録は、元の指紋だけで比べます。
+- 「確認を外す」は、緑のShaderを青へ戻します。
+- 「誤検出として承認」は、J3の検出1件を、その検出箇所の指紋で承認します。同じコードにだけ効き、コードが変わると検出が戻ります。承認は確認済みと同じアセットに保存します。承認のあと、完全な判定をやり直します。「承認を取り消す」で戻せます。
+
+### 退避から戻す
+
+依頼のたびに、AIに変更を許すファイルの内容を退避します。「退避から戻す…」は、最後の依頼のときの状態へファイルを戻します。確認のダイアログに、ファイルごとの戻し方（上書き、書き戻し、AIが作ったファイルはUnityのごみ箱へ移す）と、AIの作業のあとに手で直したファイルの警告が出ます。戻すと依頼は取り下げられ、元の内容が判定し直されます。試行回数は退避の番号から続きます。
+
+### Shader Graphの作業の形
+
+- エージェントの1回目の依頼は、`.shadergraph`の直接編集を許します（JSONを壊さない、形式に自信がなければ編集しない、という指示が付きます）。
+- チャットの依頼は、常に手順書です。Graphのファイルは編集せず、Shader Graphエディタで人が行う手順を番号つきで書かせ、結果JSONの`graph.steps`に入れさせます。手順書は`action`が`none`でも、灰色の「対応不可」にはならず、手順を待つ状態（黄）として扱います。
+- 直接編集した依頼のあとの判定が失敗した（赤の数字つき）ときは、次のエージェント依頼を手順書にします。
+- 視線の直し方は、Custom Function Nodeに`Vector3`の入力を足し、World空間のView Directionノードをつなぐ形を勧めます（Omniがそのノードを論理視線へ自動で差し替えます）。`#ifdef OMNI_RADIAL_WARP_NODE_INCLUDED`の分岐は、頂点段では効かないため、画素段に限る第二案です。
+
+### Deferredの実験（β）
+
+既定ではDeferred専用（`UniversalGBuffer`のPassだけを持つ）Shaderは、書き換えずに報告されます。詳細欄の「実験的: Deferred専用ShaderにForward Passを足す(β)」を有効にすると、プロンプトに実験的な振り分けIが加わり、AIが`UniversalForward`のPassを1つ足せるようになります。設定は利用者ごとです（EditorPrefs）。無効の間は、プロンプトにも結果JSONの検査にもIは現れません。この経路の依頼と結果には「β」が付きます。Omniが判定できるのは、変換とコンパイルが通ることだけで、Deferredの元と同じ見た目になることではありません。見た目は必ず人が確かめてから、確認済みにしてください。
+
 ## 対数に対応したと判断する方法
 
-製品側に、自作Shaderが「対数に対応した」と判定する機能はありません（保証表の対象外です）。次の確認を、利用者が行います。**単独の確認では弱く、複数がそろったときに「対応した」と言えます。**
+自作Shaderは変換保証表の対象外なので、変換保証としての「対数に対応した」判定はありません。Shadersタブの機械判定（前の節）は、変換とコンパイルが通ることと、既知の未ワープの書き方が無いことを自動で調べますが、対数で正しく描けることの証明ではありません。次の確認を、利用者が行います。**単独の確認では弱く、複数がそろったときに「対応した」と言えます。**
 
 ### 静的な確認
 
@@ -183,7 +276,7 @@ Consoleで探すには、行頭が`[OmniShaderGen]`の行が主な出力先で�
 3. **生成物を開く（Shader Graph）**。Shader Graphの写しは`.shader`ではなく、同じ相対パスの`.shadergraph`（拡張子は保たれます）です。グラフの種類によって、足されるものが違います。Lit／Unlitには`RadialKeepObjectPosition`のCustom Functionノードが、Fullscreenには`RadialPreserveFullscreenColor`（Depth Writeを有効にしていれば`RadialFullscreenDepth`も）が、Decalには`RadialPreserveDecalAlpha`が足されていることを確かめます。`_RadialGlobal_*`のPropertyは、3種とも足されます。利用者のGraphは、生成物が無いとき、または古い注入（Decal／Fullscreen）のときに作り直されます。編集しただけでは再生成されません。作り直すには、`Assets/Radial/User/`以下の同じ相対パスのファイルを消してから、切替をやり直します（URP同梱のGraphとTMPの原本は、保証表の仕組みで現在の変換器により作り直されます）。視線の警告は、Shadersタブでいつでも見えますが、Consoleに出るのは生成時だけです。
 4. **Omni Managerを見る**。マテリアル（Materials）タブで自作Materialの状態が「対数」（黄黒斜線の診断表示でない）、上部に切替失敗の通知が無く、Scene BRGタブの準備失敗が無いこと。Shader Graphは、変換時の視線警告（ConsoleとShadersタブ）が無いこと。これらは必要条件で、十分条件ではありません。
 
-注意: シェーダー（Shaders）タブの状態は、生成済／未生成／要再生成／対応済／不正のどれかで、生成物の有無（「シーン使用中（Used in Scene）」の範囲では、現在の変換器の出力との一致も）と、Shader自身が`_RadialGlobal_UseRadialTransform`を宣言しているかで決まります。「要再生成」と「不正」は、「シーン使用中」の範囲でだけ判定されます（「Assets全体」では判定されません）。「不正」は、Omniの対数Shaderと同じ名前で別のGUIDのShaderをMaterialが参照している場合です。一覧から外れるのは、外部所有の資産、`Assets/Radial/`配下、同梱のOmni Shaderだけです。`Hidden/`のShaderや、変換できないShader（Built-in形式、URP以外のShader Graph）は一覧に出ますが、対数版が作られないため「未生成」として数えられます。変換できない理由は、生成を試したときのConsole（`[OmniShaderGen]`）と、「診断情報（Diagnostics）」で確かめます。Pass単位の結果ではなく、一部のPassだけが注入されたShaderも「生成済」に見えます。「対数」の表示は、マテリアル（Materials）タブの現在の状態です。
+注意: シェーダー（Shaders）タブの状態は、生成済／未生成／要再生成／対応済／不正のどれかで、生成物の有無（「シーン使用中（Used in Scene）」の範囲では、現在の変換器の出力との一致も）と、Shader自身が`_RadialGlobal_UseRadialTransform`を宣言しているかで決まります。「要再生成」と「不正」は、「シーン使用中」の範囲でだけ判定されます（「Assets全体」では判定されません）。「不正」は、Omniの対数Shaderと同じ名前で別のGUIDのShaderをMaterialが参照している場合です。一覧から外れるのは、外部所有の資産、`Assets/Radial/`配下、同梱のOmni Shaderだけです。`Hidden/`のShaderや、変換できないShader（Built-in形式、URP以外のShader Graph）は一覧に出ますが、対数版が作られないため「未生成」として数えられます。変換できない理由は、生成を試したときのConsole（`[OmniShaderGen]`）と、「診断情報（Diagnostics）」で確かめます。Pass単位の結果ではなく、一部のPassだけが注入されたShaderも「生成済」に見えます。「対数」の表示は、マテリアル（Materials）タブの現在の状態です。 自作Shaderの行には、この状態の文字とは別に、機械判定の状態アイコンが出ます（前の節「ManagerからAIに変換を依頼する」）。
 
 ### 描画の確認
 
@@ -202,8 +295,8 @@ AIが書き換えたShaderは、次を確認してから使います。AIの返�
 
 ## 現時点で製品が判定しないこと
 
-- 自作ShaderとShader Graphに、「保証済み」「検査のみ合格」の判定は出ません。
-- Pass単位の注入結果は、Console以外には出ません。URPのタグが付いたShaderは、1つもワープされていなくても、検証を通ることがあります。
+- 自作ShaderとShader Graphに、変換保証の「保証済み」「検査のみ合格」の判定は出ません。Shadersタブの機械判定は別のもので、見た目を保証しません。
+- Pass単位の注入結果は、Consoleのほか、Shadersタブの「AI 変換依頼」欄の判定の詳細（Passごとの結果）にも出ます。ただし、判定した自作Shaderだけです。URPのタグが付いたShaderは、1つもワープされていなくても、変換器の検証は通ることがありますが、機械判定のJ2とJ3は、ワープが注入されなかったPassと、既知の未ワープの書き方を失敗にします。
 - Graphの`Position`（World／View）、`Camera`、`Transform`などのノードを検出する検査はありません。
 - 手書きの自前の照明は、`.shader`の**本文**にある`UniversalFragmentPBR(`、`UniversalFragmentBlinnPhong(`、`LightingPhysicallyBased(`の直接呼び出しだけが検出されて、拒否されます。自作の`.hlsl`の中の呼び出しは検出されません。また、`.shader`の本文のどこかにURPのForwardのPassファイル名（`LitForwardPass.hlsl`など）があると、Shader全体で検出が行われません（Passごとの検出ではありません）。`GetMainLight`など低水準の呼び出しや手計算の照明も、検出されません。
 - 自作Shaderの近距離・遠距離の画像を自動で採点する入口はありません。目視で比べる手作業で、数値の許容値も定めていません。参考までに、URPに同梱のGraph 5本の採点は、遠い群が一致率0.9以上・P95 0.1以下・明るさの比が1±0.07以内、近い群が0.97以上・0.05以下・1±0.05以内です。これは自作の合格基準ではありません。
@@ -213,4 +306,4 @@ AIが書き換えたShaderは、次を確認してから使います。AIの返�
 - `ShaderApi.md`: Radialの契約と対応する関数の一覧。
 - `ShaderAndMaterialWorkflow.md`: 標準／対数の切替と、Shader／Materialの運用。
 - `ShaderGraphSamples.md`: Shader Graphのサンプルと、画素ごとの深度の扱い。
-- `CustomShaderAiPrompt.md`: 最後の手段として、AIにShaderを書き換えさせるときのプロンプト。
+- `CustomShaderAiPrompt.md`: 最後の手段として、AIにShaderを書き換えさせるときのプロンプト。Omni Managerからの依頼の元にもなります。

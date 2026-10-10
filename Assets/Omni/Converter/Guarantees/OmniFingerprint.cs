@@ -331,7 +331,22 @@ namespace Omni.Converter.Guarantees
         public const string AssetPrefix = "asset:";
         public const string GeneratedPrefix = "Assets/Radial/";
 
+        /// <summary>
+        /// 利用者の <c>Assets/</c> のファイルの鍵の接頭辞です。自作 Shader の確認済みの表は、同じプロジェクトの中で
+        /// 共有するものなので、プロジェクト相対のパスをそのまま鍵にします（標準の Shader の指紋では使いません）。
+        /// </summary>
+        public const string ProjectPrefix = "project:";
+
         public static bool TryFromAssetPath(string assetPath, string assetRelativeBase, out string key, out string error)
+        {
+            return TryFromAssetPath(assetPath, assetRelativeBase, false, out key, out error);
+        }
+
+        /// <param name="allowProjectAssets">
+        /// true のとき、基準が無い <c>Assets/</c> のパスを <see cref="ProjectPrefix"/> 付きの鍵にします。
+        /// </param>
+        public static bool TryFromAssetPath(string assetPath, string assetRelativeBase, bool allowProjectAssets,
+            out string key, out string error)
         {
             key = null;
             if (!TryCollapse(assetPath, out string path, out error)) return false;
@@ -348,6 +363,12 @@ namespace Omni.Converter.Guarantees
                 path.StartsWith(GeneratedPrefix, StringComparison.Ordinal))
             {
                 key = path;
+                return true;
+            }
+
+            if (allowProjectAssets && path.StartsWith("Assets/", StringComparison.Ordinal))
+            {
+                key = ProjectPrefix + path;
                 return true;
             }
 

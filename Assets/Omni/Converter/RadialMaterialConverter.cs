@@ -323,14 +323,38 @@ namespace Omni.Converter
             string shaderGraphPath,string dstPath,Action<string> afterImport = null,
             string graphCategory = null)
         {
+            return ConvertShaderGraphToPath(
+                shaderGraphPath, dstPath, out _, afterImport, graphCategory);
+        }
+
+        /// <summary>
+        /// 失敗の理由（<paramref name="failureReason"/>）も返す版です。成功時は null です。
+        /// 理由は Console へ出すのとは別に、呼び出し側（<c>OmniShaderGenerator.CopyShaderGraph</c>）が
+        /// Material の切替の理由と AI 依頼の判定へ渡します。失敗の Console 出力はこの関数が1回だけ行います。
+        /// </summary>
+        internal static string ConvertShaderGraphToPath(
+            string shaderGraphPath,string dstPath,out string failureReason,
+            Action<string> afterImport = null,string graphCategory = null)
+        {
+            failureReason = null;
             if (string.IsNullOrEmpty(shaderGraphPath) ||
                 !shaderGraphPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase) ||
                 string.IsNullOrEmpty(dstPath))
             {
+                failureReason = OmniL10n.Tr(
+                    "ShaderGraph conversion needs a .shadergraph source and a destination path. Source={0}, Destination={1}",
+                    shaderGraphPath ?? "(null)", dstPath ?? "(null)");
                 return null;
             }
 
-            if (ShouldSkip(shaderGraphPath)) return null;
+            if (ShouldSkip(shaderGraphPath))
+            {
+                failureReason = OmniL10n.Tr(
+                    "Omni does not convert this Shader Graph: it is an Omni-generated or bundled Omni asset, or an asset " +
+                    "owned by another tool. Path={0}",
+                    shaderGraphPath);
+                return null;
+            }
 
             EnsureDirectoryExists(dstPath);
 
@@ -453,6 +477,7 @@ namespace Omni.Converter
                 }
 
                 Debug.LogError(OmniL10n.Tr("[RadialConverter] ShaderGraph conversion failed: {0}\n{1}", shaderGraphPath, ex));
+                failureReason = ex.Message;
                 return null;
             }
             finally

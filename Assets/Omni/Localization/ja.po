@@ -4464,3 +4464,513 @@ msgstr "この Player ビルドは対数描画を使います（{0}）。Omni �
 
 msgid "could not judge {0} ({1}), so it is treated as using logarithmic rendering"
 msgstr "{0} を判定できませんでした（{1}）。対数描画を使うものとして扱います"
+
+msgid "The pasted text is empty."
+msgstr "貼り付けた文章が空です。"
+
+msgid "The pasted text is too large (limit {0} characters)."
+msgstr "貼り付けた文章が大きすぎます（上限 {0} 文字）。"
+
+msgid "No result JSON was found in the pasted text."
+msgstr "貼り付けた文章に結果JSONが見つかりません。"
+
+msgid "The result JSON could not be read."
+msgstr "結果JSONを読み取れません。"
+
+msgid "The result JSON could not be read: {0}"
+msgstr "結果JSONを読み取れません: {0}"
+
+msgid "There is no result."
+msgstr "結果がありません。"
+
+msgid "The schema must be \"{0}\"."
+msgstr "schema は \"{0}\" である必要があります。"
+
+msgid "The source path is not valid: {0}"
+msgstr "source のパスが正しくありません: {0}"
+
+msgid "The source \"{0}\" is not the requested Shader."
+msgstr "source \"{0}\" は、依頼した Shader ではありません。"
+
+msgid "The attempt number must be {0}."
+msgstr "attempt は {0} である必要があります。"
+
+msgid "The attempt number must be 1 or more."
+msgstr "attempt は 1 以上である必要があります。"
+
+msgid "The route must be one letter from A to I."
+msgstr "route は A〜I の1文字である必要があります。"
+
+msgid "Route I is only available when the experimental option is enabled."
+msgstr "振り分け I は、実験的機能を有効にした依頼でだけ使えます。"
+
+msgid "The action must be \"modified\" or \"none\"."
+msgstr "action は \"modified\" か \"none\" である必要があります。"
+
+msgid "The action is \"none\" but modifiedFiles is not empty."
+msgstr "action が \"none\" なのに modifiedFiles が空ではありません。"
+
+msgid "The action is \"modified\" but modifiedFiles is empty."
+msgstr "action が \"modified\" なのに modifiedFiles が空です。"
+
+msgid "A modified file path is not valid ({0}): {1}"
+msgstr "modifiedFiles のパスが正しくありません（{0}）: {1}"
+
+msgid "The modified file \"{0}\" is outside the files the request allowed."
+msgstr "modifiedFiles の \"{0}\" は、依頼で変更を許したファイルの範囲外です。"
+
+msgid "A rule id is out of range (1 to {0})."
+msgstr "規則の id が範囲外です（1〜{0}）。"
+
+msgid "Rule {0} appears more than once."
+msgstr "規則 {0} が複数あります。"
+
+msgid "Rule {0} has an invalid result (use PASS, FAIL, UNKNOWN or N/A)."
+msgstr "規則 {0} の result が正しくありません（PASS、FAIL、UNKNOWN、N/A のどれか）。"
+
+msgid "Rule {0} is {1} but has no reason."
+msgstr "規則 {0} は {1} ですが、reason がありません。"
+
+msgid "Rule {0} is missing. All rules 1 to {1} are required."
+msgstr "規則 {0} がありません。規則 1〜{1} がすべて必要です。"
+
+msgid "graph.mode must be \"direct\", \"manual\" or empty."
+msgstr "graph.mode は \"direct\"、\"manual\"、または空である必要があります。"
+
+msgid "A customFunctionFiles path is not valid ({0}): {1}"
+msgstr "customFunctionFiles のパスが正しくありません（{0}）: {1}"
+
+msgid "empty path"
+msgstr "パスが空です"
+
+msgid "backslashes are not allowed (use /)"
+msgstr "バックスラッシュは使えません（/ を使う）"
+
+msgid "absolute paths are not allowed"
+msgstr "絶対パスは使えません"
+
+msgid "the path contains characters that are not allowed"
+msgstr "使えない文字が含まれています"
+
+msgid "\"..\" is not allowed"
+msgstr "\"..\" は使えません"
+
+msgid "Cannot convert"
+msgstr "変換不能"
+
+msgid "AI request pending"
+msgstr "AI依頼中"
+
+msgid "AI verdict: not applicable"
+msgstr "AI判定: 対応不可"
+
+msgid "Still cannot convert after AI edit (attempt {0})"
+msgstr "AI修正後も変換不能（{0}回目）"
+
+msgid "Converted, not confirmed"
+msgstr "変換済み・未確認"
+
+msgid "Confirmed"
+msgstr "確認済み"
+
+msgid "Not judged"
+msgstr "未判定"
+
+msgid "Experimental route (beta)"
+msgstr "実験的な経路（β）"
+
+msgid "First failure: {0}"
+msgstr "最初の失敗: {0}"
+
+msgid "Cannot back up \"{0}\": {1}"
+msgstr "\"{0}\" を退避できません: {1}"
+
+msgid "Could not write the backup list."
+msgstr "退避の一覧を書き込めませんでした。"
+
+msgid "Could not back up the files: {0}"
+msgstr "ファイルを退避できませんでした: {0}"
+
+msgid "No backup exists for attempt {0}."
+msgstr "{0}回目の依頼の退避がありません。"
+
+msgid "There is no request."
+msgstr "依頼がありません。"
+
+msgid "The AI prompt document is not available."
+msgstr "AI用プロンプトの文書が使えません。"
+
+msgid "This Shader is not an editable custom Shader, so no AI request can be made: {0}"
+msgstr "この Shader は編集できる自作 Shader ではないため、AI に依頼できません: {0}"
+
+msgid "The result JSON path is missing."
+msgstr "結果JSONの保存先がありません。"
+
+msgid "The result JSON path is not valid: {0}"
+msgstr "結果JSONの保存先が正しくありません: {0}"
+
+msgid "The prompt would contain a personal path or name (\"{0}\"), so it was not built."
+msgstr "プロンプトに個人のパスや名前らしき文字列（\"{0}\"）が入るため、作りませんでした。"
+
+msgid "The files total {0} KB, which is large for a chat. Consider the agent version."
+msgstr "ファイルの合計が {0} KB あり、チャットには大きすぎます。エージェント用の利用を検討してください。"
+
+msgid "The content of \"{0}\" was not provided."
+msgstr "\"{0}\" の内容が渡されていません。"
+
+msgid "\"{0}\" seems to contain a personal path or name (\"{1}\"). Check it before pasting."
+msgstr "\"{0}\" に個人のパスや名前らしき文字列（\"{1}\"）が含まれているようです。貼る前に確認してください。"
+
+msgid "Could not locate the AI prompt document: {0}"
+msgstr "AI用プロンプトの文書の場所を解決できません: {0}"
+
+msgid "The AI prompt document was not found: {0}"
+msgstr "AI用プロンプトの文書が見つかりません: {0}"
+
+msgid "Could not read the AI prompt document: {0}"
+msgstr "AI用プロンプトの文書を読み取れません: {0}"
+
+msgid "The AI prompt document is empty."
+msgstr "AI用プロンプトの文書が空です。"
+
+msgid "The AI prompt document has no \"{0}\" section."
+msgstr "AI用プロンプトの文書に \"{0}\" の節がありません。"
+
+msgid "The AI prompt document has no \"{0}\" section (Omni Manager part)."
+msgstr "AI用プロンプトの文書に \"{0}\" の節がありません（Omni Manager が足す部分）。"
+
+msgid "The AI prompt document has no \"{0}\" section (experimental part)."
+msgstr "AI用プロンプトの文書に \"{0}\" の節がありません（実験的な部分）。"
+
+msgid "The AI prompt document has no introduction before the first heading."
+msgstr "AI用プロンプトの文書の、最初の見出しの前に、役割の説明がありません。"
+
+msgid "The \"{0}\" section has no item starting with \"{1}\"."
+msgstr "\"{0}\" の節に、\"{1}\" で始まる項目がありません。"
+
+msgid "The rules section is missing rule {0}."
+msgstr "規則の節に規則 {0} がありません。"
+
+msgid "The routing section is missing route {0}."
+msgstr "振り分けの節に振り分け {0} がありません。"
+
+msgid "The AI prompt document has no region marked \"{0}\"."
+msgstr "AI用プロンプトの文書に、目印 \"{0}\" で囲んだ範囲がありません。"
+
+msgid "ShaderGraph conversion needs a .shadergraph source and a destination path. Source={0}, Destination={1}"
+msgstr "Shader Graph の変換には、.shadergraph の元と出力先のパスが必要です。元={0}、出力先={1}"
+
+msgid "Omni does not convert this Shader Graph: it is an Omni-generated or bundled Omni asset, or an asset owned by another tool. Path={0}"
+msgstr "Omni はこの Shader Graph を変換しません。Omni が生成したもの、Omni に同梱のもの、または他のツールが所有するアセットです。Path={0}"
+
+msgid "ShaderGraph conversion failed. Path={0}"
+msgstr "Shader Graph の変換に失敗しました。Path={0}"
+
+msgid "Custom Shaders listed here show as confirmed while their source and generated output match the recorded fingerprints. Approved detections are kept per Shader. Remove an entry, or clear all, to bring the confirmation prompts back."
+msgstr "ここに載っている自作 Shader は、元と生成物が記録した指紋と一致している間、確認済みとして表示されます。承認した検出は Shader ごとに残ります。項目を削除するか、すべて解除すると、確認の表示が戻ります。"
+
+msgid "Clear All Confirmations"
+msgstr "確認済みをすべて解除"
+
+msgid "Remove the confirmations of all {0} entries? The Shaders go back to unconfirmed (approved detections are kept). You can undo this."
+msgstr "{0} 件すべての確認済みを外しますか。Shader は未確認に戻ります（承認した検出は残ります）。元に戻せます。"
+
+msgid "Judging failed with an exception: {0}"
+msgstr "判定中に例外が発生しました: {0}"
+
+msgid "This Shader is not an editable custom Shader."
+msgstr "この Shader は編集できる自作 Shader ではありません。"
+
+msgid "A judgement is already running."
+msgstr "判定が既に実行中です。"
+
+msgid "Cannot judge during Play Mode, compilation or asset import."
+msgstr "Play Mode 中、コンパイル中、アセットの取り込み中は判定できません。"
+
+msgid "The judgement was cancelled, so the result is unknown."
+msgstr "判定を中断したため、結果は不明です。"
+
+msgid "The asset has no GUID yet. Import it first."
+msgstr "アセットの GUID がまだありません。先に取り込んでください。"
+
+msgid "Could not read the Shader to compute its fingerprint."
+msgstr "Shader を読めず、指紋を計算できませんでした。"
+
+msgid "The prompt could not be built."
+msgstr "プロンプトを作れませんでした。"
+
+msgid "Could not back up the files."
+msgstr "ファイルを退避できませんでした。"
+
+msgid "Could not write the request record."
+msgstr "依頼の記録を書き込めませんでした。"
+
+msgid "Recorded AI request {0} for {1}."
+msgstr "{1} の AI への依頼（{0}回目）を記録しました。"
+
+msgid "There is no AI request for this Shader. Copy a prompt first."
+msgstr "この Shader への AI の依頼がありません。先にプロンプトをコピーしてください。"
+
+msgid "result.json is missing or could not be read."
+msgstr "result.json が無い、または読み取れません。"
+
+msgid "Could not save the result."
+msgstr "結果を保存できませんでした。"
+
+msgid "Imported the AI result for {0} (attempt {1})."
+msgstr "{0} の AI の結果（{1}回目）を取り込みました。"
+
+msgid "The AI result was not imported: {0}"
+msgstr "AI の結果を取り込めませんでした: {0}"
+
+msgid "The Shader has not passed the full judgement."
+msgstr "この Shader は完全な判定に合格していません。"
+
+msgid "The Shader changed after it was judged. Judge it again first."
+msgstr "判定の後に Shader が変わりました。先に判定し直してください。"
+
+msgid "Could not mark the Shader as confirmed."
+msgstr "確認済みにできませんでした。"
+
+msgid "Marked {0} as confirmed."
+msgstr "{0} を確認済みにしました。"
+
+msgid "This Shader is not tracked yet."
+msgstr "この Shader はまだ判定の対象に入っていません。"
+
+msgid "Removed the confirmation of {0}."
+msgstr "{0} の確認済みを外しました。"
+
+msgid "There was no confirmation to remove."
+msgstr "外す確認済みの記録がありませんでした。"
+
+msgid "The detection was already approved."
+msgstr "この検出は既に承認済みです。"
+
+msgid "Approved the detection. Judging {0} again…"
+msgstr "検出を承認しました。{0} を判定し直します…"
+
+msgid "There was no approval to revoke."
+msgstr "取り消す承認がありませんでした。"
+
+msgid "Revoked the approval. Judging {0} again…"
+msgstr "承認を取り消しました。{0} を判定し直します…"
+
+msgid "There is no AI request to restore from."
+msgstr "戻す元になる AI への依頼がありません。"
+
+msgid "Could not restore: {0}"
+msgstr "戻せませんでした: {0}"
+
+msgid "Restored {0} file(s) and moved {1} created file(s) to the trash."
+msgstr "{0} 個のファイルを戻し、作られた {1} 個のファイルをごみ箱へ移しました。"
+
+msgid "Route {0}"
+msgstr "振り分け {0}"
+
+msgid "Route {0}: {1}"
+msgstr "振り分け {0}: {1}"
+
+msgid "Not judged in full (the preliminary checks passed)"
+msgstr "完全な判定は未実施（事前の検査は合格）"
+
+msgid "A generated Shader exists, but it did not pass the machine judgement."
+msgstr "生成された Shader はありますが、機械判定に合格していません。"
+
+msgid "The AI answered that this Shader cannot be handled."
+msgstr "AI は、この Shader は対応できないと答えました。"
+
+msgid "The AI answered that this Shader cannot be handled (route {0})."
+msgstr "AI は、この Shader は対応できないと答えました（振り分け {0}）。"
+
+msgid "Rule {0}: {1}"
+msgstr "規則 {0}: {1}"
+
+msgid "Needs a human decision: {0} {1} {2}"
+msgstr "人の判断が必要: {0} {1} {2}"
+
+msgid "This Shader has not been checked yet."
+msgstr "この Shader はまだ調べていません。"
+
+msgid "Judging…"
+msgstr "判定中…"
+
+msgid "The Shader already passed the machine judgement."
+msgstr "この Shader は機械判定に合格しています。"
+
+msgid "This Shader was marked as confirmed, but it (or its generated file) changed afterwards. Check the result again and confirm it."
+msgstr "この Shader は確認済みでしたが、その後に Shader（または生成物）が変わりました。結果を確かめ直して、確認済みにしてください。"
+
+msgid "The generated Shader changed after the last judgement. Judge again to check the new content."
+msgstr "最後の判定の後に、生成された Shader が変わりました。判定し直して、新しい内容を確かめてください。"
+
+msgid "overwrite with the backup"
+msgstr "退避した内容で上書きする"
+
+msgid "move to the trash (created after the request)"
+msgstr "ごみ箱へ移す（依頼の後に作られた）"
+
+msgid "write back (deleted after the request)"
+msgstr "書き戻す（依頼の後に削除された）"
+
+msgid "no change"
+msgstr "変更なし"
+
+msgid "(edited by hand after the AI finished)"
+msgstr "（AI の作業の後に、手で直した）"
+
+msgid "Restore {0} file(s) to the state when the request was made?"
+msgstr "{0} 個のファイルを、依頼したときの状態へ戻しますか?"
+
+msgid "{0} file(s) were edited by hand after the AI finished. Restoring loses those edits too."
+msgstr "AI の作業の後に手で直したファイルが {0} 個あります。戻すと、その変更も失われます。"
+
+msgid "Files the AI created are moved to the Unity trash. The AI request is withdrawn."
+msgstr "AI が作ったファイルは Unity のごみ箱へ移します。AI への依頼は取り下げます。"
+
+msgid "The text includes the contents of these {0} file(s). Check them before pasting it into a chat:"
+msgstr "この文章には、次の {0} 個のファイルの内容が入っています。チャットへ貼る前に確認してください:"
+
+msgid "The prompt lets the agent edit these {0} file(s) (paths only, no contents):"
+msgstr "このプロンプトは、エージェントに次の {0} 個のファイルを編集させます（パスだけで、内容は入れません）:"
+
+msgid "Not included (outside the files an AI may see or edit): {0}"
+msgstr "含めなかったもの（AI に見せてよい・編集させてよい範囲の外）: {0}"
+
+msgid "Warnings:"
+msgstr "警告:"
+
+msgid "Copying records this request (attempt {0}) and backs up the files above so you can restore them."
+msgstr "コピーすると、この依頼（{0}回目）を記録し、上のファイルを退避します（後で戻せます）。"
+
+msgid "AI Conversion"
+msgstr "AI 変換依頼"
+
+msgid "Not judged yet. Refresh the tab to judge."
+msgstr "まだ判定していません。タブを更新すると判定します。"
+
+msgid "Judge Again"
+msgstr "再判定"
+
+msgid "Run the full machine judgement again: Omni converts the Shader and compiles every Pass. It can take a while for a large Shader."
+msgstr "機械判定を完全にやり直します。Omni が Shader を変換し、すべての Pass をコンパイルします。大きな Shader では時間がかかります。"
+
+msgid "Detections that are drawn without the warp:"
+msgstr "ワープされないまま描かれる書き方の検出:"
+
+msgid "approved"
+msgstr "承認済み"
+
+msgid "Revoke Approval"
+msgstr "承認を取り消す"
+
+msgid "Approve as False Positive"
+msgstr "誤検出として承認"
+
+msgid "Treat this detection as a mistake of the checker. The approval is saved in a project asset (shared through version control) and applies only to this exact code."
+msgstr "この検出を、検査の誤りとして扱います。承認はプロジェクトのアセットに保存され（バージョン管理で共有されます）、このコードそのものにだけ効きます。"
+
+msgid "Judgement details"
+msgstr "判定の詳細"
+
+msgid "Passes:"
+msgstr "Pass:"
+
+msgid "Compile messages:"
+msgstr "コンパイルのメッセージ:"
+
+msgid "Copy for Chat"
+msgstr "チャット用にコピー"
+
+msgid "Copy a prompt that includes the full text of the Shader and the files it includes. Paste it into any AI chat, then paste the AI's reply back here."
+msgstr "Shader と、それが include するファイルの全文を入れたプロンプトをコピーします。AI のチャットに貼り、返事をここへ貼り戻してください。"
+
+msgid "Copy for Agent"
+msgstr "エージェント用にコピー"
+
+msgid "Copy a prompt that names the files by project-relative path. An AI agent that can edit files works in this project, writes its result JSON to the given path, and Omni judges again when it saves."
+msgstr "ファイルをプロジェクトからの相対パスで示したプロンプトをコピーします。ファイルを編集できる AI エージェントがこのプロジェクトで作業し、結果 JSON を決まったパスへ書きます。保存されると Omni が判定し直します。"
+
+msgid "Import the AI's Reply"
+msgstr "AI の返事を取り込む"
+
+msgid "Paste the AI's whole reply (or just its result JSON). For an agent request Omni reads result.json by itself; the button below reads it now."
+msgstr "AI の返事の全文（または結果 JSON だけ）を貼り付けてください。エージェント用の依頼では Omni が result.json を自動で読みます。下のボタンは今すぐ読みます。"
+
+msgid "Import Pasted Reply"
+msgstr "貼り付けた返事を取り込む"
+
+msgid "Read result.json"
+msgstr "result.json を読む"
+
+msgid "Copy a prompt first. The reply is checked against that request."
+msgstr "先にプロンプトをコピーしてください。返事は、その依頼に対して検査します。"
+
+msgid "Mark as Confirmed"
+msgstr "確認済みにする"
+
+msgid "Record that you checked the converted Shader (the machine judgement passed; only you can judge the look). The mark is saved in a project asset (shared through version control); editing the Shader or its output brings it back to \"Converted, not confirmed\"."
+msgstr "変換後の Shader を確かめたことを記録します（機械判定は合格済みで、見た目は人にしか判断できません）。記録はプロジェクトのアセットに保存され（バージョン管理で共有されます）、Shader や出力を編集すると「変換済み・未確認」へ戻ります。"
+
+msgid "Remove Confirmation"
+msgstr "確認を外す"
+
+msgid "Restore from Backup…"
+msgstr "退避から戻す…"
+
+msgid "Put the files back to the state when the last AI request was made. Files the AI created are moved to the Unity trash."
+msgstr "最後の AI への依頼のときの状態へファイルを戻します。AI が作ったファイルは Unity のごみ箱へ移します。"
+
+msgid "Experimental: add a Forward Pass to Deferred-only Shaders (β)"
+msgstr "実験的: Deferred専用ShaderにForward Passを足す(β)"
+
+msgid "Lets the AI add a UniversalForward Pass to a URP Shader that has only a GBuffer Pass. Off by default; results are marked with β."
+msgstr "GBuffer の Pass しか無い URP の Shader に、AI が UniversalForward の Pass を足せるようにします。既定は無効で、結果には β の印が付きます。"
+
+msgid "About the Deferred experiment"
+msgstr "Deferred の実験について"
+
+msgid "Omni draws with Forward / Forward+ only. With this option on, the prompt lets the AI add a UniversalForward Pass that copies the lighting of the GBuffer Pass to a Shader that has no Forward-capable Pass. The result is experimental: Omni can only judge that the Shader converts and compiles, not that it looks like the Deferred original. Check the look yourself before you confirm it."
+msgstr "Omni は Forward / Forward+ だけで描きます。このオプションを有効にすると、Forward で描ける Pass を持たない Shader に、GBuffer の Pass と同じ照明を行う UniversalForward の Pass を AI が足せる、とプロンプトに書きます。結果は実験的です。Omni が判定できるのは変換とコンパイルが通ることだけで、Deferred の元と同じ見た目かどうかは判定できません。確認済みにする前に、見た目を自分で確かめてください。"
+
+msgid "Copy AI Prompt"
+msgstr "AI 用プロンプトのコピー"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "Copy"
+msgstr "コピー"
+
+msgid "Copied the {0} prompt of {1} ({2} characters). {3}"
+msgstr "{1} の{0}用プロンプトをコピーしました（{2}文字）。{3}"
+
+msgid "chat"
+msgstr "チャット"
+
+msgid "agent"
+msgstr "エージェント"
+
+msgid "Restore from Backup"
+msgstr "退避から戻す"
+
+msgid "No backup was found for the last request."
+msgstr "最後の依頼の退避が見つかりません。"
+
+msgid "Every file is already the same as the backup. There is nothing to restore."
+msgstr "すべてのファイルが退避と同じです。戻すものはありません。"
+
+msgid "[OmniAiConversion] The watcher failed: {0}"
+msgstr "[OmniAiConversion] 見張りが失敗しました: {0}"
+
+msgid "Ask AI to Convert in Shaders Tab"
+msgstr "ShadersタブでAI変換を依頼"
+
+msgid "Open this Shader in the Shaders tab, where you can copy a prompt for an AI chat or agent and see the machine judgement."
+msgstr "この Shader を Shaders タブで開きます。AI のチャットやエージェント用のプロンプトをコピーでき、機械判定も見られます。"
+
+msgid "AI requests pending: {0} / Converted, not confirmed: {1}"
+msgstr "AI依頼中 {0}件 / 変換済み・未確認 {1}件"
+
+msgid "Open Shaders tab"
+msgstr "Shaders タブを開く"

@@ -100,24 +100,27 @@ namespace Omni.Converter.Guarantees
             s_ShaderLabClosure = closure;
         }
 
-        public static bool TryShaderLabSource(IReadOnlyList<string> unitSources, out OmniFingerprint fp, out string error)
+        public static bool TryShaderLabSource(IReadOnlyList<string> unitSources, out OmniFingerprint fp, out string error,
+            bool projectAssets = false)
         {
             fp = null;
             var entries = new List<OmniFingerprintEntry>();
-            if (!TryAddShaderLabUnit(unitSources, false, entries, out error)) return false;
+            if (!TryAddShaderLabUnit(unitSources, false, entries, out error, projectAssets)) return false;
             return OmniFingerprint.TryCompose("source", ShaderLabKind, entries, out fp, out error);
         }
 
-        public static bool TryShaderLabOutput(IReadOnlyList<string> unitOutputs, string outputFormat, out OmniFingerprint fp, out string error)
+        public static bool TryShaderLabOutput(IReadOnlyList<string> unitOutputs, string outputFormat, out OmniFingerprint fp, out string error,
+            bool projectAssets = false)
         {
             fp = null;
             var entries = new List<OmniFingerprintEntry>();
             if (!TryAddFormat(outputFormat, entries, out error)) return false;
-            if (!TryAddShaderLabUnit(unitOutputs, true, entries, out error)) return false;
+            if (!TryAddShaderLabUnit(unitOutputs, true, entries, out error, projectAssets)) return false;
             return OmniFingerprint.TryCompose("output", ShaderLabKind, entries, out fp, out error);
         }
 
-        public static bool TryGraphSource(string graphPath, string templateSetId, out OmniFingerprint fp, out string error)
+        public static bool TryGraphSource(string graphPath, string templateSetId, out OmniFingerprint fp, out string error,
+            bool projectAssets = false)
         {
             fp = null;
             if (string.IsNullOrEmpty(graphPath))
@@ -127,9 +130,9 @@ namespace Omni.Converter.Guarantees
             }
 
             string graph = graphPath.Replace('\\', '/');
-            string baseDir = DirectoryOf(graph);
+            string baseDir = projectAssets ? null : DirectoryOf(graph);
             var entries = new List<OmniFingerprintEntry>();
-            if (!TryAddAssetFile(graph, baseDir, false, entries, out error)) return false;
+            if (!TryAddAssetFile(graph, baseDir, false, entries, out error, projectAssets)) return false;
 
             foreach (string dependency in AssetDatabase.GetDependencies(graph, true))
             {
@@ -137,7 +140,7 @@ namespace Omni.Converter.Guarantees
                 if (string.Equals(path, graph, StringComparison.Ordinal)) continue;
                 // 画像などの依存は変換器が読まないので数えません。
                 if (!s_GraphDependencyExtensions.Contains(Path.GetExtension(path))) continue;
-                if (!TryAddClosureFile(path, baseDir, entries, out error)) return false;
+                if (!TryAddClosureFile(path, baseDir, entries, out error, projectAssets)) return false;
             }
 
             if (!TryTemplateSet(templateSetId, out OmniFingerprint templates, out error)) return false;
@@ -145,12 +148,13 @@ namespace Omni.Converter.Guarantees
             return OmniFingerprint.TryCompose("source", ShaderGraphKind, entries, out fp, out error);
         }
 
-        public static bool TryGraphOutput(string generatedGraphPath, string outputFormat, out OmniFingerprint fp, out string error)
+        public static bool TryGraphOutput(string generatedGraphPath, string outputFormat, out OmniFingerprint fp, out string error,
+            bool projectAssets = false)
         {
             fp = null;
             var entries = new List<OmniFingerprintEntry>();
             if (!TryAddFormat(outputFormat, entries, out error)) return false;
-            if (!TryAddAssetFile(generatedGraphPath, null, true, entries, out error)) return false;
+            if (!TryAddAssetFile(generatedGraphPath, null, true, entries, out error, projectAssets)) return false;
             return OmniFingerprint.TryCompose("output", ShaderGraphKind, entries, out fp, out error);
         }
 
@@ -278,7 +282,7 @@ namespace Omni.Converter.Guarantees
         }
 
         private static bool TryAddShaderLabUnit(IReadOnlyList<string> unitPaths, bool output,
-            List<OmniFingerprintEntry> entries, out string error)
+            List<OmniFingerprintEntry> entries, out string error, bool projectAssets = false)
         {
             error = null;
             if (unitPaths == null || unitPaths.Count == 0)
@@ -304,7 +308,7 @@ namespace Omni.Converter.Guarantees
 
                 string path = unitPath.Replace('\\', '/');
                 // 出力は本体の根を本文へ書くので、根を置き換えてから取ります。元は置き換えません。
-                if (!TryAddAssetFile(path, null, output, entries, out error)) return false;
+                if (!TryAddAssetFile(path, null, output, entries, out error, projectAssets)) return false;
 
                 var logicalPaths = new List<string>();
                 var engineIncludes = new List<string>();
@@ -316,7 +320,7 @@ namespace Omni.Converter.Guarantees
                 }
 
                 foreach (string logical in logicalPaths)
-                    if (!TryAddClosureFile(logical, null, entries, out error)) return false;
+                    if (!TryAddClosureFile(logical, null, entries, out error, projectAssets)) return false;
                 foreach (string raw in engineIncludes)
                     entries.Add(new OmniFingerprintEntry(OmniFingerprintEntryKind.Engine, raw, null));
                 foreach (string raw in unresolvedIncludes)
@@ -331,18 +335,18 @@ namespace Omni.Converter.Guarantees
         /// 生成物（Assets/Radial/）は本体の根を本文へ書くので、根を置き換えて取ります。
         /// </summary>
         private static bool TryAddClosureFile(string assetPath, string baseDir, List<OmniFingerprintEntry> entries,
-            out string error)
+            out string error, bool projectAssets = false)
         {
-            if (!OmniLogicalKey.TryFromAssetPath(assetPath, baseDir, out string key, out error)) return false;
+            if (!OmniLogicalKey.TryFromAssetPath(assetPath, baseDir, projectAssets, out string key, out error)) return false;
             if (key.StartsWith(OmniLogicalKey.OmniPrefix, StringComparison.Ordinal)) return true;
             bool replaceRoot = key.StartsWith(OmniLogicalKey.GeneratedPrefix, StringComparison.Ordinal);
             return TryAddHashedFile(assetPath, key, replaceRoot, entries, out error);
         }
 
         private static bool TryAddAssetFile(string assetPath, string baseDir, bool replaceOmniRoot,
-            List<OmniFingerprintEntry> entries, out string error)
+            List<OmniFingerprintEntry> entries, out string error, bool projectAssets = false)
         {
-            if (!OmniLogicalKey.TryFromAssetPath(assetPath, baseDir, out string key, out error)) return false;
+            if (!OmniLogicalKey.TryFromAssetPath(assetPath, baseDir, projectAssets, out string key, out error)) return false;
             return TryAddHashedFile(assetPath, key, replaceOmniRoot, entries, out error);
         }
 
