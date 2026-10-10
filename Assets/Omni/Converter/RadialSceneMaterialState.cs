@@ -335,6 +335,14 @@ namespace Omni.Converter
                 state.ApplicableSlots++;
                 return;
             }
+
+            // 切替の計画（Analyze）が変換対象から外すMaterial（URPの2D Shaderと、比較Sceneの元のMaterial）は、
+            // 「変換できていない標準」として数えません。数えるとIsFullyRadialが永久に満たされず、
+            // 切替が必ず巻き戻されます。
+            if(OmniRadialExemptShaders.IsExempt(mat.shader)||OmniComparisonAssets.IsComparisonMaterial(mat))
+            {
+                return;
+            }
             state.StandardSlots++;
         }
 

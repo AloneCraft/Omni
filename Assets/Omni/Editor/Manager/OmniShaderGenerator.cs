@@ -206,6 +206,102 @@ namespace Omni.Editor.Manager
                 return null;
             }
         }
+
+        public const string ScreenSpaceShadowsShaderSourcePath =
+            "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ScreenSpaceShadows.shader";
+        public const string ScreenSpaceShadowsShaderName =
+            "Hidden/Omni/Radial Screen Space Shadows";
+
+        public static string ScreenSpaceShadowsShaderOutputPath =>
+            Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(ScreenSpaceShadowsShaderSourcePath);
+
+        /// <summary>
+        /// URP ScreenSpaceShadowsだけをRadial対応版へ複製して、利用者の環境へ生成します。元のShaderは深度バッファから
+        /// ワールド位置を復元して物理座標のシャドウマップを引きますが、Radialの深度は歪めた位置の深度なので影が消えます。
+        /// 復元の1行だけを<c>RadialScreenSpaceShadows.hlsl</c>の関数へ置き換えます（汎用patcherは通さないので、
+        /// Pickingやobject vertex hookは注入しません）。URPの原本の形が変わったときは、部分適用せずFail Closedします。
+        /// 呼ばれるのは、対数への切替で<see cref="Omni.Editor.Build.OmniScreenSpaceShadowsAdapter"/>が接続するときだけです。
+        /// </summary>
+        public static string GenerateScreenSpaceShadows()
+        {
+            return OmniConversionGuarantee.RunGuarded(
+                ScreenSpaceShadowsShaderSourcePath, _ => GenerateScreenSpaceShadowsUnguarded());
+        }
+
+        /// <summary>
+        /// URP ScreenSpaceShadows.shader の本文を、Radial対応版の本文へ書き換えます。置き換える3か所（Shader名、
+        /// DeclareDepthTexture の include、ワールド位置の復元の1行）は、それぞれちょうど1回だけ現れなければなりません。
+        /// 1つでも違えば、部分適用せず false を返します（Fail Closed）。
+        /// </summary>
+        internal static bool TryRewriteScreenSpaceShadows(string source, string radialInclude, out string text)
+        {
+            const string sourceShaderName = "Hidden/Universal Render Pipeline/ScreenSpaceShadows";
+            const string depthInclude =
+                "#include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl\"";
+            const string worldPositionCall =
+                "ComputeWorldSpacePosition(input.texcoord.xy, deviceDepth, unity_MatrixInvVP)";
+            const string radialWorldPositionCall =
+                "OmniRadialScreenShadowsWorldPosition(input.texcoord.xy, deviceDepth, unity_MatrixInvVP)";
+            text = null;
+            if (string.IsNullOrEmpty(source) ||
+                CountOccurrences(source, "Shader \"" + sourceShaderName + "\"") != 1 ||
+                CountOccurrences(source, depthInclude) != 1 ||
+                CountOccurrences(source, worldPositionCall) != 1)
+            {
+                return false;
+            }
+
+            string rewritten = source
+                .Replace(
+                    "Shader \"" + sourceShaderName + "\"",
+                    "Shader \"" + ScreenSpaceShadowsShaderName + "\"")
+                .Replace(depthInclude, depthInclude + "\n        " + radialInclude)
+                .Replace(worldPositionCall, radialWorldPositionCall);
+            if (CountOccurrences(rewritten, radialInclude) != 1 ||
+                CountOccurrences(rewritten, radialWorldPositionCall) != 1)
+            {
+                return false;
+            }
+
+            text = rewritten;
+            return true;
+        }
+
+        private static string GenerateScreenSpaceShadowsUnguarded()
+        {
+            string radialInclude =
+                "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialScreenSpaceShadows.hlsl") + "\"";
+            try
+            {
+                string source = File.ReadAllText(
+                    Omni.Converter.UnityAssetPathResolver.GetFullPath(
+                        ScreenSpaceShadowsShaderSourcePath));
+                if (!TryRewriteScreenSpaceShadows(source, radialInclude, out string shaderText))
+                {
+                    Debug.LogError(
+                        "[OmniShaderGen] The ScreenSpaceShadows shader shape differs from rule " +
+                        OmniConversionRuleRegistry.UrpRuleId + "; generation failed closed.");
+                    return null;
+                }
+
+                EnsureDir(ScreenSpaceShadowsShaderOutputPath);
+                if (WriteGeneratedText(ScreenSpaceShadowsShaderOutputPath, shaderText))
+                {
+                    AssetDatabase.ImportAsset(
+                        ScreenSpaceShadowsShaderOutputPath,
+                        ImportAssetOptions.ForceUpdate);
+                }
+
+                RadialGlobalRenderSystem.MarkDirty();
+                return ScreenSpaceShadowsShaderOutputPath;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError(
+                    "[OmniShaderGen] ScreenSpaceShadows generation failed: " + exception);
+                return null;
+            }
+        }
         /// <summary>
         /// ディスク上の生成シェーダーが、<b>現在の</b>パッチャの出力と食い違っていないかを返します。
         /// </summary>

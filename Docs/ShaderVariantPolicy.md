@@ -92,8 +92,9 @@ Graph 1本あたり、Omni 由来の keyword は 0、作者由来は初期値で
 ## URP との境界
 
 - fork は原本の keyword 宣言を1行も変えません。fork 後の keyword 集合は原本と同じで、Omni の寄与は Shader と Pass の本数（足し算）だけです。
-- Omni が制御できるのは、URP 資産の prefiltering、Strip の設定（`OmniShaderBuildPolicy` が Strip Unused Variants を必須にしている）、ビルドに入る Renderer の種類（`OmniForwardRenderingPathValidator`）の3つだけです。
-- URP の原本の Shader は書き換えません。利用者のプロジェクトでは利用者の設定が優先します。
+- Omni が制御できるのは、URP 資産の prefiltering、Strip の設定（`OmniShaderBuildPolicy` が Strip Unused Variants を必須にしている）、ビルドに入る Renderer の種類（`OmniForwardRenderingPathValidator`）の3つと、Scene BRG の BatchRendererGroup Variants（下記）だけです。
+- Scene BRG の sidecar Shader は全 Pass で `DOTS_INSTANCING_ON` の variant を使います。Project Settings > Graphics の BatchRendererGroup Variants（`m_BrgStripping`）が既定（Entities Graphics があるときだけ残す）のままで Entities Graphics が無いと、その variant が Player から全て除かれ、Forward+ では BRG が引き取った物体が描かれません（ビルドも巡回もエラーにならない）。そのため `OmniBrgShaderStrippingBuildCallback` が、対数の Player Build の間だけこの設定を Keep All にして、終了時に元の値へ戻します。ビルドが後処理なしで終わった場合は、次に Editor が読み込まれたときに戻します。Keep All にならなければ、`OmniShaderBuildGuard` が Player Build を止めます（`OmniShaderBuildPolicy.TryValidateBrgStrippingSetting`）。Forward では Scene BRG を使わないので影響しません。
+- URP の原本の Shader は書き換えません。利用者のプロジェクトでは利用者の設定が優先します（BatchRendererGroup Variants は、対数の Player Build の間だけ Omni が一時的に書き換え、戻します）。
 
 ## 品質・能力・内容の分担（2026-09-30 の判断）
 

@@ -361,6 +361,11 @@ namespace Omni.Editor.Build
                         camera.name, scenePath, universalRenderer.name, ssaoProblem, ssaoError));
                 }
             }
+            if (HasUnconnectedScreenSpaceShadows(universalRenderer))
+            {
+                throw new BuildFailedException(DescribeScreenSpaceShadowsBuildFailure(
+                    camera.name, scenePath, universalRenderer.name));
+            }
             if (!OmniUniversalRendererResourceInstaller.TryValidateInstalled(
                     out string resourceError))
             {
@@ -417,6 +422,37 @@ namespace Omni.Editor.Build
                 "resource is not ready. {3} Connect it with Omni Manager > Shaders > Camera MotionVectors / SSAO > " +
                 "SSAO: Install Omni Shader (switching the scenes to logarithmic rendering also connects it), then build.",
                 cameraName, scenePath, rendererName, detail);
+        }
+
+        /// <summary>
+        /// 有効な URP ScreenSpaceShadows Feature が、Radial 対応の Shader へ接続していないときの文です。接続しないまま
+        /// 対数で描くと、元の Shader が歪めた深度を物理座標として扱い、影が黙って消えます。
+        /// </summary>
+        internal static string DescribeScreenSpaceShadowsBuildFailure(
+            string cameraName, string scenePath, string rendererName)
+        {
+            return
+                $"Omni camera '{cameraName}' in scene '{scenePath}' uses an active Screen Space Shadows renderer " +
+                $"feature on renderer '{rendererName}', but it is not connected to the Radial-aware Shader. " +
+                "The standard URP Shader reads the Radial depth buffer as physical depth, so the shadows would " +
+                "silently disappear. Switch the scenes to logarithmic rendering with Omni Manager (it connects the " +
+                "Shader), or remove the Screen Space Shadows feature from the renderer to use the standard " +
+                "cascaded shadows, then build.";
+        }
+
+        /// <summary>有効な ScreenSpaceShadows Feature のうち、Radial 対応の Shader へ接続していないものがあるかです。</summary>
+        internal static bool HasUnconnectedScreenSpaceShadows(UniversalRendererData renderer)
+        {
+            foreach (ScriptableRendererFeature feature in renderer.rendererFeatures)
+            {
+                if (feature != null && feature.isActive &&
+                    OmniScreenSpaceShadowsAdapter.IsScreenSpaceShadows(feature) &&
+                    !OmniScreenSpaceShadowsAdapter.IsConnected(feature))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static bool HasActiveSsao(UniversalRendererData renderer)

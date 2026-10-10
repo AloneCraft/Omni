@@ -2,6 +2,7 @@ using NUnit.Framework;
 using Omni.Converter;
 using Omni.Editor.Build;
 using UnityEditor;
+using UnityEditor.Rendering;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
@@ -21,6 +22,55 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 OmniShaderBuildPolicy.TryValidateStripSetting(true, out _),
                 Is.True);
+        }
+
+        /// <summary>
+        /// BRGのvariantが除かれる設定のままなら、Player Buildを拒否します（Forward+でScene BRGの物体が描かれなくなるため）。
+        /// </summary>
+        [Test]
+        public void ValidateBrgStrippingSetting_RejectsSettingsThatStripBrgVariants()
+        {
+            {
+                // Keep Allは、Entities Graphicsの有無にかかわらず通る
+                Assert.That(
+                    OmniShaderBuildPolicy.TryValidateBrgStrippingSetting(
+                        BatchRendererGroupStrippingMode.KeepAll, false, out string reason),
+                    Is.True);
+                Assert.That(reason, Is.Empty);
+                Assert.That(
+                    OmniShaderBuildPolicy.TryValidateBrgStrippingSetting(
+                        BatchRendererGroupStrippingMode.KeepAll, true, out _),
+                    Is.True);
+            }
+            {
+                // 既定の設定は、Entities Graphicsがあるときだけ通る
+                Assert.That(
+                    OmniShaderBuildPolicy.TryValidateBrgStrippingSetting(
+                        BatchRendererGroupStrippingMode.KeepIfEntitiesGraphics, true, out _),
+                    Is.True);
+                Assert.That(
+                    OmniShaderBuildPolicy.TryValidateBrgStrippingSetting(
+                        BatchRendererGroupStrippingMode.KeepIfEntitiesGraphics, false, out string reason),
+                    Is.False);
+                StringAssert.Contains("KeepIfEntitiesGraphics", reason);
+                StringAssert.Contains("DOTS_INSTANCING_ON", reason);
+                StringAssert.Contains("Keep All", reason);
+            }
+            {
+                // Strip Allは、Entities Graphicsがあっても拒否する
+                Assert.That(
+                    OmniShaderBuildPolicy.TryValidateBrgStrippingSetting(
+                        BatchRendererGroupStrippingMode.StripAll, true, out string reason),
+                    Is.False);
+                StringAssert.Contains("StripAll", reason);
+            }
+            {
+                // 未知の値は拒否する（fail closed）
+                Assert.That(
+                    OmniShaderBuildPolicy.TryValidateBrgStrippingSetting(
+                        (BatchRendererGroupStrippingMode)99, true, out _),
+                    Is.False);
+            }
         }
 
         /// <summary>Shader/Pass/Stage単位の8,192件は許可し、8,193件を拒否します。</summary>

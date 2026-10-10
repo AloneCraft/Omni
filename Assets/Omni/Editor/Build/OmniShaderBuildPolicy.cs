@@ -15,6 +15,8 @@ namespace Omni.Editor.Build
     /// <summary>Player Buildで必須となるURP Shader stripping設定を検証します。</summary>
     internal static class OmniShaderBuildPolicy
     {
+        private const string EntitiesGraphicsPackageName = "com.unity.entities.graphics";
+
         /// <summary>未使用variantのStrip設定値をBuild可否へ変換します。</summary>
         internal static bool TryValidateStripSetting(bool stripUnusedVariants, out string reason)
         {
@@ -42,6 +44,53 @@ namespace Omni.Editor.Build
             }
 
             return TryValidateStripSetting(settings.stripUnusedVariants, out reason);
+        }
+
+        /// <summary>
+        /// BatchRendererGroup Variantsの設定値をBuild可否へ変換します。Scene BRGのsidecar Shaderは
+        /// DOTS_INSTANCING_ONのvariantを使うので、除かれる設定のままではPlayerで物体が描かれません。
+        /// </summary>
+        internal static bool TryValidateBrgStrippingSetting(
+            BatchRendererGroupStrippingMode mode,
+            bool entitiesGraphicsInstalled,
+            out string reason)
+        {
+            reason = string.Empty;
+            if (mode == BatchRendererGroupStrippingMode.KeepAll)
+            {
+                return true;
+            }
+            if (mode == BatchRendererGroupStrippingMode.KeepIfEntitiesGraphics && entitiesGraphicsInstalled)
+            {
+                return true;
+            }
+
+            reason =
+                $"Graphics 設定の BatchRendererGroup Variants が「{mode}」で、BRG の variant が Player から除かれます。" +
+                "Scene BRG の Shader（DOTS_INSTANCING_ON の variant）が空になり、Forward+ で物体が描かれないため" +
+                "Player Build を中止しました。" +
+                "Project Settings > Graphics の BatchRendererGroup Variants を「Keep All」にしてください。";
+            return false;
+        }
+
+        /// <summary>現在のBatchRendererGroup Variants設定とEntities Graphicsの有無を取得して検証します。</summary>
+        internal static bool TryValidateCurrentBrgStripping(out string reason)
+        {
+            bool entitiesGraphicsInstalled = false;
+            foreach (UnityEditor.PackageManager.PackageInfo package in
+                UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages())
+            {
+                if (package.name == EntitiesGraphicsPackageName)
+                {
+                    entitiesGraphicsInstalled = true;
+                    break;
+                }
+            }
+
+            return TryValidateBrgStrippingSetting(
+                EditorGraphicsSettings.batchRendererGroupShaderStrippingMode,
+                entitiesGraphicsInstalled,
+                out reason);
         }
 
         internal static bool TryValidateNoDiagnosticState(out string reason)
@@ -180,6 +229,10 @@ namespace Omni.Editor.Build
                 throw new BuildFailedException(reason);
             }
             if(!OmniShaderBuildPolicy.TryValidateNoDiagnosticState(out reason))
+            {
+                throw new BuildFailedException(reason);
+            }
+            if (!OmniShaderBuildPolicy.TryValidateCurrentBrgStripping(out reason))
             {
                 throw new BuildFailedException(reason);
             }

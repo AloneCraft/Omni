@@ -131,6 +131,7 @@ Shadersタブは、ロード済みScene（または`Assets`全体）が使うSha
 - 状態は、`生成済`（対数版がある）、`対応済`（Shader自身がRadial変換を実装していて生成不要。例: Radial変換を自分で組み込んだ独自Shader）、`未生成`、`要再生成`（生成物が現在の生成器の出力と食い違う）、`不正`（Omniの対数Shaderと同じ名前で別GUIDのShaderを参照）、`スキップ`（変換の対象外）です。`対応済`の判定は切替処理と同じ`_RadialGlobal_UseRadialTransform`の宣言です。
 - 「生成が必要なものだけ表示」は`未生成`と`要再生成`だけに絞る表示フィルターです。
 - 「Camera MotionVectors / SSAO」の折りたたみ欄は、URPの共有resource（画面全体のCamera MotionVectors Shaderと、SSAOのShader）がOmni版かどうかを示します。対数の深度を論理位置へ戻してから計算するOmni版でないと、RadialCameraを含むSceneのPlayer Buildは止まります。対数への切替が完了すると自動で接続します（Omni版はRadialCameraの無いCameraでは標準と同じ計算をするため、標準へ戻しても外しません）。URP標準以外の値へ他者が変えている場合は上書きせず、理由をManager上部に警告として出します。欄内のボタンで手動の導入とURP標準への復元もでき、結果はタブ内のログに出ます。
+- URPのScreen Space Shadows Renderer featureを使うRendererは、対数への切替でそのfeatureのShaderをOmni版（`Hidden/Omni/Radial Screen Space Shadows`）へ自動で差し替えます（標準へ戻すと元へ戻します）。差し替えないと対数の描画で影が消えるため、接続していない有効なfeatureがある場合はPlayer Buildが止まります。他者が別のShaderを設定している場合は上書きせず、理由を警告に出します。
 - 「パッチの無いVFX: N件（全M件）」の折りたたみ欄は、プロジェクトの全VFX（Packagesを含む）のうち、表示用ShaderにRadialのパッチが無いものの数と、そのパスを示します。Omniが自動で取り込み直すのは、ロード済みSceneとBuild SettingsのRadial Sceneが使うVFXだけです（下の「独自Shader、Shader Graph、VFX」）。Resources・Addressables・コードからだけ読み込むVFXをRadialCameraで使うときは、「パッチの無いVFXを全部取り込み直す…」を押してください（確認のあと、まとめて1回で取り込み直します。結果はタブ内のログに出ます）。
 
 ## BuiltinRP Materialと自動対応の限界

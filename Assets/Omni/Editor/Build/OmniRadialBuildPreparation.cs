@@ -112,6 +112,14 @@ namespace Omni.Editor.Build
                 failures.Add($"{OmniStandardUrpSources.Ssao}: {ssaoError}");
             }
 
+            // ScreenSpaceShadowsのFeatureも、Radial対応のShaderへ接続済みなら、このドメインで作り直して接続し直します。
+            // 接続していないFeatureは、ビルドの検査（OmniForwardRenderingPathValidator）が止めます。
+            if (OmniScreenSpaceShadowsAdapter.IsAnyConnected() &&
+                !OmniScreenSpaceShadowsAdapter.TryInstall(out string screenSpaceShadowsError))
+            {
+                failures.Add($"{OmniScreenSpaceShadowsAdapter.SourceShaderPath}: {screenSpaceShadowsError}");
+            }
+
             List<string> vfxAssets = CollectRadialSceneVfxAssets(scenes);
             if (vfxAssets.Count > 0)
             {
