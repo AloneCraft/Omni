@@ -40,6 +40,24 @@ namespace Omni.Asteria{
         /// </summary>
         public const int PhysicalRoot=8;
 
+        // ── 可視の帯（偽色。AsteriaBlackHoleSettings.VisibleBand） ──
+        // 物理の色では、円盤の大半（外側 10〜20 Rs は輝度温度 ≲ 1,000 K）は赤外で画面では真っ黒になる。可視の帯は、局所の全放射輝度 B（画素値の単位）と輝度温度 T_loc を可視の赤〜橙へ写す表示で、
+        // HLSL の AsteriaBhBandColor と同じ式: T_disp = clamp(m T_loc, T_min, T_max)、L = L_ref (B / B_ref)^γ、画素値 = L × chroma(T_disp) / 輝度(chroma(T_disp))（輝度は Rec.709 の重み）。
+        // m 倍は赤外を可視へ縮める表示（波長を 1/m にするのは、黒体の温度を m 倍にするのと同じ）。B ∝ f、T_loc ∝ f^(1/4) なので、f が大きいほど明るく黄へ寄る。
+        /// <summary>表示の色温度の倍率 m（T_disp = m T_loc）。</summary>
+        public const double BandTemperatureGain=1.8;
+        /// <summary>表示の色温度の範囲（K）。下は色の表の下端を避ける安全、上は高温でも黄白に収めて青白へ行かない。</summary>
+        public const double BandTemperatureMin=900.0;
+        public const double BandTemperatureMax=6000.0;
+        /// <summary>輝度の式 L = L_ref (B / B_ref)^γ。B_ref = 1000（画素値の単位の全放射輝度）で L = 0.4、γ = 0.85（B の 350 倍の幅を 150 倍へ縮め、外縁の暗い赤が見える）。</summary>
+        public const double BandReference=1000.0;
+        public const double BandLuminance=0.4;
+        public const double BandExponent=0.85;
+        /// <summary>コロナの B にかける倍率（円盤の周りの淡い霞を、円盤の帯より十分暗くする）。</summary>
+        public const double BandCorona=0.2;
+        /// <summary>輝度を求める線形 sRGB（Rec.709）の重み。</summary>
+        public static readonly double[] BandLuminanceWeights={0.2126,0.7152,0.0722};
+
         /// <summary>演出の色の表の基準: 5,013 K の R 成分（Wyman の近似）。</summary>
         private static readonly double ReferenceRedLegacy=ComputeReferenceRedLegacy();
         /// <summary>物理の色の表の基準: 5,013 K の R 成分（標準の CIE 1931）。</summary>

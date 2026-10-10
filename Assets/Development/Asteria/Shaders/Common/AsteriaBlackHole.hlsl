@@ -27,6 +27,14 @@
 //     T = T_peak g (F(r)/F_peak × 模様)^(1/4)、T_peak = (pi F / (sigma J))^(1/4)（f = 4.5e-7、仰角 6° で約 1,640 K）。可視の割合は表（低温ほど桁で小さい）が自動で与える。コロナの色温度も輝度温度 T_peak × corona^(1/4)。
 //   演出の色（_AsteriaBlackHole3.w = 0）: T_peak = 設定の PeakTemperature（8,000 K）固定、コロナは 12,000 K 固定。f は明るさの倍率にしか効かない（従来どおり）。
 //
+// 可視の帯（偽色。_AsteriaBlackHole3.w = 2。物理の色の上に重ねる表示の約束）:
+//   物理の色のままだと、通常運転（T_peak 1,640 K）で可視光を出すのは内側（≲ 6 Rs）の近づく側だけで、円盤の大半（外側 10〜20 Rs は T ≲ 1,000 K）は赤外で画面では真っ黒になる。
+//   偽色は、円盤の局所の全放射輝度 B（画素値の単位。scale × g^4 × F(r)/F_peak × 模様）と輝度温度 T_loc（上と同じ）を、可視の赤〜橙の見かけへ写す（赤外を可視へ縮めた表示。波長を 1/m にするのは、黒体の温度を m 倍にするのと同じ）:
+//     色温度（表示）T_disp = clamp(m T_loc, T_min, T_max)、輝度 L = L_ref (B / B_ref)^gamma、画素値 = L × (T_disp の黒体の線形 sRGB を輝度 1 に正規化した色)。
+//   B ∝ f なので、f が大きいほど明るく（L ∝ f^gamma）、T_loc ∝ f^(1/4) で黄へ寄る。近づく側が明るい・内側ほど明るい構造は B がそのまま運ぶ。コロナは B を AsteriaBhBandCorona 倍して同じ式（暗い霞）。
+//   画素値の倍率 scale は B の換算に使うだけで、出力にもう一度は掛けない（emission = rgb）。地面を照らすブラックホールの光（AsteriaBlackHoleLight の表）は物理のまま（偽色は空の見た目だけ）。
+//   色の表は物理の色の表（AsteriaBhChromaPhysical）を使う。
+//
 // ── 明るさの換算 ──
 // シェーダーの単位は地表の照明と同じ（大気の外の主星が白い面に真上から当たると 1 = 放射輝度 E*/pi。E* = 198.86 W/m^2 は主星 K2V の 1.48 AU での放射照度。主星の色は R 成分が 1）。
 // ブラックホールの全放射の放射照度を F [W/m^2]（f = L/L_Edd から等方に L/(4 pi d^2)、f = 4.5e-7 で 937 W/m^2 = E* の 4.71 倍）とすると、
@@ -50,7 +58,7 @@ float4 _AsteriaBlackHole0;
 float4 _AsteriaBlackHole1;
 // x = |sin(el)|、y = cos(el)（el は観測者の円盤面からの有効な仰角: 大きさを 1° 以上に収めた値。円盤の見かけの最小の厚み）、z = 画素値の倍率 scale、w = 円盤の最も熱い所の色温度 T_peak（K）
 float4 _AsteriaBlackHole2;
-// x = フレアの強さ、y = 時間（秒）、z = 仰角の符号（+1 / -1）、w = 物理の色の印（1 なら物理の色: 物理の色の表と輝度温度のコロナ。0 なら従来の演出の色）
+// x = フレアの強さ、y = 時間（秒）、z = 仰角の符号（+1 / -1）、w = 色の種類の印（0 = 従来の演出の色、1 = 物理の色: 物理の色の表と輝度温度のコロナ、2 = 可視の帯（偽色）: 物理の色の上に重ねる表示。2 のとき _AsteriaBlackHole2.z は B の換算にだけ使う）
 float4 _AsteriaBlackHole3;
 // 表の軸: x = 軸の幅 W（b = b_c + W sinh(s)）、y = s の下端、z = s の幅、w = B_MAX（円盤の表の b の上限）
 float4 _AsteriaBlackHoleLens;
@@ -87,6 +95,14 @@ static const float AsteriaBhCoronaScale = 5.0;
 static const float AsteriaBhCoronaTemperature = 12000.0;
 // 背景の星をずらす範囲（psi の度から rad）。25° までは完全に、45° までに滑らかに 0 へ
 static const float2 AsteriaBhLensFade = float2(0.43633232, 0.78539816);
+// 可視の帯（偽色）: 表示の色温度の倍率 m、表示の色温度の範囲（K）、輝度の式 L = L_ref (B / B_ref)^gamma（B は画素値の単位の全放射輝度）、コロナの B の倍率
+static const float AsteriaBhBandTemperatureGain = 1.8;
+static const float2 AsteriaBhBandTemperatureRange = float2(900.0, 6000.0);
+static const float AsteriaBhBandReference = 1000.0;
+static const float AsteriaBhBandLuminance = 0.4;
+static const float AsteriaBhBandExponent = 0.85;
+static const float AsteriaBhBandCorona = 0.2;
+static const float3 AsteriaBhLuminanceWeights = float3(0.2126, 0.7152, 0.0722);
 // 放射の上限（スカイボックスは半精度（最大 65504）で出力するので、露出を掛けても溢れないように。仰角 6° で、演出の色は f ≳ 2e-6、物理の色はフレア・事故（f = 1e-5）以上で当たる）
 static const float AsteriaBhOutputLimit = 30000.0;
 
@@ -157,6 +173,20 @@ float3 AsteriaBhColor(float temperature)
     else
     {
         color = AsteriaBhChroma(temperature);
+    }
+    return color;
+}
+
+// 可視の帯（偽色）の画素値。radiance は画素値の単位の全放射輝度 B（0 なら 0）、temperature は局所の輝度温度 T_loc（K）。
+float3 AsteriaBhBandColor(float radiance, float temperature)
+{
+    float3 color = 0;
+    [branch]
+    if (radiance > 0.0)
+    {
+        float luminance = AsteriaBhBandLuminance * exp2(AsteriaBhBandExponent * log2(radiance / AsteriaBhBandReference));
+        float3 chroma = AsteriaBhChromaPhysical(clamp(temperature * AsteriaBhBandTemperatureGain, AsteriaBhBandTemperatureRange.x, AsteriaBhBandTemperatureRange.y));
+        color = luminance * chroma / dot(chroma, AsteriaBhLuminanceWeights);
     }
     return color;
 }
@@ -240,7 +270,7 @@ float AsteriaBhCorona(float b)
 }
 
 // 円盤の像。b は衝突径数、cosA・sinA は像の方位（上から右へ）の cos・sin、footprint は画素の大きさ（b の単位、Rs）。
-// 戻りは全放射の形状（円盤の最大強度 = 1）に色の表を掛けた値で、scale を掛ける前。transmittance は円盤に隠されずに背景へ届く割合。
+// 戻りは全放射の形状（円盤の最大強度 = 1）に色の表を掛けた値で、scale を掛ける前（可視の帯 = 偽色は scale を掛けた後の画素値そのもの）。transmittance は円盤に隠されずに背景へ届く割合。
 float3 AsteriaBhDiscImage(float b, float cosA, float sinA, float footprint, out float transmittance)
 {
     float sEl = max(_AsteriaBlackHole2.x, 1.7e-4);
@@ -251,6 +281,8 @@ float3 AsteriaBhDiscImage(float b, float cosA, float sinA, float footprint, out 
     float cosAe = cosA * _AsteriaBlackHole3.z;
     float delta = atan2(sEl, cEl * cosAe);
     float tb = AsteriaBhAxisCoordinate(clamp(b, _AsteriaBlackHoleLens2.w, _AsteriaBlackHoleLens.w));
+    // 可視の帯（偽色）の印。global なので、枝は画素によらない
+    bool band = _AsteriaBlackHole3.w > 1.5;
     float3 rgb = 0;
     float trans = 1.0;
     [unroll]
@@ -277,7 +309,15 @@ float3 AsteriaBhDiscImage(float b, float cosA, float sinA, float footprint, out 
                 float g4 = g * g * g * g;
                 float intensity = g4 * flux * pattern;
                 float temperature = _AsteriaBlackHole2.w * g * sqrt(sqrt(max(flux * pattern, 1e-8)));
-                rgb += trans * a * intensity * AsteriaBhColor(temperature);
+                [branch]
+                if (band)
+                {
+                    rgb += trans * a * AsteriaBhBandColor(_AsteriaBlackHole2.z * intensity, temperature);
+                }
+                else
+                {
+                    rgb += trans * a * intensity * AsteriaBhColor(temperature);
+                }
             }
             trans *= 1.0 - a;
         }
@@ -289,7 +329,15 @@ float3 AsteriaBhDiscImage(float b, float cosA, float sinA, float footprint, out 
     {
         coronaTemperature = _AsteriaBlackHole2.w * sqrt(sqrt(corona));
     }
-    rgb += corona * trans * AsteriaBhColor(coronaTemperature);
+    [branch]
+    if (band)
+    {
+        rgb += trans * AsteriaBhBandColor(_AsteriaBlackHole2.z * corona * AsteriaBhBandCorona, coronaTemperature);
+    }
+    else
+    {
+        rgb += corona * trans * AsteriaBhColor(coronaTemperature);
+    }
     transmittance = trans;
     return rgb;
 }
@@ -343,7 +391,9 @@ void AsteriaBlackHoleSky(float3 d, float pixelAngle, out float3 backgroundDirect
         float3 rgb = AsteriaBhDiscImage(b, cosA, sinA, footprint, transmittance);
         float shadow = smoothstep(-0.5, 0.5, (b - AsteriaBhCritical) / max(footprint, 1e-6));
         backgroundMask = transmittance * shadow;
-        emission = min(rgb * _AsteriaBlackHole2.z, AsteriaBhOutputLimit);
+        // 可視の帯（偽色）の rgb は画素値そのもの（scale は B の換算に使い済み）なので、もう一度は掛けない
+        float outputScale = _AsteriaBlackHole3.w > 1.5 ? 1.0 : _AsteriaBlackHole2.z;
+        emission = min(rgb * outputScale, AsteriaBhOutputLimit);
     }
 }
 

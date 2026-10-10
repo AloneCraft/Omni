@@ -158,18 +158,25 @@ namespace Omni.Asteria{
         /// <summary>
         /// 毎フレームの global の値（_AsteriaBlackHole0〜3。<see cref="Apply"/> が書く値）。値だけを返す純粋な関数にしてあるのは、試験が同じ値で HLSL を評価するため。
         /// hole2.w は円盤の基準の色温度（g = 1・F(r) = F_peak の点の温度。物理の色なら f と仰角から決まる T_peak、演出の色なら PeakTemperature。<see cref="AsteriaBlackHoleSettings.EffectivePeakTemperature"/>）、
-        /// hole3.w は物理の色の印（1 なら物理の色: 色の表は 8 乗根の物理の表を引き、コロナの色温度も輝度温度。0 なら従来の演出の色）。
+        /// hole3.w は色の種類の印（0 = 従来の演出の色、1 = 物理の色: 色の表は 8 乗根の物理の表を引き、コロナの色温度も輝度温度、2 = 可視の帯（偽色。<see cref="AsteriaBlackHoleSettings.VisibleBand"/>）: 物理の色の上に重ねる表示で、
+        /// hole2.z は全放射輝度 B の換算にだけ使い（Exposure は Exposure^(1/γ) として含む）、出力にはもう一度掛けない）。
         /// </summary>
         public static void FrameVectors(AsteriaBlackHoleSettings settings,Vector3 direction,Vector3 up,float time,out Vector4 hole0,out Vector4 hole1,out Vector4 hole2,out Vector4 hole3){
             double elevationDeg=Mathf.Clamp(settings.ElevationDegrees,-AsteriaBlackHoleSettings.MaximumElevationDegrees,AsteriaBlackHoleSettings.MaximumElevationDegrees);
             double elevation=elevationDeg*Math.PI/180.0;
             // 像には有効な仰角（大きさ 1° 以上。円盤の最小の厚み）の sin・cos を渡す。符号は別（z）
             double effective=Math.Abs(AsteriaBlackHoleImage.EffectiveElevation(elevation));
-            float scale=(float)(AsteriaBlackHolePhysics.PixelScale(settings.EddingtonFraction,elevationDeg)*settings.Exposure);
+            bool band=settings.EffectiveVisibleBand;
+            // 画素値の倍率 scale（f と仰角が決める、全放射輝度の画素値への換算）に Exposure を掛ける。可視の帯（偽色）は輝度が B^γ なので、Exposure をそのまま掛けると出力が Exposure^γ 倍になる。
+            // 出力を Exposure 倍にするため、scale に Exposure^(1/γ) を掛ける（(scale Exposure^(1/γ) I)^γ = Exposure (scale I)^γ。色温度は scale によらない）
+            double exposureFactor=band?Math.Pow(settings.Exposure,1.0/AsteriaBlackHoleColor.BandExponent):settings.Exposure;
+            float scale=(float)(AsteriaBlackHolePhysics.PixelScale(settings.EddingtonFraction,elevationDeg)*exposureFactor);
             hole0=new Vector4(direction.x,direction.y,direction.z,(float)AsteriaBlackHoleLens.ObserverDistance);
             hole1=new Vector4(up.x,up.y,up.z,settings.ReverseRotation?-1f:1f);
             hole2=new Vector4((float)Math.Abs(Math.Sin(effective)),(float)Math.Cos(effective),scale,settings.EffectivePeakTemperature);
-            hole3=new Vector4(settings.FlareStrength,time,elevation<0?-1f:1f,settings.PhysicalColor?1f:0f);
+            float colorKind=0f;
+            if(band){colorKind=2f;}else if(settings.PhysicalColor){colorKind=1f;}
+            hole3=new Vector4(settings.FlareStrength,time,elevation<0?-1f:1f,colorKind);
         }
 
         /// <summary>global を無効にして、テクスチャを解放します。</summary>

@@ -12,6 +12,7 @@ int _Count;
 // Lookups: 入力 (b, φ, 色温度 K, 色の表の指定 w)。結果は 2 つずつ: (u(b, φ)、b の表の座標、全偏向角 α(b)、0)、(色の表 rgb、0)。
 // w が 0 なら従来の色の表（AsteriaBhChroma）、1 なら物理の色の表（AsteriaBhChromaPhysical）を直接引く。
 // w が 2 なら、描画が使う AsteriaBhColor（global の物理の色の印 _AsteriaBlackHole3.w で表を選ぶ）を呼ぶ。試験は演出の色の設定の global（印 0）で呼ぶので、結果は従来の表になるはず。
+// w が 3 なら、可視の帯（偽色）の画素値 AsteriaBhBandColor(B = input.y, T_loc = input.z) を呼ぶ（物理の色の表を引き、輝度で正規化する。global の印によらない）。
 [numthreads(64, 1, 1)]
 void Lookups(uint3 id : SV_DispatchThreadID)
 {
@@ -23,7 +24,11 @@ void Lookups(uint3 id : SV_DispatchThreadID)
     float tb = AsteriaBhAxisCoordinate(input.x);
     _Results[id.x * 2] = float4(AsteriaBhInverseRadius(tb, input.y), tb, AsteriaBhDeflection(input.x), 0);
     float3 chroma = AsteriaBhChroma(input.z);
-    if (input.w > 1.5)
+    if (input.w > 2.5)
+    {
+        chroma = AsteriaBhBandColor(input.y, input.z);
+    }
+    else if (input.w > 1.5)
     {
         chroma = AsteriaBhColor(input.z);
     }

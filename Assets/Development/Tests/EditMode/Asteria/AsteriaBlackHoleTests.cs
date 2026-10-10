@@ -412,7 +412,7 @@ namespace Omni.Asteria.Tests{
             AsteriaBlackHoleSky.FrameVectors(settings,s_SkyDirection,SkyUp(),time,out _,out Vector4 h1,out Vector4 h2,out Vector4 h3);
             return new AsteriaBlackHoleReference.SkyConditions{
                 ElevationRadians=settings.ElevationDegrees*Math.PI/180.0,
-                Spin=h1.w,TimeSeconds=time,Flare=settings.FlareStrength,Scale=h2.z,PeakTemperature=h2.w,Pattern=true,PhysicalColor=h3.w>0.5f,
+                Spin=h1.w,TimeSeconds=time,Flare=settings.FlareStrength,Scale=h2.z,PeakTemperature=h2.w,Pattern=true,PhysicalColor=h3.w>0.5f,VisibleBand=h3.w>1.5f,
                 InverseRadius=s_Tables.InverseRadius,Deflection=s_Tables.Deflection,Chroma=s_Tables.Chroma,ChromaPhysical=s_Tables.ChromaPhysical,
             };
         }
@@ -461,8 +461,8 @@ namespace Omni.Asteria.Tests{
             foreach(double t in new[]{500.0,2000.0,5013.0,20000.0}){
                 Assert.That(RelativeDifference(AsteriaBlackHolePhysics.StefanBoltzmann*Math.Pow(t,4)/Math.PI,AsteriaBlackHoleColor.BolometricRadiance(t)),Is.LessThan(1e-9),"T="+t);
             }
-            // 設定 → global: 物理の色（既定）は hole2.w = T_peak(f, 仰角)・hole3.w = 1、演出の色は hole2.w = PeakTemperature・hole3.w = 0
-            var settings=new AsteriaBlackHoleSettings();
+            // 設定 → global: 物理の色（可視の帯を外した状態）は hole2.w = T_peak(f, 仰角)・hole3.w = 1、演出の色は hole2.w = PeakTemperature・hole3.w = 0（可視の帯は PeakTemperatureAndScaleDoNotDependOnTheBand）
+            var settings=new AsteriaBlackHoleSettings{VisibleBand=false};
             Assert.That(settings.PhysicalColor,Is.True);
             AsteriaBlackHoleSky.FrameVectors(settings,s_SkyDirection,SkyUp(),0f,out _,out _,out Vector4 physical2,out Vector4 physical3);
             Assert.That(physical2.w,Is.EqualTo((float)AsteriaBlackHolePhysics.PeakTemperature(settings.EddingtonFraction,6.0)).Within(1e-3f));
@@ -537,7 +537,7 @@ namespace Omni.Asteria.Tests{
             double previous=0.0;
             bool saturated=false;
             foreach(AsteriaBlackHoleState state in Enum.GetValues(typeof(AsteriaBlackHoleState))){
-                var settings=new AsteriaBlackHoleSettings();
+                var settings=new AsteriaBlackHoleSettings{VisibleBand=false};
                 settings.SetState(state);
                 AsteriaBlackHoleReference.SkyResult brightest=BrightestPixel(ConditionsFor(settings,0f),out double maximumChannel);
                 double luminance=Luminance(brightest);
@@ -559,8 +559,8 @@ namespace Omni.Asteria.Tests{
         [Test]
         public void PhysicalDiscIsInvisibleWhenQuiet(){
             // 静穏（f = 1e-9、仰角 6°。T_peak 約 356 K、像の最高の輝度温度は約 470 K）: 円盤は赤外の光源で、可視の画素値は極めて小さい（実測 最大 7.7e-14。画素値 1 の輝度は約 6.3×10³ cd/m²）。
-            // 0 ではない（描かれている）。G・B は色域の外（赤外の黒体）で 0
-            var settings=new AsteriaBlackHoleSettings();
+            // 0 ではない（描かれている）。G・B は色域の外（赤外の黒体）で 0。可視の帯（偽色）を外した物理の色
+            var settings=new AsteriaBlackHoleSettings{VisibleBand=false};
             settings.SetState(AsteriaBlackHoleState.Quiet);
             AsteriaBlackHoleReference.SkyResult brightest=BrightestPixel(ConditionsFor(settings,0f),out double maximumChannel);
             Assert.That(maximumChannel,Is.LessThan(1e-11),"物理の色の静穏の円盤の最大の画素値");
@@ -576,9 +576,12 @@ namespace Omni.Asteria.Tests{
         [Test]
         public void PhysicalColorKeepsTheOcclusionOfTheLegacyImage(){
             // 色の方式は、背景を隠す割合（影・手前の像が奥の像と背景を隠す・コロナの透過）を変えない（暗くても影と円盤の暗い帯は星を隠す）
-            var physical=new AsteriaBlackHoleSettings();
+            var physical=new AsteriaBlackHoleSettings{VisibleBand=false};
             var style=new AsteriaBlackHoleSettings{PhysicalColor=false};
             AsteriaBlackHoleReference.SkyConditions a=ConditionsFor(physical,0f),b=ConditionsFor(style,0f);
+            // 可視の帯（偽色）も背景を隠す割合・全放射の形状は同じ
+            AsteriaBlackHoleReference.SkyConditions band=ConditionsFor(new AsteriaBlackHoleSettings(),0f);
+            Assert.That(band.VisibleBand,Is.True);
             int hidden=0;
             for(double psiDegrees=0.43;psiDegrees<17.4;psiDegrees+=0.54){
                 for(double alphaDegrees=-170.0;alphaDegrees<180.0;alphaDegrees+=23.0){
@@ -586,6 +589,9 @@ namespace Omni.Asteria.Tests{
                     AsteriaBlackHoleReference.SkyResult y=AsteriaBlackHoleReference.Sky(psiDegrees*Math.PI/180.0,alphaDegrees*Math.PI/180.0,0.02,b);
                     Assert.That(x.Mask,Is.EqualTo(y.Mask),"ψ="+psiDegrees+" α="+alphaDegrees);
                     Assert.That(x.Shape,Is.EqualTo(y.Shape),"全放射の形状は色によらない");
+                    AsteriaBlackHoleReference.SkyResult z=AsteriaBlackHoleReference.Sky(psiDegrees*Math.PI/180.0,alphaDegrees*Math.PI/180.0,0.02,band);
+                    Assert.That(z.Mask,Is.EqualTo(y.Mask),"可視の帯 ψ="+psiDegrees+" α="+alphaDegrees);
+                    Assert.That(z.Shape,Is.EqualTo(y.Shape),"可視の帯の全放射の形状は色によらない");
                     if(x.Mask<0.5){hidden++;}
                 }
             }
@@ -594,8 +600,8 @@ namespace Omni.Asteria.Tests{
 
         [Test]
         public void PhysicalBandIsRedOrangeWhenOperating(){
-            // 通常運転（既定。f = 4.5e-7、T_peak 約 1,640 K）: 帯は赤橙（R > G > B）。近づく側（像の右、α = +90°）の ψ = 2.9°〜7.2° の画素で、輝度は 0.1〜1,000（実測 0.29〜211）
-            var settings=new AsteriaBlackHoleSettings();
+            // 物理の色（可視の帯を外した状態）。通常運転（既定。f = 4.5e-7、T_peak 約 1,640 K）: 帯は赤橙（R > G > B）。近づく側（像の右、α = +90°）の ψ = 2.9°〜7.2° の画素で、輝度は 0.1〜1,000（実測 0.29〜211）
+            var settings=new AsteriaBlackHoleSettings{VisibleBand=false};
             Assert.That(settings.EddingtonFraction,Is.EqualTo(4.5e-7f));
             AsteriaBlackHoleReference.SkyConditions conditions=ConditionsFor(settings,0f);
             foreach(double psiDegrees in new[]{2.9,3.6,4.3,5.8,7.2}){
@@ -621,6 +627,133 @@ namespace Omni.Asteria.Tests{
             Assert.That(reduced.Red,Is.GreaterThan(4.0*reduced.Green));
             Assert.That(reduced.Blue,Is.LessThan(1e-3*reduced.Red));
             Assert.That(reducedMaximum,Is.LessThan(0.1*maximumChannel));
+        }
+
+        // ── 可視の帯（偽色。VisibleBand）: 円盤全体を赤橙の帯として見せる表示 ──
+
+        /// <summary>衝突径数 b（Rs）の画素（像の方位 α°。側面は ±90°）。画素の角度 0.02 rad（乱流の筋は平均へ落ちる）。</summary>
+        private static AsteriaBlackHoleReference.SkyResult ImpactPixel(double impact,double alphaDegrees,AsteriaBlackHoleReference.SkyConditions conditions){
+            return AsteriaBlackHoleReference.Sky(AsteriaBlackHoleLens.AngleFromImpact(impact,AsteriaBlackHoleLens.ObserverDistance),alphaDegrees*Math.PI/180.0,0.02,conditions);
+        }
+
+        [Test]
+        public void PeakTemperatureAndScaleDoNotDependOnTheBand(){
+            // 可視の帯（偽色）は物理の色の上に重ねる表示: hole2.x・y・w（仰角・最高温度）と hole3.x・y・z は物理の色と同じで、印（hole3.w）だけ 2。
+            // Exposure は、物理の色では scale に掛かり、可視の帯では出力を Exposure 倍にするため scale に Exposure^(1/γ) が掛かる。演出の色では可視の帯は効かない（印 0）
+            var physical=new AsteriaBlackHoleSettings{VisibleBand=false,Exposure=0.5f,ElevationDegrees=-4f,FlareStrength=0.7f,ReverseRotation=true};
+            var band=new AsteriaBlackHoleSettings{VisibleBand=true,Exposure=0.5f,ElevationDegrees=-4f,FlareStrength=0.7f,ReverseRotation=true};
+            AsteriaBlackHoleSky.FrameVectors(physical,s_SkyDirection,SkyUp(),9f,out Vector4 p0,out Vector4 p1,out Vector4 p2,out Vector4 p3);
+            AsteriaBlackHoleSky.FrameVectors(band,s_SkyDirection,SkyUp(),9f,out Vector4 b0,out Vector4 b1,out Vector4 b2,out Vector4 b3);
+            Assert.That(b0,Is.EqualTo(p0));
+            Assert.That(b1,Is.EqualTo(p1));
+            Assert.That(b2.x,Is.EqualTo(p2.x));
+            Assert.That(b2.y,Is.EqualTo(p2.y));
+            Assert.That(b2.w,Is.EqualTo(p2.w),"最高温度は帯でも物理の T_peak");
+            Assert.That(b3.x,Is.EqualTo(p3.x));
+            Assert.That(b3.y,Is.EqualTo(p3.y));
+            Assert.That(b3.z,Is.EqualTo(p3.z));
+            Assert.That(p3.w,Is.EqualTo(1f));
+            Assert.That(b3.w,Is.EqualTo(2f));
+            Assert.That(b2.z/p2.z,Is.EqualTo((float)(Math.Pow(0.5,1.0/AsteriaBlackHoleColor.BandExponent)/0.5)).Within(1e-4f),"可視の帯の scale は Exposure^(1/γ)");
+            var style=new AsteriaBlackHoleSettings{PhysicalColor=false,VisibleBand=true};
+            AsteriaBlackHoleSky.FrameVectors(style,s_SkyDirection,SkyUp(),0f,out _,out _,out Vector4 s2,out Vector4 s3);
+            Assert.That(s3.w,Is.EqualTo(0f),"演出の色では可視の帯は効かない");
+            Assert.That(s2.w,Is.EqualTo(8000f));
+        }
+
+        [Test]
+        public void VisibleBandShowsTheWholeDiscAsARedOrangeBand(){
+            // 通常運転（既定。f = 4.5e-7、仰角 6°）: 円盤の外縁（一次像の側面、b = 14〜19 Rs）まで、露出 1 の暗い夜空に対してはっきり見える暗い赤（輝度 0.01 以上）で、
+            // 近づく側（像の右）が遠ざかる側より明るく、内側ほど明るく黄へ寄り、外縁は赤（R > G > B）。
+            AsteriaBlackHoleReference.SkyConditions conditions=ConditionsFor(new AsteriaBlackHoleSettings(),0f);
+            Assert.That(conditions.VisibleBand,Is.True);
+            foreach(double impact in new[]{14.0,16.0,18.0,19.0}){
+                AsteriaBlackHoleReference.SkyResult approaching=ImpactPixel(impact,90.0,conditions),receding=ImpactPixel(impact,-90.0,conditions);
+                Assert.That(Luminance(approaching),Is.GreaterThan(0.01),"近づく側 b="+impact);
+                Assert.That(Luminance(receding),Is.GreaterThan(0.01),"遠ざかる側 b="+impact);
+                Assert.That(Luminance(approaching),Is.GreaterThan(1.5*Luminance(receding)),"近づく側が明るい b="+impact);
+                Assert.That(Luminance(approaching),Is.LessThan(8.0*Luminance(receding)),"b="+impact);
+                Assert.That(receding.Red,Is.GreaterThan(3.0*receding.Green),"外縁の遠ざかる側は暗い赤 b="+impact);
+                Assert.That(approaching.Red,Is.GreaterThan(approaching.Green));
+                Assert.That(approaching.Green,Is.GreaterThan(approaching.Blue));
+            }
+            // 内側ほど明るく、色が黄へ寄る（G/R が増える）。近づく側の b = 4（内側）> 8 > 12 > 18
+            double previousLuminance=double.PositiveInfinity,previousRatio=double.PositiveInfinity;
+            foreach(double impact in new[]{4.0,8.0,12.0,18.0}){
+                AsteriaBlackHoleReference.SkyResult pixel=ImpactPixel(impact,90.0,conditions);
+                Assert.That(Luminance(pixel),Is.LessThan(previousLuminance),"内側ほど明るい b="+impact);
+                Assert.That(pixel.Green/pixel.Red,Is.LessThan(previousRatio),"内側ほど黄 b="+impact);
+                previousLuminance=Luminance(pixel);
+                previousRatio=pixel.Green/pixel.Red;
+            }
+            // 像の全体: 内側の三日月は 1 を超えて飽和してよいが、白一色には潰さない（全成分が 1 以上の画素は円盤の画素の 1% 未満）。成分の最大値は 10 以下
+            int lit=0,saturated=0,white=0;
+            double maximum=0.0;
+            for(double psiDegrees=0.2;psiDegrees<18.45;psiDegrees+=0.1){
+                for(double alphaDegrees=0.0;alphaDegrees<360.0;alphaDegrees+=3.0){
+                    AsteriaBlackHoleReference.SkyResult pixel=AsteriaBlackHoleReference.Sky(psiDegrees*Math.PI/180.0,alphaDegrees*Math.PI/180.0,0.02,conditions);
+                    double brightest=Math.Max(pixel.Red,Math.Max(pixel.Green,pixel.Blue));
+                    if(Luminance(pixel)<1e-3){continue;}
+                    lit++;
+                    maximum=Math.Max(maximum,brightest);
+                    if(brightest>1.0){saturated++;}
+                    if(Math.Min(pixel.Red,Math.Min(pixel.Green,pixel.Blue))>=1.0){white++;}
+                }
+            }
+            Assert.That(lit,Is.GreaterThan(5000));
+            Assert.That(saturated,Is.GreaterThan(0),"内側の三日月は飽和する");
+            Assert.That(white,Is.LessThan(lit/100),"白一色に潰れた画素 "+white+" / "+lit);
+            Assert.That(maximum,Is.InRange(1.0,10.0),"成分の最大値 "+maximum);
+        }
+
+        [Test]
+        public void VisibleBandLuminanceFollowsThePowerLawOfTheBolometricRadiance(){
+            // 円盤が不透明な内側の画素（背景の見える割合が 0。他の像・コロナは隠れる）の輝度は、色を輝度 1 に正規化してあるので L = L_ref (B / B_ref)^γ そのもの。
+            // B = scale × g⁴ F(r)/F_peak × 模様 ∝ f なので、f を 2 倍にすると輝度は 2^γ 倍、Exposure を 0.5 にすると正確に 0.5 倍（scale に Exposure^(1/γ) を掛けてある）。色温度（色の黄さ）は f と共に上がる
+            double gamma=AsteriaBlackHoleColor.BandExponent;
+            foreach(double impact in new[]{6.0,9.0,13.0}){
+                foreach(double alphaDegrees in new[]{90.0,-90.0,84.0}){
+                    var one=new AsteriaBlackHoleSettings{EddingtonFraction=4.5e-7f};
+                    var two=new AsteriaBlackHoleSettings{EddingtonFraction=9e-7f};
+                    var half=new AsteriaBlackHoleSettings{EddingtonFraction=4.5e-7f,Exposure=0.5f};
+                    AsteriaBlackHoleReference.SkyResult a=ImpactPixel(impact,alphaDegrees,ConditionsFor(one,0f));
+                    AsteriaBlackHoleReference.SkyResult b=ImpactPixel(impact,alphaDegrees,ConditionsFor(two,0f));
+                    AsteriaBlackHoleReference.SkyResult c=ImpactPixel(impact,alphaDegrees,ConditionsFor(half,0f));
+                    string label="b="+impact+" α="+alphaDegrees;
+                    Assert.That(a.Mask,Is.LessThan(1e-9),label+" 円盤が不透明な画素");
+                    Assert.That(RelativeDifference(Luminance(b)/Luminance(a),Math.Pow(2.0,gamma)),Is.LessThan(1e-5),label+" f ×2");
+                    Assert.That(RelativeDifference(Luminance(c)/Luminance(a),0.5),Is.LessThan(1e-5),label+" Exposure 0.5");
+                    Assert.That(b.Green/b.Red,Is.GreaterThanOrEqualTo(a.Green/a.Red),label+" f が大きいほど黄");
+                }
+            }
+        }
+
+        [Test]
+        public void VisibleBandColorIsTheBlackbodyOfTheScaledBrightnessTemperature(){
+            // 不透明な内側の画素の色（R:G:B）は、局所の輝度温度の m 倍の黒体の色。輝度温度は輝度から独立に求める: 輝度 L から B = B_ref (L / L_ref)^(1/γ)（画素値の単位の全放射輝度）、
+            // 画素値 B は放射輝度 I_b = B E★ / π に当たるので T_loc = (π I_b / σ)^(1/4) = (B E★ / σ)^(1/4)。色は chroma(clamp(m T_loc, 範囲)) を輝度 1 に正規化したもの
+            double gamma=AsteriaBlackHoleColor.BandExponent;
+            double[] weights=AsteriaBlackHoleColor.BandLuminanceWeights;
+            foreach(double fraction in new[]{1.5e-7,4.5e-7,9e-7,1e-5}){
+                var settings=new AsteriaBlackHoleSettings{EddingtonFraction=(float)fraction,FlareStrength=0f};
+                AsteriaBlackHoleReference.SkyConditions conditions=ConditionsFor(settings,0f);
+                foreach(double impact in new[]{5.0,9.0,14.0}){
+                    foreach(double alphaDegrees in new[]{90.0,-90.0}){
+                        AsteriaBlackHoleReference.SkyResult pixel=ImpactPixel(impact,alphaDegrees,conditions);
+                        double luminance=Luminance(pixel);
+                        double radiance=AsteriaBlackHoleColor.BandReference*Math.Pow(luminance/AsteriaBlackHoleColor.BandLuminance,1.0/gamma);
+                        double temperature=Math.Pow(radiance*AsteriaBlackHolePhysics.StarIrradiance/AsteriaBlackHolePhysics.StefanBoltzmann,0.25);
+                        double display=Math.Clamp(AsteriaBlackHoleColor.BandTemperatureGain*temperature,AsteriaBlackHoleColor.BandTemperatureMin,AsteriaBlackHoleColor.BandTemperatureMax);
+                        AsteriaBlackHoleColor.ReferenceChroma(display,out double cr,out double cg,out double cb);
+                        double y=weights[0]*cr+weights[1]*cg+weights[2]*cb;
+                        string label="f="+fraction+" b="+impact+" α="+alphaDegrees+" T_disp="+display;
+                        // 表の補間・半精度の丸め（0.4%）を見込む（最も明るい成分 R に対する相対）
+                        Assert.That(pixel.Red/luminance,Is.EqualTo(cr/y).Within(0.012*cr/y),label+" R");
+                        Assert.That(pixel.Green/luminance,Is.EqualTo(cg/y).Within(0.012*cr/y),label+" G");
+                        Assert.That(pixel.Blue/luminance,Is.EqualTo(cb/y).Within(0.012*cr/y),label+" B");
+                    }
+                }
+            }
         }
 
         // 演出の色（PhysicalColor = false）の画素: 物理の色を足す前（git 02649050）の Runtime/Sky と基準モデルの値。新しい世界の定数（M = 9e9、照明の単位 198.86 W/m²、r_o = 78.322、
@@ -962,6 +1095,21 @@ namespace Omni.Asteria.Tests{
             // フレアのホットスポット（半径 Rs、初期の方位 rad、ln r の幅、方位の幅 rad）・強さの係数・放射の上限
             Assert.That(Constant("AsteriaBhFlareGain"),Is.EqualTo(AsteriaBlackHoleReference.FlareGain));
             Assert.That(Constant("AsteriaBhOutputLimit"),Is.EqualTo(AsteriaBlackHoleReference.OutputLimit));
+            // 可視の帯（偽色）の定数
+            Assert.That(Constant("AsteriaBhBandTemperatureGain"),Is.EqualTo(AsteriaBlackHoleColor.BandTemperatureGain));
+            Assert.That(Constant("AsteriaBhBandReference"),Is.EqualTo(AsteriaBlackHoleColor.BandReference));
+            Assert.That(Constant("AsteriaBhBandLuminance"),Is.EqualTo(AsteriaBlackHoleColor.BandLuminance));
+            Assert.That(Constant("AsteriaBhBandExponent"),Is.EqualTo(AsteriaBlackHoleColor.BandExponent));
+            Assert.That(Constant("AsteriaBhBandCorona"),Is.EqualTo(AsteriaBlackHoleColor.BandCorona));
+            Match bandRange=Regex.Match(text,@"AsteriaBhBandTemperatureRange\s*=\s*float2\(([-0-9.eE+]+),\s*([-0-9.eE+]+)\)");
+            Assert.That(bandRange.Success,Is.True,"AsteriaBhBandTemperatureRange");
+            Assert.That(double.Parse(bandRange.Groups[1].Value,System.Globalization.CultureInfo.InvariantCulture),Is.EqualTo(AsteriaBlackHoleColor.BandTemperatureMin));
+            Assert.That(double.Parse(bandRange.Groups[2].Value,System.Globalization.CultureInfo.InvariantCulture),Is.EqualTo(AsteriaBlackHoleColor.BandTemperatureMax));
+            Match weights=Regex.Match(text,@"AsteriaBhLuminanceWeights\s*=\s*float3\(([-0-9.eE+]+),\s*([-0-9.eE+]+),\s*([-0-9.eE+]+)\)");
+            Assert.That(weights.Success,Is.True,"AsteriaBhLuminanceWeights");
+            for(int c=0;c<3;c++){
+                Assert.That(double.Parse(weights.Groups[1+c].Value,System.Globalization.CultureInfo.InvariantCulture),Is.EqualTo(AsteriaBlackHoleColor.BandLuminanceWeights[c]));
+            }
             Match spots=Regex.Match(text,@"AsteriaBhSpots\[2\]\s*=\s*\{\s*float4\(([^)]*)\)\s*,\s*float4\(([^)]*)\)\s*\}");
             Assert.That(spots.Success,Is.True,"AsteriaBhSpots");
             for(int k=0;k<2;k++){
@@ -983,6 +1131,16 @@ namespace Omni.Asteria.Tests{
             // 色は物理（既定）。最高温度は f と仰角から決まる T_peak（f = 4.5e-7、仰角 6° で約 1,640 K）。PeakTemperature（8,000 K）は演出の色（PhysicalColor = false）だけが使う
             Assert.That(AsteriaBlackHoleSettings.DefaultPhysicalColor,Is.True);
             Assert.That(settings.PhysicalColor,Is.True);
+            // 可視の帯（偽色）は既定で有効（物理の色のときだけ効く）
+            Assert.That(AsteriaBlackHoleSettings.DefaultVisibleBand,Is.True);
+            Assert.That(settings.VisibleBand,Is.True);
+            Assert.That(settings.EffectiveVisibleBand,Is.True);
+            settings.PhysicalColor=false;
+            Assert.That(settings.EffectiveVisibleBand,Is.False,"演出の色では可視の帯は効かない");
+            settings.PhysicalColor=true;
+            settings.VisibleBand=false;
+            Assert.That(settings.EffectiveVisibleBand,Is.False);
+            settings.VisibleBand=true;
             Assert.That(settings.PeakTemperature,Is.EqualTo(8000f));
             Assert.That(settings.EffectivePeakTemperature,Is.EqualTo(1640.2f).Within(0.5f));
             settings.PhysicalColor=false;
@@ -1024,19 +1182,24 @@ namespace Omni.Asteria.Tests{
                 Assert.That(v2.x,Is.EqualTo((float)Math.Sin(6.0*Math.PI/180.0)).Within(1e-6f));
                 Assert.That(v2.y,Is.EqualTo((float)Math.Cos(6.0*Math.PI/180.0)).Within(1e-6f));
                 Assert.That(v2.z,Is.EqualTo((float)AsteriaBlackHolePhysics.PixelScale(4.5e-7,6.0)).Within(1e-2f));
-                // 既定は物理の色: 最高温度は f と仰角から決まる T_peak、物理の色の印（hole3.w）は 1
+                // 既定は物理の色の可視の帯（偽色）: 最高温度は f と仰角から決まる T_peak、色の種類の印（hole3.w）は 2（物理の色だけなら 1）
                 Assert.That(v2.w,Is.EqualTo((float)AsteriaBlackHolePhysics.PeakTemperature(settings.EddingtonFraction,6.0)).Within(1e-3f));
                 Assert.That(Shader.GetGlobalVector("_AsteriaBlackHole1").w,Is.EqualTo(1f));
                 Vector4 v3=Shader.GetGlobalVector("_AsteriaBlackHole3");
                 Assert.That(v3.y,Is.EqualTo(12.5f));
                 Assert.That(v3.z,Is.EqualTo(1f));
-                Assert.That(v3.w,Is.EqualTo(1f));
+                Assert.That(v3.w,Is.EqualTo(2f));
                 Assert.That(Shader.GetGlobalTexture("_AsteriaBhLens"),Is.Not.Null);
                 Assert.That(Shader.GetGlobalTexture("_AsteriaBhChromaPhysical"),Is.Not.Null);
                 Vector4 chromaPhysical=Shader.GetGlobalVector("_AsteriaBlackHoleChromaPhysical");
                 Assert.That(chromaPhysical.z,Is.EqualTo((float)AsteriaBlackHoleColor.PhysicalCount));
                 Assert.That(chromaPhysical.x,Is.EqualTo((float)Math.Log(AsteriaBlackHoleColor.PhysicalTemperatureMin)).Within(1e-6f));
-                // 演出の色（PhysicalColor = false）は従来どおり最高温度 8,000 K・印 0
+                // 可視の帯を外すと物理の色の印 1
+                settings.VisibleBand=false;
+                sky.Apply(settings,new Vector3(0,0,1),new Vector3(0,1,0),12.5f);
+                Assert.That(Shader.GetGlobalVector("_AsteriaBlackHole3").w,Is.EqualTo(1f));
+                settings.VisibleBand=true;
+                // 演出の色（PhysicalColor = false）は従来どおり最高温度 8,000 K・印 0（可視の帯は効かない）
                 settings.PhysicalColor=false;
                 sky.Apply(settings,new Vector3(0,0,1),new Vector3(0,1,0),12.5f);
                 Assert.That(Shader.GetGlobalVector("_AsteriaBlackHole2").w,Is.EqualTo(8000f));

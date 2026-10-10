@@ -47,6 +47,8 @@ namespace Omni.Asteria.Tests{
         /// </summary>
         internal const double PhysicalEmissionRelativeTolerance=0.05;
         internal const double PhysicalEmissionAbsoluteTolerance=1e-12;
+        /// <summary>可視の帯（偽色）の放射の許容（最も明るい成分に対する相対）。</summary>
+        internal const double BandEmissionRelativeTolerance=0.02;
         /// <summary>物理の色の表の引きの許容（最も明るい成分に対する相対）。半精度の丸め 0.4%・補間 0.3%・重みが 8 bit の GPU の分 0.15%、float の計算の誤差を見込む。</summary>
         internal const double PhysicalChromaTolerance=0.012;
         /// <summary>
@@ -57,6 +59,12 @@ namespace Omni.Asteria.Tests{
         internal const double LegacySelectionTolerance=0.01;
         /// <summary>Lookups の入力の w: 従来の表を直接引く（0）、物理の表を直接引く（1）、描画と同じ AsteriaBhColor（global の印で選ぶ。2）。</summary>
         internal const float SelectedByGlobalFlag=2f;
+        /// <summary>
+        /// Lookups の入力の w = 3: 可視の帯（偽色）の画素値 AsteriaBhBandColor(B, T) を直接引く（y = 画素値の単位の全放射輝度 B、z = 局所の輝度温度 T_loc。x は使わない（5 Rs）。y は表の φ にも使われるが表の範囲に収められるので、他の比較に影響しない）。
+        /// 物理の色の表（標準の CIE 1931）を引き、輝度で割るので、許容は物理の色の表の引きと同じ（最も明るい成分に対する相対）。
+        /// </summary>
+        internal const float BandColorFlag=3f;
+        internal const double BandColorTolerance=0.02;
 
         private static AsteriaBlackHoleTables s_Tables;
 
@@ -89,9 +97,17 @@ namespace Omni.Asteria.Tests{
             AsteriaBlackHoleSettings Make(float elevation,float flare,bool reverse,float peak,float exposure){
                 return new AsteriaBlackHoleSettings{PhysicalColor=false,ElevationDegrees=elevation,FlareStrength=flare,ReverseRotation=reverse,PeakTemperature=peak,Exposure=exposure};
             }
-            // 物理の色（PhysicalColor = true）。最高温度は f と仰角から決まる
+            // 物理の色（PhysicalColor = true、可視の帯なし）。最高温度は f と仰角から決まる
             AsteriaBlackHoleSettings MakePhysical(float elevation,float flare,bool reverse,float fraction,float exposure){
-                return new AsteriaBlackHoleSettings{PhysicalColor=true,ElevationDegrees=elevation,FlareStrength=flare,ReverseRotation=reverse,EddingtonFraction=fraction,Exposure=exposure};
+                return new AsteriaBlackHoleSettings{PhysicalColor=true,VisibleBand=false,ElevationDegrees=elevation,FlareStrength=flare,ReverseRotation=reverse,EddingtonFraction=fraction,Exposure=exposure};
+            }
+            // 可視の帯（偽色。PhysicalColor = true、VisibleBand = true。印 2）。最高温度は物理の T_peak、画素値の倍率は B の換算（Exposure は Exposure^(1/γ) として含む）
+            AsteriaBlackHoleSettings MakeBand(float elevation,float flare,bool reverse,float fraction,float exposure){
+                return new AsteriaBlackHoleSettings{PhysicalColor=true,VisibleBand=true,ElevationDegrees=elevation,FlareStrength=flare,ReverseRotation=reverse,EddingtonFraction=fraction,Exposure=exposure};
+            }
+            // 可視の帯の許容は最も明るい成分に対する相対 2%（物理の色の 5% より厳しい。色は輝度で正規化した黒体の色で、輝度は B^0.85 のなだらかな冪なので、半精度の表・補間の重み 8 bit の差は 1% 未満。WARP と 8 bit 補間の最大の 差/許容 は 0.1 以下）
+            Configuration MakeBandConfiguration(string name,AsteriaBlackHoleSettings settings,float time){
+                return new Configuration{Name=name,Settings=settings,Time=time,Direction=n,Up=up,EmissionRelative=BandEmissionRelativeTolerance,EmissionAbsolute=PhysicalEmissionAbsoluteTolerance,RelativeToBrightest=true,NonZeroThreshold=1e-3};
             }
             return new[]{
                 // 既定の仰角 6°、右が近づく側、フレアなし
@@ -110,6 +126,14 @@ namespace Omni.Asteria.Tests{
                 new Configuration{Name="phys f=1.5e-6 el-3 spin-1 flare",Settings=MakePhysical(-3f,1f,true,1.5e-6f,0.5f),Time=137.5f,Direction=n,Up=up,EmissionRelative=PhysicalEmissionRelativeTolerance,EmissionAbsolute=PhysicalEmissionAbsoluteTolerance,RelativeToBrightest=true,NonZeroThreshold=1e-3},
                 // 最大の仰角 10°、フレア 1.5、時間 300 秒、f = 5e-6（T_peak 2,810 K。上限 30,000 に当たる画素もある）
                 new Configuration{Name="phys f=5e-6 el+10 flare",Settings=MakePhysical(10f,1.5f,false,5e-6f,1f),Time=300f,Direction=n,Up=up,EmissionRelative=PhysicalEmissionRelativeTolerance,EmissionAbsolute=PhysicalEmissionAbsoluteTolerance,RelativeToBrightest=true,NonZeroThreshold=1e-3},
+                // 可視の帯（偽色）: 通常運転（f = 4.5e-7、仰角 6°）。円盤の外縁まで赤橙の帯で、全画素の放射が 0.01 前後以上
+                MakeBandConfiguration("band f=4.5e-7 el+6 flare",MakeBand(6f,0.25f,false,4.5e-7f,1f),0f),
+                // 円盤面の反対側（仰角 −3°）、回転を逆、フレア 1、時間 137.5 秒、減給餌（f = 1.5e-7）、露出 0.5（scale に Exposure^(1/γ)）
+                MakeBandConfiguration("band f=1.5e-7 el-3 spin-1 flare exp0.5",MakeBand(-3f,1f,true,1.5e-7f,0.5f),137.5f),
+                // 最大の仰角 10°、フレア 1.5、時間 300 秒、増給餌（f = 9e-7）。色温度の上限（6,000 K）に当たる画素がある
+                MakeBandConfiguration("band f=9e-7 el+10 flare",MakeBand(10f,1.5f,false,9e-7f,1f),300f),
+                // 真横に近い（|仰角| < 1° は 1° の像）、フレアなし、f = 5e-6（色温度の上限に広く当たる）
+                MakeBandConfiguration("band f=5e-6 el+0.3 edge-on",MakeBand(0.3f,0f,false,5e-6f,1f),0f),
             };
         }
 
@@ -144,6 +168,17 @@ namespace Omni.Asteria.Tests{
             foreach(float temperature in new[]{0f,1f,299.9f,300f,300.1f,1000f,5013f,39999f,40000f,40001f}){
                 inputs.Add(new Vector4(5.0f,1.0f,temperature,1f));
             }
+            // 可視の帯（偽色）の画素値 AsteriaBhBandColor（w = 3。y = B、z = T_loc）: B は 1e-3〜1e5 を対数で等分（T = 1,500 K）、T は 100〜30,000 K を対数で等分（B = 500）。
+            // 表示の色温度の下限（900 K）・上限（6,000 K）をまたぐ。B = 0・負・T の端（0、1e5 K）も含む
+            for(int i=0;i<200;i++){
+                inputs.Add(new Vector4(5.0f,(float)(1e-3*Math.Pow(1e8,i/199.0)),1500f,BandColorFlag));
+            }
+            for(int i=0;i<300;i++){
+                inputs.Add(new Vector4(5.0f,500f,(float)(100.0*Math.Pow(300.0,i/299.0)),BandColorFlag));
+            }
+            foreach(Vector4 extreme in new[]{new Vector4(5f,0f,1500f,BandColorFlag),new Vector4(5f,-5f,1500f,BandColorFlag),new Vector4(5f,1000f,0f,BandColorFlag),new Vector4(5f,1000f,1e5f,BandColorFlag),new Vector4(5f,40f,500f,BandColorFlag)}){
+                inputs.Add(extreme);
+            }
             // 描画の色の選択（AsteriaBhColor。w = 2）: 試験は演出の色の設定の global（物理の色の印 0）で呼ぶので、従来の表を引く。
             // 1,000〜1,300 K（物理の表との差が最も大きい帯。5 K 刻み 61 点）と、1,300〜40,000 K を対数で等分した 40 点。範囲の外（800 K・50,000 K）も含む
             for(int i=0;i<=60;i++){
@@ -172,6 +207,7 @@ namespace Omni.Asteria.Tests{
             var chromaTally=new Tally("色の表");
             var physicalTally=new Tally("物理の色の表");
             var selectionTally=new Tally("描画の色の選択（演出の色なら従来の表）");
+            var bandTally=new Tally("可視の帯の画素値");
             for(int i=0;i<inputs.Length;i++){
                 double b=inputs[i].x,phi=inputs[i].y,temperature=inputs[i].z;
                 string label="b="+b.ToString("0.#####",CultureInfo.InvariantCulture)+" φ="+phi.ToString("0.###",CultureInfo.InvariantCulture)+" T="+temperature.ToString("0",CultureInfo.InvariantCulture);
@@ -183,6 +219,16 @@ namespace Omni.Asteria.Tests{
                 double deflection=AsteriaBlackHoleReference.SampleDeflection(tables.Deflection,b);
                 deflectionTally.Add(label,results[i*2].z,deflection,1e-3*Math.Abs(deflection)+2e-4+1e-3);
                 Vector4 chroma=results[i*2+1];
+                if(inputs[i].w>BandColorFlag-0.5f){
+                    // 可視の帯の画素値（y = B、z = T_loc）。基準モデルの BandColor と、最も明るい成分に対する相対で比べる
+                    AsteriaBlackHoleReference.BandColor(tables.ChromaPhysical,inputs[i].y,inputs[i].z,out double br,out double bg,out double bb);
+                    double bandTolerance=BandColorTolerance*Math.Max(br,Math.Max(bg,bb))+1e-12;
+                    string bandLabel="B="+inputs[i].y.ToString("0.###",CultureInfo.InvariantCulture)+" T="+temperature.ToString("0",CultureInfo.InvariantCulture);
+                    bandTally.Add(bandLabel+" R",chroma.x,br,bandTolerance);
+                    bandTally.Add(bandLabel+" G",chroma.y,bg,bandTolerance);
+                    bandTally.Add(bandLabel+" B",chroma.z,bb,bandTolerance);
+                    continue;
+                }
                 if(inputs[i].w>SelectedByGlobalFlag-0.5f){
                     // AsteriaBhColor は global の印（試験の設定 0 は演出の色で 0）で表を選ぶ。従来の表の値と、最も明るい成分に対する相対で比べる（絶対の下限なし）
                     AsteriaBlackHoleReference.SampleChroma(tables.Chroma,temperature,out double sr,out double sg,out double sb);
@@ -208,7 +254,8 @@ namespace Omni.Asteria.Tests{
             }
             Assert.That(physicalTally.Count,Is.GreaterThan(1000),"物理の色の表を比べた点が少なすぎます。");
             Assert.That(selectionTally.Count,Is.GreaterThan(300),"描画の色の選択を比べた点が少なすぎます。");
-            return Tally.Finish(uTally,axisTally,deflectionTally,chromaTally,physicalTally,selectionTally);
+            Assert.That(bandTally.Count,Is.GreaterThan(1500),"可視の帯の画素値を比べた点が少なすぎます。");
+            return Tally.Finish(uTally,axisTally,deflectionTally,chromaTally,physicalTally,selectionTally,bandTally);
         }
 
         /// <summary>色の表の、色温度を囲む 2 点の差（絶対値）。</summary>
@@ -291,6 +338,7 @@ namespace Omni.Asteria.Tests{
                 PeakTemperature=globals[2].w,
                 Pattern=true,
                 PhysicalColor=globals[3].w>0.5f,
+                VisibleBand=globals[3].w>1.5f,
                 InverseRadius=tables.InverseRadius,Deflection=tables.Deflection,Chroma=tables.Chroma,ChromaPhysical=tables.ChromaPhysical,
             };
         }
@@ -373,7 +421,7 @@ namespace Omni.Asteria.Tests{
                     }
                     result[k][sign]=new AsteriaBlackHoleReference.SkyConditions{
                         ElevationRadians=conditions.ElevationRadians,Spin=conditions.Spin,TimeSeconds=conditions.TimeSeconds,Flare=conditions.Flare,Scale=conditions.Scale,
-                        PeakTemperature=conditions.PeakTemperature,Pattern=conditions.Pattern,PhysicalColor=conditions.PhysicalColor,
+                        PeakTemperature=conditions.PeakTemperature,Pattern=conditions.Pattern,PhysicalColor=conditions.PhysicalColor,VisibleBand=conditions.VisibleBand,
                         InverseRadius=table,Deflection=null,Chroma=conditions.Chroma,ChromaPhysical=conditions.ChromaPhysical,
                     };
                 }

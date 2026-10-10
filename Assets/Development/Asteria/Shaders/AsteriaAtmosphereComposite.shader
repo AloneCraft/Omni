@@ -25,6 +25,9 @@ Shader "Hidden/Omni/Asteria/AtmosphereComposite"
 
             #include "Assets/Development/Asteria/Shaders/Common/AsteriaAtmosphere.hlsl"
             #include "Assets/Development/Asteria/Shaders/Common/AsteriaClouds.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaBlackHole.hlsl"
+            // 自転の回転（天体座標 → 空の慣性座標。AsteriaSky.hlsl と同じ global）
+            float4x4 _AsteriaSkyRotation;
 
             // カメラの深度アタッチメント（Radial の写像後深度）。AsteriaAtmosphere がパスごとに渡します。
             TEXTURE2D_X_FLOAT(_AtmDepth);
@@ -44,6 +47,19 @@ Shader "Hidden/Omni/Asteria/AtmosphereComposite"
             // アンドロメダの帯（輝度 約 0.05）・故郷の天の川・暗い星は消える。設計書 §13）、天頂 3 cd/m² で約 0.8、暗い夜（空 ≈ 0）で下限 ≈ 0（すべて見える）
             static const float AsteriaBackgroundExponent = 0.61;
             static const int ViewSteps = 32;
+
+            // スカイボックス（AsteriaSky.shader）が背景に足したブラックホールの像の放射（円盤とコロナ）を、同じ関数・同じ方向で求め直します。
+            // 像は空より桁で明るい広がった光源（帯の平均は赤い薄明の空の千倍以上、昼空の数十倍。設計書 AsteriaBlackHole.md §13）なので、
+            // 星・銀河の帯のような暗い背景を消す明るさの対比を掛けず、大気の透過率だけを掛けて足します。
+            // スカイボックスの出力は AsteriaSkyColor × 材質の _Exposure（AsteriaSceneBuilder が 1 に固定）× _AsteriaSunColor.a。
+            float3 AsteriaCompositeBlackHoleEmission(float3 direction, float pixelAngle)
+            {
+                float3 backgroundDirection;
+                float backgroundMask;
+                float3 emission;
+                AsteriaBlackHoleSky(normalize(mul((float3x3)_AsteriaSkyRotation, direction)), pixelAngle, backgroundDirection, backgroundMask, emission);
+                return emission * _AsteriaSunColor.a;
+            }
 
             #define ASTERIA_ATM_FROXEL_SIZE 32
             #define ASTERIA_ATM_FROXEL_MAX_KM 200.0
@@ -141,16 +157,20 @@ Shader "Hidden/Omni/Asteria/AtmosphereComposite"
                 if (sky && inside)
                 {
                     // 大気の中から見た空は SkyView LUT（主星とブラックホールの 2 枚）から引き、背景（星空・主星・ブラックホールの像）は大気上端までの透過率で減衰させます。
-                    // 明るい空の下では暗い背景は見えません: 背景の画素の輝度が、空の輝度で決まる下限より暗いと消えます（明るさの対比。露出の仕組みが入るまでの近似）。
-                    // 昼の空では輝度 5 を超える背景（主星の円盤とブラックホールの明るい部分）だけが残り、ブラックホールの赤い薄明（天頂 1.5〜3 cd/m²）では明るい星だけ、
+                    // 明るい空の下では暗い背景は見えません: 背景の画素の輝度が、空の輝度で決まる下限より暗いと消えます（明るさの対比）。
+                    // 昼の空では輝度 5 を超える背景（主星の円盤）だけが残り、ブラックホールの赤い薄明（天頂 1.5〜3 cd/m²）では明るい星だけ、
                     // 暗い夜はすべて見えます。照明の 1 を新しい主星（198.86 W/m²）にしたので、空の輝度 1/30 は約 210 cd/m²（以前の同じ値の 0.146 倍の物理の明るさ）。
-                    float3 background = scene * AsteriaAtmSunTransmittance(origin, direction);
+                    // ブラックホールの像の放射は背景から分けて、対比で消さずに足します（AsteriaCompositeBlackHoleEmission。背景の星を隠す影と円盤のマスクはスカイボックスの出力のまま）。
+                    // 背景の HDR のバッファの量子化（数%）で引き算が負になる所は 0 にします。
+                    float3 transmittance = AsteriaAtmSunTransmittance(origin, direction);
+                    float3 hole = AsteriaCompositeBlackHoleEmission(direction, pixelAngle) * transmittance;
+                    float3 background = max(scene * transmittance - hole, 0.0);
                     float3 skyLight = AsteriaAtmSampleSky(direction) * _AsteriaAtmSun.w;
                     float skyLuminance = dot(skyLight, float3(0.2126, 0.7152, 0.0722));
                     float backgroundLuminance = dot(background, float3(0.2126, 0.7152, 0.0722));
                     float threshold = AsteriaBackgroundDayThreshold * pow(max(skyLuminance, 0.0) / AsteriaBackgroundDaySky, AsteriaBackgroundExponent);
                     float visibility = backgroundLuminance > AsteriaBackgroundAlwaysVisible || threshold <= 1e-6 ? 1.0 : smoothstep(0.5 * threshold, 2.0 * threshold, backgroundLuminance);
-                    color = background * visibility + skyLight;
+                    color = background * visibility + hole + skyLight;
                 }
                 else if (top.y > 0)
                 {
