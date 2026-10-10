@@ -105,9 +105,79 @@ namespace Omni.Editor.Diagnostics
     /// 参加しません。
     /// </para>
     /// </remarks>
+    [InitializeOnLoad]
     internal static class OmniExternalInputBridge
     {
         internal const int ProtocolVersion = 1;
+
+        /// <summary>
+        /// Unityのアプリフォーカス喪失（<see cref="EditorApplication.focusChanged"/>がfalse）の累計です。
+        /// 実入力の検証中に他のアプリ（他セッションのEditor／Playerなど）が前面を奪うと、Omniは設計どおり
+        /// RMB／MMBの操作を中断し診断情報を消すので、その実行は検証として無効です。テストは前後の差で
+        /// 「この間にフォーカスを失ったか」を判定します。
+        /// </summary>
+        internal static int ForegroundLossCount { get; private set; }
+
+        /// <summary>直近のフォーカス喪失の時点で前面にあったウィンドウ（奪った相手）の記述です。</summary>
+        internal static string LastForegroundLossDescription { get; private set; } = "none";
+
+        private static int s_ForegroundLossAtBegin;
+
+        static OmniExternalInputBridge()
+        {
+            EditorApplication.focusChanged -= OnApplicationFocusChanged;
+            EditorApplication.focusChanged += OnApplicationFocusChanged;
+        }
+
+        private static void OnApplicationFocusChanged(bool focused)
+        {
+            if (focused)
+            {
+                return;
+            }
+
+            ForegroundLossCount++;
+            LastForegroundLossDescription = DescribeForegroundWindow();
+        }
+
+        /// <summary>前面のウィンドウのプロセス名・クラス・タイトルを返します（Windows以外や失敗時は理由を返します）。</summary>
+        private static string DescribeForegroundWindow()
+        {
+            if (Application.platform != RuntimePlatform.WindowsEditor)
+            {
+                return "unsupported-platform";
+            }
+
+            try
+            {
+                IntPtr window = GetForegroundWindow();
+                if (window == IntPtr.Zero)
+                {
+                    return "<no foreground window>";
+                }
+
+                GetWindowThreadProcessId(window, out uint processId);
+                string processName = "?";
+                try
+                {
+                    processName = System.Diagnostics.Process.GetProcessById((int)processId).ProcessName;
+                }
+                catch (Exception)
+                {
+                    // 既に終了した場合などは"?"のままにします。
+                }
+
+                var className = new StringBuilder(80);
+                var title = new StringBuilder(160);
+                GetClassName(window, className, className.Capacity);
+                GetWindowText(window, title, title.Capacity);
+                return $"process={processName}(pid={processId}), class='{className}', title='{title}'";
+            }
+            catch (Exception exception)
+            {
+                return "describe-failed: " + exception.Message;
+            }
+        }
         private const string UnityContainerWindowClass = "UnityContainerWndClass";
         private const uint OwnerWindowCommand = 4u;
 
@@ -139,6 +209,12 @@ namespace Omni.Editor.Diagnostics
 
         [DllImport("user32.dll")]
         private static extern bool GetWindowRect(IntPtr window, out NativeWindowRect rect);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetWindowText(IntPtr window, StringBuilder text, int capacity);
         private const double ResponseTimeoutSeconds = 10.0;
         private static readonly string DirectoryPath = Path.GetFullPath(
             Path.Combine(Application.dataPath, "..", "Temp", "OmniGalaxyExternalInput"));
@@ -496,6 +572,7 @@ namespace Omni.Editor.Diagnostics
             LastMouseUpObserved = false;
             s_LastPublishedRequestJson = string.Empty;
             s_RequestPublished = false;
+            s_ForegroundLossAtBegin = ForegroundLossCount;
 
             Directory.CreateDirectory(DirectoryPath);
             _ = TryDeleteIfExists(RequestPath);
@@ -1162,6 +1239,15 @@ namespace Omni.Editor.Diagnostics
 
         private static void Complete(bool succeeded, string message)
         {
+            // 要求の間にUnityがフォーカスを失った場合、Omniは設計どおり操作を中断するため、入力は有効に届いていません。
+            // 成功を装わず、奪った相手つきの失敗として返します（呼び出し側の再試行の対象になります）。
+            if (succeeded && ForegroundLossCount != s_ForegroundLossAtBegin)
+            {
+                succeeded = false;
+                message += $"; foreground-lost={ForegroundLossCount - s_ForegroundLossAtBegin} " +
+                    $"(taken by {LastForegroundLossDescription}); the gesture is not valid, retry";
+            }
+
             LastObservedDragCount = s_RightDragObservationSequence;
             LastMouseUpObserved = s_MouseUpObserved;
             if (IsRightDragKind(s_Kind))

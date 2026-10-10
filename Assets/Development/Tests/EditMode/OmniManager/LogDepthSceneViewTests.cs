@@ -1929,36 +1929,53 @@ namespace Omni.Editor.Manager.Tests
                     yield break;
                 }
                 bool dragged=false;bool dragOk=false;string dragReport=null;
-                for (int inputAttempt = 0; inputAttempt < 3 && !dragOk; inputAttempt++)
+                int lookLossBefore = OmniExternalInputBridge.ForegroundLossCount;
+                // 応答の後にフォーカスを失った実行は検証として無効なので、右ドラッグをやり直します（上限3回）。
+                for (int focusAttempt = 0; focusAttempt < 3; focusAttempt++)
                 {
-                    dragged=false;
-                    OmniExternalInputBridge.RequestRightDrag(view,point,
-                        OutsideViewportOnScreenEnd(point,100.0f),
-                        (ok,report)=>{dragged=true;dragOk=ok;dragReport=report;});
-                    double dragDeadline=EditorApplication.timeSinceStartup+20;
-                    while(!dragged&&EditorApplication.timeSinceStartup<dragDeadline)yield return null;
-                    if (!dragged)
+                    lookLossBefore = OmniExternalInputBridge.ForegroundLossCount;
+                    dragOk = false;
+                    for (int inputAttempt = 0; inputAttempt < 3 && !dragOk; inputAttempt++)
                     {
-                        dragReport = "RMB external input did not complete before deadline";
-                        OmniExternalInputBridge.CancelWithoutCallback();
+                        dragged=false;
+                        OmniExternalInputBridge.RequestRightDrag(view,point,
+                            OutsideViewportOnScreenEnd(point,100.0f),
+                            (ok,report)=>{dragged=true;dragOk=ok;dragReport=report;});
+                        double dragDeadline=EditorApplication.timeSinceStartup+20;
+                        while(!dragged&&EditorApplication.timeSinceStartup<dragDeadline)yield return null;
+                        if (!dragged)
+                        {
+                            dragReport = "RMB external input did not complete before deadline";
+                            OmniExternalInputBridge.CancelWithoutCallback();
+                        }
                     }
-                }
-                Assert.That(dragged&&dragOk,Is.True,dragReport);
-                // 外部ホストはOSへMouseUpを投入した時点で応答できますが、Unity側の
-                // queued MouseUpは次のScene GUI境界でOmniSpaceLookDriverへ届きます。
-                // 応答callbackと同じEditor updateで未完了を断定せず、有限に配送を待ちます。
-                double lookCompletionDeadline = EditorApplication.timeSinceStartup + 2.0;
-                while (EditorApplication.timeSinceStartup < lookCompletionDeadline)
-                {
-                    if (OmniSpaceLookDriver.TryGetLastDiagnostics(
-                            view, out var pendingLook) &&
-                        pendingLook.Completed)
+                    Assert.That(dragged&&dragOk,Is.True,dragReport);
+                    // 外部ホストはOSへMouseUpを投入した時点で応答できますが、Unity側の
+                    // queued MouseUpは次のScene GUI境界でOmniSpaceLookDriverへ届きます。
+                    // 応答callbackと同じEditor updateで未完了を断定せず、有限に配送を待ちます。
+                    double lookCompletionDeadline = EditorApplication.timeSinceStartup + 2.0;
+                    while (EditorApplication.timeSinceStartup < lookCompletionDeadline)
+                    {
+                        if (OmniSpaceLookDriver.TryGetLastDiagnostics(
+                                view, out var pendingLook) &&
+                            pendingLook.Completed)
+                        {
+                            break;
+                        }
+                        view.Repaint();
+                        yield return null;
+                    }
+                    if (OmniExternalInputBridge.ForegroundLossCount == lookLossBefore)
                     {
                         break;
                     }
-                    view.Repaint();
-                    yield return null;
+
+                    TestContext.WriteLine(
+                        "RMB look: foreground lost during the gesture " +
+                        $"({OmniExternalInputBridge.LastForegroundLossDescription}); retry {focusAttempt + 1}");
                 }
+
+                AssertForegroundKept(lookLossBefore, "RMB look");
                 Assert.That(OmniSpaceLookDriver.TryGetLastDiagnostics(view,out var look),Is.True);
                 Assert.That(look.Completed,Is.True,look.Diagnostic);
                 Assert.That(look.AppliedDragEventCount,Is.GreaterThan(1),look.Diagnostic);
@@ -2016,56 +2033,77 @@ namespace Omni.Editor.Manager.Tests
 
             for (int index = 0; index < virtualKeys.Length; index++)
             {
-                Selection.activeGameObject = null;
-                Assert.That(Selection.activeGameObject, Is.Null);
-
-                Vector2 end = dragOutsideViewport[index]
-                    ? OutsideViewportOnScreenEnd(start, 80.0f)
-                    : start + new Vector2(36.0f, 8.0f);
-                Quaternion beforeRotation = view.rotation;
+                Vector2 end = default;
+                Quaternion beforeRotation = default;
                 bool completed = false;
                 bool succeeded = false;
                 string report = null;
-                for (int inputAttempt = 0; inputAttempt < 3 && !succeeded; inputAttempt++)
+                int lossBefore = OmniExternalInputBridge.ForegroundLossCount;
+                // 応答の後にフォーカスを失った実行は検証として無効なので、そのケースだけやり直します（上限3回）。
+                for (int focusAttempt = 0; focusAttempt < 3; focusAttempt++)
                 {
-                    completed = false;
-                    OmniExternalInputBridge.RequestRightDragWithHeldKey(
-                        view,
-                        start,
-                        end,
-                        virtualKeys[index],
-                        releaseMouseBeforeKey[index],
-                        (ok, evidence) =>
-                        {
-                            completed = true;
-                            succeeded = ok;
-                            report = evidence;
-                        });
+                    Selection.activeGameObject = null;
+                    Assert.That(Selection.activeGameObject, Is.Null);
 
-                    double deadline = EditorApplication.timeSinceStartup + 20.0;
-                    while (!completed && EditorApplication.timeSinceStartup < deadline)
+                    end = dragOutsideViewport[index]
+                        ? OutsideViewportOnScreenEnd(start, 80.0f)
+                        : start + new Vector2(36.0f, 8.0f);
+                    beforeRotation = view.rotation;
+                    completed = false;
+                    succeeded = false;
+                    report = null;
+                    lossBefore = OmniExternalInputBridge.ForegroundLossCount;
+                    for (int inputAttempt = 0; inputAttempt < 3 && !succeeded; inputAttempt++)
+                    {
+                        completed = false;
+                        OmniExternalInputBridge.RequestRightDragWithHeldKey(
+                            view,
+                            start,
+                            end,
+                            virtualKeys[index],
+                            releaseMouseBeforeKey[index],
+                            (ok, evidence) =>
+                            {
+                                completed = true;
+                                succeeded = ok;
+                                report = evidence;
+                            });
+
+                        double deadline = EditorApplication.timeSinceStartup + 20.0;
+                        while (!completed && EditorApplication.timeSinceStartup < deadline)
+                        {
+                            view.Repaint();
+                            yield return null;
+                        }
+
+                        if (!completed)
+                        {
+                            report = "held-key external input did not complete before deadline";
+                            OmniExternalInputBridge.CancelWithoutCallback();
+                        }
+                    }
+
+                    Assert.That(
+                        completed && succeeded,
+                        Is.True,
+                        $"held-key case={index}, report={report}");
+                    double settleDeadline = EditorApplication.timeSinceStartup + 0.3;
+                    while (EditorApplication.timeSinceStartup < settleDeadline)
                     {
                         view.Repaint();
                         yield return null;
                     }
-
-                    if (!completed)
+                    if (OmniExternalInputBridge.ForegroundLossCount == lossBefore)
                     {
-                        report = "held-key external input did not complete before deadline";
-                        OmniExternalInputBridge.CancelWithoutCallback();
+                        break;
                     }
+
+                    TestContext.WriteLine(
+                        $"held-key case={index}: foreground lost during the gesture " +
+                        $"({OmniExternalInputBridge.LastForegroundLossDescription}); retry {focusAttempt + 1}");
                 }
 
-                Assert.That(
-                    completed && succeeded,
-                    Is.True,
-                    $"held-key case={index}, report={report}");
-                double settleDeadline = EditorApplication.timeSinceStartup + 0.3;
-                while (EditorApplication.timeSinceStartup < settleDeadline)
-                {
-                    view.Repaint();
-                    yield return null;
-                }
+                AssertForegroundKept(lossBefore, $"held-key case={index}");
 
                 Assert.That(
                     OmniSpaceLookDriver.TryGetLastDiagnostics(view, out var diagnostics),
@@ -2101,6 +2139,22 @@ namespace Omni.Editor.Manager.Tests
         private static Vector2 OutsideViewportOnScreenEnd(Vector2 start, float horizontalOffset)
         {
             return new Vector2(start.x + horizontalOffset, -12.0f);
+        }
+
+        /// <summary>
+        /// 実入力の間にUnityがフォーカスを失っていないことを確かめます。他のアプリ（他セッションのEditorやPlayerなど）が
+        /// 前面を奪うと、Omniは設計どおりRMB／MMBの操作を中断して診断情報を消します。その実行は検証として無効なので、
+        /// 診断の欠落（素のFalse）ではなく、奪った相手つきで失敗させます。
+        /// </summary>
+        private static void AssertForegroundKept(int lossCountBefore, string context)
+        {
+            Assert.That(
+                OmniExternalInputBridge.ForegroundLossCount,
+                Is.EqualTo(lossCountBefore),
+                context + ": 実入力の間にUnityがフォーカスを失いました（奪った相手: " +
+                OmniExternalInputBridge.LastForegroundLossDescription +
+                "）。製品はフォーカスを失うとRMB／MMBの操作を中断する仕様なので、この検証は無効です。" +
+                "他のUnity／Playerが前面に出ない状態で再実行してください。");
         }
 
         [UnityTest]
@@ -2343,6 +2397,7 @@ namespace Omni.Editor.Manager.Tests
             Vector2 startMouse = startAnchorGui / pixelsPerPoint;
             Vector2 endMouse =
                 (startAnchorGui + totalPhysicalDelta) / pixelsPerPoint;
+            int panLossBefore = OmniExternalInputBridge.ForegroundLossCount;
             bool hoverCompleted = false;
             bool hoverSucceeded = false;
             string hoverReport = null;
@@ -2370,6 +2425,7 @@ namespace Omni.Editor.Manager.Tests
                 view.Repaint();
                 yield return null;
             }
+            AssertForegroundKept(panLossBefore, "hover");
             Assert.That(OmniSceneHover.TryGetTarget(view, out GameObject hovered), Is.True);
             Assert.That(hovered, Is.SameAs(expectedTarget));
 
@@ -2400,6 +2456,7 @@ namespace Omni.Editor.Manager.Tests
                 yield return null;
             }
 
+            AssertForegroundKept(panLossBefore, "MMB pan");
             Assert.That(
                 OmniNavigationProjection.TryProject(
                     view, state, anchorPosition, out _, out Vector2 actual, out _),
