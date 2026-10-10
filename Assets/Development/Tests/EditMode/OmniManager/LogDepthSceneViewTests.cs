@@ -901,6 +901,7 @@ namespace Omni.Editor.Manager.Tests
             bool previousObserver = state.UseGameCameraAsWarpCenter;
             bool previousComparison = state.ComparisonMode;
             Camera previousWarpCamera = state.WarpCameraOverride;
+            bool previousExplore = state.ExploreFromSceneView;
             SceneViewWarpMode previousMode = state.SceneViewMode;
             OmniMeshDisplayMode previousStandard = state.StandardDisplayMode;
             OmniMeshDisplayMode previousRadial = state.RadialDisplayMode;
@@ -925,9 +926,23 @@ namespace Omni.Editor.Manager.Tests
                 state.WarpCameraOverride = explicitReference;
                 state.ComparisonMode = true;
                 state.UseGameCameraAsWarpCenter = true;
+                // 基準カメラを中心にした比較なので、Scene View自身を中心にしない（前のテストの値に依存しない）。
+                state.ExploreFromSceneView = false;
                 state.ConnectionWireEnabled = true;
                 view.orthographic = false;
                 view.LookAtDirect(Vector3.forward * 20.0f, Quaternion.identity, 20.0f);
+                // LookAtDirectはUnityの視点だけを置き、Omniの論理Eyeは前のテストが残した位置のままです
+                // （VerifyDemoのパンや飛行の後は、Eyeが数百m離れていてA_Front_Click_1が中央に来ませんでした）。
+                // 論理Eyeも明示的に置きます（VerifyDemoと同じ、原点から正面を見る配置）。
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                        view,
+                        Omni.Logical.Position3.Zero,
+                        Quaternion.identity,
+                        preferObserverWarped: true),
+                    Is.True);
+                OmniInvariantMonitor.NotifyCameraDiscontinuity(
+                    view, "Reference camera comparison fixture camera placement");
                 Assert.That(Omni.Logical.WarpCameraSelection.Resolve(state), Is.Not.Null);
 
                 foreach (RadialSceneBatchBackendMode backend in new[]
@@ -1123,6 +1138,7 @@ namespace Omni.Editor.Manager.Tests
                 Tools.current = previousTool;
                 state.WarpCameraOverride = previousWarpCamera;
                 state.UseGameCameraAsWarpCenter = previousObserver;
+                state.ExploreFromSceneView = previousExplore;
                 state.ComparisonMode = previousComparison;
                 state.SceneViewMode = previousMode;
                 state.StandardDisplayMode = previousStandard;
@@ -1525,6 +1541,17 @@ namespace Omni.Editor.Manager.Tests
                     Assert.That(actual,Is.EqualTo(expected),Omni.Logical.LinearReferenceMeshRenderer.SelfCenteredPickingDiagnostic);
                 }
                 yield return VerifyHeldFlyModeReleaseOrders(view, point);
+                // 飛行の検証（W/Aを押したままの右ドラッグ）でカメラが前進・横移動・回転するので、
+                // 続くパンの検証は最初の固定配置から始めます（A_Front_Click_1が正面にある前提）。
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                        view,
+                        navigationEye,
+                        navigationRotation),
+                    Is.True);
+                OmniInvariantMonitor.NotifyCameraDiscontinuity(
+                    view, "LogDepth verification pan section camera placement");
+                for(int i=0;i<5;i++){view.Repaint();yield return null;}
                 }
                 GameObject panTarget;
                 if (panOnly)
@@ -1906,7 +1933,7 @@ namespace Omni.Editor.Manager.Tests
                 {
                     dragged=false;
                     OmniExternalInputBridge.RequestRightDrag(view,point,
-                        new Vector2(view.camera.pixelWidth/EditorGUIUtility.pixelsPerPoint+100,point.y),
+                        OutsideViewportOnScreenEnd(point,100.0f),
                         (ok,report)=>{dragged=true;dragOk=ok;dragReport=report;});
                     double dragDeadline=EditorApplication.timeSinceStartup+20;
                     while(!dragged&&EditorApplication.timeSinceStartup<dragDeadline)yield return null;
@@ -1993,9 +2020,7 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(Selection.activeGameObject, Is.Null);
 
                 Vector2 end = dragOutsideViewport[index]
-                    ? new Vector2(
-                        view.camera.pixelWidth / EditorGUIUtility.pixelsPerPoint + 80.0f,
-                        start.y)
+                    ? OutsideViewportOnScreenEnd(start, 80.0f)
                     : start + new Vector2(36.0f, 8.0f);
                 Quaternion beforeRotation = view.rotation;
                 bool completed = false;
@@ -2067,6 +2092,17 @@ namespace Omni.Editor.Manager.Tests
                     OmniFreeFlightDriver.GetInputDiagnosticForTesting());
             }
         }
+        /// <summary>
+        /// 右ドラッグを「ビューポートの外」で終える終点（カメラ領域のGUI座標）です。テストはScene Viewを最大化するので、
+        /// Unityが画面いっぱいのときはカメラ領域の右外が画面の外になります。右ドラッグは絶対座標で送るため画面外へは
+        /// 届かず、経路の検査が必ず失敗していました。カメラ領域の上のツールバー（Scene Viewの中・カメラ領域の外）で
+        /// 終えれば、どの配置でも画面内に収まります。
+        /// </summary>
+        private static Vector2 OutsideViewportOnScreenEnd(Vector2 start, float horizontalOffset)
+        {
+            return new Vector2(start.x + horizontalOffset, -12.0f);
+        }
+
         [UnityTest]
         public IEnumerator OriginalYRotationCube_ReflectsEachAxisWithOverlayShownAndHidden()
         {

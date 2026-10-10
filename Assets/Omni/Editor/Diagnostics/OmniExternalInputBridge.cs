@@ -2,6 +2,8 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 using Omni.Editor.SceneViewNavigation;
 using UnityEditor;
 using UnityEngine;
@@ -106,6 +108,37 @@ namespace Omni.Editor.Diagnostics
     internal static class OmniExternalInputBridge
     {
         internal const int ProtocolVersion = 1;
+        private const string UnityContainerWindowClass = "UnityContainerWndClass";
+        private const uint OwnerWindowCommand = 4u;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativeWindowRect
+        {
+            internal int Left;
+            internal int Top;
+            internal int Right;
+            internal int Bottom;
+        }
+
+        private delegate bool NativeEnumWindowsProc(IntPtr window, IntPtr parameter);
+
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(NativeEnumWindowsProc callback, IntPtr parameter);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr window);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetWindow(IntPtr window, uint command);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr window, StringBuilder className, int capacity);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr window, out NativeWindowRect rect);
         private const double ResponseTimeoutSeconds = 10.0;
         private static readonly string DirectoryPath = Path.GetFullPath(
             Path.Combine(Application.dataPath, "..", "Temp", "OmniGalaxyExternalInput"));
@@ -615,7 +648,8 @@ namespace Omni.Editor.Diagnostics
                         reason = "right mouse drag payload is invalid";
                         return false;
                     }
-                    // RMBはScene View内で開始後、相対移動を領域外まで継続できます。
+                    // RMBはScene View内で開始し、ビューポートの外で終えてもかまいません。ただし絶対座標で
+                    // 送るので、終点は画面内に限ります（相対移動で境界を越えるのはAlt+RMBの横断だけです）。
                     break;
                 case OmniExternalInputKind.MouseAltRightDragAcrossBoundary:
                     if (request.virtualKey != 0x12 ||
@@ -821,8 +855,7 @@ namespace Omni.Editor.Diagnostics
                 protocolVersion = ProtocolVersion,
                 requestId = s_RequestId,
                 processId = System.Diagnostics.Process.GetCurrentProcess().Id,
-                mainWindowHandle = System.Diagnostics.Process.GetCurrentProcess()
-                    .MainWindowHandle.ToInt64(),
+                mainWindowHandle = ResolveTargetWindowHandle(topLeft, bottomRight),
                 sceneViewLeft = Mathf.RoundToInt(Mathf.Min(topLeft.x, bottomRight.x)),
                 sceneViewTop = Mathf.RoundToInt(Mathf.Min(topLeft.y, bottomRight.y)),
                 sceneViewRight = Mathf.RoundToInt(Mathf.Max(topLeft.x, bottomRight.x)),
@@ -911,6 +944,52 @@ namespace Omni.Editor.Diagnostics
             // 外部PowerShellが前要求を読み終える瞬間と重なった場合だけ、次のScene GUIで
             // 再試行します。updateを占有するsleepや無限ポーリングは行いません。
             sceneView.Repaint();
+        }
+
+        /// <summary>
+        /// 入力先にするUnityのトップレベル窓を返します。<see cref="System.Diagnostics.Process.MainWindowHandle"/>は
+        /// 「その瞬間に最前面にある、所有者のない可視の窓」を返すので、長い同期処理の間に出る処理中の一時的な窓を拾い、
+        /// 入力送信側の照合が「Unity main window handle does not match」で失敗していました（2026-10-10、
+        /// 送った窓は照合の時点で消えていた）。自プロセスの所有者のない可視の<c>UnityContainerWndClass</c>の窓のうち、
+        /// Scene Viewの画面矩形の全体を含むものを選びます。見つからないとき（Windows以外を含む）は従来の値を返します。
+        /// </summary>
+        private static long ResolveTargetWindowHandle(Vector2 sceneViewTopLeft, Vector2 sceneViewBottomRight)
+        {
+            long fallback = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle.ToInt64();
+            if (Application.platform != RuntimePlatform.WindowsEditor)
+            {
+                return fallback;
+            }
+
+            uint currentProcess = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+            int left = Mathf.FloorToInt(Mathf.Min(sceneViewTopLeft.x, sceneViewBottomRight.x));
+            int top = Mathf.FloorToInt(Mathf.Min(sceneViewTopLeft.y, sceneViewBottomRight.y));
+            int right = Mathf.CeilToInt(Mathf.Max(sceneViewTopLeft.x, sceneViewBottomRight.x));
+            int bottom = Mathf.CeilToInt(Mathf.Max(sceneViewTopLeft.y, sceneViewBottomRight.y));
+            long found = 0;
+            var className = new StringBuilder(64);
+            EnumWindows((window, _) =>
+            {
+                GetWindowThreadProcessId(window, out uint owner);
+                if (owner != currentProcess || !IsWindowVisible(window) ||
+                    GetWindow(window, OwnerWindowCommand) != IntPtr.Zero)
+                {
+                    return true;
+                }
+
+                className.Clear();
+                GetClassName(window, className, className.Capacity);
+                if (!string.Equals(className.ToString(), UnityContainerWindowClass, StringComparison.Ordinal) ||
+                    !GetWindowRect(window, out NativeWindowRect rect) ||
+                    rect.Left > left || rect.Top > top || rect.Right < right || rect.Bottom < bottom)
+                {
+                    return true;
+                }
+
+                found = window.ToInt64();
+                return false;
+            }, IntPtr.Zero);
+            return found != 0 ? found : fallback;
         }
 
         internal static Vector2 ConvertCameraGuiToScreenForTesting(
