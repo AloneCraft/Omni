@@ -8,7 +8,7 @@
     "displayName": "Omni",
     "description": "Omni holds positions and orientations in Logical coordinates, from very small scales to astronomical ones, and projects them to finite display coordinates for the Scene View, Game View, Player and GPU.",
     "keywords": ["rendering", "large world", "logarithmic", "URP"],
-    "sourceRoot": "Assets/Omni",
+    "sourceRoot": "Assets/Omni/Core",
     "roots": [
       "Converter",
       "Documentation",
@@ -40,7 +40,7 @@
       "com.unity.modules.ui"
     ],
     "standIns": {
-      "Assets/Omni/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity": "Assets/Development/PackageStandIns/MoonSurfaceVerification.unity"
+      "Assets/Omni/Core/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity": "Assets/Omni/Development/Distribution/PackageStandIns/MoonSurfaceVerification.unity"
     },
     "requiredFiles": [
       "Runtime/Sharders/RadialCameraMotionVectors.shader",
@@ -59,7 +59,7 @@
     "items": [
       {
         "folder": "QuickStart",
-        "source": "Assets/Development/PackageSamples/QuickStart",
+        "source": "Assets/Omni/Development/Distribution/PackageSamples/QuickStart",
         "displayName": "Quick Start",
         "description": "A small scene that shows Omni: bodies from a 2 m sphere to a star-sized sphere one light year away, in one scene."
       }
@@ -67,7 +67,7 @@
   },
   "demo": {
     "displayName": "Omni Demo",
-    "source": "Assets/Omni/Demo",
+    "source": "Assets/Omni/Demos",
     "projectTemplate": "Packaging/demo-project",
     "dependencies": [
       "com.unity.inputsystem",

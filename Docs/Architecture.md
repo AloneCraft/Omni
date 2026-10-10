@@ -6,19 +6,48 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 
 具体的な不変条件は [OmniUniversalInvariants.md](OmniUniversalInvariants.md) を正本とします。この文書はモジュール間の責務とデータフローだけを扱います。
 
+## フォルダ構成
+
+`Assets/` の直下では、Omni に関わるものを `Assets/Omni/` の下に集め、Omni の外は取り込みテスト用の外部資産です。
+
+| フォルダ | 内容 | 配布 |
+| --- | --- | --- |
+| `Assets/Omni/Core/` | 製品本体: `Runtime`、`Converter`、`Editor`、`Verification`（Hub と機能別 Scene）、`Localization`、`Resources`、`Documentation`、`Radial/Diagnostics` | UPM `com.omni.rendering` |
+| `Assets/Omni/Demos/` | デモ: EarthToMoon、SolarSystem、CosmicScale（3 Scene）、PlanetSurface | 別の unitypackage |
+| `Assets/Omni/Experimental/` | 次期版・実験的な機能（現在は DotsRadial） | しない |
+| `Assets/Omni/Development/` | 開発専用。利用者に見せない | しない |
+| `Assets/Radial/` | 利用プロジェクトごとに再生成する生成物（git 管理外） | しない |
+| `Assets/Scenes/`、`SharedAssets/`、`Tutorials/`、`Tree*` | URP 3D Sample 由来の取り込みテスト用（提供元の構造のまま） | しない |
+| `Assets/Samples/`、`Assets/Settings/` | Package Manager の取り込みと URP 設定（動かさない） | しない |
+
+`Assets/Omni/Development/` の中:
+
+| フォルダ | 内容 |
+| --- | --- |
+| `Tests/EditMode/` | 自動テスト（asmdef: Omni.Manager.Tests、Omni.Runtime.Tests、OmniVerification.Tests、Omni.Demo.Tests） |
+| `Tests/Fixtures/` | 生成器が作り、テストが開く Scene（段階 Scene S00〜、E00、TMP、CustomShaders） |
+| `Tests/Harness/` | テスト用の補助 |
+| `Scenes/` | 人が単独で開く確認用 Scene（Logical、Rendering、Scale、LogDepth、CameraCombination、Lighting（Terminal、APV）、Diagnostics、Decal／FloorUv） |
+| `Verification/` | 上の Scene を作る・支えるコード（`Editor`、`Runtime`、`Generated`。asmref で `Core/Verification` の assembly に入る） |
+| `Legacy/` | 旧 Galaxy、Saturn、PlanetTour（回帰で使用中） |
+| `Distribution/` | 配布の元（`PackageSamples/QuickStart`、`PackageStandIns`、`UrpPackageSamples`） |
+| `DemoAuthoring/` | デモ制作用の素材（CosmicScale のガイド画像） |
+| `Tools/`、`Manager/` | 検証自動化、Shader 製造、配布の書き出し |
+
 ## モジュール
 
 | 領域 | 主な配置 | 責務 |
 | --- | --- | --- |
-| Logical | `Assets/Omni/Runtime/Logical/` | 高精度の位置、回転、Scale、階層合成、有限Proxyへの同期。 |
-| Radial Runtime | `Assets/Omni/Runtime/`、`Runtime/Render/`、`Runtime/Sharders/` | Radial Camera、投影、Camera packet、Renderer分類、Shaderパラメータ配布。 |
-| Batch Rendering | `Assets/Omni/Runtime/BatchRendering/`、`Editor/BatchRendering/` | BRG resident、culling、GPU buffer、Camera Component Entity ID単位のpacket。 |
-| Editor | `Assets/Omni/Editor/` | Scene View viewport、Overlay、入力、Picking、診断、生成・検証ツール。 |
-| Generator | `Assets/Omni/Editor/Manager/` | ShaderLab/HLSL/ShaderGraph変換、sidecar、manifest、Material適用、検証。 |
-| Verification | `Assets/Omni/Verification/` | 購入者向けHub、深度fixture、機能別Scene、Playerでの導入確認。外部から取り込んだ資産もデモの資産も含まない（デモの資産を使う検証Sceneは、配布物では本体だけで動く代わりのSceneに差し替える）。 |
-| Demos | `Assets/Omni/Demo/` | Earth to Moon、Solar System、Cosmic Scale（大きさの比較、入れ子の階層、宇宙イベント）のデモ。本体の UPM パッケージには入れず、別の unitypackage（`Assets/Samples/Omni/<version>/Demos` へ取り込む）で配る。 |
-| Distribution | `Assets/Development/Tools/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs`、`Assets/Development/PackageSamples/`、`Assets/Development/PackageStandIns/` | `Assets/Omni` から UPM の `.tgz`（`com.omni.rendering`）とデモの `.unitypackage` を書き出し、検査する。Samples タブの例と代わりの Scene の元は `Assets/Development` に置く。詳細は [Verification](Verification.md) の「配布物の書き出しと受入」。 |
-| Development | `Assets/Development/`、`Tools/` | 内部テスト、Shader製造、検証自動化、開発専用の検証Scene（`Assets/Development/Verification/`。Terminal、APV、性能計測、目視デモ）。Asset Store配布対象外。 |
+| Logical | `Assets/Omni/Core/Runtime/Logical/` | 高精度の位置、回転、Scale、階層合成、有限Proxyへの同期。 |
+| Radial Runtime | `Assets/Omni/Core/Runtime/`、`Runtime/Render/`、`Runtime/Sharders/` | Radial Camera、投影、Camera packet、Renderer分類、Shaderパラメータ配布。 |
+| Batch Rendering | `Assets/Omni/Core/Runtime/BatchRendering/`、`Editor/BatchRendering/` | BRG resident、culling、GPU buffer、Camera Component Entity ID単位のpacket。 |
+| Editor | `Assets/Omni/Core/Editor/` | Scene View viewport、Overlay、入力、Picking、診断、生成・検証ツール。 |
+| Generator | `Assets/Omni/Core/Editor/Manager/` | ShaderLab/HLSL/ShaderGraph変換、sidecar、manifest、Material適用、検証。 |
+| Verification | `Assets/Omni/Core/Verification/` | 購入者向けHub、深度fixture、機能別Scene、Playerでの導入確認。外部から取り込んだ資産もデモの資産も含まない（デモの資産を使う検証Sceneは、配布物では本体だけで動く代わりのSceneに差し替える）。 |
+| Demos | `Assets/Omni/Demos/` | Earth to Moon、Solar System、Cosmic Scale（大きさの比較、入れ子の階層、宇宙イベント）のデモ。本体の UPM パッケージには入れず、別の unitypackage（`Assets/Samples/Omni/<version>/Demos` へ取り込む）で配る。 |
+| Distribution | `Assets/Omni/Development/Tools/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs`、`Assets/Omni/Development/Distribution/PackageSamples/`、`Assets/Omni/Development/Distribution/PackageStandIns/` | `Assets/Omni/Core` から UPM の `.tgz`、`Assets/Omni/Demos`（`com.omni.rendering`）とデモの `.unitypackage` を書き出し、検査する。Samples タブの例と代わりの Scene の元は `Assets/Omni/Development` に置く。詳細は [Verification](Verification.md) の「配布物の書き出しと受入」。 |
+| Development | `Assets/Omni/Development/`、`Tools/` | 内部テスト、Shader製造、検証自動化、開発専用の確認Scene（`Assets/Omni/Development/Scenes/`。Terminal、APV、性能計測、目視デモ）。Asset Store配布対象外。 |
+| Experimental | `Assets/Omni/Experimental/` | 次期版・実験的な機能（DotsRadial）。配布しない。 |
 | External templates | `Assets/Scenes/` など各提供物の既定パス | 提供元の構造を変更せず導入する検証用プロジェクト。Asset Store配布対象外。 |
 | User Generated | `Assets/Radial/`、`ProjectSettings/Omni/Generated.manifest.json` | 利用プロジェクト固有の変換、Bake、BRG、Shader生成物とGUIDマニフェスト。 |
 

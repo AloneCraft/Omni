@@ -14,7 +14,7 @@
 
 ## カタログに依存しているコード（2026-10-04 の調査）
 
-- 製品のコードは、`OmniShaderCatalogResolver`（`Assets/Omni/Converter`）の5つの入口だけを通してカタログを使っています。`TryResolve`、`TryResolveSource`、`IsBundledOmniShader`、`TryResolveConflictingOmniName`、`Catalog` です。
+- 製品のコードは、`OmniShaderCatalogResolver`（`Assets/Omni/Core/Converter`）の5つの入口だけを通してカタログを使っています。`TryResolve`、`TryResolveSource`、`IsBundledOmniShader`、`TryResolveConflictingOmniName`、`Catalog` です。
   - 使っているのは次の12ファイルです。
     - `RadialMaterialPreparationService`、`RadialSourceResolver`、`RadialSceneMaterialState`、`RadialMaterialConverter`、`OmniMaterialShaderSwitchService`
     - `OmniShaderScanner`、`OmniMaterialScanner`、`OmniShaderDiagnosticWindow`
@@ -46,7 +46,7 @@
 カタログとは独立した段です。今ある不整合もここで解消します。
 
 - 新しく作るもの:
-  - `RadialComparisonColumn`（`Assets/Omni/Verification/Runtime`、`OmniVerification.Runtime`）
+  - `RadialComparisonColumn`（`Assets/Omni/Core/Verification/Runtime`、`OmniVerification.Runtime`）
     - 列の種類は `Urp`、`RadialIdentity`、`RadialLog`、`RadialLogBrg` の4つです。
   - `RadialComparisonScope`（`OmniVerification.Editor`、`IDisposable`）
     - `TerminalShadowIsolationRadialMaterials` を一般にしたものです。
@@ -82,8 +82,8 @@
 
 - 戻す対象は、P1 で扱った Verification 以外の 130 件です。
   - `Assets/Scenes` 87 件: 実施待ちの作業（Scene の Material を標準へ戻す）と同じものです。その作業の順序（CosmicScale の後）に合わせます。
-  - `Assets/Omni/Demo` 17 件
-  - `Assets/Development` 25 件
+  - `Assets/Omni/Demos` 17 件
+  - `Assets/Omni/Development` 25 件
   - `UniversalRenderPipelineGlobalSettings` は P4 で扱います。
 - 検査:
   - `OmniSceneReferenceDiagnostics` を、git が追跡する全ての資産へ広げます。対象は Scene、Prefab、Material、ScriptableObject、Settings です。
@@ -134,8 +134,8 @@
   - 自己修復: エディタ起動時（`InitializeOnLoad`）と切替の前に、存在しない生成物を指していれば URP 原本へ戻し、Console に出します。他者の値は上書きせず、警告します。
   - `UniversalRenderPipelineGlobalSettings.asset` は、URP 原本の SSAO の状態でコミットします。参照 0 件のテストの許可リストを空にします。
 - 削除するもの:
-  - `Assets/Omni/Radial/Universal Render Pipeline`、`Assets/Omni/Radial/Hlsl`、`Assets/Omni/Radial/Resources`
-  - `Assets/Omni/Radial/Diagnostics/UnsupportedConversion.shader` は Omni が自分で書いた Shader なので、残します。
+  - `Assets/Omni/Core/Radial/Universal Render Pipeline`、`Assets/Omni/Core/Radial/Hlsl`、`Assets/Omni/Core/Radial/Resources`
+  - `Assets/Omni/Core/Radial/Diagnostics/UnsupportedConversion.shader` は Omni が自分で書いた Shader なので、残します。
   - Runtime の `OmniShaderCatalog` 型は、使う所が無くなれば削除します。
 - 直すもの:
   - `OmniDistributionPackageBuilder` の必須パスと件数の検査
@@ -177,7 +177,7 @@
   - Unity 公式のサポートが終わった版の URP と VFX の規約は、`retired` にします。
   - サポート中のどのエディタにも入っていない ugui の TMP の規約も、`retired` にします。
   - 引退した規約しか合わない元は、変換不能になります。
-- Omni の約束（`Assets/Omni/Runtime/Sharders`）を変えたとき:
+- Omni の約束（`Assets/Omni/Core/Runtime/Sharders`）を変えたとき:
   - 保証表の全ての行が「検査のみ合格」に下がります。
   - サポート中の全ての版で、保証表を作り直します。Editor は同時に1つなので、直列で行います。
 

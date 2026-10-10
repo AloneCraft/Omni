@@ -14,7 +14,7 @@ Radial Generatorは、Unity Shader、ShaderGraph、MaterialをOmni Radial描画�
 
 ## 生成物の管理（2026-09-29〜）
 
-- この開発リポジトリでは、`Assets/Radial`（生成Shader、生成・管理Material、Scene BRG sidecar、Bake、Materialの対応表）と`ProjectSettings/Omni/Generated.manifest.json`をバージョン管理しません（`.gitignore`）。保存するSceneは元の資産だけを参照し、フォルダごと消して再生成を確かめるためです。統合切替が必要に応じて作り直します。購入者には、生成物を参照するSceneがある場合にmanifest（と`Assets/Radial`）をバージョン管理またはバックアップへ含めるよう勧めています（`Assets/Omni/Documentation/README.md`、`ShaderAndMaterialWorkflow.md`）。
+- この開発リポジトリでは、`Assets/Radial`（生成Shader、生成・管理Material、Scene BRG sidecar、Bake、Materialの対応表）と`ProjectSettings/Omni/Generated.manifest.json`をバージョン管理しません（`.gitignore`）。保存するSceneは元の資産だけを参照し、フォルダごと消して再生成を確かめるためです。統合切替が必要に応じて作り直します。購入者には、生成物を参照するSceneがある場合にmanifest（と`Assets/Radial`）をバージョン管理またはバックアップへ含めるよう勧めています（`Assets/Omni/Core/Documentation/README.md`、`ShaderAndMaterialWorkflow.md`）。
 - 保存するScene・Prefab・Materialは元の資産だけを参照します（標準状態で保存）。Radialは表示や検証のたびに切り替えて使い、Radial状態のまま保存しません。確認は`report-scene-references`（`Verification.md`）で、生成物への参照が0件であることを見ます。
 - 切替は、書き換えられる独立Materialのその場でShaderを差し替え、元の状態を対応表へ記録します。書き換えられないMaterial（`unity_builtin_extra`、Package内）とMaterial Variant（Shaderを親から受け継ぐ）は、管理Material（`Assets/Radial/ManagedBuiltInMaterials`の写し。Variantは親を外した独立Material）を作ってScene等の参照を差し替えます。
 - 標準へ戻すときは対応表の元の状態へ戻します。URPがPropertyとShaderの種類から決めるPass（`MotionVectors`、`XRMotionVectors`）は利用者の編集とみなさず、常に元へ戻します（Radial ShaderはURPにとって未知なので、適用中の保存でURPが`MotionVectors`を有効にします）。適用中だけ増えたProperty（元に無く、元のShaderも宣言しないもの）は取り除きます。ロード済みSceneの`RadialBakeBinding`のBake参照も外します。往復で`.mat`に差分が残るのは、Shaderの代入や`Material.shaderKeywords`の設定のときにUnityが、Shaderが宣言していて`.mat`に無かったPropertyを既定値で補い、Shaderが宣言しないkeyword（`m_InvalidKeywords`）を落とすためです（古いURPで保存されたMaterialほど出る。読み込んで保存し直すだけでは変わらない。2026-10-09、Unity 6000.6.4f1の隔離プロジェクトで確認）。適用中に編集の無いMaterialは、適用前の保存内容（`EditorJsonUtility.ToJson`）をAPIで戻した後に`FromJsonOverwrite`で上書きして、同じMaterialオブジェクトのまま`.mat`を元へ戻します（編集があれば編集を残します。記録はそのEditorの起動の中でだけ使い、別の起動の記録はAPIで戻すだけです。`CurrentWork.md`のIMPORT-MATERIAL-001）。
@@ -50,7 +50,7 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 - 一般の注入（Vertex の Position）は、物理照明の約束を確かめた URP の Lit／Unlit の SubTarget だけを通します。それ以外は理由付きで止めます（`OmniShaderGraphInjector.TryValidateGeneralSubTargets`）。
   - 止めるもの: Canvas・UI、2D の Sprite、Six-way、Terrain Lit、URP 以外の Target だけの Graph。
   - 専用の経路: Fullscreen と Decal。
-  - Fullscreen: 頂点は変換しません。Scene Depth ノード（と Custom Function の `SampleSceneDepth`）は、写像後の深度を物理の深度へ戻して返します。Depth Write を有効にした Graph は、深度のブロック（Eye／Linear01／Raw）の手前に `RadialFullscreenDepth` を挟み、Graph が書く物理の深度を写像後の深度へ直します。写像は視線の向きを保つので、画面の位置はそのままです。「当たらない」画素の印（Eye の 1e20 m 以上、Linear01 の 1 以上、Raw の far）はそのまま書きます。見本は `Assets/Omni/Verification/Functions/Shaders/GraphSamples/DepthMarch.unity`（`Documentation/ShaderGraphSamples.md`）。
+  - Fullscreen: 頂点は変換しません。Scene Depth ノード（と Custom Function の `SampleSceneDepth`）は、写像後の深度を物理の深度へ戻して返します。Depth Write を有効にした Graph は、深度のブロック（Eye／Linear01／Raw）の手前に `RadialFullscreenDepth` を挟み、Graph が書く物理の深度を写像後の深度へ直します。写像は視線の向きを保つので、画面の位置はそのままです。「当たらない」画素の印（Eye の 1e20 m 以上、Linear01 の 1 以上、Raw の far）はそのまま書きます。見本は `Assets/Omni/Core/Verification/Functions/Shaders/GraphSamples/DepthMarch.unity`（`Documentation/ShaderGraphSamples.md`）。
 - Shader Graph 10 より前の形式（Master Node の形式）の Graph は、Shader Graph の取り込みと同じ方法で今の形式へ上げてから注入します（`OmniShaderGraphLegacyUpgrader`）。
 - URP 同梱の全シェーダーが「変換の一覧（`OmniStandardUrpSources`）・一般の Graph・Fullscreen・対象外（2D）・変換しない・Runtime 未対応（Terrain の detail・草）」のどれかに分類されていることは、`UrpShaderCoverageTests` が確かめます。URP を更新してシェーダーが増えたら、ここで失敗します。
 
@@ -107,7 +107,7 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 - DOTS instancing: `#pragma multi_compile _ DOTS_INSTANCING_ON`とそのvariantでの`OMNI_BRG_SIDECAR`を持ち、Render Objectsの上書き（`OmniRenderObjectsBrgCompatibilityValidator`）とScene BRGのsidecarの両方の契約を満たします。MaterialのRadialの値は、Shader Graphの経路と同じく`UnityPerMaterial`に宣言します（`OMNI_RADIAL_SHADERGRAPH_PROPERTIES`。宣言はパッチャがPropertiesに足す20個と同じ一覧から作る）。
 - 描画の状態、Pass（番号と名前）、元のProperties、SubShaderの元のタグは変えません（足すのは、全ての変換と同じ`OmniRadial`タグとRadialの契約のPropertiesだけ。Render Objectsの上書きはPassの番号で選ぶ）。Scene Viewの選択・Pickingのパスは他のShaderと同じく後ろに足し、SubShaderから受け継ぐ`ColorMask`・`Blend`・`Stencil`だけを既定へ戻します（受け継ぐと、選択のIDの色を書けない）。
 - 確認: `OmniShaderPipelineValidatorTests`（変換の結果、描画の状態の保持、拒否の理由、生成物とScene BRGのsidecarの書き換えを通した本文の標準・DOTSのvariantのD3Dのコンパイル）。実際の描画（ステンシルの位置）は未確認です。
-- 同梱の`Assets/Omni/Runtime/Sharders/RadialStencilOnly.shader`を代わりに使う経路は持ちません（以前の`RadialMaterialConverter.ResolveRadialShader`の、ファイル名がStencilOnlyなら同梱品へ差し替える特例は外した）。
+- 同梱の`Assets/Omni/Core/Runtime/Sharders/RadialStencilOnly.shader`を代わりに使う経路は持ちません（以前の`RadialMaterialConverter.ResolveRadialShader`の、ファイル名がStencilOnlyなら同梱品へ差し替える特例は外した）。
 
 変換できないShader（固定機能の色の計算を使うもの、Built-in専用など）は、利用者が登録表 `OmniRadialShaderSubstitutes`（Create > Omni > Radial Shader Substitutes）で代わりのURP Shaderを指定できます。Materialを切り替えるときだけ代わりのShaderからRadial版を生成し、元のShaderとそのファイルは変えません（標準へ戻すと元のShaderへ戻る）。代わりのShaderは元の全Propertyを同じ名前・同じ型で宣言し、`Hidden/` 以外の名前で、通常の検証を通らなければなりません。表どうしが食い違う、Propertyが足りないなどの場合は理由を出して変換しません（`OmniRadialShaderSubstitutes.TryGetSubstitute`、`RadialMaterialPreparationService`）。
 
@@ -136,7 +136,7 @@ URP の標準 Shader（手書き17本、SSAO、Decal Graph）、URP 同梱の Gr
 - 表の除外（採点器が無い SSAO と Decal Graph、Unity 側の既知の問題の VFX 出力）は、理由が除外だけのときは「検査のみ合格」でも、Manager の警告と Console の警告には数えません（利用者が直せないため）。ビルドログの行に「自動の検証の対象外: N」と別に出すだけです（Manager の詳細と tooltip には出さない。`report-conversion-verdicts` では見える）。
 - 変換不能の元には、古い生成物も使いません（部分変換をしない）。Player Build の前の準備（`OmniRadialBuildPreparation.Prepare`）は、標準の17本と Decal Graph、ビルドする Scene が生成物を参照する URP 同梱の Graph と TMP の原本、共有 resource へ接続済みの SSAO を、生成物が揃っていても作り直しを頼み（ドメインに1回）、系統ごとの判定を `[Omni][Build Preparation]` に1行ずつ出します。変換不能ならビルドを止めます。準備を通らずに判定が無いビルドは、警告だけ出して続けます。対数を使わないビルド（ビルドする Scene のどれにも有効な RadialCamera が無い。判定は `OmniBuildRadialScope`、下の「Player Build の関与範囲」）では、準備も判定も行いません。
 - 接続済みの SSAO も、切替と準備でドメインに1回作り直します。作り直しに失敗したら、前の生成物を外して URP 原本の SSAO へ戻します（他の所有者が設定した値は変えません）。
-- 変換保証表（`Assets/Omni/Converter/Guarantees/OmniConversionGuarantees.json`）が壊れているときは、表の全体を使わず、保証済みを1つも出しません（Fail Closed）。Omni を入れ直します。
+- 変換保証表（`Assets/Omni/Core/Converter/Guarantees/OmniConversionGuarantees.json`）が壊れているときは、表の全体を使わず、保証済みを1つも出しません（Fail Closed）。Omni を入れ直します。
 - TMP の ShaderLab Shader（`TextMeshPro/` の Shader）は変換しません。拒否の文に、TMP_SDF-URP Lit／Unlit の Shader Graph を使うか、`OmniRadialShaderSubstitutes` に代わりの Shader を登録する案内を出します。
 - 文面は `OmniConversionReport`、Manager の通知は `OmniConversionGuaranteeNotices` が作ります。通知は判定の写しを読むだけで、指紋を計算しません。
 
@@ -157,11 +157,11 @@ URP の標準 Shader（手書き17本、SSAO、Decal Graph）、URP 同梱の Gr
   3. 変換不能（アンカーが合わない）なら、新しい規約（例: `Urp.17_7`）を足し、古い規約は凍結して残す。版で有無が変わる internal API（VFX、Shader Graph）は、asmdef の Version Defines か反射の境界に閉じ込め、サポート中の全ての Editor でコンパイルの Gate を通す。
   4. 比較 Scene を最新にして（`build-standard-urp-verification`、`build-shader-graph-module-verification`、VFX の Module）、`update-conversion-guarantees`（`urp,graph`）と `update-conversion-guarantees:vfx` を、組み込み版の `universal-config`（開発 Project の埋め込み版は削除済み）で流し、Gate を通す。Editor は同時に1つなので、版ごとに直列で行う。
 - 引退: Unity 公式のサポートが終わった版の URP と VFX の規約は `retired` にし、引退した規約しか合わない元は変換不能になります。サポート中のどのエディタにも入っていない ugui の TMP の規約も引退させます。
-- Omni の約束（`Assets/Omni/Runtime/Sharders`）を変えたとき: 保証表の全ての行が「検査のみ合格」に下がるので、サポート中の全ての版で表を作り直します。
+- Omni の約束（`Assets/Omni/Core/Runtime/Sharders`）を変えたとき: 保証表の全ての行が「検査のみ合格」に下がるので、サポート中の全ての版で表を作り直します。
 
 ## 自作 Shader の機械判定と AI 変換依頼
 
-利用者が編集できる自作の Shader と Graph（`Assets/` の下と、埋め込み／ローカル package の `.shader`／`.shadergraph`。`OmniCustomShaderJudge.IsUserOwnedCustom`）は、変換保証の対象外です。代わりに、Omni Manager の Shaders タブが機械判定を出し、失敗した自作 Shader の AI への変換依頼を支えます。プロンプトの正本は `Assets/Omni/Documentation/CustomShaderAiPrompt.md`、利用者向けの手順は `CustomShaderGuide.md` の「ManagerからAIに変換を依頼する」です。
+利用者が編集できる自作の Shader と Graph（`Assets/` の下と、埋め込み／ローカル package の `.shader`／`.shadergraph`。`OmniCustomShaderJudge.IsUserOwnedCustom`）は、変換保証の対象外です。代わりに、Omni Manager の Shaders タブが機械判定を出し、失敗した自作 Shader の AI への変換依頼を支えます。プロンプトの正本は `Assets/Omni/Core/Documentation/CustomShaderAiPrompt.md`、利用者向けの手順は `CustomShaderGuide.md` の「ManagerからAIに変換を依頼する」です。
 
 - 判定（`OmniCustomShaderJudge`）: ShaderLab は J1（`OmniShaderPipelineValidator.TryValidateText`）、J2（`OmniShaderGenerator.PatchText` の Pass ごとの診断。ShadowCaster／Meta 以外は `Injected` か `SkippedAlreadyInjected` のみ。URP が使わない予備の SubShader は外す）、J3（`OmniSilentWarpScanner`。`mul(UNITY_MATRIX_VP|MVP,`、`UnityObjectToClipPos`、`GetParticleVertexPositionInputs`、`TransformWorldToHClip` を Pass 本体、`HLSLINCLUDE`、届く自作 include から検出し、承認した検出は除く）、J4（`OmniShaderGenerator.Generate`）、J5（生成物が `PatchText` の出力と一致）、J6（`OmniGeneratedShaderCompileCheck`。全 Pass の頂点と fragment を既定の keyword でコンパイル）。Shader Graph は G1（`TryValidatePath`）、G2（注入。失敗の理由は `RadialMaterialPreparationService` が覚える）、G3（`OmniGraphViewWarnings`）、G4（コンパイル）と、警告だけの G5（Custom Function の自作 HLSL がカメラ位置を直接読む）です。
 - 事前判定（`PreJudge`）は副作用が無く軽い（生成もコンパイルもしない）ので、Shaders タブの更新で使います。合格しても「変換済み」にしません。完全な判定（`Judge`）の合格だけが「変換済み」で、コンパイルを飛ばした合格（`SkipCompile`）や、中断された判定（`Cancelled`、合否不明）は「変換済み」にも失敗にもしません。結果は `OmniJudgeReport`（`judge.json`）で、元の指紋と出力の指紋を持ちます。
@@ -170,7 +170,7 @@ URP の標準 Shader（手書き17本、SSAO、Decal Graph）、URP 同梱の Gr
 - 見張り（`OmniAiWatcherCore`、取り付けは `OmniAiConversionWatcher`）: `AssetPostprocessor` で依頼の見張る対象の変更を積み、依頼中だけ約1秒ごとに `result.json` と更新時刻を見ます。最後の変更から3秒（`OmniAiWatcherRules.QuietSeconds`）静かになったら完全な判定を順番待ちへ積みます（`OmniManagerSceneRefreshState` が更新回数で数えるのに対し、秒で数える `OmniAiDebounce`）。`Assets/Radial` は無視します。コンパイル中、更新中、Play 中は待機を保ち、Unity が背面のときは更新時刻が変わった見張る対象を `ImportAsset` で1つずつ取り込みます。
 - 保存: 個人の作業記録は Git の外の `UserSettings/Omni/AiConversion/<元の Shader の GUID>/`（`request.json`、`judge.json`、`result.json`、`snapshots/<試行回数>/`）。確認済みと承認した検出は、上のアセット（Git で共有）。
 - 実験的機能: Deferred 専用の URP 自作 Shader に UniversalForward の Pass を足す振り分け I は、`OmniManagerUserSettings.ExperimentalDeferredConversion`（EditorPrefs、既定は無効）が有効な依頼にだけ、プロンプトと結果 JSON の検査に現れます。アイコンに「β」が付きます。
-- 自作 Shader の検証用の fixture は `Assets/Development/Tests/Fixtures/CustomShaders/`（配布物に含めない）。
+- 自作 Shader の検証用の fixture は `Assets/Omni/Development/Tests/Fixtures/CustomShaders/`（配布物に含めない）。
 
 ## 描画・深度・照明
 
@@ -215,7 +215,7 @@ URP更新時はアンカー不一致を部分変換せず失敗させます。Un
 ### Player Build の関与範囲
 
 - 決定（2026-10-09 のユーザー判断、`CurrentWork.md` の IMPORT-BUILD-001）: 対数を使わない Player Build には Omni は関与しません。Scene BRG の準備、Render Objects の上書き Pass の検査、BRG sidecar の生成、Scene ごとの BRG manifest の埋め込み、対数版の Shader の準備（`OmniRadialBuildPreparation`）、variant の予算（`OmniShaderBuildGuard`）、描画経路・Light Probe／APV 空間・DOTS・VFX・比較 Scene の検査を、どれも行いません。そのビルドの Player は Scene BRG を使わず（manifest が無い）、Unity の MeshRenderer で描きます。対数を使うビルドの準備と検査は変えていません。
-- 判定（`OmniBuildRadialScope`、`Assets/Omni/Converter`）: ビルドする Scene のどれかが、Manager が対数を記録している（ビルドの Scene の写しへ RadialCamera を付ける）／有効な RadialCamera（Component の有効だけを見る。GameObject の有効は実行中に変わり得るので見ない）／RadialCameraToggle（実行中に RadialCamera を有効にする）／RadialCamera を含む Prefab などの資産の参照／`Assets/Radial` の生成物の参照、のどれかに当たれば対数を使うビルドです。標準へ戻す切替は RadialCamera を消さずに無効にするので、無効な RadialCamera だけの Scene は対数を使いません。
+- 判定（`OmniBuildRadialScope`、`Assets/Omni/Core/Converter`）: ビルドする Scene のどれかが、Manager が対数を記録している（ビルドの Scene の写しへ RadialCamera を付ける）／有効な RadialCamera（Component の有効だけを見る。GameObject の有効は実行中に変わり得るので見ない）／RadialCameraToggle（実行中に RadialCamera を有効にする）／RadialCamera を含む Prefab などの資産の参照／`Assets/Radial` の生成物の参照、のどれかに当たれば対数を使うビルドです。標準へ戻す切替は RadialCamera を消さずに無効にするので、無効な RadialCamera だけの Scene は対数を使いません。
 - Scene は開きません。`AssetDatabase.GetDependencies`（取り込み済みの依存の記録。Prefab の入れ子とバイナリの Scene も含む）で script と生成物の参照を調べ、RadialCamera が Scene ファイル自身にあるときだけ、保存された YAML からその Component の `m_Enabled` を読みます。Preview／Additive で開くと、全資産の読み込みと [ExecuteAlways] の OnEnable（RadialCamera の有効化の通知から Scene BRG の検査し直し）が走り、Additive では利用者の Scene の構成も変わるためです。
 - Fail Closed: Scene が見つからない、テキストで保存されていない、RadialCamera の script が見つからない、`m_Enabled` を読めない、判定する Scene が無い、のどれかなら対数を使うものとみなし、従来どおり準備と検査をします（ビルドログに Warning を 1 行）。
 - ビルドの Scene: `BuildPlayerProcessor.PrepareForBuild` が受ける `BuildPlayerOptions.scenes` で判定します（Build Settings からのビルドも `BuildPipeline.BuildPlayer` も、native のビルドが `BuildPipeline.PreparePlayerBuild` から呼ぶ。2026-10-09 に UnityEditor.CoreModule の IL で確認、実ビルドでの確認は未）。受けられなかったビルドは、Build Settings の有効な Scene と `OmniRadialBuildPreparation.Prepare` が受けた Scene の和で判定します。どちらでも、対数を使わないと判定したビルドで、実際に処理された Scene が有効な RadialCamera を持つ（判定に入っていない Scene は改めて判定する）と分かったら、ビルドを止めます（`OmniBuildRadialSceneBackstop`、Scene の処理の最後）。
@@ -226,7 +226,7 @@ URP更新時はアンカー不一致を部分変換せず失敗させます。Un
 
 URPとRadialを並べて見比べる検証Sceneは、全ての列で元のMaterialを保存し、Radialの列は比較スコープだけが差し替えます（追跡する資産はRadialの生成物もカタログのforkも参照しない）。
 
-- 列の印: `RadialComparisonColumn`（`Assets/Omni/Verification/Runtime`、`Urp`／`RadialIdentity`／`RadialLog`／`RadialLogBrg`）。印の無いRadialの列は、`RadialComparisonAssets`（`Assets/Omni/Verification/Editor`）に登録したRadial版の候補のMaterial（Lightingの検証の`Omni*.mat`、保存はURP Lit）で示します。
+- 列の印: `RadialComparisonColumn`（`Assets/Omni/Core/Verification/Runtime`、`Urp`／`RadialIdentity`／`RadialLog`／`RadialLogBrg`）。印の無いRadialの列は、`RadialComparisonAssets`（`Assets/Omni/Core/Verification/Editor`）に登録したRadial版の候補のMaterial（Lightingの検証の`Omni*.mat`、保存はURP Lit）で示します。
 - 比較スコープ: `RadialComparisonScope.Apply(scene)`が、印の下のRenderer、Terrainの`materialTemplate`、`StandardUrpShaderExplicitPassFixture`のRadialの列、候補のMaterialの枠、`LightingVerificationController`の対数側の見本を、`RadialMaterialPreparationService.TryEnsure`の生成物へ差し替え、Disposeで戻します。開始時に未保存の変更が無かったSceneは、戻した後も未保存の変更なしに戻します。Lightingの撮影は`Apply`だけを使います。BRGの準備と消化（`PrepareLoadedSceneSidecarsForAutomation`と`ProcessPendingChanges`）を挟むとScene BRGが有効になり、標準側のCameraにも部屋が写らなくなって、APVと反射の撮影が壊れました（2026-10-07、別セッションが隔離環境で二分探索して確定）。Scene BRGの列を撮るModuleのビルダーとTerminalの影の分離は、それぞれ自分で準備を呼びます。
 - Play／Player Build: `RadialComparisonPlayAndBuild`が、Playの開始時とPlay中に読み込まれた比較Scene、Build用の比較Sceneの写しへスコープを当てます（戻しません）。Buildの前に候補のRadial版を作り、用意できなければBuildを止めます。
 - 全体切替との関係: `OmniComparisonAssets`（Converter）に検証側が判定を登録し、ロード済みScene範囲の対数切替は比較Sceneがあれば止め、Project範囲では比較用のMaterialを対象外にします。テストが比較Sceneを全体切替の題材にするときは`OmniComparisonAssets.SuspendForTests()`の間だけ保護を止めます。
@@ -256,11 +256,11 @@ URPとRadialを並べて見比べる検証Sceneは、全ての列で元のMateri
     - 目が写像の中心にない描画（観察者・比較の目・Scene View の表示残差）は、Soft Particle では元の値を使います。
     - 頂点だけを写像する出力は、四角形の内側の深度が写像後の曲面に厳密には沿わないので、Soft Particle の縁（受け面との交線）で色が少しずれます（採点の許容は Module ごとに `NearErrorP95`、10_SoftParticle は 0.10）。
   - Fail Closed: URP の VFX Lit を使うパスに注入（目印 `OMNI_RADIAL_VFX_PHYSICAL_LIGHTING`）が無ければ、パッチを当てずに対応外として理由を出します。状態は Stale／Faulted になり、Player build の validator が止めます。
-  - 確認の Scene: `Assets/Omni/Verification/Functions/Vfx/Modules/`（出力ごとに1つ）。採点は `VfxModuleVerification` です。
+  - 確認の Scene: `Assets/Omni/Core/Verification/Functions/Vfx/Modules/`（出力ごとに1つ）。採点は `VfxModuleVerification` です。
     - 近い群で、標準と Radial の画像が一致すること（写像は視線の向きを保つので、照明が物理位置で計算されていれば、違うのは深度だけ）。
     - 遠い群で、同じ場所の参照メッシュと形・明るさが一致すること。
 - 注入は、VFX パッケージの `VFXCommon.hlsl` の後ろにだけ入れます。URP の `VFXCommon.hlsl` はそれより先に include されるので、その後ろに入れると、まだ定義されていない `TransformPositionVFXToWorld` を参照してコンパイルできません。
-- 依存: フックが取り込んだ VFX は custom dependency `Omni/RadialVfxPatch` に依存します。hash は patcher の版と、`Assets/Omni/Runtime/Sharders` の HLSL の内容から作ります。注入シェーダーを変えると、`RadialVfxAssetPostprocessor` が hash を更新して取り込み直させます。
+- 依存: フックが取り込んだ VFX は custom dependency `Omni/RadialVfxPatch` に依存します。hash は patcher の版と、`Assets/Omni/Core/Runtime/Sharders` の HLSL の内容から作ります。注入シェーダーを変えると、`RadialVfxAssetPostprocessor` が hash を更新して取り込み直させます。
 - フックより前に取り込まれた VFX（Omni を入れる前からあった VFX など）は、custom dependency を持たず、パッチの無いままです。自動で取り込み直すのは「使う VFX」だけです（2026-10-09 のユーザー判断、IMPORT-SPEED-001 の案C。以前は待機中にプロジェクトの全 VFX を取り込み直し、URP 3D Sample で 62 件・82 秒かかっていた）:
   - 使う VFX（`RadialVfxUsage`）: 読み込み済みの Scene の VisualEffect の `visualEffectAsset`（未保存の変更と Prefab のインスタンスを含む）と Scene のファイルの依存（Prefab 経由の参照を含む）の `.vfx`、および Build Settings で有効な Scene のうち RadialCamera を使う Scene の依存の `.vfx`（Player Build の検査 `RadialVfxBuildValidator` と同じ判定）。
   - 時機: ドメインの読み込み、Scene を開く・保存する、Build Settings の Scene の一覧が変わる、のたびに、待機中の delayCall で、使う VFX のうちパッチの無いものを1回の Refresh で取り込み直します。Build Settings の Scene の依存を辿るのは、依存の hash か有効な Scene の一覧が前回の確認（`Library/OmniRadialVfxPatch.hash`）から変わったときだけです。取り込み直してもパッチが付かない VFX は、同じ hash の間は待機中には再び試しません（Console に1回出す。切替と Player Build は Fail Closed で止める）。
@@ -273,7 +273,7 @@ URPとRadialを並べて見比べる検証Sceneは、全ての列で元のMateri
   - 印を原点の近くに置くのは、上のとおりカリングが VFX 自身の Bounds だからです。安全域外の Radial カメラの Unity 位置は原点なので、原点の周りの Bounds は錐台から外れません。安全域内で原点から離れた Radial カメラからは、原点が錐台に入らないと描かれないことがあります。
   - 対応しないもの: VFX の GameObject 自身に Logical Transform が無い場合（親だけにある場合を含む）、33 個目以降、World 空間のシステムの重力など Unity の座標を使う計算、カメラの位置を向く向き（VFXCommon の中の関数が使うもの）。代理の Unity Transform を使うほかの部品（音源など）も位置が合いません。
   - Radial でないカメラでは、表の値を配らないので描かれません（Fail Closed）。
-  - 確認の Scene: `Assets/Omni/Verification/Functions/Vfx/FarLogicalAccretionDisk.unity`（原点から 1e20 m の Logical 位置のブラックホールの子の粒子の円盤と影の球）。
+  - 確認の Scene: `Assets/Omni/Core/Verification/Functions/Vfx/FarLogicalAccretionDisk.unity`（原点から 1e20 m の Logical 位置のブラックホールの子の粒子の円盤と影の球）。
 - コードからの組み立て（Editor）: `VfxGraphAuthoring.Author(path, build)` が空のグラフから `.vfx` を作り直し（既存の GUID は保つ）、`VfxGraphBuilder` で Context・Block・Custom HLSL・公開パラメーターを組みます。VFX Graph の編集 API は internal なので反射で使い、必要な型が無い版では `CheckEnvironment` が理由を返して組み立てを始めません。取り込みのたびに上のパッチが当たります。公開プロパティの型の確認（`RequireExposedProperties`）は互換な型を一致とみなします（VFX Graph はテクスチャを基底の `Texture` で報告します）。
 
 ## 検証

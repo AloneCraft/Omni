@@ -2,7 +2,7 @@
 
 ## 範囲
 
-Cosmic Events は Cosmic Scale デモの 3 つ目の Scene（`Assets/Omni/Demo/CosmicScale/CosmicEvents.unity`）である。宇宙で起きる突発的な現象を、時間スケールの短いものから長いものへ連続で再生する（ミリ秒のパルサーから、億年の銀河衝突まで）。場面ごとに時計（「1 秒 = …」）を出し、画面下のシークバーで任意のイベントへ跳べる。CosmicHierarchy（空間の入れ子）と対になる「時間の入れ子」の見せ方である。
+Cosmic Events は Cosmic Scale デモの 3 つ目の Scene（`Assets/Omni/Demos/CosmicScale/CosmicEvents.unity`）である。宇宙で起きる突発的な現象を、時間スケールの短いものから長いものへ連続で再生する（ミリ秒のパルサーから、億年の銀河衝突まで）。場面ごとに時計（「1 秒 = …」）を出し、画面下のシークバーで任意のイベントへ跳べる。CosmicHierarchy（空間の入れ子）と対になる「時間の入れ子」の見せ方である。
 
 2026-10-05 のユーザー判断:
 
@@ -158,6 +158,6 @@ Cosmic Events は Cosmic Scale デモの 3 つ目の Scene（`Assets/Omni/Demo/C
 
 ## 決めたこと（全体）
 
-- Scene 名は `Assets/Omni/Demo/CosmicScale/CosmicEvents.unity`。
+- Scene 名は `Assets/Omni/Demos/CosmicScale/CosmicEvents.unity`。
 - CosmicHierarchy の光速の旅の描き替え（カメラの運動の光行差・ドップラー）は使わない。ジェットや GRB のビーミングは光源の側の描き方で表す。
 - 説明文はイベントの実装のときに日英で書き、事実は出典で確かめる。映像が強調であるところは注記に書く。

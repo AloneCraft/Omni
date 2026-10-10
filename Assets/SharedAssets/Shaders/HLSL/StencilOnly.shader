@@ -96,8 +96,8 @@ Shader "Custom/StencilOnly"
                 float  _RadialGlobal_LabelVisible;
             CBUFFER_END
 
-            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialStencilPass.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialStencilPass.hlsl"
             ENDHLSL
         }
     }

@@ -6,7 +6,7 @@ Omni の配布物（GitHub Releases 用）を作り、検査するスクリプ�
 
 | 配布物 | 中身 | 作るもの |
 | --- | --- | --- |
-| `Omni-<ver>.tgz` | **Core**。UPM パッケージ `com.omni.rendering`（`Assets/Omni` の `Runtime`、`Editor`、`Converter`、`Resources`、`Localization`、`Documentation`、`Radial/Diagnostics`、`Verification`） | `build_packages.py core` |
+| `Omni-<ver>.tgz` | **Core**。UPM パッケージ `com.omni.rendering`（`Assets/Omni/Core` の `Runtime`、`Editor`、`Converter`、`Resources`、`Localization`、`Documentation`、`Radial/Diagnostics`、`Verification`） | `build_packages.py core` |
 | `Omni.Samples-<ver>.tgz` | **Samples**。UPM パッケージ `com.omni.rendering.samples`。Core と同じバージョンに依存し、`Samples~/QuickStart` を持つ（Package Manager の Samples タブで取り込む） | `build_packages.py samples` |
 | `Omni.Demo-<ver>.zip` | **デモのプロジェクト**。`Assets/Samples/Omni/<ver>/Demos`（EarthToMoon、SolarSystem、CosmicScale）、`Packages`（Core の `.tgz` を同梱して `file:` で参照）、`ProjectSettings`（URP の設定） | `build_packages.py demo` |
 
@@ -22,8 +22,8 @@ Omni の配布物（GitHub Releases 用）を作り、検査するスクリプ�
 - バージョンは **Git のタグだけ**から決まる（`v0.1.0` → `0.1.0`）。`package.json` の version、ファイル名、Release の版が全てこれに一致する。タグの形式が違えば失敗する。
 - 依存のバージョンは、リポジトリの `Packages/manifest.json` から取る。
 - 対応する Unity の最低版（`package.json` の `unity`／`unityRelease`）は、`packages.json` の `minimumUnity`（例: `6000.6.0f1` → `6000.6`／`0f1`）だけで決まり、開発環境の `ProjectSettings/ProjectVersion.txt` を上げても変わらない（無い・形式が違えば失敗する）。デモのプロジェクトの版と Unity での検査の版は、開発環境の `ProjectVersion.txt` に従う。
-- 本文の読み替え: デモの全ての本文と、本体の文書・保存された資産パスの `Assets/Omni/Demo` は取り込み先へ、`Assets/Omni` は `Packages/com.omni.rendering` へ変える。本体の C#・シェーダーは置き場所に依存しない書き方（`OmniProductPaths`、相対 include）にしてあるので触らない。
-- デモの資産を使う検証 Scene（`MoonSurfaceVerification`）は、Core では `Assets/Development/PackageStandIns` の代わりの Scene に差し替える（GUID は本体のまま）。代わりの Scene と Quick Start は、Unity で `build-package-sample-scenes`（`OmniPackageSampleBuilder`）が作る。
+- 本文の読み替え: デモの全ての本文と、本体の文書・保存された資産パスの `Assets/Omni/Demos` は取り込み先へ、`Assets/Omni/Core` は `Packages/com.omni.rendering` へ変える。本体の C#・シェーダーは置き場所に依存しない書き方（`OmniProductPaths`、相対 include）にしてあるので触らない。
+- デモの資産を使う検証 Scene（`MoonSurfaceVerification`）は、Core では `Assets/Omni/Development/Distribution/PackageStandIns` の代わりの Scene に差し替える（GUID は本体のまま）。代わりの Scene と Quick Start は、Unity で `build-package-sample-scenes`（`OmniPackageSampleBuilder`）が作る。
 - 開発メニュー: Core とデモの `Window/Omni Development/...` の `[MenuItem]` は `#if OMNI_DEVELOPMENT` の中で登録する。シンボルは開発プロジェクトの ProjectSettings（Scripting Define Symbols の `Standalone` と `WebGL`）だけが定義するので、配布の Core とデモのプロジェクトでは利用者のメニューに出ない（コードは配布に残る）。`validate_packages.py` が配布物の C# を、`Packaging/tests` が `Assets/Omni` の元ソースを検査し、Unity での検査が導入したプロジェクトの登録を確かめる。
 - 出力は再現できる（時刻・所有者を固定）。同じ入力から同じバイト列ができる。
 
@@ -36,7 +36,7 @@ python Packaging/validate_packages.py --dir dist --version 0.1.0
 python -m unittest discover -s Packaging/tests
 ```
 
-`--tag v0.1.0` でも指定できる（Actions は `GITHUB_REF_NAME` を使う）。Unity エディターの中から作る場合は、メニュー `Window > Omni Development > Export Omni Package (UPM + Demos)` が同じ収録範囲を書き出す（Unity の AssetDatabase で依存の閉包も検査する。`Assets/Development/Tools/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs`）。
+`--tag v0.1.0` でも指定できる（Actions は `GITHUB_REF_NAME` を使う）。Unity エディターの中から作る場合は、メニュー `Window > Omni Development > Export Omni Package (UPM + Demos)` が同じ収録範囲を書き出す（Unity の AssetDatabase で依存の閉包も検査する。`Assets/Omni/Development/Tools/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs`）。
 
 ## Unity での検査
 

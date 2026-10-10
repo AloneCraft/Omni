@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shader Graph の見本と深度の制限</title>
+<style>
+:root{--bg:#ffffff;--fg:#1d2330;--muted:#5b6475;--line:#d9dee7;--code:#f3f5f9;--accent:#2f6fde;--quote:#eef3fc}
+@media (prefers-color-scheme:dark){:root{--bg:#14171d;--fg:#e3e7ee;--muted:#9aa4b5;--line:#2c333f;--code:#1d222b;--accent:#7aa7ff;--quote:#1b2331}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.75 system-ui,-apple-system,'Segoe UI','Hiragino Sans','Yu Gothic UI',Meiryo,sans-serif;display:flex;gap:32px;justify-content:center;padding:32px 16px}
+main{max-width:860px;min-width:0;flex:1}
+nav.toc{position:sticky;top:24px;align-self:flex-start;width:240px;font-size:14px;line-height:1.5;border-left:2px solid var(--line);padding-left:14px}
+nav.toc ul{list-style:none;margin:0;padding:0}nav.toc li{margin:6px 0}nav.toc .toc-3{padding-left:14px}
+.toc-title{font-weight:700;color:var(--muted);margin-bottom:8px}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+h1{font-size:30px;line-height:1.3;margin:0 0 20px}h2{font-size:23px;margin:40px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h3{font-size:19px;margin:28px 0 8px}h4{font-size:16px;margin:22px 0 6px}
+code{font:13.5px/1.6 ui-monospace,Consolas,'Cascadia Mono',monospace;background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);padding:14px 16px;border-radius:8px;overflow:auto}pre code{padding:0;background:none}
+blockquote{margin:16px 0;padding:8px 16px;background:var(--quote);border-left:4px solid var(--accent);border-radius:4px}
+.table{overflow-x:auto;margin:16px 0}table{border-collapse:collapse;min-width:100%;font-size:14.5px}
+th,td{border:1px solid var(--line);padding:7px 10px;vertical-align:top;text-align:left}th{background:var(--code)}
+img{max-width:100%;border-radius:6px}hr{border:0;border-top:1px solid var(--line);margin:32px 0}
+@media (max-width:900px){body{display:block}nav.toc{position:static;width:auto;margin-bottom:24px}}
+</style>
+</head>
+<body>
+<nav class="toc"><div class="toc-title">目次</div><ul>
+<li class="toc-2"><a href="#見本の一覧">見本の一覧</a></li>
+<li class="toc-2"><a href="#scene-の見方">Scene の見方</a></li>
+<li class="toc-2"><a href="#深度の制限">深度の制限</a></li>
+<li class="toc-3"><a href="#物体の-graph-lit-unlit-の深度">物体の Graph（Lit／Unlit）の深度</a></li>
+<li class="toc-3"><a href="#全画面の-graph-fullscreen-は深度を書ける">全画面の Graph（Fullscreen）は深度を書ける</a></li>
+<li class="toc-2"><a href="#自分の-graph-を作るとき">自分の Graph を作るとき</a></li>
+<li class="toc-2"><a href="#文書について">文書について</a></li>
+<li class="toc-2"><a href="#関連">関連</a></li>
+</ul></nav>
+<main>
+<h1 id="shader-graph-の見本と深度の制限">Shader Graph の見本と深度の制限</h1>
+<p>Omni は Shader Graph（URP の Lit／Unlit、Fullscreen、Decal）を、利用者の環境で Radial（対数）用へ変換します。変換は Graph の構造（どのノードがどの値を使うか）から作るので、手書きの <code>.shader</code> を Radial へ合わせるより確実です。自分の効果を作るときは、Shader Graph から始めることを勧めます。</p>
+<p>この文書の見本は、CosmicScale のデモ（別配布）の手書きのシェーダーと同じ効果を Shader Graph で作り直したものです。Graph で作るときの作り方と、Graph では表せない「深度」の制限を、実際に並べて確かめられます。</p>
+<h2 id="見本の一覧">見本の一覧</h2>
+<div class="table"><table>
+<thead><tr><th>Scene</th><th>Graph</th><th>内容</th><th>手本（デモの手書きのシェーダー）</th></tr></thead>
+<tbody>
+<tr><td><code>BlackHole.unity</code></td><td><code>OmniGraphBlackHole</code>（Unlit、透明 Premultiply、裏面）</td><td>ブラックホールの重力レンズ。光線をシュヴァルツシルト時空に沿って曲げた星空、光子リング、降着円盤とドップラーの色</td><td>はくちょう座A（<code>CosmicBlackHole.shader</code>）</td></tr>
+<tr><td><code>Nebula.unity</code></td><td><code>OmniGraphNebula</code>（Unlit、透明 Premultiply、裏面）</td><td>環状の惑星状星雲。殻の中を等間隔に歩いて放射を足す体積（写真を使わない手続き生成）</td><td>環状星雲（<code>CosmicVolume.shader</code> の手続き生成の体積）</td></tr>
+<tr><td><code>Star.unity</code></td><td><code>OmniGraphStar</code>（Unlit、不透明）</td><td>恒星の表面。粒状斑、黒点と白斑、フレアのループ、周縁減光、差動回転</td><td>太陽（<code>CosmicStarSurface.shader</code>）</td></tr>
+<tr><td><code>Planet.unity</code></td><td><code>OmniGraphPlanet</code>（Unlit、不透明）</td><td>月。UV を求める Custom Function → Sample Texture 2D → 照明の Custom Function</td><td>月（<code>CosmicPlanetLit.shader</code>）</td></tr>
+<tr><td><code>DepthMarch.unity</code></td><td><code>OmniGraphDepthMarch</code>（Fullscreen、Depth Write）</td><td>全画面の光線追跡で描いた球と輪が、床・柱・箱のメッシュと深度で交わる</td><td>なし（全画面で深度を書く見本）</td></tr>
+</tbody></table></div>
+<ul>
+<li>Scene: <code>Assets/Omni/Core/Verification/Functions/Shaders/GraphSamples/</code></li>
+<li>Graph と Custom Function の HLSL: <code>Assets/Omni/Core/Verification/Shaders/GraphSamples/</code></li>
+<li>見本の Material: <code>Assets/Omni/Core/Verification/Generated/Materials/GraphSamples/</code></li>
+<li>手本の手書きのシェーダー（別配布のデモ。Scene には並べません）: <code>Assets/Omni/Demos/CosmicScale/Shaders/</code></li>
+</ul>
+<h2 id="scene-の見方">Scene の見方</h2>
+<p>物体の見本（BlackHole・Nebula・Star・Planet）は、ほかのシェーダーの検証 Scene（<code>Functions/Shaders/Modules</code>）と同じ並びの3列です。全ての列は同じ球のメッシュ（単位直径）で、列の見出しが物体の上に出ます。</p>
+<div class="table"><table>
+<thead><tr><th>列</th><th>中身</th></tr></thead>
+<tbody>
+<tr><td>Shader Graph（URP）</td><td>変換前の Graph。標準の URP の描画</td></tr>
+<tr><td>Radial 恒等</td><td>同じ Graph を Omni の変換器で Radial 化し、写像を恒等にして描いたもの</td></tr>
+<tr><td>Radial 対数</td><td>変換した Graph を、対数の写像で描いたもの</td></tr>
+</tbody></table></div>
+<p>比べ方:</p>
+<ol>
+<li><strong>Shader Graph と Radial 恒等</strong>が同じに見えれば、変換が見た目を変えていません。</li>
+<li><strong>Radial 恒等と Radial 対数</strong>の違いは、対数の写像だけの影響です。写像はカメラから見た向きを変えずに距離だけを縮めるので、形と位置は同じに見え、深度と照明の計算だけが写像の影響を受けます。</li>
+<li>手本（デモの手書きのシェーダー）との違いは、Graph へ移したときの違いです。星雲の模様のノイズは、手書き版が焼いた3次元のノイズを使い、Graph 版は同じ種類のノイズを計算で求めるので、細部が一致しません。デモを取り込んでいれば、手本と並べて比べられます。</li>
+<li>列は横に並んでいるので、カメラから見る角度が列ごとに少し違います。月の欠け方が列で違うのはこのためです（光は左前から当たる）。</li>
+</ol>
+<p>見本の Scene は、CosmicScale のデモと同じ設定の露出とトーンマッピング（Post Process。<code>Verification/Generated/GraphSamples/PostProcess.asset</code>）で描きます。球は組込みの球、Planet の画像は縮小した月の反射率（1024×512）です。発光の強い効果は、トーンマッピングが無いと白く飛びます。</p>
+<p>Scene は変換前の Material だけを保存します。Radial の2列は、Editor で Scene を開いたときに、Omni の変換器が利用者の環境で生成した Radial 版（<code>Assets/Radial/User/</code> の下）へ差し替えます。保存の直前に元へ戻すので、Scene の変更にはなりません。変換できなかったときは、その列を描かず、理由を Console に出します（変換前の Graph をそのまま見せて、変換できたように見せることはしません）。</p>
+<p>全画面の見本（DepthMarch）は、床と柱も同じく Radial 版へ差し替えます。Radial の Camera では、全画面の Graph も Radial 版で描きます。</p>
+<p>画面のパネルで、Radial／標準の切り替え、往復の動き、Motion Vectors の表示ができます。Edit Mode では、Scene View の「Omni Verification」Overlay と、主 Camera の Inspector に同じ操作と「文書を開く」があります。</p>
+<h2 id="深度の制限">深度の制限</h2>
+<h3 id="物体の-graph-lit-unlit-の深度">物体の Graph（Lit／Unlit）の深度</h3>
+<p>URP の Lit／Unlit の Shader Graph には、画素ごとの深度（<code>SV_Depth</code>）を出すブロックがありません（HDRP の Depth Offset に当たるものが URP には無い）。Omni の変換器は、変換した Graph の深度を書くパス（色、DepthOnly、DepthNormals、Scene の選択・Picking）に、Radial で写像した画素ごとの深度を足します（<code>RadialWarpNode.hlsl</code>）。手書きのシェーダーの変換と同じ契約なので、大きな面どうしの交差や Depth Priming（ZTest Equal）でも、標準の描画に近い前後関係になります。Graph のノードで深度を指定することはできません。深度は描いたメッシュの面から決まります。</p>
+<p>次の効果は、面の深度では足りないので、下の制限が残ります。</p>
+<p>光線追跡で中身を描く効果（ブラックホール、体積の星雲）は、外側の殻のメッシュに描くので、次の違いが出ます。</p>
+<ul>
+<li><strong>ブラックホール</strong>: 手書き版は、画素の視線の上で、中心と同じ距離にある点の深度を <code>SV_Depth</code> で出し、その深度で比べます。境界の球の中にある物体も、中心より手前か奥かで正しく前後します。Graph 版は深度を書かない透明で、殻の裏面（奥側の面）で比べます。殻の中で中心より奥にある物体は、本来は影や円盤に隠れるはずですが、Graph 版では隠れません。</li>
+<li><strong>星雲</strong>: Graph 版は、光線が殻を通る全区間の光を足します。殻の中に物体があっても、その奥の光まで物体の上に重なります。</li>
+<li><strong>恒星・月</strong>: 不透明の面なので、普通のメッシュと同じ深度で正しく前後します。</li>
+<li>回避の方法: 効果の殻を、ほかの物体と重ならない大きさにします。どうしても重なる場合は、手書きのシェーダーか、次の全画面の Graph を使います。</li>
+</ul>
+<h3 id="全画面の-graph-fullscreen-は深度を書ける">全画面の Graph（Fullscreen）は深度を書ける</h3>
+<p>URP の Fullscreen の Shader Graph は、Graph の設定で <strong>Depth Write</strong> を有効にすると、出力に <strong>Eye Depth</strong>・<strong>Linear01 Depth</strong>・<strong>Raw Depth</strong> のどれか（Depth Write Mode で選ぶ）のブロックが現れ、画素ごとの深度を書けます。<code>DepthMarch.unity</code> はこの仕組みの見本です。</p>
+<ul>
+<li>光線追跡で当たった画素に、カメラからの目の深度（カメラの前方向に沿った距離）を書きます。当たらない画素はアルファ 0 と「遠方」の深度にし、深度の比較（Less Equal）で既に描かれた物体を上書きしません。</li>
+<li>「遠方」は、Eye Depth なら 1e30 のような非常に大きな値（見本と同じ）、Linear01 Depth なら 1、Raw Depth なら far の値（<code>UNITY_RAW_FAR_CLIP_VALUE</code>）で書きます。Camera の far と同じ Eye Depth は使いません（Radial では写像後の far と区別できず、手前の深度へ直されます）。</li>
+<li>全画面の Graph は、URP の Renderer Feature（Full Screen Pass）か、Scene の部品（見本では <code>GraphSampleFullscreenPass</code>。この Scene の Camera にだけ効く）で描きます。光線追跡の中で床の深度を読むなら、Camera の深度テクスチャを有効にします。</li>
+<li>Radial では、深度バッファに写像後の深度が入っています。Omni の変換器は、Graph が書く物理の深度を写像後の深度へ直し、Scene Depth ノードが読む深度を物理の深度へ戻します。写像はカメラから見た向きを変えないので、画面の位置はそのまま一致します。</li>
+</ul>
+<h2 id="自分の-graph-を作るとき">自分の Graph を作るとき</h2>
+<ol>
+<li>重い処理（ループを持つ光線追跡など）は、Custom Function ノード（Type = File）の HLSL に書きます。Graph では、入力のノード（Position、Camera、Screen Position、Scene Depth、Time、Normal Vector）とプロパティを繋ぎます。視線は普通の View Direction ノードで構いません。Radial へ変換すると、変換器が写しの中で論理視線に差し替えます（見本: CosmicScale の地球・月・ガス惑星の Graph）。Tangent 空間の View Direction、View Vector、Parallax 系、Sub Graph の中の視線は差し替えられないので、変換時に警告が出ます（Omni Manager の Shaders タブで確認し、直したら「確認済みにする」。詳細は <code>ShaderApi.md</code>）。見本の Graph を開くと、どの値がどこから来るかが分かります。変換できる Graph の種類は「Docs/RadialGenerator.md」の「Shader Graph の変換できる範囲」にまとめています。</li>
+<li>Custom Function の関数は <code>関数名_float</code> を定義し、Graph の精度を Single にします。</li>
+<li>物体空間での光線追跡は、Position（Object）と、Camera の Position を Transform（World → Object、Position）で物体空間へ移した値から始めます（BlackHole・Nebula の見本と同じ）。</li>
+<li>深度は Scene Depth ノードで読みます。Radial では、変換器がこのノードの値を物理の深度へ戻します。Custom Function の HLSL の中で <code>SampleSceneDepth</code> を呼ぶ場合も同じ置き換えが効きますが、Graph に Scene Depth ノードを置いて深度テクスチャを要求させる必要があります。</li>
+<li>発光とアルファを別々に出す半透明の効果は、Blending Mode を Premultiply にします（色がアルファで掛け直されない）。</li>
+<li>手書きのシェーダーにある global（CosmicScale の <code>_CosmicTime</code> など）は Graph から使わず、Material のプロパティにします。見本は CosmicScale の Material と同じ値を既定値に持ちます。</li>
+</ol>
+<p>確かめていないこと: 安全域（10 km）より遠い物体で、Transform ノードの行列を使う Graph が正しく描かれるかは、この見本では確かめていません。</p>
+<h2 id="文書について">文書について</h2>
+<p>この文書の正本は Markdown（<code>Assets/Omni/Core/Documentation/ShaderGraphSamples.md</code>）です。読みやすい HTML（同じフォルダの <code>ShaderGraphSamples.html</code>）は、Omni の Editor が外部の道具を使わずに生成します。見本の Scene の「文書を開く」で、既定のブラウザに開きます（Markdown の方が新しければ、開く前に作り直します）。</p>
+<h2 id="関連">関連</h2>
+<ul>
+<li><code>ShaderAndMaterialWorkflow.md</code>: Shader と Material の切替の運用。</li>
+<li><code>ShaderApi.md</code>: 手書きの Shader を Radial へ合わせる API。</li>
+</ul>
+</main>
+</body>
+</html>

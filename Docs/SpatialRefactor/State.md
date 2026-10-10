@@ -163,7 +163,7 @@ flowchart TD
 
 | 定義/根拠 | 実利用者 | 入出力、単位、原点、基底 | 状態所有/寿命 | 無効値と境界、CPU/GPU、既存試験 |
 | --- | --- | --- | --- | --- |
-| `Runtime/Logical/Scalar.cs:15,32,85-162,363-365`（以下RuntimeはAssets/Omni/Runtime）; `Logical/Precision.cs:8-14` | Position3/Vector3/Matrix3x3、Logical Transform、NearClipMath、RadialSettings | 符号付き128bit raw（小数32bit、符号を含む整数部96bit）。型自体はmeter等の物理単位を強制しない。位置・距離用途と無次元scale用途がある | readonly値、永続正本はField/Transform側 | 加減乗除のoverflow等はTry false/zero。非有限float入力拒否。小数変換は最近接偶数。CPU正本。`ScalarTests.cs:148,210` float/rounding、固定精度試験あり |
+| `Runtime/Logical/Scalar.cs:15,32,85-162,363-365`（以下RuntimeはAssets/Omni/Core/Runtime）; `Logical/Precision.cs:8-14` | Position3/Vector3/Matrix3x3、Logical Transform、NearClipMath、RadialSettings | 符号付き128bit raw（小数32bit、符号を含む整数部96bit）。型自体はmeter等の物理単位を強制しない。位置・距離用途と無次元scale用途がある | readonly値、永続正本はField/Transform側 | 加減乗除のoverflow等はTry false/zero。非有限float入力拒否。小数変換は最近接偶数。CPU正本。`ScalarTests.cs:148,210` float/rounding、固定精度試験あり |
 | `Logical/Position3.cs:11-66` | RenderPose.Position、ViewSnapshot.WarpCenter/Frustum.Origin | Vector3を包む位置型。position+offset、position-position→Vector3。型に原点識別子はない | readonly値 | Try演算失敗を伝播。`Position3Tests.cs`。絶対位置を描画前にfloat化する必要はない |
 | `Logical/Vector3.cs:11-108` | offset/local position、scale、Aabb extents、RadialSettings.TryMap | Scalar 3成分。方向・距離・scaleが同型なので単位/基底は呼出契約による | readonly値 | 成分変換失敗を伝播。`Vector3Tests.cs`。GPUへはDrawTransformで指数を分離 |
 | `Logical/Transform.cs:19,393-458,483-525,643-724` | RenderPose.TryResolve、Scene View、描画cache/BRG | local raw position/rotation/scale→world position+affine basis。Unity Transformは有限proxy | Component/Sceneのraw値を所有。local/world versionと階層generation。枝通知RenderPoseChanged/RenderHierarchyChangedの後にCollectionsChangedを配送し、Globalが収集cacheを失効。proxy分類遷移でも同eventを使う | Syncは有限poseを得られなければreturn。安全域外とnative限界超過を分離。巨大RadialCameraではnative位置を原点へ置く(`708-716`)。`TransformOwnershipTests.cs:27,41,60,76,181`; CPU |
@@ -200,11 +200,11 @@ flowchart TD
 
 ### 4.2 Lighting / Probe / APV / Lightmap
 
-以下のパスは対象ルートからの相対パス。L=Assets/Omni/Runtime/Lighting、B=Assets/Omni/Runtime/BatchRendering、E=Assets/Omni/Editor/BatchRendering、T=Assets/Development/Tests/EditMode。表中の既存test行番号はPhase01調査時点の位置で、Phase03追加後は移動しています。現行の実行被覆は第1節とPhase03結果XMLの完全修飾名を正本にします。
+以下のパスは対象ルートからの相対パス。L=Assets/Omni/Core/Runtime/Lighting、B=Assets/Omni/Core/Runtime/BatchRendering、E=Assets/Omni/Core/Editor/BatchRendering、T=Assets/Omni/Development/Tests/EditMode。表中の既存test行番号はPhase01調査時点の位置で、Phase03追加後は移動しています。現行の実行被覆は第1節とPhase03結果XMLの完全修飾名を正本にします。
 
 | 定義元 / 実利用者 | 入出力・単位・原点・基底 | 所有と寿命 | 無効値・失敗契約 / CPU・GPU | 既存テストと未確認 |
 |---|---|---|---|---|
-| L/OmniLightingSpace.cs:34-83 / Assets/Omni/Verification/Editor/LightingVerificationSceneBuilder.cs:2702-2707、Assets/Omni/Verification/Runtime/LightingVerificationController.cs:28,46,60 | Logical Position3→有限float Unity world。Logical位置からlogicalOriginのworld位置をLogicalで減算→TryToFloat3→LightingSpaceRoot.TransformPoint。逆はInverseTransformPoint→Logical Vector3→原点へ加算。Logical原点のrotation/scaleは読んで捨てる。有限RootのTRSを使う。物理メートルなどの追加換算は当該クラスにない。 | serialized logicalOrigin と lightingSpaceRoot を持つMonoBehaviour。Configureは代入のみ。null lightingSpaceRoot は自分のtransform。 | logicalOrigin null、差分/float変換失敗、最終非有限でfalse。巨大絶対値を先にfloat化しない。CPU APIでGPUの直接注入を持たない。 | Assets/Omni・Assets/Development検索では変換2メソッドの呼出しが定義以外に見つからない。fixtureがComponentを保持/Configureしている事実と、描画照明へ実使用していることは別。直接の変換試験を調査範囲内で未発見。 |
+| L/OmniLightingSpace.cs:34-83 / Assets/Omni/Core/Verification/Editor/LightingVerificationSceneBuilder.cs:2702-2707、Assets/Omni/Core/Verification/Runtime/LightingVerificationController.cs:28,46,60 | Logical Position3→有限float Unity world。Logical位置からlogicalOriginのworld位置をLogicalで減算→TryToFloat3→LightingSpaceRoot.TransformPoint。逆はInverseTransformPoint→Logical Vector3→原点へ加算。Logical原点のrotation/scaleは読んで捨てる。有限RootのTRSを使う。物理メートルなどの追加換算は当該クラスにない。 | serialized logicalOrigin と lightingSpaceRoot を持つMonoBehaviour。Configureは代入のみ。null lightingSpaceRoot は自分のtransform。 | logicalOrigin null、差分/float変換失敗、最終非有限でfalse。巨大絶対値を先にfloat化しない。CPU APIでGPUの直接注入を持たない。 | Assets/Omni・Assets/Omni/Development検索では変換2メソッドの呼出しが定義以外に見つからない。fixtureがComponentを保持/Configureしている事実と、描画照明へ実使用していることは別。直接の変換試験を調査範囲内で未発見。 |
 | L/OmniLightProbeSpace.cs:13-60 / B/RadialLightProbeSampling.cs:53-68、APV Runtime、Authoring/Guard | displayWorld Vector3→bakedWorld Vector3。displayRoot.InverseTransformPoint→bakedRoot.TransformPoint。null bakedRootはidentity world。position変換はrotation/scaleも含む。Logical raw入力ではない。 | serialized bakedSpaceRoot、ExecuteAlways、static LightProbeSpaceChanged。Configureで参照変更、OnEnable/Disable/Validateで通知。B/RadialSceneBatchRendererService.cs:1307-1337 がrebuildを要求。 | 入力と最終位置をfloat.IsFiniteで検査。matrix determinant/基底互換性は検査しない。CPUサンプル位置だけ。SH係数の回転やGPU法線の基底変更はこのComponentにない。 | T/OmniRuntime/BatchRendering/OmniLightProbeSpaceTests.cs:13平行移動、33異なる回転のRootへの位置変換、66 NaN、85 null requirement、103係数/通知保持、175通知、200-318サンプリング。rotation付き照明結果のGPU一致はNOT RUN/未発見。 |
 | B/RadialLightProbeSampling.cs:19-68 / B/RadialSceneBatchBackend.Build.cs:814-836、E/OmniLightProbeSpaceBuildGuard.cs:125、Validator | renderer.probeAnchor.positionがあればそのworld値を直採用してmappingを迂回。なければresident objectToWorldの第4列（表示位置）→親OmniLightProbeSpace→baked位置。spaceなしはdisplay worldを直採用。 | 呼出し時のrenderer/行列。static stateless。 | renderer null、anchor非有限、display非有限、map失敗でfalse+理由。ComputeResidentSHCoefficientsは失敗をInvalidOperationExceptionへ。lightProbeUsage OffはambientProbe、その他はLightProbes.GetInterpolatedProbe(position,renderer)→SHCoefficients。CPU係数をGPU metadata unity_SHCoefficientsへ送る。 | 上記Tests:200、232、266、293、318が映射/anchor優先/world/null/非有限。巨大float位置で既に失われた精度をここでは復元できない。 |
 | L/OmniAdaptiveProbeVolumeSpaceContract.cs:13-65 / Runtime:54、Authoring:65、BuildGuard:131 | display,baked Matrix4x4 + baked有無 + active count→worldOffset Vector3。null bakedはidentity。3基底列一致の時だけdisplayOrigin−bakedOriginを返す。float world単位。 | 純粋static。APV限定の基底許容誤差1e-5、det最小絶対値1e-12を所有。 | mapping count !=1、非有限/特異matrix、基底差、offset非有限はfalse+理由。CPUからURP公式worldOffsetへ。C#のoffsetの符号はPackage HLSL減算と一致。 | T/OmniManager/OmniAdaptiveProbeVolumeSpaceTests.cs:90-179にworld identity、平行移動、明示baked、回転/scale差、複数mapping、非有限。matching scaleのほぼ特異Root拒否は410。 |
@@ -225,15 +225,15 @@ flowchart TD
 - Core Runtime/Lighting/ProbeVolume/ProbeReferenceVolume.Streaming.cs:642-651: cameraPositionから同offsetを引いてcell空間へ。Omniがサンプリングだけに独自位置写像を追加すると公式streamingと不整合になるため、汎用position adapterだけでAPV全対応と呼ばない。
 - URP ShaderLibrary/UniversalDOTSInstancing.hlsl:15-20,27-46: unity_LightmapST/Index/SHCoefficients metadataをロード。
 - URP ShaderLibrary/GlobalIllumination.hlsl:46-72 SH normalWS評価、89/115 APV absolutePositionWS+normalWS+viewDir、153-169 DOTS arrayと通常textureの選択、173-199 Lightmap UVとdirectional normalWS、217以降GI分岐。
-- Lightmap UVのRadial透視補正はAssets/Omni/Editor/Manager/Hlsl/HlslRadialDepthRewrite.cs:109-115,146-156で生成。T/OmniManager/HlslSidecarMaterializerTests.cs:172-176,206に対応検査。並行OctaveStep作業の所有範囲なので本調査では変更しない。
+- Lightmap UVのRadial透視補正はAssets/Omni/Core/Editor/Manager/Hlsl/HlslRadialDepthRewrite.cs:109-115,146-156で生成。T/OmniManager/HlslSidecarMaterializerTests.cs:172-176,206に対応検査。並行OctaveStep作業の所有範囲なので本調査では変更しない。
 
 ### 照明資産の互換性
 
 - L/OmniLightingSpace.cs:12-13 logicalOrigin/lightingSpaceRoot、L/OmniLightProbeSpace.cs:13 bakedSpaceRoot、両RequirementのexpectedBakedSpaceRoot(:13 / :11)がserialized field。
 - Assets/Scenes/Terminal/TerminalScene.unity:25938,25951はbakedSpaceRoot/expectedBakedSpaceRootにfileID0を保存。nullは有効な既存契約であり未設定エラーへ変更しない。
-- Assets/Omni/Verification/Functions/Lighting/Lightmaps.unity:884-886にはRadial.Runtime::Omni.Lighting.OmniLightingSpaceおよびlogicalOrigin/lightingSpaceRoot参照が保存済み。他Lighting fixtureにも同Componentあり。
+- Assets/Omni/Core/Verification/Functions/Lighting/Lightmaps.unity:884-886にはRadial.Runtime::Omni.Lighting.OmniLightingSpaceおよびlogicalOrigin/lightingSpaceRoot参照が保存済み。他Lighting fixtureにも同Componentあり。
 - 現行Lighting csでFormerlySerializedAs/MovedFromを未発見。型renameやassembly移動はfield rename対策だけで安全ではない。Component/.meta GUID/Scene参照/Assembly名を維持する。
-- LightingはAssets/Omni/Runtime/Radial.Runtime.asmdef（URP/Core参照）所属。BatchRenderingは独立Omni.BatchRendering.RuntimeがRadial.Runtimeを参照、Editorは両方参照。新asmdefを導入する必然性は本調査から得られない。
+- LightingはAssets/Omni/Core/Runtime/Radial.Runtime.asmdef（URP/Core参照）所属。BatchRenderingは独立Omni.BatchRendering.RuntimeがRadial.Runtimeを参照、Editorは両方参照。新asmdefを導入する必然性は本調査から得られない。
 - shared VolumeProfile、LightmapSettings、既存bakeデータ、生成Shader property/keyword/metadataを「共通空間計算」と一緒に移さない。
 
 ## 5. Radialベイク、空間索引、生成物
@@ -248,7 +248,7 @@ flowchart TD
 
 上表の相対ソースは `Assets/Omni/` 配下です。法線・Plane・Ray・Boundsの非線形汎用変換は追加していません。既存Logical AABB処理とRadial射影下の保守cullingを、単純なアフィンBounds変換として統合しません。
 
-**生成物のFact:** `Editor/Manager/OmniShaderGenerator.cs`、`HlslSidecarMaterializer`、`HlslRadialDepthRewrite`、`Converter/OmniShaderGraphInjector.cs` / MaterialConverterと、生成済み `Assets/Omni/Radial/Universal Render Pipeline/` および `Assets/Radial/User/` は役割が異なります。GUID manifestの正本は `ProjectSettings/Omni/Generated.manifest.json`。BRG材質/Shaderはsidecar/manifest/元material参照から追跡します。
+**生成物のFact:** `Editor/Manager/OmniShaderGenerator.cs`、`HlslSidecarMaterializer`、`HlslRadialDepthRewrite`、`Converter/OmniShaderGraphInjector.cs` / MaterialConverterと、生成済み `Assets/Omni/Core/Radial/Universal Render Pipeline/` および `Assets/Radial/User/` は役割が異なります。GUID manifestの正本は `ProjectSettings/Omni/Generated.manifest.json`。BRG材質/Shaderはsidecar/manifest/元material参照から追跡します。
 
 `HlslRadialDepthRewrite.cs:109-156` にはstatic/dynamic Lightmap UVのphysical clip-Wに基づく補間補正が存在します。現在のOctaveStep作業と直接重なるため、位置変換抽出の一部として変更しません。ShadowCaster/Metaは描画Camera基準のRadial warpを一律に入れる対象ではなく、physical空間の別pass契約です。MotionVectorsはcurrent/previous packetの履歴契約を持ちます。生成済みShaderだけの手修正、全Shader再生成は今回行っていません。
 

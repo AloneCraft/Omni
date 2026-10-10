@@ -1,0 +1,36 @@
+// CosmicHierarchy の Scene 生成（CosmicHierarchySceneBuilder.WebPointsOnVolume）が、観測可能な宇宙の体積の網（CosmicVolumeShading.hlsl の
+// CosmicMediumAt、形 9）を候補の点ごとに評価します。網の点群を体積の網目の上に置くためで、C# へ移植しません（ハッシュ・ノイズ・焼いた
+// 3次元テクスチャの標本化まで含めて、描画と同じ関数の同じ値を使うため）。Editor 専用で、Player には入りません。
+#pragma kernel SampleWeb
+
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+#include "Assets/Omni/Demos/CosmicScale/Shaders/Common/CosmicCommon.hlsl"
+
+// CosmicShellPass.hlsl と同じ形（体積の関数の宣言が使う。ここでは光線を歩かない）。
+struct CosmicRay
+{
+    float3 origin;
+    float3 direction;
+    float3 surface;
+    float enter;
+    float exit;
+    float pixelAngle;
+    float2 screenUV;
+};
+
+#include "Assets/Omni/Demos/CosmicScale/Shaders/Common/CosmicVolumeShading.hlsl"
+
+// xyz = 体積の物体空間の点 q（境界の球の単位半径）、w = 画素の大きさ（q の単位）。
+StructuredBuffer<float4> _WebCandidates;
+// rgb = 放射、a = 吸収（CosmicMedium）。
+RWStructuredBuffer<float4> _WebResults;
+uint _WebCount;
+
+[numthreads(64, 1, 1)]
+void SampleWeb(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _WebCount) return;
+    float4 candidate = _WebCandidates[id.x];
+    CosmicMedium medium = CosmicMediumAt((uint)(_CosmicBody.y + 0.5), candidate.xyz, 0.0, candidate.w);
+    _WebResults[id.x] = float4(medium.emission, medium.absorption);
+}

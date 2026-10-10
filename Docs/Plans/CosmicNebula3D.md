@@ -49,7 +49,7 @@ CosmicScale の画像のガイドを持つ 7 つの星雲（キャッツアイ�
 
 ## 取得するデータ（取得の前にユーザーの許可を得る）
 
-- Gaia DR3 の星の一覧（位置・G 等級・BP−RP の色）と Bailer-Jones ほか 2021 の距離（`external.gaiaedr3_distance`）を、ESA の Gaia Archive（TAP）から星雲の画像の範囲ごとに CSV で取得する（`GuideSources/gaia_fetch.py`。G < 21、タランチュラは G < 19）。保存先は `Assets/Development/CosmicScale/GuideSources/Gaia/`（開発用、配布物に含めない）。出典表示は「ESA/Gaia/DPAC」（`GuideSources/SOURCES.md`）。2026-10-05 に取得した。
+- Gaia DR3 の星の一覧（位置・G 等級・BP−RP の色）と Bailer-Jones ほか 2021 の距離（`external.gaiaedr3_distance`）を、ESA の Gaia Archive（TAP）から星雲の画像の範囲ごとに CSV で取得する（`GuideSources/gaia_fetch.py`。G < 21、タランチュラは G < 19）。保存先は `Assets/Omni/Development/DemoAuthoring/CosmicScale/GuideSources/Gaia/`（開発用、配布物に含めない）。出典表示は「ESA/Gaia/DPAC」（`GuideSources/SOURCES.md`）。2026-10-05 に取得した。
 - 画像の空の位置（中心の座標・視野・北の向き）は各機関の画像のページの値を使う（eso0926a: 18h18m48.0s −13°49′12″ 32.1′、heic0601a: 5h35m09.7s −5°24′50″ 30.0′、heic1310a: 18h53m35.2s +33°01′44″ 2.1′ 北は左 11.7°、heic0515a: 5h34m32.5s +22°00′55″ 6.4′、heic0414a: 17h58m33.3s +66°37′58″ 1.17′ 北は左 144.6°、eso1205a: 22h29m38.6s −20°50′14″ 37.5′、tarantula: 5h38m42.6s −69°06′04″ 13.4′×13.7′ 北は右 134.7°）。
 
 ## 段階

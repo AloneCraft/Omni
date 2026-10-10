@@ -75,8 +75,8 @@ class FakeRepository:
         self._write('Packaging/packages.json', json.dumps(self.config))
         self._write('ProjectSettings/ProjectVersion.txt', 'm_EditorVersion: %s\n' % project_unity)
         self._write('Packages/manifest.json', '{"dependencies": {}}')
-        self._asset('Assets/Omni/Runtime', None, '1')
-        self._asset('Assets/Omni/Runtime/A.txt', 'a', '2')
+        self._asset('Assets/Omni/Core/Runtime', None, '1')
+        self._asset('Assets/Omni/Core/Runtime/A.txt', 'a', '2')
         self._asset('Assets/Samples/QuickStart', None, '3')
         self._asset('Assets/Samples/QuickStart/B.txt', 'b', '4')
 
@@ -343,7 +343,7 @@ class ArchiveTests(unittest.TestCase):
         self.assertFalse(op.is_lfs_pointer(b'plain'))
 
     def test_rewrite_paths(self):
-        text = 'Assets/Omni/Demo/A.shader and Assets/Omni/Runtime/B.hlsl'
+        text = 'Assets/Omni/Demos/A.shader and Assets/Omni/Core/Runtime/B.hlsl'
         self.assertEqual(op.rewrite_paths(text, 'Assets/Samples/Omni/1.0.0/Demos', 'com.omni.rendering'),
                          'Assets/Samples/Omni/1.0.0/Demos/A.shader and Packages/com.omni.rendering/Runtime/B.hlsl')
 

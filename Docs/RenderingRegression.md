@@ -2,11 +2,11 @@
 
 ## 対象と不変条件
 
-統合回帰の入口は `Assets/Omni/Verification/Hub.unity` です。D01 の scene asset を `AssetDatabase.MoveAsset` で改名したため、GUID `9c6e71f900efcce4caab014b5f5cee0a` は維持されています。
+統合回帰の入口は `Assets/Omni/Core/Verification/Hub.unity` です。D01 の scene asset を `AssetDatabase.MoveAsset` で改名したため、GUID `9c6e71f900efcce4caab014b5f5cee0a` は維持されています。
 
 - 対象 Renderer は Forward / Forward+ です。Deferred、Deferred+、GBuffer は `Unsupported` として拒否し、Forward fallback を合格にしません。
 - 基準解像度は 1280x720、固定刻みは 1/60 秒、既定 MSAA は 1、Jitter は無効です。
-- Case、Preset、Mask、時計、結果状態は `Assets/Omni/Verification/Runtime/RenderingRegressionContracts.cs` を正本とします。
+- Case、Preset、Mask、時計、結果状態は `Assets/Omni/Core/Verification/Runtime/RenderingRegressionContracts.cs` を正本とします。
 - 結果状態は `Passed / Failed / Unsupported / NotApplicable / NotRun / ExpectedDiagnosticMismatch` を区別します。`Unsupported` と `NotRun` を成功件数へ含めません。
 - Renderer A/B は Case ごとに Forward→Forward+ を隣接実行し、2枚目では時計、VFX generation、particle slotを再初期化しません。診断 A/B は同じ採点時刻で A を全機能有効、B を選択機能だけ無効にします。診断は動的 global bitmask であり、Shader variant を組合せ数だけ生成しません。
 - 診断 global は controller 無効化時に元の値へ復元します。
@@ -19,13 +19,13 @@
 | --- | --- |
 | `Hub` | D01 の巨大三角形・交差条件、共通 Fixture、Light/Decal、実 VFX、ECS→Omni BRG を統合する Runtime 入口 |
 | `Omni_EditorSceneView` | 共通 Fixture を使う Scene View、Selection、Picking、Gizmo、複数 View の入口 |
-| `Omni_Performance` | 同じ Fixture / VFX / ECS 経路を使う負荷計測入口（開発環境だけ。`Assets/Development/Verification/Functions/Diagnostics/`） |
+| `Omni_Performance` | 同じ Fixture / VFX / ECS 経路を使う負荷計測入口（開発環境だけ。`Assets/Omni/Development/Scenes/Diagnostics/`） |
 | `Isolation/Omni_Test_VfxDecal` | VFX-012 URP Lit Decalだけを開く短時間調査Scene |
 | `Isolation/Omni_Test_ScaleProjection` | SCL-001とLogical camera配置を開く短時間調査Scene |
 | `Isolation/Omni_Test_RenderBuffers` | BUF-001のPass／補助buffer調査Scene |
 | `Isolation/Omni_Test_EcsVfxHistory` | ECS-002の固定時計・generation・履歴調査Scene |
 
-`Assets/Omni/Verification/Generated/Prefabs/RenderingRegressionFixture.prefab` は基準球の直径および基準 Box の最大辺長を D とする共通 Fixture です。Particle System、1 bone の実 Skinned Mesh、有限な 8×2×8 の TerrainData を専用子 Fixture として分離しています。これらの存在・参照契約は自動検証しますが、変形軌道・Terrain layer・画像採点はまだ `NotRun` です。Decal Projector の子 Fixture と照明 Fixture の Projector は、URP の Decal Graph（package 内の資産を GUID で参照）へ Omni が生成した模様（中央の円だけ不透明）を割り当てた `RenderingRegression_Decal.mat` を使います。URP 既定の `Decal.mat` は投影範囲の全面を白く塗り、同じ範囲に置く VFX などの色を上書きするため使いません。DEC-001〜003 は描画の証跡を記録しますが、Decal の見た目の期待値を測らないため `NotRun` です。Decal の投影位置と OctaveStep 不変性は `Functions/Decal.unity` の専用テスト（`run-decal-verification-tests`）で判定します。
+`Assets/Omni/Core/Verification/Generated/Prefabs/RenderingRegressionFixture.prefab` は基準球の直径および基準 Box の最大辺長を D とする共通 Fixture です。Particle System、1 bone の実 Skinned Mesh、有限な 8×2×8 の TerrainData を専用子 Fixture として分離しています。これらの存在・参照契約は自動検証しますが、変形軌道・Terrain layer・画像採点はまだ `NotRun` です。Decal Projector の子 Fixture と照明 Fixture の Projector は、URP の Decal Graph（package 内の資産を GUID で参照）へ Omni が生成した模様（中央の円だけ不透明）を割り当てた `RenderingRegression_Decal.mat` を使います。URP 既定の `Decal.mat` は投影範囲の全面を白く塗り、同じ範囲に置く VFX などの色を上書きするため使いません。DEC-001〜003 は描画の証跡を記録しますが、Decal の見た目の期待値を測らないため `NotRun` です。Decal の投影位置と OctaveStep 不変性は `Functions/Decal.unity` の専用テスト（`run-decal-verification-tests`）で判定します。
 
 ## スケールと Case
 
@@ -35,7 +35,7 @@
 
 ## VFX Graph
 
-`Assets/Omni/Verification/Generated/VFX/` の6つの `.vfx` は Omni が作った fixture です。VFX Graph package の標準の Context・Block・Operator と、URP が提供する出力だけで組み、package の Template や `Samples~` は複製しません。開発環境の `author-rendering-regression-vfx-fixtures`（`RenderingRegressionVfxFixtureAuthoring`。組み立ては製品の `VfxGraphAuthoring`／`VfxGraphBuilder`）が作り、生成物をコミットします。購入者の環境では作り直さず、`RenderingRegressionSceneBuilder` はコミット済みの fixture を読んで、公開プロパティと依存（取り込んだサンプル資産に依存しないこと）を検証するだけです。
+`Assets/Omni/Core/Verification/Generated/VFX/` の6つの `.vfx` は Omni が作った fixture です。VFX Graph package の標準の Context・Block・Operator と、URP が提供する出力だけで組み、package の Template や `Samples~` は複製しません。開発環境の `author-rendering-regression-vfx-fixtures`（`RenderingRegressionVfxFixtureAuthoring`。組み立ては製品の `VfxGraphAuthoring`／`VfxGraphBuilder`）が作り、生成物をコミットします。購入者の環境では作り直さず、`RenderingRegressionSceneBuilder` はコミット済みの fixture を読んで、公開プロパティと依存（取り込んだサンプル資産に依存しないこと）を検証するだけです。
 
 全 fixture は、bridge が Case ごとに設定する公開プロパティ `ParticleCount`（uint、容量 100,000）、`ParticleSize`、`EmitterRange`（float）を持ちます。1回の Burst で `ParticleCount` 個を出し、半径 `EmitterRange` の球の内側に置き、大きさを `ParticleSize` にします。寿命は付けません。bridge は Effect を粒子寸法へ縮尺する（LitDecal と SoftParticle は直径 D）ので、Graph の1単位が粒子寸法になります。
 

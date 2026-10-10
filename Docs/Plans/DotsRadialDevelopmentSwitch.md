@@ -4,7 +4,7 @@
 
 ## 目的
 
-Omni 0.1の製品は、DOTS／Entities Graphicsの描画を対数（Radial）レンダリングの対象にしない。対数への切替とPlayer Buildを理由を示して止める（`OmniDotsRadialGuard`）。ver0.2での対応へ向けて、`Assets/Development`を持つ開発環境でだけ、DOTSのコンテンツも非DOTSと同じ操作で対数へ切り替えられるようにする。配布するパッケージの利用者の挙動は変えない。
+Omni 0.1の製品は、DOTS／Entities Graphicsの描画を対数（Radial）レンダリングの対象にしない。対数への切替とPlayer Buildを理由を示して止める（`OmniDotsRadialGuard`）。ver0.2での対応へ向けて、`Assets/Omni/Development`を持つ開発環境でだけ、DOTSのコンテンツも非DOTSと同じ操作で対数へ切り替えられるようにする。配布するパッケージの利用者の挙動は変えない。
 
 ## 事実（2026-10-07に確認）
 
@@ -15,11 +15,11 @@ Omni 0.1の製品は、DOTS／Entities Graphicsの描画を対数（Radial）レ
   - 閉じたSubSceneの中身。ベイク元のSceneが読み込まれていないため。
   - 実行時にコードで作るEntityのMaterial。DOTSサンプルではカタログ資産が持つ。
 - Entityが対数の位置に描かれるには、Entityごとの対数の位置情報（`_RadialGlobal_RadialTransform*`のDOTS metadata）が要る。今これを書くのはDOTSサンプル自身のシステムだけで、一般のSubSceneのEntityは持たない。
-- 配布パッケージ（`OmniDistributionPackageBuilder`）は`Assets/Development/`を含めない。
+- 配布パッケージ（`OmniDistributionPackageBuilder`）は`Assets/Omni/Development/`を含めない。
 
 ## 確定した判断（ユーザー、2026-10-07）
 
-1. **許可の判定:** `Assets/Development`のEditorコードが、起動時に「DOTSの切替を許可」を製品へ登録する。Developmentは配布しないので、利用者の環境では自動的に今の拒否のまま。設定の操作は要らない。
+1. **許可の判定:** `Assets/Omni/Development`のEditorコードが、起動時に「DOTSの切替を許可」を製品へ登録する。Developmentは配布しないので、利用者の環境では自動的に今の拒否のまま。設定の操作は要らない。
 2. **SubScene:** SubSceneの中の内容も対象にする。対数の位置情報を持たないEntityは警告で示す。実際の見え方は実装時に観測して記録する。
 3. **Player Build:** 開発環境では止めずに通す。未対応の内容は、ビルドログへ警告として出す。利用者の環境では今どおり止める。
 4. **DOTSサンプル専用の「Radialに変換」:** 廃止し、Omni Managerに一本化する。Scene Viewの案内は、製品のもの（Omni Managerの場所を示す）に統一する。
@@ -58,12 +58,12 @@ Managerの切替欄に警告のHelpBoxを出す（「現在: 対数」の表示�
 
 ## 構成
 
-- 製品（`Assets/Omni/Editor/Build/OmniDotsRadialGuard.cs`）に、次を足した。
+- 製品（`Assets/Omni/Core/Editor/Build/OmniDotsRadialGuard.cs`）に、次を足した。
   - `RegisterDevelopmentAllowance()`: 解除用のハンドルを返す。`DevelopmentAllowed`で問い合わせる。許可がある間、検証は拒否の代わりに通し、`DescribeDevelopmentWarnings()`が警告を返す。`SuspendDevelopmentAllowanceForTests()`は、テストで利用者の環境（許可なし）を再現する。
   - `IMaterialOwner`と`RegisterMaterialOwner(...)`: Materialの列挙、位置情報を書くEntityの数、切替後の作り直し。Entitiesに依存しない。`NotifyMaterialsSwitched()`を、Managerの切替（`RadialRenderingSwitch.TrySwitch`、`TrySwitchProjectMaterials`）が成功した後に呼ぶ。
 - Converterに、外部Material供給元の登録簿（`OmniExternalMaterialSources`）を足した。切替の収集（`OmniMaterialShaderSwitchService.CollectLoadedSceneMaterials`）とManagerの走査（`OmniMaterialScanner.BuildUsageMap`）が使う。所有者のMaterialは、許可がある間だけ供給される。
-- SubSceneのMaterialの収集は、Entitiesに依存するので、`Assets/Omni/Editor/Entities`の検出器（`OmniEntitiesDotsContentDetector`）が供給元として登録する（Scene資産の依存から集める。許可がある間だけ）。`Omni.Editor.Entities`のasmdefへ`Omni.Converter`の参照を足した。
-- 許可の登録は、`Assets/Development/Tools/Editor/ProjectMaintenance`（`Omni.ProjectMaintenance`、配布しない）の`OmniDevelopmentDotsAllowance`に置いた。`Assets/Development/Verification`は配布するassemblyに入るので置かない。
+- SubSceneのMaterialの収集は、Entitiesに依存するので、`Assets/Omni/Core/Editor/Entities`の検出器（`OmniEntitiesDotsContentDetector`）が供給元として登録する（Scene資産の依存から集める。許可がある間だけ）。`Omni.Editor.Entities`のasmdefへ`Omni.Converter`の参照を足した。
+- 許可の登録は、`Assets/Omni/Development/Tools/Editor/ProjectMaintenance`（`Omni.ProjectMaintenance`、配布しない）の`OmniDevelopmentDotsAllowance`に置いた。`Assets/Omni/Development/Verification`は配布するassemblyに入るので置かない。
 - DOTSサンプル:
   - カタログを所有者として登録した（`DotsRadialSampleState`）。17 Materialを列挙し、位置情報を書くEntityの数（`DotsRadialUseTransform`を持つEntity）を報告する。
   - 専用の変換（`DotsRadialSampleConversion`）と、その案内とメニューを削除した。自動化は既存の`switch-rendering-radial`／`switch-rendering-standard`（Managerと同じ処理）を使う。

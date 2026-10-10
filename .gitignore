@@ -109,14 +109,14 @@ InitTestScene*.unity*
 
 # Omni generated output. StandardUrp is manufactured and verified by the developer,
 # then versioned as product input; buyer-local generated payload remains ignored.
-/[Aa]ssets/Omni/Generated/*
-!/[Aa]ssets/Omni/Generated/StandardUrp/
-!/[Aa]ssets/Omni/Generated/StandardUrp/**
-!/[Aa]ssets/Omni/Generated/Resources/
-!/[Aa]ssets/Omni/Generated/Resources/**
-!/[Aa]ssets/Omni/Generated/VFX/
-!/[Aa]ssets/Omni/Generated/VFX/RadialVfxManifest.json
-!/[Aa]ssets/Omni/Generated/VFX/RadialVfxManifest.json.meta
+/[Aa]ssets/Omni/Core/Generated/*
+!/[Aa]ssets/Omni/Core/Generated/StandardUrp/
+!/[Aa]ssets/Omni/Core/Generated/StandardUrp/**
+!/[Aa]ssets/Omni/Core/Generated/Resources/
+!/[Aa]ssets/Omni/Core/Generated/Resources/**
+!/[Aa]ssets/Omni/Core/Generated/VFX/
+!/[Aa]ssets/Omni/Core/Generated/VFX/RadialVfxManifest.json
+!/[Aa]ssets/Omni/Core/Generated/VFX/RadialVfxManifest.json.meta
 
 # Radial conversion output (Radial materials and shaders, Scene BRG sidecars, bake data,
 # material restoration mappings) and the GUID manifest that records it. The rendering
@@ -152,8 +152,8 @@ __pycache__/
 *.py[cod]
 
 # Temporary Unity test assets; keep the test output folder and its .meta local.
-/Assets/Development/Tests/Temp/
-/Assets/Development/Tests/Temp.meta
+/Assets/Omni/Development/Tests/Temp/
+/Assets/Omni/Development/Tests/Temp.meta
 
 # Empty root Resources folder created locally; do not hide future assets in it.
 /Assets/Resources.meta

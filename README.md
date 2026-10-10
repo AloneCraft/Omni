@@ -1,6 +1,6 @@
 # Omni
 
-Omni は、非常に小さい尺度から天体規模までの位置・姿勢を Logical 座標で保持し、Unity の Scene View、Game View、Player、GPU へ有限精度の表示座標として投影する Unity 向けの描画基盤です。製品の説明は [Assets/Omni/Documentation/README.md](Assets/Omni/Documentation/README.md) にあります。
+Omni は、非常に小さい尺度から天体規模までの位置・姿勢を Logical 座標で保持し、Unity の Scene View、Game View、Player、GPU へ有限精度の表示座標として投影する Unity 向けの描画基盤です。製品の説明は [Assets/Omni/Core/Documentation/README.md](Assets/Omni/Core/Documentation/README.md) にあります。
 
 ## GitHub Releases から使う
 
@@ -40,7 +40,7 @@ python Packaging/build_packages.py all --version 0.1.0 --out dist     # Core、S
 python Packaging/validate_packages.py --dir dist --version 0.1.0      # Unity なしの検査
 ```
 
-前提: Python 3.9 以降、Git LFS のファイルを取得済み（`git lfs pull`）、本体の元になる `Assets/Omni`（Unity で一度開いて `.meta` がそろった状態）。詳しい手順と設計は [Packaging/README.md](Packaging/README.md) にあります。
+前提: Python 3.9 以降、Git LFS のファイルを取得済み（`git lfs pull`）、本体の元になる `Assets/Omni/Core` とデモの `Assets/Omni/Demos`（Unity で一度開いて `.meta` がそろった状態）。詳しい手順と設計は [Packaging/README.md](Packaging/README.md) にあります。
 
 ### リリースを作る
 

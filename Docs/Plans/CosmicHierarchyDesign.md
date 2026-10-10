@@ -2,7 +2,7 @@
 
 ## 範囲
 
-Cosmic Hierarchy は Cosmic Scale デモの 2 つ目の Scene（`Assets/Omni/Demo/CosmicScale/CosmicHierarchy.unity`）である。月 → 地球 → 太陽 → いて座A*（天の川銀河）→ 局所銀河群 → おとめ座超銀河団 → ラニアケア超銀河団 → うお座・くじら座超銀河団複合体 → 観測可能な宇宙の入れ子を、実際の配置の 3D 空間で、視点の向きを変えながら見せる。最後は観測可能な宇宙から逆に近づいて、いて座A* の事象の地平面を越える。大きさを横に並べて比べる `CosmicScale.unity`（[CosmicScaleDesign.md](CosmicScaleDesign.md)）に対し、こちらは空間の大きさと「下の段が上の段の一部である」ことを見せる。Scene、Runtime/Editor のコード、テストが実装状態の根拠であり、本書は構造と運用上の制約だけを記載する。
+Cosmic Hierarchy は Cosmic Scale デモの 2 つ目の Scene（`Assets/Omni/Demos/CosmicScale/CosmicHierarchy.unity`）である。月 → 地球 → 太陽 → いて座A*（天の川銀河）→ 局所銀河群 → おとめ座超銀河団 → ラニアケア超銀河団 → うお座・くじら座超銀河団複合体 → 観測可能な宇宙の入れ子を、実際の配置の 3D 空間で、視点の向きを変えながら見せる。最後は観測可能な宇宙から逆に近づいて、いて座A* の事象の地平面を越える。大きさを横に並べて比べる `CosmicScale.unity`（[CosmicScaleDesign.md](CosmicScaleDesign.md)）に対し、こちらは空間の大きさと「下の段が上の段の一部である」ことを見せる。Scene、Runtime/Editor のコード、テストが実装状態の根拠であり、本書は構造と運用上の制約だけを記載する。
 
 2026-10-03 のユーザー判断:
 
@@ -26,7 +26,7 @@ Cosmic Hierarchy は Cosmic Scale デモの 2 つ目の Scene（`Assets/Omni/Dem
 
 ## 構成
 
-- コードは CosmicScale の asmdef に入る。Runtime は `Runtime/Hierarchy/`、Editor は `CosmicHierarchySceneBuilder`（Scene の差分生成、点群のメッシュの生成）と `CosmicHierarchyAutomation`（`Temp/CosmicHierarchy/request.txt` の要求ブリッジ。CosmicScale のブリッジとは別のファイル）。テストは `Assets/Development/Tests/EditMode/CosmicScale/CosmicHierarchyTests.cs`。
+- コードは CosmicScale の asmdef に入る。Runtime は `Runtime/Hierarchy/`、Editor は `CosmicHierarchySceneBuilder`（Scene の差分生成、点群のメッシュの生成）と `CosmicHierarchyAutomation`（`Temp/CosmicHierarchy/request.txt` の要求ブリッジ。CosmicScale のブリッジとは別のファイル）。テストは `Assets/Omni/Development/Tests/EditMode/CosmicScale/CosmicHierarchyTests.cs`。
 - 見た目の定数は CosmicScale の `CosmicScaleLooks` を読み、シードと一部の値だけ変える。共有シェーダー（惑星・恒星・コロナ・体積・空）はそのまま使い、新しいシェーダーは軌道線 `CosmicOrbitLine`、光点 `CosmicPointGlow`、境界の殻 `CosmicBoundaryShell`、重力レンズのブラックホール `CosmicLensingBlackHole`、点群 `CosmicPointCloud`、突入の全画面 `CosmicPlunge` の 6 本。
 - Unity の親子 = Logical の親子。各ノードは向きを持たない枠（ワールドの軸のまま）で、子の位置は親の中心からの相対ベクトルを Logical へ書く。ワールド位置は親から順に Logical で足すだけなので、観測可能な宇宙（4e26 m）の中でも月の位置は Logical の分解能のまま決まる（回転を合成しないため誤差が積み上がらない）。本体（球・恒星・ブラックホール・体積）、光点、軌道線、境界の殻、点群はノードの子に置く。
 - `CosmicHierarchyCatalog`（ノードと出典）、`CosmicFrames`（座標系）、`CosmicOrbit`（軌道）、`CosmicHierarchyCatalogData`（カタログのバイナリの読み込みと点の変換、純関数）、`CosmicHierarchyModel`（時刻 T の配置、純関数）、`CosmicHierarchyShot`（再生位置 u・時刻 T・ドラッグの純関数）、`CosmicPlungeTrajectory` と `CosmicPlungeOptics`（突入の測地線と影の縁、純関数）、`CosmicFlybyModel`（通過天体の生成、純関数）、`CosmicHierarchyDirector`（T の積分、入力、突入、Logical と global の書き込み、露出、BGM）、`CosmicHierarchyHud`、`CosmicLensPass`。
@@ -48,7 +48,7 @@ Cosmic Hierarchy は Cosmic Scale デモの 2 つ目の Scene（`Assets/Omni/Dem
 - 銀河: 2MASS 赤方偏移サーベイ（2MRS、Huchra et al. 2012、HEASARC の `twomassrsc`）の約 4.3 万銀河。距離は局所銀河群の重心系へ直した視線速度 ÷ H0（67.4 km/s/Mpc）で、500 km/s 未満は特異速度が支配的なので除く（局所銀河群・近傍の銀河はカタログ表の個別の値）。赤方偏移空間の歪み（銀河団の「神の指」）は直していない。
 - 2MRS は Ks ≤ 11.75 の明るい銀河だけなので、遠いほど暗い銀河を見落とし、外から見ると天の川を中心とする球になる（観測者が宇宙の中心に見える誤解を招く）。光度関数（Schechter、M* = −24.25（Kochanek et al. 2001 を h = 0.674 で）、α を −1 に丸める）で、見落とした光の割合 exp(−L限界/L*) の逆数を各銀河の光度に掛ける（上限 10 倍、約 250 Mpc より先は数が少なく補正が大きすぎるため）。点の数は変えない。
 - 天の川の円盤の大部分（指数円盤 スケール長 2.6 kpc・厚さ 300 pc、棒状のバルジ、ピッチ角 12° の 4 本腕。腕は明るさの濃淡で表す）と、2MRS より遠い宇宙の網は、手続き生成の推定。
-- 変換スクリプト `Tools/Build-CosmicHierarchyCatalogs.py`（ローカル専用・追跡しない）が、取得した VOTable から小さなバイナリ `Assets/Omni/Demo/CosmicScale/Data/HierarchyStars.bytes`（`CHS1`）・`HierarchyGalaxies.bytes`（`CHG1`）を作る。生のカタログは配布物に入れない。点群のメッシュは Scene の生成時に Editor が作る（実行時に解析しない）。
+- 変換スクリプト `Tools/Build-CosmicHierarchyCatalogs.py`（ローカル専用・追跡しない）が、取得した VOTable から小さなバイナリ `Assets/Omni/Demos/CosmicScale/Data/HierarchyStars.bytes`（`CHS1`）・`HierarchyGalaxies.bytes`（`CHG1`）を作る。生のカタログは配布物に入れない。点群のメッシュは Scene の生成時に Editor が作る（実行時に解析しない）。
 
 ## カメラと演出
 

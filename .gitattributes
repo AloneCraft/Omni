@@ -152,7 +152,7 @@ LightingData.asset     binary
 # シェーダー変換のゴールデン（旧方式の出力を凍結したもの）。
 # 改行を書き換えられるとバイト比較が壊れるため、変換を無効化する。
 *.golden.txt            -text
-Assets/Omni/Editor/Manager/Tests/Goldens/*.tsv -text
+Assets/Omni/Core/Editor/Manager/Tests/Goldens/*.tsv -text
 # Earth to Moonで実行時に必要な大容量生成アセット。
 # 汎用の*.asset / *.bytesはYAMLや小さいデータも多いため、対象を限定する。
 Assets/Scenes/Demo/Earth?to?Moon/SurfaceTrial/Textures/Moon16kTiles.asset lfs
@@ -160,5 +160,5 @@ Assets/Scenes/Demo/Earth?to?Moon/SurfaceTrial/Data/*.bytes lfs
 Assets/Scenes/Demo/Earth?to?Moon/Timeline/*Rides.asset lfs
 Assets/Scenes/Demo/Earth?to?Moon/Timeline/JourneyPoseBake.asset lfs
 # Solar Systemの生成メッシュ(512x256分割の球は約15MBのYAML)。SolarSystemSceneBuilderが再生成できる。
-Assets/Omni/Demo/SolarSystem/Meshes/*.asset lfs
-Assets/Omni/Demo/CosmicScale/Meshes/*.asset lfs
+Assets/Omni/Demos/SolarSystem/Meshes/*.asset lfs
+Assets/Omni/Demos/CosmicScale/Meshes/*.asset lfs

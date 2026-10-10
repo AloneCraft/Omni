@@ -58,7 +58,7 @@ Entities `6.5.0`→`6.6.0`、Burst `1.8.30`→`2.0.0` への未コミット更�
   ShaderGraph変換パイプラインでRadial変換済み。`GravelsPixelDepthOffset_Shader.shader`は
   同じShaderGraphから一度テキストエクスポートしたデバッグ残骸と判断し、対応する
   `.meta`・孤立した生成物コピー（`Assets/OmniUserData/Generated/User/Scenes/Garden/Shaders/...`）・
-  孤立したgolden参照（`Assets/Development/Tests/EditMode/OmniManager/Goldens/Assets~Scenes~Garden~Shaders~
+  孤立したgolden参照（`Assets/Omni/Development/Tests/EditMode/OmniManager/Goldens/Assets~Scenes~Garden~Shaders~
   GravelsPixelDepthOffset_Shader.shader.golden.txt`と`_index.tsv`の該当行）を削除した。
 - 検証: `generate-stale-radial-shaders`が`generated=13, skipped=377, failed=0`で完走
   （削除前は`GravelsPixelDepthOffset_Shader.shader`の検証失敗で`(0, skipped, [error])`のまま
@@ -97,7 +97,7 @@ Entities `6.5.0`→`6.6.0`、Burst `1.8.30`→`2.0.0` への未コミット更�
   `LogDepthSceneViewTests.OriginalYRotationCube_ReflectsEachAxisWithOverlayShownAndHidden`:
   **解決済み**。`Assets/OmniUserData/Generated/Project/Omni/Verification/Generated/Materials/
   RenderingRegression_VFX_DecalReceiver.mat`（BRG sidecar Materialのコピー）が
-  ソース（`Assets/Omni/Verification/Generated/Materials/...`）より古いタイムスタンプで
+  ソース（`Assets/Omni/Core/Verification/Generated/Materials/...`）より古いタイムスタンプで
   stale化していたことを確認し、`generate-scene-brg-sidecars`
   （`RadialSceneBrgEditorIntegration.GenerateSidecars()`）を実行して再生成した。
   クラス全体を再実行した結果、この2件は失敗リストから消えた（`BRG sidecar is incomplete`
@@ -132,7 +132,7 @@ Entities `6.5.0`→`6.6.0`、Burst `1.8.30`→`2.0.0` への未コミット更�
   再現（7 passed/1 failed）。`git diff 84b8c9f9 55cc7187 -- .../VFX_ShaderGraph.vfx`で確認、
   直近コミット`55cc7187`（レンダリング回帰ハーネス実装）が`VFX_ShaderGraph.vfx`を再構成し、
   `SG_Dart.shadergraph`（GUID `331b7aa3...`）を使う「Flying Darts」VFXコンテキストを削除して
-  「Strip Index」へ置き換えた。対応する生成物`Assets/Omni/Verification/Generated/VFX/ShaderGraphs/
+  「Strip Index」へ置き換えた。対応する生成物`Assets/Omni/Core/Verification/Generated/VFX/ShaderGraphs/
   SG_Dart.shadergraph`自体は削除されず孤立した（コミット由来のクリーンアップ漏れ）。
   解消（2026-09-30）: VFX fixture 5つをOmni自作へ置き換え、`SG_Dart.shadergraph`と
   `SG_RobotPliers.shadergraph`を削除した（`RenderingRegression.md`のVFX fixture）。
@@ -243,7 +243,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ### OBSERVER-001: Radial観察カメラの描画が未検証（コードとPrefabは契約テスト合格）
 
-- 状態: 未コミット（2026-10-02）。`RadialGlobalWarpSourceRegistry` の `Register`／`Unregister` を復活し、`Assets/Omni/Runtime/Observer/` に Rig・Prefab を追加した。仕様は [RadialObserverCamera.md](RadialObserverCamera.md)。
+- 状態: 未コミット（2026-10-02）。`RadialGlobalWarpSourceRegistry` の `Register`／`Unregister` を復活し、`Assets/Omni/Core/Runtime/Observer/` に Rig・Prefab を追加した。仕様は [RadialObserverCamera.md](RadialObserverCamera.md)。
 - 検証済み: `RadialObserverTests` 96件（枠取り・レイアウト・Registry・Prefab 構成）が隔離プロジェクトと現在の Editor の両方で合格。
 - 未検証（描画）: (1) Play 中の観察 Camera が対象を実際に描くか。`RENDER-BRG-MV-001` の (1)「Play中の二次Cameraでは、Legacy の Radial Renderer が1画素も写らない」と同じ条件。(2) 比較モード（視点は物理位置のまま）を Game の Camera に適用したときの Observer カリング（`includeUnwarpedCullingVolume`）と BRG の `ViewSnapshot` の整合。(3) Scene View「客観」と同じ視点の画像が一致するか。
 - 次の確認: Radial の対象がある Scene で Rig を置いて Play し、観察 Camera の画像で対象画素が実在することを先に確認する（背景だけの一致は合格にしない）。写らなければ (1) の原因切り分けから始める。
@@ -254,7 +254,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 - 状態: 原因特定済み・製品0.1.0には入れない（ユーザー判断 2026-09-28）。ver0.2で生成器を修正する。
 - 症状: 同じRadial Shaderの非DOTS版がEditorセッション内でロード・コンパイルされた後（MeshRendererでの描画、Shader再取り込み等）、Entities Graphics等のBRGが「A BatchDrawCommand is using a pass ... not SRP Batcher compatible. Reason: Material property is found in another cbuffer than UnityPerMaterial (_RadialGlobal_RadialScale)」でdrawを拒否し、マゼンタになる。Console errorでError Pauseもかかる。Editor再起動後、非DOTS版を使うまでは発生しない。
-- 原因: `Assets/Omni/Runtime/Sharders/RadialInject.hlsl` が非DOTS版で `_RadialGlobal_*`（ShaderのPropertiesにあるMaterialプロパティ）を独自の `RadialGlobalPerMaterial` cbufferへ宣言している。
+- 原因: `Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl` が非DOTS版で `_RadialGlobal_*`（ShaderのPropertiesにあるMaterialプロパティ）を独自の `RadialGlobalPerMaterial` cbufferへ宣言している。
 - 根拠（実験）: 再起動直後は0件。ParticlesUnlitだけ `_RadialGlobal_*` を `UnityPerMaterial` へ移すと、Shader再取り込み後のエラーはBakedLit／ComplexLit／SimpleLit／ParticlesLit／ParticlesSimpleLitの5件となり、ParticlesUnlitは消えた（実験変更は元に戻し済み）。
 - 修正案（ver0.2）: 生成器で各Input HLSLを複製し、`CBUFFER_START(UnityPerMaterial)` の末尾へ `_RadialGlobal_*` を追加して識別マクロを定義する（無い／複数ならFail Closed）。ShadowCaster／Metaを含む全Passが同じInputを使うようにし、`RadialInject.hlsl` はマクロがあるとき独自cbufferとsidecar用static constを出さない。Shader内にcbufferを直接持つSpatial Mapping等はShaderパッチャー側で同様に扱う（2Dの fork は RENDER-2D-001 で削除済み）。製品17 Shader（2D の5組を外した後。RENDER-2D-001）、goldens、BRG sidecar、購入者生成Shaderを再生成する。
 - 受入: 非DOTS版を使った同一セッションでもBRG拒否0件・マゼンタ画素0。ShaderPatcherCorpus、HlslSidecarMaterializer、BRG Resident、Logical Projection、Camera組合せ、DOTSサンプルの各Gateが通ること。DOTSサンプルREADMEの「Unlitはcbuffer配置でBRGが拒否」の記述とEG経路の割り当てを再評価する。
@@ -469,7 +469,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 左が表示される理由（事実）: `switch-rendering-radial` は開いているSceneの全MaterialをRadial Shaderへ替えるので、左の「URP原本」Terrainも、描画時には右と同じOmni RadialのTerrainLit（`_RadialGlobal_UseRadialTransform=1`、Mode=0）になる。`diagnose-module:floor-size:1065x720` の出力 `atBeginCameraRendering:` で、Source（左）とOmni（右）は同じShaderと値、Identity（中）だけ Use=0・Mode=-1 と確認した。Standardへ戻すと元のURP Shaderに戻る。つまりRadial有効では左は「URP原本」ではなく、右と同じ対数のTerrain（見た目が近いのは、この近距離では写像がほぼ線形のため）。したがって `RadialIdentityWarp` の説明にある「URP、恒等、対数を同じCamera・同じフレームで並べて比べる」は、Radial有効ではURP列に当たらない。
 - 中（恒等）が消える条件（事実。床あり、`camera.Render()`でも実画面と同じく再現）: 床（Plane。対数で写像される）が有効だと消え、影だけが落ちる。床を消す、または診断Maskの Geometry（bit0）を切る（床が写像されなくなる）と出る。次には関係しなかった: Depth Priming（`Forced`→`Disabled`）、Scene BRG（Active／Legacy）、撮影の大きさと縦横比、床の高さ（100 m下げても消える）、Terrainの位置（左と中を入れ替えると、消えるのは位置ではなく物体に付く）、恒等のTerrainの出力深度を最前面へ固定しても消える。DEPTH_WRITE（bit1）を切ると3つとも消える。
 - 深度の食い違いという以前の仮説は、出力深度を最前面に固定しても直らないため、それだけでは説明できない。
-- 再現・切り分けの手順: `open-scene-single:Assets/Omni/Verification/Functions/Shaders/Modules/13_TerrainLit.unity`、`switch-rendering-radial`、`diagnose-module:floor-size:<幅>x<高さ>`（各列のTerrain面の画素数。画像は `TestResults/ModuleDiagnostics/`）。実画面の撮影の前には `repaint-all-views`（Game Viewは変更後に自動では描き直されない）。
+- 再現・切り分けの手順: `open-scene-single:Assets/Omni/Core/Verification/Functions/Shaders/Modules/13_TerrainLit.unity`、`switch-rendering-radial`、`diagnose-module:floor-size:<幅>x<高さ>`（各列のTerrain面の画素数。画像は `TestResults/ModuleDiagnostics/`）。実画面の撮影の前には `repaint-all-views`（Game Viewは変更後に自動では描き直されない）。
 - 次（必要になったら）: GPUキャプチャ（Frame Debugger等）で、恒等TerrainのForwardLitの描画が発行されているか、発行されてもどのテストで落ちるかを見る。
 - 決定（ユーザー判断、2026-10-04）: 比較 Scene では全体切替を使わない。押されたら理由を出して止める。URP の列は常に URP 原本で描き、Radial の列だけを比較スコープで一時的に差し替える（[Plans/ShaderConversionGuarantee.md](Plans/ShaderConversionGuarantee.md)、未実装）。
 - Guardrail: 床を隠して合格にしない。恒等のTerrainを床から離して隠さない。
@@ -483,7 +483,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 ### SHADER-PREP-001: 一度もコンパイルされないShaderの「用意」に時間がかかる
 
 - Fact（2026-09-30、censusのビルドのEditor.logの`Processed in`の合計）: 回帰Playerでは179秒のうち142秒、EarthToMoonでは133秒のうち64秒が、開発用ビルドの間引きで最後に全部外すShader（TMP_SDF-URP Lit、URPとRadialのComplex Lit／Simple Lit、URP Lit／Terrain Litなど）の組合せの用意とstripに使われている。間引きはstripの段で外すので、この時間は縮まない。
-- Fact（2026-10-07まで）: これらは`Assets/Omni/Radial/Resources/OmniShaderCatalog.asset`（目録。コメントでは「Player収録の正本」）とTextMeshProのResourcesから、Playerに必ず入っていた。目録は削除した（SHADER-CONVERT-001）。
+- Fact（2026-10-07まで）: これらは`Assets/Omni/Core/Radial/Resources/OmniShaderCatalog.asset`（目録。コメントでは「Player収録の正本」）とTextMeshProのResourcesから、Playerに必ず入っていた。目録は削除した（SHADER-CONVERT-001）。
 - Fact: censusのビルド（Shaderのコンパイルなし）の工程別時間は、EarthToMoonで174秒のうち「Writing asset files」が158秒（`resources.assets` 85秒、Sceneの`sharedassets0` 71秒）、Player向けのスクリプトのコンパイルは1.8秒（`report-last-build-steps`）。ビルドの前に、ステージした資産の取り込み（Asset Pipeline Refresh）が毎回25〜32秒ある。
 - 次: 目録経由の分は、目録の削除（2026-10-07）で無くなった。時間が減ったかは、census で測り直す（未実施）。TextMeshPro の Resources 経由の分は残る。
 
@@ -494,13 +494,13 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - P0: 同じ環境で製造を2回行い、全出力がバイト単位で一致した。コミット済みmanifestのTerrain 4本の`outputHash`は中身と合っていなかった（改行を正規化せず生のバイトで取っていた）。別の環境での一致は未確認。
   - P1: 標準URPのModule 17 SceneとLightingの比較Sceneを、元のMaterialだけを保存して比較スコープで差し替える形にした（9f774f78、3b536dd2）。規則は [RadialGenerator.md](RadialGenerator.md) の「比較Scene」。
   - P2の一部: `Assets/Scenes`とEarthToMoonの材質207件を元のShaderへ戻した（bb4f3651）。パッケージ出力は、配布するYAML資産が生成物か解決できないGUIDを参照していると止まる（69b2c8c8）。
-  - P4の主要部（2026-10-07）: `Assets/Omni/Radial`の`Universal Render Pipeline`・`Hlsl`・`Resources`（同梱のURP派生Shader、HLSL、目録）を削除した。`OmniShaderCatalogResolver`は、`OmniStandardUrpSources`の一覧と出力先の規則（`Assets/Radial/User`、HLSLは`Assets/Radial/Hlsl`）から利用者の環境の生成物を解決する。製品用と購入者用に分けていた生成profileと出力先は、購入者用に一本化した（`RadialPipelineProfile.Universal`）。SSAOは、対数への切替で生成して共有resourceへ接続し、生成物が失われたら起動時と切替の前にURP原本へ戻す（`OmniSsaoResourceAdapter`。Unity／URPの版の一致は求めない）。`UniversalRenderPipelineGlobalSettings`はURP原本のSSAOでコミットする。開発用の製造器（`OmniStandardUrpShaderManufacturer`）と比較ツールは削除し、`generate-radial-shaders`は標準URPの対数版を全て生成する入口にした。テストは、対数版を`RadialTestShaders`で生成して使う形へ直した。
+  - P4の主要部（2026-10-07）: `Assets/Omni/Core/Radial`の`Universal Render Pipeline`・`Hlsl`・`Resources`（同梱のURP派生Shader、HLSL、目録）を削除した。`OmniShaderCatalogResolver`は、`OmniStandardUrpSources`の一覧と出力先の規則（`Assets/Radial/User`、HLSLは`Assets/Radial/Hlsl`）から利用者の環境の生成物を解決する。製品用と購入者用に分けていた生成profileと出力先は、購入者用に一本化した（`RadialPipelineProfile.Universal`）。SSAOは、対数への切替で生成して共有resourceへ接続し、生成物が失われたら起動時と切替の前にURP原本へ戻す（`OmniSsaoResourceAdapter`。Unity／URPの版の一致は求めない）。`UniversalRenderPipelineGlobalSettings`はURP原本のSSAOでコミットする。開発用の製造器（`OmniStandardUrpShaderManufacturer`）と比較ツールは削除し、`generate-radial-shaders`は標準URPの対数版を全て生成する入口にした。テストは、対数版を`RadialTestShaders`で生成して使う形へ直した。
   - Player Buildの前の準備（2026-10-08）: `OmniRadialBuildPreparation.Prepare(scenes)`（Omni.Editor）。対数が要るビルド（判定は`OmniBuildRadialScope`。Managerが対数を記録／ビルドSceneが有効なRadialCameraかRadialCameraToggleを持つ／RadialCameraを含むPrefab等か`Assets/Radial`の生成物を参照。判定できないSceneは対数とみなす。2026-10-09にIMPORT-BUILD-001の判断で変更）のとき、標準URPの対数版（17本とDecal Graph）と、ビルドするSceneが生成物を参照するURP同梱のGraph・TMPの原本、共有resourceへ接続済みのSSAOを、生成物が揃っていても作り直しを頼み（ドメインに1回）、揃わない、または変換保証の判定が「変換不能」なら`BuildFailedException`で止める（P3で変更、2026-10-09）。作り直しと保存の後で、読み込み済みのSSAO featureのshader cacheを共有resourceへ揃える（描画の起きない背面のEditorやbatchmodeでcacheが古いまま残り、ビルドの検査が「SSAO runtime shader cache is stale」で止まっていたため）。Build Settingsからのビルドは`BuildPlayerWindow.RegisterBuildPlayerHandler`が自動で呼び、デモ・性能・回帰のビルダーは`BuildPipeline.BuildPlayer`の前に呼ぶ。呼ばずにビルドを始めた場合は`OmniRadialBuildPreparationGuard`（`IPreprocessBuildWithReport`、ビルドの最中には生成しない）が理由つきで止める。SSAOを新しく接続することはしない（未接続で有効なSSAOは従来の検査が止める）。標準材質のSceneを対数のPlayerで描くための材質の切替はこの入口の仕事ではない（対数への切替を先に行う）。
 - 残り:
   - 新しいURPテンプレートへのクリーンimportと、実Playerの受入、censusの測り直し。
   - 文書と`Third-Party Notices`は更新済み。計画の文書（`Plans/ShaderConversionGuarantee*.md`）は、P3の実装に合わせて状態と段の記述を直した（2026-10-09）。
   - 済み（2026-10-07）: DotsRadialの17件は標準URPで保存し、開発環境ではOmni Managerの「対数レンダリング」で切り替える形にした（許可の登録と所有者の仕組み。設計は [Plans/DotsRadialDevelopmentSwitch.md](Plans/DotsRadialDevelopmentSwitch.md)、規則はサンプルのREADMEの「標準からRadialへの変換」）。
-  - P3（2026-10-09、実装済み・6000.6.4f1の表を記入済み）: 指紋（`OmniFingerprint*`、`OmniSourceFingerprints`、`OmniRadialContractVersion`）、4つの規約（`OmniConversionRuleRegistry`）、生成器を包む門と判定（`OmniConversionGuarantee`）、保証表（`OmniConversionGuaranteeTable`、`Assets/Omni/Converter/Guarantees/OmniConversionGuarantees.json`、同梱は空の有効な表）、表示（`OmniConversionReport`、Managerの通知）、更新器（`update-conversion-guarantees`、`report-conversion-verdicts`）。規則は [RadialGenerator.md](RadialGenerator.md) の「変換保証」。生成の失敗を無視していた経路（`RadialMaterialPreparationService`、`OmniSsaoResourceAdapter`、sidecarの1本ずつの書き込み、`Prepare`の早期return）も直した。反証検証で見つかった穴も直した: 接続済みのSSAOも切替と`Prepare`でドメインに1回作り直し、失敗したら前の生成物を外してURP原本へ戻す。作り直し済みの元が後で「変換不能」と記録されたら次の準備で作り直しを試みる。指紋の計算の例外は「指紋が取れない」として記録する。`OmniRegenerateAll`の分類された元は門を通す。Unityではテストを1件も実行しておらず（オフラインコンパイルだけ）、保証表は空なので、今は分類された元が全て「検査のみ合格」になる。
+  - P3（2026-10-09、実装済み・6000.6.4f1の表を記入済み）: 指紋（`OmniFingerprint*`、`OmniSourceFingerprints`、`OmniRadialContractVersion`）、4つの規約（`OmniConversionRuleRegistry`）、生成器を包む門と判定（`OmniConversionGuarantee`）、保証表（`OmniConversionGuaranteeTable`、`Assets/Omni/Core/Converter/Guarantees/OmniConversionGuarantees.json`、同梱は空の有効な表）、表示（`OmniConversionReport`、Managerの通知）、更新器（`update-conversion-guarantees`、`report-conversion-verdicts`）。規則は [RadialGenerator.md](RadialGenerator.md) の「変換保証」。生成の失敗を無視していた経路（`RadialMaterialPreparationService`、`OmniSsaoResourceAdapter`、sidecarの1本ずつの書き込み、`Prepare`の早期return）も直した。反証検証で見つかった穴も直した: 接続済みのSSAOも切替と`Prepare`でドメインに1回作り直し、失敗したら前の生成物を外してURP原本へ戻す。作り直し済みの元が後で「変換不能」と記録されたら次の準備で作り直しを試みる。指紋の計算の例外は「指紋が取れない」として記録する。`OmniRegenerateAll`の分類された元は門を通す。Unityではテストを1件も実行しておらず（オフラインコンパイルだけ）、保証表は空なので、今は分類された元が全て「検査のみ合格」になる。
   - P3の検証（2026-10-09、6000.6.4f1）: `run-shader-pipeline-validator-tests` 232/232 合格（追加の9クラスと回帰の`OmniL10nTests.Tr_SourceLiteralsHaveJapaneseCatalogEntries`・`OmniManagerNoticeLayoutTests`を結果XMLの完全修飾名で確認）、関連する既存クラス（`RadialSsaoCompatibilityTests`・`GraphRadialContractTests`・`UrpShaderCoverageTests`・`RadialMaterialPreparationServiceTests`・`OmniMaterialShaderSwitchServiceTests`・`OmniScenePipelineSwitcherTests`・`GraphViewDirectionTests`）も合格。
   - universal-config: 古いテンプレート由来の埋め込み版（`MAX_VISIBLE_LIGHT_COUNT_DESKTOP` 32）は、2026-10-09 のユーザー判断で開発プロジェクトから削除し（`git rm` で 22 ファイル、`packages-lock.json` は組み込み 17.6.0）、Unity 6.6 の URP テンプレートと同じ組み込み版（256）にそろえた。Editor が解決し直さないときは `Client.Resolve()` を呼ぶ。更新器は組み込みの原本と同じ入力でだけ動く（違えば書かずに止める）。この Project に残る 32 光源以上の Scene は Terminal（Light 67）だけで、Garden（24）と各デモは 32 以下なので描画は変わらない（Scene の Light 数を走査）。G: の URPDemo の埋め込み版は別プロジェクトで、この Project の対象外（埋め込み版を持つプロジェクトでは ShaderLab の項目が「検査のみ合格」＝違うファイル `ShaderConfig.cs.hlsl`）。
   - P3の表の記入（2026-10-09、6000.6.4f1、組み込みの `universal-config` で作成）: `update-conversion-guarantees`（urp,graph）と`update-conversion-guarantees:vfx`で、行23件（URP ShaderLab 17、URP Shader Graph 5、VFX 1）と除外3件（SSAO、Decal Graph、VFX の`05_UnlitCube`）、入力の指紋644件を書いた（Gate 通過）。除外には理由を載せる（SSAOとDecal Graphは自動の採点器が無い、`05_UnlitCube`は既知の描画の問題）。計画のGate「SSAOがGuaranteed」は満たさない。同じ入力で2回作ると、`runId`以外が同じ表になった（URP＋Graph）。
@@ -537,9 +537,9 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 - Fact（症状）: `build-earthtomoon-windows`（D3D12単独）は、開始の約9分後に `Shader variant上限超過: shader=Omni/Radial/.../Shaders/Lit, pass=ForwardLit, stage=Fragment, variants=9,984, limit=8,192` で失敗した（`OmniShaderVariantBudget.PerStageLimit`、`Logs/Editor.log`）。census は生き残りを記録した後に全部外す（order int.MaxValue-1）ので、予算検査（order int.MaxValue、`OmniShaderBuildGuard`）に一度も掛からず、気づけなかった。リネームとは無関係（census の値はリネーム前後で同じ）。
 - Fact（原因）: 9月28日のコミット 99aecd80（DOTS Radial サンプル）が、製品の URP 資産 `Assets/Settings/PC/PC_High.asset` の `m_RendererDataList` へ開発用サンプルの Renderer を 2 つ足していた（`DotsRadialForwardPlusRenderer`、`DotsRadialRenderer2D`）。URP は資産内の全 Renderer の和で variant を残す。census は 30,632 件で、Radial Lit の ForwardLit Fragment は 18,432 件（2 回の呼出しで最大 9,984）だった。
-- 対応（e52eb472、7a6de892、ee94ec57）: `PC_High` から 2 つを外し、サンプルの 2D Laboratory ごと削除した。Radial カメラを含む Player ビルドは、URP 資産の Renderer 一覧に `Assets/Development` の Renderer があると拒否する（`OmniForwardRenderingPathValidator.DescribeDevelopmentRenderers`）。
+- 対応（e52eb472、7a6de892、ee94ec57）: `PC_High` から 2 つを外し、サンプルの 2D Laboratory ごと削除した。Radial カメラを含む Player ビルドは、URP 資産の Renderer 一覧に `Assets/Omni/Development` の Renderer があると拒否する（`OmniForwardRenderingPathValidator.DescribeDevelopmentRenderers`）。
 - 結果: census は EarthToMoon 10,005 件（Radial 9,047 / 非Radial 958）、SolarSystem 9,499 件。Radial Lit の ForwardLit Fragment は 6,144 件（最大 6,144）。実ビルドは成功し（Shader ビルドガード `accepted variants=10,005`、D3D12 のみ、Shader 68 MB）、Player の受入は合格した（通し再生 p95 11.26 ms、p99 13.46 ms、全ショット NaN なし、Player ログのエラー 0）。
-- Guardrail: `Assets/Development` のサンプルが有効な URP 資産を書き換えると再発する。`DotsRadialSampleBuilder.Build` は今も有効な URP 資産へ `DotsRadialForwardPlusRenderer` を足す。生成後は `git checkout -- Assets/Settings/PC/PC_High.asset` で戻す（ビルドの検査が止める）。恒久対応（サンプル専用の URP 資産へ移す）は未実装。
+- Guardrail: `Assets/Omni/Development` のサンプルが有効な URP 資産を書き換えると再発する。`DotsRadialSampleBuilder.Build` は今も有効な URP 資産へ `DotsRadialForwardPlusRenderer` を足す。生成後は `git checkout -- Assets/Settings/PC/PC_High.asset` で戻す（ビルドの検査が止める）。恒久対応（サンプル専用の URP 資産へ移す）は未実装。
 
 ### SHADER-CENSUS-001: census の直後に通常のビルドをすると Shader の無い Player ができる（修正済み）
 
@@ -558,7 +558,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 原因: `PC_High` に 2D Renderer（`DotsRadialRenderer2D`）が入っていたため、URP が `Renderer2DResources` を Player に入れていた（census: EarthToMoon で 2D Shader 20 個・2,082 件）。GlobalSettings の `Renderer2DResources` も Radial フォークを指していた。
 - 判断（ユーザー、2026-09-30）: URP の 2D Shader は Radial に変換しない。カタログにも登録しない（カタログは「標準→Radial」の対で、Radial 側が空だと未登録扱いになり、診断表示と Player ビルドの中止を招く）。Radial の 2D フォーク 13 個、Renderer2D のアダプターと台帳、DOTS Radial の 2D Lab は削除した（履歴に残る）。
 - 対応（7a6de892）: 材質の変換計画と Manager のスキャナは、URP 標準の 2D 材質 5 Shader（正確なパスで判定、`OmniRadialExemptShaders`）を「変換不要・対象外」にする。GlobalSettings は URP 原本へ戻した。Radial カメラが `Renderer2DData` を使う Player ビルドは常に失敗する。カタログは 17 件。census で 2D Shader は 0 個。
-- 使い方: 遠い位置の 2D は、RadialCamera を付けない別カメラで RenderTexture へ描き、メインカメラで合成する（`Assets/Omni/Documentation/ShaderAndMaterialWorkflow.md`）。
+- 使い方: 遠い位置の 2D は、RadialCamera を付けない別カメラで RenderTexture へ描き、メインカメラで合成する（`Assets/Omni/Core/Documentation/ShaderAndMaterialWorkflow.md`）。
 
 ### RENDER-BRG-MV-001: Scene BRGの物体がObject MotionVectorsを書かない
 
@@ -592,13 +592,13 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 ### RADIAL-GEN-002: 今回の全回帰で見つかった、以前からの失敗
 
 - Decal: BRGで床のチェッカーが描かれない（`SurfaceInputs_RemainFixedAcrossOctaveSteps`の4件ほか）。`TestResults/DecalOctave`の記録で、2026-09-27 01:29の実行は赤69,682画素、01:36以降は0画素。今回の変更より前から。
-- 解決済み（2026-09-29）: `Assets/Omni/Runtime/AssemblyInfo.cs` の `InternalsVisibleTo("OmniVerification.Runtime")` を外した。検証の撮影が使っていた3つの内部メンバー（`DrawTransform.TryComposeLocalPoint`、`RadialGlobalRenderSystem.WriteGpuFrameParameters`、`WriteRadialTransformParametersForPicking`）は公開にした。`DepthVerificationSceneTests` 5/5。
+- 解決済み（2026-09-29）: `Assets/Omni/Core/Runtime/AssemblyInfo.cs` の `InternalsVisibleTo("OmniVerification.Runtime")` を外した。検証の撮影が使っていた3つの内部メンバー（`DrawTransform.TryComposeLocalPoint`、`RadialGlobalRenderSystem.WriteGpuFrameParameters`、`WriteRadialTransformParametersForPicking`）は公開にした。`DepthVerificationSceneTests` 5/5。
 - `TransformSceneSerializationTests.AllScenes_TransformUsesCurrentRawLimbContract`: 6.6で保存したSceneの末尾`q`（UPGRADE-005）。EarthToMoonなど今回触れていないSceneも該当する。
 - `OmniTmpUrpMaterialMigrationTests`の3件: 期待する`Assets/Radial/Project/Development/ReferenceAssets/...`はHEADにも作業前の複製にも存在しない。
 - `OmniDotsRadialGuardTests.BuildValidation_RejectsRadialCameraTogetherWithSubScene`: `DotsRadialResearchBase`の有効なRadialCameraがプレビュー読み込みで検出されない（Sceneとコードは今回未変更）。
 - `SurfaceUnboundBrgGpuTests.MissingDetailAttribute_BrgPreservesMeshNormal`（`run-planet-surface-tests`）: 月面のBRG Shader（`ProceduralSurface`の生成物）を生成したEditorセッションで、その後の最初の実行だけ失敗し、2回目以降は合格する（3回再現）。失敗時の画素は背景色そのもの（draw数は1で、物体が1画素も描かれない）。生成をスイートの途中から開始前へ移しても同じ。Cameraの近遠・投影・culling行列は合格時と同一。テスト用Shaderは`DOTS_INSTANCING_ON`の1 variantだけで、事前に同期コンパイル済み。原因は未確定。以前は生成物を追跡していたため、新規cloneでも生成が起きず表面化しなかった。
 - 解決済み（2026-09-29）: Terminal Sceneの切替（Radial化・標準化）で出ていた「Local keyword _EMISSION doesn't exist in the shader.」のErrorログ。原因は、`ControlPanel_Mat`（`Shader Graphs/ScreenBlockerDissolve_Graph`。このGraphは`_EMISSION`を宣言しない）が古い`_EMISSION` keywordを保存していたこと（`report-material-keyword-mismatch`で切替履歴46件中この1件と特定）。`OmniMaterialShaderSwitchService.ApplyDefinedKeywords`は宣言の無いkeywordを読み飛ばす意図だったが、`new LocalKeyword(shader, name)`が先にErrorを出していた（描画への影響は無い）。`LocalKeywordSpace.FindKeyword`に替え、`OmniMaterialShaderSwitchServiceTests.ApplyDefinedKeywords_SkipsKeywordsTheShaderDoesNotDeclareWithoutLoggingAnError`が修正前に失敗・修正後に合格。切替の往復でErrorログは増えず、`OwnedHiddenSceneViewSsaoGpuTests`も合格（`CaptureRendererGpuMask`の既定引数の経路もこれで確認）。Materialの保存済みkeywordは変えていない。
-- 切替の履歴（`Assets/Radial/Mappings/MaterialShaderMappings.asset`）に古い記録が残ると、`switch-rendering-radial` が「Applied Material has a conflicting Shader」で止まる（2026-09-29、`ShadowReceiver.mat`。履歴は「適用済み」、Materialは元のURP Shaderのまま。Editorが異常終了したあとに起きたと推測、未確認）。解決済み（2026-10-03）: 切替の前に台帳を整理する `OmniMaterialShaderSwitchService.ReconcileLedger` を追加した（規則は `Assets/Omni/Documentation/ShaderAndMaterialWorkflow.md` の「台帳の自動整理」）。4 Sceneのフォルダを上書きしたあとの「プロジェクト全体」の対数切替が、この記録86件で止まったのが発端。
+- 切替の履歴（`Assets/Radial/Mappings/MaterialShaderMappings.asset`）に古い記録が残ると、`switch-rendering-radial` が「Applied Material has a conflicting Shader」で止まる（2026-09-29、`ShadowReceiver.mat`。履歴は「適用済み」、Materialは元のURP Shaderのまま。Editorが異常終了したあとに起きたと推測、未確認）。解決済み（2026-10-03）: 切替の前に台帳を整理する `OmniMaterialShaderSwitchService.ReconcileLedger` を追加した（規則は `Assets/Omni/Core/Documentation/ShaderAndMaterialWorkflow.md` の「台帳の自動整理」）。4 Sceneのフォルダを上書きしたあとの「プロジェクト全体」の対数切替が、この記録86件で止まったのが発端。
 - `OmniManagerSceneRefreshTests.TerrainBasemapModule_ManifestIoFailureStillRestoresStandardState`: 切替で新しく記録する生成物があることを前提にし、既に生成済みだと保存が試行されず失敗する（実行順に依存）。
 - `TerrainBasemapModule_ManifestIoFailureStillRestoresStandardState`は失敗すると標準へ戻す前に止まり、Module 16の`_Source`／`_ClosureSource`をRadial版のまま残す。そのまま`build-standard-urp-verification`を走らせると、Module 16のSceneを作り直す（fileIDだけが変わる）。実行後は`git checkout`で材質とSceneを戻す（2026-10-07に2回発生）。
 - `DecalVerificationSceneTests`は`RadialGpuFrame.RadialScale`が段（1／0.1／0.01）と一致することを確かめていたが、SはRadialScale = 1で固定なので0.1と0.01では成り立たない（2026-10-09に`TestResults/DecalTerminalGraphChecker`の記録で確認: 段0.01でRadialScale = 1、Log2ViewScale = 6.643856）。段はView Scale M = 1/段として与えているので、期待を「RadialScale = 1、Log2ViewScale = log2(1/段)」へ直し（`AssertStepCurve`）、Mが戻らないことの確認も同じ段の最初の撮影との一致へ直した（`DecalLegacyFloorUvDemoTests`も同じ）。共有Editorでの実行確認待ち。2026-10-08の撮影の画像（8bitのPNG）から模様の比較を再計算すると、Legacyの全件とForwardのBRGは合格の範囲。Forward+のBRGは床が描かれず不合格で、BRGで床が描かれない失敗（上のDecalスイートの項）は別件として残る見込み。
@@ -608,8 +608,8 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 ### RADIAL-GEN-003: Assets/Scenes の Material が Radial のままコミットされている
 
 - 状態: 解決（2026-10-07、bb4f3651）。`Assets/Scenes`とEarthToMoonの材質207件の`m_Shader`を元のShaderへ戻した。以下は経緯。
-- Fact: HEAD（22e8343c）の `Assets/Scenes` の Material 190件が、Radial 版の Shader（`Assets/Omni/Radial/...`）か、無視対象の生成 Graph（`Assets/Radial/User/<相対パス>`）を参照している。新規 clone では生成 Graph への参照が解決できない。保存は元資産だけという方針（RADIAL-GEN-001）に反する。
-- 次: Scenes の190件だけを `RadialRenderingSwitch.TrySwitchProjectMaterials(Standard, 対象)` で標準化する → Assets/Radial を退避・削除し、再生成とテストを確認する → コミットされる Material の Radial 参照を止める検査を追加する。`Assets/Omni` と `Assets/Development` で意図して Omni Shader を使う Material（`_Omni`、`Generated`、DotsRadial）は対象外にする。EarthToMoon の Material を Radial のまま保存するのが意図どおりかは要確認。
+- Fact: HEAD（22e8343c）の `Assets/Scenes` の Material 190件が、Radial 版の Shader（`Assets/Omni/Core/Radial/...`）か、無視対象の生成 Graph（`Assets/Radial/User/<相対パス>`）を参照している。新規 clone では生成 Graph への参照が解決できない。保存は元資産だけという方針（RADIAL-GEN-001）に反する。
+- 次: Scenes の190件だけを `RadialRenderingSwitch.TrySwitchProjectMaterials(Standard, 対象)` で標準化する → Assets/Radial を退避・削除し、再生成とテストを確認する → コミットされる Material の Radial 参照を止める検査を追加する。`Assets/Omni` と `Assets/Omni/Development` で意図して Omni Shader を使う Material（`_Omni`、`Generated`、DotsRadial）は対象外にする。EarthToMoon の Material を Radial のまま保存するのが意図どおりかは要確認。
 - 注意: 差分の向きは、HEAD 側の `m_Shader` GUID を .meta で解決してから判断する（`de63d0f5…` は Radial Lit、`933532a4…` は URP 標準 Lit）。
 
 ### DECAL-SKEW-001: Decal Octave Demoで橙／青の市松が一瞬斜めになる（追求しない）
@@ -643,7 +643,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 ### RADIAL-SAFE-002: 自己中心Radialのvarying補間補正
 
 - 状態: 位置・深度・視線は同次weightで画素ごとに復元しているが、Lightmap UV・uv・頂点SHなどは写像後の弦のまま補間している（生成物 LitForwardPass.hlsl）。大きい三角形（2三角形の床など）では、試算で最大約1.7mずれてLightmapを参照する。
-- 残作業: 生成器（Assets/Omni/Editor/Manager/Hlsl）で、varyingを `omniDepthPositionOS.w` と同じweightで同次化し、fragmentで除算する。並行作業による生成済み `LitForwardPass.hlsl` の未コミット変更（検証モードの削除）の扱いを先に決める。
+- 残作業: 生成器（Assets/Omni/Core/Editor/Manager/Hlsl）で、varyingを `omniDepthPositionOS.w` と同じweightで同次化し、fragmentで除算する。並行作業による生成済み `LitForwardPass.hlsl` の未コミット変更（検証モードの削除）の扱いを先に決める。
 - 受入: Lightmaps.unityで、Game ViewのStandardとRadial（自己中心）、Scene Viewの主観と標準が、描画対象画素で同一画面になること。
 
 ### RADIAL-SAFE-003: 安全域のグリッドと辺の深度
@@ -675,7 +675,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ### RENDER-EG-001: Entities Graphics ネイティブ描画対応
 
-- 状態: 後続実装待ち（ver0.2）。現在の `Entity/System -> Omni BRG` 対応とは別の受入項目です。Omni 0.1 では、SubScene／Entities Graphics描画Entityがある状態の対数切替と、RadialCameraとSubSceneを併用するPlayer BuildをFail Closedにしています（`Assets/Omni/Editor/Build/OmniDotsRadialGuard.cs`）。
+- 状態: 後続実装待ち（ver0.2）。現在の `Entity/System -> Omni BRG` 対応とは別の受入項目です。Omni 0.1 では、SubScene／Entities Graphics描画Entityがある状態の対数切替と、RadialCameraとSubSceneを併用するPlayer BuildをFail Closedにしています（`Assets/Omni/Core/Editor/Build/OmniDotsRadialGuard.cs`）。
 - 目的: Unity 標準 Entities Graphics を利用するプロジェクトで、Logical/Radial 描画を成立させます。
 - 必要な接続: 高精度 Logical データ、有限の表示用 Transform、Bounds/Culling、Material property、Camera 別描画状態、現在/前フレーム履歴です。
 - 再利用対象: Rendering Regression の Case ID、Fixture、独立期待値、画像比較、結果形式です。
@@ -692,28 +692,28 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ### SHADER-QUALITY-002: 製品コードが開発用ホストの品質レベル名に依存している（判断済み、2026-09-30）
 
-- Fact: `Assets/Omni/Runtime/Diagnostics/OmniPerformanceBenchmarkRunner.cs`、`OmniBenchmarkComparisonValidator.cs`、`OmniGalaxyPerformanceComparison.cs` が品質レベル名 "PC High" を期待する。配布される `EarthToMoonPlayerBuilder`／`SolarSystemPlayerBuilder` は "PC High"／"Mobile High" が無いと例外になる。これらの名前は URP 3D Sample 由来の開発用ホストの設定で、購入者のプロジェクトには無い。
+- Fact: `Assets/Omni/Core/Runtime/Diagnostics/OmniPerformanceBenchmarkRunner.cs`、`OmniBenchmarkComparisonValidator.cs`、`OmniGalaxyPerformanceComparison.cs` が品質レベル名 "PC High" を期待する。配布される `EarthToMoonPlayerBuilder`／`SolarSystemPlayerBuilder` は "PC High"／"Mobile High" が無いと例外になる。これらの名前は URP 3D Sample 由来の開発用ホストの設定で、購入者のプロジェクトには無い。
 - 判断（ユーザー、2026-09-30）: "PC High" を前提にする。性能計測とデモのビルダーは今のまま "PC High"（WebGPU 版のデモは "Mobile High"）を要求し、コードは変えない。Radial の Shader と実行時の描画は品質レベル名に依存しない（`ShaderVariantPolicy.md`）。
 
 ### SHADER-QUALITY-003: 配布境界の不整合（Verification）
 
-- 状態: 解決（2026-09-30）。Verification は選別して配布する（ユーザー判断）。開発専用の Scene・資産は `Assets/Development/Verification` へ移した。
+- 状態: 解決（2026-09-30）。Verification は選別して配布する（ユーザー判断）。開発専用の Scene・資産は `Assets/Omni/Development/Verification` へ移した。
 - 配布の原則（ユーザー判断、2026-09-30）: 外部から取り込んだもの（Unity 公式サンプル、URP 3D Sample 由来の資産、package の `Samples~` や `Templates` の複製、TMP Essentials など）は配布しない。package 内の資産を GUID で参照するのは可、複製は不可。例外は製品本体の Radial fork（ライセンス表記付き）。
-- 実装: `OmniDistributionPackageBuilder` は `Assets/Omni/Verification` と `Assets/Omni/Radial/Diagnostics` を含める。書き出しの前に次を検査し、違反があれば `TestResults/Distribution/Omni-0.1.0.dependency-violations.txt` に一覧を書いて止まる。
+- 実装: `OmniDistributionPackageBuilder` は `Assets/Omni/Core/Verification` と `Assets/Omni/Core/Radial/Diagnostics` を含める。書き出しの前に次を検査し、違反があれば `TestResults/Distribution/Omni-0.1.0.dependency-violations.txt` に一覧を書いて止まる。
   - 依存の閉包: `AssetDatabase.GetDependencies` の結果と asmdef の参照が、配布物・package・組込み資源で閉じていること。
   - 取り込み資産: 導入済み package の `Samples~` や TMP Essentials と同じ GUID の資産が無いこと。
-- 検査で見つかって直したもの: `Assets/Omni/Resources/Omni/SaturnRingDefinition.asset` は、開発専用の `SaturnRingDefinitionAsset`（Saturn Legacy Scenario）で直列化されていて、購入者の環境では missing script になっていた。読むのは開発側の Galaxy と `SolarSystemValidation` だけなので、開発側の Resources（`Assets/Development/Tests/LegacyScenarios/Saturn/Resources/Omni/`）へ GUID ごと移した。
+- 検査で見つかって直したもの: `Assets/Omni/Core/Resources/Omni/SaturnRingDefinition.asset` は、開発専用の `SaturnRingDefinitionAsset`（Saturn Legacy Scenario）で直列化されていて、購入者の環境では missing script になっていた。読むのは開発側の Galaxy と `SolarSystemValidation` だけなので、開発側の Resources（`Assets/Omni/Development/Legacy/Saturn/Resources/Omni/`）へ GUID ごと移した。
 - 検査の限界: GUID を変えて取り込んだ資産と、どこにも存在しない GUID への参照（missing script／reference）は、この検査では見つからない。後者はクリーンなプロジェクトへの import 試験（`Verification.md` の「配布パッケージの受入」）で見つける。
 - import 試験で見つかって直したもの（2026-10-01）:
   - `Omni.Manager` が Cinemachine を必須にしていた（`OmniValidator` が `CinemachineBrain` 型を直接使う）。README の対応環境（URP と Input System）に Cinemachine は無く、URP テンプレートのプロジェクトではコンパイルに失敗した。検出を型名で行い、asmdef の参照を外した。
-  - `Assets/Omni/Demo/PlanetTour` は、配布する Scene から参照されない残骸だった。Unity サンプルのモデル（`SamplesFixture.fbx`、`UnityMaterialBall.fbx` など）を含み、Prefab 3つは Cinemachine のコンポーネントを持ち（Cinemachine の無い環境では missing script）、`Earth.prefab` の元 Prefab は開発環境にも無く、`LightingData.asset` は存在しない Scene を参照していた。配布の原則に従い、GUID ごと `Assets/Development/Tests/LegacyScenarios/PlanetTour` へ移した（天体テクスチャと Volume Profile は開発側の Galaxy が使う。開発用の `Samples` に置いてよいのは DotsRadial だけ）。そのうち、生成器が無く Shader の参照も切れていた `Generated/`（Bake 1件、Material 7件）と、どこからも参照されない `Earth.prefab` は 2026-10-09 に削除した。
+  - `Assets/Omni/Demos/PlanetTour` は、配布する Scene から参照されない残骸だった。Unity サンプルのモデル（`SamplesFixture.fbx`、`UnityMaterialBall.fbx` など）を含み、Prefab 3つは Cinemachine のコンポーネントを持ち（Cinemachine の無い環境では missing script）、`Earth.prefab` の元 Prefab は開発環境にも無く、`LightingData.asset` は存在しない Scene を参照していた。配布の原則に従い、GUID ごと `Assets/Omni/Development/Legacy/PlanetTour` へ移した（天体テクスチャと Volume Profile は開発側の Galaxy が使う。開発用の `Samples` に置いてよいのは DotsRadial だけ）。そのうち、生成器が無く Shader の参照も切れていた `Generated/`（Bake 1件、Material 7件）と、どこからも参照されない `Earth.prefab` は 2026-10-09 に削除した。
 - 受入の結果（2026-10-01、最終パッケージ sha256 `c9cc4c7c…`、資産 1228）:
   - テンプレートのまま（Run `20261001-final3-Urp`）: コンパイルエラー 0（17 assembly）、`Assets/Omni` の Scene 36 個などの missing script／reference 0、Shader エラー 0、package エラー 0。Hub の Smoke は Passed 6／Unsupported 14（VFX 系は VFX Graph なし、ECS 系は Entities なしの理由付き）。
   - Entities と VFX Graph あり（Run `20261001-final4-Urp-Entities-VfxGraph`）: コンパイルエラー 0（19 assembly）、欠落 0。Editor の Smoke 20/20、README の手順で作った Windows Player の Smoke 20/20（終了コード 0）。
 
 ### VERIFICATION-PLAYER-001: Hub の Player での確認（解決）
 
-- 状態: 解決（2026-10-01）。手順は `Assets/Omni/Verification/README.md` の「Playerで確認する場合」。
+- 状態: 解決（2026-10-01）。手順は `Assets/Omni/Core/Verification/README.md` の「Playerで確認する場合」。
 - Fact（クリーンな URP テンプレートのプロジェクト、Windows Player、D3D11）:
   - 最初は Radial 切替が止まった（SUBSHADER-SELECTION-001）。直した後は、ビルドが SSAO の接続で止まった。購入者が Camera MotionVectors と SSAO を接続する入口が Shaders タブに無く、ビルドのエラーは配布物に無い開発用の generator を案内していた（8007a8be で入口を戻し、SSAO を足した）。
   - 接続した Player では DEP-001 の2件が失敗した。原因は URP の Shader variant の間引き。ビルド対象の品質レベルの URP 資産（テンプレートの PC_RPAsset）に Decal の機能が無く、Hub が再生中に切り替える `OmniVerification_URP` は間引きの判断に入らない。そのため Radial 版 Decal Shader の全 Pass が「After scriptable stripping: 0」になり、Decal がエラー表示（マゼンタ）で fixture を覆った。
@@ -757,7 +757,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 ### L10N-CATALOG-001: Tr 原文の一部が ja.po に無い（既存の失敗）
 
 - Fact（2026-09-30）: `OmniL10nTests.Tr_SourceLiteralsHaveJapaneseCatalogEntries` が失敗する。対象は `OmniGuidManifest.cs`、`OmniManagerWindow.cs`、`RadialRenderingSwitch.cs`、`RadialSceneBatchBackend.Build.cs`、`HlslSidecarMaterializer.cs`、`OmniPerformancePlayerBuilder.cs`、`LinearReferenceMeshRenderer.cs` の既存の原文 13 件。2026-09-30 に能力検査で足した原文は含まれない。
-- 次: 原文と ja.po の msgid をそろえるか、訳さない原文を許可リスト（`Assets/Development/Tests/EditMode/OmniManager/OmniL10nUntranslatedSourceLiterals.txt`）へ入れる。
+- 次: 原文と ja.po の msgid をそろえるか、訳さない原文を許可リスト（`Assets/Omni/Development/Tests/EditMode/OmniManager/OmniL10nUntranslatedSourceLiterals.txt`）へ入れる。
 
 ## 配布の分割（UPM とデモ、2026-10-08、未コミット）
 
@@ -770,14 +770,14 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - Hub の Smoke の Failed 2 件（`VFX-012`、`VFX_LitDecal`）は、今回の変更より前の旧 `.unitypackage` の受入（Run `20261008-full`）でも同じく Failed で、分割の影響ではない。原因は未調査（Decal の描画サンプルが得られない）。
   - Entities を足した構成と Windows Player（`-WithEntities -WithPlayer`）の受入は、分割の後に実行していない。
   - `Localization/ja.po` が、package では「assembly definition was not found」の警告を出す（無害。対処していない）。
-- 今回の変更と関係なく失敗している既存のテスト（2026-10-08 に確認）: `OmniL10nTests.Tr_SourceLiteralsHaveJapaneseCatalogEntries`（`ja.po` に未翻訳の文字列）、`UpstreamContractTests.SceneViewComparison_UsesGpuForWireframeAndShading`（`hideSceneViewRenderers` の行が別の作業で消えた）、`OmniManagerSceneRefreshTests.TerrainBasemapModule_ManifestIoFailureStillRestoresStandardState`（保存先が既にあると「保存の延期」にならない状態依存。失敗すると `Assets/Omni/Verification/Functions/Shaders/Materials/16_TerrainLitBasemapGen_*.mat` を Radial の生成物の参照のまま残し、追跡ファイルを汚す。書き出しの検査が止めるので気づける）、`RadialBrgSceneMaterialCollectionTests` の `Assets/Scenes` の Scene に依存する数件、SolarSystem の冥王星のテスト。
+- 今回の変更と関係なく失敗している既存のテスト（2026-10-08 に確認）: `OmniL10nTests.Tr_SourceLiteralsHaveJapaneseCatalogEntries`（`ja.po` に未翻訳の文字列）、`UpstreamContractTests.SceneViewComparison_UsesGpuForWireframeAndShading`（`hideSceneViewRenderers` の行が別の作業で消えた）、`OmniManagerSceneRefreshTests.TerrainBasemapModule_ManifestIoFailureStillRestoresStandardState`（保存先が既にあると「保存の延期」にならない状態依存。失敗すると `Assets/Omni/Core/Verification/Functions/Shaders/Materials/16_TerrainLitBasemapGen_*.mat` を Radial の生成物の参照のまま残し、追跡ファイルを汚す。書き出しの検査が止めるので気づける）、`RadialBrgSceneMaterialCollectionTests` の `Assets/Scenes` の Scene に依存する数件、SolarSystem の冥王星のテスト。
 
 ## 製品判断待ち
 
 ### IMPORT-BUILD-001: Omni を入れただけで、利用者の標準の Player Build が止まる（2026-10-09、取り込み試験）
 
 - 状態: 判断済み・実装済み（75271fe6、2026-10-09）。共有 Editor のテストは合格（独立レビューの指摘を反映済み）。URPDemo の標準の Player Build での確認は未実施。
-- 決定（ユーザー判断 2026-10-09、下の判断待ちの (1)）: ビルドする Scene に有効な RadialCamera が無い（対数を使わない）Player Build には、Omni は関与しない（Scene BRG の準備、Render Objects の検査、sidecar の生成、Scene ごとの manifest、対数版の Shader の準備、variant の予算などを行わない）。対数を使うビルドだけ今の検査を行う。判定は `OmniBuildRadialScope`（`Assets/Omni/Converter/OmniBuildRadialScope.cs`）に 1 つにまとめ、判定できないときは対数とみなす（Fail Closed）。仕様は `RadialGenerator.md` の「Player Build の関与範囲」。(2) はこの判断で不要になった。(3) は対数を使うビルドについてだけ残る（StencilOnly は下の追記の変換器で対応）。
+- 決定（ユーザー判断 2026-10-09、下の判断待ちの (1)）: ビルドする Scene に有効な RadialCamera が無い（対数を使わない）Player Build には、Omni は関与しない（Scene BRG の準備、Render Objects の検査、sidecar の生成、Scene ごとの manifest、対数版の Shader の準備、variant の予算などを行わない）。対数を使うビルドだけ今の検査を行う。判定は `OmniBuildRadialScope`（`Assets/Omni/Core/Converter/OmniBuildRadialScope.cs`）に 1 つにまとめ、判定できないときは対数とみなす（Fail Closed）。仕様は `RadialGenerator.md` の「Player Build の関与範囲」。(2) はこの判断で不要になった。(3) は対数を使うビルドについてだけ残る（StencilOnly は下の追記の変換器で対応）。
 - 実装（75271fe6）: 各入口（`OmniRadialBuildPreparationGuard`、`RadialSceneBrgBuildValidator`、`RadialBrgSceneManifestBuildProcessor`、`OmniForwardRenderingPathValidator`、`OmniLightProbeSpaceBuildGuard`、`OmniAdaptiveProbeVolumeSpaceBuildGuard`、`OmniDotsRadialBuildGuard`、`OmniShaderBuildGuard`、`RadialVfxBuildValidator`、`RadialComparisonBuildProcessor`）が `OmniBuildRadialScope.IsStandardPlayerBuild(report)` なら何もせずに戻る。ビルドの Scene は `BuildPlayerProcessor` の `BuildPlayerOptions.scenes`（取れなければ Build Settings と `Prepare` の Scene の和）。対数を使わないと判定したビルドで処理中の Scene が有効な RadialCamera を持てば止める（`OmniBuildRadialSceneBackstop`）。テストは `OmniBuildRadialScopeTests`。
 - 残り（推測を含む）: 対数を使わない Player には Scene BRG の manifest が無いので、`RadialSceneBatchRendererService` が起動時に `[Omni][Scene BRG] No active Scene BRG manifest entry is available.` を Error で 1 回出し、Legacy（Unity の MeshRenderer）で描く（コードを読んだ推測。実 Player では未確認）。標準の Player で Error を出さない扱い（例: manifest も有効な RadialCamera も無い Player では Log に留める）は未実装で、判断が要る。
 - Fact（URPDemo＝URP 3D Sample、6000.6.4f1、ffa1389c の `.tgz`、標準のまま `BuildPipeline.BuildPlayer` で Windows Player）: ビルドする 4 Scene はどれも RadialCamera を使わない（`OmniRadialBuildPreparation.RequiresRadial`＝false）が、Preprocess で止まった。止めたのは Render Objects の検査で、`OmniRenderObjectsBrgBuildValidator`（-1100）と `RadialSceneBrgBuildValidator`（-1000）が同じ検査を 2 回行い、同じ 1 件（`PC_High_Renderer` の `FullscreenMask`）だけを直し方なしで出した（Unity は Preprocess の 1 つが失敗しても残りを呼ぶ）。対象は URP 3D Sample の `Custom/StencilOnly`（プログラムの無い固定機能の Pass）を上書きに使う feature で、ビルドに入る PC_High と PC_Low の資産に 4 つある。
@@ -787,11 +787,11 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 修正（75271fe6）: Player Build の Render Objects の検査を `RadialSceneBrgBuildValidator` の 1 か所にまとめ、ビルドに入る URP 資産（対象プラットフォームの品質レベルが参照する資産と既定の資産）の全 Renderer を調べ、非互換を全件、資産のパスと Layer、直し方の選択肢と一緒に 1 つの拒否文で出す（`OmniRenderObjectsBrgCompatibilityValidator.TryValidateForPlayerBuild`）。Render Objects で止めたビルドでは sidecar manifest の準備をしない。止める条件（Radial 投影まで求める）は、対数を使うビルドについては変えていない（対数を使わないビルドでは検査しない。上の決定）。
 - 判断待ち: (1) 対数を使わない Player Build でも Scene BRG を使うか（使わないなら、Render Objects の検査、sidecar の生成、Scene ごとの manifest をそのビルドでは行わない）。(2) 使う場合、Player Build でも Editor と同じく、RadialCamera を使わないビルドでは Radial 投影を求めないか。(3) 変換できない Material（固定機能の Shader など）を使う Renderer を、ビルドを止めずに Scene BRG から外すか。
 - 追記（2026-10-09、P3 を含む配布物の取り込み試験）: Render Objects の 4 件を無効にしても、Standard の Player Build は、切替で作られた sidecar が古い（`BRG sidecar is stale: …; storedHash=…; currentHash=…`）、または `StencilOnly_Mat` の Radial 化に失敗する、のどちらかで止まった（`Custom/StencilOnly` は固定機能の Shader で、同梱の `RadialStencilOnly.shader` に当たらず生成器が拒否する）。古い sidecar の拒否文には直し方が無かったので、Scene の処理（`RadialBrgSceneManifestBuildProcessor`）の拒否文に「Omni Manager の Scene BRG タブで Generate Scene BRG sidecars を押して、もう一度ビルドする」を添えた（`RadialBrgSceneMaterialCollectionTests.PlayerBuildSceneProcessing_FailureNamesTheRemedy`。修正前は理由だけで失敗）。`storedHash` が現在の hash と合わない原因（往復で書き換わる元 Material、生成 Shader の取り込み結果の揺れなど）は未特定。StencilOnly の扱いはユーザーが決めた（2026-10-09）: 変換器が固定機能の Pass に頂点関数と最小のフラグメント関数（Radial の深度だけを書き、色は出さない）を足して Radial 版を生成する。変換器と規則を同梱し、変換済みの Shader は同梱しない（同梱の `RadialStencilOnly.shader` を代わりに登録する案は却下）。実装済み・未コミット（`OmniFixedFunctionShaderConversion`、`RadialGenerator.md` の固定機能の節）。URPDemo の Player Build と描画での確認は未実施。
-- 関連: `Assets/Omni/Editor/Build/OmniRenderObjectsBrgCompatibilityValidator.cs`、`Assets/Omni/Editor/BatchRendering/RadialSceneBrgEditorIntegration.cs`（`RadialSceneBrgBuildValidator`）、`Assets/Omni/Editor/BatchRendering/RadialBrgSceneManifestBuildProcessor.cs`、`Assets/Omni/Verification/Editor/RadialComparisonPlayAndBuild.cs`。
+- 関連: `Assets/Omni/Core/Editor/Build/OmniRenderObjectsBrgCompatibilityValidator.cs`、`Assets/Omni/Core/Editor/BatchRendering/RadialSceneBrgEditorIntegration.cs`（`RadialSceneBrgBuildValidator`）、`Assets/Omni/Core/Editor/BatchRendering/RadialBrgSceneManifestBuildProcessor.cs`、`Assets/Omni/Core/Verification/Editor/RadialComparisonPlayAndBuild.cs`。
 
 ### SHADER-GUIDE-001: 自作 Shader を対数に対応させる利用者向けのガイドと AI 用プロンプト（2026-10-09）
 
-- 状態: 追加済み。`Assets/Omni/Documentation/CustomShaderGuide.md`（書き方の規則、振り分け表、変換が足すもの、拒否文と Pass 単位の診断、静かに残る場合、対応したかの確かめ方）と `CustomShaderAiPrompt.md`（最後の手段のプロンプト）。README から参照する。
+- 状態: 追加済み。`Assets/Omni/Core/Documentation/CustomShaderGuide.md`（書き方の規則、振り分け表、変換が足すもの、拒否文と Pass 単位の診断、静かに残る場合、対応したかの確かめ方）と `CustomShaderAiPrompt.md`（最後の手段のプロンプト）。README から参照する。
 - 作り方: 変換器・検証器・生成器・テスト・既存の文書を 4 観点（ShaderLab、Shader Graph、確かめ方、AI プロンプト）で調べて書き、書いた文書の事実の主張を、コードと照合する検証（読み取り専用の 6 エージェント）で 7 回繰り返した。
 - 検証の結果: 指摘は 56 → 59 → 46 → 23 → 28 → 25 → 24 件と推移し、収束しなかった。直すたびに別の細部（変換が足すものの条件、Shader Graph の画面の名称、Console に出る文面と翻訳の有無、どの経路が対象か）が見つかった。7 回目までの指摘はすべて反映した。**反映後の版は検証していない**（8 回目以降は未実施）。確かめられない細部は削るか、「推測」「未確認」と書いた。Unity で一つ一つ動かして確かめた文書ではない。
 - 未解決（製品側の判断）: Particle の選択・Picking 用の `ParticlesEditorPass.hlsl` は、Radial 化で頂点の写像だけが入り、画素ごとの深度（`SV_Depth`）を書かない。`ShaderApi.md` の Picking の深度の契約と食い違う。コードの修正が要るかは判断が要る。
@@ -835,14 +835,14 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - 3DSkybox の街の並び: Scene BRG が Camera の Culling Mask を無視し、ミニチュアの街が別の Camera にも描かれていた。culling callback で batch の layer を照合するよう直した（`RadialSceneBatchBackend.IsLayerExcluded`）。
   - 暗さ（OcclusionEffect の柱など）: Samples の Renderer は URP Forward で、Forward の追加ライト（2本目の平行光など）は BRG の物体に当たらない（Hub の DEP-001 でも Forward だけ色が違った）。Forward の Camera がある間は Legacy で描くようにした（`RadialSceneBatchRendererService`）。回帰用の `OmniVerification_URP` の既定 Renderer は Forward+ にした（Scene View の Camera が Forward で BRG を止めないように）。
   - Reflection Probes の反射: Legacy の Radial は保守 Bounds（原点中心、約1万 m）を Renderer に設定するので、Forward が物体ごとに選ぶ Reflection Probe が変わり、空だけが映った。probeAnchor では変わらなかった。Samples は Scene を開いている間だけ Renderer をメモリ上で Forward+ にする（`ExternalVerificationProjects.md`）。Forward+ は Probe を画素ごとに引き、Scene BRG も使える。
-- 関連: `Assets/Omni/Editor/Build/OmniRenderObjectsBrgCompatibilityValidator.cs`、`Assets/Omni/Converter/OmniMaterialShaderSwitchService.cs`、`Assets/Omni/Editor/BatchRendering/RadialSceneBrgEditorIntegration.cs`、`Assets/Omni/Runtime/BatchRendering/RadialSceneBatchRendererService.cs`。
+- 関連: `Assets/Omni/Core/Editor/Build/OmniRenderObjectsBrgCompatibilityValidator.cs`、`Assets/Omni/Core/Converter/OmniMaterialShaderSwitchService.cs`、`Assets/Omni/Core/Editor/BatchRendering/RadialSceneBrgEditorIntegration.cs`、`Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchRendererService.cs`。
 
 ### SAMPLES-RADIAL-001: URP Package Samples の対数（Radial）対応の残り
 
 - 状態（2026-10-01、18 Scene を標準と対数で撮って比べた）: 18 Scene すべてで統合切替が成功し、下の BlitToRTHandle・DepthBlit・Lit を除く 15 Scene は標準と同じ画像になった（KeepFrame と LensFlareShowroom は Play で確認）。BRG は Particle だけ・材質なしの2 Scene を除いて Active。
 - BlitToRTHandle: 前のフレームの色を写す効果なので、撮るまでの再描画の回数で絵が変わる（標準でも再描画を重ねると同じ球の並びになる）。Radial の問題ではない。
 - DepthBlit: 深度バッファの生の値を色として重ねるサンプル。Radial は描画中だけ near／far を変え、深度も写像後の値なので、生の値の見え方が変わる。物理の深度として使う効果（SSAO など）は補正が要るが（`OmniUniversalInvariants.md`）、生の値を表示するだけの効果は対象外とした。
-- Lit: 文字の `3DText.shader` は固定機能（SetTexture）の Shader で、変換器は Fail Closed で拒否する。外部資産の元ファイルは変えない規約なので、変換できない Shader に代わりの URP Shader を登録する仕組み（`OmniRadialShaderSubstitutes`、`RadialGenerator.md`）を製品に足し、開発環境だけの登録表と代わりの Shader を `Assets/Development/Samples/UrpPackageSamples/` に置いた。これで Lit も切替が成功し（86 材質、エラーなし）、文字は対数でも描かれ、標準へ戻すと元の Shader に戻る。
+- Lit: 文字の `3DText.shader` は固定機能（SetTexture）の Shader で、変換器は Fail Closed で拒否する。外部資産の元ファイルは変えない規約なので、変換できない Shader に代わりの URP Shader を登録する仕組み（`OmniRadialShaderSubstitutes`、`RadialGenerator.md`）を製品に足し、開発環境だけの登録表と代わりの Shader を `Assets/Omni/Development/Distribution/UrpPackageSamples/` に置いた。これで Lit も切替が成功し（86 材質、エラーなし）、文字は対数でも描かれ、標準へ戻すと元の Shader に戻る。
 - Lit の床（制約、未対応）: 床は Unity 標準の Plane を 50 倍したもの（三角形1つ約 50 m）で、対数では手前の台（Podium）とその上の文字を覆う。Scene BRG でも Legacy でも同じで、床を 200×200 に分けると標準と同じ絵になった（診断コマンド `subdivide-floor-planes`）。巨大な三角形は Radial の既知の制約（`RadialGenerator.md`）。サンプルの元ファイルは変えないので、この Scene はこの差を残す。
 
 ### UB-009: 既にRadial対応済みの独自Materialの表示
@@ -850,14 +850,14 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 状態: 仕様決定待ち。
 - 影響: Scene外の独自Materialが既にRadial Shaderを参照するとき、Omni Managerで生成済み・未生成・切替可能のどれとして扱うかが未定義です。
 - 次の判断: Managerが表示する状態と、Standard/Radial切替を提供する対象範囲を決めます。
-- 関連: [RadialGenerator.md](RadialGenerator.md)、`Assets/Omni/Editor/Manager/`。
+- 関連: [RadialGenerator.md](RadialGenerator.md)、`Assets/Omni/Core/Editor/Manager/`。
 
 ### UB-010: Unity軸ギズモの補間アニメーション
 
 - 状態: 仕様決定待ち。
 - 影響: 軸ギズモによるUnity標準の補間を、不変条件モニタが入力なしの姿勢変更として報告します。
 - 次の判断: 補間を入力に由来する遷移として扱うか、監視対象外のUnity所有遷移として扱うかを決めます。
-- 関連: [SceneViewNavigation.md](SceneViewNavigation.md)、`Assets/Omni/Editor/Diagnostics/OmniInvariantMonitor.cs`。
+- 関連: [SceneViewNavigation.md](SceneViewNavigation.md)、`Assets/Omni/Core/Editor/Diagnostics/OmniInvariantMonitor.cs`。
 
 ## 未再現の観測
 

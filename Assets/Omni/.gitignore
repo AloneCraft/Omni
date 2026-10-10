@@ -1,8 +1,8 @@
 # EarthToMoon の乗り物の姿勢 Bake（約 64 MB と 15 MB の生成物）。Editor が無ければ固定 GUID で作り直す（EarthToMoonRideBakeAssets）。
 # GUID の正本はコードの定数なので .meta も管理しない。
 # この .gitignore を Timeline フォルダに置かないのは、配布物を作る処理（Packaging/omni_pkg.py の collect_tree と
-# OmniDistributionPackageBuilder の CollectTree）が Assets/Omni/Demo の下の全ファイルに .meta を求めるため。
-/Demo/EarthToMoon/Timeline/JourneyRides.asset
-/Demo/EarthToMoon/Timeline/JourneyRides.asset.meta
-/Demo/EarthToMoon/Timeline/LunarGateRides.asset
-/Demo/EarthToMoon/Timeline/LunarGateRides.asset.meta
+# OmniDistributionPackageBuilder の CollectTree）が Assets/Omni/Demos の下の全ファイルに .meta を求めるため。
+/Demos/EarthToMoon/Timeline/JourneyRides.asset
+/Demos/EarthToMoon/Timeline/JourneyRides.asset.meta
+/Demos/EarthToMoon/Timeline/LunarGateRides.asset
+/Demos/EarthToMoon/Timeline/LunarGateRides.asset.meta

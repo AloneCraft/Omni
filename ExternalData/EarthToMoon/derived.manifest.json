@@ -3,7 +3,7 @@
   "generatedBy": "Tools/PrepareEarthToMoon*.py (each entry names its script)",
   "files": [
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthDay8k.jpg",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Earth/EarthDay8k.jpg",
       "bytes": 9792350,
       "sha256": "b0008c3208c3eb778a5d9db47beb8eabb089886c696fbd60c48a8e3285f0a84a",
       "source": "earth-day-bmng-200407",
@@ -11,7 +11,7 @@
       "script": "Tools/PrepareEarthToMoonEarth.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthNight8k.jpg",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Earth/EarthNight8k.jpg",
       "bytes": 4544910,
       "sha256": "efdf25497c72a15af863f0a858861320eb62191ed807fc7ae6b5529a9fb983a3",
       "source": "earth-night-blackmarble-2016",
@@ -19,7 +19,7 @@
       "script": "Tools/PrepareEarthToMoonEarth.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthClouds8k.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Earth/EarthClouds8k.png",
       "bytes": 18953372,
       "sha256": "c28fdb3e8d9997bacd1a8ddf72dca25cd05f51d277b4400c4be66ae8549e9665",
       "source": "earth-clouds-bm",
@@ -27,7 +27,7 @@
       "script": "Tools/PrepareEarthToMoonEarth.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Earth/EarthLandMask8k.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Earth/EarthLandMask8k.png",
       "bytes": 537985,
       "sha256": "94f43ba23ec6c85ec25ac25d267c0314742832dbede89f6ddabd222f9d3c7f76",
       "source": "earth-elevation-gebco08",
@@ -35,7 +35,7 @@
       "script": "Tools/PrepareEarthToMoonEarth.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Data/earth-gebco08-2880x1440-meters.bytes",
+      "path": "Assets/Omni/Demos/EarthToMoon/Data/earth-gebco08-2880x1440-meters.bytes",
       "bytes": 16588800,
       "sha256": "4b21a1edbde37539e3d1d11e22a2e697f653e9e9e71d183416437620bf86d883",
       "source": "earth-elevation-gebco08",
@@ -43,7 +43,7 @@
       "script": "Tools/PrepareEarthToMoonEarth.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/HullPanel_Albedo.jpg",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/HullPanel_Albedo.jpg",
       "bytes": 1698349,
       "sha256": "1688348bb71bfe6511603fcae22045522d7980436dd053637348488da87cad82",
       "source": "polyhaven:painted_metal_shutter",
@@ -51,7 +51,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/HullPanel_Normal.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/HullPanel_Normal.png",
       "bytes": 5974116,
       "sha256": "4fc138062de6c9eeedf263c56b5feacfe4fdb0a3190dcc8fa0824965ed1c8c0e",
       "source": "polyhaven:painted_metal_shutter",
@@ -59,7 +59,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/HullPanel_Mask.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/HullPanel_Mask.png",
       "bytes": 5580468,
       "sha256": "0eda00d18176f7ba3186618e8b086e59b49fcfa6c4071c39ecb9a9cef7bd8374",
       "source": "polyhaven:painted_metal_shutter",
@@ -67,7 +67,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/StructuralSteel_Albedo.jpg",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/StructuralSteel_Albedo.jpg",
       "bytes": 1924219,
       "sha256": "f41dc3cc64607af72efab503a7818a7fefcd0ae1c168d08c3021fa59d7eecd13",
       "source": "polyhaven:metal_plate_02",
@@ -75,7 +75,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/StructuralSteel_Normal.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/StructuralSteel_Normal.png",
       "bytes": 1165368,
       "sha256": "9a65f4709b4081b6d75deb7e1615c5d2602d1f741f65c0c857b54b18f018ffcb",
       "source": "polyhaven:metal_plate_02",
@@ -83,7 +83,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/StructuralSteel_Mask.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/StructuralSteel_Mask.png",
       "bytes": 9421462,
       "sha256": "a5f56672e6d6fd7734890a26bea4b783c4d682218ffe6620baad8c5a66abb8fe",
       "source": "polyhaven:metal_plate_02",
@@ -91,7 +91,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/DarkMetal_Albedo.jpg",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/DarkMetal_Albedo.jpg",
       "bytes": 1546107,
       "sha256": "2d5dcc1d94165501f230bb3ba3c1d8fded8c428204ffb8b2d79359c17911c56f",
       "source": "polyhaven:metal_plate",
@@ -99,7 +99,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/DarkMetal_Normal.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/DarkMetal_Normal.png",
       "bytes": 5305841,
       "sha256": "6ebfe4b5fb6915cac54151bf98cc50895908318166e372d389d9f39e20d061ee",
       "source": "polyhaven:metal_plate",
@@ -107,7 +107,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/DarkMetal_Mask.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/DarkMetal_Mask.png",
       "bytes": 8822720,
       "sha256": "e65a244671bab0e7bd21e39c7dcaf8f6aaf9736b6ad7e8217772bb11b6009f58",
       "source": "polyhaven:metal_plate",
@@ -115,7 +115,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/Concrete_Albedo.jpg",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/Concrete_Albedo.jpg",
       "bytes": 3218110,
       "sha256": "4cb3a9dea6454b11857e9cd0182ce600ddf04f94a431f4f71ebc8622de8aa7fe",
       "source": "polyhaven:concrete_floor_01",
@@ -123,7 +123,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/Concrete_Normal.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/Concrete_Normal.png",
       "bytes": 7824656,
       "sha256": "3ee4f007c803a0de3f3d3907d1acc5c3b8713527155df2db36f2ea58bfbfb7aa",
       "source": "polyhaven:concrete_floor_01",
@@ -131,7 +131,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/Concrete_Mask.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/Concrete_Mask.png",
       "bytes": 6528930,
       "sha256": "f98ff416bcfe73561d88e20b44a13e0574ebf167948ea4db78ba682e06699466",
       "source": "polyhaven:concrete_floor_01",
@@ -139,7 +139,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/Asphalt_Albedo.jpg",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/Asphalt_Albedo.jpg",
       "bytes": 2195434,
       "sha256": "3939135daf322295655989fba3208626d719741d173765b65984bf82e741544b",
       "source": "polyhaven:worn_asphalt",
@@ -147,7 +147,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/Asphalt_Normal.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/Asphalt_Normal.png",
       "bytes": 9821502,
       "sha256": "0f89ce9f570e81a980631035819995ba8a204b7175dfb82434f47dd2030912a8",
       "source": "polyhaven:worn_asphalt",
@@ -155,7 +155,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/Asphalt_Mask.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/Asphalt_Mask.png",
       "bytes": 8728204,
       "sha256": "035972ceedffff50d73fda0c2e5dcc171054373a6b845d1ad0c714223033178e",
       "source": "polyhaven:worn_asphalt",
@@ -163,7 +163,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/AccentBlue_Albedo.jpg",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/AccentBlue_Albedo.jpg",
       "bytes": 1006770,
       "sha256": "4cc05f7c9f170aea97e66ef91fb506498bf3c0b435c48b71e649815316a23776",
       "source": "polyhaven:blue_metal_plate",
@@ -171,7 +171,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/AccentBlue_Normal.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/AccentBlue_Normal.png",
       "bytes": 2326750,
       "sha256": "d006b1521d91f057f17d779701e67e9445ae15bc0e27292fc2259f3e16f8ae43",
       "source": "polyhaven:blue_metal_plate",
@@ -179,7 +179,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/AccentBlue_Mask.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/AccentBlue_Mask.png",
       "bytes": 4020002,
       "sha256": "f12894e41e7bd09992a99b68fb70bc5dae250c7d783e570b875e69e470dad54b",
       "source": "polyhaven:blue_metal_plate",
@@ -187,7 +187,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/CarbonRibbon_Albedo.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/CarbonRibbon_Albedo.png",
       "bytes": 131160,
       "sha256": "77166ff16ebdb65f605ab6c739bb3de58f22c6219d7ce8b3ba03c7987d07e514",
       "source": "procedural",
@@ -195,7 +195,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/CarbonRibbon_Normal.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/CarbonRibbon_Normal.png",
       "bytes": 1194777,
       "sha256": "36886e7f8dbde744f6e9c074df30ca1109b11b628315e117a3a8fa50ddfb435d",
       "source": "procedural",
@@ -203,7 +203,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Structures/CarbonRibbon_Mask.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Structures/CarbonRibbon_Mask.png",
       "bytes": 439107,
       "sha256": "a3ad4b4213b91f5697acc8e6ee6975a748b47e66b47884d4cd5d0693abacac5b",
       "source": "procedural",
@@ -211,7 +211,7 @@
       "script": "Tools/PrepareEarthToMoonSurfaces.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Island/IslandDetailAlbedo.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Island/IslandDetailAlbedo.png",
       "bytes": 14738819,
       "sha256": "f128914a7984bec72913935c5e12f56da2bb4ad9067ace5b72efe738f139dd59",
       "source": "polyhaven:coast_sand_01,damp_beach_sand,rock_face,coral_gravel,aerial_grass_rock,dry_ground_01",
@@ -219,7 +219,7 @@
       "script": "Tools/PrepareEarthToMoonIsland.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Island/IslandDetailSurface.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Island/IslandDetailSurface.png",
       "bytes": 16227633,
       "sha256": "20e8521659ffb7771e34f71f3ef42f5cd935341375560641fe5dcf922f85a6f0",
       "source": "polyhaven:coast_sand_01,damp_beach_sand,rock_face,coral_gravel,aerial_grass_rock,dry_ground_01",
@@ -227,7 +227,7 @@
       "script": "Tools/PrepareEarthToMoonIsland.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Island/IslandLayers.json",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Island/IslandLayers.json",
       "bytes": 1136,
       "sha256": "42cd753927a63504af1f76d90d733e2f909bd8d07aa0b8c8778379aa1ad00fe3",
       "source": "polyhaven+nasa:earth-day-bmng-200407",
@@ -235,7 +235,7 @@
       "script": "Tools/PrepareEarthToMoonIsland.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Moon/MoonDetailA.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Moon/MoonDetailA.png",
       "bytes": 9663619,
       "sha256": "1f94718d92b8c31890bc14bfd0b8fad14f104d61208dde3fb9d9bb1dce8e9897",
       "source": "polyhaven:moon_01,moon_flat_macro_01,moon_dusted_02,moon_footprints_01,moon_track_01",
@@ -243,7 +243,7 @@
       "script": "Tools/PrepareEarthToMoonMoon.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Moon/MoonDetailN.png",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Moon/MoonDetailN.png",
       "bytes": 8852775,
       "sha256": "d25d3a2c68284de15b31d68e197fda9b06c9ca0b29aff13d1f7545015d8a7cd0",
       "source": "polyhaven:moon_01,moon_flat_macro_01,moon_dusted_02,moon_footprints_01,moon_track_01",
@@ -251,7 +251,7 @@
       "script": "Tools/PrepareEarthToMoonMoon.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Textures/Moon/MoonLayers.json",
+      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Moon/MoonLayers.json",
       "bytes": 740,
       "sha256": "6d28260d5b179052b533c3ee3b02f169d2c4265609b9687cb66c7aed36b89ac5",
       "source": "polyhaven:moon_01,moon_flat_macro_01,moon_dusted_02,moon_footprints_01,moon_track_01",
@@ -259,7 +259,7 @@
       "script": "Tools/PrepareEarthToMoonMoon.py"
     },
     {
-      "path": "Assets/Omni/Demo/EarthToMoon/Data/moon-rock-shapes.json",
+      "path": "Assets/Omni/Demos/EarthToMoon/Data/moon-rock-shapes.json",
       "bytes": 6599,
       "sha256": "735b1db37274dfb108f3ad90564e0b94d641b7809607213d54702ff074917871",
       "source": "polyhaven:moon_rock_01,moon_rock_02,moon_rock_03,moon_rock_04,moon_rock_05,moon_rock_06,moon_rock_07",

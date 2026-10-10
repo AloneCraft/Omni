@@ -4,7 +4,7 @@
 
 比較表示は Scene View において Standard と Radial の見え方を比較するための表示状態である。Game View と Player の描画状態、Scene の保存データ、Selection の有無を変更しない。
 
-操作は [SceneViewRadialOverlay](../Assets/Omni/Documentation/SceneViewRadialOverlay.md)、入力と状態所有は [SceneViewNavigation](SceneViewNavigation.md) を参照する。
+操作は [SceneViewRadialOverlay](../Assets/Omni/Core/Documentation/SceneViewRadialOverlay.md)、入力と状態所有は [SceneViewNavigation](SceneViewNavigation.md) を参照する。
 
 ## 対象契約
 

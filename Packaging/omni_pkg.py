@@ -13,7 +13,8 @@ SEMVER = re.compile(r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)
 PACKAGE_NAME = re.compile(r'^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+$')
 UNITY_VERSION = re.compile(r'^(\d+)\.(\d+)\.(\d+)([a-z])(\d+)$')
 UNITY_STAGES = 'abfp'
-DEVELOPMENT_ROOT = 'Assets/Omni'
+DEVELOPMENT_ROOT = 'Assets/Omni/Core'
+DEMO_DEVELOPMENT_ROOT = 'Assets/Omni/Demos'
 LFS_POINTER_PREFIX = b'version https://git-lfs.github.com/spec/'
 
 
@@ -106,9 +107,9 @@ def read_file(path, allow_lfs_pointers=False):
 
 
 def rewrite_paths(text, demo_root, package_name):
-    """開発プロジェクトの配置(Assets/Omni)を書いた本文を、配布先の配置へ読み替える。"""
+    """開発プロジェクトの配置(Assets/Omni/Core と Assets/Omni/Demos)を書いた本文を、配布先の配置へ読み替える。"""
     return (text
-            .replace(DEVELOPMENT_ROOT + '/Demo', demo_root)
+            .replace(DEMO_DEVELOPMENT_ROOT, demo_root)
             .replace(DEVELOPMENT_ROOT, 'Packages/' + package_name))
 
 

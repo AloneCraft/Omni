@@ -1,7 +1,7 @@
 # Shader 変換保証（同梱カタログの廃止）
 
 - 状態: 一部実装（2026-10-07）。同梱カタログの廃止と、利用者の環境での生成は実装した。変換保証表（指紋・規約の版・判定、P3）は実装し、6000.6.4f1 の表を記入しました（2026-10-09）。TMPの保証の拡張（P5）は作らないと決めました（Graphの遠い群の比較は実装済み。Player Buildの前の準備も実装済み）。版の運用（P6）の手順は [RadialGenerator.md](../RadialGenerator.md) の「版の運用」にあります。判断は 2026-10-04 のユーザー判断で確定しています。
-- 現行の仕様は [RadialGenerator.md](../RadialGenerator.md) と [ShaderAndMaterialWorkflow.md](../../Assets/Omni/Documentation/ShaderAndMaterialWorkflow.md) のままです。実装したら、そちらを更新してこの文書の該当部分を消します。
+- 現行の仕様は [RadialGenerator.md](../RadialGenerator.md) と [ShaderAndMaterialWorkflow.md](../../Assets/Omni/Core/Documentation/ShaderAndMaterialWorkflow.md) のままです。実装したら、そちらを更新してこの文書の該当部分を消します。
 
 ## 目的
 
@@ -13,9 +13,9 @@ URP 標準 Shader の Radial 版を「変換済みの写し（カタログ）」
 
 ## 現状（Fact、2026-10-04）
 
-- カタログは `Assets/Omni/Radial` にあります。手書き Shader 17本、Decal Graph、SSAO、変更した HLSL 28本、`OmniShaderCatalog.asset`（Resources）です。
-- 作っているのは開発専用の `OmniStandardUrpShaderManufacturer` です。中で呼ぶ変換器（`OmniShaderGenerator`、`OmniShaderPatcher`、`HlslRadialDepthRewrite`）は製品の `Assets/Omni/Editor` にあります。同梱と変換の違いは、どこで実行するかと、検証済みかどうかだけです。
-- fork は版が固まっていません。凍結した 17.6.0 の HLSL（`Assets/Omni/Radial/Hlsl`）と、利用者の環境の `Packages/.../ShaderLibrary` を混ぜて include しています。
+- カタログは `Assets/Omni/Core/Radial` にあります。手書き Shader 17本、Decal Graph、SSAO、変更した HLSL 28本、`OmniShaderCatalog.asset`（Resources）です。
+- 作っているのは開発専用の `OmniStandardUrpShaderManufacturer` です。中で呼ぶ変換器（`OmniShaderGenerator`、`OmniShaderPatcher`、`HlslRadialDepthRewrite`）は製品の `Assets/Omni/Core/Editor` にあります。同梱と変換の違いは、どこで実行するかと、検証済みかどうかだけです。
+- fork は版が固まっていません。凍結した 17.6.0 の HLSL（`Assets/Omni/Core/Radial/Hlsl`）と、利用者の環境の `Packages/.../ShaderLibrary` を混ぜて include しています。
 - 版の検査が場所ごとに違います。
   - `OmniBuildShaderClosure` は、版が合わなくても警告して続けます。
   - `OmniSsaoResourceAdapter` は `6000.6.0f1`／`17.6.0` との完全一致を求めます。
@@ -24,7 +24,7 @@ URP 標準 Shader の Radial 版を「変換済みの写し（カタログ）」
   - URP、Shader Graph、VFX Graph はいずれも 17.6.0 で、エディタに固定されます。
   - TMP の Shader は、ugui 2.6.0 が配る `TMP Essential Resources.unitypackage` を利用者が Assets へ取り込んだ写しです。取り込んだ時点で版が止まります。
 - 追跡済みの資産に、カタログの Shader を参照するものが 159 件あります。
-  - `Assets/Scenes` 87、`Assets/Omni/Verification` 29、`Assets/Development` 25、`Assets/Omni/Demo` 17
+  - `Assets/Scenes` 87、`Assets/Omni/Core/Verification` 29、`Assets/Omni/Development` 25、`Assets/Omni/Demos` 17
   - `Assets/Settings/UniversalRenderPipelineGlobalSettings.asset` 1（SSAO）
 - 比較の根拠となる Scene:
   - 手書き Shader: `Functions/Shaders/Modules`
@@ -38,8 +38,8 @@ URP 標準 Shader の Radial 版を「変換済みの写し（カタログ）」
 2. 指紋が合わなくても、アンカーと契約検査が全部通るものは、警告を出して使わせます。
 3. 生成は、対数レンダリングへの切替時だけです。インポート時や起動時に先に作りません。
 4. デモの資産は標準状態で保存します。開いた直後は「対数への切替が必要」と案内し、自動では切り替えません。
-5. `Assets/Development` の Scene と Material も、Radial の生成物を参照したままコミットしません。
-6. `Assets/Omni/Verification` の比較列も例外にしません。規則は「追跡済み資産の Radial 生成物への参照は 0 件」で、例外はありません。
+5. `Assets/Omni/Development` の Scene と Material も、Radial の生成物を参照したままコミットしません。
+6. `Assets/Omni/Core/Verification` の比較列も例外にしません。規則は「追跡済み資産の Radial 生成物への参照は 0 件」で、例外はありません。
 7. 利用者向けに「変換しない Material」や「写像しない Renderer」を指定する手段は作りません。標準と Radial の比較は、検証 Scene の中でできればよいとします。
 8. 比較 Scene で上部の全体切替が押されたら、理由を出して止め、比較スコープを使うよう案内します。
 9. URP GlobalSettings の SSAO:
@@ -73,7 +73,7 @@ URP 標準 Shader の Radial 版を「変換済みの写し（カタログ）」
 
 - 1行の鍵は（元の指紋、規約の版、Omni 側の約束の版）の組です。
   - 元の指紋は、include の閉包を含めて取ります。
-  - Omni 側の約束の版には、`Assets/Omni/Runtime/Sharders` の HLSL を含めます。
+  - Omni 側の約束の版には、`Assets/Omni/Core/Runtime/Sharders` の HLSL を含めます。
 - 各行の値は、期待する出力の指紋、検証した Unity とパッケージの版、検証の Run ID です。
 - 指紋は改行などを正規化してから取ります。
 - 生成物の GUID は固定しません。再生成しても同じ GUID を保つのは、今と同じく `ProjectSettings/Omni/Generated.manifest.json` の役目です。
@@ -97,7 +97,7 @@ URP 標準 Shader の Radial 版を「変換済みの写し（カタログ）」
 - Player ビルドの前に、生成物が揃っていても作り直しを頼みます（ドメインに1回）。clean clone や CI では `Assets/Radial` が空で、揃っていても古い変換器の出力かもしれないからです。判定は生成の門の中でだけ付きます。
 - `OmniShaderCatalog` の Resources での同梱をやめます。Player へは使う物だけを入れます。`OmniBuildShaderClosure` の目録への依存と、Runtime の `OmniShaderCatalog` の役割を見直します。
 - 開発専用の製造器は、保証表を更新する道具に変えます。新しい版で変換し、比較 Scene で検証し、合格したら指紋と Run ID を保証表へ追記します。
-- 同梱を受け入れる検査（`OmniDistributionPackageBuilder`）からは、`Assets/Omni/Radial` の Shader と HLSL を外します。
+- 同梱を受け入れる検査（`OmniDistributionPackageBuilder`）からは、`Assets/Omni/Core/Radial` の Shader と HLSL を外します。
 
 ### 追跡済み資産の規則
 

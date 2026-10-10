@@ -2,7 +2,7 @@
 
 ## 適用範囲
 
-この文書はOmniが管理するScene Viewの視点、選択、フォーカス、入力状態を定義します。Logical座標とNearの責務は [LogicalNearClip仕様.md](LogicalNearClip仕様.md)、Overlayの見た目と操作位置は [Assets/Omni/Documentation/SceneViewRadialOverlay.md](../Assets/Omni/Documentation/SceneViewRadialOverlay.md) を正本とします。
+この文書はOmniが管理するScene Viewの視点、選択、フォーカス、入力状態を定義します。Logical座標とNearの責務は [LogicalNearClip仕様.md](LogicalNearClip仕様.md)、Overlayの見た目と操作位置は [Assets/Omni/Core/Documentation/SceneViewRadialOverlay.md](../Assets/Omni/Core/Documentation/SceneViewRadialOverlay.md) を正本とします。
 
 ## 状態の所有
 
@@ -79,4 +79,4 @@ Scene生成、F、Camera置換の後は、有限のRepaint回数で安定を確�
 
 ## 検証
 
-実入力でのF、Wheel、Hierarchyダブルクリック、MMB表面パン、RMB、RMB＋WASD、空クリック、重なり候補、Reload、複数Scene Viewを検証します。Entity選択ではScene Viewの実クリック後にProxy、Inspector、標準Hierarchy行、選択輪郭が同じEntityを指すことを確認し、ポインターを対象外へ動かしてホバー輪郭と選択輪郭を区別します。RMB＋WASDは「移動キーを先に解放」と「RMBを先に解放」の両順序、複数キー、Overlay操作中断を含めます。MMB表面パンは近・中・遠距離、水平100px、上下、斜め、往復、透視・正投影、Radial・Standard、Renderer・BRG、表示倍率を含めます。内部API呼出しや`Selection.activeGameObject`の直接設定は、実操作の代替にしません。段階Scene、外部入力、画像・対象IDの証拠は [Verification.md](Verification.md) と [Assets/Omni/Verification/README.md](../Assets/Omni/Verification/README.md) を参照してください。
+実入力でのF、Wheel、Hierarchyダブルクリック、MMB表面パン、RMB、RMB＋WASD、空クリック、重なり候補、Reload、複数Scene Viewを検証します。Entity選択ではScene Viewの実クリック後にProxy、Inspector、標準Hierarchy行、選択輪郭が同じEntityを指すことを確認し、ポインターを対象外へ動かしてホバー輪郭と選択輪郭を区別します。RMB＋WASDは「移動キーを先に解放」と「RMBを先に解放」の両順序、複数キー、Overlay操作中断を含めます。MMB表面パンは近・中・遠距離、水平100px、上下、斜め、往復、透視・正投影、Radial・Standard、Renderer・BRG、表示倍率を含めます。内部API呼出しや`Selection.activeGameObject`の直接設定は、実操作の代替にしません。段階Scene、外部入力、画像・対象IDの証拠は [Verification.md](Verification.md) と [Assets/Omni/Core/Verification/README.md](../Assets/Omni/Core/Verification/README.md) を参照してください。

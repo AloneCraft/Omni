@@ -1,0 +1,103 @@
+# Omni Verification
+
+`Hub.unity`は、Omniを導入したプロジェクトで描画、深度、尺度、VFX、ECS/BRG、Cameraの状態を同じ操作系で確認する入口です。
+
+## 必要な環境
+
+- Hubは描画にOmniの専用URP資産（`Settings/OmniVerification_URP.asset`、Renderer は`Generated/Rendering`の回帰用ForwardとForward+の2つ）を使います。Play中だけ有効なURP資産をこれに切り替え、Playを終えると元へ戻します。プロジェクトの設定（Quality／Graphics）は書き換えません。
+- ECS系の実行経路（`ECS`系列、ECS/Omni BRG、ECS/VFX hybrid）には`com.unity.entities`が必要です。無い環境でもコンパイルでき、これらの経路は理由付きの`Unsupported`になります。
+- VFXを描く実行経路（VFX、ECS/VFX hybrid）には`com.unity.visualeffectgraph`が必要です。無い環境ではfixtureの`.vfx`を読み込めないので、これらの経路は理由付きの`Unsupported`になります。
+
+## Hubの使い方
+
+1. `Assets/Omni/Core/Verification/Hub.unity`を開いてPlay Modeへ入ります。パッケージ（`Packages/com.omni.rendering`）のSceneは読み取り専用で、開くときに確認のダイアログが出ます。そのまま開いてPlay Modeへ入れます（Sceneを変更して保存したいときは、Assetsへ複製してから開きます）。
+2. `Case`で確認対象を選びます。`DEP`、`SHD`、`DEC`、`BUF`、`MOT`、`ALP`、`LIT`、`SCL`、`VFX`、`ECS`、`CAM`、`ED`の各系列があります。
+3. `Preset`で尺度、距離、Camera条件、固定時間刻みを切り替えます。
+4. `Execution Path`でGameObject、ECS/Omni BRG、VFX経路を切り替えます。
+5. `Renderer Request`でForwardとForward+を比較します。画面の状態表示には要求値と実際に選択されたRendererが別々に表示されます。
+6. `Play`、`Pause`、`Rewind`、`Step`で決定的な時計を操作します。
+7. `A`は必要機能をすべて有効にし、`B`は選択中の診断機能だけを無効にします。
+8. `Capture`で現在の画像と結果JSONを保存します。
+
+Editorでは結果をプロジェクトの`Logs/OmniRenderingRegression`へ、Playerでは`Application.persistentDataPath/OmniRenderingRegression`へ保存します。画像だけで判断せず、`status`、`reason`、要求Renderer、実効Renderer、描画サンプル数も確認してください。
+
+## Playerで確認する場合
+
+HubをPlayerへ入れるときは、ビルドの前に次を行います。
+
+1. Omni ManagerでRadial（対数）描画へ切り替えます。
+2. Camera MotionVectorsとSSAOのShaderがOmni版へ接続されていることを、Omni ManagerのShadersタブの「Camera MotionVectors / SSAO」欄で確認します。手順1の切替が自動で接続します。URP標準以外の値を他者が設定していた場合は上書きしないので、Manager上部の警告を確認し、欄内の「Omni Shaderを導入」を押します。接続していないと、RadialCameraを含むSceneのビルドは理由を示して止まります。
+3. Project Settings > Qualityで品質レベルを1つ追加し、Render Pipeline Assetに`Settings/OmniVerification_URP.asset`を設定します。URPはビルド対象の品質レベルのURP資産だけを見てShader variantを間引きます。これが無いと、Hubが再生中に切り替える専用資産の機能（Decalなど）のvariantが間引かれ、PlayerでDecalがエラー表示（マゼンタ）になります。
+4. Build Settingsに`Hub.unity`を入れてビルドします。
+
+Playerでは画面左上のパネルから操作します。結果は`Application.persistentDataPath/OmniRenderingRegression`に保存されます。
+
+## プロファイル
+
+Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、Preset、Renderer、Execution Path、インスタンス数の組み合わせです。同じfixtureと判定契約を使うため、プロファイルごとに内容がずれることを防ぎます。
+
+## 機能別Scene
+
+`Functions`には、Hubの結果を小さい構成へ切り分けるためのSceneを置いています。入口は `Functions/FunctionsVerification.unity` の一覧で、各Sceneは単独で開いてScene ViewとPlayの両方で確認できます。
+
+| フォルダ | 用途 |
+| --- | --- |
+| `Functions/Decal.unity` | checker DecalのView Scale変更時の位置固定と原点依存性 |
+| `Functions/Depth` | eye plane、depth priming、巨大床の境界確認 |
+| `Functions/Isolation` | VFX Decal、Scale Projection、Render Buffer、ECS/VFX履歴の分離確認 |
+| `Functions/Diagnostics` | Scene View専用の確認（Selection、Picking、Gizmo、複数View） |
+| `Functions/FunctionsVerification.unity` | Functions配下の全Sceneの一覧（1つずつ開く入口） |
+| `Functions/Lighting` | Reflection Probe、Realtime Shadow、Lightmapの確認 |
+| `Functions/Shaders/Modules` | 対数版を生成する標準URPの手書きShader 17種（`OmniStandardUrpSources`）を1 Shaderずつ分離した単体Sceneと、変換できないShaderの負例（URP既定のDecal Graphは`Functions/Decal.unity`で確認） |
+| `Functions/Shaders/Graphs` | URP同梱のShader Graph（AutodeskInteractive 3種、SpeedTree8_PBRLit、SpeedTree9_URP）を一般の注入器でRadial化したものを1つずつ確認。Radial版は利用者の環境で生成する（Sceneは元のMaterialだけを保存）。近い群で標準とRadialが一致すること（写像は視線の向きを保つので、照明が物理位置で計算されていれば画像は同じ）を「撮影して採点」（結果は `Logs/OmniShaderGraphModules`）で確かめる |
+| `Functions/Shaders/GraphSamples` | 自分の効果をShader Graphで作るときの見本（ブラックホールの重力レンズ、環状星雲、恒星の表面、月、全画面で深度を書く光線追跡）。物体の見本は「Shader Graph（URP）／Radial恒等／Radial対数／手書き（CosmicScale）」の4列で、Graph版の深度の制限を画面と文書（`Documentation/ShaderGraphSamples.html`、操作の「文書を開く」）に示す。Radialの列は開いたときに利用者の環境で生成する（Sceneは元のMaterialだけを保存）。「撮影」でRadialと標準を撮る（結果は `Logs/OmniShaderGraphSamples`）。手書きの列はCosmicScaleのデモの資産を使う |
+| `Functions/Shaders/EarthToMoonStandardComparison.unity` | EarthToMoon用材質の標準Renderer比較 |
+| `Functions/PlanetSurface/MoonSurfaceVerification.unity` | 月面ShaderとLODの単独確認 |
+| `Functions/Vfx/FarLogicalAccretionDisk.unity` | 原点から遠い（1e20 m）Logical位置のVFX（粒子の降着円盤）の位置・深度・レンズの像。Radialを切ると描かれない（Fail Closed）。VFX Graphが必要 |
+| `Functions/Vfx/Modules` | VFXの出力（Unlit・Lit・Shader Graph・Strip・Line・Point・Cube・Static Mesh・Decal）を1つずつ分離したScene。近い群で標準とRadialが一致すること（写像は視線の向きを保つので、照明が物理位置で計算されていれば画像は同じ）、遠い群で同じ場所の参照メッシュと形・明るさが一致することを、Scene上の「撮影して採点」（結果は `Logs/OmniVfxModules`）で確かめる。この版に無い出力（Six-way、Sphere）は `Generated/VFX/Modules/modules.json` に理由を残す。VFX Graphが必要 |
+
+機能別Sceneは原因の切り分けに使います。総合的な導入確認はHubから開始してください。
+
+### 共通操作
+
+各Sceneの主Cameraには共通操作（`OmniVerificationSceneControls`）があります。
+
+- Edit Mode: Scene Viewの「Omni Verification」OverlayとInspectorで、Radial（対数）と標準描画を切り替えます。BakeやCaptureなどScene固有の操作も同じ場所に出ます（メニューには置きません）。
+- Play: 画面左端のパネルで、Radial／標準の切替、Motion（比較対象の往復）、Motion Vectors（URP Rendering Debuggerの全画面表示）、一覧へ戻る、を操作します。自由飛行は右ドラッグです。パネルは普段は左上の「≡ 操作」タブに畳まれていて、マウスを乗せると開き、離れると畳みます（「固定」で開いたまま）。各操作の意味は、マウスを乗せると出ます。H キーで全てのUIを隠す／出す、Home キー（または「視点を戻す」）で右ドラッグの自由飛行で動かした視点を Play 開始時へ戻します。Edit Mode の Scene View のオーバーレイも、表示言語（日本語／英語）に従います。Motion Vectors の全面の黄色は「動きが無い」ことを表します（URP の表示。赤み＝右へ、暗い赤＝左へ、緑み＝上へ、暗い緑＝下へ。1コマで画面の1%動くと振り切り）。
+
+HubのDecal fixtureは、URPのDecal Graph（package内の資産をGUIDで参照）へOmniが生成した模様（中央の円だけ不透明）を割り当てた`Generated/Materials/RenderingRegression_Decal.mat`を使います。URP既定の`Decal.mat`は投影範囲の全面を白く塗り、同じ範囲に置いたVFXなど他のFixtureの色を上書きするため使いません。Radialへ切り替えると、同梱カタログのDecal Graph（`Assets/Omni/Core/Radial/Universal Render Pipeline/Shaders/Decal.shadergraph`）を使うRadial版のMaterialが`Assets/Radial`配下にその場で作られます。
+
+`Functions/Decal.unity`は、不透明なcyan／magentaの64×64投影checkerと、赤／緑の64×64床checkerを別々に確かめる専用Sceneです。checker textureとMaterialは`Generated`にあり、MaterialのShaderはURP既定のDecal Graph（package内の資産をGUIDで参照）です。Radialへ切り替えると、Radial版のMaterialが既存の変換器を通して`Assets/Radial`に作られ、Shaderには同梱カタログのDecal Graphを使います。View Scale Mを`1 / 10 / 100`と変えても、床と投影の模様の位置が変わらないことを確認します。
+
+各Module Sceneは、左がURP元Shader、中央がRadial恒等、右がRadial対数の3列です。保存しているのは3列とも元のURPのMaterialで、中央と右の列は、Sceneを開いている間（Edit ModeとPlay）と撮影の間だけRadial版へ差し替えます（下の「比較Sceneと標準／対数の切替」）。各列の見出しとSceneの説明は、Play中は画面上に、Edit ModeではScene ViewとOverlayに出ます。Playで「Motion」をONにすると組が往復し、「Motion Vectors」で速度を確認できます。Particle系はPlay ModeでParticle Systemも確認してください。
+
+## 比較Sceneと標準／対数の切替
+
+URPとRadialを並べて見比べるScene（比較Scene）は、全ての列で元のURPのMaterialを保存し、Radialの列は比較スコープ（`RadialComparisonScope`）が使う間だけRadial版へ差し替えます。Radial版は`Assets/Radial`に作る生成物です。比較Sceneは`Functions/Shaders/Modules`の17 Module（列の印`RadialComparisonColumn`を持つ）と、`Functions/Lighting`のLightmap、Reflection Probe、Realtime Shadowです。LightingのSceneの対数側の見本（`Generated/Lighting/Materials/Omni*.mat`）は、元のURP Litで保存したRadial版の候補です。
+
+現時点の制限:
+
+- Edit Modeでは、比較Sceneを開いた次のEditor更新でRadialの列を差し替えます。Sceneは未保存の変更にしません。保存の直前、閉じる時、スクリプトの再コンパイル（Domain Reload）の前、Playへ入る前に元のMaterialへ戻し、保存の後とEdit Modeへ戻った後に差し替え直します。差し替えている間にRadialの列のRendererのMaterialを手で替えても、保存では元のMaterialが書かれます（Radialの列のMaterialを変えるときは、元のURPのMaterialを編集してください）。
+- Playの開始時とPlay中に読み込まれた比較Scene（HubがLightingのSceneを追加で読み込む場合を含む）では、Radial版へ差し替えます。PlayのSceneは終了で捨てられるので、元のSceneは変わりません。
+- Player Buildでは、Buildの前にRadial版を`Assets/Radial`へ作り、Build用のSceneの写しだけを差し替えます。Radial版を用意できなければBuildを止めます（Fail Closed）。
+- 比較Sceneがロードされている間は、Omni Manager上部の「対数レンダリング」（ロード済みScene範囲）は理由を出して止まります。比較Sceneを閉じてから切り替えてください。
+- 「プロジェクト全体」の切替は、比較用のMaterial（`Functions/Shaders/Materials`のうち`Unsupported`以外と、`Generated/Lighting/Materials`）を「変換不要・対象外」にして書き換えません。変換できないShaderの負例（`90_UnsupportedShaderConversion`）は、全体の切替で診断表示になることを確かめるSceneなので、比較Sceneではありません。
+
+## 対数描画（Radial）の ON／OFF と見え方
+
+Play の共通操作で「対数描画（Radial）」を切り替えたときの見え方は、Scene の種類で決まります（2026-10-08 に全 Scene を ON で撮って確認）。
+
+- 比較の列（URP／Radial identity／Radial log）がある Scene: ON は Radial log の列だけが描かれ、URP と Radial identity の列は描かれません（URP の Material は対数描画では描かない契約、identity はユーザー判断で描かない: `CurrentWork.md` の TERRAIN-IDENTITY-001）。OFF にすると全ての列が見えます。この説明は「対数描画」ボタンのホバー説明にも出ます。
+- 比較の列を持たない検証 Scene（Vfx/Modules、Shaders/Graphs、Isolation など）: 保存は URP の Material のままで、Play で対数描画が ON の間だけ `RadialVerificationPlaySwap` が Scene BRG の所有でない Renderer を Radial 版へ差し替え、OFF で元へ戻します。Scene BRG が所有する Renderer（URP の Material の sidecar で描くもの）は差し替えません（Radial 版には sidecar が無く、Play 開始の検証が止まるため）。
+- 次は設計どおりで、既定の視点では対象が見えません。`Vfx/Modules/05_UnlitCube`（Unity 6.6 の VFX Graph の立方体出力が描かれない既知の問題。参照メッシュだけ映る）、`Vfx/Modules/09_UnlitPoint` と `08_UnlitLineStrip`（点・線は1画素幅）、`Depth/D02_EyePlaneStraddling`（板が目の面をまたぐので既定の視点では辺が見えない。飛行カメラで動かして見る）、`Shaders/EarthToMoonStandardComparison`（標準の float 精度の悪さを見せる比較で、月が面の粗い巨大な球として映る）。
+- `Shaders/Modules/90_UnsupportedShaderConversion` は変換できない Shader の負例で、Play の準備が Fail Closed で止まります（Play に入れないのが正しい）。
+- `Depth/D04_HugeFloorLimit` の既定の分割は 128×128 です。1×1 の巨大な2三角形は、対数描画では頂点の写像で崩れて何も映りません（既知の制約）。撮影は全ての分割値を順に調べます。
+
+## 判定上の注意
+
+- `Passed`は、そのCaseで定義された独立測定が許容差内にあることを示します。
+- `Unsupported`は、選択したRendererまたはExecution Pathを現在の環境で確認できない状態です。
+- `Failed`は、fixture、描画サンプル、Renderer選択、測定値のいずれかが契約を満たさない状態です。
+- 背景だけの画像一致は合格根拠にしません。`renderedSampleCount`と対象物の存在を先に確認してください。
+
+`Functions/Lighting` のLightmapとReflection ProbeのSceneは、専用のURP資産へ切り替えず、プロジェクトで有効なURP資産で描きます。Lightmapの確認にはLight Probe Systemが「Light Probe Groups」でMixed Lightingが有効なURP資産、Reflection Probeの確認にはReflection ProbeのBlendingとBox Projectionが有効なURP資産が必要です。足りない設定はSceneを開いたときにConsoleへ警告し、撮影はその理由を返して止まります。

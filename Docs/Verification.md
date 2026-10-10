@@ -22,13 +22,13 @@
 | Radial Shader 変換・Forward制約 | `run-shader-pipeline-validator-tests` |
 | Shader Graph の変換できる範囲と契約（Cosmic の Graph と深度の確認用 Graph の変換、拒否する SubTarget、標準・DOTS バリアントのコンパイル） | `run-editmode-tests:Omni.Editor.Manager.Tests.GraphRadialContractTests` |
 | Shader Graph の視線（View Direction などの差し替え、直せない使い方の判定と Sub Graph、写しの線・冪等・コンパイル、確認済みの表と解除） | `run-editmode-tests:Omni.Editor.Manager.Tests.GraphViewDirectionTests` |
-| 自作 Shader の機械判定と AI 変換依頼（Manager の Shaders タブ）。判定器（J1〜J6／G1〜G5）、黙って未ワープになる書き方の検出、生成物のコンパイル検査、確認済みの表、プロンプトの組み立てと正本の目印、結果 JSON の検査、状態の表、退避と戻し、コーディネータと見張り（判定器を差し替えた環境。待ち時間は実際には待たない）、欄の文言、GUI の契約（描画中に判定しない、一覧の位置が動かない） | 名前空間 `Omni.Editor.Manager.Tests` のクラスを、`run-editmode-tests:<完全修飾名>` で1つずつ実行する: `OmniCustomShaderJudgeTests`、`OmniSilentWarpScannerTests`、`OmniGeneratedShaderCompileCheckTests`、`OmniCustomShaderConversionConfirmationsTests`、`OmniAiPromptSourceTests`、`OmniAiPromptBuilderTests`、`OmniAiConversionResultTests`、`OmniAiConversionStateTests`、`OmniAiConversionStoreTests`、`OmniAiConversionCoordinatorTests`、`OmniAiConversionWatcherTests`、`OmniAiConversionPanelTests`、`OmniAiConversionGuiContractTests`。フィルターは完全一致なので、前方一致では指定できない。`OmniAiConversionGuiContractTests` の2件は実際にウィンドウを描画するので、Editor を前面にして実行する。fixture は `Assets/Development/Tests/Fixtures/CustomShaders/`。実行件数か結果 XML の完全修飾名で、追加したテストが動いたことを確かめる |
+| 自作 Shader の機械判定と AI 変換依頼（Manager の Shaders タブ）。判定器（J1〜J6／G1〜G5）、黙って未ワープになる書き方の検出、生成物のコンパイル検査、確認済みの表、プロンプトの組み立てと正本の目印、結果 JSON の検査、状態の表、退避と戻し、コーディネータと見張り（判定器を差し替えた環境。待ち時間は実際には待たない）、欄の文言、GUI の契約（描画中に判定しない、一覧の位置が動かない） | 名前空間 `Omni.Editor.Manager.Tests` のクラスを、`run-editmode-tests:<完全修飾名>` で1つずつ実行する: `OmniCustomShaderJudgeTests`、`OmniSilentWarpScannerTests`、`OmniGeneratedShaderCompileCheckTests`、`OmniCustomShaderConversionConfirmationsTests`、`OmniAiPromptSourceTests`、`OmniAiPromptBuilderTests`、`OmniAiConversionResultTests`、`OmniAiConversionStateTests`、`OmniAiConversionStoreTests`、`OmniAiConversionCoordinatorTests`、`OmniAiConversionWatcherTests`、`OmniAiConversionPanelTests`、`OmniAiConversionGuiContractTests`。フィルターは完全一致なので、前方一致では指定できない。`OmniAiConversionGuiContractTests` の2件は実際にウィンドウを描画するので、Editor を前面にして実行する。fixture は `Assets/Omni/Development/Tests/Fixtures/CustomShaders/`。実行件数か結果 XML の完全修飾名で、追加したテストが動いたことを確かめる |
 | 標準 URP の Module Scene の撮影が、Scene BRG が引き受ける列（Lit 系、Unlit）を取りこぼさないこと（Shader の取り込み直後に撮る。更新を進めない同期版は Omni 列が 0 画素になることも確かめた） | `run-editmode-tests:Omni.Editor.Tests.OmniStandardUrpVerificationCaptureTests` |
 | デモの Shader Graph が手書きシェーダーと同じ絵になること（Moon・Earth・Neptune・Jupiter・Saturn、空 Scene・時間 0・標準描画の画素比較。`Omni.CosmicScale.Tests` 全体と一緒に実行） | `Tools/Invoke-CosmicScale.ps1 test`（`CosmicScaleAutomation` の `test` リクエスト。失敗時の絵は `Temp/CosmicGraphRenderTests`） |
 | Shader Graph の標準とRadialの一致（URP の Graph 5 本の Scene、近い群と遠い群の両方、Legacy の Renderer 経路。Scene BRG は除く） | `run-shader-graph-module-verification`（先に `build-shader-graph-module-verification`）、見本の撮影は `capture-shader-graph-samples` |
-| 変換保証表の更新（開発専用、Unity 6000.6.4f1 だけ。読み込んだ Scene が1つで未保存の変更が無いときだけ動く。利用者と同じ門で生成し、比較 Scene（Module 17、Graph 5、VFX 16）を撮影・採点して、合格した系統の行・除外・files だけを `Assets/Omni/Converter/Guarantees/OmniConversionGuarantees.json` へ書く。書く前に、元と出力の閉包にある `Packages/` のファイルが、この Unity の組み込みパッケージの原本（`Resources/PackageManager/BuiltInPackages`）と同じことを確かめ、違えば書かない（埋め込みで直した `com.unity.render-pipelines.universal-config` などで作った表は、変更していないパッケージを使う利用者の環境で一致しないため。開発プロジェクトの古いテンプレート由来の埋め込み版（光源数 32）は削除済みで、組み込み版（光源数 256）を使う）。書いた後に表を読み直して生成し直し、除外以外が全て保証済みにならなければ前の表へ戻して失敗にする。SSAO・Decal Graph・VFX の `VFXBasicCubeOutput` は除外に理由を載せる） | `update-conversion-guarantees`（既定は `urp,graph`。`:urp`・`:graph` で片方だけ）、`update-conversion-guarantees:vfx`（Module ごとに Play Mode をまたぐので別に1回）。数十分かかるので `-TimeoutSeconds` を長くする。Module Scene と Graph／VFX の Scene は作り直さないので、古ければ先に `build-standard-urp-verification`・`build-shader-graph-module-verification`・`build-vfx-module-verification` を実行する。証跡は `TestResults/ConversionGuarantee/<RunId>/result.json`（Run ID は UTC の `yyyyMMdd-HHmmss`）。判定の置き場は `report-conversion-verdicts`（生成しない）で読む |
+| 変換保証表の更新（開発専用、Unity 6000.6.4f1 だけ。読み込んだ Scene が1つで未保存の変更が無いときだけ動く。利用者と同じ門で生成し、比較 Scene（Module 17、Graph 5、VFX 16）を撮影・採点して、合格した系統の行・除外・files だけを `Assets/Omni/Core/Converter/Guarantees/OmniConversionGuarantees.json` へ書く。書く前に、元と出力の閉包にある `Packages/` のファイルが、この Unity の組み込みパッケージの原本（`Resources/PackageManager/BuiltInPackages`）と同じことを確かめ、違えば書かない（埋め込みで直した `com.unity.render-pipelines.universal-config` などで作った表は、変更していないパッケージを使う利用者の環境で一致しないため。開発プロジェクトの古いテンプレート由来の埋め込み版（光源数 32）は削除済みで、組み込み版（光源数 256）を使う）。書いた後に表を読み直して生成し直し、除外以外が全て保証済みにならなければ前の表へ戻して失敗にする。SSAO・Decal Graph・VFX の `VFXBasicCubeOutput` は除外に理由を載せる） | `update-conversion-guarantees`（既定は `urp,graph`。`:urp`・`:graph` で片方だけ）、`update-conversion-guarantees:vfx`（Module ごとに Play Mode をまたぐので別に1回）。数十分かかるので `-TimeoutSeconds` を長くする。Module Scene と Graph／VFX の Scene は作り直さないので、古ければ先に `build-standard-urp-verification`・`build-shader-graph-module-verification`・`build-vfx-module-verification` を実行する。証跡は `TestResults/ConversionGuarantee/<RunId>/result.json`（Run ID は UTC の `yyyyMMdd-HHmmss`）。判定の置き場は `report-conversion-verdicts`（生成しない）で読む |
 | Earth to Moon デモのテスト（`Omni.EarthToMoon.Tests`。演出計算、島、月面、大気、Scene生成、乗り物Bakeの固定GUIDでの作り直しと保存済みBake（Rides・カメラのPoseBake）が今の生成器と一致すること、Player受入の契約） | `run-earthtomoon-tests` |
-| 惑星表面の共有部品のテスト（`Omni.PlanetSurface.Tests`。`Assets/Omni/Demo/PlanetSurface/`） | `run-planet-surface-tests`（BRG Shaderを生成した直後の1回目だけ `SurfaceUnboundBrgGpuTests.MissingDetailAttribute_BrgPreservesMeshNormal` が失敗することがある。`Docs/CurrentWork.md` RADIAL-GEN-002） |
+| 惑星表面の共有部品のテスト（`Omni.PlanetSurface.Tests`。`Assets/Omni/Demos/PlanetSurface/`） | `run-planet-surface-tests`（BRG Shaderを生成した直後の1回目だけ `SurfaceUnboundBrgGpuTests.MissingDetailAttribute_BrgPreservesMeshNormal` が失敗することがある。`Docs/CurrentWork.md` RADIAL-GEN-002） |
 | Earth to Moon デモの Windows Player（D3D12）の生成と受入 | `build-earthtomoon-windows[-baseline]`（`-baseline` は Forward+ 専用スコープを止める）、`node Tools/Invoke-EarthToMoonPlayer.mjs`（2026-09-30 の合格: 通し再生 p95 11.26 ms、p99 13.46 ms）。census は variant 予算（`OmniShaderBuildGuard`）を通らないので、census が通っても実ビルドの予算超過は分からない（`Docs/CurrentWork.md` SHADER-BUDGET-001）。census の後は `Library/PlayerDataCache` を census が消すので、そのまま実ビルドしてよい |
 | 描画統合回帰の生成 | `build-rendering-regression` |
 | 描画統合回帰の契約 | `run-rendering-regression-contract-tests` |
@@ -62,7 +62,7 @@
 | BRG resident | `run-brg-resident-regression-tests` |
 | Radial恒等（`RadialIdentityWarp`） | `run-editmode-tests:Omni.Editor.Manager.Tests.RadialIdentityWarpTests`（ワープ中のCameraで印のRenderer／Terrainだけが恒等の値・実Transform・native Boundsになり、隣の印の無い対象は対数のままであること。TerrainはpatchではなくTerrain本来の描画。Scene BRGから外れること） |
 | Scene BRG sidecar準備・生成器 | `run-editmode-tests:Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests`（include先の入力struct、失敗時に先行sidecarを書き換えないこと、実SceneのGUID命名・Shader参照・Pass・Keyword・RenderQueue・Property・全PassのDOTS variant compile）、`run-editmode-tests:Omni.Editor.Manager.Tests.RadialSceneBrgPreparationStatusTests`（準備完了／準備中／失敗／Legacyで不要の分類）。`run-editmode-tests:Omni.Editor.Manager.Tests.RadialBrgTerrainInputRewriterTests`（Terrain入力変換と、Functions検証Scene 13〜16をLegacyとScene BRGで撮影し、03_Litを対照に可視形状・色・マゼンタ・BRG所有・SRP Batcher互換コードを比較。RadialCamera版は同じScene群を標準（RadialCamera無効）・Legacy対数・Scene BRG対数で撮り、BRGとLegacyの一致に加えて対数側で深度が実際に変わったことを確認する。結果は `TestResults/BrgTerrainInput/<時刻>/report.json`（RadialCamera版は `<時刻>-radial`）。検証対象Sceneが既に読み込まれていれば開かずに失敗する）。実Editorの状態は `scene-brg-preparation-status` で読み取り専用に確認し、検証Sceneは `open-scene-single:<path>`／`open-scene-additive:<path>` で開く（Singleは未保存Sceneがあれば中止）。Manager操作の受入はOS入力で行い、状態コマンドの結果と対応付ける。準備完了はBRGの描画受理を示さないため、ConsoleのBatchDrawCommand拒否とGPU画像を別に確認する。 |
-| Scene BRGのObject MotionVectors | `open-scene-single:Assets/Omni/Verification/Functions/Shaders/Modules/01_BakedLit.unity`、`enter-playmode`、`capture-brg-motion-vectors`、`exit-playmode`。Play中に、Scene BRGと標準URPの対照を、`RenderingRegression_ForwardRenderer` の無効化したCameraで1フレームずつ描く。物体をCameraの横方向へ動かして、URPのMotionVectorsを複製・同期で読み戻す。合格条件は、対照が期待値の±20%に入ること、BRGが所有されたうえで期待値の±20%に入ること、止まって5フレーム後のBRGが0であること。LegacyのRadialは、Play中の二次Cameraに写らないため参考値として記録する（`CurrentWork.md` の RENDER-BRG-MV-001）。検証中は対象以外のRendererを無効にし、対照と対象をLayer 29／30へ移す。Sceneは保存しない。結果は `TestResults/BrgMotionVectors/<時刻>/report.json` と速度画像。 |
+| Scene BRGのObject MotionVectors | `open-scene-single:Assets/Omni/Core/Verification/Functions/Shaders/Modules/01_BakedLit.unity`、`enter-playmode`、`capture-brg-motion-vectors`、`exit-playmode`。Play中に、Scene BRGと標準URPの対照を、`RenderingRegression_ForwardRenderer` の無効化したCameraで1フレームずつ描く。物体をCameraの横方向へ動かして、URPのMotionVectorsを複製・同期で読み戻す。合格条件は、対照が期待値の±20%に入ること、BRGが所有されたうえで期待値の±20%に入ること、止まって5フレーム後のBRGが0であること。LegacyのRadialは、Play中の二次Cameraに写らないため参考値として記録する（`CurrentWork.md` の RENDER-BRG-MV-001）。検証中は対象以外のRendererを無効にし、対照と対象をLayer 29／30へ移す。Sceneは保存しない。結果は `TestResults/BrgMotionVectors/<時刻>/report.json` と速度画像。 |
 | Play中の標準／対数切替（RadialCameraToggle） | `run-editmode-tests:Omni.Editor.Manager.Tests.RadialCameraToggleTests`（対象解決・enabledの書換え・通知の回数）。画面上のボタンとF8は、対数Sceneを開いて `enter-playmode`、`play-attach-radial-camera-toggle`（Play中だけ付与し、Play終了でSceneへ残らない）の後にOS入力で操作し、`radial-camera-toggle-state` で `radialEnabled`、Panelが受けたPointer操作（`pointerLog`）、ボタン中心で各Panelが拾う要素を確認する。外部入力のクリックがボタンへ届かない回があった（原因は未確定）ため、成否は `radialEnabled` だけでなく `pointerLog` の `down->omni-radial-camera-toggle click` で判定し、届かない場合はカーソルを一度別の位置へ動かしてから押し直す。描画差分はカメラに物体が写るScene（例: `DotsRadialResearchBase`）で撮影して比べる。 |
 | Galaxy相互作用 | `run-galaxy-interaction-regression-tests` |
 | Galaxy | `run-galaxy-tests` |
@@ -73,7 +73,7 @@
 
 ### Functions検証Sceneの共通操作と一覧
 
-`Assets/Omni/Verification/Functions/` の検証Sceneは、それぞれ単独で開いてScene ViewとPlayの両方で確認できます。入口は `Functions/FunctionsVerification.unity` です。一覧はFunctions配下を走査して作り（`build-functions-verification-list`）、Scene ViewのOverlayとInspectorからは各Sceneを開き、PlayではSceneをSingleで読み込みます。Sceneを追加・削除したら一覧を作り直します。一覧とフォルダの一致は `FunctionsVerificationLauncherBuilderTests` が検査します。
+`Assets/Omni/Core/Verification/Functions/` の検証Sceneは、それぞれ単独で開いてScene ViewとPlayの両方で確認できます。入口は `Functions/FunctionsVerification.unity` です。一覧はFunctions配下を走査して作り（`build-functions-verification-list`）、Scene ViewのOverlayとInspectorからは各Sceneを開き、PlayではSceneをSingleで読み込みます。Sceneを追加・削除したら一覧を作り直します。一覧とフォルダの一致は `FunctionsVerificationLauncherBuilderTests` が検査します。
 
 各Sceneの主Camera（自由飛行つきのCamera）には `OmniVerificationSceneControls` がちょうど1つあります。
 
@@ -88,7 +88,7 @@ Scene固有の操作（Bake／Captureなど）は、メニューではなく対�
 
 ### 床UVの実旧式との比較
 
-`Decal Octave Demo` ウィンドウ下段の「床 UV デモを開く」は、投影比較とは別の `Assets/Development/Verification/Functions/FloorUvDemo.unity`（開発環境だけ）を開きます。「現在の床 UV 補正」と「実旧式の床 UV 補間」を選び、`0.01 → 1 → 0.01` を比較します。投影ProjectorはOFF、対数形状・深度はONのままです。同じ橙／青16×16 checkerと粗い2三角形の平面で、実旧式のUV補間誤差を見やすくします。Terminal元meshや旧Projector復元の完全再現ではありません。
+`Decal Octave Demo` ウィンドウ下段の「床 UV デモを開く」は、投影比較とは別の `Assets/Omni/Development/Scenes/FloorUvDemo.unity`（開発環境だけ）を開きます。「現在の床 UV 補正」と「実旧式の床 UV 補間」を選び、`0.01 → 1 → 0.01` を比較します。投影ProjectorはOFF、対数形状・深度はONのままです。同じ橙／青16×16 checkerと粗い2三角形の平面で、実旧式のUV補間誤差を見やすくします。Terminal元meshや旧Projector復元の完全再現ではありません。
 
 床だけを既存のBRG除外指定でNative/Legacyへ固定し、全体backendは変更しません。現在式／旧式の材質とquadは永続assetなので、式とStepの変更はUndoでき、そのままScene保存・再読込みできます。窓を閉じても設定は戻りません。Play中、Projector有効、未知の材質/Shader/meshなど前提外の状態では切替を拒否します。
 
@@ -98,9 +98,9 @@ Scene固有の操作（Bake／Captureなど）は、メニューではなく対�
 
 ### DecalのView Scale比較
 
-目視確認は `Window > Omni Development > Verification > Decal Octave Demo` を開きます。「検証シーンを開く」で `Assets/Development/Verification/Functions/DecalDemo.unity`（開発環境だけ）を開き、Terminal本体と同じ元Decal Graphを通常変換した橙／青16×16 checkerを表示します。床は赤／緑で、投影範囲には位置比較用の固定枠があります。View Scale M `1 / 0.1 / 0.01` と投影材質を切り替えます。対数対応OFFは未変換の元Graphによる負例で、旧不具合の完全再現とは異なり、投影領域の変化や消失も起こり得ます。Scene参照だけをUndo付きで変更し、材質assetは変更しません。ウィンドウを閉じてもDemo Sceneの設定は自動復元しません。目視デモを保存しても、自動受入用の `Functions/Decal.unity` の固定64×64 fixtureは変わりません。
+目視確認は `Window > Omni Development > Verification > Decal Octave Demo` を開きます。「検証シーンを開く」で `Assets/Omni/Development/Scenes/DecalDemo.unity`（開発環境だけ）を開き、Terminal本体と同じ元Decal Graphを通常変換した橙／青16×16 checkerを表示します。床は赤／緑で、投影範囲には位置比較用の固定枠があります。View Scale M `1 / 0.1 / 0.01` と投影材質を切り替えます。対数対応OFFは未変換の元Graphによる負例で、旧不具合の完全再現とは異なり、投影領域の変化や消失も起こり得ます。Scene参照だけをUndo付きで変更し、材質assetは変更しません。ウィンドウを閉じてもDemo Sceneの設定は自動復元しません。目視デモを保存しても、自動受入用の `Functions/Decal.unity` の固定64×64 fixtureは変わりません。
 
-`build-decal-verification` は配布する `Assets/Omni/Verification/Functions/Decal.unity` の固定fixtureと、開発環境の `DecalDemo.unity` の目視デモを生成します。不透明なcyan／magentaの64×64投影checker、赤／緑の64×64床checker、Terminal Graph用の橙／青16×16 checkerは別資産です。デモが未生成の場合はウィンドウの初回Openでもこの生成を行います。通常のUI切替と異なり、生成操作は両検証Scene・生成材質を更新します。元Sceneを加算生成後に復元し、LightmapSettingsの配列・modeと既存GUIDを保持します。生成対象Sceneが既に開いている場合は保存済みEdit Modeを要求し、他の未保存Sceneはリロードしません。URP Litの床へURP DecalProjectorを投影するfixtureで、VFX Decalとは別の検証です。
+`build-decal-verification` は配布する `Assets/Omni/Core/Verification/Functions/Decal.unity` の固定fixtureと、開発環境の `DecalDemo.unity` の目視デモを生成します。不透明なcyan／magentaの64×64投影checker、赤／緑の64×64床checker、Terminal Graph用の橙／青16×16 checkerは別資産です。デモが未生成の場合はウィンドウの初回Openでもこの生成を行います。通常のUI切替と異なり、生成操作は両検証Scene・生成材質を更新します。元Sceneを加算生成後に復元し、LightmapSettingsの配列・modeと既存GUIDを保持します。生成対象Sceneが既に開いている場合は保存済みEdit Modeを要求し、他の未保存Sceneはリロードしません。URP Litの床へURP DecalProjectorを投影するfixtureで、VFX Decalとは別の検証です。
 
 `run-decal-verification-tests` は設定済みのDBuffer経路をForward／Forward+、Legacy／BRG、原点／Terminalと同じroot平行移動 `(74, 364, -2419)` で描画します。床checkerと投影checkerを別々に測り、RadialのView Scale M `1 / 10 / 100` の色分類と位置を比較します。Legacyの投影checkerにはStandard比較も含みます。GPU ID maskに加えて両色が十分に描かれたことを確認し、結果を `TestResults/DecalSurfaceOctave/<RunId>/` と `TestResults/DecalOctave/<RunId>/` に保存します。
 
@@ -160,8 +160,8 @@ GitHub Releases への配布は、`Packaging/`（Python のスクリプト。`Pa
 
 配布物は2つで、`export-omni-package`（メニュー `Window/Omni Development/Export Omni Package (UPM + Demos)`）が `TestResults/Distribution/` に書く（2026-10-08 ユーザー判断で、1つの `.unitypackage` から分けた）。
 
-- `com.omni.rendering-0.1.0.tgz`: UPM のパッケージ（表示名 Omni、パッケージ名 `com.omni.rendering`、個人名は入れない）。`Assets/Omni` の `Converter`・`Documentation`・`Editor`・`Radial/Diagnostics`・`Localization`・`Resources`・`Runtime`・`Verification` と、`Samples~/QuickStart`（Samples タブの使い方の例）を含む。依存は `package.json` に書く（URP、Input System、Timeline、VFX Graph、Cinemachine、uGUI。Entities／Entities Graphics は任意）。
-- `Omni-Demos-0.1.0.unitypackage`: デモ（`Assets/Omni/Demo` 全体: EarthToMoon、SolarSystem、CosmicScale、共有部品の PlanetSurface と Materials）。取り込み先は `Assets/Samples/Omni/0.1.0/Demos`。UPM の上限（550 MB）を超えるため別にする。
+- `com.omni.rendering-0.1.0.tgz`: UPM のパッケージ（表示名 Omni、パッケージ名 `com.omni.rendering`、個人名は入れない）。`Assets/Omni/Core` の `Converter`・`Documentation`・`Editor`・`Radial/Diagnostics`・`Localization`・`Resources`・`Runtime`・`Verification` と、`Samples~/QuickStart`（Samples タブの使い方の例）を含む。依存は `package.json` に書く（URP、Input System、Timeline、VFX Graph、Cinemachine、uGUI。Entities／Entities Graphics は任意）。
+- `Omni-Demos-0.1.0.unitypackage`: デモ（`Assets/Omni/Demos` 全体: EarthToMoon、SolarSystem、CosmicScale、共有部品の PlanetSurface と Materials）。取り込み先は `Assets/Samples/Omni/0.1.0/Demos`。UPM の上限（550 MB）を超えるため別にする。
 
 書き出しの前後に `OmniDistributionPackageBuilder` が検査する。違反があれば `Omni-0.1.0.dependency-violations.txt` に一覧を書き、出力した2つのファイルを消して止まる（検査に通らなかった配布物を残さない）。
 
@@ -171,17 +171,17 @@ GitHub Releases への配布は、`Packaging/`（Python のスクリプト。`Pa
 - 個人名・利用者のフォルダ（`kazuh`、`C:\Users\`、`D:\Unity` など）が、書き出す本文に無いこと。
 - 大きさ: `.tgz` が 550 MB 以下であること。
 
-置き場所に依存しない書き方（本体の `Assets/Omni` の直書きを持たない）:
+置き場所に依存しない書き方（本体の `Assets/Omni/Core` の直書きを持たない）:
 
-- C# は `OmniProductPaths`（`Runtime/Core/OmniProductPaths.cs`）で本体の根を1か所で解決する。開発プロジェクトでは `Assets/Omni`、package では `Packages/com.omni.rendering`。デモの根は `OmniProductPaths.DemoRoot`（開発では `Assets/Omni/Demo`、利用者では取り込み先）。属性の引数は定数なので、本体の置き場所に依存する値は「本体の根からの相対パス」で渡す（`OmniVerificationSceneAction`）。
+- C# は `OmniProductPaths`（`Runtime/Core/OmniProductPaths.cs`）で本体の根を1か所で解決する。開発プロジェクトでは `Assets/Omni/Core`、package では `Packages/com.omni.rendering`。デモの根は `OmniProductPaths.DemoRoot`（開発では `Assets/Omni/Demos`、利用者では取り込み先）。属性の引数は定数なので、本体の置き場所に依存する値は「本体の根からの相対パス」で渡す（`OmniVerificationSceneAction`）。
 - 本体のシェーダーの include は、含むファイルからの相対パス。生成するシェーダーの include は `OmniProductPaths.Combine` で書く。
-- 書き出しの本文の読み替え: デモの全ての本文（C#、HLSL、Shader、Scene など）と本体の文書・保存された資産パスの `Assets/Omni/Demo` を取り込み先へ、それ以外の `Assets/Omni` を `Packages/com.omni.rendering` へ変える。本体の C#・シェーダー・翻訳カタログは触らない。
+- 書き出しの本文の読み替え: デモの全ての本文（C#、HLSL、Shader、Scene など）と本体の文書・保存された資産パスの `Assets/Omni/Demos` を取り込み先へ、それ以外の `Assets/Omni/Core` を `Packages/com.omni.rendering` へ変える。本体の C#・シェーダー・翻訳カタログは触らない。
 
 デモの資産に依存する検証 Scene は、本体だけで動く小さな代わりに置き換えてある。
 
 - GraphSamples（BlackHole／Nebula／Star／Planet）: 手書き列（デモのシェーダー）と `CosmicGraphSampleGlobals` を外した3列。球は組込み、体積プロファイルと月の画像（1024×512）は `Verification/Generated/GraphSamples` の複製。生成器 `GraphSampleSceneBuilder`（`build-shader-graph-sample-scenes`）。
 - EarthToMoonStandardComparison: スカイボックスの参照を外した。
-- MoonSurfaceVerification: 配布物では `Assets/Development/PackageStandIns/MoonSurfaceVerification.unity`（地面と岩だけの Scene）に差し替える（GUID は本体の Scene のまま）。開発では本物（PlanetSurface デモの資産を使う）を使い続ける。作成は `build-package-sample-scenes`。
+- MoonSurfaceVerification: 配布物では `Assets/Omni/Development/Distribution/PackageStandIns/MoonSurfaceVerification.unity`（地面と岩だけの Scene）に差し替える（GUID は本体の Scene のまま）。開発では本物（PlanetSurface デモの資産を使う）を使い続ける。作成は `build-package-sample-scenes`。
 
 受入の手順:
 
@@ -195,7 +195,7 @@ GitHub Releases への配布は、`Packaging/`（Python のスクリプト。`Pa
 
 ## Omni導入前の状態へ戻す（デバッグ用）
 
-`Window/Omni Development/Debug/Clean Project to Pre-Omni State…` は、購入者が初めて導入する状態を再現するための開発用メニューです（`Assets/Development/Tools/Editor/ProjectMaintenance`、製品には含めない）。
+`Window/Omni Development/Debug/Clean Project to Pre-Omni State…` は、購入者が初めて導入する状態を再現するための開発用メニューです（`Assets/Omni/Development/Tools/Editor/ProjectMaintenance`、製品には含めない）。
 
 - 「確認」で、戻すMaterialの数（`OmniMaterialShaderSwitchService.RevertAll` のdry run）、URPのCamera MotionVectors resourceの接続状態、削除するパスとサイズ、`Assets/Radial` のGUIDを参照している資産（削除後に参照が切れる）を表示します。確認するまで実行できません。
 - 実行すると、Editor内ではOmniが書き換えた既存資産だけを戻します。MaterialのShaderを `RevertAll` で、URPのresourceを `OmniUniversalRendererResourceInstaller.RestoreDefault` で戻します。どちらかが失敗したら何も消しません。
@@ -209,7 +209,7 @@ GitHub Releases への配布は、`Packaging/`（Python のスクリプト。`Pa
 
 ## 段階Sceneと総合受入
 
-`Tools/Invoke-OmniInteractionStageAcceptance.ps1` はS00〜S05を順に実行し、Logical、Radial、境界合成、Cache、BRGの最初の失敗層を切り分けます。S06以降のGalaxy累積fixtureと深度fixtureの役割は [Assets/Omni/Verification/README.md](../Assets/Omni/Verification/README.md) を参照してください。
+`Tools/Invoke-OmniInteractionStageAcceptance.ps1` はS00〜S05を順に実行し、Logical、Radial、境界合成、Cache、BRGの最初の失敗層を切り分けます。S06以降のGalaxy累積fixtureと深度fixtureの役割は [Assets/Omni/Core/Verification/README.md](../Assets/Omni/Core/Verification/README.md) を参照してください。
 
 Galaxyの最終受入は `Tools/Invoke-OmniGalaxyFull.ps1` を使用します。1回の実行は1つのRun IDに対応し、正本manifestは `TestResults/GalaxyFull/<RunId>/galaxy-full.json` です。結果XML、GPU Capture、Playerログ、性能JSONは同じRun IDに対応付けます。失敗を同じRun ID内で自動再試行して成功扱いにしません。
 
@@ -313,7 +313,7 @@ Scene View hoverの現行構造では、`Omni.SceneView.Hover.Refresh`は静止�
 
 ## 開発用Playerビルドのshader間引き
 
-回帰Player、EarthToMoon、SolarSystemの3つのビルダーだけが、ビルドの間だけ共通の仕組み（`OmniBuildShaderScope`、`Assets/Omni/Editor/Build/`）でShader variantを外します。製品のPlayer Buildには適用しません（利用者のコードが実行時に探すShaderを落とす危険があるため）。各ビルダーは、対象Sceneと、理由つきで追加で残すShaderだけを渡します。
+回帰Player、EarthToMoon、SolarSystemの3つのビルダーだけが、ビルドの間だけ共通の仕組み（`OmniBuildShaderScope`、`Assets/Omni/Core/Editor/Build/`）でShader variantを外します。製品のPlayer Buildには適用しません（利用者のコードが実行時に探すShaderを落とす危険があるため）。各ビルダーは、対象Sceneと、理由つきで追加で残すShaderだけを渡します。
 
 - 残すShaderは`OmniBuildShaderClosure`が資産のパスと理由で求めます（名前は表示用）。理由は次のとおりです。
   - `scene`: Sceneをプレビューで開き、部品が実際に持つ資産への参照（prefabの上書きを反映した値）と、Sceneの直接の依存（skybox、Lighting DataなどScene自体の設定。置いたprefabの資産は除く）を起点に、`AssetDatabase.GetDependencies`で辿ったShader。Sceneファイルから全部辿ると、Scene側で上書きして使っていないprefabの元の値（例: Radialへ切り替えた回帰のTerrainの、元のURP `TerrainLit.mat`）まで数えてしまうため。prefabとの接続（`m_CorrespondingSourceObject`など）は辿らない。Sceneを開けないときはSceneファイルから全部辿る（fail-closed）。
@@ -325,7 +325,7 @@ Scene View hoverの現行構造では、`Omni.SceneView.Hover.Refresh`は静止�
   - `extra`: ビルダーが理由つきで足したShader。
 - 回帰Playerだけ、ビルドするSceneの全Terrainの`TerrainLayer`が4以下のとき、Terrain Shaderの`AddPassShader`（層が5以上のときだけ使う追加Pass用Shader。URP原本とRadial forkの両方）を残しません（`OmniBuildShaderRequest.SkipTerrainAddPassWhenLayersUpToFour`。Sceneを開いて層の数を読み、Terrainが無い、または5層以上が1つでもあれば残す）。層を実行時に足すSceneでは使えません。回帰の固定物は層が0です（`report-shader-closure`で、Add Passが2個外れることを確認済み）。
 - 3つのビルダーは、どのTerrainにも細部（detail prototype）が無いとき、Terrain細部・草のShader（URPグローバル設定の`UniversalRenderPipelineRuntimeTerrainShaders`）を残しません（`OmniBuildShaderRequest.SkipTerrainDetailShadersWhenNoDetails`。Terrainが無いときも残さない）。Terrainや細部を実行時に足すSceneでは使えません。
-- 目録（元 ↔ Radialの対応）の対応先は残しません（2026-09-29の判断。以前の`catalog-pair`を廃止）。目録で元とRadialを切り替えるのはEditor専用の`Omni.Converter`だけで、Playerには切り替えが無いためです。URP原本のShaderも、Sceneが実際に使えば`scene`で残るので、URP標準のTerrainを使うSceneは壊れません。なお目録（`Assets/Omni/Radial/Resources/OmniShaderCatalog.asset`）はResourcesにあり、目録の全Shaderを収録の正本としてPlayerへ入れます。開発用ビルドでは、残す集合に無いものはvariantを空にするのでコンパイルされません。
+- 目録（元 ↔ Radialの対応）の対応先は残しません（2026-09-29の判断。以前の`catalog-pair`を廃止）。目録で元とRadialを切り替えるのはEditor専用の`Omni.Converter`だけで、Playerには切り替えが無いためです。URP原本のShaderも、Sceneが実際に使えば`scene`で残るので、URP標準のTerrainを使うSceneは壊れません。なお目録（`Assets/Omni/Core/Radial/Resources/OmniShaderCatalog.asset`）はResourcesにあり、目録の全Shaderを収録の正本としてPlayerへ入れます。開発用ビルドでは、残す集合に無いものはvariantを空にするのでコンパイルされません。
 - 版が合わないとき: 目録の`UnityVersion`／`UrpVersion`が今のUnity／URPと一致しない、または目録が無いときは、**何も外さずに**警告を出します（除外は最適化であり、正しさの条件ではないためビルドは止めません）。目録はこの判定にだけ使います。
 - `Hidden/`の扱い: どの理由にも当たらない`Hidden/`のShaderは、`StripUnclassifiedHidden`がfalse（`OmniBuildShaderRequest`の既定）のとき外さずにログへ出します。3つのビルダーはすべてtrueです。回帰Playerは、前回のビルドでコンパイルされた`Hidden/`の109個のうち107個が理由を持ち、残る2個（`Hidden/Omni/EditorGridDepth`、`Hidden/VoxelizeShader`）がEditor専用であることを`report-shader-closure`で確認しました。デモ（2026-09-30）は、censusで理由なしに残っていた9個が、Terrainの無いSceneでのURP原本のTerrainと細部・草、Editor専用の2個、Shader GraphのFallbackだけであることを確認しました。同じ判断で、デモが手書きで残していたURP Lit/Unlit、Radial Unlit、`Custom/StencilOnly`もやめました（Playerに変換が無く、実行時に既定の材質を使うコードも無い。使うならSceneか`runtime-lookup`の理由で残る）。
 - デモ（EarthToMoon、SolarSystem）は、ビルドの間だけ URP 資産の Forward の Renderer を Forward+ にします（`OmniForwardPlusOnlyBuildScope`。カメラが Forward の Renderer を使う Scene では止まり、終わったら元の設定へ戻して保存します。戻すときは Renderer を資産パスから読み直し、戻せない Renderer があれば、戻せた分を戻してから LogError と例外でビルドを失敗させます。CosmicScale の preloadedAssets の戻しも同じ作り）。回帰 Player は Forward と Forward+ の両方を検証するので使いません。

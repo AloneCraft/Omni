@@ -10,10 +10,10 @@ URP 標準 Shader の生成結果だけを修正して対応してはならな�
 
 | 区分 | 正本 | 派生物または確認対象 | 保守ルール |
 | --- | --- | --- | --- |
-| 生成ルール | `Assets/Omni/Editor/Manager/Hlsl/HlslRewriteRules.cs`、`HlslRadialDepthRewrite.cs`、`HlslSidecarMaterializer.cs` | `Assets/Radial/Hlsl/Packages/.../LitForwardPass.hlsl`、`Assets/Radial/User/...` | URP の構造変更にはこの規則を更新し、anchor 不一致は Fail Closed にする。 |
-| 共通 HLSL 注入 | `Assets/Omni/Runtime/Sharders/RadialInject.hlsl` | 生成 Lit pass に含まれる `OmniRadial*` 関数 | 物理位置、Logical 方向、深度の変換規約はここを正本とする。 |
+| 生成ルール | `Assets/Omni/Core/Editor/Manager/Hlsl/HlslRewriteRules.cs`、`HlslRadialDepthRewrite.cs`、`HlslSidecarMaterializer.cs` | `Assets/Radial/Hlsl/Packages/.../LitForwardPass.hlsl`、`Assets/Radial/User/...` | URP の構造変更にはこの規則を更新し、anchor 不一致は Fail Closed にする。 |
+| 共通 HLSL 注入 | `Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl` | 生成 Lit pass に含まれる `OmniRadial*` 関数 | 物理位置、Logical 方向、深度の変換規約はここを正本とする。 |
 | 直接保守する設定 | `ProjectSettings/QualitySettings.asset`、`Assets/Settings/PC/PC_High.asset`、`Assets/Settings/PC/PC_High_Renderer.asset` | 実行時に Camera が選ぶ URP Renderer | Quality level の URP Asset 参照を空にしない。設定復旧を生成処理で代替しない。 |
-| 直接保守する検証 fixture | `Assets/Omni/Verification/Editor/LightingVerificationSceneBuilder.cs`、`Assets/Omni/Verification/Runtime/LightingVerificationCaptureService.cs` | Lighting Verification Scene、capture PNG、metrics | テスト fixture の変更は製品描画の修正と混同せず、何を観測するかを維持する。 |
+| 直接保守する検証 fixture | `Assets/Omni/Core/Verification/Editor/LightingVerificationSceneBuilder.cs`、`Assets/Omni/Core/Verification/Runtime/LightingVerificationCaptureService.cs` | Lighting Verification Scene、capture PNG、metrics | テスト fixture の変更は製品描画の修正と混同せず、何を観測するかを維持する。 |
 
 `Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl`（`OmniGeneratedAssetPaths.UserHlslRoot` の下。追跡しない生成物）は、URP 標準 source に生成ルールを適用した結果である。生成済みファイルを直接編集してはならない。例外が必要なら、先に生成器へ同じ変更を表せるかを検討し、再生成後も失われないことを検証する。
 

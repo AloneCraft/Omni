@@ -2,9 +2,9 @@
 
 ## 範囲
 
-Earth to Moon は、旧デモの見た目を全面刷新したデモである。赤道の島から軌道エレベーターで宇宙へ上がり、静止軌道で乗り換えて月面へ降りるまでを、Logical 座標と Radial 表示で連続的に扱う。Scene は `Assets/Omni/Demo/EarthToMoon/EarthToMoon.unity`。Scene、Runtime/Editor asmdef、テストが現在の実装状態の根拠であり、本書は構造と運用上の制約だけを記載する。
+Earth to Moon は、旧デモの見た目を全面刷新したデモである。赤道の島から軌道エレベーターで宇宙へ上がり、静止軌道で乗り換えて月面へ降りるまでを、Logical 座標と Radial 表示で連続的に扱う。Scene は `Assets/Omni/Demos/EarthToMoon/EarthToMoon.unity`。Scene、Runtime/Editor asmdef、テストが現在の実装状態の根拠であり、本書は構造と運用上の制約だけを記載する。
 
-2026-09-25 に受入(P11 WebGPU、P12 DX12)を通り、ユーザー判断で製品デモ(Build Settings の先頭、`OmniProductDemo.ScenePath`)にした(当時の名前は Earth to Moon 2)。2026-09-30 に旧デモを削除し、この名前(Earth to Moon)へ改めた。旧デモと共有していた部品(`Omni.PlanetSurface.Runtime`、月面の定義・材質・基礎データ、`SurfaceDetail.compute`、Starfield などの材質、音源)は `Assets/Omni/Demo/PlanetSurface/` とこのフォルダーへ移した。性能計測 Player(`OmniPerformancePlayerBuilder`)と検証用の `open-earth-to-moon-scene` は、この Scene を使う。
+2026-09-25 に受入(P11 WebGPU、P12 DX12)を通り、ユーザー判断で製品デモ(Build Settings の先頭、`OmniProductDemo.ScenePath`)にした(当時の名前は Earth to Moon 2)。2026-09-30 に旧デモを削除し、この名前(Earth to Moon)へ改めた。旧デモと共有していた部品(`Omni.PlanetSurface.Runtime`、月面の定義・材質・基礎データ、`SurfaceDetail.compute`、Starfield などの材質、音源)は `Assets/Omni/Demos/PlanetSurface/` とこのフォルダーへ移した。性能計測 Player(`OmniPerformancePlayerBuilder`)と検証用の `open-earth-to-moon-scene` は、この Scene を使う。
 
 ## 構成
 
@@ -12,7 +12,7 @@ Earth to Moon は、旧デモの見た目を全面刷新したデモである。
 - `EarthToMoonTetherModel` と、月側（本編 240 秒以降）の `EarthToMoonRideModel` は、旧デモと同じ値だった（旧デモとのパリティテストで固定していたが、旧デモの削除で外した）。地球側は、アンカー経度とパッド標高の分だけ意図的に異なる。
 - 倍精度と Logical Scalar の相互変換は `EarthToMoonScalarConversion` を使う。Radial.Runtime の同等 API は internal だからで、internal 実装との一致をテストで確認する。
 - 地球は PlanetSurface の天体(`EarthToMoonEarthSurface`、`Configuration/EarthSurface.asset`)として表示する。高さは NASA/GEBCO の陸標高(海面=0、起伏比0)に島の上書き層を重ねたもの、表示は `Shaders/EarthSurfaceLit.shader`(昼・夜の街明かり・陸海の反射差・雲の被覆・島)。天体座標(+Z北極、+Y経度0)はアンカー経度を親空間の+Zへ向ける回転で置く。施設パッドは海抜12m(`EarthPadElevation`)で、`EarthPoint` の高さ0はこの面である。地表に貼った雲画像は、画素までの距離15〜60kmで消す(近くでは地面の模様に見えるため。雲の立体表現はP7)。
-- 月面は PlanetSurface の共有資産（`Assets/Omni/Demo/PlanetSurface/` の `MoonProcedural.asset` / `.mat`、LOLA、SLDEM、`SurfaceDetail.compute`）を参照する。高さ正本は EarthToMoon 専用の組み立て(`EarthToMoonMoonSurface.CreateHeightSource`: SLDEM を到着地点の ±9.5 km で使い、`EarthToMoonMoonHeightSource` が生成クレーターの凹みを加える)。共有 core を拡張するときは opt-in とし、Earth to Moon の出力を変えない。
+- 月面は PlanetSurface の共有資産（`Assets/Omni/Demos/PlanetSurface/` の `MoonProcedural.asset` / `.mat`、LOLA、SLDEM、`SurfaceDetail.compute`）を参照する。高さ正本は EarthToMoon 専用の組み立て(`EarthToMoonMoonSurface.CreateHeightSource`: SLDEM を到着地点の ±9.5 km で使い、`EarthToMoonMoonHeightSource` が生成クレーターの凹みを加える)。共有 core を拡張するときは opt-in とし、Earth to Moon の出力を変えない。
 - 構造物(地上アンカー、テザー、クライマー、軌道施設、輸送船、月面到着施設)は旧デモの Primitive 部品を使わず、`EarthToMoonMeshKit` のローポリ手続きメッシュで生成する(`EarthToMoonSceneBuilder.Structures.cs`)。材質は `Tools/PrepareEarthToMoonSurfaces.py` が Poly Haven(CC0)から生成した PBR テクスチャ(`Textures/Structures`)を使う。地上フレームのキャビン通過域(x=4〜8m)と、冒頭の降下経路・搭乗路(方位270度±12度)は空ける。`EarthToMoonMeshKit.Ring` の切り欠きは区間単位なので、基部の16角形の環では236.25〜303.75度が抜ける。塔の芯の搭乗路側の面(247.5〜292.5度)は斜材を50mまで省き、その両側のフィン2枚も同じ高さまで省く(厚さ18mのフィンは芯の近くで重なり、省かないと搭乗路と冒頭の降下経路をふさぐ。`EarthToMoonWalkSurfaceTests.EarthAnchor` が生成メッシュで確認する)。塔は100m単位のモジュールに分ける。
 - Scene 内の Renderer が使う材質は、BRG sidecar 登録済みの Earth to Moon 共有材質か、`EarthToMoon/Materials` 配下の専用生成物だけとする。`EarthToMoonValidation` がこれを検査する。
 
@@ -92,12 +92,12 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 ## 資産とライセンス
 
 - 製品デモに含めてよいのは、CC0、NASA/NOAA の公開データ、手続き生成物、リポジトリ内のスクリプトから再生成できる生成物だけである。フォントは同梱しない(WebGPU 版の HUD は英語のみ。2026-09-25 に同梱した日本語フォントは、2026-10-10 のユーザー判断で削除した)。
-- Quixel（Fab）の素材は `Assets/Development/LocalOnly/Fab/` のローカル上書き層にだけ置く。製品パスからは参照しない。`Assets/Omni` は配布パッケージの対象だからである。
+- Quixel（Fab）の素材は `Assets/Omni/Development/LocalOnly/Fab/` のローカル上書き層にだけ置く。製品パスからは参照しない。`Assets/Omni` は配布パッケージの対象だからである。
 - 出典とライセンスは `ExternalData/EarthToMoon/sources.json`(元データ: URL、ライセンス、帰属、sha256)と `derived.manifest.json`(生成物: 加工条件、sha256)で管理する。元データは `Tools/Get-EarthToMoonOriginal.py` で `ExternalData/EarthToMoon/Originals/`(Git管理外)へ取得・検証し、地球テクスチャは `Tools/PrepareEarthToMoonEarth.py`、島の近景レイヤーは `Tools/PrepareEarthToMoonIsland.py` で生成する。島の高さ格子と焼き込みテクスチャは build が生成し、`Data/island.json` に記録する。
 
 ## 月面の足元
 
-- 月面は `Shaders/LunarSurfaceLit.shader`(`Materials/LunarSurface.mat`)で描く。`Assets/Omni/Demo/PlanetSurface/Shaders/ProceduralSurface.shader` の複製で、パス構造・Radial 契約・PlanetSurface の詳細は原本と同じ。原本と共有の `MoonProcedural.mat` は変更しない(材質はビルダーが値とキーワードを写して作る)。
+- 月面は `Shaders/LunarSurfaceLit.shader`(`Materials/LunarSurface.mat`)で描く。`Assets/Omni/Demos/PlanetSurface/Shaders/ProceduralSurface.shader` の複製で、パス構造・Radial 契約・PlanetSurface の詳細は原本と同じ。原本と共有の `MoonProcedural.mat` は変更しない(材質はビルダーが値とキーワードを写して作る)。
 - 近景(`Shaders/Common/E2LunarSurface.hlsl`。詳細層・足跡・轍・小石・岩の質感は 600 m 以内、小クレーターは後述のとおり距離によらない): 月面座標(到着施設を原点とする東・北)は島と同じく、カメラの月面座標(double から)と画素の Logical カメラ相対位置の和。詳細層(`Tools/PrepareEarthToMoonMoon.py`、Poly Haven CC0)は、基本のレゴリス(3 m、hex tiling)、細かい粒(0.6 m、30 m 以内)、塵に覆われた面(2 m、数十 m の斑)、足跡(2 m)、轍(2 m)。素材の色のばらつきは小さい(0.3〜1.6%)ので、色は持たずに平均 1 の輝度比を遠景の月面画像に掛ける。
 - 微小な自己影: 高さを太陽方向へ 2.5 cm ずつ 4 回たどり、太陽の高度角より高い所があれば影にする(太陽高度 12 度で 2 cm の凹凸が約 10 cm の影)。基準点とたどる先は同じ読み方(hex なし)の高さにそろえる(そろえないと黒い斑になった)。
 - 踏み荒らし: 到着施設の周り 128 m に足跡(形を主に、色は半分)と轍を混ぜ、0.92 倍に暗くする。
@@ -140,7 +140,7 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 - Edit Mode の撮影には、Play 開始時に初期化される要素（月面・地球の表面 LOD など）が写らない。受入画像は Play 中に撮る。
 - 受入の固定ショットは Play 中に `shot:<Sxx>`(`EarthToMoonShots`、現在は S1 島の空撮、S3 湾の砂浜の足元、S8 月面の足元、海の確認用 W1、雲の確認用 C1)で撮り、`Logs/EarthToMoon/Acceptance/<Sxx>.png` へ保存する。自由カメラを指定姿勢に置き、対象の天体の表面 LOD が落ち着く(作業段階が idle、または葉の数が 5 秒変わらない)まで待つ。待機中だけ対象の天体の LOD の更新予算を 40 ms に上げ、`PlanetSurfaceLod.FastRefinement` で補間なしに細分化を重ねる(収束後の形状は予算に依存しない)。月面も予算を上げないと、岩や詳細の生成が地形の作業を数秒止めた間に「葉の数が 5 秒変わらない」が成立し、level 2 のまま撮れた。応答の `surfaceReady` と `level` で収束の有無を確認する。
 - 歩行モードの受入(Play 中): `walk-place:<earth|moon>:<x>:<z>:<高さ>`(施設の局所座標へ自由カメラを置き、局所 -z を向ける)、`walk-start`、`walk-stop`、`walk-move:<前>:<右>:<秒>:<走り0|1>`(キー入力の代わりに移動入力を与える。毎フレームの更新と接地は実キーと同じ経路)、`walk-jump`、`walk-state`(足元の高さ、接地、局所座標、歩行面の高さ、目線の地表クリアランス)。形の食い違いの診断に `walk-ray:<earth|moon>:<x>:<y>:<z>:<dx>:<dy>:<dz>`(施設の生成メッシュとの交差)と `walk-look`(Logical のカメラから視野の格子方向へ、読み込み中の全メッシュとの交差)を使う。どちらも Logical の形を測るもので、描画空間の形は測らない。
-- 表示の不具合は段階 Scene で層ごとに切り分ける(`EarthToMoonStageBuilder`、`Assets/Development/Tests/Fixtures/EarthToMoonStages/Scenes/`)。E00 は本番 Scene の地上ステーション一式・Main Camera(大気合成なし)・太陽の複製で、地球表面 LOD、大気、HUD、Timeline、月を含まない。`stage-build:E00`(本番 Scene から作り直す)、`stage-play:E00`、`stage-pose:<x>:<y>:<z>:<yaw度>`(Main Camera を地上フレームの局所座標へ置く)、`stage-grab:<名前>`。層の切り替えには `hide:<名前>:<0|1>`(名前が一致する Renderer を隠す。Scene BRG では効かないので `brg:0` と組み合わせる)、`enable:<型名>:<0|1>`(Behaviour の有効・無効)、`mesh-upload:<名前>`(CPU 側のデータから GPU へ送り直す)を使う。
+- 表示の不具合は段階 Scene で層ごとに切り分ける(`EarthToMoonStageBuilder`、`Assets/Omni/Development/Tests/Fixtures/EarthToMoonStages/Scenes/`)。E00 は本番 Scene の地上ステーション一式・Main Camera(大気合成なし)・太陽の複製で、地球表面 LOD、大気、HUD、Timeline、月を含まない。`stage-build:E00`(本番 Scene から作り直す)、`stage-play:E00`、`stage-pose:<x>:<y>:<z>:<yaw度>`(Main Camera を地上フレームの局所座標へ置く)、`stage-grab:<名前>`。層の切り替えには `hide:<名前>:<0|1>`(名前が一致する Renderer を隠す。Scene BRG では効かないので `brg:0` と組み合わせる)、`enable:<型名>:<0|1>`(Behaviour の有効・無効)、`mesh-upload:<名前>`(CPU 側のデータから GPU へ送り直す)を使う。
 - 月への降下の記録(Play 中): `descent:<開始>:<終了>:<刻み>:<名前>[:<月面 LOD の予算 ms>]`。本編 230 秒から通常の速さで再生し、決めた本編時刻ごとに Game View の画面(`Logs/EarthToMoon/Captures/descent_<名前>_<時刻>.png`)と、月面 LOD の深さ・葉の数・作業段階・atlas の公開数・更新時間・分割の回数、カメラの地表からの高さ、画面中央の画素の大きさ(m)を `descent_<名前>.txt` に残す(Player の受入の `descent` と同じ手順。利用者が Editor で見る細分化の途中の絵を記録する)。予算の指定はシークで準備中の待機が終わった後に設定する(シークは予算を既定値へ戻す)。`moon-budget:<ms>` は月面 LOD の予算を変える(0 で既定値)。`lunar-debug:<N>` は月面の生成クレーターの診断表示(0=通常、1=生成クレーターなし、2=段の重みの合計、3=月面座標の有効フラグ)。
 - Play 中の診断専用コマンド: `fallback-active:<0|1>`(LOD 準備前の代替表示を非アクティブにする)、`warp:<0|1>`(Radial の写像の切り替え)、`brg:<0|1>`(Scene BRG と通常 Renderer の切り替え)、`grab:<名前>`(シークせず今のカメラを撮る)。写像なし・通常 Renderer では地球の表面 LOD が描かれないため、低高度の比較には使えない。status は代替表示の状態、島のカメラ座標、LOD の作業段階と予算、フレーム数を出す。
 - 共通の証拠規則は [Verification](../Verification.md) を参照する。
