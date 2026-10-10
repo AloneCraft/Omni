@@ -112,7 +112,7 @@ namespace Omni.CosmicScale{
             if(this.m_LanguageResolved){return;}
             this.m_LanguageResolved=true;
             string argument=CosmicScaleDirector.FindArgument(CosmicStrings.LanguageArgument,Environment.GetCommandLineArgs(),Application.absoluteURL);
-            CosmicStrings.Language=CosmicStrings.Resolve(argument,Application.systemLanguage==SystemLanguage.Japanese,!CosmicFonts.IsWeb&&CosmicFonts.JapaneseAvailable);
+            CosmicStrings.Language=CosmicStrings.Resolve(argument,Omni.Localization.OmniL10n.IsJapaneseEnvironment(),!CosmicFonts.IsWeb&&CosmicFonts.JapaneseAvailable);
         }
 
         private void Build(){

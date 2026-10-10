@@ -38,6 +38,14 @@ namespace Omni.EarthToMoon{
                 this.m_Shots[i-first]=new Shot{Time=t,Title=EarthToMoonRideModel.Titles[i],Caption=EarthToMoonRideModel.Captions[i]};
             }
         }
+        /// <summary>
+        /// 章番号(本編0〜10、確認区間は8〜10)。アセットに焼き込んだ見出しは日本語なので、表示は章番号から実行環境の言語で引き直します。
+        /// </summary>
+        public int ChapterAt(int index)=>(this.m_LunarPreview?EarthToMoonRideModel.PreviewFirstChapter:0)+index;
+        /// <summary>表示用の章名(実行環境の言語)。</summary>
+        public string TitleAt(int index)=>EarthToMoonRideModel.Title(this.ChapterAt(index));
+        /// <summary>表示用の字幕(実行環境の言語)。</summary>
+        public string CaptionAt(int index)=>EarthToMoonRideModel.Caption(this.ChapterAt(index));
         /// <summary>任意時刻のカメラ姿勢を純粋計算します。絶対位置はfloatへ変換しません。</summary>
         public void Sample(double time,out L.Position3 position,out L.Quaternion rotation){
             EarthToMoonRideModel.Frame frame=EarthToMoonRideModel.Evaluate(this.MainTime(time));

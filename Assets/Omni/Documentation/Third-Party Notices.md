@@ -26,7 +26,7 @@ Copyright © Unity Technologies ApS.
 
 同梱データの加工内容、寸法、SHA-256、座標規約はEarthToMoonのデータmanifestに記録されています。NASAの名称や識別標章は、NASAによるOmniの承認を意味しません。
 
-## Earth imagery, GEBCO elevation, Poly Haven textures and Noto Sans JP (Earth to Moon demo)
+## Earth imagery, GEBCO elevation and Poly Haven textures (Earth to Moon demo)
 
 `Assets/Omni/Demo/EarthToMoon`（と、これを読むSolarSystemデモの地球）の資産は、次の出典を加工したものです。取得元URL、SHA-256、加工条件は`ExternalData/EarthToMoon/sources.json`と`derived.manifest.json`に記録されています（`Tools/Get-EarthToMoonOriginal.py`、`Tools/PrepareEarthToMoonEarth.py`などで再生成できます）。
 
@@ -37,7 +37,6 @@ Copyright © Unity Technologies ApS.
 - 島・月面・施設の近景の質感、スキャン岩（`moon_01`〜`moon_04`、`moon_dusted_02`/`04`、`moon_macro_01`、`moon_flat_macro_01`、`moon_footprints_01`/`02`、`moon_track_01`、`moon_meteor_01`、`coast_sand_01`、`damp_beach_sand`、`rock_face`、`rocky_gravel`、`dry_ground_01`、`aerial_grass_rock`、`coral_gravel`、`concrete_floor_01`、`metal_plate`、`metal_plate_02`、`blue_metal_plate`、`painted_metal_shutter`、`worn_asphalt`、`moon_rock_01`〜`07`）: Poly Haven（<https://polyhaven.com>）。CC0 1.0（パブリックドメイン相当）で、帰属の表示は不要ですが、出典として記載します。
 - SolarSystemデモのBGM`Assets/Omni/Demo/SolarSystem/Audio/claimed_by_the_void_loop.mp3`: Vitalezzz, "Claimed by the Void"（ループ版） — <https://opengameart.org/content/claimed-by-the-void>。CC0 1.0（パブリックドメイン相当）で、帰属の表示は不要ですが、出典として記載します。
 - 音声`Audio/LunarScore.wav`と`Audio/CabinAmbience.wav`（キャビンの環境音）: AI（生成AI）により生成したものです。第三者の既存の音源やサンプルは含みません。
-- HUDの日本語フォント`UI/Fonts/EarthToMoonHudJP.ttf`: Noto Sans JP（weight 400）の部分集合。SIL Open Font License 1.1、ライセンス全文は`Assets/Omni/Demo/EarthToMoon/UI/Fonts/OFL.txt`です。
 
 NASAの名称や識別標章は、NASAによるOmniの承認を意味しません。
 
@@ -80,11 +79,3 @@ CosmicScaleデモは新しい外部の画像・動画・テクスチャを含み
 - CosmicHierarchyの天の川の円盤の大部分と、2MRSより遠い宇宙の網の点は、公表された密度モデル（指数円盤など）に沿った手続き生成の推定です。いて座A*への突入の場面は、NASA SVS 14576の演出を参考に、シュバルツシルト時空の光線追跡で独自に描いています。NASAの映像・画像は使っていません。
 
 NASA、ESAの名称や識別標章は、それらの機関によるOmniの承認を意味しません。
-
-## Noto Sans JP (Solar System demo, WebGL)
-
-`Assets/Omni/Demo/SolarSystem/Resources/SolarSystem/HudFont.ttf`は、Noto Sans JP（weight 400）の部分集合です（`Tools/Build-SolarSystemHudFont.py`が文言表の文字だけを取り出して作ります）。WebGLはOSのフォントを使えないためだけに同梱しており、デスクトップ版はOSの日本語フォントを使います。
-
-© 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
-
-SIL Open Font License, Version 1.1（<https://openfontlicense.org>）に従います。ライセンス全文は`Assets/Omni/Documentation/Licenses/NotoSansJP-OFL.txt`です。

@@ -7,7 +7,7 @@ namespace Omni.CosmicScale{
 
     /// <summary>
     /// CosmicScale の HUD の文言表（日英）。HUD が画面に出す文字列はこの表と <see cref="CosmicCatalog"/> の名前・説明だけです。
-    /// 2026-10-02 のユーザー判断: 既定は OS の言語、Windows は OS の日本語フォント、Web（WebGPU）版は英語のみ（Unity の Web プレイヤーは
+    /// 2026-10-02 のユーザー判断: 既定は実行環境の言語（Editor は Editor の言語、Player は OS の言語）、Windows は OS の日本語フォント、Web（WebGPU）版は英語のみ（Unity の Web プレイヤーは
     /// OS のフォントを読めず、フォントを同梱しないため）。英語の文字列は ASCII だけにします（組込みフォントで欠ける記号を出さない。テストで検査）。
     /// </summary>
     public static class CosmicStrings{

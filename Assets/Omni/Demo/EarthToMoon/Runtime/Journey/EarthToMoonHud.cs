@@ -68,16 +68,10 @@ namespace Omni.EarthToMoon{
         }
     }
 
-    /// <summary>EarthToMoon.unityのDemo HUD(UIDocument)。日本語字幕、章送り、月面帰還、Logical計測値を表示します。</summary>
+    /// <summary>EarthToMoon.unityのDemo HUD(UIDocument)。字幕(日英。実行環境の言語、Webは英語のみ)、章送り、月面帰還、Logical計測値を表示します。</summary>
     [ExecuteAlways]
     public sealed class EarthToMoonHud:MonoBehaviour{
         [SerializeField]private EarthToMoonDirector m_Director;
-        /// <summary>
-        /// OSのフォントがない環境(ブラウザのWebGPU版)で使う日本語フォント。Noto Sans JP(SIL Open Font License 1.1)の太さ400を
-        /// HUDに出うる文字だけに絞ったもの(UI/Fonts/EarthToMoonHudJP.ttf、Tools/Build-EarthToMoonHudFont.pyで作る)。
-        /// Windowsなどでは従来どおりOSのフォント(Yu Gothic、Meiryo)を使います。
-        /// </summary>
-        [SerializeField]private Font m_WebFont;
         private EarthToMoonWalker m_Walker;
         private VisualElement m_Root,m_Telemetry,m_Veil;
         private Label m_Mode,m_Chapter,m_Caption,m_Time,m_Metrics,m_Fps;
@@ -88,9 +82,8 @@ namespace Omni.EarthToMoon{
         private float m_SmoothedFrameSeconds;
         private bool m_PerformanceDiagnosticsHidden;
         internal static bool ShouldHidePerformanceDiagnostics(bool isEditor,float captureDeltaTime){return isEditor&&captureDeltaTime>0;}
-        public void Configure(EarthToMoonDirector director,Font webFont){this.m_Director=director;this.m_WebFont=webFont;}
-        /// <summary>同梱した日本語フォントを使うか(ブラウザではOSのフォントを読めないため)。</summary>
-        internal static bool UsesWebFont(RuntimePlatform platform,bool hasWebFont){return platform==RuntimePlatform.WebGLPlayer&&hasWebFont;}
+        public void Configure(EarthToMoonDirector director){this.m_Director=director;}
+        private static string T(string english,string japanese)=>EarthToMoonText.Tr(english,japanese);
         private void OnEnable(){this.Build();}
         private void OnDisable(){if(this.m_Director!=null){this.m_Director.FreeCameraEntered-=this.BlurSeek;}if(this.m_Font!=null){DestroyImmediate(this.m_Font);}this.m_Root=null;}
         private void BlurSeek(){this.m_Progress?.Blur();}
@@ -100,10 +93,11 @@ namespace Omni.EarthToMoon{
             this.m_Walker=this.m_Director.GetComponent<EarthToMoonWalker>();
             this.m_Root=doc.rootVisualElement;if(this.m_Root==null){return;}this.m_Root.Clear();
             this.m_Root.pickingMode=PickingMode.Ignore;
-            // OSのフォントから作ったものだけを所有し、OnDisableで破棄します(同梱したフォント資産は破棄しません)。
+            // 日本語のときだけOSのフォントを作り、OnDisableで破棄します。英語(Web・日本語以外の環境)はUnity内蔵のフォントで、所有しません。
             if(this.m_Font!=null){DestroyImmediate(this.m_Font);this.m_Font=null;}
-            Font font=this.m_WebFont;
-            if(!UsesWebFont(Application.platform,this.m_WebFont!=null)){this.m_Font=Font.CreateDynamicFontFromOSFont(new[]{"Yu Gothic","Meiryo","Arial"},20);font=this.m_Font;}
+            Font font;
+            if(EarthToMoonText.Japanese){this.m_Font=Font.CreateDynamicFontFromOSFont(new[]{"Yu Gothic","Meiryo","Arial"},20);font=this.m_Font;}
+            else{font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");}
             this.m_Root.style.unityFont=font;this.m_Root.style.color=new Color(0.9f,0.94f,0.97f);
             // 再生開始前の待機中は、粗い地表(海の上に浮いて見えるステーション)を見せないよう画面を覆います。HUDはこの上に描きます。
             this.m_Veil=new VisualElement();this.m_Veil.pickingMode=PickingMode.Ignore;this.m_Veil.style.position=Position.Absolute;
@@ -112,7 +106,7 @@ namespace Omni.EarthToMoon{
             VisualElement top=new VisualElement();EarthToMoonHudLayout.ConfigureTopLeft(top);
             top.pickingMode=PickingMode.Ignore;this.m_Root.Add(top);
             Label brand=Text("O M N I   /   0 . 1",16);brand.style.color=new Color(0.4f,0.88f,0.86f);top.Add(brand);
-            top.Add(Text("EARTH TO MOON",36));top.Add(Text("赤道の島から月面へ  /  ONE LOGICAL WORLD",14));
+            top.Add(Text("EARTH TO MOON",36));top.Add(Text(T("FROM AN EQUATORIAL ISLAND TO THE MOON  /  ONE LOGICAL WORLD","赤道の島から月面へ  /  ONE LOGICAL WORLD"),14));
             string gateText="EARTH TO MOON / P1 SKELETON";
             this.m_Mode=Text("CINEMATIC",14);EarthToMoonHudLayout.ConfigureTopRight(this.m_Mode,36);
             this.m_Mode.style.color=new Color(0.4f,0.88f,0.86f);this.m_Root.Add(this.m_Mode);
@@ -136,14 +130,14 @@ namespace Omni.EarthToMoon{
             bottom.RegisterCallback<PointerEnterEvent>(e=>this.m_Director.PointerOverUi=true);
             bottom.RegisterCallback<PointerLeaveEvent>(e=>this.m_Director.PointerOverUi=false);
             VisualElement row=new VisualElement();row.style.marginTop=8;bottom.Add(row);
-            this.AddButton(row,"再生 / 一時停止",()=>this.m_Director.TogglePause());
-            this.AddButton(row,"最初から再生",()=>this.m_Director.Replay());
-            this.AddButton(row,"自由カメラ / 浮遊",()=>this.m_Director.EnterFree());
-            this.AddButton(row,"演出へ復帰",()=>this.m_Director.ResumeCinematic());
-            this.m_Sequence=this.AddButton(row,"月側を確認",()=>{this.m_Director.SelectSequence(!this.m_Director.Definition.LunarPreview);this.m_Progress.highValue=(float)this.m_Director.Duration;});
-            this.AddButton(row,"計測値",()=>{this.m_Telemetry.style.display=DisplayStyle.Flex;});
+            this.AddButton(row,T("Play / Pause","再生 / 一時停止"),()=>this.m_Director.TogglePause());
+            this.AddButton(row,T("Replay","最初から再生"),()=>this.m_Director.Replay());
+            this.AddButton(row,T("Free cam / Float","自由カメラ / 浮遊"),()=>this.m_Director.EnterFree());
+            this.AddButton(row,T("Back to cinematic","演出へ復帰"),()=>this.m_Director.ResumeCinematic());
+            this.m_Sequence=this.AddButton(row,T("Check lunar side","月側を確認"),()=>{this.m_Director.SelectSequence(!this.m_Director.Definition.LunarPreview);this.m_Progress.highValue=(float)this.m_Director.Duration;});
+            this.AddButton(row,T("Telemetry","計測値"),()=>{this.m_Telemetry.style.display=DisplayStyle.Flex;});
             this.m_Time=Text("",13);this.m_Time.style.marginLeft=18;this.m_Time.style.flexShrink=0;this.m_Time.style.marginBottom=7;row.Add(this.m_Time);
-            Label help=Text("WASD 移動  ·  G 歩行  ·  Q/E 上下  ·  右ドラッグ 視点  ·  ホイール 速度  ·  Shift 加速  ·  Space 再生/停止  ·  R 最初から",13);
+            Label help=Text(T("WASD move  |  G walk  |  Q/E up/down  |  Right-drag look  |  Wheel speed  |  Shift boost  |  Space play/pause  |  R restart","WASD 移動  ·  G 歩行  ·  Q/E 上下  ·  右ドラッグ 視点  ·  ホイール 速度  ·  Shift 加速  ·  Space 再生/停止  ·  R 最初から"),13);
             bottom.Add(help);EarthToMoonHudLayout.ConfigureFooter(bottom,row,help);
             this.m_Telemetry=new VisualElement();EarthToMoonHudLayout.ConfigureTopRight(this.m_Telemetry,165);
             this.m_Telemetry.style.backgroundColor=new Color(0.01f,0.02f,0.03f,0.8f);this.m_Telemetry.style.paddingLeft=14;this.m_Telemetry.style.paddingRight=14;
@@ -161,32 +155,35 @@ namespace Omni.EarthToMoon{
             if(this.m_Root==null||UnityEngine.Time.realtimeSinceStartupAsDouble<this.m_NextUpdate){return;}
             this.m_NextUpdate=UnityEngine.Time.realtimeSinceStartupAsDouble+0.1;
             EarthToMoonDefinition d=this.m_Director.Definition;int index=d.IndexAt(this.m_Director.TimeSeconds);
-            this.m_Chapter.text=$"{index+1:00}  /  {d.Shots[index].Title}";
+            // 章名と字幕はアセットに焼き込んだ日本語ではなく、章番号から実行環境の言語で引きます。
+            this.m_Chapter.text=$"{index+1:00}  /  {d.TitleAt(index)}";
             if(this.m_Sequence!=null){
-                if(d.LunarPreview){this.m_Sequence.text="本編へ戻る";}else{this.m_Sequence.text="月側を確認";}
+                if(d.LunarPreview){this.m_Sequence.text=T("Back to main","本編へ戻る");}else{this.m_Sequence.text=T("Check lunar side","月側を確認");}
             }
-            this.m_Mode.text="本編 / 自動移動";if(d.LunarPreview){this.m_Mode.text="月側確認 / 自動移動";}this.m_Caption.text=d.Shots[index].Caption;
+            this.m_Mode.text=T("MAIN / AUTO","本編 / 自動移動");if(d.LunarPreview){this.m_Mode.text=T("LUNAR CHECK / AUTO","月側確認 / 自動移動");}this.m_Caption.text=d.CaptionAt(index);
             if(!this.m_Director.Playing){
-                if(d.LunarPreview){this.m_Mode.text="月側確認 / 一時停止";}else{this.m_Mode.text="本編 / 一時停止";}
+                if(d.LunarPreview){this.m_Mode.text=T("LUNAR CHECK / PAUSED","月側確認 / 一時停止");}else{this.m_Mode.text=T("MAIN / PAUSED","本編 / 一時停止");}
             }
-            if(this.m_Director.Free){this.m_Mode.text="自由カメラ / 浮遊";this.m_Caption.text="WASD・Q/Eで室内から外へ浮遊できます。地表から2km以内でGを押すと歩けます。「演出へ復帰」で同じ経路を戻ります。";}
+            if(this.m_Director.Free){this.m_Mode.text=T("FREE CAM / FLOAT","自由カメラ / 浮遊");this.m_Caption.text=T("Float out of the interior with WASD and Q/E. Press G within 2 km of the surface to walk. 'Back to cinematic' retraces the same path.","WASD・Q/Eで室内から外へ浮遊できます。地表から2km以内でGを押すと歩けます。「演出へ復帰」で同じ経路を戻ります。");}
             if(this.m_Director.Free&&this.m_Walker!=null){
                 if(this.m_Walker.Active){
-                    this.m_Mode.text="自由カメラ / 歩行";
-                    this.m_Caption.text="WASDで歩き、Shiftで走り、Spaceで跳びます。右ドラッグで見回し、Gで浮遊へ戻ります。";
-                    if(this.m_Walker.OnMoon){this.m_Caption.text="月面を歩いています(重力は地球の約1/6)。WASDで跳ねながら進み、Gで浮遊へ戻ります。";}
+                    this.m_Mode.text=T("FREE CAM / WALK","自由カメラ / 歩行");
+                    this.m_Caption.text=T("Walk with WASD, run with Shift, jump with Space. Look around with right-drag, press G to float again.","WASDで歩き、Shiftで走り、Spaceで跳びます。右ドラッグで見回し、Gで浮遊へ戻ります。");
+                    if(this.m_Walker.OnMoon){this.m_Caption.text=T("Walking on the Moon (gravity is about 1/6 of Earth's). Hop along with WASD, press G to float again.","月面を歩いています(重力は地球の約1/6)。WASDで跳ねながら進み、Gで浮遊へ戻ります。");}
                 }else if(this.m_Walker.LastRefusal.Length>0){
                     this.m_Caption.text=this.m_Walker.LastRefusal;
                 }
             }
-            if(this.m_Director.Returning){this.m_Mode.text="演出へ復帰中";this.m_Caption.text="記録した経路を戻っています。";}
-            if(this.m_Director.WarmingUp){this.m_Mode.text="準備中";this.m_Caption.text="地表の詳細を読み込んでいます。準備ができると再生を始めます。";}
+            if(this.m_Director.Returning){this.m_Mode.text=T("RETURNING TO CINEMATIC","演出へ復帰中");this.m_Caption.text=T("Retracing the recorded path.","記録した経路を戻っています。");}
+            if(this.m_Director.WarmingUp){this.m_Mode.text=T("PREPARING","準備中");this.m_Caption.text=T("Loading surface detail. Playback starts when ready.","地表の詳細を読み込んでいます。準備ができると再生を始めます。");}
             if(this.m_Director.WarmingUp){this.m_Veil.style.display=DisplayStyle.Flex;}else{this.m_Veil.style.display=DisplayStyle.None;}
             this.m_Progress.SetValueWithoutNotify((float)this.m_Director.TimeSeconds);
             this.m_Time.text=$"{this.m_Director.TimeSeconds:000.0} / {d.Duration:000} s";
             string surface=string.Empty;
-            if(this.m_Director.MoonSurface!=null){var lod=this.m_Director.MoonSurface.Diagnostics;surface=$"\n月面 LOD {lod.DeepestLevel}/{lod.DesiredLevel}  葉 {lod.LeafCount}  Renderer {lod.RendererCount}";}
-            this.m_Metrics.text=$"LOGICAL WORLD\n地表から {this.m_Director.EarthAltitude/1000:N2} km\n月面から {this.m_Director.Altitude:N2} m\n地球中心から {this.m_Director.DistanceFromEarth/1000:N1} km\n操作速度 {this.m_Director.Speed:N2} m/s{surface}";
+            if(this.m_Director.MoonSurface!=null){var lod=this.m_Director.MoonSurface.Diagnostics;surface=T($"\nMoon LOD {lod.DeepestLevel}/{lod.DesiredLevel}  leaves {lod.LeafCount}  Renderer {lod.RendererCount}",$"\n月面 LOD {lod.DeepestLevel}/{lod.DesiredLevel}  葉 {lod.LeafCount}  Renderer {lod.RendererCount}");}
+            this.m_Metrics.text=T(
+                $"LOGICAL WORLD\nAbove surface {this.m_Director.EarthAltitude/1000:N2} km\nAbove Moon {this.m_Director.Altitude:N2} m\nFrom Earth center {this.m_Director.DistanceFromEarth/1000:N1} km\nControl speed {this.m_Director.Speed:N2} m/s{surface}",
+                $"LOGICAL WORLD\n地表から {this.m_Director.EarthAltitude/1000:N2} km\n月面から {this.m_Director.Altitude:N2} m\n地球中心から {this.m_Director.DistanceFromEarth/1000:N1} km\n操作速度 {this.m_Director.Speed:N2} m/s{surface}");
         }
         /// <summary>瞬間値のちらつきを避けるため、非スケール時間を0.5秒の指数移動平均で表示します。</summary>
         private void UpdateFrameRate(){

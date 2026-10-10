@@ -54,6 +54,24 @@ namespace Omni.EarthToMoon{
             "惑星間距離から、再び人間スケールへ。",
             "ここは月面アンカーと一体になった到着施設です。",
             "ここからは自由カメラで観察できます。"};
+        /// <summary>英語の章名と字幕です。ASCIIだけにします(内蔵フォントで欠ける記号を出さない)。Web(WebGPU)は常にこちらです。</summary>
+        public static readonly string[] TitlesEnglish={"To the equatorial island","Riding the climber","Through the clouds","The sky turns black","To geostationary orbit","Transfer at the orbital station","From Earth to the Moon","The descent cabin on the Moon side","From the whole Moon to human scale","Arrival on the Moon","Free observation"};
+        public static readonly string[] CaptionsEnglish={
+            "On the equator in the Pacific. The road to space begins on an island ringed by a lagoon.",
+            "Drive wheels grip the ribbon and the climber rises along the tower.",
+            "At 2 km altitude you pass through the cloud layer. The sky is still deep blue.",
+            "The Karman line, 100 km up. The sky turns black and the atmosphere glows along Earth's limb.",
+            "About 36,000 km to geostationary orbit. Earth comes into view as a single sphere.",
+            "Through the connected passage, you transfer to the Earth-Moon transport ship.",
+            "The distance between Earth and Moon is not shortened. Only the travel time is shortened for the presentation.",
+            "From the facility on the Earth-facing side of the Moon, into the descent cabin.",
+            "From interplanetary distance back to human scale.",
+            "This is the arrival facility, built as one piece with the lunar anchor.",
+            "From here you can observe with the free camera."};
+        /// <summary>章の見出しを実行環境の言語で返します(アセットに焼き込んだ日本語ではなく、章番号から引きます)。</summary>
+        public static string Title(int chapter)=>EarthToMoonText.Japanese?Titles[chapter]:TitlesEnglish[chapter];
+        /// <summary>章の字幕を実行環境の言語で返します。</summary>
+        public static string Caption(int chapter)=>EarthToMoonText.Japanese?Captions[chapter]:CaptionsEnglish[chapter];
         /// <summary>LunarGate確認区間の最初の章番号です(本編265秒)。</summary>
         public const int PreviewFirstChapter=8;
 

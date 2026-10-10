@@ -91,7 +91,7 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
 
 ## 資産とライセンス
 
-- 製品デモに含めてよいのは、CC0、NASA/NOAA の公開データ、手続き生成物、リポジトリ内のスクリプトから再生成できる生成物だけである。例外として、WebGPU 版の HUD の日本語フォント(Noto Sans JP、SIL Open Font License 1.1、2026-09-25 のユーザー判断)を同梱する。ライセンス本文は `UI/Fonts/OFL.txt`、生成条件は `derived.manifest.json` に記録する。
+- 製品デモに含めてよいのは、CC0、NASA/NOAA の公開データ、手続き生成物、リポジトリ内のスクリプトから再生成できる生成物だけである。フォントは同梱しない(WebGPU 版の HUD は英語のみ。2026-09-25 に同梱した日本語フォントは、2026-10-10 のユーザー判断で削除した)。
 - Quixel（Fab）の素材は `Assets/Development/LocalOnly/Fab/` のローカル上書き層にだけ置く。製品パスからは参照しない。`Assets/Omni` は配布パッケージの対象だからである。
 - 出典とライセンスは `ExternalData/EarthToMoon/sources.json`(元データ: URL、ライセンス、帰属、sha256)と `derived.manifest.json`(生成物: 加工条件、sha256)で管理する。元データは `Tools/Get-EarthToMoonOriginal.py` で `ExternalData/EarthToMoon/Originals/`(Git管理外)へ取得・検証し、地球テクスチャは `Tools/PrepareEarthToMoonEarth.py`、島の近景レイヤーは `Tools/PrepareEarthToMoonIsland.py` で生成する。島の高さ格子と焼き込みテクスチャは build が生成し、`Data/island.json` に記録する。
 
@@ -172,7 +172,7 @@ Radial 描画では Unity のフォグを使わない。空気遠近は大気合
   - 体積雲を既定で有効にした後(2026-09-26、`chrome-2026-09-26T00-09-39-589Z`): 175.2 MB、コンソールのエラー 0 件、固定ショット 5 枚は NaN/Inf 0 個(WebGPU では体積雲を描かないので値は変わらない)。
   - 月のクレーターの分担・凹みと月面 LOD の追いつき予算の後(2026-09-26、`chrome-2026-09-26T14-08-50-725Z`): 177.1 MB、コンソールのエラー 0 件、固定ショット 5 枚は NaN/Inf 0 個。地球側の 4 枚(S1・S3・W1・C1)の平均輝度は変わらない。S8 は凹みで椀の内側の見え方が変わり、平均輝度 0.1685→0.1747、黒い画素 22.6%→17.7%。
   - WebGPU は同期の読み戻し(`ReadPixels`)に対応しないので、受入の撮影は `AsyncGPUReadback` で半精度の線形値を読む。
-  - ブラウザには OS のフォントがないので、HUD は WebGL のときだけ同梱の日本語フォント(`UI/Fonts/EarthToMoonHudJP.ttf`)を使う。手元の Noto Sans JP(可変フォント、SIL Open Font License 1.1、`UI/Fonts/OFL.txt`)から太さ 400 の静的フォントを作り、HUD に出うる文字(ASCII、かな、全角記号、実行時コード・設定・Timeline の文字)だけに絞る(`Tools/Build-EarthToMoonHudFont.py`、fonttools が必要、約 330 KB)。字幕を変えたら作り直す(`EarthToMoonHudTests` が字幕の全文字がフォントにあることを確かめる)。Windows などでは従来どおり OS のフォント(Yu Gothic)を使う。
+  - HUD の言語は実行環境に従う(`EarthToMoonText`、`OmniL10n.IsJapaneseEnvironment`): Editor は Editor の言語、Player は OS の言語、Web(WebGPU)は英語のみ。起動引数 `e2-lang=ja|en`(`-e2-lang=en` でも可)で上書きできる(Web は引数に関わらず英語)。Unity の Web プレイヤーはブラウザ・OS のフォントを読めず、フォントも同梱しないため。日本語のときだけ OS のフォント(Yu Gothic、Meiryo)、英語は Unity 内蔵のフォントを使う。章名と字幕はアセット(`Journey.asset`・`LunarGate.asset`)に日本語が焼き込まれているので、表示は章番号から `EarthToMoonRideModel.Title/Caption` で引き直す。英語の文字列は ASCII だけにする(`EarthToMoonHudTests` が検査)。
 - Windows 版は、既定では Standalone の品質(PC Low と PC High)の URP 資産の機能を合わせたシェーダーの組み合わせが入り、Radial Lit の ForwardLit が 9216 通りになって Omni の上限(8192)で止まった(当時は PC High に開発用の Renderer が入り、PC Low は Deferred だった)。ビルドの間だけ Standalone の品質を PC High だけにする(512 通り)。2026-10-01 に PC Low を削除したので、Standalone の品質は元から PC High だけになった。
 - P12 の計測(2026-09-25、`Logs/EarthToMoon/Player/d3d12-2026-09-25T10-24-07-645Z/`、D3D12、1920x1080 のウィンドウ、垂直同期なし、NVIDIA Lovelace): 通し再生 77258 フレーム、平均 4.68 ms、p95 11.43 ms、p99 13.41 ms(合格)、20 ms 超 4 フレーム、最大 1805.9 ms(300〜330 秒の区間)。この 1.8 秒の停止は exe の初回起動だけで起き、2 回目の起動では通し再生を 2 回続けても最大 25.4 ms と 16.8 ms(`d3d12-2026-09-25T10-33-23-132Z`)だった(未切り分け)。Player を新しい場所へ複製して起動しても再現しなかった(最大 30 ms、`d3d12-2026-09-25T12-43-50-528Z`。共有 Editor を開いたままの計測で、p95 は 13.33 ms)。新しくビルドした exe の初回だけの事象で、再現する手段がない。区間の p95 は冒頭 0〜60 秒が 13.3〜13.6 ms、上昇中は 3〜8 ms、月面到着(330 秒〜)が 14.8 ms。静止 1000 フレームは S3 が p95 14.44 ms、S8 が p95 19.18 ms(GPU 律速)。固定ショット 5 枚は NaN/Inf 0 個、黒つぶれなし。値は現時点の検証例である。
   - 再計測(2026-09-26、点状のノイズと月面のクレーターの修正後、`Logs/EarthToMoon/Player/d3d12-2026-09-25T16-16-41-403Z/`): 通し再生 81952 フレーム、p95 10.29 ms、p99 13.90 ms、20 ms 超 3 フレーム、最大 312.9 ms(300〜330 秒の区間、初回起動の事象と同じ区間)。月面到着後の区間 p95 16.07 ms。静止 S3 p95 13.55 ms、S8 p95 19.90 ms。固定ショット 5 枚は NaN/Inf 0 個。

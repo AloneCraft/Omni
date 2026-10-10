@@ -113,11 +113,11 @@ namespace Omni.EarthToMoon{
             double earth=double.PositiveInfinity,moon=double.PositiveInfinity;
             if(this.m_Earth!=null&&this.m_Earth.isActiveAndEnabled){earth=this.m_Earth.GetSurfaceClearanceMeters(p);}
             if(this.m_Moon!=null&&this.m_Moon.isActiveAndEnabled){moon=this.m_Moon.GetSurfaceClearanceMeters(p);}
-            if(Math.Min(earth,moon)>MaximumEntryClearance){this.LastRefusal="地表から2km以内でGを押すと歩けます。";return false;}
+            if(Math.Min(earth,moon)>MaximumEntryClearance){this.LastRefusal=EarthToMoonText.Tr("Press G within 2 km of the surface to walk.","地表から2km以内でGを押すと歩けます。");return false;}
             this.onMoon=moon<earth;
             double top=this.TopAt(p);
-            if(top>=EarthToMoonWalkSurface.SolidHeightMeters){this.LastRefusal="塔やテザーの真上では歩けません。少し離れてからGを押してください。";return false;}
-            if(!this.onMoon&&top<=0&&this.m_Earth.GetSurfaceHeightMeters(p)<=SeaLevel){this.LastRefusal="海の上では歩けません。島の上でGを押してください。";return false;}
+            if(top>=EarthToMoonWalkSurface.SolidHeightMeters){this.LastRefusal=EarthToMoonText.Tr("You cannot walk directly on top of the tower or tether. Move a little away and press G.","塔やテザーの真上では歩けません。少し離れてからGを押してください。");return false;}
+            if(!this.onMoon&&top<=0&&this.m_Earth.GetSurfaceHeightMeters(p)<=SeaLevel){this.LastRefusal=EarthToMoonText.Tr("You cannot walk on the sea. Press G over the island.","海の上では歩けません。島の上でGを押してください。");return false;}
             this.feet=top;this.verticalSpeed=0;this.grounded=true;this.look=false;
             this.m_Director.ExternalFreeMotion=true;this.Active=true;this.LastRefusal=string.Empty;
             this.m_Director.MoveFree(this.Project(p,this.feet),this.Level(EarthToMoonMath.UnityRotation(this.m_Director.CameraPose.LocalRotation),this.Up(p)));

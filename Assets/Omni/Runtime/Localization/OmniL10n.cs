@@ -208,6 +208,21 @@ namespace Omni.Localization {
             return source;
         }
 
+        /// <summary>
+        /// デモHUDの起動言語に使う「日本語環境か」です。Editorでは(Play中も)Omniの表示言語＝Editorの言語に追従し、
+        /// Playerでは実行環境(OS)の言語に従います。Web(WebGPU)は英語のみなので常にfalseです。
+        /// </summary>
+        public static bool IsJapaneseEnvironment() {
+            if(Application.platform==RuntimePlatform.WebGLPlayer) {
+                return false;
+            }
+#if UNITY_EDITOR
+            return CurrentLocale=="ja";
+#else
+            return Application.systemLanguage==SystemLanguage.Japanese;
+#endif
+        }
+
         /// <summary>ラベルとツールチップの両方を翻訳したGUIContentを返します。</summary>
         public static GUIContent TrContent(string label,string tooltip=null) {
             return new GUIContent(Tr(label),string.IsNullOrEmpty(tooltip)?string.Empty:Tr(tooltip));

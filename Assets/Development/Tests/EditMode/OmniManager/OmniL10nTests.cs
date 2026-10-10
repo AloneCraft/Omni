@@ -63,6 +63,18 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void IsJapaneseEnvironment()
+        {
+            //Editorではデモ起動言語がEditor(Omni表示言語)に追従し、日本語だけが真になることのテスト
+            OmniL10n.SetLocale("ja");
+            Assert.That(OmniL10n.IsJapaneseEnvironment(), Is.True);
+            OmniL10n.SetLocale("en");
+            Assert.That(OmniL10n.IsJapaneseEnvironment(), Is.False);
+            OmniL10n.SetLocale("fr");
+            Assert.That(OmniL10n.IsJapaneseEnvironment(), Is.False);
+        }
+
+        [Test]
         public void AvailableLocales()
         {
             {

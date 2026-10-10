@@ -84785,7 +84785,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonHud
   m_Director: {fileID: 518455710}
-  m_WebFont: {fileID: 12800000, guid: 7d5fa198f3154e5f910dad330700a092, type: 3}
 --- !u!114 &1716055887
 MonoBehaviour:
   m_ObjectHideFlags: 0

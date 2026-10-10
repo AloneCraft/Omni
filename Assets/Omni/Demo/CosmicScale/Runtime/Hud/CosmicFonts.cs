@@ -27,16 +27,18 @@ namespace Omni.CosmicScale{
         }
 
         private static Font s_Japanese;
-        private static bool s_Resolved;
+        private static bool s_Resolved,s_Created;
 
         /// <summary>日本語を表示できるフォント（Web とフォントの無い環境では null）。</summary>
         public static Font Japanese{
             get{
-                if(!s_Resolved){
+                // Domain Reload 無効の Editor では static が Play をまたいで残り、OS から作った動的フォントは Play の終了で破棄される。破棄されていたら作り直す。
+                if(!s_Resolved||(s_Created&&s_Japanese==null)){
                     s_Resolved=true;
                     if(Application.platform!=RuntimePlatform.WebGLPlayer){
                         string name=ChooseJapanese(Font.GetOSInstalledFontNames());
                         s_Japanese=name!=null?Font.CreateDynamicFontFromOSFont(name,DefaultSize):null;
+                        s_Created=s_Japanese!=null;
                     }
                 }
                 return s_Japanese;

@@ -207,6 +207,7 @@ namespace Omni.SolarSystem{
             this.AddButton(controls,SolarSystemStrings.Get("toggle.orbits"),()=>this.m_Director.OrbitsVisible=!this.m_Director.OrbitsVisible,96);
             this.AddButton(controls,SolarSystemStrings.Get("toggle.music"),()=>this.m_Director.MusicMuted=!this.m_Director.MusicMuted,72);
             this.m_NamedButtons["language"]=this.AddButton(controls,SolarSystemStrings.Get("toggle.language"),()=>this.SetLanguage(SolarSystemStrings.Language==SolarLanguage.Japanese?SolarLanguage.English:SolarLanguage.Japanese),120);
+            if(Application.platform==RuntimePlatform.WebGLPlayer){this.m_NamedButtons["language"].style.display=DisplayStyle.None;}
             this.m_TextureButton=this.AddButton(controls,"",()=>this.m_Director.CycleTextureQuality(),132);
             this.AddButton(controls,SolarSystemStrings.Get("toggle.tech"),()=>this.m_Director.TechVisible=!this.m_Director.TechVisible,96);
             this.m_NamedButtons["measure"]=this.AddButton(controls,SolarSystemStrings.Get("toggle.measure"),()=>{if(this.m_Director.MeasureActive){this.m_Director.CancelMeasure();}else{this.m_Director.BeginMeasure();}},84);
@@ -304,7 +305,7 @@ namespace Omni.SolarSystem{
                 this.m_LanguageResolved=true;
                 SolarSystemStrings.Language=SolarSystemStrings.Resolve(
                     SolarSystemDirector.FindArgumentValue(SolarSystemStrings.LanguageArgument,Environment.GetCommandLineArgs(),Application.absoluteURL),
-                    Application.systemLanguage==SystemLanguage.Japanese,SolarSystemFonts.JapaneseAvailable);
+                    Omni.Localization.OmniL10n.IsJapaneseEnvironment(),SolarSystemFonts.JapaneseAvailable);
                 this.m_Built=false;
             }
             if(this.m_Root==null||this.m_Root.childCount==0||!this.m_Built){this.Build();if(this.m_Root==null){return;}}
