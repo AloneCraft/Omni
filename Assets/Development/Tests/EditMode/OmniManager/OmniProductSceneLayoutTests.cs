@@ -34,6 +34,21 @@ namespace Omni.Editor.Tests
         private const string ModuleRoot=
             "Assets/Omni/Verification/Functions/Shaders/Modules";
 
+        // デモの配布物は Assets/Omni/Demo を丸ごと同梱します（Packaging/packages.json の demo.source）。
+        // 製品に含めない開発用のデモ（Asteria など）は Assets/Development に置き、ここへ残骸を残さないことを保証します。
+        // 2026-10-10: 初期の Asteria の寸法表が残っていてデモ配布物へ入る状態を、シーンだけを見る許可リストが拾えなかった。
+        [Test]
+        public void ProductDemoFolderHoldsOnlyProductDemos()
+        {
+            string[] folders=Directory.GetDirectories(Path.GetFullPath("Assets/Omni/Demo"))
+                .Select(path=>Path.GetFileName(path))
+                .OrderBy(name=>name)
+                .ToArray();
+            Assert.That(folders,
+                Is.SubsetOf(new[]{"CosmicScale","EarthToMoon","Materials","PlanetSurface","SolarSystem"}),
+                "Assets/Omni/Demo は製品のデモ配布物に丸ごと入ります。開発用のデモは Assets/Development に置いてください");
+        }
+
         [Test]
         public void ProductDemoScenesAreAllowListedAndStandardShadersStayInVerification()
         {
