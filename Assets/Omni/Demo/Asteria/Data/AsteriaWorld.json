@@ -18,7 +18,11 @@
     "earthMass": 5.9722e24,
     "lunarMass": 7.342e22,
     "stefanBoltzmann": 5.670374419e-8,
-    "day": 86400
+    "speedOfLight": 2.99792458e8,
+    "standardGravity": 9.80665,
+    "eddingtonLuminosityPerSolarMass": 1.26e31,
+    "day": 86400,
+    "year": 31557600
   },
   "star": {
     "name": "Asteria Primary",
@@ -28,6 +32,17 @@
     "radiusSolar": 0.75,
     "luminositySolar": 0.32,
     "effectiveTemperatureK": { "value": 5013, "provenance": "computed", "from": "luminosity, radius" }
+  },
+  "blackHole": {
+    "provenance": "sf",
+    "note": "合併で飛ばされてアンドロメダの外縁を放浪する巨大ブラックホール。主星はその周りを回る（Docs/Plans/AsteriaBlackHole.md）",
+    "massSolar": 9e9,
+    "eddingtonFraction": { "value": 4.5e-7, "provenance": "sf", "note": "円盤の色（ピーク約 1,640 K）を決める。文明の給餌が保つ" },
+    "irradianceAtPlanet": { "value": 937.0, "provenance": "sf", "note": "W/m2。暴走温室の余裕を地球と同じにする値" },
+    "starOrbitRadiusRs": { "value": 78.322, "provenance": "computed", "from": "irradianceAtPlanet, eddingtonFraction, massSolar" },
+    "starOrbitPeriodYears": { "value": 17.30, "provenance": "computed" },
+    "discInnerRs": 3,
+    "discOuterRs": 20
   },
   "planet": {
     "name": "Asteria",
@@ -44,9 +59,11 @@
       "topAltitude": { "value": 100000, "provenance": "estimated" }
     },
     "orbit": {
-      "semiMajorAxisAU": { "value": 0.5657, "provenance": "computed", "from": "Earth-equivalent insolation = sqrt(luminosity)" },
+      "semiMajorAxisAU": { "value": 1.48, "provenance": "sf", "note": "主星の見かけが太陽の 1/2（0.27°）になる距離。文明が 0.57 AU から移した（Docs/Plans/AsteriaOrbitalMining.md）" },
       "eccentricity": { "value": 0.02, "provenance": "estimated" },
-      "periodDays": { "value": 175.96, "provenance": "computed" }
+      "periodDays": { "value": 744.62, "provenance": "computed" },
+      "retrograde": { "value": 1, "provenance": "sf", "note": "主星がブラックホールを回る向きに対して逆行（主星のヒル圏の中で安定の余裕が大きい）" },
+      "originalSemiMajorAxisAU": { "value": 0.5657, "provenance": "sf", "note": "移す前の軌道（地球と同じ日射）。そのとき自転軸は軌道に対して 168°" }
     },
     "clouds": {
       "provenance": "estimated",
@@ -70,7 +87,9 @@
       "phaseAtEpochDeg": { "value": 0.0, "provenance": "sf", "note": "M4 で航路に合わせて決める" },
       "artSurfaceTemperatureC": -170,
       "artSurfaceTemperatureMeaning": "夜側の最低温度として表示する（2026-10-04 決定）",
-      "equilibriumTemperatureC": { "value": -87, "provenance": "computed", "from": "Bond albedo 0.8 at planet distance" },
+      "equilibriumTemperatureC": { "value": -95, "provenance": "computed", "from": "Bond albedo 0.8, star + black hole irradiance at planet distance" },
+      "recessionMetersPerYear": { "value": 0.70, "provenance": "sf", "note": "保守の機械が索で自転の採掘を続けている（自然なら約 0.04 m/年）" },
+      "tether": { "provenance": "sf", "note": "惑星とイシュアの L1 から垂らした索。下端はリング A の上を滑る摺動子", "l1FromPlanet": 170600000, "lowerEndRadius": 10400000, "sliderSpeed": 674 },
       "composition": "水氷・岩石・シリカ",
       "features": ["polar ice", "ice rifts", "few craters", "thin exosphere (H2O, Na)"],
       "terrain": { "provenance": "sf", "riftWidth": [2000, 10000], "riftDepth": [1000, 3000], "riftSpacing": 60000, "polarCapLatitudeDeg": 65, "craterDiameterMax": 40000 }
@@ -81,7 +100,7 @@
       "nameJa": "ノクティス",
       "radius": { "value": 320000, "provenance": "art" },
       "periodDays": { "value": 16.8, "provenance": "art" },
-      "semiMajorAxis": { "value": 265523532, "provenance": "computed", "from": "Kepler with planet GM; art value 780000 km was inconsistent and outside stable orbits (0.89 Hill radius)", "artValue": 780000000 },
+      "semiMajorAxis": { "value": 265523532, "provenance": "computed", "from": "Kepler with planet GM; art value 780000 km has period 84.6 d, inconsistent with 16.8 d", "artValue": 780000000 },
       "densityAssumed": { "value": 3000, "provenance": "estimated", "note": "岩石・金属・炭素質物質" },
       "mass": { "value": 4.1177e20, "provenance": "computed", "artLunarMasses": 0.02 },
       "inclinationDeg": { "value": 5.0, "provenance": "estimated" },
@@ -89,7 +108,7 @@
       "phaseAtEpochDeg": { "value": 140.0, "provenance": "sf", "note": "M4 で航路に合わせて決める" },
       "artSurfaceTemperatureC": -200,
       "artSurfaceTemperatureMeaning": "夜側の最低温度として表示する（2026-10-04 決定）",
-      "equilibriumTemperatureC": { "value": 1, "provenance": "computed", "from": "Bond albedo 0.06 at planet distance" },
+      "equilibriumTemperatureC": { "value": -11, "provenance": "computed", "from": "Bond albedo 0.06, star + black hole irradiance at planet distance" },
       "composition": "岩石・金属・炭素質物質",
       "features": ["old impact basins", "craters", "mining scars", "dark high-contrast terrain"],
       "terrain": { "provenance": "sf", "basinDiameter": [40000, 160000], "basinDepth": 4000, "basinRimHeight": 2000,
@@ -98,7 +117,7 @@
   ],
   "rings": {
     "provenance": "sf",
-    "note": "軌道リングは同期軌道（約40,480 km）より内側なので自然には支えられない。動的に支持された人工構造（SF）として扱う。",
+    "note": "軌道リングは同期軌道（約40,480 km）より内側なので自然には支えられない。動的に支持された人工構造（SF）として扱う。材料は昔の 3 つめの衛星の破片。A は索の摺動発電のレール（隙間は摺動子が跳ぶ区間）、B・C ははずみ車で、欠けは使い切った区間を解体した跡（端は隔壁）。",
     "truss": { "chords": 6, "bayLength": 4000 },
     "orbitalCitySection": { "width": 30000, "height": 8000 },
     "items": [
@@ -123,10 +142,10 @@
       { "innerAU": 0.30, "outerAU": 0.38, "inclinationDeg": -50, "ascendingNodeDeg": 150 }
     ],
     "brokenFraction": 0.7,
-    "debrisField": { "innerAU": 0.6, "outerAU": 1.2, "count": 1500, "sizeMin": 1000, "sizeMax": 20000 },
+    "debrisField": { "innerAU": 0.6, "outerAU": 1.2, "count": 1500, "sizeMin": 1000, "sizeMax": 20000, "note": "惑星を移したときの重力アシストの中継天体と、投げた質量の破片の帯" },
     "relay": {
-      "note": "主星とアステリアの L1 付近の送電中継。惑星の北極の中枢へ細いビームを送り続けている。",
-      "distanceFromPlanet": { "value": 881308000, "provenance": "computed", "from": "Hill radius (approximate L1 distance)" },
+      "note": "主星とアステリアの L1 付近の送電中継。惑星の北極の中枢へ細いビームを送り続けている（保守の電源の一つ。もう一つはイシュアの索）。",
+      "distanceFromPlanet": { "value": 2305762000, "provenance": "computed", "from": "Hill radius at planet orbit (approximate L1 distance)" },
       "arraySize": 40000,
       "beamTarget": "polarHub"
     }
@@ -246,11 +265,12 @@
   "scaleReferences": { "human": 1.8, "maintenanceAndroid": 2.1 },
   "story": {
     "provenance": "sf",
-    "shipElapsedYears": 49,
-    "outsideElapsedYears": 2540000,
+    "shipElapsedYears": { "value": 28.63, "provenance": "computed", "from": "1 g continuous acceleration with midpoint flip over distanceFromEarthLightYears" },
+    "outsideElapsedYears": { "value": 2530002, "provenance": "computed", "from": "1 g continuous acceleration with midpoint flip" },
+    "maximumLorentzFactor": { "value": 1.306e6, "provenance": "computed" },
     "distanceFromEarthLightYears": { "value": 2530000, "provenance": "sf", "note": "世界観資料の「253万光年」（アンドロメダ銀河）" },
     "civilizationEndedYearsBeforeArrival": { "value": 2500000, "provenance": "art", "note": "設定画の「250万年」は、文明が途絶えて無人のまま動き続けた年数と読む" },
-    "observedLightAgeAtArrivalYears": { "value": 5070000, "provenance": "computed", "from": "light travel time + outside elapsed time; Earth saw the civilization still alive" },
+    "observedLightAgeAtArrivalYears": { "value": 5060002, "provenance": "computed", "from": "light travel time + outside elapsed time; Earth saw the civilization still alive" },
     "groundLocalSolarTime": "16:30"
   }
 }
