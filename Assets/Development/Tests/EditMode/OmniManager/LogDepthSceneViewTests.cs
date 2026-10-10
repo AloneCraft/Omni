@@ -1316,18 +1316,40 @@ namespace Omni.Editor.Manager.Tests
             bool completed = false;
             bool succeeded = false;
             string report = null;
-            OmniExternalInputBridge.Request(
-                view, point, OmniExternalInputKind.MouseClick, 0, 0,
-                (ok, evidence) =>
-                {
-                    completed = true;
-                    succeeded = ok;
-                    report = evidence;
-                });
-            double deadline = EditorApplication.timeSinceStartup + 20.0;
-            while (!completed && EditorApplication.timeSinceStartup < deadline)
+            // 要求の間に他のアプリが前面を奪った回は、ブリッジが無効な入力として失敗を返します。
+            // クリックは選択を置き換えるだけなので、その回だけやり直します（上限3回）。
+            for (int focusAttempt = 0; focusAttempt < 3; focusAttempt++)
             {
-                yield return null;
+                int lossBefore = OmniExternalInputBridge.ForegroundLossCount;
+                revisionBefore = OmniInvariantMonitor.SelectionClickAppliedRevision;
+                completed = false;
+                succeeded = false;
+                OmniExternalInputBridge.Request(
+                    view, point, OmniExternalInputKind.MouseClick, 0, 0,
+                    (ok, evidence) =>
+                    {
+                        completed = true;
+                        succeeded = ok;
+                        report = evidence;
+                    });
+                double deadline = EditorApplication.timeSinceStartup + 20.0;
+                while (!completed && EditorApplication.timeSinceStartup < deadline)
+                {
+                    yield return null;
+                }
+                if (OmniExternalInputBridge.ForegroundLossCount == lossBefore)
+                {
+                    break;
+                }
+
+                TestContext.WriteLine(
+                    stage + ": foreground lost during the click " +
+                    $"({OmniExternalInputBridge.LastForegroundLossDescription}); retry {focusAttempt + 1}");
+                for (int frame = 0; frame < 3; frame++)
+                {
+                    view.Repaint();
+                    yield return null;
+                }
             }
             Assert.That(completed && succeeded, Is.True, stage + ": " + report);
 
@@ -2319,67 +2341,130 @@ namespace Omni.Editor.Manager.Tests
 
             float pixelsPerPoint = Mathf.Max(0.0001f, EditorGUIUtility.pixelsPerPoint);
             Vector2 startMouse = startAnchorGui / pixelsPerPoint;
-            Vector2 previousMouse = startMouse;
-            SendCameraCanvasEvent(
-                view, EventType.MouseDown, 2, startMouse, Vector2.zero);
-            Assert.That(OmniSceneNavigationGestureRouter.IsGestureActive(view), Is.True);
-
+            Quaternion startRotation = view.rotation;
             const int SampleCount = 16;
-            float maximumGuiError = 0f;
-            double maximumForwardError = 0d;
-            for (int sample = 1; sample <= SampleCount; sample++)
+            // 他のアプリが前面を奪うと、Omniは設計どおりPanを取り消して最後の姿勢を残します。
+            // その回は検証として無効なので、カメラを開始位置へ戻してやり直します（上限3回）。
+            for (int focusAttempt = 0; focusAttempt < 3; focusAttempt++)
             {
-                float fraction = sample / (float)SampleCount;
-                Vector2 mouse = startMouse + (totalPhysicalDelta * fraction / pixelsPerPoint);
-                Vector2 eventDelta = (mouse - previousMouse) * 2f;
+                if (focusAttempt > 0)
+                {
+                    Assert.That(
+                        Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                            view, startEye, startRotation),
+                        Is.True);
+                    for (int frame = 0; frame < 3; frame++)
+                    {
+                        view.Repaint();
+                        yield return null;
+                    }
+                }
+
+                int panLossBefore = OmniExternalInputBridge.ForegroundLossCount;
+                Vector2 previousMouse = startMouse;
+                bool interrupted = false;
+                float maximumGuiError = 0f;
+                double maximumForwardError = 0d;
                 SendCameraCanvasEvent(
-                    view, EventType.MouseDrag, 2, mouse, eventDelta);
-                previousMouse = mouse;
-                view.Repaint();
-                yield return null;
-                view.Repaint();
-                yield return null;
+                    view, EventType.MouseDown, 2, startMouse, Vector2.zero);
+                Assert.That(OmniSceneNavigationGestureRouter.IsGestureActive(view), Is.True);
+                for (int sample = 1; sample <= SampleCount; sample++)
+                {
+                    float fraction = sample / (float)SampleCount;
+                    Vector2 mouse = startMouse + (totalPhysicalDelta * fraction / pixelsPerPoint);
+                    Vector2 eventDelta = (mouse - previousMouse) * 2f;
+                    SendCameraCanvasEvent(
+                        view, EventType.MouseDrag, 2, mouse, eventDelta);
+                    previousMouse = mouse;
+                    view.Repaint();
+                    yield return null;
 
-                Vector2 expected = startAnchorGui + (totalPhysicalDelta * fraction);
-                Assert.That(
-                    OmniNavigationProjection.TryProject(
-                        view, state, anchorPosition, out _, out Vector2 actual, out _),
-                    Is.True);
-                float guiError = Vector2.Distance(actual, expected);
-                maximumGuiError = Mathf.Max(maximumGuiError, guiError);
-                Assert.That(
-                    guiError,
-                    Is.LessThanOrEqualTo(1f),
-                    "Self-centered Radial Perspective sample " + sample +
-                    ": expected=" + expected + ", actual=" + actual);
+                    bool processed = IsPanPointerProcessed(view, mouse - startMouse);
+                    if (OmniExternalInputBridge.ForegroundLossCount != panLossBefore)
+                    {
+                        interrupted = true;
+                        break;
+                    }
+                    Assert.That(
+                        processed,
+                        Is.True,
+                        "Self-centered Radial Perspective sample " + sample +
+                        ": the router did not apply the MouseDrag. " +
+                        DescribePanInterruption(view, panLossBefore));
 
-                Assert.That(
-                    Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
-                        view, out Omni.Logical.Position3 currentEye),
-                    Is.True);
-                Assert.That(
-                    Omni.Logical.Position3.TryDifference(
-                        currentEye, startEye, out Omni.Logical.Vector3 eyeDelta),
-                    Is.True);
-                Assert.That(
-                    Omni.Logical.Vector3.TryDot(
-                        eyeDelta, logicalForward, out Omni.Logical.Scalar forwardDelta),
-                    Is.True);
-                Assert.That(forwardDelta.TryToDouble(out double forwardMeters), Is.True);
-                maximumForwardError = System.Math.Max(
-                    maximumForwardError, System.Math.Abs(forwardMeters));
-                Assert.That(
-                    System.Math.Abs(forwardMeters),
-                    Is.LessThanOrEqualTo(0.001d),
-                    "Pan must not move the logical Eye along camera forward.");
+                    Vector2 expected = startAnchorGui + (totalPhysicalDelta * fraction);
+                    Assert.That(
+                        OmniNavigationProjection.TryProject(
+                            view, state, anchorPosition, out _, out Vector2 actual, out _),
+                        Is.True);
+                    float guiError = Vector2.Distance(actual, expected);
+                    maximumGuiError = Mathf.Max(maximumGuiError, guiError);
+                    Assert.That(
+                        guiError,
+                        Is.LessThanOrEqualTo(1f),
+                        "Self-centered Radial Perspective sample " + sample +
+                        ": expected=" + expected + ", actual=" + actual + ". " +
+                        DescribePanInterruption(view, panLossBefore));
+
+                    Assert.That(
+                        Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                            view, out Omni.Logical.Position3 currentEye),
+                        Is.True);
+                    Assert.That(
+                        Omni.Logical.Position3.TryDifference(
+                            currentEye, startEye, out Omni.Logical.Vector3 eyeDelta),
+                        Is.True);
+                    Assert.That(
+                        Omni.Logical.Vector3.TryDot(
+                            eyeDelta, logicalForward, out Omni.Logical.Scalar forwardDelta),
+                        Is.True);
+                    Assert.That(forwardDelta.TryToDouble(out double forwardMeters), Is.True);
+                    maximumForwardError = System.Math.Max(
+                        maximumForwardError, System.Math.Abs(forwardMeters));
+                    Assert.That(
+                        System.Math.Abs(forwardMeters),
+                        Is.LessThanOrEqualTo(0.001d),
+                        "Pan must not move the logical Eye along camera forward.");
+                }
+
+                SendCameraCanvasEvent(
+                    view, EventType.MouseUp, 2, previousMouse, Vector2.zero);
+                Assert.That(OmniSceneNavigationGestureRouter.IsGestureActive(view), Is.False);
+                if (!interrupted)
+                {
+                    TestContext.WriteLine(
+                        "Self-centered Radial Perspective MMB: maxGuiError=" + maximumGuiError +
+                        ", maxForwardError=" + maximumForwardError);
+                    yield break;
+                }
+
+                TestContext.WriteLine(
+                    "Self-centered Radial Perspective MMB: foreground lost during the pan " +
+                    $"({OmniExternalInputBridge.LastForegroundLossDescription}); retry {focusAttempt + 1}");
             }
 
-            SendCameraCanvasEvent(
-                view, EventType.MouseUp, 2, previousMouse, Vector2.zero);
-            Assert.That(OmniSceneNavigationGestureRouter.IsGestureActive(view), Is.False);
-            TestContext.WriteLine(
-                "Self-centered Radial Perspective MMB: maxGuiError=" + maximumGuiError +
-                ", maxForwardError=" + maximumForwardError);
+            Assert.Fail(
+                "Self-centered Radial Perspective MMB: another application took the foreground " +
+                "in every attempt (" + OmniExternalInputBridge.LastForegroundLossDescription + ").");
+        }
+
+        private static string DescribePanInterruption(SceneView view, int lossCountBefore)
+        {
+            string router =
+                OmniSceneNavigationGestureRouter.TryGetDiagnostics(view, out string diagnostic)
+                    ? diagnostic
+                    : "none";
+            return "gestureActive=" + OmniSceneNavigationGestureRouter.IsGestureActive(view) +
+                ", router=" + router +
+                ", foregroundLost=" + (OmniExternalInputBridge.ForegroundLossCount - lossCountBefore) +
+                " (" + OmniExternalInputBridge.LastForegroundLossDescription + ")";
+        }
+
+        private static bool IsPanPointerProcessed(SceneView view, Vector2 sentDelta)
+        {
+            return OmniSceneNavigationGestureRouter.TryGetActivePanPointerDeltaForTesting(
+                    view, out Vector2 processedDelta) &&
+                Vector2.Distance(processedDelta, sentDelta) <= 0.01f;
         }
 
         private static IEnumerator VerifyExternalMiddlePanPath(
@@ -2397,63 +2482,97 @@ namespace Omni.Editor.Manager.Tests
             Vector2 startMouse = startAnchorGui / pixelsPerPoint;
             Vector2 endMouse =
                 (startAnchorGui + totalPhysicalDelta) / pixelsPerPoint;
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    view, out Omni.Logical.Position3 startEye),
+                Is.True);
+            Quaternion startRotation = view.rotation;
             int panLossBefore = OmniExternalInputBridge.ForegroundLossCount;
-            bool hoverCompleted = false;
-            bool hoverSucceeded = false;
             string hoverReport = null;
-            OmniExternalInputBridge.Request(
-                view,
-                startMouse,
-                OmniExternalInputKind.MouseMove,
-                0,
-                0,
-                (ok, evidence) =>
-                {
-                    hoverCompleted = true;
-                    hoverSucceeded = ok;
-                    hoverReport = evidence;
-                });
-            double hoverDeadline = EditorApplication.timeSinceStartup + 20d;
-            while (!hoverCompleted && EditorApplication.timeSinceStartup < hoverDeadline)
-            {
-                view.Repaint();
-                yield return null;
-            }
-            Assert.That(hoverCompleted && hoverSucceeded, Is.True, hoverReport);
-            for (int frame = 0; frame < 2; frame++)
-            {
-                view.Repaint();
-                yield return null;
-            }
-            AssertForegroundKept(panLossBefore, "hover");
-            Assert.That(OmniSceneHover.TryGetTarget(view, out GameObject hovered), Is.True);
-            Assert.That(hovered, Is.SameAs(expectedTarget));
-
-            bool completed = false;
-            bool succeeded = false;
             string report = null;
-            OmniExternalInputBridge.RequestMiddleDrag(
-                view,
-                startMouse,
-                endMouse,
-                (ok, evidence) =>
+            // 他のアプリが前面を奪った回は、Omniが設計どおりPanを取り消すため検証として無効です。
+            // カメラを開始位置へ戻し、ホバーからやり直します（上限3回）。
+            for (int focusAttempt = 0; focusAttempt < 3; focusAttempt++)
+            {
+                if (focusAttempt > 0)
                 {
-                    completed = true;
-                    succeeded = ok;
-                    report = evidence;
-                });
-            double deadline = EditorApplication.timeSinceStartup + 20d;
-            while (!completed && EditorApplication.timeSinceStartup < deadline)
-            {
-                view.Repaint();
-                yield return null;
-            }
+                    TestContext.WriteLine(
+                        "External MMB: foreground lost during the gesture " +
+                        $"({OmniExternalInputBridge.LastForegroundLossDescription}); retry {focusAttempt}");
+                    Assert.That(
+                        Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                            view, startEye, startRotation),
+                        Is.True);
+                    for (int frame = 0; frame < 3; frame++)
+                    {
+                        view.Repaint();
+                        yield return null;
+                    }
+                }
 
-            Assert.That(completed && succeeded, Is.True, report);
-            for (int frame = 0; frame < 3; frame++)
-            {
-                view.Repaint();
-                yield return null;
+                panLossBefore = OmniExternalInputBridge.ForegroundLossCount;
+                bool hoverCompleted = false;
+                bool hoverSucceeded = false;
+                OmniExternalInputBridge.Request(
+                    view,
+                    startMouse,
+                    OmniExternalInputKind.MouseMove,
+                    0,
+                    0,
+                    (ok, evidence) =>
+                    {
+                        hoverCompleted = true;
+                        hoverSucceeded = ok;
+                        hoverReport = evidence;
+                    });
+                double hoverDeadline = EditorApplication.timeSinceStartup + 20d;
+                while (!hoverCompleted && EditorApplication.timeSinceStartup < hoverDeadline)
+                {
+                    view.Repaint();
+                    yield return null;
+                }
+                for (int frame = 0; frame < 2; frame++)
+                {
+                    view.Repaint();
+                    yield return null;
+                }
+                if (OmniExternalInputBridge.ForegroundLossCount != panLossBefore)
+                {
+                    continue;
+                }
+                Assert.That(hoverCompleted && hoverSucceeded, Is.True, hoverReport);
+                Assert.That(OmniSceneHover.TryGetTarget(view, out GameObject hoveredBefore), Is.True);
+                Assert.That(hoveredBefore, Is.SameAs(expectedTarget));
+
+                bool completed = false;
+                bool succeeded = false;
+                OmniExternalInputBridge.RequestMiddleDrag(
+                    view,
+                    startMouse,
+                    endMouse,
+                    (ok, evidence) =>
+                    {
+                        completed = true;
+                        succeeded = ok;
+                        report = evidence;
+                    });
+                double deadline = EditorApplication.timeSinceStartup + 20d;
+                while (!completed && EditorApplication.timeSinceStartup < deadline)
+                {
+                    view.Repaint();
+                    yield return null;
+                }
+                for (int frame = 0; frame < 3; frame++)
+                {
+                    view.Repaint();
+                    yield return null;
+                }
+                if (OmniExternalInputBridge.ForegroundLossCount != panLossBefore)
+                {
+                    continue;
+                }
+                Assert.That(completed && succeeded, Is.True, report);
+                break;
             }
 
             AssertForegroundKept(panLossBefore, "MMB pan");
@@ -2468,7 +2587,7 @@ namespace Omni.Editor.Manager.Tests
                 Is.LessThanOrEqualTo(1f),
                 "External MMB expected=" + expected + ", actual=" + actual +
                 ", evidence=" + report);
-            Assert.That(OmniSceneHover.TryGetTarget(view, out hovered), Is.True);
+            Assert.That(OmniSceneHover.TryGetTarget(view, out GameObject hovered), Is.True);
             Assert.That(hovered, Is.SameAs(expectedTarget));
             TestContext.WriteLine(
                 "External hover=" + hoverReport + "; MMB error=" + error +

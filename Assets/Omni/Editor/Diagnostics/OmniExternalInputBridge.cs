@@ -245,6 +245,8 @@ namespace Omni.Editor.Diagnostics
         private static int s_PublishAttemptCount;
         private static int s_RightDragObservationSequence;
         private static bool s_MouseUpObserved;
+        private static int s_MiddleDownCount;
+        private static int s_MiddleDragCount;
         private static string s_LastRightDragObservationKind;
         private static string s_LastPublishedRequestJson;
         private static bool s_RequestPublished;
@@ -581,6 +583,7 @@ namespace Omni.Editor.Diagnostics
             _ = TryDeleteIfExists(RightDragObservedPath);
             SceneView.beforeSceneGui -= ObserveMouseDown;
             SceneView.beforeSceneGui -= ObserveRightDrag;
+            OmniSceneNavigationGestureRouter.GestureInputObserved -= ObserveMiddleDrag;
             OmniSceneNavigationGestureRouter.GestureInputObserved -=
                 ObserveNavigationGestureInput;
             sceneView.rootVisualElement.UnregisterCallback<PointerDownEvent>(
@@ -607,6 +610,11 @@ namespace Omni.Editor.Diagnostics
             {
                 s_RightDragObservationSequence = 0;
                 SceneView.beforeSceneGui += ObserveRightDrag;
+            }
+            else if (kind == OmniExternalInputKind.MouseMiddleDrag)
+            {
+                ResetMiddleDragObservation();
+                OmniSceneNavigationGestureRouter.GestureInputObserved += ObserveMiddleDrag;
             }
             else if (kind == OmniExternalInputKind.MouseAltRightDragAcrossBoundary)
             {
@@ -1252,6 +1260,8 @@ namespace Omni.Editor.Diagnostics
             LastMouseUpObserved = s_MouseUpObserved;
             if (IsRightDragKind(s_Kind))
                 message += $"; editorDrags={LastObservedDragCount}; editorMouseUp={LastMouseUpObserved}";
+            if (s_Kind == OmniExternalInputKind.MouseMiddleDrag)
+                message += "; " + DescribeMiddleDragObservation();
             if (!string.IsNullOrEmpty(EvidenceDirectory) && !string.IsNullOrEmpty(s_RequestId))
             {
                 try
@@ -1282,6 +1292,7 @@ namespace Omni.Editor.Diagnostics
             SceneView.duringSceneGui -= CaptureAndPublishRequest;
             SceneView.beforeSceneGui -= ObserveMouseDown;
             SceneView.beforeSceneGui -= ObserveRightDrag;
+            OmniSceneNavigationGestureRouter.GestureInputObserved -= ObserveMiddleDrag;
             OmniSceneNavigationGestureRouter.GestureInputObserved -=
                 ObserveNavigationGestureInput;
             if (s_SceneView != null)
@@ -1332,6 +1343,46 @@ namespace Omni.Editor.Diagnostics
         {
             return float.IsFinite(rect.x) && float.IsFinite(rect.y) &&
                 float.IsFinite(rect.width) && float.IsFinite(rect.height);
+        }
+
+        // MMBドラッグは送りっぱなしなので、効かなかった回の切り分け用に、ルーターがPanとして
+        // 受理したMouseDownと適用したMouseDragの数を残します（成否は変えません）。
+        // MMBはルーターがbeforeSceneGuiより前に消費するため、beforeSceneGuiでは観測できません。
+        private static void ResetMiddleDragObservation()
+        {
+            s_MiddleDownCount = 0;
+            s_MiddleDragCount = 0;
+        }
+
+        private static void ObserveMiddleDrag(
+            SceneView sceneView,
+            OmniNavigationGestureKind kind,
+            EventType type)
+        {
+            if (!IsPending || s_Kind != OmniExternalInputKind.MouseMiddleDrag ||
+                !ReferenceEquals(sceneView, s_SceneView) ||
+                kind != OmniNavigationGestureKind.Pan)
+            {
+                return;
+            }
+
+            if (type == EventType.MouseDown)
+            {
+                s_MiddleDownCount++;
+            }
+            else if (type == EventType.MouseDrag)
+            {
+                s_MiddleDragCount++;
+            }
+        }
+
+        private static string DescribeMiddleDragObservation()
+        {
+            string router = s_SceneView != null &&
+                OmniSceneNavigationGestureRouter.TryGetDiagnostics(s_SceneView, out string diagnostic)
+                    ? diagnostic
+                    : "none";
+            return $"routerPan=down:{s_MiddleDownCount} drag:{s_MiddleDragCount}; router={router}";
         }
 
         private static void ObserveRightDrag(SceneView sceneView)

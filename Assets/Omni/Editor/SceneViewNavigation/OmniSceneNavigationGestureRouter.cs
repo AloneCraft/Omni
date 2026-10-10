@@ -180,6 +180,27 @@ namespace Omni.Editor.SceneViewNavigation
                 state.OverlayVisible;
         }
 
+        /// <summary>
+        /// 進行中のPanが最後に処理したMouseDragのGUI総移動量を返します。Panが途中で取り消された
+        /// （フォーカス喪失など）ことを、テストが姿勢の誤差と区別して検出するために使います。
+        /// </summary>
+        internal static bool TryGetActivePanPointerDeltaForTesting(
+            SceneView sceneView,
+            out Vector2 totalDelta)
+        {
+            totalDelta = default;
+            if (sceneView == null ||
+                !States.TryGetValue(sceneView, out RouterState state) ||
+                state.Gesture == null ||
+                state.Gesture.Kind != OmniNavigationGestureKind.Pan)
+            {
+                return false;
+            }
+
+            totalDelta = state.Gesture.Pointer.TotalDelta;
+            return true;
+        }
+
         /// <summary>Scene View回帰テスト向けに、表示proxyを含まないWheel状態を返します。</summary>
         internal static bool TryGetWheelStateForTesting(
             SceneView sceneView,
