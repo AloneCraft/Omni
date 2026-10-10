@@ -28,6 +28,8 @@ namespace Omni.Editor.Manager.Tests
         private Scene m_PreviousActiveScene;
         private bool m_PreviousAutomaticCheckSuppression;
         private string m_TemporaryAnchorPath;
+        private System.Func<MeshRenderer, int, Material, bool> m_PreviousUnmappedSceneMaterial;
+        private bool m_UnmappedSceneMaterialSaved;
 
         [OneTimeSetUp]
         public void OneTimeSetUp()
@@ -106,6 +108,14 @@ namespace Omni.Editor.Manager.Tests
         [SetUp]
         public void SetUp()
         {
+            // Editorは「永続資産でないMaterialはsidecarを作れない」として、そのRendererをScene BRGの候補から外す判定を
+            // 登録します（RadialSceneBrgUnmappedMaterialRegistration、9a63e998）。Light Probe空間の診断も同じ判定で
+            // そのRendererを対象外にします。このFixtureはメモリ上のMaterialを使い、確かめたいのは診断そのものなので、
+            // 判定はテスト中だけ外します（RadialSceneBatchRendererServiceTestsと同じ扱い）。退避はSetUpの最初に行います。
+            m_PreviousUnmappedSceneMaterial = ReadUnmappedSceneMaterialPredicate();
+            m_UnmappedSceneMaterialSaved = true;
+            RadialSceneBatchRendererExclusion.RegisterUnmappedSceneMaterial(null);
+
             m_PreviousActiveScene = SceneManager.GetActiveScene();
             m_PreviousMode = RadialBatchRendererRegistry.Mode;
             m_PreviousAutomaticCheckSuppression =
@@ -119,6 +129,14 @@ namespace Omni.Editor.Manager.Tests
         [TearDown]
         public void TearDown()
         {
+            if (m_UnmappedSceneMaterialSaved)
+            {
+                RadialSceneBatchRendererExclusion.RegisterUnmappedSceneMaterial(
+                    m_PreviousUnmappedSceneMaterial);
+                m_PreviousUnmappedSceneMaterial = null;
+                m_UnmappedSceneMaterialSaved = false;
+            }
+
             OmniLightProbeSpaceNotificationMonitor.ResetSessionStateForTests();
             RadialBatchRendererRegistry.Mode = m_PreviousMode;
 
@@ -787,6 +805,16 @@ namespace Omni.Editor.Manager.Tests
             SceneManager.MoveGameObjectToScene(owner, scene);
             owner.transform.position = position;
             return owner.transform;
+        }
+
+        private static System.Func<MeshRenderer, int, Material, bool> ReadUnmappedSceneMaterialPredicate()
+        {
+            System.Reflection.FieldInfo field = typeof(RadialSceneBatchRendererExclusion).GetField(
+                "s_UnmappedSceneMaterial",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            Assert.That(field, Is.Not.Null,
+                "RadialSceneBatchRendererExclusion.s_UnmappedSceneMaterial was not found.");
+            return (System.Func<MeshRenderer, int, Material, bool>)field.GetValue(null);
         }
 
         private MeshRenderer CreateRenderer(

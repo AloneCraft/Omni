@@ -625,6 +625,8 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ### LIGHT-PROBE-SPACE-001: Light Probe空間変換の対象範囲
 
+- 対応時期（ユーザー判断 2026-10-10）: Light Probeは**ver0.2で行う**。0.1.0には入れない。下の未対応（Legacy経路・`SkinnedMeshRenderer`・Light Probe Proxy Volume・補間sample位置）と、Terminalで消えたLight Probe空間の契約（22e8343c）は、ver0.2の作業として扱う。
+- 診断のテスト（`OmniLightProbeSpaceValidatorTests`）: 永続でないMaterialのRendererはScene BRGからもこの診断からも外れる（9a63e998）のが意図した設計。テストはメモリ上のMaterialを使うため、Fixtureの間だけその判定を外す（2026-10-10、ユーザー判断）。
 - 状態: `RadialLightProbeSampling` の空間変換はScene BRGのMeshRendererだけに入る。BRGを使わない経路（Legacy）のRendererと `SkinnedMeshRenderer` には入っていない。Light Probe Proxy Volumeは未対応。補間のsample位置はprobe anchorが無ければ物体のpivot（objectToWorldの平行移動）で、Unity標準のbounds中心とは異なる。いずれも画面では未確認。
 
 ### RADIAL-SAFE-002: 自己中心Radialのvarying補間補正
