@@ -225,7 +225,7 @@ namespace Omni.Editor.Build
         }
 
         /// <summary>
-        /// Assets/Omni/Development の Renderer を列挙した文言を返します。無ければ空文字列です。
+        /// Assets/Omni/Development と Assets/Omni/Experimental の Renderer を列挙した文言を返します。無ければ空文字列です。
         /// URP は資産内の全 Renderer の和で Shader variant を残すため、サンプル用 Renderer が製品の URP 資産に
         /// あると、使わない Shader までコンパイルされ、variant の上限も超えます。
         /// </summary>
@@ -236,7 +236,8 @@ namespace Omni.Editor.Build
             foreach ((string label, string path) in renderers)
             {
                 if (path != null &&
-                    path.StartsWith("Assets/Omni/Development/", StringComparison.Ordinal))
+                    (path.StartsWith("Assets/Omni/Development/", StringComparison.Ordinal) ||
+                     path.StartsWith("Assets/Omni/Experimental/", StringComparison.Ordinal)))
                 {
                     found.Append(found.Length == 0 ? string.Empty : ", ")
                         .Append(label).Append(" (").Append(path).Append(')');

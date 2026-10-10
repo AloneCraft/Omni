@@ -85,7 +85,7 @@ namespace Omni.Editor.Manager.Tests
             const string package = "#include \"Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl\"\n" +
                 "#include \"Assets/OmniObs/Other.hlsl\"\n";
 
-            Assert.IsTrue(OmniFingerprintText.TryNormalizeOmniRoot(development, "Assets/Omni", out string fromDevelopment));
+            Assert.IsTrue(OmniFingerprintText.TryNormalizeOmniRoot(development, "Assets/Omni/Core", out string fromDevelopment));
             Assert.IsTrue(OmniFingerprintText.TryNormalizeOmniRoot(package, "Packages/" + OmniProductPaths.PackageName,
                 out string fromPackage));
             Assert.AreEqual(fromDevelopment, fromPackage);
@@ -106,7 +106,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void OmniRootToken_InInput_Fails()
         {
-            Assert.IsFalse(OmniFingerprintText.TryNormalizeOmniRoot("#include \"{omni}/X.hlsl\"\n", "Assets/Omni",
+            Assert.IsFalse(OmniFingerprintText.TryNormalizeOmniRoot("#include \"{omni}/X.hlsl\"\n", "Assets/Omni/Core",
                 out string result));
             Assert.IsNull(result);
             Assert.IsFalse(OmniFingerprintText.TryNormalizeOmniRoot("x", "", out result), "根が無ければ置き換えられません。");
