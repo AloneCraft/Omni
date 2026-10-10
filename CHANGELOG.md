@@ -2,6 +2,10 @@
 
 All notable changes to Omni are listed here. The release workflow copies the section of the tagged version into the GitHub Release notes (a release tag `vX.Y.Z` needs a `## [X.Y.Z]` section).
 
+## [Unreleased]
+
+- Omni Core: `ExternalDrawPaths.Register` lets render paths outside the collected Renderers (for example GPU-driven custom draws) join the per-camera preparation without writing their own camera packet.
+
 ## [0.1.0]
 
 First public release.

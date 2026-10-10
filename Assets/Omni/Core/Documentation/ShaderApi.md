@@ -12,6 +12,15 @@
 
 変換したShaderの深度Passと色PassはShader Model 4.5（OpenGL ES 3.1相当）を必要とします。WebGL 2とOpenGL ES 3.0では動かないため、RadialCameraを含むPlayer buildはビルド時に止まります。写像・深度・Lighting dataの契約は品質レベルによって変わりません。
 
+## 外部描画経路
+
+Omniが収集するRenderer・Terrain・BRGの外で描く経路（GPU駆動の独自drawなど）は、次の公開APIだけで接続する。独自のcamera packet writerは作らない。
+
+- `Omni.ExternalDrawPaths.Register(Func<ExternalDrawRequirements>)`: Camera準備へ要件を登録する。`CameraPacket`はCamera別packetを有効にし、`SceneViewContent`はScene Viewへ実ジオメトリを提出することを宣言する（Camera別packetも有効にする）。BRG用のcamera-relative instance dataは要求できない。providerはCameraごとにメインスレッドで呼ばれ、例外を出すと自己解除される。
+- `Omni.RadialViewRegistry.TryGetCurrent(EntityId, out ViewSnapshot)`: 描画中Cameraの`WarpCenter`（Logical）、`GpuFrame`、Logical錐台、near／farを読む。
+- `Omni.Rendering.Radial.DrawTransform.TryCreate(in Position3, in RenderPose, out DrawTransform)`: `WarpCenter`と物体のLogical姿勢から、物体ごとの変換（mantissa／exponent）を作る。`RenderPose.TryCreate`でLogical値から姿勢を作れる。
+- `RadialGlobalRenderSystem.WriteRadialTransformParameters`と`WriteGpuFrameParameters`: 上の値をdrawごとのMaterialPropertyBlockへ書く。precise物体のShader（`RadialInject.hlsl`の非DOTS経路）は、この物体ごとの値だけで写像・深度・物理Lighting dataを解く。
+
 ## 実在includeと入口
 
 - `Assets/Omni/Core/Runtime/Sharders/RadialWarpNode.hlsl`: Shader GraphのCustom Function入口。`RadialKeepObjectPosition_float`、`RadialGetLogicalViewDirection_float`、`RadialPreserveEmission_float`、`RadialPreserveDecalAlpha_float`、`RadialPreserveFullscreenColor_float`、`RadialFullscreenDepth_float`を公開する。`half`版も同名で用意されている。`RadialPreserveFullscreenColor`は色を変えない恒等ノードで、Fullscreen GraphのScene Depthを物理の値へ戻す置換を有効にする。`RadialFullscreenDepth`はFullscreen GraphのDepth Writeが書く物理の深度を写像後の深度へ直す（Mode 0=Eye、1=Linear01、2=Raw）。この2つは変換器がGraphへ自動で挿入する。
