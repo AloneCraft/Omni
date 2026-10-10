@@ -25,10 +25,32 @@ namespace Omni.Editor.Manager.Tests
         private readonly List<string> m_TemporaryScenePaths = new();
         private readonly List<string> m_TemporaryAssetFolders = new();
         private Scene m_PreviewScene;
+        private System.Func<MeshRenderer, int, Material, bool> m_PreviousUnmappedSceneMaterial;
+        private bool m_UnmappedSceneMaterialSaved;
+
+        [SetUp]
+        public void SetUp()
+        {
+            // Editorは「永続資産でないMaterialはsidecarを作れない」として、そのRendererをScene BRGの候補から外す判定を
+            // 登録します（RadialSceneBrgUnmappedMaterialRegistration、9a63e998）。このFixtureはメモリ上のMaterialで
+            // 収集の規則そのものを確かめるので、判定はテスト中だけ外します（RadialSceneBatchRendererServiceTestsと同じ扱い）。
+            // 退避はSetUpの最初に行います。
+            m_PreviousUnmappedSceneMaterial = ReadUnmappedSceneMaterialPredicate();
+            m_UnmappedSceneMaterialSaved = true;
+            RadialSceneBatchRendererExclusion.RegisterUnmappedSceneMaterial(null);
+        }
 
         [TearDown]
         public void TearDown()
         {
+            if (m_UnmappedSceneMaterialSaved)
+            {
+                RadialSceneBatchRendererExclusion.RegisterUnmappedSceneMaterial(
+                    m_PreviousUnmappedSceneMaterial);
+                m_PreviousUnmappedSceneMaterial = null;
+                m_UnmappedSceneMaterialSaved = false;
+            }
+
             if (m_PreviewScene.IsValid())
             {
                 EditorSceneManager.ClosePreviewScene(m_PreviewScene);
@@ -1739,6 +1761,16 @@ namespace Omni.Editor.Manager.Tests
             };
             m_Materials.Add(material);
             return material;
+        }
+
+        private static System.Func<MeshRenderer, int, Material, bool> ReadUnmappedSceneMaterialPredicate()
+        {
+            FieldInfo field = typeof(RadialSceneBatchRendererExclusion).GetField(
+                "s_UnmappedSceneMaterial",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(field, Is.Not.Null,
+                "RadialSceneBatchRendererExclusion.s_UnmappedSceneMaterial was not found.");
+            return (System.Func<MeshRenderer, int, Material, bool>)field.GetValue(null);
         }
 
         private Material CreateMaterial(string name)
