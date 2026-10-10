@@ -181,7 +181,9 @@ namespace Omni.Editor.Manager.Tests
                     parameters.RadialScale = 1;
                     parameters.Mode = 0f;
                     parameters.LinearRadius = 0;
-                    parameters.Log2ViewScale = 40;
+                    // Q95.32（量子 2^-32）のころの log2(M) = 40 と同じ写像の位置になるよう、量子が小さくなった分だけ M を大きくします
+                    // （OrbitAcrossQuantumBoundariesの曲線と同じ読み替え）。
+                    parameters.Log2ViewScale = 40 + Omni.Logical.Precision.FractionalBits - 32;
                     Assert.That(RadialGlobalRenderSystem.TryCreateCameraScopedRadialTransform(
                         view.camera, source, context, sphere.transform, out var transform), Is.True);
                     var block = new MaterialPropertyBlock();
@@ -244,6 +246,9 @@ namespace Omni.Editor.Manager.Tests
             logical.LocalScale = new Omni.Logical.Vector3(Number(diameter * Quantum), Number(diameter * Quantum), Number(diameter * Quantum));
             logical.LocalPosition = new Omni.Logical.Vector3(Scalar.Zero, Scalar.Zero, Number(distance * Quantum));
             center = new Position(logical.LocalPosition);
+            // 2回目のFは近いフレームです。近いフレームは遠いフレームの距離で頭打ちになるので
+            // （SceneViewEditingNavigation.TryCapNearFrameAtFarFrame）、Eyeは球の近く（数十量子）に残ります。
+            // 頭打ちが無いとEyeは固定Near Clipの余白（約3cm）まで離れ、球は画素未満になります。
             Assert.That(Controller.FocusSelection(view), Is.True);
             Assert.That(Controller.FocusSelection(view), Is.True);
             Assert.That(Controller.TryGetCameraPosition(view, out eye), Is.True);

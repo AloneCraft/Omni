@@ -95,6 +95,9 @@ namespace Omni.Logical
             return true;
         }
 
+        /// <summary>遠いフレームで対象を収める倍率（直径に対する、画角の狭い側での余白込みの比）です。</summary>
+        private const float FarFrameEditingScale = 0.6f;
+
         private static bool FocusEditingSelection(SceneView view)
         {
             if (Selection.gameObjects.Length == 0 || !TryGetState(view, out var state) ||
@@ -115,9 +118,10 @@ namespace Omni.Logical
             bool useNear = ResolveNextFocusFrame(state, focusIdentity);
             // SceneViewの保存画角は縦横の狭い側の画角です（縦長Viewでも同じ余白）。
             float limitingAngle = halfFov;
-            float frameScale = useNear ? 0.15f : 0.6f;
+            float frameScale = useNear ? 0.15f : FarFrameEditingScale;
             if (!ScaleEditing(diameter, frameScale / Mathf.Sin(limitingAngle), out var distance) ||
                 (useNear && !TryKeepNearFrameOutsideDiameter(diameter, distance, out distance)) ||
+                (useNear && !TryCapNearFrameAtFarFrame(diameter, limitingAngle, ref distance)) ||
                 !TryGetCameraPosition(view, out var oldEye)) return false;
             var bookmark = new EditingViewBookmark(view, state, oldEye);
             if (!TryPlaceEditingView(view, focus, distance, view.rotation)) return false;
@@ -139,6 +143,21 @@ namespace Omni.Logical
                 Selection.activeGameObject,
                 true,
                 $"frame={(useNear ? "near" : "far")}, size={view.size:G9}, distance={distance}");
+            return true;
+        }
+
+        /// <summary>
+        /// 近いフレームの距離を、同じ対象の遠いフレームの距離以下に抑えます。近いフレームの最小距離
+        /// （<see cref="TryKeepNearFrameOutsideDiameter"/>、固定Near Clipの余白）は対象の大きさに依らないため、
+        /// 小さい対象（既定の画角60°では直径＝Boundsの対角線が約4.5cm未満。画角が狭いほど閾値は小さい）では
+        /// 遠いフレームより遠くなり、2回目のFで離れて対象が点以下になりました。
+        /// </summary>
+        private static bool TryCapNearFrameAtFarFrame(
+            in Omni.Logical.Scalar diameter, float limitingAngle, ref Omni.Logical.Scalar nearDistance)
+        {
+            if (!ScaleEditing(diameter, FarFrameEditingScale / Mathf.Sin(limitingAngle),
+                    out Omni.Logical.Scalar farDistance)) return false;
+            if (farDistance < nearDistance) nearDistance = farDistance;
             return true;
         }
 

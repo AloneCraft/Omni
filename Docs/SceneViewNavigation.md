@@ -23,7 +23,7 @@
 
 | 操作 | 現在の契約 |
 | --- | --- |
-| FまたはHierarchyダブルクリック | 標準表示、設定元カメラ基準の対数表示、Scene View自己中心対数表示のすべてで、UnityのグローバルSelectionが指す対象をフレーミングします。GameObjectを持たないEntity選択は`EntitySelectionProxy`を維持したまま登録済みAdapterでLogical対象へ接続します。同じLogical所有者への繰返しは`far → near → far`を交互に適用し、入力ごとの適用回数を一度だけ確定します。サイクル状態はScene Viewごとに独立します。 |
+| FまたはHierarchyダブルクリック | 標準表示、設定元カメラ基準の対数表示、Scene View自己中心対数表示のすべてで、UnityのグローバルSelectionが指す対象をフレーミングします。GameObjectを持たないEntity選択は`EntitySelectionProxy`を維持したまま登録済みAdapterでLogical対象へ接続します。同じLogical所有者への繰返しは`far → near → far`を交互に適用し（Scene View自己中心対数表示では、近いフレームを遠いフレームより遠くしません。近いフレームの最小距離＝固定Near Clipの余白が遠いフレームの距離を超える小さい対象では、2回目のFも同じ距離です。標準表示と設定元カメラ基準の対数表示は実際のNear面の余白を優先し、この上限を持ちません）、入力ごとの適用回数を一度だけ確定します。サイクル状態はScene Viewごとに独立します。 |
 | Wheel | 現在の投影・Near・Logicalカメラ条件を保ったまま接近または離脱します。非GameObject選択のresolverが現在の表示空間でLogical対象を解決した場合は、その中心と全直径をNavigation Anchorに使います。resolverが選択を所有しつつ`DeferToUnity`を返したStandard表示ではUnity標準ズームへ委譲し、その結果だけをLogical状態へ吸収します。入力前後の数値だけでなく見かけの変化を検証します。 |
 | Pointer hover | Scene canvas上のポインター先端にある最前面Rendererだけを、選択を変更せずシアン2 GUIポイントで縁取ります。輪郭はGPU Pickingと同じ投影・深度で、ホバー対象だけを描いた専用IDマスクの外形から合成します（手前の物体による遮蔽は無視するため、遮蔽の境界が点描状の輪郭になりません）。UI上、背景、View外では消します。視点操作中（Orbit／Dolly／RMB回転・飛行／Wheel連続入力、およびScene Viewの補間などで視点が連続して動いている間）は判定を止めて輪郭を外し、動きが止まった後に1回だけ判定します。Panは開始時に掴んだ対象へ固定します。 |
 | MMB drag | 押下画素の最前面Rendererと表面点をGPU ID Pickingとワープ後三角形交差で確定し、その表面点をカーソル総移動量へ1:1で追従させます。物体は動かさずLogical視点を開始状態から絶対計算します。背景Hitだけは現在のPivotで通常パンし、`Unavailable`では開始しません。 |

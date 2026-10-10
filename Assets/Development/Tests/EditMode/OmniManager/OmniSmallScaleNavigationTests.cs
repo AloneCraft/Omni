@@ -67,6 +67,42 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(second, Is.EqualTo(first), "Fを繰り返しても極小対象から遠ざからないこと。");
         }
 
+        /// <summary>
+        /// 同じ対象へのFは遠いフレームと近いフレームを交互にしますが、近いフレームが遠いフレームより
+        /// 遠くなってはいけません。近いフレームの最小距離（固定Near Clipの余白）は対象の大きさに依らず、
+        /// 小さい対象では遠いフレームの距離を超えていました。その対象では近いフレームを遠いフレームと
+        /// 同じ距離にし、大きい対象では近いフレームが近づくので交互は残ります。境目（既定の画角60°で
+        /// 直径＝Boundsの対角線が約4.5cm）は画角で動くので、どの画角（30°〜90°）でも同じ側に入る大きさを選んでいます。
+        /// </summary>
+        [TestCase("1e-9", false)]
+        [TestCase("1e-3", false)]
+        [TestCase("0.005", false)]
+        [TestCase("0.2", true)]
+        [TestCase("1", true)]
+        [TestCase("1000", true)]
+        public void RepeatedFocus_NearFrameNeverRetreatsFromFarFrame(string scale, bool nearFrameIsCloser)
+        {
+            var logical = target.GetComponent<Omni.Logical.Transform>();
+            logical.LocalScale = new Omni.Logical.Vector3(L(scale), L(scale), L(scale));
+            Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
+            double far = Distance();
+            Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
+            double near = Distance();
+            Assert.That(near, Is.LessThanOrEqualTo(far * (1 + 1e-9)),
+                "2回目のF（近いフレーム）が1回目（遠いフレーム）より遠ざからないこと。");
+            if (nearFrameIsCloser)
+            {
+                Assert.That(near, Is.LessThan(far), "大きい対象では近いフレームが近づくこと。");
+            }
+            else
+            {
+                Assert.That(near / far, Is.EqualTo(1).Within(1e-9),
+                    "小さい対象では近いフレームを遠いフレームと同じ距離にすること。");
+            }
+            Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
+            Assert.That(Distance() / far, Is.EqualTo(1).Within(1e-6), "3回目のFは遠いフレームへ戻ること。");
+        }
+
         [Test]
         public void MinimumQuantumFocus_DoesNotDependOnPreviousEditingSize()
         {

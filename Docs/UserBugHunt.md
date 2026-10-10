@@ -360,7 +360,7 @@
 - 関連ファイル: `Assets/Omni/Editor/Viewport/Logical/SceneViewViewportController.cs`
 - 確定した原因（一時Debug.Logで実測）: Scene Viewにキーボードフォーカスがないとき、FはUnity標準のメインメニュー「Frame Selected in Window under Cursor」(`SceneView.FrameSelectedMenuItem`)が処理し、マウス下のウィンドウ→Hierarchyなら続けて`lastActiveSceneView`へ`ExecuteCommand "FrameSelected"`を`SendEvent`する。Hierarchyダブルクリックも`FrameLastActiveSceneView()`で同じコマンドを送る。Scene Viewでは`beforeSceneGui`／`duringSceneGui`の後の`CommandsGUI`がUnity標準`FrameSelected()`（float Bounds）を実行するが、自己中心Radialの仮想論理視点には反映されない。Omniの論理Fは「Scene Viewにフォーカスがある」ShortcutとHierarchyダブルクリック専用フック（`OnHierarchyItemGui`→delayCall）にしか接続されていなかった。
 - 修正内容: `OnBeforeSceneGui`で`ExecuteCommand "FrameSelected"`を`FocusSelection`へ置き換え`Use()`する（`ShouldHandleFrameSelectedCommandForTesting`）。これで Hierarchy上のF／Edit>Frame Selected／Hierarchyダブルクリックが同一入口になる。二重フォーカスを避けるため、ダブルクリック専用フック（`hierarchyWindowItemByEntityIdOnGUI`登録・`OnHierarchyItemGui`・`s_HierarchyFocusPending`）を撤去。`FrameSelectedWithLock`とValidateCommandはUnity標準のまま。
-- 検証方法: Galaxyで Hierarchy展開→Earthを1回クリック→マウスをHierarchy上に置いたままF → Logical 8.10e7/0/3.46e7へフレーミング、Earth輪郭が中央（実画面）。Marsダブルクリック→Marsへ1回だけフレーミング（二重適用なし）。2回目のFで距離が変わらないのはScene ViewフォーカスのFでも同じ（自己中心Radialの`FocusEditingSelection`は常に同じ距離）で回帰ではない。
+- 検証方法: Galaxyで Hierarchy展開→Earthを1回クリック→マウスをHierarchy上に置いたままF → Logical 8.10e7/0/3.46e7へフレーミング、Earth輪郭が中央（実画面）。Marsダブルクリック→Marsへ1回だけフレーミング（二重適用なし）。2回目のFで距離が変わらないのはScene ViewフォーカスのFでも同じ（自己中心Radialの`FocusEditingSelection`は常に同じ距離）で回帰ではない（当時の記述。2026-09-22 以降は遠／近を交互に切り替え、2026-10-10 以降は近いフレームを遠いフレームの距離で頭打ちにするので、2回目のFで距離が変わらないのは小さい対象だけ）。
 - Regression test: `OmniApproachDriverTests.FrameSelectedCommandContract_ReplacesOnlyExecuteCommand`。`OmniApproachDriverTests` 22/22 PASS。
 
 ### UB-003 画面外の選択対象で不変条件違反の誤警告
