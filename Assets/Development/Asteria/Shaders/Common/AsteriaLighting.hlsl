@@ -8,7 +8,7 @@
 #ifndef ASTERIA_LIGHTING_INCLUDED
 #define ASTERIA_LIGHTING_INCLUDED
 
-#include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaAtmosphere.hlsl"
+#include "Assets/Development/Asteria/Shaders/Common/AsteriaAtmosphere.hlsl"
 
 // 名所の灯り（x = 金の縁の灯り、y = 窓の灯り。AsteriaShading が書く。エンディングで物語が変える）。都市の窓（近景と遠景）も y を掛けます。
 float4 _AsteriaLandmarkGlow;

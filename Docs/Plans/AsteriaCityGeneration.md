@@ -314,7 +314,7 @@
   - 局所性（DET-2）は `check_locality.py` で、重なる 2 つの窓（ずらし 2.5 km・1.5 km）の内側の近隣 146・街区 4,327・建物 4,605 が一致することで確かめた。
     全体の貪欲法に戻すと不一致を検出する（試験の検出力の確認）。
   - 用途のしきい値は `calibrate_roles.py`、一覧は `make_contact.py`。
-- **C# 版**: `Assets/Omni/Demo/Asteria/Runtime/City/`（L1 `AsteriaCityEnvironment`、L2 `AsteriaCitySkeleton`・`AsteriaCityCorridors`、L3 `AsteriaCityDistricts`、L4 `AsteriaCityBlocks`、形状文法 `AsteriaCityGrammar`、近景の区画 `AsteriaCityModel`・`AsteriaCity`、遠景のラスタ `AsteriaCityRaster`、窓の外の粗い計画 `AsteriaCityRegion`・その細部 `AsteriaCityDetail`）。基準実装の出力（`make_city_fixture.py` が書く、名所の塔を中心にした 8 km 四方の窓の参照値）と、番号・種類・型・持ち主の格子は完全一致、位置・高さは 1e-6 m 以内を EditMode テスト `AsteriaCityPlanTests` で確かめる。
+- **C# 版**: `Assets/Development/Asteria/Runtime/City/`（L1 `AsteriaCityEnvironment`、L2 `AsteriaCitySkeleton`・`AsteriaCityCorridors`、L3 `AsteriaCityDistricts`、L4 `AsteriaCityBlocks`、形状文法 `AsteriaCityGrammar`、近景の区画 `AsteriaCityModel`・`AsteriaCity`、遠景のラスタ `AsteriaCityRaster`、窓の外の粗い計画 `AsteriaCityRegion`・その細部 `AsteriaCityDetail`）。基準実装の出力（`make_city_fixture.py` が書く、名所の塔を中心にした 8 km 四方の窓の参照値）と、番号・種類・型・持ち主の格子は完全一致、位置・高さは 1e-6 m 以内を EditMode テスト `AsteriaCityPlanTests` で確かめる。
   - 末尾の桁まで一致させるため、Python の演算の意味を写す（浮動小数の `//` と `%`、`round` の偶数丸め、安定な並べ替え、heapq の組の順）。基準実装の側も、C# に同じ関数が無いもの（`math.hypot`、`** 2` の pow、numpy の平均・`linspace`）を同じ式に直した。`** 2` が残っていたときは、円との交点の最後の桁の差で支線の駅の有無が変わり、近隣の升が入れ替わった。
   - 三角関数の最後の桁は Python と C# で違いうる（幹線の駅の座標で 1.9e-10 m）。参照値の窓では結果に影響しないが、別の場所では境目の判定がまれに入れ替わりうる。
 - **値**: 都市の計画の値は寸法表 `city.plan` に置く。Unity・Python・テストが同じ値を読む。

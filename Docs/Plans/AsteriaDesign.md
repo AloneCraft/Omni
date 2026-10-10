@@ -1,11 +1,12 @@
 # Asteria（アステリア）デモ 設計
 
-人工惑星アステリアの恒星系を、移民船の到着から地上の施設まで約10分の物語として連続で見せるデモ（`Assets/Omni/Demo/Asteria/Asteria.unity`。`Editor/AsteriaSceneBuilder.cs` が生成する）。Scene、Runtime／Editor asmdef、テストが実装状態の根拠であり、本書は構造と運用上の制約だけを記載する。
+人工惑星アステリアの恒星系を、移民船の到着から地上の施設まで約10分の物語として連続で見せるデモ（`Assets/Development/Asteria/Asteria.unity`。`Editor/AsteriaSceneBuilder.cs` が生成する）。Scene、Runtime／Editor asmdef、テストが実装状態の根拠であり、本書は構造と運用上の制約だけを記載する。
 
 ## 範囲
 
 2026-10-03 のユーザー判断:
 
+- **製品リリース 0.1.0 には含めない開発用のデモ**（2026-10-10 のユーザー判断）。`Assets/Development/Asteria/` に置き、`Assets/Omni/` の製品側からは参照しない（asmdef・GUID・パスとも）。Asteria から製品側（`Omni.PlanetSurface.Runtime` など）への参照は許す。配布ツールは `Assets/Development/` を禁止パスとして止める。
 - 部品も配置もすべて Unity が実行時に手続き生成する（seed から決定論的）。Blender のメッシュは取り込まない。WebGPU 版は 200 MB 未満にする。例外は移民船（下の「移民船」）。
 - Blender は `仕様/Asteria/`（git の対象外）で設計図だけを作る。寸法の正本は Unity 側の `Data/AsteriaWorld.json` で、Blender の設計図・Unity の生成器・テストが同じ表を読む。
 - 衛星は半径と周期（設定画の値）を保ち、軌道半径をケプラーの法則で計算し直す。質量は組成に合う密度から求める。
@@ -39,7 +40,7 @@ QG0 と QG1 は 2026-10-04 に済んだ。M3 の途中で世界を作り直し�
 
 ## 世界の正本と整合
 
-- `Assets/Omni/Demo/Asteria/Data/AsteriaWorld.json` が唯一の正本。値ごとに出所（`art` 設定画、`computed` 計算、`estimated` 推定、`sf` SF の設定）を持つ。
+- `Assets/Development/Asteria/Data/AsteriaWorld.json` が唯一の正本。値ごとに出所（`art` 設定画、`computed` 計算、`estimated` 推定、`sf` SF の設定）を持つ。
 - 物理的な整合の検査はローカル専用の `仕様/Asteria/tools/check_world.py`（報告は `仕様/Asteria/world-check.md`）。M2 以降は同じ式を Unity の EditMode テストへ移す。
 - 実データは使わない（架空の天体）。物理量はケプラーの法則、密度、黒体放射、大気のスケールハイトで整合させ、構造物の寸法は SF として扱う。
 

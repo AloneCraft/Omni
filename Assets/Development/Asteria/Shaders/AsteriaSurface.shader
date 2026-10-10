@@ -56,13 +56,13 @@ Shader "Omni/Asteria/AsteriaSurface"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
             #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaCommon.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaLayout.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaPatterns.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaSurfaceShading.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaMoonShading.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaSurfacePass.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaCommon.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaLayout.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaPatterns.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaSurfaceShading.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaMoonShading.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaSurfacePass.hlsl"
             ENDHLSL
         }
         Pass
@@ -81,9 +81,9 @@ Shader "Omni/Asteria/AsteriaSurface"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
             #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaCommon.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaSurfacePass.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaCommon.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaSurfacePass.hlsl"
             ENDHLSL
         }
         Pass
@@ -101,9 +101,9 @@ Shader "Omni/Asteria/AsteriaSurface"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
             #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaCommon.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaSurfacePass.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaCommon.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaSurfacePass.hlsl"
             ENDHLSL
         }
 

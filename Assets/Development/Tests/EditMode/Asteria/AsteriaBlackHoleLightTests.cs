@@ -157,11 +157,11 @@ namespace Omni.Asteria.Tests{
             double distance=world.Node("planet","orbit").Number("semiMajorAxisAU")*constants.Number("astronomicalUnit");
             double angular=Math.Asin(radius/distance);
             Assert.That(angular,Is.EqualTo(0.00236).Within(0.5).Percent,"主星の角半径（rad）。視直径 0.27°");
-            string sky=File.ReadAllText("Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaSky.hlsl");
+            string sky=File.ReadAllText("Assets/Development/Asteria/Shaders/Common/AsteriaSky.hlsl");
             Match disc=Regex.Match(sky,@"float radius = ([0-9.eE+-]+);");
             Assert.That(disc.Success,Is.True,"AsteriaSunDisc の角半径");
             Assert.That(double.Parse(disc.Groups[1].Value,System.Globalization.CultureInfo.InvariantCulture),Is.EqualTo(angular).Within(1).Percent);
-            string structure=File.ReadAllText("Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaStructurePass.hlsl");
+            string structure=File.ReadAllText("Assets/Development/Asteria/Shaders/Common/AsteriaStructurePass.hlsl");
             Match penumbra=Regex.Match(structure,@"float penumbra = max\(-s \* ([0-9.eE+-]+), 1000\.0\);");
             Assert.That(penumbra.Success,Is.True,"AsteriaPlanetShadow の半影");
             Assert.That(double.Parse(penumbra.Groups[1].Value,System.Globalization.CultureInfo.InvariantCulture),Is.EqualTo(angular).Within(1).Percent);

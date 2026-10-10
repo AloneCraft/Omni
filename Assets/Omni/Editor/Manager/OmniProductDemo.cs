@@ -26,11 +26,5 @@ namespace Omni.Editor.Manager
         /// 2026-10-03のユーザー判断でCosmicScaleデモの2つ目のSceneとして同梱し、Build Settingsには登録しません。Docs/Plans/CosmicHierarchyDesign.mdを参照してください。
         /// </summary>
         public const string CosmicHierarchyScenePath="Assets/Omni/Demo/CosmicScale/CosmicHierarchy.unity";
-
-        /// <summary>
-        /// 人工惑星アステリアの恒星系を、移民船の到着から地上の施設まで約10分の物語で見せるSceneです（形はすべて実行時に手続き生成）。
-        /// 2026-10-03のユーザー依頼で独立した製品デモとして作り、Build Settingsには登録しません。Docs/Plans/AsteriaDesign.mdを参照してください。
-        /// </summary>
-        public const string AsteriaScenePath="Assets/Omni/Demo/Asteria/Asteria.unity";
     }
 }

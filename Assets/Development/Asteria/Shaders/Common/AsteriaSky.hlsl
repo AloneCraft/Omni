@@ -8,7 +8,7 @@
 #ifndef ASTERIA_SKY_INCLUDED
 #define ASTERIA_SKY_INCLUDED
 
-#include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaBlackHole.hlsl"
+#include "Assets/Development/Asteria/Shaders/Common/AsteriaBlackHole.hlsl"
 
 // 天体座標 → 空の慣性座標（自転の回転 Rz(θ)。AsteriaShading が主星の直下点の経度（時刻）から毎フレーム書く。C# AsteriaCelestial.SkyRotation）
 float4x4 _AsteriaSkyRotation;

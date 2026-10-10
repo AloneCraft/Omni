@@ -12,7 +12,7 @@ using L=Omni.Logical;
 
 namespace Omni.Asteria.Editor{
     /// <summary>
-    /// Assets/Omni/Demo/Asteria/Asteria.unity を、役割 ID（AsteriaGeneratedRole）ごとの差分で生成・更新します（GUID を保持）。
+    /// Assets/Development/Asteria/Asteria.unity を、役割 ID（AsteriaGeneratedRole）ごとの差分で生成・更新します（GUID を保持）。
     /// AsteriaAutomation の build コマンドから呼ばれます。MenuItem は追加しません。
     /// 構成: LogicalWorld（原点 = 惑星アステリアの中心、AsteriaShading）の直下に Planet（AsteriaPlanetSurface）、衛星（AsteriaMoonSurface）、Rings（AsteriaRings）、
     /// Tether（AsteriaTether、イシュアの索と摺動子）、Main Camera（RadialCamera、AsteriaAtmosphere）。地表のパッチ・リングの区間・索は実行時に作ります（Scene には保存しない）。
@@ -20,7 +20,7 @@ namespace Omni.Asteria.Editor{
     /// 形はすべて実行時に生成するので、保存する資産は材質・LOD の定義と、共有の LOD が要求する 4×2 の空の基礎データだけです。
     /// </summary>
     public static class AsteriaSceneBuilder{
-        public const string Folder="Assets/Omni/Demo/Asteria";
+        public const string Folder="Assets/Development/Asteria";
         public const string ScenePath=Folder+"/Asteria.unity";
         public const string SurfaceShaderPath=Folder+"/Shaders/AsteriaSurface.shader";
         public const string SurfaceMaterialPath=Folder+"/Materials/AsteriaSurface.mat";

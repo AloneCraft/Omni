@@ -55,10 +55,10 @@ Shader "Omni/Asteria/AsteriaStructure"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaCommon.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaPatterns.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaStructurePass.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaCommon.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaPatterns.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaStructurePass.hlsl"
             ENDHLSL
         }
         Pass
@@ -76,9 +76,9 @@ Shader "Omni/Asteria/AsteriaStructure"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaCommon.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaStructurePass.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaCommon.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaStructurePass.hlsl"
             ENDHLSL
         }
         Pass
@@ -95,9 +95,9 @@ Shader "Omni/Asteria/AsteriaStructure"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaCommon.hlsl"
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaStructurePass.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaCommon.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaStructurePass.hlsl"
             ENDHLSL
         }
 

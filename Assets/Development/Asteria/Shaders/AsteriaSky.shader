@@ -30,7 +30,7 @@ Shader "Omni/Asteria/AsteriaSky"
             CBUFFER_END
             float4 _AsteriaSunDirection;
             float4 _AsteriaSunColor;
-            #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaSky.hlsl"
+            #include "Assets/Development/Asteria/Shaders/Common/AsteriaSky.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; };
             struct Varyings { float4 positionCS : SV_POSITION; float3 direction : TEXCOORD0; };

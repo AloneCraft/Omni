@@ -572,7 +572,7 @@ namespace Omni.Asteria.Tests{
             }
         }
 
-        private const string ShaderDirectory="Assets/Omni/Demo/Asteria/Shaders/Common/";
+        private const string ShaderDirectory="Assets/Development/Asteria/Shaders/Common/";
 
         /// <summary>コメントを取り、空白の並びを 1 つの空白にして前後を削る（Tools/Generate-AsteriaCityDetailMirror.py の normalize と同じ）。</summary>
         private static string NormalizeShader(string text){

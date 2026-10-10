@@ -13,7 +13,7 @@ Shader "Hidden/Omni/Asteria/AtmosphereLut"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-        #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaAtmosphere.hlsl"
+        #include "Assets/Development/Asteria/Shaders/Common/AsteriaAtmosphere.hlsl"
 
         struct LutVaryings
         {
