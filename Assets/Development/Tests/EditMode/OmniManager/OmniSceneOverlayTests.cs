@@ -46,11 +46,17 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain("unityLabel", source);
             {
                 //UB-023。Refreshは入力エラーを保持したまま警告行を作り直すテスト
+                // 警告行はUpdatePrecision()が作り（5c9d6621）、保持している入力エラーを渡して文面を決める。
+                string update = Slice(
+                    source,
+                    "void UpdatePrecision()",
+                    "void ClearCoordinateInputError()");
+                StringAssert.Contains("ResolvePrecisionLabel(coordinateInputError, warning)", update);
                 string body = Slice(
                     source,
                     "void Refresh()",
                     "EventCallback<ChangeEvent<string>> onPositionChanged");
-                StringAssert.Contains("ResolvePrecisionLabel(coordinateInputError, BuildPrecisionWarning(sceneView))", body);
+                StringAssert.Contains("UpdatePrecision();", body);
             }
             {
                 //UB-023。解析できなかった入力は「TryMoveCamera failed」として記録せず、入力エラーとして保持するテスト
@@ -81,7 +87,7 @@ namespace Omni.Editor.Manager.Tests
                     "void ClearCoordinateInputError()",
                     "void Refresh()");
                 StringAssert.Contains("coordinateInputError = null;", body);
-                StringAssert.Contains("precisionLabel.text = ResolvePrecisionLabel(", body);
+                StringAssert.Contains("UpdatePrecision();", body);
             }
             {
                 //角度欄もUB-023と同じく、失敗の理由を保持し、成功で消すテスト
@@ -91,7 +97,7 @@ namespace Omni.Editor.Manager.Tests
                     "rotationX.RegisterValueChangedCallback(onRotationChanged);");
                 StringAssert.Contains("coordinateInputError = OmniL10n.Tr(", body);
                 StringAssert.Contains("coordinateInputError = null;", body);
-                StringAssert.Contains("ResolvePrecisionLabel(coordinateInputError, BuildPrecisionWarning(sceneView))", body);
+                StringAssert.Contains("UpdatePrecision();", body);
             }
             {
                 //角度欄の文字を編集し始めたときも、保持した入力エラーを消して警告行を書き直すテスト

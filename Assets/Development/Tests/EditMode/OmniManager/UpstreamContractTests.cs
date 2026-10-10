@@ -239,13 +239,12 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("RadialGlobalRenderSystem.SetWarpExcluded(renderer, true);", text,
                 "Standardプロキシをワープ対象の収集から除外していません。");
 
-            // 実物の隠蔽はRadial側の表示モードだけで決める。ここへ
-            // 「(standardActive || radialActive) &&」を足すと、両方Noneで実物が復活して
-            // Radial=Shadingと見分けが付かなくなる（ケース1の回帰）。
-            StringAssert.Contains(
-                "bool hideSceneViewRenderers = state.RadialDisplayMode != OmniMeshDisplayMode.Shading;",
-                text,
-                "実物の隠蔽条件がRadialの表示モードだけで決まっていません。");
+            // 実物の隠蔽は、Scene Viewの階層（SceneVisibilityManager）へ永続状態を書く旧方式
+            // （SyncSceneViewHiding。cde6a036で撤廃）ではなく、カメラ単位の抑止で行う。旧方式へ戻すと
+            // 隠蔽がGame Viewへ漏れ、階層に状態が残る。「両方Noneでも実物が復活しない」というふるまいは、
+            // 描画で確かめるLogDepthSceneViewTests.Demo_ReferenceCameraComparison_BothNoneHidesLegacy*が守る。
+            StringAssert.DoesNotContain("SyncSceneViewHiding", text,
+                "実物の隠蔽が、階層へ永続状態を書く旧方式へ戻っています。");
 
             int shadingBlock = text.IndexOf(
                 "case OmniMeshDisplayMode.Shading:", StringComparison.Ordinal);
