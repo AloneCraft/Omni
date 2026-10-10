@@ -10,6 +10,7 @@ namespace Omni.Asteria{
     /// Asteria.unity の Rings（惑星の中心の Logical Transform、回転なし）に付き、寸法表の軌道リング A/B/C を実行時に作ります（Scene には保存しない）。
     /// 1° ごとのトラスの区間と軌道都市を Logical の子として置き、BRG に登録します（Radial のカメラは BRG の視錐台カリングをしないので、
     /// どの区間も常に登録したまま。数は約 1,000）。欠けた区間には何も置きません。
+    /// はずみ車のリング（B・C）の欠けた区間の端は、平らな隔壁で閉じます（解体の跡。AsteriaRingModel.HasBulkheads）。
     /// 区間の局所座標は、原点が中心線の上、X が接線（天体座標の左右の約束で符号は問わない）、Y が面の法線、Z が外向きです。
     /// </summary>
     [DisallowMultipleComponent]
@@ -22,25 +23,31 @@ namespace Omni.Asteria{
         /// <summary>リングごとの材質（寸法表の rings.items と同じ順）。区切りの間隔と幅がリングごとに違うため。</summary>
         [SerializeField]private Material[] m_RingMaterials=Array.Empty<Material>();
         [SerializeField]private Material m_CityMaterial;
+        /// <summary>欠けた区間の端の隔壁の材質（軌道都市と同じ種類の板）。</summary>
+        [SerializeField]private Material m_BulkheadMaterial;
 
         private readonly List<GameObject> m_Pieces=new();
         private readonly List<RadialBatchInstanceHandle> m_Handles=new();
         private readonly List<Mesh> m_Meshes=new();
 
-        /// <summary>作った区間の数。</summary>
+        /// <summary>作った区間の数（隔壁を含む）。</summary>
         public int PieceCount=>this.m_Pieces.Count;
+        /// <summary>作った隔壁の数。</summary>
+        public int BulkheadCount{get;private set;}
 
         /// <summary>AsteriaSceneBuilder から参照を設定します。</summary>
-        public void Configure(AsteriaShading shading,Material[] ringMaterials,Material cityMaterial){
+        public void Configure(AsteriaShading shading,Material[] ringMaterials,Material cityMaterial,Material bulkheadMaterial){
             this.m_Shading=shading;
             this.m_RingMaterials=ringMaterials??Array.Empty<Material>();
             this.m_CityMaterial=cityMaterial;
+            this.m_BulkheadMaterial=bulkheadMaterial;
         }
 
         /// <summary>実行時に作る区間の材質を、ビルド時の BRG 依存収集へ知らせます。</summary>
         public void CollectBatchMaterialDependencies(List<Material> destination){
             foreach(Material material in this.m_RingMaterials){if(material!=null){destination.Add(material);}}
             if(this.m_CityMaterial!=null){destination.Add(this.m_CityMaterial);}
+            if(this.m_BulkheadMaterial!=null){destination.Add(this.m_BulkheadMaterial);}
         }
 
         private void Start(){
@@ -70,7 +77,26 @@ namespace Omni.Asteria{
                     Mesh mesh=piece.City?cityMeshes[city++]:truss;
                     this.Create(piece,mesh,piece.City?this.m_CityMaterial:this.m_RingMaterials[r]);
                 }
+                if(!model.HasBulkheads(r)){continue;}
+                if(this.m_BulkheadMaterial==null){
+                    Debug.LogWarning("[Asteria] 隔壁の材質がありません（AsteriaSceneBuilder を実行してください）。リング "+ring.Id+" の欠けた区間の端は閉じずに描きます。");
+                    continue;
+                }
+                Mesh bulkhead=this.Keep(BulkheadMesh(ring));
+                foreach(AsteriaRingPiece piece in ring.Bulkheads(AsteriaRingModel.BulkheadThickness)){
+                    this.Create(piece,bulkhead,this.m_BulkheadMaterial);
+                    this.BulkheadCount++;
+                }
             }
+        }
+
+        /// <summary>隔壁の板（局所 X = 接線の向きの厚さ、Y = 面の法線、Z = 外向き。トラスの断面より一回り大きい）。</summary>
+        private static Mesh BulkheadMesh(AsteriaRing ring){
+            var kit=new AsteriaMeshKit{MaxEdge=1000};
+            var size=new Vector3((float)AsteriaRingModel.BulkheadThickness,
+                (float)(ring.Thickness+2*AsteriaRingModel.BulkheadMarginHeight),(float)(ring.Width+2*AsteriaRingModel.BulkheadMarginWidth));
+            kit.Box(Vector3.zero,size,AsteriaPart.Structure);
+            return kit.Build("AsteriaRingBulkhead"+ring.Id,0);
         }
 
         private Mesh Keep(Mesh mesh){this.m_Meshes.Add(mesh);return mesh;}

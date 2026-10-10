@@ -131,6 +131,8 @@ float AsteriaAtmShellDistance(float3 origin, float3 direction, float heightKm)
 }
 
 // 雲の 1 層の放射輝度（合成と同じ単位）と不透明度。p: 交点（km）、direction: 視線、density: 1 km あたりの光学的密度、thickness: 層の厚さ（km）。
+// 主星と、点いていればブラックホール（広がった光源。見えている部分の重心の向きと割合、AsteriaAtmExtendedSourceVisibility）の直射を足します。
+// ブラックホールの位相関数は、光源が 29° と広く前方散乱の鋭い山がならされるので、前方の山を弱くします（g 0.7 → 0.4）。
 float4 AsteriaAtmShadeCloud(float3 p, float3 direction, float density, float thickness, float3 sunColor, float3 ambient)
 {
     float3 up = normalize(p);
@@ -147,6 +149,19 @@ float4 AsteriaAtmShadeCloud(float3 p, float3 direction, float density, float thi
     float phase = lerp(AsteriaAtmHenyeyGreenstein(mu, -0.2), AsteriaAtmHenyeyGreenstein(mu, 0.7), 0.6) * 4.0 * PI;
     float3 sunT = AsteriaAtmSunTransmittance(p, sun);
     float3 light = sunColor * sunT * (0.35 + 0.65 * beerPowder * phase) + ambient;
+    [branch] if (AsteriaAtmBlackHoleOn())
+    {
+        float3 hole;
+        float visible = AsteriaAtmExtendedSourceVisibility(p, normalize(_AsteriaBlackHoleLight.xyz), _AsteriaAtmPlanet.x, _AsteriaBlackHoleLight.w, hole);
+        if (visible > 0.0)
+        {
+            float holeTau = density * min(thickness / max(dot(hole, up), 0.05), 20.0) * 0.5;
+            float holePowder = exp(-holeTau) * (1.0 - exp(-2.0 * holeTau)) * 2.0;
+            float holeMu = dot(direction, hole);
+            float holePhase = lerp(AsteriaAtmHenyeyGreenstein(holeMu, -0.2), AsteriaAtmHenyeyGreenstein(holeMu, 0.4), 0.6) * 4.0 * PI;
+            light += _AsteriaBlackHoleLightColor.rgb * visible * AsteriaAtmSunTransmittance(p, hole) * (0.35 + 0.65 * holePowder * holePhase);
+        }
+    }
     return float4(light * 0.9, alpha);
 }
 

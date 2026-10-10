@@ -79,13 +79,14 @@ uint AsteriaStructurePcg(uint v)
     return (w >> 22u) ^ w;
 }
 
-// 惑星の影（円柱の影、主星の視直径 0.71° の半影の幅）。planet は惑星の中心からの位置（m）、l は主星の向き。
+// 惑星の影（円柱の影、主星の視直径 0.27°（角半径 0.00236 rad）の半影の幅）。planet は惑星の中心からの位置（m）、l は主星の向き。
+// ブラックホールの光の影は、広がった光源（角半径 0.25 rad）の隠れる割合で求めます（AsteriaBlackHoleLight）。
 float AsteriaPlanetShadow(float3 planet, float3 l)
 {
     float s = dot(planet, l);
     if (s >= 0.0) { return 1.0; }
     float d = length(planet - s * l);
-    float penumbra = max(-s * 0.0062, 1000.0);
+    float penumbra = max(-s * 0.00236, 1000.0);
     return smoothstep(_AsteriaPlanetRadius - penumbra, _AsteriaPlanetRadius + penumbra, d);
 }
 #endif
@@ -255,17 +256,21 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
             flood = (0.12 + 0.88 * exp(-rise / 0.33)) * (0.55 + 0.45 * AsteriaLineCoverage(uv.x, 30.0, 10.0, footprint));
         }
     }
-    // 地表の構造物（名所・都市・峡谷）は地表と同じ照明（AsteriaLighting.hlsl: 大気を通った直射、空の光、地面の照り返し）。
-    // 軌道のリングと都市は、惑星の影（主星の視直径の半影）と定数の環境光だけ。
+    // 地表の構造物（名所・都市・峡谷）は地表と同じ照明（AsteriaLighting.hlsl: 大気を通った主星とブラックホールの直射、空の光、地面の照り返し）。
+    // 軌道のリングと都市は、惑星の影（主星の視直径の半影、ブラックホールは広がった光源の隠れる割合）と星明かりの環境光だけ。
+    // 惑星の影の中のリングは、ブラックホールに赤橙に照らされる（反対側の季節の夜。境目は白と赤橙の色の境目になる）。
     float3 sun;
     float3 ambient;
     float lightsOn;
+    AsteriaBlackHoleLighting bh = AsteriaBlackHoleLight(planet);
+    float3 blackHole;
     if (_AsteriaStructure.x > 1.5)
     {
         float3 up = normalize(planet);
         sun = AsteriaSunIrradiance(planet, l);
-        ambient = AsteriaAmbientIrradiance(n, up, l, planet, sun, 1.0);
+        ambient = AsteriaAmbientIrradiance(n, up, l, planet, sun, 1.0, bh);
         lightsOn = AsteriaLightsOn(up, l);
+        blackHole = AsteriaBlackHoleDiffuse(n, bh);
     }
     else
     {
@@ -273,9 +278,11 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
         sun = _AsteriaSunColor.rgb * _AsteriaSunDirection.w * shadow;
         ambient = _AsteriaParams.zzz;
         lightsOn = 1.0 - shadow;
+        // トラスは主星と同じく両面の部材の近似（0.4 + 0.6 |n·l|）、軌道都市は広がった光源の Lambert
+        blackHole = _AsteriaStructure.x < 0.5 ? bh.irradiance * (0.4 + 0.6 * abs(dot(n, bh.direction))) : AsteriaBlackHoleDiffuse(n, bh);
     }
     // 地面近くの暗さは、空の光と照り返しには全部、直射には 6 割だけ掛けます（路地の奥は日が当たりにくい。影は作らない近似）
-    float3 color = albedo * sun * facing * lerp(1.0, occlusion, 0.6) + albedo * ambient * occlusion;
+    float3 color = albedo * (sun * facing + blackHole) * lerp(1.0, occlusion, 0.6) + albedo * ambient * occlusion;
     float3 viewWS = OmniRadialUsesLogicalTransform()
         ? OmniRadialReconstructLogicalViewDirection(input.positionOS)
         : GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(objectPosition));
@@ -284,6 +291,7 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
         float3 h = normalize(l + viewWS);
         float power = 2.0 / max(roughness * roughness, 1e-3);
         color += sun * specular * pow(saturate(dot(n, h)), power) * (power + 2.0) / 8.0 * saturate(dot(n, l));
+        color += AsteriaBlackHoleSpecular(n, viewWS, bh, roughness) * specular;
     }
     // 空の映り込み（環境の近似。地表の構造物だけ）: 反射の向きの空（カメラが大気の中なら SkyView LUT、外なら天空照度の平均）。Schlick の Fresnel。
     if (mirror > 0.0 && _AsteriaStructure.x > 1.5)
@@ -292,7 +300,7 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
         float fresnel = mirrorF0 + (1.0 - mirrorF0) * pow(1.0 - saturate(dot(n, viewWS)), 5.0);
         // 金は金属なので向きによらず正面の反射率、ガラスと水は Fresnel。どれも鏡のように映す面の割合を掛けます
         float weight = mirror * lerp(fresnel, mirrorF0, metal);
-        color += reflectTint * weight * AsteriaSkyReflection(reflect(-viewWS, n), up, l, planet) * occlusion;
+        color += reflectTint * weight * AsteriaSkyReflection(reflect(-viewWS, n), up, l, planet, bh) * occlusion;
     }
     // 灯りは夜に点く（昼の明るさに埋もれる分は弱める）。名所の窓と金の縁は、昼はほぼ消す（窓の白い四角に見えるため）。
     float daylightLights = _AsteriaStructure.x > 1.5 ? 0.03 : 0.15;

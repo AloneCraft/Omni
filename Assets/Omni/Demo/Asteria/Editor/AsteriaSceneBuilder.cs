@@ -15,7 +15,7 @@ namespace Omni.Asteria.Editor{
     /// Assets/Omni/Demo/Asteria/Asteria.unity を、役割 ID（AsteriaGeneratedRole）ごとの差分で生成・更新します（GUID を保持）。
     /// AsteriaAutomation の build コマンドから呼ばれます。MenuItem は追加しません。
     /// 構成: LogicalWorld（原点 = 惑星アステリアの中心、AsteriaShading）の直下に Planet（AsteriaPlanetSurface）、衛星（AsteriaMoonSurface）、Rings（AsteriaRings）、
-    /// Main Camera（RadialCamera、AsteriaAtmosphere）。地表のパッチとリングの区間は実行時に作ります（Scene には保存しない）。
+    /// Tether（AsteriaTether、イシュアの索と摺動子）、Main Camera（RadialCamera、AsteriaAtmosphere）。地表のパッチ・リングの区間・索は実行時に作ります（Scene には保存しない）。
     /// URP のライトは使いません（地表は AsteriaShading が書く主星の向きの global で照らします）。
     /// 形はすべて実行時に生成するので、保存する資産は材質・LOD の定義と、共有の LOD が要求する 4×2 の空の基礎データだけです。
     /// </summary>
@@ -27,6 +27,9 @@ namespace Omni.Asteria.Editor{
         public const string StructureShaderPath=Folder+"/Shaders/AsteriaStructure.shader";
         public const string CityMaterialPath=Folder+"/Materials/AsteriaOrbitalCity.mat";
         public const string LandmarkMaterialPath=Folder+"/Materials/AsteriaLandmark.mat";
+        public const string BulkheadMaterialPath=Folder+"/Materials/AsteriaRingBulkhead.mat";
+        public const string TetherMaterialPath=Folder+"/Materials/AsteriaTether.mat";
+        public const string SliderMaterialPath=Folder+"/Materials/AsteriaTetherSlider.mat";
         public const string SkyShaderPath=Folder+"/Shaders/AsteriaSky.shader";
         public const string SkyMaterialPath=Folder+"/Materials/AsteriaSky.mat";
         public const string AtmosphereShaderPath=Folder+"/Shaders/AsteriaAtmosphereComposite.shader";
@@ -114,8 +117,19 @@ namespace Omni.Asteria.Editor{
                     new Vector4(0,(float)ringModel.BayFor(ring),(float)ring.Width,1),new Color(0.42f,0.43f,0.46f));
             }
             Material city=StructureMaterial(CityMaterialPath,"AsteriaOrbitalCity",new Vector4(1,1000,(float)ringModel.CityWidth,1.5f),new Color(0.55f,0.56f,0.60f));
+            // はずみ車のリングの欠けた区間の端の隔壁（軌道都市と同じ種類の板、灯りは弱く）
+            Material bulkhead=StructureMaterial(BulkheadMaterialPath,"AsteriaRingBulkhead",new Vector4(1,1000,0,0.5f),new Color(0.58f,0.58f,0.60f));
             var rings=ringsPose.GetComponent<AsteriaRings>();if(rings==null){rings=ringsPose.gameObject.AddComponent<AsteriaRings>();}
-            rings.Configure(shading,ringMaterials,city);EditorUtility.SetDirty(rings);
+            rings.Configure(shading,ringMaterials,city,bulkhead);EditorUtility.SetDirty(rings);
+            // イシュアの索（L1 から垂らし、下端はリング A の摺動子）。索はトラスと同じ種類 0、摺動子は軌道都市と同じ種類 1 の強い灯りで光点にする
+            var tetherModel=new AsteriaTetherModel(world);
+            int tetherMoon=Array.FindIndex(moons,m=>m.Id==tetherModel.Moon.Id);
+            L.Transform tetherPose=Child(worldObject.transform,"Tether",L.Vector3.Zero,L.Quaternion.Identity);
+            Material tetherMaterial=StructureMaterial(TetherMaterialPath,"AsteriaTether",
+                new Vector4(0,(float)AsteriaTetherModel.Bay,(float)AsteriaTetherModel.PatternWidth,1),new Color(0.30f,0.30f,0.33f));
+            Material sliderMaterial=StructureMaterial(SliderMaterialPath,"AsteriaTetherSlider",new Vector4(1,1000,0,30),new Color(0.70f,0.70f,0.72f));
+            var tether=tetherPose.GetComponent<AsteriaTether>();if(tether==null){tether=tetherPose.gameObject.AddComponent<AsteriaTether>();}
+            tether.Configure(shading,moonPoses[tetherMoon],tetherMaterial,sliderMaterial);EditorUtility.SetDirty(tether);
             L.Transform landmarksPose=Child(worldObject.transform,"Landmarks",L.Vector3.Zero,L.Quaternion.Identity);
             Material landmarkMaterial=StructureMaterial(LandmarkMaterialPath,"AsteriaLandmark",new Vector4(2,0,0,1),new Color(0.52f,0.53f,0.55f));
             var landmarks=landmarksPose.GetComponent<AsteriaLandmarks>();if(landmarks==null){landmarks=landmarksPose.gameObject.AddComponent<AsteriaLandmarks>();}

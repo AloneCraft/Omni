@@ -585,25 +585,26 @@ AsteriaSurfaceColor AsteriaSurfaceAppearance(AsteriaSurfaceInfo s, float3 d, flo
     return c;
 }
 
-// 主星の光での陰影（AsteriaLighting.hlsl）。normalWS は物理の法線（天体座標）、viewWS は画素からカメラへの方向、up は天体の中心から外向き、
-// atmosphere は空の光の倍率（惑星 1、大気の無い衛星 0）、planet は惑星の中心からの位置（m。直射の大気の透過率と天空照度に使う）。
+// 主星とブラックホールの光での陰影（AsteriaLighting.hlsl）。normalWS は物理の法線（天体座標）、viewWS は画素からカメラへの方向、up は天体の中心から外向き、
+// atmosphere は空の光の倍率（惑星 1、大気の無い衛星 0）、planet は惑星の中心からの位置（m。直射の大気の透過率・地平線と惑星の縁の隠れ・天空照度に使う）。
 float3 AsteriaShadeSurface(AsteriaSurfaceColor c, float3 normalWS, float3 viewWS, float3 up, float atmosphere, float3 planet)
 {
     float3 l = normalize(_AsteriaSunDirection.xyz);
     float ndl = saturate(dot(normalWS, l));
     float3 sun = AsteriaSunIrradiance(planet, l);
-    float3 color = c.albedo * sun * ndl;
+    AsteriaBlackHoleLighting bh = AsteriaBlackHoleLight(planet);
+    float3 color = c.albedo * (sun * ndl + AsteriaBlackHoleDiffuse(normalWS, bh));
     if (c.specular > 0)
     {
         float3 h = normalize(l + viewWS);
         float power = 2.0 / max(c.roughness * c.roughness, 1e-3);
         float spec = pow(saturate(dot(normalWS, h)), power) * (power + 2.0) / 8.0;
         float fresnel = 0.02 + 0.98 * pow(1.0 - saturate(dot(normalWS, viewWS)), 5.0);
-        color += sun * spec * fresnel * c.specular * ndl;
+        color += (sun * spec * ndl + AsteriaBlackHoleSpecular(normalWS, viewWS, bh, c.roughness)) * fresnel * c.specular;
         // 空の映り込み（海・運河・集光面。環境の近似、Schlick の Fresnel）
-        color += c.specular * fresnel * AsteriaSkyReflection(reflect(-viewWS, normalWS), up, l, planet) * atmosphere;
+        color += c.specular * fresnel * AsteriaSkyReflection(reflect(-viewWS, normalWS), up, l, planet, bh) * atmosphere;
     }
-    color += c.albedo * AsteriaAmbientIrradiance(normalWS, up, l, planet, sun, atmosphere);
+    color += c.albedo * AsteriaAmbientIrradiance(normalWS, up, l, planet, sun, atmosphere, bh);
     // 灯りは夜側と夕方だけ（主星が地平線の 7° 上から点き始める）
     color += c.emission * _AsteriaParams.y * AsteriaLightsOn(up, l);
     return color * _AsteriaSunColor.a;

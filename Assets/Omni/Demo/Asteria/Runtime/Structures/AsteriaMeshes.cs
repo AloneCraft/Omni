@@ -95,5 +95,34 @@ namespace Omni.Asteria{
             }
             return b.Build(name);
         }
+
+        /// <summary>
+        /// 索の 1 区間（四角い断面の角柱。両端は開いたまま。区間は端でつながって並ぶ）。原点は区間の中央、局所 Z = 長さの向き（−length/2 → +length/2）、
+        /// 断面の幅は −Z の端で startWidth、+Z の端で endWidth（直線で細る）。長さの向きを along 分割します。
+        /// UV0: x = uvStart + 区間の始まりからの長さ（m。トラスの区切りの模様が区間の境で続く）、y = 面の幅の向きの位置を ±patternHalfWidth に正規化した値
+        /// （AsteriaStructure の種類 0 の弦材の模様は材質の幅で決まるので、索が細っても弦材の本数は変わらない）。
+        /// </summary>
+        public static Mesh TetherSection(string name,double length,double startWidth,double endWidth,int along,double uvStart,double patternHalfWidth){
+            if(!(length>0)||!(startWidth>0)||!(endWidth>0)||along<1){throw new System.ArgumentOutOfRangeException(nameof(length));}
+            var b=new Builder();
+            // 4 つの側面: 外向きの軸（X か Y）と、面の上の幅の向きの軸
+            var faces=new (Vector3 Out,Vector3 Across)[]{(Vector3.right,Vector3.up),(Vector3.left,Vector3.down),(Vector3.up,Vector3.left),(Vector3.down,Vector3.right)};
+            foreach((Vector3 outward,Vector3 across) in faces){
+                var p=new Vector3[along+1,2];var n=new Vector3[along+1,2];var uv=new Vector2[along+1,2];
+                for(int i=0;i<=along;i++){
+                    double f=(double)i/along;
+                    float z=(float)(-length*0.5+length*f);
+                    float half=(float)(0.5*(startWidth+(endWidth-startWidth)*f));
+                    for(int k=0;k<2;k++){
+                        float s=k==0?-1:1;
+                        p[i,k]=outward*half+across*(half*s)+new Vector3(0,0,z);
+                        n[i,k]=outward;
+                        uv[i,k]=new Vector2((float)(uvStart+length*f),(float)(patternHalfWidth*s));
+                    }
+                }
+                b.Grid(p,n,uv,outward);
+            }
+            return b.Build(name);
+        }
     }
 }

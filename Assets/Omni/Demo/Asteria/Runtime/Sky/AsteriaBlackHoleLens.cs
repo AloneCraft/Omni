@@ -18,8 +18,11 @@ namespace Omni.Asteria{
         /// <summary>円盤の内縁（ISCO、Schwarzschild）と外縁（円盤の代表半径）。Rs の単位。</summary>
         public const double DiscInnerRadius=3.0;
         public const double DiscOuterRadius=20.0;
-        /// <summary>観測者の距離（Rs）。円盤の外縁が視直径 20° に見える距離 20 / tan 10° ≈ 113.43。</summary>
-        public static readonly double ObserverDistance=DiscOuterRadius/Math.Tan(10.0*Math.PI/180.0);
+        /// <summary>
+        /// 観測者（主星とアステリア）の距離（Rs。寸法表 blackHole.starOrbitRadiusRs）。惑星での全放射 937 W/m²（blackHole.irradianceAtPlanet）と f = 4.5e-7 から決まる（L = f L_Edd、d = √(L / (4π F))）。
+        /// 円盤（3〜20 Rs）の見かけは平坦な幾何で 28.65°（光の曲がりで外縁の一次像は ψ = 14.8°）、影の直径は 3.78°。
+        /// </summary>
+        public const double ObserverDistance=78.322;
 
         /// <summary>逆数半径の表の寸法（b 方向 × φ 方向）。テクスチャは幅 = ImpactCount、高さ = PhiCount。</summary>
         public const int ImpactCount=320;
@@ -36,9 +39,13 @@ namespace Omni.Asteria{
         public const double InverseRadiusMin=-1.0;
         public const double InverseRadiusMax=8.0;
 
-        /// <summary>全偏向角の表の点数と、b の範囲（b_c + <see cref="DeflectionImpactOffset"/> から <see cref="DeflectionImpactMax"/> まで）。星のずらしはこの外側で 0。</summary>
+        /// <summary>
+        /// 全偏向角の表の点数と、b の範囲（b_c + <see cref="DeflectionImpactOffset"/> から <see cref="DeflectionImpactMax"/> まで）。星のずらしはこの外側で 0。
+        /// 上限は観測者から見える b の上限 r_o / √(1 − 1/r_o)（= 78.8。ψ = 90°）未満でなければならない（超えると ψ = asin(...) が定義できず NaN）。
+        /// 背景のずらしは ψ = 45°（b = 55.7）で 0 になるので、そこまで覆う 60（ψ = 49.6°）にする。
+        /// </summary>
         public const int DeflectionCount=256;
-        public const double DeflectionImpactMax=90.0;
+        public const double DeflectionImpactMax=60.0;
         public const double DeflectionImpactOffset=5e-4;
 
         private static double F(double u)=>1.5*u*u-u;

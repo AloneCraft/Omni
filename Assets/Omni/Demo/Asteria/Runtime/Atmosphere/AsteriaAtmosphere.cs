@@ -42,6 +42,8 @@ namespace Omni.Asteria{
     /// カメラ描画の前に、透過率 LUT・多重散乱 LUT・天空照度 LUT（起動時 1 回）、SkyView LUT（毎フレーム）を AsteriaAtmosphereLut.shader で生成します。
     /// 透過率と天空照度の LUT は地表と構造物の照明（AsteriaLighting.hlsl）も使います（作り終えたら _AsteriaAtmLighting.x = 1）。
     /// 主星の放射照度倍率は π（地表のシェーダーは反射率 × 照度 × cosθ を放射輝度として使うので、物理の照度では π 倍に当たる）。
+    /// ブラックホールの光（AsteriaShading が書く _AsteriaBlackHoleLight / _AsteriaBlackHoleLightColor）が点いていれば、その向きの SkyView LUT（96x54）も毎フレーム作ります
+    /// （夜の赤い薄明の空。透過率・多重散乱・天空照度の LUT は光源の天頂角だけが軸なので共用）。消えていれば作らず、_AsteriaAtmBlackHoleSky.x = 0。
     /// </summary>
     [ExecuteAlways]
     [DisallowMultipleComponent]
@@ -56,8 +58,13 @@ namespace Omni.Asteria{
         private static readonly int MultiScatteringId=Shader.PropertyToID("_AsteriaAtmMultiScatteringLut");
         private static readonly int IrradianceId=Shader.PropertyToID("_AsteriaAtmIrradianceLut");
         private static readonly int LightingId=Shader.PropertyToID("_AsteriaAtmLighting");
+        private static readonly int SkyViewBlackHoleId=Shader.PropertyToID("_AsteriaAtmSkyViewBlackHoleLut");
+        private static readonly int BlackHoleSkyId=Shader.PropertyToID("_AsteriaAtmBlackHoleSky");
+        private static readonly int BlackHoleLightColorId=Shader.PropertyToID("_AsteriaBlackHoleLightColor");
         /// <summary>LUT の大きさ（AsteriaAtmosphere.hlsl と同じ）。</summary>
         public const int TransmittanceWidth=256,TransmittanceHeight=64,SkyViewWidth=192,SkyViewHeight=108,MultiScatteringSize=32,IrradianceWidth=64,IrradianceHeight=16;
+        /// <summary>ブラックホールの向きの SkyView LUT の大きさ（AsteriaAtmosphere.hlsl の ASTERIA_ATM_SKYVIEW_BH_* と同じ）。</summary>
+        public const int SkyViewBlackHoleWidth=96,SkyViewBlackHoleHeight=54;
 
         [SerializeField]private Shader m_Shader;
         [SerializeField]private Shader m_LutShader;
@@ -72,7 +79,7 @@ namespace Omni.Asteria{
 
         [NonSerialized]private Material m_Material,m_LutMaterial;
         [NonSerialized]private AtmospherePass m_Pass;
-        [NonSerialized]private RenderTexture m_Transmittance,m_SkyView,m_MultiScattering,m_Irradiance;
+        [NonSerialized]private RenderTexture m_Transmittance,m_SkyView,m_MultiScattering,m_Irradiance,m_SkyViewBlackHole;
         [NonSerialized]private bool m_TransmittanceReady;
         [NonSerialized]private CommandBuffer m_Commands;
 
@@ -97,6 +104,7 @@ namespace Omni.Asteria{
             this.m_SkyView=CreateLut("AsteriaSkyView",SkyViewWidth,SkyViewHeight,GraphicsFormat.R16G16B16A16_SFloat);
             this.m_MultiScattering=CreateLut("AsteriaMultiScattering",MultiScatteringSize,MultiScatteringSize,GraphicsFormat.R16G16B16A16_SFloat);
             this.m_Irradiance=CreateLut("AsteriaSkyIrradiance",IrradianceWidth,IrradianceHeight,GraphicsFormat.R16G16B16A16_SFloat);
+            this.m_SkyViewBlackHole=CreateLut("AsteriaSkyViewBlackHole",SkyViewBlackHoleWidth,SkyViewBlackHoleHeight,GraphicsFormat.R16G16B16A16_SFloat);
             this.m_TransmittanceReady=false;
             Shader.SetGlobalVector(LightingId,Vector4.zero);
             this.m_Commands=new CommandBuffer{name="Asteria Atmosphere LUT"};
@@ -107,7 +115,8 @@ namespace Omni.Asteria{
             RenderPipelineManager.beginCameraRendering-=this.BeginCamera;
             CoreUtils.Destroy(this.m_Material);this.m_Material=null;this.m_Pass=null;
             CoreUtils.Destroy(this.m_LutMaterial);this.m_LutMaterial=null;
-            ReleaseLut(ref this.m_Transmittance);ReleaseLut(ref this.m_SkyView);ReleaseLut(ref this.m_MultiScattering);ReleaseLut(ref this.m_Irradiance);
+            ReleaseLut(ref this.m_Transmittance);ReleaseLut(ref this.m_SkyView);ReleaseLut(ref this.m_MultiScattering);ReleaseLut(ref this.m_Irradiance);ReleaseLut(ref this.m_SkyViewBlackHole);
+            Shader.SetGlobalVector(BlackHoleSkyId,Vector4.zero);
             this.m_Commands?.Release();this.m_Commands=null;
             Shader.SetGlobalVector(CameraId,Vector4.zero);
             // LUT を放したので、地表と構造物の照明は LUT を使わない近似へ戻ります。
@@ -136,6 +145,7 @@ namespace Omni.Asteria{
             Shader.SetGlobalTexture(SkyViewId,this.m_SkyView);
             Shader.SetGlobalTexture(MultiScatteringId,this.m_MultiScattering);
             Shader.SetGlobalTexture(IrradianceId,this.m_Irradiance);
+            Shader.SetGlobalTexture(SkyViewBlackHoleId,this.m_SkyViewBlackHole);
         }
 
         private void BeginCamera(ScriptableRenderContext context,Camera camera){
@@ -143,6 +153,7 @@ namespace Omni.Asteria{
             if(camera!=this.m_Camera){
                 // 他のカメラ（Scene View など）には Main Camera の位置を使わせません（合成もしない）。
                 Shader.SetGlobalVector(CameraId,Vector4.zero);
+                Shader.SetGlobalVector(BlackHoleSkyId,Vector4.zero);
                 return;
             }
             var data=camera.GetUniversalAdditionalCameraData();
@@ -167,6 +178,13 @@ namespace Omni.Asteria{
             Shader.SetGlobalVector(LightingId,new Vector4(1,0,0,0));
             this.m_Commands.SetRenderTarget(this.m_SkyView);
             this.m_Commands.DrawProcedural(Matrix4x4.identity,this.m_LutMaterial,1,MeshTopology.Triangles,3);
+            // ブラックホールの向きの SkyView（光は AsteriaShading が同じカメラの描画の前に書く。点いていなければ作らない）
+            bool blackHoleOn=Shader.GetGlobalVector(BlackHoleLightColorId).w>0.5f;
+            if(blackHoleOn){
+                this.m_Commands.SetRenderTarget(this.m_SkyViewBlackHole);
+                this.m_Commands.DrawProcedural(Matrix4x4.identity,this.m_LutMaterial,4,MeshTopology.Triangles,3);
+            }
+            Shader.SetGlobalVector(BlackHoleSkyId,new Vector4(blackHoleOn?1:0,0,0,0));
             context.ExecuteCommandBuffer(this.m_Commands);
             this.m_Commands.Clear();
             data.scriptableRenderer.EnqueuePass(this.m_Pass);

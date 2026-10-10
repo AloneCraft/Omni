@@ -11,19 +11,21 @@ namespace Omni.Asteria{
         public readonly float[] InverseRadius=new float[AsteriaBlackHoleLens.PhiCount*AsteriaBlackHoleLens.ImpactCount];
         /// <summary>全偏向角の表（DeflectionCount 点）。</summary>
         public readonly float[] Deflection=new float[AsteriaBlackHoleLens.DeflectionCount];
-        /// <summary>黒体の色の表（AsteriaBlackHoleColor.Count 点 × RGB）。</summary>
+        /// <summary>黒体の色の表（AsteriaBlackHoleColor.Count 点 × RGB）。演出の色（PhysicalColor = false）が引く。</summary>
         public readonly float[] Chroma=new float[AsteriaBlackHoleColor.Count*3];
+        /// <summary>物理の色（PhysicalColor = true）の黒体の色の表（AsteriaBlackHoleColor.PhysicalCount 点 × RGB）。値は <see cref="AsteriaBlackHoleColor.PhysicalRoot"/> 乗根（HLSL が補間後に 8 乗する）。</summary>
+        public readonly float[] ChromaPhysical=new float[AsteriaBlackHoleColor.PhysicalCount*3];
 
-        private int impactDone,deflectionDone,chromaDone;
+        private int impactDone,deflectionDone,chromaDone,physicalDone;
 
         /// <summary>全部作り終えたか。</summary>
-        public bool IsComplete=>this.impactDone>=AsteriaBlackHoleLens.ImpactCount&&this.deflectionDone>=AsteriaBlackHoleLens.DeflectionCount&&this.chromaDone>=AsteriaBlackHoleColor.Count;
+        public bool IsComplete=>this.impactDone>=AsteriaBlackHoleLens.ImpactCount&&this.deflectionDone>=AsteriaBlackHoleLens.DeflectionCount&&this.chromaDone>=AsteriaBlackHoleColor.Count&&this.physicalDone>=AsteriaBlackHoleColor.PhysicalCount;
 
         /// <summary>進み具合（0..1）。</summary>
         public double Progress{
             get{
-                double total=AsteriaBlackHoleLens.ImpactCount+AsteriaBlackHoleLens.DeflectionCount+AsteriaBlackHoleColor.Count;
-                return (this.impactDone+this.deflectionDone+this.chromaDone)/total;
+                double total=AsteriaBlackHoleLens.ImpactCount+AsteriaBlackHoleLens.DeflectionCount+AsteriaBlackHoleColor.Count+AsteriaBlackHoleColor.PhysicalCount;
+                return (this.impactDone+this.deflectionDone+this.chromaDone+this.physicalDone)/total;
             }
         }
 
@@ -44,9 +46,12 @@ namespace Omni.Asteria{
                 }else if(this.deflectionDone<AsteriaBlackHoleLens.DeflectionCount){
                     this.Deflection[this.deflectionDone]=AsteriaBlackHoleLens.DeflectionAt(this.deflectionDone);
                     this.deflectionDone++;
-                }else{
+                }else if(this.chromaDone<AsteriaBlackHoleColor.Count){
                     AsteriaBlackHoleColor.FillEntry(this.Chroma,this.chromaDone*3,this.chromaDone);
                     this.chromaDone++;
+                }else{
+                    AsteriaBlackHoleColor.FillPhysicalEntry(this.ChromaPhysical,this.physicalDone*3,this.physicalDone);
+                    this.physicalDone++;
                 }
                 if(watch.Elapsed.TotalMilliseconds>=milliseconds){break;}
             }

@@ -1,16 +1,16 @@
 // アステリアの空（手続き生成、画像なし）。AsteriaSky.shader（スカイボックス）が使います。
 // アステリア系はアンドロメダ銀河（M31）の円盤の中にあるので、内側から見た M31 の円盤の帯が空を横切り、
-// 帯から離れた方向に、故郷の天の川が小さな渦巻き（直径 約2°）として見えます。主星は視直径 0.71° の円盤です。
+// 帯から離れた方向に、故郷の天の川が小さな渦巻き（直径 約2°）として見えます。主星は視直径 0.27° の円盤です（K2V、0.75 太陽半径、1.48 AU）。
 // 星は方向の 3 次元格子のセルごとに 1 個まで置き、画素の角度の大きさで描きます（解像度に合わせて鋭く見える）。
 // CosmicScale の CosmicSkyFunctions.hlsl と同じ考え方の、Asteria 用の書き直しです（デモどうしはコードを共有しない）。
-// 超大質量ブラックホール（影・光子リング・重力レンズ・降着円盤）は Common/AsteriaBlackHole.hlsl。慣性の空に固定で、空の回転で星空と一緒に回ります。
+// 超大質量ブラックホール（影・光子リング・重力レンズ・降着円盤）は Common/AsteriaBlackHole.hlsl。慣性の空（黄道の上）に固定で、空の回転で星空と一緒に回ります。
 // ブラックホールの方向の周りでは、背景（星・アンドロメダの帯・故郷の天の川）を重力レンズでずらし、影の内側と円盤の裏では背景を隠します。主星の円盤は前景なのでずらしません。
 #ifndef ASTERIA_SKY_INCLUDED
 #define ASTERIA_SKY_INCLUDED
 
 #include "Assets/Omni/Demo/Asteria/Shaders/Common/AsteriaBlackHole.hlsl"
 
-// 天体座標 → 空の慣性座標（自転と公転の向き。M5 で物語の時刻から書く。既定は単位行列）
+// 天体座標 → 空の慣性座標（自転の回転 Rz(θ)。AsteriaShading が主星の直下点の経度（時刻）から毎フレーム書く。C# AsteriaCelestial.SkyRotation）
 float4x4 _AsteriaSkyRotation;
 
 uint AsteriaSkyPcg(uint v)
@@ -117,11 +117,11 @@ float3 AsteriaHomeGalaxy(float3 d, float pixelAngle)
     return c * saturate(0.018 / max(pixelAngle * 4.0, 1e-6));
 }
 
-// 主星（視直径 0.71°、周縁減光、光芒）。sunDirection は天体座標の単位ベクトル。
+// 主星（視直径 0.27°（角半径 0.00236 rad）、周縁減光、光芒）。sunDirection は天体座標の単位ベクトル。
 float3 AsteriaSunDisc(float3 d, float3 sunDirection, float3 sunColor, float pixelAngle)
 {
     float angle = acos(clamp(dot(d, sunDirection), -1.0, 1.0));
-    float radius = 0.0062;
+    float radius = 0.00236;
     float edge = max(pixelAngle, 1e-5);
     float disc = 1.0 - smoothstep(radius - edge, radius + edge, angle);
     float mu = sqrt(saturate(1.0 - pow(angle / radius, 2.0)));

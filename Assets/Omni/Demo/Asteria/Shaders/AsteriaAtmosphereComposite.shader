@@ -31,8 +31,18 @@ Shader "Hidden/Omni/Asteria/AtmosphereComposite"
             // 主星の色（最大成分 1）と露出。地表・構造物と同じ値（AsteriaShading が書く）で、雲の明るさに使います。
             float4 _AsteriaSunColor;
             float4 _AsteriaSunDirection;
-            // z = 環境光の強さ（地表と同じ値。夜の雲が完全な黒にならないように雲にも足す）
+            // z = 夜の星明かり（地表と同じ値。照明の単位）
             float4 _AsteriaParams;
+            // 画素値の輝度 1 は 6,260 cd/m²（照明の単位 1 の白い面 = 主星 16,230 lx の白い面の輝度 5,170 cd/m² を、主星の色の輝度 0.825 で割った値）。
+            // 背景（星・帯・ブラックホールの像）の見え方の基準: 輝度 5 を超える背景（主星の円盤、ブラックホールの明るい部分）はいつも見える（以前と同じ）。
+            // それより暗い背景は、空の輝度で決まる下限 T = 10 × (空の輝度 / (1/30))^0.61 との対比で見え（smoothstep(T/2, 2T)）、空の輝度 1/30（約 210 cd/m²）以上では
+            // 輝度 5 未満がすべて消える（以前の「空の輝度 × 30」で消える点と同じ）。
+            static const float AsteriaBackgroundAlwaysVisible = 5.0;
+            static const float AsteriaBackgroundDaySky = 1.0 / 30.0;
+            static const float AsteriaBackgroundDayThreshold = 10.0;
+            // 空が暗くなるほど下限を下げる指数。ブラックホールの赤い薄明（天頂 1.5 cd/m²、輝度 2.4e-4）で下限 約 0.5（明るい星と衛星は残り、
+            // アンドロメダの帯（輝度 約 0.05）・故郷の天の川・暗い星は消える。設計書 §13）、天頂 3 cd/m² で約 0.8、暗い夜（空 ≈ 0）で下限 ≈ 0（すべて見える）
+            static const float AsteriaBackgroundExponent = 0.61;
             static const int ViewSteps = 32;
 
             #define ASTERIA_ATM_FROXEL_SIZE 32
@@ -130,14 +140,16 @@ Shader "Hidden/Omni/Asteria/AtmosphereComposite"
                 float3 color = scene;
                 if (sky && inside)
                 {
-                    // 大気の中から見た空は SkyView LUT から引き、背景（星空と主星）は大気上端までの透過率で減衰させます。
-                    // 明るい空の下では、星や銀河の帯のような暗い背景は見えません（空の輝度 0.033 で消え、夕暮れには見える）。
-                    // 主星の円盤のような明るい背景はそのまま残します（露出の仕組みが入るまでの近似）。
+                    // 大気の中から見た空は SkyView LUT（主星とブラックホールの 2 枚）から引き、背景（星空・主星・ブラックホールの像）は大気上端までの透過率で減衰させます。
+                    // 明るい空の下では暗い背景は見えません: 背景の画素の輝度が、空の輝度で決まる下限より暗いと消えます（明るさの対比。露出の仕組みが入るまでの近似）。
+                    // 昼の空では輝度 5 を超える背景（主星の円盤とブラックホールの明るい部分）だけが残り、ブラックホールの赤い薄明（天頂 1.5〜3 cd/m²）では明るい星だけ、
+                    // 暗い夜はすべて見えます。照明の 1 を新しい主星（198.86 W/m²）にしたので、空の輝度 1/30 は約 210 cd/m²（以前の同じ値の 0.146 倍の物理の明るさ）。
                     float3 background = scene * AsteriaAtmSunTransmittance(origin, direction);
-                    float3 skyLight = AsteriaAtmSampleSkyView(direction) * _AsteriaAtmSun.w;
+                    float3 skyLight = AsteriaAtmSampleSky(direction) * _AsteriaAtmSun.w;
                     float skyLuminance = dot(skyLight, float3(0.2126, 0.7152, 0.0722));
                     float backgroundLuminance = dot(background, float3(0.2126, 0.7152, 0.0722));
-                    float visibility = backgroundLuminance > 5.0 ? 1.0 : saturate(1.0 - skyLuminance * 30.0);
+                    float threshold = AsteriaBackgroundDayThreshold * pow(max(skyLuminance, 0.0) / AsteriaBackgroundDaySky, AsteriaBackgroundExponent);
+                    float visibility = backgroundLuminance > AsteriaBackgroundAlwaysVisible || threshold <= 1e-6 ? 1.0 : smoothstep(0.5 * threshold, 2.0 * threshold, backgroundLuminance);
                     color = background * visibility + skyLight;
                 }
                 else if (top.y > 0)
@@ -169,6 +181,10 @@ Shader "Hidden/Omni/Asteria/AtmosphereComposite"
                     float start = max(top.x, 0);
                     // 大気の外の主星の色（地表と同じ単位: 白い面に真上から当たると 1）。
                     float3 sunBase = _AsteriaSunColor.rgb * _AsteriaSunDirection.w;
+                    // ブラックホールの光（大気の外・法線入射。消えていれば 0）と向き。雲の環境光（空の光）は主星と同じ近似で足す
+                    float3 holeBase = AsteriaAtmBlackHoleOn() ? _AsteriaBlackHoleLightColor.rgb : float3(0, 0, 0);
+                    float3 hole = normalize(_AsteriaBlackHoleLight.xyz + float3(0, 0, 1e-6));
+                    float3 starlight = float3(0.70, 0.80, 1.00) * _AsteriaParams.z;
                     float cumulusHeight = _AsteriaAtmClouds.z + ASTERIA_ATM_CUMULUS_THICKNESS_KM * 0.5;
                     float tCumulus = AsteriaAtmShellDistance(origin, direction, cumulusHeight);
                     float tCirrus = AsteriaAtmShellDistance(origin, direction, _AsteriaAtmClouds.w);
@@ -178,7 +194,7 @@ Shader "Hidden/Omni/Asteria/AtmosphereComposite"
                     {
                         float3 p = origin + direction * tCumulus;
                         float3 up = normalize(p);
-                        float3 ambient = sunBase * (0.22 * saturate(dot(sun, up) + 0.25) + _AsteriaParams.z);
+                        float3 ambient = sunBase * 0.22 * saturate(dot(sun, up) + 0.25) + holeBase * 0.22 * saturate(dot(hole, up) + 0.25) + starlight;
                         float footprint = tCumulus * pixelAngle / max(abs(dot(direction, up)), 0.1);
                         cumulus = AsteriaAtmShadeCloud(p, direction, AsteriaCumulusDensity(p, footprint), ASTERIA_ATM_CUMULUS_THICKNESS_KM, sunBase, ambient);
                     }
@@ -186,7 +202,7 @@ Shader "Hidden/Omni/Asteria/AtmosphereComposite"
                     {
                         float3 p = origin + direction * tCirrus;
                         float3 up = normalize(p);
-                        float3 ambient = sunBase * (0.3 * saturate(dot(sun, up) + 0.25) + _AsteriaParams.z);
+                        float3 ambient = sunBase * 0.3 * saturate(dot(sun, up) + 0.25) + holeBase * 0.3 * saturate(dot(hole, up) + 0.25) + starlight;
                         float footprint = tCirrus * pixelAngle / max(abs(dot(direction, up)), 0.1);
                         cirrus = AsteriaAtmShadeCloud(p, direction, AsteriaCirrusDensity(p, footprint), 0.3, sunBase, ambient);
                     }

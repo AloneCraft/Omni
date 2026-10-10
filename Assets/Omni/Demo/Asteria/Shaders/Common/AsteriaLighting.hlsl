@@ -1,6 +1,8 @@
-// Asteria の地表と構造物の照明（ForwardLit だけ）。影は作らず、主星の直射・空の光・地面の照り返し・夜の灯りで表します。
+// Asteria の地表と構造物の照明（ForwardLit だけ）。影は作らず、主星の直射・ブラックホールの直射（第 2 の光源）・空の光・地面の照り返し・夜の灯りで表します。
 // 惑星は実行時に手続き生成し、Radial は頂点の位置だけを変えるので、ライトマップや APV は使えません。照明の値は物理の座標（天体座標）で決めます。
-// 単位は地表のシェーダーと同じ放射輝度の約束（反射率 × 照度、大気の外の主星が白い面に真上から当たると 1）。
+// 単位は地表のシェーダーと同じ放射輝度の約束（反射率 × 照度、大気の外の主星（198.86 W/m²）が白い面に真上から当たると 1）。
+// ブラックホール（_AsteriaBlackHoleLight、AsteriaAtmosphere.hlsl）は見かけ 29° の赤橙の帯なので、角半径 0.25 rad の一様な円の光源とみなし、
+// 地平線（と惑星の縁）に隠れる割合と、明暗の境のぼかし（AsteriaExtendedLambert）を入れます。可視の放射照度は C# の AsteriaBlackHoleLight（法線入射で通常運転 約 309 lx）。
 // 大気の LUT（AsteriaAtmosphere.hlsl。太陽の放射照度倍率 π を掛ける前の値）とは、主星の照度 1 ↔ 大気の倍率 π で対応します。
 // 使う側は AsteriaCommon.hlsl の後に読みます。
 #ifndef ASTERIA_LIGHTING_INCLUDED
@@ -13,7 +15,7 @@ float4 _AsteriaLandmarkGlow;
 
 // 地面の平均の反射率（砂と舗装と屋根。照り返しに使う）
 static const float AsteriaGroundAlbedo = 0.25;
-// 夜の環境光の色（星明かりと衛星の光。_AsteriaParams.z の倍率で掛ける）
+// 夜の星明かりの色（_AsteriaParams.z の倍率で掛ける。値は地球の月の無い夜空と同じ桁の 0.002 lx で、表示ではほぼ黒。夜の明るさの主役はブラックホールの直射と散乱）
 static const float3 AsteriaNightTint = float3(0.70, 0.80, 1.00);
 
 // 大気の LUT（透過率・多重散乱・天空照度）ができているか。Edit Mode や大気の無い Scene では近似へ戻ります。
@@ -34,11 +36,104 @@ float3 AsteriaSunIrradiance(float3 planet, float3 l)
     return sun;
 }
 
-// 主星の直射の外で受ける光（反射率を掛ける前）。n は面の法線、up は天体の中心から外向き、l は主星の向き、
-// planet は惑星の中心からの位置（m）、sunIrradiance は AsteriaSunIrradiance の値、atmosphere は空の光の倍率（惑星 1、大気の無い衛星 0）。
-// 空の光は上向きの面ほど（天空照度 LUT。昼は青、夕暮れと薄明は弱い青紫）、地面の照り返しは下向きの面ほど受けます（半球の近似）。
+// ── ブラックホールの光（第 2 の光源） ──
+// 直射の放射照度（反射率と面の向きの係数を掛ける前。大気の透過率と、地平線・惑星の縁に隠れずに見えている割合を含む）と、見えている部分の重心の向き（天体座標）。
+struct AsteriaBlackHoleLighting
+{
+    float3 irradiance;
+    float3 direction;
+};
+
+// 広がった光源（角半径 a、sinRadius = sin a）の Lambert の係数。光源の全体が面の上にある（n·l ≥ sin a）なら n·l、全体が下（n·l ≤ −sin a）なら 0、
+// その間は (n·l + sin a)² / (4 sin a)（両端で値と傾きが連続する 2 次式。球の光源の地平線のぼかしの近似）。ブラックホールの帯（見かけ 29°）の明暗の境を、点光源の硬い境にしないため。
+float AsteriaExtendedLambert(float ndl, float sinRadius)
+{
+    if (ndl >= sinRadius)
+    {
+        return ndl;
+    }
+    if (ndl <= -sinRadius)
+    {
+        return 0.0;
+    }
+    float t = ndl + sinRadius;
+    return t * t / (4.0 * sinRadius);
+}
+
+// ブラックホールの光の sin（角半径）。
+float AsteriaBlackHoleSinRadius()
+{
+    return sin(_AsteriaBlackHoleLight.w);
+}
+
+// 位置 planet（惑星の中心から、m、天体座標）でのブラックホールの直射。光が消えていれば放射照度 0・向きは天頂。
+// 地平線（惑星の縁）に隠れる割合は AsteriaAtmExtendedSourceVisibility（衛星から見た小さな惑星は、帯の一部しか隠さない）。
+// 大気の中では、見えている部分の重心の向きの透過率を掛けます（低いほど赤く暗い）。大気の外（リング・衛星）は透過率を 1 とします（帯は大気の厚みより広い）。
+AsteriaBlackHoleLighting AsteriaBlackHoleLight(float3 planet)
+{
+    AsteriaBlackHoleLighting o;
+    o.irradiance = 0;
+    o.direction = normalize(planet);
+    if (!AsteriaAtmBlackHoleOn())
+    {
+        return o;
+    }
+    float3 hole = normalize(_AsteriaBlackHoleLight.xyz);
+    float3 visibleDirection;
+    float visible = AsteriaAtmExtendedSourceVisibility(planet, hole, _AsteriaPlanetRadius, _AsteriaBlackHoleLight.w, visibleDirection);
+    o.direction = visibleDirection;
+    if (visible <= 0.0)
+    {
+        return o;
+    }
+    float3 irradiance = _AsteriaBlackHoleLightColor.rgb * visible;
+    float3 km = planet * 0.001;
+    if (AsteriaAtmLightingReady() && length(km) < _AsteriaAtmPlanet.y)
+    {
+        irradiance *= AsteriaAtmSunTransmittance(km, visibleDirection);
+    }
+    o.irradiance = irradiance;
+    return o;
+}
+
+// 面（法線 n）が受けるブラックホールの直射（反射率を掛ける前）。
+float3 AsteriaBlackHoleDiffuse(float3 n, AsteriaBlackHoleLighting bh)
+{
+    return bh.irradiance * AsteriaExtendedLambert(dot(n, bh.direction), AsteriaBlackHoleSinRadius());
+}
+
+// ブラックホールの鏡面反射（Blinn-Phong、主星と同じ正規化）。広がった光源なので、粗さを光源の見かけの大きさで広げます
+// （Karis 2013 の球の光源の近似と同じ考え: α' = α + sin a / 2。水面にも光源より狭い光の点はできない）。
+float3 AsteriaBlackHoleSpecular(float3 n, float3 v, AsteriaBlackHoleLighting bh, float roughness)
+{
+    float sinRadius = AsteriaBlackHoleSinRadius();
+    float widened = saturate(roughness + 0.5 * sinRadius);
+    float power = 2.0 / max(widened * widened, 1e-3);
+    float3 h = normalize(bh.direction + v);
+    return bh.irradiance * pow(saturate(dot(n, h)), power) * (power + 2.0) / 8.0 * AsteriaExtendedLambert(dot(n, bh.direction), sinRadius);
+}
+
+// 水平な面が空から受けるブラックホールの散乱光（反射率を掛ける前。天空照度 LUT をブラックホールの向きで引き、色を掛ける）。LUT が無ければ主星と同じ近似。
+float3 AsteriaBlackHoleSkyIrradiance(float3 up, float3 planet)
+{
+    if (!AsteriaAtmBlackHoleOn())
+    {
+        return 0;
+    }
+    float3 hole = normalize(_AsteriaBlackHoleLight.xyz);
+    if (AsteriaAtmLightingReady())
+    {
+        return AsteriaAtmSampleSkyIrradiance(planet * 0.001, hole) * _AsteriaBlackHoleLightColor.rgb;
+    }
+    return _AsteriaBlackHoleLightColor.rgb * float3(0.15, 0.17, 0.20) * saturate(dot(up, hole) + 0.1);
+}
+
+// 直射の外で受ける光（反射率を掛ける前）。n は面の法線、up は天体の中心から外向き、l は主星の向き、
+// planet は惑星の中心からの位置（m）、sunIrradiance は AsteriaSunIrradiance の値、atmosphere は空の光の倍率（惑星 1、大気の無い衛星 0）、bh はブラックホールの直射。
+// 空の光（主星とブラックホールの散乱）は上向きの面ほど（天空照度 LUT。昼は青、夕暮れと薄明は弱い青紫、ブラックホールの夜は赤い薄明）、
+// 地面の照り返し（主星とブラックホールの直射と空の光）は下向きの面ほど受けます（半球の近似）。
 // 定数の環境光だけだと、日の当たらない壁が直射の 1/25 になり、大気の色が乗って紺の板に見えました。
-float3 AsteriaAmbientIrradiance(float3 n, float3 up, float3 l, float3 planet, float3 sunIrradiance, float atmosphere)
+float3 AsteriaAmbientIrradiance(float3 n, float3 up, float3 l, float3 planet, float3 sunIrradiance, float atmosphere, AsteriaBlackHoleLighting bh)
 {
     float nu = dot(n, up);
     float3 sky;
@@ -50,15 +145,16 @@ float3 AsteriaAmbientIrradiance(float3 n, float3 up, float3 l, float3 planet, fl
     {
         sky = _AsteriaSunColor.rgb * _AsteriaSunDirection.w * float3(0.15, 0.17, 0.20) * saturate(dot(up, l) + 0.1);
     }
-    float3 bounce = AsteriaGroundAlbedo * (sunIrradiance * saturate(dot(up, l)) + sky);
+    sky += AsteriaBlackHoleSkyIrradiance(up, planet);
+    float3 bounce = AsteriaGroundAlbedo * (sunIrradiance * saturate(dot(up, l)) + AsteriaBlackHoleDiffuse(up, bh) + sky);
     return (sky * (0.5 + 0.5 * nu) + bounce * (0.5 - 0.5 * nu)) * atmosphere + AsteriaNightTint * _AsteriaParams.z;
 }
 
-// 鏡のような面（水・ガラス・金）に映る放射輝度（主星の円盤は除く。照り返しは直射の鏡面反射が描く）。direction は反射の向き（天体座標）。
-// 上へ向く反射は空: カメラが大気の中なら SkyView LUT（カメラの位置の空。近くの面には正しい）、外なら天空照度の平均（一様な空: 放射輝度 = 照度 / π）。
+// 鏡のような面（水・ガラス・金）に映る放射輝度（主星の円盤とブラックホールの帯は除く。照り返しは直射の鏡面反射が描く）。direction は反射の向き（天体座標）。
+// 上へ向く反射は空: カメラが大気の中なら SkyView LUT（主星とブラックホールの 2 枚。カメラの位置の空。近くの面には正しい）、外なら天空照度の平均（一様な空: 放射輝度 = 照度 / π）。
 // 下へ向く反射（上から見下ろした壁）は、照らされた地面（平均の反射率）を映します。空のままにすると、見下ろした壁が明るく浮きました。
-// 夜は星明かりの環境光だけ。
-float3 AsteriaSkyReflection(float3 direction, float3 up, float3 l, float3 planet)
+// 星明かりは環境光と同じ値を足します。
+float3 AsteriaSkyReflection(float3 direction, float3 up, float3 l, float3 planet, AsteriaBlackHoleLighting bh)
 {
     float3 night = AsteriaNightTint * _AsteriaParams.z;
     if (!AsteriaAtmLightingReady())
@@ -67,13 +163,13 @@ float3 AsteriaSkyReflection(float3 direction, float3 up, float3 l, float3 planet
     }
     float elevation = dot(direction, up);
     float3 d = elevation < 0.02 ? normalize(direction + (0.02 - elevation) * up) : direction;
-    float3 average = AsteriaAtmSampleSkyIrradiance(planet * 0.001, l) * _AsteriaSunDirection.w;
+    float3 average = AsteriaAtmSampleSkyIrradiance(planet * 0.001, l) * _AsteriaSunDirection.w + AsteriaBlackHoleSkyIrradiance(up, planet);
     float3 sky = average;
     if (_AsteriaAtmCamera.w > 0.5 && length(_AsteriaAtmCamera.xyz) < _AsteriaAtmPlanet.y)
     {
-        sky = AsteriaAtmSampleSkyView(d) * PI * _AsteriaSunDirection.w;
+        sky = (AsteriaAtmSampleSkyView(d) * _AsteriaSunDirection.w + AsteriaAtmSampleSkyViewBlackHole(d) * _AsteriaBlackHoleLightColor.rgb) * PI;
     }
-    float3 ground = AsteriaGroundAlbedo * (AsteriaSunIrradiance(planet, l) * saturate(dot(up, l)) + average);
+    float3 ground = AsteriaGroundAlbedo * (AsteriaSunIrradiance(planet, l) * saturate(dot(up, l)) + AsteriaBlackHoleDiffuse(up, bh) + average);
     return lerp(ground, sky, smoothstep(-0.05, 0.02, elevation)) + night;
 }
 

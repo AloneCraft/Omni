@@ -24,6 +24,7 @@ namespace Omni.Asteria{
     /// 軌道リング 1 本の寸法と向き（寸法表 rings.items）。設計図（仕様/Asteria/blender/build_sheets.py）と同じ約束です:
     /// 面の法線は配置の座標で (sin i sin Ω, −sin i cos Ω, cos i)、角度 0 は経度 0° の方向を面へ投影した向き e1、角度は e2 = n × e1 の向きへ増える。
     /// 欠けた区間（gaps）と軌道都市（orbitalCities）の角度も同じ基準です。
+    /// レール（リング A）の欠けた区間は索の摺動子が跳ぶ区間、はずみ車（B・C）の欠けた区間は解体の跡で、端を隔壁（Bulkheads）で閉じます。
     /// </summary>
     public sealed class AsteriaRing{
         /// <summary>トラスの区間の角度（度）。</summary>
@@ -77,6 +78,64 @@ namespace Omni.Asteria{
             return false;
         }
 
+        /// <summary>
+        /// 欠けた区間の端（度）と、構造が続く側（+1 = 端より大きい角度の側、−1 = 小さい角度の側）。
+        /// 欠けた区間の始まりの端は −1、終わりの端は +1。
+        /// </summary>
+        public IEnumerable<(double EdgeDeg,int Side)> GapEdges(){
+            foreach((double start,double length) in this.gaps){
+                yield return (Wrap(start),-1);
+                yield return (Wrap(start+length),+1);
+            }
+        }
+
+        /// <summary>角度（度）から最も近い欠けた区間の端までの角度（度、0 以上）。欠けた区間が無ければ +∞。</summary>
+        public double DegreesToNearestGapEdge(double angleDeg){
+            double best=double.PositiveInfinity;
+            foreach((double edge,int _) in this.GapEdges()){
+                double d=Math.Abs(Wrap(angleDeg-edge+180)-180);
+                if(d<best){best=d;}
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// 欠けた区間の端を閉じる隔壁（解体の跡。寸法表 rings.note）。区間の局所座標は Pieces と同じ約束で、
+        /// 中心は端から構造の側へ厚さの半分だけ入った位置（欠けた区間に面する面がちょうど端に来る）。
+        /// </summary>
+        public List<AsteriaRingPiece> Bulkheads(double thickness){
+            if(!(thickness>0)){throw new ArgumentOutOfRangeException(nameof(thickness));}
+            var pieces=new List<AsteriaRingPiece>();
+            double half=thickness*0.5/this.Radius*(180/Math.PI);
+            int k=0;
+            foreach((double edge,int side) in this.GapEdges()){
+                pieces.Add(this.Piece(this.Id+"-Bulkhead"+k,Wrap(edge+side*half),false));
+                k++;
+            }
+            return pieces;
+        }
+
+        /// <summary>角度（度）と中心からの距離（m）の点の区間の局所座標（Pieces と同じ約束。軌道都市ではない）。</summary>
+        public AsteriaRingPiece Frame(string name,double angleDeg,double radius){
+            AsteriaRingPiece p=this.Piece(name,angleDeg,false);
+            double s=radius/this.Radius;
+            return new AsteriaRingPiece(name,angleDeg,false,p.X*s,p.Y*s,p.Z*s,
+                p.TangentX,p.TangentY,p.TangentZ,p.NormalX,p.NormalY,p.NormalZ,p.RadialX,p.RadialY,p.RadialZ);
+        }
+
+        /// <summary>天体座標の向き（大きさは問わない）をリングの面へ投影した向きの角度（度、0〜360）。</summary>
+        public double AngleOf(double bx,double by,double bz){
+            AsteriaFrames.BodyToLayout(bx,by,bz,out double x,out double y,out double z);
+            double a=Math.Atan2(x*this.e2x+y*this.e2y+z*this.e2z,x*this.e1x+y*this.e1y+z*this.e1z)*(180/Math.PI);
+            return Wrap(a);
+        }
+
+        /// <summary>天体座標の向き（単位ベクトル）とリングの面のなす角の正弦（面の法線の側が正）。位置（m）を渡せば面からの高さ（m）です。</summary>
+        public double PlaneSine(double bx,double by,double bz){
+            AsteriaFrames.BodyToLayout(bx,by,bz,out double x,out double y,out double z);
+            return x*this.nx+y*this.ny+z*this.nz;
+        }
+
         /// <summary>軌道都市の数。</summary>
         public int CityCount=>this.cities.Length;
         /// <summary>軌道都市の中心の角度（度）と長さ（m）。</summary>
@@ -108,7 +167,8 @@ namespace Omni.Asteria{
             return new AsteriaRingPiece(name,angleDeg,city,brx*this.Radius,bry*this.Radius,brz*this.Radius,btx,bty,btz,bnx,bny,bnz,brx,bry,brz);
         }
 
-        private static double Wrap(double deg){
+        /// <summary>角度を 0〜360 度へ。</summary>
+        public static double Wrap(double deg){
             double a=deg%360;
             return a<0?a+360:a;
         }
@@ -116,12 +176,23 @@ namespace Omni.Asteria{
 
     /// <summary>寸法表の軌道リング（rings）と軌道都市の断面。</summary>
     public sealed class AsteriaRingModel{
+        /// <summary>
+        /// 欠けた区間の端の隔壁: 接線の向きの厚さ（m）と、断面がトラスより大きい分（片側、幅の向き・厚さの向き、m）。
+        /// 平らな板がトラスの端を縁取って見えるよう、断面より一回り大きくします（見た目の値）。
+        /// </summary>
+        public const double BulkheadThickness=400,BulkheadMarginWidth=600,BulkheadMarginHeight=400;
+
         public readonly AsteriaRing[] Rings;
         /// <summary>軌道都市の断面の幅と高さ（m）。</summary>
         public readonly double CityWidth,CityHeight;
         /// <summary>トラスの区切りの間隔の目安（m）と弦材の数。</summary>
         public readonly double BayLength;
         public readonly int Chords;
+        /// <summary>
+        /// 索の摺動子が走るレールのリングの番号（寸法表の衛星の tether.lowerEndRadius と半径が同じリング。無ければ −1）。
+        /// レールの欠けた区間は摺動子が跳ぶ区間なので隔壁を置きません。ほかのリング（はずみ車）の欠けは解体の跡で、端を隔壁で閉じます。
+        /// </summary>
+        public readonly int RailIndex=-1;
 
         public AsteriaRingModel(AsteriaWorld world){
             if(world==null){throw new ArgumentNullException(nameof(world));}
@@ -135,6 +206,20 @@ namespace Omni.Asteria{
             AsteriaNode truss=rings.Child("truss");
             this.BayLength=truss.Number("bayLength");
             this.Chords=truss.Integer("chords");
+            foreach(AsteriaNode moon in world.Root.Children("moons")){
+                if(!moon.Has("tether")){continue;}
+                double radius=moon.Child("tether").Number("lowerEndRadius");
+                for(int i=0;i<this.Rings.Length;i++){
+                    if(Math.Abs(this.Rings[i].Radius-radius)<1){this.RailIndex=i;}
+                }
+            }
+        }
+
+        /// <summary>リング index の欠けた区間の端を隔壁で閉じるか（レール以外で、欠けた区間があるリング）。</summary>
+        public bool HasBulkheads(int index){
+            if(index==this.RailIndex){return false;}
+            foreach(var _ in this.Rings[index].GapEdges()){return true;}
+            return false;
         }
 
         /// <summary>1° の区間に整数個のトラスの区切りが入るように合わせた区切りの間隔（m）。区間の境で模様が途切れません。</summary>

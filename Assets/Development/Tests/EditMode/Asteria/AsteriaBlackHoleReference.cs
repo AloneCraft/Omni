@@ -13,7 +13,7 @@ namespace Omni.Asteria.Tests{
     internal static class AsteriaBlackHoleReference{
         /// <summary>F(r) の最大（r = 49/12 = 4.083）の逆数。HLSL の AsteriaBhFluxPeakInverse と同じ値（試験が HLSL の文字列と比べる）。</summary>
         public static readonly double FluxPeakInverse=1.0/FluxRaw(49.0/12.0);
-        /// <summary>コロナ（円盤の最大強度 = 1 の単位）: b = 0 での明るさ、広がり（Rs）、色温度（K）。</summary>
+        /// <summary>コロナ（円盤の最大強度 = 1 の単位）: b = 0 での明るさ、広がり（Rs）、色温度（K。演出の色。物理の色は輝度温度 T_peak × corona^(1/4)）。</summary>
         public const double CoronaGain=0.02;
         public const double CoronaScale=5.0;
         public const double CoronaTemperature=12000.0;
@@ -99,6 +99,19 @@ namespace Omni.Asteria.Tests{
         }
 
         /// <summary>
+        /// 物理の色の表の補間（HLSL の AsteriaBhChromaPhysical と同じ）。表は色の 1/8 乗を ln T で一様に格納してあり（300〜40,000 K、512 点）、線形補間してから 8 乗する。T は 1 K 以上にし、表の範囲に収める。
+        /// </summary>
+        public static void SampleChromaPhysical(float[] table,double temperature,out double r,out double g,out double b){
+            double lnMin=Math.Log(AsteriaBlackHoleColor.PhysicalTemperatureMin),lnMax=Math.Log(AsteriaBlackHoleColor.PhysicalTemperatureMax);
+            double x=Math.Clamp((Math.Log(Math.Max(temperature,1.0))-lnMin)/(lnMax-lnMin),0.0,1.0)*(AsteriaBlackHoleColor.PhysicalCount-1);
+            int i0=Math.Min((int)Math.Floor(x),AsteriaBlackHoleColor.PhysicalCount-2);
+            double f=x-i0;
+            r=Math.Pow(table[i0*3]*(1-f)+table[(i0+1)*3]*f,AsteriaBlackHoleColor.PhysicalRoot);
+            g=Math.Pow(table[i0*3+1]*(1-f)+table[(i0+1)*3+1]*f,AsteriaBlackHoleColor.PhysicalRoot);
+            b=Math.Pow(table[i0*3+2]*(1-f)+table[(i0+1)*3+2]*f,AsteriaBlackHoleColor.PhysicalRoot);
+        }
+
+        /// <summary>
         /// 画素（衝突径数 b、像の方位 alpha）の光線が円盤面を 1・2・3 回目に横切る半径（Rs）を radii[0..2] へ、面内角を phis[0..2] へ。
         /// 横切らない（呑み込まれる・逃げ去る）は半径 1e4。
         /// </summary>
@@ -154,8 +167,26 @@ namespace Omni.Asteria.Tests{
             public double PeakTemperature=8000.0;
             /// <summary>true なら HLSL と同じ模様とフレア（乱流の筋を除く）、false なら模様なし（全放射の形状 I_shape）。</summary>
             public bool Pattern;
-            /// <summary>表（AsteriaBlackHoleTables の配列）。Deflection が null なら背景のずらしを行わず、Chroma が null なら色（Red・Green・Blue）を求めない。</summary>
-            public float[] InverseRadius,Deflection,Chroma;
+            /// <summary>true なら物理の色（HLSL の _AsteriaBlackHole3.w = 1）: 物理の色の表（ChromaPhysical）を引き、コロナの色温度は輝度温度 T_peak × corona^(1/4)。false なら従来の表（Chroma）とコロナ 12,000 K。</summary>
+            public bool PhysicalColor;
+            /// <summary>
+            /// 表（AsteriaBlackHoleTables の配列）。Deflection が null なら背景のずらしを行わない。色（Red・Green・Blue）は、PhysicalColor なら ChromaPhysical、そうでなければ Chroma を引き、
+            /// 引く表が null なら色を求めない。
+            /// </summary>
+            public float[] InverseRadius,Deflection,Chroma,ChromaPhysical;
+
+            internal bool HasChroma{
+                get{
+                    if(this.PhysicalColor){return this.ChromaPhysical!=null;}
+                    return this.Chroma!=null;
+                }
+            }
+
+            /// <summary>色温度 T の色の表の値（物理の色なら物理の表、そうでなければ従来の表）。</summary>
+            internal void SampleColor(double temperature,out double r,out double g,out double b){
+                if(this.PhysicalColor){SampleChromaPhysical(this.ChromaPhysical,temperature,out r,out g,out b);}
+                else{SampleChroma(this.Chroma,temperature,out r,out g,out b);}
+            }
         }
 
         /// <summary>基準モデルの結果。Right・Up・Forward は背景を引く方向の、ブラックホールの基底（right = cross(up, n)、up、n）の成分。</summary>
@@ -220,8 +251,8 @@ namespace Omni.Asteria.Tests{
                     }
                     double intensity=g*g*g*g*flux*pattern;
                     shape+=transmittance*a*intensity;
-                    if(c.Chroma!=null){
-                        SampleChroma(c.Chroma,c.PeakTemperature*g*Math.Sqrt(Math.Sqrt(Math.Max(flux*pattern,1e-8))),out double cr,out double cg,out double cb);
+                    if(c.HasChroma){
+                        c.SampleColor(c.PeakTemperature*g*Math.Sqrt(Math.Sqrt(Math.Max(flux*pattern,1e-8))),out double cr,out double cg,out double cb);
                         red+=transmittance*a*intensity*cr;green+=transmittance*a*intensity*cg;blue+=transmittance*a*intensity*cb;
                     }
                 }
@@ -229,8 +260,11 @@ namespace Omni.Asteria.Tests{
             }
             double corona=Corona(b);
             shape+=corona*transmittance;
-            if(c.Chroma!=null){
-                SampleChroma(c.Chroma,CoronaTemperature,out double cr,out double cg,out double cb);
+            if(c.HasChroma){
+                // コロナの色温度: 物理の色は輝度温度 T_peak × corona^(1/4)、従来は 12,000 K 固定
+                double coronaTemperature=CoronaTemperature;
+                if(c.PhysicalColor){coronaTemperature=c.PeakTemperature*Math.Sqrt(Math.Sqrt(corona));}
+                c.SampleColor(coronaTemperature,out double cr,out double cg,out double cb);
                 red+=corona*transmittance*cr;green+=corona*transmittance*cg;blue+=corona*transmittance*cb;
             }
             double shadow=Smoothstep(-0.5,0.5,(b-AsteriaBlackHoleLens.CriticalImpactParameter)/Math.Max(footprint,1e-6));

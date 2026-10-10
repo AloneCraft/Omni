@@ -37,6 +37,9 @@ namespace Omni.Asteria{
         private static readonly int CameraBodiesId=Shader.PropertyToID("_AsteriaCameraBodies");
         private static readonly int CameraAltitudeId=Shader.PropertyToID("_AsteriaCameraAltitude");
         private static readonly int CityAwakeId=Shader.PropertyToID("_AsteriaCityAwake");
+        private static readonly int SkyRotationId=Shader.PropertyToID("_AsteriaSkyRotation");
+        private static readonly int BlackHoleLightId=Shader.PropertyToID("_AsteriaBlackHoleLight");
+        private static readonly int BlackHoleLightColorId=Shader.PropertyToID("_AsteriaBlackHoleLightColor");
         /// <summary>天体の数の上限（0 = 惑星、1.. = 衛星。シェーダーの配列の大きさと同じ）。</summary>
         public const int MaxBodies=3;
 
@@ -44,10 +47,17 @@ namespace Omni.Asteria{
         [SerializeField]private Transform m_Planet;
         /// <summary>衛星の中心（寸法表の moons の順。天体の番号 1, 2, …）。</summary>
         [SerializeField]private Transform[] m_Moons=Array.Empty<Transform>();
-        /// <summary>主星が真上にある地点（緯度・経度、度）。M2 の撮影用の固定値。物語の時刻からの計算は M5 で置き換えます。</summary>
+        /// <summary>
+        /// 主星が真上にある地点（緯度・経度、度）。時刻の状態はこれだけで、経度から自転の回転（時角）が決まり、主星・ブラックホール・星空が一緒に回ります（<see cref="AsteriaCelestial"/>）。
+        /// 既定 (5, −40) は、デモの日（主星の赤緯 +5°）の名所の塔の 14:43。物語の時刻からの計算は M5 で置き換えます。
+        /// </summary>
         [SerializeField]private Vector2 m_SubsolarLatLon=new Vector2(5,-40);
         [SerializeField]private float m_NightLights=1.5f;
-        [SerializeField]private float m_Ambient=0.02f;
+        /// <summary>
+        /// 夜の星明かり（lx。既定 <see cref="AsteriaBlackHoleLight.StarlightLux"/> = 0.002 lx、地球の月の無い夜空と同じ桁）。夜の明るさの主役はブラックホールの直射と散乱で、星明かりは残りの小さな環境光。
+        /// 以前の環境光（m_Ambient = 0.02。照明の単位で約 325 lx に当たる名目の値）は使いません（名前を変えたので、Scene に残る古い値は読まれない）。
+        /// </summary>
+        [SerializeField]private float m_StarlightLux=(float)AsteriaBlackHoleLight.StarlightLux;
         [SerializeField]private float m_Exposure=1.0f;
         /// <summary>
         /// 都市の目覚め（0..1）。1 なら灯りの消えた地区も夜に点く（物語の後の探検。脚本 D2 の灯りの波で街が目覚めたあと）。
@@ -64,8 +74,11 @@ namespace Omni.Asteria{
         [NonSerialized]private Texture2DArray districtTexture;
         [NonSerialized]private readonly Vector4[] cameraBodies=new Vector4[MaxBodies];
         [NonSerialized]private AsteriaBlackHoleSky blackHole;
-        /// <summary>ブラックホールの方向の基準の地点（名所の塔の緯度・経度、度）。</summary>
-        [NonSerialized]private double blackHoleSiteLatitude,blackHoleSiteLongitude;
+        /// <summary>空の時刻と季節（自転の回転、主星とブラックホールの慣性の空の向き）。</summary>
+        [NonSerialized]private AsteriaCelestial celestial;
+        /// <summary>ブラックホールの光の放射照度の前回の値（f と仰角が同じなら計算し直さない）。</summary>
+        [NonSerialized]private float lightFraction=float.NaN,lightElevation=float.NaN;
+        [NonSerialized]private Vector3 lightColor;
         /// <summary>ブラックホールの表を 1 回の更新で作る時間の上限（ミリ秒）。</summary>
         private const double BlackHoleTableBudgetMilliseconds=3.0;
 
@@ -100,6 +113,7 @@ namespace Omni.Asteria{
             this.m_Moons=moons??Array.Empty<Transform>();
             this.world=null;
             this.layout=null;
+            this.celestial=null;
             this.ReleaseTexture();
             if(this.isActiveAndEnabled){this.EnsureInitialized();}
         }
@@ -118,9 +132,42 @@ namespace Omni.Asteria{
             set=>this.m_CityAwake=Mathf.Clamp01(value);
         }
 
+        /// <summary>空の時刻と季節（寸法表の自転軸の傾きと名所の塔から作る）。</summary>
+        public AsteriaCelestial Celestial{
+            get{
+                this.EnsureInitialized();
+                return this.celestial;
+            }
+        }
+
+        /// <summary>自転の回転 θ（度。天体座標 → 空の慣性座標。主星の直下点の経度から決まる）。</summary>
+        public double SkyRotationDegrees=>this.Celestial.RotationDegrees(this.m_SubsolarLatLon.y);
+
+        /// <summary>名所の塔の地方の太陽時（時、0 以上 24 未満）。</summary>
+        public double LocalSolarTime=>this.Celestial.LocalSolarTime(this.m_SubsolarLatLon.y);
+
+        /// <summary>
+        /// デモの日（主星の赤緯 +5°、ブラックホールは反対側の季節）の名所の塔の地方の太陽時 hours（時）にします。主星・ブラックホール・星空が自転の回転で一緒に回ります。
+        /// 18:00 に日没、18:10 にブラックホールの中心が東に昇り、19:30 に中心の高度 約 20°（設計書 §13）。
+        /// </summary>
+        public void SetLocalTime(double hours){
+            this.Celestial.SubsolarAtLocalTime(hours,out double lat,out double lon);
+            this.SetSubsolarPoint(lat,lon);
+        }
+
+        /// <summary>ブラックホールの中心へ向かう単位方向（天体座標。いまの自転の回転で慣性の空から戻した向き）。</summary>
+        public Vector3 BlackHoleDirection{
+            get{
+                AsteriaCelestial c=this.Celestial;
+                c.BlackHoleInertial(out double ix,out double iy,out double iz);
+                AsteriaCelestial.BodyFromInertial(c.RotationDegrees(this.m_SubsolarLatLon.y),ix,iy,iz,out double x,out double y,out double z);
+                return new Vector3((float)x,(float)y,(float)z);
+            }
+        }
+
         /// <summary>
         /// 地点（緯度・経度、度）から見て、主星が高度 elevationDeg・方位 azimuthDeg（北 0°、東 90°）にあるよう、主星が真上にある地点を置きます。
-        /// 惑星は回さず主星の向きだけを動かすので（設計の約束）、時刻は主星の向きで表します。
+        /// 惑星は回さず主星の向きを動かします。直下点の経度から自転の回転（時角）が決まるので、ブラックホールと星空も同じ時刻の向きへ回ります（直下点の緯度は主星の赤緯として使う）。
         /// </summary>
         public void SetSunAt(double latitudeDeg,double longitudeDeg,double elevationDeg,double azimuthDeg){
             SubsolarFor(latitudeDeg,longitudeDeg,elevationDeg,azimuthDeg,out double lat,out double lon);
@@ -144,8 +191,7 @@ namespace Omni.Asteria{
         }
 
         /// <summary>
-        /// 地点（緯度・経度、度）から見て、高度 elevationDeg・方位 azimuthDeg（北 0°、東 90°）にある方向の天体座標の単位ベクトル（SubsolarFor と同じ約束。
-        /// 主星の向きと、空のブラックホールの方向に使います）。
+        /// 地点（緯度・経度、度）から見て、高度 elevationDeg・方位 azimuthDeg（北 0°、東 90°）にある方向の天体座標の単位ベクトル（SubsolarFor と同じ約束）。
         /// </summary>
         public static void DirectionFor(double latitudeDeg,double longitudeDeg,double elevationDeg,double azimuthDeg,out double x,out double y,out double z){
             double lat=latitudeDeg*(Math.PI/180),lon=longitudeDeg*(Math.PI/180);
@@ -198,6 +244,10 @@ namespace Omni.Asteria{
             Shader.SetGlobalVector(CameraPlanetId,Vector4.zero);
             Array.Clear(this.cameraBodies,0,this.cameraBodies.Length);
             Shader.SetGlobalVectorArray(CameraBodiesId,this.cameraBodies);
+            // ブラックホールの光を消し、空の回転を戻す（他の Scene の Asteria のシェーダーに古い値を残さない）
+            Shader.SetGlobalVector(BlackHoleLightColorId,Vector4.zero);
+            Shader.SetGlobalMatrix(SkyRotationId,Matrix4x4.identity);
+            this.lightFraction=float.NaN;
             this.ReleaseTexture();
         }
 
@@ -222,6 +272,7 @@ namespace Omni.Asteria{
                 throw new NotSupportedException("地表のシェーダーは子午線の経度 0° を前提にしています（AsteriaLayout.hlsl）。");
             }
             this.layout??=new AsteriaLayout(this.world);
+            this.celestial??=new AsteriaCelestial(this.world);
             this.UploadLayout();
         }
 
@@ -259,12 +310,8 @@ namespace Omni.Asteria{
             uint seed=this.layout.Seed;
             Shader.SetGlobalFloat("_AsteriaPlanetRadius",(float)this.layout.Radius);
             this.UploadMoonTerrain();
-            // 空の向き（天体座標 → 空の慣性座標）。自転と公転は M5 で物語の時刻から書きます。
-            Shader.SetGlobalMatrix("_AsteriaSkyRotation",Matrix4x4.identity);
-            // 空のブラックホール: 方向の基準の地点（名所の塔）と、表（起動後の数フレームで作る）。BlackHoleSky は Update が進めます。
-            AsteriaNode hero=this.world.Node("landmarks","heroTower");
-            this.blackHoleSiteLatitude=hero.Number("latitudeDeg");
-            this.blackHoleSiteLongitude=hero.Number("longitudeDeg");
+            // 空の向き（天体座標 → 空の慣性座標。自転の回転）は時刻で変わるので Update が毎フレーム書きます。
+            // 空のブラックホールの表（起動後の数フレームで作る）。BlackHoleSky は Update が進めます。
             this.blackHole??=new AsteriaBlackHoleSky();
             Shader.SetGlobalVector("_AsteriaLayout0",new Vector4((float)this.layout.Radius,seed&0xFFFF,seed>>16,n));
             Shader.SetGlobalVector("_AsteriaLayout3",new Vector4((float)this.layout.SeaThreshold,(float)this.layout.CrystalThreshold,(float)this.layout.CoastCellSize,0));
@@ -340,29 +387,57 @@ namespace Omni.Asteria{
         private static Vector4 Disc(AsteriaLayout.Disc d,double w)=>new Vector4((float)d.X,(float)d.Y,(float)d.Z,(float)w);
 
         private void Update(){
-            if(this.layout==null){return;}
+            if(this.layout==null||this.celestial==null){return;}
             Vector3 sun=this.SunDirection;
+            // w = 主星の放射照度の倍率（照明の単位 1 = 大気の外の主星 198.86 W/m²）
             Shader.SetGlobalVector(SunDirectionId,new Vector4(sun.x,sun.y,sun.z,1));
             // 5,013 K の黒体（線形 sRGB、最大成分 1 に正規化）
             Shader.SetGlobalVector(SunColorId,new Vector4(1.0f,0.80f,0.65f,this.m_Exposure));
-            Shader.SetGlobalVector(ParamsId,new Vector4(Time.time,this.m_NightLights,this.m_Ambient,0));
+            // z = 夜の星明かり（照明の単位）
+            Shader.SetGlobalVector(ParamsId,new Vector4(Time.time,this.m_NightLights,(float)(Math.Max(this.m_StarlightLux,0f)/AsteriaBlackHoleLight.UnitIlluminanceLux),0));
             Shader.SetGlobalVector(CityAwakeId,new Vector4(this.m_CityAwake,0,0,0));
             // 名所の灯り（x = 金の縁、y = 窓）。エンディングの点灯は M5 で物語が書き換えます。
             Shader.SetGlobalVector("_AsteriaLandmarkGlow",new Vector4(1,1,0,0));
-            this.UpdateBlackHole();
+            // 自転の回転（時角）。星空・アンドロメダの帯・ブラックホールの像は慣性の空にあり、主星の直下点の経度で一緒に回る
+            double rotation=this.celestial.RotationDegrees(this.m_SubsolarLatLon.y);
+            Shader.SetGlobalMatrix(SkyRotationId,AsteriaCelestial.SkyRotation(rotation));
+            this.UpdateBlackHole(rotation);
         }
 
         /// <summary>
-        /// 空のブラックホールの値を書きます。方向は名所の塔から見た高度・方位（慣性の空に固定）、円盤の軸の像の向きは基準の天頂（名所の塔の真上）の射影です。
-        /// 表（約 20 ms）は 1 回 3 ms の予算で数フレームかけて作り、できるまでは描きません。
+        /// ブラックホールの値を書きます。空の像の方向と円盤の軸の像の向きは慣性の空（黄道の上。<see cref="AsteriaCelestial"/>）で、光源の向きはそれを自転の回転で天体座標へ戻した向き。
+        /// 第 2 の光源の放射照度（<see cref="AsteriaBlackHoleLight"/>）は f と仰角が変わったときだけ計算し直します。
+        /// 空の像の表（約 20 ms）は 1 回 3 ms の予算で数フレームかけて作り、できるまでは描きません（光源は表を使わないので先に点く）。
         /// </summary>
-        private void UpdateBlackHole(){
+        private void UpdateBlackHole(double rotation){
+            AsteriaCelestial c=this.celestial;
+            c.BlackHoleInertial(out double nx,out double ny,out double nz);
+            AsteriaBlackHoleSettings settings=this.m_BlackHole;
+            bool on=settings!=null&&settings.Enabled;
+            if(on&&(settings.EddingtonFraction!=this.lightFraction||settings.ElevationDegrees!=this.lightElevation)){
+                AsteriaBlackHoleLight.Irradiance(settings.EddingtonFraction,settings.ElevationDegrees,out double r,out double g,out double b);
+                this.lightColor=new Vector3((float)r,(float)g,(float)b);
+                this.lightFraction=settings.EddingtonFraction;
+                this.lightElevation=settings.ElevationDegrees;
+            }
+            on&=AsteriaBlackHoleLight.Luminance(this.lightColor.x,this.lightColor.y,this.lightColor.z)>1e-12;
+            AsteriaCelestial.BodyFromInertial(rotation,nx,ny,nz,out double bx,out double by,out double bz);
+            Shader.SetGlobalVector(BlackHoleLightId,new Vector4((float)bx,(float)by,(float)bz,(float)AsteriaBlackHoleLight.AngularRadius));
+            Shader.SetGlobalVector(BlackHoleLightColorId,on?new Vector4(this.lightColor.x,this.lightColor.y,this.lightColor.z,1):Vector4.zero);
             if(this.blackHole==null){return;}
             if(!this.blackHole.Advance(BlackHoleTableBudgetMilliseconds)){return;}
-            DirectionFor(this.blackHoleSiteLatitude,this.blackHoleSiteLongitude,this.m_BlackHole.SkyElevationDegrees,this.m_BlackHole.SkyAzimuthDegrees,out double nx,out double ny,out double nz);
-            AsteriaFrames.BodyFromLatLon(this.blackHoleSiteLatitude,this.blackHoleSiteLongitude,out double zx,out double zy,out double zz);
-            AsteriaBlackHoleSky.ImageUp(nx,ny,nz,zx,zy,zz,out double ux,out double uy,out double uz);
-            this.blackHole.Apply(this.m_BlackHole,new Vector3((float)nx,(float)ny,(float)nz),new Vector3((float)ux,(float)uy,(float)uz),Time.time);
+            c.BlackHoleImageUp(out double ux,out double uy,out double uz);
+            this.blackHole.Apply(settings,new Vector3((float)nx,(float)ny,(float)nz),new Vector3((float)ux,(float)uy,(float)uz),Time.time);
+        }
+
+        /// <summary>いまのブラックホールの光の放射照度（照明の単位の線形 sRGB、大気の外・法線入射。無効なら 0）。</summary>
+        public Vector3 BlackHoleIrradiance{
+            get{
+                AsteriaBlackHoleSettings settings=this.m_BlackHole;
+                if(settings==null||!settings.Enabled){return Vector3.zero;}
+                AsteriaBlackHoleLight.Irradiance(settings.EddingtonFraction,settings.ElevationDegrees,out double r,out double g,out double b);
+                return new Vector3((float)r,(float)g,(float)b);
+            }
         }
 
         private static Vector4 Relative(L.Position3 eye,Transform body){

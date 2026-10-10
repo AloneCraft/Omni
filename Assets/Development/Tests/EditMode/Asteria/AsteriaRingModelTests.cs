@@ -88,6 +88,46 @@ namespace Omni.Asteria.Tests{
             }
         }
 
+        /// <summary>
+        /// はずみ車のリング（B・C）の欠けた区間（寸法表の gaps）は、両端を隔壁で閉じる（解体の跡）。隔壁はリングの上にあり、欠けた区間に面する面がちょうど端に来て、
+        /// 本体は構造の側にある。索のレール（リング A。半径が tether.lowerEndRadius）の欠けた区間は摺動子が跳ぶ区間なので閉じない。
+        /// </summary>
+        [Test]
+        public void FlywheelGapsAreClosedByBulkheadsButTheRailIsOpen(){
+            double lowerEnd=0;
+            foreach(AsteriaNode moon in this.world.Root.Children("moons")){if(moon.Has("tether")){lowerEnd=moon.Child("tether").Number("lowerEndRadius");}}
+            for(int r=0;r<this.model.Rings.Length;r++){
+                AsteriaRing ring=this.model.Rings[r];
+                var gaps=new List<(double Start,double Length)>();
+                foreach(AsteriaNode item in this.world.Node("rings").Children("items")){
+                    if(item.Text("id")!=ring.Id){continue;}
+                    foreach(AsteriaNode gap in item.Children("gaps")){gaps.Add((gap.Number("startDeg"),gap.Number("lengthDeg")));}
+                }
+                bool rail=Math.Abs(ring.Radius-lowerEnd)<1;
+                Assert.That(r==this.model.RailIndex,Is.EqualTo(rail),ring.Id+" はレールか");
+                Assert.That(this.model.HasBulkheads(r),Is.EqualTo(!rail&&gaps.Count>0),ring.Id);
+                if(rail){continue;}
+                List<AsteriaRingPiece> bulkheads=ring.Bulkheads(AsteriaRingModel.BulkheadThickness);
+                Assert.That(bulkheads.Count,Is.EqualTo(2*gaps.Count),ring.Id+" の隔壁は欠けた区間の両端");
+                double half=AsteriaRingModel.BulkheadThickness*0.5/ring.Radius*(180/Math.PI);
+                foreach((double start,double length) in gaps){
+                    foreach((double edge,double side) in new[]{(start,-1.0),(start+length,1.0)}){
+                        int found=0;
+                        foreach(AsteriaRingPiece b in bulkheads){
+                            // 欠けた区間に面する面（中心から端の側へ厚さの半分）が端に一致し、中心は構造の側（欠けた区間の外）
+                            if(Math.Abs(Math.IEEERemainder(b.AngleDeg-side*half-edge,360))>1e-9){continue;}
+                            found++;
+                            Assert.That(ring.InGap(b.AngleDeg),Is.False,b.Name+" は欠けた区間の外");
+                            Assert.That(ring.InGap(b.AngleDeg-side*2*half),Is.True,b.Name+" の向こうは欠けた区間");
+                            Assert.That(Math.Sqrt(b.X*b.X+b.Y*b.Y+b.Z*b.Z),Is.EqualTo(ring.Radius).Within(1e-6));
+                        }
+                        Assert.That(found,Is.EqualTo(1),ring.Id+" の端 "+edge+"° の隔壁");
+                    }
+                }
+            }
+            Assert.That(this.model.RailIndex,Is.GreaterThanOrEqualTo(0),"レールのリングがある");
+        }
+
         [Test]
         public void BayLengthDividesTheSegmentArc(){
             foreach(AsteriaRing ring in this.model.Rings){

@@ -14,11 +14,12 @@ namespace Omni.Asteria{
 
         /// <summary>
         /// 像の全放射の形状の立体角積分 J(el) [sr]（模様なし・フレアなし、コロナあり）を、仰角 0°〜10° の 1° 刻みで。
-        /// Python の基準実装（仕様/Asteria/blackhole/flux_table.py。ψ 4000 × α 720 の極座標の積分）の出力。
-        /// 仰角 0° の値は 1° の値と同じ（最小の厚み）。形状の式（温度分布・不透明度・コロナ・表）を変えたら作り直します（試験 PixelScaleReproducesTheIrradianceFromTheImage が食い違いを検出する）。
+        /// Python の基準実装（仕様/Asteria/blackhole/flux_table.py と同じ積分。ψ 4000 × α 720 の極座標の積分）の、観測者の距離 r_o = 78.322 Rs（<see cref="AsteriaBlackHoleLens.ObserverDistance"/>）での出力。
+        /// J は r_o の 2 乗にほぼ反比例する（r_o = 113.43 の値の約 2.0 倍）。仰角 0° の値は 1° の値と同じ（最小の厚み）。
+        /// 形状の式（温度分布・不透明度・コロナ・表）か観測者の距離を変えたら作り直します（試験 PixelScaleReproducesTheIrradianceFromTheImage が食い違いを検出する）。
         /// </summary>
         public static readonly double[] FluxTable={
-            2.206405e-03,2.206405e-03,2.472714e-03,2.735756e-03,2.995530e-03,3.251242e-03,3.501147e-03,3.743326e-03,3.968091e-03,4.191225e-03,4.436618e-03,
+            4.443772e-03,4.443772e-03,5.006179e-03,5.562177e-03,6.111054e-03,6.650126e-03,7.173635e-03,7.666439e-03,8.137056e-03,8.662351e-03,9.233896e-03,
         };
 
         /// <summary>観測者の仰角（rad）→ 像に使う有効な仰角（大きさを <see cref="MinimumElevation"/> 以上にする。符号は保ち、0 は正）。</summary>

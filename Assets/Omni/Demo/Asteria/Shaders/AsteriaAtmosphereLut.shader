@@ -1,6 +1,7 @@
 // アステリアの大気 LUT 生成。AsteriaAtmosphere（C#）がカメラ描画の前に DrawProcedural（3 頂点）で描きます。
 // Pass 0: 透過率 LUT（256x64、起動時に 1 回）。Pass 1: SkyView LUT（192x108、カメラごとに毎フレーム）。
 // Pass 2: 多重散乱 LUT（32x32、透過率 LUT の後に 1 回）。Pass 3: 天空照度 LUT（64x16、多重散乱 LUT の後に 1 回）。
+// Pass 4: ブラックホールの向きの SkyView LUT（96x54、ブラックホールの光が点いているときだけ、カメラごとに毎フレーム）。
 // EarthToMoon の AtmosphereLut.shader の複製です（デモどうしはコードを共有しない）。式は Common/AsteriaAtmosphere.hlsl。
 // compute を使わないのは、WebGPU でも同じ経路で生成するためです。
 Shader "Hidden/Omni/Asteria/AtmosphereLut"
@@ -92,7 +93,7 @@ Shader "Hidden/Omni/Asteria/AtmosphereLut"
                     end = min(end, ground.x);
                 }
                 float3 light, transmittance;
-                AsteriaAtmIntegrateScattering(camera, direction, start, end, 30, light, transmittance);
+                AsteriaAtmIntegrateScatteringSun(camera, direction, normalize(_AsteriaAtmSun.xyz), start, end, 30, light, transmittance);
                 return float4(light, 1);
             }
             ENDHLSL
@@ -207,6 +208,43 @@ Shader "Hidden/Omni/Asteria/AtmosphereLut"
                     }
                 }
                 return float4(irradiance * 2, 1);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "SkyViewBlackHole"
+            HLSLPROGRAM
+            #pragma vertex LutVert
+            #pragma fragment SkyViewBlackHoleFrag
+            #pragma target 4.5
+
+            // ブラックホールの向き（円盤の像の中心の点光源）の SkyView LUT。主星の SkyView と同じ写像で、光源の方位を基準にし、解像度と段数を減らします（夜の空は滑らか）。
+            float4 SkyViewBlackHoleFrag(LutVaryings input) : SV_Target
+            {
+                float3 camera = _AsteriaAtmCamera.xyz;
+                float r = max(length(camera), _AsteriaAtmPlanet.x + 0.001);
+                camera = normalize(camera) * r;
+                float3 hole = normalize(_AsteriaBlackHoleLight.xyz);
+                float3 up, forward, right;
+                AsteriaAtmSkyFrame(camera, hole, up, forward, right);
+                float3 direction = AsteriaAtmSkyViewDirectionSized(input.uv, r, up, forward, right, float2(ASTERIA_ATM_SKYVIEW_BH_WIDTH, ASTERIA_ATM_SKYVIEW_BH_HEIGHT));
+                float2 top = AsteriaAtmRaySphere(camera, direction, _AsteriaAtmPlanet.y);
+                if (top.y <= 0)
+                {
+                    return 0;
+                }
+                float start = max(top.x, 0);
+                float end = top.y;
+                float2 ground = AsteriaAtmRaySphere(camera, direction, _AsteriaAtmPlanet.x);
+                if (ground.x > 0)
+                {
+                    end = min(end, ground.x);
+                }
+                float3 light, transmittance;
+                AsteriaAtmIntegrateScatteringSun(camera, direction, hole, start, end, 20, light, transmittance);
+                return float4(light, 1);
             }
             ENDHLSL
         }

@@ -2,12 +2,13 @@
 // AsteriaSky.hlsl が AsteriaBlackHoleSky を呼びます。設計は Docs/Plans/AsteriaBlackHole.md（§13 と §17 の実装メモ）。
 //
 // ── 方式 ──
-// 単位は Rs = 2GM/c^2 = 1。観測者（アステリア）は距離 r_o（既定 20 Rs / tan 10° = 113.43、円盤の見かけの直径 20°）の静止観測者。
+// 単位は Rs = 2GM/c^2 = 1。観測者（アステリア）は距離 r_o（78.322 Rs。惑星での全放射 937 W/m^2 と f = 4.5e-7 から決まる。円盤 3〜20 Rs の見かけは平坦な幾何で 28.65°、影の直径 3.78°）の静止観測者。
 // 光線は面内で d^2u/dphi^2 + u = (3/2) u^2（u = 1/r）に従い、画素の方向とブラックホールの方向のなす角 psi から
 // 衝突径数 b = r_o sin(psi) / sqrt(1 - 1/r_o) が決まる。画素ごとの積分はせず、C#（AsteriaBlackHoleLens）が起動時に作る表を引く:
 //   _AsteriaBhLens        u(b, phi)（RHalf。観測者から逆にたどった光線の、面内角 phi での 1/r。b は b_c の近くを細かく取る非一様な軸）
 //   _AsteriaBhDeflection  全偏向角 alpha(b)（RHalf。背景の星のずらしに使う）
-//   _AsteriaBhChroma      黒体の色の表（RGBAHalf。全放射輝度 1 あたりの線形 sRGB を 5,013 K の R 成分で割った値）
+//   _AsteriaBhChroma      黒体の色の表（RGBAHalf。全放射輝度 1 あたりの線形 sRGB を 5,013 K の R 成分で割った値）。演出の色（_AsteriaBlackHole3.w = 0）が引く
+//   _AsteriaBhChromaPhysical  物理の色（_AsteriaBlackHole3.w = 1）の黒体の色の表（RGBAHalf、300〜40,000 K の 512 点）。値は上と同じ色の 1/8 乗（補間後に 8 乗する。低温の可視の割合が桁で小さいので）
 // 円盤面（赤道面）を光線が k 回目に横切る面内角は phi_k = k pi - delta、delta = atan2(sin el, cos el cos(alpha))（alpha は像の上から右へ測った方位）。
 // 横切る半径 r_k = 1 / u(b, phi_k) が円盤（ISCO 3 Rs ～ 20 Rs）の中なら、そこの放射が見える（k = 1 一次像、2 二次像、3 三次像）。
 // 円盤は幾何学的に薄く、縁（内縁・外縁）で不透明度が滑らかに 0 へ落ちる（縁のちらつきを防ぐ）。手前の像が奥の像を隠す（前から合成）。
@@ -15,19 +16,24 @@
 // 画素の位置から b・alpha を求めるときは、角を経由しない: d が単位ベクトルなので sin(psi) = rho = |(X, Y)| から b を求め、方位は (Y, X)/rho の cos・sin をそのまま使う。
 // acos(dot) は float の刻みが粗く、D3D の atan2・sin も 1e-5 ほどの誤差があり、影の縁と光子リングが数画素の幅なので崩れる（atan2 で b を求めると影の縁が 1e-3 Rs ずれた）。
 // 偏向の表の引きは、表の範囲外の b（> B_MAX）では円盤を描かず、背景の星のずらしだけを psi が LENS_FADE の外側で滑らかに 0 へ消す。
+// 全偏向角の表の b の上限（60。r_o = 78.322 で psi = 49.6°）は、ずらしが 0 になる psi = 45°（b = 55.7）を覆い、観測者から見える b の上限 r_o / sqrt(1 - 1/r_o) = 78.8 より小さい。
 //
 // ── 放射 ──
 // 面放射 F(r) ∝ r^-3 (1 - sqrt(3/r))（Novikov-Thorne 型、r = 49/12 で最大）。局所の温度 T ∝ F^(1/4)。観測される全放射輝度は g^4 F、色温度は g T:
 //   g = sqrt(1 - 3/(2r)) / (1 - Omega b cos(el) sin(alpha))、Omega = sqrt(1/(2 r^3))（c/Rs）。right（sin(alpha) > 0）の側が近づく（青く明るい）。
-// 色は C# が作る表（黒体の可視光、CIE 1931 等色関数の解析近似）を T_peak × g × (F/F_peak)^(1/4) で引く。
+// 色は C# が作る表（黒体の可視光。演出の色の表は CIE 1931 等色関数の解析近似、物理の色の表は標準の CIE 1931）を T_peak × g × (F/F_peak)^(1/4) で引く。T_peak（_AsteriaBlackHole2.w）は C# が決める
+// （g = 1・F(r) = F_peak の点の温度で、像のどこにも現れない基準値。観測される最高の輝度温度は約 1.33 倍）:
+//   物理の色（_AsteriaBlackHole3.w = 1、既定）: 円盤は光学的に厚い熱放射とみなし、色温度は局所の全放射輝度の輝度温度 (pi I_b / sigma)^(1/4)。I_b = (F / J) g^4 F(r)/F_peak × 模様 なので
+//     T = T_peak g (F(r)/F_peak × 模様)^(1/4)、T_peak = (pi F / (sigma J))^(1/4)（f = 4.5e-7、仰角 6° で約 1,640 K）。可視の割合は表（低温ほど桁で小さい）が自動で与える。コロナの色温度も輝度温度 T_peak × corona^(1/4)。
+//   演出の色（_AsteriaBlackHole3.w = 0）: T_peak = 設定の PeakTemperature（8,000 K）固定、コロナは 12,000 K 固定。f は明るさの倍率にしか効かない（従来どおり）。
 //
 // ── 明るさの換算 ──
-// シェーダーの単位は地表と同じ（大気の外の主星が白い面に真上から当たると 1 = 放射輝度 S0/pi。主星の色は R 成分が 1）。
-// ブラックホールの全放射の放射照度を F [W/m^2]（f = L/L_Edd から等方に L/(4 pi d^2)、f = 3e-9 で 13.4 W/m^2 = S0 の 0.985%）とすると、
+// シェーダーの単位は地表の照明と同じ（大気の外の主星が白い面に真上から当たると 1 = 放射輝度 E*/pi。E* = 198.86 W/m^2 は主星 K2V の 1.48 AU での放射照度。主星の色は R 成分が 1）。
+// ブラックホールの全放射の放射照度を F [W/m^2]（f = L/L_Edd から等方に L/(4 pi d^2)、f = 4.5e-7 で 937 W/m^2 = E* の 4.71 倍）とすると、
 // 像の全放射の形状 I_shape（円盤の最大強度 = 1）の立体角積分 J(el) = ∫ I_shape dOmega [sr] に対して、
-//   画素の放射輝度（単位つき） = scale × I_shape × (色の表)、 scale = pi F / (S0 J(el)) × exposure
+//   画素の放射輝度（単位つき） = scale × I_shape × (色の表)、 scale = pi F / (E* J(el)) × exposure
 // とする。J は Python の基準実装（仕様/Asteria/blackhole/flux_table.py）が 1° 刻みで出した表で、C#（AsteriaBlackHoleImage.FluxIntegral）が引く。
-// （像を立体角で積分すると F になる: ∫ I_b dOmega = F。I_b = (F / J) I_shape、画素値 = pi I_b / S0。）
+// （像を立体角で積分すると F になる: ∫ I_b dOmega = F。I_b = (F / J) I_shape、画素値 = pi I_b / E*。）
 // 色の表は可視光（380〜780 nm）だけを数えるので、可視光の放射照度は F の一部（黒体の全放射に対する割合は 3,000 K で 0.13、5,000 K で 0.42、6,500 K で 0.49、10,000 K で 0.41。光束は 5,000 K で 82 lm/W）。
 //
 // ── 時間変化 ──
@@ -44,7 +50,7 @@ float4 _AsteriaBlackHole0;
 float4 _AsteriaBlackHole1;
 // x = |sin(el)|、y = cos(el)（el は観測者の円盤面からの有効な仰角: 大きさを 1° 以上に収めた値。円盤の見かけの最小の厚み）、z = 画素値の倍率 scale、w = 円盤の最も熱い所の色温度 T_peak（K）
 float4 _AsteriaBlackHole2;
-// x = フレアの強さ、y = 時間（秒）、z = 仰角の符号（+1 / -1）、w = 未使用
+// x = フレアの強さ、y = 時間（秒）、z = 仰角の符号（+1 / -1）、w = 物理の色の印（1 なら物理の色: 物理の色の表と輝度温度のコロナ。0 なら従来の演出の色）
 float4 _AsteriaBlackHole3;
 // 表の軸: x = 軸の幅 W（b = b_c + W sinh(s)）、y = s の下端、z = s の幅、w = B_MAX（円盤の表の b の上限）
 float4 _AsteriaBlackHoleLens;
@@ -54,9 +60,12 @@ float4 _AsteriaBlackHoleLens2;
 float4 _AsteriaBlackHoleDeflection;
 // 色の表: x = ln T の下端、y = ln T の幅、z = 点数、w = 未使用
 float4 _AsteriaBlackHoleChroma;
+// 物理の色の表: x = ln T の下端、y = ln T の幅、z = 点数、w = 未使用
+float4 _AsteriaBlackHoleChromaPhysical;
 TEXTURE2D(_AsteriaBhLens);
 TEXTURE2D(_AsteriaBhDeflection);
 TEXTURE2D(_AsteriaBhChroma);
+TEXTURE2D(_AsteriaBhChromaPhysical);
 SAMPLER(sampler_AsteriaBhLinearClamp);
 
 // 臨界衝突径数 3 sqrt(3)/2（影の縁）
@@ -78,7 +87,7 @@ static const float AsteriaBhCoronaScale = 5.0;
 static const float AsteriaBhCoronaTemperature = 12000.0;
 // 背景の星をずらす範囲（psi の度から rad）。25° までは完全に、45° までに滑らかに 0 へ
 static const float2 AsteriaBhLensFade = float2(0.43633232, 0.78539816);
-// 放射の上限（スカイボックスは半精度（最大 65504）で出力するので、露出を掛けても溢れないように。f ≥ 1e-6 の大事故の明るさ）
+// 放射の上限（スカイボックスは半精度（最大 65504）で出力するので、露出を掛けても溢れないように。仰角 6° で、演出の色は f ≳ 2e-6、物理の色はフレア・事故（f = 1e-5）以上で当たる）
 static const float AsteriaBhOutputLimit = 30000.0;
 
 float AsteriaBhAsinh(float x)
@@ -123,6 +132,33 @@ float3 AsteriaBhChroma(float temperature)
     float x = (log(clamp(temperature, 1000.0, 40000.0)) - _AsteriaBlackHoleChroma.x) / _AsteriaBlackHoleChroma.y;
     float2 uv = float2((0.5 + saturate(x) * (_AsteriaBlackHoleChroma.z - 1.0)) / _AsteriaBlackHoleChroma.z, 0.5);
     return SAMPLE_TEXTURE2D_LOD(_AsteriaBhChroma, sampler_AsteriaBhLinearClamp, uv, 0).rgb;
+}
+
+// 物理の色: 色温度 T（K）の黒体の、全放射輝度 1 あたりの線形 sRGB（上と同じ単位）。表は色の 1/8 乗を ln T で一様に格納してあるので、補間してから 8 乗する（T は表の範囲に収める。下端の 300 K で R は 5.3e-25 なので、それ未満は端の値でよい）。
+float3 AsteriaBhChromaPhysical(float temperature)
+{
+    float x = (log(max(temperature, 1.0)) - _AsteriaBlackHoleChromaPhysical.x) / _AsteriaBlackHoleChromaPhysical.y;
+    float2 uv = float2((0.5 + saturate(x) * (_AsteriaBlackHoleChromaPhysical.z - 1.0)) / _AsteriaBlackHoleChromaPhysical.z, 0.5);
+    float3 root8 = SAMPLE_TEXTURE2D_LOD(_AsteriaBhChromaPhysical, sampler_AsteriaBhLinearClamp, uv, 0).rgb;
+    float3 power2 = root8 * root8;
+    float3 power4 = power2 * power2;
+    return power4 * power4;
+}
+
+// 色の表を引く（物理の色の印 _AsteriaBlackHole3.w で、物理の表と従来の表を切り替える。印は global なので、枝は画素によらない）
+float3 AsteriaBhColor(float temperature)
+{
+    float3 color;
+    [branch]
+    if (_AsteriaBlackHole3.w > 0.5)
+    {
+        color = AsteriaBhChromaPhysical(temperature);
+    }
+    else
+    {
+        color = AsteriaBhChroma(temperature);
+    }
+    return color;
 }
 
 // ── 円盤の模様 ──
@@ -241,13 +277,19 @@ float3 AsteriaBhDiscImage(float b, float cosA, float sinA, float footprint, out 
                 float g4 = g * g * g * g;
                 float intensity = g4 * flux * pattern;
                 float temperature = _AsteriaBlackHole2.w * g * sqrt(sqrt(max(flux * pattern, 1e-8)));
-                rgb += trans * a * intensity * AsteriaBhChroma(temperature);
+                rgb += trans * a * intensity * AsteriaBhColor(temperature);
             }
             trans *= 1.0 - a;
         }
     }
     float corona = AsteriaBhCorona(b);
-    rgb += corona * trans * AsteriaBhChroma(AsteriaBhCoronaTemperature);
+    // コロナの色温度: 物理の色は輝度温度（円盤と同じ全放射の換算。corona は円盤の最大強度 = 1 の単位なので T_peak × corona^(1/4)）、演出の色は 12,000 K 固定
+    float coronaTemperature = AsteriaBhCoronaTemperature;
+    if (_AsteriaBlackHole3.w > 0.5)
+    {
+        coronaTemperature = _AsteriaBlackHole2.w * sqrt(sqrt(corona));
+    }
+    rgb += corona * trans * AsteriaBhColor(coronaTemperature);
     transmittance = trans;
     return rgb;
 }

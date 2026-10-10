@@ -9,7 +9,9 @@ StructuredBuffer<float4> _Inputs;
 RWStructuredBuffer<float4> _Results;
 int _Count;
 
-// Lookups: 入力 (b, φ, 色温度 K, 0)。結果は 2 つずつ: (u(b, φ)、b の表の座標、全偏向角 α(b)、0)、(色の表 rgb、0)。
+// Lookups: 入力 (b, φ, 色温度 K, 色の表の指定 w)。結果は 2 つずつ: (u(b, φ)、b の表の座標、全偏向角 α(b)、0)、(色の表 rgb、0)。
+// w が 0 なら従来の色の表（AsteriaBhChroma）、1 なら物理の色の表（AsteriaBhChromaPhysical）を直接引く。
+// w が 2 なら、描画が使う AsteriaBhColor（global の物理の色の印 _AsteriaBlackHole3.w で表を選ぶ）を呼ぶ。試験は演出の色の設定の global（印 0）で呼ぶので、結果は従来の表になるはず。
 [numthreads(64, 1, 1)]
 void Lookups(uint3 id : SV_DispatchThreadID)
 {
@@ -20,7 +22,16 @@ void Lookups(uint3 id : SV_DispatchThreadID)
     float4 input = _Inputs[id.x];
     float tb = AsteriaBhAxisCoordinate(input.x);
     _Results[id.x * 2] = float4(AsteriaBhInverseRadius(tb, input.y), tb, AsteriaBhDeflection(input.x), 0);
-    _Results[id.x * 2 + 1] = float4(AsteriaBhChroma(input.z), 0);
+    float3 chroma = AsteriaBhChroma(input.z);
+    if (input.w > 1.5)
+    {
+        chroma = AsteriaBhColor(input.z);
+    }
+    else if (input.w > 0.5)
+    {
+        chroma = AsteriaBhChromaPhysical(input.z);
+    }
+    _Results[id.x * 2 + 1] = float4(chroma, 0);
 }
 
 // Sky: 入力 (ψ, α, 画素の角度 rad, 0)。方向は、ブラックホールの方向 n と円盤の軸の像の向き up（global の _AsteriaBlackHole0・1）から作る。

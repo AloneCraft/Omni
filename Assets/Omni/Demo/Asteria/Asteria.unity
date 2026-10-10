@@ -240,19 +240,18 @@ MonoBehaviour:
   - {fileID: 1052198430}
   m_SubsolarLatLon: {x: 5, y: -40}
   m_NightLights: 1.5
-  m_Ambient: 0.02
+  m_StarlightLux: 0.002
   m_Exposure: 1
   m_CityAwake: 1
   m_BlackHole:
     m_Enabled: 1
     m_ElevationDegrees: 6
-    m_EddingtonFraction: 0.000000003
+    m_EddingtonFraction: 0.00000045
     m_FlareStrength: 0.25
     m_Exposure: 1
-    m_SkyAzimuthDegrees: 95
-    m_SkyElevationDegrees: 20
     m_PeakTemperature: 8000
     m_ReverseRotation: 0
+    m_PhysicalColor: 1
 --- !u!114 &300135303
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -311,6 +310,7 @@ Transform:
   - {fileID: 1631317157}
   - {fileID: 523518874}
   - {fileID: 1889824222}
+  - {fileID: 1668101001}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &312489528
@@ -581,6 +581,7 @@ MonoBehaviour:
   - {fileID: 2100000, guid: 01137fb287a3a0744a74cce2e5df5107, type: 2}
   - {fileID: 2100000, guid: 96b0eb057c74bb34a80e4b27854303d6, type: 2}
   m_CityMaterial: {fileID: 2100000, guid: f4e43e15c8d2d8045a4ff2acb25d3fb9, type: 2}
+  m_BulkheadMaterial: {fileID: 2100000, guid: 9272a62e7c6fc6843a6b7a08fa35737a, type: 2}
 --- !u!114 &365862717
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1026,6 +1027,91 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1631317156}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 00000000000000000000000000000000q
+  m_PositionY: 00000000000000000000000000000000q
+  m_PositionZ: 00000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 00000000010000000000000000000000q
+  m_ScaleY: 00000000010000000000000000000000q
+  m_ScaleZ: 00000000010000000000000000000000q
+--- !u!1 &1668101000
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1668101001}
+  - component: {fileID: 1668101004}
+  - component: {fileID: 1668101003}
+  - component: {fileID: 1668101002}
+  m_Layer: 0
+  m_Name: Tether
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1668101001
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1668101000}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 300135305}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1668101002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1668101000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9b5de357562d479493b0245ad28e3488, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaTether
+  m_Shading: {fileID: 300135302}
+  m_Moon: {fileID: 1223912007}
+  m_TetherMaterial: {fileID: 2100000, guid: 62f2dd55907382a4e80c945e765eb220, type: 2}
+  m_SliderMaterial: {fileID: 2100000, guid: dd0600471d4f743409e2a1d8e6bcad77, type: 2}
+--- !u!114 &1668101003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1668101000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 51de9cc4e1cb5554eb3fbaa98f36acb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaGeneratedRole
+  m_Id: Tether
+--- !u!114 &1668101004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1668101000}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
