@@ -2,15 +2,8 @@
     "name": "Omni.Saturn.Runtime",
     "rootNamespace": "Omni.Saturn",
     "references": [
-        "Omni.Saturn.Core",
         "Omni.Celestial.Core",
-        "Omni.BatchRendering.Runtime",
-        "Radial.Runtime",
-        "Unity.Collections",
-        "Unity.Jobs",
-        "Unity.Mathematics",
-        "Unity.TextMeshPro",
-        "Unity.ugui"
+        "Radial.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

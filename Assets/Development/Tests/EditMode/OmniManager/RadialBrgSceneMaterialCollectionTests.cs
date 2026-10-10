@@ -1473,20 +1473,7 @@ namespace Omni.Editor.Manager.Tests
                 "同じEditor更新境界でBRG所有権のcommitまで完了させます。");
         }
 
-        private static int CountOccurrences(string source, string value)
-        {
-            int count = 0;
-            int index = 0;
-            while ((index = source.IndexOf(
-                value,
-                index,
-                System.StringComparison.Ordinal)) >= 0)
-            {
-                count++;
-                index += value.Length;
-            }
-            return count;
-        }
+        private static int CountOccurrences(string source, string value) => Omni.Editor.Manager.Tests.TestSourceText.CountOccurrences(source, value);
 
         private Scene CreateScene()
         {

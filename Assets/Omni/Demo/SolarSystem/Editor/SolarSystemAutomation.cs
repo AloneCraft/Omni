@@ -389,7 +389,7 @@ namespace Omni.SolarSystem.Editor{
             var callbacks=new TestCallbacks(api);
             api.RegisterCallbacks(callbacks);
             api.Execute(new ExecutionSettings(
-                new Filter{testMode=TestMode.EditMode,assemblyNames=new[]{"Omni.SolarSystem.Tests"}},
+                new Filter{testMode=TestMode.EditMode,assemblyNames=new[]{"Omni.Demo.Tests"},testNames=new[]{"Omni.SolarSystem.Tests"}},
                 new Filter{testMode=TestMode.EditMode,testNames=RelatedTests}));
         }
 

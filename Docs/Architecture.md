@@ -76,4 +76,4 @@ Scene View操作は、実OS入力またはUnity Editor入力から、viewport、
 
 ## デモと外部データ
 
-Galaxyは総合受入の対象、Earth to Moonは惑星表面と時系列presentationの対象、Saturnは決定論的リング・BRG・presentation・benchmarkの対象です。Planet Surfaceの基礎データとLODの責務は `ExternalData/PlanetSurface/` にあります。各デモ固有の要件を一般アーキテクチャへ重複させません。
+Galaxyは総合受入の対象、Earth to Moonは惑星表面と時系列presentationの対象。Planet Surfaceの基礎データとLODの責務は `ExternalData/PlanetSurface/` にあります。各デモ固有の要件を一般アーキテクチャへ重複させません。

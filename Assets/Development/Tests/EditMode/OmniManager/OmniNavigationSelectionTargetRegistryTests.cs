@@ -342,17 +342,9 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        private static Omni.Logical.Scalar Scalar(string text)
-        {
-            Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar result), Is.True);
-            return result;
-        }
+        private static Omni.Logical.Scalar Scalar(string text) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(text);
 
-        private static Omni.Logical.Position3 Position(string x, string y, string z)
-        {
-            return new Omni.Logical.Position3(
-                new Omni.Logical.Vector3(Scalar(x), Scalar(y), Scalar(z)));
-        }
+        private static Omni.Logical.Position3 Position(string x, string y, string z) => Omni.Editor.Manager.Tests.LogicalTestValues.Position(x, y, z);
 
         private sealed class CompositeRegistration : IDisposable
         {

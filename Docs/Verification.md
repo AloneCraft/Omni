@@ -65,7 +65,6 @@
 | Play中の標準／対数切替（RadialCameraToggle） | `run-editmode-tests:Omni.Editor.Manager.Tests.RadialCameraToggleTests`（対象解決・enabledの書換え・通知の回数）。画面上のボタンとF8は、対数Sceneを開いて `enter-playmode`、`play-attach-radial-camera-toggle`（Play中だけ付与し、Play終了でSceneへ残らない）の後にOS入力で操作し、`radial-camera-toggle-state` で `radialEnabled`、Panelが受けたPointer操作（`pointerLog`）、ボタン中心で各Panelが拾う要素を確認する。外部入力のクリックがボタンへ届かない回があった（原因は未確定）ため、成否は `radialEnabled` だけでなく `pointerLog` の `down->omni-radial-camera-toggle click` で判定し、届かない場合はカーソルを一度別の位置へ動かしてから押し直す。描画差分はカメラに物体が写るScene（例: `DotsRadialResearchBase`）で撮影して比べる。 |
 | Galaxy相互作用 | `run-galaxy-interaction-regression-tests` |
 | Galaxy | `run-galaxy-tests` |
-| Saturn | `run-saturn-editmode-tests`、`run-saturn-playmode-tests`、`run-saturn-gpu-tests` |
 
 描画統合回帰の Case、Scene、結果状態と保証境界は [RenderingRegression.md](RenderingRegression.md) を参照します。`Unsupported` と `NotRun` は Passed に集約しません。
 

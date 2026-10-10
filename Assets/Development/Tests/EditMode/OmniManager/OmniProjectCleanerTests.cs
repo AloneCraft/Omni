@@ -132,13 +132,6 @@ namespace Omni.Editor.Manager.Tests{
             return full.Substring(Path.GetFullPath(this.m_Root).TrimEnd(Path.DirectorySeparatorChar).Length+1).Replace('\\','/');
         }
 
-        private static int CountOccurrences(string text,string value){
-            int count=0;
-            for(int index=text.IndexOf(value,System.StringComparison.Ordinal);index>=0;
-                index=text.IndexOf(value,index+value.Length,System.StringComparison.Ordinal)){
-                count++;
-            }
-            return count;
-        }
+        private static int CountOccurrences(string text,string value) => Omni.Editor.Manager.Tests.TestSourceText.CountOccurrences(text, value);
     }
 }

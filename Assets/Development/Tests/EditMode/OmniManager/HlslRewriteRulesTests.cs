@@ -10,7 +10,7 @@ namespace Omni.Editor.Manager.Tests
     /// この段階で直るのはカスケードシャドウが無効な構成
     /// （<c>REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR</c> が立つ場合）だけです。
     /// カスケード有効時のフラグメント側再計算は Phase 5 の対象で、ここではまだ触れません
-    /// （<see cref="HlslRewriteRuleTests"/> が確認した通り、その代入文には触れていないことを
+    /// （<see cref="HlslRewriteQueriesTests"/> が確認した通り、その代入文には触れていないことを
     /// 本テストでも別途確認します）。
     /// </para>
     /// </summary>
@@ -20,11 +20,7 @@ namespace Omni.Editor.Manager.Tests
         private const string LitForwardPassPath =
             "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl";
 
-        private static string ReadSource(string logicalPath)
-        {
-            string full = Path.GetFullPath(logicalPath);
-            return File.Exists(full) ? File.ReadAllText(full) : null;
-        }
+        private static string ReadSource(string logicalPath) => Omni.Editor.Manager.Tests.TestSourceText.ReadOrNull(logicalPath);
 
         [Test]
         public void InsertShadowSpaceInclude_LandsInsideHeaderGuard_NotInsideLodFadeBlock()

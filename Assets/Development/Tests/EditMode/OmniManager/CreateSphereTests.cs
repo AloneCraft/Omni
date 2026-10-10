@@ -290,18 +290,6 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void FloatCreateSphere_Gap_DoesNotChangeRootRotation()
-        {
-            Component generator = CreateGenerator("FloatCreateSphere", 2, false);
-            Quaternion zeroGapRotation = m_Root.transform.localRotation;
-
-            SetNumericLikeField(generator, "Gap", 1f);
-            Regenerate(generator);
-
-            Assert.That(m_Root.transform.localRotation, Is.EqualTo(zeroGapRotation));
-        }
-
-        [Test]
         public void CreateSphere_GapZero_TouchesRegardlessOfGrowthRatio()
         {
             Component generator = CreateGenerator("LogicalCreateSphere", 4, true);
@@ -322,10 +310,11 @@ namespace Omni.Editor.Manager.Tests
             AssertSpacing(m_Root.transform, Parse("1"));
         }
 
-        [Test]
-        public void CreateSphere_Gap_DoesNotChangeRootRotation()
+        [TestCase("FloatCreateSphere", false, TestName = "FloatCreateSphere_Gap_DoesNotChangeRootRotation")]
+        [TestCase("LogicalCreateSphere", true, TestName = "CreateSphere_Gap_DoesNotChangeRootRotation")]
+        public void Gap_DoesNotChangeRootRotation(string generatorName, bool logical)
         {
-            Component generator = CreateGenerator("LogicalCreateSphere", 2, true);
+            Component generator = CreateGenerator(generatorName, 2, logical);
             Quaternion zeroGapRotation = m_Root.transform.localRotation;
 
             SetNumericLikeField(generator, "Gap", 1f);
@@ -516,12 +505,7 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        private static Omni.Logical.Scalar Parse(string text)
-        {
-            Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), Is.True,
-                $"LogicalScalarとして解析できません: {text}");
-            return value;
-        }
+        private static Omni.Logical.Scalar Parse(string text) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(text);
 
         private static Type FindGeneratorType(string typeName)
         {

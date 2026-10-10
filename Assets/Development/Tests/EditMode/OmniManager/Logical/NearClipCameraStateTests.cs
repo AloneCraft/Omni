@@ -668,14 +668,7 @@ namespace Omni.Logical
         }
 
         /// <summary>文字列表現から空間値を丸めずに構築します。</summary>
-        private static Omni.Logical.Scalar Logical(string text)
-        {
-            Assert.That(
-                Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value),
-                Is.True,
-                $"LogicalScalarへ変換できません: {text}");
-            return value;
-        }
+        private static Omni.Logical.Scalar Logical(string text) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(text);
 
         /// <summary>描画終了コールバックをテストから呼び出します。</summary>
         private static void InvokeEndCameraRendering(Camera camera)
@@ -690,17 +683,7 @@ namespace Omni.Logical
         }
 
         /// <summary>Logical計算を終えた値を行列入力用floatへ変換します。</summary>
-        private static bool MatricesAreApproximatelyEqual(Matrix4x4 a, Matrix4x4 b)
-        {
-            for (int row = 0; row < 4; row++)
-            {
-                for (int column = 0; column < 4; column++)
-                {
-                    if (!Mathf.Approximately(a[row, column], b[row, column])) return false;
-                }
-            }
-            return true;
-        }
+        private static bool MatricesAreApproximatelyEqual(Matrix4x4 a, Matrix4x4 b) => Omni.Editor.Manager.Tests.LogicalTestValues.MatricesAreApproximatelyEqual(a, b);
 
         private static float RenderDistance(in Omni.Logical.Scalar logicalDistance)
         {

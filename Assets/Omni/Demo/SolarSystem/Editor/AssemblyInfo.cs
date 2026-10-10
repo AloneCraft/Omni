@@ -1,4 +1,4 @@
 using System.Runtime.CompilerServices;
 
-[assembly:InternalsVisibleTo("Omni.SolarSystem.Tests")]
+[assembly:InternalsVisibleTo("Omni.Demo.Tests")]
 [assembly:InternalsVisibleTo("Assembly-CSharp-Editor")]

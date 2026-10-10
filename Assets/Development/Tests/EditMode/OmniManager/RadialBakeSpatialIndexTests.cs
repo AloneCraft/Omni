@@ -503,11 +503,7 @@ namespace Omni.Editor.Manager.Tests
             return bounds;
         }
 
-        private static Omni.Logical.Scalar Scalar(string text)
-        {
-            Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), Is.True);
-            return value;
-        }
+        private static Omni.Logical.Scalar Scalar(string text) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(text);
 
         private static void SetSchemaVersion(Omni.Rendering.Radial.BakeData data, int schemaVersion)
         {

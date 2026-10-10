@@ -15,6 +15,3 @@ MonoBehaviour:
   m_InnerRadiusMeters: 74658000
   m_OuterRadiusMeters: 136780000
   m_VerticalHalfHeightMeters: 5000
-  m_AngularCellCount: 2048
-  m_SectorCount: 1024
-  m_MaximumAngularVelocityRadiansPerSecond: 0.000325

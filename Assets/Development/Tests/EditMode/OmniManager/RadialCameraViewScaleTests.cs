@@ -101,10 +101,6 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(near, Is.EqualTo(0.125f));
         }
 
-        private static Omni.Logical.Scalar Logical(string text)
-        {
-            Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), Is.True);
-            return value;
-        }
+        private static Omni.Logical.Scalar Logical(string text) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(text);
     }
 }

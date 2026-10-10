@@ -1249,20 +1249,9 @@ namespace Omni.Editor.Manager.Tests
                 new Omni.Logical.Vector3(sum, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero));
         }
 
-        private static Omni.Logical.Position3 CreatePosition(string x, string y, string z)
-        {
-            Omni.Logical.Scalar sx = Parse(x);
-            Omni.Logical.Scalar sy = Parse(y);
-            Omni.Logical.Scalar sz = Parse(z);
-            return new Omni.Logical.Position3(new Omni.Logical.Vector3(sx, sy, sz));
-        }
+        private static Omni.Logical.Position3 CreatePosition(string x, string y, string z) => Omni.Editor.Manager.Tests.LogicalTestValues.Position(x, y, z);
 
-        private static Omni.Logical.Scalar Parse(string value)
-        {
-            Assert.That(Omni.Logical.Scalar.TryParse(value, out Omni.Logical.Scalar result), Is.True,
-                "LogicalScalarとして解析できません: " + value);
-            return result;
-        }
+        private static Omni.Logical.Scalar Parse(string value) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(value);
     }
 
     /// <summary>

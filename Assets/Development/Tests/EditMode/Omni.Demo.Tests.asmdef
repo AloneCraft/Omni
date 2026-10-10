@@ -1,0 +1,42 @@
+{
+    "name": "Omni.Demo.Tests",
+    "rootNamespace": "Omni",
+    "references": [
+        "Omni.CosmicScale.Runtime",
+        "Omni.CosmicScale.Editor",
+        "Omni.EarthToMoon.Runtime",
+        "Omni.EarthToMoon.Editor",
+        "Omni.PlanetSurface.Runtime",
+        "Omni.SolarSystem.Ephemeris",
+        "Omni.SolarSystem.Runtime",
+        "Omni.SolarSystem.Editor",
+        "Omni.Celestial.Core",
+        "Omni.Sequencer.Runtime",
+        "Omni.BatchRendering.Runtime",
+        "Omni.Converter",
+        "Omni.Editor",
+        "Omni.Manager",
+        "Radial.Runtime",
+        "Unity.Collections",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false,
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}

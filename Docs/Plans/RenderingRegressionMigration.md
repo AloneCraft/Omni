@@ -13,7 +13,7 @@
 | RadialTransformVerification | Bake/Transform、描画比較 | SCL/ECS、既存 Logical test | Scene保持。Bake固有条件は独立目的 |
 | CameraCombinationVerification | 複数Camera/Scene View | CAM/ED | Scene保持。A→B→Aと実入力の受入を継続 |
 | S00〜S10 | 層別障害切り分け | 統合回帰とは別 | 保持。複合問題の最初の破綻層を特定する独立目的 |
-| Galaxy/Saturn/Earth to Moon/Oasis/Samples | デモ/総合/共有資産 | なし | 保持 |
+| Galaxy/Earth to Moon/Oasis/Samples | デモ/総合/共有資産 | なし | 保持 |
 
 ## 削除 Gate
 

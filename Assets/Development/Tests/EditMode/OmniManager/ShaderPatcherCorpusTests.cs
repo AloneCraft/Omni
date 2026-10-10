@@ -83,11 +83,7 @@ namespace Omni.Editor.Manager.Tests
             ["Packages/com.unity.render-pipelines.universal/Runtime/RendererFeatures/OnTileUberPost.shader"] = 0,
         };
 
-        private static string ReadSource(string logicalPath)
-        {
-            string full = Path.GetFullPath(logicalPath);
-            return File.Exists(full) ? File.ReadAllText(full) : null;
-        }
+        private static string ReadSource(string logicalPath) => Omni.Editor.Manager.Tests.TestSourceText.ReadOrNull(logicalPath);
 
         /// <summary>
         /// <see cref="OmniSrpShaderBatchGenerator.CollectTargets"/> は Assets 配下の全マテリアルを

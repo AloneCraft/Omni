@@ -1555,20 +1555,10 @@ namespace Omni.Editor.Manager.Tests
                 "自前で用意したRadialレンダラーでもSupportsSceneViewLogicalViewportがfalseでした。");
         }
 
-        private static Omni.Logical.Vector3 Vector(string x, string y, string z)
-        {
-            return new Omni.Logical.Vector3(Parse(x), Parse(y), Parse(z));
-        }
+        private static Omni.Logical.Vector3 Vector(string x, string y, string z) => Omni.Editor.Manager.Tests.LogicalTestValues.Vector(x, y, z);
 
-        private static Omni.Logical.Position3 Position(string x, string y, string z)
-        {
-            return new Omni.Logical.Position3(Vector(x, y, z));
-        }
+        private static Omni.Logical.Position3 Position(string x, string y, string z) => Omni.Editor.Manager.Tests.LogicalTestValues.Position(x, y, z);
 
-        private static Omni.Logical.Scalar Parse(string value)
-        {
-            Assert.That(Omni.Logical.Scalar.TryParse(value, out Omni.Logical.Scalar result), Is.True);
-            return result;
-        }
+        private static Omni.Logical.Scalar Parse(string value) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(value);
     }
 }

@@ -184,7 +184,6 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 | `run-galaxy-interaction-regression-tests` | 130/130 | 130件 |
 | `run-planet-surface-tests` | 151/151 | 151/151 |
 | `run-galaxy-tests` | 42/42 | — |
-| `run-saturn-editmode-tests` | 142/142 | — |
 
 ### UPGRADE-005: Unity 6.6の`m_Limbs`末尾`q`（潜在的シリアライズ問題、原因未解明）
 
@@ -846,13 +845,6 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 影響: 軸ギズモによるUnity標準の補間を、不変条件モニタが入力なしの姿勢変更として報告します。
 - 次の判断: 補間を入力に由来する遷移として扱うか、監視対象外のUnity所有遷移として扱うかを決めます。
 - 関連: [SceneViewNavigation.md](SceneViewNavigation.md)、`Assets/Omni/Editor/Diagnostics/OmniInvariantMonitor.cs`。
-
-### UB-012: Saturnクレジットの欠落グリフ
-
-- 状態: フォントとライセンスの選択待ち。
-- 影響: 日本語を含むクレジットが欠落グリフで表示されます。
-- 次の判断: 使用可能なフォント、ライセンス表記、Saturn asset manifestへの登録方法を決めます。
-- 関連: [Plans/SaturnDemoDesign.md](Plans/SaturnDemoDesign.md)、`Assets/Development/Tests/LegacyScenarios/Saturn/Configuration/`。
 
 ## 未再現の観測
 

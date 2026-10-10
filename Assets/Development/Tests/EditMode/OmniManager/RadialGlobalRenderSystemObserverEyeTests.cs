@@ -208,17 +208,11 @@ namespace Omni.Editor.Manager.Tests
             return gameObject.AddComponent<Camera>();
         }
 
-        private static Omni.Logical.Vector3 Vector(string x, string y, string z) =>
-            new(Parse(x), Parse(y), Parse(z));
+        private static Omni.Logical.Vector3 Vector(string x, string y, string z) => Omni.Editor.Manager.Tests.LogicalTestValues.Vector(x, y, z);
 
-        private static Omni.Logical.Position3 Position(string x, string y, string z) =>
-            new(new Omni.Logical.Vector3(Parse(x), Parse(y), Parse(z)));
+        private static Omni.Logical.Position3 Position(string x, string y, string z) => Omni.Editor.Manager.Tests.LogicalTestValues.Position(x, y, z);
 
-        private static Omni.Logical.Scalar Parse(string text)
-        {
-            Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), Is.True, text);
-            return value;
-        }
+        private static Omni.Logical.Scalar Parse(string text) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(text);
 
         private static Vector3 Decode(Vector4 mantissa, float exponent)
         {

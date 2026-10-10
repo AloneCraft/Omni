@@ -46,11 +46,7 @@ namespace Omni.Editor.Manager.Tests
             "Packages/com.unity.render-pipelines.core/ShaderLibrary/SpaceTransforms.hlsl",
         };
 
-        private static string ReadSource(string logicalPath)
-        {
-            string full = Path.GetFullPath(logicalPath);
-            return File.Exists(full) ? File.ReadAllText(full) : null;
-        }
+        private static string ReadSource(string logicalPath) => Omni.Editor.Manager.Tests.TestSourceText.ReadOrNull(logicalPath);
 
         // ── Phase 1 の関門 ──────────────────────────────────────────
 

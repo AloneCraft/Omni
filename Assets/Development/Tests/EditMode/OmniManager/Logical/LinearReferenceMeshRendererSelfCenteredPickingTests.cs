@@ -1082,11 +1082,6 @@ namespace Omni.Logical
         /// <summary>
         /// 固定小数点の巨大座標を生成します。
         /// </summary>
-        private static Omni.Logical.Scalar Parse(string value)
-        {
-            Assert.That(Omni.Logical.Scalar.TryParse(value, out Omni.Logical.Scalar result), Is.True,
-                "LogicalScalar として解析できません: " + value);
-            return result;
-        }
+        private static Omni.Logical.Scalar Parse(string value) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(value);
     }
 }

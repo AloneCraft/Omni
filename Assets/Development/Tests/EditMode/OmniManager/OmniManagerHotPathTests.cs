@@ -192,13 +192,6 @@ namespace Omni.Editor.Manager.Tests
             return File.ReadAllText(path);
         }
 
-        private static string Slice(string source, string startMarker, string endMarker)
-        {
-            int start = source.IndexOf(startMarker, StringComparison.Ordinal);
-            Assert.That(start, Is.GreaterThanOrEqualTo(0), startMarker);
-            int end = source.IndexOf(endMarker, start, StringComparison.Ordinal);
-            Assert.That(end, Is.GreaterThan(start), endMarker);
-            return source.Substring(start, end - start);
-        }
+        private static string Slice(string source, string startMarker, string endMarker) => Omni.Editor.Manager.Tests.TestSourceText.Slice(source, startMarker, endMarker);
     }
 }

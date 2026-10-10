@@ -764,7 +764,7 @@ namespace Omni.CosmicScale.Editor{
             var callbacks=new TestCallbacks(api);
             api.RegisterCallbacks(callbacks);
             api.Execute(new ExecutionSettings(
-                new Filter{testMode=TestMode.EditMode,assemblyNames=new[]{"Omni.CosmicScale.Tests"}},
+                new Filter{testMode=TestMode.EditMode,assemblyNames=new[]{"Omni.Demo.Tests"},testNames=new[]{"Omni.CosmicScale.Tests"}},
                 new Filter{testMode=TestMode.EditMode,groupNames=RelatedTests}));
         }
 

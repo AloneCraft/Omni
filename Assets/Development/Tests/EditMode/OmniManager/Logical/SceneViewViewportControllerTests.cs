@@ -503,8 +503,9 @@ namespace Omni.Logical
             }
         }
 
-        [Test]
-        public void HierarchyDoubleClick_ReplacedProxyCommandFramesSameIdentityExactlyOnce()
+        [TestCase(true, TestName = "HierarchyDoubleClick_ReplacedProxyCommandFramesSameIdentityExactlyOnce")]
+        [TestCase(false, TestName = "HierarchyDoubleClick_ReplacedProxyFallbackFramesSameIdentityExactlyOnce")]
+        public void HierarchyDoubleClick_ReplacedProxyFramesSameIdentityExactlyOnce(bool viaCommand)
         {
             var original = global::UnityEngine.ScriptableObject.CreateInstance<HierarchySelectionProxyStub>();
             var replacement = global::UnityEngine.ScriptableObject.CreateInstance<HierarchySelectionProxyStub>();
@@ -518,47 +519,11 @@ namespace Omni.Logical
                 global::UnityEngine.Object.DestroyImmediate(original);
 
                 Assert.That(
-                    SceneViewViewportController.TryHandleHierarchyFrameSelectedForTesting(
-                        sceneView, replacement, _ => { focusCount++; return true; }),
-                    Is.True);
-                Assert.That(
-                    SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
-                        replacement, sceneView, _ => { focusCount++; return true; }),
-                    Is.False);
-                Assert.That(focusCount, Is.EqualTo(1));
-            }
-            finally
-            {
-                identity.Dispose();
-                navigation.Dispose();
-                SceneViewViewportController.ResetHierarchyDoubleClickForTesting();
-                global::UnityEngine.Object.DestroyImmediate(sceneView);
-                if (original != null)
-                {
-                    global::UnityEngine.Object.DestroyImmediate(original);
-                }
-
-                global::UnityEngine.Object.DestroyImmediate(replacement);
-            }
-        }
-
-        [Test]
-        public void HierarchyDoubleClick_ReplacedProxyFallbackFramesSameIdentityExactlyOnce()
-        {
-            var original = global::UnityEngine.ScriptableObject.CreateInstance<HierarchySelectionProxyStub>();
-            var replacement = global::UnityEngine.ScriptableObject.CreateInstance<HierarchySelectionProxyStub>();
-            var sceneView = global::UnityEngine.ScriptableObject.CreateInstance<global::UnityEditor.SceneView>();
-            original.StableIdentity = replacement.StableIdentity = 42;
-            (IDisposable navigation, IDisposable identity) = RegisterHierarchyProxyStubAdapters();
-            try
-            {
-                int focusCount = 0;
-                SceneViewViewportController.BeginHierarchyDoubleClickForTesting(original, sceneView);
-                global::UnityEngine.Object.DestroyImmediate(original);
-
-                Assert.That(
-                    SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
-                        replacement, sceneView, _ => { focusCount++; return true; }),
+                    viaCommand
+                        ? SceneViewViewportController.TryHandleHierarchyFrameSelectedForTesting(
+                            sceneView, replacement, _ => { focusCount++; return true; })
+                        : SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
+                            replacement, sceneView, _ => { focusCount++; return true; }),
                     Is.True);
                 Assert.That(
                     SceneViewViewportController.RunHierarchyDoubleClickFallbackForTesting(
@@ -901,26 +866,8 @@ namespace Omni.Logical
                 "partial class SceneViewViewportController");
         }
 
-        private static string Slice(string source, string startMarker, string endMarker)
-        {
-            int start = source.IndexOf(startMarker, StringComparison.Ordinal);
-            Assert.That(start, Is.GreaterThanOrEqualTo(0), startMarker);
-            int end = source.IndexOf(endMarker, start, StringComparison.Ordinal);
-            Assert.That(end, Is.GreaterThan(start), endMarker);
-            return source.Substring(start, end - start);
-        }
+        private static string Slice(string source, string startMarker, string endMarker) => Omni.Editor.Manager.Tests.TestSourceText.Slice(source, startMarker, endMarker);
 
-        private static int CountOccurrences(string source, string value)
-        {
-            int count = 0;
-            int index = source.IndexOf(value, StringComparison.Ordinal);
-            while (index >= 0)
-            {
-                count++;
-                index = source.IndexOf(value, index + value.Length, StringComparison.Ordinal);
-            }
-
-            return count;
-        }
+        private static int CountOccurrences(string source, string value) => Omni.Editor.Manager.Tests.TestSourceText.CountOccurrences(source, value);
     }
 }

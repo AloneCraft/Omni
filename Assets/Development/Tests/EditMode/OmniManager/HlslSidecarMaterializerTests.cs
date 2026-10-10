@@ -549,17 +549,6 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsTrue(result.Failed);
             StringAssert.Contains("GTAO view position", result.FailureReason);
         }
-        private static int CountOccurrences(string text, string value)
-        {
-            int count = 0;
-            int index = 0;
-            while ((index = text.IndexOf(
-                       value, index, System.StringComparison.Ordinal)) >= 0)
-            {
-                count++;
-                index += value.Length;
-            }
-            return count;
-        }
+        private static int CountOccurrences(string text, string value) => Omni.Editor.Manager.Tests.TestSourceText.CountOccurrences(text, value);
     }
 }

@@ -651,14 +651,7 @@ namespace Omni.Logical
         }
 
         /// <summary>文字列表現から空間値を丸めずに構築します。</summary>
-        private static Omni.Logical.Scalar Logical(string text)
-        {
-            Assert.That(
-                Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value),
-                Is.True,
-                $"LogicalScalarへ変換できません: {text}");
-            return value;
-        }
+        private static Omni.Logical.Scalar Logical(string text) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(text);
 
         /// <summary>論理距離へ指定倍率をLogical演算で適用します。</summary>
         private static Omni.Logical.Scalar Scale(in Omni.Logical.Scalar value, string factorText)

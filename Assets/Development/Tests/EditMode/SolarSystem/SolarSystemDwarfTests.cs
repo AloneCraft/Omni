@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Omni.SolarSystem.Ephemeris;
+using static Omni.SolarSystem.Tests.SolarTestFrames;
 using UnityEngine;
 
 namespace Omni.SolarSystem.Tests{
@@ -17,12 +18,6 @@ namespace Omni.SolarSystem.Tests{
         [Serializable] private sealed class Reference{public Row[] rows;}
 
         private static Reference Load()=>JsonUtility.FromJson<Reference>(File.ReadAllText(ReferencePath));
-
-        private static SolarSystemFrame FrameAt(double jdTdb){
-            var frame=new SolarSystemFrame();
-            SolarSystemEphemeris.Evaluate((jdTdb-2451545.0)*86400.0,SolarSystemEphemeris.DefaultMoonMassFraction,frame);
-            return frame;
-        }
 
         private static Double3 Km(double[] v)=>new Double3(v[0]*1000,v[1]*1000,v[2]*1000);
 

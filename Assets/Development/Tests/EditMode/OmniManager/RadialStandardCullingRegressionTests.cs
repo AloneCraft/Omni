@@ -523,34 +523,9 @@ namespace Omni.Editor.Manager.Tests
             return root.AddComponent<Camera>();
         }
 
-        private static bool IsFinite(Matrix4x4 matrix)
-        {
-            for (int i = 0; i < 16; i++)
-            {
-                if (!float.IsFinite(matrix[i]))
-                {
-                    return false;
-                }
-            }
+        private static bool IsFinite(Matrix4x4 matrix) => Omni.Editor.Manager.Tests.LogicalTestValues.IsFinite(matrix);
 
-            return true;
-        }
-
-        private static bool MatricesAreApproximatelyEqual(Matrix4x4 a, Matrix4x4 b)
-        {
-            for (int row = 0; row < 4; row++)
-            {
-                for (int column = 0; column < 4; column++)
-                {
-                    if (!Mathf.Approximately(a[row, column], b[row, column]))
-                    {
-                        return false;
-                    }
-                }
-            }
-
-            return true;
-        }
+        private static bool MatricesAreApproximatelyEqual(Matrix4x4 a, Matrix4x4 b) => Omni.Editor.Manager.Tests.LogicalTestValues.MatricesAreApproximatelyEqual(a, b);
     }
     /// <summary>ordinary Unity Transform共有packet fast-pathの分類・hot-path・復元回帰です。</summary>
     [TestFixture]

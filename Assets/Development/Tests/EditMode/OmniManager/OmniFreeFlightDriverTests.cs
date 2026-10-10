@@ -351,11 +351,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(boostedFloat, Is.EqualTo(25f).Within(1e-5f));
         }
 
-        private static Omni.Logical.Scalar Parse(string value)
-        {
-            Assert.That(Omni.Logical.Scalar.TryParse(value, out Omni.Logical.Scalar result), Is.True);
-            return result;
-        }
+        private static Omni.Logical.Scalar Parse(string value) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(value);
 
         private static void AssertVector(
             in Omni.Logical.Vector3 value,

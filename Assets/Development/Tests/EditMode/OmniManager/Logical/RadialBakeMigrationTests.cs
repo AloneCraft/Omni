@@ -362,13 +362,8 @@ namespace Omni.Logical
                 null, new object[] { new List<Renderer> { renderer } });
         }
 
-        private static Omni.Logical.Vector3 Vector(string x, string y, string z) =>
-            new Omni.Logical.Vector3(Scalar(x), Scalar(y), Scalar(z));
+        private static Omni.Logical.Vector3 Vector(string x, string y, string z) => Omni.Editor.Manager.Tests.LogicalTestValues.Vector(x, y, z);
 
-        private static Omni.Logical.Scalar Scalar(string text)
-        {
-            Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), Is.True);
-            return value;
-        }
+        private static Omni.Logical.Scalar Scalar(string text) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(text);
     }
 }

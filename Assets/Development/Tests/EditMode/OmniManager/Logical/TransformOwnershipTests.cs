@@ -324,17 +324,9 @@ namespace Omni.Logical
             update.Invoke(logical, null);
         }
 
-        private static Omni.Logical.Vector3 Vector(string x, string y, string z)
-        {
-            return new Omni.Logical.Vector3(Parse(x), Parse(y), Parse(z));
-        }
+        private static Omni.Logical.Vector3 Vector(string x, string y, string z) => Omni.Editor.Manager.Tests.LogicalTestValues.Vector(x, y, z);
 
-        private static Omni.Logical.Scalar Parse(string text)
-        {
-            Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar result), Is.True,
-                $"LogicalScalarとして解析できません: {text}");
-            return result;
-        }
+        private static Omni.Logical.Scalar Parse(string text) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(text);
 
         private static Omni.Logical.Quaternion Rotation(quaternion value)
         {

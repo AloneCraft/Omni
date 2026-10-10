@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni.SolarSystem.Ephemeris;
+using static Omni.SolarSystem.Tests.SolarTestFrames;
 
 namespace Omni.SolarSystem.Tests{
     /// <summary>
@@ -14,14 +15,6 @@ namespace Omni.SolarSystem.Tests{
     public sealed class SolarSystemShadingTests{
         private const string BodyShader="Assets/Omni/Demo/SolarSystem/Shaders/SolarBodyLit.shader";
         private const string RingShader="Assets/Omni/Demo/SolarSystem/Shaders/SolarRing.shader";
-
-        private static SolarShadingData ComputeAt(DateTime utc){
-            var frame=new SolarSystemFrame();
-            SolarSystemEphemeris.Evaluate(SolarTime.UtcToTtSeconds(utc),SolarSystemEphemeris.DefaultMoonMassFraction,frame);
-            var data=new SolarShadingData();
-            SolarShadingModel.Compute(frame,SolarSystemLighting.DefaultIntensityAt1Au,SolarSystemLighting.DefaultExposureCompensation,data);
-            return data;
-        }
 
         [Test]
         public void DiscVisibleFractionHasTheExpectedAnalyticCases(){
@@ -43,7 +36,7 @@ namespace Omni.SolarSystem.Tests{
 
         [Test]
         public void IrradianceFollowsTheCompressedInverseSquareLaw(){
-            SolarShadingData data=ComputeAt(new DateTime(2026,9,26,0,0,0,DateTimeKind.Utc));
+            SolarShadingData data=ShadingAt(new DateTime(2026,9,26,0,0,0,DateTimeKind.Utc));
             double earthDistance=0;
             var frame=new SolarSystemFrame();
             SolarSystemEphemeris.Evaluate(SolarTime.UtcToTtSeconds(new DateTime(2026,9,26,0,0,0,DateTimeKind.Utc)),SolarSystemEphemeris.DefaultMoonMassFraction,frame);
@@ -59,7 +52,7 @@ namespace Omni.SolarSystem.Tests{
 
         [Test]
         public void NoOcclusionOutsideEclipses(){
-            SolarShadingData data=ComputeAt(new DateTime(2026,9,26,0,0,0,DateTimeKind.Utc));
+            SolarShadingData data=ShadingAt(new DateTime(2026,9,26,0,0,0,DateTimeKind.Utc));
             Assert.That(SolarShadingModel.SunVisibility(data,SolarBody.Moon,Double3.Zero),Is.EqualTo(1.0));
             Assert.That(SolarShadingModel.SunVisibility(data,SolarBody.Earth,new Double3(6371e3,0,0)),Is.EqualTo(1.0));
         }
@@ -67,7 +60,7 @@ namespace Omni.SolarSystem.Tests{
         /// <summary>2027-08-02 の皆既日食（最大 10:07 UTC、エジプト付近）: 地表のどこかで太陽円板が全て隠れ、周囲は半影になる。</summary>
         [Test]
         public void TotalSolarEclipseOf2027DarkensAPartOfTheEarthAndPenumbraSurroundsIt(){
-            SolarShadingData data=ComputeAt(new DateTime(2027,8,2,10,7,50,DateTimeKind.Utc));
+            SolarShadingData data=ShadingAt(new DateTime(2027,8,2,10,7,50,DateTimeKind.Utc));
             Double3 radii=SolarSystemEphemeris.RadiiMeters(SolarBody.Earth);
             double minimum=1.0;int partial=0,total=0;
             for(double latitude=-90;latitude<=90;latitude+=0.5){
@@ -91,23 +84,23 @@ namespace Omni.SolarSystem.Tests{
         /// <summary>2028-12-31 の皆既月食（最大 16:52 UTC）: 月の中心は地球の本影の中にあり、太陽円板が全て隠れる。</summary>
         [Test]
         public void TotalLunarEclipseOf2028PutsTheMoonInTheEarthUmbra(){
-            SolarShadingData data=ComputeAt(new DateTime(2028,12,31,16,52,0,DateTimeKind.Utc));
+            SolarShadingData data=ShadingAt(new DateTime(2028,12,31,16,52,0,DateTimeKind.Utc));
             double center=SolarShadingModel.SunVisibility(data,SolarBody.Moon,Double3.Zero);
             TestContext.WriteLine($"Moon centre visible fraction {center:0.0000}");
             Assert.That(center,Is.LessThan(0.01));
             // 半日後は本影の外へ出ている。
-            SolarShadingData after=ComputeAt(new DateTime(2028,12,31,22,52,0,DateTimeKind.Utc));
+            SolarShadingData after=ShadingAt(new DateTime(2028,12,31,22,52,0,DateTimeKind.Utc));
             Assert.That(SolarShadingModel.SunVisibility(after,SolarBody.Moon,Double3.Zero),Is.EqualTo(1.0));
         }
 
         [Test]
         public void RefractedLightReachesOnlyTheUmbraAndFadesTowardsTheCentre(){
-            SolarShadingData data=ComputeAt(new DateTime(2028,12,31,16,52,0,DateTimeKind.Utc));
+            SolarShadingData data=ShadingAt(new DateTime(2028,12,31,16,52,0,DateTimeKind.Utc));
             double center=SolarShadingModel.RefractedWeight(data,SolarBody.Moon,Double3.Zero);
             Assert.That(center,Is.InRange(0.25,0.6),"本影の中心では弱いが 0 ではない");
             double effective=SolarShadingModel.EffectiveSunFraction(data,SolarBody.Moon,Double3.Zero);
             Assert.That(effective,Is.InRange(0.004,0.03),"皆既中の月は太陽が見えるときの 1% 程度の明るさ（屈折光だけ）");
-            SolarShadingData after=ComputeAt(new DateTime(2028,12,31,22,52,0,DateTimeKind.Utc));
+            SolarShadingData after=ShadingAt(new DateTime(2028,12,31,22,52,0,DateTimeKind.Utc));
             Assert.That(SolarShadingModel.RefractedWeight(after,SolarBody.Moon,Double3.Zero),Is.EqualTo(0.0));
             Assert.That(SolarShadingModel.EffectiveSunFraction(after,SolarBody.Moon,Double3.Zero),Is.EqualTo(1.0));
             // 月以外は屈折光を受けない。
@@ -151,7 +144,7 @@ namespace Omni.SolarSystem.Tests{
 
         [Test]
         public void OccludersAreChosenOnlyWhenTheyOverlapTheSunDisc(){
-            SolarShadingData data=ComputeAt(new DateTime(2026,9,26,0,0,0,DateTimeKind.Utc));
+            SolarShadingData data=ShadingAt(new DateTime(2026,9,26,0,0,0,DateTimeKind.Utc));
             foreach(SolarBody primary in SolarBodies.Primary){int i=(int)primary;
                 for(int k=0;k<SolarShadingData.OccludersPerBody;k++){
                     float radius=data.Occluders[i*SolarShadingData.OccludersPerBody+k].w;

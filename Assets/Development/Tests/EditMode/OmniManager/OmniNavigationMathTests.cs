@@ -1785,11 +1785,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(localSurface.z, Is.EqualTo(5f).Within(1e-5f));
         }
 
-        private static Omni.Logical.Scalar Parse(string text)
-        {
-            Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), Is.True, text);
-            return value;
-        }
+        private static Omni.Logical.Scalar Parse(string text) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(text);
 
         private static void AssertProjectedRadialPerspectiveGui(
             in RadialSettings curve, Matrix4x4 projection,

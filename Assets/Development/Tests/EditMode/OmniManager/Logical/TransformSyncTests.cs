@@ -365,12 +365,6 @@ namespace Omni.Logical
             Assert.That(logical.LocalPosition, Is.EqualTo(Vector("2e18", "0", "0")));
         }
 
-        private static Omni.Logical.Vector3 Vector(string x, string y, string z)
-        {
-            Assert.That(Omni.Logical.Scalar.TryParse(x, out Omni.Logical.Scalar sx), Is.True);
-            Assert.That(Omni.Logical.Scalar.TryParse(y, out Omni.Logical.Scalar sy), Is.True);
-            Assert.That(Omni.Logical.Scalar.TryParse(z, out Omni.Logical.Scalar sz), Is.True);
-            return new Omni.Logical.Vector3(sx, sy, sz);
-        }
+        private static Omni.Logical.Vector3 Vector(string x, string y, string z) => Omni.Editor.Manager.Tests.LogicalTestValues.Vector(x, y, z);
     }
 }

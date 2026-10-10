@@ -327,13 +327,7 @@ namespace Omni.Editor.Manager.Tests
             return driver;
         }
 
-        private static Omni.Logical.Scalar Logical(string text)
-        {
-            Assert.That(
-                Omni.Logical.Scalar.TryParse(text,out Omni.Logical.Scalar value),
-                Is.True);
-            return value;
-        }
+        private static Omni.Logical.Scalar Logical(string text) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(text);
 
         /// <summary>Logical計算後の空間値をUnity描画空間のfloatへ変換します。</summary>
         private static float RenderDistance(string text)

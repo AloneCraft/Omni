@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using Omni.SolarSystem.Ephemeris;
+using static Omni.SolarSystem.Tests.SolarTestFrames;
 
 namespace Omni.SolarSystem.Tests{
     /// <summary>
@@ -10,18 +11,6 @@ namespace Omni.SolarSystem.Tests{
     /// 期待値は公表されている値（NASA / JPL）です。自動ツアーの進行は <see cref="SolarSystemTour"/> の純粋な状態機械で確かめます。
     /// </summary>
     public sealed class SolarSystemPresetTests{
-        private static SolarSystemFrame FrameAt(DateTime utc){
-            var frame=new SolarSystemFrame();
-            SolarSystemEphemeris.Evaluate(SolarTime.UtcToTtSeconds(utc),SolarSystemEphemeris.DefaultMoonMassFraction,frame);
-            return frame;
-        }
-
-        private static SolarShadingData ShadingAt(DateTime utc){
-            var data=new SolarShadingData();
-            SolarShadingModel.Compute(FrameAt(utc),SolarSystemLighting.DefaultIntensityAt1Au,SolarSystemLighting.DefaultExposureCompensation,data);
-            return data;
-        }
-
         private static double AngleDegrees(Double3 a,Double3 b)=>Math.Acos(Math.Clamp(Double3.Dot(a.Normalized,b.Normalized),-1,1))*180/Math.PI;
 
         /// <summary>受光天体の太陽に面した側の表面（太陽の真下の点から θ ≦ maxDegrees）を細かく走査し、太陽円板の可視率の最小値を返す。</summary>

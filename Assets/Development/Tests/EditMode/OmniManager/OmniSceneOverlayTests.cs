@@ -273,26 +273,8 @@ namespace Omni.Editor.Manager.Tests
                 "class OmniSceneOverlay");
         }
 
-        private static string Slice(string source, string startMarker, string endMarker)
-        {
-            int start = source.IndexOf(startMarker, StringComparison.Ordinal);
-            Assert.That(start, Is.GreaterThanOrEqualTo(0), startMarker);
-            int end = source.IndexOf(endMarker, start, StringComparison.Ordinal);
-            Assert.That(end, Is.GreaterThan(start), endMarker);
-            return source.Substring(start, end - start);
-        }
+        private static string Slice(string source, string startMarker, string endMarker) => Omni.Editor.Manager.Tests.TestSourceText.Slice(source, startMarker, endMarker);
 
-        private static int CountOccurrences(string source, string value)
-        {
-            int count = 0;
-            int index = source.IndexOf(value, StringComparison.Ordinal);
-            while (index >= 0)
-            {
-                count++;
-                index = source.IndexOf(value, index + value.Length, StringComparison.Ordinal);
-            }
-
-            return count;
-        }
+        private static int CountOccurrences(string source, string value) => Omni.Editor.Manager.Tests.TestSourceText.CountOccurrences(source, value);
     }
 }

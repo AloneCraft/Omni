@@ -382,11 +382,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(micro, Is.EqualTo(Parse("1.5e-6")));
         }
 
-        private static Omni.Logical.Scalar Parse(string text)
-        {
-            Assert.That(Omni.Logical.Scalar.TryParse(text,out Omni.Logical.Scalar value),Is.True);
-            return value;
-        }
+        private static Omni.Logical.Scalar Parse(string text) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(text);
 
         private static Omni.Logical.Scalar Multiply(Omni.Logical.Scalar left,Omni.Logical.Scalar right)
         {

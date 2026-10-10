@@ -290,9 +290,7 @@ namespace Omni.Logical
             return result;
         }
 
-        private static Omni.Logical.Vector3 Vector(string x,string y,string z){
-            return new Omni.Logical.Vector3(MakeScalar(x),MakeScalar(y),MakeScalar(z));
-        }
+        private static Omni.Logical.Vector3 Vector(string x,string y,string z) => Omni.Editor.Manager.Tests.LogicalTestValues.Vector(x, y, z);
 
         private static Omni.Logical.Quaternion RotationX180(){
             return new Omni.Logical.Quaternion(

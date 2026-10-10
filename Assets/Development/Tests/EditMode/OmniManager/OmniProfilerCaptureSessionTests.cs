@@ -591,31 +591,11 @@ namespace Omni.Editor.Manager.Tests
 
         /// <summary>
         /// Assembly Reloadで非同期callbackを失う場合も、reload前イベントでワープを復元します。
-        /// </summary>
-        [Test]
-        public void AbortForAssemblyReload_RestoresWarpAndClearsSession()
-        {
-            int callbackCount = 0;
-            PrepareTemporaryWarpOverride(
-                !m_OriginalWarpEnabled,
-                (_, _) => callbackCount++);
-            PerturbProfilerSettings();
-
-            m_AbortForAssemblyReloadMethod.Invoke(null, null);
-
-            Assert.That(RadialGlobalRenderSystem.WarpEnabled,
-                Is.EqualTo(m_OriginalWarpEnabled));
-            Assert.That((bool)m_ActiveField.GetValue(null), Is.False);
-            Assert.That(callbackCount, Is.EqualTo(0));
-            AssertProfilerSettingsRestored();
-            Assert.That(ReadStatus().phase, Is.EqualTo("AbortedReload"));
-        }
-
-        /// <summary>
         /// Editor終了時もcallbackを再入させず、全設定復元後にterminal statusを残します。
         /// </summary>
-        [Test]
-        public void AbortForEditorQuit_RestoresSettingsAndWritesTerminalStatus()
+        [TestCase(false, "AbortedReload", TestName = "AbortForAssemblyReload_RestoresWarpAndClearsSession")]
+        [TestCase(true, "AbortedQuit", TestName = "AbortForEditorQuit_RestoresSettingsAndWritesTerminalStatus")]
+        public void Abort_RestoresSettingsAndWritesTerminalStatus(bool editorQuit, string expectedPhase)
         {
             int callbackCount = 0;
             PrepareTemporaryWarpOverride(
@@ -623,14 +603,14 @@ namespace Omni.Editor.Manager.Tests
                 (_, _) => callbackCount++);
             PerturbProfilerSettings();
 
-            m_AbortForEditorQuitMethod.Invoke(null, null);
+            (editorQuit ? m_AbortForEditorQuitMethod : m_AbortForAssemblyReloadMethod).Invoke(null, null);
 
             Assert.That(RadialGlobalRenderSystem.WarpEnabled,
                 Is.EqualTo(m_OriginalWarpEnabled));
             Assert.That((bool)m_ActiveField.GetValue(null), Is.False);
             Assert.That(callbackCount, Is.EqualTo(0));
             AssertProfilerSettingsRestored();
-            Assert.That(ReadStatus().phase, Is.EqualTo("AbortedQuit"));
+            Assert.That(ReadStatus().phase, Is.EqualTo(expectedPhase));
         }
 
         private void PrepareTemporaryWarpOverride(

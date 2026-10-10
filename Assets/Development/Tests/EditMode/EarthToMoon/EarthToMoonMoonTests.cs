@@ -51,7 +51,7 @@ namespace Omni.EarthToMoon.Tests{
             }
             {
                 //型を使った岩は、型の高さの30〜50%(頂点のばらつき±8%を含めて25〜55%)が地面に埋まる
-                var builder=new Omni.PlanetSurface.SurfaceRockMeshBuilder(8,1737400,new FlatHeight()){ShapeTemplates=shapes};
+                var builder=new Omni.PlanetSurface.SurfaceRockMeshBuilder(8,1737400,Omni.PlanetSurface.ZeroSurfaceHeightSource.Instance){ShapeTemplates=shapes};
                 var rocks=new Omni.PlanetSurface.SurfaceRockCandidate[8];
                 for(int i=0;i<rocks.Length;i++){
                     var direction=new Omni.PlanetSurface.SurfaceVector(0.01*i,0.02,1).Normalized;
@@ -77,10 +77,6 @@ namespace Omni.EarthToMoon.Tests{
                     UnityEngine.Object.DestroyImmediate(mesh);
                 }
             }
-        }
-        private sealed class FlatHeight:Omni.PlanetSurface.IPlanetSurfaceHeightSource{
-            public double MaximumAbsoluteHeightMeters=>0;
-            public double SampleHeightMeters(double unitX,double unitY,double unitZ)=>0;
         }
 
         [Test]

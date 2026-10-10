@@ -2248,11 +2248,7 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        private static Omni.Logical.Scalar Scalar(string text)
-        {
-            Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), Is.True, text);
-            return value;
-        }
+        private static Omni.Logical.Scalar Scalar(string text) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(text);
 
         private static Omni.Logical.Scalar Absolute(in Omni.Logical.Scalar value)
         {
@@ -2265,9 +2261,6 @@ namespace Omni.Editor.Manager.Tests
             return result;
         }
 
-        private static Omni.Logical.Vector3 Vector(string x, string y, string z)
-        {
-            return new Omni.Logical.Vector3(Scalar(x), Scalar(y), Scalar(z));
-        }
+        private static Omni.Logical.Vector3 Vector(string x, string y, string z) => Omni.Editor.Manager.Tests.LogicalTestValues.Vector(x, y, z);
     }
 }

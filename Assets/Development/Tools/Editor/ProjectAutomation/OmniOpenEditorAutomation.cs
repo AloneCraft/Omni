@@ -82,9 +82,6 @@ public static class OmniOpenEditorAutomation
         "OmniOpenEditorAutomation.RenderingRegression.PreviousStartScene";
     private const string ManagerEditModeSuiteKey = "manager-editmode";
     private const string GalaxyEditModeSuiteKey = "galaxy-editmode";
-    private const string SaturnEditModeSuiteKey = "saturn-editmode";
-    private const string SaturnPlayModeSuiteKey = "saturn-playmode";
-    private const string SaturnGpuSuiteKey = "saturn-gpu";
     private const string LegacyEditModeSuiteKey = "legacy-editmode";
     private const string ExportProfilerCommandName = "export-profiler";
     private const string ExportProfilerCommandPrefix = ExportProfilerCommandName + ":";
@@ -119,15 +116,9 @@ public static class OmniOpenEditorAutomation
     private const string CompareSceneViewCommandPrefix = CompareSceneViewCommandName + ":";
     private const string BuildPerformanceCommandName = "build-performance";
     private const string BuildPerformanceCommandPrefix = BuildPerformanceCommandName + ":";
-    private const string ValidateSaturnBenchmarkCommandName = "validate-saturn-benchmark";
-    private const string ValidateSaturnBenchmarkCommandPrefix =
-        ValidateSaturnBenchmarkCommandName + ":";
     private const string ValidateGalaxyBenchmarkCommandName = "validate-galaxy-benchmark";
     private const string ValidateGalaxyBenchmarkCommandPrefix =
         ValidateGalaxyBenchmarkCommandName + ":";
-    private const int SaturnBenchmarkComparisonManifestSchemaVersion = 1;
-    private const string SaturnBenchmarkComparisonValidatorName =
-        "Omni.Diagnostics.OmniBenchmarkComparisonValidator.ValidateJson";
     private const string AbortActiveTestRequestCommandName = "abort-active-test-request";
     private const string AbortActiveTestRequestCommandPrefix =
         AbortActiveTestRequestCommandName + ":";
@@ -457,15 +448,6 @@ public static class OmniOpenEditorAutomation
             }
 
 
-            if (command == ValidateSaturnBenchmarkCommandName ||
-                command.StartsWith(
-                    ValidateSaturnBenchmarkCommandPrefix,
-                    StringComparison.Ordinal))
-            {
-                string comparisonResultJson = ValidateSaturnBenchmarkComparison(command, out bool succeeded);
-                WriteResponse(id, succeeded, comparisonResultJson);
-                return;
-            }
             if (command.StartsWith(
                     ValidateGalaxyBenchmarkCommandPrefix,
                     StringComparison.Ordinal))
@@ -1098,7 +1080,7 @@ public static class OmniOpenEditorAutomation
                 StartTests(
                     id,
                     "planet-surface-editmode",
-                    new[] { "Omni.PlanetSurface.Tests" },
+                    new[] { "Omni.Demo.Tests" },
                     TestMode.EditMode,
                     new[] { "Omni.PlanetSurface.Tests" });
                 return;
@@ -1109,7 +1091,7 @@ public static class OmniOpenEditorAutomation
                 StartTests(
                     id,
                     "earthtomoon-editmode",
-                    new[] { "Omni.EarthToMoon.Tests" },
+                    new[] { "Omni.Demo.Tests" },
                     TestMode.EditMode,
                     new[] { "Omni.EarthToMoon.Tests" });
                 return;
@@ -1229,8 +1211,9 @@ public static class OmniOpenEditorAutomation
                 StartTests(
                     id,
                     "celestial-core-editmode",
-                    new[] { "Omni.Celestial.Core.Tests" },
-                    TestMode.EditMode);
+                    new[] { "Omni.Runtime.Tests" },
+                    TestMode.EditMode,
+                    new[] { "Omni.Celestial.Tests", "Omni.Units.Tests" });
                 return;
             }
 
@@ -1445,7 +1428,7 @@ public static class OmniOpenEditorAutomation
                     "brg-resident-regressions",
                     new[]
                     {
-                        "Omni.BatchRendering.Runtime.Tests",
+                        "Omni.Runtime.Tests",
                         "Omni.Manager.Tests",
                     },
                     TestMode.EditMode,
@@ -1567,7 +1550,7 @@ public static class OmniOpenEditorAutomation
                     new[]
                     {
                         "Omni.Manager.Tests",
-                        "Omni.BatchRendering.Runtime.Tests",
+                        "Omni.Runtime.Tests",
                     },
                     TestMode.EditMode,
                     new[]
@@ -1758,7 +1741,7 @@ public static class OmniOpenEditorAutomation
                            "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                             "LeftDragScript_SettlesCursorAndSendsCompleteButtonGesture",
                           "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
-                          "PointerScript_UsesSharedPostFocusClutchReleaseAndCursorSettle",
+                          "PointerScript_UsesSharedPostFocusPreparationWithHierarchyException",
                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                            "PointerScript_MouseUpReleasesWithoutRepositionOrRefocus",
                           "Omni.Editor.Manager.Tests.OmniOpenEditorAutomationTests." +
@@ -1794,7 +1777,7 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
                         "CameraDistanceSafeCeilingOverrideForTesting_OnlyTightensProductLimit",
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
-                        "RadialCameraDistanceProxy_UsesOnlyIdentityRangeOrFixedSmoothProxy",
+                        "RadialCameraDistanceProxy_UsesFixedSmoothProxy",
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
                         "CameraDistanceClamp_MovesPivotByRemovedOffsetAndPreservesEye",
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
@@ -1891,42 +1874,18 @@ public static class OmniOpenEditorAutomation
 
             if (command == "run-scene-brg-editmode-tests")
             {
-                StartEditModeTests(
+                StartTests(
                     id,
                     "scene-brg-editmode",
-                    new[] { "Omni.BatchRendering.Runtime.Tests" });
+                    new[] { "Omni.Runtime.Tests" },
+                    TestMode.EditMode,
+                    new[] { "Omni.BatchRendering.Tests" });
                 return;
             }
 
             if (command == "run-galaxy-tests")
             {
                 StartEditModeTests(id, GalaxyEditModeSuiteKey, new[] { "Omni.Galaxy.Tests" });
-                return;
-            }
-
-            if (command == "run-saturn-editmode-tests")
-            {
-                StartEditModeTests(id, SaturnEditModeSuiteKey, new[]
-                {
-                    "Omni.Saturn.Tests",
-                    "Omni.Saturn.Presentation.Tests",
-                    "Omni.BatchRendering.Runtime.Tests",
-                    "Omni.Celestial.Core.Tests",
-                });
-                return;
-            }
-
-            if (command == "run-saturn-playmode-tests")
-            {
-                StartTests(id, SaturnPlayModeSuiteKey, new[] { "Omni.Saturn.PlayMode.Tests" },
-                    TestMode.PlayMode);
-                return;
-            }
-
-            if (command == "run-saturn-gpu-tests")
-            {
-                StartTests(id, SaturnGpuSuiteKey, new[] { "Omni.Saturn.Gpu.Tests" },
-                    TestMode.PlayMode);
                 return;
             }
 
@@ -2458,9 +2417,6 @@ public static class OmniOpenEditorAutomation
                 "open-oasis-scene" => OpenProductSceneForVerification(
                     "open-oasis-scene",
                     "Assets/Scenes/Oasis/OasisScene.unity"),
-                "open-saturn-scene" => OpenProductSceneForVerification(
-                    "open-saturn-scene",
-                    "Assets/Development/Tests/LegacyScenarios/Saturn/Saturn.unity"),
                 "open-scale-scene" => OpenProductSceneForVerification(
                     "open-scale-scene",
                     "Assets/Development/Tests/Functions/Scale/Scale.unity"),
@@ -4451,38 +4407,6 @@ public static class OmniOpenEditorAutomation
     }
 
     /// <summary>
-    /// Saturn Large Residentの比較入力manifestを読み取り、既存のschema v4 validatorだけで
-    /// FrustumOnlyとOmniの実測JSONを判定します。
-    /// </summary>
-    /// <param name="command">
-    /// <c>validate-saturn-benchmark:</c> に続く絶対manifestパスです。空または相対パスは拒否します。
-    /// </param>
-    /// <param name="succeeded">既存C# validatorが合格した場合だけtrueです。</param>
-    /// <returns>PowerShellなど外部利用者向けの比較結果JSONです。</returns>
-    private static string ValidateSaturnBenchmarkComparison(
-        string command, out bool succeeded)
-    {
-        string manifestPath = GetSaturnBenchmarkComparisonManifestPath(command);
-        SaturnBenchmarkComparisonManifest manifest =
-            ReadSaturnBenchmarkComparisonManifest(manifestPath);
-        string frustumOnlyJson = File.ReadAllText(
-            ResolveAbsoluteExistingJsonFile(
-                manifest.frustumOnlyJsonPath,
-                "FrustumOnly benchmark JSON"),
-            Encoding.UTF8);
-        string omniJson = File.ReadAllText(
-            ResolveAbsoluteExistingJsonFile(
-                manifest.omniJsonPath,
-                "Omni benchmark JSON"),
-            Encoding.UTF8);
-        OmniBenchmarkComparisonResult comparison =
-            OmniBenchmarkComparisonValidator.ValidateJson(frustumOnlyJson, omniJson);
-        succeeded = comparison.Passed;
-        return JsonUtility.ToJson(
-            new SaturnBenchmarkComparisonBridgeResponse(comparison));
-    }
-
-    /// <summary>
     /// Galaxyのbaseline/candidate比較を、Runtime側の専用1,000フレーム比較器で判定します。
     /// 書式は <c>validate-galaxy-benchmark:baseline.json|candidate.json</c> です。
     /// </summary>
@@ -4535,77 +4459,6 @@ public static class OmniOpenEditorAutomation
     }
 
     /// <summary>
-    /// IPCコマンドから比較入力manifestの絶対パスを切り出します。
-    /// </summary>
-    /// <param name="command">完全なIPCコマンド文字列です。</param>
-    /// <returns>存在確認済みの絶対manifestパスです。</returns>
-    private static string GetSaturnBenchmarkComparisonManifestPath(string command)
-    {
-        if (string.IsNullOrWhiteSpace(command) ||
-            !command.StartsWith(
-                ValidateSaturnBenchmarkCommandPrefix,
-                StringComparison.Ordinal))
-        {
-            throw new ArgumentException(
-                "validate-saturn-benchmark requires an absolute comparison input manifest path.",
-                nameof(command));
-        }
-
-        string manifestPath = command.Substring(
-            ValidateSaturnBenchmarkCommandPrefix.Length).Trim();
-        return ResolveAbsoluteExistingJsonFile(
-            manifestPath,
-            "Saturn benchmark comparison input manifest");
-    }
-
-    /// <summary>
-    /// 比較入力manifestの契約を検証します。ここで期待外のvalidator名やschemaを拒否し、
-    /// PowerShell側が別の判定器を注入して比較を迂回できないようにします。
-    /// </summary>
-    /// <param name="manifestPath">存在確認済みの絶対manifestパスです。</param>
-    /// <returns>比較する2本のJSONパスを持つ検証済みmanifestです。</returns>
-    private static SaturnBenchmarkComparisonManifest ReadSaturnBenchmarkComparisonManifest(
-        string manifestPath)
-    {
-        SaturnBenchmarkComparisonManifest manifest;
-        try
-        {
-            string manifestJson = File.ReadAllText(manifestPath, Encoding.UTF8);
-            if (string.IsNullOrWhiteSpace(manifestJson))
-            {
-                throw new ArgumentException(
-                    "Saturn benchmark comparison input manifest is empty.",
-                    nameof(manifestPath));
-            }
-
-            manifest = JsonUtility.FromJson<SaturnBenchmarkComparisonManifest>(manifestJson);
-        }
-        catch (ArgumentException exception)
-        {
-            throw new ArgumentException(
-                "Saturn benchmark comparison input manifest is invalid.",
-                nameof(manifestPath),
-                exception);
-        }
-
-        if (manifest == null ||
-            manifest.schemaVersion != SaturnBenchmarkComparisonManifestSchemaVersion ||
-            !string.Equals(
-                manifest.validator,
-                SaturnBenchmarkComparisonValidatorName,
-                StringComparison.Ordinal) ||
-            string.IsNullOrWhiteSpace(manifest.frustumOnlyJsonPath) ||
-            string.IsNullOrWhiteSpace(manifest.omniJsonPath))
-        {
-            throw new ArgumentException(
-                "Saturn benchmark comparison input manifest is invalid.",
-                nameof(manifestPath));
-        }
-
-        return manifest;
-    }
-
-    /// <summary>
     /// 外部入力のパスを絶対JSONファイルだけに限定して解決します。
     /// </summary>
     /// <param name="candidatePath">manifestまたはbenchmark JSONとして渡されたパスです。</param>
@@ -4644,18 +4497,6 @@ public static class OmniOpenEditorAutomation
     }
 
     /// <summary>
-    /// 比較入力manifestの最小公開契約です。
-    /// </summary>
-    [Serializable]
-    private sealed class SaturnBenchmarkComparisonManifest
-    {
-        public int schemaVersion;
-        public string validator;
-        public string frustumOnlyJsonPath;
-        public string omniJsonPath;
-    }
-
-    /// <summary>
     /// IPC応答として返す、C#比較validatorの不変結果をJSON化したDTOです。
     /// 非有限の計測値はJSON互換のため0と存在フラグへ正規化します。
     /// </summary>
@@ -4684,82 +4525,6 @@ public static class OmniOpenEditorAutomation
             baselineGpuP95Ms = comparison.BaselineGpuP95Ms;
             candidateGpuP95Ms = comparison.CandidateGpuP95Ms;
         }
-    }
-
-    [Serializable]
-    private sealed class SaturnBenchmarkComparisonBridgeResponse
-    {
-        public bool passed;
-        public string[] failureReasons;
-        public long frustumCandidateCount;
-        public long omniCandidateCount;
-        public long frustumWorkingSetWriteCount;
-        public long omniWorkingSetWriteCount;
-        public bool hasFrustumRingCullingP95Ms;
-        public double frustumRingCullingP95Ms;
-        public bool hasOmniRingCullingP95Ms;
-        public double omniRingCullingP95Ms;
-        public bool hasCandidateReductionRatio;
-        public double candidateReductionRatio;
-        public bool hasWorkingSetWriteReductionRatio;
-        public double workingSetWriteReductionRatio;
-        public bool hasRingCullingP95ImprovementRatio;
-        public double ringCullingP95ImprovementRatio;
-        public string frustumWorkingSetCounterName;
-        public string omniWorkingSetCounterName;
-
-        /// <summary>
-        /// 純粋validatorの結果を、PowerShellがそのまま解析できるJSONフィールドへ写します。
-        /// </summary>
-        /// <param name="comparison">schema v4 JSONを検証した結果です。</param>
-        public SaturnBenchmarkComparisonBridgeResponse(
-            OmniBenchmarkComparisonResult comparison)
-        {
-            if (comparison == null)
-            {
-                throw new ArgumentNullException(nameof(comparison));
-            }
-
-            passed = comparison.Passed;
-            failureReasons = comparison.FailureReasons ?? new string[0];
-            frustumCandidateCount = comparison.FrustumCandidateCount;
-            omniCandidateCount = comparison.OmniCandidateCount;
-            frustumWorkingSetWriteCount = comparison.FrustumWorkingSetWriteCount;
-            omniWorkingSetWriteCount = comparison.OmniWorkingSetWriteCount;
-            hasFrustumRingCullingP95Ms =
-                IsFinite(comparison.FrustumRingCullingP95Ms);
-            frustumRingCullingP95Ms = hasFrustumRingCullingP95Ms
-                ? comparison.FrustumRingCullingP95Ms
-                : 0d;
-            hasOmniRingCullingP95Ms = IsFinite(comparison.OmniRingCullingP95Ms);
-            omniRingCullingP95Ms = hasOmniRingCullingP95Ms
-                ? comparison.OmniRingCullingP95Ms
-                : 0d;
-            hasCandidateReductionRatio =
-                IsFinite(comparison.CandidateReductionRatio);
-            candidateReductionRatio = hasCandidateReductionRatio
-                ? comparison.CandidateReductionRatio
-                : 0d;
-            hasWorkingSetWriteReductionRatio =
-                IsFinite(comparison.WorkingSetWriteReductionRatio);
-            workingSetWriteReductionRatio = hasWorkingSetWriteReductionRatio
-                ? comparison.WorkingSetWriteReductionRatio
-                : 0d;
-            hasRingCullingP95ImprovementRatio =
-                IsFinite(comparison.RingCullingP95ImprovementRatio);
-            ringCullingP95ImprovementRatio = hasRingCullingP95ImprovementRatio
-                ? comparison.RingCullingP95ImprovementRatio
-                : 0d;
-            frustumWorkingSetCounterName =
-                comparison.FrustumWorkingSetCounterName ?? string.Empty;
-            omniWorkingSetCounterName =
-                comparison.OmniWorkingSetCounterName ?? string.Empty;
-        }
-    }
-
-    private static bool IsFinite(double value)
-    {
-        return !double.IsNaN(value) && !double.IsInfinity(value);
     }
 
     /// <summary>通常Refreshを1回だけ発行し、importまたはDomain Reload完了後まで応答を保留します。</summary>
@@ -9065,7 +8830,7 @@ public static class OmniOpenEditorAutomation
     /// Build Settingsを変更せず、許可済み段階Sceneまたは製品Sceneだけで性能計測Playerを生成します。
     /// Builderが返すIL2CPP未導入などの例外は、IPC応答へそのまま返します。
     /// </summary>
-    /// <param name="command">build-performance:段階Scene、Galaxy、Scale、Saturn、GardenまたはTerminal。</param>
+    /// <param name="command">build-performance:段階Scene、Galaxy、Scale、GardenまたはTerminal。</param>
     /// <returns>生成済み実行ファイルの絶対パス。</returns>
     private static string BuildPerformancePlayer(string command)
     {
@@ -9084,7 +8849,7 @@ public static class OmniOpenEditorAutomation
         if (!command.StartsWith(BuildPerformanceCommandPrefix, StringComparison.Ordinal))
         {
             throw new ArgumentException(
-                "build-performanceには許可済み段階Scene、Galaxy、Scale、Saturn、GardenまたはTerminalを指定してください。",
+                "build-performanceには許可済み段階Scene、Galaxy、Scale、GardenまたはTerminalを指定してください。",
                 nameof(command));
         }
 
@@ -9124,11 +8889,6 @@ public static class OmniOpenEditorAutomation
             return "Scale";
         }
 
-        if (string.Equals(sceneName, "Saturn", StringComparison.Ordinal))
-        {
-            return "Saturn";
-        }
-
         if (string.Equals(sceneName, "Garden", StringComparison.Ordinal))
         {
             return "Garden";
@@ -9140,7 +8900,7 @@ public static class OmniOpenEditorAutomation
         }
 
         throw new ArgumentException(
-            "build-performanceには許可済み段階Scene、Galaxy、Scale、Saturn、GardenまたはTerminalを指定してください。",
+            "build-performanceには許可済み段階Scene、Galaxy、Scale、GardenまたはTerminalを指定してください。",
             nameof(command));
     }
 
@@ -10790,7 +10550,7 @@ public static class OmniOpenEditorAutomation
             WriteResponse(
                 requestId,
                 false,
-                $"{GetTestSuiteDisplayName(suiteKey)} was not started because test request " +
+                $"EditMode tests was not started because test request " +
                 $"{GetActiveTestRequestId()} is already active.");
             return;
         }
@@ -10891,10 +10651,9 @@ public static class OmniOpenEditorAutomation
             return false;
         }
 
-        bool succeeded = IsTestRunSuccessful(
-            suiteKey, result.FailCount, result.SkipCount, result.InconclusiveCount);
+        bool succeeded = IsTestRunSuccessful(result.FailCount);
         string body =
-            $"{GetTestSuiteDisplayName(suiteKey)}: passed={result.PassCount}, failed={result.FailCount}, " +
+            $"EditMode tests: passed={result.PassCount}, failed={result.FailCount}, " +
             $"skipped={result.SkipCount}, inconclusive={result.InconclusiveCount}, " +
             $"duration={result.Duration:F3}s";
         string currentFailureDetails = SelectFailureDetailsForCompletedRun(
@@ -11022,12 +10781,6 @@ public static class OmniOpenEditorAutomation
                 DirectoryPath, "TestResults.Manager.EditMode.xml"),
             GalaxyEditModeSuiteKey => Path.Combine(
                 DirectoryPath, "TestResults.Galaxy.EditMode.xml"),
-            SaturnEditModeSuiteKey => Path.Combine(
-                DirectoryPath, "TestResults.Saturn.EditMode.xml"),
-            SaturnPlayModeSuiteKey => Path.Combine(
-                DirectoryPath, "TestResults.Saturn.PlayMode.xml"),
-            SaturnGpuSuiteKey => Path.Combine(
-                DirectoryPath, "TestResults.Saturn.Gpu.xml"),
             _ => TestResultsPath,
         };
     }
@@ -11042,21 +10795,6 @@ public static class OmniOpenEditorAutomation
         if (string.Equals(suiteKey, GalaxyEditModeSuiteKey, StringComparison.Ordinal))
         {
             return GalaxyEditModeSuiteKey;
-        }
-
-        if (string.Equals(suiteKey, SaturnEditModeSuiteKey, StringComparison.Ordinal))
-        {
-            return SaturnEditModeSuiteKey;
-        }
-
-        if (string.Equals(suiteKey, SaturnPlayModeSuiteKey, StringComparison.Ordinal))
-        {
-            return SaturnPlayModeSuiteKey;
-        }
-
-        if (string.Equals(suiteKey, SaturnGpuSuiteKey, StringComparison.Ordinal))
-        {
-            return SaturnGpuSuiteKey;
         }
 
         return LegacyEditModeSuiteKey;
@@ -11191,9 +10929,9 @@ public static class OmniOpenEditorAutomation
             }
 
             string suiteKey = GetActiveTestSuiteKey();
-            succeeded = IsTestRunSuccessful(suiteKey, failed, skipped, inconclusive);
+            succeeded = IsTestRunSuccessful(failed);
             body =
-                $"{GetTestSuiteDisplayName(suiteKey)}: passed={passed}, failed={failed}, " +
+                $"EditMode tests: passed={passed}, failed={failed}, " +
                 $"skipped={skipped}, inconclusive={inconclusive}, " +
                 $"duration={duration.ToString("F3", CultureInfo.InvariantCulture)}s" +
                 Environment.NewLine +
@@ -11213,39 +10951,9 @@ public static class OmniOpenEditorAutomation
             CultureInfo.InvariantCulture, out value);
     }
 
-    private static bool IsTestRunSuccessful(
-        string suiteKey, int failed, int skipped, int inconclusive)
+    private static bool IsTestRunSuccessful(int failed)
     {
-        if (failed != 0)
-        {
-            return false;
-        }
-
-        string normalizedSuiteKey = NormalizeTestSuiteKey(suiteKey);
-        bool requiresCompleteResult =
-            string.Equals(normalizedSuiteKey, SaturnPlayModeSuiteKey,
-                StringComparison.Ordinal) ||
-            string.Equals(normalizedSuiteKey, SaturnGpuSuiteKey,
-                StringComparison.Ordinal);
-        return !requiresCompleteResult || (skipped == 0 && inconclusive == 0);
-    }
-
-    private static string GetTestSuiteDisplayName(string suiteKey)
-    {
-        string normalizedSuiteKey = NormalizeTestSuiteKey(suiteKey);
-        if (string.Equals(normalizedSuiteKey, SaturnPlayModeSuiteKey,
-            StringComparison.Ordinal))
-        {
-            return "Saturn PlayMode tests";
-        }
-
-        if (string.Equals(normalizedSuiteKey, SaturnGpuSuiteKey,
-            StringComparison.Ordinal))
-        {
-            return "Saturn GPU tests";
-        }
-
-        return "EditMode tests";
+        return failed == 0;
     }
 
     /// <summary>

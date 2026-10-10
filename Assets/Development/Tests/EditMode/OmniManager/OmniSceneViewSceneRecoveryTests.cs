@@ -7,51 +7,27 @@ namespace Omni.Editor.Manager.Tests
     [TestFixture]
     public sealed class OmniSceneViewSceneRecoveryTests
     {
-        [Test]
-        public void ShouldRecover_NoVisibleBoundsAndFarPivot_ReturnsTrue()
-        {
-            Assert.That(
-                OmniSceneViewSceneRecovery.ShouldRecoverForTests(
-                    anySceneBoundsVisible: false,
-                    navigationInputActive: false,
-                    explicitRestoreActive: false,
-                    pivotDistanceFromBounds: 8000.0f,
-                    sceneViewSize: 1000.0f,
-                    boundsRadius: 500.0f),
-                Is.True);
-        }
-
-        [TestCase(true, false, false)]
-        [TestCase(false, true, false)]
-        [TestCase(false, false, true)]
-        public void ShouldRecover_VisibleInputOrExplicitRestore_ReturnsFalse(
+        [TestCase(false, false, false, 8000.0f, true, TestName = "ShouldRecover_NoVisibleBoundsAndFarPivot_ReturnsTrue")]
+        [TestCase(true, false, false, 8000.0f, false, TestName = "ShouldRecover_VisibleBounds_ReturnsFalse")]
+        [TestCase(false, true, false, 8000.0f, false, TestName = "ShouldRecover_NavigationInputActive_ReturnsFalse")]
+        [TestCase(false, false, true, 8000.0f, false, TestName = "ShouldRecover_ExplicitRestoreActive_ReturnsFalse")]
+        [TestCase(false, false, false, 3999.0f, false, TestName = "ShouldRecover_PivotInsideThreshold_ReturnsFalse")]
+        public void ShouldRecover(
             bool visible,
             bool input,
-            bool restoring)
+            bool restoring,
+            float pivotDistanceFromBounds,
+            bool expected)
         {
             Assert.That(
                 OmniSceneViewSceneRecovery.ShouldRecoverForTests(
                     visible,
                     input,
                     restoring,
-                    pivotDistanceFromBounds: 8000.0f,
+                    pivotDistanceFromBounds: pivotDistanceFromBounds,
                     sceneViewSize: 1000.0f,
                     boundsRadius: 500.0f),
-                Is.False);
-        }
-
-        [Test]
-        public void ShouldRecover_PivotInsideThreshold_ReturnsFalse()
-        {
-            Assert.That(
-                OmniSceneViewSceneRecovery.ShouldRecoverForTests(
-                    anySceneBoundsVisible: false,
-                    navigationInputActive: false,
-                    explicitRestoreActive: false,
-                    pivotDistanceFromBounds: 3999.0f,
-                    sceneViewSize: 1000.0f,
-                    boundsRadius: 500.0f),
-                Is.False);
+                Is.EqualTo(expected));
         }
     }
 }

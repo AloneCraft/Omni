@@ -87,7 +87,7 @@ namespace Omni.Editor.Manager.Radial
         /// 差し替えることで直すための土台として始まりました。現在の対象は下の
         /// <see cref="Universal"/> の一覧（Lit／SimpleLit／BakedLit／Unlit の Forward・DepthOnly・
         /// DepthNormals 系、Particles、SpeedTree、Terrain）で、family ごとの検証
-        /// （<c>HlslRewriteRuleTests</c>、<c>HlslSidecarMaterializerTests</c>）を経て加えたものです。
+        /// （<c>HlslRewriteQueriesTests</c>、<c>HlslSidecarMaterializerTests</c>）を経て加えたものです。
         /// </para>
         /// </summary>
         internal Dictionary<string, string> PassFileForks;

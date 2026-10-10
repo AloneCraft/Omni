@@ -11,10 +11,6 @@ namespace Omni.PlanetSurface.Tests{
     /// <summary>Apollo比較画像が低い太陽と真空中の硬い影を維持することを検証します。</summary>
     public sealed class SurfaceVerificationLightingTests{
         private static readonly string ScenePath="Assets/Omni/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity";
-        private sealed class FlatHeight:IPlanetSurfaceHeightSource{
-            public double MaximumAbsoluteHeightMeters=>0;
-            public double SampleHeightMeters(double x,double y,double z)=>0;
-        }
 
         [Test]
         public void MoonVerification_UsesTwelveDegreeSunWithHardShadows(){
@@ -47,7 +43,7 @@ namespace Omni.PlanetSurface.Tests{
                     "Assets/Omni/Demo/PlanetSurface/Configuration/MoonProcedural.asset");
                 var material=AssetDatabase.LoadAssetAtPath<Material>(
                     "Assets/Omni/Demo/PlanetSurface/Materials/MoonProcedural.mat");
-                lod.Initialize(definition,material,pose,new FlatHeight(),System.Array.Empty<MeshRenderer>(),
+                lod.Initialize(definition,material,pose,ZeroSurfaceHeightSource.Instance,System.Array.Empty<MeshRenderer>(),
                     profile:SurfaceQualityProfile.WebGpu());
                 MeshRenderer[] renderers=planet.GetComponentsInChildren<MeshRenderer>(true);
                 Assert.That(renderers.Length,Is.GreaterThanOrEqualTo(8));

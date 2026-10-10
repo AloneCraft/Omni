@@ -121,22 +121,6 @@ namespace Omni.Logical
         }
 
         [Test]
-        public void SceneView_UsesUnityStandardCulling()
-        {
-            Camera camera = CreateTestCamera();
-            Matrix4x4 standardCulling = camera.cullingMatrix;
-            var context = new Omni.Logical.SceneViewRenderContext(
-                CreatePosition(5_000_000.0f,0.0f,0.0f),global::UnityEngine.Vector3.zero,false);
-
-            RadialGlobalRenderSystem.SceneViewDriverProvider = _ => RadialWarpSource.None;
-            RadialGlobalRenderSystem.SceneViewContextProvider = _ => context;
-            RadialGlobalRenderSystem.ApplyForCamera(camera);
-
-            Assert.That(MatricesAreApproximatelyEqual(camera.cullingMatrix, standardCulling), Is.True);
-            Assert.That(camera.TryGetCullingParameters(false,out _),Is.True);
-        }
-
-        [Test]
         public void EndCameraRendering_DoesNotResetUntrackedCameraCulling()
         {
             Camera camera = CreateTestCamera();
@@ -202,21 +186,7 @@ namespace Omni.Logical
             });
         }
 
-        private static bool MatricesAreApproximatelyEqual(Matrix4x4 a, Matrix4x4 b)
-        {
-            for (int row = 0; row < 4; row++)
-            {
-                for (int column = 0; column < 4; column++)
-                {
-                    if (!Mathf.Approximately(a[row, column], b[row, column]))
-                    {
-                        return false;
-                    }
-                }
-            }
-
-            return true;
-        }
+        private static bool MatricesAreApproximatelyEqual(Matrix4x4 a, Matrix4x4 b) => Omni.Editor.Manager.Tests.LogicalTestValues.MatricesAreApproximatelyEqual(a, b);
 
         private static Omni.Logical.Position3 CreatePosition(
             float x,float y,float z)
@@ -228,12 +198,6 @@ namespace Omni.Logical
         }
 
         private static Omni.Logical.Position3 CreatePosition(
-            string x,string y,string z)
-        {
-            Assert.That(Omni.Logical.Scalar.TryParse(x,out Omni.Logical.Scalar sx),Is.True);
-            Assert.That(Omni.Logical.Scalar.TryParse(y,out Omni.Logical.Scalar sy),Is.True);
-            Assert.That(Omni.Logical.Scalar.TryParse(z,out Omni.Logical.Scalar sz),Is.True);
-            return new Omni.Logical.Position3(new Omni.Logical.Vector3(sx, sy, sz));
-        }
+            string x,string y,string z) => Omni.Editor.Manager.Tests.LogicalTestValues.Position(x, y, z);
     }
 }

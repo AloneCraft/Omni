@@ -134,11 +134,7 @@ namespace Omni.Logical
                 Is.EqualTo(Omni.Logical.Scalar.Zero));
         }
 
-        private static Omni.Logical.Scalar Logical(string text)
-        {
-            Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), Is.True);
-            return value;
-        }
+        private static Omni.Logical.Scalar Logical(string text) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(text);
 
         private static Omni.Logical.Vector3 Vector(float x, float y, float z)
         {

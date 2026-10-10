@@ -137,11 +137,7 @@ namespace Omni.Editor.Manager.Tests
             return value;
         }
 
-        private static Omni.Logical.Scalar Scalar(string text)
-        {
-            Assert.IsTrue(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), text);
-            return value;
-        }
+        private static Omni.Logical.Scalar Scalar(string text) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(text);
 
         private static void AssertScalarNear(
             in Omni.Logical.Scalar expected,

@@ -147,19 +147,13 @@ namespace Omni.Editor.Manager.Tests
             return bounds;
         }
 
-        private static Omni.Logical.Position3 Position(string x, string y, string z) =>
-            Position(Scalar(x), Scalar(y), Scalar(z));
+        private static Omni.Logical.Position3 Position(string x, string y, string z) => Omni.Editor.Manager.Tests.LogicalTestValues.Position(x, y, z);
 
         private static Omni.Logical.Position3 Position(Omni.Logical.Scalar x, Omni.Logical.Scalar y, Omni.Logical.Scalar z) =>
             new Omni.Logical.Position3(new Omni.Logical.Vector3(x, y, z));
 
-        private static Omni.Logical.Vector3 Vector(string x, string y, string z) =>
-            new Omni.Logical.Vector3(Scalar(x), Scalar(y), Scalar(z));
+        private static Omni.Logical.Vector3 Vector(string x, string y, string z) => Omni.Editor.Manager.Tests.LogicalTestValues.Vector(x, y, z);
 
-        private static Omni.Logical.Scalar Scalar(string text)
-        {
-            Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), Is.True);
-            return value;
-        }
+        private static Omni.Logical.Scalar Scalar(string text) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(text);
     }
 }

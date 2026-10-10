@@ -442,12 +442,6 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("OmniL10n.Tr(ApproachShrinkPresets[i].LabelKey)", source);
         }
 
-        private static Omni.Logical.Scalar Logical(string text)
-        {
-            Assert.That(
-                Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value),
-                Is.True);
-            return value;
-        }
+        private static Omni.Logical.Scalar Logical(string text) => Omni.Editor.Manager.Tests.LogicalTestValues.Scalar(text);
     }
 }
