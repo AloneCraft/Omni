@@ -281,6 +281,7 @@ GameObject:
   - component: {fileID: 1428956284}
   - component: {fileID: 1428956287}
   - component: {fileID: 1428956286}
+  - component: {fileID: 8922844249481689476}
   m_Layer: 1
   m_Name: UnityQuad
   m_TagString: Untagged
@@ -353,6 +354,18 @@ MeshRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &8922844249481689476
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1428956283}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a56c8f358b6d4c7b87c5c76eabf58476, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.BatchRendering.Runtime::Omni.BatchRendering.RadialSceneBatchRendererExclusion
 --- !u!1 &4237118781807710
 GameObject:
   m_ObjectHideFlags: 0
@@ -1201,8 +1214,28 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 202f20218229d0a45aa922557b9bd866, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6725085795171485783}
   m_SourcePrefab: {fileID: 100100000, guid: 202f20218229d0a45aa922557b9bd866, type: 3}
+--- !u!1 &2172562323221782545 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 202f20218229d0a45aa922557b9bd866, type: 3}
+  m_PrefabInstance: {fileID: 1362079668756618560}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &6725085795171485783
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2172562323221782545}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a56c8f358b6d4c7b87c5c76eabf58476, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.BatchRendering.Runtime::Omni.BatchRendering.RadialSceneBatchRendererExclusion
 --- !u!4 &1544080739840588459 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 202f20218229d0a45aa922557b9bd866, type: 3}
@@ -1279,8 +1312,28 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: cadda9a096ea5d24d8ab286d3b49f49d, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7288532959499498789}
   m_SourcePrefab: {fileID: 100100000, guid: cadda9a096ea5d24d8ab286d3b49f49d, type: 3}
+--- !u!1 &6329085725656275188 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: cadda9a096ea5d24d8ab286d3b49f49d, type: 3}
+  m_PrefabInstance: {fileID: 6562875224989230501}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &7288532959499498789
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6329085725656275188}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a56c8f358b6d4c7b87c5c76eabf58476, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.BatchRendering.Runtime::Omni.BatchRendering.RadialSceneBatchRendererExclusion
 --- !u!4 &6673979796022395470 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: cadda9a096ea5d24d8ab286d3b49f49d, type: 3}
@@ -1421,8 +1474,28 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: d4d9f3ab82e78ac4fbbe429fa60c926f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3150942561608624832}
   m_SourcePrefab: {fileID: 100100000, guid: d4d9f3ab82e78ac4fbbe429fa60c926f, type: 3}
+--- !u!1 &7518183390962886394 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: d4d9f3ab82e78ac4fbbe429fa60c926f, type: 3}
+  m_PrefabInstance: {fileID: 7247587196442024875}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &3150942561608624832
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7518183390962886394}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a56c8f358b6d4c7b87c5c76eabf58476, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.BatchRendering.Runtime::Omni.BatchRendering.RadialSceneBatchRendererExclusion
 --- !u!4 &7142184931129949248 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: d4d9f3ab82e78ac4fbbe429fa60c926f, type: 3}
