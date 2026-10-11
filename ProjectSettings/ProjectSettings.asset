@@ -871,7 +871,7 @@ PlayerSettings:
   webEnableSubmoduleStrippingCompatibility: 0
   webProgressiveAssetLoading: 0
   scriptingDefineSymbols:
-    Standalone: APP_UI_EDITOR_ONLY;TMP_PRESENT;USE_NEW_INPUT;SENTIS_ANALYTICS_ENABLED;OMNI_DEVELOPMENT
+    Standalone: APP_UI_EDITOR_ONLY;TMP_PRESENT;USE_NEW_INPUT;OMNI_DEVELOPMENT;SENTIS_ANALYTICS_ENABLED
     WebGL: TMP_PRESENT;USE_NEW_INPUT;SENTIS_ANALYTICS_ENABLED;APP_UI_EDITOR_ONLY;OMNI_DEVELOPMENT
   additionalCompilerArguments: {}
   platformArchitecture:
