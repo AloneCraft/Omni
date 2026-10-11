@@ -67,6 +67,10 @@ Omniは独自の品質プロファイルや品質設定を持ちません。品�
 
 Hubの詳しい操作と機能別Sceneは[Verification README](../Verification/README.md)を参照してください。
 
+## 不具合かと思ったとき
+
+画面に何も映らない、光や影が当たらない、ビルドが止まる、などの「不具合かもしれない」挙動は、[よくある疑問と既知の挙動](KnownBehaviours.md)に、症状、原因、標準のUnityとの比較、Omniの対応、あなたがすることの順でまとめています。Omni ManagerやShader診断ウィンドウの「Open Known Behaviours」からも開けます。
+
 ## デモ
 
 デモは標準レンダリングの状態で配布しています。標準から対数へ切り替える手順を、デモで試せるようにするためです。デモのSceneはRadialCameraが有効なまま保存してあり、Materialが標準のままだとLogical Transformの下の物体はRadialの画面に表示されません。Sceneを開くとScene Viewに案内が出るので、次の手順で切り替えます。

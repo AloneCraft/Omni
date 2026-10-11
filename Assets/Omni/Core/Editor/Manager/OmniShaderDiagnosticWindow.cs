@@ -65,6 +65,10 @@ namespace Omni.Editor.Manager
                         OmniProductPaths.Combine("Documentation/ShaderAndMaterialWorkflow.md"));
                     AssetDatabase.OpenAsset(guide);
                 }
+                if(GUILayout.Button("Open Known Behaviours"))
+                {
+                    OmniKnownBehaviorsGuide.Open();
+                }
                 EditorGUI.BeginDisabledGroup(this.m_Record==null);
                 if(GUILayout.Button("Export Report"))
                 {

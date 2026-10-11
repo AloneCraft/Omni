@@ -170,8 +170,9 @@ Playの開始時（ExitingEditMode）は、sidecarを作り直した直後の状
 
 「Scene BRG」タブの「ロード済みSceneのsidecarを再確認・再生成」は、ロード済みSceneのsidecarを確認し、不足・古いものを再生成し、全sidecarを元Materialから写し直します。保存前にスクリプトで変更した元Materialの値を反映したい場合にも使います。「Build SettingsのSceneを含めて全体生成…」は、Build Settingsの有効Sceneとロード済みSceneを対象に全sidecarを生成し、manifestをその集合で作り直します。どちらも次の安全なEditor更新で実行し、Play中・コンパイル中は実行できません。
 
-Scene BRGの現時点の制限:
+Scene BRGの現時点の制限（症状から引く説明は[よくある疑問と既知の挙動](KnownBehaviours.md)にあります）:
 
+- URPの**Forward**のRendererでは、点光源・スポットライトとその影が一括描画（Scene BRG）の物体に当たりません。標準のURPでも同じ制限で（Omniを通さない素のBatchRendererGroupで確かめています）、Omniは一括描画を止めて通常の描画で描きます。一括描画を使うときは**Forward+**にします（[詳しくは](KnownBehaviours.md#1-forward-のとき点光源スポットライトとその影が当たらない)）。
 - URPのSpeedTree（`Nature/SpeedTree7`、`SpeedTree7 Billboard`、`SpeedTree8`）とそのRadial版はSRP Batcherに対応しない（Material propertyが`UnityPerMaterial`の外のcbufferにある）ため、BatchRendererGroupが描画を拒否します。これらを使うRendererはScene BRGへ載せず、通常のRadial MeshRenderer経路で描きます（Shader名の完全一致で判定します）。
 - Scene BRGは、引き受けたRendererの`sharedMaterial(s)`をスクリプトが差し替えたことを検知しません。差し替えたら`RadialSceneBatchRendererService.RequestRebuild()`を呼んでください。次の更新で引き受け直します（その場で反映させるには、続けて`ProcessPendingChanges()`を呼びます）。Materialのプロパティを書き換えるだけなら不要です。
 - URPのRender Objects（Renderer Feature）が上書きのMaterial／Shaderで物体を描き直す場合、その上書きのPassはScene BRGが描く物体も描くので、DOTS instancingに対応している必要があります（`#pragma multi_compile _ DOTS_INSTANCING_ON`、頂点の入力の`UNITY_VERTEX_INPUT_INSTANCE_ID`、頂点関数の`UNITY_SETUP_INSTANCE_ID`）。対数レンダリングでは、OmniのRadial投影（`RadialInject.hlsl`のincludeと、DOTS_INSTANCING_ONのvariantでの`OMNI_BRG_SIDECAR`の定義）も要ります。Editorは、読み込み済みのSceneに有効なRadialCameraが無ければRadial投影を求めず、満たさないRender ObjectsがあるとScene BRGを止めます。対数を使うPlayer Buildは、PlayerのScene BRGがビルドするSceneのMeshRendererを描くので、DOTS instancingとRadial投影の両方を求め、満たさなければ止まります（対数を使わないPlayer BuildはScene BRGを使わないので、検査しません）。拒否文に、直す対象（Renderer・Feature・Material・Shaderのパスと Layer）の全件と直し方が出ます。プログラムの無い固定機能のPass（URP 3D Sampleの`Custom/StencilOnly`など）は、そのままでは対応しません。

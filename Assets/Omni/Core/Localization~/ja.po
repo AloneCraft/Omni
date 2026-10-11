@@ -4977,3 +4977,6 @@ msgstr "Shaders タブを開く"
 
 msgid "Custom Shaders judged not supported by AI: {0} / not convertible: {1}. Surfaces that use them may be missing or drawn wrongly in logarithmic rendering, even if the switch completed."
 msgstr "AIが「対応不可」と判定した自作Shader: {0}件 ／ 変換不能: {1}件。切替が完了しても、これらを使う面は、対数レンダリングで描かれない、または正しく描かれない可能性があります。"
+
+msgid "Open Known Behaviours"
+msgstr "既知の挙動を開く"

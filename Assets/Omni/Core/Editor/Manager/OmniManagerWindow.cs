@@ -763,7 +763,9 @@ namespace Omni.Editor.Manager
 
             notices.Add(new OmniManagerNotice(
                 OmniNoticeSeverity.Info,
-                OmniForwardLightingNotice.Text(OmniL10n.IsJapaneseEnvironment())));
+                OmniForwardLightingNotice.Text(OmniL10n.IsJapaneseEnvironment()),
+                actionLabel: OmniL10n.Tr("Open Known Behaviours"),
+                action: OmniKnownBehaviorsGuide.Open));
         }
 
         /// <summary>
