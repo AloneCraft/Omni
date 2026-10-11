@@ -517,7 +517,7 @@ namespace Omni.Converter
         /// 生成先ShaderGraphの有効なAlphaへ専用Custom Functionが接続済みであることを契約とする。
         /// 元ShaderGraphを誤って合格させないよう、Generated配下と同梱カタログのGraphだけを対象にする。
         /// </summary>
-        private static bool IsGeneratedRadialDecal(Shader shader, out string reason)
+        internal static bool IsGeneratedRadialDecal(Shader shader, out string reason)
         {
             reason = string.Empty;
             if (shader == null)

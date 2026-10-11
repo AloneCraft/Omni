@@ -4980,3 +4980,15 @@ msgstr "AIが「対応不可」と判定した自作Shader: {0}件 ／ 変換不
 
 msgid "Open Known Behaviours"
 msgstr "既知の挙動を開く"
+
+msgid "The generated Radial Shader does not declare the Radial contract (_RadialGlobal_UseRadialTransform): Omni could not inject the warp into any pass of {0}. Check the [OmniShaderGen] diagnostics, or the AI conversion panel of the Shaders tab."
+msgstr "生成された Radial Shader が Radial の契約（_RadialGlobal_UseRadialTransform）を宣言していません。{0} のどの Pass にも、Omni はワープを注入できませんでした。[OmniShaderGen] の診断か、Shaders タブの AI 変換依頼を確認してください。"
+
+msgid " Hint: a Material created at run time (new Material) or taken from a Prefab that no build Scene references has no BRG sidecar. Add the RadialSceneBatchRendererExclusion component to this renderer to keep it on the regular path, or assign a persistent Material asset that a build Scene references."
+msgstr " ヒント: 実行時に作られた Material（new Material）や、ビルドの Scene が参照しない Prefab の Material には、BRG用Materialがありません。この Renderer に RadialSceneBatchRendererExclusion コンポーネントを付けて通常の経路に残すか、ビルドの Scene が参照する永続の Material 資産を割り当ててください。"
+
+msgid "Material is not a persistent asset: {0}. It is embedded in the Scene (for example an '(Instance)' made in the editor), so Omni has no source asset to convert. Assign a Material asset (.mat) under Assets/ to the Renderer listed under 'Loaded Scene object usages', then switch again."
+msgstr "Material が永続の資産ではありません: {0}。Scene に埋め込まれた Material（たとえば Editor で作られた「(Instance)」）なので、Omni が変換する元の資産がありません。「Loaded Scene object usages」に出ている Renderer に、Assets/ 以下の Material 資産（.mat）を割り当ててから、もう一度切り替えてください。"
+
+msgid "<Scene-embedded Material '{0}'>"
+msgstr "<Scene に埋め込まれた Material '{0}'>"

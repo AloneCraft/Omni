@@ -57,6 +57,10 @@ URP標準の2D Shaderを使う材質は、変換も診断表示もせず標準�
 - 変換不能: 対数へ変換できませんでした。古い対数版は使わず、その材質は診断表示になり、Player Buildは止まります。Consoleの`[OmniShaderGen]`で外れた箇所を確かめ、URPやVFX Graphの版をOmniの対応範囲に合わせてください。TextMesh Proで「規約は引退しました」と出たときは、TMP Essential Resourcesを取り込み直してください。
 - 「変換保証表を読めません」と出たときは、Omniを入れ直してください。そのあいだ、保証済みの扱いはしません。
 - TextMesh ProのShaderLab Shader（TMP_SDFなど）は変換できません。TMP_SDF-URP Lit／UnlitのShader Graphを使うか、`OmniRadialShaderSubstitutes`に代わりのShaderを登録してください。
+- 変換器が 1 つの Pass にもワープを注入できなかった Shader（例: Scene の深度を読む水の Shader）は、生成物が Radial の契約（`_RadialGlobal_UseRadialTransform`）を宣言しません。そのまま切り替えると、切替は完了するのにワープされないまま描かれる（Scene BRG は拒否する）ので、診断表示にします（Material が黄黒の診断Shaderになり、理由に「生成された Radial Shader が契約を宣言していません」が出ます）。Shaders タブの「AI 変換依頼」の判定と合わせて確認してください。
+- 診断表示にした後、Material の Shader を直して再度切り替えると、古い診断の記録は退役します（標準へ戻してから切り替え直さなくても、Player Build が「診断表示が未復元」で止まりません）。直らない（Shader が変わらない）診断は、従来どおり残ります。
+- Camera の無い Scene でも、対数→対数の再適用は何も変えずに成功します。標準へ戻す切替は、切り替えるものが 1 つも無い Scene（Camera も、変換対象の Material も無い）でも失敗しません。空の Scene を対数へ切り替えることは、従来どおりできません（Camera は自動作成しません）。
+- Scene に埋め込まれた Material（Editor で作られた「(Instance)」）がある Scene は、切替が止まります（元の資産が無いため。Fail Closed）。止めるメッセージは、理由と直し方（Renderer に Assets/ 以下の Material 資産を割り当てる）と、使用箇所の Material 名を示します。
 - プログラム（HLSLPROGRAM／CGPROGRAM）の無い固定機能のShaderは、頂点をUnity自身が変換するので、そのままでは対数の写像を足す所がありません。全てのPassが色を書かず（`ColorMask 0`）、描画の状態（Cull、ZWrite、ZTest、ZClip、`Offset 0, 0`、Blend、BlendOp、ColorMask、`AlphaToMask Off`、Conservative、Stencil）とName・Tags・LODだけを持つShader（URP 3D Sampleの`Custom/StencilOnly`など）は、Omniが各Passに対数の写像と深度を持つプログラムを足して変換します。描画の状態は元のままで、元のShaderのファイルは変えません。それ以外の固定機能のShader（`SetTexture`の合成、`Lighting`、`Color`などで色を作るもの、0以外の`Offset`、`AlphaToMask On`、ShadowCasterなどのLightModeのPass）は変換できません。同じ描画の状態と同じPropertiesを持ち、HLSLPROGRAMのPassで描くURP Shaderを作り、`OmniRadialShaderSubstitutes`（Create > Omni > Radial Shader Substitutes）でその代わりとして登録してください。
 
 ## Material一覧と状態

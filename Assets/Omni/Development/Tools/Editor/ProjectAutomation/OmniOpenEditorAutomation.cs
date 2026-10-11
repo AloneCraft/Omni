@@ -1561,6 +1561,17 @@ public static class OmniOpenEditorAutomation
                         "NormalizeMaterialSources_RegisteredRendererRuntimeCloneUsesBackendRule",
                         "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
                         "RuntimeMaterialCache_SyncPropertiesCopiesLaterSourceValues",
+                        // 標準のPlayer（manifestを埋め込まない）では、manifestが無いことをErrorにしない（Boat Attackの受入）。
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "ProcessPendingChanges_MissingManifest_RemainsFailure",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "ProcessPendingChanges_MissingManifest_StandardPlayerRuntime_StaysQuiet",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "ProcessPendingChanges_MissingManifest_StandardPlayerRuntime_ReportsOnceRadialCameraIsEnabled",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "ShouldReportMissingManifest_Truth",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "TryCreateMerged_WithoutEntries_FlagsNoEntries",
                     });
                 return;
             }

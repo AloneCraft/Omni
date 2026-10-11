@@ -987,6 +987,207 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(this.m_Store.Entries,Has.Count.EqualTo(1));
         }
 
+        /// <summary>
+        /// 診断表示にしたあと、利用者が原因（Original の Shader）を直した記録は古い。残すと、直した Material が通常に
+        /// 変換されても台帳だけが残り、Player Build が「診断表示が未復元」で止まる（Boat Attack の受入で再現）。
+        /// </summary>
+        [Test]
+        public void ReconcileLedger_DiagnosticCauseFixed_SceneReferencesOriginal_RetiresTheStaleRecord()
+        {
+            Shader unsupported=Shader.Find("Legacy Shaders/Diffuse");
+            Assert.That(unsupported,Is.Not.Null);
+            Material original=CreateMaterial("DiagnosticCauseFixed",unsupported);
+            GameObject cube=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Renderer renderer=cube.GetComponent<Renderer>();
+            renderer.sharedMaterial=original;
+            try
+            {
+                OmniMaterialShaderSwitchService.Plan plan=
+                    OmniMaterialShaderSwitchService.Analyze(new[] { original });
+                Assert.That(plan.DiagnosticItems,Has.Count.EqualTo(1),string.Join("\n",plan.Issues));
+                Assert.That(OmniMaterialShaderSwitchService.Apply(plan).Succeeded,Is.True);
+                Assert.That(this.m_Store.DiagnosticReplacements,Has.Count.EqualTo(1));
+
+                // 利用者が原因を直す（Material の Shader を URP の Shader へ替える）。Scene は元の Material を参照している。
+                original.shader=this.m_Source;
+                renderer.sharedMaterial=original;
+                EditorUtility.SetDirty(original);
+
+                var details=new List<string>();
+                int reconciled=OmniMaterialShaderSwitchService.ReconcileLedger(
+                    new[] { original },OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes,details);
+
+                Assert.That(reconciled,Is.EqualTo(1),"the stale diagnostic record is retired");
+                Assert.That(this.m_Store.DiagnosticReplacements,Is.Empty);
+                OmniMaterialShaderSwitchService.Plan again=
+                    OmniMaterialShaderSwitchService.Analyze(new[] { original });
+                Assert.That(again.Items,Has.Count.EqualTo(1),string.Join("\n",again.Issues));
+                Assert.That(OmniMaterialShaderSwitchService.Apply(again).Succeeded,Is.True);
+                Assert.That(this.m_Store.DiagnosticReplacements,Is.Empty,"no diagnostic ledger entry remains after the re-switch");
+                Assert.That(this.m_Store.Entries,Has.Count.EqualTo(1));
+            }
+            finally
+            {
+                OmniMaterialShaderSwitchService.RevertAll(false);
+                Object.DestroyImmediate(cube);
+            }
+        }
+
+        /// <summary>シーンが管理の診断 Material を参照したまま Original の Shader だけを直した場合も、参照を戻して記録を退役させる。</summary>
+        [Test]
+        public void ReconcileLedger_DiagnosticCauseFixed_SceneStillReferencesManaged_RestoresTheReference()
+        {
+            Shader unsupported=Shader.Find("Legacy Shaders/Diffuse");
+            Material original=CreateMaterial("DiagnosticCauseFixedManaged",unsupported);
+            GameObject cube=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Renderer renderer=cube.GetComponent<Renderer>();
+            renderer.sharedMaterial=original;
+            try
+            {
+                Assert.That(OmniMaterialShaderSwitchService.Apply(
+                    OmniMaterialShaderSwitchService.Analyze(new[] { original })).Succeeded,Is.True);
+                Assert.That(renderer.sharedMaterial,Is.Not.SameAs(original),"the scene references the managed diagnostic Material");
+
+                original.shader=this.m_Source;
+                EditorUtility.SetDirty(original);
+                int reconciled=OmniMaterialShaderSwitchService.ReconcileLedger(
+                    new[] { original },OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes,null);
+
+                Assert.That(reconciled,Is.EqualTo(1));
+                Assert.That(this.m_Store.DiagnosticReplacements,Is.Empty);
+                Material after=renderer.sharedMaterial;
+                Assert.That(after==original,Is.True,
+                    "the reference goes back to the original Material: after id="+after.GetEntityId()+" path='"+
+                    AssetDatabase.GetAssetPath(after)+"' shader="+after.shader.name+
+                    " / original id="+original.GetEntityId()+" path='"+AssetDatabase.GetAssetPath(original)+"'");
+            }
+            finally
+            {
+                OmniMaterialShaderSwitchService.RevertAll(false);
+                Object.DestroyImmediate(cube);
+            }
+        }
+
+        /// <summary>意図した失敗は維持する: 原因（Original の Shader）が変わらない診断の記録は、整理しても残る。</summary>
+        [Test]
+        public void ReconcileLedger_DiagnosticCauseNotFixed_KeepsTheRecord()
+        {
+            Shader unsupported=Shader.Find("Legacy Shaders/Diffuse");
+            Material original=CreateMaterial("DiagnosticCauseRemains",unsupported);
+            GameObject cube=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cube.GetComponent<Renderer>().sharedMaterial=original;
+            try
+            {
+                Assert.That(OmniMaterialShaderSwitchService.Apply(
+                    OmniMaterialShaderSwitchService.Analyze(new[] { original })).Succeeded,Is.True);
+
+                int reconciled=OmniMaterialShaderSwitchService.ReconcileLedger(
+                    new[] { original },OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes,null);
+
+                Assert.That(reconciled,Is.Zero);
+                Assert.That(this.m_Store.DiagnosticReplacements,Has.Count.EqualTo(1));
+            }
+            finally
+            {
+                OmniMaterialShaderSwitchService.RevertAll(false);
+                Object.DestroyImmediate(cube);
+            }
+        }
+
+        private const string FixtureFolder="Assets/Omni/Development/Tests/Fixtures/CustomShaders/";
+
+        /// <summary>
+        /// 変換器が 1 つの Pass にもワープを注入できなかった Shader（Scene の深度を読む水の Shader など）は、生成物が Radial の契約を
+        /// 宣言しない。そのまま切り替えると「切替は完了するが、ワープされないまま描かれる（Scene BRG は拒否する）」状態になる
+        /// （Boat Attack の水で再現）。切替の入口で診断表示へ回す。
+        /// </summary>
+        [Test]
+        public void Analyze_GeneratedShaderWithoutRadialContract_GoesToDiagnostic()
+        {
+            string fixture=FixtureFolder+"B_ManualClipMulVp.shader";
+            Shader source=AssetDatabase.LoadAssetAtPath<Shader>(fixture);
+            Assert.That(source,Is.Not.Null,fixture);
+            string generatedPath=RadialMaterialConverter.GetOmniOutputPath(fixture);
+            try
+            {
+                Assert.That(RadialMaterialPreparationService.TryResolveRadialShader(
+                        source,true,out Shader generated,out _,out string generateReason),Is.True,generateReason);
+                Assert.That(RadialMaterialContract.DeclaresRadialTransform(generated),Is.False,
+                    "B injects the warp into no pass, so the generated Shader has no Radial contract");
+
+                Material material=CreateMaterial("NoContract",source);
+                OmniMaterialShaderSwitchService.Plan plan=
+                    OmniMaterialShaderSwitchService.Analyze(new[] { material });
+
+                Assert.That(plan.Items,Is.Empty,"no normal switch to a Shader the Scene BRG would refuse");
+                Assert.That(plan.DiagnosticItems,Has.Count.EqualTo(1),string.Join("\n",plan.Issues));
+                Assert.That(plan.DiagnosticItems[0].FailureReason,Does.Contain("_RadialGlobal_UseRadialTransform"));
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(generatedPath);
+            }
+        }
+
+        /// <summary>対照: ワープを注入できる Shader は、従来どおり通常の切替になる（契約の検査が過剰に止めない）。</summary>
+        [Test]
+        public void Analyze_GeneratedShaderWithRadialContract_StaysANormalSwitch()
+        {
+            string fixture=FixtureFolder+"A_CleanUnlit.shader";
+            Shader source=AssetDatabase.LoadAssetAtPath<Shader>(fixture);
+            Assert.That(source,Is.Not.Null,fixture);
+            string generatedPath=RadialMaterialConverter.GetOmniOutputPath(fixture);
+            try
+            {
+                Assert.That(RadialMaterialPreparationService.TryResolveRadialShader(
+                        source,true,out Shader generated,out _,out string generateReason),Is.True,generateReason);
+                Assert.That(RadialMaterialContract.DeclaresRadialTransform(generated),Is.True);
+
+                Material material=CreateMaterial("WithContract",source);
+                OmniMaterialShaderSwitchService.Plan plan=
+                    OmniMaterialShaderSwitchService.Analyze(new[] { material });
+
+                Assert.That(plan.DiagnosticItems,Is.Empty,string.Join("\n",plan.Issues));
+                Assert.That(plan.Items,Has.Count.EqualTo(1));
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(generatedPath);
+            }
+        }
+
+        /// <summary>
+        /// Scene に埋め込まれた Material（'(Instance)'）は、切替を止める（Fail Closed）。止める理由と直し方が分かる文にする。
+        /// 使用箇所の行は、資産パスが空でも、どの Material か名前で分かる。
+        /// </summary>
+        [Test]
+        public void Analyze_SceneEmbeddedMaterial_MessageSaysWhyAndHowToFix()
+        {
+            string previousLocale=Omni.Localization.OmniL10n.CurrentLocale;
+            Omni.Localization.OmniL10n.SetLocale("en");
+            Material embedded=new Material(this.m_Source){name="Lit (Instance)"};
+            GameObject cube=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cube.GetComponent<Renderer>().sharedMaterial=embedded;
+            try
+            {
+                OmniMaterialShaderSwitchService.Plan plan=OmniMaterialShaderSwitchService.AnalyzeLoadedScenes();
+
+                Assert.That(plan.IsApplicable,Is.False,"an embedded Material still stops the switch (Fail Closed)");
+                string issues=string.Join("\n",plan.HardIssues);
+                Assert.That(issues,Does.Contain("Material is not a persistent asset: Lit (Instance)"));
+                Assert.That(issues,Does.Contain("embedded in the Scene"),issues);
+                Assert.That(issues,Does.Contain("Assign a Material asset"),issues);
+                string usage=string.Join("\n",plan.LoadedUsageLocations);
+                Assert.That(usage,Does.Contain("Scene-embedded Material 'Lit (Instance)'"),usage);
+            }
+            finally
+            {
+                Omni.Localization.OmniL10n.SetLocale(previousLocale);
+                Object.DestroyImmediate(cube);
+                Object.DestroyImmediate(embedded);
+            }
+        }
+
         [Test]
         public void ReconcileLedger_MaterialRestoredOutsideUnity_StandardRevertSucceeds()
         {

@@ -197,6 +197,14 @@ namespace Omni.Editor.Manager
                 CamerasWithRadialEnabled == 0 &&
                 Materials.AppliedSlots == 0 && Materials.UnwarpedSlots == 0 &&
                 Materials.DiagnosticSlots == 0;
+
+            /// <summary>
+            /// 切替対象が 1 つも無い（信用できる走査で、Camera も Material も VFX も数えられない）。標準へ戻す処理の
+            /// 事後検証では「戻すものが無い＝すでに標準」として完了とみなします（Camera の無い Scene、または
+            /// 変換の対象外の Material だけの Scene で、何も変えていないのに失敗しないため）。
+            /// ラジオの選択（<see cref="IsFullyUnity"/>）は、空の Scene でどちらも選ばない仕様を保つため変えません。
+            /// </summary>
+            public bool HasNoSwitchTargets => !Materials.Unreliable && !HasSwitchTargets;
         }
 
         /// <summary>現在の状態をシーンの実データから数えます（キャッシュしません）。</summary>
@@ -959,9 +967,17 @@ namespace Omni.Editor.Manager
                 Debug.Log(message);
 
             State completedState = Scan();
-            if (!completedState.IsFullyUnity)
+            if (!completedState.IsFullyUnity && !completedState.HasNoSwitchTargets)
             {
                 bool rollbackSucceeded=TryRollbackUndoGroup(undoGroup);
+                // 実機で原因を確かめられるよう、Radial 側と同じ内訳を出す（Unreliable、残った Applied など）。
+                Debug.LogWarning(OmniL10n.Tr(
+                    "[RadialSwitch] Post-validation failed. Camera, Material, and Terrain changes were rolled back.") +
+                    Environment.NewLine +
+                    $"Cameras total={completedState.CamerasTotal}, enabled={completedState.CamerasWithRadialEnabled}, " +
+                    $"disabled={completedState.CamerasWithRadialDisabled}, missing={completedState.CamerasWithoutRadial}" +
+                    Environment.NewLine +
+                    RadialSceneMaterialState.Describe(in completedState.Materials));
                 return Failed(
                     FailureStage.PostValidation,
                     "Post-validation did not observe a complete Standard state.",

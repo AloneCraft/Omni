@@ -506,7 +506,12 @@ namespace Omni.Converter{
                     continue;
                 }
                 bool missing=entry.OriginalMaterial==null||entry.ManagedMaterial==null;
-                if(!missing&&entry.ManagedMaterial.shader==entry.DiagnosticShader){
+                // 診断にした後で、利用者が Original の Shader を替えた（原因を直した、または別の Shader にした）記録は
+                // 古い。残すと、直した Material が通常に変換されても台帳だけが残り、Player Build が
+                // 「診断表示が未復元」で止まる。Original の Shader が変わらない（原因が残っている）記録は従来どおり残す。
+                bool causeReplaced=!missing&&entry.OriginalShader!=null&&
+                    entry.OriginalMaterial.shader!=entry.OriginalShader;
+                if(!missing&&!causeReplaced&&entry.ManagedMaterial.shader==entry.DiagnosticShader){
                     continue;
                 }
                 if(!TryDropManagedReplacement(referenceScope,entry.OriginalMaterial,
@@ -911,7 +916,9 @@ namespace Omni.Converter{
             foreach(Material material in materials){
                 string path=AssetDatabase.GetAssetPath(material);
                 if(string.IsNullOrEmpty(path)||!EditorUtility.IsPersistent(material)){
-                    AddHardIssue(plan,material,"Material is not a persistent asset: "+material.name);
+                    AddHardIssue(plan,material,OmniL10n.Tr(
+                        "Material is not a persistent asset: {0}. It is embedded in the Scene (for example an '(Instance)' made in the editor), so Omni has no source asset to convert. Assign a Material asset (.mat) under Assets/ to the Renderer listed under 'Loaded Scene object usages', then switch again.",
+                        material.name));
                     continue;
                 }
 
@@ -953,6 +960,9 @@ namespace Omni.Converter{
                     if(material.shader!=existing.OmniShader){
                         AddHardIssue(plan,material,
                             "Applied Material has a conflicting Shader: "+path);
+                    }else{
+                        // 適用済み。再適用は何も変えないが、「切替対象がある」ことの数には入れる。
+                        plan.AlreadyRadialMaterials.Add(material);
                     }
 
                     continue;
@@ -1006,8 +1016,8 @@ namespace Omni.Converter{
                     continue;
                 }
 
-                if(!RadialMaterialPreparationService.TryResolveRadialShader(
-                        material.shader,allowUserGeneration,out Shader target,out _,out string reason)){
+                if(!TryResolveRadialTarget(
+                        material.shader,allowUserGeneration,out Shader target,out string reason)){
                     AddDiagnosticIssue(plan,material,path+": "+reason);
                     continue;
                 }
@@ -1157,7 +1167,7 @@ namespace Omni.Converter{
                             ?plan.LoadedUsageLocations
                             :null;
                         destinations?.Add(
-                            AssetDatabase.GetAssetPath(slots[slot])+" -> "+
+                            DescribeMaterialRef(slots[slot])+" -> "+
                             DescribeOwner(renderer.gameObject,"Renderer",slot));
                     }
                 }
@@ -1167,7 +1177,7 @@ namespace Omni.Converter{
                 if(material!=null&&materials.Contains(material)&&
                     plan.ProblemMaterials.Contains(material)){
                     plan.LoadedUsageLocations.Add(
-                        AssetDatabase.GetAssetPath(material)+" -> "+
+                        DescribeMaterialRef(material)+" -> "+
                         DescribeOwner(terrain.gameObject,"Terrain",0));
                 }
             }
@@ -1176,11 +1186,20 @@ namespace Omni.Converter{
                 if(material!=null&&materials.Contains(material)&&
                     plan.ProblemMaterials.Contains(material)){
                     plan.LoadedUsageLocations.Add(
-                        AssetDatabase.GetAssetPath(material)+" -> "+
+                        DescribeMaterialRef(material)+" -> "+
                         DescribeOwner(projector.gameObject,"Decal",0));
                 }
             }
             plan.LoadedUsageLocations.Sort(StringComparer.Ordinal);
+        }
+
+        /// <summary>使用箇所の一覧に出す Material の名前。資産パスが空（Scene に埋め込まれた Material）のときは、名前で示す。</summary>
+        private static string DescribeMaterialRef(Material material){
+            string path=material!=null?AssetDatabase.GetAssetPath(material):string.Empty;
+            if(!string.IsNullOrEmpty(path)){
+                return path;
+            }
+            return OmniL10n.Tr("<Scene-embedded Material '{0}'>",material!=null?material.name:"<null>");
         }
 
         private static string DescribeOwner(GameObject owner,string kind,int slot){
@@ -1205,8 +1224,32 @@ namespace Omni.Converter{
             if(IsBuiltInAssetPath(AssetDatabase.GetAssetPath(material.shader))){
                 return OmniShaderCatalogResolver.TryResolve(material.shader,out target,out reason);
             }
-            return RadialMaterialPreparationService.TryResolveRadialShader(
-                material.shader,allowUserGeneration,out target,out _,out reason);
+            return TryResolveRadialTarget(material.shader,allowUserGeneration,out target,out reason);
+        }
+
+        /// <summary>
+        /// 変換先の Radial Shader を決めます。生成された Shader が Radial の契約（<c>_RadialGlobal_UseRadialTransform</c>）を
+        /// 宣言していなければ、変換先にしません。変換器が 1 つの Pass にもワープを注入できなかった Shader
+        /// （例: Scene の深度を読む水の Shader）は契約を持たず、そのまま切り替えると「切替は完了するが、ワープされないまま
+        /// 描かれる（Scene BRG は拒否する）」状態になる。診断表示へ回して、利用者が気づけるようにする。
+        /// </summary>
+        private static bool TryResolveRadialTarget(Shader source,bool allowUserGeneration,
+            out Shader target,out string reason){
+            if(!RadialMaterialPreparationService.TryResolveRadialShader(
+                    source,allowUserGeneration,out target,out _,out reason)){
+                return false;
+            }
+            if(target!=null&&
+                RadialSourceResolver.IsGeneratedPath(AssetDatabase.GetAssetPath(target))&&
+                !RadialMaterialContract.DeclaresRadialTransform(target)&&
+                !RadialMaterialPreparationService.IsGeneratedRadialDecal(target,out _)){
+                reason=OmniL10n.Tr(
+                    "The generated Radial Shader does not declare the Radial contract (_RadialGlobal_UseRadialTransform): Omni could not inject the warp into any pass of {0}. Check the [OmniShaderGen] diagnostics, or the AI conversion panel of the Shaders tab.",
+                    source!=null?source.name:"<missing>");
+                target=null;
+                return false;
+            }
+            return true;
         }
 
         private static bool IsBuiltInAssetPath(string path){

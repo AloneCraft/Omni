@@ -73,6 +73,13 @@ namespace Omni.BatchRendering
         private static bool s_PatchRequested;
         private static bool s_ShuttingDown;
         private static bool s_MissingManifestLogged;
+
+        // この実行で RadialCamera が一度でも有効になったか。標準のPlayer（manifestを埋め込まない）で
+        // manifest が無いのは正常で、Radial が使われたときだけ「manifest が無い」を構成の不備として報告する。
+        private static bool s_RadialCameraEnabledSeen;
+#if UNITY_EDITOR
+        private static bool s_SimulatePlayerRuntimeForTests;
+#endif
 #if DEVELOPMENT_BUILD
         // 読み手はTick()のDEVELOPMENT_BUILDブロックだけです。宣言・両方の書き手をこの
         // ガードでも囲まないと、Editor/製品ビルドで代入だけが残りCS0414になります。
@@ -440,9 +447,29 @@ namespace Omni.BatchRendering
                 s_EditorManifestPreparationPending);
         }
 
+        /// <summary>
+        /// Player相当の動作を模擬します（Editorでは manifest の欠落を常にErrorにするため、Playerの標準構成を試すのに使う）。
+        /// <see cref="ResetManifestStateForTests"/> で戻ります。
+        /// </summary>
+        internal static void SetPlayerRuntimeSimulationForTests(bool simulate)
+        {
+            s_SimulatePlayerRuntimeForTests = simulate;
+        }
+
+        /// <summary>
+        /// <see cref="RadialCamera.Enabled"/> を受けたときの処理を直接呼びます。RadialCamera は ExecuteAlways ではなく、
+        /// 編集モードのテストでは OnEnable が走らないためです（配線は Subscribe／Unsubscribe の1行ずつ）。
+        /// </summary>
+        internal static void NotifyRadialCameraEnabledForTests()
+        {
+            OnRadialCameraEnabled();
+        }
+
         internal static void ResetManifestStateForTests()
         {
             ResetEditorResidentDataUpdateDiagnosticsForTests();
+            s_SimulatePlayerRuntimeForTests = false;
+            s_RadialCameraEnabledSeen = false;
             s_SceneManifests.Clear();
             s_EditorManifest = null;
             s_EditorManifestPreparationPending = false;
@@ -905,6 +932,7 @@ namespace Omni.BatchRendering
             s_VisibilityUpdateRequests.Clear();
             ReleaseBackend();
             s_SceneManifests.Clear();
+            s_RadialCameraEnabledSeen = false;
 #if UNITY_EDITOR
             s_EditorManifest = null;
             s_EditorManifestPreparationPending = false;
@@ -1087,8 +1115,18 @@ namespace Omni.BatchRendering
             if (!TryGetActiveManifest(
                     out RadialBrgMaterialManifest manifest,
                     out bool ownsManifest,
-                    out string manifestReason))
+                    out string manifestReason,
+                    out bool noManifestEntries))
             {
+                if (!ShouldReportMissingManifest(noManifestEntries, IsEditorRuntime, s_RadialCameraEnabledSeen))
+                {
+                    // 標準のPlayer: manifestが無いのは仕様（対数を使わないビルドにOmniは関与せず、Sceneは通常の描画）。
+                    // Errorにせず、Legacyで描く。s_MissingManifestLoggedは触らない（後でRadialが有効になったときに1回出すため）。
+                    s_LastFailureReason = string.Empty;
+                    ReleaseBackend();
+                    return;
+                }
+
                 s_LastFailureReason = manifestReason;
                 if (!s_MissingManifestLogged)
                 {
@@ -1195,7 +1233,8 @@ namespace Omni.BatchRendering
             if (!TryGetActiveManifest(
                     out RadialBrgMaterialManifest manifest,
                     out bool ownsManifest,
-                    out string manifestReason))
+                    out string manifestReason,
+                    out _))
             {
                 s_LastFailureReason = manifestReason;
                 Debug.LogError(FormatTimestampedLog(
@@ -1396,8 +1435,10 @@ namespace Omni.BatchRendering
         private static bool TryGetActiveManifest(
             out RadialBrgMaterialManifest manifest,
             out bool ownsManifest,
-            out string reason)
+            out string reason,
+            out bool noEntries)
         {
+            noEntries = false;
 #if UNITY_EDITOR
             if (s_EditorManifest != null)
             {
@@ -1412,7 +1453,45 @@ namespace Omni.BatchRendering
             return RadialBrgMaterialManifest.TryCreateMerged(
                 s_SceneManifests,
                 out manifest,
-                out reason);
+                out reason,
+                out noEntries);
+        }
+
+        /// <summary>
+        /// manifestが無いことを構成の不備（Error）として報告するか。
+        /// 標準のPlayer（manifestのentryが0件で、RadialCameraが一度も有効になっていない）では、manifestが無いのは正常なので報告しない。
+        /// Editorでは、Standardでも Scene BRG が物体を描く設計なので、manifestの欠落は本物の不備として常に報告する。
+        /// 無効なentryや衝突（<paramref name="noEntries"/> が false）も常に報告する。
+        /// </summary>
+        internal static bool ShouldReportMissingManifest(bool noEntries, bool isEditor, bool radialCameraEnabledSeen) =>
+            !noEntries || isEditor || radialCameraEnabledSeen;
+
+        private static bool IsEditorRuntime
+        {
+            get
+            {
+#if UNITY_EDITOR
+                return !s_SimulatePlayerRuntimeForTests;
+#else
+                return false;
+#endif
+            }
+        }
+
+        private static void OnRadialCameraEnabled()
+        {
+            if (s_RadialCameraEnabledSeen)
+            {
+                return;
+            }
+
+            s_RadialCameraEnabledSeen = true;
+            // 標準のPlayerとして静かにLegacyで描いていたところへ、あとからRadialが有効になった。
+            // manifestが無ければ、ここからは構成の不備としてErrorにするので、再構築を要求する。
+            if (s_Backend == null)
+            {
+                RequestRebuild(RadialSceneBatchRebuildReason.CameraRenderingPathChanged);
+            }
         }
 
         private static void Subscribe()
@@ -1427,6 +1506,7 @@ namespace Omni.BatchRendering
             SceneManager.activeSceneChanged += OnActiveSceneChanged;
             OmniLightProbeSpace.LightProbeSpaceChanged += OnLightProbeSpaceChanged;
             RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+            RadialCamera.Enabled += OnRadialCameraEnabled;
             Application.quitting += Shutdown;
             s_Subscribed = true;
         }
@@ -1443,6 +1523,7 @@ namespace Omni.BatchRendering
             SceneManager.activeSceneChanged -= OnActiveSceneChanged;
             OmniLightProbeSpace.LightProbeSpaceChanged -= OnLightProbeSpaceChanged;
             RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+            RadialCamera.Enabled -= OnRadialCameraEnabled;
             Application.quitting -= Shutdown;
             s_Subscribed = false;
         }

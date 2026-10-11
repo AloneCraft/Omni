@@ -156,7 +156,11 @@ namespace Omni.BatchRendering
                             explicitlyRegistered,
                             hasAuthoring,
                             authoring?.name ?? "<null>") +
-                            FormatRendererFailureIdentity(renderer);
+                            FormatRendererFailureIdentity(renderer) +
+                            OmniL10n.Tr(
+                                " Hint: a Material created at run time (new Material) or taken from a Prefab that no build Scene references has no BRG sidecar. " +
+                                "Add the RadialSceneBatchRendererExclusion component to this renderer to keep it on the regular path, " +
+                                "or assign a persistent Material asset that a build Scene references.");
                         return RadialSceneBatchInitializationResult.Failed;
                     }
 

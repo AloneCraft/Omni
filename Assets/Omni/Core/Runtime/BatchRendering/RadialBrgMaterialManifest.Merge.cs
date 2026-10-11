@@ -13,8 +13,22 @@ namespace Omni.BatchRendering
             out RadialBrgMaterialManifest merged,
             out string reason)
         {
+            return TryCreateMerged(sceneManifests, out merged, out reason, out _);
+        }
+
+        /// <param name="noEntries">
+        /// 失敗の理由が「有効なentryが1件も無い」だけのとき true です（無効なentryや衝突では false）。
+        /// 標準のPlayer（RadialCameraが無く、manifestを埋め込まないビルド）では、これは正常な状態です。
+        /// </param>
+        internal static bool TryCreateMerged(
+            IEnumerable<RadialBrgSceneManifest> sceneManifests,
+            out RadialBrgMaterialManifest merged,
+            out string reason,
+            out bool noEntries)
+        {
             merged = null;
             reason = string.Empty;
+            noEntries = false;
             var entries = new List<RadialBrgMaterialManifestEntry>();
             var bySource = new Dictionary<Material, RadialBrgMaterialManifestEntry>();
             if (sceneManifests != null)
@@ -63,6 +77,7 @@ namespace Omni.BatchRendering
             if (entries.Count == 0)
             {
                 reason = OmniL10n.Tr("No active Scene BRG manifest entry is available.");
+                noEntries = true;
                 return false;
             }
 

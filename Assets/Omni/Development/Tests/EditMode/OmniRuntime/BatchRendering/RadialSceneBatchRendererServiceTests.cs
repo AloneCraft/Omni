@@ -1259,6 +1259,90 @@ namespace Omni.BatchRendering.Tests
         }
 
         /// <summary>
+        /// 標準のPlayer（対数を使わず、manifestを埋め込まないビルド）では、manifestが無いのは仕様です
+        /// （2026-10-09の判断: 対数を使わないビルドにOmniは関与せず、Sceneは通常の描画）。Errorにしない。
+        /// Boat Attackの標準Playerの巡回で、起動の最初に必ずErrorが出ていた。
+        /// </summary>
+        [Test]
+        public void ProcessPendingChanges_MissingManifest_StandardPlayerRuntime_StaysQuiet()
+        {
+            RadialSceneBatchRendererService.SetPlayerRuntimeSimulationForTests(true);
+            try
+            {
+                ProcessBrgRebuild();
+
+                Assert.That(RadialSceneBatchRendererService.IsActive, Is.False);
+                Assert.That(RadialSceneBatchRendererService.BackendState,
+                    Is.EqualTo(RadialBatchBackendState.Disabled));
+                Assert.That(RadialSceneBatchRendererService.LastFailureReason, Is.Empty,
+                    "a standard Player without a manifest is not a failure");
+                LogAssert.NoUnexpectedReceived();
+            }
+            finally
+            {
+                RadialSceneBatchRendererService.SetPlayerRuntimeSimulationForTests(false);
+            }
+        }
+
+        /// <summary>標準のPlayerとして静かにLegacyで描いていても、あとからRadialCameraが有効になったら、manifestが無いことは構成の不備として報告する。</summary>
+        [Test]
+        public void ProcessPendingChanges_MissingManifest_StandardPlayerRuntime_ReportsOnceRadialCameraIsEnabled()
+        {
+            const string reason = "No active Scene BRG manifest entry is available.";
+            RadialSceneBatchRendererService.SetPlayerRuntimeSimulationForTests(true);
+            try
+            {
+                ProcessBrgRebuild();
+                LogAssert.NoUnexpectedReceived();
+
+                // RadialCameraが有効になった通知（編集モードではOnEnableが走らないので、処理を直接呼ぶ）。
+                RadialSceneBatchRendererService.NotifyRadialCameraEnabledForTests();
+
+                LogAssert.Expect(
+                    LogType.Error,
+                    new Regex(
+                        @"\[Omni\]\[Scene BRG\] " + Regex.Escape(reason),
+                        RegexOptions.CultureInvariant));
+                ProcessBrgRebuild();
+
+                Assert.That(RadialSceneBatchRendererService.LastFailureReason, Is.EqualTo(reason));
+            }
+            finally
+            {
+                RadialSceneBatchRendererService.SetPlayerRuntimeSimulationForTests(false);
+            }
+        }
+
+        [TestCase(true, false, false, false)]
+        [TestCase(true, false, true, true)]
+        [TestCase(true, true, false, true)]
+        [TestCase(false, false, false, true)]
+        [TestCase(false, true, false, true)]
+        public void ShouldReportMissingManifest_Truth(
+            bool noEntries, bool isEditor, bool radialCameraSeen, bool expected)
+        {
+            Assert.That(
+                RadialSceneBatchRendererService.ShouldReportMissingManifest(
+                    noEntries, isEditor, radialCameraSeen),
+                Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void TryCreateMerged_WithoutEntries_FlagsNoEntries()
+        {
+            bool created = RadialBrgMaterialManifest.TryCreateMerged(
+                new RadialBrgSceneManifest[0],
+                out RadialBrgMaterialManifest merged,
+                out string reason,
+                out bool noEntries);
+
+            Assert.That(created, Is.False);
+            Assert.That(merged, Is.Null);
+            Assert.That(noEntries, Is.True);
+            Assert.That(reason, Is.Not.Empty);
+        }
+
+        /// <summary>
         /// 最後の描画可能Meshがなくなった場合、BRG所有権を解放して通常Rendererへ戻します。
         /// </summary>
         [Test]
