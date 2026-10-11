@@ -118,9 +118,9 @@
 ### 9. Material を変えたのに、見た目が変わらない
 
 - **症状**: Material の値を書き換えたのに、画面が変わりません。スクリプトで `sharedMaterial` を差し替えても、反映されません。
-- **原因**: Scene BRG は、元の Material ごとに複製（sidecar）を作って描きます。保存されていない変更は、複製に反映されません。Renderer の Material をスクリプトで差し替えたことも、検知しません。
+- **原因**: Scene BRG は、元の Material ごとに複製（BRG用Material）を作って描きます。保存されていない変更は、複製に反映されません。Renderer の Material をスクリプトで差し替えたことも、検知しません。
 - **標準の Unity では**: 標準の Renderer では起きません。Scene BRG の仕組みによる、Omni 固有の挙動です。
-- **Omni の対応**: Omni Manager の「Scene BRG」タブに、「ロード済みSceneのsidecarを再確認・再生成」のボタンがあります。
+- **Omni の対応**: Omni Manager の「Scene BRG」タブに、「ロード済みSceneのBRG用Materialを再確認・再生成」のボタンがあります。
 - **あなたがすること**: 値を変えたら、そのボタンを押してください。スクリプトで差し替えたときは、`RadialSceneBatchRendererService.RequestRebuild()` を呼んでください。Material のプロパティを書き換えるだけなら、不要です。
 
 ---
@@ -138,7 +138,7 @@
 ### 11. 切り替えた直後の最初の Play が止まる
 
 - **症状**: 変換や Shader の変更の直後の最初の Play だけ、「BRG sidecar is stale」または「BRG sidecar is incomplete」で止まることがあります。
-- **原因**: 変換直後は、複製（sidecar）の保存や取り込みが、Play の検証に間に合わないことがあるためです。
+- **原因**: 変換直後は、複製（BRG用Material）の保存や取り込みが、Play の検証に間に合わないことがあるためです。
 - **標準の Unity では**: 標準にはない、Omni 固有の仕組みです。
 - **Omni の対応**: Play の開始時に、編集中のうちに同じ検証を行い、通らなければ作り直します（最大 2 回）。それでも通らなければ、理由（保存済みの Hash、現在の Hash など）を出して止まります。
 - **あなたがすること**: もう一度 Play してください。繰り返し止まるときは、Omni Manager の「Scene BRG」タブで再生成してください。

@@ -35,7 +35,7 @@ CameraだけのSceneは、対象Cameraがすべて指定状態なら成功しま
 
 Player Buildでは、対数が要るビルド（Omni Managerが対数を記録している、ビルドするSceneのどれかが有効なRadialCameraかRadialCameraToggleを持つ、RadialCameraを含むPrefabなどを参照している、またはOmniが`Assets/Radial`へ生成した資産を参照している）の前に、対数版を今の変換器で作り直します（Build Settingsからのビルド。作り直しはスクリプトを読み直すたびに1回だけです）。変換保証の判定は、ビルドログの`[Omni][Build Preparation]`に系統ごとに1行で出ます。`BuildPipeline.BuildPlayer`を自分で呼ぶCIやビルド用スクリプトは、その前に`Omni.Editor.Build.OmniRadialBuildPreparation.Prepare(scenePaths)`を呼んでください（URPのSSAOのRenderer featureが持つShaderの写しも、ここで揃えます。揃えずに始めると「SSAO runtime shader cache is stale」でビルドが止まります）。生成できない、揃わない、または「変換不能」がある場合は、理由を示してビルドを中止します（ビルドの最中には生成しません）。
 
-対数を使わないPlayer Build（ビルドするSceneのどれにも有効なRadialCameraが無い）には、Omniは関与しません。対数版の準備、Scene BRGの準備とRender Objectsの検査、BRG sidecarの生成などを行わず、ビルドログに`[Omni][Build]`の1行を出すだけです。そのPlayerはScene BRGを使わず、UnityのMeshRendererで描きます。標準へ戻す切替はRadialCameraを消さずに無効にするので、無効なRadialCameraだけのSceneは対数を使わないものとして扱います。Sceneを読めないなど判定できないときは、対数を使うものとして従来どおり準備と検査をします。
+対数を使わないPlayer Build（ビルドするSceneのどれにも有効なRadialCameraが無い）には、Omniは関与しません。対数版の準備、Scene BRGの準備とRender Objectsの検査、BRG用Materialの生成などを行わず、ビルドログに`[Omni][Build]`の1行を出すだけです。そのPlayerはScene BRGを使わず、UnityのMeshRendererで描きます。標準へ戻す切替はRadialCameraを消さずに無効にするので、無効なRadialCameraだけのSceneは対数を使わないものとして扱います。Sceneを読めないなど判定できないときは、対数を使うものとして従来どおり準備と検査をします。
 
 対数版を作る標準URPのShaderは、手書きShaderの17系統（Terrain Litの閉包4本を含む）と、URP既定のDecal Shader Graph（`Decal.shadergraph`。URP既定の`Decal.mat`が使う）です。Decal Graphの生成物のShader名は`Omni/Radial/com.unity.render-pipelines.universal/Shaders/Decal`です（URP原本の`Shader Graphs/Decal`と別名）。Decal Projector用のPassでは頂点を写像せず、scene depthから復元した位置だけをRadialで逆変換します。Mesh用のPass（DBufferMesh等）は他のGraphと同じく頂点を写像します。URP標準の2D Shader（Sprite／Mesh2DのLit・Unlit、Sprite Mask）とRenderer2D内部のLight／Shadow用Shaderは、Radialへ変換しません。Radial版を持たず、変換の一覧にも入れません（一覧は「標準→Radial」の対なので、Radial側が空の登録は未登録扱いになり、診断表示とPlayer Buildの中止を招くためです）。`RadialCameraMotionVectors.shader`も製品資産として収録検査されます。変換の一覧にない標準URP Shaderは似たShaderへ推測置換せず、対象Material、Shader、使用Scene、オブジェクト、スロットと理由を復元台帳へ記録して専用診断表示にします。
 
@@ -87,7 +87,7 @@ Materialタブは診断表示専用です。通常操作の「再スキャン」
 
 Project範囲の分類は次のとおりです（`OmniMaterialScanner.ScanWritableProjectAssets`）。
 
-- `Assets/Radial`（Omniの生成物。BRG sidecar、管理Material、生成Material）は利用者のMaterialではないので、切替の対象にも件数にも入れず、除外一覧へ理由付きで出します。数えると「プロジェクト全体」が常に混在になります。
+- `Assets/Radial`（Omniの生成物。BRG用Material、管理Material、生成Material）は利用者のMaterialではないので、切替の対象にも件数にも入れず、除外一覧へ理由付きで出します。数えると「プロジェクト全体」が常に混在になります。
 - Shader自身が対数描画を実装していて標準版の無いMaterial（`Omni/RadialGlobalLit`等）は、標準へ戻す先も対数へ切り替える先も無いので「変換不要・対象外」です。
 - Material Variantなど、管理Material（独立した写し）へ参照を置き換え済みのMaterialは、元Materialの行を対数として数えます。Project範囲の「標準レンダリング」は、全参照を元Materialへ戻したうえで、写しと台帳の記録も削除します（ロード済みScene範囲の復元では、ほかのSceneが写しを参照し得るので残します）。
 
@@ -153,22 +153,22 @@ Shadersタブは、ロード済みScene（または`Assets`全体）が使うSha
 
 ## Scene BRGの準備状態
 
-Scene BRG backendは、Rendererの元Materialごとに作るBRG用sidecar Materialで描画します。sidecarはScene単位ではなく元MaterialのGUID単位で`Assets/Radial/BRG`へ生成され、同じMaterialを使う全Sceneで共有されます。Editorでは、標準レンダリングでも対数レンダリングでも、BRG backendで描画する限りsidecarが必要です（Player Buildでsidecarを使うのは、対数を使うビルドだけです）。sidecarのShaderは元MaterialのShaderの対数版から作るので、標準レンダリングでも対数版のShaderを用意します（`Assets/Radial/User` など。Materialの写しは作りません）。Legacy backendは元のRendererで描画するため、sidecarは描画の必須条件ではありません。
+Scene BRG backendは、Rendererの元Materialごとに作るBRG用Materialで描画します。BRG用MaterialはScene単位ではなく元MaterialのGUID単位で`Assets/Radial/BRG`へ生成され、同じMaterialを使う全Sceneで共有されます。Editorでは、標準レンダリングでも対数レンダリングでも、BRG backendで描画する限りBRG用Materialが必要です（Player BuildでBRG用Materialを使うのは、対数を使うビルドだけです）。BRG用MaterialのShaderは元MaterialのShaderの対数版から作るので、標準レンダリングでも対数版のShaderを用意します（`Assets/Radial/User` など。Materialの写しは作りません）。Legacy backendは元のRendererで描画するため、BRG用Materialは描画の必須条件ではありません。
 
-sidecarはOmni Managerを開いていなくても、Sceneの開閉、Asset変更、Undo、Play開始、標準／対数の切替のあと、次のEditor更新でロード済みScene（非アクティブオブジェクトを含む）について自動的に準備されます。Manager上部の「Scene BRG」行と「Scene BRG」タブで、次の状態を確認できます。
+BRG用MaterialはOmni Managerを開いていなくても、Sceneの開閉、Asset変更、Undo、Play開始、標準／対数の切替のあと、次のEditor更新でロード済みScene（非アクティブオブジェクトを含む）について自動的に準備されます。Manager上部の「Scene BRG」行と「Scene BRG」タブで、次の状態を確認できます。
 
-- 準備完了: ロード済みSceneが必要とするsidecarとmanifestが揃っています。
+- 準備完了: ロード済みSceneが必要とするBRG用Materialとmanifestが揃っています。
 - 準備中: 準備を予約済み、または実行中です。
 - 失敗: 段階、元Material、Shader、理由、影響するRendererを表示します。準備が成功するまで、Scene BRGはRendererの引き継ぎと更新を行いません（Fail Closed）。Material切替の成否とは別の結果です。対数版を生成できないShader（プログラムを持たないステンシル専用のShaderなど）の失敗は、Editorがスクリプトを読み直す（コンパイルなど）までの間、自動の準備では生成を繰り返さず、Consoleへも同じエラーを繰り返し出しません。そのShaderを直すか代わりのShader（`OmniRadialShaderSubstitutes`）を登録すると、次の自動の準備で試み直します。すぐに試すときは下の「再確認・再生成」を使います。
-- 不要（Legacy backend）: 描画にsidecarを使いません。直近の準備結果は参考として表示します。
+- 不要（Legacy backend）: 描画にBRG用Materialを使いません。直近の準備結果は参考として表示します。
 
 外部のMaterialPropertyBlock（Animatorが`material.*`を書くRenderer等）を持つRendererは、BRGで表現できないので、そのRendererだけを通常のRadial MeshRenderer経路へ残します（MPBは保持します）。`RadialSceneBatchRendererExclusion`を付けた場合と同じ扱いで、Scene全体のBRGは止めません。Omniが配ったMPBと明示登録されたRendererは対象外です。判定はBRGの構築時に行うため、構築の後で付いたMPBは次の再構築で判定されます。
 
 スクリプトがEditモードで作る照明ごとの複製のように、元の資産へ戻せない（永続資産でない）Materialを使うRendererも、同じ理由でそのRendererだけを通常経路へ残します（`RadialSceneBatchRendererExclusion.RegisterUnmappedSceneMaterial`。登録はEditorの`RadialSceneBrgUnmappedMaterialRegistration`）。
 
-Playの開始時（ExitingEditMode）は、sidecarを作り直した直後の状態がPlay中の検証と食い違わないよう、編集中のうちにPlay中と同じ検証（依存Hash）を通し、通らなければ保存とRefreshで状態を確定させて作り直します（最大2回）。変換やShader変更の直後の最初のPlayだけが「BRG sidecar is stale」「BRG sidecar is incomplete」で止まる不具合への安全網です。根本原因は、新しいMaterialのsidecarを作成してから設定していたため、後続のimportが設定を捨てていたことで、いまは設定を終えてから作成します。それでも通らなければFail Closedで止め、理由に保存済みHash・現在のHash・sidecarのShader・Instancing・DOTS keywordを出します。
+Playの開始時（ExitingEditMode）は、BRG用Materialを作り直した直後の状態がPlay中の検証と食い違わないよう、編集中のうちにPlay中と同じ検証（依存Hash）を通し、通らなければ保存とRefreshで状態を確定させて作り直します（最大2回）。変換やShader変更の直後の最初のPlayだけが「BRG sidecar is stale」「BRG sidecar is incomplete」で止まる不具合への安全網です。根本原因は、新しいMaterialのBRG用Materialを作成してから設定していたため、後続のimportが設定を捨てていたことで、いまは設定を終えてから作成します。それでも通らなければFail Closedで止め、理由に保存済みHash・現在のHash・BRG用MaterialのShader・Instancing・DOTS keywordを出します。
 
-「Scene BRG」タブの「ロード済みSceneのsidecarを再確認・再生成」は、ロード済みSceneのsidecarを確認し、不足・古いものを再生成し、全sidecarを元Materialから写し直します。保存前にスクリプトで変更した元Materialの値を反映したい場合にも使います。「Build SettingsのSceneを含めて全体生成…」は、Build Settingsの有効Sceneとロード済みSceneを対象に全sidecarを生成し、manifestをその集合で作り直します。どちらも次の安全なEditor更新で実行し、Play中・コンパイル中は実行できません。
+「Scene BRG」タブの「ロード済みSceneのBRG用Materialを再確認・再生成」は、ロード済みSceneのBRG用Materialを確認し、不足・古いものを再生成し、全BRG用Materialを元Materialから写し直します。保存前にスクリプトで変更した元Materialの値を反映したい場合にも使います。「Build SettingsのSceneを含めて全体生成…」は、Build Settingsの有効Sceneとロード済みSceneを対象に全BRG用Materialを生成し、manifestをその集合で作り直します。どちらも次の安全なEditor更新で実行し、Play中・コンパイル中は実行できません。
 
 Scene BRGの現時点の制限（症状から引く説明は[よくある疑問と既知の挙動](KnownBehaviours.md)にあります）:
 
@@ -177,7 +177,7 @@ Scene BRGの現時点の制限（症状から引く説明は[よくある疑問�
 - Scene BRGは、引き受けたRendererの`sharedMaterial(s)`をスクリプトが差し替えたことを検知しません。差し替えたら`RadialSceneBatchRendererService.RequestRebuild()`を呼んでください。次の更新で引き受け直します（その場で反映させるには、続けて`ProcessPendingChanges()`を呼びます）。Materialのプロパティを書き換えるだけなら不要です。
 - URPのRender Objects（Renderer Feature）が上書きのMaterial／Shaderで物体を描き直す場合、その上書きのPassはScene BRGが描く物体も描くので、DOTS instancingに対応している必要があります（`#pragma multi_compile _ DOTS_INSTANCING_ON`、頂点の入力の`UNITY_VERTEX_INPUT_INSTANCE_ID`、頂点関数の`UNITY_SETUP_INSTANCE_ID`）。対数レンダリングでは、OmniのRadial投影（`RadialInject.hlsl`のincludeと、DOTS_INSTANCING_ONのvariantでの`OMNI_BRG_SIDECAR`の定義）も要ります。Editorは、読み込み済みのSceneに有効なRadialCameraが無ければRadial投影を求めず、満たさないRender ObjectsがあるとScene BRGを止めます。対数を使うPlayer Buildは、PlayerのScene BRGがビルドするSceneのMeshRendererを描くので、DOTS instancingとRadial投影の両方を求め、満たさなければ止まります（対数を使わないPlayer BuildはScene BRGを使わないので、検査しません）。拒否文に、直す対象（Renderer・Feature・Material・Shaderのパスと Layer）の全件と直し方が出ます。プログラムの無い固定機能のPass（URP 3D Sampleの`Custom/StencilOnly`など）は、そのままでは対応しません。
 
-「準備完了」はsidecarが揃ったことを示し、GPUがすべての描画を受理したことまでは示しません。Unityが「not SRP Batcher compatible」などでBRG描画を拒否した場合はConsoleにエラーが出ます。Terrain系Shader（TerrainLit／TerrainLitAdd／TerrainLitBase／TerrainLitBasemapGen）をMeshRendererへ割り当てた場合も、BRG用に入力を変換したsidecarで描画します。
+「準備完了」はBRG用Materialが揃ったことを示し、GPUがすべての描画を受理したことまでは示しません。Unityが「not SRP Batcher compatible」などでBRG描画を拒否した場合はConsoleにエラーが出ます。Terrain系Shader（TerrainLit／TerrainLitAdd／TerrainLitBase／TerrainLitBasemapGen）をMeshRendererへ割り当てた場合も、BRG用に入力を変換したBRG用Materialで描画します。
 
 ## ベイク最適化
 
@@ -185,6 +185,6 @@ Scene BRGの現時点の制限（症状から引く説明は[よくある疑問�
 
 ## 更新と削除
 
-元のShaderやMaterialを削除・移動すると、`Assets/Radial`には対応する生成物だけが残ります。対数レンダリングへの切替が完了するたびに、元が消えたと確認できて、どこからも参照されていない生成物（生成Shader、生成Material、BRG sidecar、管理Material）をOSのごみ箱へ移し、対応する記録を消します。確認ダイアログは出しません。まだSceneやPrefabから参照されているものと、元の有無を確定できないものは削除せずに残し、ConsoleとManager上部に件数と理由を表示します。Bakeデータ、`Resources`、Materialの対応表などには触れません。
+元のShaderやMaterialを削除・移動すると、`Assets/Radial`には対応する生成物だけが残ります。対数レンダリングへの切替が完了するたびに、元が消えたと確認できて、どこからも参照されていない生成物（生成Shader、生成Material、BRG用Material、管理Material）をOSのごみ箱へ移し、対応する記録を消します。確認ダイアログは出しません。まだSceneやPrefabから参照されているものと、元の有無を確定できないものは削除せずに残し、ConsoleとManager上部に件数と理由を表示します。Bakeデータ、`Resources`、Materialの対応表などには触れません。
 
 Omni更新前に`Assets/Radial`と`ProjectSettings/Omni/Generated.manifest.json`をバージョン管理またはバックアップしてください。削除前はManager上部で標準レンダリングへ戻し、対象Materialが標準Shaderへ復元されたことを確認します。旧`Assets/Radial/Generated.manifest.json`は移行確認が済むまで読取専用の互換データとして保持してください。製品の`Radial/Universal Render Pipeline`と`Radial/Hlsl`を利用者環境で再製造する必要はありません。

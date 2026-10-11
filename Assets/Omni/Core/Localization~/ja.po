@@ -3085,10 +3085,10 @@ msgid "{0}: external MaterialPropertyBlock requires IRadialBatchInstanceDataProv
 msgstr "{0}: 外部のMaterialPropertyBlockを使うにはIRadialBatchInstanceDataProviderが必要です。"
 
 msgid "{0}: BRG sidecar is missing for submesh {1}; material={2}, shader={3}, registered={4}, authoringFound={5}, authoring={6}."
-msgstr "{0}: submesh {1} のBRG sidecarがありません; material={2}, shader={3}, registered={4}, authoringFound={5}, authoring={6}。"
+msgstr "{0}: submesh {1} のBRG用Materialがありません; material={2}, shader={3}, registered={4}, authoringFound={5}, authoring={6}。"
 
 msgid "{0}: sidecar instancing is disabled ({1})."
-msgstr "{0}: sidecarのinstancingが無効です（{1}）。"
+msgstr "{0}: BRG用Materialのinstancingが無効です（{1}）。"
 
 msgid "{0}: camera-facing label anchor pose cannot be encoded precisely (resolved={1}, precision={2}, parent={3}, scene={4})."
 msgstr "{0}: カメラ正対ラベルのアンカー姿勢を正確にエンコードできません（resolved={1}, precision={2}, parent={3}, scene={4}）。"
@@ -3580,13 +3580,13 @@ msgid "Scene BRG"
 msgstr "Scene BRG"
 
 msgid "BRG sidecars are generated per source material GUID and shared by every Scene that uses the material. They are required whenever the BRG backend draws, in both Standard and Logarithmic rendering."
-msgstr "BRG sidecarは元MaterialのGUIDごとに生成され、そのMaterialを使う全Sceneで共有されます。BRG backendで描画する場合は、標準レンダリングでも対数レンダリングでも必要です。"
+msgstr "BRG用Materialは元MaterialのGUIDごとに生成され、そのMaterialを使う全Sceneで共有されます。BRG backendで描画する場合は、標準レンダリングでも対数レンダリングでも必要です。"
 
 msgid "Backend: {0}"
 msgstr "Backend: {0}"
 
 msgid "The Legacy backend draws with the original Renderers, so sidecars are not required for drawing. The last result below is for reference."
-msgstr "Legacy backendは元のRendererで描画するため、描画にsidecarは不要です。以下の直近結果は参考情報です。"
+msgstr "Legacy backendは元のRendererで描画するため、描画にBRG用Materialは不要です。以下の直近結果は参考情報です。"
 
 msgid "Status: {0}"
 msgstr "状態: {0}"
@@ -3598,7 +3598,7 @@ msgid "Last check: #{0} {1} ・ {2} ・ {3}"
 msgstr "最終確認: #{0} {1} ・ {2} ・ {3}"
 
 msgid "Materials: {0} ・ Updated sidecars: {1}"
-msgstr "対象Material: {0} ・ 更新したsidecar: {1}"
+msgstr "対象Material: {0} ・ 更新したBRG用Material: {1}"
 
 msgid "Backend at check: {0}"
 msgstr "確認時のbackend: {0}"
@@ -3643,10 +3643,10 @@ msgid "A request is waiting for the next safe editor update."
 msgstr "次の安全なEditor更新で実行します。"
 
 msgid "Target: {0} loaded Scene(s). Missing or stale sidecars are regenerated and every sidecar is copied again from its source material."
-msgstr "対象: ロード済みScene {0} 個。不足・古いsidecarを再生成し、全sidecarを元Materialから写し直します。"
+msgstr "対象: ロード済みScene {0} 個。不足・古いBRG用Materialを再生成し、全てのBRG用Materialを元Materialから写し直します。"
 
 msgid "Recheck / regenerate loaded Scene sidecars"
-msgstr "ロード済みSceneのsidecarを再確認・再生成"
+msgstr "ロード済みSceneのBRG用Materialを再確認・再生成"
 
 msgid "Target: enabled Build Settings Scenes and loaded Scenes. The manifest is rebuilt for this set; this takes longer because each Build Scene is opened as a preview."
 msgstr "対象: Build Settingsの有効Sceneとロード済みScene。manifestをこの集合で作り直します。Build対象Sceneをpreviewで開くため時間がかかります。"
@@ -3658,10 +3658,10 @@ msgid "Generate for Build Settings Scenes…"
 msgstr "Build SettingsのSceneを含めて全体生成…"
 
 msgid "Generate Scene BRG sidecars"
-msgstr "Scene BRG sidecarの全体生成"
+msgstr "Scene BRG用Materialの全体生成"
 
 msgid "Generate sidecars for all enabled Build Settings Scenes and the loaded Scenes, and rebuild the BRG manifest for that set?"
-msgstr "Build Settingsの有効Sceneとロード済みSceneのsidecarを生成し、その集合でBRG manifestを作り直しますか？"
+msgstr "Build Settingsの有効Sceneとロード済みSceneのBRG用Materialを生成し、その集合でBRG manifestを作り直しますか？"
 
 msgid "Not required (Legacy backend)"
 msgstr "不要（Legacy backend）"
@@ -3700,7 +3700,7 @@ msgid "Import BRG shader"
 msgstr "BRG ShaderのImport"
 
 msgid "Write sidecar material"
-msgstr "sidecar Materialの書込み"
+msgstr "BRG用Materialの書込み"
 
 msgid "Finalize manifest"
 msgstr "manifestの確定"
@@ -3730,7 +3730,7 @@ msgid "BatchRendererGroup (product)"
 msgstr "BatchRendererGroup（製品）"
 
 msgid "Succeeded ({0} sidecar(s), {1})"
-msgstr "成功（sidecar {0} 件、{1}）"
+msgstr "成功（BRG用Material {0} 件、{1}）"
 
 msgid "Failed at {0} ({1})"
 msgstr "{0}で失敗（{1}）"
@@ -4361,7 +4361,7 @@ msgid "Omni does not convert Hidden/ Shaders (internal utility Shaders). Path={0
 msgstr "Hidden/ の Shader（内部のユーティリティ）は Omni で変換しません。Path={0}"
 
 msgid "Open Omni Manager > Scene BRG, press \"Generate Scene BRG sidecars\" to rebuild the sidecars, then build again."
-msgstr "Omni Manager の Scene BRG タブで「Scene BRG sidecarの全体生成」を押して sidecar を作り直してから、もう一度ビルドしてください。"
+msgstr "Omni Manager の Scene BRG タブで「Scene BRG用Materialの全体生成」を押して BRG用Material を作り直してから、もう一度ビルドしてください。"
 
 msgid "Validated only: {0}. Some files differ from the verified record of this Unity ({1}), so the guarantee does not apply. Rendering is available. Differing files: {2}"
 msgstr "検査のみ合格: {0}。この Unity（{1}）の検証済みの記録と、ファイルの中身が違うため、保証は適用されません。表示は使えます。違うファイル: {2}"
@@ -4454,7 +4454,7 @@ msgid "Omni judged this Player build not to use logarithmic rendering ({0}), but
 msgstr "Omni は、この Player ビルドは対数描画を使わないと判定しました（{0}）が、ビルドする Scene が使っています: {1}。対数描画の準備と検査が行われていないので、ビルドを止めました。Omni がビルドの前に判定できるよう、Scene を BuildPlayerOptions.scenes（または Build Settings）に入れてください。"
 
 msgid "This Player build does not use logarithmic rendering ({0}). Omni does not prepare or check it (no Scene BRG, no BRG sidecars or manifests, no logarithmic Shader preparation)."
-msgstr "この Player ビルドは対数描画を使いません（{0}）。Omni は準備も検査もしません（Scene BRG、BRG の sidecar・manifest、対数の Shader の準備を行いません）。"
+msgstr "この Player ビルドは対数描画を使いません（{0}）。Omni は準備も検査もしません（Scene BRG、BRG用Material・manifest、対数の Shader の準備を行いません）。"
 
 msgid "Omni could not judge whether this Player build uses logarithmic rendering, so it prepares and checks the build as logarithmic: {0}"
 msgstr "この Player ビルドが対数描画を使うかを Omni は判定できませんでした。対数描画として準備と検査を行います: {0}"
