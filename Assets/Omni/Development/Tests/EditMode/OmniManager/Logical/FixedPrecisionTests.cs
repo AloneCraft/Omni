@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using NUnit.Framework;
 
@@ -43,6 +44,77 @@ namespace Omni.Logical
             var threeUlps = new Scalar(new IntRaw(new ulong[] { 3, 0 }));
             Assert.That(Scalar.TryDivide(threeUlps, two, out var rounded), Is.True);
             Assert.That(rounded.Raw.Limb0, Is.EqualTo(2UL));
+        }
+
+        [Test]
+        public void Divide_EstimateClampedWithLargeRemainder_DoesNotUnderestimateTheQuotientWord()
+        {
+            // 推定商が 2^32 以上でクランプされた直後は、推定余りが 2^32 以上になり得る。そのとき補正の比較（余り << 32）が
+            // 64 ビットで溢れ、推定商を1つ余計に減らして、商が約 2^-64 小さくなっていた（VirtualGeometry の報告）。
+            var dividend = BigInteger.Parse("22766045805726834331774088019");
+            var divisor = BigInteger.Parse("75886816336951627176545601601");
+            Assert.That(Scalar.TryDivide(ScalarFromRaw(dividend), ScalarFromRaw(divisor), out var quotient), Is.True);
+            Assert.That(RawOf(quotient), Is.EqualTo(ReferenceDivide(dividend, divisor)));
+            Assert.That(RawOf(quotient), Is.EqualTo(BigInteger.Parse("23768449698752597850893971454")));
+        }
+
+        [Test]
+        public void Divide_RandomOperands_MatchBigIntegerReference()
+        {
+            var random = new System.Random(20261011);
+            for (int i = 0; i < 20000; i++)
+            {
+                BigInteger dividend = RandomRaw(random, 1 + random.Next(150));
+                BigInteger divisor = RandomRaw(random, 1 + random.Next(150));
+                if (dividend.IsZero || divisor.IsZero)
+                {
+                    continue;
+                }
+
+                BigInteger expected = ReferenceDivide(dividend, divisor);
+                if (expected >= (BigInteger.One << 191))
+                {
+                    continue;
+                }
+
+                Assert.That(Scalar.TryDivide(ScalarFromRaw(dividend), ScalarFromRaw(divisor), out var quotient), Is.True);
+                Assert.That(RawOf(quotient), Is.EqualTo(expected), $"{dividend} / {divisor}");
+            }
+        }
+
+        private static BigInteger RandomRaw(System.Random random, int bits)
+        {
+            var bytes = new byte[(bits + 7) / 8 + 1];
+            random.NextBytes(bytes);
+            bytes[bytes.Length - 1] = 0;
+            return (new BigInteger(bytes) & ((BigInteger.One << bits) - 1)) | (BigInteger.One << (bits - 1));
+        }
+
+        private static BigInteger ReferenceDivide(BigInteger dividend, BigInteger divisor)
+        {
+            // floor(a * 2^96 / b) を、最近接偶数へ丸める。
+            BigInteger numerator = dividend << Precision.FractionalBits;
+            BigInteger quotient = BigInteger.DivRem(numerator, divisor, out BigInteger remainder);
+            int comparison = (remainder << 1).CompareTo(divisor);
+            if (comparison > 0 || (comparison == 0 && !quotient.IsEven))
+            {
+                quotient += 1;
+            }
+
+            return quotient;
+        }
+
+        private static Scalar ScalarFromRaw(BigInteger raw)
+        {
+            return new Scalar(new IntRaw(
+                (ulong)(raw & ulong.MaxValue),
+                (ulong)((raw >> 64) & ulong.MaxValue),
+                (ulong)((raw >> 128) & ulong.MaxValue)));
+        }
+
+        private static BigInteger RawOf(Scalar value)
+        {
+            return ((BigInteger)value.Raw.Limb2 << 128) | ((BigInteger)value.Raw.Limb1 << 64) | value.Raw.Limb0;
         }
 
         [Test]

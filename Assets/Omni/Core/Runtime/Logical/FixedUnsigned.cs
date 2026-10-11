@@ -1013,7 +1013,10 @@ namespace Omni.Logical
                     estimateRemainder = highPair - estimate * divisorHigh;
                 }
 
-                while (estimate * divisorNext >
+                // 推定余りが 2^32 以上なら、Knuth の D3 は比較を行わない。クランプ直後は 2^32 以上になり得て、
+                // そのまま比較すると (推定余り << 32) が 64 ビットで溢れ、推定商が1つ余計に減る。
+                while (estimateRemainder < WordBase &&
+                       estimate * divisorNext >
                        (estimateRemainder << 32) +
                        normalizedDividend[j + divisorLength - 2])
                 {
