@@ -927,6 +927,12 @@ namespace Omni.BatchRendering
         internal static bool ForwardRenderingBlockedForDiagnostics => s_ForwardRenderingBlocked;
 
         /// <summary>
+        /// Scene BRG が URP Forward の Camera のために止まり、Legacy（通常の Renderer）で描いている間 true です。
+        /// デモの HUD や Omni Manager が、理由を利用者へ説明するために読みます（<see cref="OmniForwardLightingNotice"/>）。
+        /// </summary>
+        public static bool IsForwardRenderingBlocked => s_ForwardRenderingBlocked;
+
+        /// <summary>
         /// 描画対象の Game Camera と Scene View の Camera のうち、URP Forward の Renderer を使うものを返します。
         /// 無ければ null です。
         /// </summary>

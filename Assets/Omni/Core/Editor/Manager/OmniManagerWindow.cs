@@ -559,6 +559,7 @@ namespace Omni.Editor.Manager
             OmniConversionGuaranteeNotices.Collect(m_Notices);
             CollectSwitchFailureNotice(m_Notices);
             CollectSceneBrgFailureNotice(m_Notices);
+            CollectSceneBrgForwardNotice(m_Notices);
             CollectAiConversionNotice(m_Notices);
             if (!string.IsNullOrEmpty(m_ManifestPersistenceWarning))
             {
@@ -748,6 +749,23 @@ namespace Omni.Editor.Manager
                 actionLabel: OmniL10n.Tr("Open Scene BRG tab"),
                 action: SelectTab<SceneBrgTab>));
         }
+        /// <summary>
+        /// URP の Forward の Renderer で描く Camera があり、Scene BRG を止めて Legacy で描いているとき、その理由を知らせます。
+        /// 失敗ではありません。標準の URP でも、Forward では BRG の物体に点光源・スポットライトとその影が当たらない制限があり、
+        /// Omni はそれを避けて通常の描画へ戻しています。
+        /// </summary>
+        private static void CollectSceneBrgForwardNotice(List<OmniManagerNotice> notices)
+        {
+            if (!OmniForwardLightingNotice.IsActive)
+            {
+                return;
+            }
+
+            notices.Add(new OmniManagerNotice(
+                OmniNoticeSeverity.Info,
+                OmniForwardLightingNotice.Text(OmniL10n.IsJapaneseEnvironment())));
+        }
+
         /// <summary>
         /// 対数モードの記録（<see cref="OmniRenderingModeSettings"/>）を表示・変更します。
         /// オンの間は、開いたScene・Play・Player BuildでCameraへRadialCameraを自動で付けます。

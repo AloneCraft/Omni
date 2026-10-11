@@ -313,6 +313,7 @@ namespace Omni.CosmicScale{
             this.m_Size.text=size;
             this.m_Fact.text=CosmicStrings.Fact(entry);
             var notes=new List<string>();
+            if(Omni.BatchRendering.OmniForwardLightingNotice.IsActive){notes.Add(Omni.BatchRendering.OmniForwardLightingNotice.Text(CosmicStrings.Language==CosmicLanguage.Japanese));}
             if(entry.Kind==CosmicKind.BlackHole){notes.Add(CosmicStrings.Get("caption.horizon"));}
             if(entry.Kind==CosmicKind.BlackHole&&entry.HasBrightDisk){notes.Add(CosmicStrings.Get("caption.disk"));}
             if(entry.Kind==CosmicKind.NeutronStar){

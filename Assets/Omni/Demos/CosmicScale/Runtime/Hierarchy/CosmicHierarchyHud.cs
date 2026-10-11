@@ -353,6 +353,7 @@ namespace Omni.CosmicScale{
             // 光速に近い旅は、時間の倍率（旅行者の時計の早送り）の下に、速さと外で過ぎた時間を出します。
             this.m_Time.text=CosmicHierarchyStrings.Rate(state.TimeRate)+(this.m_Director.RelativityEnabled?"\n"+this.RelativityText():"");
             var notes=new List<string>();
+            if(Omni.BatchRendering.OmniForwardLightingNotice.IsActive){notes.Add(Omni.BatchRendering.OmniForwardLightingNotice.Text(CosmicStrings.Language==CosmicLanguage.Japanese));}
             if(this.m_Director.RelativityEnabled){notes.Add(CosmicHierarchyStrings.Get("hier.rel.note"));}
             if(state.LensActive){notes.Add(CosmicHierarchyStrings.Get("hier.note.lens"));}
             if(k.ParentLevel>=4){notes.Add(CosmicHierarchyStrings.Get("hier.note.static"));}

@@ -149,7 +149,9 @@ namespace Omni.SolarSystem{
             this.m_Scale=Text("",15);this.m_Scale.style.color=Accent;right.Add(this.m_Scale);
             this.m_Status=Text("",13);this.m_Status.style.unityTextAlign=TextAnchor.UpperRight;this.m_Status.style.whiteSpace=WhiteSpace.Normal;right.Add(this.m_Status);
             this.m_Fps=Text("",12);this.m_Fps.style.marginTop=6;right.Add(this.m_Fps);
-            this.m_Warning=Text("",14);this.m_Warning.style.color=new Color(1f,0.45f,0.35f);this.m_Warning.style.marginTop=6;right.Add(this.m_Warning);
+            this.m_Warning=Text("",14);this.m_Warning.style.color=new Color(1f,0.45f,0.35f);this.m_Warning.style.marginTop=6;
+            // 範囲外の警告のほか、URP Forward で一括描画を止めている説明も出す（長いので折り返す）。
+            this.m_Warning.style.whiteSpace=WhiteSpace.Normal;this.m_Warning.style.maxWidth=420;this.m_Warning.style.unityTextAlign=TextAnchor.UpperRight;right.Add(this.m_Warning);
         }
 
         /// <summary>右の情報パネル（選択した天体）。ポインタを覆うので、パネルの上ではクリックと視点操作を止めます。</summary>
@@ -334,7 +336,8 @@ namespace Omni.SolarSystem{
                 +SolarSystemStrings.Format("status.sunlight",SolarSystemStrings.BodyName(this.m_Director.Lighting.Target),
                     (this.m_Director.Lighting.TargetDistance/PlanetEphemeris.AstronomicalUnitMeters).ToString("0.000",CultureInfo.InvariantCulture));
             this.m_Fps.text=this.m_SmoothedFrameSeconds>0?SolarSystemStrings.Format("status.fps",(1/this.m_SmoothedFrameSeconds).ToString("0.0",CultureInfo.InvariantCulture),(this.m_SmoothedFrameSeconds*1000).ToString("0.0",CultureInfo.InvariantCulture)):"";
-            this.m_Warning.text=clock.RangeLimited?SolarSystemStrings.Get("warn.range"):"";
+            this.m_Warning.text=clock.RangeLimited?SolarSystemStrings.Get("warn.range")
+                :Omni.BatchRendering.OmniForwardLightingNotice.IsActive?Omni.BatchRendering.OmniForwardLightingNotice.Text(SolarSystemStrings.Language==SolarLanguage.Japanese):"";
             this.RefreshBodyButtons();
             this.UpdateScene();
             this.UpdatePanel(now);

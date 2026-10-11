@@ -152,7 +152,8 @@ namespace Omni.CosmicScale{
                 this.m_CaptionScene=d.Scene;
                 this.m_Heading.text=CosmicEventsStrings.Get(scene.TitleId);
                 this.m_Body.text=CosmicEventsStrings.Get(scene.BodyId);
-                this.m_Note.text=CosmicEventsStrings.Get(scene.NoteId);
+                this.m_Note.text=CosmicEventsStrings.Get(scene.NoteId)
+                    +(Omni.BatchRendering.OmniForwardLightingNotice.IsActive?"  "+Omni.BatchRendering.OmniForwardLightingNotice.Text(CosmicStrings.Language==CosmicLanguage.Japanese):"");
             }
             // 文字列は変わったときだけ書きます（毎フレーム書くと配置の計算が走る）。
             string clock=CosmicEventsStrings.Clock(d.Rate);

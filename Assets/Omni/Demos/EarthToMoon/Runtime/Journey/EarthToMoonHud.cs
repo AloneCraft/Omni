@@ -74,7 +74,7 @@ namespace Omni.EarthToMoon{
         [SerializeField]private EarthToMoonDirector m_Director;
         private EarthToMoonWalker m_Walker;
         private VisualElement m_Root,m_Telemetry,m_Veil;
-        private Label m_Mode,m_Chapter,m_Caption,m_Time,m_Metrics,m_Fps;
+        private Label m_Mode,m_Chapter,m_Caption,m_Time,m_Metrics,m_Fps,m_Lighting;
         private EarthToMoonPointerSeek m_Progress;
         private Button m_Sequence;
         private Font m_Font;
@@ -115,6 +115,10 @@ namespace Omni.EarthToMoon{
             // FPS表示だけは明示的な改行で三行表示を維持します。
             this.m_Fps.style.whiteSpace=WhiteSpace.Normal;this.m_Fps.style.unityTextAlign=TextAnchor.UpperRight;this.m_Fps.style.color=new Color(0.4f,0.88f,0.86f);this.m_Root.Add(this.m_Fps);
             this.m_SmoothedFrameSeconds=0;this.m_FpsReadyAt=UnityEngine.Time.realtimeSinceStartupAsDouble+1;this.m_NextFpsUpdate=this.m_FpsReadyAt;
+            // URP Forward で一括描画を止めているときだけ、その理由を右上に出す（標準の URP の制限の説明）。
+            this.m_Lighting=Text("",12);EarthToMoonHudLayout.ConfigureTopRight(this.m_Lighting,150);
+            this.m_Lighting.style.whiteSpace=WhiteSpace.Normal;this.m_Lighting.style.maxWidth=440;this.m_Lighting.style.unityTextAlign=TextAnchor.UpperRight;
+            this.m_Lighting.style.color=new Color(1f,0.78f,0.4f);this.m_Lighting.style.display=DisplayStyle.None;this.m_Root.Add(this.m_Lighting);
             this.m_Chapter=Text("",18);this.m_Chapter.style.position=Position.Absolute;this.m_Chapter.style.left=EarthToMoonHudLayout.FooterHorizontalInset;this.m_Chapter.style.top=145;
             this.m_Chapter.style.flexShrink=0;this.m_Chapter.style.whiteSpace=WhiteSpace.NoWrap;this.m_Root.Add(this.m_Chapter);
             this.m_Caption=Text("",24);EarthToMoonHudLayout.ConfigureCaption(this.m_Caption);
@@ -154,6 +158,9 @@ namespace Omni.EarthToMoon{
             this.UpdateFrameRate();
             if(this.m_Root==null||UnityEngine.Time.realtimeSinceStartupAsDouble<this.m_NextUpdate){return;}
             this.m_NextUpdate=UnityEngine.Time.realtimeSinceStartupAsDouble+0.1;
+            bool lightingNotice=Omni.BatchRendering.OmniForwardLightingNotice.IsActive;
+            this.m_Lighting.style.display=lightingNotice?DisplayStyle.Flex:DisplayStyle.None;
+            if(lightingNotice){this.m_Lighting.text=Omni.BatchRendering.OmniForwardLightingNotice.Text(EarthToMoonText.Japanese);}
             EarthToMoonDefinition d=this.m_Director.Definition;int index=d.IndexAt(this.m_Director.TimeSeconds);
             // 章名と字幕はアセットに焼き込んだ日本語ではなく、章番号から実行環境の言語で引きます。
             this.m_Chapter.text=$"{index+1:00}  /  {d.TitleAt(index)}";
