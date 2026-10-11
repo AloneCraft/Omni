@@ -3,6 +3,7 @@
   "rootNamespace": "Omni.Verification.Tests",
   "references": [
     "OmniVerification.Runtime",
+    "OmniVerification.Brg",
     "OmniVerification.Editor",
     "OmniVerification.Ecs",
     "OmniVerification.Vfx",

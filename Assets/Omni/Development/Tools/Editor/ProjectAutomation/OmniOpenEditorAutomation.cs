@@ -1198,6 +1198,29 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "build-forward-lighting-paths")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.ForwardLightingPathsVerification.Build());
+                return;
+            }
+
+            if (command == "capture-forward-lighting-paths")
+            {
+                string summary = null;
+                UnityEngine.SceneManagement.Scene scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                    Omni.Verification.Editor.ForwardLightingPathsVerification.ScenePath,
+                    UnityEditor.SceneManagement.OpenSceneMode.Single);
+                StartEditorCoroutine(
+                    id,
+                    Omni.Verification.Editor.ForwardLightingPathsVerification.CaptureRoutine(
+                        scene,
+                        System.DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture),
+                        result => summary = (result.valid ? "VALID" : "INVALID") + " " + result.runId + "\n" +
+                            string.Join("\n", result.summary)),
+                    () => summary ?? "Forward lighting paths capture finished without a summary.");
+                return;
+            }
+
             if (command == "capture-shader-graph-samples")
             {
                 string summary = null;

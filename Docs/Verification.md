@@ -39,6 +39,7 @@
 | Shader切替の履歴に残るMaterialのkeywordのうち、Shaderが宣言しないもの（切替中＝Radial有効で実行。`_EMISSION`のErrorログの調査に使った） | `report-material-keyword-mismatch`（`TestResults/MaterialKeywords/keyword-mismatch.txt`） |
 | Shader keyword の方針の検査（`Docs/ShaderVariantPolicy.md`。fork と URP 原本の keyword 集合、手書き Shader の Budget） | `report-shader-keywords`（`TestResults/ShaderKeywords/keyword-report.txt`）、`run-editmode-tests:Omni.Editor.Manager.Tests.OmniShaderKeywordInventoryTests` |
 | Checker Decal専用Sceneの生成 | `build-decal-verification` |
+| Forward／Forward+ の照明の経路（通常の Renderer と素の BRG に、メイン・点・スポットの光と影が当たるか。標準の URP の制限の実証） | `build-forward-lighting-paths`（Scene の生成）、`capture-forward-lighting-paths`（撮影して採点。`Logs/OmniForwardLightingPaths/<RunId>/result.json`。GPU が要るので `-nographics` のバッチでは撮れない。Editor を前面にする） |
 | Functions検証Sceneの共通操作と一覧 | `run-functions-verification-tests`、`build-functions-verification-list`、`install-verification-scene-controls` |
 | 実旧床UV式の独立した比較デモ | `build-legacy-floor-uv-demo`（専用Shaderのみ）、`build-floor-uv-demo-scene`（永続Scene/材質/mesh）、`run-legacy-floor-uv-demo-tests` |
 | DecalのView Scale不変性 | `run-decal-verification-tests` |

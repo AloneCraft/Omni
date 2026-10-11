@@ -168,6 +168,8 @@ MonoBehaviour:
   - m_Group: Isolation
     m_ScenePath: Assets/Omni/Core/Verification/Functions/Isolation/Omni_Test_VfxDecal.unity
   - m_Group: Lighting
+    m_ScenePath: Assets/Omni/Core/Verification/Functions/Lighting/ForwardLightingPaths.unity
+  - m_Group: Lighting
     m_ScenePath: Assets/Omni/Core/Verification/Functions/Lighting/Lightmaps.unity
   - m_Group: Lighting
     m_ScenePath: Assets/Omni/Core/Verification/Functions/Lighting/RealtimeShadows.unity

@@ -3,6 +3,7 @@
   "rootNamespace": "Omni.Verification.Editor",
   "references": [
     "OmniVerification.Runtime",
+    "OmniVerification.Brg",
     "OmniVerification.Vfx",
     "Radial.Runtime",
     "Omni.BatchRendering.Runtime",
