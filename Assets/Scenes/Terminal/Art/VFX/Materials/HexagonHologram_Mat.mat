@@ -21,7 +21,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: HexagonHologram_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: 2c7b14bac93dcac45995ffdabb5f6f54, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 4bd8ce54b8280c34f9259c5a502496bf, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

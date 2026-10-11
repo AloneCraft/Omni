@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: ControlPanel_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: d03c223093a24984b92190bb7a5b2d3b, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 891345890085c794a9399b02e23c2a6f, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

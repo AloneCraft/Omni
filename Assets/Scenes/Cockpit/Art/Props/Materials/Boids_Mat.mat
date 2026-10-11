@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Boids_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: f3377f3ddc4c2456799b163adce969b3, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: effff508701b2a245ac9b829914ffa9b, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

@@ -39,6 +39,10 @@ namespace Omni.Converter{
             public Shader TargetShader;
             public string AssetPath;
             public string StateHash;
+            /// <summary>Built-in専用ShaderをURPのShaderへ移すUpgraderです。不要ならnullです。</summary>
+            public UnityEditor.Rendering.MaterialUpgrader UrpUpgrader;
+            /// <summary>管理Materialの写しをURPのShaderへ移してから対数へ切り替えるならtrueです。</summary>
+            public bool UsesUrpUpgrade=>UrpUpgrader!=null;
         }
 
         public sealed class DiagnosticPlanItem{
@@ -511,6 +515,9 @@ namespace Omni.Converter{
                 // 「診断表示が未復元」で止まる。Original の Shader が変わらない（原因が残っている）記録は従来どおり残す。
                 bool causeReplaced=!missing&&entry.OriginalShader!=null&&
                     entry.OriginalMaterial.shader!=entry.OriginalShader;
+                // Materialは変えていなくても、変換器の側が直って今は変換できる場合も、診断の記録は古い
+                // （例: Built-inのParticle ShaderをURPへ移せるようになった）。外して、次の適用で変換し直させる。
+                causeReplaced=causeReplaced||(!missing&&IsDiagnosticCauseResolved(entry.OriginalMaterial));
                 if(!missing&&!causeReplaced&&entry.ManagedMaterial.shader==entry.DiagnosticShader){
                     continue;
                 }
@@ -529,6 +536,25 @@ namespace Omni.Converter{
                 RadialGlobalRenderSystem.MarkDirty();
             }
             return reconciled;
+        }
+
+        /// <summary>診断表示の記録の件数です。0なら診断の再評価は要りません。</summary>
+        public static int DiagnosticReplacementCount(){
+            OmniMaterialShaderMappingStore store=GetStore(false);
+            return store!=null?store.DiagnosticReplacements.Count:0;
+        }
+
+        /// <summary>
+        /// 診断表示にしたMaterialが、今は診断なしで変換できるかを返します。解析だけで、何も書き換えません
+        /// （利用者のShaderの生成もしません）。
+        /// </summary>
+        private static bool IsDiagnosticCauseResolved(Material original){
+            if(original==null){
+                return false;
+            }
+            Plan plan=Analyze(new[]{original});
+            return plan.IsApplicable&&plan.DiagnosticItems.Count==0&&
+                plan.Items.Count+plan.BuiltInItems.Count>0;
         }
 
         /// <summary>
@@ -985,6 +1011,19 @@ namespace Omni.Converter{
                             AssetPath=path,
                             StateHash=ComputeStateHash(material),
                         });
+                    }else if(OmniBuiltInToUrpUpgrade.TryFind(material.shader,
+                            out UnityEditor.Rendering.MaterialUpgrader urpUpgrader,
+                            out Shader upgradedTarget,out _)){
+                        // Omniの対応表に無いBuilt-in専用Shader。URPのUpgraderでURPのShaderへ移した
+                        // 管理Materialの写しを、対数へ変換します（元のMaterialは書き換えません）。
+                        plan.BuiltInItems.Add(new BuiltInPlanItem{
+                            OriginalMaterial=material,
+                            SourceShader=material.shader,
+                            TargetShader=upgradedTarget,
+                            AssetPath=path,
+                            StateHash=ComputeStateHash(material),
+                            UrpUpgrader=urpUpgrader,
+                        });
                     }else{
                         AddDiagnosticIssue(plan,material,path+
                             ": Built-in Material requires an exact managed replacement; Shader="+
@@ -1282,6 +1321,10 @@ namespace Omni.Converter{
                 managed.parent=null;
             }
             AssetDatabase.CreateAsset(managed,path);
+            if(item.UrpUpgrader!=null){
+                // 先にURPのShaderとProperty名へ移し、その状態から対数Shaderへ切り替えます。
+                OmniBuiltInToUrpUpgrade.Apply(managed,item.UrpUpgrader);
+            }
             OmniMaterialShaderMappingStore.Entry snapshot=Capture(managed,item.TargetShader);
             ApplyShader(managed,item.TargetShader,snapshot);
             EditorUtility.SetDirty(managed);

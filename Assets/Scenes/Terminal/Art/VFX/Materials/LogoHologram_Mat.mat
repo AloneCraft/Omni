@@ -21,7 +21,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: LogoHologram_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: 6df5e214b1ea9af47ad136832f65664c, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: f1d358e0f3a5a5248917b90ad2f5447b, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

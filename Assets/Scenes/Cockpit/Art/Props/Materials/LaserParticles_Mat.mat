@@ -21,7 +21,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: LaserParticles_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: 24b63a3d08b19c54aa4b2cfddf3e5e35, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 64e964039ea87c74ba1a4a508175267b, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

@@ -178,6 +178,76 @@ namespace Omni.Editor.Manager
                 m_ManifestPersistenceWarning = OmniL10n.Tr(
                     "GUID manifestの保存は保留中です。再試行できます。");
             }
+
+            RetryResolvedDiagnostics();
+        }
+
+        private void OnFocus()
+        {
+            RetryResolvedDiagnostics();
+        }
+
+        /// <summary>
+        /// 診断表示（変換エラー）にしたMaterialのうち、今は変換できるものを、この画面を前面にしただけで
+        /// 変換し直します。変換器やShaderを直した後に、標準へ戻して切り替え直す手間をなくすためです。
+        /// 診断の記録が無い、または原因が残っているときは何も書き換えません（解析だけです）。
+        /// </summary>
+        private void RetryResolvedDiagnostics()
+        {
+            if (m_SwitchPending || Application.isPlaying || EditorApplication.isCompiling ||
+                EditorApplication.isUpdating ||
+                OmniMaterialShaderSwitchService.DiagnosticReplacementCount() == 0)
+            {
+                return;
+            }
+
+            ScheduleDelayCall(() =>
+            {
+                if (this == null || m_SwitchPending || Application.isPlaying)
+                {
+                    return;
+                }
+
+                m_SwitchPending = true;
+                try
+                {
+                    int before = OmniMaterialShaderSwitchService.DiagnosticReplacementCount();
+                    var details = new List<string>();
+                    OmniMaterialShaderSwitchService.ReconcileLedger(
+                        OmniMaterialShaderSwitchService.CollectLoadedSceneMaterials(),
+                        OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes, details);
+                    if (OmniMaterialShaderSwitchService.DiagnosticReplacementCount() >= before)
+                    {
+                        return;
+                    }
+
+                    Debug.Log("[OmniManager] " + OmniL10n.Tr(
+                        "Materials shown with the diagnostic Shader can now be converted; converting them again.") +
+                        Environment.NewLine + string.Join(Environment.NewLine, details));
+                    ClearSwitchFailure();
+                    RadialRenderingSwitch.RadialRenderingSwitchResult result =
+                        RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Logarithmic);
+                    UpdateManifestPersistenceWarning(result);
+                    if (!result.Succeeded)
+                    {
+                        m_SwitchFailureReason = result.Reason;
+                        m_SwitchFailureStage = RadialRenderingSwitch.DescribeStage(result.FailedAt);
+                        m_SwitchFailureTarget = result.TargetAsset;
+                        m_SwitchCompletedWithWarnings = result.IsCompleted;
+                    }
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogError("[OmniManager] Retrying diagnostic Materials failed: " + exception);
+                }
+                finally
+                {
+                    m_SwitchPending = false;
+                    InvalidateRadialSwitchState();
+                    RefreshAllTabs();
+                    Repaint();
+                }
+            });
         }
 
         private void OnDisable()

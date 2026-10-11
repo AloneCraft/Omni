@@ -4992,3 +4992,6 @@ msgstr "Material が永続の資産ではありません: {0}。Scene に埋め�
 
 msgid "<Scene-embedded Material '{0}'>"
 msgstr "<Scene に埋め込まれた Material '{0}'>"
+
+msgid "Materials shown with the diagnostic Shader can now be converted; converting them again."
+msgstr "診断表示にしていたMaterialが変換できるようになったので、変換し直します。"

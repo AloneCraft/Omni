@@ -734,6 +734,111 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void Analyze_BuiltInParticleMaterialIsPlannedThroughUrpUpgradeNotDiagnostic()
+        {
+            Material builtIn=Resources.GetBuiltinResource<Material>("Default-ParticleSystem.mat");
+            Assert.That(builtIn,Is.Not.Null);
+            Assert.That(builtIn.shader.name,Is.EqualTo("Particles/Standard Unlit"));
+            Shader urpParticlesUnlit=Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            Assert.That(urpParticlesUnlit,Is.Not.Null);
+            OmniShaderCatalogResolver.SetPairForTests(urpParticlesUnlit,this.m_Target);
+
+            OmniMaterialShaderSwitchService.Plan plan=
+                OmniMaterialShaderSwitchService.Analyze(new[] { builtIn });
+
+            Assert.That(plan.IsApplicable,Is.True,string.Join("\n",plan.Issues));
+            Assert.That(plan.DiagnosticItems,Is.Empty);
+            Assert.That(plan.BuiltInItems,Has.Count.EqualTo(1));
+            Assert.That(plan.BuiltInItems[0].OriginalMaterial,Is.SameAs(builtIn));
+            Assert.That(plan.BuiltInItems[0].TargetShader,Is.SameAs(this.m_Target));
+            Assert.That(plan.BuiltInItems[0].UsesUrpUpgrade,Is.True);
+        }
+
+        [Test]
+        public void Apply_BuiltInParticleMaterialUpgradesManagedCopyAndKeepsOriginalUntouched()
+        {
+            Material builtIn=Resources.GetBuiltinResource<Material>("Default-ParticleSystem.mat");
+            Shader originalShader=builtIn.shader;
+            Shader urpParticlesUnlit=Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            OmniShaderCatalogResolver.SetPairForTests(urpParticlesUnlit,this.m_Target);
+            GameObject holder=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Renderer renderer=holder.GetComponent<Renderer>();
+            renderer.sharedMaterial=builtIn;
+            try
+            {
+                OmniMaterialShaderSwitchService.Plan plan=
+                    OmniMaterialShaderSwitchService.Analyze(new[] { builtIn });
+                Assert.That(plan.BuiltInItems,Has.Count.EqualTo(1),string.Join("\n",plan.Issues));
+
+                OmniMaterialShaderSwitchService.Result applied=
+                    OmniMaterialShaderSwitchService.Apply(plan);
+                Assert.That(applied.Succeeded,Is.True,applied.Reason);
+                Material managed=renderer.sharedMaterial;
+                Assert.That(managed,Is.Not.SameAs(builtIn));
+                Assert.That(managed.shader,Is.SameAs(this.m_Target));
+                Assert.That(builtIn.shader,Is.SameAs(originalShader),
+                    "The original built-in Material must not be modified.");
+
+                OmniMaterialShaderSwitchService.Result restored=
+                    OmniMaterialShaderSwitchService.RevertAll(false);
+                Assert.That(restored.Succeeded,Is.True,restored.Reason);
+                Assert.That(renderer.sharedMaterial,Is.SameAs(builtIn));
+            }
+            finally
+            {
+                OmniMaterialShaderSwitchService.RevertAll(false);
+                Object.DestroyImmediate(holder);
+            }
+        }
+
+        [Test]
+        public void ReconcileLedger_ReleasesDiagnosticOnlyWhenItsCauseIsResolvedThenConvertsAgain()
+        {
+            Material builtIn=Resources.GetBuiltinResource<Material>("Default-ParticleSystem.mat");
+            Shader urpParticlesUnlit=Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            GameObject holder=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Renderer renderer=holder.GetComponent<Renderer>();
+            renderer.sharedMaterial=builtIn;
+            var details=new List<string>();
+            try
+            {
+                // 対数版が登録されていない間は診断表示になる。
+                OmniMaterialShaderSwitchService.Plan diagnosticPlan=
+                    OmniMaterialShaderSwitchService.Analyze(new[] { builtIn });
+                Assert.That(diagnosticPlan.DiagnosticItems,Has.Count.EqualTo(1));
+                Assert.That(OmniMaterialShaderSwitchService.Apply(diagnosticPlan).Succeeded,Is.True);
+                Assert.That(this.m_Store.DiagnosticReplacements,Has.Count.EqualTo(1));
+
+                // 原因が残っている間は、記録を外さず何も変えない。
+                Assert.That(OmniMaterialShaderSwitchService.ReconcileLedger(
+                    new[] { builtIn },OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes,details),
+                    Is.Zero);
+                Assert.That(this.m_Store.DiagnosticReplacements,Has.Count.EqualTo(1));
+                Assert.That(renderer.sharedMaterial,Is.Not.SameAs(builtIn));
+
+                // 変換器の側が直って変換できるようになったら、記録を外して元の参照へ戻す。
+                OmniShaderCatalogResolver.SetPairForTests(urpParticlesUnlit,this.m_Target);
+                Assert.That(OmniMaterialShaderSwitchService.ReconcileLedger(
+                    new[] { builtIn },OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes,details),
+                    Is.EqualTo(1));
+                Assert.That(this.m_Store.DiagnosticReplacements,Is.Empty);
+                Assert.That(renderer.sharedMaterial,Is.SameAs(builtIn));
+
+                OmniMaterialShaderSwitchService.Plan convertPlan=
+                    OmniMaterialShaderSwitchService.Analyze(new[] { builtIn });
+                Assert.That(convertPlan.DiagnosticItems,Is.Empty);
+                Assert.That(convertPlan.BuiltInItems,Has.Count.EqualTo(1));
+                Assert.That(OmniMaterialShaderSwitchService.Apply(convertPlan).Succeeded,Is.True);
+                Assert.That(renderer.sharedMaterial.shader,Is.SameAs(this.m_Target));
+            }
+            finally
+            {
+                OmniMaterialShaderSwitchService.RevertAll(false);
+                Object.DestroyImmediate(holder);
+            }
+        }
+
+        [Test]
         public void Analyze_PackageMaterialUsesManagedReplacementPlan()
         {
             {

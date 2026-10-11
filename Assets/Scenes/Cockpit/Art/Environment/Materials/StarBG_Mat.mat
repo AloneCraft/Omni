@@ -21,7 +21,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: StarBG_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: 7659f79bf1e5c42b19c17535b0166686, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: bfbd5f35ef214ce4e9131b4c87fea164, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
