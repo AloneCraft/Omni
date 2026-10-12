@@ -506,56 +506,121 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>
+        /// 外部Observer（比較表示、基準カメラRを中心に写像）でも、MMBドラッグでPivotがカーソルの移動量へ
+        /// 1:1で追従します（このとき表面Pickingは使えず、Pivotがアンカーになります）。
+        /// </summary>
         [UnityTest]
-        public IEnumerator CameraRelativeMiddlePan_UsesUnityNativeScreenDelta()
+        public IEnumerator ExternalObserverMiddlePan_SynchronizesPivotWithCursor() =>
+            VerifyExternalObserverMiddlePan();
+
+        private IEnumerator VerifyExternalObserverMiddlePan()
         {
             SceneView view = SceneView.lastActiveSceneView;
             Assert.That(view, Is.Not.Null);
+            OmniViewState previousState = OmniViewStateRegistry.GetOrCreate(view);
+            Tool previousTool = Tools.current;
+            Quaternion previousRotation = view.rotation;
+            Vector3 previousPivot = view.pivot;
+            float previousSize = view.size;
+            bool previousOrtho = view.orthographic;
+            bool previousMaximized = view.maximized;
+            bool previousHidden = previousState.OverlayHidden;
+            bool previousObserver = previousState.UseGameCameraAsWarpCenter;
+            bool previousComparison = previousState.ComparisonMode;
+            SceneViewWarpMode previousMode = previousState.SceneViewMode;
+            bool previousOrthoLog = previousState.OrthoLogGridEnabled;
+            Camera previousWarpCamera = previousState.WarpCameraOverride;
+            bool previousExplore = previousState.ExploreFromSceneView;
+            Object[] previousSelection = Selection.objects;
+            bool hasPreviousEye =
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    view, out Omni.Logical.Position3 previousEye);
+
+            EditorSceneManager.OpenScene(
+                "Assets/Omni/Development/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity");
+            // 標準状態で保存されたSceneを、Radialで操作するために切り替えます。
+            RadialLoadedScenesScope radial = RadialLoadedScenesScope.Enter();
+            view = SceneView.lastActiveSceneView;
+            Assert.That(view, Is.Not.Null);
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
-            Quaternion oldRotation = view.rotation;
-            Vector3 oldPivot = view.pivot;
-            float oldSize = view.size;
-            bool oldOrtho = view.orthographic;
-            bool oldMaximized = view.maximized;
-            Tool oldTool = Tools.current;
-            bool oldObserver = state.UseGameCameraAsWarpCenter;
-            bool oldComparison = state.ComparisonMode;
-            Camera oldWarpCamera = state.WarpCameraOverride;
-            SceneViewWarpMode oldMode = state.SceneViewMode;
-            Object[] oldSelection = Selection.objects;
-            bool hasOldEye =
-                Omni.Logical.SceneViewViewportController.TryGetLogicalNavigationEye(
-                    view, out Omni.Logical.Position3 oldEye);
-            GameObject referenceObject = new("__OmniCameraRelativePanReference");
-            GameObject target = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            target.name = "__OmniCameraRelativePanTarget";
 
             try
             {
-                Camera referenceCamera = referenceObject.AddComponent<Camera>();
-                referenceCamera.depth = 1000f;
-                referenceObject.AddComponent<RadialCamera>();
-                referenceObject.transform.SetPositionAndRotation(
-                    new Vector3(0f, 0f, -10f), Quaternion.identity);
-                target.transform.position = Vector3.zero;
-                target.AddComponent<Omni.Logical.Transform>();
-                Selection.activeGameObject = target;
-
-                state.SceneViewMode = SceneViewWarpMode.Radial;
-                state.WarpCameraOverride = referenceCamera;
-                state.ExploreFromSceneView = true;
                 view.maximized = true;
-                Tools.current = Tool.None;
-                view.orthographic = false;
-                view.LookAtDirect(Vector3.zero, Quaternion.identity, 8f);
-                Assert.That(
-                    Omni.Logical.SceneViewViewportController.TryRecenterPivot(
-                        view, Omni.Logical.Position3.Zero, 8f),
-                    Is.True);
-                state.WarpCameraOverride = referenceCamera;
-                state.ExploreFromSceneView = false;
                 view.Focus();
+                Tools.current = Tool.None;
+                state.OverlayHidden = false;
+                state.SceneViewMode = SceneViewWarpMode.Radial;
+                state.OrthoLogGridEnabled = false;
+                state.WarpCameraOverride = RequireRadialSettingsSource();
+                state.ExploreFromSceneView = false;
+                state.ComparisonMode = true;
+                view.orthographic = false;
+                view.LookAtDirect(Vector3.zero, Quaternion.identity, 20f);
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(view, true);
+                Selection.activeObject = null;
+
+                Assert.That(
+                    GlobalObjectId.TryParse(
+                        "GlobalObjectId_V1-2-6e8c34b876e3a7c4e88ad82e53ba7d50-858665308-0",
+                        out GlobalObjectId targetId),
+                    Is.True);
+                GameObject target =
+                    GlobalObjectId.GlobalObjectIdentifierToObjectSlow(targetId) as GameObject;
+                Assert.That(target, Is.Not.Null);
+
+                // 基準カメラRから対象へ向かう線上にEyeを置いて対象を正面に見る。
+                // 写像後のカメラ相対の奥行きは約1（距離が2倍になるごとに写像距離が1進む）で、
+                // 対象がRの線形域の外にあっても、Rから離れた圧縮域の表面点を測れる。
+                Assert.That(
+                    Omni.Logical.WarpCameraSelection.TryResolveEffectiveRadialCenter(
+                        state, view, Omni.Logical.SceneViewRenderContext.None,
+                        out Omni.Logical.Position3 center),
+                    Is.True);
+                Assert.That(
+                    OmniApproachDriver.TryResolveNavigationTarget(
+                        view, target, out OmniNavigationTarget navigationTarget),
+                    Is.True);
+                Assert.That(
+                    Omni.Logical.Position3.TryDifference(
+                        navigationTarget.Position, center,
+                        out Omni.Logical.Vector3 toTarget),
+                    Is.True);
+                Assert.That(
+                    toTarget.TryToFloat3(out Unity.Mathematics.float3 toTargetFloat),
+                    Is.True);
+                Vector3 direction =
+                    new Vector3(toTargetFloat.x, toTargetFloat.y, toTargetFloat.z).normalized;
+                Assert.That(
+                    direction.sqrMagnitude, Is.GreaterThan(0.5f),
+                    "R must not coincide with the target.");
+                Quaternion lookRotation = Quaternion.LookRotation(
+                    direction, Mathf.Abs(direction.y) > 0.99f ? Vector3.forward : Vector3.up);
+                // 対象の直径の2倍手前（Rと対象の中間より近ければその位置）に置き、対象を確実に描く。
+                float targetDistance = new Vector3(
+                    toTargetFloat.x, toTargetFloat.y, toTargetFloat.z).magnitude;
+                float backOff = 0.5f * targetDistance;
+                if (navigationTarget.Diameter.TryToDouble(out double targetDiameter) &&
+                    targetDiameter > 0d)
+                {
+                    backOff = Mathf.Min(backOff, 2f * (float)targetDiameter);
+                }
+                Assert.That(
+                    Omni.Logical.Scalar.TryFromFloat(
+                        1f - (backOff / targetDistance), out Omni.Logical.Scalar half),
+                    Is.True);
+                Assert.That(
+                    Omni.Logical.Vector3.TryScale(toTarget, half, out Omni.Logical.Vector3 halfWay),
+                    Is.True);
+                Assert.That(
+                    Omni.Logical.Position3.TryAdd(
+                        center, halfWay, out Omni.Logical.Position3 eye),
+                    Is.True);
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                        view, eye, lookRotation, preferObserverWarped: true),
+                    Is.True);
                 for (int frame = 0; frame < 4; frame++)
                 {
                     view.Repaint();
@@ -563,30 +628,40 @@ namespace Omni.Editor.Manager.Tests
                 }
 
                 Assert.That(
+                    global::Omni.RadialGlobalRenderSystem.TryGetViewportVeto(out string vetoReason),
+                    Is.False,
+                    "The virtual viewport must be active: " + vetoReason);
+                Assert.That(
                     OmniSceneNavigationGestureRouter.ResolvePanPolicy(view, state),
-                    Is.EqualTo(OmniNavigationPanPolicy.CameraRelativeNative));
+                    Is.EqualTo(OmniNavigationPanPolicy.ObserverRadialPerspective));
                 Assert.That(
                     Omni.Logical.SceneViewViewportController.TryGetLogicalNavigationEye(
                         view, out Omni.Logical.Position3 beforeEye),
                     Is.True);
-                Assert.That(
-                    Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
-                        view, out var beforeState),
-                    Is.True);
-                Assert.That(
-                    OmniNavigationProjection.TryProject(
-                        view, state, Omni.Logical.Position3.Zero,
-                        out _, out Vector2 beforeGui, out _),
-                    Is.True);
                 Quaternion beforeRotation = view.rotation;
                 float beforeSize = view.size;
-                Vector3 beforePivot = view.pivot;
-                Vector3 beforeTargetPosition = target.transform.position;
 
                 float pixelsPerPoint = Mathf.Max(0.0001f, EditorGUIUtility.pixelsPerPoint);
                 Vector2 start = new(
                     view.camera.pixelWidth * 0.5f / pixelsPerPoint,
                     view.camera.pixelHeight * 0.5f / pixelsPerPoint);
+
+                // 押下点の最前面表面を、MouseDownと同じ経路で確定する。表面点が押下カーソルの
+                // 位置に描かれていなければ、Pan以前に写像空間の取り違えがある。
+                Assert.That(
+                    OmniNavigationAnchorResolver.TryResolvePan(
+                        view, state, start, out OmniNavigationAnchor surface,
+                        out OmniPointerSurfaceStatus surfaceStatus),
+                    Is.True);
+                Vector2 beforeGui = surface.GuiPosition;
+                if (surfaceStatus == OmniPointerSurfaceStatus.Hit)
+                {
+                    Assert.That(
+                        Vector2.Distance(beforeGui, start * pixelsPerPoint),
+                        Is.LessThanOrEqualTo(1.5f),
+                        "The picked surface point must be drawn under the cursor.");
+                }
+
                 Vector2 requestedGuiDelta = new(72f, 36f);
                 bool completed = false;
                 bool succeeded = false;
@@ -612,66 +687,61 @@ namespace Omni.Editor.Manager.Tests
                     yield return null;
                 }
 
+                // 押下した表面点の現在GUI位置が、押下GUI位置 + カーソル総移動量（描画ピクセル）に一致する。
                 Assert.That(
                     OmniNavigationProjection.TryProject(
-                        view, state, Omni.Logical.Position3.Zero,
+                        view, state, surface.Position,
                         out _, out Vector2 afterGui, out _),
                     Is.True);
                 Vector2 actualGuiDelta = afterGui - beforeGui;
+                Vector2 expectedGuiDelta = requestedGuiDelta * pixelsPerPoint;
+                float syncError = Vector2.Distance(actualGuiDelta, expectedGuiDelta);
                 TestContext.WriteLine(
-                    "Camera-relative native MMB: requested=" + requestedGuiDelta +
-                    ", actual=" + actualGuiDelta +
-                    ", pivot=" + beforePivot + " -> " + view.pivot +
+                    "External observer MMB: anchor=" + surface.Source +
+                    ", status=" + surfaceStatus + ", expected=" + expectedGuiDelta +
+                    ", actual=" + actualGuiDelta + ", error=" + syncError +
                     ", report=" + report);
                 Assert.That(
-                    Vector2.Dot(actualGuiDelta, requestedGuiDelta),
-                    Is.GreaterThan(0f),
-                    "actual=" + actualGuiDelta + ", pivot=" + beforePivot +
-                    " -> " + view.pivot + ", report=" + report);
-                Assert.That(actualGuiDelta.magnitude, Is.GreaterThan(10f), report);
+                    syncError,
+                    Is.LessThanOrEqualTo(1.5f),
+                    "anchor=" + surface.Source + ", status=" + surfaceStatus +
+                    ", expected=" + expectedGuiDelta + ", actual=" + actualGuiDelta +
+                    ", report=" + report);
                 Assert.That(view.rotation, Is.EqualTo(beforeRotation));
                 Assert.That(view.size, Is.EqualTo(beforeSize));
-                Assert.That(target.transform.position, Is.EqualTo(beforeTargetPosition));
                 Assert.That(OmniSceneNavigationGestureRouter.IsGestureActive(view), Is.False);
-
                 Assert.That(
                     Omni.Logical.SceneViewViewportController.TryGetLogicalNavigationEye(
                         view, out Omni.Logical.Position3 afterEye),
                     Is.True);
-                Assert.That(
-                    Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
-                        view, out var afterState),
-                    Is.True);
-                Assert.That(
-                    Omni.Logical.Position3.TryDifference(
-                        afterEye, beforeEye, out Omni.Logical.Vector3 eyeDelta),
-                    Is.True);
-                Assert.That(
-                    Omni.Logical.Position3.TryDifference(
-                        afterState.FocusPivot, beforeState.FocusPivot,
-                        out Omni.Logical.Vector3 focusDelta),
-                    Is.True);
-                Assert.That(focusDelta, Is.EqualTo(eyeDelta));
+                Assert.That(afterEye, Is.Not.EqualTo(beforeEye), "The Eye must have moved.");
             }
             finally
             {
-                OmniSceneNavigationGestureRouter.ResetAll();
-                Selection.objects = oldSelection;
-                state.WarpCameraOverride = oldWarpCamera;
-                state.UseGameCameraAsWarpCenter = oldObserver;
-                state.ComparisonMode = oldComparison;
-                state.SceneViewMode = oldMode;
-                view.orthographic = oldOrtho;
-                view.LookAtDirect(oldPivot, oldRotation, oldSize);
-                if (hasOldEye)
+                radial.Dispose();
+                OmniSceneNavigationGestureRouter.CloseNavigatorGateWithoutPersisting(view);
+                Selection.objects = previousSelection;
+                Tools.current = previousTool;
+                state.WarpCameraOverride = previousWarpCamera;
+                state.ExploreFromSceneView = previousExplore;
+                state.UseGameCameraAsWarpCenter = previousObserver;
+                state.ComparisonMode = previousComparison;
+                state.SceneViewMode = previousMode;
+                state.OverlayHidden = previousHidden;
+                state.OrthoLogGridEnabled = previousOrthoLog;
+                view.orthographic = previousOrtho;
+                view.rotation = previousRotation;
+                view.size = previousSize;
+                view.pivot = previousPivot;
+                if (hasPreviousEye)
                 {
                     Omni.Logical.SceneViewViewportController.TryMoveCamera(
-                        view, oldEye, oldRotation, oldObserver);
+                        view, previousEye, previousRotation, previousObserver);
                 }
-                view.maximized = oldMaximized;
-                Tools.current = oldTool;
-                Object.DestroyImmediate(target);
-                Object.DestroyImmediate(referenceObject);
+
+                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(view, !previousHidden);
+                view.maximized = previousMaximized;
+                view.Repaint();
             }
         }
 

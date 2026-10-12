@@ -626,6 +626,33 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>
+        /// 外部Observerの透視表示で、カメラを写像空間の画面平面上で総差分だけ動かしたEyeを解きます。
+        /// </summary>
+        /// <remarks>
+        /// 外部Observerでは物体もEyeも基準カメラ<paramref name="center"/>を中心に写像されるため、
+        /// カメラ相対の表示位置は <c>map(物体-R) - map(Eye-R)</c> です。表面点の画面位置を保つには
+        /// Eyeの写像値を <paramref name="mappedCameraDelta"/> だけ動かせばよく、開始Eyeから
+        /// 絶対位置で解くのでMouseDragの分割回数や累積誤差に影響されません。写像の可逆範囲を越える
+        /// 総差分は <see cref="TryResolveRadialPanRelative"/> が最後の有効位置で止めます。
+        /// </remarks>
+        internal static bool TryResolveObserverPanDestination(
+            in RadialSettings curve,
+            in Omni.Logical.Position3 center,
+            in Omni.Logical.Position3 startEye,
+            Vector3 mappedCameraDelta,
+            out Omni.Logical.Position3 destinationEye)
+        {
+            destinationEye = startEye;
+            return Omni.Logical.Position3.TryDifference(
+                       startEye, center, out Omni.Logical.Vector3 eyeRelative) &&
+                TryResolveRadialPanRelative(
+                    curve, eyeRelative, mappedCameraDelta,
+                    out Omni.Logical.Vector3 resolvedEyeRelative) &&
+                Omni.Logical.Position3.TryAdd(
+                    center, resolvedEyeRelative, out destinationEye);
+        }
+
+        /// <summary>
         /// Radial写像後の総差分を、開始時の相対Logical位置から正確に逆写像します。
         /// </summary>
         /// <remarks>

@@ -313,7 +313,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void ResolvePanPolicy_SeparatesCameraRelativeFromSelfCenteredRadial()
+        public void ResolvePanPolicy_SeparatesObserverFromSelfCenteredRadial()
         {
             SceneView view = ScriptableObject.CreateInstance<SceneView>();
             var sourceObject = new GameObject("Pan Policy Radial Source");
@@ -330,10 +330,17 @@ namespace Omni.Editor.Manager.Tests
                     OmniSceneNavigationGestureRouter.ResolvePanPolicy(view, state),
                     Is.EqualTo(OmniNavigationPanPolicy.SelfCenteredLogical));
 
+                // 外部Observerの透視はカーソルへ1:1で追従する自前のPan、正投影だけUnity標準へ委譲します。
                 state.ExploreFromSceneView = false;
                 Assert.That(
                     OmniSceneNavigationGestureRouter.ResolvePanPolicy(view, state),
+                    Is.EqualTo(OmniNavigationPanPolicy.ObserverRadialPerspective));
+
+                view.camera.orthographic = true;
+                Assert.That(
+                    OmniSceneNavigationGestureRouter.ResolvePanPolicy(view, state),
                     Is.EqualTo(OmniNavigationPanPolicy.CameraRelativeNative));
+                view.camera.orthographic = false;
 
                 state.WarpCameraOverride = null;
                 Assert.That(
@@ -538,6 +545,77 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(mappedResolved.x, Is.EqualTo(mappedStart.x - 1f).Within(1e-4f));
             Assert.That(mappedResolved.y, Is.EqualTo(mappedStart.y).Within(1e-4f));
             Assert.That(mappedResolved.z, Is.EqualTo(mappedStart.z).Within(1e-4f));
+        }
+
+        [Test]
+        public void ObserverPanDestination_MovesAnchorByTheMappedScreenDelta()
+        {
+            // 外部Observerは物体もEyeも基準カメラRを中心に写像する。非線形域（R から 1e6 m）でも、
+            // カメラ相対の表示位置 map(物体-R) - map(Eye-R) が総差分ぶんだけ動くこと。
+            RadialSettings curve = new RadialSettings(0f);
+            Omni.Logical.Position3 center = Omni.Logical.Position3.Zero;
+            Omni.Logical.Position3 startEye = new(new Omni.Logical.Vector3(
+                Parse("1e6"), Omni.Logical.Scalar.Zero, Parse("-2e3")));
+            Omni.Logical.Position3 anchor = new(new Omni.Logical.Vector3(
+                Parse("1.2e6"), Parse("30"), Parse("5e3")));
+            Vector3 cameraDelta = new(-1f, 0.5f, 0.25f);
+
+            Assert.That(
+                TryCameraRelative(curve, center, anchor, startEye, out Vector3 before),
+                Is.True);
+            Assert.That(
+                OmniNavigationMath.TryResolveObserverPanDestination(
+                    curve, center, startEye, cameraDelta,
+                    out Omni.Logical.Position3 destination),
+                Is.True);
+            Assert.That(
+                TryCameraRelative(curve, center, anchor, destination, out Vector3 after),
+                Is.True);
+
+            // カメラが cameraDelta 動くと、表示上の表面点は逆向きに同じ量だけ動く。
+            Vector3 anchorMotion = after - before;
+            Assert.That(anchorMotion.x, Is.EqualTo(-cameraDelta.x).Within(1e-2f));
+            Assert.That(anchorMotion.y, Is.EqualTo(-cameraDelta.y).Within(1e-2f));
+            Assert.That(anchorMotion.z, Is.EqualTo(-cameraDelta.z).Within(1e-2f));
+        }
+
+        [Test]
+        public void ObserverPanDestination_ZeroDeltaKeepsTheStartEye()
+        {
+            RadialSettings curve = new RadialSettings(0f);
+            Omni.Logical.Position3 center = Omni.Logical.Position3.Zero;
+            Omni.Logical.Position3 startEye = new(new Omni.Logical.Vector3(
+                Parse("3e5"), Parse("-4e5"), Parse("1e3")));
+
+            Assert.That(
+                OmniNavigationMath.TryResolveObserverPanDestination(
+                    curve, center, startEye, Vector3.zero,
+                    out Omni.Logical.Position3 destination),
+                Is.True);
+            Assert.That(destination, Is.EqualTo(startEye));
+        }
+
+        private static bool TryCameraRelative(
+            in RadialSettings curve,
+            in Omni.Logical.Position3 center,
+            in Omni.Logical.Position3 target,
+            in Omni.Logical.Position3 eye,
+            out Vector3 relative)
+        {
+            relative = Vector3.zero;
+            if (!Omni.Logical.Position3.TryDifference(
+                    target, center, out Omni.Logical.Vector3 targetRelative) ||
+                !Omni.Logical.Position3.TryDifference(
+                    eye, center, out Omni.Logical.Vector3 eyeRelative) ||
+                !curve.TryMap(targetRelative, out Unity.Mathematics.float3 mappedTarget) ||
+                !curve.TryMap(eyeRelative, out Unity.Mathematics.float3 mappedEye))
+            {
+                return false;
+            }
+
+            Unity.Mathematics.float3 difference = mappedTarget - mappedEye;
+            relative = new Vector3(difference.x, difference.y, difference.z);
+            return true;
         }
 
         [Test]

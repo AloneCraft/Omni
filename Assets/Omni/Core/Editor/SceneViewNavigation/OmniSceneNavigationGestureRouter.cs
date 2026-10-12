@@ -28,6 +28,8 @@ namespace Omni.Editor.SceneViewNavigation
     {
         SelfCenteredLogical,
         LogOrthographic,
+        /// <summary>基準カメラRを中心に写像する外部Observerの透視表示。表面点をカーソルへ1:1で追従させます。</summary>
+        ObserverRadialPerspective,
         CameraRelativeNative,
         UnityNative,
     }
@@ -440,7 +442,11 @@ namespace Omni.Editor.SceneViewNavigation
 
             if (viewState.IsRadialSceneViewActive && !viewState.ExploreFromSceneView)
             {
-                return OmniNavigationPanPolicy.CameraRelativeNative;
+                // 外部Observerの透視は、写像空間で表面点をカーソルへ追従させます。
+                // 正投影だけはUnity標準Panへ委譲します。
+                return sceneView.camera.orthographic
+                    ? OmniNavigationPanPolicy.CameraRelativeNative
+                    : OmniNavigationPanPolicy.ObserverRadialPerspective;
             }
 
             if (OmniNavigationProjection.IsLogOrthographic(sceneView, viewState))
@@ -640,6 +646,16 @@ namespace Omni.Editor.SceneViewNavigation
             gesture.SelfCenteredRadialPerspective =
                 gesture.Radial && !gesture.Orthographic &&
                 viewState.ExploreFromSceneView;
+            if (kind == OmniNavigationGestureKind.Pan &&
+                gesture.Observer && !gesture.Orthographic)
+            {
+                // 外部Observerの写像中心は開始時のRで固定し、MouseDragごとに読み直しません。
+                gesture.HasObserverCenter =
+                    Omni.Logical.WarpCameraSelection.TryResolveEffectiveRadialCenter(
+                        viewState, sceneView,
+                        Omni.Logical.SceneViewRenderContext.None,
+                        out gesture.ObserverCenter);
+            }
 
             if (camera.orthographic &&
                 OmniOrthoNavigationFrame.TryCreate(sceneView, viewState, out OmniOrthoNavigationFrame frame))
@@ -922,8 +938,13 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             Omni.Logical.Position3 finalEye = desiredEye;
+            // 自己中心Radialと外部Observerは、写像空間で表示平面を保つ解を直接得ています。
+            // 論理空間の平面へ拘束すると、遠方で表面点がカーソルから外れます。
+            bool solvedInMappedSpace =
+                gesture.SelfCenteredRadialPerspective ||
+                (gesture.Observer && !gesture.Orthographic);
             if (!gesture.HasOrthoLogFrame &&
-                !gesture.SelfCenteredRadialPerspective &&
+                !solvedInMappedSpace &&
                 !OmniNavigationMath.TryConstrainPanToPlane(
                     gesture.StartEye,
                     desiredEye,
@@ -1001,7 +1022,8 @@ namespace Omni.Editor.SceneViewNavigation
         /// MMB Panの表示空間差分を、開始時の論理Eyeを基準とした絶対位置へ戻します。
         /// </summary>
         /// <remarks>
-        /// 外部ObserverのRadial表示では開始時の写像値を一度だけ逆写像します。
+        /// 外部ObserverのRadial表示では、物理カメラ位置が <c>R_phys + map(Eye - R)</c> なので、
+        /// 開始Eyeの写像値へ画面平面の総移動量を一度だけ加えて逆写像します。
         /// 自己中心Radial Perspectiveは方向保存を使う論理平面の直接解法へ先に分岐するため、
         /// この経路には入りません。
         /// </remarks>
@@ -1027,9 +1049,12 @@ namespace Omni.Editor.SceneViewNavigation
 
             if (gesture.Observer)
             {
-                // CameraRelativeNativeはMouseDownで捕捉せずUnity標準へ委譲するため、
-                // Scene対数表示用のRadial逆写像へ到達させません。
-                return false;
+                // 表面点はカメラ相対の写像空間で動きます。アンカーではなくEye自身を、
+                // 基準カメラRを中心に写像してから総移動量を加えます（TryResolveObserverModeGizmoPivotと同じ規約）。
+                return gesture.HasObserverCenter &&
+                    OmniNavigationMath.TryResolveObserverPanDestination(
+                        gesture.Curve, gesture.ObserverCenter, gesture.StartEye,
+                        physicalDelta, out desiredEye);
             }
 
             var curve = gesture.Curve;
@@ -2801,6 +2826,9 @@ namespace Omni.Editor.SceneViewNavigation
             internal RadialSettings Curve;
             internal bool Radial;
             internal bool Observer;
+            /// <summary>ジェスチャー開始時の基準カメラR（外部Observerの写像中心）です。</summary>
+            internal Omni.Logical.Position3 ObserverCenter;
+            internal bool HasObserverCenter;
             internal bool SelfCenteredRadialPerspective;
             internal Camera StartWarpCamera;
             internal SceneViewWarpMode StartSceneViewMode;
