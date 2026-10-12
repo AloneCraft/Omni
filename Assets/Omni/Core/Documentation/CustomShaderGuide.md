@@ -182,6 +182,7 @@ Consoleで探すには、行頭が`[OmniShaderGen]`の行が主な出力先で�
 
 - `Assets/`の下と、埋め込み／ローカルpackage（Package Managerの`source`がEmbeddedかLocal）の`.shader`と`.shadergraph`。
 - 次は対象外です: 変換保証表で分類済みの標準URPなどのShader、同梱カタログの対になるShader、変換の対象外のShader（生成物の`Assets/Radial`、Omni本体のRadialとSharders）、Omni本体とデモのShader、埋め込み／ローカル以外のpackage。
+- Radialの変換を自前で宣言したShader（`_RadialGlobal_UseRadialTransform`をPropertyに持つ上級経路。`Assets/`の下にあっても同じ）も対象外です。Shadersタブでは「Native」と表示され、AI変換の判定（J1〜J6）は出ません。Omniは、このShaderの深度・照明の契約を検査しません。
 
 対象のShaderの行だけに、状態アイコンと「AI 変換依頼」の欄が出ます。Materialsタブで選んだMaterialの元のShaderが対象のときは、詳細欄に「ShadersタブでAI変換を依頼」ボタンが出て、Shadersタブの該当行へ移ります（一覧に無ければ「Assets全体」で走査し直します）。Manager上部の通知には、依頼中と未確認が1件以上あるとき「AI依頼中 n件 / 変換済み・未確認 n件」が出ます。
 

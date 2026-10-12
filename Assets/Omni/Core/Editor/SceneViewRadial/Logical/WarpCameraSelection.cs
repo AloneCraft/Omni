@@ -28,6 +28,7 @@ namespace Omni.Logical
         public static string NoRadialCameraChoiceLabel => OmniL10n.Tr("Standard Camera");
 
         private static readonly List<Camera> s_Candidates = new();
+        private static readonly List<RadialCamera> s_Drivers = new();
 
         /// <summary>指定したScene Viewが設定元として選択した実カメラを返します。</summary>
         /// <returns>有効な設定元カメラ。未選択または失効時は<c>null</c>。</returns>
@@ -94,17 +95,20 @@ namespace Omni.Logical
             s_Candidates.Clear();
             // 順序は直後のSortByInitialSelectionOrderで決めるため、取得順に依存しない
             // （FindObjectsSortMode付きのオーバーロードはUnity 6.5で非推奨）。
-            RadialCamera[] drivers = Object.FindObjectsByType<RadialCamera>(
-                FindObjectsInactive.Include);
-            for (int index = 0; index < drivers.Length; index++)
+            // 自動付与のRadialCameraはDontSaveInEditorでFindObjectsByType<RadialCamera>に出ないため、
+            // Cameraを経由して探します。
+            s_Drivers.Clear();
+            RadialCamera.FindAll(s_Drivers, FindObjectsInactive.Include);
+            for (int index = 0; index < s_Drivers.Count; index++)
             {
-                RadialCamera driver = drivers[index];
+                RadialCamera driver = s_Drivers[index];
                 if (driver != null && driver.TryGetComponent(out Camera camera) &&
                     IsSelectableWarpCamera(camera))
                 {
                     s_Candidates.Add(camera);
                 }
             }
+            s_Drivers.Clear();
             SortByInitialSelectionOrder(s_Candidates);
             for (int i = 0; i < s_Candidates.Count; i++)
             {

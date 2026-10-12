@@ -428,6 +428,18 @@ namespace Omni.Editor.Manager.Tests
         // ── IsUserOwnedCustom ──
 
         [Test]
+        public void IsUserOwnedCustom_NativeRadialShaderIsNotOwnedCustom()
+        {
+            // 変換契約を自前で宣言したShaderはOmniが変換も検証もしないため、AI変換の判定（J2）へ載せない。
+            const string nativePath = "Assets/SharedAssets/Shaders/HLSL/StencilOnly.shader";
+            Shader native = AssetDatabase.LoadAssetAtPath<Shader>(nativePath);
+            Assume.That(native, Is.Not.Null, nativePath + " が無い");
+            Assume.That(Omni.RadialMaterialContract.DeclaresRadialTransform(native), Is.True);
+
+            Assert.That(OmniCustomShaderJudge.IsUserOwnedCustom(nativePath), Is.False);
+        }
+
+        [Test]
         public void IsUserOwnedCustom()
         {
             {

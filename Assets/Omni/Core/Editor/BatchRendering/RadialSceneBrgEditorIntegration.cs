@@ -134,8 +134,10 @@ namespace Omni.Editor.BatchRendering
         /// </summary>
         internal static bool LoadedScenesContainEnabledRadialCamera()
         {
-            foreach (RadialCamera camera in UnityEngine.Object.FindObjectsByType<RadialCamera>(
-                         FindObjectsInactive.Include))
+            // 自動付与のRadialCameraはDontSaveInEditorでFindObjectsByType<RadialCamera>に出ないため、Cameraを経由して探します。
+            var drivers = new List<RadialCamera>();
+            RadialCamera.FindAll(drivers, FindObjectsInactive.Include);
+            foreach (RadialCamera camera in drivers)
             {
                 if (camera != null && camera.enabled && camera.gameObject.activeInHierarchy &&
                     !EditorSceneManager.IsPreviewScene(camera.gameObject.scene))

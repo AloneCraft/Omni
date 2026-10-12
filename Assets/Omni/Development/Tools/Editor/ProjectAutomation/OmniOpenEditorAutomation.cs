@@ -3213,7 +3213,9 @@ public static class OmniOpenEditorAutomation
 
         Scene scene = SceneManager.GetSceneByPath(scenePath);
         Omni.RadialCamera driver = null;
-        foreach (Omni.RadialCamera candidate in UnityEngine.Object.FindObjectsByType<Omni.RadialCamera>())
+        var allRadialCameras = new System.Collections.Generic.List<Omni.RadialCamera>();
+        Omni.RadialCamera.FindAll(allRadialCameras);
+        foreach (Omni.RadialCamera candidate in allRadialCameras)
         {
             if (candidate != null && candidate.isActiveAndEnabled && candidate.gameObject.scene == scene)
             {
@@ -5461,8 +5463,9 @@ public static class OmniOpenEditorAutomation
 
         int attached = 0;
         s_RadialCameraTogglePointerLog = "";
-        foreach (Omni.RadialCamera radial in UnityEngine.Object.FindObjectsByType<Omni.RadialCamera>(
-                     FindObjectsInactive.Exclude))
+        var toggleTargets = new System.Collections.Generic.List<Omni.RadialCamera>();
+        Omni.RadialCamera.FindAll(toggleTargets);
+        foreach (Omni.RadialCamera radial in toggleTargets)
         {
             if (radial.GetComponent<Camera>() == null ||
                 radial.GetComponent<Omni.RadialCameraToggle>() != null)

@@ -266,7 +266,7 @@ namespace Omni.Observer
                 return null;
             }
 
-            RadialCamera found = FindFirstObjectByType<RadialCamera>();
+            RadialCamera found = RadialCamera.FindAny();
             if (found == null)
             {
                 m_DisabledSource = null;

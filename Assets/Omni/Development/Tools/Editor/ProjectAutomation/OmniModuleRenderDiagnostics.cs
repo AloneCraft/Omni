@@ -647,7 +647,7 @@ internal static class OmniModuleRenderDiagnostics
 
         Scene scene = SceneManager.GetActiveScene();
         var disabled = new List<GameObject>();
-        RadialCamera radial = Object.FindAnyObjectByType<RadialCamera>();
+        RadialCamera radial = RadialCamera.FindAny();
         bool radialEnabled = radial != null && radial.enabled;
         int count = 0;
         var samples = new List<string>();

@@ -122,6 +122,11 @@ namespace Omni.Editor.Manager.AiConversion
                 return false;
             if (OmniProductPaths.IsDemoPath(path)) return false;
 
+            // 変換契約（_RadialGlobal_UseRadialTransform）を自前で宣言したShaderは、Omniが変換も検証もしない
+            // Native Radialです（Shaderタブでは「Native」）。AI変換の判定へ載せると、全Passが注入済みのため
+            // J2が「ワープを注入したPassが1つもありません」で必ず失敗します。
+            if (RadialMaterialContract.DeclaresRadialTransform(AssetDatabase.LoadAssetAtPath<Shader>(path))) return false;
+
             if (path.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase)) return true;
             if (!path.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase)) return false;
             PackageInfo package = PackageInfo.FindForAssetPath(path);

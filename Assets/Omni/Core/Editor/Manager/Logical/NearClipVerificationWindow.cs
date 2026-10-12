@@ -558,7 +558,7 @@ namespace Omni.Logical
                 return driver;
             }
 
-            return FindAnyObjectByType<RadialCamera>();
+            return RadialCamera.FindAny();
         }
 
         private static string FormatMeters(in Omni.Logical.Scalar meters)

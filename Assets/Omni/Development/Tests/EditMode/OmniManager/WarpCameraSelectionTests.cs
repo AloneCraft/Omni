@@ -101,6 +101,47 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void AutoAttachedRadialCamera_WithDontSaveInEditor_IsSelectableAndSelectedInitially()
+        {
+            // 「RadialCameraを自動で付ける」が付けた分はDontSaveInEditorを持ち、
+            // FindObjectsByType<RadialCamera>には出ません。選択肢と初期選択から漏れてはいけません。
+            (Camera camera, RadialCamera driver) = CreateCamera("Auto Attached Source", 10f);
+            driver.hideFlags |= HideFlags.DontSaveInEditor;
+            Assert.That(Object.FindObjectsByType<RadialCamera>(FindObjectsInactive.Include),
+                Has.No.Member(driver), "前提: 隠しフラグ付きはFindObjectsByTypeに出ない");
+
+            var choices = new List<string>();
+            var cameras = new List<Camera>();
+            Omni.Logical.WarpCameraSelection.BuildChoices(choices, cameras);
+            Assert.That(cameras, Does.Contain(camera));
+
+            var state = new OmniViewState();
+            Assert.That(Omni.Logical.WarpCameraSelection.TryApplyInitialSelection(state), Is.True);
+            Assert.That(state.WarpCameraOverride, Is.Not.Null);
+        }
+
+        [Test]
+        public void RadialCameraFindAll_ReturnsDontSaveInEditorDriversAndRespectsInactive()
+        {
+            (_, RadialCamera visible) = CreateCamera("Find Visible", 1f);
+            (_, RadialCamera hidden) = CreateCamera("Find Hidden Flag", 2f);
+            hidden.hideFlags |= HideFlags.DontSaveInEditor;
+            (_, RadialCamera inactive) = CreateCamera("Find Inactive", 3f);
+            inactive.gameObject.SetActive(false);
+
+            var excluded = new List<RadialCamera>();
+            RadialCamera.FindAll(excluded);
+            Assert.That(excluded, Does.Contain(visible));
+            Assert.That(excluded, Does.Contain(hidden));
+            Assert.That(excluded, Has.No.Member(inactive));
+
+            var included = new List<RadialCamera>();
+            RadialCamera.FindAll(included, FindObjectsInactive.Include);
+            Assert.That(included, Does.Contain(inactive));
+            Assert.That(RadialCamera.FindAny(FindObjectsInactive.Include), Is.Not.Null);
+        }
+
+        [Test]
         public void InitialSelection_UsesRootDistanceThenHierarchyOrder()
         {
             // 作成順ではなくsibling順で並ぶことを見るため、後に並べるルートを先に作ります。

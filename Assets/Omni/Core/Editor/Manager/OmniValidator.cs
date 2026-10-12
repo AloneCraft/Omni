@@ -237,9 +237,11 @@ namespace Omni.Editor.Manager
         /// </summary>
         private static void ValidateRadialBake(List<OmniIssue> issues)
         {
-            RadialCamera[] cameras = Object.FindObjectsByType<RadialCamera>();
+            // 自動付与のRadialCameraはDontSaveInEditorでFindObjectsByType<RadialCamera>に出ないため、Cameraを経由して探します。
+            var cameras = new List<RadialCamera>();
+            RadialCamera.FindAll(cameras);
             RadialCamera activeDriver = null;
-            for (int i = 0; i < cameras.Length; i++)
+            for (int i = 0; i < cameras.Count; i++)
             {
                 if (cameras[i] != null && cameras[i].isActiveAndEnabled)
                 {

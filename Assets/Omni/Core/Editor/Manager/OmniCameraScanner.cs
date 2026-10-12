@@ -20,7 +20,10 @@ namespace Omni.Editor.Manager
         /// </summary>
         public static int CountOmniCameras()
         {
-            return Object.FindObjectsByType<RadialCamera>().Length;
+            // 自動付与のRadialCameraはDontSaveInEditorでFindObjectsByType<RadialCamera>に出ないため、Cameraを経由して数えます。
+            var drivers = new List<RadialCamera>();
+            RadialCamera.FindAll(drivers);
+            return drivers.Count;
         }
 
         /// <summary>

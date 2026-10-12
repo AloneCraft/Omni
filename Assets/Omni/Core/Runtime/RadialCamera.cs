@@ -245,6 +245,56 @@ namespace Omni
         }
 
         /// <summary>
+        /// 読み込み済みSceneの<see cref="RadialCamera"/>を、Cameraを経由して<paramref name="results"/>へ追加します。
+        /// </summary>
+        /// <remarks>
+        /// <c>FindObjectsByType&lt;RadialCamera&gt;</c>は使いません。Omni ManagerがEditモードで自動付与した
+        /// RadialCameraは<see cref="HideFlags.DontSaveInEditor"/>を持ち、FindObjectsByTypeはそのような
+        /// コンポーネントを返さないためです（Resources.FindObjectsOfTypeAllでは見つかります）。
+        /// Camera自体は通常のオブジェクトなので、Cameraを列挙して付いているRadialCameraを取れば見落としません。
+        /// 呼び出し側の絞り込み（有効・Scene・Preview Sceneの除外）は変わりません。
+        /// </remarks>
+        /// <param name="results">追加先。呼び出し時にはクリアしません。</param>
+        /// <param name="inactive">非アクティブなGameObjectを含めるか。</param>
+        public static void FindAll(
+            System.Collections.Generic.List<RadialCamera> results,
+            FindObjectsInactive inactive = FindObjectsInactive.Exclude)
+        {
+            if (results == null)
+            {
+                return;
+            }
+
+            Camera[] cameras = FindObjectsByType<Camera>(inactive);
+            for (int i = 0; i < cameras.Length; i++)
+            {
+                Camera camera = cameras[i];
+                if (camera != null && camera.TryGetComponent(out RadialCamera driver) && driver != null)
+                {
+                    results.Add(driver);
+                }
+            }
+        }
+
+        /// <summary>
+        /// <see cref="FindAll"/>と同じ範囲で、最初に見つかったRadialCameraを返します。無ければnullです。
+        /// </summary>
+        public static RadialCamera FindAny(FindObjectsInactive inactive = FindObjectsInactive.Exclude)
+        {
+            Camera[] cameras = FindObjectsByType<Camera>(inactive);
+            for (int i = 0; i < cameras.Length; i++)
+            {
+                Camera camera = cameras[i];
+                if (camera != null && camera.TryGetComponent(out RadialCamera driver) && driver != null)
+                {
+                    return driver;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
         /// RadialCameraが有効になったときに呼ばれます。Editorの Scene BRG は、RadialCameraが無いSceneでは
         /// Render Objects の上書きに Radial 投影を要求せずに有効になるため、Play中に RadialCamera が
         /// 有効になったらその場で止めて検査し直します（Editor だけが購読します）。

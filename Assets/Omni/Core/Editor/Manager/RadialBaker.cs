@@ -707,7 +707,9 @@ namespace Omni.Editor.Manager
 
         private static RadialCamera FindRadialCameraInScene(Scene scene)
         {
-            RadialCamera[] all = UnityEngine.Object.FindObjectsByType<RadialCamera>();
+            // 自動付与のRadialCameraはDontSaveInEditorでFindObjectsByType<RadialCamera>に出ないため、Cameraを経由して探します。
+            var all = new List<RadialCamera>();
+            RadialCamera.FindAll(all);
             foreach (RadialCamera candidate in all)
             {
                 if (candidate != null && candidate.isActiveAndEnabled && candidate.gameObject.scene == scene)
