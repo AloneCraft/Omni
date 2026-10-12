@@ -55,6 +55,7 @@ namespace Omni.SolarSystem{
             Add("body.Dione","Dione","ディオーネ");Add("body.Rhea","Rhea","レア");Add("body.Titan","Titan","タイタン");Add("body.Iapetus","Iapetus","イアペトス");
             Add("body.Uranus","Uranus","天王星");Add("body.Miranda","Miranda","ミランダ");Add("body.Ariel","Ariel","アリエル");Add("body.Umbriel","Umbriel","アンブリエル");
             Add("body.Titania","Titania","タイタニア");Add("body.Oberon","Oberon","オベロン");Add("body.Neptune","Neptune","海王星");Add("body.Triton","Triton","トリトン");
+            Add("minor.Proteus","Proteus","プロテウス");Add("minor.Nereid","Nereid","ネレイド");Add("minor.Amalthea","Amalthea","アマルテア");Add("minor.Himalia","Himalia","ヒマリア");
             Add("minor.Eris","Eris","エリス");Add("minor.Haumea","Haumea","ハウメア");Add("minor.Makemake","Makemake","マケマケ");Add("minor.Gonggong","Gonggong","ゴンゴン");
             Add("minor.Quaoar","Quaoar","クワオアー");Add("minor.Orcus","Orcus","オルクス");Add("minor.Sedna","Sedna","セドナ");Add("minor.Arrokoth","Arrokoth","アロコス");
             Add("minor.Vesta","Vesta","ベスタ");Add("minor.Pallas","Pallas","パラス");Add("minor.Hygiea","Hygiea","ヒギエア");Add("minor.Juno","Juno","ジュノー");
@@ -130,12 +131,25 @@ namespace Omni.SolarSystem{
             Add("toggle.labels","Labels","ラベル");Add("toggle.orbits","Orbit lines","軌道線");Add("toggle.music","Music","音楽");
             Add("toggle.language","日本語 / English","English / 日本語");Add("toggle.tech","Tech","技術情報");
             // 状態
-            Add("row.satellites","Moons of {0}","{0} の衛星");
+            // 左の天体ツリー（太陽系 ▸ 惑星 ▸ 衛星）。
+            Add("tree.title","Solar System","太陽系");
+            Add("tree.inner","Inner planets (rocky)","内惑星（地球型）");
+            Add("tree.outer","Outer planets (Jupiter- and Uranus-type)","外惑星（木星型・天王星型）");
+            Add("tree.dwarf","Dwarf planets and small bodies","準惑星・小天体");
+            Add("tree.noMoons","No moons","衛星なし");
+            Add("tree.moonCount","{0}+ moons","衛星 {0} 個以上");
+            Add("tree.pointOnly","Drawn as a point, not a sphere","点で表示（球では描きません）");
+            Add("note.galilean","Galilean moon","ガリレオ衛星");
+            Add("note.galileanLargest","Galilean moon, and the largest moon in the Solar System","ガリレオ衛星。太陽系で最大の衛星");
+            Add("note.titan","Thick atmosphere; the second-largest moon in the Solar System","厚い大気を持つ。太陽系で第2の大きさの衛星");
+            Add("note.geyser","Subsurface ocean with geysers","内部海・間欠泉を持つ");
+            Add("note.retrograde","Retrograde orbit; Neptune's largest moon","逆行軌道。海王星で最大の衛星");
             Add("mode.follow","FOLLOWING  {0}","追従中  {0}");Add("mode.travel","TRAVELLING TO  {0}","移動中  {0}");Add("mode.free","FREE FLIGHT","自由飛行");
             Add("status.nearest","Nearest  {0}  ·  altitude  {1}","最寄り  {0}  ·  高度  {1}");
             Add("status.speed","Speed  {0}/s","速度  {0}/秒");
             Add("status.sunlight","Sunlight on  {0}  ({1} au)","照明の対象  {0}  ({1} au)");
             Add("status.fps","{0} FPS  ·  {1} ms","{0} FPS  ·  {1} ms");
+            Add("status.edit","Edit mode  ·  press Play to run","編集中  ·  再生すると動きます");
             // 操作の説明
             Add("help.line","Click select  ·  drag orbit  ·  wheel zoom  ·  right-drag look  ·  WASD/QE free flight  ·  F go  ·  Tab satellites  ·  Home Sun  ·  Esc clear  ·  H hide UI  ·  F3 tech  ·  , . time  ·  Space pause",
                 "クリック 選択  ·  ドラッグ 周回  ·  ホイール ズーム  ·  右ドラッグ 見回し  ·  WASD/QE 自由飛行  ·  F 移動  ·  Tab 衛星  ·  Home 太陽  ·  Esc 解除  ·  H UI非表示  ·  F3 技術情報  ·  , . 時間  ·  Space 停止");

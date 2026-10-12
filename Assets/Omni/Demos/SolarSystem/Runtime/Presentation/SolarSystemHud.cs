@@ -9,14 +9,26 @@ using UnityEngine.UIElements;
 namespace Omni.SolarSystem{
     /// <summary>
     /// SolarSystem.unity の HUD（"SolarSystem HUD" の UIDocument）。UTC 日時・時間倍率・追従中の天体と高度・FPS、右の情報パネル（選択した天体）、
-    /// 下のバー（時間操作と表示の切り替え、太陽・惑星の段、選択中の惑星系の衛星の段）、天体名ラベル、軌道線、F3 の技術情報オーバーレイを表示します。
+    /// 左の天体ツリー（太陽系 ▸ 内惑星・外惑星・準惑星 ▸ 惑星 ▸ 衛星。惑星の +/- で衛星を開閉）、下のバー（時間操作と表示の切り替え、名場面）、
+    /// 天体名ラベル、軌道線、F3 の技術情報オーバーレイを表示します。
     /// 文字はすべて <see cref="SolarSystemStrings"/>（日英）を通し、フォントは言語に合わせて <see cref="SolarSystemFonts"/> が選びます。
     /// 実寸では遠くの天体は画素より小さいので、ラベルと点のマーカーで位置を示します（画面上の半径が大きい天体はマーカーを出しません）。
     /// 衛星のラベル・マーカーは親から 28 画素以上離れたとき、または惑星系を追従しているときだけ、衛星の軌道線は見かけの半径が 12 画素以上のときだけ出します。
     /// </summary>
+    // 編集中（Play していない時）も静的な UI を組みます。値（時刻・追従・FPS）と操作は Play 中だけ動きます（CosmicScaleHud と同じ形）。
+    [ExecuteAlways]
     public sealed class SolarSystemHud:MonoBehaviour{
         [SerializeField]private SolarSystemDirector m_Director;
-        private VisualElement m_Root,m_LabelLayer,m_OrbitLayer,m_Bottom,m_PlanetRow,m_SatelliteRow,m_PresetRow,m_Panel,m_PanelRows,m_Tech,m_Hint,m_Ui,m_Scene;
+        private VisualElement m_Root,m_LabelLayer,m_OrbitLayer,m_Bottom,m_PresetRow,m_Panel,m_PanelRows,m_Tech,m_Hint,m_Ui,m_Scene;
+        /// <summary>左の天体ツリー（外枠と、その中の一覧）。一覧は惑星の開閉と追従中の惑星系で作り直します。</summary>
+        private VisualElement m_Tree,m_TopBlock;
+        private ScrollView m_TreeList;
+        /// <summary>開いている惑星（衛星の行を出す）。言語の切り替えで HUD を作り直しても保ちます。</summary>
+        private readonly HashSet<SolarBody> m_TreeOpen=new HashSet<SolarBody>();
+        /// <summary>直前にツリーで自動的に開いた惑星系（選択・追従が惑星系を変えたときだけ開き直す）。</summary>
+        private SolarBody? m_TreeAnchor;
+        /// <summary>点で描く小天体のボタン（名前と、ボタン）。選択の強調に使います。</summary>
+        private readonly List<(string name,Button button)> m_MinorButtons=new List<(string,Button)>();
         private Label m_SceneTitle,m_SceneText;
         private readonly List<Button> m_PresetButtons=new List<Button>();
         /// <summary>名場面の一覧を出しているか（言語の切り替えで HUD を作り直しても保つ）。下のバーを高くしないため、既定は閉じています。</summary>
@@ -43,7 +55,6 @@ namespace Omni.SolarSystem{
         private readonly SolarSystemLabelPlacement[] m_Placements=new SolarSystemLabelPlacement[SolarBodies.Count];
         private double m_NextUpdate,m_NextPanelUpdate;
         private float m_SmoothedFrameSeconds;
-        private SolarBody? m_SatelliteRowSystem;
         private bool m_Built,m_LanguageResolved;
         private static readonly Color Accent=new Color(0.4f,0.88f,0.86f);
         private static readonly Color MinorLabelColor=new Color(0.55f,0.68f,0.78f,0.9f);
@@ -65,6 +76,14 @@ namespace Omni.SolarSystem{
         public const float SatelliteLabelMinimumSeparationPixels=28;
         /// <summary>衛星の軌道線を描く、軌道の見かけの半径（画素）の下限。これより小さいと親の円板の中に潰れます。</summary>
         public const float SatelliteOrbitMinimumRadiusPixels=12;
+        /// <summary>左の天体ツリーの左端と幅（画素）。F3 の技術情報はこの右に置きます。</summary>
+        private const float TreeLeft=42,TreeWidth=300;
+        /// <summary>天体ツリーの開閉の印のボタンの幅、印と名前の間の空き、それを合わせた名前の左の位置（画素）。</summary>
+        private const float ToggleWidth=24,SlotWidth=30,NameIndent=SlotWidth,SatelliteNameIndent=48;
+        /// <summary>天体ツリーのボタンの幅（惑星・衛星・点）。惑星の行は衛星の数の表示も並ぶので、少し狭くします。</summary>
+        private const float TreeBodyWidth=130,SatelliteBodyWidth=124;
+        /// <summary>天体ツリーの開閉の印（惑星の行の左）。</summary>
+        private const string ExpandMark="+",CollapseMark="-";
 
         public void Configure(SolarSystemDirector director){this.m_Director=director;}
         /// <summary>HUD のルート要素（受入・テストが要素を調べるため）。</summary>
@@ -83,6 +102,8 @@ namespace Omni.SolarSystem{
         private void Build(){
             UIDocument document=this.GetComponent<UIDocument>();
             if(document==null||this.m_Director==null){return;}
+            // 編集中は Update が動かないので、言語はここで決めます（再生中の起動時の決め方と同じ規則。引数は再生中だけ読みます）。
+            if(!Application.isPlaying){SolarSystemStrings.Language=SolarSystemStrings.Resolve(null,Omni.Localization.OmniL10n.IsJapaneseEnvironment(),SolarSystemFonts.JapaneseAvailable);}
             this.m_Root=document.rootVisualElement;if(this.m_Root==null){return;}
             this.m_Root.Clear();this.m_Root.pickingMode=PickingMode.Ignore;
             this.m_Root.style.unityFont=SolarSystemFonts.For(SolarSystemStrings.Language);
@@ -114,10 +135,11 @@ namespace Omni.SolarSystem{
             this.m_Ui=new VisualElement{pickingMode=PickingMode.Ignore};
             this.m_Ui.style.position=Position.Absolute;this.m_Ui.style.left=0;this.m_Ui.style.top=0;this.m_Ui.style.right=0;this.m_Ui.style.bottom=0;
             this.m_Root.Add(this.m_Ui);
-            this.BuildTop();this.BuildPanel();this.BuildTech();this.BuildBottom();
+            this.BuildTop();this.BuildPanel();this.BuildTech();this.BuildBottom();this.BuildTree();
             this.m_Built=true;
-            this.m_SatelliteRowSystem=null;
+            this.m_TreeAnchor=null;
             this.RefreshBodyButtons();
+            if(!Application.isPlaying){this.ShowEditStatus();}
         }
 
         private static VisualElement Layer(){
@@ -129,6 +151,9 @@ namespace Omni.SolarSystem{
         private void BuildTop(){
             VisualElement top=new VisualElement{pickingMode=PickingMode.Ignore};
             top.style.position=Position.Absolute;top.style.left=42;top.style.top=30;this.m_Ui.Add(top);
+            this.m_TopBlock=top;
+            // 上のブロックの高さが変わったら天体ツリーを合わせる（Update が止まる編集中も）。
+            top.RegisterCallback<GeometryChangedEvent>(e=>this.UpdateTreeLayout());
             Label brand=Text("O M N I   /   S O L A R   S Y S T E M",16);brand.style.color=Accent;top.Add(brand);
             top.Add(Text(SolarSystemStrings.Get("app.title"),34));
             top.Add(Text(SolarSystemStrings.Get("app.credit"),13));
@@ -179,7 +204,7 @@ namespace Omni.SolarSystem{
         /// <summary>F3 の技術情報オーバーレイ。Omni の価値（巨大な座標を精度を落とさず描く）をそのまま見せます。</summary>
         private void BuildTech(){
             this.m_Tech=new VisualElement{pickingMode=PickingMode.Ignore};
-            this.m_Tech.style.position=Position.Absolute;this.m_Tech.style.left=42;this.m_Tech.style.top=190;
+            this.m_Tech.style.position=Position.Absolute;this.m_Tech.style.left=TreeLeft+TreeWidth+16;this.m_Tech.style.top=190;
             this.m_Tech.style.paddingLeft=12;this.m_Tech.style.paddingRight=12;this.m_Tech.style.paddingTop=8;this.m_Tech.style.paddingBottom=8;
             this.m_Tech.style.backgroundColor=new Color(0.015f,0.025f,0.04f,0.8f);SetRadius(this.m_Tech,6);this.m_Tech.style.display=DisplayStyle.None;
             Label title=Text(SolarSystemStrings.Get("tech.title"),13);title.style.color=Accent;this.m_Tech.Add(title);
@@ -197,6 +222,8 @@ namespace Omni.SolarSystem{
             bottom.RegisterCallback<GeometryChangedEvent>(e=>{
                 float height=this.m_Root!=null?this.m_Root.layout.height:0;
                 this.m_Director.BottomOccludedFraction=height>0?bottom.layout.height/height:0;
+                // 天体ツリーは下のバーの上端まで伸ばす（バーの高さは言語や幅で変わる）。
+                if(this.m_Tree!=null){this.m_Tree.style.bottom=bottom.layout.height+12;}
             });
             VisualElement controls=Row();bottom.Add(controls);
             this.AddButton(controls,SolarSystemStrings.Get("time.slower"),()=>this.m_Director.Clock.Slower(),96);
@@ -215,12 +242,6 @@ namespace Omni.SolarSystem{
             this.m_NamedButtons["measure"]=this.AddButton(controls,SolarSystemStrings.Get("toggle.measure"),()=>{if(this.m_Director.MeasureActive){this.m_Director.CancelMeasure();}else{this.m_Director.BeginMeasure();}},84);
             this.m_NamedButtons["compare"]=this.AddButton(controls,SolarSystemStrings.Get("toggle.compare"),()=>this.m_Director.CycleCompare(),96);
             this.m_NamedButtons["presets"]=this.AddButton(controls,SolarSystemStrings.Get("preset.title"),()=>{this.m_PresetsOpen=!this.m_PresetsOpen;this.m_PresetRow.style.display=this.m_PresetsOpen?DisplayStyle.Flex:DisplayStyle.None;},96);
-            this.m_PlanetRow=Row();this.m_PlanetRow.style.marginTop=4;bottom.Add(this.m_PlanetRow);
-            foreach(SolarBody body in SolarBodies.Primary){
-                if(body==SolarBody.Moon){continue;}
-                this.m_BodyButtons[(int)body]=this.AddBodyButton(this.m_PlanetRow,body);
-            }
-            foreach(SolarBody body in SolarBodies.Dwarfs){this.m_BodyButtons[(int)body]=this.AddBodyButton(this.m_PlanetRow,body);}
             this.m_PresetRow=Row();this.m_PresetRow.style.marginTop=4;this.m_PresetRow.style.display=this.m_PresetsOpen?DisplayStyle.Flex:DisplayStyle.None;bottom.Add(this.m_PresetRow);
             Label presetTitle=Text(SolarSystemStrings.Get("preset.title"),12);presetTitle.style.width=150;this.m_PresetRow.Add(presetTitle);
             this.m_PresetButtons.Clear();
@@ -228,30 +249,165 @@ namespace Omni.SolarSystem{
                 SolarPreset captured=preset;
                 this.m_PresetButtons.Add(this.AddButton(this.m_PresetRow,SolarSystemStrings.Get(preset.NameId),()=>this.m_Director.ApplyPreset(captured),176));
             }
-            this.m_SatelliteRow=Row();this.m_SatelliteRow.style.marginTop=4;bottom.Add(this.m_SatelliteRow);
             Label help=Text(SolarSystemStrings.Get("help.line"),12);
             help.style.marginTop=4;help.style.whiteSpace=WhiteSpace.NoWrap;bottom.Add(help);
         }
 
-        private Button AddBodyButton(VisualElement row,SolarBody body){
-            SolarBody captured=body;
-            return this.AddButton(row,SolarSystemStrings.BodyName(body),()=>this.m_Director.GoTo(captured),body==SolarBody.Sun?76:84);
+        /// <summary>左の天体ツリーの外枠を作ります。一覧は <see cref="RebuildTree"/> が入れます。</summary>
+        private void BuildTree(){
+            this.m_Tree=new VisualElement();
+            this.m_Tree.style.position=Position.Absolute;this.m_Tree.style.left=TreeLeft;this.m_Tree.style.top=190;this.m_Tree.style.bottom=200;
+            this.m_Tree.style.width=TreeWidth;
+            this.m_Tree.style.paddingLeft=10;this.m_Tree.style.paddingRight=10;this.m_Tree.style.paddingTop=8;this.m_Tree.style.paddingBottom=8;
+            this.m_Tree.style.backgroundColor=new Color(0.015f,0.025f,0.04f,0.85f);SetRadius(this.m_Tree,6);
+            Label title=Text(SolarSystemStrings.Get("tree.title"),16);title.style.color=Accent;this.m_Tree.Add(title);
+            this.m_TreeList=new ScrollView(ScrollViewMode.Vertical);
+            this.m_TreeList.style.flexGrow=1;
+            this.m_Tree.Add(this.m_TreeList);
+            this.m_Ui.Add(this.m_Tree);
         }
 
-        /// <summary>選択中の惑星系の衛星の段を作り直します（惑星系が変わったときだけ）。</summary>
-        private void RefreshSatelliteRow(){
+        /// <summary>編集中の表示: 時刻・倍率・状態・FPS は値が無いので、固定の文言にします（静的な UI だけを出します）。</summary>
+        private void ShowEditStatus(){
+            this.m_Time.text=EmptyValue;
+            this.m_Scale.text="";
+            this.m_Status.text=SolarSystemStrings.Get("status.edit");
+            this.m_Fps.text="";
+            if(this.m_Hint!=null){this.m_Hint.style.display=DisplayStyle.Flex;}
+        }
+
+        /// <summary>値が無いときの表示（時刻など）。</summary>
+        private const string EmptyValue="—";
+
+        /// <summary>天体ツリーは上のブロック（題名・名場面・計測）の下から、下のバーの上まで。上のブロックの高さは名場面の有無で変わります。</summary>
+        private void UpdateTreeLayout(){
+            if(this.m_Tree==null||this.m_TopBlock==null){return;}
+            float yMax=this.m_TopBlock.layout.yMax;
+            if(yMax>0&&float.IsFinite(yMax)){this.m_Tree.style.top=yMax+12;}
+        }
+
+        /// <summary>天体ツリーの一覧を作り直します（惑星の開閉・追従中の惑星系が変わったとき）。</summary>
+        private void RebuildTree(){
+            if(this.m_TreeList==null){return;}
+            VisualElement list=this.m_TreeList.contentContainer;
+            list.Clear();
+            Array.Clear(this.m_BodyButtons,0,this.m_BodyButtons.Length);
+            this.m_MinorButtons.Clear();
+            VisualElement sunRow=TreeRow(0);sunRow.Add(ToggleSlot());this.AddTreeBodyButton(sunRow,SolarBody.Sun,TreeBodyWidth);list.Add(sunRow);
+            list.Add(GroupTitle("tree.inner"));
+            foreach(SolarBody planet in SolarSystemTree.Inner){this.AddPlanetNode(list,planet);}
+            list.Add(GroupTitle("tree.outer"));
+            foreach(SolarBody planet in SolarSystemTree.Outer){this.AddPlanetNode(list,planet);}
+            list.Add(GroupTitle("tree.dwarf"));
+            foreach(SolarBody dwarf in SolarSystemTree.Dwarfs){this.AddPlanetNode(list,dwarf);}
+            foreach(string name in SolarSystemTree.DwarfPoints){this.AddPointNode(list,name,NameIndent);}
+        }
+
+        /// <summary>惑星の行（開閉・名前・衛星の数）と、開いているときは衛星の行を入れます。</summary>
+        private void AddPlanetNode(VisualElement list,SolarBody planet){
+            var satellites=SolarBodies.SatellitesOf(planet);
+            bool expandable=satellites.Count>0||HasPointMoons(planet);
+            VisualElement row=TreeRow(0);
+            if(expandable){this.AddToggle(row,planet);}else{row.Add(ToggleSlot());}
+            this.AddTreeBodyButton(row,planet,TreeBodyWidth);
+            if(SolarSystemTree.MoonCount(planet)>0){row.Add(CountLabel(SolarSystemStrings.Format("tree.moonCount",SolarSystemTree.MoonCount(planet))));}
+            else if(!expandable){row.Add(CountLabel(SolarSystemStrings.Get("tree.noMoons")));}
+            list.Add(row);
+            if(!expandable||!this.m_TreeOpen.Contains(planet)){return;}
+            foreach(SolarBody satellite in satellites){this.AddSatelliteNode(list,satellite);}
+            foreach((SolarBody parent,string name) in SolarSystemTree.PointMoons){
+                if(parent==planet){this.AddPointNode(list,name,SatelliteNameIndent);}
+            }
+        }
+
+        /// <summary>衛星の行と、補足説明（あれば）。</summary>
+        private void AddSatelliteNode(VisualElement list,SolarBody satellite){
+            VisualElement row=TreeRow(SatelliteNameIndent-SlotWidth);
+            row.Add(ToggleSlot());
+            this.AddTreeBodyButton(row,satellite,SatelliteBodyWidth);
+            list.Add(row);
+            string note=SolarSystemTree.NoteId(satellite);
+            if(note!=null){list.Add(TreeNote(SolarSystemStrings.Get(note),SatelliteNameIndent));}
+        }
+
+        /// <summary>点で描く小天体の行と、「点で表示」の補足。nameIndent は名前の左端（画素）。</summary>
+        private void AddPointNode(VisualElement list,string name,float nameIndent){
+            VisualElement row=TreeRow(nameIndent-SlotWidth);
+            row.Add(ToggleSlot());
+            this.AddPointButton(row,name,SatelliteBodyWidth);
+            list.Add(row);
+            list.Add(TreeNote(SolarSystemStrings.Get("tree.pointOnly"),nameIndent));
+        }
+
+        /// <summary>開閉の印のボタン。押すと、その惑星の衛星の行を開き閉じします。</summary>
+        private void AddToggle(VisualElement row,SolarBody planet){
+            bool open=this.m_TreeOpen.Contains(planet);
+            this.AddButton(row,open?CollapseMark:ExpandMark,()=>{
+                if(!this.m_TreeOpen.Remove(planet)){this.m_TreeOpen.Add(planet);}
+                this.RebuildTree();
+            },ToggleWidth);
+        }
+
+        /// <summary>詳しく描く天体のボタン。押すと移動します。</summary>
+        private Button AddTreeBodyButton(VisualElement row,SolarBody body,float width){
+            SolarBody captured=body;
+            Button button=this.AddButton(row,SolarSystemStrings.BodyName(body),()=>this.m_Director.GoTo(captured),width);
+            this.m_BodyButtons[(int)body]=button;
+            return button;
+        }
+
+        /// <summary>点で描く小天体のボタン。押すと、その系の遠景へ移動して情報パネルを出します。</summary>
+        private Button AddPointButton(VisualElement row,string name,float width){
+            string captured=name;
+            string id="minor."+name;
+            Button button=this.AddButton(row,SolarSystemStrings.Get(id),()=>this.m_Director.SelectMinorBody(captured),width);
+            button.style.color=MinorLabelColor;
+            this.m_MinorButtons.Add((name,button));
+            return button;
+        }
+
+        private static bool HasPointMoons(SolarBody planet){
+            foreach((SolarBody parent,string _) in SolarSystemTree.PointMoons){if(parent==planet){return true;}}
+            return false;
+        }
+
+        /// <summary>選択中（無ければ追従中）の惑星系を、天体ツリーで開きます（惑星系が変わったときだけ一覧を作り直します）。</summary>
+        private void RefreshTree(){
             SolarBody? selected=this.m_Director.SelectedBody;
             SolarBody anchor=selected??this.m_Director.CameraController.Target;
             SolarBody planet=SolarBodies.IsSatellite(anchor)?SolarBodies.Parent(anchor):anchor;
-            if(this.m_SatelliteRowSystem==planet){return;}
-            this.m_SatelliteRowSystem=planet;
-            this.m_SatelliteRow.Clear();
-            for(int i=0;i<this.m_BodyButtons.Length;i++){if(SolarBodies.IsSatellite((SolarBody)i)){this.m_BodyButtons[i]=null;}}
-            var satellites=SolarBodies.SatellitesOf(planet);
-            this.m_SatelliteRow.style.display=satellites.Count>0?DisplayStyle.Flex:DisplayStyle.None;
-            if(satellites.Count==0){return;}
-            Label title=Text(SolarSystemStrings.Format("row.satellites",SolarSystemStrings.BodyName(planet)),12);title.style.width=150;this.m_SatelliteRow.Add(title);
-            foreach(SolarBody satellite in satellites){this.m_BodyButtons[(int)satellite]=this.AddBodyButton(this.m_SatelliteRow,satellite);}
+            if(this.m_TreeAnchor==planet){return;}
+            this.m_TreeAnchor=planet;
+            if(SolarBodies.SatellitesOf(planet).Count>0||HasPointMoons(planet)){this.m_TreeOpen.Add(planet);}
+            this.RebuildTree();
+        }
+
+        private static VisualElement TreeRow(float indent){
+            var row=new VisualElement();
+            row.style.flexDirection=FlexDirection.Row;row.style.alignItems=Align.Center;row.style.marginLeft=indent;row.style.marginTop=3;
+            return row;
+        }
+
+        /// <summary>開閉の印と同じ幅の空き（衛星を持たない天体の名前の位置を揃える）。</summary>
+        private static VisualElement ToggleSlot(){
+            var slot=new VisualElement();slot.style.width=ToggleWidth;slot.style.marginRight=SlotWidth-ToggleWidth;
+            return slot;
+        }
+
+        private static Label CountLabel(string value){
+            Label label=Text(value,11);label.style.marginLeft=6;label.style.color=MinorLabelColor;
+            return label;
+        }
+
+        private static Label GroupTitle(string id){
+            Label label=Text(SolarSystemStrings.Get(id),12);label.style.color=Accent;label.style.marginTop=10;
+            return label;
+        }
+
+        private static Label TreeNote(string value,float indent){
+            Label label=Text(value,11);label.style.whiteSpace=WhiteSpace.Normal;label.style.color=MinorLabelColor;
+            label.style.marginLeft=indent;label.style.marginTop=0;label.style.width=TreeWidth-20-indent;
+            return label;
         }
 
         /// <summary>流している名場面の見出しと説明、一覧のボタンの強調。</summary>
@@ -275,19 +431,24 @@ namespace Omni.SolarSystem{
         /// <summary>選択中の天体のボタンを強調します。</summary>
         private void RefreshBodyButtons(){
             if(!this.m_Built){return;}
-            this.RefreshSatelliteRow();
+            this.RefreshTree();
             SolarBody? selected=this.m_Director.SelectedBody;
             for(int i=0;i<this.m_BodyButtons.Length;i++){
                 Button button=this.m_BodyButtons[i];
                 if(button!=null){button.style.backgroundColor=selected.HasValue&&(int)selected.Value==i?SelectedColor:ButtonColor;}
             }
+            // 点で描く小天体は、情報パネルに出ている天体（選択中の小天体）を強調します。
+            SolarMinorBodySystem minor=this.m_Director.MinorBodies;
+            string minorName=minor!=null&&minor.Selected>=0&&minor.Selected<minor.Count?minor.Table[minor.Selected].Name:null;
+            foreach(var entry in this.m_MinorButtons){entry.button.style.backgroundColor=entry.name==minorName?SelectedColor:ButtonColor;}
         }
 
         // 1280 幅（WebGPU の受入解像度）では1行に収まらないので折り返します。
         private static VisualElement Row(){var row=new VisualElement();row.style.flexDirection=FlexDirection.Row;row.style.flexWrap=Wrap.Wrap;row.style.alignItems=Align.Center;return row;}
         private static Label Text(string value,int size){var label=new Label(value);label.style.fontSize=size;label.pickingMode=PickingMode.Ignore;label.style.whiteSpace=WhiteSpace.NoWrap;return label;}
         private Button AddButton(VisualElement row,string title,Action action,float width){
-            var button=new Button(action){text=title};button.focusable=false;button.tabIndex=-1;
+            // 編集中は操作を無効にします（天体の移動などは Director が Play 中にしか動けないため）。
+            var button=new Button(action){text=title};button.focusable=false;button.tabIndex=-1;button.SetEnabled(Application.isPlaying);
             button.style.width=width;button.style.height=28;button.style.marginRight=6;button.style.fontSize=12;
             button.style.backgroundColor=ButtonColor;button.style.color=Color.white;
             row.Add(button);return button;
@@ -340,6 +501,7 @@ namespace Omni.SolarSystem{
                 :Omni.BatchRendering.OmniForwardLightingNotice.IsActive?Omni.BatchRendering.OmniForwardLightingNotice.Text(SolarSystemStrings.Language==SolarLanguage.Japanese):"";
             this.RefreshBodyButtons();
             this.UpdateScene();
+            this.UpdateTreeLayout();
             this.UpdatePanel(now);
             this.UpdateTech();
         }

@@ -267,10 +267,36 @@ namespace Omni.SolarSystem{
             this.ClearPresetView();
             double extent=scope==SolarBody.Sun?this.Radius(SolarBody.Sun):
                 PlanetEphemeris.AphelionDistance(scope,this.m_Clock.TtSeconds/(36525.0*86400.0));
+            this.TravelToSunOverview(extent);
+        }
+
+        /// <summary>太陽を中心に、半径 extent（メートル）の円が画面に入る位置へ移動します。</summary>
+        private void TravelToSunOverview(double extent){
             Double3 hint=SolarSystemMath.Difference(this.m_CameraController.Position,this.Position(SolarBody.Sun));
             Double3 offset=SolarSystemCameraController.OverviewOffset(extent,this.m_Camera.fieldOfView,this.m_Camera.aspect,hint,
                 1-2*Mathf.Clamp(this.BottomOccludedFraction,0,0.45f));
             this.m_CameraController.TravelTo(SolarBody.Sun,offset,this);
+        }
+
+        /// <summary>
+        /// 点で描く小天体（名前で指定）を選び、その天体の系の遠景へ移動します。惑星の衛星は惑星系の遠景、太陽の周りの天体は軌道の遠日点まで引いた太陽系の遠景。
+        /// 情報パネルには小天体の物理量が出ます。名前が表に無ければ何もせず false を返します。
+        /// </summary>
+        public bool SelectMinorBody(string name){
+            if(this.MinorBodies==null){return false;}
+            int index=this.MinorBodies.Find(name);
+            if(index<0){return false;}
+            SolarMinorBodyTable.Row row=this.MinorBodies.Table[index];
+            this.ClearPresetView();
+            if(row.Parent>=0&&row.Parent<SolarMinorBodyTable.MinorParentBase){
+                this.ShowSystemOverview((SolarBody)row.Parent);
+            }else{
+                this.TravelToSunOverview(row.SemiMajorAxis*(1+row.Eccentricity));
+            }
+            // 遠景の移動は惑星を選択するので、その選択を外してから小天体を選びます（小天体の選択は惑星の選択と排他）。
+            this.Select(null);
+            this.MinorBodies.Selected=index;
+            return true;
         }
 
         /// <summary>
