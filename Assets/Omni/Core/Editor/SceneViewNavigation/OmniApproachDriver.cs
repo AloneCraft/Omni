@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using Omni.Core;
 using Omni.Editor.Diagnostics;
+using Omni.Editor.Overlay;
+using Omni.Localization;
 using Omni.Editor.State;
 using Omni.Editor.Viewport;
 using Unity.Mathematics;
@@ -124,6 +126,145 @@ namespace Omni.Editor.SceneViewNavigation
     /// </remarks>
     internal static class OmniApproachDriver
     {
+        private const double WheelApproachHudSeconds = 1.5;
+        private static GUIStyle s_WheelApproachHudStyle;
+
+        /// <summary>
+        /// ホイール1段の接近量を、計算式と実際の数値つきで返します。
+        /// 選択ありは選択対象の表面までの距離の一定割合、未選択はPivotまでの距離の一定割合です
+        /// （距離が小さいほど1段の移動量も小さく、離れるほど大きくなります）。
+        /// </summary>
+        internal static string DescribeWheelApproach(SceneView sceneView)
+        {
+            if (sceneView == null || sceneView.camera == null)
+            {
+                return string.Empty;
+            }
+
+            Omni.Logical.Scalar distance;
+            float ratio;
+            string kind;
+            if (Selection.activeObject != null && TryGetSelectionSurfaceDistance(sceneView, out distance))
+            {
+                ratio = OmniEditorSettings.instance.ApproachStepRatio;
+                kind = OmniL10n.Tr("the distance to the target's surface");
+            }
+            else if (Selection.activeObject != null && TryGetSelectionCentreDistance(sceneView, out distance))
+            {
+                // 目が選択対象の外接球の内側にいるときは、中心へ接近します（実際のホイールと同じ）。
+                ratio = OmniEditorSettings.instance.ApproachStepRatio;
+                kind = OmniL10n.Tr("the distance to the target's center");
+            }
+            else if (Omni.Logical.Scalar.TryFromFloat(sceneView.cameraDistance, out distance) &&
+                distance > Omni.Logical.Scalar.Zero)
+            {
+                ratio = OmniNavigationMath.StandardWheelApproachStepRatio;
+                kind = OmniL10n.Tr("the distance to the pivot");
+            }
+            else
+            {
+                return string.Empty;
+            }
+
+            float fraction = 1f - 1f / ratio;
+            if (!float.IsFinite(fraction) ||
+                !Omni.Logical.Scalar.TryFromFloat(fraction, out Omni.Logical.Scalar logicalFraction) ||
+                !Omni.Logical.Scalar.TryMultiply(distance, logicalFraction, out Omni.Logical.Scalar step))
+            {
+                return string.Empty;
+            }
+
+            string percent = (fraction * 100f).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+            return OmniL10n.Tr(
+                "Wheel 1 step = {0} x {1}% = {2} x {1}% = {3}",
+                kind, percent, OmniLengthFormat.FormatWithUnit(distance, "m"),
+                OmniLengthFormat.FormatWithUnit(step, "m"));
+        }
+
+        /// <summary>選択対象の表面までのLogical距離（目から外接球の表面まで）を求めます。</summary>
+        private static bool TryGetSelectionSurfaceDistance(SceneView sceneView, out Omni.Logical.Scalar surfaceDistance)
+        {
+            surfaceDistance = Omni.Logical.Scalar.Zero;
+            return OmniSelectionTargetCache.TryGet(
+                    Selection.activeGameObject, out OmniNavigationTarget target) &&
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    sceneView, out Omni.Logical.Position3 eye) &&
+                Omni.Logical.Position3.TryDifference(
+                    target.Position, eye, out Omni.Logical.Vector3 toTarget) &&
+                Omni.Logical.Vector3.TryLength(toTarget, out Omni.Logical.Scalar centreDistance) &&
+                Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    centreDistance, 1, out Omni.Logical.Scalar doubledCentre) &&
+                Omni.Logical.Scalar.TrySubtract(
+                    doubledCentre, target.Diameter, out Omni.Logical.Scalar doubledSurface) &&
+                Omni.Logical.Scalar.TryScaleByPowerOfTwo(
+                    doubledSurface, -1, out surfaceDistance) &&
+                surfaceDistance > Omni.Logical.Scalar.Zero;
+        }
+
+        /// <summary>目から選択対象の中心までのLogical距離を求めます。</summary>
+        private static bool TryGetSelectionCentreDistance(SceneView sceneView, out Omni.Logical.Scalar distance)
+        {
+            distance = Omni.Logical.Scalar.Zero;
+            return OmniSelectionTargetCache.TryGet(
+                    Selection.activeGameObject, out OmniNavigationTarget target) &&
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    sceneView, out Omni.Logical.Position3 eye) &&
+                Omni.Logical.Position3.TryDifference(
+                    target.Position, eye, out Omni.Logical.Vector3 toTarget) &&
+                Omni.Logical.Vector3.TryLength(toTarget, out distance) &&
+                distance > Omni.Logical.Scalar.Zero;
+        }
+
+        /// <summary>ホイール接近の直後、1段の接近量と計算式をScene Viewに一定時間表示させます。</summary>
+        internal static void ShowWheelApproachHud(SceneView sceneView, OmniViewState viewState)
+        {
+            viewState.WheelApproachHudUntil =
+                EditorApplication.timeSinceStartup + WheelApproachHudSeconds;
+            sceneView.Repaint();
+        }
+
+        internal static void DrawWheelApproachHud(SceneView sceneView, OmniViewState viewState)
+        {
+            if (EditorApplication.timeSinceStartup >= viewState.WheelApproachHudUntil)
+            {
+                return;
+            }
+
+            if (s_WheelApproachHudStyle == null)
+            {
+                s_WheelApproachHudStyle = new GUIStyle(EditorStyles.helpBox)
+                {
+                    fontSize = 16,
+                    wordWrap = true,
+                    alignment = TextAnchor.MiddleCenter,
+                    padding = new RectOffset(16, 16, 8, 8),
+                };
+                s_WheelApproachHudStyle.normal.textColor = Color.white;
+            }
+
+            string text = DescribeWheelApproach(sceneView);
+            if (string.IsNullOrEmpty(text))
+            {
+                return;
+            }
+
+            Rect view = sceneView.position;
+            float width = Mathf.Clamp(view.width * 0.7f, 240f, 760f);
+            var content = new GUIContent(text);
+            float height = s_WheelApproachHudStyle.CalcHeight(content, width);
+            var rect = new Rect((view.width - width) * 0.5f, view.height * 0.62f - height * 0.5f, width, height);
+
+            Handles.BeginGUI();
+            Color previous = GUI.backgroundColor;
+            GUI.backgroundColor = new Color(0.1f, 0.1f, 0.1f, 0.92f);
+            GUI.Box(rect, content, s_WheelApproachHudStyle);
+            GUI.backgroundColor = previous;
+            Handles.EndGUI();
+
+            // 表示期限が切れるまで再描画し、期限後に確実に消す。
+            sceneView.Repaint();
+        }
+
         /// <summary>
         /// このScene Viewのホイール接近・後退を1回ぶん処理します。
         /// </summary>
@@ -393,7 +534,7 @@ namespace Omni.Editor.SceneViewNavigation
 
             Omni.Logical.Scalar minimum = ResolveMinimumDoubledSurfaceDistance(
                 anchor.Diameter, doubledSurfaceDistance);
-            float ratio = OmniEditorSettings.instance.ApproachStepRatio;
+            float ratio = OmniNavigationMath.ResolveWheelApproachStepRatio(anchor.Source);
             if (!float.IsFinite(ratio) ||
                 ratio <= 1f ||
                 !(minimum > Omni.Logical.Scalar.Zero) ||
@@ -852,6 +993,256 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
+            return true;
+        }
+
+        /// <summary>選択対象の表面へのレイ判定の結果です。</summary>
+        internal enum SurfaceHitStatus
+        {
+            /// <summary>評価できたが当たらない（レイの先に面が無い）。</summary>
+            Miss,
+            /// <summary>表側の面に当たった。目は対象の外にいる。</summary>
+            FrontHit,
+            /// <summary>最初に当たった面が裏側。閉じた殻の内側にいる、または開いた面・反転した面の裏側にいる。</summary>
+            BackHit,
+            /// <summary>頂点数が上限を超えるため判定しなかった。</summary>
+            TooComplex,
+            /// <summary>評価できなかった（MeshFilterを持たない描画・頂点変換の失敗・描画が無い・方向が不正）。
+            /// 「当たらない」と混同しない（呼び出し側は通り抜けを避けるため外接球へ縮退する）。</summary>
+            Unavailable,
+        }
+
+        /// <summary>毎フレームのレイ判定で扱う頂点数の上限です。超える対象は外接球の判定へ縮退します。</summary>
+        internal const int SurfaceHitMaxVertices = 200000;
+
+        /// <summary>
+        /// Logical値の方向ベクトルを、長さに依存せず単位方向（float）へ直します。
+        /// 長さが1e-30 mでも1e30 mでも同じように扱えます（floatへ直す前にLogicalのまま正規化するため）。
+        /// </summary>
+        internal static bool TryUnitDirection(in Omni.Logical.Vector3 vector, out Vector3 direction)
+        {
+            direction = Vector3.zero;
+            if (!Omni.Logical.Vector3.TryNormalize(vector, out Omni.Logical.Vector3 unit) ||
+                !unit.TryToFloat3(out float3 unitFloat) ||
+                !float.IsFinite(unitFloat.x) || !float.IsFinite(unitFloat.y) || !float.IsFinite(unitFloat.z))
+            {
+                return false;
+            }
+
+            direction = new Vector3(unitFloat.x, unitFloat.y, unitFloat.z);
+            return direction.sqrMagnitude > 0.25f;
+        }
+
+        /// <summary>
+        /// Logical Eyeから<paramref name="direction"/>へ伸ばしたレイが、対象のMesh三角形に最初に当たる距離と
+        /// その面の法線（表側向きの単位ベクトル）を返します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 頂点はLogical Eyeからのカメラ相対floatで作るため、遠方の対象でも精度を落としません
+        /// （<see cref="TryResolvePointerSurfacePoint"/>と同じ方式）。交差・法線の計算はdoubleで行い、
+        /// 平行判定は辺の長さに対する相対値で行うので、1e-9 mの部品でも1e12 mの対象でも同じ挙動です
+        /// （絶対しきい値や二乗によるオーバーフローで三角形が捨てられて通り抜けることが無い）。
+        /// 三角形の表裏はUnityと同じ時計回りで、負のスケールで巻き順が反転する場合は法線を反転します。
+        /// </para>
+        /// <para>
+        /// 「評価できなかった」は<see cref="SurfaceHitStatus.Unavailable"/>であり、<see cref="SurfaceHitStatus.Miss"/>
+        /// ではありません。有効なRendererにMeshFilterが無い（SkinnedMeshRenderer・Sprite・Particle等）、
+        /// 頂点変換に失敗した、評価できたRendererが1つも無い場合は<c>Unavailable</c>です。
+        /// </para>
+        /// </remarks>
+        internal static SurfaceHitStatus TryResolveSurfaceHit(
+            GameObject target,
+            in Omni.Logical.Position3 eye,
+            Vector3 direction,
+            out float hitDistance,
+            out Vector3 hitNormal)
+        {
+            hitDistance = float.PositiveInfinity;
+            hitNormal = Vector3.zero;
+            if (target == null)
+            {
+                return SurfaceHitStatus.Miss;
+            }
+
+            double dirLength = System.Math.Sqrt(
+                (double)direction.x * direction.x + (double)direction.y * direction.y +
+                (double)direction.z * direction.z);
+            if (!(dirLength > 0.0) || double.IsInfinity(dirLength) || double.IsNaN(dirLength))
+            {
+                return SurfaceHitStatus.Unavailable;
+            }
+
+            double dx = direction.x / dirLength;
+            double dy = direction.y / dirLength;
+            double dz = direction.z / dirLength;
+
+            Renderer[] renderers = target.GetComponentsInChildren<Renderer>(false);
+            long totalVertices = 0;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null && renderers[i].enabled &&
+                    renderers[i].TryGetComponent(out MeshFilter filter) && filter.sharedMesh != null)
+                {
+                    totalVertices += filter.sharedMesh.vertexCount;
+                    if (totalVertices > SurfaceHitMaxVertices)
+                    {
+                        return SurfaceHitStatus.TooComplex;
+                    }
+                }
+            }
+
+            int evaluated = 0;
+            int unevaluable = 0;
+            double nearest = double.PositiveInfinity;
+            double nx = 0.0, ny = 0.0, nz = 0.0;
+            for (int rendererIndex = 0; rendererIndex < renderers.Length; rendererIndex++)
+            {
+                Renderer renderer = renderers[rendererIndex];
+                if (renderer == null || !renderer.enabled)
+                {
+                    continue;
+                }
+
+                if (!renderer.TryGetComponent(out MeshFilter meshFilter) ||
+                    meshFilter.sharedMesh == null ||
+                    !Omni.Logical.RenderPose.TryResolve(renderer.transform, out Omni.Logical.RenderPose pose))
+                {
+                    unevaluable++;
+                    continue;
+                }
+
+                (Vector3[] vertices, int[] triangles) =
+                    Omni.Logical.LinearReferenceMeshRenderer.GetOrCacheMeshData(meshFilter.sharedMesh);
+                if (vertices == null ||
+                    triangles == null ||
+                    !OmniSelectionOutline.TryFillCameraRelativeVertices(
+                        in pose, eye, default(RadialSettings), false, vertices,
+                        s_PointerSurfaceVertices, s_PointerSurfaceValidity))
+                {
+                    unevaluable++;
+                    continue;
+                }
+
+                evaluated++;
+                Vector3 scale = renderer.transform.lossyScale;
+                bool flipped = scale.x * scale.y * scale.z < 0f;
+                int vertexCount = Mathf.Min(s_PointerSurfaceVertices.Count, s_PointerSurfaceValidity.Count);
+                for (int t = 0; t + 2 < triangles.Length; t += 3)
+                {
+                    int ia = triangles[t];
+                    int ib = triangles[t + 1];
+                    int ic = triangles[t + 2];
+                    if (ia < 0 || ib < 0 || ic < 0 ||
+                        ia >= vertexCount || ib >= vertexCount || ic >= vertexCount ||
+                        !s_PointerSurfaceValidity[ia] ||
+                        !s_PointerSurfaceValidity[ib] ||
+                        !s_PointerSurfaceValidity[ic])
+                    {
+                        continue;
+                    }
+
+                    float3 fa = s_PointerSurfaceVertices[ia];
+                    float3 fb = s_PointerSurfaceVertices[ib];
+                    float3 fc = s_PointerSurfaceVertices[ic];
+                    if (TryIntersectTriangleScaleFree(
+                            dx, dy, dz, fa, fb, fc, flipped,
+                            out double distance, out double tnx, out double tny, out double tnz) &&
+                        distance < nearest)
+                    {
+                        nearest = distance;
+                        nx = tnx;
+                        ny = tny;
+                        nz = tnz;
+                    }
+                }
+            }
+
+            if (double.IsInfinity(nearest) || nearest > float.MaxValue)
+            {
+                return unevaluable > 0 || evaluated == 0
+                    ? SurfaceHitStatus.Unavailable
+                    : SurfaceHitStatus.Miss;
+            }
+
+            hitDistance = (float)nearest;
+            hitNormal = new Vector3((float)nx, (float)ny, (float)nz);
+            return nx * dx + ny * dy + nz * dz > 0.0
+                ? SurfaceHitStatus.BackHit
+                : SurfaceHitStatus.FrontHit;
+        }
+
+        /// <summary>
+        /// 原点から単位方向(dx,dy,dz)へのレイと三角形(a,b,c)の交差を、倍精度・スケール非依存で求めます。
+        /// 平行判定は辺の長さに対する相対値（|det| &lt;= 1e-9 × |e1||e2|）で、二乗を取らないので
+        /// 1e-9 mでも1e12 mでもオーバーフロー／アンダーフローしません。法線は表側向きの単位ベクトルです。
+        /// </summary>
+        internal static bool TryIntersectTriangleScaleFree(
+            double dx, double dy, double dz,
+            float3 a, float3 b, float3 c, bool flipped,
+            out double distance, out double normalX, out double normalY, out double normalZ)
+        {
+            distance = 0.0;
+            normalX = normalY = normalZ = 0.0;
+
+            double e1x = (double)b.x - a.x, e1y = (double)b.y - a.y, e1z = (double)b.z - a.z;
+            double e2x = (double)c.x - a.x, e2y = (double)c.y - a.y, e2z = (double)c.z - a.z;
+
+            // pv = d x e2, det = e1 . pv
+            double pvx = dy * e2z - dz * e2y;
+            double pvy = dz * e2x - dx * e2z;
+            double pvz = dx * e2y - dy * e2x;
+            double det = e1x * pvx + e1y * pvy + e1z * pvz;
+            double e1Length = System.Math.Sqrt(e1x * e1x + e1y * e1y + e1z * e1z);
+            double e2Length = System.Math.Sqrt(e2x * e2x + e2y * e2y + e2z * e2z);
+            if (!(e1Length > 0.0) || !(e2Length > 0.0) ||
+                !(System.Math.Abs(det) > 1e-9 * e1Length * e2Length))
+            {
+                return false;
+            }
+
+            double inverse = 1.0 / det;
+            double tvx = -(double)a.x, tvy = -(double)a.y, tvz = -(double)a.z;
+            double u = (tvx * pvx + tvy * pvy + tvz * pvz) * inverse;
+            if (u < 0.0 || u > 1.0)
+            {
+                return false;
+            }
+
+            double qvx = tvy * e1z - tvz * e1y;
+            double qvy = tvz * e1x - tvx * e1z;
+            double qvz = tvx * e1y - tvy * e1x;
+            double v = (dx * qvx + dy * qvy + dz * qvz) * inverse;
+            if (v < 0.0 || u + v > 1.0)
+            {
+                return false;
+            }
+
+            double t = (e2x * qvx + e2y * qvy + e2z * qvz) * inverse;
+            if (!(t > 0.0))
+            {
+                return false;
+            }
+
+            // 表側向きの法線: cross(e1, e2)（Unityの時計回りの表面）。成分の最大値で割ってから正規化する。
+            double cx = e1y * e2z - e1z * e2y;
+            double cy = e1z * e2x - e1x * e2z;
+            double cz = e1x * e2y - e1y * e2x;
+            double largest = System.Math.Max(System.Math.Abs(cx), System.Math.Max(System.Math.Abs(cy), System.Math.Abs(cz)));
+            if (!(largest > 0.0) || double.IsInfinity(largest))
+            {
+                return false;
+            }
+
+            cx /= largest;
+            cy /= largest;
+            cz /= largest;
+            double length = System.Math.Sqrt(cx * cx + cy * cy + cz * cz);
+            double sign = flipped ? -1.0 : 1.0;
+            distance = t;
+            normalX = sign * cx / length;
+            normalY = sign * cy / length;
+            normalZ = sign * cz / length;
             return true;
         }
 

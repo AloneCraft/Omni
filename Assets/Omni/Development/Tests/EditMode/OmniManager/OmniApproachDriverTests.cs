@@ -684,6 +684,339 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void WheelClearance_FollowsTheLogicalNearClip()
+        {
+            // 余白（面の手前で止まる距離）は論理Nearに従う。小さくすればmm級の部品へも近づける。
+            SceneView view = SceneView.lastActiveSceneView;
+            Assert.That(view, Is.Not.Null);
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
+            Omni.Logical.Scalar previous = state.NearClip;
+            bool previousAuto = state.AutomaticNear;
+            try
+            {
+                state.AutomaticNear = false;
+                state.NearClip = Parse("0.001");
+                Omni.Logical.Scalar large = OmniSceneNavigationGestureRouter.ResolveWheelNearClipClearance(view);
+                state.NearClip = Parse("0.000001");
+                Omni.Logical.Scalar small = OmniSceneNavigationGestureRouter.ResolveWheelNearClipClearance(view);
+
+                Assert.That(large.TryToFloat(out float largeValue), Is.True);
+                Assert.That(small.TryToFloat(out float smallValue), Is.True);
+                Assert.That(largeValue / smallValue, Is.EqualTo(1000f).Within(10f),
+                    "余白が論理Nearに比例していません（自動Nearの有無に依存してはいけません）。");
+                Assert.That(smallValue, Is.LessThan(1e-4f), "固定の物理Near（約4cm）より小さくなければなりません。");
+            }
+            finally
+            {
+                state.NearClip = previous;
+                state.AutomaticNear = previousAuto;
+            }
+        }
+
+        [Test]
+        public void MinimumFlightSpeed_ScalesWithTheTargetSizeNotWithAbsoluteMetres()
+        {
+            // 大きさが1000倍違う対象では、最小速度も1000倍違う（スケールに依存しない）。
+            GameObject small = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            GameObject large = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Object previous = Selection.activeObject;
+            try
+            {
+                small.transform.localScale = new Vector3(0.001f, 0.001f, 0.001f);
+                large.transform.localScale = new Vector3(1.0f, 1.0f, 1.0f);
+                Omni.Logical.Scalar standard = Parse("18");
+
+                Selection.activeObject = small;
+                OmniSelectionTargetCache.Clear();
+                Omni.Logical.Scalar smallMinimum = OmniFreeFlightDriver.ResolveMinimumFlightSpeed(standard, 2.5);
+                Selection.activeObject = large;
+                OmniSelectionTargetCache.Clear();
+                Omni.Logical.Scalar largeMinimum = OmniFreeFlightDriver.ResolveMinimumFlightSpeed(standard, 2.5);
+
+                Assert.That(smallMinimum.TryToFloat(out float smallValue), Is.True);
+                Assert.That(largeMinimum.TryToFloat(out float largeValue), Is.True);
+                Assert.That(smallValue, Is.GreaterThan(0f));
+                Assert.That(largeValue / smallValue, Is.EqualTo(1000f).Within(10f),
+                    "最小速度が対象の大きさに比例していません。");
+                Assert.That(smallValue, Is.LessThan(0.18f), "mm級の対象で、標準速度の1/100（0.18 m/s）より遅くなければなりません。");
+            }
+            finally
+            {
+                Selection.activeObject = previous;
+                OmniSelectionTargetCache.Clear();
+                Object.DestroyImmediate(small);
+                Object.DestroyImmediate(large);
+            }
+        }
+
+        [Test]
+        public void FlightSurfaceGuard_StopsAtEveryScaleFromNanometresToTerametres()
+        {
+            // NP-1: 三角形の絶対しきい値・二乗のオーバーフローで、極小・巨大スケールの対象が素通りしていた。
+            foreach (int exponent in new[] { -9, -6, -3, 0, 3, 9, 12 })
+            {
+                GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                try
+                {
+                    float size = Mathf.Pow(10f, exponent);
+                    cube.transform.localScale = new Vector3(size, size, size);
+                    Assert.That(
+                        OmniApproachDriver.TryResolveNavigationTarget(cube, out OmniNavigationTarget target), Is.True);
+                    float clearance = 0.01f * size;
+                    Omni.Logical.Position3 eye = Position("0", "0", "5e" + exponent);
+                    Omni.Logical.Vector3 dive = Vector("0", "0", "-1e" + (exponent + 2));
+
+                    Omni.Logical.Vector3 clamped = OmniFreeFlightDriver.ClampTranslationBeforeSurface(
+                        cube, target, eye, dive, clearance, out OmniFreeFlightDriver.SurfaceGuard guard);
+                    Assert.That(Omni.Logical.Position3.TryAdd(eye, clamped, out Omni.Logical.Position3 next), Is.True);
+                    Assert.That(next.TryToFloat3(out Unity.Mathematics.float3 position), Is.True);
+                    Assert.That(position.z, Is.GreaterThanOrEqualTo(0.5f * size + clearance - 1e-3f * size),
+                        $"スケール1e{exponent}で面を通り抜けました（制限なし）。");
+                    Assert.That(guard, Is.EqualTo(OmniFreeFlightDriver.SurfaceGuard.Stopped), $"スケール1e{exponent}");
+                }
+                finally
+                {
+                    Object.DestroyImmediate(cube);
+                }
+            }
+        }
+
+        [Test]
+        public void FlightSurfaceGuard_StopsAtTheBackOfOpenSurfacesAndNegativeScale()
+        {
+            // NP-3: 開いた面（Quad）の裏側、負のスケールで巻き順が反転した対象でも、素通りしない。
+            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            GameObject mirrored = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            try
+            {
+                Assert.That(OmniApproachDriver.TryResolveNavigationTarget(quad, out OmniNavigationTarget quadTarget), Is.True);
+                const float clearance = 0.1f;
+
+                // Quad（法線は-Z側）を、裏側(+Z)から突っ込む。
+                Omni.Logical.Vector3 fromBack = OmniFreeFlightDriver.ClampTranslationBeforeSurface(
+                    quad, quadTarget, Position("0", "0", "5"), Vector("0", "0", "-100"), clearance,
+                    out OmniFreeFlightDriver.SurfaceGuard backGuard);
+                Assert.That(Omni.Logical.Position3.TryAdd(Position("0", "0", "5"), fromBack, out Omni.Logical.Position3 backEnd), Is.True);
+                Assert.That(backEnd.TryToFloat3(out Unity.Mathematics.float3 backPosition), Is.True);
+                Assert.That(backPosition.z, Is.GreaterThanOrEqualTo(clearance - 1e-3f), "Quadの裏側から通り抜けました。");
+                Assert.That(backGuard, Is.EqualTo(OmniFreeFlightDriver.SurfaceGuard.Stopped));
+
+                // 表側(-Z)から突っ込んでも止まる。
+                Omni.Logical.Vector3 fromFront = OmniFreeFlightDriver.ClampTranslationBeforeSurface(
+                    quad, quadTarget, Position("0", "0", "-5"), Vector("0", "0", "100"), clearance,
+                    out _);
+                Assert.That(Omni.Logical.Position3.TryAdd(Position("0", "0", "-5"), fromFront, out Omni.Logical.Position3 frontEnd), Is.True);
+                Assert.That(frontEnd.TryToFloat3(out Unity.Mathematics.float3 frontPosition), Is.True);
+                Assert.That(frontPosition.z, Is.LessThanOrEqualTo(-clearance + 1e-3f));
+
+                // 負のスケールの立方体（巻き順が反転）でも、外側から面の手前で止まる。
+                mirrored.transform.localScale = new Vector3(-2f, 2f, 2f);
+                Assert.That(OmniApproachDriver.TryResolveNavigationTarget(mirrored, out OmniNavigationTarget mirroredTarget), Is.True);
+                Omni.Logical.Vector3 mirroredMove = OmniFreeFlightDriver.ClampTranslationBeforeSurface(
+                    mirrored, mirroredTarget, Position("0", "0", "10"), Vector("0", "0", "-100"), clearance,
+                    out _);
+                Assert.That(Omni.Logical.Position3.TryAdd(Position("0", "0", "10"), mirroredMove, out Omni.Logical.Position3 mirroredEnd), Is.True);
+                Assert.That(mirroredEnd.TryToFloat3(out Unity.Mathematics.float3 mirroredPosition), Is.True);
+                Assert.That(mirroredPosition.z, Is.GreaterThanOrEqualTo(1.0f + clearance - 1e-3f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(quad);
+                Object.DestroyImmediate(mirrored);
+            }
+        }
+
+        [Test]
+        public void SurfaceHit_UnavailableIsNotMissAndWheelAnchorWorksInsideTheBoundingSphere()
+        {
+            // NP-2: 評価できない対象は「当たらない」ではなく Unavailable（通り抜けを避けるため外接球へ縮退する）。
+            GameObject empty = new GameObject("No renderers");
+            try
+            {
+                Assert.That(
+                    OmniApproachDriver.TryResolveSurfaceHit(
+                        empty, Position("0", "0", "5"), Vector3.back, out _, out _),
+                    Is.EqualTo(OmniApproachDriver.SurfaceHitStatus.Unavailable));
+
+                // WHEEL-001: 外接球の内側で面が取れないとき、ホイールの接近点は中心（点）になり、前進が無反応にならない。
+                Omni.Logical.Position3 centre = Position("0", "0", "0");
+                var sphereAnchor = new OmniNavigationAnchor(
+                    OmniNavigationAnchorSource.ActiveSelection, centre, Parse("10"),
+                    Vector3.zero, Vector2.zero, 1f, empty);
+                OmniNavigationAnchor inside = OmniSceneNavigationGestureRouter.ResolveSelectionSurfaceWheelAnchor(
+                    sphereAnchor, Position("0", "0", "1"), Parse("0.1"));
+                Assert.That(inside.Diameter.IsZero, Is.True, "外接球の内側では中心の点アンカーになるはずです。");
+                OmniNavigationAnchor outside = OmniSceneNavigationGestureRouter.ResolveSelectionSurfaceWheelAnchor(
+                    sphereAnchor, Position("0", "0", "100"), Parse("0.1"));
+                Assert.That(outside.Diameter, Is.EqualTo(Parse("10")), "外側では外接球のままです。");
+
+                // 方向は長さに依存せず作れる（Logicalの分解能1.3e-29 m付近から表現上限4e28 mまで）。
+                Assert.That(OmniApproachDriver.TryUnitDirection(Vector("1e-25", "0", "0"), out Vector3 tiny), Is.True);
+                Assert.That(tiny.x, Is.EqualTo(1f).Within(1e-5f));
+                Assert.That(OmniApproachDriver.TryUnitDirection(Vector("0", "0", "-1e27"), out Vector3 huge), Is.True);
+                Assert.That(huge.z, Is.EqualTo(-1f).Within(1e-5f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(empty);
+            }
+        }
+
+        [Test]
+        public void FlightSurfaceGuard_StopsBeforeTheMeshAndSlidesAlongIt()
+        {
+            // 一辺2の立方体（面は±1）。外接球（半径約1.73）ではなく、実際の面で止まることを確かめる。
+            m_Target = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            m_Target.transform.localScale = new Vector3(2.0f, 2.0f, 2.0f);
+            Assert.That(
+                OmniApproachDriver.TryResolveNavigationTarget(m_Target, out OmniNavigationTarget target),
+                Is.True);
+            const float clearance = 0.1f;
+
+            Unity.Mathematics.float3 Move(string x, string y, string z, Omni.Logical.Position3 eye,
+                out OmniFreeFlightDriver.SurfaceGuard guard)
+            {
+                Omni.Logical.Vector3 moved = OmniFreeFlightDriver.ClampTranslationBeforeSurface(
+                    m_Target, target, eye, Vector(x, y, z), clearance, out guard);
+                Assert.That(Omni.Logical.Position3.TryAdd(eye, moved, out Omni.Logical.Position3 next), Is.True);
+                Assert.That(next.TryToFloat3(out Unity.Mathematics.float3 position), Is.True);
+                return position;
+            }
+
+            // 正面から、1フレームでどれだけ大きく進んでも面の手前（余白）で止まる。
+            foreach (string speed in new[] { "-1", "-8", "-100", "-100000" })
+            {
+                Unity.Mathematics.float3 p = Move("0", "0", speed, Position("0", "0", "10"), out _);
+                Assert.That(p.z, Is.GreaterThanOrEqualTo(1.0f + clearance - 1e-3f), $"速度{speed}で面を通り抜けました。");
+            }
+
+            // 外接球の内側だが立方体の外（以前は制限が効かなかった位置）からでも、面で止まる。
+            Unity.Mathematics.float3 nearFace = Move(
+                "0", "0", "-5", Position("0", "0", "1.6"), out OmniFreeFlightDriver.SurfaceGuard nearGuard);
+            Assert.That(nearFace.z, Is.GreaterThanOrEqualTo(1.0f + clearance - 1e-3f));
+            Assert.That(nearGuard, Is.EqualTo(OmniFreeFlightDriver.SurfaceGuard.Stopped));
+
+            // 斜めに当たると、面の手前で止まって残りは面に沿って滑る（中へは入らない）。
+            Unity.Mathematics.float3 slid = Move("2", "0", "-2", Position("0", "0", "1.5"), out _);
+            Assert.That(slid.z, Is.GreaterThan(1.0f), "斜めの移動で面を通り抜けました。");
+            Assert.That(slid.x, Is.GreaterThan(1.0f), "面に沿って滑っていません。");
+
+            // 立方体の内側からは外へ出られる（制限しない）。
+            Unity.Mathematics.float3 escaped = Move(
+                "0", "0", "5", Position("0", "0", "0"), out OmniFreeFlightDriver.SurfaceGuard insideGuard);
+            Assert.That(escaped.z, Is.EqualTo(5.0f).Within(1e-3f));
+            Assert.That(insideGuard, Is.EqualTo(OmniFreeFlightDriver.SurfaceGuard.Inside));
+
+            // 届かない移動はそのまま。
+            Unity.Mathematics.float3 free = Move("0", "0", "-1", Position("0", "0", "10"), out _);
+            Assert.That(free.z, Is.EqualTo(9.0f).Within(1e-3f));
+
+            // 選択対象へのホイール接近も、中心ではなく手前の面（＋余白の小球）で止まる。
+            var selectionAnchor = new OmniNavigationAnchor(
+                OmniNavigationAnchorSource.ActiveSelection, target.Position, target.Diameter,
+                Vector3.zero, Vector2.zero, 1f, m_Target);
+            OmniNavigationAnchor surfaceAnchor = OmniSceneNavigationGestureRouter.ResolveSelectionSurfaceWheelAnchor(
+                selectionAnchor, Position("0", "0", "10"), Parse("0.1"));
+            Assert.That(surfaceAnchor.Position.TryToFloat3(out Unity.Mathematics.float3 anchorPoint), Is.True);
+            Assert.That(anchorPoint.z, Is.EqualTo(1.0f).Within(1e-3f), "ホイールの接近点が手前の面ではありません。");
+            Assert.That(surfaceAnchor.Diameter.TryToFloat(out float anchorDiameter), Is.True);
+            Assert.That(anchorDiameter, Is.EqualTo(0.2f).Within(1e-6f), "余白の2倍の直径の小球になるはずです。");
+        }
+
+        [Test]
+        public void FlightClamp_NeverEntersTheSelectedTargetNoMatterHowFast()
+        {
+            // 半径2（直径4）の対象。目は中心から10離れた位置。
+            Omni.Logical.Position3 centre = Position("0", "0", "0");
+            Omni.Logical.Position3 eye = Position("0", "0", "10");
+            Omni.Logical.Scalar diameter = Parse("4");
+            Omni.Logical.Scalar clearance = Parse("0.001");
+
+            // どれだけ速く（1フレームで中心の向こうまで）進んでも、表面＋余白で止まる。
+            foreach (string speed in new[] { "-1", "-8", "-100", "-100000" })
+            {
+                Omni.Logical.Vector3 clamped = OmniFreeFlightDriver.ClampTranslationOutsideSphere(
+                    eye, Vector("0", "0", speed), centre, diameter, clearance);
+                Assert.That(Omni.Logical.Position3.TryAdd(eye, clamped, out Omni.Logical.Position3 next), Is.True);
+                Assert.That(
+                    Omni.Logical.Position3.TryDifference(next, centre, out Omni.Logical.Vector3 fromCentre), Is.True);
+                Assert.That(Omni.Logical.Vector3.TryLength(fromCentre, out Omni.Logical.Scalar distance), Is.True);
+                Assert.That(distance.TryToFloat(out float metres), Is.True);
+                Assert.That(metres, Is.GreaterThanOrEqualTo(2.001f - 1e-4f), $"速度{speed}で対象を貫通しました。");
+            }
+
+            // 球から離れる向き・十分遠い範囲の移動は制限しない。
+            Omni.Logical.Vector3 away = Vector("0", "0", "5");
+            Assert.That(
+                OmniFreeFlightDriver.ClampTranslationOutsideSphere(eye, away, centre, diameter, clearance),
+                Is.EqualTo(away));
+            Omni.Logical.Vector3 shortStep = Vector("0", "0", "-1");
+            Assert.That(
+                OmniFreeFlightDriver.ClampTranslationOutsideSphere(eye, shortStep, centre, diameter, clearance),
+                Is.EqualTo(shortStep));
+
+            // すでに内側にいるとき（大きな外接球の中など）は、出入りを妨げない。
+            Omni.Logical.Position3 inside = Position("0", "0", "1");
+            Omni.Logical.Vector3 inward = Vector("0", "0", "-0.5");
+            Assert.That(
+                OmniFreeFlightDriver.ClampTranslationOutsideSphere(inside, inward, centre, diameter, clearance),
+                Is.EqualTo(inward));
+        }
+
+        [Test]
+        public void ShouldFlightOwnWheel_RmbHeldAloneIsEnough()
+        {
+            // RMB保持中のホイールはズームにせず速度変更へ譲る。mouseOverWindow・viewToolの遅れに依存しない。
+            Assert.That(OmniSceneNavigationGestureRouter.ShouldFlightOwnWheel(false, true), Is.True);
+            Assert.That(OmniSceneNavigationGestureRouter.ShouldFlightOwnWheel(true, false), Is.True);
+            Assert.That(OmniSceneNavigationGestureRouter.ShouldFlightOwnWheel(false, false), Is.False);
+        }
+
+        [Test]
+        public void ResolveStandardWheelApproachAnchor_UsesPivotDistanceAlongThePointerRay()
+        {
+            // 何も選択していないホイールは、Unity標準と同じく「カーソルのレイ上の、Pivotと同じ距離の点」へ近づく。
+            Omni.Logical.Position3 eye = Position("0", "0", "0");
+            Omni.Logical.Position3 pivot = Position("0", "0", "50");
+            var pivotAnchor = new OmniNavigationAnchor(
+                OmniNavigationAnchorSource.Pivot, pivot, Omni.Logical.Scalar.Zero,
+                Vector3.zero, Vector2.zero, 1f, null);
+            Vector3 pointer = new Vector3(0.3f, 0.2f, 1.0f).normalized;
+
+            OmniNavigationAnchor standard = OmniSceneNavigationGestureRouter.ResolveStandardWheelApproachAnchor(
+                pivotAnchor, eye, pointer);
+
+            Assert.That(
+                Omni.Logical.Position3.TryDifference(standard.Position, eye, out Omni.Logical.Vector3 toPoint),
+                Is.True);
+            Assert.That(Omni.Logical.Vector3.TryLength(toPoint, out Omni.Logical.Scalar distance), Is.True);
+            Assert.That(distance.TryToFloat(out float metres), Is.True);
+            Assert.That(metres, Is.EqualTo(50.0f).Within(1e-3f), "Pivotまでの距離と同じでなければなりません。");
+            Assert.That(standard.Position.TryToFloat3(out Unity.Mathematics.float3 point), Is.True);
+            Vector3 direction = new Vector3(point.x, point.y, point.z).normalized;
+            Assert.That(Vector3.Angle(direction, pointer), Is.LessThan(0.01f), "カーソルのレイ上でなければなりません。");
+            Assert.That(standard.Diameter.IsZero, Is.True);
+
+            // 1段あたりの割合も、Pivotアンカー（未選択のホイール）はUnity標準の delta.y 1あたり1.5%、
+            // それ以外は設定のホイール1ノッチの接近（既定5%）です。
+            Assert.That(
+                OmniNavigationMath.ResolveWheelApproachStepRatio(OmniNavigationAnchorSource.Pivot),
+                Is.EqualTo(1f / (1f - 0.015f)).Within(1e-6f));
+            Assert.That(
+                OmniNavigationMath.ResolveWheelApproachStepRatio(OmniNavigationAnchorSource.ActiveSelection),
+                Is.EqualTo(OmniEditorSettings.instance.ApproachStepRatio));
+
+            // Pivot以外のアンカー（選択対象・当たった物体）は変えない。
+            var selected = new OmniNavigationAnchor(
+                OmniNavigationAnchorSource.ActiveSelection, pivot, Parse("3"),
+                Vector3.zero, Vector2.zero, 1f, null);
+            Assert.That(
+                OmniSceneNavigationGestureRouter.ResolveStandardWheelApproachAnchor(selected, eye, pointer)
+                    .Position,
+                Is.EqualTo(pivot));
+        }
+
+        [Test]
         public void ResolveWheelApproachAnchor()
         {
             m_Target = GameObject.CreatePrimitive(PrimitiveType.Sphere);

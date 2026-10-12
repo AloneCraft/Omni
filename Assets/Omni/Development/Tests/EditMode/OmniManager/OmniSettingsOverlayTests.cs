@@ -132,15 +132,14 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(root.Q<Button>(OmniSettingsOverlay.GridResetButtonName), Is.Not.Null);
             Assert.That(
                 root.Q<DoubleField>(OmniSettingsOverlay.FlightAutoSpeedSecondsFieldName), Is.Not.Null);
-            Assert.That(root.Q<TextField>(OmniSettingsOverlay.FlightSpeedBaseFieldName), Is.Not.Null);
-            Assert.That(root.Q<FloatField>(OmniSettingsOverlay.FlightSpeedStepRatioFieldName), Is.Not.Null);
+            Assert.That(root.Q<Slider>(OmniSettingsOverlay.FlightSpeedGaugeName), Is.Not.Null, "飛行速度のゲージ");
             Assert.That(root.Q<DropdownField>(OmniSettingsOverlay.ApproachShrinkFieldName), Is.Not.Null);
-            Assert.That(
-                root.Q<TextField>(OmniSettingsOverlay.ApproachMinimumSurfaceDistanceFieldName), Is.Not.Null);
-            Assert.That(
-                root.Q<FloatField>(OmniSettingsOverlay.NavigationScrollStepThresholdFieldName), Is.Not.Null);
-            Assert.That(
-                root.Q<IntegerField>(OmniSettingsOverlay.NavigationScrollStepMaxPerEventFieldName), Is.Not.Null);
+            // Unity標準にある・通常触らない項目（予備速度・段比率・最小距離・ホイール感度・段数上限）は設定UIに出さない。
+            Assert.That(root.Q<TextField>("omni-settings-nav-flight-speed-base"), Is.Null);
+            Assert.That(root.Q<FloatField>("omni-settings-nav-flight-speed-step-ratio"), Is.Null);
+            Assert.That(root.Q<TextField>("omni-settings-nav-approach-minimum-surface-distance"), Is.Null);
+            Assert.That(root.Q<FloatField>("omni-settings-nav-scroll-step-threshold"), Is.Null);
+            Assert.That(root.Q<IntegerField>("omni-settings-nav-scroll-step-max-per-event"), Is.Null);
             // RMB回転基準は常に見えるScene Overlay最上部へ移動した。
             Assert.That(
                 root.Q<DropdownField>(OmniSettingsOverlay.LookRotationBasisFieldName), Is.Null);

@@ -195,7 +195,7 @@ namespace Omni.Editor.Manager.Tests
                     Assert.That(details, Is.Not.Null);
                     Assert.That(viewpoint.parent, Is.SameAs(details));
                     Assert.That(details.Q<Toggle>(OmniSceneOverlay.ShowRadialDriverToggleName), Is.Not.Null);
-                    Assert.That(details.Q<Toggle>(OmniSceneOverlay.SyncToggleName), Is.Not.Null);
+                    Assert.That(details.Q<DropdownField>(OmniSceneOverlay.SyncModeFieldName), Is.Not.Null);
                     Assert.That(details.Q<EnumField>(OmniSceneOverlay.StandardDisplayModeFieldName), Is.Not.Null);
                     Assert.That(details.Q<EnumField>(OmniSceneOverlay.RadialDisplayModeFieldName), Is.Not.Null);
                     Assert.That(details.Q<Toggle>(OmniSceneOverlay.ConnectionWireToggleName), Is.Not.Null);

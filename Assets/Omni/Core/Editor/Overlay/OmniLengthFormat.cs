@@ -340,6 +340,13 @@ namespace Omni.Editor.Overlay
                 ? text.Substring(0,text.Length-2) : text;
         }
 
+        /// <summary>オーバーレイ書式の数値に単位を付けます（<see cref="FormatOverlay(in Omni.Logical.Scalar,string)"/>は数値だけを返すため、ラベルを持たない表示（HUDの式など）で使います）。</summary>
+        internal static string FormatWithUnit(in Omni.Logical.Scalar value,string unit)
+        {
+            string text=FormatOverlay(value);
+            return text==UnavailableText ? text : text+" "+unit;
+        }
+
         internal static string FormatExactOverlay(in Omni.Logical.Scalar metres,string unitSuffix="m")
             => FormatExactScientificNumber(metres.ToString());
 

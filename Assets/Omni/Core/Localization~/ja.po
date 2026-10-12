@@ -468,32 +468,8 @@ msgstr "基準速度"
 msgid "The free-flight speed at speed step 0 (m/s)."
 msgstr "速度段0のときの自由飛行速度です (m/s)。"
 
-msgid "Flight Speed Step Ratio"
-msgstr "飛行速度の段比率"
-
-msgid "The multiplier per step of RMB+wheel. There is no limit to the number of steps."
-msgstr "RMB+ホイール1段あたりの倍率です。段数に上限はありません。"
-
-msgid "Approach Shrink Ratio"
-msgstr "接近の縮小率"
-
-msgid "The fraction the remaining distance shrinks to per wheel notch. The default is reduce by 5% (95% remains)."
-msgstr "ホイール1ノッチで残り距離が縮む先の割合です。既定は5%詰める（95%残る）。"
-
-msgid "Wheel Sensitivity"
-msgstr "ホイール感度"
-
-msgid "Advances one step each time the wheel's delta.y crosses this value."
-msgstr "ホイールのdelta.yがこの値を跨ぐたびに1段進みます。"
-
 msgid "Handles Alt+left-drag as a full Blender-style Trackball Orbit."
 msgstr "Alt+左ドラッグをBlender風の完全Trackball Orbitで処理します。"
-
-msgid "Max Steps Per Event"
-msgstr "1回で進む段数の上限"
-
-msgid "Prevents a wildly disproportionate number of steps from advancing in a single frame during a fast wheel spin."
-msgstr "ホイールの高速スピンで1フレームに桁違いの段数が進むのを防ぎます。"
 
 msgid "Materials"
 msgstr "マテリアル"
@@ -2001,12 +1977,6 @@ msgstr "基準カメラへ整列"
 msgid "Another Scene View handle took input ownership."
 msgstr "他のScene Viewハンドルが入力所有権を取得しました。"
 
-msgid "Approach Minimum Distance"
-msgstr "接近の最小距離"
-
-msgid "Auto Speed Seconds"
-msgstr "自動速度の秒数"
-
 msgid "Bring the target into view and try again."
 msgstr "対象を画面内に収めてから再試行してください。"
 
@@ -2106,9 +2076,6 @@ msgstr "Eye override: 有効 / eye-center = {0}"
 msgid "Failed to build the benchmark Player: {0}, errors={1}, output={2}"
 msgstr "性能計測Playerのビルドに失敗しました:{0},errors={1},output={2}"
 
-msgid "Fallback Speed"
-msgstr "予備速度"
-
 msgid "For frames where PlayerLoop was detected, records the selected Main Thread's total GPU frame time. Only positive finite values are tallied as valid measurements; 0ms, negative values, and non-finite values are excluded as not captured."
 msgstr "PlayerLoopを検出したフレームでは、選択したMain Threadの全体GPUフレーム時間を記録する。GPU時間は正の有限値だけを有効計測として統計化し、0ms・負値・非有限値は未取得として除外する。"
 
@@ -2126,12 +2093,6 @@ msgstr "Shader直下にHLSLPROGRAMがあります（ShaderLabとしては不正�
 
 msgid "Fractional Bits"
 msgstr "小数部ビット数"
-
-msgid "Free flight (RMB+WASD) speed at step 0 is derived automatically from the distance to the selected target's surface (or to the pivot if nothing is selected), so it scales with the object you are approaching. RMB+wheel adjusts an additional multiplier on top of that. The wheel alone (without RMB) approaches/retreats from the selected target, proportional to the remaining distance to its surface."
-msgstr "自由飛行(RMB+WASD)のstep0の速度は、選択対象の表面までの距離（無選択ならpivot）から自動算出されるため、接近する対象に応じて自動でスケールします。RMB+ホイールはこれに追加の倍率をかけます。ホイール単独（RMB無し）は選択対象の表面までの残り距離に比例して接近・後退します。"
-
-msgid "Flight speed (RMB+WASD) follows the distance to the selected target.\nRMB+wheel scales it; the wheel alone approaches the target."
-msgstr "飛行速度(RMB+WASD)は選択対象までの距離に追従。\nRMB+ホイールで倍率、ホイール単独で接近。"
 
 msgid "RMB Rotation Basis"
 msgstr "RMB回転基準"
@@ -3024,15 +2985,6 @@ msgstr "Cinemachineが制御するカメラにLogicalTransformを付けないで
 msgid "Generated"
 msgstr "Generated"
 
-msgid "Base speed (step 0) is set so the distance to the selected target's surface (or to the pivot) is covered in about this many seconds."
-msgstr "基準速度（step 0）は、選択対象の表面（またはpivot）までの距離をおおよそこの秒数で走るように設定されます。"
-
-msgid "Used only when the automatic base speed cannot be determined (e.g. inside the target). Rarely relevant in normal use."
-msgstr "自動基準速度が決定できない場合（対象の内部にいるなど）にのみ使われます。通常使用ではほとんど関係しません。"
-
-msgid "The positive Logical lower bound for the remaining surface distance during wheel approach."
-msgstr "ホイール接近中の残り表面距離に対する、正のLogical下限です。"
-
 msgid "[Omni] TryMoveCamera failed. target={0}"
 msgstr "[Omni] TryMoveCameraが失敗しました。target={0}"
 
@@ -3207,8 +3159,86 @@ msgstr "視点編集"
 msgid "Source Inspector"
 msgstr "設定元Inspector"
 
-msgid "Position Sync"
-msgstr "位置を同期"
+msgid "No Sync"
+msgstr "なし"
+
+msgid "Flight"
+msgstr "飛行"
+
+msgid "Look"
+msgstr "見回し"
+
+msgid "Flight Time to Target (s)"
+msgstr "選択対象までの飛行時間 (秒)"
+
+msgid "Wheel Approach per Notch"
+msgstr "ホイール1ノッチの接近"
+
+msgid "With nothing selected, flight (RMB+WASD/QE) and the wheel behave like Unity's standard Scene View (flight speed = the Speed in the Scene View camera settings).\nThe settings below apply while something is selected."
+msgstr "何も選択していないときは、飛行(RMB+WASD/QE)とホイールがUnity標準のScene Viewと同じ動きです(飛行速度=Scene Viewのカメラ設定のSpeed)。\n以下の設定は、何かを選択しているときに効きます。"
+
+msgid "Nothing selected: flight uses Unity's standard speed (Speed, Shift boost and acceleration of the Scene View camera settings; RMB+wheel changes that Speed), and the wheel moves by a fixed fraction of the distance to the pivot, toward the cursor.\nSomething selected: flight speed follows the distance to the selected target's surface, and the wheel approaches/retreats from the target."
+msgstr "未選択: 飛行はUnity標準の速度(Scene Viewのカメラ設定のSpeed・Shift加速・加速度。RMB+ホイールでそのSpeedを変更)で、ホイールはピボットまでの距離の一定割合をカーソル方向へ動きます。\n選択あり: 飛行速度は選択対象の表面までの距離に比例し、ホイールは対象へ近づく/離れます。"
+
+msgid "While something is selected, the base flight speed is set so the distance to the selected target's surface is covered in about this many seconds. RMB+wheel doubles or halves it per notch. so it slows down as you get closer to the target and speeds up as you move away. Not used when nothing is selected."
+msgstr "何かを選択している間、選択対象の表面までの距離をおよそこの秒数で進む速さを基準にします。RMB+ホイールで1ノッチごとに2倍/半分にできます。対象に近づくほど遅く、離れるほど速くなります。未選択のときは使いません。"
+
+msgid "While something is selected, the fraction the remaining distance to its surface shrinks per wheel notch. The default is reduce by 5% (95% remains). Not used when nothing is selected."
+msgstr "何かを選択している間、ホイール1ノッチで対象の表面までの残り距離を縮める割合です。既定は5%縮める(95%残す)。未選択のときは使いません。"
+
+msgid "Wheel Navigation"
+msgstr "ホイール"
+
+msgid "The Scene View is locked to the reference camera (Sync with Camera: Sync Absolute Position and Rotation), so it cannot be moved. To move the view, set Sync with Camera to No Sync or Sync Relative Position."
+msgstr "Scene Viewは設定元カメラに固定されているため(カメラと同期: 絶対位置と角度を同期)、動かせません。動かすには「カメラと同期」を「なし」か「相対位置を同期」にしてください。"
+
+msgid "Flight speed"
+msgstr "飛行速度"
+
+msgid "Flight Speed"
+msgstr "飛行速度"
+
+msgid "The flight speed factor. Nothing selected: Unity's standard Speed of the Scene View camera settings. Something selected: the speed step (x2 per step, -10 to +10 here; RMB+wheel is not limited). RMB+wheel changes it too."
+msgstr "飛行速度の係数です。未選択: Scene Viewのカメラ設定のSpeed(Unity標準)。選択あり: 速度段(1段ごとに2倍。ここでは-10〜+10、RMB+ホイールは無制限)。RMB+ホイールでも変わります。"
+
+msgid "Flight speed = Speed x 9 = {0} x 9 = {1}"
+msgstr "飛行速度 = Speed × 9 = {0} × 9 = {1}"
+
+msgid "Flight speed = (distance / time + minimum) x 2^step = ({0} / {1} s + {2}) x 2^{3} = {4}"
+msgstr "飛行速度 = (距離 ÷ 時間 + 最小速度) × 2^段 = ({0} ÷ {1} 秒 + {2}) × 2^{3} = {4}"
+
+msgid "the distance to the target's surface"
+msgstr "選択対象の表面までの距離"
+
+msgid "the distance to the pivot"
+msgstr "ピボットまでの距離"
+
+msgid "Wheel 1 step = {0} x {1}% = {2} x {1}% = {3}"
+msgstr "ホイール1段 = {0} × {1}% = {2} × {1}% = {3}"
+
+msgid "Stopped at the selected object's surface (sliding along it)"
+msgstr "選択対象の表面で停止（面に沿って移動）"
+
+msgid "Inside the selected object: not limited so you can get out"
+msgstr "選択対象の内側: 外へ出られるよう制限していません"
+
+msgid "Too many vertices: limited by the bounding sphere"
+msgstr "頂点数が多いため外接球で制限"
+
+msgid "the distance to the target's center"
+msgstr "選択対象の中心までの距離"
+
+msgid "Sync with Camera"
+msgstr "カメラと同期"
+
+msgid "Sync Relative Position"
+msgstr "相対位置を同期"
+
+msgid "Sync Absolute Position and Rotation"
+msgstr "絶対位置と角度を同期"
+
+msgid "None: the Scene View is not tied to the reference camera.\nSync Relative Position: keeps the Scene View where it is and moves it by the same amount whenever the reference camera moves (also in Play Mode), so you can watch the camera from outside. The orientation is not changed, so you can click the X/Y/Z axes of the view gizmo.\nSync Absolute Position and Rotation: every frame, sets the Scene View's position, orientation and vertical field of view to the reference camera's. If the reference camera uses part of a split screen, the horizontal framing will not match exactly. When it is Orthographic, only the position and orientation are aligned."
+msgstr "なし: Scene Viewを設定元カメラに連動させません。\n相対位置を同期: Scene Viewを今の位置のまま保ち、設定元カメラが動いた分だけ同じ量だけ動かします(Play中も追従)。カメラを外から客観的に見られます。向きは変えないので、視点ギズモのX/Y/Z軸をクリックできます。\n絶対位置と角度を同期: 毎フレーム、Scene Viewの位置・向き・垂直画角を設定元カメラに合わせます。設定元カメラが画面分割の一部を使う場合、横方向の写る範囲は完全には一致しません。Orthographicの場合は位置と向きだけを合わせます。"
 
 msgid "Before Warp"
 msgstr "変形前"
@@ -4056,15 +4086,6 @@ msgstr "通知 ({0})"
 
 msgid "No notifications"
 msgstr "通知はありません"
-
-msgid "While checked, the Scene View's eye position follows the reference camera every frame (also while the camera moves in Play Mode). The orientation is not changed, so you can click the X/Y/Z axes of the view gizmo to see the warp from each direction."
-msgstr "チェック中は、Scene Viewの目の位置を毎フレーム設定元カメラの位置に合わせます(Play中にカメラが動いても追従します)。向きは変えないので、視点ギズモのX/Y/Z軸をクリックして各方向から変形を見られます。"
-
-msgid "Align Rotation"
-msgstr "向きを合わせる"
-
-msgid "Aligns the Scene View's orientation and vertical field of view to the reference camera once, keeping the eye position.\nIf the reference camera uses part of a split screen, the aspect ratio differs from the Scene View window, so the horizontal framing will not match exactly (the vertical framing does match). When the reference camera is Orthographic, only the orientation is aligned."
-msgstr "目の位置を保ったまま、Scene Viewの向きと垂直画角を設定元カメラに1回だけ合わせます。\n設定元カメラが画面分割の一部を使う場合、縦横比がScene Viewと異なるため横方向の写る範囲は完全には一致しません(縦方向は一致します)。設定元カメラがOrthographicの場合は向きだけを合わせます。"
 
 msgid "[OmniGuidManifest] Failed to remove temporary manifest: {0}"
 msgstr "[OmniGuidManifest] 一時manifestを削除できませんでした: {0}"

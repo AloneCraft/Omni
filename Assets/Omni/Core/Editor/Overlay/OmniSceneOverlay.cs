@@ -48,9 +48,8 @@ namespace Omni.Editor.Overlay
         internal const string RadialViewpointFieldName = "omni-radial-viewpoint";
         internal const string RadialDetailsName = "omni-radial-details";
         internal const string ShowRadialDriverToggleName = "omni-show-radial-driver";
-        internal const string SyncToggleName = "omni-sync";
-        internal const string SyncRotationButtonName = "omni-sync-rotation";
-        internal const string SyncRowName = "omni-sync-row";
+        internal const string SyncModeFieldName = "omni-sync-mode";
+        internal const string SyncLockNoticeName = "omni-sync-lock-notice";
         internal const string StandardDisplayModeFieldName = "omni-standard-display-mode";
         internal const string RadialDisplayModeFieldName = "omni-radial-display-mode";
         internal const string ConnectionWireToggleName = "omni-connection-wire";
@@ -1579,74 +1578,30 @@ namespace Omni.Editor.Overlay
                     "window locked to that target. The Hierarchy selection does not change.\n" +
                     "Closing the window by hand also unchecks this automatically."),
             };
-            var syncButton = new Toggle(OmniL10n.Tr("Position Sync"))
+            // 並びは OmniSourceSyncMode と同じ順です（0:なし, 1:相対, 2:絶対）。
+            var syncModeChoices = new List<string>
             {
-                name = SyncToggleName,
-                value = state.FollowSourceCamera,
+                OmniL10n.Tr("No Sync"),
+                OmniL10n.Tr("Sync Relative Position"),
+                OmniL10n.Tr("Sync Absolute Position and Rotation"),
+            };
+            var syncButton = new DropdownField(
+                OmniL10n.Tr("Sync with Camera"),
+                syncModeChoices,
+                (int)state.SourceSyncMode)
+            {
+                name = SyncModeFieldName,
                 tooltip = OmniL10n.Tr(
-                    "While checked, the Scene View's eye position follows the reference camera every " +
-                    "frame (also while the camera moves in Play Mode). The orientation is not changed, " +
-                    "so you can click the X/Y/Z axes of the view gizmo to see the warp from each " +
-                    "direction."),
+                    "None: the Scene View is not tied to the reference camera.\n" +
+                    "Sync Relative Position: keeps the Scene View where it is and moves it by the same " +
+                    "amount whenever the reference camera moves (also in Play Mode), so you can watch the " +
+                    "camera from outside. The orientation is not changed, so you can click the X/Y/Z axes " +
+                    "of the view gizmo.\n" +
+                    "Sync Absolute Position and Rotation: every frame, sets the Scene View's position, " +
+                    "orientation and vertical field of view to the reference camera's. If the reference " +
+                    "camera uses part of a split screen, the horizontal framing will not match exactly. " +
+                    "When it is Orthographic, only the position and orientation are aligned."),
             };
-            var syncRotationButton = new Button(() => controller.RequestRotationSync())
-            {
-                name = SyncRotationButtonName,
-                text = OmniL10n.Tr("Align Rotation"),
-                tooltip = OmniL10n.Tr(
-                    "Aligns the Scene View's orientation and vertical field of view to the reference " +
-                    "camera once, keeping the eye position.\n" +
-                    "If the reference camera uses part of a split screen, the aspect ratio differs from " +
-                    "the Scene View window, so the horizontal framing will not match exactly " +
-                    "(the vertical framing does match). When the reference camera is Orthographic, only " +
-                    "the orientation is aligned."),
-            };
-            // 位置の同期チェックと向きの一回合わせは同じ行に並べます。
-            var syncRow = new VisualElement
-            {
-                name = SyncRowName,
-                style = { flexDirection = FlexDirection.Row, alignItems = Align.Center },
-            };
-            // Toggleは既定の余白と最小高さ(26px)を持ちます。ボタンの既定余白が加わると縦位置が
-            // ずれるため、どちらも余白を0にして行の中央へ揃えます。
-            syncButton.style.flexGrow = 0.0f;
-            syncButton.style.marginTop = 0.0f;
-            syncButton.style.marginBottom = 0.0f;
-            syncButton.style.alignSelf = Align.Center;
-            syncRotationButton.style.marginTop = 0.0f;
-            syncRotationButton.style.marginBottom = 0.0f;
-            syncRotationButton.style.marginLeft = 8.0f;
-            syncRotationButton.style.alignSelf = Align.Center;
-            syncRow.style.minHeight = 26.0f;
-
-            // それでも残るずれ(Toggle内部のチェック欄の余白)は、レイアウト確定後にチェック欄の
-            // 縦中心へボタンの縦中心を合わせて補正します。差が収まれば再調整は止まります。
-            void AlignSyncButtonToCheckmark()
-            {
-                VisualElement checkmark = syncButton.Q(className: "unity-toggle__checkmark")
-                    ?? syncButton.Q(className: "unity-toggle__input");
-                if (checkmark == null || syncRotationButton.panel == null ||
-                    float.IsNaN(checkmark.worldBound.y) || checkmark.worldBound.height <= 0.0f ||
-                    float.IsNaN(syncRotationButton.worldBound.y))
-                {
-                    return;
-                }
-
-                float delta = checkmark.worldBound.center.y - syncRotationButton.worldBound.center.y;
-                if (Mathf.Abs(delta) < 0.5f)
-                {
-                    return;
-                }
-
-                float margin = syncRotationButton.resolvedStyle.marginTop + delta;
-                syncRotationButton.style.alignSelf = Align.FlexStart;
-                syncRotationButton.style.marginTop = Mathf.Max(0.0f, margin);
-            }
-
-            syncRotationButton.RegisterCallback<GeometryChangedEvent>(_ => AlignSyncButtonToCheckmark());
-            syncButton.RegisterCallback<GeometryChangedEvent>(_ => AlignSyncButtonToCheckmark());
-            syncRow.Add(syncButton);
-            syncRow.Add(syncRotationButton);
 
             // ── Standard / Radial 比較表示 ──
             var standardDisplayModeField = new EnumField(OmniL10n.Tr("Before Warp"), state.StandardDisplayMode)
@@ -1772,7 +1727,7 @@ namespace Omni.Editor.Overlay
             {
                 (viewpointInput, viewpointField.labelElement, viewpointField.label),
                 (showRadialDriverToggle.Q(className: "unity-toggle__checkmark") ?? showRadialDriverToggle.Q(className: "unity-toggle__input"), showRadialDriverToggle.labelElement, showRadialDriverToggle.label),
-                (syncButton.Q(className: "unity-toggle__checkmark") ?? syncButton.Q(className: "unity-toggle__input"), syncButton.labelElement, syncButton.label),
+                (syncButton.Q(className: "unity-base-field__input"), syncButton.labelElement, syncButton.label),
                 (connectionWireToggle.Q(className: "unity-toggle__checkmark") ?? connectionWireToggle.Q(className: "unity-toggle__input"), connectionWireToggle.labelElement, connectionWireToggle.label),
                 (standardDisplayModeField.Q(className: "unity-base-field__input"), standardDisplayModeField.labelElement, standardDisplayModeField.label),
                 (radialDisplayModeField.Q(className: "unity-base-field__input"), radialDisplayModeField.labelElement, radialDisplayModeField.label),
@@ -1859,7 +1814,13 @@ namespace Omni.Editor.Overlay
             }
             radialDetails.Add(viewpointField);
             radialDetails.Add(showRadialDriverToggle);
-            radialDetails.Add(syncRow);
+            var syncLockNotice = new HelpBox(OmniViewState.SourceSyncLockedMessage, HelpBoxMessageType.Info)
+            {
+                name = SyncLockNoticeName,
+            };
+            syncLockNotice.style.display = DisplayStyle.None;
+            radialDetails.Add(syncButton);
+            radialDetails.Add(syncLockNotice);
             radialDetails.Add(standardDisplayModeField);
             radialDetails.Add(radialDisplayModeField);
             radialDetails.Add(connectionWireToggle);
@@ -1880,7 +1841,9 @@ namespace Omni.Editor.Overlay
                     standardDisplayModeField.SetValueWithoutNotify(state.StandardDisplayMode);
                     radialDisplayModeField.SetValueWithoutNotify(state.RadialDisplayMode);
                     connectionWireToggle.SetValueWithoutNotify(state.ConnectionWireEnabled);
-                    syncButton.SetValueWithoutNotify(state.FollowSourceCamera);
+                    syncButton.SetValueWithoutNotify(syncModeChoices[(int)state.SourceSyncMode]);
+                    syncLockNotice.style.display =
+                        state.IsSourceSyncLocked ? DisplayStyle.Flex : DisplayStyle.None;
                 }
                 finally
                 {
@@ -1905,7 +1868,7 @@ namespace Omni.Editor.Overlay
             {
                 if (!isRefreshing)
                 {
-                    controller.SetFollowSourceCamera(change.newValue);
+                    controller.SetSourceSyncMode((OmniSourceSyncMode)Mathf.Max(0, syncModeChoices.IndexOf(change.newValue)));
                 }
             });
             standardDisplayModeField.RegisterValueChangedCallback(change =>

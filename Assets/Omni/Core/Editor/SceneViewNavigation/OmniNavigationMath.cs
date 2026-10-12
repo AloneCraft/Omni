@@ -850,27 +850,41 @@ namespace Omni.Editor.SceneViewNavigation
 
             return speed;
         }
-        /// <summary>未選択のとき、自由飛行速度へ掛ける倍率の2進指数です（2なら4倍）。</summary>
-        internal const int UnselectedFlightSpeedLog2 = 2;
+        /// <summary>
+        /// Unity標準の飛行速度の基準倍率です。標準は 移動量 = 標準の速度設定 × 9 × 経過秒
+        /// （SceneViewMotion.k_FlySpeed、Unity 6000.6.4f1のデコンパイルで確認）。
+        /// </summary>
+        internal const float StandardFlightSpeedFactor = 9f;
 
         /// <summary>
-        /// 何も選択していないときだけ、自由飛行速度を4倍にします。
-        /// 選択が無いと基準距離が「見えている物の最近距離」になり、広い場面では選択時より
-        /// 遅く感じるため、速度の係数として持ち上げます。Logicalのまま2進指数で拡大します。
+        /// Unity標準のホイールズームが、delta.y 1あたりでsizeを変える割合です
+        /// （SceneViewMotion.HandleScrollWheel: size += |size| × delta.y × 0.015）。
         /// </summary>
-        internal static Omni.Logical.Scalar ApplyUnselectedFlightSpeed(
-            in Omni.Logical.Scalar speed, bool nothingSelected)
-        {
-            if (!nothingSelected || !(speed > Omni.Logical.Scalar.Zero))
-            {
-                return speed;
-            }
+        internal const float StandardWheelSizeFractionPerDelta = 0.015f;
 
-            return Omni.Logical.Scalar.TryScaleByPowerOfTwo(
-                    speed, UnselectedFlightSpeedLog2, out Omni.Logical.Scalar boosted)
-                ? boosted
-                : speed;
+        /// <summary>
+        /// 何も選択していないホイール接近（Pivotアンカー）の1段あたりの距離比率です。標準の
+        /// 「delta.y 1あたり1.5%」に合わせ、1段=delta.y 1とみなします（1/(1-0.015)）。
+        /// </summary>
+        internal static readonly float StandardWheelApproachStepRatio =
+            1f / (1f - StandardWheelSizeFractionPerDelta);
+
+        /// <summary>
+        /// ホイール接近の1段あたりの距離比率を返します。Pivotをアンカーにするとき（何も選択していない
+        /// ホイール）はUnity標準の割合、それ以外は設定の「ホイール1ノッチの接近」です。
+        /// </summary>
+        internal static float ResolveWheelApproachStepRatio(OmniNavigationAnchorSource source)
+        {
+            return source == OmniNavigationAnchorSource.Pivot
+                ? StandardWheelApproachStepRatio
+                : OmniEditorSettings.instance.ApproachStepRatio;
         }
+
+        /// <summary>
+        /// Unity標準の飛行中ホイールが標準の速度設定(speedNormalized)をdelta.y 1あたり変える量です
+        /// （SceneViewMotion.m_FPSScrollWheelMultiplier）。
+        /// </summary>
+        internal const float StandardFlightWheelSpeedNormalizedPerDelta = 0.01f;
 
         /// <summary>
         /// 選択対象の外接球の表面距離が、その直径に比べて極端に小さいか（視点が大きな外接球の表面に張り付いて

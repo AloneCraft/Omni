@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using Omni.Core;
 using Omni.Diagnostics;
+using Omni.Editor.Overlay;
 using Omni.Editor.State;
+using Omni.Localization;
 using Omni.Editor.Viewport;
 using Unity.Mathematics;
 using UnityEditor;
@@ -217,7 +219,7 @@ namespace Omni.Editor.SceneViewNavigation
             bool scrollHandled = false;
             if (current != null && type == EventType.ScrollWheel)
             {
-                UpdateSpeedStep(viewState, current);
+                UpdateSpeedStep(sceneView, viewState, current);
                 scrollHandled = true;
             }
 
@@ -237,6 +239,7 @@ namespace Omni.Editor.SceneViewNavigation
 
         private static void BeginFlight(OmniViewState viewState)
         {
+            viewState.FlightAccelerationTarget = 0f;
             viewState.FlightWasFlying = true;
             viewState.FlightLastFrameTime = EditorApplication.timeSinceStartup;
         }
@@ -248,13 +251,28 @@ namespace Omni.Editor.SceneViewNavigation
         /// </summary>
         private static void EndFlight(OmniViewState viewState)
         {
+            viewState.FlightAccelerationTarget = 0f;
             viewState.FlightWasFlying = false;
         }
 
         /// <summary>ホイールによる速度段の変更を処理し、イベントを消費します。</summary>
-        private static void UpdateSpeedStep(OmniViewState viewState, Event current)
+        private static void UpdateSpeedStep(SceneView sceneView, OmniViewState viewState, Event current)
         {
             current.Use();
+
+            // 速度を変えたことが分かるよう、Scene Viewにゲージを一定時間出します。
+            viewState.FlightSpeedGaugeUntil = EditorApplication.timeSinceStartup + SpeedGaugeSeconds;
+            viewState.FlightSpeedGaugeLatched = true;
+            sceneView.Repaint();
+
+            // 何も選択していないときは、Unity標準の飛行中ホイールと同じく標準の速度設定そのものを変えます
+            // （SceneViewMotion.HandleScrollWheel: speedNormalized -= delta.y * 0.01）。
+            if (Selection.activeObject == null)
+            {
+                sceneView.cameraSettings.speedNormalized -=
+                    current.delta.y * OmniNavigationMath.StandardFlightWheelSpeedNormalizedPerDelta;
+                return;
+            }
 
             OmniEditorSettings settings = OmniEditorSettings.instance;
             int steps = OmniNavigationMath.ResolveScrollSteps(
@@ -273,6 +291,168 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             viewState.FlightSpeedStep = step;
+        }
+
+        /// <summary>RMB+ホイールで速度を変えたあと、Scene Viewにゲージを出す秒数です。</summary>
+        private const double SpeedGaugeSeconds = 1.5;
+
+        /// <summary>選択ありの速度段をゲージ（0〜1）へ写すときの片側の段数です（段 -N〜+N）。</summary>
+        internal const int SpeedGaugeStepRange = 10;
+
+        /// <summary>
+        /// 飛行速度の係数をゲージ用に返します。未選択はUnity標準の速度設定(speedNormalized)、
+        /// 選択ありはOmniの速度段（2^段）を0〜1へ写した値です。<paramref name="text"/>は現在の速度(m/s)です。
+        /// </summary>
+        internal static void GetSpeedGauge(
+            SceneView sceneView, OmniViewState viewState, out float normalized, out string text)
+        {
+            // Overlay生成の時点ではScene Viewのカメラがまだ無いことがあります（cameraDistanceが例外になる）。
+            // 速度(m/s)は求められないので、係数の位置だけ返します。
+            bool cameraReady = sceneView.camera != null;
+            Omni.Logical.Scalar speed = cameraReady
+                ? ResolveFlightSpeed(sceneView, viewState, 1.0)
+                : Omni.Logical.Scalar.Zero;
+            string speedText = cameraReady ? OmniLengthFormat.FormatWithUnit(speed, "m/s") : string.Empty;
+            if (Selection.activeObject == null)
+            {
+                normalized = Mathf.Clamp01(sceneView.cameraSettings.speedNormalized);
+                text = speedText;
+                return;
+            }
+
+            int step = viewState.FlightSpeedStep;
+            normalized = Mathf.Clamp01((step + SpeedGaugeStepRange) / (2f * SpeedGaugeStepRange));
+            text = step == 0 ? speedText : speedText + "  (x2^" + step + ")";
+        }
+
+        /// <summary>ゲージの値（0〜1）から飛行速度の係数を設定します（<see cref="GetSpeedGauge"/>の逆）。</summary>
+        internal static void SetSpeedGauge(SceneView sceneView, OmniViewState viewState, float normalized)
+        {
+            normalized = Mathf.Clamp01(normalized);
+            if (Selection.activeObject == null)
+            {
+                sceneView.cameraSettings.speedNormalized = normalized;
+            }
+            else
+            {
+                viewState.FlightSpeedStep =
+                    Mathf.RoundToInt(normalized * 2f * SpeedGaugeStepRange - SpeedGaugeStepRange);
+            }
+        }
+
+        /// <summary>
+        /// 現在の飛行速度を、計算式と実際の数値つきで返します（Overlayとゲージの表示用）。
+        /// 未選択はUnity標準の速度設定、選択ありは距離に比例する速度と標準の速度のうち速い方です。
+        /// </summary>
+        internal static string DescribeFlightSpeed(SceneView sceneView, OmniViewState viewState)
+        {
+            if (sceneView == null || viewState == null || sceneView.camera == null)
+            {
+                return string.Empty;
+            }
+
+            var settings = sceneView.cameraSettings;
+            string speedText = OmniLengthFormat.FormatWithUnit(
+                ResolveFlightSpeed(sceneView, viewState, 1.0), "m/s");
+            if (Selection.activeObject == null)
+            {
+                float speed = Mathf.Lerp(
+                    settings.speedMin, settings.speedMax, Mathf.Clamp01(settings.speedNormalized));
+                return OmniL10n.Tr(
+                    "Flight speed = Speed x 9 = {0} x 9 = {1}",
+                    speed.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture), speedText);
+            }
+
+            Omni.Logical.Scalar distance = ResolveSpeedReferenceDistance(sceneView, viewState, 1.0);
+            return OmniL10n.Tr(
+                "Flight speed = (distance / time + minimum) x 2^step = ({0} / {1} s + {2}) x 2^{3} = {4}",
+                OmniLengthFormat.FormatWithUnit(distance, "m"),
+                OmniEditorSettings.instance.FlightAutoSpeedSeconds.ToString(
+                    "0.###", System.Globalization.CultureInfo.InvariantCulture),
+                OmniLengthFormat.FormatWithUnit(
+                    ResolveMinimumFlightSpeed(
+                        ResolveStandardFlightSpeed(sceneView, viewState, false, 0.0, false),
+                        OmniEditorSettings.instance.FlightAutoSpeedSeconds), "m/s"),
+                viewState.FlightSpeedStep,
+                speedText);
+        }
+
+        private static GUIStyle s_SpeedGaugeStyle;
+
+        /// <summary>直近（0.5秒以内）に通り抜け防止が働いていれば、その内容を返します。</summary>
+        internal static string DescribeSurfaceGuard(OmniViewState viewState)
+        {
+            if (viewState == null ||
+                EditorApplication.timeSinceStartup - viewState.FlightSurfaceGuardTime > 0.5)
+            {
+                return string.Empty;
+            }
+
+            return (SurfaceGuard)viewState.FlightSurfaceGuard switch
+            {
+                SurfaceGuard.Stopped => OmniL10n.Tr("Stopped at the selected object's surface (sliding along it)"),
+                SurfaceGuard.Inside => OmniL10n.Tr("Inside the selected object: not limited so you can get out"),
+                SurfaceGuard.SphereFallback => OmniL10n.Tr("Too many vertices: limited by the bounding sphere"),
+                _ => string.Empty,
+            };
+        }
+
+        /// <summary>RMB+ホイールで速度を変えた直後、現在の速度とゲージをScene View下部に表示します。</summary>
+        internal static void DrawSpeedGauge(SceneView sceneView, OmniViewState viewState)
+        {
+            // RMBを離したらラッチを解除します。ラッチ中はRMBを離すまで、そうでなければ最後の操作から一定時間表示します。
+            bool rmbHeld = IsRmbHeld(sceneView);
+            if (!rmbHeld)
+            {
+                viewState.FlightSpeedGaugeLatched = false;
+                viewState.FlightSpeedGaugeUntil = 0.0;
+            }
+
+            bool latched = viewState.FlightSpeedGaugeLatched && rmbHeld;
+            if (!latched && EditorApplication.timeSinceStartup >= viewState.FlightSpeedGaugeUntil)
+            {
+                return;
+            }
+
+            if (s_SpeedGaugeStyle == null)
+            {
+                s_SpeedGaugeStyle = new GUIStyle(EditorStyles.helpBox)
+                {
+                    fontSize = 18,
+                    wordWrap = true,
+                    alignment = TextAnchor.UpperCenter,
+                    padding = new RectOffset(16, 16, 8, 8),
+                };
+                s_SpeedGaugeStyle.normal.textColor = Color.white;
+            }
+
+            GetSpeedGauge(sceneView, viewState, out float normalized, out string text);
+            Rect view = sceneView.position;
+            float width = Mathf.Clamp(view.width * 0.7f, 240f, 760f);
+            // 1行目は現在の速度、2行目は計算式と数値です。ゲージ分（バーと余白）を下に足します。
+            string guardText = DescribeSurfaceGuard(viewState);
+            var content = new GUIContent(
+                OmniL10n.Tr("Flight speed") + "  " + text + "\n" + DescribeFlightSpeed(sceneView, viewState) +
+                (string.IsNullOrEmpty(guardText) ? string.Empty : "\n" + guardText));
+            float height = s_SpeedGaugeStyle.CalcHeight(content, width) + 20f;
+            var rect = new Rect((view.width - width) * 0.5f, view.height * 0.74f - height * 0.5f, width, height);
+            var bar = new Rect(rect.x + 16f, rect.yMax - 18f, rect.width - 32f, 8f);
+
+            Handles.BeginGUI();
+            Color previous = GUI.backgroundColor;
+            GUI.backgroundColor = new Color(0.1f, 0.1f, 0.1f, 0.92f);
+            GUI.Box(rect, content, s_SpeedGaugeStyle);
+            GUI.backgroundColor = previous;
+            Color color = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, 0.25f);
+            GUI.DrawTexture(bar, Texture2D.whiteTexture);
+            GUI.color = new Color(0.4f, 0.8f, 1f, 1f);
+            GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * normalized, bar.height), Texture2D.whiteTexture);
+            GUI.color = color;
+            Handles.EndGUI();
+
+            // 表示期限が切れるまで再描画し、期限後に確実に消す。
+            sceneView.Repaint();
         }
 
         /// <summary>入力がActiveのときだけ論理並進を適用することを固定します。</summary>
@@ -306,6 +486,14 @@ namespace Omni.Editor.SceneViewNavigation
             if ((keys & HeldFlightKeyMask.Down) != 0) direction += Vector3.down;
             if ((keys & HeldFlightKeyMask.Up) != 0) direction += Vector3.up;
             return direction;
+        }
+
+        /// <summary>このScene ViewがRMBを保持していると観測しているかを返します（状態は変更しません）。</summary>
+        internal static bool IsRmbHeld(SceneView sceneView)
+        {
+            return sceneView != null &&
+                HeldInputs.TryGetValue(sceneView, out HeldFlightState state) &&
+                state.RmbHeld;
         }
 
         private static HeldFlightState ObserveHeldInput(SceneView sceneView, Event current)
@@ -437,6 +625,7 @@ namespace Omni.Editor.SceneViewNavigation
             if (!ShouldApplyTranslation(inputState))
             {
                 viewState.FlightLastFrameTime = now;
+                viewState.FlightAccelerationTarget = 0f;
                 return false;
             }
 
@@ -445,13 +634,50 @@ namespace Omni.Editor.SceneViewNavigation
                 now, previous, settings.FlightMaxFrameDeltaSeconds);
             viewState.FlightLastFrameTime = now;
 
-            Omni.Logical.Scalar speed = ResolveFlightSpeed(sceneView, viewState);
-            speed = ResolveShiftAdjustedSpeed(speed, shiftHeld);
+            Omni.Logical.Scalar speed;
+            if (Selection.activeObject == null)
+            {
+                // 何も選択していないときはUnity標準の飛行と同じ速度（標準の速度設定・Shift・加速）です。
+                speed = ResolveStandardFlightSpeed(sceneView, viewState, shiftHeld, deltaTime, true);
+            }
+            else
+            {
+                speed = ResolveFlightSpeed(sceneView, viewState);
+                speed = ResolveShiftAdjustedSpeed(speed, shiftHeld);
+            }
+
             Omni.Logical.Vector3 translation = ComputeFlightTranslation(
                 inputSample.LocalDirection,
                 sceneView.rotation,
                 speed,
                 deltaTime);
+
+            // 選択対象があるときは、どれだけ速くても対象の見えている表面を通り抜けないようにします。
+            // 速度はホイールで何倍にもなり、1フレームで対象を飛び越え得るためです。表面の手前で止まり、
+            // 残りの移動は面に沿って滑らせます。
+            if (translation != Omni.Logical.Vector3.Zero &&
+                Selection.activeGameObject != null &&
+                OmniSelectionTargetCache.TryGet(Selection.activeGameObject, out OmniNavigationTarget flightTarget) &&
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    sceneView, out Omni.Logical.Position3 flightEye) &&
+                OmniSceneNavigationGestureRouter.ResolveWheelNearClipClearance(sceneView)
+                    .TryToFloat(out float clearance))
+            {
+                // 余白が0に潰れても通り抜けないよう、対象の大きさに相対した下限（直径の1万分の1）を持たせます。
+                // 絶対値の下限だと、mm級の対象では余白が大きすぎ、巨大な対象では小さすぎます。
+                float sizeFloor = flightTarget.Diameter.TryToFloat(out float diameterMetres) &&
+                    float.IsFinite(diameterMetres) && diameterMetres > 0f
+                        ? diameterMetres * 1e-4f
+                        : 0f;
+                translation = ClampTranslationBeforeSurface(
+                    Selection.activeGameObject, in flightTarget, in flightEye, in translation,
+                    Mathf.Max(clearance, sizeFloor, float.Epsilon), out SurfaceGuard guard);
+                if (guard != SurfaceGuard.None)
+                {
+                    viewState.FlightSurfaceGuard = (int)guard;
+                    viewState.FlightSurfaceGuardTime = now;
+                }
+            }
 
             if (translation == Omni.Logical.Vector3.Zero)
             {
@@ -464,6 +690,10 @@ namespace Omni.Editor.SceneViewNavigation
             {
                 return false;
             }
+
+            // 飛行で動いたら、RMBを離すまで速度のゲージを出し続けます。
+            viewState.FlightSpeedGaugeLatched = true;
+            sceneView.Repaint();
 
             // RMB MouseDown時のEyeを使う遅延Lookが、この並進を古い位置へ戻さないようにする。
             // 論理正本へのCommitが成功した後だけ、同じ差分をLookの適用基準へ合成する。
@@ -484,8 +714,13 @@ namespace Omni.Editor.SceneViewNavigation
         internal static Omni.Logical.Scalar ResolveFlightSpeed(
             SceneView sceneView, OmniViewState viewState, double referenceIntervalSeconds)
         {
+            if (Selection.activeObject == null)
+            {
+                return ResolveStandardFlightSpeed(sceneView, viewState, false, 0.0, false);
+            }
+
             OmniEditorSettings settings = OmniEditorSettings.instance;
-            Omni.Logical.Scalar fallbackSpeed = settings.FlightSpeedBase;
+            Omni.Logical.Scalar fallbackSpeed = ResolveStandardFlightSpeed(sceneView, viewState, false, 0.0, false);
             if (!(fallbackSpeed > Omni.Logical.Scalar.Zero))
             {
                 return Omni.Logical.Scalar.Zero;
@@ -495,18 +730,300 @@ namespace Omni.Editor.SceneViewNavigation
                 sceneView, viewState, referenceIntervalSeconds);
             Omni.Logical.Scalar baseSpeed = OmniNavigationMath.ResolveAutoFlightSpeed(
                 referenceDistance, settings.FlightAutoSpeedSeconds, fallbackSpeed);
+
+            // 距離に比例するだけだと、近づくほど遅くなり続けて対象に届きません（距離が指数的に減る）。
+            // 対象の大きさに相対した最小の速度を足して止まらないようにします（スケールに依存しない）。
+            // この下限も後で2^段が掛かるので、ホイールで速度を上げるほど、近い所でも速くなって対象に届きます。
+            if (referenceDistance > Omni.Logical.Scalar.Zero &&
+                Omni.Logical.Scalar.TryAdd(
+                    baseSpeed,
+                    ResolveMinimumFlightSpeed(fallbackSpeed, settings.FlightAutoSpeedSeconds),
+                    out Omni.Logical.Scalar withMinimum))
+            {
+                baseSpeed = withMinimum;
+            }
+
             float multiplier = OmniNavigationMath.ResolveSpeedMultiplier(
                 viewState.FlightSpeedStep, settings.FlightSpeedStepRatio);
-            bool nothingSelected = Selection.activeObject == null;
             if (!Omni.Logical.Scalar.TryFromFloat(multiplier, out Omni.Logical.Scalar logicalMultiplier) ||
                 !Omni.Logical.Scalar.TryMultiply(
                     baseSpeed, logicalMultiplier, out Omni.Logical.Scalar speed) ||
                 !(speed > Omni.Logical.Scalar.Zero))
             {
-                return OmniNavigationMath.ApplyUnselectedFlightSpeed(in fallbackSpeed, nothingSelected);
+                return fallbackSpeed;
             }
 
-            return OmniNavigationMath.ApplyUnselectedFlightSpeed(in speed, nothingSelected);
+            return speed;
+        }
+
+        /// <summary>選択対象を通り抜けないための制限が、そのフレームで何をしたかです。</summary>
+        internal enum SurfaceGuard
+        {
+            None = 0,
+            /// <summary>表面の手前で止めた（残りは面に沿って滑らせた）。</summary>
+            Stopped = 1,
+            /// <summary>目が対象の内側にいるので制限しなかった（外へ出られるように）。</summary>
+            Inside = 2,
+            /// <summary>頂点数が多すぎるので外接球で制限した。</summary>
+            SphereFallback = 3,
+        }
+
+        /// <summary>
+        /// 飛行の並進を、選択対象のメッシュ表面の手前（<paramref name="clearance"/>）で止め、
+        /// 残りの移動から面の法線成分を除いて面に沿って滑らせます。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 内側判定は距離のしきい値ではなく、最初に当たる面が裏側かどうかで行います。ただし「裏側＝内側」と
+        /// 決めつけるのは、移動方向の反対向きのレイも裏側に当たる（閉じた殻に囲まれている）ときだけです。
+        /// 開いた面（Quad・葉・地形）や反転した面の裏側から近づく場合は、表側と同じように面の手前で止めます。
+        /// </para>
+        /// <para>
+        /// 評価できない対象（MeshFilterを持たない描画、頂点数が多すぎる）は外接球で制限します。
+        /// 方向・長さはLogicalのまま扱い、1e-9 mでも1e12 mでも同じ挙動です。
+        /// 計算できないときは通り抜けを避けるため並進をゼロにします。
+        /// </para>
+        /// </remarks>
+        internal static Omni.Logical.Vector3 ClampTranslationBeforeSurface(
+            GameObject target,
+            in OmniNavigationTarget navigationTarget,
+            in Omni.Logical.Position3 eye,
+            in Omni.Logical.Vector3 translation,
+            float clearance,
+            out SurfaceGuard guard)
+        {
+            guard = SurfaceGuard.None;
+            if (translation == Omni.Logical.Vector3.Zero)
+            {
+                return translation;
+            }
+
+            if (!OmniApproachDriver.TryUnitDirection(translation, out Vector3 direction) ||
+                !Omni.Logical.Vector3.TryLength(translation, out Omni.Logical.Scalar lengthScalar) ||
+                !lengthScalar.TryToFloat(out float length) ||
+                !float.IsFinite(length) || !(length > 0f))
+            {
+                return Omni.Logical.Vector3.Zero;
+            }
+
+            // 移動が外接球に届かないなら、メッシュを調べるまでもなく通り抜けない。
+            if (Omni.Logical.Position3.TryDifference(navigationTarget.Position, eye, out Omni.Logical.Vector3 toCentre) &&
+                Omni.Logical.Vector3.TryLength(toCentre, out Omni.Logical.Scalar centreDistance) &&
+                centreDistance.TryToFloat(out float centreMetres) &&
+                navigationTarget.Diameter.TryToFloat(out float diameterMetres) &&
+                centreMetres - diameterMetres * 0.5f > length + clearance)
+            {
+                return translation;
+            }
+
+            OmniApproachDriver.SurfaceHitStatus status = OmniApproachDriver.TryResolveSurfaceHit(
+                target, eye, direction, out float hitDistance, out Vector3 normal);
+            switch (status)
+            {
+                case OmniApproachDriver.SurfaceHitStatus.Miss:
+                    return translation;
+                case OmniApproachDriver.SurfaceHitStatus.TooComplex:
+                case OmniApproachDriver.SurfaceHitStatus.Unavailable:
+                {
+                    // 評価できない対象は、通り抜けを避けるため外接球で制限する（球の内側は制限しない）。
+                    Omni.Logical.Vector3 limited = Omni.Logical.Scalar.TryFromFloat(
+                            clearance, out Omni.Logical.Scalar logicalClearance)
+                        ? ClampTranslationOutsideSphere(
+                            in eye, in translation, navigationTarget.Position, navigationTarget.Diameter,
+                            logicalClearance)
+                        : Omni.Logical.Vector3.Zero;
+                    if (limited != translation)
+                    {
+                        guard = SurfaceGuard.SphereFallback;
+                    }
+
+                    return limited;
+                }
+                case OmniApproachDriver.SurfaceHitStatus.BackHit:
+                {
+                    // 反対向きのレイも裏側なら、閉じた殻の内側にいる（外へ出られるよう制限しない）。
+                    // そうでなければ、開いた面・反転した面の裏側なので、表側と同じように止める。
+                    OmniApproachDriver.SurfaceHitStatus reverse = OmniApproachDriver.TryResolveSurfaceHit(
+                        target, eye, -direction, out _, out _);
+                    if (reverse == OmniApproachDriver.SurfaceHitStatus.BackHit)
+                    {
+                        guard = SurfaceGuard.Inside;
+                        return translation;
+                    }
+
+                    normal = -normal;
+                    break;
+                }
+            }
+
+            float allowed = hitDistance - clearance;
+            if (length <= allowed)
+            {
+                return translation;
+            }
+
+            guard = SurfaceGuard.Stopped;
+            float stop = Mathf.Max(0f, allowed);
+            Vector3 first = direction * stop;
+            Vector3 rest = direction * (length - stop);
+            Vector3 slide = rest - normal * Vector3.Dot(rest, normal);
+
+            // 滑る向きにも別の面があれば、その手前で止める（1回だけ）。しきい値は移動量に対する相対値です。
+            float slideLength = slide.magnitude;
+            if (slideLength > length * 1e-6f &&
+                Omni.Logical.Vector3.TryFromFloat3(new float3(first.x, first.y, first.z), out Omni.Logical.Vector3 firstLogical) &&
+                Omni.Logical.Position3.TryAdd(eye, firstLogical, out Omni.Logical.Position3 stoppedEye))
+            {
+                Vector3 slideDirection = slide / slideLength;
+                OmniApproachDriver.SurfaceHitStatus slideHit = OmniApproachDriver.TryResolveSurfaceHit(
+                    target, stoppedEye, slideDirection, out float slideHitDistance, out _);
+                if (slideHit == OmniApproachDriver.SurfaceHitStatus.TooComplex ||
+                    slideHit == OmniApproachDriver.SurfaceHitStatus.Unavailable)
+                {
+                    slide = Vector3.zero;
+                }
+                else if (slideHit != OmniApproachDriver.SurfaceHitStatus.Miss &&
+                    slideHitDistance - clearance < slideLength)
+                {
+                    slide = slideDirection * Mathf.Max(0f, slideHitDistance - clearance);
+                }
+            }
+            else
+            {
+                slide = Vector3.zero;
+            }
+
+            Vector3 total = first + slide;
+            return Omni.Logical.Vector3.TryFromFloat3(new float3(total.x, total.y, total.z), out Omni.Logical.Vector3 result)
+                ? result
+                : Omni.Logical.Vector3.Zero;
+        }
+
+        /// <summary>
+        /// 飛行の並進が、選択対象の外接球（中心<paramref name="centre"/>・直径<paramref name="diameter"/>）の
+        /// 内側へ入らないよう制限した並進を返します。目が球の外にあるとき、移動後の位置が球の表面＋
+        /// <paramref name="clearance"/>より内側になるなら、その表面の上へ押し戻します（接線方向の移動は残るので、
+        /// 表面に沿って滑ります）。すでに内側にいる場合（大きな外接球の中など）は制限しません。
+        /// 計算できないときは、貫通を避けるため並進をゼロにします。
+        /// </summary>
+        internal static Omni.Logical.Vector3 ClampTranslationOutsideSphere(
+            in Omni.Logical.Position3 eye,
+            in Omni.Logical.Vector3 translation,
+            in Omni.Logical.Position3 centre,
+            in Omni.Logical.Scalar diameter,
+            in Omni.Logical.Scalar clearance)
+        {
+            if (!Omni.Logical.Scalar.TryScaleByPowerOfTwo(diameter, -1, out Omni.Logical.Scalar radius) ||
+                !Omni.Logical.Scalar.TryAdd(radius, clearance, out Omni.Logical.Scalar limit) ||
+                !Omni.Logical.Position3.TryDifference(eye, centre, out Omni.Logical.Vector3 fromCentre) ||
+                !Omni.Logical.Vector3.TryLength(fromCentre, out Omni.Logical.Scalar currentDistance))
+            {
+                return translation;
+            }
+
+            // すでに球の内側にいるときは、出入りを妨げない。判定は余白を含まない半径で行い、
+            // 押し戻した直後の丸め（表面＋余白よりわずかに内側）で内側扱いにならないようにする。
+            if (currentDistance < radius)
+            {
+                return translation;
+            }
+
+            if (!Omni.Logical.Vector3.TryAdd(fromCentre, translation, out Omni.Logical.Vector3 nextFromCentre) ||
+                !Omni.Logical.Vector3.TryLength(nextFromCentre, out Omni.Logical.Scalar nextDistance))
+            {
+                return Omni.Logical.Vector3.Zero;
+            }
+
+            if (!(nextDistance < limit))
+            {
+                return translation;
+            }
+
+            // 内側へ入る移動は、中心から見た同じ方向の「表面＋余白」の上へ押し戻す。
+            Omni.Logical.Vector3 direction;
+            if (!(nextDistance > Omni.Logical.Scalar.Zero) ||
+                !Omni.Logical.Vector3.TryNormalize(nextFromCentre, out direction))
+            {
+                if (!Omni.Logical.Vector3.TryNormalize(fromCentre, out direction))
+                {
+                    return Omni.Logical.Vector3.Zero;
+                }
+            }
+
+            return Omni.Logical.Vector3.TryScale(direction, limit, out Omni.Logical.Vector3 onSurface) &&
+                Omni.Logical.Vector3.TrySubtract(onSurface, fromCentre, out Omni.Logical.Vector3 clamped)
+                ? clamped
+                : Omni.Logical.Vector3.Zero;
+        }
+
+        /// <summary>選択ありの飛行速度に足す最小速度の割合です（距離が0に近くても止まらないための値）。</summary>
+        internal const float MinimumSpeedFraction = 0.01f;
+
+        /// <summary>
+        /// 選択ありの飛行速度に足す最小速度を返します。
+        /// 選択対象の直径 ÷ 時間 × <see cref="MinimumSpeedFraction"/> で、対象の大きさに相対します
+        /// （mm級の部品でも、巨大な対象でも、表面の直前で同じ割合に遅くなる）。直径が取れない（点のような）
+        /// 対象では、標準速度の<see cref="MinimumSpeedFraction"/>へ縮退します。
+        /// </summary>
+        internal static Omni.Logical.Scalar ResolveMinimumFlightSpeed(
+            in Omni.Logical.Scalar standardSpeed, double autoSpeedSeconds)
+        {
+            if (!Omni.Logical.Scalar.TryFromFloat(MinimumSpeedFraction, out Omni.Logical.Scalar fraction))
+            {
+                return Omni.Logical.Scalar.Zero;
+            }
+
+            if (OmniSelectionTargetCache.TryGet(Selection.activeGameObject, out OmniNavigationTarget target) &&
+                target.Diameter > Omni.Logical.Scalar.Zero &&
+                double.IsFinite(autoSpeedSeconds) && autoSpeedSeconds > 0.0 &&
+                Omni.Logical.Scalar.TryFromFloat((float)autoSpeedSeconds, out Omni.Logical.Scalar seconds) &&
+                Omni.Logical.Scalar.TryDivide(target.Diameter, seconds, out Omni.Logical.Scalar sizePerSecond) &&
+                Omni.Logical.Scalar.TryMultiply(sizePerSecond, fraction, out Omni.Logical.Scalar sizeMinimum) &&
+                sizeMinimum > Omni.Logical.Scalar.Zero)
+            {
+                return sizeMinimum;
+            }
+
+            return Omni.Logical.Scalar.TryMultiply(standardSpeed, fraction, out Omni.Logical.Scalar standardMinimum)
+                ? standardMinimum
+                : Omni.Logical.Scalar.Zero;
+        }
+
+        /// <summary>
+        /// Unity標準のScene View飛行と同じ速度(m/s)を返します（SceneViewMotion.GetMovementDirection）:
+        /// 標準の速度設定 × 9 × (Shift中は速度倍率) × (加速が有効なら押し続けた時間に応じた加速)。
+        /// OmniNativeFlySuppressorが飛行中に0へ書き換えるのは実際の速度欄(m_Speed)だけで、
+        /// 元の値(speedMin/speedMax/speedNormalized)は残っているのでUnityと同じ式で復元して使います。
+        /// </summary>
+        internal static Omni.Logical.Scalar ResolveStandardFlightSpeed(
+            SceneView sceneView, OmniViewState viewState, bool shiftHeld, double deltaTime, bool advanceAcceleration)
+        {
+            var settings = sceneView.cameraSettings;
+            float speed = Mathf.Lerp(
+                settings.speedMin, settings.speedMax, Mathf.Clamp01(settings.speedNormalized));
+            if (shiftHeld)
+            {
+                speed *= settings.speedModifier;
+            }
+
+            float target = OmniNavigationMath.StandardFlightSpeedFactor;
+            if (advanceAcceleration && viewState != null)
+            {
+                if (settings.accelerationEnabled)
+                {
+                    float growth = settings.accelerationSpeed + 1f;
+                    target = viewState.FlightAccelerationTarget < float.Epsilon
+                        ? OmniNavigationMath.StandardFlightSpeedFactor
+                        : viewState.FlightAccelerationTarget * Mathf.Pow(growth, (float)deltaTime);
+                }
+
+                viewState.FlightAccelerationTarget = target;
+            }
+
+            return Omni.Logical.Scalar.TryFromFloat(target * speed, out Omni.Logical.Scalar logicalSpeed) &&
+                logicalSpeed > Omni.Logical.Scalar.Zero
+                ? logicalSpeed
+                : Omni.Logical.Scalar.Zero;
         }
 
         /// <summary>Shift保持中だけ自由飛行速度を正確に2倍へ上げます。</summary>
@@ -527,6 +1044,14 @@ namespace Omni.Editor.SceneViewNavigation
         private static Omni.Logical.Scalar ResolveSpeedReferenceDistance(
             SceneView sceneView, OmniViewState viewState, double referenceIntervalSeconds)
         {
+            // 選択対象の見えている表面（目から対象中心への線上で最初に当たるメッシュ面）までの距離を優先します。
+            // 外接球の表面距離では、細長い・大きい対象で表面の直前でも遅くならなかったためです。
+            if (TryResolveMeshReferenceDistance(
+                    sceneView, referenceIntervalSeconds, out Omni.Logical.Scalar meshDistance))
+            {
+                return meshDistance;
+            }
+
             if (OmniSelectionTargetCache.TryGet(
                     Selection.activeGameObject, out OmniNavigationTarget target) &&
                 Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
@@ -562,6 +1087,56 @@ namespace Omni.Editor.SceneViewNavigation
                 cameraDistance > Omni.Logical.Scalar.Zero
                 ? cameraDistance
                 : Omni.Logical.Scalar.Zero;
+        }
+
+        private struct MeshReference
+        {
+            internal double Time;
+            internal GameObject Target;
+            internal bool Ok;
+            internal float Distance;
+        }
+
+        private static readonly Dictionary<SceneView, MeshReference> s_MeshReferences = new();
+
+        /// <summary>
+        /// 選択対象のメッシュ面までの距離を、<paramref name="intervalSeconds"/>ごとに取り直して返します
+        /// （毎フレームの全三角形走査を避けるため）。目が対象の内側・当たらない・頂点数が多すぎるときはfalseです。
+        /// </summary>
+        private static bool TryResolveMeshReferenceDistance(
+            SceneView sceneView, double intervalSeconds, out Omni.Logical.Scalar distance)
+        {
+            distance = Omni.Logical.Scalar.Zero;
+            GameObject selected = Selection.activeGameObject;
+            if (sceneView == null || selected == null)
+            {
+                return false;
+            }
+
+            double now = EditorApplication.timeSinceStartup;
+            if (!s_MeshReferences.TryGetValue(sceneView, out MeshReference cached) ||
+                !ReferenceEquals(cached.Target, selected) ||
+                now - cached.Time >= intervalSeconds || now < cached.Time)
+            {
+                cached = new MeshReference { Time = now, Target = selected };
+                if (OmniSelectionTargetCache.TryGet(selected, out OmniNavigationTarget target) &&
+                    Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                        sceneView, out Omni.Logical.Position3 eye) &&
+                    Omni.Logical.Position3.TryDifference(target.Position, eye, out Omni.Logical.Vector3 toCentre) &&
+                    OmniApproachDriver.TryUnitDirection(toCentre, out Vector3 direction))
+                {
+                    cached.Ok = OmniApproachDriver.TryResolveSurfaceHit(
+                            selected, eye, direction, out float hitDistance, out _) ==
+                        OmniApproachDriver.SurfaceHitStatus.FrontHit &&
+                        hitDistance > 0f;
+                    cached.Distance = hitDistance;
+                }
+
+                s_MeshReferences[sceneView] = cached;
+            }
+
+            return cached.Ok && Omni.Logical.Scalar.TryFromFloat(cached.Distance, out distance) &&
+                distance > Omni.Logical.Scalar.Zero;
         }
 
         /// <summary>基準距離を更新する間隔（秒）。毎フレーム全Rendererを走査しないための間引きです。</summary>

@@ -154,6 +154,97 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>
+        /// ホイールのアンカーを解決します。
+        /// 選択があるときは、対象が画面外・背後にあっても選択対象のLogical中心をアンカーにします
+        /// （向きは変えずに、目の位置だけが対象へ近づく・離れる）。
+        /// 何も選択していない透視投影では、Unity標準と同じくカーソル下の物体ではなく
+        /// Logical Pivot（標準のsize）を基準にします。それ以外は<see cref="TryResolve"/>と同じです。
+        /// </summary>
+        internal static bool TryResolveWheel(
+            SceneView sceneView,
+            OmniViewState viewState,
+            Vector2 mousePosition,
+            out OmniNavigationAnchor anchor,
+            out bool deferToUnity)
+        {
+            UnityEngine.Object active = Selection.activeObject;
+            if (active != null && sceneView?.camera != null && viewState != null &&
+                !sceneView.camera.orthographic)
+            {
+                OmniNavigationSelectionTargetResolution resolution =
+                    OmniApproachDriver.ResolveNavigationTarget(
+                        sceneView, active, out OmniNavigationTarget target);
+                if (resolution == OmniNavigationSelectionTargetResolution.DeferToUnity)
+                {
+                    anchor = default;
+                    deferToUnity = true;
+                    return false;
+                }
+
+                if (resolution == OmniNavigationSelectionTargetResolution.Resolved &&
+                    TryCreateSelectionWheelAnchor(sceneView, viewState, active, in target, out anchor))
+                {
+                    deferToUnity = false;
+                    return true;
+                }
+            }
+
+            if (active == null &&
+                sceneView?.camera != null && !sceneView.camera.orthographic &&
+                viewState != null &&
+                Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
+                    sceneView, out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot snapshot) &&
+                TryResolvePivot(sceneView, viewState, snapshot.Pivot, out anchor))
+            {
+                deferToUnity = false;
+                return true;
+            }
+
+            return TryResolve(sceneView, viewState, mousePosition, out anchor, out deferToUnity);
+        }
+
+        /// <summary>
+        /// 選択対象のホイールアンカーを作ります。画面内ならそのまま、画面外・背後でもLogical中心で固定します。
+        /// 画面外のアンカーは画面上の位置を持たない（GuiPositionを非有限にする）ので、
+        /// ホイール直後のアンカー表示（輪）は描かれません。
+        /// </summary>
+        internal static bool TryCreateSelectionWheelAnchor(
+            SceneView sceneView,
+            OmniViewState viewState,
+            UnityEngine.Object active,
+            in OmniNavigationTarget target,
+            out OmniNavigationAnchor anchor)
+        {
+            if (TryCreateObjectAnchor(
+                    sceneView, viewState, active, in target,
+                    OmniNavigationAnchorSource.ActiveSelection, out anchor) &&
+                IsVisible(sceneView, anchor.GuiPosition, anchor.MappedDepth))
+            {
+                return true;
+            }
+
+            Camera camera = sceneView.camera;
+            float depth = Mathf.Max(0.01f, sceneView.cameraDistance);
+            Vector3 display = camera.transform.position + camera.transform.forward * depth;
+            if (!IsFinite(display))
+            {
+                anchor = default;
+                return false;
+            }
+
+            UnityEngine.Object identity = active is Component component ? component.gameObject : active;
+            anchor = new OmniNavigationAnchor(
+                OmniNavigationAnchorSource.ActiveSelection,
+                target.Position,
+                target.Diameter,
+                display,
+                new Vector2(float.NaN, float.NaN),
+                depth,
+                identity);
+            return true;
+        }
+
+        /// <summary>
         /// Logicalアンカーを解決し、選択対象の表示空間が非互換ならUnity標準操作への委譲を返します。
         /// </summary>
         internal static bool TryResolve(

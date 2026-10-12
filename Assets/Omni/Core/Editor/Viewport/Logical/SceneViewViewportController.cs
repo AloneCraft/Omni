@@ -344,6 +344,84 @@ namespace Omni.Logical
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
         }
 
+        /// <summary>
+        /// 視点を動かす入力（MMB/RMB/Alt+LMBのドラッグ、ホイール、F・Frame Selected）かを返します。
+        /// Q/W/E/R/Tなどのツール切替キーは視点操作ではないので含めません。
+        /// </summary>
+        internal static bool IsSourceSyncNavigationInput(Event current)
+        {
+            switch (current.type)
+            {
+                case EventType.ScrollWheel:
+                    return true;
+                case EventType.MouseDown:
+                case EventType.MouseDrag:
+                case EventType.MouseUp:
+                    return current.button == 1 || current.button == 2 || (current.button == 0 && current.alt);
+                case EventType.KeyDown:
+                    return current.keyCode == KeyCode.F && !current.control && !current.command;
+                default:
+                    return ShouldHandleFrameSelectedCommandForTesting(current.type, current.commandName);
+            }
+        }
+
+        private const double SourceSyncLockNoticeSeconds = 3.0;
+        private static GUIStyle s_SourceSyncLockNoticeStyle;
+
+        private static void NotifySourceSyncLocked(SceneView sceneView, OmniViewState viewState, Event current)
+        {
+            // ドラッグ中は通知を延長せず、操作の開始（MouseDown・ホイール・キー・コマンド）だけ通知します。
+            if (current.type == EventType.MouseDrag || current.type == EventType.MouseUp)
+            {
+                return;
+            }
+
+            viewState.SourceSyncLockNoticeUntil =
+                EditorApplication.timeSinceStartup + SourceSyncLockNoticeSeconds;
+            sceneView.Repaint();
+        }
+
+        /// <summary>
+        /// 視点が固定されて動かせない理由を、Scene Viewの中央へ大きく折り返して表示します
+        /// （標準のShowNotificationは小さく1行に収まらないため使いません）。
+        /// </summary>
+        private static void DrawSourceSyncLockNotice(SceneView sceneView, OmniViewState viewState)
+        {
+            if (EditorApplication.timeSinceStartup >= viewState.SourceSyncLockNoticeUntil)
+            {
+                return;
+            }
+
+            if (s_SourceSyncLockNoticeStyle == null)
+            {
+                s_SourceSyncLockNoticeStyle = new GUIStyle(EditorStyles.helpBox)
+                {
+                    fontSize = 22,
+                    wordWrap = true,
+                    alignment = TextAnchor.MiddleCenter,
+                    richText = false,
+                    padding = new RectOffset(24, 24, 18, 18),
+                };
+                s_SourceSyncLockNoticeStyle.normal.textColor = Color.white;
+            }
+
+            Rect view = sceneView.position;
+            float width = Mathf.Clamp(view.width * 0.8f, 240f, 900f);
+            var content = new GUIContent(OmniViewState.SourceSyncLockedMessage);
+            float height = s_SourceSyncLockNoticeStyle.CalcHeight(content, width);
+            var rect = new Rect((view.width - width) * 0.5f, (view.height - height) * 0.35f, width, height);
+
+            Handles.BeginGUI();
+            var previous = GUI.backgroundColor;
+            GUI.backgroundColor = new Color(0.1f, 0.1f, 0.1f, 0.92f);
+            GUI.Box(rect, content, s_SourceSyncLockNoticeStyle);
+            GUI.backgroundColor = previous;
+            Handles.EndGUI();
+
+            // 表示期限が切れるまで再描画し、期限後に確実に消す。
+            sceneView.Repaint();
+        }
+
         /// <summary>Unity標準のFrame SelectedがFを消費する前に論理Fを確定します。</summary>
         private static void OnBeforeSceneGui(SceneView sceneView)
         {
@@ -356,6 +434,16 @@ namespace Omni.Logical
             SynchronizeNativeEditingProjection(sceneView);
             Event current = Event.current;
             RecordFocusKeyDiagnostic("beforeSceneGui", sceneView, current);
+
+            // 設定元カメラへ「絶対位置と角度を同期」している間は視点が毎フレーム上書きされるため、
+            // 視点操作の入力を受け付けず、動かせない理由を通知します。
+            if (sceneView != null && viewState != null && current != null &&
+                IsSourceSyncNavigationInput(current) && viewState.IsSourceSyncLocked)
+            {
+                NotifySourceSyncLocked(sceneView, viewState, current);
+                current.Use();
+                return;
+            }
 
             // Hierarchy上のF、Edit > Frame Selected、Hierarchyのダブルクリックは、Unity標準の
             // FrameSelectedMenuItem／FrameLastActiveSceneViewからScene Viewへ"FrameSelected"コマンドとして
@@ -2077,9 +2165,9 @@ namespace Omni.Logical
         /// 基準カメラへ一致させるには <c>cameraDistance</c> 分だけ前方へ押し戻す必要があります。
         /// </para>
         /// <para>
-        /// <see cref="OmniViewState.FollowSourceCamera"/>がONの間は毎フレーム目の位置だけを合わせ、
-        /// 向きは変えません（XYZ視点ギズモで向きを変えて変形を見るため）。
-        /// <see cref="OmniViewState.PendingRotationSync"/>は向きと画角だけを一回合わせ、目の位置を保ちます。
+        /// <see cref="OmniViewState.SourceSyncMode"/>が<c>Relative</c>の間は、設定元カメラの移動量だけ視点を動かし、
+        /// 向きは変えません（XYZ視点ギズモで向きを変えて変形を見るため）。<c>Absolute</c>の間は毎フレーム
+        /// 位置・向き・画角を合わせます。
         /// <see cref="OmniViewState.PendingViewSync"/>は自動化用の一回限りの完全同期です。
         /// </para>
         /// </remarks>
@@ -2088,22 +2176,24 @@ namespace Omni.Logical
             SceneView sceneView, OmniViewState viewState, ViewportState state, bool useVirtualViewport)
         {
             if (viewState == null ||
-                (!viewState.PendingViewSync && !viewState.PendingRotationSync &&
-                 !viewState.FollowSourceCamera))
+                (!viewState.PendingViewSync && viewState.SourceSyncMode == OmniSourceSyncMode.None))
             {
                 return false;
             }
 
-            // PendingViewSync（自動化入口）は位置＋向き＋画角、PendingRotationSync（「向きを合わせる」）は
-            // 向き＋画角だけ、FollowSourceCamera（同期チェック）は毎フレーム位置だけを合わせます。
-            // 位置だけの追従では向きを書かないので、XYZ視点ギズモで向きを変えても戻されません。
-            bool syncRotation = viewState.PendingViewSync || viewState.PendingRotationSync;
-            bool syncPosition = viewState.PendingViewSync || viewState.FollowSourceCamera;
+            // PendingViewSync（自動化入口）とAbsoluteは位置＋向き＋画角を合わせます。
+            // Relativeはここでは扱いません（パンの標準差分を先に吸収する必要があるため、
+            // <see cref="TryFollowWarpCameraRelative"/>が差分吸収の後に呼ばれます）。
+            bool fullSync = viewState.PendingViewSync ||
+                viewState.SourceSyncMode == OmniSourceSyncMode.Absolute;
+            if (!fullSync)
+            {
+                return false;
+            }
 
             // 一回限りの要求は読んだら即座に消費します（PendingLevelResetと同じ形）。
             // 基準カメラが解決できず同期に失敗しても、要求そのものは使い切ったものとして扱います。
             viewState.PendingViewSync = false;
-            viewState.PendingRotationSync = false;
 
             Camera warpCamera = Omni.Logical.WarpCameraSelection.Resolve(viewState);
             if (warpCamera == null)
@@ -2111,21 +2201,11 @@ namespace Omni.Logical
                 return false;
             }
 
-            // 向きだけを合わせるときは、向きと画角を変える前の目の位置を保ちます。
-            Omni.Logical.Position3 keptEye = Omni.Logical.Position3.Zero;
-            if (!syncPosition && !TryGetLogicalNavigationEye(sceneView, out keptEye))
-            {
-                return false;
-            }
-
             Omni.Logical.Position3 previousPivot = state.Pivot;
-            if (syncRotation)
-            {
-                sceneView.rotation = warpCamera.transform.rotation;
+            sceneView.rotation = warpCamera.transform.rotation;
 
-                // cameraDistanceは画角から導出されるため、ピボット計算より先に画角を合わせます。
-                SyncFieldOfView(sceneView, warpCamera);
-            }
+            // cameraDistanceは画角から導出されるため、ピボット計算より先に画角を合わせます。
+            SyncFieldOfView(sceneView, warpCamera);
 
             global::UnityEngine.Vector3 offset = SceneViewCameraSyncMath.ComputePivotOffset(
                 sceneView.rotation, sceneView.cameraDistance);
@@ -2135,33 +2215,89 @@ namespace Omni.Logical
             // 同期した位置が正本へ反映されないままRadialモードへ切り替わると無関係な場所へ
             // 飛ぶ不具合の温床でした。TryResolvePivotは基準カメラがLogicalTransformを
             // 持たない場合もfloat経由で同じ値を返すため、両分岐で共通に使えます。
-            if (syncPosition)
+            if (TryResolvePivot(warpCamera, offset, out Omni.Logical.Position3 logicalPivot))
             {
-                if (TryResolvePivot(warpCamera, offset, out Omni.Logical.Position3 logicalPivot))
-                {
-                    state.Pivot = logicalPivot;
-                    state.FocusPivot = logicalPivot;
-                    state.PrecisionGuaranteed = warpCamera.GetComponent<Omni.Logical.Transform>() != null;
-                    state.FloatFallbackActive = !state.PrecisionGuaranteed;
-                }
-            }
-            else if (TryAddUnityDelta(keptEye, offset, out Omni.Logical.Position3 keptPivot))
-            {
-                state.Pivot = keptPivot;
-                state.FocusPivot = keptPivot;
+                state.Pivot = logicalPivot;
+                state.FocusPivot = logicalPivot;
+                state.PrecisionGuaranteed = warpCamera.GetComponent<Omni.Logical.Transform>() != null;
+                state.FloatFallbackActive = !state.PrecisionGuaranteed;
             }
 
             CommitCameraState(sceneView, state, -offset);
 
             // 同期はScene ViewのIMGUI入力としては観測されないため、比較基準を更新しないと
-            // 正常な同期が Stable without input として記録されます。位置だけの追従で
-            // 何も動かなかったフレームは基準を更新しません。
-            if (syncRotation || !state.Pivot.Equals(previousPivot))
-            {
-                NotifyEditingViewReplaced(sceneView, "Align to Source Camera");
-            }
+            // 正常な同期が Stable without input として記録されます。
+            NotifyEditingViewReplaced(sceneView, "Align to Source Camera");
 
             return true;
+        }
+
+        /// <summary>
+        /// 設定元カメラが前フレームから動いた分だけ、Scene Viewの位置（正本のピボット）を同じ量だけ動かします。
+        /// 向きと画角は変えません。基準位置が無い最初のフレームは、基準を記録するだけで動かしません
+        /// （選択した時点の位置関係を保つため）。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="AbsorbViewportDelta"/>の直後に呼びます。先に呼ぶと、Unity標準のMMB Panが動かした
+        /// <c>sceneView.pivot</c>の未吸収差分を<see cref="CommitCameraState"/>が上書きして捨ててしまいます。
+        /// Routerのジェスチャ中は基準位置を更新せず、設定元カメラの移動量を終了後にまとめて加算します。
+        /// </remarks>
+        /// <returns>視点を動かした場合はtrue。</returns>
+        private static bool TryFollowWarpCameraRelative(
+            SceneView sceneView, OmniViewState viewState, ViewportState state)
+        {
+            if (viewState == null || viewState.SourceSyncMode != OmniSourceSyncMode.Relative ||
+                OmniSceneNavigationGestureRouter.IsGestureActive(sceneView))
+            {
+                return false;
+            }
+
+            Camera warpCamera = Omni.Logical.WarpCameraSelection.Resolve(viewState);
+            if (warpCamera == null || !TryGetWarpCameraPosition(warpCamera, out Omni.Logical.Position3 current))
+            {
+                return false;
+            }
+
+            Omni.Logical.Position3? last = viewState.LastSyncSourcePosition;
+            viewState.LastSyncSourcePosition = current;
+            if (!last.HasValue || last.Value.Equals(current))
+            {
+                return false;
+            }
+
+            // 差分も論理座標のまま取り、巨大座標でfloatへ落とさないようにします。
+            if (!Omni.Logical.Position3.TryDifference(current, last.Value, out Omni.Logical.Vector3 delta) ||
+                !Omni.Logical.Position3.TryAdd(state.Pivot, delta, out Omni.Logical.Position3 movedPivot))
+            {
+                return false;
+            }
+
+            state.Pivot = movedPivot;
+            if (Omni.Logical.Position3.TryAdd(state.FocusPivot, delta, out Omni.Logical.Position3 movedFocus))
+            {
+                state.FocusPivot = movedFocus;
+            }
+
+            global::UnityEngine.Vector3 offset = SceneViewCameraSyncMath.ComputePivotOffset(
+                sceneView.rotation, sceneView.cameraDistance);
+            CommitCameraState(sceneView, state, -offset);
+            NotifyEditingViewReplaced(sceneView, "Follow Source Camera");
+            return true;
+        }
+
+        /// <summary>設定元カメラのワールド位置を論理座標で返します（LogicalTransformがあればそれを正本にします）。</summary>
+        private static bool TryGetWarpCameraPosition(Camera warpCamera, out Omni.Logical.Position3 position)
+        {
+            if (warpCamera.TryGetComponent(out Omni.Logical.Transform logicalTransform) &&
+                logicalTransform.TryGetWorld(
+                    out position, out Omni.Logical.Quaternion _, out Omni.Logical.Scalar _))
+            {
+                return true;
+            }
+
+            global::UnityEngine.Vector3 unityPosition = warpCamera.transform.position;
+            return Omni.Logical.Position3.TryFromFloat3(
+                new float3(unityPosition.x, unityPosition.y, unityPosition.z), out position);
         }
 
         /// <summary>
@@ -2963,11 +3099,19 @@ namespace Omni.Logical
                 AbsorbViewportDelta(
                     sceneView,state,useVirtualViewport,physicalCameraOffset,nativeFlying);
                 PrepareNativeFlightStep(sceneView, state);
+                TryFollowWarpCameraRelative(sceneView, viewState, state);
             }
 
             if (current != null && current.type == EventType.Repaint && state.FloatFallbackActive)
             {
                 DrawPrecisionFallbackStatus();
+            }
+
+            if (current != null && current.type == EventType.Repaint)
+            {
+                DrawSourceSyncLockNotice(sceneView, viewState);
+                OmniFreeFlightDriver.DrawSpeedGauge(sceneView, viewState);
+                OmniApproachDriver.DrawWheelApproachHud(sceneView, viewState);
             }
             }
             finally

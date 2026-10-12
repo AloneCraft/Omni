@@ -2237,25 +2237,6 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        /// <summary>未選択のときだけ、自由飛行速度が正確に4倍になります。</summary>
-        [Test]
-        public void UnselectedFlightSpeedIsExactlyFourTimesOnlyWhenNothingIsSelected()
-        {
-            Assert.That(Omni.Logical.Scalar.TryFromDouble(12.5d, out Omni.Logical.Scalar speed), Is.True);
-            Assert.That(Omni.Logical.Scalar.TryFromDouble(50d, out Omni.Logical.Scalar fourTimes), Is.True);
-
-            Assert.That(
-                OmniNavigationMath.ApplyUnselectedFlightSpeed(in speed, nothingSelected: true).Equals(fourTimes),
-                Is.True);
-            Assert.That(
-                OmniNavigationMath.ApplyUnselectedFlightSpeed(in speed, nothingSelected: false).Equals(speed),
-                Is.True);
-            Assert.That(
-                OmniNavigationMath.ApplyUnselectedFlightSpeed(
-                    in Omni.Logical.Scalar.Zero, nothingSelected: true).IsZero,
-                Is.True);
-        }
-
         /// <summary>
         /// 大きな外接球の表面に張り付いているときだけ、選択対象の表面距離を基準にしません
         /// （地形を選ぶと速度が0.7m/sまで落ちた不具合の回帰）。小さな対象への接近は従来どおりです。
@@ -2277,9 +2258,76 @@ namespace Omni.Editor.Manager.Tests
                 OmniNavigationMath.IsSurfaceDistanceNegligibleForDiameter(in nearTent, in tent), Is.False);
         }
 
-        /// <summary>自由飛行速度の解決は、選択が無いときだけ選択ありの4倍を返します。</summary>
+        /// <summary>
+        /// 飛行速度のゲージは、未選択ではUnity標準の速度設定(speedNormalized)、選択ありでは速度段に対応し、
+        /// ゲージから設定した値が読み戻せます。
+        /// </summary>
         [Test]
-        public void ResolveFlightSpeed_IsFourTimesLargerWhenNothingIsSelected()
+        public void SpeedGauge_RoundTripsForBothSelectionStates()
+        {
+            SceneView view = SceneView.lastActiveSceneView;
+            Assert.That(view, Is.Not.Null);
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
+            UnityEngine.Object previousSelection = Selection.activeObject;
+            float previousNormalized = view.cameraSettings.speedNormalized;
+            int previousStep = state.FlightSpeedStep;
+            var placeholder = new GameObject("Speed gauge selection placeholder");
+            try
+            {
+                Selection.activeObject = null;
+                OmniFreeFlightDriver.SetSpeedGauge(view, state, 0.25f);
+                OmniFreeFlightDriver.GetSpeedGauge(view, state, out float unselected, out string unselectedText);
+                Assert.That(unselected, Is.EqualTo(0.25f).Within(1e-4f));
+                Assert.That(unselectedText, Does.Contain("m/s"));
+
+                Selection.activeObject = placeholder;
+                OmniFreeFlightDriver.SetSpeedGauge(view, state, 1f);
+                Assert.That(state.FlightSpeedStep, Is.EqualTo(OmniFreeFlightDriver.SpeedGaugeStepRange));
+                OmniFreeFlightDriver.SetSpeedGauge(view, state, 0.5f);
+                Assert.That(state.FlightSpeedStep, Is.EqualTo(0));
+                OmniFreeFlightDriver.SetSpeedGauge(view, state, 0f);
+                OmniFreeFlightDriver.GetSpeedGauge(view, state, out float selected, out _);
+                Assert.That(state.FlightSpeedStep, Is.EqualTo(-OmniFreeFlightDriver.SpeedGaugeStepRange));
+                Assert.That(selected, Is.EqualTo(0f).Within(1e-4f));
+            }
+            finally
+            {
+                Selection.activeObject = previousSelection;
+                view.cameraSettings.speedNormalized = previousNormalized;
+                state.FlightSpeedStep = previousStep;
+                UnityEngine.Object.DestroyImmediate(placeholder);
+            }
+        }
+
+        /// <summary>ホイール1段の接近量と飛行速度は、計算式と数値つきで表示用の文字列になります。</summary>
+        [Test]
+        public void DescribeWheelApproachAndFlightSpeed_ShowFormulaWithNumbers()
+        {
+            SceneView view = SceneView.lastActiveSceneView;
+            Assert.That(view, Is.Not.Null);
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
+            UnityEngine.Object previousSelection = Selection.activeObject;
+            try
+            {
+                Selection.activeObject = null;
+                string wheel = OmniApproachDriver.DescribeWheelApproach(view);
+                Assert.That(wheel, Does.Contain("%"));
+                Assert.That(wheel, Does.Contain("m"));
+                string flight = OmniFreeFlightDriver.DescribeFlightSpeed(view, state);
+                Assert.That(flight, Does.Contain("m/s"));
+            }
+            finally
+            {
+                Selection.activeObject = previousSelection;
+            }
+        }
+
+        /// <summary>
+        /// 何も選択していないときの自由飛行速度は、Unity標準と同じ「標準の速度設定 × 9」で、
+        /// 近くの物体までの距離（基準距離）に影響されません。選択ありは従来どおり距離基準です。
+        /// </summary>
+        [Test]
+        public void ResolveFlightSpeed_UsesUnityStandardSpeedWhenNothingIsSelected()
         {
             SceneView view = SceneView.lastActiveSceneView;
             Assert.That(view, Is.Not.Null);
@@ -2290,21 +2338,55 @@ namespace Omni.Editor.Manager.Tests
             var placeholder = new GameObject("Flight speed selection placeholder");
             try
             {
-                // 基準距離は直前の値を再利用させ、全Renderer走査の結果に依存させません。
-                state.FlightReferenceDistance = 100f;
-                state.FlightReferenceLastUpdate = EditorApplication.timeSinceStartup;
+                var settings = view.cameraSettings;
+                float standard = Mathf.Lerp(
+                    settings.speedMin, settings.speedMax, Mathf.Clamp01(settings.speedNormalized)) *
+                    OmniNavigationMath.StandardFlightSpeedFactor;
+                Assert.That(Omni.Logical.Scalar.TryFromFloat(standard, out Omni.Logical.Scalar expected), Is.True);
 
-                Selection.activeObject = placeholder;
-                Omni.Logical.Scalar selected = OmniFreeFlightDriver.ResolveFlightSpeed(view, state, 3600d);
+                // 基準距離が近くても遠くても、未選択の速度は標準の速度設定だけで決まります。
                 Selection.activeObject = null;
+                state.FlightReferenceDistance = 0.5f;
                 state.FlightReferenceLastUpdate = EditorApplication.timeSinceStartup;
-                Omni.Logical.Scalar unselected = OmniFreeFlightDriver.ResolveFlightSpeed(view, state, 3600d);
+                Omni.Logical.Scalar nearSpeed = OmniFreeFlightDriver.ResolveFlightSpeed(view, state, 3600d);
+                state.FlightReferenceDistance = 100000f;
+                state.FlightReferenceLastUpdate = EditorApplication.timeSinceStartup;
+                Omni.Logical.Scalar farSpeed = OmniFreeFlightDriver.ResolveFlightSpeed(view, state, 3600d);
+                Assert.That(nearSpeed.Equals(expected), Is.True);
+                Assert.That(farSpeed.Equals(expected), Is.True);
 
-                Assert.That(selected > Omni.Logical.Scalar.Zero, Is.True);
-                Assert.That(
-                    Omni.Logical.Scalar.TryScaleByPowerOfTwo(selected, 2, out Omni.Logical.Scalar expected),
-                    Is.True);
-                Assert.That(unselected.Equals(expected), Is.True);
+                // 選択ありは、基準距離÷秒数の速度です（段0のとき）。近づくほど遅くなり、離れるほど速くなります。
+                // 標準の速度設定には依存しません（下限はありません）。
+                int previousStep = state.FlightSpeedStep;
+                state.FlightSpeedStep = 0;
+                try
+                {
+                    Selection.activeObject = placeholder;
+                    state.FlightReferenceDistance = 0.5f;
+                    state.FlightReferenceLastUpdate = EditorApplication.timeSinceStartup;
+                    Omni.Logical.Scalar nearSelected = OmniFreeFlightDriver.ResolveFlightSpeed(view, state, 3600d);
+                    Assert.That(nearSelected > Omni.Logical.Scalar.Zero, Is.True);
+
+                    // 近くても止まらず、ホイールの段を上げるほど近い所でも速くなる（対象に届く）。
+                    state.FlightSpeedStep = 3;
+                    state.FlightReferenceLastUpdate = EditorApplication.timeSinceStartup;
+                    Omni.Logical.Scalar nearBoosted = OmniFreeFlightDriver.ResolveFlightSpeed(view, state, 3600d);
+                    Assert.That(
+                        Omni.Logical.Scalar.TryFromFloat(8f, out Omni.Logical.Scalar eight) &&
+                        Omni.Logical.Scalar.TryMultiply(nearSelected, eight, out Omni.Logical.Scalar expectedBoost) &&
+                        nearBoosted.Equals(expectedBoost),
+                        Is.True, "近い所でも、段を上げた分（2^3倍）だけ速くなります。");
+                    state.FlightSpeedStep = 0;
+
+                    state.FlightReferenceDistance = 100000f;
+                    state.FlightReferenceLastUpdate = EditorApplication.timeSinceStartup;
+                    Omni.Logical.Scalar farSelected = OmniFreeFlightDriver.ResolveFlightSpeed(view, state, 3600d);
+                    Assert.That(farSelected > nearSelected, Is.True, "遠いほど速く、近いほど遅くなります。");
+                }
+                finally
+                {
+                    state.FlightSpeedStep = previousStep;
+                }
             }
             finally
             {

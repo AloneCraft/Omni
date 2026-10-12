@@ -172,8 +172,6 @@ namespace Omni.Editor.Manager.Tests
             OmniEditorSettings settings = OmniEditorSettings.instance;
             Omni.Logical.Position3 originalAnchor = settings.DefaultEditorAnchor;
             Omni.Logical.Scalar originalUnitSize = settings.DefaultEditorUnitSize;
-            Omni.Logical.Scalar originalFlightSpeed = settings.FlightSpeedBase;
-            Omni.Logical.Scalar originalApproachMinimum = settings.ApproachMinimumSurfaceDistance;
             try
             {
                 var expectedAnchor = new Omni.Logical.Position3(new Omni.Logical.Vector3(
@@ -181,48 +179,16 @@ namespace Omni.Editor.Manager.Tests
                     Logical("-2.5e-10"),
                     Logical("123.125")));
                 Omni.Logical.Scalar expectedUnitSize = Logical("0.125");
-                Omni.Logical.Scalar expectedFlightSpeed = Logical("1.25e20");
-                Omni.Logical.Scalar expectedApproachMinimum =
-                    Omni.Logical.Precision.CurrentResolution;
 
                 settings.DefaultEditorAnchor = expectedAnchor;
                 settings.DefaultEditorUnitSize = expectedUnitSize;
-                Assert.That(settings.TrySetFlightSpeedBaseFromString("1.25e20"), Is.True);
-                Assert.That(
-                    settings.TrySetApproachMinimumSurfaceDistanceFromString(
-                        expectedApproachMinimum.ToString()),
-                    Is.True);
-
                 Assert.That(settings.DefaultEditorAnchor, Is.EqualTo(expectedAnchor));
                 Assert.That(settings.DefaultEditorUnitSize, Is.EqualTo(expectedUnitSize));
-                Assert.That(settings.FlightSpeedBase, Is.EqualTo(expectedFlightSpeed));
-                Assert.That(
-                    settings.ApproachMinimumSurfaceDistance,
-                    Is.EqualTo(expectedApproachMinimum));
-
-                Assert.That(
-                    settings.TrySetApproachMinimumSurfaceDistanceFromString("2.5e-30"),
-                    Is.False,
-                    "Logicalの最小量子未満は正の距離として受理してはいけません。");
-                Assert.That(
-                    settings.ApproachMinimumSurfaceDistance,
-                    Is.EqualTo(expectedApproachMinimum));
-
-                Assert.That(settings.TrySetFlightSpeedBaseFromString("-1"), Is.False);
-                Assert.That(
-                    settings.TrySetApproachMinimumSurfaceDistanceFromString("not-a-number"),
-                    Is.False);
-                Assert.That(settings.FlightSpeedBase, Is.EqualTo(expectedFlightSpeed));
-                Assert.That(
-                    settings.ApproachMinimumSurfaceDistance,
-                    Is.EqualTo(expectedApproachMinimum));
             }
             finally
             {
                 settings.DefaultEditorAnchor = originalAnchor;
                 settings.DefaultEditorUnitSize = originalUnitSize;
-                settings.FlightSpeedBase = originalFlightSpeed;
-                settings.ApproachMinimumSurfaceDistance = originalApproachMinimum;
             }
         }
 
@@ -254,27 +220,19 @@ namespace Omni.Editor.Manager.Tests
         {
             OmniEditorSettings settings = OmniEditorSettings.instance;
             float originalPivotLimit = settings.CameraPivotFloatLimit;
-            float originalFlightRatio = settings.FlightSpeedStepRatio;
             float originalApproachRatio = settings.ApproachStepRatio;
-            float originalScrollThreshold = settings.NavigationScrollStepThreshold;
             try
             {
                 settings.CameraPivotFloatLimit = 250000f;
-                settings.FlightSpeedStepRatio = 1.5f;
                 settings.ApproachStepRatio = 1.25f;
-                settings.NavigationScrollStepThreshold = 2f;
 
                 Assert.That(settings.CameraPivotFloatLimit, Is.EqualTo(250000f));
-                Assert.That(settings.FlightSpeedStepRatio, Is.EqualTo(1.5f));
                 Assert.That(settings.ApproachStepRatio, Is.EqualTo(1.25f));
-                Assert.That(settings.NavigationScrollStepThreshold, Is.EqualTo(2f));
             }
             finally
             {
                 settings.CameraPivotFloatLimit = originalPivotLimit;
-                settings.FlightSpeedStepRatio = originalFlightRatio;
                 settings.ApproachStepRatio = originalApproachRatio;
-                settings.NavigationScrollStepThreshold = originalScrollThreshold;
             }
         }
 

@@ -32,17 +32,9 @@ MonoBehaviour:
   m_PhysicalCameraPivotFloatLimit: 1000000
   m_LogViewportReconstruction: 0
   m_LogInvariantViolations: 1
-  m_FlightSpeedBase:
-    m_Limbs: 0000000000000000000000000a0000000000000000000000q
-  m_FlightSpeedStepMultiplier: 1000
   m_FlightAutoSpeedSeconds: 5.4375
-  m_FlightAutoSpeedFourfoldApplied: 1
   m_FlightMaxFrameDeltaSeconds: 0.25
   m_ApproachStepMultiplier: 1.0526316
-  m_ApproachMinimumSurfaceDistance:
-    m_Limbs: c8b4368dedb5a0f7c6100000000000000000000000000000q
-  m_NavigationScrollInputThreshold: 1
-  m_NavigationScrollStepMaxPerEvent: 8
   m_TrackballOrbitEnabled: 1
   m_LookRotationBasis: 0
   m_LookInvertHorizontal: 0

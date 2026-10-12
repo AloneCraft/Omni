@@ -34,9 +34,6 @@ namespace Omni.Editor.State
     internal sealed class OmniEditorSettings :
         ScriptableSingleton<OmniEditorSettings>
     {
-        private static readonly Omni.Logical.Scalar DefaultFlightSpeedBase =
-            Omni.Logical.ScalarField.FromString("10");
-
         private static readonly Omni.Logical.Scalar DefaultApproachMinimumSurfaceDistance =
             Omni.Logical.ScalarField.FromString("0.000001");
 
@@ -102,19 +99,7 @@ namespace Omni.Editor.State
 
 
         [SerializeField]
-        private Omni.Logical.ScalarField m_FlightSpeedBase =
-            Omni.Logical.ScalarField.FromString("10");
-
-
-        [SerializeField]
-        private float m_FlightSpeedStepMultiplier = 2f;
-
-        [SerializeField]
-        private double m_FlightAutoSpeedSeconds=10.0;
-
-        // 自由飛行の速度を4倍にした変更（2026-10-02）を、保存済みの秒数へ1回だけ適用したか（0=未適用）。
-        [SerializeField]
-        private int m_FlightAutoSpeedFourfoldApplied;
+        private double m_FlightAutoSpeedSeconds=2.5;
 
         [SerializeField]
         private double m_FlightMaxFrameDeltaSeconds=0.25;
@@ -124,17 +109,6 @@ namespace Omni.Editor.State
         [SerializeField]
         private float m_ApproachStepMultiplier = 1f / 0.95f;
 
-
-        [SerializeField]
-        private Omni.Logical.ScalarField m_ApproachMinimumSurfaceDistance =
-            Omni.Logical.ScalarField.FromString("0.000001");
-
-
-        [SerializeField]
-        private float m_NavigationScrollInputThreshold = 1f;
-
-        [SerializeField]
-        private int m_NavigationScrollStepMaxPerEvent=8;
         [SerializeField]
         private bool m_TrackballOrbitEnabled=true;
         [SerializeField]
@@ -488,59 +462,24 @@ namespace Omni.Editor.State
         // ── Scene View独自ナビゲーション ──────────────────────────────
 
         /// <summary>
-        /// 自由飛行(RMB+WASD)の速度段0の基準速度（m/s）が求まらないときのフォールバック値です。
+        /// 選択対象があるときの自由飛行(RMB+WASD)の速度、RMB+ホイール1段あたりの倍率です。
+        /// 何も選択していないときはUnity標準の速度設定を使うので、この値は使いません。設定UIには出しません。
         /// </summary>
-        /// <remarks>
-        /// 通常この値が使われることはありません。基準速度は<see cref="FlightAutoSpeedSeconds"/>
-        /// のとおり選択対象までの距離（未選択時はcameraDistance）から毎フレーム自動的に決まり、
-        /// その距離が0または非有限（対象の内部にいる等）のときだけ、この値へ倒れます
-        /// （<see cref="Omni.Editor.SceneViewNavigation.OmniNavigationMath.ResolveAutoFlightSpeed"/>参照）。
-        /// </remarks>
-        internal Omni.Logical.Scalar FlightSpeedBase
-        {
-            get => ResolvePositive(m_FlightSpeedBase, DefaultFlightSpeedBase);
-            set => SetPositive(ref m_FlightSpeedBase, value);
-        }
-
-        /// <summary>自由飛行の速度、1段あたりの倍率です。段数に上限・下限はありません。</summary>
-        internal float FlightSpeedStepRatio
-        {
-            get => ResolvePositive(m_FlightSpeedStepMultiplier, 2f);
-            set => SetPositive(ref m_FlightSpeedStepMultiplier, value);
-        }
+        internal float FlightSpeedStepRatio => 2f;
 
         /// <summary>
-        /// 自由飛行の基準速度を、選択対象の表面までの論理距離から自動で決めるための目標秒数です。
+        /// 選択対象があるときの自由飛行の基準速度を、選択対象の表面までの論理距離から自動で決めるための目標秒数です。
         /// </summary>
         /// <remarks>
         /// 基準速度(速度段0) = 対象までの距離 ÷ この秒数、という単純なETA基準です。
         /// 対象を選び直すたびに、その距離だけおおよそこの秒数で詰められる速さへ自動的に
-        /// 合います。既定2.5秒（以前の10秒の4倍速）は<see cref="Omni.Editor.SceneViewNavigation.OmniApproachDriver"/>
-        /// のホイール接近が想定する体感（1ノッチ5%・数百ノッチで全域踏破）と揃えた値です。
+        /// 合います。何も選択していないときはUnity標準の速度設定（Scene View右上のカメラ設定のSpeed）を
+        /// 使うので、この値は影響しません。
         /// </remarks>
         internal double FlightAutoSpeedSeconds
         {
-            get
-            {
-                if(this.m_FlightAutoSpeedFourfoldApplied==0)
-                {
-                    // 保存済みの秒数（既定10、利用者の調整値を含む）を、速度を4倍にするため一度だけ1/4にします。
-                    if(double.IsFinite(this.m_FlightAutoSpeedSeconds)&&this.m_FlightAutoSpeedSeconds>0.0)
-                    {
-                        this.m_FlightAutoSpeedSeconds/=4.0;
-                    }
-
-                    this.m_FlightAutoSpeedFourfoldApplied=1;
-                    this.Save(true);
-                }
-
-                return ResolvePositive(this.m_FlightAutoSpeedSeconds,2.5);
-            }
-            set
-            {
-                this.m_FlightAutoSpeedFourfoldApplied=1;
-                this.SetPositive(ref this.m_FlightAutoSpeedSeconds,value);
-            }
+            get => ResolvePositive(this.m_FlightAutoSpeedSeconds,2.5);
+            set => this.SetPositive(ref this.m_FlightAutoSpeedSeconds,value);
         }
 
         /// <summary>
@@ -572,48 +511,23 @@ namespace Omni.Editor.State
         }
 
         /// <summary>ホイール接近の表面残り距離の下限です。符号破綻を防ぎます。</summary>
-        internal Omni.Logical.Scalar ApproachMinimumSurfaceDistance
-        {
-            get => ResolvePositive(
-                m_ApproachMinimumSurfaceDistance,
-                DefaultApproachMinimumSurfaceDistance);
-            set => SetPositive(ref m_ApproachMinimumSurfaceDistance, value);
-        }
-
-        /// <summary>任意精度10進文字列から自由飛行のフォールバック速度を設定します。</summary>
-        internal bool TrySetFlightSpeedBaseFromString(string text)
-        {
-            return TrySetPositiveFromString(ref m_FlightSpeedBase, text);
-        }
-
-        /// <summary>任意精度10進文字列から接近の表面残り距離下限を設定します。</summary>
-        internal bool TrySetApproachMinimumSurfaceDistanceFromString(string text)
-        {
-            return TrySetPositiveFromString(
-                ref m_ApproachMinimumSurfaceDistance, text);
-        }
+        internal Omni.Logical.Scalar ApproachMinimumSurfaceDistance =>
+            DefaultApproachMinimumSurfaceDistance;
 
         /// <summary>
-        /// ホイールの<c>delta.y</c>が何単位で1段とみなされるかです。
+        /// ホイールの<c>delta.y</c>が何単位で1段とみなされるかです（固定、設定UIには出しません）。
         /// 接近(<see cref="ApproachStepRatio"/>)・自由飛行の速度段の両方で共用します
         /// （どちらも「ホイールが何ノッチ動いたか」という同じ物理量のため）。
         /// </summary>
-        internal float NavigationScrollStepThreshold
-        {
-            get => ResolvePositive(m_NavigationScrollInputThreshold, 1f);
-            set => SetPositive(ref m_NavigationScrollInputThreshold, value);
-        }
+        internal float NavigationScrollStepThreshold => 1f;
 
         /// <summary>
-        /// 1回のホイールイベントで進める段数の上限です（段数そのものの上限ではありません）。
+        /// 1回のホイールイベントで進める段数の上限です（段数そのものの上限ではありません。固定）。
         /// マウスホイールの高速スピンやOS側のホイール加速で1フレームに桁違いの段数が
         /// 進むのを防ぎます。
         /// </summary>
-        internal int NavigationScrollStepMaxPerEvent
-        {
-            get => ResolvePositiveInt(this.m_NavigationScrollStepMaxPerEvent,8);
-            set => this.SetPositiveInt(ref this.m_NavigationScrollStepMaxPerEvent,value);
-        }
+        internal int NavigationScrollStepMaxPerEvent => 8;
+
         /// <summary>
         /// Scene ViewのAlt+左ドラッグをBlender風Trackball Orbitへ置き換えるかどうかです。
         /// falseのときはUnity標準Orbitへイベントを委譲します。

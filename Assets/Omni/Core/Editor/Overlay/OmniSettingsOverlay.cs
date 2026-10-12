@@ -40,14 +40,9 @@ namespace Omni.Editor.Overlay
         internal const string SafetyBoundaryFacesToggleName =
             "omni-settings-safety-boundary-faces";
 
-        internal const string FlightSpeedBaseFieldName = "omni-settings-nav-flight-speed-base";
+        internal const string FlightSpeedGaugeName = "omni-settings-nav-flight-speed-gauge";
         internal const string FlightAutoSpeedSecondsFieldName = "omni-settings-nav-flight-auto-speed-seconds";
-        internal const string FlightSpeedStepRatioFieldName = "omni-settings-nav-flight-speed-step-ratio";
         internal const string ApproachShrinkFieldName = "omni-settings-nav-approach-shrink";
-        internal const string ApproachMinimumSurfaceDistanceFieldName =
-            "omni-settings-nav-approach-minimum-surface-distance";
-        internal const string NavigationScrollStepThresholdFieldName = "omni-settings-nav-scroll-step-threshold";
-        internal const string NavigationScrollStepMaxPerEventFieldName = "omni-settings-nav-scroll-step-max-per-event";
         internal const string TrackballOrbitToggleName = "omni-settings-nav-trackball-orbit";
         internal const string LookRotationBasisFieldName = "omni-settings-nav-look-rotation-basis";
         internal const string LookInvertHorizontalToggleName = "omni-settings-nav-look-invert-horizontal";
@@ -115,7 +110,7 @@ namespace Omni.Editor.Overlay
             Action refreshRenderPath = BuildRenderPathSection(root);
             Action refreshSafetyBoundary = BuildSafetyBoundarySection(root, controller, state);
             Action refreshGrid = BuildGridSection(root, controller, state);
-            Action refreshNavigation = BuildNavigationSection(root);
+            Action refreshNavigation = BuildNavigationSection(root, state, targetSceneView);
             Action refreshEditing = BuildEditingNavigationSection(root, state, targetSceneView);
 
             void RefreshAll()
@@ -308,6 +303,9 @@ namespace Omni.Editor.Overlay
                 "補助キーは未割当です。Edit > Shortcuts > Omni/Editing で、既存キーと重ならない組合せを設定できます。",
                 HelpBoxMessageType.Info);
             root.Add(shortcutNotice);
+            var syncLockNotice = new HelpBox(OmniViewState.SourceSyncLockedMessage, HelpBoxMessageType.Info);
+            syncLockNotice.style.display = DisplayStyle.None;
+            root.Add(syncLockNotice);
             var editingActions = new VisualElement { name = "OmniEditingActions" };
             var orbitRow = new VisualElement();
             orbitRow.style.flexDirection = FlexDirection.Row;
@@ -345,9 +343,12 @@ namespace Omni.Editor.Overlay
             {
                 editingScale.text = "編集尺度: " + OmniLengthFormat.FormatOverlay(Omni.Logical.SceneViewViewportController.GetEditingSize(targetSceneView));
                 editingScale.tooltip = "Fでフォーカス。補助ボタンで注視点を保った15°回転と一定倍率の接近ができます。";
-                editingActions.SetEnabled(state.IsSelfCenteredRadialSceneViewActive && targetSceneView != null);
+                bool sourceSyncLocked = state.IsSourceSyncLocked;
+                syncLockNotice.style.display = sourceSyncLocked ? DisplayStyle.Flex : DisplayStyle.None;
+                editingActions.SetEnabled(
+                    state.IsSelfCenteredRadialSceneViewActive && targetSceneView != null && !sourceSyncLocked);
                 orbitRow.SetEnabled(targetSceneView != null && !targetSceneView.in2DMode && !targetSceneView.isRotationLocked);
-                restoreView.SetEnabled(state.IsSelfCenteredRadialSceneViewActive &&
+                restoreView.SetEnabled(!sourceSyncLocked && state.IsSelfCenteredRadialSceneViewActive &&
                     Omni.Logical.SceneViewViewportController.CanRestoreEditingView(targetSceneView));
             }
 
@@ -595,7 +596,8 @@ namespace Omni.Editor.Overlay
         /// Omni Settingsへ）に合わせてこちらへ移しました。数式・保存値の意味は変えず、
         /// 「接近の縮小率」のみUIをドロップダウンへ変更しています。
         /// </summary>
-        private static Action BuildNavigationSection(VisualElement root)
+        private static Action BuildNavigationSection(
+            VisualElement root, OmniViewState state, SceneView targetSceneView)
         {
             var header = new SelectableLabel(OmniL10n.Tr("Custom Navigation"))
             {
@@ -603,39 +605,89 @@ namespace Omni.Editor.Overlay
             };
             var helpBox = new HelpBox(
                 OmniL10n.Tr(
-                    "Flight speed (RMB+WASD) follows the distance to the selected target.\n" +
-                    "RMB+wheel scales it; the wheel alone approaches the target."),
+                    "With nothing selected, flight (RMB+WASD/QE) and the wheel behave like Unity's " +
+                    "standard Scene View (flight speed = the Speed in the Scene View camera settings).\n" +
+                    "The settings below apply while something is selected."),
                 HelpBoxMessageType.Info);
             helpBox.tooltip = OmniL10n.Tr(
-                "Free flight (RMB+WASD) speed at step 0 is derived automatically from the " +
-                "distance to the selected target's surface (or to the pivot if nothing is " +
-                "selected), so it scales with the object you are approaching. RMB+wheel adjusts " +
-                "an additional multiplier on top of that. The wheel alone (without RMB) " +
-                "approaches/retreats from the selected target, proportional to the remaining " +
-                "distance to its surface.");
+                "Nothing selected: flight uses Unity's standard speed (Speed, Shift boost and " +
+                "acceleration of the Scene View camera settings; RMB+wheel changes that Speed), and the " +
+                "wheel moves by a fixed fraction of the distance to the pivot, toward the cursor.\n" +
+                "Something selected: flight speed follows the distance to the selected target's " +
+                "surface, and the wheel approaches/retreats from the target.");
 
-            var flightAutoSpeedSecondsField = new DoubleField(OmniL10n.Tr("Auto Speed Seconds"))
+            var flightHeader = new SelectableLabel(OmniL10n.Tr("Flight"))
+            {
+                style = { unityFontStyleAndWeight = FontStyle.Italic },
+            };
+            var wheelHeader = new SelectableLabel(OmniL10n.Tr("Wheel Navigation"))
+            {
+                style = { unityFontStyleAndWeight = FontStyle.Italic },
+            };
+            var lookHeader = new SelectableLabel(OmniL10n.Tr("Look"))
+            {
+                style = { unityFontStyleAndWeight = FontStyle.Italic },
+            };
+
+            // 飛行速度の係数のゲージです。RMB+ホイールで変えた値もここへ反映され、ドラッグでも直接変えられます。
+            var flightSpeedGauge = new Slider(OmniL10n.Tr("Flight Speed"), 0f, 1f)
+            {
+                name = FlightSpeedGaugeName,
+                showInputField = false,
+                tooltip = OmniL10n.Tr(
+                    "The flight speed factor. Nothing selected: Unity's standard Speed of the Scene " +
+                    "View camera settings. Something selected: the speed step (x2 per step, " +
+                    "-10 to +10 here; RMB+wheel is not limited). RMB+wheel changes it too."),
+            };
+            var flightSpeedText = new SelectableLabel();
+            // 速度の計算式（実際の数値つき）。距離や設定が変わると、描画のたびに更新されます。
+            var flightFormulaText = new SelectableLabel();
+            flightFormulaText.style.whiteSpace = WhiteSpace.Normal;
+            var wheelFormulaText = new SelectableLabel();
+            wheelFormulaText.style.whiteSpace = WhiteSpace.Normal;
+            flightSpeedText.style.unityTextAlign = TextAnchor.MiddleRight;
+            bool refreshingGauge = false;
+            flightSpeedGauge.RegisterValueChangedCallback(change =>
+            {
+                if (refreshingGauge || targetSceneView == null)
+                {
+                    return;
+                }
+
+                Omni.Editor.SceneViewNavigation.OmniFreeFlightDriver.SetSpeedGauge(
+                    targetSceneView, state, change.newValue);
+                RefreshGauge();
+            });
+
+            void RefreshGauge()
+            {
+                flightSpeedGauge.SetEnabled(targetSceneView != null);
+                if (targetSceneView == null)
+                {
+                    return;
+                }
+
+                Omni.Editor.SceneViewNavigation.OmniFreeFlightDriver.GetSpeedGauge(
+                    targetSceneView, state, out float gauge, out string gaugeText);
+                refreshingGauge = true;
+                flightSpeedGauge.SetValueWithoutNotify(gauge);
+                refreshingGauge = false;
+                flightSpeedText.text = gaugeText;
+                flightFormulaText.text =
+                    Omni.Editor.SceneViewNavigation.OmniFreeFlightDriver.DescribeFlightSpeed(
+                        targetSceneView, state);
+                wheelFormulaText.text =
+                    Omni.Editor.SceneViewNavigation.OmniApproachDriver.DescribeWheelApproach(targetSceneView);
+            }
+
+            var flightAutoSpeedSecondsField = new DoubleField(OmniL10n.Tr("Flight Time to Target (s)"))
             {
                 name = FlightAutoSpeedSecondsFieldName,
                 tooltip = OmniL10n.Tr(
-                    "Base speed (step 0) is set so the distance to the selected target's surface " +
-                    "(or to the pivot) is covered in about this many seconds."),
-                isDelayed = true,
-            };
-            // Logical速度はdoubleへ狭小化せず、任意精度10進文字列として編集します。
-            var flightSpeedBaseField = new OmniScientificLengthField(OmniL10n.Tr("Fallback Speed"), false, false, "m/s")
-            {
-                name = FlightSpeedBaseFieldName,
-                tooltip = OmniL10n.Tr(
-                    "Used only when the automatic base speed cannot be determined (e.g. inside the " +
-                    "target). Rarely relevant in normal use."),
-                isDelayed = true,
-            };
-            var flightSpeedStepRatioField = new FloatField(OmniL10n.Tr("Flight Speed Step Ratio"))
-            {
-                name = FlightSpeedStepRatioFieldName,
-                tooltip = OmniL10n.Tr(
-                    "The multiplier per step of RMB+wheel. There is no limit to the number of steps."),
+                    "While something is selected, the base flight speed is set so the distance to the " +
+                    "selected target's surface is covered in about this many seconds. RMB+wheel doubles " +
+                    "or halves it per notch, so it slows down as you get closer to the target and " +
+                    "speeds up as you move away. Not used when nothing is selected."),
                 isDelayed = true,
             };
             var approachShrinkLabels = new List<string>(ApproachShrinkPresets.Length);
@@ -644,36 +696,13 @@ namespace Omni.Editor.Overlay
                 approachShrinkLabels.Add(OmniL10n.Tr(ApproachShrinkPresets[i].LabelKey));
             }
 
-            var approachShrinkField = new DropdownField(OmniL10n.Tr("Approach Shrink Ratio"), approachShrinkLabels, 0)
+            var approachShrinkField = new DropdownField(OmniL10n.Tr("Wheel Approach per Notch"), approachShrinkLabels, 0)
             {
                 name = ApproachShrinkFieldName,
                 tooltip = OmniL10n.Tr(
-                    "The fraction the remaining distance shrinks to per wheel notch. The default is " +
-                    "reduce by 5% (95% remains)."),
-            };
-            var approachMinimumSurfaceDistanceField = new OmniScientificLengthField(
-                OmniL10n.Tr("Approach Minimum Distance"), false, false)
-            {
-                name = ApproachMinimumSurfaceDistanceFieldName,
-                tooltip = OmniL10n.Tr(
-                    "The positive Logical lower bound for the remaining surface distance during " +
-                    "wheel approach."),
-                isDelayed = true,
-            };
-            var scrollThresholdField = new FloatField(OmniL10n.Tr("Wheel Sensitivity"))
-            {
-                name = NavigationScrollStepThresholdFieldName,
-                tooltip = OmniL10n.Tr(
-                    "Advances one step each time the wheel's delta.y crosses this value."),
-                isDelayed = true,
-            };
-            var scrollMaxPerEventField = new IntegerField(OmniL10n.Tr("Max Steps Per Event"))
-            {
-                name = NavigationScrollStepMaxPerEventFieldName,
-                tooltip = OmniL10n.Tr(
-                    "Prevents a wildly disproportionate number of steps from advancing in a single " +
-                    "frame during a fast wheel spin."),
-                isDelayed = true,
+                    "While something is selected, the fraction the remaining distance to its surface " +
+                    "shrinks per wheel notch. The default is reduce by 5% (95% remains). Not used when " +
+                    "nothing is selected."),
             };
             var lookInvertHorizontalToggle = new Toggle(OmniL10n.Tr("Invert Look X"))
             {
@@ -686,40 +715,25 @@ namespace Omni.Editor.Overlay
                 tooltip = OmniL10n.Tr("Inverts the vertical direction of the RMB look."),
             };
 
-            foreach (VisualElement numericField in new VisualElement[]
-            {
-                flightAutoSpeedSecondsField, flightSpeedBaseField, flightSpeedStepRatioField,
-                approachMinimumSurfaceDistanceField, scrollThresholdField, scrollMaxPerEventField,
-            })
-            {
-                OmniNumericFieldStyle.RightAlign(numericField);
-            }
+            OmniNumericFieldStyle.RightAlign(flightAutoSpeedSecondsField);
 
             root.Add(header);
             root.Add(helpBox);
+            root.Add(flightHeader);
+            root.Add(flightSpeedGauge);
+            root.Add(flightSpeedText);
+            root.Add(flightFormulaText);
             root.Add(flightAutoSpeedSecondsField);
-            root.Add(flightSpeedBaseField);
-            root.Add(flightSpeedStepRatioField);
+            root.Add(wheelHeader);
             root.Add(approachShrinkField);
-            root.Add(approachMinimumSurfaceDistanceField);
-            root.Add(scrollThresholdField);
-            root.Add(scrollMaxPerEventField);
+            root.Add(wheelFormulaText);
+            root.Add(lookHeader);
             root.Add(lookInvertHorizontalToggle);
             root.Add(lookInvertVerticalToggle);
 
             flightAutoSpeedSecondsField.RegisterValueChangedCallback(change =>
             {
                 OmniEditorSettings.instance.FlightAutoSpeedSeconds = change.newValue;
-                Refresh();
-            });
-            flightSpeedBaseField.ValueChanged += value =>
-            {
-                OmniEditorSettings.instance.FlightSpeedBase = value;
-                Refresh();
-            };
-            flightSpeedStepRatioField.RegisterValueChangedCallback(change =>
-            {
-                OmniEditorSettings.instance.FlightSpeedStepRatio = change.newValue;
                 Refresh();
             });
             approachShrinkField.RegisterValueChangedCallback(change =>
@@ -729,21 +743,6 @@ namespace Omni.Editor.Overlay
                     OmniEditorSettings.instance.ApproachStepRatio = ratio;
                 }
 
-                Refresh();
-            });
-            approachMinimumSurfaceDistanceField.ValueChanged += value =>
-            {
-                OmniEditorSettings.instance.ApproachMinimumSurfaceDistance = value;
-                Refresh();
-            };
-            scrollThresholdField.RegisterValueChangedCallback(change =>
-            {
-                OmniEditorSettings.instance.NavigationScrollStepThreshold = change.newValue;
-                Refresh();
-            });
-            scrollMaxPerEventField.RegisterValueChangedCallback(change =>
-            {
-                OmniEditorSettings.instance.NavigationScrollStepMaxPerEvent = change.newValue;
                 Refresh();
             });
             lookInvertHorizontalToggle.RegisterValueChangedCallback(change =>
@@ -760,16 +759,10 @@ namespace Omni.Editor.Overlay
             void Refresh()
             {
                 OmniEditorSettings settings = OmniEditorSettings.instance;
+                RefreshGauge();
                 flightAutoSpeedSecondsField.SetValueWithoutNotify(settings.FlightAutoSpeedSeconds);
-                flightSpeedBaseField.SetValueWithoutNotify(settings.FlightSpeedBase);
-                flightSpeedStepRatioField.SetValueWithoutNotify(settings.FlightSpeedStepRatio);
-
                 approachShrinkField.SetValueWithoutNotify(
                     ResolveApproachShrinkLabel(settings.ApproachStepRatio));
-                approachMinimumSurfaceDistanceField.SetValueWithoutNotify(
-                    settings.ApproachMinimumSurfaceDistance);
-                scrollThresholdField.SetValueWithoutNotify(settings.NavigationScrollStepThreshold);
-                scrollMaxPerEventField.SetValueWithoutNotify(settings.NavigationScrollStepMaxPerEvent);
                 lookInvertHorizontalToggle.SetValueWithoutNotify(settings.LookInvertHorizontal);
                 lookInvertVerticalToggle.SetValueWithoutNotify(settings.LookInvertVertical);
             }
