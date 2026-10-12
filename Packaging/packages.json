@@ -1,6 +1,8 @@
 {
   "_comment": "配布物の定義(唯一の元)。build_packages.py と validate_packages.py が読む。パッケージ名・収録範囲・依存を変えるときはここだけを変える。バージョンはGitのタグから決まる(ここには書かない)。minimumUnity は UPM パッケージが対応する Unity の最低版(package.json の unity/unityRelease)で、開発環境の ProjectVersion.txt とは別に決める(開発環境を上げても、古いパッチ版のプロジェクトへ入るように)。",
   "repository": "AloneCraft/Omni",
+  "_signingComment": "signingOrganizationId: メニュー Window > Omni Development > Export Omni Package が Unity の署名(Client.Pack)に使う組織ID(Unity Cloud Dashboard の Organization ID)。署名する組織を変えるときはこの1行だけを変える。Python の build_packages.py は読まない(署名しない)。",
+  "signingOrganizationId": "15669740438588",
   "minimumUnity": "6000.6.0f1",
   "license": "SEE LICENSE IN LICENSE.md",
   "core": {

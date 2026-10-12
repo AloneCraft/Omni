@@ -159,10 +159,12 @@ Radial状態を前提にするテストは、Sceneを開いた直後に `RadialL
 
 GitHub Releases への配布は、`Packaging/`（Python のスクリプト。`Packaging/README.md`）と `.github/workflows/release.yml` が行う。タグ `vX.Y.Z` の push で、Core（`Omni-<ver>.tgz`）、Samples（`Omni.Samples-<ver>.tgz`、`com.omni.rendering.samples`）、デモのプロジェクト（`Omni.Demo-<ver>.zip`）を作り、構造の検査と Unity での検査（Package Manager での導入、コンパイル、Samples の取り込み、デモのプロジェクトを開く）が全部通ったときだけ Release を作る。以下の Unity エディター内の書き出しは、同じ収録範囲を AssetDatabase の依存の閉包つきで確かめるための手動の道で、`Packaging/packages.json` と収録範囲を揃えてある（2026-10-08、ファイル一覧と本文は同一で、`package.json` だけが `repository` などで異なる）。
 
-配布物は2つで、`export-omni-package`（メニュー `Window/Omni Development/Export Omni Package (UPM + Demos)`）が `TestResults/Distribution/` に書く（2026-10-08 ユーザー判断で、1つの `.unitypackage` から分けた）。
+配布物は2つで、メニュー `Window/Omni Development/Export Omni Package (UPM + Demos)`（自動化コマンド `export-omni-package` は同じ書き出しを**署名なし**で行う）が `TestResults/Distribution/` に書く（2026-10-08 ユーザー判断で、1つの `.unitypackage` から分けた）。
 
 - `com.omni.rendering-0.1.0.tgz`: UPM のパッケージ（表示名 Omni、パッケージ名 `com.omni.rendering`、個人名は入れない）。`Assets/Omni/Core` の `Converter`・`Documentation`・`Editor`・`Radial/Diagnostics`・`Localization`・`Resources`・`Runtime`・`Verification` と、`Samples~/QuickStart`（Samples タブの使い方の例）を含む。依存は `package.json` に書く（URP、Input System、Timeline、VFX Graph、Cinemachine、uGUI。Entities／Entities Graphics は任意）。
 - `Omni-Demos-0.1.0.unitypackage`: デモ（`Assets/Omni/Demos` 全体: EarthToMoon、SolarSystem、CosmicScale、共有部品の PlanetSurface と Materials）。取り込み先は `Assets/Samples/Omni/0.1.0/Demos`。UPM の上限（550 MB）を超えるため別にする。
+
+メニューは、書き出しのあと本体の `.tgz` に Unity の署名（`Client.Pack`）を付ける（Package Manager の「Signature Missing」を消す）。組織IDは `Packaging/packages.json` の `signingOrganizationId`、前提は Unity Hub から起動した Editor にその組織のメンバーとしてサインインしていること。署名できなければ、tgz・デモ・マニフェストを全て消して失敗にする。署名後は、全ファイルの内容が署名前と一致し、署名のファイルがちょうど1つ増えただけかを検証する。詳細は `Packaging/README.md` の「署名」。
 
 書き出しの前後に `OmniDistributionPackageBuilder` が検査する。違反があれば `Omni-0.1.0.dependency-violations.txt` に一覧を書き、出力した2つのファイルを消して止まる（検査に通らなかった配布物を残さない）。
 
@@ -186,7 +188,7 @@ GitHub Releases への配布は、`Packaging/`（Python のスクリプト。`Pa
 
 受入の手順:
 
-1. `export-omni-package` を実行し、違反が 0 で2つのファイルができることを確かめる。
+1. 書き出し（署名を付けて配布するときはメニュー、署名なしの確認なら `export-omni-package`）を実行し、違反が 0 で2つのファイルができることを確かめる。`Tools/Test-OmniUnityPackage.ps1` が、tgz とデモの中身をマニフェストと突き合わせる（署名つきなら署名のファイルと、署名前の複製も確かめる）。
 2. マイルストーンでは `Tools/Invoke-OmniCleanImportAcceptance.ps1` を実行する。Unity 同梱の URP テンプレート（`com.unity.template.urp-blank`）から、Unity Hub と同じ `-createProject ... -cloneFromTemplate` で新規プロジェクトを作り、`.tgz` を `file:` 依存で入れ、続けてデモの `.unitypackage` を取り込む（`-SkipDemos` で本体だけを試せる）。コンパイル、missing の検査、Hub の Smoke、SolarSystem デモの Smoke を行う。
    - 構成: 必須（URP、Input System、Timeline、VFX Graph、Cinemachine）は `.tgz` の依存で入る。`-WithEntities` で Entities／Entities Graphics を足す。`-WithPlayer` で Hub を含む Windows Player を作って Smoke を自動実行する。
    - 合格の条件: コンパイルエラーが 0。`Packages/com.omni.rendering` と `Assets/Samples/Omni/0.1.0/Demos` の Scene・Prefab・asset・Material に missing script／reference が 0。Shader エラーが 0。Hub の Smoke に Failed が無い（Entities が無い環境の経路は理由付きの Unsupported）。

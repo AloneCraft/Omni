@@ -9,6 +9,8 @@ using Omni.Converter;
 using Omni.Converter.Guarantees;
 using UnityEditor;
 using UnityEditor.Compilation;
+using UnityEditor.PackageManager;
+using UnityEditor.PackageManager.Requests;
 using UnityEngine;
 
 namespace Omni.Editor.Manager
@@ -29,6 +31,14 @@ namespace Omni.Editor.Manager
 
         /// <summary>UPM のパッケージ（.tgz）の大きさの上限です。</summary>
         internal const long PackageSizeLimitBytes = 550L * 1024 * 1024;
+
+        /// <summary>署名する組織IDの置き場所です。配布物の定義（唯一の元）と同じファイルの、このキーだけを変えます。</summary>
+        internal const string SigningSettingsPath="Packaging/packages.json";
+        internal const string SigningSettingsKey="signingOrganizationId";
+
+        // Client.Pack が署名として tgz へ入れるファイル名（UPM の署名の仕様）。
+        private const string AttestationFileName=".attestation.p7m";
+        private const double SigningTimeoutSeconds=600;
 
         // 本体として収録する範囲（Assets/Omni/Core からの相対）。Demos は含めません。
         private static readonly string[] s_ProductRoots=
@@ -113,6 +123,16 @@ namespace Omni.Editor.Manager
             public long demosBytes;
             public string[] packageFiles;
             public string[] demoFiles;
+            // 署名（メニューが Client.Pack で署名したときだけ true）。packageSha256 は配布する tgz（署名後）の値です。
+            public bool signed;
+            public string signingOrganizationId;
+            public string unsignedPackageSha256;
+        }
+
+        [Serializable]
+        private sealed class SigningSettings
+        {
+            public string signingOrganizationId;
         }
 
         /// <summary>配布する1ファイルです。</summary>
@@ -127,12 +147,48 @@ namespace Omni.Editor.Manager
             public string MetaFullPath;
         }
 
+        /// <summary>
+        /// 本体（UPM の tgz）とデモを書き出し、本体の tgz に Unity の署名を付けます。署名できなければ出力全体を失敗にします
+        /// （tgz・デモ・マニフェストを残しません）。署名には、Unity Hub から起動した Editor に、組織のメンバーとしてサインインしている必要があります。
+        /// 署名する組織は <see cref="SigningSettingsPath"/> の <see cref="SigningSettingsKey"/> です。
+        /// </summary>
         [MenuItem("Window/Omni Development/Export Omni Package (UPM + Demos)")]
         public static void ExportMenu()
         {
+            if(s_SigningJob!=null)
+            {
+                Debug.LogWarning("Omni: パッケージの署名が進行中です。終わってからもう一度実行してください。");
+                return;
+            }
+            string organizationId;
             try
             {
-                Debug.Log(Export());
+                organizationId=ConfirmSigningOrganization();
+            }
+            catch(InvalidOperationException exception)
+            {
+                ReportSigningFailure(exception.Message,false);
+                return;
+            }
+            if(organizationId==null)
+            {
+                return;
+            }
+            string exported=ExportWithRevertOffer();
+            if(exported==null)
+            {
+                return;
+            }
+            Debug.Log(exported);
+            BeginSigning(organizationId);
+        }
+
+        /// <summary>書き出します。Radial の生成物を参照する資産があれば、標準へ戻して再実行するかを尋ねます。中止なら null です。</summary>
+        private static string ExportWithRevertOffer()
+        {
+            try
+            {
+                return Export();
             }
             catch(InvalidOperationException exception)
             {
@@ -140,7 +196,7 @@ namespace Omni.Editor.Manager
                 int radialReferences=CountRadialReferenceViolations();
                 if(radialReferences==0)
                 {
-                    return;
+                    return null;
                 }
                 bool revert=EditorUtility.DisplayDialog(
                     "Omni: 書き出しを中止しました",
@@ -149,14 +205,586 @@ namespace Omni.Editor.Manager
                     "標準に戻して再実行","閉じる");
                 if(!revert)
                 {
-                    return;
+                    return null;
                 }
                 OmniMaterialShaderSwitchService.Result result=OmniMaterialShaderSwitchService.RevertAll(false);
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
                 Debug.Log("Omni: 標準へ戻しました: "+result);
-                Debug.Log(Export());
+                return Export();
             }
+        }
+
+        // ── 署名 ──────────────────────────────────────────────────
+
+        /// <summary>署名の組織IDを <see cref="SigningSettingsPath"/> から読みます。未設定なら、置き場所を示して失敗します。</summary>
+        internal static string ReadSigningOrganizationId()
+        {
+            string path=Path.GetFullPath(SigningSettingsPath);
+            if(!File.Exists(path))
+            {
+                throw new InvalidOperationException("署名の設定ファイルがありません: "+SigningSettingsPath);
+            }
+            return ParseSigningOrganizationId(File.ReadAllText(path));
+        }
+
+        internal static string ParseSigningOrganizationId(string json)
+        {
+            string id=null;
+            if(!string.IsNullOrWhiteSpace(json))
+            {
+                id=JsonUtility.FromJson<SigningSettings>(json)?.signingOrganizationId?.Trim();
+            }
+            if(string.IsNullOrEmpty(id)||id.Any(character=>!(char.IsLetterOrDigit(character)||character=='-'||character=='_')))
+            {
+                throw new InvalidOperationException(
+                    "署名する組織IDが設定されていません。"+SigningSettingsPath+" の \""+SigningSettingsKey+
+                    "\" に、Unity Cloud Dashboard の Organization ID を設定してください。");
+            }
+            return id;
+        }
+
+        /// <summary>前回の書き出しで署名した組織IDです（署名していなければ null）。</summary>
+        private static string ReadPreviousSigningOrganizationId()
+        {
+            string path=Path.GetFullPath("TestResults/Distribution/Omni-"+ProductVersion+".package-manifest.json");
+            if(!File.Exists(path))
+            {
+                return null;
+            }
+            try
+            {
+                PackageManifest manifest=JsonUtility.FromJson<PackageManifest>(File.ReadAllText(path));
+                return manifest!=null&&manifest.signed&&!string.IsNullOrEmpty(manifest.signingOrganizationId)
+                    ? manifest.signingOrganizationId
+                    : null;
+            }
+            catch(ArgumentException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// 署名の前提（組織ID・サインイン・前回との組織の違い）を、書き出しの前に確かめます。署名する組織IDを返し、中止なら null です。
+        /// </summary>
+        private static string ConfirmSigningOrganization()
+        {
+            string organizationId=ReadSigningOrganizationId();
+            if(string.IsNullOrEmpty(CloudProjectSettings.userName))
+            {
+                throw new InvalidOperationException(
+                    "Unity にサインインしていません。Unity Hub から起動した Editor で、組織（"+organizationId+"）のメンバーとしてサインインしてください。");
+            }
+            string previous=ReadPreviousSigningOrganizationId();
+            Debug.Log("Omni: 署名する組織="+organizationId+"（"+SigningSettingsPath+" の "+SigningSettingsKey+"）。前回="+(previous??"署名なし"));
+            if(previous!=null&&previous!=organizationId)
+            {
+                bool proceed=!Application.isBatchMode&&EditorUtility.DisplayDialog(
+                    "Omni: 署名する組織が前回と違います",
+                    "前回: "+previous+"\n今回: "+organizationId+"（"+SigningSettingsPath+" の "+SigningSettingsKey+"）\n\nこの組織で署名しますか？",
+                    "この組織で署名","中止");
+                if(!proceed)
+                {
+                    Debug.LogWarning("Omni: 署名する組織が前回（"+previous+"）と違うため、書き出しを中止しました。");
+                    return null;
+                }
+            }
+            return organizationId;
+        }
+
+        private sealed class SigningJob
+        {
+            public string OrganizationId;
+            public string PackagePath;
+            public string UnsignedPath;
+            public string DemosPath;
+            public string ManifestPath;
+            public string WorkDirectory;
+            public PackRequest Request;
+            public double Deadline;
+            public string Result;
+        }
+
+        private static SigningJob s_SigningJob;
+
+        private static void BeginSigning(string organizationId)
+        {
+            string outputDirectory=Path.GetFullPath("TestResults/Distribution");
+            string packagePath=Path.Combine(outputDirectory,OmniProductPaths.PackageName+"-"+ProductVersion+".tgz");
+            var job=new SigningJob
+            {
+                OrganizationId=organizationId,
+                PackagePath=packagePath,
+                UnsignedPath=Path.Combine(outputDirectory,OmniProductPaths.PackageName+"-"+ProductVersion+".unsigned.tgz"),
+                DemosPath=Path.Combine(outputDirectory,"Omni-Demos-"+ProductVersion+".unitypackage"),
+                ManifestPath=Path.Combine(outputDirectory,"Omni-"+ProductVersion+".package-manifest.json"),
+                WorkDirectory=Path.GetFullPath("Temp/OmniSign/"+DateTime.Now.ToString("yyyyMMdd-HHmmss")),
+            };
+            try
+            {
+                Directory.CreateDirectory(job.WorkDirectory);
+                ExtractTgz(packagePath,job.WorkDirectory);
+                job.Request=Client.Pack(
+                    Path.Combine(job.WorkDirectory,"package"),Path.Combine(job.WorkDirectory,"out"),organizationId);
+            }
+            catch(Exception exception)
+            {
+                FailSigning(job,exception.Message);
+                return;
+            }
+            job.Deadline=EditorApplication.timeSinceStartup+SigningTimeoutSeconds;
+            s_SigningJob=job;
+            EditorApplication.LockReloadAssemblies();
+            EditorApplication.update+=PollSigning;
+        }
+
+        private static void PollSigning()
+        {
+            SigningJob job=s_SigningJob;
+            if(job==null)
+            {
+                EditorApplication.update-=PollSigning;
+                return;
+            }
+            if(!job.Request.IsCompleted)
+            {
+                if(EditorApplication.timeSinceStartup>job.Deadline)
+                {
+                    FinishSigning(job,"署名が "+SigningTimeoutSeconds+" 秒以内に終わりませんでした。");
+                    return;
+                }
+                EditorUtility.DisplayProgressBar("Omni: パッケージに署名中","組織 "+job.OrganizationId+" で署名しています",0.5f);
+                return;
+            }
+            string error;
+            try
+            {
+                error=job.Request.Status==StatusCode.Success
+                    ? CompleteSigning(job)
+                    : "Client.Pack が失敗しました: "+job.Request.Error?.message+"（code="+job.Request.Error?.errorCode+"）。"+
+                      "Unity Hub から起動した Editor で、組織（"+job.OrganizationId+"）のメンバーとしてサインインしているかを確かめてください。";
+            }
+            catch(Exception exception)
+            {
+                error=exception.Message;
+            }
+            FinishSigning(job,error);
+        }
+
+        private static void FinishSigning(SigningJob job,string error)
+        {
+            EditorApplication.update-=PollSigning;
+            EditorUtility.ClearProgressBar();
+            EditorApplication.UnlockReloadAssemblies();
+            s_SigningJob=null;
+            if(error!=null)
+            {
+                FailSigning(job,error);
+                return;
+            }
+            TryDeleteDirectory(job.WorkDirectory);
+            Debug.Log(job.Result);
+        }
+
+        /// <summary>署名した tgz を検証し、配布する tgz として置きます。成功なら null、失敗なら理由を返します。</summary>
+        private static string CompleteSigning(SigningJob job)
+        {
+            string signedPath=job.Request.Result?.tarballPath;
+            if(string.IsNullOrEmpty(signedPath)||!File.Exists(signedPath))
+            {
+                return "署名した tgz が見つかりません: "+signedPath;
+            }
+            // Client.Pack は package.json を書き換えることがある（Unity の仕様に記載が無いので、差を判定して記録する）。
+            string packageJsonNote=null;
+            List<string> problems=CompareSignedEntries(
+                ReadTgzHashes(job.PackagePath),ReadTgzHashes(signedPath),
+                name=>
+                {
+                    if(name!="package.json")
+                    {
+                        return false;
+                    }
+                    bool acceptable=IsAcceptablePackageJsonChange(
+                        ReadTgzText(job.PackagePath,name),ReadTgzText(signedPath,name),out string detail);
+                    packageJsonNote="package.json は署名で書き換わりました（"+(acceptable?"許可":"不許可")+"）: "+detail;
+                    return acceptable;
+                });
+            if(problems.Count>0)
+            {
+                string kept=Path.GetFullPath("Temp/OmniSign/last-rejected-signed.tgz");
+                Directory.CreateDirectory(Path.GetDirectoryName(kept));
+                File.Copy(signedPath,kept,true);
+                return "署名した tgz の中身が、署名前と一致しません（"+problems.Count+" 件）。最初: "+problems[0]+
+                    (packageJsonNote!=null?"。"+packageJsonNote:"")+"。診断用に署名した tgz を残しました: "+kept;
+            }
+            if(packageJsonNote!=null)
+            {
+                Debug.LogWarning("Omni: "+packageJsonNote);
+            }
+            long signedBytes=new FileInfo(signedPath).Length;
+            if(signedBytes>PackageSizeLimitBytes)
+            {
+                return $"署名した tgz が UPM の上限を超えています: {signedBytes} > {PackageSizeLimitBytes}";
+            }
+            string unsignedSha=ComputeHash(job.PackagePath);
+            if(File.Exists(job.UnsignedPath))
+            {
+                File.Delete(job.UnsignedPath);
+            }
+            File.Move(job.PackagePath,job.UnsignedPath);
+            File.Copy(signedPath,job.PackagePath,true);
+            PackageManifest manifest=JsonUtility.FromJson<PackageManifest>(File.ReadAllText(job.ManifestPath));
+            manifest.signed=true;
+            manifest.signingOrganizationId=job.OrganizationId;
+            manifest.unsignedPackageSha256=unsignedSha;
+            manifest.packageSha256=ComputeHash(job.PackagePath);
+            manifest.packageBytes=signedBytes;
+            File.WriteAllText(job.ManifestPath,JsonUtility.ToJson(manifest,true)+"\n",new UTF8Encoding(false));
+            job.Result=$"Omni package signed: package={job.PackagePath} ({signedBytes} bytes, sha256={manifest.packageSha256}), "+
+                $"unsigned={job.UnsignedPath} (sha256={unsignedSha}), signed=true org={job.OrganizationId}"+
+                (packageJsonNote!=null?". "+packageJsonNote:"");
+            return null;
+        }
+
+        /// <summary>署名できなかったとき、出力（tgz・デモ・マニフェスト）を全て消して、原因を知らせます。</summary>
+        private static void FailSigning(SigningJob job,string message)
+        {
+            foreach(string path in new[]{job.PackagePath,job.UnsignedPath,job.DemosPath,job.ManifestPath})
+            {
+                if(File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
+            TryDeleteDirectory(job.WorkDirectory);
+            ReportSigningFailure(message,true);
+        }
+
+        private static void ReportSigningFailure(string message,bool outputsRemoved)
+        {
+            string text="署名に失敗しました"+(outputsRemoved?"（出力した tgz・デモ・マニフェストは削除しました）":"（書き出しは始めていません）")+": "+message;
+            Debug.LogError("Omni: "+text);
+            if(!Application.isBatchMode)
+            {
+                EditorUtility.DisplayDialog("Omni: パッケージの署名に失敗しました",text,"閉じる");
+            }
+        }
+
+        private static void TryDeleteDirectory(string directory)
+        {
+            try
+            {
+                if(!string.IsNullOrEmpty(directory)&&Directory.Exists(directory))
+                {
+                    Directory.Delete(directory,true);
+                }
+            }
+            catch(IOException)
+            {
+                // 一時ファイルの片付けに失敗しても、署名の結果には関係しません。
+            }
+        }
+
+        /// <summary>
+        /// 署名した tgz が、署名前の tgz と同じファイルを同じ内容で持ち、署名のファイル（<see cref="AttestationFileName"/>）がちょうど1つ増えただけかを調べます。
+        /// 引数は、エントリ名→内容の sha256 です。内容が違うファイルは、<paramref name="isAcceptedChange"/>（署名を除く名前を渡す）が true を返せば許します。
+        /// 違いがあれば説明の一覧を返します。
+        /// </summary>
+        internal static List<string> CompareSignedEntries(
+            IReadOnlyDictionary<string,string> unsignedEntries,IReadOnlyDictionary<string,string> signedEntries,
+            Func<string,bool> isAcceptedChange=null)
+        {
+            var problems=new List<string>();
+            var unsignedFiles=new Dictionary<string,string>(StringComparer.Ordinal);
+            foreach(KeyValuePair<string,string> item in unsignedEntries)
+            {
+                unsignedFiles[StripRoot(item.Key)]=item.Value;
+            }
+            var signedFiles=new Dictionary<string,string>(StringComparer.Ordinal);
+            var attestations=new List<string>();
+            foreach(KeyValuePair<string,string> item in signedEntries)
+            {
+                string name=StripRoot(item.Key);
+                if(name==AttestationFileName||name.EndsWith("/"+AttestationFileName,StringComparison.Ordinal))
+                {
+                    attestations.Add(name);
+                    continue;
+                }
+                signedFiles[name]=item.Value;
+            }
+            if(attestations.Count==0)
+            {
+                problems.Add("署名のファイル（"+AttestationFileName+"）がありません");
+            }
+            else if(attestations.Count>1)
+            {
+                problems.Add("署名のファイル（"+AttestationFileName+"）が "+attestations.Count+" 個あります");
+            }
+            foreach(KeyValuePair<string,string> item in unsignedFiles.OrderBy(entry=>entry.Key,StringComparer.Ordinal))
+            {
+                if(!signedFiles.TryGetValue(item.Key,out string signedHash))
+                {
+                    problems.Add("署名後に無くなったファイル: "+item.Key);
+                }
+                else if(signedHash!=item.Value&&!(isAcceptedChange?.Invoke(item.Key)??false))
+                {
+                    problems.Add("署名後に内容が変わったファイル: "+item.Key);
+                }
+            }
+            foreach(string name in signedFiles.Keys.Where(key=>!unsignedFiles.ContainsKey(key)).OrderBy(key=>key,StringComparer.Ordinal))
+            {
+                problems.Add("署名後に増えたファイル: "+name);
+            }
+            return problems;
+        }
+
+        /// <summary>
+        /// 署名で書き換わった package.json を許すか判定します。許すのは、(1) 空白・改行（整形）だけの違い、
+        /// (2) 整形し直されたうえで、最上位の末尾に項目が足されただけ、の2つです。
+        /// (2) は Client.Pack の実測の挙動で、git の情報（repository の url・type・revision）が足されます。
+        /// 既存の値の変更・削除や、途中への挿入は許しません。<paramref name="detail"/> に違いの要約を返します。
+        /// </summary>
+        internal static bool IsAcceptablePackageJsonChange(string unsignedJson,string signedJson,out string detail)
+        {
+            string before=StripJsonWhitespace(unsignedJson);
+            string after=StripJsonWhitespace(signedJson);
+            if(before==after)
+            {
+                detail="空白・改行（整形）だけの違いです";
+                return true;
+            }
+            // 署名前の終わりの } を除いた部分が署名後の先頭と一致し、残りが「,項目…}」だけなら、末尾への項目の追加だけです。
+            if(before.EndsWith("}",StringComparison.Ordinal)&&
+               after.StartsWith(before.Substring(0,before.Length-1),StringComparison.Ordinal))
+            {
+                string appended=after.Substring(before.Length-1);
+                if(appended.Length>2&&appended[0]==','&&appended[appended.Length-1]=='}')
+                {
+                    string members=appended.Substring(1,appended.Length-2);
+                    detail="整形し直され、末尾に項目が追加されました: "+(members.Length>300?members.Substring(0,300)+"…":members);
+                    return true;
+                }
+            }
+            int index=0;
+            while(index<before.Length&&index<after.Length&&before[index]==after[index])
+            {
+                index++;
+            }
+            detail="最初の違い（空白を除いた文字列の "+index+" 文字目）: 署名前「"+Excerpt(before,index)+"」署名後「"+Excerpt(after,index)+"」";
+            return false;
+        }
+
+        private static string Excerpt(string text,int index)
+        {
+            int start=Math.Max(0,index-30);
+            return text.Substring(start,Math.Min(90,text.Length-start));
+        }
+
+        /// <summary>JSON の文字列の外の空白・改行を除きます（整形だけの違いを同じにするため）。</summary>
+        private static string StripJsonWhitespace(string json)
+        {
+            var builder=new StringBuilder(json.Length);
+            bool inString=false;
+            bool escaped=false;
+            foreach(char character in json)
+            {
+                if(inString)
+                {
+                    builder.Append(character);
+                    if(escaped)
+                    {
+                        escaped=false;
+                    }
+                    else if(character=='\\')
+                    {
+                        escaped=true;
+                    }
+                    else if(character=='"')
+                    {
+                        inString=false;
+                    }
+                    continue;
+                }
+                if(character=='"')
+                {
+                    inString=true;
+                }
+                if(!char.IsWhiteSpace(character)&&character!='\uFEFF')
+                {
+                    builder.Append(character);
+                }
+            }
+            return builder.ToString();
+        }
+
+        /// <summary>tgz の中の1ファイル（先頭のフォルダ名を除いた名前が <paramref name="name"/>）を、UTF-8 の文字列で読みます。</summary>
+        internal static string ReadTgzText(string path,string name)
+        {
+            string text=null;
+            using(FileStream file=File.OpenRead(path))
+            {
+                ReadTgzFiles(file,(entry,content)=>
+                {
+                    if(StripRoot(entry)==name)
+                    {
+                        text=Encoding.UTF8.GetString(content);
+                    }
+                });
+            }
+            return text??throw new InvalidOperationException("tgz に "+name+" がありません: "+path);
+        }
+
+        /// <summary>tar のエントリ名から、先頭のフォルダ名（package）を除きます。</summary>
+        private static string StripRoot(string name)
+        {
+            int slash=name.IndexOf('/');
+            return slash>=0?name.Substring(slash+1):name;
+        }
+
+        // ── tgz の読み取り ─────────────────────────────────────────
+
+        /// <summary>tgz の全てのファイルについて、エントリ名→内容の sha256 を返します。</summary>
+        internal static Dictionary<string,string> ReadTgzHashes(string path)
+        {
+            var hashes=new Dictionary<string,string>(StringComparer.Ordinal);
+            using(FileStream file=File.OpenRead(path))
+            using(SHA256 sha=SHA256.Create())
+            {
+                ReadTgzFiles(file,(name,content)=>
+                {
+                    byte[] hash=sha.ComputeHash(content);
+                    hashes[name]=BitConverter.ToString(hash).Replace("-","").ToLowerInvariant();
+                });
+            }
+            return hashes;
+        }
+
+        /// <summary>tgz をフォルダへ展開します（エントリ名のとおりに置き、フォルダの外へ出る名前は拒否します）。</summary>
+        internal static void ExtractTgz(string path,string directory)
+        {
+            string root=Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
+            using(FileStream file=File.OpenRead(path))
+            {
+                ReadTgzFiles(file,(name,content)=>
+                {
+                    string target=Path.GetFullPath(Path.Combine(directory,name));
+                    if(!target.StartsWith(root,StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidOperationException("tgz のエントリがフォルダの外を指しています: "+name);
+                    }
+                    Directory.CreateDirectory(Path.GetDirectoryName(target));
+                    File.WriteAllBytes(target,content);
+                });
+            }
+        }
+
+        /// <summary>
+        /// gzip した tar の通常ファイルを、名前（先頭の ./ は除く）と内容で順に渡します。ustar の prefix、pax（path）、GNU の長い名前に対応します。
+        /// フォルダなどファイル以外は読み飛ばします。
+        /// </summary>
+        internal static void ReadTgzFiles(Stream compressed,Action<string,byte[]> onFile)
+        {
+            using(var gzip=new GZipStream(compressed,CompressionMode.Decompress,true))
+            {
+                var header=new byte[512];
+                string overrideName=null;
+                while(ReadBlock(gzip,header))
+                {
+                    if(header.All(value=>value==0))
+                    {
+                        break;
+                    }
+                    string name=ReadTarUtf8String(header,0,100);
+                    string prefix=ReadTarUtf8String(header,345,155);
+                    if(prefix.Length>0)
+                    {
+                        name=prefix+"/"+name;
+                    }
+                    string sizeText=ReadTarString(header,124,12).Trim();
+                    long size=sizeText.Length>0?Convert.ToInt64(sizeText,8):0;
+                    char type=(char)header[156];
+                    byte[] content=ReadTarContent(gzip,size);
+                    switch(type)
+                    {
+                        case 'x':
+                            overrideName=ReadPaxPath(content)??overrideName;
+                            break;
+                        case 'L':
+                            overrideName=Encoding.UTF8.GetString(content).TrimEnd('\0');
+                            break;
+                        case '0':
+                        case '\0':
+                        case '7':
+                            string entry=overrideName??name;
+                            overrideName=null;
+                            onFile(entry.StartsWith("./",StringComparison.Ordinal)?entry.Substring(2):entry,content);
+                            break;
+                        default:
+                            // 'g'（pax の全体の宣言）、フォルダ、リンクなどは名前に使いません。
+                            break;
+                    }
+                }
+            }
+        }
+
+        private static byte[] ReadTarContent(Stream stream,long size)
+        {
+            long padded=(size+511)/512*512;
+            var block=new byte[padded];
+            int read=0;
+            while(read<padded)
+            {
+                int count=stream.Read(block,read,(int)(padded-read));
+                if(count<=0)
+                {
+                    throw new InvalidDataException("tgz が途中で終わっています。");
+                }
+                read+=count;
+            }
+            if(padded==size)
+            {
+                return block;
+            }
+            var content=new byte[size];
+            Array.Copy(block,content,size);
+            return content;
+        }
+
+        /// <summary>pax の拡張ヘッダー（「長さ キー=値」の行）から path を取り出します。無ければ null です。</summary>
+        private static string ReadPaxPath(byte[] content)
+        {
+            int position=0;
+            while(position<content.Length)
+            {
+                int space=Array.IndexOf(content,(byte)' ',position);
+                if(space<0)
+                {
+                    break;
+                }
+                int length=int.Parse(Encoding.ASCII.GetString(content,position,space-position));
+                if(length<=0||position+length>content.Length)
+                {
+                    break;
+                }
+                string record=Encoding.UTF8.GetString(content,space+1,position+length-space-2);
+                if(record.StartsWith("path=",StringComparison.Ordinal))
+                {
+                    return record.Substring("path=".Length);
+                }
+                position+=length;
+            }
+            return null;
+        }
+
+        private static string ReadTarUtf8String(byte[] header,int offset,int length)
+        {
+            int end=offset;
+            while(end<offset+length&&header[end]!=0)
+            {
+                end++;
+            }
+            return Encoding.UTF8.GetString(header,offset,end-offset);
         }
 
         /// <summary>直近の書き出しの違反一覧にある、Radial の生成物を参照する資産の件数です。</summary>
@@ -237,7 +865,7 @@ namespace Omni.Editor.Manager
                 JsonUtility.ToJson(manifest,true)+"\n",new UTF8Encoding(false));
             return $"Omni distribution exported: package={packagePath} ({packageBytes} bytes, files={package.Count+samples.Count}, " +
                 $"sha256={manifest.packageSha256}), demos={demosPath} ({demosBytes} bytes, files={demos.Count}, " +
-                $"sha256={manifest.demosSha256})";
+                $"sha256={manifest.demosSha256}), signed=false";
         }
 
         // ── 収録範囲 ──────────────────────────────────────────────

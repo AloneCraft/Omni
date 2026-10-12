@@ -130,6 +130,235 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain("kazuh", json);
         }
 
+        [Test]
+        public void ParseSigningOrganizationId_ReadsTheKeyAndRejectsMissingOrInvalid()
+        {
+            //packages.json のほかのキーがあっても、署名の組織IDだけを読む（前後の空白は除く）
+            Assert.That(
+                OmniDistributionPackageBuilder.ParseSigningOrganizationId(
+                    "{\"_comment\":\"x\",\"signingOrganizationId\":\" 15669740438588 \",\"core\":{\"name\":\"a\"}}"),
+                Is.EqualTo("15669740438588"));
+
+            //未設定・空・使えない文字は、置き場所（ファイルとキー）を示して失敗する
+            foreach (string json in new[] { null, "", "{}", "{\"signingOrganizationId\":\"\"}", "{\"signingOrganizationId\":\"a b\"}" })
+            {
+                var exception = Assert.Throws<InvalidOperationException>(
+                    () => OmniDistributionPackageBuilder.ParseSigningOrganizationId(json));
+                StringAssert.Contains("signingOrganizationId", exception.Message);
+                StringAssert.Contains("Packaging/packages.json", exception.Message);
+            }
+        }
+
+        [Test]
+        public void PackagesJson_SetsTheSigningOrganization()
+        {
+            Assert.That(OmniDistributionPackageBuilder.ReadSigningOrganizationId(), Is.Not.Empty);
+        }
+
+        [Test]
+        public void ReadTgzFiles_ReadsUstarNamesIncludingPrefixAndHiddenFolders()
+        {
+            string longName = "package/" + new string('a', 60) + "/" + new string('b', 60) + "/file.txt";
+            byte[] archive;
+            using (var output = new MemoryStream())
+            {
+                using (var gzip = new GZipStream(output, CompressionMode.Compress, true))
+                {
+                    var tar = new OmniDistributionPackageBuilder.TarWriter(gzip);
+                    tar.AddFile("package/a.txt", Encoding.UTF8.GetBytes("A"));
+                    tar.AddFile(longName, new byte[700]);
+                    tar.AddFile("package/Samples~/x.txt", Encoding.UTF8.GetBytes("X"));
+                    tar.Finish();
+                }
+                archive = output.ToArray();
+            }
+
+            var sizes = new Dictionary<string, int>();
+            using (var stream = new MemoryStream(archive))
+            {
+                OmniDistributionPackageBuilder.ReadTgzFiles(stream, (name, content) => sizes[name] = content.Length);
+            }
+            Assert.That(sizes.Count, Is.EqualTo(3));
+            Assert.That(sizes["package/a.txt"], Is.EqualTo(1));
+            Assert.That(sizes[longName], Is.EqualTo(700));
+            Assert.That(sizes["package/Samples~/x.txt"], Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ReadTgzFiles_UsesThePathOfAPaxHeaderAndIgnoresDirectories()
+        {
+            string paxPath = "package/" + new string('p', 150) + "/pax.txt";
+            string record = "path=" + paxPath + "\n";
+            int length = record.Length + 2;
+            while (length.ToString().Length + 1 + record.Length != length)
+            {
+                length++;
+            }
+            string pax = length + " " + record;
+
+            byte[] archive;
+            using (var output = new MemoryStream())
+            {
+                using (var gzip = new GZipStream(output, CompressionMode.Compress, true))
+                {
+                    WriteTarEntry(gzip, "package/", '5', new byte[0]);
+                    WriteTarEntry(gzip, "PaxHeader/pax", 'x', Encoding.UTF8.GetBytes(pax));
+                    WriteTarEntry(gzip, "short", '0', Encoding.ASCII.GetBytes("data"));
+                    gzip.Write(new byte[1024], 0, 1024);
+                }
+                archive = output.ToArray();
+            }
+
+            var read = new Dictionary<string, string>();
+            using (var stream = new MemoryStream(archive))
+            {
+                OmniDistributionPackageBuilder.ReadTgzFiles(
+                    stream, (name, content) => read[name] = Encoding.ASCII.GetString(content));
+            }
+            Assert.That(read.Count, Is.EqualTo(1));
+            Assert.That(read[paxPath], Is.EqualTo("data"));
+        }
+
+        [Test]
+        public void CompareSignedEntries_AcceptsOnlyTheSameFilesPlusOneAttestation()
+        {
+            var unsigned = new Dictionary<string, string>
+            {
+                { "package/a.txt", "h1" },
+                { "package/Samples~/b.txt", "h2" },
+            };
+
+            //同じファイル・同じ内容に、署名のファイルがちょうど1つ増えただけなら問題なし（置き場所は package 内でも tar の直下でもよい）
+            foreach (string attestation in new[] { "package/.attestation.p7m", ".attestation.p7m" })
+            {
+                var signed = new Dictionary<string, string>(unsigned) { { attestation, "zz" } };
+                Assert.That(OmniDistributionPackageBuilder.CompareSignedEntries(unsigned, signed), Is.Empty, attestation);
+            }
+
+            {
+                //署名のファイルが無い・複数
+                Assert.That(
+                    OmniDistributionPackageBuilder.CompareSignedEntries(unsigned, unsigned),
+                    Has.Some.Matches<string>(message => message.Contains(".attestation.p7m")));
+                var twice = new Dictionary<string, string>(unsigned)
+                {
+                    { "package/.attestation.p7m", "z1" },
+                    { ".attestation.p7m", "z2" },
+                };
+                Assert.That(
+                    OmniDistributionPackageBuilder.CompareSignedEntries(unsigned, twice),
+                    Has.Some.Matches<string>(message => message.Contains("2 個")));
+            }
+
+            {
+                //署名で Samples~ が落ちた・内容が変わった・知らないファイルが増えた
+                var broken = new Dictionary<string, string>
+                {
+                    { "package/a.txt", "changed" },
+                    { "package/extra.txt", "x" },
+                    { "package/.attestation.p7m", "zz" },
+                };
+                List<string> problems = OmniDistributionPackageBuilder.CompareSignedEntries(unsigned, broken);
+                Assert.That(problems, Has.Some.EqualTo("署名後に無くなったファイル: Samples~/b.txt"));
+                Assert.That(problems, Has.Some.EqualTo("署名後に内容が変わったファイル: a.txt"));
+                Assert.That(problems, Has.Some.EqualTo("署名後に増えたファイル: extra.txt"));
+                Assert.That(problems.Count, Is.EqualTo(3));
+            }
+        }
+
+        [Test]
+        public void IsAcceptablePackageJsonChange_AllowsFormattingAndAdditionsButNotChangesOrRemovals()
+        {
+            const string before = "{\n  \"name\": \"com.omni.rendering\",\n  \"version\": \"0.1.0\"\n}\n";
+
+            //同じ・整形(空白、改行、字下げ)だけの違いは許す
+            Assert.That(OmniDistributionPackageBuilder.IsAcceptablePackageJsonChange(before, before, out _), Is.True);
+            Assert.That(
+                OmniDistributionPackageBuilder.IsAcceptablePackageJsonChange(
+                    before, "{\"name\":\"com.omni.rendering\",\"version\":\"0.1.0\"}", out string formatting),
+                Is.True);
+            StringAssert.Contains("空白", formatting);
+
+            //文字列の中の空白は整形ではない(値の変更として扱う)
+            Assert.That(
+                OmniDistributionPackageBuilder.IsAcceptablePackageJsonChange(
+                    "{\"displayName\":\"Omni X\"}", "{\"displayName\":\"OmniX\"}", out _),
+                Is.False);
+
+            //項目が増えただけ(前の行のカンマが増える)は許し、増えた行を説明に出す
+            const string added = "{\n  \"name\": \"com.omni.rendering\",\n  \"version\": \"0.1.0\",\n  \"extra\": \"x\"\n}\n";
+            Assert.That(OmniDistributionPackageBuilder.IsAcceptablePackageJsonChange(before, added, out string addedDetail), Is.True);
+            StringAssert.Contains("\"extra\":\"x\"", addedDetail);
+
+            //実測した Client.Pack の出力: 配列が複数行に整形し直され、末尾に repository(git の情報)が足される
+            const string packBefore = "{\n  \"name\": \"com.omni.rendering\",\n  \"keywords\": [\"rendering\", \"URP\"],\n  \"samples\": [\n    { \"displayName\": \"Quick Start\", \"path\": \"Samples~/QuickStart\" }\n  ]\n}\n";
+            const string packAfter = "{\n  \"name\": \"com.omni.rendering\",\n  \"keywords\": [\n    \"rendering\",\n    \"URP\"\n  ],\n  \"samples\": [\n    {\n      \"displayName\": \"Quick Start\",\n      \"path\": \"Samples~/QuickStart\"\n    }\n  ],\n  \"repository\": {\n    \"url\": \"https://github.com/AloneCraft/Omni.git\",\n    \"type\": \"git\",\n    \"revision\": \"3c688c4e71f888be84145e3bdfe275d470a6554b\"\n  }\n}";
+            Assert.That(
+                OmniDistributionPackageBuilder.IsAcceptablePackageJsonChange(packBefore, packAfter, out string packDetail),
+                Is.True);
+            StringAssert.Contains("\"repository\"", packDetail);
+
+            //途中への挿入(末尾ではない)や、末尾の追加と値の変更の同時は許さない
+            Assert.That(
+                OmniDistributionPackageBuilder.IsAcceptablePackageJsonChange(
+                    "{\"a\":1,\"b\":2}", "{\"a\":1,\"x\":0,\"b\":2}", out _),
+                Is.False);
+            Assert.That(
+                OmniDistributionPackageBuilder.IsAcceptablePackageJsonChange(
+                    "{\"a\":1}", "{\"a\":2,\"b\":3}", out _),
+                Is.False);
+
+            //値が変わった・項目が無くなった場合は許さない
+            Assert.That(
+                OmniDistributionPackageBuilder.IsAcceptablePackageJsonChange(
+                    before, before.Replace("0.1.0", "0.2.0"), out string changedDetail),
+                Is.False);
+            StringAssert.Contains("\"version\":\"0.1.0\"", changedDetail);
+            Assert.That(
+                OmniDistributionPackageBuilder.IsAcceptablePackageJsonChange(
+                    before, "{\n  \"name\": \"com.omni.rendering\"\n}\n", out _),
+                Is.False);
+        }
+
+        [Test]
+        public void CompareSignedEntries_AcceptsAContentChangeOnlyWhenThePredicateAllows()
+        {
+            var unsigned = new Dictionary<string, string> { { "package/package.json", "h1" }, { "package/a.txt", "h2" } };
+            var signed = new Dictionary<string, string>
+            {
+                { "package/package.json", "changed" },
+                { "package/a.txt", "h2" },
+                { "package/.attestation.p7m", "zz" },
+            };
+
+            //判定が無ければ、package.json の変更は問題
+            Assert.That(
+                OmniDistributionPackageBuilder.CompareSignedEntries(unsigned, signed),
+                Has.Some.EqualTo("署名後に内容が変わったファイル: package.json"));
+
+            //判定が許せば問題なし。ただし、許すのは判定が許した名前だけ(a.txt が変われば問題)
+            Assert.That(
+                OmniDistributionPackageBuilder.CompareSignedEntries(unsigned, signed, name => name == "package.json"),
+                Is.Empty);
+            signed["package/a.txt"] = "other";
+            Assert.That(
+                OmniDistributionPackageBuilder.CompareSignedEntries(unsigned, signed, name => name == "package.json"),
+                Has.Some.EqualTo("署名後に内容が変わったファイル: a.txt"));
+        }
+
+        /// <summary>種別（'0' ファイル、'x' pax、'5' フォルダ）を指定して、ustar の1エントリを書きます。</summary>
+        private static void WriteTarEntry(Stream stream, string name, char type, byte[] content)
+        {
+            var header = new byte[512];
+            Encoding.ASCII.GetBytes(name).CopyTo(header, 0);
+            Encoding.ASCII.GetBytes(Convert.ToString(content.Length, 8).PadLeft(11, '0')).CopyTo(header, 124);
+            header[156] = (byte)type;
+            stream.Write(header, 0, header.Length);
+            var block = new byte[(content.Length + 511) / 512 * 512];
+            content.CopyTo(block, 0);
+            stream.Write(block, 0, block.Length);
+        }
+
         /// <summary>名前と内容の組からustar形式のtar.gzを作ります（検査に必要な項目だけ）。</summary>
         private static byte[] CreateTarGz(params string[] entries)
         {
