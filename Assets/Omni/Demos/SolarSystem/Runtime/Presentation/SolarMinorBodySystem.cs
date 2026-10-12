@@ -258,14 +258,16 @@ namespace Omni.SolarSystem{
             this.m_CoarseLines.SetVector(OrbitLinesId,new Vector4(CoarseOrbitSegments,this.m_OrbitStrength,this.m_FineCount,0));
             var bounds=new Bounds(Vector3.zero,Vector3.one*1e30f);
             int count=this.m_Rows.Count;
+            // camera を指定しないと、この描画は同じフレームで後に描くカメラにも出る（Scene View で出した分が Game にも重なり、
+            // 加算合成の軌道線が Scene View の再描画の有無で 1 倍と 2 倍に点滅する）。呼ばれたカメラにだけ描く。
             if(this.m_PointMaterial!=null){
-                var points=new RenderParams(this.m_PointMaterial){worldBounds=bounds,matProps=this.m_Block,layer=this.gameObject.layer,shadowCastingMode=ShadowCastingMode.Off,receiveShadows=false};
+                var points=new RenderParams(this.m_PointMaterial){camera=camera,worldBounds=bounds,matProps=this.m_Block,layer=this.gameObject.layer,shadowCastingMode=ShadowCastingMode.Off,receiveShadows=false};
                 Graphics.RenderPrimitives(points,MeshTopology.Triangles,6,count);
             }
             if(this.m_LineMaterial!=null&&this.m_Director.OrbitsVisible&&!this.m_Director.CompareActive){
-                var fine=new RenderParams(this.m_LineMaterial){worldBounds=bounds,matProps=this.m_FineLines,layer=this.gameObject.layer,shadowCastingMode=ShadowCastingMode.Off,receiveShadows=false};
+                var fine=new RenderParams(this.m_LineMaterial){camera=camera,worldBounds=bounds,matProps=this.m_FineLines,layer=this.gameObject.layer,shadowCastingMode=ShadowCastingMode.Off,receiveShadows=false};
                 if(this.m_FineCount>0){Graphics.RenderPrimitives(fine,MeshTopology.Lines,FineOrbitSegments*2,this.m_FineCount);}
-                var coarse=new RenderParams(this.m_LineMaterial){worldBounds=bounds,matProps=this.m_CoarseLines,layer=this.gameObject.layer,shadowCastingMode=ShadowCastingMode.Off,receiveShadows=false};
+                var coarse=new RenderParams(this.m_LineMaterial){camera=camera,worldBounds=bounds,matProps=this.m_CoarseLines,layer=this.gameObject.layer,shadowCastingMode=ShadowCastingMode.Off,receiveShadows=false};
                 if(count>this.m_FineCount){Graphics.RenderPrimitives(coarse,MeshTopology.Lines,CoarseOrbitSegments*2,count-this.m_FineCount);}
             }
         }
