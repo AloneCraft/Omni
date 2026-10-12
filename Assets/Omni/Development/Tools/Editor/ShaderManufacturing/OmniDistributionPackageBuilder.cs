@@ -304,6 +304,7 @@ namespace Omni.Editor.Manager
             public PackRequest Request;
             public double Deadline;
             public string Result;
+            public string PackageJsonNote;
         }
 
         private static SigningJob s_SigningJob;
@@ -385,6 +386,29 @@ namespace Omni.Editor.Manager
             }
             TryDeleteDirectory(job.WorkDirectory);
             Debug.Log(job.Result);
+            ShowSigningSucceeded(job);
+        }
+
+        /// <summary>署名つきで書き出せたことを、出力先と一緒にダイアログで知らせます（「出力先のフォルダを開く」で Explorer が開きます）。</summary>
+        private static void ShowSigningSucceeded(SigningJob job)
+        {
+            if(Application.isBatchMode)
+            {
+                return;
+            }
+            string message="署名つきのパッケージを書き出しました（署名した組織: "+job.OrganizationId+"）。\n\n"+
+                "出力先:\n"+Path.GetDirectoryName(job.PackagePath)+"\n\n"+
+                "・署名つき（配布する）: "+Path.GetFileName(job.PackagePath)+"\n"+
+                "・署名前（照合用）: "+Path.GetFileName(job.UnsignedPath)+"\n"+
+                "・デモ: "+Path.GetFileName(job.DemosPath)+"（署名の対象外）";
+            if(job.PackageJsonNote!=null)
+            {
+                message+="\n\n"+(job.PackageJsonNote.Length>300?job.PackageJsonNote.Substring(0,300)+"…":job.PackageJsonNote);
+            }
+            if(EditorUtility.DisplayDialog("Omni: パッケージを署名つきで書き出しました",message,"出力先のフォルダを開く","閉じる"))
+            {
+                EditorUtility.RevealInFinder(job.PackagePath);
+            }
         }
 
         /// <summary>署名した tgz を検証し、配布する tgz として置きます。成功なら null、失敗なら理由を返します。</summary>
@@ -441,6 +465,7 @@ namespace Omni.Editor.Manager
             manifest.packageSha256=ComputeHash(job.PackagePath);
             manifest.packageBytes=signedBytes;
             File.WriteAllText(job.ManifestPath,JsonUtility.ToJson(manifest,true)+"\n",new UTF8Encoding(false));
+            job.PackageJsonNote=packageJsonNote;
             job.Result=$"Omni package signed: package={job.PackagePath} ({signedBytes} bytes, sha256={manifest.packageSha256}), "+
                 $"unsigned={job.UnsignedPath} (sha256={unsignedSha}), signed=true org={job.OrganizationId}"+
                 (packageJsonNote!=null?". "+packageJsonNote:"");

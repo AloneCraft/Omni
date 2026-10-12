@@ -45,6 +45,7 @@ Unity 6.3 以降の Package Manager は、tarball パッケージの署名を確
 - **組織ID**: このディレクトリの `packages.json` の `signingOrganizationId`（Unity Cloud Dashboard の Organization ID）。署名する組織を変えるときは、この1行だけを変える。メニューは、毎回その値と置き場所をログに出し、前回の署名と組織が違うときは確認する。
 - **前提**: Unity Hub から起動した Editor に、その組織のメンバーとしてサインインしていること。Hub を使わないバッチの Editor には、署名に要る UPM のトークンが無いので署名できない（自動化コマンド `export-omni-package` は、これまでどおり**署名しない**。結果の末尾が `signed=false`）。
 - **署名できなかったとき**: tgz・デモ・マニフェストの出力を**全て消して**エラーにする（理由と対処はログとダイアログに出る）。
+- **成功したとき**: 出力先と署名の結果を示すダイアログが出る（「出力先のフォルダを開く」で Explorer が開く）。コンソールにも `Omni package signed: … signed=true org=…` を出す。
 - **出力**: 署名した tgz が `TestResults/Distribution/com.omni.rendering-<ver>.tgz`、署名前の tgz が同じ場所の `….unsigned.tgz`。`Omni-<ver>.package-manifest.json` に `signed`、`signingOrganizationId`、`unsignedPackageSha256` が入り、`packageSha256` は署名後の値になる。
 - **署名後の検証**: 署名した tgz の全ファイルの内容（sha256）が、署名前と一致し、署名のファイル（`.attestation.p7m`）がちょうど1つ増えただけであることを確かめる。`Samples~` や `Localization~` などが落ちていれば失敗にする。例外は `package.json` だけで、`Client.Pack` が整形し直したうえで、最上位の末尾に git の情報（`repository` の `url`・`type`・`revision`。プロジェクトの git から Unity が自動で付ける）を足す（2026-10-13 実測）。この「整形し直しと末尾への追加」だけを許し、既存の値の変更・削除や途中への挿入は失敗にする。署名に失敗した tgz は `Temp/OmniSign/last-rejected-signed.tgz` に残る（原因の調査用）。
 - **署名したら**: Package Manager の作成者欄に、組織名が出る（`package.json` には個人名を入れない: `author` は禁止）。
