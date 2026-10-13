@@ -17,6 +17,16 @@ namespace Omni.Editor.Manager.Tests
     /// </summary>
     public sealed class RadialVfxBatchedReimportTests
     {
+        [Test]
+        public void ImportHookFault_AMissingMemberOrTypeIsAnUnsupportedVersion_OtherFailuresAreNot()
+        {
+            // この Unity／VFX Graph の版に、取り込みのフックに使う内部のメンバーや型が無いときは「未対応の版」（警告）。想定外の失敗はエラーのまま
+            Assert.That(RadialVfxImportHook.IsUnsupportedVersionFault(new MissingMemberException("T", "m")), Is.True);
+            Assert.That(RadialVfxImportHook.IsUnsupportedVersionFault(new TypeLoadException("x")), Is.True);
+            Assert.That(RadialVfxImportHook.IsUnsupportedVersionFault(new InvalidOperationException("x")), Is.False);
+            Assert.That(RadialVfxImportHook.IsUnsupportedVersionFault(new NullReferenceException()), Is.False);
+        }
+
         private const string Folder = "Assets/__OmniVfxBatchedReimportTest";
         private static readonly string[] Paths =
         {

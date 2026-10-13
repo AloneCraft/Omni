@@ -38,6 +38,8 @@ namespace Omni.Converter
         private const string PreprocessorTypeName = "UnityEditor.VFX.VFXGraphPreprocessor, Unity.VisualEffectGraph.Editor";
         private const string CompileMemberName = "onCompileResource";
         private const string AuthoringMemberName = "onEarlyGetAuthoringCompileData";
+        // 「未対応の版」の警告を、1 回のエディターのセッションで1度だけ出すための印（ドメインの再読み込みをまたぐ）。
+        private const string UnsupportedVersionWarnedKey = "Omni.RadialVfxImportHook.UnsupportedVersionWarned";
 
         private static Delegate s_CompileWrapper, s_AuthoringWrapper;
 
@@ -92,10 +94,10 @@ namespace Omni.Converter
             try
             {
                 Type resourceType = Type.GetType(ResourceTypeName, false);
-                if (resourceType == null) throw new InvalidOperationException(ResourceTypeName + " が見つかりません。");
+                if (resourceType == null) throw new TypeLoadException(ResourceTypeName + " が見つかりません。");
                 // VFX パッケージがコールバックを登録する静的コンストラクターを先に実行させます（包んだ後に上書きされないように）。
                 Type preprocessorType = Type.GetType(PreprocessorTypeName, false);
-                if (preprocessorType == null) throw new InvalidOperationException(PreprocessorTypeName + " が見つかりません。");
+                if (preprocessorType == null) throw new TypeLoadException(PreprocessorTypeName + " が見つかりません。");
                 RuntimeHelpers.RunClassConstructor(preprocessorType.TypeHandle);
 
                 MethodInfo patch = typeof(RadialVfxImportHook).GetMethod(nameof(PatchDescription), BindingFlags.Static | BindingFlags.NonPublic);
@@ -105,9 +107,33 @@ namespace Omni.Converter
             }
             catch (Exception exception)
             {
+                if (IsUnsupportedVersionFault(exception))
+                {
+                    // この Unity／VFX Graph の版には、フックに使う内部のメンバーや型が無い（例: Unity 7 の VFX Graph 17.7 は
+                    // onEarlyGetAuthoringCompileData を使わない）。想定された「未対応の版」なので、エラーではなく、
+                    // 1 セッションに1度の警告にする。VFX を使わない利用者の Console を、再読み込みのたびに赤くしない。
+                    // 機能は Fault で止まる（Fail Closed）ので、Radial VFX だけが使えず、他の機能には影響しない。
+                    Fault = "この Unity／VFX Graph の版では、Radial VFX は使えません（取り込みのフックに使う内部の仕組みが見つかりません: " + exception.Message + "）";
+                    if (!SessionState.GetBool(UnsupportedVersionWarnedKey, false))
+                    {
+                        SessionState.SetBool(UnsupportedVersionWarnedKey, true);
+                        Debug.LogWarning("[Omni VFX] " + Fault + " 他の機能には影響しません。");
+                    }
+                    return;
+                }
+
                 Fault = "VFX の取り込みのフックを入れられませんでした（Radial VFX は使えません）: " + exception.Message;
                 Debug.LogError("[Omni VFX] " + Fault + "\n" + exception);
             }
+        }
+
+        /// <summary>
+        /// 取り込みのフックに使う内部のメンバー（<see cref="MissingMemberException"/>）や型（<see cref="TypeLoadException"/>）が
+        /// この Unity／VFX Graph の版に無い、という「未対応の版」の失敗か。それ以外の想定外の失敗は false（エラーとして出す）。
+        /// </summary>
+        public static bool IsUnsupportedVersionFault(Exception exception)
+        {
+            return exception is MissingMemberException || exception is TypeLoadException;
         }
 
         /// <summary>静的なデリゲートのメンバー（field か property）を読み、元を呼んでから <paramref name="patch"/> を当てる同じ型のデリゲートで置き換えます。</summary>
