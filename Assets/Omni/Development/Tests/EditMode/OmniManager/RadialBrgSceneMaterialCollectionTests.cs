@@ -640,7 +640,7 @@ namespace Omni.Editor.Manager.Tests
         public void ResolveBrgShader_GalaxySourceUsesGeneratedRadialShader()
         {
             const string sourcePath =
-                "Assets/Omni/Development/Legacy/Galaxy/Materials/GalaxyMoon.mat";
+                "Assets/Omni/Development/Scenes/Shared/Materials/GalaxyMoon.mat";
             Material source = AssetDatabase.LoadAssetAtPath<Material>(sourcePath);
             Assert.That(source, Is.Not.Null, sourcePath);
 

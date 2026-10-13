@@ -16,8 +16,6 @@ namespace Omni.Editor.Performance{
         private const string BuildOutputArgument="-omni-performance-build-output";
         private const string InteractionStageSceneRoot=
             "Assets/Omni/Development/Tests/Fixtures/OmniInteractionStages/Scenes/";
-        private const string GalaxyIntermediateSceneRoot=
-            InteractionStageSceneRoot+"GalaxyIntermediate/";
         private static string EarthToMoonScenePath=>OmniProductPaths.DemoPath("EarthToMoon/EarthToMoon.unity");
         private const string ScaleScenePath="Assets/Omni/Development/Scenes/Scale/Scale.unity";
         private const string GardenScenePath="Assets/Scenes/Garden/GardenScene.unity";
@@ -241,8 +239,8 @@ namespace Omni.Editor.Performance{
         }
 
         /// <summary>
-        /// Galaxy条件を半分ずつ絞り込む主系列段階Sceneだけを、短い安定名から解決します。
-        /// 追加の詳細分割Sceneは原因区間が確定してから明示的に追加します。
+        /// 主系列段階Scene（S00〜S05）だけを、短い安定名から解決します。
+        /// Galaxy本体と、そこから作った中間Scene（S06〜S10A）は2026-10-13に削除しました。
         /// </summary>
         private static bool TryResolveInteractionStageScenePath(
             string sceneName,
@@ -265,49 +263,6 @@ namespace Omni.Editor.Performance{
                     return true;
                 case "S05":
                     scenePath=InteractionStageSceneRoot+"S05_GalaxyRepresentativeBrg.unity";
-                    return true;
-                case "S06":
-                    scenePath=GalaxyIntermediateSceneRoot+"S06_ActualGalaxyAssets.unity";
-                    return true;
-                case "S07":
-                    scenePath=GalaxyIntermediateSceneRoot+"S07_DuplicateNameIslands.unity";
-                    return true;
-                case "S08A":
-                    scenePath=GalaxyIntermediateSceneRoot+"S08A_TransparentRingsOnly.unity";
-                    return true;
-                case "S08B":
-                    scenePath=GalaxyIntermediateSceneRoot+"S08B_AmbientFlatBaseline.unity";
-                    return true;
-                case "S08Y":
-                    scenePath=GalaxyIntermediateSceneRoot+"S08Y_GalaxyKeyLightFlat.unity";
-                    return true;
-                case "S08Z":
-                    scenePath=GalaxyIntermediateSceneRoot+"S08Z_GalaxyKeyLightSkyboxFlat.unity";
-                    return true;
-                case "S08":
-                    scenePath=GalaxyIntermediateSceneRoot+"S08_TransparentRingAndSkybox.unity";
-                    return true;
-                case "S09A":
-                    scenePath=GalaxyIntermediateSceneRoot+"S09A_GalaxyLineupOnly.unity";
-                    return true;
-                case "S09B":
-                    scenePath=GalaxyIntermediateSceneRoot+"S09B_GalaxyAllIslands.unity";
-                    return true;
-                case "S09C":
-                    scenePath=GalaxyIntermediateSceneRoot+"S09C_GalaxyCameraVolume.unity";
-                    return true;
-                case "S09D":
-                    scenePath=GalaxyIntermediateSceneRoot+"S09D_GalaxyCaptionCanvas.unity";
-                    return true;
-                case "S09":
-                    scenePath=GalaxyIntermediateSceneRoot+"S09_GalaxyHierarchyDirectorDisabled.unity";
-                    return true;
-                case "S10":
-                    scenePath=GalaxyIntermediateSceneRoot+"S10_GalaxyCloneDirectorEnabled.unity";
-                    return true;
-                case "S10A":
-                    scenePath=GalaxyIntermediateSceneRoot+
-                        "S10A_GalaxyDirectorCaptionNeverActivated.unity";
                     return true;
                 default:
                     scenePath=null;

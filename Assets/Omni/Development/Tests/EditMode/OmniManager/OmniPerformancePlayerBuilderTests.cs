@@ -37,26 +37,12 @@ namespace Omni.Editor.Manager.Tests{
                 Is.True);
         }
 
-        /// <summary>Galaxyの段階Sceneは短い安定名から一意に解決されます（S01-S05は直下、S06以降はGalaxyIntermediate配下）。</summary>
+        /// <summary>段階Sceneは短い安定名から一意に解決されます（S01-S05。S06以降はGalaxyと共に削除済み）。</summary>
         [TestCase("S01", "S01_LogicalNear.unity")]
         [TestCase("S02", "S02_LogicalFarRadial.unity")]
         [TestCase("S03", "S03_BoundaryComposition.unity")]
         [TestCase("S04", "S04_CachedPopulation.unity")]
         [TestCase("S05", "S05_GalaxyRepresentativeBrg.unity")]
-        [TestCase("S06", "GalaxyIntermediate/S06_ActualGalaxyAssets.unity")]
-        [TestCase("S07", "GalaxyIntermediate/S07_DuplicateNameIslands.unity")]
-        [TestCase("S08A", "GalaxyIntermediate/S08A_TransparentRingsOnly.unity")]
-        [TestCase("S08B", "GalaxyIntermediate/S08B_AmbientFlatBaseline.unity")]
-        [TestCase("S08Y", "GalaxyIntermediate/S08Y_GalaxyKeyLightFlat.unity")]
-        [TestCase("S08Z", "GalaxyIntermediate/S08Z_GalaxyKeyLightSkyboxFlat.unity")]
-        [TestCase("S08", "GalaxyIntermediate/S08_TransparentRingAndSkybox.unity")]
-        [TestCase("S09A", "GalaxyIntermediate/S09A_GalaxyLineupOnly.unity")]
-        [TestCase("S09B", "GalaxyIntermediate/S09B_GalaxyAllIslands.unity")]
-        [TestCase("S09C", "GalaxyIntermediate/S09C_GalaxyCameraVolume.unity")]
-        [TestCase("S09D", "GalaxyIntermediate/S09D_GalaxyCaptionCanvas.unity")]
-        [TestCase("S09", "GalaxyIntermediate/S09_GalaxyHierarchyDirectorDisabled.unity")]
-        [TestCase("S10", "GalaxyIntermediate/S10_GalaxyCloneDirectorEnabled.unity")]
-        [TestCase("S10A", "GalaxyIntermediate/S10A_GalaxyDirectorCaptionNeverActivated.unity")]
         public void TryResolveScenePath_MapsInteractionStages(
             string sceneName,
             string relativePath){

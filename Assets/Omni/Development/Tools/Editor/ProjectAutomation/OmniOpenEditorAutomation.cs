@@ -1289,9 +1289,6 @@ public static class OmniOpenEditorAutomation
                     TestMode.EditMode,
                     new[]
                     {
-                        "Omni.Editor.Manager.Tests.GalaxyAcceptanceStateContractTests",
-                        "Omni.Editor.Manager.Tests.GalaxyFullAcceptanceContractTests",
-                        "Omni.Editor.Manager.Tests.OmniGalaxyPerformanceComparisonTests",
                         "Omni.Editor.Manager.Tests.OmniGpuImageMetricsTests",
                     });
                 return;
@@ -1301,13 +1298,6 @@ public static class OmniOpenEditorAutomation
             {
                 WriteResponse(
                     id, true, Omni.Editor.OmniInteractionTestSceneBuilder.BuildAll());
-                return;
-            }
-
-            if (command == "build-galaxy-bisection-scenes")
-            {
-                WriteResponse(
-                    id, true, Omni.Editor.OmniGalaxyIntermediateSceneBuilder.BuildAll());
                 return;
             }
 
@@ -1332,20 +1322,6 @@ public static class OmniOpenEditorAutomation
                         "DriverlessIdentity_HugeSceneView_CullingRemainsValidDuringFarOverride",
                         "Omni.Editor.Manager.Tests.OmniOpenEditorAutomationTests." +
                         "GalaxyFullAcceptance_UsesOneRunIdAndRestoresWorkspaceOnFailure",
-                    });
-                return;
-            }
-
-            if (command == "run-galaxy-intermediate-scene-tests")
-            {
-                StartTests(
-                    id,
-                    "galaxy-intermediate-scene-contracts",
-                    new[] { "Omni.Manager.Tests" },
-                    TestMode.EditMode,
-                    new[]
-                    {
-                        "Omni.Editor.Manager.Tests.GalaxyIntermediateSceneContractTests",
                     });
                 return;
             }
@@ -1917,12 +1893,6 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
-            if (command == "run-galaxy-tests")
-            {
-                StartEditModeTests(id, GalaxyEditModeSuiteKey, new[] { "Omni.Galaxy.Tests" });
-                return;
-            }
-
             if (command == "run-dots-radial-sample-tests")
             {
                 StartTests(id, "dots-radial-sample-editmode",
@@ -2074,18 +2044,6 @@ public static class OmniOpenEditorAutomation
             if (command.StartsWith("verify-sceneview", StringComparison.Ordinal))
             {
                 StartSceneViewVerification(id, command);
-                return;
-            }
-
-            if (command.StartsWith("play-galaxy", StringComparison.Ordinal))
-            {
-                WriteResponse(id, true, BeginGalaxyPlayCapture(command));
-                return;
-            }
-
-            if (command.StartsWith("verify-galaxy", StringComparison.Ordinal))
-            {
-                WriteResponse(id, true, CaptureGalaxyStills(command));
                 return;
             }
 
@@ -2342,11 +2300,8 @@ public static class OmniOpenEditorAutomation
                 "generate-rendering-regression-vfx" => GenerateRenderingRegressionVfx(),
                 "generate-build-radial-vfx" => GenerateBuildRadialVfx(),
                 "check-generated-shader-errors" => CheckGeneratedShaderErrors(),
-                "build-galaxy-scene" => BuildGalaxyScene(),
-                "rebuild-galaxy-spheres" => RebuildGalaxySpheres(),
                 "rebuild-camera-combination-spheres" =>
                     CameraCombinationVerificationSphereRebuildAutomation.Execute(),
-                "rebuild-galaxy-shows" => RebuildGalaxyShows(),
                 "rebake-logical-radial" => RadialBaker.RebakeRadialData(),
                 "rebake-garden-radial" => RadialBaker.RebakeGardenRadialData(),
                 "bake-oasis-radial" => BakeProductSceneRadial(
@@ -2626,8 +2581,6 @@ public static class OmniOpenEditorAutomation
                     OmniSceneViewVerification.SetNavigatorOverlayVisibleForAutomation(false),
                 "clear-console-buffer" => ClearConsoleBuffer(),
                 "console-buffer-state" => ReportConsoleBufferState(),
-                "galaxy-diagnose" => Omni.Galaxy.Editor.GalaxyDiagnostics.Describe(),
-            "galaxy-scale-probe" => Omni.Galaxy.Editor.GalaxyScaleProbe.Begin(),
                 _ => throw new InvalidOperationException($"Unknown command: {command}"),
             };
             WriteResponse(id, true, result);
@@ -4077,7 +4030,10 @@ public static class OmniOpenEditorAutomation
             }
         }
 
-        string path = Omni.Editor.OmniGalaxyIntermediateSceneBuilder.SceneDirectory +
+        // 生成Sceneの置き場。Galaxy本体の削除（2026-10-13）で中間Sceneも削除したため、通常は存在せず
+        // 下の確認で「missing」を返します。
+        string path =
+            "Assets/Omni/Development/Tests/Fixtures/OmniInteractionStages/Scenes/GalaxyIntermediate" +
             "/" + fileName;
         if (AssetDatabase.LoadAssetAtPath<SceneAsset>(path) == null)
         {
@@ -10260,65 +10216,6 @@ public static class OmniOpenEditorAutomation
             .SetPreciseBasisResidentState(enabled);
         SceneView.RepaintAll();
         return state;
-    }
-
-    private static string BuildGalaxyScene()
-    {
-        string path = Omni.Galaxy.Editor.GalaxySceneBuilder.Build();
-        AssetDatabase.SaveAssets();
-        AssetDatabase.Refresh();
-        return $"Galaxy scene built: {path}";
-    }
-
-    /// <summary>
-    /// Galaxy共有球メッシュだけを再保存します。Scene・環・Material・Show定義は変更しません。
-    /// </summary>
-    private static string RebuildGalaxySpheres()
-    {
-        Omni.Galaxy.Editor.GalaxySphereMeshBuilder.RebuildSpheresAndSave();
-        return "Galaxy shared sphere meshes rebuilt.";
-    }
-
-    /// <summary>
-    /// Galaxy Show定義3資産だけを再保存します。Scene・Mesh・Material・Shaderは変更しません。
-    /// </summary>
-    private static string RebuildGalaxyShows()
-    {
-        Omni.Galaxy.Editor.GalaxyShowAssetBuilder.RebuildAndSave();
-        return "Galaxy show assets rebuilt.";
-    }
-
-    /// <summary>
-    /// Galaxyデモの指定時刻の絵を編集モードのまま撮影します。
-    /// 書式: verify-galaxy[:プリセット[:時刻,時刻,...]]（既定は standard の各カット中央）。
-    /// </summary>
-    /// <summary>
-    /// GalaxyデモのPlayモード撮影を開始します。すぐ返るので、完了は
-    /// Temp/GalaxyVerification/result.txt の出現で判断してください。
-    /// 書式: play-galaxy[:プリセット[:時刻,時刻,...]]。
-    /// </summary>
-    private static string BeginGalaxyPlayCapture(string command)
-    {
-        string arguments = string.Empty;
-        int separator = command.IndexOf(':');
-        if (separator >= 0 && separator + 1 < command.Length)
-        {
-            arguments = command.Substring(separator + 1).Trim();
-        }
-
-        return Omni.Galaxy.Editor.GalaxyPlayModeCapture.Begin(arguments);
-    }
-
-    private static string CaptureGalaxyStills(string command)
-    {
-        string arguments = string.Empty;
-        int separator = command.IndexOf(':');
-        if (separator >= 0 && separator + 1 < command.Length)
-        {
-            arguments = command.Substring(separator + 1).Trim();
-        }
-
-        return Omni.Galaxy.Editor.GalaxyStillCapture.Capture(arguments);
     }
 
     /// <summary>
