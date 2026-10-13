@@ -400,8 +400,44 @@ namespace Omni.Editor.Overlay
                 m_PanelRoot.RegisterCallback<DetachFromPanelEvent>(OnDetachFromPanel);
             }
 
+            /// <summary>
+            /// 軸ギズモ（Orientation Overlay）の中の左クリックかを返します。クリックするとUnityが
+            /// 入力イベント無しで姿勢をアニメーションするため、監視へ知らせます（UB-010）。
+            /// </summary>
+            private bool IsOrientationGizmoClick(PointerDownEvent pointerEvent)
+            {
+                if (pointerEvent == null || pointerEvent.button != 0 || m_SceneView == null ||
+                    !(pointerEvent.target is VisualElement target))
+                {
+                    return false;
+                }
+
+                if (m_SceneView.overlayCanvas == null)
+                {
+                    return false;
+                }
+
+                foreach (UnityEditor.Overlays.Overlay overlay in m_SceneView.overlayCanvas.overlays)
+                {
+                    if (overlay != null &&
+                        string.Equals(overlay.id, "Orientation", StringComparison.Ordinal))
+                    {
+                        return overlay.displayed &&
+                               IsDescendantOf(target, overlay.rootVisualElement);
+                    }
+                }
+
+                return false;
+            }
+
             private void OnPointerDown(PointerDownEvent pointerEvent)
             {
+                if (IsOrientationGizmoClick(pointerEvent))
+                {
+                    Omni.Editor.Diagnostics.OmniInvariantMonitor
+                        .NotifyOrientationGizmoAnimationStarted(m_SceneView);
+                }
+
                 UpdateHover(pointerEvent?.target as VisualElement, pointerEvent?.position ?? Vector2.zero);
                 IMGUIContainer canvas = pointerEvent?.target as IMGUIContainer;
                 bool targetIsSceneCanvas = canvas != null &&

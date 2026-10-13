@@ -238,6 +238,71 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void CameraConvergence_GizmoAnimationSettlesAfterRotationStopsAndFailsAfterTimeLimit()
+        {
+            //UB-010。軸ギズモのクリックで始まるUnity標準の姿勢アニメーション（約0.5秒、約37 Repaint）の間は、
+            //10 Repaintを超えても時間内ならSettlingのままで、止まったらSettledになる。
+            OmniInvariantCameraConvergenceState convergence = new();
+            convergence.Begin(OmniInvariantCameraConvergenceKind.GizmoAnimation, 100.0);
+            for (int i = 1; i <= 40; i++)
+            {
+                Assert.That(
+                    convergence.Observe(true, false, 100.0 + i * 0.015),
+                    Is.EqualTo(OmniInvariantCameraConvergenceStatus.Settling),
+                    "repaint " + i);
+            }
+
+            Assert.That(
+                convergence.Observe(true, true, 100.70),
+                Is.EqualTo(OmniInvariantCameraConvergenceStatus.Settling));
+            Assert.That(
+                convergence.Observe(true, true, 100.72),
+                Is.EqualTo(OmniInvariantCameraConvergenceStatus.Settled));
+            Assert.That(convergence.Active, Is.False);
+
+            //上限の時間を超えて動き続けるなら、無期限に免除せずTimedOutにする。
+            convergence.Begin(OmniInvariantCameraConvergenceKind.GizmoAnimation, 200.0);
+            Assert.That(
+                convergence.Observe(true, false, 200.0 +
+                    OmniInvariantCameraConvergenceState.GizmoAnimationMaximumSettlingSeconds + 0.01),
+                Is.EqualTo(OmniInvariantCameraConvergenceStatus.TimedOut));
+            Assert.That(
+                convergence.TimedOutKind,
+                Is.EqualTo(OmniInvariantCameraConvergenceKind.GizmoAnimation));
+
+            //時刻が進まなくても、回数の上限で必ず終わる。
+            convergence.Begin(OmniInvariantCameraConvergenceKind.GizmoAnimation, 300.0);
+            OmniInvariantCameraConvergenceStatus status = OmniInvariantCameraConvergenceStatus.Settling;
+            int observed = 0;
+            while (status == OmniInvariantCameraConvergenceStatus.Settling && observed < 100000)
+            {
+                status = convergence.Observe(true, false, 300.0);
+                observed++;
+            }
+
+            Assert.That(status, Is.EqualTo(OmniInvariantCameraConvergenceStatus.TimedOut));
+            Assert.That(
+                observed,
+                Is.EqualTo(OmniInvariantCameraConvergenceState.FocusMaximumObservedRepaints));
+        }
+
+        [Test]
+        public void CameraConvergenceGate_GizmoAnimationSkipsWhileSettlingAndFailsWithSecondsOnTimeout()
+        {
+            OmniInvariantResult settling = OmniInvariantMonitor.EvaluateCameraConvergenceGateForTesting(
+                OmniInvariantCameraConvergenceStatus.Settling,
+                OmniInvariantCameraConvergenceKind.GizmoAnimation);
+            Assert.That(settling.Skipped, Is.True);
+
+            OmniInvariantResult timedOut = OmniInvariantMonitor.EvaluateCameraConvergenceGateForTesting(
+                OmniInvariantCameraConvergenceStatus.TimedOut,
+                OmniInvariantCameraConvergenceKind.GizmoAnimation);
+            Assert.That(timedOut.Ok, Is.False);
+            StringAssert.Contains("seconds", timedOut.Detail);
+            StringAssert.DoesNotContain("Repaints", timedOut.Detail);
+        }
+
+        [Test]
         public void CameraConvergence_FocusKeepsSettlingForAnimationDurationAndFailsAfterTimeLimit()
         {
             OmniInvariantCameraConvergenceState convergence = new();

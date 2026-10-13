@@ -30,12 +30,12 @@
 
 | 項目 | 値 |
 |---|---|
-| 発見 | 56（UB-001〜UB-056。UB-051〜UB-056は2026-10-13の実行枠QA-20261013-R2で追加。UB-024〜UB-040は2026-10-13に`qa/`から統合し、表と詳細節へ移した。`qa/`はBugの状態を持たない） |
+| 発見 | 57（UB-001〜UB-057。UB-051〜UB-057は2026-10-13の実行枠QA-20261013-R2で追加。UB-024〜UB-040は2026-10-13に`qa/`から統合し、表と詳細節へ移した。`qa/`はBugの状態を持たない） |
 | Fixed(Unverified) | 1（UB-046: 原文3件を修正しテスト11/11、実画面は未観測＝未検証項目20。UB-023は2026-10-13の統合でVerifiedへ変更し、詳細節に注記（d435ef04での検証、現行94515a40では未確認）。UB-017〜UB-022は09-15に確認しVerified |
-| Verified | 44（UB-001〜UB-006、UB-011、UB-013〜UB-045（UB-046を除く）、UB-047〜UB-050。UB-024〜UB-040とUB-050は2026-10-13の統合で追加（UB-024〜UB-040はqa/state.jsonの2026-09-15記録）。全て実画面または実機計測＋自動テストで確認。UB-044段2だけは単体テストのみ＝未検証項目17） |
+| Verified | 48（UB-001〜UB-006、UB-010、UB-011、UB-013〜UB-045（UB-046を除く）、UB-047〜UB-051、UB-054、UB-055。UB-024〜UB-040とUB-050は2026-10-13の統合で追加（UB-024〜UB-040はqa/state.jsonの2026-09-15記録）。全て実画面または実機計測＋自動テストで確認。UB-044段2だけは単体テストのみ＝未検証項目17） |
 | Blocked | 2（UB-007／UB-008：一度だけ発生し再現せず） |
 | Closed | 2（UB-012：対象消滅。Saturnデモは48464b5cで削除済み、2026-10-13にユーザー判断。UB-053：Galaxy を削除して解消） |
-| 未修正Bug | UB-007、UB-008（再現待ち）、UB-009、UB-010（仕様は決定済み。実装は未着手）、UB-046（Fixed(Unverified)）、UB-052（原因調査中）、UB-056（段階受入のS03、境界2px。原因調査中） |
+| 未修正Bug | UB-007、UB-008（再現待ち）、UB-009（仕様は決定済み。実装は未着手）、UB-046（Fixed(Unverified)）、UB-052（原因調査中）、UB-056（段階受入のS03、境界2px。原因調査中） |
 | 最後に作業していたBug | **18:23時点: UB-049をVerified（標準描画の実機で、離れても警告なし・近づき切っても表面が欠けない）。自己中心Radialの実機は未実施。** **18:21時点: UB-049を修正しFixed(Unverified)（利用者の判断「当たった面まで」。途中でNear Clipで表面が消える問題と、余白内から離れる失敗を実機で見つけてテストで再現し修正。テスト26/26、ゲート130/44）。小球の修正後の実機確認は利用者の操作中のため待ち。`OmniSceneNavigationGestureRouter.cs`は`A58DC041…`。** **17:56時点: UB-049（ホイールの接近が対象の外接球＝境界ボックスの対角線の球で止まり、球では実表面の約27%手前で頭打ち）を発見・記録。どこまで近づけるかは製品の挙動の選択なので利用者に確認中。** **17:48時点: 標準描画の中ボタンPanは正常、Unity標準Panへの委譲は設計どおり（検証結果96）。** **17:41時点: 標準描画・上限で離れた姿勢でのAlt+左ドラッグ（Orbit）は正常（検証結果95）。その撮影でUB-048（離した後もNavigator行が"dragging"のまま）を発見・修正し、修正前15/1→16/16、ゲート130/44、実機で"completed"へ変わることを確認しVerified。`OmniSceneOverlay.cs`は`62740481…`。** **17:27時点: UB-047をVerified（実機で内側は警告なし、10,093m以降は警告あり）。** **17:22時点: UB-047（標準描画で実座標圏（視点）の内側なのに「floatで表現できません」と警告）を発見・修正。修正前8/1→9/9、ゲート130/44、実機で内側の警告が消えた。外側で警告が出ることの実機確認は利用者の操作中のため待ち。`SceneViewViewportController.cs`は`E088090A…`。** **17:09時点: 同じ対象でFを続けて押す切替を実機で確認し正常（検証結果93）。次は標準描画でホイールで上限2500mを超えて離れる操作を探索。** **17:05時点: UB-045をVerified（原文とja.poのずれ13件を修正、検出テストと未翻訳110件の許可リストを追加、修正前10/1→11/11、実出力で日本語を確認）。UB-046（`Transform.cs`の文言に完全修飾名）を修正しFixed(Unverified)。ja.poは`84806F76…`、`Transform.cs`は`FD20AB0E…`。** **16:50時点: UB-043をVerified（上限を超えるフレーミングで、標準描画は対象の中心を保つ。修正前23/1→25/25、ゲート130/44、実機で5000mのpivot=(0,0,5000)が2回とも同一）。状態バーの警告の出所を調べてUB-045（移動拒否の警告の翻訳漏れ）を発見・記録。`SceneViewViewportController.cs`は`F7E83B98…`。** **16:35時点: UB-044段2（標準描画で暴走deltaを棄却したときも物理pivotを正本へ戻す）を修正、単体テスト34/1→35/35・ゲート130/44。次はUB-043（上限を超えるフレーミングで中心を保つ）。** **16:30時点: UB-041（Verified、Focus収束待ちを時間基準に）・UB-044（Verified、標準描画のF／ダブルクリックを論理Fへ）・UB-042（Verified、論理Fの形へ置換）。残りはUB-044段2（暴走deltaの拒否時の一致）とUB-043（中心を保つ）。作業ツリーの`SceneViewViewportController.cs`は`0A013D13…`、`OmniInvariantMonitor.cs`は`9D2E164F…`、一時診断・一時テストは除去済み。** 以下は16:05時点の記録: **UB-041〜UB-044（2026-09-15 16:05時点）**: UB-042（標準描画のScene ViewのFが効かない）はVerified。UB-041（標準描画のフレーミング補間中の誤警告）は修正の試みが時間切れの別の誤警告になり未完了（試みは`scratchpad/SceneViewViewportController.with-ub041-attempt.cs`へ退避し、作業ツリーはUB-041修正前の版`CC6BEAAC…`、テストファイルは試みのテスト入りのままで2件失敗する状態）。計測で、Scene ViewのRepaintは約13〜22msごと、sizeの補間は遠→近で10 Repaint（約0.17秒）でも終わらず、pivotだけの補間は約0.48秒・約37 Repaintと分かった。UB-044（標準描画でフレーミングの大きな移動が拒否され論理位置が取り残される、High）の根本原因をコードで確定（A/BでUB-041の試みとは無関係）。UB-043は利用者の判断「対象の中心を保って近づく」。一時診断は除去済み（`OmniInvariantMonitor.cs`は`22744F7A…`に復元、Unityでの再コンパイルは未実施）。本体UnityのScene Viewは論理位置が約52mずれた状態。 それより前: UB-023（2026-09-15。位置欄の不正な入力で警告がすぐ消え、Consoleに誤った内容が出る不具合を修正。Enter確定・欄外クリック確定で警告が残ることは実機で確認。08:21の実機で「編集しても警告が消えない」欠陥を見つけ、警告行をその場で書き直す形に修正（単体テスト・ゲートまで）。修正後の実機確認は、利用者の操作中と並行セッションのQA実行（同じUnity、10:01〜13:57）のため本ログでは行っていない）。14:23に、誤って削除された本ログを利用者の指示で再構成した（検証結果87）。その前にUB-022、UB-021（いずれもVerified）。詳細は「2026-09-15 作業記録」節 |
 | 次に行うべき操作 | **(17:05) 未検証項目17・20・21、新しい探索→片付け** 以下は16:50の記録: **(16:50) UB-045の範囲を確かめて直す（ja.poは並行セッションの未コミット差分があるので該当msgidだけ）→未検証項目17〜19→片付け（一時措置T-003の浮動ウィンドウ「ヒエラルキー」を閉じる、`EarthToMoonStandardComparison`を利用者が手動で開き直す）。** 以下は16:35までの手順（(A)は16:46に完了）: **(A) UB-044→UB-041→UB-043の順に直す**: 方針は「標準描画のF／FrameSelectedもOmniの論理フレーミング（正本を先に書き物理pivotを正本から作る経路。`Docs/SceneViewNavigation.md` 18行の近距離・全体の切替もこの経路の挙動）へ置き換える」。未確定の技術事項は、標準描画でpivotを一度に置きsizeだけ補間する方法（`sceneView.pivot`のsetterが補間を止めるかをEditModeテストで観測、または公開の`LookAtDirect`で補間なしにする）と、監視の収束待ちの上限を実測に基づく有限の値へ改めること。 **(B) 片付け**: 一時措置T-003（浮動ウィンドウ「ヒエラルキー」）を閉じる、`EarthToMoonStandardComparison`を手動で開き直す（利用者）、ずれた論理位置の復旧。 それより前の手順: 「2026-09-15 作業記録」節の**未検証項目**の順に実施: (1) **利用者の回答済み**: ハンドル回転は既に「ローカル」に戻っていた（操作不要、検証結果83）。キー入力・RadialCameraの一時選択・シーン切替はいずれも許可 (2) **分担の確認**: 並行セッションがBug Huntを`qa/`（`handoff.md`・`state.json`・`history.jsonl`、UB-023〜UB-036）で進めている。UB-023の実機確認はそちらでVERIFIED。本ログ側で採用するなら証跡`ub023-*.png`を確かめる。同じUnityを使うので、次の実機操作の前に並行セッションの実行枠が終わっていることを`qa/handoff.md`で確かめる（検証結果88） (3) シーン切替→UB-007（`open-logical-transform-scene`で初回選択）→UB-008（RadialCameraを含み自動化で開けるシーン。`EarthToMoonStandardComparison`とLogicalTransformにはRadialCameraが無い＝検証結果83）。`EarthToMoonStandardComparison`は自動化で開き直せないので最後に手動で戻す必要がある (4) 持ち越し: Omni Manager「放射を適用」と標準⇄対数切替（ユーザー承認待ち）、EarthToMoonデモ50〜55秒のガタつき（他AIの修正待ち）、UB-009／010／012、デモ／プロジェクト側のCS0618（並行セッションの担当）。※利用者がEditorを操作中はSendInputの実験を控える。Enter確定後のOverlayの欄は青枠でも文字入力を受けていないことがあり、文字キーはScene Viewのショートカットになり得る。QAスクリプトで「-」「.」は名前付きキー`minus`／`period` |
 
@@ -271,6 +271,7 @@
 
 | ID | Severity | 状態 | Scene | 機能 | 症状（要約） |
 |---|---|---|---|---|---|
+| UB-057 | Low | Verified | 全Scene（日本語設定） | Omni 設定 Overlay の説明文（`OmniSettingsOverlay.cs`）／日本語辞書 `ja.po` | 自由飛行の速度の説明文が、`ja.po` の見出し（msgid）と1文字（`.` と `,`）違うため訳が当たらず、日本語設定でも英語のまま表示される。`OmniL10nTests.Tr_SourceLiteralsHaveJapaneseCatalogEntries` が失敗していた |
 | UB-056 | Medium | READY | InteractionStages S03_BoundaryComposition（段階受入、Unity経路） | `InteractionStageBoundaryGpu`（境界の面と辺の一致） | 「Unity boundary face 0 does not coincide with its edge within 1px: measured=2」。境界の面と辺が2px ずれて、許容の1pxを超える（境界画素 310） |
 | UB-055 | Medium | Verified | InteractionStages S03（段階受入） | `OmniSceneViewVerification.RunBoundaryVerificationPreservingActiveScene` | 段階受入がS03を単独で開いた後に、境界検証が同じSceneを加算ロードして `SetActiveScene` を呼ぶと、既にactiveなSceneではfalseが返り「Could not activate additively loaded S03」で失敗する。復元側も同様に失敗する |
 | UB-054 | Medium | Verified | InteractionStages S00_StandardPrimitive（段階受入） | `InteractionStageFocusGpu`（`ActiveCameraResolver.Resolve()`） | 段階受入のS00の外部入力GPU検証が「部品SceneにScene Viewの設定元となるRadialCameraが無い」で失敗する。起動・Scene切替・復元は成功している |
@@ -321,7 +322,7 @@
 | UB-013 | Medium | Verified | EarthToMoon（本体、全Scene共通） | Omni Overlay 状態欄（高精度ビューポート警告） | シーンを開き直すと、BRGが全Rendererを正常に所有した後も「⚠ 高精度ビューポートが無効です（Radial対象が1つもありません）」が出たまま消えない。カメラを動かすと消える |
 | UB-012 | Low | Closed（対象消滅: Saturnデモは48464b5cで削除済み、クレジット文字列はAssetsに無い。2026-10-13にユーザー判断） | Saturn（本体） | TMPテキスト（Voice Credit） | Game View右下のクレジット「VOICEVOX:九州そら」が「VOICEVOX□□□□」と豆腐表示になり、Consoleに欠落グリフ警告が4件出る |
 | UB-011 | Medium | Verified | EarthToMoon→Saturn（本体） | Omni Manager マテリアルタブ | シーンを切り替えてもマテリアルタブのシーン概要・一覧が前のシーン（EarthToMoon）のまま。上部のスイッチ集計だけ新シーン（Saturn）に更新され、同一ウィンドウ内で2シーンの情報が混在する |
-| UB-010 | Low | READY（設計判断済み: 監視側だけで設計。実装未着手） | EarthToMoon（本体） | Scene View 軸ギズモ（Top/Right等）／不変条件モニタ | 軸ギズモの矢印をクリックすると、Unity標準の軸切替アニメーションの各フレームが「Stable without input（入力なしで回転）」として数えられ警告される（X軸1回で27→39回） |
+| UB-010 | Low | Verified | EarthToMoon（本体） | Scene View 軸ギズモ（Top/Right等）／不変条件モニタ | 軸ギズモの矢印をクリックすると、Unity標準の軸切替アニメーションの各フレームが「Stable without input（入力なしで回転）」として数えられ警告される（X軸1回で27→39回） |
 | UB-009 | Medium | READY（仕様判断済み: 第3分類を導入。実装未着手） | EarthToMoon（本体） | Omni Manager マテリアル一覧／標準⇄対数スイッチ | Radial化済みシェーダーを直接使うマテリアル（Scene外の独自.mat）が「未生成」10件・「Omni 対応済 0」と表示され、実際はRadial描画中なのに「標準レンダリング／対数レンダリング」のどちらのラジオも未選択になる |
 | UB-008 | Medium | Blocked（再現できず） | LogicalTransform | Hierarchyダブルクリック／F（再コンパイル直後） | スクリプト再コンパイル直後の最初のHierarchyダブルクリックでScene Viewが対象へ移動せず、Consoleに`[Omni] Viewport rebuild ... 拒否（上限超過のため未適用）`が出る。2回目以降は動く |
 | UB-007 | Low | Blocked（再現できず） | LogicalTransform | 選択輪郭 / 不変条件モニタ | Hierarchyで「5m」をダブルクリックすると、輪郭は正しく描かれているのに「Selection outline presented」破れ（target=5m, segments=0）が1回記録・警告される |
@@ -532,8 +533,14 @@
 - 発見: 2026-09-11 BH-20260911（本体Omni、EarthToMoon）
 - 対象機能: Scene View右上/左上の軸ギズモ（Top/Right等）／`OmniInvariantMonitor`
 - Severity: Low（切替自体は正常。Console初回警告とDebug Overlayの件数が増える）
-- 状態: READY（設計判断済み。2026-10-13 にユーザーが「監視側だけで設計する」を選択。実装は未着手）
+- 状態: Verified（2026-10-13。実機のクリック10回で警告0件。2026-10-13 にユーザーが「監視側だけで設計する」を選択）
 - 決定: 監視側だけで設計する。軸ギズモのMouseDown（ギズモ矩形内のLMB）を「姿勢アニメーション開始」として監視に通知し、回転が止まるまで時間上限付きで入力なし判定をSkipする。カメラの挙動は変えない。Unity内部のisAnimatingは使わない。
+- 実測（2026-10-13）: 軸ギズモは `SceneView` の Overlay（`id=Orientation`、型 `SceneOrientationGizmo`）。クリックはこの Overlay の IMGUI（約100×116）内で処理され、Scene View 本体の IMGUI のイベントには出ない。このため、既存の Scene View パネルの UI Toolkit の `PointerDownEvent`（`OmniSceneViewSelectionInput`）で検出する
+- 修正前の再現（実機、実OS入力）: ギズモの X の円錐を1回クリックすると、View が Right へ回り、Console の警告が0→1（「Stable without input」、`Rotation changed by 2.38° with no input`）
+- 修正内容: (1) `OmniInvariantCameraConvergenceKind.GizmoAnimation` を追加し、Focus と同じく経過時間で打ち切る（上限2.0秒、回数の上限600）。(2) `OmniInvariantMonitor.NotifyOrientationGizmoAnimationStarted(SceneView)` が、そのViewだけの収束待ちを始める。(3) `OmniSceneViewSelectionInput.OnPointerDown` が、左クリックの対象が `Orientation` Overlay の子孫なら通知する。(4) 診断用に `OrientationGizmoNotifyCount` を追加。カメラの挙動は変えていない
+- 検証: 修正後、実OS入力で、直交の状態で6回（上・右・下・左・上・右）、透視へ切り替えて（ラベルをクリック）4回、計10回のクリックで、すべて通知が働き（0→14）、View が実際に回り、警告は0件、ログの「Stable without input」も増えない。`OmniInvariantMonitorTests` 21/21（足した2件を含む）、`OmniL10nTests` 12/12、`OmniManagerHotPathTests` 6/6、`OmniInteractionTestSceneContractTests` 43/43、`OmniSceneOverlayTests` 7/7、`OmniNavigatorOverlayTests` 17/17、短時間Gate 54/114/142
+- Regression test: `OmniInvariantMonitorTests.CameraConvergence_GizmoAnimationSettlesAfterRotationStopsAndFailsAfterTimeLimit`、`CameraConvergenceGate_GizmoAnimationSkipsWhileSettlingAndFailsWithSecondsOnTimeout`（実入力の検証は手動の手順。自動化はしていない）
+- 未確認: 実際の操作で、アニメーションが2秒を超える重いScene。ギズモをクリックした直後に別の操作を始めた場合（既存の収束のキャンセル規則に従う）
 - 再現手順: Scene Viewの軸ギズモの矢印（例: 赤X）をクリック → Debug Overlay「不変条件」の`Stable without input`がクリック1回で約12回増える（27→39）。`Move within bound`は増えない（初回の10.49mは一度きり＝比較基準が古かった可能性）
 - 原因（コードで確認）: 軸ギズモのクリックはLMBなので`IsNativeViewportManipulationInput`の入力に数えない（通常の選択と区別するための意図的な設計）。その後Unity標準の回転アニメーションが入力イベント無しで十数フレーム続き、`EvaluateInputlessCameraStability`が各フレームを「入力なしの回転」と判定する。
 - 修正の選択肢（いずれも挙動を変える危険があり未実施）:
@@ -686,6 +693,16 @@
 - 修正内容: 既に active なら成功として扱う `EnsureActiveScene` を追加し、3 か所の `SetActiveScene` を置き換えた。ソース内容を確認する契約テスト `OmniInteractionTestSceneContractTests.BoundaryScenarioFilter_PreservesDirtyActiveSceneWithAdditiveStage` を新しい形（`EnsureActiveScene`）に合わせた
 - 検証: 修正後、S03 の境界検証が実際に走り（`Legacy.Alignment…` の撮影まで進んだ）、活性化の失敗は出ない。`run-interaction-stage-tests` 54/54。なお、`SetActiveScene` が既に active な Scene で false を返すこと自体は、直接は測っていない（修正後に先へ進んだことによる確認）
 - 証跡: `TestResults/GalaxyFull/r2-20261013-stages-d/interaction-stages.json`（修正前）、`…-stages-g/`（修正後）
+
+### UB-057 日本語辞書の見出しがソースの原文と1文字違い、説明文が訳されない
+- 発見: 2026-10-13 QA-20261013-R2（UB-010 の関連テストを実行した際。`OmniL10nTests` の 1 件失敗）
+- 対象機能: `OmniSettingsOverlay.cs` の飛行速度の説明文（`OmniL10n.Tr`）、`Assets/Omni/Core/Localization~/ja.po`
+- Severity: Low（日本語設定でも、その説明文だけが英語のまま）
+- 状態: Verified
+- 原因: 6eaade48（ホイール接近と自由飛行の調整）の説明文で、ソースは `per notch, so it slows down`（カンマ）、`ja.po` の msgid は `per notch. so it slows down`（ピリオド）。見出しが一致しないため、訳が当たらない
+- 修正内容: 原文が正なので、`ja.po` の msgid をソースに合わせた（`.` → `,`）。訳文は変えていない
+- 検証: 修正前 `OmniL10nTests` 11/12（`Tr_SourceLiteralsHaveJapaneseCatalogEntries` が失敗）→ 修正後 12/12
+- Regression test: `OmniL10nTests.Tr_SourceLiteralsHaveJapaneseCatalogEntries`（既存）
 
 ### UB-056 段階受入の S03 で、Unity 経路の境界の面と辺が 2px ずれる
 - 発見: 2026-10-13 QA-20261013-R2（UB-055 の修正後、段階受入 S03 を実行した際）

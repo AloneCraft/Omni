@@ -3180,7 +3180,7 @@ msgstr "何も選択していないときは、飛行(RMB+WASD/QE)とホイー�
 msgid "Nothing selected: flight uses Unity's standard speed (Speed, Shift boost and acceleration of the Scene View camera settings; RMB+wheel changes that Speed), and the wheel moves by a fixed fraction of the distance to the pivot, toward the cursor.\nSomething selected: flight speed follows the distance to the selected target's surface, and the wheel approaches/retreats from the target."
 msgstr "未選択: 飛行はUnity標準の速度(Scene Viewのカメラ設定のSpeed・Shift加速・加速度。RMB+ホイールでそのSpeedを変更)で、ホイールはピボットまでの距離の一定割合をカーソル方向へ動きます。\n選択あり: 飛行速度は選択対象の表面までの距離に比例し、ホイールは対象へ近づく/離れます。"
 
-msgid "While something is selected, the base flight speed is set so the distance to the selected target's surface is covered in about this many seconds. RMB+wheel doubles or halves it per notch. so it slows down as you get closer to the target and speeds up as you move away. Not used when nothing is selected."
+msgid "While something is selected, the base flight speed is set so the distance to the selected target's surface is covered in about this many seconds. RMB+wheel doubles or halves it per notch, so it slows down as you get closer to the target and speeds up as you move away. Not used when nothing is selected."
 msgstr "何かを選択している間、選択対象の表面までの距離をおよそこの秒数で進む速さを基準にします。RMB+ホイールで1ノッチごとに2倍/半分にできます。対象に近づくほど遅く、離れるほど速くなります。未選択のときは使いません。"
 
 msgid "While something is selected, the fraction the remaining distance to its surface shrinks per wheel notch. The default is reduce by 5% (95% remains). Not used when nothing is selected."

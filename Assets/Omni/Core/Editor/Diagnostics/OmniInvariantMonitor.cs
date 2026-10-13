@@ -136,6 +136,9 @@ namespace Omni.Editor.Diagnostics
         None,
         Lifecycle,
         Focus,
+
+        /// <summary>軸ギズモ（Orientation Overlay）のクリックで始まる、Unity標準の姿勢アニメーションです（UB-010）。</summary>
+        GizmoAnimation,
     }
 
     /// <summary>1 Repaintを観測した後の有限収束状態です。</summary>
@@ -158,8 +161,25 @@ namespace Omni.Editor.Diagnostics
         // Unity標準のフレーミングの補間は実機で約0.5秒（約37 Repaint）続くため、Focusは経過時間で打ち切ります（UB-041）。
         internal const double FocusMaximumSettlingSeconds = 2.0;
 
-        // 時刻が進まない場合でもFocusの収束待ちを必ず終わらせる回数の上限です。
+        // 軸ギズモの姿勢アニメーションも実機で約0.5秒のため、Focusと同じく経過時間で打ち切ります（UB-010）。
+        internal const double GizmoAnimationMaximumSettlingSeconds = 2.0;
+
+        // 時刻が進まない場合でもFocus／軸ギズモの収束待ちを必ず終わらせる回数の上限です。
         internal const int FocusMaximumObservedRepaints = 600;
+
+        /// <summary>時間で打ち切る種類（Focus、軸ギズモ）の上限秒数です。</summary>
+        internal static double MaximumSettlingSecondsFor(OmniInvariantCameraConvergenceKind kind)
+        {
+            return kind == OmniInvariantCameraConvergenceKind.GizmoAnimation
+                ? GizmoAnimationMaximumSettlingSeconds
+                : FocusMaximumSettlingSeconds;
+        }
+
+        private static bool IsTimeBounded(OmniInvariantCameraConvergenceKind kind)
+        {
+            return kind == OmniInvariantCameraConvergenceKind.Focus ||
+                kind == OmniInvariantCameraConvergenceKind.GizmoAnimation;
+        }
 
         private double m_BeginSeconds;
 
@@ -203,7 +223,7 @@ namespace Omni.Editor.Diagnostics
         internal OmniInvariantCameraConvergenceStatus Observe(
             bool hasComparison, bool stable, double nowSeconds)
         {
-            if (this.Kind != OmniInvariantCameraConvergenceKind.Focus)
+            if (!IsTimeBounded(this.Kind))
             {
                 return this.Observe(hasComparison, stable);
             }
@@ -231,7 +251,7 @@ namespace Omni.Editor.Diagnostics
                 return this.CurrentStatus;
             }
 
-            if (nowSeconds - this.m_BeginSeconds > FocusMaximumSettlingSeconds ||
+            if (nowSeconds - this.m_BeginSeconds > MaximumSettlingSecondsFor(this.Kind) ||
                 this.ObservedRepaints >= FocusMaximumObservedRepaints)
             {
                 this.TimedOutKind = this.Kind;
@@ -874,6 +894,35 @@ namespace Omni.Editor.Diagnostics
                 OmniInvariantId.FocusFrameApplied,
                 framed ? OmniInvariantResult.Pass() : OmniInvariantResult.Fail(detail),
                 $"target={(selected != null ? selected.name : "<null>")}, {detail}");
+        }
+
+        /// <summary>診断用に、軸ギズモのクリックを監視へ通知した累計回数を返します（UB-010）。</summary>
+        internal static int OrientationGizmoNotifyCount { get; private set; }
+
+        /// <summary>
+        /// 軸ギズモ（Orientation Overlay）のクリックを、Unity標準の姿勢アニメーションの開始として
+        /// このScene Viewだけの有限収束に記録します（UB-010）。アニメーションは入力イベント無しで
+        /// 十数フレーム続くため、回転が止まるまで（上限は時間）「Stable without input」を判定しません。
+        /// カメラの挙動は変えません。
+        /// </summary>
+        internal static void NotifyOrientationGizmoAnimationStarted(SceneView sceneView)
+        {
+            if (sceneView == null)
+            {
+                return;
+            }
+
+            OrientationGizmoNotifyCount++;
+
+            Scene activeScene = SceneManager.GetActiveScene();
+            ulong activeSceneHandle = activeScene.IsValid()
+                ? activeScene.handle.GetRawData()
+                : 0UL;
+            OmniInvariantViewFrameState frameState = ViewFrameHistory.GetOrCreate(
+                sceneView.GetEntityId(), activeSceneHandle);
+            frameState.CameraConvergence.Begin(
+                OmniInvariantCameraConvergenceKind.GizmoAnimation,
+                EditorApplication.timeSinceStartup);
         }
 
         /// <summary>Scene Viewを生成しない値判定テスト向けの互換入口です。</summary>
@@ -1630,11 +1679,12 @@ namespace Omni.Editor.Diagnostics
             }
 
             if (status == OmniInvariantCameraConvergenceStatus.TimedOut &&
-                kind == OmniInvariantCameraConvergenceKind.Focus)
+                (kind == OmniInvariantCameraConvergenceKind.Focus ||
+                 kind == OmniInvariantCameraConvergenceKind.GizmoAnimation))
             {
                 return OmniInvariantResult.Fail(OmniL10n.Tr(
                     "Scene View camera did not converge after {0} within {1} seconds",
-                    kind, OmniInvariantCameraConvergenceState.FocusMaximumSettlingSeconds));
+                    kind, OmniInvariantCameraConvergenceState.MaximumSettlingSecondsFor(kind)));
             }
 
             if (status == OmniInvariantCameraConvergenceStatus.TimedOut)
