@@ -56,6 +56,7 @@ namespace Omni.Editor.SceneViewNavigation
                 return;
             }
 
+            TrackPointerCount++;
             HoverState state = GetOrCreate(sceneView);
             state.PointerOverSceneCanvas = overSceneCanvas;
             state.PointerPosition = guiPosition;
@@ -106,8 +107,12 @@ namespace Omni.Editor.SceneViewNavigation
                 target != null ? OmniPointerSurfaceStatus.Hit : OmniPointerSurfaceStatus.Miss);
         }
 
-        /// <summary>ドラッグ固定を解除し、次のRepaintで現在位置を再評価します。</summary>
-        internal static void Unpin(SceneView sceneView)
+        /// <summary>
+        /// ドラッグ固定を解除し、次のRepaintで現在位置を再評価します。
+        /// ドラッグ中はポインター移動がUI Toolkitから届かず、保持している位置が開始位置のまま残るため
+        /// （UB-051）、終了位置が分かる場合は渡して、古い位置で再評価しないようにします。
+        /// </summary>
+        internal static void Unpin(SceneView sceneView, Vector2? endGuiPosition = null)
         {
             if (sceneView == null || !States.TryGetValue(sceneView, out HoverState state))
             {
@@ -115,6 +120,13 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             state.Pinned = false;
+            if (endGuiPosition.HasValue)
+            {
+                state.PointerPosition = endGuiPosition.Value;
+                state.PointerOverSceneCanvas = true;
+                state.PointerChanged = true;
+            }
+
             state.Invalidated = true;
             sceneView.Repaint();
         }
@@ -296,6 +308,9 @@ namespace Omni.Editor.SceneViewNavigation
 
         internal static bool IsRefreshSuppressedForDiagnostics =>
             s_RefreshSuppressedForDiagnostics;
+
+        /// <summary>診断用に、UI Toolkitのポインター移動を受けた累計回数を返します（UB-051）。</summary>
+        internal static int TrackPointerCount { get; private set; }
 
         /// <summary>診断用に、hover判定（GPU Picking）を実行した累計回数を返します。</summary>
         internal static int RefreshCount { get; private set; }

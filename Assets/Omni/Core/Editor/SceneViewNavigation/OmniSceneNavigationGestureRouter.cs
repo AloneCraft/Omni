@@ -827,7 +827,7 @@ namespace Omni.Editor.SceneViewNavigation
             // MouseUpはcapture喪失後でも最優先で完了させ、mouse jumpingを確実に戻します。
             if (current.rawType == EventType.MouseUp && current.button == gesture.Button)
             {
-                CompleteGesture(sceneView, state);
+                CompleteGesture(sceneView, state, current.mousePosition);
                 if (current.type != EventType.Used) current.Use();
                 return true;
             }
@@ -842,7 +842,7 @@ namespace Omni.Editor.SceneViewNavigation
             }
             if (current.type == EventType.MouseUp && current.button == gesture.Button)
             {
-                CompleteGesture(sceneView, state);
+                CompleteGesture(sceneView, state, current.mousePosition);
                 current.Use();
                 return true;
             }
@@ -2590,7 +2590,10 @@ namespace Omni.Editor.SceneViewNavigation
             return !anchor.HasTarget || anchor.Target != null;
         }
 
-        private static void CompleteGesture(SceneView sceneView, RouterState state)
+        private static void CompleteGesture(
+            SceneView sceneView,
+            RouterState state,
+            Vector2 endMousePosition)
         {
             Gesture gesture = state.Gesture;
             if (gesture != null &&
@@ -2620,7 +2623,7 @@ namespace Omni.Editor.SceneViewNavigation
             state.Gesture = null;
             if (gesture != null && gesture.Kind == OmniNavigationGestureKind.Pan)
             {
-                OmniSceneHover.Unpin(sceneView);
+                OmniSceneHover.Unpin(sceneView, endMousePosition);
             }
             RepaintSceneView(sceneView);
         }

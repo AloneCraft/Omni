@@ -2560,6 +2560,7 @@ namespace Omni.Editor.Manager.Tests
             int panLossBefore = OmniExternalInputBridge.ForegroundLossCount;
             string hoverReport = null;
             string report = null;
+            int trackPointerBeforePan = 0;
             // 他のアプリが前面を奪った回は、Omniが設計どおりPanを取り消すため検証として無効です。
             // カメラを開始位置へ戻し、ホバーからやり直します（上限3回）。
             for (int focusAttempt = 0; focusAttempt < 3; focusAttempt++)
@@ -2616,6 +2617,7 @@ namespace Omni.Editor.Manager.Tests
 
                 bool completed = false;
                 bool succeeded = false;
+                trackPointerBeforePan = OmniSceneHover.TrackPointerCount;
                 OmniExternalInputBridge.RequestMiddleDrag(
                     view,
                     startMouse,
@@ -2659,7 +2661,9 @@ namespace Omni.Editor.Manager.Tests
                 ", evidence=" + report);
             Assert.That(
                 OmniSceneHover.TryGetTarget(view, out GameObject hovered), Is.True,
-                "UB-051 diag: " + DescribeHoverForDiagnostics(view, state));
+                "UB-051 diag: trackPointerDuringPan=" +
+                (OmniSceneHover.TrackPointerCount - trackPointerBeforePan) + ", " +
+                DescribeHoverForDiagnostics(view, state));
             Assert.That(hovered, Is.SameAs(expectedTarget));
             TestContext.WriteLine(
                 "External hover=" + hoverReport + "; MMB error=" + error +
