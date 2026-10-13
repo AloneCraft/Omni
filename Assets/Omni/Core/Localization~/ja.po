@@ -5016,3 +5016,12 @@ msgstr "<Scene に埋め込まれた Material '{0}'>"
 
 msgid "Materials shown with the diagnostic Shader can now be converted; converting them again."
 msgstr "診断表示にしていたMaterialが変換できるようになったので、変換し直します。"
+
+msgid "Confirm Radial switch in the development repository"
+msgstr "開発リポジトリでの対数切替の確認"
+
+msgid "The switch rewrites tracked source assets (.mat / .unity), so they show up as git changes.\n\nThe repository keeps saved assets in the standard state. Before committing, switch back with \"Standard Rendering\" in the Manager. Do not use git restore: the ledger would go out of sync.\n\nContinue?"
+msgstr "切替は追跡中の元データ（.mat / .unity）を書き換えるので、gitの差分として現れます。\n\nこのリポジトリは保存する資産を標準状態に保ちます。コミットの前に、Managerの「標準レンダリング」で戻してください。git restore は使わないでください（台帳と食い違います）。\n\n続行しますか？"
+
+msgid "Radial switch is applied to {0} tracked asset(s) (git changes). Switch back with \"Standard Rendering\" before committing."
+msgstr "対数の切替が追跡中の資産 {0} 件に適用されています（gitの差分になります）。コミットの前に「標準レンダリング」で戻してください。"

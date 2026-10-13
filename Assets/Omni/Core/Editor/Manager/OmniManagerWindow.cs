@@ -630,6 +630,9 @@ namespace Omni.Editor.Manager
             CollectSwitchFailureNotice(m_Notices);
             CollectSceneBrgFailureNotice(m_Notices);
             CollectSceneBrgForwardNotice(m_Notices);
+#if OMNI_DEVELOPMENT
+            OmniDevelopmentSwitchNotice.Collect(m_Notices);
+#endif
             CollectAiConversionNotice(m_Notices);
             if (!string.IsNullOrEmpty(m_ManifestPersistenceWarning))
             {
@@ -1074,6 +1077,14 @@ namespace Omni.Editor.Manager
                 return;
             }
 
+#if OMNI_DEVELOPMENT
+            // 開発リポジトリでは、切替が追跡中の元データを書き換えてgitの差分になることを先に確認する。
+            if(mode==RadialRenderingSwitch.RenderingMode.Logarithmic&&
+                !OmniDevelopmentSwitchNotice.ConfirmSwitchToRadial())
+            {
+                return;
+            }
+#endif
             if(scope==MaterialScanScope.ProjectAssets&&
                 mode==RadialRenderingSwitch.RenderingMode.Logarithmic&&
                 !ConfirmProjectRadialSwitch())
