@@ -30,6 +30,7 @@ Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限
 | 同梱カタログの廃止と変換保証（一部実装。カタログは削除済み、保証表（P3）は実装済み・Unity での検証は未了） | [Plans/ShaderConversionGuarantee.md](Plans/ShaderConversionGuarantee.md)、実装計画 [Plans/ShaderConversionGuaranteeImplementation.md](Plans/ShaderConversionGuaranteeImplementation.md) |
 | 開発環境での DOTS の対数への切替（設計・未実装） | [Plans/DotsRadialDevelopmentSwitch.md](Plans/DotsRadialDevelopmentSwitch.md) |
 | 現在の未解決事項 | [CurrentWork.md](CurrentWork.md) |
+| Git の作業とコミットの判断（副作用と意図した変更の切り分け） | [GitWorkflow.md](GitWorkflow.md) |
 | Logical Near と精度 | [LogicalNearClip仕様.md](LogicalNearClip仕様.md) |
 | Scene View の操作 | [SceneViewNavigation.md](SceneViewNavigation.md) |
 | Radial Shader 生成 | [RadialGenerator.md](RadialGenerator.md) |
