@@ -158,6 +158,8 @@ namespace Omni.Editor.Diagnostics
         private static OmniMeshDisplayMode s_RestoreRadialDisplayMode;
         private static bool s_RestoreConnectionWireEnabled;
         private static bool s_RestoreNavigatorVisible;
+        private static UnityEditor.Overlays.Overlay s_OmniOverlay;
+        private static bool s_RestoreOmniOverlayCollapsed;
         private static bool s_RestoreShowSafetyBoundaryFaces;
         private static bool s_RestoreGridShowPlaneXZ;
         private static bool s_RestoreGridShowPlaneXY;
@@ -512,6 +514,7 @@ namespace Omni.Editor.Diagnostics
                 // OverlayのVisualElement自体は画像へ入らない。
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(sceneView, true);
                 OmniSceneNavigationGestureRouter.CloseNavigatorGateWithoutPersisting(sceneView);
+                CollapseOmniOverlayForExternalCapture(sceneView);
                 OmniEditorSpatialBoundary.ResetBoundaryGpuVerificationOverridesForTesting();
 
                 s_CaptureIndex = 0;
@@ -530,6 +533,58 @@ namespace Omni.Editor.Diagnostics
             {
                 Finish(false, "Boundary GPU setup failed: " + exception);
             }
+        }
+
+        // Unity経路はOSのscreen captureなので、Scene View内のOmni Overlayも画像へ入ります。展開したままだと
+        // 面の一部をPanelが隠し、面の見える縁がPanelの縁になって「辺と一致しない」と誤判定します（UB-056）。
+        // 診断中だけ折りたたみ、終了時に元へ戻します。Overlayの表示（displayed）は変えません。
+        private static void CollapseOmniOverlayForExternalCapture(SceneView sceneView)
+        {
+            s_OmniOverlay = null;
+            foreach (UnityEditor.Overlays.Overlay overlay in sceneView.overlayCanvas.overlays)
+            {
+                if (overlay.id == OmniSceneOverlay.OverlayId)
+                {
+                    s_OmniOverlay = overlay;
+                    break;
+                }
+            }
+
+            if (s_OmniOverlay == null)
+            {
+                return;
+            }
+
+            s_RestoreOmniOverlayCollapsed = s_OmniOverlay.collapsed;
+            s_OmniOverlay.collapsed = true;
+        }
+
+        // 外部screen captureの画像に写り得る、Scene Viewへ重なる浮いたウィンドウ。測定の失敗が製品の
+        // ずれか画像の遮蔽かを、失敗の文面だけで切り分けられるようにします。
+        private static string DescribeFloatingWindowsOverSceneView()
+        {
+            if (s_SceneView == null)
+            {
+                return "<no-scene-view>";
+            }
+
+            var result = new StringBuilder();
+            Rect sceneViewRect = s_SceneView.position;
+            foreach (EditorWindow window in Resources.FindObjectsOfTypeAll<EditorWindow>())
+            {
+                if (window == s_SceneView || window.docked || !window.position.Overlaps(sceneViewRect))
+                {
+                    continue;
+                }
+
+                if (result.Length > 0)
+                {
+                    result.Append(';');
+                }
+                result.Append(window.GetType().Name).Append(window.position);
+            }
+
+            return result.Length > 0 ? result.ToString() : "<none>";
         }
 
         private static void SaveRestoreState()
@@ -1519,6 +1574,8 @@ namespace Omni.Editor.Diagnostics
                                 " does not coincide with its edge within " +
                                 MaximumFaceEdgeDistancePixels + "px: measured=" + measured +
                                 ", boundaryPixels=" + boundaryPixels +
+                                ", floatingWindowsOverSceneView=" +
+                                DescribeFloatingWindowsOverSceneView() +
                                 ", edgesRuntime={" +
                                 GetCapture(path + ".Alignment.edges").RuntimeDiagnostic +
                                 "}, faceRuntime={" + GetCapture(
@@ -2032,6 +2089,10 @@ namespace Omni.Editor.Diagnostics
                     s_SceneView.camera.farClipPlane = s_RestoreFarClip;
                     OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
                         s_SceneView, s_RestoreNavigatorVisible);
+                    if (s_OmniOverlay != null)
+                    {
+                        s_OmniOverlay.collapsed = s_RestoreOmniOverlayCollapsed;
+                    }
                     if (s_HasRestoreEye)
                     {
                         Omni.Logical.SceneViewViewportController.TryMoveCamera(
@@ -2071,6 +2132,7 @@ namespace Omni.Editor.Diagnostics
             s_Completion = null;
             s_SceneView = null;
             s_ViewState = null;
+            s_OmniOverlay = null;
             s_RestoreSelection = null;
             s_DiagnosticUnityMoonRenderer = null;
             s_LastUnityBeginDiagnostic = null;
