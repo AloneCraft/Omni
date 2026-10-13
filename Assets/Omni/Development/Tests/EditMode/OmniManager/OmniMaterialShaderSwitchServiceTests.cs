@@ -736,7 +736,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void Analyze_BuiltInParticleMaterialIsPlannedThroughUrpUpgradeNotDiagnostic()
         {
-            Material builtIn=Resources.GetBuiltinResource<Material>("Default-ParticleSystem.mat");
+            Material builtIn=AssetDatabase.GetBuiltinExtraResource<Material>("Default-ParticleSystem.mat");
             Assert.That(builtIn,Is.Not.Null);
             Assert.That(builtIn.shader.name,Is.EqualTo("Particles/Standard Unlit"));
             Shader urpParticlesUnlit=Shader.Find("Universal Render Pipeline/Particles/Unlit");
@@ -757,7 +757,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void Apply_BuiltInParticleMaterialUpgradesManagedCopyAndKeepsOriginalUntouched()
         {
-            Material builtIn=Resources.GetBuiltinResource<Material>("Default-ParticleSystem.mat");
+            Material builtIn=AssetDatabase.GetBuiltinExtraResource<Material>("Default-ParticleSystem.mat");
             Shader originalShader=builtIn.shader;
             Shader urpParticlesUnlit=Shader.Find("Universal Render Pipeline/Particles/Unlit");
             OmniShaderCatalogResolver.SetPairForTests(urpParticlesUnlit,this.m_Target);
@@ -794,7 +794,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ReconcileLedger_ReleasesDiagnosticOnlyWhenItsCauseIsResolvedThenConvertsAgain()
         {
-            Material builtIn=Resources.GetBuiltinResource<Material>("Default-ParticleSystem.mat");
+            Material builtIn=AssetDatabase.GetBuiltinExtraResource<Material>("Default-ParticleSystem.mat");
             Shader urpParticlesUnlit=Shader.Find("Universal Render Pipeline/Particles/Unlit");
             GameObject holder=GameObject.CreatePrimitive(PrimitiveType.Cube);
             Renderer renderer=holder.GetComponent<Renderer>();

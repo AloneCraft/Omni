@@ -246,10 +246,21 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(File.Exists(canonicalFullPath),Is.False);
         }
 
+        // 「変換できない Material」の見本は、組み込みの Legacy Shader のまま保つ必要があります。
+        // URP の Shader（SimpleLit など）へ書き換わると変換できてしまい、診断の件数が合わなくなります（UB-058）。
+        private static void AssertUnsupportedFixtureStillLegacy()
+        {
+            Material legacy=AssetDatabase.LoadAssetAtPath<Material>(LegacyDiffuseMaterial);
+            Assert.That(legacy,Is.Not.Null,LegacyDiffuseMaterial);
+            Assert.That(legacy.shader.name,Is.EqualTo("Legacy Shaders/Diffuse"),
+                LegacyDiffuseMaterial+" must keep the built-in Legacy Shader; a converted Shader makes the Unsupported scene convertible.");
+        }
+
         [Test]
         public void UnsupportedModule_ShowsThreeDiagnosticsWithoutRollbackAndStandardRestores()
         {
             EditorSceneManager.OpenScene(UnsupportedScene,OpenSceneMode.Single);
+            AssertUnsupportedFixtureStillLegacy();
             RadialRenderingSwitch.TrySwitch(
                 RadialRenderingSwitch.RenderingMode.Standard);
             LogAssert.Expect(LogType.Error,new Regex(
@@ -303,6 +314,7 @@ namespace Omni.Editor.Manager.Tests
             // 「変換エラー・診断表示中: 3件」と出た（Material の数とスロットの数の大きい方を「件」と出していた）。
             // 件数は Material の単位で数え、スロットの数は分けて示します。
             EditorSceneManager.OpenScene(UnsupportedScene,OpenSceneMode.Single);
+            AssertUnsupportedFixtureStillLegacy();
             RadialRenderingSwitch.TrySwitch(
                 RadialRenderingSwitch.RenderingMode.Standard);
             Material shared=AssetDatabase.LoadAssetAtPath<Material>(LegacyDiffuseMaterial);
