@@ -83,6 +83,29 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void ProjectScan_FlagsRadialOnlyShaderAsNativeRadial_AndOtherMaterialsAreNotFlagged()
+        {
+            // UB-009: Shader自身が対数契約を実装し、台帳にも標準版にも対応しないMaterialは「ネイティブ」。
+            Shader radialOnly = Shader.Find("Omni/RadialGlobalLit");
+            Shader standard = Shader.Find("Universal Render Pipeline/Lit");
+            Assert.That(radialOnly, Is.Not.Null);
+            Assert.That(standard, Is.Not.Null);
+            Material native = CreateMaterial(UserRoot + "/NativeFlag_Radial.mat", radialOnly);
+            Material plain = CreateMaterial(UserRoot + "/NativeFlag_Standard.mat", standard);
+
+            ProjectMaterialScanResult result = OmniMaterialScanner.ScanWritableProjectAssets();
+            MaterialEntry nativeEntry = result.Entries.Find(candidate => candidate.SourceMaterial == native);
+            MaterialEntry plainEntry = result.Entries.Find(candidate => candidate.SourceMaterial == plain);
+
+            Assert.That(nativeEntry, Is.Not.Null);
+            Assert.That(nativeEntry.IsNativeRadial, Is.True);
+            Assert.That(nativeEntry.NeedsPreparation, Is.False);
+            Assert.That(nativeEntry.HasProblem, Is.False);
+            Assert.That(plainEntry, Is.Not.Null);
+            Assert.That(plainEntry.IsNativeRadial, Is.False);
+        }
+
+        [Test]
         public void ProjectScan_VariantReplacedByManagedCopyCountsAsRadial()
         {
             Material variant = CreateVariant(out Material managed);

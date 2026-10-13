@@ -68,7 +68,8 @@ namespace Omni.Editor.Manager
     {
         public MaterialRenderingComposition(
             int standardMaterials,int radialMaterials,int diagnosticMaterials,
-            int unresolvedMaterials,int excludedMaterials,bool reliable)
+            int unresolvedMaterials,int excludedMaterials,bool reliable,
+            int nativeMaterials=0)
         {
             StandardMaterials=standardMaterials;
             RadialMaterials=radialMaterials;
@@ -76,10 +77,17 @@ namespace Omni.Editor.Manager
             UnresolvedMaterials=unresolvedMaterials;
             ExcludedMaterials=excludedMaterials;
             Reliable=reliable;
+            NativeMaterials=nativeMaterials;
         }
 
         public int StandardMaterials { get; }
         public int RadialMaterials { get; }
+
+        /// <summary>
+        /// 最初からRadialのMaterial数です（<see cref="RadialMaterials"/> の一部）。対数として数えますが、
+        /// 標準へ戻す先が無いため、標準への切替の判定（<see cref="IsFullyStandard"/>）からは外します（UB-009）。
+        /// </summary>
+        public int NativeMaterials { get; }
         public int DiagnosticMaterials { get; }
         public int UnresolvedMaterials { get; }
         public int ExcludedMaterials { get; }
@@ -87,8 +95,13 @@ namespace Omni.Editor.Manager
         public int SwitchTargetMaterials=>StandardMaterials+RadialMaterials+
             DiagnosticMaterials+UnresolvedMaterials;
         public int TotalMaterials=>SwitchTargetMaterials+ExcludedMaterials;
-        public bool IsFullyStandard=>Reliable&&SwitchTargetMaterials>0&&
-            StandardMaterials==SwitchTargetMaterials;
+        /// <summary>
+        /// 標準へ戻せるMaterialがすべて標準の状態です。最初からRadialのMaterialは戻す先が無いので、
+        /// 数に入れません。ネイティブだけのSceneは「標準」にならず、「対数」だけが選ばれます。
+        /// </summary>
+        public bool IsFullyStandard=>Reliable&&
+            SwitchTargetMaterials-NativeMaterials>0&&
+            StandardMaterials==SwitchTargetMaterials-NativeMaterials;
         public bool IsFullyRadial=>Reliable&&SwitchTargetMaterials>0&&
             RadialMaterials==SwitchTargetMaterials;
         /// <summary>
@@ -111,6 +124,7 @@ namespace Omni.Editor.Manager
             int diagnostic=0;
             int unresolved=0;
             int excluded=0;
+            int native=0;
             if(entries!=null)
             {
                 foreach(MaterialEntry entry in entries)
@@ -132,6 +146,8 @@ namespace Omni.Editor.Manager
                         entry.ShaderUsage==MaterialShaderUsageKind.CustomRadial)
                     {
                         radial++;
+                        if(entry.IsNativeRadial)
+                            native++;
                     }
                     else
                     {
@@ -143,7 +159,7 @@ namespace Omni.Editor.Manager
             }
 
             return new MaterialRenderingComposition(
-                standard,radial,diagnostic,unresolved,excluded,reliable);
+                standard,radial,diagnostic,unresolved,excluded,reliable,native);
         }
     }
 
@@ -184,6 +200,12 @@ namespace Omni.Editor.Manager
         public string RadialShaderPath;
         public string GenerationOrigin;
         public string RestoreDetail;
+
+        /// <summary>
+        /// 最初からRadialのMaterialです（UB-009）。Shader自身が対数契約を実装し、台帳にも標準版にも
+        /// 対応しないため、標準へ戻す対象ではありません。<see cref="RestoreDetail"/> が設定される条件と同じです。
+        /// </summary>
+        public bool IsNativeRadial;
         public string ProblemDetail;
         public string ExclusionDetail;
         public readonly List<string> UsageLocations=new List<string>();
@@ -539,6 +561,7 @@ namespace Omni.Editor.Manager
                     !TryResolveGeneratedSourceShader(shaderPath,out _))
                 {
                     entry.RestoreDetail="標準へ復元不可：標準Shaderとの対応が登録されていません。";
+                    entry.IsNativeRadial=true;
                 }
                 return entry;
             }

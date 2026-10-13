@@ -1020,12 +1020,14 @@ namespace Omni.Editor.Manager
         private static string DescribeState(in RadialRenderingSwitch.State state)
         {
             int camerasWithRadial = state.CamerasWithRadialEnabled + state.CamerasWithRadialDisabled;
+            // 最初からRadialのスロットは、適用済みには数えない（標準へ戻す対象ではない）が、
+            // 表示の「対応済み」には含める。含めないと、ネイティブだけのSceneが「Materials 0/0」になる（UB-009）。
             string text = OmniL10n.Tr(
                 "Cameras {0}/{1} ・ Materials {2}/{3}",
                 state.CamerasWithRadialEnabled, state.CamerasTotal,
-                state.Materials.AppliedSlots,
+                state.Materials.AppliedSlots + state.Materials.NativeRadialSlots,
                 state.Materials.AppliedSlots + state.Materials.ApplicableSlots +
-                    state.Materials.UnwarpedSlots);
+                    state.Materials.UnwarpedSlots + state.Materials.NativeRadialSlots);
 
             // AppliedSlotsは「生成物を指し、かつ実際にワープするシェーダーを参照している」
             // スロットだけを数える。ここで未ワープを分子へ含めず分母にだけ足すことで、

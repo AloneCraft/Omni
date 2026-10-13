@@ -34,6 +34,70 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsTrue(state.IsFullyRadial);
         }
 
+        // UB-009: 最初からRadialのスロットは、切替の対象がある（HasSwitchTargets）と数えるが、
+        // 適用済み（標準へ戻す対象）には数えず、どちらの切替も妨げない。
+
+        [Test]
+        public void NativeOnlyCameraLessScene_HasSwitchTargets_AndIsFullyRadialAndFullyUnity()
+        {
+            var state = new RadialRenderingSwitch.State
+            {
+                Materials = new RadialSceneState { NativeRadialSlots = 1 },
+            };
+
+            Assert.IsTrue(state.IsFullyRadial);
+            Assert.IsTrue(state.IsFullyUnity);
+        }
+
+        [Test]
+        public void EmptyCameraLessScene_StillHasNoSwitchTargets()
+        {
+            var state = new RadialRenderingSwitch.State { Materials = new RadialSceneState() };
+
+            Assert.IsFalse(state.IsFullyRadial);
+            Assert.IsFalse(state.IsFullyUnity);
+        }
+
+        [Test]
+        public void NativeWithApplicable_IsNotFullyRadial_ButFullyUnity()
+        {
+            var state = new RadialRenderingSwitch.State
+            {
+                Materials = new RadialSceneState { NativeRadialSlots = 1, ApplicableSlots = 1 },
+            };
+
+            Assert.IsFalse(state.IsFullyRadial);
+            Assert.IsTrue(state.IsFullyUnity);
+        }
+
+        [Test]
+        public void NativeDoesNotBlockFullyUnity_WhenCamerasAreDisabled()
+        {
+            var state = new RadialRenderingSwitch.State
+            {
+                CamerasTotal = 1,
+                CamerasWithRadialDisabled = 1,
+                Materials = new RadialSceneState { NativeRadialSlots = 2 },
+            };
+
+            Assert.IsTrue(state.IsFullyUnity);
+            Assert.IsFalse(state.IsFullyRadial);
+        }
+
+        [Test]
+        public void NativeWithApplied_IsFullyRadial()
+        {
+            var state = new RadialRenderingSwitch.State
+            {
+                CamerasTotal = 1,
+                CamerasWithRadialEnabled = 1,
+                Materials = new RadialSceneState { NativeRadialSlots = 1, AppliedSlots = 2 },
+            };
+
+            Assert.IsTrue(state.IsFullyRadial);
+            Assert.IsFalse(state.IsFullyUnity);
+        }
+
         [Test]
         public void FullyUnity_RequiresAllRadialCamerasDisabled()
         {

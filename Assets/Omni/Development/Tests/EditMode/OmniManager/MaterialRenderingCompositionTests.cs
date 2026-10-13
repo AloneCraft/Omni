@@ -169,6 +169,110 @@ namespace Omni.Editor.Manager.Tests
                 Is.EqualTo(OmniL10n.Tr(expectedKey)));
         }
 
+        // UB-009: 最初からRadialのMaterial（Shader自身が対数契約を実装し、標準版も台帳も無い）は、
+        // 対数として数えつつ、標準へ戻す対象からは外す。
+
+        [Test]
+        public void NativeRadialOnly_SelectsOnlyLogarithmic()
+        {
+            MaterialRenderingComposition state=MaterialRenderingComposition.FromEntries(
+                new[]{NativeEntry()});
+
+            Assert.That(state.IsFullyRadial,Is.True);
+            Assert.That(state.IsRadialComplete,Is.True);
+            Assert.That(state.IsFullyStandard,Is.False);
+            Assert.That(state.NativeMaterials,Is.EqualTo(1));
+        }
+
+        [Test]
+        public void NativeRadialWithStandard_IsFullyStandard()
+        {
+            MaterialRenderingComposition state=MaterialRenderingComposition.FromEntries(
+                new[]{Entry(MaterialShaderUsageKind.UrpStandard),NativeEntry()});
+
+            Assert.That(state.IsFullyStandard,Is.True);
+            Assert.That(state.IsFullyRadial,Is.False);
+            Assert.That(state.IsRadialComplete,Is.False);
+            Assert.That(state.IsMixedOrError,Is.False);
+        }
+
+        [Test]
+        public void NativeRadialWithRadial_IsFullyRadial()
+        {
+            MaterialRenderingComposition state=MaterialRenderingComposition.FromEntries(
+                new[]{Entry(MaterialShaderUsageKind.UrpRadial),NativeEntry()});
+
+            Assert.That(state.IsFullyRadial,Is.True);
+            Assert.That(state.IsFullyStandard,Is.False);
+        }
+
+        [Test]
+        public void NativeRadialWithStandardAndRadial_IsMixed()
+        {
+            MaterialRenderingComposition state=MaterialRenderingComposition.FromEntries(
+                new[]
+                {
+                    Entry(MaterialShaderUsageKind.UrpStandard),
+                    Entry(MaterialShaderUsageKind.UrpRadial),
+                    NativeEntry(),
+                });
+
+            Assert.That(state.IsFullyStandard,Is.False);
+            Assert.That(state.IsFullyRadial,Is.False);
+            Assert.That(state.IsMixedOrError,Is.True);
+        }
+
+        [Test]
+        public void NativeRadialIsNotCountedAsStandard()
+        {
+            MaterialRenderingComposition state=MaterialRenderingComposition.FromEntries(
+                new[]{NativeEntry(),NativeEntry()});
+
+            Assert.That(state.StandardMaterials,Is.EqualTo(0));
+            Assert.That(state.RadialMaterials,Is.EqualTo(2));
+            Assert.That(state.NativeMaterials,Is.EqualTo(2));
+        }
+
+        [Test]
+        public void NativeRadialEntry_IsNotNeedsPreparationAndNotProblem()
+        {
+            MaterialEntry entry=NativeEntry();
+
+            Assert.That(entry.NeedsPreparation,Is.False);
+            Assert.That(entry.HasProblem,Is.False);
+        }
+
+        [Test]
+        public void SceneMaterialState_NativeRadial_ReportsNativeLabel()
+        {
+            Assert.That(MaterialsTab.GetCurrentShaderStateLabel(NativeEntry()),
+                Is.EqualTo(OmniL10n.Tr("Omni-ready (native)")));
+        }
+
+        [Test]
+        public void SceneMaterialState_NonNativeRadial_StaysLogarithmic()
+        {
+            var entry=new MaterialEntry
+            {
+                ShaderUsage=MaterialShaderUsageKind.CustomRadial,
+                RadialState=RadialVersionState.InUse,
+            };
+
+            Assert.That(MaterialsTab.GetCurrentShaderStateLabel(entry),
+                Is.EqualTo(OmniL10n.Tr("Logarithmic")));
+        }
+
+        private static MaterialEntry NativeEntry()
+        {
+            return new MaterialEntry
+            {
+                ShaderUsage=MaterialShaderUsageKind.CustomRadial,
+                RadialState=RadialVersionState.InUse,
+                IsNativeRadial=true,
+                RestoreDetail="標準へ復元不可：標準Shaderとの対応が登録されていません。",
+            };
+        }
+
         private static MaterialRenderingComposition Compose(
             params MaterialShaderUsageKind[] kinds)
         {

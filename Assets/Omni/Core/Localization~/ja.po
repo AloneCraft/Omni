@@ -546,6 +546,12 @@ msgstr "シーン"
 msgid "Omni-Ready"
 msgstr "Omni 対応済"
 
+msgid "Omni-ready (native)"
+msgstr "Omni 対応済（ネイティブ）"
+
+msgid "Omni-ready (native) Materials cannot be returned to Standard, so the Standard switch does not apply to them."
+msgstr "Omni 対応済（ネイティブ）のMaterialは標準へ戻す先が無いため、標準への切替の対象外です。"
+
 msgid "Has Omni Version"
 msgstr "Omni 版あり"
 

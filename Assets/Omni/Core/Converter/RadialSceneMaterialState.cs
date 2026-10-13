@@ -51,6 +51,8 @@ namespace Omni.Converter
         /// <c>Custom/StencilOnly</c> 等）のスロット数。標準版を持たず、RadialCameraの有無に
         /// かかわらず正しく描けるので、適用済み（標準へ戻す対象）には数えません。数えると、
         /// これを使うSceneは標準レンダリングへ切り替えられなくなります（Terminal等で発生）。
+        /// Manager上は「Omni 対応済（ネイティブ）」として表示し、ヘッダーの対応済み数にだけ含め、
+        /// 切替の有無の判定（<c>HasSwitchTargets</c>）にも使います（UB-009）。復元の対象にはなりません。
         /// </summary>
         public int NativeRadialSlots;
 

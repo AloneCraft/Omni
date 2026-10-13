@@ -236,6 +236,7 @@ namespace Omni.Editor.Manager
                 leftMaterials.UnwarpedSlots == rightMaterials.UnwarpedSlots &&
                 leftMaterials.RevertibleSlots == rightMaterials.RevertibleSlots &&
                 leftMaterials.ApplicableSlots == rightMaterials.ApplicableSlots &&
+                leftMaterials.NativeRadialSlots == rightMaterials.NativeRadialSlots &&
                 leftMaterials.Unreliable == rightMaterials.Unreliable &&
                 leftMaterials.ManagedVfxRuntimeSlots == rightMaterials.ManagedVfxRuntimeSlots &&
                 leftMaterials.UnknownRuntimeSlots == rightMaterials.UnknownRuntimeSlots &&

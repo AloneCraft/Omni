@@ -160,7 +160,7 @@ namespace Omni.Editor.Manager
             private bool HasSwitchTargets =>
                 CamerasTotal>0||Materials.AppliedSlots>0||Materials.ApplicableSlots>0||
                 Materials.UnwarpedSlots>0||Materials.DiagnosticSlots>0||
-                Materials.StandardSlots>0||
+                Materials.StandardSlots>0||Materials.NativeRadialSlots>0||
                 Materials.ManagedVfxRuntimeSlots>0||Materials.Vfx.RequiredAssets>0;
 
             /// <summary>

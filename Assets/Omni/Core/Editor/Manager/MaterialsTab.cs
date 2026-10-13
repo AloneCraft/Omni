@@ -212,6 +212,15 @@ namespace Omni.Editor.Manager
                     OmniL10n.Tr("Runtime Materialを検出したため状態を確定できません。Play終了後に自動更新されます。")));
             }
 
+            // 最初からRadialのMaterialは標準へ戻す先が無く、標準への切替の対象外です（UB-009）。
+            // 状態は更新時に集計した構成だけを読み、描画中にSceneを走査しません。
+            if(m_RenderingComposition.NativeMaterials>0)
+            {
+                notices.Add(new OmniManagerNotice(
+                    OmniNoticeSeverity.Warning,
+                    OmniL10n.Tr("Omni-ready (native) Materials cannot be returned to Standard, so the Standard switch does not apply to them.")));
+            }
+
             int problemCount=0;
             for(int index=0;index<m_MaterialEntries.Count;index++)
             {
@@ -380,7 +389,9 @@ namespace Omni.Editor.Manager
                     DrawDetail(OmniL10n.Tr("Logarithmic version status"),
                         m_SelectedEntry.IsExcluded
                             ?OmniL10n.Tr("Conversion not required / Excluded")
-                            :GetRadialStateLabel(m_SelectedEntry.RadialState));
+                            :m_SelectedEntry.IsNativeRadial
+                                ?OmniL10n.Tr("Omni-ready (native)")
+                                :GetRadialStateLabel(m_SelectedEntry.RadialState));
                     DrawDetail(OmniL10n.Tr("Generation source"),m_SelectedEntry.GenerationOrigin);
                     if(!string.IsNullOrEmpty(m_SelectedEntry.RestoreDetail))
                         EditorGUILayout.HelpBox(m_SelectedEntry.RestoreDetail,MessageType.Warning);
@@ -559,6 +570,10 @@ namespace Omni.Editor.Manager
                 return OmniL10n.Tr("Missing reference");
             if(entry.RadialState==RadialVersionState.ManualConflict)
                 return OmniL10n.Tr("Manual edits / Review required");
+            // 最初からRadialのMaterialは、対数に切り替わった結果ではなく、元から対応済みです（UB-009）。
+            if(entry.IsNativeRadial&&(entry.ShaderUsage==MaterialShaderUsageKind.CustomRadial||
+                entry.ShaderUsage==MaterialShaderUsageKind.UrpRadial))
+                return OmniL10n.Tr("Omni-ready (native)");
             return entry.ShaderUsage switch
             {
                 MaterialShaderUsageKind.DiagnosticRadial=>
