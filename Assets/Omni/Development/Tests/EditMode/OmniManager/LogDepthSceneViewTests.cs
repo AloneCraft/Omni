@@ -1476,18 +1476,24 @@ namespace Omni.Editor.Manager.Tests
             try
             {
                 Assert.That(ImageConversion.LoadImage(image, File.ReadAllBytes(path), false), Is.True);
+                // 背景（青い空は最大と最小の差が約75以下、地面は約15）を数えないよう、
+                // 彩度の高い画素（差が100以上。検証Sceneの赤・青・緑の対象は約125以上）だけを数える。
+                // 以前は「青が優勢」な画素を数えていたため、青い空だけの画像が通っていた（UB-052）。
+                const int MinimumTargetPixels = 500;
                 int colored = 0;
                 foreach (Color32 pixel in image.GetPixels32())
                 {
-                    if ((pixel.r > pixel.g + 24 && pixel.r > pixel.b + 24) ||
-                        (pixel.b > pixel.r + 24 && pixel.b > pixel.g + 24))
+                    int max = Mathf.Max(pixel.r, Mathf.Max(pixel.g, pixel.b));
+                    int min = Mathf.Min(pixel.r, Mathf.Min(pixel.g, pixel.b));
+                    if (max - min >= 100)
                     {
                         colored++;
                     }
                 }
 
-                Assert.That(colored, Is.GreaterThan(0),
-                    "背景だけの画像をScene View描画成功として扱ってはいけません。");
+                Assert.That(colored, Is.GreaterThanOrEqualTo(MinimumTargetPixels),
+                    "背景だけの画像をScene View描画成功として扱ってはいけません。target pixels=" +
+                    colored + ", path=" + path);
             }
             finally
             {

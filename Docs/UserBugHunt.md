@@ -720,7 +720,9 @@
 - 事実（履歴）: `Demo_RadialCameraSelectionIsSeparatedInGpuSceneView` は 2026-09-15 12:13 に合格、2026-09-22 16:16 以降は失敗が続く（`TestResults/FlyContextLease/20260922-resume/`、`TestResults/Reorg/`、今回）。`Demo_ReferenceCameraComparison_BothNone…` は 2026-09-22 の結果以降、すべて失敗。`Docs/CurrentWork.md` の UPGRADE-006 は別の症状（画像が同じはずなのに違う）で、今回とは逆
 - 否定された仮説（1回目の試行）: 「Editor が背面にあり、Scene View が再描画されない」。前面化するホスト経由で実行しても、同じ結果だった
 - 未検証の仮説: 2026-09-21〜22 のコミット（cde6a036「None の抑止をカメラ単位に限定」、40ea0b27「Radial 比較の視点空間の投影を修正」）で、標準表示を None にしたとき Radial 表示まで描画されなくなった
-- 次の手順: (1) テスト側の対象確認を、背景色を除外する形に直す（失敗の位置を正しくする）、(2) 隔離ワークツリーで cde6a036 の前後を比べる。共有 Editor では二分探索できない
+- 修正（テスト側、2026-10-13）: `AssertColoredTargetPixels` を、彩度の高い画素（最大と最小の差が100以上）が500個以上あることの確認に直した。背景（青い空は差が約75以下、地面は約15）は数えない。この確認を使うのは失敗中の2テストだけで、他のテストへの影響はない
+- 修正後の観測: 2テストとも、確認の位置で正しく失敗する。`BothNone…` は `comparison-legacy-normal.png` の対象画素が 0（標準None＋Radial Shading の通常状態で、対象が描画されていない）。`RadialCameraSelection…` は、探索ONの2枚（`selection-explore-m2/m20.png`）は確認を通り、観察者の画像（`selection-observer-before.png`）で対象画素が 0。つまり、対象が消えるのは観察者（外部Observer）の表示に限られる可能性がある
+- 次の手順: 隔離ワークツリーで cde6a036、40ea0b27 の前後を比べる（共有 Editor では二分探索できない）。観察者の表示で対象が描画されない条件（`UseGameCameraAsWarpCenter`、`StandardDisplayMode=None`）を、画像で切り分ける
 - 証跡: `TestResults/UserBugHunt/20261013/logdepth-class-full-r2.xml`
 
 ### UB-050 透視のScene Viewなのに、Overlayが平行投影用の欄を出し、Scene Viewに何も写らない
