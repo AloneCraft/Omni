@@ -483,7 +483,9 @@ namespace Omni.Editor.Manager.Tests
                 "OmniSceneViewVerification.cs"));
 
             StringAssert.Contains("OpenSceneMode.Additive", source);
-            StringAssert.Contains("SceneManager.SetActiveScene(originalScene)", source);
+            // 既にactiveなSceneへのSetActiveSceneはfalseを返すため、EnsureActiveScene経由で戻す（UB-055）。
+            StringAssert.Contains("EnsureActiveScene(originalScene)", source);
+            StringAssert.Contains("SceneManager.SetActiveScene(scene)", source);
             StringAssert.Contains("EditorSceneManager.CloseScene(stageScene, true)", source);
         }
 

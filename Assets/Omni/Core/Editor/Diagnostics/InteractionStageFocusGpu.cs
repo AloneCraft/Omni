@@ -289,7 +289,7 @@ namespace Omni.Editor.Diagnostics
             SceneView.beforeSceneGui += CaptureRawSceneGuiInput;
 
             state.ComparisonMode = false;
-            state.WarpCameraOverride = Omni.Logical.ActiveCameraResolver.Resolve();
+            state.WarpCameraOverride = InteractionStageCameraSource.ResolveOrAttach();
             if (state.WarpCameraOverride == null)
             {
                 Finish(false,

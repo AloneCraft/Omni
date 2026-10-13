@@ -778,6 +778,15 @@ namespace Omni.Editor.Diagnostics
         private static bool s_HasRestoreSize;
 
         /// <summary>
+        /// 指定Sceneをactiveにします。既にactiveなら成功として扱います。段階受入はS03を単独で開いてから
+        /// 検証するため、加算ロードの対象が既にactiveな場合があり、その場合のSetActiveSceneはfalseを返します（UB-055）。
+        /// </summary>
+        private static bool EnsureActiveScene(Scene scene)
+        {
+            return SceneManager.GetActiveScene() == scene || SceneManager.SetActiveScene(scene);
+        }
+
+        /// <summary>
         /// 境界GPU検証はS03を加算ロードし、現在のdirty Sceneを保存・クローズせずに
         /// 実行します。完了後は元のactive Sceneへ戻し、このメソッドが開いたS03だけを閉じます。
         /// </summary>
@@ -795,7 +804,7 @@ namespace Omni.Editor.Diagnostics
                 try
                 {
                     if (originalScene.IsValid() && originalScene.isLoaded &&
-                        !SceneManager.SetActiveScene(originalScene))
+                        !EnsureActiveScene(originalScene))
                     {
                         throw new InvalidOperationException(
                             "Could not restore the original active Scene.");
@@ -824,7 +833,7 @@ namespace Omni.Editor.Diagnostics
                 }
 
                 if (!stageScene.IsValid() || !stageScene.isLoaded ||
-                    !SceneManager.SetActiveScene(stageScene))
+                    !EnsureActiveScene(stageScene))
                 {
                     throw new InvalidOperationException(
                         "Could not activate additively loaded S03_BoundaryComposition.");
