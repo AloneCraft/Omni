@@ -178,6 +178,23 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void ConversionFailed_NewerThanLatest_DetailNamesInstalledVersionAndRange()
+        {
+            OmniConversionGuaranteeTable table = OmniConversionTestData.Table(
+                new[] { UrpRow(Source().Value, Output().Value, Contract().Value) });
+            var selection = new OmniRuleSelection(UrpRule(), OmniRuleMatch.NewerThanLatest, "17.7.0");
+            var input = new OmniEvaluationInput(UrpItem(), selection, false, "anchor missed",
+                Source(), Output(), Contract(), null, false, false, null);
+
+            OmniConversionVerdict verdict = OmniConversionGuarantee.Evaluate(input, table);
+
+            Assert.That(verdict.reasons, Is.EquivalentTo(new[] { OmniVerdictReason.ConversionFailed }));
+            Assert.That(verdict.detail, Does.StartWith("anchor missed"), "元の失敗理由は残します。");
+            Assert.That(verdict.detail, Does.Contain("17.7.0").And.Contain(OmniConversionRuleRegistry.UrpRuleId),
+                "範囲より新しい版で失敗したら、版が原因かもしれないことを詳細に書きます。");
+        }
+
+        [Test]
         public void RetiredOnly_Unconvertible()
         {
             var retired = new OmniConversionRule("Tmp.TestRetired", OmniConversionFamily.Tmp, "com.unity.ugui", "2.5.0", "2.6.0",

@@ -5031,3 +5031,18 @@ msgstr "切替は追跡中の元データ（.mat / .unity）を書き換える�
 
 msgid "Radial switch is applied to {0} tracked asset(s) (git changes). Switch back with \"Standard Rendering\" before committing."
 msgstr "対数の切替が追跡中の資産 {0} 件に適用されています（gitの差分になります）。コミットの前に「標準レンダリング」で戻してください。"
+
+msgid "Omni has not been verified for the installed Unity / package versions."
+msgstr "Omni は、導入されている Unity／パッケージの版を検証していません。"
+
+msgid "{0} {1} is newer than the version Omni's conversion rules were verified for ({2})."
+msgstr "{0} {1} は、Omni の変換規約を検証した版（{2}）より新しいです。"
+
+msgid "{0} {1} is outside the version range Omni's conversion rules cover ({2})."
+msgstr "{0} {1} は、Omni の変換規約が対応する版の範囲（{2}）の外です。"
+
+msgid "Switching to Radial can leave URP shaders (Lit, Particles, SSAO and others) unconvertible: the affected materials show diagnostic shaders and Player Build stops. Use a supported version, or wait for an Omni release that supports this one."
+msgstr "対数への切替で、URP の Shader（Lit、Particles、SSAO など）が変換不能になることがあります。該当の Material は診断表示になり、Player Build は止まります。対応する版を使うか、この版に対応した Omni の公開を待ってください。"
+
+msgid "{0} or newer, below {1}"
+msgstr "{0} 以上 {1} 未満"

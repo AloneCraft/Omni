@@ -103,7 +103,16 @@
 
 ## URP 17.7 / Unity 7.0（将来）
 
-状態: **未確認**。6.6 用の Omni がそのまま使えるかを調べ、使えなければ**その版用の規約と処理を追加する**（既存の `Urp.17_6` は変えない）。範囲は `17.7.0` 以上になるので、`Urp.17_6` には当たらず、保証表の行は無く、検査も通らない前提で始める。追加するときは、下の「版上げの確認表」を先に埋める。
+状態: **未対応（Unity 7000.0.0a8 + URP 17.7.0 で確認、2026-10-13）**。6.6 用の Omni をそのまま使うと、URP Package Samples の材質 66 件のうち 39 件（Lit 36、Particles Unlit 2、固定機能の 3DText 1）が診断表示になり、SSAO も入らない。**その版用の規約と処理を追加する**（既存の `Urp.17_6` は変えない）。範囲は `17.7.0` 以上になるので、`Urp.17_6` には当たらず、保証表の行は無く、検査も通らない前提で始める。追加するときは、下の「版上げの確認表」を先に埋める。
+
+確認できた事実（17.6.0 と 17.7.0 のソースの比較）:
+
+- URP の `Shaders/`・`ShaderLibrary/` のほぼ全ファイルが変わっている。`GetShadowCoord`／`TransformWorldToShadowCoord` は `(…, isSurfaceTypeTransparent, normalWS)` の 3 引数になり、`LitForwardPass.hlsl` では `ShadowCoordInterpolatorAvailable() ? … : …` の三項式の中に入った。`HlslRewrite.FindAssignmentsWithCallNamed` は右辺が呼び出しそのものの代入しか拾わないので `found 0` で止まる。
+- `HlslRewriteRules.ApplyAllRadialLightingSpaceRules` の 14 アンカーのうち 8 が外れる（シャドウ座標、`inputData.fogCoord` の廃止、`URP_LIGHT_ACCUM3`、`OUTPUT_SH4` が `SampleProbeSHVertex` へ、など）。SimpleLit・BakedLit・Particles・Terrain・SpeedTree・SSAO（`linearDepth`→`eyeDepth`）も一部外れる。Unlit・DepthOnly・DepthNormals 系はアンカーが通る。
+- 実行時 HLSL `Runtime/Sharders/RadialShadowSpace.hlsl` は 1 引数版が前提で、17.7 では `_SURFACE_TYPE_TRANSPARENT` 判定が常に偽になる。fog（`positionCS.w` を eye depth とみなす）も Radial と食い違う。アンカーの更新だけでは済まず、再設計が要る。
+- `EnsurePassFileSidecars` は fork を全部まとめて生成するので、Lit が 1 つ失敗すると、アンカーが通る Unlit なども変換できない。
+- `optional` の置換（SpeedTree の `GetShadowCoord(vertexInput)`、Terrain の fog）は、アンカーが外れても黙ってスキップされ、契約が崩れたまま通る。17.7 対応では required 化か件数検証が要る。
+- Omni は、対応範囲の外の版を `OmniVersionSupport` で検出して警告する（起動時・Omni Manager・切替の直前）。変換は止めない。
 
 ## 版上げの確認表
 

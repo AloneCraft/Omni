@@ -23,6 +23,8 @@ Omniは、非常に小さい尺度から天体規模までの位置・姿勢をL
 
 URPなどのパッケージの版は、このパッケージを作成・検証した環境の版です。別バージョンへ導入する場合は、まず`Verification/Hub.unity`で描画経路を確認してください。
 
+Omniの変換規約はURPのシェーダーのソースを文字列として書き換えるので、規約を検証した版（URP `17.6.x`、Shader Graph `17.6.x`、VFX Graph `17.6.x`、Unity 6000.6系）より新しい版では、書き換え位置が合わずに変換が止まることがあります。Unity 7.0（URP `17.7.0`）は未対応です。URP Package Samplesを切り替えると、LitとParticles Unlitの材質が変換不能になり、診断表示になります（確認した環境では、診断表示になった39件のうち38件）。この状態を早く知らせるため、対応範囲の外の版にOmniを入れると、Editorの起動時に`[Omni]`の警告をConsoleへ1回出し、Omni Managerの通知パネルにも警告を出し続けます。対数への切替の直前にも同じ警告を出します。警告は変換を止めません。
+
 ### ビルド対象（0.1）
 
 RadialのShaderはShader Model 4.5（OpenGL ES 3.1相当）を必要とします。RadialCameraを含むSceneのPlayer buildは、対応外の対象や、Shader Model 4.5未満のGraphics APIを含む設定のときにビルドの開始時に止まります。

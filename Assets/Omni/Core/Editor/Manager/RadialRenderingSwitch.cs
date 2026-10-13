@@ -505,6 +505,8 @@ namespace Omni.Editor.Manager
         private static RadialRenderingSwitchResult TrySwitchProjectToRadial(
             HashSet<Material> materials)
         {
+            OmniVersionSupportNotices.LogBeforeSwitch();
+
             // Project範囲のMaterialはロード済みのEntities Graphics描画にも使われ得るため、
             // Scene範囲と同じ条件でMaterial変更前に止めます。
             if (!Omni.Editor.Build.OmniDotsRadialGuard.TryValidateLoadedScenesForRadial(

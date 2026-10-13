@@ -56,6 +56,7 @@ URP標準の2D Shaderを使う材質は、変換も診断表示もせず標準�
 - Shader Graphの視線の警告（下の「独自Shader、Shader Graph、VFX」）は見た目についての警告で、変換保証とは別です。保証済みのGraph（URP同梱のSpeedTreeのGraphなど）にも出ます。
 - 変換不能: 対数へ変換できませんでした。古い対数版は使わず、その材質は診断表示になり、Player Buildは止まります。Consoleの`[OmniShaderGen]`で外れた箇所を確かめ、URPやVFX Graphの版をOmniの対応範囲に合わせてください。TextMesh Proで「規約は引退しました」と出たときは、TMP Essential Resourcesを取り込み直してください。
 - 「変換保証表を読めません」と出たときは、Omniを入れ直してください。そのあいだ、保証済みの扱いはしません。
+- 変換規約の範囲（URP／Shader Graph／VFX Graphは`17.6.x`、Unityは6000.6系）より新しい版では、Omni Managerの通知パネルに「Omni は、導入されている Unity／パッケージの版を検証していません。」が出ます（詳細に導入版と対応範囲）。同じ警告は、Editorの起動時（版の組み合わせごとに1回）と対数への切替の直前にConsoleへも出ます。範囲より新しい版でURPのシェーダー（Lit、Particles、SSAOなど）の変換が失敗したときは、`[OmniConversion] Unconvertible`の詳細にも、導入版が規約の範囲より新しいことが入ります。警告は変換を止めません。
 - TextMesh ProのShaderLab Shader（TMP_SDFなど）は変換できません。TMP_SDF-URP Lit／UnlitのShader Graphを使うか、`OmniRadialShaderSubstitutes`に代わりのShaderを登録してください。
 - 変換器が 1 つの Pass にもワープを注入できなかった Shader（例: Scene の深度を読む水の Shader）は、生成物が Radial の契約（`_RadialGlobal_UseRadialTransform`）を宣言しません。そのまま切り替えると、切替は完了するのにワープされないまま描かれる（Scene BRG は拒否する）ので、診断表示にします（Material が黄黒の診断Shaderになり、理由に「生成された Radial Shader が契約を宣言していません」が出ます）。Shaders タブの「AI 変換依頼」の判定と合わせて確認してください。
 - 診断表示にした後、Material の Shader を直して再度切り替えると、古い診断の記録は退役します（標準へ戻してから切り替え直さなくても、Player Build が「診断表示が未復元」で止まりません）。直らない（Shader が変わらない）診断は、従来どおり残ります。

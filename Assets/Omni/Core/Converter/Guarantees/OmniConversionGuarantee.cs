@@ -315,7 +315,10 @@ namespace Omni.Converter.Guarantees
             if (verdict.reasons.Count > 0)
             {
                 verdict.kind = OmniConversionVerdictKind.Unconvertible;
-                verdict.detail = NullIfEmpty(evidence.failure);
+                verdict.detail = Join(NullIfEmpty(evidence.failure),
+                    evidence.converterSucceeded
+                        ? null
+                        : OmniVersionSupport.FailureHint(evidence.match, evidence.ruleId, evidence.installedVersion));
                 return verdict;
             }
 

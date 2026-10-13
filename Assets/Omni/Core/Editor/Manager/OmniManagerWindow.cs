@@ -626,6 +626,7 @@ namespace Omni.Editor.Manager
                     : state;
             CollectUnresolvedNotice(in warningState, m_Notices);
             CollectVfxBackendNotice(in state, m_Notices);
+            OmniVersionSupportNotices.Collect(m_Notices);
             OmniConversionGuaranteeNotices.Collect(m_Notices);
             CollectSwitchFailureNotice(m_Notices);
             CollectSceneBrgFailureNotice(m_Notices);

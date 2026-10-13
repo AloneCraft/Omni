@@ -10,4 +10,5 @@ First public release.
 - Omni Samples (`com.omni.rendering.samples`): Quick Start.
 - Omni Demo project: EarthToMoon, SolarSystem and CosmicScale (a Unity project that installs the Core package from the bundled tarball).
 - Requires Unity 6000.6 (URP 17.6, Input System 1.20, Timeline, VFX Graph, Cinemachine, Unity.Mathematics).
+- Newer Unity or URP / Shader Graph / VFX Graph versions than the conversion rules were verified for (for example Unity 7.0 with URP 17.7) are not supported yet. Omni warns about them at editor start (once per version combination), in the Omni Manager notice panel, and before a switch to Radial; when a conversion fails on such a version, the failure detail now says the installed version is newer than the verified range.
 - License: Omni is proprietary software under the Omni Commercial License (`LICENSE.md`, included in each package).
