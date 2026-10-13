@@ -128,6 +128,10 @@ InitTestScene*.unity*
 # Omni Managerで選んだ描画方式（対数モード）。開発リポジトリのSceneは標準状態で保存するため追跡しない。
 /ProjectSettings/Omni/RenderingMode.json
 
+# Machine-local AI tooling config written by unity-mcp / Unity AI Assistant (absolute relay paths)
+/.codex/
+/ProjectSettings/AI.Assistant/
+
 # Omni diagnostic probe output (Temp/ gets cleared by Unity itself, so probes write here instead)
 /ProbeOutput/
 
