@@ -19,6 +19,7 @@
 
 - Standard は変形前の物理位置 `P` を示す。Radial は設定元Cameraの位置 `C` を中心に、`C + F(P - C)` へ対数圧縮した位置を示す。設定元Cameraのギズモ、Standard、Radialを同じScene View視点 `E` から比較し、Radial側の投影で `E` 自体を対数変換しない。
 - 比較用のcamera-relative位置は、Standardが `P - E`、Radialが `F(P - C) - (E - C)` である。`F(P - C) - F(E - C)` は対象より視点距離を強く縮めて画面上の巨大化を起こすため、比較表示では使用しない。
+- 結果として、Radial側の対象は設定元Cameraの近傍（`F(P - C)` が小さい範囲）へ畳まれ、視点 `E` は線形に引かれるため、`E` が `C` から離れるほどRadial側の見かけの大きさは急に小さくなる（実測、LogDepthVerification、`M`≈1、Scene View 1546x1076、彩度の高い画素数: `|E-C|`=0mで約35万、14.6mで約3.3万、50mで約4.3千、100mで約1.2千、300mで約150、1000mで14、2885mで0。探索ON＝自己中心では同じ `E` でも約3.5万で、`E` の位置に依らない）。検証では、`LookAtDirect` が論理Eyeを動かさない点に頼らず、論理Eyeを `TryMoveCamera` で明示してから比較画像を撮る。
 - Shading、Wireframe、対応点の接続線は、同じ `SceneViewRenderContext`、`WarpParameters`、`DrawTransform` から作るcamera-relative packetを使う。表示形式を変えても同じ側の位置と大きさが変わってはならない。
 - `Transform.localToWorldMatrix`、`Camera.transform.position`、`_ObjectToWorld`、`_WarpCamPos` などの巨大な絶対 `float` を比較表示の投影正本にしない。Logicalの差分は仮数・指数のままGPUへ渡し、有限なcamera-relative値にした後だけ投影する。
 - `Camera.nearClipPlane / RadialCamera.nearClip` はRadial曲線の入力倍率 `M` へ影響する。両者を同じ値にすると `M=1` になるが、曲線自体が恒等になるわけではない。また、対象とScene View視点の両方を変換する誤った座標経路はnear値を揃えても修復できない。

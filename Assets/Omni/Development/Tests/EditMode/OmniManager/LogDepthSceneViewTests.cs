@@ -767,6 +767,9 @@ namespace Omni.Editor.Manager.Tests
             float oldSize = view.size;
             bool oldOrtho = view.orthographic;
             bool oldDrawGizmos = view.drawGizmos;
+            bool hasOldEye =
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    view, out Omni.Logical.Position3 oldEye);
             OmniMeshDisplayMode oldStandardDisplay = state.StandardDisplayMode;
             OmniMeshDisplayMode oldRadialDisplay = state.RadialDisplayMode;
             bool oldConnections = state.ConnectionWireEnabled;
@@ -805,6 +808,7 @@ namespace Omni.Editor.Manager.Tests
                 state.RadialDisplayMode = OmniMeshDisplayMode.Shading;
                 state.ConnectionWireEnabled = false;
                 view.LookAtDirect(Vector3.forward * 20f, Quaternion.identity, 20f);
+                PlaceLogicalEyeAtOrigin(view);
                 view.Focus();
 
                 // 写像の S は 1 に固定なので、圧縮の強さは View Scale（M）で変えます。
@@ -816,11 +820,13 @@ namespace Omni.Editor.Manager.Tests
 
                 yield return CaptureSceneView(exploreSmallPath);
                 AssertColoredTargetPixels(exploreSmallPath);
+                AssertIntendedTargetAtCenter(exploreSmallPath);
 
                 driverA.SetViewScale(20f);
                 RadialGlobalRenderSystem.MarkDirty();
                 yield return CaptureSceneView(exploreLargePath);
                 AssertColoredTargetPixels(exploreLargePath);
+                AssertIntendedTargetAtCenter(exploreLargePath);
                 RadialWarpSource exploreSource =
                     RadialGlobalEditorDriver.ResolveDriverForTesting(view.camera);
                 Assert.That(exploreSource.IsSelfCentered, Is.True);
@@ -877,6 +883,7 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(observerSource.IsSelfCentered, Is.False);
                 yield return CaptureSceneView(observerBeforePath);
                 AssertColoredTargetPixels(observerBeforePath);
+                AssertIntendedTargetAtCenter(observerBeforePath);
 
                 cameraB.transform.position = new Vector3(100f, 30f, -20f);
                 RadialGlobalRenderSystem.MarkDirty();
@@ -934,6 +941,11 @@ namespace Omni.Editor.Manager.Tests
                 state.RadialDisplayMode = oldRadialDisplay;
                 state.ConnectionWireEnabled = oldConnections;
                 view.LookAtDirect(oldPivot, oldRotation, oldSize);
+                if (hasOldEye)
+                {
+                    Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                        view, oldEye, oldRotation, !oldExplore);
+                }
                 Object.DestroyImmediate(cameraBObject);
                 RadialGlobalRenderSystem.MarkDirty();
                 view.Repaint();
@@ -1255,6 +1267,9 @@ namespace Omni.Editor.Manager.Tests
             OmniMeshDisplayMode previousStandard = state.StandardDisplayMode;
             OmniMeshDisplayMode previousRadial = state.RadialDisplayMode;
             bool previousConnections = state.ConnectionWireEnabled;
+            bool hasPreviousEye =
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    view, out Omni.Logical.Position3 previousEye);
             string directory = Path.GetFullPath("Temp/OmniLogDepthVerification");
             string normalPath = Path.Combine(directory, "comparison-legacy-normal.png");
             string hiddenPath = Path.Combine(directory, "comparison-legacy-both-none.png");
@@ -1279,6 +1294,7 @@ namespace Omni.Editor.Manager.Tests
                 state.ConnectionWireEnabled = false;
                 view.orthographic = false;
                 view.LookAtDirect(Vector3.forward * 20.0f, Quaternion.identity, 20.0f);
+                PlaceLogicalEyeAtOrigin(view);
                 RadialSceneBatchRendererService.SetMode(RadialSceneBatchBackendMode.Legacy);
                 RadialSceneBatchRendererService.ProcessPendingChanges();
                 RadialGlobalRenderSystem.MarkDirty();
@@ -1290,6 +1306,7 @@ namespace Omni.Editor.Manager.Tests
 
                 yield return CaptureSceneView(normalPath);
                 AssertColoredTargetPixels(normalPath);
+                AssertIntendedTargetAtCenter(normalPath);
                 MeshRenderer[] renderers =
                     Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude);
                 bool[] enabled = new bool[renderers.Length];
@@ -1374,6 +1391,11 @@ namespace Omni.Editor.Manager.Tests
                 view.rotation = previousRotation;
                 view.size = previousSize;
                 view.pivot = previousPivot;
+                if (hasPreviousEye)
+                {
+                    Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                        view, previousEye, previousRotation, previousObserver);
+                }
                 view.maximized = previousMaximized;
                 view.Repaint();
             }
@@ -1468,6 +1490,58 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(source, Is.Not.Null,
                 "Scene Viewの探索テストには、シーン内の設定元RadialCameraが必要です。");
             return source;
+        }
+
+        // LookAtDirectはUnityの視点だけを置き、Omniの論理Eyeは動かしません（前のテストや操作が残した位置のまま）。
+        // 比較表示（客観）のRadial側は、基準カメラCの近傍へ畳んだ世界を視点Eから線形に見る契約なので
+        // （Docs/RadialComparisonDisplay.md）、EがCから数百m以上離れると対象は視野外か1画素未満になり、
+        // 背景だけの画像になります（UB-052。実測: |E-C|=50mで約4千、300mで約150、2885mで0画素）。
+        // 論理Eyeを原点・正面へ明示してから撮ります（兄弟のSelectsStandardAndRadialと同じ配置）。
+        private static void PlaceLogicalEyeAtOrigin(SceneView view)
+        {
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                    view,
+                    Omni.Logical.Position3.Zero,
+                    Quaternion.identity,
+                    preferObserverWarped: true),
+                Is.True);
+            OmniInvariantMonitor.NotifyCameraDiscontinuity(
+                view, "LogDepth fixture camera placement");
+        }
+
+        // 原点から正面を見る配置では、A_Front_Click_1（赤、(0,0,20)）が画面中央に写る
+        // （中央クリックでAを選ぶテストと同じ前提）。遠方の巨大な箱だけが写った画像を通さないよう、
+        // 画面中央の9x9画素が赤であることを確かめる。
+        private static void AssertIntendedTargetAtCenter(string path)
+        {
+            var image = new Texture2D(2, 2, TextureFormat.RGBA32, false, false);
+            try
+            {
+                Assert.That(ImageConversion.LoadImage(image, File.ReadAllBytes(path), false), Is.True);
+                int centerX = image.width / 2;
+                int centerY = image.height / 2;
+                int red = 0;
+                for (int y = centerY - 4; y <= centerY + 4; y++)
+                {
+                    for (int x = centerX - 4; x <= centerX + 4; x++)
+                    {
+                        Color32 pixel = image.GetPixel(x, y);
+                        if (pixel.r - Mathf.Max(pixel.g, pixel.b) >= 100)
+                        {
+                            red++;
+                        }
+                    }
+                }
+
+                Assert.That(red, Is.GreaterThanOrEqualTo(60),
+                    "画面中央にA_Front_Click_1（赤）が写っていません。論理Eyeが原点・正面に無い可能性があります。" +
+                    " red pixels(9x9)=" + red + ", path=" + path);
+            }
+            finally
+            {
+                Object.DestroyImmediate(image);
+            }
         }
 
         private static void AssertColoredTargetPixels(string path)
