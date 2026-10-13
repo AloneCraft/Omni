@@ -123,9 +123,40 @@ namespace Omni.Verification.Editor
             }
         }
 
+        /// <summary>
+        /// 配布の package（レジストリ・tarball・Git）の資産は読み取り専用で、Scene を開いて保存することができません。
+        /// 開こうとすると、Unity は「Opening scene in read-only package」で止まります（Unity 7 は開けません）。
+        /// 埋め込み・ローカルの package と Assets は書き込めます。判定できないときは、開かない側（読み取り専用）に倒します。
+        /// </summary>
+        internal static bool IsInReadOnlyPackage(string assetPath)
+        {
+            if (!assetPath.StartsWith("Packages/", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            try
+            {
+                UnityEditor.PackageManager.PackageInfo info = UnityEditor.PackageManager.PackageInfo.FindForAssetPath(assetPath);
+                return info == null ||
+                       (info.source != UnityEditor.PackageManager.PackageSource.Embedded &&
+                        info.source != UnityEditor.PackageManager.PackageSource.Local);
+            }
+            catch (Exception)
+            {
+                return true;
+            }
+        }
+
         /// <summary>再生成された単一Sceneへ、未配線の場合だけフライカメラと共通操作を保存します。</summary>
         internal static bool InstallTarget(string scenePath, string cameraName)
         {
+            // 復元の対象は、開発プロジェクトで再生成した Scene だけです。配布 package の Scene は読み取り専用で、開けも保存もできません。
+            if (IsInReadOnlyPackage(scenePath))
+            {
+                return false;
+            }
+
             if (AssetDatabase.LoadAssetAtPath<SceneAsset>(scenePath) == null)
             {
                 throw new InvalidOperationException(

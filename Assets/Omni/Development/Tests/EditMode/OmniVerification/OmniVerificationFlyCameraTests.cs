@@ -20,6 +20,28 @@ namespace Omni.Verification.Tests
             .GetMethod("WritePositionDelta", BindingFlags.Instance | BindingFlags.NonPublic);
 
         [Test]
+        public void IsInReadOnlyPackage_TreatsAssetsAsWritableAndRegistryPackagesAsReadOnly()
+        {
+            Assert.That(
+                OmniVerificationFlyCameraSceneInstaller.IsInReadOnlyPackage("Assets/Omni/Core/Verification/Hub.unity"),
+                Is.False);
+            Assert.That(
+                OmniVerificationFlyCameraSceneInstaller.IsInReadOnlyPackage(
+                    "Packages/com.unity.render-pipelines.universal/package.json"),
+                Is.True);
+        }
+
+        [Test]
+        public void InstallTarget_DoesNotOpenASceneInAReadOnlyPackage()
+        {
+            // 読み取り専用 package の Scene は、開かず（Unity 7 は開けず、他の Unity は確認ダイアログで止まる）、存在の検査より先に false を返す
+            Assert.That(
+                OmniVerificationFlyCameraSceneInstaller.InstallTarget(
+                    "Packages/com.unity.render-pipelines.universal/Runtime/DoesNotExist.unity", "Main Camera"),
+                Is.False);
+        }
+
+        [Test]
         public void NativeCamera_PositionDeltaWritesUnityTransform()
         {
             var owner = new GameObject("Verification fly native camera");

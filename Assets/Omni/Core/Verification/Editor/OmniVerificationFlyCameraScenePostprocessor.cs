@@ -27,6 +27,12 @@ namespace Omni.Verification.Editor
                 return;
             }
 
+            // 配布 package（読み取り専用）の取り込みでは何もしない。Scene を開こうとすると、Unity が確認のダイアログで止まる（Unity 7 は開けない）。
+            if (OmniVerificationFlyCameraSceneInstaller.IsInReadOnlyPackage(MoonSurfaceScenePath))
+            {
+                return;
+            }
+
             s_InstallQueued = true;
             EditorApplication.delayCall += InstallMoonSurfaceCamera;
         }
