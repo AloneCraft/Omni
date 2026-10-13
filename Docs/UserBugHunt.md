@@ -30,12 +30,12 @@
 
 | 項目 | 値 |
 |---|---|
-| 発見 | 50（UB-001〜UB-050。UB-024〜UB-040は2026-10-13に`qa/`から統合し、表と詳細節へ移した。`qa/`はBugの状態を持たない） |
+| 発見 | 52（UB-001〜UB-052。UB-051／UB-052は2026-10-13の実行枠QA-20261013-R2で追加。UB-024〜UB-040は2026-10-13に`qa/`から統合し、表と詳細節へ移した。`qa/`はBugの状態を持たない） |
 | Fixed(Unverified) | 1（UB-046: 原文3件を修正しテスト11/11、実画面は未観測＝未検証項目20。UB-023は2026-10-13の統合でVerifiedへ変更し、詳細節に注記（d435ef04での検証、現行94515a40では未確認）。UB-017〜UB-022は09-15に確認しVerified |
 | Verified | 44（UB-001〜UB-006、UB-011、UB-013〜UB-045（UB-046を除く）、UB-047〜UB-050。UB-024〜UB-040とUB-050は2026-10-13の統合で追加（UB-024〜UB-040はqa/state.jsonの2026-09-15記録）。全て実画面または実機計測＋自動テストで確認。UB-044段2だけは単体テストのみ＝未検証項目17） |
 | Blocked | 2（UB-007／UB-008：一度だけ発生し再現せず） |
 | Closed | 1（UB-012：対象消滅。Saturnデモは48464b5cで削除済み、2026-10-13にユーザー判断） |
-| 未修正Bug | UB-007、UB-008（再現待ち）、UB-009、UB-010（仕様は決定済み。実装は未着手）、UB-046（Fixed(Unverified)） |
+| 未修正Bug | UB-007、UB-008（再現待ち）、UB-009、UB-010（仕様は決定済み。実装は未着手）、UB-046（Fixed(Unverified)）、UB-051、UB-052（原因調査中） |
 | 最後に作業していたBug | **18:23時点: UB-049をVerified（標準描画の実機で、離れても警告なし・近づき切っても表面が欠けない）。自己中心Radialの実機は未実施。** **18:21時点: UB-049を修正しFixed(Unverified)（利用者の判断「当たった面まで」。途中でNear Clipで表面が消える問題と、余白内から離れる失敗を実機で見つけてテストで再現し修正。テスト26/26、ゲート130/44）。小球の修正後の実機確認は利用者の操作中のため待ち。`OmniSceneNavigationGestureRouter.cs`は`A58DC041…`。** **17:56時点: UB-049（ホイールの接近が対象の外接球＝境界ボックスの対角線の球で止まり、球では実表面の約27%手前で頭打ち）を発見・記録。どこまで近づけるかは製品の挙動の選択なので利用者に確認中。** **17:48時点: 標準描画の中ボタンPanは正常、Unity標準Panへの委譲は設計どおり（検証結果96）。** **17:41時点: 標準描画・上限で離れた姿勢でのAlt+左ドラッグ（Orbit）は正常（検証結果95）。その撮影でUB-048（離した後もNavigator行が"dragging"のまま）を発見・修正し、修正前15/1→16/16、ゲート130/44、実機で"completed"へ変わることを確認しVerified。`OmniSceneOverlay.cs`は`62740481…`。** **17:27時点: UB-047をVerified（実機で内側は警告なし、10,093m以降は警告あり）。** **17:22時点: UB-047（標準描画で実座標圏（視点）の内側なのに「floatで表現できません」と警告）を発見・修正。修正前8/1→9/9、ゲート130/44、実機で内側の警告が消えた。外側で警告が出ることの実機確認は利用者の操作中のため待ち。`SceneViewViewportController.cs`は`E088090A…`。** **17:09時点: 同じ対象でFを続けて押す切替を実機で確認し正常（検証結果93）。次は標準描画でホイールで上限2500mを超えて離れる操作を探索。** **17:05時点: UB-045をVerified（原文とja.poのずれ13件を修正、検出テストと未翻訳110件の許可リストを追加、修正前10/1→11/11、実出力で日本語を確認）。UB-046（`Transform.cs`の文言に完全修飾名）を修正しFixed(Unverified)。ja.poは`84806F76…`、`Transform.cs`は`FD20AB0E…`。** **16:50時点: UB-043をVerified（上限を超えるフレーミングで、標準描画は対象の中心を保つ。修正前23/1→25/25、ゲート130/44、実機で5000mのpivot=(0,0,5000)が2回とも同一）。状態バーの警告の出所を調べてUB-045（移動拒否の警告の翻訳漏れ）を発見・記録。`SceneViewViewportController.cs`は`F7E83B98…`。** **16:35時点: UB-044段2（標準描画で暴走deltaを棄却したときも物理pivotを正本へ戻す）を修正、単体テスト34/1→35/35・ゲート130/44。次はUB-043（上限を超えるフレーミングで中心を保つ）。** **16:30時点: UB-041（Verified、Focus収束待ちを時間基準に）・UB-044（Verified、標準描画のF／ダブルクリックを論理Fへ）・UB-042（Verified、論理Fの形へ置換）。残りはUB-044段2（暴走deltaの拒否時の一致）とUB-043（中心を保つ）。作業ツリーの`SceneViewViewportController.cs`は`0A013D13…`、`OmniInvariantMonitor.cs`は`9D2E164F…`、一時診断・一時テストは除去済み。** 以下は16:05時点の記録: **UB-041〜UB-044（2026-09-15 16:05時点）**: UB-042（標準描画のScene ViewのFが効かない）はVerified。UB-041（標準描画のフレーミング補間中の誤警告）は修正の試みが時間切れの別の誤警告になり未完了（試みは`scratchpad/SceneViewViewportController.with-ub041-attempt.cs`へ退避し、作業ツリーはUB-041修正前の版`CC6BEAAC…`、テストファイルは試みのテスト入りのままで2件失敗する状態）。計測で、Scene ViewのRepaintは約13〜22msごと、sizeの補間は遠→近で10 Repaint（約0.17秒）でも終わらず、pivotだけの補間は約0.48秒・約37 Repaintと分かった。UB-044（標準描画でフレーミングの大きな移動が拒否され論理位置が取り残される、High）の根本原因をコードで確定（A/BでUB-041の試みとは無関係）。UB-043は利用者の判断「対象の中心を保って近づく」。一時診断は除去済み（`OmniInvariantMonitor.cs`は`22744F7A…`に復元、Unityでの再コンパイルは未実施）。本体UnityのScene Viewは論理位置が約52mずれた状態。 それより前: UB-023（2026-09-15。位置欄の不正な入力で警告がすぐ消え、Consoleに誤った内容が出る不具合を修正。Enter確定・欄外クリック確定で警告が残ることは実機で確認。08:21の実機で「編集しても警告が消えない」欠陥を見つけ、警告行をその場で書き直す形に修正（単体テスト・ゲートまで）。修正後の実機確認は、利用者の操作中と並行セッションのQA実行（同じUnity、10:01〜13:57）のため本ログでは行っていない）。14:23に、誤って削除された本ログを利用者の指示で再構成した（検証結果87）。その前にUB-022、UB-021（いずれもVerified）。詳細は「2026-09-15 作業記録」節 |
 | 次に行うべき操作 | **(17:05) 未検証項目17・20・21、新しい探索→片付け** 以下は16:50の記録: **(16:50) UB-045の範囲を確かめて直す（ja.poは並行セッションの未コミット差分があるので該当msgidだけ）→未検証項目17〜19→片付け（一時措置T-003の浮動ウィンドウ「ヒエラルキー」を閉じる、`EarthToMoonStandardComparison`を利用者が手動で開き直す）。** 以下は16:35までの手順（(A)は16:46に完了）: **(A) UB-044→UB-041→UB-043の順に直す**: 方針は「標準描画のF／FrameSelectedもOmniの論理フレーミング（正本を先に書き物理pivotを正本から作る経路。`Docs/SceneViewNavigation.md` 18行の近距離・全体の切替もこの経路の挙動）へ置き換える」。未確定の技術事項は、標準描画でpivotを一度に置きsizeだけ補間する方法（`sceneView.pivot`のsetterが補間を止めるかをEditModeテストで観測、または公開の`LookAtDirect`で補間なしにする）と、監視の収束待ちの上限を実測に基づく有限の値へ改めること。 **(B) 片付け**: 一時措置T-003（浮動ウィンドウ「ヒエラルキー」）を閉じる、`EarthToMoonStandardComparison`を手動で開き直す（利用者）、ずれた論理位置の復旧。 それより前の手順: 「2026-09-15 作業記録」節の**未検証項目**の順に実施: (1) **利用者の回答済み**: ハンドル回転は既に「ローカル」に戻っていた（操作不要、検証結果83）。キー入力・RadialCameraの一時選択・シーン切替はいずれも許可 (2) **分担の確認**: 並行セッションがBug Huntを`qa/`（`handoff.md`・`state.json`・`history.jsonl`、UB-023〜UB-036）で進めている。UB-023の実機確認はそちらでVERIFIED。本ログ側で採用するなら証跡`ub023-*.png`を確かめる。同じUnityを使うので、次の実機操作の前に並行セッションの実行枠が終わっていることを`qa/handoff.md`で確かめる（検証結果88） (3) シーン切替→UB-007（`open-logical-transform-scene`で初回選択）→UB-008（RadialCameraを含み自動化で開けるシーン。`EarthToMoonStandardComparison`とLogicalTransformにはRadialCameraが無い＝検証結果83）。`EarthToMoonStandardComparison`は自動化で開き直せないので最後に手動で戻す必要がある (4) 持ち越し: Omni Manager「放射を適用」と標準⇄対数切替（ユーザー承認待ち）、EarthToMoonデモ50〜55秒のガタつき（他AIの修正待ち）、UB-009／010／012、デモ／プロジェクト側のCS0618（並行セッションの担当）。※利用者がEditorを操作中はSendInputの実験を控える。Enter確定後のOverlayの欄は青枠でも文字入力を受けていないことがあり、文字キーはScene Viewのショートカットになり得る。QAスクリプトで「-」「.」は名前付きキー`minus`／`period` |
 
@@ -271,6 +271,8 @@
 
 | ID | Severity | 状態 | Scene | 機能 | 症状（要約） |
 |---|---|---|---|---|---|
+| UB-052 | Medium | READY | LogDepthVerification（比較表示、標準None＋Radial Shading） | Scene View 比較表示（Standard=None時のRadial描画）／画像テストの対象確認 | 標準表示をNone、Radial表示をShadingにすると、Scene Viewに対象が描画されず空と地面だけになる。テストの比較画像が背景だけで一致し「差が出るはず」の確認に失敗する（2テスト）。テスト側の対象確認は青い空を対象として数えるため、背景だけの画像を通す |
+| UB-051 | Medium | READY | 自己中心Radialの透視（512m表面） | Scene Viewのホバー対象（`OmniSceneHover`）／中ボタンパン | 中ボタンのパンが終わった後、ホバー対象が空のままになる（待ちを最大1秒に延ばしても戻らない）。パン自体の位置合わせは1px以内で合格している |
 | UB-050 | High | Verified | 全Scene（CosmicScale・CosmicHierarchyで観測） | Scene View 視点の画角同期（`SceneViewViewportController.SyncFieldOfView`）／Omni Overlayの透視・平行投影の欄 | 基準カメラへ視点を合わせると画角が3°以下になり、Unityが透視のまま平行投影で描く。Overlayが平行投影用の欄を出し、Scene Viewに天体が写らなくなる。合わせるたびに設定が小さくなって戻れない |
 | UB-049 | Medium | Verified | LogicalTransform（標準描画、RadialCamera未選択）。Rendererを持つ対象すべて | ホイールの接近（`OmniApproachDriver.ResolveAnchoredApproachEye`）／対象の直径（`TryResolveRendererEnvelope`） | 半径1000mの球にカーソルを合わせてホイールで近づくと、実際の表面の約730m手前（半径の約27%）で接近が止まり、それ以上近づけない。対象の大きさを境界ボックスの8頂点を包む球（球なら√3倍）で扱っているため |
 | UB-048 | Low | Verified | LogicalTransform（標準描画、RadialCamera未選択）。全Scene共通の表示 | Omni Overlayの「Navigator:」行（`BuildNavigationStatus`）／`OmniSceneNavigationGestureRouter`の診断 | Alt+左ドラッグ（Orbit）を終えてマウスを離しても、Overlayが「Navigator: Orbit: logical pivot (dragging)」のまま残り、操作が続いているように見える（視点を動かすまで更新されない） |
@@ -669,6 +671,36 @@
   - `CachedGridReplayResultIsNotDiscarded`（`OmniEditorSpatialBoundary`が`RenderCached`の戻り値を捨てず判定へ渡すソース契約。**修正前のコードで失敗することを実測済み**）
     - 当初は「行頭が`OmniGridDepthRenderer.RenderCached(`で始まる行が無いこと」で判定していたが、製品コードの折り返しを誤検出して失敗した。判定を「呼び出しの直前が`=`／`(`／`,`／`return`のいずれかで終わる＝戻り値が消費されている」へ変更し、行の折り返し位置に依存しないようにした。
   - 挙動テストにしなかった理由: 再現には実Scene View Camera・GPU Mesh・Repaintの3つが必要で、EditModeから再構成すると検証対象より足場の方が壊れやすい（`LogDepthSceneViewTests`が環境要因で失敗している前例がある）。代わりに実機で`replayResubmits`を観測した。
+
+### UB-051 中ボタンのパンが終わった後、ホバー対象が空のままになる
+- 発見: 2026-10-13 QA-20261013-R2（`LogDepthSceneViewTests` クラス全体を現在版で実行した際の失敗の分類）
+- 対象機能: `OmniSceneHover`（パン終了後の再判定）、`OmniSceneNavigationGestureRouter`（パン開始時の `Pin`、終了時の `Unpin`）
+- Severity: Medium（Scene View のホバー輪郭が、パンの後に出ない）
+- 状態: READY（原因は未特定。調査を継続する）
+- 再現手順: ホスト経由で1件だけ実行する。`Tools/Invoke-OmniGalaxyExternalInput.ps1 -Command run-editmode-tests:Omni.Editor.Manager.Tests.LogDepthSceneViewTests.Demo_ExternalPointerHoverAndSurfacePanSynchronize512mSurface`。4回続けて失敗した。クラス全体をホスト無しで流すと、外部入力の応答がタイムアウトして別の失敗になるため、判断の根拠にならない（実行方法の問題）
+- Expected: パン完了後、ホバー対象が元の対象になる（`OmniSceneHover.TryGetTarget` が true）
+- Actual: 失敗位置は `LogDepthSceneViewTests.cs` の中ボタンパン検証の最後の確認（`TryGetTarget`、2660行）。その前のパン位置の誤差1px以内の確認は通過している
+- 事実: 最後の合格は 2026-10-10（`Docs/CurrentWork.md` に、15回連続合格の記録がある）。それ以降に関係するコミットは 04bdd3e4（外部ObserverのMMB Pan）、6eaade48（ホイール接近と自由飛行）、e4d2176d（アセット再編）。`OmniSceneHover.cs` 自体は 2026-10-02 以降、中身を変えていない
+- 否定された仮説（1回目の試行）: 「テストがパン後に固定3フレームだけ待つため、静止後の再判定（0.12秒）に間に合わない」。待ちを再判定が起きるまで最大1秒にして実行しても、同じ位置で失敗した（試験の変更は元に戻した）
+- 未検証の仮説: (1) パン終了後に `PointerOverSceneCanvas` が false のままになる、(2) 再判定が `IsNavigating`（`FlightWasFlying` など）で止まり続ける、(3) `Pin` の対象が空（`anchor.Target` が GameObject でない）で、解除後も戻らない
+- 次の手順: `OmniSceneHover` の状態（`Pinned`、`PointerOverSceneCanvas`、`Invalidated`、`RefreshPending`、`IsNavigating` の内訳）を失敗時に出す観測を、テスト側から追加して原因を絞る。それでも決まらなければ、隔離ワークツリーで 04bdd3e4 の前後を比べる
+- 証跡: `TestResults/UserBugHunt/20261013/logdepth-class-full-r2.xml`
+
+### UB-052 標準表示を None にすると、Radial 表示も描画されず、画像テスト2件が背景だけで失敗する
+- 発見: 2026-10-13 QA-20261013-R2（`LogDepthSceneViewTests` クラス全体の失敗の分類）
+- 対象機能: Scene View の比較表示（`StandardDisplayMode=None`、`RadialDisplayMode=Shading`）、画像テストの対象確認 `AssertColoredTargetPixels`
+- Severity: Medium
+- 状態: READY（原因は未特定。調査を継続する）
+- 対象テスト: `Demo_ReferenceCameraComparison_BothNoneHidesLegacyWithoutHierarchyMutation`、`Demo_RadialCameraSelectionIsSeparatedInGpuSceneView`
+- 再現手順: 単体で実行する（`run-editmode-tests:Omni.Editor.Manager.Tests.LogDepthSceneViewTests.<名前>`）。ホスト無し・ホスト経由のどちらでも、各2回以上、同じ失敗になる
+- Expected: 隠す前の画像に対象が描画され、隠した後の画像との比較で差が出る（`pass=false`）
+- Actual: 比較する2枚の画像が完全に同一（差の画素数 0〜2/1,663,496）。画像は空と地面だけで、対象が描画されていない（`Temp/OmniLogDepthVerification/comparison-legacy-normal.png`）。同じ Scene で合格するテスト（`Demo_ReferenceCameraComparison_SelectsStandardAndRadial`）の画像（`comparison-Legacy-radial-selected.png`）には、赤い立方体、緑の棒、壁が描画されている
+- 事実（テストの欠陥）: `AssertColoredTargetPixels` は、青が優勢な画素を「対象」と数える。青い空だけでも条件を満たすため、背景だけの画像を通す。AGENTS.md の「背景だけが一致する画像を合格の証拠にしない」に反する
+- 事実（履歴）: `Demo_RadialCameraSelectionIsSeparatedInGpuSceneView` は 2026-09-15 12:13 に合格、2026-09-22 16:16 以降は失敗が続く（`TestResults/FlyContextLease/20260922-resume/`、`TestResults/Reorg/`、今回）。`Demo_ReferenceCameraComparison_BothNone…` は 2026-09-22 の結果以降、すべて失敗。`Docs/CurrentWork.md` の UPGRADE-006 は別の症状（画像が同じはずなのに違う）で、今回とは逆
+- 否定された仮説（1回目の試行）: 「Editor が背面にあり、Scene View が再描画されない」。前面化するホスト経由で実行しても、同じ結果だった
+- 未検証の仮説: 2026-09-21〜22 のコミット（cde6a036「None の抑止をカメラ単位に限定」、40ea0b27「Radial 比較の視点空間の投影を修正」）で、標準表示を None にしたとき Radial 表示まで描画されなくなった
+- 次の手順: (1) テスト側の対象確認を、背景色を除外する形に直す（失敗の位置を正しくする）、(2) 隔離ワークツリーで cde6a036 の前後を比べる。共有 Editor では二分探索できない
+- 証跡: `TestResults/UserBugHunt/20261013/logdepth-class-full-r2.xml`
 
 ### UB-050 透視のScene Viewなのに、Overlayが平行投影用の欄を出し、Scene Viewに何も写らない
 - 発見: 2026-10-05（ユーザー報告。CosmicHierarchyを開いたScene ViewのOmni Overlayに「対数グリッド」「データ型 Logic」が出て、RadialCamera・視点の欄が消え、Scene Viewが空）
