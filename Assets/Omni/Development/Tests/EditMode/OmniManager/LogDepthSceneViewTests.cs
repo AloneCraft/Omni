@@ -2657,11 +2657,45 @@ namespace Omni.Editor.Manager.Tests
                 Is.LessThanOrEqualTo(1f),
                 "External MMB expected=" + expected + ", actual=" + actual +
                 ", evidence=" + report);
-            Assert.That(OmniSceneHover.TryGetTarget(view, out GameObject hovered), Is.True);
+            Assert.That(
+                OmniSceneHover.TryGetTarget(view, out GameObject hovered), Is.True,
+                "UB-051 diag: " + DescribeHoverForDiagnostics(view, state));
             Assert.That(hovered, Is.SameAs(expectedTarget));
             TestContext.WriteLine(
                 "External hover=" + hoverReport + "; MMB error=" + error +
                 ", evidence=" + report);
+        }
+
+        /// <summary>UB-051の一時観測: ホバー状態と、再判定を止める条件の内訳を文字列にします。</summary>
+        private static string DescribeHoverForDiagnostics(SceneView view, OmniViewState state)
+        {
+            var text = new System.Text.StringBuilder();
+            text.Append("gestureActive=").Append(OmniSceneNavigationGestureRouter.IsGestureActive(view));
+            text.Append(", wheelBurst=").Append(OmniSceneNavigationGestureRouter.IsWheelBurstActive(view));
+            text.Append(", spaceLook=").Append(OmniSpaceLookDriver.IsActive(view));
+            text.Append(", flightWasFlying=").Append(state != null && state.FlightWasFlying);
+            text.Append(", overlayVisible=")
+                .Append(OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(view));
+            FieldInfo statesField = typeof(OmniSceneHover).GetField(
+                "States", BindingFlags.NonPublic | BindingFlags.Static);
+            if (statesField?.GetValue(null) is System.Collections.IDictionary states &&
+                states.Contains(view))
+            {
+                object hoverState = states[view];
+                foreach (FieldInfo field in hoverState.GetType().GetFields(
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                {
+                    object value = field.GetValue(hoverState);
+                    text.Append(", ").Append(field.Name).Append('=')
+                        .Append(value == null ? "null" : value.ToString());
+                }
+            }
+            else
+            {
+                text.Append(", hoverState=none");
+            }
+
+            return text.ToString();
         }
 
         /// <summary>Logical位置の現在GUI座標が期待値から1px以内であることを検証します。</summary>
