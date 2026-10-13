@@ -30,11 +30,12 @@
 
 | 項目 | 値 |
 |---|---|
-| 発見 | 32（UB-001〜UB-023、UB-041〜UB-049。UB-024〜UB-040は並行セッションの`qa/`が使用） |
-| Fixed(Unverified) | 2（UB-046: 原文3件を修正しテスト11/11、実画面は未観測＝未検証項目20。UB-023: Enter確定経路は実機で確認済み。09-15 08:21の実機確認で「文字を編集しても視点が止まっていると警告が消えない」欠陥が見つかり`ClearCoordinateInputError`で修正（修正前Fail／修正後Pass・ゲート130/130）。残りは修正後の実機確認と角度欄の実機確認。並行セッションが`qa/handoff.md`でVERIFIEDと記録済み（本ログでは証跡未確認、検証結果88））。UB-017〜UB-022は09-15に確認しVerified |
-| Verified | 25（UB-001〜UB-006、UB-011、UB-013〜UB-022、UB-041〜UB-045、UB-047〜UB-049。全て実画面または実機計測＋自動テストで確認。UB-044段2だけは単体テストのみ＝未検証項目17） |
+| 発見 | 50（UB-001〜UB-050。UB-024〜UB-040は2026-10-13に`qa/`から統合し、表と詳細節へ移した。`qa/`はBugの状態を持たない） |
+| Fixed(Unverified) | 1（UB-046: 原文3件を修正しテスト11/11、実画面は未観測＝未検証項目20。UB-023は2026-10-13の統合でVerifiedへ変更し、詳細節に注記（d435ef04での検証、現行94515a40では未確認）。UB-017〜UB-022は09-15に確認しVerified |
+| Verified | 44（UB-001〜UB-006、UB-011、UB-013〜UB-045（UB-046を除く）、UB-047〜UB-050。UB-024〜UB-040とUB-050は2026-10-13の統合で追加（UB-024〜UB-040はqa/state.jsonの2026-09-15記録）。全て実画面または実機計測＋自動テストで確認。UB-044段2だけは単体テストのみ＝未検証項目17） |
 | Blocked | 4（UB-007／UB-008：一度だけ発生し再現せず。UB-009／UB-010：仕様・設計判断待ち） |
-| 未修正Bug | UB-007、UB-008（再現待ち）、UB-009、UB-010（判断待ち） |
+| NEEDS_HUMAN | 1（UB-012：フォントとライセンスの判断待ち。以前のClosedは撤回） |
+| 未修正Bug | UB-007、UB-008（再現待ち）、UB-009、UB-010、UB-012（判断待ち）、UB-046（Fixed(Unverified)） |
 | 最後に作業していたBug | **18:23時点: UB-049をVerified（標準描画の実機で、離れても警告なし・近づき切っても表面が欠けない）。自己中心Radialの実機は未実施。** **18:21時点: UB-049を修正しFixed(Unverified)（利用者の判断「当たった面まで」。途中でNear Clipで表面が消える問題と、余白内から離れる失敗を実機で見つけてテストで再現し修正。テスト26/26、ゲート130/44）。小球の修正後の実機確認は利用者の操作中のため待ち。`OmniSceneNavigationGestureRouter.cs`は`A58DC041…`。** **17:56時点: UB-049（ホイールの接近が対象の外接球＝境界ボックスの対角線の球で止まり、球では実表面の約27%手前で頭打ち）を発見・記録。どこまで近づけるかは製品の挙動の選択なので利用者に確認中。** **17:48時点: 標準描画の中ボタンPanは正常、Unity標準Panへの委譲は設計どおり（検証結果96）。** **17:41時点: 標準描画・上限で離れた姿勢でのAlt+左ドラッグ（Orbit）は正常（検証結果95）。その撮影でUB-048（離した後もNavigator行が"dragging"のまま）を発見・修正し、修正前15/1→16/16、ゲート130/44、実機で"completed"へ変わることを確認しVerified。`OmniSceneOverlay.cs`は`62740481…`。** **17:27時点: UB-047をVerified（実機で内側は警告なし、10,093m以降は警告あり）。** **17:22時点: UB-047（標準描画で実座標圏（視点）の内側なのに「floatで表現できません」と警告）を発見・修正。修正前8/1→9/9、ゲート130/44、実機で内側の警告が消えた。外側で警告が出ることの実機確認は利用者の操作中のため待ち。`SceneViewViewportController.cs`は`E088090A…`。** **17:09時点: 同じ対象でFを続けて押す切替を実機で確認し正常（検証結果93）。次は標準描画でホイールで上限2500mを超えて離れる操作を探索。** **17:05時点: UB-045をVerified（原文とja.poのずれ13件を修正、検出テストと未翻訳110件の許可リストを追加、修正前10/1→11/11、実出力で日本語を確認）。UB-046（`Transform.cs`の文言に完全修飾名）を修正しFixed(Unverified)。ja.poは`84806F76…`、`Transform.cs`は`FD20AB0E…`。** **16:50時点: UB-043をVerified（上限を超えるフレーミングで、標準描画は対象の中心を保つ。修正前23/1→25/25、ゲート130/44、実機で5000mのpivot=(0,0,5000)が2回とも同一）。状態バーの警告の出所を調べてUB-045（移動拒否の警告の翻訳漏れ）を発見・記録。`SceneViewViewportController.cs`は`F7E83B98…`。** **16:35時点: UB-044段2（標準描画で暴走deltaを棄却したときも物理pivotを正本へ戻す）を修正、単体テスト34/1→35/35・ゲート130/44。次はUB-043（上限を超えるフレーミングで中心を保つ）。** **16:30時点: UB-041（Verified、Focus収束待ちを時間基準に）・UB-044（Verified、標準描画のF／ダブルクリックを論理Fへ）・UB-042（Verified、論理Fの形へ置換）。残りはUB-044段2（暴走deltaの拒否時の一致）とUB-043（中心を保つ）。作業ツリーの`SceneViewViewportController.cs`は`0A013D13…`、`OmniInvariantMonitor.cs`は`9D2E164F…`、一時診断・一時テストは除去済み。** 以下は16:05時点の記録: **UB-041〜UB-044（2026-09-15 16:05時点）**: UB-042（標準描画のScene ViewのFが効かない）はVerified。UB-041（標準描画のフレーミング補間中の誤警告）は修正の試みが時間切れの別の誤警告になり未完了（試みは`scratchpad/SceneViewViewportController.with-ub041-attempt.cs`へ退避し、作業ツリーはUB-041修正前の版`CC6BEAAC…`、テストファイルは試みのテスト入りのままで2件失敗する状態）。計測で、Scene ViewのRepaintは約13〜22msごと、sizeの補間は遠→近で10 Repaint（約0.17秒）でも終わらず、pivotだけの補間は約0.48秒・約37 Repaintと分かった。UB-044（標準描画でフレーミングの大きな移動が拒否され論理位置が取り残される、High）の根本原因をコードで確定（A/BでUB-041の試みとは無関係）。UB-043は利用者の判断「対象の中心を保って近づく」。一時診断は除去済み（`OmniInvariantMonitor.cs`は`22744F7A…`に復元、Unityでの再コンパイルは未実施）。本体UnityのScene Viewは論理位置が約52mずれた状態。 それより前: UB-023（2026-09-15。位置欄の不正な入力で警告がすぐ消え、Consoleに誤った内容が出る不具合を修正。Enter確定・欄外クリック確定で警告が残ることは実機で確認。08:21の実機で「編集しても警告が消えない」欠陥を見つけ、警告行をその場で書き直す形に修正（単体テスト・ゲートまで）。修正後の実機確認は、利用者の操作中と並行セッションのQA実行（同じUnity、10:01〜13:57）のため本ログでは行っていない）。14:23に、誤って削除された本ログを利用者の指示で再構成した（検証結果87）。その前にUB-022、UB-021（いずれもVerified）。詳細は「2026-09-15 作業記録」節 |
 | 次に行うべき操作 | **(17:05) 未検証項目17・20・21、新しい探索→片付け** 以下は16:50の記録: **(16:50) UB-045の範囲を確かめて直す（ja.poは並行セッションの未コミット差分があるので該当msgidだけ）→未検証項目17〜19→片付け（一時措置T-003の浮動ウィンドウ「ヒエラルキー」を閉じる、`EarthToMoonStandardComparison`を利用者が手動で開き直す）。** 以下は16:35までの手順（(A)は16:46に完了）: **(A) UB-044→UB-041→UB-043の順に直す**: 方針は「標準描画のF／FrameSelectedもOmniの論理フレーミング（正本を先に書き物理pivotを正本から作る経路。`Docs/SceneViewNavigation.md` 18行の近距離・全体の切替もこの経路の挙動）へ置き換える」。未確定の技術事項は、標準描画でpivotを一度に置きsizeだけ補間する方法（`sceneView.pivot`のsetterが補間を止めるかをEditModeテストで観測、または公開の`LookAtDirect`で補間なしにする）と、監視の収束待ちの上限を実測に基づく有限の値へ改めること。 **(B) 片付け**: 一時措置T-003（浮動ウィンドウ「ヒエラルキー」）を閉じる、`EarthToMoonStandardComparison`を手動で開き直す（利用者）、ずれた論理位置の復旧。 それより前の手順: 「2026-09-15 作業記録」節の**未検証項目**の順に実施: (1) **利用者の回答済み**: ハンドル回転は既に「ローカル」に戻っていた（操作不要、検証結果83）。キー入力・RadialCameraの一時選択・シーン切替はいずれも許可 (2) **分担の確認**: 並行セッションがBug Huntを`qa/`（`handoff.md`・`state.json`・`history.jsonl`、UB-023〜UB-036）で進めている。UB-023の実機確認はそちらでVERIFIED。本ログ側で採用するなら証跡`ub023-*.png`を確かめる。同じUnityを使うので、次の実機操作の前に並行セッションの実行枠が終わっていることを`qa/handoff.md`で確かめる（検証結果88） (3) シーン切替→UB-007（`open-logical-transform-scene`で初回選択）→UB-008（RadialCameraを含み自動化で開けるシーン。`EarthToMoonStandardComparison`とLogicalTransformにはRadialCameraが無い＝検証結果83）。`EarthToMoonStandardComparison`は自動化で開き直せないので最後に手動で戻す必要がある (4) 持ち越し: Omni Manager「放射を適用」と標準⇄対数切替（ユーザー承認待ち）、EarthToMoonデモ50〜55秒のガタつき（他AIの修正待ち）、UB-009／010／012、デモ／プロジェクト側のCS0618（並行セッションの担当）。※利用者がEditorを操作中はSendInputの実験を控える。Enter確定後のOverlayの欄は青枠でも文字入力を受けていないことがあり、文字キーはScene Viewのショートカットになり得る。QAスクリプトで「-」「.」は名前付きキー`minus`／`period` |
 
@@ -270,6 +271,7 @@
 
 | ID | Severity | 状態 | Scene | 機能 | 症状（要約） |
 |---|---|---|---|---|---|
+| UB-050 | High | Verified | 全Scene（CosmicScale・CosmicHierarchyで観測） | Scene View 視点の画角同期（`SceneViewViewportController.SyncFieldOfView`）／Omni Overlayの透視・平行投影の欄 | 基準カメラへ視点を合わせると画角が3°以下になり、Unityが透視のまま平行投影で描く。Overlayが平行投影用の欄を出し、Scene Viewに天体が写らなくなる。合わせるたびに設定が小さくなって戻れない |
 | UB-049 | Medium | Verified | LogicalTransform（標準描画、RadialCamera未選択）。Rendererを持つ対象すべて | ホイールの接近（`OmniApproachDriver.ResolveAnchoredApproachEye`）／対象の直径（`TryResolveRendererEnvelope`） | 半径1000mの球にカーソルを合わせてホイールで近づくと、実際の表面の約730m手前（半径の約27%）で接近が止まり、それ以上近づけない。対象の大きさを境界ボックスの8頂点を包む球（球なら√3倍）で扱っているため |
 | UB-048 | Low | Verified | LogicalTransform（標準描画、RadialCamera未選択）。全Scene共通の表示 | Omni Overlayの「Navigator:」行（`BuildNavigationStatus`）／`OmniSceneNavigationGestureRouter`の診断 | Alt+左ドラッグ（Orbit）を終えてマウスを離しても、Overlayが「Navigator: Orbit: logical pivot (dragging)」のまま残り、操作が続いているように見える（視点を動かすまで更新されない） |
 | UB-047 | Low | Verified | LogicalTransform（標準描画、RadialCamera未選択） | Omni Overlayの状態欄（`BuildPrecisionWarning`／`IsPositionRepresentable`） | 標準描画で原点から約9.7km（実座標圏（視点）10,000mの内側）にいるのに「⚠ この位置はfloatで表現できません（実座標圏（視点）の外）」と警告される。判定が「pivotまでの距離＋カメラ距離」という仮想ビューポートのピン留め条件で、標準描画の実際（ピン留めしない、カメラも10,000m内）と合わない |
@@ -279,7 +281,24 @@
 | UB-043 | Medium | Verified | LogicalTransform（標準描画、RadialCamera未選択） | フレーミング（F／Hierarchyダブルクリック）／`ClampCameraDistance` | 標準描画で大きな対象（5000m、半径1000m）をフレーミングすると、カメラ距離が上限2500mで縮められ、対象が画面中央に来ず、到着点も実行ごとに数百m変わる |
 | UB-042 | High | Verified | 全Scene（LogicalTransformで観測。標準描画＝RadialCamera未選択） | Scene ViewのFキー／`Omni/Frame Logical Selection` | 標準描画のScene ViewでFを押しても、選択対象へフレーミングされず視点が一切動かない（Unity標準のFより先にOmniのショートカットが実行され、何もせず戻る） |
 | UB-041 | Low | Verified | LogicalTransform（標準描画、RadialCamera未選択） | Hierarchyダブルクリック（FrameSelected）／`OmniInvariantMonitor` | 標準描画でHierarchyの対象をダブルクリックすると、Scene Viewは正しく対象へ寄るが、Consoleに不変条件の破れ「Stable without input」（入力なしで0.114m移動）が出る |
-| UB-023 | Low | Fixed(Unverified) | 全Scene（EarthToMoonStandardComparisonで観測） | Omni Overlayの論理「位置」欄 | 位置欄に解析できない文字列（例: `abc`）を確定すると、画面の警告「位置を移動できませんでした」は次の更新ですぐ消えて見えず、欄は黙って元の値へ戻る。Consoleには移動を試みていないのに「[Omni] TryMoveCamera failed. target=(0, 0, 0)」と実際と違う内容が出る |
+| UB-040 | Medium | Verified | 通常Mesh（A_Front_Click_1 ほか） | 選択輪郭（`OmniSelectionOutline`） | 投影できるが辺が0本の通常Meshを選ぶと、選択輪郭が完全に消える |
+| UB-039 | Low | Verified | LogDepth実入力テストのfixture | 不変条件モニタ（Console） | fixtureで視点を置き換えるたびに「Stable without input」「Move within bound」を誤警告する |
+| UB-038 | High | Verified | 外部入力（通常RMB、SendInput） | 段階同期・実入力ブリッジ | 通常RMBの実入力の段階同期がUnityのネイティブclutchと相互待ちになり、180秒で止まる。失敗後の再試行も停止する |
+| UB-037 | Medium | Verified | LegacyとBRGの比較表示（テスト） | 画像比較（前面色） | LegacyとBRGの前面色比較が1pxのラスタ境界差を変換不一致として誤検出する |
+| UB-036 | High | Verified | 比較表示（Standard/Radial/Both 選択） | Picker・SceneVisibility | 比較表示で隠した対象をPickerが候補から除外する（候補12件すべて除外）。利用者が隠した対象をOmniが復元し得る |
+| UB-035 | Medium | Verified | LogDepth実入力テスト（Alt+RMB境界） | テスト契約 | 実入力テストがactive SceneのRadial設定と失効したWarpCamera期待へ暗黙に依存し、単独実行で失敗する |
+| UB-034 | High | Verified | 自己中心Scene View（Radialアンカー） | Near clip・Scene Viewごとの精度 | 論理Nearがhardware floatのnearから再構成され、精度を失う（L(0.3)が0.300000011…になる） |
+| UB-033 | Medium | Verified | 透視⇄平行投影の切替 | 投影・Logical距離 | 透視から平行投影へ往復すると、float view.sizeから論理距離を再構成して距離が1量子ずれる |
+| UB-032 | Medium | Verified | 最小尺度のDollyとボタンOrbit | Navigation・Logical精度 | Dollyが係数を先に量子化して距離を下方丸めし、ボタンOrbitが24回転で1量子ずつドリフトする |
+| UB-031 | High | Verified | 巨大原点のnano Focus | Logical精度・Focus | 編集Envelopeの中心計算（min+max）が中間和でoverflowし、FocusSelectionが失敗する |
+| UB-030 | Medium | Verified | SmallScale Navigationテスト（fixture） | テスト契約 | fixtureが現行の自己中心Radial有効条件を満たさず、30件中22件が別経路を検証して失敗する |
+| UB-029 | Medium | Verified | TMP URP ShaderGraph（フォールバックGlyph） | ShaderGraph・TextMeshPro | Lit/Unlit TMP ShaderGraphが必須のMaterialプロパティを欠き、Glyph生成でConsole Errorが出る |
+| UB-028 | Medium | Verified | 128-bit Logical境界値（EditMode契約） | Logical精度・Overlay | Q95.32で表現できない境界値と、サブナノ表示の二重量子化（233 pmが0.250 nmと表示）が残る |
+| UB-027 | Low | Verified | 広範囲の再コンパイル | Console警告 | 重複using・Galaxy廃止API・未使用フィールドの警告8件が出る |
+| UB-026 | Medium | Verified | 販売用Editor Policy | EditorPolicy・Serialization | 販売用Policyに反するデバッグメニュー2件と旧互換属性18件が製品コードに再導入されていた |
+| UB-025 | Low | Verified | EarthToMoon（HUD・自動化） | Console（Unity 6.5 API） | Object検索のAPIがCS0618警告を7件出す |
+| UB-024 | Medium | Verified | 全Scene（Overlayの角度欄） | Overlay角度欄・Console | 角度欄に1e39やNaNを確定すると、視点を大きく回転させたり、Quaternion.Eulerのassertionと警告がConsoleに出る |
+| UB-023 | Low | Verified（注記: d435ef04 で確認。現行 94515a40 では未確認） | 全Scene（EarthToMoonStandardComparisonで観測） | Omni Overlayの論理「位置」欄 | 位置欄に解析できない文字列（例: `abc`）を確定すると、画面の警告「位置を移動できませんでした」は次の更新ですぐ消えて見えず、欄は黙って元の値へ戻る。Consoleには移動を試みていないのに「[Omni] TryMoveCamera failed. target=(0, 0, 0)」と実際と違う内容が出る |
 | UB-022 | Low | Verified | 全Scene（EarthToMoonStandardComparisonで観測） | Omni Overlayの「Unity:」座標行 | 標準描画（RadialCamera未選択）でfloatの安全域外へ移動すると、実際にはピン留めしていない（Unity座標も実値のまま）のに「⚠ ピン留め中（実位置はLogicalを参照）」と表示され、状態を取り違える |
 | UB-021 | Medium | Verified | 全Scene（EarthToMoonStandardComparisonで観測） | Omni Overlayの論理「位置」欄 | 位置のうち1軸（例: Z）だけを入力して確定すると、入力していない残り2軸が表示用の3桁の値へ丸められてカメラが動く（論理座標の精度が失われる。大きな座標ほど大きく動く） |
 | UB-020 | Low | Verified | 全Scene（Editorのスクリプトコンパイル時） | Omniパッケージのエディタコード（`WarpCameraSelection`／`OmniPerformancePlayerBuilder`） | コンパイルのたびにConsoleとステータスバーへCS0618（非推奨API）の警告が出る。Omniを使う人には、自分のコードの問題なのかOmniの問題なのか分からない警告が常に見える |
@@ -294,7 +313,7 @@
 | UB-004 | Low | Verified | Galaxy | Omni Overlay 状態表示 | Overlay表示中・Radial有効なのに状態欄が「標準描画（ワープなし・オーバーレイ非表示中）」のまま更新されない（再コンパイル後、Overlay表示切替後も継続） |
 | UB-014 | Low | Verified | EarthToMoon（本体、全Scene共通） | Omni Overlay「設定」の編集ナビゲーションボタン／不変条件モニタ | 「右15°」などのボタンで視点を回すと、正常に回るのにConsoleとステータスバーに「不変条件の破れ『Stable without input』」が出る |
 | UB-013 | Medium | Verified | EarthToMoon（本体、全Scene共通） | Omni Overlay 状態欄（高精度ビューポート警告） | シーンを開き直すと、BRGが全Rendererを正常に所有した後も「⚠ 高精度ビューポートが無効です（Radial対象が1つもありません）」が出たまま消えない。カメラを動かすと消える |
-| UB-012 | Low | Closed（対象のSaturnデモを2026-10-10に削除） | Saturn（本体） | TMPテキスト（Voice Credit） | Game View右下のクレジット「VOICEVOX:九州そら」が「VOICEVOX□□□□」と豆腐表示になり、Consoleに欠落グリフ警告が4件出る |
+| UB-012 | Low | NEEDS_HUMAN（フォント・ライセンスの判断待ち。以前のClosedは撤回） | Saturn（本体） | TMPテキスト（Voice Credit） | Game View右下のクレジット「VOICEVOX:九州そら」が「VOICEVOX□□□□」と豆腐表示になり、Consoleに欠落グリフ警告が4件出る |
 | UB-011 | Medium | Verified | EarthToMoon→Saturn（本体） | Omni Manager マテリアルタブ | シーンを切り替えてもマテリアルタブのシーン概要・一覧が前のシーン（EarthToMoon）のまま。上部のスイッチ集計だけ新シーン（Saturn）に更新され、同一ウィンドウ内で2シーンの情報が混在する |
 | UB-010 | Low | Blocked（設計判断） | EarthToMoon（本体） | Scene View 軸ギズモ（Top/Right等）／不変条件モニタ | 軸ギズモの矢印をクリックすると、Unity標準の軸切替アニメーションの各フレームが「Stable without input（入力なしで回転）」として数えられ警告される（X軸1回で27→39回） |
 | UB-009 | Medium | Blocked（仕様判断） | EarthToMoon（本体） | Omni Manager マテリアル一覧／標準⇄対数スイッチ | Radial化済みシェーダーを直接使うマテリアル（Scene外の独自.mat）が「未生成」10件・「Omni 対応済 0」と表示され、実際はRadial描画中なのに「標準レンダリング／対数レンダリング」のどちらのラジオも未選択になる |
@@ -533,7 +552,7 @@
 - 発見: 2026-09-11 BH-20260911（本体Omni、Saturn）
 - 対象機能: TextMeshPro（`Saturn.unity`の`Voice Credit`、`m_text: "VOICEVOX:九州そら"`）
 - Severity: Low（デモのクレジットが「VOICEVOX□□□□」と読めない。Consoleに欠落グリフ警告4件）
-- 状態: Closed（Saturnデモ本体を2026-10-10に削除したため対象が存在しない。以下は削除前の記録）
+- 状態: NEEDS_HUMAN（2026-10-13 の統合で Closed を撤回。Saturnデモ本体の2026-10-10の削除の完了は未確認で、フォントとライセンスの判断が人間確認として残っている。以下は削除前の記録）
 - 原因: フォントが`Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF.asset`（Latinのみ）。プロジェクトに日本語グリフを含むフォント（.ttf/.otf/TMP Font Asset）が1つも無い。
 - 判断が必要な点: (a) 日本語フォント（例: Noto Sans JP、OFL）を追加してTMPフォールバックへ登録、(b) OSフォントを参照するDynamic OS Font Assetをフォールバックに登録、(c) 表記を英字化（VOICEVOXのクレジット表記規定に抵触する恐れがあり非推奨）。いずれもOmniのRadial TMP描画経路（TMPマテリアルのRadial化・BRG）でフォールバック用マテリアルが非Radialにならないか確認が必要。
 - 関連ファイル: `Assets/Scenes/Saturn/Saturn.unity`、`Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF*.asset`
@@ -839,12 +858,202 @@
 - Regression test: `OmniInvariantMonitorTests.CameraConvergence_FocusKeepsSettlingForAnimationDurationAndFailsAfterTimeLimit`（Focusは15msごと40 Repaint動いても時間内ならSettling・2回安定でSettled／2.0秒超でTimedOut／時刻が進まなくても600回でTimedOut）、`CameraConvergenceGate_SettlesWithoutHidingTimeout`（Focusの時間切れは「seconds」、Lifecycleは「10 Repaints」）
 - 直し方の選択肢（設計の判断が要る、UB-010と重なる）: (1) Focusの収束待ちの上限をRepaint回数ではなく時間で決める (2) Unity内部の補間状態（`m_Position`／`m_Size`の`isAnimating`、公開APIではない）を参照して補間中はSkipする (3) 標準描画のフレーミングを補間なしにする（公開の`SceneView.FrameSelected`は引数なしと`FrameSelected(bool lockView)`だけで補間なしの指定が無いので、Boundsとsizeを自前で計算して`LookAt(…, instant: true)`にする必要がある）。現在の作業ツリーには上記の未完了の修正が入っている（`scratchpad/SceneViewViewportController.before-ub041fix.cs`、SHA256 `CC6BEAAC…`が修正前）
 
+### UB-024 Overlay角度入力のオーバーフローと非有限値が視点変更・Console汚染を起こす
+- 発見: QA-20260915-1001の実行中（2026-09-15）。qa/state.json の記録を2026-10-13に統合
+- 対象機能: Overlayの角度欄（`onRotationChanged`）、Quaternion生成
+- Severity: Medium
+- 状態: Verified
+- 観測: 角度Xに1e39を確定すると3.402823e38へ飽和し、拒否されずScene Viewを大きく回転させた。NaNを確定するとUIでは拒否されたが、Quaternion.Euler(NaN)のassertionと「TryMoveCamera failed」がConsoleに出た
+- 原因（仮説）: onRotationChangedが有限性と表現範囲を検証する前にQuaternion.Eulerを呼んでいる。FloatFieldが入力文字列1e39をfloat.MaxValueへ飽和させる
+- 修正: 入力をDoubleFieldで保持し、Quaternion生成の前にdoubleの有限性とfloat表現範囲を検証
+- 検証: 修正前は OmniSceneOverlayTests 5/6 通過、修正後は 8/8 通過。Galaxy相互作用回帰 130/130。修正後の実入力（1e39、NaN）は視点不変で、Editor.log差分のassertion・警告・例外・C#エラーは0件
+- 証跡: TestResults/UserBugHunt/20260915/ub024-after-fix-1e39-rejected.png、ub024-after-fix-nan-rejected.png
+- 次の条件: 完了。関連回帰で再発を監視する
+
+### UB-025 Unity 6.5でEarthToMoonのObject検索APIがCS0618警告を7件出す
+- 発見: QA-20260915-1001の実行中（2026-09-15）
+- 対象機能: EarthToMoonHud.cs、EarthToMoonAutomation.cs（Object検索API）
+- Severity: Low
+- 状態: Verified
+- 観測: 修正前のコンパイルで、EarthToMoonHud.cs と EarthToMoonAutomation.cs から CS0618 が7件出た
+- 修正: FindAnyObjectByType、または順序非依存の FindObjectsByType へ移行。複数Sceneでは対象Sceneで明示的に絞る
+- 検証: 修正後のコンパイルは Tundra 成功、error CS 0、warning CS 0。run-planet-surface-tests 151/151
+- 証跡: TestResults/UserBugHunt/20260915/planet-surface-after-console-warning-fix.xml、Logs/Editor.log
+- 次の条件: 完了。Unity API更新時のコンパイル警告を継続して監視する
+
+### UB-026 販売用Editor Policyに反するデバッグメニュー2件と旧互換属性18件が製品コードへ再導入された
+- 発見: QA-20260915-1001の実行中（2026-09-15）
+- 対象機能: EditorPolicy、Serialization、ShaderGeneration、BRG
+- Severity: Medium
+- 状態: Verified
+- 観測: 修正前の OmniEditorPolicyTests は 2/4。Tools/Omni/Testing メニュー2件と FormerlySerializedAs を検出した。Policy は旧互換属性より前から存在し、現行の Asset・Scene・Prefab で旧シリアライズキーは0件だった
+- 修正: メニュー属性だけを削除し、内部保守APIは維持。移行済みの旧互換属性18件を削除
+- 検証: Policy 4/4、命名契約 6/6、設定 1/1、Shader Patcher 21/21、Shader Validator 42/42、BRG回帰 56/56
+- 証跡: TestResults/UserBugHunt/20260915/editor-policy-before-fix.xml、editor-policy-after-fix.xml、Logs/Editor.log
+- 次の条件: 完了。販売用Policyテストで再発を監視する
+
+### UB-027 広範囲の再コンパイルで重複using・Galaxy廃止API・未使用フィールドの警告8種が出る
+- 発見: QA-20260915-1001の実行中（2026-09-15）
+- 対象機能: Console（Galaxy、PlanetSurface、LogicalRuntime）
+- Severity: Low
+- 状態: Verified
+- 観測: 広範囲のコンパイルで CS0105 が4件、Galaxy の CS0618 が3件、PlanetSurfaceLod の CS0414 が1件出た
+- 修正: 重複 using を削除。Galaxy の依存解決を同一Scene内の順序非依存検索へ移行。常にfalseへ代入され読まれない旧 lock フィールドを削除
+- 検証: 修正後の Tundra 成功、warning CS 0、error CS 0、Exception 0。関連の回帰は run-galaxy-interaction-regression-tests と run-planet-surface-tests（件数の記録はない）
+- 証跡: Logs/Editor.log
+- 次の条件: 完了。次回の全再コンパイルで警告0を再確認する
+
+### UB-028 128-bit Logical移行後の表現不能な境界値とサブナノ表示歪みがEditMode契約に残る
+- 発見: QA-20260915-1001の実行中（2026-09-15）
+- 対象機能: Logical精度、Overlay、SceneView、Culling、テスト契約
+- Severity: Medium
+- 状態: Verified
+- 観測: Q95.32 の表現範囲は最大約3.96e28 m、最小量子は2^-32 m。1e29・1e40・2.5e-12 m は表現できない。選択輪郭・Culling・設定のテストが、128-bit 移行前の境界値を保持して失敗していた。最小量子をナノメートル定数で割ると二重に量子化され、約233 pmが0.250 nmと表示された
+- 修正: サブナノ自動表示を Logical 正本の十進桁から SI 接頭辞へ整形し、正負とも233 pmを保持
+- 検証: 設定 10/10、選択輪郭 22/22、Culling 9/9、長さ書式 10/10。最新の Tundra 成功は過去の warning より後で、最新区間に C# エラー・警告はない
+- 証跡: TestResults/UserBugHunt/20260915/full-editmode-0752.xml、culling-debug-before-fix.xml、length-format-after-fix.xml、settings-clipping-after-fix.xml、selection-outline-after-fix.xml、culling-debug-after-fix.xml、Logs/Editor.log
+- 次の条件: 完了。残る全EditMode失敗を同じ現行精度契約で分類する
+
+### UB-029 TMP URP ShaderGraphがフォールバックGlyph生成の必須Materialプロパティを欠く
+- 発見: QA-20260915-1001の実行中（2026-09-15）
+- 対象機能: TextMeshPro、ShaderGraph、Material、Generator
+- Severity: Medium
+- 状態: Verified
+- 観測: ShaderGraphDedicatedHarnessTests が 7/8 で、TMPのフォールバック生成時に _TextureWidth 欠落の Console Error を再現した。TMP_MaterialManager は、_GradientScale を持つ Distance Field Shader で _TextureWidth・_TextureHeight・_WeightNormal・_WeightBold を無条件に取得する。Lit/Unlit の TMP ShaderGraph は _GradientScale を持つが、上の4件と _FaceDilate を持たなかった
+- 修正: Lit/Unlit 両 Graph に TMP 互換の非表示プロパティ5件を追加。専用 Harness で必須6件を明示的に検証
+- 検証: TMP Focused Harness 1/1、Shader Pipeline Validator 42/42。修正後の Editor.log 差分で Error・Warning・Exception・_TextureWidth 欠落・Shader error は0件
+- 証跡: TestResults/UserBugHunt/20260915/shadergraph-harness-current.xml、shadergraph-tmp-after-fix.xml、shader-pipeline-validator-after-tmp-fix.xml、Logs/Editor.log
+- 次の条件: 完了。最終受入時に専用 Harness 全8件を長時間枠で再実行する
+
+### UB-030 SmallScale Navigationテストfixtureが現行の自己中心Radial有効条件を満たさず別経路を検証する
+- 発見: QA-20260915-1001の実行中（2026-09-15）
+- 対象機能: テスト契約、SceneView、Radial
+- Severity: Medium
+- 状態: Verified
+- 観測: 現行の自己中心 Radial Scene View は、Overlay表示、設定元 RadialCamera、ExploreFromSceneView を必要とする。旧 fixture は SceneViewMode だけを設定し、30件中22件が失敗した
+- 修正: 専用の RadialCamera と現行の状態を fixture へ設定。Q95.32 で表現できない 1e30 を 1e28 へ更新。Bounds 0.01m の固定値と Near を Radial カーブへ結ぶ旧 assert を、hardware near と per-view logical clip の現行契約へ更新
+- 検証: 修正後は SmallScale 全30件が成功（UB-031 の記録）
+- 証跡: TestResults/UserBugHunt/20260915/small-scale-current.xml、small-scale-final.xml
+- 次の条件: 完了。Scene View の有効条件を変えるときは fixture と製品経路を同じ変更で更新する
+
+### UB-031 巨大原点の編集Envelope中心計算が数学的結果は範囲内でも中間和でoverflowする
+- 発見: QA-20260915-1001の実行中（2026-09-15）
+- 対象機能: Logical精度、SceneView、Focus
+- Severity: High
+- 状態: Verified
+- 観測: 1e28付近の nano 対象で、(min+max)/4 の min+max の中間値が Q95.32 の範囲を超え、FocusSelection が失敗した
+- 修正: 同値の min+(max-min)/2 を倍座標内で先に求めてから2で除算し、中間値を区間内に限定
+- 検証: 巨大原点の nano Focus、投影、GPU、Picking を含む SmallScale 全30件が成功
+- 証跡: TestResults/UserBugHunt/20260915/small-scale-after-setup-fix.xml、small-scale-final.xml
+- 次の条件: 完了。範囲境界の補間では端点の和を作らない
+
+### UB-032 最小尺度のDollyとボタンOrbitが係数先行丸め・残差未使用で距離を累積変化させる
+- 発見: QA-20260915-1001の実行中（2026-09-15）
+- 対象機能: SceneView、Navigation、Logical精度
+- Severity: Medium
+- 状態: Verified
+- 観測: 透視 Dolly は 1/1.2f を先に Q95.32 へ変換し、9量子の距離を最近接8量子ではなく7量子へ下方丸めした。ボタン Orbit はドラッグ Orbit の連続相対位置と丸め残差を使わず、24回転で1量子ずつドリフトした
+- 修正: Dolly を整数比 5/6・6/5 の積商へ変更。ボタン Orbit を既存の OrbitPresentation 経路へ統合
+- 検証: IncrementalOrbit と Dolly を含む SmallScale 全30件が成功
+- 証跡: TestResults/UserBugHunt/20260915/small-scale-after-overflow-fix.xml、small-scale-after-navigation-fix.xml、small-scale-final.xml
+- 次の条件: 完了。極小尺度の比率操作は係数を先に float/Q 値へ丸めない
+
+### UB-033 透視から平行投影への往復がfloat view.sizeから論理距離を再構成して1量子ずれる
+- 発見: QA-20260915-1001の実行中（2026-09-15）
+- 対象機能: SceneView、Projection、Logical精度
+- Severity: Medium
+- 状態: Verified
+- 観測: nano Focus 後の投影往復で距離が9量子から10量子へ変わった。根本原因は、平行投影の float view.size から Logical 距離を再構成していたこと
+- 修正: 平行投影中にズームされていない場合は、切替前の Logical 透視距離を復元。ズーム時は従来どおり size から新しい距離を導出
+- 検証: 補助 Projection と Unity 標準の投影 toggle を含む SmallScale 全30件が成功
+- 証跡: TestResults/UserBugHunt/20260915/small-scale-after-overflow-fix.xml、small-scale-final.xml
+- 次の条件: 完了。投影境界の float 表示値を Logical 正本の無変更の往復に使わない
+
+### UB-034 自己中心Scene Viewの論理Nearがhardware float nearから再構成されper-view精度を失う
+- 発見: QA-20260915-1001の実行中（2026-09-15）
+- 対象機能: SceneView、NearClip、ViewIsolation、Radial
+- Severity: High
+- 状態: Verified
+- 観測: RadialGlobalEditorAnchor は Scene View の camera.nearClipPlane の float から EffectiveNearClip を作り、OmniViewState.NearClip を伝播していなかった。L(0.3) は 0.300000000046566… だが、アンカーは float 0.3 由来の 0.300000011920928… になった
+- 修正: hardware near と logical near を別引数に分離し、Scene View ごとの Q95.32 Near をアンカーへ直接設定
+- 検証: SmallScale 30/30、WarpCameraSelection 16/16、RadialCullingBoundsBuilder 12/12
+- 証跡: TestResults/UserBugHunt/20260915/small-scale-after-navigation-fix.xml、small-scale-final.xml、warp-camera-selection-after-near-fix.xml、radial-culling-bounds-after-small-scale-fix.xml、Logs/Editor.log
+- 次の条件: 完了。hardware clip と logical clip を暗黙に相互変換しない
+
+### UB-035 LogDepth実入力テストがactive SceneのRadial設定と失効したWarpCamera期待へ依存する
+- 発見: QA-20260915-1001の実行中（2026-09-15）
+- 対象機能: LogDepth、テスト契約、SceneView、外部入力
+- Severity: Medium
+- 状態: Verified
+- 観測: Alt+RMB 境界テストは active Scene 内の RadialCamera へ暗黙に依存し、単独実行で設定元を解決できなかった。自己中心状態の期待が、現行の明示 WarpCamera override 契約と矛盾していた
+- 修正: 専用の disabled RadialCamera を fixture 内に作り、設定と破棄をテスト所有へ変更
+- 検証: 実OS入力で Alt+RMB 境界 1/1、自己中心 MMB Pan 1/1
+- 証跡: TestResults/UserBugHunt/20260915/logdepth-alt-right-boundary.xml、logdepth-self-centered-pan.xml
+- 次の条件: 完了。単独実行テストは active Scene の資産へ暗黙依存させない
+
+### UB-036 比較表示のSceneVisibility隠蔽をPickerが候補除外し、利用者隠蔽もOmni所有として復元し得る
+- 発見: QA-20260915-1001の実行中（2026-09-15）
+- 対象機能: SceneVisibility、Picking、比較表示（ComparisonMode）、Sceneライフサイクル
+- Severity: High
+- 状態: Verified
+- 観測: 実 Scene で Picker の候補12件がすべて SceneVisibility hidden として除外され、NoCandidates になった。12件は比較表示の LinearReferenceMeshRenderer 自身が隠した対象だった
+- 修正: Omni が所有する隠蔽は Picker の候補として許可。利用者が既に隠した対象は Omni の所有へ追加しない。sceneUnloaded は対象の破棄後で遅いため、sceneClosing で所有する隠蔽を復元
+- 検証: Legacy/BRG の Standard/Radial/Both の選択比較を実入力で 1/1 成功
+- 関連ファイル: `Assets/Omni/Editor/Overlay/Logical/LinearReferenceMeshRenderer.cs`、`Assets/Omni/Editor/Overlay/OmniSelfCenteredRadialGpuPicker.cs`
+- 証跡: TestResults/UserBugHunt/20260915/logdepth-reference-comparison.xml
+- 次の条件: 完了。利用者の隠蔽と Omni の一時隠蔽の所有権を混同しない
+
+### UB-037 LegacyとBRGの前面色比較が1px境界差を変換不一致として誤検出する
+- 発見: QA-20260915-1001の実行中（2026-09-15）
+- 対象機能: BRG、Rendering、画像比較、テスト契約
+- Severity: Medium
+- 状態: Verified
+- 観測: Legacy と BRG は照明ノイズが異なるが、CPU/GPU の objectToWorld 行列は一致した。色クラス差は 1px 安定域で122点、2px で15点、3px で0点で、ラスタ境界だけに局在した
+- 修正: 両画像で前面色が存在する3px安定内部だけを比較する契約へ変更
+- 検証: BRG resident 回帰 56/56、実 Scene 比較テストが成功
+- 証跡: TestResults/UserBugHunt/20260915/logdepth-brg-comparison-diagnostics.txt、Logs/Editor.log
+- 次の条件: 完了。画像比較の前に、対象の描画と stable interior を別々に確認する
+
+### UB-038 通常RMB実入力の段階同期がUnity native clutchと相互待ちし、失敗後の再試行も停止する
+- 発見: QA-20260915-1001の実行中（2026-09-15）
+- 対象機能: 外部入力（SendInput）、SceneView、自動化、RMB
+- Severity: High
+- 状態: Verified
+- 観測: 修正前は MouseDrag ごとの観測待ちで Unity の update が止まり、NUnit の180秒上限を超えた。失敗後も要求が残り、次の再試行が pending 例外になる経路があった
+- 修正: MouseDown と最初の managed MouseDrag だけを確認し、残りの入力は有限のペーシングで MouseUp まで完走させる。失敗時は要求を解放し、MouseUp 後に Unity を再前面化して Escape で回復する。MouseClick の Up の瞬間だけ foreground=0 でも Unity の座標所有と SendInput の受理を満たせば許容し、別アプリの非0ハンドルは拒否する
+- 検証: 入力ブリッジ 47/47、実OS入力の総合 1/1 が人手なしで成功
+- 証跡: TestResults/UserBugHunt/20260915/logdepth-real-rmb-timeout-before-fix.xml、logdepth-real-sceneview-final.xml、logdepth-real-rmb-events-final.txt、logdepth-real-final-input-response-final.json、external-input-bridge-final.xml
+- 次の条件: 完了。外部ホストは Unity の modal clutch 中に全 Drag 段階の同期を要求しない
+
+### UB-039 LogDepth fixtureの意図的な視点置換を不変条件モニタが無入力の移動として警告する
+- 発見: QA-20260915-1001の実行中（2026-09-15）
+- 対象機能: Console、不変条件モニタ、LogDepth、テストfixture
+- Severity: Low
+- 状態: Verified
+- 観測: TryMoveCamera による fixture の配置後に「Stable without input」と「Move within bound」が毎回出た。モニタには不連続通知の契約 NotifyCameraDiscontinuity が既にあったが、呼ばれていなかった
+- 修正: 配置直後に、対象 View だけの前フレーム比較の基準を破棄する通知を追加
+- 検証: 同じ実OS入力テストで、両警告は0件になった
+- 証跡: TestResults/UserBugHunt/20260915/logdepth-real-sceneview-final.xml、Logs/Editor.log
+- 次の条件: 完了。fixture・復元・UI の直接置換では不連続通知を同時に行う
+
+### UB-040 投影可能だがシルエット辺0本の通常Mesh選択で輪郭が完全に消える
+- 発見: QA-20260915-1001の実行中（2026-09-15）
+- 対象機能: 選択輪郭（SelectionOutline）、SceneView、Console、Projection
+- Severity: Medium
+- 状態: Verified
+- 観測: A_Front_Click_1（vertices=24、edges=18）で、投影はできるがシルエット辺が0本の状態を再現し、輪郭が完全に消えた。高密度輪郭には外接矩形の fallback があったが、通常輪郭にはなかった
+- 修正: 有効な有限投影点の外接矩形を4辺で描く fallback を、通常輪郭へ追加
+- 検証: 選択輪郭 24/24、実OS入力の総合 1/1。Selection outline presented 警告は0件
+- 関連ファイル: `Assets/Omni/Editor/Viewport/OmniSelectionOutline.cs`
+- 証跡: TestResults/UserBugHunt/20260915/logdepth-real-sceneview-final.xml、selection-outline-final.xml
+- 次の条件: 完了。厳密なシルエットが0でも投影可能な選択対象の提示を失わない
+
 ### UB-023 位置欄の不正な入力で、警告がすぐ消え、Consoleには誤った内容が出る
 - 発見: 2026-09-15（探索E4: 位置X欄に`abc`を確定）
 - 対象Scene: 全Scene（EarthToMoonStandardComparisonで観測）
 - 対象機能: `OmniSceneOverlay.BuildCoordinateContent`の`onPositionChanged`と`Refresh`
 - Severity: Low（視点は動かずデータも壊れない。ただし入力が受け付けられなかった理由が画面に残らず、Consoleの内容は「原点への移動に失敗した」と誤読させる）
-- 状態: Fixed(Unverified: 本ログでは修正後の実機確認が未実施。並行セッションの`qa/handoff.md`（QA-20260915-1001）は「位置・角度の不正入力警告が保持され、再編集／正常入力で即時消去されることを実OS入力の画像で確認」としてVERIFIEDと記録しているが、その証跡`ub023-*.png`は本ログでは未確認＝検証結果88)
+- 状態: Verified（qa/state.json の 2026-09-15 記録。証跡は `TestResults/UserBugHunt/20260915/ub023-*.png`。検証は d435ef04 のもので、現行 94515a40 では未確認。2026-10-13 の統合で Fixed(Unverified) から変更。以下の本文は確認の経緯として残す）
 - 再現手順（09-15に実入力で観測）:
   1. Omni Overlayの位置X欄をダブルクリック→Ctrl+A→`abc`→Enter
   2. Overlayの警告行とConsoleを見る

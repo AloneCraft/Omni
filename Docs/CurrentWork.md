@@ -128,7 +128,7 @@ Entities `6.5.0`→`6.6.0`、Burst `1.8.30`→`2.0.0` への未コミット更�
 - Guardrail: 原因未確定のまま、テストの許容誤差（`channelTolerance`や画素数閾値）を緩めて
   症状を隠さない。
 - `ShaderGraphDedicatedHarnessTests.VfxGraphs_DedicatedVisualEffectHarness_HaveReferencingEffects`:
-  **確定（Unity 6.6と無関係）**。単体実行（123秒、既知の重いテスト`qa/handoff.md` OBS-003）でも
+  **確定（Unity 6.6と無関係）**。単体実行（123秒、既知の重いテスト`qa/handoff.md`（未追跡のローカル記録）OBS-003）でも
   再現（7 passed/1 failed）。`git diff 84b8c9f9 55cc7187 -- .../VFX_ShaderGraph.vfx`で確認、
   直近コミット`55cc7187`（レンダリング回帰ハーネス実装）が`VFX_ShaderGraph.vfx`を再構成し、
   `SG_Dart.shadergraph`（GUID `331b7aa3...`）を使う「Flying Darts」VFXコンテキストを削除して
@@ -184,7 +184,7 @@ TestResults.Manager.EditMode.xml`の`start-time`で非キャッシュ確認済�
 
 ### 段階2b広域ゲート実行結果（Unity 6.6での製品側不変条件の健全性確認）
 
-以下はいずれも更新後に実行し、更新前実績（`qa/handoff.md`）と一致またはPassのみ。
+以下はいずれも更新後に実行し、更新前実績（`qa/handoff.md`、未追跡のローカル記録）と一致またはPassのみ。
 Unity 6.6アップグレードによる不変条件破損は確認されなかった。
 
 | ゲート | 結果 | 更新前実績 |
