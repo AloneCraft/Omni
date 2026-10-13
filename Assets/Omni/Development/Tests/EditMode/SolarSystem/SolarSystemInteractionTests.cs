@@ -150,6 +150,7 @@ namespace Omni.SolarSystem.Tests{
             Double3 after=SolarSystemMath.Difference(camera.Position,bodies.Position(SolarBody.Earth));
             Assert.That(after.Length,Is.EqualTo(before.Length).Within(1e-3),"周回で距離は変わらない");
             Assert.That(Double3.Dot(after.Normalized,before.Normalized),Is.LessThan(0.999),"向きが回る");
+            Assert.That(after.X,Is.LessThan(0),"右ドラッグでカメラは天体の左へ回る（表面はカーソルと同じ右へ動く）");
             V forward=camera.Rotation*V.forward;
             Assert.That(V.Dot(forward,SolarSystemMath.ToVector3((-after).Normalized)),Is.GreaterThan(0.9999f),"天体を向いたまま");
             // 極を越えて裏返らない。

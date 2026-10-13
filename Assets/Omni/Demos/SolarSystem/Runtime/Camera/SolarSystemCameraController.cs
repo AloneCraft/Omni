@@ -124,7 +124,8 @@ namespace Omni.SolarSystem{
             double length=this.m_Offset.Length;
             if(!(length>0)){return;}
             V direction=SolarSystemMath.ToVector3(this.m_Offset*(1.0/length));
-            V rotated=Q.AngleAxis(-delta.x*OrbitDegreesPerPixel,V.up)*direction;
+            // 右ドラッグでは表面がカーソルと同じ右へ動くよう、カメラは天体の左へ回ります（Omni の Scene View の Alt+LMB トラックボールと同じ向き）。
+            V rotated=Q.AngleAxis(delta.x*OrbitDegreesPerPixel,V.up)*direction;
             V axis=V.Cross(V.up,rotated);
             if(axis.sqrMagnitude<1e-8f){axis=V.right;}
             V pitched=Q.AngleAxis(delta.y*OrbitDegreesPerPixel,axis.normalized)*rotated;
