@@ -1,0 +1,404 @@
+using System.Collections.Generic;
+using Unity.Profiling;
+using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.Rendering.Universal.Internal;
+
+namespace VirtualizedGeometry{
+    /// <summary>互換featureはVGより前にgeometryを必要とする場合だけ、VGの描画を止める(通常の描画へ戻す)。</summary>
+    public interface IVirtualGeometryCompatibleRenderFeature{bool RequiresEarlyGeometry{get;}}
+
+    /// <summary>
+    /// 実行時生成cluster(<see cref="VirtualGeometryClusterSource"/>)のGPU cullとvertex pulling間接描画を、URP RenderGraphへ接続する。
+    /// cameraごとに、現frameの深度からHZBを作り、供給元ごとにclusterをcullして、draw単位で描く。
+    /// 1 meshのLOD(ビルド済みの階層・page・streaming)は持たない。仮想オブジェクトの1機能として入れ直す前提で、この Feature からは外してある。
+    /// </summary>
+    public sealed class VirtualGeometryRenderFeature:ScriptableRendererFeature{
+        [SerializeField] private Shader depthCopyShader;
+        private CopyDepthPass depthCopy;
+        private DrawPass pass;
+        private UniversalRendererData ownerData;
+        // Profiler / 計測用。VGのC#側の区間(camera ごとの判定、RenderGraphの記録)を分けて測る。
+        private static readonly ProfilerMarker PreCullMarker=new ProfilerMarker("VG.OnCameraPreCull");
+        private static readonly ProfilerMarker RecordMarker=new ProfilerMarker("VG.RecordRenderGraph");
+
+        public override void Create(){
+            this.ownerData=null;
+            foreach(var data in Resources.FindObjectsOfTypeAll<UniversalRendererData>()){if(data.rendererFeatures.Contains(this)){this.ownerData=data;break;}}
+            this.depthCopy?.Dispose();
+            this.depthCopy=null;this.pass=null;
+            if(this.depthCopyShader==null){this.depthCopyShader=Shader.Find("Hidden/Universal Render Pipeline/CopyDepth");}
+            if(this.depthCopyShader!=null){this.depthCopy=new CopyDepthPass(RenderPassEvent.AfterRenderingOpaques,this.depthCopyShader);}
+            this.pass=new DrawPass(this.depthCopy);
+        }
+
+        public override void OnCameraPreCull(ScriptableRenderer renderer,in CameraData cameraData){
+            using(PreCullMarker.Auto()){this.PreCull(cameraData);}
+        }
+
+        private void PreCull(in CameraData cameraData){
+            string reason=GetUnsupportedReason(cameraData);
+            if(reason==null&&(this.pass==null||this.depthCopy==null||VirtualGeometryClusterShaders.Hzb==null||VirtualGeometryClusterShaders.Cull==null)){reason="専用描画のcompute/depth-copy資源が見つかりません。";}
+            if(reason==null&&this.ownerData==null){reason="Renderer設定を確認できません。";}
+            if(reason==null&&this.ownerData.renderingMode!=RenderingMode.Forward&&this.ownerData.renderingMode!=RenderingMode.ForwardPlus){reason="専用描画はURPのForward / Forward+に対応します(Deferredは非対応)。";}
+            if(reason==null&&cameraData.renderType==CameraRenderType.Base&&cameraData.camera.TryGetComponent<UniversalAdditionalCameraData>(out var additional)&&additional.cameraStack!=null&&additional.cameraStack.Count>0){reason="Camera StackのBase cameraは非対応です。";}
+            if(reason==null&&this.ownerData.depthPrimingMode!=DepthPrimingMode.Disabled){reason="Depth Primingでは描画を止めます(Depth Primingを無効にしてください)。";}
+            if(reason==null&&this.ownerData.copyDepthMode==CopyDepthMode.ForcePrepass){reason="Depth Prepassでは描画を止めます。";}
+            if(reason==null){foreach(var feature in this.ownerData.rendererFeatures){
+                if(feature==null||!feature.isActive||feature==this){continue;}
+                if(!(feature is IVirtualGeometryCompatibleRenderFeature compatible)||compatible.RequiresEarlyGeometry){reason="先行depth/normalを必要とする、または互換未確認のRendererFeature: "+feature.GetType().Name;break;}
+            }}
+            foreach(var source in VirtualGeometryClusterSourceRegistry.Sources){if(source!=null&&source.isActiveAndEnabled){source.SetCameraSupport(cameraData.camera,reason);}}
+        }
+
+        public override void AddRenderPasses(ScriptableRenderer renderer,ref RenderingData renderingData){
+            if(this.pass!=null&&VirtualGeometryClusterSourceRegistry.Sources.Count>0){this.pass.Setup(renderingData.cameraData.camera);renderer.EnqueuePass(this.pass);}
+        }
+
+        private static string GetUnsupportedReason(CameraData camera){
+            if(SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Direct3D12){return "専用描画はWindows DX12を対象とします。";}
+            if(!SystemInfo.supportsComputeShaders||!SystemInfo.supportsIndirectArgumentsBuffer||SystemInfo.graphicsShaderLevel<50){
+                return "Compute shaders, indirect arguments, or Shader Model 5 are unavailable.";
+            }
+            if(camera.cameraType!=CameraType.Game&&camera.cameraType!=CameraType.SceneView){return "Game/Scene View以外のcameraは描きません。";}
+            if(camera.renderType!=CameraRenderType.Base||camera.xr.enabled){return "Camera Stack and XR are outside the current scope.";}
+            if(camera.cameraTargetDescriptor.msaaSamples>1){return "MSAA is outside the current scope.";}
+            return null;
+        }
+
+        protected override void Dispose(bool disposing){
+            this.depthCopy?.Dispose();this.depthCopy=null;this.pass=null;
+        }
+
+        private sealed class DrawPass:ScriptableRenderPass{
+            private static readonly int VerticesId=Shader.PropertyToID("_VGVertices");
+            private static readonly int IndicesId=Shader.PropertyToID("_VGIndices");
+            private static readonly int CameraPositionId=Shader.PropertyToID("_VGCameraPosition");
+            private static readonly int NearPlaneId=Shader.PropertyToID("_VGNearPlane");
+            private static readonly int HzbId=Shader.PropertyToID("_VGHzb");
+            private static readonly int HzbSourceId=Shader.PropertyToID("_VGHzbSource");
+            private static readonly int HzbDestinationId=Shader.PropertyToID("_VGHzbDestination");
+            private static readonly int DepthSourceId=Shader.PropertyToID("_VGDepthSource");
+            private static readonly int ScreenSizeId=Shader.PropertyToID("_VGScreenSize");
+            private static readonly int HzbSizeId=Shader.PropertyToID("_VGHzbSize");
+            private static readonly int SourceMipId=Shader.PropertyToID("_VGSourceMip");
+            private static readonly int DestinationMipId=Shader.PropertyToID("_VGDestinationMip");
+            private static readonly int ReversedZId=Shader.PropertyToID("_VGReversedZ");
+            private static readonly int DepthBiasId=Shader.PropertyToID("_VGDepthBias");
+            private static readonly int TextureYSignId=Shader.PropertyToID("_VGTextureYSign");
+            private static readonly int ViewProjectionId=Shader.PropertyToID("_VGViewProjection");
+            private static readonly int FrustumPlanesId=Shader.PropertyToID("_VGFrustumPlanes");
+            private readonly CopyDepthPass depthCopy;
+            private Camera camera;
+
+            private sealed class HzbPassData{
+                public ComputeShader Shader;
+                public int CopyKernel;
+                public int DownsampleKernel;
+                public TextureHandle Depth;
+                public TextureHandle Hzb;
+                public Vector4 ScreenSize;
+                public Vector4 HzbSize;
+                public int ReversedZ;
+            }
+
+            private sealed class ClusterCullPassData{
+                public ComputeShader Shader;public int ResetKernel;public int CullKernel;
+                public VirtualGeometryClusterCameraState State;public int CandidateCount;public int DrawCount;
+                public BufferHandle Candidates;public BufferHandle DrawRecords;public BufferHandle Bounds;public BufferHandle TemplateRanges;public BufferHandle TemplateIndices;
+                public BufferHandle VisibleIndices;public BufferHandle Arguments;public BufferHandle Statistics;
+                public int SlotVertexCount;public int SlotClusterCount;
+                public TextureHandle Hzb;public Vector4 ScreenSize;public Vector4 HzbSize;public Matrix4x4 ViewProjection;public Vector4[] FrustumPlanes;
+                public int FrustumEnabled;public int OcclusionEnabled;public int ReversedZ;public float TextureYSign;
+                public Vector3 CameraPosition;public float NearPlane;
+            }
+
+            private sealed class DrawData{
+                // 同じbufferを複数のdrawで使うとき、passに1回だけ宣言するための所有者(供給元×cameraの状態)。
+                public object Owner;
+                public Material Material;public int Pass;
+                public BufferHandle Vertices;
+                public BufferHandle Indices;
+                public BufferHandle Arguments;
+                public Matrix4x4 ObjectToWorld;public bool InvertCulling;
+                // draw 専用の値(Omni の物体ごとの値など)。null なら共有の MaterialPropertyBlock を使う。
+                public MaterialPropertyBlock Properties;
+                public PerObjectLighting Lighting;
+                public int ArgumentsOffset;
+            }
+
+            /// <summary>
+            /// procedural描画にはUnityのper-object light list・light probeが付かないため、URPのshaderが読むper-draw値を明示して渡す。
+            /// 環境光はRenderSettingsのSH、Forwardの追加lightはvisible light順から主光源を除いたURPの追加light番号(最大8個)。Forward+はclusterから読むので不要。
+            /// </summary>
+            private sealed class PerObjectLighting{public Vector4[] Ambient;public Vector4 LightData;public Vector4 PackedLightIndices;}
+            private static readonly int[] AmbientIds={Shader.PropertyToID("unity_SHAr"),Shader.PropertyToID("unity_SHAg"),Shader.PropertyToID("unity_SHAb"),
+                Shader.PropertyToID("unity_SHBr"),Shader.PropertyToID("unity_SHBg"),Shader.PropertyToID("unity_SHBb"),Shader.PropertyToID("unity_SHC")};
+            private static readonly int LightDataId=Shader.PropertyToID("unity_LightData");
+            private static readonly int PackedLightIndicesId=Shader.PropertyToID("unity_PackedLightIndices");
+            private static readonly int WorldTransformParamsId=Shader.PropertyToID("unity_WorldTransformParams");
+            // 環境反射。通常Rendererは描画ごとにUnityが設定するが、procedural描画には設定されず黒になって暗く見える。既定(skybox等)のcubemapを渡す。
+            private static readonly int SpecCubeId=Shader.PropertyToID("unity_SpecCube0");
+            private static readonly int SpecCubeHdrId=Shader.PropertyToID("unity_SpecCube0_HDR");
+            // draw(cell)ごとにpassを作ると、RenderGraphの記録・compile・実行がdraw数に比例して重くなるため、
+            // 描画はcameraにつき数個のpassへまとめ、中のdrawを1つずつ処理する。全部を1 passにすると逆に遅い(passが巨大になり、GPUでも遅くなる)ので、一定数で区切る。
+            private const int PassBatchSize=12;
+            private sealed class DrawBatch{public List<DrawData> Items;public int Start,End;}
+            // 項目は使い回す。graphの実行は同じcameraのRecordの直後で、次のcameraのRecordより前に終わる。
+            private readonly List<DrawData> drawItems=new List<DrawData>();private int drawCount;
+            private readonly HashSet<object> declaredOwners=new HashSet<object>();
+            private readonly Dictionary<int,PerObjectLighting> lightingByLayer=new Dictionary<int,PerObjectLighting>();
+
+            public DrawPass(CopyDepthPass depthCopy){
+                this.depthCopy=depthCopy;
+                this.renderPassEvent=RenderPassEvent.AfterRenderingOpaques;
+                // HZB samplingとVG後のdepth copyにはdescriptor付きの中間depthが必要。
+                this.ConfigureInput(ScriptableRenderPassInput.Depth);this.requiresIntermediateTexture=true;
+                // URPはイベント区間で注入するため、AfterRenderingOpaques-1は通常opaqueの前になる。
+            }
+
+            public void Setup(Camera camera){this.camera=camera;}
+
+            private DrawData AcquireDraw(){
+                if(this.drawCount==this.drawItems.Count){this.drawItems.Add(new DrawData());}
+                return this.drawItems[this.drawCount++];
+            }
+
+            private static PerObjectLighting CollectLights(UniversalLightData data,int layer){
+                var result=new PerObjectLighting();var ambient=new SHCoefficients(RenderSettings.ambientProbe);
+                result.Ambient=new[]{ambient.SHAr,ambient.SHAg,ambient.SHAb,ambient.SHBr,ambient.SHBg,ambient.SHBb,ambient.SHC};
+                var indices=new uint[8];int count=0;float mainIncluded=0;
+                for(int lightIndex=0;lightIndex<data.visibleLights.Length;lightIndex++){
+                    VisibleLight light=data.visibleLights[lightIndex];if(light.light!=null&&(light.light.cullingMask&(1<<layer))==0){continue;}
+                    if(lightIndex==data.mainLightIndex){mainIncluded=1;continue;}
+                    if(count>=indices.Length||data.additionalLightsCount==0){continue;}
+                    int additional=lightIndex;
+                    if(data.mainLightIndex>=0&&lightIndex>data.mainLightIndex){additional--;}
+                    indices[count++]=(uint)additional;
+                }
+                result.LightData=new Vector4(0,count,mainIncluded,0);
+                result.PackedLightIndices=new Vector4(Pack(indices[0],indices[1]),Pack(indices[2],indices[3]),Pack(indices[4],indices[5]),Pack(indices[6],indices[7]));
+                return result;
+            }
+            // URPのUBO経路は16bitの追加light番号を2個ずつfloatのbit列へ詰める(RealtimeLights.hlsl GetPerObjectLightIndex)。
+            private static float Pack(uint low,uint high){return System.BitConverter.Int32BitsToSingle((int)((low&0xFFFF)|((high&0xFFFF)<<16)));}
+
+            // properties: draw ごとに値が変わるbuffer類を毎回上書きする。applyShared: 光源・環境光・反射・巻き順など、同じ値の間は再設定が要らない値を今回設定するか。
+            private static void ExecuteDraw(DrawData input,RasterGraphContext context,MaterialPropertyBlock properties,bool applyShared){
+                properties.SetBuffer(VerticesId,(GraphicsBuffer)input.Vertices);
+                properties.SetBuffer(IndicesId,(GraphicsBuffer)input.Indices);
+                properties.SetBuffer("_VGDrawArguments",(GraphicsBuffer)input.Arguments);properties.SetInt("_VGDrawCommand",input.ArgumentsOffset/16);
+                if(applyShared){
+                    for(int i=0;i<AmbientIds.Length;i++){properties.SetVector(AmbientIds[i],input.Lighting.Ambient[i]);}
+                    properties.SetVector(LightDataId,input.Lighting.LightData);properties.SetVector(PackedLightIndicesId,input.Lighting.PackedLightIndices);
+                    float handedness=1;if(input.InvertCulling){handedness=-1;}
+                    properties.SetVector(WorldTransformParamsId,new Vector4(0,0,0,handedness));
+                    if(ReflectionProbe.defaultTexture!=null){
+                        properties.SetTexture(SpecCubeId,ReflectionProbe.defaultTexture);properties.SetVector(SpecCubeHdrId,ReflectionProbe.defaultTextureHDRDecodeValues);
+                    }
+                }
+                // procedural描画は負のscaleで裏表が反転しても自動で反転されないため、通常Rendererと同じ面を残すよう明示する。
+                context.cmd.SetInvertCulling(input.InvertCulling);
+                context.cmd.DrawProceduralIndirect(input.ObjectToWorld,input.Material,input.Pass,MeshTopology.Triangles,(GraphicsBuffer)input.Arguments,input.ArgumentsOffset,properties);
+                context.cmd.SetInvertCulling(false);
+            }
+
+            // 実行時生成clusterの供給元ごとに、候補slotのcull passを出し、drawごとの描画項目を足す。供給元はcameraあたり数個なのでpassはまとめない。
+            // cull は供給元が決めた空間(既定は world、Omni ではカメラ相対の物理空間)で行う。
+            private void RecordClusterSources(RenderGraph graph,TextureHandle hzb,Vector4 screenSize,Vector4 hzbSize,Matrix4x4 viewProjection,Plane[] planes,
+                float projectionScale,float nearPlane,int reversedZ,float textureYSign,Vector3 cameraPosition,UniversalLightData lightData){
+                IReadOnlyList<VirtualGeometryClusterSource> sources=VirtualGeometryClusterSourceRegistry.Sources;
+                if(sources.Count==0){return;}
+                ComputeShader shader=VirtualGeometryClusterShaders.Cull;
+                if(shader==null||!hzb.IsValid()){return;}
+                var view=new VirtualGeometryClusterView(this.camera,cameraPosition,planes,projectionScale,nearPlane,this.camera.orthographic,viewProjection);
+                for(int sourceIndex=0;sourceIndex<sources.Count;sourceIndex++){
+                    VirtualGeometryClusterSource source=sources[sourceIndex];
+                    if(source==null||!source.isActiveAndEnabled||(this.camera.cullingMask&(1<<source.gameObject.layer))==0||!source.CanDraw(this.camera)){continue;}
+                    if(!VirtualGeometryMaterials.TryResolve(source.Material,out Material drawMaterial,out int drawPass,out string _)){continue;}
+                    VirtualGeometryClusterPool pool=source.Pool;
+                    VirtualGeometryClusterCameraState state=source.GetCameraState(this.camera);
+                    int candidates=source.CollectCandidates(in view,state);
+                    if(candidates==0){continue;}
+                    BufferHandle vertices=graph.ImportBuffer(pool.Vertices);
+                    BufferHandle visible=graph.ImportBuffer(state.VisibleIndices);
+                    BufferHandle arguments=graph.ImportBuffer(state.Arguments);
+                    VirtualGeometryClusterCullSpace space=state.CullSpace;
+                    using(IComputeRenderGraphBuilder builder=graph.AddComputePass<ClusterCullPassData>("Virtual Geometry Cluster Cull",out ClusterCullPassData data,VirtualGeometryDiagnostics.Select)){
+                        data.Shader=shader;data.ResetKernel=VirtualGeometryClusterShaders.ResetKernel;data.CullKernel=VirtualGeometryClusterShaders.CullKernel;
+                        data.State=state;data.CandidateCount=candidates;data.DrawCount=state.DrawCount;
+                        data.Candidates=graph.ImportBuffer(state.Candidates);data.DrawRecords=graph.ImportBuffer(state.DrawRecords);data.Bounds=graph.ImportBuffer(pool.ClusterBounds);
+                        data.TemplateRanges=graph.ImportBuffer(pool.TemplateRanges);data.TemplateIndices=graph.ImportBuffer(pool.TemplateIndices);
+                        data.VisibleIndices=visible;data.Arguments=arguments;data.Statistics=graph.ImportBuffer(state.Statistics);
+                        data.SlotVertexCount=pool.Layout.SlotVertexCount;data.SlotClusterCount=pool.Layout.SlotClusterCount;
+                        data.Hzb=hzb;data.ScreenSize=screenSize;data.HzbSize=hzbSize;data.ViewProjection=space.ViewProjection;data.FrustumPlanes=state.PlaneData;
+                        data.FrustumEnabled=0;if(source.EnableFrustumCulling){data.FrustumEnabled=1;}
+                        data.OcclusionEnabled=0;if(source.EnableOcclusionCulling&&space.OcclusionAllowed){data.OcclusionEnabled=1;}
+                        data.ReversedZ=reversedZ;data.TextureYSign=textureYSign;
+                        data.CameraPosition=space.CameraPosition;data.NearPlane=space.NearPlane;
+                        builder.UseTexture(hzb,AccessFlags.Read);
+                        builder.UseBuffer(data.Candidates,AccessFlags.ReadWrite);builder.UseBuffer(data.DrawRecords,AccessFlags.ReadWrite);builder.UseBuffer(data.Bounds,AccessFlags.Read);
+                        builder.UseBuffer(data.TemplateRanges,AccessFlags.Read);builder.UseBuffer(data.TemplateIndices,AccessFlags.Read);
+                        builder.UseBuffer(data.VisibleIndices,AccessFlags.Write);builder.UseBuffer(data.Arguments,AccessFlags.ReadWrite);builder.UseBuffer(data.Statistics,AccessFlags.ReadWrite);
+                        builder.SetRenderFunc(static(ClusterCullPassData input,ComputeGraphContext context)=>ExecuteClusterCull(input,context));
+                    }
+                    PerObjectLighting lighting;
+                    int layer=source.gameObject.layer;
+                    if(!this.lightingByLayer.TryGetValue(layer,out lighting)){
+                        lighting=CollectLights(lightData,layer);this.lightingByLayer.Add(layer,lighting);
+                    }
+                    for(int d=0;d<state.DrawCount;d++){
+                        DrawData draw=this.AcquireDraw();
+                        draw.Owner=state;draw.Properties=state.DrawProperties[d];
+                        draw.Material=drawMaterial;draw.Pass=drawPass;draw.Lighting=lighting;
+                        draw.Vertices=vertices;draw.Indices=visible;draw.Arguments=arguments;
+                        Matrix4x4 objectToWorld=state.DrawObjectToWorld[d];
+                        draw.ObjectToWorld=objectToWorld;draw.InvertCulling=objectToWorld.determinant<0;draw.ArgumentsOffset=d*4*sizeof(uint);
+                    }
+                }
+            }
+
+            private static void ExecuteClusterCull(ClusterCullPassData input,ComputeGraphContext context){
+                ComputeShader shader=input.Shader;
+                ComputeCommandBuffer cmd=context.cmd;
+                cmd.SetBufferData((GraphicsBuffer)input.Candidates,input.State.CandidateData,0,0,input.CandidateCount*2);
+                cmd.SetBufferData((GraphicsBuffer)input.DrawRecords,input.State.RecordData,0,0,input.DrawCount);
+                cmd.SetComputeIntParam(shader,VirtualGeometryClusterShaders.DrawCountId,input.DrawCount);
+                cmd.SetComputeBufferParam(shader,input.ResetKernel,VirtualGeometryClusterShaders.DrawRecordsId,input.DrawRecords);
+                cmd.SetComputeBufferParam(shader,input.ResetKernel,VirtualGeometryClusterShaders.ArgumentsId,input.Arguments);
+                cmd.SetComputeBufferParam(shader,input.ResetKernel,VirtualGeometryClusterShaders.StatisticsId,input.Statistics);
+                cmd.DispatchCompute(shader,input.ResetKernel,(input.DrawCount+63)/64,1,1);
+                cmd.SetComputeIntParam(shader,VirtualGeometryClusterShaders.SlotVertexCountId,input.SlotVertexCount);
+                cmd.SetComputeIntParam(shader,VirtualGeometryClusterShaders.SlotClusterCountId,input.SlotClusterCount);
+                cmd.SetComputeIntParam(shader,VirtualGeometryClusterShaders.CandidateCountId,input.CandidateCount);
+                cmd.SetComputeIntParam(shader,VirtualGeometryClusterShaders.FrustumEnabledId,input.FrustumEnabled);
+                cmd.SetComputeIntParam(shader,VirtualGeometryClusterShaders.OcclusionEnabledId,input.OcclusionEnabled);
+                cmd.SetComputeVectorParam(shader,ScreenSizeId,input.ScreenSize);
+                cmd.SetComputeVectorParam(shader,HzbSizeId,input.HzbSize);
+                cmd.SetComputeMatrixParam(shader,ViewProjectionId,input.ViewProjection);
+                cmd.SetComputeVectorArrayParam(shader,FrustumPlanesId,input.FrustumPlanes);
+                cmd.SetComputeIntParam(shader,ReversedZId,input.ReversedZ);
+                cmd.SetComputeFloatParam(shader,DepthBiasId,0.00001f);
+                cmd.SetComputeFloatParam(shader,TextureYSignId,input.TextureYSign);
+                cmd.SetComputeVectorParam(shader,CameraPositionId,input.CameraPosition);
+                cmd.SetComputeFloatParam(shader,NearPlaneId,input.NearPlane);
+                int kernel=input.CullKernel;
+                cmd.SetComputeTextureParam(shader,kernel,HzbId,input.Hzb);
+                cmd.SetComputeBufferParam(shader,kernel,VirtualGeometryClusterShaders.CandidateSlotsId,input.Candidates);
+                cmd.SetComputeBufferParam(shader,kernel,VirtualGeometryClusterShaders.DrawRecordsId,input.DrawRecords);
+                cmd.SetComputeBufferParam(shader,kernel,VirtualGeometryClusterShaders.ClusterBoundsId,input.Bounds);
+                cmd.SetComputeBufferParam(shader,kernel,VirtualGeometryClusterShaders.TemplateRangesId,input.TemplateRanges);
+                cmd.SetComputeBufferParam(shader,kernel,VirtualGeometryClusterShaders.TemplateIndicesId,input.TemplateIndices);
+                cmd.SetComputeBufferParam(shader,kernel,VirtualGeometryClusterShaders.VisibleIndicesId,input.VisibleIndices);
+                cmd.SetComputeBufferParam(shader,kernel,VirtualGeometryClusterShaders.ArgumentsId,input.Arguments);
+                cmd.SetComputeBufferParam(shader,kernel,VirtualGeometryClusterShaders.StatisticsId,input.Statistics);
+                int groups=input.CandidateCount*input.SlotClusterCount;
+                int groupsX=Mathf.Min(groups,65535);int groupsY=(groups+65534)/65535;
+                cmd.DispatchCompute(shader,kernel,groupsX,groupsY,1);
+            }
+
+            public override void RecordRenderGraph(RenderGraph graph,ContextContainer frameData){
+                using(RecordMarker.Auto()){this.Record(graph,frameData);}
+            }
+
+            // カメラごとの現フレーム深度だけを使用し、履歴や別カメラの遮蔽物を流用しない。
+            private TextureHandle RecordHzb(RenderGraph graph,UniversalResourceData resources,Vector4 screenSize,Vector4 hzbSize,int hzbWidth,int hzbHeight){
+                ComputeShader shader=VirtualGeometryClusterShaders.Hzb;
+                if(shader==null){return default;}
+                TextureDesc descriptor=new TextureDesc(hzbWidth,hzbHeight){
+                    name="Virtual Geometry Current HZB",colorFormat=GraphicsFormat.R32_SFloat,
+                    enableRandomWrite=true,useMipMap=true,autoGenerateMips=false,filterMode=FilterMode.Point
+                };
+                TextureHandle hzb=graph.CreateTexture(descriptor);
+                using(IComputeRenderGraphBuilder builder=graph.AddComputePass<HzbPassData>("Virtual Geometry Current HZB",out HzbPassData data,VirtualGeometryDiagnostics.Hzb)){
+                    data.Shader=shader;data.CopyKernel=VirtualGeometryClusterShaders.CopyDepthKernel;data.DownsampleKernel=VirtualGeometryClusterShaders.DownsampleKernel;
+                    data.Depth=resources.activeDepthTexture;data.Hzb=hzb;data.ScreenSize=screenSize;data.HzbSize=hzbSize;
+                    data.ReversedZ=SystemInfo.usesReversedZBuffer?1:0;
+                    builder.UseTexture(data.Depth,AccessFlags.Read);builder.UseTexture(hzb,AccessFlags.ReadWrite);
+                    builder.SetRenderFunc(static(HzbPassData input,ComputeGraphContext context)=>{
+                        context.cmd.SetComputeVectorParam(input.Shader,ScreenSizeId,input.ScreenSize);
+                        context.cmd.SetComputeVectorParam(input.Shader,HzbSizeId,input.HzbSize);
+                        context.cmd.SetComputeIntParam(input.Shader,ReversedZId,input.ReversedZ);
+                        context.cmd.SetComputeTextureParam(input.Shader,input.CopyKernel,DepthSourceId,input.Depth,0,RenderTextureSubElement.Depth);
+                        context.cmd.SetComputeTextureParam(input.Shader,input.CopyKernel,HzbDestinationId,input.Hzb,0);
+                        context.cmd.DispatchCompute(input.Shader,input.CopyKernel,((int)input.HzbSize.x+7)/8,((int)input.HzbSize.y+7)/8,1);
+                        for(int mip=1;mip<(int)input.HzbSize.z;mip++){
+                            context.cmd.SetComputeIntParam(input.Shader,SourceMipId,mip-1);
+                            context.cmd.SetComputeIntParam(input.Shader,DestinationMipId,mip);
+                            context.cmd.SetComputeTextureParam(input.Shader,input.DownsampleKernel,HzbSourceId,input.Hzb);
+                            context.cmd.SetComputeTextureParam(input.Shader,input.DownsampleKernel,HzbDestinationId,input.Hzb,mip);
+                            int mipWidth=Mathf.Max(1,(int)input.HzbSize.x>>mip);int mipHeight=Mathf.Max(1,(int)input.HzbSize.y>>mip);
+                            context.cmd.DispatchCompute(input.Shader,input.DownsampleKernel,(mipWidth+7)/8,(mipHeight+7)/8,1);
+                        }
+                    });
+                }
+                return hzb;
+            }
+
+            private void Record(RenderGraph graph,ContextContainer frameData){
+                if(this.camera==null){return;}
+                UniversalResourceData resources=frameData.Get<UniversalResourceData>();
+                RenderTextureDescriptor cameraDescriptor=frameData.Get<UniversalCameraData>().cameraTargetDescriptor;
+                int width=cameraDescriptor.width;int height=cameraDescriptor.height;
+                int hzbWidth=Mathf.NextPowerOfTwo(width);int hzbHeight=Mathf.NextPowerOfTwo(height);
+                int mipCount=1+(int)Mathf.Log(Mathf.Max(hzbWidth,hzbHeight),2);
+                Vector4 screenSize=new Vector4(width,height,0,0);
+                Vector4 hzbSize=new Vector4(hzbWidth,hzbHeight,mipCount,0);
+                TextureHandle hzb=this.RecordHzb(graph,resources,screenSize,hzbSize,hzbWidth,hzbHeight);
+                UniversalLightData lightData=frameData.Get<UniversalLightData>();
+                Plane[] planes=GeometryUtility.CalculateFrustumPlanes(this.camera);
+                this.drawCount=0;this.lightingByLayer.Clear();
+                Matrix4x4 viewProjection=GL.GetGPUProjectionMatrix(this.camera.projectionMatrix,true)*this.camera.worldToCameraMatrix;
+                int pixelHeight=Mathf.Max(1,this.camera.pixelHeight);
+                float projectionScale=0.5f*pixelHeight/Mathf.Tan(this.camera.fieldOfView*Mathf.Deg2Rad*0.5f);
+                if(this.camera.orthographic){projectionScale=pixelHeight/(2f*this.camera.orthographicSize);}
+                int reversedZ=0;if(SystemInfo.usesReversedZBuffer){reversedZ=1;}
+                float textureYSign=1;if(SystemInfo.graphicsUVStartsAtTop){textureYSign=-1;}
+                Vector3 cameraPosition=this.camera.transform.position;
+                float nearPlane=Mathf.Max(1e-5f,this.camera.nearClipPlane);
+                // 手順1: 供給元ごとに、cull passを出し、描画の項目を集める(描画のpassはまだ作らない)。
+                this.RecordClusterSources(graph,hzb,screenSize,hzbSize,viewProjection,planes,projectionScale,nearPlane,reversedZ,textureYSign,cameraPosition,lightData);
+                VirtualGeometryDiagnostics.LastDrawItems=this.drawCount;
+                // 手順2: 集めた項目を、一定数ずつ1 passにまとめて出す。
+                bool drewVirtual=this.drawCount>0;
+                for(int start=0;start<this.drawCount;start+=PassBatchSize){
+                    int end=Mathf.Min(this.drawCount,start+PassBatchSize);
+                    this.declaredOwners.Clear();
+                    using(IRasterRenderGraphBuilder builder=graph.AddRasterRenderPass<DrawBatch>("Virtual Geometry Draw",out DrawBatch batch,VirtualGeometryDiagnostics.Draw)){
+                        batch.Items=this.drawItems;batch.Start=start;batch.End=end;
+                        // 利用者shaderは影map・SSAO・light cookie等のglobal textureを読むため、すべてのglobal textureの利用を宣言する。
+                        builder.UseAllGlobalTextures(true);
+                        for(int i=start;i<end;i++){
+                            DrawData item=this.drawItems[i];
+                            if(this.declaredOwners.Add(item.Owner)){
+                                builder.UseBuffer(item.Vertices,AccessFlags.Read);
+                                builder.UseBuffer(item.Indices,AccessFlags.Read);builder.UseBuffer(item.Arguments,AccessFlags.Read);
+                            }
+                        }
+                        builder.SetRenderAttachment(resources.activeColorTexture,0,AccessFlags.ReadWrite);
+                        builder.SetRenderAttachmentDepth(resources.activeDepthTexture,AccessFlags.ReadWrite);
+                        builder.SetRenderFunc(static(DrawBatch input,RasterGraphContext context)=>{
+                            // 描画命令はMaterialPropertyBlockの値を記録時にコピーするため、1つを使い回し、光源などが変わったときだけ設定し直す。
+                            MaterialPropertyBlock shared=context.renderGraphPool.GetTempMaterialPropertyBlock();
+                            PerObjectLighting lighting=null;bool inverted=false;
+                            for(int i=input.Start;i<input.End;i++){
+                                DrawData item=input.Items[i];
+                                if(item.Properties!=null){ExecuteDraw(item,context,item.Properties,true);continue;}
+                                bool applyShared=lighting==null||!ReferenceEquals(lighting,item.Lighting)||inverted!=item.InvertCulling;
+                                ExecuteDraw(item,context,shared,applyShared);
+                                if(applyShared){lighting=item.Lighting;inverted=item.InvertCulling;}
+                            }
+                        });
+                    }
+                }
+                // URP may have copied depth before this injection point. Refresh the public texture after VG writes.
+                if(drewVirtual&&this.depthCopy!=null&&resources.cameraDepthTexture.IsValid()&&resources.cameraDepthTexture!=resources.activeDepthTexture){
+                    this.depthCopy.Render(graph,frameData,resources.cameraDepthTexture,resources.activeDepthTexture,true,"Virtual Geometry Camera Depth Sync");
+                }
+            }
+        }
+    }
+}

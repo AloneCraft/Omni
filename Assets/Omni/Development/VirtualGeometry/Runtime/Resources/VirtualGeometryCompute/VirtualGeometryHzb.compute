@@ -1,0 +1,40 @@
+#pragma kernel CopyDepth
+#pragma kernel Downsample
+#pragma target 5.0
+
+// cameraの現frameの深度から、遮蔽判定(VirtualGeometryClusterCull.compute の HZB 判定)に使うHZBを作る。
+// CopyDepth: 深度を2の冪の大きさのmip 0へ写す(画面の外は最遠にする)。Downsample: 2x2の最遠深度でmipを縮める。
+
+Texture2D<float> _VGDepthSource;
+Texture2D<float> _VGHzbSource;
+RWTexture2D<float> _VGHzbDestination;
+int _VGSourceMip;
+int _VGDestinationMip;
+
+#include "Assets/Omni/Development/VirtualGeometry/Shaders/VirtualGeometryCullingCommon.hlsl"
+
+[numthreads(8,8,1)]
+void CopyDepth(uint3 id:SV_DispatchThreadID)
+{
+    if(any(id.xy >= (uint2)_VGHzbSize.xy)) { return; }
+    float depth=_VGReversedZ != 0 ? 0.0 : 1.0;
+    if(all(id.xy < (uint2)_VGScreenSize.xy))
+    {
+        depth=_VGDepthSource.Load(int3(id.xy,0));
+    }
+    _VGHzbDestination[id.xy]=depth;
+}
+
+[numthreads(8,8,1)]
+void Downsample(uint3 id:SV_DispatchThreadID)
+{
+    uint2 size=max(uint2(1,1),(uint2)_VGHzbSize.xy >> _VGDestinationMip);
+    if(any(id.xy >= size)) { return; }
+    uint2 sourceSize=max(uint2(1,1),(uint2)_VGHzbSize.xy >> _VGSourceMip);
+    uint2 p=id.xy*2;
+    float a=_VGHzbSource.Load(int3(min(p,sourceSize-1),_VGSourceMip));
+    float b=_VGHzbSource.Load(int3(min(p+uint2(1,0),sourceSize-1),_VGSourceMip));
+    float c=_VGHzbSource.Load(int3(min(p+uint2(0,1),sourceSize-1),_VGSourceMip));
+    float d=_VGHzbSource.Load(int3(min(p+uint2(1,1),sourceSize-1),_VGSourceMip));
+    _VGHzbDestination[id.xy]=Farthest(Farthest(a,b),Farthest(c,d));
+}
