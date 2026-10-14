@@ -958,10 +958,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000000000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 00000000000000000000c97c96face160000000000000000q
-  m_RotationX: 0000000000000000807024eb32c3bed2q
+  m_RotationX: f7d9d10d939da0e9de66880133c3bed2q
   m_RotationY: 00000000000000000000000000000000q
   m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 0000000000000000808fdb14cd3c412dq
+  m_RotationW: 09262ef26c625f16219977fecc3c412dq
   m_ScaleX: 000000000000000000000000010000000000000000000000q
   m_ScaleY: 000000000000000000000000010000000000000000000000q
   m_ScaleZ: 000000000000000000000000010000000000000000000000q
@@ -5394,10 +5394,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000000000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
-  m_RotationX: 00000000000000008030a818368549d4q
-  m_RotationY: 0000000000000000c0d657a7e27ab60bq
-  m_RotationZ: 0000000000000000c0d657a7e27ab60bq
-  m_RotationW: 000000000000000000de57e7097bb62bq
+  m_RotationX: 21e3a4c8e869d77dcc19bb20368549d4q
+  m_RotationY: 6e661c24d436dddbfa022ea5e27ab60bq
+  m_RotationZ: 6e661c24d436dddbfa022ea5e27ab60bq
+  m_RotationW: 711dffa2917bfdafa7f444df097bb62bq
   m_ScaleX: 000000000000000000000000010000000000000000000000q
   m_ScaleY: 000000000000000000000000010000000000000000000000q
   m_ScaleZ: 000000000000000000000000010000000000000000000000q
@@ -12412,133 +12412,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonGeneratedRole
   m_Id: Segment5
---- !u!1 &259813569
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 259813574}
-  - component: {fileID: 259813573}
-  - component: {fileID: 259813572}
-  - component: {fileID: 259813571}
-  - component: {fileID: 259813570}
-  m_Layer: 0
-  m_Name: MoonFallback_5
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!23 &259813570
-MeshRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 259813569}
-  m_Enabled: 1
-  m_CastShadows: 0
-  m_ReceiveShadows: 0
-  m_DynamicOccludee: 1
-  m_StaticShadowCaster: 0
-  m_MotionVectors: 1
-  m_LightProbeUsage: 1
-  m_ReflectionProbeUsage: 1
-  m_RayTracingMode: 2
-  m_RayTraceProcedural: 0
-  m_RayTracingAccelStructBuildFlagsOverride: 0
-  m_RayTracingAccelStructBuildFlags: 1
-  m_SmallMeshCulling: 1
-  m_ForceMeshLod: -1
-  m_MeshLodSelectionBias: 0
-  m_RenderingLayerMask: 1
-  m_RendererPriority: 0
-  m_Materials:
-  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
-  m_StaticBatchInfo:
-    firstSubMesh: 0
-    subMeshCount: 0
-  m_StaticBatchRoot: {fileID: 0}
-  m_ProbeAnchor: {fileID: 0}
-  m_LightProbeVolumeOverride: {fileID: 0}
-  m_ScaleInLightmap: 1
-  m_ReceiveGI: 1
-  m_PreserveUVs: 0
-  m_IgnoreNormalsForChartDetection: 0
-  m_ImportantGI: 0
-  m_StitchLightmapSeams: 1
-  m_SelectedEditorRenderState: 3
-  m_MinimumChartSize: 4
-  m_AutoUVMaxDistance: 0.5
-  m_AutoUVMaxAngle: 89
-  m_LightmapParameters: {fileID: 0}
-  m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 0
-  m_MaskInteraction: 0
-  m_AdditionalVertexStreams: {fileID: 0}
---- !u!33 &259813571
-MeshFilter:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 259813569}
-  m_Mesh: {fileID: 4300000, guid: 9c7860adfaec5b944b2b93dbeb0fab5e, type: 2}
---- !u!114 &259813572
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 259813569}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000000000000000000000000000000000q
-  m_PositionY: 000000000000000000000000b8821a000000000000000000q
-  m_PositionZ: 000000000000000000000000000000000000000000000000q
-  m_RotationX: 00000000000000000000000000000000q
-  m_RotationY: 00000000000000000000000000000000q
-  m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 00000000000000000000000000000040q
-  m_ScaleX: 000000000000000000000000010000000000000000000000q
-  m_ScaleY: 000000000000000000000000010000000000000000000000q
-  m_ScaleZ: 000000000000000000000000010000000000000000000000q
---- !u!114 &259813573
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 259813569}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0491caae49408884ab6354648dbfcfe5, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonGeneratedRole
-  m_Id: MoonFallback_5
---- !u!4 &259813574
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 259813569}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 1737400, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 1410715208}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &261833945
 GameObject:
   m_ObjectHideFlags: 0
@@ -13429,10 +13302,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000000000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000080d28766811d74130000000000000000q
-  m_RotationX: 0000000000000000807024eb32c3bed2q
+  m_RotationX: f7d9d10d939da0e9de66880133c3bed2q
   m_RotationY: 00000000000000000000000000000000q
   m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 0000000000000000808fdb14cd3c412dq
+  m_RotationW: 09262ef26c625f16219977fecc3c412dq
   m_ScaleX: 000000000000000000000000010000000000000000000000q
   m_ScaleY: 000000000000000000000000010000000000000000000000q
   m_ScaleZ: 000000000000000000000000010000000000000000000000q
@@ -32506,133 +32379,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonGeneratedRole
   m_Id: Segment35
---- !u!1 &630203982
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 630203983}
-  - component: {fileID: 630203986}
-  - component: {fileID: 630203985}
-  - component: {fileID: 630203984}
-  - component: {fileID: 630203987}
-  m_Layer: 0
-  m_Name: MoonFallback_1
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &630203983
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 630203982}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 1737400, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 1410715208}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &630203984
-MeshFilter:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 630203982}
-  m_Mesh: {fileID: 4300000, guid: 245ab061f155055428637b75254a3fb5, type: 2}
---- !u!114 &630203985
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 630203982}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000000000b8821a000000000000000000q
-  m_PositionY: 000000000000000000000000000000000000000000000000q
-  m_PositionZ: 000000000000000000000000000000000000000000000000q
-  m_RotationX: 00000000000000000000000000000000q
-  m_RotationY: 00000000000000000000000000000000q
-  m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 00000000000000000000000000000040q
-  m_ScaleX: 000000000000000000000000010000000000000000000000q
-  m_ScaleY: 000000000000000000000000010000000000000000000000q
-  m_ScaleZ: 000000000000000000000000010000000000000000000000q
---- !u!114 &630203986
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 630203982}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0491caae49408884ab6354648dbfcfe5, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonGeneratedRole
-  m_Id: MoonFallback_1
---- !u!23 &630203987
-MeshRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 630203982}
-  m_Enabled: 1
-  m_CastShadows: 0
-  m_ReceiveShadows: 0
-  m_DynamicOccludee: 1
-  m_StaticShadowCaster: 0
-  m_MotionVectors: 1
-  m_LightProbeUsage: 1
-  m_ReflectionProbeUsage: 1
-  m_RayTracingMode: 2
-  m_RayTraceProcedural: 0
-  m_RayTracingAccelStructBuildFlagsOverride: 0
-  m_RayTracingAccelStructBuildFlags: 1
-  m_SmallMeshCulling: 1
-  m_ForceMeshLod: -1
-  m_MeshLodSelectionBias: 0
-  m_RenderingLayerMask: 1
-  m_RendererPriority: 0
-  m_Materials:
-  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
-  m_StaticBatchInfo:
-    firstSubMesh: 0
-    subMeshCount: 0
-  m_StaticBatchRoot: {fileID: 0}
-  m_ProbeAnchor: {fileID: 0}
-  m_LightProbeVolumeOverride: {fileID: 0}
-  m_ScaleInLightmap: 1
-  m_ReceiveGI: 1
-  m_PreserveUVs: 0
-  m_IgnoreNormalsForChartDetection: 0
-  m_ImportantGI: 0
-  m_StitchLightmapSeams: 1
-  m_SelectedEditorRenderState: 3
-  m_MinimumChartSize: 4
-  m_AutoUVMaxDistance: 0.5
-  m_AutoUVMaxAngle: 89
-  m_LightmapParameters: {fileID: 0}
-  m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 0
-  m_MaskInteraction: 0
-  m_AdditionalVertexStreams: {fileID: 0}
 --- !u!1 &633490880
 GameObject:
   m_ObjectHideFlags: 0
@@ -36015,10 +35761,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000000000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000c43661000000000000000000q
-  m_RotationX: 0000000000000000808fdb14cd3c412dq
+  m_RotationX: 09262ef26c625f16219977fecc3c412dq
   m_RotationY: 00000000000000000000000000000000q
   m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 0000000000000000808fdb14cd3c412dq
+  m_RotationW: 09262ef26c625f16219977fecc3c412dq
   m_ScaleX: 000000000000000000000000010000000000000000000000q
   m_ScaleY: 000000000000000000000000010000000000000000000000q
   m_ScaleZ: 000000000000000000000000010000000000000000000000q
@@ -42493,133 +42239,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonGeneratedRole
   m_Id: Segment45
---- !u!1 &860103725
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 860103726}
-  - component: {fileID: 860103729}
-  - component: {fileID: 860103728}
-  - component: {fileID: 860103727}
-  - component: {fileID: 860103730}
-  m_Layer: 0
-  m_Name: MoonFallback_3
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &860103726
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 860103725}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 1737400}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 1410715208}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &860103727
-MeshFilter:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 860103725}
-  m_Mesh: {fileID: 4300000, guid: ddc3919f654eeb043bca353839054de2, type: 2}
---- !u!114 &860103728
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 860103725}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000000000000000000000000000000000q
-  m_PositionY: 000000000000000000000000000000000000000000000000q
-  m_PositionZ: 000000000000000000000000b8821a000000000000000000q
-  m_RotationX: 00000000000000000000000000000000q
-  m_RotationY: 00000000000000000000000000000000q
-  m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 00000000000000000000000000000040q
-  m_ScaleX: 000000000000000000000000010000000000000000000000q
-  m_ScaleY: 000000000000000000000000010000000000000000000000q
-  m_ScaleZ: 000000000000000000000000010000000000000000000000q
---- !u!114 &860103729
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 860103725}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0491caae49408884ab6354648dbfcfe5, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonGeneratedRole
-  m_Id: MoonFallback_3
---- !u!23 &860103730
-MeshRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 860103725}
-  m_Enabled: 1
-  m_CastShadows: 0
-  m_ReceiveShadows: 0
-  m_DynamicOccludee: 1
-  m_StaticShadowCaster: 0
-  m_MotionVectors: 1
-  m_LightProbeUsage: 1
-  m_ReflectionProbeUsage: 1
-  m_RayTracingMode: 2
-  m_RayTraceProcedural: 0
-  m_RayTracingAccelStructBuildFlagsOverride: 0
-  m_RayTracingAccelStructBuildFlags: 1
-  m_SmallMeshCulling: 1
-  m_ForceMeshLod: -1
-  m_MeshLodSelectionBias: 0
-  m_RenderingLayerMask: 1
-  m_RendererPriority: 0
-  m_Materials:
-  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
-  m_StaticBatchInfo:
-    firstSubMesh: 0
-    subMeshCount: 0
-  m_StaticBatchRoot: {fileID: 0}
-  m_ProbeAnchor: {fileID: 0}
-  m_LightProbeVolumeOverride: {fileID: 0}
-  m_ScaleInLightmap: 1
-  m_ReceiveGI: 1
-  m_PreserveUVs: 0
-  m_IgnoreNormalsForChartDetection: 0
-  m_ImportantGI: 0
-  m_StitchLightmapSeams: 1
-  m_SelectedEditorRenderState: 3
-  m_MinimumChartSize: 4
-  m_AutoUVMaxDistance: 0.5
-  m_AutoUVMaxAngle: 89
-  m_LightmapParameters: {fileID: 0}
-  m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 0
-  m_MaskInteraction: 0
-  m_AdditionalVertexStreams: {fileID: 0}
 --- !u!1 &860881351
 GameObject:
   m_ObjectHideFlags: 0
@@ -43424,10 +43043,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000000000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000c43661000000000000000000q
-  m_RotationX: 0000000000000000808fdb14cd3c412dq
+  m_RotationX: 09262ef26c625f16219977fecc3c412dq
   m_RotationY: 00000000000000000000000000000000q
   m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 0000000000000000808fdb14cd3c412dq
+  m_RotationW: 09262ef26c625f16219977fecc3c412dq
   m_ScaleX: 000000000000000000000000010000000000000000000000q
   m_ScaleY: 000000000000000000000000010000000000000000000000q
   m_ScaleZ: 000000000000000000000000010000000000000000000000q
@@ -44037,10 +43656,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000000000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 00000000000000002019b0acaf6183020000000000000000q
-  m_RotationX: 0000000000000000808fdb14cd3c412dq
+  m_RotationX: 09262ef26c625f16219977fecc3c412dq
   m_RotationY: 00000000000000000000000000000000q
   m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 0000000000000000808fdb14cd3c412dq
+  m_RotationW: 09262ef26c625f16219977fecc3c412dq
   m_ScaleX: 000000000000000000000000010000000000000000000000q
   m_ScaleY: 000000000000000000000000010000000000000000000000q
   m_ScaleZ: 000000000000000000000000010000000000000000000000q
@@ -59618,133 +59237,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonGeneratedRole
   m_Id: Visual
---- !u!1 &1180889067
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1180889068}
-  - component: {fileID: 1180889071}
-  - component: {fileID: 1180889070}
-  - component: {fileID: 1180889069}
-  - component: {fileID: 1180889072}
-  m_Layer: 0
-  m_Name: MoonFallback_0
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1180889068
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1180889067}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: -1737400, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 1410715208}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &1180889069
-MeshFilter:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1180889067}
-  m_Mesh: {fileID: 4300000, guid: f0ba1ba0a4146f5418721b358cc1130e, type: 2}
---- !u!114 &1180889070
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1180889067}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000000000000000000000000000000000q
-  m_PositionY: 000000000000000000000000487de5ffffffffffffffffffq
-  m_PositionZ: 000000000000000000000000000000000000000000000000q
-  m_RotationX: 00000000000000000000000000000000q
-  m_RotationY: 00000000000000000000000000000000q
-  m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 00000000000000000000000000000040q
-  m_ScaleX: 000000000000000000000000010000000000000000000000q
-  m_ScaleY: 000000000000000000000000010000000000000000000000q
-  m_ScaleZ: 000000000000000000000000010000000000000000000000q
---- !u!114 &1180889071
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1180889067}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0491caae49408884ab6354648dbfcfe5, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonGeneratedRole
-  m_Id: MoonFallback_0
---- !u!23 &1180889072
-MeshRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1180889067}
-  m_Enabled: 1
-  m_CastShadows: 0
-  m_ReceiveShadows: 0
-  m_DynamicOccludee: 1
-  m_StaticShadowCaster: 0
-  m_MotionVectors: 1
-  m_LightProbeUsage: 1
-  m_ReflectionProbeUsage: 1
-  m_RayTracingMode: 2
-  m_RayTraceProcedural: 0
-  m_RayTracingAccelStructBuildFlagsOverride: 0
-  m_RayTracingAccelStructBuildFlags: 1
-  m_SmallMeshCulling: 1
-  m_ForceMeshLod: -1
-  m_MeshLodSelectionBias: 0
-  m_RenderingLayerMask: 1
-  m_RendererPriority: 0
-  m_Materials:
-  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
-  m_StaticBatchInfo:
-    firstSubMesh: 0
-    subMeshCount: 0
-  m_StaticBatchRoot: {fileID: 0}
-  m_ProbeAnchor: {fileID: 0}
-  m_LightProbeVolumeOverride: {fileID: 0}
-  m_ScaleInLightmap: 1
-  m_ReceiveGI: 1
-  m_PreserveUVs: 0
-  m_IgnoreNormalsForChartDetection: 0
-  m_ImportantGI: 0
-  m_StitchLightmapSeams: 1
-  m_SelectedEditorRenderState: 3
-  m_MinimumChartSize: 4
-  m_AutoUVMaxDistance: 0.5
-  m_AutoUVMaxAngle: 89
-  m_LightmapParameters: {fileID: 0}
-  m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 0
-  m_MaskInteraction: 0
-  m_AdditionalVertexStreams: {fileID: 0}
 --- !u!1 &1181990729
 GameObject:
   m_ObjectHideFlags: 0
@@ -60061,10 +59553,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000000000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 00000000000000000000c97c96face160000000000000000q
-  m_RotationX: 0000000000000000807024eb32c3bed2q
+  m_RotationX: f7d9d10d939da0e9de66880133c3bed2q
   m_RotationY: 00000000000000000000000000000000q
   m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 0000000000000000808fdb14cd3c412dq
+  m_RotationW: 09262ef26c625f16219977fecc3c412dq
   m_ScaleX: 000000000000000000000000010000000000000000000000q
   m_ScaleY: 000000000000000000000000010000000000000000000000q
   m_ScaleZ: 000000000000000000000000010000000000000000000000q
@@ -71045,6 +70537,8 @@ GameObject:
   - component: {fileID: 1410715210}
   - component: {fileID: 1410715209}
   - component: {fileID: 1410715207}
+  - component: {fileID: 1410715212}
+  - component: {fileID: 1410715211}
   m_Layer: 0
   m_Name: MoonRoot
   m_TagString: Untagged
@@ -71065,19 +70559,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonMoonSurface
   m_Definition: {fileID: 11400000, guid: 79f09722c846f56428634b9c39219e24, type: 2}
-  m_Material: {fileID: 2100000, guid: ba58f20694805fc4a82d93931cc288fa, type: 2}
+  m_Material: {fileID: 2100000, guid: d17bd043a2e31d146b474915ff7f51aa, type: 2}
+  m_RockMaterial: {fileID: 2100000, guid: ba58f20694805fc4a82d93931cc288fa, type: 2}
   m_Viewer: {fileID: 1449257935}
   m_RegionalHeight: {fileID: 4900000, guid: e2b77644b1f17644aac3e2299d5e72b9, type: 3}
-  m_DetailShader: {fileID: 7200000, guid: 973a2eab3a1995a4f905ae8d8131d73a, type: 3}
   m_RegionalDataHash: b0626f4be0f50ed008fa3ec2ba89b03093f35b89c434625cdde105cda79e8e06
   m_RockShapes: {fileID: 4900000, guid: 169afecd97b886549a6fffb4c77ae466, type: 3}
-  m_LegacyRenderers:
-  - {fileID: 1180889072}
-  - {fileID: 630203987}
-  - {fileID: 1691737513}
-  - {fileID: 860103730}
-  - {fileID: 2075329616}
-  - {fileID: 259813570}
 --- !u!4 &1410715208
 Transform:
   m_ObjectHideFlags: 0
@@ -71090,13 +70577,7 @@ Transform:
   m_LocalPosition: {x: 0, y: 0, z: 384400000}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 1180889068}
-  - {fileID: 630203983}
-  - {fileID: 1691737509}
-  - {fileID: 860103726}
-  - {fileID: 2075329612}
-  - {fileID: 259813574}
+  m_Children: []
   m_Father: {fileID: 1806519130}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1410715209
@@ -71114,10 +70595,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000000000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000807ae9160000000000000000q
-  m_RotationX: 0000000000000000807024eb32c3bed2q
+  m_RotationX: f7d9d10d939da0e9de66880133c3bed2q
   m_RotationY: 00000000000000000000000000000000q
   m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 0000000000000000808fdb14cd3c412dq
+  m_RotationW: 09262ef26c625f16219977fecc3c412dq
   m_ScaleX: 000000000000000000000000010000000000000000000000q
   m_ScaleY: 000000000000000000000000010000000000000000000000q
   m_ScaleZ: 000000000000000000000000010000000000000000000000q
@@ -71134,6 +70615,45 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonGeneratedRole
   m_Id: MoonRoot
+--- !u!114 &1410715211
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1410715206}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2ae0abdc7f2288346b14452484a7961f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Experimental.VirtualGeometry.Runtime::VirtualGeometry.Omni.OmniPlanetPlacement
+--- !u!114 &1410715212
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1410715206}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 73ea4352f66527e4cbb435978b69e0c4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Experimental.VirtualGeometry.Runtime::VirtualGeometry.World.PlanetHeightTerrainSource
+  material: {fileID: 0}
+  poolCapacity: 1024
+  maximumDrawSlots: 1024
+  generationBudget: 32
+  enableFrustumCulling: 1
+  enableOcclusionCulling: 1
+  targetPixels: 2
+  hysteresis: 0.1
+  maximumLevel: 16
+  skirtQuads: 2
+  horizonCulling: 1
+  radius: 1737400
+  heightShiftThreshold: 1024
+  buildMillisecondsPerFrame: 4
+  workerCount: 6
 --- !u!1 &1411119821
 GameObject:
   m_ObjectHideFlags: 0
@@ -72610,10 +72130,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000060000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000080d28766811d74130000000000000000q
-  m_RotationX: 000000000000000000a064e932c3bed2q
+  m_RotationX: db78be20939da0e9de66880133c3bed2q
   m_RotationY: 00000000000000000000000000000000q
   m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 000000000000000000609b16cd3c412dq
+  m_RotationW: 258741df6c625f16219977fecc3c412dq
   m_ScaleX: 000000000000000000000000010000000000000000000000q
   m_ScaleY: 000000000000000000000000010000000000000000000000q
   m_ScaleZ: 000000000000000000000000010000000000000000000000q
@@ -72993,15 +72513,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
-  sceneViewSelectionPriority: 0
-  mode: 2
-  octaveStep: 20
-  linearRadius: 100
   nearClip:
     m_Limbs: 00000000000000007b14ae07000000000000000000000000q
   farClip:
     m_Limbs: 00000000000000000000000000ca9a3b0000000000000000q
-  autoRadialScale: 1
 --- !u!114 &1449257932
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -73125,10 +72640,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000280a00000000000000000000q
   m_PositionY: 000000000000000000000000c01200000000000000000000q
   m_PositionZ: 0000000000000000000000007c4261000000000000000000q
-  m_RotationX: 00000000000000008081fbe633986535q
-  m_RotationY: 00000000000000006087e610939c77f2q
-  m_RotationZ: 000000000000000000e044d001d0fef7q
-  m_RotationW: 0000000000000000c0c71cd89892951fq
+  m_RotationX: 8b3789e3cefdbbbfdbc66fc233986535q
+  m_RotationY: 36f45230e3c3b4c52a9f291a939c77f2q
+  m_RotationZ: da9e7cc37b5e34c9ae60bfd501d0fef7q
+  m_RotationW: 06fe3871610917a985dc7ec29892951fq
   m_ScaleX: 000000000000000000000000010000000000000000000000q
   m_ScaleY: 000000000000000000000000010000000000000000000000q
   m_ScaleZ: 000000000000000000000000010000000000000000000000q
@@ -73213,10 +72728,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000060000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000080c43661000000000000000000q
-  m_RotationX: 000000000000000000609b16cd3c412dq
+  m_RotationX: 258741df6c625f16219977fecc3c412dq
   m_RotationY: 00000000000000000000000000000000q
   m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 000000000000000000609b16cd3c412dq
+  m_RotationW: 258741df6c625f16219977fecc3c412dq
   m_ScaleX: 000000000000000000000000010000000000000000000000q
   m_ScaleY: 000000000000000000000000010000000000000000000000q
   m_ScaleZ: 000000000000000000000000010000000000000000000000q
@@ -83205,133 +82720,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonGeneratedRole
   m_Id: Visual
---- !u!1 &1691737508
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1691737509}
-  - component: {fileID: 1691737512}
-  - component: {fileID: 1691737511}
-  - component: {fileID: 1691737510}
-  - component: {fileID: 1691737513}
-  m_Layer: 0
-  m_Name: MoonFallback_2
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1691737509
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1691737508}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -1737400, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 1410715208}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &1691737510
-MeshFilter:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1691737508}
-  m_Mesh: {fileID: 4300000, guid: 8c514410293310444bf5703c10f5e109, type: 2}
---- !u!114 &1691737511
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1691737508}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000000000487de5ffffffffffffffffffq
-  m_PositionY: 000000000000000000000000000000000000000000000000q
-  m_PositionZ: 000000000000000000000000000000000000000000000000q
-  m_RotationX: 00000000000000000000000000000000q
-  m_RotationY: 00000000000000000000000000000000q
-  m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 00000000000000000000000000000040q
-  m_ScaleX: 000000000000000000000000010000000000000000000000q
-  m_ScaleY: 000000000000000000000000010000000000000000000000q
-  m_ScaleZ: 000000000000000000000000010000000000000000000000q
---- !u!114 &1691737512
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1691737508}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0491caae49408884ab6354648dbfcfe5, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonGeneratedRole
-  m_Id: MoonFallback_2
---- !u!23 &1691737513
-MeshRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1691737508}
-  m_Enabled: 1
-  m_CastShadows: 0
-  m_ReceiveShadows: 0
-  m_DynamicOccludee: 1
-  m_StaticShadowCaster: 0
-  m_MotionVectors: 1
-  m_LightProbeUsage: 1
-  m_ReflectionProbeUsage: 1
-  m_RayTracingMode: 2
-  m_RayTraceProcedural: 0
-  m_RayTracingAccelStructBuildFlagsOverride: 0
-  m_RayTracingAccelStructBuildFlags: 1
-  m_SmallMeshCulling: 1
-  m_ForceMeshLod: -1
-  m_MeshLodSelectionBias: 0
-  m_RenderingLayerMask: 1
-  m_RendererPriority: 0
-  m_Materials:
-  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
-  m_StaticBatchInfo:
-    firstSubMesh: 0
-    subMeshCount: 0
-  m_StaticBatchRoot: {fileID: 0}
-  m_ProbeAnchor: {fileID: 0}
-  m_LightProbeVolumeOverride: {fileID: 0}
-  m_ScaleInLightmap: 1
-  m_ReceiveGI: 1
-  m_PreserveUVs: 0
-  m_IgnoreNormalsForChartDetection: 0
-  m_ImportantGI: 0
-  m_StitchLightmapSeams: 1
-  m_SelectedEditorRenderState: 3
-  m_MinimumChartSize: 4
-  m_AutoUVMaxDistance: 0.5
-  m_AutoUVMaxAngle: 89
-  m_LightmapParameters: {fileID: 0}
-  m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 0
-  m_MaskInteraction: 0
-  m_AdditionalVertexStreams: {fileID: 0}
 --- !u!1 &1694439885
 GameObject:
   m_ObjectHideFlags: 0
@@ -100566,10 +99954,10 @@ MonoBehaviour:
   m_PositionX: 0000000000000000000000001e0000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 00000000000000002019b0acaf6183020000000000000000q
-  m_RotationX: 000000000000000000609b16cd3c412dq
+  m_RotationX: 258741df6c625f16219977fecc3c412dq
   m_RotationY: 00000000000000000000000000000000q
   m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 000000000000000000609b16cd3c412dq
+  m_RotationW: 258741df6c625f16219977fecc3c412dq
   m_ScaleX: 000000000000000000000000010000000000000000000000q
   m_ScaleY: 000000000000000000000000010000000000000000000000q
   m_ScaleZ: 000000000000000000000000010000000000000000000000q
@@ -103653,133 +103041,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonGeneratedRole
   m_Id: Visual
---- !u!1 &2075329611
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 2075329612}
-  - component: {fileID: 2075329615}
-  - component: {fileID: 2075329614}
-  - component: {fileID: 2075329613}
-  - component: {fileID: 2075329616}
-  m_Layer: 0
-  m_Name: MoonFallback_4
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &2075329612
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2075329611}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: -1737400}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 1410715208}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &2075329613
-MeshFilter:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2075329611}
-  m_Mesh: {fileID: 4300000, guid: c56027dd0f00f164aae81b6eea23fa41, type: 2}
---- !u!114 &2075329614
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2075329611}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000000000000000000000000000000000q
-  m_PositionY: 000000000000000000000000000000000000000000000000q
-  m_PositionZ: 000000000000000000000000487de5ffffffffffffffffffq
-  m_RotationX: 00000000000000000000000000000000q
-  m_RotationY: 00000000000000000000000000000000q
-  m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 00000000000000000000000000000040q
-  m_ScaleX: 000000000000000000000000010000000000000000000000q
-  m_ScaleY: 000000000000000000000000010000000000000000000000q
-  m_ScaleZ: 000000000000000000000000010000000000000000000000q
---- !u!114 &2075329615
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2075329611}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0491caae49408884ab6354648dbfcfe5, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonGeneratedRole
-  m_Id: MoonFallback_4
---- !u!23 &2075329616
-MeshRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2075329611}
-  m_Enabled: 1
-  m_CastShadows: 0
-  m_ReceiveShadows: 0
-  m_DynamicOccludee: 1
-  m_StaticShadowCaster: 0
-  m_MotionVectors: 1
-  m_LightProbeUsage: 1
-  m_ReflectionProbeUsage: 1
-  m_RayTracingMode: 2
-  m_RayTraceProcedural: 0
-  m_RayTracingAccelStructBuildFlagsOverride: 0
-  m_RayTracingAccelStructBuildFlags: 1
-  m_SmallMeshCulling: 1
-  m_ForceMeshLod: -1
-  m_MeshLodSelectionBias: 0
-  m_RenderingLayerMask: 1
-  m_RendererPriority: 0
-  m_Materials:
-  - {fileID: 2100000, guid: ccc60fb0dbec5ce4a8a19a7acfd4bfc3, type: 2}
-  m_StaticBatchInfo:
-    firstSubMesh: 0
-    subMeshCount: 0
-  m_StaticBatchRoot: {fileID: 0}
-  m_ProbeAnchor: {fileID: 0}
-  m_LightProbeVolumeOverride: {fileID: 0}
-  m_ScaleInLightmap: 1
-  m_ReceiveGI: 1
-  m_PreserveUVs: 0
-  m_IgnoreNormalsForChartDetection: 0
-  m_ImportantGI: 0
-  m_StitchLightmapSeams: 1
-  m_SelectedEditorRenderState: 3
-  m_MinimumChartSize: 4
-  m_AutoUVMaxDistance: 0.5
-  m_AutoUVMaxAngle: 89
-  m_LightmapParameters: {fileID: 0}
-  m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 0
-  m_MaskInteraction: 0
-  m_AdditionalVertexStreams: {fileID: 0}
 --- !u!1 &2076501422
 GameObject:
   m_ObjectHideFlags: 0

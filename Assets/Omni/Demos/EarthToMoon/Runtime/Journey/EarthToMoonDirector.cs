@@ -162,7 +162,7 @@ namespace Omni.EarthToMoon{
         /// </summary>
         private bool BeginWarmup(){
             // 録画のロックステップ中は準備中の幕を録画に入れません。開始地点の収束は録画の開始前に、毎フレームの収束待ちで済ませます。
-            if(this.m_Lockstep||this.WarmupLod()==null){return false;}
+            if(this.m_Lockstep||(this.WarmupLod()==null&&!this.MoonIsWarmupTarget())){return false;}
             double now=UnityEngine.Time.realtimeSinceStartupAsDouble;
             this.m_WarmupStarted=now;this.m_WarmupLeaves=-1;this.m_WarmupLeavesSince=now;
             if(this.m_EarthSurface!=null){this.m_EarthSurface.OverrideUpdateBudget(WarmupBudgetMilliseconds);}
@@ -175,7 +175,12 @@ namespace Omni.EarthToMoon{
             double now=UnityEngine.Time.realtimeSinceStartupAsDouble;
             PlanetSurfaceLod lod=this.WarmupLod();
             bool ready=true;
-            if(lod!=null){
+            if(this.MoonIsWarmupTarget()){
+                // 月はVGの地形。選ばれたCellがすべて描けて、作っているCellが無い状態が、WarmupStableSeconds続けば準備済みです。
+                EarthToMoonMoonSurface.TerrainDiagnostics d=this.m_MoonSurface.Diagnostics;
+                if(d.DrawnCells!=this.m_WarmupLeaves){this.m_WarmupLeaves=d.DrawnCells;this.m_WarmupLeavesSince=now;}
+                ready=d.IsSettled&&now-this.m_WarmupLeavesSince>=WarmupStableSeconds;
+            }else if(lod!=null){
                 PlanetSurfaceDiagnostics d=lod.Diagnostics;
                 if(d.LeafCount!=this.m_WarmupLeaves){this.m_WarmupLeaves=d.LeafCount;this.m_WarmupLeavesSince=now;}
                 ready=SurfaceReady(d.DeepestLevel,d.DesiredLevel,lod.LastTerrainWorkStage,now-this.m_WarmupLeavesSince);
@@ -199,15 +204,16 @@ namespace Omni.EarthToMoon{
                 var earth=this.m_EarthSurface.GetComponent<PlanetSurfaceLod>();
                 if(earth!=null){earth.FastRefinement=enabled;}
             }
-            if(this.m_MoonSurface!=null&&this.m_MoonSurface.Lod!=null){this.m_MoonSurface.Lod.FastRefinement=enabled;}
         }
-        /// <summary>カメラに近い天体の表面LODです。まだ初期化されていなければnullです。</summary>
+        /// <summary>カメラに近い天体が月か(月がVGの地形で初期化済みで、月の表面の方が近い)。</summary>
+        private bool MoonIsWarmupTarget(){
+            return this.m_MoonSurface!=null&&this.m_MoonSurface.isActiveAndEnabled&&this.m_MoonSurface.Terrain!=null&&this.Altitude<this.EarthAltitude;
+        }
+        /// <summary>カメラに近い地球の表面LODです。月が近いとき、まだ初期化されていないときはnullです。</summary>
         private PlanetSurfaceLod WarmupLod(){
-            PlanetSurfaceLod earth=null,moon=null;
-            if(this.m_EarthSurface!=null&&this.m_EarthSurface.isActiveAndEnabled){earth=this.m_EarthSurface.GetComponent<PlanetSurfaceLod>();}
-            if(this.m_MoonSurface!=null&&this.m_MoonSurface.isActiveAndEnabled){moon=this.m_MoonSurface.Lod;}
-            if(moon!=null&&this.Altitude<this.EarthAltitude){return moon;}
-            return earth;
+            if(this.MoonIsWarmupTarget()){return null;}
+            if(this.m_EarthSurface!=null&&this.m_EarthSurface.isActiveAndEnabled){return this.m_EarthSurface.GetComponent<PlanetSurfaceLod>();}
+            return null;
         }
         public void TogglePause(){
             if(this.m_Returning){return;}
@@ -267,16 +273,16 @@ namespace Omni.EarthToMoon{
         /// 上限(LockstepFrameTimeoutSeconds)に達したら未収束として数え、そのフレームは現状のまま描画します。
         /// </summary>
         private void ConvergeSurfaces(){
-            PlanetSurfaceLod earth=null,moon=null;
+            // 月はVGの地形で、Cellは描画の中で作られる(フレームの中で繰り返し進められない)ので、収束待ちの対象は地球だけです。
+            // 月は録画のロックステップ中、Cellを作る予算を上げて(OverrideUpdateBudget)、1フレームに必要なCellを作り切るようにします。
+            PlanetSurfaceLod earth=null;
             if(this.m_EarthSurface!=null&&this.m_EarthSurface.isActiveAndEnabled){earth=this.m_EarthSurface.GetComponent<PlanetSurfaceLod>();}
-            if(this.m_MoonSurface!=null&&this.m_MoonSurface.isActiveAndEnabled){moon=this.m_MoonSurface.Lod;}
             double started=UnityEngine.Time.realtimeSinceStartupAsDouble,elapsed=0;
             int ticks=0;bool settled;
             do{
                 if(earth!=null){earth.Tick();}
-                if(moon!=null){moon.Tick();}
                 ticks++;
-                settled=(earth==null||earth.IsSettled)&&(moon==null||moon.IsSettled);
+                settled=earth==null||earth.IsSettled;
                 elapsed=UnityEngine.Time.realtimeSinceStartupAsDouble-started;
             }while(ShouldContinueConverging(settled,elapsed));
             this.m_LockstepFrames++;

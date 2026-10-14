@@ -104,29 +104,13 @@ namespace Omni.EarthToMoon.Tests{
         }
 
         [Test]
-        public void CatchUpBudget(){
-            Omni.PlanetSurface.PlanetSurfaceDiagnostics Lod(int deepest,int desired)=>new Omni.PlanetSurface.PlanetSurfaceDiagnostics(100,100,deepest,1000,desired);
-            {
-                //遅れていなければ既定の予算
-                Assert.That(EarthToMoonMoonSurface.CatchUpBudget(2,60,Lod(9,10)),Is.EqualTo(2));
-                Assert.That(EarthToMoonMoonSurface.CatchUpBudget(2,60,Lod(12,3)),Is.EqualTo(2));
-            }
-            {
-                //遅れている間はフレーム時間の2割(フレームレートの低いEditorほど1フレームに多く進める)
-                Assert.That(EarthToMoonMoonSurface.CatchUpBudget(2,30,Lod(5,10)),Is.EqualTo(6).Within(1e-9));
-            }
-            {
-                //上限は10ms
-                Assert.That(EarthToMoonMoonSurface.CatchUpBudget(2,100,Lod(1,18)),Is.EqualTo(10));
-            }
-            {
-                //フレームレートの高いPlayerでは既定の予算のまま
-                Assert.That(EarthToMoonMoonSurface.CatchUpBudget(2,8,Lod(1,18)),Is.EqualTo(2));
-            }
-            {
-                //フレーム時間が未測定(有限でない)なら既定の予算
-                Assert.That(EarthToMoonMoonSurface.CatchUpBudget(2,double.NaN,Lod(1,18)),Is.EqualTo(2));
-            }
+        public void MoonTerrainDiagnosticsAreSettledOnlyWhenEveryCellIsReady(){
+            //描いているCellがあり、未準備と作成中が無いときだけ落ち着いている
+            Assert.That(new EarthToMoonMoonSurface.TerrainDiagnostics(10,50,0,0).IsSettled,Is.True);
+            Assert.That(new EarthToMoonMoonSurface.TerrainDiagnostics(10,50,3,0).IsSettled,Is.False);
+            Assert.That(new EarthToMoonMoonSurface.TerrainDiagnostics(10,50,0,2).IsSettled,Is.False);
+            //何も描いていない(未初期化)間は落ち着いたとみなさない
+            Assert.That(default(EarthToMoonMoonSurface.TerrainDiagnostics).IsSettled,Is.False);
         }
     }
 }

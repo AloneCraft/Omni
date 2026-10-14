@@ -148,6 +148,7 @@ namespace Omni.EarthToMoon.Editor{
         internal static string Execute(string text){
             if(text=="build"){return EarthToMoonSceneBuilder.Build();}
             if(text=="rebuild-camera-bakes"){return EarthToMoonSceneBuilder.RebuildCameraBakes();}
+            if(text=="apply-moon-terrain"){return EarthToMoonSceneBuilder.ApplyMoonTerrain();}
             if(text.StartsWith("stage",StringComparison.Ordinal)){return Stage(text);}
             if(text=="validate"){return EarthToMoonValidation.Run();}
             if(text=="status"){return Status();}
@@ -585,7 +586,7 @@ namespace Omni.EarthToMoon.Editor{
                 var d=FindDirector();
                 state+="\nTime="+d.TimeSeconds.ToString("R",CultureInfo.InvariantCulture)+"\nFree="+d.Free+"\nEarthAltitude="+d.EarthAltitude.ToString("R",CultureInfo.InvariantCulture)+
                     "\nMoonAltitude="+d.Altitude.ToString("R",CultureInfo.InvariantCulture)+"\nBake="+d.GetComponent<L.BakePlaybackController>().FirstRejection;
-                if(d.MoonSurface!=null){var lod=d.MoonSurface.Diagnostics;state+="\nMoonLod leaves="+lod.LeafCount+" level="+lod.DeepestLevel+"/"+lod.DesiredLevel;}
+                if(d.MoonSurface!=null){var lod=d.MoonSurface.Diagnostics;state+="\nMoonVG cells="+lod.DrawnCells+" level="+lod.DeepestLevel+" notReady="+lod.NotReadyCells+" inFlight="+lod.CellsInFlight+" settled="+lod.IsSettled;if(d.MoonSurface.Rocks!=null){state+=" rocks="+d.MoonSurface.Rocks.VisibleRockCount;}}
                 var earth=UnityEngine.Object.FindAnyObjectByType<EarthToMoonEarthSurface>();
                 if(earth!=null){var lod=earth.Diagnostics;state+="\nEarthLod leaves="+lod.LeafCount+" level="+lod.DeepestLevel+"/"+lod.DesiredLevel+" renderers="+lod.RendererCount;var surfaceLod=earth.GetComponent<Omni.PlanetSurface.PlanetSurfaceLod>();if(surfaceLod!=null){state+=" stage="+surfaceLod.LastTerrainWorkStage+" budgetMs="+earth.UpdateBudgetMilliseconds.ToString("R",CultureInfo.InvariantCulture);}}
                 state+="\nFrame="+Time.frameCount+" realtime="+Time.realtimeSinceStartup.ToString("F1",CultureInfo.InvariantCulture);
@@ -703,11 +704,10 @@ namespace Omni.EarthToMoon.Editor{
                 string lod="-";
                 if(moon!=null){
                     clearance=moon.GetSurfaceClearanceMeters(director.CameraPose.LocalPosition);
-                    if(moon.Lod!=null){
-                        var d=moon.Lod.Diagnostics;
-                        var l=moon.Lod;
-                        lod=d.DeepestLevel+"/"+d.DesiredLevel+" "+d.LeafCount+" "+l.LastTerrainWorkStage+" "+l.DetailBoundPatchCount+
-                            FormattableString.Invariant($" 更新{l.LastUpdateMilliseconds:F2}ms 地形{l.LastTerrainWorkMilliseconds:F2}ms 分割{l.CompletedSplitTransitions} 補間中の準備{l.PreparedStepsDuringMorph} 遷移{l.LastTransitionStepStage}:{l.LastTransitionStepMilliseconds:F2}ms");
+                    if(moon.Terrain!=null){
+                        var d=moon.Diagnostics;
+                        lod="L"+d.DeepestLevel+" cells="+d.DrawnCells+" notReady="+d.NotReadyCells+" inFlight="+d.CellsInFlight+
+                            FormattableString.Invariant($" build{moon.Terrain.LastFrameBuildMilliseconds:F2}ms built{moon.Terrain.LastFrameBuiltCells} starved{moon.Terrain.StarvedRequests}");
                     }
                 }
                 Camera camera=director.RenderCamera;
@@ -737,10 +737,16 @@ namespace Omni.EarthToMoon.Editor{
                     string level="none";
                     Omni.PlanetSurface.PlanetSurfaceLod surface=null;
                     if(earth!=null){surface=earth.GetComponent<Omni.PlanetSurface.PlanetSurfaceLod>();}
+                    var moonSurface=pending.Moon?UnityEngine.Object.FindAnyObjectByType<EarthToMoonMoonSurface>():null;
                     if(pending.Moon){
-                        var moonSurface=UnityEngine.Object.FindAnyObjectByType<EarthToMoonMoonSurface>();
                         surface=null;
-                        if(moonSurface!=null){surface=moonSurface.Lod;}
+                        if(moonSurface!=null){
+                            // 月はVGの地形。選ばれたCellがすべて描けて作っているCellが無い状態が5秒続けば収束とみなします。
+                            var terrain=moonSurface.Diagnostics;
+                            if(terrain.DrawnCells!=pending.LastLeaves){pending.LastLeaves=terrain.DrawnCells;pending.LeavesSince=now;}
+                            ready=terrain.IsSettled&&now-pending.LeavesSince>=5;
+                            level="L"+terrain.DeepestLevel+" cells="+terrain.DrawnCells+" notReady="+terrain.NotReadyCells+" waited="+(now-pending.RenderAt+4).ToString("F0",CultureInfo.InvariantCulture)+"s";
+                        }
                     }
                     if(surface!=null){
                         var lod=surface.Diagnostics;

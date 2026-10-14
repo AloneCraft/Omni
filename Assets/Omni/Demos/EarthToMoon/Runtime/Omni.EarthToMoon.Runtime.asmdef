@@ -6,6 +6,7 @@
         "Omni.Sequencer.Runtime",
         "Omni.Celestial.Core",
         "Omni.PlanetSurface.Runtime",
+        "Omni.Experimental.VirtualGeometry.Runtime",
         "Omni.BatchRendering.Runtime",
         "Unity.Timeline",
         "Unity.InputSystem",

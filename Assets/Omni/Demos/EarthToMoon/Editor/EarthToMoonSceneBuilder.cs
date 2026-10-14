@@ -33,7 +33,6 @@ namespace Omni.EarthToMoon.Editor{
         public const string MoonRegionalHash="b0626f4be0f50ed008fa3ec2ba89b03093f35b89c434625cdde105cda79e8e06";
         public const string MoonDetailShaderPath=PlanetSurfaceFolder+"/Runtime/SurfaceDetail.compute";
         /// <summary>月面LOD準備前に表示する立方体球の1面あたりの分割数です。</summary>
-        private const int MoonFallbackResolution=32;
         private static Material s_White,s_Dark,s_FoundationCyan,s_Amber,s_Blue,s_Glass,s_Ocean;
 
         /// <summary>Sceneを生成・差分更新して保存します。呼出し前のアクティブSceneへ戻し、自分で開いたSceneは閉じます。</summary>
@@ -101,16 +100,18 @@ namespace Omni.EarthToMoon.Editor{
             for(int i=0;i<3;i++){doors[i+3]=FindOwned(cabinRoots[i],"RearDoor");doors[i+6]=FindOwned(cabinRoots[i],"LeftDoor");}
             Grip(earthCabin.transform,grips,0);Grip(moonCabin.transform,grips,2);
             int ribbons=Tether(world,false)+Tether(world,true);
-            // 月。旧EarthToMoonと同じ共有LOD資産を参照し、準備前は低分割の立方体球を表示します。
+            // 月。VG(Virtual Geometry)の地形(PlanetHeightTerrainSource)で描きます。準備前の代替の球(MoonFallback_*)はありません。
+            // MoonRootは月と同じ位置・向きの倍率1のLogical Transformで、Cellの位置はLogicalの原点からの差で求めます。
             var moonRoot=Root(world,"MoonRoot",EarthToMoonMath.MoonCenter,EarthToMoonRideModel.MoonRotation);
-            MeshRenderer[] fallback=Globe(moonRoot.transform,"MoonFallback",EarthToMoonMath.Read(EarthToMoonMath.MoonRadius),MoonFallbackResolution,Load<Material>(MoonMaterialPath),false);
+            if(moonRoot.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>()==null){moonRoot.gameObject.AddComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();}
+            if(moonRoot.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>()==null){moonRoot.gameObject.AddComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>();}
             var surfaceFrame=Root(world,"MoonSurfaceFrame",EarthToMoonRideModel.MoonPoint(0,0,0),EarthToMoonRideModel.MoonRotation);
             MoonArrival(surfaceFrame.transform);
             // カメラ。Radial は製品の写像(Smooth Log、S = 1)で、論理 near 3 cm(M = 10)です。
             var cameraPose=Root(world,"Main Camera",L.Vector3.Zero,Q.identity);
             Camera camera=ConfigureCamera(cameraPose.gameObject);
             var moonSurface=moonRoot.GetComponent<EarthToMoonMoonSurface>();if(moonSurface==null){moonSurface=moonRoot.gameObject.AddComponent<EarthToMoonMoonSurface>();}
-            moonSurface.Configure(Load<PlanetSurfaceDefinition>(MoonDefinitionPath),LunarMaterial(),cameraPose,Load<TextAsset>(MoonRegionalPath),MoonRegionalHash,Load<ComputeShader>(MoonDetailShaderPath),fallback,Load<TextAsset>(Folder+"/Data/moon-rock-shapes.json"));
+            moonSurface.Configure(Load<PlanetSurfaceDefinition>(MoonDefinitionPath),LunarTerrainMaterial(),LunarMaterial(),cameraPose,Load<TextAsset>(MoonRegionalPath),MoonRegionalHash,Load<TextAsset>(Folder+"/Data/moon-rock-shapes.json"));
             EditorUtility.SetDirty(moonSurface);
             var earthSurface=earthRoot.GetComponent<EarthToMoonEarthSurface>();if(earthSurface==null){earthSurface=earthRoot.gameObject.AddComponent<EarthToMoonEarthSurface>();}
             earthSurface.Configure(EarthDefinition(),earthMaterial,cameraPose,earthFallback.ToArray(),islandHeights,islandHash);
@@ -134,7 +135,7 @@ namespace Omni.EarthToMoon.Editor{
             foreach(string tether in new[]{"EarthTether","MoonTether"}){swept+=Sweep(FindOwned(world,tether));}
             RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=new Color(0.18f,0.2f,0.23f);
             RenderSettings.skybox=Load<Material>(Folder+"/Materials/Starfield.mat");RenderSettings.sun=sun;
-            return FormattableString.Invariant($"swept={swept}; tetherSegments={ribbons}; moonFallbackFaces={fallback.Length}; earthFallback={earthFallback.Count}; anchorLongitude={EarthToMoonRideModel.EarthLongitude}; padElevation={EarthToMoonRideModel.EarthPadElevation}; duration={director.Duration}; {islandReport}");
+            return FormattableString.Invariant($"swept={swept}; tetherSegments={ribbons}; earthFallback={earthFallback.Count}; anchorLongitude={EarthToMoonRideModel.EarthLongitude}; padElevation={EarthToMoonRideModel.EarthPadElevation}; duration={director.Duration}; {islandReport}");
         }
 
         private static void LoadMaterials(){
@@ -310,6 +311,52 @@ namespace Omni.EarthToMoon.Editor{
             material.SetTexture("_MoonDetailN",Load<Texture2DArray>(Folder+"/Textures/Moon/MoonDetailN.png"));
             EditorUtility.SetDirty(material);
             return material;
+        }
+        public static readonly string LunarTerrainShaderPath=Folder+"/Shaders/LunarTerrainVG.vgshader";
+        /// <summary>月の地形(VG)の材質(LunarTerrain.mat)。LunarSurfaceLitの材質(LunarSurface.mat)の値を写し、シェーダーだけLunarTerrainVG.vgshaderにします。</summary>
+        private static Material LunarTerrainMaterial(){
+            Material source=LunarMaterial();
+            Shader shader=Load<Shader>(LunarTerrainShaderPath);
+            string path=Folder+"/Materials/LunarTerrain.mat";
+            Material material=AssetDatabase.LoadAssetAtPath<Material>(path);
+            if(material==null){material=new Material(shader){name="LunarTerrain"};AssetDatabase.CreateAsset(material,path);}
+            material.shader=shader;
+            material.CopyPropertiesFromMaterial(source);
+            material.shader=shader;
+            material.SetTexture("_MoonDetailA",source.GetTexture("_MoonDetailA"));
+            material.SetTexture("_MoonDetailN",source.GetTexture("_MoonDetailN"));
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+        /// <summary>
+        /// 保存済みのEarthToMoon.unityの月(MoonRoot)を、VGの地形へ直接更新します(月の代替の球MoonFallback_*を消し、PlanetHeightTerrainSource・OmniPlanetPlacementを足し、
+        /// EarthToMoonMoonSurfaceを組み直す)。Build()はSceneの全体を作り直すので、島の元データ(Tools/PrepareEarthToMoonIsland.py)が無い環境では走りません。
+        /// その代わり、月だけを更新できます。Build()の月の組み立て(Populate)と同じ結果になります。
+        /// </summary>
+        public static string ApplyMoonTerrain(){
+            Scene scene=EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Single);
+            var director=UnityEngine.Object.FindAnyObjectByType<EarthToMoonDirector>();
+            if(director==null){throw new InvalidOperationException("EarthToMoonDirectorがSceneにありません。");}
+            L.Transform moonRoot=null;
+            foreach(L.Transform candidate in UnityEngine.Object.FindObjectsByType<L.Transform>(FindObjectsInactive.Include,FindObjectsSortMode.None)){
+                if(candidate.name=="MoonRoot"&&candidate.gameObject.scene==scene){moonRoot=candidate;break;}
+            }
+            if(moonRoot==null){throw new InvalidOperationException("MoonRootがSceneにありません。");}
+            int removed=0;
+            for(int i=moonRoot.transform.childCount-1;i>=0;i--){
+                Transform child=moonRoot.transform.GetChild(i);
+                if(!child.name.StartsWith("MoonFallback_",StringComparison.Ordinal)){continue;}
+                UnityEngine.Object.DestroyImmediate(child.gameObject);removed++;
+            }
+            if(moonRoot.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>()==null){moonRoot.gameObject.AddComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();}
+            if(moonRoot.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>()==null){moonRoot.gameObject.AddComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>();}
+            var moonSurface=moonRoot.GetComponent<EarthToMoonMoonSurface>();if(moonSurface==null){moonSurface=moonRoot.gameObject.AddComponent<EarthToMoonMoonSurface>();}
+            moonSurface.Configure(Load<PlanetSurfaceDefinition>(MoonDefinitionPath),LunarTerrainMaterial(),LunarMaterial(),director.CameraPose,Load<TextAsset>(MoonRegionalPath),MoonRegionalHash,Load<TextAsset>(Folder+"/Data/moon-rock-shapes.json"));
+            EditorUtility.SetDirty(moonSurface);
+            EditorSceneManager.MarkSceneDirty(scene);
+            if(!EditorSceneManager.SaveScene(scene)){throw new InvalidOperationException("Sceneを保存できません: "+ScenePath);}
+            AssetDatabase.SaveAssets();
+            return "removedFallback="+removed+"; moon terrain applied";
         }
         public static readonly string EarthHeightPath=Folder+"/Data/earth-gebco08-2880x1440-meters.bytes";
 

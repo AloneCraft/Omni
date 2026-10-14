@@ -187,7 +187,7 @@ namespace Omni.EarthToMoon{
             this.m_Progress.SetValueWithoutNotify((float)this.m_Director.TimeSeconds);
             this.m_Time.text=$"{this.m_Director.TimeSeconds:000.0} / {d.Duration:000} s";
             string surface=string.Empty;
-            if(this.m_Director.MoonSurface!=null){var lod=this.m_Director.MoonSurface.Diagnostics;surface=T($"\nMoon LOD {lod.DeepestLevel}/{lod.DesiredLevel}  leaves {lod.LeafCount}  Renderer {lod.RendererCount}",$"\n月面 LOD {lod.DeepestLevel}/{lod.DesiredLevel}  葉 {lod.LeafCount}  Renderer {lod.RendererCount}");}
+            if(this.m_Director.MoonSurface!=null){var lod=this.m_Director.MoonSurface.Diagnostics;surface=T($"\nMoon VG level {lod.DeepestLevel}  cells {lod.DrawnCells}  pending {lod.NotReadyCells}",$"\n月面 VG 階層 {lod.DeepestLevel}  Cell {lod.DrawnCells}  未準備 {lod.NotReadyCells}");}
             this.m_Metrics.text=T(
                 $"LOGICAL WORLD\nAbove surface {this.m_Director.EarthAltitude/1000:N2} km\nAbove Moon {this.m_Director.Altitude:N2} m\nFrom Earth center {this.m_Director.DistanceFromEarth/1000:N1} km\nControl speed {this.m_Director.Speed:N2} m/s{surface}",
                 $"LOGICAL WORLD\n地表から {this.m_Director.EarthAltitude/1000:N2} km\n月面から {this.m_Director.Altitude:N2} m\n地球中心から {this.m_Director.DistanceFromEarth/1000:N1} km\n操作速度 {this.m_Director.Speed:N2} m/s{surface}");

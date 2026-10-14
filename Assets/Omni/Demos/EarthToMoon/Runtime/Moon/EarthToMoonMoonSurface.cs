@@ -1,146 +1,136 @@
 using System;
 using Omni.PlanetSurface;
 using UnityEngine;
+using global::VirtualGeometry.World;
 using L=Omni.Logical;
 
 namespace Omni.EarthToMoon{
     /// <summary>
-    /// EarthToMoon.unityのMoonRootに付き、NASA標高(全球LOLAと0N/0EのSLDEM)を惑星共通LOD(PlanetSurfaceLod)へ接続します。
-    /// 旧EarthToMoonLunarSurfaceのforkで、基礎データ資産は旧EarthToMoonと同じものを参照し、月の予算を二重に使いません。
+    /// EarthToMoon.unityのMoonRootに付き、NASA標高(全球LOLAと0N/0EのSLDEM)と造成・生成クレーターの高さ正本(EarthToMoonMoonHeightSource)を、
+    /// VG(Virtual Geometry)の地形(PlanetHeightTerrainSource)へ接続して月を描きます。同じMoonRootに付けるPlanetHeightTerrainSource・OmniPlanetPlacementが
+    /// Cellの選択・配置・描画を、近くの岩はEarthToMoonMoonRocksが受け持ち、ここは高さの正本(描画・接地・岩が共有)と両者の組み立てを持ちます。
+    /// 旧PlanetSurfaceLodの分割(と準備前の低分割の球MoonFallback_*)は使いません。
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class EarthToMoonMoonSurface:MonoBehaviour,Omni.BatchRendering.IRadialBatchMaterialDependencyProvider{
         /// <summary>SLDEM局所グリッドの一辺の画素数です。</summary>
         private const int RegionalSize=344;
+        /// <summary>VGのCell(cube-sphereの四分木)の最大階層(月で1辺が約16 cm、頂点の間隔が約2.5 mm)と、1画素あたりの目標のCellの大きさ(画素)。</summary>
+        public const int MaximumLevel=24;
+        public const float TargetPixels=4f;
+        /// <summary>Cellの頂点を作る1フレームの既定の予算(ミリ秒)。待機・受入・録画のロックステップが<see cref="OverrideUpdateBudget"/>で上げます。</summary>
+        public const float DefaultBuildMilliseconds=4f;
         [SerializeField]private PlanetSurfaceDefinition m_Definition;
         [SerializeField]private Material m_Material;
+        [SerializeField]private Material m_RockMaterial;
         [SerializeField]private L.Transform m_Viewer;
         [SerializeField]private TextAsset m_RegionalHeight;
-        [SerializeField]private ComputeShader m_DetailShader;
         [SerializeField]private string m_RegionalDataHash;
         [SerializeField]private TextAsset m_RockShapes;
-        [SerializeField]private MeshRenderer[] m_LegacyRenderers=Array.Empty<MeshRenderer>();
-        private PlanetSurfaceLod m_Lod;
-        private SurfaceQualityProfile m_Profile;
-        private double m_DefaultUpdateBudget;
-        private double? m_BudgetOverride;
-        private double m_FrameMilliseconds;
+        private PlanetHeightTerrainSource m_Terrain;
+        private EarthToMoonMoonRocks m_Rocks;
         private IProceduralSurfaceHeightSource m_HeightSource;
+        private double? m_BudgetOverride;
 
-        /// <summary>実行時に生成するLOD/岩の材質をビルド時BRG依存収集へ公開します。</summary>
+        /// <summary>VGの地形の材質と岩の材質の元をビルド時BRG依存収集へ公開します(岩は実行時に複製します)。</summary>
         public void CollectBatchMaterialDependencies(System.Collections.Generic.List<Material> destination){
-            if(this.m_Material!=null){destination.Add(this.m_Material);}
+            if(this.m_RockMaterial!=null){destination.Add(this.m_RockMaterial);}
         }
 
-        /// <summary>現在の共通LOD診断値を返します。</summary>
-        public PlanetSurfaceDiagnostics Diagnostics{
-            get{
-                if(this.m_Lod!=null){return this.m_Lod.Diagnostics;}
-                return default;
-            }
-        }
-        public PlanetSurfaceLod Lod=>this.m_Lod;
+        /// <summary>VGの地形のCellを作る供給元(MoonRootのPlanetHeightTerrainSource)。Start前はnullです。</summary>
+        public PlanetHeightTerrainSource Terrain=>this.m_Terrain;
+        /// <summary>近くの岩。Start前はnullです。</summary>
+        public EarthToMoonMoonRocks Rocks=>this.m_Rocks;
         public double RadiusMeters=>this.m_Definition.RadiusMeters;
 
-        /// <summary>EarthToMoonSceneBuilderから、月面LODに必要なAsset参照を設定します。</summary>
+        /// <summary>地形の描画の診断値です(HUD・自動検証・受入が使います)。</summary>
+        public readonly struct TerrainDiagnostics{
+            /// <summary>描いているCellの最も深い階層。</summary>
+            public readonly int DeepestLevel;
+            /// <summary>描いているCellの数。</summary>
+            public readonly int DrawnCells;
+            /// <summary>選ばれたのにまだ頂点を作れていないCellの数。</summary>
+            public readonly int NotReadyCells;
+            /// <summary>頂点を作っている最中のCellの数。</summary>
+            public readonly int CellsInFlight;
+            public TerrainDiagnostics(int deepestLevel,int drawnCells,int notReadyCells,int cellsInFlight){this.DeepestLevel=deepestLevel;this.DrawnCells=drawnCells;this.NotReadyCells=notReadyCells;this.CellsInFlight=cellsInFlight;}
+            /// <summary>選ばれたCellがすべて描ける状態で、作っているCellも無い(これ以上細かくならない)か。</summary>
+            public bool IsSettled=>this.DrawnCells>0&&this.NotReadyCells==0&&this.CellsInFlight==0;
+        }
+
+        /// <summary>現在の地形の診断値を返します。地形が未初期化なら既定値(IsSettledはfalse)です。</summary>
+        public TerrainDiagnostics Diagnostics{
+            get{
+                if(this.m_Terrain==null){return default;}
+                int deepest=0;
+                var selected=this.m_Terrain.LastSelected;
+                for(int i=0;i<selected.Count;i++){if(selected[i].Level>deepest){deepest=selected[i].Level;}}
+                return new TerrainDiagnostics(deepest,this.m_Terrain.LastDrawnCells,this.m_Terrain.LastNotReadyCells,this.m_Terrain.CellsInFlight);
+            }
+        }
+
+        /// <summary>EarthToMoonSceneBuilderから、月面に必要なAsset参照を設定します。</summary>
         /// <param name="definition">旧EarthToMoonのMoonProcedural.asset(共有)。</param>
-        /// <param name="material">月面の材質(EarthToMoonのLunarSurface.mat。共有のMoonProcedural.matの値を写したもの)。</param>
+        /// <param name="terrainMaterial">VGの地形の材質(LunarTerrainVG.vgshaderを使うLunarTerrain.mat)。</param>
+        /// <param name="rockMaterial">岩の材質の元(LunarSurfaceLitを使うLunarSurface.mat)。実行時に複製して_E2LunarRock=1にします。</param>
         /// <param name="viewer">Main CameraのLogical Transform。MoonRootと同じ親空間である必要があります。</param>
         /// <param name="regionalHeight">0N/0EのSLDEM 344x344 float32メートル。</param>
-        /// <param name="regionalDataHash">regionalHeightのsha256。高さキャッシュの識別に使います。</param>
-        /// <param name="detailShader">SurfaceDetail.compute。</param>
-        /// <param name="legacyRenderers">LOD準備前に表示する旧月面Renderer。</param>
-        /// <param name="rockShapes">岩の型(Tools/PrepareEarthToMoonRocks.pyのmoon-rock-shapes.json)。nullなら従来の20面体です。</param>
-        public void Configure(PlanetSurfaceDefinition definition,Material material,L.Transform viewer,TextAsset regionalHeight,string regionalDataHash,ComputeShader detailShader,MeshRenderer[] legacyRenderers,TextAsset rockShapes){
-            this.m_RockShapes=rockShapes;
-            this.m_Definition=definition;this.m_Material=material;this.m_Viewer=viewer;this.m_RegionalHeight=regionalHeight;
-            this.m_RegionalDataHash=regionalDataHash;this.m_DetailShader=detailShader;this.m_HeightSource=null;
-            this.m_LegacyRenderers=legacyRenderers??Array.Empty<MeshRenderer>();
+        /// <param name="regionalDataHash">regionalHeightのsha256。</param>
+        /// <param name="rockShapes">岩の型(Tools/PrepareEarthToMoonRocks.pyのmoon-rock-shapes.json)。nullなら20面体です。</param>
+        public void Configure(PlanetSurfaceDefinition definition,Material terrainMaterial,Material rockMaterial,L.Transform viewer,TextAsset regionalHeight,string regionalDataHash,TextAsset rockShapes){
+            this.m_Definition=definition;this.m_Material=terrainMaterial;this.m_RockMaterial=rockMaterial;this.m_Viewer=viewer;
+            this.m_RegionalHeight=regionalHeight;this.m_RegionalDataHash=regionalDataHash;this.m_RockShapes=rockShapes;this.m_HeightSource=null;
         }
 
         private void Start(){
-            if(this.m_Definition==null||this.m_Material==null||this.m_Viewer==null||
-               this.m_Definition.BaseHeight==null||this.m_RegionalHeight==null||this.m_DetailShader==null){
-                SurfaceVerificationLog.Error("[EarthToMoon] 月面LODの参照が不足しています。EarthToMoonSceneBuilderを実行してください。");
+            if(this.m_Definition==null||this.m_Material==null||this.m_RockMaterial==null||this.m_Viewer==null||
+               this.m_Definition.BaseHeight==null||this.m_RegionalHeight==null){
+                SurfaceVerificationLog.Error("[EarthToMoon] 月面の参照が不足しています。EarthToMoonSceneBuilderを実行してください。");
+                this.enabled=false;
+                return;
+            }
+            this.m_Terrain=this.GetComponent<PlanetHeightTerrainSource>();
+            if(this.m_Terrain==null||this.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>()==null){
+                SurfaceVerificationLog.Error("[EarthToMoon] MoonRootにPlanetHeightTerrainSourceとOmniPlanetPlacementがありません。EarthToMoonSceneBuilderを実行してください。");
                 this.enabled=false;
                 return;
             }
             IProceduralSurfaceHeightSource source=this.HeightSource;
-            this.m_Lod=this.GetComponent<PlanetSurfaceLod>();
-            if(this.m_Lod==null){this.m_Lod=this.gameObject.AddComponent<PlanetSurfaceLod>();}
-            // 登録解除したパッチの破棄を数フレーム遅らせ、Scene BRGのFatal Faultを避けます(PlanetSurfaceLod.DeferRendererDestruction、opt-in)。
-            this.m_Lod.DeferRendererDestruction=true;
-            // 岩(P9 E2): スキャン岩の型を使い、描画距離を150mへ広げます(共有の月面定義と既定プロファイルは変えません)。
-            this.m_Lod.RockShapeTemplates=ParseRockShapes(this.m_RockShapes);
-            // 岩はLunarSurfaceLitの_E2LunarRock=1の複製で描きます(地面の平面投影を掛けず、岩の質感と上面の塵にします)。
-            this.m_Lod.RockMaterialFlagProperty=RockFlagProperty;
-            SurfaceQualityProfile profile=SurfaceQualityProfile.Current();
-            profile.RockDrawDistanceMeters=RockDrawDistanceMeters;
-            this.m_Profile=profile;this.m_DefaultUpdateBudget=profile.UpdateBudgetMilliseconds;
-            this.m_Lod.Initialize(this.m_Definition,this.m_Material,this.m_Viewer,source,this.m_LegacyRenderers,null,false,
-                profile,this.m_DetailShader,(long)RegionalSize*RegionalSize*4);
-            SurfaceVerificationLog.Info("[EarthToMoonMoon] measured base + procedural detail + regional/facility overrides; viewer-following LOD.");
+            this.m_Terrain.Material=this.m_Material;
+            this.m_Terrain.BuildMillisecondsPerFrame=this.m_BudgetOverride.HasValue?(float)this.m_BudgetOverride.Value:DefaultBuildMilliseconds;
+            this.m_Terrain.Configure(new EarthToMoonMoonHeightProvider(source),(float)this.m_Definition.RadiusMeters,MaximumLevel,TargetPixels);
+            this.m_Rocks=this.GetComponent<EarthToMoonMoonRocks>();
+            if(this.m_Rocks==null){this.m_Rocks=this.gameObject.AddComponent<EarthToMoonMoonRocks>();}
+            this.m_Rocks.Initialize(source,this.m_Definition,this.m_RockMaterial,this.m_Viewer,ParseRockShapes(this.m_RockShapes));
+            SurfaceVerificationLog.Info("[EarthToMoonMoon] VG terrain: measured base + regional/facility overrides + generated craters; viewer-following cells.");
         }
 
         /// <summary>
-        /// 表面LODの1フレームあたりの更新予算(ミリ秒)を一時的に変えます(EarthToMoonEarthSurface.OverrideUpdateBudgetと同じ)。
-        /// 再生開始前の待機と受入撮影の待機中だけ使い、nullで既定値(遅れているときの追いつき予算、CatchUpBudget)へ戻します。収束後の形状は予算に依存しません。
+        /// 地形のCellを作る1フレームの予算(ミリ秒)を一時的に変えます(EarthToMoonEarthSurface.OverrideUpdateBudgetと同じ使い方)。
+        /// 再生開始前の待機・受入撮影・録画のロックステップの間だけ上げ、nullで既定値(<see cref="DefaultBuildMilliseconds"/>)へ戻します。収束後の形状は予算に依存しません。
         /// </summary>
         public void OverrideUpdateBudget(double? milliseconds){
-            if(this.m_Profile==null){return;}
-            double value=this.m_DefaultUpdateBudget;
+            double value=DefaultBuildMilliseconds;
             if(milliseconds.HasValue){value=milliseconds.Value;}
             if(!double.IsFinite(value)||value<=0){throw new ArgumentOutOfRangeException(nameof(milliseconds));}
             this.m_BudgetOverride=milliseconds;
-            this.m_Profile.UpdateBudgetMilliseconds=value;
+            if(this.m_Terrain!=null){this.m_Terrain.BuildMillisecondsPerFrame=(float)value;}
         }
 
-        /// <summary>現在の更新予算(ミリ秒)です。</summary>
+        /// <summary>現在のCellを作る予算(ミリ秒)です。</summary>
         public double UpdateBudgetMilliseconds{get{
-            if(this.m_Profile==null){return 0;}
-            return this.m_Profile.UpdateBudgetMilliseconds;
+            if(this.m_BudgetOverride.HasValue){return this.m_BudgetOverride.Value;}
+            return DefaultBuildMilliseconds;
         }}
-
-        /// <summary>
-        /// LODが要求階層から遅れているとみなす階層差です。月への降下は約47秒で高度440kmから地表まで下がり、要求階層は約14段上がります。
-        /// 既定の予算(2ms、うち地形の生成は0.6ms)では、フレームレートの低いEditor(約16〜25FPS)で最深階層が1〜2のまま着陸し、
-        /// 粗いパッチ(1辺約100km、実際の地表より数百m下)の上に小クレーターが小さく描かれ、細分化されたときに急に近づいて増えて見えました。
-        /// </summary>
-        public const int CatchUpLevelGap=2;
-        /// <summary>遅れている間にLODへ回すフレーム時間の割合と、予算の上限(ミリ秒)です。</summary>
-        public const double CatchUpFrameShare=0.2,CatchUpMaxMilliseconds=10;
-
-        /// <summary>
-        /// 遅れている間は、フレーム時間の一定割合(既定の予算以上、上限まで)をLODの更新予算にします。遅れていなければ既定の予算です。
-        /// 割合で決めるので、フレームレートの高いPlayer(約100FPS)では既定の2msのままで、低い環境ほど1フレームに多く進め、実時間あたりの細分化の速さをそろえます。
-        /// </summary>
-        public static double CatchUpBudget(double defaultBudget,double frameMilliseconds,PlanetSurfaceDiagnostics diagnostics){
-            if(diagnostics.DesiredLevel-diagnostics.DeepestLevel<CatchUpLevelGap||!double.IsFinite(frameMilliseconds)){return defaultBudget;}
-            return Math.Clamp(frameMilliseconds*CatchUpFrameShare,defaultBudget,Math.Max(defaultBudget,CatchUpMaxMilliseconds));
-        }
-
-        private void Update(){
-            if(this.m_Profile==null||this.m_Lod==null){return;}
-            // フレーム時間は指数移動平均でならします(1フレームの跳びで予算を振らないため)。
-            double frame=Time.unscaledDeltaTime*1000;
-            if(frame>0&&frame<1000){
-                if(this.m_FrameMilliseconds<=0){this.m_FrameMilliseconds=frame;}
-                else{this.m_FrameMilliseconds+=(frame-this.m_FrameMilliseconds)*0.1;}
-            }
-            if(this.m_BudgetOverride.HasValue){return;}
-            this.m_Profile.UpdateBudgetMilliseconds=CatchUpBudget(this.m_DefaultUpdateBudget,this.m_FrameMilliseconds,this.m_Lod.Diagnostics);
-        }
 
         /// <summary>岩の複製材質だけ1にするLunarSurfaceLitのプロパティです。</summary>
         public const string RockFlagProperty="_E2LunarRock";
 
-        /// <summary>月面の岩の描画距離(メートル)。既定プロファイルの80mより広げます。</summary>
-        public const double RockDrawDistanceMeters=150;
         [Serializable]
         private sealed class RockShapeFile{
             public float[] flat=Array.Empty<float>();
         }
-        /// <summary>岩の型(12頂点x3成分の平らな配列)を読みます。nullまたは空ならnull(従来の20面体)です。</summary>
+        /// <summary>岩の型(12頂点x3成分の平らな配列)を読みます。nullまたは空ならnull(20面体)です。</summary>
         public static Vector3[][] ParseRockShapes(TextAsset file){
             if(file==null){return null;}
             float[] flat=JsonUtility.FromJson<RockShapeFile>(file.text).flat;

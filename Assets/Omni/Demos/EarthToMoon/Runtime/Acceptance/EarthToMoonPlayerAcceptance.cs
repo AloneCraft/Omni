@@ -294,9 +294,9 @@ namespace Omni.EarthToMoon{
                     yield return new WaitForEndOfFrame();
                     string id="D"+time.ToString("F1",System.Globalization.CultureInfo.InvariantCulture).Replace(".0","");
                     var shot=new ShotSummary{id=id,file=id+".screen.png"};
-                    if(moon!=null&&moon.Lod!=null){
-                        var lod=moon.Lod.Diagnostics;
-                        shot.level=lod.DeepestLevel+"/"+lod.DesiredLevel+" 葉="+lod.LeafCount+" 段階="+moon.Lod.LastTerrainWorkStage;
+                    if(moon!=null&&moon.Terrain!=null){
+                        var lod=moon.Diagnostics;
+                        shot.level="L"+lod.DeepestLevel+" Cell="+lod.DrawnCells+" 未準備="+lod.NotReadyCells;
                     }
                     shot.altitudeMeters=director.Altitude;
                     frames.Add((id,ScreenCapture.CaptureScreenshotAsTexture()));
@@ -363,8 +363,9 @@ namespace Omni.EarthToMoon{
             var earth=FindAnyObjectByType<EarthToMoonEarthSurface>();
             var moon=FindAnyObjectByType<EarthToMoonMoonSurface>();
             PlanetSurfaceLod surface=null;
-            if(EarthToMoonShots.OnMoon(id)){
-                if(moon!=null){moon.OverrideUpdateBudget(ShotUpdateBudgetMilliseconds);surface=moon.Lod;}
+            bool onMoon=EarthToMoonShots.OnMoon(id)&&moon!=null;
+            if(onMoon){
+                moon.OverrideUpdateBudget(ShotUpdateBudgetMilliseconds);
             }else if(earth!=null){
                 earth.OverrideUpdateBudget(ShotUpdateBudgetMilliseconds);surface=earth.GetComponent<PlanetSurfaceLod>();
             }
@@ -378,7 +379,13 @@ namespace Omni.EarthToMoon{
                     yield return null;
                     double now=Time.realtimeSinceStartupAsDouble;
                     bool ready=true;
-                    if(surface!=null){
+                    if(onMoon){
+                        // 月はVGの地形。選ばれたCellがすべて描けて作っているCellが無い状態が、ShotStableSeconds続けば収束とみなします。
+                        var terrain=moon.Diagnostics;
+                        if(terrain.DrawnCells!=lastLeaves){lastLeaves=terrain.DrawnCells;leavesSince=now;}
+                        ready=terrain.IsSettled&&now-leavesSince>=ShotStableSeconds;
+                        shot.level="L"+terrain.DeepestLevel+" Cell="+terrain.DrawnCells+" 未準備="+terrain.NotReadyCells;
+                    }else if(surface!=null){
                         var lod=surface.Diagnostics;
                         if(lod.LeafCount!=lastLeaves){lastLeaves=lod.LeafCount;leavesSince=now;}
                         bool idle=lod.DesiredLevel>0&&lod.DeepestLevel>=lod.DesiredLevel&&surface.LastTerrainWorkStage=="idle";
