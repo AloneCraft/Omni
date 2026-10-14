@@ -149,6 +149,10 @@ namespace Omni.Logical
                 body,
                 "基準カメラへの一回同期はScene View姿勢の明示置換なので、" +
                 "次Repaintの比較基準から外す必要があります。");
+            StringAssert.Contains(
+                "NotifyEditingViewReplaced(sceneView, \"Follow Source Camera\")",
+                body,
+                "位置か角度だけの同期もScene View姿勢の明示置換なので、比較基準から外す必要があります。");
         }
 
         [Test]
