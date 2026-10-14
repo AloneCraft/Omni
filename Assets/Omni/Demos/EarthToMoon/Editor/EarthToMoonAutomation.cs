@@ -586,7 +586,7 @@ namespace Omni.EarthToMoon.Editor{
                 var d=FindDirector();
                 state+="\nTime="+d.TimeSeconds.ToString("R",CultureInfo.InvariantCulture)+"\nFree="+d.Free+"\nEarthAltitude="+d.EarthAltitude.ToString("R",CultureInfo.InvariantCulture)+
                     "\nMoonAltitude="+d.Altitude.ToString("R",CultureInfo.InvariantCulture)+"\nBake="+d.GetComponent<L.BakePlaybackController>().FirstRejection;
-                if(d.MoonSurface!=null){var lod=d.MoonSurface.Diagnostics;state+="\nMoonVG cells="+lod.DrawnCells+" level="+lod.DeepestLevel+" notReady="+lod.NotReadyCells+" inFlight="+lod.CellsInFlight+" settled="+lod.IsSettled;if(d.MoonSurface.Rocks!=null){state+=" rocks="+d.MoonSurface.Rocks.VisibleRockCount;}}
+                if(d.MoonSurface!=null){var lod=d.MoonSurface.Diagnostics;state+="\nMoonVG cells="+lod.DrawnCells+" level="+lod.DeepestLevel+" notReady="+lod.NotReadyCells+" inFlight="+lod.CellsInFlight+" settled="+lod.IsSettled;if(d.MoonSurface.Terrain!=null){var t=d.MoonSurface.Terrain;state+=" used="+t.UsedSlots+" evictions="+t.Evictions+" starved="+t.StarvedRequests+" invalidBounds="+t.InvalidBounds+" describeFailed="+t.LastDescribeFailedCells+" skipped="+t.LastSkippedCells+" selectedKeys="+t.LastSelected.Count+" failedBuild="+t.FailedCells;}if(d.MoonSurface.Rocks!=null){state+=" rocks="+d.MoonSurface.Rocks.VisibleRockCount;}}
                 var earth=UnityEngine.Object.FindAnyObjectByType<EarthToMoonEarthSurface>();
                 if(earth!=null){var lod=earth.Diagnostics;state+="\nEarthLod leaves="+lod.LeafCount+" level="+lod.DeepestLevel+"/"+lod.DesiredLevel+" renderers="+lod.RendererCount;var surfaceLod=earth.GetComponent<Omni.PlanetSurface.PlanetSurfaceLod>();if(surfaceLod!=null){state+=" stage="+surfaceLod.LastTerrainWorkStage+" budgetMs="+earth.UpdateBudgetMilliseconds.ToString("R",CultureInfo.InvariantCulture);}}
                 state+="\nFrame="+Time.frameCount+" realtime="+Time.realtimeSinceStartup.ToString("F1",CultureInfo.InvariantCulture);
@@ -707,7 +707,7 @@ namespace Omni.EarthToMoon.Editor{
                     if(moon.Terrain!=null){
                         var d=moon.Diagnostics;
                         lod="L"+d.DeepestLevel+" cells="+d.DrawnCells+" notReady="+d.NotReadyCells+" inFlight="+d.CellsInFlight+
-                            FormattableString.Invariant($" build{moon.Terrain.LastFrameBuildMilliseconds:F2}ms built{moon.Terrain.LastFrameBuiltCells} starved{moon.Terrain.StarvedRequests}");
+                            FormattableString.Invariant($" build{moon.Terrain.LastFrameBuildMilliseconds:F2}ms built{moon.Terrain.LastFrameBuiltCells} starved{moon.Terrain.StarvedRequests} used{moon.Terrain.UsedSlots} evict{moon.Terrain.Evictions} invB{moon.Terrain.InvalidBounds} descFail{moon.Terrain.LastDescribeFailedCells} skip{moon.Terrain.LastSkippedCells} sel{moon.Terrain.LastSelected.Count} pend{moon.Terrain.PendingGeneration} free{moon.Terrain.FreeSlots}");
                     }
                 }
                 Camera camera=director.RenderCamera;

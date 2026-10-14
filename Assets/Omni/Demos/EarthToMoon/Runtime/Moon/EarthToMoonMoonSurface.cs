@@ -98,7 +98,15 @@ namespace Omni.EarthToMoon{
             IProceduralSurfaceHeightSource source=this.HeightSource;
             this.m_Terrain.Material=this.m_Material;
             this.m_Terrain.BuildMillisecondsPerFrame=this.m_BudgetOverride.HasValue?(float)this.m_BudgetOverride.Value:DefaultBuildMilliseconds;
-            this.m_Terrain.Configure(new EarthToMoonMoonHeightProvider(source),(float)this.m_Definition.RadiusMeters,MaximumLevel,TargetPixels);
+            // 標高データはmain threadで取り出し、スレッドごとの高さ正本(同じ読み取り専用データを共有)をワーカーが作る。
+            var globalData=this.m_Definition.BaseHeight.GetData<float>();
+            var regionalData=this.m_RegionalHeight.GetData<float>();
+            int heightWidth=this.m_Definition.HeightWidth,heightRows=this.m_Definition.HeightHeight;
+            double radius=this.m_Definition.RadiusMeters;
+            SurfaceGenerationSettings generation=this.m_Definition.Generation;
+            string hash=this.m_RegionalDataHash;
+            double spacing=SurfaceQualityProfile.Current().MinimumMeshSpacingMeters;
+            this.m_Terrain.Configure(new EarthToMoonMoonHeightProvider(()=>CreateHeightSource(globalData,regionalData,heightWidth,heightRows,radius,generation,hash,spacing),source.MaximumAbsoluteHeightMeters),(float)radius,MaximumLevel,TargetPixels);
             this.m_Rocks=this.GetComponent<EarthToMoonMoonRocks>();
             if(this.m_Rocks==null){this.m_Rocks=this.gameObject.AddComponent<EarthToMoonMoonRocks>();}
             this.m_Rocks.Initialize(source,this.m_Definition,this.m_RockMaterial,this.m_Viewer,ParseRockShapes(this.m_RockShapes));
@@ -173,10 +181,17 @@ namespace Omni.EarthToMoon{
             int width=definition.HeightWidth,rows=definition.HeightHeight;
             var global=definition.BaseHeight.GetData<float>();
             var regional=regionalHeight.GetData<float>();
+            return CreateHeightSource(global,regional,width,rows,definition.RadiusMeters,definition.Generation,regionalDataHash,minimumSpacingMeters);
+        }
+
+        /// <summary>
+        /// 標高データ(読み取り専用のNativeArray)から高さ正本を作ります。Unityのオブジェクトを触らないので、データを事前にmain threadで取り出せば、
+        /// ワーカースレッドからも呼べます(<see cref="EarthToMoonMoonHeightProvider"/>がスレッドごとに1つ作ります)。
+        /// </summary>
+        public static IProceduralSurfaceHeightSource CreateHeightSource(Unity.Collections.NativeArray<float> global,Unity.Collections.NativeArray<float> regional,int width,int rows,double radius,SurfaceGenerationSettings generation,string regionalDataHash,double minimumSpacingMeters){
             if(global.Length!=(long)width*rows||regional.Length!=RegionalSize*RegionalSize){throw new ArgumentException("NASA標高寸法が不正です。");}
-            double radius=definition.RadiusMeters;
             var grid=new SphericalHeightGrid(width,rows,(x,y)=>global[y*width+x],20000);
-            var natural=new ConstrainedSurfaceEvaluator(grid,radius,definition.Generation);
+            var natural=new ConstrainedSurfaceEvaluator(grid,radius,generation);
             double Regional(double x,double z){
                 double column=171.5+x/radius*180/Math.PI*512,row=171.5-z/radius*180/Math.PI*512;
                 column=Math.Clamp(column,0,RegionalSize-1);row=Math.Clamp(row,0,RegionalSize-1);
