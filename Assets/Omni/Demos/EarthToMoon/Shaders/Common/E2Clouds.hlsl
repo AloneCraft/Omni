@@ -79,15 +79,31 @@ float E2CloudWorley(float3 p)
 }
 
 // 位置(km)の雲画像の被覆率(0〜1)。アンカーの30km以内は晴天積雲0.5へ寄せます。
-float E2CloudCoverage(float3 p)
+float E2CloudCoverageLod(float3 p, float lod)
 {
     float3 world = normalize(p);
     float3 body = float3(dot(_E2EarthBodyRow0.xyz, world), dot(_E2EarthBodyRow1.xyz, world), dot(_E2EarthBodyRow2.xyz, world));
     float2 uv = float2(atan2(body.x, body.y) / (2.0 * PI) + 0.5, asin(clamp(body.z, -1, 1)) / PI + 0.5);
-    float coverage = SAMPLE_TEXTURE2D_LOD(_E2CloudMap, sampler_E2CloudMap, uv, 0).r;
+    float coverage = SAMPLE_TEXTURE2D_LOD(_E2CloudMap, sampler_E2CloudMap, uv, lod).r;
     float anchorKm = acos(clamp(dot(world, _E2CloudAnchor.xyz), -1, 1)) * length(p);
     float fair = smoothstep(E2_ISLAND_FAIR_WEATHER_KM * 0.6, E2_ISLAND_FAIR_WEATHER_KM, anchorKm);
     return lerp(0.5, coverage, fair);
+}
+
+float E2CloudCoverage(float3 p)
+{
+    return E2CloudCoverageLod(p, 0);
+}
+
+// 遠くから見た積雲の光学的密度(1kmあたり)。1画素が数十kmになる距離では、2.5km・0.35kmのノイズの閾値は画素より細かく、
+// 雲が硬い縁の白い塊(と画素ごとのちらつき)になる。そこで被覆率(Blue Marbleの雲画像。1画素約5km)から滑らかな不透明度を直接作り、
+// 画像は視線の1画素の広さに合わせたmipで読む(縮小で折り返さない)。pixelKm: 殻の交点での1画素の広さ(km)。
+float E2CumulusFarDensity(float3 p, float pixelKm)
+{
+    float lod = max(0.0, log2(max(pixelKm, 1e-3) / 5.0));
+    float coverage = E2CloudCoverageLod(p, lod);
+    float alpha = clamp(coverage * 0.75, 0.0, 0.9);
+    return -log(1.0 - alpha) / E2_CUMULUS_THICKNESS_KM;
 }
 
 float E2Remap(float v, float l0, float h0, float l1, float h1)

@@ -158,6 +158,18 @@ namespace Omni.EarthToMoon.Editor{
                 float mode=float.Parse(text.Substring(12),CultureInfo.InvariantCulture);
                 Shader.SetGlobalFloat("_E2LunarDebug",mode);return "lunar-debug="+mode.ToString(CultureInfo.InvariantCulture);
             }
+            if(text.StartsWith("atm-field:",StringComparison.Ordinal)){
+                // 評価用: EarthToMoonAtmosphereのシリアライズ項目(bool・float)をPlay中に書き換えます(Sceneには保存しません)。例: atm-field:m_Clouds:0
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("atm-fieldはPlay中だけ実行できます。");}
+                string[] parts=text.Substring(10).Split(':');
+                var so=new SerializedObject(UnityEngine.Object.FindAnyObjectByType<EarthToMoonAtmosphere>());
+                SerializedProperty property=so.FindProperty(parts[0]);
+                if(property==null){throw new InvalidOperationException("項目がありません: "+parts[0]);}
+                if(property.propertyType==SerializedPropertyType.Boolean){property.boolValue=parts[1]=="1";}
+                else if(property.propertyType==SerializedPropertyType.Float){property.floatValue=float.Parse(parts[1],CultureInfo.InvariantCulture);}
+                else{throw new InvalidOperationException(parts[0]+"はbool・float以外です。");}
+                so.ApplyModifiedPropertiesWithoutUndo();return parts[0]+"="+parts[1];
+            }
             if(text.StartsWith("atm-debug:",StringComparison.Ordinal)){
                 float mode=float.Parse(text.Substring(10),CultureInfo.InvariantCulture);
                 Shader.SetGlobalFloat("_AtmDebug",mode);return "atm-debug="+mode.ToString(CultureInfo.InvariantCulture);

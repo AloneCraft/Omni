@@ -193,7 +193,15 @@ Shader "Hidden/Omni/EarthToMoon/AtmosphereComposite"
                         float detail = 1.0 - smoothstep(20.0, 80.0, tCumulus);
                         float3 up = normalize(p);
                         float3 ambient = sunBase * 0.22 * saturate(dot(sun, up) + 0.25);
-                        cumulus = E2ShadeCloud(p, direction, E2CumulusDensity(p, detail), E2_CUMULUS_THICKNESS_KM, sunBase, ambient);
+                        // 1画素が数kmを超える距離(約150〜1500km)では、ノイズの閾値で作る塊を、被覆率から作る滑らかな不透明度へ切り替える。
+                        float pixelKm = tCumulus * _ScreenSize.w * 1.04; // 縦の画角55度なら 2*tan(27.5度)≈1.04
+                        float farMix = smoothstep(150.0, 1500.0, tCumulus);
+                        float cumulusDensity = E2CumulusDensity(p, detail);
+                        if (farMix > 0.0)
+                        {
+                            cumulusDensity = lerp(cumulusDensity, E2CumulusFarDensity(p, pixelKm), farMix);
+                        }
+                        cumulus = E2ShadeCloud(p, direction, cumulusDensity, E2_CUMULUS_THICKNESS_KM, sunBase, ambient);
                         // 体積雲の区域では殻の積雲を消します(同じ雲を二重に描かないため)。
                         cumulus.a *= 1.0 - E2VolumeWeight(p);
                     }
