@@ -880,10 +880,17 @@ namespace Omni.Editor.SceneViewNavigation
 
             // 子を含む全Rendererの8頂点をLogical空間で包む。Transform自身のScaleだけを
             // 半径にすると、複数Rendererを持つPrefabでDolly基準が一部の見た目を貫通します。
+            // Rendererを持たない対象（実行時生成の地形など）は、INavigationBoundsSourceで大きさを宣言できます。
+            // 宣言が無いと、巨大な対象でも位置の1点として扱われ、ホイール接近が遠い点へ向かいます。
             Renderer[] renderers = selected.GetComponentsInChildren<Renderer>(false);
-            if (TryResolveRendererEnvelope(
-                    renderers, out Omni.Logical.Position3 focus,
-                    out Omni.Logical.Scalar diameter))
+            s_EnvelopeItems.Clear();
+            AppendRendererBounds(renderers, s_EnvelopeItems);
+            AppendDeclaredBounds(selected, s_EnvelopeItems);
+            bool envelopeResolved = TryResolveBoundsEnvelope(
+                s_EnvelopeItems, out Omni.Logical.Position3 focus,
+                out Omni.Logical.Scalar diameter);
+            s_EnvelopeItems.Clear();
+            if (envelopeResolved)
             {
                 target = new OmniNavigationTarget(focus, diameter);
                 return true;
@@ -1354,6 +1361,77 @@ namespace Omni.Editor.SceneViewNavigation
             out Omni.Logical.Position3 focus,
             out Omni.Logical.Scalar diameter)
         {
+            s_EnvelopeItems.Clear();
+            AppendRendererBounds(renderers, s_EnvelopeItems);
+            bool resolved = TryResolveBoundsEnvelope(s_EnvelopeItems, out focus, out diameter);
+            s_EnvelopeItems.Clear();
+            return resolved;
+        }
+
+        private static readonly List<(UnityEngine.Transform Transform, Bounds LocalBounds)> s_EnvelopeItems =
+            new List<(UnityEngine.Transform, Bounds)>();
+        private static readonly List<Omni.Logical.INavigationBoundsSource> s_BoundsSources =
+            new List<Omni.Logical.INavigationBoundsSource>();
+
+        private static void AppendRendererBounds(
+            Renderer[] renderers,
+            List<(UnityEngine.Transform Transform, Bounds LocalBounds)> items)
+        {
+            if (renderers == null)
+            {
+                return;
+            }
+
+            for (int index = 0; index < renderers.Length; index++)
+            {
+                Renderer renderer = renderers[index];
+                if (renderer != null && TryGetAuthoringLocalBounds(renderer, out Bounds localBounds))
+                {
+                    items.Add((renderer.transform, localBounds));
+                }
+            }
+        }
+
+        /// <summary>
+        /// <see cref="Omni.Logical.INavigationBoundsSource"/>を実装するcomponentの宣言Boundsを追加します。
+        /// 値はfloatで有限・非負のsizeだけを受け付けます（Rendererの<c>localBounds</c>と同じ検査）。
+        /// </summary>
+        private static void AppendDeclaredBounds(
+            GameObject selected,
+            List<(UnityEngine.Transform Transform, Bounds LocalBounds)> items)
+        {
+            s_BoundsSources.Clear();
+            selected.GetComponentsInChildren(false, s_BoundsSources);
+            for (int index = 0; index < s_BoundsSources.Count; index++)
+            {
+                if (s_BoundsSources[index] is Component component && component != null &&
+                    s_BoundsSources[index].TryGetNavigationLocalBounds(out Bounds localBounds) &&
+                    IsFiniteBounds(localBounds))
+                {
+                    items.Add((component.transform, localBounds));
+                }
+            }
+
+            s_BoundsSources.Clear();
+        }
+
+        private static bool IsFiniteBounds(Bounds bounds)
+        {
+            Vector3 center = bounds.center;
+            Vector3 extents = bounds.extents;
+            return float.IsFinite(center.x) && float.IsFinite(center.y) && float.IsFinite(center.z) &&
+                float.IsFinite(extents.x) && float.IsFinite(extents.y) && float.IsFinite(extents.z) &&
+                extents.x >= 0.0f && extents.y >= 0.0f && extents.z >= 0.0f;
+        }
+
+        /// <summary>
+        /// Transformとそのローカル Bounds の組を世界Logical座標へ変換し、全体を囲む球を返します。
+        /// </summary>
+        private static bool TryResolveBoundsEnvelope(
+            List<(UnityEngine.Transform Transform, Bounds LocalBounds)> items,
+            out Omni.Logical.Position3 focus,
+            out Omni.Logical.Scalar diameter)
+        {
             focus = Omni.Logical.Position3.Zero;
             diameter = Omni.Logical.Scalar.Zero;
             bool hasCorner = false;
@@ -1363,17 +1441,16 @@ namespace Omni.Editor.SceneViewNavigation
             Omni.Logical.Scalar maxX = Omni.Logical.Scalar.Zero;
             Omni.Logical.Scalar maxY = Omni.Logical.Scalar.Zero;
             Omni.Logical.Scalar maxZ = Omni.Logical.Scalar.Zero;
-            if (renderers == null)
+            if (items == null)
             {
                 return false;
             }
 
-            for (int rendererIndex = 0; rendererIndex < renderers.Length; rendererIndex++)
+            for (int itemIndex = 0; itemIndex < items.Count; itemIndex++)
             {
-                Renderer renderer = renderers[rendererIndex];
-                if (renderer == null ||
-                    !TryGetAuthoringLocalBounds(renderer, out Bounds localBounds) ||
-                    !Omni.Logical.RenderPose.TryResolve(renderer.transform, out Omni.Logical.RenderPose pose) ||
+                (UnityEngine.Transform itemTransform, Bounds localBounds) = items[itemIndex];
+                if (itemTransform == null ||
+                    !Omni.Logical.RenderPose.TryResolve(itemTransform, out Omni.Logical.RenderPose pose) ||
                     !pose.TryGetPosition(out Omni.Logical.Position3 position))
                 {
                     continue;

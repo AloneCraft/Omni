@@ -16,7 +16,7 @@ namespace VirtualGeometry.World{
     /// Cell の原点と GPU に渡す値は Logical 精度で求める(<see cref="PlanetCellFrame"/>)。頂点の誤差は惑星の大きさではなく Cell の大きさに比例する。
     /// </summary>
     [ExecuteAlways]
-    public abstract class PlanetLayerSource:VirtualGeometryClusterSource,IPlanetCellResidency{
+    public abstract class PlanetLayerSource:VirtualGeometryClusterSource,IPlanetCellResidency,global::Omni.Logical.INavigationBoundsSource{
         public const int CellQuads=64;
         public const int ClusterQuads=8;
         /// <summary>選べる最大の階層。Cell の中心の値を Logical で正確に作れる範囲(<see cref="PlanetCellFrame.MaximumLevel"/>)。</summary>
@@ -61,6 +61,16 @@ namespace VirtualGeometry.World{
         public abstract float Radius{get;}
         /// <summary>頂点が半径 R から離れうる最大の距離(選択の bounds に含める)。</summary>
         protected abstract float SelectionAmplitude{get;}
+
+        /// <summary>
+        /// Scene View の接近・飛行の基準になる大きさ(Renderer を持たないので宣言する)。既定は、この GameObject の原点を中心にした
+        /// 半径 R+振幅の球を包む立方体。形が違う派生クラス(平面)は上書きする。
+        /// </summary>
+        public virtual bool TryGetNavigationLocalBounds(out Bounds localBounds){
+            float size=(this.Radius+this.SelectionAmplitude)*2f;
+            localBounds=new Bounds(Vector3.zero,new Vector3(size,size,size));
+            return size>0f&&!float.IsNaN(size)&&!float.IsInfinity(size);
+        }
         /// <summary>頂点を生成する compute の Resources のパス(kernel 名は Generate)。</summary>
         protected abstract string GeneratorResource{get;}
 

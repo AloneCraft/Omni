@@ -31,6 +31,12 @@ namespace VirtualGeometry.World{
             this.Rebuild();
         }
 
+        /// <summary>局所座標の XZ に一辺 <see cref="Extent"/> の正方形(原点が中心)。高さは 0。</summary>
+        public override bool TryGetNavigationLocalBounds(out Bounds localBounds){
+            localBounds=new Bounds(Vector3.zero,new Vector3(this.extent,0f,this.extent));
+            return this.extent>0f&&!float.IsNaN(this.extent)&&!float.IsInfinity(this.extent);
+        }
+
         protected override PlanetCellSelector CreateSelector(int maximumLevel,float skirtQuads){
             return PlanetCellSelector.CreatePlane(this.extent,0f,CellQuads,maximumLevel,skirtQuads);
         }

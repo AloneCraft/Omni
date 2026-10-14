@@ -248,6 +248,45 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void TryResolveNavigationTarget_UsesDeclaredBoundsWhenThereIsNoRenderer()
+        {
+            // 実行時に頂点を生成する地形のようなRendererの無い対象は、大きさを宣言できます。
+            // 宣言が無いとLogicalTransformの位置にある小さな点になり、ホイール接近が遠い点へ向かいます
+            // （一辺1000 kmの面の隅が位置のとき、面の上の目が1ノッチで約100 km飛んだ不具合）。
+            m_Target = new GameObject("Renderer-less target with declared bounds");
+            Omni.Logical.Transform logical = m_Target.AddComponent<Omni.Logical.Transform>();
+            logical.LocalPosition = Vector("-500000", "0", "-500000");
+            Omni.Logical.NavigationBounds source = m_Target.AddComponent<Omni.Logical.NavigationBounds>();
+            source.Size = new Vector3(1000000f, 0f, 1000000f);
+
+            bool ok = OmniApproachDriver.TryResolveNavigationTarget(m_Target, out OmniNavigationTarget target);
+
+            Assert.That(ok, Is.True);
+            Assert.That(target.Position.Value.X, Is.EqualTo(Parse("-500000")));
+            Assert.That(target.Position.Value.Z, Is.EqualTo(Parse("-500000")));
+            Assert.That(target.Diameter.TryToDouble(out double diameter), Is.True);
+            // AABBの全対角線: sqrt(1e6^2 + 0 + 1e6^2)
+            Assert.That(diameter, Is.EqualTo(1000000d * System.Math.Sqrt(2d)).Within(1d));
+        }
+
+        [Test]
+        public void TryResolveNavigationTarget_IgnoresInvalidDeclaredBounds()
+        {
+            m_Target = new GameObject("Renderer-less target with invalid bounds");
+            Omni.Logical.Transform logical = m_Target.AddComponent<Omni.Logical.Transform>();
+            logical.LocalPosition = Vector("1", "2", "3");
+            logical.LocalScale = Vector("4", "4", "4");
+            Omni.Logical.NavigationBounds source = m_Target.AddComponent<Omni.Logical.NavigationBounds>();
+            source.Size = new Vector3(-1f, 0f, 1f);
+
+            bool ok = OmniApproachDriver.TryResolveNavigationTarget(m_Target, out OmniNavigationTarget target);
+
+            // 負のsizeの宣言は無効として無視し、従来どおりLogicalTransformの合成スケールを全直径にします。
+            Assert.That(ok, Is.True);
+            Assert.That(target.Diameter, Is.EqualTo(Parse("4")));
+        }
+
+        [Test]
         public void TryResolveNavigationTarget_UsesAuthoringBoundsWhileConservativeBoundsAreApplied()
         {
             m_Target = new GameObject("Authoring bounds root");
