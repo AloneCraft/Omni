@@ -239,6 +239,11 @@ namespace VirtualizedGeometry{
             return this.pool!=null&&camera!=null&&!this.unsupported.ContainsKey(camera);
         }
 
+        internal bool TryGetExistingCameraState(Camera camera,out VirtualGeometryClusterCameraState state){
+            state=null;
+            return camera!=null&&this.cameraStates.TryGetValue(camera,out state);
+        }
+
         internal VirtualGeometryClusterCameraState GetCameraState(Camera camera){
             if(!this.cameraStates.TryGetValue(camera,out VirtualGeometryClusterCameraState state)){
                 state=new VirtualGeometryClusterCameraState(this.pool.Layout,this.maximumDrawSlots);

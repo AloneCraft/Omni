@@ -9,12 +9,16 @@ namespace VirtualizedGeometry.Editor{
     public sealed class VirtualGeometryShaderConversion{
         public string Source;public string Error;public string ShaderName;
         public readonly List<string> Dependencies=new List<string>();
+        /// <summary>作れなかった追加の pass(DepthOnly など)と理由。forward pass は作れている。</summary>
+        public readonly List<string> Warnings=new List<string>();
     }
 
     /// <summary>
-    /// URPのShaderLabソースから、元の全passに「頂点入力だけをVGのbufferへ差し替えたforward pass」を1つ加えたソースを作る。
+    /// URPのShaderLabソースから、元の全passに「頂点入力だけをVGのbufferへ差し替えたpass」を加えたソースを作る。
     /// fragment処理・keyword・Propertiesは元shaderのものをそのまま使うため、Materialの見た目は通常Meshと同じになる。
-    /// 対象はUniversalPipelineのforward pass(UniversalForward/UniversalForwardOnly/LightModeなし)で、Deferred専用・BRP・HDRP・tessellation/geometry stageは扱わない。
+    /// 必須はUniversalPipelineのforward pass(UniversalForward/UniversalForwardOnly/LightModeなし)。同じSubShaderにDepthOnly・DepthNormals(無ければDepthNormalsOnly)・
+    /// ShadowCasterがあれば、それぞれもVG版にする(prepassと影にVGの面を描くため。pass名は<see cref="VirtualGeometryMaterials"/>)。
+    /// 追加のpassを変換できないときは、そのpassだけ作らない(<see cref="VirtualGeometryShaderConversion.Warnings"/>)。Deferred専用・BRP・HDRP・tessellation/geometry stageは扱わない。
     /// </summary>
     public static class VirtualGeometryShaderSource{
         public const string PassName=VirtualGeometryMaterials.PassName;
@@ -56,13 +60,36 @@ namespace VirtualizedGeometry.Editor{
             if(!name.Success){throw new ShaderConversionException("Shader名の宣言が見つかりません。");}
             List<Program> programs=FindPrograms(text);
             List<Block> blocks=FindBlocks(text,programs);
-            Block pass=SelectForwardPass(text,blocks,programs);
+            Block forward=SelectForwardPass(text,blocks,programs);
+            var conversions=new List<KeyValuePair<Block,string>>();
+            conversions.Add(new KeyValuePair<Block,string>(forward,ConvertPass(text,forward,PassName,programs,resolvePhysical,result)));
+            foreach(KeyValuePair<Block,string> extra in FindExtraPasses(text,forward,blocks,programs)){
+                try{
+                    conversions.Add(new KeyValuePair<Block,string>(extra.Key,ConvertPass(text,extra.Key,extra.Value,programs,resolvePhysical,result)));
+                }catch(ShaderConversionException error){
+                    result.Warnings.Add(extra.Value+": "+error.Message);
+                }
+            }
+            // 後ろの pass から順に、元の pass の直後へ挿入する(前の位置がずれない)。
+            conversions.Sort((left,right)=>right.Key.End.CompareTo(left.Key.End));
+            var output=new StringBuilder(text);
+            foreach(KeyValuePair<Block,string> conversion in conversions){
+                output.Insert(conversion.Key.End,"\n\n        // Virtual Geometry: 元のpassを頂点入力だけVG bufferへ差し替えて複製したpass。\n        "+conversion.Value);
+            }
+            string converted=output.ToString();
+            result.ShaderName=ShaderPrefix+name.Groups[1].Value;
+            converted=converted.Substring(0,name.Index)+"Shader \""+result.ShaderName+"\""+converted.Substring(name.Index+name.Length);
+            return converted;
+        }
+
+        // pass 1 つを、頂点入力だけ VG の buffer へ差し替え、Name と LightMode を passName にした複製にする。
+        private static string ConvertPass(string text,Block pass,string passName,List<Program> programs,Func<string,string> resolvePhysical,VirtualGeometryShaderConversion result){
             Program program=ProgramIn(pass,programs);
-            if(program.Kind!="HLSLPROGRAM"){throw new ShaderConversionException("forward passがHLSLPROGRAMではありません(CGPROGRAMはBuilt-in Render Pipeline用のため非対応)。");}
+            if(program.Kind!="HLSLPROGRAM"){throw new ShaderConversionException(passName+" の元のpassがHLSLPROGRAMではありません(CGPROGRAMはBuilt-in Render Pipeline用のため非対応)。");}
             string programText=text.Substring(program.Start,program.End-program.Start);
             if(Regex.IsMatch(programText,"#pragma\\s+(geometry|hull|domain)\\b")){throw new ShaderConversionException("geometry/tessellation stageを使うshaderは非対応です。");}
             Match vertex=Regex.Match(programText,"#pragma\\s+vertex\\s+(\\w+)");
-            if(!vertex.Success){throw new ShaderConversionException("forward passに#pragma vertexがありません。");}
+            if(!vertex.Success){throw new ShaderConversionException(passName+" の元のpassに#pragma vertexがありません。");}
             string vertexName=vertex.Groups[1].Value;
 
             // vertex関数とAttributes structは、pass本体・HLSLINCLUDE・再帰的なincludeのどこかにある。
@@ -73,7 +100,7 @@ namespace VirtualizedGeometry.Editor{
             searched.Append(programText);
             var visited=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             string expanded=ExpandIncludes(searched.ToString(),resolvePhysical,visited,0);
-            result.Dependencies.AddRange(visited);
+            foreach(string dependency in visited){if(!result.Dependencies.Contains(dependency)){result.Dependencies.Add(dependency);}}
             // 戻り値にsemanticを持つ形(float4 vert(appdata v):SV_POSITION)も受け付け、生成するVGVertexにも同じsemanticを付ける。
             Match function=Regex.Match(expanded,"\\b(\\w+)\\s+"+Regex.Escape(vertexName)+"\\s*\\(\\s*(?:in\\s+)?(\\w+)\\s+\\w+\\s*\\)\\s*(:\\s*\\w+\\s*)?\\{");
             if(!function.Success){throw new ShaderConversionException("vertex関数 "+vertexName+" を「戻り値 "+vertexName+"(構造体 引数)」の形で見つけられません。");}
@@ -91,18 +118,37 @@ namespace VirtualizedGeometry.Editor{
             int programOffset=program.Start-pass.Start;
             string header=passText.Substring(0,programOffset);
             string footer=passText.Substring(programOffset+(program.End-program.Start));
-            header=RetagPass(header);
-            string vgPass=header+vgProgram+footer;
+            header=RetagPass(header,passName);
+            return header+vgProgram+footer;
+        }
 
-            var output=new StringBuilder(text.Length+vgPass.Length+64);
-            output.Append(text,0,pass.End);
-            output.Append("\n\n        // Virtual Geometry: 元のforward passを頂点入力だけVG bufferへ差し替えて複製したpass。\n        ");
-            output.Append(vgPass);
-            output.Append(text,pass.End,text.Length-pass.End);
-            string converted=output.ToString();
-            result.ShaderName=ShaderPrefix+name.Groups[1].Value;
-            converted=converted.Substring(0,name.Index)+"Shader \""+result.ShaderName+"\""+converted.Substring(name.Index+name.Length);
-            return converted;
+        // forward pass と同じ SubShader の DepthOnly・DepthNormals(無ければ DepthNormalsOnly)・ShadowCaster の pass と、作る VG の pass 名。
+        private static List<KeyValuePair<Block,string>> FindExtraPasses(string text,Block forward,List<Block> blocks,List<Program> programs){
+            var found=new List<KeyValuePair<Block,string>>();
+            Block subShader=OwnerSubShader(forward);
+            if(subShader==null){return found;}
+            Block depthOnly=null,depthNormals=null,depthNormalsOnly=null,shadowCaster=null;
+            foreach(Block block in blocks){
+                if(block.Kind!="Pass"||block==forward||OwnerSubShader(block)!=subShader){continue;}
+                Match lightMode=Regex.Match(HeaderText(text,block,programs,blocks),"\"LightMode\"\\s*=\\s*\"([^\"]*)\"");
+                if(!lightMode.Success){continue;}
+                string mode=lightMode.Groups[1].Value;
+                if(mode=="DepthOnly"&&depthOnly==null){depthOnly=block;}
+                else if(mode=="DepthNormals"&&depthNormals==null){depthNormals=block;}
+                else if(mode=="DepthNormalsOnly"&&depthNormalsOnly==null){depthNormalsOnly=block;}
+                else if(mode=="ShadowCaster"&&shadowCaster==null){shadowCaster=block;}
+            }
+            if(depthOnly!=null){found.Add(new KeyValuePair<Block,string>(depthOnly,VirtualGeometryMaterials.DepthOnlyPassName));}
+            Block normals=depthNormals??depthNormalsOnly;
+            if(normals!=null){found.Add(new KeyValuePair<Block,string>(normals,VirtualGeometryMaterials.DepthNormalsPassName));}
+            if(shadowCaster!=null){found.Add(new KeyValuePair<Block,string>(shadowCaster,VirtualGeometryMaterials.ShadowCasterPassName));}
+            return found;
+        }
+
+        private static Block OwnerSubShader(Block block){
+            Block owner=block.Parent;
+            while(owner!=null&&owner.Kind!="SubShader"){owner=owner.Parent;}
+            return owner;
         }
 
         /// <summary>生成shaderは別のasset pathからcompileされるため、相対includeを元ファイル基準のasset pathへ直す。</summary>
@@ -194,13 +240,13 @@ namespace VirtualizedGeometry.Editor{
             return ".x";
         }
 
-        private static string RetagPass(string header){
+        private static string RetagPass(string header,string passName){
             const RegexOptions keyword=RegexOptions.IgnoreCase;
-            if(Regex.IsMatch(header,"\\bName\\s+\"[^\"]*\"",keyword)){header=Regex.Replace(header,"\\bName\\s+\"[^\"]*\"","Name \""+PassName+"\"",keyword);}
-            else{header=InsertAfterOpenBrace(header,"\n            Name \""+PassName+"\"");}
-            if(Regex.IsMatch(header,"\"LightMode\"\\s*=\\s*\"[^\"]*\"")){header=Regex.Replace(header,"\"LightMode\"\\s*=\\s*\"[^\"]*\"","\"LightMode\"=\""+PassName+"\"");}
-            else if(Regex.IsMatch(header,"\\bTags\\s*\\{",keyword)){header=Regex.Replace(header,"\\bTags\\s*\\{","Tags{\"LightMode\"=\""+PassName+"\" ",keyword);}
-            else{header=InsertAfterOpenBrace(header,"\n            Tags{\"LightMode\"=\""+PassName+"\"}");}
+            if(Regex.IsMatch(header,"\\bName\\s+\"[^\"]*\"",keyword)){header=Regex.Replace(header,"\\bName\\s+\"[^\"]*\"","Name \""+passName+"\"",keyword);}
+            else{header=InsertAfterOpenBrace(header,"\n            Name \""+passName+"\"");}
+            if(Regex.IsMatch(header,"\"LightMode\"\\s*=\\s*\"[^\"]*\"")){header=Regex.Replace(header,"\"LightMode\"\\s*=\\s*\"[^\"]*\"","\"LightMode\"=\""+passName+"\"");}
+            else if(Regex.IsMatch(header,"\\bTags\\s*\\{",keyword)){header=Regex.Replace(header,"\\bTags\\s*\\{","Tags{\"LightMode\"=\""+passName+"\" ",keyword);}
+            else{header=InsertAfterOpenBrace(header,"\n            Tags{\"LightMode\"=\""+passName+"\"}");}
             return header;
         }
 

@@ -162,6 +162,8 @@ namespace VirtualizedGeometry{
         public int CandidateCount;
         public int DrawCount;
         public VirtualGeometryClusterCullSpace CullSpace;
+        /// <summary>この camera の今の描画で、prepass の段が cull を済ませたか(forward の段はその結果を描き、印を消す)。</summary>
+        public bool CulledInPrepass;
 
         public VirtualGeometryClusterCameraState(VirtualGeometryGridLayout layout,int maximumDrawSlots){
             try{

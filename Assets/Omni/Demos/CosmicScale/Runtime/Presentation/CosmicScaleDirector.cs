@@ -119,7 +119,8 @@ namespace Omni.CosmicScale{
             string[] arguments=Environment.GetCommandLineArgs();
             string start=FindArgument(StartArgument,arguments,Application.absoluteURL);
             this.m_U=start!=null&&double.TryParse(start,NumberStyles.Float,CultureInfo.InvariantCulture,out double u)?u:this.m_StartU;
-            if(FindArgument(AutoplayArgument,arguments,Application.absoluteURL)=="0"){this.m_Playing=false;}
+            // Edit Mode（EnsureEditMode）は m_Playing = false にする。その状態を Play に持ち越さず、Play は既定で自動再生にする（cosmic-autoplay=0 のときだけ止める）。
+            this.m_Playing=FindArgument(AutoplayArgument,arguments,Application.absoluteURL)!="0";
             // 診断の表示（cosmic-debug=<番号>。CosmicCommon.hlsl の _CosmicDebugView）。
             string debugView=FindArgument(DebugArgument,arguments,Application.absoluteURL);
             Shader.SetGlobalFloat(DebugViewId,debugView!=null&&int.TryParse(debugView,NumberStyles.Integer,CultureInfo.InvariantCulture,out int mode)?mode:0);

@@ -13,13 +13,26 @@ namespace VirtualizedGeometry{
 
     /// <summary>
     /// 実行時生成cluster(<see cref="VirtualGeometryClusterSource"/>)のGPU cullとvertex pulling間接描画を、URP RenderGraphへ接続する。
-    /// cameraごとに、現frameの深度からHZBを作り、供給元ごとにclusterをcullして、draw単位で描く。
+    /// 2 つの段で描く。
+    /// 1. prepass の直後(AfterRenderingPrePasses): 供給元ごとに cluster を cull し(HZB は使わない)、VG の深度の pass(DepthNormals か DepthOnly)を、
+    ///    URP の prepass と同じ出力先(Depth Priming なら描画の深度、そうでなければカメラの深度 texture と法線 texture)へ描く。
+    ///    VG の面が SSAO・Decal(DBuffer)・Depth Priming の深度に入る。
+    /// 2. 不透明の後(AfterRenderingOpaques): 1 で cull した供給元はその結果を使い、それ以外(prepass が無い camera)は現 frame の深度から HZB を作って cull し、
+    ///    VG の forward pass を描く。
     /// 1 meshのLOD(ビルド済みの階層・page・streaming)は持たない。仮想オブジェクトの1機能として入れ直す前提で、この Feature からは外してある。
     /// </summary>
     public sealed class VirtualGeometryRenderFeature:ScriptableRendererFeature{
         [SerializeField] private Shader depthCopyShader;
         private CopyDepthPass depthCopy;
         private DrawPass pass;
+        private DrawPass prepass;
+        /// <summary>
+        /// VG の面を prepass に描くので、一緒に使える URP の Renderer Feature(型の名前)。SSAO(深度と法線)、Decal(DBuffer は prepass の後)、
+        /// Render Objects・Full Screen Pass(VG の面の前後関係に依らない)。Decal の Rendering Layers は VG の面に書かないので、VG の面には layer を指定した Decal が付かない。
+        /// </summary>
+        private static readonly HashSet<string> CompatibleFeatureTypes=new HashSet<string>{
+            "ScreenSpaceAmbientOcclusion","DecalRendererFeature","RenderObjects","FullScreenPassRendererFeature",
+        };
         private UniversalRendererData ownerData;
         // Profiler / 計測用。VGのC#側の区間(camera ごとの判定、RenderGraphの記録)を分けて測る。
         private static readonly ProfilerMarker PreCullMarker=new ProfilerMarker("VG.OnCameraPreCull");
@@ -29,10 +42,11 @@ namespace VirtualizedGeometry{
             this.ownerData=null;
             foreach(var data in Resources.FindObjectsOfTypeAll<UniversalRendererData>()){if(data.rendererFeatures.Contains(this)){this.ownerData=data;break;}}
             this.depthCopy?.Dispose();
-            this.depthCopy=null;this.pass=null;
+            this.depthCopy=null;this.pass=null;this.prepass=null;
             if(this.depthCopyShader==null){this.depthCopyShader=Shader.Find("Hidden/Universal Render Pipeline/CopyDepth");}
             if(this.depthCopyShader!=null){this.depthCopy=new CopyDepthPass(RenderPassEvent.AfterRenderingOpaques,this.depthCopyShader);}
-            this.pass=new DrawPass(this.depthCopy);
+            this.pass=new DrawPass(this.depthCopy,false);
+            this.prepass=new DrawPass(null,true);
         }
 
         public override void OnCameraPreCull(ScriptableRenderer renderer,in CameraData cameraData){
@@ -45,17 +59,19 @@ namespace VirtualizedGeometry{
             if(reason==null&&this.ownerData==null){reason="Renderer設定を確認できません。";}
             if(reason==null&&this.ownerData.renderingMode!=RenderingMode.Forward&&this.ownerData.renderingMode!=RenderingMode.ForwardPlus){reason="専用描画はURPのForward / Forward+に対応します(Deferredは非対応)。";}
             if(reason==null&&cameraData.renderType==CameraRenderType.Base&&cameraData.camera.TryGetComponent<UniversalAdditionalCameraData>(out var additional)&&additional.cameraStack!=null&&additional.cameraStack.Count>0){reason="Camera StackのBase cameraは非対応です。";}
-            if(reason==null&&this.ownerData.depthPrimingMode!=DepthPrimingMode.Disabled){reason="Depth Primingでは描画を止めます(Depth Primingを無効にしてください)。";}
-            if(reason==null&&this.ownerData.copyDepthMode==CopyDepthMode.ForcePrepass){reason="Depth Prepassでは描画を止めます。";}
             if(reason==null){foreach(var feature in this.ownerData.rendererFeatures){
                 if(feature==null||!feature.isActive||feature==this){continue;}
-                if(!(feature is IVirtualGeometryCompatibleRenderFeature compatible)||compatible.RequiresEarlyGeometry){reason="先行depth/normalを必要とする、または互換未確認のRendererFeature: "+feature.GetType().Name;break;}
+                if(CompatibleFeatureTypes.Contains(feature.GetType().Name)){continue;}
+                if(!(feature is IVirtualGeometryCompatibleRenderFeature compatible)||compatible.RequiresEarlyGeometry){reason="互換未確認のRendererFeature: "+feature.GetType().Name;break;}
             }}
             foreach(var source in VirtualGeometryClusterSourceRegistry.Sources){if(source!=null&&source.isActiveAndEnabled){source.SetCameraSupport(cameraData.camera,reason);}}
         }
 
         public override void AddRenderPasses(ScriptableRenderer renderer,ref RenderingData renderingData){
-            if(this.pass!=null&&VirtualGeometryClusterSourceRegistry.Sources.Count>0){this.pass.Setup(renderingData.cameraData.camera);renderer.EnqueuePass(this.pass);}
+            if(this.pass==null||VirtualGeometryClusterSourceRegistry.Sources.Count==0){return;}
+            Camera camera=renderingData.cameraData.camera;
+            if(this.prepass!=null){this.prepass.Setup(camera,renderer);renderer.EnqueuePass(this.prepass);}
+            this.pass.Setup(camera,renderer);renderer.EnqueuePass(this.pass);
         }
 
         private static string GetUnsupportedReason(CameraData camera){
@@ -70,7 +86,7 @@ namespace VirtualizedGeometry{
         }
 
         protected override void Dispose(bool disposing){
-            this.depthCopy?.Dispose();this.depthCopy=null;this.pass=null;
+            this.depthCopy?.Dispose();this.depthCopy=null;this.pass=null;this.prepass=null;
         }
 
         private sealed class DrawPass:ScriptableRenderPass{
@@ -92,7 +108,12 @@ namespace VirtualizedGeometry{
             private static readonly int ViewProjectionId=Shader.PropertyToID("_VGViewProjection");
             private static readonly int FrustumPlanesId=Shader.PropertyToID("_VGFrustumPlanes");
             private readonly CopyDepthPass depthCopy;
+            // prepass の段(深度の pass を prepass の出力先へ描き、cull の結果を forward の段に渡す)か。
+            private readonly bool prepassStage;
             private Camera camera;
+            private ScriptableRenderer renderer;
+            // ScriptableRenderer.useDepthPriming(internal)。prepass が描画の深度へ書いたか、カメラの深度 texture へ書いたかを決める。
+            private static readonly System.Reflection.PropertyInfo UseDepthPrimingProperty=typeof(ScriptableRenderer).GetProperty("useDepthPriming",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public);
 
             private sealed class HzbPassData{
                 public ComputeShader Shader;
@@ -152,15 +173,21 @@ namespace VirtualizedGeometry{
             private readonly HashSet<object> declaredOwners=new HashSet<object>();
             private readonly Dictionary<int,PerObjectLighting> lightingByLayer=new Dictionary<int,PerObjectLighting>();
 
-            public DrawPass(CopyDepthPass depthCopy){
-                this.depthCopy=depthCopy;
-                this.renderPassEvent=RenderPassEvent.AfterRenderingOpaques;
+            public DrawPass(CopyDepthPass depthCopy,bool prepassStage){
+                this.depthCopy=depthCopy;this.prepassStage=prepassStage;
+                this.renderPassEvent=prepassStage?RenderPassEvent.AfterRenderingPrePasses:RenderPassEvent.AfterRenderingOpaques;
                 // HZB samplingとVG後のdepth copyにはdescriptor付きの中間depthが必要。
-                this.ConfigureInput(ScriptableRenderPassInput.Depth);this.requiresIntermediateTexture=true;
+                if(!prepassStage){this.ConfigureInput(ScriptableRenderPassInput.Depth);}
+                this.requiresIntermediateTexture=true;
                 // URPはイベント区間で注入するため、AfterRenderingOpaques-1は通常opaqueの前になる。
             }
 
-            public void Setup(Camera camera){this.camera=camera;}
+            public void Setup(Camera camera,ScriptableRenderer renderer){this.camera=camera;this.renderer=renderer;}
+
+            private bool UsesDepthPriming(){
+                if(this.renderer==null||UseDepthPrimingProperty==null){return false;}
+                return UseDepthPrimingProperty.GetValue(this.renderer) is bool value&&value;
+            }
 
             private DrawData AcquireDraw(){
                 if(this.drawCount==this.drawItems.Count){this.drawItems.Add(new DrawData());}
@@ -208,24 +235,62 @@ namespace VirtualizedGeometry{
 
             // 実行時生成clusterの供給元ごとに、候補slotのcull passを出し、drawごとの描画項目を足す。供給元はcameraあたり数個なのでpassはまとめない。
             // cull は供給元が決めた空間(既定は world、Omni ではカメラ相対の物理空間)で行う。
+            // この camera で描く供給元か。
+            private bool IsDrawable(VirtualGeometryClusterSource source){
+                return source!=null&&source.isActiveAndEnabled&&(this.camera.cullingMask&(1<<source.gameObject.layer))!=0&&source.CanDraw(this.camera);
+            }
+
+            // forward の段で cull が要る供給元があるか(prepass の段で cull した供給元は除く)。無ければ HZB を作らない。
+            private bool AnySourceNeedsCull(){
+                IReadOnlyList<VirtualGeometryClusterSource> sources=VirtualGeometryClusterSourceRegistry.Sources;
+                for(int i=0;i<sources.Count;i++){
+                    VirtualGeometryClusterSource source=sources[i];
+                    if(!this.IsDrawable(source)){continue;}
+                    if(!source.TryGetExistingCameraState(this.camera,out VirtualGeometryClusterCameraState state)||!state.CulledInPrepass){return true;}
+                }
+                return false;
+            }
+
+            /// <summary>
+            /// 供給元ごとに cull(prepass の段で済んでいれば省く)と、描画の項目を足す。prepass の段では depthPassNormals に応じて VG の深度の pass を描き、
+            /// cull した camera の状態に印を付けて forward の段に渡す。hzb が無効なら遮蔽の判定をしない(空の texture を渡す)。
+            /// </summary>
             private void RecordClusterSources(RenderGraph graph,TextureHandle hzb,Vector4 screenSize,Vector4 hzbSize,Matrix4x4 viewProjection,Plane[] planes,
-                float projectionScale,float nearPlane,int reversedZ,float textureYSign,Vector3 cameraPosition,UniversalLightData lightData){
+                float projectionScale,float nearPlane,int reversedZ,float textureYSign,Vector3 cameraPosition,UniversalLightData lightData,bool depthPassNormals){
                 IReadOnlyList<VirtualGeometryClusterSource> sources=VirtualGeometryClusterSourceRegistry.Sources;
                 if(sources.Count==0){return;}
                 ComputeShader shader=VirtualGeometryClusterShaders.Cull;
-                if(shader==null||!hzb.IsValid()){return;}
+                if(shader==null){return;}
+                bool hasHzb=hzb.IsValid();
                 var view=new VirtualGeometryClusterView(this.camera,cameraPosition,planes,projectionScale,nearPlane,this.camera.orthographic,viewProjection);
                 for(int sourceIndex=0;sourceIndex<sources.Count;sourceIndex++){
                     VirtualGeometryClusterSource source=sources[sourceIndex];
-                    if(source==null||!source.isActiveAndEnabled||(this.camera.cullingMask&(1<<source.gameObject.layer))==0||!source.CanDraw(this.camera)){continue;}
+                    if(!this.IsDrawable(source)){continue;}
                     if(!VirtualGeometryMaterials.TryResolve(source.Material,out Material drawMaterial,out int drawPass,out string _)){continue;}
+                    if(this.prepassStage){
+                        drawPass=VirtualGeometryMaterials.FindDepthPass(drawMaterial,depthPassNormals);
+                    }
                     VirtualGeometryClusterPool pool=source.Pool;
                     VirtualGeometryClusterCameraState state=source.GetCameraState(this.camera);
-                    int candidates=source.CollectCandidates(in view,state);
-                    if(candidates==0){continue;}
+                    bool culled=!this.prepassStage&&state.CulledInPrepass;
+                    state.CulledInPrepass=false;
                     BufferHandle vertices=graph.ImportBuffer(pool.Vertices);
                     BufferHandle visible=graph.ImportBuffer(state.VisibleIndices);
                     BufferHandle arguments=graph.ImportBuffer(state.Arguments);
+                    if(culled){
+                        // prepass の段で cull した結果(可視 index と indirect args)をそのまま描く。
+                        if(state.CandidateCount==0){continue;}
+                        this.AddDrawItems(source,state,drawMaterial,drawPass,vertices,visible,arguments,lightData);
+                        continue;
+                    }
+                    if(!hasHzb&&!this.prepassStage){continue;}
+                    int candidates=source.CollectCandidates(in view,state);
+                    if(candidates==0){continue;}
+                    if(this.prepassStage){state.CulledInPrepass=true;}
+                    if(!hasHzb){
+                        // 遮蔽の判定をしない(prepass の段では現 frame の深度がまだ無い)。compute には空の 1×1 の texture を渡す。
+                        hzb=graph.CreateTexture(new TextureDesc(1,1){name="Virtual Geometry Empty HZB",colorFormat=GraphicsFormat.R32_SFloat,enableRandomWrite=true,clearBuffer=true,clearColor=Color.black});
+                    }
                     VirtualGeometryClusterCullSpace space=state.CullSpace;
                     using(IComputeRenderGraphBuilder builder=graph.AddComputePass<ClusterCullPassData>("Virtual Geometry Cluster Cull",out ClusterCullPassData data,VirtualGeometryDiagnostics.Select)){
                         data.Shader=shader;data.ResetKernel=VirtualGeometryClusterShaders.ResetKernel;data.CullKernel=VirtualGeometryClusterShaders.CullKernel;
@@ -236,7 +301,7 @@ namespace VirtualizedGeometry{
                         data.SlotVertexCount=pool.Layout.SlotVertexCount;data.SlotClusterCount=pool.Layout.SlotClusterCount;
                         data.Hzb=hzb;data.ScreenSize=screenSize;data.HzbSize=hzbSize;data.ViewProjection=space.ViewProjection;data.FrustumPlanes=state.PlaneData;
                         data.FrustumEnabled=0;if(source.EnableFrustumCulling){data.FrustumEnabled=1;}
-                        data.OcclusionEnabled=0;if(source.EnableOcclusionCulling&&space.OcclusionAllowed){data.OcclusionEnabled=1;}
+                        data.OcclusionEnabled=0;if(hasHzb&&source.EnableOcclusionCulling&&space.OcclusionAllowed){data.OcclusionEnabled=1;}
                         data.ReversedZ=reversedZ;data.TextureYSign=textureYSign;
                         data.CameraPosition=space.CameraPosition;data.NearPlane=space.NearPlane;
                         builder.UseTexture(hzb,AccessFlags.Read);
@@ -245,19 +310,26 @@ namespace VirtualizedGeometry{
                         builder.UseBuffer(data.VisibleIndices,AccessFlags.Write);builder.UseBuffer(data.Arguments,AccessFlags.ReadWrite);builder.UseBuffer(data.Statistics,AccessFlags.ReadWrite);
                         builder.SetRenderFunc(static(ClusterCullPassData input,ComputeGraphContext context)=>ExecuteClusterCull(input,context));
                     }
-                    PerObjectLighting lighting;
-                    int layer=source.gameObject.layer;
-                    if(!this.lightingByLayer.TryGetValue(layer,out lighting)){
-                        lighting=CollectLights(lightData,layer);this.lightingByLayer.Add(layer,lighting);
-                    }
-                    for(int d=0;d<state.DrawCount;d++){
-                        DrawData draw=this.AcquireDraw();
-                        draw.Owner=state;draw.Properties=state.DrawProperties[d];
-                        draw.Material=drawMaterial;draw.Pass=drawPass;draw.Lighting=lighting;
-                        draw.Vertices=vertices;draw.Indices=visible;draw.Arguments=arguments;
-                        Matrix4x4 objectToWorld=state.DrawObjectToWorld[d];
-                        draw.ObjectToWorld=objectToWorld;draw.InvertCulling=objectToWorld.determinant<0;draw.ArgumentsOffset=d*4*sizeof(uint);
-                    }
+                    this.AddDrawItems(source,state,drawMaterial,drawPass,vertices,visible,arguments,lightData);
+                }
+            }
+
+            // cull した camera の状態の draw ごとに、描画の項目を足す(pass が無い material は描かない)。
+            private void AddDrawItems(VirtualGeometryClusterSource source,VirtualGeometryClusterCameraState state,Material drawMaterial,int drawPass,
+                BufferHandle vertices,BufferHandle visible,BufferHandle arguments,UniversalLightData lightData){
+                if(drawPass<0){return;}
+                PerObjectLighting lighting;
+                int layer=source.gameObject.layer;
+                if(!this.lightingByLayer.TryGetValue(layer,out lighting)){
+                    lighting=CollectLights(lightData,layer);this.lightingByLayer.Add(layer,lighting);
+                }
+                for(int d=0;d<state.DrawCount;d++){
+                    DrawData draw=this.AcquireDraw();
+                    draw.Owner=state;draw.Properties=state.DrawProperties[d];
+                    draw.Material=drawMaterial;draw.Pass=drawPass;draw.Lighting=lighting;
+                    draw.Vertices=vertices;draw.Indices=visible;draw.Arguments=arguments;
+                    Matrix4x4 objectToWorld=state.DrawObjectToWorld[d];
+                    draw.ObjectToWorld=objectToWorld;draw.InvertCulling=objectToWorld.determinant<0;draw.ArgumentsOffset=d*4*sizeof(uint);
                 }
             }
 
@@ -347,7 +419,15 @@ namespace VirtualizedGeometry{
                 int mipCount=1+(int)Mathf.Log(Mathf.Max(hzbWidth,hzbHeight),2);
                 Vector4 screenSize=new Vector4(width,height,0,0);
                 Vector4 hzbSize=new Vector4(hzbWidth,hzbHeight,mipCount,0);
-                TextureHandle hzb=this.RecordHzb(graph,resources,screenSize,hzbSize,hzbWidth,hzbHeight);
+                // prepass の段の出力先: Depth Priming なら描画の深度、そうでなければ prepass が書いたカメラの深度 texture(無ければ prepass が無いので、forward の段で cull する)。
+                TextureHandle depthTarget=resources.activeDepthTexture;TextureHandle normalsTarget=default;bool normals=false;
+                if(this.prepassStage){
+                    depthTarget=this.UsesDepthPriming()?resources.activeDepthTexture:resources.cameraDepthTexture;
+                    if(!depthTarget.IsValid()){return;}
+                    normalsTarget=resources.cameraNormalsTexture;normals=normalsTarget.IsValid();
+                }
+                TextureHandle hzb=default;
+                if(!this.prepassStage&&this.AnySourceNeedsCull()){hzb=this.RecordHzb(graph,resources,screenSize,hzbSize,hzbWidth,hzbHeight);}
                 UniversalLightData lightData=frameData.Get<UniversalLightData>();
                 Plane[] planes=GeometryUtility.CalculateFrustumPlanes(this.camera);
                 this.drawCount=0;this.lightingByLayer.Clear();
@@ -360,14 +440,14 @@ namespace VirtualizedGeometry{
                 Vector3 cameraPosition=this.camera.transform.position;
                 float nearPlane=Mathf.Max(1e-5f,this.camera.nearClipPlane);
                 // 手順1: 供給元ごとに、cull passを出し、描画の項目を集める(描画のpassはまだ作らない)。
-                this.RecordClusterSources(graph,hzb,screenSize,hzbSize,viewProjection,planes,projectionScale,nearPlane,reversedZ,textureYSign,cameraPosition,lightData);
+                this.RecordClusterSources(graph,hzb,screenSize,hzbSize,viewProjection,planes,projectionScale,nearPlane,reversedZ,textureYSign,cameraPosition,lightData,normals);
                 VirtualGeometryDiagnostics.LastDrawItems=this.drawCount;
                 // 手順2: 集めた項目を、一定数ずつ1 passにまとめて出す。
                 bool drewVirtual=this.drawCount>0;
                 for(int start=0;start<this.drawCount;start+=PassBatchSize){
                     int end=Mathf.Min(this.drawCount,start+PassBatchSize);
                     this.declaredOwners.Clear();
-                    using(IRasterRenderGraphBuilder builder=graph.AddRasterRenderPass<DrawBatch>("Virtual Geometry Draw",out DrawBatch batch,VirtualGeometryDiagnostics.Draw)){
+                    using(IRasterRenderGraphBuilder builder=graph.AddRasterRenderPass<DrawBatch>(this.prepassStage?"Virtual Geometry Prepass":"Virtual Geometry Draw",out DrawBatch batch,VirtualGeometryDiagnostics.Draw)){
                         batch.Items=this.drawItems;batch.Start=start;batch.End=end;
                         // 利用者shaderは影map・SSAO・light cookie等のglobal textureを読むため、すべてのglobal textureの利用を宣言する。
                         builder.UseAllGlobalTextures(true);
@@ -378,8 +458,13 @@ namespace VirtualizedGeometry{
                                 builder.UseBuffer(item.Indices,AccessFlags.Read);builder.UseBuffer(item.Arguments,AccessFlags.Read);
                             }
                         }
-                        builder.SetRenderAttachment(resources.activeColorTexture,0,AccessFlags.ReadWrite);
-                        builder.SetRenderAttachmentDepth(resources.activeDepthTexture,AccessFlags.ReadWrite);
+                        if(this.prepassStage){
+                            if(normals){builder.SetRenderAttachment(normalsTarget,0,AccessFlags.ReadWrite);}
+                            builder.SetRenderAttachmentDepth(depthTarget,AccessFlags.ReadWrite);
+                        }else{
+                            builder.SetRenderAttachment(resources.activeColorTexture,0,AccessFlags.ReadWrite);
+                            builder.SetRenderAttachmentDepth(resources.activeDepthTexture,AccessFlags.ReadWrite);
+                        }
                         builder.SetRenderFunc(static(DrawBatch input,RasterGraphContext context)=>{
                             // 描画命令はMaterialPropertyBlockの値を記録時にコピーするため、1つを使い回し、光源などが変わったときだけ設定し直す。
                             MaterialPropertyBlock shared=context.renderGraphPool.GetTempMaterialPropertyBlock();
@@ -395,7 +480,7 @@ namespace VirtualizedGeometry{
                     }
                 }
                 // URP may have copied depth before this injection point. Refresh the public texture after VG writes.
-                if(drewVirtual&&this.depthCopy!=null&&resources.cameraDepthTexture.IsValid()&&resources.cameraDepthTexture!=resources.activeDepthTexture){
+                if(!this.prepassStage&&drewVirtual&&this.depthCopy!=null&&resources.cameraDepthTexture.IsValid()&&resources.cameraDepthTexture!=resources.activeDepthTexture){
                     this.depthCopy.Render(graph,frameData,resources.cameraDepthTexture,resources.activeDepthTexture,true,"Virtual Geometry Camera Depth Sync");
                 }
             }

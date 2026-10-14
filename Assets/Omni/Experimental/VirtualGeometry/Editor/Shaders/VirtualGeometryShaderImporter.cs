@@ -12,8 +12,8 @@ namespace VirtualizedGeometry.Editor{
     /// Virtual Geometry Shader(.vgshader)。参照先shader(.shader / Shader Graph)から、元の全passとVG用forward passを持つShaderを生成する。
     /// Materialのshaderにこれを選ぶと、同じMaterialで通常Mesh・Proxy・影とVG描画の両方に使える。参照先を編集すると再生成される。
     /// </summary>
-    // 版 2: VG の頂点入力の include を GUID から求めるようにした(Experimental へ移した 2026-10-15)。古い版の生成物は取り込み直す。
-    [ScriptedImporter(2,"vgshader")]
+    // 版 2: VG の頂点入力の include を GUID から求める(Experimental へ移した 2026-10-15)。版 3: DepthOnly・DepthNormals・ShadowCaster の VG 版も作る。
+    [ScriptedImporter(3,"vgshader")]
     public sealed class VirtualGeometryShaderImporter:ScriptedImporter{
         // VirtualGeometryVertexInput.hlsl の GUID(置き場所が変わっても include のパスを求められる)。
         private const string VertexInputGuid="925617ac18dd7d04887386506b063beb";
@@ -42,6 +42,7 @@ namespace VirtualizedGeometry.Editor{
                 if(dependency.StartsWith("Assets/",StringComparison.Ordinal)){ctx.DependsOnSourceAsset(dependency);}
             }
             if(conversion.Source==null){ctx.LogImportError("Virtual Geometry Shader: "+sourcePath+" を変換できません: "+conversion.Error);return;}
+            foreach(string warning in conversion.Warnings){ctx.LogImportWarning("Virtual Geometry Shader: "+sourcePath+" の追加の pass を作れません: "+warning);}
             Shader shader=ShaderUtil.CreateShaderAsset(ctx,conversion.Source,true);
             if(shader==null){ctx.LogImportError("Virtual Geometry Shader: 生成したshaderを作成できません。");return;}
             if(defaultTextureNames!=null){EditorMaterialUtility.SetShaderDefaults(shader,defaultTextureNames,defaultTextures);}
