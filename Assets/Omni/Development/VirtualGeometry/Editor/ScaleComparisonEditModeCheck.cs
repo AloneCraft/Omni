@@ -31,7 +31,24 @@ namespace VirtualGeometry.Omni.Editor{
         private static readonly List<string> failures=new List<string>();
         private static readonly List<string> errors=new List<string>();
 
+        private const string RequestedKey="ScaleComparisonEditModeCheck.Requested";
+        private static bool begun;
+
+        /// <summary>batchmode の入口。Editor が落ち着くのを待ってから始める(理由は <see cref="ScaleComparisonBatch"/>)。</summary>
         public static void Run(){
+            SessionState.SetBool(RequestedKey,true);
+            ScaleComparisonBatch.WhenSettled(Begin);
+        }
+
+        // ドメインの再読み込みで待ちが消えたときに、待ち直す。
+        [InitializeOnLoadMethod]
+        private static void Resume(){
+            if(SessionState.GetBool(RequestedKey,false)){ScaleComparisonBatch.WhenSettled(Begin);}
+        }
+
+        private static void Begin(){
+            if(begun){return;}
+            begun=true;
             report.Clear();failures.Clear();errors.Clear();started=EditorApplication.timeSinceStartup;
             Directory.CreateDirectory(Results);
             Application.logMessageReceived+=Record;
@@ -103,6 +120,7 @@ namespace VirtualGeometry.Omni.Editor{
 
         private static void Finish(Exception error){
             EditorApplication.update-=Tick;Application.logMessageReceived-=Record;
+            SessionState.EraseBool(RequestedKey);
             if(error!=null){failures.Add(error.ToString());}
             foreach(string message in errors){failures.Add("Unity logged error: "+message);}
             report.Add("UTC="+DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture)+" Unity="+Application.unityVersion+" GPU="+SystemInfo.graphicsDeviceName+" API="+SystemInfo.graphicsDeviceType);

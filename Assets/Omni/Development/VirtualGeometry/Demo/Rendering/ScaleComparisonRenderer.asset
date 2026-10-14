@@ -57,7 +57,7 @@ MonoBehaviour:
   m_TileOnlyMode: 0
 --- !u!114 &7032264334720748543
 MonoBehaviour:
-  m_ObjectHideFlags: 0
+  m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}

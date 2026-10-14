@@ -62,12 +62,31 @@ namespace VirtualGeometry.Omni.Editor{
             public float ZoomDelta(){return 0f;}
         }
 
+        private const string RequestedKey="ScaleComparisonPlaySmoke.Requested";
+        private const string NoSceneReloadKey="ScaleComparisonPlaySmoke.NoSceneReload";
+        private static bool begun;
+
         public static void RunNoSceneReload(){
-            noSceneReload=true;
+            SessionState.SetBool(NoSceneReloadKey,true);
             Run();
         }
 
+        /// <summary>batchmode の入口。Editor が落ち着くのを待ってから始める(理由は <see cref="ScaleComparisonBatch"/>)。</summary>
         public static void Run(){
+            SessionState.SetBool(RequestedKey,true);
+            ScaleComparisonBatch.WhenSettled(Begin);
+        }
+
+        // ドメインの再読み込みで待ちが消えたときに、待ち直す。
+        [InitializeOnLoadMethod]
+        private static void Resume(){
+            if(SessionState.GetBool(RequestedKey,false)){ScaleComparisonBatch.WhenSettled(Begin);}
+        }
+
+        private static void Begin(){
+            if(begun){return;}
+            begun=true;
+            noSceneReload=SessionState.GetBool(NoSceneReloadKey,false);
             frames=0;phase=0;caseIndex=0;caseFrame=0;demo=null;cases=null;started=EditorApplication.timeSinceStartup;
             report.Clear();failures.Clear();errors.Clear();
             Directory.CreateDirectory(Results);
@@ -80,6 +99,7 @@ namespace VirtualGeometry.Omni.Editor{
                 EditorSettings.enterPlayModeOptions=EnterPlayModeOptions.DisableDomainReload;
                 if(noSceneReload){EditorSettings.enterPlayModeOptions=EnterPlayModeOptions.DisableDomainReload|EnterPlayModeOptions.DisableSceneReload;}
                 EditorApplication.update+=Tick;
+                Debug.Log("[ScaleComparisonPlaySmoke] entering Play Mode");
                 EditorApplication.EnterPlaymode();
             }catch(Exception error){
                 Finish(error);
@@ -97,6 +117,7 @@ namespace VirtualGeometry.Omni.Editor{
                 if(EditorApplication.timeSinceStartup-started>1200){throw new TimeoutException("ScaleComparison play smoke timeout.");}
                 if(!EditorApplication.isPlaying){return;}
                 frames++;
+                if(frames%30==1){Debug.Log("[ScaleComparisonPlaySmoke] phase="+phase+" frames="+frames+" case="+caseIndex+" t="+(EditorApplication.timeSinceStartup-started).ToString("F1",CultureInfo.InvariantCulture)+" s");}
                 if(phase==0){
                     demo=UnityEngine.Object.FindAnyObjectByType<ScaleComparisonDemo>();
                     if(demo==null){throw new InvalidOperationException("scene に ScaleComparisonDemo がありません。");}
@@ -244,6 +265,7 @@ namespace VirtualGeometry.Omni.Editor{
 
         private static void Finish(Exception error){
             EditorApplication.update-=Tick;Application.logMessageReceived-=Record;
+            SessionState.EraseBool(RequestedKey);SessionState.EraseBool(NoSceneReloadKey);
             if(demo!=null){demo.Keys=null;}
             if(error!=null){failures.Add(error.ToString());}
             foreach(string message in errors){failures.Add("Unity logged error: "+message);}
