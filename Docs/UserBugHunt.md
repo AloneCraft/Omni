@@ -274,7 +274,7 @@
 | UB-058 | Medium | Verified | EditModeテスト（Omni Manager） | `OmniMaterialShaderSwitchServiceTests`（Built-in粒子のURP更新と診断の台帳）、`OmniManagerSceneRefreshTests`（未対応Materialの診断件数）、試験用資産 `LegacyDiffuse.mat` | 2026-10-13 の実行でManager系のテスト5件が失敗した。原因は製品コードではなく、(a) 試験用の「変換できないMaterial」が組み込みLegacy DiffuseからURP Simple Litへ書き換わっていたこと（2件）、(b) 組み込みのParticle Materialを取る関数の取り違え（3件）。修正後 45/45 と 13/13 |
 | UB-057 | Low | Verified | 全Scene（日本語設定） | Omni 設定 Overlay の説明文（`OmniSettingsOverlay.cs`）／日本語辞書 `ja.po` | 自由飛行の速度の説明文が、`ja.po` の見出し（msgid）と1文字（`.` と `,`）違うため訳が当たらず、日本語設定でも英語のまま表示される。`OmniL10nTests.Tr_SourceLiteralsHaveJapaneseCatalogEntries` が失敗していた |
 | UB-056 | Medium | Verified | InteractionStages S03_BoundaryComposition（段階受入、Unity経路） | `InteractionStageBoundaryGpu`（境界の面と辺の一致） | 「Unity boundary face 0 does not coincide with its edge within 1px: measured=2」。原因は製品のずれではなく、外部screen captureの画像に写る Omni Overlay と浮いたウィンドウが面を隠すこと。診断中だけ Overlay を折りたたむ修正で6面すべて max=1px |
-| UB-055 | Medium | Verified | InteractionStages S03（段階受入） | `OmniSceneViewVerification.RunBoundaryVerificationPreservingActiveScene` | 段階受入がS03を単独で開いた後に、境界検証が同じSceneを加算ロードして `SetActiveScene` を呼ぶと、既にactiveなSceneではfalseが返り「Could not activate additively loaded S03」で失敗する。復元側も同様に失敗する |
+| UB-055 | Medium | Verified | InteractionStages S03（段階受入） | `OmniSceneViewVerification` の境界検証の入口（現在は `RunBoundaryVerificationOnLoadedStage`。加算ロードは廃止） | 段階受入がS03を単独で開いた後に、境界検証が同じSceneを加算ロードして `SetActiveScene` を呼ぶと、既にactiveなSceneではfalseが返り「Could not activate additively loaded S03」で失敗した。復元側も同様に失敗した |
 | UB-054 | Medium | Verified | InteractionStages S00_StandardPrimitive（段階受入） | `InteractionStageFocusGpu`（`ActiveCameraResolver.Resolve()`） | 段階受入のS00の外部入力GPU検証が「部品SceneにScene Viewの設定元となるRadialCameraが無い」で失敗する。起動・Scene切替・復元は成功している |
 | UB-053 | Medium | Closed（Galaxy削除で解消） | 検証基盤（Galaxy Scene） | `open-galaxy-scene`、段階受入 `Invoke-OmniInteractionStageAcceptance.ps1`（S00〜S05） | `Assets/Omni/Development/Legacy/Galaxy/Galaxy.unity` がツリーに無く、`open-galaxy-scene` が「Galaxy Scene is missing」で止まる。段階受入は Galaxy から始める契約のため、S00〜S05 を実行できない |
 | UB-052 | Medium | Verified | LogDepthVerification（比較表示、観察者） | Scene View 比較表示（客観）／画像テスト `BothNoneHidesLegacy…`・`RadialCameraSelectionIsSeparated…` の前提（論理 Eye） | 観察者の画像が背景だけになりテスト2件が失敗する。原因は None の抑止ではなく、テストが論理 Eye を置かず（LookAtDirect は動かさない）、契約どおり `E` が基準カメラから離れると Radial 側が視野外になること。論理 Eye の明示配置・復元と、中央の赤の確認で修正（製品コードは変更なし） |
@@ -691,13 +691,15 @@
 
 ### UB-055 段階受入の S03 で、既にactiveな Scene への SetActiveScene が false を返し、境界検証が始まらない
 - 発見: 2026-10-13 QA-20261013-R2（UB-054 の修正後、段階受入が S03 まで進んだ際）
-- 対象機能: `OmniSceneViewVerification.RunBoundaryVerificationPreservingActiveScene`（S03 を加算ロードして active にし、終了時に元の active Scene へ戻す）
+- 対象機能: `OmniSceneViewVerification` の境界検証の入口（当時の `RunBoundaryVerificationPreservingActiveScene`。S03 を加算ロードして active にし、終了時に元の active Scene へ戻していた）
 - Severity: Medium（検証基盤の問題。S03 の境界検証が始まらない）
 - 状態: Verified
 - 再現手順（修正前）: 段階受入。S03 を単独で開いた後の `verify-sceneview:InteractionStageBoundaryGpu` が「Could not activate additively loaded S03_BoundaryComposition」で失敗し、復元も「Could not restore the original active Scene」で失敗する
-- 原因: 段階受入は S03 を単独で開いてから検証する。この関数は同じ S03 を「加算ロードして active にする」前提だが、S03 は既に読み込まれ active のため、`SceneManager.SetActiveScene` が false を返す（元の active Scene と S03 が同一）
-- 修正内容: 既に active なら成功として扱う `EnsureActiveScene` を追加し、3 か所の `SetActiveScene` を置き換えた。ソース内容を確認する契約テスト `OmniInteractionTestSceneContractTests.BoundaryScenarioFilter_PreservesDirtyActiveSceneWithAdditiveStage` を新しい形（`EnsureActiveScene`）に合わせた
-- 検証: 修正後、S03 の境界検証が実際に走り（`Legacy.Alignment…` の撮影まで進んだ）、活性化の失敗は出ない。`run-interaction-stage-tests` 54/54。なお、`SetActiveScene` が既に active な Scene で false を返すこと自体は、直接は測っていない（修正後に先へ進んだことによる確認）
+- 原因: 段階受入は S03 を単独で開いてから検証する。当時の関数は同じ S03 を「加算ロードして active にする」前提だったが、S03 は既に読み込まれ active のため、`SceneManager.SetActiveScene` が false を返した（元の active Scene と S03 が同一）
+- 修正内容（当時）: 既に active なら成功として扱う `EnsureActiveScene` を追加し、3 か所の `SetActiveScene` を置き換えた
+- 現在の挙動（観測の前提ゲートで置き換え）: 加算ロードの経路そのものを廃止した。他の Scene が読み込まれたままの外部撮影は観測として無効なためである。境界検証の入口 `RunBoundaryVerificationOnLoadedStage` は Scene を開閉せず、S03 が単独で読み込まれ active であることを前提にする。S03 以外では `UnsupportedScene`、S03 と他の Scene が一緒に読み込まれていれば `ExtraSceneLoaded` の Unavailable で、検証を始めずに終わる。`EnsureActiveScene` と契約テスト `BoundaryScenarioFilter_PreservesDirtyActiveSceneWithAdditiveStage` は削除した
+- Regression test（現在）: `OmniInteractionTestSceneContractTests.BoundaryVerification_OutsideS03_CompletesUnavailableWithoutLoadingScenes`（S03 以外で Scene を開閉せず Unavailable）、`…BoundaryVerification_S03WithAnotherSceneLoaded_IsUnavailable`（S03 と他の Scene で `ExtraSceneLoaded`）
+- 検証（当時の修正）: 修正後、S03 の境界検証が実際に走り（`Legacy.Alignment…` の撮影まで進んだ）、活性化の失敗は出ない。`run-interaction-stage-tests` 54/54。なお、`SetActiveScene` が既に active な Scene で false を返すこと自体は、直接は測っていない（修正後に先へ進んだことによる確認）。現在の入口での段階受入 S03 の実行は未実施
 - 証跡: `TestResults/GalaxyFull/r2-20261013-stages-d/interaction-stages.json`（修正前）、`…-stages-g/`（修正後）
 
 ### UB-058 Omni Manager のテスト5件が失敗する（Built-in粒子のURP更新、診断件数）

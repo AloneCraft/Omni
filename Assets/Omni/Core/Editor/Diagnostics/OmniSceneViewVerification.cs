@@ -767,6 +767,10 @@ namespace Omni.Editor.Diagnostics
         private static int s_Index;
         private static int s_Settle;
         private static bool s_Failed;
+        private const string ObserverName = nameof(OmniSceneViewVerification);
+        // 見出し（AddHeader）で区切った区間の数と、不合格を記録した区間です。区間ごとの合否を Aggregate で合成します。
+        private static int s_SectionCount;
+        private static readonly HashSet<int> FailedSections = new();
         private static bool s_Running;
         private static Omni.Logical.Position3 s_RestorePosition;
         private static Quaternion s_RestoreRotation;
@@ -778,84 +782,35 @@ namespace Omni.Editor.Diagnostics
         private static bool s_HasRestoreSize;
 
         /// <summary>
-        /// 指定Sceneをactiveにします。既にactiveなら成功として扱います。段階受入はS03を単独で開いてから
-        /// 検証するため、加算ロードの対象が既にactiveな場合があり、その場合のSetActiveSceneはfalseを返します（UB-055）。
+        /// 境界GPU検証を、いま読み込まれている Scene のまま実行します。S03 の合成は OS の画面撮影で撮るため、
+        /// S03 だけが読み込まれ active であることが観測の前提です（段階受入は S03 を単独で開きます）。前提が
+        /// 崩れていれば、Scene を開閉せずに Unavailable で完了します（判定は <see cref="InteractionStageBoundaryGpu"/>）。
+        /// 加算ロードはしません。他の Scene が読み込まれたままの撮影は、観測として無効なためです。
         /// </summary>
-        private static bool EnsureActiveScene(Scene scene)
-        {
-            return SceneManager.GetActiveScene() == scene || SceneManager.SetActiveScene(scene);
-        }
-
-        /// <summary>
-        /// 境界GPU検証はS03を加算ロードし、現在のdirty Sceneを保存・クローズせずに
-        /// 実行します。完了後は元のactive Sceneへ戻し、このメソッドが開いたS03だけを閉じます。
-        /// </summary>
-        private static void RunBoundaryVerificationPreservingActiveScene(
+        private static void RunBoundaryVerificationOnLoadedStage(
             string scenarioId, Action<bool, string> onComplete)
         {
-            const string stagePath =
-                "Assets/Omni/Development/Tests/Fixtures/OmniInteractionStages/Scenes/S03_BoundaryComposition.unity";
-            Scene originalScene = SceneManager.GetActiveScene();
-            Scene stageScene = SceneManager.GetSceneByPath(stagePath);
-            bool openedStage = false;
-
-            void RestoreStage(ref bool success, StringBuilder message)
+            if (scenarioId == null)
             {
-                try
-                {
-                    if (originalScene.IsValid() && originalScene.isLoaded &&
-                        !EnsureActiveScene(originalScene))
-                    {
-                        throw new InvalidOperationException(
-                            "Could not restore the original active Scene.");
-                    }
-
-                    if (openedStage && stageScene.IsValid() && stageScene.isLoaded &&
-                        !EditorSceneManager.CloseScene(stageScene, true))
-                    {
-                        throw new InvalidOperationException(
-                            "Could not close the additively loaded S03 Scene.");
-                    }
-                }
-                catch (Exception exception)
-                {
-                    success = false;
-                    message.AppendLine().Append("S03 restore failed: " + exception);
-                }
+                InteractionStageBoundaryGpu.Run(onComplete);
+                return;
             }
 
+            bool completed = false;
             try
             {
-                if (!stageScene.IsValid() || !stageScene.isLoaded)
-                {
-                    stageScene = EditorSceneManager.OpenScene(stagePath, OpenSceneMode.Additive);
-                    openedStage = true;
-                }
-
-                if (!stageScene.IsValid() || !stageScene.isLoaded ||
-                    !EnsureActiveScene(stageScene))
-                {
-                    throw new InvalidOperationException(
-                        "Could not activate additively loaded S03_BoundaryComposition.");
-                }
-
-                Action<Action<bool, string>> run = scenarioId == null
-                    ? InteractionStageBoundaryGpu.Run
-                    : completion =>
-                        InteractionStageBoundaryGpu.RunScenario(scenarioId, completion);
-                run((success, result) =>
-                {
-                    var message = new StringBuilder(result ?? string.Empty);
-                    RestoreStage(ref success, message);
-                    onComplete?.Invoke(success, message.ToString());
-                });
+                InteractionStageBoundaryGpu.RunScenario(
+                    scenarioId,
+                    (success, message) =>
+                    {
+                        completed = true;
+                        onComplete?.Invoke(success, message);
+                    });
             }
-            catch (Exception exception)
+            catch (ArgumentException exception) when (!completed)
             {
-                bool success = false;
-                var message = new StringBuilder(exception.ToString());
-                RestoreStage(ref success, message);
-                onComplete?.Invoke(false, message.ToString());
+                // 存在しないシナリオ名は要求の誤りなので、観測の無効ではなく失敗として返します。
+                onComplete?.Invoke(false, exception.ToString());
             }
         }
 
@@ -955,7 +910,7 @@ namespace Omni.Editor.Diagnostics
             if (string.Equals(
                     scenario, nameof(InteractionStageBoundaryGpu), StringComparison.Ordinal))
             {
-                RunBoundaryVerificationPreservingActiveScene(null, onComplete);
+                RunBoundaryVerificationOnLoadedStage(null, onComplete);
                 return;
             }
 
@@ -974,7 +929,7 @@ namespace Omni.Editor.Diagnostics
             if (scenario != null &&
                 scenario.StartsWith(boundaryScenarioPrefix, StringComparison.Ordinal))
             {
-                RunBoundaryVerificationPreservingActiveScene(
+                RunBoundaryVerificationOnLoadedStage(
                     scenario.Substring(boundaryScenarioPrefix.Length), onComplete);
                 return;
             }
@@ -1034,9 +989,15 @@ namespace Omni.Editor.Diagnostics
             // 準備中に例外が出てTickを購読しないまま抜けたときに、以後ずっと「実行中」と
             // report され続けます（実際に踏みました。未知のシナリオ名を投げただけで
             // ハーネスがドメインリロードまで復帰不能になりました）。
+            // 観測の前提（実行中でない、Scene View がある）が崩れていれば、例外（Failed と区別できない）ではなく
+            // Unavailable の完了を返します。
             if (s_Running)
             {
-                throw new InvalidOperationException("Scene View verification is already running.");
+                CompleteUnavailable(
+                    onComplete,
+                    "Scene View verification is already running.",
+                    OmniObservationReason.ObservationAlreadyRunning);
+                return;
             }
 
             s_OnComplete = null;
@@ -1045,8 +1006,11 @@ namespace Omni.Editor.Diagnostics
             SceneView sceneView = SceneView.lastActiveSceneView;
             if (sceneView == null || sceneView.camera == null)
             {
-                throw new InvalidOperationException(
-                    "No active Scene View. Open one and give it focus once.");
+                CompleteUnavailable(
+                    onComplete,
+                    "No active Scene View. Open one and give it focus once.",
+                    OmniObservationReason.SceneViewUnavailable);
+                return;
             }
 
             s_SceneView = sceneView;
@@ -1054,6 +1018,8 @@ namespace Omni.Editor.Diagnostics
             s_Index = 0;
             s_Settle = 0;
             s_Failed = false;
+            s_SectionCount = 0;
+            FailedSections.Clear();
             Steps.Clear();
             Report.Clear();
 
@@ -1259,7 +1225,7 @@ namespace Omni.Editor.Diagnostics
                         return;
                     }
 
-                    s_Failed = true;
+                    MarkFailed();
                     Report.AppendLine(
                         $"  FAIL: カメラの向きだけで経路が {distinct.Count} 種類に変化しました " +
                         "（閾値が回転に依存しています）。");
@@ -1351,7 +1317,7 @@ namespace Omni.Editor.Diagnostics
                         return;
                     }
 
-                    s_Failed = true;
+                    MarkFailed();
                     Report.AppendLine($"  FAIL: 要求と実際が食い違った点が {jumps.Count} 件あります。");
                     for (int i = 0; i < jumps.Count && i < 8; i++)
                     {
@@ -1488,7 +1454,7 @@ namespace Omni.Editor.Diagnostics
                         return;
                     }
 
-                    s_Failed = true;
+                    MarkFailed();
                     Report.AppendLine($"  FAIL: 差分が正しく積まれなかった点が {losses.Count} 件。");
                     for (int i = 0; i < losses.Count && i < 8; i++)
                     {
@@ -1771,7 +1737,7 @@ namespace Omni.Editor.Diagnostics
                         return;
                     }
 
-                    s_Failed = true;
+                    MarkFailed();
                     Report.AppendLine($"  FAIL: unsafe差分のfail-open契約違反が {problems.Count} 件。");
                     for (int i = 0; i < problems.Count && i < 8; i++)
                     {
@@ -2391,7 +2357,7 @@ namespace Omni.Editor.Diagnostics
 
                     if (!HasTrackballOrbitDriverPhase(phases))
                     {
-                        s_Failed = true;
+                        MarkFailed();
                         Report.AppendLine(
                             "  FAIL: Trackball Orbitドライバが一度も入力を掴みませんでした。" +
                             "この結果はTrackballの検証になっていません。");
@@ -2400,7 +2366,7 @@ namespace Omni.Editor.Diagnostics
 
                     if (rotationDegrees <= 0.5f)
                     {
-                        s_Failed = true;
+                        MarkFailed();
                         Report.AppendLine(
                             "  FAIL: 一度も回転していません。オービットの検証になっていません。");
                         return;
@@ -2408,7 +2374,7 @@ namespace Omni.Editor.Diagnostics
 
                     if (!hasBeforeProjection || !hasAfterProjection)
                     {
-                        s_Failed = true;
+                        MarkFailed();
                         Report.AppendLine(
                             "  FAIL: GPU相当のcamera-relative投影で選択対象を測れませんでした。");
                         return;
@@ -2419,7 +2385,7 @@ namespace Omni.Editor.Diagnostics
                     if (beforeTargetMode != TrackballOrbitTargetMode.ActiveSelection ||
                         afterTargetMode != TrackballOrbitTargetMode.ActiveSelection)
                     {
-                        s_Failed = true;
+                        MarkFailed();
                         Report.AppendLine(
                             "  FAIL: 明示選択した検証対象ではなく、論理pivotへフォールバックしました。");
                         return;
@@ -2432,7 +2398,7 @@ namespace Omni.Editor.Diagnostics
 
                     if (!Mathf.Approximately(beforeCameraDistance, afterCameraDistance))
                     {
-                        s_Failed = true;
+                        MarkFailed();
                         Report.AppendLine(
                             "  FAIL: オービット中に cameraDistance が変化しました。");
                         return;
@@ -2446,7 +2412,7 @@ namespace Omni.Editor.Diagnostics
                             afterDistance, beforeDistance, out Omni.Logical.Scalar logicalRatio) ||
                         !logicalRatio.TryToFloat(out float distanceRatio))
                     {
-                        s_Failed = true;
+                        MarkFailed();
                         Report.AppendLine("  FAIL: 論理距離を測れませんでした。");
                         return;
                     }
@@ -2455,7 +2421,7 @@ namespace Omni.Editor.Diagnostics
                     if (!float.IsFinite(distanceRatio) ||
                         distanceRatio > 1.05f || distanceRatio < 0.95f)
                     {
-                        s_Failed = true;
+                        MarkFailed();
                         Report.AppendLine(
                             "  FAIL(I4): オービット中にカメラ⇔対象の論理距離が" +
                             "保存されていません。");
@@ -2526,7 +2492,7 @@ namespace Omni.Editor.Diagnostics
                     }
                     else
                     {
-                        s_Failed = true;
+                        MarkFailed();
                         Report.AppendLine(
                             "  FAIL(I5): 物理proxyがNone/PinnedまたはObserverWarpedからNativeへ" +
                             "戻りました。論理正本の連続性を保証できません。");
@@ -2729,7 +2695,7 @@ namespace Omni.Editor.Diagnostics
 
                     if (!HasTrackballOrbitDriverPhase(phases))
                     {
-                        s_Failed = true;
+                        MarkFailed();
                         Report.AppendLine(
                             "  FAIL: Trackball Orbitドライバが一度も入力を掴みませんでした。");
                         return;
@@ -2737,7 +2703,7 @@ namespace Omni.Editor.Diagnostics
 
                     if (!hasExactCoreReverse)
                     {
-                        s_Failed = true;
+                        MarkFailed();
                         Report.AppendLine(
                             "  FAIL: Controller回転差分の厳密逆を適用できませんでした。");
                         return;
@@ -2745,7 +2711,7 @@ namespace Omni.Editor.Diagnostics
 
                     if (notes.Exists(note => note.Contains("往路の回転量=0")))
                     {
-                        s_Failed = true;
+                        MarkFailed();
                         Report.AppendLine(
                             "  FAIL: 往路で一度も回転していません。可逆性の検証になっていません。");
                         return;
@@ -2756,7 +2722,7 @@ namespace Omni.Editor.Diagnostics
                             s_SceneView, out Omni.Logical.Position3 endCamera) ||
                         !TrySeparation(startCamera, endCamera, out Omni.Logical.Scalar drift))
                     {
-                        s_Failed = true;
+                        MarkFailed();
                         Report.AppendLine("  FAIL: 論理カメラ位置を観測できませんでした。");
                         return;
                     }
@@ -2769,7 +2735,7 @@ namespace Omni.Editor.Diagnostics
                     Report.AppendLine($"  往復後の正味の回転量={netRotation:G4}度");
                     if (netRotation > 0.5f)
                     {
-                        s_Failed = true;
+                        MarkFailed();
                         Report.AppendLine(
                             "  FAIL: Controller回転差分の厳密逆後も姿勢が開始値へ戻りませんでした。");
                         return;
@@ -2777,7 +2743,7 @@ namespace Omni.Editor.Diagnostics
 
                     if (drift > TrackballReversibilityToleranceMetres)
                     {
-                        s_Failed = true;
+                        MarkFailed();
                         Report.AppendLine(
                             "  FAIL: 往復オービットで開始位置へ戻れませんでした。" +
                             "オービットを繰り返すたびに視点が流されます。");
@@ -3050,7 +3016,7 @@ namespace Omni.Editor.Diagnostics
 
                     if (!HasTrackballOrbitDriverPhase(phases))
                     {
-                        s_Failed = true;
+                        MarkFailed();
                         Report.AppendLine(
                             "  FAIL: Trackball Orbitドライバが一度も入力を掴みませんでした。");
                         return;
@@ -3058,7 +3024,7 @@ namespace Omni.Editor.Diagnostics
 
                     if (margins.Count < 2)
                     {
-                        s_Failed = true;
+                        MarkFailed();
                         Report.AppendLine("  FAIL: 境界までの余裕を観測できませんでした。");
                         return;
                     }
@@ -3086,7 +3052,7 @@ namespace Omni.Editor.Diagnostics
                     // I5について何も言えていません。
                     if (minMargin > Omni.Logical.Scalar.Zero || maxMargin < Omni.Logical.Scalar.Zero)
                     {
-                        s_Failed = true;
+                        MarkFailed();
                         Report.AppendLine(
                             "  FAIL: ドラッグ中に境界をまたぎませんでした。" +
                             "この結果はI5の検証になっていません（開始位置を調整してください）。");
@@ -3113,7 +3079,7 @@ namespace Omni.Editor.Diagnostics
                     if (orbitDistances.Count < 2 || orbitDistances[0].IsZero ||
                         orbitDistances[0].IsNegative)
                     {
-                        s_Failed = true;
+                        MarkFailed();
                         Report.AppendLine(
                             "  FAIL(I5): handoff前後の論理eye⇔target距離を観測できませんでした。");
                         return;
@@ -3143,7 +3109,7 @@ namespace Omni.Editor.Diagnostics
                         $"最終={orbitDistances[orbitDistances.Count - 1]}m 比={finalDistanceRatio:G4}");
                     if (!distanceContinuous)
                     {
-                        s_Failed = true;
+                        MarkFailed();
                         Report.AppendLine(
                             "  FAIL(I5): proxy handoff中に論理eye⇔target距離が連続ではありません。");
                         return;
@@ -3159,7 +3125,7 @@ namespace Omni.Editor.Diagnostics
 
                     if (!validHandoff)
                     {
-                        s_Failed = true;
+                        MarkFailed();
                         Report.AppendLine(
                             "  FAIL(I5): 境界handoffが Native→ObserverWarped の単調な一回遷移ではありません。" +
                             "Pinned/None・復帰・複数往復は論理操作とproxyの対応を検証不能にします。");
@@ -3309,7 +3275,64 @@ namespace Omni.Editor.Diagnostics
 
         private static void AddHeader(string text)
         {
-            Steps.Add(new Step { Sample = () => Report.AppendLine(text) });
+            Steps.Add(new Step
+            {
+                Sample = () =>
+                {
+                    Report.AppendLine(text);
+                    s_SectionCount++;
+                },
+            });
+        }
+
+        // 現在の区間の不合格を記録します。
+        private static void MarkFailed()
+        {
+            s_Failed = true;
+            FailedSections.Add(s_SectionCount);
+        }
+
+        private static void CompleteUnavailable(
+            Action<bool, string> completion,
+            string message,
+            OmniObservationReason reason)
+        {
+            OmniObservationReport report = OmniObservationReport.Create(
+                ObserverName,
+                OmniObservationOutcome.Unavailable,
+                new[] { reason },
+                message);
+            completion?.Invoke(false, report.PrependMarker(message));
+        }
+
+        /// <summary>
+        /// 区間（見出しで区切ったシナリオ）ごとの合否を独立した観測として <see cref="OmniObservationPreconditions.Aggregate"/>
+        /// で合成します。区間の外の打ち切り（Scene View が閉じたなど）は不合格の 1 件として加えます。
+        /// </summary>
+        internal static OmniObservationOutcome AggregateSections(
+            int sectionCount, ICollection<int> failedSections, bool interruptedWithFailure)
+        {
+            var outcomes = new List<OmniObservationOutcome>();
+            if (failedSections != null && failedSections.Contains(0))
+            {
+                // 最初の見出しより前の手順で記録した不合格です。
+                outcomes.Add(OmniObservationOutcome.Failed);
+            }
+            for (int section = 1; section <= sectionCount; section++)
+            {
+                outcomes.Add(failedSections != null && failedSections.Contains(section)
+                    ? OmniObservationOutcome.Failed
+                    : OmniObservationOutcome.Passed);
+            }
+            if (interruptedWithFailure)
+            {
+                outcomes.Add(OmniObservationOutcome.Failed);
+            }
+
+            // 区間が 1 つも無い実行は、観測した量が 0 の不合格ではないので、打ち切りの有無だけで決めます。
+            return outcomes.Count == 0
+                ? OmniObservationOutcome.Passed
+                : OmniObservationPreconditions.Aggregate(outcomes);
         }
 
         private static void Tick()
@@ -3352,7 +3375,18 @@ namespace Omni.Editor.Diagnostics
             s_OnComplete = null;
             s_SceneView = null;
             Steps.Clear();
-            callback?.Invoke(succeeded, body);
+            OmniObservationOutcome outcome = AggregateSections(
+                s_SectionCount, FailedSections, interruptedWithFailure: !succeeded && !s_Failed);
+            OmniObservationReport report = OmniObservationReport.Create(
+                ObserverName,
+                outcome,
+                null,
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    "sections={0}, failedSections={1}",
+                    s_SectionCount,
+                    FailedSections.Count));
+            callback?.Invoke(report.IsPassed, report.PrependMarker(body));
         }
 
         /// <summary>
@@ -3495,7 +3529,7 @@ namespace Omni.Editor.Diagnostics
                 {
                     // 1件も評価されていないなら、このシナリオは不変条件について何も言えていません。
                     // 「破れなし」を成功として報告するのは誤りなので失敗させます。
-                    s_Failed = true;
+                    MarkFailed();
                     Report.AppendLine(
                         "    FAIL: 評価された不変条件が1件もありません。監視器が動いていないか、" +
                         "全条件がスキップされています。このシナリオの結果は根拠になりません。");
@@ -3504,7 +3538,7 @@ namespace Omni.Editor.Diagnostics
                 return;
             }
 
-            s_Failed = true;
+            MarkFailed();
             Report.AppendLine($"  {label}: FAIL 破れ {kinds} 種類");
             foreach (OmniInvariantId id in Enum.GetValues(typeof(OmniInvariantId)))
             {

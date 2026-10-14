@@ -8,6 +8,7 @@
 - Pickingは`Hit`、`Miss`、`Unavailable`を区別します。UI Toolkit OverlayやToolbarが入力点を覆う場合、その点は空クリック検証に使いません。
 - 明示的なテストフィルターを使う場合は、テスト本体とフィルターを同時に更新し、結果XMLの完全修飾名または実行件数で実行を確認します。
 - コンパイル成功は`isCompiling == false`だけでは判定しません。変更後の最新`Tundra build success`が、最新の`error CS`より後にあることを確認します。
+- 結果は Passed／Failed／Unavailable（終了コード 0／1／2）です。前提が崩れた観測は Unavailable で、合格の証拠にも不合格の証拠にもしません。0 件の実行と存在しないテスト名は Unavailable です（「観測の前提ゲート」）。
 
 過去の結果XML、ログ、スクリーンショット、性能値は現在の合格証拠ではありません。現在のRun IDと結果を対応付けて評価します。
 
@@ -18,6 +19,7 @@
 | 領域 | コマンド |
 | --- | --- |
 | EditMode全般 | `run-editmode-tests` |
+| 観測の前提ゲートの判定（偽の環境で履歴上の空振りが全て Unavailable になること、0 件・名前の不一致、マーカー行、`observation-preconditions`、入力到達ログ `pointer-log-*` の判定と購読の寿命） | `run-editmode-tests:Omni.Editor.Manager.Tests.OmniObservationPreconditionsTests`、`run-editmode-tests:Omni.Editor.Manager.Tests.OmniOpenEditorAutomationTests`、`run-editmode-tests:Omni.Editor.Manager.Tests.OmniInputDeliveryLogTests`（偽のイベントを自前の EditorWindow へ送る。有効な入力到達ログのセッションがあるときは、止めずに失敗する）。PowerShell 側の解釈と集計は Editor 不要の `powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Test-OmniObservationOutcome.ps1`（終了コード 0 で合格） |
 | 検証側（`OmniVerification.Tests`）の名前指定 | `run-verification-tests:<完全修飾名>`（`run-editmode-tests:` はManager側のテスト専用。Scene単位の検証はこちらで1クラスずつ実行する） |
 | Radial Shader 変換・Forward制約 | `run-shader-pipeline-validator-tests` |
 | Shader Graph の変換できる範囲と契約（Cosmic の Graph と深度の確認用 Graph の変換、拒否する SubTarget、標準・DOTS バリアントのコンパイル） | `run-editmode-tests:Omni.Editor.Manager.Tests.GraphRadialContractTests` |
@@ -64,12 +66,65 @@
 | Radial恒等（`RadialIdentityWarp`） | `run-editmode-tests:Omni.Editor.Manager.Tests.RadialIdentityWarpTests`（ワープ中のCameraで印のRenderer／Terrainだけが恒等の値・実Transform・native Boundsになり、隣の印の無い対象は対数のままであること。TerrainはpatchではなくTerrain本来の描画。Scene BRGから外れること） |
 | Scene BRG sidecar準備・生成器 | `run-editmode-tests:Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests`（include先の入力struct、失敗時に先行sidecarを書き換えないこと、実SceneのGUID命名・Shader参照・Pass・Keyword・RenderQueue・Property・全PassのDOTS variant compile）、`run-editmode-tests:Omni.Editor.Manager.Tests.RadialSceneBrgPreparationStatusTests`（準備完了／準備中／失敗／Legacyで不要の分類）。`run-editmode-tests:Omni.Editor.Manager.Tests.RadialBrgTerrainInputRewriterTests`（Terrain入力変換と、Functions検証Scene 13〜16をLegacyとScene BRGで撮影し、03_Litを対照に可視形状・色・マゼンタ・BRG所有・SRP Batcher互換コードを比較。RadialCamera版は同じScene群を標準（RadialCamera無効）・Legacy対数・Scene BRG対数で撮り、BRGとLegacyの一致に加えて対数側で深度が実際に変わったことを確認する。結果は `TestResults/BrgTerrainInput/<時刻>/report.json`（RadialCamera版は `<時刻>-radial`）。検証対象Sceneが既に読み込まれていれば開かずに失敗する）。実Editorの状態は `scene-brg-preparation-status` で読み取り専用に確認し、検証Sceneは `open-scene-single:<path>`／`open-scene-additive:<path>` で開く（Singleは未保存Sceneがあれば中止）。Manager操作の受入はOS入力で行い、状態コマンドの結果と対応付ける。準備完了はBRGの描画受理を示さないため、ConsoleのBatchDrawCommand拒否とGPU画像を別に確認する。 |
 | Scene BRGのObject MotionVectors | `open-scene-single:Assets/Omni/Core/Verification/Functions/Shaders/Modules/01_BakedLit.unity`、`enter-playmode`、`capture-brg-motion-vectors`、`exit-playmode`。Play中に、Scene BRGと標準URPの対照を、`RenderingRegression_ForwardRenderer` の無効化したCameraで1フレームずつ描く。物体をCameraの横方向へ動かして、URPのMotionVectorsを複製・同期で読み戻す。合格条件は、対照が期待値の±20%に入ること、BRGが所有されたうえで期待値の±20%に入ること、止まって5フレーム後のBRGが0であること。LegacyのRadialは、Play中の二次Cameraに写らないため参考値として記録する（`CurrentWork.md` の RENDER-BRG-MV-001）。検証中は対象以外のRendererを無効にし、対照と対象をLayer 29／30へ移す。Sceneは保存しない。結果は `TestResults/BrgMotionVectors/<時刻>/report.json` と速度画像。 |
-| Play中の標準／対数切替（RadialCameraToggle） | `run-editmode-tests:Omni.Editor.Manager.Tests.RadialCameraToggleTests`（対象解決・enabledの書換え・通知の回数）。画面上のボタンとF8は、対数Sceneを開いて `enter-playmode`、`play-attach-radial-camera-toggle`（Play中だけ付与し、Play終了でSceneへ残らない）の後にOS入力で操作し、`radial-camera-toggle-state` で `radialEnabled`、Panelが受けたPointer操作（`pointerLog`）、ボタン中心で各Panelが拾う要素を確認する。外部入力のクリックがボタンへ届かない回があった（原因は未確定）ため、成否は `radialEnabled` だけでなく `pointerLog` の `down->omni-radial-camera-toggle click` で判定し、届かない場合はカーソルを一度別の位置へ動かしてから押し直す。描画差分はカメラに物体が写るScene（例: `DotsRadialResearchBase`）で撮影して比べる。 |
+| Play中の標準／対数切替（RadialCameraToggle） | `run-editmode-tests:Omni.Editor.Manager.Tests.RadialCameraToggleTests`（対象解決・enabledの書換え・通知の回数）。画面上のボタンとF8は、対数Sceneを開いて `enter-playmode`、`play-attach-radial-camera-toggle`（Play中だけ付与し、Play終了でSceneへ残らない）の後にOS入力で操作し、`radial-camera-toggle-state` で `radialEnabled`、Panelが受けたPointer操作（`pointerLog`）、ボタン中心で各Panelが拾う要素を確認する。外部入力のクリックがボタンへ届かない回があった（原因は未確定）ため、成否は `radialEnabled` だけでなく `pointerLog` の `down->omni-radial-camera-toggle click` で判定し、届かない場合はカーソルを一度別の位置へ動かしてから押し直す。入力が Game View などの EditorWindow へ届いたかは、汎用の入力到達ログ（「入力の到達ログ（pointer-log）」）でも確かめられる。描画差分はカメラに物体が写るScene（例: `DotsRadialResearchBase`）で撮影して比べる。 |
 | Galaxy相互作用 | `run-galaxy-interaction-regression-tests`（Scene View の操作テスト。Galaxy 本体は2026-10-13に削除済みで、Scene は不要） |
+| Logical 数学（Scalar／Position3／Vector3／Quaternion）の丸め・範囲外・変換を、BigInteger の厳密オラクルと突き合わせる（Unity Editor を使わないオフライン検証） | `powershell -NoProfile -ExecutionPolicy Bypass -File Tools/LogicalMathCheck/Run.ps1`。守備範囲、期待値の作り方、失敗検出力の実演は次の「Logical 数学の高精度オラクル」を参照する |
 
 描画統合回帰の Case、Scene、結果状態と保証境界は [RenderingRegression.md](RenderingRegression.md) を参照します。`Unsupported` と `NotRun` は Passed に集約しません。
 
 コマンド追加・削除時はこの表を更新する前に、実際のValidateScriptと自動化テストを照合します。
+
+### Logical 数学の高精度オラクル
+
+`Tools/LogicalMathCheck/Run.ps1` は、`Assets/Omni/Core/Runtime/Logical/` の実ソース16本を Unity の設定に触れずに別プロジェクト（`Library/FixedMathCheck`）へまとめてコンパイルし、`System.Numerics.BigInteger` の厳密な整数・有理数と突き合わせる。Unity Editor は使わない（Unity 同梱の `UnityEngine.CoreModule`／`MathematicsModule` と `dotnet` だけ）。`Tools/` は追跡しないローカル専用の導線である。ビルド込みで約10秒、固定シード `0x4f4d4e49` で再現できる。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File Tools/LogicalMathCheck/Run.ps1 [-Suite All|Oracle] [-Seed <整数>] [-SourceRoot <Logicalソースの複製>] [-WorkDir <出力先>]
+```
+
+- `All`（既定）は従来の Scalar 検査（定数、除算、平方根、補間、10進文字列、core演算のallocation=0）の後に、続けてオラクルを実行する。片方が失敗しても両方の結果を出す。`Oracle` はオラクルだけ。
+- 失敗時は入力・期待・実際を表示し、終了コードが 0 でなくなる。成功経路で実際に比較した件数が少なすぎる演算（空振り）も失敗にする。
+- 結果の読み方: `PASS`／`FAIL` の最終行、suite 別の `cases`／`failures`、誤差上限に対する実測の最大比（`observed max ...`）、許容された既知の限界の件数（下記）。
+
+**守備範囲**
+
+| 領域 | 対象（公開されていて実在する演算だけ） | 期待値 |
+| --- | --- | --- |
+| Scalar | 加減、符号反転、乗算、除算、逆数、平方根、2冪倍、線形補間、逆平方根 | 加減と符号反転は丸めなし。乗除・平方根は厳密値の最近接偶数。範囲外は飽和も回り込みもせず失敗 |
+| 変換 | `Scalar` と `RotationScalar` の float／double との相互変換、`Position3`／`Quaternion` の float3／float4 境界、float・double 往復 | 厳密な有理値の最近接偶数。有限範囲外と非有限値は失敗 |
+| Position3／Vector3 | `Position3` の加算・差・float3 往復、`Vector3` の加減、符号反転、スカラー倍、補間、内積、外積、長さの2乗、長さ、正規化、巨大座標の差の距離 | 内積・外積・長さの2乗は厳密和を一度だけ丸める。長さ・正規化は厳密値との差が導出した上限以内 |
+| Quaternion | Hamilton 積、共役、正規化、ベクトル回転、nlerp、float4 往復 | 積は4項の厳密和を一度だけ丸める。正規化は二乗和の丸めと成分の丸めを段階ごとに厳密に、かつ厳密な単位化との差が上限以内。回転は厳密な回転との差が上限以内。nlerp は `t` が 0・1 なら非単位でも端点をそのまま返し、それ以外は成分ごとの補間（`from + RNE((to-from)*t)`）の後に正規化。内積の範囲外、`MinValue` 成分の符号反転、差の範囲外は失敗する（XML の失敗条件）。非単位の極端な入力も含める |
+| 係数先行丸め・往復 | 整数比（5/6 など）の積商と係数先行の差（UB-032 型。9量子×5/6 は積商で8、係数先行で7）、サイズ往復 `d*k/k`（UB-033 型。誤差は `0.5/k+0.5` ulp 以内、`k` が1以上の2冪なら無損失）、float 経由の往復が24桁へ丸まること | 厳密な整数演算 |
+| 境界 | 0、±1量子、±1、±1/2、最大・最小とその隣、`MinValue + MaxValue` のような端点の和・差（UB-031 型）、`int.MinValue` などの指数、2冪倍の正の端（指数 189〜191 と ±1・±2量子。`-2量子 * 2^190` はちょうど `MinValue` で成功しなければならない） | 上記の規則 |
+
+誤差上限は検査コードに導出式を書いてある。単位の ulp は Scalar の1量子（2^-96 m）。
+
+- 長さ: 縮小成分・二乗和・平方根・再乗算の丸めから `1.75*s+0.5` ulp。ここで `s` は最大絶対成分の値（メートル。raw の整数値ではない）で、検査は余裕を持たせて `2*s+0.75` を許す。
+- 正規化（`Vector3`／`Position3`）: 単位ベクトルの各成分で4 ulp。
+- 回転: `Quaternion.TryRotate` の XML の契約どおり、各成分で `1+0.5*(|w|+|qa|+|qb|)` ulp。丸めは t、q.w*t、cross(q.xyz, t) の3か所（0.5 ulp ずつ）で、t の丸めが後の2つへ伝わる。余裕は足さない（q の double 変換の相対 1e-9 だけ）。単位 Quaternion では最大でも約1.87 ulp、成分が ±2 に近い非単位 Quaternion では 4 ulp に近づく。実装が範囲外で失敗してよい（厳密値が端の近くにある）幅も、同じ導出を入力の大きさから計算する（t は 0.5、w*t は `0.5*|w|+0.5`、cross は `0.5*(|qa|+|qb|)+0.5`、部分和は w*t と同じ、結果は上の上限。一律の 2 ulp ではない）。成分が ±2 に近い非単位の入力で結果が端から 2 ulp より内側にあるのに失敗する入力を、厳密な整数演算で作って含める。
+- 逆平方根: `4*max(1, 1/sqrt(S)) + 0.5*sqrt(S)` ulp（S が小さいほど前者、大きいほど後者が効く）。S は 2 量子から最大値までを測る。
+- Quaternion 正規化: 二乗和を一度だけ丸め（段階1）、二乗和の丸めの伝播、逆平方根の誤差上限、成分の丸めから導く（段階2、二乗和 `S` が 0.25〜4 の範囲）。成分 `q_i` の誤差は `|q_i|*(0.25*S^-1.5 + 4*max(1, 1/sqrt(S)) + 0.5*sqrt(S))` ulp に成分の丸め 0.5 回転 ulp（2^-127）を足した値以内（`Quaternion.TryNormalize` の XML と同じ式。検査は最終丸めに 1 回転 ulp を許す）。単位 Quaternion と、単位 Quaternion 同士の nlerp が正規化する値（二乗和 0.5〜1）では約 4.75 ulp。nlerp は補間した値に同じ上限を当てはめる。
+
+実測の最大値は実行ごとに表示される。
+
+**許容される既知の限界**: 厳密値が表現できるのに実装が失敗する条件は、オラクルが理由つきで許容し、件数と1例を毎回表示する（隠さない）。形は「失敗してよい。成功するなら厳密に正しい」で、条件を満たす入力で製品が将来成功するようになっても FAIL にならない（成功した結果は厳密性で判定する）。理由の文字列は `OracleSuites.cs` に固定されており、新しい種類の失敗は許容されず FAIL になる。現在の理由は次のとおりで、いずれも各 API の XML コメントに失敗条件として書いてある。
+
+- `Scalar.TryLerp`／`Vector3.TryLerp`: `t` が0でも1でもなく端点が異なり、（成分の）`to-from` が範囲を超える場合。補間結果は端点の間にあり表現できるが、先に差を取る順序のため失敗する。
+- `Scalar.TryScaleByPowerOfTwo`: `int.MinValue` 指数（呼び出し元が渡さない契約。成功するなら 0）と、`-1量子 * 2^191`（結果がちょうど `MinValue`）。
+- `Scalar.TryReciprocalSqrt`: S がちょうど1量子の場合（初期値の二乗が範囲を超える）。
+- `Vector3.TryNormalize`: 成分が `MinValue` の場合（絶対値が表現できない。成功するなら 4 ulp 以内）。
+- `Quaternion.TryMultiply`: 成分が ±2 に近い極端な非単位入力で、256ビット累算器の途中和が 2^255（8.0）に達する場合。
+- `Quaternion.TryNormalize`: 二乗和が 8.0 以上、二乗和が 2^-97 以下（半量子以下で 0 に丸まる）、二乗和が丸めてちょうど1量子の場合。成功するなら、成分が厳密な `q/|q|` から 2^-94 以内。
+- `Quaternion.TryRotate`: 中間値（`t = 2*cross(q.xyz, v)`、`q.w*t`、`cross(q.xyz, t)`、部分和 `v + q.w*t`）または結果のどれかが Scalar の範囲の外にある、または端から上記の導出した幅以内にある場合（丸めの差が範囲を越えさせる）。どの中間値かを特定でき、理由が中間値ごとに分かれる。結果そのものが端の近くにある失敗は、理由を分けず正当な失敗として扱う。特定できない失敗は FAIL。
+- `Quaternion.TryNlerp`: 失敗してよいのは XML に書いた条件だけで、`t` が範囲外、内積の4項の和が -2 以上 2 未満を超える、内積が負で `to` の成分が `MinValue`、符号反転後の `to` と `from` の成分の差が範囲外、補間した値が `Quaternion.TryNormalize` の失敗条件に当たる場合。単位 Quaternion 同士の補間は正規化を含めて失敗しない。条件を満たさない失敗は FAIL、条件を満たすのに成功すれば FAIL（モデルと一致させる）。
+
+**契約の検査（`LogicalAssert`）**: 呼び出し元が守る契約（例: `TryScaleByPowerOfTwo` に `int.MinValue` を渡さない）は、`Omni.Logical.LogicalAssert.IsTrue`（`[Conditional("UNITY_ASSERTIONS")]`）で検査する。`UNITY_ASSERTIONS` が定義された構成（Editor と Development Build）では、違反を `UnityEngine.Debug.LogAssertion` のアサーションログ（`LogType.Assert`）で知らせるだけで、例外は投げず、戻り値と制御フローは検査の無い構成と同じに保つ。リリースでは C# の `ConditionalAttribute` の規則によりコンパイラが呼び出し式ごと（引数の評価を含めて）除去するので、実行時の費用がない。`UnityEngine.Debug` を呼ぶのは `UNITY_5_3_OR_NEWER` の分岐だけで、Unity の外でコンパイルしたときは `System.Diagnostics.Trace` へ書く分岐になる（どちらも例外を投げない）。ただし `Trace.WriteLine` は `Conditional("TRACE")` なので、Unity の外で `UNITY_ASSERTIONS` を定義しても `TRACE` が未定義なら何も出力されない（`Run.ps1` は `DefineConstants` を `TRACE` に固定している）。オラクルは意図的にシンボル（`UNITY_ASSERTIONS`、`UNITY_5_3_OR_NEWER`）を定義せずにコンパイルする（`Run.ps1` が `DefineConstants` を固定する）ので、リリースと同じ戻り値を検査する。この前提（呼び出しが除去されていること）は、オラクルの `LogicalAssert` suite が、コンパイル済みの全メソッド本体の IL に `LogicalAssert.IsTrue` への `call`／`callvirt` が無いことを毎回測って確かめる（走査が呼び出しを見つけられることは、実際に呼ばれている `Scalar.TryMultiply` で確かめる。`Conditional` を外す変異で FAIL になる）。Editor でのログと戻り値は `Omni.Logical.ScalarTests.TryScaleByPowerOfTwo_IntMinValueExponentKeepsTheResultAndAssertsOnlyWhereAssertionsAreEnabled`（EditMode）が確かめる。
+
+**既知の挙動（病的な入力でだけ assert ログが出る）**: `RadialSettings.TryCreatePositiveFromLog2` と `LinearReferenceMeshRenderer.TryCreatePositiveFromLog2` は、floor した指数が `int.MinValue` まで通る範囲検査のあとで `TryScaleByPowerOfTwo` を呼ぶため、log2 値がちょうど -2^31 のときだけ Editor／Development Build で契約違反のアサーションログが出うる。戻り値は検査の有無で変わらず（仮数が 0 でないので false）、この呼び出し元の挙動は変えていない。
+
+**対象外**: `Transform`、`TransformHierarchy`、`AffineMath`、`Matrix3x3`、`NearClipMath`、`ScaleSweep`、`Decimal`／`ScalarExpression` の網羅（従来の代表値のみ）、slerp とオイラー角、GPU・Radial・描画・Picking・入力経路、性能。オフラインの算術だけの証拠であり、Unity のコンパイルや描画の代用にはならない。
+
+**失敗検出力の実演**: `Tools/LogicalMathCheck/Run-Mutations.ps1 -MutationRoot <作業フォルダ>` は、Logical の実ソースを複製し、複製の1箇所だけを壊す（192 ビット累算器の最近接偶数の同点規則、256 ビット累算器の切り捨て、加算の飽和、float／double 変換の同点規則、積の範囲外の黙殺、回転式の係数、2冪の正の端、`LogicalAssert` の `Conditional` の除去の8種）。未変更の複製が PASS で、壊した8種がすべて FAIL になることを確かめる。製品のソースは書き換えず、前後の SHA256 で確認する。`-SourceRoot` で別の複製を検査することもできる。所要は約1分。
 
 ### Functions検証Sceneの共通操作と一覧
 
@@ -219,11 +274,97 @@ GitHub Releases への配布は、`Packaging/`（Python のスクリプト。`Pa
 - GUIDの対応表（`Generated.manifest.json`）も消えるため、作り直したRadial資産のGUIDは変わります。実行前に現状をコミットしてください。戻すときは `git restore` と `git clean` を使います。`Assets/Radial` と `Generated.manifest.json` は追跡しない生成物なので（`RadialGenerator.md`）、Gitからは戻らず、統合切替で作り直されます。
 - 共有Editorを終了させるため、自動化コマンドは用意していません。実行は利用者の明示操作だけで行います。Windows Editorのみ対応です。
 
+## 観測の前提ゲート
+
+撮影・テスト・計測の結果は次の 3 値です。`Tools/Invoke-OmniUserQaInput.ps1` と同じ規約で、自動再試行はしません（やり直すかどうかは人が判断します）。
+
+| 終了コード | 結果 | 意味 |
+| --- | --- | --- |
+| 0 | Passed | 観測が有効で、検査が合格した |
+| 1 | Failed | 観測が有効で、検査が不合格だった。要求の拒否・例外・受理後のタイムアウトもここ |
+| 2 | Unavailable | 観測そのものが無効だった（前提が崩れていた、観測できた量が 0、対照が期待どおりでない） |
+
+- 応答の形式: 観測を返すコマンドは、応答本文の 1 行目に `omni-observation-outcome=<Passed|Failed|Unavailable>; reasons=<理由[,理由...]|none>` を置きます。状態行は Passed のときだけ `OK`、Failed と Unavailable は `ERROR` です。マーカーが常に付くのは、テスト実行（`run-editmode-tests[:…]`、`run-verification-tests:…`、`run-log-depth-tests` など、テストを開始する全コマンド。開始の前提が崩れていれば Unavailable で、コンパイル失敗は `ScriptCompilationFailed`）、`observation-preconditions`、`pointer-log-start`、`pointer-log-read`、`verify-sceneview:InteractionStageFocusGpu`（と `InteractionStageFocusGpuLegacy`）、`verify-sceneview:InteractionStageBoundaryGpu`（と `.Scenario.<名前>`、`.GalaxyAlignment`）、`verify-sceneview:<idle|all|…>` などの見出しで区切ったシナリオ（区間ごとの合否を `Aggregate` で合成）、`verify-sceneview:SceneViewInputLifecycleProbe.<variant>`、mask 付きの `compare-sceneview` です。`verify-sceneview:ProductSceneLookProbe`（と `.Sequence`）、`verify-sceneview:ProductSceneRepaintProbe`、`verify-overlay-brg` とその比較表示の検証は、開始の前提が崩れたとき（対象外の Scene、未保存の変更、Scene View が無い、既に実行中）だけ Unavailable のマーカーを付け、それ以外は従来どおりマーカー無しの `OK`／`ERROR` です。`editor-state`、`acceptance-state`、`loaded-scenes` などの状態照会と、購読を外すだけの `pointer-log-stop` には付けません。
+- `Tools/Invoke-OmniOpenEditorCommand.ps1` と `Tools/Invoke-OmniGalaxyExternalInput.ps1` は、共通の `Tools/OmniObservationOutcome.ps1` で応答を読み、終了コード 0／1／2 で終わります。`-PassThru` の戻り値には従来の `RequestId`、`Succeeded`、`Body` に加えて `Outcome`、`ExitCode`、`Reasons` が入ります。マーカーと状態行が食い違う応答は Failed（`observation-protocol-error=`）です。マーカーの無い応答は従来どおり `OK`＝Passed、`ERROR`＝Failed です。
+- `Tools/Invoke-OmniOpenEditorCommand.ps1` のタイムアウト: このプロジェクトを開いている Editor が無い（`Library/EditorInstance.json` の process が生きていない、かつ `-projectPath` がこのプロジェクトの `Unity.exe` が無い）場合は、`request.txt` を書かずにすぐ Unavailable（`EditorNotRunning`）で終わります。待っている間に Editor が終了し、要求がまだ受理されていなければ、`request.txt` を取り下げて同じく `EditorNotRunning` です。Editor が要求を一度も受理していない（コンパイル中・更新中・Editor が回っていない）ままタイムアウトした場合は、`request.txt` を取り下げて Unavailable（`RequestNotAccepted`）で終わります。取り下げは `request.txt` がまだこの要求のときだけ行うので、Editor が後からその要求を読むことは通常ありません。ただし、Editor が `request.txt` を読んでから消すまでの間に取り下げが重なった場合は、Editor がその要求を実行することがあり、その応答は誰も読みません。受理した後に応答が無い場合（Editor が受理後に終了した場合を含む）は、製品のハングやクラッシュと区別できないので従来どおり例外（1）です。Ctrl+C で止めた場合も未受理の自分の要求は取り下げますが、プロセスを強制終了した場合は取り下げられません。
+- `observation-preconditions[:<Scene path>|...|require-foreground]`（読み取り専用。Scene・Play・Scene View・選択を変えません）は、現在の Editor が観測の前提を満たすかを返します。本文の 2 行目以降は報告の JSON（`environment` に読み込み Scene、dirty Scene、前面、Overlay、浮いたウィンドウなど）です。コンパイル中・更新中・refresh の待ち中も答えます（その場合は Unavailable）。Scene path を渡すと、読み込まれている Scene の集合がそれと一致することを要求します。前面は、外部の端末から呼ぶ時点では端末が前面なのが普通なので、`require-foreground` を付けたときだけ要求します。
+- テスト実行の判定: 0 件（`ZeroTests`）、全件 Skip／Inconclusive（`NoTestExecuted`）、要求した名前に完全一致する節点（名前空間・fixture・パラメーター化メソッド・test case）の配下で実行されたテストが無い（`UnmatchedTestFilter`。前方一致は使いません）は Unavailable です。実行されたテストに不合格があれば、これらの理由があっても Failed です。開始の時点で、別のテスト実行中（`TestRunActive`）、Play 中、コンパイル失敗（古い assembly のまま）、未保存の Scene がある場合は開始せず Unavailable です。テスト名は要求 ID と組で保存し、Editor の再起動後に XML から回収するときも同じ要求の名前だけを照合します（見つからない場合は本文に `filters-unknown` と書き、名前は照合しません）。
+- `Tools/run_tests.ps1` は各行の先頭に `OUTCOME=<結果>` を付け、最後に `run_tests: outcome=… passed=… failed=… unavailable=…` を出して、集計の終了コードで終わります。結果 XML が更新されなければ `NoNewResult`（Editor が開始を拒否した、または応答だけで XML が無い場合は Unavailable、要求の拒否・例外・受理後のタイムアウトは Failed）、XML の `total=0` は `ZeroTests`、全件 Skip は `NoTestExecuted`、要求した完全修飾名の節点が無ければ `UnmatchedTestFilter` です。
+- 段階受入 `Tools/Invoke-OmniInteractionStageAcceptance.ps1` は、段の観測が Unavailable なら自動で再試行せずに中断し、manifest（`schemaVersion` 2）の `outcome` と各 step の `outcome`／`reasons` に記録して、終了コード 2 で終わります（`-PassThru` では `Outcome='Unavailable'` の結果を返します）。開始の復元に失敗した場合は Failed です。
+- 段の前提: S00〜S05 の F フォーカス（`InteractionStageFocusGpu`）と S03 の境界合成（`InteractionStageBoundaryGpu`）は、段の Scene だけが読み込まれていること（`ExtraSceneLoaded`／`ExpectedSceneMissing`）、Play・コンパイル・更新・コンパイル失敗が無いことを開始の前提にします（F フォーカスは Backend の照合より先に確かめます）。非対応 Scene（`UnsupportedScene`）、Backend の不一致（`BackendMismatch`）、Scene View か その camera が無い（`SceneViewUnavailable`）、既に実行中（`ObservationAlreadyRunning`）も例外ではなく Unavailable です。F フォーカスで段の Scene に有効な Moon が無い、Moon の論理 bounds を F の対象として解決できない、Scene View の状態を作れない場合は、製品か fixture の失敗なので Failed です。外部入力・外部撮影を最初に Unity が前面で成功させた時点から終了までに Editor が前面を失った場合（要求単位の喪失を含む）は `ForegroundLostDuringObservation` です。外部ランナーが Unity を前面にできずに要求が失敗し、完了の時点でも Unity がアクティブでない場合（一度も前面にならなかった実行を含む）は `EditorNotForeground` です。前面が Unity 自身の別のウィンドウだった失敗は、製品の失敗の可能性があるので Failed のままです。S03 は、外部撮影が 1 枚でも成功した観測だけ、終了時（Overlay の折りたたみを戻す前）に Omni Overlay が展開されていないこと（`OccludedByOverlay`）を確かめます（撮影の無い終了、たとえば Overlay を折りたたむ前の setup の例外は Failed のままです）。浮いた EditorWindow は、各撮影の直後に撮影矩形と重なるものを記録し、解析で測定に使った画素の領域（境界の面の差分の最大連結成分の外接矩形に 2 画素を足したもの、合成では読む 5x5）と重なった場合だけ `OccludedByFloatingWindow` です（Scene View に重なるだけのウィンドウは理由にしません）。この遮蔽は測定（alignment の面 1 つ、合成の scenario 1 つ）ごとに扱い、その測定で不合格になった観測と、全ての測定が合格で終わる観測だけを Unavailable にします（不合格の測定の後に解析が続くことは作りの誤りとして Failed です）。先に合格した別の測定の遮蔽を、遮られていない測定の不合格の理由にしません（測定の順番で結果が変わりません）。S03 の alignment の撮影が撮り直し（2 回）を尽くしても baseline と大きく違う（変化した画素の割合が 0.20 を超える）終了は、変化の割合だけでは画像の遮蔽と製品の描画（面が画面を覆う、視点が跳ぶなど）を区別できないので、変化した画素がウィンドウ（この撮影だけに写ったもの、または baseline と両方に写るもの）の矩形の中にあり、かつ全ウィンドウの矩形の外だけで数えた変化の割合（外の画素数に対する割合）が 0.20 以下の場合（`OccludedByFloatingWindow`）か、前面の喪失・拒否がある場合だけ Unavailable で、それ以外は Failed です。この撮影だけに現れたウィンドウがあっても、矩形の外に 0.20 を超える変化が広がっていれば理由にしません。撮影の前提として、S03 は各撮影の設定を終えてから撮影を要求するまでに Scene View の描画が 1 回以上始まったこと（`FramesDidNotAdvance`）を確かめます。落ち着きの更新（6 回）を終えても描画が始まっていなければ、更新の回数ではなく描画の開始を最大 5 秒待ち（Editor の更新と Scene View の描画は同じ頻度とは限らないため）、それでも描画が無ければ撮らずに Unavailable で終えます。BRG の経路では Scene View の BRG の culling が進んだことも確かめ、描画が進んだのに culling が進まなかった場合は、BRG が描画された Scene View を cull しなかった製品の失敗なので Failed（理由 `BrgSequenceDidNotAdvance` を併記）です（描画も進まなかった場合は `FramesDidNotAdvance` と併記して Unavailable。BRG が有効にならないこと自体は従来どおり Failed）。F フォーカスは、外部 F（1 回目・2 回目・3 回目）の完了から検証までに Scene View の描画が 1 回以上始まったこと、期待 Backend が BRG で BRG が有効なら BRG の culling も進んだことを、S03 と同じ規則で確かめます（落ち着きの更新（10 回）を終えても描画が始まっていなければ、同じく描画の開始を最大 5 秒待ちます）。描画の回数は観測の間だけ購読する計数器（`OmniObservationRenderCounter`）で数えます。F フォーカスと S03 は終了時にも Play・コンパイル・更新・コンパイル失敗を読み直し、実行の途中で他の主体が始めた場合は Unavailable です。実行の途中で assembly の再読み込みが始まって打ち切った終了は `AssemblyReloadInterrupted` です。終了時の Scene View・選択・Overlay の復元に失敗した終了と、終了時の前提を評価できなかった終了は、前提が崩れていても Failed です（段階受入の方針と同じ）。前提の評価が例外になっても、復元と完了の呼び出しは必ず行います。S03 は撮影の完了の処理（ブリッジの完了から呼ばれる解析を含む）が例外になった場合も、その場で Failed として観測を閉じます。観測を閉じた後の例外（完了の呼び出しの例外など）は、S03・F フォーカス・入力ライフサイクル Probe とも握りつぶさずに呼び出し元へ伝えます。S03 は終了の診断を Console に 1 行出し、Failed はエラー、Unavailable は警告です（Unavailable は製品の不合格の証拠ではないので、新しいエラーの確認に数えません）。`verify-sceneview:InteractionStageBoundaryGpu` は S03 を加算ロードしません。S03 を単独で開いてから実行し、S03 以外では Scene を開閉せずに Unavailable で終わります。
+- Unavailable になったら、理由に応じて前提を直してから人が判断してやり直します。例: `ExtraSceneLoaded` は `loaded-scenes` で確認して段の Scene を単独で開く。`EditorNotForeground`／`ForegroundLostDuringObservation` は Editor を前面にし、前面を奪う他のアプリ（他の Editor や Player）を止める。`TestRunActive`・`PlayModeActive` は他のセッションの実行が終わるのを待つ（共有 Editor の Play は他セッションのテストのことがある）。`ScriptCompilationFailed` はコンパイルエラーを直す。`OccludedByFloatingWindow` は報告の rect のウィンドウをどける。`AssemblyReloadInterrupted` は他のセッションのコンパイルや refresh が終わるのを待つ。`FramesDidNotAdvance`（`BrgSequenceDidNotAdvance` を併記した Unavailable を含む）は Editor を前面にして Scene View が描画される状態で実行する。`BackgroundOnly`／`ForegroundPixelsZero` は mask と撮影を確かめる。`EditorNotRunning` はこのプロジェクトの Editor を開く。`InputNotDelivered` は、実入力の前後で Unity が受けた期待どおりの入力イベントが 0 件だった（入力が Unity に届いていない）ので、`-Preflight` の JSON（前景・入力点）、`pointer-log-read` の `subscribedWindows` と `events`、他のアプリによる前景の奪取を確かめる（製品の不具合の証拠ではない）。`ConcurrentAutomationRequest` は、観測の間に別の自動化の要求やテスト実行が受理された（`TestRunActive` を併記することがある）ので、他のセッションが終わってから 1 回やり直す。
+- `compare-sceneview:<expected.png>|<actual.png>|<mask.png>` は比較型の観測です。mask は同じ大きさの PNG で、RGB の最大が 128 以上の画素（白）を比較の対象とし、差分率は mask の中の画素だけで数えます（mask の中の画素数に対する、RGBA のいずれかの channel で 2/255 を超えて違う画素の割合が 0.01% 以下なら Passed、超えれば Failed）。前提は比較の参照の expected だけで判定し、mask が空（`ForegroundPixelsZero`）か、expected の mask の中がすべて背景色（`BackgroundOnly`。背景色は expected の mask の外で最も多い色）なら、差分の合否によらず Unavailable です。actual の mask の中だけが背景になった（対象が描画されない）比較は、差分のとおり Failed です（本文の `actualNonBackgroundInMask` に actual の背景以外の画素数を載せます）。mask 無しの 2 引数は従来どおり差分の診断だけを `OK` で返し、観測の合否にはなりません。
+- 入力・撮影の証跡 `TestResults/RmbLifecycle/<Run>/result.json`（`SceneViewInputLifecycleProbe`）の `acceptance` には、`outcome`（Passed／Failed／Unavailable）と `reasons` を記録します。外部入力の前面の喪失・拒否と assembly の再読み込みは Unavailable、後始末の失敗と、終了時の前提を評価できなかった終了は Failed です。終了の処理（前提の評価や証跡の保存）が例外になっても、完了の応答は必ず返します。開始の前提が崩れた実行は何も作らず、証跡も残しません。
+- まだ Unavailable を返さず Failed に落ちる範囲: mask の無い比較（`compare-sceneview` の 2 引数、`verify-overlay-brg` の画像比較、`GalaxyWheelGpu`・`InteractionStageGizmoGpu`・`InteractionStageSpaceLookGpu` の撮影）、F フォーカスと S03 以外の Probe の描画と BRG の culling の前進、既存の対照（APV 比較など。対照の判定 `EvaluateControl` は経路マトリクス（M2）で使います）。F フォーカスと S03 で対象が写らない撮影は、見えること自体を検査する観測なので Failed です。
+- 既知の限界: 浮いたウィンドウの判定は Unity の EditorWindow だけを見ます。他のアプリのウィンドウは前面の喪失・拒否でだけ捕まえるので、前面を奪わずに上に重なるウィンドウ（常に手前のウィンドウや通知）が撮影を遮った場合は Failed になります（遮蔽の証拠が無い失敗を Unavailable にしないため）。浮いたコンテナにタブとしてドッキングされたウィンドウを `docked` として見逃す可能性、表示されていない EditorWindow を拾う可能性、通常の S03 の実行で何も拾わないことは未実測です。測定領域は撮影が写した画素から求めるので、面が全く写らない撮影は画像全体を領域にします。Overlay の判定は終了時の 1 時点だけです。Omni 以外の Overlay／Toolbar は見ません。`TestRunActive` はこの自動化が開始したテストしか知りません（Test Runner ウィンドウや他の経路の実行は検出できません）。`OmniOpenEditorAutomationTests` の ps1 の文字列検査は git 追跡外の `Tools/` を読むので、clone や worktree では失敗します。
+
 ## 段階Sceneと総合受入
 
 `Tools/Invoke-OmniInteractionStageAcceptance.ps1` はS00〜S05を順に実行し、Logical、Radial、境界合成、Cache、BRGの最初の失敗層を切り分けます。S06以降のGalaxy累積fixtureは2026-10-13のGalaxy削除で無くなりました。深度fixtureの役割は [Assets/Omni/Core/Verification/README.md](../Assets/Omni/Core/Verification/README.md) を参照してください。
 
 Galaxy本体と総合受入の対象Sceneは2026-10-13に削除されました。`Tools/Invoke-OmniGalaxyFull.ps1`（追跡外のローカル専用）は現在の受入手順ではありません。総合受入の証拠の考え方（1回の実行は1つのRun IDに対応し、結果XML、GPU Capture、Playerログ、性能JSONを同じRun IDへ対応付ける。失敗を同じRun ID内で自動再試行して成功扱いにしない）は、新しい総合受入を作るときにも守ります。
+
+## 実OS入力の到達確認
+
+`Tools/Invoke-OmniUserQaInput.ps1 -UnityPid <pid> -Action <shot|click|dclick|rclick|mclick|drag|wheel|key|move|focus|fly|rect>` は実OS入力（SendInput）と撮影の入口です。座標はUnityメインウィンドウ左上からの相対値です。入力を送る前に必ず次の到達検査（preflight）を行い、通らなければ入力を一切送りません。入力が Unity に届いたかを後から確かめるには `-VerifyDelivery` を付けます（「入力の到達ログ（pointer-log）」）。
+
+- 対象プロセス: `-UnityPid` が `Unity.exe` で、コマンドラインの `-projectpath` が既定でこのリポジトリのルートと一致すること（`-ProjectPath` で変更可）。別プロジェクトのUnityやAssetImportWorker（メインウィンドウ無し）は拒否し、一致する別PIDがあれば `projectUnityPids` に出します。
+- ウィンドウ状態: メインウィンドウが非表示でなく、最小化されていないこと。最小化は、`rect` 以外の実行（`shot` を含む）と `-Preflight -Activate` が前面化の一部として復元（`SW_RESTORE`）してから判定します（復元自体は入力ではありません）。`rect` と、`-Activate` の無い `-Preflight` は復元せず `unity_window_minimized` にします。
+- 前景: 前景ウィンドウが **Unityメインウィンドウそのもの**であること。同じプロセスの別ウィンドウ（浮いたGame View、Omni Manager等）が前景のままなら `foreground_not_main_window` で拒否します（プロセス所有では通しません）。入力の途中（click／drag／key／flyの押下前、dragの各ステップ、keyとflyの保持中）にも前景を確かめ、外れたら `foreground_lost`（終了コード1）で止めます。
+- 入力点: 入力座標ごと（drag／flyは終点も、座標の無い `key`／`focus` はウィンドウ中央）に `WindowFromPoint` の最上位ウィンドウが、Unityメインウィンドウの配下であること。`shot` は撮影範囲（`-X -Y -X2 -Y2`、無ければウィンドウ全体）の**中心1点だけ**を調べます。範囲の隅や周辺を別ウィンドウが覆っていても検出しないので、撮影後に画像で確かめてください。他アプリのウィンドウだけでなく、Unityの浮いたウィンドウも遮蔽として拒否します。同じウィンドウ内に描かれるUI ToolkitのOverlayやToolbarはHWNDでは見分けられないので、この検査では検出できません（Overlayの遮蔽は別途確認してください）。
+- `rect`: 対象プロセスとウィンドウ状態（上の2項目）だけを調べ、前景と入力点は見ません。出力は `rect=(L,T,R,B)` の1行で、ロックも取りません。
+
+検査だけを行うには `-Preflight` を付けます（入力もカーソル移動もしません）。`-Preflight` は現状をそのまま判定するため、Unityが前面に無ければ `foreground_not_main_window` になります。実行時の流れ（Unityを前面に出してから判定）を試すには `-Preflight -Activate` を使います（前面化だけを行い、入力は送りません。利用者のデスクトップを動かすので多用しません）。`-Action` を省略した `-Preflight` は `focus` 相当の既定点（ウィンドウ中央）を調べます。
+
+終了コード（自動再試行はしません）:
+
+| 終了コード | 意味 | 出力 |
+| --- | --- | --- |
+| 0 | 成功。検査が通り、入力を送り終えた（`-Preflight` では到達可能。`-VerifyDelivery` では期待した入力が Unity に届いた） | 従来の1行出力。`-Preflight` と `-VerifyDelivery` はJSON 1行 |
+| 1 | 検査を通ったあとに操作を始めて失敗した（`SendInput` の失敗、操作中の前景喪失、撮影の失敗）。ただしPowerShell自身の引数束縛エラー（`-Action` が候補外など）も1で、その場合はstderrの文面だけでJSONは無く、入力は送っていない | JSON 1行（`status=Failed`） |
+| 2 | Unavailable。検査に失敗した、他の実行がロック中、またはロックを取れない（`lock_unavailable`）。`-VerifyDelivery` が無い実行では入力は送っていない。`-VerifyDelivery` の実行では、入力を送った後にも 2 になる（`input_not_delivered` など）ので、送ったかどうかはJSONの `inputSent` を見る | JSON 1行（`status=Unavailable`） |
+| 3 | Error。このスクリプトが検出した不正な引数（`invalid_argument`：`-Action` の省略、不明なキー名、`-Key` の欠落、`-Steps` が1未満、`-VerifyDelivery` の不正な組み合わせ）、または検査を終える前の例外（`precondition_error`）。入力は送っていない | JSON 1行（`status=Error`） |
+
+JSONは `succeeded`、`status`、`failure`（理由コード）、`detail`、`foregroundOwnedByUnity`、`foregroundIsMainWindow`、`pointOwnedByUnity`、`windowAtPointHandle`、`pointChecks` 等を含み、`Tools/Invoke-OmniGalaxyExternalInput.ps1` の応答と同じ名前を使います。主な理由コードは `unity_process_not_found`、`not_unity_process`、`unity_wrong_project`、`unity_window_not_found`、`unity_window_minimized`、`foreground_not_main_window`、`point_outside_unity_window`、`point_covered_by_other_app`、`point_covered_by_unity_floating_window`、`another_run_in_progress`、`lock_unavailable`、`foreground_lost`、`input_failed`、`invalid_argument`、`precondition_error` です。
+
+排他: 入力を送る実行（`rect` と `-Preflight` を除く）は、一時フォルダの `OmniUserQaInput.lock.json`（`-LockPath` で変更可）を排他的に開いたまま実行します。ロックはOSのファイルハンドルなので、確認と取得は分かれず、所有プロセスが動いている間は時間が経っても奪えません（`another_run_in_progress`、終了コード2、`lockOwnerPid` と `lockOwnerAlive` を出す）。所有プロセスが終了または異常終了すればOSが解放するので、期限切れの判定はありません。ロックファイルを開けない・書けない場合（アクセス拒否など）も `lock_unavailable`（終了コード2）です。正常終了・失敗・例外のいずれでも終了時に解放します。
+
+入力の後始末: ボタンとキー（修飾キーを含む）は押したものを実行内で記録し、操作の途中で例外になったときだけ、**その実行が押して離していないもの**を離します（結果JSONの `releasedHeldInputs`、離せなければ `releaseFailedInputs`）。押していないものを離す予防的なUpは送りません。連続実行で予防的なRMB UpがContextClickに変換され操作不能に見えた既知事例があるためです。実入力は1回ずつ実行してください。
+
+`Tools/Invoke-SolarSystemEditorInput.ps1` は唯一の呼び出し元で、すべての呼び出しで終了コードとJSONを確認します。このスクリプト自身の生SendInput（キー、右ドラッグ）の直前にも、Game Viewの入力点に対する `-Preflight -Action move`（検査だけ）を実行し、前景がUnityメインウィンドウでないか入力点が覆われていれば止めます。`-Preflight` なのでUnityを前面化せず、カーソルも動かさず、直前に合わせたGame View子ウィンドウのキーボード焦点を変えません（`-Preflight` の無い実行は判定の前に前面化するため、前景を失った状態でも通ってしまい、この用途に使えません）。0以外なら理由を表示し、`result.json` に `outcome`（`Unavailable`／`Failed`）、`qaExitCode`、`reason` と、それまでの手順を書いて止まります（終了コードは Unavailable なら2、それ以外は1）。
+
+### 入力の到達ログ（pointer-log）
+
+実OS入力が Unity に届いたかを、入力の前後で読み取り専用に観測します。購読は開始から停止までだけで、非アクティブな間にコストはありません（毎フレームの処理も購読もありません）。
+
+コマンドは `Tools/Invoke-OmniOpenEditorCommand.ps1` から送ります。許可リストの文法は Editor 側と同じで、16 進は小文字だけです。
+
+- `pointer-log-start[:<filter>]`: 記録を始め、32 桁の小文字 16 進のセッション ID を返します。filter は 1〜64 文字で、`|` と制御文字を含められません。EditorWindow の型名との完全一致、または題に含まれる文字列（大文字小文字を区別しない）で、省略すると全ウィンドウです（Editor が日本語表示だと Scene View の題は「シーン」になるため、`SceneView`、`GameView` のように型名で指定できます）。本文は 1 行目がマーカー、2 行目以降が JSON（`session`、`filter`、`subscribedWindows`、`subscribedRects`（購読したウィンドウの画面矩形、物理ピクセル）、`mainWindowRect`、`pixelsPerPoint`、`observation`）です。有効なセッションが既にあれば `ObservationAlreadyRunning`（Unavailable）で、他人のセッションを奪いません。購読できたパネルが 0 なら理由なしの Failed です。コンパイル中・更新中・refresh の待ち中は受理しません。
+- `pointer-log-read[:<session>[|<開始のUTC ticks>[|<期待>]]]`: 現在の記録を同期で読みます（記録は消しません）。期待は `Kind:arg` のカンマ区切り（最大 8 件）で、Kind は `Down`、`Up`、`Drag`、`Click`、`Wheel`、`KeyDown`、`KeyUp`、arg はボタン番号（0 左、1 右、2 中）、KeyCode の名前、`-`（任意）です。期待が無ければ種類を問いません。判定に使う `matchingSince` は、開始 ticks 以降で、filter に一致し、期待に一致するイベントの数です。本文は 1 行目がマーカー、2 行目以降が JSON（`state`、`eventsSince`、`matchingSince`、`dropped`、`testRunDuringSession`、`otherAutomationRequestsDuringSession`、`focusedWindow`、`subscribedWindows`、`downElements`、`sceneViewImguiEvents`、`events`、`observation`）です。コンパイル中・更新中・refresh の待ち中も、editor-state の文字列ではなく、このマーカー付きの応答で答えます（マーカーの無い OK は Passed と読まれるため）。
+- `pointer-log-stop:<session>`: 購読を外します。何度でも呼べます。有効なセッションがあるのに ID が空または別のセッションを指すときは、止めずにエラーを返します（引数なしの `pointer-log-stop` は許可リストが拒否します）。応答にマーカーは付きません。
+
+判定（`OmniObservationPreconditions.EvaluateInputDelivery`。純粋関数）は次の順です。assembly の再読み込みで終わったセッションは `AssemblyReloadInterrupted`（Unavailable）。セッションが他の理由（停止済み、別のセッション、寿命切れ、Editor の再起動）で失われていれば、無効化の証拠が無いので理由なしの Failed。有効なセッションでは、テスト実行の進行（`TestRunActive`）、状態の照会とログ以外の他の自動化の要求の受理（`ConcurrentAutomationRequest`）、期待した入力の 0 件（`InputNotDelivered`）のどれかがあれば Unavailable（該当する理由を全て併記）。どれも無ければ Passed です。テストや `verify-sceneview` などは Scene View へ合成イベントを送るため、その間の記録は届いた入力の証拠にしません。
+
+記録するのは、UI Toolkit（開いている EditorWindow のパネルの visualTree に TrickleDown で購読）と Scene View の IMGUI（`SceneView.beforeSceneGui` の生イベント。種類は `Event.rawType` で決める。Unity 6000.6.4f1 の `Event.Use()` は rawType も `Used` に変えるので、先に Use されたものはこの経路では記録されない）の down、up、drag、click、wheel、keyDown、keyUp です。Scene View の down、keyDown、wheel は UI Toolkit の TrickleDown が IMGUI の処理より先に記録します（`EditorWindow.SendEvent` での観測。Omni の `beforeSceneGui` が先に Use する中ボタンの up は、どちらにも記録されませんでした）。ボタンを押していないホバー移動は記録しません。イベントを消費も変更もしません（Use、StopPropagation、フォーカスや hotControl の変更をしません）。Scene View の 1 回のクリックは、UI Toolkit と IMGUI の両方で記録され得ます（`source`）。容量は 512 件のリングバッファで、溢れたら古い記録から捨てて `dropped` を数えます。寿命は開始から 300 秒で、過ぎると自動で止まります（`Expired`）。Domain Reload では購読が失われ、`SessionState` に残した印から `AssemblyReloadInterrupted` と判定します。
+
+`Tools/Invoke-OmniUserQaInput.ps1 -VerifyDelivery`（`click`、`dclick`、`rclick`、`mclick`、`drag`、`wheel`、`key`、`fly` だけ。`-Preflight` とは併用できません）の流れ:
+
+1. ロックの後、前景化の前に `pointer-log-start`（`-DeliveryWindow` を渡すと filter にします）。失敗は入力を送らずに終わります（`delivery_log_busy`・`delivery_log_unavailable` は 2、`delivery_log_start_failed` は 3）。
+2. 前景化と到達検査の後、最初の入力の前に、メインウィンドウの矩形が start の `mainWindowRect` から 4 px 以内であること（外れれば `delivery_layout_changed`、2）、全ての入力点（座標の無い `key` は対象外）が購読したウィンドウの矩形の内側（許容 2 px）にあること（外れれば `delivery_target_not_observed`、3）を確かめます。どちらも入力を送りません。
+3. 入力の直前の時刻（50 ms 引く）を取り、操作を行い、`pointer-log-read:<session>|<時刻>|<期待>` を送ります。期待は操作の主体だけです（click／dclick／drag はそのボタンの `Down`、wheel は `Wheel`、key はそのキーの `KeyDown`、fly は右ボタンの `Down` とキーの `KeyDown`）。`-Mods` の修飾キーは入れません（修飾キーだけが届いた場合を、クリックが届いたと数えないためです）。
+4. 終了時に `pointer-log-stop`。stop の失敗は結果を変えず、JSON の `deliveryLogStopped` に残します。
+5. 応答は、1 行目のマーカーが報告された結果と一致し、JSON の `observation.outcome` とも一致するときだけ判定に使います。マーカーの無い応答、食い違う応答、読めない JSON は Failed（1、`delivery_log_read_failed`）です。
+
+理由コード: `input_not_delivered`（2。期待した入力が 0 件）、`delivery_log_interrupted`（2。再読み込み）、`delivery_concurrent_request`（2。他の自動化の要求）、`delivery_test_run_active`（2。テスト実行）、`delivery_log_unavailable`（2。Editor が受理しない・未起動）、`delivery_log_busy`、`delivery_layout_changed`、`delivery_target_not_observed`、`delivery_log_start_failed`、`delivery_log_read_failed`。結果の JSON には必ず `inputSent` を入れ、`deliveredEvents`、`deliveryEventsSince`、`deliveryDropped`、`deliveryEventKinds`、`deliverySubscribedWindows`、`deliveryDownElements`、`deliverySceneViewImguiEvents`、`deliveryLogStopped` を出します（記録の全件は 1 行の JSON に入れません）。`-VerifyDelivery` は 150 秒を超える操作を拒否します（セッションの寿命 300 秒の半分。読み取りの前に寿命が尽きた `Expired` は手順の誤りを表す Failed です）。
+
+既知の限界:
+
+- 観測するのは EditorWindow のパネルと Scene View の IMGUI だけです。メインツールバー、ステータスバー、filter の外のウィンドウ、ドッキングの非表示タブへの入力は記録されません。`-VerifyDelivery` はそのような入力点を拒否します。
+- 記録は「Unity のどこかへ届いた」ことを示すだけで、目的の要素へ届いたこと、Overlay や Toolbar が入力点を覆っていないことは示しません（Overlay に吸われたクリックも Scene View のパネルで記録されます）。Overlay の確認は別の前提です。`downElements` と `sceneViewImguiEvents` は診断のために出します。
+- 開始の時刻より後に利用者自身が Unity を操作した入力や、QA のロックを使わない他の実入力スクリプト（`Invoke-SolarSystemEditorInput.ps1`、`Invoke-OmniGalaxyExternalInput.ps1`、`OmniExternalInputBridge` 経由）の入力も数えます。filter（`-DeliveryWindow`）で狭めると軽くなります。
+- 容量を超えて捨てた記録に期待した入力が含まれると、実際には届いていても `InputNotDelivered` になります（安全側。`dropped` で見分けます）。
+- 実行が強制終了されると、セッションは最大 300 秒残ります。その間は `-VerifyDelivery` が `delivery_log_busy` になり、`OmniInputDeliveryLogTests` は SetUp で失敗します。stop の自動再試行はしません。
+- 画面矩形は `EditorWindow.position` と `pixelsPerPoint` から求めた物理ピクセルです。混在 DPI の複数モニター、実際の SendInput が購読したパネルへ届くこと、PowerShell が入力を送った直後の read までに Unity がその入力を処理し終えていること、2 つの時計（`UtcNow`）の差が 50 ms 以内であることは、実入力での実測が必要です。外れた場合は届いた入力を 0 件と見なす（Unavailable）側に倒れ、偽の合格にはなりません。
 
 ## 表示・ライフサイクルの確認
 

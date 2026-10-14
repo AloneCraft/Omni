@@ -86,6 +86,8 @@ namespace Omni.Editor.Diagnostics
             internal bool CapturePixelRecorded;
             internal Vector2Int CapturePixelFromTopLeft;
             internal int ExternalCaptureRetryCount;
+            // 撮影の直後に記録した、撮影矩形に重なる浮いたウィンドウです（PNG の左上を原点とする画素の矩形）。
+            internal OmniScreenOccluder[] Occluders = Array.Empty<OmniScreenOccluder>();
             internal bool BeginPacketRecorded;
             internal RadialGlobalRenderSystem.SharedCameraPacket BeginPacket;
             internal EntityId BeginPacketCameraId;
@@ -138,6 +140,30 @@ namespace Omni.Editor.Diagnostics
         private static string s_ScenarioFilter;
         private static double s_Deadline;
         private static string s_OutputDirectory;
+        // 外部 capture で Unity を前面にした最初の成功から Finish までの、前面に関する観測窓です。
+        private static OmniExternalInputObservationWindow s_ObservationWindow;
+        // 観測の途中で assembly の再読み込みが始まり、打ち切った場合に true です。
+        private static bool s_InterruptedByAssemblyReload;
+        // SaveRestoreState で復元する値を保存した後だけ true です。保存前の Finish は何も戻しません。
+        private static bool s_HasRestoreState;
+        // 撮影の途中で崩れ、その場で観測を終えた前提の記録です（撮影前に描画や BRG が進まなかった撮影、浮いた
+        // ウィンドウで説明できる alignment の不一致）。Finish の前提の報告に入ります。
+        private static readonly List<OmniObservationReport> s_RecordedPreconditions = new();
+        // 解析中の測定（alignment の面 1 つ、合成の scenario 1 つ）の領域に重なった浮いたウィンドウです。その測定の
+        // 途中で終わった（不合格の）観測だけで、前提の報告に入ります。
+        private static readonly List<OmniObservationReport> s_MeasurementOcclusions = new();
+        // 合格した測定の領域に重なった浮いたウィンドウです。遮られた合格は合格の証拠にならないので、観測が合格で
+        // 終わるときだけ前提の報告に入ります。別の測定の不合格の理由にはしません。
+        private static readonly List<OmniObservationReport> s_PassedMeasurementOcclusions = new();
+        // 観測の前提に使う Editor の環境と観測窓の端点を読む口です。テストだけが偽の値を返す口を渡します。
+        private static OmniObservationSampler s_Sampler = OmniObservationSampler.Live;
+        // 観測の間の Scene View Camera の描画の開始の回数です。撮影の前に描画が進んだことの前提に使います。
+        private static OmniObservationRenderCounter s_RenderCounter;
+        // 撮影の設定を終えた時点の描画回数と BRG の culling の値です。
+        private static OmniObservationWindowSample s_RenderWindowBegin;
+        // 落ち着きの更新を終えても描画が始まっていない撮影で、描画を待つ期限です（Editor の時刻）。
+        private static double s_RenderWaitDeadline;
+        private const string ObserverName = nameof(InteractionStageBoundaryGpu);
 
         private static UnityEngine.Object[] s_RestoreSelection;
         private static Omni.Logical.Position3 s_RestoreEye;
@@ -443,10 +469,14 @@ namespace Omni.Editor.Diagnostics
         private static void RunCore(
             bool alignmentOnly, string scenarioFilter, Action<bool, string> completion)
         {
+            // 観測の前提が崩れている場合は、例外（Failed と区別できない）ではなく Unavailable の完了を返します。
             if (s_Running)
             {
-                throw new InvalidOperationException(
-                    "Interaction Stage boundary GPU verification is already running.");
+                CompleteUnavailable(
+                    completion,
+                    "Interaction Stage boundary GPU verification is already running.",
+                    OmniObservationReason.ObservationAlreadyRunning);
+                return;
             }
 
             Scene scene = SceneManager.GetActiveScene();
@@ -455,46 +485,82 @@ namespace Omni.Editor.Diagnostics
                 : string.Equals(scene.name, RequiredSceneName, StringComparison.Ordinal);
             if (!scene.IsValid() || !scene.isLoaded || !expectedScene)
             {
-                throw new InvalidOperationException(
+                CompleteUnavailable(
+                    completion,
                     alignmentOnly
                         ? "Open Galaxy before boundary alignment GPU verification."
-                        : "Open S03_BoundaryComposition before boundary GPU verification.");
+                        : "Open S03_BoundaryComposition before boundary GPU verification.",
+                    OmniObservationReason.UnsupportedScene);
+                return;
             }
 
             SceneView sceneView = SceneView.lastActiveSceneView;
+            if (!alignmentOnly)
+            {
+                // S03 の合成は OS の screen capture で撮るため、S03 以外の Scene の物体も画像に写ります。
+                // S03 だけが読み込まれていることを前提にします（段階受入は S03 を単独で開きます）。
+                OmniObservationReport editorPreconditions = OmniObservationPreconditions.Evaluate(
+                    ObserverName,
+                    OmniObservationEnvironmentReader.Capture(sceneView, includeOcclusion: false),
+                    new OmniObservationRequirements
+                    {
+                        expectedScenePaths = new[]
+                        {
+                            string.IsNullOrEmpty(scene.path)
+                                ? OmniObservationEnvironmentReader.UntitledScenePath
+                                : scene.path,
+                        },
+                        allowPlayMode = false,
+                    });
+                if (!editorPreconditions.IsPassed)
+                {
+                    completion?.Invoke(
+                        false,
+                        editorPreconditions.PrependMarker(
+                            "Boundary GPU verification preconditions were not met: " +
+                            editorPreconditions.detail));
+                    return;
+                }
+            }
+
             OmniViewState viewState = sceneView != null
                 ? OmniViewStateRegistry.GetOrCreate(sceneView)
                 : null;
             if (sceneView?.camera == null || viewState == null)
             {
-                throw new InvalidOperationException(
-                    "The live Scene View or Omni view state is unavailable.");
+                CompleteUnavailable(
+                    completion,
+                    "The live Scene View or Omni view state is unavailable.",
+                    OmniObservationReason.SceneViewUnavailable);
+                return;
             }
 
-            s_Running = true;
+            BeginObservation(completion, null, null);
             s_AlignmentOnly = alignmentOnly;
             s_ScenarioFilter = scenarioFilter;
-            s_Completion = completion;
             s_SceneView = sceneView;
             s_ViewState = viewState;
             s_Deadline = EditorApplication.timeSinceStartup + OverallTimeoutSeconds;
-            s_OutputDirectory = Path.GetFullPath(Path.Combine(
-                "Temp",
-                "InteractionStages",
-                alignmentOnly
-                    ? "GalaxyBoundaryAlignmentGpu"
-                    : scenarioFilter != null
-                        // フル54枚実行(BoundaryGpu)と成果物を混在させない専用フォルダ。
-                        // 受入証跡として誤読されないよう、フォルダ名からも診断専用と分かる。
-                        ? Path.Combine(
-                            "BoundaryGpuScenarioFilter", SanitizeFileName(scenarioFilter))
-                        : "BoundaryGpu"));
-            Directory.CreateDirectory(s_OutputDirectory);
-            SaveRestoreState();
-            BuildCaptures();
 
+            // BeginObservation の後の例外は、必ず Finish で観測を閉じます（実行中の印と購読を残さないため）。
             try
             {
+                s_OutputDirectory = Path.GetFullPath(Path.Combine(
+                    "Temp",
+                    "InteractionStages",
+                    alignmentOnly
+                        ? "GalaxyBoundaryAlignmentGpu"
+                        : scenarioFilter != null
+                            // フル54枚実行(BoundaryGpu)と成果物を混在させない専用フォルダ。
+                            // 受入証跡として誤読されないよう、フォルダ名からも診断専用と分かる。
+                            ? Path.Combine(
+                                "BoundaryGpuScenarioFilter", SanitizeFileName(scenarioFilter))
+                            : "BoundaryGpu"));
+                Directory.CreateDirectory(s_OutputDirectory);
+                SaveRestoreState();
+                BuildCaptures();
+                s_RenderCounter = OmniObservationRenderCounter.Begin(sceneView.camera);
+
                 Selection.objects = Array.Empty<UnityEngine.Object>();
                 viewState.ComparisonMode = false;
                 viewState.UseGameCameraAsWarpCenter = false;
@@ -524,12 +590,11 @@ namespace Omni.Editor.Diagnostics
                 EditorApplication.update += Tick;
                 SceneView.beforeSceneGui += OnBeforeSceneGuiDiagnostic;
                 RenderPipelineManager.beginCameraRendering += OnBeginCameraRenderingDiagnostic;
-                AssemblyReloadEvents.beforeAssemblyReload += AbortForReload;
-                EditorApplication.quitting += AbortForQuit;
                 sceneView.Focus();
                 sceneView.Repaint();
             }
-            catch (Exception exception)
+            // 観測を閉じた後の例外（完了の呼び出しの例外など）は、握りつぶさずに呼び出し元へ伝えます。
+            catch (Exception exception) when (s_Running)
             {
                 Finish(false, "Boundary GPU setup failed: " + exception);
             }
@@ -568,23 +633,440 @@ namespace Omni.Editor.Diagnostics
                 return "<no-scene-view>";
             }
 
-            var result = new StringBuilder();
-            Rect sceneViewRect = s_SceneView.position;
-            foreach (EditorWindow window in Resources.FindObjectsOfTypeAll<EditorWindow>())
+            return OmniObservationEnvironmentReader.DescribeFloatingWindows(
+                OmniObservationEnvironmentReader.FindFloatingWindowsOver(s_SceneView));
+        }
+
+        private static void CompleteUnavailable(
+            Action<bool, string> completion,
+            string message,
+            OmniObservationReason reason)
+        {
+            OmniObservationReport report = OmniObservationReport.Create(
+                ObserverName,
+                OmniObservationOutcome.Unavailable,
+                new[] { reason },
+                message);
+            completion?.Invoke(false, report.PrependMarker(message));
+        }
+
+        /// <summary>
+        /// 観測の状態を始めます。<see cref="RunCore"/> と、観測の開始と終了だけを確かめるテストの入口が共有します。
+        /// assembly の再読み込みと Editor の終了は、ここから <see cref="Finish"/> までの間に起きれば観測を打ち切ります。
+        /// </summary>
+        private static void BeginObservation(
+            Action<bool, string> completion,
+            OmniExternalInputObservationWindow windowOverride,
+            OmniObservationSampler samplerOverride)
+        {
+            s_Running = true;
+            s_ObservationWindow?.Close();
+            s_RenderCounter?.Close();
+            s_RenderCounter = null;
+            s_Sampler = samplerOverride ?? OmniObservationSampler.Live;
+            // 実行ではブリッジの完了を購読する窓を作ります。テストだけが記録済みの窓を渡せます。
+            s_ObservationWindow = windowOverride ?? OmniExternalInputObservationWindow.Begin(s_Sampler);
+            s_InterruptedByAssemblyReload = false;
+            s_RecordedPreconditions.Clear();
+            s_MeasurementOcclusions.Clear();
+            s_PassedMeasurementOcclusions.Clear();
+            s_Completion = completion;
+            AssemblyReloadEvents.beforeAssemblyReload -= AbortForReload;
+            AssemblyReloadEvents.beforeAssemblyReload += AbortForReload;
+            EditorApplication.quitting -= AbortForQuit;
+            EditorApplication.quitting += AbortForQuit;
+        }
+
+        /// <summary>
+        /// Scene View・撮影・Scene の変更なしに、実行と同じ <see cref="BeginObservation"/> で観測の状態だけを始めます。
+        /// <paramref name="window"/> が null なら実行と同じくブリッジを購読する窓を使います。<paramref name="sampler"/>
+        /// を渡すと、終了の前提の判定は実 Editor ではなくその値を読みます。終わりは <see cref="FinishForTesting"/>
+        /// などの、実行と同じ終了の経路で迎えます。
+        /// </summary>
+        internal static void BeginObservationOnlyForTesting(
+            Action<bool, string> completion,
+            OmniExternalInputObservationWindow window = null,
+            OmniObservationSampler sampler = null)
+        {
+            if (s_Running)
             {
-                if (window == s_SceneView || window.docked || !window.position.Overlaps(sceneViewRect))
+                throw new InvalidOperationException(
+                    "Boundary GPU verification is running; the observation-only test cannot start.");
+            }
+
+            BeginObservation(completion, window, sampler);
+        }
+
+        internal static void FinishForTesting(bool succeeded, string message) =>
+            Finish(succeeded, message);
+
+        /// <summary>
+        /// Unity の alignment の edges の撮影の完了を、ブリッジの完了と同じ入口（<see cref="OnCaptureCompleted"/>）へ
+        /// 渡します。撮影の一覧は作らないので、成功の完了は baseline の撮影を引けずに完了の処理が例外になります。
+        /// </summary>
+        internal static void DeliverAlignmentCaptureCompletionForTesting(
+            string outputPath, bool succeeded, string message)
+        {
+            OnCaptureCompleted(
+                new CaptureSpec
+                {
+                    Path = DisplayPath.Unity,
+                    Kind = CaptureKind.AlignmentEdges,
+                    Id = DisplayPath.Unity + ".Alignment.edges",
+                    OutputPath = outputPath,
+                },
+                succeeded,
+                message);
+        }
+
+        internal static void AbortForReloadForTesting() => AbortForReload();
+
+        internal static bool IsRunningForTesting => s_Running;
+
+        /// <summary>前面の観測窓が、Unity を前面にして成功した外部要求の完了を受け取って始まっていれば true です。</summary>
+        internal static bool IsObservationWindowStartedForTesting =>
+            s_ObservationWindow != null && s_ObservationWindow.Started;
+
+        /// <summary>
+        /// Finish の時点（Overlay の折りたたみを戻す前）の Editor の状態と遮蔽、前面の観測窓、assembly の再読み込み、
+        /// 観測の途中で記録した前提の崩れをまとめた前提の報告です。Omni Overlay の展開は、外部撮影が 1 枚でも成功した
+        /// 観測だけで問います（撮影の無い終了、たとえば Overlay を折りたたむ前の setup の例外では、遮蔽は失敗の
+        /// 原因になり得ないためです）。測定の領域の遮蔽は、途中で終わった測定のものだけを入れ、合格した測定のものは
+        /// 観測が合格で終わるときだけ入れます（遮蔽を、遮られていない別の測定の不合格の理由にしないためです）。
+        /// </summary>
+        /// <param name="succeeded">計測が合格で終わる場合は true です。</param>
+        private static OmniObservationReport EvaluateObservationPreconditions(bool succeeded)
+        {
+            bool capturedImages = s_ObservationWindow != null &&
+                s_ObservationWindow.SucceededCompletionCount > 0;
+            // Scene View が無くても、Play・コンパイル・更新は読みます（実行の途中で他の主体が始めた場合を含む）。
+            OmniObservationReport environment = OmniObservationPreconditions.Evaluate(
+                ObserverName,
+                s_Sampler.CaptureEnvironment(s_SceneView, includeOcclusion: true),
+                new OmniObservationRequirements
+                {
+                    allowPlayMode = false,
+                    requireNoOcclusion = capturedImages,
+                });
+            OmniObservationReport window = s_ObservationWindow?.Evaluate(ObserverName);
+            OmniObservationReport reload = s_InterruptedByAssemblyReload
+                ? OmniObservationReport.Create(
+                    ObserverName,
+                    OmniObservationOutcome.Unavailable,
+                    new[] { OmniObservationReason.AssemblyReloadInterrupted },
+                    "assembly reload started before the observation finished")
+                : null;
+            var reports = new List<OmniObservationReport> { environment, window, reload };
+            reports.AddRange(s_RecordedPreconditions);
+            reports.AddRange(s_MeasurementOcclusions);
+            if (succeeded)
+            {
+                reports.AddRange(s_PassedMeasurementOcclusions);
+            }
+            return OmniObservationPreconditions.Merge(ObserverName, reports.ToArray());
+        }
+
+        /// <summary>
+        /// 撮影の設定を終えた時点から撮影を要求する直前までに、Scene View の描画が進んだか（BRG の経路では BRG の
+        /// culling も進んだか）を判定します。描画が進まないまま撮った画像は、設定を反映した描画の証拠にならないため、
+        /// 前提の崩れとして記録し Unavailable を返します。描画が進んだのに BRG の culling が進まなかった場合は製品の
+        /// 失敗の証拠なので、記録せず Failed を返します（呼び出し側が計測の不合格として観測を終えます）。
+        /// </summary>
+        /// <param name="label">記録の補足の頭に付ける名前です。</param>
+        /// <param name="begin">窓の開始の値です。</param>
+        /// <param name="end">窓の終了の値です。</param>
+        /// <param name="requireBrgAdvance">BRG の culling の前進を問うなら true です。</param>
+        /// <param name="detail">Passed 以外のときの補足です。</param>
+        internal static OmniObservationOutcome RecordRenderWindow(
+            string label,
+            in OmniObservationWindowSample begin,
+            in OmniObservationWindowSample end,
+            bool requireBrgAdvance,
+            out string detail)
+        {
+            OmniObservationReport report = OmniObservationPreconditions.EvaluateWindow(
+                ObserverName,
+                begin,
+                end,
+                new OmniObservationWindowRequirements
+                {
+                    minimumObservedFrames = 1,
+                    requireBrgAdvance = requireBrgAdvance,
+                });
+            detail = report.IsPassed ? string.Empty : label + ": " + report.detail;
+            if (report.Outcome == OmniObservationOutcome.Unavailable)
+            {
+                s_RecordedPreconditions.Add(OmniObservationReport.Create(
+                    ObserverName,
+                    OmniObservationOutcome.Unavailable,
+                    report.GetReasons(),
+                    detail));
+            }
+
+            return report.Outcome;
+        }
+
+        // 撮影の描画窓の端点を読みます。BRG の経路だけ、Scene View Camera の BRG の culling を読みます。
+        private static OmniObservationWindowSample SampleRenderWindow(CaptureSpec spec)
+        {
+            Camera brgCamera = spec.Path == DisplayPath.Brg ? s_SceneView?.camera : null;
+            return s_Sampler.SampleWindow(brgCamera, s_RenderCounter?.Count ?? 0);
+        }
+
+        /// <summary>
+        /// 解析で測定に使う画素の領域と、その画像を撮った撮影の時点の浮いたウィンドウを照合し、重なれば記録します。
+        /// Scene View に重なっていても、測定した画素に重ならないウィンドウは理由にしません。
+        /// </summary>
+        private static void RecordMeasuredRegionOcclusion(
+            string label, RectInt measuredRegion, params CaptureSpec[] specs)
+        {
+            RecordRegionOcclusion(label, measuredRegion, CollectCaptureOccluders(specs));
+        }
+
+        /// <summary>撮影ごとに記録した浮いたウィンドウを、撮影の Id を名前の頭に付けて 1 つの一覧にします。</summary>
+        private static List<OmniScreenOccluder> CollectCaptureOccluders(params CaptureSpec[] specs)
+        {
+            var occluders = new List<OmniScreenOccluder>();
+            foreach (CaptureSpec spec in specs)
+            {
+                if (spec?.Occluders == null)
                 {
                     continue;
                 }
-
-                if (result.Length > 0)
+                foreach (OmniScreenOccluder occluder in spec.Occluders)
                 {
-                    result.Append(';');
+                    occluders.Add(new OmniScreenOccluder(spec.Id + ":" + occluder.name, occluder.rect));
                 }
-                result.Append(window.GetType().Name).Append(window.position);
             }
 
-            return result.Length > 0 ? result.ToString() : "<none>";
+            return occluders;
+        }
+
+        /// <summary>
+        /// 解析の測定（alignment の面 1 つ、合成の scenario 1 つ）を 1 つ行います。<paramref name="recordOcclusion"/> で
+        /// 測定の領域の遮蔽を記録してから <paramref name="measure"/> を実行します。<paramref name="measure"/> は不合格を
+        /// 例外で返します。例外はそのまま伝わり、この測定の遮蔽は前提の崩れとして <see cref="Finish"/> の報告に入ります。
+        /// 例外なく戻った（合格した）測定の遮蔽は、観測が合格で終わるときだけ前提の報告に入り、後の測定の不合格の理由に
+        /// はなりません。
+        /// </summary>
+        /// <exception cref="InvalidOperationException">
+        /// 不合格の測定の後に解析が続いた場合。前の測定の遮蔽を、この失敗の理由にはしません。
+        /// </exception>
+        private static T Measure<T>(Action recordOcclusion, Func<T> measure)
+        {
+            if (s_MeasurementOcclusions.Count > 0)
+            {
+                // 不合格の測定は例外で解析を止めるので、ここに来るのは解析の作りの誤りです。遮蔽で隠さず Failed にします。
+                s_MeasurementOcclusions.Clear();
+                throw new InvalidOperationException(
+                    "A boundary measurement started after a failed measurement without finishing the observation.");
+            }
+
+            recordOcclusion();
+            T result = measure();
+            s_PassedMeasurementOcclusions.AddRange(s_MeasurementOcclusions);
+            s_MeasurementOcclusions.Clear();
+            return result;
+        }
+
+        /// <summary>
+        /// alignment の面 1 つを測定します。面の差分 mask の測定領域（最大連結成分の外接矩形に 2 画素を足したもの）と
+        /// 撮影の遮蔽物を照合して記録し、面の境界と辺の距離が許容を超えれば例外で不合格を返します（<see cref="Measure"/>）。
+        /// 解析はこの測定を撮影の画像から作った mask で呼びます。
+        /// </summary>
+        /// <param name="label">遮蔽の記録に付ける名前です。</param>
+        /// <param name="faceMask">面の差分 mask（テクスチャの下が原点）です。</param>
+        /// <param name="edgeMask">辺の差分 mask（テクスチャの下が原点）です。</param>
+        /// <param name="width">画像の幅です。</param>
+        /// <param name="height">画像の高さです。</param>
+        /// <param name="occluders">測定に使った撮影の遮蔽物（PNG の左上原点）です。</param>
+        /// <param name="describeFailure">不合格の記述を、測った最大距離と境界の画素数から作ります。</param>
+        /// <param name="boundaryPixels">合格した面の境界の画素数です。</param>
+        /// <returns>合格した面の境界と辺の最大距離（画素）です。</returns>
+        internal static int MeasureAlignmentFace(
+            string label,
+            bool[] faceMask,
+            bool[] edgeMask,
+            int width,
+            int height,
+            IReadOnlyList<OmniScreenOccluder> occluders,
+            Func<int, int, string> describeFailure,
+            out int boundaryPixels)
+        {
+            int measuredBoundaryPixels = 0;
+            int measured = Measure(
+                () => RecordRegionOcclusion(
+                    label,
+                    ResolveMeasuredFaceRegion(faceMask, width, height, MaximumFaceEdgeDistancePixels + 1),
+                    occluders),
+                () =>
+                {
+                    if (!TryMeasureFaceEdgeDistanceForTesting(
+                            faceMask,
+                            edgeMask,
+                            width,
+                            height,
+                            MaximumFaceEdgeDistancePixels,
+                            out int maximum,
+                            out measuredBoundaryPixels))
+                    {
+                        throw new InvalidOperationException(describeFailure(maximum, measuredBoundaryPixels));
+                    }
+
+                    return maximum;
+                });
+            boundaryPixels = measuredBoundaryPixels;
+            return measured;
+        }
+
+        /// <summary>
+        /// 測定に使う画素の領域と遮蔽物（同じ PNG の左上原点の座標）を照合し、重なれば解析中の測定の遮蔽として
+        /// 記録します（<see cref="Measure"/>）。
+        /// </summary>
+        private static void RecordRegionOcclusion(
+            string label, RectInt measuredRegion, IReadOnlyList<OmniScreenOccluder> occluders)
+        {
+            OmniObservationReport report = OmniObservationPreconditions.EvaluateRegionOcclusion(
+                ObserverName, measuredRegion, occluders);
+            if (!report.IsPassed)
+            {
+                s_MeasurementOcclusions.Add(OmniObservationReport.Create(
+                    ObserverName,
+                    OmniObservationOutcome.Unavailable,
+                    report.GetReasons(),
+                    label + ": " + report.detail));
+            }
+        }
+
+        /// <summary>
+        /// 撮影の直後に、撮影矩形に重なる浮いたウィンドウを PNG の左上を原点とする画素の矩形で返します。
+        /// 遮蔽かどうかは、解析で測定に使う領域が分かってから判定します。
+        /// </summary>
+        private static OmniScreenOccluder[] RecordCaptureOccluders()
+        {
+            if (s_SceneView == null ||
+                !OmniExternalInputBridge.TryGetLastPublishedCaptureScreenRect(out RectInt captureRect))
+            {
+                return Array.Empty<OmniScreenOccluder>();
+            }
+
+            return ConvertOccludersToCapturePixels(
+                OmniObservationEnvironmentReader.FindFloatingWindowOccluders(s_SceneView),
+                captureRect);
+        }
+
+        /// <summary>
+        /// 画面座標の遮蔽物を、撮影矩形の左上を原点とする PNG の画素の矩形へ移し、撮影矩形の外を切り落とします。
+        /// 撮影矩形と重ならない遮蔽物は返しません。
+        /// </summary>
+        internal static OmniScreenOccluder[] ConvertOccludersToCapturePixels(
+            IReadOnlyList<OmniScreenOccluder> screenOccluders, RectInt captureScreenRect)
+        {
+            var result = new List<OmniScreenOccluder>();
+            if (screenOccluders == null || captureScreenRect.width <= 0 || captureScreenRect.height <= 0)
+            {
+                return result.ToArray();
+            }
+
+            foreach (OmniScreenOccluder occluder in screenOccluders)
+            {
+                int xMin = Math.Max(occluder.rect.x - captureScreenRect.x, 0);
+                int yMin = Math.Max(occluder.rect.y - captureScreenRect.y, 0);
+                int xMax = Math.Min(
+                    occluder.rect.x + occluder.rect.width - captureScreenRect.x,
+                    captureScreenRect.width);
+                int yMax = Math.Min(
+                    occluder.rect.y + occluder.rect.height - captureScreenRect.y,
+                    captureScreenRect.height);
+                if (xMax > xMin && yMax > yMin)
+                {
+                    result.Add(new OmniScreenOccluder(
+                        occluder.name, new RectInt(xMin, yMin, xMax - xMin, yMax - yMin)));
+                }
+            }
+
+            return result.ToArray();
+        }
+
+        /// <summary>
+        /// 面の差分 mask（テクスチャの下が原点）の最大連結成分から、測定に使う画素の外接矩形を PNG の左上を
+        /// 原点とする座標で返します。遮蔽で成分が欠けた側の境目や、面の近くの辺も重なりとして捕えるため、
+        /// <paramref name="margin"/> だけ広げます。成分が空（面が全く写っていない）なら画像全体を返します。
+        /// </summary>
+        internal static RectInt ResolveMeasuredFaceRegion(
+            bool[] faceMask, int width, int height, int margin)
+        {
+            var whole = new RectInt(0, 0, Math.Max(width, 0), Math.Max(height, 0));
+            if (faceMask == null || width <= 0 || height <= 0 || faceMask.Length != width * height)
+            {
+                return whole;
+            }
+
+            return ResolveMaskBoundsFromTopLeft(
+                ExtractLargestComponent(faceMask, width, height), width, height, margin);
+        }
+
+        /// <summary>
+        /// baseline と比べて変化した全画素（テクスチャの下が原点の mask）の外接矩形を、PNG の左上を原点とする
+        /// 座標で返します。撮り直しても baseline と大きく違う撮影の失敗文に載せる診断用の領域です（遮蔽の判定は
+        /// <see cref="EvaluateAlignmentMismatchOcclusion"/> が画素単位で行います）。変化が無い、または mask が画像と
+        /// 合わない場合は画像全体を返します。
+        /// </summary>
+        internal static RectInt ResolveChangedRegion(bool[] changedMask, int width, int height)
+        {
+            var whole = new RectInt(0, 0, Math.Max(width, 0), Math.Max(height, 0));
+            if (changedMask == null || width <= 0 || height <= 0 ||
+                changedMask.Length != width * height)
+            {
+                return whole;
+            }
+
+            return ResolveMaskBoundsFromTopLeft(changedMask, width, height, 0);
+        }
+
+        // mask（テクスチャの下が原点）の true の外接矩形を、PNG の左上原点へ移して margin だけ広げます。空なら画像全体です。
+        private static RectInt ResolveMaskBoundsFromTopLeft(bool[] mask, int width, int height, int margin)
+        {
+            int minX = int.MaxValue;
+            int minY = int.MaxValue;
+            int maxX = -1;
+            int maxY = -1;
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    if (!mask[(y * width) + x])
+                    {
+                        continue;
+                    }
+                    minX = Math.Min(minX, x);
+                    minY = Math.Min(minY, y);
+                    maxX = Math.Max(maxX, x);
+                    maxY = Math.Max(maxY, y);
+                }
+            }
+
+            if (maxX < 0)
+            {
+                return new RectInt(0, 0, width, height);
+            }
+
+            int pad = Math.Max(margin, 0);
+            int left = Math.Max(minX - pad, 0);
+            int top = Math.Max((height - 1 - maxY) - pad, 0);
+            int right = Math.Min(maxX + 1 + pad, width);
+            int bottom = Math.Min((height - 1 - minY) + 1 + pad, height);
+            return new RectInt(left, top, right - left, bottom - top);
+        }
+
+        /// <summary>撮影の目標画素（PNG の左上が原点）を中心に、合成の解析が読む 5x5 の領域を返します。</summary>
+        private static RectInt ResolveCompositionSampleRegion(CaptureSpec spec)
+        {
+            return new RectInt(
+                spec.CapturePixelFromTopLeft.x - 2,
+                spec.CapturePixelFromTopLeft.y - 2,
+                5,
+                5);
         }
 
         private static void SaveRestoreState()
@@ -622,6 +1104,7 @@ namespace Omni.Editor.Diagnostics
             s_DiagnosticUnityMoonRenderer = unityMoon != null
                 ? unityMoon.GetComponent<Renderer>()
                 : null;
+            s_HasRestoreState = true;
         }
 
         private static void OnBeginCameraRenderingDiagnostic(
@@ -949,6 +1432,8 @@ namespace Omni.Editor.Diagnostics
                     ConfigureCapture(spec);
                     s_SpecConfigured = true;
                     s_RemainingUpdates = SettleUpdates;
+                    s_RenderWindowBegin = SampleRenderWindow(spec);
+                    s_RenderWaitDeadline = 0.0;
                     s_SceneView.Repaint();
                     return;
                 }
@@ -971,6 +1456,46 @@ namespace Omni.Editor.Diagnostics
                     return;
                 }
 
+                // 設定の後に描画が進んでいない画面は、設定を反映した描画の証拠になりません。落ち着きの更新を終えても
+                // 描画がまだ始まっていなければ、期限まで描画の開始を待ちます（更新と描画の頻度は同じとは限りません）。
+                // 期限を過ぎても描画が無ければ、製品の不合格ではなく観測の前提の崩れとして、撮らずに終えます。描画が
+                // 進んだのに BRG の culling が進まなければ、BRG が描画された Scene View を cull しなかった製品の失敗です。
+                OmniObservationWindowSample renderWindowEnd = SampleRenderWindow(spec);
+                if (OmniObservationPreconditions.ShouldWaitForRender(
+                        s_RenderWindowBegin,
+                        renderWindowEnd,
+                        EditorApplication.timeSinceStartup,
+                        ref s_RenderWaitDeadline))
+                {
+                    s_SceneView.Repaint();
+                    return;
+                }
+
+                OmniObservationOutcome renderWindow = RecordRenderWindow(
+                    spec.Id,
+                    s_RenderWindowBegin,
+                    renderWindowEnd,
+                    spec.Path == DisplayPath.Brg,
+                    out string renderWindowDetail);
+                if (renderWindow == OmniObservationOutcome.Failed)
+                {
+                    Finish(
+                        false,
+                        "The Scene View rendered capture " + spec.Id +
+                        " but BRG did not cull it: " + renderWindowDetail);
+                    return;
+                }
+                if (renderWindow != OmniObservationOutcome.Passed)
+                {
+                    Finish(
+                        false,
+                        "The Scene View did not render the configured state before capture " +
+                        spec.Id + " within " +
+                        OmniObservationPreconditions.RenderStartWaitSeconds.ToString(CultureInfo.InvariantCulture) +
+                        "s after settling: " + renderWindowDetail);
+                    return;
+                }
+
                 s_CaptureRunning = true;
                 spec.RuntimeDiagnostic = BuildRuntimeDiagnostic(spec);
                 OmniExternalInputBridge.RequestSceneViewCapture(
@@ -979,7 +1504,8 @@ namespace Omni.Editor.Diagnostics
                     (succeeded, message) => OnCaptureCompleted(spec, succeeded, message));
                 s_SceneView.Repaint();
             }
-            catch (Exception exception)
+            // 観測を閉じた後の例外（完了の呼び出しの例外など）は、握りつぶさずに Editor の更新へ伝えます。
+            catch (Exception exception) when (s_Running)
             {
                 Finish(false, "Boundary GPU capture failed: " + exception);
             }
@@ -1473,6 +1999,9 @@ namespace Omni.Editor.Diagnostics
             return result.ToString();
         }
 
+        // ブリッジの完了 callback は Tick の try の外（PumpPendingResponse）から呼ばれます。観測の途中の例外は必ず Finish
+        // で観測を閉じます（閉じないと同じ撮影を撮り直し続け、期限も応答のたびに延びます）。観測を閉じた後の例外
+        // （完了の呼び出しの例外など）は、握りつぶさずに呼び出し元へ伝えます。
         private static void OnCaptureCompleted(
             CaptureSpec spec, bool succeeded, string message)
         {
@@ -1481,6 +2010,19 @@ namespace Omni.Editor.Diagnostics
                 return;
             }
 
+            try
+            {
+                OnCaptureCompletedCore(spec, succeeded, message);
+            }
+            catch (Exception exception) when (s_Running)
+            {
+                Finish(false, "Boundary GPU capture completion failed for " + spec.Id + ": " + exception);
+            }
+        }
+
+        private static void OnCaptureCompletedCore(
+            CaptureSpec spec, bool succeeded, string message)
+        {
             s_CaptureRunning = false;
             if (!succeeded || !File.Exists(spec.OutputPath))
             {
@@ -1497,11 +2039,21 @@ namespace Omni.Editor.Diagnostics
             {
                 if (spec.ExternalCaptureRetryCount >= MaximumExternalCaptureRetries)
                 {
-                    Finish(
-                        false,
-                        $"Boundary verification infrastructure capture remained externally " +
-                        $"occluded for {spec.Id}: changedRatio={changedRatio:R}, " +
-                        $"retries={spec.ExternalCaptureRetryCount}. Product alignment was not evaluated.");
+                    spec.Occluders = RecordCaptureOccluders();
+                    CaptureSpec baselineSpec = GetCapture(spec.Path + ".Alignment.baseline");
+                    ImageData baselineImage = LoadImage(baselineSpec);
+                    ImageData actualImage = LoadImage(spec);
+                    bool sameSize = baselineImage.Width == actualImage.Width &&
+                        baselineImage.Height == actualImage.Height;
+                    FinishAlignmentCaptureMismatch(
+                        spec.Id,
+                        changedRatio,
+                        spec.ExternalCaptureRetryCount,
+                        sameSize ? BuildDifferenceMask(baselineImage, actualImage) : null,
+                        actualImage.Width,
+                        actualImage.Height,
+                        baselineSpec.Occluders,
+                        spec.Occluders);
                     return;
                 }
 
@@ -1522,6 +2074,7 @@ namespace Omni.Editor.Diagnostics
                 return;
             }
             spec.CapturePixelRecorded = true;
+            spec.Occluders = RecordCaptureOccluders();
             if (s_SceneView?.camera != null)
             {
                 spec.CameraMatricesRecorded = true;
@@ -1560,28 +2113,28 @@ namespace Omni.Editor.Diagnostics
                             path + ".Alignment.face-" + face));
                         ValidateSameSize(baseline, faceImage, path + " face " + face);
                         bool[] faceMask = BuildDifferenceMask(baseline, faceImage);
-                        if (!TryMeasureFaceEdgeDistanceForTesting(
-                                faceMask,
-                                edgeMask,
-                                baseline.Width,
-                                baseline.Height,
-                                MaximumFaceEdgeDistancePixels,
-                                out int measured,
-                                out int boundaryPixels))
-                        {
-                            throw new InvalidOperationException(
+                        int measured = MeasureAlignmentFace(
+                            path + " face " + face,
+                            faceMask,
+                            edgeMask,
+                            baseline.Width,
+                            baseline.Height,
+                            CollectCaptureOccluders(
+                                GetCapture(path + ".Alignment.baseline"),
+                                GetCapture(path + ".Alignment.edges"),
+                                GetCapture(path + ".Alignment.face-" + face)),
+                            (maximum, pixels) =>
                                 path + " boundary face " + face +
                                 " does not coincide with its edge within " +
-                                MaximumFaceEdgeDistancePixels + "px: measured=" + measured +
-                                ", boundaryPixels=" + boundaryPixels +
+                                MaximumFaceEdgeDistancePixels + "px: measured=" + maximum +
+                                ", boundaryPixels=" + pixels +
                                 ", floatingWindowsOverSceneView=" +
                                 DescribeFloatingWindowsOverSceneView() +
                                 ", edgesRuntime={" +
                                 GetCapture(path + ".Alignment.edges").RuntimeDiagnostic +
                                 "}, faceRuntime={" + GetCapture(
-                                    path + ".Alignment.face-" + face).RuntimeDiagnostic + "}.");
-                        }
-
+                                    path + ".Alignment.face-" + face).RuntimeDiagnostic + "}.",
+                            out int boundaryPixels);
                         pathMaximum = Math.Max(pathMaximum, measured);
                         pathBoundaryPixels += boundaryPixels;
                     }
@@ -1619,37 +2172,66 @@ namespace Omni.Editor.Diagnostics
                     Vector2Int baselinePixel = ResolveCaptureTexturePixel(baselineSpec, baseline);
                     Vector2Int facePixel = ResolveCaptureTexturePixel(faceSpec, composed);
                     AssertSameCapturePixel(baselineSpec, baselinePixel, faceSpec, facePixel);
-                    if (string.Equals(
-                            scenarioId,
-                            "Unity.InsideBehind",
-                            StringComparison.Ordinal))
+                    CaptureSpec faceColourSpec = GetCapture(pathName + ".Composition.face-colour");
+                    // 撮影の大きさ・行列・画素の位置の照合は画像の遮蔽で説明できないので、測定の外で先に行います。
+                    bool measuresStability = string.Equals(
+                        scenarioId,
+                        "Unity.InsideBehind",
+                        StringComparison.Ordinal);
+                    CaptureSpec repeatSpec = null;
+                    ImageData repeat = null;
+                    if (measuresStability)
                     {
-                        CaptureSpec repeatSpec = GetCapture(scenarioId + ".baseline-repeat");
-                        ImageData repeat = LoadImage(repeatSpec);
+                        repeatSpec = GetCapture(scenarioId + ".baseline-repeat");
+                        repeat = LoadImage(repeatSpec);
                         ValidateSameSize(baseline, repeat, scenarioId + " baseline repeat");
                         AssertSameCameraMatrices(baselineSpec, repeatSpec);
                         Vector2Int repeatPixel = ResolveCaptureTexturePixel(repeatSpec, repeat);
                         AssertSameCapturePixel(baselineSpec, baselinePixel, repeatSpec, repeatPixel);
-                        int stabilityError = MeasureMaximumDifferenceAround(
-                            baseline, repeat, baselinePixel);
-                        if (stabilityError > CompositionTolerance)
-                        {
-                            throw new InvalidOperationException(
-                                scenarioId + " baseline changed by " + stabilityError +
-                                "/255 before the boundary face was enabled.");
-                        }
                     }
 
-                    int scenarioError = AnalyzeComposition(
-                        scenarioId,
-                        baselineSpec.TargetName,
-                        baselineSpec.ExpectBlend,
-                        baseline,
-                        composed,
-                        baselinePixel,
-                        SampleCaptureTargetColour(
-                            faceColour,
-                            GetCapture(pathName + ".Composition.face-colour")));
+                    // この scenario の画素の測定です。合格すれば、ここで記録した遮蔽は後の測定の不合格の理由にしません。
+                    CaptureSpec repeatRegionSpec = CaptureById.TryGetValue(
+                        scenarioId + ".baseline-repeat", out CaptureSpec repeatCapture)
+                        ? repeatCapture
+                        : null;
+                    int scenarioError = Measure(
+                        () =>
+                        {
+                            RecordMeasuredRegionOcclusion(
+                                scenarioId,
+                                ResolveCompositionSampleRegion(baselineSpec),
+                                baselineSpec,
+                                faceSpec,
+                                repeatRegionSpec);
+                            RecordMeasuredRegionOcclusion(
+                                scenarioId + " face colour",
+                                ResolveCompositionSampleRegion(faceColourSpec),
+                                faceColourSpec);
+                        },
+                        () =>
+                        {
+                            if (measuresStability)
+                            {
+                                int stabilityError = MeasureMaximumDifferenceAround(
+                                    baseline, repeat, baselinePixel);
+                                if (stabilityError > CompositionTolerance)
+                                {
+                                    throw new InvalidOperationException(
+                                        scenarioId + " baseline changed by " + stabilityError +
+                                        "/255 before the boundary face was enabled.");
+                                }
+                            }
+
+                            return AnalyzeComposition(
+                                scenarioId,
+                                baselineSpec.TargetName,
+                                baselineSpec.ExpectBlend,
+                                baseline,
+                                composed,
+                                baselinePixel,
+                                SampleCaptureTargetColour(faceColour, faceColourSpec));
+                        });
                     compositionScenarios++;
                     maximumCompositionError = Math.Max(maximumCompositionError, scenarioError);
                     report.Append(scenarioId).Append(": PASS, expected=")
@@ -1890,6 +2472,208 @@ namespace Omni.Editor.Diagnostics
                 out changedRatio);
         }
 
+        /// <summary>
+        /// 撮り直しを尽くしても alignment の撮影が baseline と大きく違った終了です。変化の割合だけでは、画像の遮蔽と
+        /// 製品の描画（面が画面を覆う、視点が跳ぶなど）を区別できません。変化が浮いたウィンドウで説明できる場合
+        /// （<see cref="EvaluateAlignmentMismatchOcclusion"/>）と、観測窓が前面の喪失や拒否を記録した場合だけ観測が
+        /// Unavailable になり、遮蔽の証拠が無ければ製品の不合格（Failed）です。
+        /// </summary>
+        /// <param name="changedMask">baseline と比べて変化した画素（テクスチャの下が原点）です。画像の大きさが違えば null です。</param>
+        /// <param name="baselineOccluders">baseline の撮影の直後に記録した浮いたウィンドウ（PNG の左上が原点）です。</param>
+        /// <param name="actualOccluders">この撮影の直後に記録した浮いたウィンドウ（PNG の左上が原点）です。</param>
+        internal static void FinishAlignmentCaptureMismatch(
+            string captureId,
+            double changedRatio,
+            int retries,
+            bool[] changedMask,
+            int width,
+            int height,
+            IReadOnlyList<OmniScreenOccluder> baselineOccluders,
+            IReadOnlyList<OmniScreenOccluder> actualOccluders)
+        {
+            OmniObservationReport occlusion = EvaluateAlignmentMismatchOcclusion(
+                captureId + " changed pixels",
+                changedMask,
+                width,
+                height,
+                baselineOccluders,
+                actualOccluders,
+                MaximumAlignmentGeometryChangedRatio);
+            if (!occlusion.IsPassed)
+            {
+                s_RecordedPreconditions.Add(occlusion);
+            }
+
+            RectInt changedRegion = ResolveChangedRegion(changedMask, width, height);
+            Finish(
+                false,
+                $"Boundary alignment capture {captureId} still differed from its baseline after " +
+                $"{retries} retries: changedRatio={changedRatio:R}, changedRegion=" +
+                $"({changedRegion.x},{changedRegion.y},{changedRegion.width}x{changedRegion.height}), " +
+                $"floatingWindowsOverSceneView={DescribeFloatingWindowsOverSceneView()}. " +
+                "Without occlusion evidence this is a product failure.");
+        }
+
+        /// <summary>
+        /// 撮り直しても baseline と大きく違う alignment の撮影について、変化が浮いたウィンドウで説明できるかを判定します。
+        /// 説明できるのは、変化した画素がウィンドウ（baseline に無くこの撮影だけに写ったもの、または baseline と両方に
+        /// 写るもの）の矩形の中にあり、かつ全ウィンドウの矩形の外だけで数えた変化の割合（外の画素数に対する割合）が
+        /// <paramref name="maximumChangedRatio"/> 以下で、矩形の外の変化だけでは不一致にならない場合だけです。
+        /// この撮影だけに写った新しいウィンドウがあっても、矩形の外に変化が広がっていれば理由にしません。
+        /// 矩形の外にも変化が広がる不合格（面が画面を覆う、視点が跳ぶなど）は、ウィンドウの有無によらず説明できない
+        /// ので、Passed（前提は崩れていない）を返し、計測の不合格がそのまま残ります。報告の補足は、変化が新しい
+        /// ウィンドウの中にあればそのウィンドウを、無ければ全ウィンドウを挙げます。
+        /// </summary>
+        /// <param name="label">報告の補足の頭に付ける名前です。</param>
+        /// <param name="changedMask">変化した画素（テクスチャの下が原点）です。null や大きさの違いは証拠無しです。</param>
+        /// <param name="baselineOccluders">baseline の撮影の時点の浮いたウィンドウ（PNG の左上が原点）です。</param>
+        /// <param name="actualOccluders">この撮影の時点の浮いたウィンドウ（PNG の左上が原点）です。</param>
+        /// <param name="maximumChangedRatio">不一致と判定する変化の割合の閾値です。</param>
+        internal static OmniObservationReport EvaluateAlignmentMismatchOcclusion(
+            string label,
+            bool[] changedMask,
+            int width,
+            int height,
+            IReadOnlyList<OmniScreenOccluder> baselineOccluders,
+            IReadOnlyList<OmniScreenOccluder> actualOccluders,
+            double maximumChangedRatio)
+        {
+            var allOccluders = new List<OmniScreenOccluder>();
+            var newOccluders = new List<OmniScreenOccluder>();
+            if (baselineOccluders != null)
+            {
+                allOccluders.AddRange(baselineOccluders);
+            }
+            if (actualOccluders != null)
+            {
+                foreach (OmniScreenOccluder occluder in actualOccluders)
+                {
+                    allOccluders.Add(occluder);
+                    if (!ContainsSameOccluder(baselineOccluders, occluder))
+                    {
+                        newOccluders.Add(occluder);
+                    }
+                }
+            }
+
+            if (changedMask == null || width <= 0 || height <= 0 ||
+                changedMask.Length != width * height || allOccluders.Count == 0)
+            {
+                return OmniObservationReport.Create(
+                    ObserverName, OmniObservationOutcome.Passed, null, string.Empty);
+            }
+
+            long changedInsideNew = 0;
+            long changedInsideAny = 0;
+            long changedOutside = 0;
+            long outsidePixels = 0;
+            for (int y = 0; y < height; y++)
+            {
+                int topY = height - 1 - y;
+                for (int x = 0; x < width; x++)
+                {
+                    bool insideAny = ContainsPixel(allOccluders, x, topY);
+                    bool changed = changedMask[(y * width) + x];
+                    if (!insideAny)
+                    {
+                        outsidePixels++;
+                        if (changed)
+                        {
+                            changedOutside++;
+                        }
+                        continue;
+                    }
+                    if (!changed)
+                    {
+                        continue;
+                    }
+
+                    changedInsideAny++;
+                    if (ContainsPixel(newOccluders, x, topY))
+                    {
+                        changedInsideNew++;
+                    }
+                }
+            }
+
+            // 新しいウィンドウがあっても、矩形の外に不一致の大きさの変化が広がっていれば、その変化はウィンドウでは
+            // 説明できません（面が画面を覆うなどの製品の不合格と、新しいウィンドウが同時に起きた場合）。
+            double outsideRatio = outsidePixels > 0 ? changedOutside / (double)outsidePixels : 0.0;
+            bool windowsExplain = changedInsideAny > 0 && outsideRatio <= maximumChangedRatio;
+            bool newWindowExplains = windowsExplain && changedInsideNew > 0;
+            if (!windowsExplain)
+            {
+                return OmniObservationReport.Create(
+                    ObserverName, OmniObservationOutcome.Passed, null, string.Empty);
+            }
+
+            var names = new List<string>();
+            foreach (OmniScreenOccluder occluder in newWindowExplains ? newOccluders : allOccluders)
+            {
+                names.Add(
+                    (occluder.name ?? "<unnamed>") +
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        "({0},{1},{2}x{3})",
+                        occluder.rect.x,
+                        occluder.rect.y,
+                        occluder.rect.width,
+                        occluder.rect.height));
+            }
+
+            return OmniObservationReport.Create(
+                ObserverName,
+                OmniObservationOutcome.Unavailable,
+                new[] { OmniObservationReason.OccludedByFloatingWindow },
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    "{0}: {1}, changedInsideNewWindows={2}, changedInsideWindows={3}, " +
+                    "changedOutsideWindows={4}/{5} ({6:R}), occluders={7}",
+                    label,
+                    newWindowExplains ? "a window appeared only in this capture" : "the windows explain the change",
+                    changedInsideNew,
+                    changedInsideAny,
+                    changedOutside,
+                    outsidePixels,
+                    outsideRatio,
+                    string.Join(";", names)));
+        }
+
+        private static bool ContainsSameOccluder(
+            IReadOnlyList<OmniScreenOccluder> occluders, OmniScreenOccluder candidate)
+        {
+            if (occluders == null)
+            {
+                return false;
+            }
+
+            foreach (OmniScreenOccluder occluder in occluders)
+            {
+                if (string.Equals(occluder.name, candidate.name, StringComparison.Ordinal) &&
+                    occluder.rect.Equals(candidate.rect))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // PNG の左上を原点とする画素 (x, topY) が、いずれかの矩形の中にあれば true です。
+        private static bool ContainsPixel(List<OmniScreenOccluder> occluders, int x, int topY)
+        {
+            foreach (OmniScreenOccluder occluder in occluders)
+            {
+                RectInt rect = occluder.rect;
+                if (x >= rect.x && x < rect.x + rect.width && topY >= rect.y && topY < rect.y + rect.height)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         internal static bool TryMeasureChangedPixelRatioForTesting(
             Color32[] baseline,
             Color32[] actual,
@@ -2030,8 +2814,15 @@ namespace Omni.Editor.Diagnostics
                     Math.Abs(left.g - right.g),
                     Math.Abs(left.b - right.b)));
 
-        private static void AbortForReload() =>
+        private static void AbortForReload()
+        {
+            // 打ち切りは製品の不合格の証拠ではないので、Finish の前提で Unavailable にします。
+            if (s_Running)
+            {
+                s_InterruptedByAssemblyReload = true;
+            }
             Finish(false, "Boundary GPU verification was interrupted by assembly reload.");
+        }
 
         private static void AbortForQuit() =>
             Finish(false, "Boundary GPU verification was interrupted by Editor shutdown.");
@@ -2046,6 +2837,31 @@ namespace Omni.Editor.Diagnostics
             s_Running = false;
             Action<bool, string> completion = s_Completion;
             s_Completion = null;
+            // Overlay の折りたたみを戻す前に、遮蔽と前面の前提を読みます。評価が例外になっても、購読の解除・
+            // 復元・完了の呼び出しは必ず行います（評価できなかった観測は Failed です）。
+            OmniObservationReport observationPreconditions = null;
+            string preconditionFailure = null;
+            try
+            {
+                observationPreconditions = EvaluateObservationPreconditions(succeeded);
+            }
+            catch (Exception exception)
+            {
+                preconditionFailure = exception.ToString();
+            }
+            finally
+            {
+                s_ObservationWindow?.Close();
+                s_ObservationWindow = null;
+                s_RenderCounter?.Close();
+                s_RenderCounter = null;
+                s_Sampler = OmniObservationSampler.Live;
+                s_InterruptedByAssemblyReload = false;
+                s_RecordedPreconditions.Clear();
+                s_MeasurementOcclusions.Clear();
+                s_PassedMeasurementOcclusions.Clear();
+            }
+
             EditorApplication.update -= Tick;
             SceneView.beforeSceneGui -= OnBeforeSceneGuiDiagnostic;
             RenderPipelineManager.beginCameraRendering -= OnBeginCameraRenderingDiagnostic;
@@ -2053,62 +2869,17 @@ namespace Omni.Editor.Diagnostics
             EditorApplication.quitting -= AbortForQuit;
             OmniSceneViewCapture.CancelWithoutCallback();
             OmniExternalInputBridge.CancelWithoutCallback();
+            string restoreFailure = null;
             try
             {
-                OmniEditorSpatialBoundary.ResetBoundaryGpuVerificationOverridesForTesting();
-                if (s_ViewState != null)
+                if (s_HasRestoreState)
                 {
-                    s_ViewState.ComparisonMode = s_RestoreComparisonMode;
-                    s_ViewState.UseGameCameraAsWarpCenter =
-                        s_RestoreUseGameCameraAsWarpCenter;
-                    s_ViewState.WarpCameraOverride = s_RestoreWarpCameraOverride;
-                    s_ViewState.SceneViewMode = s_RestoreSceneViewMode;
-                    s_ViewState.StandardDisplayMode = s_RestoreStandardDisplayMode;
-                    s_ViewState.RadialDisplayMode = s_RestoreRadialDisplayMode;
-                    s_ViewState.ConnectionWireEnabled = s_RestoreConnectionWireEnabled;
-                    s_ViewState.ShowSafetyBoundaryFaces = s_RestoreShowSafetyBoundaryFaces;
-                    s_ViewState.GridShowPlaneXZ = s_RestoreGridShowPlaneXZ;
-                    s_ViewState.GridShowPlaneXY = s_RestoreGridShowPlaneXY;
-                    s_ViewState.GridShowPlaneYZ = s_RestoreGridShowPlaneYZ;
-                    s_ViewState.GridXAxisColor = s_RestoreGridXAxisColor;
-                    s_ViewState.GridYAxisColor = s_RestoreGridYAxisColor;
-                    s_ViewState.GridZAxisColor = s_RestoreGridZAxisColor;
+                    RestoreSavedState();
                 }
-
-                RadialBatchRendererRegistry.Mode = s_RestoreBackendMode;
-                Omni.Logical.OmniCullingDebug.DisableCulling = s_RestoreDisableCulling;
-                RadialSceneBatchRendererService.RequestRebuild();
-                RadialSceneBatchRendererService.ProcessPendingChanges();
-                if (s_SceneView != null)
-                {
-                    s_SceneView.in2DMode = s_RestoreIn2DMode;
-                    s_SceneView.orthographic = s_RestoreOrthographic;
-                    s_SceneView.size = s_RestoreSize;
-                    s_SceneView.camera.cullingMask = s_RestoreCullingMask;
-                    s_SceneView.camera.nearClipPlane = s_RestoreNearClip;
-                    s_SceneView.camera.farClipPlane = s_RestoreFarClip;
-                    OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
-                        s_SceneView, s_RestoreNavigatorVisible);
-                    if (s_OmniOverlay != null)
-                    {
-                        s_OmniOverlay.collapsed = s_RestoreOmniOverlayCollapsed;
-                    }
-                    if (s_HasRestoreEye)
-                    {
-                        Omni.Logical.SceneViewViewportController.TryMoveCamera(
-                            s_SceneView, s_RestoreEye, s_RestoreRotation);
-                    }
-                    else
-                    {
-                        s_SceneView.rotation = s_RestoreRotation;
-                    }
-                    s_SceneView.Repaint();
-                }
-                Tools.visibleLayers = s_RestoreVisibleLayers;
-                Selection.objects = s_RestoreSelection ?? Array.Empty<UnityEngine.Object>();
             }
             catch (Exception restoreException)
             {
+                restoreFailure = restoreException.ToString();
                 succeeded = false;
                 message += " Restore failed: " + restoreException;
             }
@@ -2117,14 +2888,84 @@ namespace Omni.Editor.Diagnostics
                 ClearState();
             }
 
-            if (!succeeded)
+            // 復元の失敗と前提を評価できなかった終了は、前提が崩れていても Failed です。
+            OmniObservationReport observation = OmniObservationPreconditions.Conclude(
+                ObserverName, observationPreconditions, preconditionFailure, succeeded, restoreFailure);
+            if (preconditionFailure != null)
             {
-                // これまでDebug.Logが0件だったため、失敗してもConsole/Editor.logへ何も
-                // 残らなかった。例外メッセージ(診断値を含む)を最低1行、必ずConsoleへ出す。
+                message += " Observation preconditions could not be evaluated: " + preconditionFailure;
+            }
+            if (observation.Outcome == OmniObservationOutcome.Unavailable)
+            {
+                message += " Observation unavailable: " + observation.detail;
+            }
+            // 失敗の診断値を最低1行、必ずConsole/Editor.logへ出す。Unavailable は製品の不合格の証拠ではないので、
+            // 新しいエラーの確認で製品の失敗と読まれないよう警告で出す。
+            if (observation.Outcome == OmniObservationOutcome.Failed)
+            {
                 Debug.LogError("[InteractionStageBoundaryGpu] " + message);
             }
+            else if (observation.Outcome == OmniObservationOutcome.Unavailable)
+            {
+                Debug.LogWarning("[InteractionStageBoundaryGpu] " + message);
+            }
 
-            completion?.Invoke(succeeded, message);
+            completion?.Invoke(observation.IsPassed, observation.PrependMarker(message));
+        }
+
+        private static void RestoreSavedState()
+        {
+            OmniEditorSpatialBoundary.ResetBoundaryGpuVerificationOverridesForTesting();
+            if (s_ViewState != null)
+            {
+                s_ViewState.ComparisonMode = s_RestoreComparisonMode;
+                s_ViewState.UseGameCameraAsWarpCenter =
+                    s_RestoreUseGameCameraAsWarpCenter;
+                s_ViewState.WarpCameraOverride = s_RestoreWarpCameraOverride;
+                s_ViewState.SceneViewMode = s_RestoreSceneViewMode;
+                s_ViewState.StandardDisplayMode = s_RestoreStandardDisplayMode;
+                s_ViewState.RadialDisplayMode = s_RestoreRadialDisplayMode;
+                s_ViewState.ConnectionWireEnabled = s_RestoreConnectionWireEnabled;
+                s_ViewState.ShowSafetyBoundaryFaces = s_RestoreShowSafetyBoundaryFaces;
+                s_ViewState.GridShowPlaneXZ = s_RestoreGridShowPlaneXZ;
+                s_ViewState.GridShowPlaneXY = s_RestoreGridShowPlaneXY;
+                s_ViewState.GridShowPlaneYZ = s_RestoreGridShowPlaneYZ;
+                s_ViewState.GridXAxisColor = s_RestoreGridXAxisColor;
+                s_ViewState.GridYAxisColor = s_RestoreGridYAxisColor;
+                s_ViewState.GridZAxisColor = s_RestoreGridZAxisColor;
+            }
+
+            RadialBatchRendererRegistry.Mode = s_RestoreBackendMode;
+            Omni.Logical.OmniCullingDebug.DisableCulling = s_RestoreDisableCulling;
+            RadialSceneBatchRendererService.RequestRebuild();
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            if (s_SceneView != null)
+            {
+                s_SceneView.in2DMode = s_RestoreIn2DMode;
+                s_SceneView.orthographic = s_RestoreOrthographic;
+                s_SceneView.size = s_RestoreSize;
+                s_SceneView.camera.cullingMask = s_RestoreCullingMask;
+                s_SceneView.camera.nearClipPlane = s_RestoreNearClip;
+                s_SceneView.camera.farClipPlane = s_RestoreFarClip;
+                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
+                    s_SceneView, s_RestoreNavigatorVisible);
+                if (s_OmniOverlay != null)
+                {
+                    s_OmniOverlay.collapsed = s_RestoreOmniOverlayCollapsed;
+                }
+                if (s_HasRestoreEye)
+                {
+                    Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                        s_SceneView, s_RestoreEye, s_RestoreRotation);
+                }
+                else
+                {
+                    s_SceneView.rotation = s_RestoreRotation;
+                }
+                s_SceneView.Repaint();
+            }
+            Tools.visibleLayers = s_RestoreVisibleLayers;
+            Selection.objects = s_RestoreSelection ?? Array.Empty<UnityEngine.Object>();
         }
 
         private static void ClearState()
@@ -2143,7 +2984,9 @@ namespace Omni.Editor.Diagnostics
             s_CaptureRunning = false;
             s_AlignmentOnly = false;
             s_ScenarioFilter = null;
+            s_HasRestoreState = false;
             s_Deadline = 0.0;
+            s_RenderWaitDeadline = 0.0;
             s_OutputDirectory = null;
             Captures.Clear();
             CaptureById.Clear();

@@ -7,6 +7,7 @@
 - `Logical` の `Scalar`、`Position3`、`Quaternion` と `Transform` の raw 値が位置・姿勢の正本である。Unity `Transform` は有限な表示 Proxy であり、正本ではない。
 - `Scalar` は Q95.96 の固定小数点（192 bit、3 limb）である。範囲は ±3.96×10²⁸ m、分解能は 2^-96 m ≈ 1.26×10⁻²⁹ m。回転の成分（`RotationScalar`）は Q1.126（128 bit、2 limb）である。保存値は位置・長さを 3 limb、回転を 2 limb で書き、位置・長さの 2 limb（旧 Q95.32）は同じ数値として読む。単位型（`Duration` など）も `Scalar` と同じ 192 bit の raw を使い、小数部のビット数は型ごとに固定する。
 - 巨大な絶対座標や精度を要する値を早期に `float` へ狭小化しない。Logical 空間で差分を求め、カメラ基準へ正規化した描画・Proxy・GPU 境界でだけ有限値へ変換する。
+- `Logical` の演算の丸め・範囲外・失敗条件は、各 API の XML コメントが実装と一致していなければならない。食い違いを見つけたら、実装が正しい場合は挙動を変えずに XML を直し、呼び出し元が守る契約は `Omni.Logical.LogicalAssert`（`UNITY_ASSERTIONS` が定義された Editor と Development Build でだけ検査し、リリースでは呼び出しごと除去される）で検出する。検査は違反をアサーションログで知らせるだけで、例外を投げず、戻り値と制御フローを変えない（検査の有無で結果が変わらない）。`Logical` の数学のソースは、Unity の外の `Tools/LogicalMathCheck`（Unity の管理アセンブリを参照するが Unity のエンジンは無く、`UNITY_ASSERTIONS` を定義しない）でもそのままコンパイルできる状態を保つ。
 - Camera／View ごとの投影、Near、比較表示、キャッシュ状態は分離する。View A の処理後に View B を処理しても、A を再描画した結果は A 自身の状態だけから復元できる。
 - Standard と Radial の座標変換、深度、Culling、Shadow、Picking は同じ空間契約を満たす。ある描画経路だけが正しく見えることは、全経路の正しさを示さない。
 
@@ -42,6 +43,7 @@
 - ホバー輪郭は選択を書き換えず、対象単体だけを描いたIDマスクの外形をGPUで合成する（手前の遮蔽物は輪郭に影響しない）。静止中の再描画では有効なScene View単位マスクを再利用し、画面全体のマスクをCPUへ読み戻さない。
 - MMBパンは開始時の表面点、視点、投影、ポインター位置から毎回絶対計算する。透視では開始時の表面奥行き、正投影では投影サイズに空間移動量を従わせ、物体のLogical配置を変更しない。
 - 実入力を検証する前に、UI Toolkit Overlay、Toolbar、他の Panel が入力点を覆っていないことを確認する。
+- 実入力の検証で、入力の後に Unity が受けた期待どおりの入力イベントが 0 件なら、その観測は `Unavailable`（`InputNotDelivered`）である。記録は入力を消費も変更もしない。観測の間に他の自動化の要求やテスト実行があった記録は、届いた入力の証拠にしない。
 - ユーザー操作の回帰確認は、直接 API 呼出し、`Selection.activeGameObject` の設定、内部状態の書換えで代替しない。該当する OS／Editor／Player 入力経路を使う。
 - Editorの選択状態はUnityのグローバルSelectionを正本とする。Entity選択は`EntitySelectionProxy`を維持し、選択用GameObjectや展示物専用のCPU Pickingへ置き換えない。AdapterはLogicalナビゲーション、標準Hierarchy表示、輪郭所有権だけを補完し、対象の生存確認に失敗した場合はFail Closedする。
 - 選択輪郭は選択全体に対して単一の所有経路を使う。Omniが完全に扱えるGameObject／Componentだけはカスタム輪郭、Entity Proxy・非GameObject・混合選択はUnity標準輪郭とし、両方を同時に描かない。Unity標準輪郭の元のユーザー設定を強制的に有効化しない。
@@ -75,6 +77,19 @@
 - Scene Reload、Domain Reload、複数 Scene View、F フォーカス、明示的な Camera 置換では、View Entity ID と Scene 世代ごとに状態を分離する。
 - 一時的な表示切替や Still Capture から戻るときは、必要な `SetActive` を先に完了し、最後に親から子の順で Logical raw 値を復元する。見た目だけでは精度の復元を証明できない。
 - 収束しない更新を無期限待機や再試行で隠さない。有限の更新で成立しない場合は、原因を可観測な失敗として扱う。
+
+## 観測の有効性
+
+- 撮影・テスト・計測の結果は `Passed`、`Failed`、`Unavailable` の 3 値である。`Unavailable` は観測そのものが無効だったことを表し、合格でも不合格でもない非成功である。外部ランナーの終了コードは 0／1／2。
+- 前提（読み込まれている Scene の集合、Play・コンパイル・更新・他のテスト実行、Editor の前面、遮蔽、観測窓の前進、実行されたテストの件数と名前、対象画素、対照、実入力の到達）が崩れた観測は、計測が合格でも `Passed` にしない。前提が満たされたときだけ、計測の合否が `Passed`／`Failed` になる。
+- `Unavailable` にするには、前提が崩れたことの観測された証拠（理由）が要る。証拠の無い不合格を、原因が製品以外に見えるという推測だけで `Unavailable` にしない（例: 撮り直しても画像が baseline と違うだけでは遮蔽と見なさない。遮蔽物（baseline と同じ位置に写る静止したものも、その撮影だけに現れたものも）は、その外にも広がる変化の理由にしない。ある測定の領域の遮蔽を、遮られていない別の測定の不合格の理由にしない。撮影が 1 枚も無い終了で、遮蔽を理由にしない。Scene View がある状態で論理の視点を読めない、段の fixture の対象（Moon、RadialCamera）を解決できないなど、製品や fixture の経路の失敗を前提の崩れにしない）。
+- 観測の後始末（Editor の状態の復元）の失敗と、前提を評価できなかった終了は、観測の外の基盤の失敗なので、前提が崩れていても `Failed` にする（崩れた前提の理由は併記する）。前提の報告として読めないもの（理由の無い `Unavailable`、理由のある `Passed`）は成功側へ倒さない。
+- 撮影や表示の状態を読む前に、対象の View の描画が設定の後に進んでいることを前提にする。進まないまま読んだ画像や状態は `Unavailable`。BRG の経路で描画が進んだのに BRG の culling が進まなかったことと、BRG が有効にならないことは製品の失敗で、前提の崩れではない（`Failed`）。
+- 比較型の観測で、比較の参照（期待画像）の対象画素が 0 または背景だけなら `Unavailable`。実際の画像だけで対象が背景になった（描画されない）のは計測の結果なので `Failed`。対象が見えること自体を検査する観測では、画素 0 は `Failed`。
+- テスト実行は独立した観測の集まりとして扱う。実行されたテストに不合格があれば、他に無効の理由があっても `Failed`（理由は併記する）。
+- `Unavailable` を自動再試行で `Passed` に変えない。同じ Run ID の中で再実行しない。
+- 独立した複数の観測の集計は、`Failed` が 1 件でもあれば `Failed`、無ければ `Unavailable` が 1 件でもあれば `Unavailable`、全件 `Passed` のときだけ `Passed`。0 件の集計は `Unavailable`。
+- 判定の正本は `Omni.Editor.Diagnostics.OmniObservationPreconditions`（入力が値だけの純粋関数）である。
 
 ## 変更時の確認
 

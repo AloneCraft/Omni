@@ -80,6 +80,45 @@ namespace Omni.Editor.Diagnostics
         public int dragObservedCount;
     }
 
+    /// <summary>外部入力の 1 要求が完了した時点で分かった、Unity の前面についての記録です。</summary>
+    internal readonly struct OmniExternalInputCompletionRecord
+    {
+        internal OmniExternalInputCompletionRecord(
+            bool succeeded,
+            bool lostForeground,
+            bool ownedForeground,
+            bool foregroundRefused,
+            string detail)
+        {
+            Succeeded = succeeded;
+            LostForeground = lostForeground;
+            OwnedForeground = ownedForeground;
+            ForegroundRefused = foregroundRefused;
+            Detail = detail ?? string.Empty;
+        }
+
+        /// <summary>要求の成否です（要求の間の前面の喪失で失敗へ倒した後の値）。</summary>
+        internal bool Succeeded { get; }
+
+        /// <summary>要求の間に、Unity がアプリのフォーカスを失った場合は true です（成否によりません）。</summary>
+        internal bool LostForeground { get; }
+
+        /// <summary>
+        /// 要求が成功し、外部ランナーの応答で前面のウィンドウが要求した Unity のウィンドウ（または Unity の
+        /// プロセス）だった場合は true です。前面の観測窓の開始点に使います。
+        /// </summary>
+        internal bool OwnedForeground { get; }
+
+        /// <summary>
+        /// 外部ランナーが Unity を前面にできずに要求が失敗し、完了の時点でも Unity がアクティブでなかった場合は
+        /// true です。他のアプリが前面を持っていたことを表し、製品の失敗の証拠になりません。
+        /// </summary>
+        internal bool ForegroundRefused { get; }
+
+        /// <summary>人が読む補足です。</summary>
+        internal string Detail { get; }
+    }
+
     [Serializable]
     internal sealed class OmniExternalInputObservation
     {
@@ -252,6 +291,7 @@ namespace Omni.Editor.Diagnostics
         private static bool s_RequestPublished;
         private static Vector2Int s_LastPublishedCapturePixel;
         private static bool s_HasLastPublishedCapturePixel;
+        private static RectInt s_LastPublishedCaptureScreenRect;
         private static bool s_UseAbsoluteScreenPosition;
         private static Rect s_AbsoluteAllowedScreenRect;
         private static Vector2 s_AbsoluteScreenPosition;
@@ -264,6 +304,63 @@ namespace Omni.Editor.Diagnostics
         internal static OmniExternalInputResponse LastResponse { get; private set; }
         internal static int LastObservedDragCount { get; private set; }
         internal static bool LastMouseUpObserved { get; private set; }
+
+        /// <summary>
+        /// 要求が完了するたびに、完了 callback より前に呼ばれます。前面の観測窓
+        /// （<see cref="OmniExternalInputObservationWindow"/>）が購読するので、観測者ごとの callback に
+        /// 記録の呼び出しを書かなくても、窓の間に完了した全要求が数えられます。
+        /// </summary>
+        internal static event Action<OmniExternalInputCompletionRecord> CompletionRecorded;
+
+        /// <summary>
+        /// 応答と Unity の状態から完了の記録を作ります。前面の拒否は、外部ランナーの成否の判定と同じ規則
+        /// （メインウィンドウが前面、RMB では Unity のプロセスが前面、クリックでは前面のウィンドウ無しも可）で
+        /// Unity が前面に無く、かつ完了の時点で Unity がアクティブでない場合だけです。前面が Unity 自身の別の
+        /// ウィンドウ（モーダルなど）だった失敗は、製品の失敗の可能性があるので拒否に含めません。
+        /// </summary>
+        internal static OmniExternalInputCompletionRecord CreateCompletionRecord(
+            bool succeeded,
+            bool lostForeground,
+            OmniExternalInputResponse response,
+            OmniExternalInputKind kind,
+            bool applicationActive,
+            string lossDescription)
+        {
+            bool runnerSawUnityForeground = response != null &&
+                (response.foregroundOwnedByUnityAtStart ||
+                 (response.foregroundWindowHandle != 0 &&
+                  response.foregroundWindowHandle == response.requestedMainWindowHandle));
+            bool ownedForeground = succeeded && runnerSawUnityForeground;
+            bool clickWithoutForegroundWindow =
+                (kind == OmniExternalInputKind.MouseClick ||
+                 kind == OmniExternalInputKind.MouseDoubleClick) &&
+                response != null && response.foregroundWindowHandle == 0;
+            bool foregroundRefused = !succeeded && response != null &&
+                response.requestedMainWindowHandle != 0 &&
+                !runnerSawUnityForeground && !clickWithoutForegroundWindow &&
+                !applicationActive;
+
+            var detail = new StringBuilder();
+            if (lostForeground)
+            {
+                detail.Append("request-foreground-lost (taken by ")
+                    .Append(lossDescription ?? "unknown").Append(')');
+            }
+            if (foregroundRefused)
+            {
+                if (detail.Length > 0)
+                {
+                    detail.Append("; ");
+                }
+                detail.Append("foreground-refused (kind=").Append(kind)
+                    .Append(", main=").Append(response.requestedMainWindowHandle)
+                    .Append(", foreground=").Append(response.foregroundWindowHandle)
+                    .Append(", failure=").Append(response.failure ?? string.Empty).Append(')');
+            }
+
+            return new OmniExternalInputCompletionRecord(
+                succeeded, lostForeground, ownedForeground, foregroundRefused, detail.ToString());
+        }
 
         /// <summary>
         /// 完了callbackを呼ぶ前に保留状態を解放する契約を、Scene ViewやJSON I/Oなしで
@@ -283,6 +380,36 @@ namespace Omni.Editor.Diagnostics
 
             s_Completion = completion;
             Complete(true, "test completion");
+        }
+
+        /// <summary>
+        /// 外部ランナーの応答を受けた完了を、Scene View や JSON I/O なしで再現します。完了の記録
+        /// （<see cref="CompletionRecorded"/>）が完了 callback より前に発行される契約を回帰検証します。
+        /// </summary>
+        internal static void CompleteForTesting(
+            Action<bool, string> completion,
+            OmniExternalInputResponse response,
+            OmniExternalInputKind kind)
+        {
+            if (completion == null)
+            {
+                throw new ArgumentNullException(nameof(completion));
+            }
+            if (response == null)
+            {
+                throw new ArgumentNullException(nameof(response));
+            }
+            if (IsPending)
+            {
+                throw new InvalidOperationException(
+                    "Cannot start a completion contract test while input is pending.");
+            }
+
+            s_Completion = completion;
+            s_Kind = kind;
+            s_ForegroundLossAtBegin = ForegroundLossCount;
+            LastResponse = response;
+            Complete(response.succeeded, "test completion");
         }
 
         /// <summary>
@@ -567,6 +694,7 @@ namespace Omni.Editor.Diagnostics
             s_PublishAttemptCount = 0;
             s_LastPublishedCapturePixel = default;
             s_HasLastPublishedCapturePixel = false;
+            s_LastPublishedCaptureScreenRect = default;
             s_LastRightDragObservationKind = "unobserved";
             s_MouseUpObserved = false;
             LastResponse = null;
@@ -976,6 +1104,11 @@ namespace Omni.Editor.Diagnostics
             {
                 s_LastPublishedCapturePixel =
                     ConvertRequestTargetToCapturePixelForTesting(request);
+                s_LastPublishedCaptureScreenRect = new RectInt(
+                    request.sceneViewLeft,
+                    request.sceneViewTop,
+                    request.sceneViewRight - request.sceneViewLeft,
+                    request.sceneViewBottom - request.sceneViewTop);
                 s_HasLastPublishedCapturePixel = true;
             }
 
@@ -1106,6 +1239,16 @@ namespace Omni.Editor.Diagnostics
         internal static bool TryGetLastPublishedCapturePixel(out Vector2Int pixel)
         {
             pixel = s_LastPublishedCapturePixel;
+            return s_HasLastPublishedCapturePixel;
+        }
+
+        /// <summary>
+        /// 直前に公開した撮影要求の、外部 CopyFromScreen が写す矩形です。座標は request と同じ画面座標
+        /// （<see cref="EditorWindow.position"/> と同じ空間）で、PNG の左上がこの矩形の左上に対応します。
+        /// </summary>
+        internal static bool TryGetLastPublishedCaptureScreenRect(out RectInt rect)
+        {
+            rect = s_LastPublishedCaptureScreenRect;
             return s_HasLastPublishedCapturePixel;
         }
 
@@ -1249,7 +1392,8 @@ namespace Omni.Editor.Diagnostics
         {
             // 要求の間にUnityがフォーカスを失った場合、Omniは設計どおり操作を中断するため、入力は有効に届いていません。
             // 成功を装わず、奪った相手つきの失敗として返します（呼び出し側の再試行の対象になります）。
-            if (succeeded && ForegroundLossCount != s_ForegroundLossAtBegin)
+            bool lostForeground = ForegroundLossCount != s_ForegroundLossAtBegin;
+            if (succeeded && lostForeground)
             {
                 succeeded = false;
                 message += $"; foreground-lost={ForegroundLossCount - s_ForegroundLossAtBegin} " +
@@ -1282,7 +1426,17 @@ namespace Omni.Editor.Diagnostics
                     message += "; input-evidence-save-failed=" + exception.Message;
                 }
             }
+            // 要求の種類は ReleasePendingState で消えるので、その前に記録を作ります。callback が同期的に観測を
+            // 終える場合があるため、記録の発行は callback より前です。
+            OmniExternalInputCompletionRecord record = CreateCompletionRecord(
+                succeeded,
+                lostForeground,
+                LastResponse,
+                s_Kind,
+                UnityEditorInternal.InternalEditorUtility.isApplicationActive,
+                LastForegroundLossDescription);
             Action<bool, string> completion = ReleasePendingState();
+            CompletionRecorded?.Invoke(record);
             completion?.Invoke(succeeded, message);
         }
 

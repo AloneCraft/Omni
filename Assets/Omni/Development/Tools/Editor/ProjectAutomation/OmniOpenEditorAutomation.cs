@@ -35,6 +35,7 @@ public static class OmniOpenEditorAutomation
     private static readonly string RequestPath;
     private static readonly string ResponsePath;
     private static readonly string PendingTestRequestPath;
+    private static readonly string ActiveTestFiltersPath;
     private static readonly string TestResultsPath;
     private static readonly string ProjectTestResultsPath;
     private static readonly string ProfilerExportDirectoryPath;
@@ -42,6 +43,8 @@ public static class OmniOpenEditorAutomation
         "OmniOpenEditorAutomation.ActiveTestRequestId";
     private const string ActiveTestSuiteKeySessionStateKey =
         "OmniOpenEditorAutomation.ActiveTestSuiteKey";
+    private const string ActiveTestFiltersSessionStateKey =
+        "OmniOpenEditorAutomation.ActiveTestFilters";
     private const string DomainReloadGenerationSessionStateKey =
         "OmniOpenEditorAutomation.DomainReloadGeneration";
     private const string RequestedDomainReloadGenerationSessionStateKey =
@@ -154,6 +157,7 @@ public static class OmniOpenEditorAutomation
         RequestPath = Path.Combine(DirectoryPath, "request.txt");
         ResponsePath = Path.Combine(DirectoryPath, "response.txt");
         PendingTestRequestPath = Path.Combine(DirectoryPath, "active-test-request.txt");
+        ActiveTestFiltersPath = Path.Combine(DirectoryPath, "active-test-filters.txt");
         TestResultsPath = Path.Combine(DirectoryPath, "TestResults.xml");
         ProjectTestResultsPath = Path.Combine(projectRoot, "TestResults.xml");
         ProfilerExportDirectoryPath = Path.Combine(projectRoot, "Temp", "OmniPerformance");
@@ -205,6 +209,7 @@ public static class OmniOpenEditorAutomation
         }
 
         s_NextPoll = EditorApplication.timeSinceStartup + 0.25;
+        NotePointerLogTestRun();
         TryCompleteEditModeTestsFromResultFile();
         ContinuePendingRefreshRequest();
         if (HasPendingRefreshRequest())
@@ -245,7 +250,13 @@ public static class OmniOpenEditorAutomation
         bool isRecoveryCommand =
             isAbortActiveTestRequestCommand || isAbortProfilerCaptureCommand ||
             isAbortExternalEditBatchCommand;
-        if (EditorApplication.isCompiling && !isRecoveryCommand)
+        // 観測の前提の照会は読み取りだけなので、コンパイル中・更新中も答えます（結果は Unavailable）。
+        bool isObservationPreconditionsCommand = IsObservationPreconditionsCommand(command);
+        // 入力到達ログの読み取りと停止もメモリ上の記録を読む、または購読を外すだけです。コンパイル中に受理しないと、
+        // 外部ランナーが read を送れず、停止できないセッションが寿命の上限まで残ります。
+        bool isPointerLogReadOrStopCommand = IsPointerLogReadOrStopCommand(command);
+        if (EditorApplication.isCompiling && !isRecoveryCommand &&
+            !isObservationPreconditionsCommand && !isPointerLogReadOrStopCommand)
         {
             return;
         }
@@ -255,7 +266,8 @@ public static class OmniOpenEditorAutomation
         // これにより Test Runner や AssetDatabase が長時間更新中になった場合でも、
         // 外部自動化側が原因を切り分けられます。
         if (EditorApplication.isUpdating && command != "editor-state" &&
-            !isRecoveryCommand)
+            !isRecoveryCommand && !isObservationPreconditionsCommand &&
+            !isPointerLogReadOrStopCommand)
         {
             return;
         }
@@ -270,6 +282,17 @@ public static class OmniOpenEditorAutomation
         }
         try
         {
+            if (isObservationPreconditionsCommand)
+            {
+                RespondToObservationPreconditions(id, command, refreshPending: false);
+                return;
+            }
+            NotePointerLogOtherRequest(command);
+            if (IsPointerLogCommand(command))
+            {
+                HandlePointerLogCommand(id, command);
+                return;
+            }
             if (command == "capture-terminal-natural-gameview" ||
                 command == "capture-terminal-natural-shadow-control" ||
                 command == "capture-terminal-natural-floor-proof")
@@ -416,7 +439,7 @@ public static class OmniOpenEditorAutomation
             if (command == CompareSceneViewCommandName ||
                 command.StartsWith(CompareSceneViewCommandPrefix, StringComparison.Ordinal))
             {
-                WriteResponse(id, true, CompareSceneView(command));
+                RespondToCompareSceneView(id, command);
                 return;
             }
             if (command == BuildPerformanceCommandName ||
@@ -504,8 +527,7 @@ public static class OmniOpenEditorAutomation
             }
             if (command == "run-log-depth-tests")
             {
-                if (EditorUtility.scriptCompilationFailed)
-                    throw new InvalidOperationException("Fix script compilation errors before running log depth tests.");
+                // コンパイル失敗は StartTests の開始の前提が Unavailable（ScriptCompilationFailed）として返します。
                 StartTests(id, "log-depth-regression", new[] { "Omni.Manager.Tests" }, TestMode.EditMode,
                     new[] { "Omni.Editor.Manager.Tests.LogDepthRegressionTests", "Omni.Editor.Manager.Tests.LogDepthGpuTests", "Omni.Editor.Manager.Tests.LogDepthSceneViewTests",
                         "Omni.Editor.Manager.Tests.WarpCameraSelectionTests",
@@ -4624,6 +4646,20 @@ public static class OmniOpenEditorAutomation
             return false;
         }
 
+        if (IsObservationPreconditionsCommand(command))
+        {
+            RespondToObservationPreconditions(id, command, refreshPending: true);
+            return true;
+        }
+
+        // マーカーの無い OK は PowerShell 側で Passed になります。入力到達ログの read と stop は、
+        // editor-state の文字列で答えずに、必ず専用の応答（マーカー付き）にします。
+        if (IsPointerLogCommand(command))
+        {
+            HandlePointerLogCommand(id, command);
+            return true;
+        }
+
         WriteResponse(
             id,
             true,
@@ -4633,7 +4669,372 @@ public static class OmniOpenEditorAutomation
 
     private static bool IsPendingRefreshDiagnosticCommand(string command)
     {
-        return string.Equals(command, "editor-state", StringComparison.Ordinal);
+        return string.Equals(command, "editor-state", StringComparison.Ordinal) ||
+            IsObservationPreconditionsCommand(command) ||
+            IsPointerLogReadOrStopCommand(command);
+    }
+
+    private const string ObservationPreconditionsCommandName = "observation-preconditions";
+    private const string ObservationPreconditionsRequireForegroundItem = "require-foreground";
+
+    private static bool IsObservationPreconditionsCommand(string command)
+    {
+        return command != null &&
+            (string.Equals(command, ObservationPreconditionsCommandName, StringComparison.Ordinal) ||
+             command.StartsWith(ObservationPreconditionsCommandName + ":", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// `observation-preconditions[:item|item...]` の引数を読みます。item は Scene の asset path
+    /// （Assets/ か Packages/ で始まり .unity で終わる）か `require-foreground` です。
+    /// </summary>
+    private static bool TryParseObservationPreconditionsArgument(
+        string command,
+        out string[] scenePaths,
+        out bool requireForeground,
+        out string error)
+    {
+        scenePaths = Array.Empty<string>();
+        requireForeground = false;
+        error = string.Empty;
+        if (string.Equals(command, ObservationPreconditionsCommandName, StringComparison.Ordinal))
+        {
+            return true;
+        }
+        if (!IsObservationPreconditionsCommand(command))
+        {
+            error = "Not an observation-preconditions command.";
+            return false;
+        }
+
+        var paths = new List<string>();
+        string argument = command.Substring(ObservationPreconditionsCommandName.Length + 1);
+        foreach (string rawItem in argument.Split('|'))
+        {
+            string item = rawItem.Trim();
+            if (string.Equals(item, ObservationPreconditionsRequireForegroundItem, StringComparison.Ordinal))
+            {
+                requireForeground = true;
+                continue;
+            }
+
+            bool isScenePath =
+                (item.StartsWith("Assets/", StringComparison.Ordinal) ||
+                 item.StartsWith("Packages/", StringComparison.Ordinal)) &&
+                item.EndsWith(".unity", StringComparison.Ordinal);
+            if (!isScenePath)
+            {
+                error = "observation-preconditions items must be Scene asset paths " +
+                    "(Assets/...unity or Packages/...unity) or require-foreground: '" + item + "'.";
+                scenePaths = Array.Empty<string>();
+                requireForeground = false;
+                return false;
+            }
+
+            paths.Add(item);
+        }
+
+        scenePaths = paths.ToArray();
+        return true;
+    }
+
+    /// <summary>
+    /// `observation-preconditions` に必ず応答します。要求ファイルは受理の時点で消しているので、判定が例外になっても
+    /// 応答を書かないと外部ランナーは受理後のタイムアウトにしか見えません。例外は ERROR（Failed）として本文に残します。
+    /// </summary>
+    private static void RespondToObservationPreconditions(
+        string id, string command, bool refreshPending)
+    {
+        try
+        {
+            ReportObservationPreconditions(id, command, refreshPending);
+        }
+        catch (Exception exception)
+        {
+            WriteResponse(
+                id,
+                false,
+                "observation-preconditions could not be evaluated: " + exception);
+        }
+    }
+
+    /// <summary>
+    /// 読み取り専用で、観測の前提を判定して応答します。Scene・Play・Scene View・選択を変えません。
+    /// 前面は外部端末から呼ぶ時点では端末が前面であることが普通なので、`require-foreground` を
+    /// 指定したときだけ要求します（状態は JSON の environment.foreground に必ず出ます）。
+    /// </summary>
+    private static void ReportObservationPreconditions(
+        string id, string command, bool refreshPending)
+    {
+        if (!TryParseObservationPreconditionsArgument(
+                command, out string[] scenePaths, out bool requireForeground, out string error))
+        {
+            WriteResponse(id, false, error);
+            return;
+        }
+
+        OmniObservationEnvironment environment = OmniObservationEnvironmentReader.Capture(
+            SceneView.lastActiveSceneView, includeOcclusion: true);
+        environment.testRunActive = HasPendingTestRequest();
+        environment.refreshPending = refreshPending || HasPendingRefreshRequest();
+        OmniObservationReport report = OmniObservationPreconditions.Evaluate(
+            ObservationPreconditionsCommandName,
+            environment,
+            new OmniObservationRequirements
+            {
+                expectedScenePaths = scenePaths.Length > 0 ? scenePaths : null,
+                requireForeground = requireForeground,
+                allowPlayMode = false,
+                requireCleanScenes = false,
+                requireSceneView = false,
+                requireNoOcclusion = false,
+            });
+        WriteResponse(id, report.IsPassed, report.PrependMarker(report.ToJson()));
+    }
+
+    private const string PointerLogCommandPrefix = "pointer-log-";
+    private static readonly string[] s_PointerLogVerbs = { "start", "read", "stop" };
+    private static int s_PointerLogOtherRequests;
+    private static bool s_PointerLogTestRunSeen;
+
+    /// <summary>`pointer-log-start|read|stop` の動詞を返します。入力到達ログのコマンドでなければ空文字です。</summary>
+    private static string GetPointerLogVerb(string command)
+    {
+        if (command == null)
+        {
+            return string.Empty;
+        }
+
+        foreach (string verb in s_PointerLogVerbs)
+        {
+            string name = PointerLogCommandPrefix + verb;
+            if (string.Equals(command, name, StringComparison.Ordinal) ||
+                command.StartsWith(name + ":", StringComparison.Ordinal))
+            {
+                return verb;
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private static bool IsPointerLogCommand(string command)
+    {
+        return GetPointerLogVerb(command).Length > 0;
+    }
+
+    private static bool IsPointerLogReadOrStopCommand(string command)
+    {
+        string verb = GetPointerLogVerb(command);
+        return verb == "read" || verb == "stop";
+    }
+
+    /// <summary>
+    /// `pointer-log-start[:filter]`、`pointer-log-read[:session[|sinceUtcTicks[|Kind:arg,...]]]`、
+    /// `pointer-log-stop[:session]` を読みます。外部ランナー側の検証（Invoke-OmniOpenEditorCommand.ps1）と
+    /// 同じ規則で、ここでも検証します。
+    /// </summary>
+    private static bool TryParsePointerLogCommand(
+        string command,
+        out string verb,
+        out string filter,
+        out string session,
+        out long sinceUtcTicks,
+        out string expectations,
+        out string error)
+    {
+        filter = string.Empty;
+        session = string.Empty;
+        sinceUtcTicks = 0;
+        expectations = string.Empty;
+        error = string.Empty;
+        verb = GetPointerLogVerb(command);
+        if (verb.Length == 0)
+        {
+            error = "Not a pointer-log command.";
+            return false;
+        }
+
+        int nameLength = (PointerLogCommandPrefix + verb).Length;
+        bool hasArgument = command.Length > nameLength;
+        string argument = hasArgument ? command.Substring(nameLength + 1) : string.Empty;
+        const string sessionPattern = "^[0-9a-f]{32}\\z";
+        const string sincePattern = "^[0-9]{1,19}\\z";
+        const string expectationPattern =
+            "^[A-Za-z]+:[A-Za-z0-9-]{1,16}(,[A-Za-z]+:[A-Za-z0-9-]{1,16}){0,7}\\z";
+        switch (verb)
+        {
+            case "start":
+                if (hasArgument)
+                {
+                    if (argument.Length == 0 ||
+                        !OmniInputDeliveryRecorder.TryValidateFilter(argument, out _))
+                    {
+                        error = "pointer-log-start requires a window filter of 1-" +
+                            OmniInputDeliveryRecorder.MaximumFilterLength +
+                            " characters without '|' or control characters.";
+                        return false;
+                    }
+
+                    filter = argument;
+                }
+
+                return true;
+            case "stop":
+                if (hasArgument)
+                {
+                    if (!System.Text.RegularExpressions.Regex.IsMatch(
+                            argument, sessionPattern, System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+                    {
+                        error = "pointer-log-stop requires the 32 hex session returned by pointer-log-start.";
+                        return false;
+                    }
+
+                    session = argument;
+                }
+
+                return true;
+            default:
+                if (!hasArgument)
+                {
+                    return true;
+                }
+
+                string[] parts = argument.Split(new[] { '|' }, 3);
+                if (!System.Text.RegularExpressions.Regex.IsMatch(
+                        parts[0], sessionPattern, System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+                {
+                    error = "pointer-log-read requires <32 hex session>[|<utc ticks>[|<Kind:arg,...>]].";
+                    return false;
+                }
+
+                session = parts[0];
+                if (parts.Length > 1)
+                {
+                    if (!System.Text.RegularExpressions.Regex.IsMatch(
+                            parts[1], sincePattern, System.Text.RegularExpressions.RegexOptions.CultureInvariant) ||
+                        !long.TryParse(
+                            parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out sinceUtcTicks))
+                    {
+                        error = "pointer-log-read utc ticks must be 1-19 digits that fit in a long.";
+                        sinceUtcTicks = 0;
+                        return false;
+                    }
+                }
+
+                if (parts.Length > 2)
+                {
+                    if (!System.Text.RegularExpressions.Regex.IsMatch(
+                            parts[2],
+                            expectationPattern,
+                            System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+                    {
+                        error = "pointer-log-read expectations must be Kind:arg[,Kind:arg...] (at most 8).";
+                        return false;
+                    }
+
+                    expectations = parts[2];
+                }
+
+                return true;
+        }
+    }
+
+    // セッションの間にテスト実行が進行していたかを覚えます。テストは Scene View へ合成イベントを送ることがあり、
+    // 届いた入力と区別できません。非アクティブな間は 1 回の bool 判定だけです。
+    private static void NotePointerLogTestRun()
+    {
+        if (OmniInputDeliveryRecorder.IsActive && HasPendingTestRequest())
+        {
+            s_PointerLogTestRunSeen = true;
+        }
+    }
+
+    // セッションの間に受理された、状態の照会と入力到達ログ以外の要求を数えます。verify-sceneview などは
+    // SendEvent で合成イベントを送るため、数えた要求がある観測は届いた証拠にしません。
+    private static void NotePointerLogOtherRequest(string command)
+    {
+        if (!OmniInputDeliveryRecorder.IsActive ||
+            IsPointerLogCommand(command) ||
+            IsObservationPreconditionsCommand(command) ||
+            string.Equals(command, "editor-state", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        s_PointerLogOtherRequests++;
+    }
+
+    /// <summary>
+    /// 入力到達ログのコマンドの応答本文を作ります。start と read は 1 行目にマーカーを付けた JSON、stop は短い文です。
+    /// 例外は握りつぶさず、本文に残して失敗として返します。
+    /// </summary>
+    private static string BuildPointerLogResponse(string command, out bool succeeded)
+    {
+        if (!TryParsePointerLogCommand(
+                command,
+                out string verb,
+                out string filter,
+                out string session,
+                out long sinceUtcTicks,
+                out string expectations,
+                out string error))
+        {
+            succeeded = false;
+            return error;
+        }
+
+        try
+        {
+            switch (verb)
+            {
+                case "start":
+                {
+                    OmniInputDeliveryStartResult start = OmniInputDeliveryRecorder.Start(filter);
+                    if (start.session.Length > 0)
+                    {
+                        s_PointerLogOtherRequests = 0;
+                        s_PointerLogTestRunSeen = HasPendingTestRequest();
+                    }
+
+                    succeeded = start.observation.IsPassed;
+                    return start.observation.PrependMarker(JsonUtility.ToJson(start));
+                }
+                case "stop":
+                {
+                    succeeded = OmniInputDeliveryRecorder.Stop(session, out string detail);
+                    if (succeeded && !OmniInputDeliveryRecorder.IsActive)
+                    {
+                        s_PointerLogOtherRequests = 0;
+                        s_PointerLogTestRunSeen = false;
+                    }
+
+                    return detail;
+                }
+                default:
+                {
+                    OmniInputDeliveryReadResult read = OmniInputDeliveryRecorder.Read(
+                        session,
+                        sinceUtcTicks,
+                        expectations,
+                        s_PointerLogTestRunSeen || HasPendingTestRequest(),
+                        s_PointerLogOtherRequests);
+                    succeeded = read.observation.IsPassed;
+                    return read.observation.PrependMarker(JsonUtility.ToJson(read));
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            succeeded = false;
+            return "pointer-log-" + verb + " failed: " + exception;
+        }
+    }
+
+    private static void HandlePointerLogCommand(string id, string command)
+    {
+        string body = BuildPointerLogResponse(command, out bool succeeded);
+        WriteResponse(id, succeeded, body);
     }
 
     private static string ReportPendingRefreshState()
@@ -8714,33 +9115,48 @@ public static class OmniOpenEditorAutomation
             (succeeded, message) => WriteResponse(requestId, succeeded, message));
     }
 
-    private static string CompareSceneView(string command)
+    /// <summary>
+    /// `compare-sceneview:<expected.png>|<actual.png>[|<mask.png>]` に応答します。mask 無しは従来どおり差分の診断だけを
+    /// OK で返します。mask 付きは比較型の観測で、対象の画素が無い・背景だけの比較を Unavailable にし、本文の1行目に
+    /// マーカーを置きます（<see cref="OmniSceneViewCapture.CompareWithTargetMask"/>）。
+    /// </summary>
+    private static void RespondToCompareSceneView(string id, string command)
     {
         if (!command.StartsWith(CompareSceneViewCommandPrefix, StringComparison.Ordinal))
         {
             throw new ArgumentException(
-                "compare-sceneviewには compare-sceneview:<expected.png>|<actual.png> を指定してください。",
+                "compare-sceneviewには compare-sceneview:<expected.png>|<actual.png>[|<mask.png>] を指定してください。",
                 nameof(command));
         }
 
         string[] paths = command.Substring(CompareSceneViewCommandPrefix.Length).Split('|');
-        if (paths.Length != 2)
+        if (paths.Length != 2 && paths.Length != 3)
         {
             throw new ArgumentException(
-                "compare-sceneviewにはexpectedとactualの2つのPNG絶対パスが必要です。",
+                "compare-sceneviewにはexpectedとactualの2つ（maskを付けるなら3つ）のPNG絶対パスが必要です。",
                 nameof(command));
         }
 
-        string expected = paths[0].Trim();
-        string actual = paths[1].Trim();
-        if (!IsAbsolutePngPath(expected) || !IsAbsolutePngPath(actual))
+        for (int index = 0; index < paths.Length; index++)
         {
-            throw new ArgumentException(
-                "compare-sceneviewのPNGパスは絶対パスで指定してください。",
-                nameof(command));
+            paths[index] = paths[index].Trim();
+            if (!IsAbsolutePngPath(paths[index]))
+            {
+                throw new ArgumentException(
+                    "compare-sceneviewのPNGパスは絶対パスで指定してください。",
+                    nameof(command));
+            }
         }
 
-        return OmniSceneViewCapture.Compare(expected, actual);
+        if (paths.Length == 2)
+        {
+            WriteResponse(id, true, OmniSceneViewCapture.Compare(paths[0], paths[1]));
+            return;
+        }
+
+        OmniObservationReport report =
+            OmniSceneViewCapture.CompareWithTargetMask(paths[0], paths[1], paths[2]);
+        WriteResponse(id, report.IsPassed, report.PrependMarker(report.detail));
     }
 
     private static bool IsAbsolutePngPath(string path)
@@ -10478,20 +10894,41 @@ public static class OmniOpenEditorAutomation
         TestMode testMode,
         string[] testNames = null)
     {
-        if (HasPendingTestRequest())
+        // 開始の前提（他の実行・Play・コンパイル失敗・未保存Scene）が崩れていれば開始せず、
+        // 状態行はERRORのまま、本文の1行目にUnavailableのマーカーを置きます。
+        OmniObservationEnvironment environment =
+            OmniObservationEnvironmentReader.Capture(null, includeOcclusion: false);
+        environment.testRunActive = HasPendingTestRequest();
+        OmniObservationReport startPreconditions = OmniObservationPreconditions.Evaluate(
+            TestRunObserverName,
+            environment,
+            new OmniObservationRequirements
+            {
+                allowPlayMode = false,
+                requireCleanScenes = true,
+            });
+        if (!startPreconditions.IsPassed)
         {
-            // 遅延した別requestは実行中suiteを置換・再開しない。
-            WriteResponse(
-                requestId,
-                false,
-                $"EditMode tests was not started because test request " +
-                $"{GetActiveTestRequestId()} is already active.");
-            return;
-        }
-
-        if (!CanStartTestRunForLoadedScenes(out string sceneStateFailure))
-        {
-            WriteResponse(requestId, false, sceneStateFailure);
+            var message = new StringBuilder();
+            if (environment.testRunActive)
+            {
+                // 遅延した別requestは実行中suiteを置換・再開しない。
+                message.Append(
+                    $"EditMode tests was not started because test request " +
+                    $"{GetActiveTestRequestId()} is already active.");
+            }
+            if (!CanStartTestRunForLoadedScenes(out string sceneStateFailure))
+            {
+                AppendResponseLine(message, sceneStateFailure);
+            }
+            AppendResponseLine(
+                message,
+                "Test run was not started because its preconditions were not met: reasons=" +
+                string.Join(",", startPreconditions.reasons) +
+                (string.IsNullOrEmpty(startPreconditions.detail)
+                    ? string.Empty
+                    : "; " + startPreconditions.detail));
+            WriteResponse(requestId, false, startPreconditions.PrependMarker(message.ToString()));
             return;
         }
 
@@ -10499,6 +10936,7 @@ public static class OmniOpenEditorAutomation
         DisposeTestCallbacks();
         DeletePreviousTestResults(normalizedSuiteKey);
         SetActiveTestRequest(requestId, normalizedSuiteKey);
+        SetActiveTestFilters(requestId, testNames);
         EnsureTestCallbacksRegistered();
         try
         {
@@ -10580,12 +11018,27 @@ public static class OmniOpenEditorAutomation
         ITestResultAdaptor result, string failureDetails)
     {
         string suiteKey = GetActiveTestSuiteKey();
+        // 要求IDを取り出すとフィルターも消えるため、先に同じ要求のフィルターを読みます。
+        bool filtersKnown = TryGetActiveTestFilters(out string[] requestedFilters);
         if (!TryTakeActiveTestRequestId(out string requestId))
         {
             return false;
         }
 
-        bool succeeded = IsTestRunSuccessful(result.FailCount);
+        var nodes = new List<OmniTestNode>();
+        CollectTestNodes(result, nodes);
+        OmniObservationReport report = OmniObservationPreconditions.ClassifyTestRun(
+            TestRunObserverName,
+            new OmniTestRunCounts
+            {
+                passed = result.PassCount,
+                failed = result.FailCount,
+                skipped = result.SkipCount,
+                inconclusive = result.InconclusiveCount,
+            },
+            filtersKnown ? requestedFilters : null,
+            nodes);
+        bool succeeded = report.IsPassed;
         string body =
             $"EditMode tests: passed={result.PassCount}, failed={result.FailCount}, " +
             $"skipped={result.SkipCount}, inconclusive={result.InconclusiveCount}, " +
@@ -10596,11 +11049,107 @@ public static class OmniOpenEditorAutomation
         {
             body += Environment.NewLine + currentFailureDetails;
         }
+        body = AppendTestObservationDetail(body, report, filtersKnown);
 
         ReleaseTestRunner();
         ScheduleAfterTestRunnerCleanup(() =>
             WriteResponse(requestId, succeeded, body));
         return true;
+    }
+
+    private const string TestRunObserverName = "editmode-test-run";
+
+    /// <summary>
+    /// 結果の木を辿り、全節点の完全名と、その配下で合格か不合格になった test case の数を集めます。
+    /// </summary>
+    private static int CollectTestNodes(ITestResultAdaptor node, List<OmniTestNode> nodes)
+    {
+        return CollectTestNodeTree(
+            node,
+            current => current.Test != null && !current.Test.IsSuite,
+            current => current.TestStatus == TestStatus.Passed ||
+                       current.TestStatus == TestStatus.Failed,
+            current => current.HasChildren ? current.Children : null,
+            current => current.FullName,
+            nodes);
+    }
+
+    /// <summary>
+    /// 結果の木を辿る本体です。test case は合格か不合格なら 1 件の実行、suite は配下の合計です。
+    /// 木の型に依存しないので、テストは偽の木で同じ規則を確かめます。
+    /// </summary>
+    private static int CollectTestNodeTree<TNode>(
+        TNode node,
+        Func<TNode, bool> isTestCase,
+        Func<TNode, bool> wasExecuted,
+        Func<TNode, IEnumerable<TNode>> children,
+        Func<TNode, string> fullName,
+        List<OmniTestNode> nodes)
+        where TNode : class
+    {
+        if (node == null)
+        {
+            return 0;
+        }
+
+        int executed = 0;
+        if (isTestCase(node))
+        {
+            executed = wasExecuted(node) ? 1 : 0;
+        }
+        else
+        {
+            IEnumerable<TNode> nodeChildren = children(node);
+            if (nodeChildren != null)
+            {
+                foreach (TNode child in nodeChildren)
+                {
+                    executed += CollectTestNodeTree(
+                        child, isTestCase, wasExecuted, children, fullName, nodes);
+                }
+            }
+        }
+
+        nodes.Add(new OmniTestNode(fullName(node), executed));
+        return executed;
+    }
+
+    /// <summary>
+    /// テスト応答の本文へ観測の補足を足し、1行目にマーカー行を置きます。
+    /// </summary>
+    private static string AppendTestObservationDetail(
+        string body, OmniObservationReport report, bool filtersKnown)
+    {
+        var builder = new StringBuilder(body ?? string.Empty);
+        if (!filtersKnown)
+        {
+            AppendResponseLine(
+                builder,
+                "filters-unknown: the requested test names of this request were not found; " +
+                "UnmatchedTestFilter was not evaluated.");
+        }
+        if (report.reasons.Length > 0)
+        {
+            AppendResponseLine(
+                builder,
+                "Observation " + report.outcome + ": reasons=" +
+                string.Join(",", report.reasons) + "; " + report.detail);
+        }
+
+        return report.PrependMarker(builder.ToString());
+    }
+
+    private static void AppendResponseLine(StringBuilder builder, string line)
+    {
+        if (string.IsNullOrEmpty(line))
+        {
+            return;
+        }
+        if (builder.Length > 0)
+        {
+            builder.Append(Environment.NewLine);
+        }
+        builder.Append(line);
     }
 
     /// <summary>
@@ -10812,8 +11361,25 @@ public static class OmniOpenEditorAutomation
                 return false;
             }
 
-            return TryBuildTestResultResponse(
-                File.ReadAllText(path, Encoding.UTF8), out succeeded, out body);
+            bool filtersKnown = TryGetActiveTestFilters(out string[] requestedFilters);
+            if (!TryBuildTestResultResponse(
+                    File.ReadAllText(path, Encoding.UTF8),
+                    filtersKnown ? requestedFilters : null,
+                    out OmniObservationReport report,
+                    out string summary))
+            {
+                return false;
+            }
+
+            succeeded = report.IsPassed;
+            // PrependMarker は先頭の既存マーカー行を置き換えるため、補足を足してもマーカーは1行だけです。
+            body = filtersKnown
+                ? summary
+                : report.PrependMarker(
+                    summary + Environment.NewLine +
+                    "filters-unknown: the requested test names of this request were not found; " +
+                    "UnmatchedTestFilter was not evaluated.");
+            return true;
         }
         catch (IOException)
         {
@@ -10838,12 +11404,19 @@ public static class OmniOpenEditorAutomation
     }
 
     /// <summary>
-    /// 完全な NUnit test-run XML だけを、PowerShell 応答に必要な集計値へ変換します。
+    /// 完全な NUnit test-run XML だけを、PowerShell 応答に必要な集計値と観測の報告へ変換します。
     /// </summary>
+    /// <param name="xml">NUnit test-run XML です。</param>
+    /// <param name="requestedFilters">要求したテスト名です。null なら照合しません。</param>
+    /// <param name="report">0 件・未実行・名前の不一致を区別した観測の報告です。</param>
+    /// <param name="body">1 行目にマーカー行を置いた応答本文です。</param>
     private static bool TryBuildTestResultResponse(
-        string xml, out bool succeeded, out string body)
+        string xml,
+        string[] requestedFilters,
+        out OmniObservationReport report,
+        out string body)
     {
-        succeeded = false;
+        report = null;
         body = string.Empty;
         try
         {
@@ -10862,20 +11435,56 @@ public static class OmniOpenEditorAutomation
                 return false;
             }
 
-            string suiteKey = GetActiveTestSuiteKey();
-            succeeded = IsTestRunSuccessful(failed);
-            body =
+            var nodes = new List<OmniTestNode>();
+            foreach (XmlNode node in root.SelectNodes("//test-suite | //test-case"))
+            {
+                if (!(node is XmlElement element))
+                {
+                    continue;
+                }
+
+                int executed = string.Equals(element.Name, "test-case", StringComparison.Ordinal)
+                    ? (IsExecutedTestCaseResult(element.GetAttribute("result")) ? 1 : 0)
+                    : element.SelectNodes(
+                        ".//test-case[@result='Passed' or @result='Failed']").Count;
+                nodes.Add(new OmniTestNode(element.GetAttribute("fullname"), executed));
+            }
+
+            report = OmniObservationPreconditions.ClassifyTestRun(
+                TestRunObserverName,
+                new OmniTestRunCounts
+                {
+                    passed = passed,
+                    failed = failed,
+                    skipped = skipped,
+                    inconclusive = inconclusive,
+                },
+                requestedFilters,
+                nodes);
+            body = AppendTestObservationDetail(
                 $"EditMode tests: passed={passed}, failed={failed}, " +
                 $"skipped={skipped}, inconclusive={inconclusive}, " +
                 $"duration={duration.ToString("F3", CultureInfo.InvariantCulture)}s" +
                 Environment.NewLine +
-                "Recovered from TestResults.xml after a domain reload.";
+                "Recovered from TestResults.xml after a domain reload.",
+                report,
+                filtersKnown: true);
             return true;
         }
         catch (XmlException)
         {
             return false;
         }
+        catch (System.Xml.XPath.XPathException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsExecutedTestCaseResult(string result)
+    {
+        return string.Equals(result, "Passed", StringComparison.Ordinal) ||
+            string.Equals(result, "Failed", StringComparison.Ordinal);
     }
 
     private static bool TryReadTestResultInt(
@@ -10883,11 +11492,6 @@ public static class OmniOpenEditorAutomation
     {
         return int.TryParse(element.GetAttribute(attributeName), NumberStyles.Integer,
             CultureInfo.InvariantCulture, out value);
-    }
-
-    private static bool IsTestRunSuccessful(int failed)
-    {
-        return failed == 0;
     }
 
     /// <summary>
@@ -10967,6 +11571,131 @@ public static class OmniOpenEditorAutomation
             }
         }
         catch (IOException)
+        {
+        }
+        WriteStoredActiveTestFilters(string.Empty);
+    }
+
+    /// <summary>
+    /// 要求したテスト名を要求IDと組にして、SessionStateと一時ファイルの両方へ保存します。
+    /// 完了時は要求IDが一致する場合だけ使い、存在しない名前の要求を0件の成功にしません。
+    /// </summary>
+    private static void SetActiveTestFilters(string requestId, string[] testNames)
+    {
+        var stored = new StringBuilder(requestId ?? string.Empty);
+        stored.Append('\n');
+        if (testNames != null)
+        {
+            foreach (string name in testNames)
+            {
+                if (!string.IsNullOrWhiteSpace(name))
+                {
+                    stored.Append(name.Trim()).Append('\n');
+                }
+            }
+        }
+
+        WriteStoredActiveTestFilters(stored.ToString());
+    }
+
+    /// <summary>
+    /// 実行中の要求IDに結び付いたテスト名を返します。要求IDと組で見つからない場合は false です。
+    /// 名前を指定しない実行では空配列で true です。
+    /// </summary>
+    private static bool TryGetActiveTestFilters(out string[] testNames)
+    {
+        string requestId = GetActiveTestRequestId();
+        testNames = null;
+        if (string.IsNullOrEmpty(requestId))
+        {
+            return false;
+        }
+
+        return TryParseStoredActiveTestFilters(
+                   SessionState.GetString(ActiveTestFiltersSessionStateKey, string.Empty),
+                   requestId,
+                   out testNames) ||
+               TryParseStoredActiveTestFilters(
+                   ReadActiveTestFiltersFile(), requestId, out testNames);
+    }
+
+    private static string ReadActiveTestFiltersFile()
+    {
+        try
+        {
+            if (File.Exists(ActiveTestFiltersPath))
+            {
+                return File.ReadAllText(ActiveTestFiltersPath, Encoding.UTF8);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+
+        return string.Empty;
+    }
+
+    private static bool TryParseStoredActiveTestFilters(
+        string stored, string requestId, out string[] testNames)
+    {
+        testNames = null;
+        if (string.IsNullOrEmpty(stored))
+        {
+            return false;
+        }
+
+        string[] lines = stored.Replace("\r", string.Empty).Split('\n');
+        if (lines.Length == 0 || !string.Equals(lines[0], requestId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var names = new List<string>();
+        for (int index = 1; index < lines.Length; index++)
+        {
+            if (!string.IsNullOrWhiteSpace(lines[index]))
+            {
+                names.Add(lines[index].Trim());
+            }
+        }
+
+        testNames = names.ToArray();
+        return true;
+    }
+
+    /// <summary>保存済みのテスト名（要求IDつきの生の値）を返します。テストの退避と復元に使います。</summary>
+    private static string ReadStoredActiveTestFilters()
+    {
+        string stored = SessionState.GetString(ActiveTestFiltersSessionStateKey, string.Empty);
+        return string.IsNullOrEmpty(stored) ? ReadActiveTestFiltersFile() : stored;
+    }
+
+    /// <summary>保存済みのテスト名を生の値で置き換えます。空文字なら両方の保存先から消します。</summary>
+    private static void WriteStoredActiveTestFilters(string stored)
+    {
+        stored ??= string.Empty;
+        SessionState.SetString(ActiveTestFiltersSessionStateKey, stored);
+        try
+        {
+            if (string.IsNullOrEmpty(stored))
+            {
+                if (File.Exists(ActiveTestFiltersPath))
+                {
+                    File.Delete(ActiveTestFiltersPath);
+                }
+            }
+            else
+            {
+                File.WriteAllText(ActiveTestFiltersPath, stored, new UTF8Encoding(false));
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
         {
         }
     }

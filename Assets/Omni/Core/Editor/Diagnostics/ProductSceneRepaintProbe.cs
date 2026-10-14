@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System;
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -23,25 +24,52 @@ namespace Omni.Editor.Diagnostics
 
         internal static void Run(Action<bool, string> completion)
         {
+            if (completion == null)
+            {
+                throw new ArgumentNullException(nameof(completion));
+            }
+
+            // 観測の前提が崩れている場合は、例外（Failed と区別できない）ではなく Unavailable の完了を返します。
+            var reasons = new List<OmniObservationReason>();
             if (s_Running)
             {
-                throw new InvalidOperationException("A Scene View Repaint probe is already running.");
+                reasons.Add(OmniObservationReason.ObservationAlreadyRunning);
             }
 
             Scene scene = SceneManager.GetActiveScene();
             SceneView sceneView = SceneView.lastActiveSceneView;
-            if (!scene.IsValid() || !scene.isLoaded || scene.isDirty ||
-                string.IsNullOrWhiteSpace(scene.path))
+            if (!scene.IsValid() || !scene.isLoaded)
             {
-                throw new InvalidOperationException("A clean, saved active Scene is required.");
+                reasons.Add(OmniObservationReason.ExpectedSceneMissing);
+            }
+            else
+            {
+                if (string.IsNullOrWhiteSpace(scene.path))
+                {
+                    reasons.Add(OmniObservationReason.UnsupportedScene);
+                }
+                if (scene.isDirty)
+                {
+                    reasons.Add(OmniObservationReason.DirtySceneLoaded);
+                }
             }
             if (sceneView == null || sceneView.camera == null)
             {
-                throw new InvalidOperationException("An active Scene View is required.");
+                reasons.Add(OmniObservationReason.SceneViewUnavailable);
             }
-            if (completion == null)
+            if (reasons.Count > 0)
             {
-                throw new ArgumentNullException(nameof(completion));
+                const string message =
+                    "A clean, saved active Scene and an active Scene View are required, and no other " +
+                    "Scene View Repaint probe may be running.";
+                completion(
+                    false,
+                    OmniObservationReport.Create(
+                        nameof(ProductSceneRepaintProbe),
+                        OmniObservationOutcome.Unavailable,
+                        reasons,
+                        message).PrependMarker(message));
+                return;
             }
 
             s_Running = true;

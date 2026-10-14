@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System;
+using System.Collections.Generic;
 using Omni.Core;
 using UnityEditor;
 using UnityEngine;
@@ -34,20 +35,52 @@ namespace Omni.Editor.Diagnostics
 
         private static void RunCore(bool sequence, Action<bool, string> completion)
         {
+            if (completion == null)
+            {
+                throw new ArgumentNullException(nameof(completion));
+            }
+
+            // 観測の前提が崩れている場合は、例外（Failed と区別できない）ではなく Unavailable の完了を返します。
+            var reasons = new List<OmniObservationReason>();
             if (s_Running)
             {
-                throw new InvalidOperationException("A logical look probe is already running.");
+                reasons.Add(OmniObservationReason.ObservationAlreadyRunning);
             }
 
             Scene scene = SceneManager.GetActiveScene();
             SceneView sceneView = SceneView.lastActiveSceneView;
-            if (!scene.IsValid() || !scene.isLoaded || scene.isDirty ||
-                sceneView == null || sceneView.camera == null || completion == null ||
-                !Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
-                    sceneView, out Omni.Logical.Position3 eye))
+            Omni.Logical.Position3 eye = default;
+            if (!scene.IsValid() || !scene.isLoaded)
             {
-                throw new InvalidOperationException(
-                    "A clean active Scene and logical Scene View camera are required.");
+                reasons.Add(OmniObservationReason.ExpectedSceneMissing);
+            }
+            else if (scene.isDirty)
+            {
+                reasons.Add(OmniObservationReason.DirtySceneLoaded);
+            }
+            if (sceneView == null || sceneView.camera == null)
+            {
+                reasons.Add(OmniObservationReason.SceneViewUnavailable);
+            }
+            if (reasons.Count > 0)
+            {
+                const string message =
+                    "A clean active Scene and a Scene View camera are required, and no other logical " +
+                    "look probe may be running.";
+                completion(
+                    false,
+                    OmniObservationReport.Create(
+                        nameof(ProductSceneLookProbe),
+                        OmniObservationOutcome.Unavailable,
+                        reasons,
+                        message).PrependMarker(message));
+                return;
+            }
+            // Scene View がある状態で論理の視点を読めないのは、前提の崩れではなく製品の失敗です。
+            if (!Omni.Logical.SceneViewViewportController.TryGetCameraPosition(sceneView, out eye))
+            {
+                completion(false, "The logical eye of the Scene View could not be read.");
+                return;
             }
 
             s_Running = true;

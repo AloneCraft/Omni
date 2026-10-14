@@ -145,6 +145,27 @@ namespace Omni.Editor.Diagnostics
         private static Phase s_Phase;
         private static bool s_Running;
         private static double s_Deadline;
+        // 外部入力で Unity を前面にした最初の成功から Finish までの、前面に関する観測窓です。
+        private static OmniExternalInputObservationWindow s_ObservationWindow;
+        // 観測の途中で assembly の再読み込みが始まり、打ち切った場合に true です。
+        private static bool s_InterruptedByAssemblyReload;
+        // Run が復元する値を保存した後だけ true です。保存前の Finish は Scene View・選択・設定を戻しません。
+        private static bool s_HasRestoreState;
+        // 観測の途中で崩れた前提の記録です（外部 F の後に描画や BRG が進まないまま検証した場合）。Finish の前提に入ります。
+        private static readonly List<OmniObservationReport> s_RecordedPreconditions = new();
+        // 観測の前提に使う Editor の環境と観測窓の端点を読む口です。テストだけが偽の値を返す口を渡します。
+        private static OmniObservationSampler s_Sampler = OmniObservationSampler.Live;
+        // 観測の間の Scene View Camera の描画の開始の回数です。
+        private static OmniObservationRenderCounter s_RenderCounter;
+        // 外部 F が完了した時点の描画回数と BRG の culling の値です。検証の前に描画が進んだことの前提に使います。
+        private static OmniObservationWindowSample s_RenderWindowBegin;
+        // この Scene の期待 backend が BRG で、外部 F の後に BRG の culling が進んだことも前提にする場合は true です。
+        private static bool s_RequireBrgAdvance;
+        // 現在の描画窓で BRG の前進を問う場合は true です（窓の開始の時点で決めます）。
+        private static bool s_RenderWindowRequiresBrg;
+        // 落ち着きの更新を終えても描画が始まっていない検証で、描画を待つ期限です（Editor の時刻、0 は未設定）。
+        private static double s_RenderWaitDeadline;
+        private const string ObserverName = nameof(InteractionStageFocusGpu);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct NativePoint
@@ -200,63 +221,120 @@ namespace Omni.Editor.Diagnostics
             Action<bool, string> completion,
             bool allowLegacyForBrgStage = false)
         {
+            // 観測の前提が崩れている場合は、例外（Failed と区別できない）ではなく Unavailable の完了を返します。
             if (s_Running)
             {
-                throw new InvalidOperationException(
-                    "Interaction Stage focus verification is already running.");
+                CompleteUnavailable(
+                    completion,
+                    "Interaction Stage focus verification is already running.",
+                    OmniObservationReason.ObservationAlreadyRunning);
+                return;
             }
 
             Scene scene = SceneManager.GetActiveScene();
             if (!scene.IsValid() || !scene.isLoaded ||
                 !IsSupportedScene(scene))
             {
-                throw new InvalidOperationException(
+                CompleteUnavailable(
+                    completion,
                     "Open S00, S01, S02, S04, S05, a generated Galaxy bisection Scene, " +
-                    "or Galaxy before verification.");
+                    "or Galaxy before verification.",
+                    OmniObservationReason.UnsupportedScene);
+                return;
             }
+
+            // Scene の集合と Play・コンパイルは、backend より先に確かめます（他の Scene が読み込まれた Editor の
+            // backend の値は、段の観測の前提として意味を持たないためです）。
+            SceneView sceneView = SceneView.lastActiveSceneView;
+            OmniObservationReport editorPreconditions = OmniObservationPreconditions.Evaluate(
+                ObserverName,
+                OmniObservationEnvironmentReader.Capture(sceneView, includeOcclusion: false),
+                new OmniObservationRequirements
+                {
+                    // 段階 Scene は単独で開いて観測します。他の Scene の物体が撮影に写らないことの前提です。
+                    expectedScenePaths = IsStageSceneForObservation(scene)
+                        ? new[] { DescribeObservedScenePath(scene) }
+                        : null,
+                    allowPlayMode = false,
+                });
+            if (!editorPreconditions.IsPassed)
+            {
+                completion?.Invoke(
+                    false,
+                    editorPreconditions.PrependMarker(
+                        "Interaction Stage focus preconditions were not met: " +
+                        editorPreconditions.detail));
+                return;
+            }
+
             RadialSceneBatchBackendMode expectedMode =
                 ResolveExpectedBackendForTesting(scene, allowLegacyForBrgStage);
             if (RadialBatchRendererRegistry.Mode != expectedMode)
             {
-                throw new InvalidOperationException(
+                CompleteUnavailable(
+                    completion,
                     $"{scene.name} requires backend={expectedMode}, actual=" +
-                    $"{RadialBatchRendererRegistry.Mode}.");
+                    $"{RadialBatchRendererRegistry.Mode}.",
+                    OmniObservationReason.BackendMismatch);
+                return;
             }
 
-            SceneView sceneView = SceneView.lastActiveSceneView;
+            if (sceneView == null || sceneView.camera == null)
+            {
+                CompleteUnavailable(
+                    completion,
+                    "The active Scene View is unavailable.",
+                    OmniObservationReason.SceneViewUnavailable);
+                return;
+            }
+
+            // ここから先は前提ではなく、段の fixture と製品の F フォーカスの経路の失敗です（Moon が段の Scene に無い、
+            // Moon の論理 bounds を F の対象として解決できない、Scene View の状態を作れない）。
             GameObject moon = ResolveVerificationTarget(scene);
-            if (sceneView == null || sceneView.camera == null || moon == null ||
+            if (moon == null ||
                 !OmniApproachDriver.TryResolveApproachFocus(
                     moon, out Omni.Logical.Position3 _, out Omni.Logical.Scalar _))
             {
-                throw new InvalidOperationException(
-                    "The active Scene View or staged Moon logical bounds are unavailable.");
+                CompleteFailed(
+                    completion,
+                    moon == null
+                        ? $"{scene.name} has no active staged Moon."
+                        : "The staged Moon logical bounds could not be resolved as the F focus target.");
+                return;
             }
 
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
             if (state == null)
             {
-                throw new InvalidOperationException("Could not create staged Scene View state.");
+                CompleteFailed(completion, "Could not create staged Scene View state.");
+                return;
             }
             if (!Omni.Logical.SceneViewViewportController.ResetFocusFrameCycleForTesting(sceneView))
             {
-                throw new InvalidOperationException(
-                    "Could not reset the independent F focus verification cycle.");
+                CompleteFailed(completion, "Could not reset the independent F focus verification cycle.");
+                return;
             }
 
-            s_Running = true;
-            s_Deadline = EditorApplication.timeSinceStartup + OverallTimeoutSeconds;
-            EditorApplication.update -= Watchdog;
-            EditorApplication.update += Watchdog;
-            AssemblyReloadEvents.beforeAssemblyReload -= AbortForAssemblyReload;
-            AssemblyReloadEvents.beforeAssemblyReload += AbortForAssemblyReload;
-            EditorApplication.quitting -= AbortForEditorQuit;
-            EditorApplication.quitting += AbortForEditorQuit;
-            s_Completion = completion;
+            BeginObservation(completion, null, null);
             s_SceneView = sceneView;
             s_Moon = moon;
+            s_RequireBrgAdvance = expectedMode == RadialSceneBatchBackendMode.BatchRendererGroup;
+            // BeginObservation の後の例外は、必ず Finish で観測を閉じます（実行中の印と購読を残さないため）。観測を
+            // 閉じた後の例外（完了の呼び出しの例外など）は、握りつぶさずに呼び出し元へ伝えます。
+            try
+            {
+                StartVerification(sceneView, moon, state);
+            }
+            catch (Exception exception) when (s_Running)
+            {
+                Finish(false, "Interaction Stage focus setup failed: " + exception);
+            }
+        }
+
+        private static void StartVerification(SceneView sceneView, GameObject moon, OmniViewState state)
+        {
+            s_RenderCounter = OmniObservationRenderCounter.Begin(sceneView.camera);
             s_RestoreSelection = Selection.activeGameObject;
-            s_ViewState = state;
             s_RestoreComparisonMode = state.ComparisonMode;
             s_RestoreWarpCameraOverride = state.WarpCameraOverride;
             s_RestoreSceneViewMode = state.SceneViewMode;
@@ -270,6 +348,8 @@ namespace Omni.Editor.Diagnostics
             s_RestoreSceneViewSize = sceneView.size;
             s_RestoreCameraDistanceSafeCeilingOverride =
                 Omni.Logical.SceneViewViewportController.CameraDistanceSafeCeilingOverrideForTesting;
+            s_ViewState = state;
+            s_HasRestoreState = true;
             Omni.Logical.SceneViewViewportController.CameraDistanceSafeCeilingOverrideForTesting =
                 ForcedCameraDistanceCeiling;
             s_HasRestoreCameraPosition =
@@ -320,7 +400,8 @@ namespace Omni.Editor.Diagnostics
             {
                 TickCore();
             }
-            catch (Exception exception)
+            // 観測を閉じた後の例外（完了の呼び出しの例外など）は、握りつぶさずに Editor の更新へ伝えます。
+            catch (Exception exception) when (s_Running)
             {
                 Finish(
                     false,
@@ -369,10 +450,15 @@ namespace Omni.Editor.Diagnostics
                                 Finish(false, "External KeyDown/KeyUp(F) failed: " + evidence);
                                 return;
                             }
+                            BeginRenderWindow();
                             Begin(Phase.VerifyFirstFocus, PostFocusStabilityUpdates);
                         });
                     break;
                 case Phase.VerifyFirstFocus:
+                    if (!EnsureRenderedSinceFocus("first F"))
+                    {
+                        return;
+                    }
                     if (!VerifyCentredMoon(out s_FirstProjectedCentre, out string firstFailure))
                     {
                         Finish(false, firstFailure);
@@ -498,10 +584,15 @@ namespace Omni.Editor.Diagnostics
                                 Finish(false, "Repeated external F failed: " + evidence);
                                 return;
                             }
+                            BeginRenderWindow();
                             Begin(Phase.VerifyRepeatedFocus, PostFocusStabilityUpdates);
                         });
                     break;
                 case Phase.VerifyRepeatedFocus:
+                    if (!EnsureRenderedSinceFocus("repeated F"))
+                    {
+                        return;
+                    }
                     if (!VerifyCentredMoon(out Vector2 repeatedCentre, out string repeatedFailure))
                     {
                         Finish(false, repeatedFailure);
@@ -586,10 +677,15 @@ namespace Omni.Editor.Diagnostics
                                 Finish(false, "Third external F failed: " + evidence);
                                 return;
                             }
+                            BeginRenderWindow();
                             Begin(Phase.VerifyThirdFocus, PostFocusStabilityUpdates);
                         });
                     break;
                 case Phase.VerifyThirdFocus:
+                    if (!EnsureRenderedSinceFocus("third F"))
+                    {
+                        return;
+                    }
                     if (!VerifyCentredMoon(
                             out s_ThirdProjectedCentre, out string thirdFailure))
                     {
@@ -1223,6 +1319,268 @@ namespace Omni.Editor.Diagnostics
         }
 
         /// <summary>
+        /// 段階受入が単独で開いて観測する S00～S05 の Scene です（Galaxy と bisection の生成 Scene は含みません）。
+        /// </summary>
+        private static bool IsStageSceneForObservation(Scene scene)
+        {
+            string name = scene.name;
+            return string.Equals(name, "S00_StandardPrimitive", StringComparison.Ordinal) ||
+                   string.Equals(name, "S01_LogicalNear", StringComparison.Ordinal) ||
+                   string.Equals(name, "S02_LogicalFarRadial", StringComparison.Ordinal) ||
+                   string.Equals(name, "S04_CachedPopulation", StringComparison.Ordinal) ||
+                   string.Equals(name, "S05_GalaxyRepresentativeBrg", StringComparison.Ordinal);
+        }
+
+        private static string DescribeObservedScenePath(Scene scene)
+        {
+            return string.IsNullOrEmpty(scene.path)
+                ? OmniObservationEnvironmentReader.UntitledScenePath
+                : scene.path;
+        }
+
+        private static void CompleteUnavailable(
+            Action<bool, string> completion,
+            string message,
+            OmniObservationReason reason)
+        {
+            OmniObservationReport report = OmniObservationReport.Create(
+                ObserverName,
+                OmniObservationOutcome.Unavailable,
+                new[] { reason },
+                message);
+            completion?.Invoke(false, report.PrependMarker(message));
+        }
+
+        // 観測を始める前に見つかった製品・fixture の失敗を、Failed のマーカー付きで返します。
+        private static void CompleteFailed(Action<bool, string> completion, string message)
+        {
+            OmniObservationReport report = OmniObservationReport.Create(
+                ObserverName,
+                OmniObservationOutcome.Failed,
+                null,
+                message);
+            completion?.Invoke(false, report.PrependMarker(message));
+        }
+
+        /// <summary>
+        /// 観測の状態を始めます。<see cref="Run"/> と、観測の開始と終了だけを確かめるテストの入口が共有します。
+        /// assembly の再読み込みと Editor の終了は、ここから <see cref="Finish"/> までの間に起きれば観測を打ち切ります。
+        /// </summary>
+        private static void BeginObservation(
+            Action<bool, string> completion,
+            OmniExternalInputObservationWindow windowOverride,
+            OmniObservationSampler samplerOverride)
+        {
+            s_Running = true;
+            s_ObservationWindow?.Close();
+            s_RenderCounter?.Close();
+            s_RenderCounter = null;
+            s_RequireBrgAdvance = false;
+            s_Sampler = samplerOverride ?? OmniObservationSampler.Live;
+            // 実行ではブリッジの完了を購読する窓を作ります。テストだけが記録済みの窓を渡せます。
+            s_ObservationWindow = windowOverride ?? OmniExternalInputObservationWindow.Begin(s_Sampler);
+            s_InterruptedByAssemblyReload = false;
+            s_RecordedPreconditions.Clear();
+            s_Deadline = EditorApplication.timeSinceStartup + OverallTimeoutSeconds;
+            EditorApplication.update -= Watchdog;
+            EditorApplication.update += Watchdog;
+            AssemblyReloadEvents.beforeAssemblyReload -= AbortForAssemblyReload;
+            AssemblyReloadEvents.beforeAssemblyReload += AbortForAssemblyReload;
+            EditorApplication.quitting -= AbortForEditorQuit;
+            EditorApplication.quitting += AbortForEditorQuit;
+            s_Completion = completion;
+        }
+
+        /// <summary>
+        /// Scene View・入力・撮影・Scene の変更なしに、実行と同じ <see cref="BeginObservation"/> で観測の状態だけを
+        /// 始めます。<paramref name="window"/> が null なら実行と同じくブリッジを購読する窓を使います。
+        /// <paramref name="sampler"/> を渡すと、終了の前提の判定は実 Editor ではなくその値を読みます。終わりは
+        /// <see cref="FinishForTesting"/> などの、実行と同じ終了の経路で迎えます。
+        /// </summary>
+        internal static void BeginObservationOnlyForTesting(
+            Action<bool, string> completion,
+            OmniExternalInputObservationWindow window = null,
+            OmniObservationSampler sampler = null)
+        {
+            if (s_Running)
+            {
+                throw new InvalidOperationException(
+                    "Interaction Stage focus verification is running; the observation-only test cannot start.");
+            }
+
+            BeginObservation(completion, window, sampler);
+        }
+
+        internal static void FinishForTesting(bool succeeded, string message) =>
+            Finish(succeeded, message);
+
+        internal static void AbortForAssemblyReloadForTesting() => AbortForAssemblyReload();
+
+        internal static bool IsRunningForTesting => s_Running;
+
+        /// <summary>前面の観測窓が、Unity を前面にして成功した外部要求の完了を受け取って始まっていれば true です。</summary>
+        internal static bool IsObservationWindowStartedForTesting =>
+            s_ObservationWindow != null && s_ObservationWindow.Started;
+
+        /// <summary>
+        /// Finish の時点の Editor の状態（Play・コンパイル・更新）、前面の観測窓、assembly の再読み込みをまとめた
+        /// 前提の報告です。実行の途中で他の主体が Play やコンパイルを始めた観測は、計測の合否によらず Unavailable です。
+        /// </summary>
+        private static OmniObservationReport EvaluateObservationPreconditions()
+        {
+            OmniObservationReport environment = OmniObservationPreconditions.Evaluate(
+                ObserverName,
+                s_Sampler.CaptureEnvironment(s_SceneView, includeOcclusion: false),
+                new OmniObservationRequirements { allowPlayMode = false });
+            OmniObservationReport window = s_ObservationWindow?.Evaluate(ObserverName);
+            OmniObservationReport reload = s_InterruptedByAssemblyReload
+                ? OmniObservationReport.Create(
+                    ObserverName,
+                    OmniObservationOutcome.Unavailable,
+                    new[] { OmniObservationReason.AssemblyReloadInterrupted },
+                    $"assembly reload started in phase {s_Phase}")
+                : null;
+            var reports = new List<OmniObservationReport> { environment, window, reload };
+            reports.AddRange(s_RecordedPreconditions);
+            return OmniObservationPreconditions.Merge(ObserverName, reports.ToArray());
+        }
+
+        /// <summary>
+        /// 外部 F の完了から検証までに、Scene View の描画が進んだか（期待 backend が BRG で BRG が有効なら、BRG の
+        /// culling も進んだか）を判定します。描画が進まないまま読んだ表示の状態は、F を反映した描画の証拠にならないため、
+        /// 前提の崩れとして記録し Unavailable を返します。描画が進んだのに BRG の culling が進まなかった場合は製品の
+        /// 失敗の証拠なので、記録せず Failed を返します（呼び出し側が計測の不合格として観測を終えます）。
+        /// </summary>
+        /// <param name="label">記録の補足の頭に付ける名前です。</param>
+        /// <param name="begin">窓の開始の値です。</param>
+        /// <param name="end">窓の終了の値です。</param>
+        /// <param name="requireBrgAdvance">BRG の culling の前進を問うなら true です。</param>
+        /// <param name="detail">Passed 以外のときの補足です。</param>
+        internal static OmniObservationOutcome RecordRenderWindow(
+            string label,
+            in OmniObservationWindowSample begin,
+            in OmniObservationWindowSample end,
+            bool requireBrgAdvance,
+            out string detail)
+        {
+            OmniObservationReport report = OmniObservationPreconditions.EvaluateWindow(
+                ObserverName,
+                begin,
+                end,
+                new OmniObservationWindowRequirements
+                {
+                    minimumObservedFrames = 1,
+                    requireBrgAdvance = requireBrgAdvance,
+                });
+            detail = report.IsPassed ? string.Empty : label + ": " + report.detail;
+            if (report.Outcome == OmniObservationOutcome.Unavailable)
+            {
+                s_RecordedPreconditions.Add(OmniObservationReport.Create(
+                    ObserverName,
+                    OmniObservationOutcome.Unavailable,
+                    report.GetReasons(),
+                    detail));
+            }
+
+            return report.Outcome;
+        }
+
+        // 外部 F の完了の時点を描画窓の開始にします。BRG の前進は、期待 backend が BRG で、窓の開始の時点で BRG が
+        // 有効な場合だけ問います（BRG の無効は製品の失敗で、前提の崩れではないためです）。
+        private static void BeginRenderWindow()
+        {
+            s_RenderWindowRequiresBrg = s_RequireBrgAdvance && RadialSceneBatchRendererService.IsActive;
+            s_RenderWindowBegin = SampleRenderWindow();
+            s_RenderWaitDeadline = 0.0;
+        }
+
+        private static OmniObservationWindowSample SampleRenderWindow()
+        {
+            return s_Sampler.SampleWindow(
+                s_RenderWindowRequiresBrg ? s_SceneView?.camera : null,
+                s_RenderCounter?.Count ?? 0);
+        }
+
+        /// <summary>外部 F の後の描画窓を検証の直前に閉じた結果です。</summary>
+        internal enum RenderWindowState
+        {
+            /// <summary>描画がまだ始まっておらず、期限まで待ちます。観測は続きます。</summary>
+            Waiting,
+
+            /// <summary>描画が進み、検証に進めます。</summary>
+            Rendered,
+
+            /// <summary>前提の崩れか製品の失敗で、観測を終えました。</summary>
+            Finished,
+        }
+
+        // 検証の直前に描画窓を閉じます。描画がまだ始まっていなければ、同じ phase を次の更新でやり直して描画の開始を
+        // 待ち、false を返します。前提が崩れているか、描画が進んだのに BRG が cull しなかった場合は、観測を終えて false
+        // を返します。
+        private static bool EnsureRenderedSinceFocus(string label)
+        {
+            switch (CloseRenderWindow(label, EditorApplication.timeSinceStartup))
+            {
+                case RenderWindowState.Rendered:
+                    return true;
+                case RenderWindowState.Waiting:
+                    Begin(s_Phase, 0);
+                    return false;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// 外部 F の完了から開いた描画窓を閉じます。落ち着きの更新（<see cref="PostFocusStabilityUpdates"/>）を終えても
+        /// 描画が始まっていなければ、更新の回数ではなく描画の開始を期限（<see cref="OmniObservationPreconditions.RenderStartWaitSeconds"/>）
+        /// まで待ちます（Editor の更新と Scene View の描画は同じ頻度とは限らないためです）。期限を過ぎても描画が無ければ
+        /// 前提の崩れとして、描画が進んだのに BRG が cull しなければ製品の失敗として、観測を終えます。
+        /// </summary>
+        /// <param name="label">記録の補足の頭に付ける名前です。</param>
+        /// <param name="now">現在の Editor の時刻です。</param>
+        private static RenderWindowState CloseRenderWindow(string label, double now)
+        {
+            OmniObservationWindowSample end = SampleRenderWindow();
+            if (OmniObservationPreconditions.ShouldWaitForRender(
+                    s_RenderWindowBegin, end, now, ref s_RenderWaitDeadline))
+            {
+                return RenderWindowState.Waiting;
+            }
+
+            OmniObservationOutcome renderWindow = RecordRenderWindow(
+                label,
+                s_RenderWindowBegin,
+                end,
+                s_RenderWindowRequiresBrg,
+                out string detail);
+            if (renderWindow == OmniObservationOutcome.Passed)
+            {
+                return RenderWindowState.Rendered;
+            }
+
+            Finish(
+                false,
+                renderWindow == OmniObservationOutcome.Failed
+                    ? $"The Scene View rendered after {label} but BRG did not cull it: {detail}"
+                    : $"The Scene View did not render after {label} within " +
+                      OmniObservationPreconditions.RenderStartWaitSeconds.ToString(
+                          System.Globalization.CultureInfo.InvariantCulture) +
+                      "s after settling, before verification.");
+            return RenderWindowState.Finished;
+        }
+
+        /// <summary>
+        /// 実行の外部 F の完了と同じ <see cref="BeginRenderWindow"/> で描画窓を開きます。観測は
+        /// <see cref="BeginObservationOnlyForTesting"/> で始めておきます。
+        /// </summary>
+        internal static void BeginRenderWindowForTesting() => BeginRenderWindow();
+
+        /// <summary>検証の直前と同じ <see cref="CloseRenderWindow"/> で、指定した時刻に描画窓を閉じます。</summary>
+        internal static RenderWindowState CloseRenderWindowForTesting(string label, double now) =>
+            CloseRenderWindow(label, now);
+
+        /// <summary>
         /// 基礎段階で一条件ずつ増やすBackend契約です。S00～S04はLegacyのまま
         /// Transform、Logical、遠距離、キャッシュを分離し、S05で初めてBRGを追加します。
         /// 後段の結果で前段を代替しないよう、実行入口もこの判定だけを使用します。
@@ -1383,7 +1741,8 @@ namespace Omni.Editor.Diagnostics
                 {
                     callback(succeeded, evidence);
                 }
-                catch (Exception exception)
+                // 観測を閉じた後の例外（完了の呼び出しの例外など）は、握りつぶさずに呼び出し元へ伝えます。
+                catch (Exception exception) when (s_Running)
                 {
                     Finish(
                         false,
@@ -1422,6 +1781,11 @@ namespace Omni.Editor.Diagnostics
 
         private static void AbortForAssemblyReload()
         {
+            // 打ち切りは製品の不合格の証拠ではないので、Finish の前提で Unavailable にします。
+            if (s_Running)
+            {
+                s_InterruptedByAssemblyReload = true;
+            }
             Finish(false, $"Interaction Stage verification was interrupted by assembly reload in phase {s_Phase}.");
         }
 
@@ -2202,6 +2566,32 @@ namespace Omni.Editor.Diagnostics
 
             s_Running = false;
             Action<bool, string> completion = s_Completion;
+            // 復元の前に、Editor の状態と前面の観測窓を読みます。前提が崩れた実行は合否によらず Unavailable です。
+            // 評価が例外になっても、購読の解除・復元・完了の呼び出しは必ず行います（評価できなかった観測は Failed です）。
+            OmniObservationReport observationPreconditions = null;
+            string preconditionFailure = null;
+            try
+            {
+                observationPreconditions = EvaluateObservationPreconditions();
+            }
+            catch (Exception exception)
+            {
+                preconditionFailure = exception.ToString();
+            }
+            finally
+            {
+                s_ObservationWindow?.Close();
+                s_ObservationWindow = null;
+                s_RenderCounter?.Close();
+                s_RenderCounter = null;
+                s_Sampler = OmniObservationSampler.Live;
+                s_RequireBrgAdvance = false;
+                s_RenderWindowRequiresBrg = false;
+                s_RenderWaitDeadline = 0.0;
+                s_InterruptedByAssemblyReload = false;
+                s_RecordedPreconditions.Clear();
+            }
+
             EditorApplication.update -= Tick;
             EditorApplication.update -= Watchdog;
             AssemblyReloadEvents.beforeAssemblyReload -= AbortForAssemblyReload;
@@ -2217,61 +2607,92 @@ namespace Omni.Editor.Diagnostics
             SceneView.beforeSceneGui -= CaptureRawSceneGuiInput;
             EditorApplication.hierarchyWindowItemByEntityIdOnGUI -=
                 CaptureHierarchyRowScreenPoint;
-            if (s_ViewState != null)
+            string restoreFailure = null;
+            try
             {
-                s_ViewState.ComparisonMode = s_RestoreComparisonMode;
-                s_ViewState.WarpCameraOverride = s_RestoreWarpCameraOverride;
-                s_ViewState.SceneViewMode = s_RestoreSceneViewMode;
-                s_ViewState.StandardDisplayMode = s_RestoreStandardDisplayMode;
-                s_ViewState.RadialDisplayMode = s_RestoreRadialDisplayMode;
-                s_ViewState.ConnectionWireEnabled = s_RestoreConnectionWireEnabled;
-                s_ViewState.ExploreFromSceneView = s_RestoreExploreFromSceneView;
+                RestoreSavedState();
             }
-            if (s_SceneView != null)
+            catch (Exception restoreException)
             {
-                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
-                    s_SceneView, s_RestoreNavigatorOverlayVisible);
-                if (float.IsFinite(s_RestoreSceneViewSize) && s_RestoreSceneViewSize > 0f)
-                {
-                    s_SceneView.size = s_RestoreSceneViewSize;
-                }
-                if (s_HasRestoreCameraPosition)
-                {
-                    Omni.Logical.SceneViewViewportController.TryMoveCamera(
-                        s_SceneView,
-                        s_RestoreCameraPosition,
-                        s_RestoreSceneViewRotation);
-                }
-                else
-                {
-                    s_SceneView.rotation = s_RestoreSceneViewRotation;
-                }
+                restoreFailure = restoreException.ToString();
+                succeeded = false;
+                message += " Restore failed: " + restoreException;
             }
-            Selection.activeGameObject = s_RestoreSelection;
+            finally
+            {
+                s_HasRestoreState = false;
+                s_HasRestoreCursorPosition = false;
+                s_HasRestoreCameraPosition = false;
+                s_Deadline = 0.0;
+                s_Completion = null;
+                s_SceneView = null;
+                s_Moon = null;
+                s_RestoreSelection = null;
+                s_ViewState = null;
+                s_NearCapturePath = null;
+                s_ThirdCapturePath = null;
+                s_HierarchyDoubleClickEvidence = null;
+                s_HierarchyRowReady = false;
+                s_TargetMaskPath = null;
+                s_TargetMask = null;
+                s_TargetMaskWidth = 0;
+                s_TargetMaskHeight = 0;
+                s_Phase = Phase.None;
+            }
+
+            // 復元の失敗と前提を評価できなかった終了は、前提が崩れていても Failed です。
+            OmniObservationReport observation = OmniObservationPreconditions.Conclude(
+                ObserverName, observationPreconditions, preconditionFailure, succeeded, restoreFailure);
+            if (preconditionFailure != null)
+            {
+                message += " Observation preconditions could not be evaluated: " + preconditionFailure;
+            }
+            completion?.Invoke(observation.IsPassed, observation.PrependMarker(message));
+        }
+
+        // Run が保存した Scene View・選択・設定とカーソルを戻します。保存より前の終了では何も戻しません。
+        private static void RestoreSavedState()
+        {
+            if (s_HasRestoreState)
+            {
+                if (s_ViewState != null)
+                {
+                    s_ViewState.ComparisonMode = s_RestoreComparisonMode;
+                    s_ViewState.WarpCameraOverride = s_RestoreWarpCameraOverride;
+                    s_ViewState.SceneViewMode = s_RestoreSceneViewMode;
+                    s_ViewState.StandardDisplayMode = s_RestoreStandardDisplayMode;
+                    s_ViewState.RadialDisplayMode = s_RestoreRadialDisplayMode;
+                    s_ViewState.ConnectionWireEnabled = s_RestoreConnectionWireEnabled;
+                    s_ViewState.ExploreFromSceneView = s_RestoreExploreFromSceneView;
+                }
+                if (s_SceneView != null)
+                {
+                    OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
+                        s_SceneView, s_RestoreNavigatorOverlayVisible);
+                    if (float.IsFinite(s_RestoreSceneViewSize) && s_RestoreSceneViewSize > 0f)
+                    {
+                        s_SceneView.size = s_RestoreSceneViewSize;
+                    }
+                    if (s_HasRestoreCameraPosition)
+                    {
+                        Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                            s_SceneView,
+                            s_RestoreCameraPosition,
+                            s_RestoreSceneViewRotation);
+                    }
+                    else
+                    {
+                        s_SceneView.rotation = s_RestoreSceneViewRotation;
+                    }
+                }
+                Selection.activeGameObject = s_RestoreSelection;
+                Omni.Logical.SceneViewViewportController.CameraDistanceSafeCeilingOverrideForTesting =
+                    s_RestoreCameraDistanceSafeCeilingOverride;
+            }
             if (s_HasRestoreCursorPosition)
             {
                 SetCursorPos(s_RestoreCursorPosition.X, s_RestoreCursorPosition.Y);
             }
-            s_HasRestoreCursorPosition = false;
-            s_HasRestoreCameraPosition = false;
-            Omni.Logical.SceneViewViewportController.CameraDistanceSafeCeilingOverrideForTesting =
-                s_RestoreCameraDistanceSafeCeilingOverride;
-            s_Deadline = 0.0;
-            s_Completion = null;
-            s_SceneView = null;
-            s_Moon = null;
-            s_RestoreSelection = null;
-            s_ViewState = null;
-            s_NearCapturePath = null;
-            s_ThirdCapturePath = null;
-            s_HierarchyDoubleClickEvidence = null;
-            s_HierarchyRowReady = false;
-            s_TargetMaskPath = null;
-            s_TargetMask = null;
-            s_TargetMaskWidth = 0;
-            s_TargetMaskHeight = 0;
-            s_Phase = Phase.None;
-            completion?.Invoke(succeeded, message);
         }
     }
 }

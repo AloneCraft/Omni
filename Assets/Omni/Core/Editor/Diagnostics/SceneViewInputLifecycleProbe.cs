@@ -18,20 +18,58 @@ namespace Omni.Editor.Diagnostics
     {
         private static Session s_Session;
 
+        private const string ObserverName = nameof(SceneViewInputLifecycleProbe);
+
         internal static void Run(string variant, Action<bool, string> completion)
         {
-            if (s_Session != null || OmniExternalInputBridge.IsPending)
+            if (completion == null)
             {
-                throw new InvalidOperationException("Another input lifecycle probe is active.");
+                throw new ArgumentNullException(nameof(completion));
             }
             if (variant != "CloseKeyFirst" && variant != "CloseMouseFirst" &&
                 variant != "CameraRecreateKeyFirst" && variant != "CameraRecreateMouseFirst")
             {
                 throw new ArgumentException("Unknown input lifecycle probe: " + variant);
             }
+            if (s_Session != null || OmniExternalInputBridge.IsPending)
+            {
+                // 他の実行が入力を使っている間は観測を始めません（例外では Failed と区別できないため Unavailable）。
+                const string message = "Another input lifecycle probe or external input request is active.";
+                completion(
+                    false,
+                    OmniObservationReport.Create(
+                        ObserverName,
+                        OmniObservationOutcome.Unavailable,
+                        new[] { OmniObservationReason.ObservationAlreadyRunning },
+                        message).PrependMarker(message));
+                return;
+            }
             s_Session = new Session(variant, completion);
             s_Session.Start();
         }
+
+        /// <summary>
+        /// 入力・Scene View・前提の検査なしに、証跡（<paramref name="evidenceDirectory"/>）だけを持つ実行を始めます。
+        /// 終わりは <see cref="FinishSessionForTesting"/> で、実行と同じ終了の経路を通ります。
+        /// </summary>
+        internal static void BeginEvidenceOnlySessionForTesting(
+            string evidenceDirectory, Action<bool, string> completion)
+        {
+            if (s_Session != null || OmniExternalInputBridge.IsPending)
+            {
+                throw new InvalidOperationException(
+                    "An input lifecycle probe or external input request is active; the test session cannot start.");
+            }
+
+            var session = new Session("CloseKeyFirst", completion);
+            session.AttachEvidence(evidenceDirectory);
+            s_Session = session;
+        }
+
+        /// <summary>実行中の実行を、実行と同じ終了の経路で終えます。</summary>
+        internal static void FinishSessionForTesting(bool converged) => s_Session?.FinishForTesting(converged);
+
+        internal static bool IsSessionActiveForTesting => s_Session != null;
 
         /// <summary>所有IDが一致するViewだけをUnity自身の通常ライフサイクルで再有効化します。</summary>
         internal static bool RecreateOwnedCamera(SceneView view, string expectedId)
@@ -66,6 +104,12 @@ namespace Omni.Editor.Diagnostics
             private readonly Action<bool, string> m_Completion;
             private readonly List<ViewSnapshot> m_Existing = new();
             private readonly List<string> m_Failures = new();
+            // 観測の前提の崩れです（Scene・Scene View の前提、外部入力の前面、assembly の再読み込み）。
+            private readonly List<OmniObservationReason> m_PreconditionReasons = new();
+            private readonly List<string> m_PreconditionDetails = new();
+            // 後始末（閉鎖・復元・選択・フォーカス）の例外です。前提が崩れていても観測は Failed です。
+            private string m_CleanupFailure;
+            private OmniExternalInputObservationWindow m_Window;
             private SceneView m_Owned;
             private string m_OwnedId;
             private string m_BeforeCameraId;
@@ -91,25 +135,34 @@ namespace Omni.Editor.Diagnostics
                 m_Completion = completion ?? throw new ArgumentNullException(nameof(completion));
             }
 
+            internal void AttachEvidence(string directory)
+            {
+                m_Directory = directory;
+                m_Evidence = new SceneViewRenderingEvidence(directory);
+            }
+
+            internal void FinishForTesting(bool converged) => Finish(converged);
+
             internal void Start()
             {
+                // 観測の前提（保存済みで未変更の Scene、camera を持つ既存の Scene View）が崩れていれば、何も作らず
+                // Unavailable で終えます。既存の Scene View の論理の視点を読めなければ、何も作らず Failed で終えます。
+                // どちらも証拠のフォルダを作りません。
+                if (!TryCheckStartPreconditions())
+                {
+                    CompleteWithoutObservation();
+                    return;
+                }
+
                 try
                 {
                     Scene scene = SceneManager.GetActiveScene();
-                    if (!scene.IsValid() || !scene.isLoaded || scene.isDirty || string.IsNullOrEmpty(scene.path))
-                    {
-                        throw new InvalidOperationException("A saved clean Scene is required.");
-                    }
                     m_ScenePath = scene.path;
                     m_Selection = Selection.objects;
                     m_Focus = EditorWindow.focusedWindow;
                     foreach (SceneView view in SceneView.sceneViews)
                     {
-                        if (view == null || view.camera == null ||
-                            !Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view, out var eye))
-                        {
-                            throw new InvalidOperationException("Existing View/Camera/Logical eye unavailable.");
-                        }
+                        Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view, out var eye);
                         m_Existing.Add(new ViewSnapshot
                         {
                             View = view, Camera = view.camera, Eye = eye, Rotation = view.rotation,
@@ -118,13 +171,8 @@ namespace Omni.Editor.Diagnostics
                             OverlayHidden = OmniViewStateRegistry.GetOrCreate(view).OverlayHidden,
                         });
                     }
-                    if (m_Existing.Count == 0)
-                    {
-                        throw new InvalidOperationException("An existing Scene View is required for restoration checks.");
-                    }
-                    m_Directory = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "TestResults",
-                        "RmbLifecycle", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")));
-                    m_Evidence = new SceneViewRenderingEvidence(m_Directory);
+                    AttachEvidence(Path.GetFullPath(Path.Combine(Application.dataPath, "..", "TestResults",
+                        "RmbLifecycle", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N"))));
                     m_Evidence.SampleSceneViews("before-owned-view-create");
                     m_Owned = ScriptableObject.CreateInstance<SceneView>();
                     m_OwnedId = m_Owned.GetEntityId().ToString();
@@ -155,6 +203,86 @@ namespace Omni.Editor.Diagnostics
                     m_Failures.Add("setup: " + exception);
                     BeginCleanup();
                 }
+            }
+
+            private bool TryCheckStartPreconditions()
+            {
+                Scene scene = SceneManager.GetActiveScene();
+                if (!scene.IsValid() || !scene.isLoaded)
+                {
+                    AddPrecondition(OmniObservationReason.ExpectedSceneMissing, "no loaded active Scene");
+                }
+                else
+                {
+                    if (string.IsNullOrEmpty(scene.path))
+                    {
+                        AddPrecondition(OmniObservationReason.UnsupportedScene, "the active Scene is not saved");
+                    }
+                    if (scene.isDirty)
+                    {
+                        AddPrecondition(OmniObservationReason.DirtySceneLoaded, "dirty Scene " + scene.path);
+                    }
+                }
+
+                int views = 0;
+                foreach (SceneView view in SceneView.sceneViews)
+                {
+                    views++;
+                    if (view == null || view.camera == null)
+                    {
+                        AddPrecondition(
+                            OmniObservationReason.SceneViewUnavailable,
+                            "an existing Scene View has no camera");
+                        break;
+                    }
+                    // camera のある Scene View で論理の視点を読めないのは、前提の崩れではなく製品の失敗です。
+                    if (!Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view, out _))
+                    {
+                        m_Failures.Add("start: the logical eye of an existing Scene View could not be read");
+                        break;
+                    }
+                }
+                if (views == 0)
+                {
+                    AddPrecondition(
+                        OmniObservationReason.SceneViewUnavailable,
+                        "an existing Scene View is required for restoration checks");
+                }
+
+                return m_PreconditionReasons.Count == 0 && m_Failures.Count == 0;
+            }
+
+            private void AddPrecondition(OmniObservationReason reason, string detail)
+            {
+                m_PreconditionReasons.Add(reason);
+                m_PreconditionDetails.Add(detail);
+            }
+
+            private OmniObservationReport EvaluatePreconditions()
+            {
+                OmniObservationReport recorded = m_PreconditionReasons.Count > 0
+                    ? OmniObservationReport.Create(
+                        ObserverName,
+                        OmniObservationOutcome.Unavailable,
+                        m_PreconditionReasons,
+                        string.Join("; ", m_PreconditionDetails))
+                    : null;
+                OmniObservationReport window = m_Window?.Evaluate(ObserverName);
+                m_Window = null;
+                return OmniObservationPreconditions.Merge(ObserverName, recorded, window);
+            }
+
+            // 開始の前に終えます。前提が崩れていれば Unavailable、前提が保たれていて開始の検査で製品の失敗が見つかれば
+            // Failed です。
+            private void CompleteWithoutObservation()
+            {
+                OmniObservationReport report = OmniObservationPreconditions.Combine(
+                    EvaluatePreconditions(),
+                    false,
+                    m_Failures.Count > 0 ? string.Join("; ", m_Failures) : null);
+                string message = $"lifecycle={m_Variant}; not started: " + report.detail;
+                s_Session = null;
+                m_Completion(report.IsPassed, report.PrependMarker(message));
             }
 
             private void Observe(SceneView view)
@@ -241,6 +369,8 @@ namespace Omni.Editor.Diagnostics
                     throw new InvalidOperationException("No verified native canvas input path.");
                 }
                 m_InputStarted = true;
+                // 外部入力の前面の喪失・拒否は、製品の失敗ではなく観測の前提の崩れです。
+                m_Window = OmniExternalInputObservationWindow.Begin();
                 m_Evidence.Outcome.inputStartCondition = "native; owned-view=" + m_OwnedId +
                     "; camera=" + m_BeforeCameraId + "; variant=" + m_Variant;
                 OmniExternalInputBridge.EvidenceDirectory = Path.Combine(m_Directory, "input");
@@ -298,7 +428,11 @@ namespace Omni.Editor.Diagnostics
                     RestoreExisting,
                     () => { if (m_Selection != null) Selection.objects = m_Selection; },
                     () => { if (m_Focus != null) m_Focus.Focus(); });
-                if (!string.IsNullOrEmpty(failures)) m_Failures.Add(failures);
+                if (!string.IsNullOrEmpty(failures))
+                {
+                    m_Failures.Add(failures);
+                    m_CleanupFailure = failures;
+                }
                 EditorApplication.update -= Update;
                 EditorApplication.update += Update;
             }
@@ -334,6 +468,9 @@ namespace Omni.Editor.Diagnostics
                 SceneView.beforeSceneGui -= Observe;
                 OmniNativeFlightStepBridge.Unsubscribe(AfterSceneGui);
                 AssemblyReloadEvents.beforeAssemblyReload -= Abort;
+                // 前提の評価や証跡の保存が例外になっても、完了は必ず 1 回だけ呼びます（呼ばないと要求の応答が無く、
+                // 外部ランナーには受理後のタイムアウトにしか見えません）。評価できなかった観測は Failed です。
+                bool completed = false;
                 try
                 {
                     var guard = OmniCameraFlyModeContextGuard.GetSnapshotForTesting();
@@ -347,6 +484,20 @@ namespace Omni.Editor.Diagnostics
                     bool passed = converged && m_Transitioned && m_BridgeSucceeded && m_Down && m_Drags >= 3 &&
                         m_Owned == null && existingAlive && inputReleased && clean && m_Failures.Count == 0 &&
                         m_Evidence != null && m_Evidence.Errors.Read().Total == 0;
+                    OmniObservationReport preconditions = null;
+                    string preconditionFailure = null;
+                    try
+                    {
+                        preconditions = EvaluatePreconditions();
+                    }
+                    catch (Exception exception)
+                    {
+                        preconditionFailure = exception.ToString();
+                    }
+                    // 後始末の失敗と前提を評価できなかった終了は前提が崩れていても Failed、前提が崩れていれば計測に
+                    // よらず Unavailable です。
+                    OmniObservationReport observation = OmniObservationPreconditions.Conclude(
+                        ObserverName, preconditions, preconditionFailure, passed, m_CleanupFailure);
                     string message = $"lifecycle={m_Variant}; passed={passed}; transition={m_Transitioned}; " +
                         $"bridge={m_BridgeSucceeded}; down={m_Down}; drags={m_Drags}; upOnOwned={m_Up}; " +
                         $"repaints={m_Repaints}; existingAlive={existingAlive}; inputReleased={inputReleased}; " +
@@ -357,13 +508,31 @@ namespace Omni.Editor.Diagnostics
                     {
                         m_Evidence.Outcome.productInvariant = "transition=" + m_Transitioned + "; errors=" + m_Evidence.Errors.Read().Total;
                         m_Evidence.Outcome.restoration = $"converged={converged}; existingAlive={existingAlive}; inputReleased={inputReleased}; sceneClean={clean}";
+                        m_Evidence.Outcome.outcome = observation.outcome;
+                        m_Evidence.Outcome.reasons = observation.reasons;
                         m_Evidence.SampleSceneViews("cleanup-complete");
-                        m_Evidence.Save(passed, message);
+                        m_Evidence.Save(observation.IsPassed, message);
                     }
-                    m_Completion(passed, message);
+                    completed = true;
+                    m_Completion(observation.IsPassed, observation.PrependMarker(message));
+                }
+                catch (Exception exception) when (!completed)
+                {
+                    completed = true;
+                    string message = $"lifecycle={m_Variant}; finish failed: {exception}; evidence={m_Directory}";
+                    m_Completion(
+                        false,
+                        OmniObservationReport.Create(
+                            ObserverName,
+                            OmniObservationOutcome.Failed,
+                            null,
+                            "the probe could not finish: " + exception.GetType().Name + ": " + exception.Message)
+                            .PrependMarker(message));
                 }
                 finally
                 {
+                    m_Window?.Close();
+                    m_Window = null;
                     m_Evidence?.Dispose();
                     OmniExternalInputBridge.CancelWithoutCallback();
                     OmniExternalInputBridge.EvidenceDirectory = null;
@@ -373,6 +542,9 @@ namespace Omni.Editor.Diagnostics
 
             private void Abort()
             {
+                AddPrecondition(
+                    OmniObservationReason.AssemblyReloadInterrupted,
+                    "assembly reload started before the probe finished");
                 m_Failures.Add("assembly-reload-interrupted-probe; convergence-unverified");
                 BeginCleanup();
                 Finish(false);

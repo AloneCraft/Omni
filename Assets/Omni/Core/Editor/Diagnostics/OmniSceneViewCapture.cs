@@ -125,42 +125,194 @@ namespace Omni.Editor.Diagnostics
                     throw new InvalidOperationException("PNGの読み込みに失敗しました。");
                 }
 
-                if (expectedImage.width != actualImage.width ||
-                    expectedImage.height != actualImage.height)
-                {
-                    return $"Scene View image compare: pass=false, reason=size, expected={expectedImage.width}x{expectedImage.height}, actual={actualImage.width}x{actualImage.height}";
-                }
-
-                Color32[] expectedPixels = expectedImage.GetPixels32();
-                Color32[] actualPixels = actualImage.GetPixels32();
-                int differentPixels = 0;
-                for (int i = 0; i < expectedPixels.Length; i++)
-                {
-                    if (ChannelDifferenceExceedsTolerance(expectedPixels[i], actualPixels[i]))
-                    {
-                        differentPixels++;
-                    }
-                }
-
-                double ratio = expectedPixels.Length > 0
-                    ? differentPixels / (double)expectedPixels.Length
-                    : 0.0;
-                bool pass = ratio <= 0.0001;
-                var report = new StringBuilder(256);
-                report.Append("Scene View image compare: pass=").Append(pass ? "true" : "false");
-                report.Append(", expected=").Append(expectedImage.width).Append('x').Append(expectedImage.height);
-                report.Append(", differentPixels=").Append(differentPixels);
-                report.Append(", totalPixels=").Append(expectedPixels.Length);
-                report.Append(", ratio=").Append(ratio.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
-                report.Append(", channelTolerance=2/255");
-                report.Append(", edgeBandOnly=not-evaluated");
-                return report.ToString();
+                return CompareImages(expectedImage, actualImage, null, out _);
             }
             finally
             {
                 UnityEngine.Object.DestroyImmediate(expectedImage);
                 UnityEngine.Object.DestroyImmediate(actualImage);
             }
+        }
+
+        /// <summary>
+        /// <see cref="Compare"/> に、比較の対象を示す mask を加えた比較型の観測です。mask は expected・actual と同じ
+        /// 大きさの PNG で、RGB の最大が 128 以上の画素（白）を対象とします。差分率は mask の中の画素だけで数えます
+        /// （mask の中の画素数に対する、RGBA のいずれかが 2/255 を超えて違う画素の割合が 0.01% 以下なら合格）。
+        /// 前提は比較の参照（expected）だけで判定します。mask が空（<see cref="OmniObservationReason.ForegroundPixelsZero"/>）
+        /// か、expected の mask の中がすべて背景色（<see cref="OmniObservationReason.BackgroundOnly"/>）なら、比較する
+        /// 対象が無いので計測の合否によらず Unavailable です。背景色は expected の mask の外で最も多い色（mask の外が
+        /// 無ければ画像全体で最も多い色）です。actual の mask の中が背景だけになったこと（対象が描画されない）は前提の
+        /// 崩れではなく計測の結果なので、差分のとおり Failed になります（補足に actual の背景以外の画素数を載せます）。
+        /// </summary>
+        /// <param name="expectedPath">期待画像の PNG の絶対パスです。</param>
+        /// <param name="actualPath">実際の画像の PNG の絶対パスです。</param>
+        /// <param name="targetMaskPath">比較の対象の mask の PNG の絶対パスです。</param>
+        /// <returns>本文（detail）に比較の結果を持つ観測の報告です。</returns>
+        /// <exception cref="InvalidOperationException">PNG を読めない、または mask の大きさが画像と違う場合。</exception>
+        public static OmniObservationReport CompareWithTargetMask(
+            string expectedPath, string actualPath, string targetMaskPath)
+        {
+            const string observer = "compare-sceneview";
+            string expected = ValidateOutputPath(expectedPath);
+            string actual = ValidateOutputPath(actualPath);
+            string mask = ValidateOutputPath(targetMaskPath);
+            var expectedImage = new Texture2D(2, 2, TextureFormat.RGBA32, false, false);
+            var actualImage = new Texture2D(2, 2, TextureFormat.RGBA32, false, false);
+            var maskImage = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
+            try
+            {
+                if (!ImageConversion.LoadImage(expectedImage, File.ReadAllBytes(expected), false) ||
+                    !ImageConversion.LoadImage(actualImage, File.ReadAllBytes(actual), false) ||
+                    !ImageConversion.LoadImage(maskImage, File.ReadAllBytes(mask), false))
+                {
+                    throw new InvalidOperationException("PNGの読み込みに失敗しました。");
+                }
+                if (maskImage.width != expectedImage.width || maskImage.height != expectedImage.height)
+                {
+                    throw new InvalidOperationException(
+                        $"mask の大きさ {maskImage.width}x{maskImage.height} が expected の " +
+                        $"{expectedImage.width}x{expectedImage.height} と違います。");
+                }
+
+                byte[] targetMask = BuildTargetMask(maskImage.GetPixels32());
+                string comparison = CompareImages(expectedImage, actualImage, targetMask, out bool pass);
+                Color32[] expectedPixels = expectedImage.GetPixels32();
+                Color32 background = ResolveBackgroundColour(expectedPixels, targetMask);
+                OmniObservationReport expectedEvidence = OmniObservationPreconditions.EvaluateImage(
+                    observer,
+                    OmniObservationPreconditions.MeasureImage(
+                        expectedPixels, targetMask, background, BackgroundChannelThreshold),
+                    1);
+                string actualEvidence = actualImage.width == maskImage.width &&
+                    actualImage.height == maskImage.height
+                    ? OmniObservationPreconditions.MeasureImage(
+                        actualImage.GetPixels32(), targetMask, background, BackgroundChannelThreshold)
+                        .nonBackgroundPixels.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    : "not-measured";
+                OmniObservationReport report = OmniObservationPreconditions.Combine(
+                    expectedEvidence, pass, comparison);
+                if (report.Outcome == OmniObservationOutcome.Unavailable)
+                {
+                    report.detail = comparison + "; " + report.detail;
+                }
+                report.detail += string.Format(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    ", background={0}:{1}:{2}, actualNonBackgroundInMask={3}",
+                    background.r,
+                    background.g,
+                    background.b,
+                    actualEvidence);
+                return report;
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(expectedImage);
+                UnityEngine.Object.DestroyImmediate(actualImage);
+                UnityEngine.Object.DestroyImmediate(maskImage);
+            }
+        }
+
+        // 背景色と RGB のいずれかが比較の許容（2/255）を超えて違う画素を、背景以外と数えます。
+        private const int BackgroundChannelThreshold = 3;
+
+        // targetMask が null なら全画素、あれば mask の中の画素だけを数え、その画素数に対する差分率で判定します。
+        private static string CompareImages(
+            Texture2D expectedImage, Texture2D actualImage, byte[] targetMask, out bool pass)
+        {
+            if (expectedImage.width != actualImage.width ||
+                expectedImage.height != actualImage.height)
+            {
+                pass = false;
+                return $"Scene View image compare: pass=false, reason=size, expected={expectedImage.width}x{expectedImage.height}, actual={actualImage.width}x{actualImage.height}";
+            }
+
+            Color32[] expectedPixels = expectedImage.GetPixels32();
+            Color32[] actualPixels = actualImage.GetPixels32();
+            int differentPixels = 0;
+            int comparedPixels = 0;
+            for (int i = 0; i < expectedPixels.Length; i++)
+            {
+                if (targetMask != null && targetMask[i] == 0)
+                {
+                    continue;
+                }
+
+                comparedPixels++;
+                if (ChannelDifferenceExceedsTolerance(expectedPixels[i], actualPixels[i]))
+                {
+                    differentPixels++;
+                }
+            }
+
+            double ratio = comparedPixels > 0
+                ? differentPixels / (double)comparedPixels
+                : 0.0;
+            pass = ratio <= 0.0001;
+            var report = new StringBuilder(256);
+            report.Append("Scene View image compare: pass=").Append(pass ? "true" : "false");
+            report.Append(", expected=").Append(expectedImage.width).Append('x').Append(expectedImage.height);
+            report.Append(", differentPixels=").Append(differentPixels);
+            report.Append(targetMask != null ? ", maskPixels=" : ", totalPixels=").Append(comparedPixels);
+            report.Append(", ratio=").Append(ratio.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+            report.Append(", channelTolerance=2/255");
+            report.Append(", edgeBandOnly=not-evaluated");
+            return report.ToString();
+        }
+
+        private static byte[] BuildTargetMask(Color32[] maskPixels)
+        {
+            var mask = new byte[maskPixels.Length];
+            for (int index = 0; index < maskPixels.Length; index++)
+            {
+                Color32 pixel = maskPixels[index];
+                mask[index] = (byte)(Math.Max(pixel.r, Math.Max(pixel.g, pixel.b)) >= 128 ? 1 : 0);
+            }
+
+            return mask;
+        }
+
+        /// <summary>mask の外（無ければ画像全体）で最も多い RGB を背景色として返します。</summary>
+        internal static Color32 ResolveBackgroundColour(Color32[] pixels, byte[] targetMask)
+        {
+            System.Collections.Generic.Dictionary<int, int> counts =
+                CountColours(pixels, targetMask, includeTargets: false);
+            if (counts.Count == 0)
+            {
+                counts = CountColours(pixels, targetMask, includeTargets: true);
+            }
+
+            int bestKey = 0;
+            int bestCount = -1;
+            foreach (System.Collections.Generic.KeyValuePair<int, int> pair in counts)
+            {
+                if (pair.Value > bestCount || (pair.Value == bestCount && pair.Key < bestKey))
+                {
+                    bestKey = pair.Key;
+                    bestCount = pair.Value;
+                }
+            }
+
+            return new Color32((byte)(bestKey >> 16), (byte)(bestKey >> 8), (byte)bestKey, 255);
+        }
+
+        private static System.Collections.Generic.Dictionary<int, int> CountColours(
+            Color32[] pixels, byte[] targetMask, bool includeTargets)
+        {
+            var counts = new System.Collections.Generic.Dictionary<int, int>();
+            for (int index = 0; index < pixels.Length; index++)
+            {
+                if (!includeTargets && targetMask != null && targetMask[index] != 0)
+                {
+                    continue;
+                }
+
+                Color32 pixel = pixels[index];
+                int key = (pixel.r << 16) | (pixel.g << 8) | pixel.b;
+                counts.TryGetValue(key, out int count);
+                counts[key] = count + 1;
+            }
+
+            return counts;
         }
 
         private static bool ChannelDifferenceExceedsTolerance(Color32 expected, Color32 actual)

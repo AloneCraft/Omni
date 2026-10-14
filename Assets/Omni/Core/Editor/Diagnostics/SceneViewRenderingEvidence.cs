@@ -164,6 +164,12 @@ namespace Omni.Editor.Diagnostics
             public string inputEvidence = "NotRun";
             public string productInvariant = "NotRun";
             public string restoration = "NotRun";
+
+            /// <summary>観測の結果（Passed／Failed／Unavailable）です。完了するまでは NotRun です。</summary>
+            public string outcome = "NotRun";
+
+            /// <summary>観測を無効にした理由（<see cref="OmniObservationReason"/> の名前）です。</summary>
+            public string[] reasons = Array.Empty<string>();
         }
 
         [Serializable]

@@ -33,6 +33,9 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [TestCase("editor-state", true)]
+        [TestCase("observation-preconditions", true)]
+        [TestCase("observation-preconditions:Assets/A.unity|require-foreground", true)]
+        [TestCase("observation-preconditionsX", false)]
         [TestCase("refresh", false)]
         [TestCase("capture-lighting-terminal-shadow-isolation", false)]
         [TestCase("", false)]

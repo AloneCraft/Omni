@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
 using NUnit.Framework;
+using Omni.Editor.Diagnostics;
 using UnityEditor;
 using UnityEditor.TestTools.TestRunner.Api;
 
@@ -31,7 +33,9 @@ namespace Omni.Editor.Manager.Tests
         private MethodInfo m_GetPerformanceBenchmarkSceneName;
         private MethodInfo m_GetSuiteTestResultsPath;
         private MethodInfo m_HasPendingTestRequest;
-        private MethodInfo m_IsTestRunSuccessful;
+        private MethodInfo m_ReadStoredActiveTestFilters;
+        private MethodInfo m_WriteStoredActiveTestFilters;
+        private MethodInfo m_SetActiveTestFilters;
         private MethodInfo m_StartTests;
         private MethodInfo m_CanStartTestRunForSceneState;
         private FieldInfo m_ActiveTestRequestId;
@@ -44,6 +48,7 @@ namespace Omni.Editor.Manager.Tests
         private FieldInfo m_ResponsePathField;
         private string m_OriginalRequestId;
         private string m_OriginalSuiteKey;
+        private string m_OriginalStoredFilters;
         private string m_ResponsePath;
         private string m_ResponseWrittenByTestRequestId;
         private bool m_HadOriginalResponse;
@@ -89,8 +94,12 @@ namespace Omni.Editor.Manager.Tests
                 "GetSuiteTestResultsPath", flags);
             m_HasPendingTestRequest = m_AutomationType.GetMethod(
                 "HasPendingTestRequest", flags);
-            m_IsTestRunSuccessful = m_AutomationType.GetMethod(
-                "IsTestRunSuccessful", flags);
+            m_ReadStoredActiveTestFilters = m_AutomationType.GetMethod(
+                "ReadStoredActiveTestFilters", flags);
+            m_WriteStoredActiveTestFilters = m_AutomationType.GetMethod(
+                "WriteStoredActiveTestFilters", flags);
+            m_SetActiveTestFilters = m_AutomationType.GetMethod(
+                "SetActiveTestFilters", flags);
             m_StartTests = m_AutomationType.GetMethod("StartTests", flags);
             m_CanStartTestRunForSceneState = m_AutomationType.GetMethod(
                 "CanStartTestRunForSceneState", flags);
@@ -123,7 +132,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsNotNull(m_GetPerformanceBenchmarkSceneName);
             Assert.IsNotNull(m_GetSuiteTestResultsPath);
             Assert.IsNotNull(m_HasPendingTestRequest);
-            Assert.IsNotNull(m_IsTestRunSuccessful);
+            Assert.IsNotNull(m_ReadStoredActiveTestFilters);
+            Assert.IsNotNull(m_WriteStoredActiveTestFilters);
+            Assert.IsNotNull(m_SetActiveTestFilters);
             Assert.IsNotNull(m_StartTests);
             Assert.IsNotNull(m_CanStartTestRunForSceneState);
             Assert.IsNotNull(m_ActiveTestRequestId);
@@ -136,6 +147,8 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsNotNull(m_ResponsePathField);
             m_OriginalRequestId = ReadActiveTestRequestId();
             m_OriginalSuiteKey = ReadActiveTestSuiteKey();
+            // このテストを走らせている要求のテスト名フィルターも、要求IDと同じく退避して戻します。
+            m_OriginalStoredFilters = (string)m_ReadStoredActiveTestFilters.Invoke(null, null);
             m_ResponsePath = (string)m_ResponsePathField.GetValue(null);
             m_HadOriginalResponse = File.Exists(m_ResponsePath);
             m_OriginalResponseBytes = m_HadOriginalResponse
@@ -157,6 +170,8 @@ namespace Omni.Editor.Manager.Tests
                     m_SetActiveTestRequest?.Invoke(
                         null, new object[] { m_OriginalRequestId, m_OriginalSuiteKey });
                 }
+                m_WriteStoredActiveTestFilters?.Invoke(
+                    null, new object[] { m_OriginalStoredFilters ?? string.Empty });
             }
             finally
             {
@@ -235,6 +250,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(response, Does.StartWith(delayedRequestId + "|ERROR"));
             Assert.That(response, Does.Contain(activeRequestId));
             Assert.That(response, Does.Contain("was not started because test request"));
+            string marker = response.Split('\n')[1];
+            Assert.That(marker, Does.StartWith("omni-observation-outcome=Unavailable; reasons="));
+            Assert.That(marker, Does.Contain("TestRunActive"));
         }
 
         /// <summary>
@@ -309,15 +327,373 @@ namespace Omni.Editor.Manager.Tests
         {
             const string xml =
                 "<test-run result=\"Passed\" passed=\"19\" failed=\"0\" " +
-                "skipped=\"0\" inconclusive=\"0\" duration=\"1.25\" />";
-            object[] arguments = { xml, false, null };
+                "skipped=\"0\" inconclusive=\"0\" duration=\"1.25\">" +
+                "<test-suite type=\"TestFixture\" fullname=\"Omni.A.Tests.Fixture\">" +
+                "<test-case fullname=\"Omni.A.Tests.Fixture.Method\" result=\"Passed\" />" +
+                "</test-suite></test-run>";
+            object[] arguments = { xml, null, null, null };
 
             bool parsed = (bool)m_TryBuildTestResultResponse.Invoke(null, arguments);
 
             Assert.That(parsed, Is.True);
-            Assert.That((bool)arguments[1], Is.True);
-            Assert.That((string)arguments[2], Does.Contain("passed=19, failed=0"));
-            Assert.That((string)arguments[2], Does.Contain("duration=1.250s"));
+            var report = (OmniObservationReport)arguments[2];
+            Assert.That(report.Outcome, Is.EqualTo(OmniObservationOutcome.Passed));
+            Assert.That((string)arguments[3], Does.StartWith(
+                "omni-observation-outcome=Passed; reasons=none\n"));
+            Assert.That((string)arguments[3], Does.Contain("passed=19, failed=0"));
+            Assert.That((string)arguments[3], Does.Contain("duration=1.250s"));
+        }
+
+        /// <summary>
+        /// 0件のNUnit XMLは、失敗0件でも成功にせず、Unavailable（ZeroTests）として応答します。
+        /// </summary>
+        [Test]
+        public void CompletedTestResultsXml_ZeroTotal_ReturnsUnavailableMarker()
+        {
+            const string xml =
+                "<test-run result=\"Passed\" total=\"0\" passed=\"0\" failed=\"0\" " +
+                "skipped=\"0\" inconclusive=\"0\" duration=\"0.01\" />";
+            object[] arguments =
+            {
+                xml, new[] { "Omni.Editor.Manager.Tests.DoesNotExistTests" }, null, null,
+            };
+
+            bool parsed = (bool)m_TryBuildTestResultResponse.Invoke(null, arguments);
+
+            Assert.That(parsed, Is.True);
+            var report = (OmniObservationReport)arguments[2];
+            Assert.That(report.Outcome, Is.EqualTo(OmniObservationOutcome.Unavailable));
+            Assert.That(report.reasons, Does.Contain("ZeroTests"));
+            Assert.That((string)arguments[3], Does.StartWith(
+                "omni-observation-outcome=Unavailable; reasons=ZeroTests,UnmatchedTestFilter\n"));
+        }
+
+        /// <summary>
+        /// 要求した名前に一致して実行された節点が無ければ、他のテストが合格していても Unavailable です。
+        /// [TestCase(TestName=...)] の子の名前が親メソッド名で始まらなくても、親の節点の完全名で一致します。
+        /// </summary>
+        [Test]
+        public void CompletedTestResultsXml_RequestedFilterAbsent_ReturnsUnavailableUnmatchedTestFilter()
+        {
+            const string xml =
+                "<test-run result=\"Passed\" passed=\"2\" failed=\"0\" " +
+                "skipped=\"1\" inconclusive=\"0\" duration=\"0.5\">" +
+                "<test-suite type=\"TestFixture\" fullname=\"Omni.A.Tests.Fixture\">" +
+                "<test-suite type=\"ParameterizedMethod\" fullname=\"Omni.A.Tests.Fixture.Method\">" +
+                "<test-case fullname=\"Omni.A.Tests.Fixture.NamedCase\" result=\"Passed\" />" +
+                "</test-suite>" +
+                "<test-case fullname=\"Omni.A.Tests.Fixture.Ignored\" result=\"Skipped\" />" +
+                "<test-case fullname=\"Omni.A.Tests.Fixture.Other\" result=\"Passed\" />" +
+                "</test-suite></test-run>";
+            object[] matched = { xml, new[] { "Omni.A.Tests.Fixture.Method" }, null, null };
+            object[] absent = { xml, new[] { "Omni.A.Tests.Fixture.Renamed" }, null, null };
+            object[] skippedOnly = { xml, new[] { "Omni.A.Tests.Fixture.Ignored" }, null, null };
+
+            Assert.That((bool)m_TryBuildTestResultResponse.Invoke(null, matched), Is.True);
+            Assert.That((bool)m_TryBuildTestResultResponse.Invoke(null, absent), Is.True);
+            Assert.That((bool)m_TryBuildTestResultResponse.Invoke(null, skippedOnly), Is.True);
+
+            Assert.That(
+                ((OmniObservationReport)matched[2]).Outcome,
+                Is.EqualTo(OmniObservationOutcome.Passed));
+            var absentReport = (OmniObservationReport)absent[2];
+            Assert.That(absentReport.Outcome, Is.EqualTo(OmniObservationOutcome.Unavailable));
+            Assert.That(absentReport.reasons, Is.EqualTo(new[] { "UnmatchedTestFilter" }));
+            Assert.That((string)absent[3], Does.Contain("unmatched=Omni.A.Tests.Fixture.Renamed"));
+            Assert.That(
+                ((OmniObservationReport)skippedOnly[2]).Outcome,
+                Is.EqualTo(OmniObservationOutcome.Unavailable));
+        }
+
+        private sealed class FakeResultNode
+        {
+            public FakeResultNode(
+                string fullName, bool isTestCase, TestStatus status, params FakeResultNode[] children)
+            {
+                FullName = fullName;
+                IsTestCase = isTestCase;
+                Status = status;
+                Children = children.Length > 0 ? children : null;
+            }
+
+            public string FullName { get; }
+            public bool IsTestCase { get; }
+            public TestStatus Status { get; }
+            public FakeResultNode[] Children { get; }
+        }
+
+        /// <summary>
+        /// テストの完了の主経路（ITestResultAdaptor の木）は、XML の経路と同じ規則で節点を集めます。test case は
+        /// 合格か不合格のときだけ 1 件の実行で、suite は配下の合計です。子の無い suite と skip だけの節点は 0 件なので、
+        /// その名前の要求は一致しません。
+        /// </summary>
+        [Test]
+        public void CollectTestNodeTree_CountsExecutedCasesPerNode()
+        {
+            MethodInfo collect = m_AutomationType.GetMethod(
+                "CollectTestNodeTree", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(collect, Is.Not.Null);
+            var tree = new FakeResultNode(
+                "Omni.A.Tests",
+                false,
+                TestStatus.Failed,
+                new FakeResultNode(
+                    "Omni.A.Tests.Fixture",
+                    false,
+                    TestStatus.Failed,
+                    new FakeResultNode(
+                        "Omni.A.Tests.Fixture.Method",
+                        false,
+                        TestStatus.Failed,
+                        new FakeResultNode("Omni.A.Tests.Fixture.NamedCase", true, TestStatus.Passed),
+                        new FakeResultNode("Omni.A.Tests.Fixture.FailedCase", true, TestStatus.Failed)),
+                    new FakeResultNode("Omni.A.Tests.Fixture.Ignored", true, TestStatus.Skipped),
+                    new FakeResultNode("Omni.A.Tests.Fixture.Empty", false, TestStatus.Passed)));
+            var nodes = new List<OmniTestNode>();
+
+            int executed = (int)collect.MakeGenericMethod(typeof(FakeResultNode)).Invoke(
+                null,
+                new object[]
+                {
+                    tree,
+                    new Func<FakeResultNode, bool>(node => node.IsTestCase),
+                    new Func<FakeResultNode, bool>(node =>
+                        node.Status == TestStatus.Passed || node.Status == TestStatus.Failed),
+                    new Func<FakeResultNode, IEnumerable<FakeResultNode>>(node => node.Children),
+                    new Func<FakeResultNode, string>(node => node.FullName),
+                    nodes,
+                });
+
+            Assert.That(executed, Is.EqualTo(2));
+            var executedByName = nodes.ToDictionary(node => node.fullName, node => node.executedLeafCount);
+            Assert.That(executedByName.Count, Is.EqualTo(7));
+            Assert.That(executedByName["Omni.A.Tests"], Is.EqualTo(2));
+            Assert.That(executedByName["Omni.A.Tests.Fixture"], Is.EqualTo(2));
+            Assert.That(executedByName["Omni.A.Tests.Fixture.Method"], Is.EqualTo(2));
+            Assert.That(executedByName["Omni.A.Tests.Fixture.NamedCase"], Is.EqualTo(1));
+            Assert.That(executedByName["Omni.A.Tests.Fixture.FailedCase"], Is.EqualTo(1));
+            Assert.That(executedByName["Omni.A.Tests.Fixture.Ignored"], Is.EqualTo(0));
+            Assert.That(executedByName["Omni.A.Tests.Fixture.Empty"], Is.EqualTo(0));
+            Assert.That(
+                OmniObservationPreconditions.IsFilterMatched("Omni.A.Tests.Fixture.Method", nodes),
+                Is.True);
+            Assert.That(
+                OmniObservationPreconditions.IsFilterMatched("Omni.A.Tests.Fixture.Ignored", nodes),
+                Is.False);
+            Assert.That(
+                OmniObservationPreconditions.IsFilterMatched("Omni.A.Tests.Fixture.Empty", nodes),
+                Is.False);
+            Assert.That(
+                OmniObservationPreconditions.IsFilterMatched("Omni.A.Tests.Fix", nodes),
+                Is.False);
+        }
+
+        /// <summary>
+        /// テスト名フィルターは要求IDと組で保存し、別の要求IDからは読みません（filters-unknown）。
+        /// </summary>
+        [Test]
+        public void ActiveTestFilters_AreBoundToTheirRequestId()
+        {
+            const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+            MethodInfo tryGetFilters = m_AutomationType.GetMethod("TryGetActiveTestFilters", flags);
+            Assert.That(tryGetFilters, Is.Not.Null);
+            m_SetActiveTestRequestId.Invoke(null, new object[] { "omni-open-editor-filter-owner" });
+            m_SetActiveTestFilters.Invoke(null, new object[]
+            {
+                "omni-open-editor-filter-owner",
+                new[] { "Omni.A.Tests.Fixture", "Omni.B.Tests" },
+            });
+
+            object[] owned = { null };
+            bool ownedFound = (bool)tryGetFilters.Invoke(null, owned);
+            m_SetActiveTestRequestId.Invoke(null, new object[] { "omni-open-editor-filter-other" });
+            object[] other = { null };
+            bool otherFound = (bool)tryGetFilters.Invoke(null, other);
+            m_ClearActiveTestRequestId.Invoke(null, null);
+
+            Assert.That(ownedFound, Is.True);
+            Assert.That(
+                (string[])owned[0],
+                Is.EqualTo(new[] { "Omni.A.Tests.Fixture", "Omni.B.Tests" }));
+            Assert.That(otherFound, Is.False);
+            Assert.That((string)m_ReadStoredActiveTestFilters.Invoke(null, null), Is.Empty,
+                "要求IDの解放と同時にフィルターも消します。");
+        }
+
+        [TestCase("observation-preconditions", true, 0, false)]
+        [TestCase("observation-preconditions:Assets/A.unity|Packages/com.x/B.unity", true, 2, false)]
+        [TestCase("observation-preconditions:require-foreground", true, 0, true)]
+        [TestCase("observation-preconditions:Assets/A.unity|require-foreground", true, 1, true)]
+        [TestCase("observation-preconditions:", false, 0, false)]
+        [TestCase("observation-preconditions:Assets/A.prefab", false, 0, false)]
+        [TestCase("observation-preconditions:C:/A.unity", false, 0, false)]
+        [TestCase("observation-preconditions:Assets/A.unity||Assets/B.unity", false, 0, false)]
+        [TestCase("editor-state", false, 0, false)]
+        public void ObservationPreconditionsArgument_ParsesScenePathsAndRequireForeground(
+            string command, bool expectedValid, int expectedScenes, bool expectedForeground)
+        {
+            const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+            MethodInfo parse = m_AutomationType.GetMethod(
+                "TryParseObservationPreconditionsArgument", flags);
+            Assert.That(parse, Is.Not.Null);
+            object[] arguments = { command, null, false, null };
+
+            bool valid = (bool)parse.Invoke(null, arguments);
+
+            Assert.That(valid, Is.EqualTo(expectedValid), (string)arguments[3]);
+            Assert.That(((string[])arguments[1]).Length, Is.EqualTo(expectedScenes));
+            Assert.That((bool)arguments[2], Is.EqualTo(expectedForeground));
+            if (!expectedValid)
+            {
+                Assert.That((string)arguments[3], Is.Not.Empty);
+            }
+        }
+
+        /// <summary>
+        /// 実行中のEditorを読むだけで、存在しないSceneを期待するとExpectedSceneMissingのUnavailableを返し、
+        /// 本文の1行目がマーカー、2行目以降が報告のJSONになることを固定します。
+        /// </summary>
+        [Test]
+        public void ObservationPreconditionsCommand_ReportsMarkerAndJson()
+        {
+            const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+            MethodInfo report = m_AutomationType.GetMethod("ReportObservationPreconditions", flags);
+            Assert.That(report, Is.Not.Null);
+            const string requestId = "omni-open-editor-observation-preconditions-regression";
+            m_ResponseWrittenByTestRequestId = requestId;
+
+            report.Invoke(null, new object[]
+            {
+                requestId,
+                "observation-preconditions:Assets/Omni/NonExistent.unity",
+                false,
+            });
+
+            string response = File.ReadAllText(m_ResponsePath).Replace("\r", string.Empty);
+            string[] lines = response.Split(new[] { '\n' }, 3);
+            Assert.That(lines.Length, Is.EqualTo(3), response);
+            Assert.That(lines[0], Is.EqualTo(requestId + "|ERROR"));
+            Assert.That(OmniObservationReport.TryParseMarkerLine(
+                lines[1], out OmniObservationOutcome outcome, out string[] reasons), Is.True, lines[1]);
+            Assert.That(outcome, Is.EqualTo(OmniObservationOutcome.Unavailable));
+            Assert.That(reasons, Does.Contain("ExpectedSceneMissing"));
+            Assert.That(
+                OmniObservationReport.TryFromJson(lines[2], out OmniObservationReport parsed),
+                Is.True,
+                lines[2]);
+            Assert.That(parsed.reasons, Is.EqualTo(reasons));
+            Assert.That(parsed.environment.loadedScenePaths, Is.Not.Null);
+        }
+
+        /// <summary>
+        /// mask 付きの compare-sceneview は、背景だけの比較を Unavailable のマーカー付き ERROR で返します
+        /// （Unity の中で応答を作る経路まで通します）。
+        /// </summary>
+        [Test]
+        public void CompareSceneViewCommand_WithBackgroundOnlyMask_ReportsUnavailableMarker()
+        {
+            const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+            MethodInfo respond = m_AutomationType.GetMethod("RespondToCompareSceneView", flags);
+            Assert.That(respond, Is.Not.Null);
+            string directory = Path.Combine(
+                Path.GetTempPath(), "OmniCompareSceneView-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                string blank = WriteSolidPng(Path.Combine(directory, "blank.png"), new UnityEngine.Color32(49, 77, 121, 255));
+                string mask = WriteSolidPng(Path.Combine(directory, "mask.png"), new UnityEngine.Color32(255, 255, 255, 255));
+                const string requestId = "omni-open-editor-compare-sceneview-mask-regression";
+                m_ResponseWrittenByTestRequestId = requestId;
+
+                respond.Invoke(null, new object[]
+                {
+                    requestId,
+                    "compare-sceneview:" + blank + "|" + blank + "|" + mask,
+                });
+
+                string response = File.ReadAllText(m_ResponsePath).Replace("\r", string.Empty);
+                string[] lines = response.Split(new[] { '\n' }, 3);
+                Assert.That(lines[0], Is.EqualTo(requestId + "|ERROR"), response);
+                Assert.That(OmniObservationReport.TryParseMarkerLine(
+                    lines[1], out OmniObservationOutcome outcome, out string[] reasons), Is.True, lines[1]);
+                Assert.That(outcome, Is.EqualTo(OmniObservationOutcome.Unavailable));
+                Assert.That(reasons, Does.Contain(nameof(OmniObservationReason.BackgroundOnly)));
+            }
+            finally
+            {
+                Directory.Delete(directory, true);
+            }
+        }
+
+        private static string WriteSolidPng(string path, UnityEngine.Color32 colour)
+        {
+            var texture = new UnityEngine.Texture2D(4, 4, UnityEngine.TextureFormat.RGBA32, false, false);
+            try
+            {
+                var pixels = new UnityEngine.Color32[16];
+                for (int index = 0; index < pixels.Length; index++)
+                {
+                    pixels[index] = colour;
+                }
+                texture.SetPixels32(pixels);
+                texture.Apply(false, false);
+                File.WriteAllBytes(path, UnityEngine.ImageConversion.EncodeToPNG(texture));
+                return path;
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(texture);
+            }
+        }
+
+        /// <summary>
+        /// 外部ランナーが応答の1行目のマーカーを読み、終了コード0/1/2を返す契約を文字列で固定します。
+        /// Tools は git 追跡外なので、clone や worktree ではこのテストは失敗します（既存の ps1 契約テストと同じ前提）。
+        /// </summary>
+        [Test]
+        public void OpenEditorCommandPowerShell_ParsesObservationMarkerAndExitsWithOutcome()
+        {
+            string projectRoot = Path.GetDirectoryName(UnityEngine.Application.dataPath);
+            string helper = File.ReadAllText(Path.Combine(
+                projectRoot, "Tools", "OmniObservationOutcome.ps1"));
+            foreach (string scriptName in new[]
+                     {
+                         "Invoke-OmniOpenEditorCommand.ps1",
+                         "Invoke-OmniGalaxyExternalInput.ps1",
+                     })
+            {
+                string script = File.ReadAllText(Path.Combine(projectRoot, "Tools", scriptName));
+                StringAssert.Contains(
+                    ". (Join-Path $PSScriptRoot 'OmniObservationOutcome.ps1')", script, scriptName);
+                StringAssert.Contains("ConvertFrom-OmniAutomationResponse", script, scriptName);
+                StringAssert.Contains("exit $parsed.ExitCode", script, scriptName);
+            }
+
+            string command = File.ReadAllText(Path.Combine(
+                projectRoot, "Tools", "Invoke-OmniOpenEditorCommand.ps1"));
+            StringAssert.Contains("'observation-preconditions'", command);
+            StringAssert.Contains("RequestNotAccepted", command);
+            StringAssert.Contains("function ConvertFrom-OmniAutomationResponse", helper);
+            StringAssert.Contains("function Get-OmniAggregateExitCode", helper);
+            StringAssert.Contains("omni-observation-outcome=", helper);
+        }
+
+        /// <summary>
+        /// 一括実行のランナーが、0件・未実行・名前の不一致を合格にせず、集計の終了コードを返すことを固定します。
+        /// </summary>
+        [Test]
+        public void RunTestsPowerShell_TreatsZeroTotalAsUnavailable()
+        {
+            string projectRoot = Path.GetDirectoryName(UnityEngine.Application.dataPath);
+            string script = File.ReadAllText(Path.Combine(projectRoot, "Tools", "run_tests.ps1"));
+
+            StringAssert.Contains(". (Join-Path $PSScriptRoot 'OmniObservationOutcome.ps1')", script);
+            StringAssert.Contains("Get-OmniAggregateExitCode", script);
+            StringAssert.Contains("ZeroTests", script);
+            StringAssert.Contains("NoTestExecuted", script);
+            StringAssert.Contains("UnmatchedTestFilter", script);
+            StringAssert.Contains("NoNewResult", script);
+            StringAssert.Contains("exit $aggregateExitCode", script);
         }
 
         /// <summary>
@@ -889,15 +1265,6 @@ namespace Omni.Editor.Manager.Tests
                 null, new object[] { suiteKey });
 
             Assert.That(Path.GetFileName(path), Is.EqualTo(expectedFileName));
-        }
-
-        [TestCase(0, true)]
-        [TestCase(1, false)]
-        public void TestRunSuccess_IsDecidedByTheFailureCount(int failed, bool expected)
-        {
-            bool succeeded = (bool)m_IsTestRunSuccessful.Invoke(null, new object[] { failed });
-
-            Assert.That(succeeded, Is.EqualTo(expected));
         }
 
         /// <summary>

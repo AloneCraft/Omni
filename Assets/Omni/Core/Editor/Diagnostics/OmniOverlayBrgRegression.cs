@@ -28,11 +28,31 @@ namespace Omni.Editor.Diagnostics
         public static void Begin(Action<bool, string> completion)
         {
             SceneView view = SceneView.lastActiveSceneView;
-            if (s_Running || view?.camera == null ||
-                EditorSceneManager.GetActiveScene().name != "LogicalOriginalTransform" ||
-                !Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view, out var originalEye))
+            Omni.Logical.Position3 originalEye = default;
+            // 観測の前提が崩れている場合は、例外（Failed と区別できない）ではなく Unavailable の完了を返します。
+            var reasons = new List<OmniObservationReason>();
+            if (s_Running)
             {
-                throw new InvalidOperationException("LogicalOriginalTransformのScene Viewが必要です。");
+                reasons.Add(OmniObservationReason.ObservationAlreadyRunning);
+            }
+            if (EditorSceneManager.GetActiveScene().name != "LogicalOriginalTransform")
+            {
+                reasons.Add(OmniObservationReason.UnsupportedScene);
+            }
+            if (view?.camera == null)
+            {
+                reasons.Add(OmniObservationReason.SceneViewUnavailable);
+            }
+            if (reasons.Count > 0)
+            {
+                CompleteUnavailable(completion, "LogicalOriginalTransformのScene Viewが必要です。", reasons);
+                return;
+            }
+            // Scene View がある状態で論理の視点を読めないのは、前提の崩れではなく製品の失敗です。
+            if (!Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view, out originalEye))
+            {
+                completion?.Invoke(false, "Scene Viewの論理の視点を読めませんでした。");
+                return;
             }
 
             var state = OmniViewStateRegistry.GetOrCreate(view);
@@ -200,11 +220,13 @@ namespace Omni.Editor.Diagnostics
                 }
             }
 
+            // LogicalOriginalTransform の fixture には有効な RadialCamera が必ずあります。解決できないのは前提の崩れでは
+            // なく、fixture か製品の失敗です。
             if (gameCamera == null)
             {
                 s_Running = false;
-                throw new InvalidOperationException(
-                    "Scene Viewの設定元に使えるRadialCameraがシーン内にありません。");
+                completion?.Invoke(false, "Scene Viewの設定元に使えるRadialCameraがシーン内にありません。");
+                return;
             }
             state.WarpCameraOverride = gameCamera;
             state.ExploreFromSceneView = true;
@@ -253,10 +275,24 @@ namespace Omni.Editor.Diagnostics
         public static void BeginComparisonDisplay(Action<bool, string> completion)
         {
             SceneView view = SceneView.lastActiveSceneView;
-            if (s_Running || view?.camera == null ||
-                EditorSceneManager.GetActiveScene().name != "LogicalOriginalTransform")
+            // 観測の前提が崩れている場合は、例外（Failed と区別できない）ではなく Unavailable の完了を返します。
+            var reasons = new List<OmniObservationReason>();
+            if (s_Running)
             {
-                throw new InvalidOperationException("LogicalOriginalTransformのScene Viewが必要です。");
+                reasons.Add(OmniObservationReason.ObservationAlreadyRunning);
+            }
+            if (EditorSceneManager.GetActiveScene().name != "LogicalOriginalTransform")
+            {
+                reasons.Add(OmniObservationReason.UnsupportedScene);
+            }
+            if (view?.camera == null)
+            {
+                reasons.Add(OmniObservationReason.SceneViewUnavailable);
+            }
+            if (reasons.Count > 0)
+            {
+                CompleteUnavailable(completion, "LogicalOriginalTransformのScene Viewが必要です。", reasons);
+                return;
             }
 
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
@@ -510,6 +546,19 @@ namespace Omni.Editor.Diagnostics
 
                 throw;
             }
+        }
+
+        private static void CompleteUnavailable(
+            Action<bool, string> completion,
+            string message,
+            IReadOnlyList<OmniObservationReason> reasons)
+        {
+            OmniObservationReport report = OmniObservationReport.Create(
+                nameof(OmniOverlayBrgRegression),
+                OmniObservationOutcome.Unavailable,
+                reasons,
+                message);
+            completion?.Invoke(false, report.PrependMarker(message));
         }
 
         /// <summary>Scene Viewとは別の実Gameカメラを同じSRP/BRG経路で描画します。</summary>
