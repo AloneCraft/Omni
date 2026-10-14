@@ -16,3 +16,6 @@ MonoBehaviour:
   - sceneFolder: Assets/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/
     pipelineAsset: {fileID: 11400000, guid: 0eb332b17110d4c8788731961c962d13, type: 2}
     forwardPlusWhileLoaded: 1
+  - sceneFolder: Assets/Omni/Development/VirtualGeometry/Demo/
+    pipelineAsset: {fileID: 11400000, guid: 808b451406ca3024f97e2fcf489c9336, type: 2}
+    forwardPlusWhileLoaded: 0
