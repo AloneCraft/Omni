@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using UnityEngine;
 
 namespace Omni.EarthToMoon.Tests{
     /// <summary>
@@ -26,6 +27,32 @@ namespace Omni.EarthToMoon.Tests{
                 //初期化直後(階層0)は、葉の数が変わらなくても準備済みにしない(Play直後の粗いパッチで再生を始めない)
                 Assert.That(EarthToMoonDirector.SurfaceReady(0,16,"select",10),Is.False);
             }
+        }
+
+        [Test]
+        public void ShouldContinueConverging(){
+            //落ち着くまで、実時間の上限に達するまで続ける。上限に達したら未収束でも止める(Editorを固めない)
+            Assert.That(EarthToMoonDirector.ShouldContinueConverging(false,0),Is.True);
+            Assert.That(EarthToMoonDirector.ShouldContinueConverging(false,EarthToMoonDirector.LockstepFrameTimeoutSeconds-0.01),Is.True);
+            Assert.That(EarthToMoonDirector.ShouldContinueConverging(false,EarthToMoonDirector.LockstepFrameTimeoutSeconds),Is.False);
+            Assert.That(EarthToMoonDirector.ShouldContinueConverging(true,0),Is.False);
+        }
+
+        [Test]
+        public void RecordingLockstepTogglesWithoutSurfaces(){
+            //表面を持たないDirectorでも切り替えられ、二重の切り替えは何も変えず、切ると既定へ戻る(予算の上書きは表面がある場合だけ)
+            var host=new GameObject("EarthToMoonDirectorTests");
+            try{
+                var director=host.AddComponent<EarthToMoonDirector>();
+                Assert.That(director.RecordingLockstep,Is.False);
+                director.SetRecordingLockstep(true);
+                director.SetRecordingLockstep(true);
+                Assert.That(director.RecordingLockstep,Is.True);
+                Assert.That(director.LockstepFrames,Is.Zero);
+                Assert.That(director.LockstepLastSettled,Is.False);
+                director.SetRecordingLockstep(false);
+                Assert.That(director.RecordingLockstep,Is.False);
+            }finally{Object.DestroyImmediate(host);}
         }
     }
 }

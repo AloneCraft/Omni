@@ -40,6 +40,25 @@ namespace Omni.EarthToMoon{
         public const double WarmupBudgetMilliseconds=40,WarmupStableSeconds=2,WarmupTimeoutSeconds=30;
         /// <summary>要求階層までこの段数以内に細分化できれば、再生を始めます(浮いて見えたのは階層0〜2の数千km規模のパッチで、階層13では正しく乗った)。</summary>
         public const int WarmupLevelDeficit=4;
+        /// <summary>録画のロックステップ中に、1フレームの表面LODの収束を待つ実時間の上限(秒)と、その間の更新予算(ミリ秒)です。</summary>
+        public const double LockstepFrameTimeoutSeconds=5,LockstepBudgetMilliseconds=40;
+        private bool m_Lockstep;
+        private double m_LockstepMaxWaitSeconds,m_LockstepTotalWaitSeconds;
+        private int m_LockstepFrames,m_LockstepWaitedFrames,m_LockstepUnsettledFrames;
+        private bool m_LockstepLastSettled;
+        /// <summary>
+        /// 録画のロックステップ中はtrueです。毎フレーム、表面LODが落ち着くまで同じフレームの中で更新を繰り返してから描画されます
+        /// (Recorderは1フレーム1/60秒で進むので、待っても演出の時間は進まず、重複フレームも出ません)。
+        /// </summary>
+        public bool RecordingLockstep=>this.m_Lockstep;
+        /// <summary>ロックステップを始めてからの統計(総フレーム数、2回以上の更新が要ったフレーム数、上限で打ち切った未収束フレーム数、最長と合計の待ち秒)です。</summary>
+        public int LockstepFrames=>this.m_LockstepFrames;
+        public int LockstepWaitedFrames=>this.m_LockstepWaitedFrames;
+        public int LockstepUnsettledFrames=>this.m_LockstepUnsettledFrames;
+        public double LockstepMaxWaitSeconds=>this.m_LockstepMaxWaitSeconds;
+        public double LockstepTotalWaitSeconds=>this.m_LockstepTotalWaitSeconds;
+        /// <summary>直近のフレームで、地球と月の表面LODがどちらも落ち着いて終わったか。録画の開始前に先頭で収束したかの確認に使います。</summary>
+        public bool LockstepLastSettled=>this.m_LockstepLastSettled;
         /// <summary>再生開始前に、カメラに近い天体の表面LODが落ち着くのを待っている間はtrueです(演出は0秒で止まっています)。</summary>
         public bool WarmingUp=>this.m_WarmupStarted>=0;
         public bool Returning=>this.m_Returning;
@@ -90,6 +109,7 @@ namespace Omni.EarthToMoon{
         }
         private void OnDisable(){
             this.EndWarmup();
+            this.SetRecordingLockstep(false);
             if(Application.isPlaying&&this.m_FramePacingApplied){QualitySettings.vSyncCount=this.m_SavedVSync;Application.targetFrameRate=this.m_SavedFrameRate;this.m_FramePacingApplied=false;}
         }
         /// <summary>表示リフレッシュへ同期して60 FPS以上を優先し、同期不能時だけソフト制限を使います。</summary>
@@ -141,7 +161,8 @@ namespace Omni.EarthToMoon{
         /// 冒頭の降下中も粗いパッチのまま描かれて、地上ステーションが海の上に浮いて見えたため)。待機中だけ地球の更新予算を上げます。
         /// </summary>
         private bool BeginWarmup(){
-            if(this.WarmupLod()==null){return false;}
+            // 録画のロックステップ中は準備中の幕を録画に入れません。開始地点の収束は録画の開始前に、毎フレームの収束待ちで済ませます。
+            if(this.m_Lockstep||this.WarmupLod()==null){return false;}
             double now=UnityEngine.Time.realtimeSinceStartupAsDouble;
             this.m_WarmupStarted=now;this.m_WarmupLeaves=-1;this.m_WarmupLeavesSince=now;
             if(this.m_EarthSurface!=null){this.m_EarthSurface.OverrideUpdateBudget(WarmupBudgetMilliseconds);}
@@ -166,6 +187,8 @@ namespace Omni.EarthToMoon{
         private void EndWarmup(){
             if(this.m_WarmupStarted<0){return;}
             this.m_WarmupStarted=-1;
+            // 録画のロックステップは予算と補間なしの設定を自分で持つので、待機の終わりで戻しません。
+            if(this.m_Lockstep){return;}
             if(this.m_EarthSurface!=null){this.m_EarthSurface.OverrideUpdateBudget(null);}
             if(this.m_MoonSurface!=null){this.m_MoonSurface.OverrideUpdateBudget(null);}
             this.SetFastRefinement(false);
@@ -202,9 +225,65 @@ namespace Omni.EarthToMoon{
             if(this.m_Rig!=null){this.m_Rig.Apply(this.TimeSeconds,this.m_Definition.LunarPreview);}
         }
         private void LateUpdate(){
-            if(!Application.isPlaying||this.m_Timeline==null||this.m_Free||this.m_Returning){return;}
-            this.ApplyTimelineFallbackWhenBakeUnavailable();
-            if(this.m_Rig!=null){this.m_Rig.Apply(this.TimeSeconds,this.m_Definition.LunarPreview);}
+            if(!Application.isPlaying||this.m_Timeline==null){return;}
+            if(!this.m_Free&&!this.m_Returning){
+                this.ApplyTimelineFallbackWhenBakeUnavailable();
+                if(this.m_Rig!=null){this.m_Rig.Apply(this.TimeSeconds,this.m_Definition.LunarPreview);}
+            }
+            if(this.m_Lockstep){this.ConvergeSurfaces();}
+        }
+
+        /// <summary>
+        /// 録画のロックステップを切り替えます。入ると準備中の待機を終え、地球と月の更新予算をLockstepBudgetMillisecondsへ上げ、
+        /// 補間なしの細分化(FastRefinement)にして統計を0へ戻します。切ると既定の予算と補間へ戻します。
+        /// </summary>
+        public void SetRecordingLockstep(bool enabled){
+            if(this.m_Lockstep==enabled){return;}
+            this.m_Lockstep=enabled;
+            if(enabled){
+                this.EndWarmup();
+                this.ResetLockstepStats();
+                if(this.m_EarthSurface!=null){this.m_EarthSurface.OverrideUpdateBudget(LockstepBudgetMilliseconds);}
+                if(this.m_MoonSurface!=null){this.m_MoonSurface.OverrideUpdateBudget(LockstepBudgetMilliseconds);}
+                this.SetFastRefinement(true);
+                return;
+            }
+            if(this.m_EarthSurface!=null){this.m_EarthSurface.OverrideUpdateBudget(null);}
+            if(this.m_MoonSurface!=null){this.m_MoonSurface.OverrideUpdateBudget(null);}
+            this.SetFastRefinement(false);
+        }
+
+        /// <summary>ロックステップの統計を0へ戻します。録画の開始位置で先に収束させた後、本編の録画の分だけを数えるために使います。</summary>
+        public void ResetLockstepStats(){
+            this.m_LockstepFrames=0;this.m_LockstepWaitedFrames=0;this.m_LockstepUnsettledFrames=0;
+            this.m_LockstepMaxWaitSeconds=0;this.m_LockstepTotalWaitSeconds=0;this.m_LockstepLastSettled=false;
+        }
+
+        /// <summary>1フレームの収束待ちを続けるか。落ち着いたか、実時間の上限に達したら止めます。</summary>
+        public static bool ShouldContinueConverging(bool settled,double elapsedSeconds)=>!settled&&elapsedSeconds<LockstepFrameTimeoutSeconds;
+
+        /// <summary>
+        /// 姿勢を適用した後(LateUpdate)に、地球と月の表面LODの更新を、どちらも落ち着くまで同じフレームの中で繰り返します。
+        /// 上限(LockstepFrameTimeoutSeconds)に達したら未収束として数え、そのフレームは現状のまま描画します。
+        /// </summary>
+        private void ConvergeSurfaces(){
+            PlanetSurfaceLod earth=null,moon=null;
+            if(this.m_EarthSurface!=null&&this.m_EarthSurface.isActiveAndEnabled){earth=this.m_EarthSurface.GetComponent<PlanetSurfaceLod>();}
+            if(this.m_MoonSurface!=null&&this.m_MoonSurface.isActiveAndEnabled){moon=this.m_MoonSurface.Lod;}
+            double started=UnityEngine.Time.realtimeSinceStartupAsDouble,elapsed=0;
+            int ticks=0;bool settled;
+            do{
+                if(earth!=null){earth.Tick();}
+                if(moon!=null){moon.Tick();}
+                ticks++;
+                settled=(earth==null||earth.IsSettled)&&(moon==null||moon.IsSettled);
+                elapsed=UnityEngine.Time.realtimeSinceStartupAsDouble-started;
+            }while(ShouldContinueConverging(settled,elapsed));
+            this.m_LockstepFrames++;
+            this.m_LockstepLastSettled=settled;
+            if(ticks>1){this.m_LockstepWaitedFrames++;this.m_LockstepTotalWaitSeconds+=elapsed;}
+            if(elapsed>this.m_LockstepMaxWaitSeconds){this.m_LockstepMaxWaitSeconds=elapsed;}
+            if(!settled){this.m_LockstepUnsettledFrames++;}
         }
         /// <summary>PoseBakeが対象を解決できない間だけ、同一のLogical経路を評価して姿勢を維持します。</summary>
         private void ApplyTimelineFallbackWhenBakeUnavailable(){
