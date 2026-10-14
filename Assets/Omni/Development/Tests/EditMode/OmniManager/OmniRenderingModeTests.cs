@@ -36,6 +36,8 @@ namespace Omni.Editor.Manager.Tests
             }
 
             OmniRenderingModeSettings.SetPathForTests(SettingsPath);
+            // 既定では、試すSceneのMaterialは対数とみなします。標準のSceneは個別のテストで差し替えます。
+            OmniCameraScanner.SetSceneMaterialsRadialOverrideForTests(_ => true);
             AssetDatabase.DeleteAsset(TestRoot);
             Directory.CreateDirectory(Path.GetFullPath(TestRoot));
             AssetDatabase.Refresh();
@@ -44,6 +46,7 @@ namespace Omni.Editor.Manager.Tests
         [TearDown]
         public void TearDown()
         {
+            OmniCameraScanner.SetSceneMaterialsRadialOverrideForTests(null);
             OmniRenderingModeSettings.SetPathForTests(null);
             for (int index = 0; index < m_ResumedSuspensions; index++)
             {
@@ -226,6 +229,56 @@ namespace Omni.Editor.Manager.Tests
                 "The auto-added component must go away when the project is no longer logarithmic.");
             Assert.That(disabledRadial.GetComponent<RadialCamera>().enabled, Is.False,
                 "The RadialCamera that was enabled automatically must return to its saved disabled state.");
+        }
+
+        /// <summary>
+        /// 対数が記録されていても、Materialが標準のSceneへはRadialCameraを付けません。
+        /// 付けると標準Materialが非表示になり、Sceneを標準では見られなくなるためです。
+        /// 開く・Play・Buildのどの経路でも同じです。
+        /// </summary>
+        [Test]
+        public void AutoApply_SkipsSceneWhoseMaterialsAreStandard()
+        {
+            Scene scene = CreateSavedScene(out Camera bare, out Camera disabledRadial, out _);
+            OmniCameraScanner.SetSceneMaterialsRadialOverrideForTests(_ => false);
+            OmniRenderingModeSettings.SetMode(OmniRenderingModeSettings.RenderingMode.Logarithmic);
+
+            OmniRenderingModeAutoApply.ApplyToLoadedScenes();
+            new OmniRenderingModeSceneProcessor().OnProcessScene(scene, null);
+
+            Assert.That(bare.TryGetComponent(out RadialCamera _), Is.False);
+            Assert.That(disabledRadial.GetComponent<RadialCamera>().enabled, Is.False,
+                "A saved disabled RadialCamera must not be enabled in a standard-material scene.");
+        }
+
+        [Test]
+        public void AutoApply_WithdrawsAutoAddedCameraWhenSceneMaterialsBecomeStandard()
+        {
+            CreateSavedScene(out Camera bare, out Camera disabledRadial, out _);
+            OmniRenderingModeSettings.SetMode(OmniRenderingModeSettings.RenderingMode.Logarithmic);
+            OmniRenderingModeAutoApply.ApplyToLoadedScenes();
+            Assert.That(bare.TryGetComponent(out RadialCamera _), Is.True);
+
+            OmniCameraScanner.SetSceneMaterialsRadialOverrideForTests(_ => false);
+            OmniRenderingModeAutoApply.ApplyToLoadedScenes();
+
+            Assert.That(bare.TryGetComponent(out RadialCamera _), Is.False);
+            Assert.That(disabledRadial.GetComponent<RadialCamera>().enabled, Is.False);
+        }
+
+        [Test]
+        public void IsSceneMaterialsRadial_IsFalseWithoutAnyRadialMaterial()
+        {
+            Scene scene = CreateSavedScene(out _, out _, out _);
+            OmniCameraScanner.SetSceneMaterialsRadialOverrideForTests(null);
+
+            Assert.That(OmniCameraScanner.IsSceneMaterialsRadial(scene), Is.False,
+                "A scene with cameras only has no logarithmic material.");
+
+            GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Assert.That(cube.scene, Is.EqualTo(scene));
+            Assert.That(OmniCameraScanner.IsSceneMaterialsRadial(scene), Is.False,
+                "A standard material must not count as logarithmic.");
         }
 
         private static string RadialCameraScriptGuid(RadialCamera radial)

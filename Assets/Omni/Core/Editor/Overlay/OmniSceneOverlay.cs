@@ -66,6 +66,9 @@ namespace Omni.Editor.Overlay
         internal const string PrecisionWarningLabelName = "omni-precision-warning";
         internal const string PrecisionActionsName = "omni-precision-actions";
         internal const string PrecisionSelectCulpritButtonName = "omni-precision-select-culprit";
+        internal const string PrecisionOpenManagerButtonName = "omni-precision-open-manager";
+        internal const string NoRadialSceneGuideName = "omni-no-radial-scene-guide";
+        internal const string NoRadialSceneOpenManagerButtonName = "omni-no-radial-scene-open-manager";
         internal const string NavigationStatusLabelName = "omni-navigation-status";
         internal const string ManagerToggleName = "omni-manager-visible";
         internal const string ManagerToggleContainerName = "omni-manager-entry";
@@ -951,6 +954,7 @@ namespace Omni.Editor.Overlay
                 tooltip = OmniL10n.Tr("Selects the object that uses a standard material."),
             };
             precisionActions.Add(selectCulpritButton);
+            precisionActions.Add(CreateOpenManagerButton(PrecisionOpenManagerButtonName));
             precisionActions.style.display = DisplayStyle.None;
 
             var navigationLabel = new SelectableLabel { name = NavigationStatusLabelName };
@@ -1679,6 +1683,23 @@ namespace Omni.Editor.Overlay
                 name = RadialDetailsName,
             };
 
+            // RadialCameraが1台も無いSceneは対数では描けず、標準描画で表示します。
+            // 上の選択欄だけでは理由と次の手が分からないため、Omni Managerのプロジェクト全体の
+            // 対数レンダリングへ案内します（切替そのものはManagerで利用者が選びます）。
+            var noRadialSceneGuide = new VisualElement
+            {
+                name = NoRadialSceneGuideName,
+                style = { marginLeft = 3.0f, marginRight = 3.0f, marginBottom = 2.0f },
+            };
+            var noRadialSceneLabel = new SelectableLabel(OmniL10n.Tr(
+                "No RadialCamera in the loaded scenes. The scene is shown with standard rendering."))
+            {
+                style = { whiteSpace = WhiteSpace.Normal, fontSize = 10.0f },
+            };
+            noRadialSceneGuide.Add(noRadialSceneLabel);
+            noRadialSceneGuide.Add(CreateOpenManagerButton(NoRadialSceneOpenManagerButtonName));
+            SetControlVisible(noRadialSceneGuide, false);
+
             void RebuildWarpCameraChoicesFor(Camera resolved)
             {
                 Omni.Logical.WarpCameraSelection.BuildChoices(warpCameraChoices, warpCameraTargets);
@@ -1728,6 +1749,8 @@ namespace Omni.Editor.Overlay
                     OmniInspectorTargets.IsPropertyEditorOpen(driver));
 
                 bool cameraAvailable = resolvedWarpCamera != null;
+                // 候補は先頭の「未選択」だけ＝RadialCameraが1台も無い。
+                SetControlVisible(noRadialSceneGuide, warpCameraTargets.Count <= 1);
                 SetControlVisible(radialDetails, cameraAvailable);
                 SetControlVisible(standardDisplayModeField,
                     cameraAvailable && !state.ExploreFromSceneView);
@@ -1753,6 +1776,7 @@ namespace Omni.Editor.Overlay
             }
 
             root.Add(warpCameraRow);
+            root.Add(noRadialSceneGuide);
             // 全行のラベル幅を「最長ラベルの文字幅」へ動的にそろえ、入力部の左端も揃えます。
             // 文字幅が変わる（言語切替など）たびに共通幅を取り直し、残るレイアウト上の
             // 微小なずれ（余白・枠）は、視点ドロップダウンとの左端の差だけラベル幅へ足し引きします。
@@ -2034,6 +2058,23 @@ namespace Omni.Editor.Overlay
             return string.Empty;
         }
 
+        /// <summary>
+        /// Omni Managerを開き、「プロジェクト全体」と「対数レンダリング」を枠で示すボタンを作ります。
+        /// 切替は実行せず、選ぶのは利用者です。
+        /// </summary>
+        private static Button CreateOpenManagerButton(string name)
+        {
+            return new Button(() => OmniManagerOverlayBridge.OpenGuide(
+                OmniManagerOverlayBridge.GuideProjectLogarithmicRendering))
+            {
+                name = name,
+                text = OmniL10n.Tr("Switch Project to Logarithmic Rendering (Omni Manager)"),
+                tooltip = OmniL10n.Tr(
+                    "Opens Omni Manager and marks the Project-wide scope and Logarithmic Rendering. " +
+                    "Nothing is switched until you choose it there."),
+            };
+        }
+
         private static void SetControlVisible(VisualElement element, bool visible)
         {
             if (element == null)
@@ -2101,6 +2142,12 @@ namespace Omni.Editor.Overlay
 
         /// <summary>案内で示す、Omni Managerの「対数レンダリング」ラジオの識別子です。</summary>
         public const string GuideLogarithmicRendering = "logarithmic-rendering";
+
+        /// <summary>
+        /// 案内で示す、「プロジェクト全体」の対象範囲と「対数レンダリング」のラジオの識別子です。
+        /// 案内を受けたManagerは対象範囲をプロジェクト全体にして、両方を枠で示します。
+        /// </summary>
+        public const string GuideProjectLogarithmicRendering = "project-logarithmic-rendering";
 
         private static Action<string> s_GuideHandler;
 

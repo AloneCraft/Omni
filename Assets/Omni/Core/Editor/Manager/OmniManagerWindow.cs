@@ -73,6 +73,13 @@ namespace Omni.Editor.Manager
         public const string GuideLogarithmicRendering =
             OmniManagerOverlayBridge.GuideLogarithmicRendering;
 
+        /// <summary>
+        /// 案内が示す、「プロジェクト全体」の対象範囲と「対数レンダリング」のラジオです。
+        /// 対象範囲はプロジェクト全体に切り替わりますが、描画方式の切替は利用者が選ぶまで実行しません。
+        /// </summary>
+        public const string GuideProjectLogarithmicRendering =
+            OmniManagerOverlayBridge.GuideProjectLogarithmicRendering;
+
         private const double GuideHighlightSeconds = 12.0;
         private static string s_GuideTarget;
         private static double s_GuideUntil;
@@ -88,7 +95,15 @@ namespace Omni.Editor.Manager
             Open();
             s_GuideTarget = target;
             s_GuideUntil = EditorApplication.timeSinceStartup + GuideHighlightSeconds;
-            GetWindow<OmniManagerWindow>().Repaint();
+            OmniManagerWindow window = GetWindow<OmniManagerWindow>();
+            if (target == GuideProjectLogarithmicRendering &&
+                window.m_Tabs != null && window.m_Tabs.Length > 0 &&
+                window.m_Tabs[0] is MaterialsTab materials)
+            {
+                materials.SetScanScope(MaterialScanScope.ProjectAssets);
+            }
+
+            window.Repaint();
         }
 
         /// <summary>直前に描いた操作が案内の対象なら、枠と「ここを選択」を重ねます。</summary>
@@ -447,6 +462,7 @@ namespace Omni.Editor.Manager
                     scope==MaterialScanScope.ProjectAssets,
                     projectLabel,EditorStyles.radioButton,
                     GUILayout.Width(RadioButtonWidth(projectLabel)));
+                DrawGuideHighlight(GuideProjectLogarithmicRendering,GUILayoutUtility.GetLastRect());
                 if(sceneSelected&&scope!=MaterialScanScope.LoadedScenes)
                 {
                     ClearSwitchFailure();
@@ -482,9 +498,11 @@ namespace Omni.Editor.Manager
                         radialSelected, radialLabel, EditorStyles.radioButton,
                         GUILayout.Width(RadioButtonWidth(radialLabel)));
                     DrawGuideHighlight(GuideLogarithmicRendering, GUILayoutUtility.GetLastRect());
+                    DrawGuideHighlight(GuideProjectLogarithmicRendering, GUILayoutUtility.GetLastRect());
                     if (newRadial && !radialSelected)
                     {
-                        if (s_GuideTarget == GuideLogarithmicRendering) s_GuideTarget = null;
+                        if (s_GuideTarget == GuideLogarithmicRendering ||
+                            s_GuideTarget == GuideProjectLogarithmicRendering) s_GuideTarget = null;
                         RequestSwitch(RadialRenderingSwitch.RenderingMode.Logarithmic,scope);
                     }
                 }

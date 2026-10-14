@@ -204,6 +204,49 @@ namespace Omni.Converter
             return state;
         }
 
+        /// <summary>
+        /// 指定した1つのSceneだけの適用状態を数えます（VFXは含めません）。
+        /// 他のSceneが同時に開いていても、そのSceneのRenderer／Terrain／DecalProjectorだけを見ます。
+        /// 「このSceneのMaterialは対数か」の判定（RadialCameraの自動付与の可否）に使います。
+        /// </summary>
+        public static RadialSceneState Scan(UnityEngine.SceneManagement.Scene scene)
+        {
+            var state = new RadialSceneState { Unresolved = new List<string>() };
+            if (!scene.IsValid() || !scene.isLoaded)
+            {
+                return state;
+            }
+
+            var diagnosticMaterials = new HashSet<Material>();
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (!IsPersistentSceneComponent(r)) continue;
+                    Material[] mats = r.sharedMaterials;
+                    if (mats == null) continue;
+
+                    for (int i = 0; i < mats.Length; i++)
+                        Count(ref state, diagnosticMaterials, r, mats[i], $"{r.name}[{i}]");
+                }
+
+                foreach (Terrain t in root.GetComponentsInChildren<Terrain>(true))
+                {
+                    if (!IsPersistentSceneComponent(t)) continue;
+                    Count(ref state, diagnosticMaterials, null, t.materialTemplate, $"{t.name}(Terrain)");
+                }
+
+                foreach (DecalProjector projector in root.GetComponentsInChildren<DecalProjector>(true))
+                {
+                    if (!IsPersistentSceneComponent(projector)) continue;
+                    Count(ref state, diagnosticMaterials, null, projector.material, $"{projector.name}(DecalProjector)");
+                }
+            }
+
+            state.DiagnosticMaterials = diagnosticMaterials.Count;
+            return state;
+        }
+
         /// <summary>適用状態を、PostValidation失敗時に原因を失わない形式で説明します。</summary>
         public static string Describe(in RadialSceneState state)
         {

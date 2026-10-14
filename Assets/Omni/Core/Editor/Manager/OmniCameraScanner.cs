@@ -77,6 +77,42 @@ namespace Omni.Editor.Manager
             return camera.GetComponentInParent<RadialObserverSlot>(true) == null;
         }
 
+        private static Func<UnityEngine.SceneManagement.Scene, bool> s_SceneMaterialsRadialOverrideForTests;
+
+        /// <summary>テスト用: Sceneの対数判定を差し替えます。nullで元に戻します。</summary>
+        internal static void SetSceneMaterialsRadialOverrideForTests(
+            Func<UnityEngine.SceneManagement.Scene, bool> probe)
+        {
+            s_SceneMaterialsRadialOverrideForTests = probe;
+        }
+
+        /// <summary>
+        /// このSceneのMaterialが対数（Radial）になっているかを返します。対数レンダリングの記録がある間の
+        /// RadialCameraの自動付与は、この判定がtrueのSceneだけに行います。標準のMaterialのSceneへ
+        /// RadialCameraを付けると、LogicalTransform配下の標準Materialが安全側で非表示になり、
+        /// Sceneを標準では見られなくなるためです。
+        /// <para>
+        /// 対数のMaterial（適用済み・対数契約を直接実装・変換エラーの診断表示）が1つ以上あり、
+        /// 対数へ変換できるのに標準のままのMaterialが無いときだけtrueです。
+        /// </para>
+        /// </summary>
+        public static bool IsSceneMaterialsRadial(UnityEngine.SceneManagement.Scene scene)
+        {
+            if (s_SceneMaterialsRadialOverrideForTests != null)
+            {
+                return s_SceneMaterialsRadialOverrideForTests(scene);
+            }
+
+            if (!scene.IsValid() || !scene.isLoaded)
+            {
+                return false;
+            }
+
+            Omni.Converter.RadialSceneState state = Omni.Converter.RadialSceneMaterialState.Scan(scene);
+            return state.AppliedSlots + state.NativeRadialSlots + state.DiagnosticSlots > 0 &&
+                state.ApplicableSlots == 0;
+        }
+
         /// <summary>
         /// 1つのSceneの切替対象カメラへ <see cref="RadialCamera"/> を付けて有効にします
         /// （<see cref="OmniRenderingModeSettings"/> の対数モード用）。Undoへ記録せず、Sceneを

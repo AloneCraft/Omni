@@ -39,8 +39,9 @@ namespace Omni.Logical
                 return null;
             }
 
-            // 基準カメラはユーザーが明示した1台だけです。失効時にdepth順の別カメラへ
+            // 基準カメラはユーザーが明示した1台だけです。無効化された場合にdepth順の別カメラへ
             // 自動で切り替えると、選んでいないカーブへ表示が変化するため代替解決しません。
+            // 破棄された場合の選び直しは、NormalizeInvalidReferenceと初期選択が担います。
             Camera overrideCamera = state.WarpCameraOverride;
             return IsSelectableWarpCamera(overrideCamera) ? overrideCamera : null;
         }
@@ -155,9 +156,10 @@ namespace Omni.Logical
             string.IsNullOrEmpty(value) ? "(unnamed)" : value.Replace('/', '∕');
 
         /// <summary>
-        /// Scene Viewの初期選択とドロップダウン表示に使う順序です。Hierarchyのルートに
+        /// Scene Viewの初期選択とドロップダウン表示に使う順序です。実際に描画される
+        /// Camera（<see cref="ActiveCameraResolver.IsCandidate"/>）を先にし、その中で
+        /// depthの大きいもの（Game Viewが使う優先順位と同じ）、同じdepthではHierarchyのルートに
         /// 近いもの、先にロードされたScene、Hierarchy上で上のものの順に並べます。
-        /// Game View描画用の候補順位とは独立です。
         /// </summary>
         private static void SortByInitialSelectionOrder(List<Camera> cameras)
         {
@@ -166,6 +168,12 @@ namespace Omni.Logical
 
         private static int CompareInitialSelectionOrder(Camera a, Camera b)
         {
+            int active = ActiveCameraResolver.IsCandidate(b).CompareTo(ActiveCameraResolver.IsCandidate(a));
+            if (active != 0) return active;
+
+            int priority = b.depth.CompareTo(a.depth);
+            if (priority != 0) return priority;
+
             int depth = GetHierarchyDepth(a.transform).CompareTo(GetHierarchyDepth(b.transform));
             if (depth != 0) return depth;
 
@@ -194,12 +202,18 @@ namespace Omni.Logical
         }
 
         /// <summary>
-        /// 新しいScene Viewへ、Hierarchy位置から決めた最初の設定元を一度だけ適用します。
+        /// 新しいScene Viewへ、優先順位（depthの大きい順）から決めた最初の設定元を一度だけ適用し、
+        /// 視点は主観（Scene View自身を基準に論理空間を見る）にします。
         /// 候補が無い間は未完了のままにし、後からデバッグ用カメラを用意できるようにします。
         /// </summary>
         internal static bool TryApplyInitialSelection(OmniViewState state)
         {
-            if (state == null || state.InitialRadialCameraSelectionCompleted)
+            if (state == null)
+                return false;
+
+            // 選んでいたCameraが破棄されていれば、この読み出しで初期選択が未完了に戻ります。
+            _ = state.WarpCameraOverride;
+            if (state.InitialRadialCameraSelectionCompleted)
                 return false;
 
             var choices = new List<string>();
@@ -209,6 +223,7 @@ namespace Omni.Logical
                 return false;
 
             state.WarpCameraOverride = cameras[1];
+            state.ExploreFromSceneView = true;
             return true;
         }
 
@@ -316,6 +331,8 @@ namespace Omni.Logical
                 return false;
             }
 
+            // 無効化されただけのCameraは、別カーブへ勝手に切り替えないよう未選択にします。
+            // 破棄されたCameraは、OmniViewStateが参照を読む時点で空にして初期選択を戻します。
             state.WarpCameraOverride = null;
             return true;
         }

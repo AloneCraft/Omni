@@ -151,6 +151,8 @@ namespace Omni.Editor.Manager.Tests
             var parent = new GameObject("Hierarchy Parent");
             m_Objects.Add(parent);
             child.transform.SetParent(parent.transform);
+            // depthが同じ中での順序を見るため、depthをそろえます（depthが違えば大きい方が先です）。
+            secondRoot.depth = firstRoot.depth = child.depth = 0f;
 
             // 親をHierarchyの先頭に置いても、子は浅いルートより後になる必要があります。
             parent.transform.SetSiblingIndex(0);
@@ -167,10 +169,50 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void InitialSelection_PrefersHigherDepthAndSelectsSubjectiveViewpoint()
+        {
+            // Hierarchyでは後ろ・深いが、depthが最大のCameraをGame Viewと同じ優先順位で選びます。
+            (Camera low, _) = CreateCamera("Low Depth Root", 1f);
+            (Camera high, _) = CreateCamera("High Depth Child", 2f);
+            var parent = new GameObject("Hierarchy Parent");
+            m_Objects.Add(parent);
+            high.transform.SetParent(parent.transform);
+            low.depth = -1f;
+            high.depth = 5f;
+            var state = new OmniViewState { ExploreFromSceneView = false };
+
+            Assert.That(
+                Omni.Logical.WarpCameraSelection.TryApplyInitialSelection(state), Is.True);
+
+            Assert.That(state.WarpCameraOverride, Is.SameAs(high));
+            Assert.That(state.ExploreFromSceneView, Is.True, "The initial viewpoint is subjective.");
+        }
+
+        [Test]
+        public void DestroyedSource_IsReselectedByPriorityButDisabledSourceIsNot()
+        {
+            (Camera destroyed, _) = CreateCamera("Destroyed Source", 1f);
+            (Camera other, _) = CreateCamera("Other Priority", 2f);
+            other.depth = 3f;
+            var state = new OmniViewState { WarpCameraOverride = destroyed };
+            Object.DestroyImmediate(destroyed.gameObject);
+
+            Assert.That(Omni.Logical.WarpCameraSelection.TryApplyInitialSelection(state), Is.True);
+            Assert.That(state.WarpCameraOverride, Is.SameAs(other));
+
+            // 無効化されただけのCameraは、勝手に別カーブへ切り替えません。
+            other.GetComponent<RadialCamera>().enabled = false;
+            Assert.That(Omni.Logical.WarpCameraSelection.NormalizeInvalidReference(state), Is.True);
+            Assert.That(Omni.Logical.WarpCameraSelection.TryApplyInitialSelection(state), Is.False);
+            Assert.That(state.WarpCameraOverride, Is.Null);
+        }
+
+        [Test]
         public void InitialSelection_RunsOnceAndDoesNotChaseLaterHierarchyChanges()
         {
             (Camera first, _) = CreateCamera("Initial Winner", 1f);
             (Camera later, _) = CreateCamera("Later Hierarchy Winner", 2f);
+            first.depth = later.depth = 0f;
             first.transform.SetSiblingIndex(0);
             later.transform.SetSiblingIndex(1);
             var state = new OmniViewState();

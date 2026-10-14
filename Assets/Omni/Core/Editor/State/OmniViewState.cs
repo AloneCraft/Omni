@@ -190,6 +190,21 @@ namespace Omni.Editor.State
         internal bool InitialRadialCameraSelectionCompleted =>
             m_InitialRadialCameraSelectionCompleted;
 
+        /// <summary>
+        /// 初期選択を未完了へ戻します。選んでいたCameraがSceneの切替などで破棄されたとき
+        /// （<see cref="TryRestoreWarpCamera"/>）に、次の候補から選び直させるために使います。
+        /// ユーザーが明示した未選択には使いません。
+        /// </summary>
+        internal void ResetInitialRadialCameraSelection()
+        {
+            m_InitialRadialCameraSelectionCompleted = false;
+            if (m_ViewSessionPrefix != null)
+            {
+                SessionState.SetBool(
+                    m_ViewSessionPrefix + "InitialRadialCameraSelectionCompleted", false);
+            }
+        }
+
         /// <summary>初期選択を完了済みとして、このScene ViewのEditor Sessionへ保存します。</summary>
         internal void MarkInitialRadialCameraSelectionCompleted()
         {
@@ -208,6 +223,10 @@ namespace Omni.Editor.State
                 return;
             }
 
+            // 選んでいたCameraが破棄された（Sceneの切替など）状態。起動直後にまだSceneが読めていない
+            // 状態（参照そのものが無い）とは区別します。
+            bool selectedCameraDestroyed = !ReferenceEquals(m_WarpCameraOverride, null);
+
             if (!string.IsNullOrEmpty(m_WarpCameraGlobalId) &&
                 GlobalObjectId.TryParse(m_WarpCameraGlobalId, out GlobalObjectId globalId))
             {
@@ -220,6 +239,22 @@ namespace Omni.Editor.State
                 m_WarpCameraOverride =
                     EditorUtility.EntityIdToObject(EntityId.FromULong(m_WarpCameraEntityId))
                         as UnityEngine.Camera;
+            }
+
+            if (selectedCameraDestroyed && m_WarpCameraOverride == null)
+            {
+                // 失った選択を空にし、次の候補から優先順位で選び直させます。
+                // 無効化されただけのCameraはここへ来ません（破棄されていないため）。
+                m_WarpCameraOverride = null;
+                m_WarpCameraGlobalId = string.Empty;
+                m_WarpCameraEntityId = 0UL;
+                if (m_ViewSessionPrefix != null)
+                {
+                    SessionState.SetString(m_ViewSessionPrefix + "RadialCameraGlobalId", string.Empty);
+                    SessionState.SetString(m_ViewSessionPrefix + "RadialCameraEntityId", "0");
+                }
+
+                ResetInitialRadialCameraSelection();
             }
         }
 

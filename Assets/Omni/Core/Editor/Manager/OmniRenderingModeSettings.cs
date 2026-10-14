@@ -133,6 +133,8 @@ namespace Omni.Editor.Manager
     /// <see cref="OmniRenderingModeSceneProcessor"/> が毎回付け直すので、保存されなくても困りません。
     /// </para>
     /// <para>
+    /// 付けるのはMaterialが対数のSceneだけです（<see cref="OmniCameraScanner.IsSceneMaterialsRadial"/>）。
+    /// 標準のMaterialのSceneは標準のまま表示します。
     /// 自動で付けた分はSceneファイルへ保存しません。新しく付けたComponentは
     /// <see cref="HideFlags.DontSaveInEditor"/> にし、保存済みの無効なRadialCameraを有効にした分は
     /// 保存の直前に無効へ戻して保存後に有効へ戻します。Omni自身がScene参照を書き換えて保存するとき
@@ -198,7 +200,8 @@ namespace Omni.Editor.Manager
 
         private static void ApplyInPlay(Scene scene)
         {
-            if (OmniRenderingModeSettings.AutoApplyActive && scene.IsValid() && scene.isLoaded)
+            if (OmniRenderingModeSettings.AutoApplyActive && scene.IsValid() && scene.isLoaded &&
+                OmniCameraScanner.IsSceneMaterialsRadial(scene))
             {
                 OmniCameraScanner.EnsureRadialCameras(scene);
             }
@@ -234,6 +237,14 @@ namespace Omni.Editor.Manager
             if (!OmniRenderingModeSettings.AutoApplyActive || Application.isPlaying ||
                 !scene.IsValid() || !scene.isLoaded || EditorSceneManager.IsPreviewScene(scene))
             {
+                return;
+            }
+
+            // 標準のMaterialのSceneへ付けると、標準Materialが非表示になり見られなくなります。
+            // 以前に自動で付けた分も、Materialが標準になったSceneからは外します。
+            if (!OmniCameraScanner.IsSceneMaterialsRadial(scene))
+            {
+                Withdraw(scene, forSave: false);
                 return;
             }
 

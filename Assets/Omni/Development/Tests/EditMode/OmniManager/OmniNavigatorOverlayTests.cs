@@ -162,6 +162,29 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void PerspectiveContent_GuidesToManagerWhenNoRadialCameraExists()
+        {
+            SceneView sceneView = ScriptableObject.CreateInstance<SceneView>();
+            try
+            {
+                VisualElement root = OmniSceneOverlay.CreateContent(sceneView, () => { });
+                VisualElement guide = root.Q<VisualElement>(OmniSceneOverlay.NoRadialSceneGuideName);
+
+                Assert.That(guide, Is.Not.Null);
+                Assert.That(guide.style.display.value, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(
+                    guide.Q<Button>(OmniSceneOverlay.NoRadialSceneOpenManagerButtonName), Is.Not.Null);
+                Assert.That(
+                    OmniManagerWindow.GuideProjectLogarithmicRendering,
+                    Is.EqualTo(OmniManagerOverlayBridge.GuideProjectLogarithmicRendering));
+            }
+            finally
+            {
+                Object.DestroyImmediate(sceneView);
+            }
+        }
+
+        [Test]
         public void PerspectiveContent_ShowsExpandedRadialDetailsOnlyForRadialCamera()
         {
             SceneView sceneView = ScriptableObject.CreateInstance<SceneView>();

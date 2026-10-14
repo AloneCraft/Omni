@@ -5039,3 +5039,12 @@ msgstr "対数への切替で、URP の Shader（Lit、Particles、SSAO など�
 
 msgid "{0} or newer, below {1}"
 msgstr "{0} 以上 {1} 未満"
+
+msgid "No RadialCamera in the loaded scenes. The scene is shown with standard rendering."
+msgstr "読み込み済みの Scene に RadialCamera がありません。標準レンダリングで表示しています。"
+
+msgid "Switch Project to Logarithmic Rendering (Omni Manager)"
+msgstr "プロジェクト全体を対数レンダリングへ（Omni Manager）"
+
+msgid "Opens Omni Manager and marks the Project-wide scope and Logarithmic Rendering. Nothing is switched until you choose it there."
+msgstr "Omni Manager を開き、「プロジェクト全体」と「対数レンダリング」を示します。切り替えはそこで選ぶまで実行されません。"
