@@ -166,8 +166,20 @@ namespace Omni.Logical
         /// 逆平方根（1/sqrt(value)）を試みます。Newton-Raphson法
         /// （y_(n+1) = y_n*(1.5 - 0.5*value*y_n^2)）で平方根・除算を使わず反復収束させます。
         /// Quaternion正規化係数の計算に使うため、value（成分二乗和）はRotationScalarの
-        /// 範囲(最大約2)を超え得る値（最大16程度）を受け取れるよう、この十分な整数部を持つ
-        /// Scalar側に実装します。valueがゼロまたは負の場合は失敗します。
+        /// 範囲(最大約2)を超え得る値を受け取れるよう、この十分な整数部を持つ
+        /// Scalar側に実装します（Quaternion正規化が渡す二乗和は8.0未満です）。
+        /// <para>
+        /// valueがゼロ、負、またはちょうど1量子（2^-FractionalBits）の場合は失敗します。
+        /// 1量子の結果（2^48）は表現できますが、反復の初期値の二乗（2^96）がScalarの範囲（2^95未満）を超えるためです。
+        /// それ以外の正の値は、サンプルと特別値（2量子、最大値、2の冪とその前後など）で成功を確かめています。
+        /// </para>
+        /// <para>
+        /// 結果の誤差（厳密な1/sqrt(value)との差、単位は1量子 = 2^-FractionalBits）は、
+        /// 4*max(1, 1/sqrt(value)) + 0.5*sqrt(value) 量子以内です。
+        /// valueが小さい（結果が大きい）ほど第1項、valueが大きいほど第2項（途中のy^2の分解能が粗くなるため）が効きます。
+        /// サンプルでの実測の最大は、この上限のおよそ6割です。valueが2^8を超えると誤差は急に増え、2^94付近では結果の相対誤差が約1割に達します。
+        /// 二乗和が8.0未満の範囲では、valueが大きい側でも上限は数量子です。
+        /// </para>
         /// </summary>
         public static bool TryReciprocalSqrt(in Omni.Logical.Scalar value, out Omni.Logical.Scalar result)
         {
@@ -261,13 +273,48 @@ namespace Omni.Logical
         /// <summary>
         /// 2の冪を掛ける（<paramref name="exponent"/>が負なら割る）ことを試みます。
         /// 固定小数点の生表現はRaw（整数）と2^FractionalBitsの積なので、2の冪を掛ける操作は
-        /// Rawのビットシフトであり、Math.Powのような超越関数近似を経由しない厳密な操作です
+        /// Rawのビットシフトであり、Math.Powのような超越関数近似を経由しません
         /// （2進指数分離の実装で使うためのビルディングブロックです）。
-        /// exponentが正で表現範囲を超える場合は失敗します。exponentが負で結果が分解能
-        /// （2^-FractionalBits）を下回る場合は、非正規化数と同じ方針でゼロへ丸められます。
+        /// <para>
+        /// 結果は厳密値 value*2^exponent の最近接偶数丸めです。exponentが0以上なら桁が増えるだけで丸めは起きません。
+        /// exponentが負で分解能（1量子 = 2^-FractionalBits）に満たない端数が出るときは、最近接偶数へ丸めます。
+        /// 結果が半量子以下ならゼロ（ちょうど半量子は偶数側のゼロ）、半量子を超えて1.5量子未満なら1量子です。
+        /// ゼロへの切り捨てではありません。
+        /// </para>
+        /// <para>
+        /// valueがゼロなら、exponentに関わらず（<see cref="int.MinValue"/> でも）成功してゼロを返します。
+        /// それ以外では、次の場合に失敗します（resultはゼロ）。
+        /// </para>
+        /// <list type="bullet">
+        /// <item><description>
+        /// exponentが <see cref="int.MinValue"/> のとき。内部で -exponent を int で取るため符号が反転せず、
+        /// 結果がゼロになるはずの入力でも失敗します。
+        /// </description></item>
+        /// <item><description>
+        /// exponentが0以上で、結果が表現範囲を超えるとき。
+        /// </description></item>
+        /// <item><description>
+        /// exponentが <c>TotalBits - 1</c>（191）以上のとき。2^exponent を正のRawとして作れないため、結果が表現できても失敗します。
+        /// 該当するのは value = -1量子（Raw = -1）かつ exponent = 191 の、結果がちょうど <see cref="MinValue"/> になる1通りだけです。
+        /// </description></item>
+        /// </list>
+        /// <para>
+        /// exponentに <see cref="int.MinValue"/> を渡すのは呼び出し側の契約違反です。
+        /// <c>UNITY_ASSERTIONS</c> が定義された構成（EditorとDevelopment Build）では、valueがゼロの場合も含めて、
+        /// アサーションログ（<c>LogType.Assert</c>）で知らせます。ログを出すだけで、例外は投げず、戻り値も上の規則のまま変わりません。
+        /// 定義されない構成（リリース）では、この検査は呼び出しごと除去されます。
+        /// </para>
         /// </summary>
+        /// <param name="value">掛ける対象です。</param>
+        /// <param name="exponent">2の冪の指数です。<see cref="int.MinValue"/> は渡さないでください。</param>
+        /// <param name="result">結果。失敗時はゼロ。</param>
         public static bool TryScaleByPowerOfTwo(in Omni.Logical.Scalar value, int exponent, out Omni.Logical.Scalar result)
         {
+            // 契約違反を開発中に知らせるための検査です（ログだけで、戻り値は変えません）。UNITY_ASSERTIONSが無い構成（リリース）では、この呼び出しごと除去されます。
+            Omni.Logical.LogicalAssert.IsTrue(
+                exponent != int.MinValue,
+                "Scalar.TryScaleByPowerOfTwo: exponent must not be int.MinValue (-exponent overflows int and the call fails).");
+
             Omni.Logical.Scalar input = value;
             result = Zero;
             if (input.IsZero)
@@ -321,6 +368,17 @@ namespace Omni.Logical
         /// <paramref name="t"/> が0または1のときは端点をraw一致でそのまま返します
         /// （サンプル時刻ちょうどで補間誤差を混ぜないためです）。
         /// </para>
+        /// <para>
+        /// 次の場合は失敗します（resultはゼロ）。
+        /// </para>
+        /// <list type="bullet">
+        /// <item><description><paramref name="t"/> が0〜1の範囲外のとき。</description></item>
+        /// <item><description>
+        /// <paramref name="t"/> が0でも1でもなく、<paramref name="from"/> と <paramref name="to"/> が異なり、
+        /// 差 <c>to-from</c> が表現範囲を超えるとき（符号の異なる巨大な端点どうし）。
+        /// 補間結果そのものは常に端点の間にあり表現できますが、先に差を取る順序のため失敗します。
+        /// </description></item>
+        /// </list>
         /// </summary>
         /// <param name="from">開始値。</param>
         /// <param name="to">終了値。</param>

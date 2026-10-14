@@ -90,7 +90,7 @@ namespace Omni.Logical
                 Assert.That(Omni.Logical.Scalar.TryScaleByPowerOfTwo(Omni.Logical.Scalar.MaxValue,1,out Omni.Logical.Scalar result),Is.False);
             }
             {
-                //分解能未満へ縮小する負方向は、非正規化数と同じ方針でゼロへ丸められる
+                //分解能の半分以下へ縮小する負方向は、最近接偶数丸めでゼロになる
                 Omni.Logical.Scalar oneQuantum=new Omni.Logical.Scalar(Omni.Logical.IntRaw.One);
                 Assert.That(Omni.Logical.Scalar.TryScaleByPowerOfTwo(oneQuantum,-10,out Omni.Logical.Scalar result),Is.True);
                 Assert.That(result,Is.EqualTo(Omni.Logical.Scalar.Zero));
@@ -101,6 +101,78 @@ namespace Omni.Logical
                 Assert.That(Omni.Logical.Scalar.TryScaleByPowerOfTwo(halved,1,out Omni.Logical.Scalar roundTrip),Is.True);
                 Assert.That(roundTrip,Is.EqualTo(Omni.Logical.Scalar.MinValue));
             }
+        }
+
+        [Test]
+        public void TryScaleByPowerOfTwo_RoundsToNearestEvenInsteadOfTruncating()
+        {
+            //負のexponentの端数は最近接偶数へ丸める。ちょうど半量子は偶数側、半量子を超えると1量子になる（ゼロへの切り捨てではない）
+            AssertScaledQuanta(3,-1,2);    //1.5 -> 2
+            AssertScaledQuanta(1,-1,0);    //0.5 -> 0（偶数）
+            AssertScaledQuanta(5,-1,2);    //2.5 -> 2（偶数）
+            AssertScaledQuanta(7,-1,4);    //3.5 -> 4（偶数）
+            AssertScaledQuanta(3,-2,1);    //0.75 -> 1（ゼロへの切り捨てなら0）
+            AssertScaledQuanta(1,-2,0);    //0.25 -> 0
+            AssertScaledQuanta(-3,-1,-2);  //-1.5 -> -2
+            AssertScaledQuanta(-1,-1,0);   //-0.5 -> 0（偶数）
+            AssertScaledQuanta(-3,-2,-1);  //-0.75 -> -1
+            //非常に大きな負のexponentは、int.MinValueでなければ成功してゼロになる
+            AssertScaledQuanta(123456789,-1000,0);
+            AssertScaledQuanta(-123456789,int.MinValue+1,0);
+        }
+
+        [Test]
+        public void TryScaleByPowerOfTwo_FailsOnlyAtTheDocumentedPositiveEdges()
+        {
+            //-1量子 * 2^191 はちょうどMinValue（表現可能）だが、2^191を正のRawとして作れないため失敗する（XMLの失敗条件）
+            Omni.Logical.Scalar minusOneQuantum=Quanta(-1);
+            Assert.That(Omni.Logical.Scalar.TryScaleByPowerOfTwo(minusOneQuantum,191,out Omni.Logical.Scalar atEdge),Is.False);
+            Assert.That(atEdge,Is.EqualTo(Omni.Logical.Scalar.Zero));
+
+            //1つ下の190は成功し、結果は -2^190 量子（= MinValueの半分）
+            Assert.That(Omni.Logical.Scalar.TryScaleByPowerOfTwo(minusOneQuantum,190,out Omni.Logical.Scalar belowEdge),Is.True);
+            Assert.That(Omni.Logical.Scalar.TryScaleByPowerOfTwo(belowEdge,1,out Omni.Logical.Scalar doubledBelowEdge),Is.True);
+            Assert.That(doubledBelowEdge,Is.EqualTo(Omni.Logical.Scalar.MinValue));
+            Assert.That(Omni.Logical.Scalar.TryScaleByPowerOfTwo(Omni.Logical.Scalar.MinValue,-1,out Omni.Logical.Scalar halvedMin),Is.True);
+            Assert.That(belowEdge,Is.EqualTo(halvedMin));
+
+            //-2量子 * 2^191 は表現範囲外なので失敗する
+            Assert.That(Omni.Logical.Scalar.TryScaleByPowerOfTwo(Quanta(-2),191,out Omni.Logical.Scalar _),Is.False);
+        }
+
+        [Test]
+        public void TryScaleByPowerOfTwo_IntMinValueExponentKeepsTheResultAndAssertsOnlyWhereAssertionsAreEnabled()
+        {
+            Omni.Logical.Scalar oneQuantum=Quanta(1);
+            Assert.That(Omni.Logical.Scalar.TryScaleByPowerOfTwo(oneQuantum,int.MinValue+1,out Omni.Logical.Scalar nearLimit),Is.True);
+            Assert.That(nearLimit,Is.EqualTo(Omni.Logical.Scalar.Zero));
+
+            //契約違反（exponent == int.MinValue）でも戻り値は検査の有無で変わらない。XMLのとおりvalueがゼロでなければ失敗してゼロ、ゼロなら成功する。
+            //EditorとDevelopment Buildでは、そのうえでアサーションログで知らせる（valueがゼロでも知らせる）
+#if UNITY_ASSERTIONS
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Assert,new global::System.Text.RegularExpressions.Regex("TryScaleByPowerOfTwo.*int\\.MinValue"));
+#endif
+            Assert.That(Omni.Logical.Scalar.TryScaleByPowerOfTwo(oneQuantum,int.MinValue,out Omni.Logical.Scalar failed),Is.False);
+            Assert.That(failed,Is.EqualTo(Omni.Logical.Scalar.Zero));
+#if UNITY_ASSERTIONS
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Assert,new global::System.Text.RegularExpressions.Regex("TryScaleByPowerOfTwo.*int\\.MinValue"));
+#endif
+            Assert.That(Omni.Logical.Scalar.TryScaleByPowerOfTwo(Omni.Logical.Scalar.Zero,int.MinValue,out Omni.Logical.Scalar zero),Is.True);
+            Assert.That(zero,Is.EqualTo(Omni.Logical.Scalar.Zero));
+        }
+
+        /// <summary>生の量子数（Raw）がquantaのScalarです。</summary>
+        private static Omni.Logical.Scalar Quanta(long quanta)
+        {
+            ulong extension=quanta<0?ulong.MaxValue:0UL;
+            return new Omni.Logical.Scalar(new Omni.Logical.IntRaw(unchecked((ulong)quanta),extension,extension));
+        }
+
+        private static void AssertScaledQuanta(long quanta,int exponent,long expectedQuanta)
+        {
+            Assert.That(Omni.Logical.Scalar.TryScaleByPowerOfTwo(Quanta(quanta),exponent,out Omni.Logical.Scalar result),Is.True,
+                $"quanta={quanta} exponent={exponent}");
+            Assert.That(result,Is.EqualTo(Quanta(expectedQuanta)),$"quanta={quanta} exponent={exponent}");
         }
 
         [Test]

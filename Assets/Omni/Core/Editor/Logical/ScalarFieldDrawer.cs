@@ -101,6 +101,12 @@ namespace Omni.Logical
             });
         }
 
+        // 数値欄は左詰めで表示します（Unity標準の数値欄は右詰めのため、Logical値だけ揃えません）。
+        // EditorStylesを初回参照時に複製するため、static フィールドにキャッシュします。
+        private static GUIStyle s_LeftAlignedTextField;
+        private static GUIStyle LeftAlignedTextField =>
+            s_LeftAlignedTextField ??= new GUIStyle(EditorStyles.textField) { alignment = TextAnchor.MiddleLeft };
+
         public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
         {
             SerializedProperty limbsProperty = property.FindPropertyRelative("m_Limbs");
@@ -128,7 +134,7 @@ namespace Omni.Logical
 
             EditorGUI.BeginChangeCheck();
             GUI.SetNextControlName(controlName);
-            string text = EditorGUI.DelayedTextField(fieldRect, label, state.Text);
+            string text = EditorGUI.DelayedTextField(fieldRect, label, state.Text, LeftAlignedTextField);
             if (EditorGUI.EndChangeCheck() && state.TryCommit(text, out Omni.Logical.Scalar parsed))
             {
                 WriteValue(limbsProperty, parsed);

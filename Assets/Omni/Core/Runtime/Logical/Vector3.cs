@@ -119,6 +119,8 @@ namespace Omni.Logical
         /// 成分ごとの線形補間を試みます。各成分は<see cref="Omni.Logical.Scalar.TryLerp"/>と
         /// 同じく「先に差を取ってから比率を掛ける」順序で計算するため、巨大な絶対座標どうしの
         /// 補間でも差分の精度が丸めに埋もれません。
+        /// 失敗条件も成分ごとの<see cref="Omni.Logical.Scalar.TryLerp"/>と同じで、<paramref name="t"/> が0〜1の範囲外のときと、
+        /// いずれかの成分で差 <c>to-from</c> が表現範囲を超えるとき（<c>t</c> が0でも1でもなく、その成分の端点が異なる場合）に失敗します。
         /// </summary>
         /// <param name="from">開始値。</param>
         /// <param name="to">終了値。</param>
@@ -172,6 +174,7 @@ namespace Omni.Logical
         /// <summary>
         /// 長さを試みます。最大絶対成分で先に正規化するため、結果が表現可能なら
         /// 各成分の2乗がScalar範囲を越える巨大ベクトルでも計算できます。
+        /// 成分がMinValue（-2^95）のときは、長さが2^95以上で表現できないため失敗します。
         /// </summary>
         public static bool TryLength(in Omni.Logical.Vector3 value, out Omni.Logical.Scalar result)
         {
@@ -192,7 +195,12 @@ namespace Omni.Logical
         }
 
         /// <summary>
-        /// 単位長へ正規化を試みます。ゼロベクトルでは失敗します。
+        /// 単位長へ正規化を試みます。最大絶対成分で先に縮小してから長さで割るため、巨大な成分でも計算できます。
+        /// 次の場合は失敗します（resultはゼロ）。
+        /// <list type="bullet">
+        /// <item><description>全成分がゼロのとき。</description></item>
+        /// <item><description>いずれかの成分がMinValue（-2^95）のとき。絶対値が表現できないため、正規化結果が表現できる場合（例: (MinValue, 0, 0) → (-1, 0, 0)）でも失敗します。</description></item>
+        /// </list>
         /// </summary>
         public static bool TryNormalize(in Omni.Logical.Vector3 value, out Omni.Logical.Vector3 result)
         {

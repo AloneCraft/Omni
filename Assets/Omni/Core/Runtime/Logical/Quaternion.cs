@@ -4,10 +4,13 @@ namespace Omni.Logical
 {
     /// <summary>
     /// <see cref="Omni.Logical.RotationScalar"/>を4成分(X,Y,Z,W)持つ高精度Quaternionです。
-    /// 乗算・正規化・Position回転はいずれもLogicalWideIntアキュムレータで全項を合成してから
-    /// 一度だけ丸め、途中で個々の積を先に丸めて戻すことはしません（複数項の丸め誤差の
-    /// 蓄積を避けるため）。論理Positionの回転でも、途中でUnity Quaternion/Matrix4x4へ
-    /// 変換しません。
+    /// 乗算は各成分の4項の積を256ビットのアキュムレータで全て合成してから一度だけ丸めます
+    /// （個々の積を先に丸めて足す誤差の蓄積を避けるため）。
+    /// 正規化・nlerp・ベクトルの回転は複数の段に分かれ、段ごとに丸めます。
+    /// 丸めの回数と誤差の上限は各演算の説明にあります（正規化は係数をScalar（2^-96刻み）で持つため、
+    /// 成分の精度が約2^-96で頭打ちになり、単位Quaternionによるベクトルの回転は成分あたり最大約1.9量子の誤差です。
+    /// 非単位Quaternionでは<see cref="TryRotate"/>の説明のとおり上限が大きくなり、成分が±2に近いと4量子に近づきます）。
+    /// 論理Positionの回転でも、途中でUnity Quaternion/Matrix4x4へ変換しません。
     /// </summary>
     public readonly struct Quaternion : IEquatable<Omni.Logical.Quaternion>
     {
@@ -74,7 +77,10 @@ namespace Omni.Logical
 
         /// <summary>
         /// Hamilton積（result = left * right）を試みます。各成分は4項の和で、
-        /// LogicalWideIntアキュムレータで全項を合成してから一度だけ丸めます。
+        /// 符号付き256ビット（小数部252ビット）のアキュムレータで全項を合成してから一度だけ最近接偶数で丸めます。
+        /// 結果の成分が表現範囲（-2以上2未満）を超えるときは失敗します。
+        /// 途中の和が±8.0に達しても失敗しますが、これは成分が±2に近い極端な非単位Quaternionの場合で、
+        /// 単位Quaternion同士では起きません。
         /// </summary>
         public static bool TryMultiply(in Omni.Logical.Quaternion left, in Omni.Logical.Quaternion right, out Omni.Logical.Quaternion result)
         {
@@ -129,10 +135,27 @@ namespace Omni.Logical
         }
 
         /// <summary>
-        /// 正規化を試みます。成分二乗和(X2+Y2+Z2+W2)をLogicalWideIntで合成してから
-        /// 十分な整数部headroomを持つLogicalScalarへ丸め、その逆平方根
-        /// （<see cref="Omni.Logical.Scalar.TryReciprocalSqrt"/>）を各成分へ適用します。
-        /// 全成分がゼロ（長さゼロ）の場合は失敗します。
+        /// 正規化を試みます。成分二乗和(X2+Y2+Z2+W2)を256ビットのアキュムレータで合成して、
+        /// 一度だけ最近接偶数でScalar（小数部96ビット）へ丸め、その逆平方根
+        /// （<see cref="Omni.Logical.Scalar.TryReciprocalSqrt"/>）を係数として各成分に掛けます
+        /// （成分ごとに最近接偶数で丸めます）。丸めは、二乗和で1回、成分ごとに1回です。
+        /// <para>
+        /// 係数がScalar（2^-96刻み）なので、正規化後の精度は回転成分の分解能（2^-126）より粗く、約2^-96で頭打ちになります。
+        /// 二乗和Sが0.25〜4（長さが0.5〜2）の範囲では、厳密な q/|q| との成分ごとの絶対誤差は、入力の成分をq_iとして
+        /// |q_i|*(0.25*S^-1.5 + 4*max(1, 1/sqrt(S)) + 0.5*sqrt(S))*2^-96 + 2^-127 以内です
+        /// （二乗和の丸め（2^-97）が係数へ伝わる分、<see cref="Omni.Logical.Scalar.TryReciprocalSqrt"/>の誤差上限、成分の丸めから導いた上限です）。
+        /// 単位Quaternion（S≈1）では、成分あたり約4.75*2^-96（約6×10^-29）以内です。
+        /// 二乗和が小さいほど、二乗和を2^-96刻みに丸める相対誤差が大きくなるため、精度は落ちます。
+        /// </para>
+        /// <para>
+        /// 次の場合は失敗します（resultはIdentity）。
+        /// </para>
+        /// <list type="bullet">
+        /// <item><description>二乗和が2^-97以下のとき。Scalarの分解能の半分以下でゼロに丸まるためで、全成分がゼロの場合を含みます（長さにして約2^-48.5以下）。</description></item>
+        /// <item><description>二乗和が丸めて、ちょうど1量子（2^-96）になるとき。<see cref="Omni.Logical.Scalar.TryReciprocalSqrt"/>がこの値で失敗するためです。</description></item>
+        /// <item><description>二乗和が8.0以上のとき。256ビットのアキュムレータが桁あふれします。単位Quaternionでは起きません。</description></item>
+        /// <item><description>結果の成分が表現範囲を超えるとき。</description></item>
+        /// </list>
         /// </summary>
         public static bool TryNormalize(in Omni.Logical.Quaternion value, out Omni.Logical.Quaternion result)
         {
@@ -170,6 +193,25 @@ namespace Omni.Logical
         /// Quaternionはqと-qが同じ回転を表すため、これをしないと補間が
         /// 長い方の弧を通り、カメラが1フレームだけ逆回転して見えます。
         /// </para>
+        /// <para>
+        /// <paramref name="t"/> が0のときは<paramref name="from"/>を、1のときは<paramref name="to"/>を、
+        /// 正規化も符号の反転もせずそのまま返します（非単位Quaternionでも成功します）。
+        /// 0と1の間では、成分ごとの補間を <c>from + RNE((to-from)*t)</c> の順で積だけ丸め、その結果を
+        /// <see cref="TryNormalize"/> で正規化します。積の丸めは成分あたり2^-127以内で、
+        /// 正規化の段階の誤差は、補間した値に<see cref="TryNormalize"/>の誤差上限を当てはめたものです。
+        /// 単位Quaternion同士では、補間した値の二乗和が0.5〜1になるため、正規化の段階の誤差は成分あたり約4.75*2^-96以内です。
+        /// </para>
+        /// <para>
+        /// 次の場合は失敗します（resultはIdentity）。<paramref name="t"/>の範囲外以外の条件は、
+        /// 単位Quaternion同士では起きず、成分が±2に近い極端な非単位Quaternionなどの場合です。
+        /// </para>
+        /// <list type="bullet">
+        /// <item><description><paramref name="t"/> が0〜1の範囲外のとき。</description></item>
+        /// <item><description>内積 <c>from・to</c> の4項の和が表現範囲（-2以上2未満）を超えるとき。</description></item>
+        /// <item><description>内積が負で、<paramref name="to"/>のいずれかの成分がMinValue（-2）のとき。符号を反転できません。</description></item>
+        /// <item><description>反転後の<paramref name="to"/>と<paramref name="from"/>の成分の差が、表現範囲を超えるとき。</description></item>
+        /// <item><description>補間した値が<see cref="TryNormalize"/>の失敗条件に当たるとき（二乗和が小さすぎる・大きすぎる場合など）。</description></item>
+        /// </list>
         /// </summary>
         /// <param name="from">開始回転。</param>
         /// <param name="to">終了回転。</param>
@@ -250,8 +292,20 @@ namespace Omni.Logical
         /// 単位Quaternionによる論理Vectorの回転を試みます（呼び出し側で正規化済みであることが
         /// 前提です。正規化はこのメソッドの責務ではありません）。
         /// 効率化されたQuaternion回転式 t = 2*cross(q.xyz, v)、v' = v + q.w*t + cross(q.xyz, t)
-        /// を使い、各項をLogicalWideIntアキュムレータで合成してから一度だけLogicalScalarへ丸めます。
-        /// 途中でUnity Quaternion・Matrix4x4への変換は一切行いません。
+        /// を使います。途中でUnity Quaternion・Matrix4x4への変換は一切行いません。
+        /// <para>
+        /// 丸めは3か所です。t、q.w*t、cross(q.xyz, t) を、それぞれScalarへ最近接偶数で丸めます
+        /// （tとcrossの各項の積と差は、アキュムレータで厳密に合成してから一度だけ丸めます）。
+        /// q.w*t と cross は丸め済みのtから計算するため、tの丸めが伝わります。最後の加算は厳密です。
+        /// 厳密な式の値との差は、各成分で 1 + 0.5*(|w| + |qa| + |qb|) 量子（1量子 = 2^-96）以内です。
+        /// qa、qbはその成分の外積に現れるQuaternionの2成分です。この上限は単位Quaternionでは最大でも約1.87量子で、
+        /// 成分が±2に近い非単位Quaternionでは4量子に近づきます。
+        /// </para>
+        /// <para>
+        /// t、q.w*t、cross(q.xyz, t)、または部分和 v + q.w*t のどれかがScalarの範囲を超えると、
+        /// 最終的な結果が表現できる場合でも失敗します。丸めの差が上の上限まで届くため、
+        /// 厳密な値がこれらの範囲の端から上限以内にあるときも、範囲を超えて失敗することがあります。
+        /// </para>
         /// </summary>
         public static bool TryRotate(in Omni.Logical.Quaternion rotation, in Omni.Logical.Vector3 vector, out Omni.Logical.Vector3 result)
         {

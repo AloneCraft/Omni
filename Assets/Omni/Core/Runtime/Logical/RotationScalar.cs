@@ -9,8 +9,11 @@ namespace Omni.Logical
     /// <see cref="Omni.Logical.Quaternion"/>の各成分として使います。
     /// クォータニオン成分は常に -1〜1 に収まるため、整数部を増やしても無駄になるだけです。
     /// 生表現は<see cref="Omni.Logical.Scalar"/>（位置・長さ）と別の128ビット型（<see cref="Omni.Logical.IntRaw128"/>）で、
-    /// 位置を192ビットへ広げても回転は128ビットのままにします（2026-10-05 のユーザーの判断: 回転の丸めが位置に与える誤差は
-    /// 距離 × 約2×10^-38 で、速さと保存値を優先する）。回転同士の演算は128ビット、位置との積は192ビットへ広げて計算します。
+    /// 位置を192ビットへ広げても回転は128ビットのままにします（2026-10-05 のユーザーの判断: 保存した回転成分の量子化が位置に
+    /// 与える誤差は距離 × 約2×10^-38 で、速さと保存値を優先する）。回転同士の演算は128ビット、位置との積は192ビットへ広げて計算します。
+    /// ただし正規化と補間（nlerp）は係数をScalar（2^-96刻み）で持つため、それを経た成分の誤差は、単位Quaternionでは導出した上限で
+    /// 約4.75×2^-96（約6×10^-29）以内で（上限の式は<see cref="Omni.Logical.Quaternion.TryNormalize"/>にあります）、
+    /// その回転が位置に与える誤差は距離 × 10^-28 の桁以下になります。
     /// Silent Wraparound / Silent Clampは行わず、Overflowが起き得る演算はすべてTry APIです。
     /// </summary>
     public readonly struct RotationScalar : IEquatable<Omni.Logical.RotationScalar>, IComparable<Omni.Logical.RotationScalar>
@@ -166,11 +169,12 @@ namespace Omni.Logical
         }
 
         /// <summary>
-        /// 4つのRotationScalarの二乗和を、LogicalWideIntアキュムレータで合成してから
-        /// 一度だけLogicalScalar（位置・スケール用の小数点位置）へ丸めます。二乗和は各成分の
-        /// 最大値(2未満)から最大16近くまで達しうるため、RotationScalar自身の範囲
-        /// （最大2未満）を超え得る整数部headroomを持つLogicalScalarへ出力します
+        /// 4つのRotationScalarの二乗和を、256ビットのアキュムレータで合成してから
+        /// 一度だけ最近接偶数でLogicalScalar（位置・スケール用の小数点位置）へ丸めます。二乗和は
+        /// RotationScalar自身の範囲（最大2未満）を超え得るため、整数部に余裕のあるLogicalScalarへ出力します
         /// （Quaternion正規化の分母計算に使用）。
+        /// アキュムレータは符号付き256ビット（小数部252ビット）なので、二乗和が8.0以上になると桁あふれして失敗します
+        /// （各成分の二乗は最大4なので、四つの成分が全て±2に近い場合に限ります。単位Quaternionの二乗和は1付近で、起きません）。
         /// </summary>
         internal static bool TrySumOfSquaresToScalar(
             in Omni.Logical.RotationScalar x, in Omni.Logical.RotationScalar y,
@@ -189,7 +193,7 @@ namespace Omni.Logical
             if (!Omni.Logical.WideInt256.TryAdd(sum123, ww, out Omni.Logical.WideInt256 sum1234)) return false;
 
             // 各項は FractionalBits*2 スケール。LogicalScalar の FractionalBits スケールへ
-            // 戻すには差分だけ右シフトする（二乗和は最大16程度なので128ビットに収まり、位置側の型へ広げる）。
+            // 戻すには差分だけ右シフトする（二乗和は8.0未満なので128ビットに収まり、位置側の型へ広げる）。
             const int shift = (FractionalBits * 2) - Omni.Logical.Scalar.FractionalBits;
             if (!Omni.Logical.WideInt256.TryRoundToScaleInt(sum1234, shift, out Omni.Logical.IntRaw128 rounded))
             {
@@ -278,7 +282,9 @@ namespace Omni.Logical
 
         /// <summary>
         /// IEEE 754単精度値からの変換を試みます。
-        /// 非有限値、表現範囲外、または現在の分解能で無損失に表せない値は失敗します。
+        /// 非有限値と表現範囲外（-2以上2未満の外）は失敗します。
+        /// 分解能（2^-126）より細かい端数を持つ値（絶対値が約2^-103より小さいfloat）は、最近接偶数で丸めて成功します
+        /// （無損失ではありません）。
         /// </summary>
         public static bool TryFromFloat(
             float value, out Omni.Logical.RotationScalar result)
