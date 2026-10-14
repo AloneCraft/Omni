@@ -118,6 +118,14 @@ Material:
     - _OcclusionStrength: 1
     - _Parallax: 0.005
     - _QueueOffset: 0
+    - _RadialGlobal_EyeRelativeExponent: 0
+    - _RadialGlobal_LabelVisible: 1
+    - _RadialGlobal_LinearRadius: 10
+    - _RadialGlobal_Log2ViewScale: 0
+    - _RadialGlobal_Mode: 2
+    - _RadialGlobal_RadialScale: 1
+    - _RadialGlobal_UseRadialTransform: 0
+    - _RadialGlobal_UseRigidAnchor: 0
     - _ReceiveShadows: 1
     - _ScreenSpaceReflections: 1
     - _ScreenSpaceReflectionsContributeTransparent: 1
@@ -134,6 +142,18 @@ Material:
     - _BaseColor: {r: 1, g: 0.49803922, b: 0.49803922, a: 1}
     - _Color: {r: 1, g: 0.49803913, b: 0.49803913, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
+    - _RadialGlobal_EyeRelative: {r: 0, g: 0, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformBasisRow0: {r: 1, g: 0, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformBasisRow1: {r: 0, g: 1, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformBasisRow2: {r: 0, g: 0, b: 1, a: 0}
+    - _RadialGlobal_RadialTransformExponents: {r: 0, g: 0, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformNormalRow0: {r: 1, g: 0, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformNormalRow1: {r: 0, g: 1, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformNormalRow2: {r: 0, g: 0, b: 1, a: 0}
+    - _RadialGlobal_RadialTransformRelative: {r: 0, g: 0, b: 0, a: 0}
+    - _RadialGlobal_ViewRow0: {r: 1, g: 0, b: 0, a: 0}
+    - _RadialGlobal_ViewRow1: {r: 0, g: 1, b: 0, a: 0}
+    - _RadialGlobal_ViewRow2: {r: 0, g: 0, b: -1, a: 0}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
