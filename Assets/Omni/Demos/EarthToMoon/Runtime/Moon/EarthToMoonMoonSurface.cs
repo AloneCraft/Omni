@@ -113,6 +113,21 @@ namespace Omni.EarthToMoon{
             SurfaceVerificationLog.Info("[EarthToMoonMoon] VG terrain: measured base + regional/facility overrides + generated craters; viewer-following cells.");
         }
 
+        private string m_ReportedReason;
+        private int m_IdleFrames;
+        /// <summary>VGが月を描けない理由(Rendererに描画Featureが無い・非対応のAPI・buffer不足など)を、変わったときに1回だけ警告へ出します。</summary>
+        private void Update(){
+            if(this.m_Terrain==null){return;}
+            string reason=this.m_Terrain.LastError;
+            Camera camera=Camera.main;
+            if(string.IsNullOrEmpty(reason)&&camera!=null){reason=this.m_Terrain.UnsupportedReason(camera);}
+            // 描画Featureが無いRendererでは、Cellの選択が一度も走らず(使っているslotが0のまま)、理由も記録されません。
+            if(string.IsNullOrEmpty(reason)&&this.m_Terrain.UsedSlots==0&&++this.m_IdleFrames==300){reason="Cellが一度も選ばれません。使っているRendererにVGの描画Feature(Virtual Geometry)があるか確認してください。";}
+            if(string.IsNullOrEmpty(reason)||reason==this.m_ReportedReason){return;}
+            this.m_ReportedReason=reason;
+            Debug.LogWarning("[EarthToMoonMoon] VG: "+reason,this);
+        }
+
         /// <summary>
         /// 地形のCellを作る1フレームの予算(ミリ秒)を一時的に変えます(EarthToMoonEarthSurface.OverrideUpdateBudgetと同じ使い方)。
         /// 再生開始前の待機・受入撮影・録画のロックステップの間だけ上げ、nullで既定値(<see cref="DefaultBuildMilliseconds"/>)へ戻します。収束後の形状は予算に依存しません。

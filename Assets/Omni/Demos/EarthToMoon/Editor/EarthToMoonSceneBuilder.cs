@@ -110,6 +110,7 @@ namespace Omni.EarthToMoon.Editor{
             // カメラ。Radial は製品の写像(Smooth Log、S = 1)で、論理 near 3 cm(M = 10)です。
             var cameraPose=Root(world,"Main Camera",L.Vector3.Zero,Q.identity);
             Camera camera=ConfigureCamera(cameraPose.gameObject);
+            ConfigureMoonPool(moonRoot.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>());
             var moonSurface=moonRoot.GetComponent<EarthToMoonMoonSurface>();if(moonSurface==null){moonSurface=moonRoot.gameObject.AddComponent<EarthToMoonMoonSurface>();}
             moonSurface.Configure(Load<PlanetSurfaceDefinition>(MoonDefinitionPath),LunarTerrainMaterial(),LunarMaterial(),cameraPose,Load<TextAsset>(MoonRegionalPath),MoonRegionalHash,Load<TextAsset>(Folder+"/Data/moon-rock-shapes.json"));
             EditorUtility.SetDirty(moonSurface);
@@ -350,13 +351,29 @@ namespace Omni.EarthToMoon.Editor{
             }
             if(moonRoot.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>()==null){moonRoot.gameObject.AddComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();}
             if(moonRoot.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>()==null){moonRoot.gameObject.AddComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>();}
+            ConfigureMoonPool(moonRoot.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>());
             var moonSurface=moonRoot.GetComponent<EarthToMoonMoonSurface>();if(moonSurface==null){moonSurface=moonRoot.gameObject.AddComponent<EarthToMoonMoonSurface>();}
             moonSurface.Configure(Load<PlanetSurfaceDefinition>(MoonDefinitionPath),LunarTerrainMaterial(),LunarMaterial(),director.CameraPose,Load<TextAsset>(MoonRegionalPath),MoonRegionalHash,Load<TextAsset>(Folder+"/Data/moon-rock-shapes.json"));
             EditorUtility.SetDirty(moonSurface);
             EditorSceneManager.MarkSceneDirty(scene);
             if(!EditorSceneManager.SaveScene(scene)){throw new InvalidOperationException("Sceneを保存できません: "+ScenePath);}
+            // 月を描くVGの描画Featureを、品質レベルの両方のRenderer(PC High=Windows、Mobile High=WebGPU)に足します。足さないRendererでは月が描かれません。
+            int features=0;
+            foreach(string rendererPath in new[]{"Assets/Settings/PC/PC_High_Renderer.asset","Assets/Settings/Mobile/Mobile_High_Renderer.asset"}){
+                var rendererData=AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.Universal.UniversalRendererData>(rendererPath);
+                if(rendererData==null){throw new InvalidOperationException("Rendererがありません: "+rendererPath);}
+                global::VirtualizedGeometry.Editor.VirtualGeometryRendererSetup.EnsureFeature(rendererData);features++;
+            }
             AssetDatabase.SaveAssets();
-            return "removedFallback="+removed+"; moon terrain applied";
+            return "removedFallback="+removed+"; vgFeatureRenderers="+features+"; moon terrain applied";
+        }
+        /// <summary>月の地形のCellのpool。降下は約1500個のCellを使うので、既定の1024では足りず(要求が割り当てられず描けない)、2048にします(頂点buffer約290 MB)。WebGPUはVG側が上限(128 MiB)に収まる数へ減らします。</summary>
+        public const int MoonPoolCapacity=2048;
+        private static void ConfigureMoonPool(global::VirtualGeometry.World.PlanetHeightTerrainSource source){
+            if(source==null){return;}
+            var so=new SerializedObject(source);
+            so.FindProperty("poolCapacity").intValue=MoonPoolCapacity;
+            so.ApplyModifiedPropertiesWithoutUndo();EditorUtility.SetDirty(source);
         }
         public static readonly string EarthHeightPath=Folder+"/Data/earth-gebco08-2880x1440-meters.bytes";
 
