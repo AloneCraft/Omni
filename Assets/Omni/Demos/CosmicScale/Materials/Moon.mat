@@ -50,7 +50,7 @@ Material:
     - _RadialGlobal_UseRigidAnchor: 0
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
-    - _CosmicBody: {r: 10, g: 0, b: 0, a: 0}
+    - _CosmicBody: {r: 8, g: 0, b: 0, a: 0}
     - _CosmicP0: {r: 0, g: 0, b: 0, a: 0}
     - _CosmicP1: {r: 0, g: 0, b: 0, a: 0}
     - _CosmicP2: {r: 0, g: 0, b: 0, a: 0}

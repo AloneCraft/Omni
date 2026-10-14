@@ -27,12 +27,14 @@ namespace Omni.CosmicScale.Tests{
             Assert.That(all[1].Id,Is.EqualTo("FeNucleus"),"次が鉄の原子核");
             Assert.That(all[2].Id,Is.EqualTo("FeAtom"),"その次が鉄原子");
             Assert.That(all[all.Count-1].Id,Is.EqualTo("ObservableUniverse"));
-            int golf=CosmicCatalog.IndexOf("GolfBall"),soccer=CosmicCatalog.IndexOf("SoccerBall"),neutron=CosmicCatalog.IndexOf("PSRJ0740"),moon=CosmicCatalog.IndexOf("Moon");
+            int golf=CosmicCatalog.IndexOf("GolfBall"),soccer=CosmicCatalog.IndexOf("SoccerBall"),moon=CosmicCatalog.IndexOf("Moon");
             Assert.That(soccer,Is.EqualTo(golf+1));
-            int accreting=CosmicCatalog.IndexOf("SAXJ1808");
-            Assert.That(neutron,Is.EqualTo(soccer+1),"サッカーボール → 中性子星");
-            Assert.That(accreting,Is.EqualTo(neutron+1),"中性子星 → 降着中の中性子星（円盤）");
-            Assert.That(moon,Is.EqualTo(accreting+1),"降着中の中性子星 → 月");
+            // 中性子星は別の Scene（CosmicEvents）にあるので梯子から外し、ボールは次の月へ落ちます（2026-10-15 のユーザーの判断）。
+            Assert.That(moon,Is.EqualTo(soccer+1),"サッカーボール → 月");
+            Assert.That(all.Where(e=>e.Kind==CosmicKind.NeutronStar).Select(e=>e.Id),Is.Empty,"梯子に中性子星は無い");
+            Assert.That(CosmicCatalog.IndexOf("PSRJ0740"),Is.EqualTo(-1),"PSR J0740+6620 は梯子の外");
+            Assert.That(CosmicCatalog.Find("PSRJ0740"),Is.SameAs(CosmicCatalog.Reference.Single(e=>e.Id=="PSRJ0740")),"梯子の外のデータは Find で引ける（CosmicEvents が使う）");
+            Assert.That(CosmicCatalog.Find("SAXJ1808"),Is.Null,"SAX J1808.4−3658 は削除した");
             // 見た目の直径（明るい降着円盤のあるブラックホールは円盤、ほかのブラックホールは黒い影）の小さい順
             // （2026-10-05 のユーザーの判断。隣の段との比の範囲は決めない）。
             for(int i=1;i<all.Count;i++){
@@ -627,24 +629,18 @@ namespace Omni.CosmicScale.Tests{
         }
 
         /// <summary>
-        /// 中性子星の効果（2026-10-06 のユーザーの判断）: PSR J0740+6620 はパルサーのビーム（ジェットの物体の mode 4）と閃光と磁力線、
-        /// 降着中の SAX J1808.4−3658 は降着円盤（星の半径の 50 倍まで）と磁極へ落ちる流れ。どちらも速い自転で赤道がふくらみ
-        /// （扁平率 o = Ω̄²(1.030x − 0.788)、AlGendy と Morsink 2014。実際の大きさ）、自転の表示上の周期は 2 秒です。
+        /// 中性子星の効果（2026-10-06 のユーザーの判断）: PSR J0740+6620 はパルサーのビーム（ジェットの物体の mode 4）と閃光と磁力線。
+        /// 速い自転で赤道がふくらみ（扁平率 o = Ω̄²(1.030x − 0.788)、AlGendy と Morsink 2014。実際の大きさ）、自転の表示上の周期は 2 秒です。
+        /// 梯子の外のデータで、CosmicEvents の中性子星がこの見た目を使います。
         /// </summary>
         [Test]
         public void NeutronStarsSpinBulgeAndShowTheirMagneticFields(){
-            CosmicEntry pulsar=CosmicCatalog.Find("PSRJ0740"),accreting=CosmicCatalog.Find("SAXJ1808");
-            Assert.That(accreting.Kind,Is.EqualTo(CosmicKind.NeutronStar));
+            CosmicEntry pulsar=CosmicCatalog.Find("PSRJ0740");
+            Assert.That(pulsar.Kind,Is.EqualTo(CosmicKind.NeutronStar));
             Assert.That(CosmicCatalog.NeutronStarOblateness(pulsar),Is.InRange(0.015,0.020),"PSR J0740+6620（2.08 太陽質量、2.89 ms）");
-            Assert.That(CosmicCatalog.NeutronStarOblateness(accreting),Is.InRange(0.028,0.034),"SAX J1808.4−3658（1.5 太陽質量、401 Hz）");
             Assert.That(pulsar.HasBrightDisk,Is.False);
-            Assert.That(accreting.HasBrightDisk,Is.True);
-            Assert.That(accreting.Extent,Is.EqualTo(CosmicCatalog.AccretingNeutronStarDiskOuterRadii));
-            Assert.That(accreting.DisplayDiameterMeters,Is.EqualTo(accreting.DiameterMeters*CosmicCatalog.AccretingNeutronStarDiskOuterRadii).Within(1e-6));
-            Assert.That(CosmicStrings.EntrySize(accreting),Does.Contain(CosmicStrings.Size(accreting.NominalDiameterMeters*accreting.DiskOuterRadii)));
             Assert.That(CosmicStrings.NeutronStarCaption(pulsar),Does.Contain("2.9"),"実際の自転の周期 ms");
-            Assert.That(CosmicStrings.NeutronStarCaption(accreting),Does.Contain("2.5"),"実際の自転の周期 ms");
-            foreach(CosmicEntry entry in new[]{pulsar,accreting}){
+            foreach(CosmicEntry entry in new[]{pulsar}){
                 CosmicLook look=CosmicScaleLooks.For(entry);
                 double rs=CosmicCatalog.SchwarzschildRadiusMeters(entry.MassSolar);
                 float surface=(float)(entry.RadiusMeters/rs);
@@ -659,7 +655,7 @@ namespace Omni.CosmicScale.Tests{
                 Assert.That(look.MarksP0.z,Is.EqualTo(look.P2.x),entry.Id+" の磁力線は表面と同じ磁軸");
                 Assert.That(look.MarksP0.w,Is.EqualTo((float)CosmicShot.NeutronStarApparentRadius(entry)).Within(1e-5f),entry.Id+" の見かけの半径");
             }
-            CosmicLook pulsarLook=CosmicScaleLooks.For(pulsar),accretingLook=CosmicScaleLooks.For(accreting);
+            CosmicLook pulsarLook=CosmicScaleLooks.For(pulsar);
             Assert.That(pulsarLook.P0.z,Is.EqualTo(0f),"PSR J0740+6620 に円盤は無い");
             Assert.That(pulsarLook.JetLengthRs,Is.EqualTo(CosmicScaleLooks.PulsarBeamLengthRadii),"ビーム");
             Assert.That(pulsarLook.JetP0.w,Is.EqualTo(4f),"ビームは mode 4");
@@ -667,14 +663,6 @@ namespace Omni.CosmicScale.Tests{
             Assert.That(pulsarLook.JetP3.z,Is.EqualTo(pulsarLook.P1.w),"ビームは表面と同じ周期");
             Assert.That(pulsarLook.JetRenderQueue,Is.GreaterThan(pulsarLook.RenderQueue));
             Assert.That(pulsarLook.MarksMesh,Is.EqualTo(CosmicMeshKind.NeutronStarFieldLines));
-            float accretingSurface=accretingLook.P0.y;
-            Assert.That(accretingLook.P0.z,Is.EqualTo((float)CosmicCatalog.AccretingNeutronStarDiskOuterRadii*accretingSurface).Within(1e-3f),"円盤の外縁（Rs）");
-            Assert.That(accretingLook.P3.y,Is.EqualTo(CosmicScaleLooks.AccretingDiskInnerRadii*accretingSurface).Within(1e-4f),"円盤の内縁（Rs）");
-            Assert.That(accretingLook.P0.x,Is.GreaterThan(accretingLook.P0.z),"境界の球は円盤を包む");
-            Assert.That(accretingLook.JetLengthRs,Is.EqualTo(0f),"SAX J1808.4−3658 に電波のビームは無い");
-            Assert.That(accretingLook.MarksMesh,Is.EqualTo(CosmicMeshKind.AccretingFieldLines));
-            Assert.That(accretingLook.MarksP1.z,Is.EqualTo(CosmicScaleLooks.AccretingDiskInnerRadii),"磁力線を隠す円盤の内縁（星の半径）");
-            Assert.That(accretingLook.MarksP1.w,Is.EqualTo((float)CosmicCatalog.AccretingNeutronStarDiskOuterRadii),"磁力線を隠す円盤の外縁（星の半径）");
         }
 
         /// <summary>
@@ -885,12 +873,16 @@ namespace Omni.CosmicScale.Tests{
         /// </summary>
         [Test]
         public void HiddenRadiusCoversThePulsarBeam(){
-            foreach(CosmicEntry entry in CosmicCatalog.All){
+            // 梯子の電波パルサーは今は無い（PSR J0740+6620 は梯子の外）ので、梯子の外のデータでも規則を確かめます。
+            int pulsars=0;
+            foreach(CosmicEntry entry in CosmicCatalog.All.Concat(CosmicCatalog.Reference)){
                 if(entry.Kind!=CosmicKind.NeutronStar||entry.HasBrightDisk){continue;}
+                pulsars++;
                 CosmicLook look=CosmicScaleLooks.For(entry);
                 Assert.That(look.JetLengthRs,Is.EqualTo(CosmicLayout.PulsarBeamLengthRadii).Within(1e-6),entry.Id+" のビームの長さ");
                 Assert.That(CosmicLayout.HiddenRadius(entry),Is.GreaterThanOrEqualTo(entry.RadiusMeters*look.JetLengthRs),entry.Id);
             }
+            Assert.That(pulsars,Is.GreaterThan(0));
         }
 
         /// <summary>

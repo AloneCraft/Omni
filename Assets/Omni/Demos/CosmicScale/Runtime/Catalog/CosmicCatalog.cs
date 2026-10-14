@@ -115,9 +115,8 @@ namespace Omni.CosmicScale{
     /// 陽子から観測可能な宇宙までの梯子。見た目の直径（<see cref="CosmicEntry.DisplayDiameterMeters"/>。明るい降着円盤のある天体は円盤、
     /// ほかのブラックホールは黒い影）の小さい順に並べます（2026-10-05 のユーザー判断。以前の「隣の段と直径 2〜10 倍」の決まりはやめた。
     /// いて座A* の影はアルデバランとほぼ同じ大きさ。クエーサー型の巨大な円盤は星雲の間に入る: はくちょう座A → キャッツアイ → OJ 287 → 環状 → TON 618 → らせん）。
-    /// サッカーボールから中性子星 PSR J0740+6620 へは約 11 万倍、そこから降着中の中性子星 SAX J1808.4−3658（円盤）へ約 48 倍、月へ約 3 倍の跳びです
-    /// （2026-10-05・06 のユーザー判断で中性子星を加えた。
-    /// それまではサッカーボールから月へ約 1,600 万倍）。小さい側の段は Radial カメラの論理 near を段ごとに小さくして見せます（2026-10-05 のユーザー判断）。
+    /// サッカーボールから月へは約 1,600 万倍の跳びで、その区間でボールが月へ落ちて月面に接地します（2026-10-15 のユーザーの判断。中性子星は別の Scene
+    /// （CosmicEvents）にあるので梯子から外し、PSR J0740+6620 のデータは梯子の外の <see cref="Reference"/> に残した）。小さい側の段は Radial カメラの論理 near を段ごとに小さくして見せます（2026-10-05 のユーザー判断）。
     /// 値は NASA・ESA の資料と査読論文から取り、推定の幅が大きいものは <see cref="CosmicEntry.Uncertain"/> にします。
     /// 天の川（MilkyWay）が Logical の原点です。
     /// </summary>
@@ -137,11 +136,6 @@ namespace Omni.CosmicScale{
         /// 明るく見える範囲として表示上この大きさにします。
         /// </summary>
         public const double QuasarDiskOuterRs=50;
-        /// <summary>
-        /// 降着中の中性子星（SAX J1808.4−3658）の降着円盤の外縁（星の半径の倍数）。実際の円盤は連星の大きさ（約 10 万 km 規模）まで広がるが、
-        /// 星が見える範囲として内側だけを描きます（2026-10-06 のユーザーの判断）。
-        /// </summary>
-        public const double AccretingNeutronStarDiskOuterRadii=50;
         /// <summary>質量 massSolar（太陽質量）のシュバルツシルト半径（メートル）。</summary>
         public static double SchwarzschildRadiusMeters(double massSolar)=>2*SolarGm*massSolar/(SpeedOfLight*SpeedOfLight);
 
@@ -168,7 +162,18 @@ namespace Omni.CosmicScale{
             for(int i=0;i<All.Count;i++){if(All[i].Id==id){return i;}}
             return -1;
         }
-        public static CosmicEntry Find(string id){int i=IndexOf(id);return i>=0?All[i]:null;}
+        /// <summary>
+        /// 梯子に無い天体（別の Scene が CosmicScaleLooks.For で見た目を作る。中性子星 PSR J0740+6620 は CosmicEvents）。
+        /// 添字（<see cref="IndexOf"/>）を持たず、<see cref="Find"/> だけで引けます。
+        /// </summary>
+        public static readonly IReadOnlyList<CosmicEntry> Reference=BuildReference();
+        /// <summary>梯子（<see cref="All"/>）と梯子の外（<see cref="Reference"/>）から id の天体を探します。無ければ null。</summary>
+        public static CosmicEntry Find(string id){
+            int i=IndexOf(id);
+            if(i>=0){return All[i];}
+            for(int k=0;k<Reference.Count;k++){if(Reference[k].Id==id){return Reference[k];}}
+            return null;
+        }
         public static int AnchorIndex=>IndexOf(AnchorId);
         /// <summary>最初の入れ子（Map）の段の添字。</summary>
         public static int FirstMapIndex{get{for(int i=0;i<All.Count;i++){if(All[i].Phase==CosmicPhase.Map){return i;}}return All.Count;}}
@@ -186,6 +191,19 @@ namespace Omni.CosmicScale{
             }
             if(!L.Scalar.TryMultiply(value,unit,out L.Scalar result)){throw new ArithmeticException("直径の計算に失敗しました: "+entry.Id);}
             return result;
+        }
+
+        private static List<CosmicEntry> BuildReference(){
+            return new List<CosmicEntry>{
+                // 中性子星（2026-10-05 のユーザーの指示: ブラックホールと違って球は見えるが、空間は歪むことを見せる）。半径 12.39 km は X 線のホットスポットの
+                // 形（NICER）から求めた推定で幅がある（Miller ほか 2021 は約 13.7 km）。半径はシュバルツシルト半径の約 2.0 倍で光子球（1.5 倍）より外なので、
+                // 影にならず表面が見え、光が曲がって約 1.4 倍に大きく見え、裏側の一部も見える。見た目の広がり 3（レンズの境界の球はその 1.5 倍）。
+                new CosmicEntry("PSRJ0740","PSR J0740+6620","中性子星 PSR J0740+6620",CosmicKind.NeutronStar,CosmicPhase.Row,"24780",CosmicUnit.Meter,3,
+                    "A neutron star of about 2 solar masses packed into 25 km. Light bends so strongly that it looks bigger and part of its far side shows.",
+                    "太陽の約 2 倍の質量を直径約 25 km に詰めた中性子星。光が強く曲がり、実際より大きく見え、裏側の一部まで見える。",
+                    "Fonseca et al. 2021, ApJL 915, L12 (2.08 solar masses); Riley et al. 2021, ApJL 918, L27 (radius 12.39 km); Jacoby et al. 2005 (spin period 2.886 ms)",true)
+                    {MassSolar=2.08,SpinPeriodSeconds=0.0028857}
+            };
         }
 
         private static List<CosmicEntry> Build(){
@@ -223,22 +241,6 @@ namespace Omni.CosmicScale{
                     "R&A / USGA Rules of Golf, Appendix III (diameter not less than 42.67 mm)"),
                 new CosmicEntry("SoccerBall","Soccer ball","サッカーボール",CosmicKind.Everyday,R,"0.22",m,1,
                     "A regulation size-5 match ball, 32 stitched panels.","公式の5号球。32 枚のパネルを縫い合わせたもの。","IFAB Laws of the Game, Law 2 (circumference 68-70 cm)"),
-                // 中性子星（2026-10-05 のユーザーの指示: ブラックホールと違って球は見えるが、空間は歪むことを見せる）。半径 12.39 km は X 線のホットスポットの
-                // 形（NICER）から求めた推定で幅がある（Miller ほか 2021 は約 13.7 km）。半径はシュバルツシルト半径の約 2.0 倍で光子球（1.5 倍）より外なので、
-                // 影にならず表面が見え、光が曲がって約 1.4 倍に大きく見え、裏側の一部も見える。見た目の広がり 3（レンズの境界の球はその 1.5 倍）。
-                new CosmicEntry("PSRJ0740","PSR J0740+6620","中性子星 PSR J0740+6620",CosmicKind.NeutronStar,R,"24780",m,3,
-                    "A neutron star of about 2 solar masses packed into 25 km. Light bends so strongly that it looks bigger and part of its far side shows.",
-                    "太陽の約 2 倍の質量を直径約 25 km に詰めた中性子星。光が強く曲がり、実際より大きく見え、裏側の一部まで見える。",
-                    "Fonseca et al. 2021, ApJL 915, L12 (2.08 solar masses); Riley et al. 2021, ApJL 918, L27 (radius 12.39 km); Jacoby et al. 2005 (spin period 2.886 ms)",true)
-                    {MassSolar=2.08,SpinPeriodSeconds=0.0028857},
-                // 降着中の中性子星（2026-10-06 のユーザーの判断: 降着円盤は、今は降着していない J0740 ではなく降着中の別の中性子星に描く）。
-                // 毎秒 401 回転のミリ秒 X 線パルサーで、伴星の褐色矮星からガスが流れ込む。質量・半径は X 線バーストの模型の推定（幅が大きい）。
-                // 降着円盤は星の半径の 50 倍まで（内側だけ。見た目の直径は円盤）。
-                new CosmicEntry("SAXJ1808","SAX J1808.4-3658","中性子星 SAX J1808.4-3658",CosmicKind.NeutronStar,R,"23600",m,AccretingNeutronStarDiskOuterRadii,
-                    "An accreting millisecond pulsar: gas from a brown-dwarf companion falls along the magnetic field onto its poles and spins it up to 401 turns per second.",
-                    "降着しているミリ秒パルサー。伴星の褐色矮星から流れ込むガスが磁力線に沿って磁極へ落ち、毎秒 401 回転まで回されている。",
-                    "Goodwin et al. 2019, MNRAS 490, 2228 (1.5 solar masses, radius 11.8 km); Wijnands & van der Klis 1998, Nature 394, 344 (401 Hz)",true)
-                    {MassSolar=1.5,SpinPeriodSeconds=1.0/401.0,DiskOuterRadii=AccretingNeutronStarDiskOuterRadii},
                 new CosmicEntry("Moon","Moon","月",CosmicKind.Rocky,R,"3474800",m,1,
                     "Earth's only natural satellite.","地球のただ一つの衛星。","NASA Moon Fact Sheet (mean radius 1737.4 km)"),
                 new CosmicEntry("Earth","Earth","地球",CosmicKind.Rocky,R,"12742000",m,1.02,

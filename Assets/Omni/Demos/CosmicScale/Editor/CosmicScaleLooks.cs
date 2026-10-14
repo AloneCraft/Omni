@@ -8,7 +8,7 @@ namespace Omni.CosmicScale.Editor{
     /// <summary>物体のメッシュ。Sphere は単位直径の球（全天体で共通）、GolfBall はディンプルを実際に凹ませた球、AtomMarks は鉄原子の印（殻を回る電子の点、殻の線、原子核の点）、
     /// Hemoglobin は 4 本の鎖（凹凸のある球）とヘム（平たい円盤と鉄）、RedBloodCell は両面がくぼんだ円盤、Grain は角を丸めた多面体の砂粒、
     /// Nucleon は核子の球、Nucleus は鉄 56 の原子核の模型、ProtonMarks は陽子の中のクォークの点とグルーオンの線（<see cref="CosmicScaleMeshBuilder"/>）。</summary>
-    public enum CosmicMeshKind{Sphere,GolfBall,AtomMarks,Hemoglobin,RedBloodCell,Grain,Nucleon,Nucleus,ProtonMarks,NeutronStarFieldLines,AccretingFieldLines}
+    public enum CosmicMeshKind{Sphere,GolfBall,AtomMarks,Hemoglobin,RedBloodCell,Grain,Nucleon,Nucleus,ProtonMarks,NeutronStarFieldLines}
 
     /// <summary>1段分の見た目の設定（材質の定数）。物理データ（寸法・位置）は CosmicCatalog、見た目はここ、と分けます。</summary>
     public sealed class CosmicLook{
@@ -130,10 +130,9 @@ namespace Omni.CosmicScale.Editor{
                 case "SgrA":return Hole(entry,1,3,8,5200,1.8f,0,6,3.2f,1.3f,1,71,2954);
                 // 中性子星（mode 3）: ブラックホールの後（一番小さいレンズ）に描きます。表面の温度は表示の色（約 100 万 K で青白）、
                 // 自転の周期は表示用に 6 秒（実際は 2.89 ms）。
-                // 磁力線（印）は星の見かけの半径が十分大きいときだけ（物体の球の見かけの半径、画素）。PSR J0740+6620 は電波パルサーのビームと閃光、
-                // SAX J1808.4−3658 は降着円盤と、磁極へ落ちる降着の流れ、X 線のホットスポットの明滅（電波のビームは観測されていない）。
+                // 磁力線（印）は星の見かけの半径が十分大きいときだけ（物体の球の見かけの半径、画素）。PSR J0740+6620 は電波パルサーのビームと閃光
+                // （梯子の外のデータ。CosmicEvents の中性子星がこの見た目を使う）。
                 case "PSRJ0740":return NeutronStar(entry,1.0e6f,5f,0.32f,6f,5f,0,0,PulsarBeamLengthRadii,97,2955,CosmicMeshKind.NeutronStarFieldLines,new Vector4(12,40,0,0));
-                case "SAXJ1808":return NeutronStar(entry,1.0e6f,5f,0.25f,8f,2.5f,1.0f,46000,0,101,2956,CosmicMeshKind.AccretingFieldLines,new Vector4(150,400,0,0));
                 // ジェットは円盤をほぼ真横から見るはくちょう座A と OJ 287 だけ。M87* は自転軸がほぼカメラを向き（傾き 73°）、
                 // 近づく側のジェットが EHT 型のリングの前を覆うので付けません。ジェットはレンズの境界の球（円盤の外縁の 1.5 倍）より長くします。
                 // クエーサー型の 3 つは外縁が影の約 20 倍の巨大な円盤（CosmicCatalog.QuasarDiskOuterRs）。温度は中心が白く輝き外ほど赤くなるよう、
@@ -257,11 +256,18 @@ namespace Omni.CosmicScale.Editor{
         /// </summary>
         public static float MagneticTilt(CosmicEntry entry){
             int index=CosmicCatalog.IndexOf(entry.Id);
-            CosmicLayout layout=CosmicLayout.Default;
-            var hero=new CosmicShotState(CosmicCatalog.Count);
-            CosmicShot.Evaluate(layout,index,hero);
-            CosmicVector toCamera=CosmicMath.Difference(hero.CameraPosition,layout[index].Center);
-            Vector3 local=Quaternion.Inverse(CosmicLayout.OrientationOf(entry))*toCamera.Normalized.ToVector3();
+            Vector3 toCamera;
+            if(index>=0){
+                CosmicLayout layout=CosmicLayout.Default;
+                var hero=new CosmicShotState(CosmicCatalog.Count);
+                CosmicShot.Evaluate(layout,index,hero);
+                toCamera=CosmicMath.Difference(hero.CameraPosition,layout[index].Center).Normalized.ToVector3();
+            }else{
+                // 梯子の外の天体（CosmicEvents の PSR J0740+6620）は、並びの段の主役のカメラと同じ向き（ピッチ・ヨーの基本の姿勢で、注視点から後ろへ下がった方向）から見たとします
+                // （梯子にあったときの値と同じ。並びの段の主役の位置では、カメラは注視点 = 中心から視線の逆向きにいる）。
+                toCamera=Quaternion.Euler((float)CosmicShot.PitchDegrees,(float)CosmicShot.BaseYawDegrees,0)*new Vector3(0,0,-1);
+            }
+            Vector3 local=Quaternion.Inverse(CosmicLayout.OrientationOf(entry))*toCamera.normalized;
             return Mathf.Acos(Mathf.Clamp(local.y,-1f,1f));
         }
 

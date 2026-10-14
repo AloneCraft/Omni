@@ -218,9 +218,8 @@ namespace Omni.CosmicScale{
                 case "Saturn":return CosmicShot.RingOrientation;
                 case "Sun":return Q.Euler(0,0,7.25f);
                 // 中性子星: 自転軸（物体の Y）。PSR J0740+6620 は自転軸をカメラ（並びの −Z 側）の方へ 56° 傾け、磁軸のビームが回るたびに視線を横切る向き
-                // （磁軸の傾きは主役のカメラの向きから決める。CosmicScaleLooks）。SAX J1808.4−3658 は降着円盤（XZ 面）を真横から約 28° 上から見る向き。
+                // （磁軸の傾きは主役のカメラの向きから決める。CosmicScaleLooks）。梯子の外のデータで、CosmicEvents が使います。
                 case "PSRJ0740":return Q.Euler(-56,0,0);
-                case "SAXJ1808":return Q.Euler(-28,0,10);
                 // ブラックホール: 円盤（物体の XZ 面）をほぼ真横から（重力レンズで円盤の裏側が上下に見える角度）。
                 case "SgrA":return Q.Euler(-58,0,0);
                 case "M87":return Q.Euler(-73,0,0);
