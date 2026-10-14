@@ -513,7 +513,7 @@ namespace Omni.Converter
 
         /// <summary>
         /// Decal Projectorは通常Meshのper-object頂点warpを使わず、scene depthを
-        /// camera packetで逆変換する。そのため通常のMaterial property契約ではなく、
+        /// camera packetで逆変換し、cubeのclip zはfar面へ固定する。そのため通常のMaterial property契約ではなく、
         /// 生成先ShaderGraphの有効なAlphaへ専用Custom Functionが接続済みであることを契約とする。
         /// 元ShaderGraphを誤って合格させないよう、Generated配下と同梱カタログのGraphだけを対象にする。
         /// </summary>

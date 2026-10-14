@@ -428,8 +428,8 @@ namespace Omni.Converter
         /// <summary>
         /// Decal GraphのAlphaを恒等Custom Functionへ通し、Postgraphの
         /// ShaderPassDecal.hlslより前にRadialWarpNode.hlslをincludeさせます。
-        /// Projector cubeへ通常Mesh用の頂点warpは入れず、scene depth復元だけを
-        /// 差し替えるためのDecal専用経路です。
+        /// Projector cubeへ通常Mesh用の頂点warpは入れず、scene depth復元の差し替えと、
+        /// cubeのclip zのfar面への固定（RadialWarpNode.hlslのmacro）だけを行うDecal専用経路です。
         /// Mesh用Pass（DBufferMesh等）ではRadialの頂点フックが有効なため、Lit Graphと同じ
         /// _RadialGlobal_*をBlackboardへ宣言します（未宣言だとMesh用Passがコンパイルできない）。
         /// 全Passが同じUnityPerMaterialの宣言を読みます。

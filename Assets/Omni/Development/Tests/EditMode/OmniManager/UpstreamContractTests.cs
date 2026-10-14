@@ -493,6 +493,29 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// Decal Projector の頂点関数 Vert が、最後に <c>PackVaryings(output)</c> を呼ぶ形のままであること。
+        /// <para>
+        /// RadialWarpNode.hlsl は、この1箇所の呼び出しを <c>#define PackVaryings(input)</c> で差し替え、
+        /// Projector の立方体のクリップ z を far 面へ固定します（写像後の depth buffer に対し、
+        /// URP 固定の ZTest Greater が M の大きい領域で全面棄却するのを避けるため）。
+        /// 呼び出しの形が変わると、この差し替えが黙って効かなくなり、Decal が M の大きい領域で消えます。
+        /// </para>
+        /// </summary>
+        [Test]
+        public void DecalProjector_VertexPath_StillCallsPackVaryings()
+        {
+            string decalPass = Read(Urp + "Editor/ShaderGraph/Includes/ShaderPassDecal.hlsl");
+
+            StringAssert.Contains("PackedVaryings Vert(", decalPass,
+                "Decal の頂点関数 Vert の形が変わりました。\n" + VersionNote());
+
+            StringAssert.Contains("PackVaryings(output)", decalPass,
+                "Decal の Vert が PackVaryings(output) を呼ばなくなりました。" +
+                "RadialWarpNode.hlsl の PackVaryings 差し替え（clip z の far 固定）が効かなくなります。\n" +
+                VersionNote());
+        }
+
+        /// <summary>
         /// 注入ヘッダ自身が、位置アサーションと ShadowCaster/Meta 自己スキップを持っていること。
         /// この 2 つが「黙って壊れる」経路を塞いでいます。
         /// </summary>

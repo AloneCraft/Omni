@@ -11,6 +11,8 @@
 
 // Decal Projector のcubeはURPが描画範囲を決める保守ボリュームです。通常Mesh用の
 // per-object頂点warpは適用せず、scene depthから復元した位置だけをRadial逆変換します。
+// cubeの深度は物理距離のままで、depth bufferは写像後の距離です。ZTest Greater（URP固定）が
+// 両者の大小で落ちないよう、頂点のclip zをfar面へ固定します（下のOmniRadialDecalPackVaryings）。
 #if defined(SHADERPASS) && defined(SHADERPASS_DBUFFER_PROJECTOR) && \
     (SHADERPASS == SHADERPASS_DBUFFER_PROJECTOR || \
      SHADERPASS == SHADERPASS_FORWARD_EMISSIVE_PROJECTOR || \
@@ -65,6 +67,23 @@ float3 OmniRadialDecalComputeWorldSpacePosition(
 // URPパッケージを直接編集せず、Projectorの1箇所の復元呼出しだけを差し替えます。
 #define ComputeWorldSpacePosition(positionSS, depth, inverseViewProjection) \
     OmniRadialDecalComputeWorldSpacePosition(positionSS, depth, inverseViewProjection)
+
+// Projectorのcubeは物理距離で描かれ、depth bufferは写像後の距離 log2(1 + d * M) です。
+// Mが大きいと写像後のシーン深度がcubeの背面より遠くなり、URP固定のZTest Greater
+// （背面がシーンより奥のときだけ通す）が全面で落ちて、Decalが消えます。
+// 体積の内外はfragmentで復元位置からclipするため、深度テストを通しても結果は変わりません。
+// xyとwは変えず、clip zだけをfar面へ固定します（reversed-Zでは0、そうでなければw）。
+// 発動条件は復元側（上のOmniRadialDecalComputeWorldSpacePosition）と同じにします。
+PackedVaryings OmniRadialDecalPackVaryings(Varyings input)
+{
+    if (OmniRadialCameraStateValue().x > 0.5f &&
+        OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_DECAL_PROJECTOR))
+        input.positionCS.z = UNITY_RAW_FAR_CLIP_VALUE * input.positionCS.w;
+    return PackVaryings(input);
+}
+
+// Vert（ShaderPassDecal.hlsl）のPackVaryings呼出し1箇所だけを差し替えます。
+#define PackVaryings(input) OmniRadialDecalPackVaryings(input)
 #endif
 
 // VertexDescription.Position用の互換Custom Functionです。実際のRadial変換は
@@ -119,7 +138,8 @@ void RadialPreserveFullscreenColor_half(half3 OriginalColor, out half3 Out)
 }
 
 // Decal Graphへこのincludeを保持させるための意味保存ノードです。Alpha値自体は
-// 一切変更せず、Projector passで上のdepth逆変換macroを有効にすることだけが目的です。
+// 一切変更せず、Projector passで上のdepth逆変換macroと、頂点clip zをfar面へ固定するmacroを
+// 有効にすることだけが目的です。
 void RadialPreserveDecalAlpha_float(float OriginalAlpha, out float Out)
 {
     Out = OriginalAlpha;

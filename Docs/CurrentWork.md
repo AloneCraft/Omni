@@ -464,6 +464,19 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 検証: `ShaderPatcherCorpusTests.PackageDecalShaderGraph_AllPassesCompileAfterRadialConversion`（全Passを`ShaderUtil.CompilePass`でコンパイル。修正前に失敗、修正後に合格）。Decalスイートは30合格・4失敗で、失敗は下の既知のBRG 4件だけ（Run 2026-09-30）。
 - Guardrail: Graphのimport成功だけで合格にしない。使われていないPassのコンパイル失敗はimportでは出ない。
 
+### RENDER-DECAL-002: View Scale Mが大きいと、Decal Projectorが消える（E=Cは修正済み、E≠Cは未解決）
+
+- 状態: E=C（Game View・主観のScene View・Cameraに同期した客観）は修正済み（2026-10-14、未コミット）。客観のScene Viewで視点Eが圧縮の中心Cから離れたときの歪み・消失は未解決（下の「未解決」）。
+- 症状: 主観のScene View（M=2^89）でDecalが全面で消える。Game Viewでも、RadialCameraの論理nearを下げてMを上げると、近い側から欠けて消える。
+- 原因（確定、E=C）: URP DecalのProjector用Pass（DBuffer、ForwardEmissive、ScreenSpace、GBuffer）は`Cull Front / ZTest Greater / ZWrite Off`固定（`UniversalDecalSubTarget.cs:720-754`）。立方体は物理距離のまま描かれ、depth bufferは写像後の距離`log2(1 + d·M)`。Mが大きいと写像後のシーン深度が立方体の背面より奥になり、ZTestが全面で落ちる。体積の内外は復元位置のclip（`ShaderPassDecal.hlsl`）で判定されるので、深度テストは不要。
+- 事実（Game View、視点はCamera位置、Forward+、Legacy、原点）: log2M=0で全面、10で投影checkerが約1/3に減る、12で遠い隅に欠片だけ、14と30以上で0。床だけ（Projector無効）の対照は変わらず、床が崩れたのではなくDecalだけが消える。
+- 修正: `RadialWarpNode.hlsl`の`OMNI_RADIAL_DECAL_PROJECTOR`内で`PackVaryings`をmacroで差し替え、頂点のclip zをfar面（`UNITY_RAW_FAR_CLIP_VALUE * w`）へ固定する。xyとwは変えない。発動条件は深度復元側と同じ（Radial有効＋診断bit`DECAL_PROJECTOR`）。
+- 検証: 新テスト`DecalVerificationSceneTests.Checker_RemainsDrawnWhenViewScaleIsLarge`（`DecalLargeViewScaleTests.cs`。M=2^10・2^30・2^60・2^70、Forward+、原点／Terminal平行移動、Legacy／BRG。床だけの対照つき）。修正前は4件とも失敗、修正後は4件とも合格。`run-decal-verification-tests`全体は、基準（元のHLSL）が38件中18件失敗、修正後が12件失敗で、修正後の失敗12件はすべて基準でも失敗していた（Forward＋BRG、BRG再構築の診断、`SurfaceInputs`のBRG、Terminalの未変換の負例、床UVデモ）。新しく壊れたテストはなく、基準で失敗していた`Checker_RemainsAttachedWhenOctaveStepChanges(ForwardPlus,*,BRG)`の2件も合格した。`UpstreamContractTests`は22件合格（`PackVaryings(output)`のアンカーを追加）。
+- 注意: M=2^80以上は、nearが`Scalar`の最小単位（2^-96）へ量子化されてlog2Mがずれるため、テストでは70までにした。Domain Reload直後の最初の実行では、新テストのBRGの床が0画素になって失敗した（再実行では合格）。既存のBRGテストにも同じ種類の失敗がある。
+- 関連（別件）: 床だけの撮影でも、Mが大きいほど輝度が下がる（M=1で126.9、2^30で124.6、2^70で122.0、約-4%）。Decalと無関係の照明側の現象で、原因は未調査。新テストはDecalの輝度を床の変化と比べ、絶対誤差（`rgbErrorP95`）は参考値にとどめている。
+- 未解決（E≠C）: 客観のScene View（`カメラと同期`なし）で視点を動かすと、Decalがひし形に歪んだり消えたりする。コード上の推測: (1) 圧縮は設定元Cameraの位置Cを中心に行われ、立方体は圧縮されないため、Eから見た立方体の画面範囲と圧縮後の床の範囲が一致しない、(2) 復元位置の目の項が、Decal GraphのMaterialでは`UseRadialTransform`の既定が0のため0になる見込み（`RadialInject.hlsl:404-408,575-581`）、(3) 床のSV_Depthが、E≠Cでは画素の位置と一致しない（`RadialInject.hlsl:1111-1113,1163-1169`）。先に切り分け実験（M=1で視点を下げる、立方体を画面全体にする診断、目の項をpacket直読みにする診断）を行い、結果で、立方体を圧縮して画面AABBを求める拡張か、Fail Closed（描かずOverlayに理由）かを決める。DECAL-SKEW-001の仮説(2)（粗いPlaneの区分線形）と同種の要因を含む。
+- Guardrail: `RadialWarpNode.hlsl`を含む`Runtime/Sharders`を変えると、変換保証表の契約の指紋が変わり、全23行が「検査のみ合格」に下がる（描画とビルドは止まらない）。マイルストーン時に`update-conversion-guarantees`（`urp,graph`、`:vfx`）で更新する。全VFX（29本）の取り込み直しも走る。
+
 ### TERRAIN-IDENTITY-001: Radial有効のCameraで、Radial恒等のTerrainが床と一緒だと描かれない（期待どおりとして扱う。消える仕組みは未解明）
 
 - 状態: ユーザー判断（2026-09-29）「1つのRadialCameraで撮ったなら右（Radial対数）だけが表示されると思う。中（恒等）が描かれないのは正しい。左が表示される理由が不明」。左が表示される理由は下のとおり特定した。中が消える仕組みは特定していない（期待どおりなので急がない）。
