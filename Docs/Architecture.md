@@ -29,7 +29,7 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 | `Tests/Harness/` | テスト用の補助 |
 | `Scenes/` | 人が単独で開く確認用 Scene（Logical、Rendering、Scale、LogDepth、CameraCombination、Lighting（Terminal、APV）、Diagnostics、Decal／FloorUv） |
 | `Verification/` | 上の Scene を作る・支えるコード（`Editor`、`Runtime`、`Generated`。asmref で `Core/Verification` の assembly に入る） |
-| `Legacy/` | 旧 Galaxy、Saturn、PlanetTour（回帰で使用中） |
+| `Legacy/` | 旧 Saturn、PlanetTour（回帰で使用中。旧 Galaxy は2026-10-13に削除） |
 | `Distribution/` | 配布の元（`PackageSamples/QuickStart`、`PackageStandIns`、`UrpPackageSamples`） |
 | `DemoAuthoring/` | デモ制作用の素材（CosmicScale のガイド画像） |
 | `Tools/`、`Manager/` | 検証自動化、Shader 製造、配布の書き出し |
@@ -105,4 +105,4 @@ Scene View操作は、実OS入力またはUnity Editor入力から、viewport、
 
 ## デモと外部データ
 
-Galaxyは総合受入の対象、Earth to Moonは惑星表面と時系列presentationの対象。Planet Surfaceの基礎データとLODの責務は `ExternalData/PlanetSurface/` にあります。各デモ固有の要件を一般アーキテクチャへ重複させません。
+Earth to Moonは惑星表面と時系列presentationの対象。Planet Surfaceの基礎データとLODの責務は `ExternalData/PlanetSurface/` にあります。各デモ固有の要件を一般アーキテクチャへ重複させません。

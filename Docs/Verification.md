@@ -110,7 +110,7 @@ Scene固有の操作（Bake／Captureなど）は、メニューではなく対�
 
 ### DecalのView Scale比較
 
-目視確認は `Window > Omni Development > Verification > Decal Octave Demo` を開きます。「目視デモを開く（DecalOctaveDemo、Terminal 橙／青）」で `Assets/Omni/Development/Scenes/DecalOctaveDemo.unity`（開発環境だけ）を開き、Terminal本体と同じ元Decal Graphを通常変換した橙／青16×16 checkerを表示します。床は赤／緑で、投影範囲には位置比較用の固定枠があります。View Scale M `1 / 0.1 / 0.01` と投影材質を切り替えます。対数対応OFFは未変換の元Graphによる負例で、旧不具合の完全再現とは異なり、投影領域の変化や消失も起こり得ます。Scene参照だけをUndo付きで変更し、材質assetは変更しません。ウィンドウを閉じてもDemo Sceneの設定は自動復元しません。目視デモを保存しても、自動受入用の `Functions/Decal.unity` の固定64×64 fixtureは変わりません。
+目視確認は `Window > Omni Development > Verification > Decal Octave Demo` を開きます。「目視デモを開く（DecalOctaveDemo、Terminal 橙／青）」で `Assets/Omni/Development/Scenes/DecalOctaveDemo.unity`（開発環境だけ）を開き、Terminal本体と同じ元Decal Graphを通常変換した橙／青16×16 checkerを表示します。床は赤／緑で、投影範囲には位置比較用の固定枠があります。View Scale M `1 / 10 / 100`（旧 S = 1 / 0.1 / 0.01 と同じ曲がり始め）と投影材質を切り替えます。対数対応OFFは未変換の元Graphによる負例で、旧不具合の完全再現とは異なり、投影領域の変化や消失も起こり得ます。Scene参照だけをUndo付きで変更し、材質assetは変更しません。ウィンドウを閉じてもDemo Sceneの設定は自動復元しません。目視デモを保存しても、自動受入用の `Functions/Decal.unity` の固定64×64 fixtureは変わりません。
 
 `build-decal-verification` は配布する `Assets/Omni/Core/Verification/Functions/Decal.unity` の固定fixtureと、開発環境の `DecalOctaveDemo.unity`（ルート名 `Decal Octave Demo`）の目視デモを生成します。不透明なcyan／magentaの64×64投影checker、赤／緑の64×64床checker、Terminal Graph用の橙／青16×16 checkerは別資産です。デモが未生成の場合はウィンドウの初回Openでもこの生成を行います。通常のUI切替と異なり、生成操作は両検証Scene・生成材質を更新します。元Sceneを加算生成後に復元し、LightmapSettingsの配列・modeと既存GUIDを保持します。生成対象Sceneが既に開いている場合は保存済みEdit Modeを要求し、他の未保存Sceneはリロードしません。URP Litの床へURP DecalProjectorを投影するfixtureで、VFX Decalとは別の検証です。
 
@@ -133,8 +133,6 @@ Terminal本体は専用Sceneの合格だけで受け入れません。保存済�
 `Tools/Invoke-OmniDecalGate.ps1 -Command <command>` は対象Gateの応答、実装のSHA-256、今回の結果XMLを `TestResults/DecalAcceptance/<RunId>/` に保存します。テストGateは現在の要求より古いXMLを拒否し、追加されたDecalテストの完全修飾名と成功件数も確認します。captureコマンドの終了成功は撮影完了を意味し、模様の不変性が合格したことを意味しません。
 
 床入力の回帰にはNormal、Alpha、static Lightmapも含めます。対象床以外を無効化した入力fixtureでは、実カメラの不透明床Depthから固定maskを作り、最初の赤／緑checkerが実描画されていることも必須とします。AlphaはForward・DepthNormals・DepthOnlyの穴の一致を、LightmapはUV0と異なるUV1／STのcheckerを測ります。BRGのdynamic Lightmap供給とは別の検証です。反復する床入力8件だけは容量節約のためHDR・Depth・Normalsをメモリ上で測定し、PNG・JSON・数値結果を保存してEXRを省略します。各Runの`evidence-policy.txt`に明記し、他の詳細撮影は従来どおりEXRを保存します。Shader診断の`IsPassCompiled`は撮影外のkeyword状態に対する問い合わせであり、URPがPass内で使用した全variantの準備完了を直接証明しません。
-
-`run-decal-brg-input-diagnostic` は同一コンパイルの4ケースで公式描画要求の入口だけを交互に切り替えます。これは `run-decal-verification-tests` の本体ケースから分離した診断Gateです。全ケースをForward+・原点・BRGに固定し、描画前のresident GPU読み戻しと独立ID footprint描画は無効にします。実選択はテスト出力および各shader-before/after JSONの`captureRequest`へ保存します。一般のSurfaceInputs検証はSingleCameraRequestを維持します。この比較だけで描画要求入口やフレーム終了処理を原因と断定せず、各条件の色・深度・法線が実描画されているかを個別に確認します。
 
 通常Lit校正は各Stepでblack／white／gray／UV ramp／U shift／V shiftを撮影し、最後に保存済みCamera snapshotによる独立ID・深度の床maskを作ります。最低gain、全強信号領域のgray応答、既知UV shiftが成立しない場合は`diagnostic-not-passed`を維持します。Step間比較には共通maskと最初のStepで固定した有効maskの両方を使います。結果は`TestResults/TerminalLitFloorCalibration/<RunId>/calibration.json`。材質・Projector・Renderer・後処理・Step等は復元します。この校正だけから、Mesh Decal、Projector、実材質の最終合格を宣言してはいけません。
 
@@ -223,9 +221,9 @@ GitHub Releases への配布は、`Packaging/`（Python のスクリプト。`Pa
 
 ## 段階Sceneと総合受入
 
-`Tools/Invoke-OmniInteractionStageAcceptance.ps1` はS00〜S05を順に実行し、Logical、Radial、境界合成、Cache、BRGの最初の失敗層を切り分けます。S06以降のGalaxy累積fixtureと深度fixtureの役割は [Assets/Omni/Core/Verification/README.md](../Assets/Omni/Core/Verification/README.md) を参照してください。
+`Tools/Invoke-OmniInteractionStageAcceptance.ps1` はS00〜S05を順に実行し、Logical、Radial、境界合成、Cache、BRGの最初の失敗層を切り分けます。S06以降のGalaxy累積fixtureは2026-10-13のGalaxy削除で無くなりました。深度fixtureの役割は [Assets/Omni/Core/Verification/README.md](../Assets/Omni/Core/Verification/README.md) を参照してください。
 
-Galaxyの最終受入は `Tools/Invoke-OmniGalaxyFull.ps1` を使用します。1回の実行は1つのRun IDに対応し、正本manifestは `TestResults/GalaxyFull/<RunId>/galaxy-full.json` です。結果XML、GPU Capture、Playerログ、性能JSONは同じRun IDに対応付けます。失敗を同じRun ID内で自動再試行して成功扱いにしません。
+Galaxy本体と総合受入の対象Sceneは2026-10-13に削除されました。`Tools/Invoke-OmniGalaxyFull.ps1`（追跡外のローカル専用）は現在の受入手順ではありません。総合受入の証拠の考え方（1回の実行は1つのRun IDに対応し、結果XML、GPU Capture、Playerログ、性能JSONを同じRun IDへ対応付ける。失敗を同じRun ID内で自動再試行して成功扱いにしない）は、新しい総合受入を作るときにも守ります。
 
 ## 表示・ライフサイクルの確認
 

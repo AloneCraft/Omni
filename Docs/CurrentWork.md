@@ -2,6 +2,15 @@
 
 この文書には、現在の開発判断や検証に影響する未解決事項だけを置きます。
 
+## 名前・意味が重複して取り違えやすいものの整理（2026-10-14）
+
+- Decal の3シーンを区別した: `DecalDemo.unity` → `DecalOctaveDemo.unity`（GUID は同じ）、ルート名は `Decal Fixture`／`Decal Octave Demo`／`Floor UV Demo`。対応表は `Verification.md` の「Decal 系3シーンの対応」。`Decal.unity` と `DecalOctaveDemo.unity` は統合しない（テストが別アセットを要求し、Terminal の Decal Graph は配布できない）。
+- テストの共有補助を `Omni.TestSupport`（`Assets/Omni/Development/Tests/EditMode/TestSupport`）へ集めた: `RadialLoadedScenesScope`（2つ→1つ）、`SceneViewTestSupport.CaptureSceneView`／`Find<T>`。
+- 古い重複の `Docs/不変条件.md` を削除し、`OmniUniversalInvariants.md` に無かった2項目（Tundra build success の判定、代表テストを全経路保証と混同しない）だけを移した。Galaxy 総合受入の項目は Galaxy 削除で失効。
+- 残した重複（件数は多いが実害が小さい、または他セッションが編集中）: `IsFinite` の複製（約86）、`EnsureFolder`（約30）、デモの Automation の複製、Player ビルダー。
+- **未解決（Galaxy 削除の残骸、2026-10-13 の 8a787028 の取りこぼし）:** `OmniOpenEditorAutomation.cs` に `open-galaxy-scene`、`open-scale-probe-scene`、`open-galaxy-stage-*`（約38件）、`OpenGalaxySceneForVerification`、`OpenGalaxyIntermediateForVerification`、`validate-galaxy-benchmark`、`galaxy-editmode` が残り、対象の Scene は無い。`OmniOpenEditorAutomationTests.cs` は `Invoke-OmniGalaxyFull.ps1` に `open-galaxy-scene` が含まれることを検査している。ローカル専用の `Tools/Invoke-OmniOpenEditorCommand.ps1` の許可リスト（Galaxy 系62箇所）と `Tools/Invoke-OmniGalaxy*.ps1` も同じ。別セッションが同じ2ファイルを大きく編集中だったため触っていない。そのセッションの区切りで、コード・テスト・許可リスト・スクリプトを一度に消す。`AGENTS.md` の Galaxy への言及（行62・69・71・75・76）は利用者の指示文書なので、書き換えの可否を利用者が決める。
+- **未解決（配布の説明が2系統）:** `Architecture.md` と `Verification.md`／`Packaging/README.md` の配布の説明が食い違う。配布物に直接影響するため、判断が出るまで直さない。
+
 ## Unity 6000.6.4f1 への更新（2026-10-09）
 
 6000.6.0f1 から 6000.6.4f1 へ上げた（URP・Core・ShaderGraph・VFX は版の文字列が 17.6.0 のままで、中身は 6.6.3 と 6.6.4 で変わる。パッケージの更新は Splines 2.9.1、App UI 2.1.13、Searcher 4.9.5）。6.6.4 固有の退行は見つかっていない。

@@ -79,3 +79,6 @@
 ## 変更時の確認
 
 仕様、実装状態、検証済みの事実は別の情報種別である。コードに存在するだけの挙動を承認済み仕様へ昇格させず、過去の実行記録を現在の検証結果として扱わない。証拠の種類と Gate の選び方は [Verification](Verification.md) を参照する。
+
+- Unity のコンパイル成功を `isCompiling == false` や `scriptCompilationFailed == false` だけで判定しない。変更後の最新の `Tundra build success` が、最新の `error CS` より後に記録されていることを確認する。
+- 代表 Scene や一部 Shader の成功を、全 Shader、全 Camera、全投影、全 Player 構成の成功と混同しない。検証範囲の外は「未検証」と明示する。
