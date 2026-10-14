@@ -7,8 +7,8 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: MoonSurface
-  m_Shader: {fileID: 4800000, guid: 757618d36427a384a9ca40061cb20a02, type: 3}
+  m_Name: MoonTerrain
+  m_Shader: {fileID: -8512187303908658807, guid: 0f66eb5d4d8a4a928986a4f28975f47e, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

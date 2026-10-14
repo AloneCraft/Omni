@@ -124,6 +124,8 @@ namespace Omni.CosmicScale{
             return radius;
         }
 
+        /// <summary>月が近づき始める位置までの、着地の位置（<see cref="CosmicMoonApproach"/>）からの距離（m、+X 方向）。月はこの位置では 2 つ前の段のカメラの主画面の外にある。</summary>
+        public double MoonFarDistance{get;private set;}
         private readonly CosmicPlacement[] m_Placements;
         private readonly L.Vector3[] m_Markers;
         public static CosmicLayout Default=>s_Default??=new CosmicLayout();
@@ -156,6 +158,14 @@ namespace Omni.CosmicScale{
                     }
                     step=CosmicMath.CeilToResolution(step);
                     if(!L.Scalar.TryAdd(cursor,CosmicMath.Number(step),out cursor)){throw new ArithmeticException("並びの位置が範囲外です。");}
+                }
+                if(entry.Id=="Moon"&&previous>=0&&CosmicCatalog.All[previous].Id=="SoccerBall"){
+                    // 月は着地の位置に置く（サッカーボールに月面がちょうど触れる位置。地形を解く前の見積もり。実際の位置は CosmicMoonApproach が足す差で変わる）。
+                    // 上で求めた「2 つ先は隠す」の位置は、月が近づき始める遠い位置（MoonFarDistance）。以降の天体はこの着地の位置から積み上げる。
+                    L.Scalar farX=cursor;
+                    if(!L.Scalar.TryAdd(x[previous],CosmicMath.Number(-CosmicMoonApproach.DefaultLanding().Soccer.X),out cursor)){throw new ArithmeticException("並びの位置が範囲外です。");}
+                    if(!L.Scalar.TrySubtract(farX,cursor,out L.Scalar farDistance)){throw new ArithmeticException("並びの位置が範囲外です。");}
+                    this.MoonFarDistance=CosmicMath.Read(farDistance);
                 }
                 x[i]=cursor;previous=i;
             }

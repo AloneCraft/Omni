@@ -31,7 +31,8 @@ float3 CosmicSurfaceColor(CosmicSurface s)
         // 月面: 満月で縁が暗くならない拡散（Lommel-Seeliger）を Lambert と混ぜます。
         float ls = mu0 > 0 ? 2.0 * mu0 / (mu0 + mu + 1e-4) : 0;
         float diffuse = lerp(saturate(mu0), ls * 0.5, 0.6);
-        return albedo * (intensity * diffuse + ambient) * 1.35;
+        // 接触の影（VG の月の地形のときだけ。それ以外は 1）。
+        return albedo * (intensity * diffuse * s.shadow + ambient * s.occlusion) * 1.35;
     }
     float land = SAMPLE_TEXTURE2D(_LandMask, sampler_LandMask, uv).r;
     float2 cloudUv = float2(uv.x - frac(t * _CosmicP0.y / 60.0), uv.y);

@@ -473,7 +473,7 @@ namespace Omni.CosmicScale.Editor{
         private static int BuildProxima(L.Transform root,Mesh sphere,CosmicProximaStage stage){
             StarBody(root,sphere,"ProximaStar",B,H.FlybyStarLook("star.m"),CosmicVector.Zero,CosmicProximaStage.StarRadius,out _);
             GlowAt(root,"ProximaFlash",B+1,new Vector4(0.95f,0.95f,1f,16f),500,CosmicVector.Zero);
-            CosmicLook rock=CosmicScaleLooks.For(CosmicCatalog.Find("Moon"));rock.SplitSurface=false;
+            CosmicLook rock=CosmicScaleLooks.For(CosmicCatalog.Find("Moon"));rock.VgTerrain=false;
             Material planetMaterial=Body("ProximaPlanet",B+2,CosmicShaderKind.Planet,rock,0);
             planetMaterial.SetTexture("_BaseMap",CosmicScaleSceneBuilder.Load<Texture2D>(CosmicScaleSceneBuilder.MoonTexturePath));EditorUtility.SetDirty(planetMaterial);
             L.Transform planet=H.Logical(root.transform,"Proxima b",CosmicMath.Vector(CosmicProximaStage.PlanetPosition(0)),L.Quaternion.Identity,2*CosmicProximaStage.PlanetRadius*CosmicProximaStage.PlanetExaggeration);

@@ -74,8 +74,10 @@ namespace Omni.CosmicScale.Editor{
         public static readonly string NebulaStarsShaderPath=ShaderFolder+"/CosmicNebulaStars.shader";
         /// <summary>星雲の星の点の半径の最小と最大（画素）。</summary>
         public const float NebulaStarMinRadius=1.5f,NebulaStarMaxRadius=5f;
-        /// <summary>分割した地面（PlanetSurfaceLod のパッチ）を描くシェーダーと、その材質の名前の接尾辞（例: MoonSurface.mat）。</summary>
-        public static readonly string PatchShaderPath=ShaderFolder+"/CosmicPlanetPatch.shader",SurfaceMaterialSuffix="Surface";
+        /// <summary>月の VG の地形を描くシェーダー（.vgshader）と、その材質の名前の接尾辞（例: MoonTerrain.mat）。月の標高（LOLA、5760×2880 の float32）の資産。</summary>
+        public static readonly string TerrainShaderPath=ShaderFolder+"/CosmicMoonTerrain.vgshader",TerrainMaterialSuffix="Terrain";
+        public const string MoonHeightDataPath="Assets/Omni/Demos/PlanetSurface/Data/lola-5760x2880-meters.bytes";
+        public const string PcRendererPath="Assets/Settings/PC/PC_High_Renderer.asset";
         /// <summary>広げたレンズ（並びのクエーサー型）の梯子の材質の名前の接尾辞（例: CygnusAWide.mat）。</summary>
         public const string WideLensMaterialSuffix="Wide";
         public static readonly string SkyShaderPath=ShaderFolder+"/CosmicSky.shader";
@@ -135,7 +137,7 @@ namespace Omni.CosmicScale.Editor{
             Transform world=worldObject.transform;
             CosmicLayout layout=CosmicLayout.Default;
             int coronas=0,jets=0,starFields=0;
-            var splitSurfaces=new List<(CosmicPlanetSurface Surface,CosmicEntry Entry,Material Material,MeshRenderer Legacy)>();
+            L.Transform golfPose=null,soccerPose=null,moonTerrainPose=null;
             for(int i=0;i<CosmicCatalog.Count;i++){
                 CosmicEntry entry=CosmicCatalog.All[i];
                 CosmicPlacement placement=layout[i];
@@ -151,7 +153,9 @@ namespace Omni.CosmicScale.Editor{
                 // （Verification の GraphSamples/BlackHole.unity が CygnusA.mat を使う）を変えません。
                 Material bodyMaterial=CosmicLayout.HasWideLens(entry)?BodyMaterial(i,entry,look,WideLensMaterialSuffix,ShaderPath(look.Shader)):BodyMaterial(i,entry,look);
                 if(CosmicLayout.HasWideLens(entry)){BodyMaterial(i,entry,CosmicScaleLooks.For(entry));}
-                Renderer(pose.gameObject,MeshOf(look.Mesh),bodyMaterial);
+                // VG の地形で描く天体（月）は球のメッシュを持たない。
+                if(!look.VgTerrain){Renderer(pose.gameObject,MeshOf(look.Mesh),bodyMaterial);}
+                if(entry.Id=="GolfBall"){golfPose=pose;}else if(entry.Id=="SoccerBall"){soccerPose=pose;}
                 if(look.HasMarks){
                     L.Transform marks=Root(world,entry.Id+" Marks",placement.Center,CosmicMath.Rotation(placement.Rotation));
                     marks.LocalScale=new L.Vector3(scale,scale,scale);marks.SyncUnityTransform();
@@ -164,11 +168,17 @@ namespace Omni.CosmicScale.Editor{
                     Renderer(stars.gameObject,nebulaStars,NebulaStarsMaterial(i,entry,look));
                     starFields++;
                 }
-                if(look.SplitSurface){
-                    // 分割した地面（PlanetSurfaceLod）: 天体と同じ位置・向きの倍率 1 の Logical Transform。Play 中はパッチで描き、球は隠します。
-                    L.Transform surfacePose=Root(world,entry.Id+" Surface",placement.Center,CosmicMath.Rotation(placement.Rotation));
-                    var surface=surfacePose.GetComponent<CosmicPlanetSurface>();if(surface==null){surface=surfacePose.gameObject.AddComponent<CosmicPlanetSurface>();}
-                    splitSurfaces.Add((surface,entry,BodyMaterial(i,entry,look,SurfaceMaterialSuffix,PatchShaderPath),pose.GetComponent<MeshRenderer>()));
+                if(look.VgTerrain){
+                    // VG の地形: 天体と同じ位置・向きの倍率 1 の Logical Transform（Cell の位置は Logical の原点からの差で求める）。
+                    L.Transform terrainPose=Root(world,entry.Id+" Terrain",placement.Center,CosmicMath.Rotation(placement.Rotation));
+                    moonTerrainPose=terrainPose;
+                    var source=terrainPose.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();
+                    if(source==null){source=terrainPose.gameObject.AddComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();}
+                    if(terrainPose.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>()==null){terrainPose.gameObject.AddComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>();}
+                    var terrain=terrainPose.GetComponent<CosmicMoonTerrain>();if(terrain==null){terrain=terrainPose.gameObject.AddComponent<CosmicMoonTerrain>();}
+                    Material terrainMaterial=BodyMaterial(i,entry,look,TerrainMaterialSuffix,TerrainShaderPath);
+                    terrain.Configure(Load<TextAsset>(MoonHeightDataPath),5760,2880,terrainMaterial,sphere,golfBall);
+                    EditorUtility.SetDirty(terrain);EditorUtility.SetDirty(source);
                 }
                 if(entry.HasRings){
                     // 環の足元の氷の粒（近景）の殻: 土星と同じ位置・向きの別の Logical Transform（直径 × 見た目の広がりの殻、CosmicSaturnRing.shader）。
@@ -210,10 +220,9 @@ namespace Omni.CosmicScale.Editor{
             }
             L.Transform cameraPose=Root(world,"Main Camera",L.Vector3.Zero,L.Quaternion.Identity);
             Camera camera=ConfigureCamera(cameraPose.gameObject);
-            foreach(var (surface,entry,material,legacy) in splitSurfaces){
-                surface.Configure(entry.Id,entry.RadiusMeters,material,cameraPose,new[]{legacy});
-                EditorUtility.SetDirty(surface);
-            }
+            // VG の描画 Feature を、カメラの Renderer に足す（月の地形を描く）。
+            var pcRenderer=AssetDatabase.LoadAssetAtPath<UniversalRendererData>(PcRendererPath);
+            if(pcRenderer!=null){global::VirtualizedGeometry.Editor.VirtualGeometryRendererSetup.EnsureFeature(pcRenderer);}
             // 保存する初期姿勢は再生位置 0（先頭の段）。
             var state=new CosmicShotState(CosmicCatalog.Count);
             CosmicShot.Evaluate(layout,0,state);
@@ -223,7 +232,8 @@ namespace Omni.CosmicScale.Editor{
             camera.GetComponent<RadialCamera>().nearClip=CosmicMath.Number(state.LogicalNear);
             GameObject directorObject=RootObject(scene,"CosmicScale Director");
             var director=directorObject.GetComponent<CosmicScaleDirector>();if(director==null){director=directorObject.AddComponent<CosmicScaleDirector>();}
-            director.Configure(cameraPose,camera);EditorUtility.SetDirty(director);
+            director.Configure(cameraPose,camera);
+            director.ConfigureBalls(golfPose,soccerPose,moonTerrainPose);EditorUtility.SetDirty(director);
             var acceptance=directorObject.GetComponent<CosmicScalePlayerAcceptance>();if(acceptance==null){acceptance=directorObject.AddComponent<CosmicScalePlayerAcceptance>();}
             acceptance.Configure(director);EditorUtility.SetDirty(acceptance);
             ConfigureHud(scene,director);

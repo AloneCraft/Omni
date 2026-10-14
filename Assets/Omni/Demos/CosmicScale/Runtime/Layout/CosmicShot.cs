@@ -28,6 +28,13 @@ namespace Omni.CosmicScale{
         /// （<see cref="CosmicShot.LogicalFarAt"/>。2026-10-06 のユーザーの指示「観測可能な宇宙が収まるよう、その位置から自動で計算」）。
         /// 俯瞰の視錐台のワイヤーフレームは、この far を写した距離まで描きます。</summary>
         public double LogicalFar;
+        /// <summary>ゴルフボールとサッカーボールの Logical の位置（<see cref="CosmicMoonApproach"/>。ゴルフボールは並びから着地の位置へ滑り、サッカーボールは並びのまま。梯子に無い構成では <see cref="HasBalls"/> が false）。</summary>
+        public L.Vector3 GolfPosition,SoccerPosition;
+        /// <summary>月の中心の Logical の位置（<see cref="CosmicMoonApproach"/>。遠い位置から近づき、着地の位置で止まる）。</summary>
+        public L.Vector3 MoonPosition;
+        public bool HasBalls;
+        /// <summary>天体 i の中心（Logical）。月は近づく途中の位置（<see cref="MoonPosition"/>）、ほかは並びの位置。</summary>
+        public L.Vector3 CenterOf(CosmicLayout layout,int i)=>this.HasBalls&&i==CosmicMoonApproach.MoonIndex?this.MoonPosition:layout[i].Center;
         /// <summary>描画するカメラの縦の画角の tan(半角)（<see cref="CosmicShot.VerticalFovDegrees"/>）。</summary>
         public double TanHalfFov=Math.Tan(CosmicShot.VerticalFovDegrees*Math.PI/360);
         /// <summary>描画するカメラの縦の画角（度）。</summary>
@@ -117,7 +124,7 @@ namespace Omni.CosmicScale{
             for(int k=Math.Max(0,center-1);k<=Math.Min(count-1,center+2);k++){
                 CosmicEntry entry=CosmicCatalog.All[k];
                 if(!entry.IsRowLike){continue;}
-                CosmicVector offset=CosmicMath.Difference(camera,layout[k].Center);
+                CosmicVector offset=CosmicMath.Difference(camera,k==CosmicMoonApproach.MoonIndex?CosmicMoonApproach.MoonCenterAt(layout,u):layout[k].Center);
                 // 中空の物（鉄原子: 殻の線と電子の点だけ）は、見た目の球を固い面として扱わず、中心までの距離で near を決めます
                 // （カメラが殻を抜けて外へ出る所で、面までの距離が負から正へ変わり near が 48 倍跳んだ）。
                 double s=entry.Hollow?offset.Length:entry.SurfaceDistance(offset);
@@ -219,6 +226,8 @@ namespace Omni.CosmicScale{
                 state.CameraPosition=CosmicMath.Offset(aim,back);
             }
             state.CameraRotation=rotation;
+            // サッカーボールの段から月の段への区間は、月がボールへ近づいて着地する撮り方（CosmicMoonApproach）が標準の撮り方を置き換える。
+            CosmicMoonApproach.Apply(layout,u,state);
             ApplyRingHover(layout,u,state);
             state.LogicalNear=LogicalNearAt(layout,state.CameraPosition,u,state.TanHalfFov);
             state.LogicalFar=LogicalFarAt(layout,state.CameraPosition);

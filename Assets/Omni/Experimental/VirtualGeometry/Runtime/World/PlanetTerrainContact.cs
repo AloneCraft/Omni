@@ -50,54 +50,84 @@ namespace VirtualGeometry.World{
     /// 入力は倍精度で、呼び出し側が同じ基準点からの相対位置にそろえる(地形の頂点は Cell の原点との Logical の差 + 描く float の頂点)。
     /// </summary>
     public static class PlanetTerrainContact{
+        /// <summary>直近の <see cref="TrySolve"/> の段階ごとの時間（ミリ秒、診断用）: 格子・種・頂点・地形の頂点・辺。</summary>
+        public static string LastTimings{get;private set;}
+
         public static bool TrySolve(PlanetTriangleSoup body,PlanetTriangleSoup terrain,PlanetDouble3 direction,out PlanetContactResult result){
+            long start0=System.Diagnostics.Stopwatch.GetTimestamp();
+            double Ms(long from)=>(System.Diagnostics.Stopwatch.GetTimestamp()-from)*1000.0/System.Diagnostics.Stopwatch.Frequency;
+            double gridMs=0,seedMs=0,vertexMs=0,terrainMs=0;
             result=default;
             if(body==null||terrain==null||body.TriangleCount==0||terrain.TriangleCount==0){return false;}
             PlanetDouble3 d=direction.Normalized;
             if(!(d.Length>0.5)){return false;}
             Basis(d,out PlanetDouble3 e1,out PlanetDouble3 e2);
-            // 深さ = d 方向の成分(大きいほど低い)。地形の高さの幅と、物体の最も低い点。
-            double terrainLow=double.PositiveInfinity,terrainHigh=double.NegativeInfinity;
-            foreach(PlanetDouble3 v in terrain.Vertices){double depth=PlanetDouble3.Dot(v,d);terrainLow=Math.Min(terrainLow,depth);terrainHigh=Math.Max(terrainHigh,depth);}
-            double bodyLowest=double.NegativeInfinity;
-            foreach(PlanetDouble3 v in body.Vertices){bodyLowest=Math.Max(bodyLowest,PlanetDouble3.Dot(v,d));}
-            double band=(terrainHigh-terrainLow)*(1+1e-9)+1e-9;
-            // 触れうる物体の三角形(どれかの頂点が、最も低い点から band 以内)。
-            var bodyTriangles=new List<int>();
-            for(int t=0;t<body.TriangleCount;t++){
-                for(int k=0;k<3;k++){
-                    if(PlanetDouble3.Dot(body.Vertices[body.Indices[t*3+k]],d)>=bodyLowest-band){bodyTriangles.Add(t);break;}
-                }
-            }
+            var terrainGrid=new Grid2(terrain,null,e1,e2,d);
+            var bodyGrid=new Grid2(body,null,e1,e2,d);
+            gridMs=Ms(start0);long mark=System.Diagnostics.Stopwatch.GetTimestamp();
+            // 深さ = d 方向の成分（大きいほど低い）。
+            var bodyDepth=new double[body.Vertices.Count];
+            for(int i=0;i<bodyDepth.Length;i++){bodyDepth[i]=PlanetDouble3.Dot(body.Vertices[i],d);}
             double best=double.PositiveInfinity;PlanetDouble3 point=default;int kind=-1;
-            var terrainGrid=new Grid2(terrain,null,e1,e2);
-            var bodyGrid=new Grid2(body,bodyTriangles,e1,e2);
-            // (1) 物体の頂点から d へ伸ばした半直線と地形の面。
-            var bodyVertices=new HashSet<int>();
-            foreach(int t in bodyTriangles){for(int k=0;k<3;k++){bodyVertices.Add(body.Indices[t*3+k]);}}
-            foreach(int index in bodyVertices){
-                PlanetDouble3 v=body.Vertices[index];
+            // 枝刈りの考え方: これまでに見つけた最小の距離 best より遠い接触しか出さない特徴は調べない。
+            // 物体の頂点 v は、その柱の地形の最も高い所まで動いても best に届かなければ飛ばす（zv + best < 柱の地形の最小の深さ）。
+            // (0) まず、最も低い物体の頂点から best の上界を作る（頂点の上位 2% ほど。どの特徴の距離も上界なので、真の最小以上であれば枝刈りは正しい）。
+            var order=new int[bodyDepth.Length];
+            for(int i=0;i<order.Length;i++){order[i]=i;}
+            Array.Sort(order,(left,right)=>bodyDepth[right].CompareTo(bodyDepth[left]));
+            int seeds=Math.Min(order.Length,Math.Max(64,order.Length/50));
+            for(int n=0;n<seeds;n++){
+                int index=order[n];PlanetDouble3 v=body.Vertices[index];
                 foreach(int t in terrainGrid.Query(v)){
                     if(RayTriangle(v,d,terrain,t,out double s)&&s<best){best=s;point=v+d*s;kind=0;}
                 }
             }
+            seedMs=Ms(mark);mark=System.Diagnostics.Stopwatch.GetTimestamp();
+            // (1) 物体の頂点から d へ伸ばした半直線と地形の面。
+            for(int index=0;index<body.Vertices.Count;index++){
+                PlanetDouble3 v=body.Vertices[index];
+                List<int> candidates=terrainGrid.Query(v);
+                if(candidates.Count==0){continue;}
+                double highest=double.PositiveInfinity;
+                foreach(int t in candidates){highest=Math.Min(highest,terrainGrid.MinDepth[t]);}
+                if(bodyDepth[index]+best<highest){continue;}
+                foreach(int t in candidates){
+                    if(RayTriangle(v,d,terrain,t,out double s)&&s<best){best=s;point=v+d*s;kind=0;}
+                }
+            }
+            vertexMs=Ms(mark);mark=System.Diagnostics.Stopwatch.GetTimestamp();
             // (2) 地形の頂点から −d へ伸ばした半直線と物体の面。
             PlanetDouble3 up=-d;
             for(int index=0;index<terrain.Vertices.Count;index++){
                 PlanetDouble3 w=terrain.Vertices[index];
-                foreach(int t in bodyGrid.Query(w)){
+                List<int> candidates=bodyGrid.Query(w);
+                if(candidates.Count==0){continue;}
+                double lowest=double.NegativeInfinity;
+                foreach(int t in candidates){lowest=Math.Max(lowest,bodyGrid.MaxDepth[t]);}
+                double depth=PlanetDouble3.Dot(w,d);
+                // この頂点が物体の面に届くまでの距離は、物体の面の最も低い所との差以上。
+                if(depth-lowest>=best){continue;}
+                foreach(int t in candidates){
                     if(RayTriangle(w,up,body,t,out double s)&&s<best){best=s;point=w;kind=1;}
                 }
             }
+            terrainMs=Ms(mark);mark=System.Diagnostics.Stopwatch.GetTimestamp();
             // (3) 辺と辺。物体の辺 a+u(b−a) を s·d 動かすと地形の辺 c+w(e−c) と交わる s。
             var visited=new HashSet<long>();
-            foreach(int t in bodyTriangles){
+            for(int t0=0;t0<body.TriangleCount;t0++){
                 for(int k=0;k<3;k++){
-                    int ia=body.Indices[t*3+k],ib=body.Indices[t*3+(k+1)%3];
+                    int ia=body.Indices[t0*3+k],ib=body.Indices[t0*3+(k+1)%3];
+                    PlanetDouble3 a=body.Vertices[ia],b=body.Vertices[ib];
+                    // まず格子の最小の深さだけで枝刈りする（候補の三角形の一覧を作らずに済む）。
+                    if(Math.Max(bodyDepth[ia],bodyDepth[ib])+best<terrainGrid.MinDepthOverSegment(a,b)){continue;}
                     long key=ia<ib?((long)ia<<32)|(uint)ib:((long)ib<<32)|(uint)ia;
                     if(!visited.Add(key)){continue;}
-                    PlanetDouble3 a=body.Vertices[ia],b=body.Vertices[ib];
-                    foreach(int u in terrainGrid.QuerySegment(a,b)){
+                    List<int> candidates=terrainGrid.QuerySegment(a,b);
+                    if(candidates.Count==0){continue;}
+                    double highest=double.PositiveInfinity;
+                    foreach(int u in candidates){highest=Math.Min(highest,terrainGrid.MinDepth[u]);}
+                    if(Math.Max(bodyDepth[ia],bodyDepth[ib])+best<highest){continue;}
+                    foreach(int u in candidates){
                         for(int m=0;m<3;m++){
                             PlanetDouble3 c=terrain.Vertices[terrain.Indices[u*3+m]],e=terrain.Vertices[terrain.Indices[u*3+(m+1)%3]];
                             if(EdgeEdge(a,b,c,e,d,out double s,out PlanetDouble3 at)&&s<best){best=s;point=at;kind=2;}
@@ -105,8 +135,9 @@ namespace VirtualGeometry.World{
                     }
                 }
             }
+            LastTimings="grid="+gridMs.ToString("0")+" seed="+seedMs.ToString("0")+" bodyVertices="+vertexMs.ToString("0")+" terrainVertices="+terrainMs.ToString("0")+" edges="+Ms(mark).ToString("0")+" total="+Ms(start0).ToString("0")+"ms";
             if(kind<0||double.IsInfinity(best)){return false;}
-            result=new PlanetContactResult(best,point,kind,bodyTriangles.Count,terrain.TriangleCount);
+            result=new PlanetContactResult(best,point,kind,body.TriangleCount,terrain.TriangleCount);
             return true;
         }
 
@@ -117,11 +148,11 @@ namespace VirtualGeometry.World{
         public static double VertexGap(PlanetTriangleSoup body,PlanetTriangleSoup terrain,PlanetDouble3 direction,double travel){
             PlanetDouble3 d=direction.Normalized;
             Basis(d,out PlanetDouble3 e1,out PlanetDouble3 e2);
-            var terrainGrid=new Grid2(terrain,null,e1,e2);
+            var terrainGrid=new Grid2(terrain,null,e1,e2,d);
             var moved=new PlanetTriangleSoup();
             foreach(PlanetDouble3 v in body.Vertices){moved.AddVertex(v+d*travel);}
             moved.Indices.AddRange(body.Indices);
-            var bodyGrid=new Grid2(moved,null,e1,e2);
+            var bodyGrid=new Grid2(moved,null,e1,e2,d);
             double gap=double.PositiveInfinity;
             foreach(PlanetDouble3 v in moved.Vertices){
                 foreach(int t in terrainGrid.Query(v)){
@@ -189,11 +220,21 @@ namespace VirtualGeometry.World{
             private readonly double minimumX,minimumY,cell;
             private readonly int width,height;
             private readonly List<int>[] cells;
+            private readonly double[] cellMinDepth;
             private readonly List<int> result=new List<int>();
             private readonly HashSet<int> seen=new HashSet<int>();
 
-            public Grid2(PlanetTriangleSoup soup,List<int> subset,PlanetDouble3 e1,PlanetDouble3 e2){
+            /// <summary>三角形ごとの d 方向の最小・最大の深さ（枝刈りに使う）。</summary>
+            public readonly double[] MinDepth,MaxDepth;
+
+            public Grid2(PlanetTriangleSoup soup,List<int> subset,PlanetDouble3 e1,PlanetDouble3 e2,PlanetDouble3 d){
                 this.e1=e1;this.e2=e2;
+                this.MinDepth=new double[soup.TriangleCount];this.MaxDepth=new double[soup.TriangleCount];
+                for(int t=0;t<this.MinDepth.Length;t++){
+                    double lo=double.PositiveInfinity,hi=double.NegativeInfinity;
+                    for(int k=0;k<3;k++){double z=PlanetDouble3.Dot(soup.Vertices[soup.Indices[t*3+k]],d);lo=Math.Min(lo,z);hi=Math.Max(hi,z);}
+                    this.MinDepth[t]=lo;this.MaxDepth[t]=hi;
+                }
                 int count=subset?.Count??soup.TriangleCount;
                 double lowX=double.PositiveInfinity,lowY=double.PositiveInfinity,highX=double.NegativeInfinity,highY=double.NegativeInfinity;
                 double edgeSum=0;
@@ -214,6 +255,8 @@ namespace VirtualGeometry.World{
                 this.width=Math.Max(1,(int)Math.Ceiling((highX-this.minimumX)/this.cell)+1);
                 this.height=Math.Max(1,(int)Math.Ceiling((highY-this.minimumY)/this.cell)+1);
                 this.cells=new List<int>[this.width*this.height];
+                this.cellMinDepth=new double[this.cells.Length];
+                for(int c=0;c<this.cellMinDepth.Length;c++){this.cellMinDepth[c]=double.PositiveInfinity;}
                 for(int n=0;n<count;n++){
                     int t=subset!=null?subset[n]:n;
                     double x0=double.PositiveInfinity,y0=double.PositiveInfinity,x1=double.NegativeInfinity,y1=double.NegativeInfinity;
@@ -223,7 +266,13 @@ namespace VirtualGeometry.World{
                         x0=Math.Min(x0,x);y0=Math.Min(y0,y);x1=Math.Max(x1,x);y1=Math.Max(y1,y);
                     }
                     this.Range(x0,y0,x1,y1,out int i0,out int j0,out int i1,out int j1);
-                    for(int j=j0;j<=j1;j++){for(int i=i0;i<=i1;i++){(this.cells[j*this.width+i]??=new List<int>()).Add(t);}}
+                    for(int j=j0;j<=j1;j++){
+                        for(int i=i0;i<=i1;i++){
+                            int cell=j*this.width+i;
+                            (this.cells[cell]??=new List<int>()).Add(t);
+                            if(this.MinDepth[t]<this.cellMinDepth[cell]){this.cellMinDepth[cell]=this.MinDepth[t];}
+                        }
+                    }
                 }
             }
 
@@ -239,6 +288,17 @@ namespace VirtualGeometry.World{
             public List<int> Query(PlanetDouble3 p){
                 double x=PlanetDouble3.Dot(p,this.e1),y=PlanetDouble3.Dot(p,this.e2);
                 return this.Collect(x,y,x,y);
+            }
+
+            /// <summary>線分 a–b の 2 次元の外接の長方形に掛かる格子の、三角形の最小の深さの最小（掛かる三角形が無ければ +∞）。</summary>
+            public double MinDepthOverSegment(PlanetDouble3 a,PlanetDouble3 b){
+                double ax=PlanetDouble3.Dot(a,this.e1),ay=PlanetDouble3.Dot(a,this.e2),bx=PlanetDouble3.Dot(b,this.e1),by=PlanetDouble3.Dot(b,this.e2);
+                double x0=Math.Min(ax,bx),y0=Math.Min(ay,by),x1=Math.Max(ax,bx),y1=Math.Max(ay,by);
+                if(x1<this.minimumX||y1<this.minimumY||x0>this.minimumX+this.width*this.cell||y0>this.minimumY+this.height*this.cell){return double.PositiveInfinity;}
+                this.Range(x0,y0,x1,y1,out int i0,out int j0,out int i1,out int j1);
+                double lowest=double.PositiveInfinity;
+                for(int j=j0;j<=j1;j++){for(int i=i0;i<=i1;i++){lowest=Math.Min(lowest,this.cellMinDepth[j*this.width+i]);}}
+                return lowest;
             }
 
             public List<int> QuerySegment(PlanetDouble3 a,PlanetDouble3 b){

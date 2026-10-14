@@ -1,8 +1,8 @@
-// CosmicScale の冒頭の月を、分割した地面（PlanetSurface の PlanetSurfaceLod のパッチ）で描くシェーダー（CosmicPlanetSurface）。
-// 表面の見た目は CosmicPlanetLit（Common/CosmicPlanetSurface.hlsl）と同じです。違いは、物体空間がパッチの中心からの差（float の桁が
-// 落ちない）で、天体の局所の方向を頂点の法線（標高 0 の球では方向そのもの）から、UV（CosmicScale の球と同じ規約）を画素ごとに
-// 求めることです（Common/CosmicOpaquePass.hlsl の COSMIC_SURFACE_FROM_NORMAL）。keyword は使いません。
-Shader "Omni/CosmicScale/CosmicPlanetPatch"
+// CosmicScale の月を、VG（Virtual Geometry）の地形（PlanetHeightTerrainSource）で描くシェーダー（CosmicMoonTerrain）。
+// 表面の色は CosmicPlanetLit（Common/CosmicPlanetSurface.hlsl の月）と同じ。違いは、物体空間が Cell の原点からの差（float の桁が落ちない）で、
+// 照明は頂点の法線（起伏の面）、UV（LROC の画像）は Cell の原点の方向と物体空間の位置から画素ごとに求めること（COSMIC_SURFACE_FROM_CELL）。
+// .vgshader（CosmicMoonTerrain.vgshader）が、ForwardLit・DepthOnly・DepthNormals を VG 用の pass へ複製する。keyword は使いません。
+Shader "Omni/CosmicScale/CosmicMoonTerrain"
 {
     Properties
     {
@@ -62,7 +62,7 @@ Shader "Omni/CosmicScale/CosmicPlanetPatch"
             #pragma fragment CosmicOpaqueFragment
             #pragma target 4.5
             #define COSMIC_PASS_FORWARD
-            #define COSMIC_SURFACE_FROM_NORMAL
+            #define COSMIC_SURFACE_FROM_CELL
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"

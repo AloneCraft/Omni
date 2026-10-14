@@ -65,6 +65,9 @@ struct CosmicSurface
     float3 viewWS;
     float2 uv;
     float footprint;
+    // 接触の影（VG の月の地形が、着地したボールから求める。1 = 影なし）。occlusion = 周りの光（環境光）の遮蔽、shadow = 主光源の落ち影。
+    float occlusion;
+    float shadow;
 };
 
 #endif

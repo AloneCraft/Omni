@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading;
 using UnityEngine;
 using UnityEngine.Rendering;
 using VirtualizedGeometry;
@@ -30,6 +31,14 @@ namespace VirtualGeometry.World{
         private int[] builtVersion;
         private readonly Stack<VirtualGeometryPackedVertex[]> freeBuffers=new Stack<VirtualGeometryPackedVertex[]>();
         private readonly Dictionary<PlanetCellKey,VirtualGeometryPackedVertex[]> contactCache=new Dictionary<PlanetCellKey,VirtualGeometryPackedVertex[]>();
+        // ワーカースレッドで Cell を作る（供給元がスレッドセーフで、スレッドを使える環境のとき）。結果は main thread が受け取って slot へ渡す。
+        private sealed class BuildResult{public int Slot,Version;public VirtualGeometryPackedVertex[] Vertices;public Vector4 Bounds;public bool Ok;}
+        private readonly System.Collections.Concurrent.ConcurrentQueue<BuildResult> results=new System.Collections.Concurrent.ConcurrentQueue<BuildResult>();
+        private readonly HashSet<long> inFlight=new HashSet<long>();
+        private int running;
+        private int generation;
+        [SerializeField,Min(1)] private int workerCount=6;
+        [ThreadStatic] private static PlanetCellMeshBuilder s_ThreadBuilder;
 
         public override float Radius=>this.radius;
         protected override float SelectionAmplitude{get{
@@ -75,6 +84,9 @@ namespace VirtualGeometry.World{
 
         protected override void OnDisable(){
             base.OnDisable();
+            Interlocked.Increment(ref this.generation);
+            while(this.results.TryDequeue(out BuildResult _)){}
+            this.inFlight.Clear();
             this.slotVertices=null;this.slotBounds=null;this.builtVersion=null;this.builder=null;
             this.freeBuffers.Clear();
         }
@@ -89,10 +101,80 @@ namespace VirtualGeometry.World{
             return true;
         }
 
+        /// <summary>Cell をワーカースレッドで作るか。</summary>
+        public bool UsesWorkers{get{
+            if(Application.platform==RuntimePlatform.WebGLPlayer||this.workerCount<=0){return false;}
+            if(!(this.heights is IThreadSafePlanetHeightProvider)){return false;}
+            return !(this.heights is PlanetAmplifiedHeightProvider amplified)||amplified.IsThreadSafe;
+        }}
+        /// <summary>ワーカーで作っている Cell の数（診断用）。</summary>
+        public int CellsInFlight=>this.running;
+
+        private void BuildOnWorker(PlanetCellFrame frame,int slot,int version,int generationAtStart,IPlanetHeightProvider provider,double radiusValue,double spacing,float skirt,Vector4 faceRange){
+            try{
+                if(s_ThreadBuilder==null){s_ThreadBuilder=new PlanetCellMeshBuilder(CellQuads);}
+                var vertices=new VirtualGeometryPackedVertex[s_ThreadBuilder.SlotVertexCount];
+                bool ok=s_ThreadBuilder.Build(in frame,radiusValue,provider,spacing,skirt,faceRange,vertices,0,out Vector4 bounds,out double _,out double _);
+                if(generationAtStart==Volatile.Read(ref this.generation)){this.results.Enqueue(new BuildResult{Slot=slot,Version=version,Vertices=vertices,Bounds=bounds,Ok=ok});}
+            }catch(Exception error){
+                UnityEngine.Debug.LogException(error);
+                this.results.Enqueue(new BuildResult{Slot=slot,Version=version,Ok=false});
+            }finally{
+                Interlocked.Decrement(ref this.running);
+            }
+        }
+
+        private void DrainWorkerResults(){
+            while(this.results.TryDequeue(out BuildResult result)){
+                this.inFlight.Remove(((long)result.Slot<<32)|(uint)result.Version);
+                if(!result.Ok){this.FailedCells++;continue;}
+                if(result.Slot<0||this.slotVertices==null||result.Slot>=this.slotVertices.Length||this.SlotVersion(result.Slot)!=result.Version){continue;}
+                this.slotVertices[result.Slot]=result.Vertices;this.slotBounds[result.Slot]=result.Bounds;this.builtVersion[result.Slot]=result.Version;
+                this.BuiltCells++;this.LastFrameBuiltCells++;
+            }
+        }
+
+        private void PrepareOnWorkers(IReadOnlyList<int> pendingSlots){
+            this.DrainWorkerResults();
+            int limit=Math.Max(1,this.workerCount);
+            for(int i=0;i<pendingSlots.Count&&this.running<limit;i++){
+                int slot=pendingSlots[i];
+                if(this.IsGenerationInputReady(slot)){continue;}
+                int version=this.SlotVersion(slot);
+                if(!this.inFlight.Add(((long)slot<<32)|(uint)version)){continue;}
+                if(!this.TryGetSlotFrame(slot,out PlanetCellFrame frame)){this.inFlight.Remove(((long)slot<<32)|(uint)version);continue;}
+                PlanetCellKey key=frame.Key;
+                // 接地の解で作った Cell（同じ値）があれば、そのまま使う。
+                if(this.contactCache.TryGetValue(key,out VirtualGeometryPackedVertex[] cached)){
+                    this.slotVertices[slot]=cached;
+                    var bounds=Vector4.zero;
+                    Vector3 low=new Vector3(float.MaxValue,float.MaxValue,float.MaxValue),high=new Vector3(float.MinValue,float.MinValue,float.MinValue);
+                    for(int v=0;v<cached.Length;v++){low=Vector3.Min(low,cached[v].Position);high=Vector3.Max(high,cached[v].Position);}
+                    Vector3 middle=(low+high)*0.5f;
+                    this.slotBounds[slot]=new Vector4(middle.x,middle.y,middle.z,((high-low)*0.5f).magnitude);
+                    this.builtVersion[slot]=version;this.inFlight.Remove(((long)slot<<32)|(uint)version);
+                    this.BuiltCells++;this.LastFrameBuiltCells++;
+                    continue;
+                }
+                float spacing=this.Selector.QuadArc(key.Level);
+                float skirt=this.Selector.SkirtDepth(key.Level);
+                PlanetCellSelector.FaceRange(in key,out float s0,out float t0,out float size);
+                Interlocked.Increment(ref this.running);
+                IPlanetHeightProvider provider=this.heights;double radiusValue=this.radius;int started=Volatile.Read(ref this.generation);
+                var faceRange=new Vector4(s0,t0,size,0);
+                ThreadPool.QueueUserWorkItem(_=>this.BuildOnWorker(frame,slot,version,started,provider,radiusValue,spacing,skirt,faceRange));
+            }
+        }
+
         protected override void PrepareGenerationInputs(IReadOnlyList<int> pendingSlots){
             this.LastFrameBuiltCells=0;this.LastFrameBuildMilliseconds=0;
             if(this.builder==null||this.Selector==null){return;}
             long start=Stopwatch.GetTimestamp();
+            if(this.UsesWorkers){
+                this.PrepareOnWorkers(pendingSlots);
+                this.LastFrameBuildMilliseconds=(float)((Stopwatch.GetTimestamp()-start)*1000.0/Stopwatch.Frequency);
+                return;
+            }
             long budget=(long)(this.buildMillisecondsPerFrame*0.001*Stopwatch.Frequency);
             for(int i=0;i<pendingSlots.Count;i++){
                 int slot=pendingSlots[i];
@@ -158,18 +240,36 @@ namespace VirtualGeometry.World{
         public bool TryBuildContactTerrain(in LogicalVector3 point,float footprint,int level,PlanetTriangleSoup terrain){
             if(terrain==null){throw new ArgumentNullException(nameof(terrain));}
             if(this.Selector==null){return false;}
-            var cellBuilder=new PlanetCellMeshBuilder(CellQuads);
             int side=CellQuads+1;
-            foreach(PlanetCellKey key in PlanetCellLocator.KeysAround(in point,footprint,level,this.radius)){
-                PlanetCellFrame frame=this.Selector.Frame(in key);
-                if(!this.contactCache.TryGetValue(key,out VirtualGeometryPackedVertex[] vertices)){
-                    vertices=new VirtualGeometryPackedVertex[cellBuilder.SlotVertexCount];
-                    float spacing=this.Selector.QuadArc(key.Level);
-                    float skirt=this.Selector.SkirtDepth(key.Level);
-                    PlanetCellSelector.FaceRange(in key,out float s0,out float t0,out float size);
-                    if(!cellBuilder.Build(in frame,this.radius,this.heights,spacing,skirt,new Vector4(s0,t0,size,0),vertices,0,out Vector4 _,out double _,out double _)){return false;}
-                    this.contactCache[key]=vertices;
-                }
+            var keys=new List<PlanetCellKey>(PlanetCellLocator.KeysAround(in point,footprint,level,this.radius));
+            var frames=new PlanetCellFrame[keys.Count];
+            for(int i=0;i<keys.Count;i++){frames[i]=this.Selector.Frame(keys[i]);}
+            // まだ作っていない Cell を作る（スレッドを使える環境では並列。同じ Cell は描く側とも共有する）。
+            var missing=new List<int>();
+            for(int i=0;i<keys.Count;i++){if(!this.contactCache.ContainsKey(keys[i])){missing.Add(i);}}
+            var built=new VirtualGeometryPackedVertex[keys.Count][];
+            bool failed=false;
+            IPlanetHeightProvider provider=this.heights;double radiusValue=this.radius;
+            void BuildOne(int index){
+                PlanetCellKey key=keys[index];
+                var cellBuilder=s_ThreadBuilder??=new PlanetCellMeshBuilder(CellQuads);
+                var vertices=new VirtualGeometryPackedVertex[cellBuilder.SlotVertexCount];
+                float spacing=this.Selector.QuadArc(key.Level);
+                float skirt=this.Selector.SkirtDepth(key.Level);
+                PlanetCellSelector.FaceRange(in key,out float s0,out float t0,out float size);
+                if(!cellBuilder.Build(in frames[index],radiusValue,provider,spacing,skirt,new Vector4(s0,t0,size,0),vertices,0,out Vector4 _,out double _,out double _)){failed=true;return;}
+                built[index]=vertices;
+            }
+            if(this.UsesWorkers&&missing.Count>1){
+                System.Threading.Tasks.Parallel.ForEach(missing,new System.Threading.Tasks.ParallelOptions{MaxDegreeOfParallelism=Math.Max(1,this.workerCount)},BuildOne);
+            }else{
+                foreach(int index in missing){BuildOne(index);}
+            }
+            if(failed){return false;}
+            foreach(int index in missing){this.contactCache[keys[index]]=built[index];}
+            for(int i=0;i<keys.Count;i++){
+                PlanetCellFrame frame=frames[i];
+                VirtualGeometryPackedVertex[] vertices=this.contactCache[keys[i]];
                 if(!LogicalVector3.TrySubtract(frame.Origin,in point,out LogicalVector3 offset)||
                     !offset.X.TryToDouble(out double ox)||!offset.Y.TryToDouble(out double oy)||!offset.Z.TryToDouble(out double oz)){
                     return false;

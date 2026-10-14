@@ -387,8 +387,14 @@ namespace Omni.CosmicScale{
                 float weight=Mathf.Clamp01(2f-2f*Mathf.Abs((float)(state.U-k)))*Mathf.Clamp01(state.Fade[k]);
                 // 中空の物（鉄原子）は、カメラがその中から外へ出るにつれて縁の重みを連続に上げます（中心までの距離 ÷ 半径が 1.05〜3。カメラが速く後退する区間なので広めに）。
                 if(CosmicCatalog.All[k].Hollow){
-                    double ratio=CosmicMath.Difference(layout[k].Center,state.CameraPosition).Length/Math.Max(layout[k].VisualRadius,1e-300);
+                    double ratio=CosmicMath.Difference(state.CenterOf(layout,k),state.CameraPosition).Length/Math.Max(layout[k].VisualRadius,1e-300);
                     weight*=(float)CosmicMath.SmoothStep(1.05,3.0,ratio);
+                }
+                // カメラが天体の表面に着く所（月へのボールの着陸）では縁の高さが縁の点の写り方で跳ぶので、表面までの高さを対数で見て（着陸と引きは対数で動く）、低いほど重みを連続に 0 へ下げます。
+                else{
+                    double radius=Math.Max(layout[k].VisualRadius,1e-300);
+                    double surface=Math.Max(CosmicMath.Difference(state.CenterOf(layout,k),state.CameraPosition).Length-radius,1.0);
+                    weight*=(float)CosmicMath.SmoothStep(0.3,0.9,Math.Log(surface)/Math.Max(Math.Log(radius),1.0));
                 }
                 if(weight<=0f){continue;}
                 float edge=SubjectEdgeHeight(settings,layout,state,k,tanHalfFov,aspect);
@@ -403,7 +409,7 @@ namespace Omni.CosmicScale{
         /// </summary>
         public static float SubjectEdgeHeight(RadialSettings settings,CosmicLayout layout,CosmicShotState state,int k,float tanHalfFov,float aspect){
             Quaternion mainRotation=state.CameraRotation;
-            CosmicVector toSubject=CosmicMath.Difference(layout[k].Center,state.CameraPosition);
+            CosmicVector toSubject=CosmicMath.Difference(state.CenterOf(layout,k),state.CameraPosition);
             double distance=toSubject.Length,radius=layout[k].VisualRadius;
             float height=0f;
             if(!(distance>radius&&radius>0)){return height;}
@@ -528,7 +534,7 @@ namespace Omni.CosmicScale{
                 weights[i]=Mathf.Clamp01(state.Fade[i]/0.1f)*(i==lower+2?Mathf.Clamp01(2f*fraction):1f);
                 mappedReach[i]=0;
                 if(weights[i]<=0f){continue;}
-                double outer=CosmicMath.Difference(layout[i].Center,state.CameraPosition).Length+layout[i].VisualRadius;
+                double outer=CosmicMath.Difference(state.CenterOf(layout,i),state.CameraPosition).Length+layout[i].VisualRadius;
                 if(!settings.TryMapDistance(CosmicMath.Number(outer),out float mapped)){weights[i]=0;continue;}
                 mappedReach[i]=mapped;
                 if(weights[i]>=1f&&mapped>full){full=mapped;}

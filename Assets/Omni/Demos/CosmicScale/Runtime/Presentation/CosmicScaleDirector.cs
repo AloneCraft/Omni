@@ -48,6 +48,7 @@ namespace Omni.CosmicScale{
 
         [SerializeField]private L.Transform m_CameraPose;
         [SerializeField]private Camera m_Camera;
+        [SerializeField]private L.Transform m_GolfBall,m_SoccerBall,m_MoonTerrain;
         private RadialCamera m_Radial;
         [SerializeField]private double m_StartU;
         [Tooltip("Radial で圧縮した世界を主カメラの上から見下ろす俯瞰（RadialObserverRig、画面の下半分）。O キーで表示を切り替えます。")]
@@ -74,6 +75,8 @@ namespace Omni.CosmicScale{
         private double m_LastTouchTime=double.NegativeInfinity;
 
         public void Configure(L.Transform cameraPose,Camera camera){this.m_CameraPose=cameraPose;this.m_Camera=camera;}
+        /// <summary>月の地形とボール 2 つ（CosmicMoonApproach が毎フレーム位置を決める。月が近づいてボールに着地する）。</summary>
+        public void ConfigureBalls(L.Transform golf,L.Transform soccer,L.Transform moonTerrain){this.m_GolfBall=golf;this.m_SoccerBall=soccer;this.m_MoonTerrain=moonTerrain;}
         /// <summary>Edit Mode の Update の回数（自動化の editstate の診断）。</summary>
         public int EditModeUpdates{get;private set;}
         /// <summary>Play の開始位置（Scene に保存する値）。Edit Mode の保存の前に、主カメラをこの位置の姿勢へ戻します。</summary>
@@ -242,7 +245,7 @@ namespace Omni.CosmicScale{
                 if(this.m_Hold<=0&&this.m_U>=CosmicShot.MaxU){this.Restart();}
                 return;
             }
-            this.m_U=Math.Min(CosmicShot.MaxU,this.m_U+dt/SegmentSeconds);
+            this.m_U=Math.Min(CosmicShot.MaxU,this.m_U+dt/CosmicMoonApproach.SegmentSecondsAt(this.m_U));
             if(this.m_U>=CosmicShot.MaxU){this.m_Hold=EndingHoldSeconds;}
         }
 
@@ -327,6 +330,12 @@ namespace Omni.CosmicScale{
                 this.m_CameraPose.LocalPosition=this.m_State.CameraPosition;
                 this.m_CameraPose.LocalRotation=CosmicMath.Rotation(this.m_State.CameraRotation);
                 this.m_CameraPose.SyncUnityTransform();
+            }
+            if(this.m_State.HasBalls){
+                // 月（VG の地形）・ゴルフボール・サッカーボール: 月が近づいて着地する（CosmicMoonApproach）。
+                if(this.m_GolfBall!=null){this.m_GolfBall.LocalPosition=this.m_State.GolfPosition;this.m_GolfBall.SyncUnityTransform();}
+                if(this.m_SoccerBall!=null){this.m_SoccerBall.LocalPosition=this.m_State.SoccerPosition;this.m_SoccerBall.SyncUnityTransform();}
+                if(this.m_MoonTerrain!=null){this.m_MoonTerrain.LocalPosition=this.m_State.MoonPosition;this.m_MoonTerrain.SyncUnityTransform();}
             }
             if(this.m_Camera!=null){
                 this.m_Camera.fieldOfView=(float)this.m_State.VerticalFovDegrees;

@@ -450,7 +450,8 @@ namespace VirtualizedGeometry{
                     using(IRasterRenderGraphBuilder builder=graph.AddRasterRenderPass<DrawBatch>(this.prepassStage?"Virtual Geometry Prepass":"Virtual Geometry Draw",out DrawBatch batch,VirtualGeometryDiagnostics.Draw)){
                         batch.Items=this.drawItems;batch.Start=start;batch.End=end;
                         // 利用者shaderは影map・SSAO・light cookie等のglobal textureを読むため、すべてのglobal textureの利用を宣言する。
-                        builder.UseAllGlobalTextures(true);
+                        // prepass の段は影・SSAO などの global texture を読まない（深度と法線を書く側。法線 texture を attachment と global の両方で使うと RenderGraph が止まる）。
+                        if(!this.prepassStage){builder.UseAllGlobalTextures(true);}
                         for(int i=start;i<end;i++){
                             DrawData item=this.drawItems[i];
                             if(this.declaredOwners.Add(item.Owner)){

@@ -949,7 +949,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000000002fdbb034124e40a334fca9dcd2ab01a3ffffffq
+  m_PositionX: 00000000002fdbb02d7c584c16da2eaadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
@@ -1457,7 +1457,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 6bbf36aa5ce7a22781621e40a334fca9dcd2ab01a3ffffffq
+  m_PositionX: 6bbf36aa5ce7a2277acc284c16da2eaadcd2ab01a3ffffffq
   m_PositionY: ed5b33ef4362000000000000000000000000000000000000q
   m_PositionZ: 5de30c919d11ffffffffffffffffffffffffffffffffffffq
   m_RotationX: 00000000000000000000000000000000q
@@ -1838,7 +1838,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 6bbf36aa5ce7a22781621e40a334fca9dcd2ab01a3ffffffq
+  m_PositionX: 6bbf36aa5ce7a2277acc284c16da2eaadcd2ab01a3ffffffq
   m_PositionY: ed5b33ef4362000000000000000000000000000000000000q
   m_PositionZ: 5de30c919d11ffffffffffffffffffffffffffffffffffffq
   m_RotationX: 00000000000000000000000000000000q
@@ -2652,7 +2652,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 608445898}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 0
   m_ReceiveShadows: 0
   m_DynamicOccludee: 1
@@ -2854,7 +2854,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000074dbb692a334fca9dcd2ab01a3ffffffq
+  m_PositionX: 00000000000000006d45c19e16da2eaadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
@@ -2898,6 +2898,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicScaleDirector
   m_CameraPose: {fileID: 1691385361}
   m_Camera: {fileID: 1691385355}
+  m_GolfBall: {fileID: 1699303118}
+  m_SoccerBall: {fileID: 640413739}
+  m_MoonTerrain: {fileID: 1606441625}
   m_StartU: 0
   m_Observer: {fileID: 2045834567}
   m_VolumeBake: {fileID: 7200000, guid: 12939ec7b5d937b47a907461313dfae2, type: 3}
@@ -5947,7 +5950,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00004841015aa32781621e40a334fca9dcd2ab01a3ffffffq
+  m_PositionX: 00004841015aa3277acc284c16da2eaadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 4449246140336d63b59d5b2db598adf7q
@@ -6465,6 +6468,133 @@ MonoBehaviour:
   m_ScaleX: 000000000000000000000000400a799e53b9710100000000q
   m_ScaleY: 000000000000000000000000400a799e53b9710100000000q
   m_ScaleZ: 000000000000000000000000400a799e53b9710100000000q
+--- !u!1 &1606441624
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1606441630}
+  - component: {fileID: 1606441625}
+  - component: {fileID: 1606441629}
+  - component: {fileID: 1606441628}
+  - component: {fileID: 1606441627}
+  - component: {fileID: 1606441626}
+  m_Layer: 0
+  m_Name: Moon Terrain
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1606441625
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1606441624}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 000000000000000028a5f4c641027caadcd2ab01a3ffffffq
+  m_PositionY: 000000000000000000000000000000000000000000000000q
+  m_PositionZ: 000000000000000000000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 000000000000000000000000010000000000000000000000q
+  m_ScaleY: 000000000000000000000000010000000000000000000000q
+  m_ScaleZ: 000000000000000000000000010000000000000000000000q
+--- !u!114 &1606441626
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1606441624}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6edb07b591566ac4a85e7543f9f804ff, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicMoonTerrain
+  heightData: {fileID: 4900000, guid: 401f7c69b6a1fc44aa66328768bcfd9f, type: 3}
+  heightWidth: 5760
+  heightHeight: 2880
+  material: {fileID: 2100000, guid: db179367fc3013240bac015c1aec8220, type: 2}
+  soccerMesh: {fileID: 4300000, guid: 1c07d9af53f84f947a380d29699e8a3f, type: 2}
+  golfMesh: {fileID: 4300000, guid: 39557985bb51e9743a56f55d3900c115, type: 2}
+--- !u!114 &1606441627
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1606441624}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2ae0abdc7f2288346b14452484a7961f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Experimental.VirtualGeometry.Runtime::VirtualGeometry.Omni.OmniPlanetPlacement
+--- !u!114 &1606441628
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1606441624}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 73ea4352f66527e4cbb435978b69e0c4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Experimental.VirtualGeometry.Runtime::VirtualGeometry.World.PlanetHeightTerrainSource
+  material: {fileID: 0}
+  poolCapacity: 1024
+  maximumDrawSlots: 1024
+  generationBudget: 32
+  enableFrustumCulling: 1
+  enableOcclusionCulling: 1
+  targetPixels: 2
+  hysteresis: 0.1
+  maximumLevel: 16
+  skirtQuads: 2
+  horizonCulling: 1
+  radius: 1737400
+  heightShiftThreshold: 1024
+  buildMillisecondsPerFrame: 4
+--- !u!114 &1606441629
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1606441624}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c099237a317f7fd419fb274e18682bac, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicScaleGeneratedRole
+  m_Id: Moon Terrain
+--- !u!4 &1606441630
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1606441624}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1753762268}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1649188264
 GameObject:
   m_ObjectHideFlags: 0
@@ -6719,93 +6849,6 @@ MonoBehaviour:
   m_ScaleX: 0000000000000000000000006067ef020000000000000000q
   m_ScaleY: 0000000000000000000000006067ef020000000000000000q
   m_ScaleZ: 0000000000000000000000006067ef020000000000000000q
---- !u!1 &1690605591
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1690605592}
-  - component: {fileID: 1690605595}
-  - component: {fileID: 1690605594}
-  - component: {fileID: 1690605593}
-  m_Layer: 0
-  m_Name: Moon Surface
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1690605592
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1690605591}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 1753762268}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1690605593
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1690605591}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 14c98e6d069674149a2980607711bab8, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicPlanetSurface
-  m_BodyId: Moon
-  m_RadiusMeters: 1737400
-  m_Material: {fileID: 2100000, guid: a5297efdabb49e04c8e39903f47f30ab, type: 2}
-  m_Viewer: {fileID: 1691385361}
-  m_LegacyRenderers:
-  - {fileID: 608445900}
---- !u!114 &1690605594
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1690605591}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c099237a317f7fd419fb274e18682bac, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicScaleGeneratedRole
-  m_Id: Moon Surface
---- !u!114 &1690605595
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1690605591}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 0000000000000000303beabace5c49aadcd2ab01a3ffffffq
-  m_PositionY: 000000000000000000000000000000000000000000000000q
-  m_PositionZ: 000000000000000000000000000000000000000000000000q
-  m_RotationX: 00000000000000000000000000000000q
-  m_RotationY: 00000000000000000000000000000000q
-  m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 00000000000000000000000000000040q
-  m_ScaleX: 000000000000000000000000010000000000000000000000q
-  m_ScaleY: 000000000000000000000000010000000000000000000000q
-  m_ScaleZ: 000000000000000000000000010000000000000000000000q
 --- !u!1 &1691385354
 GameObject:
   m_ObjectHideFlags: 0
@@ -6856,9 +6899,9 @@ Camera:
   m_NormalizedViewPortRect:
     serializedVersion: 2
     x: 0
-    y: 0.5
+    y: 0
     width: 1
-    height: 0.5
+    height: 1
   near clip plane: 0.3
   far clip plane: 1000
   field of view: 50
@@ -6902,7 +6945,7 @@ MonoBehaviour:
   nearClip:
     m_Limbs: 03906f8b8a1e000000000000000000000000000000000000q
   farClip:
-    m_Limbs: ffffffffffffffffffffffffffffffffffffffffffffff7fq
+    m_Limbs: 0000000000000000000000000000000010f402690b2d7301q
 --- !u!114 &1691385358
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -6987,7 +7030,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 97f903a6c2d4a22781621e40a334fca9dcd2ab01a3ffffffq
+  m_PositionX: 97f903a6c2d4a2277acc284c16da2eaadcd2ab01a3ffffffq
   m_PositionY: 2cf572b60175000000000000000000000000000000000000q
   m_PositionZ: 3ab2330e1e7afeffffffffffffffffffffffffffffffffffq
   m_RotationX: 83c7589ced996551e0b84c52925ae603q
@@ -7114,7 +7157,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 0000000000b4fa04a04e0650a334fca9dcd2ab01a3ffffffq
+  m_PositionX: 0000000000b4fa0499b8105c16da2eaadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
@@ -7199,7 +7242,6 @@ Transform:
   - {fileID: 1435653803}
   - {fileID: 1513943462}
   - {fileID: 640413735}
-  - {fileID: 1690605592}
   - {fileID: 1498108908}
   - {fileID: 1985705200}
   - {fileID: 2003013134}
@@ -7219,6 +7261,7 @@ Transform:
   - {fileID: 2073394839}
   - {fileID: 158788982}
   - {fileID: 1660120038}
+  - {fileID: 1606441630}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1753762269
@@ -8345,7 +8388,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000185963c927a9621e40a334fca9dcd2ab01a3ffffffq
+  m_PositionX: 000000185963c927a2cc284c16da2eaadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 204ed50347a3a334008197806e36a706q
@@ -8472,7 +8515,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00004841015aa32781621e40a334fca9dcd2ab01a3ffffffq
+  m_PositionX: 00004841015aa3277acc284c16da2eaadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q
@@ -8726,7 +8769,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 00000000d805c383f3201f40a334fca9dcd2ab01a3ffffffq
+  m_PositionX: 00000000d805c383ec8a294c16da2eaadcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: ab9e0fe0b16c0c031ef17ad76b7971eaq
@@ -9086,15 +9129,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_NormalizedViewPortRect.x
-      value: 0
+      value: 0.72
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_NormalizedViewPortRect.width
-      value: 1
+      value: 0.28
       objectReference: {fileID: 0}
     - target: {fileID: 5901610647816826924, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_NormalizedViewPortRect.height
-      value: 0.5
+      value: 0.28
       objectReference: {fileID: 0}
     - target: {fileID: 7270958556171095771, guid: 8fff3a104c875574f981785a8f094381, type: 3}
       propertyPath: m_ClearFlags
@@ -9532,7 +9575,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000435b50f0cb1cabdcd2ab01a3ffffffq
+  m_PositionX: 000000000000000000ad655c63714fabdcd2ab01a3ffffffq
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
   m_RotationX: 00000000000000000000000000000000q

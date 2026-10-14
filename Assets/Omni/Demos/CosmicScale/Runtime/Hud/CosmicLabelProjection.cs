@@ -40,14 +40,14 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>全段のラベル配置。fade が 0.5 未満の段は非表示、手前の不透明な円板の内側に入る段も非表示にします。</summary>
-        public static void ProjectAll(CosmicLayout layout,L.Vector3 cameraPosition,Q cameraRotation,double verticalFovDegrees,float width,float height,float[] fade,CosmicLabelPlacement[] result){
+        public static void ProjectAll(CosmicLayout layout,L.Vector3 cameraPosition,Q cameraRotation,double verticalFovDegrees,float width,float height,float[] fade,CosmicLabelPlacement[] result,CosmicShotState state=null){
             int count=CosmicCatalog.Count;
             if(result==null||result.Length<count){throw new ArgumentException("結果の配列が短すぎます。",nameof(result));}
             Q inverse=Q.Inverse(cameraRotation);
             double tanHalf=Math.Tan(verticalFovDegrees*Math.PI/360.0);
             var directions=new CosmicVector[count];var angular=new double[count];
             for(int i=0;i<count;i++){
-                result[i]=Project(cameraPosition,inverse,tanHalf,width,height,layout[i].Center,layout[i].Radius,out directions[i],out angular[i]);
+                result[i]=Project(cameraPosition,inverse,tanHalf,width,height,state!=null?state.CenterOf(layout,i):layout[i].Center,layout[i].Radius,out directions[i],out angular[i]);
                 if(fade!=null&&fade[i]<0.5f){result[i].Visible=false;}
             }
             for(int i=0;i<count;i++){

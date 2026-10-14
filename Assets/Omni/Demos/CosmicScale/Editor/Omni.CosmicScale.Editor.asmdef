@@ -11,6 +11,8 @@
         "Omni.Editor",
         "Omni.Converter",
         "Omni.PlanetSurface.Runtime",
+        "Omni.Experimental.VirtualGeometry.Runtime",
+        "Omni.Experimental.VirtualGeometry.Editor",
         "Unity.InputSystem",
         "UnityEditor.TestRunner",
         "UnityEngine.TestRunner",

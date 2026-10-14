@@ -141,7 +141,6 @@ namespace Omni.CosmicScale.Editor{
                     " u="+(inputDirector!=null?inputDirector.U.ToString("0.###",CultureInfo.InvariantCulture):"-");
             }
             if(text.StartsWith("editgrab:",StringComparison.Ordinal)){return EditGrab(text.Substring(9));}
-            if(text.StartsWith("editsurface:",StringComparison.Ordinal)){return EditSurface(text.Substring(12)=="1");}
             if(text.StartsWith("edittick:",StringComparison.Ordinal)){
                 // Edit Mode の表示とアニメーションの確認: Editor が背面でも、次の回数だけ時間を進めて描き直します（CosmicEditModeAnimation）。
                 if(EditorApplication.isPlaying){throw new InvalidOperationException("Edit Mode で使います。");}
@@ -175,13 +174,11 @@ namespace Omni.CosmicScale.Editor{
                 return "closed";
             }
             if(text=="save-force"){
-                // 未保存の変更が無くても保存します（Edit Mode の分割した地面が保存の前に片付き、Scene が球の状態で保存されることの確認用）。
+                // 未保存の変更が無くても保存します（保存の確認用）。
                 Scene forced=SceneManager.GetSceneByPath(CosmicScaleSceneBuilder.ScenePath);
                 if(EditorApplication.isPlaying||!forced.IsValid()){throw new InvalidOperationException("Play 中、または CosmicScale が開いていません。");}
                 bool saved=EditorSceneManager.SaveScene(forced);
-                string legacy=string.Join(",",System.Linq.Enumerable.Select(System.Linq.Enumerable.SelectMany(UnityEngine.Object.FindObjectsByType<CosmicPlanetSurface>(FindObjectsSortMode.None),surface=>surface.LegacyRenderers),
-                    renderer=>renderer==null?"null":renderer.name+":enabled="+renderer.enabled));
-                return "saved="+saved+" dirtyAfter="+forced.isDirty+" legacyAfter="+legacy;
+                return "saved="+saved+" dirtyAfter="+forced.isDirty;
             }
             if(text=="save"){
                 // CosmicScale が開いていて未保存のときだけ保存します（描画方式の切替などで汚れた状態をビルド前に確定する検証用）。
@@ -198,16 +195,21 @@ namespace Omni.CosmicScale.Editor{
                 Shader.SetGlobalFloat("_CosmicDebugView",mode);
                 return "debugview="+mode;
             }
-            if(text=="surfacestate"){
-                // 分割した地面と、隠したはずの球（旧来の表示）の描画の状態（Scene BRG が球を描き続けていないかの切り分け）。
+            if(text=="terrainstate"){
+                // 月の VG の地形の状態（描いた Cell の数、接地の領域、接地の解、CPU の時間）。
                 var report=new StringBuilder();
                 report.Append("brgMode="+Omni.BatchRendering.RadialBatchRendererRegistry.Mode+" registered="+Omni.BatchRendering.RadialBatchRendererRegistry.RegisteredRendererCount);
-                foreach(CosmicPlanetSurface surface in UnityEngine.Object.FindObjectsByType<CosmicPlanetSurface>(FindObjectsSortMode.None)){
-                    report.Append("\n"+surface.name+": lod="+(surface.Lod!=null));
-                    foreach(MeshRenderer renderer in surface.LegacyRenderers){
-                        if(renderer==null){report.Append(" legacy=null");continue;}
-                        report.Append(" legacy="+renderer.name+":enabled="+renderer.enabled+",forceOff="+renderer.forceRenderingOff+",visible="+renderer.isVisible+",active="+renderer.gameObject.activeInHierarchy);
+                foreach(CosmicMoonTerrain terrain in UnityEngine.Object.FindObjectsByType<CosmicMoonTerrain>(FindObjectsSortMode.None)){
+                    var source=terrain.Source;
+                    report.Append("\n"+terrain.name+": initialized="+terrain.Initialized+" init="+terrain.InitializeMilliseconds.ToString("0")+"ms landingSolved="+terrain.LandingSolved+" landing="+terrain.LandingMilliseconds.ToString("0")+"ms");
+                    if(source!=null){
+                        report.Append(" drawn="+source.LastDrawnCells+" selected="+source.LastSelected.Count+" notReady="+source.LastNotReadyCells+" used="+source.UsedSlots+" pending="+source.PendingGeneration+
+                            " built="+source.BuiltCells+" failed="+source.FailedCells+" starved="+source.StarvedRequests+" pinned="+source.PinnedCells+" contactReady="+source.ContactRegionsReady+" lastBuild="+source.LastFrameBuildMilliseconds.ToString("0.0")+"ms");
+                        string reason=Camera.main!=null?source.UnsupportedReason(Camera.main):null;
+                        if(reason!=null){report.Append(" unsupported="+reason);}
+                        if(source.LastError!=null){report.Append(" error="+source.LastError);}
                     }
+                    if(terrain.LandingReport!=null){report.Append("\n  "+terrain.LandingReport);}
                 }
                 return report.ToString();
             }
@@ -683,8 +685,6 @@ namespace Omni.CosmicScale.Editor{
         /// <summary>Main Camera を 1920x1080 の RenderTexture へ描画し PNG で保存します（UI Toolkit の HUD とラベルは含みません）。</summary>
         /// <summary>
         /// Edit Mode のまま、開いている CosmicScale の主カメラで撮ります（Logs/CosmicScale/Captures/&lt;label&gt;.png）。
-        /// 撮る前に Edit Mode の分割した地面（CosmicPlanetSurface）を数回更新して、主カメラの位置まで分割させます。
-        /// 修正前（旧来の球）と比べるときは、先に editsurface:0 で分割した地面を外し、Editor が描く対象を集め直してから撮ります。
         /// </summary>
         private static string EditGrab(string label){
             if(EditorApplication.isPlaying){throw new InvalidOperationException("Edit Mode で使います（Play 中は grab）。");}
@@ -697,22 +697,9 @@ namespace Omni.CosmicScale.Editor{
             var state=new CosmicShotState(CosmicCatalog.Count);
             CosmicShot.Evaluate(CosmicLayout.Default,director.U,state);
             CosmicScaleDirector.WriteGlobals(state,0,new Vector4[CosmicScaleDirector.MaxBodies]);
-            CosmicPlanetSurface[] surfaces=UnityEngine.Object.FindObjectsByType<CosmicPlanetSurface>(FindObjectsSortMode.None);
-            for(int i=0;i<64;i++){foreach(CosmicPlanetSurface surface in surfaces){if(surface.Lod!=null){surface.Lod.Tick();}}}
-            string leaves=string.Join(",",System.Linq.Enumerable.Select(surfaces,surface=>surface.Lod!=null?surface.Lod.Diagnostics.LeafCount.ToString(CultureInfo.InvariantCulture):"none"));
-            string legacy=string.Join(",",System.Linq.Enumerable.Select(System.Linq.Enumerable.SelectMany(surfaces,surface=>surface.LegacyRenderers),
-                renderer=>renderer==null?"null":renderer.name+":enabled="+renderer.enabled+":force="+renderer.forceRenderingOff+":visible="+renderer.isVisible));
-            return "editgrab="+RenderPng(camera,LogFolder+"/Captures",label)+" surfaceLeaves="+leaves+" legacy="+legacy;
+            return "editgrab="+RenderPng(camera,LogFolder+"/Captures",label);
         }
 
-        /// <summary>Edit Mode の分割した地面を出し入れします（0 = 外して旧来の球、1 = 戻す。修正前と比べる撮影用。保存しない変更）。</summary>
-        private static string EditSurface(bool on){
-            if(EditorApplication.isPlaying){throw new InvalidOperationException("Edit Mode で使います。");}
-            int count=0;
-            foreach(CosmicPlanetSurface surface in UnityEngine.Object.FindObjectsByType<CosmicPlanetSurface>(FindObjectsInactive.Include,FindObjectsSortMode.None)){surface.enabled=on;count++;}
-            SceneView.RepaintAll();
-            return "editsurface="+on+" count="+count;
-        }
 
         internal static string RenderPng(Camera camera,string folder,string label){
             var target=new RenderTexture(CaptureWidth,CaptureHeight,24,RenderTextureFormat.ARGB32){name="CosmicScaleCapture"};

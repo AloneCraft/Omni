@@ -382,7 +382,7 @@ namespace Omni.CosmicScale{
             CosmicLayout layout=this.m_Director.Layout;
             int count=CosmicCatalog.Count;
             if(this.m_Placements==null||this.m_Placements.Length!=count){this.m_Placements=new CosmicLabelPlacement[count];}
-            CosmicLabelProjection.ProjectAll(layout,state.CameraPosition,state.CameraRotation,state.VerticalFovDegrees,width,height,state.Fade,this.m_Placements);
+            CosmicLabelProjection.ProjectAll(layout,state.CameraPosition,state.CameraRotation,state.VerticalFovDegrees,width,height,state.Fade,this.m_Placements,state);
             int focus=Math.Clamp(state.Focus,0,count-1);
             int firstIndividual=Math.Max(0,focus-IndividualLabelDepth);
             int clusterFirst=-1,clusterLast=-1;

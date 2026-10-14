@@ -136,7 +136,7 @@ namespace Omni.CosmicScale.Tests{
                 int center=(int)Math.Round(u);
                 for(int k=Math.Max(0,center-1);k<=Math.Min(CosmicCatalog.Count-1,center+2);k++){
                     if(!CosmicCatalog.All[k].IsRowLike){continue;}
-                    CosmicVector toCenter=CosmicVector.Rotate(inverse,CosmicMath.Difference(layout[k].Center,state.CameraPosition));
+                    CosmicVector toCenter=CosmicVector.Rotate(inverse,CosmicMath.Difference(state.CenterOf(layout,k),state.CameraPosition));
                     double radius=layout[k].VisualRadius;
                     // 中空の物（鉄原子: 殻の線と電子の点）は球の面を持たないので調べません。
                     if(CosmicCatalog.All[k].Hollow){continue;}
@@ -165,7 +165,7 @@ namespace Omni.CosmicScale.Tests{
                 for(int k=0;k<CosmicCatalog.Count;k++){
                     CosmicEntry entry=CosmicCatalog.All[k];
                     if(!entry.IsRowLike){continue;}
-                    CosmicVector offset=CosmicMath.Difference(state.CameraPosition,layout[k].Center);
+                    CosmicVector offset=CosmicMath.Difference(state.CameraPosition,state.CenterOf(layout,k));
                     // 中空の物（鉄原子）は中心までの距離（論理 near と同じ扱い）。
                     double surface=entry.Hollow?offset.Length:entry.SurfaceDistance(offset);
                     if(state.LogicalNear<=CosmicShot.MinLogicalNear||!(surface>0)){continue;}
@@ -744,6 +744,8 @@ namespace Omni.CosmicScale.Tests{
                     CosmicVector d=CosmicMath.Difference(layout[rows[b]].Center,layout[rows[a]].Center);
                     // ブラックホールは見た目の広がりの 1.5 倍（共有のレンズの境界の球）どうしも重ならない（梯子のクエーサー型の広げたレンズ 3 倍は隣にかかるが、先に描いた天体のレンズが曲げる光線では置き換えない）。
                     double reach=CosmicLayout.SpacingRadius(CosmicCatalog.All[rows[a]])+CosmicLayout.SpacingRadius(CosmicCatalog.All[rows[b]]);
+                    // サッカーボールと月は、月面がボールに触れる位置（着地。間隔 0）に置く（CosmicMoonApproach）。
+                    if(rows[a]==CosmicMoonApproach.SoccerIndex&&rows[b]==CosmicMoonApproach.MoonIndex){Assert.That(d.Length,Is.GreaterThanOrEqualTo(reach-1e-6),"SoccerBall / Moon（接触）");continue;}
                     Assert.That(d.Length,Is.GreaterThan(reach),CosmicCatalog.All[rows[a]].Id+" / "+CosmicCatalog.All[rows[b]].Id);
                 }
             }
@@ -794,7 +796,7 @@ namespace Omni.CosmicScale.Tests{
                     if(state.Fade[i]<0.01f){continue;}
                     // 入れ子の段を包む物（原子核を包む原子）は、自分が主役になるまでカメラが中にいます（殻の内側から後退して出てくる）。
                     if(i>0&&CosmicCatalog.All[i-1].Phase==CosmicPhase.Nested&&u<i){continue;}
-                    double d=CosmicMath.Difference(state.CameraPosition,layout[i].Center).Length;
+                    double d=CosmicMath.Difference(state.CameraPosition,state.CenterOf(layout,i)).Length;
                     // 環のある天体（土星）は、カメラが環の殻の中（環の面の上）に入ります。本体の外にいることだけを確かめます。
                     if(CosmicCatalog.All[i].RingHover){Assert.That(d,Is.GreaterThan(CosmicCatalog.All[i].RadiusMeters*1.02),"u="+u.ToString("0.00")+" 土星の本体");continue;}
                     // 余裕は見た目の半径の 5% と、注視点までの距離の 10%（軌道が次の天体との間に保つ距離、CosmicShot.NextClearanceFraction）の
@@ -1289,7 +1291,7 @@ namespace Omni.CosmicScale.Tests{
                 Quaternion inverse=Quaternion.Inverse(state.CameraRotation);
                 for(int k=i+2;k<CosmicCatalog.FirstMapIndex;k++){
                     if(CosmicCatalog.All[k].Phase!=CosmicPhase.Row){continue;}
-                    CosmicVector v=CosmicVector.Rotate(inverse,CosmicMath.Difference(layout[k].Center,state.CameraPosition));
+                    CosmicVector v=CosmicVector.Rotate(inverse,CosmicMath.Difference(state.CenterOf(layout,k),state.CameraPosition));
                     double radius=CosmicLayout.HiddenRadius(CosmicCatalog.All[k]);
                     // カメラが球の中にいる（鉄原子の中の陽子・鉄原子核の段）ときは、その天体が外にあることは求めません。
                     if(v.Length<radius){continue;}

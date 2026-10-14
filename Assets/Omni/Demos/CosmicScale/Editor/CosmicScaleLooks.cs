@@ -35,8 +35,8 @@ namespace Omni.CosmicScale.Editor{
         public int JetRenderQueue;
         /// <summary>月・地球の画像を使うか。</summary>
         public bool UsesEarthMaps,UsesMoonMap;
-        /// <summary>Play 中は分割した地面（PlanetSurfaceLod、CosmicPlanetSurface）で描く（近くで float の桁が落ちないように。冒頭の月）。</summary>
-        public bool SplitSurface;
+        /// <summary>球のメッシュの代わりに、VG（Virtual Geometry）の地形（CosmicMoonTerrain。LOLA の実データと砂の凸凹）で描く（近くで float の桁が落ちないように。月）。</summary>
+        public bool VgTerrain;
         /// <summary>この段を描くメッシュ。</summary>
         public CosmicMeshKind Mesh;
         /// <summary>
@@ -100,7 +100,7 @@ namespace Omni.CosmicScale.Editor{
                 // サッカーボール（CosmicPlanetLit の種類 2、計算の模様）。P0 = 回転の角速度（rad/s、比が無理数に近い3つ）と半径（m）、
                 // P1 = 月の向き（並びの +X）と月の面の明るさ（月面の表示上のアルベド 0.3 × 月面の拡散の係数 1.35）。
                 case "SoccerBall":return new CosmicLook{Shader=CosmicShaderKind.Planet,Kind=2,Seed=5,P0=new Vector4(0.41f,0.67f,0.29f,(float)entry.RadiusMeters),P1=new Vector4(1,0,0,0.4f)};
-                case "Moon":return new CosmicLook{Shader=CosmicShaderKind.Planet,Kind=0,P0=new Vector4(0,0,0,0),UsesMoonMap=true,SplitSurface=true};
+                case "Moon":return new CosmicLook{Shader=CosmicShaderKind.Planet,Kind=0,P0=new Vector4(0,0,0,0),UsesMoonMap=true,VgTerrain=true};
                 case "Earth":return new CosmicLook{Shader=CosmicShaderKind.Planet,Kind=1,P0=new Vector4(240,0.6f,0.85f,1.5f),UsesEarthMaps=true};
                 case "Neptune":return new CosmicLook{Shader=CosmicShaderKind.GasGiant,Kind=1,Seed=3,P0=new Vector4(150,0.55f,30,22)};
                 case "Jupiter":return new CosmicLook{Shader=CosmicShaderKind.GasGiant,Kind=0,Seed=7,P0=new Vector4(120,0.45f,30,18)};
