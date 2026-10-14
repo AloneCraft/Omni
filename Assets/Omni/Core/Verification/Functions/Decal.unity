@@ -227,7 +227,7 @@ GameObject:
   - component: {fileID: 423665169}
   - component: {fileID: 423665168}
   m_Layer: 0
-  m_Name: Decal Octave Verification
+  m_Name: Decal Fixture
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

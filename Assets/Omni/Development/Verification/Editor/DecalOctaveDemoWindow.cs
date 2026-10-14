@@ -13,7 +13,8 @@ using UnityEngine.UIElements;
 namespace Omni.Verification.Editor
 {
     /// <summary>
-    /// DecalDemoの投影比較と、別FloorUvDemoの床UV比較を分離するEditor専用UIです。
+    /// DecalOctaveDemo（Assets/Omni/Development/Scenes。自動検証の固定fixture Decal.unity とは別Scene）の投影比較と、
+    /// 別FloorUvDemoの床UV比較を分離するEditor専用UIです。
     /// 通常操作は既知の永続材質参照とSだけを変更し、製品Shader・材質・描画ループは変更しません。
     /// </summary>
     internal sealed class DecalOctaveDemoWindow : EditorWindow
@@ -77,7 +78,7 @@ namespace Omni.Verification.Editor
                 "床は赤／緑、投影デカールは橙／青です。固定の枠を位置の目印にしてください。" +
                 "View Scale（M）を往復し、投影模様が枠や床に対して滑らないことを確認します（写像の S は 1 に固定。M = 1、10、100 は旧 S = 1、0.1、0.01 と同じ曲がり始め）。",
                 HelpBoxMessageType.Info));
-            root.Add(new Button(OpenDemo) { text = "検証シーンを開く（Terminal チェッカー）" });
+            root.Add(new Button(OpenDemo) { text = "目視デモを開く（DecalOctaveDemo、Terminal 橙／青）" });
             root.Add(new Button(Refresh) { text = "現在の設定を読み直す" });
             root.Add(new Button(() =>
             {
@@ -112,7 +113,7 @@ namespace Omni.Verification.Editor
             materialInfo.style.whiteSpace = WhiteSpace.Normal;
             controls.Add(materialInfo);
             root.Add(new HelpBox(
-                "Edit Mode 専用。目視用DecalDemoの参照とView Scaleだけを変更します（Undo可）。閉じてもScene設定は戻りません。" +
+                "Edit Mode 専用。目視用DecalOctaveDemoの参照とView Scaleだけを変更します（Undo可）。閉じてもScene設定は戻りません。" +
                 "通常の切替は材質assetや自動テスト用Sceneを変更しません。未生成時の初回Openでは両検証Scene・生成材質を作成します。" +
                 "Terminal本体・元Graphは変更しません。",
                 HelpBoxMessageType.Info));
@@ -312,7 +313,7 @@ namespace Omni.Verification.Editor
             if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling ||
                 target == null || target.gameObject.scene.path != DecalVerificationSceneBuilder.DemoScenePath ||
                 target.name != DecalVerificationSceneBuilder.ProjectorName)
-                throw new InvalidOperationException("安定したEdit ModeのFunctions/DecalDemo検証Projectorだけが対象です。");
+                throw new InvalidOperationException("安定したEdit ModeのDecalOctaveDemoのProjectorだけが対象です。");
             RadialCamera[] cameras = target.gameObject.scene.GetRootGameObjects()
                 .SelectMany(root => root.GetComponentsInChildren<RadialCamera>(true))
                 .Where(item => item.name == DecalVerificationSceneBuilder.CameraName).ToArray();
@@ -359,7 +360,7 @@ namespace Omni.Verification.Editor
             ready &= projector != null && radial != null;
             controls.SetEnabled(ready);
             status.text = ready ? "現在の View Scale M: " + Mathf.Pow(2f, radial.EffectiveLog2ViewScale).ToString("G6")
-                : "Functions/DecalDemo の目視シーンをEdit Modeで開いてください。";
+                : "Assets/Omni/Development/Scenes/DecalOctaveDemo.unity をEdit Modeで開いてください（固定fixtureのDecal.unityでは操作できません）。";
             if (!ready) return;
             bool prerequisites = HasComparisonPrerequisites(radial);
             status.text += "\n全体の対数描画: " + (RadialGlobalRenderSystem.WarpEnabled ? "ON" : "OFF") +

@@ -38,7 +38,7 @@
 | 開発用ビルドで実際にコンパイルへ回るShaderの数（間引きを有効にしたまま、Shader・Pass・stageごとの生き残りを数え、全部外してコンパイルさせずにビルドを最後まで進める。数分） | `probe-shader-variants:census:<対象>`。対象は `regression`、`earthtomoon`、`earthtomoon-baseline`、`solarsystem`、`solarsystem-baseline`（`-baseline`はForward+専用スコープ無効）。出力は`TestResults/ShaderCensus/<対象>/census.json`と`summary.txt`。Playerは`Temp/OmniShaderCensus/<対象>`へ出し、通常の出力を上書きしない（Shaderが無いので動かない）。ビルドの副作用（`Assets/Settings/PC/*.asset`、VFX生成物など）は通常のビルドと同じく残るので戻す。直前のPlayerビルドの工程別時間と収録したShaderの大きさは `report-last-build-steps`（`TestResults/BuildSteps/latest-build-steps.txt`） |
 | Shader切替の履歴に残るMaterialのkeywordのうち、Shaderが宣言しないもの（切替中＝Radial有効で実行。`_EMISSION`のErrorログの調査に使った） | `report-material-keyword-mismatch`（`TestResults/MaterialKeywords/keyword-mismatch.txt`） |
 | Shader keyword の方針の検査（`Docs/ShaderVariantPolicy.md`。fork と URP 原本の keyword 集合、手書き Shader の Budget） | `report-shader-keywords`（`TestResults/ShaderKeywords/keyword-report.txt`）、`run-editmode-tests:Omni.Editor.Manager.Tests.OmniShaderKeywordInventoryTests` |
-| Checker Decal専用Sceneの生成 | `build-decal-verification` |
+| Checker Decal専用Sceneの生成（固定fixture `Decal.unity` と、開発環境の目視デモ `DecalOctaveDemo.unity` の両方） | `build-decal-verification` |
 | Forward／Forward+ の照明の経路（通常の Renderer と素の BRG に、メイン・点・スポットの光と影が当たるか。標準の URP の制限の実証） | `build-forward-lighting-paths`（Scene の生成）、`capture-forward-lighting-paths`（撮影して採点。`Logs/OmniForwardLightingPaths/<RunId>/result.json`。GPU が要るので `-nographics` のバッチでは撮れない。Editor を前面にする） |
 | Functions検証Sceneの共通操作と一覧 | `run-functions-verification-tests`、`build-functions-verification-list`、`install-verification-scene-controls` |
 | 実旧床UV式の独立した比較デモ | `build-legacy-floor-uv-demo`（専用Shaderのみ）、`build-floor-uv-demo-scene`（永続Scene/材質/mesh）、`run-legacy-floor-uv-demo-tests` |
@@ -92,15 +92,15 @@ Scene固有の操作（Bake／Captureなど）は、メニューではなく対�
 
 床だけを既存のBRG除外指定でNative/Legacyへ固定し、全体backendは変更しません。現在式／旧式の材質とquadは永続assetなので、式とStepの変更はUndoでき、そのままScene保存・再読込みできます。窓を閉じても設定は戻りません。Play中、Projector有効、未知の材質/Shader/meshなど前提外の状態では切替を拒否します。
 
-初回生成・再生成は、別Sceneを開いた状態で下段の明示生成ボタン、または `build-floor-uv-demo-scene` を使います。開いているFloorUvDemo、未命名Scene、未保存の元DecalDemo・生成assetがあれば停止します。元Sceneをリロードせず、active Scene・dirty・Lightmap配列とmodeを保持します。再生成は専用出力を更新しGUIDを維持します。途中失敗時は既存の専用Scene本文を復旧しますが、全生成assetをまとめたトランザクションではありません。
+初回生成・再生成は、別Sceneを開いた状態で下段の明示生成ボタン、または `build-floor-uv-demo-scene` を使います。開いているFloorUvDemo、未命名Scene、未保存の元DecalOctaveDemo・生成assetがあれば停止します。元Sceneをリロードせず、active Scene・dirty・Lightmap配列とmodeを保持します。再生成は専用出力を更新しGUIDを維持します。途中失敗時は既存の専用Scene本文を復旧しますが、全生成assetをまとめたトランザクションではありません。
 
 検証専用Shaderは現在の共通Litを複製し、UV/Lightmap UVの頂点側乗算とfragment側除算だけを逆適用します。元Shaderと製品HLSLは変更せず、指定アンカーの欠損・重複は失敗とします。出力のsource SHA/GUIDと旧版根拠は専用 `provenance.json` に記録します。`run-legacy-floor-uv-demo-tests` は生成契約、保存コピーの再読込み、一時診断床と永続デモそれぞれの新旧6撮影を検査します。初回の実床色と深度から固定した領域を維持し、深度欠落0・同Stepの新旧深度一致・両式の往復復帰を要求します。結果は `TestResults/DecalLegacyFloorUv/<RunId>/historical-uv.json` です。
 
 ### DecalのView Scale比較
 
-目視確認は `Window > Omni Development > Verification > Decal Octave Demo` を開きます。「検証シーンを開く」で `Assets/Omni/Development/Scenes/DecalDemo.unity`（開発環境だけ）を開き、Terminal本体と同じ元Decal Graphを通常変換した橙／青16×16 checkerを表示します。床は赤／緑で、投影範囲には位置比較用の固定枠があります。View Scale M `1 / 0.1 / 0.01` と投影材質を切り替えます。対数対応OFFは未変換の元Graphによる負例で、旧不具合の完全再現とは異なり、投影領域の変化や消失も起こり得ます。Scene参照だけをUndo付きで変更し、材質assetは変更しません。ウィンドウを閉じてもDemo Sceneの設定は自動復元しません。目視デモを保存しても、自動受入用の `Functions/Decal.unity` の固定64×64 fixtureは変わりません。
+目視確認は `Window > Omni Development > Verification > Decal Octave Demo` を開きます。「目視デモを開く（DecalOctaveDemo、Terminal 橙／青）」で `Assets/Omni/Development/Scenes/DecalOctaveDemo.unity`（開発環境だけ）を開き、Terminal本体と同じ元Decal Graphを通常変換した橙／青16×16 checkerを表示します。床は赤／緑で、投影範囲には位置比較用の固定枠があります。View Scale M `1 / 0.1 / 0.01` と投影材質を切り替えます。対数対応OFFは未変換の元Graphによる負例で、旧不具合の完全再現とは異なり、投影領域の変化や消失も起こり得ます。Scene参照だけをUndo付きで変更し、材質assetは変更しません。ウィンドウを閉じてもDemo Sceneの設定は自動復元しません。目視デモを保存しても、自動受入用の `Functions/Decal.unity` の固定64×64 fixtureは変わりません。
 
-`build-decal-verification` は配布する `Assets/Omni/Core/Verification/Functions/Decal.unity` の固定fixtureと、開発環境の `DecalDemo.unity` の目視デモを生成します。不透明なcyan／magentaの64×64投影checker、赤／緑の64×64床checker、Terminal Graph用の橙／青16×16 checkerは別資産です。デモが未生成の場合はウィンドウの初回Openでもこの生成を行います。通常のUI切替と異なり、生成操作は両検証Scene・生成材質を更新します。元Sceneを加算生成後に復元し、LightmapSettingsの配列・modeと既存GUIDを保持します。生成対象Sceneが既に開いている場合は保存済みEdit Modeを要求し、他の未保存Sceneはリロードしません。URP Litの床へURP DecalProjectorを投影するfixtureで、VFX Decalとは別の検証です。
+`build-decal-verification` は配布する `Assets/Omni/Core/Verification/Functions/Decal.unity` の固定fixtureと、開発環境の `DecalOctaveDemo.unity`（ルート名 `Decal Octave Demo`）の目視デモを生成します。不透明なcyan／magentaの64×64投影checker、赤／緑の64×64床checker、Terminal Graph用の橙／青16×16 checkerは別資産です。デモが未生成の場合はウィンドウの初回Openでもこの生成を行います。通常のUI切替と異なり、生成操作は両検証Scene・生成材質を更新します。元Sceneを加算生成後に復元し、LightmapSettingsの配列・modeと既存GUIDを保持します。生成対象Sceneが既に開いている場合は保存済みEdit Modeを要求し、他の未保存Sceneはリロードしません。URP Litの床へURP DecalProjectorを投影するfixtureで、VFX Decalとは別の検証です。
 
 `run-decal-verification-tests` は設定済みのDBuffer経路をForward／Forward+、Legacy／BRG、原点／Terminalと同じroot平行移動 `(74, 364, -2419)` で描画します。床checkerと投影checkerを別々に測り、RadialのView Scale M `1 / 10 / 100` の色分類と位置を比較します。M が大きい領域は `Checker_RemainsDrawnWhenViewScaleIsLarge`（M = 2^10 / 2^30 / 2^60 / 2^70、Forward+、原点／Terminal、Legacy／BRG）が、投影checkerが M=1 と同じ位置に描かれ続けることを、床だけの対照（Projector無効）つきで測ります（輝度は床の変化と比べます。床だけでも M が大きいほど輝度が下がるため）。Scene View の客観（視点 E が写像中心 C から離れた比較表示）は、Omni.Manager.Tests の `DecalComparisonSceneViewTests.ObserverEye_KeepsDecalOnItsFootprint`（`run-editmode-tests:<完全修飾名>`）が、E を C から 0 / 1 / 3 / 8 m ずらし（M = 2^7、M = 1）、足跡の境界を C# 側の写像で画素へ写した予測多角形の内側を投影checkerが埋め、外へはみ出さないことを測ります（E = C は予測自体の自己検証）。Legacyの投影checkerにはStandard比較も含みます。GPU ID maskに加えて両色が十分に描かれたことを確認し、結果を `TestResults/DecalSurfaceOctave/<RunId>/` と `TestResults/DecalOctave/<RunId>/` に保存します。
 
@@ -151,6 +151,18 @@ Standard URP ShaderのModule Scene（`Functions/Shaders/Modules`。カタログ�
 - `open-empty-scene`／`discard-scenes-open-empty`: 空の新規Sceneだけを開きます。後者は未保存の変更を捨てます。既存Sceneの状態に依存するテストを、何も開いていない状態から実行するときに使います。
 - `remove-active-scene-roots:<名前>[|children]`: アクティブSceneから名前が一致するRootを消します（既定では子を持つRootを残す）。保存済みSceneに残ったテストの残骸の掃除用です。
 - `resave-asset:<path>`: Assetを変更せずに保存し直します。Unity／URPの保存時の自動更新だけで出る差分を、Omniの処理による差分と区別します。
+### Decal 系3シーンの対応
+
+名前が似ているので取り違えないでください。3つとも同じ生成器（`DecalVerificationSceneBuilder`）が作り、Camera・Receiver・Projector の名前は共通ですが、Hierarchy のルート名が違います。
+
+| Scene | 場所 | ルート名 | 目的 | 配布 |
+|---|---|---|---|---|
+| `Decal.unity` | `Assets/Omni/Core/Verification/Functions/` | `Decal Fixture` | 自動検証の固定fixture。cyan／magenta 64×64 の投影checker（`run-decal-*` が使う） | 配布する |
+| `DecalOctaveDemo.unity` | `Assets/Omni/Development/Scenes/` | `Decal Octave Demo` | 目視デモ。Terminal と同じ Decal Graph の橙／青 16×16。`Decal Octave Demo` ウィンドウが操作する | 開発環境だけ |
+| `FloorUvDemo.unity` | `Assets/Omni/Development/Scenes/` | `Floor UV Demo` | 床UV補間の新旧比較。`DecalOctaveDemo` の複製で、床と材質だけが違う（Projector は OFF） | 開発環境だけ |
+
+`Decal.unity` と `DecalOctaveDemo.unity` は、1つに統合しません。テストが別アセット・別GUIDを要求し（固定fixtureへ目視デモの材質を入れない）、Terminal の Decal Graph は配布物に入れられないためです。
+
 
 Radial状態を前提にするテストは、Sceneを開いた直後に `RadialLoadedScenesScope.Enter(scene)` で切り替え、finallyで `Dispose` して標準へ戻します（`Omni.Manager.Tests`と`OmniVerification.Tests`に同じ補助があります）。切替はMaterialのShaderをその場で差し替えるため、戻さないと追跡中のMaterialがRadialのまま残ります。対象Sceneを渡し、テストランナーの既定Scene（Main CameraとDirectional Light）にRadialCameraを足してdirtyにしないようにします。
 

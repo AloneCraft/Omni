@@ -15,14 +15,14 @@ using Object = UnityEngine.Object;
 
 namespace Omni.Verification.Editor
 {
-    /// <summary>DecalDemo の床だけに使う実旧 UV 補間の負例を生成します。製品 Shader/生成器は変更しません。</summary>
+    /// <summary>DecalOctaveDemo の床だけに使う実旧 UV 補間の負例を生成します。製品 Shader/生成器は変更しません。</summary>
     internal static class LegacyFloorUvDemoBuilder
     {
         // 利用者の環境で生成した対数のLit（BuildSceneの前にEnsureSourceで用意します）。
         internal static readonly string SourceShaderPath = Omni.Converter.OmniStandardUrpSources.GetGeneratedShaderPath("Shaders/Lit.shader");
         internal static readonly string SourceIncludes = Omni.Converter.OmniStandardUrpSources.GetGeneratedHlslPath("Shaders").TrimEnd('/');
 
-        /// <summary>保存するDecalDemoの床と、FloorUvDemoの現行（Current）材質が使う標準URPのLitです（保存は標準状態。対数は切替で生成します）。</summary>
+        /// <summary>保存するDecalOctaveDemoの床と、FloorUvDemoの現行（Current）材質が使う標準URPのLitです（保存は標準状態。対数は切替で生成します）。</summary>
         internal const string StandardLitPath = "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader";
 
         /// <summary>対数のLitとそのpass fileの生成物を、対数への切替の準備と同じ生成で用意します。</summary>
@@ -39,6 +39,7 @@ namespace Omni.Verification.Editor
         internal static readonly string[] PassFiles = { "LitForwardPass.hlsl", "DepthOnlyPass.hlsl", "LitDepthNormalsPass.hlsl" };
         internal const string HistoricalCommit = "e1af224c8864428c895081724355fbb868bcee04";
         internal static readonly string ScenePath = DevelopmentVerificationPaths.Scenes + "/FloorUvDemo.unity";
+        internal const string FloorRootName = "Floor UV Demo";
         internal const string CurrentMaterialPath = DevelopmentVerificationPaths.Generated + "/Materials/FloorUvDemo_Current.mat";
         internal const string HistoricalMaterialPath = DevelopmentVerificationPaths.Generated + "/Materials/FloorUvDemo_Historical.mat";
         internal const string MeshPath = DevelopmentVerificationPaths.Generated + "/Meshes/FloorUvDemo_Quad.asset";
@@ -55,7 +56,7 @@ namespace Omni.Verification.Editor
             if (previousScenes.Any(scene => scene.path == ScenePath))
                 throw new InvalidOperationException("再生成するFloorUvDemoを閉じてから実行してください。開いているSceneは上書きしません。");
             if (previousScenes.Any(scene => scene.path == DecalVerificationSceneBuilder.DemoScenePath && scene.isDirty))
-                throw new InvalidOperationException("元DecalDemoに未保存の変更があります。保存または中止してください。");
+                throw new InvalidOperationException("元DecalOctaveDemoに未保存の変更があります。保存または中止してください。");
             if (!File.Exists(DecalVerificationSceneBuilder.DemoScenePath))
                 throw new InvalidOperationException("先にBuild Decal Verificationを実行してください。");
             Texture2D checker = AssetDatabase.LoadAssetAtPath<Texture2D>(DecalVerificationSceneBuilder.TerminalCheckerTexturePath);
@@ -88,12 +89,17 @@ namespace Omni.Verification.Editor
                 File.Copy(DecalVerificationSceneBuilder.DemoScenePath, ScenePath, true);
                 AssetDatabase.ImportAsset(ScenePath, ImportAssetOptions.ForceSynchronousImport);
                 generated = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Additive);
+                // 複製元のルート名のままだと Hierarchy で DecalOctaveDemo と見分けがつかないので、別名にします。
+                foreach (GameObject root in generated.GetRootGameObjects())
+                {
+                    if (root.name == DecalVerificationSceneBuilder.DemoRootName) root.name = FloorRootName;
+                }
                 MeshRenderer floor = FindDemoComponent<MeshRenderer>(generated, DecalVerificationSceneBuilder.ReceiverName);
                 MeshFilter filter = floor.GetComponent<MeshFilter>();
                 if (filter == null || filter.sharedMesh == null ||
                     (AssetDatabase.GetAssetPath(floor.sharedMaterial.shader) != StandardLitPath &&
                      AssetDatabase.GetAssetPath(floor.sharedMaterial.shader) != SourceShaderPath))
-                    throw new InvalidOperationException("元DecalDemoの床Lit/mesh契約が一致しません。");
+                    throw new InvalidOperationException("元DecalOctaveDemoの床Lit/mesh契約が一致しません。");
                 Bounds bounds = filter.sharedMesh.bounds;
                 if (bounds.size.y > 1e-5f) throw new InvalidOperationException("元の床が平面ではありません。");
                 Material current = new Material(floor.sharedMaterial) { name = "Floor UV - current correction", hideFlags = HideFlags.None };

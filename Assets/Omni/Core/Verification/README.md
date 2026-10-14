@@ -42,7 +42,7 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 
 | フォルダ | 用途 |
 | --- | --- |
-| `Functions/Decal.unity` | checker DecalのView Scale変更時の位置固定と原点依存性 |
+| `Functions/Decal.unity`（Hierarchyのルート名は `Decal Fixture`） | checker DecalのView Scale変更時の位置固定と原点依存性 |
 | `Functions/Depth` | eye plane、depth priming、巨大床の境界確認 |
 | `Functions/Isolation` | VFX Decal、Scale Projection、Render Buffer、ECS/VFX履歴の分離確認 |
 | `Functions/Diagnostics` | Scene View専用の確認（Selection、Picking、Gizmo、複数View） |

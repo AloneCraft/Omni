@@ -28,7 +28,6 @@ namespace Omni.Verification.Editor
         public static readonly string LightmapCheckerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalLightmapChecker_Source.mat";
         public static readonly string LightmapCheckerTexturePath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalLightmapChecker_Texture.asset";
         private const string PackageDecalGraphPath = "Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph";
-        private static readonly string ReceiverMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalReceiver_Source.mat";
         private static readonly string MarkerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalMarker_Source.mat";
 
         // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。Docs/Verification.md）。
@@ -78,7 +77,9 @@ namespace Omni.Verification.Editor
                     SceneManager.SetActiveScene(scene);
                     if (previousTargets[index].IsValid() && previousTargets[index].isLoaded)
                         EditorSceneManager.CloseScene(previousTargets[index], true);
-                    PopulateScene(decals[index], receiver, marker);
+                    string rootName = FixtureRootName;
+                    ResolveDevelopmentRootName(paths[index], ref rootName);
+                    PopulateScene(decals[index], receiver, marker, rootName);
                     if (!EditorSceneManager.SaveScene(scene, paths[index]))
                         throw new IOException("Could not save Decal scene: " + paths[index]);
                     if (!string.IsNullOrEmpty(previousGuid) && AssetDatabase.AssetPathToGUID(paths[index]) != previousGuid)
@@ -106,9 +107,16 @@ namespace Omni.Verification.Editor
                 "; restored lightmaps=" + previousLightmaps.Length + ", mode=" + previousLightmapsMode;
         }
 
-        // 開発環境だけの目視デモ（DecalDemo）は Assets/Omni/Development 側の partial が足す。
+        // 開発環境だけの目視デモ（DecalOctaveDemo）は Assets/Omni/Development 側の partial が足す。
         // 配布パッケージでは実装が無く、呼び出しごと消える。
         static partial void AddDevelopmentScenePaths(List<string> paths);
+
+        // どの Scene を開いたかが Hierarchy で分かるよう、Scene ごとにルート名を変える（Camera・Receiver・Projector の
+        // 名前は、テストと窓が検索するので共通のまま）。固定 fixture（Decal.unity）はここで決め、
+        // 開発専用の Scene は Development 側の partial が決める。
+        public const string FixtureRootName = "Decal Fixture";
+
+        static partial void ResolveDevelopmentRootName(string scenePath, ref string rootName);
 
         static partial void AddDevelopmentSceneDecals(List<Material> decals);
 
@@ -154,7 +162,7 @@ namespace Omni.Verification.Editor
                 throw new InvalidOperationException("Decal generation could not restore the original LightmapSettings array/mode.");
         }
 
-        private static void PopulateScene(Material decal, Material receiver, Material marker)
+        private static void PopulateScene(Material decal, Material receiver, Material marker, string rootName)
         {
             RenderSettings.skybox = null;
             RenderSettings.fog = false;
@@ -162,7 +170,7 @@ namespace Omni.Verification.Editor
             RenderSettings.ambientLight = new Color(0.3f, 0.3f, 0.3f, 1f);
             RenderSettings.ambientIntensity = 1f;
             RenderSettings.reflectionIntensity = 0f;
-            var root = new GameObject("Decal Octave Verification");
+            var root = new GameObject(rootName);
             root.AddComponent<Omni.Logical.Transform>();
             CreateCamera(root.transform);
             CreatePrimitive(root.transform, PrimitiveType.Plane, ReceiverName,

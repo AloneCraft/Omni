@@ -941,7 +941,7 @@ GameObject:
   - component: {fileID: 1508863890}
   - component: {fileID: 1508863889}
   m_Layer: 0
-  m_Name: Decal Octave Verification
+  m_Name: Floor UV Demo
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

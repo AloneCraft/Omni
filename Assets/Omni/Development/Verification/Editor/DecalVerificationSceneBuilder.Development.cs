@@ -12,10 +12,18 @@ using Object = UnityEngine.Object;
 
 namespace Omni.Verification.Editor
 {
-    // 開発環境だけの目視デモ（Terminal の Decal Graph を使う DecalDemo）。配布パッケージには含めない。
+    // 開発環境だけの目視デモ（Terminal の Decal Graph を使う DecalOctaveDemo）。配布パッケージには含めない。
+    // 自動検証の固定 fixture は Core/Verification/Functions/Decal.unity（ルート名 Decal Fixture）で、別の Scene。
     public static partial class DecalVerificationSceneBuilder
     {
-        internal const string DemoScenePath = DevelopmentVerificationPaths.Scenes + "/DecalDemo.unity";
+        internal const string DemoScenePath = DevelopmentVerificationPaths.Scenes + "/DecalOctaveDemo.unity";
+        internal const string DemoRootName = "Decal Octave Demo";
+
+        static partial void ResolveDevelopmentRootName(string scenePath, ref string rootName)
+        {
+            if (scenePath == DemoScenePath) rootName = DemoRootName;
+        }
+
         internal const string TerminalGraphPath = "Assets/Scenes/Terminal/Shaders/Decal_Graph.shadergraph";
         internal const string TerminalCheckerTexturePath = DevelopmentVerificationPaths.Generated + "/Materials/DecalTerminalChecker_Texture.asset";
         internal const string TerminalCheckerMaskTexturePath = DevelopmentVerificationPaths.Generated + "/Materials/DecalTerminalChecker_Mask.asset";
