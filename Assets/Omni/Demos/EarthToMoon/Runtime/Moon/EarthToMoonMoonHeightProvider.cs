@@ -17,6 +17,11 @@ namespace Omni.EarthToMoon{
         private sealed class Instance{
             public IProceduralSurfaceHeightSource Source;
             public ISurfaceShadingHeightSource Shading;
+            public EarthToMoonMoonHeightSource Moon;
+            // 直前の点で求めた、クレーターを含まない高さ。Cellの頂点を作る処理は、同じ点で高さと陰影用の高さを続けて問い合わせるので、
+            // 内側の正本(実測・造成の層、コストの大半)を1回で済ませる。
+            public bool HasInner;
+            public double InnerX,InnerY,InnerZ,InnerSpacing,InnerHeight;
         }
 
         private readonly Func<IProceduralSurfaceHeightSource> factory;
@@ -30,18 +35,25 @@ namespace Omni.EarthToMoon{
             this.maximumAbsoluteHeightMeters=maximumAbsoluteHeightMeters;
             this.local=new ThreadLocal<Instance>(()=>{
                 IProceduralSurfaceHeightSource source=this.factory();
-                return new Instance{Source=source,Shading=source as ISurfaceShadingHeightSource};
+                return new Instance{Source=source,Shading=source as ISurfaceShadingHeightSource,Moon=source as EarthToMoonMoonHeightSource};
             });
         }
 
         public double MaximumAbsoluteHeightMeters=>this.maximumAbsoluteHeightMeters;
 
         public double SampleHeightMeters(double unitX,double unitY,double unitZ,double spacingMeters){
-            return this.local.Value.Source.SampleHeightMeters(new SurfaceVector(unitX,unitY,unitZ),spacingMeters);
+            Instance instance=this.local.Value;
+            var direction=new SurfaceVector(unitX,unitY,unitZ);
+            if(instance.Moon==null){return instance.Source.SampleHeightMeters(direction,spacingMeters);}
+            // 高さ = クレーターを含まない高さ + 生成クレーターの高さ。前者を覚えて、続く陰影用の高さの問い合わせへ使う。
+            double inner=instance.Moon.SampleShadingHeightMeters(direction,spacingMeters);
+            instance.HasInner=true;instance.InnerX=unitX;instance.InnerY=unitY;instance.InnerZ=unitZ;instance.InnerSpacing=spacingMeters;instance.InnerHeight=inner;
+            return inner+instance.Moon.SampleCraterHeightMeters(direction,spacingMeters);
         }
 
         public double SampleShadingHeightMeters(double unitX,double unitY,double unitZ,double spacingMeters){
             Instance instance=this.local.Value;
+            if(instance.HasInner&&instance.InnerX==unitX&&instance.InnerY==unitY&&instance.InnerZ==unitZ&&instance.InnerSpacing==spacingMeters){return instance.InnerHeight;}
             var direction=new SurfaceVector(unitX,unitY,unitZ);
             if(instance.Shading!=null){return instance.Shading.SampleShadingHeightMeters(direction,spacingMeters);}
             return instance.Source.SampleHeightMeters(direction,spacingMeters);

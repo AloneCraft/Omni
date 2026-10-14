@@ -408,6 +408,9 @@ namespace VirtualGeometry.World{
             this.actualValid[slot]=true;
         }
 
+        /// <summary>slot を最後に使った(要求・選択した) frame。生成を待つ slot の優先順位(新しいものから)に使う。</summary>
+        protected int SlotTouchedFrame(int slot){return this.touchedFrame[slot];}
+
         public void Touch(in PlanetCellKey key){
             if(this.slotByKey.TryGetValue(key,out int slot)){this.touchedFrame[slot]=Time.frameCount;}
         }

@@ -134,11 +134,27 @@ namespace VirtualGeometry.World{
             }
         }
 
+        private readonly struct WorkerCandidate{
+            public readonly int Slot,Touched,Position;
+            public WorkerCandidate(int slot,int touched,int position){this.Slot=slot;this.Touched=touched;this.Position=position;}
+        }
+        private readonly List<WorkerCandidate> workerOrder=new List<WorkerCandidate>();
+        private static int CompareWorkerCandidates(WorkerCandidate a,WorkerCandidate b){
+            int byFrame=b.Touched.CompareTo(a.Touched);
+            if(byFrame!=0){return byFrame;}
+            return a.Position.CompareTo(b.Position);
+        }
+
         private void PrepareOnWorkers(IReadOnlyList<int> pendingSlots){
             this.DrainWorkerResults();
             int limit=Math.Max(1,this.workerCount);
-            for(int i=0;i<pendingSlots.Count&&this.running<limit;i++){
-                int slot=pendingSlots[i];
+            // 生成を待つ slot は要求した順に並ぶ。降下のように視点が速く動くと古い要求(もう要らない粗い階層の Cell)が先頭に残り、ワーカーが
+            // それを先に作って、いま必要な細かい Cell が遅れる。最後に使った frame が新しい slot から作る(同じ frame の中は要求の順 = 優先度順)。
+            this.workerOrder.Clear();
+            for(int i=0;i<pendingSlots.Count;i++){this.workerOrder.Add(new WorkerCandidate(pendingSlots[i],this.SlotTouchedFrame(pendingSlots[i]),i));}
+            this.workerOrder.Sort(CompareWorkerCandidates);
+            for(int i=0;i<this.workerOrder.Count&&this.running<limit;i++){
+                int slot=this.workerOrder[i].Slot;
                 if(this.IsGenerationInputReady(slot)){continue;}
                 int version=this.SlotVersion(slot);
                 if(!this.inFlight.Add(((long)slot<<32)|(uint)version)){continue;}
