@@ -36,8 +36,25 @@ namespace VirtualizedGeometry{
         public Material Material{get=>this.material;set=>this.material=value;}
         public bool EnableFrustumCulling{get=>this.enableFrustumCulling;set=>this.enableFrustumCulling=value;}
         public bool EnableOcclusionCulling{get=>this.enableOcclusionCulling;set=>this.enableOcclusionCulling=value;}
-        public int PoolCapacity=>this.poolCapacity;
-        public int MaximumDrawSlots=>this.maximumDrawSlots;
+        /// <summary>WebGPUの1つのstorage bufferのbindingの上限(既定の maxStorageBufferBindingSize、128 MiB)。</summary>
+        private const long WebGpuBindingLimitBytes=128L*1024*1024;
+        private int effectiveDrawSlots;
+        public int PoolCapacity=>this.pool!=null?this.pool.Capacity:this.poolCapacity;
+        public int MaximumDrawSlots=>this.effectiveDrawSlots>0?this.effectiveDrawSlots:this.maximumDrawSlots;
+
+        /// <summary>
+        /// 実際に使う pool の slot 数と、camera あたりの描画 slot 数。WebGPU では、頂点 buffer(slot 数 × 1 slot の頂点数 × 頂点の大きさ)と
+        /// 可視 index buffer(描画 slot 数 × 1 slot の index 数 × 4 B)が、storage buffer の binding の上限(128 MiB)に収まる数までに減らす。
+        /// 設定した数が上限以内なら(DX12 など)そのまま。
+        /// </summary>
+        private void ResolveCapacities(VirtualGeometryGridLayout layout,out int poolSlots,out int drawSlots){
+            poolSlots=this.poolCapacity;drawSlots=this.maximumDrawSlots;
+            if(SystemInfo.graphicsDeviceType!=GraphicsDeviceType.WebGPU){return;}
+            long vertexBytes=Math.Max(1L,(long)layout.SlotVertexCount*VirtualGeometryPackedVertex.Stride);
+            long indexBytes=Math.Max(1L,(long)layout.SlotIndexCount*4);
+            poolSlots=(int)Math.Max(1L,Math.Min(poolSlots,WebGpuBindingLimitBytes/vertexBytes));
+            drawSlots=(int)Math.Max(1L,Math.Min(drawSlots,WebGpuBindingLimitBytes/indexBytes));
+        }
         public int GenerationBudget{get=>this.generationBudget;set=>this.generationBudget=Mathf.Max(1,value);}
         /// <summary>生成を待っているslot数。</summary>
         public int PendingGeneration=>this.pending.Count;
@@ -125,7 +142,9 @@ namespace VirtualizedGeometry{
         protected virtual void OnEnable(){
             this.lastError=null;
             try{
-                this.pool=new VirtualGeometryClusterPool(this.CreateLayout(),this.poolCapacity);
+                VirtualGeometryGridLayout layout=this.CreateLayout();
+                this.ResolveCapacities(layout,out int poolSlots,out this.effectiveDrawSlots);
+                this.pool=new VirtualGeometryClusterPool(layout,poolSlots);
             }catch(Exception error){
                 this.lastError="cluster poolを作れません: "+error.Message;Debug.LogError(this.lastError,this);
                 this.pool=null;
@@ -246,7 +265,7 @@ namespace VirtualizedGeometry{
 
         internal VirtualGeometryClusterCameraState GetCameraState(Camera camera){
             if(!this.cameraStates.TryGetValue(camera,out VirtualGeometryClusterCameraState state)){
-                state=new VirtualGeometryClusterCameraState(this.pool.Layout,this.maximumDrawSlots);
+                state=new VirtualGeometryClusterCameraState(this.pool.Layout,this.MaximumDrawSlots);
                 this.cameraStates.Add(camera,state);
             }
             return state;

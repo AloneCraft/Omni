@@ -17,7 +17,7 @@
 
 ## 動作の条件（現在）
 
-- 描画は Windows の DX12 だけ（`VirtualGeometryRenderFeature` がほかの API では描かない）。
+- 描画は Windows の DX12 と WebGPU（WebGPU は未検証。pool と描画 slot を storage buffer の binding の上限 128 MiB に収め、cull compute が束ねる buffer 9 本に足りない環境では理由を出して描かない）。
 - URP の Forward / Forward+、Depth Priming 無効、MSAA なし、互換を示していない Renderer Feature なし。満たさないときは描かずに止まり、理由は `VirtualGeometryClusterSource.UnsupportedReason` に入る（Console には出ない）。
 
 ## 既知の限界

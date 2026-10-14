@@ -23,7 +23,7 @@ namespace Omni.EarthToMoon.Editor{
     /// 共有資産(Radial Lit材質・月面LOD資産・音源)は旧EarthToMoonの既存GUIDを参照し、BRG sidecarの新規生成を必要としません。
     /// </summary>
     public static partial class EarthToMoonSceneBuilder{
-        public static readonly string Folder="Assets/Omni/Demos/EarthToMoon";
+        public const string Folder="Assets/Omni/Demos/EarthToMoon";
         public static readonly string ScenePath=Folder+"/EarthToMoon.unity";
         /// <summary>月面の共有資産（Omni.PlanetSurface。定義・材質・基礎データ・詳細計算）の置き場です。ここへは書き込みません。</summary>
         public const string PlanetSurfaceFolder="Assets/Omni/Demos/PlanetSurface";

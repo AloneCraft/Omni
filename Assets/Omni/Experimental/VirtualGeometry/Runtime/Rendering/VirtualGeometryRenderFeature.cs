@@ -74,10 +74,19 @@ namespace VirtualizedGeometry{
             this.pass.Setup(camera,renderer);renderer.EnqueuePass(this.pass);
         }
 
+        /// <summary>VirtualGeometryClusterCull.compute の CullClusters kernel が束ねる buffer の数。</summary>
+        private const int CullKernelBufferCount=9;
+
         private static string GetUnsupportedReason(CameraData camera){
-            if(SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Direct3D12){return "専用描画はWindows DX12を対象とします。";}
-            if(!SystemInfo.supportsComputeShaders||!SystemInfo.supportsIndirectArgumentsBuffer||SystemInfo.graphicsShaderLevel<50){
-                return "Compute shaders, indirect arguments, or Shader Model 5 are unavailable.";
+            GraphicsDeviceType device=SystemInfo.graphicsDeviceType;
+            if(device!=GraphicsDeviceType.Direct3D12&&device!=GraphicsDeviceType.WebGPU){return "専用描画はWindows DX12とWebGPUを対象とします。";}
+            if(!SystemInfo.supportsComputeShaders||!SystemInfo.supportsIndirectArgumentsBuffer){
+                return "Compute shaders or indirect arguments are unavailable.";
+            }
+            // WebGPUはShader Modelの値を持たない。cullのcomputeは1つのkernelで storage buffer を9本(読み取り6・読み書き3)束ねるので、その数に足りない環境では描かない。
+            if(device==GraphicsDeviceType.Direct3D12&&SystemInfo.graphicsShaderLevel<50){return "Shader Model 5 is unavailable.";}
+            if(SystemInfo.maxComputeBufferInputsCompute<CullKernelBufferCount){
+                return "The cull compute needs "+CullKernelBufferCount+" buffers per kernel but the device allows "+SystemInfo.maxComputeBufferInputsCompute+".";
             }
             if(camera.cameraType!=CameraType.Game&&camera.cameraType!=CameraType.SceneView){return "Game/Scene View以外のcameraは描きません。";}
             if(camera.renderType!=CameraRenderType.Base||camera.xr.enabled){return "Camera Stack and XR are outside the current scope.";}
