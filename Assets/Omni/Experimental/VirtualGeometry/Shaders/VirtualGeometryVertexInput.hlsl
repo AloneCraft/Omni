@@ -2,7 +2,7 @@
 #define VIRTUAL_GEOMETRY_VERTEX_INPUT_INCLUDED
 // Virtual Geometry Shader(.vgshader)が生成するVG passの頂点入力。
 // 元shaderのvertex関数へ渡すAttributesを、Mesh頂点bufferの代わりにVGの可視index/頂点bufferから組み立てる。
-#include "Assets/Omni/Development/VirtualGeometry/Shaders/VirtualGeometryIndirect.hlsl"
+#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/VirtualGeometryIndirect.hlsl"
 
 struct VGPackedVertex
 {

@@ -1,7 +1,7 @@
-# Virtual Geometry(開発用の移植)
+# Virtual Geometry のデモと確認（開発用）
 
-Virtualized Geometry(VG)の「実行時に cluster を生成して GPU で cull・描画する経路」を、Omni の Logical 座標と Radial 対数描画で動かすための開発用コードと、
-VG の面と「拡大しただけの面」を比べるデモ(`Demo/ScaleComparison.unity`)です。製品の `Core/` へは移していません(後で移す)。
+VG 本体（cluster の生成・cull・描画、Cell の選択、Omni への配置）は `Assets/Omni/Experimental/VirtualGeometry/`（配布予定の Experimental。README あり）にあります。
+ここには、VG の面と「拡大しただけの面」を比べるデモ（`Demo/ScaleComparison.unity`）と、その Editor の確認、VG のテストを置いています（配布しない）。
 
 ## 何をするデモか
 
@@ -31,12 +31,10 @@ Depth Priming が Forced で、Decal や SSAO の Feature があるので、VG �
 
 ## 構成
 
-- `Runtime/`(`Omni.Development.VirtualGeometry.Runtime`): `Rendering/`(描画 Feature、cluster の供給元の基底、材質の判定)、`World/`(平面の Cell の選択と生成)、
-  `Omni/`(Omni の Logical 座標への配置と cull)、`Resources/`(compute と HLSL。`Resources.Load` で読む)
-- `Shaders/`: VG の pass の頂点入力、`RadialMoonGrid.vgshader`(VG の面)、`RadialScaledPlane.shader`(拡大しただけの面)
-- `Editor/`: `.vgshader` の変換、Renderer への Feature 追加、URP 資産とシーンの生成
-- `Demo/`: デモの component、入力、ドリブル、ボールのシェーダー
-- `Tests/`: EditMode テスト(配置、ドリブルの物理、Cell の選択・座標)
+- `Demo/`（`Omni.Development.VirtualGeometry.Demo`）: デモの component、入力、ドリブル、ボールのシェーダー、URP の資産
+- `Shaders/`: `RadialMoonGrid.vgshader`（VG の面）、`RadialScaledPlane.shader`（拡大しただけの面）
+- `Editor/`（`Omni.Development.VirtualGeometry.Editor`）: URP 資産とシーンの生成、batchmode の確認
+- `Tests/`（`Omni.Development.VirtualGeometry.Tests`）: EditMode テスト（配置、ドリブルの物理、Cell の選択・座標）
 
 ## 確認の方法
 
@@ -64,7 +62,7 @@ batchmode の確認は、Editor が落ち着く(20 秒、コンパイルも impo
   Scene View が重かった(動かすと 1 フレーム 約 105 ms → 破棄で 39 ms。残りは Omni の Scene View の格子の作り直し)。
 - 惑星(球)の地形・海・実データの月・ボールの積み上げ・M0〜M5 の検証・仮想オブジェクト。
 
-球の Cell(cube-sphere)の選択は `World/` に残しています(`PlanetCellSelector`)。使うのは平面だけです。
+球の Cell(cube-sphere)の選択は VG 本体の `Runtime/World/` にあります(`PlanetCellSelector`)。このデモが使うのは平面だけです。
 
 ## 既知の限界
 

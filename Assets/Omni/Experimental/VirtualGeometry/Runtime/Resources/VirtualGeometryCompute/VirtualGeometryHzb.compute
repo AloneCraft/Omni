@@ -11,7 +11,7 @@ RWTexture2D<float> _VGHzbDestination;
 int _VGSourceMip;
 int _VGDestinationMip;
 
-#include "Assets/Omni/Development/VirtualGeometry/Shaders/VirtualGeometryCullingCommon.hlsl"
+#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/VirtualGeometryCullingCommon.hlsl"
 
 [numthreads(8,8,1)]
 void CopyDepth(uint3 id:SV_DispatchThreadID)

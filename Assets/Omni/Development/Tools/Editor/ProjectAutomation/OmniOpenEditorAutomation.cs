@@ -1108,6 +1108,17 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "run-virtual-geometry-tests")
+            {
+                // VG（Assets/Omni/Experimental/VirtualGeometry）の EditMode テスト（Development/VirtualGeometry/Tests）。
+                StartTests(
+                    id,
+                    "virtual-geometry-editmode",
+                    new[] { "Omni.Development.VirtualGeometry.Tests" },
+                    TestMode.EditMode);
+                return;
+            }
+
             if (command == "run-earthtomoon-tests")
             {
                 StartTests(

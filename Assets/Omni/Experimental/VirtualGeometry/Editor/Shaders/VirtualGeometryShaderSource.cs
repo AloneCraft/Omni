@@ -19,7 +19,11 @@ namespace VirtualizedGeometry.Editor{
     public static class VirtualGeometryShaderSource{
         public const string PassName=VirtualGeometryMaterials.PassName;
         public const string ShaderPrefix=VirtualGeometryMaterials.ShaderPrefix;
-        private const string VertexInputInclude="Assets/Omni/Development/VirtualGeometry/Shaders/VirtualGeometryVertexInput.hlsl";
+        /// <summary>
+        /// VG の頂点入力（VirtualGeometryVertexInput.hlsl）の include のパス。置き場所は配布の形（Assets 直下か、UPM の Packages/...）で変わるので、
+        /// importer が資産の GUID から求めて設定する（<see cref="VirtualGeometryShaderImporter"/>）。
+        /// </summary>
+        public static string VertexInputInclude{get;set;}="Assets/Omni/Experimental/VirtualGeometry/Shaders/VirtualGeometryVertexInput.hlsl";
 
         private sealed class Block{public string Kind;public int Start;public int Open;public int End;public Block Parent;}
         private readonly struct Program{

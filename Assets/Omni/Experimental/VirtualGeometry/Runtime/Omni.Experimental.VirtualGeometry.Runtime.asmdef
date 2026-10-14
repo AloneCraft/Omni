@@ -1,5 +1,5 @@
 {
-    "name": "Omni.Development.VirtualGeometry.Runtime",
+    "name": "Omni.Experimental.VirtualGeometry.Runtime",
     "rootNamespace": "VirtualizedGeometry",
     "references": [
         "Radial.Runtime",

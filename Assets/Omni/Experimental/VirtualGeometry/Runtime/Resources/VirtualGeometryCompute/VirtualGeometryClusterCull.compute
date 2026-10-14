@@ -49,7 +49,7 @@ RWStructuredBuffer<uint> _VGVisibleIndices;
 RWByteAddressBuffer _VGArguments;
 RWStructuredBuffer<uint> _VGCullingStatistics;
 
-#include "Assets/Omni/Development/VirtualGeometry/Shaders/VirtualGeometryCullingCommon.hlsl"
+#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/VirtualGeometryCullingCommon.hlsl"
 
 [numthreads(64,1,1)]
 void ComputeBounds(uint3 id:SV_DispatchThreadID)

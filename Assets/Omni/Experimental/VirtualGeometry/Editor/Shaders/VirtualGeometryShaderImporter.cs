@@ -12,8 +12,11 @@ namespace VirtualizedGeometry.Editor{
     /// Virtual Geometry Shader(.vgshader)。参照先shader(.shader / Shader Graph)から、元の全passとVG用forward passを持つShaderを生成する。
     /// Materialのshaderにこれを選ぶと、同じMaterialで通常Mesh・Proxy・影とVG描画の両方に使える。参照先を編集すると再生成される。
     /// </summary>
-    [ScriptedImporter(1,"vgshader")]
+    // 版 2: VG の頂点入力の include を GUID から求めるようにした(Experimental へ移した 2026-10-15)。古い版の生成物は取り込み直す。
+    [ScriptedImporter(2,"vgshader")]
     public sealed class VirtualGeometryShaderImporter:ScriptedImporter{
+        // VirtualGeometryVertexInput.hlsl の GUID(置き場所が変わっても include のパスを求められる)。
+        private const string VertexInputGuid="925617ac18dd7d04887386506b063beb";
         [SerializeField,Tooltip("変換元のshader(.shaderまたはShader Graph)。URPのforward passを持つものに対応します。")] private Shader source;
         public Shader Source{get=>this.source;set=>this.source=value;}
 
@@ -32,6 +35,8 @@ namespace VirtualizedGeometry.Editor{
             }else{
                 text=File.ReadAllText(FileUtil.GetPhysicalPath(sourcePath));
             }
+            string vertexInput=AssetDatabase.GUIDToAssetPath(VertexInputGuid);
+            if(!string.IsNullOrEmpty(vertexInput)){VirtualGeometryShaderSource.VertexInputInclude=vertexInput;}
             VirtualGeometryShaderConversion conversion=VirtualGeometryShaderSource.Convert(text,baseAssetPath,ResolvePhysical);
             foreach(string dependency in conversion.Dependencies){
                 if(dependency.StartsWith("Assets/",StringComparison.Ordinal)){ctx.DependsOnSourceAsset(dependency);}
