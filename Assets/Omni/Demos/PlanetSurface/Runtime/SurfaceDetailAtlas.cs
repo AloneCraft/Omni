@@ -61,6 +61,17 @@ namespace Omni.PlanetSurface{
         public int ReadyCount{get;private set;}
         public int PreparedPixels{get;private set;}
         public bool IsUploadPending=>this.request!=null&&this.request.IsComplete;
+        /// <summary>保持中でまだ生成が終わっていない領域(Step()が次に進める作業)があるかを示します。</summary>
+        public bool HasPendingWork{
+            get{
+                if(this.disposed){return false;}
+                if(this.work!=null&&this.work.References>0){return true;}
+                for(var node=this.order.Last;node!=null;node=node.Previous){
+                    if(!node.Value.Ready&&node.Value.References>0){return true;}
+                }
+                return false;
+            }
+        }
         /// <summary>接近フレームより前に固定GPU作業領域とkernelを準備済みかを示します。</summary>
         public bool IsWorkspacePrepared=>this.workspace!=null&&!this.disposed;
 

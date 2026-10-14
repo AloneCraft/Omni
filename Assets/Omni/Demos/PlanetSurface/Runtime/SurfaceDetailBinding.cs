@@ -13,6 +13,8 @@ namespace Omni.PlanetSurface{
         private SurfaceDetailAtlas.Lease lease;
         private bool visible,disposed;
         public bool IsBound{get;private set;}
+        /// <summary>保持参照を得ているのにまだUV2へ公開していない(生成待ち、または生成済みで公開前)。atlasが満杯で参照を得られない間はfalseです。</summary>
+        public bool IsPending=>!this.disposed&&this.visible&&this.eligible&&!this.IsBound&&this.lease!=null;
         public SurfaceDetailBinding(Mesh mesh,SurfaceTileKey key,int resolution,SurfaceDetailAtlas atlas){
             if(mesh==null||atlas==null){throw new ArgumentNullException(nameof(mesh));}
             if(resolution<1||mesh.vertexCount!=(resolution+1)*(resolution+1)+4*(resolution+1)){

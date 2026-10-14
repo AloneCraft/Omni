@@ -157,6 +157,13 @@ namespace Omni.PlanetSurface{
             return false;
         }
 
+        /// <summary>岩の作業が空か。岩が無い天体、描画距離の外、または要求した岩を公開し終えて次の作業が無いときにtrueです。</summary>
+        private bool IsRockWorkIdle(double altitude){
+            if(this.rockField==null){return true;}
+            if(altitude>this.m_Profile.RockDrawDistanceMeters){return true;}
+            return this.rocksRequested&&this.rockQuery==null&&this.rockBuilder==null;
+        }
+
         private void SetRocksVisible(bool visible){
             for(int i=0;i<2;i++){
                 bool next=visible&&i==this.rockPublishedBuffer&&this.VisibleRockCount>0;

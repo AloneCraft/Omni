@@ -37,6 +37,16 @@ namespace Omni.PlanetSurface{
         /// 画面を覆った準備中など、表示の滑らかさより細分化の速さを優先する間だけ使います。falseでは1フレーム1段・補間ありの従来どおりです。
         /// </summary>
         public bool FastRefinement{get;set;}
+        private bool terrainSettled,rocksSettled;
+
+        /// <summary>
+        /// 直前のTick()の結果、現在のカメラ位置に対してこれ以上進める作業が無ければtrueです(録画のようにフレームごとに完成形を撮る側が使います)。
+        /// 解放・分割・遷移・岩・法線atlasの作業が全て空で、最後の選択が分割も統合も要求しなかったときに成り立ちます。
+        /// 表示パッチ数が上限(MaximumVisiblePatches)で分割できない場合も、これ以上進められないのでtrueです。
+        /// LastTerrainWorkStageのidleは予算切れの早期returnでも立つため、完成の判定には使えません。
+        /// </summary>
+        public bool IsSettled=>this.m_Initialized&&this.terrainSettled&&this.rocksSettled&&
+            this.pendingSplit==null&&this.pendingTransition==null&&this.retiredNodes.Count==0&&this.IsDetailWorkIdle();
 
         /// <summary>専用月面シーンとEarthToMoonの双方から使用する、予算付きLOD更新です。</summary>
         private void UpdateIncremental(){
@@ -45,6 +55,7 @@ namespace Omni.PlanetSurface{
             this.LastRockWorkMilliseconds=0;this.LastDetailWorkMilliseconds=0;
             this.LastViewerWorkMilliseconds=0;this.LastTerrainWorkMilliseconds=0;this.LastDiagnosticWorkMilliseconds=0;
             this.LastTerrainWorkStage="idle";
+            this.terrainSettled=false;this.rocksSettled=false;
             this.LastTransitionStepMilliseconds=0;this.LastTransitionStepStage="idle";
             try{
                 if(!this.TryGetViewerLocal(out SurfaceVector viewer)){return;}
@@ -61,6 +72,7 @@ namespace Omni.PlanetSurface{
                 this.LastViewerWorkMilliseconds=rockStart;
                 bool rockPublished=this.UpdateRockWork(direction,altitude);
                 this.LastRockWorkMilliseconds=this.updateTimer.Elapsed.TotalMilliseconds-rockStart;
+                this.rocksSettled=this.IsRockWorkIdle(altitude);
                 if(rockPublished){
                     this.MeasureUpdateDiagnostics(altitude,desired);return;
                 }
@@ -86,6 +98,7 @@ namespace Omni.PlanetSurface{
         /// FastRefinementのときだけ同じフレームで繰り返す判断に使います。
         /// </summary>
         private bool AdvanceTerrain(int desired){
+            this.terrainSettled=false;
             if(this.retiredNodes.Count>0){this.LastTerrainWorkStage="retire";this.DestroyNode(this.retiredNodes.Dequeue());return true;}
             if(this.pendingTransition!=null){
                 this.LastTerrainWorkStage="transition";
@@ -102,6 +115,8 @@ namespace Omni.PlanetSurface{
             if(this.pendingSplit!=null){this.LastTerrainWorkStage="split";this.AdvanceSplit();return true;}
             if(this.HasWorkBudget()){
                 this.LastTerrainWorkStage="select";this.SelectNextWork(desired,true);
+                // 選択が分割も統合も開始しなかったなら、現在のカメラ位置ではこれ以上進める地形の作業がありません。
+                this.terrainSettled=this.pendingSplit==null&&this.pendingTransition==null;
                 return this.pendingSplit!=null||this.pendingTransition!=null;
             }
             return false;

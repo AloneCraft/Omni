@@ -64,6 +64,14 @@ namespace Omni.PlanetSurface{
             }
         }
 
+        /// <summary>法線atlasの生成と、生成済みタイルのUV2公開が全て終わっているか。atlasが無い天体(地球)はtrueです。</summary>
+        private bool IsDetailWorkIdle(){
+            if(this.detailAtlas==null){return true;}
+            if(this.detailAtlas.HasPendingWork){return false;}
+            foreach(Node node in this.detailNodes){if(node.Detail.IsPending){return false;}}
+            return true;
+        }
+
         private void ReleaseDetail(Node node){
             if(node.Detail==null){return;}
             if(node.Detail.IsBound){this.detailBoundCount--;}
