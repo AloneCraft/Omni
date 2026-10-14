@@ -38,6 +38,24 @@ Depth Priming が Forced で、Decal や SSAO の Feature があるので、VG �
 - `Demo/`: デモの component、入力、ドリブル、ボールのシェーダー
 - `Tests/`: EditMode テスト(配置、ドリブルの物理、Cell の選択・座標)
 
+## 確認の方法
+
+| 確認 | 実行 | 見るもの |
+|---|---|---|
+| EditMode テスト | Test Runner の `Omni.Development.VirtualGeometry.Tests`(と `ExternalDrawPathsTests`) | 配置・ドリブルの物理・Cell の選択と座標 |
+| Edit Mode の絵 | `-batchmode -force-d3d12 -executeMethod VirtualGeometry.Omni.Editor.ScaleComparisonEditModeCheck.Run` | `TestResults/VirtualGeometry/ScaleComparisonEdit/` |
+| Play の操作 | 同 `...ScaleComparisonPlaySmoke.Run` | `TestResults/VirtualGeometry/ScaleComparisonPlay/`(キー、面の高さ、埋める、ニアクリップ、ドリブル、HUD) |
+| Scene View の重さ | `-force-d3d12 -executeMethod ...ScaleComparisonSceneViewProbe.Run`(画面付きの Editor。終わると閉じる) | `TestResults/VirtualGeometry/SceneViewProbe/Report.txt` |
+
+batchmode の確認は、Editor が落ち着く(20 秒、コンパイルも import も無い)まで待ってから始めます(`ScaleComparisonBatch`)。
+`-executeMethod` は Editor の起動の途中で呼ばれ、そのまま Play を始めると、起動の最後のドメインの再読み込みで Play が壊れて、確認が止まったままになるためです。
+
+## Scene View の重さ(元の問題)
+
+元のデモ(手動分割 10,000 枚あり)は、Play 中に Scene View を回すと 1 フレーム 約 105 ms(止めると約 10〜29 ms)でした。
+手動分割をやめた Omni 側では、Scene View 静止 約 23 ms、回転 約 39 ms(Game View も同時に表示、RTX 4060 Ti、DX12、2026-10-14 の 1 回の測定)。
+回転で増える約 15 ms は、Omni Core の Scene View の格子(`Omni.SceneView.Grid.Build`)が主で、この移植の範囲の外です。
+
 ## 外したもの(VG の元のリポジトリ `VirtualGeometry` にある)
 
 - **1 メッシュの LOD**(ビルド済みの階層・page・streaming・`VirtualGeometryRenderer`・`VirtualGeometryRenderFeature` の選択パス)。
