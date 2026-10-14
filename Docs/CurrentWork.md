@@ -464,9 +464,9 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 検証: `ShaderPatcherCorpusTests.PackageDecalShaderGraph_AllPassesCompileAfterRadialConversion`（全Passを`ShaderUtil.CompilePass`でコンパイル。修正前に失敗、修正後に合格）。Decalスイートは30合格・4失敗で、失敗は下の既知のBRG 4件だけ（Run 2026-09-30）。
 - Guardrail: Graphのimport成功だけで合格にしない。使われていないPassのコンパイル失敗はimportでは出ない。
 
-### RENDER-DECAL-002: View Scale Mが大きいと、Decal Projectorが消える（E=Cは修正済み、E≠Cは未解決）
+### RENDER-DECAL-002: View Scale Mが大きいと、また客観で視点を動かすと、Decal Projectorが消える・歪む（解決）
 
-- 状態: E=C（Game View・主観のScene View・Cameraに同期した客観）は修正済み（2026-10-14、未コミット）。客観のScene Viewで視点Eが圧縮の中心Cから離れたときの歪み・消失は未解決（下の「未解決」）。
+- 状態: E=C（Game View・主観のScene View・Cameraに同期した客観）は7e8b32d0で修正。客観のScene Viewで視点Eが圧縮の中心Cから離れたときの歪み・消失（E≠C）も修正（2026-10-14、下の「E≠C」）。
 - 症状: 主観のScene View（M=2^89）でDecalが全面で消える。Game Viewでも、RadialCameraの論理nearを下げてMを上げると、近い側から欠けて消える。
 - 原因（確定、E=C）: URP DecalのProjector用Pass（DBuffer、ForwardEmissive、ScreenSpace、GBuffer）は`Cull Front / ZTest Greater / ZWrite Off`固定（`UniversalDecalSubTarget.cs:720-754`）。立方体は物理距離のまま描かれ、depth bufferは写像後の距離`log2(1 + d·M)`。Mが大きいと写像後のシーン深度が立方体の背面より奥になり、ZTestが全面で落ちる。体積の内外は復元位置のclip（`ShaderPassDecal.hlsl`）で判定されるので、深度テストは不要。
 - 事実（Game View、視点はCamera位置、Forward+、Legacy、原点）: log2M=0で全面、10で投影checkerが約1/3に減る、12で遠い隅に欠片だけ、14と30以上で0。床だけ（Projector無効）の対照は変わらず、床が崩れたのではなくDecalだけが消える。
@@ -474,7 +474,19 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 検証: 新テスト`DecalVerificationSceneTests.Checker_RemainsDrawnWhenViewScaleIsLarge`（`DecalLargeViewScaleTests.cs`。M=2^10・2^30・2^60・2^70、Forward+、原点／Terminal平行移動、Legacy／BRG。床だけの対照つき）。修正前は4件とも失敗、修正後は4件とも合格。`run-decal-verification-tests`全体は、基準（元のHLSL）が38件中18件失敗、修正後が12件失敗で、修正後の失敗12件はすべて基準でも失敗していた（Forward＋BRG、BRG再構築の診断、`SurfaceInputs`のBRG、Terminalの未変換の負例、床UVデモ）。新しく壊れたテストはなく、基準で失敗していた`Checker_RemainsAttachedWhenOctaveStepChanges(ForwardPlus,*,BRG)`の2件も合格した。`UpstreamContractTests`は22件合格（`PackVaryings(output)`のアンカーを追加）。
 - 注意: M=2^80以上は、nearが`Scalar`の最小単位（2^-96）へ量子化されてlog2Mがずれるため、テストでは70までにした。Domain Reload直後の最初の実行では、新テストのBRGの床が0画素になって失敗した（再実行では合格）。既存のBRGテストにも同じ種類の失敗がある。
 - 関連（別件）: 床だけの撮影でも、Mが大きいほど輝度が下がる（M=1で126.9、2^30で124.6、2^70で122.0、約-4%）。Decalと無関係の照明側の現象で、原因は未調査。新テストはDecalの輝度を床の変化と比べ、絶対誤差（`rgbErrorP95`）は参考値にとどめている。
-- 未解決（E≠C）: 客観のScene View（`カメラと同期`なし）で視点を動かすと、Decalがひし形に歪んだり消えたりする。コード上の推測: (1) 圧縮は設定元Cameraの位置Cを中心に行われ、立方体は圧縮されないため、Eから見た立方体の画面範囲と圧縮後の床の範囲が一致しない、(2) 復元位置の目の項が、Decal GraphのMaterialでは`UseRadialTransform`の既定が0のため0になる見込み（`RadialInject.hlsl:404-408,575-581`）、(3) 床のSV_Depthが、E≠Cでは画素の位置と一致しない（`RadialInject.hlsl:1111-1113,1163-1169`）。先に切り分け実験（M=1で視点を下げる、立方体を画面全体にする診断、目の項をpacket直読みにする診断）を行い、結果で、立方体を圧縮して画面AABBを求める拡張か、Fail Closed（描かずOverlayに理由）かを決める。DECAL-SKEW-001の仮説(2)（粗いPlaneの区分線形）と同種の要因を含む。
+- E≠C の症状: 客観のScene View（`カメラと同期`なし）で、視点EがCから約1 mずれただけで、Decalがひし形に歪む、足跡からはみ出す、直線で切れる、全面で消える。
+- E≠C の原因（2つ、それぞれ実験で確認）:
+  - A: 復元の目の項が抜ける。`OmniRadialReconstructProjectorWorldPosition`は目の項を`OmniRadialEyeSample()`から取り、通常経路ではMaterialの`_RadialGlobal_UseRadialTransform < -0.5`のときだけcamera packetを読む。DecalProjectorはRendererではなくMPBが届かず、Radial版のDecal Materialは`UseRadialTransform: 0`・`EyeRelative: 0`（注入器の既定）なので、客観（z=-1）のE−C、Observer（z=0）のF(E−C)が0になり、復元位置が誤る。
+  - B: 立方体の画面範囲が足りない。写像はCからの放射なので、E≠Cでは物理の立方体（Cから d）と写像後の床（Cから log2(1+dM)）で視差が違い、立方体が床を覆わない（立方体の直線で切れる）。
+- E≠C の修正: A は`RadialInject.hlsl`に`OmniRadialCameraEyeSample()`（packetだけを読む版。`RadialScreenSpace.hlsl`の`OmniRadialScreenEyeSample`と同じ分岐）を足し、復元で使う。VFX Decal（`UseRadialTransform=-1`）は同じ値のまま。B は`RadialWarpNode.hlsl`の`PackVaryings`差し替えに`Vert`の`inputMesh.positionOS`を渡し、`OmniRadialCameraEyeOffCenter()`（z<-0.5、または|z|≤0.5かつ目≠0）の間だけ、立方体をObject空間のx・yの符号で(±1, ±1)へ置いた画面全体の四角形にする（±z面が逆巻きで、Cull Frontで1枚だけ残る）。体積の内外は復元位置のclipで判定されるので、描かれる範囲は足跡そのもの。復元が有限でない画素は体積外の点にする（全画面でNaNを塗らないため）。
+- E≠C の検証: 新テスト`DecalComparisonSceneViewTests.ObserverEye_KeepsDecalOnItsFootprint`（Omni.Manager.Tests。`Functions/Decal.unity`、客観、EをCから0／1／3／8 m（M=2^7）と0／1 m（M=1）。足跡の境界をC#側の写像（`OmniEditorSpatialBoundary.TryCreateBoundaryFrameFromPacket`）で画素へ写した予測多角形の内側をDecalが埋め、外へはみ出さないこと。E=Cは予測自体の自己検証）。
+  - 修正前: E=Cの2件だけ合格、E≠Cは4件ともDecalが0画素（全面で消える）。
+  - Aだけの後: はみ出しは0〜868画素に減り、M=1の1 mは合格。M=2^7の1／3／8 mは内側の埋まりが51%／59%／94%で、市松は正しい向きのまま縦の直線で切れていた（Bの症状）。
+  - A＋Bの後: 全6件が合格（内側の埋まり100%、はみ出し最大868画素＝Decal画素の0.3%）。
+  - 回帰: `run-decal-verification-tests`は38件中12件失敗で、失敗の一覧は前段（7e8b32d0）と同一（新しい失敗なし）。`run-shader-pipeline-validator-tests` 288/288（Decal Graphの全Passのコンパイルを含む）。`UpstreamContractTests` 23/23（`Vert(Attributes inputMesh)`と、復元が`OmniRadialCameraEyeSample`を呼ぶことの検査を追加）。
+- 負荷: E≠Cの間（Scene Viewの客観、実行時のE≠CのObserver Camera）は、Decal 1個につき画面全体のfragmentが走る。多数のDecalでの計測は未実施。
+- 残る制限（未対処）: URPはDecalProjectorをScene Cameraの物理の錐台と距離でCPU側でカリングする（`DecalUpdateCullingGroupSystem.cs`、`DecalCreateDrawCallSystem.cs`）。客観でEが写像後の殻の外からCの方を見返す配置では、見えるはずのDecalがCPUで落ちる可能性がある（推測。新テストは物理の錐台内であることを前提としてassertしている）。VFX Decalの箱の頂点（Bに当たる部分）とGPU検証は対象外。粗い床の三角形では、E≠CのときSV_Depthが画素の位置とわずかにずれる（DECAL-SKEW-001の仮説(2)と同種）。
+- 別の観察（未調査）: 客観でEをずらした撮影で、足跡の左右のFootprintマーカー（細長い直方体）が描かれず、手前と奥のマーカーだけが写った。Decalとは別の、比較表示の細長い形状の描画の問題の可能性がある。
 - Guardrail: `RadialWarpNode.hlsl`を含む`Runtime/Sharders`を変えると、変換保証表の契約の指紋が変わり、全23行が「検査のみ合格」に下がる（描画とビルドは止まらない）。マイルストーン時に`update-conversion-guarantees`（`urp,graph`、`:vfx`）で更新する。全VFX（29本）の取り込み直しも走る。
 
 ### TERRAIN-IDENTITY-001: Radial有効のCameraで、Radial恒等のTerrainが床と一緒だと描かれない（期待どおりとして扱う。消える仕組みは未解明）

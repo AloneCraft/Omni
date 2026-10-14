@@ -596,6 +596,38 @@ RadialMapSample OmniRadialEyeSample()
         curve.x, curve.y, curve.z, curve.w);
 }
 
+// OmniRadialEyeSampleと同じ分岐を、camera packetの値だけで作ります。
+// Decal ProjectorはRendererではないためMPBが届かず、Materialの_RadialGlobal_UseRadialTransformは
+// 既定の0のままです。OmniRadialEyeSampleはその場合Materialの目（既定0）を読むので、
+// 客観（-1）のE-CやObserver（0）のF(E-C)が抜け、復元位置が誤ります。
+// VFX（UseRadialTransform=-1）はもともとpacketを読むため、同じ値になります。
+RadialMapSample OmniRadialCameraEyeSample()
+{
+    float eyeMode = OmniRadialCameraStateValue().z;
+    float4 eye = OmniRadialCameraEyeRelativeValue();
+    if (eyeMode > 0.5f)
+        return RadialSampleRelativeExponent(float3(0, 0, 0), 0, 1, 2, 10, 0);
+    if (eyeMode < -0.5f)
+        return RadialSampleRelativeExponent(
+            eye.xyz, eye.w, 1, OMNI_RADIAL_MODE_IDENTITY, 10, 0);
+
+    float4 curve = OmniRadialCameraCurveValue();
+    return RadialSampleRelativeExponent(
+        eye.xyz, eye.w, curve.x, curve.y, curve.z, curve.w);
+}
+
+// 目Eが写像中心Cから離れているか（客観の比較表示、またはE≠CのObserver）をpacketだけで判定します。
+// 主観（+1）と自己中心（E=C）は写像が視線方向を保つため、ここではfalseです。
+bool OmniRadialCameraEyeOffCenter()
+{
+    float eyeMode = OmniRadialCameraStateValue().z;
+    if (eyeMode > 0.5f)
+        return false;
+    if (eyeMode < -0.5f)
+        return true;
+    return any(OmniRadialCameraEyeRelativeValue().xyz != 0.0f);
+}
+
 float4 OmniRadialCameraPreviousStateValue()
 {
 #if defined(UNITY_DOTS_INSTANCING_ENABLED) && defined(OMNI_BRG_SIDECAR)
@@ -685,7 +717,8 @@ float3 OmniRadialReconstructProjectorWorldPosition(
     float4 curve = OmniRadialCameraCurveValue();
     bool presentationEye = OmniRadialCameraStateValue().z > 0.5f;
     float4 eyeValue = OmniRadialCameraEyeRelativeValue();
-    RadialMapSample eyeSample = OmniRadialEyeSample();
+    // 目の項もpacketから読みます（Decal ProjectorのMaterialはshared transformではないため）。
+    RadialMapSample eyeSample = OmniRadialCameraEyeSample();
 
     float3 logicalMantissa;
     float logicalExponent;

@@ -513,6 +513,32 @@ namespace Omni.Editor.Manager.Tests
                 "Decal の Vert が PackVaryings(output) を呼ばなくなりました。" +
                 "RadialWarpNode.hlsl の PackVaryings 差し替え（clip z の far 固定）が効かなくなります。\n" +
                 VersionNote());
+
+            // 差し替えた PackVaryings は、Vert の引数 inputMesh から Object 空間の頂点を受け取ります
+            // （E≠C の間だけ cube を画面全体の四角形にするため）。
+            StringAssert.Contains("PackedVaryings Vert(Attributes inputMesh)", decalPass,
+                "Decal の Vert の引数名が inputMesh ではなくなりました。" +
+                "RadialWarpNode.hlsl の PackVaryings 差し替えがコンパイルできなくなります。\n" + VersionNote());
+        }
+
+        /// <summary>
+        /// Decal Projector の復元が、目の項を camera packet から読むこと。
+        /// Decal Projector は Renderer ではなく MPB が届かないため、Material の目（既定 0）を読むと、
+        /// 客観の比較表示（E≠C）で E−C が抜けて復元位置が誤ります。
+        /// </summary>
+        [Test]
+        public void DecalProjectorReconstruction_ReadsEyeFromCameraPacket()
+        {
+            string text = ReadProjectFile("Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl");
+            Match method = Regex.Match(
+                text,
+                @"float3 OmniRadialReconstructProjectorWorldPosition\(\s*float3 mappedCameraRelative\)\s*\{(?<body>.*?)\n\}",
+                RegexOptions.Singleline | RegexOptions.CultureInvariant);
+            Assert.IsTrue(method.Success, "Decal Projector の復元関数が見つかりません。");
+            StringAssert.Contains("OmniRadialCameraEyeSample()", method.Groups["body"].Value,
+                "Decal Projector の復元は、目の項を camera packet（OmniRadialCameraEyeSample）から読んでください。");
+            StringAssert.DoesNotContain("OmniRadialEyeSample()", method.Groups["body"].Value,
+                "Material の目を読む OmniRadialEyeSample を、Decal Projector の復元に使ってはいけません。");
         }
 
         /// <summary>

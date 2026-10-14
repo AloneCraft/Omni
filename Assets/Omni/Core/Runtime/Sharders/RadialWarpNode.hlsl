@@ -13,6 +13,7 @@
 // per-object頂点warpは適用せず、scene depthから復元した位置だけをRadial逆変換します。
 // cubeの深度は物理距離のままで、depth bufferは写像後の距離です。ZTest Greater（URP固定）が
 // 両者の大小で落ちないよう、頂点のclip zをfar面へ固定します（下のOmniRadialDecalPackVaryings）。
+// 目が写像中心から離れている間（客観の比較表示など）は、cubeを画面全体の四角形として描きます。
 #if defined(SHADERPASS) && defined(SHADERPASS_DBUFFER_PROJECTOR) && \
     (SHADERPASS == SHADERPASS_DBUFFER_PROJECTOR || \
      SHADERPASS == SHADERPASS_FORWARD_EMISSIVE_PROJECTOR || \
@@ -60,7 +61,10 @@ float3 OmniRadialDecalComputeWorldSpacePosition(
         OmniRadialCameraViewRow0Value().xyz * mappedView.x +
         OmniRadialCameraViewRow1Value().xyz * mappedView.y +
         OmniRadialCameraViewRow2Value().xyz * mappedView.z;
-    return OmniRadialReconstructProjectorWorldPosition(mappedCameraRelative);
+    float3 positionWS = OmniRadialReconstructProjectorWorldPosition(mappedCameraRelative);
+    // E≠Cでは画面全体を描くため、復元できない画素（空など）のNaNがclipをすり抜けて塗られないよう、
+    // 有限でない値は体積の外の遠い点にします。
+    return all(isfinite(positionWS)) ? positionWS : float3(1e20f, 1e20f, 1e20f);
 }
 
 // ShaderPassDecal.hlsl はこのCustom Function includeより後（Postgraph）に展開されます。
@@ -74,16 +78,36 @@ float3 OmniRadialDecalComputeWorldSpacePosition(
 // 体積の内外はfragmentで復元位置からclipするため、深度テストを通しても結果は変わりません。
 // xyとwは変えず、clip zだけをfar面へ固定します（reversed-Zでは0、そうでなければw）。
 // 発動条件は復元側（上のOmniRadialDecalComputeWorldSpacePosition）と同じにします。
-PackedVaryings OmniRadialDecalPackVaryings(Varyings input)
+//
+// 目Eが写像中心Cから離れているとき（客観の比較表示、E≠CのObserver）は、写像が視線方向を
+// 保たず、物理のcubeの画面範囲が写像後の床と一致しません（cubeの直線で切れる）。その間だけ、
+// cubeを画面全体の四角形にします。Object空間の±0.5のx・yの符号で(±1, ±1)へ置くと、
+// ±z面が逆巻きの全画面の四角形になり、Cull Frontで必ず1枚だけ残ります（±x・±y面は面積0）。
+// 体積の内外は上の復元位置でclipされるので、描かれる範囲は足跡そのものです。
+PackedVaryings OmniRadialDecalPackVaryings(Varyings input, float3 positionOS)
 {
     if (OmniRadialCameraStateValue().x > 0.5f &&
         OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_DECAL_PROJECTOR))
-        input.positionCS.z = UNITY_RAW_FAR_CLIP_VALUE * input.positionCS.w;
+    {
+        if (OmniRadialCameraEyeOffCenter())
+        {
+            input.positionCS = float4(
+                positionOS.x > 0.0f ? 1.0f : -1.0f,
+                positionOS.y > 0.0f ? 1.0f : -1.0f,
+                UNITY_RAW_FAR_CLIP_VALUE,
+                1.0f);
+        }
+        else
+        {
+            input.positionCS.z = UNITY_RAW_FAR_CLIP_VALUE * input.positionCS.w;
+        }
+    }
     return PackVaryings(input);
 }
 
 // Vert（ShaderPassDecal.hlsl）のPackVaryings呼出し1箇所だけを差し替えます。
-#define PackVaryings(input) OmniRadialDecalPackVaryings(input)
+// Object空間の頂点はVaryingsに無いため、Vertの引数inputMeshから渡します。
+#define PackVaryings(input) OmniRadialDecalPackVaryings(input, inputMesh.positionOS)
 #endif
 
 // VertexDescription.Position用の互換Custom Functionです。実際のRadial変換は
