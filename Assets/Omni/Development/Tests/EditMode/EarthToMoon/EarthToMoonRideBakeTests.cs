@@ -94,10 +94,8 @@ namespace Omni.EarthToMoon.Tests{
             finally{UnityEngine.Object.DestroyImmediate(generated);}
         }
 
-        // 2026-10-09 実測: 追跡中のカメラPoseBakeは今の生成器と違う（Journeyは43201サンプル中32960で最大0.033 m、LunarGateは最大1.2E-10 m）。
-        // Ridesを作り直すとカメラとの差がそのまま残る。作り直す（EarthToMoonSceneBuilder.Build()はSceneも書き換え、PoseBakeのLFSが増える）かは
-        // 別の判断なので、いまはIgnoreにして事実と直し方を残す（Docs/CurrentWork.mdのEarthToMoonの項）。
-        [Ignore("Tracked camera PoseBake is stale against the generator (Journey: max 0.033 m). Rebuild with EarthToMoonSceneBuilder.Build() after deciding the LFS/Scene impact.")]
+        // 追跡中のカメラPoseBakeは今の生成器の出力と同じでなければならない。古いままだと、起動時に作り直す乗り物Bakeと食い違い、
+        // 輸送船の中でカメラと船が数cmずれて振動する(2026-10-15にJourneyの180秒付近で確認)。直し方: automationのrebuild-camera-bakes。
         [TestCase("Journey")]
         [TestCase("LunarGate")]
         public void SavedCameraBakeMatchesGenerator(string name){

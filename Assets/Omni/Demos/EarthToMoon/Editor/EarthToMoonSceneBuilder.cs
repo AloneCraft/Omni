@@ -467,6 +467,30 @@ namespace Omni.EarthToMoon.Editor{
             }
             return camera;
         }
+        /// <summary>
+        /// カメラのPoseBake(Timeline/*PoseBake.asset)だけを今の生成器の出力で書き直します(SceneとTimelineは変えない)。
+        /// 乗り物Bakeは起動時に今の生成器で作り直されるので、カメラ側が古いままだと輸送船の中でカメラと船が数cmずれて振動する(Journeyの180秒付近)。
+        /// メタ情報(Scene・Timelineの識別子とdefinitionのハッシュ)は既存の資産のものを保つ。書き直した資産の名前を返す。
+        /// </summary>
+        public static string RebuildCameraBakes(){
+            var report=new System.Text.StringBuilder();
+            foreach(string name in new[]{"Journey","LunarGate"}){
+                string path=Folder+"/Timeline/"+name+"PoseBake.asset";
+                var existing=AssetDatabase.LoadAssetAtPath<L.PoseBake>(path);
+                if(existing==null){throw new InvalidOperationException(path+"がありません。EarthToMoonSceneBuilder.Build()で作ってください。");}
+                EarthToMoonRideBakeAssets.Sequence sequence=EarthToMoonRideBakeAssets.Find(name);
+                EarthToMoonDefinition definition=EarthToMoonRideBakeAssets.CreateDefinition(sequence);
+                try{
+                    L.PoseBakeChannel camera=CameraChannel(definition);
+                    var bake=ScriptableObject.CreateInstance<L.PoseBake>();bake.name=name+"PoseBake";
+                    bake.SetData(existing.SceneGuid,existing.SourceGuid,existing.SourceContentHash,"static-route-v1",0,1d/EarthToMoonRideBake.SamplesPerSecond,camera.SampleCount,existing.TargetIds,new[]{camera});
+                    SaveAsset(bake,path);
+                    report.Append(name).Append(": ").Append(camera.SampleCount).Append(" samples; ");
+                }finally{UnityEngine.Object.DestroyImmediate(definition);}
+            }
+            AssetDatabase.SaveAssets();
+            return report.ToString();
+        }
         /// <summary>生成AssetのGUIDを保った更新です。EarthToMoonフォルダ内の専用生成物だけを対象にします。</summary>
         internal static T SaveAsset<T>(T asset,string path) where T:UnityEngine.Object{
             if(!path.StartsWith(Folder+"/",StringComparison.Ordinal)){throw new ArgumentException("EarthToMoonフォルダ外へは書き込みません: "+path);}

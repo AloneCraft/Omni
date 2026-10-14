@@ -147,6 +147,7 @@ namespace Omni.EarthToMoon.Editor{
         /// <summary>1件の要求を実行し、応答本文を返します。</summary>
         internal static string Execute(string text){
             if(text=="build"){return EarthToMoonSceneBuilder.Build();}
+            if(text=="rebuild-camera-bakes"){return EarthToMoonSceneBuilder.RebuildCameraBakes();}
             if(text.StartsWith("stage",StringComparison.Ordinal)){return Stage(text);}
             if(text=="validate"){return EarthToMoonValidation.Run();}
             if(text=="status"){return Status();}
