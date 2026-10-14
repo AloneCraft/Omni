@@ -56,6 +56,8 @@ namespace VirtualGeometry.World{
         private readonly List<KeyValuePair<PlanetCellKey,float>> requestOrder=new List<KeyValuePair<PlanetCellKey,float>>();
         private readonly List<PlanetCellKey> output=new List<PlanetCellKey>();
         private HashSet<PlanetCellKey> refinedScratch=new HashSet<PlanetCellKey>();
+        private readonly List<PlanetContactRegion> contactRegions=new List<PlanetContactRegion>();
+        private readonly HashSet<PlanetCellKey> pinned=new HashSet<PlanetCellKey>();
 
         /// <summary>惑星の半径 R(高さ 0 の球面。Cell の原点はこの球面から <see cref="PlanetCellFrame.HeightShift"/> だけ持ち上げた点)。</summary>
         public abstract float Radius{get;}
@@ -118,6 +120,7 @@ namespace VirtualGeometry.World{
             if(this.Layout==null){return;}
             this.selector=this.CreateSelector(Mathf.Min(this.maximumLevel,GpuMaximumLevel),this.skirtQuads);
             this.selector.TargetPixels=this.targetPixels;this.selector.Hysteresis=this.hysteresis;
+            this.selector.ContactRegions=this.contactRegions;
             this.keyBySlot=new PlanetCellKey[this.PoolCapacity];this.used=new bool[this.PoolCapacity];this.touchedFrame=new int[this.PoolCapacity];
             this.actualBounds=new Vector4[this.PoolCapacity];this.actualValid=new bool[this.PoolCapacity];this.slotVersion=new int[this.PoolCapacity];
             this.cellFrames=new PlanetCellFrame[this.PoolCapacity];
@@ -166,6 +169,7 @@ namespace VirtualGeometry.World{
                 previous=new HashSet<PlanetCellKey>();this.history.Add(view.Camera,previous);
             }
             long selectStart=Stopwatch.GetTimestamp();
+            this.TouchPinned();
             this.selector.Select(in selectionView,this,previous,this.output,this.refinedScratch);
             long selectEnd=Stopwatch.GetTimestamp();
             // 今回の細分化を次の frame の履歴にする(2つの集合を入れ替えて使い回す)。
@@ -274,6 +278,56 @@ namespace VirtualGeometry.World{
         /// </summary>
         protected virtual bool SkipDraw(int slot){
             return false;
+        }
+
+        /// <summary>slot が今割り当てられている Cell の中心の値(生成に使う値)。slot が使われていなければ false。</summary>
+        protected bool TryGetSlotFrame(int slot,out PlanetCellFrame frame){
+            frame=default;
+            if(this.used==null||slot<0||slot>=this.used.Length||!this.used[slot]){return false;}
+            frame=this.cellFrames[slot];
+            return true;
+        }
+
+        /// <summary>
+        /// slot の Cell の実際の bounds(Cell の原点からの中心 xyz、半径 w)を設定する。頂点を CPU で作る派生クラスが、生成と同時に設定する
+        /// (GPU からの読み戻しを待たない)。
+        /// </summary>
+        protected void SetSlotBounds(int slot,Vector4 bounds){
+            if(this.actualBounds==null||slot<0||slot>=this.actualBounds.Length){return;}
+            if(float.IsNaN(bounds.w)||float.IsInfinity(bounds.w)){this.InvalidBounds++;return;}
+            this.actualBounds[slot]=bounds;this.actualValid[slot]=true;
+        }
+
+        /// <summary>
+        /// 接地の領域(惑星のローカル座標の点、半径 m、Cell の階層)。領域に掛かる Cell は、描くときにちょうどこの階層まで細かくし、それより細かくしない
+        /// (描く三角形が、接地の計算(<see cref="PlanetTerrainContact"/>)に使った三角形と同じになる)。領域の Cell は毎 frame 使ったことにして退避させない。
+        /// </summary>
+        public void SetContactRegions(IReadOnlyList<PlanetContactRegion> regions){
+            this.contactRegions.Clear();
+            if(regions!=null){this.contactRegions.AddRange(regions);}
+            this.pinned.Clear();
+            if(this.selector!=null){this.selector.ContactRegions=this.contactRegions;}
+            for(int r=0;r<this.contactRegions.Count;r++){
+                PlanetContactRegion region=this.contactRegions[r];
+                foreach(PlanetCellKey key in PlanetCellLocator.KeysAround(in region.Point,region.Radius,region.Level,this.Radius)){this.pinned.Add(key);}
+            }
+        }
+
+        public IReadOnlyList<PlanetContactRegion> ContactRegions=>this.contactRegions;
+        /// <summary>接地の領域の Cell(<see cref="SetContactRegions"/>)がすべて生成済みか。</summary>
+        public bool ContactRegionsReady{
+            get{
+                foreach(PlanetCellKey key in this.pinned){if(!this.IsReady(in key)){return false;}}
+                return true;
+            }
+        }
+        public int PinnedCells=>this.pinned.Count;
+
+        // 接地の領域の Cell を、毎 frame 使ったことにし、無ければ生成を要求する(選択の外でも退避させない)。祖先は、子が割り当てられている間は退避されない。
+        private void TouchPinned(){
+            foreach(PlanetCellKey key in this.pinned){
+                if(this.slotByKey.ContainsKey(key)){this.Touch(in key);}else{this.Request(in key,float.MaxValue*0.5f);}
+            }
         }
 
         /// <summary>検証用。Cell が割り当てられている slot。</summary>

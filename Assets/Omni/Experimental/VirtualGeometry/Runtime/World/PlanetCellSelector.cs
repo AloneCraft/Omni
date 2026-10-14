@@ -91,6 +91,12 @@ namespace VirtualGeometry.World{
         /// <summary>画面上の quad の大きさの目標(px)。</summary>
         public float TargetPixels{get;set;}=2f;
         public float Hysteresis{get;set;}=0.1f;
+        /// <summary>
+        /// 接地の領域(<see cref="PlanetContactRegion"/>)。領域に掛かる Cell は、画面の誤差によらず、ちょうど領域の階層まで細かくし、それより細かくしない
+        /// (2:1 の均しでも細かくしない。隣との段差は skirt が隠す)。null なら無し。
+        /// </summary>
+        public IReadOnlyList<PlanetContactRegion> ContactRegions{get;set;}
+        private readonly List<Vector3> regionFromCamera=new List<Vector3>();
 
         /// <param name="heightShift">Cell の原点を持ち上げる高さの供給元。null なら持ち上げない(原点は半径 R の球面上)。</param>
         public PlanetCellSelector(float radius,float heightAmplitude,int cellQuads,int maximumLevel,float skirtQuads,PlanetHeightShiftProvider heightShift=null):this(radius,heightAmplitude,cellQuads,maximumLevel,skirtQuads,heightShift,false){
@@ -246,6 +252,7 @@ namespace VirtualGeometry.World{
             if(output==null){throw new ArgumentNullException(nameof(output));}
             if(refined==null){throw new ArgumentNullException(nameof(refined));}
             output.Clear();refined.Clear();this.selected.Clear();this.stack.Clear();
+            this.PrepareContactRegions(in view);
             if(this.plane){
                 this.stack.Push(PlanetCellKey.Root(PlaneFace));
             }else{
@@ -268,6 +275,17 @@ namespace VirtualGeometry.World{
             this.CellBounds(in view,in key,residency,out Vector3 center,out float radius);
             if(this.IsCulled(in view,center,radius)){return;}
             residency.Touch(in key);
+            int contact=this.ContactLevel(center,radius);
+            if(contact>=0){
+                // 接地の領域: ちょうど領域の階層まで細かくし、それより細かくしない。子が揃うまでは自分を描いて子を要求する。
+                if(key.Level<contact&&this.TryRefine(in key,residency,float.MaxValue*0.5f)){
+                    refined.Add(key);
+                    for(int child=3;child>=0;child--){this.stack.Push(key.Child(child));}
+                    return;
+                }
+                this.selected.Add(key);
+                return;
+            }
             float error=this.ScreenError(in view,key.Level,center,radius);
             bool wasRefined=previouslyRefined!=null&&previouslyRefined.Contains(key);
             float threshold=this.TargetPixels*(1f+this.Hysteresis);
@@ -311,6 +329,9 @@ namespace VirtualGeometry.World{
                 bool changed=false;
                 foreach(PlanetCellKey key in this.scratch){
                     this.CellBounds(in view,in key,residency,out Vector3 center,out float radius);
+                    // 接地の領域の Cell は、領域の階層より細かくしない。
+                    int contact=this.ContactLevel(center,radius);
+                    if(contact>=0&&key.Level>=contact){continue;}
                     float error=this.ScreenError(in view,key.Level,center,radius);
                     if(!this.TryRefine(in key,residency,error)){continue;}
                     this.selected.Remove(key);refined.Add(key);changed=true;
@@ -324,6 +345,31 @@ namespace VirtualGeometry.World{
                 }
                 if(!changed){return;}
             }
+        }
+
+        // 接地の領域の点の、カメラからの相対位置(Logical で差を取ってから float)。
+        private void PrepareContactRegions(in PlanetSelectionView view){
+            this.regionFromCamera.Clear();
+            if(this.ContactRegions==null){return;}
+            for(int r=0;r<this.ContactRegions.Count;r++){
+                PlanetContactRegion region=this.ContactRegions[r];
+                Vector3 relative=new Vector3(float.NaN,float.NaN,float.NaN);
+                if(LogicalVector3.TrySubtract(in region.Point,view.CameraLocal,out LogicalVector3 difference)&&difference.TryToFloat3(out Unity.Mathematics.float3 value)){relative=value;}
+                this.regionFromCamera.Add(relative);
+            }
+        }
+
+        /// <summary>bounds(中心はカメラからの相対位置)が接地の領域に掛かれば、その領域の階層(複数なら最も細かいもの)。掛からなければ −1。</summary>
+        private int ContactLevel(Vector3 center,float radius){
+            int level=-1;
+            if(this.ContactRegions==null){return level;}
+            for(int r=0;r<this.regionFromCamera.Count&&r<this.ContactRegions.Count;r++){
+                Vector3 point=this.regionFromCamera[r];
+                if(float.IsNaN(point.x)){continue;}
+                float reach=radius+this.ContactRegions[r].Radius;
+                if((center-point).sqrMagnitude<=reach*reach){level=Mathf.Max(level,this.ContactRegions[r].Level);}
+            }
+            return level;
         }
 
         // bounds の中心のカメラからの相対位置と半径。

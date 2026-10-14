@@ -110,6 +110,18 @@ namespace VirtualizedGeometry{
             return this.pool!=null&&slot>=0&&slot<this.pool.Capacity&&this.ready[slot];
         }
 
+        /// <summary>
+        /// 生成を待っている slot(要求の順)の、生成の入力を CPU で用意する(頂点を CPU で作る供給元。既定は何もしない)。
+        /// 生成の直前、frame に 1 回だけ呼ぶ。用意できた slot は <see cref="IsGenerationInputReady"/> が true を返すこと。
+        /// </summary>
+        protected virtual void PrepareGenerationInputs(IReadOnlyList<int> pendingSlots){
+        }
+
+        /// <summary>slot の生成の入力が揃っているか(既定は true)。揃っていない slot は生成を次の frame へ送る。</summary>
+        protected virtual bool IsGenerationInputReady(int slot){
+            return true;
+        }
+
         protected virtual void OnEnable(){
             this.lastError=null;
             try{
@@ -167,10 +179,18 @@ namespace VirtualizedGeometry{
             ComputeShader shader=VirtualGeometryClusterShaders.Cull;
             if(shader==null){this.lastError="VirtualGeometryClusterCull.computeが見つかりません。";return;}
             this.lastGenerationFrame=Time.frameCount;
-            int count=Mathf.Min(this.pending.Count,Mathf.Min(this.generationBudget,this.boundsSlots.count));
+            this.PrepareGenerationInputs(this.pending);
+            int limit=Mathf.Min(this.generationBudget,this.boundsSlots.count);
             this.generating.Clear();
-            for(int i=0;i<count;i++){this.generating.Add(this.pending[i]);this.pendingSet.Remove(this.pending[i]);}
-            this.pending.RemoveRange(0,count);
+            // 入力の揃った slot を、要求の順に予算まで取る(揃っていない slot は順番を保って残す)。
+            for(int i=0;i<this.pending.Count&&this.generating.Count<limit;i++){
+                int slot=this.pending[i];
+                if(!this.IsGenerationInputReady(slot)){continue;}
+                this.generating.Add(slot);
+            }
+            if(this.generating.Count==0){return;}
+            for(int i=0;i<this.generating.Count;i++){this.pendingSet.Remove(this.generating[i]);this.pending.Remove(this.generating[i]);}
+            int count=this.generating.Count;
             CommandBuffer commands=this.generationCommands;commands.Clear();
             try{
                 this.RecordGeneration(commands,this.pool.Vertices,this.generating);
