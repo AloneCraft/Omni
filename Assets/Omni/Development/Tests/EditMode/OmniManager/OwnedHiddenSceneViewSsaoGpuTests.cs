@@ -16,6 +16,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
+using Omni.TestSupport;
 
 namespace Omni.Editor.Manager.Tests
 {

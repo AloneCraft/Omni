@@ -16,6 +16,8 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
+using Omni.TestSupport;
+using static Omni.TestSupport.SceneViewTestSupport;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -1462,26 +1464,6 @@ namespace Omni.Editor.Manager.Tests
                 Is.EqualTo(revisionBefore + 1),
                 stage + " must apply one selection result per physical click.");
             Assert.That(GUIUtility.hotControl, Is.Zero, stage);
-        }
-
-        private static IEnumerator CaptureSceneView(string path)
-        {
-            bool completed = false;
-            bool succeeded = false;
-            string report = null;
-            OmniSceneViewCapture.Begin(
-                path,
-                (ok, evidence) =>
-                {
-                    completed = true;
-                    succeeded = ok;
-                    report = evidence;
-                });
-            for (int frame = 0; frame < 180 && !completed; frame++)
-            {
-                yield return null;
-            }
-            Assert.That(completed && succeeded, Is.True, report);
         }
 
         private static Camera RequireRadialSettingsSource()

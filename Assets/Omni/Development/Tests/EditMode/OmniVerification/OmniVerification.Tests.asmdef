@@ -12,6 +12,7 @@
     "Radial.Runtime",
     "Omni.BatchRendering.Runtime",
     "Omni.Editor",
+    "Omni.TestSupport",
     "Omni.Manager",
     "Unity.Entities",
     "Unity.Collections",

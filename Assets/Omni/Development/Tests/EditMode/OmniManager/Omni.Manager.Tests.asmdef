@@ -12,6 +12,7 @@
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "Omni.Editor",
+        "Omni.TestSupport",
         "Omni.BatchRendering.Runtime",
         "Omni.RadialCameraToggle",
         "Omni.RadialObserver",

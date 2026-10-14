@@ -13,6 +13,7 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
+using static Omni.TestSupport.SceneViewTestSupport;
 
 namespace Omni.Verification.Tests
 {

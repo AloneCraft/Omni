@@ -14,6 +14,8 @@ using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using Omni.TestSupport;
+using static Omni.TestSupport.SceneViewTestSupport;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -368,30 +370,6 @@ namespace Omni.Editor.Manager.Tests
         private static bool IsCyan(Color32 p) => p.g > 100 && p.b > 100 && p.r < .6f * Math.Min(p.g, p.b);
         private static bool IsMagenta(Color32 p) => p.r > 100 && p.b > 100 && p.g < .6f * Math.Min(p.r, p.b);
         private static bool IsYellow(Color32 p) => p.r > 120 && p.g > 90 && p.b < p.g * .5f;
-
-        private static IEnumerator CaptureSceneView(string path)
-        {
-            bool completed = false;
-            bool succeeded = false;
-            string report = null;
-            OmniSceneViewCapture.Begin(
-                path,
-                (ok, evidence) =>
-                {
-                    completed = true;
-                    succeeded = ok;
-                    report = evidence;
-                });
-            for (int frame = 0; frame < 180 && !completed; frame++)
-            {
-                yield return null;
-            }
-            Assert.That(completed && succeeded, Is.True, report);
-        }
-
-        private static T Find<T>(Scene scene, string name) where T : Component =>
-            scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<T>(true))
-                .Single(component => component.name == name);
 
         [Serializable]
         private sealed class FootprintResult

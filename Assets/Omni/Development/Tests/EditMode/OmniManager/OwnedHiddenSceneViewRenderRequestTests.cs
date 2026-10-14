@@ -9,6 +9,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
+using Omni.TestSupport;
 
 namespace Omni.Editor.Manager.Tests
 {

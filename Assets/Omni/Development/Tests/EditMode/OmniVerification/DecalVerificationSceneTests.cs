@@ -14,6 +14,8 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using Omni.TestSupport;
+using static Omni.TestSupport.SceneViewTestSupport;
 
 namespace Omni.Verification.Tests
 {
@@ -1653,10 +1655,6 @@ namespace Omni.Verification.Tests
             Assert.That(capture.RadialGpuFrame.Log2ViewScale, Is.EqualTo(Mathf.Log(1f / step, 2f)).Within(1e-4f),
                 $"The step {step} must reach the GPU packet as the view scale M = 1/{step}.");
         }
-
-        private static T Find<T>(Scene scene, string name) where T : Component =>
-            scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<T>(true))
-                .Single(component => component.name == name);
 
         private static string ObserveDecalTechnique(Camera camera, RenderingRegressionRenderingMode mode,
             out string rendererDataPath, out int techniqueValue)

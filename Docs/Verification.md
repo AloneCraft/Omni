@@ -96,6 +96,18 @@ Scene固有の操作（Bake／Captureなど）は、メニューではなく対�
 
 検証専用Shaderは現在の共通Litを複製し、UV/Lightmap UVの頂点側乗算とfragment側除算だけを逆適用します。元Shaderと製品HLSLは変更せず、指定アンカーの欠損・重複は失敗とします。出力のsource SHA/GUIDと旧版根拠は専用 `provenance.json` に記録します。`run-legacy-floor-uv-demo-tests` は生成契約、保存コピーの再読込み、一時診断床と永続デモそれぞれの新旧6撮影を検査します。初回の実床色と深度から固定した領域を維持し、深度欠落0・同Stepの新旧深度一致・両式の往復復帰を要求します。結果は `TestResults/DecalLegacyFloorUv/<RunId>/historical-uv.json` です。
 
+### Decal 系3シーンの対応
+
+名前が似ているので取り違えないでください。3つとも同じ生成器（`DecalVerificationSceneBuilder`）が作り、Camera・Receiver・Projector の名前は共通ですが、Hierarchy のルート名が違います。
+
+| Scene | 場所 | ルート名 | 目的 | 配布 |
+|---|---|---|---|---|
+| `Decal.unity` | `Assets/Omni/Core/Verification/Functions/` | `Decal Fixture` | 自動検証の固定fixture。cyan／magenta 64×64 の投影checker（`run-decal-*` が使う） | 配布する |
+| `DecalOctaveDemo.unity` | `Assets/Omni/Development/Scenes/` | `Decal Octave Demo` | 目視デモ。Terminal と同じ Decal Graph の橙／青 16×16。`Decal Octave Demo` ウィンドウが操作する | 開発環境だけ |
+| `FloorUvDemo.unity` | `Assets/Omni/Development/Scenes/` | `Floor UV Demo` | 床UV補間の新旧比較。`DecalOctaveDemo` の複製で、床と材質だけが違う（Projector は OFF） | 開発環境だけ |
+
+`Decal.unity` と `DecalOctaveDemo.unity` は、1つに統合しません。テストが別アセット・別GUIDを要求し（固定fixtureへ目視デモの材質を入れない）、Terminal の Decal Graph は配布物に入れられないためです。
+
 ### DecalのView Scale比較
 
 目視確認は `Window > Omni Development > Verification > Decal Octave Demo` を開きます。「目視デモを開く（DecalOctaveDemo、Terminal 橙／青）」で `Assets/Omni/Development/Scenes/DecalOctaveDemo.unity`（開発環境だけ）を開き、Terminal本体と同じ元Decal Graphを通常変換した橙／青16×16 checkerを表示します。床は赤／緑で、投影範囲には位置比較用の固定枠があります。View Scale M `1 / 0.1 / 0.01` と投影材質を切り替えます。対数対応OFFは未変換の元Graphによる負例で、旧不具合の完全再現とは異なり、投影領域の変化や消失も起こり得ます。Scene参照だけをUndo付きで変更し、材質assetは変更しません。ウィンドウを閉じてもDemo Sceneの設定は自動復元しません。目視デモを保存しても、自動受入用の `Functions/Decal.unity` の固定64×64 fixtureは変わりません。
@@ -151,20 +163,8 @@ Standard URP ShaderのModule Scene（`Functions/Shaders/Modules`。カタログ�
 - `open-empty-scene`／`discard-scenes-open-empty`: 空の新規Sceneだけを開きます。後者は未保存の変更を捨てます。既存Sceneの状態に依存するテストを、何も開いていない状態から実行するときに使います。
 - `remove-active-scene-roots:<名前>[|children]`: アクティブSceneから名前が一致するRootを消します（既定では子を持つRootを残す）。保存済みSceneに残ったテストの残骸の掃除用です。
 - `resave-asset:<path>`: Assetを変更せずに保存し直します。Unity／URPの保存時の自動更新だけで出る差分を、Omniの処理による差分と区別します。
-### Decal 系3シーンの対応
 
-名前が似ているので取り違えないでください。3つとも同じ生成器（`DecalVerificationSceneBuilder`）が作り、Camera・Receiver・Projector の名前は共通ですが、Hierarchy のルート名が違います。
-
-| Scene | 場所 | ルート名 | 目的 | 配布 |
-|---|---|---|---|---|
-| `Decal.unity` | `Assets/Omni/Core/Verification/Functions/` | `Decal Fixture` | 自動検証の固定fixture。cyan／magenta 64×64 の投影checker（`run-decal-*` が使う） | 配布する |
-| `DecalOctaveDemo.unity` | `Assets/Omni/Development/Scenes/` | `Decal Octave Demo` | 目視デモ。Terminal と同じ Decal Graph の橙／青 16×16。`Decal Octave Demo` ウィンドウが操作する | 開発環境だけ |
-| `FloorUvDemo.unity` | `Assets/Omni/Development/Scenes/` | `Floor UV Demo` | 床UV補間の新旧比較。`DecalOctaveDemo` の複製で、床と材質だけが違う（Projector は OFF） | 開発環境だけ |
-
-`Decal.unity` と `DecalOctaveDemo.unity` は、1つに統合しません。テストが別アセット・別GUIDを要求し（固定fixtureへ目視デモの材質を入れない）、Terminal の Decal Graph は配布物に入れられないためです。
-
-
-Radial状態を前提にするテストは、Sceneを開いた直後に `RadialLoadedScenesScope.Enter(scene)` で切り替え、finallyで `Dispose` して標準へ戻します（`Omni.Manager.Tests`と`OmniVerification.Tests`に同じ補助があります）。切替はMaterialのShaderをその場で差し替えるため、戻さないと追跡中のMaterialがRadialのまま残ります。対象Sceneを渡し、テストランナーの既定Scene（Main CameraとDirectional Light）にRadialCameraを足してdirtyにしないようにします。
+Radial状態を前提にするテストは、Sceneを開いた直後に `RadialLoadedScenesScope.Enter(scene)` で切り替え、finallyで `Dispose` して標準へ戻します（共有のテスト補助asmdef `Omni.TestSupport`（`Assets/Omni/Development/Tests/EditMode/TestSupport/`）にあり、`Omni.Manager.Tests`と`OmniVerification.Tests`が参照します。同じ置き場に `SceneViewTestSupport.CaptureSceneView`／`Find<T>` もあります）。切替はMaterialのShaderをその場で差し替えるため、戻さないと追跡中のMaterialがRadialのまま残ります。対象Sceneを渡し、テストランナーの既定Scene（Main CameraとDirectional Light）にRadialCameraを足してdirtyにしないようにします。
 
 ## 配布物の書き出しと受入
 

@@ -10,6 +10,8 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
+using Omni.TestSupport;
+using static Omni.TestSupport.SceneViewTestSupport;
 
 namespace Omni.Verification.Tests
 {
