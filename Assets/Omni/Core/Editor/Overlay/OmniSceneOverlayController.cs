@@ -49,12 +49,23 @@ namespace Omni.Editor.Overlay
             State.ExploreFromSceneView = !useGameCamera;
         }
 
-        /// <summary>設定元カメラとの同期方法を切り替えます。</summary>
-        internal void SetSourceSyncMode(OmniSourceSyncMode value)
+        /// <summary>
+        /// 設定元カメラへの視点の追従を切り替えます。ONの間は毎フレーム視点が上書きされます。
+        /// </summary>
+        internal void SetFollowSourceCamera(bool value)
         {
             if (m_IsDisposed) return;
 
-            State.SourceSyncMode = value;
+            State.FollowSourceCamera = value;
+        }
+
+        /// <summary>目の位置を保ったまま、設定元カメラの向きと画角へ1回だけ合わせます。</summary>
+        internal void RequestRotationSync()
+        {
+            if (m_IsDisposed) return;
+
+            State.PendingRotationSync = true;
+            m_Repaint();
         }
 
         internal void SetOrthoLogGridEnabled(bool value)

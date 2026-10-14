@@ -1325,90 +1325,6 @@ namespace Omni.Logical
         }
 
         [Test]
-        public void SourceSyncModeRelative_MovesByReferenceDeltaAndKeepsEyeOffsetAndRotation()
-        {
-            CreateHiddenSceneView();
-            EnsureRadialViewportSupport();
-            Omni.Logical.SceneViewViewportController.ResolveRenderContext(m_SceneView.camera);
-
-            var referenceObject = new GameObject("SourceSyncModeRelative Test Reference Camera");
-            try
-            {
-                Camera referenceCamera = referenceObject.AddComponent<Camera>();
-                referenceObject.AddComponent<RadialCamera>();
-                var startPosition = new global::UnityEngine.Vector3(10f, 20f, 30f);
-                referenceObject.transform.SetPositionAndRotation(
-                    startPosition, global::UnityEngine.Quaternion.Euler(5f, 15f, 0f));
-
-                OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
-                viewState.UseGameCameraAsWarpCenter = true;
-                viewState.WarpCameraOverride = referenceCamera;
-
-                // XYZ視点ギズモで向きを変えたのと同じ状況。相対同期はこの向きを書き換えません。
-                global::UnityEngine.Quaternion manual = global::UnityEngine.Quaternion.Euler(0f, 90f, 0f);
-                m_SceneView.rotation = manual;
-                InvokeOnSceneGui(m_SceneView);
-                Assert.That(
-                    Omni.Logical.SceneViewViewportController.TryGetLogicalNavigationEye(
-                        m_SceneView, out Omni.Logical.Position3 eyeBefore),
-                    Is.True);
-
-                // 選択した最初のフレームは基準を取るだけで、Scene Viewは動きません。
-                viewState.SourceSyncMode = OmniSourceSyncMode.Relative;
-                InvokeOnSceneGui(m_SceneView);
-                Assert.That(
-                    Omni.Logical.SceneViewViewportController.TryGetLogicalNavigationEye(
-                        m_SceneView, out Omni.Logical.Position3 eyeSelected),
-                    Is.True);
-                Assert.That(
-                    global::UnityEngine.Vector3.Distance(ToVector3(eyeSelected), ToVector3(eyeBefore)),
-                    Is.LessThan(1e-3f),
-                    "相対同期を選んだだけで視点が動きました。");
-
-                // 設定元カメラが動いたら、同じ移動量だけScene Viewの位置が動きます。
-                var delta = new global::UnityEngine.Vector3(-50f, -15f, 40f);
-                referenceObject.transform.SetPositionAndRotation(
-                    startPosition + delta, global::UnityEngine.Quaternion.Euler(45f, 0f, 0f));
-                InvokeOnSceneGui(m_SceneView);
-
-                Assert.That(viewState.SourceSyncMode, Is.EqualTo(OmniSourceSyncMode.Relative), "同期モードは消費されません。");
-                Assert.That(
-                    global::UnityEngine.Quaternion.Angle(m_SceneView.rotation, manual), Is.LessThan(0.01f),
-                    "相対同期が向きを書き換えています。");
-                Assert.That(
-                    Omni.Logical.SceneViewViewportController.TryGetLogicalNavigationEye(
-                        m_SceneView, out Omni.Logical.Position3 eyeAfter),
-                    Is.True);
-                Assert.That(
-                    global::UnityEngine.Vector3.Distance(
-                        ToVector3(eyeAfter), ToVector3(eyeBefore) + delta),
-                    Is.LessThan(1e-3f),
-                    "設定元カメラの移動量だけ視点が動いていません。");
-
-                // 標準のMMB Panが動かしたpivotと、設定元カメラの移動が同じフレームに重なっても、
-                // どちらも失われません（相対追従がパンの未吸収差分を捨てない）。
-                var pan = new global::UnityEngine.Vector3(3f, 0f, 0f);
-                var delta2 = new global::UnityEngine.Vector3(0f, 7f, -11f);
-                m_SceneView.pivot += pan;
-                referenceObject.transform.position += delta2;
-                InvokeOnSceneGui(m_SceneView);
-                Assert.That(
-                    Omni.Logical.SceneViewViewportController.TryGetLogicalNavigationEye(
-                        m_SceneView, out Omni.Logical.Position3 eyePanned),
-                    Is.True);
-                Assert.That(
-                    global::UnityEngine.Vector3.Distance(
-                        ToVector3(eyePanned), ToVector3(eyeAfter) + pan + delta2),
-                    Is.LessThan(1e-2f),
-                    "相対同期がMMB Panの差分を捨てました。");
-            }
-            finally
-            {
-                Object.DestroyImmediate(referenceObject);
-            }
-        }
-
-        [Test]
         public void WheelAnchor_ApproachesSelectionBehindTheViewWithoutRotating()
         {
             // 選択対象がカメラの背後にあっても、ホイールは選択対象へ接近・離脱し、向きは変えない。
@@ -1475,54 +1391,49 @@ namespace Omni.Logical
         }
 
         [Test]
-        public void IsSourceSyncNavigationInput_CoversViewMovingInputOnly()
-        {
-            Assert.That(Omni.Logical.SceneViewViewportController.IsSourceSyncNavigationInput(
-                new Event { type = EventType.ScrollWheel }), Is.True);
-            Assert.That(Omni.Logical.SceneViewViewportController.IsSourceSyncNavigationInput(
-                new Event { type = EventType.MouseDown, button = 2 }), Is.True, "MMBパン");
-            Assert.That(Omni.Logical.SceneViewViewportController.IsSourceSyncNavigationInput(
-                new Event { type = EventType.MouseDrag, button = 1 }), Is.True, "RMB見回し・飛行");
-            Assert.That(Omni.Logical.SceneViewViewportController.IsSourceSyncNavigationInput(
-                new Event { type = EventType.MouseDown, button = 0, modifiers = EventModifiers.Alt }), Is.True,
-                "Alt+LMBオービット");
-            Assert.That(Omni.Logical.SceneViewViewportController.IsSourceSyncNavigationInput(
-                new Event { type = EventType.KeyDown, keyCode = KeyCode.F }), Is.True);
-
-            // 視点を動かさない入力（選択クリック、ツール切替キー）は止めない。
-            Assert.That(Omni.Logical.SceneViewViewportController.IsSourceSyncNavigationInput(
-                new Event { type = EventType.MouseDown, button = 0 }), Is.False);
-            Assert.That(Omni.Logical.SceneViewViewportController.IsSourceSyncNavigationInput(
-                new Event { type = EventType.KeyDown, keyCode = KeyCode.W }), Is.False);
-            Assert.That(Omni.Logical.SceneViewViewportController.IsSourceSyncNavigationInput(
-                new Event { type = EventType.MouseMove }), Is.False);
-        }
-
-        [Test]
-        public void SourceSyncLock_IsOnlyActiveForAbsoluteModeWithAResolvedReferenceCamera()
+        public void FollowSourceCamera_FollowsPositionOnlyAndKeepsManualRotation()
         {
             CreateHiddenSceneView();
             EnsureRadialViewportSupport();
-            var referenceObject = new GameObject("SourceSyncLock Test Reference Camera");
+            Omni.Logical.SceneViewViewportController.ResolveRenderContext(m_SceneView.camera);
+
+            var referenceObject = new GameObject("FollowSourceCamera Test Reference Camera");
             try
             {
                 Camera referenceCamera = referenceObject.AddComponent<Camera>();
                 referenceObject.AddComponent<RadialCamera>();
+                referenceObject.transform.SetPositionAndRotation(
+                    new global::UnityEngine.Vector3(10f, 20f, 30f),
+                    global::UnityEngine.Quaternion.Euler(5f, 15f, 0f));
+
                 OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
                 viewState.UseGameCameraAsWarpCenter = true;
                 viewState.WarpCameraOverride = referenceCamera;
 
-                viewState.SourceSyncMode = OmniSourceSyncMode.None;
-                Assert.That(viewState.IsSourceSyncLocked, Is.False);
-                viewState.SourceSyncMode = OmniSourceSyncMode.Relative;
-                Assert.That(viewState.IsSourceSyncLocked, Is.False, "相対同期では視点を動かせます。");
-                viewState.SourceSyncMode = OmniSourceSyncMode.Absolute;
-                Assert.That(viewState.IsSourceSyncLocked, Is.True, "絶対同期では視点が固定されます。");
-                Assert.That(OmniViewState.SourceSyncLockedMessage, Is.Not.Empty);
+                // XYZ視点ギズモで向きを変えたのと同じ状況。位置の追従はこの向きを書き換えません。
+                global::UnityEngine.Quaternion manual = global::UnityEngine.Quaternion.Euler(0f, 90f, 0f);
+                m_SceneView.rotation = manual;
+                viewState.FollowSourceCamera = true;
+                InvokeOnSceneGui(m_SceneView);
 
-                // 設定元カメラが無ければ同期自体が働かないので、固定もしない。
-                viewState.WarpCameraOverride = null;
-                Assert.That(viewState.IsSourceSyncLocked, Is.False);
+                // 設定元カメラが動いたら、次のフレームで目の位置だけが追従するはずです。
+                var movedPosition = new global::UnityEngine.Vector3(-40f, 5f, 70f);
+                referenceObject.transform.SetPositionAndRotation(
+                    movedPosition, global::UnityEngine.Quaternion.Euler(45f, 0f, 0f));
+                InvokeOnSceneGui(m_SceneView);
+
+                Assert.That(viewState.FollowSourceCamera, Is.True, "追従は消費されません。");
+                Assert.That(
+                    global::UnityEngine.Quaternion.Angle(m_SceneView.rotation, manual), Is.LessThan(0.01f),
+                    "位置の追従が向きを書き換えています。");
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryGetLogicalNavigationEye(
+                        m_SceneView, out Omni.Logical.Position3 eye),
+                    Is.True);
+                Assert.That(
+                    global::UnityEngine.Vector3.Distance(ToVector3(eye), movedPosition),
+                    Is.LessThan(1e-3f),
+                    "目の位置が設定元カメラへ追従していません。");
             }
             finally
             {
@@ -1531,44 +1442,45 @@ namespace Omni.Logical
         }
 
         [Test]
-        public void SourceSyncModeAbsolute_AlignsPositionAndRotationEveryFrame()
+        public void PendingRotationSync_AlignsRotationOnceAndKeepsEye()
         {
             CreateHiddenSceneView();
             EnsureRadialViewportSupport();
             Omni.Logical.SceneViewViewportController.ResolveRenderContext(m_SceneView.camera);
 
-            var referenceObject = new GameObject("SourceSyncModeAbsolute Test Reference Camera");
+            var referenceObject = new GameObject("PendingRotationSync Test Reference Camera");
             try
             {
                 Camera referenceCamera = referenceObject.AddComponent<Camera>();
                 referenceObject.AddComponent<RadialCamera>();
+                global::UnityEngine.Quaternion target = global::UnityEngine.Quaternion.Euler(20f, 60f, 0f);
                 referenceObject.transform.SetPositionAndRotation(
-                    new global::UnityEngine.Vector3(500f, 0f, 0f),
-                    global::UnityEngine.Quaternion.Euler(20f, 60f, 0f));
+                    new global::UnityEngine.Vector3(500f, 0f, 0f), target);
 
                 OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
                 viewState.UseGameCameraAsWarpCenter = true;
                 viewState.WarpCameraOverride = referenceCamera;
-                viewState.SourceSyncMode = OmniSourceSyncMode.Absolute;
+                InvokeOnSceneGui(m_SceneView);
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryGetLogicalNavigationEye(
+                        m_SceneView, out Omni.Logical.Position3 eyeBefore),
+                    Is.True);
+
+                viewState.PendingRotationSync = true;
                 InvokeOnSceneGui(m_SceneView);
 
-                // 1回で終わらず、設定元カメラが動くたびに位置と向きが追従します。
-                var movedPosition = new global::UnityEngine.Vector3(-40f, 5f, 70f);
-                global::UnityEngine.Quaternion target = global::UnityEngine.Quaternion.Euler(45f, 10f, 0f);
-                referenceObject.transform.SetPositionAndRotation(movedPosition, target);
-                InvokeOnSceneGui(m_SceneView);
-
-                Assert.That(viewState.SourceSyncMode, Is.EqualTo(OmniSourceSyncMode.Absolute));
+                Assert.That(viewState.PendingRotationSync, Is.False, "1回読んだら消費されるはずです。");
                 Assert.That(
                     global::UnityEngine.Quaternion.Angle(m_SceneView.rotation, target), Is.LessThan(0.01f));
                 Assert.That(
                     Omni.Logical.SceneViewViewportController.TryGetLogicalNavigationEye(
-                        m_SceneView, out Omni.Logical.Position3 eye),
+                        m_SceneView, out Omni.Logical.Position3 eyeAfter),
                     Is.True);
                 Assert.That(
-                    global::UnityEngine.Vector3.Distance(ToVector3(eye), movedPosition),
+                    global::UnityEngine.Vector3.Distance(
+                        ToVector3(eyeAfter), ToVector3(eyeBefore)),
                     Is.LessThan(1e-3f),
-                    "絶対同期で目の位置が設定元カメラへ合っていません。");
+                    "向きだけを合わせる操作で目の位置が動きました。");
             }
             finally
             {

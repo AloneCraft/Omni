@@ -3195,9 +3195,6 @@ msgstr "何かを選択している間、ホイール1ノッチで対象の表�
 msgid "Wheel Navigation"
 msgstr "ホイール"
 
-msgid "The Scene View is locked to the reference camera (Sync with Camera: Sync Absolute Position and Rotation), so it cannot be moved. To move the view, set Sync with Camera to No Sync or Sync Relative Position."
-msgstr "Scene Viewは設定元カメラに固定されているため(カメラと同期: 絶対位置と角度を同期)、動かせません。動かすには「カメラと同期」を「なし」か「相対位置を同期」にしてください。"
-
 msgid "Flight speed"
 msgstr "飛行速度"
 
@@ -3234,18 +3231,17 @@ msgstr "頂点数が多いため外接球で制限"
 msgid "the distance to the target's center"
 msgstr "選択対象の中心までの距離"
 
-msgid "Sync with Camera"
-msgstr "カメラと同期"
+msgid "Position Sync"
+msgstr "位置を同期"
 
-msgid "Sync Relative Position"
-msgstr "相対位置を同期"
+msgid "While checked, the Scene View's eye position follows the reference camera every frame (also while the camera moves in Play Mode). The orientation is not changed, so you can click the X/Y/Z axes of the view gizmo to see the warp from each direction."
+msgstr "チェック中は、Scene Viewの目の位置を毎フレーム設定元カメラの位置に合わせます(Play中にカメラが動いても追従します)。向きは変えないので、視点ギズモのX/Y/Z軸をクリックして各方向から変形を見られます。"
 
-msgid "Sync Absolute Position and Rotation"
-msgstr "絶対位置と角度を同期"
+msgid "Align Rotation"
+msgstr "向きを合わせる"
 
-msgid "None: the Scene View is not tied to the reference camera.\nSync Relative Position: keeps the Scene View where it is and moves it by the same amount whenever the reference camera moves (also in Play Mode), so you can watch the camera from outside. The orientation is not changed, so you can click the X/Y/Z axes of the view gizmo.\nSync Absolute Position and Rotation: every frame, sets the Scene View's position, orientation and vertical field of view to the reference camera's. If the reference camera uses part of a split screen, the horizontal framing will not match exactly. When it is Orthographic, only the position and orientation are aligned."
-msgstr "なし: Scene Viewを設定元カメラに連動させません。\n相対位置を同期: Scene Viewを今の位置のまま保ち、設定元カメラが動いた分だけ同じ量だけ動かします(Play中も追従)。カメラを外から客観的に見られます。向きは変えないので、視点ギズモのX/Y/Z軸をクリックできます。\n絶対位置と角度を同期: 毎フレーム、Scene Viewの位置・向き・垂直画角を設定元カメラに合わせます。設定元カメラが画面分割の一部を使う場合、横方向の写る範囲は完全には一致しません。Orthographicの場合は位置と向きだけを合わせます。"
-
+msgid "Aligns the Scene View's orientation and vertical field of view to the reference camera once, keeping the eye position.\nIf the reference camera uses part of a split screen, the aspect ratio differs from the Scene View window, so the horizontal framing will not match exactly (the vertical framing does match). When the reference camera is Orthographic, only the orientation is aligned."
+msgstr "目の位置を保ったまま、Scene Viewの向きと垂直画角を設定元カメラに1回だけ合わせます。\n設定元カメラが画面分割の一部を使う場合、縦横比がScene Viewと異なるため横方向の写る範囲は完全には一致しません(縦方向は一致します)。設定元カメラがOrthographicの場合は向きだけを合わせます。"
 msgid "Before Warp"
 msgstr "変形前"
 
@@ -4074,9 +4070,6 @@ msgstr "⚠ 「{0}」が標準マテリアルのため、遠くを正しく描�
 
 msgid "⚠ Waiting for the scene to update before the high-precision viewport can be used."
 msgstr "⚠ 高精度ビューポートを使う前のSceneの更新を待っています。"
-
-msgid "Switch in Omni Manager"
-msgstr "Omni Managerで切り替える"
 
 msgid "Opens Omni Manager and highlights the \"Logarithmic Rendering\" option to select."
 msgstr "Omni Managerを開き、選ぶ「対数レンダリング」を枠で示します。"

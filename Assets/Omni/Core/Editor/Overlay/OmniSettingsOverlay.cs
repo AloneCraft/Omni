@@ -303,9 +303,6 @@ namespace Omni.Editor.Overlay
                 "補助キーは未割当です。Edit > Shortcuts > Omni/Editing で、既存キーと重ならない組合せを設定できます。",
                 HelpBoxMessageType.Info);
             root.Add(shortcutNotice);
-            var syncLockNotice = new HelpBox(OmniViewState.SourceSyncLockedMessage, HelpBoxMessageType.Info);
-            syncLockNotice.style.display = DisplayStyle.None;
-            root.Add(syncLockNotice);
             var editingActions = new VisualElement { name = "OmniEditingActions" };
             var orbitRow = new VisualElement();
             orbitRow.style.flexDirection = FlexDirection.Row;
@@ -343,12 +340,10 @@ namespace Omni.Editor.Overlay
             {
                 editingScale.text = "編集尺度: " + OmniLengthFormat.FormatOverlay(Omni.Logical.SceneViewViewportController.GetEditingSize(targetSceneView));
                 editingScale.tooltip = "Fでフォーカス。補助ボタンで注視点を保った15°回転と一定倍率の接近ができます。";
-                bool sourceSyncLocked = state.IsSourceSyncLocked;
-                syncLockNotice.style.display = sourceSyncLocked ? DisplayStyle.Flex : DisplayStyle.None;
                 editingActions.SetEnabled(
-                    state.IsSelfCenteredRadialSceneViewActive && targetSceneView != null && !sourceSyncLocked);
+                    state.IsSelfCenteredRadialSceneViewActive && targetSceneView != null);
                 orbitRow.SetEnabled(targetSceneView != null && !targetSceneView.in2DMode && !targetSceneView.isRotationLocked);
-                restoreView.SetEnabled(!sourceSyncLocked && state.IsSelfCenteredRadialSceneViewActive &&
+                restoreView.SetEnabled(state.IsSelfCenteredRadialSceneViewActive &&
                     Omni.Logical.SceneViewViewportController.CanRestoreEditingView(targetSceneView));
             }
 

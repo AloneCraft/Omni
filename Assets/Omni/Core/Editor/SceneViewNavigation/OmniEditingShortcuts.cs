@@ -31,9 +31,6 @@ namespace Omni.Editor.SceneViewNavigation
         {
             if (view == null || !OmniViewStateRegistry.GetOrCreate(view).IsSelfCenteredRadialSceneViewActive)
                 return false;
-            // 設定元カメラへ絶対同期している間は視点が固定されるため、補助キー・ボタンも受け付けません。
-            if (OmniViewStateRegistry.GetOrCreate(view).IsSourceSyncLocked)
-                return false;
             switch (action)
             {
                 case "Focus": return Omni.Logical.SceneViewViewportController.FocusSelection(view);

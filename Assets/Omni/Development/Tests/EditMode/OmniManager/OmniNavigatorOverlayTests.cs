@@ -195,7 +195,9 @@ namespace Omni.Editor.Manager.Tests
                     Assert.That(details, Is.Not.Null);
                     Assert.That(viewpoint.parent, Is.SameAs(details));
                     Assert.That(details.Q<Toggle>(OmniSceneOverlay.ShowRadialDriverToggleName), Is.Not.Null);
-                    Assert.That(details.Q<DropdownField>(OmniSceneOverlay.SyncModeFieldName), Is.Not.Null);
+                    //カメラとの同期は位置（チェックボックス）と角度（ボタン）を同じ行に置きます。
+                    Assert.That(details.Q<Toggle>(OmniSceneOverlay.SyncToggleName), Is.Not.Null);
+                    Assert.That(details.Q<Button>(OmniSceneOverlay.SyncRotationButtonName), Is.Not.Null);
                     Assert.That(details.Q<EnumField>(OmniSceneOverlay.StandardDisplayModeFieldName), Is.Not.Null);
                     Assert.That(details.Q<EnumField>(OmniSceneOverlay.RadialDisplayModeFieldName), Is.Not.Null);
                     Assert.That(details.Q<Toggle>(OmniSceneOverlay.ConnectionWireToggleName), Is.Not.Null);

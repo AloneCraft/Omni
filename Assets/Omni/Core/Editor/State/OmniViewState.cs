@@ -10,14 +10,6 @@ using UnityEngine;
 namespace Omni.Editor.State
 {
 
-    /// <summary>Scene Viewを設定元カメラへ同期する方法です。</summary>
-    public enum OmniSourceSyncMode
-    {
-        None = 0,
-        Relative = 1,
-        Absolute = 2,
-    }
-
     /// <summary>
     /// 1つのScene Viewに属する表示状態です。RadialCamera選択と探索モードは
     /// Scene ViewのEntity IDごとにEditor Sessionへ保存します。
@@ -31,7 +23,8 @@ namespace Omni.Editor.State
         private ulong m_WarpCameraEntityId;
         private bool m_InitialRadialCameraSelectionCompleted;
         private bool m_PendingViewSync;
-        private OmniSourceSyncMode m_SourceSyncMode;
+        private bool m_FollowSourceCamera;
+        private bool m_PendingRotationSync;
         private const string ShowSafetyBoundaryFacesSessionSuffix = "ShowSafetyBoundaryFaces";
         private bool m_ShowSafetyBoundaryFaces;
 
@@ -90,56 +83,31 @@ namespace Omni.Editor.State
         public event Action Changed;
 
         /// <summary>
-        /// Scene Viewを設定元カメラへ同期する方法です。
-        /// <see cref="OmniSourceSyncMode.Relative"/>は設定元カメラの移動量だけScene Viewを動かし、
-        /// 向きと画角は変えません。<see cref="OmniSourceSyncMode.Absolute"/>は毎フレーム位置・向き・画角を
-        /// 設定元カメラへ合わせます。
+        /// ONの間、毎フレームScene Viewの目の位置だけを設定元カメラの位置へ合わせ続けます
+        /// （Play中にカメラが動いても追従します）。向きと画角は変えません。
         /// </summary>
         /// <remarks>
         /// 向きを毎フレーム合わせると、XYZ視点ギズモや手動オービットで向きを変えても
-        /// 1リペイントで戻されます（実機で確認済み）。向きを自由に変えたいときは
-        /// <see cref="OmniSourceSyncMode.Relative"/>を使います。
+        /// 1リペイントで戻されます（実機で確認済み）。位置だけを固定し、向きは
+        /// <see cref="PendingRotationSync"/>（「向きを合わせる」）で必要なときだけ合わせます。
         /// </remarks>
-        public OmniSourceSyncMode SourceSyncMode
+        public bool FollowSourceCamera
         {
-            get => m_SourceSyncMode;
-            set
-            {
-                if (m_SourceSyncMode != value)
-                {
-                    // 相対同期の基準は切替時に取り直します（選択した時点の位置関係を保つため）。
-                    LastSyncSourcePosition = null;
-                }
-
-                SetValue(ref m_SourceSyncMode, value);
-            }
+            get => m_FollowSourceCamera;
+            set => SetValue(ref m_FollowSourceCamera, value);
         }
 
         /// <summary>
-        /// 設定元カメラへ位置・向き・画角を毎フレーム合わせている間はtrueです。この間のScene Viewは
-        /// 設定元カメラに固定されるため、視点操作（パン・オービット・ホイール・飛行・見回し・F・補助ボタン）は
-        /// 受け付けません。基準カメラが解決できず同期が実際には働かないときはfalseです。
+        /// 次のScene View描画時に、目の位置を保ったまま基準カメラの向きと画角へ1回だけ合わせる
+        /// 一回限りのフラグです。「向きを合わせる」ボタンで立ちます。
+        /// UIの変更通知（<see cref="Changed"/>）とは無関係な内部シグナルなので、
+        /// あえて<see cref="SetValue{T}"/>を経由しません。
         /// </summary>
-        internal bool IsSourceSyncLocked =>
-            m_SourceSyncMode == OmniSourceSyncMode.Absolute &&
-            Omni.Logical.WarpCameraSelection.Resolve(this) != null;
-
-        /// <summary>固定中の案内を、この時刻（EditorApplication.timeSinceStartup）まで画面に出します。</summary>
-        internal double SourceSyncLockNoticeUntil { get; set; }
-
-        /// <summary>視点が固定されて動かせない理由を、利用者へ示す文言です。</summary>
-        internal static string SourceSyncLockedMessage =>
-            Omni.Localization.OmniL10n.Tr(
-                "The Scene View is locked to the reference camera (Sync with Camera: Sync Absolute " +
-                "Position and Rotation), so it cannot be moved. To move the view, set Sync with " +
-                "Camera to No Sync or Sync Relative Position.");
-
-        /// <summary>
-        /// 相対同期で、直前のフレームに観測した設定元カメラの論理位置です。
-        /// モード切替・設定元カメラの変更で破棄し、次のフレームで基準として取り直します。
-        /// 内部状態なので変更通知は出しません。
-        /// </summary>
-        internal Omni.Logical.Position3? LastSyncSourcePosition { get; set; }
+        internal bool PendingRotationSync
+        {
+            get => m_PendingRotationSync;
+            set => m_PendingRotationSync = value;
+        }
 
         /// <summary>
         /// 次のScene View描画時に、基準カメラへ位置・向き・画角を1回だけ合わせる内部フラグです（自動化入口用）。
@@ -199,7 +167,6 @@ namespace Omni.Editor.State
             set
             {
                 SetValue(ref m_WarpCameraOverride, value);
-                LastSyncSourcePosition = null;
                 m_WarpCameraGlobalId = value != null
                     ? GlobalObjectId.GetGlobalObjectIdSlow(value).ToString()
                     : string.Empty;
