@@ -4,6 +4,7 @@ using Omni.Localization;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace Omni.Editor.Manager
@@ -205,6 +206,22 @@ namespace Omni.Editor.Manager
                         }
                     }
                 }
+            }
+
+            // DecalProjectorはRendererではないため別に数えます。標準のDecal Graphは写像後の深度を物理深度として
+            // 扱い、Radialの画面で正しく描かれません（Rendererだけが対数版でもProjectorは標準のまま残り得る）。
+            foreach (DecalProjector projector in RadialSceneMaterialState.EnumerateDecalProjectors())
+            {
+                Material material = projector.material;
+                if (projector.GetComponentInParent<Omni.Logical.Transform>(true) == null ||
+                    material == null || material.shader == null ||
+                    RadialMaterialContract.DeclaresRadialTransform(material) ||
+                    OmniRadialExemptShaders.IsExempt(material.shader))
+                    continue;
+                count++;
+                if (s_Examples.Count < 10)
+                    s_Examples.Add(projector.gameObject.scene.name + ": " + GetHierarchyPath(projector.transform) +
+                        " (" + material.name + ", DecalProjector)");
             }
             return count;
         }

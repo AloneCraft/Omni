@@ -313,10 +313,10 @@ namespace Omni.Editor.Manager
         private const float HeaderPadding = 28f;
         private const float NoticeGutter = 4f;
         private const float NoticePanelMinWidth = 220f;
-        private const float NoticePanelMaxWidth = 380f;
+        private const float NoticePanelMaxWidth = 640f;
 
         /// <summary>通知パネルを下に置く（狭い幅の）ときの表示行数です。</summary>
-        private const int StackedNoticeRows = 4;
+        private const int StackedNoticeRows = 8;
 
         [NonSerialized]
         private List<OmniManagerNotice> m_Notices;
@@ -568,9 +568,16 @@ namespace Omni.Editor.Manager
             using (new EditorGUILayout.HorizontalScope())
             {
                 GUILayout.Label(NoticeIcon(notice.Severity), GUILayout.Width(18f), GUILayout.Height(16f));
-                EditorGUILayout.LabelField(
-                    new GUIContent(notice.Text, notice.Tooltip ?? notice.Text),
-                    EditorStyles.wordWrappedMiniLabel);
+                // 通知は利用者がコピーして共有できるよう、選択可能なラベルで出します。
+                // SelectableLabelは自動で高さを決めないため、本文の幅から折り返し後の高さを求めます。
+                GUIStyle textStyle = EditorStyles.wordWrappedMiniLabel;
+                float actionWidth = notice.Action != null
+                    ? EditorStyles.miniButton.CalcSize(new GUIContent(notice.ActionLabel)).x + 8f
+                    : 0f;
+                float textWidth = Mathf.Max(60f, m_NoticeTextWidth - 22f - actionWidth);
+                EditorGUILayout.SelectableLabel(
+                    notice.Text, textStyle,
+                    GUILayout.Height(textStyle.CalcHeight(new GUIContent(notice.Text), textWidth)));
                 if (notice.Action != null && GUILayout.Button(
                         notice.ActionLabel, EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
                 {
