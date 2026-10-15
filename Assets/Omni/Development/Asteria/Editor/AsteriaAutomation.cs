@@ -78,6 +78,8 @@ namespace Omni.Asteria.Editor{
                 if(text.StartsWith("story:",StringComparison.Ordinal)){Write("OK\n"+Story(text.Substring(6)));return;}
                 if(text.StartsWith("narration:",StringComparison.Ordinal)){Write("OK\n"+Narrate(text.Substring(10)));return;}
                 if(text.StartsWith("ship:",StringComparison.Ordinal)){Write("OK\n"+PlaceBesideShip(text.Substring(5)));return;}
+                if(text.StartsWith("ringdetail:",StringComparison.Ordinal)){Write("OK\n"+RingDetail(text.Substring(11)));return;}
+                if(text.StartsWith("citydetail:",StringComparison.Ordinal)){Write("OK\n"+CityDetail(text.Substring(11)));return;}
                 if(text.StartsWith("walkway:",StringComparison.Ordinal)){
                     AsteriaFreeCamera freeWalk=UnityEngine.Object.FindAnyObjectByType<AsteriaFreeCamera>();
                     if(!EditorApplication.isPlaying||freeWalk==null||freeWalk.Model==null){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
@@ -294,10 +296,13 @@ namespace Omni.Asteria.Editor{
                 if(relayStatus!=null){b.AppendLine(FormattableString.Invariant($"relay registered={relayStatus.Registered} beamLength={relayStatus.BeamLength:0}m plate={relayStatus.PlateSize:0}m"));}
                 AsteriaColonyShip shipStatus=UnityEngine.Object.FindAnyObjectByType<AsteriaColonyShip>();
                 if(shipStatus!=null){b.AppendLine(FormattableString.Invariant($"ship level={shipStatus.CurrentLevel} pixels={shipStatus.LastPixels:0.#} triangles={shipStatus.TriangleCount}"));}
+                AsteriaRingDetail ringDetailStatus=UnityEngine.Object.FindAnyObjectByType<AsteriaRingDetail>();
+                if(ringDetailStatus!=null){b.AppendLine(RingDetailStatus(ringDetailStatus));}
                 AsteriaGroundScatter scatterStatus=UnityEngine.Object.FindAnyObjectByType<AsteriaGroundScatter>();
                 if(scatterStatus!=null){b.AppendLine(FormattableString.Invariant($"scatter range={scatterStatus.BuildRange:0}m tiles={scatterStatus.TileCount} pending={scatterStatus.PendingCount} vertices={scatterStatus.VertexCount} lastBuildMs={scatterStatus.LastBuildMilliseconds:0.0}"));}
                 if(layered!=null){b.AppendLine(FormattableString.Invariant($"layered tiles={layered.TileCount} pending={layered.PendingCount} vertices={layered.VertexCount} lastBuildMs={layered.LastBuildMilliseconds:0.0}"));}
                 AsteriaCity city=UnityEngine.Object.FindAnyObjectByType<AsteriaCity>();
+                if(city!=null){b.AppendLine(CityDetailStatus(city));}
                 if(city!=null){b.AppendLine(FormattableString.Invariant($"city blocks={city.BlockCount} buildings={city.BuildingCount} planMs={city.PlanMilliseconds:0} rasterMs={city.RasterMilliseconds:0} region={city.RegionProgress:P0}/{city.RegionMilliseconds:0}ms tiles={city.TileCount} pending={city.PendingCount} vertices={city.VertexCount} lastBuildMs={city.LastBuildMilliseconds:0.0} heroGround={city.HeroGround:0.0}"));}
                 AsteriaShading shading=UnityEngine.Object.FindAnyObjectByType<AsteriaShading>();
                 if(shading!=null){
@@ -557,6 +562,78 @@ namespace Omni.Asteria.Editor{
             if(p.Length==4){camera.fieldOfView=(float)Number(p[3]);}
             UnityEngine.Object.FindAnyObjectByType<AsteriaFreeCamera>()?.Release();
             return FormattableString.Invariant($"ship distance={distance:0.#}m level={ship.CurrentLevel} pixels={ship.LastPixels:0.#} triangles={ship.TriangleCount}");
+        }
+
+        /// <summary>
+        /// リングの詳細の操作（ringdetail:on / off = 詳細の有効・無効、ringdetail:status = 状態、
+        /// ringdetail:&lt;距離 m&gt;:&lt;方位°&gt;:&lt;仰角°&gt;[:&lt;視野角°&gt;] = 試験の中央の区画のそばへカメラを置き、区画を見る）。Play 中だけ。
+        /// 区画の局所座標は X = 接線、Y = リングの面の法線、Z = 外向き。方位は +Z から +X へ、仰角は面から法線の側へ測る。置いたあとの撮影は snap:&lt;名前&gt;。
+        /// </summary>
+        private static string RingDetail(string argument){
+            if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
+            AsteriaRingDetail detail=UnityEngine.Object.FindAnyObjectByType<AsteriaRingDetail>();
+            if(detail==null){throw new InvalidOperationException("AsteriaRingDetail がありません。build を実行してください。");}
+            if(argument=="on"||argument=="off"){detail.DetailEnabled=argument=="on";detail.ResetFrameStatistics();}
+            else if(argument=="reset"){detail.ResetFrameStatistics();}
+            else if(argument!="status"){
+                string[] p=argument.Split(':');
+                if(p.Length<3||p.Length>4){throw new ArgumentException("ringdetail:<距離 m>:<方位°>:<仰角°>[:<視野角°>] の形式で指定します: "+argument);}
+                double distance=Number(p[0]),azimuth=Number(p[1])*Math.PI/180,elevation=Number(p[2])*Math.PI/180;
+                if(!detail.TryGetTileFrame(AsteriaRingDetail.TrialBays.Length/2,out AsteriaRingPiece frame)){throw new InvalidOperationException("リングの詳細の区画がありません。");}
+                Camera camera=FindCamera(out L.Transform pose);
+                var forward=new Vector3((float)frame.RadialX,(float)frame.RadialY,(float)frame.RadialZ);
+                var up=new Vector3((float)frame.NormalX,(float)frame.NormalY,(float)frame.NormalZ);
+                Quaternion tile=Quaternion.LookRotation(forward,up);
+                var offset=new Vector3((float)(Math.Cos(elevation)*Math.Sin(azimuth)),(float)Math.Sin(elevation),(float)(Math.Cos(elevation)*Math.Cos(azimuth)));
+                Vector3 world=tile*offset;
+                if(!AsteriaMath.TryGetWorldPosition(detail.transform,out L.Position3 origin)||!AsteriaMath.TryGetWorldPosition(detail.transform.parent,out L.Position3 parentPosition)||
+                   !AsteriaMath.TryDifference(origin,parentPosition,out double ox,out double oy,out double oz)){throw new InvalidOperationException("リングの詳細の位置を求められません。");}
+                pose.LocalPosition=AsteriaMath.Vector(ox+frame.X+world.x*distance,oy+frame.Y+world.y*distance,oz+frame.Z+world.z*distance);
+                pose.LocalRotation=AsteriaMath.Rotation(Quaternion.LookRotation(-world,tile*Vector3.up));
+                pose.SyncUnityTransform();
+                if(p.Length==4){camera.fieldOfView=(float)Number(p[3]);}
+                UnityEngine.Object.FindAnyObjectByType<AsteriaFreeCamera>()?.Release();
+                detail.ResetFrameStatistics();
+            }
+            return RingDetailStatus(detail);
+        }
+
+        /// <summary>都市の詳細の操作（citydetail:on / off = 有効・無効、citydetail:status = 状態）。Play 中だけ。カメラは view: や walkway: で置く（名所の塔のある区画が試験の区画）。</summary>
+        private static string CityDetail(string argument){
+            if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
+            AsteriaCity city=UnityEngine.Object.FindAnyObjectByType<AsteriaCity>();
+            if(city==null){throw new InvalidOperationException("AsteriaCity がありません。build を実行してください。");}
+            if(argument=="on"||argument=="off"){city.DetailEnabled=argument=="on";}
+            else if(argument!="status"){
+                string[] p=argument.Split(':');
+                if(p.Length<3||p.Length>4){throw new ArgumentException("citydetail:on / off / status、または citydetail:<距離 m>:<方位°>:<仰角°>[:<視野角°>] です: "+argument);}
+                double distance=Number(p[0]),azimuth=Number(p[1])*Math.PI/180,elevation=Number(p[2])*Math.PI/180;
+                if(!city.TryGetDetailFrame(out AsteriaLocalFrame frame)){throw new InvalidOperationException("都市の詳細の区画がありません。");}
+                Camera camera=FindCamera(out L.Transform pose);
+                // 区画の局所座標（X 東・Y 上・Z 北）。方位は北から東へ、仰角は水平から上へ。区画の中心の地面から 25 m 上の点を見る
+                Quaternion tile=frame.Rotation;
+                Vector3 up=tile*Vector3.up;
+                var offset=new Vector3((float)(Math.Cos(elevation)*Math.Sin(azimuth)),(float)Math.Sin(elevation),(float)(Math.Cos(elevation)*Math.Cos(azimuth)));
+                Vector3 world=tile*offset;
+                Vector3 target=up*25f;
+                if(!AsteriaMath.TryGetWorldPosition(city.transform,out L.Position3 origin)||!AsteriaMath.TryGetWorldPosition(city.transform.parent,out L.Position3 parentPosition)||
+                   !AsteriaMath.TryDifference(origin,parentPosition,out double ox,out double oy,out double oz)){throw new InvalidOperationException("都市の位置を求められません。");}
+                pose.LocalPosition=AsteriaMath.Vector(ox+frame.X+target.x+world.x*distance,oy+frame.Y+target.y+world.y*distance,oz+frame.Z+target.z+world.z*distance);
+                pose.LocalRotation=AsteriaMath.Rotation(Quaternion.LookRotation(-world,up));
+                pose.SyncUnityTransform();
+                if(p.Length==4){camera.fieldOfView=(float)Number(p[3]);}
+                UnityEngine.Object.FindAnyObjectByType<AsteriaFreeCamera>()?.Release();
+            }
+            return CityDetailStatus(city);
+        }
+
+        private static string CityDetailStatus(AsteriaCity city)=>FormattableString.Invariant(
+            $"citydetail enabled={city.DetailEnabled} shown={city.DetailShown} triangles={city.DetailTriangles} buildMs(last/total/calls)={city.DetailBuildMilliseconds:0.0}/{city.DetailTotalBuildMilliseconds:0.0}/{city.DetailPrepareCalls} pixels={city.DetailPixels:0} (enter={AsteriaCity.DetailEnterPixels:0}) nearGate={city.NearGate} baseTiles={city.TileCount}");
+
+        private static string RingDetailStatus(AsteriaRingDetail detail){
+            var f=detail.FrameStatistics();
+            return FormattableString.Invariant(
+                $"ringdetail enabled={detail.DetailEnabled} tiles={detail.TileCount} shown={detail.ShownCount} triangles={detail.TriangleCount} resident={detail.ResidentBytes}B buildMs={detail.LastBuildMilliseconds:0.0} pixels={detail.NearestPixels:0.#} (enter={AsteriaRingDetail.EnterPixels:0}) frames={f.Count} mean={f.Mean:0.00}ms p95={f.P95:0.00}ms p99={f.P99:0.00}ms max={f.Max:0.00}ms");
         }
 
         /// <summary>
