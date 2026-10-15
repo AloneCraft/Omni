@@ -34,7 +34,7 @@
 | M3 | 近景（1,000 km → 地上）: 都市の区画 LOD、峡谷、中央都市区、自由カメラ | QG3 |
 | M4 | 到着: 移民船、スウォーム、ビーム、衛星の低空通過 | QG4 |
 | M5 | 物語: 台本、字幕、HUD、音声、BGM、エンディング | QG5 |
-| M6 | Windows D3D12 と WebGPU の Player の受入、登録、文書 | QG6 |
+| M6 | Windows D3D12 と WebGPU の Player の受入、登録、文書 | QG6（WebGPU は 27.4 MB で通しの確認済み。`AsteriaVirtualObject.md` の「WebGPU 版」） |
 
 QG0 と QG1 は 2026-10-04 に済んだ。M3 の途中で世界を作り直したので、R と V を挟んでから M3 の残り（空中通路、自由カメラ）へ戻る（2026-10-06 のユーザー判断）。
 
