@@ -13,10 +13,10 @@ namespace Omni.Asteria{
     [DisallowMultipleComponent]
     [RequireComponent(typeof(L.Transform))]
     public sealed class AsteriaLayeredCity:MonoBehaviour,IRadialBatchMaterialDependencyProvider{
-        /// <summary>区画を作る範囲（平面上のカメラからの距離、m）と、片付ける距離（作り直しを繰り返さないよう広くする）。</summary>
-        public const double BuildRange=10000,ReleaseRange=12000;
+        /// <summary>区画を作る範囲（平面上のカメラからの距離、m）と、片付ける距離（作り直しを繰り返さないよう広くする）の基準の値。視野角 70°・画面の高さ 1080 画素の値で、実際の範囲は AsteriaViewScale の倍率を掛ける。</summary>
+        public const double ReferenceBuildRange=10000,ReferenceReleaseRange=12000;
         /// <summary>区画を作るカメラの高さの上限（m）。これより高いと板の高さ（500 m）の視差は小さく、地表のシェーダーの模様に任せます。</summary>
-        public const double MaximumViewerAltitude=20000;
+        public const double ReferenceMaximumViewerAltitude=20000;
         /// <summary>1 フレームに作る区画の数。</summary>
         public const int TilesPerFrame=1;
 
@@ -27,6 +27,7 @@ namespace Omni.Asteria{
         [SerializeField]private Material m_Material;
         [SerializeField]private L.Transform m_Viewer;
 
+        private Camera m_ViewerCamera;
         private AsteriaLayeredCityModel m_Model;
         private AsteriaTileSet m_Tiles;
         private Texture2D m_Mask;
@@ -63,6 +64,7 @@ namespace Omni.Asteria{
             }
             this.m_Model=new AsteriaLayeredCityModel(this.m_Shading.World,new AsteriaHeightSource(this.m_Shading.World,this.m_Shading.Layout));
             this.m_Tiles=new AsteriaTileSet(this.transform,"LayeredTile",this.m_Material);
+            this.m_ViewerCamera=this.m_Viewer.GetComponent<Camera>();
             int n=2*this.m_Model.TileRange;
             this.m_Mask=new Texture2D(n,n,TextureFormat.R8,false,true){name="AsteriaLayeredTiles",hideFlags=HideFlags.DontSave,filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp};
             this.m_Mask.SetPixelData(new byte[n*n],0);
@@ -74,7 +76,9 @@ namespace Omni.Asteria{
         private void Update(){
             if(this.m_Model==null){return;}
             this.m_Tiles.Flush(false);
-            bool near=this.TryViewer(out double vx,out double vy,out double altitude)&&altitude<=MaximumViewerAltitude;
+            double scale=AsteriaViewScale.Factor(this.m_ViewerCamera);
+            double BuildRange=ReferenceBuildRange*scale,ReleaseRange=ReferenceReleaseRange*scale;
+            bool near=this.TryViewer(out double vx,out double vy,out double altitude)&&altitude<=ReferenceMaximumViewerAltitude*scale;
             this.m_Wanted.Clear();
             this.m_Release.Clear();
             int range=this.m_Model.TileRange;

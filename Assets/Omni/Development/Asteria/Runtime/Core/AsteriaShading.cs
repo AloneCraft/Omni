@@ -36,6 +36,7 @@ namespace Omni.Asteria{
         private static readonly int DistrictsId=Shader.PropertyToID("_AsteriaDistricts");
         private static readonly int CameraBodiesId=Shader.PropertyToID("_AsteriaCameraBodies");
         private static readonly int CameraAltitudeId=Shader.PropertyToID("_AsteriaCameraAltitude");
+        private static readonly int NearOffsetId=Shader.PropertyToID("_AsteriaNearOffset");
         private static readonly int CityAwakeId=Shader.PropertyToID("_AsteriaCityAwake");
         private static readonly int SkyRotationId=Shader.PropertyToID("_AsteriaSkyRotation");
         private static readonly int BlackHoleLightId=Shader.PropertyToID("_AsteriaBlackHoleLight");
@@ -48,6 +49,12 @@ namespace Omni.Asteria{
         [SerializeField]private Transform m_Planet;
         /// <summary>衛星の中心（寸法表の moons の順。天体の番号 1, 2, …）。</summary>
         [SerializeField]private Transform[] m_Moons=Array.Empty<Transform>();
+
+        /// <summary>惑星（天体 0）の Transform。</summary>
+        public Transform PlanetTransform=>this.m_Planet;
+        /// <summary>衛星の数と、index 番目の衛星（0 = イシュア、1 = ノクティス）の Transform。</summary>
+        public int MoonCount=>this.m_Moons.Length;
+        public Transform MoonTransform(int index)=>index>=0&&index<this.m_Moons.Length?this.m_Moons[index]:null;
         /// <summary>
         /// 主星が真上にある地点（緯度・経度、度）。時刻の状態はこれだけで、経度から自転の回転（時角）が決まり、主星・ブラックホール・星空が一緒に回ります（<see cref="AsteriaCelestial"/>）。
         /// 既定 (5, −40) は、デモの日（主星の赤緯 +5°）の名所の塔の 14:43。物語の時刻からの計算は M5 で置き換えます。
@@ -271,6 +278,7 @@ namespace Omni.Asteria{
         private void OnDisable(){
             RenderPipelineManager.beginCameraRendering-=this.BeginCamera;
             Shader.SetGlobalVector(CameraPlanetId,Vector4.zero);
+            Shader.SetGlobalVector(NearOffsetId,Vector4.zero);
             Array.Clear(this.cameraBodies,0,this.cameraBodies.Length);
             Shader.SetGlobalVectorArray(CameraBodiesId,this.cameraBodies);
             // ブラックホールの光を消し、空の回転を戻す（他の Scene の Asteria のシェーダーに古い値を残さない）
@@ -492,11 +500,18 @@ namespace Omni.Asteria{
 
         /// <param name="distance">カメラと天体の中心の距離（m、倍精度）。求められなければ NaN。</param>
         private static Vector4 Relative(L.Position3 eye,Transform body,out double distance){
+            return Relative(eye,body,out distance,out _);
+        }
+
+        /// <param name="exact">倍精度の差（x、y、z）と有効かどうか。求められなければ有効でない。</param>
+        private static Vector4 Relative(L.Position3 eye,Transform body,out double distance,out (double x,double y,double z,bool valid) exact){
             if(body!=null&&AsteriaMath.TryGetWorldPosition(body,out L.Position3 center)&&AsteriaMath.TryDifference(eye,center,out double x,out double y,out double z)){
                 distance=Math.Sqrt(x*x+y*y+z*z);
+                exact=(x,y,z,true);
                 return new Vector4((float)x,(float)y,(float)z,1);
             }
             distance=double.NaN;
+            exact=default;
             return Vector4.zero;
         }
 
@@ -624,8 +639,11 @@ namespace Omni.Asteria{
             // カメラから各天体の中心への差（倍精度の Logical の差を float へ）。天体の近くでは小さな値になり、模様の位置が正確です。
             Array.Clear(this.cameraBodies,0,this.cameraBodies.Length);
             double altitude=0;
+            var nearOffset=Vector4.zero;
             if(AsteriaMath.TryGetEye(camera,out L.Position3 eye)){
-                this.cameraBodies[0]=Relative(eye,this.m_Planet,out double distance);
+                this.cameraBodies[0]=Relative(eye,this.m_Planet,out double distance,out var exact);
+                // 地面の近接の細部の位置: カメラの惑星座標を周期で割った余り（倍精度で求めてから float へ）
+                if(exact.valid){nearOffset=new Vector4((float)AsteriaNearDetail.Offset(exact.x),(float)AsteriaNearDetail.Offset(exact.y),(float)AsteriaNearDetail.Offset(exact.z),(float)AsteriaNearDetail.Period);}
                 if(double.IsFinite(distance)){altitude=distance-this.layout.Radius;}
                 for(int i=0;i<this.m_Moons.Length&&i+1<MaxBodies;i++){this.cameraBodies[i+1]=Relative(eye,this.m_Moons[i]);}
                 if(camera.cameraType==CameraType.Game||camera.cameraType==CameraType.SceneView){
@@ -637,6 +655,7 @@ namespace Omni.Asteria{
             Shader.SetGlobalVectorArray(CameraBodiesId,this.cameraBodies);
             // 地表の模様の高さ（AsteriaPlanetAltitude）の基準。倍精度の差から求めるので、地上でも mm の精度です。
             Shader.SetGlobalVector(CameraAltitudeId,new Vector4((float)altitude,0,0,0));
+            Shader.SetGlobalVector(NearOffsetId,nearOffset);
         }
     }
 }

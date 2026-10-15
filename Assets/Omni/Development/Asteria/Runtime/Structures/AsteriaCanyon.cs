@@ -35,6 +35,7 @@ namespace Omni.Asteria{
             public readonly List<int> Wanted=new();
         }
 
+        private Camera m_ViewerCamera;
         private AsteriaCanyonModel m_Model;
         private readonly Layer m_Terraces=new(){Name="CanyonTerraces",BuildRange=60000,ReleaseRange=66000,MaximumDistance=80000,MaximumAltitude=150000,Terrace=true};
         private readonly Layer m_Structures=new(){Name="CanyonStructures",BuildRange=30000,ReleaseRange=34000,MaximumDistance=40000,MaximumAltitude=60000};
@@ -72,6 +73,7 @@ namespace Omni.Asteria{
             this.m_Model=new AsteriaCanyonModel(this.m_Shading.World,this.m_Shading.Layout,new AsteriaHeightSource(this.m_Shading.World,this.m_Shading.Layout));
             this.m_Terraces.Tiles=new AsteriaTileSet(this.transform,this.m_Terraces.Name,this.m_TerraceMaterial);
             this.m_Structures.Tiles=new AsteriaTileSet(this.transform,this.m_Structures.Name,this.m_Material);
+            this.m_ViewerCamera=this.m_Viewer.GetComponent<Camera>();
         }
 
         private void Update(){
@@ -79,8 +81,9 @@ namespace Omni.Asteria{
             this.m_Terraces.Tiles.Flush(false);
             this.m_Structures.Tiles.Flush(false);
             bool located=this.TryViewer(out double along,out double distance,out double altitude);
-            this.Plan(this.m_Terraces,located,along,distance,altitude);
-            this.Plan(this.m_Structures,located,along,distance,altitude);
+            double scale=AsteriaViewScale.Factor(this.m_ViewerCamera);
+            this.Plan(this.m_Terraces,located,along,distance,altitude,scale);
+            this.Plan(this.m_Structures,located,along,distance,altitude,scale);
             int built=0;
             while(built<SegmentsPerFrame){
                 // 段と建物のうち、カメラに近い区間から（同じ距離なら段を先に）
@@ -97,18 +100,20 @@ namespace Omni.Asteria{
         }
 
         /// <summary>層の作る区間（カメラに近い順）と片付ける区間を決め、片付けます。</summary>
-        private void Plan(Layer layer,bool located,double along,double distance,double altitude){
+        private void Plan(Layer layer,bool located,double along,double distance,double altitude,double scale){
             layer.Wanted.Clear();
-            bool near=located&&distance<=layer.MaximumDistance&&altitude<=layer.MaximumAltitude;
+            // 範囲は視野角 70°・画面の高さ 1080 画素の基準の値に、AsteriaViewScale の倍率を掛けたもの
+            double buildRange=layer.BuildRange*scale,releaseRange=layer.ReleaseRange*scale;
+            bool near=located&&distance<=layer.MaximumDistance*scale&&altitude<=layer.MaximumAltitude*scale;
             if(near){
-                int first=Math.Max(0,(int)Math.Floor((along-layer.BuildRange)/AsteriaCanyonModel.SegmentLength));
-                int last=Math.Min(this.m_Model.SegmentCount-1,(int)Math.Floor((along+layer.BuildRange)/AsteriaCanyonModel.SegmentLength));
+                int first=Math.Max(0,(int)Math.Floor((along-buildRange)/AsteriaCanyonModel.SegmentLength));
+                int last=Math.Min(this.m_Model.SegmentCount-1,(int)Math.Floor((along+buildRange)/AsteriaCanyonModel.SegmentLength));
                 for(int i=first;i<=last;i++){if(!layer.Tiles.Contains(i)){layer.Wanted.Add(i);}}
                 layer.Wanted.Sort((a,b)=>Math.Abs(Center(a)-along).CompareTo(Math.Abs(Center(b)-along)));
             }
             this.m_Release.Clear();
             foreach(long key in layer.Tiles.Keys){
-                if(!near||Math.Abs(Center((int)key)-along)>layer.ReleaseRange){this.m_Release.Add(key);}
+                if(!near||Math.Abs(Center((int)key)-along)>releaseRange){this.m_Release.Add(key);}
             }
             foreach(long key in this.m_Release){layer.Tiles.Release(key);}
         }

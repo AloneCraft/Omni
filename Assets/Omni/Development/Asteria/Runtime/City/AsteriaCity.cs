@@ -18,9 +18,9 @@ namespace Omni.Asteria{
     [RequireComponent(typeof(L.Transform))]
     public sealed class AsteriaCity:MonoBehaviour,IRadialBatchMaterialDependencyProvider{
         /// <summary>区画を作る範囲（平面上のカメラからの距離、m）と、片付ける距離。</summary>
-        public const double BuildRange=14000,ReleaseRange=16000;
+        public const double ReferenceBuildRange=14000,ReferenceReleaseRange=16000;
         /// <summary>区画を作るカメラの高さの上限（m）。</summary>
-        public const double MaximumViewerAltitude=30000;
+        public const double ReferenceMaximumViewerAltitude=30000;
         /// <summary>1 フレームに作る区画の数。</summary>
         public const int TilesPerFrame=1;
 
@@ -45,6 +45,7 @@ namespace Omni.Asteria{
         [SerializeField]private Material m_Material;
         [SerializeField]private L.Transform m_Viewer;
 
+        private Camera m_ViewerCamera;
         private AsteriaCityModel m_Model;
         private AsteriaTileSet m_Tiles;
         private HashSet<long> m_Planned;
@@ -95,6 +96,7 @@ namespace Omni.Asteria{
                 this.enabled=false;
                 return;
             }
+            this.m_ViewerCamera=this.m_Viewer.GetComponent<Camera>();
             AsteriaWorld world=this.m_Shading.World;
             AsteriaNode demo=world.Node("city","plan","demo");
             double[] center=demo.Numbers("center");
@@ -186,7 +188,9 @@ namespace Omni.Asteria{
             if(this.m_Model==null){return;}
             this.StepRegion();
             this.m_Tiles.Flush(false);
-            bool near=this.TryViewer(out double vx,out double vy,out double altitude)&&altitude<=MaximumViewerAltitude;
+            double scale=AsteriaViewScale.Factor(this.m_ViewerCamera);
+            double BuildRange=ReferenceBuildRange*scale,ReleaseRange=ReferenceReleaseRange*scale;
+            bool near=this.TryViewer(out double vx,out double vy,out double altitude)&&altitude<=ReferenceMaximumViewerAltitude*scale;
             this.m_Wanted.Clear();
             this.m_Release.Clear();
             if(near){
