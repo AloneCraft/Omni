@@ -55,6 +55,8 @@ namespace Omni.Asteria{
         public readonly AsteriaCityDistricts Districts;
         public readonly AsteriaCityBlocks Blocks;
         private readonly Dictionary<long,List<int>> buildingsByTile=new Dictionary<long,List<int>>();
+        /// <summary>建物のある区画の番号（<see cref="FromKey"/> で ix・iy に戻す）。全体適用の見積もりに使う。</summary>
+        public IReadOnlyCollection<long> BuildingTileKeys=>this.buildingsByTile.Keys;
         private readonly Dictionary<long,List<int>> blocksByTile=new Dictionary<long,List<int>>();
         private readonly Dictionary<long,List<CityStrip>> stripsByTile=new Dictionary<long,List<CityStrip>>();
         // 路地の狭さを求める箱の索引（建物 i の箱は boxStart[i] から、形状文法の展開と同じ順）
