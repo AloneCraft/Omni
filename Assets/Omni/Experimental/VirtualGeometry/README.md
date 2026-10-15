@@ -10,6 +10,7 @@
   - `World/`: Cell の選択（`PlanetCellSelector`）、Cell の中心の Logical 精度の値（`PlanetCellFrame`）、Layer の基底（`PlanetLayerSource`）、平面の地形（`PlanarTerrainSource`）
   - `Omni/`: Omni の Logical 座標への配置と Radial の cull（`OmniPlanetPlacement`、`OmniRadialCull`）
   - `Resources/`: compute と HLSL（`Resources.Load` で読む）
+- `Runtime/VirtualObject/`（`Omni.VirtualObject`）: Virtual Object の表現の選択器（`VirtualObjectSelector`）。画面上の大きさ（画素）で表現の段を選び、ヒステリシスと準備待ちを持つ。Asteria のデモ（`Docs/Plans/AsteriaVirtualObject.md`）で作り、2026-10-15 に VG へ移した。VG の `PlanetCellSelector` との統合（同じ画面誤差の式）は未。
 - `Shaders/`: VG の pass の頂点入力（`VirtualGeometryVertexInput.hlsl`）、間接描画と cull の共通部
 - `Editor/`（`Omni.Experimental.VirtualGeometry.Editor`）: `.vgshader`（元の shader に VG の pass を足した shader）の変換、Renderer への Feature の追加
 

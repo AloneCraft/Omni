@@ -5,6 +5,7 @@
     "Omni.Asteria.Runtime",
     "Omni.Asteria.Editor",
     "Omni.PlanetSurface.Runtime",
+    "Omni.Experimental.VirtualGeometry.Runtime",
     "Radial.Runtime",
     "Omni.Editor",
     "Omni.Manager",

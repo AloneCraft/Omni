@@ -390,7 +390,8 @@ namespace VirtualGeometry.World{
             float arc=this.QuadArc(level);
             if(view.Orthographic){return arc*view.MaximumScale*view.ProjectionScale;}
             float distance=Mathf.Max(view.NearPlane,center.magnitude*view.MaximumScale-radius*view.MaximumScale);
-            return arc*view.MaximumScale*view.ProjectionScale/distance;
+            // VO の選択（VirtualObjectSelector）と同じ尺度の式を使う（画面上の大きさ = 長さ × 射影の倍率 ÷ 距離）
+            return global::Omni.VirtualObject.VirtualObjectSelector.LinearScreenSize(arc*view.MaximumScale,distance,view.ProjectionScale);
         }
 
         /// <summary>視錐台の外、または惑星の地平線の向こうにあるか。center はカメラからの相対位置。</summary>
