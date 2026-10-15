@@ -393,7 +393,8 @@ namespace Omni.CosmicScale{
             int firstIndividual=Math.Max(0,focus-IndividualLabelDepth);
             int clusterFirst=-1,clusterLast=-1;
             // 主役の説明（左下）と題（左上）の文字には、天体のラベルを重ねません（通り過ぎた小さな天体は、画面の左の説明の位置に集まる）。
-            Rect infoRect=this.m_BottomBlock.layout,titleRect=this.m_TopBlock.layout;
+            // 題・シークバー・操作の説明は、上端に帯を成します。天体のラベルは、この帯に重ねません（重なる大きな天体のラベルは帯の下へ下げる）。
+            Rect infoRect=this.m_BottomBlock.layout,titleRect=Union(this.m_TopBlock.layout,Union(this.m_Seek.layout,this.m_Hint.layout));
             for(int i=0;i<count;i++){
                 CosmicLabelPlacement p=this.m_Placements[i];
                 bool individual=i>=firstIndividual&&i<=focus+1;
@@ -430,18 +431,29 @@ namespace Omni.CosmicScale{
         /// 全角は文字の高さ、半角は 0.55 倍の幅、タグ（&lt;color&gt;）は数えません。
         /// </summary>
         private static bool Overlaps(Label label,float left,float top,Rect first,Rect second){
-            string text=label.text;
-            if(string.IsNullOrEmpty(text)){return false;}
+            if(string.IsNullOrEmpty(label.text)){return false;}
+            Rect rect=LabelRect(label,left,top);
+            return rect.Overlaps(first)||rect.Overlaps(second);
+        }
+
+        /// <summary>ラベル（左上が left, top）の大きさの見積り。</summary>
+        private static Rect LabelRect(Label label,float left,float top){
             float size=label.resolvedStyle.fontSize;
             if(!(size>0)){size=26;}
             float width=0;bool tag=false;
-            foreach(char c in text){
+            foreach(char c in label.text??""){
                 if(c=='<'){tag=true;continue;}
                 if(c=='>'){tag=false;continue;}
                 if(!tag){width+=c<0x80?size*0.55f:size;}
             }
-            var rect=new Rect(left,top,width,size*1.3f);
-            return rect.Overlaps(first)||rect.Overlaps(second);
+            return new Rect(left,top,width,size*1.3f);
+        }
+
+        /// <summary>2つの領域を含む最小の領域。大きさが無い領域(まだレイアウトされていない)は無視します。</summary>
+        private static Rect Union(Rect a,Rect b){
+            if(!(a.width>0&&a.height>0)){return b;}
+            if(!(b.width>0&&b.height>0)){return a;}
+            return Rect.MinMaxRect(Math.Min(a.xMin,b.xMin),Math.Min(a.yMin,b.yMin),Math.Max(a.xMax,b.xMax),Math.Max(a.yMax,b.yMax));
         }
 
         private static void Place(VisualElement marker,Label name,CosmicLabelPlacement p,bool show,string overrideText,Rect infoRect,Rect titleRect){
@@ -456,6 +468,11 @@ namespace Omni.CosmicScale{
             if(small){name.style.left=p.X+12;name.style.top=p.Y-16;}
             else if(above>=4f){name.style.left=p.X-30;name.style.top=above;}
             else{name.style.left=p.X+p.RadiusPixels*0.75f+16;name.style.top=Mathf.Max(p.Y-p.RadiusPixels*0.75f,4f);}
+            // 大きな天体のラベルが上端の帯(題・シークバー・操作の説明)に重なるときは、帯の下へ下げます（小さな点のラベルは点から離れるので隠す）。
+            if(!small&&!string.IsNullOrEmpty(name.text)){
+                Rect labelRect=LabelRect(name,name.style.left.value.value,name.style.top.value.value);
+                if(labelRect.Overlaps(titleRect)&&!labelRect.Overlaps(infoRect)){name.style.top=titleRect.yMax+4f;}
+            }
             if(Overlaps(name,name.style.left.value.value,name.style.top.value.value,infoRect,titleRect)){name.style.display=DisplayStyle.None;}
             // 小さな点（マーカー）も、説明や題の文字の上には出しません。
             if(small&&(infoRect.Contains(new Vector2(p.X,p.Y))||titleRect.Contains(new Vector2(p.X,p.Y)))){marker.style.display=DisplayStyle.None;}
