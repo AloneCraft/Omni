@@ -209,7 +209,7 @@ namespace Omni.Editor.Tests
                 "Samples was split into Experimental (DotsRadial) and Development/Distribution (UrpPackageSamples).");
             string experimental=Path.GetFullPath("Assets/Omni/Experimental");
             Assert.That(Directory.GetDirectories(experimental)
-                .Select(Path.GetFileName),Is.EquivalentTo(new[] { "DotsRadial", "VirtualGeometry" }));
+                .Select(Path.GetFileName),Is.EquivalentTo(new[] { "DotsRadial" }));
             string distribution=Path.GetFullPath("Assets/Omni/Development/Distribution");
             Assert.That(Directory.GetDirectories(distribution)
                 .Select(Path.GetFileName),Is.EquivalentTo(new[] { "PackageSamples", "PackageStandIns", "UrpPackageSamples" }));
