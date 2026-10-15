@@ -60,6 +60,8 @@ namespace Omni.Asteria{
         /// Seed は建物の種 [0, 1)（窓の灯りのばらつき）、Warmth は窓の灯りの色温度の寄せ（0 = 2700 K、1 = 5000 K）。
         /// </summary>
         public float Occlusion,OcclusionGround,Seed,Warmth;
+        /// <summary>null でなければ、これから加える頂点の UV0 を（面の上の長さでなく）この値にする（部材ごとに模様の位相を揃えたいとき）。</summary>
+        public Vector2? UvOverride;
         public int VertexCount=>this.vertices.Count;
 
         /// <summary>
@@ -163,6 +165,25 @@ namespace Omni.Asteria{
             this.Quad(p001,p101,p111,p011,Vector3.up,topPart);
         }
 
+        /// <summary>
+        /// 局所座標の軸にそろえた箱から、外向きが open の向きの面だけを除いたもの（5 面）。基材の表面に貼る部材の、基材に接する面を作らないために使う
+        /// （Box は両端の蓋を同心の輪で細かく分けるので、長い部材では三角形が何倍にもなる）。open は ±X・±Y・±Z のいずれか。
+        /// </summary>
+        public void Beam(Vector3 center,Vector3 size,Vector3 open,AsteriaPart part){
+            Vector3 h=size*0.5f;
+            var p000=center+new Vector3(-h.x,-h.y,-h.z);var p100=center+new Vector3(h.x,-h.y,-h.z);
+            var p110=center+new Vector3(h.x,-h.y,h.z);var p010=center+new Vector3(-h.x,-h.y,h.z);
+            var p001=center+new Vector3(-h.x,h.y,-h.z);var p101=center+new Vector3(h.x,h.y,-h.z);
+            var p111=center+new Vector3(h.x,h.y,h.z);var p011=center+new Vector3(-h.x,h.y,h.z);
+            bool Skip(Vector3 normal)=>Vector3.Dot(normal,open)>0.5f;
+            if(!Skip(Vector3.back)){this.Quad(p000,p100,p101,p001,Vector3.back,part);}
+            if(!Skip(Vector3.right)){this.Quad(p100,p110,p111,p101,Vector3.right,part);}
+            if(!Skip(Vector3.forward)){this.Quad(p110,p010,p011,p111,Vector3.forward,part);}
+            if(!Skip(Vector3.left)){this.Quad(p010,p000,p001,p011,Vector3.left,part);}
+            if(!Skip(Vector3.up)){this.Quad(p001,p101,p111,p011,Vector3.up,part);}
+            if(!Skip(Vector3.down)){this.Quad(p000,p010,p110,p100,Vector3.down,part);}
+        }
+
         /// <summary>同心円の壁（内径 rIn、外径 rOut、高さ y0〜y1、segments 分割）。</summary>
         public void Annulus(Vector2 centerXZ,float rIn,float rOut,float y0,float y1,int segments,AsteriaPart part){
             for(int k=0;k<segments;k++){
@@ -246,7 +267,7 @@ namespace Omni.Asteria{
         private void Add(Vector3 position,Vector3 normal,Vector2 uv,AsteriaPart part){
             this.vertices.Add(position);
             this.normals.Add(normal);
-            this.uvs.Add(uv);
+            this.uvs.Add(this.UvOverride??uv);
             this.parts.Add(new Vector2((float)part,this.Tag));
             this.extras.Add(new Vector4(position.y-this.OcclusionGround,this.Occlusion,this.Seed,this.Warmth));
         }

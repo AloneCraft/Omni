@@ -129,6 +129,10 @@ namespace Omni.Asteria.Editor{
             Material bulkhead=StructureMaterial(BulkheadMaterialPath,"AsteriaRingBulkhead",new Vector4(1,1000,0,0.5f),new Color(0.58f,0.58f,0.60f));
             var rings=ringsPose.GetComponent<AsteriaRings>();if(rings==null){rings=ringsPose.gameObject.AddComponent<AsteriaRings>();}
             rings.Configure(shading,ringMaterials,city,bulkhead);EditorUtility.SetDirty(rings);
+            // リングの詳細の試験（Virtual Object の R2。リング A の 3 区画の部材。基材と同じ材質で描く。Docs/Plans/AsteriaVirtualObject.md「リングの詳細」）
+            L.Transform ringDetailPose=Child(worldObject.transform,"RingDetail",L.Vector3.Zero,L.Quaternion.Identity);
+            var ringDetail=ringDetailPose.GetComponent<AsteriaRingDetail>();if(ringDetail==null){ringDetail=ringDetailPose.gameObject.AddComponent<AsteriaRingDetail>();}
+            ringDetail.Configure(shading,ringMaterials,cameraPose);EditorUtility.SetDirty(ringDetail);
             // イシュアの索（L1 から垂らし、下端はリング A の摺動子）。索はトラスと同じ種類 0、摺動子は軌道都市と同じ種類 1 の強い灯りで光点にする
             var tetherModel=new AsteriaTetherModel(world);
             int tetherMoon=Array.FindIndex(moons,m=>m.Id==tetherModel.Moon.Id);
