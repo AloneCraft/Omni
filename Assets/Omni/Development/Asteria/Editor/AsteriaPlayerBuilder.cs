@@ -49,7 +49,8 @@ namespace Omni.Asteria.Editor{
             EditorApplication.update+=WaitForSidecars;
         }
 
-        private static void ConnectSsao(){
+        /// <summary>SSAO の共有 resource（Omni 生成物）を GlobalSettings へ接続する。Windows と WebGPU のビルダーが、Prepare の前に呼ぶ（複製プロジェクトでは未接続から始まる）。</summary>
+        internal static void ConnectSsao(){
             Type adapter=Type.GetType("Omni.Editor.Build.OmniSsaoResourceAdapter, Omni.Editor");
             MethodInfo install=adapter?.GetMethod("TryInstall",BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public);
             if(install==null){Debug.LogWarning("[AsteriaPlayerBuilder] OmniSsaoResourceAdapter.TryInstall が見つかりません。");return;}

@@ -1,3 +1,4 @@
+#if !UNITY_WEBGL
 using System;
 using System.Collections;
 using System.Globalization;
@@ -168,3 +169,4 @@ namespace Omni.Asteria{
         }
     }
 }
+#endif

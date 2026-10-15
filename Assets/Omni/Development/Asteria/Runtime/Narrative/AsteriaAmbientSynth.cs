@@ -63,6 +63,59 @@ namespace Omni.Asteria{
             }
         }
 
+        /// <summary>
+        /// ループできる BGM の PCM（インターリーブのステレオ）を、根音 root（Hz）の和音で seconds 秒ぶん作る。Web の音声は PCM のストリーム（コールバック）を鳴らさないので、
+        /// 章ごとに作ってループで流す。末尾の crossfade 秒を先頭へ等パワーで重ねるので、ループの継ぎ目（最後のサンプルと最初のサンプル）は連続する。
+        /// 出力は [-1, 1] に収まる（重ねる区間の合計が最大 0.8 × 0.85 × √2 ≈ 0.96）。一度に作る量が大きいので、主スレッドを止めたくないときは LoopRenderer を使う。
+        /// </summary>
+        public static float[] RenderLoop(double sampleRate,double root,double seconds,double crossfade){
+            var renderer=new LoopRenderer(sampleRate,root,seconds,crossfade);
+            while(!renderer.Done){renderer.Step(int.MaxValue);}
+            return renderer.Result;
+        }
+
+        /// <summary>RenderLoop を、呼び出しごとに framesPerCall フレームずつ作り進める（主スレッドを止めないため）。Done になったら Result を使う。</summary>
+        public sealed class LoopRenderer{
+            private readonly AsteriaAmbientSynth synth;
+            private readonly float[] render;
+            private readonly int loopFrames,crossfadeFrames;
+            private int written;
+            public float[] Result{get;private set;}
+            public bool Done=>this.Result!=null;
+            /// <summary>0..1</summary>
+            public float Progress=>this.Result!=null?1f:(float)this.written/(this.render.Length/2);
+
+            public LoopRenderer(double sampleRate,double root,double seconds,double crossfade){
+                if(!(seconds>crossfade&&crossfade>0)){throw new ArgumentOutOfRangeException(nameof(crossfade));}
+                this.synth=new AsteriaAmbientSynth(sampleRate,root);
+                this.loopFrames=(int)Math.Round(seconds*sampleRate);
+                this.crossfadeFrames=(int)Math.Round(crossfade*sampleRate);
+                this.render=new float[(this.loopFrames+this.crossfadeFrames)*2];
+            }
+
+            public void Step(int framesPerCall){
+                if(this.Done){return;}
+                int total=this.render.Length/2;
+                int frames=(int)Math.Min((long)framesPerCall,total-this.written);
+                var chunk=new float[frames*2];
+                this.synth.Fill(chunk,2,this.synth.Root,0.85);
+                Array.Copy(chunk,0,this.render,this.written*2,chunk.Length);
+                this.written+=frames;
+                if(this.written<total){return;}
+                var result=new float[this.loopFrames*2];
+                Array.Copy(this.render,result,result.Length);
+                // 先頭の crossfade 区間へ、続きの（loopFrames 以降の）音を等パワーで重ねる: 先頭 = 続きの音（消える）+ 元の先頭（立ち上がる）
+                for(int i=0;i<this.crossfadeFrames;i++){
+                    double t=(double)i/this.crossfadeFrames;
+                    float fadeOut=(float)Math.Cos(t*Math.PI/2),fadeIn=(float)Math.Sin(t*Math.PI/2);
+                    for(int c=0;c<2;c++){
+                        result[i*2+c]=this.render[(this.loopFrames+i)*2+c]*fadeOut+this.render[i*2+c]*fadeIn;
+                    }
+                }
+                this.Result=result;
+            }
+        }
+
         /// <summary>章（A〜D）の根音（Hz）。A は A1、B は D2、C は F2、D は A1（始まりに戻る）。不明な章は A。</summary>
         public static double RootForChapter(char chapter){
             switch(char.ToUpperInvariant(chapter)){

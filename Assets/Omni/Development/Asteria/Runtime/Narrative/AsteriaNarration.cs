@@ -56,6 +56,7 @@ namespace Omni.Asteria{
         /// <summary>字幕を日本語で出すか（Web は英語のみ。起動引数 -asteria-lang があればそれ）。</summary>
         public bool Japanese{
             get{
+                if(Application.platform==RuntimePlatform.WebGLPlayer){return false;}
                 if(this.languageOverride==0){
                     string[] args=Environment.GetCommandLineArgs();
                     int at=Array.IndexOf(args,"-asteria-lang");
@@ -63,7 +64,7 @@ namespace Omni.Asteria{
                 }
                 if(this.languageOverride==1){return true;}
                 if(this.languageOverride==2){return false;}
-                return Application.platform!=RuntimePlatform.WebGLPlayer&&Omni.Localization.OmniL10n.IsJapaneseEnvironment();
+                return Omni.Localization.OmniL10n.IsJapaneseEnvironment();
             }
         }
 
@@ -97,10 +98,12 @@ namespace Omni.Asteria{
             this.source.spatialBlend=0f;
             this.source.volume=this.m_Volume;
             // 声の加工（音の印ごと。台詞が変わるたびに値を替える）。WebGL の音声はフィルタを持たないので、そこでは掛からない
+#if !UNITY_WEBGL
             this.highPass=this.gameObject.AddComponent<AudioHighPassFilter>();
             this.lowPass=this.gameObject.AddComponent<AudioLowPassFilter>();
             this.reverb=this.gameObject.AddComponent<AudioReverbFilter>();
             this.distortion=this.gameObject.AddComponent<AudioDistortionFilter>();
+#endif
             this.ApplyTreatment(null);
             if(this.MissingClips>0){Debug.LogWarning($"[Asteria] 音声の無い台詞が {this.MissingClips} 件あります。");}
         }
@@ -121,27 +124,70 @@ namespace Omni.Asteria{
             this.timeline?.Seek(this.timeline.Time);
         }
 
+        private string webCredit="";
+
         private void Update(){
+            if(Application.platform==RuntimePlatform.WebGLPlayer){
+                string credit=this.playing?this.CreditText:string.Empty;
+                if(credit!=this.webCredit){this.webCredit=credit;AsteriaWebBridge.SetCredit(credit);}
+            }
+            if(this.pendingClip!=null){
+                if(this.pendingClip.loadState==AudioDataLoadState.Loaded){AudioClip ready=this.pendingClip;this.pendingClip=null;this.PlayLoaded(ready);}
+                else if(this.pendingClip.loadState==AudioDataLoadState.Failed){Debug.LogWarning("[Asteria][Web] 声の音声を読み込めません: "+this.pendingClip.name);this.pendingClip=null;}
+            }
             if(!this.playing||this.timeline==null){return;}
             this.timeline.Advance(UnityEngine.Time.unscaledDeltaTime);
             if(this.timeline.LineChanged){this.StartCurrent();}
         }
 
+        /// <summary>Web で、声の音声データを何本先まで読んでおくか。ogg は「Load In Background なし・Preload なし」なので、Web では Play の前に LoadAudioData が要る（読み込み前の Play は鳴らない）。</summary>
+        public const int WebPreloadAhead=3;
+        private AudioClip pendingClip;
+
         private void StartCurrent(){
             if(this.source==null){return;}
+            this.pendingClip=null;
             AsteriaVoiceLine line=this.timeline.Current;
             if(line==null){this.source.Stop();return;}
             if(!this.clips.TryGetValue(System.IO.Path.GetFileNameWithoutExtension(line.File),out AudioClip clip)){this.source.Stop();return;}
             this.ApplyTreatment(line);
+            if(Application.platform==RuntimePlatform.WebGLPlayer){
+                this.ManageWebLoading(line);
+                if(clip.loadState!=AudioDataLoadState.Loaded){
+                    // 読み込みが終わるまで待ち、終わったら（時計の進んだ分の途中から）流す
+                    this.source.Stop();
+                    if(clip.loadState==AudioDataLoadState.Failed){Debug.LogWarning("[Asteria][Web] 声の音声を読み込めません: "+clip.name);return;}
+                    this.pendingClip=clip;
+                    return;
+                }
+            }
+            this.PlayLoaded(clip);
+        }
+
+        private void PlayLoaded(AudioClip clip){
             this.source.clip=clip;
             this.source.time=(float)Math.Clamp(this.timeline.Offset,0,Math.Max(0,clip.length-0.05));
             this.source.Play();
+        }
+
+        /// <summary>Web: いまの台詞と、先の WebPreloadAhead 本の音声データを読み込み、2 本より前の台詞の音声データは捨てる（デコード後の PCM でメモリを使い切らない）。</summary>
+        private void ManageWebLoading(AsteriaVoiceLine current){
+            IReadOnlyList<AsteriaVoiceLine> lines=this.manifest.Lines;
+            int index=-1;
+            for(int i=0;i<lines.Count;i++){if(ReferenceEquals(lines[i],current)){index=i;break;}}
+            if(index<0){return;}
+            for(int i=Math.Max(0,index-6);i<Math.Min(lines.Count,index+WebPreloadAhead+1);i++){
+                if(!this.clips.TryGetValue(System.IO.Path.GetFileNameWithoutExtension(lines[i].File),out AudioClip c)){continue;}
+                if(i>=index&&i<=index+WebPreloadAhead){if(c.loadState==AudioDataLoadState.Unloaded){c.LoadAudioData();}}
+                else if(i<index-2&&c.loadState==AudioDataLoadState.Loaded){c.UnloadAudioData();}
+            }
         }
 
         private void ApplyTreatment(AsteriaVoiceLine line){
             if(line!=null&&!AsteriaVoiceTreatment.IsKnown(line.Sound)){Debug.LogWarning("[Asteria] 声の音の印が未知です（加工しません）: "+line.Id+" "+line.Sound);}
             AsteriaVoiceTreatmentSettings t=AsteriaVoiceTreatment.For(line?.Sound);
             this.CurrentTreatment=t;
+            this.source.volume=this.m_Volume*t.Gain;
             if(this.highPass==null){return;}
             this.highPass.cutoffFrequency=t.HighPassHz;
             this.lowPass.cutoffFrequency=t.LowPassHz;
@@ -166,7 +212,8 @@ namespace Omni.Asteria{
             GUI.color=Color.white;
             Outlined(box,text,this.subtitleStyle,Mathf.Max(1f,2*scale));
             string credit=this.CreditText;
-            if(credit.Length>0){Outlined(new Rect(Screen.width-760*scale,12*scale,740*scale,26*scale),credit,this.creditStyle,Mathf.Max(1f,scale));}
+            // Web は日本語のフォントを同梱しないので、クレジット（VOICEVOX:日本語の話者名）はブラウザの文字で出す（Update で渡す）
+            if(credit.Length>0&&Application.platform!=RuntimePlatform.WebGLPlayer){Outlined(new Rect(Screen.width-760*scale,12*scale,740*scale,26*scale),credit,this.creditStyle,Mathf.Max(1f,scale));}
         }
 
         /// <summary>輪郭つきの文字（星と混ざらないよう、緑系の文字に黒の輪郭を付ける。HUD の規則）。</summary>

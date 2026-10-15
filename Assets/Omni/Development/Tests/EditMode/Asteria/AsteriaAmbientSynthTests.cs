@@ -86,5 +86,40 @@ namespace Omni.Asteria.Tests{
             Assert.Throws<ArgumentOutOfRangeException>(()=>new AsteriaAmbientSynth(48000,0));
             Assert.Throws<ArgumentOutOfRangeException>(()=>new AsteriaAmbientSynth(48000,55).Fill(new float[4],3,55,1));
         }
+
+        /// <summary>Web のループ（RenderLoop）: 長さは seconds × サンプル周波数、有限で [-1, 1] に収まり、継ぎ目（最後のサンプル → 最初のサンプル）が連続し、同じ入力では同じ結果。</summary>
+        [Test]
+        public void WebLoopIsSeamlessFiniteAndDeterministic(){
+            const int rate=8000;
+            float[] loop=AsteriaAmbientSynth.RenderLoop(rate,55,6,2);
+            Assert.That(loop.Length,Is.EqualTo(6*rate*2));
+            float peak=0,maxStep=0;
+            for(int i=0;i<loop.Length;i++){
+                Assert.That(float.IsFinite(loop[i]),Is.True);
+                peak=Math.Max(peak,Math.Abs(loop[i]));
+                if(i>=2){maxStep=Math.Max(maxStep,Math.Abs(loop[i]-loop[i-2]));}
+            }
+            Assert.That(peak,Is.LessThanOrEqualTo(1f));
+            Assert.That(peak,Is.GreaterThan(0.05f),"無音ではない");
+            for(int c=0;c<2;c++){
+                float seam=Math.Abs(loop[(loop.Length/2-1)*2+c]-loop[c]);
+                Assert.That(seam,Is.LessThanOrEqualTo(maxStep*1.5f+1e-6f),"継ぎ目の段差 ch"+c);
+            }
+            float[] again=AsteriaAmbientSynth.RenderLoop(rate,55,6,2);
+            Assert.That(again,Is.EqualTo(loop));
+        }
+
+        /// <summary>LoopRenderer を少しずつ進めても、一度に作った結果と同じ。無効な重ね（長さ以上）は拒否する。</summary>
+        [Test]
+        public void IncrementalLoopRendererMatchesOneShot(){
+            const int rate=4000;
+            float[] oneShot=AsteriaAmbientSynth.RenderLoop(rate,73.42,3,1);
+            var renderer=new AsteriaAmbientSynth.LoopRenderer(rate,73.42,3,1);
+            int steps=0;
+            while(!renderer.Done){renderer.Step(777);steps++;Assert.That(renderer.Progress,Is.InRange(0f,1f));}
+            Assert.That(steps,Is.GreaterThan(5));
+            Assert.That(renderer.Result,Is.EqualTo(oneShot));
+            Assert.Throws<ArgumentOutOfRangeException>(()=>new AsteriaAmbientSynth.LoopRenderer(rate,55,2,2));
+        }
     }
 }
