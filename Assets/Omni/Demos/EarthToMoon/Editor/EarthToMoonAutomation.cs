@@ -124,6 +124,7 @@ namespace Omni.EarthToMoon.Editor{
         }
 
         private static void Poll(){
+            if(s_ShipLive!=null){PollShipLive();return;}
             if(s_Pending!=null){PollPendingCapture();return;}
             if(s_Descent!=null){PollDescent();return;}
             if(s_GpuSample!=null){PollGpuSample();return;}
@@ -150,6 +151,8 @@ namespace Omni.EarthToMoon.Editor{
             if(text=="rebuild-camera-bakes"){return EarthToMoonSceneBuilder.RebuildCameraBakes();}
             if(text=="apply-moon-terrain"){return EarthToMoonSceneBuilder.ApplyMoonTerrain();}
             if(text=="apply-earth-terrain"){return EarthToMoonSceneBuilder.ApplyEarthTerrain();}
+            if(text.StartsWith("ship-gap:",StringComparison.Ordinal)){return ShipGap(text.Substring(9));}
+            if(text.StartsWith("ship-gap-live:",StringComparison.Ordinal)){return BeginShipGapLive(text.Substring(14));}
             if(text.StartsWith("stage",StringComparison.Ordinal)){return Stage(text);}
             if(text=="validate"){return EarthToMoonValidation.Run();}
             if(text=="status"){return Status();}
@@ -566,6 +569,58 @@ namespace Omni.EarthToMoon.Editor{
             if(!EditorApplication.isPlaying){throw new InvalidOperationException("fallback-activeはPlay中の診断専用です(Sceneを変更しないため)。");}
             foreach(var g in FallbackObjects()){g.SetActive(active);}
             return "fallback active="+active+"\n"+FallbackState();
+        }
+
+        /// <summary>
+        /// 診断: ship-gap:&lt;開始秒&gt;:&lt;終了秒&gt;:&lt;刻み秒&gt;。区間をシークで走査し、カメラと輸送船(TransferShip)の距離(m)の最小・最大を返します。
+        /// 船の中のカメラは船から 1.7 m(目線の高さ)のはずで、カメラのPoseBakeと船のBakeが食い違うと(約180秒の振動の原因)この距離が揺れます。
+        /// </summary>
+        private static string ShipGap(string arguments){
+            string[] p=arguments.Split(':');
+            double from=double.Parse(p[0],CultureInfo.InvariantCulture),to=double.Parse(p[1],CultureInfo.InvariantCulture),step=double.Parse(p[2],CultureInfo.InvariantCulture);
+            var director=FindDirector();
+            L.Transform ship=null;
+            foreach(L.Transform t in UnityEngine.Object.FindObjectsByType<L.Transform>(FindObjectsSortMode.None)){if(t.name=="TransferShip"){ship=t;break;}}
+            if(ship==null){throw new InvalidOperationException("TransferShipがありません。");}
+            double min=double.MaxValue,max=0;int n=0;
+            for(double t=from;t<=to;t+=step){
+                director.Seek(t);
+                double gap=EarthToMoonMath.Length(EarthToMoonMath.Subtract(director.CameraPose.LocalPosition,ship.LocalPosition));
+                if(gap<min){min=gap;}if(gap>max){max=gap;}n++;
+            }
+            return FormattableString.Invariant($"samples={n} gapMin={min:R} gapMax={max:R} spread={max-min:E3} m");
+        }
+
+        private sealed class ShipLive{public double To,Min=double.MaxValue,Max,LastTime=-1;public int Frames;public L.Transform Ship;public EarthToMoonDirector Director;public double Deadline;}
+        private static ShipLive s_ShipLive;
+
+        /// <summary>診断: ship-gap-live:&lt;開始秒&gt;:&lt;終了秒&gt;。開始秒へシークして実時間で再生し、描画フレームごとに、カメラと輸送船の距離(m)を集計します。</summary>
+        private static string BeginShipGapLive(string arguments){
+            if(!EditorApplication.isPlaying){throw new InvalidOperationException("ship-gap-liveはPlay中だけ実行できます。");}
+            string[] p=arguments.Split(':');
+            double from=double.Parse(p[0],CultureInfo.InvariantCulture),to=double.Parse(p[1],CultureInfo.InvariantCulture);
+            var director=FindDirector();
+            L.Transform ship=null;
+            foreach(L.Transform t in UnityEngine.Object.FindObjectsByType<L.Transform>(FindObjectsSortMode.None)){if(t.name=="TransferShip"){ship=t;break;}}
+            if(ship==null){throw new InvalidOperationException("TransferShipがありません。");}
+            director.Seek(from);director.TogglePause();
+            s_ShipLive=new ShipLive{To=to,Ship=ship,Director=director,Deadline=EditorApplication.timeSinceStartup+300};
+            return "started";
+        }
+
+        private static void PollShipLive(){
+            ShipLive live=s_ShipLive;
+            try{
+                double now=live.Director.TimeSeconds;
+                if(now!=live.LastTime){
+                    live.LastTime=now;
+                    double gap=EarthToMoonMath.Length(EarthToMoonMath.Subtract(live.Director.CameraPose.LocalPosition,live.Ship.LocalPosition));
+                    if(gap<live.Min){live.Min=gap;}if(gap>live.Max){live.Max=gap;}live.Frames++;
+                }
+                if(now<live.To&&EditorApplication.timeSinceStartup<live.Deadline){return;}
+                s_ShipLive=null;
+                File.WriteAllText(Response,"OK\n"+FormattableString.Invariant($"frames={live.Frames} gapMin={live.Min:R} gapMax={live.Max:R} spread={live.Max-live.Min:E3} m time={now:F2}"));
+            }catch(Exception e){s_ShipLive=null;File.WriteAllText(Response,"ERROR\n"+e);Debug.LogException(e);}
         }
 
         private static string Status(){
