@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Omni.BatchRendering;
+using Omni.VirtualObject;
 using UnityEngine;
 using L=Omni.Logical;
 
@@ -21,6 +22,12 @@ namespace Omni.Asteria{
         public const double ReferenceBuildRange=14000,ReferenceReleaseRange=16000;
         /// <summary>区画を作るカメラの高さの上限（m）。</summary>
         public const double ReferenceMaximumViewerAltitude=30000;
+        /// <summary>区画を片付ける高さは、作る高さの上限のこの倍（境で全区画の作り直しを繰り返さない）。</summary>
+        public const double ReleaseAltitudeFactor=1.1;
+        /// <summary>詳細（屋根のパラペット・庇・屋上設備）へ上がる、区画の大きさ（区画の 1 辺が画面に占める画素）。2 km の区画で約 1.9 km 以内（屋根の 1 m が約 0.5 画素になる距離）。</summary>
+        public const double DetailEnterPixels=1000;
+        /// <summary>詳細の試験の区画に要る建物の数の下限。</summary>
+        public const int DetailMinimumBuildings=30;
         /// <summary>1 フレームに作る区画の数。</summary>
         public const int TilesPerFrame=1;
 
@@ -54,6 +61,13 @@ namespace Omni.Asteria{
         private System.Diagnostics.Stopwatch m_RegionWatch;
         private int m_TileX0,m_TileY0,m_TileCount;
         private bool m_MaskDirty;
+        private bool m_Near;
+        // 詳細の試験: 名所の塔（Hero）がある区画 1 つ
+        private AsteriaTileSet m_DetailTiles;
+        private AsteriaCityTileDetail m_Detail;
+        private VirtualObjectController m_DetailController;
+        private long m_DetailKey;
+        private int m_DetailX,m_DetailY;
         private readonly List<long> m_Wanted=new();
         private readonly List<long> m_Release=new();
 
@@ -75,6 +89,33 @@ namespace Omni.Asteria{
         /// <summary>計画の街区・建物の数（診断用）。</summary>
         public int BlockCount=>this.m_Model?.Blocks.Blocks.Count??0;
         public int BuildingCount=>this.m_Model?.Blocks.Buildings.Count??0;
+        /// <summary>詳細の試験の区画の枠（中心の地面の位置と、X 東・Y 上・Z 北の回転。天体座標）。Start の後。</summary>
+        public bool TryGetDetailFrame(out AsteriaLocalFrame frame){
+            if(this.m_Detail==null||this.m_Model==null){frame=default;return false;}
+            frame=this.m_Model.TileFrame(this.m_DetailX,this.m_DetailY);
+            return true;
+        }
+
+        /// <summary>false にすると、詳細は段 0（基本の区画だけ）へ戻る（A/B の比較用）。</summary>
+        public bool DetailEnabled{get;set;}=true;
+        /// <summary>詳細を描いているか（試験の区画）。</summary>
+        public bool DetailShown=>this.m_Detail!=null&&this.m_Detail.IsShown;
+        /// <summary>詳細が描いている三角形の数と、最後に作るのにかかった時間（ミリ秒）、直近の区画の大きさ（画素）。</summary>
+        public int DetailTriangles=>this.m_Detail?.TriangleCount??0;
+        public double DetailBuildMilliseconds=>this.m_Detail?.LastBuildMilliseconds??0;
+        /// <summary>詳細を作り終えるまでの合計（ミリ秒）と、Prepare を呼んだ回数（1 回あたりが 1 フレームの停止の目安）。</summary>
+        public double DetailTotalBuildMilliseconds=>this.m_Detail?.TotalBuildMilliseconds??0;
+        public int DetailPrepareCalls=>this.m_Detail?.PrepareCalls??0;
+        public double DetailPixels{get;private set;}
+        /// <summary>高さの条件（区画を作る範囲）に入っているか（ヒステリシス後）。</summary>
+        public bool NearGate=>this.m_Near;
+
+        /// <summary>
+        /// 区画を作る高さの条件。作る側の上限は limit、いったん作ったあとは limit × <see cref="ReleaseAltitudeFactor"/> まで保つ
+        /// （境で上下しても全区画を作り直さない。AGENTS.md 不変条件: 状態切替はヒステリシス）。
+        /// </summary>
+        public static bool IsNearAltitude(bool wasNear,double altitude,double limit)=>altitude<=(wasNear?limit*ReleaseAltitudeFactor:limit);
+
         /// <summary>名所の塔の足元の地面の高さ（m、基準半径から。撮影の高さの目安）。</summary>
         public double HeroGround=>this.m_Model==null?double.NaN:this.m_Model.Ground(this.m_Model.Environment.Hero.X,this.m_Model.Environment.Hero.Y);
 
@@ -104,6 +145,15 @@ namespace Omni.Asteria{
             this.m_Model=new AsteriaCityModel(world,new AsteriaHeightSource(world,this.m_Shading.Layout),new CityPoint(center[0],center[1]),size);
             this.m_Planned=new HashSet<long>(this.m_Model.TileKeys);
             this.m_Tiles=new AsteriaTileSet(this.transform,"CityTile",this.m_Material);
+            this.m_DetailTiles=new AsteriaTileSet(this.transform,"CityDetail",this.m_Material);
+            // 名所の塔の区画そのものは広場で建物が少ないので、塔にいちばん近い、建物の多い区画
+            if(this.m_Model.TryNearestBuildingTile(this.m_Model.Environment.Hero.X,this.m_Model.Environment.Hero.Y,DetailMinimumBuildings,out int detailX,out int detailY)&&
+               this.m_Planned.Contains(AsteriaCityModel.Key(detailX,detailY))){
+                this.m_DetailKey=AsteriaCityModel.Key(detailX,detailY);
+                this.m_DetailX=detailX;this.m_DetailY=detailY;
+                this.m_Detail=new AsteriaCityTileDetail(this.m_Model,this.m_DetailTiles,detailX,detailY);
+                this.m_DetailController=new VirtualObjectController(new VirtualObjectSelector(new[]{DetailEnterPixels},1.25),new IVirtualRepresentation[]{null,this.m_Detail});
+            }
             this.PublishRaster();
             Debug.Log(FormattableString.Invariant($"[Asteria] 都市の計画: 街区 {this.BlockCount}・建物 {this.BuildingCount}・区画 {this.m_Planned.Count}（{this.PlanMilliseconds:0} ms、遠景のラスタ {this.RasterMilliseconds:0} ms）"));
         }
@@ -188,9 +238,11 @@ namespace Omni.Asteria{
             if(this.m_Model==null){return;}
             this.StepRegion();
             this.m_Tiles.Flush(false);
+            this.m_DetailTiles.Flush(false);
             double scale=AsteriaViewScale.Factor(this.m_ViewerCamera);
             double BuildRange=ReferenceBuildRange*scale,ReleaseRange=ReferenceReleaseRange*scale;
-            bool near=this.TryViewer(out double vx,out double vy,out double altitude)&&altitude<=ReferenceMaximumViewerAltitude*scale;
+            bool near=this.TryViewer(out double vx,out double vy,out double altitude)&&IsNearAltitude(this.m_Near,altitude,ReferenceMaximumViewerAltitude*scale);
+            this.m_Near=near;
             this.m_Wanted.Clear();
             this.m_Release.Clear();
             if(near){
@@ -215,6 +267,25 @@ namespace Omni.Asteria{
             }
             this.PendingCount=this.m_Wanted.Count-built;
             if(this.m_MaskDirty){this.m_Mask.Apply(false,false);this.m_MaskDirty=false;}
+            this.UpdateDetail();
+        }
+
+        /// <summary>詳細（Virtual Object の R2）の段を選ぶ。基本の区画が作られている間だけ上がる（基本の区画が無いとき、詳細だけが宙に浮かない）。</summary>
+        private void UpdateDetail(){
+            if(this.m_DetailController==null){return;}
+            double pixels=0;
+            Camera camera=this.m_ViewerCamera;
+            if(this.DetailEnabled&&camera!=null&&this.m_Tiles.Contains(this.m_DetailKey)&&
+               AsteriaMath.TryGetWorldPosition(this.m_Viewer.transform,out L.Position3 eye)&&AsteriaMath.TryGetWorldPosition(this.transform,out L.Position3 origin)&&
+               AsteriaMath.TryDifference(eye,origin,out double ex,out double ey,out double ez)){
+                this.m_Detail.GetCenter(out double cx,out double cy,out double cz);
+                double distance=Math.Sqrt((ex-cx)*(ex-cx)+(ey-cy)*(ey-cy)+(ez-cz)*(ez-cz));
+                double height=AsteriaViewScale.ScreenHeight(camera);
+                float projection=VirtualObjectSelector.ProjectionScale(camera.fieldOfView*Mathf.Deg2Rad,(float)(height>0?height:1080));
+                if(distance>0){pixels=VirtualObjectSelector.LinearScreenSize((float)AsteriaCityModel.TileSize,(float)distance,projection);}
+            }
+            this.DetailPixels=pixels;
+            this.m_DetailController.Tick(pixels);
         }
 
         private static double Distance(long key,double x,double y){
@@ -246,6 +317,8 @@ namespace Omni.Asteria{
         }
 
         private void OnDestroy(){
+            this.m_DetailController?.ReleaseAll();
+            this.m_DetailTiles?.Clear();
             this.m_Tiles?.Clear();
             if(this.m_Plan!=null){
                 // 窓を無効（幅 0）にして、地表を元の模様へ戻す

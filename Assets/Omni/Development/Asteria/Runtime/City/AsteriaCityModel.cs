@@ -316,5 +316,114 @@ namespace Omni.Asteria{
             kit.Occlusion=kit.OcclusionGround=kit.Seed=kit.Warmth=0;
             return kit;
         }
+
+        /// <summary>
+        /// 区画 (ix, iy) の詳細（建物の屋根のパラペット・庇・屋上設備・マスト。AsteriaCityDetailKit）を、BuildTile と同じ局所座標で一度に組み立てます。
+        /// 計画の高さは変えず、基本の区画（BuildTile）の上に重ねて描く（建物の形・壁の窓は基本の区画が受け持つ）。
+        /// 長い停止を避けたいときは <see cref="BeginTileDetail"/> で少しずつ作ります。
+        /// </summary>
+        public AsteriaMeshKit BuildTileDetail(int ix,int iy,out AsteriaLocalFrame frame){
+            TileDetailBuilder builder=this.BeginTileDetail(ix,iy);
+            builder.Step(double.PositiveInfinity);
+            frame=builder.Frame;
+            return builder.Kit;
+        }
+
+        /// <summary>区画の詳細を、建物ごとに少しずつ作る手順を始めます（Step を呼ぶたびに、時間の予算が尽きるまで建物を進める）。</summary>
+        public TileDetailBuilder BeginTileDetail(int ix,int iy){
+            this.buildingsByTile.TryGetValue(Key(ix,iy),out List<int> buildings);
+            return new TileDetailBuilder(this,this.TileFrame(ix,iy),buildings??new List<int>());
+        }
+
+        /// <summary>区画の詳細を、建物ごとに少しずつ作る手順（主スレッドで 1 フレームの停止を短くするため）。</summary>
+        public sealed class TileDetailBuilder{
+            private readonly AsteriaCityModel model;
+            private readonly List<int> buildings;
+            private readonly CityPoint[] corners=new CityPoint[4];
+            private readonly List<CityBox> boxes=new(8);
+            private readonly List<Vector3[]> tops=new(8);
+            private int next;
+
+            internal TileDetailBuilder(AsteriaCityModel model,AsteriaLocalFrame frame,List<int> buildings){
+                this.model=model;this.Frame=frame;this.buildings=buildings;this.Kit=new AsteriaMeshKit();
+            }
+
+            public AsteriaLocalFrame Frame{get;}
+            public AsteriaMeshKit Kit{get;}
+            public bool Done=>this.next>=this.buildings.Count;
+            /// <summary>作り終えた建物の割合（0〜1）。</summary>
+            public float Progress=>this.buildings.Count==0?1f:(float)this.next/this.buildings.Count;
+
+            /// <summary>建物を 1 棟ずつ進める。経過が milliseconds を超えたら止める（最低 1 棟は進める）。</summary>
+            public void Step(double milliseconds){
+                var watch=System.Diagnostics.Stopwatch.StartNew();
+                while(!this.Done){
+                    this.AddBuilding(this.buildings[this.next++]);
+                    if(watch.Elapsed.TotalMilliseconds>=milliseconds){break;}
+                }
+                if(this.Done){this.Kit.Tag=0;}
+            }
+
+            private void AddBuilding(int index){
+                CityBuilding bd=this.model.Blocks.Buildings[index];
+                double ground=this.model.Ground(bd.X,bd.Y);
+                this.Kit.Tag=(float)(bd.Active?bd.Tone:-bd.Tone);
+                this.boxes.Clear();
+                this.tops.Clear();
+                AsteriaCityGrammar.Parts(bd,this.boxes);
+                for(int b=0;b<this.boxes.Count;b++){
+                    AsteriaCityGrammar.Corners(this.boxes[b],this.corners);
+                    var top=new Vector3[4];
+                    for(int k=0;k<4;k++){top[k]=this.model.Local(this.Frame,this.corners[k].X,this.corners[k].Y,ground)+Vector3.up*(float)this.boxes[b].Z1;}
+                    this.tops.Add(top);
+                }
+                for(int b=0;b<this.boxes.Count;b++){
+                    int self=b;
+                    // より高い別の箱の中の点は、屋根の上ではない（置かない）
+                    bool Covered(Vector3 point){
+                        for(int j=0;j<this.boxes.Count;j++){
+                            if(j!=self&&this.boxes[j].Z1>this.boxes[self].Z1+0.01&&InsideXz(point,this.tops[j])){return true;}
+                        }
+                        return false;
+                    }
+                    // 縁のすぐ外が、同じかそれ以上の高さの別の箱の中なら、そこは棟の継ぎ目（屋根が続く、または壁が続く）なので縁を付けない
+                    bool Abutting(Vector3 point){
+                        for(int j=0;j<this.boxes.Count;j++){
+                            if(j!=self&&this.boxes[j].Z1>=this.boxes[self].Z1-0.01&&InsideXz(point,this.tops[j])){return true;}
+                        }
+                        return false;
+                    }
+                    // 建物の鍵と箱の番号から決める（同寸の棟が同じ設備の並びにならない）
+                    AsteriaCityDetailKit.Roof(this.Kit,this.tops[b],((long)bd.Key<<4)+b,(float)this.boxes[b].Z1,Covered,Abutting);
+                }
+            }
+        }
+
+        /// <summary>平面座標 (x, y) にいちばん近い（区画の中心で測る）、建物が minimumBuildings 棟以上ある区画。無ければ false。</summary>
+        public bool TryNearestBuildingTile(double x,double y,int minimumBuildings,out int ix,out int iy){
+            ix=iy=0;
+            double best=double.PositiveInfinity;
+            bool found=false;
+            foreach(KeyValuePair<long,List<int>> pair in this.buildingsByTile){
+                if(pair.Value.Count<minimumBuildings){continue;}
+                FromKey(pair.Key,out int tx,out int ty);
+                TileCenter(tx,ty,out double cx,out double cy);
+                double d=(cx-x)*(cx-x)+(cy-y)*(cy-y);
+                // 同じ距離なら区画の番号の小さい方（辞書の順序に依らず決める）
+                if(d<best||(d==best&&pair.Key<Key(ix,iy))){best=d;ix=tx;iy=ty;found=true;}
+            }
+            return found;
+        }
+
+        /// <summary>点が、4 隅の四角形（外周の順）の水平な面の中にあるか。</summary>
+        private static bool InsideXz(Vector3 p,Vector3[] quad){
+            bool positive=false,negative=false;
+            for(int k=0;k<4;k++){
+                Vector3 a=quad[k],b=quad[(k+1)%4];
+                float cross=(b.x-a.x)*(p.z-a.z)-(b.z-a.z)*(p.x-a.x);
+                if(cross>0){positive=true;}else if(cross<0){negative=true;}
+            }
+            return !(positive&&negative);
+        }
     }
 }
