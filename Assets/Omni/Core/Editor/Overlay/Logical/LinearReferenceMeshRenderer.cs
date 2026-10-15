@@ -1,4 +1,4 @@
-using Omni.Editor.Viewport;
+﻿using Omni.Editor.Viewport;
 using Omni.Editor.Overlay;
 using System;
 using System.Collections.Generic;
@@ -706,6 +706,27 @@ namespace Omni.Logical
 
         /// <summary>現在存在するStandard Shadingプロキシ数です。</summary>
         internal static int StandardProxyCount => s_Proxies.Count;
+
+        /// <summary>描画が有効な、Standard Proxy向けDecal重ね描きRendererの数です（検証用）。</summary>
+        internal static int StandardDecalOverlayCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (List<MeshRenderer> overlays in s_DecalOverlays.Values)
+                {
+                    for (int i = 0; i < overlays.Count; i++)
+                    {
+                        if (overlays[i] != null && overlays[i].enabled)
+                        {
+                            count++;
+                        }
+                    }
+                }
+
+                return count;
+            }
+        }
 
         /// <summary>
         /// 上の集計が<b>直近の SceneGUI で実際に取られたもの</b>かどうかです。
@@ -6194,6 +6215,183 @@ namespace Omni.Logical
             {
                 renderer.SetPropertyBlock(s_StandardBlock);
             }
+
+            SynchronizeStandardDecalOverlays(target, proxy, mesh, renderer.enabled, s_StandardBlock);
+        }
+
+        private readonly struct DecalOverlaySource
+        {
+            internal DecalOverlaySource(Material material, Matrix4x4 worldToDecal, global::UnityEngine.Vector4 uvScaleBias, Bounds bounds)
+            {
+                Material = material;
+                WorldToDecal = worldToDecal;
+                UvScaleBias = uvScaleBias;
+                Bounds = bounds;
+            }
+
+            internal Material Material { get; }
+            internal Matrix4x4 WorldToDecal { get; }
+            internal global::UnityEngine.Vector4 UvScaleBias { get; }
+            internal Bounds Bounds { get; }
+        }
+
+        private static readonly List<DecalOverlaySource> s_FrameDecals = new();
+        private static readonly Dictionary<Material, bool> s_RadialDecalMaterialCache = new();
+        private static readonly Dictionary<GameObject, List<MeshRenderer>> s_DecalOverlays = new();
+        private static readonly int s_DecalWorldToDecalId = Shader.PropertyToID("_OmniDecalMeshWorldToDecal");
+        private static readonly int s_DecalUvScaleBiasId = Shader.PropertyToID("_OmniDecalMeshUvScaleBias");
+        private static readonly int s_DecalProjectionId = Shader.PropertyToID("_OmniDecalMeshProjection");
+        private static readonly int s_DecalLayerMaskId = Shader.PropertyToID("_DecalLayerMaskFromDecal");
+
+        // URPはProjectorにしか_DecalLayerMaskFromDecalを設定せず、Mesh Decalでは0のまま_DECAL_LAYERSのclipで
+        // 全画素が落ちます。Shader側はasuintで読むため、全Layerを許可するビット列をfloatへ載せます。
+        private static readonly float s_DecalAllLayers = System.BitConverter.Int32BitsToSingle(0x00FFFFFF);
+        private static int s_FrameDecalsFrame = int.MinValue;
+
+        /// <summary>
+        /// DecalProjectorはRendererではなく、実物のProjector PassはRadial側の写像で深度を復元するため、
+        /// Standard Proxyには届きません。Proxyと同じMeshを同じpacketで、Radial版Decal GraphのMesh Passとして
+        /// 重ね描きします（投影UVは頂点位置から計算。Shader側は<c>RadialWarpNode.hlsl</c>）。
+        /// Standard Shadingを表示するScene Viewの間だけ走り、Game/Playerには影響しません。
+        /// </summary>
+        private static void SynchronizeStandardDecalOverlays(
+            in ComparisonTarget target,
+            GameObject proxy,
+            Mesh mesh,
+            bool proxyEnabled,
+            MaterialPropertyBlock block)
+        {
+            if (s_FrameDecalsFrame != s_ProxyFrame)
+            {
+                s_FrameDecalsFrame = s_ProxyFrame;
+                CollectFrameDecals();
+            }
+
+            s_DecalOverlays.TryGetValue(proxy, out List<MeshRenderer> overlays);
+            int used = 0;
+            if (proxyEnabled && s_FrameDecals.Count > 0 && target.SourceRenderer != null)
+            {
+                Bounds receiver = target.SourceRenderer.bounds;
+                for (int i = 0; i < s_FrameDecals.Count; i++)
+                {
+                    DecalOverlaySource decal = s_FrameDecals[i];
+                    if (!decal.Bounds.Intersects(receiver))
+                    {
+                        continue;
+                    }
+
+                    if (overlays == null)
+                    {
+                        overlays = new List<MeshRenderer>();
+                        s_DecalOverlays[proxy] = overlays;
+                    }
+
+                    if (used >= overlays.Count)
+                    {
+                        overlays.Add(CreateDecalOverlay(proxy));
+                    }
+
+                    MeshRenderer overlay = overlays[used++];
+                    overlay.GetComponent<MeshFilter>().sharedMesh = mesh;
+                    int submeshes = Mathf.Max(1, mesh.subMeshCount);
+                    Material[] materials = new Material[submeshes];
+                    for (int m = 0; m < submeshes; m++)
+                    {
+                        materials[m] = decal.Material;
+                    }
+
+                    overlay.sharedMaterials = materials;
+                    block.SetMatrix(s_DecalWorldToDecalId, decal.WorldToDecal);
+                    block.SetVector(s_DecalUvScaleBiasId, decal.UvScaleBias);
+                    block.SetFloat(s_DecalProjectionId, 1f);
+                    block.SetFloat(s_DecalLayerMaskId, s_DecalAllLayers);
+                    overlay.SetPropertyBlock(block);
+                    overlay.enabled = true;
+                }
+            }
+
+            if (overlays != null)
+            {
+                for (int i = used; i < overlays.Count; i++)
+                {
+                    if (overlays[i] != null && overlays[i].enabled)
+                    {
+                        overlays[i].enabled = false;
+                    }
+                }
+            }
+        }
+
+        private static void CollectFrameDecals()
+        {
+            s_FrameDecals.Clear();
+            foreach (UnityEngine.Rendering.Universal.DecalProjector projector in
+                Omni.Converter.RadialSceneMaterialState.EnumerateDecalProjectors())
+            {
+                Material material = projector != null ? projector.material : null;
+                if (material == null || !projector.isActiveAndEnabled)
+                {
+                    continue;
+                }
+
+                if (!s_RadialDecalMaterialCache.TryGetValue(material, out bool isRadialDecal))
+                {
+                    isRadialDecal = Omni.Converter.RadialMaterialPreparationService
+                        .IsGeneratedRadialDecal(material.shader, out _);
+                    s_RadialDecalMaterialCache[material] = isRadialDecal;
+                }
+
+                if (!isRadialDecal)
+                {
+                    continue;
+                }
+
+                // DecalEntityManagerのsizeOffsetと同じ、投影ボリューム（単位cube）からworldへの行列です。
+                global::UnityEngine.Vector3 size = projector.size;
+                global::UnityEngine.Vector3 offset = projector.pivot;
+                Matrix4x4 projectorToWorld = projector.scaleMode == UnityEngine.Rendering.Universal.DecalScaleMode.InheritFromHierarchy
+                    ? projector.transform.localToWorldMatrix
+                    : Matrix4x4.TRS(
+                        projector.transform.position,
+                        projector.transform.rotation,
+                        global::UnityEngine.Vector3.one);
+                // URP の decal volume は Projector の local Y を法線軸にするため、localToWorld の後へ -Y→Z 回転を入れます。
+                Matrix4x4 decalToWorld =
+                    projectorToWorld *
+                    Matrix4x4.Rotate(global::UnityEngine.Quaternion.Euler(-90f, 0f, 0f)) *
+                    Matrix4x4.Translate(new global::UnityEngine.Vector3(offset.x, -offset.z, offset.y)) *
+                    Matrix4x4.Scale(new global::UnityEngine.Vector3(size.x, size.z, size.y));
+                Bounds bounds = new Bounds(decalToWorld.MultiplyPoint3x4(global::UnityEngine.Vector3.zero), global::UnityEngine.Vector3.zero);
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    bounds.Encapsulate(decalToWorld.MultiplyPoint3x4(new global::UnityEngine.Vector3(
+                        (corner & 1) != 0 ? 0.5f : -0.5f,
+                        (corner & 2) != 0 ? 0.5f : -0.5f,
+                        (corner & 4) != 0 ? 0.5f : -0.5f)));
+                }
+
+                s_FrameDecals.Add(new DecalOverlaySource(
+                    material,
+                    decalToWorld.inverse,
+                    new global::UnityEngine.Vector4(projector.uvScale.x, projector.uvScale.y, projector.uvBias.x, projector.uvBias.y),
+                    bounds));
+            }
+        }
+
+        private static MeshRenderer CreateDecalOverlay(GameObject proxy)
+        {
+            var overlay = new GameObject("Omni Standard Decal Overlay")
+            {
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            overlay.transform.SetParent(proxy.transform, false);
+            overlay.AddComponent<MeshFilter>();
+            MeshRenderer renderer = overlay.AddComponent<MeshRenderer>();
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            RadialGlobalRenderSystem.SetWarpExcluded(renderer, true);
+            s_ProxyRenderers.Add(renderer);
+            s_ProxySetChanged = true;
+            return renderer;
         }
 
         /// <summary>
@@ -6465,6 +6663,17 @@ namespace Omni.Logical
                         idle.enabled = false;
                     }
 
+                    if (s_DecalOverlays.TryGetValue(pair.Value, out List<MeshRenderer> idleOverlays))
+                    {
+                        for (int o = 0; o < idleOverlays.Count; o++)
+                        {
+                            if (idleOverlays[o] != null)
+                            {
+                                idleOverlays[o].enabled = false;
+                            }
+                        }
+                    }
+
                     continue;
                 }
 
@@ -6514,6 +6723,21 @@ namespace Omni.Logical
                 RadialGlobalRenderSystem.SetWarpExcluded(r, false);
             }
 
+            if (s_DecalOverlays.TryGetValue(proxy, out List<MeshRenderer> overlays))
+            {
+                for (int i = 0; i < overlays.Count; i++)
+                {
+                    if (overlays[i] != null)
+                    {
+                        s_ProxyRenderers.Remove(overlays[i]);
+                        s_CameraHiddenProxies.Remove(overlays[i]);
+                        RadialGlobalRenderSystem.SetWarpExcluded(overlays[i], false);
+                    }
+                }
+
+                s_DecalOverlays.Remove(proxy);
+            }
+
             UnityEngine.Object.DestroyImmediate(proxy);
             s_ProxySetChanged = true;
             ComparisonMarkers.ProxyDestroyed++;
@@ -6554,6 +6778,10 @@ namespace Omni.Logical
             }
 
             s_Proxies.Clear();
+            s_DecalOverlays.Clear();
+            s_RadialDecalMaterialCache.Clear();
+            s_FrameDecals.Clear();
+            s_FrameDecalsFrame = int.MinValue;
             s_ProxyRenderers.Clear();
             s_CameraHiddenProxies.Clear();
             s_ProxyLastTouched.Clear();

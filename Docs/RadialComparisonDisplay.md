@@ -17,7 +17,8 @@
 
 ## 座標と投影の契約
 
-- URP Decal Projector は Renderer ではなく比較対象集合に含まれないが、Radial 側には同じ規約で描く。深度からの復元は目の項（客観では `E - C`）を camera packet から読み、立方体は `E ≠ C` の間だけ画面全体の四角形として描く（体積の内外は復元位置の clip で判定する。`RadialWarpNode.hlsl`）。検証は `DecalComparisonSceneViewTests`。
+- URP Decal Projector は Renderer ではなく比較対象集合に含まれないが、Radial 側には同じ規約で描く。深度からの復元は目の項（客観では `E - C`）を camera packet から読み、立方体は `E ≠ C` の間だけ画面全体の四角形として描く（体積の内外は復元位置の clip で判定する。`RadialWarpNode.hlsl`）。検証は `DecalComparisonSceneViewTests`。Standard Shading 側の Proxy には Projector が届かないため、Scene View で Standard Proxy を表示している間だけ、Radial 版 Decal Graph の Mesh Pass（DBufferMesh）を同じ Mesh へ重ね描きする（`LinearReferenceMeshRenderer` の Decal overlay。Game/Player は対象外）。Mesh Decal では URP が `_DecalLayerMaskFromDecal` を設定せず 0 のまま `_DECAL_LAYERS` の clip で全画素が落ちるため、overlay の MPB で全 Layer を許可する（RenderDoc で確認）。
+- Standard overlay の投影行列は URP と同じ `-Y→Z` 回転、scale mode、offset、size を使う。これを省くと床面の一方の UV 軸が潰れ、checker が縞模様になる。
 - Standard は変形前の物理位置 `P` を示す。Radial は設定元Cameraの位置 `C` を中心に、`C + F(P - C)` へ対数圧縮した位置を示す。設定元Cameraのギズモ、Standard、Radialを同じScene View視点 `E` から比較し、Radial側の投影で `E` 自体を対数変換しない。
 - 比較用のcamera-relative位置は、Standardが `P - E`、Radialが `F(P - C) - (E - C)` である。`F(P - C) - F(E - C)` は対象より視点距離を強く縮めて画面上の巨大化を起こすため、比較表示では使用しない。
 - 結果として、Radial側の対象は設定元Cameraの近傍（`F(P - C)` が小さい範囲）へ畳まれ、視点 `E` は線形に引かれるため、`E` が `C` から離れるほどRadial側の見かけの大きさは急に小さくなる（実測、LogDepthVerification、`M`≈1、Scene View 1546x1076、彩度の高い画素数: `|E-C|`=0mで約35万、14.6mで約3.3万、50mで約4.3千、100mで約1.2千、300mで約150、1000mで14、2885mで0。探索ON＝自己中心では同じ `E` でも約3.5万で、`E` の位置に依らない）。検証では、`LookAtDirect` が論理Eyeを動かさない点に頼らず、論理Eyeを `TryMoveCamera` で明示してから比較画像を撮る。
