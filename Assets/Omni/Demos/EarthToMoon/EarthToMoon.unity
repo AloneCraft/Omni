@@ -5465,7 +5465,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Omni.Experimental.VirtualGeometry.Runtime::VirtualGeometry.World.PlanetHeightTerrainSource
   material: {fileID: 0}
   poolCapacity: 2048
-  maximumDrawSlots: 1024
+  maximumDrawSlots: 1536
   generationBudget: 32
   enableFrustumCulling: 1
   enableOcclusionCulling: 1
@@ -70286,7 +70286,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Omni.Experimental.VirtualGeometry.Runtime::VirtualGeometry.World.PlanetHeightTerrainSource
   material: {fileID: 0}
   poolCapacity: 2048
-  maximumDrawSlots: 1024
+  maximumDrawSlots: 1536
   generationBudget: 32
   enableFrustumCulling: 1
   enableOcclusionCulling: 1

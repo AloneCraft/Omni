@@ -5,26 +5,21 @@ using System.Reflection;
 using System.Security.Cryptography;
 using NUnit.Framework;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace Omni.PlanetSurface.Tests{
-    /// <summary>build data profileが正本から決定的に派生し、別profileの基礎データを梱包しないことを検査します。</summary>
+    /// <summary>build data profileが正本から決定的に派生し、別profileの基礎データを梱包しないことを検査します(月の定義・全球標高・カラー)。</summary>
     public sealed class PlanetSurfaceBuildDataProfileTests{
         private const string SourceDefinition="Assets/Omni/Demos/PlanetSurface/Configuration/MoonProcedural.asset";
-        private const string SourceMaterial="Assets/Omni/Demos/PlanetSurface/Materials/MoonProcedural.mat";
         private const string SourceHeight="Assets/Omni/Demos/PlanetSurface/Data/lola-5760x2880-meters.bytes";
         private const string SourceAlbedo="Assets/Omni/Demos/PlanetSurface/Textures/LrocGlobal4k.png";
         private const string Root="Assets/Radial/PlanetSurfaceBuild/WebGpuStandard/";
         private const string WebDefinition=Root+"MoonProcedural.WebGpu.asset";
-        private const string WebMaterial=Root+"MoonProcedural.WebGpu.mat";
         private const string WebHeight=Root+"MoonHeight2880x1440-meters.bytes";
         private const string WebAlbedo=Root+"MoonAlbedo2k.png";
-        private const string VerificationScene=Root+"MoonSurfaceVerification.WebGpu.unity";
 
         [Test]
-        public void WebGpuProfile_DerivesLowFrequencyDataAndStagesOnlySelectedAssets(){
+        public void WebGpuProfile_DerivesLowFrequencyDataAndDependsOnlyOnSelectedAssets(){
             Type pipeline=FindPipeline();
             MethodInfo prepare=pipeline.GetMethod("PrepareWebGpuStaging",BindingFlags.Public|BindingFlags.Static);
             Assert.That(prepare,Is.Not.Null);
@@ -56,15 +51,7 @@ namespace Omni.PlanetSurface.Tests{
                     $"2x2 low-pass mismatch at {x},{y}");
             }}
 
-            AssertProfileDependencies(VerificationScene);
-            Scene staged=EditorSceneManager.OpenScene(VerificationScene,OpenSceneMode.Additive);
-            try{
-                MoonSurfaceVerification verification=staged.GetRootGameObjects()
-                    .SelectMany(root=>root.GetComponentsInChildren<MoonSurfaceVerification>(true)).Single();
-                var serialized=new SerializedObject(verification);
-                Assert.That(serialized.FindProperty("webGpuBudget").boolValue,Is.True,
-                    "WebGPU staging Sceneは128MiB/512 patch品質プロファイルを明示します。");
-            }finally{EditorSceneManager.CloseScene(staged,true);}
+            AssertProfileDependencies(WebDefinition);
             string manifest=File.ReadAllText("ExternalData/PlanetSurface/base-data.manifest.json");
             StringAssert.Contains("webgpu-standard",manifest);StringAssert.Contains("box-2x2-float32-v1",manifest);
         }
@@ -73,35 +60,10 @@ namespace Omni.PlanetSurface.Tests{
         public void ProfileDependencyValidator_RejectsCrossProfileAssets(){
             MethodInfo validate=FindPipeline().GetMethod("ValidateProfileAssetPaths",BindingFlags.Public|BindingFlags.Static);
             Assert.That(validate,Is.Not.Null);
-            string[] valid={WebDefinition,WebMaterial,WebHeight,WebAlbedo};
+            string[] valid={WebDefinition,WebHeight,WebAlbedo};
             Assert.DoesNotThrow(()=>validate.Invoke(null,new object[]{valid,true}));
             var error=Assert.Throws<TargetInvocationException>(()=>validate.Invoke(null,new object[]{valid.Append(SourceHeight).ToArray(),true}));
             Assert.That(error.InnerException,Is.TypeOf<InvalidOperationException>());
-        }
-
-        [Test]
-        public void Commands_ExposePreparationAndWebGpuBuild(){
-            Type builder=AppDomain.CurrentDomain.GetAssemblies().Select(a=>a.GetType("Omni.PlanetSurface.Editor.PlanetSurfaceVerificationBuilder"))
-                .FirstOrDefault(t=>t!=null);
-            Assert.That(builder,Is.Not.Null);
-            Assert.That(builder.GetMethod("BuildWebGpu",BindingFlags.Public|BindingFlags.Static),Is.Not.Null);
-            string wrapper=File.ReadAllText("Tools/Invoke-PlanetSurfaceVerification.ps1");
-            StringAssert.Contains("prepare-webgpu-data",wrapper);StringAssert.Contains("build-webgpu",wrapper);
-            StringAssert.DoesNotContain("build-earth-webgpu",wrapper);
-        }
-
-        [Test]
-        public void VerificationBuild_UsesReleaseAndCleanCacheForAuthoritativePackedAssetReport(){
-            Type builder=AppDomain.CurrentDomain.GetAssemblies().Select(a=>a.GetType("Omni.PlanetSurface.Editor.PlanetSurfaceVerificationBuilder"))
-                .FirstOrDefault(t=>t!=null);
-            Assert.That(builder,Is.Not.Null);
-            MethodInfo optionsMethod=builder.GetMethod("GetAuthoritativeBuildOptions",BindingFlags.NonPublic|BindingFlags.Static);
-            Assert.That(optionsMethod,Is.Not.Null,"最終packed assetを検査するbuild option契約が必要です。");
-            var options=(BuildOptions)optionsMethod.Invoke(null,null);
-            Assert.That((options&BuildOptions.Development)==0,Is.True,
-                "性能と終了時GPU検証へDevelopment PlayerConnectionを混在させません。");
-            Assert.That((options&BuildOptions.CleanBuildCache)!=0,Is.True,
-                "増分buildの空BuildReportを根拠にせず、Player Dataを再生成する必要があります。");
         }
 
         private static Type FindPipeline(){
@@ -109,12 +71,12 @@ namespace Omni.PlanetSurface.Tests{
                 .FirstOrDefault(t=>t!=null);
             Assert.That(type,Is.Not.Null,"build data profile pipelineが必要です。");return type;
         }
-        private static void AssertProfileDependencies(string scene){
-            Assert.That(File.Exists(scene),Is.True,scene);
-            string[] dependencies=AssetDatabase.GetDependencies(scene,true).Select(p=>p.Replace('\\','/')).ToArray();
-            CollectionAssert.Contains(dependencies,WebDefinition);CollectionAssert.Contains(dependencies,WebMaterial);
+        private static void AssertProfileDependencies(string definition){
+            Assert.That(File.Exists(definition),Is.True,definition);
+            string[] dependencies=AssetDatabase.GetDependencies(definition,true).Select(p=>p.Replace((char)92,(char)47)).ToArray();
+            CollectionAssert.Contains(dependencies,WebDefinition);
             CollectionAssert.Contains(dependencies,WebHeight);CollectionAssert.Contains(dependencies,WebAlbedo);
-            CollectionAssert.DoesNotContain(dependencies,SourceDefinition);CollectionAssert.DoesNotContain(dependencies,SourceMaterial);
+            CollectionAssert.DoesNotContain(dependencies,SourceDefinition);
             CollectionAssert.DoesNotContain(dependencies,SourceHeight);CollectionAssert.DoesNotContain(dependencies,SourceAlbedo);
         }
         private static string Hash(string path){

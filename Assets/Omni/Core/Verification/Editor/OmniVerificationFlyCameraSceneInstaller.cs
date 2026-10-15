@@ -53,7 +53,6 @@ namespace Omni.Verification.Editor
             new(OmniProductPaths.Combine("Verification/Functions/Lighting/Lightmaps.unity"), "Lighting Verification Camera"),
             new(OmniProductPaths.Combine("Verification/Functions/Lighting/RealtimeShadows.unity"), "Lighting Verification Camera"),
             new(ForwardLightingPathsVerification.ScenePath, ForwardLightingPathsVerification.ForwardPlusCameraName),
-            new(OmniProductPaths.Combine("Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity"), "Main Camera"),
             new(OmniProductPaths.Combine("Verification/Functions/Shaders/EarthToMoonStandardComparison.unity"), "Standard Main Camera"),
         };
 

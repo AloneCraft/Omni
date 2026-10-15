@@ -82,24 +82,23 @@ namespace Omni.EarthToMoon.Tests{
         [Test]
         public void LunarMaterial(){
             var lunar=AssetDatabase.LoadAssetAtPath<Material>(EarthToMoonSceneBuilder.Folder+"/Materials/LunarSurface.mat");
-            var shared=AssetDatabase.LoadAssetAtPath<Material>(EarthToMoonSceneBuilder.MoonMaterialPath);
-            Assert.That(lunar,Is.Not.Null,"buildで月面材質を作ってから実行してください。");
+            Assert.That(lunar,Is.Not.Null,"月面の岩の材質(LunarSurface.mat)がありません。");
             {
-                //専用シェーダーと近景の詳細層を持ち、共有材質の値とキーワードを保つ
-                Assert.That(lunar.shader.name,Is.EqualTo("Omni/EarthToMoon/LunarSurfaceLit"));
+                //岩の専用シェーダーと近景の詳細層を持つ
+                Assert.That(lunar.shader.name,Is.EqualTo("Omni/EarthToMoon/LunarRockLit"));
                 Assert.That(lunar.GetTexture("_MoonDetailA"),Is.InstanceOf<Texture2DArray>());
                 Assert.That(lunar.GetTexture("_MoonDetailN"),Is.InstanceOf<Texture2DArray>());
-                Assert.That(lunar.GetTexture("_PlanetAlbedoTiles"),Is.EqualTo(shared.GetTexture("_PlanetAlbedoTiles")));
-                Assert.That(lunar.shaderKeywords,Is.EquivalentTo(shared.shaderKeywords));
             }
             {
-                //岩の見分け(PlanetSurfaceLod.RockMaterialFlagProperty)は材質のプロパティで、地面の材質では0
+                //岩の見分け(EarthToMoonMoonSurface.RockFlagProperty)は材質のプロパティで、地面の材質では0
                 Assert.That(lunar.HasProperty(EarthToMoonMoonSurface.RockFlagProperty),Is.True);
                 Assert.That(lunar.GetFloat(EarthToMoonMoonSurface.RockFlagProperty),Is.EqualTo(0));
             }
             {
-                //共有材質(旧EarthToMoonの月面)は原本のシェーダーのまま
-                Assert.That(shared.shader.name,Is.EqualTo("Omni/PlanetSurface/ProceduralLit"));
+                //月の地形(VG)の材質は、同じ値でシェーダーだけLunarTerrainVG
+                var terrain=AssetDatabase.LoadAssetAtPath<Material>(EarthToMoonSceneBuilder.Folder+"/Materials/LunarTerrain.mat");
+                Assert.That(terrain,Is.Not.Null);
+                Assert.That(terrain.shader.name,Does.EndWith("Omni/EarthToMoon/LunarTerrainVG"));
             }
         }
 

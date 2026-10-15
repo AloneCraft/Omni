@@ -28,12 +28,11 @@ namespace Omni.EarthToMoon.Editor{
         /// <summary>月面の共有資産（Omni.PlanetSurface。定義・材質・基礎データ・詳細計算）の置き場です。ここへは書き込みません。</summary>
         public const string PlanetSurfaceFolder="Assets/Omni/Demos/PlanetSurface";
         public const string MoonDefinitionPath=PlanetSurfaceFolder+"/Configuration/MoonProcedural.asset";
-        public const string MoonMaterialPath=PlanetSurfaceFolder+"/Materials/MoonProcedural.mat";
         public const string MoonRegionalPath=PlanetSurfaceFolder+"/Data/sldem-0n-0e-344x344-meters.bytes";
         public const string MoonRegionalHash="b0626f4be0f50ed008fa3ec2ba89b03093f35b89c434625cdde105cda79e8e06";
         public const string MoonDetailShaderPath=PlanetSurfaceFolder+"/Runtime/SurfaceDetail.compute";
         /// <summary>月面LOD準備前に表示する立方体球の1面あたりの分割数です。</summary>
-        private static Material s_White,s_Dark,s_FoundationCyan,s_Amber,s_Blue,s_Glass,s_Ocean;
+        private static Material s_White,s_Dark,s_FoundationCyan,s_Amber,s_Blue,s_Glass;
 
         /// <summary>Sceneを生成・差分更新して保存します。呼出し前のアクティブSceneへ戻し、自分で開いたSceneは閉じます。</summary>
         public static string Build(){
@@ -76,7 +75,7 @@ namespace Omni.EarthToMoon.Editor{
             GameObject worldObject=RootObject(scene,"LogicalWorld");
             if(worldObject.GetComponent<L.Transform>()==null){worldObject.AddComponent<L.Transform>();}
             Transform world=worldObject.transform;
-            // 地球。PlanetSurfaceの天体座標をアンカー経度へ向けたEarthRootで、表面LOD(EarthSurfaceLit)を表示します。
+            // 地球。PlanetSurfaceの天体座標をアンカー経度へ向けたEarthRootで、VGの地形(EarthTerrainVG)を表示します。
             var earthRoot=Root(world,"EarthRoot",L.Vector3.Zero,EarthToMoonEarthSurface.BodyRotation());
             RemoveOwned(earthRoot.transform,"Earth");
             Material earthMaterial=EarthMaterial();
@@ -116,7 +115,7 @@ namespace Omni.EarthToMoon.Editor{
             moonSurface.Configure(Load<PlanetSurfaceDefinition>(MoonDefinitionPath),LunarTerrainMaterial(),LunarMaterial(),cameraPose,Load<TextAsset>(MoonRegionalPath),MoonRegionalHash,Load<TextAsset>(Folder+"/Data/moon-rock-shapes.json"));
             EditorUtility.SetDirty(moonSurface);
             var earthSurface=earthRoot.GetComponent<EarthToMoonEarthSurface>();if(earthSurface==null){earthSurface=earthRoot.gameObject.AddComponent<EarthToMoonEarthSurface>();}
-            earthSurface.Configure(EarthDefinition(),EarthTerrainMaterial(earthMaterial),cameraPose,islandHeights,islandHash);
+            earthSurface.Configure(EarthDefinition(),earthMaterial,cameraPose,islandHeights,islandHash);
             EditorUtility.SetDirty(earthSurface);
             if(earthRoot.GetComponent<EarthToMoonIslandShading>()==null){earthRoot.gameObject.AddComponent<EarthToMoonIslandShading>();}
             Light sun=ConfigureSun(scene);
@@ -144,7 +143,6 @@ namespace Omni.EarthToMoon.Editor{
             s_White=Load<Material>(Folder+"/Materials/Ceramic.mat");s_Dark=Load<Material>(Folder+"/Materials/Graphite.mat");
             s_FoundationCyan=Load<Material>(Folder+"/Materials/FoundationCyan.mat");s_Amber=Load<Material>(Folder+"/Materials/LunarAmber.mat");
             s_Blue=Load<Material>(Folder+"/Materials/SolarBlue.mat");s_Glass=Load<Material>(Folder+"/Materials/ObservationGlass.mat");
-            s_Ocean=Load<Material>(Folder+"/Materials/EarthOcean.mat");
         }
         private static T Load<T>(string path) where T:UnityEngine.Object{
             T asset=AssetDatabase.LoadAssetAtPath<T>(path);
@@ -201,91 +199,12 @@ namespace Omni.EarthToMoon.Editor{
         private static void RigidBeam(Transform p,string id,V a,V b,float width,Material m){var t=RigidCube(p,id,(a+b)/2,new V(width,(b-a).magnitude,width),m);t.localRotation=Q.FromToRotation(V.up,b-a);}
 
         /// <summary>島の地上アンカー。局所海面と、手続きメッシュの地上アンカー一式を生成します。局所海面のRendererを返します。</summary>
-        private static MeshRenderer Ground(Transform p){
-            MeshRenderer sea=Sea(p);
-            GroundAnchor(p);
-            return sea;
-        }
         /// <summary>基礎直下を除く±100kmの局所海面。パッド面より海抜分だけ下に置き、地表付近の曲率を正確に表します。</summary>
-        private static MeshRenderer Sea(Transform parent){
-            Mesh mesh=SaveAsset(CreateSeaMesh(),Folder+"/Meshes/EquatorialSea.asset");
-            var role=Root(parent,"SeaPatch",EarthToMoonMath.Local(0,-EarthToMoonRideModel.EarthPadElevation,0),Q.identity);
-            var filter=role.GetComponent<MeshFilter>();if(filter==null){filter=role.gameObject.AddComponent<MeshFilter>();}filter.sharedMesh=mesh;
-            var renderer=role.GetComponent<MeshRenderer>();if(renderer==null){renderer=role.gameObject.AddComponent<MeshRenderer>();}
-            renderer.sharedMaterial=s_Ocean;renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=false;
-            return renderer;
-        }
-        private static Mesh CreateSeaMesh(){
-            const int resolution=64,holeCell=31;const float halfFoundation=600;
-            var axis=new float[resolution+1];
-            for(int i=0;i<32;i++){axis[i]=Mathf.Lerp(-100000,-halfFoundation,i/31f);}
-            for(int i=32;i<=resolution;i++){axis[i]=Mathf.Lerp(halfFoundation,100000,(i-32)/32f);}
-            double radius=EarthToMoonMath.Read(EarthToMoonMath.EarthRadius);
-            var vertices=new V[(resolution+1)*(resolution+1)];var indices=new int[(resolution*resolution-1)*6];int cursor=0;
-            for(int z=0;z<=resolution;z++){
-                for(int x=0;x<=resolution;x++){
-                    double px=axis[x],pz=axis[z];double height=Math.Sqrt(radius*radius-px*px-pz*pz)-radius+0.01;
-                    if((x==holeCell||x==holeCell+1)&&(z==holeCell||z==holeCell+1)){height=0;}
-                    vertices[z*(resolution+1)+x]=new V((float)px,(float)height,(float)pz);
-                    if(x<resolution&&z<resolution&&!(x==holeCell&&z==holeCell)){
-                        int a=z*(resolution+1)+x,b=a+1,c=a+resolution+1,d=c+1;
-                        indices[cursor++]=a;indices[cursor++]=c;indices[cursor++]=b;indices[cursor++]=b;indices[cursor++]=c;indices[cursor++]=d;
-                    }
-                }
-            }
-            var mesh=new Mesh{name="EquatorialSea"};mesh.vertices=vertices;mesh.triangles=indices;mesh.RecalculateNormals();mesh.RecalculateBounds();return mesh;
-        }
 
         /// <summary>
         /// 表面LOD準備前の立方体球。各面を面中心基準の有限座標でMesh化し、中心をLogical位置に置きます。
         /// equirectUvがtrueなら、PlanetSurfaceと同じ正距円筒UV(u=atan2(X,Y)/2π+0.5、v=asin(Z)/π+0.5)を面中心基準で連続させて付けます。
         /// </summary>
-        private static MeshRenderer[] Globe(Transform root,string prefix,double r,int n,Material material,bool equirectUv){
-            var renderers=new MeshRenderer[6];
-            for(int face=0;face<6;face++){
-                int f=face;
-                (double x,double y,double z) Point(double u,double v){
-                    double a=(u*2-1)*r,b=(v*2-1)*r,c=r;
-                    double inv=r/Math.Sqrt(a*a+b*b+c*c);a*=inv;b*=inv;c*=inv;
-                    if(f==0){return (a,-c,b);}
-                    if(f==1){return (c,a,b);}
-                    if(f==2){return (-c,a,b);}
-                    if(f==3){return (a,b,c);}
-                    if(f==4){return (a,b,-c);}
-                    return (a,c,b);
-                }
-                var center=Point(0.5,0.5);
-                double centerU=Math.Atan2(center.x,center.y)/(2*Math.PI)+0.5;
-                var verts=new V[(n+1)*(n+1)];var uv=new Vector2[verts.Length];
-                for(int y=0;y<=n;y++){
-                    for(int x=0;x<=n;x++){
-                        var p=Point((double)x/n,(double)y/n);int i=y*(n+1)+x;
-                        verts[i]=new V((float)(p.x-center.x),(float)(p.y-center.y),(float)(p.z-center.z));
-                        if(equirectUv){
-                            double u=Math.Atan2(p.x,p.y)/(2*Math.PI)+0.5;
-                            if(u-centerU>0.5){u-=1;}else if(u-centerU<-0.5){u+=1;}
-                            uv[i]=new Vector2((float)u,(float)(Math.Asin(Math.Clamp(p.z/r,-1,1))/Math.PI+0.5));
-                        }else{uv[i]=new Vector2((float)x/n,(float)y/n);}
-                    }
-                }
-                var triangles=new int[n*n*6];int k=0;V outward=new V((float)center.x,(float)center.y,(float)center.z);
-                for(int y=0;y<n;y++){
-                    for(int x=0;x<n;x++){
-                        int a=y*(n+1)+x,b=a+1,c=a+n+1,d=c+1;
-                        if(V.Dot(V.Cross(verts[c]-verts[a],verts[b]-verts[a]),outward)>0){triangles[k++]=a;triangles[k++]=c;triangles[k++]=b;triangles[k++]=b;triangles[k++]=c;triangles[k++]=d;}
-                        else{triangles[k++]=a;triangles[k++]=b;triangles[k++]=c;triangles[k++]=b;triangles[k++]=d;triangles[k++]=c;}
-                    }
-                }
-                var mesh=new Mesh{name=prefix+"_"+face};mesh.vertices=verts;mesh.uv=uv;mesh.triangles=triangles;mesh.RecalculateNormals();mesh.RecalculateTangents();mesh.RecalculateBounds();
-                mesh=SaveAsset(mesh,Folder+"/Meshes/"+mesh.name+".asset");
-                var pose=Root(root,prefix+"_"+face,EarthToMoonMath.Local(center.x,center.y,center.z),Q.identity);
-                var filter=pose.GetComponent<MeshFilter>();if(filter==null){filter=pose.gameObject.AddComponent<MeshFilter>();}filter.sharedMesh=mesh;
-                var renderer=pose.GetComponent<MeshRenderer>();if(renderer==null){renderer=pose.gameObject.AddComponent<MeshRenderer>();}
-                renderer.sharedMaterial=material;renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=false;
-                renderers[face]=renderer;
-            }
-            return renderers;
-        }
 
         /// <summary>役割IDが一致する旧生成物を削除します(形式を置き換えた要素の後始末)。</summary>
         private static void RemoveOwned(Transform parent,string id){
@@ -293,29 +212,22 @@ namespace Omni.EarthToMoon.Editor{
             if(owned!=null){UnityEngine.Object.DestroyImmediate(owned.gameObject);}
         }
 
-        public static readonly string EarthShaderPath=Folder+"/Shaders/EarthSurfaceLit.shader";
-        public static readonly string LunarShaderPath=Folder+"/Shaders/LunarSurfaceLit.shader";
+        public static readonly string LunarShaderPath=Folder+"/Shaders/LunarRockLit.shader";
 
-        /// <summary>
-        /// 月面の材質(LunarSurfaceLit)。共有のMoonProcedural.matの値とキーワードを写し、シェーダーと近景の詳細層だけを差し替えます。
-        /// 共有材質は変更しません(旧EarthToMoonの見た目を保つため)。
-        /// </summary>
+        /// <summary>月面の岩の材質の元(LunarRockLit)。値は資産(LunarSurface.mat)が持ち、シェーダーと近景の詳細層だけを組み直します。月の地形(VG)の材質もこの値を写します。</summary>
         private static Material LunarMaterial(){
-            Material source=Load<Material>(MoonMaterialPath);
+            // 岩の材質の元(LunarSurface.mat)。値(月面のカラー・滑らかさなど)はこの資産が持ち、シェーダー(LunarRockLit)と近景の詳細の画像だけを組み直す。
             string path=Folder+"/Materials/LunarSurface.mat";
             Material material=AssetDatabase.LoadAssetAtPath<Material>(path);
-            if(material==null){material=new Material(source){name="LunarSurface"};AssetDatabase.CreateAsset(material,path);}
+            if(material==null){throw new InvalidOperationException(path+"がありません。");}
             material.shader=Load<Shader>(LunarShaderPath);
-            material.CopyPropertiesFromMaterial(source);
-            material.shader=Load<Shader>(LunarShaderPath);
-            material.shaderKeywords=source.shaderKeywords;
             material.SetTexture("_MoonDetailA",Load<Texture2DArray>(Folder+"/Textures/Moon/MoonDetailA.png"));
             material.SetTexture("_MoonDetailN",Load<Texture2DArray>(Folder+"/Textures/Moon/MoonDetailN.png"));
             EditorUtility.SetDirty(material);
             return material;
         }
         public static readonly string LunarTerrainShaderPath=Folder+"/Shaders/LunarTerrainVG.vgshader";
-        /// <summary>月の地形(VG)の材質(LunarTerrain.mat)。LunarSurfaceLitの材質(LunarSurface.mat)の値を写し、シェーダーだけLunarTerrainVG.vgshaderにします。</summary>
+        /// <summary>月の地形(VG)の材質(LunarTerrain.mat)。LunarRockLitの材質(LunarSurface.mat)の値を写し、シェーダーだけLunarTerrainVG.vgshaderにします。</summary>
         private static Material LunarTerrainMaterial(){
             Material source=LunarMaterial();
             Shader shader=Load<Shader>(LunarTerrainShaderPath);
@@ -370,28 +282,18 @@ namespace Omni.EarthToMoon.Editor{
         }
         /// <summary>月の地形のCellのpool。降下は約1500個のCellを使うので、既定の1024では足りず(要求が割り当てられず描けない)、2048にします(頂点buffer約290 MB)。WebGPUはVG側が上限(128 MiB)に収まる数へ減らします。</summary>
         public const int MoonPoolCapacity=2048;
+        /// <summary>1 camera あたりに描く Cell の上限。島の空撮(約1100 Cell)が既定の1024を超えて描けなくなるため、1536にします(可視 index buffer 約160 MB)。</summary>
+        public const int MoonDrawSlots=1536;
         private static void ConfigureMoonPool(global::VirtualGeometry.World.PlanetHeightTerrainSource source)=>ConfigureTerrainPool(source);
         /// <summary>月・地球の地形のCellのpoolを2048にします(<see cref="MoonPoolCapacity"/>)。</summary>
         private static void ConfigureTerrainPool(global::VirtualGeometry.World.PlanetHeightTerrainSource source){
             if(source==null){return;}
             var so=new SerializedObject(source);
             so.FindProperty("poolCapacity").intValue=MoonPoolCapacity;
+            so.FindProperty("maximumDrawSlots").intValue=MoonDrawSlots;
             so.ApplyModifiedPropertiesWithoutUndo();EditorUtility.SetDirty(source);
         }
         public static readonly string EarthTerrainShaderPath=Folder+"/Shaders/EarthTerrainVG.vgshader";
-        /// <summary>地球の地形(VG)の材質(EarthTerrain.mat)。EarthSurfaceLitの材質(EarthSurface.mat)の値を写し、シェーダーだけEarthTerrainVG.vgshaderにします。</summary>
-        private static Material EarthTerrainMaterial(Material source){
-            Shader shader=Load<Shader>(EarthTerrainShaderPath);
-            string path=Folder+"/Materials/EarthTerrain.mat";
-            Material material=AssetDatabase.LoadAssetAtPath<Material>(path);
-            if(material==null){material=new Material(shader){name="EarthTerrain"};AssetDatabase.CreateAsset(material,path);}
-            material.shader=shader;
-            material.CopyPropertiesFromMaterial(source);
-            material.shader=shader;
-            EditorUtility.SetDirty(material);
-            return material;
-        }
-
         /// <summary>
         /// 保存済みのEarthToMoon.unityの地球(EarthRoot)を、VGの地形へ直接更新します(代替の立方体球EarthFallback_*と局所の海面SeaPatchを消し、
         /// PlanetHeightTerrainSource・OmniPlanetPlacementを足し、EarthToMoonEarthSurfaceを組み直す)。ApplyMoonTerrainと同じく、Build()が走らない環境でも使えます。
@@ -417,9 +319,7 @@ namespace Omni.EarthToMoon.Editor{
             if(earthRoot.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>()==null){earthRoot.AddComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();}
             if(earthRoot.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>()==null){earthRoot.AddComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>();}
             ConfigureTerrainPool(earthRoot.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>());
-            Material earthMaterial=AssetDatabase.LoadAssetAtPath<Material>(Folder+"/Materials/EarthSurface.mat");
-            if(earthMaterial==null){throw new InvalidOperationException("EarthSurface.matがありません。");}
-            earthSurface.Configure(Load<PlanetSurfaceDefinition>(Folder+"/Configuration/EarthSurface.asset"),EarthTerrainMaterial(earthMaterial),director.CameraPose,islandHeights,islandHash);
+            earthSurface.Configure(Load<PlanetSurfaceDefinition>(Folder+"/Configuration/EarthSurface.asset"),EarthMaterial(),director.CameraPose,islandHeights,islandHash);
             EditorUtility.SetDirty(earthSurface);
             EditorSceneManager.MarkSceneDirty(scene);
             if(!EditorSceneManager.SaveScene(scene)){throw new InvalidOperationException("Sceneを保存できません: "+ScenePath);}
@@ -428,18 +328,17 @@ namespace Omni.EarthToMoon.Editor{
         }
         public static readonly string EarthHeightPath=Folder+"/Data/earth-gebco08-2880x1440-meters.bytes";
 
-        /// <summary>地球表面の材質(EarthSurfaceLit)。昼・夜・陸マスク・雲の生成済みテクスチャを割り当てます。</summary>
+        /// <summary>地球の地形(VG)の材質(EarthTerrain.mat、EarthTerrainVG.vgshader)。昼・夜・陸マスク・雲の生成済みテクスチャを割り当てます。</summary>
         private static Material EarthMaterial(){
-            Shader shader=Load<Shader>(EarthShaderPath);
-            string path=Folder+"/Materials/EarthSurface.mat";
+            Shader shader=Load<Shader>(EarthTerrainShaderPath);
+            string path=Folder+"/Materials/EarthTerrain.mat";
             Material material=AssetDatabase.LoadAssetAtPath<Material>(path);
-            if(material==null){material=new Material(shader){name="EarthSurface"};AssetDatabase.CreateAsset(material,path);}
+            if(material==null){material=new Material(shader){name="EarthTerrain"};AssetDatabase.CreateAsset(material,path);}
             material.shader=shader;
             material.SetTexture("_BaseMap",Load<Texture2D>(Folder+"/Textures/Earth/EarthDay8k.jpg"));
             material.SetTexture("_NightMap",Load<Texture2D>(Folder+"/Textures/Earth/EarthNight8k.jpg"));
             material.SetTexture("_LandMask",Load<Texture2D>(Folder+"/Textures/Earth/EarthLandMask8k.png"));
             material.SetTexture("_CloudMap",Load<Texture2D>(Folder+"/Textures/Earth/EarthClouds8k.png"));
-            material.SetFloat("_SurfaceMorphEnabled",1);
             EditorUtility.SetDirty(material);
             return material;
         }

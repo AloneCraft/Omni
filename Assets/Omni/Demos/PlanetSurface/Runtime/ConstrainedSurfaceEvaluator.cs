@@ -128,96 +128,17 @@ namespace Omni.PlanetSurface{
         public bool HasHeightOverrides=>false;
         public SurfaceHeightBlend SampleHeightBlend(SurfaceVector direction)=>SurfaceHeightBlend.Identity;
 
-        /// <summary>評価器作成時の不変設定から最終法線cacheのキーを作ります。後の設定オブジェクト変更に影響されません。</summary>
-        public SurfaceDerivedKey CreateDerivedKey(string sourceHash,SurfaceTileKey region,int resolution)=>
-            new(sourceHash,this.generationHash,this.generationSeed,this.generationVersion,region,resolution,-1);
 
-        /// <summary>タイル中心だけの整数IDと、法線へ渡す残差帯域の重みを返します。</summary>
-        public SurfaceDetailBand PrepareDetailBand(SurfaceVector direction,int bandIndex,double meshSpacing,double normalSpacing,
-            bool fullSurfaceNormals=false){
-            ValidateDetailSpacing(meshSpacing,normalSpacing);
-            if(bandIndex<0||bandIndex>=this.bands.Length){throw new ArgumentOutOfRangeException(nameof(bandIndex));}
-            Band band=this.bands[bandIndex];
-            SurfaceVector q=direction.Normalized*(this.radius/band.Scale);
-            int x=checked((int)Math.Floor(q.X)),y=checked((int)Math.Floor(q.Y)),z=checked((int)Math.Floor(q.Z));
-            double weight=Math.Max(0,BandWeight(band.Scale,normalSpacing)-BandWeight(band.Scale,meshSpacing));
-            if(fullSurfaceNormals){weight=BandWeight(band.Scale,normalSpacing);}
-            return new SurfaceDetailBand{
-                CellX=x,CellY=y,CellZ=z,Seed=band.Seed,
-                LocalAmplitude=new UnityEngine.Vector4((float)(q.X-x),(float)(q.Y-y),(float)(q.Z-z),(float)band.Amplitude),
-                Parameters=new UnityEngine.Vector4((float)(1/band.Scale),(float)weight,0,0)
-            };
-        }
 
-        /// <summary>残差の低周波補正だけを合計します。微細なFeatureの評価はGPUへ任せます。</summary>
-        public double SampleDetailCorrection(SurfaceVector direction,double meshSpacing,double normalSpacing){
-            ValidateDetailSpacing(meshSpacing,normalSpacing);direction=direction.Normalized;
-            double correction=0;
-            foreach(Band band in this.bands){
-                double weight=Math.Max(0,BandWeight(band.Scale,normalSpacing)-BandWeight(band.Scale,meshSpacing));
-                if(weight<=0){continue;}
-                correction+=weight*band.Correction.SampleHeightMeters(direction.X,direction.Y,direction.Z);
-            }
-            return correction;
-        }
 
-        /// <summary>タイル生成要求専用の補間キャッシュです。並列要求で同じdelegateを共有しません。</summary>
-        public Func<SurfaceVector,double> CreateDetailCorrectionSampler(double meshSpacing,double normalSpacing,
-            bool fullSurfaceNormals=false,double referenceHeight=0){
-            ValidateDetailSpacing(meshSpacing,normalSpacing);
-            if(!double.IsFinite(referenceHeight)){throw new ArgumentOutOfRangeException(nameof(referenceHeight));}
-            var samplers=new Func<double,double,double>[this.bands.Length];
-            var weights=new double[this.bands.Length];
-            Func<double,double,double> sampleBase=null;
-            if(fullSurfaceNormals){sampleBase=this.basis.CreateCachedSampler();}
-            for(int i=0;i<this.bands.Length;i++){
-                Band band=this.bands[i];
-                weights[i]=Math.Max(0,BandWeight(band.Scale,normalSpacing)-BandWeight(band.Scale,meshSpacing));
-                if(fullSurfaceNormals){weights[i]=BandWeight(band.Scale,normalSpacing);}
-                if(weights[i]>0){samplers[i]=band.Correction.CreateCachedSampler();}
-            }
-            return direction=>{
-                if(!double.IsFinite(direction.X)||!double.IsFinite(direction.Y)||!double.IsFinite(direction.Z)||direction.Length==0){
-                    throw new ArgumentOutOfRangeException(nameof(direction));
-                }
-                double column=(Math.Atan2(direction.X,direction.Y)/(2*Math.PI)+0.5)*this.width-0.5;
-                double row=(0.5-Math.Atan2(direction.Z,Math.Sqrt(direction.X*direction.X+direction.Y*direction.Y))/Math.PI)*this.height-0.5;
-                double correction=0;
-                // GPUが -correction+P を計算すると、基準標高との差分も同時に復元されます。
-                if(sampleBase!=null){correction=referenceHeight-sampleBase(column,row);}
-                for(int i=0;i<samplers.Length;i++){
-                    if(samplers[i]!=null){correction+=weights[i]*samplers[i](column,row);}
-                }
-                return correction;
-            };
-        }
 
         /// <summary>生成地形を含まない基準補間です。GPU高さを局所基準からの差分で保存するときに使用します。</summary>
         public double SampleBaseHeightMeters(SurfaceVector direction)=>
             this.basis.SampleHeightMeters(direction.X,direction.Y,direction.Z);
 
-        private static void ValidateDetailSpacing(double meshSpacing,double normalSpacing){
-            if(!double.IsFinite(meshSpacing)||!double.IsFinite(normalSpacing)||meshSpacing<=0||
-                normalSpacing<0||normalSpacing>meshSpacing){throw new ArgumentOutOfRangeException(nameof(normalSpacing));}
-        }
         /// <summary>再生成の再現性検証やメモリ圧迫時に派生サンプルを解放します。</summary>
         public void ClearCache()=>this.anchors.Clear();
 
-        /// <summary>GPU法線用の残差帯域を準備します。正本の補正と整数位置IDを維持します。</summary>
-        public SurfaceDetailPoint PrepareDetailPoint(SurfaceVector direction,int bandIndex,double meshSpacingMeters){
-            if(bandIndex<0||bandIndex>=this.bands.Length||!double.IsFinite(meshSpacingMeters)||meshSpacingMeters<0){
-                throw new ArgumentOutOfRangeException(nameof(bandIndex));
-            }
-            direction=direction.Normalized;
-            Band band=this.bands[bandIndex];
-            SurfaceVector q=direction*(this.radius/band.Scale);
-            int x=checked((int)Math.Floor(q.X)),y=checked((int)Math.Floor(q.Y)),z=checked((int)Math.Floor(q.Z));
-            return new SurfaceDetailPoint{
-                CellX=x,CellY=y,CellZ=z,LocalX=(float)(q.X-x),LocalY=(float)(q.Y-y),LocalZ=(float)(q.Z-z),
-                Correction=(float)band.Correction.SampleHeightMeters(direction.X,direction.Y,direction.Z),
-                Amplitude=(float)band.Amplitude,Weight=(float)(1-BandWeight(band.Scale,meshSpacingMeters)),Seed=band.Seed
-            };
-        }
 
         /// <inheritdoc/>
         public double SampleHeightMeters(double unitX,double unitY,double unitZ){

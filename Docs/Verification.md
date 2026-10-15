@@ -30,7 +30,7 @@
 | Shader Graph の標準とRadialの一致（URP の Graph 5 本の Scene、近い群と遠い群の両方、Legacy の Renderer 経路。Scene BRG は除く） | `run-shader-graph-module-verification`（先に `build-shader-graph-module-verification`）、見本の撮影は `capture-shader-graph-samples` |
 | 変換保証表の更新（開発専用、Unity 6000.6.4f1 だけ。読み込んだ Scene が1つで未保存の変更が無いときだけ動く。利用者と同じ門で生成し、比較 Scene（Module 17、Graph 5、VFX 16）を撮影・採点して、合格した系統の行・除外・files だけを `Assets/Omni/Core/Converter/Guarantees/OmniConversionGuarantees.json` へ書く。書く前に、元と出力の閉包にある `Packages/` のファイルが、この Unity の組み込みパッケージの原本（`Resources/PackageManager/BuiltInPackages`）と同じことを確かめ、違えば書かない（埋め込みで直した `com.unity.render-pipelines.universal-config` などで作った表は、変更していないパッケージを使う利用者の環境で一致しないため。開発プロジェクトの古いテンプレート由来の埋め込み版（光源数 32）は削除済みで、組み込み版（光源数 256）を使う）。書いた後に表を読み直して生成し直し、除外以外が全て保証済みにならなければ前の表へ戻して失敗にする。SSAO・Decal Graph・VFX の `VFXBasicCubeOutput` は除外に理由を載せる） | `update-conversion-guarantees`（既定は `urp,graph`。`:urp`・`:graph` で片方だけ）、`update-conversion-guarantees:vfx`（Module ごとに Play Mode をまたぐので別に1回）。数十分かかるので `-TimeoutSeconds` を長くする。Module Scene と Graph／VFX の Scene は作り直さないので、古ければ先に `build-standard-urp-verification`・`build-shader-graph-module-verification`・`build-vfx-module-verification` を実行する。証跡は `TestResults/ConversionGuarantee/<RunId>/result.json`（Run ID は UTC の `yyyyMMdd-HHmmss`）。判定の置き場は `report-conversion-verdicts`（生成しない）で読む |
 | Earth to Moon デモのテスト（`Omni.EarthToMoon.Tests`。演出計算、島、月面、大気、Scene生成、乗り物Bakeの固定GUIDでの作り直しと保存済みBake（Rides・カメラのPoseBake）が今の生成器と一致すること、Player受入の契約） | `run-earthtomoon-tests` |
-| 惑星表面の共有部品のテスト（`Omni.PlanetSurface.Tests`。`Assets/Omni/Demos/PlanetSurface/`） | `run-planet-surface-tests`（BRG Shaderを生成した直後の1回目だけ `SurfaceUnboundBrgGpuTests.MissingDetailAttribute_BrgPreservesMeshNormal` が失敗することがある。`Docs/CurrentWork.md` RADIAL-GEN-002） |
+| 惑星表面の高さの正本のテスト（`Omni.PlanetSurface.Tests`。`Assets/Omni/Demos/PlanetSurface/`。分割LODとそのテストは削除済み） | `run-planet-surface-tests`（BRG Shaderを生成した直後の1回目だけ `SurfaceUnboundBrgGpuTests.MissingDetailAttribute_BrgPreservesMeshNormal` が失敗することがある。`Docs/CurrentWork.md` RADIAL-GEN-002） |
 | Earth to Moon デモの Windows Player（D3D12）の生成と受入 | `build-earthtomoon-windows[-baseline]`（`-baseline` は Forward+ 専用スコープを止める）、`node Tools/Invoke-EarthToMoonPlayer.mjs`（2026-09-30 の合格: 通し再生 p95 11.26 ms、p99 13.46 ms）。census は variant 予算（`OmniShaderBuildGuard`）を通らないので、census が通っても実ビルドの予算超過は分からない（`Docs/CurrentWork.md` SHADER-BUDGET-001）。census の後は `Library/PlayerDataCache` を census が消すので、そのまま実ビルドしてよい |
 | 描画統合回帰の生成 | `build-rendering-regression` |
 | 描画統合回帰の契約 | `run-rendering-regression-contract-tests` |
@@ -248,7 +248,6 @@ GitHub Releases への配布は、`Packaging/`（Python のスクリプト。`Pa
 
 - GraphSamples（BlackHole／Nebula／Star／Planet）: 手書き列（デモのシェーダー）と `CosmicGraphSampleGlobals` を外した3列。球は組込み、体積プロファイルと月の画像（1024×512）は `Verification/Generated/GraphSamples` の複製。生成器 `GraphSampleSceneBuilder`（`build-shader-graph-sample-scenes`）。
 - EarthToMoonStandardComparison: スカイボックスの参照を外した。
-- MoonSurfaceVerification: 配布物では `Assets/Omni/Development/Distribution/PackageStandIns/MoonSurfaceVerification.unity`（地面と岩だけの Scene）に差し替える（GUID は本体の Scene のまま）。開発では本物（PlanetSurface デモの資産を使う）を使い続ける。作成は `build-package-sample-scenes`。
 
 受入の手順:
 

@@ -57,8 +57,6 @@ namespace Omni.Editor.Manager
         // 値は代わりの Scene の元です（OmniPackageSampleBuilder が作ります）。GUID は本体の資産のままです。
         private static readonly string[][] s_StandIns =
         {
-            new[]{"Assets/Omni/Core/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity",
-                  "Assets/Omni/Development/Distribution/PackageStandIns/MoonSurfaceVerification.unity"},
         };
 
         // UPM の Samples タブへ出す例の元（フォルダ名、元のフォルダ、表示名、説明）。配布物では Samples~/<名前> になります。

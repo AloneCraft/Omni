@@ -29,7 +29,6 @@ namespace Omni.PlanetSurface{
         ConstrainedSurfaceEvaluator NaturalSource{get;}
         bool HasHeightOverrides{get;}
         SurfaceHeightBlend SampleHeightBlend(SurfaceVector direction);
-        SurfaceDerivedKey CreateDerivedKey(string sourceHash,SurfaceTileKey region,int resolution);
     }
 
     /// <summary>任意天体の局所矩形を球面座標で評価します。EarthToMoon の局所標高と施設造成に使用します。</summary>
@@ -152,13 +151,6 @@ namespace Omni.PlanetSurface{
             var blend=this.SampleHeightBlend(direction);
             if(blend.NaturalWeight==0){return blend.OffsetHeightMeters;}
             return blend.Apply(this.NaturalSource.SampleHeightMeters(direction,spacingMeters));
-        }
-        /// <summary>低周波/全標高の役割・順序・内容・範囲をキーに含め、異なる造成の法線を再利用させません。</summary>
-        public SurfaceDerivedKey CreateDerivedKey(string sourceHash,SurfaceTileKey region,int resolution){
-            var key=this.NaturalSource.CreateDerivedKey(sourceHash,region,resolution);
-            if(!this.HasHeightOverrides){return key;}
-            return new SurfaceDerivedKey(key.SourceHash,Hash(key.GenerationHash+"|"+this.layerHash),
-                key.Seed,key.Version,key.Region,key.Resolution,key.Band);
         }
         private static string Hash(string value){
             using(var sha=SHA256.Create()){

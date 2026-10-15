@@ -9,7 +9,7 @@ namespace Omni.EarthToMoon{
     /// EarthToMoon.unityのMoonRootに付き、NASA標高(全球LOLAと0N/0EのSLDEM)と造成・生成クレーターの高さ正本(EarthToMoonMoonHeightSource)を、
     /// VG(Virtual Geometry)の地形(PlanetHeightTerrainSource)へ接続して月を描きます。同じMoonRootに付けるPlanetHeightTerrainSource・OmniPlanetPlacementが
     /// Cellの選択・配置・描画を、近くの岩はEarthToMoonMoonRocksが受け持ち、ここは高さの正本(描画・接地・岩が共有)と両者の組み立てを持ちます。
-    /// 旧PlanetSurfaceLodの分割(と準備前の低分割の球MoonFallback_*)は使いません。
+    /// 分割LODと、準備前の低分割の球(MoonFallback_*)はありません。
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class EarthToMoonMoonSurface:MonoBehaviour,Omni.BatchRendering.IRadialBatchMaterialDependencyProvider{
@@ -20,6 +20,8 @@ namespace Omni.EarthToMoon{
         public const float TargetPixels=4f;
         /// <summary>Cellの頂点を作る1フレームの既定の予算(ミリ秒)。待機・受入・録画のロックステップが<see cref="OverrideUpdateBudget"/>で上げます。</summary>
         public const float DefaultBuildMilliseconds=4f;
+        /// <summary>生成クレーターの凹みを形状へ入れる、最も細かいメッシュ間隔(m)。接地と岩が使う間隔0の高さにも使います。これより小さいクレーターはシェーダーの陰影だけです。</summary>
+        public const double MinimumMeshSpacingMeters=0.25;
         [SerializeField]private PlanetSurfaceDefinition m_Definition;
         [SerializeField]private Material m_Material;
         [SerializeField]private Material m_RockMaterial;
@@ -49,7 +51,7 @@ namespace Omni.EarthToMoon{
         /// <summary>EarthToMoonSceneBuilderから、月面に必要なAsset参照を設定します。</summary>
         /// <param name="definition">旧EarthToMoonのMoonProcedural.asset(共有)。</param>
         /// <param name="terrainMaterial">VGの地形の材質(LunarTerrainVG.vgshaderを使うLunarTerrain.mat)。</param>
-        /// <param name="rockMaterial">岩の材質の元(LunarSurfaceLitを使うLunarSurface.mat)。実行時に複製して_E2LunarRock=1にします。</param>
+        /// <param name="rockMaterial">岩の材質の元(LunarRockLitを使うLunarSurface.mat)。実行時に複製して_E2LunarRock=1にします。</param>
         /// <param name="viewer">Main CameraのLogical Transform。MoonRootと同じ親空間である必要があります。</param>
         /// <param name="regionalHeight">0N/0EのSLDEM 344x344 float32メートル。</param>
         /// <param name="regionalDataHash">regionalHeightのsha256。</param>
@@ -82,7 +84,7 @@ namespace Omni.EarthToMoon{
             double radius=this.m_Definition.RadiusMeters;
             SurfaceGenerationSettings generation=this.m_Definition.Generation;
             string hash=this.m_RegionalDataHash;
-            double spacing=SurfaceQualityProfile.Current().MinimumMeshSpacingMeters;
+            double spacing=MinimumMeshSpacingMeters;
             this.m_Terrain.Configure(new EarthToMoonMoonHeightProvider(()=>CreateHeightSource(globalData,regionalData,heightWidth,heightRows,radius,generation,hash,spacing),source.MaximumAbsoluteHeightMeters),(float)radius,MaximumLevel,TargetPixels);
             this.m_Rocks=this.GetComponent<EarthToMoonMoonRocks>();
             if(this.m_Rocks==null){this.m_Rocks=this.gameObject.AddComponent<EarthToMoonMoonRocks>();}
@@ -159,10 +161,10 @@ namespace Omni.EarthToMoon{
 
         /// <summary>
         /// NASAの読み取り専用ビューを使用し、全球66MB・局所0.47MBの配列複製を作りません。
-        /// 生成クレーターの凹みは、この品質プロファイル(SurfaceQualityProfile.Current)の最も細かいメッシュ間隔まで入れます。
+        /// 生成クレーターの凹みは、最も細かいメッシュ間隔(<see cref="MinimumMeshSpacingMeters"/>)まで入れます。
         /// </summary>
         public static IProceduralSurfaceHeightSource CreateHeightSource(PlanetSurfaceDefinition definition,TextAsset regionalHeight,string regionalDataHash){
-            return CreateHeightSource(definition,regionalHeight,regionalDataHash,SurfaceQualityProfile.Current().MinimumMeshSpacingMeters);
+            return CreateHeightSource(definition,regionalHeight,regionalDataHash,MinimumMeshSpacingMeters);
         }
 
         /// <summary>minimumSpacingMetersは最も細かいメッシュ間隔(m)で、接地と岩が使う間隔0の高さに使います。</summary>

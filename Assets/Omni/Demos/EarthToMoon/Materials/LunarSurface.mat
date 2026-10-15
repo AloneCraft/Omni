@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: LunarSurface
-  m_Shader: {fileID: 4800000, guid: ed7777ba83df52d4c82e3dc70de2b808, type: 3}
+  m_Shader: {fileID: 4800000, guid: 8ae0d4fcc13a44f4ba4db0078402a043, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

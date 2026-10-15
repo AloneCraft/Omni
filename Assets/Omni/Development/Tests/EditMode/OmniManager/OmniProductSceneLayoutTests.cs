@@ -209,10 +209,10 @@ namespace Omni.Editor.Tests
                 "Samples was split into Experimental (DotsRadial) and Development/Distribution (UrpPackageSamples).");
             string experimental=Path.GetFullPath("Assets/Omni/Experimental");
             Assert.That(Directory.GetDirectories(experimental)
-                .Select(Path.GetFileName),Is.EquivalentTo(new[] { "DotsRadial" }));
+                .Select(Path.GetFileName),Is.EquivalentTo(new[] { "DotsRadial", "VirtualGeometry" }));
             string distribution=Path.GetFullPath("Assets/Omni/Development/Distribution");
             Assert.That(Directory.GetDirectories(distribution)
-                .Select(Path.GetFileName),Is.EquivalentTo(new[] { "PackageSamples", "PackageStandIns", "UrpPackageSamples" }));
+                .Select(Path.GetFileName),Is.EquivalentTo(new[] { "PackageSamples", "UrpPackageSamples" }));
             // UrpPackageSamples は URP Package Samples を対数（Radial）で描くための代わりのシェーダーの登録（006ae263、2026-10-01）。
             Assert.That(Directory.Exists(Path.GetFullPath("Assets/Samples/Universal Render Pipeline")),Is.True);
             Assert.That(Directory.Exists(Path.GetFullPath("Assets/SharedAssets")),Is.True);

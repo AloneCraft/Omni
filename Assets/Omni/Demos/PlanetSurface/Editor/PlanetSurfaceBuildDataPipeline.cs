@@ -6,26 +6,21 @@ using System.Security.Cryptography;
 using System.Text;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
-using UnityEditor.SceneManagement;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace Omni.PlanetSurface.Editor{
     /// <summary>
-    /// 高解像度の開発正本から、対象Playerだけが参照する低周波基礎データとstaging Sceneを生成します。
+    /// 高解像度の開発正本から、対象Playerだけが参照する低周波基礎データ(全球標高・カラー)と月の定義を生成します。
     /// 生成物はAssets/Radial配下に置き、Gitでは共有しません。
     /// </summary>
     public static class PlanetSurfaceBuildDataPipeline{
         public const string SourceDefinitionPath="Assets/Omni/Demos/PlanetSurface/Configuration/MoonProcedural.asset";
-        public const string SourceMaterialPath="Assets/Omni/Demos/PlanetSurface/Materials/MoonProcedural.mat";
         public const string SourceHeightPath="Assets/Omni/Demos/PlanetSurface/Data/lola-5760x2880-meters.bytes";
         public const string SourceAlbedoPath="Assets/Omni/Demos/PlanetSurface/Textures/LrocGlobal4k.png";
         public const string WebGpuRoot="Assets/Radial/PlanetSurfaceBuild/WebGpuStandard/";
         public const string WebGpuDefinitionPath=WebGpuRoot+"MoonProcedural.WebGpu.asset";
-        public const string WebGpuMaterialPath=WebGpuRoot+"MoonProcedural.WebGpu.mat";
         public const string WebGpuHeightPath=WebGpuRoot+"MoonHeight2880x1440-meters.bytes";
         public const string WebGpuAlbedoPath=WebGpuRoot+"MoonAlbedo2k.png";
-        public const string WebGpuVerificationScenePath=WebGpuRoot+"MoonSurfaceVerification.WebGpu.unity";
         private const string StampPath=WebGpuRoot+"WebGpuStandard.build-data.json";
         private const string Algorithm="webgpu-standard-v1|box-2x2-float32-v1|box-2x2-rgb8-v1";
 
@@ -38,14 +33,13 @@ namespace Omni.PlanetSurface.Editor{
             public string albedoHash;
         }
 
-        /// <summary>WebGPU標準の基礎データ・定義・材質・両検証Sceneを決定論的に準備します。</summary>
+        /// <summary>WebGPU標準の基礎データ・定義を決定論的に準備します。</summary>
         public static string PrepareWebGpuStaging(){
             if(EditorApplication.isPlaying||EditorApplication.isCompiling){
                 throw new InvalidOperationException("Playまたはコンパイル中はbuild data profileを生成できません。");
             }
             var sourceDefinition=AssetDatabase.LoadAssetAtPath<PlanetSurfaceDefinition>(SourceDefinitionPath);
-            var sourceMaterial=AssetDatabase.LoadAssetAtPath<Material>(SourceMaterialPath);
-            if(sourceDefinition==null||sourceMaterial==null||sourceDefinition.BaseHeight==null||sourceDefinition.BaseAlbedo==null){
+            if(sourceDefinition==null||sourceDefinition.BaseHeight==null||sourceDefinition.BaseAlbedo==null){
                 throw new InvalidOperationException("Windows標準の月面基礎資産が不足しています。");
             }
             if(sourceDefinition.HeightWidth!=5760||sourceDefinition.HeightHeight!=2880||
@@ -76,10 +70,8 @@ namespace Omni.PlanetSurface.Editor{
                 throw new InvalidOperationException("WebGPU標準の派生データをUnityへ取り込めませんでした。");
             }
             var webDefinition=CreateDefinition(sourceDefinition,webHeight,webAlbedo,stamp.heightHash);
-            var webMaterial=CreateMaterial(sourceMaterial,webAlbedo);
-            StageScene(PlanetSurfaceVerificationBuilder.ScenePath,WebGpuVerificationScenePath,webDefinition,webMaterial);
             AssetDatabase.SaveAssets();
-            ValidateProfileAssetPaths(AssetDatabase.GetDependencies(WebGpuVerificationScenePath,true),true);
+            ValidateProfileAssetPaths(AssetDatabase.GetDependencies(WebGpuDefinitionPath,true),true);
             string result=SurfaceVerificationLog.Format(
                 $"[PlanetSurfaceBuildData] profile=webgpu-standard; height=2880x1440/{new FileInfo(WebGpuHeightPath).Length} bytes; albedo=2048x1024/{new FileInfo(WebGpuAlbedoPath).Length} bytes; sourceHeightHash={sourceHeightHash}; derivedHeightHash={stamp.heightHash}; stagedScenes=1",
                 DateTimeOffset.UtcNow);
@@ -93,11 +85,11 @@ namespace Omni.PlanetSurface.Editor{
             if(paths==null){throw new ArgumentNullException(nameof(paths));}
             var set=new HashSet<string>(paths.Where(p=>!string.IsNullOrWhiteSpace(p)).Select(Normalize),StringComparer.OrdinalIgnoreCase);
             if(webGpu){
-                Require(set,WebGpuDefinitionPath);Require(set,WebGpuMaterialPath);Require(set,WebGpuHeightPath);Require(set,WebGpuAlbedoPath);
-                Reject(set,SourceDefinitionPath);Reject(set,SourceMaterialPath);Reject(set,SourceHeightPath);Reject(set,SourceAlbedoPath);
+                Require(set,WebGpuDefinitionPath);Require(set,WebGpuHeightPath);Require(set,WebGpuAlbedoPath);
+                Reject(set,SourceDefinitionPath);Reject(set,SourceHeightPath);Reject(set,SourceAlbedoPath);
             }else{
-                Require(set,SourceDefinitionPath);Require(set,SourceMaterialPath);Require(set,SourceHeightPath);Require(set,SourceAlbedoPath);
-                Reject(set,WebGpuDefinitionPath);Reject(set,WebGpuMaterialPath);Reject(set,WebGpuHeightPath);Reject(set,WebGpuAlbedoPath);
+                Require(set,SourceDefinitionPath);Require(set,SourceHeightPath);Require(set,SourceAlbedoPath);
+                Reject(set,WebGpuDefinitionPath);Reject(set,WebGpuHeightPath);Reject(set,WebGpuAlbedoPath);
             }
         }
 
@@ -184,62 +176,6 @@ namespace Omni.PlanetSurface.Editor{
             EditorUtility.SetDirty(target);AssetDatabase.SaveAssetIfDirty(target);return target;
         }
 
-        private static Material CreateMaterial(Material source,Texture2D albedo){
-            var target=AssetDatabase.LoadAssetAtPath<Material>(WebGpuMaterialPath);
-            if(target==null){target=new Material(source);AssetDatabase.CreateAsset(target,WebGpuMaterialPath);}
-            else{EditorUtility.CopySerialized(source,target);}
-            target.name="MoonProcedural.WebGpu";
-            // Shaderから外れた旧propertyもMaterial YAMLには残り、依存関係として4Kを梱包し得ます。
-            // 現行propertyだけでなく、保存済みの全ObjectReferenceから元albedoを置換します。
-            Texture sourceAlbedo=source.GetTexture("_BaseMap");
-            var serialized=new SerializedObject(target);SerializedProperty iterator=serialized.GetIterator();
-            while(iterator.Next(true)){
-                if(iterator.propertyType==SerializedPropertyType.ObjectReference&&iterator.objectReferenceValue==sourceAlbedo){
-                    iterator.objectReferenceValue=albedo;
-                }
-            }
-            serialized.ApplyModifiedPropertiesWithoutUndo();
-            if(target.HasProperty("_BaseMap")){target.SetTexture("_BaseMap",albedo);}
-            if(target.HasProperty("_MainTex")){target.SetTexture("_MainTex",albedo);}
-            if(target.HasProperty("_PlanetAlbedoTiles")){target.SetTexture("_PlanetAlbedoTiles",null);}
-            target.DisableKeyword("_PLANET_ALBEDO_ARRAY");EditorUtility.SetDirty(target);AssetDatabase.SaveAssetIfDirty(target);return target;
-        }
-
-        private static void StageScene(string sourcePath,string destinationPath,PlanetSurfaceDefinition definition,Material material){
-            Scene source=SceneManager.GetSceneByPath(sourcePath);
-            if(source.IsValid()&&source.isDirty){throw new InvalidOperationException("未保存Sceneはstagingしません: "+sourcePath);}
-            Scene old=SceneManager.GetSceneByPath(destinationPath);
-            if(old.IsValid()){if(old.isDirty){throw new InvalidOperationException("未保存staging Sceneがあります: "+destinationPath);}EditorSceneManager.CloseScene(old,true);}
-            File.Copy(sourcePath,destinationPath,true);AssetDatabase.ImportAsset(destinationPath,ImportAssetOptions.ForceSynchronousImport|ImportAssetOptions.ForceUpdate);
-            Scene previous=SceneManager.GetActiveScene();Scene staged=EditorSceneManager.OpenScene(destinationPath,OpenSceneMode.Additive);
-            try{
-                var verification=Find<MoonSurfaceVerification>(staged);
-                if(verification==null){throw new InvalidOperationException("月面コンポーネントがないSceneです: "+sourcePath);}
-                var serialized=new SerializedObject(verification);
-                Set(serialized,"definition",definition);Set(serialized,"material",material);
-                SerializedProperty budget=serialized.FindProperty("webGpuBudget");
-                if(budget==null){throw new MissingFieldException(typeof(MoonSurfaceVerification).FullName,"webGpuBudget");}
-                budget.boolValue=true;serialized.ApplyModifiedPropertiesWithoutUndo();
-                foreach(var root in staged.GetRootGameObjects())foreach(var renderer in root.GetComponentsInChildren<Renderer>(true)){
-                    Material[] values=renderer.sharedMaterials;bool changed=false;
-                    for(int i=0;i<values.Length;i++){if(AssetDatabase.GetAssetPath(values[i])==SourceMaterialPath){values[i]=material;changed=true;}}
-                    if(changed){renderer.sharedMaterials=values;EditorUtility.SetDirty(renderer);}
-                }
-                EditorSceneManager.MarkSceneDirty(staged);
-                if(!EditorSceneManager.SaveScene(staged,destinationPath)){throw new InvalidOperationException("staging Sceneを保存できません: "+destinationPath);}
-            }finally{
-                if(staged.IsValid()){EditorSceneManager.CloseScene(staged,true);}
-                if(previous.IsValid()&&previous.isLoaded){SceneManager.SetActiveScene(previous);}
-            }
-        }
-
-        private static T Find<T>(Scene scene) where T:Component=>scene.GetRootGameObjects()
-            .SelectMany(g=>g.GetComponentsInChildren<T>(true)).SingleOrDefault();
-        private static void Set(SerializedObject value,string field,UnityEngine.Object reference){
-            SerializedProperty property=value.FindProperty(field);
-            if(property==null){throw new MissingFieldException(value.targetObject.GetType().FullName,field);}
-            property.objectReferenceValue=reference;
-        }
         private static string Hash(string path){using(var stream=File.OpenRead(path))using(var sha=SHA256.Create()){
             return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-",string.Empty).ToLowerInvariant();
         }}
