@@ -121,3 +121,7 @@ QG0 と QG1 は 2026-10-04 に済んだ。M3 の途中で世界を作り直し�
 - 到着の場面なので、姿勢は減速（反転後）に固定する。ポッドは前方・外向き 3.5° へ噴射し、噴射はシールドの外側を通る。噴射炎は Asteria の発光シェーダーで描く。
 - 生成スクリプトと出所（ファイルの SHA-256）は `ExternalData/Asteria/ColonyShip/` に記録する（取り込むとき）。
 - 着陸艇（全長 18 m）は Asteria 側で生成し、ハルカの船体の格子に係留されている設定にする。
+
+## 地表の描画（VG、2026-10-15）
+
+惑星アステリアと衛星の地表は、共有の分割 LOD（旧 `PlanetSurfaceLod`、0.1.0 で削除）ではなく、VG（Virtual Geometry）の地形（`PlanetHeightTerrainSource`）で描く。高さの正本は `AsteriaHeightSource`・`AsteriaMoonHeightSource`（寸法表と配置の規則だけから決まる純粋な関数で、`AsteriaTerrainHeightProvider` 経由で複数のワーカースレッドから呼ぶ）。材質は `AsteriaSurface.shader` の `.vgshader`（`Shaders/AsteriaTerrain.vgshader`）で、照明は頂点の法線ではなく、カメラ相対の位置から求めた球の法線と区画の規則を使うので、Cell の物体空間（Cell の原点からの差）のまま動く。峡谷の段・都市は従来どおり別のメッシュ。Cell の pool は 2048、描画 slot は 1536（`AsteriaSceneBuilder.TerrainPoolCapacity`・`TerrainDrawSlots`）。VG の描画 Feature が `PC_High_Renderer`・`Mobile_High_Renderer` にある。撮影の収束待ちは `AsteriaTerrainDiagnostics.IsSettled`（選ばれた Cell がすべて描けて、作成中の Cell が無い）。確認: 1000 km 上空（階層 5・36 Cell）と 300 m 上空（階層 13）の撮影が合格、EditMode テスト 166 件合格。
