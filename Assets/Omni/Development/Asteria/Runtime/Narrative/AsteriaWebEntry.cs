@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections;
 using System.Globalization;
 using Omni.BatchRendering;
 using UnityEngine;
@@ -18,7 +19,8 @@ namespace Omni.Asteria{
         private AsteriaNarration narration;
         private AsteriaPlanetSurface planet;
         private AsteriaAmbientMusic music;
-        private bool started,autostart;
+        private bool started,autostart,warmed,startRequested;
+        private int warmedShots;
         private float lastProbe,maxFrame;
         private readonly List<float> frames=new();
         private GUIStyle titleStyle,hintStyle;
@@ -43,6 +45,10 @@ namespace Omni.Asteria{
             this.planet=FindAnyObjectByType<AsteriaPlanetSurface>();
             this.music=FindAnyObjectByType<AsteriaAmbientMusic>();
             this.autostart=WantsAutostart(Application.absoluteURL);
+            // 準備運転: 物語の各ショットの位置へ一瞬ずつカメラを置き、描画のパイプライン（WebGPU は初めて使う組合せを描くとき数百 ms〜1 秒止まる）・地表のセル・
+            // 近景の区画を、開始ゲートの間に先に作っておく。URL に warmup=0 があれば省く（診断用）。
+            if(this.story!=null&&!(Application.absoluteURL??string.Empty).Contains("warmup=0")){this.StartCoroutine(this.Warmup());}
+            else{this.warmed=true;}
             Debug.Log("[Asteria][Web] 入口: story="+(this.story!=null)+" narration="+(this.narration!=null)+" autostart="+this.autostart+" url="+Application.absoluteURL);
         }
 
@@ -50,7 +56,8 @@ namespace Omni.Asteria{
             float dt=Time.unscaledDeltaTime;
             this.frames.Add(dt*1000f);
             this.maxFrame=Mathf.Max(this.maxFrame,dt*1000f);
-            if(!this.started&&this.story!=null&&(this.autostart||AnyInput())){this.Begin();}
+            if(!this.started&&this.story!=null&&(this.autostart||AnyInput())){this.startRequested=true;}
+            if(!this.started&&this.startRequested&&this.warmed){this.Begin();}
             if(Time.realtimeSinceStartup-this.lastProbe>=ProbeSeconds){this.lastProbe=Time.realtimeSinceStartup;this.Probe();}
         }
 
@@ -58,6 +65,26 @@ namespace Omni.Asteria{
             // クリックかタップだけ（キーは自由カメラが読むので、始まった直後に物語が止まる。ブラウザの音声の解禁もマウス・タッチの操作でしか行われない）
             Mouse mouse=Mouse.current;Touchscreen touch=Touchscreen.current;
             return (mouse!=null&&mouse.leftButton.wasPressedThisFrame)||(touch!=null&&touch.primaryTouch.press.wasPressedThisFrame);
+        }
+
+        /// <summary>各ショットの始まりの少し後へ ApplyAt でカメラを置き、WarmFrames フレーム描いてから次へ。終わったら物語の始め（0 秒）へ戻す。</summary>
+        private IEnumerator Warmup(){
+            const int WarmFrames=4;
+            IReadOnlyList<AsteriaStoryShot> shots=AsteriaStoryTimeline.All;
+            float began=Time.realtimeSinceStartup;
+            // 準備運転の失敗で開始を塞がない（例外はログに出る。物語は準備運転なしでも動く）
+            try{
+                foreach(AsteriaStoryShot shot in shots){
+                    this.story.ApplyAt(shot.Start+Math.Min(1.0,shot.Length*0.5));
+                    for(int i=0;i<WarmFrames;i++){yield return null;}
+                    this.warmedShots++;
+                }
+                this.story.ApplyAt(0);
+                yield return null;
+            }finally{
+                this.warmed=true;
+            }
+            Debug.Log(string.Format(CultureInfo.InvariantCulture,"[Asteria][Web] 準備運転が終わりました: {0} ショット、{1:0.#} 秒",shots.Count,Time.realtimeSinceStartup-began));
         }
 
         private void Begin(){
@@ -82,14 +109,16 @@ namespace Omni.Asteria{
         private void OnGUI(){
             if(this.started||this.story==null){return;}
             float scale=Screen.height/1080f;
+            string hint=this.warmed?"Click or tap to begin (sound on)":"Loading... "+this.warmedShots+"/"+AsteriaStoryTimeline.All.Count;
             this.titleStyle??=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter};
             this.hintStyle??=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter};
             this.titleStyle.fontSize=Mathf.RoundToInt(80*scale);this.hintStyle.fontSize=Mathf.RoundToInt(28*scale);
-            GUI.color=new Color(0,0,0,0.6f);
+            // 読み込み中は不透明な黒（準備運転でカメラが動くのを見せない）
+            GUI.color=new Color(0,0,0,this.warmed?0.6f:1f);
             GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.whiteTexture);
             GUI.color=new Color(0.82f,1f,0.86f,1f);
             GUI.Label(new Rect(0,Screen.height*0.36f,Screen.width,120*scale),"ASTERIA",this.titleStyle);
-            GUI.Label(new Rect(0,Screen.height*0.36f+130*scale,Screen.width,50*scale),"Click or tap to begin (sound on)",this.hintStyle);
+            GUI.Label(new Rect(0,Screen.height*0.36f+130*scale,Screen.width,50*scale),hint,this.hintStyle);
             GUI.color=Color.white;
         }
     }

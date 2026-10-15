@@ -109,6 +109,29 @@ namespace Omni.Asteria.Tests{
             Assert.That(again,Is.EqualTo(loop));
         }
 
+        /// <summary>
+        /// ループの中身は、同じ根音で続けて作った参照の波形と一致する（継ぎ目の式の検証。重ねの位置や長さのずれを検出する）:
+        /// 重ねの後ろ（crossfade 以降）は参照そのもの、先頭（t = 0）は参照の loopFrames 番目（続きの音が 100%）、重ねの途中は等パワーの混合。
+        /// </summary>
+        [Test]
+        public void WebLoopMatchesTheContinuousReferenceWaveform(){
+            const int rate=8000,loopFrames=6*rate,crossfadeFrames=2*rate;
+            float[] loop=AsteriaAmbientSynth.RenderLoop(rate,55,6,2);
+            var reference=new float[(loopFrames+crossfadeFrames)*2];
+            new AsteriaAmbientSynth(rate,55).Fill(reference,2,55,0.85);
+            for(int c=0;c<2;c++){Assert.That(loop[c],Is.EqualTo(reference[loopFrames*2+c]).Within(1e-6),"先頭は続きの音 ch"+c);}
+            for(int i=crossfadeFrames;i<loopFrames;i+=97){
+                for(int c=0;c<2;c++){Assert.That(loop[i*2+c],Is.EqualTo(reference[i*2+c]).Within(1e-6),"重ねの後ろ i="+i);}
+            }
+            for(int i=0;i<crossfadeFrames;i+=211){
+                double t=(double)i/crossfadeFrames;
+                for(int c=0;c<2;c++){
+                    double expected=reference[(loopFrames+i)*2+c]*Math.Cos(t*Math.PI/2)+reference[i*2+c]*Math.Sin(t*Math.PI/2);
+                    Assert.That(loop[i*2+c],Is.EqualTo(expected).Within(1e-5),"重ねの途中 i="+i);
+                }
+            }
+        }
+
         /// <summary>LoopRenderer を少しずつ進めても、一度に作った結果と同じ。無効な重ね（長さ以上）は拒否する。</summary>
         [Test]
         public void IncrementalLoopRendererMatchesOneShot(){

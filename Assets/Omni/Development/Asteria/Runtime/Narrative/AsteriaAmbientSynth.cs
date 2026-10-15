@@ -66,7 +66,7 @@ namespace Omni.Asteria{
         /// <summary>
         /// ループできる BGM の PCM（インターリーブのステレオ）を、根音 root（Hz）の和音で seconds 秒ぶん作る。Web の音声は PCM のストリーム（コールバック）を鳴らさないので、
         /// 章ごとに作ってループで流す。末尾の crossfade 秒を先頭へ等パワーで重ねるので、ループの継ぎ目（最後のサンプルと最初のサンプル）は連続する。
-        /// 出力は [-1, 1] に収まる（重ねる区間の合計が最大 0.8 × 0.85 × √2 ≈ 0.96）。一度に作る量が大きいので、主スレッドを止めたくないときは LoopRenderer を使う。
+        /// 出力は [-1, 1] に収まる（解析上の上限は 0.8 × 0.85 × 0.85 × √2 ≈ 0.82。章 A・C・D は根音の周期がループ長でほぼ整数になり、重ねる 2 つの根音がほぼ同相なので、ループの先頭の 3 秒は少し（最大 √2 倍）膨らむ）。一度に作る量が大きいので、主スレッドを止めたくないときは LoopRenderer を使う。
         /// </summary>
         public static float[] RenderLoop(double sampleRate,double root,double seconds,double crossfade){
             var renderer=new LoopRenderer(sampleRate,root,seconds,crossfade);

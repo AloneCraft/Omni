@@ -98,7 +98,7 @@ namespace Omni.Asteria{
             this.source.spatialBlend=0f;
             this.source.volume=this.m_Volume;
             // 声の加工（音の印ごと。台詞が変わるたびに値を替える）。WebGL の音声はフィルタを持たないので、そこでは掛からない
-#if !UNITY_WEBGL
+#if !(UNITY_WEBGL&&!UNITY_EDITOR)
             this.highPass=this.gameObject.AddComponent<AudioHighPassFilter>();
             this.lowPass=this.gameObject.AddComponent<AudioLowPassFilter>();
             this.reverb=this.gameObject.AddComponent<AudioReverbFilter>();
@@ -120,6 +120,7 @@ namespace Omni.Asteria{
         /// <summary>語りを止める（時計はそのまま。字幕と声は消える）。</summary>
         public void Stop(){
             this.playing=false;
+            this.pendingClip=null;
             if(this.source!=null){this.source.Stop();}
             this.timeline?.Seek(this.timeline.Time);
         }
@@ -131,13 +132,14 @@ namespace Omni.Asteria{
                 string credit=this.playing?this.CreditText:string.Empty;
                 if(credit!=this.webCredit){this.webCredit=credit;AsteriaWebBridge.SetCredit(credit);}
             }
-            if(this.pendingClip!=null){
-                if(this.pendingClip.loadState==AudioDataLoadState.Loaded){AudioClip ready=this.pendingClip;this.pendingClip=null;this.PlayLoaded(ready);}
-                else if(this.pendingClip.loadState==AudioDataLoadState.Failed){Debug.LogWarning("[Asteria][Web] 声の音声を読み込めません: "+this.pendingClip.name);this.pendingClip=null;}
-            }
             if(!this.playing||this.timeline==null){return;}
             this.timeline.Advance(UnityEngine.Time.unscaledDeltaTime);
             if(this.timeline.LineChanged){this.StartCurrent();}
+            else if(this.pendingClip!=null){
+                // 読み込みの完了待ち（Advance の後なので、Offset は今のフレームの時計。台詞が替わったときは StartCurrent が pending を消している）
+                if(this.pendingClip.loadState==AudioDataLoadState.Loaded){AudioClip ready=this.pendingClip;this.pendingClip=null;this.PlayLoaded(ready);}
+                else if(this.pendingClip.loadState==AudioDataLoadState.Failed){Debug.LogWarning("[Asteria][Web] 声の音声を読み込めません: "+this.pendingClip.name);this.pendingClip=null;}
+            }
         }
 
         /// <summary>Web で、声の音声データを何本先まで読んでおくか。ogg は「Load In Background なし・Preload なし」なので、Web では Play の前に LoadAudioData が要る（読み込み前の Play は鳴らない）。</summary>
@@ -148,6 +150,8 @@ namespace Omni.Asteria{
             if(this.source==null){return;}
             this.pendingClip=null;
             AsteriaVoiceLine line=this.timeline.Current;
+            // Web: 台詞の無い区間（最初の台詞は 5.43 秒開始）でも、次の台詞を先に読み込んでおく
+            if(line==null&&Application.platform==RuntimePlatform.WebGLPlayer){this.PreloadUpcoming(this.timeline.Time);}
             if(line==null){this.source.Stop();return;}
             if(!this.clips.TryGetValue(System.IO.Path.GetFileNameWithoutExtension(line.File),out AudioClip clip)){this.source.Stop();return;}
             this.ApplyTreatment(line);
@@ -168,6 +172,18 @@ namespace Omni.Asteria{
             this.source.clip=clip;
             this.source.time=(float)Math.Clamp(this.timeline.Offset,0,Math.Max(0,clip.length-0.05));
             this.source.Play();
+        }
+
+        /// <summary>Web: 時刻 time より後に始まる最初の台詞から WebPreloadAhead 本の音声データを読み込む（台詞の無い区間用）。</summary>
+        private void PreloadUpcoming(double time){
+            IReadOnlyList<AsteriaVoiceLine> lines=this.manifest.Lines;
+            for(int i=0;i<lines.Count;i++){
+                if(!(lines[i].Start>time)){continue;}
+                for(int k=i;k<Math.Min(lines.Count,i+WebPreloadAhead+1);k++){
+                    if(this.clips.TryGetValue(System.IO.Path.GetFileNameWithoutExtension(lines[k].File),out AudioClip c)&&c.loadState==AudioDataLoadState.Unloaded){c.LoadAudioData();}
+                }
+                return;
+            }
         }
 
         /// <summary>Web: いまの台詞と、先の WebPreloadAhead 本の音声データを読み込み、2 本より前の台詞の音声データは捨てる（デコード後の PCM でメモリを使い切らない）。</summary>

@@ -64,21 +64,26 @@ namespace Omni.Asteria{
         }
 
         private void UpdateWeb(char chapter,float want){
-            if(this.webClips.TryGetValue(chapter,out AudioClip clip)&&this.webChapter!=chapter&&want>0.001f){
+            // 進行中のクロスフェードが終わるまで、次の切替は待つ（途中で替えると、音量が跳ぶ）
+            if(this.webClips.TryGetValue(chapter,out AudioClip clip)&&this.webChapter!=chapter&&want>0.001f&&this.webMix>=1f){
                 // 章が替わった: 流していた方を前の音にして、新しい章の音をもう一方で立ち上げる（3 秒のクロスフェード）
                 (this.webCurrent,this.webPrevious)=(this.webPrevious,this.webCurrent);
                 this.webCurrent.clip=clip;this.webCurrent.volume=0f;this.webCurrent.Play();
                 this.webChapter=chapter;
-                this.webMix=this.webPrevious.isPlaying?0f:1f;
+                // 流していた音があればクロスフェード、無音からの開始は（音量が既に高いなら）フェードイン
+                this.webMix=this.webPrevious.isPlaying||this.currentGain>0.05f?0f:1f;
             }
             this.webMix=Mathf.MoveTowards(this.webMix,1f,Time.unscaledDeltaTime/(float)WebCrossfadeSeconds);
-            this.webCurrent.volume=this.currentGain*this.webMix;
-            this.webPrevious.volume=this.currentGain*(1f-this.webMix);
+            // 別の根音の無相関な 2 本なので、等パワーで切り替える（線形だと中間で約 −3 dB へ凹む）
+            float angle=this.webMix*Mathf.PI*0.5f;
+            this.webCurrent.volume=this.currentGain*Mathf.Sin(angle);
+            this.webPrevious.volume=this.currentGain*Mathf.Cos(angle);
             if(this.webMix>=1f&&this.webPrevious.isPlaying){this.webPrevious.Stop();}
             if(this.currentGain<=0.001f&&want<=0.001f){
                 if(this.webCurrent.isPlaying){this.webCurrent.Stop();}
                 if(this.webPrevious.isPlaying){this.webPrevious.Stop();}
                 this.webChapter='\0';
+                this.webMix=1f;
             }
         }
 
