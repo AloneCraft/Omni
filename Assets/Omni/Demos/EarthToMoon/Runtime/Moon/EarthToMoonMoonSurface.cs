@@ -43,31 +43,8 @@ namespace Omni.EarthToMoon{
         public EarthToMoonMoonRocks Rocks=>this.m_Rocks;
         public double RadiusMeters=>this.m_Definition.RadiusMeters;
 
-        /// <summary>地形の描画の診断値です(HUD・自動検証・受入が使います)。</summary>
-        public readonly struct TerrainDiagnostics{
-            /// <summary>描いているCellの最も深い階層。</summary>
-            public readonly int DeepestLevel;
-            /// <summary>描いているCellの数。</summary>
-            public readonly int DrawnCells;
-            /// <summary>選ばれたのにまだ頂点を作れていないCellの数。</summary>
-            public readonly int NotReadyCells;
-            /// <summary>頂点を作っている最中のCellの数。</summary>
-            public readonly int CellsInFlight;
-            public TerrainDiagnostics(int deepestLevel,int drawnCells,int notReadyCells,int cellsInFlight){this.DeepestLevel=deepestLevel;this.DrawnCells=drawnCells;this.NotReadyCells=notReadyCells;this.CellsInFlight=cellsInFlight;}
-            /// <summary>選ばれたCellがすべて描ける状態で、作っているCellも無い(これ以上細かくならない)か。</summary>
-            public bool IsSettled=>this.DrawnCells>0&&this.NotReadyCells==0&&this.CellsInFlight==0;
-        }
-
         /// <summary>現在の地形の診断値を返します。地形が未初期化なら既定値(IsSettledはfalse)です。</summary>
-        public TerrainDiagnostics Diagnostics{
-            get{
-                if(this.m_Terrain==null){return default;}
-                int deepest=0;
-                var selected=this.m_Terrain.LastSelected;
-                for(int i=0;i<selected.Count;i++){if(selected[i].Level>deepest){deepest=selected[i].Level;}}
-                return new TerrainDiagnostics(deepest,this.m_Terrain.LastDrawnCells,this.m_Terrain.LastNotReadyCells,this.m_Terrain.CellsInFlight);
-            }
-        }
+        public EarthToMoonTerrainDiagnostics Diagnostics=>EarthToMoonTerrainDiagnostics.Read(this.m_Terrain);
 
         /// <summary>EarthToMoonSceneBuilderから、月面に必要なAsset参照を設定します。</summary>
         /// <param name="definition">旧EarthToMoonのMoonProcedural.asset(共有)。</param>

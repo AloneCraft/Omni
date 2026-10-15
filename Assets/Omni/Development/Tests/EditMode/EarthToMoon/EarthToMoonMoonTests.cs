@@ -106,11 +106,11 @@ namespace Omni.EarthToMoon.Tests{
         [Test]
         public void MoonTerrainDiagnosticsAreSettledOnlyWhenEveryCellIsReady(){
             //描いているCellがあり、未準備と作成中が無いときだけ落ち着いている
-            Assert.That(new EarthToMoonMoonSurface.TerrainDiagnostics(10,50,0,0).IsSettled,Is.True);
-            Assert.That(new EarthToMoonMoonSurface.TerrainDiagnostics(10,50,3,0).IsSettled,Is.False);
-            Assert.That(new EarthToMoonMoonSurface.TerrainDiagnostics(10,50,0,2).IsSettled,Is.False);
+            Assert.That(new EarthToMoonTerrainDiagnostics(10,50,0,0).IsSettled,Is.True);
+            Assert.That(new EarthToMoonTerrainDiagnostics(10,50,3,0).IsSettled,Is.False);
+            Assert.That(new EarthToMoonTerrainDiagnostics(10,50,0,2).IsSettled,Is.False);
             //何も描いていない(未初期化)間は落ち着いたとみなさない
-            Assert.That(default(EarthToMoonMoonSurface.TerrainDiagnostics).IsSettled,Is.False);
+            Assert.That(default(EarthToMoonTerrainDiagnostics).IsSettled,Is.False);
         }
     }
 }

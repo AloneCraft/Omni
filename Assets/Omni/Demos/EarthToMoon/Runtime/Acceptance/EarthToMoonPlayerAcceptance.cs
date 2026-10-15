@@ -362,14 +362,12 @@ namespace Omni.EarthToMoon{
             director.PlaceFree(position,rotation);
             var earth=FindAnyObjectByType<EarthToMoonEarthSurface>();
             var moon=FindAnyObjectByType<EarthToMoonMoonSurface>();
-            PlanetSurfaceLod surface=null;
             bool onMoon=EarthToMoonShots.OnMoon(id)&&moon!=null;
             if(onMoon){
                 moon.OverrideUpdateBudget(ShotUpdateBudgetMilliseconds);
             }else if(earth!=null){
-                earth.OverrideUpdateBudget(ShotUpdateBudgetMilliseconds);surface=earth.GetComponent<PlanetSurfaceLod>();
+                earth.OverrideUpdateBudget(ShotUpdateBudgetMilliseconds);
             }
-            director.SetFastRefinement(true);
             double start=Time.realtimeSinceStartupAsDouble;
             double leavesSince=start,readySince=-1;
             int lastLeaves=-1;
@@ -379,18 +377,14 @@ namespace Omni.EarthToMoon{
                     yield return null;
                     double now=Time.realtimeSinceStartupAsDouble;
                     bool ready=true;
-                    if(onMoon){
-                        // 月はVGの地形。選ばれたCellがすべて描けて作っているCellが無い状態が、ShotStableSeconds続けば収束とみなします。
-                        var terrain=moon.Diagnostics;
+                    // 地球・月ともVGの地形。選ばれたCellがすべて描けて作っているCellが無い状態が、ShotStableSeconds続けば収束とみなします。
+                    EarthToMoonTerrainDiagnostics terrain=default;bool hasTerrain=false;
+                    if(onMoon){terrain=moon.Diagnostics;hasTerrain=true;}
+                    else if(earth!=null){terrain=earth.Diagnostics;hasTerrain=true;}
+                    if(hasTerrain){
                         if(terrain.DrawnCells!=lastLeaves){lastLeaves=terrain.DrawnCells;leavesSince=now;}
                         ready=terrain.IsSettled&&now-leavesSince>=ShotStableSeconds;
                         shot.level="L"+terrain.DeepestLevel+" Cell="+terrain.DrawnCells+" 未準備="+terrain.NotReadyCells;
-                    }else if(surface!=null){
-                        var lod=surface.Diagnostics;
-                        if(lod.LeafCount!=lastLeaves){lastLeaves=lod.LeafCount;leavesSince=now;}
-                        bool idle=lod.DesiredLevel>0&&lod.DeepestLevel>=lod.DesiredLevel&&surface.LastTerrainWorkStage=="idle";
-                        ready=idle||now-leavesSince>=ShotStableSeconds;
-                        shot.level=lod.DeepestLevel+"/"+lod.DesiredLevel+" 葉="+lod.LeafCount+" 段階="+surface.LastTerrainWorkStage;
                     }
                     if(!ready){readySince=-1;}
                     else if(readySince<0){readySince=now;}
@@ -400,7 +394,6 @@ namespace Omni.EarthToMoon{
             }finally{
                 if(earth!=null){earth.OverrideUpdateBudget(null);}
                 if(moon!=null){moon.OverrideUpdateBudget(null);}
-                director.SetFastRefinement(false);
             }
             shot.surfaceReady=!expired;
             shot.waitedSeconds=Time.realtimeSinceStartupAsDouble-start;

@@ -7,35 +7,16 @@ namespace Omni.EarthToMoon.Tests{
     /// </summary>
     public sealed class EarthToMoonDirectorTests{
         [Test]
-        public void SurfaceReady(){
-            {
-                //要求階層に達して作業が止まれば準備済み
-                Assert.That(EarthToMoonDirector.SurfaceReady(16,16,"idle",0),Is.True);
-            }
-            {
-                //要求階層までWarmupLevelDeficit段以内に細分化すれば、作業中でも準備済み(完全な収束は待たない)
-                int near=16-EarthToMoonDirector.WarmupLevelDeficit;
-                Assert.That(EarthToMoonDirector.SurfaceReady(near,16,"split",0),Is.True);
-                Assert.That(EarthToMoonDirector.SurfaceReady(near-1,16,"split",0),Is.False);
-            }
-            {
-                //要求階層から遠くても、葉の数がWarmupStableSeconds変わらなければ準備済み(表示パッチの上限で止まった場合)
-                Assert.That(EarthToMoonDirector.SurfaceReady(8,16,"split",EarthToMoonDirector.WarmupStableSeconds),Is.True);
-                Assert.That(EarthToMoonDirector.SurfaceReady(8,16,"split",EarthToMoonDirector.WarmupStableSeconds-0.1),Is.False);
-            }
-            {
-                //初期化直後(階層0)は、葉の数が変わらなくても準備済みにしない(Play直後の粗いパッチで再生を始めない)
-                Assert.That(EarthToMoonDirector.SurfaceReady(0,16,"select",10),Is.False);
-            }
-        }
-
-        [Test]
-        public void ShouldContinueConverging(){
-            //落ち着くまで、実時間の上限に達するまで続ける。上限に達したら未収束でも止める(Editorを固めない)
-            Assert.That(EarthToMoonDirector.ShouldContinueConverging(false,0),Is.True);
-            Assert.That(EarthToMoonDirector.ShouldContinueConverging(false,EarthToMoonDirector.LockstepFrameTimeoutSeconds-0.01),Is.True);
-            Assert.That(EarthToMoonDirector.ShouldContinueConverging(false,EarthToMoonDirector.LockstepFrameTimeoutSeconds),Is.False);
-            Assert.That(EarthToMoonDirector.ShouldContinueConverging(true,0),Is.False);
+        public void TerrainReady(){
+            //選ばれたCellがすべて描けて作っているCellが無い状態が、WarmupStableSeconds続けば準備済み
+            var settled=new EarthToMoonTerrainDiagnostics(16,200,0,0);
+            Assert.That(EarthToMoonDirector.TerrainReady(settled,EarthToMoonDirector.WarmupStableSeconds),Is.True);
+            Assert.That(EarthToMoonDirector.TerrainReady(settled,EarthToMoonDirector.WarmupStableSeconds-0.1),Is.False);
+            //未準備のCellや作成中のCellがあれば、時間が経っても準備済みにしない
+            Assert.That(EarthToMoonDirector.TerrainReady(new EarthToMoonTerrainDiagnostics(16,200,3,0),10),Is.False);
+            Assert.That(EarthToMoonDirector.TerrainReady(new EarthToMoonTerrainDiagnostics(16,200,0,2),10),Is.False);
+            //初期化直後(何も描いていない)は、準備済みにしない(Play直後の粗い地形で再生を始めない)
+            Assert.That(EarthToMoonDirector.TerrainReady(default,10),Is.False);
         }
 
         [Test]

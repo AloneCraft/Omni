@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Omni.PlanetSurface;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Playables;
@@ -39,9 +38,8 @@ namespace Omni.EarthToMoon{
         /// <summary>再生開始前の表面LODの待機中だけ上げる更新予算(ミリ秒)、葉の数が変わらなければ落ち着いたとみなす時間(秒)、待機の上限(秒)です。</summary>
         public const double WarmupBudgetMilliseconds=40,WarmupStableSeconds=2,WarmupTimeoutSeconds=30;
         /// <summary>要求階層までこの段数以内に細分化できれば、再生を始めます(浮いて見えたのは階層0〜2の数千km規模のパッチで、階層13では正しく乗った)。</summary>
-        public const int WarmupLevelDeficit=4;
         /// <summary>録画のロックステップ中に、1フレームの表面LODの収束を待つ実時間の上限(秒)と、その間の更新予算(ミリ秒)です。</summary>
-        public const double LockstepFrameTimeoutSeconds=5,LockstepBudgetMilliseconds=40;
+        public const double LockstepBudgetMilliseconds=40;
         private bool m_Lockstep;
         private double m_LockstepMaxWaitSeconds,m_LockstepTotalWaitSeconds;
         private int m_LockstepFrames,m_LockstepWaitedFrames,m_LockstepUnsettledFrames;
@@ -146,14 +144,10 @@ namespace Omni.EarthToMoon{
         private void StartPlayback(){this.m_Timeline.Play();if(this.m_Ambience!=null&&!this.m_Ambience.isPlaying){this.m_Ambience.Play();}}
 
         /// <summary>
-        /// 表面LODの準備判定です。要求階層に達して作業が止まったか、要求階層までWarmupLevelDeficit段以内に細分化したか、
-        /// 1段以上細分化したうえで葉の数がWarmupStableSeconds変わらなければ準備済みです。
-        /// 完全な収束は待ちません(高度3kmでは細分化が表示パッチの上限近くまで続き、待機が上限まで延びて、再生開始後の描画も重くなった)。
+        /// 地形(VG)の準備判定です。選ばれたCellがすべて描けて、作っているCellが無い状態(IsSettled)が、WarmupStableSeconds続けば準備済みです。
         /// </summary>
-        public static bool SurfaceReady(int deepestLevel,int desiredLevel,string workStage,double stableSeconds){
-            if(desiredLevel>0&&deepestLevel>=desiredLevel&&workStage=="idle"){return true;}
-            if(desiredLevel>0&&deepestLevel>=desiredLevel-WarmupLevelDeficit){return true;}
-            return deepestLevel>0&&stableSeconds>=WarmupStableSeconds;
+        public static bool TerrainReady(EarthToMoonTerrainDiagnostics diagnostics,double stableSeconds){
+            return diagnostics.IsSettled&&stableSeconds>=WarmupStableSeconds;
         }
 
         /// <summary>
@@ -162,28 +156,19 @@ namespace Omni.EarthToMoon{
         /// </summary>
         private bool BeginWarmup(){
             // 録画のロックステップ中は準備中の幕を録画に入れません。開始地点の収束は録画の開始前に、毎フレームの収束待ちで済ませます。
-            if(this.m_Lockstep||(this.WarmupLod()==null&&!this.MoonIsWarmupTarget())){return false;}
+            if(this.m_Lockstep||!this.HasWarmupTarget){return false;}
             double now=UnityEngine.Time.realtimeSinceStartupAsDouble;
             this.m_WarmupStarted=now;this.m_WarmupLeaves=-1;this.m_WarmupLeavesSince=now;
             if(this.m_EarthSurface!=null){this.m_EarthSurface.OverrideUpdateBudget(WarmupBudgetMilliseconds);}
             if(this.m_MoonSurface!=null){this.m_MoonSurface.OverrideUpdateBudget(WarmupBudgetMilliseconds);}
-            // 画面を覆っている間は補間を見せる必要がないため、補間なしで同じフレームに分割を重ねます(共有coreのopt-in)。
-            this.SetFastRefinement(true);
             return true;
         }
         private void UpdateWarmup(){
             double now=UnityEngine.Time.realtimeSinceStartupAsDouble;
-            PlanetSurfaceLod lod=this.WarmupLod();
             bool ready=true;
-            if(this.MoonIsWarmupTarget()){
-                // 月はVGの地形。選ばれたCellがすべて描けて、作っているCellが無い状態が、WarmupStableSeconds続けば準備済みです。
-                EarthToMoonMoonSurface.TerrainDiagnostics d=this.m_MoonSurface.Diagnostics;
+            if(this.TryGetWarmupDiagnostics(out EarthToMoonTerrainDiagnostics d)){
                 if(d.DrawnCells!=this.m_WarmupLeaves){this.m_WarmupLeaves=d.DrawnCells;this.m_WarmupLeavesSince=now;}
-                ready=d.IsSettled&&now-this.m_WarmupLeavesSince>=WarmupStableSeconds;
-            }else if(lod!=null){
-                PlanetSurfaceDiagnostics d=lod.Diagnostics;
-                if(d.LeafCount!=this.m_WarmupLeaves){this.m_WarmupLeaves=d.LeafCount;this.m_WarmupLeavesSince=now;}
-                ready=SurfaceReady(d.DeepestLevel,d.DesiredLevel,lod.LastTerrainWorkStage,now-this.m_WarmupLeavesSince);
+                ready=TerrainReady(d,now-this.m_WarmupLeavesSince);
             }
             if(!ready&&now-this.m_WarmupStarted<WarmupTimeoutSeconds){return;}
             this.EndWarmup();
@@ -196,24 +181,18 @@ namespace Omni.EarthToMoon{
             if(this.m_Lockstep){return;}
             if(this.m_EarthSurface!=null){this.m_EarthSurface.OverrideUpdateBudget(null);}
             if(this.m_MoonSurface!=null){this.m_MoonSurface.OverrideUpdateBudget(null);}
-            this.SetFastRefinement(false);
         }
-        /// <summary>地球と月の表面LODのFastRefinement(共有coreのopt-in)を切り替えます。受入撮影の待機でも使います。</summary>
-        public void SetFastRefinement(bool enabled){
-            if(this.m_EarthSurface!=null){
-                var earth=this.m_EarthSurface.GetComponent<PlanetSurfaceLod>();
-                if(earth!=null){earth.FastRefinement=enabled;}
-            }
+        /// <summary>カメラに近い天体(月が近ければ月、そうでなければ地球)の地形の診断値です。まだ初期化されていなければfalseです。</summary>
+        private bool TryGetWarmupDiagnostics(out EarthToMoonTerrainDiagnostics diagnostics){
+            diagnostics=default;
+            if(this.MoonIsWarmupTarget()){diagnostics=this.m_MoonSurface.Diagnostics;return true;}
+            if(this.m_EarthSurface!=null&&this.m_EarthSurface.isActiveAndEnabled&&this.m_EarthSurface.Terrain!=null){diagnostics=this.m_EarthSurface.Diagnostics;return true;}
+            return false;
         }
+        private bool HasWarmupTarget=>this.MoonIsWarmupTarget()||(this.m_EarthSurface!=null&&this.m_EarthSurface.isActiveAndEnabled&&this.m_EarthSurface.Terrain!=null);
         /// <summary>カメラに近い天体が月か(月がVGの地形で初期化済みで、月の表面の方が近い)。</summary>
         private bool MoonIsWarmupTarget(){
             return this.m_MoonSurface!=null&&this.m_MoonSurface.isActiveAndEnabled&&this.m_MoonSurface.Terrain!=null&&this.Altitude<this.EarthAltitude;
-        }
-        /// <summary>カメラに近い地球の表面LODです。月が近いとき、まだ初期化されていないときはnullです。</summary>
-        private PlanetSurfaceLod WarmupLod(){
-            if(this.MoonIsWarmupTarget()){return null;}
-            if(this.m_EarthSurface!=null&&this.m_EarthSurface.isActiveAndEnabled){return this.m_EarthSurface.GetComponent<PlanetSurfaceLod>();}
-            return null;
         }
         public void TogglePause(){
             if(this.m_Returning){return;}
@@ -236,7 +215,7 @@ namespace Omni.EarthToMoon{
                 this.ApplyTimelineFallbackWhenBakeUnavailable();
                 if(this.m_Rig!=null){this.m_Rig.Apply(this.TimeSeconds,this.m_Definition.LunarPreview);}
             }
-            if(this.m_Lockstep){this.ConvergeSurfaces();}
+            if(this.m_Lockstep){this.RecordLockstepFrame();}
         }
 
         /// <summary>
@@ -251,12 +230,10 @@ namespace Omni.EarthToMoon{
                 this.ResetLockstepStats();
                 if(this.m_EarthSurface!=null){this.m_EarthSurface.OverrideUpdateBudget(LockstepBudgetMilliseconds);}
                 if(this.m_MoonSurface!=null){this.m_MoonSurface.OverrideUpdateBudget(LockstepBudgetMilliseconds);}
-                this.SetFastRefinement(true);
                 return;
             }
             if(this.m_EarthSurface!=null){this.m_EarthSurface.OverrideUpdateBudget(null);}
             if(this.m_MoonSurface!=null){this.m_MoonSurface.OverrideUpdateBudget(null);}
-            this.SetFastRefinement(false);
         }
 
         /// <summary>ロックステップの統計を0へ戻します。録画の開始位置で先に収束させた後、本編の録画の分だけを数えるために使います。</summary>
@@ -265,30 +242,17 @@ namespace Omni.EarthToMoon{
             this.m_LockstepMaxWaitSeconds=0;this.m_LockstepTotalWaitSeconds=0;this.m_LockstepLastSettled=false;
         }
 
-        /// <summary>1フレームの収束待ちを続けるか。落ち着いたか、実時間の上限に達したら止めます。</summary>
-        public static bool ShouldContinueConverging(bool settled,double elapsedSeconds)=>!settled&&elapsedSeconds<LockstepFrameTimeoutSeconds;
-
         /// <summary>
-        /// 姿勢を適用した後(LateUpdate)に、地球と月の表面LODの更新を、どちらも落ち着くまで同じフレームの中で繰り返します。
-        /// 上限(LockstepFrameTimeoutSeconds)に達したら未収束として数え、そのフレームは現状のまま描画します。
+        /// 姿勢を適用した後(LateUpdate)の、録画のロックステップの1フレームの記録です。地球と月の地形(VG)のCellは描画の中で作られ、フレームの中で繰り返し進められないので、
+        /// 待たずに、そのフレームで地形が落ち着いていたか(IsSettled)だけを数えます。落ち着いていないフレームを数えて、録画の品質の判断に使います。
+        /// 録画の間は、Cellを作る予算を上げて(OverrideUpdateBudget)います。
         /// </summary>
-        private void ConvergeSurfaces(){
-            // 月はVGの地形で、Cellは描画の中で作られる(フレームの中で繰り返し進められない)ので、収束待ちの対象は地球だけです。
-            // 月は録画のロックステップ中、Cellを作る予算を上げて(OverrideUpdateBudget)、1フレームに必要なCellを作り切るようにします。
-            PlanetSurfaceLod earth=null;
-            if(this.m_EarthSurface!=null&&this.m_EarthSurface.isActiveAndEnabled){earth=this.m_EarthSurface.GetComponent<PlanetSurfaceLod>();}
-            double started=UnityEngine.Time.realtimeSinceStartupAsDouble,elapsed=0;
-            int ticks=0;bool settled;
-            do{
-                if(earth!=null){earth.Tick();}
-                ticks++;
-                settled=earth==null||earth.IsSettled;
-                elapsed=UnityEngine.Time.realtimeSinceStartupAsDouble-started;
-            }while(ShouldContinueConverging(settled,elapsed));
+        private void RecordLockstepFrame(){
+            bool settled=true;
+            if(this.m_EarthSurface!=null&&this.m_EarthSurface.isActiveAndEnabled&&this.m_EarthSurface.Terrain!=null&&!this.m_EarthSurface.Diagnostics.IsSettled){settled=false;}
+            if(this.m_MoonSurface!=null&&this.m_MoonSurface.isActiveAndEnabled&&this.m_MoonSurface.Terrain!=null&&!this.m_MoonSurface.Diagnostics.IsSettled){settled=false;}
             this.m_LockstepFrames++;
             this.m_LockstepLastSettled=settled;
-            if(ticks>1){this.m_LockstepWaitedFrames++;this.m_LockstepTotalWaitSeconds+=elapsed;}
-            if(elapsed>this.m_LockstepMaxWaitSeconds){this.m_LockstepMaxWaitSeconds=elapsed;}
             if(!settled){this.m_LockstepUnsettledFrames++;}
         }
         /// <summary>PoseBakeが対象を解決できない間だけ、同一のLogical経路を評価して姿勢を維持します。</summary>

@@ -1,45 +1,48 @@
 using NUnit.Framework;
 using Omni.EarthToMoon.Editor;
 using Omni.PlanetSurface;
+using Unity.Collections;
 using UnityEditor;
 using UnityEngine;
 
 namespace Omni.EarthToMoon.Tests{
     /// <summary>
-    /// 地球の表面(EarthToMoonEarthSurface)の予算を検証します。WebGPUの標準予算(表示パッチ512)では地上の足元で細分化が足りず、
-    /// 近くの大きな三角形がRadialの圧縮で崩れたため、地球だけ表示パッチを2048にします。そのとき最悪の場合のメモリの見積もりが
-    /// 予算に収まらないと表面LODの初期化が拒否されるので、地球の定義で見積もりが収まることを確かめます。
+    /// 地球の表面(EarthToMoonEarthSurface)を検証します。地球はVG(Virtual Geometry)の地形で描き、高さの正本(GEBCOの陸標高に島の層を重ねたもの)を
+    /// 描画・接地・スレッドごとの供給元(EarthToMoonEarthHeightProvider)が共有します。
     /// </summary>
     public sealed class EarthToMoonEarthSurfaceTests{
         [Test]
-        public void EarthProfile(){
-            {
-                //Windowsは共有の既定の予算のまま
-                SurfaceQualityProfile windows=EarthToMoonEarthSurface.EarthProfile(RuntimePlatform.WindowsPlayer);
-                Assert.That(windows.MaximumVisiblePatches,Is.EqualTo(SurfaceQualityProfile.Windows().MaximumVisiblePatches));
-                Assert.That(windows.NormalTileResolution,Is.EqualTo(SurfaceQualityProfile.Windows().NormalTileResolution));
+        public void ProviderMatchesTheHeightSourceOnEveryThread(){
+            var definition=AssetDatabase.LoadAssetAtPath<PlanetSurfaceDefinition>(EarthToMoonSceneBuilder.Folder+"/Configuration/EarthSurface.asset");
+            Assert.That(definition,Is.Not.Null);
+            var heights=definition.BaseHeight.GetData<float>();
+            int width=definition.HeightWidth,rows=definition.HeightHeight;
+            double radius=definition.RadiusMeters;
+            var generation=definition.Generation;
+            var direct=(IBandLimitedSurfaceHeightSource)EarthToMoonEarthSurface.CreateHeightSource(heights,width,rows,radius,generation,false,default,"");
+            var provider=new EarthToMoonEarthHeightProvider(()=>(IBandLimitedSurfaceHeightSource)EarthToMoonEarthSurface.CreateHeightSource(heights,width,rows,radius,generation,false,default,""),direct.MaximumAbsoluteHeightMeters);
+            //日本付近、ヒマラヤ、太平洋の3点。どの点・どのスレッドでも、供給元の値は高さ正本と同じ
+            var points=new[]{new Vector3(0.7f,-0.4f,0.6f),new Vector3(0.1f,0.4f,0.9f),new Vector3(-0.9f,-0.2f,0.1f)};
+            var worker=new double[points.Length];
+            var thread=new System.Threading.Thread(()=>{
+                for(int i=0;i<points.Length;i++){var u=points[i].normalized;worker[i]=provider.SampleHeightMeters(u.x,u.y,u.z,1000);}
+            });
+            thread.Start();thread.Join();
+            for(int i=0;i<points.Length;i++){
+                var u=points[i].normalized;
+                double expected=direct.SampleHeightMeters(new SurfaceVector(u.x,u.y,u.z),1000);
+                Assert.That(provider.SampleHeightMeters(u.x,u.y,u.z,1000),Is.EqualTo(expected));
+                Assert.That(worker[i],Is.EqualTo(expected),"別スレッドの供給元の値が違います: "+i);
             }
-            {
-                //WebGPUは表示パッチ2048で、法線タイルはWebGPUのまま、地球の定義での最悪の見積もりが予算に収まる
-                SurfaceQualityProfile web=EarthToMoonEarthSurface.EarthProfile(RuntimePlatform.WebGLPlayer);
-                Assert.That(web.MaximumVisiblePatches,Is.EqualTo(2048));
-                Assert.That(web.NormalTileResolution,Is.EqualTo(SurfaceQualityProfile.WebGpu().NormalTileResolution));
-                var definition=AssetDatabase.LoadAssetAtPath<PlanetSurfaceDefinition>(EarthToMoonSceneBuilder.Folder+"/Configuration/EarthSurface.asset");
-                Assert.That(definition,Is.Not.Null);
-                // アルベドはPlayerでの大きさ(取り込み設定のWebGL向けの上限で縮めた後)で見積もります(Editorでは元の8192のまま読める)。
-                int albedoWidth=1,albedoHeight=1;
-                if(definition.BaseAlbedo!=null){
-                    albedoWidth=definition.BaseAlbedo.width;albedoHeight=definition.BaseAlbedo.height;
-                    var importer=(TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(definition.BaseAlbedo));
-                    int limit=importer.maxTextureSize;
-                    TextureImporterPlatformSettings webGl=importer.GetPlatformTextureSettings("WebGL");
-                    if(webGl.overridden){limit=webGl.maxTextureSize;}
-                    while(albedoWidth>limit||albedoHeight>limit){albedoWidth=System.Math.Max(1,albedoWidth/2);albedoHeight=System.Math.Max(1,albedoHeight/2);}
-                }
-                SurfaceMemoryBudgetEstimate estimate=SurfaceMemoryBudget.EstimateWorstCase(web,definition.GridResolution,definition.HeightWidth,definition.HeightHeight,
-                    albedoWidth,albedoHeight,0,definition.Generation.BandCount,true);
-                Assert.That(estimate.Fits,Is.True,"CPU "+estimate.CpuBytes/1048576+"MB/"+estimate.CpuBudgetBytes/1048576+"MB GPU "+estimate.GpuBytes/1048576+"MB/"+estimate.GpuBudgetBytes/1048576+"MB");
-            }
+        }
+
+        [Test]
+        public void SeaLevelIsZeroOverTheOcean(){
+            var definition=AssetDatabase.LoadAssetAtPath<PlanetSurfaceDefinition>(EarthToMoonSceneBuilder.Folder+"/Configuration/EarthSurface.asset");
+            var source=EarthToMoonEarthSurface.CreateHeightSource(definition,null,"");
+            //太平洋の真ん中は海面0(GEBCOの陸標高だけを正本にし、海底は0で頭打ち)
+            var u=new Vector3(-0.8f,-0.3f,0.0f).normalized;
+            Assert.That(source.SampleHeightMeters(u.x,u.y,u.z),Is.EqualTo(0).Within(1e-6));
         }
     }
 }

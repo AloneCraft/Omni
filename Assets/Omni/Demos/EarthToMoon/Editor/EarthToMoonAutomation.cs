@@ -149,6 +149,7 @@ namespace Omni.EarthToMoon.Editor{
             if(text=="build"){return EarthToMoonSceneBuilder.Build();}
             if(text=="rebuild-camera-bakes"){return EarthToMoonSceneBuilder.RebuildCameraBakes();}
             if(text=="apply-moon-terrain"){return EarthToMoonSceneBuilder.ApplyMoonTerrain();}
+            if(text=="apply-earth-terrain"){return EarthToMoonSceneBuilder.ApplyEarthTerrain();}
             if(text.StartsWith("stage",StringComparison.Ordinal)){return Stage(text);}
             if(text=="validate"){return EarthToMoonValidation.Run();}
             if(text=="status"){return Status();}
@@ -196,17 +197,8 @@ namespace Omni.EarthToMoon.Editor{
                 Omni.BatchRendering.RadialSceneBatchRendererService.SetMode(mode);
                 return "brg="+mode;
             }
-            if(text.StartsWith("lod-freeze:",StringComparison.Ordinal)){
-                // 診断専用: 地球表面LODのコンポーネントを無効(1)・有効(0)にします。無効にすると全パッチを破棄して代替表示へ戻ります。
-                if(!EditorApplication.isPlaying){throw new InvalidOperationException("lod-freezeはPlay中の診断専用です。");}
-                var earth=UnityEngine.Object.FindAnyObjectByType<EarthToMoonEarthSurface>();
-                var lod=earth.GetComponent<Omni.PlanetSurface.PlanetSurfaceLod>();
-                lod.enabled=text.Substring(11)!="1";
-                return "lodEnabled="+lod.enabled;
-            }
             if(text.StartsWith("lod-budget:",StringComparison.Ordinal)){
-                // 診断専用: 地球表面LODの更新予算(ミリ秒)を変えます。極小にすると、パッチを破棄せずに新しい細分化を止められます。
-                // lod-freezeはコンポーネントを無効にするので、全パッチが破棄されて代替表示へ戻ります(状態の固定には使えません)。
+                // 診断専用: 地球の地形(VG)のCellを作る1フレームの予算(ミリ秒)を変えます。極小にすると、新しいCellの生成を止められます。
                 if(!EditorApplication.isPlaying){throw new InvalidOperationException("lod-budgetはPlay中の診断専用です。");}
                 var earth=UnityEngine.Object.FindAnyObjectByType<EarthToMoonEarthSurface>();
                 earth.OverrideUpdateBudget(double.Parse(text.Substring(11),CultureInfo.InvariantCulture));
@@ -588,7 +580,7 @@ namespace Omni.EarthToMoon.Editor{
                     "\nMoonAltitude="+d.Altitude.ToString("R",CultureInfo.InvariantCulture)+"\nBake="+d.GetComponent<L.BakePlaybackController>().FirstRejection;
                 if(d.MoonSurface!=null){var lod=d.MoonSurface.Diagnostics;state+="\nMoonVG cells="+lod.DrawnCells+" level="+lod.DeepestLevel+" notReady="+lod.NotReadyCells+" inFlight="+lod.CellsInFlight+" settled="+lod.IsSettled;if(d.MoonSurface.Terrain!=null){var t=d.MoonSurface.Terrain;state+=" used="+t.UsedSlots+" evictions="+t.Evictions+" starved="+t.StarvedRequests+" invalidBounds="+t.InvalidBounds+" describeFailed="+t.LastDescribeFailedCells+" skipped="+t.LastSkippedCells+" selectedKeys="+t.LastSelected.Count+" failedBuild="+t.FailedCells;}if(d.MoonSurface.Rocks!=null){state+=" rocks="+d.MoonSurface.Rocks.VisibleRockCount;}}
                 var earth=UnityEngine.Object.FindAnyObjectByType<EarthToMoonEarthSurface>();
-                if(earth!=null){var lod=earth.Diagnostics;state+="\nEarthLod leaves="+lod.LeafCount+" level="+lod.DeepestLevel+"/"+lod.DesiredLevel+" renderers="+lod.RendererCount;var surfaceLod=earth.GetComponent<Omni.PlanetSurface.PlanetSurfaceLod>();if(surfaceLod!=null){state+=" stage="+surfaceLod.LastTerrainWorkStage+" budgetMs="+earth.UpdateBudgetMilliseconds.ToString("R",CultureInfo.InvariantCulture);}}
+                if(earth!=null){var lod=earth.Diagnostics;state+="\nEarthVG cells="+lod.DrawnCells+" level="+lod.DeepestLevel+" notReady="+lod.NotReadyCells+" inFlight="+lod.CellsInFlight+" settled="+lod.IsSettled;}
                 state+="\nFrame="+Time.frameCount+" realtime="+Time.realtimeSinceStartup.ToString("F1",CultureInfo.InvariantCulture);
                 state+="\nBRG="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+
                     " generation="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendGeneration+
@@ -655,7 +647,6 @@ namespace Omni.EarthToMoon.Editor{
             if(EarthToMoonShots.OnMoon(id)){
                 if(moon!=null){moon.OverrideUpdateBudget(ShotUpdateBudgetMilliseconds);}
             }else if(earth!=null){earth.OverrideUpdateBudget(ShotUpdateBudgetMilliseconds);}
-            director.SetFastRefinement(true);
             double now=EditorApplication.timeSinceStartup;
             s_Pending=new PendingCapture{Seconds=time,Label=id,RenderAt=now+4,Deadline=now+300,Folder=AcceptanceFolder,WaitForSurface=true,Moon=EarthToMoonShots.OnMoon(id)};
         }
@@ -665,8 +656,6 @@ namespace Omni.EarthToMoon.Editor{
             if(earth!=null){earth.OverrideUpdateBudget(null);}
             var moon=UnityEngine.Object.FindAnyObjectByType<EarthToMoonMoonSurface>();
             if(moon!=null){moon.OverrideUpdateBudget(null);}
-            var director=UnityEngine.Object.FindAnyObjectByType<EarthToMoonDirector>();
-            if(director!=null){director.SetFastRefinement(false);}
         }
 
         private static void BeginDescent(string text){
@@ -735,25 +724,16 @@ namespace Omni.EarthToMoon.Editor{
                     var earth=UnityEngine.Object.FindAnyObjectByType<EarthToMoonEarthSurface>();
                     bool ready=false;
                     string level="none";
-                    Omni.PlanetSurface.PlanetSurfaceLod surface=null;
-                    if(earth!=null){surface=earth.GetComponent<Omni.PlanetSurface.PlanetSurfaceLod>();}
-                    var moonSurface=pending.Moon?UnityEngine.Object.FindAnyObjectByType<EarthToMoonMoonSurface>():null;
+                    // 地球・月ともVGの地形。選ばれたCellがすべて描けて作っているCellが無い状態が5秒続けば収束とみなします。
+                    bool hasTerrain=false;EarthToMoonTerrainDiagnostics terrain=default;
                     if(pending.Moon){
-                        surface=null;
-                        if(moonSurface!=null){
-                            // 月はVGの地形。選ばれたCellがすべて描けて作っているCellが無い状態が5秒続けば収束とみなします。
-                            var terrain=moonSurface.Diagnostics;
-                            if(terrain.DrawnCells!=pending.LastLeaves){pending.LastLeaves=terrain.DrawnCells;pending.LeavesSince=now;}
-                            ready=terrain.IsSettled&&now-pending.LeavesSince>=5;
-                            level="L"+terrain.DeepestLevel+" cells="+terrain.DrawnCells+" notReady="+terrain.NotReadyCells+" waited="+(now-pending.RenderAt+4).ToString("F0",CultureInfo.InvariantCulture)+"s";
-                        }
-                    }
-                    if(surface!=null){
-                        var lod=surface.Diagnostics;
-                        if(lod.LeafCount!=pending.LastLeaves){pending.LastLeaves=lod.LeafCount;pending.LeavesSince=now;}
-                        bool idle=lod.DesiredLevel>0&&lod.DeepestLevel>=lod.DesiredLevel&&surface.LastTerrainWorkStage=="idle";
-                        ready=idle||now-pending.LeavesSince>=5;
-                        level=lod.DeepestLevel+"/"+lod.DesiredLevel+" leaves="+lod.LeafCount+" stage="+surface.LastTerrainWorkStage+" waited="+(now-pending.RenderAt+4).ToString("F0",CultureInfo.InvariantCulture)+"s";
+                        var moonSurface=UnityEngine.Object.FindAnyObjectByType<EarthToMoonMoonSurface>();
+                        if(moonSurface!=null){terrain=moonSurface.Diagnostics;hasTerrain=true;}
+                    }else if(earth!=null){terrain=earth.Diagnostics;hasTerrain=true;}
+                    if(hasTerrain){
+                        if(terrain.DrawnCells!=pending.LastLeaves){pending.LastLeaves=terrain.DrawnCells;pending.LeavesSince=now;}
+                        ready=terrain.IsSettled&&now-pending.LeavesSince>=5;
+                        level="L"+terrain.DeepestLevel+" cells="+terrain.DrawnCells+" notReady="+terrain.NotReadyCells+" waited="+(now-pending.RenderAt+4).ToString("F0",CultureInfo.InvariantCulture)+"s";
                     }
                     if(!ready){pending.ReadySince=-1;}
                     else if(pending.ReadySince<0){pending.ReadySince=now;}

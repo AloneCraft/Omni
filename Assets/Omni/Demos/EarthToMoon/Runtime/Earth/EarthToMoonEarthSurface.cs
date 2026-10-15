@@ -1,87 +1,117 @@
 using System;
 using Omni.PlanetSurface;
+using Unity.Collections;
 using UnityEngine;
+using global::VirtualGeometry.World;
 using L=Omni.Logical;
 
 namespace Omni.EarthToMoon{
     /// <summary>
-    /// EarthToMoon.unityのEarthRootに付き、地球を惑星共通LOD(PlanetSurfaceLod)で表示します。
+    /// EarthToMoon.unityのEarthRootに付き、地球をVG(Virtual Geometry)の地形(PlanetHeightTerrainSource)で表示します。
     /// 高さはNASA/GEBCOの陸標高(海面=0)を低周波の正本とし、月面のような手続き地形帯域は加えません(起伏比0)。
-    /// 島(施設パッドを含む)は高さ上書き層(EarthToMoonIslandHeight)として重ねます。表示はEarthSurfaceLit(昼・夜・雲・陸海反射・島)です。
+    /// 島(施設パッドを含む)は高さ上書き層(EarthToMoonIslandHeight)として重ねます。表示はEarthTerrainVG(昼・夜・雲・陸海反射・島)です。
+    /// 同じEarthRootに付けるPlanetHeightTerrainSource・OmniPlanetPlacementがCellの選択・配置・描画を受け持ち、ここは高さの正本(描画・接地が共有)と組み立てを持ちます。
+    /// 旧PlanetSurfaceLodの分割と、準備前の立方体球(EarthFallback_*)・局所の海面(SeaPatch)は使いません。
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class EarthToMoonEarthSurface:MonoBehaviour,Omni.BatchRendering.IRadialBatchMaterialDependencyProvider{
+        /// <summary>VGのCell(cube-sphereの四分木)の最大階層(地球で1辺が約0.6 m、頂点の間隔が約9 mm)と、1画素あたりの目標のCellの大きさ(画素)。</summary>
+        public const int MaximumLevel=24;
+        public const float TargetPixels=4f;
+        /// <summary>Cellの頂点を作る1フレームの既定の予算(ミリ秒)。待機・受入・録画のロックステップが<see cref="OverrideUpdateBudget"/>で上げます。</summary>
+        public const float DefaultBuildMilliseconds=4f;
         [SerializeField]private PlanetSurfaceDefinition m_Definition;
         [SerializeField]private Material m_Material;
         [SerializeField]private L.Transform m_Viewer;
-        [SerializeField]private MeshRenderer[] m_LegacyRenderers=Array.Empty<MeshRenderer>();
         /// <summary>島の高さ格子(float32、EarthToMoonIslandLayout.Resolution四方)とその内容hash。</summary>
         [SerializeField]private TextAsset m_IslandHeights;
         [SerializeField]private string m_IslandHash="";
-        private PlanetSurfaceLod m_Lod;
-        private SurfaceQualityProfile m_Profile;
-        private double m_DefaultUpdateBudget;
+        private PlanetHeightTerrainSource m_Terrain;
         private IPlanetSurfaceHeightSource m_HeightSource;
+        private double? m_BudgetOverride;
+        private string m_ReportedReason;
+        private int m_IdleFrames;
 
-        /// <summary>実行時に生成するLODパッチの材質をビルド時BRG依存収集へ公開します。</summary>
+        /// <summary>VGの地形の材質(.vgshader)はScene BRGの変換の対象ではないので、公開しません(公開するとBRGの準備が.vgshaderの宣言を読めずにPlayを止めます)。</summary>
         public void CollectBatchMaterialDependencies(System.Collections.Generic.List<Material> destination){
-            if(this.m_Material!=null){destination.Add(this.m_Material);}
         }
-        public PlanetSurfaceDiagnostics Diagnostics{
-            get{
-                if(this.m_Lod!=null){return this.m_Lod.Diagnostics;}
-                return default;
-            }
-        }
+
+        /// <summary>VGの地形のCellを作る供給元(EarthRootのPlanetHeightTerrainSource)。Start前はnullです。</summary>
+        public PlanetHeightTerrainSource Terrain=>this.m_Terrain;
+        /// <summary>現在の地形の診断値を返します。地形が未初期化なら既定値(IsSettledはfalse)です。</summary>
+        public EarthToMoonTerrainDiagnostics Diagnostics=>EarthToMoonTerrainDiagnostics.Read(this.m_Terrain);
         public double RadiusMeters=>this.m_Definition.RadiusMeters;
 
         /// <summary>EarthToMoonSceneBuilderから参照を設定します。</summary>
         /// <param name="definition">Configuration/EarthSurface.asset(BodyId=Earth、起伏比0、岩なし)。</param>
-        /// <param name="material">EarthSurfaceLit材質。</param>
+        /// <param name="material">地球の地形の材質(EarthTerrainVG.vgshaderを使うEarthTerrain.mat)。</param>
         /// <param name="viewer">Main CameraのLogical Transform。EarthRootと同じ親空間である必要があります。</param>
-        /// <param name="legacyRenderers">LOD準備前に表示する立方体球Renderer。</param>
         /// <param name="islandHeights">島の高さ格子。nullなら島を重ねません。</param>
         /// <param name="islandHash">島の高さ格子の内容hash。</param>
-        public void Configure(PlanetSurfaceDefinition definition,Material material,L.Transform viewer,MeshRenderer[] legacyRenderers,TextAsset islandHeights,string islandHash){
+        public void Configure(PlanetSurfaceDefinition definition,Material material,L.Transform viewer,TextAsset islandHeights,string islandHash){
             this.m_Definition=definition;this.m_Material=material;this.m_Viewer=viewer;this.m_HeightSource=null;
-            this.m_LegacyRenderers=legacyRenderers??Array.Empty<MeshRenderer>();
             this.m_IslandHeights=islandHeights;this.m_IslandHash=islandHash??"";
         }
 
         private void Start(){
             if(this.m_Definition==null||this.m_Material==null||this.m_Viewer==null||this.m_Definition.BaseHeight==null){
-                SurfaceVerificationLog.Error("[EarthToMoon] 地球表面LODの参照が不足しています。EarthToMoonSceneBuilderを実行してください。");
+                SurfaceVerificationLog.Error("[EarthToMoon] 地球の参照が不足しています。EarthToMoonSceneBuilderを実行してください。");
                 this.enabled=false;
                 return;
             }
-            this.m_Lod=this.GetComponent<PlanetSurfaceLod>();
-            if(this.m_Lod==null){this.m_Lod=this.gameObject.AddComponent<PlanetSurfaceLod>();}
-            // 登録解除したパッチの破棄を数フレーム遅らせ、Scene BRGのFatal Faultを避けます(PlanetSurfaceLod.DeferRendererDestruction、opt-in)。
-            this.m_Lod.DeferRendererDestruction=true;
-            this.m_Profile=EarthProfile(Application.platform);this.m_DefaultUpdateBudget=this.m_Profile.UpdateBudgetMilliseconds;
-            this.m_Lod.Initialize(this.m_Definition,this.m_Material,this.m_Viewer,this.HeightSource,this.m_LegacyRenderers,null,false,this.m_Profile,null,0);
-            SurfaceVerificationLog.Info("[EarthToMoonEarth] GEBCO land elevation + sea level + island layer("+(this.m_IslandHeights!=null)+"); viewer-following LOD.");
+            this.m_Terrain=this.GetComponent<PlanetHeightTerrainSource>();
+            if(this.m_Terrain==null||this.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>()==null){
+                SurfaceVerificationLog.Error("[EarthToMoon] EarthRootにPlanetHeightTerrainSourceとOmniPlanetPlacementがありません。EarthToMoonSceneBuilderを実行してください。");
+                this.enabled=false;
+                return;
+            }
+            // 標高データはmain threadで取り出し、スレッドごとの高さ正本(同じ読み取り専用データを共有)をワーカーが作る。
+            NativeArray<float> heights=this.m_Definition.BaseHeight.GetData<float>();
+            NativeArray<float> island=default;
+            bool hasIsland=this.m_IslandHeights!=null;
+            if(hasIsland){island=this.m_IslandHeights.GetData<float>();}
+            int width=this.m_Definition.HeightWidth,rows=this.m_Definition.HeightHeight;
+            double radius=this.m_Definition.RadiusMeters;
+            SurfaceGenerationSettings generation=this.m_Definition.Generation;
+            string hash=this.m_IslandHash;
+            Func<IBandLimitedSurfaceHeightSource> factory=()=>(IBandLimitedSurfaceHeightSource)CreateHeightSource(heights,width,rows,radius,generation,hasIsland,island,hash);
+            this.m_Terrain.Material=this.m_Material;
+            this.m_Terrain.BuildMillisecondsPerFrame=this.m_BudgetOverride.HasValue?(float)this.m_BudgetOverride.Value:DefaultBuildMilliseconds;
+            this.m_Terrain.Configure(new EarthToMoonEarthHeightProvider(factory,this.HeightSource.MaximumAbsoluteHeightMeters),(float)radius,MaximumLevel,TargetPixels);
+            SurfaceVerificationLog.Info("[EarthToMoonEarth] GEBCO land elevation + sea level + island layer("+hasIsland+"); VG terrain.");
+        }
+
+        /// <summary>VGが地球を描けない理由(Rendererに描画Featureが無い・非対応のAPI・buffer不足など)を、変わったときに1回だけ警告へ出します。</summary>
+        private void Update(){
+            if(this.m_Terrain==null){return;}
+            string reason=this.m_Terrain.LastError;
+            Camera camera=Camera.main;
+            if(string.IsNullOrEmpty(reason)&&camera!=null){reason=this.m_Terrain.UnsupportedReason(camera);}
+            if(string.IsNullOrEmpty(reason)&&this.m_Terrain.UsedSlots==0&&++this.m_IdleFrames==300){reason="Cellが一度も選ばれません。使っているRendererにVGの描画Feature(Virtual Geometry)があるか確認してください。";}
+            if(string.IsNullOrEmpty(reason)||reason==this.m_ReportedReason){return;}
+            this.m_ReportedReason=reason;
+            Debug.LogWarning("[EarthToMoonEarth] VG: "+reason,this);
         }
 
         /// <summary>
-        /// 表面LODの1フレームあたりの更新予算(ミリ秒)を一時的に変えます。受入撮影の待機中だけ使い、撮影後にnullで既定値へ戻します。
-        /// 収束後の形状は予算に依存しないため、撮影結果は変わらず、収束までの待ち時間だけが短くなります。
+        /// 地形のCellを作る1フレームの予算(ミリ秒)を一時的に変えます。再生開始前の待機・受入撮影・録画のロックステップの間だけ上げ、nullで既定値へ戻します。
+        /// 収束後の形状は予算に依存しません。
         /// </summary>
         public void OverrideUpdateBudget(double? milliseconds){
-            if(this.m_Profile==null){return;}
-            double value=this.m_DefaultUpdateBudget;
+            double value=DefaultBuildMilliseconds;
             if(milliseconds.HasValue){value=milliseconds.Value;}
             if(!double.IsFinite(value)||value<=0){throw new ArgumentOutOfRangeException(nameof(milliseconds));}
-            this.m_Profile.UpdateBudgetMilliseconds=value;
+            this.m_BudgetOverride=milliseconds;
+            if(this.m_Terrain!=null){this.m_Terrain.BuildMillisecondsPerFrame=(float)value;}
         }
         public double UpdateBudgetMilliseconds{
             get{
-                if(this.m_Profile==null){return 0;}
-                return this.m_Profile.UpdateBudgetMilliseconds;
+                if(this.m_BudgetOverride.HasValue){return this.m_BudgetOverride.Value;}
+                return DefaultBuildMilliseconds;
             }
         }
 
-        /// <summary>描画・接地が共有する地球の高さ正本です。</summary>
+        /// <summary>描画・接地が共有する地球の高さ正本です(main thread用)。</summary>
         public IPlanetSurfaceHeightSource HeightSource{
             get{
                 if(this.m_HeightSource==null){this.m_HeightSource=CreateHeightSource(this.m_Definition,this.m_IslandHeights,this.m_IslandHash);}
@@ -91,40 +121,29 @@ namespace Omni.EarthToMoon{
 
         /// <summary>
         /// 地球の標高に島の上書き層を重ねた高さ正本です。島の格子はTextAssetの読み取り専用ビューで参照し、複製しません。
-        /// 海面メッシュ(P5)ができるまでは、島の海底を海面0で頭打ちにします。
+        /// 島の海底は海面0で頭打ちにします。
         /// </summary>
         public static IPlanetSurfaceHeightSource CreateHeightSource(PlanetSurfaceDefinition definition,TextAsset islandHeights,string islandHash){
-            var natural=(ConstrainedSurfaceEvaluator)CreateHeightSource(definition);
-            if(islandHeights==null){return natural;}
-            int count=EarthToMoonIslandLayout.Resolution*EarthToMoonIslandLayout.Resolution;
-            var island=islandHeights.GetData<float>();
-            if(island.Length!=count){throw new ArgumentException("島の高さ格子の寸法が不正です。");}
-            if(string.IsNullOrWhiteSpace(islandHash)){throw new ArgumentException("島の高さ格子の内容hashが必要です。");}
-            var layer=new EarthToMoonIslandHeight(definition.RadiusMeters,i=>island[i],islandHash,true);
-            return new LayeredSurfaceHeightSource(natural,Array.Empty<ISurfaceHeightOverride>(),new ISurfaceHeightOverride[]{layer});
-        }
-
-        /// <summary>正距円筒のfloat32メートル(北から南の行)を読み取り専用ビューで参照し、配列を複製しません。</summary>
-        public static IPlanetSurfaceHeightSource CreateHeightSource(PlanetSurfaceDefinition definition){
             if(definition==null||definition.BaseHeight==null){throw new ArgumentException("地球の定義と標高が必要です。");}
-            int width=definition.HeightWidth,rows=definition.HeightHeight;
-            var heights=definition.BaseHeight.GetData<float>();
-            if(heights.Length!=(long)width*rows){throw new ArgumentException("地球標高の寸法が不正です。");}
-            var grid=new SphericalHeightGrid(width,rows,(x,y)=>heights[y*width+x],20000);
-            return new ConstrainedSurfaceEvaluator(grid,definition.RadiusMeters,definition.Generation);
+            NativeArray<float> island=default;
+            if(islandHeights!=null){island=islandHeights.GetData<float>();}
+            return CreateHeightSource(definition.BaseHeight.GetData<float>(),definition.HeightWidth,definition.HeightHeight,definition.RadiusMeters,definition.Generation,islandHeights!=null,island,islandHash);
         }
 
         /// <summary>
-        /// 地球の表面LODの予算です。WebGPU(ブラウザ)の標準予算は表示パッチ512枚で、地上の足元(S3)では細分化が要求の20段に届かず13段で止まり、
-        /// 近くの大きな三角形がRadialの頂点ごとの圧縮で縦の筋に崩れました。地球だけ表示パッチをWindowsと同じ2048枚にし、
-        /// それに合わせてCPUとGPUの予算を256MBにします(格子16分割で見積もりは約150MBと160MB。法線タイルはWebGPUの128のまま)。
+        /// 標高データ(読み取り専用のNativeArray)から高さ正本を作ります。Unityのオブジェクトを触らないので、データを事前にmain threadで取り出せば
+        /// ワーカースレッドからも呼べます(<see cref="EarthToMoonEarthHeightProvider"/>がスレッドごとに1つ作ります)。
         /// </summary>
-        public static SurfaceQualityProfile EarthProfile(RuntimePlatform platform){
-            if(platform!=RuntimePlatform.WebGLPlayer){return SurfaceQualityProfile.Windows();}
-            SurfaceQualityProfile profile=SurfaceQualityProfile.WebGpu();
-            profile.MaximumVisiblePatches=2048;
-            profile.CpuBudgetBytes=256L*1024*1024;profile.GpuBudgetBytes=256L*1024*1024;
-            return profile;
+        public static IPlanetSurfaceHeightSource CreateHeightSource(NativeArray<float> heights,int width,int rows,double radius,SurfaceGenerationSettings generation,bool hasIsland,NativeArray<float> island,string islandHash){
+            if(heights.Length!=(long)width*rows){throw new ArgumentException("地球標高の寸法が不正です。");}
+            var grid=new SphericalHeightGrid(width,rows,(x,y)=>heights[y*width+x],20000);
+            var natural=new ConstrainedSurfaceEvaluator(grid,radius,generation);
+            if(!hasIsland){return natural;}
+            int count=EarthToMoonIslandLayout.Resolution*EarthToMoonIslandLayout.Resolution;
+            if(island.Length!=count){throw new ArgumentException("島の高さ格子の寸法が不正です。");}
+            if(string.IsNullOrWhiteSpace(islandHash)){throw new ArgumentException("島の高さ格子の内容hashが必要です。");}
+            var layer=new EarthToMoonIslandHeight(radius,i=>island[i],islandHash,true);
+            return new LayeredSurfaceHeightSource(natural,Array.Empty<ISurfaceHeightOverride>(),new ISurfaceHeightOverride[]{layer});
         }
 
         /// <summary>島の高さ上書き層(描画と同じ格子、海底は海面0で頭打ち)を返します。受入ショット(S3)の汀線探索に使います。</summary>

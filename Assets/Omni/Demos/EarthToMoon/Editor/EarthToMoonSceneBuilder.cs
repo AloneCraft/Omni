@@ -84,10 +84,11 @@ namespace Omni.EarthToMoon.Editor{
             string islandHash=IslandAssets(earthMaterial,out TextAsset islandHeights,out string islandReport);
             EditorUtility.SetDirty(earthMaterial);
             var ground=Root(world,"EarthGroundFrame",EarthToMoonRideModel.EarthPoint(0,0,0),EarthToMoonRideModel.EarthRotation);
-            MeshRenderer sea=Ground(ground.transform);
-            var earthFallback=new List<MeshRenderer>(Globe(earthRoot.transform,"EarthFallback",EarthToMoonMath.Read(EarthToMoonMath.EarthRadius),64,earthMaterial,true));
-            // 局所の曲率付き海面も準備前の代替表示です。表面LODが準備できたら同じく非表示になります。
-            earthFallback.Add(sea);
+            GroundAnchor(ground.transform);
+            // 地球はVGの地形(PlanetHeightTerrainSource)で描きます。準備前の代替(立方体球EarthFallback_*・局所の海面SeaPatch)はありません。
+            if(earthRoot.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>()==null){earthRoot.gameObject.AddComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();}
+            if(earthRoot.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>()==null){earthRoot.gameObject.AddComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>();}
+            ConfigureTerrainPool(earthRoot.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>());
             var earthDock=Root(world,"EarthOrbitalDock",EarthToMoonRideModel.EarthPoint(0,EarthToMoonTetherModel.EarthStationAltitude,0),EarthToMoonRideModel.EarthRotation);
             var moonDock=Root(world,"MoonL1Dock",EarthToMoonRideModel.MoonPoint(0,EarthToMoonRideModel.MoonStationHeight,0),EarthToMoonRideModel.MoonRotation);
             Dock(earthDock.transform,false);Dock(moonDock.transform,true);
@@ -115,7 +116,7 @@ namespace Omni.EarthToMoon.Editor{
             moonSurface.Configure(Load<PlanetSurfaceDefinition>(MoonDefinitionPath),LunarTerrainMaterial(),LunarMaterial(),cameraPose,Load<TextAsset>(MoonRegionalPath),MoonRegionalHash,Load<TextAsset>(Folder+"/Data/moon-rock-shapes.json"));
             EditorUtility.SetDirty(moonSurface);
             var earthSurface=earthRoot.GetComponent<EarthToMoonEarthSurface>();if(earthSurface==null){earthSurface=earthRoot.gameObject.AddComponent<EarthToMoonEarthSurface>();}
-            earthSurface.Configure(EarthDefinition(),earthMaterial,cameraPose,earthFallback.ToArray(),islandHeights,islandHash);
+            earthSurface.Configure(EarthDefinition(),EarthTerrainMaterial(earthMaterial),cameraPose,islandHeights,islandHash);
             EditorUtility.SetDirty(earthSurface);
             if(earthRoot.GetComponent<EarthToMoonIslandShading>()==null){earthRoot.gameObject.AddComponent<EarthToMoonIslandShading>();}
             Light sun=ConfigureSun(scene);
@@ -136,7 +137,7 @@ namespace Omni.EarthToMoon.Editor{
             foreach(string tether in new[]{"EarthTether","MoonTether"}){swept+=Sweep(FindOwned(world,tether));}
             RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=new Color(0.18f,0.2f,0.23f);
             RenderSettings.skybox=Load<Material>(Folder+"/Materials/Starfield.mat");RenderSettings.sun=sun;
-            return FormattableString.Invariant($"swept={swept}; tetherSegments={ribbons}; earthFallback={earthFallback.Count}; anchorLongitude={EarthToMoonRideModel.EarthLongitude}; padElevation={EarthToMoonRideModel.EarthPadElevation}; duration={director.Duration}; {islandReport}");
+            return FormattableString.Invariant($"swept={swept}; tetherSegments={ribbons}; anchorLongitude={EarthToMoonRideModel.EarthLongitude}; padElevation={EarthToMoonRideModel.EarthPadElevation}; duration={director.Duration}; {islandReport}");
         }
 
         private static void LoadMaterials(){
@@ -369,11 +370,61 @@ namespace Omni.EarthToMoon.Editor{
         }
         /// <summary>月の地形のCellのpool。降下は約1500個のCellを使うので、既定の1024では足りず(要求が割り当てられず描けない)、2048にします(頂点buffer約290 MB)。WebGPUはVG側が上限(128 MiB)に収まる数へ減らします。</summary>
         public const int MoonPoolCapacity=2048;
-        private static void ConfigureMoonPool(global::VirtualGeometry.World.PlanetHeightTerrainSource source){
+        private static void ConfigureMoonPool(global::VirtualGeometry.World.PlanetHeightTerrainSource source)=>ConfigureTerrainPool(source);
+        /// <summary>月・地球の地形のCellのpoolを2048にします(<see cref="MoonPoolCapacity"/>)。</summary>
+        private static void ConfigureTerrainPool(global::VirtualGeometry.World.PlanetHeightTerrainSource source){
             if(source==null){return;}
             var so=new SerializedObject(source);
             so.FindProperty("poolCapacity").intValue=MoonPoolCapacity;
             so.ApplyModifiedPropertiesWithoutUndo();EditorUtility.SetDirty(source);
+        }
+        public static readonly string EarthTerrainShaderPath=Folder+"/Shaders/EarthTerrainVG.vgshader";
+        /// <summary>地球の地形(VG)の材質(EarthTerrain.mat)。EarthSurfaceLitの材質(EarthSurface.mat)の値を写し、シェーダーだけEarthTerrainVG.vgshaderにします。</summary>
+        private static Material EarthTerrainMaterial(Material source){
+            Shader shader=Load<Shader>(EarthTerrainShaderPath);
+            string path=Folder+"/Materials/EarthTerrain.mat";
+            Material material=AssetDatabase.LoadAssetAtPath<Material>(path);
+            if(material==null){material=new Material(shader){name="EarthTerrain"};AssetDatabase.CreateAsset(material,path);}
+            material.shader=shader;
+            material.CopyPropertiesFromMaterial(source);
+            material.shader=shader;
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        /// <summary>
+        /// 保存済みのEarthToMoon.unityの地球(EarthRoot)を、VGの地形へ直接更新します(代替の立方体球EarthFallback_*と局所の海面SeaPatchを消し、
+        /// PlanetHeightTerrainSource・OmniPlanetPlacementを足し、EarthToMoonEarthSurfaceを組み直す)。ApplyMoonTerrainと同じく、Build()が走らない環境でも使えます。
+        /// 島の高さ格子とhashは、保存済みのEarthToMoonEarthSurfaceの値を引き継ぎます。
+        /// </summary>
+        public static string ApplyEarthTerrain(){
+            Scene scene=EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Single);
+            var director=UnityEngine.Object.FindAnyObjectByType<EarthToMoonDirector>();
+            if(director==null){throw new InvalidOperationException("EarthToMoonDirectorがSceneにありません。");}
+            var earthSurface=UnityEngine.Object.FindAnyObjectByType<EarthToMoonEarthSurface>();
+            if(earthSurface==null){throw new InvalidOperationException("EarthToMoonEarthSurfaceがSceneにありません。");}
+            var serialized=new SerializedObject(earthSurface);
+            var islandHeights=serialized.FindProperty("m_IslandHeights").objectReferenceValue as TextAsset;
+            string islandHash=serialized.FindProperty("m_IslandHash").stringValue;
+            var earthRoot=earthSurface.gameObject;
+            int removed=0;
+            var doomed=new List<GameObject>();
+            foreach(Transform t in UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsInactive.Include,FindObjectsSortMode.None)){
+                if(t.gameObject.scene!=scene){continue;}
+                if(t.name.StartsWith("EarthFallback_",StringComparison.Ordinal)||t.name=="SeaPatch"){doomed.Add(t.gameObject);}
+            }
+            foreach(GameObject o in doomed){if(o!=null){UnityEngine.Object.DestroyImmediate(o);removed++;}}
+            if(earthRoot.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>()==null){earthRoot.AddComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();}
+            if(earthRoot.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>()==null){earthRoot.AddComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>();}
+            ConfigureTerrainPool(earthRoot.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>());
+            Material earthMaterial=AssetDatabase.LoadAssetAtPath<Material>(Folder+"/Materials/EarthSurface.mat");
+            if(earthMaterial==null){throw new InvalidOperationException("EarthSurface.matがありません。");}
+            earthSurface.Configure(Load<PlanetSurfaceDefinition>(Folder+"/Configuration/EarthSurface.asset"),EarthTerrainMaterial(earthMaterial),director.CameraPose,islandHeights,islandHash);
+            EditorUtility.SetDirty(earthSurface);
+            EditorSceneManager.MarkSceneDirty(scene);
+            if(!EditorSceneManager.SaveScene(scene)){throw new InvalidOperationException("Sceneを保存できません: "+ScenePath);}
+            AssetDatabase.SaveAssets();
+            return "removedFallback="+removed+"; earth terrain applied; island="+(islandHeights!=null);
         }
         public static readonly string EarthHeightPath=Folder+"/Data/earth-gebco08-2880x1440-meters.bytes";
 
