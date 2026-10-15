@@ -19,6 +19,21 @@ namespace Omni.Asteria{
         Park=5,
         /// <summary>都市の運河（深い青の水面）。</summary>
         Water=6,
+        /// <summary>地面の岩（Tag が石の色調 0..1。粗い灰褐色）。</summary>
+        Rock=7,
+        /// <summary>地面の遺跡（Tag が風化の度合い 0..1。砂色の石材と目地）。</summary>
+        Ruin=8,
+        // 9・10 はスウォームの集光板（AsteriaSwarmModel が UV1.x に直接入れる）。
+        /// <summary>着陸艇の船体（白いセラミックのパネル）。</summary>
+        LanderHull=11,
+        /// <summary>着陸艇の窓（暗いガラス。空を映す）。</summary>
+        LanderGlass=12,
+        /// <summary>着陸艇の脚・ノズル・姿勢制御の装置（暗い金属）。</summary>
+        LanderDark=13,
+        /// <summary>着陸艇の機首の耐熱材（大気突入で赤く光る。光り方は _AsteriaLanderGlow.x）。</summary>
+        LanderHeat=14,
+        /// <summary>着陸艇の噴射（発光だけ。強さは _AsteriaLanderGlow.y。UV0.y が噴射の根元からの長さ m）。</summary>
+        LanderPlume=15,
     }
 
     /// <summary>

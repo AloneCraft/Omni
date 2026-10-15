@@ -42,15 +42,29 @@ namespace Omni.Asteria{
 
         /// <inheritdoc/>
         public double SampleHeightMeters(SurfaceVector direction,double spacingMeters){
-            double h=this.Uncarved(direction,spacingMeters,out double x,out double y,out double z);
+            double h=this.Uncarved(direction,spacingMeters,out double x,out double y,out double z,out double natural);
             // メガキャニオン（段の下の角を結ぶ斜面。段は近景のメッシュ。幅に比べて間隔が粗いほど浅くする）
             double d=this.layout.CanyonDistance(x,y,z);
             double half=this.layout.CanyonHalfWidth;
             if(d<this.layout.CanyonTerrainHalfWidth){
                 double visible=Math.Clamp(2*half/(6*Math.Max(spacingMeters,1)),0,1);
                 h-=this.layout.CanyonTerrainDepth(d)*visible;
+                natural=0;
+            }
+            // 地面の微起伏（Virtual Object の R3）。自然の陸だけに入れ、均した区域・峡谷・海には入れない。
+            if(natural>0){
+                h+=natural*AsteriaMicroRelief.Sample(x,y,z,this.layout.Radius,spacingMeters,this.layout.Seed^0x3A1Du);
             }
             return h;
+        }
+
+        /// <summary>
+        /// 自然の陸の度合い（0..1）。海・均した区域（環状都市帯、子午線、極の中枢、中央都市区）・峡谷（回廊と斜面）では 0。
+        /// 微起伏（AsteriaMicroRelief）と、地面の岩・遺跡の配置（AsteriaGroundScatterModel）が使う。
+        /// </summary>
+        public double NaturalLand(SurfaceVector direction){
+            this.Uncarved(direction,0,out double x,out double y,out double z,out double natural);
+            return this.layout.CanyonDistance(x,y,z)<this.layout.CanyonTerrainHalfWidth?0:natural;
         }
 
         /// <summary>
@@ -58,10 +72,14 @@ namespace Omni.Asteria{
         /// （AsteriaLayout.CanyonTreadDepth）を引いた高さです（台地の起伏に沿う）。
         /// </summary>
         public double SampleUncarvedHeightMeters(double unitX,double unitY,double unitZ){
-            return this.Uncarved(new SurfaceVector(unitX,unitY,unitZ),0,out _,out _,out _);
+            return this.Uncarved(new SurfaceVector(unitX,unitY,unitZ),0,out _,out _,out _,out _);
         }
 
-        private double Uncarved(SurfaceVector direction,double spacingMeters,out double x,out double y,out double z){
+        /// <summary>
+        /// 峡谷を掘る前の地面の高さ。natural は自然の陸の度合い（0..1）で、海・均した区域（環状都市帯、子午線、極、中央都市区）・峡谷の回廊では 0。
+        /// 微起伏はこの度合いを掛けて足す（構造物の足元と段の基準は平らなまま）。
+        /// </summary>
+        private double Uncarved(SurfaceVector direction,double spacingMeters,out double x,out double y,out double z,out double natural){
             AsteriaFrames.BodyToLayout(direction.X,direction.Y,direction.Z,out x,out y,out z);
             double length=Math.Sqrt(x*x+y*y+z*z);
             x/=length;y/=length;z/=length;
@@ -103,6 +121,8 @@ namespace Omni.Asteria{
             h=Lerp(h,HubBase,Math.Max(hubWeight,southWeight));
             double centralWeight=1-SmoothStep(AsteriaLayout.CentralCityRadius,AsteriaLayout.CentralCityRadius+20000,this.layout.Distance(x,y,z,this.layout.Spire));
             h=Lerp(h,CentralBase,centralWeight);
+            double engineered=Math.Max(Math.Max(beltWeight,meridianWeight),Math.Max(Math.Max(hubWeight,southWeight),centralWeight));
+            natural=landness*(1-engineered)*(1-corridor);
             return h;
         }
 

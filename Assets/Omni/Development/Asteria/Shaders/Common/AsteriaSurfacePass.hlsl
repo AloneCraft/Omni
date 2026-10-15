@@ -65,6 +65,8 @@ void AsteriaSurfaceFragment(AsteriaSurfaceVaryings input, out half4 outputColor 
     float3 planet = _AsteriaCameraBodies[body].xyz + relative;
     float3 up = normalize(planet);
     float footprint = max(length(ddx(planet)), length(ddy(planet)));
+    // 近接の細部の画素の大きさ。float の惑星座標（0.5 m 刻み）ではなくカメラ相対の位置から求める（微分は分岐の外で取る）。
+    float nearFootprint = max(length(ddx(relative)), length(ddy(relative)));
     // 画素より大きく離れて見るときは、照明の法線を球の法線にします。台地の起伏は緩やかで遠景の陰影に効かず、
     // Cell ごとの法線の差と縁のスカートだけが升目のように浮くためです（画素が 100 m より細かくなるとメッシュの法線へ移る）。
     float meshWeight = saturate(2.0 - footprint / 100.0);
@@ -73,6 +75,7 @@ void AsteriaSurfaceFragment(AsteriaSurfaceVaryings input, out half4 outputColor 
         ? OmniRadialReconstructLogicalViewDirection(input.positionOS)
         : GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(objectPosition));
     AsteriaSurfaceColor appearance;
+    float3 detailSlope = 0.0;
     [branch] if (body == 0)
     {
         float3 layoutUp = AsteriaBodyToLayout(up);
@@ -82,12 +85,27 @@ void AsteriaSurfaceFragment(AsteriaSurfaceVaryings input, out half4 outputColor 
         info.meshNormal = AsteriaBodyToLayout(meshNormal);
         info.terrace = _AsteriaBody.y;
         appearance = AsteriaSurfaceAppearance(info, layoutUp, footprint);
+        // 近接の細部: 自然の陸（陸・結晶地帯）は色むらと法線の凹凸、造成された舗装（環状都市帯・子午線・極の中枢・中央都市区・広場）は
+        // 弱い色むらと小さな凹凸（舗装の粒と汚れ。建物の足元の地面）。
+        bool naturalZone = info.zone == ASTERIA_ZONE_LAND || info.zone == ASTERIA_ZONE_CRYSTAL;
+        bool pavedZone = info.zone == ASTERIA_ZONE_BELT || info.zone == ASTERIA_ZONE_MERIDIAN || info.zone == ASTERIA_ZONE_HUB
+            || info.zone == ASTERIA_ZONE_CENTRAL || info.zone == ASTERIA_ZONE_PLAZA;
+        [branch] if (naturalZone || pavedZone)
+        {
+            float albedoScale;
+            float3 slope;
+            AsteriaNearDetail(relative, nearFootprint, naturalZone ? info.landness : 0.6, albedoScale, slope);
+            appearance.albedo *= albedoScale;
+            detailSlope = naturalZone ? slope : slope * 0.3;
+        }
     }
     else
     {
         appearance = AsteriaMoonAppearance(body, up, footprint);
     }
     float3 normal = normalize(lerp(up, meshNormal, meshWeight));
+    // 近接の細部の勾配は接平面の成分だけを使い、法線を傾ける（勾配 0 なら変わらない）
+    normal = normalize(normal - (detailSlope - dot(detailSlope, normal) * normal));
     // 規則から求めた法線（峡谷の段）。配置の座標と天体座標は X と Y の入れ替えなので、同じ関数で戻します。
     normal = normalize(lerp(normal, AsteriaBodyToLayout(appearance.normal.xyz), appearance.normal.w));
     // 直射の大気の透過率と天空照度は、惑星の中心からの位置で引きます（衛星では惑星の影の判定になる）
