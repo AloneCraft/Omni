@@ -14,6 +14,8 @@
 // z = 人工の灯り全体（窓・街路と線の灯り・照らし上げ・金の縁・地表の発光）の倍率。目の順応の補償 2^(−補償 × EV)（AsteriaAdaptationSettings.LightsCompensation）で、
 // 灯りの放射は昼の目（EV 0）で見える値で作ってあるため、夜の露出で白く飛ばないよう下げる。Play 外と EV 0 では 1。
 float4 _AsteriaLandmarkGlow;
+// 着陸艇の光り方（x = 機首の耐熱材の赤熱 0..1、y = 尾の噴射の強さ 0..1、z = 下向きの逆噴射の強さ 0..1。AsteriaLander が書く）。
+float4 _AsteriaLanderGlow;
 
 // 人工の灯りの倍率（_AsteriaLandmarkGlow.z）。
 float AsteriaLightsExposure()

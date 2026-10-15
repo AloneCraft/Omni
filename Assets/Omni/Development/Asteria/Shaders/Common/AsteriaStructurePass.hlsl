@@ -5,7 +5,7 @@
 // 深度を書く 3 つのパスは同じ precise の式で位置とクリップ座標と SV_Depth を求めます（Depth Priming の穴を防ぐ）。
 // 頂点関数は 1 引数、構造体は UNITY_VERTEX_INPUT_INSTANCE_ID を持ちます（BRG の sidecar 生成の条件）。
 // UV0 は構造物の面の上の長さ（m）: x = 長さ方向（リングでは区間の中心からの弧長）、y = 幅方向（中心から）。
-// UV1.x は名所の部位（AsteriaPart: 0 壁面、1 暗い金属、2 金、3 明るい床、4 垂れ幕、5 公園の緑、6 運河の水）。リングでは使いません。
+// UV1.x は名所の部位（AsteriaPart: 0 壁面、1 暗い金属、2 金、3 明るい床、4 垂れ幕、5 公園の緑、6 運河の水、7 地面の岩、8 地面の遺跡）。リングでは使いません。
 // UV1.y は付加の値（Tag）。都市の建物の壁面では、絶対値が世代の素材の明るさ（0 は名所＝1 倍）、負なら灯りの消えた地区（窓が灯らない）。
 // UV2 は都市の建物の壁（足元からの高さ m、路地の狭さ、建物の種、灯りの色温度の寄せ）と名所の照らし上げ（足元からの高さ、−1、名所の高さ、0）。
 // ほかの形は 0（暗くせず、ばらつきなし）。AsteriaMeshKit が書きます。
@@ -13,11 +13,16 @@
 #define ASTERIA_STRUCTURE_PASS_INCLUDED
 
 CBUFFER_START(UnityPerMaterial)
-    // x = 種類（0 トラスのリング、1 軌道都市、2 名所）、y = トラスの区切りの間隔(m)、z = 幅(m)、w = 灯りの強さ
+    // x = 種類（0 トラスのリング、1 軌道都市、2 名所、3 移民船）、y = トラスの区切りの間隔(m)（移民船では 1 ならパレットの色見本、0 なら 8 m 周期のタイル）、z = 幅(m)、w = 灯りの強さ
     float4 _AsteriaStructure;
     // rgb = 下地の反射率（リニア）、a = 未使用
     float4 _AsteriaStructureColor;
 CBUFFER_END
+
+// 移民船（Kind = 3）のテクスチャ。UnityPerMaterial の外（テクスチャは cbuffer に入れない）。
+TEXTURE2D(_ShipBaseMap);      SAMPLER(sampler_ShipBaseMap);
+TEXTURE2D(_ShipOrmMap);       SAMPLER(sampler_ShipOrmMap);
+TEXTURE2D(_ShipEmissionMap);  SAMPLER(sampler_ShipEmissionMap);
 
 struct AsteriaStructureAttributes
 {
@@ -91,8 +96,23 @@ float AsteriaPlanetShadow(float3 planet, float3 l)
 }
 #endif
 
+// プラズマシールド（移民船 Kind 3・y = 4）は、BRG が半透明を描けないので、画素の市松（スクリーンドア）で半分を捨てる不透明な殻にする。
+// 深度・法線のパスでも同じ画素を捨てる（深度の穴を避けるため、同じ式をすべてのパスの先頭で使う）。
+bool AsteriaPlasmaDiscard(float4 positionCS)
+{
+    // 格子に見えないよう、画素ごとの不規則な値（interleaved gradient noise）で捨てる。パターンはフレームごとに替わり（動くと目で平均されて半透明に見える）、
+    // 同じフレームの全パスで同じ値になる（時刻が同じ）。残すのは 6 割。
+    float2 p = floor(positionCS.xy) + 5.588238 * floor(_TimeParameters.x * 60.0);
+    float noise = frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715))));
+    return noise < 0.4;
+}
+
 void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputColor : SV_Target, out float outputDepth : SV_Depth)
 {
+    if (_AsteriaStructure.x > 2.5 && _AsteriaStructure.y > 3.5 && _AsteriaStructure.y < 4.5 && AsteriaPlasmaDiscard(input.positionCS))
+    {
+        discard;
+    }
     UNITY_SETUP_INSTANCE_ID(input);
 #if defined(ASTERIA_PASS_FORWARD)
     float3 objectPosition = input.positionOS.xyz / input.positionOS.w;
@@ -117,6 +137,7 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     float3 reflectTint = 1.0;
     float metal = 0.0;
     float flood = 0.0;
+    float exhaustPlume = 0.0;
     float3 groundLights = 0.0;
     if (_AsteriaStructure.x < 0.5)
     {
@@ -140,6 +161,103 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
         float blocks = AsteriaLineCoverage(uv.x, 1000.0, 120.0, footprint);
         albedo *= lerp(1.0, 0.6, 1.0 - (1.0 - decks) * (1.0 - blocks));
         lights = 0.35 + 0.65 * AsteriaLineCoverage(uv.y, 400.0, 120.0, footprint);
+    }
+    else if (_AsteriaStructure.x > 2.5 && _AsteriaStructure.y > 4.5)
+    {
+        // 移民船の前方レーザー（船の前 70 m の細い箱。発光だけ）: 船の局所の Z（103.6〜173.6 m）に沿って、先ほど暗く、根元から先へ流れる明るい帯が走る（Play 中だけ動く）。
+        float z = input.positionOS.z / input.positionOS.w;
+        float along = saturate((z - 103.6) / 70.0);
+        float flow = 0.65 + 0.35 * sin((z - 103.6) * 0.45 - _TimeParameters.x * 14.0);
+        // 発射の周期（12 秒）: 溜め（0〜3 秒。暗い青から、ちらつきながら強くなる）→ 発射の閃光（3〜4 秒）→ 持続（4〜9.6 秒）→ 減衰（9.6〜12 秒）。
+        // 不透明な殻なので完全には消さない（消すと黒い棒に見える）。下限は薄い青の光の線。
+        float cycle = frac(_TimeParameters.x / 12.0);
+        float flicker = 0.75 + 0.25 * sin(_TimeParameters.x * 47.0 + z * 0.3);
+        float power;
+        if (cycle < 0.25) { power = lerp(0.12, 0.6, (cycle / 0.25) * (cycle / 0.25)) * flicker; }
+        else if (cycle < 0.3333) { power = 2.6; }
+        else if (cycle < 0.8) { power = 1.0; }
+        else { power = lerp(1.0, 0.12, (cycle - 0.8) / 0.2); }
+        albedo = 0.0;
+        specular = 0.0;
+        lightColor = lerp(float3(0.85, 0.95, 1.0), float3(0.35, 0.65, 1.0), along);
+        lights = flow * power * lerp(1.6, 0.7, along);
+        exhaustPlume = 1.0;
+    }
+    else if (_AsteriaStructure.x > 2.5 && _AsteriaStructure.y > 3.5)
+    {
+        // 移民船のプラズマシールド（半透明のガラスの近似。市松で半分を捨てた残りに、発光だけを出す）: 縁（視線に斜めの面）ほど明るい青白、正面は深い紫。拡散・反射は無し。
+        float3 viewDirection = OmniRadialUsesLogicalTransform()
+            ? OmniRadialReconstructLogicalViewDirection(input.positionOS)
+            : GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(objectPosition));
+        float rim = pow(1.0 - saturate(abs(dot(n, viewDirection))), 2.0);
+        albedo = 0.0;
+        specular = 0.0;
+        // 脈動: 皿の面（船の局所の位置）を流れる波と、全体のゆっくりした明滅（Play 中だけ動く）
+        float t = _TimeParameters.x;
+        float wave = sin(t * 2.4 + dot(input.positionOS.xyz / input.positionOS.w, float3(0.35, 0.35, 0.18)));
+        lightColor = lerp(float3(0.28, 0.10, 0.75), float3(0.55, 0.85, 1.0), saturate(rim + 0.18 * wave));
+        lights = 1.0 + 0.3 * wave + 0.15 * sin(t * 0.9);
+        exhaustPlume = 1.0;
+    }
+    else if (_AsteriaStructure.x > 2.5 && _AsteriaStructure.y > 2.5)
+    {
+        // スウォームの集光板（y = 3）。UV0 は板の XZ の位置（m）、UV1.x は部位（9 = 上面、10 = 下面と側面）、UV1.y は割れた板なら 1。
+        // 上面は暗い青紫の光電素子で、セル（2 km）の目地と、10 セルごとの太い骨組み。下面と側面は灰色の裏打ち。割れた板は傷んで暗い。
+        int collectorPart = (int)round(input.part.x);
+        float damage = saturate(input.part.y);
+        // 主星の向きは板の位置ごとに違う（惑星から見た向き l とは違う）。上面は主星を向くので全面が照らされ、下面と側面は裏で暗い。
+        facing = collectorPart == 9 ? 1.0 : 0.12;
+        if (collectorPart == 9)
+        {
+            float cells = 1.0 - (1.0 - AsteriaLineCoverage(uv.x, 2000.0, 60.0, footprint)) * (1.0 - AsteriaLineCoverage(uv.y, 2000.0, 60.0, footprint));
+            float frame = 1.0 - (1.0 - AsteriaLineCoverage(uv.x, 20000.0, 400.0, footprint)) * (1.0 - AsteriaLineCoverage(uv.y, 20000.0, 400.0, footprint));
+            float3 panel = float3(0.05, 0.07, 0.16);
+            float3 grid = float3(0.30, 0.31, 0.36);
+            // 主星から 0.3 AU の集光板は、惑星（1.48 AU）の 24 倍の光を受ける。惑星の光の単位に合わせて、反射率を 5 倍にして近似する。
+            albedo = lerp(lerp(panel, grid, cells * 0.7), grid * 1.2, frame) * lerp(1.0, 0.55, damage) * 5.0;
+            specular = 0.5;
+            roughness = 0.25;
+        }
+        else if (collectorPart == 16)
+        {
+            // 送電ビーム（細い光の線。発光だけ。見えるよう、遠いほど太く作ってある）。昼でも弱めない。
+            albedo = 0.0;
+            specular = 0.0;
+            lightColor = float3(0.55, 0.82, 1.0) * 2.0;
+            lights = 1.0;
+            exhaustPlume = 1.0;
+        }
+        else
+        {
+            albedo = float3(0.22, 0.22, 0.24) * lerp(1.0, 0.6, damage) * 5.0;
+            roughness = 0.6;
+        }
+    }
+    else if (_AsteriaStructure.x > 2.5)
+    {
+        // 移民船（軌道上。ユーザーのモデルの PBR テクスチャ）。タイルは UV 1 = 8 m、パレットは UV が色見本の座標。
+        float2 shipUv = _AsteriaStructure.y > 0.5 ? uv : uv * 0.125;
+        float4 baseColor = SAMPLE_TEXTURE2D_GRAD(_ShipBaseMap, sampler_ShipBaseMap, shipUv, ddx(shipUv), ddy(shipUv));
+        float4 orm = SAMPLE_TEXTURE2D_GRAD(_ShipOrmMap, sampler_ShipOrmMap, shipUv, ddx(shipUv), ddy(shipUv));
+        float3 emission = SAMPLE_TEXTURE2D_GRAD(_ShipEmissionMap, sampler_ShipEmissionMap, shipUv, ddx(shipUv), ddy(shipUv)).rgb;
+        metal = orm.b;
+        // 金属は拡散が弱く、反射が強い（環境の映り込みは軌道では星空しかないので、直射の照り返しだけで近似する）
+        albedo = baseColor.rgb * _AsteriaStructureColor.rgb * lerp(1.0, 0.35, metal);
+        occlusion = lerp(1.0, orm.r, 0.9);
+        roughness = max(orm.g, 0.08);
+        specular = lerp(0.25, 1.0, metal);
+        lightColor = emission;
+        lights = max(emission.r, max(emission.g, emission.b)) > 0.001 ? 1.0 : 0.0;
+        // 噴射炎（y = 2）: 発光のグラデーション（V 方向。RGBA の A が強さ）だけを出す。拡散・反射は無し。昼側でも弱めない。
+        if (_AsteriaStructure.y > 1.5)
+        {
+            float4 plume = SAMPLE_TEXTURE2D_GRAD(_ShipEmissionMap, sampler_ShipEmissionMap, float2(0.5, saturate(uv.y)), 0.0, 0.0);
+            albedo = 0.0;
+            specular = 0.0;
+            lightColor = plume.rgb * plume.a;
+            lights = 1.0;
+            exhaustPlume = 1.0;
+        }
     }
     else
     {
@@ -234,6 +352,63 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
             mirror = 1.0;
             mirrorF0 = 0.02;
         }
+        else if (part == 7)
+        {
+            // 地面の岩: Tag が石の色調（暗い玄武岩 .. 明るい砂岩）。粗く、照り返しなし。
+            float tone = saturate(input.part.y);
+            albedo = lerp(float3(0.20, 0.19, 0.19), float3(0.46, 0.41, 0.35), tone);
+            roughness = 0.95;
+        }
+        else if (part == 8)
+        {
+            // 地面の遺跡: 砂色の石材（0.6 m の石積みの目地）。Tag が風化の度合い（高いほど暗く荒れる）。
+            float seams = 1.0 - (1.0 - AsteriaLineCoverage(uv.x, 0.6, 0.03, footprint)) * (1.0 - AsteriaLineCoverage(uv.y, 0.45, 0.03, footprint));
+            float weathering = saturate(input.part.y);
+            albedo = lerp(float3(0.60, 0.55, 0.47), float3(0.34, 0.30, 0.26), weathering) * (1.0 - 0.35 * seams);
+            roughness = 0.9;
+        }
+        else if (part == 11)
+        {
+            // 着陸艇の船体: 白いセラミックのパネル（1.5 m × 1 m の目地）
+            float seams = 1.0 - (1.0 - AsteriaLineCoverage(uv.x, 1.5, 0.03, footprint)) * (1.0 - AsteriaLineCoverage(uv.y, 1.0, 0.03, footprint));
+            albedo = float3(0.74, 0.74, 0.72) * (1.0 - 0.3 * seams);
+            specular = 0.25;
+            roughness = 0.45;
+        }
+        else if (part == 12)
+        {
+            // 着陸艇の窓（暗いガラス。空を映す）
+            albedo = float3(0.015, 0.02, 0.03);
+            specular = 0.9;
+            roughness = 0.06;
+            mirror = 1.0;
+            mirrorF0 = 0.05;
+        }
+        else if (part == 13)
+        {
+            // 着陸艇の脚・ノズル・姿勢制御の装置（暗い金属）
+            albedo = float3(0.07, 0.07, 0.075);
+            specular = 0.3;
+            roughness = 0.4;
+        }
+        else if (part == 14)
+        {
+            // 着陸艇の機首の耐熱材（暗いセラミック。大気突入で赤く光る: _AsteriaLanderGlow.x。昼の明るさに埋もれないよう、昼でも弱めない）
+            albedo = float3(0.05, 0.05, 0.055);
+            roughness = 0.8;
+            lightColor = float3(1.0, 0.32, 0.07);
+            lights = _AsteriaLanderGlow.x * 6.0;
+            exhaustPlume = 1.0;
+        }
+        else if (part == 15)
+        {
+            // 着陸艇の噴射（発光だけ。根元ほど明るく、先で消える。強さは尾の噴射が _AsteriaLanderGlow.y、下向きの逆噴射が .z）
+            albedo = 0.0;
+            specular = 0.0;
+            lightColor = float3(0.55, 0.75, 1.0) * exp(-max(uv.y, 0.0) / 2.5);
+            lights = max(_AsteriaLanderGlow.y, _AsteriaLanderGlow.z) * 8.0;
+            exhaustPlume = 1.0;
+        }
         else
         {
             albedo = float3(0.05, 0.09, 0.20);
@@ -264,7 +439,8 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     float lightsOn;
     AsteriaBlackHoleLighting bh = AsteriaBlackHoleLight(planet);
     float3 blackHole;
-    if (_AsteriaStructure.x > 1.5)
+    bool isSurface = _AsteriaStructure.x > 1.5 && _AsteriaStructure.x < 2.5;
+    if (isSurface)
     {
         float3 up = normalize(planet);
         sun = AsteriaSunIrradiance(planet, l);
@@ -294,7 +470,7 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
         color += AsteriaBlackHoleSpecular(n, viewWS, bh, roughness) * specular;
     }
     // 空の映り込み（環境の近似。地表の構造物だけ）: 反射の向きの空（カメラが大気の中なら SkyView LUT、外なら天空照度の平均）。Schlick の Fresnel。
-    if (mirror > 0.0 && _AsteriaStructure.x > 1.5)
+    if (mirror > 0.0 && isSurface)
     {
         float3 up = normalize(planet);
         float fresnel = mirrorF0 + (1.0 - mirrorF0) * pow(1.0 - saturate(dot(n, viewWS)), 5.0);
@@ -304,7 +480,7 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     }
     // 灯りは夜に点く（昼の明るさに埋もれる分は弱める）。名所の窓と金の縁は、昼はほぼ消す（窓の白い四角に見えるため）。
     // 人工の灯りは、どれも目の順応の補償（AsteriaLightsExposure）を掛けます。
-    float daylightLights = _AsteriaStructure.x > 1.5 ? 0.03 : 0.15;
+    float daylightLights = exhaustPlume > 0.5 ? 1.0 : (isSurface ? 0.03 : 0.15);
     float lightsExposure = AsteriaLightsExposure();
     color += lightColor * _AsteriaStructure.w * lights * lerp(daylightLights, 1.0, lightsOn) * lightsExposure;
     // 名所の照らし上げ（夜だけ。暖かい白の投光）
