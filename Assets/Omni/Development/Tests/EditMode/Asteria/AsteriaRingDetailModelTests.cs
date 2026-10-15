@@ -59,14 +59,36 @@ namespace Omni.Asteria.Tests{
             }
         }
 
+        /// <summary>
+        /// 節の標識灯: 基材のシェーダーが標識灯を描く線（|UV0.y| = 半幅 − 150 m、節の両端）の真上に、梁の上面より上で置く。
+        /// 発光は UV0 で決まるので、梁が基材の標識灯を覆っても、詳細の標識灯は消えない。
+        /// </summary>
+        [Test]
+        public void JointLampsSitOnThePaintedLampLines(){
+            float halfW=(float)this.ring.Width*0.5f,halfT=(float)this.ring.Thickness*0.5f;
+            var lamps=this.Plan(0).FindAll(m=>m.Kind==AsteriaRingDetailModel.MemberKind.Lamp);
+            Assert.That(lamps.Count,Is.EqualTo(8),"上下 × 両端 × 両側");
+            foreach(var lamp in lamps){
+                Assert.That(Mathf.Abs(lamp.Uv.y),Is.EqualTo(halfW-AsteriaRingDetailModel.LampInset).Within(1e-3f),"標識灯の線の位置");
+                Assert.That(Mathf.Sign(lamp.Center.z),Is.EqualTo(Mathf.Sign(lamp.Uv.y)),"標識灯の線と同じ側");
+                Assert.That(Mathf.Abs(lamp.Center.z),Is.EqualTo(halfW-AsteriaRingDetailModel.LampInset).Within(1e-3f),"線の上に置く");
+                Assert.That(Mathf.Abs(lamp.Center.x),Is.EqualTo((float)this.bay*0.5f).Within(1e-3f),"両端の節の上");
+                double ratio=lamp.Uv.x/this.bay;
+                Assert.That(ratio,Is.EqualTo(Math.Round(ratio)).Within(1e-6),"節は bay の整数倍");
+                Assert.That(Mathf.Abs(lamp.Center.y)-AsteriaRingDetailModel.LampHeight*0.5f,Is.EqualTo(halfT+AsteriaRingDetailModel.RibHeight).Within(1e-3f),"梁の上面の上");
+            }
+        }
+
         [Test]
         public void MeshStaysInsideTheTileBoxAndWithinTheTriangleBudget(){
             Mesh mesh=AsteriaRingDetailModel.Build("test",this.ring.Width,this.ring.Thickness,this.bay,AsteriaRingDetailModel.CenterX(this.bay,0),this.model.Chords);
             try{
                 Bounds b=mesh.bounds;
                 float halfL=(float)this.bay*0.5f,halfT=(float)this.ring.Thickness*0.5f,halfW=(float)this.ring.Width*0.5f;
-                Assert.That(b.max.x,Is.LessThanOrEqualTo(halfL+1e-2f));
-                Assert.That(b.min.x,Is.GreaterThanOrEqualTo(-halfL-1e-2f));
+                // 節の標識灯は節の上に、両側へ LampSize/2 はみ出して置く（基材の標識灯と同じ位置）
+                float lampHalf=AsteriaRingDetailModel.LampSize*0.5f;
+                Assert.That(b.max.x,Is.LessThanOrEqualTo(halfL+lampHalf+1e-2f));
+                Assert.That(b.min.x,Is.GreaterThanOrEqualTo(-halfL-lampHalf-1e-2f));
                 Assert.That(b.max.y,Is.LessThanOrEqualTo(halfT+AsteriaRingDetailModel.RailHeight+1e-2f));
                 Assert.That(b.min.y,Is.GreaterThanOrEqualTo(-halfT-AsteriaRingDetailModel.RailHeight-1e-2f));
                 Assert.That(b.max.z,Is.LessThanOrEqualTo(halfW+AsteriaRingDetailModel.RailWidth*0.5f+1e-2f));

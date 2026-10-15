@@ -21,8 +21,12 @@ namespace Omni.Asteria{
         public const float WallDepth=80;
         /// <summary>長い部材の面の分割の最大の辺の長さ（Radial の対数圧縮は頂点ごとなので、長い辺は途中で形がずれる）。</summary>
         public const float RailMaxEdge=400,LongMaxEdge=800;
+        /// <summary>
+        /// 節の標識灯（基材のシェーダーが、|UV0.y| = 半幅 − 150 m・節の両端に描く 80 m の発光の点）。梁の上に同じ位置で置き、発光は UV0 で決まるので、梁が基材の標識灯を覆っても消えない。
+        /// </summary>
+        public const float LampInset=150f,LampSize=80f,LampHeight=6f;
 
-        public enum MemberKind{Rail,Rib,Post,Brace,WallBrace}
+        public enum MemberKind{Rail,Rib,Post,Brace,WallBrace,Lamp}
 
         /// <summary>部材 1 つ。Rail・Rib・Post は中心 Center と大きさ Size の箱、Brace・WallBrace は From から To の角柱（断面 Size.x × Size.y）。</summary>
         public readonly struct Member{
@@ -47,6 +51,7 @@ namespace Omni.Asteria{
         /// <summary>
         /// 区画の部材の一覧。width・thickness はリングの幅と厚さ、bay は節の間隔（BayFor。区画の長さ）、centerX は区画の中心の弧の長さ（区間の中心から）、chords は弦材の本数。
         /// 上面と下面（Y = ±thickness/2）の両方に、弦材・両端の節・Warren 形の斜材を、両側面（Z = ±width/2）に柱と斜材を置く。
+        /// 節の上には、基材と同じ位置（|UV0.y| = 半幅 − 150 m）に標識灯の部材を置く。
         /// </summary>
         public static List<Member> Plan(double width,double thickness,double bay,double centerX,int chords){
             if(!(width>0)||!(thickness>0)||!(bay>0)){throw new ArgumentOutOfRangeException(nameof(width));}
@@ -55,10 +60,11 @@ namespace Omni.Asteria{
             float pitch=w/(chords-1);
             float xa=-l*0.5f+RibWidth,xb=l*0.5f-RibWidth;
             var members=new List<Member>();
+            // 基材の模様の周期（bay）の節の値。区画の局所 x から、基材の UV0.x と同じ位相の節を求める（節は bay の整数倍）
+            float Joint(float x)=>(float)(Math.Floor((centerX+x)/bay+0.5)*bay);
             Vector2 Uv(float x,float z){
-                double joint=Math.Floor((centerX+x)/bay+0.5)*bay;
                 int line=Mathf.Clamp(Mathf.RoundToInt((z+w*0.5f)/pitch),0,chords-1);
-                return new Vector2((float)joint,-w*0.5f+line*pitch);
+                return new Vector2(Joint(x),-w*0.5f+line*pitch);
             }
             foreach(float s in new[]{1f,-1f}){
                 float surface=s*t*0.5f;
@@ -69,6 +75,12 @@ namespace Omni.Asteria{
                 foreach(float end in new[]{-1f,1f}){
                     float x=end*(l*0.5f-RibWidth*0.5f);
                     members.Add(new Member(MemberKind.Rib,new Vector3(x,surface+s*RibHeight*0.5f,0),new Vector3(RibWidth,RibHeight,w+RailWidth),default,default,Uv(x,0)));
+                    // 節の標識灯: 節（梁の外の端、x = ±bay/2）の上の、両側の標識灯の線（基材と同じ UV0）
+                    float joint=end*l*0.5f;
+                    foreach(float side in new[]{1f,-1f}){
+                        float lampZ=side*(w*0.5f-LampInset);
+                        members.Add(new Member(MemberKind.Lamp,new Vector3(joint,surface+s*(RibHeight+LampHeight*0.5f),lampZ),new Vector3(LampSize,LampHeight,LampSize),default,default,new Vector2(Joint(joint),lampZ)));
+                    }
                 }
                 float braceY=surface+s*BraceHeight*0.5f;
                 for(int j=0;j+1<chords;j++){
@@ -104,6 +116,11 @@ namespace Omni.Asteria{
                         // 張り出した部分の面が欠けないよう、接する面も作る（基材の内側の面は裏面として捨てられる）
                         kit.MaxEdge=RailMaxEdge;
                         kit.Beam(m.Center,m.Size,Mathf.Abs(m.Center.z)>=(float)width*0.5f-1f?Vector3.zero:(m.Center.y>0?Vector3.down:Vector3.up),AsteriaPart.Structure);
+                        break;
+                    case MemberKind.Lamp:
+                        // 標識灯は発光だけ（UV0 が一定なので、面の向きに依らず同じ明るさ）
+                        kit.MaxEdge=LongMaxEdge;
+                        kit.Box(m.Center,m.Size,AsteriaPart.Structure);
                         break;
                     case MemberKind.Rib:
                         // 梁は幅の全体より左右に 150 m ずつ張り出すので、接する面も作る
