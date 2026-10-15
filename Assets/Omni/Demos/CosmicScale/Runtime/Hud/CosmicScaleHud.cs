@@ -38,7 +38,8 @@ namespace Omni.CosmicScale{
         /// <summary>スライダーのクリックの判定の帯の高さ（パネルの画素）。見た目の溝（8）より上下に広げます。</summary>
         public const float FovHitHeight=36f;
         /// <summary>
-        /// 画面下のシークバー（2026-10-06 のユーザーの指示「矢印キー入力ではなく CosmicHierarchy のようなスライダーで移動。ラベルには天体の名前」）。
+        /// シークバー（2026-10-06 のユーザーの指示「矢印キー入力ではなく CosmicHierarchy のようなスライダーで移動。ラベルには天体の名前」）。
+        /// 位置は上のペインの上端（題の下）。俯瞰を隠した全体表示では画面の上端（2026-10-15 のユーザーの指示で画面下から移動）。
         /// 再生位置 u（0〜最後の段）を横に並べ、各段に目盛り、天体の名前は重ならない所だけに出します。押してドラッグするとその位置へ跳び、
         /// 離すと元の再生の状態へ戻ります。Play 中は Input System のマウス、Edit Mode は Game View の OnGUI のイベントで受けます
         /// （UI Toolkit の実行時のパネルは Edit Mode では入力を受けないため）。高さ（パネルの画素）と線の位置。
@@ -46,6 +47,8 @@ namespace Omni.CosmicScale{
         public const float SeekHeight=70f,SeekTrackY=58f;
         /// <summary>シークバーの天体の名前の行の上端（その上の行に左端の「Home」と右端の「End」）。</summary>
         public const float SeekNameTop=18f;
+        /// <summary>シークバーと題・操作の説明の間の余白、操作の説明の行の高さ（画素）。シークバーは上のペインの上端（題の下）に置きます。</summary>
+        public const float SeekGap=8f,HintHeight=28f;
         private VisualElement m_Seek,m_SeekTrack;
         private readonly List<Label> m_SeekLabels=new List<Label>();
         private float m_SeekFraction,m_SeekLaidOutWidth=-1,m_SeekDrawnFraction=-1;
@@ -184,9 +187,9 @@ namespace Omni.CosmicScale{
             this.m_HintShown=this.HintKey;
             this.m_Hint=Text(CosmicStrings.Get(this.m_HintShown),22);
             // 操作の説明はシークバーの上。
-            this.m_Hint.style.position=Position.Absolute;this.m_Hint.style.left=40;this.m_Hint.style.bottom=SeekHeight+8f;this.m_Hint.style.color=new Color(0.6f,0.68f,0.75f);this.m_Ui.Add(this.m_Hint);
+            this.m_Hint.style.position=Position.Absolute;this.m_Hint.style.left=40;this.m_Hint.style.top=0;this.m_Hint.style.color=new Color(0.6f,0.68f,0.75f);this.m_Ui.Add(this.m_Hint);
             this.m_Seek=new VisualElement{pickingMode=PickingMode.Ignore};
-            this.m_Seek.style.position=Position.Absolute;this.m_Seek.style.left=40;this.m_Seek.style.right=40;this.m_Seek.style.bottom=4;this.m_Seek.style.height=SeekHeight;
+            this.m_Seek.style.position=Position.Absolute;this.m_Seek.style.left=40;this.m_Seek.style.right=40;this.m_Seek.style.top=0;this.m_Seek.style.height=SeekHeight;
             this.m_SeekTrack=Layer();this.m_SeekTrack.generateVisualContent+=this.DrawSeekBar;this.m_Seek.Add(this.m_SeekTrack);
             this.m_SeekLabels.Clear();
             foreach(CosmicEntry entry in CosmicCatalog.All){
@@ -269,27 +272,28 @@ namespace Omni.CosmicScale{
             this.m_MainHeight=this.m_Split?height*CosmicObserverView.MainSplitRect.height:height;
             this.m_Wipe.style.top=this.m_MainHeight;
             this.m_WipeCaption.style.top=this.m_MainHeight+16f;
-            // 視点のボタンと画角のスライダー: 真上の視点では、視錐台が画面の上の幅いっぱいに広がり右上に重なるので、
-            // 視錐台の左の辺より下の空き（定規の右、操作の説明の上）へ置きます。横・内部の視点では右上（2026-10-06 のユーザーの指示）。
+            // シークバーは上のペインの上端（題の下）に置きます。俯瞰を隠した全体表示では画面の上端で、題はその下へ下げます。
+            // 操作の説明は、シークバーのすぐ下に続けます（2026-10-15 のユーザーの指示でシークバーと一緒に動かす）。
+            float titleBottom=this.m_TopBlock.layout.yMax;
+            float seekTop=this.m_Split&&titleBottom>0f?titleBottom+SeekGap:0f;
+            float hintTop=seekTop+SeekHeight+4f;
+            this.m_Seek.style.top=seekTop;this.m_Seek.style.bottom=StyleKeyword.Auto;
+            this.m_Hint.style.top=hintTop;this.m_Hint.style.bottom=StyleKeyword.Auto;
+            this.m_TopBlock.style.top=this.m_Split?24f:hintTop+HintHeight+SeekGap;
+            // 視点のボタンと画角のスライダーは、操作の説明の下（上のペインの中）。真上の視点と、横・内部の視点で左右の列は従来どおり。
             bool above=this.m_ObserverView!=null&&this.m_ObserverView.Preset==CosmicObserverView.OverviewPreset.Above;
+            float fovTop=hintTop+HintHeight+SeekGap;
             if(above){
-                float controlHeight=this.m_FovControl.resolvedStyle.height;
-                if(!(controlHeight>0f)){controlHeight=110f;}
                 this.m_FovControl.style.right=StyleKeyword.Auto;this.m_FovControl.style.left=AboveControlLeft;
-                this.m_FovControl.style.top=height-SeekHeight-40f-controlHeight;
-                // 俯瞰の説明は、視点のボタンのすぐ上（上端の中央は主役の天体の場所、2026-10-06 のユーザーの指示）。
-                float captionHeight=this.m_WipeCaption.resolvedStyle.height;
-                if(!(captionHeight>0f)){captionHeight=60f;}
-                this.m_WipeCaption.style.left=AboveControlLeft;
-                this.m_WipeCaption.style.top=height-SeekHeight-40f-controlHeight-captionHeight-6f;
             }else{
                 this.m_FovControl.style.left=StyleKeyword.Auto;this.m_FovControl.style.right=40;
-                this.m_FovControl.style.top=this.m_MainHeight+16f;
-                this.m_WipeCaption.style.left=WipeCaptionLeft;
             }
+            this.m_FovControl.style.top=fovTop;
+            // 俯瞰の説明は下のペインの上端（境目の下）へ戻し、真上の視点でも左の列にそろえます。
+            this.m_WipeCaption.style.left=above?AboveControlLeft:WipeCaptionLeft;
             this.UpdateFovControl();
-            // 主役の説明は主画面の下端寄り（俯瞰を表示中は境目の少し上、全体のときは操作の説明の上）。
-            this.m_BottomBlock.style.bottom=this.m_Split?height-this.m_MainHeight+18f:SeekHeight+40f;
+            // 主役の説明は主画面の下端寄り（俯瞰を表示中は境目の少し上）。全体のときは画面の下端。
+            this.m_BottomBlock.style.bottom=this.m_Split?height-this.m_MainHeight+18f:40f;
             CosmicShotState state=this.m_Director.State;
             this.UpdateCaption(state);
             this.UpdateLabels(state,width,this.m_MainHeight);
@@ -358,7 +362,9 @@ namespace Omni.CosmicScale{
             float rootWidth=this.m_Root.layout.width,rootHeight=this.m_Root.layout.height;
             if(!(rootWidth>0&&rootHeight>0)){return;}
             float bottomOffset=this.m_BottomBlock.style.bottom.value.value;
-            float available=rootHeight-bottomOffset-CaptionTopLimit;
+            // 上の限りは、ブランドの行の下か、題（シークバーの下へ下げた場合を含む）の下端のうち大きい方。
+            float topLimit=Math.Max(CaptionTopLimit,this.m_TopBlock.layout.yMax+SeekGap);
+            float available=rootHeight-bottomOffset-topLimit;
             string key=this.m_Fact.text+"|"+this.m_Note.text+"|"+this.m_Name.text+"|"+(int)rootWidth+"|"+(int)available;
             if(key==this.m_FitKey){return;}
             this.m_FitKey=key;
