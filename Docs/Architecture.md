@@ -14,7 +14,7 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 | --- | --- | --- |
 | `Assets/Omni/Core/` | 製品本体: `Runtime`、`Converter`、`Editor`、`Verification`（Hub と機能別 Scene）、`Localization`、`Resources`、`Documentation`、`Radial/Diagnostics` | UPM `com.omni.rendering` |
 | `Assets/Omni/Demos/` | デモ: EarthToMoon、SolarSystem、CosmicScale（3 Scene）、PlanetSurface | 別の unitypackage |
-| `Assets/Omni/Experimental/` | 次期版・実験的な機能（DotsRadial、VirtualGeometry） | DotsRadial はしない。VirtualGeometry は配布予定（Experimental 扱い。API と動作環境は保証しない） |
+| `Assets/Omni/Experimental/` | 次期版・実験的な機能（現在は DotsRadial） | しない |
 | `Assets/Omni/Development/` | 開発専用。利用者に見せない | しない |
 | `Assets/Radial/` | 利用プロジェクトごとに再生成する生成物（git 管理外） | しない |
 | `Assets/Scenes/`、`SharedAssets/`、`Tutorials/`、`Tree*` | URP 3D Sample 由来の取り込みテスト用（提供元の構造のまま） | しない |
@@ -47,7 +47,7 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 | Demos | `Assets/Omni/Demos/` | Earth to Moon、Solar System、Cosmic Scale（大きさの比較、入れ子の階層、宇宙イベント）のデモ。本体の UPM パッケージには入れず、別の unitypackage（`Assets/Samples/Omni/<version>/Demos` へ取り込む）で配る。 |
 | Distribution | `Assets/Omni/Development/Tools/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs`、`Assets/Omni/Development/Distribution/PackageSamples/`、`Assets/Omni/Development/Distribution/PackageStandIns/` | `Assets/Omni/Core` から UPM の `.tgz`、`Assets/Omni/Demos`（`com.omni.rendering`）とデモの `.unitypackage` を書き出し、検査する。Samples タブの例と代わりの Scene の元は `Assets/Omni/Development` に置く。詳細は [Verification](Verification.md) の「配布物の書き出しと受入」。 |
 | Development | `Assets/Omni/Development/`、`Tools/` | 内部テスト、Shader製造、検証自動化、開発専用の確認Scene（`Assets/Omni/Development/Scenes/`。Terminal、APV、性能計測、目視デモ）。Asset Store配布対象外。 |
-| Experimental | `Assets/Omni/Experimental/` | 次期版・実験的な機能。DotsRadial は配布しない。VirtualGeometry（実行時に cluster を生成して GPU で cull・描画する経路、惑星の Cell の地形と接地。`Omni.Experimental.VirtualGeometry.*`）は配布予定の Experimental で、デモ（CosmicScale・EarthToMoon）が使う。 |
+| Experimental | `Assets/Omni/Experimental/` | 次期版・実験的な機能（DotsRadial）。配布しない。 |
 | External templates | `Assets/Scenes/` など各提供物の既定パス | 提供元の構造を変更せず導入する検証用プロジェクト。Asset Store配布対象外。 |
 | User Generated | `Assets/Radial/`、`ProjectSettings/Omni/Generated.manifest.json` | 利用プロジェクト固有の変換、Bake、BRG、Shader生成物とGUIDマニフェスト。 |
 
