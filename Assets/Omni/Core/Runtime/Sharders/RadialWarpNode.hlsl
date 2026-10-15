@@ -23,6 +23,17 @@
     #define OMNI_RADIAL_HOOKS_DISABLED
 #endif
 
+// Decal GraphのMesh Passは、Scene Viewの比較表示（Standard Shading）のProxyへ重ねる投影Decalにも使います。
+// Projector Passの深度復元はRadial側の写像を前提にするため、Standard Proxyの深度では成り立ちません。
+// そこでProxyのMeshを描くMesh Passで、頂点位置から投影UVを作ります（_OmniDecalMeshProjection=1のMPBのときだけ）。
+#if defined(SHADERPASS) && defined(SHADERPASS_DBUFFER_MESH) && \
+    (SHADERPASS == SHADERPASS_DBUFFER_MESH || \
+     SHADERPASS == SHADERPASS_FORWARD_EMISSIVE_MESH || \
+     SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_MESH || \
+     SHADERPASS == SHADERPASS_DECAL_GBUFFER_MESH)
+    #define OMNI_RADIAL_DECAL_MESH 1
+#endif
+
 // ShaderGraph は同名Blackboard propertyをUnityPerMaterialへ宣言済みです（Decal Graphも
 // 注入器が宣言します）。RadialInjectの専用CBUFFERを作らず、全Passがその宣言を直接使います。
 // Fullscreen Graph（霧など）は画面全体の三角形を描くので頂点は変換しません。深度バッファの
@@ -108,6 +119,57 @@ PackedVaryings OmniRadialDecalPackVaryings(Varyings input, float3 positionOS)
 // Vert（ShaderPassDecal.hlsl）のPackVaryings呼出し1箇所だけを差し替えます。
 // Object空間の頂点はVaryingsに無いため、Vertの引数inputMeshから渡します。
 #define PackVaryings(input) OmniRadialDecalPackVaryings(input, inputMesh.positionOS)
+#endif
+
+#if defined(OMNI_RADIAL_DECAL_MESH)
+float4x4 _OmniDecalMeshWorldToDecal;
+float4 _OmniDecalMeshUvScaleBias;
+float _OmniDecalMeshProjection;
+
+Varyings OmniRadialDecalMeshUnpackVaryings(PackedVaryings packedInput)
+{
+    Varyings input = UnpackVaryings(packedInput);
+    if (_OmniDecalMeshProjection > 0.5f)
+    {
+        float3 positionDS = mul(_OmniDecalMeshWorldToDecal,
+            float4(GetAbsolutePositionWS(input.positionWS), 1.0f)).xyz;
+        positionDS.y = -positionDS.y;
+        clip(0.5f - Max3(abs(positionDS.x), abs(positionDS.y), abs(positionDS.z)));
+        float2 texCoord = (positionDS.xz + 0.5f) * _OmniDecalMeshUvScaleBias.xy + _OmniDecalMeshUvScaleBias.zw;
+#ifdef VARYINGS_NEED_TEXCOORD0
+        input.texCoord0.xy = texCoord;
+#endif
+#ifdef VARYINGS_NEED_TEXCOORD1
+        input.texCoord1.xy = texCoord;
+#endif
+#ifdef VARYINGS_NEED_TEXCOORD2
+        input.texCoord2.xy = texCoord;
+#endif
+#ifdef VARYINGS_NEED_TEXCOORD3
+        input.texCoord3.xy = texCoord;
+#endif
+    }
+    return input;
+}
+
+// 重ね描きは床と同一面です。DBufferMeshはZTest LEqualで別Pass（別の頂点計算）の深度と比べるため、
+// 丸め差で落ちないよう、投影有効のMPBのときだけclip zを手前へ僅かに寄せます。
+PackedVaryings OmniRadialDecalMeshPackVaryings(Varyings input)
+{
+    if (_OmniDecalMeshProjection > 0.5f)
+    {
+#if UNITY_REVERSED_Z
+        input.positionCS.z += 2.0e-2f * input.positionCS.w;
+#else
+        input.positionCS.z -= 2.0e-2f * input.positionCS.w;
+#endif
+    }
+    return PackVaryings(input);
+}
+
+// Frag（ShaderPassDecal.hlsl）のUnpackVaryings呼出し1箇所だけを差し替えます。
+#define UnpackVaryings(packedInput) OmniRadialDecalMeshUnpackVaryings(packedInput)
+#define PackVaryings(input) OmniRadialDecalMeshPackVaryings(input)
 #endif
 
 // VertexDescription.Position用の互換Custom Functionです。実際のRadial変換は

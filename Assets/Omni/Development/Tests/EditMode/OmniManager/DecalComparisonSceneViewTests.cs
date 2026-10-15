@@ -178,6 +178,151 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>
+        /// Standard Shading（変形前）のProxyはRendererではないDecalProjectorの対象外でした。
+        /// Proxyへ重ね描きされたDecalが、Standard側の床に画素として出ることを実描画で検証します。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator StandardShading_ShowsDecalOnProxy()
+        {
+            Assert.That(EditorApplication.isPlaying, Is.False);
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+            {
+                Assert.That(SceneManager.GetSceneAt(i).isDirty, Is.False,
+                    "Decal GPU test requires saved scenes before restoring the scene setup.");
+            }
+
+            SceneSetup[] setup = EditorSceneManager.GetSceneManagerSetup();
+            SceneView view = SceneView.lastActiveSceneView;
+            Assert.That(view, Is.Not.Null, "A Scene View is required.");
+            OmniViewState previousState = OmniViewStateRegistry.GetOrCreate(view);
+            Vector3 previousPivot = view.pivot;
+            Quaternion previousRotation = view.rotation;
+            float previousSize = view.size;
+            bool previousHidden = previousState.OverlayHidden;
+            bool previousComparison = previousState.ComparisonMode;
+            SceneViewWarpMode previousMode = previousState.SceneViewMode;
+            Camera previousWarpCamera = previousState.WarpCameraOverride;
+            bool previousExplore = previousState.ExploreFromSceneView;
+            OmniMeshDisplayMode previousStandard = previousState.StandardDisplayMode;
+            OmniMeshDisplayMode previousRadial = previousState.RadialDisplayMode;
+            bool previousWarp = RadialGlobalRenderSystem.WarpEnabled;
+            string directory = Path.GetFullPath(Path.Combine(
+                "TestResults", "DecalComparisonSceneView", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + "-standard"));
+            Directory.CreateDirectory(directory);
+            RadialLoadedScenesScope radialScope = null;
+            try
+            {
+                RadialGlobalRenderSystem.WarpEnabled = true;
+                Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+                radialScope = RadialLoadedScenesScope.Enter(scene);
+                Camera camera = Find<Camera>(scene, CameraName);
+                Transform receiver = Find<Transform>(scene, ReceiverName);
+
+                view = SceneView.lastActiveSceneView;
+                OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
+                view.Focus();
+                state.OverlayHidden = false;
+                state.SceneViewMode = SceneViewWarpMode.Radial;
+                state.WarpCameraOverride = camera;
+                state.ExploreFromSceneView = false;
+                state.ComparisonMode = true;
+                state.StandardDisplayMode = OmniMeshDisplayMode.Shading;
+                state.RadialDisplayMode = OmniMeshDisplayMode.None;
+                view.orthographic = false;
+                view.LookAtDirect(receiver.position, Quaternion.Euler(60f, 0f, 0f), 6f);
+                for (int frame = 0; frame < 6; frame++)
+                {
+                    view.Repaint();
+                    yield return null;
+                }
+
+                Assert.That(Omni.Logical.LinearReferenceMeshRenderer.StandardProxyCount, Is.GreaterThan(0),
+                    "The Standard floor proxy must exist, otherwise the capture proves nothing.");
+                Assert.That(Omni.Logical.LinearReferenceMeshRenderer.StandardDecalOverlayCount, Is.GreaterThan(0),
+                    "The Standard floor proxy must receive a decal overlay.");
+
+                string path = Path.Combine(directory, "standard-shading.png");
+                yield return CaptureSceneView(path);
+                var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                try
+                {
+                    Assert.That(texture.LoadImage(File.ReadAllBytes(path)), Is.True);
+                    Color32[] pixels = texture.GetPixels32();
+                    int decalPixels = pixels.Count(pixel => IsCyan(pixel) || IsMagenta(pixel));
+                    Assert.That(decalPixels, Is.GreaterThan(2000),
+                        "The Standard proxy shows no decal pixels. Evidence: " + path);
+                    int mixedRows = 0;
+                    int mixedColumns = 0;
+                    for (int y = 0; y < texture.height; y++)
+                    {
+                        bool hasCyan = false;
+                        bool hasMagenta = false;
+                        for (int x = 0; x < texture.width; x++)
+                        {
+                            Color32 pixel = pixels[y * texture.width + x];
+                            hasCyan |= IsCyan(pixel);
+                            hasMagenta |= IsMagenta(pixel);
+                        }
+
+                        if (hasCyan && hasMagenta)
+                        {
+                            mixedRows++;
+                        }
+                    }
+
+                    for (int x = 0; x < texture.width; x++)
+                    {
+                        bool hasCyan = false;
+                        bool hasMagenta = false;
+                        for (int y = 0; y < texture.height; y++)
+                        {
+                            Color32 pixel = pixels[y * texture.width + x];
+                            hasCyan |= IsCyan(pixel);
+                            hasMagenta |= IsMagenta(pixel);
+                        }
+
+                        if (hasCyan && hasMagenta)
+                        {
+                            mixedColumns++;
+                        }
+                    }
+
+                    Assert.That(mixedRows, Is.GreaterThan(5),
+                        "The checker must vary in both screen directions. Evidence: " + path);
+                    Assert.That(mixedColumns, Is.GreaterThan(5),
+                        "The checker must vary in both screen directions. Evidence: " + path);
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(texture);
+                }
+            }
+            finally
+            {
+                RadialGlobalRenderSystem.WarpEnabled = previousWarp;
+                SceneView restoreView = SceneView.lastActiveSceneView;
+                if (restoreView != null)
+                {
+                    OmniViewState restore = OmniViewStateRegistry.GetOrCreate(restoreView);
+                    restore.OverlayHidden = previousHidden;
+                    restore.ComparisonMode = previousComparison;
+                    restore.SceneViewMode = previousMode;
+                    restore.WarpCameraOverride = previousWarpCamera;
+                    restore.ExploreFromSceneView = previousExplore;
+                    restore.StandardDisplayMode = previousStandard;
+                    restore.RadialDisplayMode = previousRadial;
+                    restoreView.LookAtDirect(previousPivot, previousRotation, previousSize);
+                }
+
+                radialScope?.Dispose();
+                if (setup.Length > 0 && setup.Any(item => item.isLoaded && item.isActive))
+                    EditorSceneManager.RestoreSceneManagerSetup(setup);
+                else
+                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            }
+        }
+
         /// <summary>撮影の直前の描画で使われた camera packet から足跡を予測し、Decal の画素と比べます。</summary>
         private static FootprintResult Measure(
             SceneView view, DecalProjector projector, Transform receiver, int log2M, float offset, string path)
