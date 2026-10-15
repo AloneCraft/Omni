@@ -26,6 +26,11 @@ namespace Omni.EarthToMoon.Editor{
         private const float BoardingAzimuth=270,BoardingGap=12;
         /// <summary>地上アンカーのメッシュを細分化する最大辺長(m)。地表LODと同程度の間隔で頂点ごとに圧縮させます。</summary>
         private const float GroundEdge=20;
+        /// <summary>
+        /// 同じ向きの面が同一平面になる(Z-fighting)のを避ける隙間(m)。上に載る面は下の面より CabinGap だけ低く(または高く)する。
+        /// CabinGap はキャビン・回廊の内部(視距離 1〜5 m)、PadGap は地形(パッド面 EarthPadElevation ちょうど)と接する基礎(半径数百 m)の隙間。
+        /// </summary>
+        private const float CabinGap=0.005f,PadGap=0.03f;
 
         private static EarthToMoonMeshKit Kit(){return new EarthToMoonMeshKit(SlotCount);}
 
@@ -156,8 +161,8 @@ namespace Omni.EarthToMoon.Editor{
 
         private static void AnchorFoundation(Transform p){
             var kit=Kit();
-            // 八角形の基礎(海面下まで)。上面はパッド面。
-            kit.Ring(Concrete,V.zero,8,0,600,-30,0,22.5f,0,0);
+            // 八角形の基礎(海面下まで)。上面はパッド面の PadGap 上(地形のパッド面と同一平面にならないように)。
+            kit.Ring(Concrete,V.zero,8,0,600,-30,PadGap,22.5f,0,0);
             // 外周の段状テラスと胸壁。搭乗路の方位だけ切り欠きます。
             kit.Ring(Concrete,V.zero,8,190,430,0,9,22.5f,BoardingAzimuth,BoardingGap);
             kit.Ring(Concrete,V.zero,8,240,380,9,17,22.5f,BoardingAzimuth,BoardingGap+2);
@@ -386,7 +391,9 @@ namespace Omni.EarthToMoon.Editor{
         private static void Hexa(EarthToMoonMeshKit kit,int slot,V[] c){
             V center=V.zero;foreach(V v in c){center+=v;}center/=8;
             void Face(int a,int b,int d,int e){V mid=(c[a]+c[b]+c[d]+c[e])/4;kit.Quad(slot,c[a],c[b],c[d],c[e],mid-center);}
+            kit.Begin();
             Face(0,1,2,3);Face(4,5,6,7);Face(0,1,5,4);Face(1,2,6,5);Face(2,3,7,6);Face(3,0,4,7);
+            kit.End();
         }
 
         // ────────────────────────────── テザー ──────────────────────────────
@@ -451,7 +458,7 @@ namespace Omni.EarthToMoon.Editor{
             float hw=width/2,hd=depth/2;
             // 床枠とガラスの観測床、下部シャシー
             kit.Box(Dark,new V(0,-0.1f,-hd+0.4f),new V(width,0.2f,0.8f),Q.identity);
-            kit.Box(Glass,new V(0,-0.025f,0.2f),new V(width-0.2f,0.05f,depth-0.4f),Q.identity);
+            kit.Box(Glass,new V(0,-0.025f-CabinGap,0.2f),new V(width-0.2f,0.05f,depth-0.4f),Q.identity);
             kit.Box(Steel,new V(-hw+0.12f,-0.12f,0),new V(0.24f,0.24f,depth),Q.identity);
             kit.Box(Steel,new V(hw-0.12f,-0.12f,0),new V(0.24f,0.24f,depth),Q.identity);
             kit.Box(Steel,new V(0,-0.12f,hd-0.12f),new V(width,0.24f,0.24f),Q.identity);
@@ -590,7 +597,7 @@ namespace Omni.EarthToMoon.Editor{
             float end=27.4f,center=(start+end)/2,length=end-start;
             int floor=Glass;if(moon){floor=Dark;}
             kit.Box(floor,new V(center,-0.04f,0),new V(length+0.2f,0.08f,2.2f),Q.identity);
-            for(int s=-1;s<=1;s+=2){kit.Box(accent,new V(center,-0.06f,s*1.16f),new V(length+0.2f,0.12f,0.12f),Q.identity);}
+            for(int s=-1;s<=1;s+=2){kit.Box(accent,new V(center,-0.06f-CabinGap,s*1.16f),new V(length+0.2f,0.12f,0.12f),Q.identity);}
             // 八角形断面のリブと、その間のガラス面
             const int sides=8;const float radius=1.75f,cy=1.35f;
             int ribs=Mathf.RoundToInt(length/1.6f);

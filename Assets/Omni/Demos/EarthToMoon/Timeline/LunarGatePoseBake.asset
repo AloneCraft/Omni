@@ -18,7 +18,7 @@ MonoBehaviour:
   m_RotationFractionalBits: 126
   m_SceneGuid: bbc68b9cb602cd34a8b1c4ba23454471
   m_SourceGuid: 22feedd7221ef9742ab7d55b29572b92
-  m_SourceContentHash: 04200291bf81438c1ed5546dc1c33883
+  m_SourceContentHash: f23a4e0e49d2b90dea129d5a2023f792
   m_BakedUtc: static-route-v1
   m_StartTimeSeconds: 0
   m_SampleIntervalSeconds: 0.008333333333333333

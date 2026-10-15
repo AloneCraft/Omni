@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Text;
 using System.Globalization;
 using System.IO;
 using UnityEditor;
@@ -152,6 +154,7 @@ namespace Omni.EarthToMoon.Editor{
             if(text=="apply-moon-terrain"){return EarthToMoonSceneBuilder.ApplyMoonTerrain();}
             if(text=="apply-earth-terrain"){return EarthToMoonSceneBuilder.ApplyEarthTerrain();}
             if(text.StartsWith("ship-gap:",StringComparison.Ordinal)){return ShipGap(text.Substring(9));}
+            if(text.StartsWith("zfight-scan:",StringComparison.Ordinal)){return ZFightScan(text.Substring(12));}
             if(text.StartsWith("ship-gap-live:",StringComparison.Ordinal)){return BeginShipGapLive(text.Substring(14));}
             if(text.StartsWith("stage",StringComparison.Ordinal)){return Stage(text);}
             if(text=="validate"){return EarthToMoonValidation.Run();}
@@ -575,6 +578,82 @@ namespace Omni.EarthToMoon.Editor{
         /// 診断: ship-gap:&lt;開始秒&gt;:&lt;終了秒&gt;:&lt;刻み秒&gt;。区間をシークで走査し、カメラと輸送船(TransferShip)の距離(m)の最小・最大を返します。
         /// 船の中のカメラは船から 1.7 m(目線の高さ)のはずで、カメラのPoseBakeと船のBakeが食い違うと(約180秒の振動の原因)この距離が揺れます。
         /// </summary>
+        /// <summary>
+        /// 診断: zfight-scan:&lt;フォルダ&gt;:&lt;距離m&gt;。フォルダのMeshごとに、同じ向きで、面の位置の差が距離以内で、面積が重なる三角形の組を数えます
+        /// (Z-fightingの原因になる同一平面・ほぼ同一平面の重なり)。差が0.1mm以下を「同一平面」、それ以外を「近接」として別に数え、近接の最小の差も出します。
+        /// </summary>
+        private static string ZFightScan(string arguments){
+            string[] parts=arguments.Split(':');
+            string folder=parts[0];float eps=float.Parse(parts[1],CultureInfo.InvariantCulture);
+            var report=new StringBuilder();
+            long totalCoplanar=0,totalNear=0;
+            foreach(string guid in AssetDatabase.FindAssets("t:Mesh",new[]{folder})){
+                string path=AssetDatabase.GUIDToAssetPath(guid);
+                var mesh=AssetDatabase.LoadAssetAtPath<Mesh>(path);
+                if(mesh==null){continue;}
+                ZFightScanMesh(mesh,eps,out long coplanar,out long near,out string examples);
+                totalCoplanar+=coplanar;totalNear+=near;
+                if(coplanar+near>0){report.AppendLine(FormattableString.Invariant($"{Path.GetFileNameWithoutExtension(path)}: coplanar={coplanar} near={near}{examples}"));}
+            }
+            return FormattableString.Invariant($"scan {folder} eps={eps}\ntotalCoplanar={totalCoplanar} totalNear={totalNear}\n")+report;
+        }
+
+        private static void ZFightScanMesh(Mesh mesh,float eps,out long coplanar,out long near,out string examples){
+            Vector3[] v=mesh.vertices;int[] t=mesh.triangles;int count=t.Length/3;
+            var normals=new Vector3[count];var offsets=new float[count];
+            var groups=new Dictionary<(int,int,int),List<int>>();
+            for(int i=0;i<count;i++){
+                Vector3 a=v[t[i*3]],b=v[t[i*3+1]],c=v[t[i*3+2]];
+                Vector3 cross=Vector3.Cross(b-a,c-a);if(cross.sqrMagnitude<1e-12f){normals[i]=Vector3.zero;continue;}
+                Vector3 n=cross.normalized;normals[i]=n;offsets[i]=Vector3.Dot(n,a);
+                var key=(Mathf.RoundToInt(n.x*100),Mathf.RoundToInt(n.y*100),Mathf.RoundToInt(n.z*100));
+                if(!groups.TryGetValue(key,out var list)){list=new List<int>();groups[key]=list;}
+                list.Add(i);
+            }
+            coplanar=0;near=0;var sample=new StringBuilder();int samples=0;
+            foreach(var list in groups.Values){
+                list.Sort((x,y)=>offsets[x].CompareTo(offsets[y]));
+                for(int x=0;x<list.Count;x++){
+                    int i=list[x];
+                    for(int y=x+1;y<list.Count&&offsets[list[y]]-offsets[i]<=eps;y++){
+                        int j=list[y];
+                        if(!TrianglesOverlap(v,t,i,j,normals[i])){continue;}
+                        float gap=offsets[j]-offsets[i];
+                        if(gap<=1e-4f){coplanar++;}else{near++;}
+                        if(samples<3&&gap<=1e-4f||samples<3&&near==1){
+                            Vector3 c=(v[t[i*3]]+v[t[i*3+1]]+v[t[i*3+2]])/3f;
+                            sample.Append(FormattableString.Invariant($" [gap={gap:E1} n=({normals[i].x:F1},{normals[i].y:F1},{normals[i].z:F1}) at ({c.x:F1},{c.y:F1},{c.z:F1})]"));samples++;
+                        }
+                    }
+                }
+            }
+            examples=sample.ToString();
+        }
+
+        /// <summary>同一平面(ほぼ)上の2つの三角形が、0.1mm以上の幅で面積を共有するか(分離軸判定。辺や点だけの接触は重なりに数えない)。</summary>
+        private static bool TrianglesOverlap(Vector3[] v,int[] t,int i,int j,Vector3 n){
+            Vector3 u=Vector3.Cross(n,Mathf.Abs(n.y)<0.9f?Vector3.up:Vector3.right).normalized,w=Vector3.Cross(n,u);
+            Vector2[] a=new Vector2[3],b=new Vector2[3];
+            for(int k=0;k<3;k++){
+                Vector3 pa=v[t[i*3+k]],pb=v[t[j*3+k]];
+                a[k]=new Vector2(Vector3.Dot(pa,u),Vector3.Dot(pa,w));b[k]=new Vector2(Vector3.Dot(pb,u),Vector3.Dot(pb,w));
+            }
+            const float tolerance=1e-4f;
+            for(int pass=0;pass<2;pass++){
+                Vector2[] p=pass==0?a:b;
+                for(int k=0;k<3;k++){
+                    Vector2 edge=p[(k+1)%3]-p[k];Vector2 axis=new Vector2(-edge.y,edge.x);float len=axis.magnitude;if(len<1e-9f){continue;}axis/=len;
+                    float minA=float.MaxValue,maxA=float.MinValue,minB=float.MaxValue,maxB=float.MinValue;
+                    for(int m=0;m<3;m++){
+                        float da=Vector2.Dot(a[m],axis),db=Vector2.Dot(b[m],axis);
+                        if(da<minA){minA=da;}if(da>maxA){maxA=da;}if(db<minB){minB=db;}if(db>maxB){maxB=db;}
+                    }
+                    if(maxA<=minB+tolerance||maxB<=minA+tolerance){return false;}
+                }
+            }
+            return true;
+        }
+
         private static string ShipGap(string arguments){
             string[] p=arguments.Split(':');
             double from=double.Parse(p[0],CultureInfo.InvariantCulture),to=double.Parse(p[1],CultureInfo.InvariantCulture),step=double.Parse(p[2],CultureInfo.InvariantCulture);
