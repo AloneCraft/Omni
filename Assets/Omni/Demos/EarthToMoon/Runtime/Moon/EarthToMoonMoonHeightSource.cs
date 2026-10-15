@@ -33,8 +33,6 @@ namespace Omni.EarthToMoon{
         public bool HasHeightOverrides=>this.inner.HasHeightOverrides;
         /// <summary>法線atlasと岩の除外が使う合成です。クレーターを含めません(陰影はシェーダーが付けます)。</summary>
         public SurfaceHeightBlend SampleHeightBlend(SurfaceVector direction)=>this.inner.SampleHeightBlend(direction);
-        /// <summary>法線atlasはクレーターを含まないので、キャッシュの識別は内側と同じです。</summary>
-        public SurfaceDerivedKey CreateDerivedKey(string sourceHash,SurfaceTileKey region,int resolution)=>this.inner.CreateDerivedKey(sourceHash,region,resolution);
 
         public double SampleHeightMeters(double unitX,double unitY,double unitZ)=>this.SampleHeightMeters(new SurfaceVector(unitX,unitY,unitZ),0);
 

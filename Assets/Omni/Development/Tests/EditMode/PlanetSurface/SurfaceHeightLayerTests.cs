@@ -88,23 +88,6 @@ namespace Omni.PlanetSurface.Tests{
         }
 
         [Test]
-        public void BaseLayerKeys_DistinguishLayerPurposeAndSnapshotCallerArrays(){
-            var natural=Natural();var region=new SurfaceTileKey(0,18,131072,131072);
-            var layer=(ISurfaceHeightOverride)Override((x,z)=>-700,"shared-map");
-            var inputs=new[]{layer};
-            var baseOnly=ComposeBase(natural,inputs,Array.Empty<ISurfaceHeightOverride>());
-            var same=ComposeBase(natural,new[]{layer},Array.Empty<ISurfaceHeightOverride>());
-            var fullOnly=ComposeBase(natural,Array.Empty<ISurfaceHeightOverride>(),new[]{layer});
-            var empty=ComposeBase(natural,Array.Empty<ISurfaceHeightOverride>(),Array.Empty<ISurfaceHeightOverride>());
-            inputs[0]=null;
-            Assert.That(baseOnly.CreateDerivedKey("base-hash",region,128),Is.EqualTo(same.CreateDerivedKey("base-hash",region,128)));
-            Assert.That(baseOnly.CreateDerivedKey("base-hash",region,128),Is.Not.EqualTo(fullOnly.CreateDerivedKey("base-hash",region,128)));
-            Assert.That(empty.CreateDerivedKey("base-hash",region,128),Is.EqualTo(natural.CreateDerivedKey("base-hash",region,128)));
-            Assert.That(baseOnly.SampleHeightMeters(Direction(80,0),0),Is.EqualTo(same.SampleHeightMeters(Direction(80,0),0)));
-            Assert.That(baseOnly.NaturalSource,Is.SameAs(natural));
-        }
-
-        [Test]
         public void Layers_PreserveNaturalOutsideAndMatchLegacyRegionalAndFacilityBlend(){
             var natural=Natural();
             var source=Compose(natural,Override((x,z)=>-700+x*0.01+z*0.02,"regional-v1"),
@@ -127,22 +110,6 @@ namespace Omni.PlanetSurface.Tests{
         }
 
         [Test]
-        public void LayerKeys_IncludeOrderContentAndFootprintButDoNotChangeNaturalTruth(){
-            var natural=Natural();var region=new SurfaceTileKey(0,18,131072,131072);
-            var a=Override((x,z)=>200,"a");var b=Override((x,z)=>300,"b");
-            var first=Compose(natural,a,b);var same=Compose(natural,a,b);
-            var reversed=Compose(natural,b,a);var resized=Compose(natural,Override((x,z)=>200,"a",128),b);
-            SurfaceDerivedKey Key(IBandLimitedSurfaceHeightSource value)=>(SurfaceDerivedKey)value.GetType()
-                .GetMethod("CreateDerivedKey").Invoke(value,new object[]{"base-hash",region,128});
-            Assert.That(Key(first),Is.EqualTo(Key(same)));
-            Assert.That(Key(first),Is.Not.EqualTo(Key(reversed)));
-            Assert.That(Key(first),Is.Not.EqualTo(Key(resized)));
-            Assert.That(first.SampleHeightMeters(0,1,0),Is.EqualTo(300));
-            Assert.That(reversed.SampleHeightMeters(0,1,0),Is.EqualTo(200));
-            Assert.That(first.GetType().GetProperty("NaturalSource").GetValue(first),Is.SameAs(natural));
-        }
-
-        [Test]
         public void Feather_HasContinuousHeightAndSlopeAtInnerAndOuterEdges(){
             var natural=Natural();var source=Compose(natural,Override((x,z)=>-700+x*0.01,"regional"));
             const double epsilon=0.001;
@@ -155,18 +122,6 @@ namespace Omni.PlanetSurface.Tests{
             }
         }
 
-        [Test]
-        public void FullNormalRequest_AcceptsLayeredTruthAndKeepsFacilityInputFlat(){
-            var source=Compose(Natural(),Override((x,z)=>-718.5,"facility",55,45,20,true));
-            var request=(SurfaceDetailPatchRequest)Activator.CreateInstance(typeof(SurfaceDetailPatchRequest),
-                source,new SurfaceTileKey(0,18,131072,131072),1737400.0,32,0.5,true);
-            while(request.Step()){}
-            Assert.That(request.ReferenceHeightMeters,Is.EqualTo(-718.5));
-            foreach(float correction in request.Corrections){Assert.That(correction,Is.EqualTo(0));}
-            var weights=(float[])request.GetType().GetProperty("NaturalWeights").GetValue(request);
-            Assert.That(weights.Length,Is.EqualTo(request.Corrections.Length));
-            foreach(float weight in weights){Assert.That(weight,Is.EqualTo(0));}
-        }
         private static double Smooth(double value){value=Math.Clamp(value,0,1);return value*value*(3-2*value);}
     }
 }

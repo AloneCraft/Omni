@@ -14,19 +14,13 @@ namespace Omni.Development
     /// 配布物(UPM)に入れる、デモに依存しない小さな Scene を作ります。
     /// <list type="bullet">
     /// <item><description><see cref="QuickStartScene"/>: パッケージの Samples タブから取り込む使い方の例（数 MB 未満）。</description></item>
-    /// <item><description><see cref="MoonStandInScene"/>: 検証の MoonSurfaceVerification の代わり。本物はデモ(PlanetSurface)の資産を使うので、
-    /// 配布物には入れず、この本体だけで動く Scene を同じ GUID で入れます（<c>OmniDistributionPackageBuilder</c>が差し替えます）。</description></item>
     /// </list>
-    /// どちらも Assets/Omni の外（Assets/Omni/Development）に置く開発用の元で、配布物の書き出しが取り込みます。
+    /// Assets/Omni の外（Assets/Omni/Development）に置く開発用の元で、配布物の書き出しが取り込みます。
     /// </summary>
     public static class OmniPackageSampleBuilder
     {
         public const string QuickStartFolder = "Assets/Omni/Development/Distribution/PackageSamples/QuickStart";
         public const string QuickStartScene = QuickStartFolder + "/QuickStart.unity";
-        public const string StandInFolder = "Assets/Omni/Development/Distribution/PackageStandIns";
-        public const string MoonStandInScene = StandInFolder + "/MoonSurfaceVerification.unity";
-        // 代わりの Scene が使う材質は、配布物に入るよう本体の中に置きます。
-        public static string StandInMaterialFolder => OmniProductPaths.Combine("Verification/Generated/StandIns");
 
         // (名前, 距離[m], 直径[m], 色, Materialのファイル名)。見かけの大きさが似るよう、直径は距離の約 1/5 です。
         // 最初の天体は球です（名前は以前「Cube 10 m」でした）。配布済みの Material の GUID を保つため、ファイル名は元のまま「Cube 10 m」から作ります。
@@ -53,7 +47,6 @@ namespace Omni.Development
             try
             {
                 BuildQuickStart();
-                BuildMoonStandIn();
                 AssetDatabase.SaveAssets();
             }
             finally
@@ -64,7 +57,7 @@ namespace Omni.Development
                 }
             }
 
-            return "Built package sample scenes: " + QuickStartScene + ", " + MoonStandInScene;
+            return "Built package sample scenes: " + QuickStartScene;
         }
 
         private static void BuildQuickStart()
@@ -90,30 +83,6 @@ namespace Omni.Development
             File.WriteAllText(
                 Path.GetFullPath(QuickStartFolder + "/README.md"), QuickStartReadme(), new System.Text.UTF8Encoding(false));
             AssetDatabase.ImportAsset(QuickStartFolder + "/README.md");
-        }
-
-        private static void BuildMoonStandIn()
-        {
-            EnsureFolder(StandInFolder);
-            EnsureFolder(StandInMaterialFolder);
-            string previousGuid = AssetDatabase.AssetPathToGUID(MoonStandInScene);
-            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-
-            CreateLight();
-            Camera camera = CreateCamera(new Vector3(0f, 6f, -18f), new Vector3(0f, 1f, 0f), 0.1f, 5000f);
-            camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = Color.black;
-
-            Material ground = LitMaterial(StandInMaterialFolder + "/StandInGround.mat", new Color(0.46f, 0.45f, 0.43f));
-            Material rock = LitMaterial(StandInMaterialFolder + "/StandInRock.mat", new Color(0.3f, 0.29f, 0.28f));
-            var root = new GameObject("Moon Surface Stand-in");
-            Primitive(root.transform, PrimitiveType.Plane, "Ground", Vector3.zero, new Vector3(20f, 1f, 20f), ground);
-            Primitive(root.transform, PrimitiveType.Sphere, "Boulder A", new Vector3(-3f, 0.8f, 2f), Vector3.one * 1.6f, rock);
-            Primitive(root.transform, PrimitiveType.Sphere, "Boulder B", new Vector3(2.5f, 0.5f, 5f), Vector3.one * 1.0f, rock);
-            Primitive(root.transform, PrimitiveType.Cube, "Rock C", new Vector3(5f, 0.6f, -1f), new Vector3(1.4f, 1.2f, 1.0f), rock);
-            Primitive(root.transform, PrimitiveType.Sphere, "Boulder D", new Vector3(-6.5f, 0.35f, 7f), Vector3.one * 0.7f, rock);
-
-            Save(scene, MoonStandInScene, previousGuid);
         }
 
         private static string QuickStartReadme()

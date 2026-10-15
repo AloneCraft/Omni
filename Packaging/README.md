@@ -23,7 +23,7 @@ Omni の配布物（GitHub Releases 用）を作り、検査するスクリプ�
 - 依存のバージョンは、リポジトリの `Packages/manifest.json` から取る。
 - 対応する Unity の最低版（`package.json` の `unity`／`unityRelease`）は、`packages.json` の `minimumUnity`（例: `6000.6.0f1` → `6000.6`／`0f1`）だけで決まり、開発環境の `ProjectSettings/ProjectVersion.txt` を上げても変わらない（無い・形式が違えば失敗する）。デモのプロジェクトの版と Unity での検査の版は、開発環境の `ProjectVersion.txt` に従う。
 - 本文の読み替え: デモの全ての本文と、本体の文書・保存された資産パスの `Assets/Omni/Demos` は取り込み先へ、`Assets/Omni/Core` は `Packages/com.omni.rendering` へ変える。本体の C#・シェーダーは置き場所に依存しない書き方（`OmniProductPaths`、相対 include）にしてあるので触らない。
-- デモの資産を使う検証 Scene（`MoonSurfaceVerification`）は、Core では `Assets/Omni/Development/Distribution/PackageStandIns` の代わりの Scene に差し替える（GUID は本体のまま）。代わりの Scene と Quick Start は、Unity で `build-package-sample-scenes`（`OmniPackageSampleBuilder`）が作る。
+- デモの資産を使う検証 Scene を、Core では代わりの Scene に差し替える仕組み（`packages.json` の `standIns`）は、いまは差し替える Scene が無く空。
 - 開発メニュー: Core とデモの `Window/Omni Development/...` の `[MenuItem]` は `#if OMNI_DEVELOPMENT` の中で登録する。シンボルは開発プロジェクトの ProjectSettings（Scripting Define Symbols の `Standalone` と `WebGL`）だけが定義するので、配布の Core とデモのプロジェクトでは利用者のメニューに出ない（コードは配布に残る）。`validate_packages.py` が配布物の C# を、`Packaging/tests` が `Assets/Omni` の元ソースを検査し、Unity での検査が導入したプロジェクトの登録を確かめる。
 - 出力は再現できる（時刻・所有者を固定）。同じ入力から同じバイト列ができる。
 

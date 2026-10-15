@@ -69,21 +69,5 @@ namespace Omni.PlanetSurface.Tests{
                 Assert.That((a-b).Length,Is.EqualTo(0));
             }
         }
-
-        [Test]
-        public void Profiles_ChangeBudgetsAndNotGenerationIdentity(){
-            var desktop=SurfaceQualityProfile.Windows();var web=SurfaceQualityProfile.WebGpu();
-            desktop.Validate();web.Validate();
-            Assert.That(desktop.MinimumMeshSpacingMeters,Is.EqualTo(0.25));
-            Assert.That(web.MinimumMeshSpacingMeters,Is.EqualTo(0.5));
-            Assert.That(desktop.MaximumVisiblePatches,Is.EqualTo(2048));
-            Assert.That(web.MaximumVisiblePatches,Is.EqualTo(512));
-            Assert.That(web.CpuBudgetBytes,Is.EqualTo(128L*1024*1024));
-            var region=new SurfaceTileKey(0,12,1,2);
-            var first=new SurfaceDerivedKey("data","parameters",10,1,region,128,0);
-            Assert.That(first,Is.EqualTo(new SurfaceDerivedKey("data","parameters",10,1,region,128,0)));
-            Assert.That(first,Is.Not.EqualTo(new SurfaceDerivedKey("data","changed",10,1,region,128,0)));
-            Assert.That(first,Is.Not.EqualTo(new SurfaceDerivedKey("data","parameters",10,2,region,128,0)));
-        }
     }
 }

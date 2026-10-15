@@ -41,9 +41,7 @@
       "com.unity.modules.imgui",
       "com.unity.modules.ui"
     ],
-    "standIns": {
-      "Assets/Omni/Core/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity": "Assets/Omni/Development/Distribution/PackageStandIns/MoonSurfaceVerification.unity"
-    },
+    "standIns": {},
     "requiredFiles": [
       "Runtime/Sharders/RadialCameraMotionVectors.shader",
       "Third-Party Notices.txt",

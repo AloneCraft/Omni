@@ -1,15 +1,10 @@
-// EarthToMoonの月面(P9 E1)。Omni.PlanetSurfaceのProceduralSurface.shader(Omni/PlanetSurface/ProceduralLit)の複製で、原本は変更しません。
-// パス構造・Radial契約・PlanetSurfaceの詳細(SurfaceDetail/SurfaceMorph)は原本と同じです。ForwardLitにだけ、
-// Common/E2LunarSurface.hlslの近景の詳細層(輝度比・法線・微小な自己影)と、主光源のLunar-Lambert・衝効果を加えます。
-// 間接光は原本のように一律に抑えず、EarthToMoonPhaseLightingが月面の照り返しから作る環境光(SH)をそのまま使います。
-Shader "Omni/EarthToMoon/LunarSurfaceLit"
+// EarthToMoonの月面の岩(EarthToMoonMoonRocks)用のRadial Lit(Omni/EarthToMoon/LunarRockLit)。岩は月面の高さ正本の上へ置く通常のMeshなので、
+// 材質は、近景の詳細層(Common/E2LunarSurface.hlsl)と主光源のLunar-Lambert・衝効果、Radial契約(OmniRadialタグ、_RadialGlobal_*、SV_Depth)を持つ
+// 通常のURP Lit系シェーダーです(月の地形は、同じ層をVGで描くLunarTerrainVG)。岩の複製材質だけ_E2LunarRock=1にします。
+Shader "Omni/EarthToMoon/LunarRockLit"
 {
     Properties
     {
-        [HideInInspector] _SurfaceMorphEnabled("Surface Morph Enabled", Float) = 1
-        [NoScaleOffset] _SurfaceNormalAtlas("Surface Normal Atlas", 2DArray) = "" {}
-        [HideInInspector] _SurfaceMicroSeed("Surface Micro Seed", Float) = 1
-        [HideInInspector] _SurfaceMicroStrength("Surface Micro Strength", Float) = 0.035
         // 岩の複製材質だけ1(PlanetSurfaceLod.RockMaterialFlagProperty)。
         [HideInInspector] _E2LunarRock("Lunar Rock", Float) = 0
         // ── URP Lit 互換プロパティ（シェーダー切替時に値が失われないよう全コピー） ──
@@ -123,9 +118,7 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
             #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2DepthInvariance.hlsl"
-            #include "Assets/Omni/Demos/PlanetSurface/Shaders/SurfaceMorph.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialVertexHooks.hlsl"
-            #include "Assets/Omni/Demos/PlanetSurface/Shaders/SurfaceDetail.hlsl"
             #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2LunarSurface.hlsl"
 
             TEXTURE2D(_BaseMap);            SAMPLER(sampler_BaseMap);
@@ -144,8 +137,6 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
                 float  _BumpScale;
                 float  _OcclusionStrength;
                 float4 _EmissionColor;
-                float  _SurfaceMicroSeed;
-                float  _SurfaceMicroStrength;
                 float  _E2LunarRock;
             CBUFFER_END
             // 月面接近演出だけが設定するglobal値です。Material/BRG定数レイアウトへ入れません。
@@ -177,13 +168,9 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
             {
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 float4 positionOS : POSITION;
-                float4 morphPosition : TEXCOORD3;
-                float4 morphNormal : TEXCOORD4;
                 float3 normalOS   : NORMAL;
                 float4 tangentOS  : TANGENT;
                 float2 uv         : TEXCOORD0;
-                float3 microPosition : TEXCOORD1;
-                float4 detailUv   : TEXCOORD2;
             };
 
             struct Varyings
@@ -194,19 +181,15 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
 
                 float3 normalWS   : TEXCOORD2;
                 float4 tangentWS  : TEXCOORD3;
-                float3 microPosition : TEXCOORD4;
                 float3 trueWS     : TEXCOORD5;
                 float3 logicalViewDirectionWS : TEXCOORD6;
                 float4 positionOS : TEXCOORD7;
-                float4 detailUv   : TEXCOORD8;
                 float3 shadowWS   : TEXCOORD9;
             };
 
             Varyings LitPassVertex(Attributes input)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
-                SurfaceMorphFrame(input.positionOS.xyz, input.normalOS, input.tangentOS,
-                    input.morphPosition, input.morphNormal, _Time.y);
                 Varyings output = (Varyings)0;
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
 
@@ -237,8 +220,6 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
                 output.shadowWS = OmniRadialObjectToLogicalCameraRelative(positionOS);
                 output.positionOS = E2InvariantDepthPosition(positionOS);
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
-                output.microPosition = input.microPosition;
-                output.detailUv = input.detailUv;
                 return output;
             }
 
@@ -269,14 +250,7 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
                 #endif
 
                 half metallic = _Metallic;
-                float detailRoughness, detailBlend;
-                normalWS = SurfaceDetailNormal(input.detailUv, normalWS, input.positionOS.xyz / input.positionOS.w,
-                    false, detailRoughness, detailBlend);
-                float microGrain;
-                normalWS = SurfaceMicroDetail(input.microPosition, normalWS,
-                    input.positionOS.xyz / input.positionOS.w, false, detailBlend,
-                    (uint)max(_SurfaceMicroSeed, 0), _SurfaceMicroStrength, microGrain);
-                color.rgb *= SurfaceDetailAlbedoMultiplier(detailRoughness, detailBlend, microGrain);
+                float detailRoughness = 0, detailBlend = 0;
                 // 近景の詳細層(E2LunarSurface.hlsl)。Radial無効時のshadowWSは絶対world位置なので、カメラ相対へ直します。
                 float3 lunarRelative = input.shadowWS;
                 if (!OmniRadialUsesAnyTransform())
@@ -343,15 +317,6 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
                 }
                 finalColor.rgb = MixFog(finalColor.rgb, inputData.fogCoord);
                 outputColor = finalColor;
-                // 同一メッシュ・同一フレームで、法線/反射色/タイル境界を分離して記録します。
-                if (_SurfaceDiagnosticMode > 1.5 && _SurfaceDiagnosticMode < 2.5)
-                    outputColor = float4(normalize(input.normalWS) * 0.5 + 0.5, 1);
-                if (_SurfaceDiagnosticMode > 2.5 && _SurfaceDiagnosticMode < 3.5)
-                    outputColor = float4(normalWS * 0.5 + 0.5, 1);
-                if (_SurfaceDiagnosticMode > 3.5 && _SurfaceDiagnosticMode < 4.5)
-                    outputColor = float4(color.rgb, 1);
-                if (_SurfaceDiagnosticMode > 4.5)
-                    outputColor = float4(detailBlend, 0.1, 1 - detailBlend, 1);
                 // 月面の生成クレーターの診断表示(_E2LunarDebug)。2=段の重みの合計(赤、6段で最大)、3=月面座標の有効フラグ(赤)。
                 if (_E2LunarDebug > 1.5 && _E2LunarDebug < 2.5)
                     outputColor = float4(saturate(lunar.craterCoverage / 6.0), lunar.valid * 0.25, 0, 1);
@@ -383,7 +348,6 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demos/PlanetSurface/Shaders/SurfaceMorph.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             float3 _LightDirection;
@@ -399,8 +363,6 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
                 float  _BumpScale;
                 float  _OcclusionStrength;
                 float4 _EmissionColor;
-                float  _SurfaceMicroSeed;
-                float  _SurfaceMicroStrength;
                 float  _E2LunarRock;
             CBUFFER_END
 
@@ -409,8 +371,6 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
-                float4 morphPosition : TEXCOORD3;
-                float4 morphNormal : TEXCOORD4;
                 float2 uv         : TEXCOORD0;
             };
 
@@ -424,8 +384,6 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
             Varyings ShadowCasterVertex(Attributes input)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
-                input.positionOS.xyz = SurfaceMorphPosition(input.positionOS.xyz,
-                    input.morphPosition, input.morphNormal.w, _Time.y);
                 Varyings output = (Varyings)0;
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
                 float3 positionWS = OmniRadialObjectToLogicalCameraRelative(input.positionOS.xyz);
@@ -474,7 +432,6 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
             #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2DepthInvariance.hlsl"
-            #include "Assets/Omni/Demos/PlanetSurface/Shaders/SurfaceMorph.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
 
@@ -488,8 +445,6 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
                 float  _BumpScale;
                 float  _OcclusionStrength;
                 float4 _EmissionColor;
-                float  _SurfaceMicroSeed;
-                float  _SurfaceMicroStrength;
                 float  _E2LunarRock;
             CBUFFER_END
 
@@ -497,8 +452,6 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
             {
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 float4 positionOS : POSITION;
-                float4 morphPosition : TEXCOORD3;
-                float4 morphNormal : TEXCOORD4;
                 float2 uv         : TEXCOORD0;
             };
 
@@ -514,8 +467,6 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
             Varyings DepthOnlyVertex(Attributes input)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
-                input.positionOS.xyz = SurfaceMorphPosition(input.positionOS.xyz,
-                    input.morphPosition, input.morphNormal.w, _Time.y);
                 Varyings output = (Varyings)0;
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
                 if (OmniRadialUsesLogicalTransform())
@@ -567,11 +518,9 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
             #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2DepthInvariance.hlsl"
-            #include "Assets/Omni/Demos/PlanetSurface/Shaders/SurfaceMorph.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
-            #include "Assets/Omni/Demos/PlanetSurface/Shaders/SurfaceDetail.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
@@ -583,8 +532,6 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
                 float  _BumpScale;
                 float  _OcclusionStrength;
                 float4 _EmissionColor;
-                float  _SurfaceMicroSeed;
-                float  _SurfaceMicroStrength;
                 float  _E2LunarRock;
             CBUFFER_END
 
@@ -592,13 +539,9 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
             {
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 float4 positionOS : POSITION;
-                float4 morphPosition : TEXCOORD3;
-                float4 morphNormal : TEXCOORD4;
                 float3 normalOS   : NORMAL;
                 float4 tangentOS  : TANGENT;
                 float2 uv         : TEXCOORD0;
-                float3 microPosition : TEXCOORD1;
-                float4 detailUv   : TEXCOORD2;
             };
 
             struct Varyings
@@ -609,16 +552,12 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
                 float4 tangentWS  : TEXCOORD1;
                 float2 uv         : TEXCOORD2;
                 float4 positionOS : TEXCOORD3;
-                float4 detailUv   : TEXCOORD4;
-                float3 microPosition : TEXCOORD5;
 
             };
 
             Varyings DepthNormalsVertex(Attributes input)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
-                SurfaceMorphFrame(input.positionOS.xyz, input.normalOS, input.tangentOS,
-                    input.morphPosition, input.morphNormal, _Time.y);
                 Varyings output = (Varyings)0;
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
                 if (OmniRadialUsesLogicalTransform())
@@ -643,8 +582,6 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
                 }
                 output.uv = input.uv;
                 output.positionOS = E2InvariantDepthPosition(input.positionOS.xyz);
-                output.detailUv = input.detailUv;
-                output.microPosition = input.microPosition;
                 return output;
             }
 
@@ -670,13 +607,6 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
                     normalTS, half3x3(tangentWS, bitangentWS, normalWS));
                 #endif
 
-                float detailRoughness, detailBlend;
-                normalWS = SurfaceDetailNormal(input.detailUv, normalWS, input.positionOS.xyz / input.positionOS.w,
-                    true, detailRoughness, detailBlend);
-                float microGrain;
-                normalWS = SurfaceMicroDetail(input.microPosition, normalWS,
-                    input.positionOS.xyz / input.positionOS.w, true, detailBlend,
-                    (uint)max(_SurfaceMicroSeed, 0), _SurfaceMicroStrength, microGrain);
                 outputColor = half4(normalWS * 0.5 + 0.5, 0);
                 outputDepth = E2InvariantFragmentDepth(
                     input.positionOS, input.positionCS.z);
@@ -684,10 +614,7 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
             ENDHLSL
         }
 
-        // ── Scene View 選択(Picking / SceneSelectionPass) ──
-        // シーンビューのクリック選択・選択アウトラインは「見えている位置」と同じ
-        // ワープ後座標で当たり判定する必要がある。無いと Unity のフォールバック描画が
-        // 実座標(ワープ前)で判定し、対数表示オブジェクトがクリックで選択できなくなる。
+        // ── Scene View 選択(Picking / SceneSelectionPass) ── 製品の RadialPickingPass.hlsl(可視描画と同じ camera-relative Radial 投影)。
         Pass
         {
             Name "ScenePickingPass"
@@ -697,13 +624,12 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 2.0
-            #pragma vertex SurfacePickingVert
+            #pragma target 4.5
+            #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingPickFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demos/PlanetSurface/Shaders/SurfaceMorph.hlsl"
-            #include "Assets/Omni/Demos/PlanetSurface/Shaders/SurfacePickingPass.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }
 
@@ -716,13 +642,12 @@ Shader "Omni/EarthToMoon/LunarSurfaceLit"
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 2.0
-            #pragma vertex SurfacePickingVert
+            #pragma target 4.5
+            #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingSelectionFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demos/PlanetSurface/Shaders/SurfaceMorph.hlsl"
-            #include "Assets/Omni/Demos/PlanetSurface/Shaders/SurfacePickingPass.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }
     }
