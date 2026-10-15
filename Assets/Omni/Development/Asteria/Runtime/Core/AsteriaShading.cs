@@ -397,8 +397,8 @@ namespace Omni.Asteria{
             Shader.SetGlobalTexture("_AsteriaCityLights",Texture2D.blackTexture);
             Shader.SetGlobalTexture("_AsteriaCityTiles",Texture2D.blackTexture);
             Shader.SetGlobalVector("_AsteriaCityTileInfo",new Vector4((float)AsteriaCityModel.TileSize,0,0,0));
-            // 地表 LOD のメッシュの間隔のおよその画素数（遠くで峡谷を浅くする割合を高さ源に合わせる）と、峡谷の回廊の幅
-            Shader.SetGlobalVector("_AsteriaCanyonBand",new Vector4((float)AsteriaPlanetSurface.Profile(Application.platform).TargetCellPixels,0,(float)this.layout.CanyonLandMargin,0));
+            // 地表の VG の地形のメッシュの間隔のおよその画素数（遠くで峡谷を浅くする割合を高さ源に合わせる）と、峡谷の回廊の幅
+            Shader.SetGlobalVector("_AsteriaCanyonBand",new Vector4(AsteriaPlanetSurface.TargetPixels,0,(float)this.layout.CanyonLandMargin,0));
         }
 
         /// <summary>

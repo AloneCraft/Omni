@@ -1068,7 +1068,7 @@ namespace Omni.Asteria.Tests{
 
         [Test]
         public void ShaderConstantsMatchTheCSharpSide(){
-            string text=File.ReadAllText("Assets/Development/Asteria/Shaders/Common/AsteriaBlackHole.hlsl");
+            string text=File.ReadAllText("Assets/Omni/Development/Asteria/Shaders/Common/AsteriaBlackHole.hlsl");
             double Constant(string name){
                 Match m=Regex.Match(text,@"static const float "+name+@"\s*=\s*([-0-9.eE+]+);");
                 Assert.That(m.Success,Is.True,"HLSL に "+name+" がありません");

@@ -21,11 +21,11 @@ Shader "Hidden/Omni/Asteria/AtmosphereComposite"
             #pragma target 4.5
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialScreenSpace.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialScreenSpace.hlsl"
 
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaAtmosphere.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaClouds.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaBlackHole.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaAtmosphere.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaClouds.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaBlackHole.hlsl"
             // 自転の回転（天体座標 → 空の慣性座標。AsteriaSky.hlsl と同じ global）
             float4x4 _AsteriaSkyRotation;
 
@@ -251,7 +251,7 @@ Shader "Hidden/Omni/Asteria/AtmosphereComposite"
             #pragma target 4.5
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaAtmosphere.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaAtmosphere.hlsl"
 
             // 空気遠近の froxel。カメラの視錐台を画面 32x32、奥行き 32 段に分け、各点までの散乱光と透過率を 1 フレームに 1 回だけ積分します。
             // 32 段は 256x128 のアトラスに 8x4 枚で並べます。奥行きの段 k の距離は 200km*((k+1)/32)^2 で、近いほど細かくなります。

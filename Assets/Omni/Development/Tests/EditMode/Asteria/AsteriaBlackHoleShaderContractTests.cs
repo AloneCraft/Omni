@@ -17,7 +17,7 @@ namespace Omni.Asteria.Tests{
     /// b_c（影の縁）に近い光線は微小な差で結果が大きく変わるので、放射と背景の方向は b − b_c が一定以上の画素だけを比べます。
     /// </summary>
     public sealed class AsteriaBlackHoleShaderContractTests{
-        internal const string ContractPath="Assets/Development/Tests/EditMode/Asteria/AsteriaBlackHoleContract.compute";
+        internal const string ContractPath="Assets/Omni/Development/Tests/EditMode/Asteria/AsteriaBlackHoleContract.compute";
         internal static readonly string[] VectorNames={
             "_AsteriaBlackHole0","_AsteriaBlackHole1","_AsteriaBlackHole2","_AsteriaBlackHole3",
             "_AsteriaBlackHoleLens","_AsteriaBlackHoleLens2","_AsteriaBlackHoleDeflection","_AsteriaBlackHoleChroma","_AsteriaBlackHoleChromaPhysical",

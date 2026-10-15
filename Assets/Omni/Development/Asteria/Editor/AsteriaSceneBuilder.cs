@@ -12,7 +12,7 @@ using L=Omni.Logical;
 
 namespace Omni.Asteria.Editor{
     /// <summary>
-    /// Assets/Development/Asteria/Asteria.unity を、役割 ID（AsteriaGeneratedRole）ごとの差分で生成・更新します（GUID を保持）。
+    /// Assets/Omni/Development/Asteria/Asteria.unity を、役割 ID（AsteriaGeneratedRole）ごとの差分で生成・更新します（GUID を保持）。
     /// AsteriaAutomation の build コマンドから呼ばれます。MenuItem は追加しません。
     /// 構成: LogicalWorld（原点 = 惑星アステリアの中心、AsteriaShading）の直下に Planet（AsteriaPlanetSurface）、衛星（AsteriaMoonSurface）、Rings（AsteriaRings）、
     /// Tether（AsteriaTether、イシュアの索と摺動子）、Main Camera（RadialCamera、AsteriaAtmosphere）。地表のパッチ・リングの区間・索は実行時に作ります（Scene には保存しない）。
@@ -20,9 +20,13 @@ namespace Omni.Asteria.Editor{
     /// 形はすべて実行時に生成するので、保存する資産は材質・LOD の定義と、共有の LOD が要求する 4×2 の空の基礎データだけです。
     /// </summary>
     public static class AsteriaSceneBuilder{
-        public const string Folder="Assets/Development/Asteria";
+        public const string Folder="Assets/Omni/Development/Asteria";
         public const string ScenePath=Folder+"/Asteria.unity";
         public const string SurfaceShaderPath=Folder+"/Shaders/AsteriaSurface.shader";
+        /// <summary>惑星と衛星の地形（VG）が使う .vgshader（SurfaceShaderPath の複製）。峡谷の段の通常のメッシュは SurfaceShaderPath のまま。</summary>
+        public const string TerrainShaderPath=Folder+"/Shaders/AsteriaTerrain.vgshader";
+        /// <summary>地形の Cell の pool と、1 camera あたりに描く Cell の上限（EarthToMoon と同じ。WebGPU は VG が上限に収まる数へ減らす）。</summary>
+        public const int TerrainPoolCapacity=2048,TerrainDrawSlots=1536;
         public const string SurfaceMaterialPath=Folder+"/Materials/AsteriaSurface.mat";
         public const string StructureShaderPath=Folder+"/Shaders/AsteriaStructure.shader";
         public const string CityMaterialPath=Folder+"/Materials/AsteriaOrbitalCity.mat";
@@ -96,16 +100,18 @@ namespace Omni.Asteria.Editor{
             var shading=worldObject.GetComponent<AsteriaShading>();if(shading==null){shading=worldObject.AddComponent<AsteriaShading>();}
             shading.Configure(worldAsset,planet.transform,Array.ConvertAll(moonPoses,m=>m.transform));EditorUtility.SetDirty(shading);
             PlanetSurfaceDefinition definition=SurfaceDefinition(SurfaceDefinitionPath,"Asteria",world.PlanetRadius,20,world.Seed);
-            Material material=SurfaceMaterial(SurfaceMaterialPath,"AsteriaSurface",0);
+            Material material=SurfaceMaterial(SurfaceMaterialPath,"AsteriaSurface",0,false,true);
             for(int i=0;i<moons.Length;i++){
                 AsteriaMoon moon=moons[i];
                 // 最大階層: 頂点間隔が約 1 m になる階層（イシュア 16、ノクティス 15）
                 int level=(int)Math.Ceiling(Math.Log(moon.Radius*Math.PI/2/16/1.0,2));
                 PlanetSurfaceDefinition moonDefinition=SurfaceDefinition(Folder+"/Configuration/Asteria"+moon.Name+".asset",moon.Name,moon.Radius,Math.Min(level,20),world.Seed^(uint)moon.Body);
-                Material moonMaterial=SurfaceMaterial(Folder+"/Materials/Asteria"+moon.Name+".mat","Asteria"+moon.Name,moon.Body);
+                Material moonMaterial=SurfaceMaterial(Folder+"/Materials/Asteria"+moon.Name+".mat","Asteria"+moon.Name,moon.Body,false,true);
+                AddTerrainComponents(moonPoses[i].gameObject);
                 var moonSurface=moonPoses[i].GetComponent<AsteriaMoonSurface>();if(moonSurface==null){moonSurface=moonPoses[i].gameObject.AddComponent<AsteriaMoonSurface>();}
                 moonSurface.Configure(moonDefinition,moonMaterial,cameraPose,shading,moon.Body);EditorUtility.SetDirty(moonSurface);
             }
+            AddTerrainComponents(planet.gameObject);
             var surface=planet.GetComponent<AsteriaPlanetSurface>();if(surface==null){surface=planet.gameObject.AddComponent<AsteriaPlanetSurface>();}
             surface.Configure(definition,material,cameraPose,shading);EditorUtility.SetDirty(surface);
             L.Transform ringsPose=Child(worldObject.transform,"Rings",L.Vector3.Zero,L.Quaternion.Identity);
@@ -240,18 +246,31 @@ namespace Omni.Asteria.Editor{
             return definition;
         }
 
-        /// <summary>地表の材質（AsteriaSurface）。_AsteriaBody.x が天体の番号（0 = 惑星、1.. = 衛星）。</summary>
-        private static Material SurfaceMaterial(string path,string name,int body,bool terrace=false){
-            Shader shader=Load<Shader>(SurfaceShaderPath);
+        /// <summary>
+        /// 地表の材質（AsteriaSurface）。_AsteriaBody.x が天体の番号（0 = 惑星、1.. = 衛星）。terrain が true なら VG の地形用（.vgshader）、
+        /// false なら通常のメッシュ用（峡谷の段）。
+        /// </summary>
+        private static Material SurfaceMaterial(string path,string name,int body,bool terrace=false,bool terrain=false){
+            Shader shader=Load<Shader>(terrain?TerrainShaderPath:SurfaceShaderPath);
             var material=AssetDatabase.LoadAssetAtPath<Material>(path);
             if(material==null){material=new Material(shader){name=name};AssetDatabase.CreateAsset(material,path);}
             if(material.shader!=shader){material.shader=shader;}
-            material.SetFloat("_SurfaceMorphEnabled",1);
             // y = 1 は峡谷の近景の段のメッシュ（AsteriaCanyon。メッシュの法線で照らす）
             material.SetVector("_AsteriaBody",new Vector4(body,terrace?1:0,0,0));
             material.enableInstancing=false;
             EditorUtility.SetDirty(material);
             return material;
+        }
+
+        /// <summary>VG の地形の部品（PlanetHeightTerrainSource・OmniPlanetPlacement）を足し、pool を設定します。</summary>
+        private static void AddTerrainComponents(GameObject target){
+            var source=target.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();
+            if(source==null){source=target.AddComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();}
+            if(target.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>()==null){target.AddComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>();}
+            var so=new SerializedObject(source);
+            so.FindProperty("poolCapacity").intValue=TerrainPoolCapacity;
+            so.FindProperty("maximumDrawSlots").intValue=TerrainDrawSlots;
+            so.ApplyModifiedPropertiesWithoutUndo();EditorUtility.SetDirty(source);
         }
 
         /// <summary>空（AsteriaSky、スカイボックス）。</summary>
@@ -288,8 +307,7 @@ namespace Omni.Asteria.Editor{
             data.SetRenderer(0);data.renderPostProcessing=true;data.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             data.requiresColorOption=CameraOverrideOption.UsePipelineSettings;data.requiresDepthOption=CameraOverrideOption.UsePipelineSettings;
             RadialCamera radial=g.GetComponent<RadialCamera>();if(radial==null){radial=g.AddComponent<RadialCamera>();}
-            // SolarSystem・EarthToMoon・CosmicScale と同じ設定（ThresholdLinearLog、線形半径 100 m、論理 near 3 cm）。far は上限（恒星系の外縁まで見るため）。
-            radial.mode=RadialMode.ThresholdLinearLog;radial.linearRadius=100;radial.octaveStep=20;radial.autoRadialScale=true;
+            // SolarSystem・EarthToMoon・CosmicScale と同じ設定（Radial は製品の写像 Smooth Log、論理 near 3 cm）。far は上限（恒星系の外縁まで見るため）。
             radial.nearClip=L.ScalarField.FromString("0.03");radial.farClip=L.Scalar.MaxValue;
             if(g.GetComponent<AudioListener>()==null){g.AddComponent<AudioListener>();}
             EditorUtility.SetDirty(camera);EditorUtility.SetDirty(data);EditorUtility.SetDirty(radial);

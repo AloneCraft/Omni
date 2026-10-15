@@ -8,7 +8,7 @@
 #ifndef ASTERIA_LIGHTING_INCLUDED
 #define ASTERIA_LIGHTING_INCLUDED
 
-#include "Assets/Development/Asteria/Shaders/Common/AsteriaAtmosphere.hlsl"
+#include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaAtmosphere.hlsl"
 
 // 名所の灯り（x = 金の縁の灯り、y = 窓の灯り。AsteriaShading が書く。エンディングで物語が変える）。都市の窓（近景と遠景）も y を掛けます。
 // z = 人工の灯り全体（窓・街路と線の灯り・照らし上げ・金の縁・地表の発光）の倍率。目の順応の補償 2^(−補償 × EV)（AsteriaAdaptationSettings.LightsCompensation）で、

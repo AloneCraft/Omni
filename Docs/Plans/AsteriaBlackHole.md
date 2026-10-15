@@ -418,7 +418,7 @@ f/M と熱を一定にすると、距離を Rs で測った値（78.32 Rs）と�
 
 §13 の「空に見えるブラックホール」を空のシェーダー（`AsteriaSky`）へ実装した。ここは実装の範囲・方式・換算・検証の事実と、未確認の点を書く（§1〜§16 は設計）。**§17 の数値は、いまの実装の定数（質量 9×10⁹ 太陽質量、観測者 78.322 Rs、円盤の像の視直径 28.65°、既定の f = 4.5×10⁻⁷、照明の 1 = 主星 198.86 W/m²）での値**で、§1〜§16 の前提と同じ。
 
-実装は `Assets/Development/Asteria/Runtime/Sky/`（表と値の受け渡し。`AsteriaBlackHolePhysics.cs` が F・T_peak・画素値の倍率、`AsteriaBlackHoleColor.cs` が色の表と可視の帯の定数、`AsteriaBlackHoleLight.cs` が地面を照らす光）、`Shaders/Common/AsteriaBlackHole.hlsl`（像）、`AsteriaSky.hlsl`（スカイボックスへの組み込み）、`Shaders/AsteriaAtmosphereComposite.shader`（大気の中から見た空の合成。17.2）、`Runtime/Core/AsteriaShading.cs`（global の値）、`Editor/AsteriaAutomation.cs`（`bh:` コマンド）、試験 `Assets/Development/Tests/EditMode/Asteria/` の `AsteriaBlackHoleTests.cs`（Unity なしで動く数値の試験）・`AsteriaBlackHoleReference.cs`（像の式の CPU 版。試験専用）・`AsteriaBlackHoleShaderContractTests.cs` と `AsteriaBlackHoleContract.compute`（GPU で HLSL を評価して基準モデルと比べる契約試験）。Python の基準実装と画像はローカル専用の `仕様/Asteria/blackhole/`（git の外）。
+実装は `Assets/Omni/Development/Asteria/Runtime/Sky/`（表と値の受け渡し。`AsteriaBlackHolePhysics.cs` が F・T_peak・画素値の倍率、`AsteriaBlackHoleColor.cs` が色の表と可視の帯の定数、`AsteriaBlackHoleLight.cs` が地面を照らす光）、`Shaders/Common/AsteriaBlackHole.hlsl`（像）、`AsteriaSky.hlsl`（スカイボックスへの組み込み）、`Shaders/AsteriaAtmosphereComposite.shader`（大気の中から見た空の合成。17.2）、`Runtime/Core/AsteriaShading.cs`（global の値）、`Editor/AsteriaAutomation.cs`（`bh:` コマンド）、試験 `Assets/Omni/Development/Tests/EditMode/Asteria/` の `AsteriaBlackHoleTests.cs`（Unity なしで動く数値の試験）・`AsteriaBlackHoleReference.cs`（像の式の CPU 版。試験専用）・`AsteriaBlackHoleShaderContractTests.cs` と `AsteriaBlackHoleContract.compute`（GPU で HLSL を評価して基準モデルと比べる契約試験）。Python の基準実装と画像はローカル専用の `仕様/Asteria/blackhole/`（git の外）。
 
 ### 17.1 実装した範囲と、単純化した点
 

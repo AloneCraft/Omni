@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: AsteriaNoctis
-  m_Shader: {fileID: 4800000, guid: 04bb6e1ff416765469dacc84c0155748, type: 3}
+  m_Shader: {fileID: -8512187303908658807, guid: f5e5e353b3a94566a4af87b4b9c7d098, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

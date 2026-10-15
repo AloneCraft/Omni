@@ -245,6 +245,9 @@ namespace Omni.Asteria.Editor{
             EditorSceneManager.OpenScene(AsteriaSceneBuilder.ScenePath,OpenSceneMode.Single);
         }
 
+        /// <summary>地形が落ち着いた状態が続くべき秒数(撮影の収束の判定)。</summary>
+        private const double ShotStableSeconds=2;
+
         private static string Status(){
             var b=new StringBuilder();
             b.AppendLine("project="+Path.GetFullPath("."));
@@ -253,10 +256,10 @@ namespace Omni.Asteria.Editor{
             b.AppendLine("time="+DateTime.Now.ToString("HH:mm:ss",CultureInfo.InvariantCulture));
             if(EditorApplication.isPlaying){
                 AsteriaPlanetSurface surface=UnityEngine.Object.FindAnyObjectByType<AsteriaPlanetSurface>();
-                if(surface!=null&&surface.Lod!=null){
+                if(surface!=null&&surface.Terrain!=null){
                     var d=surface.Diagnostics;
-                    b.AppendLine(FormattableString.Invariant($"lod leaves={d.LeafCount} renderers={d.RendererCount} level={d.DeepestLevel}/{d.DesiredLevel} altitude={d.ViewerAltitudeMeters:R} stage={surface.Lod.LastTerrainWorkStage} memoryOk={surface.Lod.SurfaceMemoryWithinBudget}"));
-                }else{b.AppendLine("lod=none");}
+                    b.AppendLine(FormattableString.Invariant($"vg cells={d.DrawnCells} level={d.DeepestLevel} notReady={d.NotReadyCells} inFlight={d.CellsInFlight} settled={d.IsSettled}"));
+                }else{b.AppendLine("vg=none");}
                 b.AppendLine("BRG="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+" residents="+Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount);
                 AsteriaCanyon canyon=UnityEngine.Object.FindAnyObjectByType<AsteriaCanyon>();
                 if(canyon!=null){b.AppendLine(FormattableString.Invariant($"canyon segments={canyon.SegmentCount} pending={canyon.PendingCount} vertices={canyon.VertexCount} lastBuildMs={canyon.LastBuildMilliseconds:0.0}"));}
@@ -320,15 +323,15 @@ namespace Omni.Asteria.Editor{
             return camera;
         }
 
-        /// <summary>撮影の基準の天体の地表の LOD と、その中心（惑星の中心からの位置、m）と半径（m）。</summary>
-        private static Omni.PlanetSurface.PlanetSurfaceLod BodySurface(int body,out double cx,out double cy,out double cz,out double radius){
+        /// <summary>撮影の基準の天体の地形（VG）の診断値と、その中心（惑星の中心からの位置、m）と半径（m）。</summary>
+        private static AsteriaTerrainDiagnostics BodySurface(int body,out double cx,out double cy,out double cz,out double radius){
             AsteriaShading shading=UnityEngine.Object.FindAnyObjectByType<AsteriaShading>();
             if(shading==null){throw new InvalidOperationException("AsteriaShading がありません。");}
             cx=cy=cz=0;
             if(body==0){
                 AsteriaPlanetSurface planet=UnityEngine.Object.FindAnyObjectByType<AsteriaPlanetSurface>();
                 radius=shading.World.PlanetRadius;
-                return planet!=null?planet.Lod:null;
+                return planet!=null?planet.Diagnostics:default;
             }
             AsteriaMoon[] moons=AsteriaMoon.Read(shading.World);
             if(body<1||body>moons.Length){throw new ArgumentOutOfRangeException(nameof(body),"天体の番号が寸法表にありません: "+body);}
@@ -338,7 +341,7 @@ namespace Omni.Asteria.Editor{
                 AsteriaPlanetSurface planet=UnityEngine.Object.FindAnyObjectByType<AsteriaPlanetSurface>();
                 if(planet==null||!AsteriaMath.TryGetWorldPosition(moon.transform,out L.Position3 m)||!AsteriaMath.TryGetWorldPosition(planet.transform,out L.Position3 o)||
                    !AsteriaMath.TryDifference(m,o,out cx,out cy,out cz)){throw new InvalidOperationException("衛星の位置を求められません。");}
-                return moon.Lod;
+                return moon.Diagnostics;
             }
             throw new InvalidOperationException("衛星 "+body+" の AsteriaMoonSurface がありません。");
         }
@@ -421,22 +424,21 @@ namespace Omni.Asteria.Editor{
                     return;
                 }
                 // 収束の判定（EarthToMoon と同じ）: 必要な階層に達して作業がない、または葉の数が 5 秒変わらない状態が 2 秒続く。
-                Omni.PlanetSurface.PlanetSurfaceLod surface=BodySurface(job.Current.Body,out _,out _,out _,out _);
-                if(surface==null){throw new InvalidOperationException("天体 "+job.Current.Body+" の地表の LOD がありません。");}
-                var d=surface.Diagnostics;
-                if(d.LeafCount!=job.LastLeaves){job.LastLeaves=d.LeafCount;job.LeavesSince=now;}
-                bool idle=d.DesiredLevel>0&&d.DeepestLevel>=d.DesiredLevel&&surface.LastTerrainWorkStage=="idle";
+                AsteriaTerrainDiagnostics d=BodySurface(job.Current.Body,out _,out _,out _,out _);
+                // 地形(VG)は選ばれた Cell がすべて描けて、作っている Cell が無い状態が 5 秒続けば収束とみなす。
+                if(d.DrawnCells!=job.LastLeaves){job.LastLeaves=d.DrawnCells;job.LeavesSince=now;}
+                bool idle=d.IsSettled&&now-job.LeavesSince>=ShotStableSeconds;
                 // 峡谷・レイヤードシティ・都市の近景の区画と、中央都市区の粗い計画も作り終えるまで待つ
                 AsteriaCanyon canyon=UnityEngine.Object.FindAnyObjectByType<AsteriaCanyon>();
                 AsteriaLayeredCity layered=UnityEngine.Object.FindAnyObjectByType<AsteriaLayeredCity>();
                 AsteriaCity city=UnityEngine.Object.FindAnyObjectByType<AsteriaCity>();
                 bool canyonReady=(canyon==null||canyon.PendingCount==0)&&(layered==null||layered.PendingCount==0)&&(city==null||city.PendingCount==0&&city.RegionProgress>=1);
-                bool ready=(idle||now-job.LeavesSince>=5)&&canyonReady&&now-job.Placed>=2;
+                bool ready=idle&&canyonReady&&now-job.Placed>=2;
                 if(!ready){job.ReadySince=-1;}else if(job.ReadySince<0){job.ReadySince=now;}
                 bool expired=now-job.Placed>ShotDeadlineSeconds;
                 if(!expired&&(job.ReadySince<0||now-job.ReadySince<2)){return;}
                 OverrideBudget(job.Current.Body,null);
-                string lod=FormattableString.Invariant($"settled={!expired} waited={now-job.Placed:0}s level={d.DeepestLevel}/{d.DesiredLevel} leaves={d.LeafCount} renderers={d.RendererCount} stage={surface.LastTerrainWorkStage}");
+                string lod=FormattableString.Invariant($"settled={!expired} waited={now-job.Placed:0}s level={d.DeepestLevel} cells={d.DrawnCells} notReady={d.NotReadyCells}");
                 job.Report.AppendLine(Capture(job,job.Current,lod));
                 job.Current=null;
             }catch(Exception e){

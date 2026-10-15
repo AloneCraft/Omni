@@ -3,7 +3,7 @@ using Omni.PlanetSurface;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// 衛星の地形の高さ（基準半径からのメートル）。PlanetSurfaceLod へ渡し、描画と接地が同じ正本を使います。
+    /// 衛星の地形の高さ（基準半径からのメートル）。VG の地形（AsteriaTerrainHeightProvider）へ渡し、描画と接地が同じ正本を使います。
     /// 規則は AsteriaMoonTerrain（地表のシェーダー AsteriaMoonShading.hlsl と同じ式）。細かい形はメッシュの間隔より小さいとき均します（帯域制限）。
     /// 方向は衛星の中心からの単位ベクトル（天体座標）。
     /// </summary>

@@ -13,7 +13,7 @@ namespace Omni.Asteria.Tests{
     /// 番号・種類・型は完全一致、位置・長さ・高さは 1e-6 m 以内。
     /// </summary>
     public sealed class AsteriaCityPlanTests{
-        private const string FixturePath="Assets/Development/Tests/EditMode/Asteria/Fixtures/AsteriaCityReference.json";
+        private const string FixturePath="Assets/Omni/Development/Tests/EditMode/Asteria/Fixtures/AsteriaCityReference.json";
         private Dictionary<string,object> fixture;
         private AsteriaCityEnvironment env;
         private AsteriaCitySkeleton skeleton;
@@ -572,7 +572,7 @@ namespace Omni.Asteria.Tests{
             }
         }
 
-        private const string ShaderDirectory="Assets/Development/Asteria/Shaders/Common/";
+        private const string ShaderDirectory="Assets/Omni/Development/Asteria/Shaders/Common/";
 
         /// <summary>コメントを取り、空白の並びを 1 つの空白にして前後を削る（Tools/Generate-AsteriaCityDetailMirror.py の normalize と同じ）。</summary>
         private static string NormalizeShader(string text){

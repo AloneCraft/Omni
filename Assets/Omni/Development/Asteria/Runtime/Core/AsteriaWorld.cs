@@ -89,7 +89,7 @@ namespace Omni.Asteria{
     /// </summary>
     public sealed class AsteriaWorld{
         /// <summary>寸法表の資産のパス（Editor の組み立てとテストが読みます）。</summary>
-        public const string AssetPath="Assets/Development/Asteria/Data/AsteriaWorld.json";
+        public const string AssetPath="Assets/Omni/Development/Asteria/Data/AsteriaWorld.json";
 
         /// <summary>根の節。</summary>
         public AsteriaNode Root{get;}

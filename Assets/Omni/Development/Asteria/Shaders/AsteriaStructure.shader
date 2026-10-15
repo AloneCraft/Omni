@@ -54,11 +54,11 @@ Shader "Omni/Asteria/AsteriaStructure"
             #define ASTERIA_PASS_FORWARD
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaCommon.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaPatterns.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaStructurePass.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaCommon.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaPatterns.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaStructurePass.hlsl"
             ENDHLSL
         }
         Pass
@@ -75,10 +75,10 @@ Shader "Omni/Asteria/AsteriaStructure"
             #define ASTERIA_PASS_DEPTH_ONLY
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaCommon.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaStructurePass.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaCommon.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaStructurePass.hlsl"
             ENDHLSL
         }
         Pass
@@ -94,10 +94,10 @@ Shader "Omni/Asteria/AsteriaStructure"
             #define ASTERIA_PASS_DEPTH_NORMALS
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaCommon.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaStructurePass.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaCommon.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaStructurePass.hlsl"
             ENDHLSL
         }
 
@@ -115,8 +115,8 @@ Shader "Omni/Asteria/AsteriaStructure"
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingPickFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }
         Pass
@@ -132,8 +132,8 @@ Shader "Omni/Asteria/AsteriaStructure"
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingSelectionFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }
     }

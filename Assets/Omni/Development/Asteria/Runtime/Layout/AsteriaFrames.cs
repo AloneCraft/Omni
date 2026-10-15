@@ -1,7 +1,7 @@
 namespace Omni.Asteria{
     /// <summary>
     /// Asteria の座標の約束。
-    /// 天体座標（PlanetSurfaceLod と同じ、= Asteria の Logical 世界の軸。惑星は原点で回転させない）: +X 東経 90°、+Y 経度 0°、+Z 北極。
+    /// 天体座標（PlanetSurface の天体座標と同じ、= Asteria の Logical 世界の軸。惑星は原点で回転させない）: +X 東経 90°、+Y 経度 0°、+Z 北極。
     /// 配置の座標（AsteriaLayout・Python の基準実装・HLSL の AsteriaLayout.hlsl）: +X 経度 0°、+Y 東経 90°、+Z 北極。
     /// 変換はこのクラスと HLSL の AsteriaBodyToLayout だけで行います。
     /// </summary>

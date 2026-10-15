@@ -5,8 +5,8 @@
 #ifndef ASTERIA_SURFACE_SHADING_INCLUDED
 #define ASTERIA_SURFACE_SHADING_INCLUDED
 
-#include "Assets/Development/Asteria/Shaders/Common/AsteriaLighting.hlsl"
-#include "Assets/Development/Asteria/Shaders/Common/AsteriaCityPlan.hlsl"
+#include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaLighting.hlsl"
+#include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaCityPlan.hlsl"
 
 // 都市の地面の色。区ごとに色を変えると区の格子がタイルのように見えるので、色合いと明るさは区の格子に沿わない
 // なめらかなノイズ（約 160 km と 40 km）だけで変え、細かい明暗は街区（L11）と敷地（L14）に任せます。

@@ -5,7 +5,6 @@ Shader "Omni/Asteria/AsteriaSurface"
 {
     Properties
     {
-        [HideInInspector] _SurfaceMorphEnabled("Surface Morph Enabled", Float) = 1
         _AsteriaBody("Body (0 Asteria, 1 Ishua, 2 Noctis)", Vector) = (0, 0, 0, 0)
         // Radial ワープ用プロパティ(MaterialPropertyBlock で上書きされる)。宣言が無いと上書きが静かに無視されます。
         [HideInInspector] _RadialGlobal_RadialScale("_RadialGlobal_RadialScale", Float) = 1
@@ -54,15 +53,14 @@ Shader "Omni/Asteria/AsteriaSurface"
             #define ASTERIA_PASS_FORWARD
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaCommon.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaLayout.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaPatterns.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaSurfaceShading.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaMoonShading.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaSurfacePass.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaCommon.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaLayout.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaPatterns.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaSurfaceShading.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaMoonShading.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaSurfacePass.hlsl"
             ENDHLSL
         }
         Pass
@@ -79,11 +77,10 @@ Shader "Omni/Asteria/AsteriaSurface"
             #define ASTERIA_PASS_DEPTH_ONLY
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaCommon.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaSurfacePass.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaCommon.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaSurfacePass.hlsl"
             ENDHLSL
         }
         Pass
@@ -99,15 +96,15 @@ Shader "Omni/Asteria/AsteriaSurface"
             #define ASTERIA_PASS_DEPTH_NORMALS
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaCommon.hlsl"
-            #include "Assets/Development/Asteria/Shaders/Common/AsteriaSurfacePass.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaCommon.hlsl"
+            #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaSurfacePass.hlsl"
             ENDHLSL
         }
 
         // Scene View の選択（Picking / SceneSelectionPass）。共有の PlanetSurface の選択処理（補間後の位置で判定）を使います。
+        // ── Scene View 選択(Picking / SceneSelectionPass) ── 製品の RadialPickingPass.hlsl(可視描画と同じ camera-relative Radial 投影)。
         Pass
         {
             Name "ScenePickingPass"
@@ -118,14 +115,14 @@ Shader "Omni/Asteria/AsteriaSurface"
 
             HLSLPROGRAM
             #pragma target 4.5
-            #pragma vertex SurfacePickingVert
+            #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingPickFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
-            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfacePickingPass.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }
+
         Pass
         {
             Name "SceneSelectionPass"
@@ -136,12 +133,11 @@ Shader "Omni/Asteria/AsteriaSurface"
 
             HLSLPROGRAM
             #pragma target 4.5
-            #pragma vertex SurfacePickingVert
+            #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingSelectionFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfaceMorph.hlsl"
-            #include "Assets/Omni/Demo/PlanetSurface/Shaders/SurfacePickingPass.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }
     }

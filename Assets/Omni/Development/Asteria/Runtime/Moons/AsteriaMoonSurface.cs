@@ -2,41 +2,46 @@ using System;
 using System.Collections.Generic;
 using Omni.PlanetSurface;
 using UnityEngine;
+using global::VirtualGeometry.World;
 using L=Omni.Logical;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// Asteria.unity の衛星（Ishua、Noctis。衛星の中心の Logical Transform、回転なし）に付き、地表を共有の PlanetSurfaceLod で表示します。
-    /// 高さは AsteriaMoonHeightSource、表示は AsteriaSurface シェーダー（材質の _AsteriaBody で衛星の見た目に切り替わる）。
+    /// Asteria.unity の衛星（Ishua、Noctis。衛星の中心の Logical Transform、回転なし）に付き、地表を VG（Virtual Geometry）の地形（同じ衛星の
+    /// PlanetHeightTerrainSource）で表示します。高さは AsteriaMoonHeightSource、表示は AsteriaSurface シェーダー（.vgshader。材質の _AsteriaBody で衛星の見た目に切り替わる）。
     /// 衛星の位置は AsteriaSceneBuilder が元期の軌道の位置に置きます（物語の時刻での移動は M5）。
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(L.Transform))]
     public sealed class AsteriaMoonSurface:MonoBehaviour,Omni.BatchRendering.IRadialBatchMaterialDependencyProvider{
+        /// <summary>VG の Cell の最大階層（衛星は惑星より小さいので、頂点の間隔が 1 mm 台になる前に止める）。</summary>
+        public const int MaximumLevel=22;
+        public const float TargetPixels=4f;
+        public const float DefaultBuildMilliseconds=4f;
         [SerializeField]private PlanetSurfaceDefinition m_Definition;
         [SerializeField]private Material m_Material;
         [SerializeField]private L.Transform m_Viewer;
         [SerializeField]private AsteriaShading m_Shading;
         /// <summary>天体の番号（寸法表の moons の順に 1, 2, …）。</summary>
         [SerializeField]private int m_Body=1;
-        private PlanetSurfaceLod m_Lod;
+        private PlanetHeightTerrainSource m_Terrain;
         private AsteriaMoonHeightSource m_HeightSource;
-        private SurfaceQualityProfile m_Profile;
-        private double m_DefaultUpdateBudget;
+        private double? m_BudgetOverride;
+        private string m_ReportedReason;
+        private int m_IdleFrames;
 
-        /// <summary>LOD の状態（撮影の待ちと受入の記録に使います）。</summary>
-        public PlanetSurfaceDiagnostics Diagnostics=>this.m_Lod!=null?this.m_Lod.Diagnostics:default;
-        /// <summary>地表の LOD（Start より前は null）。</summary>
-        public PlanetSurfaceLod Lod=>this.m_Lod;
+        /// <summary>VG の地形の状態（撮影の待ちと受入の記録に使います）。</summary>
+        public AsteriaTerrainDiagnostics Diagnostics=>AsteriaTerrainDiagnostics.Read(this.m_Terrain);
+        /// <summary>地表の Cell を作る供給元（Start より前は null）。</summary>
+        public PlanetHeightTerrainSource Terrain=>this.m_Terrain;
         public int Body=>this.m_Body;
 
-        /// <summary>撮影の待機中だけ、1 フレームあたりの更新予算（ミリ秒）を上げ、補間なしで細分化を重ねます。null で既定値に戻します。</summary>
+        /// <summary>撮影の待機中だけ、Cell を作る 1 フレームの予算（ミリ秒）を上げます。null で既定値に戻します。</summary>
         public void OverrideUpdateBudget(double? milliseconds){
-            if(this.m_Profile==null||this.m_Lod==null){return;}
-            double value=milliseconds??this.m_DefaultUpdateBudget;
+            double value=milliseconds??DefaultBuildMilliseconds;
             if(!double.IsFinite(value)||value<=0){throw new ArgumentOutOfRangeException(nameof(milliseconds));}
-            this.m_Profile.UpdateBudgetMilliseconds=value;
-            this.m_Lod.FastRefinement=milliseconds.HasValue;
+            this.m_BudgetOverride=milliseconds;
+            if(this.m_Terrain!=null){this.m_Terrain.BuildMillisecondsPerFrame=(float)value;}
         }
 
         /// <summary>AsteriaSceneBuilder から参照を設定します。</summary>
@@ -49,9 +54,8 @@ namespace Omni.Asteria{
             this.m_HeightSource=null;
         }
 
-        /// <summary>実行時に生成するパッチの材質を、ビルド時の BRG 依存収集へ知らせます。</summary>
+        /// <summary>VG の地形の材質（.vgshader）は Scene BRG の変換の対象ではないので、公開しません。</summary>
         public void CollectBatchMaterialDependencies(List<Material> destination){
-            if(this.m_Material!=null){destination.Add(this.m_Material);}
         }
 
         private void Start(){
@@ -66,24 +70,27 @@ namespace Omni.Asteria{
                 this.enabled=false;
                 return;
             }
+            this.m_Terrain=this.GetComponent<PlanetHeightTerrainSource>();
+            if(this.m_Terrain==null||this.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>()==null){
+                Debug.LogError("[Asteria] PlanetHeightTerrainSource と OmniPlanetPlacement が衛星にありません。AsteriaSceneBuilder を実行してください。");
+                this.enabled=false;
+                return;
+            }
             this.m_HeightSource=new AsteriaMoonHeightSource(new AsteriaMoonTerrain(moons[this.m_Body-1],this.m_Shading.World.Seed));
-            this.m_Lod=this.GetComponent<PlanetSurfaceLod>();
-            if(this.m_Lod==null){this.m_Lod=this.gameObject.AddComponent<PlanetSurfaceLod>();}
-            // 登録解除したパッチの破棄を遅らせ、Scene BRG の Fatal Fault を避けます（PlanetSurfaceLod.DeferRendererDestruction、opt-in）。
-            this.m_Lod.DeferRendererDestruction=true;
-            this.m_Profile=Profile(Application.platform);
-            this.m_DefaultUpdateBudget=this.m_Profile.UpdateBudgetMilliseconds;
-            this.m_Lod.Initialize(this.m_Definition,this.m_Material,this.m_Viewer,this.m_HeightSource,Array.Empty<MeshRenderer>(),null,false,this.m_Profile,null,0);
+            this.m_Terrain.Material=this.m_Material;
+            this.m_Terrain.BuildMillisecondsPerFrame=this.m_BudgetOverride.HasValue?(float)this.m_BudgetOverride.Value:DefaultBuildMilliseconds;
+            this.m_Terrain.Configure(new AsteriaTerrainHeightProvider(this.m_HeightSource),(float)this.m_Definition.RadiusMeters,MaximumLevel,TargetPixels);
         }
 
-        /// <summary>衛星の地表 LOD の予算（惑星より小さい。低空の通過は M4 で見直す）。岩は使いません。</summary>
-        public static SurfaceQualityProfile Profile(RuntimePlatform platform){
-            SurfaceQualityProfile profile=platform==RuntimePlatform.WebGLPlayer?SurfaceQualityProfile.WebGpu():SurfaceQualityProfile.Windows();
-            profile.MaximumVisiblePatches=1024;
-            profile.CpuBudgetBytes=128L*1024*1024;
-            profile.GpuBudgetBytes=Math.Max(profile.GpuBudgetBytes,128L*1024*1024);
-            profile.MaximumVisibleRocks=0;
-            return profile;
+        private void Update(){
+            if(this.m_Terrain==null){return;}
+            string reason=this.m_Terrain.LastError;
+            Camera camera=Camera.main;
+            if(string.IsNullOrEmpty(reason)&&camera!=null){reason=this.m_Terrain.UnsupportedReason(camera);}
+            if(string.IsNullOrEmpty(reason)&&this.m_Terrain.UsedSlots==0&&++this.m_IdleFrames==300){reason="Cell が一度も選ばれません。使っている Renderer に VG の描画 Feature（Virtual Geometry）があるか確認してください。";}
+            if(string.IsNullOrEmpty(reason)||reason==this.m_ReportedReason){return;}
+            this.m_ReportedReason=reason;
+            Debug.LogWarning("[AsteriaMoon] VG: "+reason,this);
         }
     }
 }

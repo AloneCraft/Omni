@@ -69,8 +69,8 @@ AsteriaStructureVaryings AsteriaStructureVertex(AsteriaStructureAttributes input
 }
 
 #if defined(ASTERIA_PASS_FORWARD)
-#include "Assets/Development/Asteria/Shaders/Common/AsteriaLighting.hlsl"
-#include "Assets/Development/Asteria/Shaders/Common/AsteriaCityPlan.hlsl"
+#include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaLighting.hlsl"
+#include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaCityPlan.hlsl"
 
 uint AsteriaStructurePcg(uint v)
 {

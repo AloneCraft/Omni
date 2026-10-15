@@ -1,8 +1,8 @@
-// AsteriaSurface（惑星と衛星の地表、PlanetSurfaceLod のパッチ）の頂点・フラグメントの共通部。
-// 使う側は Core.hlsl → RadialInject.hlsl → SurfaceMorph.hlsl → AsteriaDepthInvariance.hlsl → AsteriaCommon.hlsl →
+// AsteriaSurface（惑星と衛星の地表、VG の地形）の頂点・フラグメントの共通部。
+// 使う側は Core.hlsl → RadialInject.hlsl → AsteriaDepthInvariance.hlsl → AsteriaCommon.hlsl →
 // （ForwardLit だけ AsteriaLayout.hlsl → AsteriaPatterns.hlsl → AsteriaSurfaceShading.hlsl → AsteriaMoonShading.hlsl）→ このファイルの順に読みます。
 // パスは ASTERIA_PASS_FORWARD / ASTERIA_PASS_DEPTH_ONLY / ASTERIA_PASS_DEPTH_NORMALS のどれかを define します。
-// 深度を書く 3 つのパスは、分割・統合の補間も含めて同じ precise の式で位置とクリップ座標と SV_Depth を求めます（Depth Priming の穴を防ぐ）。
+// 深度を書く 3 つのパスは、同じ precise の式で位置とクリップ座標と SV_Depth を求めます（Depth Priming の穴を防ぐ）。
 // 頂点関数は 1 引数、構造体は UNITY_VERTEX_INPUT_INSTANCE_ID を持ちます（BRG の sidecar 生成の条件）。
 #ifndef ASTERIA_SURFACE_PASS_INCLUDED
 #define ASTERIA_SURFACE_PASS_INCLUDED
@@ -18,8 +18,6 @@ struct AsteriaSurfaceAttributes
     float4 positionOS : POSITION;
     float3 normalOS   : NORMAL;
     float4 tangentOS  : TANGENT;
-    float4 morphPosition : TEXCOORD3;
-    float4 morphNormal   : TEXCOORD4;
 };
 
 struct AsteriaSurfaceVaryings
@@ -30,20 +28,13 @@ struct AsteriaSurfaceVaryings
     float3 normalWS   : TEXCOORD1;
 };
 
-// 分割・統合の補間後の位置（全パスで同じ式。precise で演算の並べ替えを禁じる）。
-float3 AsteriaMorphedPosition(float3 position, float4 delta, float signedDuration)
-{
-    precise float3 result = SurfaceMorphPosition(position, delta, signedDuration, _Time.y);
-    return result;
-}
-
 AsteriaSurfaceVaryings AsteriaSurfaceVertex(AsteriaSurfaceAttributes input)
 {
     UNITY_SETUP_INSTANCE_ID(input);
     AsteriaSurfaceVaryings output = (AsteriaSurfaceVaryings)0;
     UNITY_TRANSFER_INSTANCE_ID(input, output);
-    float3 positionOS = AsteriaMorphedPosition(input.positionOS.xyz, input.morphPosition, input.morphNormal.w);
-    float3 normalOS = normalize(input.normalOS + input.morphNormal.xyz * SurfaceParentWeight(_Time.y, input.morphPosition.w, input.morphNormal.w));
+    float3 positionOS = input.positionOS.xyz;
+    float3 normalOS = normalize(input.normalOS);
     if (OmniRadialUsesLogicalTransform())
     {
         output.positionCS = AsteriaInvariantLogicalClip(positionOS);
@@ -75,7 +66,7 @@ void AsteriaSurfaceFragment(AsteriaSurfaceVaryings input, out half4 outputColor 
     float3 up = normalize(planet);
     float footprint = max(length(ddx(planet)), length(ddy(planet)));
     // 画素より大きく離れて見るときは、照明の法線を球の法線にします。台地の起伏は緩やかで遠景の陰影に効かず、
-    // LOD のパッチごとの法線の差と縁のスカートだけが升目のように浮くためです（画素が 100 m より細かくなるとメッシュの法線へ移る）。
+    // Cell ごとの法線の差と縁のスカートだけが升目のように浮くためです（画素が 100 m より細かくなるとメッシュの法線へ移る）。
     float meshWeight = saturate(2.0 - footprint / 100.0);
     float3 meshNormal = normalize(input.normalWS);
     float3 viewWS = OmniRadialUsesLogicalTransform()

@@ -10,7 +10,7 @@ namespace Omni.Asteria.Tests{
     /// 整数ハッシュは完全一致、ノイズと海岸の格子点の値は 1e-12 以内、区域は三角関数の最後の桁の差で境目にある点だけ食い違ってよい（0.2% まで）。
     /// </summary>
     public sealed class AsteriaLayoutTests{
-        private const string FixturePath="Assets/Development/Tests/EditMode/Asteria/Fixtures/AsteriaLayoutReference.json";
+        private const string FixturePath="Assets/Omni/Development/Tests/EditMode/Asteria/Fixtures/AsteriaLayoutReference.json";
         private Dictionary<string,object> fixture;
         private AsteriaWorld world;
 

@@ -8,7 +8,7 @@ namespace Omni.Asteria{
     /// <summary>
     /// 実行時に作る近景の区画メッシュの集まり（峡谷の区間、レイヤードシティの区画）。区画ごとに Logical の子を置き、メッシュを BRG に登録します。
     /// 片付ける区画は登録を解除して描画を止め、DeferredDestructionFrames 後に破棄します
-    /// （PlanetSurfaceLod.DeferRendererDestruction と同じく、解除と同じフレームの破棄を避ける。Scene BRG の Fatal Fault の前例）。
+    /// （旧 PlanetSurfaceLod.DeferRendererDestruction と同じく、解除と同じフレームの破棄を避ける。Scene BRG の Fatal Fault の前例）。
     /// Scene には保存しません（DontSave）。
     /// </summary>
     public sealed class AsteriaTileSet{

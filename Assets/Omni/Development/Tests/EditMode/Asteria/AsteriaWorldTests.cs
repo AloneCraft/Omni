@@ -4,7 +4,7 @@ using NUnit.Framework;
 
 namespace Omni.Asteria.Tests{
     /// <summary>
-    /// 寸法表（Assets/Development/Asteria/Data/AsteriaWorld.json）の物理的な整合を確かめます。
+    /// 寸法表（Assets/Omni/Development/Asteria/Data/AsteriaWorld.json）の物理的な整合を確かめます。
     /// 計算値（computed）が式どおりであること、衛星の軌道が安定な範囲にあること、名所の配置が両立することを検査します。
     /// 同じ式のローカル版は 仕様/Asteria/tools/check_world.py。
     /// </summary>
