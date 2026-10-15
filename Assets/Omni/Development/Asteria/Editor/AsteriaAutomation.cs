@@ -74,6 +74,18 @@ namespace Omni.Asteria.Editor{
                 if(text=="test"){RunTests();return;}
                 if(text=="shots"){BeginShots(StandardShots);return;}
                 if(text.StartsWith("shot:",StringComparison.Ordinal)){BeginShots(new[]{text.Substring(5)});return;}
+                if(text.StartsWith("snap:",StringComparison.Ordinal)){BeginShots(new[]{text.Substring(5)+":0:0:0:0"},true);return;}
+                if(text.StartsWith("story:",StringComparison.Ordinal)){Write("OK\n"+Story(text.Substring(6)));return;}
+                if(text.StartsWith("narration:",StringComparison.Ordinal)){Write("OK\n"+Narrate(text.Substring(10)));return;}
+                if(text.StartsWith("ship:",StringComparison.Ordinal)){Write("OK\n"+PlaceBesideShip(text.Substring(5)));return;}
+                if(text.StartsWith("walkway:",StringComparison.Ordinal)){
+                    AsteriaFreeCamera freeWalk=UnityEngine.Object.FindAnyObjectByType<AsteriaFreeCamera>();
+                    if(!EditorApplication.isPlaying||freeWalk==null||freeWalk.Model==null){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
+                    if(!freeWalk.GoToWalkway(int.Parse(text.Substring(8),CultureInfo.InvariantCulture))){throw new ArgumentException("その空中通路はありません: "+text);}
+                    Write("OK\n"+FlyStatus(freeWalk.Model));return;
+                }
+                if(text.StartsWith("fly:",StringComparison.Ordinal)){Write("OK\n"+Fly(text.Substring(4)));return;}
+                if(text.StartsWith("descent:",StringComparison.Ordinal)){BeginShots(DescentShots(text.Substring(8)));return;}
                 Write("OK\n"+Execute(text));
             }catch(Exception e){
                 Write("ERROR\n"+e);
@@ -264,6 +276,26 @@ namespace Omni.Asteria.Editor{
                 AsteriaCanyon canyon=UnityEngine.Object.FindAnyObjectByType<AsteriaCanyon>();
                 if(canyon!=null){b.AppendLine(FormattableString.Invariant($"canyon segments={canyon.SegmentCount} pending={canyon.PendingCount} vertices={canyon.VertexCount} lastBuildMs={canyon.LastBuildMilliseconds:0.0}"));}
                 AsteriaLayeredCity layered=UnityEngine.Object.FindAnyObjectByType<AsteriaLayeredCity>();
+                AsteriaSwarm swarmStatus=UnityEngine.Object.FindAnyObjectByType<AsteriaSwarm>();
+                if(swarmStatus!=null&&swarmStatus.Model!=null){
+                    int hero=swarmStatus.Model.LargestBrokenIndex();
+                    string heroText="none";
+                    Camera swarmCamera=Camera.main;
+                    AsteriaShading swarmShading=UnityEngine.Object.FindAnyObjectByType<AsteriaShading>();
+                    if(hero>=0&&swarmCamera!=null&&swarmShading!=null&&swarmStatus.TryGetCollectorPosition(hero,out double hx,out double hy,out double hz)&&
+                       AsteriaMath.TryGetWorldPosition(swarmCamera.transform,out L.Position3 swarmEye)&&AsteriaMath.TryGetWorldPosition(swarmShading.transform,out L.Position3 swarmCenter)&&AsteriaMath.TryDifference(swarmEye,swarmCenter,out double ex,out double ey,out double ez)){
+                        heroText=FormattableString.Invariant($"index={hero} size={swarmStatus.Model.Collectors[hero].FlatToFlat:0}m distance={Math.Sqrt((hx-ex)*(hx-ex)+(hy-ey)*(hy-ey)+(hz-ez)*(hz-ez)):0}m");
+                    }
+                    b.AppendLine(FormattableString.Invariant($"swarm collectors={swarmStatus.CollectorCount} active={swarmStatus.ActiveCount} triangles={swarmStatus.TriangleCount} hero {heroText}"));
+                }
+                AsteriaLander landerStatus=UnityEngine.Object.FindAnyObjectByType<AsteriaLander>();
+                if(landerStatus!=null){b.AppendLine(FormattableString.Invariant($"lander visible={landerStatus.Visible} heat={landerStatus.Heat:0.##} thrust={landerStatus.Thrust:0.##} triangles={landerStatus.TriangleCount}"));}
+                AsteriaRelay relayStatus=UnityEngine.Object.FindAnyObjectByType<AsteriaRelay>();
+                if(relayStatus!=null){b.AppendLine(FormattableString.Invariant($"relay registered={relayStatus.Registered} beamLength={relayStatus.BeamLength:0}m plate={relayStatus.PlateSize:0}m"));}
+                AsteriaColonyShip shipStatus=UnityEngine.Object.FindAnyObjectByType<AsteriaColonyShip>();
+                if(shipStatus!=null){b.AppendLine(FormattableString.Invariant($"ship level={shipStatus.CurrentLevel} pixels={shipStatus.LastPixels:0.#} triangles={shipStatus.TriangleCount}"));}
+                AsteriaGroundScatter scatterStatus=UnityEngine.Object.FindAnyObjectByType<AsteriaGroundScatter>();
+                if(scatterStatus!=null){b.AppendLine(FormattableString.Invariant($"scatter range={scatterStatus.BuildRange:0}m tiles={scatterStatus.TileCount} pending={scatterStatus.PendingCount} vertices={scatterStatus.VertexCount} lastBuildMs={scatterStatus.LastBuildMilliseconds:0.0}"));}
                 if(layered!=null){b.AppendLine(FormattableString.Invariant($"layered tiles={layered.TileCount} pending={layered.PendingCount} vertices={layered.VertexCount} lastBuildMs={layered.LastBuildMilliseconds:0.0}"));}
                 AsteriaCity city=UnityEngine.Object.FindAnyObjectByType<AsteriaCity>();
                 if(city!=null){b.AppendLine(FormattableString.Invariant($"city blocks={city.BlockCount} buildings={city.BuildingCount} planMs={city.PlanMilliseconds:0} rasterMs={city.RasterMilliseconds:0} region={city.RegionProgress:P0}/{city.RegionMilliseconds:0}ms tiles={city.TileCount} pending={city.PendingCount} vertices={city.VertexCount} lastBuildMs={city.LastBuildMilliseconds:0.0} heroGround={city.HeroGround:0.0}"));}
@@ -296,6 +328,10 @@ namespace Omni.Asteria.Editor{
             public double Latitude,Longitude,Altitude,Pitch=90,Heading,Fov=double.NaN;
             /// <summary>Place が求めた基準の天体の半径（m）。</summary>
             public double Radius;
+            /// <summary>名前が ground_ で始まるショットは、高度を惑星の基準半径ではなく地面（高さ源の値。惑星だけ）からの高さとして扱う（地面の近くの撮影用）。</summary>
+            public bool AboveGround;
+            /// <summary>true なら、カメラを動かさず今の姿勢のまま撮る（snap:&lt;名前&gt;。自由カメラで動かしたあとの確認用）。</summary>
+            public bool InPlace;
 
             /// <summary>高度の下限（m、天体の半径より下）。峡谷の中（縁から 5 km 下）も撮れるようにします。</summary>
             private const double MinimumAltitude=10000;
@@ -305,6 +341,7 @@ namespace Omni.Asteria.Editor{
                 string[] p=spec.Split(':');
                 if(p.Length<4||p.Length>7){throw new ArgumentException("名前:緯度:経度:高度[:俯角[:方位[:視野角]]] の形式で指定します: "+spec);}
                 var s=new Shot{Label=p[0],Latitude=Number(p[1]),Longitude=Number(p[2]),Altitude=Number(p[3])};
+                s.AboveGround=s.Label.StartsWith("ground_",StringComparison.Ordinal);
                 int at=s.Label.IndexOf('@');
                 if(at>=0){s.Body=int.Parse(s.Label.Substring(at+1),CultureInfo.InvariantCulture);s.Label=s.Label.Substring(0,at)+"_body"+s.Body;}
                 if(p.Length>4){s.Pitch=Number(p[4]);}
@@ -362,10 +399,53 @@ namespace Omni.Asteria.Editor{
         /// カメラを基準の天体の緯度・経度の上空（天体の半径からの高度）に置きます。俯角 90 で真下（方位の向きを画面の上）、0 で水平。
         /// 天体座標は LogicalWorld の座標と同じ（惑星は原点で回転なし、衛星は回転なし）。位置は倍精度から Logical へ直接変換します。
         /// </summary>
+        /// <summary>
+        /// 名前が ruin_ で始まるショット: 指定の緯度・経度の近くで最も近い遺跡（AsteriaGroundScatterModel.Ruin）を探し、
+        /// その 25 m 手前（指定の方位の反対側。地面からの高さは ground_ と同じ）に置き換えて、指定の方位（遺跡の方）を見る。
+        /// </summary>
+        private static void PlaceBesideNearestRuin(Shot shot,double radius){
+            AsteriaShading shading=UnityEngine.Object.FindAnyObjectByType<AsteriaShading>();
+            AsteriaPlanetSurface planetSurface=UnityEngine.Object.FindAnyObjectByType<AsteriaPlanetSurface>();
+            if(shading==null||planetSurface==null){throw new InvalidOperationException("AsteriaShading / AsteriaPlanetSurface がありません。");}
+            var model=new AsteriaGroundScatterModel(shading.World,shading.Layout,planetSurface.HeightSource);
+            AsteriaFrames.BodyFromLatLon(shot.Latitude,shot.Longitude,out double bx,out double by,out double bz);
+            AsteriaGroundScatterModel.FromKey(AsteriaGroundScatterModel.KeyAt(bx,by,bz),out int face,out int cx,out int cy);
+            long best=-1;double bestDistance=double.MaxValue;
+            for(int dx=-40;dx<=40;dx++){
+                for(int dy=-40;dy<=40;dy++){
+                    int ix=cx+dx,iy=cy+dy;
+                    if(ix<0||iy<0||ix>=AsteriaGroundScatterModel.TilesPerFace||iy>=AsteriaGroundScatterModel.TilesPerFace){continue;}
+                    double d=dx*dx+dy*dy;
+                    if(d>=bestDistance){continue;}
+                    long key=AsteriaGroundScatterModel.Key(face,ix,iy);
+                    if(model.Ruin(key).Count>0){best=key;bestDistance=d;}
+                }
+            }
+            if(best<0){throw new InvalidOperationException("指定の位置の近く（約 3 km 四方）に遺跡の区画がありません。");}
+            AsteriaGroundScatterModel.Center(best,out double ux,out double uy,out double uz);
+            double siteLatitude=Math.Asin(Math.Clamp(uz,-1,1)),siteLongitude=Math.Atan2(ux,uy);
+            // 指定の方位の反対側へ 25 m 下がって、遺跡の方（指定の方位）を見る
+            double heading=shot.Heading*Math.PI/180;
+            shot.Latitude=(siteLatitude-25*Math.Cos(heading)/radius)*180/Math.PI;
+            shot.Longitude=(siteLongitude-25*Math.Sin(heading)/(radius*Math.Max(Math.Cos(siteLatitude),1e-6)))*180/Math.PI;
+            shot.AboveGround=true;
+        }
+
+        /// <summary>カメラを動かさずに撮る準備: 基準の天体の半径と、いまの視野角・高さを記録する。</summary>
+        private static void PlaceInPlace(Shot shot){
+            BodySurface(shot.Body,out _,out _,out _,out double radius);
+            shot.Radius=radius;
+            Camera camera=FindCamera(out _);
+            shot.Fov=camera.fieldOfView;
+            shot.Pitch=0;
+            shot.Altitude=0;
+        }
+
         private static void Place(Shot shot){
             if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
             BodySurface(shot.Body,out double cx,out double cy,out double cz,out double radius);
             shot.Radius=radius;
+            if(shot.Label.StartsWith("ruin_",StringComparison.Ordinal)){PlaceBesideNearestRuin(shot,radius);}
             Camera camera=FindCamera(out L.Transform pose);
             double lat=shot.Latitude*Math.PI/180,lon=shot.Longitude*Math.PI/180;
             AsteriaFrames.BodyFromLatLon(shot.Latitude,shot.Longitude,out double ux,out double uy,out double uz);
@@ -376,10 +456,18 @@ namespace Omni.Asteria.Editor{
             double hx=Math.Cos(h)*nx+Math.Sin(h)*ex,hy=Math.Cos(h)*ny+Math.Sin(h)*ey,hz=Math.Cos(h)*nz+Math.Sin(h)*ez;
             var forward=new Vector3((float)(Math.Cos(p)*hx-Math.Sin(p)*ux),(float)(Math.Cos(p)*hy-Math.Sin(p)*uy),(float)(Math.Cos(p)*hz-Math.Sin(p)*uz));
             var up=new Vector3((float)(Math.Sin(p)*hx+Math.Cos(p)*ux),(float)(Math.Sin(p)*hy+Math.Cos(p)*uy),(float)(Math.Sin(p)*hz+Math.Cos(p)*uz));
+            double ground=0;
+            if(shot.AboveGround&&shot.Body==0){
+                AsteriaPlanetSurface planetSurface=UnityEngine.Object.FindAnyObjectByType<AsteriaPlanetSurface>();
+                if(planetSurface==null){throw new InvalidOperationException("AsteriaPlanetSurface がありません。");}
+                ground=planetSurface.HeightSource.SampleHeightMeters(new Omni.PlanetSurface.SurfaceVector(ux,uy,uz),0);
+                shot.Altitude+=ground;
+            }
             double r=radius+shot.Altitude;
             pose.LocalPosition=AsteriaMath.Vector(cx+ux*r,cy+uy*r,cz+uz*r);
             pose.LocalRotation=AsteriaMath.Rotation(Quaternion.LookRotation(forward,up));
             pose.SyncUnityTransform();
+            UnityEngine.Object.FindAnyObjectByType<AsteriaFreeCamera>()?.Release();
             double fov=shot.Fov;
             if(double.IsNaN(fov)){
                 // 惑星の円盤の直径の 1.25 倍が画面の縦に収まる視野角（0.5〜60°）。
@@ -402,10 +490,120 @@ namespace Omni.Asteria.Editor{
             public int Passed,Failed;
         }
 
-        private static void BeginShots(string[] specs){
+        /// <summary>地面の高さ（m）と、そのときの俯角（度）。軌道から地面まで、遠景が画面の下の天体の円盤を見る向きから、地平線を見る向きへ移す。</summary>
+        private static readonly (double Height,double Pitch)[] DescentSteps={
+            (1e8,90),(1e7,90),(1e6,90),(1e5,80),(2e4,60),(5e3,45),(1e3,35),(300,28),(100,22),(30,18),(10,15),(3,12),(1.7,10)};
+
+        /// <summary>
+        /// 遠景から着陸までの連続の撮影（descent:&lt;緯度&gt;:&lt;経度&gt;）。同じ地点の上を、地面からの高さを DescentSteps の順に下げて撮る
+        /// （名前は ground_descent_番号_高さ。VO の表現の継ぎ目を、遠景から地面まで 1 つの流れで見る）。
+        /// </summary>
+        private static string[] DescentShots(string arguments){
+            string[] p=arguments.Split(':');
+            if(p.Length!=2){throw new ArgumentException("descent:<緯度>:<経度> の形式で指定します: "+arguments);}
+            var specs=new string[DescentSteps.Length];
+            for(int i=0;i<specs.Length;i++){
+                (double height,double pitch)=DescentSteps[i];
+                specs[i]=FormattableString.Invariant($"ground_descent_{i:00}_{height:G3}:{p[0]}:{p[1]}:{height:R}:{pitch:R}:0:70");
+            }
+            return specs;
+        }
+
+        /// <summary>
+        /// 自由カメラの操作（fly:&lt;前&gt;:&lt;右&gt;:&lt;上&gt;:&lt;秒&gt;[:&lt;方位の変化°&gt;:&lt;仰角の変化°&gt;[:&lt;速さの倍率&gt;]]）。キー入力と同じ経路（AsteriaFreeCamera.Drive）を 1/30 秒刻みで秒数分進める。
+        /// 前・右・上は -1〜1。方位・仰角の変化は秒数全体で与える角度（度）。応答は進めたあとの地面からの高さと下限。
+        /// </summary>
+        private static string Fly(string arguments){
+            if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
+            AsteriaFreeCamera free=UnityEngine.Object.FindAnyObjectByType<AsteriaFreeCamera>();
+            if(free==null||free.Model==null){throw new InvalidOperationException("AsteriaFreeCamera がありません。");}
+            string[] p=arguments.Split(':');
+            if(p.Length<4||p.Length>7){throw new ArgumentException("fly:<前>:<右>:<上>:<秒>[:<方位°>:<仰角°>[:<倍率>]] の形式で指定します: "+arguments);}
+            double[] v=Array.ConvertAll(p,Number);
+            double seconds=Math.Clamp(v[3],0,3600);
+            int steps=Math.Max(1,(int)Math.Ceiling(seconds*30));
+            double dt=seconds/steps;
+            double yaw=(p.Length>4?v[4]:0)*Math.PI/180,pitch=(p.Length>5?v[5]:0)*Math.PI/180,boost=p.Length>6?v[6]:1;
+            for(int i=0;i<steps;i++){
+                var look=new Vector2((float)(yaw/steps),(float)(pitch/steps));
+                if(!free.Drive(new Vector3((float)v[1],(float)v[2],(float)v[0]),look,boost,dt)){throw new InvalidOperationException("カメラの位置を求められません。");}
+            }
+            return FlyStatus(free.Model);
+        }
+
+        /// <summary>
+        /// 移民船のそばへカメラを置く（ship:&lt;距離 m&gt;:&lt;方位°&gt;:&lt;仰角°&gt;[:&lt;視野角°&gt;]）。船の局所座標（機首 +Z、上 +Y、右 +X）で、方位は +Z から +X へ測る。
+        /// 船の中心を見る。置いたあとの撮影は snap:&lt;名前&gt;。
+        /// </summary>
+        private static string PlaceBesideShip(string arguments){
+            if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
+            AsteriaColonyShip ship=UnityEngine.Object.FindAnyObjectByType<AsteriaColonyShip>();
+            if(ship==null){throw new InvalidOperationException("AsteriaColonyShip がありません。AsteriaShipBaker と build を実行してください。");}
+            string[] p=arguments.Split(':');
+            if(p.Length<3||p.Length>4){throw new ArgumentException("ship:<距離 m>:<方位°>:<仰角°>[:<視野角°>] の形式で指定します: "+arguments);}
+            double distance=Number(p[0]),azimuth=Number(p[1])*Math.PI/180,elevation=Number(p[2])*Math.PI/180;
+            Camera camera=FindCamera(out L.Transform pose);
+            Transform shipTransform=ship.transform;
+            if(!AsteriaMath.TryGetWorldPosition(shipTransform,out L.Position3 shipPosition)){throw new InvalidOperationException("船の位置を求められません。");}
+            // 船の局所の向き（Unity の回転）で、船から見たカメラの位置を求める
+            var offset=new Vector3((float)(Math.Cos(elevation)*Math.Sin(azimuth)),(float)Math.Sin(elevation),(float)(Math.Cos(elevation)*Math.Cos(azimuth)));
+            Vector3 world=shipTransform.rotation*offset;
+            double x=world.x*distance,y=world.y*distance,z=world.z*distance;
+            AsteriaMath.TryGetWorldPosition(shipTransform.parent,out L.Position3 parentPosition);
+            AsteriaMath.TryDifference(shipPosition,parentPosition,out double px,out double py,out double pz);
+            pose.LocalPosition=AsteriaMath.Vector(px+x,py+y,pz+z);
+            pose.LocalRotation=AsteriaMath.Rotation(Quaternion.LookRotation(-world,shipTransform.rotation*Vector3.up));
+            pose.SyncUnityTransform();
+            if(p.Length==4){camera.fieldOfView=(float)Number(p[3]);}
+            UnityEngine.Object.FindAnyObjectByType<AsteriaFreeCamera>()?.Release();
+            return FormattableString.Invariant($"ship distance={distance:0.#}m level={ship.CurrentLevel} pixels={ship.LastPixels:0.#} triangles={ship.TriangleCount}");
+        }
+
+        /// <summary>
+        /// 語りの操作（narration:&lt;秒&gt; = その物語の時刻から流す、narration:off = 止める、narration:status = 状態）。Play 中だけ。
+        /// </summary>
+        private static string Narrate(string argument){
+            if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
+            AsteriaNarration narration=UnityEngine.Object.FindAnyObjectByType<AsteriaNarration>();
+            if(narration==null){throw new InvalidOperationException("AsteriaNarration がありません。build を実行してください。");}
+            if(argument=="off"){narration.Stop();}
+            else if(argument!="status"&&!narration.PlayFrom(Number(argument))){throw new InvalidOperationException("声の manifest を読めていません。");}
+            return FormattableString.Invariant($"narration playing={narration.Playing} audio={narration.IsAudioPlaying} clock={narration.ClockSeconds:0.##}s lines={narration.LineCount} duration={narration.Duration:0.#}s missingClips={narration.MissingClips} id={narration.CurrentId} subtitle={narration.CurrentSubtitle}");
+        }
+
+        /// <summary>
+        /// 物語の進行の操作（story:&lt;秒&gt; = その時刻のカメラの姿勢を置く（声は鳴らさない。撮影の確認用）、story:play:&lt;秒&gt; = その時刻から語りと一緒に始める、
+        /// story:off = 止める、story:status = 状態）。Play 中だけ。
+        /// </summary>
+        private static string Story(string argument){
+            if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
+            AsteriaStoryDirector story=UnityEngine.Object.FindAnyObjectByType<AsteriaStoryDirector>();
+            if(story==null){throw new InvalidOperationException("AsteriaStoryDirector がありません。build を実行してください。");}
+            if(argument=="off"){story.Stop();}
+            else if(argument.StartsWith("play:",StringComparison.Ordinal)){
+                if(!story.PlayFrom(Number(argument.Substring(5)))){throw new InvalidOperationException("物語を始められません（声の manifest か参照が不足）。");}
+            }
+            else if(argument!="status"){story.ApplyAt(Number(argument));}
+            Camera storyCamera=Camera.main;
+            AsteriaShading storyShading=UnityEngine.Object.FindAnyObjectByType<AsteriaShading>();
+            string pose="";
+            if(storyCamera!=null&&storyShading!=null&&AsteriaMath.TryGetWorldPosition(storyCamera.transform,out L.Position3 storyEye)&&AsteriaMath.TryGetWorldPosition(storyShading.transform,out L.Position3 storyCenter)&&AsteriaMath.TryDifference(storyEye,storyCenter,out double qx,out double qy,out double qz)){
+                Vector3 f=storyCamera.transform.forward;
+                pose=FormattableString.Invariant($" camera=({qx:0},{qy:0},{qz:0}) forward=({f.x:0.####},{f.y:0.####},{f.z:0.####}) fov={storyCamera.fieldOfView:0.###}");
+            }
+            return FormattableString.Invariant($"story active={story.Active} shot={story.CurrentShotName}")+pose;
+        }
+
+        private static string FlyStatus(AsteriaFreeCameraModel m){
+            double r=Math.Sqrt(m.X*m.X+m.Y*m.Y+m.Z*m.Z);
+            return FormattableString.Invariant($"fly height={m.HeightAboveGround:0.###}m floor={m.FloorHeight(m.X/r,m.Y/r,m.Z/r):0.###}m speed={m.Speed(m.HeightAboveGround):0.###}m/s yaw={m.Yaw*180/Math.PI:0.#} pitch={m.Pitch*180/Math.PI:0.#}");
+        }
+
+        private static void BeginShots(string[] specs,bool inPlace=false){
             if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ撮影できます（play を先に実行してください）。");}
+            AsteriaViewScale.ScreenHeightOverride=CaptureHeight;
             var job=new Job{Folder=LogFolder+"/Shots/"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture)};
-            foreach(string spec in specs){job.Shots.Enqueue(Shot.Parse(spec));}
+            foreach(string spec in specs){Shot shot=Shot.Parse(spec);shot.InPlace=inPlace;job.Shots.Enqueue(shot);}
             Directory.CreateDirectory(job.Folder);
             s_Job=job;
         }
@@ -418,7 +616,7 @@ namespace Omni.Asteria.Editor{
                 if(job.Current==null){
                     if(job.Shots.Count==0){Finish(job);return;}
                     job.Current=job.Shots.Dequeue();
-                    Place(job.Current);
+                    if(job.Current.InPlace){PlaceInPlace(job.Current);}else{Place(job.Current);}
                     OverrideBudget(job.Current.Body,ShotUpdateBudgetMilliseconds);
                     job.Placed=now;job.LeavesSince=now;job.LastLeaves=-1;job.ReadySince=-1;
                     return;
@@ -427,12 +625,15 @@ namespace Omni.Asteria.Editor{
                 AsteriaTerrainDiagnostics d=BodySurface(job.Current.Body,out _,out _,out _,out _);
                 // 地形(VG)は選ばれた Cell がすべて描けて、作っている Cell が無い状態が 5 秒続けば収束とみなす。
                 if(d.DrawnCells!=job.LastLeaves){job.LastLeaves=d.DrawnCells;job.LeavesSince=now;}
-                bool idle=d.IsSettled&&now-job.LeavesSince>=ShotStableSeconds;
+                // カメラを動かさない撮影（snap）で、地表の Cell が 1 つも描かれていない（惑星から遠い。移民船の撮影など）ときは、作る物が無いので落ち着いているとみなす
+            bool nothingToWaitFor=job.Current.InPlace&&d.DrawnCells==0&&d.NotReadyCells==0&&d.CellsInFlight==0;
+                bool idle=(d.IsSettled||nothingToWaitFor)&&now-job.LeavesSince>=ShotStableSeconds;
                 // 峡谷・レイヤードシティ・都市の近景の区画と、中央都市区の粗い計画も作り終えるまで待つ
                 AsteriaCanyon canyon=UnityEngine.Object.FindAnyObjectByType<AsteriaCanyon>();
                 AsteriaLayeredCity layered=UnityEngine.Object.FindAnyObjectByType<AsteriaLayeredCity>();
                 AsteriaCity city=UnityEngine.Object.FindAnyObjectByType<AsteriaCity>();
-                bool canyonReady=(canyon==null||canyon.PendingCount==0)&&(layered==null||layered.PendingCount==0)&&(city==null||city.PendingCount==0&&city.RegionProgress>=1);
+                AsteriaGroundScatter scatter=UnityEngine.Object.FindAnyObjectByType<AsteriaGroundScatter>();
+                bool canyonReady=(scatter==null||scatter.PendingCount==0)&&(canyon==null||canyon.PendingCount==0)&&(layered==null||layered.PendingCount==0)&&(city==null||city.PendingCount==0&&city.RegionProgress>=1);
                 bool ready=idle&&canyonReady&&now-job.Placed>=2;
                 if(!ready){job.ReadySince=-1;}else if(job.ReadySince<0){job.ReadySince=now;}
                 bool expired=now-job.Placed>ShotDeadlineSeconds;
@@ -443,6 +644,7 @@ namespace Omni.Asteria.Editor{
                 job.Current=null;
             }catch(Exception e){
                 s_Job=null;
+                AsteriaViewScale.ScreenHeightOverride=0;
                 if(EditorApplication.isPlaying&&job.Current!=null){OverrideBudget(job.Current.Body,null);}
                 Write("ERROR\n"+job.Report+"\n"+e);Debug.LogException(e);
             }
@@ -450,6 +652,7 @@ namespace Omni.Asteria.Editor{
 
         private static void Finish(Job job){
             s_Job=null;
+            AsteriaViewScale.ScreenHeightOverride=0;
             string summary=FormattableString.Invariant($"passed={job.Passed} failed={job.Failed} folder={Path.GetFullPath(job.Folder)}");
             File.WriteAllText(job.Folder+"/summary.txt",summary+"\n"+job.Report);
             Write((job.Failed>0?"ERROR\n":"OK\n")+summary+"\n"+job.Report+Status());

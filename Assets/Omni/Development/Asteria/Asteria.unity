@@ -202,6 +202,125 @@ MonoBehaviour:
   m_ScaleX: 00000000010000000000000000000000q
   m_ScaleY: 00000000010000000000000000000000q
   m_ScaleZ: 00000000010000000000000000000000q
+--- !u!1 &251549095
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 251549096}
+  - component: {fileID: 251549099}
+  - component: {fileID: 251549098}
+  - component: {fileID: 251549097}
+  m_Layer: 0
+  m_Name: ColonyShip
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &251549096
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 251549095}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.13492234, y: 0.6941153, z: -0.03700711, w: 0.7061377}
+  m_LocalPosition: {x: 3833080.5, y: 15373646, z: 2226769.5}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 300135305}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &251549097
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 251549095}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 65c8dcbf26d0c974592b985218733934, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaColonyShip
+  m_Levels:
+  - Meshes:
+    - {fileID: 4300000, guid: c3da5cb0f455dd64ead56a915e3b1bf0, type: 2}
+    - {fileID: 4300000, guid: 0ca6f6b92cd26294c8a572174337f9bc, type: 2}
+    - {fileID: 4300000, guid: 6492bb741536d5d47a030fc49e01c01a, type: 2}
+    - {fileID: 4300000, guid: c4906bace66109840804fb06a1b8475c, type: 2}
+    - {fileID: 4300000, guid: 5bf40d8d17b59fd4c9207be0b48da96f, type: 2}
+    - {fileID: 4300000, guid: 54d0ca43b9aeff846ab9a33711503f79, type: 2}
+    - {fileID: 4300000, guid: 9058d9cae3a04dd4fbaff2bd329268ce, type: 2}
+    - {fileID: 4300000, guid: c8e69fb0b6a883e49a138d8826fb242a, type: 2}
+    Materials:
+    - {fileID: 2100000, guid: 3a42452fb6f7c3443bcc63452cc2d561, type: 2}
+    - {fileID: 2100000, guid: de34db016c6a717409b31b5a4e13de10, type: 2}
+    - {fileID: 2100000, guid: 50e1551c307dc7443806ecc5ac425838, type: 2}
+    - {fileID: 2100000, guid: 4fc09a2acd1710a4cb959e213cf4bb18, type: 2}
+    - {fileID: 2100000, guid: 41bafca48cf997946a4a25cd86daa0ed, type: 2}
+    - {fileID: 2100000, guid: c371c5ebf52eb9443bbaf8cc5e12b7a2, type: 2}
+    - {fileID: 2100000, guid: 4c4794496722e4049b6bc06ee839f63a, type: 2}
+    - {fileID: 2100000, guid: 9cdd3e8d60d40fd439b7b103f2c026e2, type: 2}
+  - Meshes:
+    - {fileID: 4300000, guid: fc9ec72f1efee67429f552a9f30f761c, type: 2}
+    - {fileID: 4300000, guid: 21d06711dc5faac42bf556e21d964f3e, type: 2}
+    - {fileID: 4300000, guid: 6b28a5ddd5343654eb7c96e0afdf2c77, type: 2}
+    - {fileID: 4300000, guid: 6bf09b0f5edf3cf41922be5c5745cf62, type: 2}
+    - {fileID: 4300000, guid: 8c77679adb7a7824781547e008560c0d, type: 2}
+    - {fileID: 4300000, guid: accf2d9bccf01df4c8c5bf8827973842, type: 2}
+    - {fileID: 4300000, guid: 5320d2fec0b397c4e88df7490ac88cf0, type: 2}
+    - {fileID: 4300000, guid: 3075136a70af0b2468206e6713d28513, type: 2}
+    Materials:
+    - {fileID: 2100000, guid: 3a42452fb6f7c3443bcc63452cc2d561, type: 2}
+    - {fileID: 2100000, guid: de34db016c6a717409b31b5a4e13de10, type: 2}
+    - {fileID: 2100000, guid: 50e1551c307dc7443806ecc5ac425838, type: 2}
+    - {fileID: 2100000, guid: 4fc09a2acd1710a4cb959e213cf4bb18, type: 2}
+    - {fileID: 2100000, guid: 41bafca48cf997946a4a25cd86daa0ed, type: 2}
+    - {fileID: 2100000, guid: c371c5ebf52eb9443bbaf8cc5e12b7a2, type: 2}
+    - {fileID: 2100000, guid: 4c4794496722e4049b6bc06ee839f63a, type: 2}
+    - {fileID: 2100000, guid: 9cdd3e8d60d40fd439b7b103f2c026e2, type: 2}
+  m_Viewer: {fileID: 312489529}
+--- !u!114 &251549098
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 251549095}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 51de9cc4e1cb5554eb3fbaa98f36acb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaGeneratedRole
+  m_Id: ColonyShip
+--- !u!114 &251549099
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 251549095}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 000000000000000062831674f87c3a000000000000000000q
+  m_PositionY: 000000000000000008f4ddff4d95ea000000000000000000q
+  m_PositionZ: 0000000000000000344d889d51fa21000000000000000000q
+  m_RotationX: da346644212b245e3ae92f784b91a208q
+  m_RotationY: 85226d784281a7462cb147b168626c2cq
+  m_RotationZ: 7197412437219afd2f631e3ef1aca1fdq
+  m_RotationW: 51eeb262b103187a31f1ee49285c312dq
+  m_ScaleX: 000000000000000000000000010000000000000000000000q
+  m_ScaleY: 000000000000000000000000010000000000000000000000q
+  m_ScaleZ: 000000000000000000000000010000000000000000000000q
 --- !u!1 &300135301
 GameObject:
   m_ObjectHideFlags: 0
@@ -322,6 +441,15 @@ Transform:
   - {fileID: 523518874}
   - {fileID: 1889824222}
   - {fileID: 1668101001}
+  - {fileID: 690322983}
+  - {fileID: 2106615681}
+  - {fileID: 251549096}
+  - {fileID: 943418886}
+  - {fileID: 1233351773}
+  - {fileID: 855547856}
+  - {fileID: 1479849109}
+  - {fileID: 1175715606}
+  - {fileID: 621499772}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &312489528
@@ -708,6 +836,409 @@ MonoBehaviour:
   m_ScaleX: 00000000010000000000000000000000q
   m_ScaleY: 00000000010000000000000000000000q
   m_ScaleZ: 00000000010000000000000000000000q
+--- !u!1 &621499771
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 621499772}
+  - component: {fileID: 621499775}
+  - component: {fileID: 621499774}
+  - component: {fileID: 621499773}
+  m_Layer: 0
+  m_Name: Lander
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &621499772
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 621499771}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 300135305}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &621499773
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 621499771}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 69cef398a408579408dd2d8d073b2256, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaLander
+  m_Material: {fileID: 2100000, guid: 02f82a6a9e467b749b3883b85b546247, type: 2}
+--- !u!114 &621499774
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 621499771}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 51de9cc4e1cb5554eb3fbaa98f36acb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaGeneratedRole
+  m_Id: Lander
+--- !u!114 &621499775
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 621499771}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 000000000000000000000000000000000000000000000000q
+  m_PositionY: 000000000000000000000000000000000000000000000000q
+  m_PositionZ: 000000000000000000000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 000000000000000000000000010000000000000000000000q
+  m_ScaleY: 000000000000000000000000010000000000000000000000q
+  m_ScaleZ: 000000000000000000000000010000000000000000000000q
+--- !u!1 &690322982
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 690322983}
+  - component: {fileID: 690322986}
+  - component: {fileID: 690322985}
+  - component: {fileID: 690322984}
+  m_Layer: 0
+  m_Name: GroundScatter
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &690322983
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 690322982}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 300135305}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &690322984
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 690322982}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6dd0712891a9c624eb2107e860125622, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaGroundScatter
+  m_Shading: {fileID: 300135302}
+  m_Material: {fileID: 2100000, guid: 02f82a6a9e467b749b3883b85b546247, type: 2}
+  m_Viewer: {fileID: 312489529}
+--- !u!114 &690322985
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 690322982}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 51de9cc4e1cb5554eb3fbaa98f36acb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaGeneratedRole
+  m_Id: GroundScatter
+--- !u!114 &690322986
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 690322982}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 000000000000000000000000000000000000000000000000q
+  m_PositionY: 000000000000000000000000000000000000000000000000q
+  m_PositionZ: 000000000000000000000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 000000000000000000000000010000000000000000000000q
+  m_ScaleY: 000000000000000000000000010000000000000000000000q
+  m_ScaleZ: 000000000000000000000000010000000000000000000000q
+--- !u!1 &855547855
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 855547856}
+  - component: {fileID: 855547859}
+  - component: {fileID: 855547858}
+  - component: {fileID: 855547857}
+  m_Layer: 0
+  m_Name: Music
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &855547856
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 855547855}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 300135305}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &855547857
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 855547855}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e3ef65267e3bcdd4f88072d041682c8a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaAmbientMusic
+  m_Narration: {fileID: 943418887}
+  m_Story: {fileID: 1233351774}
+  m_Volume: 0.55
+--- !u!114 &855547858
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 855547855}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 51de9cc4e1cb5554eb3fbaa98f36acb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaGeneratedRole
+  m_Id: Music
+--- !u!114 &855547859
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 855547855}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 000000000000000000000000000000000000000000000000q
+  m_PositionY: 000000000000000000000000000000000000000000000000q
+  m_PositionZ: 000000000000000000000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 000000000000000000000000010000000000000000000000q
+  m_ScaleY: 000000000000000000000000010000000000000000000000q
+  m_ScaleZ: 000000000000000000000000010000000000000000000000q
+--- !u!1 &943418885
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 943418886}
+  - component: {fileID: 943418889}
+  - component: {fileID: 943418888}
+  - component: {fileID: 943418887}
+  m_Layer: 0
+  m_Name: Narration
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &943418886
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 943418885}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 300135305}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &943418887
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 943418885}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f622c647d32dde04c80663e230f70cf3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaNarration
+  m_Manifest: {fileID: 4900000, guid: 257df4f9a5d67c94ba1230fae06d7f4b, type: 3}
+  m_Clips:
+  - {fileID: 8300000, guid: 58b942af4d59be44395de92adb21f441, type: 3}
+  - {fileID: 8300000, guid: a5310458c6343904cba2a138fd4cf4d8, type: 3}
+  - {fileID: 8300000, guid: 498706636924f23478d46a79f9d76803, type: 3}
+  - {fileID: 8300000, guid: 7d06d4548defe8641933d32befe0de8e, type: 3}
+  - {fileID: 8300000, guid: d9902b2e192865e42a49e63edebe795b, type: 3}
+  - {fileID: 8300000, guid: 5358e64b15f7a944cbadc2bc9da05851, type: 3}
+  - {fileID: 8300000, guid: d71dd2fa0eac4294c8b6c81011fd4830, type: 3}
+  - {fileID: 8300000, guid: 6c1257117dca5a742afaec1748fef488, type: 3}
+  - {fileID: 8300000, guid: 0124caf3f2a1f1746baa1a544a6fb99f, type: 3}
+  - {fileID: 8300000, guid: 7d632a097a757724395a782f629f5919, type: 3}
+  - {fileID: 8300000, guid: 60e2c885bc435aa41b9c6eab9c9629d5, type: 3}
+  - {fileID: 8300000, guid: 5d2200d8338099046a63d45cf13d7528, type: 3}
+  - {fileID: 8300000, guid: 240b70387c7c8ac4abfcf25e4ce8cc25, type: 3}
+  - {fileID: 8300000, guid: 1374594a582d0cd4386002ca5c3567f2, type: 3}
+  - {fileID: 8300000, guid: 6c7303adbcd157b4ca98cc70ac71eb5b, type: 3}
+  - {fileID: 8300000, guid: 361768a6a7f2e3b478fce5a871af09ed, type: 3}
+  - {fileID: 8300000, guid: 8d423d2f8f1b57d47b08b666a2285eb6, type: 3}
+  - {fileID: 8300000, guid: 6c4a497363a73d04e83d35dac0ad761e, type: 3}
+  - {fileID: 8300000, guid: a4c2766681ea6ca4e9326a5b03eef3db, type: 3}
+  - {fileID: 8300000, guid: 3418fff877920d745af118ca1aaa80db, type: 3}
+  - {fileID: 8300000, guid: 7586782ed2a07c6418ca342d3d4f0290, type: 3}
+  - {fileID: 8300000, guid: a171d31cb001d144ebf878c1e92e6f24, type: 3}
+  - {fileID: 8300000, guid: 64e7c5e2c516ec54e986504d6290c48e, type: 3}
+  - {fileID: 8300000, guid: 52f048f11bbe75a4186350108bce337b, type: 3}
+  - {fileID: 8300000, guid: b5cb94504de95974796bbdcf4a97d9c3, type: 3}
+  - {fileID: 8300000, guid: 39373319aa702d9449f89e4db13f81d3, type: 3}
+  - {fileID: 8300000, guid: 58ebd8dada2a23c458db2b9037cee7d8, type: 3}
+  - {fileID: 8300000, guid: 0e3f245d150c0dc4984be0a392d1daf7, type: 3}
+  - {fileID: 8300000, guid: e965ea226d9266f45958a622a91b2832, type: 3}
+  - {fileID: 8300000, guid: eb2d267bf517f7b43827677bc6d530ad, type: 3}
+  - {fileID: 8300000, guid: 1bf576d8a4137004d8c1090765b6dcbf, type: 3}
+  - {fileID: 8300000, guid: f4a9345d9f7daeb41a073550f42a1661, type: 3}
+  - {fileID: 8300000, guid: 22b5c4bb5d14b6d47b4e9648369933e4, type: 3}
+  - {fileID: 8300000, guid: 67e8cfcae390bea40937153bb371954d, type: 3}
+  - {fileID: 8300000, guid: 2467131850a3bd647a2310dbf480842d, type: 3}
+  - {fileID: 8300000, guid: 06265347ac3373b479f09567b6507e3a, type: 3}
+  - {fileID: 8300000, guid: 521ffe41c6468f741916f469ff933297, type: 3}
+  - {fileID: 8300000, guid: 4d9913bbad0d90746a05a12a2c086b9d, type: 3}
+  - {fileID: 8300000, guid: 4d0484c47143f404c84e648cbe410cdc, type: 3}
+  - {fileID: 8300000, guid: 900f0ee3b7ed5ce42a9a9319c2b4f6ef, type: 3}
+  - {fileID: 8300000, guid: 0e78a23d26d945049a0ed893ea418469, type: 3}
+  - {fileID: 8300000, guid: 5175a448f50920e4690ecefa0138a643, type: 3}
+  - {fileID: 8300000, guid: 98c5daba7f36fb04798e644d89d1f37b, type: 3}
+  - {fileID: 8300000, guid: 6eee4e2eec563904db9e2f57ff29197d, type: 3}
+  - {fileID: 8300000, guid: 9f73f08f3b4c3854193594e0f63fdef4, type: 3}
+  - {fileID: 8300000, guid: b5a06fb3068b24f42acc6f7761154289, type: 3}
+  - {fileID: 8300000, guid: 0ceae57d16d0bbd4d9758cd1080b0667, type: 3}
+  - {fileID: 8300000, guid: 46839c8c989832c42a3d5e6acc7859b9, type: 3}
+  - {fileID: 8300000, guid: d7b2fb50cb846ac48b0f83b3994a8f15, type: 3}
+  - {fileID: 8300000, guid: 18032677b89c41b48b6d47be3c603808, type: 3}
+  - {fileID: 8300000, guid: b47f905998ab43642b478f27870ff60a, type: 3}
+  - {fileID: 8300000, guid: 1ff930f1dcb0ee34aa660b2d0ee7aa0c, type: 3}
+  - {fileID: 8300000, guid: bda51a3b211271c46a3324fd65042605, type: 3}
+  - {fileID: 8300000, guid: a0b0cd87981509f4b81bf2000da8ed50, type: 3}
+  - {fileID: 8300000, guid: 21846f8d52bac324f8b2eb3c0355f935, type: 3}
+  - {fileID: 8300000, guid: 9e35384cd80118044a5edd805d861337, type: 3}
+  - {fileID: 8300000, guid: 08462c9c1114bb64bb2e78d3dfcf763c, type: 3}
+  - {fileID: 8300000, guid: d28ca43e2f1c93544adf444e869f7319, type: 3}
+  - {fileID: 8300000, guid: a322b45e788ef834685dbb4a1181bd58, type: 3}
+  - {fileID: 8300000, guid: 403af4e46550f8b4f8cafbcee318708d, type: 3}
+  - {fileID: 8300000, guid: 22ae1de598e2a1142a42e7a5463974d3, type: 3}
+  - {fileID: 8300000, guid: 87c07b9291737ed4b9c4ed5b7d84e23c, type: 3}
+  - {fileID: 8300000, guid: feb16357e949c4947a1738e3122c70d8, type: 3}
+  - {fileID: 8300000, guid: c0951ab46b1f3d846bd99a05a91d8a44, type: 3}
+  - {fileID: 8300000, guid: dfd64340a47b457439d7670fe154165f, type: 3}
+  - {fileID: 8300000, guid: 548f57d29dc92284797858f90b0337f0, type: 3}
+  - {fileID: 8300000, guid: b272743f2f36a8d478e137fb12ba75fb, type: 3}
+  - {fileID: 8300000, guid: e14a7bb1998ff7d4eafd29bfba04c18f, type: 3}
+  - {fileID: 8300000, guid: a67eb95979913f544843ec3113fe1130, type: 3}
+  m_Volume: 1
+--- !u!114 &943418888
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 943418885}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 51de9cc4e1cb5554eb3fbaa98f36acb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaGeneratedRole
+  m_Id: Narration
+--- !u!114 &943418889
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 943418885}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 000000000000000000000000000000000000000000000000q
+  m_PositionY: 000000000000000000000000000000000000000000000000q
+  m_PositionZ: 000000000000000000000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 000000000000000000000000010000000000000000000000q
+  m_ScaleY: 000000000000000000000000010000000000000000000000q
+  m_ScaleZ: 000000000000000000000000010000000000000000000000q
 --- !u!1 &1052198429
 GameObject:
   m_ObjectHideFlags: 0
@@ -835,6 +1366,90 @@ MonoBehaviour:
   heightShiftThreshold: 1024
   buildMillisecondsPerFrame: 4
   workerCount: 6
+--- !u!1 &1175715605
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1175715606}
+  - component: {fileID: 1175715609}
+  - component: {fileID: 1175715608}
+  - component: {fileID: 1175715607}
+  m_Layer: 0
+  m_Name: Relay
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1175715606
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1175715605}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 300135305}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1175715607
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1175715605}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 481c9ab82600a9a4dbdabb98408ac2e2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaRelay
+  m_Shading: {fileID: 300135302}
+  m_Material: {fileID: 2100000, guid: 968e8ac1506905942b3b937008e0a0a6, type: 2}
+  m_Viewer: {fileID: 312489529}
+--- !u!114 &1175715608
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1175715605}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 51de9cc4e1cb5554eb3fbaa98f36acb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaGeneratedRole
+  m_Id: Relay
+--- !u!114 &1175715609
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1175715605}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 000000000000000000000000000000000000000000000000q
+  m_PositionY: 000000000000000000000000000000000000000000000000q
+  m_PositionZ: 000000000000000000000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 000000000000000000000000010000000000000000000000q
+  m_ScaleY: 000000000000000000000000010000000000000000000000q
+  m_ScaleZ: 000000000000000000000000010000000000000000000000q
 --- !u!1 &1223912003
 GameObject:
   m_ObjectHideFlags: 0
@@ -962,6 +1577,95 @@ MonoBehaviour:
   heightShiftThreshold: 1024
   buildMillisecondsPerFrame: 4
   workerCount: 6
+--- !u!1 &1233351772
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1233351773}
+  - component: {fileID: 1233351776}
+  - component: {fileID: 1233351775}
+  - component: {fileID: 1233351774}
+  m_Layer: 0
+  m_Name: StoryDirector
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1233351773
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1233351772}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 300135305}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1233351774
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1233351772}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0bd034502330a844b9020f81147af923, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStoryDirector
+  m_Shading: {fileID: 300135302}
+  m_Narration: {fileID: 943418887}
+  m_Ship: {fileID: 251549097}
+  m_FreeCamera: {fileID: 2106615682}
+  m_Swarm: {fileID: 1479849110}
+  m_Lander: {fileID: 621499773}
+  m_Relay: {fileID: 1175715607}
+  m_Viewer: {fileID: 312489529}
+--- !u!114 &1233351775
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1233351772}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 51de9cc4e1cb5554eb3fbaa98f36acb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaGeneratedRole
+  m_Id: StoryDirector
+--- !u!114 &1233351776
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1233351772}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 000000000000000000000000000000000000000000000000q
+  m_PositionY: 000000000000000000000000000000000000000000000000q
+  m_PositionZ: 000000000000000000000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 000000000000000000000000010000000000000000000000q
+  m_ScaleY: 000000000000000000000000010000000000000000000000q
+  m_ScaleZ: 000000000000000000000000010000000000000000000000q
 --- !u!1 &1265772237
 GameObject:
   m_ObjectHideFlags: 0
@@ -1088,6 +1792,90 @@ MonoBehaviour:
   heightShiftThreshold: 1024
   buildMillisecondsPerFrame: 4
   workerCount: 6
+--- !u!1 &1479849108
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1479849109}
+  - component: {fileID: 1479849112}
+  - component: {fileID: 1479849111}
+  - component: {fileID: 1479849110}
+  m_Layer: 0
+  m_Name: Swarm
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1479849109
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1479849108}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 300135305}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1479849110
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1479849108}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3696b03f1df6209478df05de01486ed2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaSwarm
+  m_Shading: {fileID: 300135302}
+  m_Material: {fileID: 2100000, guid: 968e8ac1506905942b3b937008e0a0a6, type: 2}
+  m_Viewer: {fileID: 312489529}
+--- !u!114 &1479849111
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1479849108}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 51de9cc4e1cb5554eb3fbaa98f36acb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaGeneratedRole
+  m_Id: Swarm
+--- !u!114 &1479849112
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1479849108}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 000000000000000000000000000000000000000000000000q
+  m_PositionY: 000000000000000000000000000000000000000000000000q
+  m_PositionZ: 000000000000000000000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 000000000000000000000000010000000000000000000000q
+  m_ScaleY: 000000000000000000000000010000000000000000000000q
+  m_ScaleZ: 000000000000000000000000010000000000000000000000q
 --- !u!1 &1631317156
 GameObject:
   m_ObjectHideFlags: 0
@@ -1442,6 +2230,89 @@ MonoBehaviour:
   m_ScaleX: 00000000010000000000000000000000q
   m_ScaleY: 00000000010000000000000000000000q
   m_ScaleZ: 00000000010000000000000000000000q
+--- !u!1 &2106615680
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2106615681}
+  - component: {fileID: 2106615684}
+  - component: {fileID: 2106615683}
+  - component: {fileID: 2106615682}
+  m_Layer: 0
+  m_Name: FreeCamera
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2106615681
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2106615680}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 300135305}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2106615682
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2106615680}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ed9bdc7930098e48bbe70feafa88336, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaFreeCamera
+  m_Shading: {fileID: 300135302}
+  m_Viewer: {fileID: 312489529}
+--- !u!114 &2106615683
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2106615680}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 51de9cc4e1cb5554eb3fbaa98f36acb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaGeneratedRole
+  m_Id: FreeCamera
+--- !u!114 &2106615684
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2106615680}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 000000000000000000000000000000000000000000000000q
+  m_PositionY: 000000000000000000000000000000000000000000000000q
+  m_PositionZ: 000000000000000000000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 000000000000000000000000010000000000000000000000q
+  m_ScaleY: 000000000000000000000000010000000000000000000000q
+  m_ScaleZ: 000000000000000000000000010000000000000000000000q
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

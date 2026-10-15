@@ -22,6 +22,8 @@ namespace Omni.Asteria.Editor{
     public static class AsteriaSceneBuilder{
         public const string Folder="Assets/Omni/Development/Asteria";
         public const string ScenePath=Folder+"/Asteria.unity";
+        /// <summary>移民船の待機軌道の位置（緯度・経度、度）。初期のカメラ（北緯 10°・東経 10°）から見える昼側。</summary>
+        public const double ShipLatitude=8,ShipLongitude=14;
         public const string SurfaceShaderPath=Folder+"/Shaders/AsteriaSurface.shader";
         /// <summary>惑星と衛星の地形（VG）が使う .vgshader（SurfaceShaderPath の複製）。峡谷の段の通常のメッシュは SurfaceShaderPath のまま。</summary>
         public const string TerrainShaderPath=Folder+"/Shaders/AsteriaTerrain.vgshader";
@@ -153,6 +155,67 @@ namespace Omni.Asteria.Editor{
             L.Transform cityPose=Child(worldObject.transform,"City",L.Vector3.Zero,L.Quaternion.Identity);
             var cityComponent=cityPose.GetComponent<AsteriaCity>();if(cityComponent==null){cityComponent=cityPose.gameObject.AddComponent<AsteriaCity>();}
             cityComponent.Configure(shading,landmarkMaterial,cameraPose);EditorUtility.SetDirty(cityComponent);
+            // 地面の岩と遺跡の近景（Virtual Object の R3。名所と同じ材質の部位）
+            L.Transform scatterPose=Child(worldObject.transform,"GroundScatter",L.Vector3.Zero,L.Quaternion.Identity);
+            var scatter=scatterPose.GetComponent<AsteriaGroundScatter>();if(scatter==null){scatter=scatterPose.gameObject.AddComponent<AsteriaGroundScatter>();}
+            scatter.Configure(shading,landmarkMaterial,cameraPose);EditorUtility.SetDirty(scatter);
+            // 移民船ハルカ（待機軌道、惑星の中心から 16,000 km。減速の姿勢に固定。AsteriaShipBaker が焼いたメッシュと材質を使う）
+            AsteriaNode shipTable=world.Node("lander");
+            double orbitRadius=shipTable.Number("separationRadius");
+            AsteriaFrames.BodyFromLatLon(ShipLatitude,ShipLongitude,out double sx,out double sy,out double sz);
+            AsteriaFreeCameraModel.Basis(sx,sy,sz,out double sex,out double sey,out double sez,out _,out _,out _);
+            // 機首は進行方向（東）、上は惑星から離れる向き
+            L.Transform shipPose=Child(worldObject.transform,"ColonyShip",AsteriaMath.Vector(sx*orbitRadius,sy*orbitRadius,sz*orbitRadius),
+                AsteriaMath.Rotation(Quaternion.LookRotation(new Vector3((float)sex,(float)sey,(float)sez),new Vector3((float)sx,(float)sy,(float)sz))));
+            var ship=shipPose.GetComponent<AsteriaColonyShip>();if(ship==null){ship=shipPose.gameObject.AddComponent<AsteriaColonyShip>();}
+            var shipLevels=new AsteriaColonyShip.Level[AsteriaShipBaker.Lods.Length];
+            for(int li=0;li<shipLevels.Length;li++){
+                var meshes=new System.Collections.Generic.List<Mesh>();
+                var mats=new System.Collections.Generic.List<Material>();
+                foreach(string materialName in AsteriaShipBaker.MaterialNames){
+                    var mesh=AssetDatabase.LoadAssetAtPath<Mesh>(AsteriaShipBaker.MeshPath(AsteriaShipBaker.Lods[li],materialName));
+                    var shipMaterial=AssetDatabase.LoadAssetAtPath<Material>(AsteriaShipBaker.MaterialPath(materialName));
+                    if(mesh==null||shipMaterial==null){continue;}
+                    meshes.Add(mesh);mats.Add(shipMaterial);
+                }
+                shipLevels[li]=new AsteriaColonyShip.Level{Meshes=meshes.ToArray(),Materials=mats.ToArray()};
+            }
+            ship.Configure(shipLevels,cameraPose);EditorUtility.SetDirty(ship);
+            // スウォーム（主星を囲む 4,000 枚の集光板。主星の位置へ根を置き、板は BRG へ登録する）
+            L.Transform swarmPose=Child(worldObject.transform,"Swarm",L.Vector3.Zero,L.Quaternion.Identity);
+            var swarm=swarmPose.GetComponent<AsteriaSwarm>();if(swarm==null){swarm=swarmPose.gameObject.AddComponent<AsteriaSwarm>();}
+            Material collectorMaterial=SwarmMaterial();
+            swarm.Configure(shading,collectorMaterial,cameraPose);EditorUtility.SetDirty(swarm);
+            // 送電中継（A4。板と北極へのビーム。集光板と同じ材質）
+            L.Transform relayPose=Child(worldObject.transform,"Relay",L.Vector3.Zero,L.Quaternion.Identity);
+            var relay=relayPose.GetComponent<AsteriaRelay>();if(relay==null){relay=relayPose.gameObject.AddComponent<AsteriaRelay>();}
+            relay.Configure(shading,collectorMaterial,cameraPose);EditorUtility.SetDirty(relay);
+            // 着陸艇（全長 18 m。物語の進行が位置を与える。名所と同じ材質の部位 11〜15）
+            L.Transform landerPose=Child(worldObject.transform,"Lander",L.Vector3.Zero,L.Quaternion.Identity);
+            var lander=landerPose.GetComponent<AsteriaLander>();if(lander==null){lander=landerPose.gameObject.AddComponent<AsteriaLander>();}
+            lander.Configure(landmarkMaterial);EditorUtility.SetDirty(lander);
+            // 語り（声の再生、字幕、クレジット。M5。Play するまで動かない）
+            L.Transform narrationPose=Child(worldObject.transform,"Narration",L.Vector3.Zero,L.Quaternion.Identity);
+            var narration=narrationPose.GetComponent<AsteriaNarration>();if(narration==null){narration=narrationPose.gameObject.AddComponent<AsteriaNarration>();}
+            var voiceClips=new System.Collections.Generic.List<AudioClip>();
+            foreach(string guid in AssetDatabase.FindAssets("t:AudioClip",new[]{Folder+"/Audio/Voice"})){
+                var clip=AssetDatabase.LoadAssetAtPath<AudioClip>(AssetDatabase.GUIDToAssetPath(guid));
+                if(clip!=null){voiceClips.Add(clip);}
+            }
+            voiceClips.Sort((a,b)=>string.CompareOrdinal(a.name,b.name));
+            narration.Configure(AssetDatabase.LoadAssetAtPath<TextAsset>(Folder+"/Audio/Voice/AsteriaVoiceManifest.json"),voiceClips.ToArray(),1f);EditorUtility.SetDirty(narration);
+            // 自由カメラ（物語の後の探検。入力があるときだけ Main Camera を動かす）
+            L.Transform freePose=Child(worldObject.transform,"FreeCamera",L.Vector3.Zero,L.Quaternion.Identity);
+            var freeCamera=freePose.GetComponent<AsteriaFreeCamera>();if(freeCamera==null){freeCamera=freePose.gameObject.AddComponent<AsteriaFreeCamera>();}
+            freeCamera.Configure(shading,cameraPose);EditorUtility.SetDirty(freeCamera);
+            // 物語の進行（語りの時計に合わせてカメラとショットの主星の時刻を動かす。Play するまで動かない）
+            L.Transform storyPose=Child(worldObject.transform,"StoryDirector",L.Vector3.Zero,L.Quaternion.Identity);
+            var story=storyPose.GetComponent<AsteriaStoryDirector>();if(story==null){story=storyPose.gameObject.AddComponent<AsteriaStoryDirector>();}
+            story.Configure(shading,narration,ship,freeCamera,cameraPose,swarm,lander,relay);EditorUtility.SetDirty(story);
+            // BGM（手続き生成のパッド。語りが流れている間だけ鳴る）
+            L.Transform musicPose=Child(worldObject.transform,"Music",L.Vector3.Zero,L.Quaternion.Identity);
+            var music=musicPose.GetComponent<AsteriaAmbientMusic>();if(music==null){music=musicPose.gameObject.AddComponent<AsteriaAmbientMusic>();}
+            music.Configure(narration,story,0.55f);EditorUtility.SetDirty(music);
             var atmosphere=cameraPose.GetComponent<AsteriaAtmosphere>();if(atmosphere==null){atmosphere=cameraPose.gameObject.AddComponent<AsteriaAtmosphere>();}
             atmosphere.Configure(Load<Shader>(AtmosphereShaderPath),Load<Shader>(AtmosphereLutShaderPath),cameraPose.GetComponent<Camera>(),shading,planet.transform);
             EditorUtility.SetDirty(atmosphere);
@@ -326,6 +389,19 @@ namespace Omni.Asteria.Editor{
         }
 
         /// <summary>Logical Transform を持つ生成子。Logical Transform は SetParent より先に付けます（祖先の検査ダイアログを出さないため）。</summary>
+        /// <summary>スウォームの集光板の材質（AsteriaStructure の Kind 3、y = 3。テクスチャは使わない）。</summary>
+        private static Material SwarmMaterial(){
+            const string path=Folder+"/Materials/AsteriaSwarmCollector.mat";
+            Shader shader=Shader.Find("Omni/Asteria/AsteriaStructure");
+            var material=AssetDatabase.LoadAssetAtPath<Material>(path);
+            if(material==null){material=new Material(shader){name="AsteriaSwarmCollector"};AssetDatabase.CreateAsset(material,path);}
+            material.shader=shader;
+            material.SetVector("_AsteriaStructure",new Vector4(3,3,0,1));
+            material.SetVector("_AsteriaStructureColor",new Vector4(1,1,1,1));
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
         private static L.Transform Child(Transform parent,string id,L.Vector3 position,L.Quaternion rotation){
             GameObject g=null;
             for(int i=0;i<parent.childCount;i++){
