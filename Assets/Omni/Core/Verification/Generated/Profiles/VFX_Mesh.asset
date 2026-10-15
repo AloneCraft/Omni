@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5d05ba1bc00c30140b35e7ef15c6c1e3, type: 3}
+  m_Name: VFX_Mesh
+  m_EditorClassIdentifier: OmniVerification.Runtime::Omni.Verification.RenderingRegressionVfxProfile
+  profileId: VFX_Mesh
+  description: 'Omni-authored .vfx fixture (VFX Graph package blocks and URP outputs only): Assets/Omni/Core/Verification/Generated/VFX/VFX_Mesh.vfx'
+  features: 4096
+  visualEffectAsset: {fileID: 8926484042661614526, guid: ec2080ac6d8549842bc691ed033a9a57, type: 3}
+  outputKind: Mesh
+  shaderGraphOutput: 0
+  localSimulation: 0
+  requiresPreviousHistory: 1
+  sourceFingerprint: 75af8ccc56a6ceefd4662629deadd862

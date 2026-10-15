@@ -1,0 +1,25 @@
+{
+    "name": "Omni.CosmicScale.Runtime",
+    "rootNamespace": "Omni.CosmicScale",
+    "references": [
+        "Radial.Runtime",
+        "Omni.BatchRendering.Runtime",
+        "Omni.PlanetSurface.Runtime",
+        "Omni.Experimental.VirtualGeometry.Runtime",
+        "Omni.RadialObserver",
+        "Unity.Cinemachine",
+        "Unity.Mathematics",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

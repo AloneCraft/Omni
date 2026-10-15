@@ -1,0 +1,16 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 87444d161cfcfa54c977613367f923db, type: 3}
+  m_Name: GasGiantMaps
+  m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicGasGiantMapSet
+  m_Jupiter: {fileID: 2800000, guid: e2b18898a264b964a9357c25e07e2162, type: 3}
+  m_Neptune: {fileID: 2800000, guid: 24333955f4d54e84faa82d731e01a112, type: 3}

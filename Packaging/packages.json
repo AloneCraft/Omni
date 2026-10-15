@@ -1,0 +1,90 @@
+{
+  "_comment": "配布物の定義(唯一の元)。build_packages.py と validate_packages.py が読む。パッケージ名・収録範囲・依存を変えるときはここだけを変える。バージョンはGitのタグから決まる(ここには書かない)。minimumUnity は UPM パッケージが対応する Unity の最低版(package.json の unity/unityRelease)で、開発環境の ProjectVersion.txt とは別に決める(開発環境を上げても、古いパッチ版のプロジェクトへ入るように)。",
+  "repository": "AloneCraft/Omni",
+  "_signingComment": "signingOrganizationId: メニュー Window > Omni Development > Export Omni Package が Unity の署名(Client.Pack)に使う組織ID(Unity Cloud Dashboard の Organization ID)。署名する組織を変えるときはこの1行だけを変える。Python の build_packages.py は読まない(署名しない)。",
+  "signingOrganizationId": "15669740438588",
+  "minimumUnity": "6000.6.0f1",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "core": {
+    "name": "com.omni.rendering",
+    "displayName": "Omni",
+    "description": "Omni holds positions and orientations in Logical coordinates, from very small scales to astronomical ones, and projects them to finite display coordinates for the Scene View, Game View, Player and GPU.",
+    "keywords": ["rendering", "large world", "logarithmic", "URP"],
+    "sourceRoot": "Assets/Omni/Core",
+    "roots": [
+      "Converter",
+      "Documentation",
+      "Editor",
+      "Radial/Diagnostics",
+      "Localization~",
+      "Resources",
+      "Runtime",
+      "Verification"
+    ],
+    "files": ["Third-Party Notices.txt"],
+    "dependencies": [
+      "com.unity.render-pipelines.universal",
+      "com.unity.inputsystem",
+      "com.unity.timeline",
+      "com.unity.visualeffectgraph",
+      "com.unity.cinemachine",
+      "com.unity.mathematics",
+      "com.unity.ugui",
+      "com.unity.modules.terrain",
+      "com.unity.modules.physics",
+      "com.unity.modules.particlesystem",
+      "com.unity.modules.director",
+      "com.unity.modules.screencapture",
+      "com.unity.modules.imageconversion",
+      "com.unity.modules.jsonserialize",
+      "com.unity.modules.uielements",
+      "com.unity.modules.imgui",
+      "com.unity.modules.ui"
+    ],
+    "standIns": {},
+    "requiredFiles": [
+      "Runtime/Sharders/RadialCameraMotionVectors.shader",
+      "Third-Party Notices.txt",
+      "Documentation/Licenses/com.unity.render-pipelines.universal-LICENSE.md",
+      "Radial/Diagnostics/UnsupportedConversion.shader",
+      "Verification/Hub.unity",
+      "Verification/Functions/FunctionsVerification.unity"
+    ]
+  },
+  "samples": {
+    "name": "com.omni.rendering.samples",
+    "displayName": "Omni Samples",
+    "description": "Samples for Omni. Install the Omni package (com.omni.rendering) first, then import the samples from the Samples tab.",
+    "keywords": ["rendering", "large world", "samples"],
+    "items": [
+      {
+        "folder": "QuickStart",
+        "source": "Assets/Omni/Development/Distribution/PackageSamples/QuickStart",
+        "displayName": "Quick Start",
+        "description": "A small scene that shows Omni: bodies from a 2 m sphere to a star-sized sphere one light year away, in one scene."
+      }
+    ]
+  },
+  "demo": {
+    "displayName": "Omni Demo",
+    "source": "Assets/Omni/Demos",
+    "projectTemplate": "Packaging/demo-project",
+    "dependencies": [
+      "com.unity.inputsystem",
+      "com.unity.timeline",
+      "com.unity.cinemachine",
+      "com.unity.visualeffectgraph",
+      "com.unity.render-pipelines.universal",
+      "com.unity.ugui"
+    ]
+  },
+  "limits": {
+    "tgzMaxBytes": 576716800,
+    "demoZipMaxBytes": 2000000000
+  },
+  "forbiddenRootParts": ["Library", "Temp", "Logs", "obj", "Build", "Builds", "UserSettings"],
+  "forbiddenAnywhere": [".git", ".vs", ".idea", "__pycache__", ".DS_Store"],
+  "personalMarkers": ["kazuh", "C:\\Users\\", "C:/Users/", "D:\\Unity", "D:/Unity", "G:\\", "F:\\"],
+  "textExtensions": [".cs", ".hlsl", ".shader", ".cginc", ".compute", ".md", ".html", ".txt", ".json", ".uss", ".uxml", ".unity", ".prefab", ".asset", ".mat", ".shadergraph", ".shadersubgraph", ".vfx", ".asmdef"],
+  "codeExtensions": [".cs", ".asmdef", ".shader", ".hlsl", ".cginc", ".compute", ".json"]
+}

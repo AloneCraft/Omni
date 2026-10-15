@@ -6,8 +6,8 @@ UI で入力する論理数値を、`Logical` 型の精度と単位の規約を�
 
 ## 入力契約
 
-- 数値欄は定数または対応する算術式を受け取り、評価結果を対象の Logical 型へ変換する。
-- 型、単位、精度が確定できない式は値を部分適用しない。入力欄は失敗を利用者に示し、既存の有効値を保持する。
+- `ScalarField` の Inspector 欄（`ScalarFieldDrawer`）は、定数または対応する算術式を受け取り（`ScalarExpression`）、評価結果を `Scalar` へ変換する。型、単位、精度が確定できない式は値を部分適用しない。失敗したら欄にエラーを表示し、既存の有効値を保持する。
+- Logical Transform の Position／Scale 欄（`TransformEditor`）は、10 進または科学表記の数値だけを受け付ける（`Scalar.TryParse`）。式は受け付けない。解析できない入力はエラーを表示せずに無視し、既存の有効値を保持する。Rotation は Unity 標準の float の欄である。
 - 解析・評価で得た有限な表示値を、元の `Scalar`、位置、回転の raw 値として保存し直さない。
 
 ## 共通 Math

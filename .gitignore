@@ -109,29 +109,28 @@ InitTestScene*.unity*
 
 # Omni generated output. StandardUrp is manufactured and verified by the developer,
 # then versioned as product input; buyer-local generated payload remains ignored.
-/[Aa]ssets/Omni/Generated/*
-!/[Aa]ssets/Omni/Generated/StandardUrp/
-!/[Aa]ssets/Omni/Generated/StandardUrp/**
-!/[Aa]ssets/Omni/Generated/Resources/
-!/[Aa]ssets/Omni/Generated/Resources/**
-!/[Aa]ssets/Omni/Generated/VFX/
-!/[Aa]ssets/Omni/Generated/VFX/RadialVfxManifest.json
-!/[Aa]ssets/Omni/Generated/VFX/RadialVfxManifest.json.meta
+/[Aa]ssets/Omni/Core/Generated/*
+!/[Aa]ssets/Omni/Core/Generated/StandardUrp/
+!/[Aa]ssets/Omni/Core/Generated/StandardUrp/**
+!/[Aa]ssets/Omni/Core/Generated/Resources/
+!/[Aa]ssets/Omni/Core/Generated/Resources/**
+!/[Aa]ssets/Omni/Core/Generated/VFX/
+!/[Aa]ssets/Omni/Core/Generated/VFX/RadialVfxManifest.json
+!/[Aa]ssets/Omni/Core/Generated/VFX/RadialVfxManifest.json.meta
 
 # Radial conversion output (Radial materials and shaders, Scene BRG sidecars, bake data,
 # material restoration mappings) and the GUID manifest that records it. The rendering
 # switch regenerates them locally; saved Scenes and assets reference only the source assets.
-# The Renderer2D resource ledger stays versioned: it records the original URP settings that
-# the Standard URP manufacturer replaced, and Player build validation requires it.
-/[Aa]ssets/Radial/*
-!/[Aa]ssets/Radial/Mappings.meta
-!/[Aa]ssets/Radial/Mappings/
-/[Aa]ssets/Radial/Mappings/*
-!/[Aa]ssets/Radial/Mappings/Renderer2DResourceLedger.asset
-!/[Aa]ssets/Radial/Mappings/Renderer2DResourceLedger.asset.meta
+# Developers delete the whole folder to test regeneration, so nothing in it is versioned.
+/[Aa]ssets/Radial/
+/[Aa]ssets/Radial.meta
 /ProjectSettings/Omni/Generated.manifest.json
 # Omni Managerで選んだ描画方式（対数モード）。開発リポジトリのSceneは標準状態で保存するため追跡しない。
 /ProjectSettings/Omni/RenderingMode.json
+
+# Machine-local AI tooling config written by unity-mcp / Unity AI Assistant (absolute relay paths)
+/.codex/
+/ProjectSettings/AI.Assistant/
 
 # Omni diagnostic probe output (Temp/ gets cleared by Unity itself, so probes write here instead)
 /ProbeOutput/
@@ -157,8 +156,8 @@ __pycache__/
 *.py[cod]
 
 # Temporary Unity test assets; keep the test output folder and its .meta local.
-/Assets/Development/Tests/Temp/
-/Assets/Development/Tests/Temp.meta
+/Assets/Omni/Development/Tests/Temp/
+/Assets/Omni/Development/Tests/Temp.meta
 
 # Empty root Resources folder created locally; do not hide future assets in it.
 /Assets/Resources.meta
@@ -170,8 +169,21 @@ __pycache__/
 /*.slnx
 /.vscode/
 /.claude/
-/.github/
+# GitHub: workflows are versioned; the rest (e.g. local copilot instructions) stays local.
+/.github/*
+!/.github/workflows/
 /qa/
 /QA_WORKFLOW.md
 /ExploratoryDebugging/
 /Tools/
+
+# Release packaging output (Packaging/build_packages.py)
+/dist/
+/Packaging/**/__pycache__/
+
+# 生成可能なものはgitで管理しない（例外は Docs/OmniUniversalInvariants.md の「生成物」節）。
+# 録画の出力と、Recorder の package sample（再取り込み可能）および手元専用の録画コード。
+/records/
+/Assets/Samples/Recorder/
+/Assets/Samples/Recorder.meta
+/Claude

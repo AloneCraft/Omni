@@ -20,7 +20,7 @@ URP Package Samples の Camera は `PackageSamplesURPAsset` の Renderer 一覧�
 `CheckAssignedRenderPipelineAsset` は品質レベルの URP 資産がその資産でないと全 Camera を止める。
 品質レベル、`PC_High`、外部の元ファイルは変えず、開発環境だけの切替で対応する。
 
-- 登録表: `Assets/Development/Tools/Editor/ProjectMaintenance/OmniScenePipelineRequirements.asset`。
+- 登録表: `Assets/Omni/Development/Tools/Editor/ProjectMaintenance/OmniScenePipelineRequirements.asset`。
   「Scene のフォルダー → 前提の URP 資産」の組を持つ。前提の資産は名前や Component から推測せず、この表だけを正本にする。
 - 切替（`OmniScenePipelineSwitcher`）: 登録したフォルダーの Scene を読み込んでいる間だけ、今の品質レベルの
   URP 資産を差し替え、読み込まれなくなったら元へ戻す。Scene の `Awake` より前に切り替えるため、Scene を開く直前
@@ -40,7 +40,7 @@ URP Package Samples の Camera は `PackageSamplesURPAsset` の Renderer 一覧�
 - Scene BRG: Samples は標準・対数のどちらでも Scene BRG で描かれる（`CurrentWork.md` の SAMPLES-BRG-001、`Verification.md` の Render Objects の検査）。
   ただし KeepFrame（Particle だけ）と LensFlareShowroom（変換する材質が無い）には BRG で描く物体が無い。
 - 変換できない Shader: Samples の `3DText.shader`（固定機能）は、開発環境だけの登録表
-  `Assets/Development/Samples/UrpPackageSamples/OmniRadialShaderSubstitutes.asset` で代わりの URP Shader を指定して
+  `Assets/Omni/Development/Distribution/UrpPackageSamples/OmniRadialShaderSubstitutes.asset` で代わりの URP Shader を指定して
   対数へ切り替える（`RadialGenerator.md` の変換経路）。サンプルの元ファイルは変えない。
 
 ## 将来導入する候補
@@ -62,5 +62,5 @@ URP Package Samples の Camera は `PackageSamplesURPAsset` の Renderer 一覧�
 ## 導入後の検証
 
 導入ごとに、元資産が既定パスにあること、GUID差分が意図したImportだけであること、Omniの生成物が
-`Assets/Radial` に限定されることを確認する。標準URP Shaderは同梱カタログで解決し、不足を
-開発用生成器の自動実行で補わない。検証終了後も外部資産をOmni配布一覧へ追加しない。
+`Assets/Radial` に限定されることを確認する。標準URP Shaderの対数版は、対数への切替の準備の段が利用者の環境で生成する
+（検証の途中で、開発用の一括生成を自動実行して補わない）。検証終了後も外部資産をOmni配布一覧へ追加しない。

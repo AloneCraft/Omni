@@ -4,11 +4,12 @@
 
 比較表示は Scene View において Standard と Radial の見え方を比較するための表示状態である。Game View と Player の描画状態、Scene の保存データ、Selection の有無を変更しない。
 
-操作は [SceneViewRadialOverlay](../Assets/Omni/Documentation/SceneViewRadialOverlay.md)、入力と状態所有は [SceneViewNavigation](SceneViewNavigation.md) を参照する。
+操作は [SceneViewRadialOverlay](../Assets/Omni/Core/Documentation/SceneViewRadialOverlay.md)、入力と状態所有は [SceneViewNavigation](SceneViewNavigation.md) を参照する。
 
 ## 対象契約
 
 - 比較対象集合は Legacy Renderer、BRG、Terrain を含む各対応描画経路から構成する。
+- 無効（`enabled == false`）または非アクティブ（`activeInHierarchy == false`）の Renderer／Terrain は、Unity 標準の Scene View と同じく変形前・変形後・Wireframe・対応点の線・Picking のどれにも出さない。Scene BRG は非アクティブの Renderer も resident として保持し（描画はしない）、その恒久抑止から比較対象集合へ戻るため、集合は active で絞らず、描画と Picking の入口（`LinearReferenceMeshRenderer.TryGetTarget`／`TryGetTerrainTarget`）で判定する。
 - 表示、Picking、Hover、Outline、Shadow、カメラ単位の抑止は同じ対象集合と所有者情報を使う。見えている対象だけを別の規則で選択・非表示にしない。
 - Standard と Radial の切替は Scene View ごとの状態であり、別の Scene View、Game View、Player へ波及しない。
 - 比較中に選択対象が変わっても、比較状態は Selection に依存して再構成しない。
@@ -16,8 +17,10 @@
 
 ## 座標と投影の契約
 
+- URP Decal Projector は Renderer ではなく比較対象集合に含まれないが、Radial 側には同じ規約で描く。深度からの復元は目の項（客観では `E - C`）を camera packet から読み、立方体は `E ≠ C` の間だけ画面全体の四角形として描く（体積の内外は復元位置の clip で判定する。`RadialWarpNode.hlsl`）。検証は `DecalComparisonSceneViewTests`。
 - Standard は変形前の物理位置 `P` を示す。Radial は設定元Cameraの位置 `C` を中心に、`C + F(P - C)` へ対数圧縮した位置を示す。設定元Cameraのギズモ、Standard、Radialを同じScene View視点 `E` から比較し、Radial側の投影で `E` 自体を対数変換しない。
 - 比較用のcamera-relative位置は、Standardが `P - E`、Radialが `F(P - C) - (E - C)` である。`F(P - C) - F(E - C)` は対象より視点距離を強く縮めて画面上の巨大化を起こすため、比較表示では使用しない。
+- 結果として、Radial側の対象は設定元Cameraの近傍（`F(P - C)` が小さい範囲）へ畳まれ、視点 `E` は線形に引かれるため、`E` が `C` から離れるほどRadial側の見かけの大きさは急に小さくなる（実測、LogDepthVerification、`M`≈1、Scene View 1546x1076、彩度の高い画素数: `|E-C|`=0mで約35万、14.6mで約3.3万、50mで約4.3千、100mで約1.2千、300mで約150、1000mで14、2885mで0。探索ON＝自己中心では同じ `E` でも約3.5万で、`E` の位置に依らない）。検証では、`LookAtDirect` が論理Eyeを動かさない点に頼らず、論理Eyeを `TryMoveCamera` で明示してから比較画像を撮る。
 - Shading、Wireframe、対応点の接続線は、同じ `SceneViewRenderContext`、`WarpParameters`、`DrawTransform` から作るcamera-relative packetを使う。表示形式を変えても同じ側の位置と大きさが変わってはならない。
 - `Transform.localToWorldMatrix`、`Camera.transform.position`、`_ObjectToWorld`、`_WarpCamPos` などの巨大な絶対 `float` を比較表示の投影正本にしない。Logicalの差分は仮数・指数のままGPUへ渡し、有限なcamera-relative値にした後だけ投影する。
 - `Camera.nearClipPlane / RadialCamera.nearClip` はRadial曲線の入力倍率 `M` へ影響する。両者を同じ値にすると `M=1` になるが、曲線自体が恒等になるわけではない。また、対象とScene View視点の両方を変換する誤った座標経路はnear値を揃えても修復できない。

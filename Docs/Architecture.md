@@ -6,18 +6,48 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 
 具体的な不変条件は [OmniUniversalInvariants.md](OmniUniversalInvariants.md) を正本とします。この文書はモジュール間の責務とデータフローだけを扱います。
 
+## フォルダ構成
+
+`Assets/` の直下では、Omni に関わるものを `Assets/Omni/` の下に集め、Omni の外は取り込みテスト用の外部資産です。
+
+| フォルダ | 内容 | 配布 |
+| --- | --- | --- |
+| `Assets/Omni/Core/` | 製品本体: `Runtime`、`Converter`、`Editor`、`Verification`（Hub と機能別 Scene）、`Localization`、`Resources`、`Documentation`、`Radial/Diagnostics` | UPM `com.omni.rendering` |
+| `Assets/Omni/Demos/` | デモ: EarthToMoon、SolarSystem、CosmicScale（3 Scene）、PlanetSurface | 別の unitypackage |
+| `Assets/Omni/Experimental/` | 次期版・実験的な機能（DotsRadial、VirtualGeometry） | DotsRadial はしない。VirtualGeometry は配布予定（Experimental 扱い。API と動作環境は保証しない） |
+| `Assets/Omni/Development/` | 開発専用。利用者に見せない | しない |
+| `Assets/Radial/` | 利用プロジェクトごとに再生成する生成物（git 管理外） | しない |
+| `Assets/Scenes/`、`SharedAssets/`、`Tutorials/`、`Tree*` | URP 3D Sample 由来の取り込みテスト用（提供元の構造のまま） | しない |
+| `Assets/Samples/`、`Assets/Settings/` | Package Manager の取り込みと URP 設定（動かさない） | しない |
+
+`Assets/Omni/Development/` の中:
+
+| フォルダ | 内容 |
+| --- | --- |
+| `Tests/EditMode/` | 自動テスト（asmdef: Omni.Manager.Tests、Omni.Runtime.Tests、OmniVerification.Tests、Omni.Demo.Tests） |
+| `Tests/Fixtures/` | 生成器が作り、テストが開く Scene（段階 Scene S00〜、E00、TMP、CustomShaders） |
+| `Tests/Harness/` | テスト用の補助 |
+| `Scenes/` | 人が単独で開く確認用 Scene（Logical、Rendering、Scale、LogDepth、CameraCombination、Lighting（Terminal、APV）、Diagnostics、Decal／FloorUv） |
+| `Verification/` | 上の Scene を作る・支えるコード（`Editor`、`Runtime`、`Generated`。asmref で `Core/Verification` の assembly に入る） |
+| `Legacy/` | 旧 Saturn、PlanetTour（回帰で使用中。旧 Galaxy は2026-10-13に削除） |
+| `Distribution/` | 配布の元（`PackageSamples/QuickStart`、`PackageStandIns`、`UrpPackageSamples`） |
+| `DemoAuthoring/` | デモ制作用の素材（CosmicScale のガイド画像） |
+| `Tools/`、`Manager/` | 検証自動化、Shader 製造、配布の書き出し |
+
 ## モジュール
 
 | 領域 | 主な配置 | 責務 |
 | --- | --- | --- |
-| Logical | `Assets/Omni/Runtime/Logical/` | 高精度の位置、回転、Scale、階層合成、有限Proxyへの同期。 |
-| Radial Runtime | `Assets/Omni/Runtime/`、`Runtime/Render/`、`Runtime/Sharders/` | Radial Camera、投影、Camera packet、Renderer分類、Shaderパラメータ配布。 |
-| Batch Rendering | `Assets/Omni/Runtime/BatchRendering/`、`Editor/BatchRendering/` | BRG resident、culling、GPU buffer、Camera Component Entity ID単位のpacket。 |
-| Editor | `Assets/Omni/Editor/` | Scene View viewport、Overlay、入力、Picking、診断、生成・検証ツール。 |
-| Generator | `Assets/Omni/Editor/Manager/` | ShaderLab/HLSL/ShaderGraph変換、sidecar、manifest、Material適用、検証。 |
-| Verification | `Assets/Omni/Verification/` | 購入者向けHub、深度fixture、機能別Scene、Playerでの導入確認。外部から取り込んだ資産を含まない。 |
-| Demos | `Assets/Omni/Demo/` | Earth to Moon、Solar System、Cosmic Scale（大きさの比較と入れ子の階層の2 Scene）の配布デモ。 |
-| Development | `Assets/Development/`、`Tools/` | 内部テスト、Shader製造、検証自動化、開発専用の検証Scene（`Assets/Development/Verification/`。Terminal、APV、性能計測、目視デモ）。Asset Store配布対象外。 |
+| Logical | `Assets/Omni/Core/Runtime/Logical/` | 高精度の位置、回転、Scale、階層合成、有限Proxyへの同期。 |
+| Radial Runtime | `Assets/Omni/Core/Runtime/`、`Runtime/Render/`、`Runtime/Sharders/` | Radial Camera、投影、Camera packet、Renderer分類、Shaderパラメータ配布。 |
+| Batch Rendering | `Assets/Omni/Core/Runtime/BatchRendering/`、`Editor/BatchRendering/` | BRG resident、culling、GPU buffer、Camera Component Entity ID単位のpacket。 |
+| Editor | `Assets/Omni/Core/Editor/` | Scene View viewport、Overlay、入力、Picking、診断、生成・検証ツール。 |
+| Generator | `Assets/Omni/Core/Editor/Manager/` | ShaderLab/HLSL/ShaderGraph変換、sidecar、manifest、Material適用、検証。 |
+| Verification | `Assets/Omni/Core/Verification/` | 購入者向けHub、深度fixture、機能別Scene、Playerでの導入確認。外部から取り込んだ資産もデモの資産も含まない（デモの資産を使う検証Sceneは、配布物では本体だけで動く代わりのSceneに差し替える）。 |
+| Demos | `Assets/Omni/Demos/` | Earth to Moon、Solar System、Cosmic Scale（大きさの比較、入れ子の階層、宇宙イベント）のデモ。本体の UPM パッケージには入れず、別の unitypackage（`Assets/Samples/Omni/<version>/Demos` へ取り込む）で配る。 |
+| Distribution | `Assets/Omni/Development/Tools/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs`、`Assets/Omni/Development/Distribution/PackageSamples/`、`Assets/Omni/Development/Distribution/PackageStandIns/` | `Assets/Omni/Core` から UPM の `.tgz`、`Assets/Omni/Demos`（`com.omni.rendering`）とデモの `.unitypackage` を書き出し、検査する。Samples タブの例と代わりの Scene の元は `Assets/Omni/Development` に置く。詳細は [Verification](Verification.md) の「配布物の書き出しと受入」。 |
+| Development | `Assets/Omni/Development/`、`Tools/` | 内部テスト、Shader製造、検証自動化、開発専用の確認Scene（`Assets/Omni/Development/Scenes/`。Terminal、APV、性能計測、目視デモ）。Asset Store配布対象外。 |
+| Experimental | `Assets/Omni/Experimental/` | 次期版・実験的な機能。DotsRadial は配布しない。VirtualGeometry（実行時に cluster を生成して GPU で cull・描画する経路、惑星の Cell の地形と接地。`Omni.Experimental.VirtualGeometry.*`）は配布予定の Experimental で、デモ（CosmicScale・EarthToMoon）が使う。 |
 | External templates | `Assets/Scenes/` など各提供物の既定パス | 提供元の構造を変更せず導入する検証用プロジェクト。Asset Store配布対象外。 |
 | User Generated | `Assets/Radial/`、`ProjectSettings/Omni/Generated.manifest.json` | 利用プロジェクト固有の変換、Bake、BRG、Shader生成物とGUIDマニフェスト。 |
 
@@ -42,7 +72,13 @@ Logical 値は必要な境界まで保持します。CameraやViewに依存す�
 - Terrain は非保存patch backendを使い、構築に失敗した間はNative Terrain表示を維持します。patchはTerrainの外で描くため、TerrainLitの基本Passが読む制御テクスチャとレイヤーの値（`_Control`、`_Splat0`〜`3`、タイリング等）をTerrainDataから自分でPropertyBlockへ写します（`GetSplatMaterialPropertyBlock` は利用者が設定した値しか返しません）。patchは基本Passの4レイヤーだけを描くので、5レイヤー以上のTerrainはpatchを作らずNative Terrainを表示します。Scene BRGの半透明の描画コマンドは並べ替え位置を表示インスタンスごと（float3）に持ち、commandの `sortingPosition` は最初の表示インスタンスのfloatオフセットです。commandに入る番兵インスタンスにも同じ位置を書きます（欠けるとUnityが `IsFinite(distanceForSort)` のアサーションを出します）。sidecar Materialは元Materialのcustom render queueを保持します（Shaderを設定するとUnityが既定へ戻すので写し直し、鮮度判定でも比べます）。VFX と ShaderGraph は個別の対応範囲を持つため、Generatorの対応可否を確認します。
 - `RadialIdentityWarp` を付けたRenderer／Terrainは、ワープ中のCameraでもRadial Shaderのまま写像を恒等にして描きます。URP本来のShader、Radial恒等、Radial対数を同じCamera・同じフレームで並べて比べるためのものです。恒等の対象は実Transformとnative Boundsで描き（カリングはURPと同じ判定）、FarClipの必要距離にも実座標で入ります。Camera共有packetのfast経路には入れず、RendererごとのMaterialPropertyBlockへ恒等の値を書きます（Play中のruntime Material複製も恒等用を分けます）。Scene BRGにはInstanceごとに恒等へ切り替える仕組みが無いため、Scene BRGの自動所有からは常に外します。Terrainは非保存patchを作らず、Terrain本来の描画へ恒等の値を渡します。
 - Radial Lit 経路はPhysical Lighting Dataを正しく受け取れない場合に、もっともらしい照明結果を作りません。
-- 写像の曲線と論理Near／Farはカメラの性質で、`RadialCamera` が持ちます。写像は目からの距離の関数なので、1台のカメラが見る全対象に同じ曲線をかけます。既定のモードは `SmoothLinearLog`（`RadialSettings.DefaultMode`）です。近距離も傾き1/ln2で圧縮され、ハードウェアNearは論理Nearと一致せず安全側へ倒れます。近傍を1:1に保つ構成（Near面の一致を前提にする検証など）は `ThresholdLinearLog` を明示します。既存Sceneの保存値は変えません。
+- 論理Near／Farはカメラの性質で、`RadialCamera` が持ちます。写像は目からの距離の関数なので、1台のカメラが見る全対象に同じ曲線をかけます。
+- 写像の曲線は Smooth Log ひとつだけです: `F(d) = S·log2(1 + d·M/S)`、S = `RadialSettings.RadialScale` = 1（定数）。曲線・S・線形半径の設定はありません（旧 `ThresholdLinearLog`・`RadialMode`・`octaveStep`・`linearRadius`・`autoRadialScale` は 2026-10-04 に削除）。
+  - 理由: 近くが恒等（一様な拡大）になる構成では、写像の扱いの誤りが近景で見えず、描画の不具合を見つけられないため。主カメラの絵と遠景の深度の相対的な精度は S によらず、S で変わるのは曲がり始めの位置だけでした。
+  - 調整できるのは View Scale M（`Camera の Near ÷ 論理 Near`）だけで、曲がり始めは論理距離で約 1/M です（`RadialCamera.SetViewScale`）。旧来の「S を小さくして強く圧縮する」構成は、S' = 1・M' = M ÷ S で同じ形の曲線になります。
+  - 近距離も傾き1/ln2で圧縮されるので、透視投影のハードウェアNearは論理Nearと一致せず、常に安全側へ倒れます（画面中央はNearよりわずかに手前まで残る。Center Under-clip）。
+  - 再発防止: `RadialSettingsTests.ProductHasNoCurveSelection` が、曲線の選択と線形域を製品へ戻すと失敗します。
+  - GPU の packet（`_OmniRadialCamera_Curve` と `_RadialGlobal_*`）は x = S（常に 1）、y = 写像の有無（0 = Smooth Log、−1 = 写像しない）、z = 予約（0）、w = log2(M) です。シェーダーは x・z を読みません。
 - 照明（Light Probe、APV、Lighting）は、それぞれの空間のComponentを表示Rootへ付けて対数描画に対応させます（`OmniLightProbeSpace`＋`OmniLightProbeSpaceRequirement`、`OmniAdaptiveProbeVolumeSpace`＋`OmniAdaptiveProbeVolumeSpaceRequirement`、`OmniLightingSpace`）。Radial専用の総合Componentは作りません。将来これらを1つのComponentへまとめる余地は残します。写像を持つ `RadialCamera` と、その切替 `RadialCameraToggle` はカメラ側に置きます。
 
 ## 品質と対応プラットフォーム
@@ -69,4 +105,4 @@ Scene View操作は、実OS入力またはUnity Editor入力から、viewport、
 
 ## デモと外部データ
 
-Galaxyは総合受入の対象、Earth to Moonは惑星表面と時系列presentationの対象、Saturnは決定論的リング・BRG・presentation・benchmarkの対象です。Planet Surfaceの基礎データとLODの責務は `ExternalData/PlanetSurface/` にあります。各デモ固有の要件を一般アーキテクチャへ重複させません。
+Earth to Moonは惑星表面（地球・月ともVG（Virtual Geometry）の地形）と時系列presentationの対象。分割LOD（旧PlanetSurfaceLod）は2026-10-15に削除し、`Demos/PlanetSurface`は高さの正本（標高の評価器・層・接地・岩の候補）とデータだけを持つ。基礎データの責務は `ExternalData/PlanetSurface/` にあります。各デモ固有の要件を一般アーキテクチャへ重複させません。

@@ -1,0 +1,38 @@
+namespace Omni.Converter
+{
+    /// <summary>
+    /// 配布物とプロジェクト固有の生成物を分離するための正規パスです。
+    /// </summary>
+    public static class OmniGeneratedAssetPaths
+    {
+        /// <summary>購入者のプロジェクト内でOmniが生成するRadial成果物のルートです。</summary>
+        public const string UserDataRoot = "Assets/Radial";
+
+        /// <summary>購入者が変換したShader／Shader Graphの出力先です。</summary>
+        public const string UserShaderRoot = UserDataRoot + "/User";
+
+        /// <summary>購入者の独自HLSL変換物の出力先です。</summary>
+        public const string UserHlslRoot = UserDataRoot + "/Hlsl";
+
+        /// <summary>再生成可能な変換、Bake、BRG、Shader出力のルートです。</summary>
+        public const string GeneratedRoot = UserDataRoot;
+
+        /// <summary>Unity AssetではないOmniのプロジェクト設定データのルートです。</summary>
+        public const string ProjectSettingsRoot = "ProjectSettings/Omni";
+
+        /// <summary>再生成時もGUIDを維持するためのプロジェクト固有マニフェストです。</summary>
+        public const string GuidManifestPath = ProjectSettingsRoot + "/Generated.manifest.json";
+
+        /// <summary>初回移行時だけ読み取る旧GUIDマニフェストです。書込み・削除は行いません。</summary>
+        public const string LegacyGuidManifestPath = UserDataRoot + "/Generated.manifest.json";
+
+        /// <summary>既存Materialを直接切り替えたときの復元情報です。</summary>
+        public const string MaterialMappingPath = UserDataRoot + "/Mappings/MaterialShaderMappings.asset";
+
+        /// <summary>読取専用のBuiltinRP Materialから作る管理Materialの保存先です。</summary>
+        public const string ManagedBuiltInMaterialRoot = UserDataRoot + "/ManagedBuiltInMaterials";
+
+        /// <summary>対応先がないShaderを可視化し、元参照へ復元するための管理Material保存先です。</summary>
+        public const string ManagedDiagnosticMaterialRoot = UserDataRoot + "/DiagnosticMaterials";
+    }
+}

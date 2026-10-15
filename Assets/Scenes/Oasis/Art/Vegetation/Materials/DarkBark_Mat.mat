@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: DarkBark_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: b54a9b67b7349ef4aa7f090d1e541a5c, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 275559749bbab5e4aa76b9e6a7b48b42, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

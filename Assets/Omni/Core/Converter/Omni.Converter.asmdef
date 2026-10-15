@@ -1,0 +1,24 @@
+{
+  "name": "Omni.Converter",
+  "rootNamespace": "Omni.Converter",
+  "references": [
+    "Radial.Runtime",
+    "Unity.Mathematics",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Core.Editor",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.VisualEffectGraph.Runtime",
+    "Unity.VisualEffectGraph.Editor"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "versionDefines": [],
+  "noEngineReferences": false,
+  "defineConstraints": []
+}

@@ -1,0 +1,287 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: df22d747c9fc77545861fa7d279698dc, type: 3}
+  m_Name: DotsRadialCatalog
+  m_EditorClassIdentifier: Omni.DotsRadial.Sample::Omni.Development.DotsRadial.DotsRadialCatalogAsset
+  entries:
+  - id: 01
+    displayName: BakedLit
+    shaderName: Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit
+    standardShaderName: Universal Render Pipeline/Baked Lit
+    family: 0
+    route: 0
+    material: {fileID: 2100000, guid: 5293398ba37599a4db562132dfd3ab2e, type: 2}
+    mesh: {fileID: 4300000, guid: e286be6d715d87a4abeb8f9cd60b44bf, type: 2}
+    logicalX:
+      m_Limbs: 000000000000000000000000f4ffffffffffffffffffffffq
+    logicalY:
+      m_Limbs: 666666666666666666666666020000000000000000000000q
+    logicalZ:
+      m_Limbs: 000000000000000000000000120000000000000000000000q
+    logicalScale: {x: 2.5, y: 2.5, z: 2.5}
+    displayColor: {r: 0.92, g: 0.42319998, b: 0.42319998, a: 1}
+  - id: 02
+    displayName: ComplexLit
+    shaderName: Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit
+    standardShaderName: Universal Render Pipeline/Complex Lit
+    family: 0
+    route: 0
+    material: {fileID: 2100000, guid: 21201203d4ac3724e9a1610d2e6ae54a, type: 2}
+    mesh: {fileID: 4300000, guid: d32ac75b64cb7084da0a49d2ee2162b8, type: 2}
+    logicalX:
+      m_Limbs: 000000000000000000000000faffffffffffffffffffffffq
+    logicalY:
+      m_Limbs: 666666666666666666666666020000000000000000000000q
+    logicalZ:
+      m_Limbs: 000000000000000000000000120000000000000000000000q
+    logicalScale: {x: 2.5, y: 2.5, z: 2.5}
+    displayColor: {r: 0.92, g: 0.5586909, b: 0.42319998, a: 1}
+  - id: 03
+    displayName: Lit
+    shaderName: Omni/Radial/com.unity.render-pipelines.universal/Shaders/Lit
+    standardShaderName: Universal Render Pipeline/Lit
+    family: 0
+    route: 1
+    material: {fileID: 2100000, guid: b643f0d0a41a6ae4997967342ec15648, type: 2}
+    mesh: {fileID: 4300000, guid: e286be6d715d87a4abeb8f9cd60b44bf, type: 2}
+    logicalX:
+      m_Limbs: 000000000000000000000000000000000000000000000000q
+    logicalY:
+      m_Limbs: 666666666666666666666666020000000000000000000000q
+    logicalZ:
+      m_Limbs: 000000000000000000000000120000000000000000000000q
+    logicalScale: {x: 2.5, y: 2.5, z: 2.5}
+    displayColor: {r: 0.92, g: 0.69418186, b: 0.42319998, a: 1}
+  - id: 04
+    displayName: SpeedTree7
+    shaderName: Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7
+    standardShaderName: Universal Render Pipeline/Nature/SpeedTree7
+    family: 1
+    route: 1
+    material: {fileID: 2100000, guid: 018a1cb379c26e4488925554d7b06a4a, type: 2}
+    mesh: {fileID: 4300000, guid: 9d0717e183a18724e994c4cd0192c812, type: 2}
+    logicalX:
+      m_Limbs: 000000000000000000000000060000000000000000000000q
+    logicalY:
+      m_Limbs: 666666666666666666666666030000000000000000000000q
+    logicalZ:
+      m_Limbs: 000000000000000000000000120000000000000000000000q
+    logicalScale: {x: 1.8, y: 3.6, z: 1.8}
+    displayColor: {r: 0.92, g: 0.82967275, b: 0.42319998, a: 1}
+  - id: 05
+    displayName: SpeedTree7Billboard
+    shaderName: Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7Billboard
+    standardShaderName: Universal Render Pipeline/Nature/SpeedTree7 Billboard
+    family: 1
+    route: 1
+    material: {fileID: 2100000, guid: 330ee01d4a5d24a499a94c615c336440, type: 2}
+    mesh: {fileID: 4300000, guid: 9d0717e183a18724e994c4cd0192c812, type: 2}
+    logicalX:
+      m_Limbs: 0000000000000000000000000c0000000000000000000000q
+    logicalY:
+      m_Limbs: 666666666666666666666666030000000000000000000000q
+    logicalZ:
+      m_Limbs: 000000000000000000000000120000000000000000000000q
+    logicalScale: {x: 1.8, y: 3.6, z: 1.8}
+    displayColor: {r: 0.8748364, g: 0.92, b: 0.42319998, a: 1}
+  - id: 06
+    displayName: SpeedTree8
+    shaderName: Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8
+    standardShaderName: Universal Render Pipeline/Nature/SpeedTree8
+    family: 1
+    route: 1
+    material: {fileID: 2100000, guid: a6dc7225aeead8445826ad7ee38691db, type: 2}
+    mesh: {fileID: 4300000, guid: 9d0717e183a18724e994c4cd0192c812, type: 2}
+    logicalX:
+      m_Limbs: 000000000000000000000000f4ffffffffffffffffffffffq
+    logicalY:
+      m_Limbs: 666666666666666666666666030000000000000000000000q
+    logicalZ:
+      m_Limbs: 0000000000000000000000001d0000000000000000000000q
+    logicalScale: {x: 1.8, y: 3.6, z: 1.8}
+    displayColor: {r: 0.73934543, g: 0.92, b: 0.42319998, a: 1}
+  - id: 07
+    displayName: ParticlesLit
+    shaderName: Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLit
+    standardShaderName: Universal Render Pipeline/Particles/Lit
+    family: 2
+    route: 0
+    material: {fileID: 2100000, guid: 48acce5b3242ab54c890ebc4bad39676, type: 2}
+    mesh: {fileID: 4300000, guid: 89fb4ea0f5596604da7854923a794a9e, type: 2}
+    logicalX:
+      m_Limbs: 000000000000000000000000faffffffffffffffffffffffq
+    logicalY:
+      m_Limbs: 333333333333333333333333030000000000000000000000q
+    logicalZ:
+      m_Limbs: 0000000000000000000000001d0000000000000000000000q
+    logicalScale: {x: 3.4, y: 3.4, z: 1}
+    displayColor: {r: 0.60385454, g: 0.92, b: 0.42319998, a: 1}
+  - id: 08
+    displayName: ParticlesSimpleLit
+    shaderName: Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLit
+    standardShaderName: Universal Render Pipeline/Particles/Simple Lit
+    family: 2
+    route: 0
+    material: {fileID: 2100000, guid: ecea23e610984854e902bca28e24ae33, type: 2}
+    mesh: {fileID: 4300000, guid: 89fb4ea0f5596604da7854923a794a9e, type: 2}
+    logicalX:
+      m_Limbs: 000000000000000000000000000000000000000000000000q
+    logicalY:
+      m_Limbs: 333333333333333333333333030000000000000000000000q
+    logicalZ:
+      m_Limbs: 0000000000000000000000001d0000000000000000000000q
+    logicalScale: {x: 3.4, y: 3.4, z: 1}
+    displayColor: {r: 0.46836364, g: 0.92, b: 0.42319998, a: 1}
+  - id: 09
+    displayName: ParticlesUnlit
+    shaderName: Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesUnlit
+    standardShaderName: Universal Render Pipeline/Particles/Unlit
+    family: 2
+    route: 0
+    material: {fileID: 2100000, guid: f58b516073f031d409243858ca2048eb, type: 2}
+    mesh: {fileID: 4300000, guid: 89fb4ea0f5596604da7854923a794a9e, type: 2}
+    logicalX:
+      m_Limbs: 000000000000000000000000060000000000000000000000q
+    logicalY:
+      m_Limbs: 333333333333333333333333030000000000000000000000q
+    logicalZ:
+      m_Limbs: 0000000000000000000000001d0000000000000000000000q
+    logicalScale: {x: 3.4, y: 3.4, z: 1}
+    displayColor: {r: 0.42319998, g: 0.92, b: 0.5135273, a: 1}
+  - id: 10
+    displayName: SimpleLit
+    shaderName: Omni/Radial/com.unity.render-pipelines.universal/Shaders/SimpleLit
+    standardShaderName: Universal Render Pipeline/Simple Lit
+    family: 0
+    route: 0
+    material: {fileID: 2100000, guid: ca9d8dda1ae51b14392fccbd1d8b4809, type: 2}
+    mesh: {fileID: 4300000, guid: d32ac75b64cb7084da0a49d2ee2162b8, type: 2}
+    logicalX:
+      m_Limbs: 0000000000000000000000000c0000000000000000000000q
+    logicalY:
+      m_Limbs: 666666666666666666666666020000000000000000000000q
+    logicalZ:
+      m_Limbs: 0000000000000000000000001d0000000000000000000000q
+    logicalScale: {x: 2.5, y: 2.5, z: 2.5}
+    displayColor: {r: 0.42319998, g: 0.92, b: 0.64901817, a: 1}
+  - id: 11
+    displayName: SpatialMappingOcclusion
+    shaderName: Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingOcclusion
+    standardShaderName: Universal Render Pipeline/VR/SpatialMapping/Occlusion
+    family: 3
+    route: 1
+    material: {fileID: 2100000, guid: 518e4980e905c6e4c84e0b30fced34fd, type: 2}
+    mesh: {fileID: 4300000, guid: d32ac75b64cb7084da0a49d2ee2162b8, type: 2}
+    logicalX:
+      m_Limbs: 000000000000000000000000f4ffffffffffffffffffffffq
+    logicalY:
+      m_Limbs: 666666666666666666666666020000000000000000000000q
+    logicalZ:
+      m_Limbs: 000000000000000000000000280000000000000000000000q
+    logicalScale: {x: 2.8, y: 2.8, z: 2.8}
+    displayColor: {r: 0.42319998, g: 0.92, b: 0.7845091, a: 1}
+  - id: 12
+    displayName: SpatialMappingWireframe
+    shaderName: Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingWireframe
+    standardShaderName: Universal Render Pipeline/VR/SpatialMapping/Wireframe
+    family: 3
+    route: 1
+    material: {fileID: 2100000, guid: 7e6816150efba454a83f9a3bc10aeea5, type: 2}
+    mesh: {fileID: 4300000, guid: d32ac75b64cb7084da0a49d2ee2162b8, type: 2}
+    logicalX:
+      m_Limbs: 000000000000000000000000faffffffffffffffffffffffq
+    logicalY:
+      m_Limbs: 666666666666666666666666020000000000000000000000q
+    logicalZ:
+      m_Limbs: 000000000000000000000000280000000000000000000000q
+    logicalScale: {x: 2.8, y: 2.8, z: 2.8}
+    displayColor: {r: 0.42319998, g: 0.92, b: 0.92, a: 1}
+  - id: 13
+    displayName: TerrainLit
+    shaderName: Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit
+    standardShaderName: Universal Render Pipeline/Terrain/Lit
+    family: 4
+    route: 1
+    material: {fileID: 2100000, guid: 5023f088c07ce0c499c45769b56fc3a2, type: 2}
+    mesh: {fileID: 4300000, guid: d98ed8d0889a8d749a9a6825202762e3, type: 2}
+    logicalX:
+      m_Limbs: 000000000000000000000000000000000000000000000000q
+    logicalY:
+      m_Limbs: 000000000000000000000040000000000000000000000000q
+    logicalZ:
+      m_Limbs: 000000000000000000000000280000000000000000000000q
+    logicalScale: {x: 6, y: 1.5, z: 6}
+    displayColor: {r: 0.42319998, g: 0.78450906, b: 0.92, a: 1}
+  - id: 14
+    displayName: TerrainLitAdd
+    shaderName: Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitAdd
+    standardShaderName: Hidden/Universal Render Pipeline/Terrain/Lit (Add Pass)
+    family: 4
+    route: 1
+    material: {fileID: 2100000, guid: 67626e79114c89640a846709158a3911, type: 2}
+    mesh: {fileID: 4300000, guid: d98ed8d0889a8d749a9a6825202762e3, type: 2}
+    logicalX:
+      m_Limbs: 000000000000000000000000060000000000000000000000q
+    logicalY:
+      m_Limbs: 000000000000000000000040000000000000000000000000q
+    logicalZ:
+      m_Limbs: 000000000000000000000000280000000000000000000000q
+    logicalScale: {x: 6, y: 1.5, z: 6}
+    displayColor: {r: 0.42319998, g: 0.6490183, b: 0.92, a: 1}
+  - id: 15
+    displayName: TerrainLitBase
+    shaderName: Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBase
+    standardShaderName: Hidden/Universal Render Pipeline/Terrain/Lit (Base Pass)
+    family: 4
+    route: 1
+    material: {fileID: 2100000, guid: 3180846a3b7d4594880574f3140e485c, type: 2}
+    mesh: {fileID: 4300000, guid: d98ed8d0889a8d749a9a6825202762e3, type: 2}
+    logicalX:
+      m_Limbs: 0000000000000000000000000c0000000000000000000000q
+    logicalY:
+      m_Limbs: 000000000000000000000040000000000000000000000000q
+    logicalZ:
+      m_Limbs: 000000000000000000000000280000000000000000000000q
+    logicalScale: {x: 6, y: 1.5, z: 6}
+    displayColor: {r: 0.42319998, g: 0.5135273, b: 0.92, a: 1}
+  - id: 16
+    displayName: TerrainLitBasemapGen
+    shaderName: Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBasemapGen
+    standardShaderName: Hidden/Universal Render Pipeline/Terrain/Lit (Basemap Gen)
+    family: 4
+    route: 1
+    material: {fileID: 2100000, guid: 8be165614a7c14c4288eabfbb71d4427, type: 2}
+    mesh: {fileID: 4300000, guid: d98ed8d0889a8d749a9a6825202762e3, type: 2}
+    logicalX:
+      m_Limbs: 000000000000000000000000f4ffffffffffffffffffffffq
+    logicalY:
+      m_Limbs: 000000000000000000000040000000000000000000000000q
+    logicalZ:
+      m_Limbs: 000000000000000000000000330000000000000000000000q
+    logicalScale: {x: 6, y: 1.5, z: 6}
+    displayColor: {r: 0.46836364, g: 0.42319998, b: 0.92, a: 1}
+  - id: 17
+    displayName: Unlit
+    shaderName: Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit
+    standardShaderName: Universal Render Pipeline/Unlit
+    family: 0
+    route: 1
+    material: {fileID: 2100000, guid: 184ed3bf00a107643b9c6e024a558b48, type: 2}
+    mesh: {fileID: 4300000, guid: e286be6d715d87a4abeb8f9cd60b44bf, type: 2}
+    logicalX:
+      m_Limbs: 000000000000000000000000faffffffffffffffffffffffq
+    logicalY:
+      m_Limbs: 666666666666666666666666020000000000000000000000q
+    logicalZ:
+      m_Limbs: 000000000000000000000000330000000000000000000000q
+    logicalScale: {x: 2.5, y: 2.5, z: 2.5}
+    displayColor: {r: 0.6038546, g: 0.42319998, b: 0.92, a: 1}

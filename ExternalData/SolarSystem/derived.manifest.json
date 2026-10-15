@@ -4,7 +4,7 @@
   "convention": "equirectangular, pixel-centred, u=0.5 at longitude 0, east increases with u, north at the top",
   "files": [
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Meshes/Deimos.mesh.bytes",
+      "path": "Assets/Omni/Demos/SolarSystem/Meshes/Deimos.mesh.bytes",
       "bytes": 922928,
       "sha256": "98d5636b0b06ae93c8ae13ef21e3dbcd0fef935b0a7abff4b2225ea1d04f637d",
       "size": [
@@ -25,7 +25,7 @@
       }
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Meshes/Mimas.mesh.bytes",
+      "path": "Assets/Omni/Demos/SolarSystem/Meshes/Mimas.mesh.bytes",
       "bytes": 309064,
       "sha256": "3e83058740eda7a8644cb7611e76a091929b00a218383d0c74f2b15e1d1b8440",
       "size": [
@@ -46,7 +46,7 @@
       }
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Meshes/Phobos.mesh.bytes",
+      "path": "Assets/Omni/Demos/SolarSystem/Meshes/Phobos.mesh.bytes",
       "bytes": 910864,
       "sha256": "955fefe9df39f074daddd1e8ff765e90715b2638e1dcad4890b93fdf0c3ccfb0",
       "size": [
@@ -67,7 +67,7 @@
       }
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Ariel.jpg",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Ariel.jpg",
       "bytes": 250894,
       "sha256": "e650f863c84d48841e6e4a9109f979e66123e7570fa8750868d1fbf6e54aabd2",
       "size": [
@@ -81,21 +81,50 @@
       "script": "Tools/PrepareSolarSystemTextures.py"
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Callisto.jpg",
-      "bytes": 797156,
-      "sha256": "3b0da9925b4dd43e80fbf3d3d83c15f031b5e38584d1c2bedf2acf4513d508ef",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Callisto.jpg",
+      "bytes": 10662584,
+      "sha256": "2518a66665c611149110c74782651a1e8efe7178eaa929be4d8044617bbfa64b",
       "size": [
-        2048,
-        1024
+        8192,
+        4096
       ],
       "sources": [
+        "callisto-usgs-voyager-galileo-1km",
         "callisto-vtad"
       ],
-      "processing": "glb embedded color_2016_03_10.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
-      "script": "Tools/PrepareSolarSystemTextures.py"
+      "processing": "USGS simple-cylindrical/equirectangular mosaic (15138 px wide) rolled by the label CenterLongitude 180 deg to u=0.5 at longitude 0, east increases with u, north at the top; box-filtered to 8192 px; the gray map supplies the luminance; the previous texture supplies the colour as a blurred rgb/luminance ratio; sRGB JPEG q95 4:4:4",
+      "script": "Tools/PrepareSolarSystemBestMaps.py"
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Deimos.jpg",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Ceres.jpg",
+      "bytes": 9863326,
+      "sha256": "3385be93d47441fd94fd13a25862b874c00e0ab82c4c883132e1206759fd8270",
+      "size": [
+        7383,
+        3691
+      ],
+      "sources": [
+        "ceres-usgs-dawn-fc-20ppd"
+      ],
+      "processing": "USGS simple-cylindrical/equirectangular mosaic (7383 px wide, gray) rolled by the label CenterLongitude 180 deg to u=0.5 at longitude 0, east increases with u, north at the top; box-filtered to 7383 px; Assumed near-neutral albedo colour (rgb gain 1.00, 0.99, 0.97); sRGB JPEG q95 4:4:4",
+      "script": "Tools/PrepareSolarSystemBestMaps.py"
+    },
+    {
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Charon.jpg",
+      "bytes": 6065846,
+      "sha256": "525eaad58ebd0bd042a1eb1d67bb8b6951bbb0271ee02c66afd3d182e2c234e0",
+      "size": [
+        8192,
+        4096
+      ],
+      "sources": [
+        "charon-usgs-newhorizons-300m"
+      ],
+      "processing": "USGS simple-cylindrical/equirectangular mosaic (12693 px wide, gray) rolled by the label CenterLongitude 0 deg to u=0.5 at longitude 0, east increases with u, north at the top; box-filtered to 8192 px; Assumed near-neutral albedo colour (rgb gain 1.00, 0.97, 0.93); the unimaged south (about 34% of the map) is NOT data: it is an estimate filled procedurally (smeared edge, relaxed to the mean tone, fractal noise); sRGB JPEG q95 4:4:4",
+      "script": "Tools/PrepareSolarSystemBestMaps.py"
+    },
+    {
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Deimos.jpg",
       "bytes": 135554,
       "sha256": "4f43bdfb07cb6b1c3427abfd1c3f7e3b8492e6d2365af5d71cf8abb506e813b2",
       "size": [
@@ -109,95 +138,99 @@
       "script": "Tools/PrepareSolarSystemTextures.py"
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Dione.jpg",
-      "bytes": 1262631,
-      "sha256": "de10dcfffc6f3fbf61901fc27d5c3dd2e624fb9529ebab3df44fd6680077f8aa",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Dione.jpg",
+      "bytes": 10318374,
+      "sha256": "5416845132961deddfc5ae0187ab8772bf27c8510ef552f45e230edcb508d7eb",
       "size": [
-        2048,
-        1024
+        8192,
+        4096
       ],
       "sources": [
-        "dione-vtad"
+        "dione-usgs-cassini-voyager-154m"
       ],
-      "processing": "glb embedded color_2016_03_09.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
-      "script": "Tools/PrepareSolarSystemTextures.py"
+      "processing": "USGS simple-cylindrical/equirectangular mosaic (23040 px wide) rolled by the label CenterLongitude 0 deg to u=0.5 at longitude 0, east increases with u, north at the top; box-filtered to 8192 px; gray map used as is (no reliable colour reference); sRGB JPEG q95 4:4:4",
+      "script": "Tools/PrepareSolarSystemBestMaps.py"
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Enceladus.jpg",
-      "bytes": 1335436,
-      "sha256": "2861a64ba573d27a13cc6666267d27e5c841e28b9a5271b02a32e2a2c16d1e7f",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Enceladus.jpg",
+      "bytes": 10301345,
+      "sha256": "c46c920b4ce3566a6a1f5268786728bea5394323257fe7037e06732baa754545",
       "size": [
-        2048,
-        1024
+        8192,
+        4096
       ],
       "sources": [
-        "enceladus-vtad"
+        "enceladus-usgs-cassini-110m"
       ],
-      "processing": "glb embedded color_2016_03_09.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
-      "script": "Tools/PrepareSolarSystemTextures.py"
+      "processing": "USGS simple-cylindrical/equirectangular mosaic (14401 px wide) rolled by the label CenterLongitude 180 deg to u=0.5 at longitude 0, east increases with u, north at the top; box-filtered to 8192 px; gray map used as is (no reliable colour reference); sRGB JPEG q95 4:4:4",
+      "script": "Tools/PrepareSolarSystemBestMaps.py"
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Europa.jpg",
-      "bytes": 696330,
-      "sha256": "b880916d1dc40f778567bfbe36391dbd62d3895fc71315b0e75edd68c565b990",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Europa.jpg",
+      "bytes": 10418537,
+      "sha256": "834f2abf539aaa7496c992f5814aba496cd386c5efa42bb7fe3ae391a83c42e5",
       "size": [
-        2048,
-        1024
+        8192,
+        4096
       ],
       "sources": [
+        "europa-usgs-voyager-galileo-500m",
         "europa-vtad"
       ],
-      "processing": "glb embedded color_2016_03_10.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
-      "script": "Tools/PrepareSolarSystemTextures.py"
+      "processing": "USGS simple-cylindrical/equirectangular mosaic (19631 px wide) rolled by the label CenterLongitude 180 deg to u=0.5 at longitude 0, east increases with u, north at the top; box-filtered to 8192 px; the gray map supplies the luminance; the previous texture supplies the colour as a blurred rgb/luminance ratio; sRGB JPEG q95 4:4:4",
+      "script": "Tools/PrepareSolarSystemBestMaps.py"
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Ganymede.jpg",
-      "bytes": 678913,
-      "sha256": "9ca17e7d7011e044c164fee37c6b95391bf877074f80f399696a2cc61e9eca72",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Ganymede.jpg",
+      "bytes": 10315182,
+      "sha256": "b3652d8f522477be0615943dc53007ef9e71dabde4d80237efcf6d7583446a5c",
       "size": [
-        2048,
-        1024
+        8192,
+        4096
       ],
       "sources": [
+        "ganymede-usgs-voyager-galileo-1km",
         "ganymede-vtad"
       ],
-      "processing": "glb embedded color_2016_03_10.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
-      "script": "Tools/PrepareSolarSystemTextures.py"
+      "processing": "USGS simple-cylindrical/equirectangular mosaic (16539 px wide) rolled by the label CenterLongitude 180 deg to u=0.5 at longitude 0, east increases with u, north at the top; box-filtered to 8192 px; the gray map supplies the luminance; the previous texture supplies the colour as a blurred rgb/luminance ratio; sRGB JPEG q95 4:4:4",
+      "script": "Tools/PrepareSolarSystemBestMaps.py"
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Iapetus.jpg",
-      "bytes": 898607,
-      "sha256": "f77b3b3524a3c678ac54f6afd482ed9c31a849cb5ccd5bc6b82c6cc49c77a603",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Iapetus.jpg",
+      "bytes": 5354629,
+      "sha256": "b139f87c41e98d54cb82b255f3e1bea2c5066dd4d4e4b0cd0226597bad86aa55",
       "size": [
-        2048,
-        1024
+        5760,
+        2880
       ],
       "sources": [
+        "iapetus-usgs-cassini-voyager-783m",
         "iapetus-vtad"
       ],
-      "processing": "glb embedded color_2016_07_13.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
-      "script": "Tools/PrepareSolarSystemTextures.py",
+      "processing": "USGS simple-cylindrical/equirectangular mosaic (5760 px wide) rolled by the label CenterLongitude 0 deg to u=0.5 at longitude 0, east increases with u, north at the top; box-filtered to 5760 px; the gray map supplies the luminance; the previous texture supplies the colour as a blurred rgb/luminance ratio; sRGB JPEG q95 4:4:4",
+      "script": "Tools/PrepareSolarSystemBestMaps.py",
       "validation": {
         "brightHemisphereLongitudeDeg": 91.7,
         "expectedDeg": 90.0
       }
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Io.jpg",
-      "bytes": 794917,
-      "sha256": "85a6ddb8d36d16ec8222095c29af331c86e480cf2b4c1bcad766a5f79e709055",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Io.jpg",
+      "bytes": 6751648,
+      "sha256": "61f6453421498f6986126d531dc4c043a91d093a246658bccedaa8bfc4a891f6",
       "size": [
-        2048,
-        1024
+        8192,
+        4096
       ],
       "sources": [
+        "io-usgs-galileo-clrmerge-1km",
         "io-vtad"
       ],
-      "processing": "glb embedded color_2016_04_28.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
-      "script": "Tools/PrepareSolarSystemTextures.py"
+      "processing": "USGS simple-cylindrical/equirectangular mosaic (11445 px wide) rolled by the label CenterLongitude 0 deg to u=0.5 at longitude 0, east increases with u, north at the top; box-filtered to 8192 px; the colour map is used directly; no-data blocks are replaced by the previous texture (feathered); sRGB JPEG q95 4:4:4",
+      "script": "Tools/PrepareSolarSystemBestMaps.py"
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Jupiter.jpg",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Jupiter.jpg",
       "bytes": 1869285,
       "sha256": "08bf4630b155b2a3c618434a97e10fb93b9141f6ff6065fa13c28635b1bd4aab",
       "size": [
@@ -216,44 +249,39 @@
       }
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Mars.jpg",
-      "bytes": 732032,
-      "sha256": "747bd9524d3948bd2a6fdde0b753ea2ebc90e25533409b76f5d43a57bb481f56",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Mars.jpg",
+      "bytes": 19328056,
+      "sha256": "de8336ab12ec995e610ea30c33a1ba2d4a85c41678bf426ca6d2dc5ed2909079",
       "size": [
-        2048,
-        1024
+        8192,
+        4096
       ],
       "sources": [
+        "mars-usgs-viking-mdim21-232m",
         "mars-vtad"
       ],
-      "processing": "glb embedded mars_diff.jpg is a gnomonic cube map (4x3 cross); face frames fitted from the model mesh; converted to 2048x1024 equirectangular, bilinear in linear; longitude shifted by 180 deg to put 0 deg at the centre",
-      "script": "Tools/PrepareSolarSystemTextures.py",
-      "validation": {
-        "reference": "mars-reference-viking",
-        "correlation": 0.5895,
-        "residualShiftDeg": 0.0,
-        "mirror": false
-      }
+      "processing": "USGS simple-cylindrical/equirectangular mosaic (92160 px wide) rolled by the label CenterLongitude 0 deg to u=0.5 at longitude 0, east increases with u, north at the top; box-filtered to 8192 px; relief-enhanced mosaic: its local contrast (value / own wide blur, clamped 0.45-1.9) modulates the albedo of the previous texture; sRGB JPEG q95 4:4:4",
+      "script": "Tools/PrepareSolarSystemBestMaps.py"
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Mercury.jpg",
-      "bytes": 3528599,
-      "sha256": "3aa898e4ce545f4efa9681be1412804b27bfc43b59531e2e627da819cfa51bb1",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Mercury.jpg",
+      "bytes": 16421449,
+      "sha256": "a22fed57ab0aa1a706e5a4b4fa971f2d7dc558bc02a196c392a54151cef0645d",
       "size": [
-        4096,
-        2048
+        8192,
+        4096
       ],
       "sources": [
-        "mercury-messenger-pia15063"
+        "mercury-usgs-messenger-250m"
       ],
-      "processing": "MESSENGER MDIS global mosaic 6132x3066 simple cylindrical (0 deg at centre); polar no-data pixels (rows within 4%% of the poles) filled with the row mean; Lanczos in linear -> 4096x2048",
-      "script": "Tools/PrepareSolarSystemTextures.py",
+      "processing": "USGS simple-cylindrical/equirectangular mosaic (61324 px wide) rolled by the label CenterLongitude 0 deg to u=0.5 at longitude 0, east increases with u, north at the top; box-filtered to 8192 px; gray map used as is (no reliable colour reference); sRGB JPEG q95 4:4:4",
+      "script": "Tools/PrepareSolarSystemBestMaps.py",
       "validation": {
         "polarPixelsFilled": 270563
       }
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Mimas.jpg",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Mimas.jpg",
       "bytes": 809860,
       "sha256": "373f074cf64de406e8cf5e3ab9c74dfa1c0c28806fe0f372d8cd4545ecdfbaa4",
       "size": [
@@ -267,7 +295,7 @@
       "script": "Tools/PrepareSolarSystemTextures.py"
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Miranda.jpg",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Miranda.jpg",
       "bytes": 92204,
       "sha256": "6ae68fd86577e592f7655767b9a862e0385d156c1696fdb7a38cd184c1adfd28",
       "size": [
@@ -281,7 +309,21 @@
       "script": "Tools/PrepareSolarSystemTextures.py"
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Neptune.jpg",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Moon.jpg",
+      "bytes": 10672547,
+      "sha256": "4bd78264bb609e155b1acc511c4af5d1465b9f05f9c9e008c1a19f99e66746f3",
+      "size": [
+        8192,
+        4096
+      ],
+      "sources": [
+        "moon-lroc-svs4720-16k"
+      ],
+      "processing": "LROC colour mosaic (16384 px wide, equirectangular, u=0.5 at longitude 0, east increases with u, same orientation as the shared PlanetSurface LrocGlobal4k.png: correlation 0.9996, no shift) box-filtered to 8192 px; sRGB JPEG q95 4:4:4",
+      "script": "Tools/PrepareSolarSystemBestMaps.py (resize only; no tint)"
+    },
+    {
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Neptune.jpg",
       "bytes": 88362,
       "sha256": "500eb18dbb36d334752d2016379a12326b5e858ef49ba6bb5166375ea94a1a45",
       "size": [
@@ -299,7 +341,7 @@
       }
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Oberon.jpg",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Oberon.jpg",
       "bytes": 165426,
       "sha256": "46f8fc3cc6bfc91fdb4ec6e86167552d1497b8c8fab253e1dca7545148869bdb",
       "size": [
@@ -313,7 +355,7 @@
       "script": "Tools/PrepareSolarSystemTextures.py"
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Phobos.jpg",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Phobos.jpg",
       "bytes": 559177,
       "sha256": "6e34f0507ff743af6412b815fc418c0e8b3cd827aee1b2a9a55670804579687d",
       "size": [
@@ -327,21 +369,35 @@
       "script": "Tools/PrepareSolarSystemTextures.py"
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Rhea.jpg",
-      "bytes": 1385132,
-      "sha256": "4199d40a037b0ea3e1a7396c31c480b794f0bea0c3ee53677120c736887ed9d2",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Pluto.jpg",
+      "bytes": 9171185,
+      "sha256": "8758f3837507b0f8fabad59e9ceace23c2691c584e44e188b1d06c4194aee3e8",
       "size": [
-        2048,
-        1024
+        8192,
+        4096
       ],
       "sources": [
-        "rhea-vtad"
+        "pluto-usgs-newhorizons-300m"
       ],
-      "processing": "glb embedded color_2018_01_29.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
-      "script": "Tools/PrepareSolarSystemTextures.py"
+      "processing": "USGS simple-cylindrical/equirectangular mosaic (24888 px wide, gray) rolled by the label CenterLongitude 180 deg to u=0.5 at longitude 0, east increases with u, north at the top; box-filtered to 8192 px; Assumed tan albedo colour (rgb gain 1.00, 0.84, 0.68); the unimaged south (about 32% of the map) is NOT data: it is an estimate filled procedurally (smeared edge, relaxed to the mean tone, fractal noise); sRGB JPEG q95 4:4:4",
+      "script": "Tools/PrepareSolarSystemBestMaps.py"
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Saturn.jpg",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Rhea.jpg",
+      "bytes": 6891571,
+      "sha256": "bd3b347e6ed9a1feb1c0bc1ceca9c044923fc31da088ecd34512638886dd141b",
+      "size": [
+        8192,
+        4096
+      ],
+      "sources": [
+        "rhea-usgs-cassini-voyager-417m"
+      ],
+      "processing": "USGS simple-cylindrical/equirectangular mosaic (11520 px wide) rolled by the label CenterLongitude 180 deg to u=0.5 at longitude 0, east increases with u, north at the top; box-filtered to 8192 px; gray map used as is (no reliable colour reference); sRGB JPEG q95 4:4:4",
+      "script": "Tools/PrepareSolarSystemBestMaps.py"
+    },
+    {
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Saturn.jpg",
       "bytes": 1190245,
       "sha256": "6c185f208a6b3ca91a7d8b43e6f8430d5ffe15c7dcc1dcd573c265aa4c492a6e",
       "size": [
@@ -359,7 +415,7 @@
       }
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/SaturnRing.png",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/SaturnRing.png",
       "bytes": 6804,
       "sha256": "e341bb72940f6503b17acdee2b60b20b47b756f4f09b0f0b91966afd99240fe5",
       "size": [
@@ -378,7 +434,7 @@
       }
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Sun.jpg",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Sun.jpg",
       "bytes": 1138638,
       "sha256": "7acab8ae7ac99f31bd3ad022ab965bda4ad9ca48c8484d1435dcd69744e4a9a6",
       "size": [
@@ -396,21 +452,21 @@
       }
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Tethys.jpg",
-      "bytes": 1297019,
-      "sha256": "5fa78840f6abe9b1126ab15887501b84a2aa42319b98d26b1df304f2306a624f",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Tethys.jpg",
+      "bytes": 9092892,
+      "sha256": "f9d21d42cdd7ac1d52799325dff3174445ea233cbe65eb68e9c53fc3dbf591c0",
       "size": [
-        2048,
-        1024
+        8192,
+        4096
       ],
       "sources": [
-        "tethys-vtad"
+        "tethys-usgs-cassini-293m"
       ],
-      "processing": "glb embedded color_2016_03_09.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
-      "script": "Tools/PrepareSolarSystemTextures.py"
+      "processing": "USGS simple-cylindrical/equirectangular mosaic (11520 px wide) rolled by the label CenterLongitude 0 deg to u=0.5 at longitude 0, east increases with u, north at the top; box-filtered to 8192 px; gray map used as is (no reliable colour reference); sRGB JPEG q95 4:4:4",
+      "script": "Tools/PrepareSolarSystemBestMaps.py"
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Titan.jpg",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Titan.jpg",
       "bytes": 50760,
       "sha256": "c2c7c00a13ab9ad788167bbba62f31cf2af588f4eebafb4178aa90399798e116",
       "size": [
@@ -424,7 +480,7 @@
       "script": "Tools/PrepareSolarSystemTextures.py"
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Titania.jpg",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Titania.jpg",
       "bytes": 267557,
       "sha256": "a46dc09e50b35e8519d81be711c96e5b0bcde77dbf89453aeb28ddcdcc1eb191",
       "size": [
@@ -438,21 +494,22 @@
       "script": "Tools/PrepareSolarSystemTextures.py"
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Triton.jpg",
-      "bytes": 431367,
-      "sha256": "bf771cdb507755c053b442db54a7b2c31da402db8fb49f6562d9fe631f472d43",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Triton.jpg",
+      "bytes": 4730495,
+      "sha256": "1af727c897c62e32697a628731712c10a1cee468589068d27ab405c09b0b4d37",
       "size": [
-        2048,
-        1024
+        8192,
+        4096
       ],
       "sources": [
+        "triton-usgs-voyager2-600m",
         "triton-vtad"
       ],
-      "processing": "glb embedded color_2016_03_08.jpg (equirectangular, u=0.5 at longitude 0, east increases) -> sRGB JPEG, linear Lanczos to <=2048 wide",
-      "script": "Tools/PrepareSolarSystemTextures.py"
+      "processing": "USGS simple-cylindrical/equirectangular mosaic (14138 px wide) rolled by the label CenterLongitude 0 deg to u=0.5 at longitude 0, east increases with u, north at the top; box-filtered to 8192 px; the colour map is used directly; no-data blocks are replaced by the previous texture (feathered); sRGB JPEG q95 4:4:4",
+      "script": "Tools/PrepareSolarSystemBestMaps.py"
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Umbriel.jpg",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Umbriel.jpg",
       "bytes": 50286,
       "sha256": "64edaf7906c9e070a4b741111ad12b9b36a2af5c9a3c388b6a2211b48b8c3485",
       "size": [
@@ -466,7 +523,7 @@
       "script": "Tools/PrepareSolarSystemTextures.py"
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Uranus.jpg",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Uranus.jpg",
       "bytes": 31349,
       "sha256": "54b6ec913cfd0cfb32eaadd628b82ee442753aeecff1b23b37f29affd1b85968",
       "size": [
@@ -484,7 +541,7 @@
       }
     },
     {
-      "path": "Assets/Omni/Demo/SolarSystem/Textures/Venus.jpg",
+      "path": "Assets/Omni/Demos/SolarSystem/Textures/Venus.jpg",
       "bytes": 1062203,
       "sha256": "f2accb727ba6c6968d4a55e9999bdcbd5f74810629267795b8b2bff4ad3c1094",
       "size": [

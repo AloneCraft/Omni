@@ -1,0 +1,397 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Omni.SolarSystem.Ephemeris;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
+using L=Omni.Logical;
+using Q=UnityEngine.Quaternion;
+
+namespace Omni.SolarSystem.Editor{
+    /// <summary>
+    /// Assets/Omni/Demos/SolarSystem/SolarSystem.unity を、役割 ID（SolarSystemGeneratedRole）ごとの差分で生成・更新します。
+    /// Scene が無ければ新規作成し、あれば既存の参照・ユーザーオブジェクトを保ったまま生成物だけを更新します（GUID は保持）。
+    /// SolarSystemAutomation の build コマンドと EditMode テストから呼ばれます。MenuItem は追加しません。
+    /// 構成: LogicalWorld の直下に 29 天体（太陽・惑星・月・衛星 19 個。単位直径の球 + SolarBodyLit、Mimas・Phobos・Deimos は実形状のメッシュ。LocalScale = IAU 三軸直径）と Main Camera、土星の子に環。
+    /// ルートに SolarSystem Director、SolarSystem Shading（照明と影の入力）、SolarSystem HUD、Post Process（Directional Light は使いません）。初期姿勢は <see cref="BuildEpochUtc"/> の暦です。
+    /// </summary>
+    public static class SolarSystemSceneBuilder{
+        public static readonly string Folder="Assets/Omni/Demos/SolarSystem";
+        public static readonly string ScenePath=Folder+"/SolarSystem.unity";
+        public static readonly string BodyShaderPath=Folder+"/Shaders/SolarBodyLit.shader";
+        public static readonly string RingShaderPath=Folder+"/Shaders/SolarRing.shader";
+        /// <summary>小天体の層（全衛星・準惑星・小惑星・TNO）の表と、点・軌道線のシェーダー。</summary>
+        public static readonly string MinorBodiesPath=Folder+"/Data/MinorBodies.bytes";
+        public static readonly string MinorPointsShaderPath=Folder+"/Shaders/SolarMinorBodyPoints.shader";
+        public static readonly string OrbitLinesShaderPath=Folder+"/Shaders/SolarOrbitLines.shader";
+        /// <summary>地球は共有資産（EarthToMoon の地球画像）を参照で再利用します。取り込み設定には触れません（月は SolarSystem/Textures/Moon.jpg、LROC の 16384 画素の地図から作った 8192 画素）。</summary>
+        public const string EarthDayPath="Assets/Omni/Demos/EarthToMoon/Textures/Earth/EarthDay8k.jpg";
+        public const string EarthNightPath="Assets/Omni/Demos/EarthToMoon/Textures/Earth/EarthNight8k.jpg";
+        public const string EarthLandMaskPath="Assets/Omni/Demos/EarthToMoon/Textures/Earth/EarthLandMask8k.png";
+        public const string EarthCloudsPath="Assets/Omni/Demos/EarthToMoon/Textures/Earth/EarthClouds8k.png";
+        /// <summary>BGM（SolarSystem 専用の claimed_by_the_void_loop.mp3）。</summary>
+        public static readonly string MusicPath="Assets/Omni/Demos/SolarSystem/Audio/claimed_by_the_void_loop.mp3";
+        /// <summary>天体の表面の画像。地球は共有資産（EarthToMoon）、月を含む他の天体は SolarSystem/Textures。</summary>
+        public static string BodyTexturePath(SolarBody body)=>body==SolarBody.Earth?EarthDayPath:SolarSystemTextureImport.TexturePath(body);
+        /// <summary>EarthToMoon の手続き生成の星空（共有資産。ここへは書き込みません）。</summary>
+        public const string StarfieldPath="Assets/Omni/Demos/EarthToMoon/Materials/Starfield.mat";
+        public static readonly string SphereMeshPath=Folder+"/Meshes/SolarSystemSphere.asset";
+        public static readonly string RingMeshPath=Folder+"/Meshes/SaturnRing.asset";
+        public static readonly string RingMaterialPath=Folder+"/Materials/SaturnRing.mat";
+        public static readonly string PanelPath=Folder+"/UI/SolarSystemPanel.asset";
+        public static readonly string PostProcessPath=Folder+"/Configuration/PostProcess.asset";
+        /// <summary>環の半径（赤道半径の倍数）を記録した派生 manifest（Tools/PrepareSolarSystemTextures.py）。</summary>
+        public const string DerivedManifestPath="ExternalData/SolarSystem/derived.manifest.json";
+        /// <summary>Scene に保存する初期姿勢の時刻。Play 開始時は SolarSystemDirector が現在時刻（または指定時刻）へ置き直します。</summary>
+        public static readonly DateTime BuildEpochUtc=new DateTime(2026,9,26,0,0,0,DateTimeKind.Utc);
+        /// <summary>球の分割数（経度 × 緯度）。Radial の頂点ごとの写像で巨大な球が折れて見えないよう細かくします。</summary>
+        public const int SphereLongitudeSegments=512,SphereLatitudeSegments=256;
+        public const int RingAngularSegments=512,RingRadialSegments=16;
+        /// <summary>太陽の発光の強さ（HDR 倍率）。4 では ACES で黄色一色に飽和して模様が消えたため、Bloom（しきい値1）がわずかに掛かる程度にします。</summary>
+        public const float SunEmission=1.6f;
+        private static readonly HashSet<Transform> s_Touched=new HashSet<Transform>();
+
+        /// <summary>Scene を生成・差分更新して保存します。呼出し前のアクティブ Scene へ戻し、自分で開いた Scene は閉じます。</summary>
+        public static string Build(){
+            if(EditorApplication.isPlaying||EditorApplication.isCompiling){throw new InvalidOperationException("Play とコンパイルの終了が必要です。");}
+            Scene previous=SceneManager.GetActiveScene();
+            foreach(string dir in new[]{"Configuration","Materials","Meshes","UI"}){Directory.CreateDirectory(Folder+"/"+dir);}
+            Scene scene=SceneManager.GetSceneByPath(ScenePath);
+            bool opened=false;
+            if(!scene.IsValid()){
+                if(File.Exists(ScenePath)){scene=EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Additive);}
+                else{scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Additive);EditorSceneManager.SaveScene(scene,ScenePath);}
+                opened=true;
+            }
+            if(scene.isDirty){throw new InvalidOperationException("SolarSystem に未保存の変更があります。保存または破棄してから生成してください。");}
+            string backup="Logs/SolarSystem/Backups/Build-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff",CultureInfo.InvariantCulture);
+            Directory.CreateDirectory(backup);File.Copy(ScenePath,backup+"/SolarSystem.unity");
+            try{
+                SceneManager.SetActiveScene(scene);
+                string report=Populate(scene);
+                EditorSceneManager.MarkSceneDirty(scene);
+                if(!EditorSceneManager.SaveScene(scene)){throw new InvalidOperationException("SolarSystem の保存に失敗しました。");}
+                AssetDatabase.SaveAssets();
+                // 材質を更新しても BRG 用の複製（sidecar）は自動では作り直されないため、読み込み中 Scene の sidecar を照合します（EarthToMoon と同じ）。
+                report+="\n"+Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation();
+                File.WriteAllText(backup+"/Generation.txt","Role-based build. UTC "+DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture)+"\n"+report);
+                Debug.Log("[SolarSystem] Scene を生成しました。\n"+report);
+                return report;
+            }finally{
+                if(previous.IsValid()&&previous.isLoaded&&previous!=scene){SceneManager.SetActiveScene(previous);}
+                if(opened&&!scene.isDirty&&previous!=scene&&SceneManager.sceneCount>1){EditorSceneManager.CloseScene(scene,true);}
+            }
+        }
+
+        private static string Populate(Scene scene){
+            s_Touched.Clear();
+            int reimported=SolarSystemTextureImport.Apply();
+            RingRadii(out double ringInner,out double ringOuter);
+            Mesh sphere=SaveAsset(SolarSystemMeshBuilder.CreateSphere(SphereLongitudeSegments,SphereLatitudeSegments,"SolarSystemSphere"),SphereMeshPath);
+            Mesh ring=SaveAsset(SolarSystemMeshBuilder.CreateRing(ringInner*0.5,ringOuter*0.5,RingAngularSegments,RingRadialSegments,"SaturnRing"),RingMeshPath);
+            GameObject worldObject=RootObject(scene,"LogicalWorld");
+            if(worldObject.GetComponent<L.Transform>()==null){worldObject.AddComponent<L.Transform>();}
+            Transform world=worldObject.transform;
+            var simulation=new SolarSystemSimulation(SolarSystemSimulation.MoonMassFractionFromCatalog());
+            simulation.Evaluate(SolarTime.UtcToTtSeconds(BuildEpochUtc));
+            var bodies=new SolarSystemBody[SolarBodies.Count];
+            foreach(SolarBody body in SolarBodies.All){
+                L.Transform pose=Root(world,body.ToString(),simulation.Position(body),simulation.Rotation(body));
+                pose.LocalScale=SolarSystemBody.DiameterScale(body);pose.SyncUnityTransform();
+                var component=pose.GetComponent<SolarSystemBody>();if(component==null){component=pose.gameObject.AddComponent<SolarSystemBody>();}
+                component.Configure(body);EditorUtility.SetDirty(component);
+                Renderer(pose.gameObject,SolarBodies.HasRealShape(body)?RealShapeMesh(body):sphere,BodyMaterial(body));
+                bodies[(int)body]=component;
+            }
+            Transform saturn=bodies[(int)SolarBody.Saturn].transform;
+            Transform ringObject=Child(saturn,"SaturnRing");
+            ringObject.localPosition=Vector3.zero;ringObject.localRotation=Q.identity;ringObject.localScale=Vector3.one;
+            Renderer(ringObject.gameObject,ring,RingMaterial());
+            L.Transform cameraPose=Root(world,"Main Camera",L.Vector3.Zero,Q.identity);
+            Camera camera=ConfigureCamera(cameraPose.gameObject);
+            var state=new BuildBodyState(simulation);
+            var controller=new SolarSystemCameraController();
+            controller.PlaceRelative(SolarBody.Earth,SolarSystemCameraController.ArrivalOffset(SolarBody.Earth,state),state);
+            cameraPose.LocalPosition=controller.Position;cameraPose.LocalRotation=SolarSystemMath.Rotation(controller.Rotation);cameraPose.SyncUnityTransform();
+            RemoveRoot(scene,"Sunlight");
+            GameObject directorObject=RootObject(scene,"SolarSystem Director");
+            var director=directorObject.GetComponent<SolarSystemDirector>();if(director==null){director=directorObject.AddComponent<SolarSystemDirector>();}
+            director.Configure(bodies,cameraPose,camera);EditorUtility.SetDirty(director);
+            var shading=ConfigureShading(scene,director);
+            ConfigureHud(scene,director);
+            int minorBodies=ConfigureMinorBodies(scene,director);
+            ConfigureMusic(scene,director);
+            ConfigurePostProcess(scene,shading);
+            int swept=Sweep(world);
+            RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=new Color(0.015f,0.016f,0.02f);
+            RenderSettings.skybox=Load<Material>(StarfieldPath);RenderSettings.sun=null;
+            return FormattableString.Invariant($"bodies={bodies.Length}; minorBodies={minorBodies}; sphere={SphereLongitudeSegments}x{SphereLatitudeSegments} vertices={sphere.vertexCount}; ring={ringInner:0.#####}-{ringOuter:0.#####} Req; swept={swept}; texturesReimported={reimported}; epoch={BuildEpochUtc:O}");
+        }
+
+        /// <summary>派生 manifest から環の内縁・外縁（赤道半径の倍数）を読みます。共有カタログの土星の環（SaturnRingSnapshot）との差は検査で報告します。</summary>
+        public static void RingRadii(out double inner,out double outer){
+            if(!File.Exists(DerivedManifestPath)){throw new FileNotFoundException("SolarSystem の派生 manifest がありません（Tools/PrepareSolarSystemTextures.py）。",DerivedManifestPath);}
+            string text=File.ReadAllText(DerivedManifestPath);
+            Match a=Regex.Match(text,"\"innerRadiusInEquatorialRadii\"\\s*:\\s*([0-9.eE+-]+)");
+            Match b=Regex.Match(text,"\"outerRadiusInEquatorialRadii\"\\s*:\\s*([0-9.eE+-]+)");
+            if(!a.Success||!b.Success){throw new InvalidDataException("派生 manifest に環の半径がありません。");}
+            inner=double.Parse(a.Groups[1].Value,CultureInfo.InvariantCulture);outer=double.Parse(b.Groups[1].Value,CultureInfo.InvariantCulture);
+            if(!(inner>1&&outer>inner&&outer<3)){throw new InvalidDataException("環の半径が範囲外です。");}
+        }
+
+        /// <summary>実形状の天体（Mimas、Phobos、Deimos）のメッシュ資産。Tools/PrepareSolarSystemSatellites.py が書いたデータから作ります。</summary>
+        private static Mesh RealShapeMesh(SolarBody body){
+            string source=Folder+"/Meshes/"+body+".mesh.bytes";
+            if(!File.Exists(source)){throw new FileNotFoundException("実形状のメッシュデータがありません（Tools/PrepareSolarSystemSatellites.py を実行してください）。",source);}
+            return SaveAsset(SolarSystemMeshBuilder.CreateFromBytes(File.ReadAllBytes(source),body+"Shape"),Folder+"/Meshes/"+body+".asset");
+        }
+
+        private static Material BodyMaterial(SolarBody body){
+            Material material=ShaderMaterial(Folder+"/Materials/"+body+".mat",body.ToString(),BodyShaderPath);
+            Double3 radii=SolarSystemEphemeris.RadiiMeters(body);
+            int kind=body==SolarBody.Sun?1:body==SolarBody.Earth?2:SolarBodies.HasRealShape(body)?4:0;
+            // z: 月は地球の大気で屈折した光を本影へ足す（皆既月食の赤銅色）。
+            material.SetVector("_SolarBody",new Vector4((int)body,kind,body==SolarBody.Moon?1f:0f,0));
+            // Mesh ローカル軸（X=本初子午線、Y=北極、Z=東経90°）ごとの半径 (a, c, b)。
+            material.SetVector("_SolarRadii",new Vector4((float)radii.X,(float)radii.Z,(float)radii.Y,0));
+            Texture2D bodyTexture=Load<Texture2D>(BodyTexturePath(body));
+            material.SetTexture("_BaseMap",bodyTexture);
+            // _MainTex（[MainTexture] の旧名）は、削除した旧テクスチャの GUID を残すと配布先で「欠落した参照」になるので、_BaseMap と同じ画像で上書きする。
+            material.SetTexture("_MainTex",bodyTexture);
+            material.SetColor("_BaseColor",Color.white);
+            material.SetColor("_EmissionColor",body==SolarBody.Sun?Color.white*SunEmission:Color.black);
+            bool earth=body==SolarBody.Earth;
+            material.SetTexture("_NightMap",earth?Load<Texture2D>(EarthNightPath):null);
+            material.SetTexture("_LandMask",earth?Load<Texture2D>(EarthLandMaskPath):null);
+            material.SetTexture("_CloudMap",earth?Load<Texture2D>(EarthCloudsPath):null);
+            material.SetVector("_SolarEarth",new Vector4(1f,0.85f,1.5f,1f));
+            // 土星: 環が本体へ落とす影（環の寸法は赤道半径の倍数、不透明度は環の画像のアルファ）。
+            bool saturn=body==SolarBody.Saturn;
+            material.SetTexture("_RingMap",saturn?Load<Texture2D>(SolarSystemTextureImport.RingPath):null);
+            if(saturn){RingRadii(out double ringInner,out double ringOuter);material.SetVector("_SolarRing",new Vector4((float)ringInner,(float)ringOuter,1f,0));}
+            else{material.SetVector("_SolarRing",Vector4.zero);}
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        /// <summary>環は半透明（アルファ合成、深度書き込みなし）。上下2層の Cull Back で表裏を分けます。照明と土星の本影は SolarRing シェーダーが描きます。</summary>
+        private static Material RingMaterial(){
+            Material material=ShaderMaterial(RingMaterialPath,"SaturnRing",RingShaderPath);
+            Double3 radii=SolarSystemEphemeris.RadiiMeters(SolarBody.Saturn);
+            material.SetTexture("_BaseMap",Load<Texture2D>(SolarSystemTextureImport.RingPath));material.SetColor("_BaseColor",Color.white);
+            material.SetVector("_SolarBody",new Vector4((int)SolarBody.Saturn,3,0,0));
+            material.SetVector("_SolarRadii",new Vector4((float)radii.X,(float)radii.Z,(float)radii.Y,0));
+            material.SetVector("_SolarRing",new Vector4(0.3f,1f,0,0));
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static Material ShaderMaterial(string path,string name,string shaderPath){
+            Shader shader=Load<Shader>(shaderPath);
+            Material material=AssetDatabase.LoadAssetAtPath<Material>(path);
+            if(material==null){material=new Material(shader){name=name};AssetDatabase.CreateAsset(material,path);}
+            else if(material.shader!=shader){material.shader=shader;}
+            return material;
+        }
+
+        private static void Renderer(GameObject target,Mesh mesh,Material material){
+            var filter=target.GetComponent<MeshFilter>();if(filter==null){filter=target.AddComponent<MeshFilter>();}
+            filter.sharedMesh=mesh;
+            var renderer=target.GetComponent<MeshRenderer>();if(renderer==null){renderer=target.AddComponent<MeshRenderer>();}
+            renderer.sharedMaterial=material;renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=false;
+            renderer.lightProbeUsage=LightProbeUsage.Off;renderer.reflectionProbeUsage=ReflectionProbeUsage.Off;
+            renderer.motionVectorGenerationMode=MotionVectorGenerationMode.Camera;
+            EditorUtility.SetDirty(renderer);
+        }
+
+        private static Camera ConfigureCamera(GameObject g){
+            g.tag="MainCamera";
+            Camera camera=g.GetComponent<Camera>();if(camera==null){camera=g.AddComponent<Camera>();}
+            camera.clearFlags=CameraClearFlags.Skybox;camera.orthographic=false;camera.fieldOfView=50;camera.nearClipPlane=0.3f;camera.farClipPlane=1000;
+            var data=g.GetComponent<UniversalAdditionalCameraData>();if(data==null){data=g.AddComponent<UniversalAdditionalCameraData>();}
+            data.SetRenderer(0);data.renderPostProcessing=true;data.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            RadialCamera radial=g.GetComponent<RadialCamera>();if(radial==null){radial=g.AddComponent<RadialCamera>();}
+            // 写像は製品の Smooth Log（S = 1）で、論理 near 3cm（M = 10）。far は太陽系全体を含むよう上限にします。
+            radial.nearClip=L.ScalarField.FromString("0.03");radial.farClip=L.Scalar.MaxValue;
+            if(g.GetComponent<AudioListener>()==null){g.AddComponent<AudioListener>();}
+            EditorUtility.SetDirty(camera);EditorUtility.SetDirty(data);EditorUtility.SetDirty(radial);
+            return camera;
+        }
+
+        private static void ConfigureMusic(Scene scene,SolarSystemDirector director){
+            GameObject g=RootObject(scene,"SolarSystem Music");
+            var source=g.GetComponent<AudioSource>();if(source==null){source=g.AddComponent<AudioSource>();}
+            source.playOnAwake=false;source.loop=true;
+            var music=g.GetComponent<SolarSystemMusic>();if(music==null){music=g.AddComponent<SolarSystemMusic>();}
+            music.Configure(director,Load<AudioClip>(MusicPath));
+            EditorUtility.SetDirty(music);EditorUtility.SetDirty(source);
+        }
+
+        private static SolarSystemShading ConfigureShading(Scene scene,SolarSystemDirector director){
+            GameObject g=RootObject(scene,"SolarSystem Shading");
+            var shading=g.GetComponent<SolarSystemShading>();if(shading==null){shading=g.AddComponent<SolarSystemShading>();}
+            shading.Configure(director);EditorUtility.SetDirty(shading);
+            return shading;
+        }
+
+        /// <summary>撤去した生成物（役割 ID が id のルート）を Scene から削除します。</summary>
+        private static void RemoveRoot(Scene scene,string id){
+            foreach(GameObject root in scene.GetRootGameObjects()){
+                var role=root.GetComponent<SolarSystemGeneratedRole>();
+                if(role!=null&&role.Id==id){UnityEngine.Object.DestroyImmediate(root);}
+            }
+        }
+
+        /// <summary>小天体の層（SolarMinorBodySystem）。表は Tools/GenerateSolarSystemMinorBodies.py が作ります。戻り値は天体の数。</summary>
+        private static int ConfigureMinorBodies(Scene scene,SolarSystemDirector director){
+            TextAsset table=Load<TextAsset>(MinorBodiesPath);
+            if(table==null){throw new FileNotFoundException("小天体の表がありません（Tools/GenerateSolarSystemMinorBodies.py を実行してください）。",MinorBodiesPath);}
+            int count=SolarMinorBodyTable.Read(table.bytes).Count;
+            GameObject g=RootObject(scene,"SolarSystem Minor Bodies");
+            var system=g.GetComponent<SolarMinorBodySystem>();if(system==null){system=g.AddComponent<SolarMinorBodySystem>();}
+            Material points=ShaderMaterial(Folder+"/Materials/MinorBodyPoints.mat","MinorBodyPoints",MinorPointsShaderPath);
+            Material lines=ShaderMaterial(Folder+"/Materials/OrbitLines.mat","OrbitLines",OrbitLinesShaderPath);
+            system.Configure(table,points,lines,director);EditorUtility.SetDirty(system);
+            return count;
+        }
+
+        private static void ConfigureHud(Scene scene,SolarSystemDirector director){
+            GameObject g=RootObject(scene,"SolarSystem HUD");
+            var document=g.GetComponent<UIDocument>();if(document==null){document=g.AddComponent<UIDocument>();}
+            PanelSettings panel=AssetDatabase.LoadAssetAtPath<PanelSettings>(PanelPath);
+            if(panel==null){
+                panel=ScriptableObject.CreateInstance<PanelSettings>();panel.name="SolarSystemPanel";
+                panel.scaleMode=PanelScaleMode.ConstantPixelSize;panel.scale=1f;panel.referenceResolution=new Vector2Int(1920,1080);
+                AssetDatabase.CreateAsset(panel,PanelPath);
+            }
+            document.panelSettings=panel;
+            var hud=g.GetComponent<SolarSystemHud>();if(hud==null){hud=g.AddComponent<SolarSystemHud>();}
+            hud.Configure(director);EditorUtility.SetDirty(hud);EditorUtility.SetDirty(document);
+        }
+
+        /// <summary>
+        /// Main Camera だけがポストエフェクトを描き、この Scene のグローバル Volume で ACES、Bloom（しきい値1、強度0.3）、弱い Vignette、
+        /// 露出（SolarSystemExposure が毎フレーム設定）を掛けます。値は EarthToMoon と同じです。SSAO・被写界深度・モーションブラーは使いません。
+        /// </summary>
+        private static void ConfigurePostProcess(Scene scene,SolarSystemShading shading){
+            VolumeProfile profile=AssetDatabase.LoadAssetAtPath<VolumeProfile>(PostProcessPath);
+            if(profile==null){profile=ScriptableObject.CreateInstance<VolumeProfile>();AssetDatabase.CreateAsset(profile,PostProcessPath);}
+            ProfileComponent<Tonemapping>(profile).mode.Override(TonemappingMode.ACES);
+            var bloom=ProfileComponent<Bloom>(profile);bloom.threshold.Override(1);bloom.intensity.Override(0.3f);
+            var vignette=ProfileComponent<Vignette>(profile);vignette.intensity.Override(0.15f);vignette.smoothness.Override(0.4f);
+            ProfileComponent<ColorAdjustments>(profile).postExposure.Override(SolarSystemExposure.EarthEv);
+            EditorUtility.SetDirty(profile);
+            GameObject g=RootObject(scene,"Post Process");
+            var volume=g.GetComponent<Volume>();if(volume==null){volume=g.AddComponent<Volume>();}
+            volume.isGlobal=true;volume.priority=0;volume.weight=1;volume.sharedProfile=profile;
+            var exposure=g.GetComponent<SolarSystemExposure>();if(exposure==null){exposure=g.AddComponent<SolarSystemExposure>();}
+            exposure.Configure(g.scene.GetRootGameObjects().Select(r=>r.GetComponent<SolarSystemDirector>()).FirstOrDefault(d=>d!=null),shading,volume);
+            EditorUtility.SetDirty(volume);EditorUtility.SetDirty(exposure);
+        }
+
+        private static T ProfileComponent<T>(VolumeProfile profile) where T:VolumeComponent{
+            if(profile.TryGet(out T component)){return component;}
+            component=profile.Add<T>(false);component.name=typeof(T).Name;
+            AssetDatabase.AddObjectToAsset(component,profile);
+            return component;
+        }
+
+        /// <summary>生成時点の暦で天体の位置と半径を返す、カメラと照明の初期配置用の参照。</summary>
+        private sealed class BuildBodyState:SolarSystemCameraController.IBodyState{
+            private readonly SolarSystemSimulation m_Simulation;
+            public BuildBodyState(SolarSystemSimulation simulation){this.m_Simulation=simulation;}
+            public L.Vector3 Position(SolarBody body)=>this.m_Simulation.Position(body);
+            public double Radius(SolarBody body)=>SolarSystemEphemeris.RadiiMeters(body).X;
+        }
+
+        internal static T Load<T>(string path) where T:UnityEngine.Object{
+            T asset=AssetDatabase.LoadAssetAtPath<T>(path);
+            if(asset==null){throw new FileNotFoundException("SolarSystem の資産がありません。",path);}
+            return asset;
+        }
+
+        private static GameObject RootObject(Scene scene,string id){
+            foreach(GameObject root in scene.GetRootGameObjects()){
+                var role=root.GetComponent<SolarSystemGeneratedRole>();
+                if(role!=null&&role.Id==id){return root;}
+            }
+            foreach(GameObject root in scene.GetRootGameObjects()){if(root.name==id){throw new InvalidOperationException("生成役割名と未所有オブジェクトが競合しています: "+id);}}
+            var created=new GameObject(id);SceneManager.MoveGameObjectToScene(created,scene);
+            created.AddComponent<SolarSystemGeneratedRole>().Configure(id);
+            return created;
+        }
+
+        /// <summary>Logical Transform を持つ生成子。Logical Transform は SetParent より先に付けます（祖先の検査ダイアログを出さないため）。</summary>
+        private static L.Transform Root(Transform parent,string id,L.Vector3 position,L.Quaternion rotation){
+            Transform child=FindOwned(parent,id);GameObject g;
+            if(child==null){g=new GameObject(id);g.AddComponent<L.Transform>();g.transform.SetParent(parent,false);g.AddComponent<SolarSystemGeneratedRole>().Configure(id);}
+            else{g=child.gameObject;}
+            s_Touched.Add(g.transform);
+            var pose=g.GetComponent<L.Transform>();if(pose==null){pose=g.AddComponent<L.Transform>();}
+            pose.LocalPosition=position;pose.LocalRotation=rotation;pose.SyncUnityTransform();
+            return pose;
+        }
+        private static L.Transform Root(Transform parent,string id,L.Vector3 position,Q rotation)=>Root(parent,id,position,SolarSystemMath.Rotation(rotation));
+
+        /// <summary>Unity Transform だけの生成子（親の Logical Transform に従う葉）。</summary>
+        private static Transform Child(Transform parent,string id){
+            Transform t=FindOwned(parent,id);
+            if(t==null){var g=new GameObject(id);g.transform.SetParent(parent,false);g.AddComponent<SolarSystemGeneratedRole>().Configure(id);t=g.transform;}
+            s_Touched.Add(t);
+            return t;
+        }
+
+        private static Transform FindOwned(Transform parent,string id){
+            foreach(Transform child in parent){var role=child.GetComponent<SolarSystemGeneratedRole>();if(role!=null&&role.Id==id){return child;}}
+            if(parent.Find(id)!=null){throw new InvalidOperationException("生成役割名と未所有オブジェクトが競合しています: "+id);}
+            return null;
+        }
+
+        /// <summary>今回の生成で使われなかった役割 ID 付きの子を再帰的に削除します。ユーザーの子は残します。</summary>
+        private static int Sweep(Transform root){
+            int removed=0;
+            var children=new List<Transform>();foreach(Transform child in root){children.Add(child);}
+            foreach(Transform child in children){
+                if(child.GetComponent<SolarSystemGeneratedRole>()==null){continue;}
+                if(!s_Touched.Contains(child)){UnityEngine.Object.DestroyImmediate(child.gameObject);removed++;continue;}
+                removed+=Sweep(child);
+            }
+            return removed;
+        }
+
+        /// <summary>資産を保存します。既存があれば GUID を保って中身だけ写します（メッシュは GPU バッファも送り直す）。</summary>
+        internal static T SaveAsset<T>(T asset,string path) where T:UnityEngine.Object{
+            if(!path.StartsWith(Folder+"/",StringComparison.Ordinal)){throw new ArgumentException("SolarSystem フォルダ外へは書き込みません: "+path);}
+            T existing=AssetDatabase.LoadAssetAtPath<T>(path);
+            if(existing!=null){
+                if(asset is Mesh source&&existing is Mesh target){CopyMesh(source,target);}
+                else{EditorUtility.CopySerialized(asset,existing);}
+                UnityEngine.Object.DestroyImmediate(asset);EditorUtility.SetDirty(existing);return existing;
+            }
+            AssetDatabase.CreateAsset(asset,path);return asset;
+        }
+
+        /// <summary>
+        /// 生成したメッシュを既存のメッシュ資産へ写します。EditorUtility.CopySerialized は読み込み済みメッシュの GPU バッファを送り直さない
+        /// （EarthToMoon で観測）ため、Mesh の API で写します。この生成器が作る属性（位置・法線・UV0）だけを扱います。
+        /// </summary>
+        internal static void CopyMesh(Mesh source,Mesh target){
+            target.Clear();
+            target.name=source.name;target.indexFormat=source.indexFormat;
+            target.SetVertices(source.vertices);target.SetNormals(source.normals);
+            var uv=new List<Vector2>();source.GetUVs(0,uv);target.SetUVs(0,uv);
+            target.subMeshCount=source.subMeshCount;
+            for(int i=0;i<source.subMeshCount;i++){target.SetIndices(source.GetIndices(i),source.GetTopology(i),i,true,(int)source.GetBaseVertex(i));}
+            target.bounds=source.bounds;
+            target.UploadMeshData(false);
+        }
+    }
+}

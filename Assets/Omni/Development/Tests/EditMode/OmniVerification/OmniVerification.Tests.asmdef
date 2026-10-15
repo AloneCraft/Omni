@@ -1,0 +1,43 @@
+{
+  "name": "OmniVerification.Tests",
+  "rootNamespace": "Omni.Verification.Tests",
+  "references": [
+    "OmniVerification.Runtime",
+    "OmniVerification.Brg",
+    "OmniVerification.Editor",
+    "OmniVerification.Ecs",
+    "OmniVerification.Vfx",
+    "Omni.Converter",
+    "Omni.Celestial.Core",
+    "Radial.Runtime",
+    "Omni.BatchRendering.Runtime",
+    "Omni.Editor",
+    "Omni.TestSupport",
+    "Omni.Manager",
+    "Unity.Entities",
+    "Unity.Collections",
+    "Unity.VisualEffectGraph.Runtime",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.Mathematics",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner",
+    "Unity.InputSystem",
+    "Unity.InputSystem.TestFramework"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

@@ -1,0 +1,39 @@
+{
+    "historicalCommit": "e1af224c8864428c895081724355fbb868bcee04",
+    "historicalForwardBlob": "bee781ef8b29158de7772f67041ae53978ee39bb",
+    "scope": "Legacy Forward floor-UV diagnostic only; radial geometry/depth remain current. Not global radial OFF, old Projector reconstruction, or original Terminal mesh acceptance.",
+    "files": [
+        {
+            "source": "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl",
+            "sourceSha256": "F9901DD213F9D6803DB69B9E76419E30F457F38082BA45E69385E1362811CF17",
+            "sourceGuid": "988acaf1953c6d34586fc8ccc8f0c1e9",
+            "output": "Assets/Omni/Development/Verification/Generated/Shaders/LegacyFloorUvNegative/LitForwardPass.hlsl",
+            "outputSha256": "30324C0486DA0AC158CE360D73DEDAB1689D76B83941BE5B72EE3F94BBAE2BCA",
+            "removedStatements": 6
+        },
+        {
+            "source": "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl",
+            "sourceSha256": "B9C36191944889148A34C500F2CF5C4C746A98B21F34E6C6CDD7625D225FFA88",
+            "sourceGuid": "e7df77a2f008ecb4f8ea60dbcc79382d",
+            "output": "Assets/Omni/Development/Verification/Generated/Shaders/LegacyFloorUvNegative/DepthOnlyPass.hlsl",
+            "outputSha256": "DACA94B7C54B79DDDA2C33822FC231632BA15ECBEF70F4C2397F15A66C9FA13A",
+            "removedStatements": 2
+        },
+        {
+            "source": "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl",
+            "sourceSha256": "A51F6F390886B90E3C4BC1F10585D20E30E3FD1BBE92C11A0CC51391C7217FEB",
+            "sourceGuid": "efa23041f3fa8ab4faf897758b11e8dd",
+            "output": "Assets/Omni/Development/Verification/Generated/Shaders/LegacyFloorUvNegative/LitDepthNormalsPass.hlsl",
+            "outputSha256": "474AE7E6B4E672CEB1B945B59B22308B821CFD798570193DAF012EA37C25F493",
+            "removedStatements": 2
+        },
+        {
+            "source": "Assets/Radial/User/com.unity.render-pipelines.universal/Shaders/Lit.shader",
+            "sourceSha256": "AD6DF32D94804D21552752189A458BA03395A376389111B9F312AE552FF766EB",
+            "sourceGuid": "5fd6e0531599a2b4b9baca026575623a",
+            "output": "Assets/Omni/Development/Verification/Generated/Shaders/LegacyFloorUvNegative/LegacyFloorUv.shader",
+            "outputSha256": "4A7D6290C67DECE88767362FE6332F4DD81DEB379D7BD5B2F1F415CBCC016341",
+            "removedStatements": 0
+        }
+    ]
+}

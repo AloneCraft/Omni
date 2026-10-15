@@ -1,8 +1,22 @@
 # Omni 開発ドキュメント
 
-Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限な表示・編集・GPU 境界へ安全に投影するための Unity プロジェクトです。現在の前提環境は Unity `6000.6.0f1`、URP `17.6.0`、Input System `1.20.0` です。
+Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限な表示・編集・GPU 境界へ安全に投影するための Unity プロジェクトです。現在の前提環境は Unity `6000.6.4f1`、URP `17.6.0`、Input System `1.20.0` です。
 
 このディレクトリには現在有効な仕様だけを置きます。実装状況やテストの合否は、必ず現在のコード、設定、結果 XML、Run ID を確認してください。
+
+## Scene の場所
+
+| 用途 | 場所 |
+| --- | --- |
+| デモ | `Assets/Omni/Demos/EarthToMoon/EarthToMoon.unity`、`SolarSystem/SolarSystem.unity`、`CosmicScale/{CosmicScale,CosmicHierarchy,CosmicEvents}.unity` |
+| 導入確認（購入者向け） | `Assets/Omni/Core/Verification/Hub.unity`、機能別は `Core/Verification/Functions/FunctionsVerification.unity` の一覧から |
+| 開発用の確認 Scene（手で開く） | `Assets/Omni/Development/Scenes/` |
+| 自動テストの Scene | `Assets/Omni/Development/Tests/Fixtures/`（段階 Scene S00〜S05 は `OmniInteractionStages/Scenes/`） |
+| 配布の例 | `Assets/Omni/Development/Distribution/PackageSamples/QuickStart/` |
+| 取り込みテスト（URP 3D Sample） | `Assets/Scenes/{Terminal,Cockpit,Oasis,Garden}/` |
+| 実験 | `Assets/Omni/Experimental/DotsRadial/Scenes/` |
+
+フォルダ全体の構成と責務は [Architecture.md](Architecture.md) の「フォルダ構成」を参照してください。
 
 ## 読む順序
 
@@ -13,7 +27,10 @@ Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限
 | テスト、受入、証拠の扱い | [Verification.md](Verification.md) |
 | 描画統合回帰のScene・Case・ECS/VFX境界 | [RenderingRegression.md](RenderingRegression.md) |
 | Forward Shaderテストと統合描画テストの責務 | [Plans/ForwardShaderTestOwnership.md](Plans/ForwardShaderTestOwnership.md) |
+| 同梱カタログの廃止と変換保証（一部実装。カタログは削除済み、保証表（P3）は実装済み・Unity での検証は未了） | [Plans/ShaderConversionGuarantee.md](Plans/ShaderConversionGuarantee.md)、実装計画 [Plans/ShaderConversionGuaranteeImplementation.md](Plans/ShaderConversionGuaranteeImplementation.md) |
+| 開発環境での DOTS の対数への切替（設計・未実装） | [Plans/DotsRadialDevelopmentSwitch.md](Plans/DotsRadialDevelopmentSwitch.md) |
 | 現在の未解決事項 | [CurrentWork.md](CurrentWork.md) |
+| Git の作業とコミットの判断（副作用と意図した変更の切り分け） | [GitWorkflow.md](GitWorkflow.md) |
 | Logical Near と精度 | [LogicalNearClip仕様.md](LogicalNearClip仕様.md) |
 | Scene View の操作 | [SceneViewNavigation.md](SceneViewNavigation.md) |
 | Radial Shader 生成 | [RadialGenerator.md](RadialGenerator.md) |
@@ -24,15 +41,14 @@ Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限
 | Earth to Moon デモの仕様と検証 | [Plans/EarthToMoonQualityGate.md](Plans/EarthToMoonQualityGate.md) |
 | Earth to Moon デモの設計 | [Plans/EarthToMoonDesign.md](Plans/EarthToMoonDesign.md) |
 | Solar System デモ | [Plans/SolarSystemDesign.md](Plans/SolarSystemDesign.md) |
-| Cosmic Scale デモ（月から観測可能な宇宙まで） | [Plans/CosmicScaleDesign.md](Plans/CosmicScaleDesign.md) |
+| Cosmic Scale デモ（陽子から観測可能な宇宙まで） | [Plans/CosmicScaleDesign.md](Plans/CosmicScaleDesign.md) |
 | Cosmic Hierarchy（同じデモの2つ目の Scene、入れ子の階層） | [Plans/CosmicHierarchyDesign.md](Plans/CosmicHierarchyDesign.md) |
 | Asteria デモ（人工惑星、移民船の到着から地上まで。M0 の段階） | [Plans/AsteriaDesign.md](Plans/AsteriaDesign.md) |
-| Saturn デモ | [Plans/SaturnDemoDesign.md](Plans/SaturnDemoDesign.md) |
 | 描画旧資産の移行・削除Gate | [Plans/RenderingRegressionMigration.md](Plans/RenderingRegressionMigration.md) |
 | 論理数値の式入力 | [論理数値の式入力と共通Math.md](%E8%AB%96%E7%90%86%E6%95%B0%E5%80%A4%E3%81%AE%E5%BC%8F%E5%85%A5%E5%8A%9B%E3%81%A8%E5%85%B1%E9%80%9AMath.md) |
 | Planet Surface | [ExternalData/PlanetSurface/IMPLEMENTATION.md](../ExternalData/PlanetSurface/IMPLEMENTATION.md) |
 
-Scene View の利用者向け Overlay 操作は [Assets/Omni/Documentation/SceneViewRadialOverlay.md](../Assets/Omni/Documentation/SceneViewRadialOverlay.md)、深度・巨大三角形・段階 Scene の fixture は [Assets/Omni/Verification/README.md](../Assets/Omni/Verification/README.md) を参照してください。
+Scene View の利用者向け Overlay 操作は [Assets/Omni/Core/Documentation/SceneViewRadialOverlay.md](../Assets/Omni/Core/Documentation/SceneViewRadialOverlay.md)、深度・巨大三角形・段階 Scene の fixture は [Assets/Omni/Core/Verification/README.md](../Assets/Omni/Core/Verification/README.md) を参照してください。
 
 リポジトリ直下の `Tools/`（検証・生成・ビルドのスクリプト）は git で追跡しないローカル専用のフォルダーです（2026-10-01 から）。新しい clone には無いので、必要なときは既存の環境から写してください。
 

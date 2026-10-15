@@ -1,0 +1,31 @@
+{
+  "name": "OmniVerification.Editor",
+  "rootNamespace": "Omni.Verification.Editor",
+  "references": [
+    "OmniVerification.Runtime",
+    "OmniVerification.Brg",
+    "OmniVerification.Vfx",
+    "Radial.Runtime",
+    "Omni.BatchRendering.Runtime",
+    "Omni.Converter",
+    "Omni.Celestial.Core",
+    "Omni.Editor",
+    "Omni.Manager",
+    "Unity.Mathematics",
+    "Unity.RenderPipelines.Core.Editor",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.VisualEffectGraph.Runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

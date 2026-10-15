@@ -1,0 +1,871 @@
+// CosmicScale の星雲・円盤銀河の3次元密度テクスチャを、起動時に GPU で手続き生成します（CosmicVolumeAtlas から1スラブずつ呼ぶ）。
+// 形はどれも手続き生成の「それらしい概略」で、特定の天体の写真や観測データをなぞっていません。
+// 出力: R = Hα など赤い輝線、G = [O III] の青緑 / 若い星の青、B = 塵（吸収）、A = 連続光（古い星・シンクロトロン・中心の星）。
+// 値は 0..1 を平方根で書きます（8 bit で淡い値の精度を保つため。シェーダーが2乗して戻す）。
+// 座標: 星雲は q ∈ [−1, 1]³（境界の球の単位半径）。銀河はテクスチャの x, y が円盤の面（q.x, q.z）、z が鉛直方向 v ∈ [−1, 1]
+// （シェーダーが円盤の厚さの4倍を v = ±1 に写します。鉛直の分布は exp(−|v|/0.25) が円盤の厚さ1つ分）。
+#pragma kernel BakeNebula
+#pragma kernel BakeGalaxy
+
+RWTexture3D<float4> _Target;
+int _Shape;
+float _Seed;
+int _SlabOffset;
+int3 _SlabSize;
+// 形ごとの数値（宇宙の網: x = 網の細かさ、y = 形（0 球、1 壁）、z = 中心へ集まる流れ）。
+float4 _ShapeParameters;
+
+// ── ノイズ（整数ハッシュ。どの GPU でも同じ模様） ──
+uint3 Pcg3(uint3 v)
+{
+    v = v * 1664525u + 1013904223u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    v ^= v >> 16u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    return v;
+}
+float3 Hash3(int3 p) { return float3(Pcg3(asuint(p))) * (1.0 / 4294967296.0); }
+float Sq(float x) { return x * x; }
+
+float Noise(float3 p)
+{
+    int3 i = (int3)floor(p);
+    float3 f = p - floor(p);
+    float3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    float n000 = dot(Hash3(i + int3(0, 0, 0)) * 2 - 1, f - float3(0, 0, 0));
+    float n100 = dot(Hash3(i + int3(1, 0, 0)) * 2 - 1, f - float3(1, 0, 0));
+    float n010 = dot(Hash3(i + int3(0, 1, 0)) * 2 - 1, f - float3(0, 1, 0));
+    float n110 = dot(Hash3(i + int3(1, 1, 0)) * 2 - 1, f - float3(1, 1, 0));
+    float n001 = dot(Hash3(i + int3(0, 0, 1)) * 2 - 1, f - float3(0, 0, 1));
+    float n101 = dot(Hash3(i + int3(1, 0, 1)) * 2 - 1, f - float3(1, 0, 1));
+    float n011 = dot(Hash3(i + int3(0, 1, 1)) * 2 - 1, f - float3(0, 1, 1));
+    float n111 = dot(Hash3(i + int3(1, 1, 1)) * 2 - 1, f - float3(1, 1, 1));
+    float x0 = lerp(lerp(n000, n100, u.x), lerp(n010, n110, u.x), u.y);
+    float x1 = lerp(lerp(n001, n101, u.x), lerp(n011, n111, u.x), u.y);
+    return clamp(lerp(x0, x1, u.z) * 1.6, -1.0, 1.0);
+}
+
+// fBm（−1..1 程度）。
+float Fbm(float3 p, int octaves)
+{
+    float sum = 0, amplitude = 0.5, norm = 0;
+    for (int i = 0; i < octaves; i++)
+    {
+        sum += Noise(p) * amplitude;
+        norm += amplitude;
+        amplitude *= 0.55;
+        p = p * 2.03 + 17.1;
+    }
+    return sum / norm;
+}
+
+// 稜線（0..1。ノイズのゼロ交差が細い筋になる）。
+float Ridged(float3 p, int octaves)
+{
+    float sum = 0, amplitude = 0.5, norm = 0;
+    for (int i = 0; i < octaves; i++)
+    {
+        sum += Sq(1.0 - abs(Noise(p))) * amplitude;
+        norm += amplitude;
+        amplitude *= 0.5;
+        p = p * 2.07 + 9.3;
+    }
+    return sum / norm;
+}
+
+// Worley の最近距離 F1 と2番目 F2。
+float2 Worley(float3 p)
+{
+    int3 i = (int3)floor(p);
+    float f1 = 8, f2 = 8;
+    for (int z = -1; z <= 1; z++)
+    for (int y = -1; y <= 1; y++)
+    for (int x = -1; x <= 1; x++)
+    {
+        int3 c = i + int3(x, y, z);
+        float3 site = float3(c) + 0.1 + 0.8 * Hash3(c + 7919);
+        float d = length(site - p);
+        if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) { f2 = d; }
+    }
+    return float2(f1, f2);
+}
+
+// Worley の近い順に4つの距離（F1 ≤ F2 ≤ F3 ≤ F4）。
+float4 Worley4(float3 p)
+{
+    int3 i = (int3)floor(p);
+    float4 f = 8;
+    for (int z = -1; z <= 1; z++)
+    for (int y = -1; y <= 1; y++)
+    for (int x = -1; x <= 1; x++)
+    {
+        int3 c = i + int3(x, y, z);
+        float3 site = float3(c) + 0.1 + 0.8 * Hash3(c + 7919);
+        float d = length(site - p);
+        if (d < f.x) { f = float4(d, f.xyz); }
+        else if (d < f.y) { f = float4(f.x, d, f.yz); }
+        else if (d < f.z) { f = float4(f.xy, d, f.z); }
+        else if (d < f.w) { f.w = d; }
+    }
+    return f;
+}
+
+float3 Warp(float3 p, float amount)
+{
+    return p + amount * float3(Fbm(p + 11.3, 3), Fbm(p + 27.1, 3), Fbm(p + 41.7, 3));
+}
+
+float3 RotX(float3 p, float a) { float c = cos(a), s = sin(a); return float3(p.x, c * p.y - s * p.z, s * p.y + c * p.z); }
+float3 RotZ(float3 p, float a) { float c = cos(a), s = sin(a); return float3(c * p.x - s * p.y, s * p.x + c * p.y, p.z); }
+float2 Rot2(float2 p, float a) { float c = cos(a), s = sin(a); return float2(c * p.x - s * p.y, s * p.x + c * p.y); }
+
+// 線分 a–b への距離と、線分上の位置（0..1）。
+float Segment(float3 p, float3 a, float3 b, out float t)
+{
+    float3 ab = b - a;
+    t = saturate(dot(p - a, ab) / dot(ab, ab));
+    return length(p - a - ab * t);
+}
+
+float3 SeedOffset() { return float3(_Seed * 0.137, _Seed * 0.231, _Seed * 0.419); }
+
+// ── 星雲 ──
+
+// 0: 双極の惑星状星雲（キャッツアイ）。傾いた2つの入れ子の泡、軸に沿った小塊、外側の同心の殻。
+float4 Bipolar(float3 q)
+{
+    float3 o = SeedOffset();
+    float n = Fbm(q * 6.0 + o, 4);
+    float3 a = RotZ(q, 0.35) / float3(0.22, 0.5, 0.22);
+    float ra = length(a) + 0.07 * n;
+    float3 b = RotZ(q, -0.5) / float3(0.3, 0.62, 0.3);
+    float rb = length(b) + 0.09 * n;
+    float shellA = exp(-Sq((ra - 1.0) / 0.12));
+    float shellB = exp(-Sq((rb - 1.0) / 0.1));
+    float fillA = smoothstep(1.05, 0.5, ra) * 0.3;
+    float3 axis = normalize(float3(0.35, 1.0, 0.1));
+    float along = dot(q, axis);
+    float3 perp = q - axis * along;
+    float jets = exp(-dot(perp, perp) / 0.0025) * smoothstep(0.45, 0.65, abs(along)) * smoothstep(0.95, 0.75, abs(along));
+    float r = length(q);
+    float rings = exp(-Sq((frac(r * 6.0 + 0.2 * n) - 0.5) / 0.09)) * smoothstep(0.98, 0.6, r) * smoothstep(0.35, 0.55, r);
+    float4 c;
+    c.r = shellB * 0.8 + jets * 1.0 + rings * 0.22 + shellA * 0.25;
+    c.g = shellA * 0.9 + fillA + shellB * 0.2;
+    c.b = shellB * 0.25 * saturate(n + 0.2);
+    c.a = exp(-r * r / 0.0008);
+    return c * smoothstep(1.0, 0.92, r);
+}
+
+// 1: 環状の惑星状星雲（環状星雲）。厚い樽形の環（赤）、内側の青緑、環の上の暗い小塊、外側の淡い輪。
+float4 RingNebula(float3 q)
+{
+    float3 o = SeedOffset();
+    float n = Fbm(q * 5.0 + o, 5);
+    float n2 = Fbm(q * 14.0 + o + 3.0, 3);
+    float rho = length(q.xz);
+    float rim = 0.55 + 0.06 * n;
+    float barrel = exp(-Sq((rho - rim) / 0.13)) * exp(-Sq(q.y / (0.32 + 0.25 * rho)));
+    float inner = smoothstep(rim, rim * 0.35, rho) * exp(-Sq(q.y / 0.45));
+    float r = length(q);
+    float halo = exp(-Sq((r - 0.86 - 0.05 * n) / 0.05)) * 0.15 * (0.5 + 0.5 * Fbm(q * 8.0 + o, 3));
+    float4 c;
+    c.r = barrel * (0.6 + 0.5 * saturate(n * 0.5 + 0.5)) + halo;
+    c.g = inner * 0.55 + barrel * 0.2 * smoothstep(0.7, 0.45, rho);
+    c.b = barrel * smoothstep(0.15, 0.55, n2) * 0.9;
+    c.a = exp(-r * r / 0.0006);
+    return c * smoothstep(1.0, 0.92, r);
+}
+
+// 2: らせん星雲。傾きの違う2つの環、内側の縁に放射状に伸びた彗星状の小塊（頭が明るく、尾が暗い）。
+float4 HelixNebula(float3 q)
+{
+    float3 o = SeedOffset();
+    float n = Fbm(q * 5.0 + o, 4);
+    float3 q1 = RotX(q, 0.3);
+    float rho1 = length(q1.xz);
+    float torus1 = exp(-Sq((rho1 - 0.45 - 0.04 * n) / 0.12)) * exp(-Sq(q1.y / 0.16));
+    float3 q2 = RotX(q - float3(0.06, 0, 0), 0.95);
+    float rho2 = length(q2.xz);
+    float torus2 = exp(-Sq((rho2 - 0.74 - 0.04 * n) / 0.1)) * exp(-Sq(q2.y / 0.12));
+    // 彗星状の小塊: 方位角と半径の格子の各セルに1つ。
+    float phi = atan2(q1.z, q1.x);
+    float2 cell = float2((phi + 3.14159265) * 64.0 / 6.2831853, rho1 * 14.0);
+    int2 ci = (int2)floor(cell);
+    float3 h = Hash3(int3(ci, 3 + (int)_Seed));
+    float2 d = cell - (float2(ci) + 0.25 + 0.5 * h.xy);
+    float head = exp(-Sq(d.x / 0.12) - Sq(d.y / 0.12));
+    float tail = exp(-Sq(d.x / 0.1) - Sq(max(d.y, 0.0) / 0.7)) * step(0.0, d.y);
+    float band = smoothstep(0.24, 0.32, rho1) * smoothstep(0.52, 0.42, rho1) * exp(-Sq(q1.y / 0.1)) * step(0.35, h.z);
+    float4 c;
+    c.r = torus1 * 0.7 * (0.7 + 0.5 * saturate(n + 0.5)) + torus2 * 0.45 + head * band * 1.2;
+    c.g = smoothstep(0.45, 0.1, rho1) * exp(-Sq(q1.y / 0.3)) * 0.45;
+    c.b = (tail + head) * band * 1.2;
+    float r = length(q);
+    c.a = exp(-r * r / 0.0006);
+    return c * smoothstep(1.0, 0.92, r);
+}
+
+// 3: 超新星残骸（かに星雲）。楕円体の中の橙赤の繊維の網と、内側の青白いシンクロトロンの拡散光、中心のパルサー。
+float4 Remnant(float3 q)
+{
+    float3 o = SeedOffset();
+    float3 e = q / float3(0.95, 0.66, 0.74);
+    float r = length(e) + 0.08 * Fbm(q * 3.0 + o, 3);
+    float envelope = smoothstep(1.0, 0.88, r);
+    float3 w = Warp(q * 2.5 + o, 0.45);
+    float filaments = pow(saturate(1.0 - abs(Noise(w * 1.6)) * 4.0), 3.0) + 0.6 * pow(saturate(1.0 - abs(Noise(w * 3.7 + 5.0)) * 5.0), 3.0);
+    filaments *= smoothstep(0.15, 0.7, r) * envelope;
+    float4 c;
+    c.r = filaments * 0.9;
+    c.g = filaments * 0.3 * saturate(Fbm(q * 4.0 + o + 9.0, 2) + 0.4);
+    c.b = filaments * 0.12;
+    c.a = exp(-r * r * 2.2) * (0.6 + 0.4 * Ridged(q * 5.0 + o, 3)) * envelope * 0.7 + exp(-dot(q, q) / 0.0004);
+    return c;
+}
+
+// 4: 散光星雲（オリオン大星雲）。分子雲に開いた空洞（電離ガスで満たされ、壁が明るい電離面）、中心の高温の星団、
+// 空洞へ入り込む暗い塵の舌（暗黒湾）、外へ広がる淡い翼。外形は低周波のノイズでゆがめ、球に見せません。
+float4 Blister(float3 q)
+{
+    float3 o = SeedOffset();
+    float3 w = Warp(q * 1.3 + o, 0.35);
+    float n = Fbm(q * 2.2 + o, 5);
+    float3 center = float3(0.05, 0.05, 0.12);
+    float cavity = length((q - center) / float3(1.0, 0.85, 0.75)) + 0.14 * n;
+    float wall = exp(-Sq((cavity - 0.42) / 0.09));
+    float inside = smoothstep(0.48, 0.15, cavity);
+    float rr = length(w / float3(1.0, 0.8, 0.9));
+    float cloud = smoothstep(1.0, 0.5, rr) * saturate(0.45 + 0.8 * Fbm(w * 2.0 + 3.0, 5));
+    float t;
+    float bay = exp(-Sq(Segment(q, float3(0.8, 0.12, 0.25), float3(0.18, 0.02, 0.22), t) / (0.06 + 0.05 * t))) * (0.7 + 0.5 * Fbm(q * 9.0 + o, 3));
+    float wings = smoothstep(1.0, 0.35, length(w / float3(1.0, 0.45, 0.6))) * saturate(0.35 + 0.8 * Fbm(w * 3.0 + 7.0, 5));
+    float detail = 0.6 + 0.6 * saturate(Fbm(q * 6.0 + o, 4) * 0.5 + 0.5);
+    float4 c;
+    c.r = (inside * 0.5 + wall * 1.0) * detail + wings * 0.3 + cloud * 0.08;
+    c.g = inside * exp(-Sq(cavity / 0.25)) * 1.0;
+    c.b = saturate(cloud * smoothstep(0.35, 0.6, cavity) * 0.9 + bay * 1.4);
+    float3 s = q - center;
+    c.a = exp(-dot(s, s) / 0.0012) * 1.2;
+    return c * smoothstep(1.0, 0.85, length(q));
+}
+
+// 5: 柱のある散光星雲（わし星雲）。電離ガスの雲の中に、上が細くなる3本の塵の柱。柱の表面（中心の星団を向く側）が明るく縁取られます。
+float4 Pillars(float3 q)
+{
+    float3 o = SeedOffset();
+    float3 w = Warp(q * 1.2 + o, 0.4);
+    float rr = length(w / float3(1.0, 1.1, 0.8));
+    float envelope = smoothstep(1.0, 0.45, rr);
+    float gas = saturate(0.4 + 0.7 * Fbm(w * 2.3 + 2.0, 5)) * envelope;
+    float3 jitter = 0.05 * float3(Fbm(q * 7.0 + o, 3), 0, Fbm(q * 7.0 + o + 5.0, 3));
+    float dust = 0, rim = 0;
+    float3 bases[3] = {float3(-0.32, -0.85, 0.0), float3(0.0, -0.85, 0.05), float3(0.3, -0.85, -0.03)};
+    float3 tops[3] = {float3(-0.22, 0.15, 0.02), float3(0.06, 0.32, 0.0), float3(0.25, -0.12, 0.0)};
+    float widths[3] = {0.12, 0.1, 0.075};
+    [unroll] for (int i = 0; i < 3; i++)
+    {
+        float t;
+        float d = Segment(q + jitter, bases[i], tops[i], t);
+        float radius = widths[i] * lerp(1.0, 0.45, t) * (1.0 + 0.3 * Fbm(q * 12.0 + o + i, 3));
+        float body = smoothstep(radius, radius * 0.6, d);
+        dust = max(dust, body);
+        rim += exp(-Sq((d - radius) / 0.02)) * smoothstep(0.0, 0.3, t);
+    }
+    float4 c;
+    c.r = gas * 0.55 * (1.0 - dust) + rim * 0.9;
+    c.g = gas * smoothstep(0.7, 0.0, rr) * 0.45 * (1.0 - dust);
+    c.b = saturate(dust * 1.6 + gas * 0.08 * saturate(Fbm(w * 6.0, 3)));
+    c.a = exp(-dot(q - float3(0.0, 0.55, 0.1), q - float3(0.0, 0.55, 0.1)) / 0.004) * 0.6;
+    return c;
+}
+
+// 6: タランチュラ星雲。中心の若い星団が吹き飛ばした多数の泡の壁（輪と筋）、中心の青緑、塵の筋。
+float4 Tarantula(float3 q)
+{
+    float3 o = SeedOffset();
+    float3 w = Warp(q * 1.5 + o, 0.5);
+    float2 f = Worley(w * 2.2);
+    float shells = exp(-Sq((f.y - f.x) / 0.07));
+    float envelope = smoothstep(1.0, 0.5, length(q) * (1.0 - 0.3 * Fbm(q * 1.2 + o, 2)));
+    float detail = 0.65 + 0.6 * saturate(Fbm(q * 5.0 + o, 4) * 0.5 + 0.5);
+    float4 c;
+    c.r = (shells * 0.8 * detail + 0.12) * envelope;
+    c.g = exp(-Sq(length(q - 0.05) / 0.22)) * 0.8 * envelope;
+    c.b = Sq(Ridged(w * 3.0 + 7.0, 4)) * envelope * 0.7;
+    c.a = exp(-dot(q - 0.05, q - 0.05) / 0.0015) * 1.5;
+    return c;
+}
+
+// 7: 電波銀河のローブ（偽色）。両端の乱れたローブ（R）、細いジェットと先端のホットスポット（G）。母銀河はシェーダーが解析的に足します。
+float4 RadioLobes(float3 q)
+{
+    float3 o = SeedOffset();
+    float side = q.y >= 0 ? 1.0 : -1.0;
+    float3 l = (q - float3(0, side * 0.7, 0)) / float3(0.27, 0.26, 0.27);
+    float3 w = Warp(q * 3.0 + o, 0.3);
+    float turbulence = Fbm(w * 2.0, 5);
+    float lobe = exp(-Sq(length(l) * (1.0 + 0.4 * turbulence)) * 1.3);
+    float3 spot = q - float3(0, side * 0.9, 0);
+    float hot = exp(-dot(spot, spot) / 0.002);
+    float rho = length(q.xz);
+    float jet = exp(-Sq(rho / (0.01 + 0.02 * abs(q.y)))) * smoothstep(0.9, 0.1, abs(q.y));
+    float4 c;
+    c.r = lobe * (0.6 + 0.4 * saturate(turbulence + 0.5));
+    c.g = saturate(jet * 0.8 + hot * 1.5);
+    c.b = 0;
+    c.a = 0;
+    return c;
+}
+
+// 12・13: 宇宙の網（超銀河団・グレートウォール・観測可能な宇宙の内側）。空洞を Voronoi の細胞とみなし、網そのものは描くときに
+// 正確に計算します（CosmicVolumeShading の宇宙の網。焼いた網を拡大するとぼやけて霧になり、網までの距離を焼いて補間しても
+// 格子 1 つより細い稜線は格子に沿った筋になったため）。ここで焼くのは、なめらかで補間できる2つだけです:
+// ・網を曲げるずれ（低周波のノイズ。まっすぐな多面体の辺に見せない）。計算が重いノイズを描くときに毎回引かないため。
+// ・粗い網のフィラメントまでの目安の距離（F3 − F1）と全体の形。描くときに、網から遠い空洞の標本で計算を省くために使います。
+// 出力: RGB = ずれ ÷ 1.2 + 0.5（ずれは ±0.6 細胞）、A = (F3 − F1) ÷ 0.5 に、全体の形の外ほど大きくする量を足して 1 で打ち切り。
+float4 CosmicWebDensity(float3 q)
+{
+    float3 o = SeedOffset();
+    float3 shapeQ = _ShapeParameters.y > 0.5 ? q / float3(1.0, 0.22, 0.5) : q;
+    float edge = Fbm(q * 1.4 + o * 0.37, 3);
+    float envelope = smoothstep(1.0, 0.6, length(shapeQ) * (1.0 - 0.35 * edge));
+    float frequency = _ShapeParameters.x;
+    float3 p = q * frequency * (1.0 + _ShapeParameters.z * 0.35 * (1.0 - length(q)));
+    float3 offset = Warp(p * 0.5, 0.3) * 2.0 - p;
+    float4 coarse = Worley4(p + offset + o);
+    return saturate(float4(offset / 1.2 + 0.5, (coarse.z - coarse.x) / 0.5 + (1.0 - envelope)));
+}
+
+// ── 円盤銀河（p.xz = 円盤の面、v = 鉛直） ──
+
+struct GalaxyLayers { float old; float young; float knots; float dust; };
+
+float Vertical(float v, float scale) { return exp(-abs(v) / scale); }
+
+// 渦状腕の位相: 対数らせん（ピッチ角 pitch）を、ノイズで少し乱します。
+float ArmPhase(float2 xz, float arms, float pitch, float3 o, float wobble)
+{
+    float r = max(length(xz), 0.02);
+    float phi = atan2(xz.y, xz.x);
+    float logSpiral = log(r) / tan(pitch);
+    return arms * (phi - logSpiral) + wobble * Fbm(float3(xz * 4.0, 0) + o, 4);
+}
+
+// HII 領域の小塊（Worley のセルの中心付近）。
+float Knots(float2 xz, float v, float frequency, float3 o)
+{
+    float2 f = Worley(float3(xz * frequency, v * 1.5) + o);
+    return smoothstep(0.3, 0.06, f.x);
+}
+
+// 8: 棒渦巻銀河（天の川銀河）。2本の主な腕と2本の弱い腕、羽毛状の枝、腕の内側の縁の塵の帯、棒。
+GalaxyLayers BarredSpiral(float2 xz, float v, float3 o)
+{
+    GalaxyLayers g;
+    float r = length(xz);
+    float edge = smoothstep(0.98, 0.72, r + 0.08 * Fbm(float3(xz * 3.0, 0) + o, 3));
+    float phase = ArmPhase(xz, 2.0, 0.23, o, 0.7);
+    float arm = pow(0.5 + 0.5 * cos(phase), 3.0) + 0.45 * pow(0.5 + 0.5 * cos(phase + 3.14159 + 0.5), 5.0);
+    arm *= smoothstep(0.12, 0.3, r) * edge;
+    float flocculent = saturate(0.5 + 0.8 * Fbm(float3(xz * 12.0, v * 0.5) + o, 5));
+    float2 b = Rot2(xz, 0.45);
+    float bar = exp(-Sq(b.x / 0.27) - Sq(b.y / 0.065));
+    g.old = (exp(-r / 0.32) * edge + bar * 0.9) * Vertical(v, 0.3);
+    g.young = arm * flocculent * Vertical(v, 0.15);
+    g.knots = Knots(xz, v, 26.0, o) * arm * flocculent * Vertical(v, 0.12);
+    float lane = pow(0.5 + 0.5 * cos(phase + 0.9), 6.0) * smoothstep(0.08, 0.25, r) * edge;
+    g.dust = (lane * 0.9 + 0.45 * saturate(Fbm(float3(xz * 20.0, v) + o + 5.0, 4) + 0.15) * arm) * Vertical(v, 0.1);
+    return g;
+}
+
+// 9: 巨大な低表面輝度銀河（Malin 1）。小さく明るい中心と、非常に広く淡い円盤に、ゆるく巻いたかすかな腕。
+GalaxyLayers GiantLowSurface(float2 xz, float v, float3 o)
+{
+    GalaxyLayers g;
+    float r = length(xz);
+    float edge = smoothstep(1.0, 0.75, r + 0.1 * Fbm(float3(xz * 2.5, 0) + o, 3));
+    float phase = ArmPhase(xz, 2.0, 0.42, o, 1.2);
+    float arm = pow(0.5 + 0.5 * cos(phase), 2.0) * smoothstep(0.08, 0.25, r) * edge;
+    float flocculent = saturate(0.45 + 0.9 * Fbm(float3(xz * 9.0, v * 0.5) + o, 5));
+    g.old = (exp(-r / 0.045) * 2.0 + exp(-r / 0.5) * 0.12 * edge) * Vertical(v, 0.3);
+    g.young = arm * flocculent * 0.4 * Vertical(v, 0.2);
+    g.knots = Knots(xz, v, 18.0, o) * arm * flocculent * 0.6 * Vertical(v, 0.15);
+    g.dust = arm * 0.12 * Vertical(v, 0.12);
+    return g;
+}
+
+// 10: 棒のある不規則銀河（大マゼラン雲）。中心からずれた棒、片側だけの腕、端の大きな星形成領域、不規則な外形。
+GalaxyLayers BarredIrregular(float2 xz, float v, float3 o)
+{
+    GalaxyLayers g;
+    float2 p = xz + 0.25 * float2(Fbm(float3(xz * 2.0, 1) + o, 3), Fbm(float3(xz * 2.0, 2) + o, 3));
+    float r = length(p);
+    float edge = smoothstep(0.95, 0.55, r);
+    float2 b = Rot2(xz - float2(0.1, 0.05), 0.3);
+    float bar = exp(-Sq(b.x / 0.35) - Sq(b.y / 0.1));
+    float phase = ArmPhase(xz, 1.0, 0.4, o, 1.0);
+    float arm = pow(0.5 + 0.5 * cos(phase), 4.0) * smoothstep(0.2, 0.4, r) * edge;
+    float clumps = saturate(Fbm(float3(xz * 5.0, v * 0.5) + o + 3.0, 5) * 1.6 + 0.1);
+    float2 s = xz - float2(0.32, -0.22);
+    float region = exp(-dot(s, s) / 0.012);
+    g.old = (exp(-r / 0.4) * edge + bar * 0.8) * Vertical(v, 0.35);
+    g.young = (bar * 0.6 + arm + clumps * 0.5 * edge) * Vertical(v, 0.2);
+    g.knots = saturate(Knots(xz, v, 16.0, o) * (clumps * edge + arm) + region * 1.5) * Vertical(v, 0.15);
+    g.dust = saturate(Fbm(float3(xz * 8.0, v) + o + 9.0, 4) + 0.1) * edge * 0.5 * Vertical(v, 0.12);
+    return g;
+}
+
+// 11: 矮小不規則銀河（バーナード銀河）。腕のない、ふぞろいな若い星の塊と星形成領域の点、滑らかな古い星。
+GalaxyLayers DwarfIrregular(float2 xz, float v, float3 o)
+{
+    GalaxyLayers g;
+    float2 p = xz / float2(1.0, 0.7) + 0.2 * float2(Fbm(float3(xz * 2.0, 4) + o, 3), Fbm(float3(xz * 2.0, 5) + o, 3));
+    float r = length(p);
+    float edge = smoothstep(0.95, 0.5, r);
+    float clumps = saturate(Fbm(float3(xz * 4.0, v * 0.5) + o, 5) * 1.8);
+    g.old = exp(-r / 0.35) * edge * Vertical(v, 0.4);
+    g.young = clumps * edge * 0.8 * Vertical(v, 0.25);
+    g.knots = Knots(xz, v, 12.0, o) * clumps * edge * Vertical(v, 0.2);
+    g.dust = clumps * edge * 0.25 * Vertical(v, 0.15);
+    return g;
+}
+
+[numthreads(4, 4, 4)]
+void BakeNebula(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id >= (uint3)_SlabSize)) return;
+    float3 q = ((float3(id) + 0.5) / float3(_SlabSize)) * 2.0 - 1.0;
+    float4 c = 0;
+    if (_Shape == 0) c = Bipolar(q);
+    else if (_Shape == 1) c = RingNebula(q);
+    else if (_Shape == 2) c = HelixNebula(q);
+    else if (_Shape == 3) c = Remnant(q);
+    else if (_Shape == 4) c = Blister(q);
+    else if (_Shape == 5) c = Pillars(q);
+    else if (_Shape == 6) c = Tarantula(q);
+    else if (_Shape == 7) c = RadioLobes(q);
+    else if (_Shape == 12) c = CosmicWebDensity(q);
+    else if (_Shape == 13) c = CosmicWebDensity(q);
+    _Target[int3(id.xy, id.z + _SlabOffset)] = sqrt(saturate(c));
+}
+
+[numthreads(4, 4, 4)]
+void BakeGalaxy(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id >= (uint3)_SlabSize)) return;
+    float3 p = ((float3(id) + 0.5) / float3(_SlabSize)) * 2.0 - 1.0;
+    float2 xz = p.xy;
+    float v = p.z;
+    float3 o = SeedOffset();
+    GalaxyLayers g;
+    if (_Shape == 8) g = BarredSpiral(xz, v, o);
+    else if (_Shape == 9) g = GiantLowSurface(xz, v, o);
+    else if (_Shape == 10) g = BarredIrregular(xz, v, o);
+    else g = DwarfIrregular(xz, v, o);
+    // 円盤の外では全チャンネルを 0（テクスチャの端で切れて見えないよう、半径 1 の手前で消えます）。
+    float fade = smoothstep(1.0, 0.92, length(xz)) * smoothstep(1.0, 0.85, abs(v));
+    _Target[int3(id.xy, id.z + _SlabOffset)] = sqrt(saturate(float4(g.knots, g.young, g.dust, g.old) * fade));
+}
+
+// ── 画像のガイドからの再構成（開発用の公式画像から作った低解像度のガイドがあるときだけ） ──
+// ガイド（RGBA、平方根で符号化）: RGB = 星を除いた線形の色（星雲の光）、A = 塵（周囲より暗い小さな構造）。
+// 画像の面は、天体の向き（_GuideRotation: 物体の座標から、画像の面 = XY・視線の奥行き = +Z の座標への回転）で決めます。
+// カメラは比較の並びの −Z 側から見るので、画像の正面がカメラへ向きます。
+// 出力（星雲の atlas の、ガイドから作ったスラブだけの意味）: RGB = 放射の色と強さ、A = 塵の吸収。
+// ・放射: 各画素の明るさ（視線方向の積分）を、厚さ h と奥行きの中心 z0 のガウス分布へ配ります。h は明るい所ほど厚く、
+//   z0 は低周波のノイズで曲げます（板に見せないため）。積分すると元の明るさに戻るよう 1/(h√π) で正規化します。
+// ・塵: 放射の層の手前（カメラ側）に薄い層として置き、元の画像の暗さ（透過率 1 − d）を再現する吸収にします。
+// ・精細化: ガイドの解像度を超える細部は、局所の明暗に合わせた3次元ノイズ（fBm と稜線）で足します（視線方向の積分の平均は保つ）。
+// ・外形: 画像の切り取りの四角が見えないよう、低周波ノイズでゆがめた窓で外側を消します。
+Texture2D<float4> _Guide;
+SamplerState sampler_Guide;
+float4x4 _GuideRotation;
+// 主役のときのカメラの位置（画像の面の座標。見た目の半径 = 1）。
+float4 _GuideEye;
+#pragma kernel BakeGuided
+
+float4 GuideAt(float2 xy, float lod)
+{
+    float4 g = _Guide.SampleLevel(sampler_Guide, xy * 0.5 + 0.5, lod);
+    return g * g;
+}
+
+float MaxChannel(float3 c) { return max(c.r, max(c.g, c.b)); }
+
+[numthreads(4, 4, 4)]
+void BakeGuided(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id >= (uint3)_SlabSize)) return;
+    float3 q = ((float3(id) + 0.5) / float3(_SlabSize)) * 2.0 - 1.0;
+    float3 o = SeedOffset();
+    // 画像の面の座標（xy = 画像、z = 奥行き。カメラは −z 側）。
+    float3 v = mul((float3x3)_GuideRotation, q);
+    // 主役のときのカメラから、この点を通る視線が画像の面（z = 0）と交わる位置でガイドを読みます（透視の押し出し）。
+    // 真っすぐ奥へ押し出すと、斜めの視線で奥行き方向の筋になったため。カメラが面の手前に無いときは真っすぐ押し出します。
+    float3 eye = _GuideEye.xyz;
+    float2 p = v.xy;
+    if (eye.z < -1.2) p = eye.xy + (v.xy - eye.xy) * (-eye.z / (v.z - eye.z));
+    // 外形: 画面いっぱいに写った画像でも丸い円盤に見えないよう、強くゆがめた窓で広く柔らかく消します。
+    float2 bent = p * (1.0 + 0.4 * Fbm(float3(p * 1.4, 3.7) + o, 4));
+    float window = smoothstep(1.0, 0.4, length(bent)) * smoothstep(1.0, 0.85, length(q));
+    float4 g = GuideAt(p, 0.0);
+    float4 broad = GuideAt(p, 3.0);
+    float brightness = saturate(MaxChannel(broad.rgb));
+    // 厚さは球に近い形（縁ほど薄い）で、明るい所ほど厚く。
+    // 斜めから見たとき（隣の段の主役の位置など）の筋を短くするため、厚さは見た目の半径の 0.4 倍までにします。
+    float thickness = max(0.08, 0.4 * sqrt(saturate(1.0 - dot(p, p)))) * (0.55 + 0.45 * sqrt(brightness));
+    float center = 0.2 * Fbm(float3(p * 1.2, 1.3) + o, 3);
+    float z = (v.z - center) / thickness;
+    float profile = exp(-z * z) / (thickness * 1.7725);
+    // 精細化: 奥行き方向にも変わる細部（平均 1 前後）。明暗の差が大きい所ほど強く。
+    float contrast = saturate(abs(MaxChannel(g.rgb) - brightness) * 3.0 + 0.25);
+    float detail = max(1.0 + contrast * (0.55 * Fbm(q * 7.0 + o, 4) + 0.35 * (Ridged(q * 13.0 + o + 5.0, 3) - 0.55)), 0.0);
+    float4 c;
+    c.rgb = g.rgb * profile * detail * 0.35;
+    // 塵: 放射の層の手前に薄い層。透過率 1 − d を、層の厚さで割った吸収係数に（シェーダーが係数を掛けて戻す）。
+    float dustThickness = 0.07 + 0.08 * sqrt(brightness);
+    float dz = (v.z - (center - thickness * 0.55)) / dustThickness;
+    float tau = -log(max(1.0 - 0.92 * g.a, 0.02));
+    c.a = tau * exp(-dz * dz) / (dustThickness * 1.7725) * (0.8 + 0.4 * saturate(Fbm(q * 11.0 + o + 9.0, 3) + 0.5)) * 0.05;
+    _Target[int3(id.xy, id.z + _SlabOffset)] = sqrt(saturate(c * window));
+}
+
+// ── 形の模型の視線ごとの合計（CosmicVolumeAtlas。Docs/Plans/CosmicNebula3D.md） ──
+// 画像のガイドを持ち形の模型がある星雲について、主役のカメラから画像の各画素（z = 0 の面の点 p）を通る視線と模型の曲面の交点を
+// 求め、「曲面の重み × 見る向きの倍率（CosmicSurfaceSlant）」の合計 N(p)（R）と、塵の層を載せる交点の番号（G。重みの合計が模型ごとの割合
+// CosmicNebulaDustFraction に達する交点。CosmicSurfaceHitCode、無ければ −1）と、下地の体積の密度の積分（B）を、2 次元の配列テクスチャの
+// 1 枚に書きます。描画（CosmicVolumeShading.hlsl の CosmicGuidedNebula）は細部を R で、下地を B で割るので、主役のカメラから見た明るさの
+// 合計が画像と一致します。
+#include "Assets/Omni/Demos/CosmicScale/Shaders/Common/CosmicNebulaModels.hlsl"
+#pragma kernel BakeGuideColumn
+
+RWTexture2DArray<float4> _ColumnTarget;
+int _ColumnSize;
+int _ColumnSlice;
+int _ColumnModel;
+
+[numthreads(8, 8, 1)]
+void BakeGuideColumn(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= (uint2)_ColumnSize)) return;
+    float2 p = ((float2(id.xy) + 0.5) / (float)_ColumnSize) * 2.0 - 1.0;
+    float3 origin, direction;
+    CosmicGuideRay(p, _GuideEye.xyz, origin, direction);
+    uint model = (uint)_ColumnModel;
+    float total = 0.0, dustCode = -1.0, volume = 0.0;
+    float b = dot(origin, direction), c = dot(origin, origin) - 1.0, disc = b * b - c;
+    if (disc > 0.0)
+    {
+        float root = sqrt(disc);
+        float tIn = max(-b - root, 0.0), tOut = -b + root;
+        float dt = (tOut - tIn) / COSMIC_NEBULA_VOLUME_COLUMN_STEPS;
+        [loop] for (uint step = 0; step < COSMIC_NEBULA_VOLUME_COLUMN_STEPS; step++)
+        {
+            volume += CosmicNebulaVolumeDensity(model, origin + direction * (tIn + (step + 0.5) * dt)) * dt;
+        }
+        float hitT[COSMIC_SURFACE_HITS], hitW[COSMIC_SURFACE_HITS], hitCode[COSMIC_SURFACE_HITS];
+        uint count = 0;
+        [loop] for (uint i = 0; i < COSMIC_SURFACE_MAX; i++)
+        {
+            CosmicNebulaSurface s = CosmicNebulaSurfaceAt(model, i);
+            if (s.weight <= 0.0) continue;
+            float t0, t1;
+            uint roots = CosmicSurfaceIntersect(s, origin, direction, t0, t1);
+            [loop] for (uint k = 0; k < roots; k++)
+            {
+                float t = k == 0 ? t0 : t1;
+                if (t < tIn || t > tOut || count >= COSMIC_SURFACE_HITS) continue;
+                float3 x = origin + direction * t;
+                float w = CosmicSurfaceWeight(s, x) * CosmicSurfaceSlant(abs(dot(CosmicSurfaceNormal(s, x), direction)));
+                hitT[count] = t; hitW[count] = w; hitCode[count] = CosmicSurfaceHitCode(i, k);
+                count++;
+                total += w;
+            }
+        }
+        // 手前から順に重みを足し、模型ごとの割合に達した交点に塵の層を載せます。
+        float target = total * CosmicNebulaDustFraction(model), accumulated = 0.0, previous = -1e30;
+        [loop] for (uint j = 0; j < count; j++)
+        {
+            // まだ数えていない交点のうち、いちばん手前のもの（交点は 20 個までなので選択で十分）。
+            uint best = 0; float bestT = 1e30;
+            [loop] for (uint m = 0; m < count; m++)
+            {
+                if (hitT[m] > previous && hitT[m] < bestT) { bestT = hitT[m]; best = m; }
+            }
+            previous = bestT;
+            accumulated += hitW[best];
+            if (accumulated >= target && total > 0.0) { dustCode = hitCode[best]; break; }
+        }
+    }
+    _ColumnTarget[uint3(id.xy, (uint)_ColumnSlice)] = float4(total, dustCode, volume, 0.0);
+}
+
+// ── 手続きのガイド（配布物: 画像のガイドが無いとき。CosmicVolumeAtlas.CreateProceduralGuides、Docs/Plans/CosmicNebula3D.md の段階 4） ──
+// 形の模型（CosmicNebulaModels.hlsl）の曲面と下地の体積から、主役のカメラで見た正面の絵を作ります。描くとき（CosmicGuidedNebula）は
+// 画像のガイドと同じく、この絵の光を同じ模型の曲面と体積へ配るので、正面ではこの絵どおりに、横や上からは模型の立体に見えます。
+// ・曲面: 主役の視線と曲面の交点ごとに、曲面の重み（塊を含む）÷ |法線・視線|（視線が殻を斜めに長く通るほど明るい縁。2 倍まで。
+//   4 倍では外側の淡い殻の縁が硬い同心の輪の線になった）。見かけの輪郭の手前（|法線・視線| < 0.3）でなだらかに 0 へ下げ、厚さのある殻のように
+//   輪郭で光が急に切れないようにします（切れると、球や殻が硬い縁の円盤に見えた）。
+//   × 繊維の模様（3次元の fBm と稜線のノイズを交点の位置で読むので、立体に貼り付いた模様）× 星雲ごとの色。
+// ・下地の体積: 密度の積分 × 星雲ごとの色 × 淡い斑。
+// ・塵: 主に HII 領域（オリオン・わし・タランチュラ）の稜線のノイズの暗い筋と、わしの柱（柱の曲面の交点）。
+// ・大きな構造: 低周波の斑（明るい雲と暗い隙間。HII 領域は強く、惑星状星雲は弱く）と、HII 領域は星団（空洞の中心）に近いほど明るい包絡。
+// ・外形: 3 次元の位置（単位球）と画像の面の位置の両方で、縁へなだらかに消します（単位球で切った曲面の硬い円の縁と、
+//   模型の外側の淡い殻（重み 0.02 未満、画像の残りの光の受け皿）が、どの星雲も同じ丸い赤い円盤に見せていたため。淡い殻は光らせない）。
+// 色は輝線で決めます: Hα・[N II] の赤、[O III] の青緑、かにのシンクロトロンの青白。惑星状星雲は内側ほど [O III]、外側ほど Hα・[N II]。
+// どれも観測の画像をなぞらない「それらしい」絵です。出力（_ProcRawTarget、半精度）: RGB = 生の明るさ、A = 塵（0..1）。
+// 明るさの尺度は ToneProceduralGuide が画像全体の平均で揃えます（生の明るさのミップの最上段 = 平均）。丸めは最大の成分で行い、
+// 色の比は保ちます（成分ごとに丸めると、明るい所が白く飛んだ）。
+#pragma kernel BakeProceduralGuide
+#pragma kernel ToneProceduralGuide
+#pragma kernel DownsampleGuide
+#pragma kernel StoreGuideMip
+
+RWTexture2DArray<float4> _ProcRawTarget;
+Texture2DArray<float4> _ProcRawSource;
+RWTexture2DArray<float4> _ProcGuideTarget;
+int _ProcSize;
+int _ProcSlice;
+int _ProcTopMip;
+float _ProcTargetMean;
+
+#define COSMIC_PROC_HALPHA float3(1.0, 0.22, 0.28)
+#define COSMIC_PROC_NII float3(1.0, 0.12, 0.08)
+#define COSMIC_PROC_OIII float3(0.18, 0.85, 0.78)
+#define COSMIC_PROC_SYNCHROTRON float3(0.55, 0.68, 1.0)
+#define COSMIC_PROC_WARM float3(1.0, 0.62, 0.32)
+#define COSMIC_PROC_HOT float3(0.7, 0.82, 1.0)
+// 主役の視線の上の下地の体積の歩数（形を決めるだけなので BakeGuideColumn より少なく）。
+#define COSMIC_PROC_VOLUME_STEPS 64
+
+// 曲面 i の交点 x（画像の面の座標）の色。n は色のむら（0..1）。
+float3 ProceduralSurfaceColor(uint model, uint i, float3 x, float n)
+{
+    float r = length(x);
+    float3 red = lerp(COSMIC_PROC_HALPHA, COSMIC_PROC_NII, n);
+    float3 c = red;
+    if (model == COSMIC_NEBULA_MODEL_RING) c = i == 0 ? lerp(lerp(COSMIC_PROC_OIII, COSMIC_PROC_WARM, smoothstep(0.26, 0.36, r)), red, smoothstep(0.38, 0.5, r)) : red;
+    else if (model == COSMIC_NEBULA_MODEL_HELIX) c = i <= 1 ? lerp(COSMIC_PROC_OIII, red, smoothstep(0.10, 0.26, r)) : red;
+    else if (model == COSMIC_NEBULA_MODEL_CATSEYE) c = i <= 1 ? lerp(float3(0.35, 0.75, 1.0), COSMIC_PROC_OIII, n) : (i <= 3 ? COSMIC_PROC_NII : lerp(COSMIC_PROC_OIII, float3(0.6, 0.7, 1.0), n));
+    else if (model == COSMIC_NEBULA_MODEL_CRAB) c = lerp(COSMIC_PROC_NII, float3(0.95, 0.85, 0.35), n);
+    else if (model == COSMIC_NEBULA_MODEL_ORION) c = i == 0 ? lerp(lerp(float3(0.95, 0.85, 0.95), float3(0.6, 0.95, 0.85), 0.3 * n), COSMIC_PROC_HALPHA, smoothstep(0.08, 0.45, length(x.xy - float2(-0.10, 0.08)))) : COSMIC_PROC_HALPHA;
+    else if (model == COSMIC_NEBULA_MODEL_EAGLE) c = lerp(COSMIC_PROC_HOT, lerp(COSMIC_PROC_HALPHA, COSMIC_PROC_WARM, 0.3 * n), smoothstep(0.05, 0.45, length(x.xy - float2(0.04, 0.12))));
+    else if (model == COSMIC_NEBULA_MODEL_TARANTULA) c = lerp(COSMIC_PROC_HOT, lerp(COSMIC_PROC_HALPHA, COSMIC_PROC_OIII, 0.35 * n), smoothstep(0.03, 0.35, length(x.xy - float2(-0.02, 0.06))));
+    return c;
+}
+
+// 下地の体積の点 x の色。
+float3 ProceduralVolumeColor(uint model, float3 x, float n)
+{
+    float r = length(x);
+    if (model == COSMIC_NEBULA_MODEL_CRAB) return COSMIC_PROC_SYNCHROTRON;
+    if (model == COSMIC_NEBULA_MODEL_RING || model == COSMIC_NEBULA_MODEL_HELIX || model == COSMIC_NEBULA_MODEL_CATSEYE)
+    {
+        // 中心ほど電離が進んだ青（He II・[O III]）、外へ青緑、外側は Hα。
+        return lerp(lerp(float3(0.3, 0.5, 1.0), COSMIC_PROC_OIII, smoothstep(0.08, 0.25, r)), COSMIC_PROC_HALPHA, smoothstep(0.25, 0.45, r));
+    }
+    return ProceduralSurfaceColor(model, 0, x, n);
+}
+
+// 大きな斑の強さ（0..1）と、HII 領域の包絡の中心（星団、画像の面）と広がり。
+float ProceduralPatchStrength(uint model)
+{
+    return (model == COSMIC_NEBULA_MODEL_ORION || model == COSMIC_NEBULA_MODEL_EAGLE || model == COSMIC_NEBULA_MODEL_TARANTULA || model == COSMIC_NEBULA_MODEL_CRAB) ? 1.0 : 0.45;
+}
+// HII 領域の星団（空洞の中心）からの近さ（0..1。惑星状星雲・かには 0）。
+float ProceduralCore(uint model, float3 x)
+{
+    float2 center = float2(0, 0);
+    float spread = 0.0;
+    if (model == COSMIC_NEBULA_MODEL_ORION) { center = float2(-0.10, 0.08); spread = 0.35; }
+    else if (model == COSMIC_NEBULA_MODEL_EAGLE) { center = float2(0.04, 0.0); spread = 0.45; }
+    else if (model == COSMIC_NEBULA_MODEL_TARANTULA) { center = float2(-0.02, 0.06); spread = 0.45; }
+    if (spread <= 0.0) return 0.0;
+    float2 d = x.xy - center;
+    return exp(-dot(d, d) / (spread * spread));
+}
+
+// 光の倍率: 大きな斑（星団の近くでは弱め、中心が暗い穴にならないように）× HII 領域の包絡（星団に近いほど明るい）。
+float ProceduralStructure(uint model, float3 x, float3 o)
+{
+    float core = ProceduralCore(model, x);
+    float patch = lerp(1.0, Sq(saturate(0.45 + 0.9 * Fbm(x * 1.6 + o + 23.0, 3))) * 2.0, ProceduralPatchStrength(model) * (1.0 - 0.85 * core));
+    bool hii = model == COSMIC_NEBULA_MODEL_ORION || model == COSMIC_NEBULA_MODEL_EAGLE || model == COSMIC_NEBULA_MODEL_TARANTULA;
+    return patch * (hii ? 0.1 + 2.2 * core : 1.0);
+}
+
+// 曲面ごとの光の倍率（模型の重みは画像の光を配る割合なので、手続きの絵では外側の淡い構造と、正面いっぱいに広がる泡を弱める）。
+float ProceduralSurfaceGain(uint model, uint i)
+{
+    float gain = 1.0;
+    if (model == COSMIC_NEBULA_MODEL_CATSEYE) gain = i <= 1 ? 0.18 : (i >= 4 ? 0.25 : 1.0);
+    else if (model == COSMIC_NEBULA_MODEL_RING && i >= 1) gain = 0.4;
+    return gain;
+}
+
+// 下地の体積の光の倍率（かにはシンクロトロンの光が中を満たす）と、塵の強さ。0.5 では手前を赤い霞が覆った。
+float ProceduralVolumeGain(uint model)
+{
+    // かにはシンクロトロンの光、惑星状星雲は中を満たす [O III] の青緑。HII 領域は 0.5 では手前を赤い霞が覆った。
+    if (model == COSMIC_NEBULA_MODEL_CRAB) return 2.5;
+    if (model == COSMIC_NEBULA_MODEL_RING || model == COSMIC_NEBULA_MODEL_HELIX || model == COSMIC_NEBULA_MODEL_CATSEYE) return 0.6;
+    return 0.25;
+}
+float ProceduralDustStrength(uint model)
+{
+    float strength = 0.0;
+    if (model == COSMIC_NEBULA_MODEL_ORION) strength = 0.8;
+    else if (model == COSMIC_NEBULA_MODEL_EAGLE) strength = 0.55;
+    else if (model == COSMIC_NEBULA_MODEL_TARANTULA) strength = 0.65;
+    else if (model == COSMIC_NEBULA_MODEL_HELIX) strength = 0.2;
+    else if (model == COSMIC_NEBULA_MODEL_RING) strength = 0.12;
+    return strength;
+}
+
+[numthreads(8, 8, 1)]
+void BakeProceduralGuide(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= (uint2)_ProcSize)) return;
+    float2 p = ((float2(id.xy) + 0.5) / (float)_ProcSize) * 2.0 - 1.0;
+    float3 o = SeedOffset();
+    float3 origin, direction;
+    CosmicGuideRay(p, _GuideEye.xyz, origin, direction);
+    uint model = (uint)_ColumnModel;
+    float3 light = 0.0;
+    float dust = 0.0, volume = 0.0;
+    float b = dot(origin, direction), c = dot(origin, origin) - 1.0, disc = b * b - c;
+    if (disc > 0.0)
+    {
+        float root = sqrt(disc);
+        float tIn = max(-b - root, 0.0), tOut = -b + root;
+        // 曲面
+        [loop] for (uint i = 0; i < COSMIC_SURFACE_MAX; i++)
+        {
+            CosmicNebulaSurface s = CosmicNebulaSurfaceAt(model, i);
+            if (s.weight <= 0.02) continue;
+            float t0, t1;
+            uint roots = CosmicSurfaceIntersect(s, origin, direction, t0, t1);
+            [loop] for (uint k = 0; k < roots; k++)
+            {
+                float t = k == 0 ? t0 : t1;
+                if (t < tIn || t > tOut) continue;
+                float3 x = origin + direction * t;
+                float fade = smoothstep(1.0, 0.55, length(x));
+                if (fade <= 0.0) continue;
+                float cosine = abs(dot(CosmicSurfaceNormal(s, x), direction));
+                float w = CosmicSurfaceWeight(s, x) / max(cosine, 0.5) * smoothstep(0.0, 0.3, cosine);
+                w *= ProceduralSurfaceGain(model, i);
+                // わしの柱（曲面 1〜4）は光らない塵の柱。
+                if (model == COSMIC_NEBULA_MODEL_EAGLE && i >= 1 && i <= 4)
+                {
+                    dust = max(dust, 0.85 * smoothstep(0.0, 0.35, cosine));
+                    continue;
+                }
+                float3 q = x * 5.0 + o + i * 3.1;
+                // 繊維: 稜線のノイズの細い筋（4 乗で細く）を主にし、fBm の斑を薄く敷きます。
+                // かには繊維の檻なので、一様な斑を薄くして中のシンクロトロンの光を見せます。
+                float sheet = model == COSMIC_NEBULA_MODEL_CRAB ? 0.3 : 1.0;
+                float fibers = (0.12 + 0.35 * saturate(0.5 + 0.5 * Fbm(q, 4))) * sheet + 2.2 * Sq(Sq(Ridged(x * 9.0 + o + 3.0 + i, 4)));
+                float n = saturate(0.5 + 0.6 * Fbm(x * 2.5 + o + 11.0, 3));
+                light += ProceduralSurfaceColor(model, i, x, n) * (w * fibers * fade * ProceduralStructure(model, x, o));
+            }
+        }
+        // 下地の体積
+        float dt = (tOut - tIn) / COSMIC_PROC_VOLUME_STEPS;
+        float3 glow = 0.0;
+        [loop] for (uint step = 0; step < COSMIC_PROC_VOLUME_STEPS; step++)
+        {
+            float3 x = origin + direction * (tIn + (step + 0.5) * dt);
+            float density = CosmicNebulaVolumeDensity(model, x);
+            if (density < 1e-4) continue;
+            float n = saturate(0.5 + 0.6 * Fbm(x * 2.5 + o + 11.0, 3));
+            float mottle = 0.6 + 0.8 * saturate(0.5 + 0.5 * Fbm(x * 3.5 + o + 5.0, 3));
+            glow += ProceduralVolumeColor(model, x, n) * (density * mottle * ProceduralStructure(model, x, o) * smoothstep(1.0, 0.55, length(x)) * dt);
+            volume += density * dt;
+        }
+        light += glow * ProceduralVolumeGain(model);
+    }
+    // 塵の筋（画像の面の稜線のノイズ。光のある所だけ）。
+    float lanes = smoothstep(0.55, 0.85, Ridged(float3(p * 2.6, 1.7) + o, 4)) * saturate(0.5 + 0.7 * Fbm(float3(p * 1.3, 4.1) + o, 3));
+    dust = saturate(max(dust, ProceduralDustStrength(model) * lanes * saturate(volume * 3.0)));
+    light *= smoothstep(1.0, 0.7, length(p));
+    _ProcRawTarget[uint3(id.xy, (uint)_ProcSlice)] = float4(light, dust);
+}
+
+// 生の明るさを 8 bit のガイドへ。露出の倍率は、画像全体の平均（ミップの最上段）の最大の成分を _ProcTargetMean へ揃える値です。
+[numthreads(8, 8, 1)]
+void ToneProceduralGuide(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= (uint2)_ProcSize)) return;
+    float4 e = _ProcRawSource.Load(int4(id.xy, _ProcSlice, 0));
+    float4 mean = _ProcRawSource.Load(int4(0, 0, _ProcSlice, _ProcTopMip));
+    float gain = _ProcTargetMean / max(max(mean.r, max(mean.g, mean.b)), 1e-8);
+    float3 light = max(e.rgb, 0.0);
+    float peak = max(light.r, max(light.g, light.b));
+    float3 color = peak > 1e-8 ? light * ((1.0 - exp(-gain * peak)) / peak) : 0.0;
+    _ProcGuideTarget[uint3(id.xy, (uint)_ProcSlice)] = sqrt(saturate(float4(color, e.a)));
+}
+
+// ── 2次元の配列のミップ（CosmicVolumeAtlas.BuildGuideMipmaps） ──
+// 前の段（_GuideMipSourceLevel）の 2×2 の平均を作業用のテクスチャへ書き（DownsampleGuide）、それをその段へ写します（StoreGuideMip）。
+Texture2DArray<float4> _GuideMipSource;
+RWTexture2DArray<float4> _GuideMipTarget;
+int _GuideMipSourceLevel;
+int2 _GuideMipSize;
+int _GuideMipSlices;
+
+[numthreads(8, 8, 1)]
+void DownsampleGuide(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= (uint2)_GuideMipSize) || id.z >= (uint)_GuideMipSlices) return;
+    int2 base = (int2)id.xy * 2;
+    float4 sum = 0.0;
+    [unroll] for (int i = 0; i < 4; i++)
+    {
+        sum += _GuideMipSource.Load(int4(base + int2(i & 1, i >> 1), id.z, _GuideMipSourceLevel));
+    }
+    _GuideMipTarget[id] = sum * 0.25;
+}
+
+[numthreads(8, 8, 1)]
+void StoreGuideMip(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= (uint2)_GuideMipSize) || id.z >= (uint)_GuideMipSlices) return;
+    _GuideMipTarget[id] = _GuideMipSource.Load(int4(id.xy, id.z, 0));
+}
+
+// ── ミップマップ（CosmicVolumeAtlas.BuildMipmaps） ──
+// Unity の GenerateMips は WebGPU（Unity 6.6）で 3次元のテクスチャを 2次元の配列として扱い、検証のエラーになるため、
+// どの環境でも compute で作ります。1段ごとに、前の段（別のテクスチャ）の 2×2×2 の平均を作業用のテクスチャへ書き（DownsampleVolume）、
+// それを atlas のその段へ写します（StoreVolumeMip）。同じテクスチャを読みと書きに同時に結び付けません（WebGPU の使い方の規則）。
+// 値は焼いたときの符号化（平方根）のまま平均します（GenerateMips と同じ）。スラブの奥行きは 2 の冪なので、隣のスラブと混ざりません。
+#pragma kernel DownsampleVolume
+#pragma kernel StoreVolumeMip
+
+Texture3D<float4> _MipSource;
+RWTexture3D<float4> _MipTarget;
+int3 _MipSourceSize;
+int3 _MipTargetSize;
+
+[numthreads(4, 4, 4)]
+void DownsampleVolume(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id >= (uint3)_MipTargetSize)) return;
+    int3 base = (int3)id * 2;
+    float4 sum = 0.0;
+    [unroll]
+    for (int i = 0; i < 8; i++)
+    {
+        int3 p = min(base + int3(i & 1, (i >> 1) & 1, i >> 2), _MipSourceSize - 1);
+        sum += _MipSource.Load(int4(p, 0));
+    }
+    _MipTarget[id] = sum * 0.125;
+}
+
+[numthreads(4, 4, 4)]
+void StoreVolumeMip(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id >= (uint3)_MipTargetSize)) return;
+    _MipTarget[id] = _MipSource.Load(int4((int3)id, 0));
+}

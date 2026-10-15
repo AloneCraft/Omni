@@ -2,11 +2,11 @@
 
 ## 対象と不変条件
 
-統合回帰の入口は `Assets/Omni/Verification/Hub.unity` です。D01 の scene asset を `AssetDatabase.MoveAsset` で改名したため、GUID `9c6e71f900efcce4caab014b5f5cee0a` は維持されています。
+統合回帰の入口は `Assets/Omni/Core/Verification/Hub.unity` です。D01 の scene asset を `AssetDatabase.MoveAsset` で改名したため、GUID `9c6e71f900efcce4caab014b5f5cee0a` は維持されています。
 
 - 対象 Renderer は Forward / Forward+ です。Deferred、Deferred+、GBuffer は `Unsupported` として拒否し、Forward fallback を合格にしません。
 - 基準解像度は 1280x720、固定刻みは 1/60 秒、既定 MSAA は 1、Jitter は無効です。
-- Case、Preset、Mask、時計、結果状態は `Assets/Omni/Verification/Runtime/RenderingRegressionContracts.cs` を正本とします。
+- Case、Preset、Mask、時計、結果状態は `Assets/Omni/Core/Verification/Runtime/RenderingRegressionContracts.cs` を正本とします。
 - 結果状態は `Passed / Failed / Unsupported / NotApplicable / NotRun / ExpectedDiagnosticMismatch` を区別します。`Unsupported` と `NotRun` を成功件数へ含めません。
 - Renderer A/B は Case ごとに Forward→Forward+ を隣接実行し、2枚目では時計、VFX generation、particle slotを再初期化しません。診断 A/B は同じ採点時刻で A を全機能有効、B を選択機能だけ無効にします。診断は動的 global bitmask であり、Shader variant を組合せ数だけ生成しません。
 - 診断 global は controller 無効化時に元の値へ復元します。
@@ -19,13 +19,13 @@
 | --- | --- |
 | `Hub` | D01 の巨大三角形・交差条件、共通 Fixture、Light/Decal、実 VFX、ECS→Omni BRG を統合する Runtime 入口 |
 | `Omni_EditorSceneView` | 共通 Fixture を使う Scene View、Selection、Picking、Gizmo、複数 View の入口 |
-| `Omni_Performance` | 同じ Fixture / VFX / ECS 経路を使う負荷計測入口（開発環境だけ。`Assets/Development/Verification/Functions/Diagnostics/`） |
+| `Omni_Performance` | 同じ Fixture / VFX / ECS 経路を使う負荷計測入口（開発環境だけ。`Assets/Omni/Development/Scenes/Diagnostics/`） |
 | `Isolation/Omni_Test_VfxDecal` | VFX-012 URP Lit Decalだけを開く短時間調査Scene |
 | `Isolation/Omni_Test_ScaleProjection` | SCL-001とLogical camera配置を開く短時間調査Scene |
 | `Isolation/Omni_Test_RenderBuffers` | BUF-001のPass／補助buffer調査Scene |
 | `Isolation/Omni_Test_EcsVfxHistory` | ECS-002の固定時計・generation・履歴調査Scene |
 
-`Assets/Omni/Verification/Generated/Prefabs/RenderingRegressionFixture.prefab` は基準球の直径および基準 Box の最大辺長を D とする共通 Fixture です。Particle System、1 bone の実 Skinned Mesh、有限な 8×2×8 の TerrainData を専用子 Fixture として分離しています。これらの存在・参照契約は自動検証しますが、変形軌道・Terrain layer・画像採点はまだ `NotRun` です。Decal Projector の子 Fixture と照明 Fixture の Projector は、URP の Decal Graph（package 内の資産を GUID で参照）へ Omni が生成した模様（中央の円だけ不透明）を割り当てた `RenderingRegression_Decal.mat` を使います。URP 既定の `Decal.mat` は投影範囲の全面を白く塗り、同じ範囲に置く VFX などの色を上書きするため使いません。DEC-001〜003 は描画の証跡を記録しますが、Decal の見た目の期待値を測らないため `NotRun` です。Decal の投影位置と OctaveStep 不変性は `Functions/Decal.unity` の専用テスト（`run-decal-verification-tests`）で判定します。
+`Assets/Omni/Core/Verification/Generated/Prefabs/RenderingRegressionFixture.prefab` は基準球の直径および基準 Box の最大辺長を D とする共通 Fixture です。Particle System、1 bone の実 Skinned Mesh、有限な 8×2×8 の TerrainData を専用子 Fixture として分離しています。これらの存在・参照契約は自動検証しますが、変形軌道・Terrain layer・画像採点はまだ `NotRun` です。Decal Projector の子 Fixture と照明 Fixture の Projector は、URP の Decal Graph（package 内の資産を GUID で参照）へ Omni が生成した模様（中央の円だけ不透明）を割り当てた `RenderingRegression_Decal.mat` を使います。URP 既定の `Decal.mat` は投影範囲の全面を白く塗り、同じ範囲に置く VFX などの色を上書きするため使いません。DEC-001〜003 は描画の証跡を記録しますが、Decal の見た目の期待値を測らないため `NotRun` です。Decal の投影位置と OctaveStep 不変性は `Functions/Decal.unity` の専用テスト（`run-decal-verification-tests`）で判定します。
 
 ## スケールと Case
 
@@ -35,7 +35,7 @@
 
 ## VFX Graph
 
-`Assets/Omni/Verification/Generated/VFX/` の6つの `.vfx` は Omni が作った fixture です。VFX Graph package の標準の Context・Block・Operator と、URP が提供する出力だけで組み、package の Template や `Samples~` は複製しません。開発環境の `author-rendering-regression-vfx-fixtures`（`RenderingRegressionVfxFixtureAuthoring`）が作り、生成物をコミットします。購入者の環境では作り直さず、`RenderingRegressionSceneBuilder` はコミット済みの fixture を読んで、公開プロパティと依存（取り込んだサンプル資産に依存しないこと）を検証するだけです。
+`Assets/Omni/Core/Verification/Generated/VFX/` の6つの `.vfx` は Omni が作った fixture です。VFX Graph package の標準の Context・Block・Operator と、URP が提供する出力だけで組み、package の Template や `Samples~` は複製しません。開発環境の `author-rendering-regression-vfx-fixtures`（`RenderingRegressionVfxFixtureAuthoring`。組み立ては製品の `VfxGraphAuthoring`／`VfxGraphBuilder`）が作り、生成物をコミットします。購入者の環境では作り直さず、`RenderingRegressionSceneBuilder` はコミット済みの fixture を読んで、公開プロパティと依存（取り込んだサンプル資産に依存しないこと）を検証するだけです。
 
 全 fixture は、bridge が Case ごとに設定する公開プロパティ `ParticleCount`（uint、容量 100,000）、`ParticleSize`、`EmitterRange`（float）を持ちます。1回の Burst で `ParticleCount` 個を出し、半径 `EmitterRange` の球の内側に置き、大きさを `ParticleSize` にします。寿命は付けません。bridge は Effect を粒子寸法へ縮尺する（LitDecal と SoftParticle は直径 D）ので、Graph の1単位が粒子寸法になります。
 
@@ -48,15 +48,17 @@
 | VFX_LitDecal | URP Decal | Graph 原点の単位球（Skinned Mesh の受け面）の周りへ投影する |
 | VFX_SoftParticle | Unlit Quad ×2 | 不透明な受け面（青、一辺 4×`EmitterRange`）と、その手前 0.5 単位に soft particle の粒子（緑、Alpha、`useSoftParticle`）を固定位置に置き、どちらもカメラ面に正対させる。公開プロパティ `SoftParticleFadeDistance` を bridge が Effect の縮尺×1 単位に設定する |
 
-VFX-006（Soft particle/depth fade）は `VFX_SoftParticle` を撮り、色の比較で採点します。深度差は薄める距離のちょうど半分なので、VFX Graph の `VFXGetSoftParticleFade`（深度差÷薄める距離を saturate して smoothstep）により粒子の不透明度は 0.5 になります。Controller は撮影の緑の割合 g/(g+b) の最大値（粒子の中心）を測り、期待値（カメラの向きと Effect の向きから求めた深度差で計算）との差を許容差 0.05 で判定します（`RenderingRegressionSoftParticleFixture`）。赤を含む画素は別の fixture（Hub では受け面に投影される Decal の模様）なので読みません。受け面が無いか soft particle が効かなければ不透明度は 1 になり、粒子が描かれなければ 0 になるので、どちらも不合格です。Radial では粒子と受け面の深度がどちらも写像後の空間にあるので、P-STD の縮尺（線形の範囲）では物理の深度差と一致します。線形の範囲を超える縮尺で薄める距離が物理と写像後のどちらの単位になるべきかは、まだ決めていません。Shader の動的診断マスク（`_OmniRadialDiagnosticMask`、`RenderingRegressionSupportPolicy.DynamicDiagnosticFeatures`）には `VfxSoftParticle` が入っていないので、soft particle を切り替えた A/B 比較はしていません。
+VFX-006（Soft particle/depth fade）は `VFX_SoftParticle` を撮り、色の比較で採点します。深度差は薄める距離のちょうど半分なので、VFX Graph の `VFXGetSoftParticleFade`（深度差÷薄める距離を saturate して smoothstep）により粒子の不透明度は 0.5 になります。Controller は撮影の緑の割合 g/(g+b) の最大値（粒子の中心）を測り、期待値（カメラの向きと Effect の向きから求めた深度差で計算）との差を許容差 0.05 で判定します（`RenderingRegressionSoftParticleFixture`）。赤を含む画素は別の fixture（Hub では受け面に投影される Decal の模様）なので読みません。受け面が無いか soft particle が効かなければ不透明度は 1 になり、粒子が描かれなければ 0 になるので、どちらも不合格です。Radial では粒子と受け面の深度がどちらも写像後の空間にあります。写像が Smooth Log（S = 1）だけになり線形の範囲が無くなったので、写像後の深度差が物理の深度差と一致するとは限りません（以前の「P-STD の縮尺は線形の範囲なので一致する」は ThresholdLinearLog の前提で、Smooth Log での再確認は未実施）。薄める距離が物理と写像後のどちらの単位になるべきかは、まだ決めていません。Shader の動的診断マスク（`_OmniRadialDiagnosticMask`、`RenderingRegressionSupportPolicy.DynamicDiagnosticFeatures`）には `VfxSoftParticle` が入っていないので、soft particle を切り替えた A/B 比較はしていません。
 
 Case の件数が 1 のときは、大きさ 0.05D の粒子が1個だけ写ります（撮影では数画素）。VFX の Case は「前景 1 画素以上」で判定しているので、見た目の妥当性はまだ採点していません。
 
-外部化 backend の patch schema は 5、manifest schema は 6 です。VFX の前フレーム位置は VFX template が展開した `previousElementToVFX` と previous object matrix を使い、前 Camera の Radial curve / eye / origin / view / VP で再投影します。Renderer と Camera の組ごとに現在／前の precise Logical anchor と basis を保持し、初回または履歴無効時だけ現在値を前値として扱います。
+VFX の Case の Renderer A/B（Forward ↔ Forward+）は、両方が同じ誤った位置で照明しても一致します。照明が物理位置で計算されているか（Lit の出力）は、出力ごとの Module Scene（`Functions/Vfx/Modules`、`VfxModuleVerification`）で確かめます。
+- 近い群: 標準と Radial の画像を比べる（写像は視線の向きを保つので、照明が物理位置で計算されていれば、違うのは深度だけ）。
+- 遠い群: 同じ場所に置いた URP Lit／Unlit の参照メッシュと、形と明るさを比べる。
 
-外部化ファイル名は VFX resource の `sourceName` だけでなく shader index を含めます。Strip のように同名 source が複数返る場合も上書きせず、manifest の shader count と一対一に対応します。再生成前の旧 `.vfxshader` は失敗時に復元できる形で退避し、成功時だけ新集合へ置換します。
+VFX の Radial のパッチ（patch schema 7）は、取り込みのたびに `RadialVfxImportHook` が当てます（`RadialGenerator.md` の VFX Graph の節）。生成物のファイルと manifest はありません。VFX の前フレーム位置は VFX template が展開した `previousElementToVFX` と previous object matrix を使い、前 Camera の Radial curve / eye / origin / view / VP で再投影します。Renderer と Camera の組ごとに現在／前の precise Logical anchor と basis を保持し、初回または履歴無効時だけ現在値を前値として扱います。
 
-統合 Fixture の manifest は `Assets/Omni/Verification/Generated/VFX/RadialVfxManifest.json` が所有します。製品側の `Assets/Omni/Generated/VFX/RadialVfxManifest.json` へ検証asset pathを書かず、製品ランタイムからVerificationへの逆依存を禁止します。
+統合 Fixture の VFX 6資産は、描画に使われる全てのシェーダーがパッチ済みであることを `VfxFixtures_RenderWithRadialPatchedShaders` で確かめます（パッチの無い VFX のシェーダーは Properties を公開しないので、目印 `_OmniRadialVfxPatched` の有無で判別できる）。
 
 ## ECS → Omni BRG
 
@@ -76,7 +78,7 @@ Logical Bounds provider は Camera の Logical near/far と各 Entity の半径�
 
 ## Package 解決の事実
 
-計画時の導入候補は Entities 1.4.8 でしたが、現在のUnity 6000.6.0f1ではPackage Managerが組み込みpackage `com.unity.entities 6.6.0`へ解決します。`manifest.json`とlockは実際に使用される6.6.0へ揃え、URPとVFX Graphは17.6.0を使用しています。
+計画時の導入候補は Entities 1.4.8 でしたが、現在のUnity 6000.6.x（6000.6.0f1〜6000.6.4f1で確認）ではPackage Managerが組み込みpackage `com.unity.entities 6.6.0`へ解決します。`manifest.json`とlockは実際に使用される6.6.0へ揃え、URPとVFX Graphは17.6.0を使用しています。
 
 ## 実行
 
@@ -107,7 +109,7 @@ Tools/Invoke-OmniOpenEditorCommand.ps1 -Command capture-rendering-regression
 Tools/Invoke-OmniOpenEditorCommand.ps1 -Command exit-playmode
 ```
 
-`generate-radial-vfx` は現在ロード中の Scene だけを対象とするため、対象 Scene が開かれていない場合の `ready=0/0` は統合 Fixture の生成成功を意味しません。統合回帰では上記の専用コマンドを使用し、5/5 を要求します。
+`generate-radial-vfx` は現在ロード中の Scene が参照する VFX のうち、パッチの無い資産を取り込み直します。対象 Scene が開かれていない場合の `ready=0/0` は統合 Fixture のパッチ済みを意味しません。統合回帰では上記の専用コマンド（`generate-rendering-regression-vfx`）を使い、6/6 を要求します。
 
 Capture は同じ Run ID のディレクトリへ 1280×720 の線形色、実URP Depth、DepthNormals、MotionVectorsのAsyncGPUReadback PNG、Forward／Forward+絶対差分PNG、各bufferの取得可否・対象sample数、JSON、JUnit互換XMLを保存します。描画サンプル数は「背景だけではない」ことの前提証拠であり、期待値との一致とは別に判定します。BUFとALP-001は線形色またはDepthの対象領域を基準に、内部のPass不整合と固定1 px境界帯の差を別々に採点します。SCL SmokeはDで正規化したLogical配置とCamera FOVから期待画面点を独立算出し、最寄りの前景連結成分重心を1 px許容で比較します。DEP-001 SmokeはLogical ray-plane交差で前面を求め、赤／青Materialをtarget IDとして既知画面点の前後関係を判定します。未測定値は標準JSONの`null`と各availability flagで表し、ゼロ誤差へ変換しません。
 
@@ -115,12 +117,14 @@ Editor の結果は `git rev-parse HEAD` と `git status --porcelain` を取得�
 
 UI Toolkit panel で Case / Preset を選択し、Play、Pause、Rewind、Step、A、B、Capture を操作します。Capture のJSON/XMLは Editor では `Logs/OmniRenderingRegression/<RunId>/`、Player では `Application.persistentDataPath/OmniRenderingRegression/<RunId>/` に保存します。Windows PlayerはRun終了時に未完了または失敗があれば終了コード1、全項目が合格なら0を返します。
 
+Panel の表示（2026-10-08）: 検証の対象を隠さないよう、UI は普段は画面左上の小さなタブ（「≡ 操作」）に畳み、マウスを乗せると左から幅 440（基準 1280×720）のパネルが滑り出て、離れて 0.6 秒で畳みます（「固定」で開いたまま、ドロップダウンの一覧が開いている間は畳まない）。描画回帰の操作は、同じ Scene の共通操作パネル（`OmniVerificationSceneControls`）へ欄として入ります（`AddSection`）。共通操作パネルが無い Scene だけ、回帰パネルが自前で左端に出ます。照明の Hub と APV の IMGUI の補助パネルは右上です（`OmniVerificationUiVisibility.BeginRightImguiArea`）。各操作の説明はマウスを乗せたときに出し、ドロップダウンは開くと一覧が幅 600 まで広がります。H キーで全ての検証 UI を隠す／出す。自由飛行（右ドラッグ）で付いた回転は Play 中に残るので、Home キーか「視点を戻す」で Play 開始時の姿勢へ戻します。描画回帰では Case を切り替えたときにもカメラの回転を無回転へ戻します（撮影と期待位置の前提）。パネルの上で右ボタンを押し始めた場合は視点を動かしません。文言は実行環境の言語が日本語なら日本語、それ以外は英語です（Editor では Omni の表示言語に従う。Scene View のオーバーレイも同じ）。撮影は画面のカメラの targetTexture を差し替えて描くので、画面の UI は写りません。
+
 ## 現在の保証境界
 
 契約テストは Case/scale/mask/status、Deferred/GBuffer拒否、Camera実使用Rendererの照合、実 Entity/System 更新、BRG record stride、Scene/Prefab/VFX参照、D01 GUID、検証用manifest所有境界、4つのIsolation Scene、A/B隣接順、Windows command lineとWebGPU URLによるSuite／Case選択、標準JSONの未測定値表現、VFX MotionVectors生成、Depth／Normals coverage採点を検証します。2026-09-17にUnity `6000.6.0f1`で統合契約`71/71`、VFX生成`5/5 Ready`、generated shader error `0`を確認しました。
 
-6.6へ移植後のEditor D3D12 Smoke、Windows Standalone D3D12、Chrome WebGPUの実描画受入は`NotRun`です。6.5で取得したRun IDは6.6の合格証拠へ流用しません。6.6のRuntime結果JSON/XML/PNGが同じRun IDで揃うまで、必須環境は合格扱いにしません。
+Windows Standalone D3D12 の Smoke は 2026-10-09 に Unity `6000.6.4f1` で実行し、20 件中 18 件合格でした（Run `20261008-211353-387Z`。不合格は VFX-012 の Forward／Forward+ で、色の誤差 0.0239 が許容 0.01 を超える既知の影の残差。`CurrentWork.md` の RENDER-FWD-LIGHT-001）。6.6へ移植後のEditor D3D12 Smoke、Chrome WebGPUの実描画受入は`NotRun`です。6.5で取得したRun IDは6.6の合格証拠へ流用しません。6.6のRuntime結果JSON/XML/PNGが同じRun IDで揃うまで、必須環境は合格扱いにしません。
 
 Suite 所属と決定的な Smoke/Regression/Extended/Performance 実行要求行列、および行列を順次消化する Editor/Player 共通 Runner は実装済みです。Smoke は Forward/Forward+、nano/max、必須VFX、ECSを含み、Performance は1/100/1,000/10,000/100,000を保持します。性能測定は120 frameをウォームアップし、続く1,000 frameから中央値とp95を保存します。取得できない指標は availability flag で区別します。Camera が実際に使用する Renderer instance と公開 `rendererDataList` を対応付け、要求 Forward/Forward+ と設定・実モードを照合します。Windowsはcommand line、WebGPUはURL queryでSuiteとCaseを限定できます。
 
-独立期待値は Logical ray-plane/ray-triangle/ray-AABB を実装し、`10^20 m` 級の絶対平行移動でも float 化せず交差距離・位置を維持します。線形色、実Depth、DepthNormals、MotionVectorsの専用RenderTargetとAsyncGPUReadback、buffer画像・取得可否・sample数の保存、BUF／ALPの内部領域と1 px境界帯のcoverage採点は実装済みです。`Omni/RadialGlobalLit`と必須VFX出力はMotionVectors経路へ接続されています。位置復元buffer、専用対象ID buffer、MotionVectorsの独立期待画面変位、法線角度、SHD／DEC／LITの同一Logical表面点採点、Lit／Shadow付きECS BRGは未完了です。Windows／WebGPUの6.6実機再受入、全Regression／Extended、Shadow/Cookie、SSAO、VFX Bounds/Culling/Sorting、実負荷性能も未実行です。未実行は`NotRun`、API／Outputが利用不能なら`Unsupported`として保持するため、全計画はまだ完了扱いにしません。
+独立期待値は Logical ray-plane/ray-triangle/ray-AABB を実装し、`10^20 m` 級の絶対平行移動でも float 化せず交差距離・位置を維持します。線形色、実Depth、DepthNormals、MotionVectorsの専用RenderTargetとAsyncGPUReadback、buffer画像・取得可否・sample数の保存、BUF／ALPの内部領域と1 px境界帯のcoverage採点は実装済みです。`Omni/RadialGlobalLit`と必須VFX出力はMotionVectors経路へ接続されています。位置復元buffer、専用対象ID buffer、MotionVectorsの独立期待画面変位、法線角度、SHD／DEC／LITの同一Logical表面点採点、Lit／Shadow付きECS BRGは未完了です。WebGPUの6.6実機再受入、全Regression／Extended、Shadow/Cookie、SSAO、VFX Bounds/Culling/Sorting、実負荷性能も未実行です。未実行は`NotRun`、API／Outputが利用不能なら`Unsupported`として保持するため、全計画はまだ完了扱いにしません。

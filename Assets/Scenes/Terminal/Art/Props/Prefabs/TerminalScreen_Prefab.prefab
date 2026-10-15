@@ -96,6 +96,7 @@ GameObject:
   - component: {fileID: 8984065178875325073}
   - component: {fileID: 3295120074361340522}
   - component: {fileID: 5227205794518159410}
+  - component: {fileID: 3295120074361340523}
   m_Layer: 9
   m_Name: Screens
   m_TagString: Untagged
@@ -202,6 +203,18 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   screenAnimator: {fileID: 3295120074361340522}
   controlPanel: {fileID: 0}
+--- !u!114 &3295120074361340523
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3952697330010433183}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a56c8f358b6d4c7b87c5c76eabf58476, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.BatchRendering.Runtime::Omni.BatchRendering.RadialSceneBatchRendererExclusion
 --- !u!1 &5956037123864010998
 GameObject:
   m_ObjectHideFlags: 0

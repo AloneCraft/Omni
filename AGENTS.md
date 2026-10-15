@@ -39,7 +39,7 @@ You are a professional assistant. You must conduct all interactions, explanation
 
 ### 実行環境と根拠
 
-- 現在の前提環境は Unity `6000.6.0f1`、URP `17.6.0`、Input System `1.20.0`、Unity Test Framework／NUnit である。バージョンや検証導線を変更する前には `ProjectSettings/ProjectVersion.txt`、`Packages/manifest.json`、対象スクリプトを確認する。
+- 現在の前提環境は Unity `6000.6.4f1`、URP `17.6.0`、Input System `1.20.0`、Unity Test Framework／NUnit である。バージョンや検証導線を変更する前には `ProjectSettings/ProjectVersion.txt`、`Packages/manifest.json`、対象スクリプトを確認する。
 - デバッグに必要な場合は、まず `Docs/README.md`、`Docs/OmniUniversalInvariants.md` を読み、検証を行うときだけ `Docs/Verification.md` を読む。これらは現行の入口、共通制約、検証導線の正本である。
 
 ### 座標・描画・照明の不変条件
@@ -67,7 +67,7 @@ You are a professional assistant. You must conduct all interactions, explanation
 - 開いているEditorへ外部から複数ファイルを変更する場合は、1つのパッチまたは `begin-external-edit-batch` / `end-external-edit-batch:<token>` で論理変更をまとめる。ファイルごとにRefresh・コンパイル・テストを実行しない。
 - 明示的フィルターを使う回帰スイートへテストを追加する場合は、テスト本体とフィルターを同じ変更で更新する。実行件数または結果 XML の完全修飾テスト名で、追加テストが実行されたことを確認する。
 - 複合問題は実 Galaxy の結果だけから推測しない。`Tools/Invoke-OmniInteractionStageAcceptance.ps1` の S00〜S05（Logical、Radial、境界合成、Cache、BRG の段階 Scene）を順に実行し、最初に失敗した層を切り分け根拠にする。
-- 通常反復では変更経路に最も近い短時間 Gate を優先する。対象 Gate は `Tools/Invoke-OmniOpenEditorCommand.ps1` の既存コマンドから選ぶ。例: `run-editmode-tests`、`run-logical-projection-regression-test`、`run-interaction-stage-tests`、`run-brg-resident-regression-tests`、`run-galaxy-interaction-regression-tests`、`run-galaxy-tests`、`run-saturn-editmode-tests`。
+- 通常反復では変更経路に最も近い短時間 Gate を優先する。対象 Gate は `Tools/Invoke-OmniOpenEditorCommand.ps1` の既存コマンドから選ぶ。例: `run-editmode-tests`、`run-logical-projection-regression-test`、`run-interaction-stage-tests`、`run-brg-resident-regression-tests`、`run-galaxy-interaction-regression-tests`。
 - Manager 全回帰、Galaxy 総合、Player Build、可視 Player の 1,000 フレーム性能計測は、マイルストーンまたは最終受入時に限定する。既知の件数・性能値は恒久的な合格閾値ではなく、現時点の検証例として扱う。
 
 ### 総合受入・証跡・既知警告

@@ -1,0 +1,841 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using Omni.SolarSystem.Ephemeris;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+
+namespace Omni.SolarSystem{
+    /// <summary>
+    /// SolarSystem.unity の HUD（"SolarSystem HUD" の UIDocument）。UTC 日時・時間倍率・追従中の天体と高度・FPS、右の情報パネル（選択した天体）、
+    /// 左の天体ツリー（太陽系 ▸ 内惑星・外惑星・準惑星 ▸ 惑星 ▸ 衛星。惑星の +/- で衛星を開閉）、下のバー（時間操作と表示の切り替え、名場面）、
+    /// 天体名ラベル、軌道線、F3 の技術情報オーバーレイを表示します。
+    /// 文字はすべて <see cref="SolarSystemStrings"/>（日英）を通し、フォントは言語に合わせて <see cref="SolarSystemFonts"/> が選びます。
+    /// 実寸では遠くの天体は画素より小さいので、ラベルと点のマーカーで位置を示します（画面上の半径が大きい天体はマーカーを出しません）。
+    /// 衛星のラベル・マーカーは親から 28 画素以上離れたとき、または惑星系を追従しているときだけ、衛星の軌道線は見かけの半径が 12 画素以上のときだけ出します。
+    /// </summary>
+    // 編集中（Play していない時）も静的な UI を組みます。値（時刻・追従・FPS）と操作は Play 中だけ動きます（CosmicScaleHud と同じ形）。
+    [ExecuteAlways]
+    public sealed class SolarSystemHud:MonoBehaviour{
+        [SerializeField]private SolarSystemDirector m_Director;
+        private VisualElement m_Root,m_LabelLayer,m_OrbitLayer,m_Bottom,m_PresetRow,m_Panel,m_PanelRows,m_Tech,m_Hint,m_Ui,m_Scene;
+        /// <summary>左の天体ツリー（外枠と、その中の一覧）。一覧は惑星の開閉と追従中の惑星系で作り直します。</summary>
+        private VisualElement m_Tree,m_TopBlock;
+        private ScrollView m_TreeList;
+        /// <summary>開いている惑星（衛星の行を出す）。言語の切り替えで HUD を作り直しても保ちます。</summary>
+        private readonly HashSet<SolarBody> m_TreeOpen=new HashSet<SolarBody>();
+        /// <summary>直前にツリーで自動的に開いた惑星系（選択・追従が惑星系を変えたときだけ開き直す）。</summary>
+        private SolarBody? m_TreeAnchor;
+        /// <summary>点で描く小天体のボタン（名前と、ボタン）。選択の強調に使います。</summary>
+        private readonly List<(string name,Button button)> m_MinorButtons=new List<(string,Button)>();
+        private Label m_SceneTitle,m_SceneText;
+        private readonly List<Button> m_PresetButtons=new List<Button>();
+        /// <summary>名場面の一覧を出しているか（言語の切り替えで HUD を作り直しても保つ）。下のバーを高くしないため、既定は閉じています。</summary>
+        private bool m_PresetsOpen;
+        private readonly Dictionary<string,Button> m_NamedButtons=new Dictionary<string,Button>();
+        // 計測: 2 天体の表面を結ぶ線（画面の画素）と、距離の表示。
+        private VisualElement m_MeasureLayer,m_MeasurePanel;
+        private Label m_MeasureTitle,m_MeasureText;
+        private Vector2 m_MeasureStart,m_MeasureEnd;
+        private bool m_MeasureLine;
+        private static readonly Color MeasureColor=new Color(1f,0.85f,0.4f,0.95f);
+        private readonly List<Vector2>[] m_OrbitLines=new List<Vector2>[SolarBodies.Count];
+        private static readonly Color OrbitColor=new Color(0.4f,0.88f,0.86f,0.38f);
+        private static readonly Color MoonOrbitColor=new Color(0.75f,0.8f,0.85f,0.3f);
+        private Label m_Time,m_Scale,m_Status,m_Fps,m_Warning,m_PanelTitle,m_PanelKind,m_TechText;
+        private Button m_PauseButton;
+        private Button m_TextureButton;
+        /// <summary>情報パネルの「降りる」。詳しく描く天体（太陽以外）を選んだときだけ出す（小天体は表面の画像が無い）。</summary>
+        private Button m_ApproachButton;
+        private static readonly string[] TextureLevelIds={"texture.level0","texture.level1","texture.level2","texture.level3"};
+        private readonly VisualElement[] m_Markers=new VisualElement[SolarBodies.Count];
+        private readonly Label[] m_Names=new Label[SolarBodies.Count];
+        private readonly Button[] m_BodyButtons=new Button[SolarBodies.Count];
+        private readonly SolarSystemLabelPlacement[] m_Placements=new SolarSystemLabelPlacement[SolarBodies.Count];
+        private double m_NextUpdate,m_NextPanelUpdate;
+        private float m_SmoothedFrameSeconds;
+        private bool m_Built,m_LanguageResolved;
+        private static readonly Color Accent=new Color(0.4f,0.88f,0.86f);
+        private static readonly Color MinorLabelColor=new Color(0.55f,0.68f,0.78f,0.9f);
+        private static readonly Color ButtonColor=new Color(0.08f,0.16f,0.2f);
+        private static readonly Color SelectedColor=new Color(0.14f,0.42f,0.46f);
+        /// <summary>画面上の半径がこの画素数を超えた天体はマーカーを出さず、ラベルだけを円板の上へ置きます。</summary>
+        public const float MarkerHideRadiusPixels=20;
+        /// <summary>名前を出す小天体（準惑星と名高い小惑星・TNO）。ラベルの文言は文言表の ID、行は小天体の表の名前で引きます（無い名前は飛ばす）。</summary>
+        private static readonly (string name,string id)[] MinorLabelEntries={
+            ("Eris","minor.Eris"),("Haumea","minor.Haumea"),("Makemake","minor.Makemake"),("Gonggong","minor.Gonggong"),("Quaoar","minor.Quaoar"),
+            ("Orcus","minor.Orcus"),("Sedna","minor.Sedna"),("Arrokoth","minor.Arrokoth"),("Vesta","minor.Vesta"),("Pallas","minor.Pallas"),
+            ("Hygiea","minor.Hygiea"),("Juno","minor.Juno"),("Eros","minor.Eros"),("Hektor","minor.Hektor"),
+        };
+        private readonly VisualElement[] m_MinorMarkers=new VisualElement[MinorLabelEntries.Length];
+        private readonly Label[] m_MinorNames=new Label[MinorLabelEntries.Length];
+        private readonly int[] m_MinorRows=new int[MinorLabelEntries.Length];
+        private bool m_MinorRowsResolved;
+        /// <summary>画面上で親の天体から離れる距離（画素）。衛星のラベルを出す最小の距離です。</summary>
+        public const float SatelliteLabelMinimumSeparationPixels=28;
+        /// <summary>衛星の軌道線を描く、軌道の見かけの半径（画素）の下限。これより小さいと親の円板の中に潰れます。</summary>
+        public const float SatelliteOrbitMinimumRadiusPixels=12;
+        /// <summary>左の天体ツリーの左端と幅（画素）。F3 の技術情報はこの右に置きます。</summary>
+        private const float TreeLeft=42,TreeWidth=300;
+        /// <summary>天体ツリーの開閉の印のボタンの幅、印と名前の間の空き、それを合わせた名前の左の位置（画素）。</summary>
+        private const float ToggleWidth=24,SlotWidth=30,NameIndent=SlotWidth,SatelliteNameIndent=48;
+        /// <summary>天体ツリーのボタンの幅（惑星・衛星・点）。惑星の行は衛星の数の表示も並ぶので、少し狭くします。</summary>
+        private const float TreeBodyWidth=130,SatelliteBodyWidth=124;
+        /// <summary>天体ツリーの開閉の印（惑星の行の左）。</summary>
+        private const string ExpandMark="+",CollapseMark="-";
+
+        public void Configure(SolarSystemDirector director){this.m_Director=director;}
+        /// <summary>HUD のルート要素（受入・テストが要素を調べるため）。</summary>
+        public VisualElement Root=>this.m_Root;
+
+        private void OnEnable(){this.m_Built=false;this.Build();}
+        private void OnDisable(){this.m_Root=null;this.m_Built=false;}
+
+        /// <summary>言語を切り替えて HUD を作り直します（フォントも切り替わります）。</summary>
+        public void SetLanguage(SolarLanguage language){
+            if(language==SolarLanguage.Japanese&&!SolarSystemFonts.JapaneseAvailable){language=SolarLanguage.English;}
+            SolarSystemStrings.Language=language;
+            this.m_Built=false;this.Build();
+        }
+
+        private void Build(){
+            UIDocument document=this.GetComponent<UIDocument>();
+            if(document==null||this.m_Director==null){return;}
+            // 編集中は Update が動かないので、言語はここで決めます（再生中の起動時の決め方と同じ規則。引数は再生中だけ読みます）。
+            if(!Application.isPlaying){SolarSystemStrings.Language=SolarSystemStrings.Resolve(null,Omni.Localization.OmniL10n.IsJapaneseEnvironment(),SolarSystemFonts.JapaneseAvailable);}
+            this.m_Root=document.rootVisualElement;if(this.m_Root==null){return;}
+            this.m_Root.Clear();this.m_Root.pickingMode=PickingMode.Ignore;
+            this.m_Root.style.unityFont=SolarSystemFonts.For(SolarSystemStrings.Language);
+            this.m_Root.style.color=new Color(0.9f,0.94f,0.97f);
+            this.m_OrbitLayer=Layer();this.m_Root.Add(this.m_OrbitLayer);
+            for(int i=0;i<this.m_OrbitLines.Length;i++){this.m_OrbitLines[i]=new List<Vector2>();}
+            this.m_OrbitLayer.generateVisualContent+=this.DrawOrbits;
+            this.m_MeasureLayer=Layer();this.m_Root.Add(this.m_MeasureLayer);
+            this.m_MeasureLayer.generateVisualContent+=this.DrawMeasure;
+            this.m_LabelLayer=Layer();this.m_Root.Add(this.m_LabelLayer);
+            foreach(SolarBody body in SolarBodies.All){
+                var marker=new VisualElement{pickingMode=PickingMode.Ignore};
+                marker.style.position=Position.Absolute;marker.style.width=10;marker.style.height=10;
+                SetBorder(marker,1.5f,Accent);SetRadius(marker,5);
+                var name=Text(SolarSystemStrings.BodyName(body),13);name.style.position=Position.Absolute;name.style.color=Accent;
+                this.m_LabelLayer.Add(marker);this.m_LabelLayer.Add(name);
+                this.m_Markers[(int)body]=marker;this.m_Names[(int)body]=name;
+            }
+            for(int i=0;i<MinorLabelEntries.Length;i++){
+                var marker=new VisualElement{pickingMode=PickingMode.Ignore};
+                marker.style.position=Position.Absolute;marker.style.width=6;marker.style.height=6;
+                SetBorder(marker,1f,MinorLabelColor);SetRadius(marker,3);
+                var label=Text(SolarSystemStrings.Get(MinorLabelEntries[i].id),12);label.style.position=Position.Absolute;label.style.color=MinorLabelColor;
+                this.m_LabelLayer.Add(marker);this.m_LabelLayer.Add(label);
+                this.m_MinorMarkers[i]=marker;this.m_MinorNames[i]=label;
+                marker.style.display=DisplayStyle.None;label.style.display=DisplayStyle.None;
+            }
+            // 撮影用に H で隠す UI（ラベルと軌道線は別に切り替える）。
+            this.m_Ui=new VisualElement{pickingMode=PickingMode.Ignore};
+            this.m_Ui.style.position=Position.Absolute;this.m_Ui.style.left=0;this.m_Ui.style.top=0;this.m_Ui.style.right=0;this.m_Ui.style.bottom=0;
+            this.m_Root.Add(this.m_Ui);
+            this.BuildTop();this.BuildPanel();this.BuildTech();this.BuildBottom();this.BuildTree();
+            this.m_Built=true;
+            this.m_TreeAnchor=null;
+            this.RefreshBodyButtons();
+            if(!Application.isPlaying){this.ShowEditStatus();}
+        }
+
+        private static VisualElement Layer(){
+            var layer=new VisualElement{pickingMode=PickingMode.Ignore};
+            layer.style.position=Position.Absolute;layer.style.left=0;layer.style.top=0;layer.style.right=0;layer.style.bottom=0;
+            return layer;
+        }
+
+        private void BuildTop(){
+            VisualElement top=new VisualElement{pickingMode=PickingMode.Ignore};
+            top.style.position=Position.Absolute;top.style.left=42;top.style.top=30;this.m_Ui.Add(top);
+            this.m_TopBlock=top;
+            // 上のブロックの高さが変わったら天体ツリーを合わせる（Update が止まる編集中も）。
+            top.RegisterCallback<GeometryChangedEvent>(e=>this.UpdateTreeLayout());
+            Label brand=Text("O M N I   /   S O L A R   S Y S T E M",16);brand.style.color=Accent;top.Add(brand);
+            top.Add(Text(SolarSystemStrings.Get("app.title"),34));
+            top.Add(Text(SolarSystemStrings.Get("app.credit"),13));
+            this.m_Hint=Text(SolarSystemStrings.Get("hint.start"),14);this.m_Hint.style.marginTop=14;this.m_Hint.style.color=new Color(1f,0.92f,0.6f);top.Add(this.m_Hint);
+            // 名場面の見出しと説明（流している間だけ出す）。
+            this.m_Scene=new VisualElement{pickingMode=PickingMode.Ignore};this.m_Scene.style.marginTop=14;this.m_Scene.style.maxWidth=520;this.m_Scene.style.display=DisplayStyle.None;
+            this.m_SceneTitle=Text("",20);this.m_SceneTitle.style.color=Accent;this.m_Scene.Add(this.m_SceneTitle);
+            this.m_SceneText=Text("",14);this.m_SceneText.style.whiteSpace=WhiteSpace.Normal;this.m_Scene.Add(this.m_SceneText);
+            top.Add(this.m_Scene);
+            // 計測の結果（計測中だけ出す）。
+            this.m_MeasurePanel=new VisualElement{pickingMode=PickingMode.Ignore};this.m_MeasurePanel.style.marginTop=14;this.m_MeasurePanel.style.display=DisplayStyle.None;
+            this.m_MeasureTitle=Text("",20);this.m_MeasureTitle.style.color=MeasureColor;this.m_MeasurePanel.Add(this.m_MeasureTitle);
+            this.m_MeasureText=Text("",14);this.m_MeasureText.style.whiteSpace=WhiteSpace.Normal;this.m_MeasurePanel.Add(this.m_MeasureText);
+            top.Add(this.m_MeasurePanel);
+            VisualElement right=new VisualElement{pickingMode=PickingMode.Ignore};
+            right.style.position=Position.Absolute;right.style.right=42;right.style.top=30;right.style.alignItems=Align.FlexEnd;this.m_Ui.Add(right);
+            this.m_Time=Text("",22);right.Add(this.m_Time);
+            this.m_Scale=Text("",15);this.m_Scale.style.color=Accent;right.Add(this.m_Scale);
+            this.m_Status=Text("",13);this.m_Status.style.unityTextAlign=TextAnchor.UpperRight;this.m_Status.style.whiteSpace=WhiteSpace.Normal;right.Add(this.m_Status);
+            this.m_Fps=Text("",12);this.m_Fps.style.marginTop=6;right.Add(this.m_Fps);
+            this.m_Warning=Text("",14);this.m_Warning.style.color=new Color(1f,0.45f,0.35f);this.m_Warning.style.marginTop=6;
+            // 範囲外の警告のほか、URP Forward で一括描画を止めている説明も出す（長いので折り返す）。
+            this.m_Warning.style.whiteSpace=WhiteSpace.Normal;this.m_Warning.style.maxWidth=420;this.m_Warning.style.unityTextAlign=TextAnchor.UpperRight;right.Add(this.m_Warning);
+        }
+
+        /// <summary>右の情報パネル（選択した天体）。ポインタを覆うので、パネルの上ではクリックと視点操作を止めます。</summary>
+        private void BuildPanel(){
+            this.m_Panel=new VisualElement();
+            this.m_Panel.style.position=Position.Absolute;this.m_Panel.style.right=42;this.m_Panel.style.top=190;this.m_Panel.style.width=380;
+            this.m_Panel.style.paddingLeft=14;this.m_Panel.style.paddingRight=14;this.m_Panel.style.paddingTop=10;this.m_Panel.style.paddingBottom=12;
+            this.m_Panel.style.backgroundColor=new Color(0.015f,0.025f,0.04f,0.88f);SetRadius(this.m_Panel,6);
+            this.m_Panel.style.display=DisplayStyle.None;
+            this.m_PanelTitle=Text("",24);this.m_Panel.Add(this.m_PanelTitle);
+            this.m_PanelKind=Text("",13);this.m_PanelKind.style.color=Accent;this.m_Panel.Add(this.m_PanelKind);
+            this.m_PanelRows=new VisualElement{pickingMode=PickingMode.Ignore};this.m_PanelRows.style.marginTop=8;this.m_Panel.Add(this.m_PanelRows);
+            VisualElement buttons=Row();buttons.style.marginTop=10;this.m_Panel.Add(buttons);
+            this.AddButton(buttons,SolarSystemStrings.Get("panel.go"),()=>{if(this.m_Director.SelectedBody.HasValue){this.m_Director.GoTo(this.m_Director.SelectedBody.Value);}},84);
+            this.AddButton(buttons,SolarSystemStrings.Get("panel.orbitView"),()=>{
+                SolarBody? s=this.m_Director.SelectedBody;if(!s.HasValue){return;}
+                this.m_Director.ShowOverview(SolarBodies.IsSatellite(s.Value)?SolarBodies.Parent(s.Value):s.Value);
+            },112);
+            this.AddButton(buttons,SolarSystemStrings.Get("panel.systemView"),()=>{if(this.m_Director.SelectedBody.HasValue){this.m_Director.ShowSystemOverview(this.m_Director.SelectedBody.Value);}},124);
+            this.m_ApproachButton=this.AddButton(buttons,SolarSystemStrings.Get("panel.approach"),()=>{SolarBody? s=this.m_Director.SelectedBody;if(s.HasValue&&s.Value!=SolarBody.Sun&&this.m_Director.LoadedTextureWidth(s.Value)>0){this.m_Director.BeginApproach(s.Value);}},84);
+            this.AddButton(buttons,SolarSystemStrings.Get("panel.close"),()=>this.m_Director.Select(null),72);
+            this.m_Ui.Add(this.m_Panel);
+        }
+
+        /// <summary>F3 の技術情報オーバーレイ。Omni の価値（巨大な座標を精度を落とさず描く）をそのまま見せます。</summary>
+        private void BuildTech(){
+            this.m_Tech=new VisualElement{pickingMode=PickingMode.Ignore};
+            this.m_Tech.style.position=Position.Absolute;this.m_Tech.style.left=TreeLeft+TreeWidth+16;this.m_Tech.style.top=190;
+            this.m_Tech.style.paddingLeft=12;this.m_Tech.style.paddingRight=12;this.m_Tech.style.paddingTop=8;this.m_Tech.style.paddingBottom=8;
+            this.m_Tech.style.backgroundColor=new Color(0.015f,0.025f,0.04f,0.8f);SetRadius(this.m_Tech,6);this.m_Tech.style.display=DisplayStyle.None;
+            Label title=Text(SolarSystemStrings.Get("tech.title"),13);title.style.color=Accent;this.m_Tech.Add(title);
+            this.m_TechText=Text("",13);this.m_TechText.style.whiteSpace=WhiteSpace.Normal;this.m_Tech.Add(this.m_TechText);
+            this.m_Ui.Add(this.m_Tech);
+        }
+
+        private void BuildBottom(){
+            this.m_Bottom=new VisualElement();
+            VisualElement bottom=this.m_Bottom;
+            bottom.style.position=Position.Absolute;bottom.style.left=0;bottom.style.right=0;bottom.style.bottom=0;
+            bottom.style.paddingLeft=42;bottom.style.paddingRight=42;bottom.style.paddingTop=10;bottom.style.paddingBottom=10;
+            bottom.style.backgroundColor=new Color(0.015f,0.025f,0.04f,0.85f);
+            this.m_Ui.Add(bottom);
+            bottom.RegisterCallback<GeometryChangedEvent>(e=>{
+                float height=this.m_Root!=null?this.m_Root.layout.height:0;
+                this.m_Director.BottomOccludedFraction=height>0?bottom.layout.height/height:0;
+                // 天体ツリーは下のバーの上端まで伸ばす（バーの高さは言語や幅で変わる）。
+                if(this.m_Tree!=null){this.m_Tree.style.bottom=bottom.layout.height+12;}
+            });
+            VisualElement controls=Row();bottom.Add(controls);
+            this.AddButton(controls,SolarSystemStrings.Get("time.slower"),()=>this.m_Director.Clock.Slower(),96);
+            this.m_PauseButton=this.AddButton(controls,SolarSystemStrings.Get("time.pause"),()=>this.m_Director.Clock.TogglePause(),80);
+            this.AddButton(controls,SolarSystemStrings.Get("time.faster"),()=>this.m_Director.Clock.Faster(),96);
+            this.AddButton(controls,SolarSystemStrings.Get("time.reverse"),()=>this.m_Director.Clock.ToggleReverse(),80);
+            this.AddButton(controls,SolarSystemStrings.Get("time.now"),()=>this.m_Director.SetEpoch(DateTime.UtcNow),64);
+            VisualElement gap=new VisualElement();gap.style.width=24;controls.Add(gap);
+            this.AddButton(controls,SolarSystemStrings.Get("toggle.labels"),()=>this.m_Director.LabelsVisible=!this.m_Director.LabelsVisible,84);
+            this.AddButton(controls,SolarSystemStrings.Get("toggle.orbits"),()=>this.m_Director.OrbitsVisible=!this.m_Director.OrbitsVisible,96);
+            this.AddButton(controls,SolarSystemStrings.Get("toggle.music"),()=>this.m_Director.MusicMuted=!this.m_Director.MusicMuted,72);
+            this.m_NamedButtons["language"]=this.AddButton(controls,SolarSystemStrings.Get("toggle.language"),()=>this.SetLanguage(SolarSystemStrings.Language==SolarLanguage.Japanese?SolarLanguage.English:SolarLanguage.Japanese),120);
+            if(Application.platform==RuntimePlatform.WebGLPlayer){this.m_NamedButtons["language"].style.display=DisplayStyle.None;}
+            this.m_TextureButton=this.AddButton(controls,"",()=>this.m_Director.CycleTextureQuality(),132);
+            this.AddButton(controls,SolarSystemStrings.Get("toggle.tech"),()=>this.m_Director.TechVisible=!this.m_Director.TechVisible,96);
+            this.m_NamedButtons["measure"]=this.AddButton(controls,SolarSystemStrings.Get("toggle.measure"),()=>{if(this.m_Director.MeasureActive){this.m_Director.CancelMeasure();}else{this.m_Director.BeginMeasure();}},84);
+            this.m_NamedButtons["compare"]=this.AddButton(controls,SolarSystemStrings.Get("toggle.compare"),()=>this.m_Director.CycleCompare(),96);
+            this.m_NamedButtons["presets"]=this.AddButton(controls,SolarSystemStrings.Get("preset.title"),()=>{this.m_PresetsOpen=!this.m_PresetsOpen;this.m_PresetRow.style.display=this.m_PresetsOpen?DisplayStyle.Flex:DisplayStyle.None;},96);
+            this.m_PresetRow=Row();this.m_PresetRow.style.marginTop=4;this.m_PresetRow.style.display=this.m_PresetsOpen?DisplayStyle.Flex:DisplayStyle.None;bottom.Add(this.m_PresetRow);
+            Label presetTitle=Text(SolarSystemStrings.Get("preset.title"),12);presetTitle.style.width=150;this.m_PresetRow.Add(presetTitle);
+            this.m_PresetButtons.Clear();
+            foreach(SolarPreset preset in SolarSystemPresets.All){
+                SolarPreset captured=preset;
+                this.m_PresetButtons.Add(this.AddButton(this.m_PresetRow,SolarSystemStrings.Get(preset.NameId),()=>this.m_Director.ApplyPreset(captured),176));
+            }
+            Label help=Text(SolarSystemStrings.Get("help.line"),12);
+            help.style.marginTop=4;help.style.whiteSpace=WhiteSpace.NoWrap;bottom.Add(help);
+        }
+
+        /// <summary>左の天体ツリーの外枠を作ります。一覧は <see cref="RebuildTree"/> が入れます。</summary>
+        private void BuildTree(){
+            this.m_Tree=new VisualElement();
+            this.m_Tree.style.position=Position.Absolute;this.m_Tree.style.left=TreeLeft;this.m_Tree.style.top=190;this.m_Tree.style.bottom=200;
+            this.m_Tree.style.width=TreeWidth;
+            this.m_Tree.style.paddingLeft=10;this.m_Tree.style.paddingRight=10;this.m_Tree.style.paddingTop=8;this.m_Tree.style.paddingBottom=8;
+            this.m_Tree.style.backgroundColor=new Color(0.015f,0.025f,0.04f,0.85f);SetRadius(this.m_Tree,6);
+            Label title=Text(SolarSystemStrings.Get("tree.title"),16);title.style.color=Accent;this.m_Tree.Add(title);
+            this.m_TreeList=new ScrollView(ScrollViewMode.Vertical);
+            this.m_TreeList.style.flexGrow=1;
+            this.m_Tree.Add(this.m_TreeList);
+            this.m_Ui.Add(this.m_Tree);
+        }
+
+        /// <summary>編集中の表示: 時刻・倍率・状態・FPS は値が無いので、固定の文言にします（静的な UI だけを出します）。</summary>
+        private void ShowEditStatus(){
+            this.m_Time.text=EmptyValue;
+            this.m_Scale.text="";
+            this.m_Status.text=SolarSystemStrings.Get("status.edit");
+            this.m_Fps.text="";
+            if(this.m_Hint!=null){this.m_Hint.style.display=DisplayStyle.Flex;}
+        }
+
+        /// <summary>値が無いときの表示（時刻など）。</summary>
+        private const string EmptyValue="—";
+
+        /// <summary>天体ツリーは上のブロック（題名・名場面・計測）の下から、下のバーの上まで。上のブロックの高さは名場面の有無で変わります。</summary>
+        private void UpdateTreeLayout(){
+            if(this.m_Tree==null||this.m_TopBlock==null){return;}
+            float yMax=this.m_TopBlock.layout.yMax;
+            if(yMax>0&&float.IsFinite(yMax)){this.m_Tree.style.top=yMax+12;}
+        }
+
+        /// <summary>天体ツリーの一覧を作り直します（惑星の開閉・追従中の惑星系が変わったとき）。</summary>
+        private void RebuildTree(){
+            if(this.m_TreeList==null){return;}
+            VisualElement list=this.m_TreeList.contentContainer;
+            list.Clear();
+            Array.Clear(this.m_BodyButtons,0,this.m_BodyButtons.Length);
+            this.m_MinorButtons.Clear();
+            VisualElement sunRow=TreeRow(0);sunRow.Add(ToggleSlot());this.AddTreeBodyButton(sunRow,SolarBody.Sun,TreeBodyWidth);list.Add(sunRow);
+            list.Add(GroupTitle("tree.inner"));
+            foreach(SolarBody planet in SolarSystemTree.Inner){this.AddPlanetNode(list,planet);}
+            list.Add(GroupTitle("tree.outer"));
+            foreach(SolarBody planet in SolarSystemTree.Outer){this.AddPlanetNode(list,planet);}
+            list.Add(GroupTitle("tree.dwarf"));
+            foreach(SolarBody dwarf in SolarSystemTree.Dwarfs){this.AddPlanetNode(list,dwarf);}
+            foreach(string name in SolarSystemTree.DwarfPoints){this.AddPointNode(list,name,NameIndent);}
+        }
+
+        /// <summary>惑星の行（開閉・名前・衛星の数）と、開いているときは衛星の行を入れます。</summary>
+        private void AddPlanetNode(VisualElement list,SolarBody planet){
+            var satellites=SolarBodies.SatellitesOf(planet);
+            bool expandable=satellites.Count>0||HasPointMoons(planet);
+            VisualElement row=TreeRow(0);
+            if(expandable){this.AddToggle(row,planet);}else{row.Add(ToggleSlot());}
+            this.AddTreeBodyButton(row,planet,TreeBodyWidth);
+            if(SolarSystemTree.MoonCount(planet)>0){row.Add(CountLabel(SolarSystemStrings.Format("tree.moonCount",SolarSystemTree.MoonCount(planet))));}
+            else if(!expandable){row.Add(CountLabel(SolarSystemStrings.Get("tree.noMoons")));}
+            list.Add(row);
+            if(!expandable||!this.m_TreeOpen.Contains(planet)){return;}
+            foreach(SolarBody satellite in satellites){this.AddSatelliteNode(list,satellite);}
+            foreach((SolarBody parent,string name) in SolarSystemTree.PointMoons){
+                if(parent==planet){this.AddPointNode(list,name,SatelliteNameIndent);}
+            }
+        }
+
+        /// <summary>衛星の行と、補足説明（あれば）。</summary>
+        private void AddSatelliteNode(VisualElement list,SolarBody satellite){
+            VisualElement row=TreeRow(SatelliteNameIndent-SlotWidth);
+            row.Add(ToggleSlot());
+            this.AddTreeBodyButton(row,satellite,SatelliteBodyWidth);
+            list.Add(row);
+            string note=SolarSystemTree.NoteId(satellite);
+            if(note!=null){list.Add(TreeNote(SolarSystemStrings.Get(note),SatelliteNameIndent));}
+        }
+
+        /// <summary>点で描く小天体の行と、「点で表示」の補足。nameIndent は名前の左端（画素）。</summary>
+        private void AddPointNode(VisualElement list,string name,float nameIndent){
+            VisualElement row=TreeRow(nameIndent-SlotWidth);
+            row.Add(ToggleSlot());
+            this.AddPointButton(row,name,SatelliteBodyWidth);
+            list.Add(row);
+            list.Add(TreeNote(SolarSystemStrings.Get("tree.pointOnly"),nameIndent));
+        }
+
+        /// <summary>開閉の印のボタン。押すと、その惑星の衛星の行を開き閉じします。</summary>
+        private void AddToggle(VisualElement row,SolarBody planet){
+            bool open=this.m_TreeOpen.Contains(planet);
+            this.AddButton(row,open?CollapseMark:ExpandMark,()=>{
+                if(!this.m_TreeOpen.Remove(planet)){this.m_TreeOpen.Add(planet);}
+                this.RebuildTree();
+            },ToggleWidth);
+        }
+
+        /// <summary>詳しく描く天体のボタン。押すと移動します。</summary>
+        private Button AddTreeBodyButton(VisualElement row,SolarBody body,float width){
+            SolarBody captured=body;
+            Button button=this.AddButton(row,SolarSystemStrings.BodyName(body),()=>this.m_Director.GoTo(captured),width);
+            this.m_BodyButtons[(int)body]=button;
+            return button;
+        }
+
+        /// <summary>点で描く小天体のボタン。押すと、その系の遠景へ移動して情報パネルを出します。</summary>
+        private Button AddPointButton(VisualElement row,string name,float width){
+            string captured=name;
+            string id="minor."+name;
+            Button button=this.AddButton(row,SolarSystemStrings.Get(id),()=>this.m_Director.SelectMinorBody(captured),width);
+            button.style.color=MinorLabelColor;
+            this.m_MinorButtons.Add((name,button));
+            return button;
+        }
+
+        private static bool HasPointMoons(SolarBody planet){
+            foreach((SolarBody parent,string _) in SolarSystemTree.PointMoons){if(parent==planet){return true;}}
+            return false;
+        }
+
+        /// <summary>選択中（無ければ追従中）の惑星系を、天体ツリーで開きます（惑星系が変わったときだけ一覧を作り直します）。</summary>
+        private void RefreshTree(){
+            SolarBody? selected=this.m_Director.SelectedBody;
+            SolarBody anchor=selected??this.m_Director.CameraController.Target;
+            SolarBody planet=SolarBodies.IsSatellite(anchor)?SolarBodies.Parent(anchor):anchor;
+            if(this.m_TreeAnchor==planet){return;}
+            this.m_TreeAnchor=planet;
+            if(SolarBodies.SatellitesOf(planet).Count>0||HasPointMoons(planet)){this.m_TreeOpen.Add(planet);}
+            this.RebuildTree();
+        }
+
+        private static VisualElement TreeRow(float indent){
+            var row=new VisualElement();
+            row.style.flexDirection=FlexDirection.Row;row.style.alignItems=Align.Center;row.style.marginLeft=indent;row.style.marginTop=3;
+            return row;
+        }
+
+        /// <summary>開閉の印と同じ幅の空き（衛星を持たない天体の名前の位置を揃える）。</summary>
+        private static VisualElement ToggleSlot(){
+            var slot=new VisualElement();slot.style.width=ToggleWidth;slot.style.marginRight=SlotWidth-ToggleWidth;
+            return slot;
+        }
+
+        private static Label CountLabel(string value){
+            Label label=Text(value,11);label.style.marginLeft=6;label.style.color=MinorLabelColor;
+            return label;
+        }
+
+        private static Label GroupTitle(string id){
+            Label label=Text(SolarSystemStrings.Get(id),12);label.style.color=Accent;label.style.marginTop=10;
+            return label;
+        }
+
+        private static Label TreeNote(string value,float indent){
+            Label label=Text(value,11);label.style.whiteSpace=WhiteSpace.Normal;label.style.color=MinorLabelColor;
+            label.style.marginLeft=indent;label.style.marginTop=0;label.style.width=TreeWidth-20-indent;
+            return label;
+        }
+
+        /// <summary>流している名場面の見出しと説明、一覧のボタンの強調。</summary>
+        private void UpdateScene(){
+            SolarPreset active=this.m_Director.ActivePreset;
+            SolarCompareSet compare=this.m_Director.CompareSet;
+            if(this.m_Scene!=null){
+                this.m_Scene.style.display=active!=null||compare!=null?DisplayStyle.Flex:DisplayStyle.None;
+                if(active!=null){this.m_SceneTitle.text=SolarSystemStrings.Get(active.NameId);this.m_SceneText.text=SolarSystemStrings.Get(active.TextId);}
+                if(compare!=null){
+                    this.m_SceneTitle.text=SolarSystemStrings.Get("compare.title")+"  /  "+SolarSystemStrings.Get(compare.NameId);
+                    this.m_SceneText.text=SolarSystemStrings.Get(compare.TextId)+"\n"+SolarSystemStrings.Get("compare.exit");
+                }
+                if(this.m_Hint!=null&&(active!=null||compare!=null)){this.m_Hint.style.display=DisplayStyle.None;}
+            }
+            for(int i=0;i<this.m_PresetButtons.Count;i++){
+                this.m_PresetButtons[i].style.backgroundColor=active!=null&&SolarSystemPresets.All[i]==active?SelectedColor:ButtonColor;
+            }
+        }
+
+        /// <summary>選択中の天体のボタンを強調します。</summary>
+        private void RefreshBodyButtons(){
+            if(!this.m_Built){return;}
+            this.RefreshTree();
+            SolarBody? selected=this.m_Director.SelectedBody;
+            for(int i=0;i<this.m_BodyButtons.Length;i++){
+                Button button=this.m_BodyButtons[i];
+                if(button!=null){button.style.backgroundColor=selected.HasValue&&(int)selected.Value==i?SelectedColor:ButtonColor;}
+            }
+            // 点で描く小天体は、情報パネルに出ている天体（選択中の小天体）を強調します。
+            SolarMinorBodySystem minor=this.m_Director.MinorBodies;
+            string minorName=minor!=null&&minor.Selected>=0&&minor.Selected<minor.Count?minor.Table[minor.Selected].Name:null;
+            foreach(var entry in this.m_MinorButtons){entry.button.style.backgroundColor=entry.name==minorName?SelectedColor:ButtonColor;}
+        }
+
+        // 1280 幅（WebGPU の受入解像度）では1行に収まらないので折り返します。
+        private static VisualElement Row(){var row=new VisualElement();row.style.flexDirection=FlexDirection.Row;row.style.flexWrap=Wrap.Wrap;row.style.alignItems=Align.Center;return row;}
+        private static Label Text(string value,int size){var label=new Label(value);label.style.fontSize=size;label.pickingMode=PickingMode.Ignore;label.style.whiteSpace=WhiteSpace.NoWrap;return label;}
+        private Button AddButton(VisualElement row,string title,Action action,float width){
+            // 編集中は操作を無効にします（天体の移動などは Director が Play 中にしか動けないため）。
+            var button=new Button(action){text=title};button.focusable=false;button.tabIndex=-1;button.SetEnabled(Application.isPlaying);
+            button.style.width=width;button.style.height=28;button.style.marginRight=6;button.style.fontSize=12;
+            button.style.backgroundColor=ButtonColor;button.style.color=Color.white;
+            row.Add(button);return button;
+        }
+        private static void SetBorder(VisualElement element,float width,Color color){
+            element.style.borderLeftWidth=width;element.style.borderRightWidth=width;element.style.borderTopWidth=width;element.style.borderBottomWidth=width;
+            element.style.borderLeftColor=color;element.style.borderRightColor=color;element.style.borderTopColor=color;element.style.borderBottomColor=color;
+        }
+        private static void SetRadius(VisualElement element,float radius){
+            element.style.borderTopLeftRadius=radius;element.style.borderTopRightRadius=radius;element.style.borderBottomLeftRadius=radius;element.style.borderBottomRightRadius=radius;
+        }
+
+        private void Update(){
+            if(this.m_Director==null||!this.m_Director.Started){return;}
+            if(!this.m_LanguageResolved){
+                // 起動時の言語: solar-lang=ja|en、無ければ OS の言語（日本語のフォントが無い環境では英語）。
+                this.m_LanguageResolved=true;
+                SolarSystemStrings.Language=SolarSystemStrings.Resolve(
+                    SolarSystemDirector.FindArgumentValue(SolarSystemStrings.LanguageArgument,Environment.GetCommandLineArgs(),Application.absoluteURL),
+                    Omni.Localization.OmniL10n.IsJapaneseEnvironment(),SolarSystemFonts.JapaneseAvailable);
+                this.m_Built=false;
+            }
+            if(this.m_Root==null||this.m_Root.childCount==0||!this.m_Built){this.Build();if(this.m_Root==null){return;}}
+            float delta=UnityEngine.Time.unscaledDeltaTime;
+            if(delta>0&&float.IsFinite(delta)){this.m_SmoothedFrameSeconds=this.m_SmoothedFrameSeconds<=0?delta:Mathf.Lerp(this.m_SmoothedFrameSeconds,delta,1-Mathf.Exp(-delta/0.5f));}
+            this.UpdateMeasure();
+            double now=UnityEngine.Time.realtimeSinceStartupAsDouble;
+            if(now<this.m_NextUpdate){return;}
+            this.m_NextUpdate=now+0.1;
+            this.m_Ui.style.display=this.m_Director.UiHidden?DisplayStyle.None:DisplayStyle.Flex;
+            if(this.m_Director.AnyInputSeen&&this.m_Hint!=null){this.m_Hint.style.display=DisplayStyle.None;}
+            SolarSystemClock clock=this.m_Director.Clock;
+            this.m_Time.text=clock.Utc.ToString("yyyy-MM-dd  HH:mm:ss 'UTC'",CultureInfo.InvariantCulture);
+            this.m_Scale.text=SolarSystemStrings.Format("time.scale",ScaleText(clock.ScaleLabel));
+            this.m_PauseButton.text=SolarSystemStrings.Get(clock.Paused?"time.play":"time.pause");
+            this.m_TextureButton.text=SolarSystemStrings.Format("toggle.texture",SolarSystemStrings.Get(TextureLevelIds[this.m_Director.TextureQuality]));
+            SolarSystemCameraController camera=this.m_Director.CameraController;
+            double altitude=camera.SurfaceAltitude(camera.Position,this.m_Director,out SolarBody nearest);
+            string mode=camera.CurrentMode switch{
+                SolarSystemCameraController.Mode.Follow=>SolarSystemStrings.Format("mode.follow",SolarSystemStrings.BodyName(camera.Target)),
+                SolarSystemCameraController.Mode.Travel=>SolarSystemStrings.Format("mode.travel",SolarSystemStrings.BodyName(camera.Target)),
+                _=>SolarSystemStrings.Get("mode.free"),
+            };
+            this.m_Status.text=mode+"\n"+SolarSystemStrings.Format("status.nearest",SolarSystemStrings.BodyName(nearest),FormatDistance(altitude))+"\n"
+                +SolarSystemStrings.Format("status.speed",FormatDistance(camera.LastSpeed))+"\n"
+                +SolarSystemStrings.Format("status.sunlight",SolarSystemStrings.BodyName(this.m_Director.Lighting.Target),
+                    (this.m_Director.Lighting.TargetDistance/PlanetEphemeris.AstronomicalUnitMeters).ToString("0.000",CultureInfo.InvariantCulture));
+            this.m_Fps.text=this.m_SmoothedFrameSeconds>0?SolarSystemStrings.Format("status.fps",(1/this.m_SmoothedFrameSeconds).ToString("0.0",CultureInfo.InvariantCulture),(this.m_SmoothedFrameSeconds*1000).ToString("0.0",CultureInfo.InvariantCulture)):"";
+            this.m_Warning.text=clock.RangeLimited?SolarSystemStrings.Get("warn.range")
+                :Omni.BatchRendering.OmniForwardLightingNotice.IsActive?Omni.BatchRendering.OmniForwardLightingNotice.Text(SolarSystemStrings.Language==SolarLanguage.Japanese):"";
+            this.RefreshBodyButtons();
+            this.UpdateScene();
+            this.UpdateTreeLayout();
+            this.UpdatePanel(now);
+            this.UpdateTech();
+        }
+
+        /// <summary>時間倍率の表示（"-" は逆行の印）。</summary>
+        public static string ScaleText(string label){
+            bool reverse=label.StartsWith("-",StringComparison.Ordinal);
+            string key="scale."+(reverse?label.Substring(1):label);
+            return (reverse?"-":"")+(SolarSystemStrings.Contains(key)?SolarSystemStrings.Get(key):label);
+        }
+
+        private void UpdatePanel(double now){
+            SolarBody? selected=this.m_Director.SelectedBody;
+            SolarMinorBodySystem minor=this.m_Director.MinorBodies;
+            if(!selected.HasValue&&minor!=null&&minor.Selected>=0){this.UpdateMinorPanel(now,minor);return;}
+            if(!selected.HasValue){this.m_Panel.style.display=DisplayStyle.None;return;}
+            this.m_Panel.style.display=DisplayStyle.Flex;
+            this.m_ApproachButton.style.display=selected.Value!=SolarBody.Sun&&this.m_Director.LoadedTextureWidth(selected.Value)>0?DisplayStyle.Flex:DisplayStyle.None;
+            if(now<this.m_NextPanelUpdate){return;}
+            this.m_NextPanelUpdate=now+0.25;
+            SolarBody body=selected.Value;
+            SolarBodyInfo info=SolarSystemBodyInfo.Compute(body,this.m_Director.Clock.TtSeconds,SolarSystemSimulation.MoonMassFractionFromCatalog());
+            this.m_PanelTitle.text=SolarSystemStrings.BodyName(body);
+            this.m_PanelKind.text=SolarSystemStrings.Get(body==SolarBody.Sun?"panel.kind.star":SolarBodies.IsSatellite(body)?"panel.kind.moon":SolarBodies.IsDwarf(body)?"panel.kind.dwarf":"panel.kind.planet");
+            this.m_PanelRows.Clear();
+            this.AddRow("panel.mass",SolarSystemStrings.Format("unit.kg",info.MassKg.ToString("0.000e+0",CultureInfo.InvariantCulture)));
+            this.AddRow("panel.radius",FormatKilometres(info.MeanRadiusMeters));
+            this.AddRow("panel.density",SolarSystemStrings.Format("unit.density",(info.DensityKgPerM3/1000).ToString("0.00",CultureInfo.InvariantCulture)));
+            this.AddRow("panel.gravity",SolarSystemStrings.Format("unit.gravity",info.SurfaceGravity.ToString("0.00",CultureInfo.InvariantCulture)));
+            this.AddRow("panel.escape",SolarSystemStrings.Format("unit.kms",(info.EscapeVelocity/1000).ToString("0.00",CultureInfo.InvariantCulture)));
+            string rotation=FormatDays(info.RotationPeriodDays);
+            this.AddRow("panel.rotation",info.Retrograde?SolarSystemStrings.Format("panel.rotation.retrograde",rotation):rotation);
+            if(info.HasOrbit){
+                this.AddRow("panel.orbit",SolarSystemStrings.Format("panel.orbit.line",FormatDistance(info.SemiMajorAxisMeters),info.Eccentricity.ToString("0.0000",CultureInfo.InvariantCulture),
+                    info.InclinationDegrees.ToString("0.0",CultureInfo.InvariantCulture),FormatDays(info.OrbitalPeriodDays)));
+                this.AddRow("panel.orbit.plane",SolarSystemStrings.Get(info.ReferencePlaneKey));
+                this.AddRow(info.OrbitCenter==SolarBody.Sun?"panel.distance.sun":"panel.distance.parent",FormatDistance(info.DistanceToCenterMeters),
+                    info.OrbitCenter==SolarBody.Sun?null:SolarSystemStrings.BodyName(info.OrbitCenter));
+                this.AddRow("panel.speed",SolarSystemStrings.Format("unit.kms",(info.SpeedMetersPerSecond/1000).ToString("0.00",CultureInfo.InvariantCulture)));
+            }
+            this.AddRow("panel.model",SolarSystemStrings.Get(info.ModelKey));
+            string error=SolarSystemStrings.Get("panel.error.none");
+            if(!double.IsNaN(info.ErrorKm)){
+                error=double.IsNaN(info.ErrorArcsec)?SolarSystemStrings.Format("panel.error.km",info.ErrorKm.ToString("#,0",CultureInfo.InvariantCulture))
+                    :SolarSystemStrings.Format("panel.error.angle",info.ErrorArcsec.ToString("0.#",CultureInfo.InvariantCulture),info.ErrorKm.ToString("#,0",CultureInfo.InvariantCulture));
+            }
+            this.AddRow("panel.error",error);
+        }
+
+        /// <summary>小天体の種類の文言 ID（添字は SolarMinorBodyKind）。</summary>
+        private static readonly string[] MinorKindIds={"panel.kind.minor.0","panel.kind.minor.1","panel.kind.minor.2","panel.kind.minor.3",
+            "panel.kind.minor.4","panel.kind.minor.5","panel.kind.minor.6","panel.kind.minor.7"};
+
+        /// <summary>小天体（全衛星・準惑星・小惑星・TNO）の情報。物理量は表にあるものだけで、位置は概算（要素と誤差の説明つき）。</summary>
+        private void UpdateMinorPanel(double now,SolarMinorBodySystem minor){
+            this.m_Panel.style.display=DisplayStyle.Flex;
+            this.m_ApproachButton.style.display=DisplayStyle.None;
+            if(now<this.m_NextPanelUpdate){return;}
+            this.m_NextPanelUpdate=now+0.25;
+            SolarMinorBodyTable.Row row=minor.Table[minor.Selected];
+            double t=this.m_Director.Clock.TtSeconds;
+            this.m_PanelTitle.text=row.Name;
+            this.m_PanelKind.text=SolarSystemStrings.Get(MinorKindIds[Math.Min((int)row.Kind,MinorKindIds.Length-1)]);
+            this.m_PanelRows.Clear();
+            string radius=FormatKilometres(row.Radius);
+            this.AddRow("panel.radius",row.HasEstimatedRadius?SolarSystemStrings.Format("panel.estimated",radius):radius);
+            if(row.AbsoluteMagnitude<90){this.AddRow("panel.magnitude",row.AbsoluteMagnitude.ToString("0.0#",CultureInfo.InvariantCulture));}
+            double period=2*Math.PI/row.MeanMotion/86400;
+            this.AddRow("panel.orbit",SolarSystemStrings.Format("panel.orbit.line",FormatDistance(row.SemiMajorAxis),row.Eccentricity.ToString("0.0000",CultureInfo.InvariantCulture),
+                (row.Inclination*180/Math.PI).ToString("0.0",CultureInfo.InvariantCulture),FormatDays(period)));
+            Double3 position=minor.HeliocentricPosition(minor.Selected,t);
+            if(row.IsMoon){
+                Double3 local=SolarMinorBodyTable.Position(row,t);
+                string parent=row.Parent<SolarMinorBodyTable.MinorParentBase?SolarSystemStrings.BodyName((SolarBody)row.Parent):minor.Table[row.Parent-SolarMinorBodyTable.MinorParentBase].Name;
+                this.AddRow("panel.distance.parent",FormatDistance(local.Length),parent);
+            }else{
+                this.AddRow("panel.distance.sun",FormatDistance(position.Length));
+            }
+            this.AddRow("panel.distance.camera",FormatDistance((position-SolarSystemMath.Read(this.m_Director.CameraController.Position)).Length));
+            this.AddRow("panel.model",SolarSystemStrings.Get(row.IsMoon?"model.minorMoon":"model.minorBody"));
+            this.AddRow("panel.error",SolarSystemStrings.Get(row.IsMoon?"panel.error.minorMoon":"panel.error.minorBody"));
+        }
+
+        private void AddRow(string labelId,string value,string labelArgument=null){
+            VisualElement row=new VisualElement{pickingMode=PickingMode.Ignore};row.style.flexDirection=FlexDirection.Row;row.style.marginTop=2;
+            Label label=Text(labelArgument!=null?SolarSystemStrings.Format(labelId,labelArgument):SolarSystemStrings.Get(labelId),12);
+            label.style.width=120;label.style.color=new Color(0.62f,0.72f,0.78f);label.style.whiteSpace=WhiteSpace.Normal;
+            Label text=Text(value,12);text.style.whiteSpace=WhiteSpace.Normal;text.style.flexShrink=1;text.style.width=224;
+            row.Add(label);row.Add(text);this.m_PanelRows.Add(row);
+        }
+
+        private void UpdateTech(){
+            bool show=this.m_Director.TechVisible;
+            this.m_Tech.style.display=show?DisplayStyle.Flex:DisplayStyle.None;
+            if(!show){return;}
+            double distance=SolarSystemMath.Difference(this.m_Director.CameraController.Position,this.m_Director.Position(SolarBody.Sun)).Length;
+            // float32 のカメラ座標の刻み（太陽原点、半ユニット）: 2^(floor(log2 d) − 23) の半分。
+            double spacing=distance>0?Math.Pow(2,Math.Floor(Math.Log(distance,2))-23):0;
+            string brg=Omni.BatchRendering.RadialSceneBatchRendererService.BackendState.ToString()+" ("+Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount+")";
+            this.m_TechText.text=SolarSystemStrings.Format("tech.float32",FormatDistance(spacing/2))+"\n"
+                +SolarSystemStrings.Format("tech.logical","1.26e-29 m")+"\n"
+                +SolarSystemStrings.Format("tech.sunDistance",FormatDistance(distance))+"\n"
+                +SolarSystemStrings.Format("tech.brg",brg)+"\n"
+                +SolarSystemStrings.Format("tech.frame",(this.m_SmoothedFrameSeconds*1000).ToString("0.0",CultureInfo.InvariantCulture));
+        }
+
+        private void LateUpdate(){
+            if(this.m_Director==null||!this.m_Director.Started||this.m_LabelLayer==null||this.m_Root==null||this.m_Root.panel==null){return;}
+            this.UpdatePointerOverUi();
+            this.UpdateOrbits();
+            bool show=this.m_Director.LabelsVisible;
+            this.m_LabelLayer.style.display=show?DisplayStyle.Flex:DisplayStyle.None;
+            if(!show){return;}
+            Camera camera=this.m_Director.RenderCamera;
+            if(camera==null){return;}
+            SolarSystemLabelProjection.Project(this.m_Director.CameraController.Position,this.m_Director.CameraController.Rotation,
+                camera.fieldOfView,camera.pixelWidth,camera.pixelHeight,this.m_Director,this.m_Placements);
+            Rect pixelRect=camera.pixelRect;
+            foreach(SolarBody body in SolarBodies.All){
+                int i=(int)body;
+                SolarSystemLabelPlacement placement=this.m_Placements[i];
+                VisualElement marker=this.m_Markers[i];Label name=this.m_Names[i];
+                if(!placement.Visible||(SolarBodies.IsSatellite(body)&&!this.SatelliteLabelVisible(body))){marker.style.display=DisplayStyle.None;name.style.display=DisplayStyle.None;continue;}
+                Vector2 screen=new Vector2(placement.X+pixelRect.x,placement.Y+(Screen.height-pixelRect.yMax));
+                Vector2 panel=RuntimePanelUtils.ScreenToPanel(this.m_Root.panel,screen);
+                bool large=placement.RadiusPixels>MarkerHideRadiusPixels;
+                marker.style.display=large?DisplayStyle.None:DisplayStyle.Flex;
+                marker.style.left=panel.x-5;marker.style.top=panel.y-5;
+                name.style.display=DisplayStyle.Flex;
+                float offset=large?Mathf.Min(placement.RadiusPixels,Screen.height)+8:9;
+                name.style.left=panel.x+(large?-24:9);name.style.top=panel.y-(large?offset+16:offset+2);
+            }
+            this.UpdateMinorLabels(camera,pixelRect);
+        }
+
+        /// <summary>名前を出す小天体のラベル（惑星の名前より控えめな色）。画面の外・カメラの後ろ・大きさ比較の間は出しません。</summary>
+        private void UpdateMinorLabels(Camera camera,Rect pixelRect){
+            SolarMinorBodySystem minor=this.m_Director.MinorBodies;
+            bool available=minor!=null&&minor.Table!=null&&!this.m_Director.CompareActive&&this.m_Director.MinorBodiesVisible;
+            if(available&&!this.m_MinorRowsResolved){
+                for(int i=0;i<MinorLabelEntries.Length;i++){this.m_MinorRows[i]=minor.Find(MinorLabelEntries[i].name);}
+                this.m_MinorRowsResolved=true;
+            }
+            for(int i=0;i<MinorLabelEntries.Length;i++){
+                VisualElement marker=this.m_MinorMarkers[i];Label label=this.m_MinorNames[i];
+                bool shown=false;
+                if(available&&this.m_MinorRows[i]>=0&&minor.TryScreenPoint(this.m_MinorRows[i],this.m_Director.CameraController.Position,this.m_Director.CameraController.Rotation,
+                    camera.fieldOfView,camera.pixelWidth,camera.pixelHeight,out double x,out double y)){
+                    Vector2 screen=new Vector2((float)x+pixelRect.x,(float)y+(Screen.height-pixelRect.yMax));
+                    Vector2 panel=RuntimePanelUtils.ScreenToPanel(this.m_Root.panel,screen);
+                    marker.style.left=panel.x-3;marker.style.top=panel.y-3;
+                    label.style.left=panel.x+7;label.style.top=panel.y-9;
+                    shown=true;
+                }
+                marker.style.display=shown?DisplayStyle.Flex:DisplayStyle.None;label.style.display=shown?DisplayStyle.Flex:DisplayStyle.None;
+            }
+        }
+
+        /// <summary>ポインタが UI（パネル・ボタン）の上にあるかを Director へ伝えます（視点操作・クリック・ホイールを止める）。</summary>
+        private void UpdatePointerOverUi(){
+            Mouse mouse=Mouse.current;
+            if(mouse==null){this.m_Director.PointerOverUi=false;return;}
+            Vector2 position=mouse.position.ReadValue();
+            Vector2 panelPosition=RuntimePanelUtils.ScreenToPanel(this.m_Root.panel,new Vector2(position.x,Screen.height-position.y));
+            VisualElement picked=this.m_Root.panel.Pick(panelPosition);
+            this.m_Director.PointerOverUi=!this.m_Director.UiHidden&&picked!=null&&picked!=this.m_Root;
+        }
+
+        /// <summary>
+        /// 衛星のラベルとマーカーは、親から <see cref="SatelliteLabelMinimumSeparationPixels"/> 以上離れたとき、
+        /// または惑星系（親・その衛星）を追従・移動しているときだけ出します。
+        /// </summary>
+        private bool SatelliteLabelVisible(SolarBody body){
+            SolarBody parent=SolarBodies.Parent(body);
+            SolarSystemCameraController camera=this.m_Director.CameraController;
+            if(camera.CurrentMode!=SolarSystemCameraController.Mode.Free){
+                SolarBody target=camera.Target;
+                if(target==parent||target==body||(SolarBodies.IsSatellite(target)&&SolarBodies.Parent(target)==parent)){return true;}
+            }
+            SolarSystemLabelPlacement child=this.m_Placements[(int)body],owner=this.m_Placements[(int)parent];
+            if(!owner.Visible){return true;}
+            return Mathf.Sqrt((child.X-owner.X)*(child.X-owner.X)+(child.Y-owner.Y)*(child.Y-owner.Y))>=SatelliteLabelMinimumSeparationPixels;
+        }
+
+        private void UpdateOrbits(){
+            bool show=this.m_Director.OrbitsVisible&&!this.m_Director.CompareActive;
+            this.m_OrbitLayer.style.display=show?DisplayStyle.Flex:DisplayStyle.None;
+            Camera camera=this.m_Director.RenderCamera;
+            if(!show||camera==null){return;}
+            double tt=this.m_Director.Clock.TtSeconds;
+            foreach(SolarBody body in SolarBodies.All){
+                List<Vector2> line=this.m_OrbitLines[(int)body];
+                if(body==SolarBody.Sun){line.Clear();continue;}
+                SolarBody center=SolarBodies.IsSatellite(body)?SolarBodies.Parent(body):SolarBody.Sun;
+                OrbitEllipse orbit=SolarSystemEphemeris.Orbit(body,tt);
+                if(SolarBodies.IsSatellite(body)){
+                    // 軌道の見かけの半径が小さいと親の円板の中に潰れるので描かない。
+                    double distanceToParent=SolarSystemMath.Difference(this.m_Director.Position(center),this.m_Director.CameraController.Position).Length;
+                    double tanHalf=Math.Tan(camera.fieldOfView*Math.PI/360.0);
+                    double radiusPixels=orbit.SemiMajorAxis/Math.Max(distanceToParent,1)/tanHalf*camera.pixelHeight*0.5;
+                    if(!(radiusPixels>=SatelliteOrbitMinimumRadiusPixels)){line.Clear();continue;}
+                }
+                SolarSystemOrbitProjection.Project(this.m_Director.CameraController.Position,this.m_Director.CameraController.Rotation,
+                    camera.fieldOfView,camera.pixelWidth,camera.pixelHeight,this.m_Director,this.m_Director.Position(center),orbit,line);
+            }
+            // 画素 → パネル座標はアフィンなので、2 点の変換から係数を求めて全点に使います。
+            Rect pixelRect=camera.pixelRect;
+            Vector2 origin=RuntimePanelUtils.ScreenToPanel(this.m_Root.panel,new Vector2(pixelRect.x,Screen.height-pixelRect.yMax));
+            Vector2 unit=RuntimePanelUtils.ScreenToPanel(this.m_Root.panel,new Vector2(pixelRect.x+1000,Screen.height-pixelRect.yMax+1000))-origin;
+            this.m_PixelToPanelScale=unit/1000f;this.m_PixelToPanelOrigin=origin;
+            this.m_OrbitLayer.MarkDirtyRepaint();
+        }
+
+        private Vector2 m_PixelToPanelScale=Vector2.one,m_PixelToPanelOrigin;
+
+        private void DrawOrbits(MeshGenerationContext context){
+            Painter2D painter=context.painter2D;
+            painter.lineWidth=1.2f;painter.lineJoin=LineJoin.Round;
+            foreach(SolarBody body in SolarBodies.All){
+                List<Vector2> line=this.m_OrbitLines[(int)body];
+                if(line==null||line.Count<2){continue;}
+                painter.strokeColor=SolarBodies.IsSatellite(body)?MoonOrbitColor:OrbitColor;
+                painter.BeginPath();
+                bool open=false;
+                foreach(Vector2 point in line){
+                    if(float.IsNaN(point.x)){open=false;continue;}
+                    Vector2 panel=this.m_PixelToPanelOrigin+Vector2.Scale(point,this.m_PixelToPanelScale);
+                    if(open){painter.LineTo(panel);}else{painter.MoveTo(panel);open=true;}
+                }
+                painter.Stroke();
+            }
+        }
+
+        /// <summary>
+        /// 主なボタンの中心の位置（Game の描画領域の左上を原点とする画素）。実入力の検証（Tools/Invoke-SolarSystemEditorInput.ps1）が、
+        /// 状態で変わるボタンの行の位置を知るために使います。形式: "screen=<幅>x<高さ> <名前>=<x>,<y> ..."。まだ配置されていないボタンは出しません。
+        /// </summary>
+        public string DescribeButtons(){
+            Camera camera=this.m_Director!=null?this.m_Director.RenderCamera:null;
+            if(this.m_Root==null||this.m_Root.panel==null||camera==null){return "";}
+            Rect pixelRect=camera.pixelRect;
+            Vector2 origin=RuntimePanelUtils.ScreenToPanel(this.m_Root.panel,new Vector2(pixelRect.x,Screen.height-pixelRect.yMax));
+            Vector2 unit=RuntimePanelUtils.ScreenToPanel(this.m_Root.panel,new Vector2(pixelRect.x+1000,Screen.height-pixelRect.yMax+1000))-origin;
+            Vector2 scale=unit/1000f;
+            var text=new System.Text.StringBuilder(FormattableString.Invariant($"screen={Screen.width}x{Screen.height}"));
+            var entries=new List<KeyValuePair<string,Button>>(this.m_NamedButtons);
+            entries.Add(new KeyValuePair<string,Button>("mars",this.m_BodyButtons[(int)SolarBody.Mars]));
+            entries.Add(new KeyValuePair<string,Button>("earth",this.m_BodyButtons[(int)SolarBody.Earth]));
+            foreach(KeyValuePair<string,Button> entry in entries){
+                Button button=entry.Value;
+                if(button==null||float.IsNaN(button.worldBound.center.x)||button.worldBound.width<=0){continue;}
+                Vector2 center=button.worldBound.center;
+                text.Append(FormattableString.Invariant($" {entry.Key}={(center.x-origin.x)/scale.x:0},{(center.y-origin.y)/scale.y:0}"));
+            }
+            return text.ToString();
+        }
+
+        /// <summary>計測の線と結果。天体の位置・カメラは毎フレーム動くので、線は毎フレーム投影し直します。</summary>
+        private void UpdateMeasure(){
+            if(this.m_MeasurePanel==null){return;}
+            bool active=this.m_Director.MeasureActive;
+            this.m_MeasurePanel.style.display=active?DisplayStyle.Flex:DisplayStyle.None;
+            this.m_MeasureLine=false;
+            if(active){
+                this.m_MeasureTitle.text=SolarSystemStrings.Get("measure.title");
+                SolarBody? a=this.m_Director.MeasureA,b=this.m_Director.MeasureB;
+                string text;
+                if(!a.HasValue){text=SolarSystemStrings.Get("measure.pickFirst");}
+                else if(!b.HasValue){text=SolarSystemStrings.BodyName(a.Value)+"\n"+SolarSystemStrings.Get("measure.pickSecond");}
+                else{
+                    SolarMeasurement m=SolarSystemMeasure.Compute(this.m_Director,a.Value,b.Value);
+                    text=SolarSystemStrings.Format("measure.between",SolarSystemStrings.BodyName(a.Value),SolarSystemStrings.BodyName(b.Value))+"\n"
+                        +SolarSystemStrings.Get("measure.center")+"  "+FormatMeasureDistance(m.CenterDistanceMeters)+"\n"
+                        +SolarSystemStrings.Get("measure.surface")+"  "+FormatMeasureDistance(m.SurfaceDistanceMeters)+"\n"
+                        +SolarSystemStrings.Get("measure.light")+"  "+FormatLightTime(m.LightSeconds);
+                    Camera camera=this.m_Director.RenderCamera;
+                    if(camera!=null&&SolarSystemMeasure.ProjectSegment(this.m_Director.CameraController.Position,this.m_Director.CameraController.Rotation,
+                        camera.fieldOfView,camera.pixelWidth,camera.pixelHeight,this.m_Director,a.Value,b.Value,out Vector2 start,out Vector2 end)){
+                        Rect pixelRect=camera.pixelRect;
+                        Vector2 origin=RuntimePanelUtils.ScreenToPanel(this.m_Root.panel,new Vector2(pixelRect.x,Screen.height-pixelRect.yMax));
+                        Vector2 unit=RuntimePanelUtils.ScreenToPanel(this.m_Root.panel,new Vector2(pixelRect.x+1000,Screen.height-pixelRect.yMax+1000))-origin;
+                        Vector2 scale=unit/1000f;
+                        this.m_MeasureStart=origin+Vector2.Scale(start,scale);this.m_MeasureEnd=origin+Vector2.Scale(end,scale);
+                        this.m_MeasureLine=true;
+                    }
+                }
+                this.m_MeasureText.text=text+"\n"+SolarSystemStrings.Get("measure.exit");
+            }
+            this.m_MeasureLayer.MarkDirtyRepaint();
+        }
+
+        private void DrawMeasure(MeshGenerationContext context){
+            if(!this.m_MeasureLine){return;}
+            Painter2D painter=context.painter2D;
+            painter.lineWidth=2f;painter.lineCap=LineCap.Round;painter.strokeColor=MeasureColor;
+            painter.BeginPath();painter.MoveTo(this.m_MeasureStart);painter.LineTo(this.m_MeasureEnd);painter.Stroke();
+            // 両端の目印（小さな円）。
+            foreach(Vector2 end in new[]{this.m_MeasureStart,this.m_MeasureEnd}){
+                painter.BeginPath();painter.Arc(end,5f,0f,360f);painter.Stroke();
+            }
+        }
+
+        /// <summary>計測の距離: km（桁区切り）、0.01 au 以上は au も添える。</summary>
+        public static string FormatMeasureDistance(double meters){
+            if(double.IsNaN(meters)||double.IsInfinity(meters)){return "--";}
+            string km=(meters/1000).ToString("#,0",CultureInfo.InvariantCulture)+" km";
+            if(Math.Abs(meters)>=0.01*PlanetEphemeris.AstronomicalUnitMeters){km+="  ("+(meters/PlanetEphemeris.AstronomicalUnitMeters).ToString("0.0000",CultureInfo.InvariantCulture)+" au)";}
+            return km;
+        }
+
+        /// <summary>光の到達時間（ミリ秒・秒・分・時間・日）を文言表の単位で表します。</summary>
+        public static string FormatLightTime(double seconds)=>SolarSystemMeasure.FormatLightTime(seconds,unit=>{
+            string id="unit.light"+unit;
+            // 数値を含む書式の {0} を除いた単位だけを取り出す。
+            return SolarSystemStrings.Get(id).Replace("{0}","").Trim();
+        });
+
+        public static string FormatDistance(double meters){
+            if(double.IsNaN(meters)||double.IsInfinity(meters)){return "--";}
+            double absolute=Math.Abs(meters);
+            if(absolute>=0.1*PlanetEphemeris.AstronomicalUnitMeters){return (meters/PlanetEphemeris.AstronomicalUnitMeters).ToString("0.000",CultureInfo.InvariantCulture)+" au";}
+            if(absolute>=1e6){return (meters/1000).ToString("#,0",CultureInfo.InvariantCulture)+" km";}
+            if(absolute>=1000){return (meters/1000).ToString("0.0",CultureInfo.InvariantCulture)+" km";}
+            return meters.ToString("0",CultureInfo.InvariantCulture)+" m";
+        }
+
+        public static string FormatKilometres(double meters)=>(meters/1000).ToString("#,0.#",CultureInfo.InvariantCulture)+" km";
+
+        /// <summary>日数を、1 日未満は時間、1 年以上は年で表します。</summary>
+        public static string FormatDays(double days){
+            if(double.IsNaN(days)||double.IsInfinity(days)){return "--";}
+            if(days<1){return (days*24).ToString("0.00",CultureInfo.InvariantCulture)+" h";}
+            if(days>=730){return (days/365.25).ToString("0.00",CultureInfo.InvariantCulture)+" yr";}
+            return SolarSystemStrings.Format("unit.day",days.ToString("0.00",CultureInfo.InvariantCulture));
+        }
+    }
+}

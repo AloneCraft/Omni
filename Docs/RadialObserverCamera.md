@@ -4,7 +4,7 @@
 
 ## 構成
 
-`Assets/Omni/Runtime/Observer/Prefabs/RadialObserverRig.prefab`（生成器 `RadialObserverRigBuilder` が正本。手編集しない）。シーンには `GameObject > Omni > Radial Observer Camera` で置く。
+`Assets/Omni/Core/Runtime/Observer/Prefabs/RadialObserverRig.prefab`（生成器 `RadialObserverRigBuilder` が正本。手編集しない）。シーンには `GameObject > Omni > Radial Observer Camera` で置く。
 
 ```text
 RadialObserverRig       RadialObserverRig（登録・仮想論理視点・枠取り・レイアウト）
@@ -24,15 +24,15 @@ RadialObserverRig       RadialObserverRig（登録・仮想論理視点・枠取
 
 - 観察 Camera に `RadialCamera` を付けない。付けると描画 Camera 自身が中心（Owner）になり、メインカメラの変形後の姿を見られない。ワープ元は `RadialGlobalWarpSourceRegistry.Register` で結び付ける。
 - Omni Manager の対数切替は、観察 Rig の枠 Camera へ `RadialCamera` を追加・有効化しない（`OmniCameraScanner.IsRadialSwitchTarget`）。`TerminalScene` のように `SceneMetaData` が Root 以外のシーン直下を非アクティブにするシーンでは、Rig は `SceneMetaData.Root` の子に置く。
-- Rig 配下に `Omni.Logical.Transform` を置かない（Cinemachine と同居できない。`OmniValidator`）。観察 Camera の論理 Eye は、登録時に渡す `SceneViewRenderContext`（Pivot＝ソースの論理位置 C、PhysicalPivot＝Rig 原点、`isComparisonMode:true`）から `C + (camera.position − rig.position)` として得る。Rig 自体は動かさない。
+- Rig 配下に `Omni.Logical.Transform` を置かない（Rig 配下は C を原点とする有限の描画空間で、論理座標を持たない）。`OmniValidator` が検出するのは、同じ GameObject に Logical Transform と Cinemachine の Brain／vcam が同居する場合だけ（Critical）で、Rig 配下のほかの位置は検出しない。観察 Camera の論理 Eye は、登録時に渡す `SceneViewRenderContext`（Pivot＝ソースの論理位置 C、PhysicalPivot＝Rig 原点、`isComparisonMode:true`）から `C + (camera.position − rig.position)` として得る。Rig 自体は動かさない。
 - 平行投影の Camera は使わない。Radial は平行投影では常に恒等になり、変形後の世界を見られない。固定角度の枠（Front／Right／Top／Iso）も透視で作る。
 - 観察枠の Virtual Camera は枠ごとの専用 `OutputChannel`（Channel01〜05）に置き、枠の Brain をそのチャンネルだけにする。有効化時点で存在する他の Brain からは、そのチャンネルを外す（無効化で戻す）。有効化より後に作られた Brain は対象外。
 - ソースの `RadialCamera` が無効・破棄・未発見の間は、Registry の登録を外し、全枠の Camera を無効にする（枠が消える）。
-- Rig は Play モードだけで動作する（`ExecuteAlways` を付けない）。
+- Rig は既定で Play モードだけで動作する。`RunInEditMode`（既定オフ）をオンにした Rig だけ、Edit モードでも登録と枠の表示を行う（`ExecuteAlways`。オフの Rig は Edit モードで登録せず、枠の Camera も変えない。Edit モードでオフへ戻すと登録を外して枠を消す）。Edit モードの更新は Editor の player loop が回るときだけなので、毎フレーム動かすには利用側で `EditorApplication.QueuePlayerLoopUpdate` を呼ぶ（CosmicScale のデモ）。
 
 ## 枠取り（遠距離・巨大スケール）
 
-変形後の世界は有限（`F(M·d)` は距離の対数に比例）。`RadialObserverFraming` は、対象の Logical 位置と C の差分を `RadialSettings.TryMap` で有限の描画座標へ落とし、C と全対象を含む境界球を求める。対象の半径は、動径方向の写像差と接線方向の見込みの大きい方で見積もる。対象が無いときは論理 Far（見える限界）まで枠取りする。カメラ距離は枠ごとの FOV・aspect から決め、log 空間で平滑化する。
+変形後の世界は有限（`F(M·d)` は距離の対数に比例）なので、枠は固定の距離で取る。`RadialObserverFraming.CreateFixedDistanceFrame` は、注視点を C（Rig 原点）に固定し、カメラ距離を `DistanceInScale × S`（`RadialObserverRig` の設定。既定 40、範囲 5〜200。S = `RadialSettings.RadialScale` = 1）とする。対象の位置や大きさは枠取りに使わない。境界球の半径は距離の 0.4 倍で、近遠クリップを決めるためだけに使う。距離の変化は `RadialObserverOrbit` が log 空間で平滑化する。FOV は Slot の値を使い、aspect は距離に影響しない。
 
 ## レイアウト
 

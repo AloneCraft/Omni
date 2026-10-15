@@ -1,0 +1,17 @@
+{
+    "name": "Omni.Saturn.Runtime",
+    "rootNamespace": "Omni.Saturn",
+    "references": [
+        "Omni.Celestial.Core",
+        "Radial.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

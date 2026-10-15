@@ -5,33 +5,36 @@
 ## 座標と有限値への変換
 
 - `Logical` の `Scalar`、`Position3`、`Quaternion` と `Transform` の raw 値が位置・姿勢の正本である。Unity `Transform` は有限な表示 Proxy であり、正本ではない。
+- `Scalar` は Q95.96 の固定小数点（192 bit、3 limb）である。範囲は ±3.96×10²⁸ m、分解能は 2^-96 m ≈ 1.26×10⁻²⁹ m。回転の成分（`RotationScalar`）は Q1.126（128 bit、2 limb）である。保存値は位置・長さを 3 limb、回転を 2 limb で書き、位置・長さの 2 limb（旧 Q95.32）は同じ数値として読む。単位型（`Duration` など）も `Scalar` と同じ 192 bit の raw を使い、小数部のビット数は型ごとに固定する。
 - 巨大な絶対座標や精度を要する値を早期に `float` へ狭小化しない。Logical 空間で差分を求め、カメラ基準へ正規化した描画・Proxy・GPU 境界でだけ有限値へ変換する。
+- `Logical` の演算の丸め・範囲外・失敗条件は、各 API の XML コメントが実装と一致していなければならない。食い違いを見つけたら、実装が正しい場合は挙動を変えずに XML を直し、呼び出し元が守る契約は `Omni.Logical.LogicalAssert`（`UNITY_ASSERTIONS` が定義された Editor と Development Build でだけ検査し、リリースでは呼び出しごと除去される）で検出する。検査は違反をアサーションログで知らせるだけで、例外を投げず、戻り値と制御フローを変えない（検査の有無で結果が変わらない）。`Logical` の数学のソースは、Unity の外の `Tools/LogicalMathCheck`（Unity の管理アセンブリを参照するが Unity のエンジンは無く、`UNITY_ASSERTIONS` を定義しない）でもそのままコンパイルできる状態を保つ。
 - Camera／View ごとの投影、Near、比較表示、キャッシュ状態は分離する。View A の処理後に View B を処理しても、A を再描画した結果は A 自身の状態だけから復元できる。
 - Standard と Radial の座標変換、深度、Culling、Shadow、Picking は同じ空間契約を満たす。ある描画経路だけが正しく見えることは、全経路の正しさを示さない。
 
 ## 描画と照明
 
 - Legacy Renderer、BRG、Terrain、VFX、Scene View、Game View、Player は、それぞれの責務を保ったまま同じ Logical／Radial 空間規約へ接続する。
-- 製品対応済みの URP Renderer は `Forward` と `Forward+` に限定する。`Deferred`、`Deferred+`、独自 Renderer は対応済みとして扱わず、Radial Camera を含む Player build では生成前に Fail Closed とする。この検証は、カメラが使う Renderer だけでなく、ビルド対象の品質レベルが参照する URP 資産の全 Renderer に及ぶ（URP は 1 つでも Deferred の Renderer があると、使わなくても全 Shader の GBuffer パスを Player に入れ、Shader variant のコンパイルを増やすため。`OmniForwardRenderingPathValidator.TryValidateBuildTargetRenderers`）。2D Rendererは、RadialCameraのカメラが使うPlayer buildをFail Closedとする（URPの2D ShaderはRadial変換の対象外で、Radial版もアダプターも持たない。別カメラで描いて合成する）。同じ検証は、ビルド対象のURP資産のRenderer一覧に`Assets/Development`のRendererが入っていることも拒否する（開発用サンプルが製品のURP資産を書き換えると、URPが全Rendererの和でShader variantを残し、ビルドが大きく長くなり、variantの上限も超えるため。`OmniForwardRenderingPathValidator.DescribeDevelopmentRenderers`）。
+- 製品対応済みの URP Renderer は `Forward` と `Forward+` に限定する。`Deferred`、`Deferred+`、独自 Renderer は対応済みとして扱わず、Radial Camera を含む Player build では生成前に Fail Closed とする。この検証は、カメラが使う Renderer だけでなく、ビルド対象の品質レベルが参照する URP 資産の全 Renderer に及ぶ（URP は 1 つでも Deferred の Renderer があると、使わなくても全 Shader の GBuffer パスを Player に入れ、Shader variant のコンパイルを増やすため。`OmniForwardRenderingPathValidator.TryValidateBuildTargetRenderers`）。2D Rendererは、RadialCameraのカメラが使うPlayer buildをFail Closedとする（URPの2D ShaderはRadial変換の対象外で、Radial版もアダプターも持たない。別カメラで描いて合成する）。同じ検証は、ビルド対象のURP資産のRenderer一覧に`Assets/Omni/Development`のRendererが入っていることも拒否する（開発用サンプルが製品のURP資産を書き換えると、URPが全Rendererの和でShader variantを残し、ビルドが大きく長くなり、variantの上限も超えるため。`OmniForwardRenderingPathValidator.DescribeDevelopmentRenderers`）。
 - Physical Lighting Data を正しく注入できない Lit 経路は Fail Closed とする。根拠のない照明結果を表示してはならない。
 - Radial の写像、深度（`SV_Depth`）、Physical Lighting Data は、品質レベルやビルド対象によって変えない。品質は利用者の URP 資産と Quality Settings が持ち、Omni は品質プロファイルも品質の keyword も持たない（`ShaderVariantPolicy.md` の「品質・能力・内容の分担」）。
 - Radial の Shader は Shader Model 4.5（OpenGL ES 3.1 相当）を必要とする。RadialCamera を含む Player build は、Shader Model 4.5 未満の Graphics API（WebGL 2、OpenGL ES 3.0、macOS の OpenGL）を含むとき、Web で WebGPU だけになっていないとき、0.1 で対応外のモバイル（Android、iOS、tvOS、visionOS）のときに Fail Closed とする（`OmniBuildTargetCapabilityValidator`）。Player には Material を URP 原本へ戻す仕組みが無いので、実行時に Radial を止めても表示は直らない。
 - Omni 0.1 は DOTS／Entities Graphics の描画を対数レンダリングの対象にしない。SubScene や Entities Graphics の描画 Entity を検出したら、対数切替と Player Build（RadialCamera と SubScene の併用）を変更前に Fail Closed とする。対応は ver0.2 で扱う（`CurrentWork.md` の RENDER-EG-001、RENDER-SRPB-001）。
-- Radial 対応 URP Lit の Base／Normal／Lightmap UV は、mapped clip-W ではなく物理 clip-W に基づく透視補間を維持する。`OctaveStep` の変更で同一物理面の模様が滑ってはならず、Forward と Alpha／DepthNormals の UV 規約も一致させる。Decal Projector の投影 UV は別経路として検証する。
+- Radial 対応 URP Lit の Base／Normal／Lightmap UV は、mapped clip-W ではなく物理 clip-W に基づく透視補間を維持する。View Scale M の変更で同一物理面の模様が滑ってはならず、Forward と Alpha／DepthNormals の UV 規約も一致させる。Decal Projector の投影 UV は別経路として検証する。
 - Scene BRG の Light Probe 補間は表示用world座標ではなく、Probeが焼かれた有限空間の物理点を使う。通常world空間と焼成空間が一致するSceneへ不要な変換を追加せず、別空間を明示するRootは `OmniLightProbeSpaceRequirement` と `OmniLightProbeSpace` の一致をPlayer Build前にFail Closedで検証する。
 - 焼成 Reflection Probe（Baked、Dynamic Objects なしの Custom）には Reflection Probe Static の Renderer だけを写し、影も static な caster だけから作る。Scene BRG も、焼成する Probe の位置に置かれた Reflection Camera の Camera view と、その描画中の Light view では Reflection Probe Static の resident だけを描く。Realtime／Dynamic Objects ありの Probe と Play 中は全 resident を写す。
 - Legacy backend は Unity 標準の Light Probe 補間のままで、`OmniLightProbeSpace` による焼成空間への写像を行わない。表示 Root を移動した Scene では Light Probe で照らす物体の照明が変わるため、Reflection Probe は製品の Scene BRG backend で焼く。
 - URP APV の焼成座標と表示座標が異なるRootは、公式 `ProbeVolumesOptions.worldOffset` によって平行移動だけを対応付ける。Rootと焼成Rootの回転・scaleが異なる場合、または同時に複数の有効なAPV対応がある場合は適用せず、明示した `OmniAdaptiveProbeVolumeSpaceRequirement` をPlayer Build前に検証する。Volumeの共有Profile assetは変更しない。
 - 通常 URP の Screen Space Ambient Occlusion は post-warp depth／normal を物理 view depth として解釈するため、Radial Cameraへ未補正の標準SSAOを適用しない。生成済みRadial対応SSAOを接続する際は、共有resourceだけでなく実行中Featureのshader cacheとAAO PassのMaterialまで一致を検証する。未知のURP内部形状や別所有者のshaderは書き換えずFail Closedとする。Terminalの特定Camera／backendでの成功を、Scene View、Player、他の尺度・描画経路の受入へ一般化しない。
+- 通常 URP の Screen Space Shadows Renderer Feature は、深度からワールド位置を復元して物理座標のシャドウマップを引くため、Radial の深度では影が黙って消える。Feature が持つ Shader の参照（Renderer 資産の保存済み参照）を、生成した Radial 対応版へ差し替えて接続し、接続しない有効な Feature がある Radial の Player ビルドは Fail Closed にする。URP 側の形（Shader の置換の目印、Feature の型と field）が違えば何も書かずに止める。別の所有者の Shader は上書きしない。版ごとの懸念事項は [URPUpgrade/UrpVersionNotes.md](URPUpgrade/UrpVersionNotes.md)。
 - URP の共有 Camera MotionVectors Shader には Omni 対応 Shader を設定し、Camera packet の有無で Standard と Radial を分岐する。Camera ごとに共有 Shader 参照を書き換えない。XR 用 Camera MotionVectors は別リソースであり、現時点の対応範囲へ含めない。
 - 標準 Mesh（Lit／SimpleLit／BakedLit／Unlit）、標準 Particle、SpeedTree 7／8、Terrain surface、Spatial Mapping は、それぞれ専用 rewrite または sidecar の深度・物理照明契約を通す。手書き inline URP Lit を頂点ワープだけで成功扱いにしない。
 - Terrain の tree/detail foliage は Terrain surface と別の配置・所有経路であるため、Shader 変換だけで対応済みとみなさない。
 - Near の論理条件、Unity projection の clip plane、CPU culling 条件は別の責務である。[LogicalNearClip仕様](LogicalNearClip仕様.md) を正本とする。
-- View Scaleの入力MはCameraに設定されたNearとLogical Nearから求め、描画スコープで同期したhardware nearを再入力しない。OctaveStepを変えても入力Mは不変で、CPU設定・GPU packet・安全なprojection nearは同じ写像から導出する。
+- View Scaleの入力MはCameraに設定されたNearとLogical Nearから求め、描画スコープで同期したhardware nearを再入力しない。CPU設定・GPU packet・安全なprojection nearは同じ写像（S = 1 固定）から導出する。
 - 自己中心Radial（Scene Viewの主観、Game View）では、写像が視線方向を保つため、安全域内の画像はStandardと同一画面でなければならない（位置・遮蔽・照明・影・Lightmap）。安全域外はStandardで表示できないため、Radial描画だけで表示する。
-- Scene Viewの補助描画（安全域の面・辺）は、同じRepaintでシーン描画が実際に使ったcamera packet（写像中心、eye marker、曲線とM）と深度補間の規約だけから座標系を作る。設定元RadialCameraから曲線や視点を組み直さない。packetが得られない回は描かない。通常編集は境界線だけを表示し、シーンを覆う塗りつぶし面はScene View単位の明示設定でのみ表示する。
-- Renderer収集外の描画経路も独自のcamera packet writerを追加せず、`RadialGlobalRenderSystem`のCamera別packetへ要件登録する。Shader globalの必要性、Scene Viewへ実ジオメトリを提出する事実、BRG用camera-relative instance dataは別の要件として合成し、一方の存在から他方を推論しない。
-- 有効化した安全域の面は、安全域内の物体表面の色を変えず、ベイク・Probe・照明の入力にも入らない。視線が箱へ入る側の面は描かない。境界面のGPU診断は実行中だけ面を有効化し、完了時に元のScene View設定へ復元する。
+- Scene Viewの補助描画（安全域の面・辺）は、同じRepaintでシーン描画が実際に使ったcamera packet（写像中心、eye marker、曲線とM）と深度補間の規約だけから座標系を作る。設定元RadialCameraから曲線や視点を組み直さない。packetが得られない回は描かない。面のラスタのクリップは、隅を含むfarまで広げた専用の投影（`_BoundaryClipVP`）で行い、シーンのfarやfar/near比の契約に依存させない。深度（SV_Depth）だけはシーンと同じ確定投影（`_BoundaryVP`）で出す。通常編集は境界線だけを表示し、シーンを覆う塗りつぶし面はScene View単位の明示設定でのみ表示する。
+- Renderer収集外の描画経路も独自のcamera packet writerを追加せず、`RadialGlobalRenderSystem`のCamera別packetへ要件登録する。Omniの外のパッケージは公開入口`ExternalDrawPaths.Register`を使い、BRG用camera-relative instance dataは要求できない。Shader globalの必要性、Scene Viewへ実ジオメトリを提出する事実、BRG用camera-relative instance dataは別の要件として合成し、一方の存在から他方を推論しない。
+- 有効化した安全域の面は、ベイク・Probe・照明の入力にはならない。視線が箱へ入る側の面も描き、外側から見たとき境界の物体に半透明の色を乗せる（面より奥にある物体には色が乗り、面より手前の物体には乗らない。安全域の内側の物体の表面にも色が乗る）。境界面のGPU診断は実行中だけ面を有効化し、完了時に元のScene View設定へ復元する。
 
 ## Picking と入力
 
@@ -40,6 +43,7 @@
 - ホバー輪郭は選択を書き換えず、対象単体だけを描いたIDマスクの外形をGPUで合成する（手前の遮蔽物は輪郭に影響しない）。静止中の再描画では有効なScene View単位マスクを再利用し、画面全体のマスクをCPUへ読み戻さない。
 - MMBパンは開始時の表面点、視点、投影、ポインター位置から毎回絶対計算する。透視では開始時の表面奥行き、正投影では投影サイズに空間移動量を従わせ、物体のLogical配置を変更しない。
 - 実入力を検証する前に、UI Toolkit Overlay、Toolbar、他の Panel が入力点を覆っていないことを確認する。
+- 実入力の検証で、入力の後に Unity が受けた期待どおりの入力イベントが 0 件なら、その観測は `Unavailable`（`InputNotDelivered`）である。記録は入力を消費も変更もしない。観測の間に他の自動化の要求やテスト実行があった記録は、届いた入力の証拠にしない。
 - ユーザー操作の回帰確認は、直接 API 呼出し、`Selection.activeGameObject` の設定、内部状態の書換えで代替しない。該当する OS／Editor／Player 入力経路を使う。
 - Editorの選択状態はUnityのグローバルSelectionを正本とする。Entity選択は`EntitySelectionProxy`を維持し、選択用GameObjectや展示物専用のCPU Pickingへ置き換えない。AdapterはLogicalナビゲーション、標準Hierarchy表示、輪郭所有権だけを補完し、対象の生存確認に失敗した場合はFail Closedする。
 - 選択輪郭は選択全体に対して単一の所有経路を使う。Omniが完全に扱えるGameObject／Componentだけはカスタム輪郭、Entity Proxy・非GameObject・混合選択はUnity標準輪郭とし、両方を同時に描かない。Unity標準輪郭の元のユーザー設定を強制的に有効化しない。
@@ -49,6 +53,7 @@
 - BRG の状態は Camera GameObject ではなく Camera Component Entity ID ごとに扱う。backend generation と culling sequence を組にして評価する。
 - Scene BRG の group-level bounds は Camera 依存の頂点変形を通すための有限な view 近傍 Proxy とし、宇宙全体を包む固定 Bounds を使わない。実 instance の可視性は culling callback で判定し、Directional Shadow の caster 範囲を巨大な Bounds で汚染しない。
 - Unity は BRG の描画命令を Camera の Culling Mask で絞らない。Scene BRG の culling callback が、batch の layer を `cullingLayerMask` と照合して外す（`RadialSceneBatchBackend.IsLayerExcluded`）。
+- Forward（Forward+ ではない）の Camera では、Unity 標準カリングへ渡す Renderer Bounds に非ワープ（物理）の範囲も和集合で含める（`RadialGlobalRenderSystem.ResolveIncludeUnwarpedCullingVolume`）。Forward の追加ライトは、Unity が Bounds とライトの範囲の重なりで決める物体ごとの一覧で渡るため、ワープ後の Bounds だけだと物理位置のライトと重ならず一覧が空になり、追加ライトが当たらない（RENDER-FWD-LIGHT-001）。シェーダー側で一覧を迂回する案（`_AdditionalLightsCount.x` は物体ごとの上限で可視ライト数ではなく、配列の使われていない部分に古いライトが残る）は採らない。
 - URP Forward（Forward+ ではない）は追加ライトを物体ごとの一覧で渡し、BRG の物体はそれを読めない。Forward の Renderer で描く Game／Scene View の Camera がある間は Scene BRG を使わず Legacy で描く（Fail Closed。`RadialSceneBatchRendererService` の Forward 判定、描画直前にも確認する）。Legacy の Radial は保守 Bounds を使うので、Forward の物体ごとの Reflection Probe と Light Probe の選択は標準とずれる。Radial で標準と同じ照明を求める Scene は Forward+ の Renderer を使う。
 - Renderer 抑止、BRG 所有、visible packet、GPU 画像は別の観測点である。画像比較の前に対象が実際に描画されていることを確認する。
 - キャッシュの正本、version stamp、lease、resident slot と generation、復元条件は [OmniRenderCacheCoherencyArchitecture](Plans/OmniRenderCacheCoherencyArchitecture.md) を正本とする。
@@ -57,9 +62,14 @@
 
 - Shader、Material、VFX、Shader Graph の生成物は生成元、manifest、変換規約から再生成できる状態を維持する。生成済み資産だけを先に直さない。
 - 再生成後も GUID、Scene／Material 参照、RenderQueue、Keywords、Pass、Properties を保持する。変換経路と命名は [RadialGenerator](RadialGenerator.md) を正本とする。
+- 生成元から再生成できるもの（Radial 変換の出力、録画・動画、package sample の取り込み、ログ、テスト結果、ビルド出力）は git で管理せず、`.gitignore` に入れる。
+- 例外として管理するのは次のものに限る。(1) 追跡中の Scene、Prefab、設定、配布物から GUID で参照されるもの（生成器は既存の `.meta` が無いと GUID を保てない）。(2) 実行時や Player ビルドに必須で、自動生成の工程が無いもの。(3) 再生成が重い、または環境に依存するもの（ライトのベイクなど）。
+- 現在の例外は `Assets/Omni/Core/Generated/StandardUrp`、`Assets/Omni/Core/Verification/Generated`、`Assets/Omni/Development/Verification/Generated`、`Assets/Omni/Experimental/DotsRadial/Generated`、EarthToMoon のカメラの Timeline ベイク（`Timeline/*PoseBake.asset`）である。自動生成と GUID 固定の工程ができたものから、追跡を外す。例外の生成物は、生成元の変更と同時に再生成してコミットする（値の形式だけを変換で済ませない。変換した値は生成器の出力と一致しない）。
+- EarthToMoon の乗り物のベイク（`Timeline/JourneyRides.asset`・`LunarGateRides.asset`、2026-10-09 から）は追跡せず、`.meta` も管理しない。GUID はコードの定数（`EarthToMoonRideBakeAssets`）が正本で、Editor が無いときに固定 GUID で作り直す（起動・ドメイン再読み込みの後、`EarthToMoonSceneBuilder.Build()` と `EarthToMoonPlayerBuilder` の前、Player ビルドの前処理）。同じ生成器から作るカメラのベイクと揃っていなければならない。
 - URP 更新で include、関数、Pass、resource フィールドの anchor が変わった場合は、部分変換を継続せず生成または build を失敗させる。対象 Unity／URP 版で sidecar、Camera MotionVectors resource、Shader compile、Forward／Forward+ の回帰を再確認してから対応版とする。
 
 - Editor の検査・変換は、URP がすでに描画したかどうかで結果を変えない。SubShader の Pass やタグは `Material`／`Shader.passCount` からではなく、URP 用 SubShader から読む（`OmniUrpSubshader`）。`Shader.globalRenderPipeline` は URP が初めて描画するまで空で、そのあいだ Material は代替 SubShader を見るため、起動直後の自動処理、batchmode、CI で判定が変わる。
+- 本体の置き場所に依存しない。本体は開発プロジェクトでは `Assets/Omni/Core`、利用者のプロジェクトでは UPM の `Packages/com.omni.rendering`（Core。Samples は別パッケージ `com.omni.rendering.samples`）に置かれ、デモは別配布のプロジェクト（`Omni.Demo-<version>.zip`）の `Assets/Samples/Omni/<version>/Demos` に置かれる。本体の C# とシェーダーに `Assets/Omni/Core/...` を直書きしない（C# は `OmniProductPaths`、シェーダーの include は相対パス、生成するシェーダーの include は `OmniProductPaths.Combine`）。本体はデモに依存しない（依存は配布の書き出しが止める）。
 - 配布物（`OmniDistributionPackageBuilder` の製品 root）は、外部から取り込んだ資産（Unity 公式サンプル、package の `Samples~` や Templates の複製、TMP Essentials など）を含まない。package の資産は GUID で参照し、複製しない（例外はライセンス表記付きの Radial fork）。依存の閉包は配布物・package・組込み資源で閉じ、配布ビルダーが書き出しの前に検査して、違反があれば止まる。
 
 ## Reload と状態復元
@@ -68,6 +78,22 @@
 - 一時的な表示切替や Still Capture から戻るときは、必要な `SetActive` を先に完了し、最後に親から子の順で Logical raw 値を復元する。見た目だけでは精度の復元を証明できない。
 - 収束しない更新を無期限待機や再試行で隠さない。有限の更新で成立しない場合は、原因を可観測な失敗として扱う。
 
+## 観測の有効性
+
+- 撮影・テスト・計測の結果は `Passed`、`Failed`、`Unavailable` の 3 値である。`Unavailable` は観測そのものが無効だったことを表し、合格でも不合格でもない非成功である。外部ランナーの終了コードは 0／1／2。
+- 前提（読み込まれている Scene の集合、Play・コンパイル・更新・他のテスト実行、Editor の前面、遮蔽、観測窓の前進、実行されたテストの件数と名前、対象画素、対照、実入力の到達）が崩れた観測は、計測が合格でも `Passed` にしない。前提が満たされたときだけ、計測の合否が `Passed`／`Failed` になる。
+- `Unavailable` にするには、前提が崩れたことの観測された証拠（理由）が要る。証拠の無い不合格を、原因が製品以外に見えるという推測だけで `Unavailable` にしない（例: 撮り直しても画像が baseline と違うだけでは遮蔽と見なさない。遮蔽物（baseline と同じ位置に写る静止したものも、その撮影だけに現れたものも）は、その外にも広がる変化の理由にしない。ある測定の領域の遮蔽を、遮られていない別の測定の不合格の理由にしない。撮影が 1 枚も無い終了で、遮蔽を理由にしない。Scene View がある状態で論理の視点を読めない、段の fixture の対象（Moon、RadialCamera）を解決できないなど、製品や fixture の経路の失敗を前提の崩れにしない）。
+- 観測の後始末（Editor の状態の復元）の失敗と、前提を評価できなかった終了は、観測の外の基盤の失敗なので、前提が崩れていても `Failed` にする（崩れた前提の理由は併記する）。前提の報告として読めないもの（理由の無い `Unavailable`、理由のある `Passed`）は成功側へ倒さない。
+- 撮影や表示の状態を読む前に、対象の View の描画が設定の後に進んでいることを前提にする。進まないまま読んだ画像や状態は `Unavailable`。BRG の経路で描画が進んだのに BRG の culling が進まなかったことと、BRG が有効にならないことは製品の失敗で、前提の崩れではない（`Failed`）。
+- 比較型の観測で、比較の参照（期待画像）の対象画素が 0 または背景だけなら `Unavailable`。実際の画像だけで対象が背景になった（描画されない）のは計測の結果なので `Failed`。対象が見えること自体を検査する観測では、画素 0 は `Failed`。
+- テスト実行は独立した観測の集まりとして扱う。実行されたテストに不合格があれば、他に無効の理由があっても `Failed`（理由は併記する）。
+- `Unavailable` を自動再試行で `Passed` に変えない。同じ Run ID の中で再実行しない。
+- 独立した複数の観測の集計は、`Failed` が 1 件でもあれば `Failed`、無ければ `Unavailable` が 1 件でもあれば `Unavailable`、全件 `Passed` のときだけ `Passed`。0 件の集計は `Unavailable`。
+- 判定の正本は `Omni.Editor.Diagnostics.OmniObservationPreconditions`（入力が値だけの純粋関数）である。
+
 ## 変更時の確認
 
 仕様、実装状態、検証済みの事実は別の情報種別である。コードに存在するだけの挙動を承認済み仕様へ昇格させず、過去の実行記録を現在の検証結果として扱わない。証拠の種類と Gate の選び方は [Verification](Verification.md) を参照する。
+
+- Unity のコンパイル成功を `isCompiling == false` や `scriptCompilationFailed == false` だけで判定しない。変更後の最新の `Tundra build success` が、最新の `error CS` より後に記録されていることを確認する。
+- 代表 Scene や一部 Shader の成功を、全 Shader、全 Camera、全投影、全 Player 構成の成功と混同しない。検証範囲の外は「未検証」と明示する。

@@ -21,7 +21,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: ConcreteWall_02_Mat
-  m_Shader: {fileID: 4800000, guid: de63d0f55e2a4524f8b16cfb10945afa, type: 3}
+  m_Shader: {fileID: 4800000, guid: 933532a4fcc9baf4fa0491de14d08ed7, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
@@ -121,6 +121,14 @@ Material:
     - _OcclusionStrength: 0
     - _Parallax: 0.005
     - _QueueOffset: 0
+    - _RadialGlobal_EyeRelativeExponent: 0
+    - _RadialGlobal_LabelVisible: 1
+    - _RadialGlobal_LinearRadius: 10
+    - _RadialGlobal_Log2ViewScale: 0
+    - _RadialGlobal_Mode: 2
+    - _RadialGlobal_RadialScale: 1
+    - _RadialGlobal_UseRadialTransform: 0
+    - _RadialGlobal_UseRigidAnchor: 0
     - _ReceiveShadows: 1
     - _ScreenSpaceReflections: 1
     - _ScreenSpaceReflectionsContributeTransparent: 1
@@ -137,6 +145,18 @@ Material:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
     - _Color: {r: 1, g: 1, b: 1, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
+    - _RadialGlobal_EyeRelative: {r: 0, g: 0, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformBasisRow0: {r: 1, g: 0, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformBasisRow1: {r: 0, g: 1, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformBasisRow2: {r: 0, g: 0, b: 1, a: 0}
+    - _RadialGlobal_RadialTransformExponents: {r: 0, g: 0, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformNormalRow0: {r: 1, g: 0, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformNormalRow1: {r: 0, g: 1, b: 0, a: 0}
+    - _RadialGlobal_RadialTransformNormalRow2: {r: 0, g: 0, b: 1, a: 0}
+    - _RadialGlobal_RadialTransformRelative: {r: 0, g: 0, b: 0, a: 0}
+    - _RadialGlobal_ViewRow0: {r: 1, g: 0, b: 0, a: 0}
+    - _RadialGlobal_ViewRow1: {r: 0, g: 1, b: 0, a: 0}
+    - _RadialGlobal_ViewRow2: {r: 0, g: 0, b: -1, a: 0}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

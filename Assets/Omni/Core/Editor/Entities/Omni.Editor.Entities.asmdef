@@ -1,0 +1,31 @@
+{
+  "name": "Omni.Editor.Entities",
+  "rootNamespace": "Omni.Editor.Entities",
+  "references": [
+    "Omni.Converter",
+    "Omni.Editor",
+    "Unity.Collections",
+    "Unity.Entities",
+    "Unity.Entities.Graphics",
+    "Unity.Scenes"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "OMNI_ENTITIES_GRAPHICS"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.entities.graphics",
+      "expression": "1.0.0",
+      "define": "OMNI_ENTITIES_GRAPHICS"
+    }
+  ],
+  "noEngineReferences": false
+}

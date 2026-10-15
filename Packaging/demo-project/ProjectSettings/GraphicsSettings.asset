@@ -1,0 +1,15 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!30 &1
+GraphicsSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 16
+  m_VideoShadersIncludeMode: 2
+  m_CustomRenderPipeline: {fileID: 11400000, guid: 5586623a08a6049459a7f90f1655dc19, type: 2}
+  m_TransparencySortMode: 0
+  m_TransparencySortAxis: {x: 0, y: 0, z: 1}
+  m_DefaultRenderingPath: 1
+  m_DefaultMobileRenderingPath: 1
+  m_BrgStripping: 2
+  m_LightsUseLinearIntensity: 1
+  m_LightsUseColorTemperature: 1

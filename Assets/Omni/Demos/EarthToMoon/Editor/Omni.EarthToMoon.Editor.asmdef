@@ -1,0 +1,33 @@
+{
+    "name": "Omni.EarthToMoon.Editor",
+    "rootNamespace": "Omni.EarthToMoon.Editor",
+    "references": [
+        "Omni.EarthToMoon.Runtime",
+        "Radial.Runtime",
+        "Omni.Sequencer.Runtime",
+        "Omni.Celestial.Core",
+        "Omni.PlanetSurface.Runtime",
+        "Omni.Experimental.VirtualGeometry.Editor",
+        "Omni.Experimental.VirtualGeometry.Runtime",
+        "Omni.BatchRendering.Runtime",
+        "Omni.Editor",
+        "Unity.Timeline",
+        "Unity.Timeline.Editor",
+        "UnityEditor.TestRunner",
+        "UnityEngine.TestRunner",
+        "Unity.Mathematics",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
