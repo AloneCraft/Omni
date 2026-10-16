@@ -774,9 +774,9 @@ namespace Omni.Verification.Tests
         [TestCase(RenderingRegressionRenderingMode.ForwardPlus, false, false)]
         [TestCase(RenderingRegressionRenderingMode.Forward, true, false)]
         [TestCase(RenderingRegressionRenderingMode.ForwardPlus, true, false)]
-        [TestCase(RenderingRegressionRenderingMode.Forward, false, true)]
+        // Forward では Scene BRG を使わず Legacy へ戻す（Fail Closed、Docs/OmniUniversalInvariants.md）。
+        // Forward の BRG 行は、その遮断を検査する別の試験で扱う。
         [TestCase(RenderingRegressionRenderingMode.ForwardPlus, false, true)]
-        [TestCase(RenderingRegressionRenderingMode.Forward, true, true)]
         [TestCase(RenderingRegressionRenderingMode.ForwardPlus, true, true)]
         public void SurfaceChecker_RemainsFixedAcrossOctaveSteps(
             RenderingRegressionRenderingMode mode, bool terminalOffset, bool brg)
@@ -914,8 +914,9 @@ namespace Omni.Verification.Tests
                 Camera camera = Find<Camera>(scene, DecalVerificationSceneBuilder.CameraName);
                 Renderer receiver = Find<Renderer>(scene, DecalVerificationSceneBuilder.ReceiverName);
                 Find<DecalProjector>(scene, DecalVerificationSceneBuilder.ProjectorName).enabled = false;
+                // Scene BRG の明示再構築は Forward+ で検査する（Forward では Fail Closed で BRG を使わない）。
                 Assert.That(RenderingRegressionRendererModeSelector.TrySelect(camera,
-                    RenderingRegressionRenderingMode.Forward, out string reason), Is.True, reason);
+                    RenderingRegressionRenderingMode.ForwardPlus, out string reason), Is.True, reason);
                 camera.enabled = true;
                 RadialCamera radial = camera.GetComponent<RadialCamera>();
                 radial.SetViewScale(1f / (1f));
@@ -1197,9 +1198,8 @@ namespace Omni.Verification.Tests
         [TestCase(RenderingRegressionRenderingMode.ForwardPlus, false, false)]
         [TestCase(RenderingRegressionRenderingMode.Forward, true, false)]
         [TestCase(RenderingRegressionRenderingMode.ForwardPlus, true, false)]
-        [TestCase(RenderingRegressionRenderingMode.Forward, false, true)]
+        // Forward の BRG 行は、Fail Closed の遮断を検査する別の試験で扱う（上の注記と同じ）。
         [TestCase(RenderingRegressionRenderingMode.ForwardPlus, false, true)]
-        [TestCase(RenderingRegressionRenderingMode.Forward, true, true)]
         [TestCase(RenderingRegressionRenderingMode.ForwardPlus, true, true)]
         public void SurfaceInputs_RemainFixedAcrossOctaveSteps(
             RenderingRegressionRenderingMode mode, bool terminalOffset, bool brg)
@@ -1493,9 +1493,8 @@ namespace Omni.Verification.Tests
         [TestCase(RenderingRegressionRenderingMode.ForwardPlus, false, false)]
         [TestCase(RenderingRegressionRenderingMode.Forward, true, false)]
         [TestCase(RenderingRegressionRenderingMode.ForwardPlus, true, false)]
-        [TestCase(RenderingRegressionRenderingMode.Forward, false, true)]
+        // Forward の BRG 行は、Fail Closed の遮断を検査する別の試験で扱う（上の注記と同じ）。
         [TestCase(RenderingRegressionRenderingMode.ForwardPlus, false, true)]
-        [TestCase(RenderingRegressionRenderingMode.Forward, true, true)]
         [TestCase(RenderingRegressionRenderingMode.ForwardPlus, true, true)]
         public void Checker_RemainsAttachedWhenOctaveStepChanges(
             RenderingRegressionRenderingMode mode, bool terminalOffset, bool brg)
