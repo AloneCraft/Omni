@@ -149,10 +149,12 @@ namespace Omni.Logical
                 body,
                 "基準カメラへの一回同期はScene View姿勢の明示置換なので、" +
                 "次Repaintの比較基準から外す必要があります。");
+            // 位置だけの追従は、目の位置が動いたフレームだけ比較基準から外します。
+            // 静止中に毎フレーム外すと、無入力の安定性判定が常に「前フレームなし」で飛ばされます。
             StringAssert.Contains(
-                "NotifyEditingViewReplaced(sceneView, \"Follow Source Camera\")",
+                "if (syncRotation || !state.Pivot.Equals(previousPivot))",
                 body,
-                "位置か角度だけの同期もScene View姿勢の明示置換なので、比較基準から外す必要があります。");
+                "位置か角度だけの同期は、動いたフレームだけ比較基準から外す必要があります。");
         }
 
         [Test]
