@@ -25,6 +25,9 @@ namespace Omni.Asteria{
         /// 節の標識灯（基材のシェーダーが、|UV0.y| = 半幅 − 150 m・節の両端に描く 80 m の発光の点）。梁の上に同じ位置で置き、発光は UV0 で決まるので、梁が基材の標識灯を覆っても消えない。
         /// </summary>
         public const float LampInset=150f,LampSize=80f,LampHeight=6f;
+        /// <summary>斜材の桁の再帰の深さ（0 は 1 本の角柱、1 は弦材とジグザグの斜材、2 は斜材もさらに桁）と、その寸法（弦材の中心の半幅は斜材の幅の半分）。</summary>
+        public const int GirderDepth=1;
+        public static readonly AsteriaMechanicalGirder.Dimensions GirderDimensions=new AsteriaMechanicalGirder.Dimensions(BraceWidth*0.5f,30f,20f,1000f);
 
         public enum MemberKind{Rail,Rib,Post,Brace,WallBrace,Lamp}
 
@@ -109,7 +112,11 @@ namespace Omni.Asteria{
         public static Mesh Build(string name,double width,double thickness,double bay,double centerX,int chords){
             var kit=new AsteriaMeshKit();
             foreach(Member m in Plan(width,thickness,bay,centerX,chords)){
-                kit.UvOverride=m.Uv;
+                // 標識灯だけは基材の模様と同じ UV0 を一定に使い（発光は UV0 で決まる）、Tag は 0。
+                // ほかの部材は面の上の長さの UV0 を持ち、機械の細部（Tag 1。シェーダーが鋲と目地の法線を揺らし、基材の弦材の塗りは使わない）として描く。
+                bool lamp=m.Kind==MemberKind.Lamp;
+                kit.UvOverride=lamp?m.Uv:(Vector2?)null;
+                kit.Tag=lamp?0f:1f;
                 switch(m.Kind){
                     case MemberKind.Rail:
                         // 基材に接する面（上面の部材は下向き、下面の部材は上向き）は作らない。ただし外側の弦材は基材の側面より外へ張り出す（断面が 300 m で中心が側面の上）ので、
@@ -133,9 +140,10 @@ namespace Omni.Asteria{
                         kit.Beam(m.Center,m.Size,m.Center.z>0?Vector3.back:Vector3.forward,AsteriaPart.Structure);
                         break;
                     case MemberKind.Brace:{
+                        // 斜材は機械の桁（弦材 2 本とジグザグの斜材。斜材はさらに桁、再帰の深さ GirderDepth）。桁の面（局所の Y が面の法線）の中で、長さに直交する向きへ弦材を開く。
                         kit.MaxEdge=RailMaxEdge;
-                        float w=m.Size.x*0.5f,h=m.Size.y*0.5f;
-                        kit.Prism(new[]{new Vector2(-w,-h),new Vector2(w,-h),new Vector2(w,h),new Vector2(-w,h)},m.From,m.To,AsteriaPart.Structure);
+                        Vector3 across=Vector3.Cross(m.To-m.From,Vector3.up);
+                        AsteriaMechanicalGirder.Build(kit,m.From,m.To,across,GirderDepth,GirderDimensions,AsteriaPart.Structure);
                         break;
                     }
                     case MemberKind.WallBrace:{

@@ -79,6 +79,65 @@ namespace Omni.Asteria.Tests{
             }
         }
 
+        /// <summary>
+        /// 機械の細部（Tag 1）と標識灯（Tag 0）が、頂点の UV1.y で区別される。標識灯は基材の模様の UV0 を一定に持ち、機械の細部は面の上の長さを持つ。
+        /// </summary>
+        [Test]
+        public void MechanicalMembersAndLampsAreTaggedApart(){
+            Mesh mesh=AsteriaRingDetailModel.Build("test",this.ring.Width,this.ring.Thickness,this.bay,AsteriaRingDetailModel.CenterX(this.bay,0),this.model.Chords);
+            try{
+                var parts=new List<Vector2>();
+                mesh.GetUVs(1,parts);
+                int mechanical=0,lamp=0;
+                foreach(Vector2 p in parts){
+                    Assert.That(p.y==0f||p.y==1f,Is.True,"Tag は 0 か 1");
+                    if(p.y>0.5f){mechanical++;}else{lamp++;}
+                }
+                Assert.That(mechanical,Is.GreaterThan(lamp),"機械の細部のほうが多い");
+                Assert.That(lamp,Is.GreaterThan(0),"標識灯はある");
+            }finally{UnityEngine.Object.DestroyImmediate(mesh);}
+        }
+
+        /// <summary>
+        /// 接線は UV0.x の向き（長さ方向）で、符号つきの従線（cross(法線, 接線) × w）が UV0.y の向きを指す。機械の細部の法線の揺らし方がこれに頼る。
+        /// 箱の端の蓋（多角形）は UV の向きを持たないので、その三角形は数えない（大半の三角形で一致すること）。
+        /// </summary>
+        [Test]
+        public void TangentsFollowTheUvDirections(){
+            Mesh mesh=AsteriaRingDetailModel.Build("test",this.ring.Width,this.ring.Thickness,this.bay,AsteriaRingDetailModel.CenterX(this.bay,0),this.model.Chords);
+            try{
+                Vector3[] v=mesh.vertices;Vector3[] n=mesh.normals;Vector4[] t=mesh.tangents;int[] idx=mesh.triangles;
+                var uv=new List<Vector2>();
+                mesh.GetUVs(0,uv);
+                Assert.That(t.Length,Is.EqualTo(v.Length),"すべての頂点に接線がある");
+                int checkedTriangles=0,consistent=0;
+                for(int i=0;i<idx.Length;i+=3){
+                    int a=idx[i],b=idx[i+1],c=idx[i+2];
+                    Vector2 duv1=uv[b]-uv[a],duv2=uv[c]-uv[a];
+                    float det=duv1.x*duv2.y-duv2.x*duv1.y;
+                    if(Mathf.Abs(det)<1e-4f){continue;}
+                    Vector3 e1=v[b]-v[a],e2=v[c]-v[a];
+                    Vector3 dpdu=(e1*duv2.y-e2*duv1.y)/det;
+                    Vector3 dpdv=(e2*duv1.x-e1*duv2.x)/det;
+                    if(dpdu.sqrMagnitude<1e-9f||dpdv.sqrMagnitude<1e-9f){continue;}
+                    checkedTriangles++;
+                    Vector3 normal=(n[a]+n[b]+n[c]).normalized;
+                    Vector3 tangent=new Vector3(t[a].x,t[a].y,t[a].z);
+                    Vector3 bitangent=Vector3.Cross(normal,tangent)*t[a].w;
+                    bool alongU=Vector3.Dot(tangent.normalized,dpdu.normalized)>0.95f;
+                    bool alongV=Vector3.Dot(bitangent.normalized,dpdv.normalized)>0.95f;
+                    if(alongU&&alongV){consistent++;}
+                }
+                TestContext.WriteLine($"接線と UV の向きが一致した三角形 {consistent} / {checkedTriangles}");
+                Assert.That(checkedTriangles,Is.GreaterThan(1000));
+                Assert.That((float)consistent/checkedTriangles,Is.GreaterThan(0.9f),"大半の三角形で、接線と従線が UV の向きに一致する");
+                for(int k=0;k<v.Length;k++){
+                    Assert.That(Mathf.Abs(Vector3.Dot(new Vector3(t[k].x,t[k].y,t[k].z),n[k])),Is.LessThan(1e-3f),"接線は面の上");
+                    Assert.That(Mathf.Abs(t[k].w),Is.EqualTo(1f).Within(1e-6f),"符号は ±1");
+                }
+            }finally{UnityEngine.Object.DestroyImmediate(mesh);}
+        }
+
         [Test]
         public void MeshStaysInsideTheTileBoxAndWithinTheTriangleBudget(){
             Mesh mesh=AsteriaRingDetailModel.Build("test",this.ring.Width,this.ring.Thickness,this.bay,AsteriaRingDetailModel.CenterX(this.bay,0),this.model.Chords);
@@ -94,7 +153,8 @@ namespace Omni.Asteria.Tests{
                 Assert.That(b.max.z,Is.LessThanOrEqualTo(halfW+AsteriaRingDetailModel.RailWidth*0.5f+1e-2f));
                 Assert.That(b.min.z,Is.GreaterThanOrEqualTo(-halfW-AsteriaRingDetailModel.RailWidth*0.5f-1e-2f));
                 int triangles=(int)(mesh.GetIndexCount(0)/3);
-                Assert.That(triangles,Is.InRange(500,6000),"区画あたりの三角形の予算");
+                // 斜材は深さ 1 の桁（弦材 2 本とジグザグの斜材）。桁のぶん、角柱だけの斜材より約 3,300 三角形増える。
+                Assert.That(triangles,Is.InRange(500,8000),"区画あたりの三角形の予算");
                 Assert.That(mesh.vertexCount,Is.LessThan(20000));
             }finally{UnityEngine.Object.DestroyImmediate(mesh);}
         }

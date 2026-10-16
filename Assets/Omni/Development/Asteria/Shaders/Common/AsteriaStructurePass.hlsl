@@ -32,6 +32,7 @@ struct AsteriaStructureAttributes
     float2 uv         : TEXCOORD0;
     float2 part       : TEXCOORD1;
     float4 extra      : TEXCOORD2;
+    float4 tangent    : TANGENT;
 };
 
 struct AsteriaStructureVaryings
@@ -43,6 +44,8 @@ struct AsteriaStructureVaryings
     float2 uv         : TEXCOORD2;
     float2 part       : TEXCOORD3;
     float4 extra      : TEXCOORD4;
+    // 接線（xyz）と符号（w）。機械の細部（UV0.y の Tag が 1）の法線の揺らし方に使う。
+    float4 tangentWS  : TEXCOORD5;
 };
 
 AsteriaStructureVaryings AsteriaStructureVertex(AsteriaStructureAttributes input)
@@ -66,6 +69,15 @@ AsteriaStructureVaryings AsteriaStructureVertex(AsteriaStructureAttributes input
         output.positionCS = AsteriaInvariantObjectClip(positionOS);
         output.normalWS = TransformObjectToWorldNormal(input.normalOS);
     }
+    // 接線: 長さが 0 のメッシュ（接線を持たない頂点）は 0 のまま。法線と同じ空間へ、向きとして変換する。
+    float3 tangentOS = input.tangent.xyz;
+    if (dot(tangentOS, tangentOS) > 0.25)
+    {
+        output.tangentWS.xyz = OmniRadialUsesLogicalTransform()
+            ? OmniRadialObjectToLogicalDirection(tangentOS)
+            : TransformObjectToWorldDir(tangentOS);
+        output.tangentWS.w = input.tangent.w;
+    }
     output.positionOS = AsteriaInvariantDepthPosition(positionOS);
     output.uv = input.uv;
     output.part = input.part;
@@ -76,6 +88,7 @@ AsteriaStructureVaryings AsteriaStructureVertex(AsteriaStructureAttributes input
 #if defined(ASTERIA_PASS_FORWARD)
 #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaLighting.hlsl"
 #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaCityPlan.hlsl"
+#include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaMechanicalDetail.hlsl"
 
 uint AsteriaStructurePcg(uint v)
 {
@@ -128,6 +141,19 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     float roughness = 0.5;
     float3 l = normalize(_AsteriaSunDirection.xyz);
     float3 n = normalize(input.normalWS);
+    // 機械の細部（UV0.y の Tag が 1 の部材）: 接線の向きに、鋲と目地の法線を揺らす（画像を使わない）。接線を持たないメッシュは揺らさない。
+    bool mechanical = _AsteriaStructure.x < 0.5 && input.part.y > 0.5;
+    float mechanicalTone = 1.0;
+    float mechanicalGroove = 0.0;
+    if (mechanical && dot(input.tangentWS.xyz, input.tangentWS.xyz) > 0.25)
+    {
+        float3 tangentDir = normalize(input.tangentWS.xyz - n * dot(n, input.tangentWS.xyz));
+        float3 bitangentDir = cross(n, tangentDir) * input.tangentWS.w;
+        AsteriaMechanicalSample detail = AsteriaMechanicalSurface(uv, footprint);
+        n = normalize(n - detail.slope.x * tangentDir - detail.slope.y * bitangentDir);
+        mechanicalTone = detail.tone;
+        mechanicalGroove = detail.groove;
+    }
     float facing = saturate(dot(n, l));
     float4 extra = input.extra;
     // 地面近くの暗さ（1 で暗くしない）、鏡のように映す面の割合（mirror）と正面の反射率（mirrorF0）と映った光の色（ガラス・金・水）、名所の照らし上げ
@@ -139,7 +165,15 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     float flood = 0.0;
     float exhaustPlume = 0.0;
     float3 groundLights = 0.0;
-    if (_AsteriaStructure.x < 0.5)
+    if (_AsteriaStructure.x < 0.5 && mechanical)
+    {
+        // 機械の部材（Tag 1）: 鋼の色むら（パネルごと）と目地の陰。基材の弦材の塗りは使わない（部材の位置が本物の弦材になるため）。
+        albedo = _AsteriaStructureColor.rgb * mechanicalTone * (1.0 - 0.45 * mechanicalGroove);
+        specular = 0.45;
+        roughness = 0.42;
+        facing = 0.4 + 0.6 * abs(dot(n, l));
+    }
+    else if (_AsteriaStructure.x < 0.5)
     {
         // トラス: 6 本の弦材（明るい）の間は抜けていて暗く見え、区切りの節は太い。
         float chords = AsteriaLineCoverage(uv.y + halfWidth, _AsteriaStructure.z / 5.0, 300.0, footprint);

@@ -49,6 +49,8 @@ namespace Omni.Asteria{
         private readonly List<Vector2> uvs=new();
         private readonly List<Vector2> parts=new();
         private readonly List<Vector4> extras=new();
+        // 接線（xyz は UV0.x（長さ方向）の向き、w は UV0.y（幅方向）への符号）。機械の表面の法線に使う（Asteria の構造シェーダーの TANGENT）。
+        private readonly List<Vector4> tangents=new();
         private readonly List<int> triangles=new();
 
         /// <summary>面の分割の最大の辺の長さ（m）。</summary>
@@ -72,13 +74,18 @@ namespace Omni.Asteria{
             float lu=Mathf.Max(Vector3.Distance(a,b),Vector3.Distance(d,c)),lv=Mathf.Max(Vector3.Distance(a,d),Vector3.Distance(b,c));
             int nu=Mathf.Max(1,Mathf.CeilToInt(lu/this.MaxEdge)),nv=Mathf.Max(1,Mathf.CeilToInt(lv/this.MaxEdge));
             Vector3 normal=outward.normalized;
+            // 接線は UV0.x の向き（a→b）。符号は、接線と法線の外積が UV0.y の向き（a→d）と同じなら +1（機械の法線の向きに使う）
+            Vector3 uDirection=b-a;
+            uDirection=uDirection.sqrMagnitude>1e-12f?uDirection.normalized:Vector3.right;
+            float tangentSign=Vector3.Dot(Vector3.Cross(normal,uDirection),d-a)>=0f?1f:-1f;
+            Vector4 tangent=new Vector4(uDirection.x,uDirection.y,uDirection.z,tangentSign);
             int start=this.vertices.Count;
             for(int j=0;j<=nv;j++){
                 float fv=(float)j/nv;
                 for(int i=0;i<=nu;i++){
                     float fu=(float)i/nu;
                     Vector3 p=Vector3.Lerp(Vector3.Lerp(a,b,fu),Vector3.Lerp(d,c,fu),fv);
-                    this.Add(p,normal,new Vector2(fu*lu,fv*lv),part);
+                    this.Add(p,normal,new Vector2(fu*lu,fv*lv),part,tangent);
                 }
             }
             for(int j=0;j<nv;j++){
@@ -113,7 +120,9 @@ namespace Omni.Asteria{
         public void Polygon(IReadOnlyList<Vector3> points,Vector3 outward,AsteriaPart part){
             Vector3 normal=outward.normalized;
             int start=this.vertices.Count;
-            foreach(Vector3 p in points){this.Add(p,normal,new Vector2(p.x+p.z,p.y),part);}
+            Vector3 along=points.Count>1?points[1]-points[0]:Vector3.zero;
+            Vector4 tangent=along.sqrMagnitude>1e-12f?new Vector4(along.normalized.x,along.normalized.y,along.normalized.z,1f):new Vector4(1f,0f,0f,1f);
+            foreach(Vector3 p in points){this.Add(p,normal,new Vector2(p.x+p.z,p.y),part,tangent);}
             for(int k=1;k+1<points.Count;k++){this.Triangle(start,start+k,start+k+1,normal);}
         }
 
@@ -244,6 +253,7 @@ namespace Omni.Asteria{
             mesh.SetUVs(0,this.uvs);
             mesh.SetUVs(1,this.parts);
             mesh.SetUVs(2,this.extras);
+            mesh.SetTangents(this.tangents);
             mesh.SetTriangles(this.triangles,0);
             mesh.RecalculateBounds();
             return mesh;
@@ -264,7 +274,8 @@ namespace Omni.Asteria{
             return ring;
         }
 
-        private void Add(Vector3 position,Vector3 normal,Vector2 uv,AsteriaPart part){
+        private void Add(Vector3 position,Vector3 normal,Vector2 uv,AsteriaPart part,Vector4 tangent){
+            this.tangents.Add(tangent);
             this.vertices.Add(position);
             this.normals.Add(normal);
             this.uvs.Add(this.UvOverride??uv);
