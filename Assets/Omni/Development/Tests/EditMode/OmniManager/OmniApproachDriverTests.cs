@@ -726,7 +726,7 @@ namespace Omni.Editor.Manager.Tests
         public void WheelClearance_FollowsTheLogicalNearClip()
         {
             // 余白（面の手前で止まる距離）は論理Nearに従う。小さくすればmm級の部品へも近づける。
-            SceneView view = SceneView.lastActiveSceneView;
+            SceneView view = SceneViewTestHost.AcquireLastActive();
             Assert.That(view, Is.Not.Null);
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
             Omni.Logical.Scalar previous = state.NearClip;

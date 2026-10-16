@@ -609,7 +609,7 @@ namespace Omni.Editor.Manager.Tests
 
             internal IEnumerator Prepare()
             {
-                View = SceneView.lastActiveSceneView;
+                View = SceneViewTestHost.AcquireLastActive();
                 Assert.That(View, Is.Not.Null);
                 State = OmniViewStateRegistry.GetOrCreate(View);
                 m_PreviousOverlayHidden = State.OverlayHidden;

@@ -46,7 +46,7 @@ namespace Omni.Editor.Manager.Tests
             }
 
             SceneSetup[] setup = EditorSceneManager.GetSceneManagerSetup();
-            SceneView view = SceneView.lastActiveSceneView;
+            SceneView view = SceneViewTestHost.AcquireLastActive();
             Assert.That(view, Is.Not.Null, "A Scene View is required.");
             OmniViewState previousState = OmniViewStateRegistry.GetOrCreate(view);
             Vector3 previousPivot = view.pivot;
@@ -81,7 +81,7 @@ namespace Omni.Editor.Manager.Tests
                 RadialCamera radial = camera.GetComponent<RadialCamera>();
                 Assert.That(radial, Is.Not.Null);
 
-                view = SceneView.lastActiveSceneView;
+                view = SceneViewTestHost.AcquireLastActive();
                 OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
                 // 最大化はレイアウトを作り直し、無効になった他のテストのウィンドウがエラーを出すので行いません。
                 view.Focus();
@@ -149,7 +149,7 @@ namespace Omni.Editor.Manager.Tests
             finally
             {
                 RadialGlobalRenderSystem.WarpEnabled = previousWarp;
-                SceneView restoreView = SceneView.lastActiveSceneView;
+                SceneView restoreView = SceneViewTestHost.AcquireLastActive();
                 if (restoreView != null)
                 {
                     OmniViewState restore = OmniViewStateRegistry.GetOrCreate(restoreView);
@@ -193,7 +193,7 @@ namespace Omni.Editor.Manager.Tests
             }
 
             SceneSetup[] setup = EditorSceneManager.GetSceneManagerSetup();
-            SceneView view = SceneView.lastActiveSceneView;
+            SceneView view = SceneViewTestHost.AcquireLastActive();
             Assert.That(view, Is.Not.Null, "A Scene View is required.");
             OmniViewState previousState = OmniViewStateRegistry.GetOrCreate(view);
             Vector3 previousPivot = view.pivot;
@@ -219,7 +219,7 @@ namespace Omni.Editor.Manager.Tests
                 Camera camera = Find<Camera>(scene, CameraName);
                 Transform receiver = Find<Transform>(scene, ReceiverName);
 
-                view = SceneView.lastActiveSceneView;
+                view = SceneViewTestHost.AcquireLastActive();
                 OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
                 view.Focus();
                 state.OverlayHidden = false;
@@ -301,7 +301,7 @@ namespace Omni.Editor.Manager.Tests
             finally
             {
                 RadialGlobalRenderSystem.WarpEnabled = previousWarp;
-                SceneView restoreView = SceneView.lastActiveSceneView;
+                SceneView restoreView = SceneViewTestHost.AcquireLastActive();
                 if (restoreView != null)
                 {
                     OmniViewState restore = OmniViewStateRegistry.GetOrCreate(restoreView);
