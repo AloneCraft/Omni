@@ -316,7 +316,9 @@ namespace Omni.Verification.Editor
                 html.Append("</ul></nav>\n");
             }
             html.Append("<main>\n").Append(body).Append("</main>\n</body>\n</html>\n");
-            return html.ToString();
+            // Style の複数行リテラルは C# ソースの改行コード（CRLF の作業コピーでは CRLF）を持つため、
+            // 出力は LF に固定して、作業コピーの改行コードで内容が変わらないようにします。
+            return html.ToString().Replace("\r\n", "\n");
         }
 
         private const string Style =

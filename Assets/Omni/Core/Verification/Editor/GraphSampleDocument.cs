@@ -33,7 +33,7 @@ namespace Omni.Verification.Editor
         {
             string html = Render();
             string path = GraphSamplePaths.DocumentHtml;
-            if (File.Exists(path) && File.ReadAllText(path, Encoding.UTF8) == html) return "文書は最新です: " + path;
+            if (File.Exists(path) && File.ReadAllText(path, Encoding.UTF8).Replace("\r\n", "\n") == html) return "文書は最新です: " + path;
             File.WriteAllText(path, html, new UTF8Encoding(false));
             AssetDatabase.ImportAsset(path);
             return "文書を作り直しました: " + path;
