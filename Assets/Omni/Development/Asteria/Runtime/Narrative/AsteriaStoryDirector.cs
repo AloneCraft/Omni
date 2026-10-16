@@ -1,0 +1,329 @@
+using System;
+using Omni.PlanetSurface;
+using UnityEngine;
+using L=Omni.Logical;
+
+namespace Omni.Asteria{
+    /// <summary>
+    /// 物語の進行（M5）。Asteria.unity の StoryDirector に付き、語り（AsteriaNarration）の時計に合わせて、Main Camera を AsteriaStoryTimeline のショットに沿って動かし、
+    /// ショットの切り替えで主星の時刻を替える。Play すると語りも始める。Stop か、自由カメラの入力で止まる（入力が無ければ最後まで進む）。
+    /// ショットの位置は世界の座標（惑星の中心が原点）へ解く: 惑星の極座標・地表（地面からの高さと、基準半径からの高さ）・移民船の局所座標・衛星からのずれ。
+    /// 同じ種類の始点と終点は、その種類の値（緯度・経度・高さ、局所の座標）を補間する（緯度・経度の補間は地表に沿う弧になり、惑星の中を突き抜けない）。
+    /// 種類が違うときは、世界の座標を直線で補間する。
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class AsteriaStoryDirector:MonoBehaviour{
+        /// <summary>主星の時刻の基準の地点（名所の塔。寸法表 landmarks.heroTower）。</summary>
+        public const double SunLatitude=0.259,SunLongitude=0.700;
+
+        [SerializeField]private AsteriaShading m_Shading;
+        [SerializeField]private AsteriaNarration m_Narration;
+        [SerializeField]private AsteriaColonyShip m_Ship;
+        [SerializeField]private AsteriaFreeCamera m_FreeCamera;
+        [SerializeField]private AsteriaSwarm m_Swarm;
+        [SerializeField]private AsteriaLander m_Lander;
+        [SerializeField]private AsteriaRelay m_Relay;
+        [SerializeField]private L.Transform m_Viewer;
+
+        /// <summary>
+        /// 係留中の着陸艇の位置（船の局所座標: 下 = 惑星の側へ DockDistance m、前後は Z = DockZ。船の胴は半径 10.8 m 以下の区間なので、屋根を胴へ向けて 0.15 m 離す。着陸艇の高さ 4.7 m）。
+        /// 係留を解くと、船の局所の −Y（惑星の側）へ、加速度 SeparationAcceleration（m/s²）で離れる。
+        /// </summary>
+        public const float DockDistance=10.8f+0.15f+4.7f,DockZ=-56f;
+        public const double SeparationAcceleration=0.6;
+        /// <summary>カメラの前方に付いて降りる着陸艇（Chase）の、カメラからの位置（前 / 右 / 下 m）と、機首の向きの振り（カメラの上の軸まわり°）。</summary>
+        public const float ChaseForward=55f,ChaseRight=5f,ChaseDown=5.5f,ChaseYaw=-28f;
+        /// <summary>着陸の降下を始めるときの発着台からの高さ（m）。</summary>
+        public const double LandingHover=25;
+
+        private AsteriaHeightSource height;
+        private bool active,ended;
+        private double[] moonRadius;
+        private AsteriaStoryShot lastShot;
+
+        /// <summary>物語が進んでいるか。</summary>
+        public bool Active=>this.active;
+        /// <summary>物語が終わりまで進んで止まった（エンディングの最後の画面を出し続ける）。自由カメラの操作や Stop で止めたときは false。次の PlayFrom で false に戻る。</summary>
+        public bool Ended=>this.ended;
+        /// <summary>いまのショットの名前（無ければ空）。</summary>
+        public string CurrentShotName=>this.lastShot?.Name??string.Empty;
+
+        /// <summary>AsteriaSceneBuilder から参照を設定します。</summary>
+        public void Configure(AsteriaShading shading,AsteriaNarration narration,AsteriaColonyShip ship,AsteriaFreeCamera freeCamera,L.Transform viewer,AsteriaSwarm swarm=null,AsteriaLander lander=null,AsteriaRelay relay=null){
+            this.m_Shading=shading;this.m_Narration=narration;this.m_Ship=ship;this.m_FreeCamera=freeCamera;this.m_Viewer=viewer;this.m_Swarm=swarm;this.m_Lander=lander;this.m_Relay=relay;
+        }
+
+        private void Start(){
+            if(this.m_Shading==null||this.m_Viewer==null){
+                Debug.LogError("[Asteria] 物語の進行の参照が不足しています。AsteriaSceneBuilder を実行してください。");
+                this.enabled=false;
+                return;
+            }
+            this.height=new AsteriaHeightSource(this.m_Shading.World,this.m_Shading.Layout);
+            AsteriaMoon[] moons=AsteriaMoon.Read(this.m_Shading.World);
+            this.moonRadius=new double[moons.Length];
+            for(int i=0;i<moons.Length;i++){this.moonRadius[i]=moons[i].Radius;}
+        }
+
+        /// <summary>物語の時刻 from 秒から、語りと一緒に始める。</summary>
+        public bool PlayFrom(double from){
+            if(this.height==null){return false;}
+            if(this.m_Narration!=null&&!this.m_Narration.PlayFrom(from)){return false;}
+            this.active=true;this.ended=false;
+            this.ApplyAt(from);
+            return true;
+        }
+
+        /// <summary>物語を止める（語りも止める）。カメラはそのまま。</summary>
+        public void Stop(){
+            this.active=false;
+            // 空中に止まった着陸艇は消す（発着台に降りたあとの駐機は残す）
+            if(this.m_Lander!=null&&this.lastShot!=null&&this.lastShot.Lander!=AsteriaLanderMode.Pad){this.m_Lander.Hide();}
+            this.m_Narration?.Stop();
+        }
+
+        private void LateUpdate(){
+            // 終わりの画面は、自由カメラを操作し始めたら外す（操作できる画面へ戻る）
+            if(this.ended&&this.m_FreeCamera!=null&&this.m_FreeCamera.Engaged){this.ended=false;}
+            if(!this.active||this.height==null){return;}
+            if(this.m_FreeCamera!=null&&this.m_FreeCamera.Engaged){this.Stop();return;}
+            double time=this.m_Narration!=null?this.m_Narration.ClockSeconds:0;
+            this.ApplyAt(time);
+            if(time>=AsteriaStoryTimeline.Duration){this.ended=true;this.Stop();}
+        }
+
+        /// <summary>時刻 time（物語の秒）のカメラの姿勢を置き、ショットが替わっていれば主星の時刻を替える（声は鳴らさない。撮影の確認用にも使う）。</summary>
+        public void ApplyAt(double time){
+            if(this.height==null){return;}
+            AsteriaStoryShot shot=AsteriaStoryTimeline.ShotAt(time,out double fraction);
+            double t=fraction*fraction*(3-2*fraction);
+            if(!ReferenceEquals(shot,this.lastShot)){
+                this.lastShot=shot;
+                if(shot.Sun!=AsteriaStorySun.Keep){
+                    var sun=shot.Sun==AsteriaStorySun.Day?AsteriaTimeOfDay.Day:shot.Sun==AsteriaStorySun.Dusk?AsteriaTimeOfDay.Dusk:AsteriaTimeOfDay.Night;
+                    this.m_Shading.SetTimeOfDay(sun,SunLatitude,SunLongitude,true);
+                }
+            }
+            Resolve(shot.CameraFrom,shot.CameraTo,t,out double cx,out double cy,out double cz);
+            Resolve(shot.TargetFrom,shot.TargetTo,t,out double tx,out double ty,out double tz);
+            double dx=tx-cx,dy=ty-cy,dz=tz-cz;
+            if(shot.AngularPan){
+                // 視線の向きを、始点の向きから終点の向きへ球面補間する（PanStart より前は始点の向き）
+                Resolve(shot.TargetFrom,out double fx,out double fy,out double fz);
+                Resolve(shot.TargetTo,out double ex,out double ey,out double ez);
+                Vector3 from=new Vector3((float)(fx-cx),(float)(fy-cy),(float)(fz-cz)).normalized,to=new Vector3((float)(ex-cx),(float)(ey-cy),(float)(ez-cz)).normalized;
+                double p=Math.Clamp((fraction-shot.PanStart)/Math.Max(1e-9,shot.PanEnd-shot.PanStart),0,1);
+                Vector3 look=Vector3.Slerp(from,to,(float)(p*p*(3-2*p)));
+                dx=look.x;dy=look.y;dz=look.z;
+            }
+            if(!(dx*dx+dy*dy+dz*dz>1e-6)){return;}
+            double r=Math.Sqrt(cx*cx+cy*cy+cz*cz);
+            Vector3 up=new((float)(cx/r),(float)(cy/r),(float)(cz/r));
+            if(shot.CameraFrom.Kind==AsteriaStoryPointKind.ShipLocal&&this.m_Ship!=null){up=this.m_Ship.transform.rotation*Vector3.up;}
+            if(shot.CameraFrom.Kind==AsteriaStoryPointKind.RelayLocal&&this.m_Relay!=null){
+                // 中継の上は主星の向き（視線とほぼ平行）なので、上は板の面の中の Z 軸にする（視線が上と平行になって向きが定まらないのを避ける）
+                up=Quaternion.FromToRotation(Vector3.up,this.m_Relay.Normal)*Vector3.forward;
+            }
+            if((shot.CameraFrom.Kind==AsteriaStoryPointKind.MoonSurface||shot.CameraFrom.Kind==AsteriaStoryPointKind.MoonSunSurface)&&this.TryMoonCenter(shot.CameraFrom.Index,out double mx,out double my,out double mz)){
+                // 衛星の表面では、上は衛星の中心から離れる向き
+                double mr=Math.Sqrt((cx-mx)*(cx-mx)+(cy-my)*(cy-my)+(cz-mz)*(cz-mz));
+                if(mr>0){up=new Vector3((float)((cx-mx)/mr),(float)((cy-my)/mr),(float)((cz-mz)/mr));}
+            }
+            this.m_Viewer.LocalPosition=AsteriaMath.Vector(cx,cy,cz);
+            Vector3 lookDirection=new Vector3((float)dx,(float)dy,(float)dz);
+            // 視線が上とほぼ平行（惑星の真下を見る、船の下を見る）なら、向きが定まらない。上を別の軸（惑星の座標の Z、それも平行なら X）に替える
+            if(Mathf.Abs(Vector3.Dot(lookDirection.normalized,up.normalized))>0.97f){up=Mathf.Abs(Vector3.Dot(lookDirection.normalized,Vector3.forward))<0.9f?Vector3.forward:Vector3.right;}
+            Quaternion cameraRotation=Quaternion.LookRotation(lookDirection,up);
+            this.m_Viewer.LocalRotation=AsteriaMath.Rotation(cameraRotation);
+            this.m_Viewer.SyncUnityTransform();
+            this.UpdateLander(time,shot,cx,cy,cz,cameraRotation);
+            Camera camera=this.m_Viewer.GetComponent<Camera>();
+            if(camera!=null){
+                double fov=shot.Fov;
+                if(shot.FovTo>0){
+                    double z=Math.Clamp((fraction-shot.FovStart)/Math.Max(1e-9,1-shot.FovStart),0,1);
+                    fov=shot.Fov*Math.Pow(shot.FovTo/shot.Fov,z*z*(3-2*z));
+                }
+                camera.fieldOfView=(float)fov;
+            }
+            this.m_FreeCamera?.Release();
+        }
+
+        // ───────────────────────── エンディング ─────────────────────────
+
+        /// <summary>エンディングの黒への暗転が始まる、物語の終わりからの秒数と、タイトルが出る秒数。</summary>
+        public const double EndingFadeSeconds=6,EndingTitleSeconds=4;
+        private GUIStyle titleStyle,subStyle;
+        private Font japaneseFont;
+
+        /// <summary>エンディングの暗転の濃さ（0..1）。物語の終わりの EndingFadeSeconds 前から黒へ、物語が止まっていても時計が終わりに近ければ出す。</summary>
+        public static double EndingFade(double clock)=>Math.Clamp((clock-(AsteriaStoryTimeline.Duration-EndingFadeSeconds))/EndingFadeSeconds,0,1);
+
+        private void OnGUI(){
+            // 終わりまで進んで止まったあとは、暗転とタイトルカードを出し続ける（止めた瞬間に明るい空へ戻さない）
+            if(!this.ended&&(this.m_Narration==null||!this.m_Narration.Playing)){return;}
+            double clock=this.ended?AsteriaStoryTimeline.Duration:this.m_Narration.ClockSeconds;
+            double fade=EndingFade(clock);
+            if(fade<=0){return;}
+            float scale=Screen.height/1080f;
+            GUI.color=new Color(0,0,0,(float)(fade*fade*(3-2*fade)));
+            GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.whiteTexture);
+            double title=(clock-(AsteriaStoryTimeline.Duration-EndingTitleSeconds))/EndingTitleSeconds;
+            if(title>0){
+                bool japanese=this.m_Narration.Japanese;
+                this.EnsureEndingStyles(japanese,scale);
+                float alpha=(float)Math.Clamp(title*1.5,0,1);
+                GUI.color=new Color(0.82f,1f,0.86f,alpha);
+                GUI.Label(new Rect(0,Screen.height*0.40f,Screen.width,110*scale),japanese?"アステリア":"ASTERIA",this.titleStyle);
+                GUI.Label(new Rect(0,Screen.height*0.40f+120*scale,Screen.width,50*scale),japanese?"つづく":"To be continued",this.subStyle);
+            }
+            GUI.color=Color.white;
+        }
+
+        private void EnsureEndingStyles(bool japanese,float scale){
+            int size=Mathf.RoundToInt(88*scale);
+            if(this.titleStyle!=null&&this.titleStyle.fontSize==size){return;}
+            Font font=null;
+            if(japanese){
+                this.japaneseFont??=Font.CreateDynamicFontFromOSFont(new[]{"Yu Gothic UI","Meiryo UI","Meiryo","MS UI Gothic","Noto Sans CJK JP","Arial"},size);
+                font=this.japaneseFont;
+            }
+            this.titleStyle=new GUIStyle(GUI.skin.label){fontSize=size,alignment=TextAnchor.MiddleCenter,font=font};
+            this.subStyle=new GUIStyle(GUI.skin.label){fontSize=Mathf.RoundToInt(30*scale),alignment=TextAnchor.MiddleCenter,font=font};
+            this.titleStyle.normal.textColor=Color.white;this.subStyle.normal.textColor=Color.white;
+        }
+
+        private void OnDestroy(){
+            if(this.japaneseFont!=null){Destroy(this.japaneseFont);}
+        }
+
+        // ───────────────────────── 位置の解決 ─────────────────────────
+
+        private void Resolve(AsteriaStoryPoint from,AsteriaStoryPoint to,double t,out double x,out double y,out double z){
+            if(from.Kind==to.Kind&&from.Index==to.Index){
+                this.Resolve(new AsteriaStoryPoint(from.Kind,Mix(from.A,to.A,t),Mix(from.B,to.B,t),Mix(from.C,to.C,t),from.Index),out x,out y,out z);
+                return;
+            }
+            this.Resolve(from,out double fx,out double fy,out double fz);
+            this.Resolve(to,out double ex,out double ey,out double ez);
+            x=Mix(fx,ex,t);y=Mix(fy,ey,t);z=Mix(fz,ez,t);
+        }
+
+        private void Resolve(AsteriaStoryPoint p,out double x,out double y,out double z){
+            x=y=z=0;
+            switch(p.Kind){
+                case AsteriaStoryPointKind.PlanetPolar:
+                case AsteriaStoryPointKind.SurfaceAboveGround:
+                case AsteriaStoryPointKind.SurfaceAbsolute:{
+                    AsteriaFrames.BodyFromLatLon(p.A,p.B,out double ux,out double uy,out double uz);
+                    double radius;
+                    if(p.Kind==AsteriaStoryPointKind.PlanetPolar){radius=p.C;}
+                    else{
+                        double radiusBase=this.m_Shading.Layout.Radius;
+                        radius=p.Kind==AsteriaStoryPointKind.SurfaceAbsolute?radiusBase+p.C:radiusBase+this.height.SampleHeightMeters(new SurfaceVector(ux,uy,uz),0)+p.C;
+                    }
+                    x=ux*radius;y=uy*radius;z=uz*radius;
+                    break;
+                }
+                case AsteriaStoryPointKind.ShipLocal:{
+                    if(this.m_Ship==null||!TryOffset(this.m_Ship.transform,this.m_Shading.PlanetTransform,out x,out y,out z)){x=y=z=0;break;}
+                    Vector3 world=this.m_Ship.transform.rotation*new Vector3((float)p.A,(float)p.B,(float)p.C);
+                    x+=world.x;y+=world.y;z+=world.z;
+                    break;
+                }
+                case AsteriaStoryPointKind.SwarmLocal:{
+                    if(this.m_Swarm==null||this.m_Swarm.Model==null){x=y=z=0;break;}
+                    int index=p.Index<0?this.m_Swarm.Model.LargestBrokenIndex():p.Index;
+                    if(index<0||!this.m_Swarm.TryGetCollectorPosition(index,out x,out y,out z)){x=y=z=0;break;}
+                    AsteriaCollector collector=this.m_Swarm.Model.Collectors[index];
+                    Quaternion frame=Quaternion.FromToRotation(Vector3.up,collector.Normal)*Quaternion.AngleAxis(collector.Roll*Mathf.Rad2Deg,Vector3.up);
+                    Vector3 offset=frame*new Vector3((float)p.A,(float)p.B,(float)p.C);
+                    x+=offset.x;y+=offset.y;z+=offset.z;
+                    break;
+                }
+                case AsteriaStoryPointKind.RelayLocal:{
+                    if(this.m_Relay==null||!this.m_Relay.enabled){x=y=z=0;break;}
+                    Vector3 offset=Quaternion.FromToRotation(Vector3.up,this.m_Relay.Normal)*new Vector3((float)p.A,(float)p.B,(float)p.C);
+                    x=this.m_Relay.RelayX+offset.x;y=this.m_Relay.RelayY+offset.y;z=this.m_Relay.RelayZ+offset.z;
+                    break;
+                }
+                case AsteriaStoryPointKind.MoonSurface:
+                case AsteriaStoryPointKind.MoonSunSurface:{
+                    if(!this.TryMoonCenter(p.Index,out double mx,out double my,out double mz)){x=y=z=0;break;}
+                    double mr=Math.Sqrt(mx*mx+my*my+mz*mz);
+                    if(!(mr>0)||this.moonRadius==null||p.Index<0||p.Index>=this.moonRadius.Length){x=y=z=0;break;}
+                    // +X は惑星の中心の向き（MoonSurface）か主星の向き（MoonSunSurface）、軌道の法線（天体座標の Z）を +Z に直交化した座標
+                    Vector3 toPlanet=p.Kind==AsteriaStoryPointKind.MoonSunSurface?this.m_Shading.SunDirection:new Vector3((float)(-mx/mr),(float)(-my/mr),(float)(-mz/mr));
+                    Vector3 axisY=Vector3.Cross(Vector3.forward,toPlanet).normalized;
+                    Vector3 axisZ=Vector3.Cross(toPlanet,axisY);
+                    double lat=p.A*Math.PI/180,lon=p.B*Math.PI/180,radius=this.moonRadius[p.Index]+p.C;
+                    double cl=Math.Cos(lat);
+                    x=mx+radius*(cl*Math.Cos(lon)*toPlanet.x+cl*Math.Sin(lon)*axisY.x+Math.Sin(lat)*axisZ.x);
+                    y=my+radius*(cl*Math.Cos(lon)*toPlanet.y+cl*Math.Sin(lon)*axisY.y+Math.Sin(lat)*axisZ.y);
+                    z=mz+radius*(cl*Math.Cos(lon)*toPlanet.z+cl*Math.Sin(lon)*axisY.z+Math.Sin(lat)*axisZ.z);
+                    break;
+                }
+                case AsteriaStoryPointKind.MoonOffset:{
+                    Transform moon=this.m_Shading.MoonTransform(p.Index);
+                    if(moon==null||!TryOffset(moon,this.m_Shading.PlanetTransform,out x,out y,out z)){x=y=z=0;break;}
+                    x+=p.A;y+=p.B;z+=p.C;
+                    break;
+                }
+            }
+        }
+
+        /// <summary>ショットの着陸艇の扱い（AsteriaLanderMode）に従って、着陸艇を置く。</summary>
+        private void UpdateLander(double time,AsteriaStoryShot shot,double cx,double cy,double cz,Quaternion cameraRotation){
+            AsteriaLander lander=this.m_Lander;
+            if(lander==null){return;}
+            switch(shot.Lander){
+                case AsteriaLanderMode.Docked:
+                case AsteriaLanderMode.Separating:{
+                    if(this.m_Ship==null||!TryOffset(this.m_Ship.transform,this.m_Shading.PlanetTransform,out double sx,out double sy,out double sz)){lander.Hide();return;}
+                    double since=shot.Lander==AsteriaLanderMode.Separating?Math.Max(0,time-AsteriaStoryTimeline.SeparationStart):0;
+                    double drop=0.5*SeparationAcceleration*since*since;
+                    Quaternion shipRotation=this.m_Ship.transform.rotation;
+                    Vector3 offset=shipRotation*new Vector3(0,(float)(-(DockDistance+drop)),DockZ);
+                    // 屋根を船の軸へ向ける（足は惑星の側）: 着陸艇の局所 +Y を船の −Y へ、機首は船の +Z（前）のまま
+                    lander.Place(sx+offset.x,sy+offset.y,sz+offset.z,shipRotation*Quaternion.AngleAxis(180,Vector3.forward),0,0);
+                    break;
+                }
+                case AsteriaLanderMode.Chase:{
+                    Vector3 forward=cameraRotation*Vector3.forward,up=cameraRotation*Vector3.up,right=cameraRotation*Vector3.right;
+                    Vector3 offset=forward*ChaseForward+right*ChaseRight-up*ChaseDown;
+                    double altitude=Math.Sqrt(cx*cx+cy*cy+cz*cz)-this.m_Shading.Layout.Radius;
+                    // 機首の赤熱: 高度 100 km 以下で上がり、60 km で最大、15 km 以下で下がる（大気突入の発光〔演出〕。空力加熱の計算ではない）
+                    double heat=Math.Clamp((1.0e5-altitude)/4.0e4,0,1)*Math.Clamp((altitude-1.5e4)/1.5e4,0,1);
+                    lander.Place(cx+offset.x,cy+offset.y,cz+offset.z,Quaternion.LookRotation(Quaternion.AngleAxis(ChaseYaw,up)*forward,up),(float)heat,0.25f);
+                    break;
+                }
+                case AsteriaLanderMode.Pad:{
+                    AsteriaFrames.BodyFromLatLon(AsteriaStoryTimeline.PadLatitude-AsteriaStoryTimeline.LanderSouthDegrees,AsteriaStoryTimeline.PadLongitude,out double ux,out double uy,out double uz);
+                    double u=Math.Clamp((time-AsteriaStoryTimeline.LandingStart)/(AsteriaStoryTimeline.TouchdownTime-AsteriaStoryTimeline.LandingStart),0,1);
+                    double hover=LandingHover*(1-u*u*(3-2*u));
+                    double radius=this.m_Shading.Layout.Radius+AsteriaStoryTimeline.PadAltitude+hover;
+                    AsteriaFreeCameraModel.Basis(ux,uy,uz,out double ex,out double ey,out double ez,out _,out _,out _);
+                    // 降りる間は、機体の下の 4 つのノズルが逆噴射する（接地までに弱まる）。尾のメインの噴射は使わない。降りたあとは止める
+                    float lift=time<AsteriaStoryTimeline.TouchdownTime?(float)(1-0.5*u):0f;
+                    lander.Place(ux*radius,uy*radius,uz*radius,Quaternion.LookRotation(new Vector3((float)ex,(float)ey,(float)ez),new Vector3((float)ux,(float)uy,(float)uz)),0,0,lift);
+                    break;
+                }
+                default:lander.Hide();break;
+            }
+        }
+
+        private bool TryMoonCenter(int index,out double x,out double y,out double z){
+            x=y=z=0;
+            Transform moon=this.m_Shading.MoonTransform(index);
+            return moon!=null&&TryOffset(moon,this.m_Shading.PlanetTransform,out x,out y,out z);
+        }
+
+        /// <summary>transform の位置（惑星の中心から、天体座標、倍精度）。</summary>
+        private static bool TryOffset(Transform target,Transform center,out double x,out double y,out double z){
+            x=y=z=0;
+            return AsteriaMath.TryGetWorldPosition(target,out L.Position3 a)&&AsteriaMath.TryGetWorldPosition(center,out L.Position3 b)&&AsteriaMath.TryDifference(a,b,out x,out y,out z);
+        }
+
+        private static double Mix(double a,double b,double t)=>a+(b-a)*t;
+    }
+}

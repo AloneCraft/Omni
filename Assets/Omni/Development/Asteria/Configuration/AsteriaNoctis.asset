@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f42fce748845e444880a7d08c9b916d7, type: 3}
+  m_Name: AsteriaNoctis
+  m_EditorClassIdentifier: Omni.PlanetSurface.Runtime::Omni.PlanetSurface.PlanetSurfaceDefinition
+  m_BodyId: Noctis
+  m_RadiusMeters: 320000
+  m_GridResolution: 16
+  m_MaximumLevel: 15
+  m_UpdatesPerFrame: 1
+  m_TargetCellPixels: 6
+  m_MergeHysteresis: 0.55
+  m_SkirtDepthScale: 2
+  m_BaseHeight: {fileID: 4900000, guid: 6ae7ea3abc5c4604f9d5742cbc20cc35, type: 3}
+  m_BaseAlbedo: {fileID: 2800000, guid: e15e5c743a1b88d459ce678b575d23a2, type: 2}
+  m_HeightWidth: 4
+  m_HeightHeight: 2
+  m_BaseDataHash: 66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925
+  m_Generation:
+    Seed: 20261001
+    AlgorithmVersion: 1
+    LargestDetailMeters: 64
+    ReliefRatio: 0
+    BandCount: 1
+  m_Rocks:
+    AlgorithmVersion: 1
+    CellSpanMeters: 4
+    DensityPerSquareMeter: 0
+    MinimumDiameterMeters: 0.04
+    MaximumDiameterMeters: 0.8

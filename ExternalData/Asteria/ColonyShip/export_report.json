@@ -1,0 +1,56 @@
+{
+ "triangles": {
+  "LOD0 (+ interior, FX)": 287868,
+  "LOD0 hull": 236804,
+  "LOD1": 90248,
+  "LOD2": 32760,
+  "interior (LOD0 only)": 47352,
+  "fx": 3712
+ },
+ "materials": [
+  "M_Exhaust",
+  "M_HullDark",
+  "M_HullPanels",
+  "M_Palette",
+  "M_Plasma",
+  "M_ShieldGrid",
+  "M_ShieldIce"
+ ],
+ "mesh_objects": 87,
+ "clips": [
+  {
+   "name": "Accelerate",
+   "first": 1,
+   "last": 48,
+   "loop": true
+  },
+  {
+   "name": "Turnaround",
+   "first": 48,
+   "last": 264,
+   "loop": false
+  },
+  {
+   "name": "Decelerate",
+   "first": 264,
+   "last": 312,
+   "loop": true
+  }
+ ],
+ "fps": 24,
+ "frames": [
+  1,
+  312
+ ],
+ "invariants": [
+  "OK    shadow cylinder: max radius behind shield 17.06 m (Habitat_Ring) < 17.2 m",
+  "OK    habitat 180 deg yaw sweep: 0 intersecting triangle pairs",
+  "OK    drum-to-ring clearance 0.61 m (> 0.5 m)",
+  "OK    pod gimbal 180 deg sweep: 0 intersecting triangle pairs",
+  "OK    frame 1: habitat floor normal [1.0, 0.0, 0.0] opposes every pod exhaust (largest offset 0.00 deg)",
+  "OK    frame 312: habitat floor normal [-1.0, -0.0, 0.0] opposes every pod exhaust (largest offset 3.50 deg)",
+  "OK    frame 1: exhaust rays clear of the ship",
+  "OK    frame 312: exhaust rays clear of the ship"
+ ],
+ "seconds": 50.5
+}

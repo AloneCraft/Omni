@@ -1,0 +1,22 @@
+{
+    "name": "Omni.Asteria.Runtime",
+    "rootNamespace": "Omni.Asteria",
+    "references": [
+        "Radial.Runtime",
+        "Omni.PlanetSurface.Runtime",
+        "Omni.Experimental.VirtualGeometry.Runtime",
+        "Omni.BatchRendering.Runtime",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

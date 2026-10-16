@@ -1,0 +1,29 @@
+{
+    "name": "Omni.Asteria.Editor",
+    "rootNamespace": "Omni.Asteria.Editor",
+    "references": [
+        "Omni.Asteria.Runtime",
+        "Omni.PlanetSurface.Runtime",
+        "Omni.Experimental.VirtualGeometry.Editor",
+        "Omni.Experimental.VirtualGeometry.Runtime",
+        "Radial.Runtime",
+        "Omni.BatchRendering.Runtime",
+        "Omni.Editor",
+        "UnityEditor.TestRunner",
+        "UnityEngine.TestRunner",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Universal.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
