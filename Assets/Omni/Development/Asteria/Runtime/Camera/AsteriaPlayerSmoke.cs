@@ -40,6 +40,15 @@ namespace Omni.Asteria{
             AsteriaFreeCamera free=FindAnyObjectByType<AsteriaFreeCamera>();
             AsteriaShading shading=FindAnyObjectByType<AsteriaShading>();
             AsteriaGroundScatter scatter=FindAnyObjectByType<AsteriaGroundScatter>();
+            // -asteria-detail off で、リングと都市の詳細（試験）を止める（基準の計測。A/B の片側）。既定は on
+            string[] arguments=Environment.GetCommandLineArgs();
+            int detailAt=Array.IndexOf(arguments,"-asteria-detail");
+            bool detailOn=!(detailAt>=0&&detailAt+1<arguments.Length&&arguments[detailAt+1]=="off");
+            AsteriaRingDetail ringDetail=FindAnyObjectByType<AsteriaRingDetail>();
+            AsteriaCity city=FindAnyObjectByType<AsteriaCity>();
+            if(ringDetail!=null){ringDetail.DetailEnabled=detailOn;}
+            if(city!=null){city.DetailEnabled=detailOn;}
+            this.report.AppendLine(FormattableString.Invariant($"detail={(detailOn?"on":"off")} ringDetailFound={ringDetail!=null} cityFound={city!=null} radialRenderers={Omni.BatchRendering.RadialBatchRendererRegistry.RegisteredRendererCount}"));
             this.report.AppendLine(FormattableString.Invariant($"api={SystemInfo.graphicsDeviceType} device={SystemInfo.graphicsDeviceName} resolution={Screen.width}x{Screen.height}"));
             if(free==null||shading==null||free.Model==null){
                 this.report.AppendLine("FAIL: AsteriaFreeCamera / AsteriaShading / モデルがありません。");
@@ -139,6 +148,48 @@ namespace Omni.Asteria{
                 story.Stop();
             }else{
                 this.report.AppendLine("ending: 開始できません。");
+            }
+            // 詳細の試験（リング）: 区画の 12 km 手前から、区画の中心を見る（Editor の ringdetail:12000:0:0 と同じ置き方）
+            if(ringDetail!=null&&ringDetail.TryGetTileFrame(AsteriaRingDetail.TrialBays.Length/2,out AsteriaRingPiece ringFrame)&&Camera.main!=null){
+                var ringPose=Camera.main.GetComponent<Omni.Logical.Transform>();
+                var forward=new Vector3((float)ringFrame.RadialX,(float)ringFrame.RadialY,(float)ringFrame.RadialZ);
+                var normal=new Vector3((float)ringFrame.NormalX,(float)ringFrame.NormalY,(float)ringFrame.NormalZ);
+                Quaternion tile=Quaternion.LookRotation(forward,normal);
+                Vector3 world=tile*Vector3.forward;
+                const double ringDistance=12000;
+                if(ringPose!=null&&AsteriaMath.TryGetWorldPosition(ringDetail.transform,out Omni.Logical.Position3 ringOrigin)&&AsteriaMath.TryGetWorldPosition(ringDetail.transform.parent,out Omni.Logical.Position3 ringParent)&&
+                   AsteriaMath.TryDifference(ringOrigin,ringParent,out double rox,out double roy,out double roz)){
+                    if(free!=null){free.Release();}
+                    ringPose.LocalPosition=AsteriaMath.Vector(rox+ringFrame.X+world.x*ringDistance,roy+ringFrame.Y+world.y*ringDistance,roz+ringFrame.Z+world.z*ringDistance);
+                    ringPose.LocalRotation=AsteriaMath.Rotation(Quaternion.LookRotation(-world,tile*Vector3.up));
+                    ringPose.SyncUnityTransform();
+                    Camera.main.fieldOfView=60f;
+                    yield return this.Settle(6f);
+                    yield return this.Capture("09_ring_detail",scatter,null);
+                    var stats=ringDetail.FrameStatistics();
+                    this.report.AppendLine(FormattableString.Invariant($"ringdetail enabled={ringDetail.DetailEnabled} tiles={ringDetail.TileCount} shown={ringDetail.ShownCount} triangles={ringDetail.TriangleCount} resident={ringDetail.ResidentBytes}B buildMs={ringDetail.LastBuildMilliseconds:0.0} pixels={ringDetail.NearestPixels:0.0} radialRenderers={Omni.BatchRendering.RadialBatchRendererRegistry.RegisteredRendererCount} frameStats(n/mean/p95/p99/max)={stats.Count}/{stats.Mean:0.00}/{stats.P95:0.00}/{stats.P99:0.00}/{stats.Max:0.00}"));
+                }
+            }
+            // 詳細の試験（都市）: 名所の塔の区画を、中心の上 25 m から 1.2 km 離れ、仰角 10° で見る（Editor の citydetail:1200:0:10 と同じ置き方）
+            if(city!=null&&city.TryGetDetailFrame(out AsteriaLocalFrame cityFrame)&&Camera.main!=null){
+                var cityPose=Camera.main.GetComponent<Omni.Logical.Transform>();
+                Quaternion cityTile=cityFrame.Rotation;
+                Vector3 cityUp=cityTile*Vector3.up;
+                double elevation=10*Math.PI/180;
+                Vector3 cityWorld=cityTile*new Vector3(0,(float)Math.Sin(elevation),(float)Math.Cos(elevation));
+                Vector3 cityTarget=cityUp*25f;
+                const double cityDistance=1200;
+                if(cityPose!=null&&AsteriaMath.TryGetWorldPosition(city.transform,out Omni.Logical.Position3 cityOrigin)&&AsteriaMath.TryGetWorldPosition(city.transform.parent,out Omni.Logical.Position3 cityParent)&&
+                   AsteriaMath.TryDifference(cityOrigin,cityParent,out double cox,out double coy,out double coz)){
+                    if(free!=null){free.Release();}
+                    cityPose.LocalPosition=AsteriaMath.Vector(cox+cityFrame.X+cityTarget.x+cityWorld.x*cityDistance,coy+cityFrame.Y+cityTarget.y+cityWorld.y*cityDistance,coz+cityFrame.Z+cityTarget.z+cityWorld.z*cityDistance);
+                    cityPose.LocalRotation=AsteriaMath.Rotation(Quaternion.LookRotation(-cityWorld,cityUp));
+                    cityPose.SyncUnityTransform();
+                    Camera.main.fieldOfView=60f;
+                    yield return this.Settle(8f);
+                    yield return this.Capture("10_city_detail",scatter,null);
+                    this.report.AppendLine(FormattableString.Invariant($"citydetail enabled={city.DetailEnabled} shown={city.DetailShown} triangles={city.DetailTriangles} buildMs(last/total/calls)={city.DetailBuildMilliseconds:0.0}/{city.DetailTotalBuildMilliseconds:0.0}/{city.DetailPrepareCalls} tiles={city.TileCount} buildings={city.BuildingCount} vertices={city.VertexCount} radialRenderers={Omni.BatchRendering.RadialBatchRendererRegistry.RegisteredRendererCount}"));
+                }
             }
             done(0);
         }
