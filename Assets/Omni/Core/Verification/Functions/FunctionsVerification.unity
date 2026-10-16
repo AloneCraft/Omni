@@ -175,8 +175,6 @@ MonoBehaviour:
     m_ScenePath: Assets/Omni/Core/Verification/Functions/Lighting/RealtimeShadows.unity
   - m_Group: Lighting
     m_ScenePath: Assets/Omni/Core/Verification/Functions/Lighting/ReflectionProbes.unity
-  - m_Group: PlanetSurface
-    m_ScenePath: Assets/Omni/Core/Verification/Functions/PlanetSurface/MoonSurfaceVerification.unity
   - m_Group: Shaders
     m_ScenePath: Assets/Omni/Core/Verification/Functions/Shaders/EarthToMoonStandardComparison.unity
   - m_Group: Shaders/GraphSamples
