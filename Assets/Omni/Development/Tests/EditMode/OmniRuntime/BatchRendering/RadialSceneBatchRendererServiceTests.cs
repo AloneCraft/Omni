@@ -667,8 +667,8 @@ namespace Omni.BatchRendering.Tests
         }
 
         /// <summary>
-        /// 月面LODが生成する非永続の法線atlasを、明示登録RendererのBRG用材質へ保持します。
-        /// 静的sidecarの未設定textureへ置き換えると、接近時の生成済みパッチだけ法線がゼロになります。
+        /// 非永続の複製材質が持つruntime生成textureを、明示登録RendererのBRG用材質へ保持します。
+        /// 静的sidecarの未設定textureへ置き換えると、描画側に生成済みtextureが届きません。
         /// </summary>
         [Test]
         public void RuntimeDetail_PreservesAtlasInDrawReference()
@@ -679,7 +679,7 @@ namespace Omni.BatchRendering.Tests
                 out Material source,
                 out Material sidecar);
             Shader surfaceShader = AssetDatabase.LoadAssetAtPath<Shader>(
-                "Assets/Omni/Demos/PlanetSurface/Shaders/ProceduralSurface.shader");
+                "Assets/Omni/Core/Runtime/Sharders/RadialGlobalLit.shader");
             Assert.That(surfaceShader, Is.Not.Null);
             // BRG Shaderは追跡しない生成物なので、以前の生成が残っている前提にせず、ここで作ります。
             Assert.That(
@@ -699,7 +699,7 @@ namespace Omni.BatchRendering.Tests
                 RenderTextureFormat.ARGBHalf,
                 RenderTextureReadWrite.Linear)
             {
-                name = "Runtime surface normal atlas",
+                name = "Runtime planet albedo tiles",
                 dimension = TextureDimension.Tex2DArray,
                 volumeDepth = 2,
                 hideFlags = HideFlags.DontSave,
@@ -711,7 +711,7 @@ namespace Omni.BatchRendering.Tests
                 hideFlags = HideFlags.DontSave,
                 enableInstancing = true,
             };
-            runtime.SetTexture("_SurfaceNormalAtlas", atlas);
+            runtime.SetTexture("_PlanetAlbedoTiles", atlas);
             renderer.sharedMaterial = runtime;
             m_Objects.Add(runtime);
             m_Objects.Add(atlas);
@@ -747,7 +747,7 @@ namespace Omni.BatchRendering.Tests
                 Assert.That(drawMaterial, Is.Not.SameAs(sidecar));
                 Assert.That(drawMaterial.shader, Is.SameAs(generatedShader));
                 Assert.That(
-                    drawMaterial.GetTexture("_SurfaceNormalAtlas"),
+                    drawMaterial.GetTexture("_PlanetAlbedoTiles"),
                     Is.SameAs(atlas));
                 LogAssert.NoUnexpectedReceived();
             }
