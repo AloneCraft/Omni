@@ -870,10 +870,11 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void HandWrittenPlanetSurfaceRadialShader_DoesNotReceiveSecondVertexInjection()
+        public void HandWrittenCompleteRadialShader_DoesNotReceiveSecondVertexInjection()
         {
+            // 手書きの完全Radial Shaderの代表として、6Passを持つLunarRockLitを読みます（旧ProceduralSurfaceは削除済み）。
             const string path =
-                "Assets/Omni/Demos/PlanetSurface/Shaders/ProceduralSurface.shader";
+                "Assets/Omni/Demos/EarthToMoon/Shaders/LunarRockLit.shader";
             string source = ReadSource(path);
             Assert.That(source, Is.Not.Null, path);
 
