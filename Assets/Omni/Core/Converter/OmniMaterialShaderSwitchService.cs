@@ -157,6 +157,37 @@ namespace Omni.Converter{
             }
         }
 
+        /// <summary>適用した材質を、まとめて保存する件数です（1件ごとに保存すると、保存の固定費が件数分かかります）。</summary>
+        private const int ApplySaveBatchSize=32;
+
+        /// <summary>
+        /// 適用済みで未保存の材質と台帳を1回で保存し、保存でURPが検証し直した後の状態を、適用後の基準として取り直します。
+        /// 材質と台帳は同じ保存で永続化されるので、Editor終了が途中に割り込んでもTransactionIdから復旧できます。
+        /// </summary>
+        private static void FlushPendingApplySaves(
+            List<KeyValuePair<Material,OmniMaterialShaderMappingStore.Entry>> pending,
+            OmniMaterialShaderMappingStore store){
+            if(pending.Count==0){
+                return;
+            }
+
+            EditorUtility.SetDirty(store);
+            using(OmniSwitchActivity.Measure("saveItem")){
+                AssetDatabase.SaveAssets();
+            }
+            using(OmniSwitchActivity.Measure("captureApplied")){
+                for(int index=0;index<pending.Count;index++){
+                    Material material=pending[index].Key;
+                    OmniMaterialShaderMappingStore.Entry entry=pending[index].Value;
+                    CaptureAppliedState(material,entry);
+                    entry.AppliedStateHash=ComputeComparableStateHash(material);
+                }
+            }
+
+            EditorUtility.SetDirty(store);
+            pending.Clear();
+        }
+
         private static Result ApplyCore(Plan plan){
             if(plan==null||!plan.IsApplicable){
                 return new Result(false,0,"Material switch plan contains unresolved issues.");
@@ -200,6 +231,7 @@ namespace Omni.Converter{
             var repairedDiagnostics=
                 new List<OmniMaterialShaderMappingStore.DiagnosticReplacement>();
             try{
+                var pendingSaves=new List<KeyValuePair<Material,OmniMaterialShaderMappingStore.Entry>>();
                 for(int index=0;index<plan.Items.Count;index++){
                     PlanItem item=plan.Items[index];
                     OmniSwitchActivity.Report(
@@ -216,18 +248,14 @@ namespace Omni.Converter{
                     ApplyShader(item.Material,item.TargetShader,entry);
                     EditorUtility.SetDirty(item.Material);
                     EditorUtility.SetDirty(store);
-                    // 各Materialと台帳を同時に永続化し、Editor終了が途中に割り込んでも
-                    // TransactionIdからこの処理分だけ復旧できるようにします。
-                    using(OmniSwitchActivity.Measure("saveItem")){
-                        AssetDatabase.SaveAssets();
+                    pendingSaves.Add(new KeyValuePair<Material,OmniMaterialShaderMappingStore.Entry>(
+                        item.Material,entry));
+                    if(pendingSaves.Count>=ApplySaveBatchSize){
+                        FlushPendingApplySaves(pendingSaves,store);
                     }
-                    // 最初の保存でURPが検証し直した後の状態を、適用後の基準として取り直します。
-                    using(OmniSwitchActivity.Measure("captureApplied")){
-                        CaptureAppliedState(item.Material,entry);
-                        entry.AppliedStateHash=ComputeComparableStateHash(item.Material);
-                    }
-                    EditorUtility.SetDirty(store);
                 }
+
+                FlushPendingApplySaves(pendingSaves,store);
 
                 for(int index=0;index<plan.BuiltInItems.Count;index++){
                     BuiltInPlanItem item=plan.BuiltInItems[index];
