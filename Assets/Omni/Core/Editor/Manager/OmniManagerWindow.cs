@@ -585,7 +585,7 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>コピーには本文と詳細（箇条書き）をまとめて入れます。詳細を開いていなくても含めます。</summary>
-        private static string NoticeCopyText(OmniManagerNotice notice)
+        internal static string NoticeCopyText(OmniManagerNotice notice)
         {
             return string.IsNullOrEmpty(notice.Details)
                 ? notice.Text
@@ -1221,8 +1221,8 @@ namespace Omni.Editor.Manager
                 {
                     return OmniL10n.Tr(
                         "Target: {0} writable Material(s) under Assets / Excluded: {1}",
-                        materials.MaterialEntriesForTesting.Count,
-                        materials.ProjectExclusions.Count);
+                        materials.SwitchTargetCount,
+                        materials.ExcludedMaterialCount);
                 }
                 return OmniL10n.Tr("Target: {0} loaded Scene(s) [{1}]",
                     materials.TargetSceneCountSnapshot,materials.TargetScenesSnapshot);
@@ -1356,9 +1356,9 @@ namespace Omni.Editor.Manager
             string message=OmniL10n.Tr(
                 "Project-wide Material switch will update writable assets under Assets.\n\n"+
                 "Change targets: {0}\nDiagnostic candidates before generation: {1}\n"+
-                "Read-only or embedded exclusions: {2}\n\nContinue?",
+                "Excluded (unsupported Shader; read-only, embedded or generated): {2}\n\nContinue?",
                 targets.Count,preview.DiagnosticItems.Count,
-                materials.ProjectExclusions.Count);
+                materials.ExcludedMaterialCount);
             return EditorUtility.DisplayDialog(
                 OmniL10n.Tr("Confirm Project Material Switch"),
                 message,OmniL10n.Tr("Continue"),OmniL10n.Tr("Cancel"));

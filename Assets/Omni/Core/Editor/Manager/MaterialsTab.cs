@@ -111,6 +111,14 @@ namespace Omni.Editor.Manager
             m_RenderingComposition;
         internal MaterialScanScope ScanScope=>m_ScanScope;
         internal IReadOnlyList<MaterialScanExclusion> ProjectExclusions=>m_ProjectExclusions;
+        /// <summary>切替対象のMaterial数（対象外を除く）。確認ダイアログと表示で同じ値を使います。</summary>
+        internal int SwitchTargetCount=>OmniMaterialScanner.CountSwitchTargets(m_MaterialEntries);
+        /// <summary>Shaderが未対応のため対象外にしたMaterial数です。</summary>
+        internal int ShaderExcludedCount=>OmniMaterialScanner.CountShaderExcluded(m_MaterialEntries);
+        /// <summary>読取専用・埋込み・生成物として走査で除外した資産数です。</summary>
+        internal int AssetExclusionCount=>m_ProjectExclusions.Count;
+        /// <summary>対象外の合計です（Shader未対応と、走査での除外の合計）。</summary>
+        internal int ExcludedMaterialCount=>ShaderExcludedCount+AssetExclusionCount;
         internal bool ScopeRefreshPending=>m_ScopeRefreshPending;
         internal string TargetScenesSnapshot=>m_TargetScenes;
         internal int TargetSceneCountSnapshot=>m_TargetSceneCount;
@@ -247,8 +255,8 @@ namespace Omni.Editor.Manager
             string targetLine=m_ScanScope==MaterialScanScope.LoadedScenes
                 ?OmniL10n.Tr("Loaded Scenes: {0} ({1})",m_TargetSceneCount,m_TargetScenes)
                 :OmniL10n.Tr(
-                    "Project Materials (writable Assets): {0} / Read-only or embedded exclusions: {1}",
-                    m_MaterialEntries.Count,m_ProjectExclusions.Count);
+                    "Switch targets (writable Assets): {0} / Excluded: {1} (unsupported Shader {2}; read-only, embedded or generated {3})",
+                    SwitchTargetCount,ExcludedMaterialCount,ShaderExcludedCount,AssetExclusionCount);
             EditorGUILayout.LabelField(
                 new GUIContent(targetLine,targetLine),EditorStyles.label,
                 GUILayout.Height(EditorGUIUtility.singleLineHeight));

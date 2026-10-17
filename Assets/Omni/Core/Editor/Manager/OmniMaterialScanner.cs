@@ -371,6 +371,36 @@ namespace Omni.Editor.Manager
             }
         }
 
+        /// <summary>
+        /// 切替対象のMaterial数です。対象外（Shaderが未対応）を除き、同じMaterialは1件と数えます。
+        /// 変更対象の一覧（確認ダイアログの件数）と同じ定義です。
+        /// </summary>
+        public static int CountSwitchTargets(IEnumerable<MaterialEntry> entries)
+        {
+            var seen=new HashSet<Material>();
+            int count=0;
+            foreach(MaterialEntry entry in entries)
+            {
+                if(entry==null||entry.IsExcluded||entry.SourceMaterial==null)
+                    continue;
+                if(seen.Add(entry.SourceMaterial))
+                    count++;
+            }
+            return count;
+        }
+
+        /// <summary>Shaderが未対応のため切替対象から外したMaterial数です（読取専用・埋込み・生成物は含みません）。</summary>
+        public static int CountShaderExcluded(IEnumerable<MaterialEntry> entries)
+        {
+            int count=0;
+            foreach(MaterialEntry entry in entries)
+            {
+                if(entry!=null&&entry.IsExcluded)
+                    count++;
+            }
+            return count;
+        }
+
         public static bool TryGetWritableProjectMaterial(
             Material material,string path,out string reason)
         {
