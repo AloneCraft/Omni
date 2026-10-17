@@ -21,7 +21,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: WormLazerBeam_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: 89a40c281fb6a7e418848d5fe0d76e22, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: c67808b6f9b0645d0ba010a2efc2d16a, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

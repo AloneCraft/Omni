@@ -1003,7 +1003,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c3bda57321ec3614c9933ef8df26ed9b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Bake.RadialBakeBinding
-  m_Data: {fileID: 11400000, guid: cf0f888b4b935b04a9d45f503d987954, type: 2}
+  m_Data: {fileID: 0}
   m_Renderers:
   - {fileID: 1902302570}
   - {fileID: 1525478420}

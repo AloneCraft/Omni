@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: GreenScreen_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: 76b4661a249105742bbee1ca0ad11392, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: df6b590f46f82354ba61318feb72ff73, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
