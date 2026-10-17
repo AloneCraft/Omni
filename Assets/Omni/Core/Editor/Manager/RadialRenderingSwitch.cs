@@ -147,7 +147,8 @@ namespace Omni.Editor.Manager
             LastLedgerReconcileSummary = OmniL10n.Tr(
                 "Cleaned up {0} stale switch record(s) (for example Materials restored outside Unity).",
                 count);
-            Debug.Log("[RadialSwitch] " + LastLedgerReconcileSummary + Environment.NewLine +
+            // 台帳の整理が要るのは、Unityの外での変更や、切替の中断のあとだけです。異常の兆候なので警告にします。
+            Debug.LogWarning("[RadialSwitch] " + LastLedgerReconcileSummary + Environment.NewLine +
                 string.Join(Environment.NewLine, details));
         }
 

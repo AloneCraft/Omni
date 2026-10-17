@@ -18,6 +18,12 @@ namespace Omni.Converter
     {
         private const long ProgressIntervalMilliseconds = 100;
 
+        /// <summary>
+        /// 切替がこれより長くかかったら、通常のログではなく警告にします。実測の目安は、プロジェクト全体の切替で
+        /// 対数が約30〜45秒、標準が約15〜20秒です。メモリ不足や台帳の整理など、異常の兆候を見逃さないための監視です。
+        /// </summary>
+        internal const long SlowSwitchMilliseconds = 180000;
+
         private static int s_Depth;
         private static int s_Session;
         private static string s_Title;
@@ -65,7 +71,15 @@ namespace Omni.Converter
                 EditorUtility.ClearProgressBar();
             }
 
-            Debug.Log(FormatTimings(s_Title, s_Total.ElapsedMilliseconds, s_Order, s_Milliseconds, s_Counts));
+            string line = FormatTimings(s_Title, s_Total.ElapsedMilliseconds, s_Order, s_Milliseconds, s_Counts);
+            if (IsSlow(s_Total.ElapsedMilliseconds))
+            {
+                Debug.LogWarning(line);
+            }
+            else
+            {
+                Debug.Log(line);
+            }
         }
 
         /// <summary>
@@ -97,6 +111,12 @@ namespace Omni.Converter
         public static IDisposable Measure(string stage)
         {
             return s_Depth > 0 ? new Scope(stage) : null;
+        }
+
+        /// <summary>切替の所要時間が、警告にする長さかどうかです（純関数）。</summary>
+        internal static bool IsSlow(long totalMilliseconds)
+        {
+            return totalMilliseconds > SlowSwitchMilliseconds;
         }
 
         /// <summary>進捗の文言です。件数が分かるときは「段階 (n / 総数)」にします。</summary>

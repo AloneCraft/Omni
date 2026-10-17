@@ -40,6 +40,14 @@ namespace Omni.Editor.Manager.Tests
                 Is.EqualTo("[RadialSwitch][timing] Omni: x total=1500ms | scan=1200ms | import=30ms x3"));
         }
 
+        [TestCase(0L, false)]
+        [TestCase(OmniSwitchActivity.SlowSwitchMilliseconds, false)]
+        [TestCase(OmniSwitchActivity.SlowSwitchMilliseconds + 1, true)]
+        public void IsSlowWarnsOnlyAboveTheThreshold(long totalMilliseconds, bool expected)
+        {
+            Assert.That(OmniSwitchActivity.IsSlow(totalMilliseconds), Is.EqualTo(expected));
+        }
+
         [Test]
         public void MeasureRecordsOnlyBetweenBeginAndEnd()
         {
