@@ -89,6 +89,39 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
+        /// 通知を全件まとめて、貼り付けられる本文にします。並びは表示と同じ（重大度順）です。
+        /// 形式は <c>[Severity] 本文</c>、詳細は次の行に2つ字下げで続けます。Tooltip と ActionLabel は含めません。
+        /// </summary>
+        internal static string CopyAllText(IReadOnlyList<OmniManagerNotice> notices)
+        {
+            if (notices == null || notices.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            var builder = new System.Text.StringBuilder();
+            for (int index = 0; index < notices.Count; index++)
+            {
+                OmniManagerNotice notice = notices[index];
+                if (index > 0)
+                {
+                    builder.AppendLine();
+                }
+
+                builder.Append('[').Append(notice.Severity).Append("] ").Append(notice.Text);
+                if (!string.IsNullOrEmpty(notice.Details))
+                {
+                    foreach (string line in notice.Details.Replace("\r\n", "\n").Split('\n'))
+                    {
+                        builder.AppendLine().Append("  ").Append(line);
+                    }
+                }
+            }
+
+            return builder.ToString();
+        }
+
+        /// <summary>
         /// 行数から枠の外寸の高さを返します。行数は固定なので、通知の有無に依らず同じ値になります。
         /// </summary>
         internal static float BoxHeight(int rows, float rowHeight, float spacing, float verticalPadding)
