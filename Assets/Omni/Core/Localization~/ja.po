@@ -3512,6 +3512,15 @@ msgstr "現在: {0}"
 msgid "Rendering switch did not complete at {0}{1}: {2}"
 msgstr "描画切替は{0}{1}で完了しませんでした: {2}"
 
+msgid "Rendering switch did not start: {0}"
+msgstr "描画切替を始められませんでした: {0}"
+
+msgid "The material scan is not finished yet. Wait a moment, then press the button again."
+msgstr "材料の走査がまだ終わっていません。少し待ってから、もう一度押してください。"
+
+msgid "The camera state could not be read yet. Wait for the scene to finish loading, then press the button again."
+msgstr "カメラの状態をまだ読み取れていません。シーンの読み込みが終わってから、もう一度押してください。"
+
 msgid "Target: {0} loaded Scene(s) [{1}]"
 msgstr "対象: ロード済みScene {0}件［{1}］"
 

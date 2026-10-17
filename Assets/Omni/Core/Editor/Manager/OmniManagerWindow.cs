@@ -329,6 +329,8 @@ namespace Omni.Editor.Manager
         private const float NoticeGutter = 4f;
         private const float NoticePanelMinWidth = 220f;
         private const float NoticePanelMaxWidth = 640f;
+        // 切替の失敗理由（箇条書きを含む）が、ヘッダの高さに収まらずスクロールの奥に隠れないための最低高さです。
+        private const float NoticePanelMinHeight = 160f;
 
         /// <summary>通知パネルを下に置く（狭い幅の）ときの表示行数です。</summary>
         private const int StackedNoticeRows = 8;
@@ -549,8 +551,9 @@ namespace Omni.Editor.Manager
             float outerWidth = width > 0f ? width : position.width;
             m_NoticeTextWidth = Mathf.Max(60f, outerWidth - 64f);
 
+            float panelHeight = Mathf.Max(height, NoticePanelMinHeight);
             using (new EditorGUILayout.VerticalScope(
-                EditorStyles.helpBox, widthOption, GUILayout.Height(height)))
+                EditorStyles.helpBox, widthOption, GUILayout.Height(panelHeight)))
             {
                 EditorGUILayout.LabelField(
                     OmniL10n.Tr("Notifications ({0})", m_Notices.Count),
@@ -581,6 +584,14 @@ namespace Omni.Editor.Manager
             return new GUIContent(EditorGUIUtility.IconContent(name).image);
         }
 
+        /// <summary>コピーには本文と詳細（箇条書き）をまとめて入れます。詳細を開いていなくても含めます。</summary>
+        private static string NoticeCopyText(OmniManagerNotice notice)
+        {
+            return string.IsNullOrEmpty(notice.Details)
+                ? notice.Text
+                : notice.Text + Environment.NewLine + notice.Details;
+        }
+
         private void DrawNotice(OmniManagerNotice notice)
         {
             using (new EditorGUILayout.HorizontalScope())
@@ -592,10 +603,17 @@ namespace Omni.Editor.Manager
                 float actionWidth = notice.Action != null
                     ? EditorStyles.miniButton.CalcSize(new GUIContent(notice.ActionLabel)).x + 8f
                     : 0f;
-                float textWidth = Mathf.Max(60f, m_NoticeTextWidth - 22f - actionWidth);
+                // コピーは失敗の理由を貼り付けて確認するための操作なので、どの通知にも付けます。
+                GUIContent copyLabel = new GUIContent(OmniL10n.Tr("Copy"));
+                float copyWidth = EditorStyles.miniButton.CalcSize(copyLabel).x + 8f;
+                float textWidth = Mathf.Max(60f, m_NoticeTextWidth - 22f - actionWidth - copyWidth);
                 EditorGUILayout.SelectableLabel(
                     notice.Text, textStyle,
                     GUILayout.Height(textStyle.CalcHeight(new GUIContent(notice.Text), textWidth)));
+                if (GUILayout.Button(copyLabel, EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
+                {
+                    GUIUtility.systemCopyBuffer = NoticeCopyText(notice);
+                }
                 if (notice.Action != null && GUILayout.Button(
                         notice.ActionLabel, EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
                 {
@@ -803,6 +821,16 @@ namespace Omni.Editor.Manager
                     OmniNoticeSeverity.Warning,
                     OmniL10n.Tr(
                         "Switched to logarithmic rendering. Materials that cannot be converted are shown with the diagnostic Shader: {0}",
+                        firstLine),
+                    details: details));
+            }
+            else if(string.IsNullOrEmpty(m_SwitchFailureStage))
+            {
+                // 段階が無いのは、切替を始める前に戻った場合です（何も変わっていません）。
+                notices.Add(new OmniManagerNotice(
+                    OmniNoticeSeverity.Warning,
+                    OmniL10n.Tr(
+                        "Rendering switch did not start: {0}",
                         firstLine),
                     details: details));
             }
@@ -1132,10 +1160,11 @@ namespace Omni.Editor.Manager
 
                 try
                 {
+                    string refusal=null;
                     RadialRenderingSwitch.RadialRenderingSwitchResult? result =
                         mode == RadialRenderingSwitch.RenderingMode.Standard
                             ? SwitchToUnityIfReliable(scope)
-                            : SwitchToRadialIfReliable(scope);
+                            : SwitchToRadialIfReliable(scope,out refusal);
                     if (result.HasValue)
                     {
                         UpdateManifestPersistenceWarning(result.Value);
@@ -1146,7 +1175,17 @@ namespace Omni.Editor.Manager
                                 RadialRenderingSwitch.DescribeStage(result.Value.FailedAt);
                             m_SwitchFailureTarget=result.Value.TargetAsset;
                             m_SwitchCompletedWithWarnings=result.Value.IsCompleted;
+                            // 失敗の理由（箇条書き）は折りたたみの中にあるため、開いた状態で見せます。
+                            m_ShowSwitchFailureDetails=true;
                         }
+                    }
+                    else if(!string.IsNullOrEmpty(refusal))
+                    {
+                        // 何もせず戻った理由を通知に残します。押しても何も起きない状態にしないためです。
+                        m_SwitchFailureReason=refusal;
+                        m_SwitchFailureStage=null;
+                        m_SwitchFailureTarget=null;
+                        m_SwitchCompletedWithWarnings=false;
                     }
                 }
                 catch (Exception exception)
@@ -1254,22 +1293,26 @@ namespace Omni.Editor.Manager
         }
 
         private RadialRenderingSwitch.RadialRenderingSwitchResult? SwitchToRadialIfReliable(
-            MaterialScanScope scope)
+            MaterialScanScope scope,out string refusal)
         {
+            refusal=null;
             MaterialsTab materials=MaterialsTabForTesting;
             if(materials==null||materials.ScopeRefreshPending)
             {
+                refusal=OmniL10n.Tr("The material scan is not finished yet. Wait a moment, then press the button again.");
                 return null;
             }
             if (m_RadialSwitchStateCache == null ||
                 !m_RadialSwitchStateCache.TryRefreshImmediately(out RadialRenderingSwitch.State cameraState))
             {
+                refusal=OmniL10n.Tr("The camera state could not be read yet. Wait for the scene to finish loading, then press the button again.");
                 return null;
             }
 
             bool materialsDone=materials.RenderingCompositionSnapshot.IsRadialComplete;
             if(IsRadialSelected(materialsDone,in cameraState))
             {
+                // すでに対数の状態なので、押しても変えるものが無いことを示す理由は出しません。
                 return null;
             }
             if(scope==MaterialScanScope.ProjectAssets)
@@ -1703,6 +1746,13 @@ namespace Omni.Editor.Manager
 
         private void ClearSwitchFailure()
         {
+            // 切替の途中で起きたシーンの開閉は、切替の結果を消す理由になりません。
+            // 途中で消すと、失敗の理由が一度も見えないまま終わります。
+            if(m_SwitchPending)
+            {
+                return;
+            }
+
             m_SwitchCompletedWithWarnings=false;
             m_SwitchFailureReason=null;
             m_SwitchFailureStage=null;
