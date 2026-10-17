@@ -33,6 +33,17 @@ namespace Omni.Editor.Manager.Tests
             OmniSsaoResourceAdapter.TryRestore(out _);
         }
 
+        [Test]
+        public void StandardRestoreDisconnectsGeneratedSsao()
+        {
+            // 対数の接続（SetUp）から標準へ戻すと、SSAOの接続は URP 原本へ戻らなければならない（決定9）。
+            Assert.That(OmniSsaoResourceAdapter.IsConnectedToGenerated(), Is.True);
+
+            RadialRenderingSwitch.RestoreStandardRendererResources();
+
+            Assert.That(OmniSsaoResourceAdapter.IsConnectedToGenerated(), Is.False);
+        }
+
         [TestCase(-1f, 1f, true)]
         [TestCase(-1f, 0f, false)]
         [TestCase(1f, 1f, false)]

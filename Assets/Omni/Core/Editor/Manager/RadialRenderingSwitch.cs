@@ -133,7 +133,11 @@ namespace Omni.Editor.Manager
             OmniMaterialShaderSwitchService.ReferenceScope scope)
         {
             var details = new List<string>();
-            int count = OmniMaterialShaderSwitchService.ReconcileLedger(materials, scope, details);
+            int count;
+            using (OmniSwitchActivity.Measure("ledger"))
+            {
+                count = OmniMaterialShaderSwitchService.ReconcileLedger(materials, scope, details);
+            }
             if (count == 0)
             {
                 LastLedgerReconcileSummary = string.Empty;
@@ -413,7 +417,10 @@ namespace Omni.Editor.Manager
         {
             if (result.IsCompleted)
             {
-                EnsureRadialRendererResources();
+                using (OmniSwitchActivity.Measure("rendererResources"))
+                {
+                    EnsureRadialRendererResources();
+                }
             }
 
             return result;
@@ -423,7 +430,7 @@ namespace Omni.Editor.Manager
         /// 対数の深度に対応したCamera MotionVectors／SSAOのShaderを、URPの共有resourceへ接続します。
         /// RadialCameraを含むSceneのPlayer Buildはこの接続を要求します
         /// （<see cref="Omni.Editor.Build.OmniForwardRenderingPathValidator"/>）。Omni版はRadialCameraの
-        /// 無いCameraでは標準と同じ計算をするため、標準へ戻しても外しません。URP標準以外の値へ
+        /// 標準へ戻すときは、SSAOの接続を URP 原本へ戻します（決定9、RestoreStandardRendererResources）。URP標準以外の値へ
         /// 他者が変えている場合は上書きせず、理由を残します。
         /// </summary>
         internal static void EnsureRadialRendererResources()
@@ -510,7 +517,10 @@ namespace Omni.Editor.Manager
             if (result.Outcome == SwitchOutcome.Completed ||
                 result.Outcome == SwitchOutcome.CompletedWithConversionErrors)
             {
-                RadialOrphanGeneratedAssetSweeper.RunAfterRadialSwitch();
+                using (OmniSwitchActivity.Measure("orphanSweep"))
+                {
+                    RadialOrphanGeneratedAssetSweeper.RunAfterRadialSwitch();
+                }
             }
 
             return result;
@@ -547,8 +557,12 @@ namespace Omni.Editor.Manager
                     FailureStage.SceneMutation,apply.Reason,rollbackSucceeded:true);
             }
 
-            MaterialRenderingComposition composition=MaterialRenderingComposition.FromEntries(
-                OmniMaterialScanner.ScanWritableProjectAssets().Entries);
+            List<MaterialEntry> radialProjectEntries;
+            using(OmniSwitchActivity.Measure("postScan"))
+            {
+                radialProjectEntries=OmniMaterialScanner.ScanWritableProjectAssets().Entries;
+            }
+            MaterialRenderingComposition composition=MaterialRenderingComposition.FromEntries(radialProjectEntries);
             if(composition.DiagnosticMaterials>0)
             {
                 OmniGuidManifest.SaveResult manifest=PersistBestEffortManifest();
@@ -626,6 +640,7 @@ namespace Omni.Editor.Manager
                     "Project Materialの再走査で完全な標準状態を確認できませんでした。"+remainingText,
                     rollbackSucceeded:false);
             }
+            RestoreStandardRendererResources();
             return Succeeded(SafeScan(),PersistBestEffortManifest());
         }
 
@@ -633,6 +648,36 @@ namespace Omni.Editor.Manager
         {
             return OmniGuidManifest.SaveIfDirty(
                 OmniGuidManifest.SaveIntent.BestEffortMetadata);
+        }
+
+        /// <summary>
+        /// 標準へ戻すとき、URPの共有SSAOを対数用の接続から URP 原本へ戻します（決定9）。
+        /// 戻せなくても切替は失敗にせず、理由を警告に残します（外部で値が変えられていた場合を含む）。
+        /// </summary>
+        internal static void RestoreStandardRendererResources()
+        {
+            // 前の対数切替の警告を、標準の結果として残さないため、先に空にします。
+            LastRendererResourceWarning = string.Empty;
+            try
+            {
+                if (!Omni.Editor.Build.OmniSsaoResourceAdapter.IsConnectedToGenerated())
+                {
+                    return;
+                }
+
+                if (!Omni.Editor.Build.OmniSsaoResourceAdapter.TryRestore(out string error))
+                {
+                    string message = OmniL10n.Tr(
+                        "[RadialSwitch] SSAO could not be restored to the standard URP shader: {0}", error);
+                    LastRendererResourceWarning = message;
+                    Debug.LogWarning(message);
+                }
+            }
+            catch (Exception exception)
+            {
+                LastRendererResourceWarning = exception.Message;
+                Debug.LogWarning("[RadialSwitch] SSAO restore failed: " + exception.Message);
+            }
         }
 
         private static RadialRenderingSwitchResult TrySwitchToRadial()
@@ -1031,6 +1076,7 @@ namespace Omni.Editor.Manager
                     rollbackSucceeded);
             }
 
+            RestoreStandardRendererResources();
             OmniGuidManifest.SaveResult manifestResult = PersistBestEffortManifest();
             Undo.CollapseUndoOperations(undoGroup);
             return Succeeded(completedState, manifestResult);
@@ -1183,8 +1229,11 @@ namespace Omni.Editor.Manager
 
         private static OmniGuidManifest.SaveResult PersistBestEffortManifest()
         {
-            OmniGuidManifest.SaveResult result = OmniGuidManifest.SaveIfDirty(
-                OmniGuidManifest.SaveIntent.BestEffortMetadata);
+            OmniGuidManifest.SaveResult result;
+            using (OmniSwitchActivity.Measure("manifest"))
+            {
+                result = OmniGuidManifest.SaveIfDirty(OmniGuidManifest.SaveIntent.BestEffortMetadata);
+            }
             if (result.IsDeferred)
             {
                 Debug.LogWarning(
@@ -1272,7 +1321,10 @@ namespace Omni.Editor.Manager
         {
             try
             {
-                return Scan();
+                using (OmniSwitchActivity.Measure("safeScan"))
+                {
+                    return Scan();
+                }
             }
             catch (Exception scanException)
             {

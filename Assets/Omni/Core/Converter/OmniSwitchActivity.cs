@@ -19,6 +19,7 @@ namespace Omni.Converter
         private const long ProgressIntervalMilliseconds = 100;
 
         private static int s_Depth;
+        private static int s_Session;
         private static string s_Title;
         private static readonly Stopwatch s_Total = new Stopwatch();
         private static readonly Stopwatch s_Progress = new Stopwatch();
@@ -36,6 +37,7 @@ namespace Omni.Converter
             }
 
             s_Title = title;
+            s_Session++;
             s_Total.Restart();
             s_Progress.Restart();
             s_Milliseconds.Clear();
@@ -128,6 +130,12 @@ namespace Omni.Converter
 
             return builder.ToString();
         }
+
+        /// <summary>切替（最も外側の Begin から End まで）の中かどうかです。</summary>
+        public static bool IsActive => s_Depth > 0;
+
+        /// <summary>切替1回ごとに増える番号です。索引などを、同じ切替の中だけで使い回すために使います。</summary>
+        public static int Session => s_Session;
 
         private static bool ShowsProgress => !Application.isBatchMode;
 
