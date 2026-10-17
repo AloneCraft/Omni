@@ -633,7 +633,15 @@ namespace Omni.Editor.Manager
             m_RefreshScheduled=false;
             if(EditorApplication.isPlayingOrWillChangePlaymode)
                 return;
-            Refresh();
+            OmniSwitchActivity.Begin(OmniL10n.Tr("Omni: Updating Omni Manager"));
+            try
+            {
+                Refresh();
+            }
+            finally
+            {
+                OmniSwitchActivity.End();
+            }
             m_HostWindow?.Repaint();
         }
     }

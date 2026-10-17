@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using Omni.Converter;
 using Omni.Editor.Manager.Radial;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
@@ -231,6 +232,12 @@ namespace Omni.Editor.Manager
     {
         internal static readonly string[] DefaultScanRoots={ "Assets","Packages" };
 
+        /// <summary>
+        /// 走査1回の間だけ有効な、Shader ごとの判定の記録です（走査の外では null で、毎回計算します）。
+        /// 走査はソースを書き換えないため、同じ走査の中で Shader の判定は変わりません。
+        /// </summary>
+        private static ShaderScanCache s_ShaderCache;
+
         private sealed class UsageRecord
         {
             public int Count;
@@ -269,6 +276,11 @@ namespace Omni.Editor.Manager
         /// </summary>
         public static ProjectMaterialScanResult ScanWritableProjectAssets()
         {
+            return WithShaderScanCache(() => ScanWritableProjectAssetsOnce());
+        }
+
+        private static ProjectMaterialScanResult ScanWritableProjectAssetsOnce()
+        {
             Dictionary<Material,UsageRecord> usageMap=BuildUsageMap();
             var result=new ProjectMaterialScanResult();
             var seenPaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -276,6 +288,7 @@ namespace Omni.Editor.Manager
             string[] guids=AssetDatabase.FindAssets("t:Material",DefaultScanRoots);
             for(int index=0;index<guids.Length;index++)
             {
+                OmniSwitchActivity.Report(OmniL10n.Tr("Scanning Materials"),index+1,guids.Length);
                 string path=AssetDatabase.GUIDToAssetPath(guids[index]);
                 if(string.IsNullOrEmpty(path)||!seenPaths.Add(path))
                     continue;
@@ -634,7 +647,7 @@ namespace Omni.Editor.Manager
                     ?MaterialStatus.NotGenerated
                     :MaterialStatus.Conflict;
             }
-            else if(OmniShaderGenerator.IsGeneratedShaderStale(shaderPath,out string staleReason))
+            else if(CachedGeneratorStale(shaderPath,out string staleReason))
             {
                 entry.RadialState=RadialVersionState.UpdateRequired;
                 entry.Status=MaterialStatus.SourceChanged;
@@ -648,6 +661,51 @@ namespace Omni.Editor.Manager
             return entry;
         }
 
+        /// <summary>生成Shaderが元Shaderより古いかを、理由つきで返します。走査の中では Shader ごとに一度だけ調べます。</summary>
+        private static bool CachedGeneratorStale(string shaderPath,out string reason)
+        {
+            ShaderScanCache cache=s_ShaderCache;
+            if(cache==null)
+                return OmniShaderGenerator.IsGeneratedShaderStale(shaderPath,out reason);
+            string key=shaderPath??string.Empty;
+            if(!cache.GeneratorStale.TryGetValue(key,out (bool Stale,string Reason) cached))
+            {
+                bool stale=OmniShaderGenerator.IsGeneratedShaderStale(shaderPath,out string staleReason);
+                cached=(stale,staleReason);
+                cache.GeneratorStale[key]=cached;
+            }
+            reason=cached.Reason;
+            return cached.Stale;
+        }
+
+        /// <summary>
+        /// 走査1回の間だけ <see cref="ShaderScanCache"/> を有効にします。途中で例外になっても、前の状態へ戻します。
+        /// </summary>
+        private static T WithShaderScanCache<T>(Func<T> scan)
+        {
+            ShaderScanCache previous=s_ShaderCache;
+            s_ShaderCache=new ShaderScanCache();
+            try
+            {
+                return scan();
+            }
+            finally
+            {
+                s_ShaderCache=previous;
+            }
+        }
+
+        /// <summary>1回の走査の中だけ有効な、Shader ごとの判定の記録です。</summary>
+        private sealed class ShaderScanCache
+        {
+            internal readonly Dictionary<string,string> PatchExclusion=
+                new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            internal readonly Dictionary<string,bool> GeneratedStale=
+                new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
+            internal readonly Dictionary<string,(bool Stale,string Reason)> GeneratorStale=
+                new Dictionary<string,(bool Stale,string Reason)>(StringComparer.OrdinalIgnoreCase);
+        }
+
         private const string StaleLedgerDetail=
             "古い切替記録あり（Unityの外で元に戻された等）。次の切替で自動的に整理します。";
 
@@ -659,6 +717,20 @@ namespace Omni.Editor.Manager
         }
 
         private static bool IsGeneratedShaderStale(string shaderPath)
+        {
+            ShaderScanCache cache=s_ShaderCache;
+            if(cache==null)
+                return ComputeGeneratedShaderStale(shaderPath);
+            string key=shaderPath??string.Empty;
+            if(!cache.GeneratedStale.TryGetValue(key,out bool stale))
+            {
+                stale=ComputeGeneratedShaderStale(shaderPath);
+                cache.GeneratedStale[key]=stale;
+            }
+            return stale;
+        }
+
+        private static bool ComputeGeneratedShaderStale(string shaderPath)
         {
             if(!RadialSourceResolver.IsGeneratedPath(shaderPath)||
                 !TryResolveGeneratedSourceShader(shaderPath,out string sourcePath))
@@ -690,6 +762,32 @@ namespace Omni.Editor.Manager
                 reason="変換不要・対象外: Skyboxは物体頂点のRadial変換対象ではありません。";
                 return true;
             }
+            return TryGetShaderPatchExclusion(shaderPath,out reason);
+        }
+
+        /// <summary>
+        /// Shader のソースだけで決まる除外です。走査の中では Shader ごとに一度だけ調べます。同じ Shader を使う材質が
+        /// 多く、ソースの読込と <c>PatchText</c> を材質の数だけ繰り返さないためです。
+        /// </summary>
+        private static bool TryGetShaderPatchExclusion(string shaderPath,out string reason)
+        {
+            ShaderScanCache cache=s_ShaderCache;
+            if(cache==null)
+                return ComputeShaderPatchExclusion(shaderPath,out reason);
+            string key=shaderPath??string.Empty;
+            if(!cache.PatchExclusion.TryGetValue(key,out string cached))
+            {
+                bool excluded=ComputeShaderPatchExclusion(shaderPath,out string computed);
+                cached=excluded?computed:string.Empty;
+                cache.PatchExclusion[key]=cached;
+            }
+            reason=cached;
+            return cached.Length>0;
+        }
+
+        private static bool ComputeShaderPatchExclusion(string shaderPath,out string reason)
+        {
+            reason=string.Empty;
             if(string.IsNullOrEmpty(shaderPath)||
                 (!shaderPath.StartsWith("Assets/",StringComparison.OrdinalIgnoreCase)&&
                  !shaderPath.StartsWith("Packages/",StringComparison.OrdinalIgnoreCase)))

@@ -1378,8 +1378,16 @@ namespace Omni.Editor.Manager
                 return false;
             }
             List<Material> targets=CollectProjectSwitchMaterials(materials);
-            OmniMaterialShaderSwitchService.Plan preview=
-                OmniMaterialShaderSwitchService.Analyze(targets);
+            OmniMaterialShaderSwitchService.Plan preview;
+            OmniSwitchActivity.Begin(OmniL10n.Tr("Omni: Checking Materials before the switch"));
+            try
+            {
+                preview=OmniMaterialShaderSwitchService.Analyze(targets);
+            }
+            finally
+            {
+                OmniSwitchActivity.End();
+            }
             string message=OmniL10n.Tr(
                 "Project-wide Material switch will update writable assets under Assets.\n\n"+
                 "Change targets: {0}\nDiagnostic candidates before generation: {1}\n"+

@@ -5004,6 +5004,24 @@ msgstr "Scene を保存中"
 msgid "Importing assets"
 msgstr "資産をインポート中"
 
+msgid "Analyzing Materials"
+msgstr "Material を解析中"
+
+msgid "Scanning Materials"
+msgstr "Material を走査中"
+
+msgid "Reading project assets"
+msgstr "プロジェクトの資産を読み込み中"
+
+msgid "Reusing the reference index"
+msgstr "参照の索引を再利用中"
+
+msgid "Omni: Checking Materials before the switch"
+msgstr "Omni: 切替前に Material を確認中"
+
+msgid "[RadialSwitch] SSAO could not be restored to the standard URP shader: {0}"
+msgstr "[RadialSwitch] SSAO を標準の URP Shader へ戻せませんでした: {0}"
+
 msgid "Copy all"
 msgstr "すべてコピー"
 

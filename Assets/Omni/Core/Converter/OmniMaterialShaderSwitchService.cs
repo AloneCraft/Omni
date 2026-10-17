@@ -163,10 +163,13 @@ namespace Omni.Converter{
             }
 
             OmniMaterialShaderMappingStore store=GetStore(true);
-            var fresh=Analyze(
-                new HashSet<Material>(GetMaterials(plan)),
-                null,
-                plan.AllowUserGeneration);
+            Plan fresh;
+            using(OmniSwitchActivity.Measure("reAnalyze")){
+                fresh=Analyze(
+                    new HashSet<Material>(GetMaterials(plan)),
+                    null,
+                    plan.AllowUserGeneration);
+            }
             fresh.Scope=plan.Scope;
             if(!fresh.IsApplicable||!SamePlan(plan,fresh)){
                 return new Result(false,0,"Material state changed after preflight. Analyze again before applying.");
@@ -215,10 +218,14 @@ namespace Omni.Converter{
                     EditorUtility.SetDirty(store);
                     // 各Materialと台帳を同時に永続化し、Editor終了が途中に割り込んでも
                     // TransactionIdからこの処理分だけ復旧できるようにします。
-                    AssetDatabase.SaveAssets();
+                    using(OmniSwitchActivity.Measure("saveItem")){
+                        AssetDatabase.SaveAssets();
+                    }
                     // 最初の保存でURPが検証し直した後の状態を、適用後の基準として取り直します。
-                    CaptureAppliedState(item.Material,entry);
-                    entry.AppliedStateHash=ComputeComparableStateHash(item.Material);
+                    using(OmniSwitchActivity.Measure("captureApplied")){
+                        CaptureAppliedState(item.Material,entry);
+                        entry.AppliedStateHash=ComputeComparableStateHash(item.Material);
+                    }
                     EditorUtility.SetDirty(store);
                 }
 
@@ -229,7 +236,10 @@ namespace Omni.Converter{
                     OmniMaterialShaderMappingStore.BuiltInReplacement replacement=
                         store.FindBuiltIn(item.OriginalMaterial,item.TargetShader);
                     if(replacement==null){
-                        Material managed=CreateManagedBuiltInMaterial(item);
+                        Material managed;
+                        using(OmniSwitchActivity.Measure("createManaged")){
+                            managed=CreateManagedBuiltInMaterial(item);
+                        }
                         replacement=new OmniMaterialShaderMappingStore.BuiltInReplacement{
                             TransactionId=transactionId,
                             OriginalMaterial=item.OriginalMaterial,
@@ -270,7 +280,10 @@ namespace Omni.Converter{
                     OmniMaterialShaderMappingStore.DiagnosticReplacement replacement=
                         store.FindDiagnostic(item.OriginalMaterial);
                     if(replacement==null){
-                        Material managed=CreateManagedDiagnosticMaterial(item,diagnosticShader);
+                        Material managed;
+                        using(OmniSwitchActivity.Measure("createManaged")){
+                            managed=CreateManagedDiagnosticMaterial(item,diagnosticShader);
+                        }
                         replacement=new OmniMaterialShaderMappingStore.DiagnosticReplacement{
                             TransactionId=transactionId,
                             OriginalMaterial=item.OriginalMaterial,
@@ -1007,7 +1020,9 @@ namespace Omni.Converter{
             Dictionary<Material,int> usageCount,bool allowUserGeneration){
             var plan=new Plan{AllowUserGeneration=allowUserGeneration};
             OmniMaterialShaderMappingStore store=GetStore(false);
+            int analyzed=0;
             foreach(Material material in materials){
+                OmniSwitchActivity.Report(OmniL10n.Tr("Analyzing Materials"),++analyzed,materials.Count);
                 string path=AssetDatabase.GetAssetPath(material);
                 if(string.IsNullOrEmpty(path)||!EditorUtility.IsPersistent(material)){
                     AddHardIssue(plan,material,OmniL10n.Tr(
@@ -1162,7 +1177,10 @@ namespace Omni.Converter{
                     }
                 }
             }
-            Plan plan=Analyze(unique,null,true);
+            Plan plan;
+            using(OmniSwitchActivity.Measure("analyze")){
+                plan=Analyze(unique,null,true);
+            }
             plan.Scope=ReferenceScope.ProjectAssets;
             plan.InvestigatedScopes.Add("Writable standalone Materials under Assets");
             plan.InvestigatedScopes.Add("Serialized project asset references");
@@ -1604,10 +1622,7 @@ namespace Omni.Converter{
                     uniqueSources.Add(candidate);
                 }
             }
-            ProjectReferenceIndex referenceIndex;
-            using(OmniSwitchActivity.Measure("validateIndex")){
-                referenceIndex=BuildProjectReferenceIndex(uniqueSources);
-            }
+            ProjectReferenceIndex referenceIndex=ReuseOrBuildReferenceIndex(uniqueSources);
             if(s_ProjectSession!=null){
                 s_ProjectSession.Index=referenceIndex;
             }
@@ -1649,6 +1664,112 @@ namespace Omni.Converter{
 
         private static ProjectMutationSession s_ProjectSession;
 
+        /// <summary>YAML資産や Scene を書いた回数です。索引を作ったあとに書き換わったかを判定します。</summary>
+        private static long s_ProjectWriteStamp;
+        private static string s_ReferenceIndexKey;
+        private static ProjectReferenceIndex s_ReferenceIndex;
+        private static int s_ReferenceIndexSession;
+        private static long s_ReferenceIndexStamp;
+
+        /// <summary>
+        /// 同じ切替の中で、ドライランと本番が同じ材質の索引を求めるときに、作り直さず使い回します。
+        /// 切替の外、または索引の作成後に YAML 資産や Scene を書いていたら、使い回しません。
+        /// </summary>
+        private static ProjectReferenceIndex ReuseOrBuildReferenceIndex(IReadOnlyList<Material> sources){
+            string key=ReferenceIndexKey(sources);
+            if(s_ReferenceIndex!=null&&CanReuseReferenceIndex(
+                    s_ReferenceIndexKey,key,s_ReferenceIndexSession,OmniSwitchActivity.Session,
+                    OmniSwitchActivity.IsActive,s_ReferenceIndexStamp,s_ProjectWriteStamp)){
+                OmniSwitchActivity.Report(OmniL10n.Tr("Reusing the reference index"),0,0);
+                return s_ReferenceIndex;
+            }
+
+            ProjectReferenceIndex built;
+            using(OmniSwitchActivity.Measure("validateIndex")){
+                built=BuildProjectReferenceIndex(sources);
+            }
+            if(OmniSwitchActivity.IsActive){
+                s_ReferenceIndexKey=key;
+                s_ReferenceIndex=built;
+                s_ReferenceIndexSession=OmniSwitchActivity.Session;
+                s_ReferenceIndexStamp=s_ProjectWriteStamp;
+            }else{
+                s_ReferenceIndexKey=null;
+                s_ReferenceIndex=null;
+            }
+            return built;
+        }
+
+        /// <summary>索引の使い回しを許すかの判定です（純関数）。切替の中で、書き換えが無いときだけ真になります。</summary>
+        internal static bool CanReuseReferenceIndex(
+            string cachedKey,string key,int cachedSession,int session,bool active,
+            long cachedStamp,long stamp){
+            return active&&cachedKey!=null&&cachedKey==key&&cachedSession==session&&cachedStamp==stamp;
+        }
+
+        /// <summary>材質の参照（トークン）を並べた、索引の同一性のキーです。</summary>
+        internal static string ReferenceIndexKey(IEnumerable<Material> sources){
+            var tokens=new List<string>();
+            foreach(Material source in sources){
+                tokens.Add(GetSerializedObjectReferenceToken(source));
+            }
+            tokens.Sort(StringComparer.Ordinal);
+            return string.Join("\n",tokens);
+        }
+
+        /// <summary>索引の対象になりうる資産の絶対パスです。対象外、またはファイルが無い資産は null を返します。</summary>
+        private static string ReferenceCandidateFullPath(string path,string mappingPath){
+            if(string.IsNullOrEmpty(path)||
+                !path.StartsWith("Assets/",StringComparison.OrdinalIgnoreCase)||
+                string.Equals(path,mappingPath,StringComparison.OrdinalIgnoreCase)||
+                AssetDatabase.IsValidFolder(path)||
+                !CanContainSerializedMaterialReference(path)){
+                return null;
+            }
+            string fullPath=Path.GetFullPath(path);
+            return File.Exists(fullPath)?fullPath:null;
+        }
+
+        /// <summary>索引の読込で同時に持つ資産の上限です（件数と、ファイルの合計バイト数）。</summary>
+        private const int PrefetchBatchMaxFiles=64;
+        private const long PrefetchBatchMaxBytes=32L*1024*1024;
+
+        /// <summary>
+        /// <paramref name="startIndex"/> 以降の候補を、件数と合計サイズの上限まで並列に読みます。
+        /// 全候補を一度に読むと、大きなプロジェクトでは数百MBの文字列を索引の完成まで抱えるため、束に分けます。
+        /// </summary>
+        private static Dictionary<string,string> PrefetchProjectTextBatch(string[] paths,int startIndex,string mappingPath,out int endIndex){
+            var fullPaths=new List<string>();
+            long bytes=0;
+            endIndex=startIndex;
+            for(int index=startIndex;index<paths.Length&&fullPaths.Count<PrefetchBatchMaxFiles;index++){
+                string fullPath=ReferenceCandidateFullPath(paths[index],mappingPath);
+                if(fullPath==null){
+                    continue;
+                }
+                long length=new FileInfo(fullPath).Length;
+                if(fullPaths.Count>0&&bytes+length>PrefetchBatchMaxBytes){
+                    break;
+                }
+                fullPaths.Add(fullPath);
+                bytes+=length;
+                endIndex=index+1;
+            }
+
+            string[] texts;
+            Exception[] errors;
+            using(OmniSwitchActivity.Measure("readAssets")){
+                OmniParallelFileReader.ReadAll(fullPaths,out texts,out errors);
+            }
+            var result=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            for(int index=0;index<fullPaths.Count;index++){
+                if(errors[index]==null&&texts[index]!=null){
+                    result[fullPaths[index]]=texts[index];
+                }
+            }
+            return result;
+        }
+
         /// <summary>
         /// 差し替える全Materialについて、それを参照するYAML資産を、プロジェクトを1回走査して求めた結果です。
         /// 以前はMaterialごとに全ファイルを読み直していたため、数分かかっていました。
@@ -1666,6 +1787,10 @@ namespace Omni.Converter{
 
         private static ProjectReferenceIndex BuildProjectReferenceIndex(IReadOnlyList<Material> sources){
             var index=new ProjectReferenceIndex();
+            if(sources.Count==0){
+                // 差し替える材質が無ければ、どの資産も参照していません。資産を読まずに空の索引を返します。
+                return index;
+            }
             var tokensByGuid=new Dictionary<string,List<string>>(StringComparer.Ordinal);
             var sourcePathByToken=new Dictionary<string,string>(StringComparer.Ordinal);
             var sourcePaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1686,28 +1811,33 @@ namespace Omni.Converter{
 
             string mappingPath=OmniGeneratedAssetPaths.MaterialMappingPath;
             string[] paths=AssetDatabase.GetAllAssetPaths();
+            Dictionary<string,string> prefetched=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
             var found=new List<string>();
+            int prefetchEnd=0;
             for(int pathIndex=0;pathIndex<paths.Length;pathIndex++){
                 OmniSwitchActivity.Report(
                     OmniL10n.Tr("Scanning project assets"),pathIndex+1,paths.Length);
                 string path=paths[pathIndex];
-                if(string.IsNullOrEmpty(path)||
-                    !path.StartsWith("Assets/",StringComparison.OrdinalIgnoreCase)||
-                    string.Equals(path,mappingPath,StringComparison.OrdinalIgnoreCase)||
-                    AssetDatabase.IsValidFolder(path)||
-                    !CanContainSerializedMaterialReference(path)){
-                    continue;
-                }
-                string fullPath=Path.GetFullPath(path);
-                if(!File.Exists(fullPath)){
+                string fullPath=ReferenceCandidateFullPath(path,mappingPath);
+                if(fullPath==null){
                     continue;
                 }
                 string text;
-                try{
-                    text=File.ReadAllText(fullPath,Encoding.UTF8);
-                }catch(IOException exception){
-                    throw new InvalidOperationException(
-                        "Material reference asset could not be read: "+path,exception);
+                if(!prefetched.TryGetValue(fullPath,out text)){
+                    if(pathIndex>=prefetchEnd){
+                        // 束の範囲の外に来たときだけ、今の資産から始まる次の束を読みます。古い束は、次の束を読む前に手放します。
+                        prefetched=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+                        prefetched=PrefetchProjectTextBatch(paths,pathIndex,mappingPath,out prefetchEnd);
+                    }
+                    // 束の範囲にあるのに読めなかった資産は、後続を読み直さず、この資産だけ直接読みます。
+                    if(!prefetched.TryGetValue(fullPath,out text)){
+                        try{
+                            text=File.ReadAllText(fullPath,Encoding.UTF8);
+                        }catch(IOException exception){
+                            throw new InvalidOperationException(
+                                "Material reference asset could not be read: "+path,exception);
+                        }
+                    }
                 }
                 if(!text.StartsWith("%YAML",StringComparison.Ordinal)){
                     string[] dependencies=AssetDatabase.GetDependencies(path,false);
@@ -2040,6 +2170,7 @@ namespace Omni.Converter{
 
         private static void SaveScenesNow(
             IEnumerable<Scene> changedScenes){
+            s_ProjectWriteStamp++;
             if(changedScenes==null){
                 return;
             }
@@ -2056,6 +2187,7 @@ namespace Omni.Converter{
         }
 
         private static void WriteAssetTextAtomically(string fullPath,string contents){
+            s_ProjectWriteStamp++;
             string directory=Path.GetDirectoryName(fullPath);
             string tempPath=Path.Combine(
                 directory??string.Empty,
