@@ -224,6 +224,7 @@ namespace Omni.Editor.Manager
                 }
 
                 m_SwitchPending = true;
+                bool retried = false;
                 try
                 {
                     int before = OmniMaterialShaderSwitchService.DiagnosticReplacementCount();
@@ -236,6 +237,7 @@ namespace Omni.Editor.Manager
                         return;
                     }
 
+                    retried = true;
                     Debug.Log("[OmniManager] " + OmniL10n.Tr(
                         "Materials shown with the diagnostic Shader can now be converted; converting them again.") +
                         Environment.NewLine + string.Join(Environment.NewLine, details));
@@ -258,8 +260,14 @@ namespace Omni.Editor.Manager
                 finally
                 {
                     m_SwitchPending = false;
-                    InvalidateRadialSwitchState();
-                    RefreshAllTabs();
+                    // 何も変えずに戻ったとき（診断の数が減っていないとき）は再走査しません。
+                    // この画面を前面にするたびに全Materialの走査が走り、コピー操作の後などに固まって見えたためです。
+                    if (retried)
+                    {
+                        InvalidateRadialSwitchState();
+                        RefreshAllTabs();
+                    }
+
                     Repaint();
                 }
             });
@@ -1211,14 +1219,20 @@ namespace Omni.Editor.Manager
                 finally
                 {
                     m_SwitchPending = false;
+                    OmniSwitchActivity.Begin(OmniL10n.Tr("Omni: Updating Omni Manager"));
                     try
                     {
+                        OmniSwitchActivity.Report(OmniL10n.Tr("Scanning Materials and Scenes"), 0, 0);
                         RefreshAllTabs();
                     }
                     catch (Exception refreshException)
                     {
                         Debug.LogError(
                             "[OmniManager] Post-switch refresh failed: " + refreshException);
+                    }
+                    finally
+                    {
+                        OmniSwitchActivity.End();
                     }
 
                     Repaint();

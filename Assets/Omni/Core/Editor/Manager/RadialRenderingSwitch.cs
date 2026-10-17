@@ -253,6 +253,9 @@ namespace Omni.Editor.Manager
 
         public static RadialRenderingSwitchResult TrySwitch(RenderingMode mode)
         {
+            OmniSwitchActivity.Begin(mode == RenderingMode.Logarithmic
+                ? OmniL10n.Tr("Omni: Switching to Logarithmic rendering")
+                : OmniL10n.Tr("Omni: Restoring Standard rendering"));
             try
             {
                 RadialRenderingSwitchResult switched = RecordRenderingMode(mode, mode == RenderingMode.Logarithmic
@@ -270,6 +273,10 @@ namespace Omni.Editor.Manager
             {
                 Debug.LogError("[RadialSwitch] Unexpected pre-mutation failure: " + exception);
                 return UnexpectedFailure(exception);
+            }
+            finally
+            {
+                OmniSwitchActivity.End();
             }
         }
 
@@ -295,6 +302,9 @@ namespace Omni.Editor.Manager
                     rollbackSucceeded:true);
             }
 
+            OmniSwitchActivity.Begin(mode==RenderingMode.Logarithmic
+                ?OmniL10n.Tr("Omni: Switching to Logarithmic rendering")
+                :OmniL10n.Tr("Omni: Restoring Standard rendering"));
             try
             {
                 RadialRenderingSwitchResult switched=RecordRenderingMode(mode,mode==RenderingMode.Logarithmic
@@ -309,6 +319,10 @@ namespace Omni.Editor.Manager
             {
                 Debug.LogError("[RadialSwitch] Unexpected Project Material failure: "+exception);
                 return UnexpectedFailure(exception);
+            }
+            finally
+            {
+                OmniSwitchActivity.End();
             }
         }
 
@@ -590,13 +604,26 @@ namespace Omni.Editor.Manager
                     FailureStage.SceneMutation,result.Reason,rollbackSucceeded:false);
             }
 
+            List<MaterialEntry> projectEntries;
+            using(OmniSwitchActivity.Measure("postScan"))
+            {
+                OmniSwitchActivity.Report(OmniL10n.Tr("Scanning Materials and Scenes"),0,0);
+                projectEntries=OmniMaterialScanner.ScanWritableProjectAssets().Entries;
+            }
             MaterialRenderingComposition composition=MaterialRenderingComposition.FromEntries(
-                OmniMaterialScanner.ScanWritableProjectAssets().Entries);
+                projectEntries);
             if(!composition.IsFullyStandard)
             {
+                // 残った Material のパスを理由に含めます（どれが戻らなかったかを、通知から分かるようにします）。
+                List<string> remaining=RemainingRadialMaterialPaths(projectEntries);
+                string remainingText=remaining.Count>0
+                    ?" 残り: "+string.Join(", ",remaining)
+                    :string.Empty;
+                Debug.LogWarning("[RadialSwitch] Project standard restore left "+remaining.Count+
+                    " Material(s) that are not Standard."+remainingText);
                 return Failed(
                     FailureStage.PostValidation,
-                    "Project Materialの再走査で完全な標準状態を確認できませんでした。",
+                    "Project Materialの再走査で完全な標準状態を確認できませんでした。"+remainingText,
                     rollbackSucceeded:false);
             }
             return Succeeded(SafeScan(),PersistBestEffortManifest());
