@@ -753,7 +753,7 @@ namespace Omni.Editor.Manager
             }
             if(OmniRadialExemptShaders.IsExemptPath(shaderPath))
             {
-                reason="変換不要・対象外: URP標準の2D ShaderはRadialの変換対象にしません。";
+                reason="変換不要・対象外: URP標準の2D Shaderと、モバイル向けのTextMesh Pro ShaderはRadialの変換対象にしません。";
                 return true;
             }
             string previewType=material.GetTag("PreviewType",false,string.Empty);
@@ -762,7 +762,39 @@ namespace Omni.Editor.Manager
                 reason="変換不要・対象外: Skyboxは物体頂点のRadial変換対象ではありません。";
                 return true;
             }
+            if(material.shader!=null&&material.shader.name.StartsWith("Hidden/",StringComparison.Ordinal))
+            {
+                // 生成器も Hidden/ のShaderは内部用として生成しません。診断として出し続けず、対象外にします。
+                reason="変換不要・対象外: 内部用の Hidden/ Shader は Omni が変換しません。";
+                return true;
+            }
+            if(IsDiagnosticFixture(AssetDatabase.GetAssetPath(material)))
+            {
+                reason="変換不要・対象外: 変換できない場合の診断を確かめるための、検証用の見本です。";
+                return true;
+            }
             return TryGetShaderPatchExclusion(shaderPath,out reason);
+        }
+
+        /// <summary>
+        /// 変換できないShaderの診断表示を確かめるための検証用Materialです（明示的なパス）。
+        /// プロジェクト全体の切替では、利用者のMaterialではないので、診断を出し続けず対象外にします。
+        /// </summary>
+        private static readonly string[] DiagnosticFixturePaths={
+            "Assets/Omni/Core/Verification/Functions/Shaders/Materials/Unsupported/",
+            "Assets/Omni/Core/Verification/Generated/Materials/RenderingRegression_ECS_BRG.mat",
+        };
+
+        private static bool IsDiagnosticFixture(string materialPath)
+        {
+            if(string.IsNullOrEmpty(materialPath))
+                return false;
+            for(int index=0;index<DiagnosticFixturePaths.Length;index++)
+            {
+                if(materialPath.StartsWith(DiagnosticFixturePaths[index],StringComparison.Ordinal))
+                    return true;
+            }
+            return false;
         }
 
         /// <summary>
