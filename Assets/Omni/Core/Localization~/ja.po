@@ -3563,8 +3563,8 @@ msgstr "状態: 標準 {0} / 対数 {1} / 診断 {2} / 未解決 {3} / 対象外
 msgid "Target: {0} writable Material(s) under Assets / Excluded: {1}"
 msgstr "対象: Assets配下の書換可能Material {0}件 / 対象外 {1}件"
 
-msgid "Project Materials (writable Assets): {0} / Read-only or embedded exclusions: {1}"
-msgstr "Project Material（書換可能なAssets）: {0}件 / 読取専用・埋込みの対象外: {1}件"
+msgid "Switch targets (writable Assets): {0} / Excluded: {1} (unsupported Shader {2}; read-only, embedded or generated {3})"
+msgstr "切替対象（書換可能なAssets）: {0}件 / 対象外: {1}件（未対応 Shader {2}件、読取専用・埋込み・生成物 {3}件）"
 
 msgid "Conversion not required / Excluded"
 msgstr "変換不要・対象外"
@@ -3575,8 +3575,8 @@ msgstr "Project Material切替の確認"
 msgid "Continue"
 msgstr "続行"
 
-msgid "Project-wide Material switch will update writable assets under Assets.\n\nChange targets: {0}\nDiagnostic candidates before generation: {1}\nRead-only or embedded exclusions: {2}\n\nContinue?"
-msgstr "Project全体のMaterial切替はAssets配下の書換可能な資産を更新します。\n\n変更対象: {0}件\n生成前の診断候補: {1}件\n読取専用・埋込みの対象外: {2}件\n\n続行しますか？"
+msgid "Project-wide Material switch will update writable assets under Assets.\n\nChange targets: {0}\nDiagnostic candidates before generation: {1}\nExcluded (unsupported Shader; read-only, embedded or generated): {2}\n\nContinue?"
+msgstr "Project全体のMaterial切替はAssets配下の書換可能な資産を更新します。\n\n変更対象: {0}件\n生成前の診断候補: {1}件\n対象外（未対応 Shader、読取専用・埋込み・生成物）: {2}件\n\n続行しますか？"
 
 msgid "Refresh current tab"
 msgstr "現在のタブを更新"
