@@ -478,6 +478,43 @@ namespace Omni.Converter{
         /// <returns>整理した記録の数です。</returns>
         public static int ReconcileLedger(
             IEnumerable<Material> targetMaterials,ReferenceScope referenceScope,List<string> details){
+            bool ownsSession=referenceScope==ReferenceScope.ProjectAssets&&s_ProjectSession==null;
+            if(!ownsSession){
+                return ReconcileLedgerCore(targetMaterials,referenceScope,details);
+            }
+
+            // 古い記録を1件ずつ復元するたびに、全資産の走査を繰り返さないよう、整理の全体を1つのセッションで囲みます。
+            // 索引は、最初に復元が要る記録が出たときに、整理しうる管理Materialの分を1回だけ作ります
+            // （古い記録が無い通常の切替では、索引を作りません）。
+            s_ProjectSession=new ProjectMutationSession{ReuseIndexAcrossWrites=true};
+            try{
+                OmniMaterialShaderMappingStore ledger=GetStore(false);
+                if(ledger!=null&&!ledger.TransactionInProgress){
+                    var managed=new List<Material>();
+                    foreach(OmniMaterialShaderMappingStore.BuiltInReplacement entry in ledger.BuiltInReplacements){
+                        if(entry.ManagedMaterial!=null&&!managed.Contains(entry.ManagedMaterial)){
+                            managed.Add(entry.ManagedMaterial);
+                        }
+                    }
+                    foreach(OmniMaterialShaderMappingStore.DiagnosticReplacement entry in ledger.DiagnosticReplacements){
+                        if(entry.ManagedMaterial!=null&&!managed.Contains(entry.ManagedMaterial)){
+                            managed.Add(entry.ManagedMaterial);
+                        }
+                    }
+                    s_ProjectSession.IndexSources=managed;
+                }
+                return ReconcileLedgerCore(targetMaterials,referenceScope,details);
+            }finally{
+                try{
+                    FlushProjectSession();
+                }finally{
+                    s_ProjectSession=null;
+                }
+            }
+        }
+
+        private static int ReconcileLedgerCore(
+            IEnumerable<Material> targetMaterials,ReferenceScope referenceScope,List<string> details){
             OmniMaterialShaderMappingStore store=GetStore(false);
             if(store==null||store.TransactionInProgress){
                 return 0;
@@ -633,6 +670,7 @@ namespace Omni.Converter{
             if(original!=null&&managed!=null){
                 try{
                     if(referenceScope==ReferenceScope.ProjectAssets){
+                        EnsureReconcileIndex();
                         ValidateProjectReferenceMutation(new[]{managed});
                     }
                     ReplaceMaterialReferences(referenceScope,managed,original,true,
@@ -652,6 +690,24 @@ namespace Omni.Converter{
                 "Removed a stale managed Material record; it is created again on the next switch: {0}",
                 sourceIdentity));
             return true;
+        }
+
+        /// <summary>
+        /// 台帳の整理のセッションで、最初の復元のときだけ、整理しうる管理Material全部の索引を作ります。
+        /// 作れなければ、従来どおり1件ごとに作ります。
+        /// </summary>
+        private static void EnsureReconcileIndex(){
+            ProjectMutationSession session=s_ProjectSession;
+            if(session==null||!session.ReuseIndexAcrossWrites||session.Index!=null||
+                session.IndexSources==null||session.IndexSources.Count==0){
+                return;
+            }
+            try{
+                session.Index=ReuseOrBuildReferenceIndex(session.IndexSources);
+            }catch(Exception){
+                session.Index=null;
+                session.IndexSources=null;
+            }
         }
 
         private static bool IsMissingShader(Shader shader){
@@ -1684,6 +1740,13 @@ namespace Omni.Converter{
         /// <summary>Project範囲の切替1回ぶんで、まとめて処理するための状態です。</summary>
         private sealed class ProjectMutationSession{
             internal ProjectReferenceIndex Index;
+            /// <summary>
+            /// 真のとき、書き込みの後も、索引が全ての対象を含んでいれば使い回します。台帳の整理は、1件ごとに別のMaterialの
+            /// 参照だけを書き換え、他のMaterialの参照先は変わらないので、索引を1回だけ作れば足ります。
+            /// </summary>
+            internal bool ReuseIndexAcrossWrites;
+            /// <summary>台帳の整理が復元しうる管理Materialです。最初の復元で、これらの索引を1回だけ作ります。</summary>
+            internal List<Material> IndexSources;
             internal readonly HashSet<string> PendingImports=
                 new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             internal readonly HashSet<Scene> DeferredScenes=new HashSet<Scene>();
@@ -1704,6 +1767,11 @@ namespace Omni.Converter{
         /// 切替の外、または索引の作成後に YAML 資産や Scene を書いていたら、使い回しません。
         /// </summary>
         private static ProjectReferenceIndex ReuseOrBuildReferenceIndex(IReadOnlyList<Material> sources){
+            ProjectMutationSession session=s_ProjectSession;
+            if(session!=null&&session.ReuseIndexAcrossWrites&&session.Index!=null&&
+                IndexCoversAll(session.Index,sources)){
+                return session.Index;
+            }
             string key=ReferenceIndexKey(sources);
             if(s_ReferenceIndex!=null&&CanReuseReferenceIndex(
                     s_ReferenceIndexKey,key,s_ReferenceIndexSession,OmniSwitchActivity.Session,
@@ -1726,6 +1794,16 @@ namespace Omni.Converter{
                 s_ReferenceIndex=null;
             }
             return built;
+        }
+
+        private static bool IndexCoversAll(ProjectReferenceIndex index,IReadOnlyList<Material> sources){
+            for(int sourceIndex=0;sourceIndex<sources.Count;sourceIndex++){
+                if(sources[sourceIndex]==null||
+                    !index.Tokens.Contains(GetSerializedObjectReferenceToken(sources[sourceIndex]))){
+                    return false;
+                }
+            }
+            return true;
         }
 
         /// <summary>索引の使い回しを許すかの判定です（純関数）。切替の中で、書き換えが無いときだけ真になります。</summary>
