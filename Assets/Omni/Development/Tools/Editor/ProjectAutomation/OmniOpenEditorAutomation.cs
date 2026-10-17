@@ -2209,6 +2209,10 @@ public static class OmniOpenEditorAutomation
                     RadialRenderingSwitch.RenderingMode.Standard),
                 "switch-rendering-radial" => SwitchRenderingMode(
                     RadialRenderingSwitch.RenderingMode.Logarithmic),
+                "switch-project-rendering-standard" => SwitchProjectRenderingMode(
+                    RadialRenderingSwitch.RenderingMode.Standard),
+                "switch-project-rendering-radial" => SwitchProjectRenderingMode(
+                    RadialRenderingSwitch.RenderingMode.Logarithmic),
                 "build-functions-verification-list" =>
                     Omni.Verification.Editor.FunctionsVerificationLauncherBuilder.Build(),
                 "open-functions-verification" => OpenProductSceneForVerification(
@@ -8451,6 +8455,78 @@ public static class OmniOpenEditorAutomation
                $"{result.FinalState.CamerasTotal}, materials=" +
                $"{result.FinalState.Materials.AppliedSlots}/" +
                $"{result.FinalState.Materials.ApplicableSlots}";
+    }
+
+    /// <summary>
+    /// Omni Manager の「プロジェクト全体」の切替と同じ手順（材質の走査、Project 範囲の材質の切替、ロード済み Scene の Camera）を
+    /// 画面を介さずに実行します。切替は追跡中の資産を書き換えます。
+    /// </summary>
+    private static string SwitchProjectRenderingMode(RadialRenderingSwitch.RenderingMode mode)
+    {
+        DiscardUnsavedLoadedScenes();
+        var targets = new System.Collections.Generic.List<Material>();
+        var seen = new System.Collections.Generic.HashSet<Material>();
+        foreach (MaterialEntry entry in OmniMaterialScanner.ScanWritableProjectAssets().Entries)
+        {
+            if (entry == null || entry.IsExcluded || entry.SourceMaterial == null || !seen.Add(entry.SourceMaterial))
+            {
+                continue;
+            }
+
+            targets.Add(entry.SourceMaterial);
+        }
+
+        RadialRenderingSwitch.RadialRenderingSwitchResult project =
+            RadialRenderingSwitch.TrySwitchProjectMaterials(mode, targets);
+        if (!project.IsCompleted)
+        {
+            throw new InvalidOperationException(
+                $"Project switch to {mode} did not complete: targets={targets.Count}, " +
+                $"failedAt={project.FailedAt}, reason={project.Reason}");
+        }
+
+        RadialRenderingSwitch.RadialRenderingSwitchResult cameras =
+            RadialRenderingSwitch.TrySwitchLoadedSceneCameras(mode);
+        return $"Project switch mode={mode}, targets={targets.Count}, projectSucceeded={project.Succeeded}, " +
+               $"camerasSucceeded={cameras.Succeeded}, reason={project.Reason}";
+    }
+
+    /// <summary>
+    /// 未保存の変更があるロード済みSceneを、保存せずに閉じて、同じ Scene を開き直します（変更は破棄されます）。
+    /// Project 範囲の切替は未保存の Scene があると拒否されるため、自動化の実行前にだけ使います。
+    /// パスの無い（保存されていない）Scene は開き直せないので、そのまま失われます。
+    /// </summary>
+    private static void DiscardUnsavedLoadedScenes()
+    {
+        var paths = new System.Collections.Generic.List<string>();
+        bool anyDirty = false;
+        for (int index = 0; index < UnityEngine.SceneManagement.SceneManager.sceneCount; index++)
+        {
+            UnityEngine.SceneManagement.Scene scene = UnityEngine.SceneManagement.SceneManager.GetSceneAt(index);
+            if (!string.IsNullOrEmpty(scene.path))
+            {
+                paths.Add(scene.path);
+            }
+
+            anyDirty |= scene.isDirty;
+        }
+
+        if (!anyDirty)
+        {
+            return;
+        }
+
+        UnityEditor.SceneManagement.EditorSceneManager.NewScene(
+            UnityEditor.SceneManagement.NewSceneSetup.EmptyScene,
+            UnityEditor.SceneManagement.NewSceneMode.Single);
+        for (int index = 0; index < paths.Count; index++)
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                paths[index],
+                index == 0
+                    ? UnityEditor.SceneManagement.OpenSceneMode.Single
+                    : UnityEditor.SceneManagement.OpenSceneMode.Additive);
+        }
     }
 
     /// <summary>固定カタログ上の検証Sceneの主操作Cameraへ、自由飛行と共通操作を冪等に配線します。</summary>
