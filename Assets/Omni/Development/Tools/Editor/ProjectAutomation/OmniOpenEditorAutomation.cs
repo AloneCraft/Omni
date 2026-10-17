@@ -2209,6 +2209,7 @@ public static class OmniOpenEditorAutomation
                     RadialRenderingSwitch.RenderingMode.Standard),
                 "switch-rendering-radial" => SwitchRenderingMode(
                     RadialRenderingSwitch.RenderingMode.Logarithmic),
+                "report-vfx-state" => ReportVfxState(),
                 "switch-project-rendering-standard" => SwitchProjectRenderingMode(
                     RadialRenderingSwitch.RenderingMode.Standard),
                 "switch-project-rendering-radial" => SwitchProjectRenderingMode(
@@ -8489,6 +8490,36 @@ public static class OmniOpenEditorAutomation
             RadialRenderingSwitch.TrySwitchLoadedSceneCameras(mode);
         return $"Project switch mode={mode}, targets={targets.Count}, projectSucceeded={project.Succeeded}, " +
                $"camerasSucceeded={cameras.Succeeded}, reason={project.Reason}";
+    }
+
+    /// <summary>
+    /// ロード済みSceneの全 VisualEffect の状態（生きている粒子数、カリング、再生の状態）を返します。読み取りだけです。
+    /// 標準と対数で VFX の見え方が違う件の調査用です（Play Mode で、同じ再生時間に呼びます）。
+    /// </summary>
+    private static string ReportVfxState()
+    {
+        var builder = new System.Text.StringBuilder();
+        UnityEngine.VFX.VisualEffect[] effects =
+            UnityEngine.Object.FindObjectsByType<UnityEngine.VFX.VisualEffect>(
+                FindObjectsInactive.Include, FindObjectsSortMode.InstanceID);
+        System.Array.Sort(effects, (left, right) => string.CompareOrdinal(left.name, right.name));
+        int alive = 0;
+        foreach (UnityEngine.VFX.VisualEffect effect in effects)
+        {
+            alive += effect.aliveParticleCount;
+            builder.Append(effect.name)
+                .Append(" | active=").Append(effect.isActiveAndEnabled)
+                .Append(" | alive=").Append(effect.aliveParticleCount)
+                .Append(" | culled=").Append(effect.culled)
+                .Append(" | pause=").Append(effect.pause)
+                .Append(" | rate=").Append(effect.playRate)
+                .Append(" | asset=").Append(effect.visualEffectAsset != null ? effect.visualEffectAsset.name : "(none)")
+                .Append(" | pos=").Append(effect.transform.position.ToString("F1"))
+                .AppendLine();
+        }
+
+        return "playing=" + Application.isPlaying + ", time=" + Time.timeSinceLevelLoad.ToString("F1") +
+               ", effects=" + effects.Length + ", aliveTotal=" + alive + "\n" + builder;
     }
 
     /// <summary>
