@@ -457,12 +457,31 @@ namespace Omni.Editor.Manager.Tests
             LogAssert.Expect(LogType.Log,new Regex(
                 @"\[Omni\]\[Scene BRG\] Source - Universal Render Pipeline/Lit is excluded by RadialSceneBatchRendererExclusion"));
 
-            Object.DestroyImmediate(m_Window);
-            m_Window=null;
-            yield return null;
-            yield return null;
+            // BRGの準備は、前のテストが残したSidecarの状態によって「Scene sidecarを更新した」という通常のログを
+            // 出すことがあり、その有無は実行順で変わります。Windowの破棄で確かめたいのはエラーが出ないことなので、
+            // 破棄の前後に届いたエラー（Error／Assert／Exception）だけを検査します。
+            var errors = new List<string>();
+            Application.LogCallback onLog = (condition, stackTrace, type) =>
+            {
+                if (type == LogType.Error || type == LogType.Assert || type == LogType.Exception)
+                {
+                    errors.Add(condition);
+                }
+            };
+            Application.logMessageReceived += onLog;
+            try
+            {
+                Object.DestroyImmediate(m_Window);
+                m_Window=null;
+                yield return null;
+                yield return null;
+            }
+            finally
+            {
+                Application.logMessageReceived -= onLog;
+            }
 
-            LogAssert.NoUnexpectedReceived();
+            Assert.That(errors,Is.Empty,"Window破棄の前後でエラーが出ました。");
         }
 
         private void CreateManagerWindow()
