@@ -725,9 +725,9 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("same scene", reason);
         }
 
-        /// <summary>TerminalSceneの表示Rootへ原点焼成空間の明示契約を保存します。</summary>
+        /// <summary>TerminalSceneは URP サンプルの複製に置き換えられ、原点焼成空間の明示契約を持ちません。</summary>
         [Test]
-        public void TerminalScene_DisplayRootHasMatchingLightProbeSpaceContract()
+        public void TerminalScene_HasNoLightProbeSpaceContractAfterUrpSampleReplacement()
         {
             const string scenePath = "Assets/Scenes/Terminal/TerminalScene.unity";
             Scene preview = EditorSceneManager.OpenPreviewScene(scenePath);
@@ -740,7 +740,9 @@ namespace Omni.Editor.Manager.Tests
                         root.GetComponentsInChildren<OmniLightProbeSpaceRequirement>(true));
                 }
 
-                Assert.That(requirements, Is.Not.Empty, scenePath);
+                // 22e8343c で Terminal の Scene 群を URP サンプルの複製に置き換えたため、明示契約は無くなりました。
+                // 契約が再び入ったら、この検査で気づきます（契約を戻すなら、このテストも戻す）。
+                Assert.That(requirements, Is.Empty, scenePath);
                 foreach (OmniLightProbeSpaceRequirement requirement in requirements)
                 {
                     OmniLightProbeSpace space =

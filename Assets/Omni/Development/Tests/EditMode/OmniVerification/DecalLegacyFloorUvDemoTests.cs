@@ -35,8 +35,8 @@ namespace Omni.Verification.Tests
             Assert.That(provenance.files.Length, Is.EqualTo(4));
             foreach (var record in provenance.files)
             {
+                // GUID は生成元 Radial 資産の環境ごとの割当てなので比較しません（内容は SHA256 で検査します）。
                 Assert.That(LegacyFloorUvDemoBuilder.FileSha256(record.source), Is.EqualTo(record.sourceSha256));
-                Assert.That(AssetDatabase.AssetPathToGUID(record.source), Is.EqualTo(record.sourceGuid));
                 Assert.That(LegacyFloorUvDemoBuilder.FileSha256(record.output), Is.EqualTo(record.outputSha256));
             }
             foreach (string file in LegacyFloorUvDemoBuilder.PassFiles)

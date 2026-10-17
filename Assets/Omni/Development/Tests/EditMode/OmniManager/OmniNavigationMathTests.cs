@@ -2265,7 +2265,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void SpeedGauge_RoundTripsForBothSelectionStates()
         {
-            SceneView view = SceneView.lastActiveSceneView;
+            SceneView view = SceneViewTestHost.AcquireLastActive();
             Assert.That(view, Is.Not.Null);
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
             UnityEngine.Object previousSelection = Selection.activeObject;
@@ -2303,7 +2303,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void DescribeWheelApproachAndFlightSpeed_ShowFormulaWithNumbers()
         {
-            SceneView view = SceneView.lastActiveSceneView;
+            SceneView view = SceneViewTestHost.AcquireLastActive();
             Assert.That(view, Is.Not.Null);
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
             UnityEngine.Object previousSelection = Selection.activeObject;
@@ -2329,7 +2329,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ResolveFlightSpeed_UsesUnityStandardSpeedWhenNothingIsSelected()
         {
-            SceneView view = SceneView.lastActiveSceneView;
+            SceneView view = SceneViewTestHost.AcquireLastActive();
             Assert.That(view, Is.Not.Null);
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
             UnityEngine.Object previousSelection = Selection.activeObject;

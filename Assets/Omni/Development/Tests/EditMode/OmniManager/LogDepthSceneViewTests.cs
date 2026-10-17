@@ -37,7 +37,7 @@ namespace Omni.Editor.Manager.Tests
         [UnityTest]
         public IEnumerator FlyModeReleaseOrders_DoNotLoseSceneViewContext()
         {
-            SceneView view = SceneView.lastActiveSceneView;
+            SceneView view = SceneViewTestHost.AcquireLastActive();
             Assert.That(view, Is.Not.Null);
 
             var errorLogs = new List<string>();
@@ -111,7 +111,7 @@ namespace Omni.Editor.Manager.Tests
         [UnityTest]
         public IEnumerator AltRightDolly_ContinuesAcrossSceneViewBoundaryUntilMouseUp()
         {
-            SceneView view = SceneView.lastActiveSceneView;
+            SceneView view = SceneViewTestHost.AcquireLastActive();
             Assert.That(view, Is.Not.Null);
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
             Tool previousTool = Tools.current;
@@ -258,7 +258,7 @@ namespace Omni.Editor.Manager.Tests
         private IEnumerator VerifySelfCenteredRadialPerspectivePan(
             bool verifyExternalInput)
         {
-            SceneView view = SceneView.lastActiveSceneView;
+            SceneView view = SceneViewTestHost.AcquireLastActive();
             Assert.That(view, Is.Not.Null);
             OmniViewState previousState = OmniViewStateRegistry.GetOrCreate(view);
             Tool previousTool = Tools.current;
@@ -281,7 +281,7 @@ namespace Omni.Editor.Manager.Tests
                 "Assets/Omni/Development/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity");
             // 標準状態で保存されたSceneを、Radialで操作するために切り替えます。
             RadialLoadedScenesScope radial = RadialLoadedScenesScope.Enter();
-            view = SceneView.lastActiveSceneView;
+            view = SceneViewTestHost.AcquireLastActive();
             Assert.That(view, Is.Not.Null);
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
 
@@ -518,7 +518,7 @@ namespace Omni.Editor.Manager.Tests
 
         private IEnumerator VerifyExternalObserverMiddlePan()
         {
-            SceneView view = SceneView.lastActiveSceneView;
+            SceneView view = SceneViewTestHost.AcquireLastActive();
             Assert.That(view, Is.Not.Null);
             OmniViewState previousState = OmniViewStateRegistry.GetOrCreate(view);
             Tool previousTool = Tools.current;
@@ -543,7 +543,7 @@ namespace Omni.Editor.Manager.Tests
                 "Assets/Omni/Development/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity");
             // 標準状態で保存されたSceneを、Radialで操作するために切り替えます。
             RadialLoadedScenesScope radial = RadialLoadedScenesScope.Enter();
-            view = SceneView.lastActiveSceneView;
+            view = SceneViewTestHost.AcquireLastActive();
             Assert.That(view, Is.Not.Null);
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
 
@@ -752,7 +752,7 @@ namespace Omni.Editor.Manager.Tests
         {
             EditorSceneManager.OpenScene(
                 "Assets/Omni/Development/Scenes/LogDepthVerification/LogDepthVerification.unity");
-            SceneView view = SceneView.lastActiveSceneView;
+            SceneView view = SceneViewTestHost.AcquireLastActive();
             Assert.That(view, Is.Not.Null);
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
             Camera cameraA = GameObject.Find("Main Camera")?.GetComponent<Camera>();
@@ -971,7 +971,7 @@ namespace Omni.Editor.Manager.Tests
             Application.logMessageReceived += captureError;
             EditorSceneManager.OpenScene(
                 "Assets/Omni/Development/Scenes/LogDepthVerification/LogDepthVerification.unity");
-            SceneView view = SceneView.lastActiveSceneView;
+            SceneView view = SceneViewTestHost.AcquireLastActive();
             Assert.That(view, Is.Not.Null);
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
             RadialSceneBatchBackendMode previousBackend = RadialBatchRendererRegistry.Mode;
@@ -1252,7 +1252,7 @@ namespace Omni.Editor.Manager.Tests
         {
             EditorSceneManager.OpenScene(
                 "Assets/Omni/Development/Scenes/LogDepthVerification/LogDepthVerification.unity");
-            SceneView view = SceneView.lastActiveSceneView;
+            SceneView view = SceneViewTestHost.AcquireLastActive();
             Assert.That(view, Is.Not.Null);
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
             RadialSceneBatchBackendMode previousBackend = RadialBatchRendererRegistry.Mode;
@@ -1581,7 +1581,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 radial = RadialLoadedScenesScope.Enter();
             }
-            var view=SceneView.lastActiveSceneView;
+            var view=SceneViewTestHost.AcquireLastActive();
             Assert.That(view,Is.Not.Null);
             for (int sceneOpenFrame = 0; sceneOpenFrame < 3; sceneOpenFrame++)
             {
@@ -2317,7 +2317,7 @@ namespace Omni.Editor.Manager.Tests
             var scene = EditorSceneManager.OpenScene("Assets/Omni/Development/Scenes/Logical/OriginalTransform/LogicalOriginalTransform.unity");
             var cube = GameObject.Find("Y軸回転Cube");
             Assert.That(cube, Is.Not.Null);
-            var view = SceneView.lastActiveSceneView;
+            var view = SceneViewTestHost.AcquireLastActive();
             var state = OmniViewStateRegistry.GetOrCreate(view);
             bool hidden = state.OverlayHidden;
             Quaternion original = cube.transform.localRotation;

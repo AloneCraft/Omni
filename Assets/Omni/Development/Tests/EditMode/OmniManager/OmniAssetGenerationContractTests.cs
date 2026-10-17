@@ -24,8 +24,6 @@ namespace Omni.Editor.Manager.Tests
             "Assets/Omni/Development/Scenes/Logical/OriginalTransform/Y軸回転Cube.mat";
         private const string LegacyGeneratedMaterialPath =
             "Assets/Radial/Project/Scenes/LogicalOriginalTransform/Y軸回転Cube.mat";
-        private const string ExpectedGeneratedMaterialGuid =
-            "e00c792c587b76e448aa30fadcaa9149";
         private const string BakedLitVerificationMaterialPath =
             "Assets/Omni/Core/Verification/Functions/Shaders/Materials/01_BakedLit_Source.mat";
         private const string BakedLitPreparationTempPath =
@@ -133,9 +131,23 @@ namespace Omni.Editor.Manager.Tests
             Material generated = AssetDatabase.LoadAssetAtPath<Material>(generatedPath);
 
             Assert.That(generated, Is.Not.Null, generatedPath);
+            // GUID の値は環境ごとの割当てなので固定値とは比べません。再生成しても同じ GUID を保つことを検査します。
+            string guidAfterFirst = AssetDatabase.AssetPathToGUID(generatedPath);
+            Assert.That(guidAfterFirst, Is.Not.Null.And.Not.Empty);
+            Assert.That(
+                RadialMaterialPreparationService.TryEnsure(
+                    source,
+                    regenerateShader: false,
+                    out _,
+                    out _,
+                    out string secondReason),
+                Is.True,
+                secondReason);
+            RadialMaterialConverter.SaveGuidManifest();
+            AssetDatabase.SaveAssets();
             Assert.That(
                 AssetDatabase.AssetPathToGUID(generatedPath),
-                Is.EqualTo(ExpectedGeneratedMaterialGuid));
+                Is.EqualTo(guidAfterFirst));
             Assert.That(
                 AssetDatabase.LoadAssetAtPath<Material>(LegacyGeneratedMaterialPath),
                 Is.Null,

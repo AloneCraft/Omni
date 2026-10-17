@@ -479,7 +479,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void RenderDriver_SwitchesCenterRoleWithoutMovingSourceCamera()
         {
-            SceneView view = SceneView.lastActiveSceneView;
+            SceneView view = SceneViewTestHost.AcquireLastActive();
             Assert.That(view, Is.Not.Null);
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
             Camera oldOverride = state.WarpCameraOverride;
@@ -522,7 +522,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void RenderDriver_MissingSourceReturnsStandardRendering()
         {
-            SceneView view = SceneView.lastActiveSceneView;
+            SceneView view = SceneViewTestHost.AcquireLastActive();
             Assert.That(view, Is.Not.Null);
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
             Camera oldOverride = state.WarpCameraOverride;
