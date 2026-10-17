@@ -23,6 +23,31 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void MobileTextMeshProPaths_ResolveToShadersDeclaredUnderTheMobileNamespace()
+        {
+            Assert.That(OmniRadialExemptShaders.MobileTextMeshProPaths.Count,Is.EqualTo(12));
+            for(int index=0;index<OmniRadialExemptShaders.MobileTextMeshProPaths.Count;index++)
+            {
+                string path=OmniRadialExemptShaders.MobileTextMeshProPaths[index];
+                Shader shader=AssetDatabase.LoadAssetAtPath<Shader>(path);
+
+                Assert.That(shader,Is.Not.Null,path);
+                Assert.That(OmniRadialExemptShaders.IsExempt(shader),Is.True,path);
+                Assert.That(OmniRadialExemptShaders.IsExemptPath(path),Is.True,path);
+            }
+        }
+
+        [Test]
+        public void DesktopTextMeshProShaderGraphsAreNotExempt()
+        {
+            // デスクトップ向けのURP用Shader Graphは、変換対象のまま。
+            Assert.That(OmniRadialExemptShaders.IsExemptPath(
+                "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Lit.shadergraph"),Is.False);
+            Assert.That(OmniRadialExemptShaders.IsExemptPath(
+                "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Unlit.shadergraph"),Is.False);
+        }
+
+        [Test]
         public void IsExempt_DoesNotMatchByNameOrOtherUrpShaders()
         {
             Shader lit=Shader.Find("Universal Render Pipeline/Lit");
