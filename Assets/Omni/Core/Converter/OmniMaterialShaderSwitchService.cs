@@ -140,6 +140,24 @@ namespace Omni.Converter{
 
         /// <summary>解析済み計画を再検証し、同じMaterialアセットへ一括適用します。</summary>
         public static Result Apply(Plan plan){
+            bool project=plan!=null&&plan.Scope==ReferenceScope.ProjectAssets;
+            if(project){
+                s_ProjectSession=new ProjectMutationSession();
+            }
+            try{
+                return ApplyCore(plan);
+            }finally{
+                if(project){
+                    try{
+                        FlushProjectSession();
+                    }finally{
+                        s_ProjectSession=null;
+                    }
+                }
+            }
+        }
+
+        private static Result ApplyCore(Plan plan){
             if(plan==null||!plan.IsApplicable){
                 return new Result(false,0,"Material switch plan contains unresolved issues.");
             }
@@ -181,6 +199,8 @@ namespace Omni.Converter{
             try{
                 for(int index=0;index<plan.Items.Count;index++){
                     PlanItem item=plan.Items[index];
+                    OmniSwitchActivity.Report(
+                        OmniL10n.Tr("Applying Shaders"),index+1,plan.Items.Count);
                     if(store.Find(item.Material)!=null){
                         continue;
                     }
@@ -204,6 +224,8 @@ namespace Omni.Converter{
 
                 for(int index=0;index<plan.BuiltInItems.Count;index++){
                     BuiltInPlanItem item=plan.BuiltInItems[index];
+                    OmniSwitchActivity.Report(
+                        OmniL10n.Tr("Replacing Material references"),index+1,plan.BuiltInItems.Count);
                     OmniMaterialShaderMappingStore.BuiltInReplacement replacement=
                         store.FindBuiltIn(item.OriginalMaterial,item.TargetShader);
                     if(replacement==null){
@@ -243,6 +265,8 @@ namespace Omni.Converter{
                 }
                 for(int index=0;index<plan.DiagnosticItems.Count;index++){
                     DiagnosticPlanItem item=plan.DiagnosticItems[index];
+                    OmniSwitchActivity.Report(
+                        OmniL10n.Tr("Replacing Material references"),index+1,plan.DiagnosticItems.Count);
                     OmniMaterialShaderMappingStore.DiagnosticReplacement replacement=
                         store.FindDiagnostic(item.OriginalMaterial);
                     if(replacement==null){
@@ -281,6 +305,7 @@ namespace Omni.Converter{
                     AssetDatabase.SaveAssets();
                 }
 
+                FlushProjectSession();
                 for(int index=0;index<added.Count;index++){
                     added[index].TransactionId=string.Empty;
                 }
@@ -620,6 +645,27 @@ namespace Omni.Converter{
         private static Result RevertInternal(
             HashSet<Material> targetMaterials,bool dryRun,bool includeBundledCatalogMaterials,
             ReferenceScope referenceScope){
+            bool project=referenceScope==ReferenceScope.ProjectAssets;
+            if(project){
+                s_ProjectSession=new ProjectMutationSession();
+            }
+            try{
+                return RevertInternalCore(
+                    targetMaterials,dryRun,includeBundledCatalogMaterials,referenceScope);
+            }finally{
+                if(project){
+                    try{
+                        FlushProjectSession();
+                    }finally{
+                        s_ProjectSession=null;
+                    }
+                }
+            }
+        }
+
+        private static Result RevertInternalCore(
+            HashSet<Material> targetMaterials,bool dryRun,bool includeBundledCatalogMaterials,
+            ReferenceScope referenceScope){
             OmniMaterialShaderMappingStore store=GetStore(true);
             var issues=new List<string>();
             var entries=new List<OmniMaterialShaderMappingStore.Entry>();
@@ -721,6 +767,8 @@ namespace Omni.Converter{
             var exactRestores=new List<OmniMaterialShaderMappingStore.Entry>();
             for(int index=0;index<entries.Count;index++){
                 OmniMaterialShaderMappingStore.Entry entry=entries[index];
+                OmniSwitchActivity.Report(
+                    OmniL10n.Tr("Restoring Shaders"),index+1,entries.Count);
                 if(CanRestoreOriginalState(entry)){
                     exactRestores.Add(entry);
                 }
@@ -738,9 +786,26 @@ namespace Omni.Converter{
                 EditorUtility.SetDirty(material);
             }
 
+            if(referenceScope==ReferenceScope.ProjectAssets&&s_ProjectSession!=null){
+                // 読み込み済みSceneの全コンポーネントの走査は、差し替えるMaterialごとではなく、全部まとめて1回で済ませます。
+                var sceneReplacements=new Dictionary<Material,Material>();
+                for(int index=0;index<builtInReplacements.Count;index++){
+                    sceneReplacements[builtInReplacements[index].ManagedMaterial]=
+                        builtInReplacements[index].OriginalMaterial;
+                }
+                for(int index=0;index<diagnosticReplacements.Count;index++){
+                    sceneReplacements[diagnosticReplacements[index].ManagedMaterial]=
+                        diagnosticReplacements[index].OriginalMaterial;
+                }
+                PrepareLoadedSceneSerializedReplacements(
+                    sceneReplacements,"Omni: Restore Project Material References");
+            }
+
             for(int index=0;index<builtInReplacements.Count;index++){
                 OmniMaterialShaderMappingStore.BuiltInReplacement entry=
                     builtInReplacements[index];
+                OmniSwitchActivity.Report(
+                    OmniL10n.Tr("Restoring Material references"),index+1,builtInReplacements.Count);
                 ReplaceMaterialReferences(
                     referenceScope,entry.ManagedMaterial,entry.OriginalMaterial,true,
                     "Omni: Restore Built-in Material");
@@ -758,6 +823,8 @@ namespace Omni.Converter{
             for(int index=0;index<diagnosticReplacements.Count;index++){
                 OmniMaterialShaderMappingStore.DiagnosticReplacement entry=
                     diagnosticReplacements[index];
+                OmniSwitchActivity.Report(
+                    OmniL10n.Tr("Restoring Material references"),index+1,diagnosticReplacements.Count);
                 ReplaceMaterialReferences(
                     referenceScope,entry.ManagedMaterial,entry.OriginalMaterial,true,
                     "Omni: Restore Unsupported Shader Material");
@@ -768,6 +835,7 @@ namespace Omni.Converter{
                 }
             }
 
+            FlushProjectSession();
             store.CompleteTransaction();
             EditorUtility.SetDirty(store);
             AssetDatabase.SaveAssets();
@@ -1402,9 +1470,11 @@ namespace Omni.Converter{
 
         private static int ReplaceMaterialReferences(
             ReferenceScope scope,Material from,Material to,bool recordUndo,string undoName){
-            return scope==ReferenceScope.ProjectAssets
-                ?ReplaceProjectMaterialReferences(from,to,recordUndo,undoName)
-                :ReplaceLoadedSceneMaterialReferences(from,to,recordUndo,undoName);
+            using(OmniSwitchActivity.Measure("replaceReferences")){
+                return scope==ReferenceScope.ProjectAssets
+                    ?ReplaceProjectMaterialReferences(from,to,recordUndo,undoName)
+                    :ReplaceLoadedSceneMaterialReferences(from,to,recordUndo,undoName);
+            }
         }
 
         /// <summary>
@@ -1420,14 +1490,23 @@ namespace Omni.Converter{
 
             string fromToken=GetSerializedObjectReferenceToken(from);
             string toToken=GetSerializedObjectReferenceToken(to);
+            ProjectMutationSession session=s_ProjectSession;
+            if(session!=null&&session.Index!=null&&session.Index.Tokens.Contains(toToken)){
+                // 差し替え先が別の差し替え元でもあるときは、索引が古くなり得るので使いません。
+                session.Index=null;
+            }
             var changedFiles=new List<ProjectTextChange>();
             var changedScenes=new HashSet<Scene>();
             int changed=0;
             try{
-                changed+=ReplaceLoadedSceneMaterialReferences(
-                    from,to,recordUndo,undoName,changedScenes);
-                changed+=ReplaceLoadedSceneSerializedReferences(
-                    from,to,recordUndo,undoName,changedScenes);
+                using(OmniSwitchActivity.Measure("sceneWalk")){
+                    changed+=ReplaceLoadedSceneMaterialReferences(
+                        from,to,recordUndo,undoName,changedScenes);
+                    if(session==null||!session.SceneWalkDone.Contains(from)){
+                        changed+=ReplaceLoadedSceneSerializedReferences(
+                            from,to,recordUndo,undoName,changedScenes);
+                    }
+                }
                 SaveScenesChangedByProjectReferenceReplacement(changedScenes);
 
                 foreach(string assetPath in EnumerateProjectReferenceAssets(from)){
@@ -1456,6 +1535,11 @@ namespace Omni.Converter{
                     changed++;
                 }
                 for(int index=0;index<changedFiles.Count;index++){
+                    if(session!=null){
+                        // 同じ資産が複数のMaterialを参照していても、インポートは最後に1回だけにします。
+                        session.PendingImports.Add(changedFiles[index].AssetPath);
+                        continue;
+                    }
                     AssetDatabase.ImportAsset(
                         changedFiles[index].AssetPath,
                         ImportAssetOptions.ForceSynchronousImport|ImportAssetOptions.ForceUpdate);
@@ -1514,12 +1598,22 @@ namespace Omni.Converter{
             if(sourceMaterials==null){
                 return;
             }
-            foreach(Material source in sourceMaterials){
-                if(source==null||!seen.Add(source)){
-                    continue;
+            var uniqueSources=new List<Material>();
+            foreach(Material candidate in sourceMaterials){
+                if(candidate!=null&&seen.Add(candidate)){
+                    uniqueSources.Add(candidate);
                 }
+            }
+            ProjectReferenceIndex referenceIndex;
+            using(OmniSwitchActivity.Measure("validateIndex")){
+                referenceIndex=BuildProjectReferenceIndex(uniqueSources);
+            }
+            if(s_ProjectSession!=null){
+                s_ProjectSession.Index=referenceIndex;
+            }
+            foreach(Material source in uniqueSources){
                 string token=GetSerializedObjectReferenceToken(source);
-                foreach(string assetPath in EnumerateProjectReferenceAssets(source)){
+                foreach(string assetPath in referenceIndex.PathsFor(token)){
                     if(IsLoadedScenePath(assetPath)){
                         continue;
                     }
@@ -1544,7 +1638,246 @@ namespace Omni.Converter{
             }
         }
 
+        /// <summary>Project範囲の切替1回ぶんで、まとめて処理するための状態です。</summary>
+        private sealed class ProjectMutationSession{
+            internal ProjectReferenceIndex Index;
+            internal readonly HashSet<string> PendingImports=
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            internal readonly HashSet<Scene> DeferredScenes=new HashSet<Scene>();
+            internal readonly HashSet<Material> SceneWalkDone=new HashSet<Material>();
+        }
+
+        private static ProjectMutationSession s_ProjectSession;
+
+        /// <summary>
+        /// 差し替える全Materialについて、それを参照するYAML資産を、プロジェクトを1回走査して求めた結果です。
+        /// 以前はMaterialごとに全ファイルを読み直していたため、数分かかっていました。
+        /// </summary>
+        private sealed class ProjectReferenceIndex{
+            private static readonly List<string> NoPaths=new List<string>();
+            internal readonly Dictionary<string,List<string>> PathsByToken=
+                new Dictionary<string,List<string>>(StringComparer.Ordinal);
+            internal readonly HashSet<string> Tokens=new HashSet<string>(StringComparer.Ordinal);
+
+            internal IReadOnlyList<string> PathsFor(string token){
+                return PathsByToken.TryGetValue(token,out List<string> paths)?paths:NoPaths;
+            }
+        }
+
+        private static ProjectReferenceIndex BuildProjectReferenceIndex(IReadOnlyList<Material> sources){
+            var index=new ProjectReferenceIndex();
+            var tokensByGuid=new Dictionary<string,List<string>>(StringComparer.Ordinal);
+            var sourcePathByToken=new Dictionary<string,string>(StringComparer.Ordinal);
+            var sourcePaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for(int sourceIndex=0;sourceIndex<sources.Count;sourceIndex++){
+                Material source=sources[sourceIndex];
+                string token=GetSerializedObjectReferenceToken(source);
+                string sourcePath=AssetDatabase.GetAssetPath(source);
+                index.Tokens.Add(token);
+                sourcePathByToken[token]=sourcePath;
+                sourcePaths.Add(sourcePath);
+                string guid=token.Substring(token.IndexOf("guid: ",StringComparison.Ordinal)+6);
+                if(!tokensByGuid.TryGetValue(guid,out List<string> sameGuid)){
+                    sameGuid=new List<string>();
+                    tokensByGuid[guid]=sameGuid;
+                }
+                sameGuid.Add(token);
+            }
+
+            string mappingPath=OmniGeneratedAssetPaths.MaterialMappingPath;
+            string[] paths=AssetDatabase.GetAllAssetPaths();
+            var found=new List<string>();
+            for(int pathIndex=0;pathIndex<paths.Length;pathIndex++){
+                OmniSwitchActivity.Report(
+                    OmniL10n.Tr("Scanning project assets"),pathIndex+1,paths.Length);
+                string path=paths[pathIndex];
+                if(string.IsNullOrEmpty(path)||
+                    !path.StartsWith("Assets/",StringComparison.OrdinalIgnoreCase)||
+                    string.Equals(path,mappingPath,StringComparison.OrdinalIgnoreCase)||
+                    AssetDatabase.IsValidFolder(path)||
+                    !CanContainSerializedMaterialReference(path)){
+                    continue;
+                }
+                string fullPath=Path.GetFullPath(path);
+                if(!File.Exists(fullPath)){
+                    continue;
+                }
+                string text;
+                try{
+                    text=File.ReadAllText(fullPath,Encoding.UTF8);
+                }catch(IOException exception){
+                    throw new InvalidOperationException(
+                        "Material reference asset could not be read: "+path,exception);
+                }
+                if(!text.StartsWith("%YAML",StringComparison.Ordinal)){
+                    string[] dependencies=AssetDatabase.GetDependencies(path,false);
+                    for(int dependencyIndex=0;dependencyIndex<dependencies.Length;dependencyIndex++){
+                        if(sourcePaths.Contains(dependencies[dependencyIndex])){
+                            throw new InvalidOperationException(
+                                "Material reference asset is binary and cannot be rewritten safely: "+path);
+                        }
+                    }
+                    continue;
+                }
+
+                // GUIDが一致した箇所だけ、完全な参照（fileIDつき）を確かめます。1つのファイルを1回なぞるだけで、
+                // 差し替えるMaterialの数に比例して読み直しません。
+                found.Clear();
+                int cursor=0;
+                while(true){
+                    cursor=text.IndexOf("guid: ",cursor,StringComparison.Ordinal);
+                    if(cursor<0){
+                        break;
+                    }
+                    cursor+=6;
+                    if(cursor+32>text.Length){
+                        break;
+                    }
+                    if(tokensByGuid.TryGetValue(text.Substring(cursor,32),out List<string> candidates)){
+                        for(int candidateIndex=0;candidateIndex<candidates.Count;candidateIndex++){
+                            string candidate=candidates[candidateIndex];
+                            if(!found.Contains(candidate)&&
+                                text.IndexOf(candidate,StringComparison.Ordinal)>=0){
+                                found.Add(candidate);
+                            }
+                        }
+                    }
+                }
+                for(int foundIndex=0;foundIndex<found.Count;foundIndex++){
+                    string token=found[foundIndex];
+                    if(string.Equals(path,sourcePathByToken[token],StringComparison.OrdinalIgnoreCase)){
+                        continue;
+                    }
+                    if(!index.PathsByToken.TryGetValue(token,out List<string> list)){
+                        list=new List<string>();
+                        index.PathsByToken[token]=list;
+                    }
+                    list.Add(path);
+                }
+            }
+
+            return index;
+        }
+
+        /// <summary>
+        /// 読み込み済みSceneの全コンポーネントを1回なぞって、対応表の全Materialを差し替えます。
+        /// Materialごとに全コンポーネントのSerializedObjectを作り直すと、数が多いときに非常に遅いためです。
+        /// </summary>
+        private static int ReplaceLoadedSceneSerializedReferences(
+            IReadOnlyDictionary<Material,Material> replacements,bool recordUndo,string undoName,
+            HashSet<Scene> changedScenes){
+            int changed=0;
+            int visited=0;
+            for(int sceneIndex=0;sceneIndex<SceneManager.sceneCount;sceneIndex++){
+                Scene scene=SceneManager.GetSceneAt(sceneIndex);
+                if(!scene.IsValid()||!scene.isLoaded||!RadialSwitchSceneScope.Includes(scene)){
+                    continue;
+                }
+                foreach(GameObject root in scene.GetRootGameObjects()){
+                    Component[] components=root.GetComponentsInChildren<Component>(true);
+                    for(int componentIndex=0;componentIndex<components.Length;componentIndex++){
+                        Component component=components[componentIndex];
+                        if(component==null){
+                            continue;
+                        }
+                        visited++;
+                        if((visited&0xFF)==0){
+                            OmniSwitchActivity.Report(
+                                OmniL10n.Tr("Scanning Scene components"),visited,0);
+                        }
+                        var serialized=new SerializedObject(component);
+                        SerializedProperty iterator=serialized.GetIterator();
+                        bool enterChildren=true;
+                        bool componentChanged=false;
+                        while(iterator.NextVisible(enterChildren)){
+                            enterChildren=true;
+                            if(iterator.propertyType!=SerializedPropertyType.ObjectReference){
+                                continue;
+                            }
+                            var current=iterator.objectReferenceValue as Material;
+                            if(current==null||!replacements.TryGetValue(current,out Material replacement)){
+                                continue;
+                            }
+                            if(!componentChanged&&recordUndo){
+                                Undo.RecordObject(component,undoName);
+                            }
+                            iterator.objectReferenceValue=replacement;
+                            componentChanged=true;
+                            changed++;
+                        }
+                        if(componentChanged){
+                            serialized.ApplyModifiedPropertiesWithoutUndo();
+                            EditorUtility.SetDirty(component);
+                            TrackChangedScene(changedScenes,component.gameObject.scene);
+                        }
+                    }
+                }
+            }
+            return changed;
+        }
+
+        private static void PrepareLoadedSceneSerializedReplacements(
+            Dictionary<Material,Material> replacements,string undoName){
+            ProjectMutationSession session=s_ProjectSession;
+            if(session==null||replacements==null||replacements.Count==0){
+                return;
+            }
+            using(OmniSwitchActivity.Measure("sceneWalkBatch")){
+                var changedScenes=new HashSet<Scene>();
+                ReplaceLoadedSceneSerializedReferences(replacements,true,undoName,changedScenes);
+                foreach(Scene scene in changedScenes){
+                    session.DeferredScenes.Add(scene);
+                }
+                foreach(Material from in replacements.Keys){
+                    session.SceneWalkDone.Add(from);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 後回しにしたSceneの保存と資産のインポートを、まとめて1回だけ実行します。
+        /// Project範囲の切替の最後に呼びます（何度呼んでも、残りが無ければ何もしません）。
+        /// </summary>
+        private static void FlushProjectSession(){
+            ProjectMutationSession session=s_ProjectSession;
+            if(session==null){
+                return;
+            }
+            if(session.DeferredScenes.Count>0){
+                using(OmniSwitchActivity.Measure("sceneSave")){
+                    OmniSwitchActivity.Report(OmniL10n.Tr("Saving Scenes"),0,0);
+                    var scenes=new List<Scene>(session.DeferredScenes);
+                    session.DeferredScenes.Clear();
+                    SaveScenesNow(scenes);
+                }
+            }
+            if(session.PendingImports.Count>0){
+                using(OmniSwitchActivity.Measure("import")){
+                    var importPaths=new List<string>(session.PendingImports);
+                    session.PendingImports.Clear();
+                    for(int index=0;index<importPaths.Count;index++){
+                        OmniSwitchActivity.Report(
+                            OmniL10n.Tr("Importing assets"),index+1,importPaths.Count);
+                        AssetDatabase.ImportAsset(
+                            importPaths[index],
+                            ImportAssetOptions.ForceSynchronousImport|ImportAssetOptions.ForceUpdate);
+                    }
+                }
+            }
+        }
+
         private static IEnumerable<string> EnumerateProjectReferenceAssets(Material source){
+            ProjectReferenceIndex index=s_ProjectSession?.Index;
+            if(index!=null){
+                string token=GetSerializedObjectReferenceToken(source);
+                if(index.Tokens.Contains(token)){
+                    return index.PathsFor(token);
+                }
+            }
+            return EnumerateProjectReferenceAssetsByScan(source);
+        }
+
+        private static IEnumerable<string> EnumerateProjectReferenceAssetsByScan(Material source){
             string sourcePath=AssetDatabase.GetAssetPath(source);
             string mappingPath=OmniGeneratedAssetPaths.MaterialMappingPath;
             string token=GetSerializedObjectReferenceToken(source);
@@ -1691,6 +2024,21 @@ namespace Omni.Converter{
         }
 
         private static void SaveScenesChangedByProjectReferenceReplacement(
+            IEnumerable<Scene> changedScenes){
+            ProjectMutationSession session=s_ProjectSession;
+            if(session!=null&&changedScenes!=null){
+                // Sceneの保存は、差し替えるMaterialごとではなく、最後に1回だけ行います。
+                foreach(Scene scene in changedScenes){
+                    if(scene.IsValid()&&scene.isLoaded){
+                        session.DeferredScenes.Add(scene);
+                    }
+                }
+                return;
+            }
+            SaveScenesNow(changedScenes);
+        }
+
+        private static void SaveScenesNow(
             IEnumerable<Scene> changedScenes){
             if(changedScenes==null){
                 return;

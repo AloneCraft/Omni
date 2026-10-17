@@ -4968,6 +4968,42 @@ msgstr "AI 用プロンプトのコピー"
 msgid "OK"
 msgstr "OK"
 
+msgid "Omni: Switching to Logarithmic rendering"
+msgstr "Omni: 対数レンダリングへ切替中"
+
+msgid "Omni: Restoring Standard rendering"
+msgstr "Omni: 標準レンダリングへ戻し中"
+
+msgid "Omni: Updating Omni Manager"
+msgstr "Omni: Omni Manager を更新中"
+
+msgid "Scanning Materials and Scenes"
+msgstr "Material と Scene を走査中"
+
+msgid "Scanning project assets"
+msgstr "プロジェクトの資産を走査中"
+
+msgid "Scanning Scene components"
+msgstr "Scene のコンポーネントを走査中"
+
+msgid "Restoring Shaders"
+msgstr "Shader を元へ戻し中"
+
+msgid "Restoring Material references"
+msgstr "Material の参照を元へ戻し中"
+
+msgid "Applying Shaders"
+msgstr "Shader を適用中"
+
+msgid "Replacing Material references"
+msgstr "Material の参照を差し替え中"
+
+msgid "Saving Scenes"
+msgstr "Scene を保存中"
+
+msgid "Importing assets"
+msgstr "資産をインポート中"
+
 msgid "Copy all"
 msgstr "すべてコピー"
 
