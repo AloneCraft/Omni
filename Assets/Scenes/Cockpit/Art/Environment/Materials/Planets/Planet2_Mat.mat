@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Planet2_Mat
-  m_Shader: {fileID: -6465566751694194690, guid: fa984e555da458b40b4bb736f5679ca0, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 33c76158819eb8542ad93bd26f8d43de, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
