@@ -986,6 +986,24 @@ namespace Omni.Editor.Manager
                     rollbackSucceeded);
             }
 
+            // スロット単位の判定では、対数の Material が台帳の外に残っても「標準」になってしまいます。
+            // ラジオボタン（MaterialRenderingComposition）と同じ材質単位で確かめ、残りがあれば巻き戻して
+            // どの Material が残ったかを理由として返します。
+            List<string> remainingMaterials =
+                RemainingRadialMaterialPaths(OmniMaterialScanner.ScanUsedInActiveScene());
+            if (remainingMaterials.Count > 0)
+            {
+                bool rollbackSucceeded = TryRollbackUndoGroup(undoGroup);
+                Debug.LogWarning(OmniL10n.Tr(
+                    "[RadialSwitch] Standard restore left {0} Radial Material(s). Changes were rolled back: {1}",
+                    remainingMaterials.Count, string.Join(", ", remainingMaterials)));
+                return Failed(
+                    FailureStage.PostValidation,
+                    "Radial Materials remain after the standard restore: " +
+                    string.Join(", ", remainingMaterials),
+                    rollbackSucceeded);
+            }
+
             OmniGuidManifest.SaveResult manifestResult = PersistBestEffortManifest();
             Undo.CollapseUndoOperations(undoGroup);
             return Succeeded(completedState, manifestResult);
@@ -1163,6 +1181,39 @@ namespace Omni.Editor.Manager
                 rollbackSucceeded: true,
                 manifestPersistenceDeferred: manifestResult.IsDeferred,
                 manifestPersistenceReason: manifestResult.Reason);
+        }
+
+        /// <summary>
+        /// 標準へ戻したあとも、ラジオボタンが「標準」と数えない Material のパスです（ラジオと同じ区分）。
+        /// 除外された資産は数えません。最初から対数の Material（<see cref="MaterialEntry.IsNativeRadial"/>）は
+        /// 戻す先が無いので数えません。対数版の Shader、診断表示、解決できない Material が残れば返します。
+        /// </summary>
+        internal static List<string> RemainingRadialMaterialPaths(IEnumerable<MaterialEntry> entries)
+        {
+            var paths = new List<string>();
+            if (entries == null)
+            {
+                return paths;
+            }
+
+            foreach (MaterialEntry entry in entries)
+            {
+                if (entry == null || entry.ShaderUsage == MaterialShaderUsageKind.Excluded || entry.IsNativeRadial)
+                {
+                    continue;
+                }
+
+                bool standard =
+                    entry.ShaderUsage == MaterialShaderUsageKind.UrpStandard ||
+                    entry.ShaderUsage == MaterialShaderUsageKind.BuiltInStandard ||
+                    entry.ShaderUsage == MaterialShaderUsageKind.CustomStandard;
+                if (!standard || entry.RadialState == RadialVersionState.ManualConflict)
+                {
+                    paths.Add(string.IsNullOrEmpty(entry.SourcePath) ? entry.ShaderName ?? "(unknown)" : entry.SourcePath);
+                }
+            }
+
+            return paths;
         }
 
         private static RadialRenderingSwitchResult Failed(

@@ -555,9 +555,22 @@ namespace Omni.Editor.Manager
             using (new EditorGUILayout.VerticalScope(
                 EditorStyles.helpBox, widthOption, GUILayout.Height(panelHeight)))
             {
-                EditorGUILayout.LabelField(
-                    OmniL10n.Tr("Notifications ({0})", m_Notices.Count),
-                    EditorStyles.boldLabel, GUILayout.Height(HeaderRowHeight));
+                using (new EditorGUILayout.HorizontalScope(GUILayout.Height(HeaderRowHeight)))
+                {
+                    EditorGUILayout.LabelField(
+                        OmniL10n.Tr("Notifications ({0})", m_Notices.Count),
+                        EditorStyles.boldLabel);
+                    GUILayout.FlexibleSpace();
+                    using (new EditorGUI.DisabledScope(m_Notices.Count == 0))
+                    {
+                        // 通知は1件ずつのコピーでは全体を伝えにくいので、すべてを1つの本文にまとめて入れます。
+                        if (GUILayout.Button(OmniL10n.Tr("Copy all"), EditorStyles.miniButton,
+                                GUILayout.ExpandWidth(false)))
+                        {
+                            GUIUtility.systemCopyBuffer = OmniManagerNoticeLayout.CopyAllText(m_Notices);
+                        }
+                    }
+                }
                 m_NoticeScroll = EditorGUILayout.BeginScrollView(m_NoticeScroll);
                 if (m_Notices.Count == 0)
                 {

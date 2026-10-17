@@ -4968,6 +4968,9 @@ msgstr "AI 用プロンプトのコピー"
 msgid "OK"
 msgstr "OK"
 
+msgid "Copy all"
+msgstr "すべてコピー"
+
 msgid "Copy"
 msgstr "コピー"
 
