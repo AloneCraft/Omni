@@ -37,7 +37,7 @@ namespace VirtualGeometry.Omni{
         public static readonly double[] EnterPixels={40,160,480};
 
         public static readonly string[] StationNames={"GameObject","VFX","ProceduralMesh","Script","VgCell","Fail Closed","ヒステリシス"};
-        public static readonly string[] ButtonNames={"近づく","遠ざかる","往復(自動)","失敗を起こす","準備を遅く","画角 50°/30°","次の台","描画 対数/標準"};
+        public static readonly string[] ButtonNames={"近づく","遠ざかる","往復(自動)","失敗を起こす","準備を遅く","画角 50°/30°","次の台","描画 対数/標準","VO 枠"};
 
         /// <summary>段 0 は何も描かない（背景）。段 1 青、段 2 紫、段 3 橙。VG の床（緑）と背景（黒）、VFX の白とは色相が離れている。</summary>
         public static readonly Color32[] LevelColors={

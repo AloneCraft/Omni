@@ -274,6 +274,28 @@ namespace VirtualGeometry.Omni{
 
         public void ToggleRadial(){this.SetRadial(!this.RadialActive);}
 
+        /// <summary>VO 置換の枠とラベル（<see cref="VirtualObjectDebugOverlay"/>。開発ビルドと Editor だけ）。</summary>
+        public bool OverlayShown{get{
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            return this.overlay!=null&&this.overlay.Show;
+#else
+            return false;
+#endif
+        }}
+
+        public void ToggleOverlay(){
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if(this.overlay==null){this.overlay=this.GetComponent<VirtualObjectDebugOverlay>();if(this.overlay==null){this.overlay=this.gameObject.AddComponent<VirtualObjectDebugOverlay>();}}
+            this.overlay.ViewCamera=this.viewCamera;
+            this.overlay.Show=!this.overlay.Show;
+#endif
+        }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private VirtualObjectDebugOverlay overlay;
+        public VirtualObjectDebugOverlay Overlay=>this.overlay;
+#endif
+
         public void ToggleSlowPrepare(){this.slowPrepare=!this.slowPrepare;}
 
         /// <summary>Fail Closed のステーションの段 2 の Show を失敗させる／戻す。</summary>
@@ -377,6 +399,7 @@ namespace VirtualGeometry.Omni{
                 new KeyValuePair<string,Action>(names[5],this.ToggleFov),
                 new KeyValuePair<string,Action>(names[6],this.NextStation),
                 new KeyValuePair<string,Action>(names[7],this.ToggleRadial),
+                new KeyValuePair<string,Action>(names[8],this.ToggleOverlay),
             };
             this.hud.Build("VirtualObject の段（対数描画）",buttons);
         }
@@ -386,7 +409,7 @@ namespace VirtualGeometry.Omni{
             var text=new StringBuilder();
             text.Append("見ている台 ").Append(this.focus).Append(" ").Append(VirtualObjectLadderLayout.StationNames[this.focus]);
             text.Append("   距離 ").Append(this.distance.ToString("0.0",CultureInfo.InvariantCulture)).Append(" m   画角 ").Append(this.FovDegrees.ToString("0",CultureInfo.InvariantCulture)).Append("°");
-            text.Append("   描画 ").Append(this.RadialActive?"対数":"標準").Append("   往復 ").Append(this.autoRun?"ON":"OFF").Append("  準備 ").Append(this.slowPrepare?"遅い":"通常").Append("  失敗 ").Append(this.FailureActive?"ON":"OFF").Append('\n');
+            text.Append("   描画 ").Append(this.RadialActive?"対数":"標準").Append("  枠 ").Append(this.OverlayShown?"ON":"OFF").Append("   往復 ").Append(this.autoRun?"ON":"OFF").Append("  準備 ").Append(this.slowPrepare?"遅い":"通常").Append("  失敗 ").Append(this.FailureActive?"ON":"OFF").Append('\n');
             text.Append("段の色: <color=#5a82ff>段1 青</color> <color=#e050d0>段2 紫</color> <color=#ff9028>段3 橙</color>  上がる画素 ")
                 .Append(string.Join("/",Array.ConvertAll(VirtualObjectLadderLayout.EnterPixels,v=>v.ToString("0",CultureInfo.InvariantCulture)))).Append("（ヒステリシス ×").Append(VirtualObjectLadderLayout.Hysteresis.ToString("0.##",CultureInfo.InvariantCulture)).Append("）\n");
             for(int i=0;i<this.stations.Count;i++){

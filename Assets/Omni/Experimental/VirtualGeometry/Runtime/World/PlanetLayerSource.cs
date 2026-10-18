@@ -127,8 +127,9 @@ namespace VirtualGeometry.World{
             this.actualBounds=new Vector4[this.PoolCapacity];this.actualValid=new bool[this.PoolCapacity];this.slotVersion=new int[this.PoolCapacity];
             this.cellFrames=new PlanetCellFrame[this.PoolCapacity];
             // 無効な配置(Behaviour)は使わない(クラスのコメントのとおり、無ければ Unity の world 空間の既定の配置になる)。GetComponent は無効な component も返す。
+            // isActiveAndEnabled ではなく enabled を見る: 同じ GameObject の起動中は、後の順番の component の isActiveAndEnabled が(有効でも)まだ false で、有効な配置を外してしまう。
             IPlanetPlacement found=this.GetComponent<IPlanetPlacement>();
-            this.placement=found is Behaviour behaviour&&!behaviour.isActiveAndEnabled?null:found;
+            this.placement=found is Behaviour behaviour&&!behaviour.enabled?null:found;
             this.slotByKey.Clear();this.history.Clear();this.requests.Clear();this.output.Clear();
             this.StarvedRequests=0;this.Evictions=0;
             if(this.selector.IsPlane){

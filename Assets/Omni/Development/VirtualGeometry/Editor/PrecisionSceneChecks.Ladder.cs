@@ -170,6 +170,20 @@ namespace VirtualGeometry.Omni.Editor{
                 Line("SCRIPT","starts="+starts+" stops="+stops+" afterFar starts="+startsAfter+" stops="+stopsAfter+" shown="+shown);
                 Check("script: every start has a matching stop once the level is 0",startsAfter==stopsAfter&&startsAfter>=3&&shown==0,"starts="+startsAfter+" stops="+stopsAfter+" shown="+shown);
             }
+            // ---- 8. VO 置換の枠（デバッグ。開発ビルドと Editor だけ）----
+            {
+                demo.SetView(3,VirtualObjectLadderLayout.DistanceForPixels(100,50,camera.pixelHeight));
+                yield return Settle(demo,3,300);
+                Check("overlay: off at first",!demo.OverlayShown,"");
+                demo.ToggleOverlay();
+                for(int f=0;f<20;f++){yield return null;demo.Apply();}
+                int drawn=demo.Overlay!=null?demo.Overlay.DrawnCount:-1;
+                Line("OVERLAY","shown="+demo.OverlayShown+" drawn="+drawn+" onGuiCalls="+demo.Overlay.OnGuiCalls+" repaints="+demo.Overlay.Repaints+" objects="+demo.Overlay.ObjectCount);
+                Check("overlay: toggled on and frames are drawn for the visible objects",demo.OverlayShown&&drawn>=1,"drawn="+drawn);
+                demo.ToggleOverlay();
+                for(int f=0;f<10;f++){yield return null;}
+                Check("overlay: off again draws nothing",!demo.OverlayShown&&demo.Overlay.DrawnCount==0,"drawn="+demo.Overlay.DrawnCount);
+            }
             Check("never 0 or 2+ representations drawn at level>=1 (whole run)",ladderBadFrames==0,"badFrames="+ladderBadFrames+"/"+ladderFrames);
         }
 

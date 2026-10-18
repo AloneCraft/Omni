@@ -63,6 +63,14 @@ namespace Omni.VirtualObject{
         public double LastPixels{get;private set;}
         /// <summary>組み立てや大きさの計算に失敗した理由（なければ null）。</summary>
         public string Failure=>this.failure;
+        /// <summary>
+        /// 最後に測った、カメラから対象への向き（world 軸の単位ベクトル）と物理距離（m）。<see cref="HasView"/> が false なら無効。
+        /// Radial の写像は向きを変えない（視点から対象への光線の上で距離だけを写す）ので、この向きは対数描画でも標準描画でも画面の位置を決める
+        /// （デバッグの表示用。大きな値は float にできず、向きが求められないことがある）。
+        /// </summary>
+        public Vector3 LastDirection{get;private set;}
+        public double LastDistance{get;private set;}
+        public bool HasView{get;private set;}
 
         /// <summary>
         /// 表現をコードから渡す（Inspector の段を使わない）。段の数は <c>selector.LevelCount</c> と同じ。frame の世話が要る表現
@@ -139,7 +147,19 @@ namespace Omni.VirtualObject{
             return true;
         }
 
+        private static readonly List<VirtualObjectBehaviour> ActiveList=new List<VirtualObjectBehaviour>();
+
+        /// <summary>
+        /// 有効な VirtualObjectBehaviour の一覧（デバッグの可視化用）。DontSaveInEditor の階層の物は FindObjectsByType で見つからないので、自分で登録する。
+        /// </summary>
+        public static IReadOnlyList<VirtualObjectBehaviour> Active=>ActiveList;
+
+        private void OnEnable(){
+            if(!ActiveList.Contains(this)){ActiveList.Add(this);}
+        }
+
         private void OnDisable(){
+            ActiveList.Remove(this);
             this.controller?.ReleaseAll();
         }
 
@@ -171,6 +191,15 @@ namespace Omni.VirtualObject{
             }
             if(!TryDistance(in subjectPosition,in cameraPosition,out double distance)){
                 this.failure="対象とカメラの距離を求められません。";return false;
+            }
+            this.LastDistance=distance;
+            this.HasView=false;
+            if(LogicalPosition3.TryDifference(in subjectPosition,in cameraPosition,out LogicalVector3 toSubject)&&toSubject.TryToFloat3(out Unity.Mathematics.float3 relative)){
+                float length=Unity.Mathematics.math.length(relative);
+                if(length>0f&&!float.IsInfinity(length)&&!float.IsNaN(length)){
+                    Unity.Mathematics.float3 unit=relative/length;
+                    this.LastDirection=new Vector3(unit.x,unit.y,unit.z);this.HasView=true;
+                }
             }
             double radius=this.radiusMeters;
             var bounds=this.GetComponent<Omni.Logical.INavigationBoundsSource>();
