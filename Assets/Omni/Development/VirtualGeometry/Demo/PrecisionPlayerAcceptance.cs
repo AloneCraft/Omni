@@ -201,6 +201,12 @@ namespace VirtualGeometry.Omni{
                 yield return null;
             }
             Check("demo failure empty",string.IsNullOrEmpty(demo.Failure),demo.Failure??"");
+            // 実験用: ?vg-target-pixels=N（または -vg-target-pixels N）で VG の面の細かさ（目標の画素）を変える（WebGPU の pool が小さいときの切り分け）。
+            string pixelsText=ReadValue("-vg-target-pixels","vg-target-pixels");
+            if(!string.IsNullOrEmpty(pixelsText)&&float.TryParse(pixelsText,System.Globalization.NumberStyles.Float,CultureInfo.InvariantCulture,out float pixelsValue)&&demo.RightFace!=null){
+                var layer=demo.RightFace.GetComponent<VirtualGeometry.World.PlanarTerrainSource>();
+                if(layer!=null){layer.TargetPixels=pixelsValue;Line("VG_TARGET_PIXELS",pixelsValue.ToString(CultureInfo.InvariantCulture));}
+            }
             demo.SetCamera(0,PlanePrecisionDemo.DefaultPitch,PlanePrecisionDemo.DefaultCameraDistance);
             // 1) 食い込みの量: 指示 1 / 3 / 10 / 30 mm。
             foreach(PlaneSide side in new[]{PlaneSide.Left,PlaneSide.Right}){
@@ -232,7 +238,7 @@ namespace VirtualGeometry.Omni{
                     var vg=demo.RightFace!=null?demo.RightFace.GetComponent<VirtualGeometry.World.PlanarTerrainSource>():null;
                     float settleUntil=Time.realtimeSinceStartup+40;
                     while(side==PlaneSide.Right&&vg!=null&&(vg.PendingGeneration>0||vg.LastNotReadyCells>0)&&Time.realtimeSinceStartup<settleUntil){yield return null;}
-                    if(side==PlaneSide.Right&&vg!=null){Line("VG "+side+"_"+far.ToString("0"),"drawn="+vg.LastDrawnCells+" notReady="+vg.LastNotReadyCells+" pending="+vg.PendingGeneration+" used="+vg.UsedSlots+" pool="+vg.PoolCapacity+" unsupported="+(vg.UnsupportedReason(camera)??"none"));}
+                    if(side==PlaneSide.Right&&vg!=null){Line("VG "+side+"_"+far.ToString("0"),"drawn="+vg.LastDrawnCells+" notReady="+vg.LastNotReadyCells+" pending="+vg.PendingGeneration+" used="+vg.UsedSlots+" pool="+vg.PoolCapacity+" starved="+vg.StarvedRequests+" evictions="+vg.Evictions+" targetPixels="+vg.TargetPixels+" unsupported="+(vg.UnsupportedReason(camera)??"none"));}
                     PlanePixelMeter.Result? measured=SyncReadbackAvailable?demo.MeasureNow():(PlanePixelMeter.Result?)null;
                     if(!measured.HasValue){
                         Texture2D farImage=null;
