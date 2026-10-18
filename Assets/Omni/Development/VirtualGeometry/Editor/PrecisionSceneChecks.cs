@@ -94,7 +94,7 @@ namespace VirtualGeometry.Omni.Editor{
             var ladder=UnityEngine.Object.FindAnyObjectByType<VirtualObjectLadderDemo>();
             if(ladder!=null){
                 text.Append("scene=vo initialized=").Append(ladder.IsInitialized).Append(" focus=").Append(ladder.Focus).Append(" distance=").Append(ladder.Distance.ToString("R",CultureInfo.InvariantCulture))
-                    .Append(" fov=").Append(ladder.FovDegrees.ToString("R",CultureInfo.InvariantCulture)).Append(" auto=").Append(ladder.AutoRun).Append(" slow=").Append(ladder.SlowPrepare).Append(" failure=").Append(ladder.FailureActive).Append('\n');
+                    .Append(" fov=").Append(ladder.FovDegrees.ToString("R",CultureInfo.InvariantCulture)).Append(" auto=").Append(ladder.AutoRun).Append(" slow=").Append(ladder.SlowPrepare).Append(" failure=").Append(ladder.FailureActive).Append(" radial=").Append(ladder.RadialActive).Append('\n');
                 AppendHud(text,ladder.Hud,VirtualObjectLadderLayout.ButtonNames);
             }
             var plane=UnityEngine.Object.FindAnyObjectByType<PlanePrecisionDemo>();

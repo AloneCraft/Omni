@@ -44,63 +44,10 @@ namespace VirtualGeometry.Omni.Editor{
             demo=current;camera=demo.ViewCamera!=null?demo.ViewCamera:demo.GetComponent<Camera>();
             while(!demo.IsInitialized){yield return null;}
 
-            // ---- 1. 距離の掃引 ----
+            // ---- 1. 距離の掃引（対数描画）----
             double near=VirtualObjectLadderLayout.NearestDistance,far=VirtualObjectLadderLayout.FarthestDistance;
-            for(int s=0;s<VirtualObjectLadderLayout.StationCount;s++){
-                if(s==6){continue;}
-                VirtualObjectLadderDemo.Station station=demo.Stations[s];
-                if(!station.Enabled){continue;}
-                bool coloured=station.Kind==LadderStationKind.GameObject||station.Kind==LadderStationKind.ProceduralMesh||station.Kind==LadderStationKind.Script||station.Kind==LadderStationKind.FailClosed;
-                demo.SetView(s,far);
-                yield return Settle(demo,s,900);
-                int previous=-1;bool monotone=true;int changes=0;bool colourOk=true;
-                var trail=new System.Text.StringBuilder();
-                for(int pass=0;pass<2;pass++){
-                    previous=pass==0?-1:previous;
-                    int direction=pass==0?1:-1;
-                    for(int k=0;k<LadderSamples;k++){
-                        double t=(double)k/(LadderSamples-1);
-                        double d=pass==0?far*Math.Pow(near/far,t):near*Math.Pow(far/near,t);
-                        demo.SetView(s,d);
-                        yield return Settle(demo,s,900);
-                        VirtualObjectLadderDemo.Row row=demo.ReadRow(s);
-                        if(previous>=0){
-                            if((row.Level-previous)*direction<0){monotone=false;}
-                            if(row.Level!=previous){changes++;}
-                        }
-                        previous=row.Level;
-                        trail.Append(row.Level);
-                        string colourText="";
-                        if(coloured){
-                            // 新しく Show した実行時の Renderer は、描かれるまで数フレームかかることがある。0.25 秒おきに最大 8 回撮り、描かれるまでの撮り直しの回数を残す。
-                            int attempts=0;bool ok=false;int[] counts=null;int dominant=0;
-                            while(attempts<8&&!ok){
-                                if(attempts>0){yield return Wait(0.25);demo.Apply();}
-                                attempts++;
-                                Texture2D image=Shoot(camera,1280,720,"sweep_"+s+"_"+pass+"_"+k+".png");
-                                counts=CropCounts(image,row.Pixels*720.0/camera.pixelHeight);
-                                UnityEngine.Object.DestroyImmediate(image);
-                                dominant=VirtualObjectLadderLayout.DominantLevel(counts,15);
-                                // 段 ≥ 1 なら、その段の色が最も多い。段 0 なら、どの段の色も少ない（ほぼ無い）
-                                ok=row.Level>=1?dominant==row.Level:counts[1]+counts[2]+counts[3]<15;
-                            }
-                            if(attempts>maxColourAttempts){maxColourAttempts=attempts;}
-                            colourText=" crop="+counts[1]+"/"+counts[2]+"/"+counts[3]+" dominant="+dominant+" attempts="+attempts;
-                            if(!ok){colourOk=false;}
-                        }
-                        Line("SAMPLE "+station.Name+" pass"+pass+" k="+k,"distance="+F(d,"0.00")+" px="+F(row.Pixels,"0.0")+" ideal="+row.Ideal+" desired="+row.Desired+" level="+row.Level
-                            +" ready="+row.DesiredReady+" transitions="+row.Transitions+" shown="+demo.ShownCount(s)+colourText);
-                    }
-                    trail.Append('|');
-                }
-                Line("TRAIL "+station.Name,trail.ToString());
-                Check(station.Name+" sweep monotone (in: non-decreasing, out: non-increasing)",monotone,"trail="+trail);
-                Check(station.Name+" reaches the top level up close and level 0 far away",trail.ToString().StartsWith("0",StringComparison.Ordinal)&&trail.ToString().Contains("3|"),"trail="+trail);
-                Check(station.Name+" level changes are 3 up and 3 down",changes==6,"changes="+changes);
-                if(coloured){Check(station.Name+" the level's colour is on the image (target drawn)",colourOk,"");}
-            }
-            Line("MAX_COLOUR_ATTEMPTS",maxColourAttempts.ToString(CultureInfo.InvariantCulture));
-            Check("never 0 or 2+ representations drawn at level>=1 (every frame)",ladderBadFrames==0,"badFrames="+ladderBadFrames+"/"+ladderFrames);
+            Check("radial: starts with the Radial camera enabled",demo.RadialActive,"");
+            yield return LadderSweep(demo,camera,"radial");
 
             // ---- 2. 準備待ち（GameObject を 90 フレーム遅らせる）: 今の段を描き続け、準備が済んだら上がる ----
             {
@@ -198,19 +145,18 @@ namespace VirtualGeometry.Omni.Editor{
             }
             demo.SetFov(50);
 
-            // ---- 6. VG の床（VgCell のステーション）----
-            if(demo.Stations[4].Enabled){
-                demo.SetView(4,3);
-                yield return Settle(demo,4,1200);
-                yield return Wait(2);
-                Texture2D floor=Shoot(camera,1280,720,"vgcell_floor.png");
-                ImageCounts counts=Count(floor.GetPixels32());
-                UnityEngine.Object.DestroyImmediate(floor);
-                VirtualObjectLadderDemo.Row row=demo.ReadRow(4);
-                Line("VGCELL","level="+row.Level+" desired="+row.Desired+" ready="+row.DesiredReady+" drawnCells="+demo.VgPlate.LastDrawnCells+" notReady="+demo.VgPlate.LastNotReadyCells+" "+Describe(counts));
-                Check("vgcell: the VG floor is drawn (not just background)",counts.Dark<counts.Total*0.9&&demo.VgPlate.LastDrawnCells>0,Describe(counts)+" drawn="+demo.VgPlate.LastDrawnCells);
-                Check("vgcell: the station reaches the top level once its cells are resident",row.Level==3,"level="+row.Level+" failure="+(row.Failure??"null"));
-            }
+            // ---- 6. VG の床（対数描画）----
+            yield return LadderFloor(demo,camera,"radial");
+
+            // ---- 6b. 標準描画（RadialCamera 無効。VO・VG とも描画方式に依らないことの確認）----
+            demo.SetRadial(false);
+            yield return Wait(3);
+            Check("standard: the Radial camera is disabled",!demo.RadialActive,"");
+            yield return LadderSweep(demo,camera,"standard");
+            yield return LadderFloor(demo,camera,"standard");
+            demo.SetRadial(true);
+            yield return Wait(3);
+            Check("radial again: the Radial camera is enabled",demo.RadialActive,"");
 
             // ---- 7. Script の開始と終了の回数 ----
             {
@@ -225,6 +171,83 @@ namespace VirtualGeometry.Omni.Editor{
                 Check("script: every start has a matching stop once the level is 0",startsAfter==stopsAfter&&startsAfter>=3&&shown==0,"starts="+startsAfter+" stops="+stopsAfter+" shown="+shown);
             }
             Check("never 0 or 2+ representations drawn at level>=1 (whole run)",ladderBadFrames==0,"badFrames="+ladderBadFrames+"/"+ladderFrames);
+        }
+
+        private static IEnumerator LadderSweep(VirtualObjectLadderDemo demo,Camera camera,string mode){
+            double near=VirtualObjectLadderLayout.NearestDistance,far=VirtualObjectLadderLayout.FarthestDistance;
+            for(int s=0;s<VirtualObjectLadderLayout.StationCount;s++){
+                if(s==6){continue;}
+                VirtualObjectLadderDemo.Station station=demo.Stations[s];
+                if(!station.Enabled){continue;}
+                bool coloured=station.Kind==LadderStationKind.GameObject||station.Kind==LadderStationKind.ProceduralMesh||station.Kind==LadderStationKind.Script||station.Kind==LadderStationKind.FailClosed;
+                demo.SetView(s,far);
+                yield return Settle(demo,s,900);
+                int previous=-1;bool monotone=true;int changes=0;bool colourOk=true;
+                var trail=new System.Text.StringBuilder();
+                for(int pass=0;pass<2;pass++){
+                    previous=pass==0?-1:previous;
+                    int direction=pass==0?1:-1;
+                    for(int k=0;k<LadderSamples;k++){
+                        double t=(double)k/(LadderSamples-1);
+                        double d=pass==0?far*Math.Pow(near/far,t):near*Math.Pow(far/near,t);
+                        demo.SetView(s,d);
+                        yield return Settle(demo,s,900);
+                        VirtualObjectLadderDemo.Row row=demo.ReadRow(s);
+                        if(previous>=0){
+                            if((row.Level-previous)*direction<0){monotone=false;}
+                            if(row.Level!=previous){changes++;}
+                        }
+                        previous=row.Level;
+                        trail.Append(row.Level);
+                        string colourText="";
+                        if(coloured){
+                            // 新しく Show した実行時の Renderer は、描かれるまで数フレームかかることがある。0.25 秒おきに最大 8 回撮り、描かれるまでの撮り直しの回数を残す。
+                            int attempts=0;bool ok=false;int[] counts=null;int dominant=0;
+                            while(attempts<8&&!ok){
+                                if(attempts>0){yield return Wait(0.25);demo.Apply();}
+                                attempts++;
+                                Texture2D image=Shoot(camera,1280,720,"sweep_"+mode+"_"+s+"_"+pass+"_"+k+".png");
+                                counts=CropCounts(image,row.Pixels*720.0/camera.pixelHeight);
+                                UnityEngine.Object.DestroyImmediate(image);
+                                dominant=VirtualObjectLadderLayout.DominantLevel(counts,15);
+                                // 段 ≥ 1 なら、その段の色が最も多い。段 0 なら、どの段の色も少ない（ほぼ無い）
+                                ok=row.Level>=1?dominant==row.Level:counts[1]+counts[2]+counts[3]<15;
+                            }
+                            if(attempts>maxColourAttempts){maxColourAttempts=attempts;}
+                            colourText=" crop="+counts[1]+"/"+counts[2]+"/"+counts[3]+" dominant="+dominant+" attempts="+attempts;
+                            if(!ok){colourOk=false;}
+                        }
+                        Line("SAMPLE "+mode+" "+station.Name+" pass"+pass+" k="+k,"distance="+F(d,"0.00")+" px="+F(row.Pixels,"0.0")+" ideal="+row.Ideal+" desired="+row.Desired+" level="+row.Level
+                            +" ready="+row.DesiredReady+" transitions="+row.Transitions+" shown="+demo.ShownCount(s)+colourText);
+                    }
+                    trail.Append('|');
+                }
+                Line("TRAIL "+mode+" "+station.Name,trail.ToString());
+                Check(mode+" "+station.Name+" sweep monotone (in: non-decreasing, out: non-increasing)",monotone,"trail="+trail);
+                Check(mode+" "+station.Name+" reaches the top level up close and level 0 far away",trail.ToString().StartsWith("0",StringComparison.Ordinal)&&trail.ToString().Contains("3|"),"trail="+trail);
+                Check(mode+" "+station.Name+" level changes are 3 up and 3 down",changes==6,"changes="+changes);
+                if(coloured){Check(mode+" "+station.Name+" the level's colour is on the image (target drawn)",colourOk,"");}
+            }
+            Line("MAX_COLOUR_ATTEMPTS",maxColourAttempts.ToString(CultureInfo.InvariantCulture));
+            Check(mode+" never 0 or 2+ representations drawn at level>=1 (every frame)",ladderBadFrames==0,"badFrames="+ladderBadFrames+"/"+ladderFrames);
+
+        }
+
+        private static IEnumerator LadderFloor(VirtualObjectLadderDemo demo,Camera camera,string mode){
+            if(demo.Stations[4].Enabled){
+                demo.SetView(4,3);
+                yield return Settle(demo,4,1200);
+                yield return Wait(2);
+                Texture2D floor=Shoot(camera,1280,720,"vgcell_floor_"+mode+".png");
+                ImageCounts counts=Count(floor.GetPixels32());
+                UnityEngine.Object.DestroyImmediate(floor);
+                VirtualObjectLadderDemo.Row row=demo.ReadRow(4);
+                Line("VGCELL "+mode,"standardPlacement="+demo.VgPlate.UsesStandardPlacement+" level="+row.Level+" desired="+row.Desired+" ready="+row.DesiredReady+" drawnCells="+demo.VgPlate.LastDrawnCells+" notReady="+demo.VgPlate.LastNotReadyCells+" "+Describe(counts));
+                Check(mode+" vgcell: the VG floor is drawn (not just background)",counts.Dark<counts.Total*0.9&&demo.VgPlate.LastDrawnCells>0,Describe(counts)+" drawn="+demo.VgPlate.LastDrawnCells);
+                Check(mode+" vgcell: placement matches the rendering mode (radial = Omni placement, standard = Unity world space)",demo.VgPlate.UsesStandardPlacement==(mode=="standard"),"standardPlacement="+demo.VgPlate.UsesStandardPlacement);
+                Check(mode+" vgcell: the station reaches the top level once its cells are resident",row.Level==3,"level="+row.Level+" failure="+(row.Failure??"null"));
+            }
+
         }
 
         private static double EditorTime()=>UnityEditor.EditorApplication.timeSinceStartup;

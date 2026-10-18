@@ -8,6 +8,7 @@ using UnityEngine.VFX;
 using Omni.VirtualObject;
 using VirtualGeometry.World;
 using LogicalTransform=Omni.Logical.Transform;
+using RadialCamera=Omni.RadialCamera;
 
 namespace VirtualGeometry.Omni{
     /// <summary>
@@ -251,6 +252,28 @@ namespace VirtualGeometry.Omni{
         public void NextStation(){this.SetView((this.focus+1)%VirtualObjectLadderLayout.StationCount,this.distance);}
         public void ToggleAuto(){this.autoRun=!this.autoRun;}
 
+        /// <summary>対数描画（RadialCamera が有効）か。false なら標準描画。</summary>
+        public bool RadialActive{get{RadialCamera radial=this.GetComponent<RadialCamera>();return radial!=null&&radial.enabled;}}
+
+        /// <summary>
+        /// 対数描画と標準描画を切り替える（Omni の RadialCameraToggle と同じく RadialCamera の有効／無効）。VO は描画方式を知らないので何もしない。
+        /// VG の床は、Radial の配置（OmniPlanetPlacement。Radial の視点情報が要る）を付けたまま標準描画にすると描かれないので、
+        /// 標準描画では配置を外して（Unity の world 空間の既定の配置になる）、床の source を入れ直す。
+        /// </summary>
+        public bool SetRadial(bool on){
+            RadialCamera radial=this.GetComponent<RadialCamera>();
+            if(radial==null){return false;}
+            radial.enabled=on;
+            if(this.vgPlate!=null){
+                OmniPlanetPlacement placement=this.vgPlate.GetComponent<OmniPlanetPlacement>();
+                if(placement!=null){placement.enabled=on;}
+                this.vgPlate.enabled=false;this.vgPlate.enabled=true;
+            }
+            return true;
+        }
+
+        public void ToggleRadial(){this.SetRadial(!this.RadialActive);}
+
         public void ToggleSlowPrepare(){this.slowPrepare=!this.slowPrepare;}
 
         /// <summary>Fail Closed のステーションの段 2 の Show を失敗させる／戻す。</summary>
@@ -353,6 +376,7 @@ namespace VirtualGeometry.Omni{
                 new KeyValuePair<string,Action>(names[4],this.ToggleSlowPrepare),
                 new KeyValuePair<string,Action>(names[5],this.ToggleFov),
                 new KeyValuePair<string,Action>(names[6],this.NextStation),
+                new KeyValuePair<string,Action>(names[7],this.ToggleRadial),
             };
             this.hud.Build("VirtualObject の段（対数描画）",buttons);
         }
@@ -362,7 +386,7 @@ namespace VirtualGeometry.Omni{
             var text=new StringBuilder();
             text.Append("見ている台 ").Append(this.focus).Append(" ").Append(VirtualObjectLadderLayout.StationNames[this.focus]);
             text.Append("   距離 ").Append(this.distance.ToString("0.0",CultureInfo.InvariantCulture)).Append(" m   画角 ").Append(this.FovDegrees.ToString("0",CultureInfo.InvariantCulture)).Append("°");
-            text.Append("   往復 ").Append(this.autoRun?"ON":"OFF").Append("  準備 ").Append(this.slowPrepare?"遅い":"通常").Append("  失敗 ").Append(this.FailureActive?"ON":"OFF").Append('\n');
+            text.Append("   描画 ").Append(this.RadialActive?"対数":"標準").Append("   往復 ").Append(this.autoRun?"ON":"OFF").Append("  準備 ").Append(this.slowPrepare?"遅い":"通常").Append("  失敗 ").Append(this.FailureActive?"ON":"OFF").Append('\n');
             text.Append("段の色: <color=#5a82ff>段1 青</color> <color=#e050d0>段2 紫</color> <color=#ff9028>段3 橙</color>  上がる画素 ")
                 .Append(string.Join("/",Array.ConvertAll(VirtualObjectLadderLayout.EnterPixels,v=>v.ToString("0",CultureInfo.InvariantCulture)))).Append("（ヒステリシス ×").Append(VirtualObjectLadderLayout.Hysteresis.ToString("0.##",CultureInfo.InvariantCulture)).Append("）\n");
             for(int i=0;i<this.stations.Count;i++){

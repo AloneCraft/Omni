@@ -49,6 +49,8 @@ namespace VirtualGeometry.World{
         private static readonly int PlanetCellQuadId=Shader.PropertyToID("_PlanetCellQuad");
         private static readonly int PlanetCellRefId=Shader.PropertyToID("_PlanetCellRef");
         private IPlanetPlacement placement;
+        /// <summary>Unity の world 空間の既定の配置(<see cref="StandardPlanetPlacement"/>)を使っているか(診断用。OnEnable の時に決まる)。</summary>
+        public bool UsesStandardPlacement=>this.placement==null;
         private readonly StandardPlanetPlacement standardPlacement=new StandardPlanetPlacement();
         private readonly Dictionary<Camera,List<MaterialPropertyBlock>> drawProperties=new Dictionary<Camera,List<MaterialPropertyBlock>>();
         private readonly Dictionary<Camera,HashSet<PlanetCellKey>> history=new Dictionary<Camera,HashSet<PlanetCellKey>>();
@@ -124,7 +126,9 @@ namespace VirtualGeometry.World{
             this.keyBySlot=new PlanetCellKey[this.PoolCapacity];this.used=new bool[this.PoolCapacity];this.touchedFrame=new int[this.PoolCapacity];
             this.actualBounds=new Vector4[this.PoolCapacity];this.actualValid=new bool[this.PoolCapacity];this.slotVersion=new int[this.PoolCapacity];
             this.cellFrames=new PlanetCellFrame[this.PoolCapacity];
-            this.placement=this.GetComponent<IPlanetPlacement>();
+            // 無効な配置(Behaviour)は使わない(クラスのコメントのとおり、無ければ Unity の world 空間の既定の配置になる)。GetComponent は無効な component も返す。
+            IPlanetPlacement found=this.GetComponent<IPlanetPlacement>();
+            this.placement=found is Behaviour behaviour&&!behaviour.isActiveAndEnabled?null:found;
             this.slotByKey.Clear();this.history.Clear();this.requests.Clear();this.output.Clear();
             this.StarvedRequests=0;this.Evictions=0;
             if(this.selector.IsPlane){
