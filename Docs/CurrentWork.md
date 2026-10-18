@@ -18,6 +18,13 @@
 - `OmniVersionSupport` は Unity の系統（`6000.6`）だけを見るので、パッチ版の変更で判定は変わらない。
 - 6.6.4 での観測を書いた下の節（2026-10-09）は、その時点の記録として残す。
 
+## Manager の見た目と診断（2026-10-18）
+
+- 診断 4 行（Material／RadialCamera／URP リソース／Scene BRG）を常設し、何も対数にしていないときは灰色、対数にしたのに足りないものは ✖ と「直す」ボタン。Omni 自身がネイティブに対数で書いた Material は「変換した」に数えない。
+- Shaders タブに Materials と同じ表示ドロップダウン、Camera MotionVectors／SSAO は項目ごとの状態行（✔ Omni 版／✖ URP 標準）。「同梱」の語は実態に合う「URP 変換済み」へ（`BundledUnused/InUse` は `ConvertedUrpUnused/InUse`）。
+- 表はヘッダーのクリックで安定ソート、選んだ行の Ctrl+C でタブ区切りコピー（`OmniGridView`）。文字は描画の間だけ 2pt 大きくする（`OmniManagerStyle`）。UI Toolkit の `MultiColumnListView`／`TabView` への置き換えは行っていない（外枠が IMGUI のため。ヘッダーのフィルター欄も未実装で、検索欄と表示ドロップダウンが代わり）。
+- Scene View の「安全境界面（N m 四方）」: 境界は `PhysicalSafety.Limit`（既定 10,000 m、一辺 20,000 m）の 1 つで、標準 Scene View の「floatで表現できません」のしきい値も同じ値（実測: 9,000 m は出ず 11,000 m で出る。`OmniSceneViewLimitProbe`）。Grid Follows Camera は、原点から遠い所でも格子を出す意味があるので残した。OasisScene の「小さなワイヤーフレーム」は再現できていない（視点の指定が要る）。
+
 ## Manager の速度と並列化の判断（2026-10-18）
 
 - Materials タブ: ロード済み Scene 範囲の `Refresh` は CosmicScale（61 Material）で 61〜86 ms で、遅さの原因ではない。プロジェクト全体の走査（`ScanWritableProjectAssets`）が 0.9〜1.4 秒で、タブを切り替えるたびに `OnEnable` から同期で走っていた。一覧は Scene・Project・Hierarchy の変更の通知と更新ボタンで更新されるので、タブは初めて表示するときだけ走査するようにした（Materials と Shaders）。計測は `OmniMaterialsTabScanTimingProbe`（Explicit）。
