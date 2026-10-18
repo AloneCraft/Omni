@@ -351,6 +351,17 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>
+        /// 「安全境界面（○○ m 四方）を表示」。境界は原点から ±<see cref="OmniEditorSpatialBoundary.FloatLimit"/> の立方体なので、
+        /// 一辺は 2 倍です。同じ値が、物体の描画経路の切替と、標準 Scene View の「floatで表現できません」の警告のしきい値になります。
+        /// </summary>
+        internal static string SafetyBoundaryFacesLabel()
+        {
+            return OmniL10n.Tr(
+                "Show Safety Boundary Faces ({0} m square)",
+                (OmniEditorSpatialBoundary.FloatLimit * 2.0).ToString("#,##0", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>
         /// Scene Viewの有限な安全境界を確認するための補助表示です。塗りつぶし面は視界を大きく
         /// 覆うため既定OFFとし、必要な診断時だけ明示的に表示します。境界線は常に残ります。
         /// </summary>
@@ -359,7 +370,7 @@ namespace Omni.Editor.Overlay
         {
             var header = new SelectableLabel(OmniL10n.Tr("Safety Boundary"))
                 { style = { unityFontStyleAndWeight = FontStyle.Bold } };
-            var facesToggle = new Toggle(OmniL10n.Tr("Show Safety Boundary Faces"))
+            var facesToggle = new Toggle(SafetyBoundaryFacesLabel())
             {
                 name = SafetyBoundaryFacesToggleName,
                 value = state.ShowSafetyBoundaryFaces,
@@ -379,6 +390,8 @@ namespace Omni.Editor.Overlay
                 try
                 {
                     facesToggle.SetValueWithoutNotify(state.ShowSafetyBoundaryFaces);
+                    // 一辺の長さは実座標圏（物体）の設定に連動するので、設定が変わったら表示も合わせる。
+                    facesToggle.label = SafetyBoundaryFacesLabel();
                 }
                 finally
                 {

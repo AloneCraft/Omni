@@ -18,7 +18,8 @@ using UnityEngine.Rendering;
 namespace Omni.Editor.Viewport
 {
     /// <summary>
-    /// Unity標準編集空間の±10000m境界、ギズモロック、境界グリッドを一元管理します。
+    /// Unity標準編集空間の±<see cref="Omni.Logical.PhysicalSafety.Limit"/>（既定10,000m）境界、ギズモロック、境界グリッドを一元管理します。
+    /// 境界の距離は<see cref="FloatLimit"/>の1つだけで、標準Scene Viewの「floatで表現できません」の警告のしきい値と同じ値です。
     /// Inspectorの数値編集とシリアライズ値には制限を加えません。
     /// </summary>
     [InitializeOnLoad]

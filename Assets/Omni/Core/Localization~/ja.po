@@ -420,8 +420,8 @@ msgstr "グリッド"
 msgid "Safety Boundary"
 msgstr "安全境界"
 
-msgid "Show Safety Boundary Faces"
-msgstr "安全境界面を表示"
+msgid "Show Safety Boundary Faces ({0} m square)"
+msgstr "安全境界面（{0} m 四方）を表示"
 
 msgid "Shows the translucent X/Y/Z faces of the finite Scene View safety boundary. Leave this OFF for normal editing; the boundary edges remain visible."
 msgstr "Scene Viewの有限な安全境界をX/Y/Zの半透明面で表示します。通常編集ではOFFのままにしてください。境界線は表示されたままです。"
