@@ -279,13 +279,21 @@ namespace Omni.Editor.Manager
             return WithShaderScanCache(() => ScanWritableProjectAssetsOnce());
         }
 
+        private static string[] s_ScanRootsForTests;
+
+        /// <summary>テストの間だけ、プロジェクト全体の走査の範囲を狭めます（null で既定へ戻す）。</summary>
+        internal static void SetScanRootsForTests(string[] roots)
+        {
+            s_ScanRootsForTests=roots;
+        }
+
         private static ProjectMaterialScanResult ScanWritableProjectAssetsOnce()
         {
             Dictionary<Material,UsageRecord> usageMap=BuildUsageMap();
             var result=new ProjectMaterialScanResult();
             var seenPaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var seenMaterials=new HashSet<Material>();
-            string[] guids=AssetDatabase.FindAssets("t:Material",DefaultScanRoots);
+            string[] guids=AssetDatabase.FindAssets("t:Material",s_ScanRootsForTests??DefaultScanRoots);
             for(int index=0;index<guids.Length;index++)
             {
                 OmniSwitchActivity.Report(OmniL10n.Tr("Scanning Materials"),index+1,guids.Length);
