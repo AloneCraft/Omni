@@ -18,7 +18,7 @@ namespace Omni.Editor.Manager
     /// 台帳だけが「適用済み」のまま食い違うため、保存は止められません。
     /// </para>
     /// <para>
-    /// 保存する資産は標準状態に保つ（Docs/RadialGenerator.md）という規約を守るため、実行前に確認し、
+    /// 書き換わった資産はコミットしてよい（GUID台帳も同じコミットに含める。Docs/RadialGenerator.md）ので、実行前に確認し、
     /// 適用中は通知を出し続けます。戻すときは <c>git restore</c> ではなく「標準レンダリング」（台帳による厳密な復元）を使います。
     /// 配布パッケージには含めません（<c>OMNI_DEVELOPMENT</c> のときだけコンパイルします）。
     /// </para>
@@ -54,8 +54,9 @@ namespace Omni.Editor.Manager
                 OmniL10n.Tr("Confirm Radial switch in the development repository"),
                 OmniL10n.Tr(
                     "The switch rewrites tracked source assets (.mat / .unity), so they show up as git changes.\n\n"
-                    + "The repository keeps saved assets in the standard state. Before committing, switch back with "
-                    + "\"Standard Rendering\" in the Manager. Do not use git restore: the ledger would go out of sync.\n\n"
+                    + "You may commit them in the converted state; include ProjectSettings/Omni/Generated.manifest.json in the same commit, "
+                    + "because it keeps the GUIDs of the generated assets. To undo, use \"Standard Rendering\" in the Manager, not git restore alone: "
+                    + "the ledger would go out of sync.\n\n"
                     + "Continue?"),
                 OmniL10n.Tr("Continue"),
                 OmniL10n.Tr("Cancel"));
@@ -77,7 +78,7 @@ namespace Omni.Editor.Manager
             notices.Add(new OmniManagerNotice(
                 OmniNoticeSeverity.Warning,
                 OmniL10n.Tr(
-                    "Radial switch is applied to {0} tracked asset(s) (git changes). Switch back with \"Standard Rendering\" before committing.",
+                    "Radial switch is applied to {0} tracked asset(s) (git changes). Commit them together with ProjectSettings/Omni/Generated.manifest.json, or switch back with \"Standard Rendering\".",
                     appliedCount)));
         }
     }

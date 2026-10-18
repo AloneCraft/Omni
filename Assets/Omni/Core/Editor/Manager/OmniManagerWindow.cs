@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Omni.Localization;
+using Omni.Editor.Build;
 using Omni.Editor.Manager.AiConversion;
 using Omni.Editor.Overlay;
 using Omni.Converter;
@@ -454,9 +455,24 @@ namespace Omni.Editor.Manager
             MaterialScanScope scope,
             MaterialsTab materials)
         {
-            EditorGUILayout.LabelField(
-                OmniL10n.Tr("Material Rendering Switch"),EditorStyles.boldLabel,
-                GUILayout.Height(HeaderRowHeight));
+            using(new EditorGUILayout.HorizontalScope(GUILayout.Height(HeaderRowHeight)))
+            {
+                EditorGUILayout.LabelField(
+                    OmniL10n.Tr("Material Rendering Switch"),EditorStyles.boldLabel,
+                    GUILayout.Height(HeaderRowHeight));
+                GUILayout.FlexibleSpace();
+                bool canFix=m_HasDiagnosticProblem&&!Application.isPlaying&&!EditorApplication.isCompiling&&
+                    !EditorApplication.isUpdating&&!m_SwitchPending&&materials!=null&&!materials.ScopeRefreshPending;
+                using(new EditorGUI.DisabledScope(!canFix))
+                {
+                    if(GUILayout.Button(new GUIContent(OmniL10n.Tr("Fix"),
+                           OmniL10n.Tr("Apply logarithmic rendering again to the selected scope (converts the remaining Materials and adds RadialCameras).")),
+                           EditorStyles.miniButton,GUILayout.Width(56f)))
+                    {
+                        RequestSwitch(RadialRenderingSwitch.RenderingMode.Logarithmic,scope);
+                    }
+                }
+            }
 
             using(new EditorGUILayout.HorizontalScope(GUILayout.Height(HeaderRowHeight)))
             {
@@ -536,15 +552,93 @@ namespace Omni.Editor.Manager
                 GUILayout.FlexibleSpace();
             }
 
-            DrawInfoLine(OmniL10n.Tr(
-                "State: Standard {0} / Logarithmic {1} / Diagnostic {2} / Unresolved {3} / Excluded {4}",
-                composition.StandardMaterials,composition.RadialMaterials,
-                composition.DiagnosticMaterials,composition.UnresolvedMaterials,
-                composition.ExcludedMaterials));
-            DrawInfoLine(DescribeLoadedSceneTarget());
-            DrawInfoLine(DescribeState(in state));
-            DrawSceneBrgStatusLine();
+            DrawDiagnosticRows(in state,in composition,scope);
             DrawRenderingModeSetting();
+        }
+
+        /// <summary>診断 1 行の状態です。</summary>
+        private enum CheckState { Neutral, Ok, Problem }
+
+        /// <summary>
+        /// 「対数レンダリングにしたつもりなのにできていない」を、設定の見直しなしで気付けるようにする診断の 4 行です
+        /// （Material の変換、RadialCamera、URP の共有リソース、Scene BRG）。何も対数にしていないときは、標準が選ばれているだけなので
+        /// 灰色の表示にし、警告しません。1 つでも ✖ があれば、見出しの横に「直す」ボタンを出します（対数への切替をやり直します）。
+        /// 以前の状態の数の行・対象 Scene の行・カメラの行・Scene BRG の行は、行の説明（ツールチップ）へ移しました。
+        /// </summary>
+        private void DrawDiagnosticRows(
+            in RadialRenderingSwitch.State state,
+            in MaterialRenderingComposition composition,
+            MaterialScanScope scope)
+        {
+            bool anyRadial = composition.RadialMaterials > 0 || state.CamerasWithRadialEnabled > 0;
+            string materialsTip = OmniL10n.Tr(
+                "State: Standard {0} / Logarithmic {1} / Diagnostic {2} / Unresolved {3} / Excluded {4}",
+                composition.StandardMaterials, composition.RadialMaterials,
+                composition.DiagnosticMaterials, composition.UnresolvedMaterials,
+                composition.ExcludedMaterials) + "\n" + DescribeLoadedSceneTarget();
+
+            bool noMaterials = composition.RadialMaterials + composition.StandardMaterials +
+                composition.UnresolvedMaterials + composition.DiagnosticMaterials == 0;
+            CheckState materialsState = !anyRadial || noMaterials
+                ? CheckState.Neutral
+                : composition.IsRadialComplete ? CheckState.Ok : CheckState.Problem;
+            string materialsText = noMaterials
+                ? OmniL10n.Tr("No Materials in the selected scope")
+                : !anyRadial
+                ? OmniL10n.Tr("Standard rendering (nothing is converted)")
+                : composition.IsRadialComplete
+                    ? OmniL10n.Tr("{0} Material(s) are logarithmic", composition.RadialMaterials)
+                    : OmniL10n.Tr("{0} Material(s) are still standard", composition.StandardMaterials + composition.UnresolvedMaterials);
+
+            int cameraProblems = state.CamerasWithRadialDisabled + state.CamerasWithoutRadial;
+            CheckState camerasState = !anyRadial || state.CamerasTotal == 0
+                ? CheckState.Neutral
+                : cameraProblems == 0 ? CheckState.Ok : CheckState.Problem;
+            string camerasText = state.CamerasTotal == 0
+                ? OmniL10n.Tr("No cameras in the loaded Scenes")
+                : cameraProblems == 0
+                    ? OmniL10n.Tr("{0}/{1} camera(s) have an enabled RadialCamera", state.CamerasWithRadialEnabled, state.CamerasTotal)
+                    : OmniL10n.Tr("{0} camera(s) have no enabled RadialCamera", cameraProblems);
+
+            bool resourcesReady = OmniUniversalRendererResourceInstaller.TryValidateInstalled(out _) &&
+                OmniSsaoResourceAdapter.TryValidateInstalled(out _);
+            CheckState resourcesState = !anyRadial ? CheckState.Neutral : resourcesReady ? CheckState.Ok : CheckState.Problem;
+            string resourcesText = resourcesReady
+                ? OmniL10n.Tr("Omni versions installed (motion vectors, SSAO)")
+                : OmniL10n.Tr("Not installed: set up in the Shaders tab");
+
+            RadialSceneBrgReadiness readiness = RadialSceneBrgEditorIntegration.CurrentReadiness;
+            bool brgOk = readiness == RadialSceneBrgReadiness.Ready || readiness == RadialSceneBrgReadiness.NotRequiredLegacy;
+            CheckState brgState = !anyRadial ? CheckState.Neutral : brgOk ? CheckState.Ok : CheckState.Problem;
+            string brgText = SceneBrgStatusText.Readiness(readiness);
+
+            DrawDiagnosticRow(OmniL10n.Tr("Materials"), materialsState, materialsText, materialsTip);
+            DrawDiagnosticRow(OmniL10n.Tr("RadialCamera"), camerasState, camerasText, DescribeState(in state));
+            DrawDiagnosticRow(OmniL10n.Tr("URP resources"), resourcesState, resourcesText,
+                OmniL10n.Tr("Camera motion vectors and SSAO must be the Omni versions for logarithmic rendering."));
+            DrawDiagnosticRow(OmniL10n.Tr("Scene BRG"), brgState, brgText, brgText);
+
+            m_HasDiagnosticProblem = materialsState == CheckState.Problem || camerasState == CheckState.Problem ||
+                resourcesState == CheckState.Problem || brgState == CheckState.Problem;
+        }
+
+        [NonSerialized]
+        private bool m_HasDiagnosticProblem;
+
+        private static void DrawDiagnosticRow(string label, CheckState state, string text, string tooltip)
+        {
+            string mark = state == CheckState.Ok ? "✔" : state == CheckState.Problem ? "✖" : "–";
+            Color color = state == CheckState.Ok
+                ? new Color(0.3f, 0.85f, 0.3f)
+                : state == CheckState.Problem ? new Color(0.95f, 0.45f, 0.2f) : new Color(0.6f, 0.6f, 0.6f);
+            using (new EditorGUILayout.HorizontalScope(GUILayout.Height(HeaderRowHeight)))
+            {
+                var markStyle = new GUIStyle(EditorStyles.boldLabel) { normal = { textColor = color } };
+                GUILayout.Label(mark, markStyle, GUILayout.Width(16f));
+                EditorGUILayout.LabelField(new GUIContent(label, tooltip), EditorStyles.miniLabel, GUILayout.Width(HeaderLabelWidth));
+                var textStyle = new GUIStyle(EditorStyles.miniLabel) { normal = { textColor = state == CheckState.Neutral ? color : EditorStyles.miniLabel.normal.textColor } };
+                EditorGUILayout.LabelField(new GUIContent(text, tooltip), textStyle);
+            }
         }
 
         /// <summary>

@@ -5067,11 +5067,11 @@ msgstr "診断表示にしていたMaterialが変換できるようになった�
 msgid "Confirm Radial switch in the development repository"
 msgstr "開発リポジトリでの対数切替の確認"
 
-msgid "The switch rewrites tracked source assets (.mat / .unity), so they show up as git changes.\n\nThe repository keeps saved assets in the standard state. Before committing, switch back with \"Standard Rendering\" in the Manager. Do not use git restore: the ledger would go out of sync.\n\nContinue?"
-msgstr "切替は追跡中の元データ（.mat / .unity）を書き換えるので、gitの差分として現れます。\n\nこのリポジトリは保存する資産を標準状態に保ちます。コミットの前に、Managerの「標準レンダリング」で戻してください。git restore は使わないでください（台帳と食い違います）。\n\n続行しますか？"
+msgid "The switch rewrites tracked source assets (.mat / .unity), so they show up as git changes.\n\nYou may commit them in the converted state; include ProjectSettings/Omni/Generated.manifest.json in the same commit, because it keeps the GUIDs of the generated assets. To undo, use \"Standard Rendering\" in the Manager, not git restore alone: the ledger would go out of sync.\n\nContinue?"
+msgstr "切替は追跡中の元データ（.mat / .unity）を書き換えるので、gitの差分として現れます。\n\n対数に変換した状態でコミットしてかまいません。生成物のGUIDを保つ ProjectSettings/Omni/Generated.manifest.json も同じコミットに含めてください。元へ戻すときは、git restore だけでなくManagerの「標準レンダリング」を使ってください（台帳が実際のファイルと食い違います）。\n\n続けますか?"
 
-msgid "Radial switch is applied to {0} tracked asset(s) (git changes). Switch back with \"Standard Rendering\" before committing."
-msgstr "対数の切替が追跡中の資産 {0} 件に適用されています（gitの差分になります）。コミットの前に「標準レンダリング」で戻してください。"
+msgid "Radial switch is applied to {0} tracked asset(s) (git changes). Commit them together with ProjectSettings/Omni/Generated.manifest.json, or switch back with \"Standard Rendering\"."
+msgstr "対数の切替が追跡中の資産 {0} 件に適用されています（gitの差分になります）。ProjectSettings/Omni/Generated.manifest.json と一緒にコミットするか、「標準レンダリング」で戻してください。"
 
 msgid "Omni has not been verified for the installed Unity / package versions."
 msgstr "Omni は、導入されている Unity／パッケージの版を検証していません。"
@@ -5129,3 +5129,42 @@ msgstr "✔ Omni版"
 
 msgid "✖ URP standard (breaks logarithmic)"
 msgstr "✖ URP標準（対数で崩れます）"
+
+msgid "Standard rendering (nothing is converted)"
+msgstr "標準レンダリング（何も変換していません）"
+
+msgid "{0} Material(s) are logarithmic"
+msgstr "{0}件のMaterialが対数です"
+
+msgid "{0} Material(s) are still standard"
+msgstr "{0}件のMaterialが標準のままです"
+
+msgid "No cameras in the loaded Scenes"
+msgstr "ロード済みSceneにカメラがありません"
+
+msgid "{0}/{1} camera(s) have an enabled RadialCamera"
+msgstr "{0}/{1}台のカメラに有効なRadialCameraがあります"
+
+msgid "{0} camera(s) have no enabled RadialCamera"
+msgstr "{0}台のカメラに有効なRadialCameraがありません"
+
+msgid "Omni versions installed (motion vectors, SSAO)"
+msgstr "Omni版を導入済み（モーションベクトル、SSAO）"
+
+msgid "Not installed: set up in the Shaders tab"
+msgstr "未導入: Shadersタブで設定してください"
+
+msgid "URP resources"
+msgstr "URPリソース"
+
+msgid "Fix"
+msgstr "直す"
+
+msgid "Apply logarithmic rendering again to the selected scope (converts the remaining Materials and adds RadialCameras)."
+msgstr "選んだ範囲へ対数レンダリングをもう一度適用します（残りのMaterialを変換し、RadialCameraを付けます）。"
+
+msgid "Camera motion vectors and SSAO must be the Omni versions for logarithmic rendering."
+msgstr "対数レンダリングでは、カメラのモーションベクトルとSSAOをOmni版にする必要があります。"
+
+msgid "No Materials in the selected scope"
+msgstr "選んだ範囲にMaterialがありません"
