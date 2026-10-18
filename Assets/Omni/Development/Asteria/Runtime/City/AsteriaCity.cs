@@ -35,6 +35,12 @@ namespace Omni.Asteria{
         public const double ShellWatchFactor=0.8;
         /// <summary>1 フレームに作る区画の数。</summary>
         public const int TilesPerFrame=1;
+        /// <summary>近景の細部（各階の縁の出っ張り・縦のフィン）を作る範囲。視点から水平 NearRadius 以内の建物の、視点の上下 NearHalfWindow の階だけ。</summary>
+        public const float NearRadius=180f,NearHalfWindow=60f;
+        /// <summary>視点が作った位置からこれだけ動いたら作り直す（m）。範囲の余裕（NearRadius の内側）に収まるので、動いている間も細部が途切れない。</summary>
+        public const float NearRebuildDistance=40f;
+        /// <summary>近景の細部を作る視点の高さの上限（区画の地面から、m）。これより上は、範囲の高さ（上下 NearHalfWindow）が建物に届かない。</summary>
+        public const float NearMaxAltitude=1500f;
 
         private static readonly int PlanId=Shader.PropertyToID("_AsteriaCityPlan");
         private static readonly int LightsId=Shader.PropertyToID("_AsteriaCityLights");
@@ -81,6 +87,15 @@ namespace Omni.Asteria{
             public AsteriaCityKitShell Shell;
         }
         private AsteriaTileSet m_ShellTiles;
+        // 近景の細部: 外装を描いている区画ごとに、視点の近くだけの細部を作る。作り直しは新しい世代を作り終えてから古い世代を手放す（途切れさせない）
+        private sealed class NearEntry{
+            public AsteriaCityKitShell Current,Pending;
+            public Vector3 CurrentAnchor,PendingAnchor;
+            public int Generation;
+        }
+        private AsteriaTileSet m_NearTiles;
+        private readonly Dictionary<long,NearEntry> m_Near2=new();
+        private readonly List<long> m_NearRemove=new();
         private AsteriaKitCatalog m_Catalog;
         private readonly Dictionary<long,ShellEntry> m_Shells=new();
         private readonly List<long> m_ShellRemove=new();
@@ -140,6 +155,14 @@ namespace Omni.Asteria{
         /// <summary>外装の最後に作った区画の作成時間（合計 ms、診断用）。</summary>
         public double ShellLastBuildMilliseconds{get;private set;}
 
+        /// <summary>false にすると、近景の細部（出っ張り・フィン）は作らない（A/B の比較用）。外装が使えなければ何も作らない。</summary>
+        public bool NearEnabled{get;set;}=true;
+        /// <summary>近景の細部を描いている区画の数と三角形の合計、作り直した回数、直近の Prepare 1 回の最長（ミリ秒。診断用）。</summary>
+        public int NearShown{get;private set;}
+        public int NearTriangles{get;private set;}
+        public int NearRebuilds{get;private set;}
+        public double NearMaxCallMilliseconds{get;private set;}
+
         /// <summary>
         /// 区画を作る高さの条件。作る側の上限は limit、いったん作ったあとは limit × <see cref="ReleaseAltitudeFactor"/> まで保つ
         /// （境で上下しても全区画を作り直さない。AGENTS.md 不変条件: 状態切替はヒステリシス）。
@@ -184,6 +207,7 @@ namespace Omni.Asteria{
             this.m_Catalog=AsteriaKitCatalog.Current!=null?AsteriaKitCatalog.Current:this.m_KitCatalog;
             if(this.ShellAvailable){
                 this.m_ShellTiles=new AsteriaTileSet(this.transform,"CityShell_",this.m_Catalog.Material);
+                this.m_NearTiles=new AsteriaTileSet(this.transform,"CityNear_",this.m_Catalog.Material);
             }
             // 名所の塔の区画そのものは広場で建物が少ないので、塔にいちばん近い、建物の多い区画
             if(this.m_Model.TryNearestBuildingTile(this.m_Model.Environment.Hero.X,this.m_Model.Environment.Hero.Y,DetailMinimumBuildings,out int detailX,out int detailY)&&
@@ -279,6 +303,7 @@ namespace Omni.Asteria{
             this.m_Tiles.Flush(false);
             this.m_DetailTiles.Flush(false);
             this.m_ShellTiles?.Flush(false);
+            this.m_NearTiles?.Flush(false);
             double scale=AsteriaViewScale.Factor(this.m_ViewerCamera);
             double BuildRange=ReferenceBuildRange*scale,ReleaseRange=ReferenceReleaseRange*scale;
             bool near=this.TryViewer(out double vx,out double vy,out double altitude)&&IsNearAltitude(this.m_Near,altitude,ReferenceMaximumViewerAltitude*scale);
@@ -309,6 +334,69 @@ namespace Omni.Asteria{
             if(this.m_MaskDirty){this.m_Mask.Apply(false,false);this.m_MaskDirty=false;}
             this.UpdateDetail();
             this.UpdateShells();
+            this.UpdateNear();
+        }
+
+        /// <summary>
+        /// 近景の細部を、外装を描いている区画のうち視点の近くの区画ごとに持つ。視点が作った位置から NearRebuildDistance 動いたら新しい世代を作り（外装と同じ 3 ms/回の予算）、
+        /// 作り終えたら新旧を入れ替える（旧を手放すのは新を描いた後）。外装が無い（遠い・片付いた）区画、視点が高い、無効のときは持たない。
+        /// </summary>
+        private void UpdateNear(){
+            this.NearShown=this.NearTriangles=0;
+            if(this.m_NearTiles==null){return;}
+            double ex=0,ey=0,ez=0;
+            bool active=this.NearEnabled&&this.ShellEnabled&&this.m_ViewerCamera!=null&&this.TryEyeOffset(out ex,out ey,out ez);
+            this.m_NearRemove.Clear();
+            foreach(KeyValuePair<long,NearEntry> pair in this.m_Near2){
+                if(!active||!this.m_Shells.TryGetValue(pair.Key,out ShellEntry shell)||!shell.Shell.IsShown){this.m_NearRemove.Add(pair.Key);}
+            }
+            if(active){
+                foreach(KeyValuePair<long,ShellEntry> pair in this.m_Shells){
+                    if(!pair.Value.Shell.IsShown){continue;}
+                    AsteriaCityModel.FromKey(pair.Key,out int ix,out int iy);
+                    AsteriaLocalFrame frame=this.m_Model.TileFrame(ix,iy);
+                    Vector3 eye=frame.Local(ex,ey,ez);
+                    this.m_Near2.TryGetValue(pair.Key,out NearEntry entry);
+                    float half=(float)AsteriaCityModel.TileSize*0.5f;
+                    float dx=Mathf.Max(0f,Mathf.Abs(eye.x)-half),dz=Mathf.Max(0f,Mathf.Abs(eye.z)-half);
+                    // 区画の外側へ作る範囲が広がる分の余裕（作り直しの距離）を含めて、近い区画だけ
+                    bool wanted=eye.y<=NearMaxAltitude&&Mathf.Sqrt(dx*dx+dz*dz)<=NearRadius-NearRebuildDistance;
+                    if(!wanted){
+                        if(entry!=null){this.m_NearRemove.Add(pair.Key);}
+                        continue;
+                    }
+                    if(entry==null){
+                        entry=new NearEntry();
+                        this.m_Near2.Add(pair.Key,entry);
+                    }
+                    if(entry.Pending==null&&(entry.Current==null||(eye-entry.CurrentAnchor).sqrMagnitude>NearRebuildDistance*NearRebuildDistance)){
+                        entry.Generation++;
+                        entry.PendingAnchor=eye;
+                        entry.Pending=new AsteriaCityKitShell(this.m_Model,this.m_NearTiles,this.m_Catalog,ix,iy,new AsteriaCityModel.NearView(eye,NearRadius,NearHalfWindow),entry.Generation);
+                    }
+                    if(entry.Pending!=null){
+                        entry.Pending.Prepare();
+                        if(entry.Pending.MaxBuildMilliseconds>this.NearMaxCallMilliseconds){this.NearMaxCallMilliseconds=entry.Pending.MaxBuildMilliseconds;}
+                        if(entry.Pending.IsReady){
+                            entry.Pending.Show();
+                            if(entry.Current!=null){entry.Current.Hide();entry.Current.Discard();}
+                            entry.Current=entry.Pending;entry.CurrentAnchor=entry.PendingAnchor;entry.Pending=null;
+                            this.NearRebuilds++;
+                        }
+                    }
+                }
+            }
+            foreach(long key in this.m_NearRemove){
+                if(this.m_Near2.TryGetValue(key,out NearEntry e)){this.ReleaseNear(e);this.m_Near2.Remove(key);}
+            }
+            foreach(NearEntry e in this.m_Near2.Values){
+                if(e.Current!=null&&e.Current.IsShown){this.NearShown++;this.NearTriangles+=e.Current.TriangleCount;}
+            }
+        }
+
+        private void ReleaseNear(NearEntry e){
+            if(e.Pending!=null){e.Pending.Discard();e.Pending=null;}
+            if(e.Current!=null){e.Current.Hide();e.Current.Discard();e.Current=null;}
         }
 
         /// <summary>
@@ -400,6 +488,8 @@ namespace Omni.Asteria{
         }
 
         private void ReleaseShells(){
+            foreach(NearEntry n in this.m_Near2.Values){this.ReleaseNear(n);}
+            this.m_Near2.Clear();
             foreach(ShellEntry e in this.m_Shells.Values){e.Controller.ReleaseAll();e.Shell.Discard();}
             this.m_Shells.Clear();
         }
@@ -452,6 +542,7 @@ namespace Omni.Asteria{
 
         private void OnDestroy(){
             this.ReleaseShells();
+            this.m_NearTiles?.Clear();
             this.m_ShellTiles?.Clear();
             this.m_DetailController?.ReleaseAll();
             this.m_DetailTiles?.Clear();

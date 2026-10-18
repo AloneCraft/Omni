@@ -19,11 +19,14 @@ namespace Omni.Asteria{
         private AsteriaNarration narration;
         private AsteriaPlanetSurface planet;
         private AsteriaAmbientMusic music;
-        private bool started,autostart,warmed,startRequested;
+        private bool started,autostart,warmed,startRequested,probe,probeAdded;
         private int warmedShots;
         private float lastProbe,maxFrame;
         private readonly List<float> frames=new();
         private GUIStyle titleStyle,hintStyle;
+
+        /// <summary>URL の問い合わせに probe=1 があるか。物語は始めず、開始ゲートも出さずに、近景の確認（<see cref="AsteriaWebProbe"/>）を準備運転のあとに行う。</summary>
+        public static bool WantsProbe(string url)=>!string.IsNullOrEmpty(url)&&url.Contains("probe=1");
 
         /// <summary>URL の問い合わせに autostart=1 があるか（Web の Player だけ）。</summary>
         public static bool WantsAutostart(string url)=>!string.IsNullOrEmpty(url)&&(url.Contains("autostart=1")||url.Contains("autostart=true"));
@@ -45,6 +48,8 @@ namespace Omni.Asteria{
             this.planet=FindAnyObjectByType<AsteriaPlanetSurface>();
             this.music=FindAnyObjectByType<AsteriaAmbientMusic>();
             this.autostart=WantsAutostart(Application.absoluteURL);
+            this.probe=WantsProbe(Application.absoluteURL);
+            if(this.probe){this.started=true;}   // 物語を始めず、開始ゲートも出さない
             // 準備運転: 物語の各ショットの位置へ一瞬ずつカメラを置き、描画のパイプライン（WebGPU は初めて使う組合せを描くとき数百 ms〜1 秒止まる）・地表のセル・
             // 近景の区画を、開始ゲートの間に先に作っておく。URL に warmup=0 があれば省く（診断用）。
             if(this.story!=null&&!(Application.absoluteURL??string.Empty).Contains("warmup=0")){this.StartCoroutine(this.Warmup());}
@@ -56,6 +61,7 @@ namespace Omni.Asteria{
             float dt=Time.unscaledDeltaTime;
             this.frames.Add(dt*1000f);
             this.maxFrame=Mathf.Max(this.maxFrame,dt*1000f);
+            if(this.probe&&this.warmed&&!this.probeAdded){this.probeAdded=true;this.gameObject.AddComponent<AsteriaWebProbe>();}
             if(!this.started&&this.story!=null&&(this.autostart||AnyInput())){this.startRequested=true;}
             if(!this.started&&this.startRequested&&this.warmed){this.Begin();}
             if(Time.realtimeSinceStartup-this.lastProbe>=ProbeSeconds){this.lastProbe=Time.realtimeSinceStartup;this.Probe();}

@@ -167,6 +167,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaLandmarks
   m_Shading: {fileID: 300135302}
   m_Material: {fileID: 2100000, guid: 02f82a6a9e467b749b3883b85b546247, type: 2}
+  m_KitCatalog: {fileID: 11400000, guid: e8539ec313f8bf24a99623b133e890be, type: 2}
 --- !u!114 &97755516
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1846,6 +1847,7 @@ MonoBehaviour:
   - {fileID: 2100000, guid: 01137fb287a3a0744a74cce2e5df5107, type: 2}
   - {fileID: 2100000, guid: 96b0eb057c74bb34a80e4b27854303d6, type: 2}
   m_Viewer: {fileID: 312489529}
+  m_KitCatalog: {fileID: 11400000, guid: e8539ec313f8bf24a99623b133e890be, type: 2}
 --- !u!114 &1331952024
 MonoBehaviour:
   m_ObjectHideFlags: 0

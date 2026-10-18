@@ -140,6 +140,7 @@ namespace Omni.Asteria.Editor{
                 if(SceneManager.GetSceneAt(i).isDirty){throw new InvalidOperationException("未保存の Scene があります: "+SceneManager.GetSceneAt(i).path);}
             }
             EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Single);
+            RequireWorldTable();
             for(int pass=1;;pass++){
                 string sidecars=Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation();
                 AssetDatabase.SaveAssets();
@@ -147,6 +148,21 @@ namespace Omni.Asteria.Editor{
                 if(sidecars.Contains("changed=False")){break;}
                 if(pass>=4){throw new InvalidOperationException("BRG sidecar の照合が 4 回で落ち着きません: "+sidecars);}
             }
+        }
+
+        /// <summary>
+        /// 開いた Scene の AsteriaShading が寸法表（AsteriaWorld.json）を参照していること、その参照が Scene の依存に入っていることを確かめる。
+        /// 空のままビルドすると Player は起動時に例外を出し続けるので（2026-10-18 に web ティアのビルドで起きた。使用資産の一覧から AsteriaWorld.json が欠けていた）、ビルドの前に止める。
+        /// </summary>
+        internal static void RequireWorldTable(){
+            AsteriaShading shading=UnityEngine.Object.FindAnyObjectByType<AsteriaShading>();
+            if(shading==null){throw new InvalidOperationException("開いた Scene に AsteriaShading がありません: "+ScenePath);}
+            UnityEngine.Object world=new SerializedObject(shading).FindProperty("m_World").objectReferenceValue;
+            string worldPath=world!=null?AssetDatabase.GetAssetPath(world):null;
+            bool inDependencies=!string.IsNullOrEmpty(worldPath)&&Array.IndexOf(AssetDatabase.GetDependencies(ScenePath,true),worldPath)>=0;
+            Debug.Log(LogPrefix+"寸法表の参照: "+(world!=null?worldPath:"（空）")+" / Scene の依存に含まれる="+inDependencies);
+            if(world==null){throw new InvalidOperationException("AsteriaShading.m_World（寸法表）が空です。Scene を開き直すか、AsteriaSceneBuilder を実行してください: "+ScenePath);}
+            if(!inDependencies){throw new InvalidOperationException("寸法表 "+worldPath+" が Scene の依存に入っていません（Player に含まれません）。Scene の取り込みを確かめてください: "+ScenePath);}
         }
 
         internal static bool Building{get;private set;}

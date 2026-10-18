@@ -940,6 +940,14 @@ for _style_list in FACADE_STYLES.values():
         _style['plinth'] = B_PLINTH
         _style['roof'] = B_CIRCUIT
 
+# instance の型の「拡大の基準の寸法」（Unity の軸: x = 接線 / 東、y = 上 / 厚さ、z = 幅 / 北）。Unity は実物の寸法 ÷ この寸法 を各軸の倍率にして置く。
+# リング: 実物の 区画の長さ・厚さ・幅 をそれぞれこの 40・20・240 で割る（A は 4,000・2,000・24,000 m でちょうど 100 倍）。スパイア類: 実物の高さ ÷ 高さ（一様）。
+INSTANCE_REF = {
+    'RingBay': lambda v: (RING_L, RING_T, RING_W),
+    'Spire': lambda v: (SPIRE_TIERS[0][1], SPIRE_CROWN_TOP, SPIRE_TIERS[0][1]),
+    'SubSpire': lambda v: (SUBSPIRE_TIERS[v][0][1], SUBSPIRE_CROWN[v], SUBSPIRE_TIERS[v][0][1]),
+}
+
 LOD_NAMES = ['LOD0', 'LOD1', 'LOD2']
 LOD_SCREEN_HEIGHT = [0.30, 0.10, 0.02]   # Unity の LODGroup の切替の目安（画面に占める高さの割合）
 
@@ -1073,7 +1081,8 @@ def write_manifest(out_dir, texture_files, model_entries, res):
     for type_name, spec in TYPES.items():
         types.append({'type': type_name, 'description': spec['description'], 'nominal': spec['nominal'],
                       'fit': spec['fit'] or FIT_BUILDING, 'placement': spec['placement'],
-                      'variants': [dict(e, facade=FACADE_STYLES[type_name][e['variant']]) if type_name in FACADE_STYLES else e
+                      'variants': [dict(e, facade=FACADE_STYLES[type_name][e['variant']]) if type_name in FACADE_STYLES
+                                   else dict(e, refSize=list(INSTANCE_REF[type_name](e['variant'])))
                                    for e in model_entries if e['type'] == type_name]})
     manifest = {
         'kitVersion': KIT_VERSION, 'seed': SEED, 'blender': bpy.app.version_string,

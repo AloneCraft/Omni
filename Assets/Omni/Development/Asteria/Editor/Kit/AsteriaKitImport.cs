@@ -21,7 +21,13 @@ namespace Omni.Asteria.Editor{
 
         private static bool InKit(string path)=>path.StartsWith(Folder+"/",StringComparison.Ordinal);
 
-        public override uint GetVersion()=>3;
+        public override uint GetVersion()=>4;
+
+        /// <summary>instance の型の FBX（kit.json の placement = instance。ファイル名の頭で判定する）。</summary>
+        public static bool IsInstanceFile(string path){
+            string name=Path.GetFileName(path);
+            return name.StartsWith("RingBay_",StringComparison.Ordinal)||name.StartsWith("Spire_",StringComparison.Ordinal)||name.StartsWith("SubSpire_",StringComparison.Ordinal);
+        }
 
         private void OnPreprocessModel(){
             if(!InKit(this.assetPath)){return;}
@@ -31,7 +37,8 @@ namespace Omni.Asteria.Editor{
             importer.importCameras=false;
             importer.importLights=false;
             importer.importBlendShapes=false;
-            importer.isReadable=false;
+            // instance の型（リング・スパイア・副塔）は実行時に拡大して焼くので読み書き可能。建物（facade）は FBX をビルドに入れない。
+            importer.isReadable=IsInstanceFile(this.assetPath);
             importer.meshCompression=ModelImporterMeshCompression.Off;
             importer.optimizeMeshPolygons=true;
             importer.optimizeMeshVertices=true;

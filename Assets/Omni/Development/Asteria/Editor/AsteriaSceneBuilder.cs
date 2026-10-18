@@ -116,6 +116,10 @@ namespace Omni.Asteria.Editor{
             AddTerrainComponents(planet.gameObject);
             var surface=planet.GetComponent<AsteriaPlanetSurface>();if(surface==null){surface=planet.gameObject.AddComponent<AsteriaPlanetSurface>();}
             surface.Configure(definition,material,cameraPose,shading);EditorUtility.SetDirty(surface);
+            // キットの外装（Blender 製のトリムシートを grammar の箱へ実寸に敷く）と instance（リング・副塔）。キットが取り込まれていなければ外装なしで作る（既存の形だけ）。
+            AsteriaKitCatalog kitCatalog=AssetDatabase.LoadAssetAtPath<AsteriaKitCatalog>(AsteriaKitCatalogBuilder.CatalogPath);
+            if(kitCatalog==null&&File.Exists(AsteriaKitManifest.ManifestPath)){kitCatalog=AsteriaKitCatalogBuilder.BuildMaster();}
+            if(kitCatalog==null){Debug.LogWarning("[Asteria] キットのカタログがありません（"+AsteriaKitManifest.ManifestPath+"）。キットの表現は作りません。");}
             L.Transform ringsPose=Child(worldObject.transform,"Rings",L.Vector3.Zero,L.Quaternion.Identity);
             var ringModel=new AsteriaRingModel(world);
             var ringMaterials=new Material[ringModel.Rings.Length];
@@ -132,7 +136,7 @@ namespace Omni.Asteria.Editor{
             // リングの詳細の試験（Virtual Object の R2。リング A の 3 区画の部材。基材と同じ材質で描く。Docs/Plans/AsteriaVirtualObject.md「リングの詳細」）
             L.Transform ringDetailPose=Child(worldObject.transform,"RingDetail",L.Vector3.Zero,L.Quaternion.Identity);
             var ringDetail=ringDetailPose.GetComponent<AsteriaRingDetail>();if(ringDetail==null){ringDetail=ringDetailPose.gameObject.AddComponent<AsteriaRingDetail>();}
-            ringDetail.Configure(shading,ringMaterials,cameraPose);EditorUtility.SetDirty(ringDetail);
+            ringDetail.Configure(shading,ringMaterials,cameraPose,kitCatalog);EditorUtility.SetDirty(ringDetail);
             // イシュアの索（L1 から垂らし、下端はリング A の摺動子）。索はトラスと同じ種類 0、摺動子は軌道都市と同じ種類 1 の強い灯りで光点にする
             var tetherModel=new AsteriaTetherModel(world);
             int tetherMoon=Array.FindIndex(moons,m=>m.Id==tetherModel.Moon.Id);
@@ -145,7 +149,7 @@ namespace Omni.Asteria.Editor{
             L.Transform landmarksPose=Child(worldObject.transform,"Landmarks",L.Vector3.Zero,L.Quaternion.Identity);
             Material landmarkMaterial=StructureMaterial(LandmarkMaterialPath,"AsteriaLandmark",new Vector4(2,0,0,1),new Color(0.52f,0.53f,0.55f));
             var landmarks=landmarksPose.GetComponent<AsteriaLandmarks>();if(landmarks==null){landmarks=landmarksPose.gameObject.AddComponent<AsteriaLandmarks>();}
-            landmarks.Configure(shading,landmarkMaterial);EditorUtility.SetDirty(landmarks);
+            landmarks.Configure(shading,landmarkMaterial,kitCatalog);EditorUtility.SetDirty(landmarks);
             // メガキャニオンの近景（名所と同じ材質の部位）
             L.Transform canyonPose=Child(worldObject.transform,"Canyon",L.Vector3.Zero,L.Quaternion.Identity);
             var canyon=canyonPose.GetComponent<AsteriaCanyon>();if(canyon==null){canyon=canyonPose.gameObject.AddComponent<AsteriaCanyon>();}
@@ -158,10 +162,6 @@ namespace Omni.Asteria.Editor{
             // 中央都市区の都市の近景（設計書 AsteriaCityGeneration.md。名所と同じ材質の部位）
             L.Transform cityPose=Child(worldObject.transform,"City",L.Vector3.Zero,L.Quaternion.Identity);
             var cityComponent=cityPose.GetComponent<AsteriaCity>();if(cityComponent==null){cityComponent=cityPose.gameObject.AddComponent<AsteriaCity>();}
-            // キットの外装（Blender 製のトリムシートを grammar の箱へ実寸に敷く）。キットが取り込まれていなければ外装なしで作る（基本の区画だけ）。
-            AsteriaKitCatalog kitCatalog=AssetDatabase.LoadAssetAtPath<AsteriaKitCatalog>(AsteriaKitCatalogBuilder.CatalogPath);
-            if(kitCatalog==null&&File.Exists(AsteriaKitManifest.ManifestPath)){kitCatalog=AsteriaKitCatalogBuilder.BuildMaster();}
-            if(kitCatalog==null){Debug.LogWarning("[Asteria] キットのカタログがありません（"+AsteriaKitManifest.ManifestPath+"）。都市の外装は作りません。");}
             cityComponent.Configure(shading,landmarkMaterial,cameraPose,kitCatalog);EditorUtility.SetDirty(cityComponent);
             // 地面の岩と遺跡の近景（Virtual Object の R3。名所と同じ材質の部位）
             L.Transform scatterPose=Child(worldObject.transform,"GroundScatter",L.Vector3.Zero,L.Quaternion.Identity);

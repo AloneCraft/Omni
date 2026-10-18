@@ -135,7 +135,7 @@ M2 で形にした特徴: リング（トラスの 1 区画）、中央スパイ
 - **壁と屋根**: Blender の規則（`build_kit.py` の `wall`・`roof`）を同じ数値で C# に置き（`AsteriaKitFacade`）、grammar の箱（`AsteriaCityGrammar.Parts`）へ寸法ちょうどに敷く。壁は 1 階 1 枚の帯（箱の高さ ÷ 4 m を丸めた階数で割るので、階の高さは 4 m に近い値で、箱の高さを変えない）、屋根は奥行き 4 m ごとの帯。u は階ごとに 2 m の倍数のずれ（建物の鍵と箱の番号から決まる）。v は帯の中だけ（余白 6/512）。地上階は基部の帯、最上部の数階は機械階の帯、残りは変種の壁の帯。
 - **変種の違い**: 帯の選び方（`kit.json` の型ごとの `facade`: wall・top・topFloors・plinth・roof）。型の massing（段・双子・面取りなど）は grammar の箱が決めるので、Blender の変種の massing は使わない。
 - **ティア**: マスター番号（建物の鍵だけで決まる）→ 採用した変種への写像だけが変わる。形・配置は変わらない（テストで確認）。ティアの変種の数は「使う帯の様式の数」になり、メッシュの容量には効かない。効くのはテクスチャの最大サイズ（1k / 2k / 4k）。
-- **FBX（建物）**: 作者の確認用・Blender 側の検証用。ビルドに入れない。LOD0 の 3D の細部（各階の縁の出っ張り・フィン・設備）は区画では作らない（実寸の建物へ載せる VirtualObject の最も近い段が要る。未着手）。
+- **FBX（建物）**: 作者の確認用・Blender 側の検証用。ビルドに入れない。LOD0 の 3D の細部（各階の縁の出っ張り・縦のフィン）は、実寸の箱へ視点の近くだけ Unity が足す（下の「近景の細部」）。設備（屋上のマスト・煙突など）は基本の区画の詳細（`AsteriaCityDetailKit`）が受け持つので、キットでは足さない。
 
 ### 実装
 
@@ -153,6 +153,26 @@ M2 で形にした特徴: リング（トラスの 1 区画）、中央スパイ
 - 名所の塔に近い区画（建物 104 棟）で、300 m・仰角 15° から、外装あり・なしを昼と夜で撮った。外装あり: トリムシートの窓の列（橙・白の灯り）・地上階の入口・機械階が実寸で見え、基本の壁のブロック状の窓と置き換わる。同じ視点・同じ時刻で外装なしを撮って対象が実際に描かれていることを確認した（外装は 8 チャンク・153,302 三角形、描画の renderer 8 つ）。
 - 昼は暗い金属の街（基本の壁の明るい砂色より暗い。参照画像の暗い金属の方向）。夜は灯りが基本の壁より控えめで細かい。
 - 800 m（`ShellEnterPixels` の外）では外装は出ず、基本の区画のまま。
+
+### 近景の細部（LOD0。各階の縁の出っ張りと縦のフィン）
+
+Blender の LOD0 が持つ部材のうち、実寸の箱に合わせて作れるもの（各階の縁の出っ張りと、帯が Fins の型の縦のフィン）を、視点の近くだけに足す。外装（LOD1）と同じく Unity が実寸に敷く（建物のメッシュは拡縮できないため）。
+
+- 部材（`AsteriaKitFacade.AddNearDetail`）: 床の境（階の高さの 4 m ごと。地面と屋上の境は作らない）ごとに、4 辺へ細い角柱（外面・上面・下面。張り出し `LedgeProtrusion` 0.25 m・高さ `LedgeHeight` 0.18 m。UV は帯 Trim の無地の区画）。壁の帯が Fins の型は、辺に 2 m ごと（`FinSpacing`）の縦の角柱（外面・両側面。幅 0.3 m・張り出し 0.4 m。UV は帯 Panels の小さな範囲）。位置は外装の壁の面（`AsteriaKitFacade.Outset`。外装と同じ式）の外で、外装の壁にめり込まない。作る高さは箱の足元からの範囲 zLow〜zHigh だけ（範囲の外の階は作らない）。
+- 範囲（`AsteriaCityModel.BeginTileNear`）: 区画の局所座標で視点から水平 `NearRadius`（180 m）以内の建物（外接円と台座を含めて判定。範囲外の建物は箱の展開もしない）、高さは視点の上下 `NearHalfWindow`（60 m）の階だけ。区画の一部の建物だけなので、三角形は約 5,000〜14,000（実測 Editor 4,992〜9,240、Windows Player 14,316）。
+- 管理（`AsteriaCity.UpdateNear`）: **外装を描いている区画だけ**が持つ（外装が無いと壁の外へ張り出す細部だけが宙に浮く。外装が片付いたら手放す）。視点が区画の外形から `NearRadius − NearRebuildDistance`（140 m）以内、かつ区画の地面から 1,500 m 以下のとき作る。視点が作った位置から `NearRebuildDistance`（40 m）動いたら**新しい世代**を作り、作り終えてから新旧を入れ替える（旧を手放すのは新を描いた後なので、動いている間も途切れない）。世代の鍵は `区画の鍵 × 2 + 世代 % 2` で、外装とは別の `AsteriaTileSet`（`CityNear_`）に持つ。1 回の Prepare は外装と同じ 3 ms の予算（箱 1 つかチャンク 1 つの生成が加わる）。
+- 失敗しても基本の区画と外装が残る（Fail Closed）。`NearEnabled=false` で作らない（A/B）。
+- 自動化: `Tools/Invoke-Asteria.ps1 -Command kitnear:on|off|status`（shown・triangles・rebuilds・maxCallMs）。Player の `-asteria-kit off` と Web の `?kit=off` は外装・近景の細部・リング・副塔をまとめて止める。
+- 確認（Editor、`citydetail:120:30:15`）: 近景あり・なしで同じ視点を撮り、近景ありでは外装の壁に各階の縁の出っ張りの細い線と縦のフィンが重なる（外装のみでは壁が平ら）。再構築 3 回・最長 3.6 ms。
+
+### 統合 II: instance の型（リングの区画・スパイアの副塔）
+
+`instance`（Blender のメッシュを一様に拡大する型）を実際のシーンへ載せた。`AsteriaKitInstance.Scaled` が、読み込み可能（`isReadable`）なキットのメッシュを拡大率・向き・ずれ・曲率つきで複製する。辺の長さは Radial の頂点ごとの圧縮に合わせて `MaxEdge` 以下へ分割する。
+
+- **リング（RingBay）**: `AsteriaRingDetail` の段を 3 つにした。段 0 基材だけ → 段 1 キットの区画（RingBay の LOD1 を、区画の（長さ × 厚さ × 幅）= 4,000 × 2,000 × 24,000 m へ `ScaleFor` で拡大。弦材・節・斜材・側面の柱・板の粗いトラス）→ 段 2 詳細（弦材・梁・斜材・標識灯。既存）。段 1 は区画の長さが画面で `KitEnterPixels`（8）以上、段 2 は `EnterPixels`（24）以上。段 1 と 2 は同じ区画の別の表現で同時には描かない。`KitMaxEdge` を 400 m にすると 1 区画 41,000 三角形だったので 1,000 m にし、**11,752 三角形/区画**（3 区画で 35,256）。RingBay の拡大率は 100 倍で、リング A の寸法と一致する（テストで確認）。
+- **スパイアの副塔**: 中央の塔（主塔）は承認済みの設計のままで置き換えない。副塔 4 本（高さ 6,000・4,500・3,800・3,200 m、中心から 4 km）を、`SubSpire` の変種のうち拡大率が 100 に最も近いもの（`refSize.y` 64・48 m の変種で約 94 倍）の LOD0 を実際の高さへ拡大して置き換えた（`AsteriaLandmarks.BuildKitSecondaries`）。既存の形（錐台 + 金の角錐）と同時には描かない（`KitSecondaries`）。三角形 9,776（頂点 10,204）。
+- Editor の A/B（昼、中央の塔の東約 33 km・高度 8 km から西）: キットの副塔は段・窓・ドームがあり、既存の副塔（無地の錐台）より情報量が多い。高さの関係は変わらない。
+- 自動化: `kitinstances:on|off|status`。
 
 ## 容量ティア
 
@@ -192,7 +212,14 @@ powershell -ExecutionPolicy Bypass -File Assets/Omni/Development/Asteria/Blender
 powershell -ExecutionPolicy Bypass -File Assets/Omni/Development/Asteria/Blender~/Invoke-BuildKit.ps1 -Preview <dir> -Samples 64
 # ティア別の WebGPU ビルド（プロジェクトの複製で行う既存の手順）
 powershell -ExecutionPolicy Bypass -File Tools/Build-AsteriaPlayer.ps1 -Tier web
+# Windows Player（複製 OmniAsteriaWin）と、キットの on/off の自動撮影・フレーム時間（出力は smoke.txt と PNG）
+powershell -ExecutionPolicy Bypass -File Tools/Build-AsteriaWindows.ps1
+powershell -ExecutionPolicy Bypass -File Tools/Run-AsteriaSmoke.ps1 -Output <dir> -Kit on|off
+# WebGPU の近景の確認（配信は Tools/Serve-UnityWebBuild.py <出力フォルダ> <ポート>。他のセッションの配信と衝突しないポートを使う）
+node Tools/Capture-AsteriaWeb.mjs "http://127.0.0.1:<ポート>/index.html?probe=1[&kit=off]" <出力フォルダ> --probe
 ```
+
+`Tools/` は追跡しないローカル専用のフォルダ（`Tools/Build-AsteriaPlayer.ps1`・`Invoke-Asteria.ps1` なども同じ）。複製プロジェクトのビルドは Editor の設定を変えない。
 
 `Blender~` は末尾の `~` で Unity に読ませない。Blender は `G:\Application\Blender\stable` の最新を探す（検証した版: 5.2.2 LTS）。Blender の版を変えると FBX・PNG のバイトが変わりうるので、版を上げたら `-Verify` の後に `-Install` で入れ直し、`kit.json` の SHA-256 の変化を確認する。
 
@@ -202,33 +229,71 @@ powershell -ExecutionPolicy Bypass -File Tools/Build-AsteriaPlayer.ps1 -Tier web
 |---|---|
 | 決定論（同じ入力でバイト一致） | `-Verify`: 4096 で 2 回作り 51 ファイル（PNG 4・FBX 46・`kit.json`）がバイト一致。対策した非決定性: FBX ヘッダの日時、FBX の UUID（`str` の `hash()` がプロセスごとに変わる）。PNG は自前の書き出し |
 | FBX の再読み込み（Blender） | `-Reimport`: 138 LOD メッシュで三角形数・境界（1 mm）・UV の v（0〜1）・材質名が `kit.json` と一致 |
-| Unity の取り込み | `AsteriaKitAssetTests`（EditMode）: SHA-256 が `kit.json` と一致、FBX の LOD0〜2 と三角形数・境界・足元の高さが `kit.json` と一致、公称寸法の範囲、取り込み設定、マスターのカタログ、ティアの採用が広がるほど三角形が増える、ティアの適用と復元（最大サイズ・一時資産・preloaded が元に戻る）。grammar の 10 種の足元との一致、型ごとの fit、全ティア・全建物の型でのカタログ解決。外装（`AsteriaKitFacadeTests`）: 寸法ちょうど・外へ WallOutset、階の帯の選び方、v が帯の中、決定論、長い辺の分割、実際の区画（建物 104 棟）の外装・チャンク・基本の区画の範囲、型がカタログに無い建物は敷かない、ティアで形が変わらない。`Tools/Invoke-Asteria.ps1 -Command test`（Omni.Asteria.Tests 全体）で 342 件合格 |
+| Unity の取り込み | `AsteriaKitAssetTests`（EditMode）: SHA-256 が `kit.json` と一致、FBX の LOD0〜2 と三角形数・境界・足元の高さが `kit.json` と一致、公称寸法の範囲、取り込み設定、マスターのカタログ、ティアの採用が広がるほど三角形が増える、ティアの適用と復元（最大サイズ・一時資産・preloaded が元に戻る）。grammar の 10 種の足元との一致、型ごとの fit、全ティア・全建物の型でのカタログ解決。外装（`AsteriaKitFacadeTests`）: 寸法ちょうど・外へ WallOutset、階の帯の選び方、v が帯の中、決定論、長い辺の分割、実際の区画（建物 104 棟）の外装・チャンク・基本の区画の範囲、型がカタログに無い建物は敷かない、ティアで形が変わらない。`Tools/Invoke-Asteria.ps1 -Command test`（Omni.Asteria.Tests 全体）で 360 件合格。近景の細部（`AsteriaKitFacadeTests`）: 出っ張りが外装の壁の外・床の境だけ・Trim 帯の中、高さの範囲（範囲の外は作らない）、フィンは Fins の型だけ・張り出しと v の範囲、決定論、実際の区画で範囲内の建物だけ・遠い視点では 0。instance（`AsteriaKitInstanceTests`）。資産の参照（`AsteriaAssetReferenceTests`） |
 | ティア・予算の純関数 | `AsteriaQualityBudgetTests`、`AsteriaBuildReportTests` |
 | ティア別ビルドの容量 | 下の「実測」 |
-| 見た目 | Blender のレンダー画像（`preview_city`・`preview_types_1/2`・`preview_mega`・`preview_ring`・`preview_lod`・`preview_street`・`preview_trimsheet`）は M1・M2 とも確認済み。Unity の Editor 静止画（外装あり・なし、昼・夜）は「統合」の確認。Player の撮影は未了 |
+| 見た目 | Blender のレンダー画像（`preview_city`・`preview_types_1/2`・`preview_mega`・`preview_ring`・`preview_lod`・`preview_street`・`preview_trimsheet`）は M1・M2 とも確認済み。Unity の Editor 静止画（外装あり・なし、昼・夜）は「統合」の確認。Windows・WebGPU の Player は「実測（Player の見た目とフレーム時間）」 |
 
 ### 実測（WebGPU ビルドの容量）
 
-`Tools/Build-AsteriaPlayer.ps1 -Tier <tier>`（プロジェクトの複製 `OmniAsteriaWeb`、WebGPU 単独、約 28 分/回）。統合（都市の外装）後。3 ティアとも予算内（`withinBudget=true`）。
+`Tools/Build-AsteriaPlayer.ps1 -Tier <tier>`（プロジェクトの複製 `OmniAsteriaWeb`、WebGPU 単独、約 28 分/回）。近景の細部・instance（リング・副塔）の統合後（2026-10-18、`AsteriaWorld.json` の GUID 重複を直した後のビルド）。3 ティアとも予算内（`withinBudget=true`）。web は 1 回目（寸法表が空になった不具合のビルド）と 2 回目で同じ 28.0 MB。
 
 | ティア | 出力の合計（圧縮後） | 上限 | うちキット（包んだ大きさ。圧縮前） | キットのテクスチャ / メッシュ |
 |---|---|---|---|---|
 | web | 28.0 MB | 200 MB | 3.7 MB | 3.33 / 0.36 MB |
-| 1gb | 29.1 MB | 1024 MB | 13.7 MB | 13.33 / 0.36 MB |
-| 2gb | 31.7 MB | 2048 MB | 53.7 MB | 53.33 / 0.36 MB |
+| 1gb | 29.0 MB | 1024 MB | 13.7 MB | 13.33 / 0.36 MB |
+| 2gb | 31.8 MB | 2048 MB | 53.7 MB | 53.33 / 0.36 MB |
 
 - 経過: キット導入前の web は 27.4 MB（`AsteriaVirtualObject.md`「WebGPU 版」）。M1 の web は 27.9 MB、M2 の web は 28.0 MB（建物の FBX を preloaded に入れていた）。統合後は建物の FBX を入れないので、メッシュは instance の型だけ（約 0.2 MB）。
 - 出力の合計は Brotli 圧縮後の実ファイル、キットの列は `packedAssets`（圧縮前）の合計。テクスチャは 2gb の 4096²×4 枚で約 53 MB（mip 込みのブロック圧縮後）。圧縮前の分類別の合計は `build-report.json` の `categories`（web: texture 16.7 / shader 14.1 / mesh 7.9 / audio 7.4 MB ほか）。
+- 近景の細部・instance の統合で増えた資産は、カタログとメッシュの参照だけ（キットの列は統合前と同じ: web 3.70 / 1gb 13.70 / 2gb 53.70 MiB）。
 - 外装のメッシュは実行時に作る（コミット済みの資産・ビルドに入らない）ので、容量には効かない。GPU に常駐する量は区画 1 つ約 22 MB（頂点 約 46 万）で、近い区画の数に比例する。
 - 3 ティアとも上限に大きく余裕があるので、予算の失敗経路（超過で例外）は実ビルドでは通っていない。`AsteriaBuildReportTests` の純関数テストで、上限ちょうどが失敗になることだけ確認している。
 - ビルドの後、作業ツリーに `ProjectSettings` などの差分が残らないことを確認した（ティアの適用と復元）。
 
+### 実測（Player の見た目とフレーム時間、2026-10-18）
+
+キット（都市の外装・近景の細部・リングの中間の段・副塔）を on/off して同じ場面を撮り、フレーム時間を測った。どちらも Development ビルド、CPU は論理コアの半分・低優先度、GPU は NVIDIA RTX 4060 Ti。
+
+**Windows Player（Direct3D12、1920×1080）**: `Tools/Build-AsteriaWindows.ps1`（複製 `OmniAsteriaWin`、約 14 分）→ `Tools/Run-AsteriaSmoke.ps1 -Kit on|off`（`AsteriaPlayerSmoke`。場面ごとに 6〜40 秒測る）。平均 / p99 / 最大（ms）:
+
+| 場面 | キット on | キット off | 備考 |
+|---|---|---|---|
+| 広場の地面（02_ground） | 18.06 / 23.76 / 29.39 | 18.19 / 22.99 / 28.27 | 建物から遠く、外装なし（差は誤差） |
+| 都市の詳細（1.2 km、10_city_detail） | 18.52 / 29.33 / 49.77 | 18.66 / 30.86 / 52.44 | 外装は入口の外（shown 0） |
+| **都市の近景（120 m・仰角 15°、10b_city_near）** | **18.80 / 24.70 / 49.82** | **17.80 / 22.40 / 43.01** | 外装 153,302 三角形 + 近景 14,316 三角形、再構築 1 回（最長 2.2 ms）。**平均 +1.0 ms（+5.6%）** |
+| 副塔（中央の塔の東 33 km、13_spire） | 6.84 / 15.82 / 37.17 | 7.09 / 16.47 / 36.00 | 副塔 9,776 三角形（差は誤差） |
+| リングの詳細（12 km、09_ring_detail） | 8.11 / 11.90 / 27.26 | 8.33 / 10.27 / 25.79 | 段 2（既存の詳細）。キットの段は上がらない |
+| リングのキットの段（350 km、09b_ring_kit） | 8.09 / 8.45 / 9.66 | 8.33 / 8.82 / 9.22 | kit 3 区画 35,256 三角形（約 10.8 画素） |
+
+- 都市の近景だけ平均 +1.0 ms（外装 153,302 と細部 14,316 の三角形が増える。原因の切り分け（外装・細部のどちらか）はしていない）。最大は 49.8 と 43.0 ms で、外装のチャンクを GPU へ送る時間（8 チャンク）が出た。それ以外の場面は差が誤差の範囲（±0.3 ms）。
+- 見た目: 近景の細部（各階の縁の出っ張り・縦のフィン・窓の枠）が外装の壁の上に出る（`Logs/Asteria/Player/kit-on/10b_city_near.png`）。副塔は主塔と並べて見られる大きさで段・窓がある。
+
+**WebGPU（Chrome、960×600 の canvas、web ティア）**: `Build-AsteriaPlayer.ps1 -Tier web` → `Tools/Serve-UnityWebBuild.py` で配信 → `node Tools/Capture-AsteriaWeb.mjs "<url>/index.html?probe=1[&kit=off]" <出力> --probe`（`AsteriaWebProbe` が場面ごとに 10 秒測り、「SHOT」の行で撮影の合図を出す）。平均 / p95 / 最大（ms）:
+
+| 場面 | キット on | キット off |
+|---|---|---|
+| 遠景 | 8.49 / 9.00 / 25.00 | 8.37 / 9.00 / 18.00 |
+| 広場の地面 | 21.08 / 30.00 / 58.00 | 26.17 / 39.00 / 63.00 |
+| 都市の近景（120 m） | 20.05 / 28.00 / 42.00 | 27.32 / 36.00 / 55.00 |
+| 都市の詳細（1.2 km） | 18.03 / 23.00 / 35.00 | 18.23 / 27.00 / 43.00 |
+| 副塔 | 11.02 / 15.00 / 28.00 | 11.67 / 14.00 / 31.00 |
+| リング | 8.57 / 11.00 / 24.00 | 8.50 / 10.00 / 25.00 |
+
+- 地面と都市の近景の最初の 10 秒は、区画の生成（基本の区画 0 → 49 枚）と WebGPU のパイプライン作成を含むので、on と off の順序・時刻で数 ms ずれる。**キットを入れて遅くなった様子は無い**（on のほうが速い場面は、その順序の差であって改善ではない）。近景の外装は 153,302 三角形、細部 10,440 三角形、再構築の最長 3.0 ms。
+- この回のリングは、Web の画面（高さ 600 画素）で区画が約 6 画素（キットの段の入口 8 画素 × ヒステリシス 1.25 = 10 画素に届かない）だったので、キットの段は上がっていない。probe の距離を 180 km に直した（1gb・2gb のビルド以降）。Windows では 350 km で段が上がることを確認した（上の表）。
+
+**見つけた問題（解決済み）**: web ティアの Player が起動時に `AsteriaShading に寸法表（AsteriaWorld.json）が設定されていません` を毎フレーム出し続けた。原因は `AsteriaWorld.json.meta` が `OmniConversionGuarantees.json.meta` と同じ GUID（`b9250e0f…`）だったこと（merge 630f8bc4）。メインの Editor はたまたま解決できたが、複製プロジェクトの Editor は参照が空になった。`AsteriaWorld.json.meta` を元の GUID（HEAD の Scene が指す `8acbe187…`）へ戻し、`Asteria.meta` と `Assets/Branding.meta` の重複も解消した（重複は 0 件）。回帰: `AsteriaAssetReferenceTests`（全 `.meta` の GUID 重複なし、Scene の `m_World` が寸法表を指す）、`AsteriaWebGpuBuilder.RequireWorldTable`（ビルド前に空参照で失敗）。
+
 ## 未確認・制約
 
-- 外装は Editor（D3D12）でだけ確認した。Windows の Player と WebGPU の Player での見た目・フレーム時間は未確認（区画 1 つ 約 22 MB の頂点を GPU に持つので、WebGPU の常駐量と、チャンクの作成の停止は実機で測る必要がある）。
+- 外装・近景の細部・instance の Windows Player（D3D12）での見た目とフレーム時間は「実測（Player）」で確認した。WebGPU は同じ節。
 - 全体への適用: 外装は基本の区画が作られている区画のうち、画面で入口の大きさに近づいた区画だけが持つ（同時に数区画）。近い区画の数の上限と、手放すときの解放（`AsteriaTileSet` が DeferredDestructionFrames 後に破棄）は、動く映像での確認が未了。
 - 昼の明るさ（`AlbedoGain` 12）は目視の較正で、参照画像（夜）の見た目に合わせたものではない。灯りの強さ（`_AsteriaStructure.w`）と夜の灯りの量も、Player での調整は未了。
 - 低い mip（web ティアの 1024 px で 1 帯 128 px）で隣の帯が混ざるかは、近距離の静止画では目立たなかったが、Player の実機での確認は未了。
-- LOD0 の 3D の細部（各階の縁の出っ張り・フィン・設備）と、リング・スパイア・副塔（`instance`）の統合は未着手。`AsteriaStructure` は法線マップを読まないので、現状は法線が材質に効かない（容量の見積もりのためカタログには入れる）。
+- `AsteriaStructure` は法線マップを読まないので、現状は法線が材質に効かない（容量の見積もりのためカタログには入れる）。
+- **キットの外装は、日陰の面で基本の壁より暗い**（Player の web・Windows とも。基本の壁は明るい砂色の面で、外装は暗い金属）。`AlbedoGain` 12 と環境光は目視の較正のままで、参照画像（暗い金属の街）の方向だが、近景で外装と基本の区画の壁が並ぶと差が大きい（web の撮影 `w02_city_near`）。見た目の方針（どこまで暗い金属に寄せるか）は決めていないので、ここは利用者の判断が要る。
+- 近景の細部は出っ張りとフィンだけ。屋上の設備・看板などの 3D は基本の区画の詳細（`AsteriaCityDetailKit`）が受け持ち、キットの LOD0 の同種の部材は使っていない。
+- `instance` のメッシュ（マスターのカタログのもの）は、ティアに関わらずすべてのビルドに入る（約 0.2〜0.4 MB）。拡大した後の模様（スパイアで約 94〜100 倍。窓が約 190 m）は近づくと粗いので、段は遠景〜中景の表現として使い、近景は既存の詳細が受け持つ。
 - マスターの PNG は 4 枚で約 8 MB（FBX 46 本で約 3 MB）。GitHub の LFS 容量の予算（`omni-github-lfs-size-budget`）への影響は小さいが、再生成のたびに履歴が増えるので、Blender の版やパラメータを変えるときだけ入れ直す。
 - Blender の既存の手続き都市（`asteria_procedural_city.py`）は参照のみで、コードは再利用していない。

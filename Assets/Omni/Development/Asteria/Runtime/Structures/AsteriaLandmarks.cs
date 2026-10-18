@@ -16,6 +16,8 @@ namespace Omni.Asteria{
     public sealed class AsteriaLandmarks:MonoBehaviour,IRadialBatchMaterialDependencyProvider{
         [SerializeField]private AsteriaShading m_Shading;
         [SerializeField]private Material m_Material;
+        // キットの副塔（Blender 製の副塔を実物の大きさへ拡大。Docs/Plans/AsteriaBlenderKit.md「統合」）。ビルドでは preloaded のティアの採用結果が優先される。
+        [SerializeField]private AsteriaKitCatalog m_KitCatalog;
 
         private readonly List<GameObject> m_Objects=new();
         private readonly List<RadialBatchInstanceHandle> m_Handles=new();
@@ -24,15 +26,39 @@ namespace Omni.Asteria{
         /// <summary>作ったメッシュの頂点の合計（診断用）。</summary>
         public int VertexCount{get;private set;}
 
+        // 副塔 4 本の 2 通りの表現: 既存の形（錐台 + 金の角錐）と、キットの副塔。どちらか一方だけを BRG に登録する（A/B の比較用に切り替えられる）。
+        private MeshRenderer m_OriginalSecondaries;
+        private RadialBatchInstanceHandle m_OriginalSecondariesHandle;
+        private readonly List<MeshRenderer> m_KitSecondaries=new();
+        private readonly List<RadialBatchInstanceHandle> m_KitSecondaryHandles=new();
+        private bool m_UseKit=true;
+        private AsteriaKitCatalog m_Catalog;
+
+        /// <summary>キットの副塔が使えるか（カタログに SubSpire のメッシュがある）。</summary>
+        public bool KitAvailable=>this.m_KitSecondaries.Count>0;
+        /// <summary>キットの副塔の頂点・三角形の合計（診断用）と、採用しているカタログのティア。</summary>
+        public int KitVertexCount{get;private set;}
+        public int KitTriangleCount{get;private set;}
+        public string KitTier=>this.m_Catalog?.Tier;
+        /// <summary>true ならキットの副塔、false なら既存の形を描く（A/B の比較用。キットが使えないときは既存の形のまま）。</summary>
+        public bool KitSecondaries{
+            get=>this.m_UseKit&&this.KitAvailable;
+            set{this.m_UseKit=value;this.ApplySecondaries();}
+        }
+
         /// <summary>AsteriaSceneBuilder から参照を設定します。</summary>
-        public void Configure(AsteriaShading shading,Material material){
+        public void Configure(AsteriaShading shading,Material material,AsteriaKitCatalog kitCatalog=null){
             this.m_Shading=shading;
             this.m_Material=material;
+            this.m_KitCatalog=kitCatalog;
         }
 
         /// <summary>実行時に作る名所の材質を、ビルド時の BRG 依存収集へ知らせます。</summary>
         public void CollectBatchMaterialDependencies(List<Material> destination){
             if(this.m_Material!=null){destination.Add(this.m_Material);}
+            if(this.m_KitCatalog!=null&&this.m_KitCatalog.Material!=null&&!destination.Contains(this.m_KitCatalog.Material)){destination.Add(this.m_KitCatalog.Material);}
+            AsteriaKitCatalog current=AsteriaKitCatalog.Current;
+            if(current!=null&&current.Material!=null&&!destination.Contains(current.Material)){destination.Add(current.Material);}
         }
 
         private void Start(){
@@ -47,7 +73,9 @@ namespace Omni.Asteria{
             AsteriaNode cs=world.Node("landmarks","centralSpire");
             Transform spire=this.Site("CentralSpire",cs.Number("latitudeDeg"),cs.Number("longitudeDeg"),height,radius);
             this.Add(spire,"SpireTower",AsteriaLandmarkModel.SpireTower(world),radius);
-            this.Add(spire,"SpireSecondaries",AsteriaLandmarkModel.SpireSecondaries(world),radius);
+            this.m_OriginalSecondaries=this.CreateRenderer(spire,"SpireSecondaries",AsteriaLandmarkModel.SpireSecondaries(world).Build("AsteriaSpireSecondaries",radius),this.m_Material);
+            this.BuildKitSecondaries(spire,cs,radius);
+            this.ApplySecondaries();
             this.Add(spire,"SpirePlaza",AsteriaLandmarkModel.SpirePlaza(world),radius);
             AsteriaNode ht=world.Node("landmarks","heroTower");
             Transform hero=this.Site("HeroTower",ht.Number("latitudeDeg"),ht.Number("longitudeDeg"),height,radius);
@@ -77,7 +105,12 @@ namespace Omni.Asteria{
         }
 
         private void Add(Transform site,string name,AsteriaMeshKit kit,double radius){
-            Mesh mesh=kit.Build("Asteria"+name,radius);
+            MeshRenderer renderer=this.CreateRenderer(site,name,kit.Build("Asteria"+name,radius),this.m_Material);
+            this.m_Handles.Add(RadialBatchRendererRegistry.Register(renderer));
+        }
+
+        /// <summary>メッシュの GameObject（Logical の子）と Renderer を作る（BRG への登録は呼び出し側）。</summary>
+        private MeshRenderer CreateRenderer(Transform site,string name,Mesh mesh,Material material){
             this.m_Meshes.Add(mesh);
             this.VertexCount+=mesh.vertexCount;
             var owner=new GameObject(name){hideFlags=HideFlags.DontSave};
@@ -88,16 +121,69 @@ namespace Omni.Asteria{
             pose.SyncUnityTransform();
             owner.AddComponent<MeshFilter>().sharedMesh=mesh;
             var renderer=owner.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial=this.m_Material;
+            renderer.sharedMaterial=material;
             renderer.shadowCastingMode=ShadowCastingMode.Off;
             renderer.receiveShadows=false;
             this.m_Objects.Add(owner);
-            this.m_Handles.Add(RadialBatchRendererRegistry.Register(renderer));
+            return renderer;
+        }
+
+        /// <summary>
+        /// キットの副塔 4 本（secondaryHeights と secondaryRadius、45° から 90° おき）。Blender 製の副塔（高さ 64 m と 48 m、実物の 1/100）の変種のうち、倍率が 100 に最も近いものを選び、
+        /// 実物の高さへ一様に拡大する（6,000 m → 64 m の変種 93.75 倍、4,500 m → 48 m の変種 93.75 倍など）。カタログに無ければ何もしない（既存の形のまま）。
+        /// </summary>
+        private void BuildKitSecondaries(Transform site,AsteriaNode cs,double radius){
+            this.m_Catalog=AsteriaKitCatalog.Current!=null?AsteriaKitCatalog.Current:this.m_KitCatalog;
+            AsteriaKitCatalog.TypeEntry entry=this.m_Catalog?.Find("SubSpire");
+            if(entry==null||entry.Variants.Count==0||this.m_Catalog.Material==null){return;}
+            double[] heights=cs.Numbers("secondaryHeights");
+            float ring=(float)cs.Number("secondaryRadius");
+            for(int k=0;k<heights.Length;k++){
+                AsteriaKitCatalog.Variant best=null;
+                Mesh bestMesh=null;
+                double bestError=double.MaxValue;
+                foreach(AsteriaKitCatalog.Variant variant in entry.Variants){
+                    Mesh mesh=AsteriaKitCatalog.PickLod(variant,0);
+                    if(mesh==null||!(variant.RefSize.y>0)){continue;}
+                    double error=Math.Abs(Math.Log(heights[k]/variant.RefSize.y/100.0));
+                    if(error<bestError){bestError=error;best=variant;bestMesh=mesh;}
+                }
+                if(best==null){continue;}
+                float scale=(float)(heights[k]/best.RefSize.y);
+                float angle=(45+90*k)*Mathf.Deg2Rad;
+                Mesh instance=AsteriaKitInstance.Scaled(bestMesh,new Vector3(scale,scale,scale),200f,"AsteriaSpireSecondaryKit"+k,0f,new Vector3(Mathf.Cos(angle)*ring,0f,Mathf.Sin(angle)*ring),radius);
+                this.KitVertexCount+=instance.vertexCount;
+                this.KitTriangleCount+=(int)(instance.GetIndexCount(0)/3);
+                this.m_KitSecondaries.Add(this.CreateRenderer(site,"SpireSecondaryKit"+k,instance,this.m_Catalog.Material));
+            }
+        }
+
+        /// <summary>m_UseKit に合わせて、副塔のどちらか一方だけを BRG に登録する。</summary>
+        private void ApplySecondaries(){
+            if(this.m_OriginalSecondaries==null){return;}
+            bool kit=this.KitSecondaries;
+            if(kit){
+                if(this.m_OriginalSecondariesHandle.IsValid){RadialBatchRendererRegistry.Unregister(this.m_OriginalSecondariesHandle);this.m_OriginalSecondariesHandle=default;}
+                this.m_OriginalSecondaries.enabled=false;
+                if(this.m_KitSecondaryHandles.Count==0){
+                    foreach(MeshRenderer renderer in this.m_KitSecondaries){renderer.enabled=true;this.m_KitSecondaryHandles.Add(RadialBatchRendererRegistry.Register(renderer));}
+                }
+            }
+            else{
+                foreach(RadialBatchInstanceHandle handle in this.m_KitSecondaryHandles){if(handle.IsValid){RadialBatchRendererRegistry.Unregister(handle);}}
+                this.m_KitSecondaryHandles.Clear();
+                foreach(MeshRenderer renderer in this.m_KitSecondaries){renderer.enabled=false;}
+                this.m_OriginalSecondaries.enabled=true;
+                if(!this.m_OriginalSecondariesHandle.IsValid){this.m_OriginalSecondariesHandle=RadialBatchRendererRegistry.Register(this.m_OriginalSecondaries);}
+            }
         }
 
         private void OnDestroy(){
             foreach(RadialBatchInstanceHandle handle in this.m_Handles){if(handle.IsValid){RadialBatchRendererRegistry.Unregister(handle);}}
             this.m_Handles.Clear();
+            if(this.m_OriginalSecondariesHandle.IsValid){RadialBatchRendererRegistry.Unregister(this.m_OriginalSecondariesHandle);}
+            foreach(RadialBatchInstanceHandle handle in this.m_KitSecondaryHandles){if(handle.IsValid){RadialBatchRendererRegistry.Unregister(handle);}}
+            this.m_KitSecondaryHandles.Clear();
             foreach(GameObject o in this.m_Objects){if(o!=null){Destroy(o);}}
             this.m_Objects.Clear();
             foreach(Mesh mesh in this.m_Meshes){if(mesh!=null){Destroy(mesh);}}

@@ -271,5 +271,125 @@ namespace Omni.Asteria.Tests{
                 CollectionAssert.AreNotEqual(a.uvs,b.uvs,"採用する変種が違えば帯の選び方が違う");
             }finally{UnityEngine.Object.DestroyImmediate(full);UnityEngine.Object.DestroyImmediate(web);}
         }
+
+        // ---- 近景の細部（各階の縁の出っ張り・縦のフィン）-----------------------------------------------
+
+        private static readonly AsteriaKitCatalog.FacadeStyle FinStyle=new AsteriaKitCatalog.FacadeStyle{Wall=(int)AsteriaKitFacade.Band.Fins,Top=(int)AsteriaKitFacade.Band.Panels,TopFloors=2,Plinth=(int)AsteriaKitFacade.Band.Plinth,Roof=(int)AsteriaKitFacade.Band.Circuit};
+
+        private static Mesh Near(AsteriaKitCatalog.FacadeStyle style,float w,float d,float h,float low,float high,long seed=3L){
+            var (b,t)=Box(w,d,h);
+            return Build(k=>AsteriaKitFacade.AddNearDetail(k,b,t,true,seed,style,low,high));
+        }
+
+        [Test]
+        public void NearLedgesSitOutsideTheShellWallAtEveryFloorBoundaryAndNowhereElse(){
+            // 20 x 20 x 100 m = 25 階。床の境は 4 m ごとに 24 か所（地面と屋上は作らない）
+            Mesh mesh=Near(Style,20f,20f,100f,0f,100f);
+            try{
+                float wall=10f+AsteriaKitFacade.WallOutset;
+                foreach(Vector3 p in mesh.vertices){
+                    Assert.GreaterOrEqual(Mathf.Max(Mathf.Abs(p.x),Mathf.Abs(p.z)),wall-1e-3f,"出っ張りは外装の壁の外側（壁の面に埋まらない）");
+                    Assert.LessOrEqual(Mathf.Max(Mathf.Abs(p.x),Mathf.Abs(p.z)),wall+AsteriaKitFacade.LedgeProtrusion+1e-3f,"張り出しは LedgeProtrusion まで");
+                    float nearest=Mathf.Round(p.y/AsteriaKitFacade.FloorMeters)*AsteriaKitFacade.FloorMeters;
+                    Assert.LessOrEqual(Mathf.Abs(p.y-nearest),AsteriaKitFacade.LedgeHeight*0.5f+1e-3f,"出っ張りの高さは床の境の上下 LedgeHeight/2 の中");
+                    Assert.That(nearest,Is.InRange(4f,96f),"地面（0 m）と屋上（100 m）の境には作らない");
+                }
+                Assert.AreEqual(24*4*3*2,Triangles(mesh),"床の境 24 × 4 辺 × 3 面（外面・上面・下面）× 2 三角形（20 m の辺は MaxEdge 以下で分割されない）");
+                foreach(Vector2 uv in mesh.uv){
+                    Vector2 range=AsteriaKitFacade.VRange((int)AsteriaKitFacade.Band.Trim);
+                    Assert.That(uv.y,Is.InRange(range.x-1e-5f,range.y+1e-5f),"出っ張りは帯 Trim の中だけ");
+                }
+            }finally{UnityEngine.Object.DestroyImmediate(mesh);}
+        }
+
+        [Test]
+        public void NearDetailOnlyBuildsTheFloorsInsideTheHeightWindow(){
+            Mesh full=Near(Style,20f,20f,100f,0f,100f);
+            Mesh window=Near(Style,20f,20f,100f,40f,60f);
+            Mesh empty=Near(Style,20f,20f,100f,60f,60f);
+            Mesh below=Near(Style,20f,20f,100f,-50f,-10f);
+            Mesh above=Near(Style,20f,20f,100f,200f,260f);
+            try{
+                Assert.AreEqual(6*4*3*2,Triangles(window),"40〜60 m の床の境は 40・44・48・52・56・60 の 6 か所");
+                Assert.Less(window.bounds.min.y,60f);
+                Assert.GreaterOrEqual(window.bounds.min.y,40f-AsteriaKitFacade.LedgeHeight);
+                Assert.LessOrEqual(window.bounds.max.y,60f+AsteriaKitFacade.LedgeHeight);
+                Assert.Greater(Triangles(full),Triangles(window));
+                Assert.AreEqual(0,Triangles(empty),"高さの範囲が空なら何も作らない");
+                Assert.AreEqual(0,Triangles(below),"箱の下の範囲は何も作らない");
+                Assert.AreEqual(0,Triangles(above),"箱の上の範囲は何も作らない");
+            }finally{
+                UnityEngine.Object.DestroyImmediate(full);UnityEngine.Object.DestroyImmediate(window);UnityEngine.Object.DestroyImmediate(empty);
+                UnityEngine.Object.DestroyImmediate(below);UnityEngine.Object.DestroyImmediate(above);
+            }
+        }
+
+        [Test]
+        public void FinsAreOnlyAddedWhenTheWallBandIsFinsAndStayInsideTheirBandAndWindow(){
+            Mesh plain=Near(Style,20f,20f,100f,40f,60f);
+            Mesh fins=Near(FinStyle,20f,20f,100f,40f,60f);
+            try{
+                int finTriangles=Triangles(fins)-Triangles(plain);
+                Assert.AreEqual(4*10*3*2,finTriangles,"辺ごとに 2 m おき（20 m で 10 本）× 3 面（外面・両側面）× 2 三角形");
+                float limit=10f+AsteriaKitFacade.WallOutset+AsteriaKitFacade.FinProtrusion;
+                foreach(Vector3 p in fins.vertices){
+                    Assert.LessOrEqual(Mathf.Max(Mathf.Abs(p.x),Mathf.Abs(p.z)),limit+1e-3f,"フィンの張り出しは FinProtrusion まで");
+                    Assert.That(p.y,Is.InRange(40f-AsteriaKitFacade.LedgeHeight,60f+AsteriaKitFacade.LedgeHeight),"フィンも高さの範囲の中だけ");
+                }
+                foreach(Vector2 uv in fins.uv){
+                    Assert.That(uv.y,Is.InRange(0f,1f));
+                    int band=Mathf.FloorToInt(uv.y*8f);
+                    Vector2 range=AsteriaKitFacade.VRange(band);
+                    Assert.That(uv.y,Is.InRange(range.x-1e-5f,range.y+1e-5f),"フィンの v は帯の余白の内側");
+                }
+            }finally{UnityEngine.Object.DestroyImmediate(plain);UnityEngine.Object.DestroyImmediate(fins);}
+        }
+
+        [Test]
+        public void NearDetailIsDeterministicAndRejectsBadInput(){
+            Mesh a=Near(FinStyle,40f,30f,64f,0f,64f,9L);
+            Mesh b=Near(FinStyle,40f,30f,64f,0f,64f,9L);
+            try{
+                CollectionAssert.AreEqual(a.vertices,b.vertices);
+                CollectionAssert.AreEqual(a.uv,b.uv);
+            }finally{UnityEngine.Object.DestroyImmediate(a);UnityEngine.Object.DestroyImmediate(b);}
+            var (bottom,top)=Box(10f,10f,20f);
+            Assert.Throws<ArgumentNullException>(()=>AsteriaKitFacade.AddNearDetail(null,bottom,top,true,1L,Style,0f,20f));
+            Assert.Throws<ArgumentException>(()=>AsteriaKitFacade.AddNearDetail(new AsteriaMeshKit(),new Vector3[3],top,true,1L,Style,0f,20f));
+        }
+
+        [Test]
+        public void ARealTileNearDetailOnlyDressesBuildingsAroundTheViewerAndStaysInsideTheWindow(){
+            AsteriaCityModel model=Model();
+            AsteriaKitCatalog catalog=SyntheticCatalog(4);
+            try{
+                Assert.IsTrue(model.TryNearestBuildingTile(model.Environment.Hero.X,model.Environment.Hero.Y,AsteriaCity.DetailMinimumBuildings,out int ix,out int iy));
+                AsteriaCityModel.TileShellBuilder shell=model.BeginTileShell(ix,iy,catalog);
+                DestroyAll(BuildChunks(shell,double.PositiveInfinity,out _));
+                // 視点: 区画の中心の地面から 40 m 上。範囲: 水平 180 m・高さ上下 60 m
+                var eye=new Vector3(0f,40f,0f);
+                AsteriaCityModel.TileShellBuilder near=model.BeginTileNear(ix,iy,catalog,eye,AsteriaCity.NearRadius,AsteriaCity.NearHalfWindow);
+                List<Mesh> chunks=BuildChunks(near,double.PositiveInfinity,out _);
+                try{
+                    int triangles=0;
+                    foreach(Mesh m in chunks){
+                        triangles+=Triangles(m);
+                        foreach(Vector3 p in m.vertices){Assert.IsFalse(float.IsNaN(p.x)||float.IsNaN(p.y)||float.IsNaN(p.z));}
+                        foreach(Vector2 uv in m.uv){Assert.That(uv.y,Is.InRange(0f,1f));}
+                    }
+                    Assert.Greater(triangles,0,"視点の近くには建物がある");
+                    Assert.Less(near.Dressed,shell.Dressed,"範囲の外の建物は作らない（区画の建物の一部だけ）");
+                }finally{DestroyAll(chunks);}
+                // 視点が区画のはるか上空・はるか遠くなら何も作らない
+                foreach(Vector3 far in new[]{new Vector3(0f,5000f,0f),new Vector3(100000f,40f,0f)}){
+                    AsteriaCityModel.TileShellBuilder none=model.BeginTileNear(ix,iy,catalog,far,AsteriaCity.NearRadius,AsteriaCity.NearHalfWindow);
+                    List<Mesh> empty=BuildChunks(none,double.PositiveInfinity,out _);
+                    try{
+                        int sum=0;foreach(Mesh m in empty){sum+=Triangles(m);}
+                        Assert.AreEqual(0,sum,"範囲が建物に届かなければ三角形は 0");
+                    }finally{DestroyAll(empty);}
+                }
+            }finally{UnityEngine.Object.DestroyImmediate(catalog);}
+        }
     }
 }

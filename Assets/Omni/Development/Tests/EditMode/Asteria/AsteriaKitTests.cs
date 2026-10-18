@@ -370,7 +370,7 @@ namespace Omni.Asteria.Tests{
                 foreach(AsteriaKitManifest.Variant v in type.variants){
                     var model=(ModelImporter)AssetImporter.GetAtPath(AsteriaKitImport.Folder+"/"+v.file);
                     Assert.AreEqual(ModelImporterMaterialImportMode.None,model.materialImportMode,v.file);
-                    Assert.IsFalse(model.isReadable,v.file);
+                    Assert.AreEqual(AsteriaKitImport.IsInstanceFile(v.file),model.isReadable,v.file+"（instance だけ読み書き可能）");
                     Assert.IsFalse(model.importAnimation,v.file);
                 }
             }

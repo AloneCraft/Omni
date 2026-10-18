@@ -28,6 +28,7 @@ MonoBehaviour:
         TopFloors: 2
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -39,6 +40,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -50,6 +52,7 @@ MonoBehaviour:
         TopFloors: 0
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -61,6 +64,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -76,6 +80,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -87,6 +92,7 @@ MonoBehaviour:
         TopFloors: 0
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -98,6 +104,7 @@ MonoBehaviour:
         TopFloors: 0
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -109,6 +116,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -124,6 +132,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -135,6 +144,7 @@ MonoBehaviour:
         TopFloors: 0
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -146,6 +156,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -157,6 +168,7 @@ MonoBehaviour:
         TopFloors: 0
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -172,6 +184,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -183,6 +196,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -194,6 +208,7 @@ MonoBehaviour:
         TopFloors: 0
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -205,6 +220,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -220,6 +236,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -231,6 +248,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -242,6 +260,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -253,6 +272,7 @@ MonoBehaviour:
         TopFloors: 0
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -268,6 +288,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -279,6 +300,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -290,6 +312,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -301,6 +324,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -316,6 +340,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -327,6 +352,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -338,6 +364,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -349,6 +376,7 @@ MonoBehaviour:
         TopFloors: 0
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -364,6 +392,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -375,6 +404,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -386,6 +416,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -397,6 +428,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -412,6 +444,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -423,6 +456,7 @@ MonoBehaviour:
         TopFloors: 0
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -434,6 +468,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -445,6 +480,7 @@ MonoBehaviour:
         TopFloors: 1
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -460,6 +496,7 @@ MonoBehaviour:
         TopFloors: 0
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -471,6 +508,7 @@ MonoBehaviour:
         TopFloors: 0
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -482,6 +520,7 @@ MonoBehaviour:
         TopFloors: 0
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -493,6 +532,7 @@ MonoBehaviour:
         TopFloors: 0
         Plinth: 4
         Roof: 5
+      RefSize: {x: 0, y: 0, z: 0}
       Lods:
       - {fileID: 0}
       - {fileID: 0}
@@ -508,6 +548,7 @@ MonoBehaviour:
         TopFloors: 0
         Plinth: 0
         Roof: 0
+      RefSize: {x: 40, y: 20, z: 240}
       Lods:
       - {fileID: 958979107792671722, guid: 2f6f91e4195ae084e925b51f8c75a984, type: 3}
       - {fileID: -2698628612547285489, guid: 2f6f91e4195ae084e925b51f8c75a984, type: 3}
@@ -519,6 +560,7 @@ MonoBehaviour:
         TopFloors: 0
         Plinth: 0
         Roof: 0
+      RefSize: {x: 40, y: 20, z: 240}
       Lods:
       - {fileID: -6524882130704062843, guid: 283ecfd8bfe581041bcf17f68cfdf134, type: 3}
       - {fileID: 4771599614904553536, guid: 283ecfd8bfe581041bcf17f68cfdf134, type: 3}
@@ -534,6 +576,7 @@ MonoBehaviour:
         TopFloors: 0
         Plinth: 0
         Roof: 0
+      RefSize: {x: 24, y: 120, z: 24}
       Lods:
       - {fileID: 4251874321533213785, guid: d5004fa41d062f447ad28fcb76d2472c, type: 3}
       - {fileID: -2367718895285113252, guid: d5004fa41d062f447ad28fcb76d2472c, type: 3}
@@ -545,6 +588,7 @@ MonoBehaviour:
         TopFloors: 0
         Plinth: 0
         Roof: 0
+      RefSize: {x: 24, y: 120, z: 24}
       Lods:
       - {fileID: -4065334219549092060, guid: 4a6038451e7dd134781aebb3cc5446be, type: 3}
       - {fileID: -3333758645272962682, guid: 4a6038451e7dd134781aebb3cc5446be, type: 3}
@@ -560,6 +604,7 @@ MonoBehaviour:
         TopFloors: 0
         Plinth: 0
         Roof: 0
+      RefSize: {x: 14, y: 64, z: 14}
       Lods:
       - {fileID: 6088566521308285515, guid: b34223177436f7f4bb851296bb0212d9, type: 3}
       - {fileID: -5395077520815712989, guid: b34223177436f7f4bb851296bb0212d9, type: 3}
@@ -571,6 +616,7 @@ MonoBehaviour:
         TopFloors: 0
         Plinth: 0
         Roof: 0
+      RefSize: {x: 12, y: 48, z: 12}
       Lods:
       - {fileID: -8828626800321109045, guid: f34909274cadcf747a54b32db7554515, type: 3}
       - {fileID: 2785161305092309297, guid: f34909274cadcf747a54b32db7554515, type: 3}

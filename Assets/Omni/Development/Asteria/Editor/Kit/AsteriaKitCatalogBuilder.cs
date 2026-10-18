@@ -92,6 +92,8 @@ namespace Omni.Asteria.Editor{
                 return result;
             }
             if(type.placement!=AsteriaKitCatalog.InstancePlacement){throw new InvalidOperationException("kit.json の placement が不明です: "+type.type+"（"+type.placement+"）");}
+            if(variant.refSize==null||variant.refSize.Length!=3){throw new InvalidOperationException("kit.json に refSize がありません: "+type.type+" V"+variant.variant);}
+            result.RefSize=new Vector3(variant.refSize[0],variant.refSize[1],variant.refSize[2]);
             string path=AsteriaKitImport.Folder+"/"+variant.file;
             UnityEngine.Object[] all=AssetDatabase.LoadAllAssetsAtPath(path);
             if(all==null||all.Length==0){throw new InvalidOperationException("FBX を読めません: "+path);}
@@ -132,7 +134,7 @@ namespace Omni.Asteria.Editor{
                 var entry=new AsteriaKitCatalog.TypeEntry{Type=type.Type,Placement=type.Placement,MasterVariants=type.MasterVariants};
                 int adopted=tier.AdoptedVariants(type.Variants.Count);
                 for(int i=0;i<adopted;i++){
-                    var variant=new AsteriaKitCatalog.Variant{Index=type.Variants[i].Index,Style=type.Variants[i].Style};
+                    var variant=new AsteriaKitCatalog.Variant{Index=type.Variants[i].Index,Style=type.Variants[i].Style,RefSize=type.Variants[i].RefSize};
                     for(int lod=0;lod<=AsteriaQualityBudget.LastLod;lod++){
                         variant.Lods[lod]=tier.AdoptsLod(lod)?type.Variants[i].Lods[lod]:null;
                     }

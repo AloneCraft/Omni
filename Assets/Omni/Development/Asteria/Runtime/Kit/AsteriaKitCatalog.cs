@@ -24,6 +24,8 @@ namespace Omni.Asteria{
             public int Index;
             /// <summary>placement が facade の型の外装の様式。</summary>
             public FacadeStyle Style;
+            /// <summary>placement が instance の型の、拡大の基準の寸法（kit.json の refSize。x = 接線 / 東、y = 上 / 厚さ、z = 幅 / 北）。実物の寸法 ÷ これ が各軸の倍率。</summary>
+            public Vector3 RefSize;
             /// <summary>placement が instance の型の LOD0〜2 のメッシュ。採用しない LOD は null。facade の型は持たない（メッシュは作者の確認用で、ビルドに入れない）。</summary>
             public Mesh[] Lods=new Mesh[AsteriaQualityBudget.LastLod+1];
         }
@@ -64,6 +66,21 @@ namespace Omni.Asteria{
         public TypeEntry Find(string type){
             foreach(TypeEntry entry in this.Types){
                 if(entry.Type==type){return entry;}
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// instance の変種の、LOD の希望 preferred 以上で最初に採用している LOD のメッシュ（LOD0 が細かい。採用していなければ粗い側へ）。無ければ null。
+        /// 採用範囲はティア（web は LOD1〜2）で変わるので、希望の LOD が無いときは使える中でいちばん細かい LOD を返す。
+        /// </summary>
+        public static Mesh PickLod(Variant variant,int preferred){
+            if(variant==null){return null;}
+            for(int lod=Mathf.Clamp(preferred,0,AsteriaQualityBudget.LastLod);lod<=AsteriaQualityBudget.LastLod;lod++){
+                if(variant.Lods[lod]!=null){return variant.Lods[lod];}
+            }
+            for(int lod=Mathf.Clamp(preferred,0,AsteriaQualityBudget.LastLod)-1;lod>=0;lod--){
+                if(variant.Lods[lod]!=null){return variant.Lods[lod];}
             }
             return null;
         }

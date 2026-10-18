@@ -407,7 +407,23 @@ namespace Omni.Asteria{
         /// </summary>
         public TileShellBuilder BeginTileShell(int ix,int iy,AsteriaKitCatalog catalog){
             this.buildingsByTile.TryGetValue(Key(ix,iy),out List<int> buildings);
-            return new TileShellBuilder(this,this.TileFrame(ix,iy),buildings??new List<int>(),catalog);
+            return new TileShellBuilder(this,this.TileFrame(ix,iy),buildings??new List<int>(),catalog,null);
+        }
+
+        /// <summary>
+        /// 視点の近くの建物だけに、近景の細部（<see cref="AsteriaKitFacade.AddNearDetail"/>。各階の縁の出っ張りと縦のフィン）を敷く手順を始めます。
+        /// 区画の局所座標で eye から水平 radius 以内の箱だけを対象にし、高さは視点の上下 halfWindow の階だけ（それ以外の階は作らない）。外装（<see cref="BeginTileShell"/>）の壁の外に重ねる。
+        /// </summary>
+        public TileShellBuilder BeginTileNear(int ix,int iy,AsteriaKitCatalog catalog,Vector3 eye,float radius,float halfWindow){
+            this.buildingsByTile.TryGetValue(Key(ix,iy),out List<int> buildings);
+            return new TileShellBuilder(this,this.TileFrame(ix,iy),buildings??new List<int>(),catalog,new NearView(eye,radius,halfWindow));
+        }
+
+        /// <summary>近景の細部を作る範囲（区画の局所座標。eye から水平 radius 以内の箱の、eye の高さの上下 halfWindow の範囲）。</summary>
+        public readonly struct NearView{
+            public readonly Vector3 Eye;
+            public readonly float Radius,HalfWindow;
+            public NearView(Vector3 eye,float radius,float halfWindow){this.Eye=eye;this.Radius=radius;this.HalfWindow=halfWindow;}
         }
 
         /// <summary>
@@ -422,6 +438,7 @@ namespace Omni.Asteria{
             private readonly AsteriaCityModel model;
             private readonly List<int> buildings;
             private readonly AsteriaKitCatalog catalog;
+            private readonly NearView? near;
             private readonly CityPoint[] corners=new CityPoint[4];
             private readonly List<CityBox> boxes=new(8);
             private readonly Vector3[] bottom=new Vector3[4];
@@ -435,8 +452,8 @@ namespace Omni.Asteria{
             private double currentGround;
             private int nextBox;
 
-            internal TileShellBuilder(AsteriaCityModel model,AsteriaLocalFrame frame,List<int> buildings,AsteriaKitCatalog catalog){
-                this.model=model;this.Frame=frame;this.buildings=buildings;this.catalog=catalog;
+            internal TileShellBuilder(AsteriaCityModel model,AsteriaLocalFrame frame,List<int> buildings,AsteriaKitCatalog catalog,NearView? near){
+                this.model=model;this.Frame=frame;this.buildings=buildings;this.catalog=catalog;this.near=near;
             }
 
             public AsteriaLocalFrame Frame{get;}
@@ -481,9 +498,11 @@ namespace Omni.Asteria{
                 if(this.current==null){
                     CityBuilding bd=this.model.Blocks.Buildings[this.buildings[this.next++]];
                     if(!this.catalog.TryResolve(AsteriaKitFacade.KitType(bd.Type),bd.Key,out AsteriaKitCatalog.Variant variant)){this.Skipped++;return;}
+                    double ground=this.model.Ground(bd.X,bd.Y);
+                    if(this.near.HasValue&&!this.NearEnough(bd,ground)){return;}
                     this.current=bd;
                     this.currentStyle=variant.Style;
-                    this.currentGround=this.model.Ground(bd.X,bd.Y);
+                    this.currentGround=ground;
                     this.boxes.Clear();
                     AsteriaCityGrammar.Parts(bd,this.boxes);
                     this.nextBox=0;
@@ -498,8 +517,30 @@ namespace Omni.Asteria{
                     this.bottom[k]=basePoint+Vector3.up*(float)Math.Max(0.0,box.Z0);
                     this.top[k]=basePoint+Vector3.up*(float)box.Z1;
                 }
-                AsteriaKitFacade.AddBox(this.kit,this.bottom,this.top,box.Z0<=0,((long)this.current.Key<<4)+b,this.currentStyle);
+                if(this.near.HasValue){
+                    NearView view=this.near.Value;
+                    // 箱の外接円（水平）が視点から radius の外なら作らない。高さは視点の上下 halfWindow の階だけ（箱の足元からの高さへ直す）
+                    Vector3 center=(this.bottom[0]+this.bottom[1]+this.bottom[2]+this.bottom[3])*0.25f;
+                    float reach=0;
+                    for(int k=0;k<4;k++){reach=Mathf.Max(reach,Horizontal(this.bottom[k]-center));}
+                    if(Horizontal(center-view.Eye)-reach<=view.Radius){
+                        float low=view.Eye.y-this.bottom[0].y-view.HalfWindow,high=view.Eye.y-this.bottom[0].y+view.HalfWindow;
+                        AsteriaKitFacade.AddNearDetail(this.kit,this.bottom,this.top,box.Z0<=0,((long)this.current.Key<<4)+b,this.currentStyle,low,high);
+                    }
+                }
+                else{AsteriaKitFacade.AddBox(this.kit,this.bottom,this.top,box.Z0<=0,((long)this.current.Key<<4)+b,this.currentStyle);}
                 if(this.nextBox>=this.boxes.Count){this.Dressed++;this.current=null;}
+            }
+
+            private static float Horizontal(Vector3 v)=>Mathf.Sqrt(v.x*v.x+v.z*v.z);
+
+            /// <summary>建物の中心から、足元（余白に建物の外接円と台座を含める）が視点の範囲に入るか。入らない建物は箱の展開（AsteriaCityGrammar.Parts）もしない。</summary>
+            private bool NearEnough(CityBuilding bd,double ground){
+                NearView view=this.near.Value;
+                Vector3 c=this.model.Local(this.Frame,bd.X,bd.Y,ground);
+                double w=Math.Max(bd.W,bd.HasPodium?bd.PodiumW:0),d=Math.Max(bd.D,bd.HasPodium?bd.PodiumD:0);
+                float reach=(float)(0.5*Math.Sqrt(w*w+d*d));
+                return Horizontal(c-view.Eye)-reach<=view.Radius;
             }
         }
 

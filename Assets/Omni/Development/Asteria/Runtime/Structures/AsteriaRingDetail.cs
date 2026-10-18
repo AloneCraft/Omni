@@ -19,14 +19,16 @@ namespace Omni.Asteria{
         private readonly double width,thickness,bay,centerX;
         private readonly int chords;
         private readonly Action<GameObject> retire;
+        private readonly Func<Mesh> meshFactory;
         private Mesh mesh;
         private GameObject owner;
         private MeshRenderer renderer;
         private RadialBatchInstanceHandle handle;
 
-        public AsteriaRingTileDetail(string name,Transform parent,AsteriaRingPiece frame,Material material,AsteriaRing ring,double bay,double centerX,int chords,Action<GameObject> retire){
+        /// <param name="meshFactory">null なら AsteriaRingDetailModel の部材のメッシュ。キットの区画は、キットのメッシュを区画の大きさへ拡大するメッシュを返す。</param>
+        public AsteriaRingTileDetail(string name,Transform parent,AsteriaRingPiece frame,Material material,AsteriaRing ring,double bay,double centerX,int chords,Action<GameObject> retire,Func<Mesh> meshFactory=null){
             this.name=name;this.parent=parent;this.frame=frame;this.material=material;
-            this.width=ring.Width;this.thickness=ring.Thickness;this.bay=bay;this.centerX=centerX;this.chords=chords;this.retire=retire;
+            this.width=ring.Width;this.thickness=ring.Thickness;this.bay=bay;this.centerX=centerX;this.chords=chords;this.retire=retire;this.meshFactory=meshFactory;
         }
 
         public bool IsReady=>this.mesh!=null;
@@ -44,7 +46,7 @@ namespace Omni.Asteria{
         public void Prepare(){
             if(this.mesh!=null){return;}
             var watch=System.Diagnostics.Stopwatch.StartNew();
-            this.mesh=AsteriaRingDetailModel.Build(this.name,this.width,this.thickness,this.bay,this.centerX,this.chords);
+            this.mesh=this.meshFactory!=null?this.meshFactory():AsteriaRingDetailModel.Build(this.name,this.width,this.thickness,this.bay,this.centerX,this.chords);
             this.LastBuildMilliseconds=watch.Elapsed.TotalMilliseconds;
         }
 
@@ -107,14 +109,21 @@ namespace Omni.Asteria{
         public static readonly int[] TrialBays={-1,0,1};
         /// <summary>区画の長さが何画素になったら詳細へ上がるか（0.5 画素の弦材の幅が見えてくる大きさ）。</summary>
         public const double EnterPixels=24;
+        /// <summary>キットの区画（Blender 製のトラスの 1 区画を実物の大きさへ拡大したもの。弦材・節・斜材・側面の柱・板）へ上がる大きさ（画素）。詳細の 3 分の 1 の大きさ（3 倍遠く）から、粗いトラスの立体が見える。</summary>
+        public const double KitEnterPixels=8;
+        /// <summary>キットの区画の辺の最大の長さ（m）。Radial の対数圧縮は頂点ごとなので、長い辺は途中で形がずれる。この段は 125〜370 km 先（辺 1 km は 3〜8 画素）から見るので、詳細の弦材（400 m）より粗い。400 m だと 1 区画 約 41,000 三角形で、詳細（約 7,000）より重かった。</summary>
+        public const float KitMaxEdge=1000f;
         private const int DeferredDestructionFrames=30;
 
         [SerializeField]private AsteriaShading m_Shading;
         [SerializeField]private Material[] m_RingMaterials=Array.Empty<Material>();
         [SerializeField]private L.Transform m_Viewer;
+        // キットの区画（Docs/Plans/AsteriaBlenderKit.md「統合」）。ビルドでは preloaded のティアの採用結果（AsteriaKitCatalog.Current）が優先される。
+        [SerializeField]private AsteriaKitCatalog m_KitCatalog;
 
         private sealed class Tile{
             public AsteriaRingTileDetail Detail;
+            public AsteriaRingTileDetail Kit;
             public VirtualObjectController Controller;
         }
 
@@ -125,6 +134,32 @@ namespace Omni.Asteria{
 
         /// <summary>false にすると、全ての区画が基材だけの段 0 へ戻る（A/B の比較用）。</summary>
         public bool DetailEnabled{get;set;}=true;
+        /// <summary>false にすると、キットの区画の段を飛ばす（基材 → 詳細の 2 段へ戻る。A/B の比較用）。切り替えると段の梯子を作り直す。</summary>
+        public bool KitEnabled{
+            get=>this.m_KitEnabled;
+            set{
+                if(this.m_KitEnabled==value){return;}
+                this.m_KitEnabled=value;
+                foreach(Tile tile in this.m_Tiles){tile.Controller.ReleaseAll();tile.Controller=this.MakeController(tile);}
+            }
+        }
+        private bool m_KitEnabled=true;
+
+        /// <summary>段 0 基材だけ → 段 1 キットの区画（粗いトラスの立体）→ 段 2 詳細（弦材・梁・斜材・標識灯）。段 1 と 2 は同じ区画の別の表現で、同時には描かない。キットが無い・切ってあるときは 2 段。</summary>
+        private VirtualObjectController MakeController(Tile tile){
+            if(tile.Kit!=null&&this.m_KitEnabled){
+                return new VirtualObjectController(new VirtualObjectSelector(new[]{KitEnterPixels,EnterPixels},1.25),new IVirtualRepresentation[]{null,tile.Kit,tile.Detail});
+            }
+            return new VirtualObjectController(new VirtualObjectSelector(new[]{EnterPixels},1.25),new IVirtualRepresentation[]{null,tile.Detail});
+        }
+        /// <summary>キットの区画が使えるか（カタログに RingBay のメッシュがある）。</summary>
+        public bool KitAvailable{get;private set;}
+        /// <summary>キットの区画を描いている区画の数と三角形の合計（診断用）。</summary>
+        public int KitShownCount{get{int n=0;foreach(Tile t in this.m_Tiles){if(t.Kit!=null&&t.Kit.IsShown){n++;}}return n;}}
+        public int KitTriangleCount{get{int n=0;foreach(Tile t in this.m_Tiles){if(t.Kit!=null&&t.Kit.IsShown){n+=t.Kit.TriangleCount;}}return n;}}
+        /// <summary>採用しているカタログのティア（無ければ null）。</summary>
+        public string KitTier=>this.m_Catalog?.Tier;
+        private AsteriaKitCatalog m_Catalog;
         /// <summary>試験の区画の数。</summary>
         public int TileCount=>this.m_Tiles.Count;
         /// <summary>詳細を描いている区画の数。</summary>
@@ -168,14 +203,18 @@ namespace Omni.Asteria{
         /// <summary>区画 index の詳細が描かれているか。</summary>
         public bool IsTileShown(int index)=>index>=0&&index<this.m_Tiles.Count&&this.m_Tiles[index].Detail.IsShown;
 
-        public void Configure(AsteriaShading shading,Material[] ringMaterials,L.Transform viewer){
+        public void Configure(AsteriaShading shading,Material[] ringMaterials,L.Transform viewer,AsteriaKitCatalog kitCatalog=null){
             this.m_Shading=shading;
             this.m_RingMaterials=ringMaterials??Array.Empty<Material>();
             this.m_Viewer=viewer;
+            this.m_KitCatalog=kitCatalog;
         }
 
         public void CollectBatchMaterialDependencies(List<Material> destination){
             foreach(Material material in this.m_RingMaterials){if(material!=null&&!destination.Contains(material)){destination.Add(material);}}
+            if(this.m_KitCatalog!=null&&this.m_KitCatalog.Material!=null&&!destination.Contains(this.m_KitCatalog.Material)){destination.Add(this.m_KitCatalog.Material);}
+            AsteriaKitCatalog current=AsteriaKitCatalog.Current;
+            if(current!=null&&current.Material!=null&&!destination.Contains(current.Material)){destination.Add(current.Material);}
         }
 
         private void Start(){
@@ -193,14 +232,29 @@ namespace Omni.Asteria{
             AsteriaRing ring=model.Rings[TrialRing];
             this.m_Bay=model.BayFor(ring);
             this.m_ViewerCamera=this.m_Viewer.GetComponent<Camera>();
+            this.m_Catalog=AsteriaKitCatalog.Current!=null?AsteriaKitCatalog.Current:this.m_KitCatalog;
+            AsteriaKitCatalog.Variant kitVariant=null;
+            AsteriaKitCatalog.TypeEntry kitType=this.m_Catalog?.Find("RingBay");
+            if(kitType!=null&&kitType.Variants.Count>0&&this.m_Catalog.Material!=null){kitVariant=kitType.Variants[0];}
+            Mesh kitSource=AsteriaKitCatalog.PickLod(kitVariant,1);
+            this.KitAvailable=kitSource!=null&&kitVariant.RefSize.x>0;
             foreach(int bayIndex in TrialBays){
                 double centerX=AsteriaRingDetailModel.CenterX(this.m_Bay,bayIndex);
                 double angle=AsteriaRingDetailModel.AngleDeg(ring.Radius,TrialSegment,centerX);
                 string name="AsteriaRingDetail"+ring.Id+TrialSegment.ToString("000")+(bayIndex<0?"m":"p")+Math.Abs(bayIndex);
                 AsteriaRingPiece frame=ring.Frame(name,angle,ring.Radius);
                 var detail=new AsteriaRingTileDetail(name,this.transform,frame,this.m_RingMaterials[TrialRing],ring,this.m_Bay,centerX,model.Chords,go=>this.m_Deferred.Enqueue((Time.frameCount+DeferredDestructionFrames,go)));
-                var controller=new VirtualObjectController(new VirtualObjectSelector(new[]{EnterPixels},1.25),new IVirtualRepresentation[]{null,detail});
-                this.m_Tiles.Add(new Tile{Detail=detail,Controller=controller});
+                AsteriaRingTileDetail kit=null;
+                if(this.KitAvailable){
+                    Vector3 scale=AsteriaKitInstance.ScaleFor(new Vector3((float)this.m_Bay,(float)ring.Thickness,(float)ring.Width),kitVariant.RefSize);
+                    Mesh source=kitSource;
+                    string kitName=name+"Kit";
+                    kit=new AsteriaRingTileDetail(kitName,this.transform,frame,this.m_Catalog.Material,ring,this.m_Bay,centerX,model.Chords,go=>this.m_Deferred.Enqueue((Time.frameCount+DeferredDestructionFrames,go)),
+                        ()=>AsteriaKitInstance.Scaled(source,scale,KitMaxEdge,kitName));
+                }
+                var tile=new Tile{Detail=detail,Kit=kit};
+                tile.Controller=this.MakeController(tile);
+                this.m_Tiles.Add(tile);
             }
         }
 
@@ -230,7 +284,7 @@ namespace Omni.Asteria{
         }
 
         private void OnDestroy(){
-            foreach(Tile tile in this.m_Tiles){tile.Controller.ReleaseAll();tile.Detail.Release();}
+            foreach(Tile tile in this.m_Tiles){tile.Controller.ReleaseAll();tile.Detail.Release();tile.Kit?.Release();}
             this.m_Tiles.Clear();
             while(this.m_Deferred.Count>0){
                 GameObject owner=this.m_Deferred.Dequeue().Owner;

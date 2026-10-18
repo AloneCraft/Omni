@@ -55,22 +55,7 @@ namespace Omni.Asteria{
         public static void AddBox(AsteriaMeshKit kit,Vector3[] bottom,Vector3[] top,bool ground,long seed,AsteriaKitCatalog.FacadeStyle style){
             if(kit==null){throw new ArgumentNullException(nameof(kit));}
             if(bottom==null||top==null||bottom.Length!=4||top.Length!=4){throw new ArgumentException("箱の隅は 4 点です。");}
-            Vector3 center=Vector3.zero;
-            for(int k=0;k<4;k++){center+=bottom[k]*0.25f;}
-            // 辺ごとの水平の外向き。隅は隣り合う 2 辺の外向きの和ぶん外へ出す（長方形で、どの壁も WallOutset だけ外へ出る）。
-            var normals=new Vector3[4];
-            for(int k=0;k<4;k++){
-                Vector3 mid=(bottom[k]+bottom[(k+1)%4])*0.5f-center;
-                mid.y=0;
-                normals[k]=mid.sqrMagnitude>1e-12f?mid.normalized:Vector3.right;
-            }
-            var b=new Vector3[4];
-            var t=new Vector3[4];
-            for(int k=0;k<4;k++){
-                Vector3 push=(normals[(k+3)%4]+normals[k])*WallOutset;
-                b[k]=bottom[k]+push;
-                t[k]=top[k]+push;
-            }
+            Outset(bottom,top,out Vector3[] normals,out Vector3[] b,out Vector3[] t);
             float height=Mathf.Max(0.01f,Vector3.Distance(bottom[0],top[0]));
             int floors=Floors(height);
             int topFloors=Mathf.Clamp(style.TopFloors,0,floors-1);
@@ -89,6 +74,87 @@ namespace Omni.Asteria{
             }
             AddRoof(kit,t,seed,style);
         }
+
+        /// <summary>
+        /// 辺ごとの水平の外向き normals と、壁を WallOutset だけ外へ出した足元 b・上端 t の隅。隅は隣り合う 2 辺の外向きの和ぶん外へ出す（長方形で、どの壁も WallOutset だけ外へ出る）。
+        /// 外装の壁も、近景の細部（<see cref="AddNearDetail"/>）も、この面を基準にする。
+        /// </summary>
+        public static void Outset(Vector3[] bottom,Vector3[] top,out Vector3[] normals,out Vector3[] b,out Vector3[] t){
+            Vector3 center=Vector3.zero;
+            for(int k=0;k<4;k++){center+=bottom[k]*0.25f;}
+            normals=new Vector3[4];
+            for(int k=0;k<4;k++){
+                Vector3 mid=(bottom[k]+bottom[(k+1)%4])*0.5f-center;
+                mid.y=0;
+                normals[k]=mid.sqrMagnitude>1e-12f?mid.normalized:Vector3.right;
+            }
+            b=new Vector3[4];
+            t=new Vector3[4];
+            for(int k=0;k<4;k++){
+                Vector3 push=(normals[(k+3)%4]+normals[k])*WallOutset;
+                b[k]=bottom[k]+push;
+                t[k]=top[k]+push;
+            }
+        }
+
+        /// <summary>近景の細部（Blender の LOD0 と同じ部材）: 各階の縁の出っ張り（床の高さの帯）と、壁の帯が Fins の建物の縦のフィン。外装の壁（WallOutset）の外へ張り出す。</summary>
+        public const float LedgeProtrusion=0.25f,LedgeHeight=0.18f,FinProtrusion=0.4f,FinWidth=0.3f,FinSpacing=2f;
+
+        /// <summary>
+        /// 箱 1 つの近景の細部を kit へ足す。zLow〜zHigh は箱の足元からの高さの範囲（m。視点の近くの階だけに作る。範囲の外は作らない）。
+        /// 出っ張りは範囲の中の階の境（床）ごとに、4 辺へ細い角柱（外面・上面・下面）。フィンは style.Wall が Fins のときだけ、辺に 2 m ごとの縦の角柱（外面・両側面）を範囲の高さぶん。
+        /// 位置は外装の壁（<see cref="Outset"/>）の外。UV は帯 Trim の無地の区画（出っ張り）と帯 Panels（フィン）の小さな範囲で、潰れない。
+        /// </summary>
+        public static void AddNearDetail(AsteriaMeshKit kit,Vector3[] bottom,Vector3[] top,bool ground,long seed,AsteriaKitCatalog.FacadeStyle style,float zLow,float zHigh){
+            if(kit==null){throw new ArgumentNullException(nameof(kit));}
+            if(bottom==null||top==null||bottom.Length!=4||top.Length!=4){throw new ArgumentException("箱の隅は 4 点です。");}
+            float height=Mathf.Max(0.01f,Vector3.Distance(bottom[0],top[0]));
+            int floors=Floors(height);
+            float floorHeight=height/floors;
+            zLow=Mathf.Max(0f,zLow);zHigh=Mathf.Min(height,zHigh);
+            if(!(zHigh>zLow)){return;}
+            Outset(bottom,top,out Vector3[] normals,out Vector3[] b,out Vector3[] t);
+            Vector2 ledgeV=VRange((int)Band.Trim,TrimPlain.x,TrimPlain.y);
+            Vector2 finV=VRange((int)Band.Panels,0.1f,0.3f);
+            // 範囲の中の階の境（床。0 と最上階の上端は作らない）
+            int first=Mathf.Max(1,Mathf.CeilToInt(zLow/floorHeight-1e-4f)),last=Mathf.Min(floors-1,Mathf.FloorToInt(zHigh/floorHeight+1e-4f));
+            for(int k=0;k<4;k++){
+                int n=(k+1)%4;
+                float length=Vector3.Distance(b[k],b[n]);
+                if(length<0.05f){continue;}
+                Vector3 push=normals[k];
+                float u1=length/SheetMeters;
+                for(int f=first;f<=last;f++){
+                    float tt=(float)f/floors;
+                    Vector3 a=Vector3.Lerp(b[k],t[k],tt),c=Vector3.Lerp(b[n],t[n],tt);
+                    Vector3 down=Vector3.down*(LedgeHeight*0.5f),up=Vector3.up*(LedgeHeight*0.5f),out_=push*LedgeProtrusion;
+                    float u0=OffsetU(seed,k,f+200);
+                    // 外面、上面、下面（壁に接する面と両端は作らない。隅は隣の辺の出っ張りと重なる）
+                    kit.QuadUv(a+down+out_,c+down+out_,c+up+out_,a+up+out_,new Vector2(u0,ledgeV.x),new Vector2(u0+u1,ledgeV.x),new Vector2(u0+u1,ledgeV.y),new Vector2(u0,ledgeV.y),push,AsteriaPart.Structure);
+                    kit.QuadUv(a+up,c+up,c+up+out_,a+up+out_,new Vector2(u0,ledgeV.x),new Vector2(u0+u1,ledgeV.x),new Vector2(u0+u1,ledgeV.y),new Vector2(u0,ledgeV.y),Vector3.up,AsteriaPart.Structure);
+                    kit.QuadUv(a+down+out_,c+down+out_,c+down,a+down,new Vector2(u0,ledgeV.x),new Vector2(u0+u1,ledgeV.x),new Vector2(u0+u1,ledgeV.y),new Vector2(u0,ledgeV.y),Vector3.down,AsteriaPart.Structure);
+                }
+                if(style.Wall!=(int)Band.Fins){continue;}
+                int fins=Mathf.Max(1,Mathf.FloorToInt(length/FinSpacing));
+                Vector3 along=(b[n]-b[k]).normalized;
+                Vector3 lo=Vector3.up*zLow,hi=Vector3.up*zHigh;
+                for(int i=0;i<fins;i++){
+                    float s=(i+0.5f)*length/fins;
+                    Vector3 p=Vector3.Lerp(b[k],b[n],s/length);
+                    Vector3 w=along*(FinWidth*0.5f),o=push*FinProtrusion;
+                    Vector3 baseLow=new Vector3(p.x,b[k].y,p.z)+lo,baseHigh=new Vector3(p.x,b[k].y,p.z)+hi;
+                    float v0=finV.x,v1=finV.x+(finV.y-finV.x)*Mathf.Clamp01((zHigh-zLow)/FloorMeters/8f);
+                    float ua=OffsetU(seed,k,i+400);
+                    // 外面と両側面。縦に長いので、v は小さな範囲を繰り返さず一定の高さへ伸ばす（Panels の無地）
+                    kit.QuadUv(baseLow-w+o,baseLow+w+o,baseHigh+w+o,baseHigh-w+o,new Vector2(ua,v0),new Vector2(ua+FinWidth/SheetMeters,v0),new Vector2(ua+FinWidth/SheetMeters,v1),new Vector2(ua,v1),push,AsteriaPart.Structure);
+                    kit.QuadUv(baseLow+w,baseLow+w+o,baseHigh+w+o,baseHigh+w,new Vector2(ua,v0),new Vector2(ua+FinProtrusion/SheetMeters,v0),new Vector2(ua+FinProtrusion/SheetMeters,v1),new Vector2(ua,v1),along,AsteriaPart.Structure);
+                    kit.QuadUv(baseLow-w+o,baseLow-w,baseHigh-w,baseHigh-w+o,new Vector2(ua,v0),new Vector2(ua+FinProtrusion/SheetMeters,v0),new Vector2(ua+FinProtrusion/SheetMeters,v1),new Vector2(ua,v1),-along,AsteriaPart.Structure);
+                }
+            }
+        }
+
+        /// <summary>帯 Trim の無地の区画（build_kit.py の TRIM7['plain']）。出っ張りの UV に使う。</summary>
+        private static readonly Vector2 TrimPlain=new Vector2(0.02f,0.38f);
 
         private static void AddRoof(AsteriaMeshKit kit,Vector3[] t,long seed,AsteriaKitCatalog.FacadeStyle style){
             var c=new Vector3[4];

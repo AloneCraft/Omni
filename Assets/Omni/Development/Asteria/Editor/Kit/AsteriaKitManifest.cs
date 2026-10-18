@@ -13,7 +13,7 @@ namespace Omni.Asteria.Editor{
     public sealed class AsteriaKitManifest{
         [Serializable] public sealed class Lod{public string name;public int triangles;public int vertices;public float[] bounds;public float screenHeight;}
         [Serializable] public sealed class Facade{public int wall;public int top;public int topFloors;public int plinth;public int roof;}
-        [Serializable] public sealed class Variant{public string type;public int variant;public string file;public string sha256;public List<Lod> lods;public Facade facade;}
+        [Serializable] public sealed class Variant{public string type;public int variant;public string file;public string sha256;public List<Lod> lods;public Facade facade;public float[] refSize;}
         [Serializable] public sealed class Nominal{public float width;public float depth;public float height;}
         [Serializable] public sealed class Scale{public float[] horizontalScale;public float[] verticalScale;}
         [Serializable] public sealed class TypeEntry{public string type;public string description;public Nominal nominal;public Scale fit;public string placement;public List<Variant> variants;}

@@ -20,6 +20,7 @@ namespace Omni.Asteria{
         private readonly AsteriaKitCatalog catalog;
         private readonly int ix,iy;
         private readonly long key;
+        private readonly AsteriaCityModel.NearView? near;
         private readonly List<Mesh> chunks=new();
         private AsteriaLocalFrame frame;
         private int triangles;
@@ -28,9 +29,10 @@ namespace Omni.Asteria{
         private int shownChunks;
         private AsteriaCityModel.TileShellBuilder builder;
 
-        public AsteriaCityKitShell(AsteriaCityModel model,AsteriaTileSet tiles,AsteriaKitCatalog catalog,int ix,int iy){
-            this.model=model;this.tiles=tiles;this.catalog=catalog;this.ix=ix;this.iy=iy;
-            this.key=AsteriaCityModel.Key(ix,iy);
+        /// <param name="near">null なら外装（壁と屋根）。指定すると、視点の近くの建物の近景の細部（出っ張りとフィン）。世代 generation（0/1）で鍵を分け、新旧を同時に持てる。</param>
+        public AsteriaCityKitShell(AsteriaCityModel model,AsteriaTileSet tiles,AsteriaKitCatalog catalog,int ix,int iy,AsteriaCityModel.NearView? near=null,int generation=0){
+            this.model=model;this.tiles=tiles;this.catalog=catalog;this.ix=ix;this.iy=iy;this.near=near;
+            this.key=near.HasValue?AsteriaCityModel.Key(ix,iy)*2+(generation&1):AsteriaCityModel.Key(ix,iy);
         }
 
         public bool IsShown=>this.shown;
@@ -56,7 +58,7 @@ namespace Omni.Asteria{
             if(this.ready||this.shown){return;}
             var watch=System.Diagnostics.Stopwatch.StartNew();
             if(this.builder==null){
-                this.builder=this.model.BeginTileShell(this.ix,this.iy,this.catalog);
+                this.builder=this.near.HasValue?this.model.BeginTileNear(this.ix,this.iy,this.catalog,this.near.Value.Eye,this.near.Value.Radius,this.near.Value.HalfWindow):this.model.BeginTileShell(this.ix,this.iy,this.catalog);
                 this.TotalBuildMilliseconds=0;this.PrepareCalls=0;this.MaxBuildMilliseconds=0;
             }
             // 出来たチャンクのメッシュ化は 1 回の呼び出しに 1 つまで（生成・転送の時間を 1 フレームに集めない）。残りは次の呼び出しで。
@@ -74,7 +76,7 @@ namespace Omni.Asteria{
         private void TakeOneChunk(){
             if(!this.builder.TryTakeChunk(out AsteriaMeshKit kit)){return;}
             if(this.chunks.Count>=ChunkKeySpan){throw new InvalidOperationException("チャンクの数が上限を超えました: "+this.ix+","+this.iy);}
-            Mesh mesh=kit.Build("AsteriaCityShell"+this.ix+"_"+this.iy+"_"+this.chunks.Count,0);
+            Mesh mesh=kit.Build((this.near.HasValue?"AsteriaCityNear":"AsteriaCityShell")+this.ix+"_"+this.iy+"_"+this.chunks.Count,0);
             this.chunks.Add(mesh);
             this.triangles+=(int)(mesh.GetIndexCount(0)/3);
             this.bytes+=(long)mesh.vertexCount*(12+12+8+8+16+16)+(long)mesh.GetIndexCount(0)*4;
