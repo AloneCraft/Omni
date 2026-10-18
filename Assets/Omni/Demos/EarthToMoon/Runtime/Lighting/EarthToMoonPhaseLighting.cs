@@ -31,7 +31,9 @@ namespace Omni.EarthToMoon{
         /// <summary>地球アンカー接平面(上=+Z、東=-X、北=+Y。EarthToMoonRideModel.EarthGeographicと同じ向き)から太陽への方向を返します。</summary>
         public static Vector3 IslandToSun(){return ToSun(Vector3.forward,Vector3.left,Vector3.up,IslandSunElevation,IslandSunAzimuth);}
         /// <summary>月アンカー接平面(上=-Z)から太陽への方向を返します。旧EarthToMoonSurfaceDetail.MoonSurfaceSunRotationと同じ方向です。</summary>
-        public static Vector3 MoonToSun(){return ToSun(Vector3.back,Vector3.right,Vector3.up,MoonSunElevation,MoonSunAzimuth);}
+        public static Vector3 MoonToSun(){return ToSun(Vector3.back,Vector3.right,Vector3.up,float.IsNaN(MoonSunElevationOverride)?MoonSunElevation:MoonSunElevationOverride,MoonSunAzimuth);}
+        /// <summary>検証用: 月面の太陽高度(度)を一時的に差し替えます(EarthToMoonAutomationのmoon-sun)。NaNで既定のMoonSunElevationへ戻ります。製品の経路では設定しません。</summary>
+        public static float MoonSunElevationOverride=float.NaN;
         private static Vector3 ToSun(Vector3 up,Vector3 east,Vector3 north,float elevation,float azimuth){
             float a=azimuth*Mathf.Deg2Rad,e=elevation*Mathf.Deg2Rad;
             Vector3 horizon=(east*Mathf.Cos(a)+north*Mathf.Sin(a)).normalized;

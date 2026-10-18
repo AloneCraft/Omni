@@ -166,6 +166,12 @@ namespace Omni.EarthToMoon.Editor{
                 float mode=float.Parse(text.Substring(12),CultureInfo.InvariantCulture);
                 Shader.SetGlobalFloat("_E2LunarDebug",mode);return "lunar-debug="+mode.ToString(CultureInfo.InvariantCulture);
             }
+            if(text.StartsWith("moon-sun:",StringComparison.Ordinal)){
+                // 検証用: 月面の太陽高度(度)を差し替えます。moon-sun:3、moon-sun:off(既定の12度へ戻す)。Play中の本編時刻300秒以降(月面)で効きます。
+                string value=text.Substring(9);
+                EarthToMoonPhaseLighting.MoonSunElevationOverride=value=="off"?float.NaN:float.Parse(value,CultureInfo.InvariantCulture);
+                return "moon-sun="+value;
+            }
             if(text.StartsWith("atm-field:",StringComparison.Ordinal)){
                 // 評価用: EarthToMoonAtmosphereのシリアライズ項目(bool・float)をPlay中に書き換えます(Sceneには保存しません)。例: atm-field:m_Clouds:0
                 if(!EditorApplication.isPlaying){throw new InvalidOperationException("atm-fieldはPlay中だけ実行できます。");}
