@@ -228,6 +228,11 @@ namespace VirtualGeometry.Omni{
                     demo.GoToSide(side,far);
                     yield return Wait(2);
                     for(int i=0;i<10;i++){yield return null;}
+                    // 右の面（VG）は Cell が揃うまで待つ（WebGPU は frame が遅く、固定の待ちでは足りない）。最大 40 秒。
+                    var vg=demo.RightFace!=null?demo.RightFace.GetComponent<VirtualGeometry.World.PlanarTerrainSource>():null;
+                    float settleUntil=Time.realtimeSinceStartup+40;
+                    while(side==PlaneSide.Right&&vg!=null&&(vg.PendingGeneration>0||vg.LastNotReadyCells>0)&&Time.realtimeSinceStartup<settleUntil){yield return null;}
+                    if(side==PlaneSide.Right&&vg!=null){Line("VG "+side+"_"+far.ToString("0"),"drawn="+vg.LastDrawnCells+" notReady="+vg.LastNotReadyCells+" pending="+vg.PendingGeneration+" used="+vg.UsedSlots+" pool="+vg.PoolCapacity+" unsupported="+(vg.UnsupportedReason(camera)??"none"));}
                     PlanePixelMeter.Result? measured=SyncReadbackAvailable?demo.MeasureNow():(PlanePixelMeter.Result?)null;
                     if(!measured.HasValue){
                         Texture2D farImage=null;
