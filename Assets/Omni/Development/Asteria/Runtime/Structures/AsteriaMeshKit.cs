@@ -97,6 +97,42 @@ namespace Omni.Asteria{
             }
         }
 
+        /// <summary>
+        /// <see cref="Quad"/> と同じ分割で、頂点の UV0 を 4 隅の UV の双線形補間にした四角形（キットのトリムシートの外装用。UV は面の上の長さではなく、シート上の座標）。
+        /// uvA・uvB・uvC・uvD は a・b・c・d の UV0。
+        /// </summary>
+        public void QuadUv(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Vector2 uvA,Vector2 uvB,Vector2 uvC,Vector2 uvD,Vector3 outward,AsteriaPart part){
+            float lu=Mathf.Max(Vector3.Distance(a,b),Vector3.Distance(d,c)),lv=Mathf.Max(Vector3.Distance(a,d),Vector3.Distance(b,c));
+            int nu=Mathf.Max(1,Mathf.CeilToInt(lu/this.MaxEdge)),nv=Mathf.Max(1,Mathf.CeilToInt(lv/this.MaxEdge));
+            Vector3 normal=outward.normalized;
+            Vector3 uDirection=b-a;
+            uDirection=uDirection.sqrMagnitude>1e-12f?uDirection.normalized:Vector3.right;
+            float tangentSign=Vector3.Dot(Vector3.Cross(normal,uDirection),d-a)>=0f?1f:-1f;
+            Vector4 tangent=new Vector4(uDirection.x,uDirection.y,uDirection.z,tangentSign);
+            int start=this.vertices.Count;
+            Vector2 saved=Vector2.zero;
+            bool hadOverride=this.UvOverride.HasValue;
+            if(hadOverride){saved=this.UvOverride.Value;}
+            try{
+                for(int j=0;j<=nv;j++){
+                    float fv=(float)j/nv;
+                    for(int i=0;i<=nu;i++){
+                        float fu=(float)i/nu;
+                        Vector3 p=Vector3.Lerp(Vector3.Lerp(a,b,fu),Vector3.Lerp(d,c,fu),fv);
+                        this.UvOverride=Vector2.Lerp(Vector2.Lerp(uvA,uvB,fu),Vector2.Lerp(uvD,uvC,fu),fv);
+                        this.Add(p,normal,Vector2.zero,part,tangent);
+                    }
+                }
+            }finally{this.UvOverride=hadOverride?saved:(Vector2?)null;}
+            for(int j=0;j<nv;j++){
+                for(int i=0;i<nu;i++){
+                    int p00=start+j*(nu+1)+i,p10=p00+1,p01=p00+nu+1,p11=p01+1;
+                    this.Triangle(p00,p10,p01,normal);
+                    this.Triangle(p10,p11,p01,normal);
+                }
+            }
+        }
+
         /// <summary>凸な多角形の蓋（ring は周回順）。中心へ向かう同心の輪に分けて、辺を MaxEdge 以下にします。</summary>
         public void Cap(IReadOnlyList<Vector3> ring,Vector3 outward,AsteriaPart part){
             Vector3 center=Vector3.zero;

@@ -80,6 +80,7 @@ namespace Omni.Asteria.Editor{
                 if(text.StartsWith("ship:",StringComparison.Ordinal)){Write("OK\n"+PlaceBesideShip(text.Substring(5)));return;}
                 if(text.StartsWith("ringdetail:",StringComparison.Ordinal)){Write("OK\n"+RingDetail(text.Substring(11)));return;}
                 if(text.StartsWith("citydetail:",StringComparison.Ordinal)){Write("OK\n"+CityDetail(text.Substring(11)));return;}
+                if(text.StartsWith("kitshell:",StringComparison.Ordinal)){Write("OK\n"+KitShell(text.Substring(9)));return;}
                 if(text.StartsWith("walkway:",StringComparison.Ordinal)){
                     AsteriaFreeCamera freeWalk=UnityEngine.Object.FindAnyObjectByType<AsteriaFreeCamera>();
                     if(!EditorApplication.isPlaying||freeWalk==null||freeWalk.Model==null){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
@@ -302,7 +303,7 @@ namespace Omni.Asteria.Editor{
                 if(scatterStatus!=null){b.AppendLine(FormattableString.Invariant($"scatter range={scatterStatus.BuildRange:0}m tiles={scatterStatus.TileCount} pending={scatterStatus.PendingCount} vertices={scatterStatus.VertexCount} lastBuildMs={scatterStatus.LastBuildMilliseconds:0.0}"));}
                 if(layered!=null){b.AppendLine(FormattableString.Invariant($"layered tiles={layered.TileCount} pending={layered.PendingCount} vertices={layered.VertexCount} lastBuildMs={layered.LastBuildMilliseconds:0.0}"));}
                 AsteriaCity city=UnityEngine.Object.FindAnyObjectByType<AsteriaCity>();
-                if(city!=null){b.AppendLine(CityDetailStatus(city));}
+                if(city!=null){b.AppendLine(CityDetailStatus(city));b.AppendLine(KitShellStatus(city));}
                 if(city!=null){b.AppendLine(FormattableString.Invariant($"city blocks={city.BlockCount} buildings={city.BuildingCount} planMs={city.PlanMilliseconds:0} rasterMs={city.RasterMilliseconds:0} region={city.RegionProgress:P0}/{city.RegionMilliseconds:0}ms tiles={city.TileCount} pending={city.PendingCount} vertices={city.VertexCount} lastBuildMs={city.LastBuildMilliseconds:0.0} heroGround={city.HeroGround:0.0}"));}
                 AsteriaShading shading=UnityEngine.Object.FindAnyObjectByType<AsteriaShading>();
                 if(shading!=null){
@@ -626,6 +627,20 @@ namespace Omni.Asteria.Editor{
             }
             return CityDetailStatus(city);
         }
+
+        /// <summary>キットの外装の操作（kitshell:on / off = 有効・無効、kitshell:status = 状態）。Play 中だけ。カメラは citydetail:<距離>:<方位>:<仰角> で置く（同じ区画）。</summary>
+        private static string KitShell(string argument){
+            if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
+            AsteriaCity city=UnityEngine.Object.FindAnyObjectByType<AsteriaCity>();
+            if(city==null){throw new InvalidOperationException("AsteriaCity がありません。build を実行してください。");}
+            if(argument=="on"||argument=="off"){city.ShellEnabled=argument=="on";}
+            else if(argument=="diag"){return KitShellStatus(city)+"\n"+city.ShellDiagnostics();}
+            else if(argument!="status"){throw new ArgumentException("kitshell:on / off / status / diag です: "+argument);}
+            return KitShellStatus(city);
+        }
+
+        private static string KitShellStatus(AsteriaCity city)=>FormattableString.Invariant(
+            $"kitshell enabled={city.ShellEnabled} available={city.ShellAvailable} tier={city.ShellTier} tiles={city.ShellTileCount} shown={city.ShellShown} triangles={city.ShellTriangles} lastBuildMs={city.ShellLastBuildMilliseconds:0.0} (enter={AsteriaCity.ShellEnterPixels:0}) baseTiles={city.TileCount}");
 
         private static string CityDetailStatus(AsteriaCity city)=>FormattableString.Invariant(
             $"citydetail enabled={city.DetailEnabled} shown={city.DetailShown} triangles={city.DetailTriangles} buildMs(last/total/calls)={city.DetailBuildMilliseconds:0.0}/{city.DetailTotalBuildMilliseconds:0.0}/{city.DetailPrepareCalls} pixels={city.DetailPixels:0} (enter={AsteriaCity.DetailEnterPixels:0}) nearGate={city.NearGate} baseTiles={city.TileCount}");

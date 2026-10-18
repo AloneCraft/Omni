@@ -1,0 +1,577 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f94ecd480ff3b9048a4cb35b869f2eca, type: 3}
+  m_Name: AsteriaKitCatalog
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaKitCatalog
+  Tier: 2gb
+  IsBuildTier: 0
+  Material: {fileID: 2100000, guid: dd2c0a63e6460484ba5b52c2737d752a, type: 2}
+  NormalMap: {fileID: 2800000, guid: 19a8087207de93445b3e96bed9fcbf2b, type: 3}
+  Types:
+  - Type: Tower
+    Placement: facade
+    MasterVariants: 4
+    Variants:
+    - Index: 0
+      Style:
+        Wall: 0
+        Top: 2
+        TopFloors: 2
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 1
+      Style:
+        Wall: 1
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 2
+      Style:
+        Wall: 3
+        Top: 2
+        TopFloors: 0
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 3
+      Style:
+        Wall: 0
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+  - Type: Slab
+    Placement: facade
+    MasterVariants: 4
+    Variants:
+    - Index: 0
+      Style:
+        Wall: 0
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 1
+      Style:
+        Wall: 1
+        Top: 2
+        TopFloors: 0
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 2
+      Style:
+        Wall: 0
+        Top: 2
+        TopFloors: 0
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 3
+      Style:
+        Wall: 0
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+  - Type: Court
+    Placement: facade
+    MasterVariants: 4
+    Variants:
+    - Index: 0
+      Style:
+        Wall: 0
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 1
+      Style:
+        Wall: 1
+        Top: 2
+        TopFloors: 0
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 2
+      Style:
+        Wall: 0
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 3
+      Style:
+        Wall: 3
+        Top: 2
+        TopFloors: 0
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+  - Type: StepCourt
+    Placement: facade
+    MasterVariants: 4
+    Variants:
+    - Index: 0
+      Style:
+        Wall: 0
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 1
+      Style:
+        Wall: 1
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 2
+      Style:
+        Wall: 3
+        Top: 2
+        TopFloors: 0
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 3
+      Style:
+        Wall: 0
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+  - Type: Block
+    Placement: facade
+    MasterVariants: 4
+    Variants:
+    - Index: 0
+      Style:
+        Wall: 0
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 1
+      Style:
+        Wall: 1
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 2
+      Style:
+        Wall: 3
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 3
+      Style:
+        Wall: 2
+        Top: 2
+        TopFloors: 0
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+  - Type: Terrace
+    Placement: facade
+    MasterVariants: 4
+    Variants:
+    - Index: 0
+      Style:
+        Wall: 0
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 1
+      Style:
+        Wall: 1
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 2
+      Style:
+        Wall: 3
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 3
+      Style:
+        Wall: 0
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+  - Type: Campus
+    Placement: facade
+    MasterVariants: 4
+    Variants:
+    - Index: 0
+      Style:
+        Wall: 0
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 1
+      Style:
+        Wall: 1
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 2
+      Style:
+        Wall: 3
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 3
+      Style:
+        Wall: 2
+        Top: 2
+        TopFloors: 0
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+  - Type: Civic
+    Placement: facade
+    MasterVariants: 4
+    Variants:
+    - Index: 0
+      Style:
+        Wall: 2
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 1
+      Style:
+        Wall: 0
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 2
+      Style:
+        Wall: 3
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 3
+      Style:
+        Wall: 2
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+  - Type: Hall
+    Placement: facade
+    MasterVariants: 4
+    Variants:
+    - Index: 0
+      Style:
+        Wall: 0
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 1
+      Style:
+        Wall: 2
+        Top: 2
+        TopFloors: 0
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 2
+      Style:
+        Wall: 3
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 3
+      Style:
+        Wall: 1
+        Top: 2
+        TopFloors: 1
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+  - Type: Works
+    Placement: facade
+    MasterVariants: 4
+    Variants:
+    - Index: 0
+      Style:
+        Wall: 2
+        Top: 2
+        TopFloors: 0
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 1
+      Style:
+        Wall: 2
+        Top: 2
+        TopFloors: 0
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 2
+      Style:
+        Wall: 6
+        Top: 2
+        TopFloors: 0
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+    - Index: 3
+      Style:
+        Wall: 3
+        Top: 2
+        TopFloors: 0
+        Plinth: 4
+        Roof: 5
+      Lods:
+      - {fileID: 0}
+      - {fileID: 0}
+      - {fileID: 0}
+  - Type: RingBay
+    Placement: instance
+    MasterVariants: 2
+    Variants:
+    - Index: 0
+      Style:
+        Wall: 0
+        Top: 0
+        TopFloors: 0
+        Plinth: 0
+        Roof: 0
+      Lods:
+      - {fileID: 958979107792671722, guid: 2f6f91e4195ae084e925b51f8c75a984, type: 3}
+      - {fileID: -2698628612547285489, guid: 2f6f91e4195ae084e925b51f8c75a984, type: 3}
+      - {fileID: -3385474243244184413, guid: 2f6f91e4195ae084e925b51f8c75a984, type: 3}
+    - Index: 1
+      Style:
+        Wall: 0
+        Top: 0
+        TopFloors: 0
+        Plinth: 0
+        Roof: 0
+      Lods:
+      - {fileID: -6524882130704062843, guid: 283ecfd8bfe581041bcf17f68cfdf134, type: 3}
+      - {fileID: 4771599614904553536, guid: 283ecfd8bfe581041bcf17f68cfdf134, type: 3}
+      - {fileID: 5401181126180702974, guid: 283ecfd8bfe581041bcf17f68cfdf134, type: 3}
+  - Type: Spire
+    Placement: instance
+    MasterVariants: 2
+    Variants:
+    - Index: 0
+      Style:
+        Wall: 0
+        Top: 0
+        TopFloors: 0
+        Plinth: 0
+        Roof: 0
+      Lods:
+      - {fileID: 4251874321533213785, guid: d5004fa41d062f447ad28fcb76d2472c, type: 3}
+      - {fileID: -2367718895285113252, guid: d5004fa41d062f447ad28fcb76d2472c, type: 3}
+      - {fileID: -7881882593633961518, guid: d5004fa41d062f447ad28fcb76d2472c, type: 3}
+    - Index: 1
+      Style:
+        Wall: 0
+        Top: 0
+        TopFloors: 0
+        Plinth: 0
+        Roof: 0
+      Lods:
+      - {fileID: -4065334219549092060, guid: 4a6038451e7dd134781aebb3cc5446be, type: 3}
+      - {fileID: -3333758645272962682, guid: 4a6038451e7dd134781aebb3cc5446be, type: 3}
+      - {fileID: 83473642585492375, guid: 4a6038451e7dd134781aebb3cc5446be, type: 3}
+  - Type: SubSpire
+    Placement: instance
+    MasterVariants: 2
+    Variants:
+    - Index: 0
+      Style:
+        Wall: 0
+        Top: 0
+        TopFloors: 0
+        Plinth: 0
+        Roof: 0
+      Lods:
+      - {fileID: 6088566521308285515, guid: b34223177436f7f4bb851296bb0212d9, type: 3}
+      - {fileID: -5395077520815712989, guid: b34223177436f7f4bb851296bb0212d9, type: 3}
+      - {fileID: -272789739123183214, guid: b34223177436f7f4bb851296bb0212d9, type: 3}
+    - Index: 1
+      Style:
+        Wall: 0
+        Top: 0
+        TopFloors: 0
+        Plinth: 0
+        Roof: 0
+      Lods:
+      - {fileID: -8828626800321109045, guid: f34909274cadcf747a54b32db7554515, type: 3}
+      - {fileID: 2785161305092309297, guid: f34909274cadcf747a54b32db7554515, type: 3}
+      - {fileID: 7410537502485473363, guid: f34909274cadcf747a54b32db7554515, type: 3}

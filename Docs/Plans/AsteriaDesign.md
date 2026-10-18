@@ -7,8 +7,8 @@
 2026-10-03 のユーザー判断:
 
 - **製品リリース 0.1.0 には含めない開発用のデモ**（2026-10-10 のユーザー判断）。`Assets/Omni/Development/Asteria/` に置き、`Assets/Omni/` の製品側からは参照しない（asmdef・GUID・パスとも）。Asteria から製品側（`Omni.PlanetSurface.Runtime` など）への参照は許す。配布ツールは `Assets/Development/` を禁止パスとして止める。
-- 部品も配置もすべて Unity が実行時に手続き生成する（seed から決定論的）。Blender のメッシュは取り込まない。WebGPU 版は 200 MB 未満にする。例外は移民船（下の「移民船」）。
-- Blender は `仕様/Asteria/`（git の対象外）で設計図だけを作る。寸法の正本は Unity 側の `Data/AsteriaWorld.json` で、Blender の設計図・Unity の生成器・テストが同じ表を読む。
+- 配置はすべて Unity が実行時に手続き生成する（seed から決定論的）。部品は **Blender で基準テクスチャと基礎メッシュを作り、間をプロシージャルで補完する**（2026-10-18 のユーザー判断。それまでは「Blender のメッシュは取り込まない」だった）。キットは `Assets/Omni/Development/Asteria/Kit/`、作り方・容量ティア・予算は `AsteriaBlenderKit.md`。WebGPU 版は容量ティア（既定 web = 200 MB 未満、1 GB、2 GB、任意値）の予算内にする。移民船は従来どおりユーザーのモデルを取り込む（下の「移民船」）。
+- Blender の設計図（`仕様/Asteria/`、git の対象外）は寸法の確認用。寸法の正本は Unity 側の `Data/AsteriaWorld.json` で、Blender の設計図・Unity の生成器・テストが同じ表を読む。製品に入るキットを作る Blender のスクリプトは `Assets/Omni/Development/Asteria/Blender~/build_kit.py`（追跡する）。
 - 衛星は半径と周期（設定画の値）を保ち、軌道半径をケプラーの法則で計算し直す。質量は組成に合う密度から求める。
 - ナレーションは字幕と、VOICEVOX で事前に生成した日本語音声（クレジット表示、台本から再生成できる）。BGM は CC0 の曲を新しく選ぶ。
 - 2026-10-04 のユーザー依頼で、登場人物の台詞を加えた。声は4人（語り手の記録官ミナセ・トウコ、操縦士サエキ・ジン、最年少のナカノ・トワ、管制 AI ハルカ）で、全員 VOICEVOX。人物は映さず（上陸班は静止したシルエット）、台詞は船内・艇内・無線・ヘルメットの声として聞かせる。

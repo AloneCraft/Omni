@@ -28,6 +28,11 @@ namespace Omni.Asteria{
         public const double DetailEnterPixels=1000;
         /// <summary>詳細の試験の区画に要る建物の数の下限。</summary>
         public const int DetailMinimumBuildings=30;
+        /// <summary>キットの外装（トリムシートを実寸に敷いた壁と屋根）へ上がる、区画の大きさ（区画の 1 辺が画面に占める画素）。2 km の区画で約 470 m 以内。窓（2 m）が見え始めるのは約 500 m。
+        /// これより遠くは、基本の区画のシェーダーが描く窓の平均のほうが安定して明るい。</summary>
+        public const double ShellEnterPixels=4000;
+        /// <summary>外装の入口の手前で、あらかじめ区画の表現を持ち始める大きさの割合（段 0 のまま持つ。入口から離れたら手放す）。</summary>
+        public const double ShellWatchFactor=0.8;
         /// <summary>1 フレームに作る区画の数。</summary>
         public const int TilesPerFrame=1;
 
@@ -51,6 +56,8 @@ namespace Omni.Asteria{
         [SerializeField]private AsteriaShading m_Shading;
         [SerializeField]private Material m_Material;
         [SerializeField]private L.Transform m_Viewer;
+        // キットの外装（Docs/Plans/AsteriaBlenderKit.md「統合」）。ビルドでは preloaded のティアの採用結果（AsteriaKitCatalog.Current）が優先される。
+        [SerializeField]private AsteriaKitCatalog m_KitCatalog;
 
         private Camera m_ViewerCamera;
         private AsteriaCityModel m_Model;
@@ -68,6 +75,16 @@ namespace Omni.Asteria{
         private VirtualObjectController m_DetailController;
         private long m_DetailKey;
         private int m_DetailX,m_DetailY;
+        // キットの外装: 作った区画ごとに、段（LOD2・LOD1）の Virtual Object を持つ
+        private sealed class ShellEntry{
+            public VirtualObjectController Controller;
+            public AsteriaCityKitShell Shell;
+        }
+        private AsteriaTileSet m_ShellTiles;
+        private AsteriaKitCatalog m_Catalog;
+        private readonly Dictionary<long,ShellEntry> m_Shells=new();
+        private readonly List<long> m_ShellRemove=new();
+        private readonly List<long> m_ShellKeys=new();
         private readonly List<long> m_Wanted=new();
         private readonly List<long> m_Release=new();
 
@@ -110,6 +127,19 @@ namespace Omni.Asteria{
         /// <summary>高さの条件（区画を作る範囲）に入っているか（ヒステリシス後）。</summary>
         public bool NearGate=>this.m_Near;
 
+        /// <summary>false にすると、キットの外装は段 0（描かない）へ戻る（A/B の比較用）。</summary>
+        public bool ShellEnabled{get;set;}=true;
+        /// <summary>キットの外装が使えるか（カタログと材質がある）。</summary>
+        public bool ShellAvailable=>this.m_Catalog!=null&&this.m_Catalog.Material!=null;
+        /// <summary>採用しているカタログのティア（無ければ null）。</summary>
+        public string ShellTier=>this.m_Catalog?.Tier;
+        /// <summary>外装の表現を持っている区画の数、いま描いている区画の数、描いている三角形の合計（診断用）。</summary>
+        public int ShellTileCount=>this.m_Shells.Count;
+        public int ShellShown{get;private set;}
+        public int ShellTriangles{get;private set;}
+        /// <summary>外装の最後に作った区画の作成時間（合計 ms、診断用）。</summary>
+        public double ShellLastBuildMilliseconds{get;private set;}
+
         /// <summary>
         /// 区画を作る高さの条件。作る側の上限は limit、いったん作ったあとは limit × <see cref="ReleaseAltitudeFactor"/> まで保つ
         /// （境で上下しても全区画を作り直さない。AGENTS.md 不変条件: 状態切替はヒステリシス）。
@@ -120,15 +150,19 @@ namespace Omni.Asteria{
         public double HeroGround=>this.m_Model==null?double.NaN:this.m_Model.Ground(this.m_Model.Environment.Hero.X,this.m_Model.Environment.Hero.Y);
 
         /// <summary>AsteriaSceneBuilder から参照を設定します。</summary>
-        public void Configure(AsteriaShading shading,Material material,L.Transform viewer){
+        public void Configure(AsteriaShading shading,Material material,L.Transform viewer,AsteriaKitCatalog kitCatalog=null){
             this.m_Shading=shading;
             this.m_Material=material;
             this.m_Viewer=viewer;
+            this.m_KitCatalog=kitCatalog;
         }
 
         /// <summary>実行時に作る区画の材質を、ビルド時の BRG 依存収集へ知らせます。</summary>
         public void CollectBatchMaterialDependencies(List<Material> destination){
             if(this.m_Material!=null){destination.Add(this.m_Material);}
+            if(this.m_KitCatalog!=null&&this.m_KitCatalog.Material!=null){destination.Add(this.m_KitCatalog.Material);}
+            AsteriaKitCatalog current=AsteriaKitCatalog.Current;
+            if(current!=null&&current.Material!=null&&!destination.Contains(current.Material)){destination.Add(current.Material);}
         }
 
         private void Start(){
@@ -146,6 +180,11 @@ namespace Omni.Asteria{
             this.m_Planned=new HashSet<long>(this.m_Model.TileKeys);
             this.m_Tiles=new AsteriaTileSet(this.transform,"CityTile",this.m_Material);
             this.m_DetailTiles=new AsteriaTileSet(this.transform,"CityDetail",this.m_Material);
+            // キットの外装: ビルドのティアの採用結果があればそれ、無ければ City が参照するマスター
+            this.m_Catalog=AsteriaKitCatalog.Current!=null?AsteriaKitCatalog.Current:this.m_KitCatalog;
+            if(this.ShellAvailable){
+                this.m_ShellTiles=new AsteriaTileSet(this.transform,"CityShell_",this.m_Catalog.Material);
+            }
             // 名所の塔の区画そのものは広場で建物が少ないので、塔にいちばん近い、建物の多い区画
             if(this.m_Model.TryNearestBuildingTile(this.m_Model.Environment.Hero.X,this.m_Model.Environment.Hero.Y,DetailMinimumBuildings,out int detailX,out int detailY)&&
                this.m_Planned.Contains(AsteriaCityModel.Key(detailX,detailY))){
@@ -239,6 +278,7 @@ namespace Omni.Asteria{
             this.StepRegion();
             this.m_Tiles.Flush(false);
             this.m_DetailTiles.Flush(false);
+            this.m_ShellTiles?.Flush(false);
             double scale=AsteriaViewScale.Factor(this.m_ViewerCamera);
             double BuildRange=ReferenceBuildRange*scale,ReleaseRange=ReferenceReleaseRange*scale;
             bool near=this.TryViewer(out double vx,out double vy,out double altitude)&&IsNearAltitude(this.m_Near,altitude,ReferenceMaximumViewerAltitude*scale);
@@ -268,6 +308,100 @@ namespace Omni.Asteria{
             this.PendingCount=this.m_Wanted.Count-built;
             if(this.m_MaskDirty){this.m_Mask.Apply(false,false);this.m_MaskDirty=false;}
             this.UpdateDetail();
+            this.UpdateShells();
+        }
+
+        /// <summary>
+        /// キットの外装（段 0 描かない / 段 1 外装）を、基本の区画が作られている区画ごとに選ぶ。基本の区画が無い区画は持たない（外装だけが宙に浮かない）。
+        /// 入口（ShellEnterPixels）の ShellWatchFactor 倍に近づいた区画から表現を持ち、入口から離れたら手放す。
+        /// </summary>
+        private void UpdateShells(){
+            this.ShellShown=this.ShellTriangles=0;
+            if(!this.ShellAvailable){return;}
+            Camera camera=this.m_ViewerCamera;
+            double ex=0,ey=0,ez=0;
+            bool active=this.ShellEnabled&&camera!=null&&this.TryEyeOffset(out ex,out ey,out ez);
+            if(!active){
+                this.ReleaseShells();
+                return;
+            }
+            double height=AsteriaViewScale.ScreenHeight(camera);
+            float projection=VirtualObjectSelector.ProjectionScale(camera.fieldOfView*Mathf.Deg2Rad,(float)(height>0?height:1080));
+            this.m_ShellKeys.Clear();
+            foreach(long key in this.m_Tiles.Keys){this.m_ShellKeys.Add(key);}
+            foreach(long key in this.m_ShellKeys){
+                AsteriaCityModel.FromKey(key,out int ix,out int iy);
+                AsteriaLocalFrame center=this.m_Model.TileFrame(ix,iy);
+                double dx=ex-center.X,dy=ey-center.Y,dz=ez-center.Z;
+                double distance=Math.Sqrt(dx*dx+dy*dy+dz*dz);
+                double pixels=distance>0?VirtualObjectSelector.LinearScreenSize((float)AsteriaCityModel.TileSize,(float)distance,projection):0;
+                if(!this.m_Shells.TryGetValue(key,out ShellEntry entry)){
+                    if(pixels<ShellEnterPixels*ShellWatchFactor){continue;}
+                    entry=this.CreateShell(ix,iy);
+                    this.m_Shells.Add(key,entry);
+                }
+                entry.Controller.Tick(pixels);
+            }
+            this.m_ShellRemove.Clear();
+            foreach(KeyValuePair<long,ShellEntry> pair in this.m_Shells){
+                ShellEntry e=pair.Value;
+                if(!this.m_Tiles.Contains(pair.Key)){this.m_ShellRemove.Add(pair.Key);continue;}
+                if(e.Shell.IsShown){this.ShellShown++;this.ShellTriangles+=e.Shell.TriangleCount;}
+                this.ShellLastBuildMilliseconds=e.Shell.LastBuildMilliseconds;
+            }
+            // 基本の区画が片付いた区画の外装を片付ける。入口からだいぶ離れた段 0 の区画も手放す（持ち続けない）。
+            foreach(KeyValuePair<long,ShellEntry> pair in this.m_Shells){
+                if(this.m_ShellRemove.Contains(pair.Key)){continue;}
+                if(pair.Value.Controller.Level==0&&!pair.Value.Shell.IsReady){
+                    AsteriaCityModel.FromKey(pair.Key,out int ix,out int iy);
+                    AsteriaLocalFrame center=this.m_Model.TileFrame(ix,iy);
+                    double dx=ex-center.X,dy=ey-center.Y,dz=ez-center.Z;
+                    double distance=Math.Sqrt(dx*dx+dy*dy+dz*dz);
+                    double pixels=distance>0?VirtualObjectSelector.LinearScreenSize((float)AsteriaCityModel.TileSize,(float)distance,projection):0;
+                    if(pixels<ShellEnterPixels*ShellWatchFactor*0.5){this.m_ShellRemove.Add(pair.Key);}
+                }
+            }
+            foreach(long key in this.m_ShellRemove){
+                if(this.m_Shells.TryGetValue(key,out ShellEntry e)){e.Controller.ReleaseAll();e.Shell.Discard();this.m_Shells.Remove(key);}
+            }
+        }
+
+        /// <summary>外装の区画ごとの診断（段・三角形・敷いた建物の数・描画の状態）。kitshell:diag が返す。</summary>
+        public string ShellDiagnostics(){
+            var b=new System.Text.StringBuilder();
+            foreach(KeyValuePair<long,ShellEntry> pair in this.m_Shells){
+                ShellEntry e=pair.Value;
+                AsteriaCityModel.FromKey(pair.Key,out int ix,out int iy);
+                b.Append(FormattableString.Invariant($"tile {ix},{iy} level={e.Controller.Level} desired={e.Controller.DesiredLevel} failure={(e.Controller.LastFailure==null?"none":e.Controller.LastFailure.Message)}"));
+                AsteriaCityKitShell shell=e.Shell;
+                int enabledChunks=0;
+                for(int c=0;c<shell.ChunkCount;c++){
+                    Transform child=this.transform.Find("CityShell_"+AsteriaCityKitShell.ChunkKey(pair.Key,c));
+                    var renderer=child!=null?child.GetComponent<MeshRenderer>():null;
+                    if(renderer!=null&&renderer.enabled&&renderer.sharedMaterial!=null){enabledChunks++;}
+                }
+                b.Append(FormattableString.Invariant($" | shown={shell.IsShown} ready={shell.IsReady} tri={shell.TriangleCount} chunks={shell.ChunkCount} renderers={enabledChunks} dressed={shell.Dressed} skipped={shell.Skipped} calls={shell.PrepareCalls} totalMs={shell.TotalBuildMilliseconds:0.0} maxCallMs={shell.MaxBuildMilliseconds:0.0}"));
+                b.AppendLine();
+            }
+            return b.Length==0?"(外装の区画なし)":b.ToString();
+        }
+
+        /// <summary>カメラの、City（惑星の中心）からの位置（天体座標、m）。</summary>
+        private bool TryEyeOffset(out double x,out double y,out double z){
+            x=y=z=0;
+            return AsteriaMath.TryGetWorldPosition(this.m_Viewer.transform,out L.Position3 eye)&&AsteriaMath.TryGetWorldPosition(this.transform,out L.Position3 origin)&&
+                   AsteriaMath.TryDifference(eye,origin,out x,out y,out z);
+        }
+
+        private ShellEntry CreateShell(int ix,int iy){
+            var entry=new ShellEntry{Shell=new AsteriaCityKitShell(this.m_Model,this.m_ShellTiles,this.m_Catalog,ix,iy)};
+            entry.Controller=new VirtualObjectController(new VirtualObjectSelector(new[]{ShellEnterPixels},1.25),new IVirtualRepresentation[]{null,entry.Shell});
+            return entry;
+        }
+
+        private void ReleaseShells(){
+            foreach(ShellEntry e in this.m_Shells.Values){e.Controller.ReleaseAll();e.Shell.Discard();}
+            this.m_Shells.Clear();
         }
 
         /// <summary>詳細（Virtual Object の R2）の段を選ぶ。基本の区画が作られている間だけ上がる（基本の区画が無いとき、詳細だけが宙に浮かない）。</summary>
@@ -317,6 +451,8 @@ namespace Omni.Asteria{
         }
 
         private void OnDestroy(){
+            this.ReleaseShells();
+            this.m_ShellTiles?.Clear();
             this.m_DetailController?.ReleaseAll();
             this.m_DetailTiles?.Clear();
             this.m_Tiles?.Clear();

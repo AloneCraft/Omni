@@ -282,6 +282,14 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
         specular = lerp(0.25, 1.0, metal);
         lightColor = emission;
         lights = max(emission.r, max(emission.g, emission.b)) > 0.001 ? 1.0 : 0.0;
+        // キットの外装（y = 1。UV はトリムシート上）: 灯りの消えた地区（頂点の Tag < 0）の窓の灯りは、基本の壁と同じ「起きている人の割合」（AsteriaAwakeActivity）に比例させる。
+        // 移民船の Tag は 0 なので影響しない。
+        if (_AsteriaStructure.y > 0.5 && _AsteriaStructure.y < 1.5 && input.part.y < 0.0)
+        {
+            float awake = AsteriaAwakeActivity(0.0);
+            lightColor *= awake;
+            lights *= awake;
+        }
         // 噴射炎（y = 2）: 発光のグラデーション（V 方向。RGBA の A が強さ）だけを出す。拡散・反射は無し。昼側でも弱めない。
         if (_AsteriaStructure.y > 1.5)
         {

@@ -401,6 +401,108 @@ namespace Omni.Asteria{
             }
         }
 
+        /// <summary>
+        /// 区画の建物にキットの外装（<see cref="AsteriaKitFacade"/>。壁は 1 階 1 枚、屋根は 4 m ごとの帯）を、建物ごとに少しずつ敷く手順を始めます。
+        /// 建物の箱は BuildTile と同じ（AsteriaCityGrammar.Parts）で、基本の区画の上に重ねて描く（基本の区画の箱は残る）。カタログに無い型・変種は何も足さない。
+        /// </summary>
+        public TileShellBuilder BeginTileShell(int ix,int iy,AsteriaKitCatalog catalog){
+            this.buildingsByTile.TryGetValue(Key(ix,iy),out List<int> buildings);
+            return new TileShellBuilder(this,this.TileFrame(ix,iy),buildings??new List<int>(),catalog);
+        }
+
+        /// <summary>
+        /// 区画の外装を、箱 1 つずつ少しずつ作る手順（主スレッドで 1 フレームの停止を短くするため）。
+        /// 建物 1 棟は、実際の都市で数十〜数百階の壁になり（数千三角形）、1 棟ごとに止まると 1 フレームの停止が時間の予算を大きく超えるので、箱ごとに区切る。
+        /// 区画全体は 15 万三角形・約 46 万頂点になり、1 つのメッシュにすると作る（メッシュの生成・転送）だけで 1 フレームが数百 ms 止まるので、
+        /// 頂点が <see cref="ChunkVertices"/> に達した建物の切れ目でメッシュを分け（チャンク）、出来たチャンクから <see cref="TryTakeChunk"/> で取り出す。
+        /// </summary>
+        public sealed class TileShellBuilder{
+            /// <summary>1 つのチャンクの頂点数の目安（建物の切れ目で切るので、これを少し超える）。</summary>
+            public const int ChunkVertices=40000;
+            private readonly AsteriaCityModel model;
+            private readonly List<int> buildings;
+            private readonly AsteriaKitCatalog catalog;
+            private readonly CityPoint[] corners=new CityPoint[4];
+            private readonly List<CityBox> boxes=new(8);
+            private readonly Vector3[] bottom=new Vector3[4];
+            private readonly Vector3[] top=new Vector3[4];
+            private readonly Queue<AsteriaMeshKit> completed=new();
+            private AsteriaMeshKit kit=new AsteriaMeshKit();
+            private int next;
+            // 作りかけの建物（箱の途中）
+            private CityBuilding current;
+            private AsteriaKitCatalog.FacadeStyle currentStyle;
+            private double currentGround;
+            private int nextBox;
+
+            internal TileShellBuilder(AsteriaCityModel model,AsteriaLocalFrame frame,List<int> buildings,AsteriaKitCatalog catalog){
+                this.model=model;this.Frame=frame;this.buildings=buildings;this.catalog=catalog;
+            }
+
+            public AsteriaLocalFrame Frame{get;}
+            /// <summary>作りかけのチャンク（出来たチャンクは <see cref="TryTakeChunk"/> が返す）。</summary>
+            public AsteriaMeshKit Kit=>this.kit;
+            public bool Done=>this.current==null&&this.next>=this.buildings.Count;
+            /// <summary>取り出せるチャンクがあるか（Done の後は、最後のチャンクも含めて取り出せる）。</summary>
+            public bool HasChunk=>this.completed.Count>0;
+            /// <summary>外装を敷いた建物の数と、カタログに無くて敷かなかった建物の数（診断用）。</summary>
+            public int Dressed{get;private set;}
+            public int Skipped{get;private set;}
+            /// <summary>作り終えた建物の割合（0〜1）。</summary>
+            public float Progress=>this.buildings.Count==0?1f:(float)this.next/this.buildings.Count;
+
+            /// <summary>箱を 1 つずつ進める。経過が milliseconds を超えたら止める（最低 1 つの箱は進める）。</summary>
+            public void Step(double milliseconds){
+                var watch=System.Diagnostics.Stopwatch.StartNew();
+                while(!this.Done){
+                    this.StepOneBox();
+                    // 建物の切れ目（Tag は建物の始めに決める）で、頂点が目安に達したらチャンクを出す。出したら 1 回の Step をここで終える（作る時間を 1 回に集めない）
+                    if(this.current==null&&this.kit.VertexCount>=ChunkVertices){this.Flush();break;}
+                    if(watch.Elapsed.TotalMilliseconds>=milliseconds){break;}
+                }
+                if(this.Done){this.Flush();}
+            }
+
+            private void Flush(){
+                if(this.kit.VertexCount==0){return;}
+                this.kit.Tag=0;
+                this.completed.Enqueue(this.kit);
+                this.kit=new AsteriaMeshKit();
+            }
+
+            /// <summary>出来たチャンクを 1 つ取り出す。</summary>
+            public bool TryTakeChunk(out AsteriaMeshKit chunk){
+                if(this.completed.Count==0){chunk=null;return false;}
+                chunk=this.completed.Dequeue();
+                return true;
+            }
+
+            private void StepOneBox(){
+                if(this.current==null){
+                    CityBuilding bd=this.model.Blocks.Buildings[this.buildings[this.next++]];
+                    if(!this.catalog.TryResolve(AsteriaKitFacade.KitType(bd.Type),bd.Key,out AsteriaKitCatalog.Variant variant)){this.Skipped++;return;}
+                    this.current=bd;
+                    this.currentStyle=variant.Style;
+                    this.currentGround=this.model.Ground(bd.X,bd.Y);
+                    this.boxes.Clear();
+                    AsteriaCityGrammar.Parts(bd,this.boxes);
+                    this.nextBox=0;
+                    // 灯りの消えた地区は負（シェーダーが窓の灯りを弱める）
+                    this.kit.Tag=(float)(bd.Active?bd.Tone:-bd.Tone);
+                }
+                int b=this.nextBox++;
+                CityBox box=this.boxes[b];
+                AsteriaCityGrammar.Corners(box,this.corners);
+                for(int k=0;k<4;k++){
+                    Vector3 basePoint=this.model.Local(this.Frame,this.corners[k].X,this.corners[k].Y,this.currentGround);
+                    this.bottom[k]=basePoint+Vector3.up*(float)Math.Max(0.0,box.Z0);
+                    this.top[k]=basePoint+Vector3.up*(float)box.Z1;
+                }
+                AsteriaKitFacade.AddBox(this.kit,this.bottom,this.top,box.Z0<=0,((long)this.current.Key<<4)+b,this.currentStyle);
+                if(this.nextBox>=this.boxes.Count){this.Dressed++;this.current=null;}
+            }
+        }
+
         /// <summary>平面座標 (x, y) にいちばん近い（区画の中心で測る）、建物が minimumBuildings 棟以上ある区画。無ければ false。</summary>
         public bool TryNearestBuildingTile(double x,double y,int minimumBuildings,out int ix,out int iy){
             ix=iy=0;

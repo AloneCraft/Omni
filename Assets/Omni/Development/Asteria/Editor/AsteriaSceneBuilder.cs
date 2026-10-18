@@ -158,7 +158,11 @@ namespace Omni.Asteria.Editor{
             // 中央都市区の都市の近景（設計書 AsteriaCityGeneration.md。名所と同じ材質の部位）
             L.Transform cityPose=Child(worldObject.transform,"City",L.Vector3.Zero,L.Quaternion.Identity);
             var cityComponent=cityPose.GetComponent<AsteriaCity>();if(cityComponent==null){cityComponent=cityPose.gameObject.AddComponent<AsteriaCity>();}
-            cityComponent.Configure(shading,landmarkMaterial,cameraPose);EditorUtility.SetDirty(cityComponent);
+            // キットの外装（Blender 製のトリムシートを grammar の箱へ実寸に敷く）。キットが取り込まれていなければ外装なしで作る（基本の区画だけ）。
+            AsteriaKitCatalog kitCatalog=AssetDatabase.LoadAssetAtPath<AsteriaKitCatalog>(AsteriaKitCatalogBuilder.CatalogPath);
+            if(kitCatalog==null&&File.Exists(AsteriaKitManifest.ManifestPath)){kitCatalog=AsteriaKitCatalogBuilder.BuildMaster();}
+            if(kitCatalog==null){Debug.LogWarning("[Asteria] キットのカタログがありません（"+AsteriaKitManifest.ManifestPath+"）。都市の外装は作りません。");}
+            cityComponent.Configure(shading,landmarkMaterial,cameraPose,kitCatalog);EditorUtility.SetDirty(cityComponent);
             // 地面の岩と遺跡の近景（Virtual Object の R3。名所と同じ材質の部位）
             L.Transform scatterPose=Child(worldObject.transform,"GroundScatter",L.Vector3.Zero,L.Quaternion.Identity);
             var scatter=scatterPose.GetComponent<AsteriaGroundScatter>();if(scatter==null){scatter=scatterPose.gameObject.AddComponent<AsteriaGroundScatter>();}

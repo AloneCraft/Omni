@@ -1,0 +1,2925 @@
+{
+  "kitVersion": 1,
+  "seed": 20261018,
+  "blender": "5.2.2 LTS",
+  "sheet": {
+    "resolution": 4096,
+    "bandCount": 8,
+    "bandHeightMeters": 4.0,
+    "widthMeters": 32.0,
+    "texelsPerMeter": 128.0,
+    "floorHeightMeters": 4.0,
+    "bandPad": 0.01171875,
+    "bandNames": [
+      "curtain_a",
+      "curtain_b",
+      "panels",
+      "fins",
+      "plinth",
+      "circuit",
+      "greeble",
+      "trim"
+    ],
+    "trimBandRegions": {
+      "plain": [
+        0.02,
+        0.38
+      ],
+      "light": [
+        0.42,
+        0.58
+      ],
+      "warn": [
+        0.62,
+        0.98
+      ]
+    },
+    "uvRule": "u = (長さ m + 2 m の倍数のずれ) / 32、v = 帯の区画。壁は 1 階 1 枚、屋根は奥行き 4 m ごとの帯で、u だけを繰り返す。",
+    "textures": [
+      {
+        "file": "Textures/T_AsteriaTrim_BaseColor.png",
+        "sha256": "dc895dc0f1f2beef510cfc97a78f03c1a48c707558ca773cefb11686663323f5"
+      },
+      {
+        "file": "Textures/T_AsteriaTrim_Normal.png",
+        "sha256": "8db523e2b7719ca1796793150be24097416c9df5aa5bd441e4f8808d0953bba7"
+      },
+      {
+        "file": "Textures/T_AsteriaTrim_ORM.png",
+        "sha256": "f05b7f7ce65f80a6da52cb628a4426c7079eb306a025833b6def5cedd8a2df34"
+      },
+      {
+        "file": "Textures/T_AsteriaTrim_Emission.png",
+        "sha256": "a79cbb920d052c30c5d5e1b05f3a1642a53613140b7438a582f4ab285ee276cc"
+      }
+    ]
+  },
+  "types": [
+    {
+      "type": "Tower",
+      "description": "基壇 5 階 + 塔。grammar の tower（基壇 + 塔身）の基礎形。",
+      "nominal": {
+        "width": 80.0,
+        "depth": 80.0,
+        "height": 200.0
+      },
+      "fit": {
+        "horizontalScale": [
+          0.75,
+          1.35
+        ],
+        "verticalScale": [
+          0.6,
+          1.6
+        ]
+      },
+      "placement": "facade",
+      "variants": [
+        {
+          "type": "Tower",
+          "variant": 0,
+          "file": "Models/Tower_V0.fbx",
+          "sha256": "361253ad437abc4ff8f2a456a906dde7b1765fc8c34ce2831fd6f2801a1cdd31",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 2454,
+              "vertices": 4972,
+              "bounds": [
+                -40.25,
+                -40.25,
+                0.0,
+                40.25,
+                40.25,
+                214.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 534,
+              "vertices": 1132,
+              "bounds": [
+                -40.0,
+                -40.0,
+                0.0,
+                40.0,
+                40.0,
+                214.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 98,
+              "vertices": 260,
+              "bounds": [
+                -40.0,
+                -40.0,
+                0.0,
+                40.0,
+                40.0,
+                214.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 0,
+            "top": 2,
+            "topFloors": 2,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Tower",
+          "variant": 1,
+          "file": "Models/Tower_V1.fbx",
+          "sha256": "7efe833917c130f52a040d23348bcf7223b3fddebd14597fc8808b71e811aa0e",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 2346,
+              "vertices": 4786,
+              "bounds": [
+                -40.25,
+                -40.25,
+                0.0,
+                40.25,
+                40.25,
+                214.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 546,
+              "vertices": 1186,
+              "bounds": [
+                -40.0,
+                -40.0,
+                0.0,
+                40.0,
+                40.0,
+                214.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 144,
+              "vertices": 382,
+              "bounds": [
+                -40.0,
+                -40.0,
+                0.0,
+                40.0,
+                40.0,
+                214.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 1,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Tower",
+          "variant": 2,
+          "file": "Models/Tower_V2.fbx",
+          "sha256": "8b31b4234b7f8cea1be485e1004810260f3ff1b716a51c546a00eb7e9a750df2",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 1666,
+              "vertices": 3414,
+              "bounds": [
+                -40.25,
+                -40.25,
+                0.0,
+                40.25,
+                40.25,
+                222.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 866,
+              "vertices": 1814,
+              "bounds": [
+                -40.0,
+                -40.0,
+                0.0,
+                40.0,
+                40.0,
+                222.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 132,
+              "vertices": 346,
+              "bounds": [
+                -40.0,
+                -40.0,
+                0.0,
+                40.0,
+                40.0,
+                222.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 3,
+            "top": 2,
+            "topFloors": 0,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Tower",
+          "variant": 3,
+          "file": "Models/Tower_V3.fbx",
+          "sha256": "a8778311540d6ba4bbb5d303403177e43e6119d370bdfdfa5ff8994f61b40063",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 4176,
+              "vertices": 8440,
+              "bounds": [
+                -40.25,
+                -40.25,
+                0.0,
+                40.25,
+                40.25,
+                201.939
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 856,
+              "vertices": 1800,
+              "bounds": [
+                -40.0,
+                -40.0,
+                0.0,
+                40.0,
+                40.0,
+                201.939
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 130,
+              "vertices": 348,
+              "bounds": [
+                -40.0,
+                -40.0,
+                0.0,
+                40.0,
+                40.0,
+                200.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 0,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        }
+      ]
+    },
+    {
+      "type": "Slab",
+      "description": "細長い板状の棟。grammar の slab の基礎形。",
+      "nominal": {
+        "width": 96.0,
+        "depth": 36.0,
+        "height": 60.0
+      },
+      "fit": {
+        "horizontalScale": [
+          0.75,
+          1.35
+        ],
+        "verticalScale": [
+          0.6,
+          1.6
+        ]
+      },
+      "placement": "facade",
+      "variants": [
+        {
+          "type": "Slab",
+          "variant": 0,
+          "file": "Models/Slab_V0.fbx",
+          "sha256": "3f35cc7d8ccc4298d70995b0fb2978fe2f71b732e6fc4189a97286ea3b2bd24d",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 738,
+              "vertices": 1494,
+              "bounds": [
+                -48.25,
+                -18.25,
+                0.0,
+                48.25,
+                18.25,
+                63.074
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 178,
+              "vertices": 374,
+              "bounds": [
+                -48.0,
+                -18.0,
+                0.0,
+                48.0,
+                18.0,
+                63.074
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 34,
+              "vertices": 86,
+              "bounds": [
+                -48.0,
+                -18.0,
+                0.0,
+                48.0,
+                18.0,
+                60.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 0,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Slab",
+          "variant": 1,
+          "file": "Models/Slab_V1.fbx",
+          "sha256": "5171aae24f43c403a53d858707fbf9922c5c36b670b12607aac1608025875515",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 168,
+              "vertices": 354,
+              "bounds": [
+                -48.0,
+                -18.0,
+                0.0,
+                48.0,
+                18.0,
+                62.677
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 168,
+              "vertices": 354,
+              "bounds": [
+                -48.0,
+                -18.0,
+                0.0,
+                48.0,
+                18.0,
+                62.677
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 34,
+              "vertices": 86,
+              "bounds": [
+                -48.0,
+                -18.0,
+                0.0,
+                48.0,
+                18.0,
+                60.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 1,
+            "top": 2,
+            "topFloors": 0,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Slab",
+          "variant": 2,
+          "file": "Models/Slab_V2.fbx",
+          "sha256": "7450edd95ca4b9639e2e737caa474ce610f3ce9f85f88102f6f8570f48d4c959",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 448,
+              "vertices": 914,
+              "bounds": [
+                -48.0,
+                -19.2,
+                0.0,
+                48.0,
+                19.2,
+                63.196
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 168,
+              "vertices": 354,
+              "bounds": [
+                -48.0,
+                -18.0,
+                0.0,
+                48.0,
+                18.0,
+                63.196
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 34,
+              "vertices": 86,
+              "bounds": [
+                -48.0,
+                -18.0,
+                0.0,
+                48.0,
+                18.0,
+                60.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 0,
+            "top": 2,
+            "topFloors": 0,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Slab",
+          "variant": 3,
+          "file": "Models/Slab_V3.fbx",
+          "sha256": "88e7c8cf86da7268dcbce9d4869b715a4bc201a68e8b18da877fb09ccfd16de5",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 1722,
+              "vertices": 3498,
+              "bounds": [
+                -48.25,
+                -18.25,
+                0.0,
+                48.25,
+                18.25,
+                62.911
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 402,
+              "vertices": 858,
+              "bounds": [
+                -48.0,
+                -18.0,
+                0.0,
+                48.0,
+                18.0,
+                62.911
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 102,
+              "vertices": 258,
+              "bounds": [
+                -48.0,
+                -18.0,
+                0.0,
+                48.0,
+                18.0,
+                60.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 0,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        }
+      ]
+    },
+    {
+      "type": "Court",
+      "description": "中庭を囲む 4 棟（南・北・西・東）。grammar の court。",
+      "nominal": {
+        "width": 96.0,
+        "depth": 96.0,
+        "height": 40.0
+      },
+      "fit": {
+        "horizontalScale": [
+          0.75,
+          1.35
+        ],
+        "verticalScale": [
+          0.6,
+          1.6
+        ]
+      },
+      "placement": "facade",
+      "variants": [
+        {
+          "type": "Court",
+          "variant": 0,
+          "file": "Models/Court_V0.fbx",
+          "sha256": "12625aaf78e7f01e12d28109bc70e3186c1444a5bb3caf2ca00c1f1f6551dac4",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 1872,
+              "vertices": 3816,
+              "bounds": [
+                -48.25,
+                -48.25,
+                0.0,
+                48.25,
+                48.25,
+                42.645
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 432,
+              "vertices": 936,
+              "bounds": [
+                -48.0,
+                -48.0,
+                0.0,
+                48.0,
+                48.0,
+                42.645
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 136,
+              "vertices": 344,
+              "bounds": [
+                -48.0,
+                -48.0,
+                0.0,
+                48.0,
+                48.0,
+                40.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 0,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Court",
+          "variant": 1,
+          "file": "Models/Court_V1.fbx",
+          "sha256": "0760cc7751137ea6a286a36e644deb60f5a848b15eb106e0e3f51c672d501998",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 440,
+              "vertices": 960,
+              "bounds": [
+                -48.0,
+                -48.0,
+                0.0,
+                48.0,
+                48.0,
+                42.889
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 440,
+              "vertices": 960,
+              "bounds": [
+                -48.0,
+                -48.0,
+                0.0,
+                48.0,
+                48.0,
+                42.889
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 144,
+              "vertices": 368,
+              "bounds": [
+                -48.0,
+                -48.0,
+                0.0,
+                48.0,
+                48.0,
+                40.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 1,
+            "top": 2,
+            "topFloors": 0,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Court",
+          "variant": 2,
+          "file": "Models/Court_V2.fbx",
+          "sha256": "b48031db699a30657ab86849885e454168d6dc35677c486de4438ae37e622c20",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 1912,
+              "vertices": 3896,
+              "bounds": [
+                -48.25,
+                -48.25,
+                0.0,
+                48.25,
+                48.25,
+                42.703
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 472,
+              "vertices": 1016,
+              "bounds": [
+                -48.0,
+                -48.0,
+                0.0,
+                48.0,
+                48.0,
+                42.703
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 136,
+              "vertices": 344,
+              "bounds": [
+                -48.0,
+                -48.0,
+                0.0,
+                48.0,
+                48.0,
+                40.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 0,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Court",
+          "variant": 3,
+          "file": "Models/Court_V3.fbx",
+          "sha256": "e8d87eb96e38ee067c9aaab2dfcb0a3aad4ace28099f4216c7474c15b1efbf5b",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 388,
+              "vertices": 844,
+              "bounds": [
+                -48.0,
+                -48.0,
+                0.0,
+                48.0,
+                48.0,
+                40.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 388,
+              "vertices": 844,
+              "bounds": [
+                -48.0,
+                -48.0,
+                0.0,
+                48.0,
+                48.0,
+                40.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 132,
+              "vertices": 332,
+              "bounds": [
+                -48.0,
+                -48.0,
+                0.0,
+                48.0,
+                48.0,
+                40.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 3,
+            "top": 2,
+            "topFloors": 0,
+            "plinth": 4,
+            "roof": 5
+          }
+        }
+      ]
+    },
+    {
+      "type": "StepCourt",
+      "description": "高さを 1.0・0.7・0.85・0.85 倍の段違いにした court。grammar の stepcourt。",
+      "nominal": {
+        "width": 96.0,
+        "depth": 96.0,
+        "height": 48.0
+      },
+      "fit": {
+        "horizontalScale": [
+          0.75,
+          1.35
+        ],
+        "verticalScale": [
+          0.6,
+          1.6
+        ]
+      },
+      "placement": "facade",
+      "variants": [
+        {
+          "type": "StepCourt",
+          "variant": 0,
+          "file": "Models/StepCourt_V0.fbx",
+          "sha256": "2259f94a7d379ba96babd3a66531b4137b3ec4fa782502baa0a31265ee732b34",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 1872,
+              "vertices": 3816,
+              "bounds": [
+                -48.25,
+                -48.25,
+                0.0,
+                48.25,
+                48.25,
+                51.121
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 432,
+              "vertices": 936,
+              "bounds": [
+                -48.0,
+                -48.0,
+                0.0,
+                48.0,
+                48.0,
+                51.121
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 136,
+              "vertices": 344,
+              "bounds": [
+                -48.0,
+                -48.0,
+                0.0,
+                48.0,
+                48.0,
+                48.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 0,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "StepCourt",
+          "variant": 1,
+          "file": "Models/StepCourt_V1.fbx",
+          "sha256": "fb891bf3f113b46c11539662f456b617998a361a00c3171d79dd91a19eaa4104",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 1916,
+              "vertices": 3908,
+              "bounds": [
+                -48.25,
+                -48.25,
+                0.0,
+                48.25,
+                48.25,
+                49.857
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 476,
+              "vertices": 1028,
+              "bounds": [
+                -48.0,
+                -48.0,
+                0.0,
+                48.0,
+                48.0,
+                49.857
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 140,
+              "vertices": 356,
+              "bounds": [
+                -48.0,
+                -48.0,
+                0.0,
+                48.0,
+                48.0,
+                48.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 1,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "StepCourt",
+          "variant": 2,
+          "file": "Models/StepCourt_V2.fbx",
+          "sha256": "d321fe3319d4c60d6f9be5d0757479a6b1bba306f925ff6977d520a5de7b9dae",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 432,
+              "vertices": 936,
+              "bounds": [
+                -48.0,
+                -48.0,
+                0.0,
+                48.0,
+                48.0,
+                49.714
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 432,
+              "vertices": 936,
+              "bounds": [
+                -48.0,
+                -48.0,
+                0.0,
+                48.0,
+                48.0,
+                49.714
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 136,
+              "vertices": 344,
+              "bounds": [
+                -48.0,
+                -48.0,
+                0.0,
+                48.0,
+                48.0,
+                48.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 3,
+            "top": 2,
+            "topFloors": 0,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "StepCourt",
+          "variant": 3,
+          "file": "Models/StepCourt_V3.fbx",
+          "sha256": "e0a448265dc4bebfc05e50069e43b4c44dc12c5ba5125eeb0b940fafdf654d06",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 1916,
+              "vertices": 3908,
+              "bounds": [
+                -48.25,
+                -48.25,
+                0.0,
+                48.25,
+                48.25,
+                50.822
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 476,
+              "vertices": 1028,
+              "bounds": [
+                -48.0,
+                -48.0,
+                0.0,
+                48.0,
+                48.0,
+                50.822
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 140,
+              "vertices": 356,
+              "bounds": [
+                -48.0,
+                -48.0,
+                0.0,
+                48.0,
+                48.0,
+                48.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 0,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        }
+      ]
+    },
+    {
+      "type": "Block",
+      "description": "塊（高さの 0.8）と一回り小さい冠。grammar の block。",
+      "nominal": {
+        "width": 64.0,
+        "depth": 64.0,
+        "height": 60.0
+      },
+      "fit": {
+        "horizontalScale": [
+          0.75,
+          1.35
+        ],
+        "verticalScale": [
+          0.6,
+          1.6
+        ]
+      },
+      "placement": "facade",
+      "variants": [
+        {
+          "type": "Block",
+          "variant": 0,
+          "file": "Models/Block_V0.fbx",
+          "sha256": "ca3216fc9790108b5c9ede1d923a62fc0662ab4b7c98727533a289ed51474a66",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 646,
+              "vertices": 1348,
+              "bounds": [
+                -32.25,
+                -32.25,
+                0.0,
+                32.25,
+                32.25,
+                70.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 206,
+              "vertices": 468,
+              "bounds": [
+                -32.0,
+                -32.0,
+                0.0,
+                32.0,
+                32.0,
+                70.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 90,
+              "vertices": 236,
+              "bounds": [
+                -32.0,
+                -32.0,
+                0.0,
+                32.0,
+                32.0,
+                70.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 0,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Block",
+          "variant": 1,
+          "file": "Models/Block_V1.fbx",
+          "sha256": "1039dc2196557247d6c82a2a958e2903807b4b5002c2936f781c76e7b6cf6512",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 646,
+              "vertices": 1348,
+              "bounds": [
+                -32.25,
+                -32.25,
+                0.0,
+                32.25,
+                32.25,
+                70.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 206,
+              "vertices": 468,
+              "bounds": [
+                -32.0,
+                -32.0,
+                0.0,
+                32.0,
+                32.0,
+                70.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 90,
+              "vertices": 236,
+              "bounds": [
+                -32.0,
+                -32.0,
+                0.0,
+                32.0,
+                32.0,
+                70.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 1,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Block",
+          "variant": 2,
+          "file": "Models/Block_V2.fbx",
+          "sha256": "ed21cf6fe3433ce48786b7dce0b0291e6c1dc049a249c9340f3638e07fbd7c1b",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 646,
+              "vertices": 1348,
+              "bounds": [
+                -32.25,
+                -32.25,
+                0.0,
+                32.25,
+                32.25,
+                70.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 206,
+              "vertices": 468,
+              "bounds": [
+                -32.0,
+                -32.0,
+                0.0,
+                32.0,
+                32.0,
+                70.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 90,
+              "vertices": 236,
+              "bounds": [
+                -32.0,
+                -32.0,
+                0.0,
+                32.0,
+                32.0,
+                70.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 3,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Block",
+          "variant": 3,
+          "file": "Models/Block_V3.fbx",
+          "sha256": "be3d0c6c8ab9430b57336e291d99fd5a39086b070aaeaddd5cf40f33e66e8e61",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 206,
+              "vertices": 468,
+              "bounds": [
+                -32.0,
+                -32.0,
+                0.0,
+                32.0,
+                32.0,
+                70.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 206,
+              "vertices": 468,
+              "bounds": [
+                -32.0,
+                -32.0,
+                0.0,
+                32.0,
+                32.0,
+                70.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 90,
+              "vertices": 236,
+              "bounds": [
+                -32.0,
+                -32.0,
+                0.0,
+                32.0,
+                32.0,
+                70.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 2,
+            "top": 2,
+            "topFloors": 0,
+            "plinth": 4,
+            "roof": 5
+          }
+        }
+      ]
+    },
+    {
+      "type": "Terrace",
+      "description": "奥行きを 3 分割し、高さが 1・2/3・1/3 に下がる段状の棟。grammar の terrace。",
+      "nominal": {
+        "width": 96.0,
+        "depth": 72.0,
+        "height": 36.0
+      },
+      "fit": {
+        "horizontalScale": [
+          0.75,
+          1.35
+        ],
+        "verticalScale": [
+          0.6,
+          1.6
+        ]
+      },
+      "placement": "facade",
+      "variants": [
+        {
+          "type": "Terrace",
+          "variant": 0,
+          "file": "Models/Terrace_V0.fbx",
+          "sha256": "fbf71eeed54922a0cc996df902e7fecd0f4655230cbf69c5dd422eff1663d137",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 840,
+              "vertices": 1716,
+              "bounds": [
+                -48.25,
+                -36.25,
+                0.0,
+                48.25,
+                36.25,
+                39.083
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 240,
+              "vertices": 516,
+              "bounds": [
+                -48.0,
+                -36.0,
+                0.0,
+                48.0,
+                36.0,
+                39.083
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 84,
+              "vertices": 204,
+              "bounds": [
+                -48.0,
+                -36.0,
+                0.0,
+                48.0,
+                36.0,
+                36.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 0,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Terrace",
+          "variant": 1,
+          "file": "Models/Terrace_V1.fbx",
+          "sha256": "f343430e8b1f4f37679d9891d47aea1dc723f5227ce5a2ebcad6e63bf6fbcd9d",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 210,
+              "vertices": 456,
+              "bounds": [
+                -48.0,
+                -36.0,
+                0.0,
+                48.0,
+                36.0,
+                37.317
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 210,
+              "vertices": 456,
+              "bounds": [
+                -48.0,
+                -36.0,
+                0.0,
+                48.0,
+                36.0,
+                37.317
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 84,
+              "vertices": 204,
+              "bounds": [
+                -48.0,
+                -36.0,
+                0.0,
+                48.0,
+                36.0,
+                36.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 1,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Terrace",
+          "variant": 2,
+          "file": "Models/Terrace_V2.fbx",
+          "sha256": "7594282bceeb76ed801ec11140a2a0bc7907bd772d6cc602de191444da04efb7",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 870,
+              "vertices": 1776,
+              "bounds": [
+                -48.25,
+                -36.25,
+                0.0,
+                48.25,
+                36.25,
+                39.08
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 270,
+              "vertices": 576,
+              "bounds": [
+                -48.0,
+                -36.0,
+                0.0,
+                48.0,
+                36.0,
+                39.08
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 84,
+              "vertices": 204,
+              "bounds": [
+                -48.0,
+                -36.0,
+                0.0,
+                48.0,
+                36.0,
+                36.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 3,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Terrace",
+          "variant": 3,
+          "file": "Models/Terrace_V3.fbx",
+          "sha256": "28a11cac2a3c6f3d59b6279acfeb5b3c873940f7621307e8f80e4ec202975f3a",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 240,
+              "vertices": 516,
+              "bounds": [
+                -48.0,
+                -36.0,
+                0.0,
+                48.0,
+                36.0,
+                38.313
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 240,
+              "vertices": 516,
+              "bounds": [
+                -48.0,
+                -36.0,
+                0.0,
+                48.0,
+                36.0,
+                38.313
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 84,
+              "vertices": 204,
+              "bounds": [
+                -48.0,
+                -36.0,
+                0.0,
+                48.0,
+                36.0,
+                36.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 0,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        }
+      ]
+    },
+    {
+      "type": "Campus",
+      "description": "四隅の 4 棟（高さは 0.8〜1.2 倍で変種ごとに固定）。grammar の campus。",
+      "nominal": {
+        "width": 96.0,
+        "depth": 96.0,
+        "height": 29.0
+      },
+      "fit": {
+        "horizontalScale": [
+          0.75,
+          1.35
+        ],
+        "verticalScale": [
+          0.6,
+          1.6
+        ]
+      },
+      "placement": "facade",
+      "variants": [
+        {
+          "type": "Campus",
+          "variant": 0,
+          "file": "Models/Campus_V0.fbx",
+          "sha256": "355074198ff71e8a1d6be6aa86f3e3189adac7058cbb390d6fd76be6b30d687d",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 968,
+              "vertices": 2016,
+              "bounds": [
+                -45.37,
+                -45.37,
+                0.0,
+                45.37,
+                45.37,
+                26.496
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 288,
+              "vertices": 656,
+              "bounds": [
+                -45.12,
+                -45.12,
+                0.0,
+                45.12,
+                45.12,
+                26.496
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 144,
+              "vertices": 368,
+              "bounds": [
+                -45.12,
+                -45.12,
+                0.0,
+                45.12,
+                45.12,
+                24.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 0,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Campus",
+          "variant": 1,
+          "file": "Models/Campus_V1.fbx",
+          "sha256": "b5a2edbe6819d64021c56d00f7ce0dc4883be29fcf9617ee7568287f9cff74eb",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 1160,
+              "vertices": 2400,
+              "bounds": [
+                -45.37,
+                -45.37,
+                0.0,
+                45.37,
+                45.37,
+                30.258
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 320,
+              "vertices": 720,
+              "bounds": [
+                -45.12,
+                -45.12,
+                0.0,
+                45.12,
+                45.12,
+                30.258
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 144,
+              "vertices": 368,
+              "bounds": [
+                -45.12,
+                -45.12,
+                0.0,
+                45.12,
+                45.12,
+                28.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 1,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Campus",
+          "variant": 2,
+          "file": "Models/Campus_V2.fbx",
+          "sha256": "9125a8d4285b55c561be00576e96b89f1ad6cbc9533221292a85200591a9e1ec",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 920,
+              "vertices": 1920,
+              "bounds": [
+                -45.37,
+                -45.37,
+                0.0,
+                45.37,
+                45.37,
+                23.165
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 280,
+              "vertices": 640,
+              "bounds": [
+                -45.12,
+                -45.12,
+                0.0,
+                45.12,
+                45.12,
+                23.165
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 144,
+              "vertices": 368,
+              "bounds": [
+                -45.12,
+                -45.12,
+                0.0,
+                45.12,
+                45.12,
+                20.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 3,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Campus",
+          "variant": 3,
+          "file": "Models/Campus_V3.fbx",
+          "sha256": "9a7914423c0de6617f551fdd55971b2916572789b288b532dfd104f9e83ee939",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 320,
+              "vertices": 720,
+              "bounds": [
+                -45.12,
+                -45.12,
+                0.0,
+                45.12,
+                45.12,
+                31.11
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 320,
+              "vertices": 720,
+              "bounds": [
+                -45.12,
+                -45.12,
+                0.0,
+                45.12,
+                45.12,
+                31.11
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 144,
+              "vertices": 368,
+              "bounds": [
+                -45.12,
+                -45.12,
+                0.0,
+                45.12,
+                45.12,
+                28.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 2,
+            "top": 2,
+            "topFloors": 0,
+            "plinth": 4,
+            "roof": 5
+          }
+        }
+      ]
+    },
+    {
+      "type": "Civic",
+      "description": "本体（0.7 倍）と四隅の小塔。grammar の civic。",
+      "nominal": {
+        "width": 80.0,
+        "depth": 80.0,
+        "height": 44.0
+      },
+      "fit": {
+        "horizontalScale": [
+          0.75,
+          1.35
+        ],
+        "verticalScale": [
+          0.6,
+          1.6
+        ]
+      },
+      "placement": "facade",
+      "variants": [
+        {
+          "type": "Civic",
+          "variant": 0,
+          "file": "Models/Civic_V0.fbx",
+          "sha256": "151c964742c20d0dc53c65d55c51d073875cff53c3927c1ba98531d4341b4d8f",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 816,
+              "vertices": 1684,
+              "bounds": [
+                -38.4,
+                -38.4,
+                0.0,
+                38.4,
+                38.4,
+                48.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 496,
+              "vertices": 1044,
+              "bounds": [
+                -38.4,
+                -38.4,
+                0.0,
+                38.4,
+                38.4,
+                48.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 142,
+              "vertices": 336,
+              "bounds": [
+                -38.4,
+                -38.4,
+                0.0,
+                38.4,
+                38.4,
+                48.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 2,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Civic",
+          "variant": 1,
+          "file": "Models/Civic_V1.fbx",
+          "sha256": "8c9155fbea991e27162a8d9c94ee6ae0febb03ba836c4d9348e480b21c3c7768",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 826,
+              "vertices": 1704,
+              "bounds": [
+                -38.4,
+                -38.4,
+                0.0,
+                38.4,
+                38.4,
+                44.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 506,
+              "vertices": 1064,
+              "bounds": [
+                -38.4,
+                -38.4,
+                0.0,
+                38.4,
+                38.4,
+                44.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 142,
+              "vertices": 336,
+              "bounds": [
+                -38.4,
+                -38.4,
+                0.0,
+                38.4,
+                38.4,
+                44.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 0,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Civic",
+          "variant": 2,
+          "file": "Models/Civic_V2.fbx",
+          "sha256": "c636101fd1d29f8ef3b04637fb73cd4758396e9505c942d3b3a868061e378803",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 806,
+              "vertices": 1664,
+              "bounds": [
+                -38.4,
+                -38.4,
+                0.0,
+                38.4,
+                38.4,
+                54.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 486,
+              "vertices": 1024,
+              "bounds": [
+                -38.4,
+                -38.4,
+                0.0,
+                38.4,
+                38.4,
+                54.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 142,
+              "vertices": 336,
+              "bounds": [
+                -38.4,
+                -38.4,
+                0.0,
+                38.4,
+                38.4,
+                54.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 3,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Civic",
+          "variant": 3,
+          "file": "Models/Civic_V3.fbx",
+          "sha256": "a6aae58c1614279e1a0f22c1a0927b70d3dce29c924195a3f63da795e1e83444",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 816,
+              "vertices": 1684,
+              "bounds": [
+                -38.4,
+                -38.4,
+                0.0,
+                38.4,
+                38.4,
+                48.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 496,
+              "vertices": 1044,
+              "bounds": [
+                -38.4,
+                -38.4,
+                0.0,
+                38.4,
+                38.4,
+                48.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 142,
+              "vertices": 336,
+              "bounds": [
+                -38.4,
+                -38.4,
+                0.0,
+                38.4,
+                38.4,
+                48.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 2,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        }
+      ]
+    },
+    {
+      "type": "Hall",
+      "description": "低く広い 1 棟の大空間。grammar の hall。",
+      "nominal": {
+        "width": 96.0,
+        "depth": 64.0,
+        "height": 18.0
+      },
+      "fit": {
+        "horizontalScale": [
+          0.75,
+          1.35
+        ],
+        "verticalScale": [
+          0.6,
+          1.6
+        ]
+      },
+      "placement": "facade",
+      "variants": [
+        {
+          "type": "Hall",
+          "variant": 0,
+          "file": "Models/Hall_V0.fbx",
+          "sha256": "305d8c89808473f360af9d8c6f0776c75d011f9eb491a34fe262d50399261330",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 244,
+              "vertices": 520,
+              "bounds": [
+                -48.25,
+                -32.25,
+                0.0,
+                48.25,
+                32.25,
+                19.004
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 124,
+              "vertices": 280,
+              "bounds": [
+                -48.0,
+                -32.0,
+                0.0,
+                48.0,
+                32.0,
+                19.004
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 48,
+              "vertices": 128,
+              "bounds": [
+                -48.0,
+                -32.0,
+                0.0,
+                48.0,
+                32.0,
+                16.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 0,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Hall",
+          "variant": 1,
+          "file": "Models/Hall_V1.fbx",
+          "sha256": "d3526d83604bf8bc7a18d7328aa71cc35b1a73bb9e3f90aee4f8f345bfc5ecbf",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 104,
+              "vertices": 240,
+              "bounds": [
+                -48.0,
+                -32.0,
+                0.0,
+                48.0,
+                32.0,
+                18.61
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 104,
+              "vertices": 240,
+              "bounds": [
+                -48.0,
+                -32.0,
+                0.0,
+                48.0,
+                32.0,
+                18.61
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 48,
+              "vertices": 128,
+              "bounds": [
+                -48.0,
+                -32.0,
+                0.0,
+                48.0,
+                32.0,
+                16.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 2,
+            "top": 2,
+            "topFloors": 0,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Hall",
+          "variant": 2,
+          "file": "Models/Hall_V2.fbx",
+          "sha256": "680f9d9369b2b3d7f21fb1f7ae3c796d321caf27982836724f57f4a48329df0f",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 104,
+              "vertices": 240,
+              "bounds": [
+                -48.0,
+                -32.0,
+                0.0,
+                48.0,
+                32.0,
+                21.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 104,
+              "vertices": 240,
+              "bounds": [
+                -48.0,
+                -32.0,
+                0.0,
+                48.0,
+                32.0,
+                21.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 48,
+              "vertices": 128,
+              "bounds": [
+                -48.0,
+                -32.0,
+                0.0,
+                48.0,
+                32.0,
+                16.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 3,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Hall",
+          "variant": 3,
+          "file": "Models/Hall_V3.fbx",
+          "sha256": "7abeb338e9db73a3b49ff71b087c5af40789d02c0f1c1360ec8b9459f49ae6f0",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 244,
+              "vertices": 520,
+              "bounds": [
+                -48.25,
+                -32.25,
+                0.0,
+                48.25,
+                32.25,
+                18.771
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 124,
+              "vertices": 280,
+              "bounds": [
+                -48.0,
+                -32.0,
+                0.0,
+                48.0,
+                32.0,
+                18.771
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 48,
+              "vertices": 128,
+              "bounds": [
+                -48.0,
+                -32.0,
+                0.0,
+                48.0,
+                32.0,
+                16.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 1,
+            "top": 2,
+            "topFloors": 1,
+            "plinth": 4,
+            "roof": 5
+          }
+        }
+      ]
+    },
+    {
+      "type": "Works",
+      "description": "工場の 1 棟（屋上設備・煙突・配管）。grammar の works。",
+      "nominal": {
+        "width": 80.0,
+        "depth": 60.0,
+        "height": 34.0
+      },
+      "fit": {
+        "horizontalScale": [
+          0.75,
+          1.35
+        ],
+        "verticalScale": [
+          0.6,
+          1.6
+        ]
+      },
+      "placement": "facade",
+      "variants": [
+        {
+          "type": "Works",
+          "variant": 0,
+          "file": "Models/Works_V0.fbx",
+          "sha256": "b1a91175063c3ed104d1dc6872c606ed94a99b249aa255dbba7d0101be103871",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 134,
+              "vertices": 298,
+              "bounds": [
+                -40.0,
+                -30.0,
+                0.0,
+                40.0,
+                30.0,
+                34.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 134,
+              "vertices": 298,
+              "bounds": [
+                -40.0,
+                -30.0,
+                0.0,
+                40.0,
+                30.0,
+                34.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 56,
+              "vertices": 142,
+              "bounds": [
+                -40.0,
+                -30.0,
+                0.0,
+                40.0,
+                30.0,
+                34.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 2,
+            "top": 2,
+            "topFloors": 0,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Works",
+          "variant": 1,
+          "file": "Models/Works_V1.fbx",
+          "sha256": "3499359d0ff477422d46235ea9191e36d9dea793cba76bc434c7d420e0e168b2",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 166,
+              "vertices": 362,
+              "bounds": [
+                -40.0,
+                -30.0,
+                0.0,
+                40.0,
+                30.0,
+                38.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 166,
+              "vertices": 362,
+              "bounds": [
+                -40.0,
+                -30.0,
+                0.0,
+                40.0,
+                30.0,
+                38.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 66,
+              "vertices": 162,
+              "bounds": [
+                -40.0,
+                -30.0,
+                0.0,
+                40.0,
+                30.0,
+                38.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 2,
+            "top": 2,
+            "topFloors": 0,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Works",
+          "variant": 2,
+          "file": "Models/Works_V2.fbx",
+          "sha256": "87c74cd55d38c9cb30af6c2baf2d3f6eccae61f96aa3c6503a08b8ccd29dcf91",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 154,
+              "vertices": 338,
+              "bounds": [
+                -40.0,
+                -30.0,
+                0.0,
+                40.0,
+                30.0,
+                42.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 154,
+              "vertices": 338,
+              "bounds": [
+                -40.0,
+                -30.0,
+                0.0,
+                40.0,
+                30.0,
+                42.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 76,
+              "vertices": 182,
+              "bounds": [
+                -40.0,
+                -30.0,
+                0.0,
+                40.0,
+                30.0,
+                42.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 6,
+            "top": 2,
+            "topFloors": 0,
+            "plinth": 4,
+            "roof": 5
+          }
+        },
+        {
+          "type": "Works",
+          "variant": 3,
+          "file": "Models/Works_V3.fbx",
+          "sha256": "96c87c84ebc7866893e386dd3aca8089571543ed4cc10161e674cc782701e759",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 134,
+              "vertices": 298,
+              "bounds": [
+                -40.0,
+                -30.0,
+                0.0,
+                40.0,
+                30.0,
+                38.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 134,
+              "vertices": 298,
+              "bounds": [
+                -40.0,
+                -30.0,
+                0.0,
+                40.0,
+                30.0,
+                38.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 66,
+              "vertices": 162,
+              "bounds": [
+                -40.0,
+                -30.0,
+                0.0,
+                40.0,
+                30.0,
+                38.0
+              ],
+              "screenHeight": 0.02
+            }
+          ],
+          "facade": {
+            "wall": 3,
+            "top": 2,
+            "topFloors": 0,
+            "plinth": 4,
+            "roof": 5
+          }
+        }
+      ]
+    },
+    {
+      "type": "RingBay",
+      "description": "軌道リングのトラス 1 区画（bay）。実物（A: 4,000 × 24,000 × 2,000 m）の 1/100。X = 接線、Z = 幅、Y = 厚さ。",
+      "nominal": {
+        "width": 40.0,
+        "depth": 240.0,
+        "height": 23.0
+      },
+      "fit": {
+        "horizontalScale": [
+          50.0,
+          150.0
+        ],
+        "verticalScale": [
+          50.0,
+          150.0
+        ]
+      },
+      "placement": "instance",
+      "variants": [
+        {
+          "type": "RingBay",
+          "variant": 0,
+          "file": "Models/RingBay_V0.fbx",
+          "sha256": "db04be256a8df6f2813260eaf385e73c034227486b142879322c72d7f6e306e8",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 496,
+              "vertices": 1112,
+              "bounds": [
+                -20.179,
+                -121.5,
+                -10.75,
+                20.179,
+                121.5,
+                10.75
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 312,
+              "vertices": 744,
+              "bounds": [
+                -20.025,
+                -121.5,
+                -10.75,
+                20.025,
+                121.5,
+                10.75
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 10,
+              "vertices": 20,
+              "bounds": [
+                -20.0,
+                -120.0,
+                -10.0,
+                20.0,
+                120.0,
+                10.0
+              ],
+              "screenHeight": 0.02
+            }
+          ]
+        },
+        {
+          "type": "RingBay",
+          "variant": 1,
+          "file": "Models/RingBay_V1.fbx",
+          "sha256": "eac0af8779ffb620f8aaf92096650ff6a1b7d9ef6aa4eac86c251b93b926cf13",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 530,
+              "vertices": 1180,
+              "bounds": [
+                -20.179,
+                -121.5,
+                -10.75,
+                20.179,
+                121.5,
+                14.75
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 322,
+              "vertices": 764,
+              "bounds": [
+                -20.025,
+                -121.5,
+                -10.75,
+                20.025,
+                121.5,
+                14.75
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 10,
+              "vertices": 20,
+              "bounds": [
+                -20.0,
+                -120.0,
+                -10.0,
+                20.0,
+                120.0,
+                10.0
+              ],
+              "screenHeight": 0.02
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "Spire",
+      "description": "中央スパイア（V0: 4 段 + 冠 + 8 本の控え壁、V1: 壁を替え控え壁 4 本）。実物（12,000 m）の 1/100。",
+      "nominal": {
+        "width": 38.0,
+        "depth": 38.0,
+        "height": 120.0
+      },
+      "fit": {
+        "horizontalScale": [
+          50.0,
+          150.0
+        ],
+        "verticalScale": [
+          50.0,
+          150.0
+        ]
+      },
+      "placement": "instance",
+      "variants": [
+        {
+          "type": "Spire",
+          "variant": 0,
+          "file": "Models/Spire_V0.fbx",
+          "sha256": "32a36bc4c4c0548460a95dc830779ac5e89d76b728a3bec3973be661e39e0b5a",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 344,
+              "vertices": 720,
+              "bounds": [
+                -20.234,
+                -20.234,
+                -0.214,
+                20.234,
+                20.234,
+                120.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 344,
+              "vertices": 720,
+              "bounds": [
+                -20.234,
+                -20.234,
+                -0.214,
+                20.234,
+                20.234,
+                120.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 64,
+              "vertices": 160,
+              "bounds": [
+                -12.0,
+                -12.0,
+                0.0,
+                12.0,
+                12.0,
+                120.0
+              ],
+              "screenHeight": 0.02
+            }
+          ]
+        },
+        {
+          "type": "Spire",
+          "variant": 1,
+          "file": "Models/Spire_V1.fbx",
+          "sha256": "57fe166b42aa1914a7cc28767a7201747994d6955eadf399f797d9d4aec08d4a",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 296,
+              "vertices": 624,
+              "bounds": [
+                -20.234,
+                -20.234,
+                -0.202,
+                20.234,
+                20.234,
+                120.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 296,
+              "vertices": 624,
+              "bounds": [
+                -20.234,
+                -20.234,
+                -0.202,
+                20.234,
+                20.234,
+                120.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 64,
+              "vertices": 160,
+              "bounds": [
+                -12.0,
+                -12.0,
+                0.0,
+                12.0,
+                12.0,
+                120.0
+              ],
+              "screenHeight": 0.02
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "SubSpire",
+      "description": "副塔（3 段 + 冠、高さ 64 m / 48 m）。実物（6,400〜4,800 m）の 1/100。",
+      "nominal": {
+        "width": 14.0,
+        "depth": 14.0,
+        "height": 64.0
+      },
+      "fit": {
+        "horizontalScale": [
+          50.0,
+          150.0
+        ],
+        "verticalScale": [
+          50.0,
+          150.0
+        ]
+      },
+      "placement": "instance",
+      "variants": [
+        {
+          "type": "SubSpire",
+          "variant": 0,
+          "file": "Models/SubSpire_V0.fbx",
+          "sha256": "5691b5d451a369fbae282164f0b8469752d74fa423344fbcd99975efbe84273c",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 130,
+              "vertices": 278,
+              "bounds": [
+                -7.0,
+                -7.0,
+                0.0,
+                7.0,
+                7.0,
+                64.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 130,
+              "vertices": 278,
+              "bounds": [
+                -7.0,
+                -7.0,
+                0.0,
+                7.0,
+                7.0,
+                64.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 42,
+              "vertices": 102,
+              "bounds": [
+                -7.0,
+                -7.0,
+                0.0,
+                7.0,
+                7.0,
+                64.0
+              ],
+              "screenHeight": 0.02
+            }
+          ]
+        },
+        {
+          "type": "SubSpire",
+          "variant": 1,
+          "file": "Models/SubSpire_V1.fbx",
+          "sha256": "b4c71a243bf1582911add49ab04ebdf6e7f7b7b29e224fbb0047e3ff7fc1995a",
+          "lods": [
+            {
+              "name": "LOD0",
+              "triangles": 94,
+              "vertices": 202,
+              "bounds": [
+                -6.0,
+                -6.0,
+                0.0,
+                6.0,
+                6.0,
+                48.0
+              ],
+              "screenHeight": 0.3
+            },
+            {
+              "name": "LOD1",
+              "triangles": 94,
+              "vertices": 202,
+              "bounds": [
+                -6.0,
+                -6.0,
+                0.0,
+                6.0,
+                6.0,
+                48.0
+              ],
+              "screenHeight": 0.1
+            },
+            {
+              "name": "LOD2",
+              "triangles": 38,
+              "vertices": 90,
+              "bounds": [
+                -6.0,
+                -6.0,
+                0.0,
+                6.0,
+                6.0,
+                48.0
+              ],
+              "screenHeight": 0.02
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

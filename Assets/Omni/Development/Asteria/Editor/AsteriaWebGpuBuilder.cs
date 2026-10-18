@@ -20,27 +20,39 @@ namespace Omni.Asteria.Editor{
     /// 描画 API・圧縮・品質・SSAO をビルドの間だけ変えて戻す、BRG sidecar の照合、Scene で使わないシェーダーの間引き、SSAO の shader cache の同期、合計 200 MB の検査。
     /// 共有の Editor のビルド対象を替えないよう、プロジェクトの複製（Tools/Build-AsteriaPlayer.ps1）を -buildTarget WebGL のバッチで開いて呼びます:
     /// -executeMethod Omni.Asteria.Editor.AsteriaWebGpuBuilder.BuildWebGpuCommandLine（-quit は付けない。成功 0、失敗 1 で終了する）。
-    /// 出力は Build/Asteria/WebGPU、内訳は build-report.json。Windows の Player は AsteriaPlayerBuilder。
+    /// 容量は -asteriaTier（web・1gb・2gb、または 350mb のような任意値。既定は web = 200 MB）の予算で検査し、超えたら失敗にする（AsteriaQualityBudget）。
+    /// ティアはキット（Blender 製の基礎メッシュと基準テクスチャ）の採用範囲も決める（AsteriaKitTierScope）。
+    /// 出力は Build/Asteria/WebGPU、分類別の内訳は build-report.json。Windows の Player は AsteriaPlayerBuilder。
     /// </summary>
     public static class AsteriaWebGpuBuilder{
         private const string LogPrefix="[Asteriaビルド] ";
         public const string WebGpuOutput="Build/Asteria/WebGPU";
-        public const long WebGpuSizeLimitBytes=200L*1024*1024;
-        /// <summary>これを超えたら警告（目標）。</summary>
-        public const long WebGpuSizeTargetBytes=100L*1024*1024;
+        /// <summary>ビルド引数: 容量ティア（web・1gb・2gb、または 350mb のような任意値）。</summary>
+        public const string TierArgument="-asteriaTier";
         /// <summary>WebGPU 版の品質（Forward+ の Mobile High）。WebGL の対象には品質レベルが全部入り、URP はその和でシェーダーの組み合わせを残すため、ビルドの間だけこの段だけにする。</summary>
         public const string WebGpuQualityLevel="Mobile High";
         private static string ScenePath=>AsteriaSceneBuilder.ScenePath;
 
-        public static void BuildWebGpuCommandLine(){Run(BuildWebGpu);}
+        public static void BuildWebGpuCommandLine(){Run(()=>BuildWebGpu(ReadTier(Environment.GetCommandLineArgs())));}
+
+        /// <summary>コマンドラインから容量ティアを読む。引数が無ければ既定（web）。値が読めなければ例外（黙って既定に落とさない）。</summary>
+        public static AsteriaQualityBudget ReadTier(string[] arguments){
+            for(int i=0;i<arguments.Length;i++){
+                if(arguments[i]!=TierArgument){continue;}
+                if(i+1>=arguments.Length){throw new ArgumentException(TierArgument+" に値がありません。");}
+                return AsteriaQualityBudget.Parse(arguments[i+1]);
+            }
+            return AsteriaQualityBudget.Parse(AsteriaQualityBudget.DefaultTierId);
+        }
 
         private static void Run(Func<string> build){
             try{Debug.Log(LogPrefix+build());EditorApplication.Exit(0);}
             catch(Exception e){Debug.LogError(LogPrefix+"失敗しました: "+e);EditorApplication.Exit(1);}
         }
 
-        /// <summary>WebGPU 単独、Brotli 圧縮（展開のフォールバックつき）、最大メモリ 4GB でビルドし、設定は元に戻します。</summary>
-        public static string BuildWebGpu(){
+        /// <summary>WebGPU 単独、Brotli 圧縮（展開のフォールバックつき）、最大メモリ 4GB でビルドし、設定は元に戻します。容量は tier の予算で検査します。</summary>
+        public static string BuildWebGpu(AsteriaQualityBudget tier){
+            if(tier==null){throw new ArgumentNullException(nameof(tier));}
             if(EditorUserBuildSettings.activeBuildTarget!=BuildTarget.WebGL){
                 throw new InvalidOperationException("ビルド対象が WebGL ではありません（現在: "+EditorUserBuildSettings.activeBuildTarget+"）。-buildTarget WebGL で起動してください。");
             }
@@ -65,7 +77,7 @@ namespace Omni.Asteria.Editor{
                 try{
                     restore=RestrictQuality("WebGL",WebGpuQualityLevel);
                     restoreSsao=DisableSsao(WebGpuQualityLevel);
-                    return Build(WebGpuOutput,BuildTarget.WebGL,BuildTargetGroup.WebGL,WebGpuSizeLimitBytes);
+                    return Build(WebGpuOutput,BuildTarget.WebGL,BuildTargetGroup.WebGL,tier);
                 }catch(Exception e){failure=e;throw;}
                 finally{RestoreAll(failure,restoreSsao,restore);}
             }finally{
@@ -90,7 +102,7 @@ namespace Omni.Asteria.Editor{
             throw new AggregateException("ビルドの間に変えた資産のうち "+failures.Count+" 件を元へ戻せませんでした。",failures);
         }
 
-        private static string Build(string folder,BuildTarget target,BuildTargetGroup group,long sizeLimit){
+        private static string Build(string folder,BuildTarget target,BuildTargetGroup group,AsteriaQualityBudget tier){
             PrepareScene();
             if(Directory.Exists(folder)){Directory.Delete(folder,true);}
             Debug.Log(LogPrefix+target+" のビルドを始めます。出力="+folder);
@@ -102,7 +114,8 @@ namespace Omni.Asteria.Editor{
             try{
                 // カメラは Forward+ の Renderer だけを使うので、ビルドの間だけ Forward の Renderer も Forward+ にして、Lit 系の Forward 用の組合せを入れない。
                 using(OmniForwardPlusOnlyBuildScope.Begin(target,new[]{ScenePath}))
-                using(OmniBuildShaderScope.Begin(CreateShaderRequest(target))){
+                using(OmniBuildShaderScope.Begin(CreateShaderRequest(target)))
+                using(AsteriaKitTierScope.Begin(tier)){
                     report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{ScenePath},locationPathName=folder,target=target,targetGroup=group,options=BuildOptions.None});
                 }
             }finally{Building=false;}
@@ -114,10 +127,10 @@ namespace Omni.Asteria.Editor{
             }
             s_Renderers.Clear();
             long total=FolderBytes(folder);
-            File.WriteAllText(Path.Combine(folder,"build-report.json"),Describe(report,target,total,sizeLimit),new UTF8Encoding(false));
-            string result=target+" のビルドに成功しました。出力の合計="+(total/1048576.0).ToString("F1",System.Globalization.CultureInfo.InvariantCulture)+"MB";
-            if(total>=WebGpuSizeTargetBytes){Debug.LogWarning(LogPrefix+result+"。目標（100MB）を超えています。内訳は "+folder+"/build-report.json。");}
-            if(sizeLimit>0&&total>=sizeLimit){throw new InvalidOperationException(result+"。上限（"+sizeLimit/1048576+"MB）を超えています。内訳は "+folder+"/build-report.json。");}
+            File.WriteAllText(Path.Combine(folder,"build-report.json"),Describe(report,target,total,tier),new UTF8Encoding(false));
+            string result=target+" のビルドに成功しました（ティア "+tier.Id+"）。出力の合計="+(total/1048576.0).ToString("F1",System.Globalization.CultureInfo.InvariantCulture)+"MB";
+            if(AsteriaBuildReport.IsOverTarget(total,tier)){Debug.LogWarning(LogPrefix+result+"。目標（"+tier.TargetBytes/1048576+"MB）を超えています。内訳は "+folder+"/build-report.json。");}
+            if(AsteriaBuildReport.IsOverLimit(total,tier)){throw new InvalidOperationException(result+"。上限（"+tier.LimitBytes/1048576+"MB）を超えています。内訳は "+folder+"/build-report.json。");}
             return result;
         }
 
@@ -264,42 +277,29 @@ namespace Omni.Asteria.Editor{
             throw new InvalidOperationException(platform+" の既定の品質が見つかりません（ある項目: "+string.Join(", ",keys)+"）。");
         }
 
-        private static string Describe(BuildReport report,BuildTarget target,long total,long limit){
-            var bySource=new Dictionary<string,ulong>();var byType=new Dictionary<string,ulong>();
-            foreach(PackedAssets packed in report.packedAssets){
-                foreach(PackedAssetInfo info in packed.contents){
+        private static string Describe(BuildReport report,BuildTarget target,long total,AsteriaQualityBudget tier){
+            var packed=new List<(string source,string typeName,ulong bytes)>();
+            foreach(PackedAssets packedAssets in report.packedAssets){
+                foreach(PackedAssetInfo info in packedAssets.contents){
                     string source=string.IsNullOrEmpty(info.sourceAssetPath)?"(内蔵)":info.sourceAssetPath;
-                    bySource.TryGetValue(source,out ulong size);bySource[source]=size+info.packedSize;
-                    string type=info.type!=null?info.type.Name:"(不明)";
-                    byType.TryGetValue(type,out ulong typeSize);byType[type]=typeSize+info.packedSize;
+                    packed.Add((source,info.type!=null?info.type.Name:"(不明)",info.packedSize));
                 }
             }
-            var builder=new StringBuilder();
-            builder.Append("{\n  \"target\": \"").Append(target).Append("\",\n  \"outputBytes\": ").Append(total).Append(",\n  \"limitBytes\": ").Append(limit).Append(",\n");
-            builder.Append("  \"types\": [\n");
-            AppendRows(builder,byType.OrderByDescending(p=>p.Value).Select(p=>(p.Key,p.Value)));
-            builder.Append("  ],\n  \"assets\": [\n");
-            AppendRows(builder,bySource.OrderByDescending(p=>p.Value).Take(80).Select(p=>(p.Key,p.Value)));
-            builder.Append("  ]\n}\n");
-            return builder.ToString();
+            return AsteriaBuildReport.Describe(target.ToString(),total,tier,packed,OutputFiles(report.summary.outputPath),AsteriaKitImport.Folder+"/");
         }
 
-        private static void AppendRows(StringBuilder builder,IEnumerable<(string name,ulong bytes)> rows){
-            bool first=true;
-            foreach(var row in rows){
-                if(!first){builder.Append(",\n");}first=false;
-                builder.Append("    {\"name\": \"").Append(row.name.Replace("\\","/").Replace("\"","'")).Append("\", \"bytes\": ").Append(row.bytes).Append('}');
+        /// <summary>出力フォルダの実ファイル（IL2CPP のシンボルの控え（出荷しない）と build-report.json は数えない）。</summary>
+        private static IEnumerable<(string name,long bytes)> OutputFiles(string folder){
+            foreach(string path in Directory.GetFiles(folder,"*",SearchOption.AllDirectories)){
+                if(path.EndsWith("build-report.json",StringComparison.Ordinal)||path.Contains("_BackUpThisFolder_ButDontShipItWithYourGame")){continue;}
+                yield return (path,new FileInfo(path).Length);
             }
-            builder.Append('\n');
         }
 
         /// <summary>出力の合計（バイト）。IL2CPP のシンボルの控え（出荷しない）と build-report.json は数えない。</summary>
         private static long FolderBytes(string folder){
             long total=0;
-            foreach(string path in Directory.GetFiles(folder,"*",SearchOption.AllDirectories)){
-                if(path.EndsWith("build-report.json",StringComparison.Ordinal)||path.Contains("_BackUpThisFolder_ButDontShipItWithYourGame")){continue;}
-                total+=new FileInfo(path).Length;
-            }
+            foreach((string name,long bytes) in OutputFiles(folder)){total+=bytes;}
             return total;
         }
     }
