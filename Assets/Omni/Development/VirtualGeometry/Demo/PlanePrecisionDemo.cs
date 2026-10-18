@@ -37,6 +37,19 @@ namespace VirtualGeometry.Omni{
         public static readonly Color LeftColor=new Color(0.25f,0.40f,0.75f,1f);
         public static readonly Color RightColor=new Color(0.30f,0.60f,0.25f,1f);
         public static readonly string[] ButtonNames={"左の面へ","右の面へ","食い込み 0","測定","端から 1 km","端から 100 km","面の中央","倍率 10^5","倍率 10^6","倍率 10^7"};
+        /// <summary>ボタンのマウスオーバー説明（<see cref="ButtonNames"/> と同じ順）。</summary>
+        public static readonly string[] ButtonDescriptions={
+            "ボールを左の面（単純に拡大した Plane）の内側の辺へ置く。",
+            "ボールを右の面（VG の面）の内側の辺へ置く。",
+            "食い込みを 0 に戻す（ボールが面に接する）。",
+            "今の食い込みを、画像から測って HUD に出す（ボールと面の交線の高さ）。1 mm 未満は測れない。",
+            "内側の辺から 1 km 離れた位置へ移る。",
+            "内側の辺から 10 万 m 離れた位置へ移る。",
+            "面の中央（物体座標の原点）へ移る。左の面は、ここでは精度が崩れない。",
+            "左の面の倍率を 10^5（一辺 1,000 km）にする。右の VG の面と同じ精度。",
+            "左の面の倍率を 10^6（一辺 1 万 km）にする。中心から離れると、面の深度が画素ごとに揺れる。",
+            "左の面の倍率を 10^7（一辺 10 万 km）にする。中心から離れると、面がボールを覆うか、境目がずれる。",
+        };
 
         [SerializeField] private PlanePrecisionLayout layout=PlanePrecisionLayout.Default;
         [SerializeField] private GameObject leftFace;
@@ -229,7 +242,7 @@ namespace VirtualGeometry.Omni{
                 new KeyValuePair<string,Action>(ButtonNames[8],()=>this.SetScales(1e6,1e6)),
                 new KeyValuePair<string,Action>(ButtonNames[9],()=>this.SetScales(1e7,1e7)),
             };
-            this.hud.Build("平面の精度（左: 単純拡大 / 右: VG、対数描画）",buttons);
+            this.hud.Build("平面の精度（左: 単純拡大 / 右: VG、対数描画）",buttons,ButtonDescriptions);
         }
 
         /// <summary>球を、指定の面の内側の辺の近く（辺から StartOffsetFromEdge 外へ）、z = 0 に置く。</summary>

@@ -1108,6 +1108,18 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "run-hud-tooltip-tests")
+            {
+                // HUDのマウスオーバー説明（Omni.HudTooltip.Tests。Core/Runtime/UI/OmniHudTooltip）。
+                StartTests(
+                    id,
+                    "hud-tooltip-editmode",
+                    new[] { "Omni.Runtime.Tests" },
+                    TestMode.EditMode,
+                    new[] { "Omni.HudTooltip.Tests" });
+                return;
+            }
+
             if (command == "run-virtual-object-tests")
             {
                 // VO層の契約（Omni.VirtualObject.Tests）。Development/VirtualGeometry/Tests/VirtualObject。

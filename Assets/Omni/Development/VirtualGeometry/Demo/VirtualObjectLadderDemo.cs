@@ -401,7 +401,7 @@ namespace VirtualGeometry.Omni{
                 new KeyValuePair<string,Action>(names[7],this.ToggleRadial),
                 new KeyValuePair<string,Action>(names[8],this.ToggleOverlay),
             };
-            this.hud.Build("VirtualObject の段（対数描画）",buttons);
+            this.hud.Build("VirtualObject の段（対数描画）",buttons,VirtualObjectLadderLayout.ButtonDescriptions);
         }
 
         private void RefreshHud(){

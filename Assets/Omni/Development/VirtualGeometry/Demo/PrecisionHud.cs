@@ -31,13 +31,16 @@ namespace VirtualGeometry.Omni{
         public VisualElement PanelElement=>this.panel;
 
         /// <summary>パネルを組み立てる（再び呼ぶと作り直す）。buttons は (表示名, 押したときの処理)。名前は <see cref="ClickButton"/> の探索に使う。</summary>
-        public void Build(string title,IReadOnlyList<KeyValuePair<string,Action>> buttonSpecs){
-            this.pendingTitle=title;this.pendingButtons=buttonSpecs;this.pending=true;
+        /// <param name="descriptions">ボタンのマウスオーバー説明（buttonSpecs と同じ順。null か足りない分は説明なし）。</param>
+        public void Build(string title,IReadOnlyList<KeyValuePair<string,Action>> buttonSpecs,IReadOnlyList<string> descriptions=null){
+            this.pendingTitle=title;this.pendingButtons=buttonSpecs;this.pendingDescriptions=descriptions;this.pending=true;
             this.TryConstruct();
         }
 
         private string pendingTitle;
         private IReadOnlyList<KeyValuePair<string,Action>> pendingButtons;
+        private IReadOnlyList<string> pendingDescriptions;
+        private global::Omni.OmniHudTooltip tooltip;
         private bool pending;
 
         // UIDocument の根が使えるまで（panel が作られるまで）待つ。使えるようになった frame に組み立てる。
@@ -48,6 +51,7 @@ namespace VirtualGeometry.Omni{
         private void TryConstruct(){
             string title=this.pendingTitle;
             IReadOnlyList<KeyValuePair<string,Action>> buttonSpecs=this.pendingButtons;
+            IReadOnlyList<string> descriptions=this.pendingDescriptions;
             this.Teardown();
             this.panelSettings=ScriptableObject.CreateInstance<PanelSettings>();
             this.panelSettings.name="Precision HUD Panel";
@@ -64,6 +68,8 @@ namespace VirtualGeometry.Omni{
             if(root==null){return;}
             this.pending=false;
             root.pickingMode=PickingMode.Ignore;
+            // ボタンのマウスオーバー説明（button.tooltip）を出す。root を作り直すたびに付け直す。
+            this.tooltip=global::Omni.OmniHudTooltip.Attach(root,fontSize:this.fontSize-2);
             this.panel=new VisualElement{name=PanelName};
             this.panel.style.position=Position.Absolute;
             this.panel.style.left=12;this.panel.style.top=12;
@@ -85,6 +91,7 @@ namespace VirtualGeometry.Omni{
                 var row=new VisualElement();
                 row.style.flexDirection=FlexDirection.Row;row.style.flexWrap=Wrap.Wrap;row.style.marginTop=8;
                 this.panel.Add(row);
+                int specIndex=0;
                 foreach(KeyValuePair<string,Action> spec in buttonSpecs){
                     Action action=spec.Value;
                     var button=new Button(()=>action?.Invoke()){text=spec.Key,name="Button:"+spec.Key};
@@ -92,6 +99,8 @@ namespace VirtualGeometry.Omni{
                     button.style.marginRight=6;button.style.marginBottom=4;
                     button.style.paddingLeft=10;button.style.paddingRight=10;button.style.paddingTop=4;button.style.paddingBottom=4;
                     button.style.unityTextAlign=TextAnchor.MiddleCenter;
+                    if(descriptions!=null&&specIndex<descriptions.Count){button.tooltip=descriptions[specIndex];}
+                    specIndex++;
                     row.Add(button);
                     this.buttons[spec.Key]=button;
                 }
@@ -152,6 +161,7 @@ namespace VirtualGeometry.Omni{
             if(this.panelSettings!=null){
                 if(Application.isPlaying){Destroy(this.panelSettings);}else{DestroyImmediate(this.panelSettings);}
             }
+            this.tooltip=null;
             this.uiObject=null;this.panelSettings=null;this.document=null;this.panel=null;this.titleLabel=null;this.bodyLabel=null;
             this.buttons.Clear();
         }

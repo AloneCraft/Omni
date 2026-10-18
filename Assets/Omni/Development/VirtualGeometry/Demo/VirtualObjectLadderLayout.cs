@@ -39,6 +39,19 @@ namespace VirtualGeometry.Omni{
         public static readonly string[] StationNames={"GameObject","VFX","ProceduralMesh","Script","VgCell","Fail Closed","ヒステリシス"};
         public static readonly string[] ButtonNames={"近づく","遠ざかる","往復(自動)","失敗を起こす","準備を遅く","画角 50°/30°","次の台","描画 対数/標準","VO 枠"};
 
+        /// <summary>ボタンのマウスオーバー説明（<see cref="ButtonNames"/> と同じ順）。</summary>
+        public static readonly string[] ButtonDescriptions={
+            "見ている台へ 25% 近づく（距離 ÷ 1.25。最も近い 2.5 m まで）。",
+            "見ている台から 25% 遠ざかる（距離 × 1.25。最も遠い 150 m まで）。",
+            "150 m と 2.5 m の間を、対数の速さで自動で往復する（片道 20 秒）。もう一度押すと止まる。",
+            "Fail Closed の台の段 2 の表示（Show）を失敗させる。失敗中は段 1 のまま、理由が赤で出る。もう一度押すと直り、段 2 へ上がる。",
+            "GameObject の台の生成を 90 フレーム遅らせる。準備待ちの間は、今の段を描き続ける。",
+            "縦の視野角を 50° と 30° で切り替える。段は画素で決まるので、同じ画素で切り替わる（距離は変わる）。",
+            "見る台を次へ移す（GameObject → VFX → ProceduralMesh → Script → VgCell → Fail Closed → ヒステリシス）。距離はそのまま。",
+            "対数描画（Radial）と標準描画を切り替える。VO は描画方式に依らず、VG の床は配置が Radial ↔ Unity の world 空間に替わる。",
+            "VO の置換を画面に重ねる（デバッグ）。実線 = VO の表現に置き換わっている、点線 = 置き換えていない、点滅 = 準備待ち、赤 = 失敗。",
+        };
+
         /// <summary>段 0 は何も描かない（背景）。段 1 青、段 2 紫、段 3 橙。VG の床（緑）と背景（黒）、VFX の白とは色相が離れている。</summary>
         public static readonly Color32[] LevelColors={
             new Color32(0,0,0,0),

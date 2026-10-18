@@ -27,6 +27,15 @@ namespace VirtualGeometry.Omni{
         public const float TargetPixels=4f;
         public const string BallButton="ボール";
         public static readonly string[] ButtonNames={"普通月↔VG月A","VG月A↔VG月B","0.5 m","20 m","300 m","全景"};
+        /// <summary>ボタンのマウスオーバー説明（<see cref="ButtonNames"/> と同じ順）。</summary>
+        public static readonly string[] ButtonDescriptions={
+            "普通月（単一メッシュの球）と VG 月 A の接触点へテレポートする。視点は接触点から今の距離、ボールは接触点に置く。",
+            "VG 月 A と VG 月 B の接触点へテレポートする。",
+            "接触点から 0.5 m の距離へ寄る。ボールが接触点に写り、HUD の隙間が mm で読める。",
+            "接触点から 20 m の距離へ引く。",
+            "接触点から 300 m の距離へ引く。",
+            "3 つの月の全体を、太陽の側の約 1,400 万 m から見る。水平に見る接触点の近くは月の面が暗いので、月が描かれていることはこの絵で確かめる。",
+        };
         /// <summary>全景の視点の、原点からの距離（m）。3 つの月（半径 1737.4 km、Y 軸に積む）が視野角 50° の中に収まり、太陽の側から見る。</summary>
         public const double OverviewDistance=1.4e7;
         public static readonly double[] DistancePresets={0.5,20,300};
@@ -166,7 +175,7 @@ namespace VirtualGeometry.Omni{
                 new KeyValuePair<string,Action>(ButtonNames[4],()=>this.Teleport(this.pair,DistancePresets[2])),
                 new KeyValuePair<string,Action>(ButtonNames[5],()=>this.Overview()),
             };
-            this.hud.Build("月の接触の精度（対数描画）",buttons);
+            this.hud.Build("月の接触の精度（対数描画）",buttons,ButtonDescriptions);
         }
 
         /// <summary>論理ニアクリップのプリセット（<see cref="ScaleComparisonDemo.ScaleNearMeters"/>）を選ぶ。</summary>
