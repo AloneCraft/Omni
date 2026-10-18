@@ -3473,11 +3473,11 @@ msgstr "生成済み・未使用"
 msgid "In use"
 msgstr "使用中"
 
-msgid "Bundled / Not in use"
-msgstr "同梱済み・未使用"
+msgid "URP converted / Not in use"
+msgstr "URP変換済み・未使用"
 
-msgid "In use (bundled)"
-msgstr "使用中（同梱）"
+msgid "In use (URP converted)"
+msgstr "使用中（URP変換済み）"
 
 msgid "Update required"
 msgstr "更新が必要"
@@ -4383,8 +4383,8 @@ msgstr "なし"
 msgid ". Unconvertible: {0}"
 msgstr "。変換不能: {0}"
 
-msgid "Omni does not convert this Shader: it is an Omni-generated or bundled Omni Shader, or an asset owned by another tool. Path={0}"
-msgstr "この Shader は Omni の変換の対象外です（Omni が生成した、または同梱した Shader か、ほかのツールが持つ資産です）。Path={0}"
+msgid "Omni does not convert this Shader: it is an Omni-generated Shader, a Shader in the Omni package, or an asset owned by another tool. Path={0}"
+msgstr "この Shader は Omni の変換の対象外です（Omni が生成した Shader か、Omni のパッケージに含まれる Shader か、ほかのツールが持つ資産です）。Path={0}"
 
 msgid "Omni does not convert Hidden/ Shaders (internal utility Shaders). Path={0}"
 msgstr "Hidden/ の Shader（内部のユーティリティ）は Omni で変換しません。Path={0}"
@@ -4689,8 +4689,8 @@ msgstr "AI用プロンプトの文書に、目印 \"{0}\" で囲んだ範囲が�
 msgid "ShaderGraph conversion needs a .shadergraph source and a destination path. Source={0}, Destination={1}"
 msgstr "Shader Graph の変換には、.shadergraph の元と出力先のパスが必要です。元={0}、出力先={1}"
 
-msgid "Omni does not convert this Shader Graph: it is an Omni-generated or bundled Omni asset, or an asset owned by another tool. Path={0}"
-msgstr "Omni はこの Shader Graph を変換しません。Omni が生成したもの、Omni に同梱のもの、または他のツールが所有するアセットです。Path={0}"
+msgid "Omni does not convert this Shader Graph: it is an Omni-generated asset, an asset in the Omni package, or an asset owned by another tool. Path={0}"
+msgstr "Omni はこの Shader Graph を変換しません。Omni が生成したもの、Omni のパッケージに含まれるもの、または他のツールが所有するアセットです。Path={0}"
 
 msgid "ShaderGraph conversion failed. Path={0}"
 msgstr "Shader Graph の変換に失敗しました。Path={0}"
@@ -5114,3 +5114,6 @@ msgstr "プロジェクト全体を対数レンダリングへ（Omni Manager）
 
 msgid "Opens Omni Manager and marks the Project-wide scope and Logarithmic Rendering. Nothing is switched until you choose it there."
 msgstr "Omni Manager を開き、「プロジェクト全体」と「対数レンダリング」を示します。切り替えはそこで選ぶまで実行されません。"
+
+msgid "[RadialSwitch] Standard restore left {0} Radial Material(s). Changes were rolled back: {1}"
+msgstr "[RadialSwitch] 標準へ戻した後も対数の Material が {0} 件残りました。変更は元に戻しました: {1}"

@@ -170,8 +170,8 @@ namespace Omni.Editor.Manager
         NotGenerated,
         GeneratedUnused,
         InUse,
-        BundledUnused,
-        BundledInUse,
+        ConvertedUrpUnused,
+        ConvertedUrpInUse,
         UpdateRequired,
         InUseUpdateRequired,
         Generating,
@@ -570,9 +570,9 @@ namespace Omni.Editor.Manager
             if(OmniShaderCatalogResolver.TryResolve(shader,out Shader bundled,out _))
             {
                 entry.ShaderUsage=MaterialShaderUsageKind.UrpStandard;
-                entry.RadialState=RadialVersionState.BundledUnused;
+                entry.RadialState=RadialVersionState.ConvertedUrpUnused;
                 entry.RadialShaderPath=AssetDatabase.GetAssetPath(bundled);
-                entry.GenerationOrigin="同梱カタログ";
+                entry.GenerationOrigin="URP標準Shaderの変換物";
                 entry.Status=MaterialStatus.Generated;
                 entry.OmniPath=entry.RadialShaderPath;
                 return entry;
@@ -581,11 +581,11 @@ namespace Omni.Editor.Manager
             if(OmniShaderCatalogResolver.TryResolveSource(shader,out Shader source,out _))
             {
                 entry.ShaderUsage=MaterialShaderUsageKind.UrpRadial;
-                entry.RadialState=RadialVersionState.BundledInUse;
+                entry.RadialState=RadialVersionState.ConvertedUrpInUse;
                 entry.AppliedInScene=true;
                 entry.SourceShaderPath=AssetDatabase.GetAssetPath(source);
                 entry.RadialShaderPath=shaderPath;
-                entry.GenerationOrigin="同梱カタログ";
+                entry.GenerationOrigin="URP標準Shaderの変換物";
                 entry.Status=MaterialStatus.Generated;
                 entry.OmniPath=shaderPath;
                 return entry;
@@ -623,7 +623,7 @@ namespace Omni.Editor.Manager
                 entry.RadialState=RadialVersionState.Unsupported;
                 entry.Status=MaterialStatus.UnsupportedShader;
                 entry.GenerationOrigin="BuiltinRP Shader";
-                entry.ProblemDetail="BuiltinRP未対応: 完全一致する同梱Radial Shaderがありません。";
+                entry.ProblemDetail="BuiltinRP未対応: 対応する対数版のShaderがありません。";
                 return entry;
             }
 

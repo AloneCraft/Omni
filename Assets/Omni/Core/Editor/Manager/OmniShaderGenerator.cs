@@ -54,7 +54,7 @@ namespace Omni.Editor.Manager
             {
                 // 対象外は Console へ出しません（一括の生成でも通るため）。切替の理由にだけ渡します。
                 return Skip(shaderPath, OmniL10n.Tr(
-                    "Omni does not convert this Shader: it is an Omni-generated or bundled Omni Shader, or an asset " +
+                    "Omni does not convert this Shader: it is an Omni-generated Shader, a Shader in the Omni package, or an asset " +
                     "owned by another tool. Path={0}",
                     shaderPath));
             }

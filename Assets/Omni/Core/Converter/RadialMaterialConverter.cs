@@ -350,7 +350,7 @@ namespace Omni.Converter
             if (ShouldSkip(shaderGraphPath))
             {
                 failureReason = OmniL10n.Tr(
-                    "Omni does not convert this Shader Graph: it is an Omni-generated or bundled Omni asset, or an asset " +
+                    "Omni does not convert this Shader Graph: it is an Omni-generated asset, an asset in the Omni package, or an asset " +
                     "owned by another tool. Path={0}",
                     shaderGraphPath);
                 return null;

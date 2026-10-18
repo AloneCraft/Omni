@@ -954,10 +954,10 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(standardEntry,Is.Not.Null);
             Assert.That(standardEntry.ShaderUsage,Is.EqualTo(MaterialShaderUsageKind.UrpStandard));
-            Assert.That(standardEntry.RadialState,Is.EqualTo(RadialVersionState.BundledUnused));
+            Assert.That(standardEntry.RadialState,Is.EqualTo(RadialVersionState.ConvertedUrpUnused));
             Assert.That(radialEntry,Is.Not.Null);
             Assert.That(radialEntry.ShaderUsage,Is.EqualTo(MaterialShaderUsageKind.UrpRadial));
-            Assert.That(radialEntry.RadialState,Is.EqualTo(RadialVersionState.BundledInUse));
+            Assert.That(radialEntry.RadialState,Is.EqualTo(RadialVersionState.ConvertedUrpInUse));
         }
 
         [Test]

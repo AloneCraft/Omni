@@ -117,7 +117,7 @@ namespace Omni.Editor.Manager
             if(OmniShaderCatalogResolver.TryResolve(shader,out Shader mapped,out string catalogReason))
             {
                 kind=DiagnosticKind.Verified;
-                report="同梱カタログで検証済みです。\nMapped Shader: "+
+                report="URP標準Shaderの変換物として検証済みです。\nMapped Shader: "+
                     AssetDatabase.GetAssetPath(mapped);
             }
             else if(ShaderUtil.ShaderHasError(shader))

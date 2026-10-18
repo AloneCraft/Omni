@@ -142,7 +142,7 @@ namespace Omni.Editor.Manager.Tests
 
         [TestCase(RadialVersionState.NotGenerated)]
         [TestCase(RadialVersionState.GeneratedUnused)]
-        [TestCase(RadialVersionState.BundledUnused)]
+        [TestCase(RadialVersionState.ConvertedUrpUnused)]
         public void SceneMaterialState_ReportsCurrentStandardShaderInsteadOfPreparation(
             RadialVersionState preparation)
         {
