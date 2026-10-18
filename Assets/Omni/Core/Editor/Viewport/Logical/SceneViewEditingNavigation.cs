@@ -169,6 +169,11 @@ namespace Omni.Logical
             if (selection == null) return false;
             var renderers = new HashSet<Renderer>();
             var points = new List<Omni.Logical.Position3>();
+            // Rendererを持たない対象（頂点を実行時に生成するVGの惑星など）は、INavigationBoundsSourceで大きさを宣言する。
+            // 宣言が無いと点（直径0）として扱われ、巨大な天体でもFで天体の中心へ入っていた。実行時は何も問い合わせない
+            // （Fやダブルクリックのときだけ、Editorがこの宣言を読む）。
+            var declared = new List<(UnityEngine.Transform Transform, Bounds Bounds)>();
+            var declaredSources = new List<Omni.Logical.INavigationBoundsSource>();
             foreach (var selected in selection)
             {
                 if (selected != null)
@@ -179,17 +184,37 @@ namespace Omni.Logical
                         renderers.Add(renderer);
                         hasRenderer |= Omni.Logical.RenderProxyRegistry.TryGetLocalBounds(renderer, out _);
                     }
-                    if (!hasRenderer && Omni.Logical.RenderPose.TryResolve(selected.transform, out var pose) &&
+                    declaredSources.Clear();
+                    selected.GetComponentsInChildren(false, declaredSources);
+                    bool hasDeclared = false;
+                    foreach (var source in declaredSources)
+                    {
+                        if (source is Component component && component != null &&
+                            source.TryGetNavigationLocalBounds(out Bounds declaredBounds) &&
+                            IsFiniteEditingBounds(declaredBounds))
+                        {
+                            declared.Add((component.transform, declaredBounds));
+                            hasDeclared = true;
+                        }
+                    }
+                    if (!hasRenderer && !hasDeclared && Omni.Logical.RenderPose.TryResolve(selected.transform, out var pose) &&
                         pose.TryGetPosition(out var position)) points.Add(position);
                 }
             }
             // Rendererの論理8頂点と、Rendererを持たない選択点を同じAABBへ加えます。
             bool found = false;
             Omni.Logical.Vector3 min = default, max = default;
+            var items = new List<(UnityEngine.Transform Transform, Bounds Bounds)>();
             foreach (var renderer in renderers)
             {
-                if (!Omni.Logical.RenderProxyRegistry.TryGetLocalBounds(renderer, out Bounds bounds) ||
-                    !Omni.Logical.RenderPose.TryResolve(renderer.transform, out var pose) ||
+                if (Omni.Logical.RenderProxyRegistry.TryGetLocalBounds(renderer, out Bounds rendererBounds))
+                    items.Add((renderer.transform, rendererBounds));
+            }
+            items.AddRange(declared);
+            foreach (var item in items)
+            {
+                Bounds bounds = item.Bounds;
+                if (!Omni.Logical.RenderPose.TryResolve(item.Transform, out var pose) ||
                     !pose.TryGetPosition(out var position)) continue;
                 for (int corner = 0; corner < 8; corner++)
                 {
@@ -242,6 +267,14 @@ namespace Omni.Logical
             // 越え得るため、min+(max-min)/2という[min,max]内の補間を先に作り、
             // 最後に2で割って同じ中心を得ます。
             center = new Omni.Logical.Position3(middle); return true;
+        }
+
+        private static bool IsFiniteEditingBounds(Bounds bounds)
+        {
+            global::UnityEngine.Vector3 c = bounds.center, e = bounds.extents;
+            return float.IsFinite(c.x) && float.IsFinite(c.y) && float.IsFinite(c.z) &&
+                float.IsFinite(e.x) && float.IsFinite(e.y) && float.IsFinite(e.z) &&
+                e.x >= 0f && e.y >= 0f && e.z >= 0f;
         }
 
         /// <summary>論理注視点と距離から視点を作り、有限なUnity proxyへ分離します。</summary>

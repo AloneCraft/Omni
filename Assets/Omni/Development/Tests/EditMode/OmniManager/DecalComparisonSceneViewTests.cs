@@ -244,59 +244,7 @@ namespace Omni.Editor.Manager.Tests
 
                 string path = Path.Combine(directory, "standard-shading.png");
                 yield return CaptureSceneView(path);
-                var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-                try
-                {
-                    Assert.That(texture.LoadImage(File.ReadAllBytes(path)), Is.True);
-                    Color32[] pixels = texture.GetPixels32();
-                    int decalPixels = pixels.Count(pixel => IsCyan(pixel) || IsMagenta(pixel));
-                    Assert.That(decalPixels, Is.GreaterThan(2000),
-                        "The Standard proxy shows no decal pixels. Evidence: " + path);
-                    int mixedRows = 0;
-                    int mixedColumns = 0;
-                    for (int y = 0; y < texture.height; y++)
-                    {
-                        bool hasCyan = false;
-                        bool hasMagenta = false;
-                        for (int x = 0; x < texture.width; x++)
-                        {
-                            Color32 pixel = pixels[y * texture.width + x];
-                            hasCyan |= IsCyan(pixel);
-                            hasMagenta |= IsMagenta(pixel);
-                        }
-
-                        if (hasCyan && hasMagenta)
-                        {
-                            mixedRows++;
-                        }
-                    }
-
-                    for (int x = 0; x < texture.width; x++)
-                    {
-                        bool hasCyan = false;
-                        bool hasMagenta = false;
-                        for (int y = 0; y < texture.height; y++)
-                        {
-                            Color32 pixel = pixels[y * texture.width + x];
-                            hasCyan |= IsCyan(pixel);
-                            hasMagenta |= IsMagenta(pixel);
-                        }
-
-                        if (hasCyan && hasMagenta)
-                        {
-                            mixedColumns++;
-                        }
-                    }
-
-                    Assert.That(mixedRows, Is.GreaterThan(5),
-                        "The checker must vary in both screen directions. Evidence: " + path);
-                    Assert.That(mixedColumns, Is.GreaterThan(5),
-                        "The checker must vary in both screen directions. Evidence: " + path);
-                }
-                finally
-                {
-                    UnityEngine.Object.DestroyImmediate(texture);
-                }
+                AssertStandardProxyShowsTheDecalChecker(path, IsCyan, IsMagenta);
             }
             finally
             {
@@ -320,6 +268,194 @@ namespace Omni.Editor.Manager.Tests
                     EditorSceneManager.RestoreSceneManagerSetup(setup);
                 else
                     EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            }
+        }
+
+        /// <summary>
+        /// 保存済みのDecal系Sceneは標準状態です（f522e223）。標準状態のままScene Viewを比較表示（変形前＝Standard Shading）にして
+        /// 何コマか描いた後で、Managerと同じ入口（<see cref="RadialLoadedScenesScope"/>）で対数へ切り替えても、
+        /// Standard側の床に変形前のDecalが出ることを実描画で検証します。切替前の描画で「標準のDecalは重ね描きの対象外」と記憶した結果が、
+        /// 切替後も残って出なくなっていないかを見ます。Scene を開いてすぐ切り替える<see cref="StandardShading_ShowsDecalOnProxy"/>では通る経路です。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator StandardShading_ShowsDecalAfterSwitchingARenderedStandardScene(
+            [ValueSource(nameof(DecalSceneAssets))] string scenePath)
+        {
+            // FloorUvDemoは床のUV比較用で、DecalProjectorは無効（LegacyFloorUvDemoBuilder）。市松は床の材質そのもので、重ね描きは無い。
+            bool projectorDecal = !scenePath.EndsWith("FloorUvDemo.unity", StringComparison.Ordinal);
+            // Decal.unityの市松はシアンとマゼンタ、Terminalの市松（DecalOctaveDemo・FloorUvDemo）は青とオレンジ。
+            bool cyanMagenta = scenePath == ScenePath;
+            Assert.That(EditorApplication.isPlaying, Is.False);
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+            {
+                Assert.That(SceneManager.GetSceneAt(i).isDirty, Is.False,
+                    "Decal GPU test requires saved scenes before restoring the scene setup.");
+            }
+
+            SceneSetup[] setup = EditorSceneManager.GetSceneManagerSetup();
+            SceneView view = SceneViewTestHost.AcquireLastActive();
+            Assert.That(view, Is.Not.Null, "A Scene View is required.");
+            OmniViewState previousState = OmniViewStateRegistry.GetOrCreate(view);
+            Vector3 previousPivot = view.pivot;
+            Quaternion previousRotation = view.rotation;
+            float previousSize = view.size;
+            bool previousHidden = previousState.OverlayHidden;
+            bool previousComparison = previousState.ComparisonMode;
+            SceneViewWarpMode previousMode = previousState.SceneViewMode;
+            Camera previousWarpCamera = previousState.WarpCameraOverride;
+            bool previousExplore = previousState.ExploreFromSceneView;
+            OmniMeshDisplayMode previousStandard = previousState.StandardDisplayMode;
+            OmniMeshDisplayMode previousRadial = previousState.RadialDisplayMode;
+            bool previousWarp = RadialGlobalRenderSystem.WarpEnabled;
+            string directory = Path.GetFullPath(Path.Combine(
+                "TestResults", "DecalComparisonSceneView",
+                DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + "-after-switch-" + Path.GetFileNameWithoutExtension(scenePath)));
+            Directory.CreateDirectory(directory);
+            RadialLoadedScenesScope radialScope = null;
+            try
+            {
+                RadialGlobalRenderSystem.WarpEnabled = true;
+                Scene scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+                Camera camera = Find<Camera>(scene, CameraName);
+                DecalProjector projector = Find<DecalProjector>(scene, ProjectorName);
+                Transform receiver = Find<Transform>(scene, ReceiverName);
+                Assert.That(projector.enabled, Is.EqualTo(projectorDecal), "The saved scene's projector state changed.");
+                Assert.That(Omni.Converter.RadialMaterialPreparationService.IsGeneratedRadialDecal(
+                    projector.material.shader, out _), Is.False,
+                    "The saved scene must start in the standard state, otherwise this test proves nothing.");
+
+                view = SceneViewTestHost.AcquireLastActive();
+                OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
+                view.Focus();
+                state.OverlayHidden = false;
+                state.SceneViewMode = SceneViewWarpMode.Radial;
+                state.WarpCameraOverride = camera;
+                state.ExploreFromSceneView = false;
+                state.ComparisonMode = true;
+                state.StandardDisplayMode = OmniMeshDisplayMode.Shading;
+                state.RadialDisplayMode = OmniMeshDisplayMode.None;
+                view.orthographic = false;
+                view.LookAtDirect(receiver.position, Quaternion.Euler(60f, 0f, 0f), 6f);
+                for (int frame = 0; frame < 6; frame++)
+                {
+                    view.Repaint();
+                    yield return null;
+                }
+
+                // 標準状態では重ね描きするDecalは無い（実物のProjectorだけ）。ここで標準のDecalが評価・記憶される。
+                Assert.That(Omni.Logical.LinearReferenceMeshRenderer.StandardDecalOverlayCount, Is.EqualTo(0),
+                    "A standard decal projector must not get an overlay before the switch.");
+
+                radialScope = RadialLoadedScenesScope.Enter(scene);
+                for (int frame = 0; frame < 6; frame++)
+                {
+                    view.Repaint();
+                    yield return null;
+                }
+
+                Assert.That(Omni.Logical.LinearReferenceMeshRenderer.StandardProxyCount, Is.GreaterThan(0),
+                    "The Standard floor proxy must exist, otherwise the capture proves nothing.");
+                if (projectorDecal)
+                {
+                    Assert.That(Omni.Logical.LinearReferenceMeshRenderer.StandardDecalOverlayCount, Is.GreaterThan(0),
+                        "The Standard floor proxy must receive a decal overlay after the switch.");
+                }
+
+                string path = Path.Combine(directory, "standard-shading-after-switch.png");
+                yield return CaptureSceneView(path);
+                if (cyanMagenta)
+                    AssertStandardProxyShowsTheDecalChecker(path, IsCyan, IsMagenta);
+                else
+                    AssertStandardProxyShowsTheDecalChecker(path, IsBlue, IsOrange);
+            }
+            finally
+            {
+                RadialGlobalRenderSystem.WarpEnabled = previousWarp;
+                SceneView restoreView = SceneViewTestHost.AcquireLastActive();
+                if (restoreView != null)
+                {
+                    OmniViewState restore = OmniViewStateRegistry.GetOrCreate(restoreView);
+                    restore.OverlayHidden = previousHidden;
+                    restore.ComparisonMode = previousComparison;
+                    restore.SceneViewMode = previousMode;
+                    restore.WarpCameraOverride = previousWarpCamera;
+                    restore.ExploreFromSceneView = previousExplore;
+                    restore.StandardDisplayMode = previousStandard;
+                    restore.RadialDisplayMode = previousRadial;
+                    restoreView.LookAtDirect(previousPivot, previousRotation, previousSize);
+                }
+
+                radialScope?.Dispose();
+                if (setup.Length > 0 && setup.Any(item => item.isLoaded && item.isActive))
+                    EditorSceneManager.RestoreSceneManagerSetup(setup);
+                else
+                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            }
+        }
+
+        private static readonly string[] DecalSceneAssets =
+        {
+            ScenePath,
+            "Assets/Omni/Development/Scenes/DecalOctaveDemo.unity",
+            "Assets/Omni/Development/Scenes/FloorUvDemo.unity",
+        };
+
+        /// <summary>撮影した画像に、Decalの市松（シアンとマゼンタ）が画面の縦横の両方向に変化して写っていることを確かめます。</summary>
+        private static void AssertStandardProxyShowsTheDecalChecker(
+            string path, Func<Color32, bool> isFirst, Func<Color32, bool> isSecond)
+        {
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            try
+            {
+                Assert.That(texture.LoadImage(File.ReadAllBytes(path)), Is.True);
+                Color32[] pixels = texture.GetPixels32();
+                int decalPixels = pixels.Count(pixel => isFirst(pixel) || isSecond(pixel));
+                Assert.That(decalPixels, Is.GreaterThan(2000),
+                    "The Standard proxy shows no decal pixels. Evidence: " + path);
+                int mixedRows = 0;
+                int mixedColumns = 0;
+                for (int y = 0; y < texture.height; y++)
+                {
+                    bool hasFirst = false;
+                    bool hasSecond = false;
+                    for (int x = 0; x < texture.width; x++)
+                    {
+                        Color32 pixel = pixels[y * texture.width + x];
+                        hasFirst |= isFirst(pixel);
+                        hasSecond |= isSecond(pixel);
+                    }
+
+                    if (hasFirst && hasSecond)
+                    {
+                        mixedRows++;
+                    }
+                }
+
+                for (int x = 0; x < texture.width; x++)
+                {
+                    bool hasFirst = false;
+                    bool hasSecond = false;
+                    for (int y = 0; y < texture.height; y++)
+                    {
+                        Color32 pixel = pixels[y * texture.width + x];
+                        hasFirst |= isFirst(pixel);
+                        hasSecond |= isSecond(pixel);
+                    }
+
+                    if (hasFirst && hasSecond)
+                    {
+                        mixedColumns++;
+                    }
+                }
+
+                Assert.That(mixedRows, Is.GreaterThan(5),
+                    "The checker must vary in both screen directions. Evidence: " + path);
+                Assert.That(mixedColumns, Is.GreaterThan(5),
+                    "The checker must vary in both screen directions. Evidence: " + path);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(texture);
             }
         }
 
@@ -514,6 +650,9 @@ namespace Omni.Editor.Manager.Tests
         // 床の赤（約 190, 15, 20）と緑を誤って数えないよう、2成分がともに明るく、残りの成分が小さいことを要求します。
         private static bool IsCyan(Color32 p) => p.g > 100 && p.b > 100 && p.r < .6f * Math.Min(p.g, p.b);
         private static bool IsMagenta(Color32 p) => p.r > 100 && p.b > 100 && p.g < .6f * Math.Min(p.r, p.b);
+        // Terminalの市松（青 0,50,200 とオレンジ 200,90,15）。床の赤・緑（190,15,20 / 70,190,40）と黄色の縁（210,170,30）は含めない。
+        private static bool IsBlue(Color32 p) => p.b > 140 && p.r < 60 && p.g < 110;
+        private static bool IsOrange(Color32 p) => p.r > 150 && p.g > 50 && p.g < 130 && p.b < 60;
         private static bool IsYellow(Color32 p) => p.r > 120 && p.g > 90 && p.b < p.g * .5f;
 
         [Serializable]

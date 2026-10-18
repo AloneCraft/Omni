@@ -404,6 +404,54 @@ namespace Omni.Verification.Tests
             }
         }
 
+        /// <summary>
+        /// Case選択欄の直下に「期待」が出て、Caseを替えると文面が替わること、粒子数スライダーはVFXのCaseだけで有効になることを固定します
+        /// （「何を検証しているか」が画面から分からず、粒子1個の点だけが写っていた）。
+        /// </summary>
+        [Test]
+        public void RuntimeController_ShowsTheExpectationAndTheParticleSlider()
+        {
+            var cameraObject = new GameObject("Regression expectation test camera");
+            var controllerObject = new GameObject("Regression expectation test controller");
+            try
+            {
+                OmniVerificationUiText.SetJapaneseForTests(true);
+                Camera camera = cameraObject.AddComponent<Camera>();
+                cameraObject.AddComponent<UniversalAdditionalCameraData>();
+                var controller = controllerObject.AddComponent<RenderingRegressionRuntimeController>();
+                controller.ConfigureCaptureCamera(camera);
+                var root = new VisualElement();
+                controller.BuildControlsForTesting(root);
+                SliderInt slider = root.Q<SliderInt>();
+                Assert.That(slider, Is.Not.Null, "粒子数のスライダー");
+                var caseField = root.Query<DropdownField>().ToList()[0];
+                int caseFieldIndex = root.IndexOf(caseField);
+                Assert.That(root[caseFieldIndex + 1], Is.TypeOf<Label>(), "期待の文はCase選択欄の直下");
+
+                Assert.That(controller.SelectCase("DEP-001"), Is.True);
+                string depthText = ((Label)root[caseFieldIndex + 1]).text;
+                Assert.That(depthText, Does.Contain(OmniVerificationUiText.CaseExpectation(
+                    RenderingRegressionDefaults.CreateCases().First(c => c.id == "DEP-001").expectation)));
+                Assert.That(slider.enabledSelf, Is.False, "粒子を使わないCaseでは粒子数を変えられない");
+
+                Assert.That(controller.SelectCase("VFX-001"), Is.True);
+                string vfxText = ((Label)root[caseFieldIndex + 1]).text;
+                Assert.That(vfxText, Is.Not.EqualTo(depthText), "Caseを替えると期待の文も替わる");
+                Assert.That(slider.enabledSelf, Is.True);
+                Assert.That(controller.SelectedCaseUsesParticles, Is.True);
+                Assert.That(controller.SelectedCaseExpectation, Is.Not.Empty);
+
+                OmniVerificationUiText.SetJapaneseForTests(false);
+                Assert.That(controller.SelectedCaseExpectation, Does.StartWith("A cloud of quads"));
+            }
+            finally
+            {
+                OmniVerificationUiText.SetJapaneseForTests(null);
+                Object.DestroyImmediate(controllerObject);
+                Object.DestroyImmediate(cameraObject);
+            }
+        }
+
         [Test]
         public void RuntimeScene_ConnectsUiEcsAndActualVfxAssets()
         {

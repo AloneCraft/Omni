@@ -415,6 +415,32 @@ namespace Omni.Editor.Manager.Tests
             finally { Object.DestroyImmediate(point); }
         }
 
+        /// <summary>
+        /// Rendererを持たず、大きさをINavigationBoundsSourceで宣言する対象（VGの惑星など）は、Fやダブルクリックで宣言した大きさに収める。
+        /// 宣言を読まないと直径0の点として扱われ、巨大な天体でも中心の内側へ入った（CosmicScaleの月、2026-10-18）。
+        /// </summary>
+        [Test]
+        public void DeclaredBoundsObject_IsFramedByItsDeclaredSize()
+        {
+            var planet = new GameObject("DeclaredBoundsOnlySelection");
+            try
+            {
+                planet.AddComponent<Omni.Logical.Transform>();
+                var bounds = planet.AddComponent<Omni.Logical.NavigationBounds>();
+                bounds.Center = Vector3.zero;
+                bounds.Size = new Vector3(3.5e6f, 3.5e6f, 3.5e6f);
+                Assert.That(Omni.Logical.SceneViewViewportController.TryResolveEditingEnvelope(
+                    new[] { planet }, out var focus, out var diameter), Is.True);
+                Assert.That(diameter > L("3.4e6"), Is.True, "宣言した大きさが直径になる（点にならない）");
+                Selection.objects = new Object[] { planet };
+                Assert.That(Omni.Logical.SceneViewViewportController.FocusSelection(view), Is.True);
+                Assert.That(Omni.Logical.Position3.TryDifference(Eye(), focus, out var offset), Is.True);
+                Assert.That(Omni.Logical.Vector3.TryLength(offset, out var distance), Is.True);
+                Assert.That(distance > L("1e6"), Is.True, "視点は天体の外（直径の程度離れた所）に置く");
+            }
+            finally { Object.DestroyImmediate(planet); }
+        }
+
         [Test]
         public void ProjectionPreviewAndDolly_AreLocalToTheView()
         {

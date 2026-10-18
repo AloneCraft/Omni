@@ -53,6 +53,7 @@ namespace Omni.Verification
         private string m_ContextReason = string.Empty;
         private bool m_CaptureInProgress;
         private int m_ConfiguredInstanceCount = 1;
+        private bool m_ParticleCountFromCase;
         private bool m_RendererSelected;
         private string m_RendererSelectionReason = string.Empty;
         private bool m_InstanceConfigurationSucceeded = true;
@@ -60,6 +61,8 @@ namespace Omni.Verification
         private RenderingRegressionMaskResolution m_Resolution;
         private Label m_StateLabel;
         private DropdownField m_CaseField;
+        private Label m_ExpectationLabel;
+        private SliderInt m_ParticleSlider;
         private DropdownField m_PresetField;
         private DropdownField m_ExecutionField;
         private DropdownField m_RendererField;
@@ -85,6 +88,29 @@ namespace Omni.Verification
         public string ExecutionContextReason => m_ContextReason;
         public bool IsCaptureInProgress => m_CaptureInProgress;
         public Camera CaptureCamera => captureCamera;
+
+        /// <summary>画面の粒子数スライダーの範囲です（bridge自体は1〜100,000を受ける）。</summary>
+        public const int ParticleCountMinimum = 1;
+        public const int ParticleCountMaximum = 1024;
+
+        /// <summary>選んでいるCaseの「こう見えるはず」（言語に合わせた表示文）。</summary>
+        public string SelectedCaseExpectation
+        {
+            get
+            {
+                RenderingRegressionCase item = m_Cases?.FirstOrDefault(c => c.id == selectedCaseId);
+                return item == null ? string.Empty : OmniVerificationUiText.CaseExpectation(item.expectation);
+            }
+        }
+
+        /// <summary>選んでいるCaseがVFX Graphの粒子を使う（粒子数を変えられる）か。</summary>
+        public bool SelectedCaseUsesParticles => UsesParticles(m_Cases?.FirstOrDefault(c => c.id == selectedCaseId));
+
+        public int ConfiguredParticleCount => m_ConfiguredInstanceCount;
+
+        private static bool UsesParticles(RenderingRegressionCase item) =>
+            item != null && item.fixtureId != null &&
+            item.fixtureId.StartsWith("VFX_", StringComparison.Ordinal);
 
         private void Awake()
         {
@@ -148,6 +174,19 @@ namespace Omni.Verification
 
             selectedCaseId = candidate.id;
             selectedPresetId = candidate.defaultPresetId;
+
+            // 粒子1個は数画素の点にしか見えないので、Caseごとの既定の粒子数にする（Suiteは直後に自分の件数で上書きする）。
+            if (UsesParticles(candidate))
+            {
+                ApplyParticleCount(candidate.defaultParticleCount);
+                m_ParticleCountFromCase = true;
+            }
+            else if (m_ParticleCountFromCase)
+            {
+                // 粒子のCaseで選んだ件数を、粒子を使わないCaseの結果に残さない。
+                ApplyParticleCount(1);
+                m_ParticleCountFromCase = false;
+            }
 
             ResetTimeline();
             ResolveExecutionContext();
@@ -231,10 +270,6 @@ namespace Omni.Verification
 
         public bool ConfigureInstanceCount(int instanceCount, out string reason)
         {
-            m_ConfiguredInstanceCount = instanceCount;
-            reason = string.Empty;
-            bool found = false;
-            bool succeeded = true;
             GameObject[] roots = executionPath switch
             {
                 RenderingRegressionExecutionPath.EcsOmniBrg => new[] { ecsFixtureRoot },
@@ -242,6 +277,36 @@ namespace Omni.Verification
                 RenderingRegressionExecutionPath.EcsVfxHybrid => new[] { vfxFixtureRoot },
                 _ => Array.Empty<GameObject>(),
             };
+            return ConfigureInstanceCountOn(roots, instanceCount, out reason);
+        }
+
+        /// <summary>
+        /// VFX fixtureの粒子数を、実行経路にかかわらず書きます（Caseを選んだ時とスライダー用）。
+        /// 反映にはVFXの再初期化が要るので、スライダーは続けて巻き戻します。
+        /// </summary>
+        public bool SetParticleCount(int count, out string reason)
+        {
+            int clamped = Mathf.Clamp(count, ParticleCountMinimum, ParticleCountMaximum);
+            bool succeeded = ConfigureInstanceCountOn(new[] { vfxFixtureRoot }, clamped, out reason);
+            m_ParticleSlider?.SetValueWithoutNotify(clamped);
+            return succeeded;
+        }
+
+        // VFX fixtureの無いSceneでは何も書かない（件数の記録と設定の成否を、受け手が無いことで汚さない）。
+        private void ApplyParticleCount(int count)
+        {
+            if (vfxFixtureRoot != null)
+            {
+                SetParticleCount(count, out _);
+            }
+        }
+
+        private bool ConfigureInstanceCountOn(GameObject[] roots, int instanceCount, out string reason)
+        {
+            m_ConfiguredInstanceCount = instanceCount;
+            reason = string.Empty;
+            bool found = false;
+            bool succeeded = true;
             foreach (GameObject root in roots)
             {
                 if (root == null) continue;
@@ -581,6 +646,7 @@ namespace Omni.Verification
                 caseId = selectedCaseId,
                 presetId = selectedPresetId,
                 fixtureId = selectedCase?.fixtureId ?? string.Empty,
+                expectation = selectedCase?.expectation ?? string.Empty,
                 trajectoryId = selectedCase?.trajectoryId ?? string.Empty,
                 comparison = selectedCase?.comparison ?? RenderingRegressionComparison.Depth,
                 comparisonName = (selectedCase?.comparison ?? RenderingRegressionComparison.Depth).ToString(),
@@ -890,6 +956,28 @@ namespace Omni.Verification
             content.Add(caseField);
             m_CaseField = caseField;
 
+            // 何を見ればよいかが画面から分かるように、Caseの期待を選択欄の直下に出す。
+            m_ExpectationLabel = new Label();
+            m_ExpectationLabel.style.whiteSpace = WhiteSpace.Normal;
+            m_ExpectationLabel.style.marginBottom = 4f;
+            content.Add(m_ExpectationLabel);
+
+            var particleSlider = new SliderInt(
+                OmniVerificationUiText.ParticleCountLabel, ParticleCountMinimum, ParticleCountMaximum)
+            {
+                showInputField = true,
+                value = Mathf.Clamp(m_ConfiguredInstanceCount, ParticleCountMinimum, ParticleCountMaximum),
+            };
+            particleSlider.RegisterValueChangedCallback(evt =>
+            {
+                SetParticleCount(evt.newValue, out _);
+                ResetTimeline();
+            });
+            OmniVerificationUiText.AttachHelp(particleSlider, OmniVerificationUiText.ParticleCountHelp);
+            content.Add(particleSlider);
+            m_ParticleSlider = particleSlider;
+            RefreshCaseDescription();
+
             var presetField = new DropdownField(
                 OmniVerificationUiText.PresetLabel, m_Presets.Select(item => item.id).ToList(),
                 Math.Max(0, m_Presets.ToList().FindIndex(item => item.id == selectedPresetId)));
@@ -993,11 +1081,36 @@ namespace Omni.Verification
         private void SyncUi()
         {
             m_CaseField?.SetValueWithoutNotify(selectedCaseId);
+            RefreshCaseDescription();
             m_PresetField?.SetValueWithoutNotify(selectedPresetId);
             m_ExecutionField?.SetValueWithoutNotify(executionPath.ToString());
             m_RendererField?.SetValueWithoutNotify(renderingMode.ToString());
             m_DiagnosticToggle?.SetValueWithoutNotify(diagnosticsEnabled);
             RefreshStateLabel();
+        }
+
+        /// <summary>期待文と粒子数スライダーを、選んでいるCaseに合わせます（粒子を使わないCaseでは粒子数を無効にする）。</summary>
+        private void RefreshCaseDescription()
+        {
+            if (m_ExpectationLabel != null)
+            {
+                string expectation = SelectedCaseExpectation;
+                m_ExpectationLabel.text = string.IsNullOrEmpty(expectation)
+                    ? string.Empty
+                    : OmniVerificationUiText.ExpectationLabel + ": " + expectation;
+                m_ExpectationLabel.style.display = string.IsNullOrEmpty(expectation)
+                    ? DisplayStyle.None : DisplayStyle.Flex;
+                m_ExpectationLabel.style.color = OmniVerificationUiText.HelpColor;
+                m_ExpectationLabel.style.fontSize = OmniVerificationUiText.HelpFontSize;
+            }
+
+            if (m_ParticleSlider != null)
+            {
+                bool particles = SelectedCaseUsesParticles;
+                m_ParticleSlider.SetEnabled(particles);
+                m_ParticleSlider.SetValueWithoutNotify(
+                    Mathf.Clamp(m_ConfiguredInstanceCount, ParticleCountMinimum, ParticleCountMaximum));
+            }
         }
 
         /// <summary>撮影Cameraが今使っているRendererです。表示の更新判定にだけ使います。</summary>

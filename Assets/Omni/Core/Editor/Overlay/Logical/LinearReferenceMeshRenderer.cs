@@ -6236,7 +6236,10 @@ namespace Omni.Logical
         }
 
         private static readonly List<DecalOverlaySource> s_FrameDecals = new();
-        private static readonly Dictionary<Material, bool> s_RadialDecalMaterialCache = new();
+        // Radial版Decal Graphか（IsGeneratedRadialDecalはGraphの中身をファイルから読むので記憶する）。
+        // キーはMaterialではなくShaderです。Managerの切替は同じMaterialのShaderを標準↔Radialで入れ替えるので、
+        // Materialで記憶すると、標準状態で「対象外」と記憶した結果が切替後も残り、変形前にDecalが出なくなります。
+        private static readonly Dictionary<Shader, bool> s_RadialDecalShaderCache = new();
         private static readonly Dictionary<GameObject, List<MeshRenderer>> s_DecalOverlays = new();
         private static readonly int s_DecalWorldToDecalId = Shader.PropertyToID("_OmniDecalMeshWorldToDecal");
         private static readonly int s_DecalUvScaleBiasId = Shader.PropertyToID("_OmniDecalMeshUvScaleBias");
@@ -6334,11 +6337,17 @@ namespace Omni.Logical
                     continue;
                 }
 
-                if (!s_RadialDecalMaterialCache.TryGetValue(material, out bool isRadialDecal))
+                Shader decalShader = material.shader;
+                if (decalShader == null)
+                {
+                    continue;
+                }
+
+                if (!s_RadialDecalShaderCache.TryGetValue(decalShader, out bool isRadialDecal))
                 {
                     isRadialDecal = Omni.Converter.RadialMaterialPreparationService
-                        .IsGeneratedRadialDecal(material.shader, out _);
-                    s_RadialDecalMaterialCache[material] = isRadialDecal;
+                        .IsGeneratedRadialDecal(decalShader, out _);
+                    s_RadialDecalShaderCache[decalShader] = isRadialDecal;
                 }
 
                 if (!isRadialDecal)
@@ -6779,7 +6788,7 @@ namespace Omni.Logical
 
             s_Proxies.Clear();
             s_DecalOverlays.Clear();
-            s_RadialDecalMaterialCache.Clear();
+            s_RadialDecalShaderCache.Clear();
             s_FrameDecals.Clear();
             s_FrameDecalsFrame = int.MinValue;
             s_ProxyRenderers.Clear();

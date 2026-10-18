@@ -44,6 +44,7 @@ Unity更新時はバージョン番号だけでこの互換ガードを無効化
 - Hierarchyのフォーカス対象は`GameObject`に限定せず、現在の`Selection.activeObject`を保持します。非GameObject選択は、実行時にも同じAdapterが対象を所有し、World／Entityを含む参照先が有効な場合だけ適用します。Scene Viewクリックで選択されたEntityは、Unity標準Hierarchyの同期を先に待ち、未同期時だけO(1)のEntity→HierarchyNode Adapterで行選択と表示位置を補います。Unity 6.6の内部Hierarchy handlerはEntity IDをWorld横断のキーに使うため、補完同期時にはそのノードのWorld番号も厳密に照合し、異なるWorldの同一IDには同期しません。ロックと検索フィルターは変更しません。
 - Overlayの表示／非表示と、設定元RadialCameraが通常使用中のカメラか明示指定した別カメラかは、F／Hierarchyのフォーカスサイクルを変更しません。Overlay非表示中はUnity標準表示へ戻っても、同じScene View内の`far → near → far`状態を維持します。
 - 親オブジェクトを選択した場合は、解決可能な子Rendererすべてのauthoring local BoundsをLogical空間で包み、そのBounds中心を`FocusPivot`、対角線を全直径として扱います。親Transform原点や最初の子だけを中心にしません。
+- Rendererを持たない対象（頂点を実行時に生成するVGの惑星など）は、`INavigationBoundsSource`（`NavigationBounds`、VGの`PlanetLayerSource`）で宣言したローカルBoundsを、Rendererと同じ8頂点の規則でLogical空間へ包みます（自己中心RadialのF・ダブルクリックは`TryResolveEditingEnvelope`、接近は`OmniApproachDriver`）。宣言が無い対象だけが直径0の点として扱われます。実行時には何も問い合わせず、Fやダブルクリックのときだけ読みます（CosmicScaleの月がダブルクリックで中心の内側へ入った件、2026-10-18。`OmniSmallScaleNavigationTests.DeclaredBoundsObject_IsFramedByItsDeclaredSize`）。
 - MeshRendererとTMPはMesh側のローカルBoundsを正本とします。MeshFilterを持たないLegacy `TextMesh`などは、`RadialRendererBoundsRegistry`が保持する適用前のsource `localBounds`を使用します。
 - Cameraごとの保守的な`renderer.bounds`およびRadial描画中に適用された一時`localBounds`は、編集ナビゲーションの距離計算へ使用しません。非有限Bounds、負のextents、解決不能なRenderPoseを持つ子は除外し、残りの有効な子でenvelopeを構築します。
 - 子メッシュ単体を選択した場合はその子だけをフレーミングします。いずれの経路でも選択対象とScene View回転を変更せず、余白と近距離／全体表示の切替は共通の`FrameSelection`契約へ委譲します。

@@ -139,6 +139,8 @@ namespace Omni.Verification
         public string caseId;
         public string presetId;
         public string fixtureId;
+        /// <summary>このCaseで何が見えれば合格か（英語。Panelは言語に合わせて表示する）。</summary>
+        public string expectation;
         public string trajectoryId;
         public RenderingRegressionComparison comparison;
         public string comparisonName;

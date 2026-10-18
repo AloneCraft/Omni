@@ -47,6 +47,71 @@ namespace Omni.Verification.Tests
         }
 
         [Test]
+        public void EveryCaseHasAnExpectationInBothLanguages()
+        {
+            var cases = RenderingRegressionDefaults.CreateCases();
+            OmniVerificationUiText.SetJapaneseForTests(true);
+            foreach (RenderingRegressionCase item in cases)
+            {
+                Assert.That(item.expectation, Is.Not.Null.And.Not.Empty, item.id + " has no expectation");
+                Assert.That(item.expectation, Does.EndWith("."), item.id);
+                string japanese = OmniVerificationUiText.CaseExpectation(item.expectation);
+                Assert.AreNotEqual(item.expectation, japanese, item.id + " has no Japanese expectation");
+                Assert.That(japanese, Does.EndWith("はず。"), item.id + ": 「〇〇が△△になるはず」の形");
+            }
+
+            OmniVerificationUiText.SetJapaneseForTests(false);
+            foreach (RenderingRegressionCase item in cases)
+            {
+                Assert.AreEqual(item.expectation, OmniVerificationUiText.CaseExpectation(item.expectation));
+            }
+
+            Assert.That(cases.Select(item => item.expectation).Distinct().Count(), Is.EqualTo(cases.Count),
+                "同じ期待文を別のCaseで使い回さない（Caseの違いが画面から分からなくなる）");
+        }
+
+        [Test]
+        public void CaseExpectationTableInTheDocMatchesTheCode()
+        {
+            string path = System.IO.Path.GetFullPath(System.IO.Path.Combine(
+                UnityEngine.Application.dataPath, "..", "Docs", "RenderingRegression.md"));
+            if (!System.IO.File.Exists(path))
+            {
+                Assert.Ignore("Docs/RenderingRegression.md is not in this project (distribution package).");
+            }
+
+            string doc = System.IO.File.ReadAllText(path, System.Text.Encoding.UTF8);
+            OmniVerificationUiText.SetJapaneseForTests(true);
+            foreach (RenderingRegressionCase item in RenderingRegressionDefaults.CreateCases())
+            {
+                string row = "| " + item.id + " | " + OmniVerificationUiText.CaseTitle(item.title) + " | " +
+                    OmniVerificationUiText.CaseExpectation(item.expectation) + " |";
+                Assert.That(doc, Does.Contain(row), item.id + " の行が Docs/RenderingRegression.md の「Case の期待」と食い違う");
+            }
+        }
+
+        [Test]
+        public void VfxCasesDefaultToMoreThanOneParticle()
+        {
+            // 粒子1個は0.05Dの数画素の点にしか見えず、期待の絵にならない。固定配置の2件（VFX-006/012）と、粒子を使わない非VFXは1のまま。
+            foreach (RenderingRegressionCase item in RenderingRegressionDefaults.CreateCases())
+            {
+                bool particles = item.fixtureId.StartsWith("VFX_");
+                bool fixedLayout = item.id is "VFX-006" or "VFX-012";
+                if (particles && !fixedLayout)
+                {
+                    Assert.That(item.defaultParticleCount, Is.GreaterThan(1), item.id);
+                    Assert.That(item.defaultParticleCount,
+                        Is.LessThanOrEqualTo(RenderingRegressionRuntimeController.ParticleCountMaximum), item.id);
+                }
+                else
+                {
+                    Assert.AreEqual(1, item.defaultParticleCount, item.id);
+                }
+            }
+        }
+
+        [Test]
         public void ReadableStyle_OverridesTheThemeTextColorAndSize()
         {
             var root = new VisualElement();

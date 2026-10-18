@@ -191,6 +191,120 @@ namespace Omni.Verification
             return english ?? string.Empty;
         }
 
+        // 「何が△△になるはず」。キーは RenderingRegressionDefaults の英語の期待文と同じ（変えたら両方を揃える）。
+        private static readonly Dictionary<string, string> s_CaseExpectations = new Dictionary<string, string>
+        {
+            ["The intersection line of the crossing surfaces should sit at the computed position, with no gaps or steps."] =
+                "交差する面の交線が、計算した位置にあり、途切れや段差が出ないはず。",
+            ["A huge triangle should keep its correct depth and outline, with no holes or flicker."] =
+                "巨大な三角形が、穴や点滅なしに、正しい深度と輪郭で描かれるはず。",
+            ["The same surface drawn with coarse and fine subdivision should have the same depth."] =
+                "同じ面を粗い分割と細かい分割で描いても、深度が一致するはず。",
+            ["A long thin primitive should keep its depth along its full length while the camera moves sideways."] =
+                "細長い形状が、カメラを横へ動かしても全長にわたって正しい深度のままのはず。",
+            ["Surfaces crossing the eye, near, far and linear/log boundaries should stay at the expected screen position without jumps."] =
+                "目・近・遠・線形/対数の境界をまたぐ面が、跳ばずに期待した画面位置に出るはず。",
+            ["The ceiling and beam shadows should stay stable, with no flicker or light leaks, while the camera and caster move."] =
+                "カメラと遮蔽物が動いても、天井と梁の影がちらつきや光漏れなく安定するはず。",
+            ["Directional, point and spot shadows should each fall on the receiver in the right place and shape."] =
+                "平行光・点光源・スポットの影が、それぞれ受け面の正しい位置と形に落ちるはず。",
+            ["The shadow should show no seam or shift where the receiver crosses a cascade boundary."] =
+                "受け面がカスケード境界をまたいでも、影に継ぎ目やずれが出ないはず。",
+            ["The decal color should appear only on surfaces inside the projector volume and follow it as it sweeps."] =
+                "Decalの色が、投影体積の内側の面にだけ出て、投影体積の動きに付いてくるはず。",
+            ["The decal normal should change the lighting of the surface inside the projector and match the reference normal."] =
+                "Decalの法線が、投影体積の内側の面の陰影を変え、基準の法線と一致するはず。",
+            ["The values set in the decal material should show on the surface inside the projector."] =
+                "Decalの材質に設定した値が、投影体積の内側の面に反映されるはず。",
+            ["The depth and normal buffers should have the same object positions and outlines as the color image."] =
+                "深度と法線のバッファが、色の画像と同じ物体の位置・輪郭になるはず。",
+            ["Ambient occlusion should darken only creases and contact areas, with no halos around objects."] =
+                "SSAOが、隅や接触部だけを暗くし、物体のまわりに輪が出ないはず。",
+            ["The motion vectors should show the rotation while it rotates and be zero while it is stopped."] =
+                "回転中はモーションベクトルが回転を示し、停止中はゼロになるはず。",
+            ["The motion vectors should show the movement while it translates and be zero while it is stopped."] =
+                "移動中はモーションベクトルが移動を示し、停止中はゼロになるはず。",
+            ["Camera motion and object motion should each produce their own motion vectors, and a still object seen from the moving camera should still have vectors."] =
+                "カメラの動きと物体の動きがそれぞれのモーションベクトルを作り、動くカメラから見た静止物にもベクトルが出るはず。",
+            ["Switching the compression mode at run time should not produce a one-frame false motion vector."] =
+                "実行中に圧縮のモードを切り替えても、その1コマだけの偽のモーションベクトルが出ないはず。",
+            ["The alpha-clipped edge should be at the same place in the color, depth, normal, shadow and motion passes."] =
+                "アルファクリップの縁が、色・深度・法線・影・モーションのどのパスでも同じ位置になるはず。",
+            ["Transparent layers should stay sorted by distance from the camera while the camera passes through them."] =
+                "カメラが半透明の層を通り抜けても、層がカメラからの距離順に並んだままのはず。",
+            ["The light should reach exactly its range and fade out smoothly, by the physical distance."] =
+                "ライトが物理的な距離で、範囲ちょうどまで届き、なめらかに消えるはず。",
+            ["The lighting on the rotated, non-uniformly scaled surface should keep correct normals and tangents."] =
+                "回転と不均一スケールをかけた面でも、法線と接線が正しいまま照明されるはず。",
+            ["The reference object should look the same (same size on screen, same shading) at all six scales."] =
+                "基準の物体が、6つのどのスケールでも同じ見た目（画面上の大きさと陰影）になるはず。",
+            ["Objects nearer than the logical near limit should be clipped, and the rest should stay in place with no jump at the limit."] =
+                "論理近距離より手前の物は切られ、それより奥は限界で跳ばずに同じ位置に留まるはず。",
+            ["The rotated, non-uniformly scaled child should stay at the right place relative to its parent."] =
+                "回転と不均一スケールをかけた子が、親に対して正しい位置に留まるはず。",
+            ["A cloud of quads should be drawn around the anchor, each facing the camera, and keep its shape while the camera orbits."] =
+                "アンカーのまわりに板の粒子の群れが、どれもカメラへ向いて描かれ、カメラを回しても形を保つはず。",
+            ["Mesh particles should be drawn as solid, correctly shaded meshes while the camera orbits."] =
+                "メッシュの粒子が、カメラを回しても中身の詰まった正しい陰影のメッシュとして描かれるはず。",
+            ["Each strip should be drawn as one continuous ribbon that follows the sweeping emitter."] =
+                "帯が、動く発生源に沿って途切れない1本のリボンとして描かれるはず。",
+            ["Particles with the Shader Graph output should show the graph look, not pink or missing output."] =
+                "Shader Graph出力の粒子が、ピンクや描画抜けではなく、Graphの見た目で描かれるはず。",
+            ["The lit side of the Lit mesh particles should follow the orbiting light, and they should cast shadows onto receivers."] =
+                "照明を受けるメッシュの粒子の明るい面が、回る光源に付いて動き、受け面があれば影を落とすはず。",
+            ["The soft particle should be about half transparent where it is half the fade distance in front of the surface (green over blue about half and half)."] =
+                "ソフトパーティクルが、受け面から薄める距離の半分だけ手前の所で、約半分の透明度（青の上の緑が半々）になるはず。",
+            ["Moving particles should show motion vectors while they move and none while they stop."] =
+                "動く粒子にはモーションベクトルが出て、止まると出なくなるはず。",
+            ["Rewinding should reproduce the same particles from the same seed, and reused slots should not show old particles."] =
+                "巻き戻すと同じseedから同じ粒子が再現され、再利用した枠に古い粒子が残らないはず。",
+            ["Local-space particles should move with the emitter, world-space ones should stay behind, and both should have the same size."] =
+                "ローカル空間の粒子は発生源と一緒に動き、ワールド空間の粒子は置き去りになり、大きさは同じになるはず。",
+            ["When the Logical anchor jumps, the particles should keep their layout, with no jump or stretch."] =
+                "論理アンカーが飛んでも、粒子の配置が保たれ、跳びや伸びが出ないはず。",
+            ["Particles that leave the screen and come back should reappear whole, in the right draw order."] =
+                "画面の外へ出て戻った粒子が、欠けずに正しい描画順で再び現れるはず。",
+            ["The decal particle should paint its color only on the sphere surface and follow the projector sweep."] =
+                "Decalの粒子が、球の表面にだけ色を載せ、投影の動きに付いてくるはず。",
+            ["The objects driven by ECS through Omni BRG should look the same as the GameObject version: same position, size and shading."] =
+                "ECSからOmni BRGで描いた物体が、GameObject版と同じ位置・大きさ・陰影になるはず。",
+            ["The VFX driven by ECS should reproduce the MonoBehaviour version: the same particles at the same step, with history reset only when the generation changes."] =
+                "ECSで動かしたVFXが、MonoBehaviour版と同じ粒子を同じコマで再現し、履歴は世代が変わったときだけ初期化されるはず。",
+            ["The standard camera and the Omni camera should each draw their own picture, with no state leaking between them."] =
+                "標準カメラとOmniカメラがそれぞれ自分の絵を描き、互いに状態が漏れないはず。",
+            ["The RenderTexture camera should capture a correct picture of the scene, the same as the main camera sees."] =
+                "RenderTextureのカメラが、主カメラから見えるのと同じ正しい絵を撮るはず。",
+            ["Drawing with camera A, then B, then A again should give the same picture for A both times."] =
+                "カメラA、B、Aの順に描いても、Aの絵が2回とも同じになるはず。",
+            ["Turning Scene View exploration on and off should not move objects or change how they look."] =
+                "Scene Viewの探索を入り切りしても、物体が動いたり見た目が変わったりしないはず。",
+            ["The external observer should show the same scene from the observer position."] =
+                "外部の観察者が、観察者の位置から同じSceneを映すはず。",
+            ["Clicking an object with real OS input should select that object and draw its gizmo on it."] =
+                "OSの実入力で物体をクリックすると、その物体が選択され、ギズモがその上に出るはず。",
+            ["Each Scene View should keep its own state while you switch among them."] =
+                "複数のScene Viewを切り替えても、それぞれの状態が保たれるはず。",
+        };
+
+        /// <summary>ケースの期待（「〇〇が△△になるはず」）を、実行環境の言語にして返します（対応が無ければ原文）。</summary>
+        internal static string CaseExpectation(string english)
+        {
+            if (Japanese && english != null && s_CaseExpectations.TryGetValue(english, out string japanese))
+            {
+                return japanese;
+            }
+
+            return english ?? string.Empty;
+        }
+
+        internal static string ExpectationLabel => Tr("Expected", "期待");
+
+        internal static string ParticleCountLabel => Tr("Particles", "粒子数");
+
+        internal static string ParticleCountHelp =>
+            Tr("Number of VFX particles. One particle is only a few pixels; the default differs per case so the expectation is visible.",
+                "VFXの粒子の数です。1個では数画素の点にしか見えません。ケースごとの既定値は、期待が見える数にしてあります。");
+
         // ── Scene共通の操作パネル ────────────────────────────────────
 
         internal static string RadialHelp =>

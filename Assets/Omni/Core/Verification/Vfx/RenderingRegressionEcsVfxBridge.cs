@@ -96,6 +96,8 @@ namespace Omni.Verification.Vfx
             reason = applied
                 ? string.Empty
                 : "The selected VFX Graph exposes no ParticleCount/Capacity/SpawnCount property.";
+            // 粒子数は1回のBurstで決まるので、変えたら次のUpdateで作り直す（作り直さないと前の件数の粒子が残る）。
+            m_PreviousCaseId = string.Empty;
             return applied;
         }
 
@@ -244,8 +246,19 @@ namespace Omni.Verification.Vfx
                 logical.LocalScale = new Omni.Logical.Vector3(
                     presentationScale, presentationScale, presentationScale);
                 logical.SyncUnityTransform();
-                SetFloatIfPresent(effect, "EmitterRange", 1f);
-                SetFloatIfPresent(effect, "ParticleSize", 1f);
+                // 受け面つきのDecal・soft particleは、Graph内の相対寸法が検証の対象なので1のまま。
+                bool graphScaled =
+                    string.Equals(effect.gameObject.name, "VFX_LitDecal", StringComparison.Ordinal) ||
+                    string.Equals(effect.gameObject.name,
+                        RenderingRegressionSoftParticleFixture.FixtureName, StringComparison.Ordinal);
+                float layoutRange = 1f;
+                float layoutSize = 1f;
+                if (!graphScaled)
+                {
+                    CalculateReadableParticleLayout(m_ConfiguredInstanceCount, out layoutRange, out layoutSize);
+                }
+                SetFloatIfPresent(effect, "EmitterRange", layoutRange);
+                SetFloatIfPresent(effect, "ParticleSize", layoutSize);
                 // soft particleの薄める距離は世界単位なので、Effectの縮尺を掛けてGraph単位にそろえます。
                 if (presentationScale.TryToFloat(out float scale))
                 {
@@ -253,6 +266,23 @@ namespace Omni.Verification.Vfx
                         scale * RenderingRegressionSoftParticleFixture.FadeDistance);
                 }
             }
+        }
+
+        /// <summary>
+        /// 粒子の大きさと発生範囲（Graph単位。Effectの縮尺0.05Dを掛けた長さになる）。
+        /// 1個（Suiteの基準）は従来どおり大きさ1・範囲1の点で、2個以上は、カメラ16D先でも画素で見分けられる大きさ（0.4D）と、
+        /// 重なりすぎない広がり（立方根に比例）にする。1個の点は「何が見えるはず」を確かめられないので、既定は2個以上（Case別）。
+        /// </summary>
+        internal static void CalculateReadableParticleLayout(int count, out float emitterRange, out float particleSize)
+        {
+            if (count <= 1)
+            {
+                emitterRange = 1f;
+                particleSize = 1f;
+                return;
+            }
+            particleSize = 8f;
+            emitterRange = 8f * Mathf.Max(1.5f, Mathf.Pow(count, 1f / 3f));
         }
 
         private static void SetFloatIfPresent(VisualEffect effect, string name, float value)

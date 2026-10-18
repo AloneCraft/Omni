@@ -142,6 +142,10 @@ namespace Omni.Verification
     {
         public string id;
         public string title;
+        /// <summary>このCaseで何が見えれば合格か（「〇〇が△△になるはず」。英語。表示は <c>OmniVerificationUiText.CaseExpectation</c> が言語に合わせる）。</summary>
+        public string expectation;
+        /// <summary>このCaseを選んだときのVFX粒子数の既定値です。VFX以外は1（粒子数を使わない）。</summary>
+        public int defaultParticleCount = 1;
         public string family;
         public string defaultPresetId;
         public string fixtureId;
@@ -480,6 +484,8 @@ namespace Omni.Verification
                 {
                     id = family + "-" + index.ToString("000"),
                     title = GetTitle(family, index),
+                    expectation = GetExpectation(family, index),
+                    defaultParticleCount = GetDefaultParticleCount(family, index),
                     family = family,
                     defaultPresetId = family == "SCL" && index == 1 ? "P-NANO" : "P-STD",
                     fixtureId = GetFixture(family, index),
@@ -535,6 +541,100 @@ namespace Omni.Verification
                 "Selection/Picking/Gizmo", "Multiple Scene Views"),
             _ => family + " rendering regression " + index,
         };
+
+        /// <summary>
+        /// Caseの期待（画面でこう見えれば合格）。<see cref="GetTitle"/> と同じ並びで、日本語は
+        /// <c>OmniVerificationUiText</c> の同じ英語文をキーに持つ。英語文を変えたら日本語も揃える（テストが検出する）。
+        /// </summary>
+        private static string GetExpectation(string family, int index) => family switch
+        {
+            "DEP" => Pick(index,
+                "The intersection line of the crossing surfaces should sit at the computed position, with no gaps or steps.",
+                "A huge triangle should keep its correct depth and outline, with no holes or flicker.",
+                "The same surface drawn with coarse and fine subdivision should have the same depth.",
+                "A long thin primitive should keep its depth along its full length while the camera moves sideways.",
+                "Surfaces crossing the eye, near, far and linear/log boundaries should stay at the expected screen position without jumps."),
+            "SHD" => Pick(index,
+                "The ceiling and beam shadows should stay stable, with no flicker or light leaks, while the camera and caster move.",
+                "Directional, point and spot shadows should each fall on the receiver in the right place and shape.",
+                "The shadow should show no seam or shift where the receiver crosses a cascade boundary."),
+            "DEC" => Pick(index,
+                "The decal color should appear only on surfaces inside the projector volume and follow it as it sweeps.",
+                "The decal normal should change the lighting of the surface inside the projector and match the reference normal.",
+                "The values set in the decal material should show on the surface inside the projector."),
+            "BUF" => Pick(index,
+                "The depth and normal buffers should have the same object positions and outlines as the color image.",
+                "Ambient occlusion should darken only creases and contact areas, with no halos around objects."),
+            "MOT" => Pick(index,
+                "The motion vectors should show the rotation while it rotates and be zero while it is stopped.",
+                "The motion vectors should show the movement while it translates and be zero while it is stopped.",
+                "Camera motion and object motion should each produce their own motion vectors, and a still object seen from the moving camera should still have vectors.",
+                "Switching the compression mode at run time should not produce a one-frame false motion vector."),
+            "ALP" => Pick(index,
+                "The alpha-clipped edge should be at the same place in the color, depth, normal, shadow and motion passes.",
+                "Transparent layers should stay sorted by distance from the camera while the camera passes through them."),
+            _ => GetExpectationPart2(family, index),
+        };
+
+        private static string GetExpectationPart2(string family, int index) => family switch
+        {
+            "LIT" => Pick(index,
+                "The light should reach exactly its range and fade out smoothly, by the physical distance.",
+                "The lighting on the rotated, non-uniformly scaled surface should keep correct normals and tangents."),
+            "SCL" => Pick(index,
+                "The reference object should look the same (same size on screen, same shading) at all six scales.",
+                "Objects nearer than the logical near limit should be clipped, and the rest should stay in place with no jump at the limit.",
+                "The rotated, non-uniformly scaled child should stay at the right place relative to its parent."),
+            "VFX" => Pick(index,
+                "A cloud of quads should be drawn around the anchor, each facing the camera, and keep its shape while the camera orbits.",
+                "Mesh particles should be drawn as solid, correctly shaded meshes while the camera orbits.",
+                "Each strip should be drawn as one continuous ribbon that follows the sweeping emitter.",
+                "Particles with the Shader Graph output should show the graph look, not pink or missing output.",
+                "The lit side of the Lit mesh particles should follow the orbiting light, and they should cast shadows onto receivers.",
+                "The soft particle should be about half transparent where it is half the fade distance in front of the surface (green over blue about half and half).",
+                "Moving particles should show motion vectors while they move and none while they stop.",
+                "Rewinding should reproduce the same particles from the same seed, and reused slots should not show old particles.",
+                "Local-space particles should move with the emitter, world-space ones should stay behind, and both should have the same size.",
+                "When the Logical anchor jumps, the particles should keep their layout, with no jump or stretch.",
+                "Particles that leave the screen and come back should reappear whole, in the right draw order.",
+                "The decal particle should paint its color only on the sphere surface and follow the projector sweep."),
+            _ => GetExpectationPart3(family, index),
+        };
+
+        private static string GetExpectationPart3(string family, int index) => family switch
+        {
+            "ECS" => Pick(index,
+                "The objects driven by ECS through Omni BRG should look the same as the GameObject version: same position, size and shading.",
+                "The VFX driven by ECS should reproduce the MonoBehaviour version: the same particles at the same step, with history reset only when the generation changes."),
+            "CAM" => Pick(index,
+                "The standard camera and the Omni camera should each draw their own picture, with no state leaking between them.",
+                "The RenderTexture camera should capture a correct picture of the scene, the same as the main camera sees.",
+                "Drawing with camera A, then B, then A again should give the same picture for A both times."),
+            "ED" => Pick(index,
+                "Turning Scene View exploration on and off should not move objects or change how they look.",
+                "The external observer should show the same scene from the observer position.",
+                "Clicking an object with real OS input should select that object and draw its gizmo on it.",
+                "Each Scene View should keep its own state while you switch among them."),
+            _ => string.Empty,
+        };
+
+        /// <summary>
+        /// VFXのCaseを選んだときの粒子数の既定値です。1個だと0.05Dの点にしか見えず、期待の絵になりません。
+        /// 板・メッシュ・帯・影など、Caseの期待が「粒子の集まり」の形で見える最小の数にします。
+        /// </summary>
+        private static int GetDefaultParticleCount(string family, int index)
+        {
+            // ECS-002はVFX_Quadを使う（ECS-001のECS件数は粒子数ではない）。
+            if (family == "ECS") return index == 2 ? 32 : 1;
+            if (family != "VFX") return 1;
+            return index switch
+            {
+                3 => 4,   // 帯は1本が ParticleCount×16 粒子。
+                6 or 12 => 1, // 固定配置の受け面つき fixture。
+                5 or 9 or 10 => 16,
+                _ => 32,
+            };
+        }
 
         private static string Pick(int index, params string[] values) =>
             index > 0 && index <= values.Length ? values[index - 1] : "Unknown case";
