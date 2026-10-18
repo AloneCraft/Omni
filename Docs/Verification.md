@@ -200,7 +200,7 @@ BRG所有Rendererを独立のID／DepthOnly passで測る場合、元Rendererの
 
 ### VG・VirtualObjectのゲート
 
-`run-virtual-object-tests`（`Omni.VirtualObject.Tests`。VO層の表現の契約）と `run-virtual-geometry-tests`（`Omni.Development.VirtualGeometry.Tests` 全体。VO層、Cellの選択・座標、月の接触・平面の精度シーンの配置と画像測定）。精度シーンのPlay確認は `precision-check:moon` / `precision-check:plane`（結果は `TestResults/VirtualGeometry/PrecisionScenes/<名前>/result.txt` と撮影PNG。Play開始でドメインを再読み込みしない設定でも、再読み込みする設定でも動く）。`precision-check:moon-play` / `plane-play` はPlayのまま残し、`precision-check:state` がHUDのボタンの画面位置を返すので、OS実入力の確認に使う。手順と結果は `Assets/Omni/Development/VirtualGeometry/README.md`。
+`run-virtual-object-tests`（`Omni.VirtualObject.Tests`。VO層の表現の契約）と `run-virtual-geometry-tests`（`Omni.Development.VirtualGeometry.Tests` 全体。VO層、Cellの選択・座標、月の接触・平面の精度シーンの配置と画像測定）。精度シーンのPlay確認は `precision-check:moon` / `precision-check:plane` / `precision-check:vo`（VirtualObjectLadder。7つのステーションの距離掃引・準備待ち・Fail Closed・ヒステリシス・画角・VG床・Scriptの開始終了を判定）（結果は `TestResults/VirtualGeometry/PrecisionScenes/<名前>/result.txt` と撮影PNG。Play開始でドメインを再読み込みしない設定でも、再読み込みする設定でも動く）。`precision-check:moon-play` / `plane-play` / `vo-play` はPlayのまま残し、`precision-check:state` がHUDのボタンの画面位置を返すので、OS実入力の確認に使う。手順と結果は `Assets/Omni/Development/VirtualGeometry/README.md`。
 
 ### 外部編集とStandard URP Module
 

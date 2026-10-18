@@ -92,6 +92,20 @@ VO は、Logical 精度の位置と大きさを持ち、**画面上の大きさ�
 - ヒステリシスは `VirtualObjectSelector` の（段の閾値 × h で上がり、÷ h で下がる）に統一する。移民船（`AsteriaColonyShip`）・スウォーム・中継は従来の個別の実装のままで、まだこの層へ移していない（挙動を変えないため）。
 - **R1（VG の地形）の接続（2026-10-18 実装。契約テストは `run-virtual-object-tests` 41/41 合格）**: `VgCellRepresentation`（`Runtime/VirtualObject/`）が、対象が持つ `PlanetCellKey` の列を `IPlanetCellResidency`（`PlanetLayerSource` が実装）で引く。`IsReady` = 必要な Cell がすべて常駐、`Prepare` = 欠けた Cell の生成を要求、`Show`／`Hide` は何も作らない（VG が自分で描く）。描いている間は `OnFrame`（`IVirtualRepresentationFrame`）で Touch して退避させない。VG の既存の地形（EarthToMoon・CosmicScale）には触れていない。
 
+## VirtualObjectLadder（VO 層の検証 Scene、2026-10-18）
+
+場所は `Assets/Omni/Development/VirtualGeometry/Demo/VirtualObjectLadder.unity`（生成は `VirtualObjectLadderSceneBuilder`、デモは `VirtualObjectLadderDemo`、配置と色の判定は `VirtualObjectLadderLayout`）。7 つのステーション（GameObject、VFX、ProceduralMesh、Script、VgCell、Fail Closed、ヒステリシス）を、上がる画素 40 / 160 / 480・ヒステリシス ×1.25 の同じ選択器で動かし、不変条件を画面と数値で通しで見る。
+
+- 画素基準: 距離の掃引（遠 150 m → 近 2.5 m → 遠）で、全ステーションの段が `0→1→2→3→2→1→0`（上りは非減少、下りは非増加、遷移は上り 3 回・下り 3 回）。画角 50° と 30° で、上がる距離は 11.6 m と 19.3 m に変わるが、同じ画素で段が替わる。
+- 描く表現は常に 1 つ（段 ≥ 1）または 0（段 0）。全フレーム（1,268 フレーム）で違反 0。段の色の画素が、画面中央の切り出しに実際に出ていることを、段 0 では出ていないことも含めて確認する（色相で判定。撮影の色空間に左右されない）。
+- 準備待ち: GameObject の生成を 90 フレーム遅らせても、その間は段 1 を描き続け（90 フレーム）、準備が済むと段 2 へ上がる。
+- Fail Closed: 段 2 の Show を失敗させると段 1 のまま（画像でも段 1 の色）、`LastFailure` に理由が残り、解除すると次の Tick で段 2 へ上がる。
+- ヒステリシス: 画素を境（40）の ±15% で揺らしても、段の遷移は 0 回（ヒステリシス無しなら理想の段が 23 回行き来する）。
+- VgCell: 段の上がりが Cell の準備（深さ 1・3・5 の鎖）を待つ。描くのは VG 自身で、VO の Show / Hide は描画を切り替えない（`VgCellRepresentation` の契約どおり）。
+- Script: 開始と終了の回数が合う。
+
+注意（実測した落とし穴）: ① 実行時に作る表現（保存されない材質・Mesh）は、`DontSaveInEditor` の階層に置かないと、Scene BRG の Play 準備が「Scene Material is not a persistent asset」で中止する。② 新しく Show した実行時の Renderer は、描かれるまで 0.25 秒ほどかかる回がある（確認は最大 2 回の撮り直しで合格）。③ 材質の色が VG の床の緑と同じ色相だと画像の判定が段 2 に誤る。段の色は、背景（黒）・床（緑）・VFX（白）と色相が離れた青・紫・橙にした。
+
 ## リングの詳細（2026-10-16、試験）
 
 リングの基材（1° 区間、324 三角形の中実の角柱）は、シェーダーが弦材・節・標識灯を模様で描いているだけで、近づいても平らなまま。これに、実際に立ち上がった部材を **トラスの区切り 1 つ（約 4 km、節の間隔）単位**で足す。

@@ -19,7 +19,7 @@ namespace VirtualGeometry.Omni.Editor{
     /// 撮影は実際の URP の StandardRequest（<see cref="PrecisionCapture"/>）。画像ごとに「対象が実際に描かれているか」の画素数を数えて残す
     /// （背景だけの画像を比較の証拠にしない）。
     /// </summary>
-    public static class PrecisionSceneChecks{
+    public static partial class PrecisionSceneChecks{
         public const string Results="TestResults/VirtualGeometry/PrecisionScenes";
         private const string RequestKey="PrecisionSceneChecks.Request";
         private const double TimeoutSeconds=1800;
@@ -42,21 +42,23 @@ namespace VirtualGeometry.Omni.Editor{
                 }
                 MoonContactSceneBuilder.BuildScene();
                 PlanePrecisionSceneBuilder.BuildScene();
-                return "built "+MoonContactSceneBuilder.ScenePath+" and "+PlanePrecisionSceneBuilder.ScenePath;
+                VirtualObjectLadderSceneBuilder.BuildScene();
+                return "built "+MoonContactSceneBuilder.ScenePath+", "+PlanePrecisionSceneBuilder.ScenePath+" and "+VirtualObjectLadderSceneBuilder.ScenePath;
             }
             bool playOnly=request.EndsWith("-play",StringComparison.Ordinal);
             if(playOnly){request=request.Substring(0,request.Length-"-play".Length);}
-            if(request!="moon"&&request!="plane"&&request!="plane-far"&&request!="plane-scale"&&request!="plane-center"){return "unknown request: "+request+" (moon | plane | plane-far | plane-scale | moon-play | plane-play | state)";}
+            if(request!="moon"&&request!="plane"&&request!="plane-far"&&request!="plane-scale"&&request!="plane-center"&&request!="vo"){return "unknown request: "+request+" (moon | plane | plane-far | plane-scale | vo | moon-play | plane-play | vo-play | state)";}
             if(EditorApplication.isPlayingOrWillChangePlaymode){return "Play Mode 中は始められません。";}
             for(int i=0;i<UnityEngine.SceneManagement.SceneManager.sceneCount;i++){
                 UnityEngine.SceneManagement.Scene loaded=UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
                 if(loaded.isDirty){return "保存していない Scene があります: "+loaded.name;}
             }
             bool isMoon=request=="moon";
-            string scenePath=isMoon?MoonContactSceneBuilder.ScenePath:PlanePrecisionSceneBuilder.ScenePath;
+            bool isLadder=request=="vo";
+            string scenePath=isLadder?VirtualObjectLadderSceneBuilder.ScenePath:isMoon?MoonContactSceneBuilder.ScenePath:PlanePrecisionSceneBuilder.ScenePath;
             ScaleComparisonPipeline.Ensure();
             if(AssetDatabase.LoadAssetAtPath<SceneAsset>(scenePath)==null){
-                if(isMoon){MoonContactSceneBuilder.BuildScene();}else{PlanePrecisionSceneBuilder.BuildScene();}
+                if(isLadder){VirtualObjectLadderSceneBuilder.BuildScene();}else if(isMoon){MoonContactSceneBuilder.BuildScene();}else{PlanePrecisionSceneBuilder.BuildScene();}
             }
             EditorSceneManager.OpenScene(scenePath,OpenSceneMode.Single);
             if(playOnly){
@@ -89,6 +91,12 @@ namespace VirtualGeometry.Omni.Editor{
                     .Append(" viewDistance=").Append(moon.ViewDistance.ToString("R",CultureInfo.InvariantCulture)).Append('\n');
                 AppendHud(text,moon.Hud,MoonContactDemo.ButtonNames);
             }
+            var ladder=UnityEngine.Object.FindAnyObjectByType<VirtualObjectLadderDemo>();
+            if(ladder!=null){
+                text.Append("scene=vo initialized=").Append(ladder.IsInitialized).Append(" focus=").Append(ladder.Focus).Append(" distance=").Append(ladder.Distance.ToString("R",CultureInfo.InvariantCulture))
+                    .Append(" fov=").Append(ladder.FovDegrees.ToString("R",CultureInfo.InvariantCulture)).Append(" auto=").Append(ladder.AutoRun).Append(" slow=").Append(ladder.SlowPrepare).Append(" failure=").Append(ladder.FailureActive).Append('\n');
+                AppendHud(text,ladder.Hud,VirtualObjectLadderLayout.ButtonNames);
+            }
             var plane=UnityEngine.Object.FindAnyObjectByType<PlanePrecisionDemo>();
             if(plane!=null){
                 text.Append("scene=plane side=").Append(plane.Side).Append(" ballX=").Append(plane.BallX.ToString("R",CultureInfo.InvariantCulture)).Append(" embedUnits=").Append(plane.EmbedUnits).Append('\n');
@@ -118,8 +126,21 @@ namespace VirtualGeometry.Omni.Editor{
             report=new StringBuilder();
             failed=false;
             started=EditorApplication.timeSinceStartup;
-            routine=request=="moon"?MoonRoutine():PlaneRoutine(request);
+            routine=Flatten(request=="vo"?LadderRoutine():request=="moon"?MoonRoutine():PlaneRoutine(request));
             EditorApplication.update+=Tick;
+        }
+
+        // 手順の中の `yield return Wait(...)` のように、IEnumerator を yield したら、その中身を最後まで進めてから続ける
+        // （Tick は最上位の MoveNext しか呼ばないので、入れ子を展開しないと待ちが 1 フレームで終わる）。
+        private static IEnumerator Flatten(IEnumerator root){
+            var stack=new Stack<IEnumerator>();
+            stack.Push(root);
+            while(stack.Count>0){
+                IEnumerator top=stack.Peek();
+                if(!top.MoveNext()){stack.Pop();continue;}
+                if(top.Current is IEnumerator inner){stack.Push(inner);continue;}
+                yield return null;
+            }
         }
 
         private static void Tick(){
@@ -162,7 +183,7 @@ namespace VirtualGeometry.Omni.Editor{
 
         /// <summary>画像の色の分類（背景、赤い線、緑、青、灰）の画素数。対象が描かれているかの証拠。</summary>
         public struct ImageCounts{
-            public int Total,Dark,Red,Green,Blue,Grey,White;
+            public int Total,Dark,Red,Green,Blue,Grey,White,CenterLit;
         }
 
         public static ImageCounts Count(Color32[] pixels){
@@ -175,11 +196,16 @@ namespace VirtualGeometry.Omni.Editor{
                 if(c.g>c.r+15&&c.g>=c.b){counts.Green++;continue;}
                 if(c.b>c.r+20&&c.b>c.g){counts.Blue++;}
             }
+            // 画面中央（1280×720 の 240×240）の、暗くない画素の数。ボールは中央を覆うので、光と反対側（暗い側）を向いていて赤が出ない回でも、描かれていることが分かる。
+            counts.CenterLit=0;
+            if(pixels.Length==1280*720){
+                for(int y=240;y<480;y++){for(int x=520;x<760;x++){Color32 c=pixels[y*1280+x];if(Math.Max(c.r,Math.Max(c.g,c.b))>=40){counts.CenterLit++;}}}
+            }
             return counts;
         }
 
         private static string Describe(ImageCounts counts){
-            return "dark="+counts.Dark+" red="+counts.Red+" green="+counts.Green+" blue="+counts.Blue+" grey="+counts.Grey+" white="+counts.White+" total="+counts.Total;
+            return "dark="+counts.Dark+" red="+counts.Red+" green="+counts.Green+" blue="+counts.Blue+" grey="+counts.Grey+" white="+counts.White+" centerLit="+counts.CenterLit+" total="+counts.Total;
         }
 
         private static Texture2D Shoot(Camera camera,int width,int height,string file){
@@ -223,7 +249,7 @@ namespace VirtualGeometry.Omni.Editor{
                         +" ballToFirst_mm="+F(report.BallToFirstSurface*1000)+" ballToSecond_mm="+F(report.BallToSecondSurface*1000));
                     Line("VG "+label,"A drawn="+demo.VgA.LastDrawnCells+" notReady="+demo.VgA.LastNotReadyCells+" used="+demo.VgA.UsedSlots+" | B drawn="+demo.VgB.LastDrawnCells+" notReady="+demo.VgB.LastNotReadyCells+" used="+demo.VgB.UsedSlots);
                     Check(label+" not black",counts.Dark<counts.Total*0.97,"dark fraction "+F((double)counts.Dark/counts.Total,"0.000"));
-                    if(distance<=1){Check(label+" ball drawn",counts.Red>=30,"red="+counts.Red);}
+                    if(distance<=1){Check(label+" ball drawn (centre not dark)",counts.CenterLit>=10000,"centerLit="+counts.CenterLit+" red="+counts.Red);}
                     Check(label+" gap ~ 0 (<1 µm)",Math.Abs(report.GapMeters)<1e-6,"gap_mm="+F(report.GapMeters*1000));
                 }
             }
