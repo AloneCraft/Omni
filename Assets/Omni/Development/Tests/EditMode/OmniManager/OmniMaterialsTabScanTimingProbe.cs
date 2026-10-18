@@ -42,6 +42,30 @@ namespace Omni.Editor.Manager.Tests
             Assert.Pass();
         }
 
+        /// <summary>
+        /// シェーダー生成の CPU 時間: 対象全部の読み込み、パッチ（<c>PatchText</c>）、全体の作り直し（GenerateAll）を別々に計ります。
+        /// パッチが全体の何割かで、並列化で縮められる上限が決まります。
+        /// </summary>
+        [Test]
+        public void ShaderGeneration_StageTimings()
+        {
+            System.Collections.Generic.List<string> targets = Omni.Editor.Manager.OmniSrpShaderBatchGenerator.CollectTargets(out _);
+            UnityEngine.Debug.Log("[OmniTabTiming] generation targets: " + targets.Count);
+            var texts = new System.Collections.Generic.List<string>();
+            double read = Time("read all sources", () =>
+            {
+                foreach (string path in targets)
+                    texts.Add(System.IO.File.ReadAllText(Omni.Converter.UnityAssetPathResolver.GetFullPath(path)));
+            });
+            double patch = Time("PatchText x" + targets.Count + " (serial)", () =>
+            {
+                for (int i = 0; i < targets.Count; i++)
+                    Omni.Editor.Manager.OmniShaderGenerator.PatchText(texts[i], targets[i]);
+            });
+            double all = Time("GenerateAll (all up to date)", () => Omni.Editor.Manager.OmniSrpShaderBatchGenerator.GenerateAll());
+            UnityEngine.Debug.Log("[OmniTabTiming] patch share of GenerateAll: " + (patch / System.Math.Max(1.0, all)).ToString("P0") + " (read " + read.ToString("F0") + " ms)");
+        }
+
         private static void Measure(string scenePath)
         {
             for (int pass = 1; pass <= 2; pass++)

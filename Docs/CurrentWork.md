@@ -18,6 +18,11 @@
 - `OmniVersionSupport` は Unity の系統（`6000.6`）だけを見るので、パッチ版の変更で判定は変わらない。
 - 6.6.4 での観測を書いた下の節（2026-10-09）は、その時点の記録として残す。
 
+## Manager の速度と並列化の判断（2026-10-18）
+
+- Materials タブ: ロード済み Scene 範囲の `Refresh` は CosmicScale（61 Material）で 61〜86 ms で、遅さの原因ではない。プロジェクト全体の走査（`ScanWritableProjectAssets`）が 0.9〜1.4 秒で、タブを切り替えるたびに `OnEnable` から同期で走っていた。一覧は Scene・Project・Hierarchy の変更の通知と更新ボタンで更新されるので、タブは初めて表示するときだけ走査するようにした（Materials と Shaders）。計測は `OmniMaterialsTabScanTimingProbe`（Explicit）。
+- シェーダー生成の並列化は見送る: URP の対象 61 本で、パッチ（`PatchText`）は直列 905 ms、`GenerateAll`（全て最新）は 4.0 秒で、パッチは 22%。並列化で縮むのは最大でその分で、残りはメインスレッド側の検証・比較・インポート。支配的でないので、複雑さに見合わない。コストの内訳の残り（約 3 秒）が必要になったら、そこを測ってから決める。
+
 ## Unity 6000.6.4f1 への更新（2026-10-09）
 
 6000.6.0f1 から 6000.6.4f1 へ上げた（URP・Core・ShaderGraph・VFX は版の文字列が 17.6.0 のままで、中身は 6.6.3 と 6.6.4 で変わる。パッケージの更新は Splines 2.9.1、App UI 2.1.13、Searcher 4.9.5）。6.6.4 固有の退行は見つかっていない。
