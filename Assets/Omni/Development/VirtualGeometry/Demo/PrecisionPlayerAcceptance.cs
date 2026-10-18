@@ -230,10 +230,12 @@ namespace VirtualGeometry.Omni{
                     for(int i=0;i<10;i++){yield return null;}
                     PlanePixelMeter.Result? measured=SyncReadbackAvailable?demo.MeasureNow():(PlanePixelMeter.Result?)null;
                     if(!measured.HasValue){
-                        Counts farView=default;yield return this.ShootInto(camera,"far_"+side+"_"+far.ToString("0"),c=>farView=c);
-                        long face=side==PlaneSide.Left?farView.Blue:farView.Green;
-                        Line("FAR "+side+"_"+far.ToString("0"),"x="+F(demo.BallX,"0.000")+" "+Describe(farView));
-                        Check(side+"_"+far.ToString("0")+" face drawn",face>0.3*farView.Total,"faceColour="+face);
+                        Texture2D farImage=null;
+                        yield return PrecisionCapture.CaptureAsync(camera,1280,720,t=>farImage=t);
+                        double fraction=farImage!=null?PlanePixelMeter.PlaneFraction(farImage.GetPixels32(),demo.PlaneHueDegrees(side)):0;
+                        if(farImage!=null){Destroy(farImage);}
+                        Line("FAR "+side+"_"+far.ToString("0"),"x="+F(demo.BallX,"0.000")+" planeFraction="+F(fraction,"0.0000"));
+                        Check(side+"_"+far.ToString("0")+" face drawn",fraction>0.3,"planeFraction="+F(fraction,"0.0000"));
                         continue;
                     }
                     PlanePixelMeter.Result result=measured.Value;

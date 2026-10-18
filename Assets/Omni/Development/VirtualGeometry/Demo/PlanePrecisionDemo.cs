@@ -362,6 +362,9 @@ namespace VirtualGeometry.Omni{
             return PlanePixelMeter.MeshHit(this.ballVertices,this.ballTriangles,this.BallCenter,2*PlanePrecisionLayout.BallRadius);
         }
 
+        /// <summary>面の色相（度）。画像の面の画素の割合（<see cref="PlanePixelMeter.PlaneFraction"/>）に使う。</summary>
+        public float PlaneHueDegrees(PlaneSide side)=>this.HueOf(side);
+
         private float HueOf(PlaneSide side){
             Color.RGBToHSV(side==PlaneSide.Left?LeftColor:RightColor,out float hue,out float _,out float _);
             return hue*360f;
