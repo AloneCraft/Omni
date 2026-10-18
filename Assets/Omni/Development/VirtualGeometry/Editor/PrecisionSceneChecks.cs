@@ -46,7 +46,7 @@ namespace VirtualGeometry.Omni.Editor{
             }
             bool playOnly=request.EndsWith("-play",StringComparison.Ordinal);
             if(playOnly){request=request.Substring(0,request.Length-"-play".Length);}
-            if(request!="moon"&&request!="plane"&&request!="plane-far"&&request!="plane-scale"){return "unknown request: "+request+" (moon | plane | plane-far | plane-scale | moon-play | plane-play | state)";}
+            if(request!="moon"&&request!="plane"&&request!="plane-far"&&request!="plane-scale"&&request!="plane-center"){return "unknown request: "+request+" (moon | plane | plane-far | plane-scale | moon-play | plane-play | state)";}
             if(EditorApplication.isPlayingOrWillChangePlaymode){return "Play Mode 中は始められません。";}
             for(int i=0;i<UnityEngine.SceneManagement.SceneManager.sceneCount;i++){
                 UnityEngine.SceneManagement.Scene loaded=UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
@@ -247,11 +247,11 @@ namespace VirtualGeometry.Omni.Editor{
 
         // mode: plane（食い込みの量とガタつき）、plane-far（内側の辺から遠い位置）、plane-scale（面の倍率）。
         private static IEnumerator PlaneRoutine(string mode){
-            if(mode=="plane-scale"){return PlaneScaleRoutine();}
+            if(mode=="plane-scale"||mode=="plane-center"){return PlaneScaleRoutine(mode);}
             return PlaneBasicRoutine(mode);
         }
 
-        private static IEnumerator PlaneScaleRoutine(){
+        private static IEnumerator PlaneScaleRoutine(string mode){
             var demo=UnityEngine.Object.FindAnyObjectByType<PlanePrecisionDemo>();
             if(demo==null){throw new InvalidOperationException("PlanePrecisionDemo がありません。");}
             Camera camera=demo.GetComponent<Camera>();
@@ -265,16 +265,16 @@ namespace VirtualGeometry.Omni.Editor{
             demo.SetEmbed(100);
             // 面の倍率 N（一辺 10 m × N）を 10^5、10^6、10^7 にして、内側の辺から離れた位置で、指示 10 mm の食い込みの面の高さを測る。
             // さらに、左の面を細かく分けた版（一辺 100 quad = 1 quad が 1/10）でも測り、誤差が三角形の大きさで決まるかを見る（精度の原因の確認）。
-            foreach(int subdivisions in new[]{10,100}){
-            foreach(double scale in new[]{1e5,1e6,1e7}){
-                for(int side=0;side<2;side++){
+            foreach(int subdivisions in mode=="plane-center"?new[]{10}:new[]{10,100}){
+            foreach(double scale in mode=="plane-center"?new[]{1e6,1e7}:new[]{1e5,1e6,1e7}){
+                for(int side=0;side<(mode=="plane-center"?1:2);side++){
                     var which=(PlaneSide)side;
                     if(subdivisions==100&&(scale<1e6||side==1)){continue;}
                     demo.SetLeftSubdivisions(subdivisions);
                     demo.SetScales(scale,scale);
                     yield return Wait(4);
-                    foreach(double far in new[]{1.37,30.0,1000.0,30000.0,1000000.0,25000000.0}){
-                        if(far>demo.Layout.FaceSize(which)*0.45){continue;}
+                    foreach(double far in mode=="plane-center"?new[]{demo.Layout.FaceSize(which)*0.5,demo.Layout.FaceSize(which)*0.499,demo.Layout.FaceSize(which)*0.45,demo.Layout.FaceSize(which)*0.25,demo.Layout.FaceSize(which)*0.1}:new[]{1.37,30.0,1000.0,30000.0,1000000.0,25000000.0}){
+                        if(mode!="plane-center"&&far>demo.Layout.FaceSize(which)*0.45){continue;}
                         demo.GoToSide(which,far);
                         yield return Wait(2.5);
                         for(int i=0;i<10;i++){yield return null;}
