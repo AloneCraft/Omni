@@ -18,6 +18,7 @@ namespace Omni.CosmicScale{
     public sealed class CosmicEventsHud:MonoBehaviour{
         [SerializeField]private CosmicEventsDirector m_Director;
         private VisualElement m_Root,m_Ui,m_Tech,m_Wipe,m_Black,m_Seek,m_SeekTrack;
+        private Omni.OmniHudTooltip m_Tooltip;
         private Label m_Brand,m_Title,m_Subtitle,m_State,m_Heading,m_Body,m_Clock,m_Elapsed,m_Note,m_TechText;
         private readonly List<Label> m_SeekLabels=new List<Label>();
         private readonly List<double> m_SeekLabelFractions=new List<double>();
@@ -68,6 +69,7 @@ namespace Omni.CosmicScale{
             UIDocument document=this.GetComponent<UIDocument>();
             if(document==null||this.m_Director==null){return;}
             this.m_Root=document.rootVisualElement;if(this.m_Root==null){return;}
+            this.m_Tooltip=Omni.OmniHudTooltip.Attach(this.m_Root,fontSize:20);
             this.ResolveLanguage();
             this.m_Root.Clear();this.m_Root.pickingMode=PickingMode.Ignore;
             this.m_Root.style.unityFontDefinition=CosmicFonts.DefinitionFor(CosmicStrings.Language);
@@ -217,6 +219,9 @@ namespace Omni.CosmicScale{
                 }
             }else if(this.m_SeekDragging){this.EndSeekDrag();}
             d.PointerOnUi=over||this.m_SeekDragging;
+            // マウスを自分で読んでいるので、説明の持ち主を直接指す。
+            this.m_Seek.tooltip=CosmicEventsStrings.Get("ev.tip.seek");
+            this.m_Tooltip?.Hover(over&&!this.m_SeekDragging?this.m_Seek:null);
             float width=this.m_Seek.layout.width;
             if(width>0&&!Mathf.Approximately(width,this.m_SeekLaidOutWidth)){
                 this.m_SeekLaidOutWidth=width;

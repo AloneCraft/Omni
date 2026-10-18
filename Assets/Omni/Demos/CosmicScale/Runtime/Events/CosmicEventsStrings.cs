@@ -15,6 +15,7 @@ namespace Omni.CosmicScale{
             ["ev.subtitle"]=("From a millisecond pulsar to a billion-year galaxy collision, in order of timescale.","ミリ秒のパルサーから億年の銀河衝突まで、時間の短い順に。"),
             ["ev.clock"]=("Time: 1 s = {0}","時間: 1秒 = {0}"),
             ["ev.clock.real"]=("Time: real time","時間: 実時間"),
+            ["ev.tip.seek"]=("Click or drag along the bar to jump to any scene. When you let go, playback returns to what it was.","バーをクリック・ドラッグして好きな場面へ跳びます。離すと、元の再生の状態に戻ります。"),
             ["ev.elapsed"]=("Elapsed in the event: {0}","イベントの経過: {0}"),
             ["ev.paused"]=("Paused","一時停止中"),
             ["ev.editmode"]=("Edit Mode (not playing)","Edit Mode（再生していない）"),

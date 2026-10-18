@@ -93,6 +93,8 @@ namespace Omni.EarthToMoon{
             this.m_Walker=this.m_Director.GetComponent<EarthToMoonWalker>();
             this.m_Root=doc.rootVisualElement;if(this.m_Root==null){return;}this.m_Root.Clear();
             this.m_Root.pickingMode=PickingMode.Ignore;
+            // ボタンのマウスオーバー説明（button.tooltip）。
+            Omni.OmniHudTooltip.Attach(this.m_Root,fontSize:15);
             // 日本語のときだけOSのフォントを作り、OnDisableで破棄します。英語(Web・日本語以外の環境)はUnity内蔵のフォントで、所有しません。
             if(this.m_Font!=null){DestroyImmediate(this.m_Font);this.m_Font=null;}
             Font font;
@@ -134,12 +136,12 @@ namespace Omni.EarthToMoon{
             bottom.RegisterCallback<PointerEnterEvent>(e=>this.m_Director.PointerOverUi=true);
             bottom.RegisterCallback<PointerLeaveEvent>(e=>this.m_Director.PointerOverUi=false);
             VisualElement row=new VisualElement();row.style.marginTop=8;bottom.Add(row);
-            this.AddButton(row,T("Play / Pause","再生 / 一時停止"),()=>this.m_Director.TogglePause());
-            this.AddButton(row,T("Replay","最初から再生"),()=>this.m_Director.Replay());
-            this.AddButton(row,T("Free cam / Float","自由カメラ / 浮遊"),()=>this.m_Director.EnterFree());
-            this.AddButton(row,T("Back to cinematic","演出へ復帰"),()=>this.m_Director.ResumeCinematic());
-            this.m_Sequence=this.AddButton(row,T("Check lunar side","月側を確認"),()=>{this.m_Director.SelectSequence(!this.m_Director.Definition.LunarPreview);this.m_Progress.highValue=(float)this.m_Director.Duration;});
-            this.AddButton(row,T("Telemetry","計測値"),()=>{this.m_Telemetry.style.display=DisplayStyle.Flex;});
+            this.AddButton(row,T("Play / Pause","再生 / 一時停止"),()=>this.m_Director.TogglePause(),T("Pause or resume the cinematic (Space).","演出を一時停止／再開します（Space）。"));
+            this.AddButton(row,T("Replay","最初から再生"),()=>this.m_Director.Replay(),T("Restart from the beginning (R).","最初から再生し直します（R）。"));
+            this.AddButton(row,T("Free cam / Float","自由カメラ / 浮遊"),()=>this.m_Director.EnterFree(),T("Leave the cinematic and fly freely with WASD and Q/E. Press G within 2 km of the surface to walk.","演出をやめて、WASD と Q/E で自由に飛びます。地表から 2 km 以内で G を押すと歩けます。"));
+            this.AddButton(row,T("Back to cinematic","演出へ復帰"),()=>this.m_Director.ResumeCinematic(),T("Return to the cinematic by retracing the path you flew.","飛んだ経路をそのまま戻って、演出へ復帰します。"));
+            this.m_Sequence=this.AddButton(row,T("Check lunar side","月側を確認"),()=>{this.m_Director.SelectSequence(!this.m_Director.Definition.LunarPreview);this.m_Progress.highValue=(float)this.m_Director.Duration;},T("Switch to the lunar-side sequence to check the Moon. Press again to return to the main sequence.","月側の確認用の演出へ切り替えます。もう一度押すと本編へ戻ります。"));
+            this.AddButton(row,T("Telemetry","計測値"),()=>{this.m_Telemetry.style.display=DisplayStyle.Flex;},T("Show the measured values (altitude, distance, controls).","計測値（高度・距離・操作の状態）を表示します。"));
             this.m_Time=Text("",13);this.m_Time.style.marginLeft=18;this.m_Time.style.flexShrink=0;this.m_Time.style.marginBottom=7;row.Add(this.m_Time);
             Label help=Text(T("WASD move  |  G walk  |  Q/E up/down  |  Right-drag look  |  Wheel speed  |  Shift boost  |  Space play/pause  |  R restart","WASD 移動  ·  G 歩行  ·  Q/E 上下  ·  右ドラッグ 視点  ·  ホイール 速度  ·  Shift 加速  ·  Space 再生/停止  ·  R 最初から"),13);
             bottom.Add(help);EarthToMoonHudLayout.ConfigureFooter(bottom,row,help);
@@ -148,8 +150,8 @@ namespace Omni.EarthToMoon{
             this.m_Metrics=Text("",14);this.m_Telemetry.Add(this.m_Metrics);this.m_Telemetry.style.display=DisplayStyle.None;this.m_Root.Add(this.m_Telemetry);
         }
         private static Label Text(string value,int size){Label l=new Label(value);l.style.fontSize=size;l.pickingMode=PickingMode.Ignore;return l;}
-        private Button AddButton(VisualElement row,string title,Action action){
-            Button b=new Button(action){text=title};b.focusable=false;b.tabIndex=-1;b.style.marginRight=7;b.style.paddingLeft=13;b.style.paddingRight=13;
+        private Button AddButton(VisualElement row,string title,Action action,string tip=null){
+            Button b=new Button(action){text=title,tooltip=tip};b.focusable=false;b.tabIndex=-1;b.style.marginRight=7;b.style.paddingLeft=13;b.style.paddingRight=13;
             b.style.backgroundColor=new Color(0.08f,0.16f,0.2f);b.style.color=Color.white;b.style.fontSize=13;
             EarthToMoonHudLayout.ConfigureButton(b);row.Add(b);return b;
         }

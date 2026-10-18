@@ -26,6 +26,22 @@ namespace Omni.SolarSystem{
             return Language==SolarLanguage.Japanese?ja:en;
         }
 
+        /// <summary>ボタンのマウスオーバー説明がある文言 ID（ボタンの題が <c>Get(id)</c> と同じなら、<c>tip.&lt;id&gt;</c> が説明）。</summary>
+        public static readonly string[] TooltipIds={
+            "panel.go","panel.orbitView","panel.systemView","panel.approach","panel.close",
+            "time.slower","time.pause","time.play","time.faster","time.reverse","time.now",
+            "toggle.labels","toggle.orbits","toggle.music","toggle.language","toggle.tech","toggle.measure","toggle.compare","preset.title",
+        };
+
+        /// <summary>ボタンの題（今の言語）から、そのボタンのマウスオーバー説明を返す（無ければ null）。</summary>
+        public static string TooltipFor(string title){
+            if(string.IsNullOrEmpty(title)){return null;}
+            foreach(string id in TooltipIds){
+                if(Get(id)==title){return Get("tip."+id);}
+            }
+            return null;
+        }
+
         public static string Format(string id,params object[] arguments)=>string.Format(CultureInfo.InvariantCulture,Get(id),arguments);
 
         private static (string en,string ja) Lookup(string id){
@@ -184,6 +200,28 @@ namespace Omni.SolarSystem{
             Add("model.satellite","Precessing ellipses fitted to JPL Horizons, with perturbation terms","JPL Horizons へ当てた歳差楕円と摂動項");
             Add("panel.error.angle","{0}″ and {1} km","{0}″・{1} km");Add("panel.error.km","up to {0} km","最大 {0} km");Add("panel.error.none","(none)","（なし）");
             Add("panel.go","Go to","移動");Add("panel.orbitView","Orbit view","軌道の遠景");Add("panel.systemView","System view","惑星系の遠景");Add("panel.close","Close","閉じる");Add("panel.approach","Descend","降りる");
+            // ボタンのマウスオーバー説明（tip.<ボタンの題の ID>）
+            Add("tip.panel.go","Fly the camera to the selected body.","選んだ天体へカメラを移動します。");
+            Add("tip.panel.orbitView","Pull back to see the selected body's orbit (a satellite shows its parent planet).","選んだ天体の軌道が見える遠景へ引きます（衛星は親の惑星の遠景）。");
+            Add("tip.panel.systemView","Pull back to see the planet and its moons together.","惑星と衛星がまとめて見える遠景へ引きます。");
+            Add("tip.panel.approach","Descend toward the surface of the selected body (only when its surface image is loaded).","選んだ天体の地表へ降ります（地表の画像が読み込まれているときだけ）。");
+            Add("tip.panel.close","Close this panel (Esc also clears the selection).","この欄を閉じます（Esc でも選択を解除できます）。");
+            Add("tip.time.slower","Slow the flow of time by one step (,).","時間の進みを 1 段遅くします（,）。");
+            Add("tip.time.pause","Stop or resume the flow of time (Space).","時間を止める／進めます（Space）。");
+            Add("tip.time.play","Stop or resume the flow of time (Space).","時間を止める／進めます（Space）。");
+            Add("tip.time.faster","Speed the flow of time up by one step (.).","時間の進みを 1 段速くします（.）。");
+            Add("tip.time.reverse","Run time backwards or forwards.","時間を逆行／順行に切り替えます。");
+            Add("tip.time.now","Set the date and time to the present (UTC).","日時を現在（UTC）に合わせます。");
+            Add("tip.toggle.labels","Show or hide the body labels.","天体のラベルを表示／非表示にします。");
+            Add("tip.toggle.orbits","Show or hide the orbit lines.","軌道線を表示／非表示にします。");
+            Add("tip.toggle.music","Mute or unmute the music.","音楽を消す／出します。");
+            Add("tip.toggle.language","Switch the HUD language between Japanese and English.","HUD の言語を日本語と英語で切り替えます。");
+            Add("tip.toggle.tech","Show or hide the technical information (F3).","技術情報を表示／非表示にします（F3）。");
+            Add("tip.toggle.measure","Measure the distance between two bodies: click the first, then the second (Esc finishes).","2 つの天体の間の距離を測ります。1 つ目、2 つ目の順にクリックします（Esc で終了）。");
+            Add("tip.toggle.compare","Cycle the size comparison between bodies.","天体の大きさ比較を切り替えます。");
+            Add("tip.preset.title","Open the list of ready-made scenes (camera, time and display settings in one).","名場面（カメラ・時間・表示をまとめた設定）の一覧を開きます。");
+            Add("tip.preset.apply","Jump to this scene.","この名場面へ移ります。");
+            Add("tip.toggle.texture","Cycle the surface image quality (Full, 1/2, 1/4, 1/8). Lower is faster to load and uses less memory.","地表の画像の品質（最高・1/2・1/4・1/8）を切り替えます。下げると読み込みが速く、メモリも減ります。");
             // 単位
             Add("unit.day","{0} d","{0} 日");Add("unit.kg","{0} kg","{0} kg");Add("unit.density","{0} g/cm³","{0} g/cm³");Add("unit.gravity","{0} m/s²","{0} m/s²");
             Add("unit.kms","{0} km/s","{0} km/s");

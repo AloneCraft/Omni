@@ -3791,6 +3791,9 @@ msgstr "RadialCameraが見つかりません"
 msgid "Logarithmic Rendering: ON"
 msgstr "対数レンダリング: ON"
 
+msgid "Switch between logarithmic (Radial) rendering and standard rendering at the same viewpoint."
+msgstr "同じ視点で、対数描画（Radial）と標準描画を切り替えます。"
+
 msgid "Logarithmic Rendering: OFF"
 msgstr "対数レンダリング: OFF"
 

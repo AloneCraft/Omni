@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -148,6 +149,9 @@ namespace Omni
     {
         public const string LabelName = "OmniHudTooltip";
 
+        // 同じ root へ Attach を何度呼んでも 1 つにする（HUD の Build が root.Clear() の後に何度も呼ばれる実装がある）。
+        private static readonly ConditionalWeakTable<VisualElement, OmniHudTooltip> Attached = new ConditionalWeakTable<VisualElement, OmniHudTooltip>();
+
         private readonly VisualElement root;
         private readonly Label label;
         private readonly OmniHudTooltipTracker tracker;
@@ -215,7 +219,13 @@ namespace Omni
                 throw new ArgumentNullException(nameof(root));
             }
 
+            if (Attached.TryGetValue(root, out OmniHudTooltip existing))
+            {
+                return existing;
+            }
+
             var tooltip = new OmniHudTooltip(root, clock ?? (() => Time.realtimeSinceStartup), delaySeconds, fontSize);
+            Attached.Add(root, tooltip);
             // TrickleDown: ボタンが Pointer のイベントを止めても、root で受ける。
             root.RegisterCallback<PointerMoveEvent>(tooltip.OnPointerMove, TrickleDown.TrickleDown);
             root.RegisterCallback<PointerOverEvent>(tooltip.OnPointerOver, TrickleDown.TrickleDown);
@@ -229,6 +239,7 @@ namespace Omni
         /// <summary>登録を外し、説明の板を消す。</summary>
         public void Detach()
         {
+            Attached.Remove(this.root);
             this.root.UnregisterCallback<PointerMoveEvent>(this.OnPointerMove, TrickleDown.TrickleDown);
             this.root.UnregisterCallback<PointerOverEvent>(this.OnPointerOver, TrickleDown.TrickleDown);
             this.root.UnregisterCallback<PointerDownEvent>(this.OnPointerDown, TrickleDown.TrickleDown);
@@ -237,6 +248,16 @@ namespace Omni
             this.ticker?.Pause();
             this.Hide();
             this.label.RemoveFromHierarchy();
+        }
+
+        /// <summary>
+        /// 説明を持つ要素を、呼び出し側が直接指す（マウスを自分で読んでいる HUD 用。ポインタのイベントを受けない要素や pickingMode=Ignore の要素にも使える）。
+        /// owner が null なら消す。毎フレーム呼んでよい。
+        /// </summary>
+        public void Hover(VisualElement owner)
+        {
+            this.owner = owner;
+            this.tracker.Hover(owner?.tooltip, this.clock());
         }
 
         private void OnPointerMove(PointerMoveEvent evt) => this.Track(evt.target as VisualElement);

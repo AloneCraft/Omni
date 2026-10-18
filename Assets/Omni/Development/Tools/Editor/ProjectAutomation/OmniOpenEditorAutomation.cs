@@ -1114,9 +1114,17 @@ public static class OmniOpenEditorAutomation
                 StartTests(
                     id,
                     "hud-tooltip-editmode",
-                    new[] { "Omni.Runtime.Tests" },
+                    new[] { "Omni.Runtime.Tests", "Omni.Demo.Tests" },
                     TestMode.EditMode,
-                    new[] { "Omni.HudTooltip.Tests" });
+                    new[]
+                    {
+                        "Omni.HudTooltip.Tests",
+                        // HUDの文言表を持つデモの検査（説明の文言を足した表が壊れていないこと）。
+                        "Omni.SolarSystem.Tests.SolarSystemInteractionTests",
+                        "Omni.CosmicScale.Tests.CosmicScaleTests.StringsAreBilingualAndEnglishIsAscii",
+                        "Omni.CosmicScale.Tests.CosmicEventsTests",
+                        "Omni.CosmicScale.Tests.CosmicHierarchyTests",
+                    });
                 return;
             }
 

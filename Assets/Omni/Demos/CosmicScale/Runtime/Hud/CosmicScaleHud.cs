@@ -24,6 +24,7 @@ namespace Omni.CosmicScale{
     public sealed class CosmicScaleHud:MonoBehaviour{
         [SerializeField]private CosmicScaleDirector m_Director;
         private VisualElement m_Root,m_LabelLayer,m_Ui,m_RulerLayer,m_Tech,m_Wipe,m_WipeCaption,m_TopBlock,m_BottomBlock;
+        private Omni.OmniHudTooltip m_Tooltip;
         // 俯瞰の画角のスライダー（下半分の右上）。UI Toolkit の Slider はテーマの USS が無いと見えないので、溝とつまみを自分で描きます。
         private VisualElement m_FovControl,m_FovHit,m_FovTrack,m_FovFill,m_FovKnob;
         // 俯瞰の視点のプリセットのボタン（上・左・右・内部）。
@@ -147,6 +148,7 @@ namespace Omni.CosmicScale{
             UIDocument document=this.GetComponent<UIDocument>();
             if(document==null||this.m_Director==null){return;}
             this.m_Root=document.rootVisualElement;if(this.m_Root==null){return;}
+            this.m_Tooltip=Omni.OmniHudTooltip.Attach(this.m_Root,fontSize:18);
             this.ResolveLanguage();
             this.m_Root.Clear();this.m_Root.pickingMode=PickingMode.Ignore;
             this.m_Root.style.unityFontDefinition=CosmicFonts.DefinitionFor(CosmicStrings.Language);
@@ -649,6 +651,7 @@ namespace Omni.CosmicScale{
             for(int i=0;i<PresetButtonKeys.Length;i++){
                 int index=i;
                 Label button=Text(CosmicStrings.Get(PresetButtonKeys[i]),20);
+                button.tooltip=CosmicStrings.Get(PresetTipKeys[i]);
                 button.pickingMode=PickingMode.Position;
                 button.style.marginRight=6;button.style.paddingLeft=5;button.style.paddingRight=5;button.style.unityTextAlign=TextAnchor.MiddleCenter;
                 button.style.borderTopWidth=1.5f;button.style.borderBottomWidth=1.5f;button.style.borderLeftWidth=1.5f;button.style.borderRightWidth=1.5f;
@@ -707,6 +710,8 @@ namespace Omni.CosmicScale{
 
         /// <summary>視点と自動の切り替えのボタンの文言のキー（前の <see cref="PresetCount"/> 個は CosmicObserverView.OverviewPreset の順）。</summary>
         private static readonly string[] PresetButtonKeys={"preset.above","preset.leftNear","preset.leftFar","preset.rightNear","preset.rightFar","preset.inside","cycle.sequential","cycle.random"};
+        // 視点のボタンのマウスオーバー説明の文言 ID（PresetButtonKeys と同じ順）。
+        private static readonly string[] PresetTipKeys={"tip.preset.above","tip.preset.leftNear","tip.preset.leftFar","tip.preset.rightNear","tip.preset.rightFar","tip.preset.inside","tip.cycle.sequential","tip.cycle.random"};
         private const int PresetCount=6;
 
         /// <summary>

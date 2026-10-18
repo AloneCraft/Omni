@@ -190,6 +190,8 @@ namespace Omni
             this.m_Button.style.borderTopRightRadius = 4;
             this.m_Button.style.borderBottomLeftRadius = 4;
             this.m_Button.style.borderBottomRightRadius = 4;
+            this.m_Button.tooltip = OmniL10n.Tr("Switch between logarithmic (Radial) rendering and standard rendering at the same viewpoint.");
+            OmniHudTooltip.Attach(root, fontSize: 13);
             root.Add(this.m_Button);
             this.UpdateButton();
         }

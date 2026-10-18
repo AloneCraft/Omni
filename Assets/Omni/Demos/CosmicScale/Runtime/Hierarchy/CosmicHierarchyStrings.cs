@@ -13,6 +13,8 @@ namespace Omni.CosmicScale{
             ["hier.title"]=("Nested in the Universe","宇宙の入れ子"),
             ["hier.subtitle"]=("Every level is part of the next. One Omni Logical space from the Moon to the edge of the observable universe.","どの段も上の段の一部。月から観測可能な宇宙の果てまで、ひとつの Omni Logical 空間です。"),
             ["hier.tree"]=("Nested levels","入れ子の階層"),
+            ["hier.tip.seek"]=("Click or drag along the bar to jump to any level. When you let go, playback returns to what it was.","バーをクリック・ドラッグして好きな段へ跳びます。離すと、元の再生の状態に戻ります。"),
+            ["hier.tip.play"]=("Pause or resume playback.","再生と一時停止を切り替えます。"),
             ["hier.time"]=("Time: 1 s = {0}","時間: 1秒 = {0}"),
             ["hier.unit.hour"]=("{0} hours","{0}時間"),
             ["hier.unit.day"]=("{0} days","{0}日"),

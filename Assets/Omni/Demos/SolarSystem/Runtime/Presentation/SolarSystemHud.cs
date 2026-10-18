@@ -106,6 +106,7 @@ namespace Omni.SolarSystem{
             if(!Application.isPlaying){SolarSystemStrings.Language=SolarSystemStrings.Resolve(null,Omni.Localization.OmniL10n.IsJapaneseEnvironment(),SolarSystemFonts.JapaneseAvailable);}
             this.m_Root=document.rootVisualElement;if(this.m_Root==null){return;}
             this.m_Root.Clear();this.m_Root.pickingMode=PickingMode.Ignore;
+            Omni.OmniHudTooltip.Attach(this.m_Root,fontSize:13);
             this.m_Root.style.unityFont=SolarSystemFonts.For(SolarSystemStrings.Language);
             this.m_Root.style.color=new Color(0.9f,0.94f,0.97f);
             this.m_OrbitLayer=Layer();this.m_Root.Add(this.m_OrbitLayer);
@@ -238,6 +239,7 @@ namespace Omni.SolarSystem{
             this.m_NamedButtons["language"]=this.AddButton(controls,SolarSystemStrings.Get("toggle.language"),()=>this.SetLanguage(SolarSystemStrings.Language==SolarLanguage.Japanese?SolarLanguage.English:SolarLanguage.Japanese),120);
             if(Application.platform==RuntimePlatform.WebGLPlayer){this.m_NamedButtons["language"].style.display=DisplayStyle.None;}
             this.m_TextureButton=this.AddButton(controls,"",()=>this.m_Director.CycleTextureQuality(),132);
+            this.m_TextureButton.tooltip=SolarSystemStrings.Get("tip.toggle.texture");
             this.AddButton(controls,SolarSystemStrings.Get("toggle.tech"),()=>this.m_Director.TechVisible=!this.m_Director.TechVisible,96);
             this.m_NamedButtons["measure"]=this.AddButton(controls,SolarSystemStrings.Get("toggle.measure"),()=>{if(this.m_Director.MeasureActive){this.m_Director.CancelMeasure();}else{this.m_Director.BeginMeasure();}},84);
             this.m_NamedButtons["compare"]=this.AddButton(controls,SolarSystemStrings.Get("toggle.compare"),()=>this.m_Director.CycleCompare(),96);
@@ -247,7 +249,9 @@ namespace Omni.SolarSystem{
             this.m_PresetButtons.Clear();
             foreach(SolarPreset preset in SolarSystemPresets.All){
                 SolarPreset captured=preset;
-                this.m_PresetButtons.Add(this.AddButton(this.m_PresetRow,SolarSystemStrings.Get(preset.NameId),()=>this.m_Director.ApplyPreset(captured),176));
+                Button presetButton=this.AddButton(this.m_PresetRow,SolarSystemStrings.Get(preset.NameId),()=>this.m_Director.ApplyPreset(captured),176);
+                presetButton.tooltip=SolarSystemStrings.Get("tip.preset.apply");
+                this.m_PresetButtons.Add(presetButton);
             }
             Label help=Text(SolarSystemStrings.Get("help.line"),12);
             help.style.marginTop=4;help.style.whiteSpace=WhiteSpace.NoWrap;bottom.Add(help);
@@ -448,7 +452,7 @@ namespace Omni.SolarSystem{
         private static Label Text(string value,int size){var label=new Label(value);label.style.fontSize=size;label.pickingMode=PickingMode.Ignore;label.style.whiteSpace=WhiteSpace.NoWrap;return label;}
         private Button AddButton(VisualElement row,string title,Action action,float width){
             // 編集中は操作を無効にします（天体の移動などは Director が Play 中にしか動けないため）。
-            var button=new Button(action){text=title};button.focusable=false;button.tabIndex=-1;button.SetEnabled(Application.isPlaying);
+            var button=new Button(action){text=title,tooltip=SolarSystemStrings.TooltipFor(title)};button.focusable=false;button.tabIndex=-1;button.SetEnabled(Application.isPlaying);
             button.style.width=width;button.style.height=28;button.style.marginRight=6;button.style.fontSize=12;
             button.style.backgroundColor=ButtonColor;button.style.color=Color.white;
             row.Add(button);return button;

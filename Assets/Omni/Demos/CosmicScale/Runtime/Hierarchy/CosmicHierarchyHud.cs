@@ -18,6 +18,7 @@ namespace Omni.CosmicScale{
     public sealed class CosmicHierarchyHud:MonoBehaviour{
         [SerializeField]private CosmicHierarchyDirector m_Director;
         private VisualElement m_Root,m_LabelLayer,m_Ui,m_RulerLayer,m_Tech,m_Wipe;
+        private Omni.OmniHudTooltip m_Tooltip;
         private Label m_Brand,m_Title,m_Subtitle,m_State,m_Heading,m_Body,m_Time,m_Note,m_TechText,m_TreeTitle;
         /// <summary>
         /// 画面下のシークバー（以前の操作の説明の行の場所。操作の説明は F3 の技術情報へ移した）。場面の目盛りと段の名前、突入の区間、今の位置のつまみ。
@@ -119,6 +120,7 @@ namespace Omni.CosmicScale{
             UIDocument document=this.GetComponent<UIDocument>();
             if(document==null||this.m_Director==null){return;}
             this.m_Root=document.rootVisualElement;if(this.m_Root==null){return;}
+            this.m_Tooltip=Omni.OmniHudTooltip.Attach(this.m_Root,fontSize:20);
             this.ResolveLanguage();
             this.m_Root.Clear();this.m_Root.pickingMode=PickingMode.Ignore;
             this.m_Root.style.unityFontDefinition=CosmicFonts.DefinitionFor(CosmicStrings.Language);
@@ -232,6 +234,10 @@ namespace Omni.CosmicScale{
                 }
             }else if(this.m_SeekDragging){this.EndSeekDrag();}
             d.PointerOnUi=over||this.m_SeekDragging||this.UpdatePlayButton(hidden,mouse);
+            // マウスを自分で読んでいるので、説明の持ち主を直接指す（再生ボタンの上かは UpdatePlayButton が描き直しのために残した値）。
+            this.m_Seek.tooltip=CosmicHierarchyStrings.Get("hier.tip.seek");
+            this.m_PlayButton.tooltip=CosmicHierarchyStrings.Get("hier.tip.play");
+            this.m_Tooltip?.Hover(this.m_SeekDragging?null:over?this.m_Seek:this.m_PlayButtonDrawnHover?this.m_PlayButton:null);
             // 段の名前: 目盛りの位置に中央を合わせ、前の名前に重なるものと右端からはみ出すものは出しません（幅が変わったときだけ）。
             float width=this.m_Seek.layout.width,right=float.MinValue;
             if(width>0&&!Mathf.Approximately(width,this.m_SeekLaidOutWidth)){
