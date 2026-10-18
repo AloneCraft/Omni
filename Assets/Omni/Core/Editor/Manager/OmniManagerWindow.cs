@@ -304,6 +304,8 @@ namespace Omni.Editor.Manager
 
         private void OnGUI()
         {
+            using (OmniManagerStyle.Scope())
+            {
             DrawRadialSwitchBar();
             DrawTabBar();
             if (Event.current.type == EventType.Repaint)
@@ -318,6 +320,7 @@ namespace Omni.Editor.Manager
             }
 
             DrawGuideHint();
+            }
         }
 
         /// <summary>
@@ -331,7 +334,7 @@ namespace Omni.Editor.Manager
 
         /// <summary>左ヘッダの行数です。通知で増減させないため、条件付きの行は持ちません。</summary>
         private const int HeaderRows = 8;
-        private const float HeaderRowHeight = 18f;
+        private const float HeaderRowHeight = 20f;
         private const float HeaderLabelWidth = 92f;
         private const float HeaderCurrentMinWidth = 170f;
         private const float HeaderPadding = 28f;
@@ -570,7 +573,9 @@ namespace Omni.Editor.Manager
             in MaterialRenderingComposition composition,
             MaterialScanScope scope)
         {
-            bool anyRadial = composition.RadialMaterials > 0 || state.CamerasWithRadialEnabled > 0;
+            // Omni 自身が対数で書いた Material（ネイティブ）は切替の対象ではなく、標準のままでも対数なので、「対数にした」の判断に数えない。
+            int convertedRadial = composition.RadialMaterials - composition.NativeMaterials;
+            bool anyRadial = convertedRadial > 0 || composition.DiagnosticMaterials > 0 || state.CamerasWithRadialEnabled > 0;
             string materialsTip = OmniL10n.Tr(
                 "State: Standard {0} / Logarithmic {1} / Diagnostic {2} / Unresolved {3} / Excluded {4}",
                 composition.StandardMaterials, composition.RadialMaterials,

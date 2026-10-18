@@ -797,7 +797,7 @@ namespace Omni.Editor.Manager
         {
             var labelStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 14, alignment = TextAnchor.MiddleLeft,
+                fontSize = 16, alignment = TextAnchor.MiddleLeft,
                 padding = new RectOffset(2, 2, 0, 0),
             };
             labelStyle.normal.textColor = StatusColor(entry.Status);
@@ -856,7 +856,7 @@ namespace Omni.Editor.Manager
         {
             var linkStyle = new GUIStyle(EditorStyles.linkLabel)
             {
-                fontSize = 14, alignment = TextAnchor.MiddleLeft,
+                fontSize = 16, alignment = TextAnchor.MiddleLeft,
                 padding = new RectOffset(2, 2, 0, 0),
             };
             string shaderName = Path.GetFileName(entry.SourcePath);
@@ -873,11 +873,11 @@ namespace Omni.Editor.Manager
         {
             var navBtnStyle = new GUIStyle(GUI.skin.button)
             {
-                fontSize = 12, padding = new RectOffset(1, 1, 0, 0),
+                fontSize = 14, padding = new RectOffset(1, 1, 0, 0),
             };
             var pathStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 14, alignment = TextAnchor.MiddleLeft,
+                fontSize = 16, alignment = TextAnchor.MiddleLeft,
                 padding = new RectOffset(2, 2, 0, 0),
             };
             pathStyle.normal.textColor = Color.white;
@@ -912,7 +912,7 @@ namespace Omni.Editor.Manager
         {
             var style = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 14, alignment = TextAnchor.MiddleLeft,
+                fontSize = 16, alignment = TextAnchor.MiddleLeft,
                 padding = new RectOffset(2, 2, 0, 0),
             };
             style.normal.textColor = Color.white;
