@@ -3320,9 +3320,6 @@ msgstr "Terrain Radial契約を{0}へ適用できませんでした: {1}"
 msgid "Shader contains UniversalGBuffer but no UniversalForward/UniversalForwardOnly pass. Omni supports only URP Forward and Forward+."
 msgstr "ShaderにUniversalGBufferはありますがUniversalForward／UniversalForwardOnly Passがありません。Omniが対応するURP描画経路はForwardとForward+です。"
 
-msgid "Camera MotionVectors:"
-msgstr "Camera MotionVectors:"
-
 msgid "Install Omni Shader"
 msgstr "Omni Shaderを導入"
 
@@ -3337,9 +3334,6 @@ msgstr "URP Shaderへ復元"
 
 msgid "Restored the URP Camera MotionVectors Shader."
 msgstr "URP Camera MotionVectors Shaderへ復元しました。"
-
-msgid "SSAO:"
-msgstr "SSAO:"
 
 msgid "Installed the Omni SSAO Shader."
 msgstr "Omni SSAO Shaderを導入しました。"
@@ -3959,18 +3953,6 @@ msgstr "対数（警告 {0}件）"
 
 msgid "Switched to logarithmic rendering. Materials that cannot be converted are shown with the diagnostic Shader: {0}"
 msgstr "対数レンダリングへ切り替えました。変換できないMaterialは診断表示です: {0}"
-
-msgid "Camera MotionVectors / SSAO: {0} / {1} (installed automatically when switching to logarithmic)"
-msgstr "Camera MotionVectors / SSAO: {0} / {1}（対数への切替で自動導入）"
-
-msgid "Omni version"
-msgstr "Omni版"
-
-msgid "Not installed"
-msgstr "未導入"
-
-msgid "Show only shaders that need generation"
-msgstr "生成が必要なものだけ表示"
 
 msgid "Native"
 msgstr "対応済"
@@ -5117,3 +5099,33 @@ msgstr "Omni Manager を開き、「プロジェクト全体」と「対数レ�
 
 msgid "[RadialSwitch] Standard restore left {0} Radial Material(s). Changes were rolled back: {1}"
 msgstr "[RadialSwitch] 標準へ戻した後も対数の Material が {0} 件残りました。変更は元に戻しました: {1}"
+
+msgid "Shared URP resources for logarithmic rendering: ready"
+msgstr "対数レンダリングに必要なURPの共有リソース: 準備済み"
+
+msgid "Shared URP resources for logarithmic rendering: setup needed"
+msgstr "対数レンダリングに必要なURPの共有リソース: 設定が必要"
+
+msgid "Logarithmic rendering needs these URP resources replaced with the Omni versions. Switching to logarithmic installs them automatically; use the buttons only to install or restore them by hand."
+msgstr "対数レンダリングでは、次のURPの共有リソースをOmni版に差し替える必要があります。対数へ切り替えると自動で導入されます。ボタンは手動で導入・復元するときだけ使います。"
+
+msgid "Camera motion vectors"
+msgstr "カメラのモーションベクトル"
+
+msgid "Used by motion blur, TAA and the motion vector debug view."
+msgstr "モーションブラー、TAA、モーションベクトルのデバッグ表示で使われます。"
+
+msgid "SSAO (ambient occlusion)"
+msgstr "SSAO（環境遮蔽）"
+
+msgid "Used when the SSAO Renderer Feature is enabled."
+msgstr "SSAO Renderer Featureを有効にしているときに使われます。"
+
+msgid "Install both Omni versions"
+msgstr "両方をOmni版にする"
+
+msgid "✔ Omni version"
+msgstr "✔ Omni版"
+
+msgid "✖ URP standard (breaks logarithmic)"
+msgstr "✖ URP標準（対数で崩れます）"

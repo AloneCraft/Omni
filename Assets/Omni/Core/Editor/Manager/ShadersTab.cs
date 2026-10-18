@@ -18,7 +18,10 @@ namespace Omni.Editor.Manager
         private Vector2 m_LogScrollPos;
         private string m_Log = "";
         private string m_SearchFilter = "";
-        private bool m_ShowOnlyMissing;
+        // Materials タブの「表示」と同じ 3 択（すべて／準備が必要／問題あり）。
+        private enum DisplayFilter { All, NeedsPreparation, Problems }
+
+        private DisplayFilter m_DisplayFilter;
         private bool m_ShowRendererResources;
         private int m_ScanScope; // 0=シーン使用中, 1=Assets全体
         private float m_LastRefreshTime;
@@ -224,7 +227,7 @@ namespace Omni.Editor.Manager
             if (!GetFiltered().Contains(found))
             {
                 m_SearchFilter = "";
-                m_ShowOnlyMissing = false;
+                m_DisplayFilter = DisplayFilter.All;
             }
 
             m_HostWindow?.Repaint();
@@ -278,57 +281,96 @@ namespace Omni.Editor.Manager
         {
             bool motionReady = OmniUniversalRendererResourceInstaller.TryValidateInstalled(out _);
             bool ssaoReady = OmniSsaoResourceAdapter.TryValidateInstalled(out _);
-            string summary = OmniL10n.Tr(
-                "Camera MotionVectors / SSAO: {0} / {1} (installed automatically when switching to logarithmic)",
-                motionReady ? OmniL10n.Tr("Omni version") : OmniL10n.Tr("Not installed"),
-                ssaoReady ? OmniL10n.Tr("Omni version") : OmniL10n.Tr("Not installed"));
-            m_ShowRendererResources = EditorGUILayout.Foldout(m_ShowRendererResources, summary, true);
+            // 見出しは、対数に必要な共有リソースがそろっているかを 1 語で示す。内訳は展開して見る。
+            string summary = motionReady && ssaoReady
+                ? OmniL10n.Tr("Shared URP resources for logarithmic rendering: ready")
+                : OmniL10n.Tr("Shared URP resources for logarithmic rendering: setup needed");
+            m_ShowRendererResources = EditorGUILayout.Foldout(m_ShowRendererResources || !(motionReady && ssaoReady), summary, true)
+                || !(motionReady && ssaoReady);
             if (!m_ShowRendererResources)
                 return;
 
-            DrawCameraMotionVectorsSettings();
-            DrawSsaoSettings();
-        }
-
-        private void DrawCameraMotionVectorsSettings()
-        {
-            using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 EditorGUILayout.LabelField(
-                    OmniL10n.Tr("Camera MotionVectors:"), GUILayout.Width(145f));
-                if (GUILayout.Button(OmniL10n.Tr("Install Omni Shader"), OmniGUI.WideButtonStyle))
+                    OmniL10n.Tr("Logarithmic rendering needs these URP resources replaced with the Omni versions. Switching to logarithmic installs them automatically; use the buttons only to install or restore them by hand."),
+                    EditorStyles.wordWrappedMiniLabel);
+                DrawResourceRow(
+                    OmniL10n.Tr("Camera motion vectors"),
+                    OmniL10n.Tr("Used by motion blur, TAA and the motion vector debug view."),
+                    motionReady,
+                    () =>
+                    {
+                        if (OmniUniversalRendererResourceInstaller.TryInstall(out string error))
+                            AppendLog(OmniL10n.Tr("Installed the Omni Camera MotionVectors Shader."));
+                        else
+                            AppendLog(OmniL10n.Tr("Camera MotionVectors installation failed: {0}", error));
+                    },
+                    () =>
+                    {
+                        OmniUniversalRendererResourceInstaller.RestoreDefault();
+                        AppendLog(OmniL10n.Tr("Restored the URP Camera MotionVectors Shader."));
+                    });
+                DrawResourceRow(
+                    OmniL10n.Tr("SSAO (ambient occlusion)"),
+                    OmniL10n.Tr("Used when the SSAO Renderer Feature is enabled."),
+                    ssaoReady,
+                    () =>
+                    {
+                        if (OmniSsaoResourceAdapter.TryInstall(out string error))
+                            AppendLog(OmniL10n.Tr("Installed the Omni SSAO Shader."));
+                        else
+                            AppendLog(OmniL10n.Tr("SSAO installation failed: {0}", error));
+                    },
+                    () =>
+                    {
+                        if (OmniSsaoResourceAdapter.TryRestore(out string error))
+                            AppendLog(OmniL10n.Tr("Restored the URP SSAO Shader."));
+                        else
+                            AppendLog(OmniL10n.Tr("SSAO restore failed: {0}", error));
+                    });
+                if (!(motionReady && ssaoReady) && GUILayout.Button(OmniL10n.Tr("Install both Omni versions"), OmniGUI.WideButtonStyle))
                 {
-                    if (OmniUniversalRendererResourceInstaller.TryInstall(out string error))
-                        AppendLog(OmniL10n.Tr("Installed the Omni Camera MotionVectors Shader."));
-                    else
-                        AppendLog(OmniL10n.Tr("Camera MotionVectors installation failed: {0}", error));
-                }
-                if (GUILayout.Button(OmniL10n.Tr("Restore URP Shader"), OmniGUI.WideButtonStyle))
-                {
-                    OmniUniversalRendererResourceInstaller.RestoreDefault();
-                    AppendLog(OmniL10n.Tr("Restored the URP Camera MotionVectors Shader."));
+                    if (!motionReady && !OmniUniversalRendererResourceInstaller.TryInstall(out string motionError))
+                        AppendLog(OmniL10n.Tr("Camera MotionVectors installation failed: {0}", motionError));
+                    if (!ssaoReady && !OmniSsaoResourceAdapter.TryInstall(out string ssaoError))
+                        AppendLog(OmniL10n.Tr("SSAO installation failed: {0}", ssaoError));
                 }
             }
         }
 
-        private void DrawSsaoSettings()
+        /// <summary>
+        /// 共有リソース 1 項目の行: 名前、何に使うか、状態（✔ Omni 版／✖ URP 標準）、状態に合う 1 つのボタン。
+        /// ready のときは「URP 標準へ戻す」、そうでなければ「Omni 版を入れる」だけを出す。
+        /// </summary>
+        private static void DrawResourceRow(
+            string name, string usedFor, bool ready, System.Action install, System.Action restore)
         {
-            using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
+            using (new EditorGUILayout.HorizontalScope())
             {
-                EditorGUILayout.LabelField(OmniL10n.Tr("SSAO:"), GUILayout.Width(145f));
-                if (GUILayout.Button(OmniL10n.Tr("Install Omni Shader"), OmniGUI.WideButtonStyle))
+                using (new EditorGUILayout.VerticalScope())
                 {
-                    if (OmniSsaoResourceAdapter.TryInstall(out string error))
-                        AppendLog(OmniL10n.Tr("Installed the Omni SSAO Shader."));
-                    else
-                        AppendLog(OmniL10n.Tr("SSAO installation failed: {0}", error));
+                    EditorGUILayout.LabelField(name, EditorStyles.boldLabel);
+                    EditorGUILayout.LabelField(usedFor, EditorStyles.miniLabel);
                 }
-                if (GUILayout.Button(OmniL10n.Tr("Restore URP Shader"), OmniGUI.WideButtonStyle))
+
+                GUILayout.FlexibleSpace();
+                var badge = new GUIStyle(EditorStyles.label)
                 {
-                    if (OmniSsaoResourceAdapter.TryRestore(out string error))
-                        AppendLog(OmniL10n.Tr("Restored the URP SSAO Shader."));
-                    else
-                        AppendLog(OmniL10n.Tr("SSAO restore failed: {0}", error));
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleRight,
+                    normal = { textColor = ready ? new Color(0.3f, 0.85f, 0.3f) : new Color(0.95f, 0.55f, 0.2f) },
+                };
+                GUILayout.Label(
+                    ready ? OmniL10n.Tr("✔ Omni version") : OmniL10n.Tr("✖ URP standard (breaks logarithmic)"),
+                    badge, GUILayout.MinWidth(200f));
+                if (ready)
+                {
+                    if (GUILayout.Button(OmniL10n.Tr("Restore URP Shader"), OmniGUI.WideButtonStyle)) restore();
+                }
+                else if (GUILayout.Button(OmniL10n.Tr("Install Omni Shader"), OmniGUI.WideButtonStyle))
+                {
+                    install();
                 }
             }
         }
@@ -458,8 +500,16 @@ namespace Omni.Editor.Manager
                     ScheduleRefresh();
                 }
 
-                m_ShowOnlyMissing = GUILayout.Toggle(
-                    m_ShowOnlyMissing, OmniL10n.Tr("Show only shaders that need generation"));
+                EditorGUILayout.LabelField(OmniL10n.Tr("Display:"), GUILayout.Width(48f));
+                m_DisplayFilter = (DisplayFilter)EditorGUILayout.Popup(
+                    (int)m_DisplayFilter,
+                    new[]
+                    {
+                        OmniL10n.Tr("All"),
+                        OmniL10n.Tr("Needs preparation"),
+                        OmniL10n.Tr("Problems"),
+                    },
+                    GUILayout.Width(130f));
 
                 GUILayout.FlexibleSpace();
 
@@ -932,13 +982,18 @@ namespace Omni.Editor.Manager
             Refresh();
         }
 
+        /// <summary>「問題あり」: 参照が壊れている、または Graph の視線の警告（確認が要る）がある。</summary>
+        private bool IsProblem(ShaderEntry entry) =>
+            entry.Status == ShaderStatus.InvalidReference || m_ViewWarnings.ContainsKey(entry.SourcePath);
+
         private List<ShaderEntry> GetFiltered()
         {
             var result = new List<ShaderEntry>();
             for (int i = 0; i < m_Entries.Count; i++)
             {
                 var e = m_Entries[i];
-                if (m_ShowOnlyMissing && !NeedsGeneration(e.Status)) continue;
+                if (m_DisplayFilter == DisplayFilter.NeedsPreparation && !NeedsGeneration(e.Status)) continue;
+                if (m_DisplayFilter == DisplayFilter.Problems && !IsProblem(e)) continue;
                 if (!string.IsNullOrEmpty(m_SearchFilter) &&
                     !e.SourcePath.ToLowerInvariant().Contains(m_SearchFilter.ToLowerInvariant()) &&
                     !(e.ActualShaderPath ?? string.Empty).ToLowerInvariant().Contains(
