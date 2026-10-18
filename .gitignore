@@ -119,12 +119,13 @@ InitTestScene*.unity*
 !/[Aa]ssets/Omni/Core/Generated/VFX/RadialVfxManifest.json.meta
 
 # Radial conversion output (Radial materials and shaders, Scene BRG sidecars, bake data,
-# material restoration mappings) and the GUID manifest that records it. The rendering
-# switch regenerates them locally; saved Scenes and assets reference only the source assets.
-# Developers delete the whole folder to test regeneration, so nothing in it is versioned.
+# material restoration mappings). The rendering switch regenerates them locally, so the
+# folder is not versioned and developers can delete it to test regeneration.
+# The GUID manifest (ProjectSettings/Omni/Generated.manifest.json) IS versioned: Materials and
+# Scenes may be committed in the converted state, and the manifest is what gives the regenerated
+# Shaders and Materials the same GUIDs in every clone (OmniGuidManifest.PinGuidIfKnown).
 /[Aa]ssets/Radial/
 /[Aa]ssets/Radial.meta
-/ProjectSettings/Omni/Generated.manifest.json
 # Omni Managerで選んだ描画方式（対数モード）。開発リポジトリのSceneは標準状態で保存するため追跡しない。
 /ProjectSettings/Omni/RenderingMode.json
 

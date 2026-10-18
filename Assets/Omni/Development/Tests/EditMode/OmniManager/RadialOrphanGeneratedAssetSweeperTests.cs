@@ -74,6 +74,13 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsTrue(RadialOrphanGeneratedAssetSweeper.TryClassify(
                 "Assets/Radial/User/A/Graph_Materials/Graph.mat", out kind));
             Assert.That(kind, Is.EqualTo(RadialOrphanGeneratedAssetSweeper.Kind.LegacyMaterialCopy));
+            //Packages由来のShader／Shader GraphはRadial/Packagesに置かれ、Assets由来と同じ分類で掃除の対象になる
+            Assert.IsTrue(RadialOrphanGeneratedAssetSweeper.TryClassify(
+                "Assets/Radial/Packages/com.unity.x/Shaders/Lit.shader", out kind));
+            Assert.That(kind, Is.EqualTo(RadialOrphanGeneratedAssetSweeper.Kind.UserShader));
+            Assert.IsTrue(RadialOrphanGeneratedAssetSweeper.TryClassify(
+                "Assets/Radial/Packages/com.unity.x/ShaderGraph/Decal.shadergraph", out kind));
+            Assert.That(kind, Is.EqualTo(RadialOrphanGeneratedAssetSweeper.Kind.UserShader));
             Assert.IsTrue(RadialOrphanGeneratedAssetSweeper.TryClassify(BrgSidecarPath, out kind));
             Assert.That(kind, Is.EqualTo(RadialOrphanGeneratedAssetSweeper.Kind.BrgSidecar));
             Assert.IsTrue(RadialOrphanGeneratedAssetSweeper.TryClassify(

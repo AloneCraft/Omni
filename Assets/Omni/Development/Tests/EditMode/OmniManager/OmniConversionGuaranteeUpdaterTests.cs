@@ -19,7 +19,7 @@ namespace Omni.Editor.Manager.Tests
         private const string Lit = "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader";
         private const string Unlit = "Packages/com.unity.render-pipelines.universal/Shaders/Unlit.shader";
         private const string UnityInput = "Packages/com.unity.render-pipelines.universal/ShaderLibrary/UnityInput.hlsl";
-        private const string LitOutput = "Assets/Radial/User/com.unity.render-pipelines.universal/Shaders/Lit.shader";
+        private const string LitOutput = "Assets/Radial/Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader";
         private static readonly string HashA = new string('a', 64);
         private static readonly string HashB = new string('b', 64);
         private static readonly string HashC = new string('c', 64);

@@ -190,7 +190,7 @@ namespace Omni.Editor.Manager.Tests
         public void ProductShaders_DepthPrepassesWriteFragmentDepthWhenForwardDoes()
         {
             OmniSrpShaderBatchGenerator.GenerateAll();
-            string root=Omni.Converter.OmniGeneratedAssetPaths.UserShaderRoot+"/com.unity.render-pipelines.universal/Shaders";
+            string root=Omni.Converter.OmniGeneratedAssetPaths.PackagesRoot+"/com.unity.render-pipelines.universal/Shaders";
             var violations=new List<string>();
             int checkedPasses=0;
             foreach(string shaderPath in Directory.GetFiles(root,"*.shader",SearchOption.AllDirectories))

@@ -404,6 +404,15 @@ namespace Omni.Editor.Manager
                 return true;
             }
 
+            // Packages 由来の Shader／Shader Graph は Packages/ に置く（GetOmniOutputPath）。元は Packages/ だけ。
+            if (StartsWith(path, PackagesPrefix) &&
+                (extension.Equals(".shader", StringComparison.OrdinalIgnoreCase) ||
+                 extension.Equals(".shadergraph", StringComparison.OrdinalIgnoreCase)))
+            {
+                kind = Kind.UserShader;
+                return true;
+            }
+
             if (StartsWith(path, UserPrefix))
             {
                 if (isMaterial && ParentFolderName(path).EndsWith(EmbeddedSuffix, StringComparison.OrdinalIgnoreCase))

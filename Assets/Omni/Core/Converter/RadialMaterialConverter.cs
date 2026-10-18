@@ -633,9 +633,15 @@ namespace Omni.Converter
         /// <summary>
         /// ソースパスから Omni 出力先パスを生成します。
         /// <para>
-        /// <c>Packages/X</c> → <c>Assets/Radial/Packages/X</c><br/>
+        /// <c>Packages/X</c>（Shader・Shader Graph を含む全て） → <c>Assets/Radial/Packages/X</c><br/>
         /// <c>Assets/X.mat</c> → <c>Assets/Radial/Project/X.mat</c><br/>
         /// <c>Assets/X.shader</c> / <c>.shadergraph</c> → <c>Assets/Radial/User/X.*</c>
+        /// </para>
+        /// <para>
+        /// 出力は元の根を写します（Packages 由来は Packages、Assets 由来は User／Project）。
+        /// 以前は Packages 由来の Shader も <c>User/&lt;パッケージ名&gt;/…</c> へ置いていましたが、
+        /// User がパッケージ由来を含むと、元が Assets か Packages かをパス名の「.」の有無から推測するしかなくなるため改めました
+        /// （旧配置の移行は <see cref="OmniRadialOutputMigration"/>）。
         /// </para>
         /// </summary>
         public static string GetOmniOutputPath(string srcPath)
@@ -644,8 +650,7 @@ namespace Omni.Converter
 
             if (srcPath.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase))
             {
-                string subFolder = IsShaderFile(ext) ? "User" : "Packages";
-                return OmniGeneratedAssetPaths.GeneratedRoot + "/" + subFolder + "/" +
+                return OmniGeneratedAssetPaths.PackagesRoot + "/" +
                     srcPath.Substring("Packages/".Length);
             }
 

@@ -570,6 +570,29 @@ namespace Omni.Converter
             return s_Lookup.ContainsKey(generatedPath);
         }
 
+        /// <summary>
+        /// この GUID が、記録済みの生成物の GUID かどうか。追跡される .mat / .unity が生成物を GUID で参照してよいのは、
+        /// その GUID が（追跡された）台帳に載っていて、別の clone の再生成でも同じ GUID が与えられる場合だけです。
+        /// </summary>
+        public static bool IsRecordedGuid(string guid)
+        {
+            EnsureLoaded();
+            if (string.IsNullOrEmpty(guid))
+            {
+                return false;
+            }
+
+            foreach (Entry entry in s_Lookup.Values)
+            {
+                if (entry != null && string.Equals(entry.guid, guid, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>逆引き情報が入っているかどうか。バックフィルの対象判定に使います。</summary>
         public static bool HasSourceInfo(string generatedPath)
         {
@@ -616,6 +639,28 @@ namespace Omni.Converter
                 return false;
             }
 
+            s_Dirty = true;
+            return true;
+        }
+
+        /// <summary>
+        /// 生成物が別のパスへ移ったとき、記録（GUID と元アセットへの逆引き）を新しいパスへ付け替えます。
+        /// 新しいパスに別の記録が既にあるときは、何もせず false を返します（GUID を取り違えないため）。
+        /// </summary>
+        public static bool RenameEntry(string oldPath, string newPath)
+        {
+            EnsureLoaded();
+            if (string.IsNullOrEmpty(oldPath) || string.IsNullOrEmpty(newPath) ||
+                string.Equals(oldPath, newPath, StringComparison.Ordinal) ||
+                s_Lookup.ContainsKey(newPath) ||
+                !s_Lookup.TryGetValue(oldPath, out Entry entry))
+            {
+                return false;
+            }
+
+            s_Lookup.Remove(oldPath);
+            entry.path = newPath;
+            s_Lookup[newPath] = entry;
             s_Dirty = true;
             return true;
         }

@@ -77,6 +77,9 @@ namespace Omni.Editor.Build
                 return;
             }
 
+            // 旧配置（User/<パッケージ名>）の生成物が残っていれば、先に新配置へ移す（GUID を保つため移動する）。
+            OmniRadialOutputMigration.EnsureMigrated();
+
             // 生成物が揃っていても作り直しを頼みます。古い変換器の出力をそのままビルドに入れないためと、
             // 変換保証の判定は生成の門の中でだけ付くためです。作り直しはEditorのドメインにつき1回です。
             Debug.Log(OmniL10n.Tr(
@@ -346,7 +349,10 @@ namespace Omni.Editor.Build
         {
             var standard = new HashSet<string>(EnumerateSources(), StringComparer.OrdinalIgnoreCase);
             var sources = new SortedSet<string>(StringComparer.Ordinal);
-            string root = OmniGeneratedAssetPaths.UserShaderRoot + "/";
+            // 出力は元の根を写す: User/ は Assets/ 由来、Packages/ は Packages/ 由来（GetOmniOutputPath）。
+            // 規則で同じ生成先に戻らない候補（旧配置を含む）は、下の照合で外れる。
+            string userRoot = OmniGeneratedAssetPaths.UserShaderRoot + "/";
+            string packagesRoot = OmniGeneratedAssetPaths.PackagesRoot + "/";
             foreach (string scenePath in scenes ?? Array.Empty<string>())
             {
                 if (string.IsNullOrEmpty(scenePath))
@@ -356,13 +362,21 @@ namespace Omni.Editor.Build
 
                 foreach (string dependency in AssetDatabase.GetDependencies(scenePath, true))
                 {
-                    if (!dependency.StartsWith(root, StringComparison.Ordinal))
+                    string[] candidates;
+                    if (dependency.StartsWith(userRoot, StringComparison.Ordinal))
+                    {
+                        candidates = new[] { "Assets/" + dependency.Substring(userRoot.Length) };
+                    }
+                    else if (dependency.StartsWith(packagesRoot, StringComparison.Ordinal))
+                    {
+                        candidates = new[] { "Packages/" + dependency.Substring(packagesRoot.Length) };
+                    }
+                    else
                     {
                         continue;
                     }
 
-                    string rest = dependency.Substring(root.Length);
-                    foreach (string candidate in new[] { "Packages/" + rest, "Assets/" + rest })
+                    foreach (string candidate in candidates)
                     {
                         if (standard.Contains(candidate) ||
                             string.Equals(candidate, OmniStandardUrpSources.Ssao, StringComparison.OrdinalIgnoreCase) ||

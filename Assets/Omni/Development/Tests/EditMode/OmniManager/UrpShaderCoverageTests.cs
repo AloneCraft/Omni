@@ -104,7 +104,7 @@ namespace Omni.Editor.Manager.Tests
 
         /// <summary>
         /// URP 同梱の Shader Graph は、一般の注入器で利用者の環境に Radial 版を生成して切り替えられます
-        /// （以前はカタログ専用の扱いで、必ず失敗していた）。生成物は追跡しない `Assets/Radial/User/` の下です。
+        /// （以前はカタログ専用の扱いで、必ず失敗していた）。生成物は追跡しない `Assets/Radial/Packages/` の下です。
         /// </summary>
         [TestCase(UrpShaders + "/AutodeskInteractive/AutodeskInteractive.shadergraph")]
         [TestCase(UrpShaders + "/AutodeskInteractive/AutodeskInteractiveMasked.shadergraph")]
@@ -119,7 +119,7 @@ namespace Omni.Editor.Manager.Tests
                 Is.True, reason);
             Assert.That(radial, Is.Not.Null);
             string radialPath = AssetDatabase.GetAssetPath(radial);
-            StringAssert.StartsWith("Assets/Radial/User/com.unity.render-pipelines.universal/", radialPath);
+            StringAssert.StartsWith("Assets/Radial/Packages/com.unity.render-pipelines.universal/", radialPath);
             Assert.That(radial.FindPropertyIndex("_RadialGlobal_EyeRelative"), Is.GreaterThanOrEqualTo(0),
                 "生成した Graph が Radial の per-object の値を宣言していない: " + radialPath);
         }

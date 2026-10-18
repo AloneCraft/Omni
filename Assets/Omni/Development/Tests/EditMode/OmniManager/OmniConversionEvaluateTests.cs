@@ -15,7 +15,7 @@ namespace Omni.Editor.Manager.Tests
         private static readonly string LitPath = OmniStandardUrpSources.GetSourcePath("Shaders/Lit.shader");
         private const string UnityInputKey = "Packages/com.unity.render-pipelines.universal/ShaderLibrary/UnityInput.hlsl";
         private const string CoreKey = "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl";
-        private const string GeneratedKey = "Assets/Radial/User/com.unity.render-pipelines.universal/Shaders/Lit.shader";
+        private const string GeneratedKey = "Assets/Radial/Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader";
         private const string ExcludedVfxOutput = "UnityEditor.VFX.VFXBasicCubeOutput";
 
         [Test]

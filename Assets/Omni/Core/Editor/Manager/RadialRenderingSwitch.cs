@@ -263,6 +263,7 @@ namespace Omni.Editor.Manager
                 : OmniL10n.Tr("Omni: Restoring Standard rendering"));
             try
             {
+                Omni.Converter.OmniRadialOutputMigration.EnsureMigrated();
                 RadialRenderingSwitchResult switched = RecordRenderingMode(mode, mode == RenderingMode.Logarithmic
                     ? SweepOrphansAfterRadial(EnsureRendererResourcesAfterRadial(TrySwitchToRadial()))
                     : TrySwitchToUnity());
@@ -312,6 +313,7 @@ namespace Omni.Editor.Manager
                 :OmniL10n.Tr("Omni: Restoring Standard rendering"));
             try
             {
+                Omni.Converter.OmniRadialOutputMigration.EnsureMigrated();
                 RadialRenderingSwitchResult switched=RecordRenderingMode(mode,mode==RenderingMode.Logarithmic
                     ?SweepOrphansAfterRadial(
                         EnsureRendererResourcesAfterRadial(TrySwitchProjectToRadial(unique)))

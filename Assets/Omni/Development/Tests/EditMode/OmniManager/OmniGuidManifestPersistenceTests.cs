@@ -145,6 +145,43 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(OmniGuidManifest.HasPendingChanges, Is.True);
         }
 
+        [Test]
+        public void RenameEntry_MovesRecordToNewPathKeepingGuidAndSourceInfo()
+        {
+            const string newPath = "Assets/Radial/Packages/Test/Generated.shader";
+            WriteFile(m_LegacyPath, CreateLegacyJson());
+            Assert.That(OmniGuidManifest.HasEntry(GeneratedPath), Is.True);
+
+            Assert.That(OmniGuidManifest.RenameEntry(GeneratedPath, newPath), Is.True);
+            Assert.That(OmniGuidManifest.HasEntry(GeneratedPath), Is.False);
+            Assert.That(OmniGuidManifest.HasEntry(newPath), Is.True);
+            Assert.That(OmniGuidManifest.TryGetSourceGuid(newPath, out string sourceGuid), Is.True);
+            Assert.That(sourceGuid, Is.EqualTo(SourceGuid));
+
+            OmniGuidManifest.SaveIfDirty(OmniGuidManifest.SaveIntent.BestEffortMetadata);
+            string canonicalJson = File.ReadAllText(Path.GetFullPath(m_CanonicalPath));
+            StringAssert.Contains(newPath, canonicalJson);
+            StringAssert.Contains(GeneratedGuid, canonicalJson);
+            StringAssert.DoesNotContain(GeneratedPath, canonicalJson);
+        }
+
+        [Test]
+        public void RenameEntry_RefusesWhenTargetAlreadyHasADifferentRecord()
+        {
+            const string other = "Assets/Radial/Packages/Test/Other.shader";
+            string json = CreateLegacyJson().Replace(
+                "  ]\n}",
+                "    ,{\n      \"path\": \"" + other + "\",\n      \"guid\": \"00000000000000000000000000000001\"\n    }\n  ]\n}");
+            WriteFile(m_LegacyPath, json);
+            Assert.That(OmniGuidManifest.HasEntry(GeneratedPath), Is.True);
+            Assert.That(OmniGuidManifest.HasEntry(other), Is.True);
+
+            Assert.That(OmniGuidManifest.RenameEntry(GeneratedPath, other), Is.False,
+                "別の GUID を持つ記録を上書きしてはいけない。");
+            Assert.That(OmniGuidManifest.HasEntry(GeneratedPath), Is.True);
+            Assert.That(OmniGuidManifest.RenameEntry("Assets/Radial/User/None.shader", other), Is.False);
+        }
+
         private static string CreateLegacyJson()
         {
             return "{\n" +

@@ -276,10 +276,10 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void GeneratedUserPackagePath_ResolvesBackToPackageSource()
+        public void GeneratedPackagePath_ResolvesBackToPackageSource()
         {
-            Assert.IsTrue(OmniSrpShaderBatchGenerator.TryResolveGeneratedUserSource(
-                "com.unity.render-pipelines.universal/Shaders/Lit.shader",
+            Assert.IsTrue(OmniSrpShaderBatchGenerator.TryResolveGeneratedSource(
+                "Assets/Radial/Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader",
                 out string sourcePath));
             Assert.AreEqual(
                 "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader",

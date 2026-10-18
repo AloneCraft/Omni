@@ -54,7 +54,7 @@ namespace Omni.Editor.Manager.Tests
         public void LegacyGraph_Injection_SameInput_GivesSameBytes(string fileName)
         {
             byte[] source = File.ReadAllBytes(Resolve(AutodeskRoot + fileName));
-            const string destination = "Assets/Radial/User/com.unity.render-pipelines.universal/Shaders/AutodeskInteractive/DeterminismProbe.shadergraph";
+            const string destination = "Assets/Radial/Packages/com.unity.render-pipelines.universal/Shaders/AutodeskInteractive/DeterminismProbe.shadergraph";
             byte[] first = OmniShaderGraphInjector.CreateInjectedGraphBytes(source, destination);
             byte[] second = OmniShaderGraphInjector.CreateInjectedGraphBytes(source, destination);
             Assert.That(second, Is.EqualTo(first), "旧形式の Graph の変換結果が、同じ入力なのに前回と違う（" + fileName + "）。");

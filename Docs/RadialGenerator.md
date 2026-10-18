@@ -14,9 +14,9 @@ Radial Generatorは、Unity Shader、ShaderGraph、MaterialをOmni Radial描画�
 
 ## 生成物の管理（2026-09-29〜）
 
-- この開発リポジトリでは、`Assets/Radial`（生成Shader、生成・管理Material、Scene BRG sidecar、Bake、Materialの対応表）と`ProjectSettings/Omni/Generated.manifest.json`をバージョン管理しません（`.gitignore`）。保存するSceneは元の資産だけを参照し、フォルダごと消して再生成を確かめるためです。統合切替が必要に応じて作り直します。購入者には、生成物を参照するSceneがある場合にmanifest（と`Assets/Radial`）をバージョン管理またはバックアップへ含めるよう勧めています（`Assets/Omni/Core/Documentation/README.md`、`ShaderAndMaterialWorkflow.md`）。
-- 保存するScene・Prefab・Materialは元の資産だけを参照します（標準状態で保存）。Radialは表示や検証のたびに切り替えて使い、Radial状態のまま保存しません。確認は`report-scene-references`（`Verification.md`）で、生成物への参照が0件であることを見ます。
-- 全体切替は設計上、追跡中の元データ（`.mat`／`.unity`）を書き換えて保存するので、適用中はgitの差分になります。保存を止める方式は採りません（Domain ReloadでMaterialがディスクから読み直されて対数が解け、台帳だけが適用済みのまま食い違うため）。代わりに、開発リポジトリ（`OMNI_DEVELOPMENT`）では切替の前に確認ダイアログを出し、適用中はManagerに警告を出し続けます（`OmniDevelopmentSwitchNotice`）。コミットの前には「標準レンダリング」（台帳による厳密な復元）で戻し、`git restore`で済ませないでください（台帳が実際のファイルと食い違います）。Radialが要る検証は、比較スコープ（`RadialLoadedScenesScope`）で切り替えて元へ戻します。
+- この開発リポジトリでは、`Assets/Radial`（生成Shader、生成・管理Material、Scene BRG sidecar、Bake、Materialの対応表）をバージョン管理しません（`.gitignore`）。フォルダごと消して再生成を確かめられるようにするためです。統合切替が必要に応じて作り直します。**GUID台帳`ProjectSettings/Omni/Generated.manifest.json`はバージョン管理します**（2026-10-18から）。台帳が生成物のパスごとにGUIDを記録し、再生成の前に`.meta`を書いてGUIDを固定するので、対数状態で保存した`.mat`／`.unity`をコミットしても、別のcloneで参照が切れません。購入者にも、生成物を参照するSceneがある場合にmanifestをバージョン管理へ含めるよう勧めています（`Assets/Omni/Core/Documentation/README.md`、`ShaderAndMaterialWorkflow.md`）。
+- デモと検証のScene・Prefab・Materialの既定は、元の資産だけを参照する標準状態の保存です。対数へ切り替えて書き換わった`.mat`／`.unity`はコミットしてかまいません。追跡中の資産が生成物を参照してよいのは、その参照先のGUIDが追跡中のGUID台帳に載っているときだけで、`GeneratedShaderReferenceTests`が確かめます（`report-scene-references`（`Verification.md`）は、ロード済みSceneの生成物への参照を数えます）。
+- 全体切替は設計上、追跡中の元データ（`.mat`／`.unity`）を書き換えて保存するので、適用中はgitの差分になります。保存を止める方式は採りません（Domain ReloadでMaterialがディスクから読み直されて対数が解け、台帳だけが適用済みのまま食い違うため）。代わりに、開発リポジトリ（`OMNI_DEVELOPMENT`）では切替の前に確認ダイアログを出し、適用中はManagerに警告を出し続けます（`OmniDevelopmentSwitchNotice`）。標準へ戻すときは「標準レンダリング」（台帳による厳密な復元）を使い、`git restore`だけで済ませないでください（台帳が実際のファイルと食い違います）。対数のままコミットする場合は、`.mat`／`.unity`とGUID台帳を同じコミットに含めます。Radialが要る検証は、比較スコープ（`RadialLoadedScenesScope`）で切り替えて元へ戻します。
 - 切替は、書き換えられる独立Materialのその場でShaderを差し替え、元の状態を対応表へ記録します。書き換えられないMaterial（`unity_builtin_extra`、Package内）とMaterial Variant（Shaderを親から受け継ぐ）は、管理Material（`Assets/Radial/ManagedBuiltInMaterials`の写し。Variantは親を外した独立Material）を作ってScene等の参照を差し替えます。
 - 標準へ戻すときは対応表の元の状態へ戻します。URPがPropertyとShaderの種類から決めるPass（`MotionVectors`、`XRMotionVectors`）は利用者の編集とみなさず、常に元へ戻します（Radial ShaderはURPにとって未知なので、適用中の保存でURPが`MotionVectors`を有効にします）。適用中だけ増えたProperty（元に無く、元のShaderも宣言しないもの）は取り除きます。ロード済みSceneの`RadialBakeBinding`のBake参照も外します。往復で`.mat`に差分が残るのは、Shaderの代入や`Material.shaderKeywords`の設定のときにUnityが、Shaderが宣言していて`.mat`に無かったPropertyを既定値で補い、Shaderが宣言しないkeyword（`m_InvalidKeywords`）を落とすためです（古いURPで保存されたMaterialほど出る。読み込んで保存し直すだけでは変わらない。2026-10-09、Unity 6000.6.4f1の隔離プロジェクトで確認）。適用中に編集の無いMaterialは、適用前の保存内容（`EditorJsonUtility.ToJson`）をAPIで戻した後に`FromJsonOverwrite`で上書きして、同じMaterialオブジェクトのまま`.mat`を元へ戻します（編集があれば編集を残します。記録はそのEditorの起動の中でだけ使い、別の起動の記録はAPIで戻すだけです。`CurrentWork.md`のIMPORT-MATERIAL-001）。
 - MaterialがRadial対応か（描画対象、Scene BRGのShader解決、切替の「変換済み」、Bake）は、Shaderが `_RadialGlobal_UseRadialTransform` を宣言しているかで判定します（`RadialMaterialContract`）。`Material.HasProperty` はShaderが宣言していない保存済みPropertyにもtrueを返すため使いません（過去の切替の値を残したURP MaterialがRadial対応と誤認され、切替で変換されず、Scene BRGにも取り込まれていました）。
@@ -45,7 +45,7 @@ Radial Generatorは、Unity Shader、ShaderGraph、MaterialをOmni Radial描画�
 
 ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接続できないGraph、対応外のSubTarget・pass、必要なPropertyやincludeを安全に解決できないassetは、黙って通常の成功結果へ混ぜず、理由つきで止めます（Fullscreen と Decal は専用の経路で変換します）。変換できる範囲は次の「Shader Graph の変換できる範囲」にまとめます。
 
-- Shader Graph は出どころ（プロジェクト・URP・ほかのパッケージ）によらず、一般の注入器（`OmniShaderGraphInjector`）で利用者の環境に生成します（`Assets/Radial/User/...`、追跡しない）。
+- Shader Graph は出どころ（プロジェクト・URP・ほかのパッケージ）によらず、一般の注入器（`OmniShaderGraphInjector`）で利用者の環境に生成します（Assets 由来は `Assets/Radial/User/...`、Packages 由来は `Assets/Radial/Packages/<パッケージ名>/...`。追跡しない）。
   - 例: URP 同梱の AutodeskInteractive・SpeedTree8_PBRLit・SpeedTree9_URP。
   - URP 同梱の手書き `.shader`（17本。Terrain Lit の閉包4本を含む）と Decal Graph も、同じく対数への切替の準備の段で利用者の環境に生成します（同梱はしません）。元のShaderと生成物の対応は、`OmniStandardUrpSources` の一覧と出力先の規則で決まります（`OmniShaderCatalogResolver`）。生成物は、切替の準備のたびに現在の変換規則で作り直します（内容が同じなら書き込まず、判定はEditorのセッションにつき1回です）。
 - 一般の注入（Vertex の Position）は、物理照明の約束を確かめた URP の Lit／Unlit の SubTarget だけを通します。それ以外は理由付きで止めます（`OmniShaderGraphInjector.TryValidateGeneralSubTargets`）。
@@ -57,7 +57,7 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 
 ## Shader Graph の変換できる範囲
 
-対数（Radial）へ切り替えると、Shader Graph は変換器（`OmniShaderGraphInjector`、`RadialMaterialConverter.ConvertShaderGraphToPath`）が生成物の Graph を作り、材質がそれを参照します（`Assets/Radial/User/...`、追跡しない）。変換の可否は次のとおりです。範囲は自動テストで固定します（`GraphRadialContractTests`、`GraphViewDirectionTests`、`UrpShaderCoverageTests`、`ShaderGraphDedicatedHarnessTests`、CosmicScale の `CosmicGraphRenderTests`）。
+対数（Radial）へ切り替えると、Shader Graph は変換器（`OmniShaderGraphInjector`、`RadialMaterialConverter.ConvertShaderGraphToPath`）が生成物の Graph を作り、材質がそれを参照します（Assets 由来は `Assets/Radial/User/...`、Packages 由来は `Assets/Radial/Packages/<パッケージ名>/...`。追跡しない）。変換の可否は次のとおりです。範囲は自動テストで固定します（`GraphRadialContractTests`、`GraphViewDirectionTests`、`UrpShaderCoverageTests`、`ShaderGraphDedicatedHarnessTests`、CosmicScale の `CosmicGraphRenderTests`）。
 
 | Graph の種類 | 変換 | 限界・注意 | 根拠 |
 |---|---|---|---|

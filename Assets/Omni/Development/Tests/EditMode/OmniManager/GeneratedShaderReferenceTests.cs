@@ -10,8 +10,10 @@ namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
     /// 規則 6（Docs/Plans/ShaderConversionGuarantee.md）の検査です。
-    /// 追跡される資産の <c>m_Shader</c> / <c>m_Data</c> は、git 管理外の <c>Assets/Radial/</c>
-    /// （Radial の生成物）を指してはなりません。解決できない参照も、生成物を失った状態として検出します。
+    /// 追跡される資産の <c>m_Shader</c> / <c>m_Data</c> が git 管理外の <c>Assets/Radial/</c>（Radial の生成物）を指してよいのは、
+    /// その GUID が追跡された GUID 台帳（<c>ProjectSettings/Omni/Generated.manifest.json</c>）に載っているときだけです。
+    /// 台帳にあれば、別の clone でも再生成で同じ GUID が与えられ、参照は切れません。
+    /// 台帳に無い生成物の参照と、どこにも解決できない参照は、生成物を失った状態として検出します。
     /// </summary>
     [TestFixture]
     public sealed class GeneratedShaderReferenceTests
@@ -23,7 +25,7 @@ namespace Omni.Editor.Manager.Tests
         private static readonly string[] s_Extensions = { ".mat", ".unity", ".asset", ".prefab" };
 
         [Test]
-        public void CommittedAssetsDoNotReferenceRadialGeneratedOutput()
+        public void CommittedAssetsReferenceRadialGeneratedOutputOnlyThroughTheGuidManifest()
         {
             var violations = new List<string>();
             string assetsRoot = Application.dataPath;
@@ -47,8 +49,9 @@ namespace Omni.Editor.Manager.Tests
                 {
                     string guid = match.Groups[2].Value;
                     string path = AssetDatabase.GUIDToAssetPath(guid);
-                    if (string.IsNullOrEmpty(path) ||
-                        path.StartsWith("Assets/Radial/", System.StringComparison.Ordinal))
+                    bool isGenerated = string.IsNullOrEmpty(path) ||
+                        path.StartsWith("Assets/Radial/", System.StringComparison.Ordinal);
+                    if (isGenerated && !Omni.Converter.OmniGuidManifest.IsRecordedGuid(guid))
                     {
                         violations.Add($"{ToProjectPath(file)}: {match.Groups[1].Value} -> {guid} ({(string.IsNullOrEmpty(path) ? "unresolved" : path)})");
                     }
@@ -56,7 +59,7 @@ namespace Omni.Editor.Manager.Tests
             }
 
             Assert.That(violations, Is.Empty,
-                "Radial生成物または解決できない参照があります（最初の20件）:\n" +
+                "GUID台帳に載っていないRadial生成物、または解決できない参照があります（最初の20件）:\n" +
                 string.Join("\n", violations.GetRange(0, System.Math.Min(20, violations.Count))));
         }
 

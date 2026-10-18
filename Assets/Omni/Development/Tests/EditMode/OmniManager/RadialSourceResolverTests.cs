@@ -16,8 +16,15 @@ namespace Omni.Editor.Manager.Tests
         public void ResolveGeneratedAssetSourcePath()
         {
             {
-                //Generated/User配下の生成シェーダーがPackages側の元シェーダーへ解決されるテスト
+                //Radial/Packages配下の生成シェーダーがPackages側の元シェーダーへ解決されるテスト
                 //（Generated.manifest.jsonは.shaderエントリを持たないため、パス規則が唯一の経路）
+                string source = RadialSourceResolver.ResolveGeneratedAssetSourcePath(
+                    "Assets/Radial/Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader");
+                Assert.That(source, Is.EqualTo(
+                    "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader"));
+            }
+            {
+                //旧配置（User/<パッケージ名>）の生成シェーダーも、移行が済むまでは元へ解決されるテスト
                 string source = RadialSourceResolver.ResolveGeneratedAssetSourcePath(
                     "Assets/Radial/User/com.unity.render-pipelines.universal/Shaders/Lit.shader");
                 Assert.That(source, Is.EqualTo(

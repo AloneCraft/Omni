@@ -8,8 +8,14 @@ namespace Omni.Converter
         /// <summary>購入者のプロジェクト内でOmniが生成するRadial成果物のルートです。</summary>
         public const string UserDataRoot = "Assets/Radial";
 
-        /// <summary>購入者が変換したShader／Shader Graphの出力先です。</summary>
+        /// <summary>購入者のプロジェクト（<c>Assets/</c>）にある Shader／Shader Graph を変換した出力先です。</summary>
         public const string UserShaderRoot = UserDataRoot + "/User";
+
+        /// <summary>
+        /// パッケージ（<c>Packages/&lt;名前&gt;/…</c>）にあるものを変換した出力先です。URP などの Shader／Shader Graph と、
+        /// パッケージ内の Material の変換物が、元と同じ相対パスで置かれます。
+        /// </summary>
+        public const string PackagesRoot = UserDataRoot + "/Packages";
 
         /// <summary>購入者の独自HLSL変換物の出力先です。</summary>
         public const string UserHlslRoot = UserDataRoot + "/Hlsl";

@@ -38,15 +38,19 @@ URP 標準 Shader の Radial 版を「変換済みの写し（カタログ）」
 2. 指紋が合わなくても、アンカーと契約検査が全部通るものは、警告を出して使わせます。
 3. 生成は、対数レンダリングへの切替時だけです。インポート時や起動時に先に作りません。
 4. デモの資産は標準状態で保存します。開いた直後は「対数への切替が必要」と案内し、自動では切り替えません。
-5. `Assets/Omni/Development` の Scene と Material も、Radial の生成物を参照したままコミットしません。
-6. `Assets/Omni/Core/Verification` の比較列も例外にしません。規則は「追跡済み資産の Radial 生成物への参照は 0 件」で、例外はありません。
+5. `Assets/Omni/Development` の Scene と Material、`Assets/Omni/Core/Verification` の比較列も、既定は標準状態（元の Material）で保存します。
+6. （2026-10-18 に「追跡済み資産の Radial 生成物への参照は 0 件」から置き換え）追跡済み資産が Radial の生成物を参照してよいのは、参照先の GUID が追跡された GUID 台帳（`ProjectSettings/Omni/Generated.manifest.json`）に載っているときだけです。
+   - 対数へ切り替えて書き換わった `.mat` と `.unity` は、コミットしてかまいません。台帳も同じコミットに含めます。
+   - 台帳があれば、別の clone でも再生成した Shader と Material に同じ GUID が与えられ、参照は切れません（`OmniGuidManifest.PinGuidIfKnown`）。生成した Shader 自体は追跡しません。
+   - 台帳に載らない生成物への参照と、解決できない参照は、`GeneratedShaderReferenceTests` が止めます。
+   - 比較 Scene の URP 列は、引き続き常に元の Material です（下の「不変条件」）。
 7. 利用者向けに「変換しない Material」や「写像しない Renderer」を指定する手段は作りません。標準と Radial の比較は、検証 Scene の中でできればよいとします。
 8. 比較 Scene で上部の全体切替が押されたら、理由を出して止め、比較スコープを使うよう案内します。
 9. URP GlobalSettings の SSAO:
    - URP 原本の状態でコミットします。
    - 対数への切替時に生成して接続し、標準へ戻すときに外します（今の「標準へ戻しても外さない」を改めます）。
    - 自己修復を入れます。
-10. カタログ入りの Omni は未配布です。そのため GUID は固定せず、移行処理も作りません。
+10. カタログ入りの Omni は未配布です。そのため、カタログ時代の生成物の移行処理は作りません。ただし、出力先の規則を変えた（2026-10-18。Packages 由来の Shader は `Assets/Radial/User/<パッケージ名>` から `Assets/Radial/Packages/<パッケージ名>` へ）ときの旧配置の移行は、既に変換した環境の参照を保つために作りました（`OmniRadialOutputMigration`）。
 11. 保証表に載せる範囲:
     - URP の手書き Shader 17本、Decal Graph、SSAO
     - URP 同梱の Graph 5本
@@ -76,7 +80,7 @@ URP 標準 Shader の Radial 版を「変換済みの写し（カタログ）」
   - Omni 側の約束の版には、`Assets/Omni/Core/Runtime/Sharders` の HLSL を含めます。
 - 各行の値は、期待する出力の指紋、検証した Unity とパッケージの版、検証の Run ID です。
 - 指紋は改行などを正規化してから取ります。
-- 生成物の GUID は固定しません。再生成しても同じ GUID を保つのは、今と同じく `ProjectSettings/Omni/Generated.manifest.json` の役目です。
+- 再生成しても同じ GUID を保つのは `ProjectSettings/Omni/Generated.manifest.json`（追跡する）の役目です。生成物のパスをキーに GUID を記録し、生成の前に `.meta` を書いて GUID を固定します。出力先の規則を変えたときは、旧パスの記録を新パスへ付け替えます（`OmniRadialOutputMigration`）。
 - 系統ごとに、指紋を取る対象を決めます。
   - VFX はパッチを当てる方式で、生成したファイルを残しません。指紋の対象は、VFX パッケージの Shader の雛形と、patcher の schema です。利用者の個々の Graph ではありません。
   - 利用者が書き換えた TMP の Shader は、利用者の自作 Shader と同じ扱いです。保証は無く、警告も出しません。
@@ -101,10 +105,9 @@ URP 標準 Shader の Radial 版を「変換済みの写し（カタログ）」
 
 ### 追跡済み資産の規則
 
-- 追跡済みの全資産で、Radial の生成物への参照を 0 件にします。対象は Scene、Prefab、Material、ScriptableObject、Settings です。
-  - 検査は `report-scene-references` を全資産へ広げて行います。
-  - 対数のまま作業してできた差分を誤ってコミットしないよう、この検査で止めます。
-- 159 件を標準状態へ戻します。デモの4 Scene は RadialCamera を有効にして保存したままにします。Material が標準の間は対象が非表示になるので、開いた直後の案内で切替を促します。
+- 追跡済みの資産（Scene、Prefab、Material、ScriptableObject、Settings）が Radial の生成物を参照してよいのは、その GUID が追跡された GUID 台帳に載っているときだけです（決定 6）。
+  - 検査は `GeneratedShaderReferenceTests` が全資産を走査して行います。台帳に載らない参照は、どの clone でも解決できないので止めます。
+- デモの 4 Scene は RadialCamera を有効にして標準状態のまま保存します。Material が標準の間は対象が非表示になるので、開いた直後の案内で切替を促します。
 
 ### URP GlobalSettings の SSAO
 
@@ -135,7 +138,7 @@ URP 標準 Shader の Radial 版を「変換済みの写し（カタログ）」
 
 ## 不変条件と Guardrail
 
-- 追跡済みの資産は、Radial の生成物を参照しません。
+- 追跡済みの資産は、GUID 台帳に載っていない Radial の生成物を参照しません。
 - URP の列は、常に URP 原本で描きます。全体切替で、比較 Scene の URP 列を Radial にしてはいけません。
 - 部分変換をしません。アンカーが合わない物は、成功に混ぜずに止めます。
 - 保証表の「保証済み」は、利用者と同じ変換器が出した出力にだけ付けます。開発専用の別の経路で作った物には付けません。

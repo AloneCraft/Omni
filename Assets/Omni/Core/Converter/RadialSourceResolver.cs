@@ -34,9 +34,10 @@ namespace Omni.Converter
         {
             (GeneratedRoot + "Project/",  new[] { "Assets/" }),
             (GeneratedRoot + "Packages/", new[] { "Packages/" }),
-            // User/ は .shader / .shadergraph の出力先で、その配下の *_Materials は
-            // ShaderGraph 等のサブ Material。元が Assets/ と Packages/ のどちらにも
-            // あり得るので両方試します。従来はこの prefix を扱っておらず、
+            // User/ は Assets/ 由来の .shader / .shadergraph の出力先で、その配下の *_Materials は
+            // ShaderGraph 等のサブ Material。現在の規則では元は Assets/ だけですが、
+            // 旧配置（Packages 由来も User/<パッケージ名>/ に置いていた。移行は OmniRadialOutputMigration）の
+            // 生成物が残る間は Packages/ も試します。従来はこの prefix を扱っておらず、
             // 実測で 86 件が復元不能でした。
             (GeneratedRoot + "User/",     new[] { "Assets/", "Packages/" }),
         };

@@ -28,8 +28,13 @@ namespace Omni.Editor.Manager
         /// HDRP など他の SRP を入れたときに自然に対象へ入るようにするためです。
         /// </summary>
         private const string SrpPackagePrefix = "Packages/com.unity.render-pipelines.";
+        /// <summary>Assets/ 由来の生成 Shader の根（<see cref="Omni.Converter.RadialMaterialConverter.GetOmniOutputPath"/>）。</summary>
         private const string GeneratedUserRoot =
             Omni.Converter.OmniGeneratedAssetPaths.UserShaderRoot + "/";
+
+        /// <summary>Packages/ 由来の生成 Shader の根。</summary>
+        private const string GeneratedPackagesRoot =
+            Omni.Converter.OmniGeneratedAssetPaths.PackagesRoot + "/";
 
         /// <summary>対数版を生成する標準URPの手書きShaderの確定一覧です（13本。Terrainの閉包とDecal Graphは別に生成します）。</summary>
         public static IReadOnlyList<string> StandardSourcePaths=>OmniStandardUrpSources.HandWrittenShaders;
@@ -190,16 +195,21 @@ namespace Omni.Editor.Manager
             // AssetDatabase.FindAssets は package cache 内の既存 Shader を常に全件返すとは
             // 限らない。既に生成したコピーを正本の補助索引として逆引きし、パッチャ更新後に
             // package 由来生成物だけが古いまま残る穴を塞ぐ。
-            string generatedRoot = Path.GetFullPath(GeneratedUserRoot);
-            if (Directory.Exists(generatedRoot))
+            foreach (string generatedRootAsset in new[] { GeneratedUserRoot, GeneratedPackagesRoot })
             {
+                string generatedRoot = Path.GetFullPath(generatedRootAsset);
+                if (!Directory.Exists(generatedRoot))
+                {
+                    continue;
+                }
+
                 foreach (string generatedFullPath in Directory.GetFiles(
                              generatedRoot, "*.shader", SearchOption.AllDirectories))
                 {
                     string relative = generatedFullPath.Substring(generatedRoot.Length)
                         .TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
                         .Replace('\\', '/');
-                    if (!TryResolveGeneratedUserSource(relative, out string sourcePath) ||
+                    if (!TryResolveGeneratedSource(generatedRootAsset + relative, out string sourcePath) ||
                         !visited.Add(sourcePath))
                     {
                         continue;
@@ -251,38 +261,50 @@ namespace Omni.Editor.Manager
             return (generated, skipped, failed);
         }
 
-        internal static bool TryResolveGeneratedUserSource(
-            string generatedRelativePath,
+        /// <summary>
+        /// 生成 Shader のパス（<c>Assets/Radial/User/…</c> は Assets/ 由来、<c>Assets/Radial/Packages/…</c> は Packages/ 由来）から、
+        /// 元の Shader パスを逆引きします。出力先の規則で同じ生成先へ戻り、元が実在するものだけを返します。
+        /// </summary>
+        internal static bool TryResolveGeneratedSource(
+            string generatedPath,
             out string sourcePath)
         {
             sourcePath = null;
-            if (string.IsNullOrWhiteSpace(generatedRelativePath) ||
-                !generatedRelativePath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(generatedPath) ||
+                !generatedPath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase))
             {
                 return false;
             }
 
-            string relative = generatedRelativePath.Replace('\\', '/').TrimStart('/');
-            string packageCandidate = "Packages/" + relative;
-            if (File.Exists(Omni.Converter.UnityAssetPathResolver.GetFullPath(packageCandidate)) &&
-                string.Equals(
-                    Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(packageCandidate),
-                    GeneratedUserRoot + relative,
-                    StringComparison.OrdinalIgnoreCase))
+            string path = generatedPath.Replace('\\', '/');
+            if (path.StartsWith(GeneratedPackagesRoot, StringComparison.OrdinalIgnoreCase))
             {
-                sourcePath = packageCandidate;
-                return true;
+                string packageCandidate = "Packages/" + path.Substring(GeneratedPackagesRoot.Length);
+                if (File.Exists(Omni.Converter.UnityAssetPathResolver.GetFullPath(packageCandidate)) &&
+                    string.Equals(
+                        Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(packageCandidate),
+                        path,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    sourcePath = packageCandidate;
+                    return true;
+                }
+
+                return false;
             }
 
-            string assetCandidate = "Assets/" + relative;
-            if (File.Exists(Path.GetFullPath(assetCandidate)) &&
-                string.Equals(
-                    Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(assetCandidate),
-                    GeneratedUserRoot + relative,
-                    StringComparison.OrdinalIgnoreCase))
+            if (path.StartsWith(GeneratedUserRoot, StringComparison.OrdinalIgnoreCase))
             {
-                sourcePath = assetCandidate;
-                return true;
+                string assetCandidate = "Assets/" + path.Substring(GeneratedUserRoot.Length);
+                if (File.Exists(Path.GetFullPath(assetCandidate)) &&
+                    string.Equals(
+                        Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(assetCandidate),
+                        path,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    sourcePath = assetCandidate;
+                    return true;
+                }
             }
 
             return false;
