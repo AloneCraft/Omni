@@ -292,6 +292,9 @@ namespace Omni.Editor.Manager
             }
         }
 
+        private static string MaterialDisplayName(MaterialEntry entry)=>
+            entry.SourceMaterial!=null?entry.SourceMaterial.name:Path.GetFileNameWithoutExtension(entry.SourcePath);
+
         private OmniGridView<MaterialEntry> BuildGrid()
         {
             var columns=new[]
@@ -308,7 +311,23 @@ namespace Omni.Editor.Manager
                 DrawRadialStateCell,
                 DrawUsageCell,
             };
-            var grid=new OmniGridView<MaterialEntry>(columns,drawers,34f);
+            // ヘッダーのクリックで並び替え、選んだ行の Ctrl+C でタブ区切りの 1 行をコピーする。
+            var comparisons=new Comparison<MaterialEntry>[]
+            {
+                (left,right)=>string.Compare(MaterialDisplayName(left),MaterialDisplayName(right),StringComparison.OrdinalIgnoreCase),
+                (left,right)=>string.Compare(left.ShaderName,right.ShaderName,StringComparison.OrdinalIgnoreCase),
+                (left,right)=>string.Compare(
+                    GetRadialStateLabel(left.RadialState),GetRadialStateLabel(right.RadialState),StringComparison.CurrentCulture),
+                (left,right)=>left.SceneUsageCount.CompareTo(right.SceneUsageCount),
+            };
+            var copyTexts=new Func<MaterialEntry,string>[]
+            {
+                MaterialDisplayName,
+                entry=>entry.ShaderName,
+                entry=>GetRadialStateLabel(entry.RadialState),
+                entry=>entry.SceneUsageCount.ToString(),
+            };
+            var grid=new OmniGridView<MaterialEntry>(columns,drawers,34f,comparisons,copyTexts);
             grid.ItemSelected+=entry=>m_SelectedEntry=entry;
             grid.ItemDoubleClicked+=entry=>
                 OmniDockedInspector.OpenSideBySide(

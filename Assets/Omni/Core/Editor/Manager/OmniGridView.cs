@@ -61,9 +61,16 @@ namespace Omni.Editor.Manager
         private readonly bool[] m_ColumnManuallyResized;
         private readonly float m_RowHeight;
 
+        private readonly Comparison<TEntry>[] m_Comparisons;
+        private readonly Func<TEntry, string>[] m_CopyTexts;
+
+        // m_Source は呼び出し側から渡された一覧、m_Entries はヘッダーの並び替えを掛けた後の一覧（表示する並び）。
+        private IReadOnlyList<TEntry> m_Source = Array.Empty<TEntry>();
         private IReadOnlyList<TEntry> m_Entries = Array.Empty<TEntry>();
         private Vector2 m_ScrollPos;
         private int m_SelectedIndex = -1;
+        private int m_SortColumn = -1;
+        private bool m_SortDescending;
 
         /// <summary>
         /// 行がないときに一覧の枠の中へ描く説明です。一覧の上に別の行を足すと一覧の位置が動くため、
@@ -71,7 +78,14 @@ namespace Omni.Editor.Manager
         /// </summary>
         public string EmptyMessage { get; set; }
 
-        public OmniGridView(OmniGridColumn[] columns, CellDrawer[] cellDrawers, float rowHeight = 18f)
+        /// <param name="comparisons">
+        /// 列ごとの比較（null の要素、または配列自体が null なら、その列は並び替えできません）。ヘッダーのクリックで昇順、降順、元の順に切り替えます。
+        /// </param>
+        /// <param name="copyTexts">
+        /// 列ごとの、行をコピーするときの文字列（null の要素は空）。選んだ行で Ctrl+C を押すと、列をタブで区切った 1 行をクリップボードへ入れます。
+        /// </param>
+        public OmniGridView(OmniGridColumn[] columns, CellDrawer[] cellDrawers, float rowHeight = 18f,
+            Comparison<TEntry>[] comparisons = null, Func<TEntry, string>[] copyTexts = null)
         {
             if (columns.Length != cellDrawers.Length)
                 throw new ArgumentException("columns と cellDrawers の要素数が一致していません。");
@@ -79,6 +93,8 @@ namespace Omni.Editor.Manager
             m_Columns = columns;
             m_CellDrawers = cellDrawers;
             m_RowHeight = rowHeight;
+            m_Comparisons = comparisons ?? new Comparison<TEntry>[columns.Length];
+            m_CopyTexts = copyTexts ?? new Func<TEntry, string>[columns.Length];
 
             m_ColumnWidths = new float[columns.Length];
             m_ColumnManuallyResized = new bool[columns.Length];
@@ -99,14 +115,121 @@ namespace Omni.Editor.Manager
 
         public void SetEntries(IReadOnlyList<TEntry> entries)
         {
-            m_Entries = entries ?? Array.Empty<TEntry>();
-            if (m_SelectedIndex >= m_Entries.Count)
-                m_SelectedIndex = -1;
+            bool hadSelection = m_SelectedIndex >= 0 && m_SelectedIndex < m_Entries.Count;
+            TEntry selected = hadSelection ? m_Entries[m_SelectedIndex] : default;
+            m_Source = entries ?? Array.Empty<TEntry>();
+            m_Entries = Sorted(m_Source);
+
+            // 並びが変わっても、選んでいた行が同じ項目を指し続けるようにする。
+            m_SelectedIndex = -1;
+            if (hadSelection)
+            {
+                for (int i = 0; i < m_Entries.Count; i++)
+                {
+                    if (EqualityComparer<TEntry>.Default.Equals(m_Entries[i], selected))
+                    {
+                        m_SelectedIndex = i;
+                        break;
+                    }
+                }
+            }
         }
 
+        /// <summary>引数は、<see cref="SetEntries"/> に渡した一覧の中の位置です（並び替えの前）。</summary>
         public void SetSelection(IList<int> ids)
         {
-            m_SelectedIndex = ids != null && ids.Count > 0 ? ids[0] : -1;
+            m_SelectedIndex = -1;
+            if (ids == null || ids.Count == 0 || ids[0] < 0 || ids[0] >= m_Source.Count) return;
+            TEntry target = m_Source[ids[0]];
+            for (int i = 0; i < m_Entries.Count; i++)
+            {
+                if (EqualityComparer<TEntry>.Default.Equals(m_Entries[i], target))
+                {
+                    m_SelectedIndex = i;
+                    return;
+                }
+            }
+        }
+
+        private IReadOnlyList<TEntry> Sorted(IReadOnlyList<TEntry> source)
+        {
+            if (m_SortColumn < 0 || m_SortColumn >= m_Comparisons.Length || m_Comparisons[m_SortColumn] == null)
+                return source;
+
+            // 安定ソート（同じ値の行は元の並びを保つ）。List.Sort は不安定なので位置を添えて比べる。
+            var indexed = new List<KeyValuePair<int, TEntry>>(source.Count);
+            for (int i = 0; i < source.Count; i++) indexed.Add(new KeyValuePair<int, TEntry>(i, source[i]));
+            Comparison<TEntry> compare = m_Comparisons[m_SortColumn];
+            int direction = m_SortDescending ? -1 : 1;
+            indexed.Sort((a, b) =>
+            {
+                int c = direction * compare(a.Value, b.Value);
+                return c != 0 ? c : a.Key.CompareTo(b.Key);
+            });
+            var result = new List<TEntry>(indexed.Count);
+            foreach (KeyValuePair<int, TEntry> pair in indexed) result.Add(pair.Value);
+            return result;
+        }
+
+        /// <summary>ヘッダーのクリック: 昇順、降順、元の並び、の順。並び替えできない列は何もしません。</summary>
+        private void ToggleSort(int column)
+        {
+            if (m_Comparisons[column] == null) return;
+            if (m_SortColumn != column)
+            {
+                m_SortColumn = column;
+                m_SortDescending = false;
+            }
+            else if (!m_SortDescending)
+            {
+                m_SortDescending = true;
+            }
+            else
+            {
+                m_SortColumn = -1;
+                m_SortDescending = false;
+            }
+
+            SetEntries(m_Source);
+        }
+
+        internal void SetSortForTests(int column, bool descending)
+        {
+            m_SortColumn = column;
+            m_SortDescending = descending;
+            SetEntries(m_Source);
+        }
+
+        internal IReadOnlyList<TEntry> DisplayedEntriesForTests => m_Entries;
+
+        /// <summary>選んだ行をタブ区切りの 1 行にします。選んでいなければ null です。</summary>
+        public string SelectedRowText()
+        {
+            if (m_SelectedIndex < 0 || m_SelectedIndex >= m_Entries.Count) return null;
+            TEntry entry = m_Entries[m_SelectedIndex];
+            var parts = new string[m_Columns.Length];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                Func<TEntry, string> text = m_CopyTexts[i];
+                parts[i] = text != null ? text(entry) ?? string.Empty : string.Empty;
+            }
+
+            return string.Join("\t", parts);
+        }
+
+        private void HandleCopy(Rect outerRect)
+        {
+            Event e = Event.current;
+            if (e.type == EventType.KeyDown && (e.control || e.command) && e.keyCode == KeyCode.C &&
+                outerRect.Contains(e.mousePosition))
+            {
+                string text = SelectedRowText();
+                if (text != null)
+                {
+                    EditorGUIUtility.systemCopyBuffer = text;
+                    e.Use();
+                }
+            }
         }
 
         /// <summary>
@@ -127,6 +250,7 @@ namespace Omni.Editor.Manager
             Rect contentRect = new(0f, 0f, Mathf.Max(contentWidth, bodyRect.width), Mathf.Max(contentHeight, bodyRect.height));
 
             DrawHeader(headerRect);
+            HandleCopy(outerRect);
 
             m_ScrollPos = GUI.BeginScrollView(bodyRect, m_ScrollPos, contentRect);
             DrawRows(bodyRect.height);
@@ -183,7 +307,20 @@ namespace Omni.Editor.Manager
             {
                 float width = m_ColumnWidths[i];
                 Rect cellRect = new(x, 0f, width, headerRect.height);
-                GUI.Label(cellRect, m_Columns[i].Label, EditorStyles.boldLabel);
+                string arrow = m_SortColumn == i ? (m_SortDescending ? " \u25BC" : " \u25B2") : string.Empty;
+                GUI.Label(cellRect, m_Columns[i].Label + arrow, EditorStyles.boldLabel);
+                if (m_Comparisons[i] != null)
+                {
+                    // 並び替えできる列は、ヘッダーのクリックで切り替える（リサイズの取っ手の上は除く）。
+                    Rect clickRect = new(cellRect.x, cellRect.y, Mathf.Max(0f, cellRect.width - ResizeHandleWidth), cellRect.height);
+                    EditorGUIUtility.AddCursorRect(clickRect, MouseCursor.Link);
+                    if (Event.current.type == EventType.MouseDown && Event.current.button == 0 &&
+                        clickRect.Contains(Event.current.mousePosition))
+                    {
+                        ToggleSort(i);
+                        Event.current.Use();
+                    }
+                }
 
                 if (m_Columns[i].CanResize)
                 {

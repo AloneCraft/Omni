@@ -102,7 +102,22 @@ namespace Omni.Editor.Manager
                 DrawUsageCell,
             };
 
-            var grid = new OmniGridView<ShaderEntry>(columns, cellDrawers);
+            // ヘッダーのクリックで並び替え、選んだ行の Ctrl+C でタブ区切りの 1 行をコピーする。
+            var comparisons = new Comparison<ShaderEntry>[]
+            {
+                (left, right) => string.Compare(StatusLabel(left.Status), StatusLabel(right.Status), StringComparison.CurrentCulture),
+                (left, right) => string.Compare(Path.GetFileName(left.SourcePath), Path.GetFileName(right.SourcePath), StringComparison.OrdinalIgnoreCase),
+                (left, right) => string.Compare(left.SourcePath, right.SourcePath, StringComparison.OrdinalIgnoreCase),
+                (left, right) => left.SceneUsageCount.CompareTo(right.SceneUsageCount),
+            };
+            var copyTexts = new Func<ShaderEntry, string>[]
+            {
+                entry => StatusLabel(entry.Status),
+                entry => Path.GetFileName(entry.SourcePath),
+                entry => entry.SourcePath,
+                entry => entry.SceneUsageCount.ToString(),
+            };
+            var grid = new OmniGridView<ShaderEntry>(columns, cellDrawers, 18f, comparisons, copyTexts);
             grid.ItemDoubleClicked += OnItemDoubleClicked;
             grid.ItemSelected += entry =>
             {
