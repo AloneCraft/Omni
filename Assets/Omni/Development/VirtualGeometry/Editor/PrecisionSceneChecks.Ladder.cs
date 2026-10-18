@@ -44,6 +44,24 @@ namespace VirtualGeometry.Omni.Editor{
             demo=current;camera=demo.ViewCamera!=null?demo.ViewCamera:demo.GetComponent<Camera>();
             while(!demo.IsInitialized){yield return null;}
 
+            // ---- 0. 同期の読み戻しと非同期の読み戻し（WebGPU 用）が同じ画像（同じ向き）になること ----
+            {
+                demo.SetView(4,12);
+                yield return Wait(3);
+                Texture2D syncImage=PrecisionCapture.Capture(camera,320,180);
+                Texture2D asyncImage=null;
+                yield return PrecisionCapture.CaptureAsync(camera,320,180,t=>asyncImage=t);
+                int different=-1;
+                if(asyncImage!=null){
+                    Color32[] x=syncImage.GetPixels32(),y=asyncImage.GetPixels32();
+                    different=0;
+                    for(int i=0;i<x.Length;i++){if(Mathf.Abs(x[i].r-y[i].r)+Mathf.Abs(x[i].g-y[i].g)+Mathf.Abs(x[i].b-y[i].b)>12){different++;}}
+                }
+                UnityEngine.Object.DestroyImmediate(syncImage);if(asyncImage!=null){UnityEngine.Object.DestroyImmediate(asyncImage);}
+                Line("READBACK","differentPixels="+different+" of "+(320*180));
+                Check("readback: the asynchronous image has the same orientation as the synchronous one",different>=0&&different<320*180*0.01,"different="+different);
+            }
+
             // ---- 1. 距離の掃引（対数描画）----
             double near=VirtualObjectLadderLayout.NearestDistance,far=VirtualObjectLadderLayout.FarthestDistance;
             Check("radial: starts with the Radial camera enabled",demo.RadialActive,"");

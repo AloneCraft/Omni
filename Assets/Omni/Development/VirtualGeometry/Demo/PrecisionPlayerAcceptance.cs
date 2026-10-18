@@ -130,6 +130,17 @@ namespace VirtualGeometry.Omni{
 
         private static string Describe(Counts c)=>"dark="+c.Dark+" red="+c.Red+" green="+c.Green+" blue="+c.Blue+" grey="+c.Grey+" white="+c.White+" centerLit="+c.CenterLit+" total="+c.Total;
 
+        /// <summary>WebGPU は同期の ReadPixels を持たない（"Texture Readback is not supported by WebGPU"）ので、非同期の読み戻しで撮る。</summary>
+        private static bool SyncReadbackAvailable=>SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.WebGPU;
+
+        private IEnumerator ShootInto(Camera camera,string name,Action<Counts> done){
+            if(SyncReadbackAvailable){done(this.Shoot(camera,name));yield break;}
+            Texture2D image=null;
+            yield return PrecisionCapture.CaptureAsync(camera,1280,720,result=>image=result);
+            if(image==null){throw new InvalidOperationException("非同期の読み戻しに失敗しました。");}
+            try{done(Count(image.GetPixels32()));}finally{Destroy(image);}
+        }
+
         private Counts Shoot(Camera camera,string name){
             Texture2D image=PrecisionCapture.Capture(camera,1280,720);
             try{
@@ -157,7 +168,7 @@ namespace VirtualGeometry.Omni{
                     demo.Teleport(pair,distance);demo.Apply();
                     yield return Wait(6);
                     for(int i=0;i<30;i++){demo.Apply();yield return null;}
-                    Counts counts=Shoot(camera,label);
+                    Counts counts=default;yield return this.ShootInto(camera,label,c=>counts=c);
                     MoonContactReport report=demo.BuildReport();
                     Line("SHOT "+label,Describe(counts));
                     Line("REPORT "+label,"gap_mm="+F(report.GapMeters*1000)+" ballToContact="+F(report.BallToContact,"R"));
@@ -170,7 +181,7 @@ namespace VirtualGeometry.Omni{
             demo.Overview();demo.Apply();
             yield return Wait(8);
             for(int i=0;i<30;i++){demo.Apply();yield return null;}
-            Counts overview=Shoot(camera,"Overview");
+            Counts overview=default;yield return this.ShootInto(camera,"Overview",c=>overview=c);
             Line("SHOT Overview",Describe(overview));
             double minimum=0.005*overview.Total;
             Check("Overview ordinary moon (grey)",overview.Grey>minimum,"grey="+overview.Grey);
@@ -200,10 +211,12 @@ namespace VirtualGeometry.Omni{
                     yield return Wait(2);
                     for(int i=0;i<10;i++){yield return null;}
                     string label=side+"_embed"+units;
-                    Counts view=Shoot(camera,label+"_view");
-                    PlanePixelMeter.Result result=demo.MeasureNow();
+                    Counts view=default;yield return this.ShootInto(camera,label+"_view",c=>view=c);
+                    PlanePixelMeter.Result? measured=SyncReadbackAvailable?demo.MeasureNow():(PlanePixelMeter.Result?)null;
+                    if(!measured.HasValue){Line("MEASURE "+label,"skipped (WebGPU has no synchronous readback; the image-based measurement runs on Windows)");}
                     Line("SHOT "+label,Describe(view));
-                    Line("MEASURE "+label,"valid="+result.Valid+" boundary_mm="+F(result.BoundaryHeightMeters*1000)+" scatter_mm="+F(result.ScatterMeters*1000)+" columns="+result.Columns+"/"+result.BoundaryColumns+" planeFraction="+F(result.PlaneFraction,"0.0000")+" "+(result.Reason??""));
+                    PlanePixelMeter.Result result=measured.GetValueOrDefault();
+                    if(measured.HasValue)Line("MEASURE "+label,"valid="+result.Valid+" boundary_mm="+F(result.BoundaryHeightMeters*1000)+" scatter_mm="+F(result.ScatterMeters*1000)+" columns="+result.Columns+"/"+result.BoundaryColumns+" planeFraction="+F(result.PlaneFraction,"0.0000")+" "+(result.Reason??""));
                     Check(label+" ball drawn",view.Red>=50,"red="+view.Red);
                     Check(label+" face drawn",(side==PlaneSide.Left?view.Blue:view.Green)>20000,"blue="+view.Blue+" green="+view.Green);
                 }
@@ -215,7 +228,15 @@ namespace VirtualGeometry.Omni{
                     demo.GoToSide(side,far);
                     yield return Wait(2);
                     for(int i=0;i<10;i++){yield return null;}
-                    PlanePixelMeter.Result result=demo.MeasureNow();
+                    PlanePixelMeter.Result? measured=SyncReadbackAvailable?demo.MeasureNow():(PlanePixelMeter.Result?)null;
+                    if(!measured.HasValue){
+                        Counts farView=default;yield return this.ShootInto(camera,"far_"+side+"_"+far.ToString("0"),c=>farView=c);
+                        long face=side==PlaneSide.Left?farView.Blue:farView.Green;
+                        Line("FAR "+side+"_"+far.ToString("0"),"x="+F(demo.BallX,"0.000")+" "+Describe(farView));
+                        Check(side+"_"+far.ToString("0")+" face drawn",face>0.3*farView.Total,"faceColour="+face);
+                        continue;
+                    }
+                    PlanePixelMeter.Result result=measured.Value;
                     Line("FAR "+side+"_"+far.ToString("0"),"x="+F(demo.BallX,"0.000")+" valid="+result.Valid+" boundary_mm="+F(result.BoundaryHeightMeters*1000)+" scatter_mm="+F(result.ScatterMeters*1000)+" planeFraction="+F(result.PlaneFraction,"0.0000")+" "+(result.Reason??""));
                     Check(side+"_"+far.ToString("0")+" face drawn",result.PlaneFraction>0.3,"planeFraction="+F(result.PlaneFraction,"0.0000"));
                 }
@@ -226,6 +247,7 @@ namespace VirtualGeometry.Omni{
                 demo.GoToSide(side,30);
                 yield return Wait(3);
                 for(int i=0;i<10;i++){yield return null;}
+                if(!SyncReadbackAvailable){Line("SCALE N1e6_"+side+"_30","skipped (WebGPU has no synchronous readback)");continue;}
                 PlanePixelMeter.Result result=demo.MeasureNow();
                 Line("SCALE N1e6_"+side+"_30","valid="+result.Valid+" boundary_mm="+F(result.BoundaryHeightMeters*1000)+" scatter_mm="+F(result.ScatterMeters*1000)+" planeFraction="+F(result.PlaneFraction,"0.0000")+" "+(result.Reason??""));
             }
