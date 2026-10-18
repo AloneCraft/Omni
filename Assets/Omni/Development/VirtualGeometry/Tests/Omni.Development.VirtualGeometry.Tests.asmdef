@@ -6,6 +6,7 @@
         "Omni.Development.VirtualGeometry.Demo",
         "Radial.Runtime",
         "Unity.Mathematics",
+        "Unity.VisualEffectGraph.Runtime",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

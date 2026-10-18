@@ -36,6 +36,27 @@ Depth Priming が Forced で、Decal や SSAO の Feature があるので、VG �
 - `Editor/`（`Omni.Development.VirtualGeometry.Editor`）: URP 資産とシーンの生成、batchmode の確認
 - `Tests/`（`Omni.Development.VirtualGeometry.Tests`）: EditMode テスト（配置、ドリブルの物理、Cell の選択・座標）
 
+## 精度の確認シーン（月の接触・平面）
+
+どちらも `Demo/` に生成し（URP 資産は ScaleComparison と共通）、対数（Radial）で描きます。HUD は UI Toolkit（`PrecisionHud`）。DX12 だけで動きます。
+
+| シーン | 内容 | 生成 | 操作 |
+|---|---|---|---|
+| `MoonContactPrecision.unity` | 普通月（`CosmicSphere` の単一メッシュ球、半径 1737.4 km）・VG 月 A・VG 月 B（`PlanetHeightTerrainSource`、高さ一定の球）を世界の Y 軸に積み、中心間 2R（倍精度）で 1 点ずつ接する。普通月は極の頂点を接触軸（−Y）へ向け、メッシュの三角形が A に埋まるなら埋まりを解いて軸に沿って離し、その距離を HUD に出す（実測: CosmicSphere の極の頂点が接していて、離す距離は 0、メッシュの最小の隙間も 0）。サッカーボールは視点の前（`ViewpointBall`）に置く | `Window/Omni Development/Virtual Geometry/Build Moon Contact Precision Scene` | W S A D Q E で飛ぶ、右ドラッグで向き、PageUp/PageDown でボールまでの距離、1・2 または HUD のボタンで接触点へテレポート、7・8 で論理 near |
+| `PlanePrecision.unity` | 左 = 単純拡大の面（10 m の Plane を 10^5 倍 = 1000 km、`RadialScaledPlane.shader`）、右 = VG の面（`PlanarTerrainSource`、1000 km）を、内側の辺を 1 m あけて並べる。三人称のサッカーボールが常に画面の中央。0.1 mm 刻みで面へ食い込ませ、HUD に指示した食い込みと、画像から測った食い込み（`PlanePixelMeter`）を並べる | `Window/Omni Development/Virtual Geometry/Build Plane Precision Scene` | W S A D で球、↑ ↓ で食い込み（0.1 mm、Shift 1 mm、Ctrl 10 mm）、右ドラッグで向き、Home/End とホイールで距離、1・2 で左・右の面、4 または HUD で測定 |
+
+画像から測る食い込みは、ボールと面の交線（水平な円）の高さです。見下ろす角が大きいと交線がボールの裏側に隠れるので、測る瞬間だけ camera を近づけて低く構え（`PlaneMeasurementPose`）、描かれたボールのメッシュの三角形と視線の交点から高さを求めます。**食い込み 1 mm 未満は、交線の円が数画素になり測れません**（HUD に理由が出ます）。
+
+Play の確認は開発用コマンド `precision-check:moon` / `precision-check:plane`（`Tools/Invoke-OmniOpenEditorCommand.ps1`）で行い、結果と画像を `TestResults/VirtualGeometry/PrecisionScenes/<名前>/` に残します。`precision-check:moon-play` / `plane-play` は Play のままにし、`precision-check:state` が HUD の本文・ボタンの画面位置・視点を返します（OS 実入力の確認用）。EditMode テストは `run-virtual-object-tests`（VO 層）と `run-virtual-geometry-tests`（VG のテスト全体）。
+
+### 確認の結果（2026-10-18、Windows D3D12 の Editor、RTX 4060 Ti）
+
+- EditMode: `run-virtual-object-tests` 41/41、`run-virtual-geometry-tests` 115/115（結果 XML の完全修飾名で、`RepresentationContractTests` 19、`MoonContactLayoutTests` 12、`PlanePrecisionTests` 19 の実行を確認）。
+- 月（`precision-check:moon`、合格）: 接触点へ視点を置いた 6 枚（2 組 × 0.5 / 20 / 300 m）は、HUD の隙間が 0.000000 mm、ボールが接触点（0.5 m 先）に写る。水平に見ると上の月の面が光と反対を向いて暗い（面は天井）ので、3 つの月が描かれていることは全景（`Overview.png`。普通月・VG 月 A・VG 月 B が灰・緑・青で接する）で確認した。
+- 平面（`precision-check:plane`）: 指示した食い込み 1〜60 mm で、画像から測った面の高さは 左 −0.0〜+0.12 mm、右 −0.016〜−0.032 mm（測定の誤差は 1 画素 0.19 mm、列ごとのばらつき 0.1〜0.15 mm）。**縦の食い込みは左右とも指示どおりで、左の単純拡大の面に高さのずれは見えなかった。** 球を内側の辺から離すと差が出る: 球が辺から 1〜3 m の間は左右とも描かれる（面の色の画素 約 65〜69 %）が、左は 10 m で面の一部が欠け（背景 46 %）、30 m で欠けが増え（背景 75 %）、100 m〜30 km と 499 km（外辺の 1 km 手前）では面がほぼ描かれない（面の色の画素 0 %）。100 km・300 km では描かれる。右の VG の面は 1 m〜499 km のすべてで描かれ、高さの誤差は −0.015 mm のまま（外辺に近づくと面の画素が減るのは面の端のため）。原因は未調査（仮説: 巨大な 2 三角形の頂点の歪み・クリップ）。画像は `Left_far*_view.png`、`Right_far*_view.png`。
+- テレポート UI（OS 実入力。`Tools/Invoke-OmniUserQaInput.ps1` の SendInput、Game View の HUD）: 「VG月A↔VG月B」「全景」「普通月↔VG月A」「20 m」「VG月A↔VG月B」を順に押し、`precision-check:state` で視点が接触点（y = ±1737400）、全景（光の方向へ 1.4e7 m）、20 m へ動いたことを確認した。Play 直後の最初のクリックは Game View の焦点取りだけになる回があった。入力点は Overlay に覆われていないことを撮影で確認した（`TestResults/VirtualGeometry/PrecisionScenes/osinput/`）。
+- 未確認: 平面シーンの HUD ボタンの OS 実入力、キーボード（↑↓ の 0.1 mm 刻み）の OS 実入力、Player ビルド、WebGPU。
+
 ## 確認の方法
 
 | 確認 | 実行 | 見るもの |

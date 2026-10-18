@@ -51,7 +51,7 @@ VO は、Logical 精度の位置と大きさを持ち、**画面上の大きさ�
 | VO3 | 近景の区画の範囲を画素基準へ（`AsteriaViewScale`: 視野角 70°・画面の高さ 1080 画素の基準の範囲に 0.5〜1.5 倍の倍率。峡谷の段と建物、レイヤードシティ、都市、地面の岩・遺跡）。リング・索・名所は距離で作る・片付ける R2 化をしない（下の「リング・索・名所を R2 化しない理由」） | 済 |
 | VO4 | 恒星・ブラックホールの R0（位置と遮蔽） | 見送り（恒星とブラックホールは空のシェーダーのまま。遮蔽は不透明な惑星・月の描画が自然に受け持つので、登録簿にする利点は視差と近づいたときの表現の切替が要るようになってから） |
 | VO5 | カメラ連携（自由カメラ、空中通路、通しの確認） | 済（自由カメラ `AsteriaFreeCamera`・`fly:`・`snap:` と通しの確認。空中通路は未。通しの確認: `descent:<緯度>:<経度>` が、高度 1e8 m から地面 1.7 m まで 13 枚を連続で撮る。北緯 10°・東経 20° で全 13 枚が合格し、天体の円盤 → 大気 → 地面の質感と岩が途切れなく続く。自由カメラ: 下の「自由カメラ」） |
-| VO6 | VG へ統合、Omni へ移植 | 一部済（2026-10-15）: `VirtualObjectSelector` とそのテスト 9 件を VG のランタイム（`Assets/Omni/Experimental/VirtualGeometry/Runtime/VirtualObject/`）と VG のテスト（`Development/VirtualGeometry/Tests/VirtualObject/`）へ移した（このブランチ内。D: の作業ツリーには触れていない）。`PlanetCellSelector.ScreenError` は `VirtualObjectSelector.LinearScreenSize`（長さ × 射影の倍率 ÷ 距離）を呼ぶようにして、式を一つにした（`ProjectionScale` も同じ関数）。残り（一般化する部品の移動）は下の手順 |
+| VO6 | VG へ統合、Omni へ移植 | 一部済（2026-10-15。2026-10-18 に汎用の表現 5 種と `VirtualObjectBehaviour` を VG のランタイムへ追加）: `VirtualObjectSelector` とそのテスト 9 件を VG のランタイム（`Assets/Omni/Experimental/VirtualGeometry/Runtime/VirtualObject/`）と VG のテスト（`Development/VirtualGeometry/Tests/VirtualObject/`）へ移した（このブランチ内。D: の作業ツリーには触れていない）。`PlanetCellSelector.ScreenError` は `VirtualObjectSelector.LinearScreenSize`（長さ × 射影の倍率 ÷ 距離）を呼ぶようにして、式を一つにした（`ProjectionScale` も同じ関数）。残り（一般化する部品の移動）は下の手順 |
 
 各段階の後にユーザーが確認する。
 
@@ -88,8 +88,9 @@ VO は、Logical 精度の位置と大きさを持ち、**画面上の大きさ�
   - 上がるとき: 望まれた段までの未準備の表現の `Prepare` を呼び、準備できた中でいちばん高い段へ上がる（準備待ちの間は今の段を描き続ける）。下がるとき: 望まれた段より上で、準備できた中でいちばん低い段へ（未準備なら今の段のまま）。
   - 切替は「新しい表現を先に `Show`、古い表現を後で `Hide`」。`Show` が例外なら今の表現を描き続け（Fail Closed）、`LastFailure` に残して次の `Tick` で再試行する。
   - 最初の `Tick` はヒステリシスなしの理想の段から始め、準備できた中でいちばん高い段を出す（遷移の回数には数えない）。
+- **汎用の表現（2026-10-18。VG のランタイム `Runtime/VirtualObject/`、契約テストは `Development/VirtualGeometry/Tests/VirtualObject/RepresentationContractTests`）**: `GameObjectRepresentation`（供給元 `IGameObjectSource` が生成。本番は `PrefabInstantiationSource` = `Object.InstantiateAsync`。Hide は非アクティブか破棄）、`VfxRepresentation`（非アクティブな GameObject に VisualEffect を作り、Show で Reinit + Play、Hide で Stop）、`ProceduralMeshRepresentation`（`ProceduralMeshStep` が 1 回の Prepare で足す三角形に予算がある。予算超過・全体の三角形／バイトの上限超過・範囲外の頂点は Fail Closed で `Failure` に残し、`ResetFailure` までやり直さない）、`ScriptRepresentation`（Behaviour の有効化と開始／終了のコールバック。開始が例外なら有効化を取り消して投げ直す）。Scene で組む `VirtualObjectBehaviour` は段のリスト（画素の閾値と表現の種類）を持ち、対象と camera の Logical 位置の差を固定小数点で引いてから double にして画素を求め（大きさは `INavigationBoundsSource` か半径）、毎フレーム `Tick` する。プロシージャルメッシュと VG の地形のように、関数や供給元が要る表現はコードから `SetLevels` で渡す。
 - ヒステリシスは `VirtualObjectSelector` の（段の閾値 × h で上がり、÷ h で下がる）に統一する。移民船（`AsteriaColonyShip`）・スウォーム・中継は従来の個別の実装のままで、まだこの層へ移していない（挙動を変えないため）。
-- **R1（VG の地形）の接続（未実装。設計だけ）**: 対象が持つ `PlanetCellKey` を `IPlanetCellResidency` で引き、`IsReady` = 必要なセルが常駐、`Show`／`Hide` は何もしない（VG が自分で描く）表現で包む。VG の既存の地形（EarthToMoon・CosmicScale）に触れないための保留。
+- **R1（VG の地形）の接続（2026-10-18 実装。契約テストは `run-virtual-object-tests` 41/41 合格）**: `VgCellRepresentation`（`Runtime/VirtualObject/`）が、対象が持つ `PlanetCellKey` の列を `IPlanetCellResidency`（`PlanetLayerSource` が実装）で引く。`IsReady` = 必要な Cell がすべて常駐、`Prepare` = 欠けた Cell の生成を要求、`Show`／`Hide` は何も作らない（VG が自分で描く）。描いている間は `OnFrame`（`IVirtualRepresentationFrame`）で Touch して退避させない。VG の既存の地形（EarthToMoon・CosmicScale）には触れていない。
 
 ## リングの詳細（2026-10-16、試験）
 
