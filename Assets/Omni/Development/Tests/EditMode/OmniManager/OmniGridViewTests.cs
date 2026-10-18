@@ -56,6 +56,23 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void ColumnFilter_KeepsRowsThatMatchEveryFilledColumn_CaseInsensitively()
+        {
+            OmniGridView<Row> grid = Create();
+            grid.SetEntries(Rows);
+            grid.SetColumnFilterForTests(0, "A");
+            Assert.That(grid.DisplayedCount, Is.EqualTo(1));
+            grid.SetColumnFilterForTests(0, "");
+            grid.SetColumnFilterForTests(1, "2");
+            Assert.That(grid.DisplayedCount, Is.EqualTo(2));
+            grid.SetColumnFilterForTests(0, "b");
+            Assert.That(grid.DisplayedCount, Is.EqualTo(1));
+            grid.SetColumnFilterForTests(1, "");
+            grid.SetColumnFilterForTests(0, "");
+            Assert.That(grid.DisplayedCount, Is.EqualTo(3));
+        }
+
+        [Test]
         public void Selection_FollowsTheSameEntryAcrossSorting_AndCopyTextIsTabSeparated()
         {
             OmniGridView<Row> grid = Create();

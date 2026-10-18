@@ -48,6 +48,7 @@ namespace Omni.Editor.Manager
         public event Action<TEntry> ItemSelected;
 
         private const float HeaderHeight = 20f;
+        private const float FilterRowHeight = 20f;
         private const float ResizeHandleWidth = 6f;
 
         private static readonly Color SelectedRowColor = new(0.25f, 0.45f, 0.70f);
@@ -71,6 +72,7 @@ namespace Omni.Editor.Manager
         private int m_SelectedIndex = -1;
         private int m_SortColumn = -1;
         private bool m_SortDescending;
+        private readonly string[] m_ColumnFilters;
 
         /// <summary>
         /// 行がないときに一覧の枠の中へ描く説明です。一覧の上に別の行を足すと一覧の位置が動くため、
@@ -95,6 +97,7 @@ namespace Omni.Editor.Manager
             m_RowHeight = rowHeight;
             m_Comparisons = comparisons ?? new Comparison<TEntry>[columns.Length];
             m_CopyTexts = copyTexts ?? new Func<TEntry, string>[columns.Length];
+            m_ColumnFilters = new string[columns.Length];
 
             m_ColumnWidths = new float[columns.Length];
             m_ColumnManuallyResized = new bool[columns.Length];
@@ -118,7 +121,7 @@ namespace Omni.Editor.Manager
             bool hadSelection = m_SelectedIndex >= 0 && m_SelectedIndex < m_Entries.Count;
             TEntry selected = hadSelection ? m_Entries[m_SelectedIndex] : default;
             m_Source = entries ?? Array.Empty<TEntry>();
-            m_Entries = Sorted(m_Source);
+            m_Entries = Sorted(Filtered(m_Source));
 
             // 並びが変わっても、選んでいた行が同じ項目を指し続けるようにする。
             m_SelectedIndex = -1;
@@ -150,6 +153,47 @@ namespace Omni.Editor.Manager
                 }
             }
         }
+
+        /// <summary>
+        /// ヘッダー下の欄に入れた文字で、列ごとに絞り込みます（その列のコピー文字列に、大文字小文字を区別せず含まれる行だけ残す。
+        /// 複数の列に入れたときは全てに合う行）。コピー文字列を持たない列は絞り込めません。
+        /// </summary>
+        private IReadOnlyList<TEntry> Filtered(IReadOnlyList<TEntry> source)
+        {
+            bool any = false;
+            for (int c = 0; c < m_ColumnFilters.Length; c++)
+            {
+                if (!string.IsNullOrEmpty(m_ColumnFilters[c]) && m_CopyTexts[c] != null) any = true;
+            }
+
+            if (!any) return source;
+
+            var result = new List<TEntry>(source.Count);
+            for (int i = 0; i < source.Count; i++)
+            {
+                bool match = true;
+                for (int c = 0; c < m_ColumnFilters.Length && match; c++)
+                {
+                    string filter = m_ColumnFilters[c];
+                    if (string.IsNullOrEmpty(filter) || m_CopyTexts[c] == null) continue;
+                    string text = m_CopyTexts[c](source[i]) ?? string.Empty;
+                    match = text.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
+                }
+
+                if (match) result.Add(source[i]);
+            }
+
+            return result;
+        }
+
+        internal void SetColumnFilterForTests(int column, string text)
+        {
+            m_ColumnFilters[column] = text;
+            SetEntries(m_Source);
+        }
+
+        /// <summary>表の件数（列の絞り込み後）。</summary>
+        public int DisplayedCount => m_Entries.Count;
 
         private IReadOnlyList<TEntry> Sorted(IReadOnlyList<TEntry> source)
         {
@@ -220,8 +264,10 @@ namespace Omni.Editor.Manager
         private void HandleCopy(Rect outerRect)
         {
             Event e = Event.current;
+            string focused = GUI.GetNameOfFocusedControl();
+            bool filterFocused = !string.IsNullOrEmpty(focused) && focused.StartsWith("OmniGridFilter", StringComparison.Ordinal);
             if (e.type == EventType.KeyDown && (e.control || e.command) && e.keyCode == KeyCode.C &&
-                outerRect.Contains(e.mousePosition))
+                !filterFocused && outerRect.Contains(e.mousePosition))
             {
                 string text = SelectedRowText();
                 if (text != null)
@@ -239,10 +285,13 @@ namespace Omni.Editor.Manager
         {
             Rect outerRect = EditorGUILayout.GetControlRect(
                 GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true),
-                GUILayout.MinHeight(minHeight + HeaderHeight));
+                GUILayout.MinHeight(minHeight + HeaderHeight + FilterRowHeight));
 
             Rect headerRect = new(outerRect.x, outerRect.y, outerRect.width, HeaderHeight);
-            Rect bodyRect = new(outerRect.x, outerRect.y + HeaderHeight, outerRect.width, outerRect.height - HeaderHeight);
+            Rect filterRect = new(outerRect.x, outerRect.y + HeaderHeight, outerRect.width, FilterRowHeight);
+            Rect bodyRect = new(
+                outerRect.x, outerRect.y + HeaderHeight + FilterRowHeight,
+                outerRect.width, outerRect.height - HeaderHeight - FilterRowHeight);
 
             ResolveColumnWidths(outerRect.width);
             float contentWidth = SumWidths();
@@ -250,6 +299,7 @@ namespace Omni.Editor.Manager
             Rect contentRect = new(0f, 0f, Mathf.Max(contentWidth, bodyRect.width), Mathf.Max(contentHeight, bodyRect.height));
 
             DrawHeader(headerRect);
+            DrawFilterRow(filterRect);
             HandleCopy(outerRect);
 
             m_ScrollPos = GUI.BeginScrollView(bodyRect, m_ScrollPos, contentRect);
@@ -332,6 +382,35 @@ namespace Omni.Editor.Manager
             }
 
             GUI.EndGroup();
+        }
+
+        /// <summary>ヘッダーの下の、列ごとの絞り込み欄です。Ctrl+C のコピーを邪魔しないよう、欄にフォーカスがあるときはコピーしません。</summary>
+        private void DrawFilterRow(Rect filterRect)
+        {
+            GUI.BeginGroup(filterRect);
+            float x = -m_ScrollPos.x;
+            bool changed = false;
+            for (int i = 0; i < m_Columns.Length; i++)
+            {
+                float width = m_ColumnWidths[i];
+                if (m_CopyTexts[i] != null && width > 24f)
+                {
+                    Rect fieldRect = new(x + 2f, 2f, width - 6f, filterRect.height - 4f);
+                    GUI.SetNextControlName("OmniGridFilter" + i);
+                    string before = m_ColumnFilters[i] ?? string.Empty;
+                    string after = GUI.TextField(fieldRect, before, EditorStyles.toolbarSearchField);
+                    if (!string.Equals(before, after, StringComparison.Ordinal))
+                    {
+                        m_ColumnFilters[i] = after;
+                        changed = true;
+                    }
+                }
+
+                x += width;
+            }
+
+            GUI.EndGroup();
+            if (changed) SetEntries(m_Source);
         }
 
         private void DrawColumnResizeHandle(int columnIndex, Rect handleRect)
