@@ -53,10 +53,16 @@ namespace Omni.Editor.Manager
 
         public void SetHostWindow(EditorWindow window)=>m_HostWindow=window;
 
+        private bool m_HasRefreshed;
+
         public void OnEnable()
         {
             m_Grid??=BuildGrid();
-            Refresh();
+            // タブを切り替えるたびに全走査しない。一覧は、Scene・Project・Hierarchy の変更の通知
+            // （OmniManagerWindow.ScheduleSceneDependentTabRefresh）と更新ボタンで更新されているので、
+            // 初めて表示するときだけ走査する。プロジェクト全体の走査は約 1 秒かかる（OmniMaterialsTabScanTimingProbe）。
+            if(!m_HasRefreshed)
+                Refresh();
         }
 
         public void OnDisable()
@@ -100,6 +106,7 @@ namespace Omni.Editor.Manager
             m_TargetSceneCount=targetSceneCount;
             m_TargetScenes=targetScenes;
             m_ScopeRefreshPending=false;
+            m_HasRefreshed=true;
             m_SelectedEntry=string.IsNullOrEmpty(selectedPath)
                 ?null
                 :materialEntries.Find(entry=>string.Equals(

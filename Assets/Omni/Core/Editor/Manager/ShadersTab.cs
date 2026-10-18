@@ -55,8 +55,14 @@ namespace Omni.Editor.Manager
             AiCoordinator.Changed += OnAiConversionChanged;
             OmniCustomShaderConversionConfirmations.Changed -= OnCustomConfirmationsChanged;
             OmniCustomShaderConversionConfirmations.Changed += OnCustomConfirmationsChanged;
-            Refresh();
+            // タブを切り替えるたびに走査しない。一覧は Scene・Project の変更の通知（OmniManagerWindow）と更新ボタンで更新される。
+            if (!m_HasRefreshed)
+            {
+                Refresh();
+            }
         }
+
+        private bool m_HasRefreshed;
 
         private OmniAiConversionCoordinator AiCoordinator => m_AiCoordinatorOverride ?? OmniAiConversionCoordinator.Shared;
 
@@ -147,6 +153,7 @@ namespace Omni.Editor.Manager
 
         public void Refresh()
         {
+            m_HasRefreshed=true;
             string selectedSource=m_SelectedEntry?.SourcePath;
             string selectedActual=m_SelectedEntry?.ActualShaderPath;
             m_Entries = m_ScanScope == 0
