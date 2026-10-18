@@ -11,6 +11,13 @@
 - **未解決（Galaxy 削除の残骸、2026-10-13 の 8a787028 の取りこぼし）:** `OmniOpenEditorAutomation.cs` に `open-galaxy-scene`、`open-scale-probe-scene`、`open-galaxy-stage-*`（約38件）、`OpenGalaxySceneForVerification`、`OpenGalaxyIntermediateForVerification`、`validate-galaxy-benchmark`、`galaxy-editmode` が残り、対象の Scene は無い。`OmniOpenEditorAutomationTests.cs` は `Invoke-OmniGalaxyFull.ps1` に `open-galaxy-scene` が含まれることを検査している。ローカル専用の `Tools/Invoke-OmniOpenEditorCommand.ps1` の許可リスト（Galaxy 系62箇所）と `Tools/Invoke-OmniGalaxy*.ps1` も同じ。別セッションが同じ2ファイルを大きく編集中だったため触っていない。そのセッションの区切りで、コード・テスト・許可リスト・スクリプトを一度に消す。`AGENTS.md` の Galaxy への言及（行62・69・71・75・76）は利用者の指示文書なので、書き換えの可否を利用者が決める。
 - **未解決（配布の説明が2系統）:** `Architecture.md` と `Verification.md`／`Packaging/README.md` の配布の説明が食い違う。配布物に直接影響するため、判断が出るまで直さない。
 
+## Unity 6000.6.6f1 への更新（2026-10-18）
+
+6000.6.4f1 から 6000.6.6f1 へ上げた（`ProjectVersion.txt`）。6.6.4 の Library は読めず、「Corrupted Library Detected」で Library を作り直した。
+- 保証表を 6.6.6 で作り直した（`update-conversion-guarantees:urp,graph` と `:vfx`、Gate 通過。URP ShaderLab 17 行・Shader Graph 5 行・VFX 1 行）。出力先の規則の変更（`Assets/Radial/Packages`）と同時に更新した。照合は中身の指紋で、`unity` 欄は検証した版の記録。更新器の対象版（`OmniConversionGuaranteeUpdater.TargetUnityVersion`）も 6.6.6 にした。
+- `OmniVersionSupport` は Unity の系統（`6000.6`）だけを見るので、パッチ版の変更で判定は変わらない。
+- 6.6.4 での観測を書いた下の節（2026-10-09）は、その時点の記録として残す。
+
 ## Unity 6000.6.4f1 への更新（2026-10-09）
 
 6000.6.0f1 から 6000.6.4f1 へ上げた（URP・Core・ShaderGraph・VFX は版の文字列が 17.6.0 のままで、中身は 6.6.3 と 6.6.4 で変わる。パッケージの更新は Splines 2.9.1、App UI 2.1.13、Searcher 4.9.5）。6.6.4 固有の退行は見つかっていない。
@@ -444,25 +451,13 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - Terrain の detail・草（`TerrainDetailLit`・`WavingGrass`・`WavingGrassBillboard`）。Radial のカメラでは非表示にして警告する。
   - world-space の LineRenderer・TrailRenderer・Particle。
 
-### COSMIC-PRECISION-001: CosmicScale の冒頭（サッカーボールの段）で、月の面がちらつき、ボールの縁に月の点が出る（解決、2026-10-04）
+### COSMIC-PRECISION-001: CosmicScale の冒頭（サッカーボールの段）で、月の面がちらつき、ボールの縁に月の点が出る（解決、2026-10-04。2026-10-15 に VG の地形へ置き換え）
 
 - Fact（2026-10-04、u = 0、カメラはボールから 0.28 m、月の面から約 0.17 m）:
-  - ボールの右の縁に、白い点が帯状に出る。月を隠す（`show:Moon:0`）と消える。
-  - 次の 3 つでは消えない: 粒子の明るさ 0、Depth Priming の無効化、縁でボールの法線の凹凸を戻すこと。
+  - ボールの右の縁に、白い点が帯状に出る。月を隠す（`show:Moon:0`）と消える。粒子の明るさ 0、Depth Priming の無効化、縁でボールの法線の凹凸を戻すことでは消えない。
   - 月の面には、渦状の白い点の筋（指紋のような模様）が出る。
-- 推定（数値の見積もり。GPU の値での確認はまだ）: 月は単位球を直径 3,475 km に拡大して描く。物体空間の座標（float、|x| ≤ 0.5）の分解能は約 0.2 m で、画面の 1 画素（面の上で約 0.2 mm）よりはるかに粗い。模様・法線・SV_Depth が 0.2 m 刻みで量子化され、模様は点の筋になる。月の深度も ±0.1 m ほど揺れ、ボールの縁（月の面の 3.3 cm 手前、並びの規則 0.3 × 小さい方の半径）を越えて手前に出る。
-- 以前「ボールの段の左の水平な光の筋」と書いたものは、今の撮影では見えない。カメラ相対の代理の位置に置いていた降着円盤の粒子（ZTest Always、真横から見た薄い円盤）だったと推測する（2026-10-04 に廃止）。
-- 対応の候補（ユーザー判断）:
-  1. 月の面の近くの精度を上げる: 画面の画素からの光線と、CPU が Logical 精度で求めた高度による球との交点で深度と位置を作り、細かい模様はカメラの近くの局所座標で評価する。大きい変更。
-  2. ボールと月の隙間に下限を設ける（例: 1 m）: 深度の点は消えるが、並びの規則の例外になる。模様の筋は残る。
-  3. 精度より細かい模様と凹凸を消す（滑らかな灰色の面にする）: 模様の筋は消えるが、深度の点は残る。
-- 対応（2026-10-04、ユーザーの判断で「分割した地面で描く」）: Play 中の月を EarthToMoon と共通の `PlanetSurfaceLod`（標高 0、細部の compute と岩なし）で描く（`CosmicPlanetSurface`、シェーダー `CosmicPlanetPatch`、仕様は `Plans/CosmicScaleDesign.md`）。共通の部品へ足したもの: `ZeroSurfaceHeightSource`、基礎の標高データの無い定義を記憶の予算で 1×1 として数える処理（EarthToMoon の値は変わらない）。
-- Fact（同じ Editor・同じビルドで、初期化に失敗して球のまま描かれた回との比較）:
-  - u = 0: 月面の指紋のような模様とボールの縁の月の点が消えた。ボールより右の月面の明るさの標準偏差は 6.85 → 5.06、暗い画素（輝度 100 未満）は 0。
-  - u = 0.25〜0.75: 月の縁の位置・形・陰影は球とほぼ同じ。
-  - u = 1 以降: 月の円板の中の平均の差は u = 1 で 0.63、u = 1.5 で 0.03。
-  - `timing:0`（Editor、240 フレーム）: 平均 37.6 ms、GPU 平均 5.1 ms。球との比較はしていない。
-  - テスト: CosmicScale は 52 件中 51 件が合格（失敗は既知の `OmniProductSceneLayoutTests` 1 件）。PlanetSurface は 139 件中 138 件が合格。失敗の 1 件 `SurfaceUnboundBrgGpuTests.MissingDetailAttribute_BrgPreservesMeshNormal` は実行時に作った材質を BRG に渡すテストで、2026-10-03 の「永続でない材質を Scene BRG に入れない」変更（9a63e998）と同じ原因と推測する（`PlanetSurfaceLod` は使わない）。
+- 原因（数値の見積もり。GPU の値での確認はしていない）: 月は単位球を直径 3,475 km に拡大して描いていた。物体空間の座標（float、|x| ≤ 0.5）の分解能は約 0.2 m で、画面の 1 画素（面の上で約 0.2 mm）よりはるかに粗い。模様・法線・SV_Depth が 0.2 m 刻みで量子化され、模様は点の筋になる。月の深度も ±0.1 m ほど揺れ、ボールの縁（月の面の 3.3 cm 手前）を越えて手前に出る。
+- 対応: 月を球のメッシュで描かない。2026-10-04 は EarthToMoon と共通の分割した地面（`PlanetSurfaceLod`）で描き、2026-10-15（`59ad5272`）に VG の地形（`CosmicMoonTerrain`）へ置き換えた（`CosmicPlanetSurface` は削除済み）。Scene の月は 1 つの GameObject「Moon」（倍率 1、VG の地形を持つ）で、2026-10-18 に無効な MeshRenderer と別の「Moon Terrain」を統合した。仕様は `Plans/CosmicScaleDesign.md`、Scene の構成は `CosmicSceneLayoutTests.MoonIsOneGameObjectThatCarriesTheVgTerrain` で固定。
 
 ### RENDER-DECAL-001: Radial化したDecal GraphのMesh用Passがコンパイルできない（解決）
 

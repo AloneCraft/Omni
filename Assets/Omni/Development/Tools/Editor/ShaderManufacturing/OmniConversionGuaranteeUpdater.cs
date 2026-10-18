@@ -30,7 +30,7 @@ namespace Omni.Editor.Manager
     internal static class OmniConversionGuaranteeUpdater
     {
         /// <summary>表の行を書いてよい Unity の版です。ほかの版では、表を書かずに止めます。</summary>
-        internal const string TargetUnityVersion = "6000.6.4f1";
+        internal const string TargetUnityVersion = "6000.6.6f1";
         internal const string DefaultFamilies = "urp,graph";
         internal const string EvidenceRoot = "TestResults/ConversionGuarantee";
 

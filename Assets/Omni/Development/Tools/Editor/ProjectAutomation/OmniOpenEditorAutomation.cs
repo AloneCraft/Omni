@@ -1108,6 +1108,50 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "run-virtual-object-tests")
+            {
+                // VO層の契約（Omni.VirtualObject.Tests）。Development/VirtualGeometry/Tests/VirtualObject。
+                StartTests(
+                    id,
+                    "virtual-object-editmode",
+                    new[] { "Omni.Development.VirtualGeometry.Tests" },
+                    TestMode.EditMode,
+                    new[] { "Omni.VirtualObject.Tests" });
+                return;
+            }
+
+            if (command == "run-virtual-geometry-tests")
+            {
+                // VGのEditModeテスト全体（VO層、Cellの選択・座標、月・平面の精度シーンの配置と測定）。
+                StartTests(
+                    id,
+                    "virtual-geometry-editmode",
+                    new[] { "Omni.Development.VirtualGeometry.Tests" },
+                    TestMode.EditMode);
+                return;
+            }
+
+            const string precisionCheckPrefix = "precision-check:";
+            if (command.StartsWith(precisionCheckPrefix, StringComparison.Ordinal))
+            {
+                // 月の接触・平面の精度シーン（Development/VirtualGeometry）のPlay確認。そのEditor asmdefは自動参照ではないので反射で呼ぶ。
+                // Play開始でドメインが再読み込みされるため、応答は「開始した」だけで、結果は TestResults/VirtualGeometry/PrecisionScenes/<名前>/result.txt。
+                System.Type checks = System.Type.GetType(
+                    "VirtualGeometry.Omni.Editor.PrecisionSceneChecks, Omni.Development.VirtualGeometry.Editor");
+                System.Reflection.MethodInfo start = checks?.GetMethod(
+                    "Start", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static,
+                    null, new[] { typeof(string) }, null);
+                if (start == null)
+                {
+                    WriteResponse(id, false, "PrecisionSceneChecks.Start was not found.");
+                    return;
+                }
+
+                WriteResponse(id, true, (string)start.Invoke(
+                    null, new object[] { command.Substring(precisionCheckPrefix.Length) }));
+                return;
+            }
+
             if (command == "run-earthtomoon-tests")
             {
                 StartTests(
@@ -1189,7 +1233,7 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
-            // "update-conversion-guarantees[:urp|graph|urp,graph|vfx]": 変換保証表の行を作り直す（開発専用、6000.6.4f1 だけ）。
+            // "update-conversion-guarantees[:urp|graph|urp,graph|vfx]": 変換保証表の行を作り直す（開発専用、OmniConversionGuaranteeUpdater.TargetUnityVersion だけ）。
             // 既定は urp,graph。VFX は Module ごとに Play Mode をまたぐので、別に1回流す。
             const string conversionGuaranteeCommand = "update-conversion-guarantees";
             if (command == conversionGuaranteeCommand ||
@@ -1279,6 +1323,40 @@ public static class OmniOpenEditorAutomation
                     new[] { "Omni.Manager.Tests" },
                     TestMode.EditMode,
                     new[] { testName });
+                return;
+            }
+
+            // 描画回帰Panelと同じ入口でCaseと粒子数を選ぶ（Playで期待どおりに見えるかを確かめる）。
+            const string regressionCasePrefix = "rendering-regression-case:";
+            if (command.StartsWith(regressionCasePrefix, StringComparison.Ordinal))
+            {
+                try
+                {
+                    WriteResponse(id, true, SetRenderingRegressionCase(
+                        command.Substring(regressionCasePrefix.Length).Trim()));
+                }
+                catch (Exception exception)
+                {
+                    WriteResponse(id, false, exception.Message);
+                }
+
+                return;
+            }
+
+            const string regressionParticlesPrefix = "rendering-regression-particles:";
+            if (command.StartsWith(regressionParticlesPrefix, StringComparison.Ordinal))
+            {
+                try
+                {
+                    WriteResponse(id, true, SetRenderingRegressionParticleCount(
+                        int.Parse(command.Substring(regressionParticlesPrefix.Length).Trim(),
+                            System.Globalization.CultureInfo.InvariantCulture)));
+                }
+                catch (Exception exception)
+                {
+                    WriteResponse(id, false, exception.Message);
+                }
+
                 return;
             }
 
@@ -3751,6 +3829,22 @@ public static class OmniOpenEditorAutomation
     /// Verification Hub の診断対象Caseを、Runtime Controllerと同じ入口から選択する。
     /// </summary>
     /// <param name="caseId">Case登録済みのID。未登録IDは診断失敗として例外にする。</param>
+    private static string SetRenderingRegressionParticleCount(int count)
+    {
+        Omni.Verification.RenderingRegressionRuntimeController controller =
+            UnityEngine.Object.FindAnyObjectByType<
+                Omni.Verification.RenderingRegressionRuntimeController>(FindObjectsInactive.Include);
+        if (controller == null)
+        {
+            throw new InvalidOperationException(
+                "Rendering regression controller was not found in the loaded Scene.");
+        }
+        bool applied = controller.SetParticleCount(count, out string reason);
+        controller.ResetTimeline();
+        return "particles=" + controller.ConfiguredParticleCount + ", applied=" + applied +
+               (string.IsNullOrEmpty(reason) ? string.Empty : ", reason=" + reason);
+    }
+
     private static string SetRenderingRegressionCase(string caseId)
     {
         Omni.Verification.RenderingRegressionRuntimeController controller =
@@ -3766,7 +3860,9 @@ public static class OmniOpenEditorAutomation
             throw new InvalidOperationException("Rendering regression Case was not found: " + caseId);
         }
         return "case=" + controller.SelectedCaseId + ", preset=" +
-               controller.SelectedPresetId + ", executionPath=" + controller.ExecutionPath;
+               controller.SelectedPresetId + ", executionPath=" + controller.ExecutionPath +
+               ", particles=" + controller.ConfiguredParticleCount +
+               ", expectation=" + controller.SelectedCaseExpectation;
     }
 
     /// <summary>
