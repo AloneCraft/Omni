@@ -74,6 +74,10 @@ namespace VirtualGeometry.Omni{
             public double MetersPerPixel;
             /// <summary>境目の高さの列ごとのばらつき（標準偏差、m）。</summary>
             public double SpreadMeters;
+            /// <summary>境目を見つけた列の数（測定を拒否した場合も入る。5 列未満なら 0）。</summary>
+            public int BoundaryColumns;
+            /// <summary>列ごとの境目の高さの、外れ値に強いばらつき（σ = 四分位範囲 ÷ 1.349。m）。測定を拒否した場合も入る。5 列未満なら 0。</summary>
+            public double ScatterMeters;
         }
 
         /// <param name="pixels">下の行から順に並ぶ画素（<c>Texture2D.GetPixels32</c>）。</param>
@@ -127,6 +131,14 @@ namespace VirtualGeometry.Omni{
             }
             if(heights.Count<5){result.Reason="ボールと面の境目を測れた列が少なすぎます（"+heights.Count+" 列）。";return result;}
             double median=Median(heights);
+            // 列ごとの境目の高さのばらつき（外れ値に強い σ = 四分位範囲 ÷ 1.349）。測定を拒否したときも残す: 面の深度が揺れるほど大きい。
+            {
+                var sorted=new List<double>(heights);
+                sorted.Sort();
+                double low=sorted[sorted.Count/4],high=sorted[sorted.Count*3/4];
+                result.ScatterMeters=(high-low)/1.349;
+                result.BoundaryColumns=heights.Count;
+            }
             double sum=0;int used=0;
             double tolerance=Math.Max(2*result.MetersPerPixel,1e-4);
             foreach(double value in heights){if(Math.Abs(value-median)<=tolerance){sum+=value;used++;}}

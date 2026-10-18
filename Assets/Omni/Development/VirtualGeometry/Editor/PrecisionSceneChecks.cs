@@ -22,7 +22,7 @@ namespace VirtualGeometry.Omni.Editor{
     public static class PrecisionSceneChecks{
         public const string Results="TestResults/VirtualGeometry/PrecisionScenes";
         private const string RequestKey="PrecisionSceneChecks.Request";
-        private const double TimeoutSeconds=600;
+        private const double TimeoutSeconds=1800;
         private static IEnumerator routine;
         private static string name;
         private static double started;
@@ -34,18 +34,29 @@ namespace VirtualGeometry.Omni.Editor{
         public static string Start(string request){
             request=(request??string.Empty).Trim().ToLowerInvariant();
             if(request=="state"){return DescribeState();}
+            if(request=="build"){
+                // 2 つのシーンを作り直す(材質・物体の構成を変えたあと)。保存していない Scene があれば何もしない。
+                if(EditorApplication.isPlayingOrWillChangePlaymode){return "Play Mode 中は作り直せません。";}
+                for(int i=0;i<UnityEngine.SceneManagement.SceneManager.sceneCount;i++){
+                    if(UnityEngine.SceneManagement.SceneManager.GetSceneAt(i).isDirty){return "保存していない Scene があります。";}
+                }
+                MoonContactSceneBuilder.BuildScene();
+                PlanePrecisionSceneBuilder.BuildScene();
+                return "built "+MoonContactSceneBuilder.ScenePath+" and "+PlanePrecisionSceneBuilder.ScenePath;
+            }
             bool playOnly=request.EndsWith("-play",StringComparison.Ordinal);
             if(playOnly){request=request.Substring(0,request.Length-"-play".Length);}
-            if(request!="moon"&&request!="plane"){return "unknown request: "+request+" (moon | plane | moon-play | plane-play | state)";}
+            if(request!="moon"&&request!="plane"&&request!="plane-far"&&request!="plane-scale"){return "unknown request: "+request+" (moon | plane | plane-far | plane-scale | moon-play | plane-play | state)";}
             if(EditorApplication.isPlayingOrWillChangePlaymode){return "Play Mode 中は始められません。";}
             for(int i=0;i<UnityEngine.SceneManagement.SceneManager.sceneCount;i++){
                 UnityEngine.SceneManagement.Scene loaded=UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
                 if(loaded.isDirty){return "保存していない Scene があります: "+loaded.name;}
             }
-            string scenePath=request=="moon"?MoonContactSceneBuilder.ScenePath:PlanePrecisionSceneBuilder.ScenePath;
+            bool isMoon=request=="moon";
+            string scenePath=isMoon?MoonContactSceneBuilder.ScenePath:PlanePrecisionSceneBuilder.ScenePath;
             ScaleComparisonPipeline.Ensure();
             if(AssetDatabase.LoadAssetAtPath<SceneAsset>(scenePath)==null){
-                if(request=="moon"){MoonContactSceneBuilder.BuildScene();}else{PlanePrecisionSceneBuilder.BuildScene();}
+                if(isMoon){MoonContactSceneBuilder.BuildScene();}else{PlanePrecisionSceneBuilder.BuildScene();}
             }
             EditorSceneManager.OpenScene(scenePath,OpenSceneMode.Single);
             if(playOnly){
@@ -107,7 +118,7 @@ namespace VirtualGeometry.Omni.Editor{
             report=new StringBuilder();
             failed=false;
             started=EditorApplication.timeSinceStartup;
-            routine=request=="moon"?MoonRoutine():PlaneRoutine();
+            routine=request=="moon"?MoonRoutine():PlaneRoutine(request);
             EditorApplication.update+=Tick;
         }
 
@@ -234,7 +245,55 @@ namespace VirtualGeometry.Omni.Editor{
 
         // ---- 平面 ----
 
-        private static IEnumerator PlaneRoutine(){
+        // mode: plane（食い込みの量とガタつき）、plane-far（内側の辺から遠い位置）、plane-scale（面の倍率）。
+        private static IEnumerator PlaneRoutine(string mode){
+            if(mode=="plane-scale"){return PlaneScaleRoutine();}
+            return PlaneBasicRoutine(mode);
+        }
+
+        private static IEnumerator PlaneScaleRoutine(){
+            var demo=UnityEngine.Object.FindAnyObjectByType<PlanePrecisionDemo>();
+            if(demo==null){throw new InvalidOperationException("PlanePrecisionDemo がありません。");}
+            Camera camera=demo.GetComponent<Camera>();
+            int waited=0;
+            while(!demo.IsInitialized){
+                if(waited++>3000){throw new TimeoutException("PlanePrecisionDemo が初期化されません: "+(demo.Failure??"(理由なし)"));}
+                yield return null;
+            }
+            Line("SCENE",UnityEngine.SceneManagement.SceneManager.GetActiveScene().path);
+            demo.SetCamera(0,PlanePrecisionDemo.DefaultPitch,PlanePrecisionDemo.DefaultCameraDistance);
+            demo.SetEmbed(100);
+            // 面の倍率 N（一辺 10 m × N）を 10^5、10^6、10^7 にして、内側の辺から離れた位置で、指示 10 mm の食い込みの面の高さを測る。
+            // さらに、左の面を細かく分けた版（一辺 100 quad = 1 quad が 1/10）でも測り、誤差が三角形の大きさで決まるかを見る（精度の原因の確認）。
+            foreach(int subdivisions in new[]{10,100}){
+            foreach(double scale in new[]{1e5,1e6,1e7}){
+                for(int side=0;side<2;side++){
+                    var which=(PlaneSide)side;
+                    if(subdivisions==100&&(scale<1e6||side==1)){continue;}
+                    demo.SetLeftSubdivisions(subdivisions);
+                    demo.SetScales(scale,scale);
+                    yield return Wait(4);
+                    foreach(double far in new[]{1.37,30.0,1000.0,30000.0,1000000.0,25000000.0}){
+                        if(far>demo.Layout.FaceSize(which)*0.45){continue;}
+                        demo.GoToSide(which,far);
+                        yield return Wait(2.5);
+                        for(int i=0;i<10;i++){yield return null;}
+                        string label="N"+scale.ToString("0e0",CultureInfo.InvariantCulture)+(subdivisions==10?"":"_fine")+"_"+which+"_"+far.ToString("0");
+                        demo.MeasureImagePath=directory+"/"+label+"_measure.png";
+                        PlanePixelMeter.Result result=demo.MeasureNow();
+                        demo.MeasureImagePath=null;
+                        Texture2D view=Shoot(camera,1280,720,label+"_view.png");
+                        ImageCounts counts=Count(view.GetPixels32());
+                        UnityEngine.Object.DestroyImmediate(view);
+                        Line("SCALE "+label,"x="+F(demo.BallX,"0.000")+" valid="+result.Valid+" boundary_mm="+F(result.BoundaryHeightMeters*1000)+" columns="+result.Columns+"/"+result.BoundaryColumns+" scatter_mm="+F(result.ScatterMeters*1000)+" spread_mm="+F(result.SpreadMeters*1000)+" planeFraction="+F(result.PlaneFraction,"0.0000")+" "+(result.Reason??"")+" | "+Describe(counts));
+                    }
+                }
+            }
+            }
+            demo.SetLeftSubdivisions(10);
+        }
+
+        private static IEnumerator PlaneBasicRoutine(string mode){
             Line("SCENE",UnityEngine.SceneManagement.SceneManager.GetActiveScene().path);
             var demo=UnityEngine.Object.FindAnyObjectByType<PlanePrecisionDemo>();
             if(demo==null){throw new InvalidOperationException("PlanePrecisionDemo がありません。");}
@@ -251,7 +310,7 @@ namespace VirtualGeometry.Omni.Editor{
                 demo.SetCamera(0,PlanePrecisionDemo.DefaultPitch,PlanePrecisionDemo.DefaultCameraDistance);
                 demo.SetEmbed(0);
                 yield return Wait(5);
-                foreach(long units in new long[]{0,10,30,100,300,600}){
+                foreach(long units in mode=="plane"?new long[]{0,10,30,100,300,600}:new long[0]){
                     demo.SetEmbed(units);
                     yield return Wait(1.5);
                     for(int i=0;i<10;i++){yield return null;}
@@ -268,7 +327,7 @@ namespace VirtualGeometry.Omni.Editor{
                 }
                 // 端から遠い位置(1 km、100 km、面の中央 500 km)で、食い込み 10 mm の面の高さを測る。
                 demo.SetEmbed(100);
-                foreach(double far in new[]{1.37,3.0,10.0,30.0,100.0,300.0,1000.0,3000.0,10000.0,30000.0,100000.0,300000.0,499000.0}){
+                foreach(double far in mode=="plane-far"?new[]{1.37,3.0,10.0,30.0,100.0,300.0,1000.0,3000.0,10000.0,30000.0,100000.0,300000.0,499000.0}:new double[0]){
                     demo.GoToSide(side,far);
                     yield return Wait(2);
                     for(int i=0;i<10;i++){yield return null;}
@@ -285,7 +344,7 @@ namespace VirtualGeometry.Omni.Editor{
                 demo.SetEmbed(100);
                 var heights=new List<double>();
                 double baseX=demo.BallX;
-                for(int step=0;step<12;step++){
+                for(int step=0;step<(mode=="plane"?12:0);step++){
                     demo.SetBallPosition(baseX+step*0.0007,demo.BallZ);
                     yield return Wait(0.5);
                     PlanePixelMeter.Result result=demo.MeasureNow();
@@ -296,7 +355,7 @@ namespace VirtualGeometry.Omni.Editor{
                     double low=double.PositiveInfinity,high=double.NegativeInfinity,sum=0;
                     foreach(double h in heights){low=Math.Min(low,h);high=Math.Max(high,h);sum+=h;}
                     Line("JITTER_SUMMARY "+side,"n="+heights.Count+" min_mm="+F(low*1000)+" max_mm="+F(high*1000)+" mean_mm="+F(sum/heights.Count*1000)+" range_mm="+F((high-low)*1000));
-                }else{
+                }else if(mode=="plane"){
                     Check(side+" jitter measurable",false,"測定できた回が 0");
                 }
             }

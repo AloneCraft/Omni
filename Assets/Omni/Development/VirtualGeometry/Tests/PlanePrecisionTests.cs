@@ -163,6 +163,8 @@ namespace VirtualGeometry.Omni.Tests{
             Assert.That(result.Valid,Is.True,result.Reason);
             Assert.That(result.BoundaryHeightMeters,Is.EqualTo(planeHeight).Within(Math.Max(result.MetersPerPixel*0.5,2e-4)),"画素の半分以内で面の高さを取り戻す（1 画素 = "+result.MetersPerPixel*1000+" mm、見下ろし "+pitch+"°）");
             Assert.That(result.Columns,Is.GreaterThanOrEqualTo(5));
+            Assert.That(result.BoundaryColumns,Is.GreaterThanOrEqualTo(result.Columns),"境目を見つけた列は、揃った列以上");
+            Assert.That(result.ScatterMeters,Is.LessThan(5e-4),"きれいな画像では列間ばらつきが小さい（σ < 0.5 mm）");
             Assert.That(result.MetersPerPixel*1000,Is.LessThan(0.3),"測定の視点では 1 画素が 0.3 mm 未満（1080p）");
         }
 

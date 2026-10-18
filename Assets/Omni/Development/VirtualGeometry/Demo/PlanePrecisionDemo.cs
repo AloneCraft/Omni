@@ -36,15 +36,25 @@ namespace VirtualGeometry.Omni{
         /// <summary>面の色（材質の _BaseColor と、測定の色相の基準）。ボールの白・黒・赤と混ざらない彩度のある色。</summary>
         public static readonly Color LeftColor=new Color(0.25f,0.40f,0.75f,1f);
         public static readonly Color RightColor=new Color(0.30f,0.60f,0.25f,1f);
-        public static readonly string[] ButtonNames={"左の面へ","右の面へ","食い込み 0","測定","端から 1 km","端から 100 km","面の中央"};
+        public static readonly string[] ButtonNames={"左の面へ","右の面へ","食い込み 0","測定","端から 1 km","端から 100 km","面の中央","倍率 10^5","倍率 10^6","倍率 10^7"};
 
         [SerializeField] private PlanePrecisionLayout layout=PlanePrecisionLayout.Default;
         [SerializeField] private GameObject leftFace;
+        // 左の面の倍率ごとの物体（材質の _ObjectScale が倍率ごとに違うので、倍率ごとに 1 つ。使うのは倍率が合う 1 つだけ。
+        // leftFace は先頭と同じ物体。空なら leftFace だけを使う）。
+        [SerializeField] private GameObject[] leftVariants=new GameObject[0];
+        [SerializeField] private double[] leftVariantScales=new double[0];
+        // 倍率ごとの物体の分割数（一辺の quad の数。10 = Unity の標準 Plane、100 = 細かく分けた面。精度の原因の確認用）。
+        [SerializeField] private int[] leftVariantSubdivisions=new int[0];
+        private int leftSubdivisions=10;
         [SerializeField] private GameObject rightFace;
         [SerializeField] private GameObject ball;
         [SerializeField] private PrecisionHud hud;
 
         private LogicalTransform cameraLogical,leftLogical,rightLogical,ballLogical;
+        private LogicalTransform[] variantLogicals=new LogicalTransform[0];
+        private LogicalTransform activeLeft;
+        private MeshRenderer[] variantRenderers=new MeshRenderer[0];
         private PlanarTerrainSource vg;
         private Camera unityCamera;
         private RadialCamera radial;
@@ -87,6 +97,13 @@ namespace VirtualGeometry.Omni{
         public double LastMeasurePitch=>this.lastMeasurePitch;
         public PrecisionHud Hud=>this.hud;
         public GameObject LeftFace{get=>this.leftFace;set=>this.leftFace=value;}
+        public GameObject[] LeftVariants{get=>this.leftVariants;set=>this.leftVariants=value??new GameObject[0];}
+        public double[] LeftVariantScales{get=>this.leftVariantScales;set=>this.leftVariantScales=value??new double[0];}
+        public int[] LeftVariantSubdivisions{get=>this.leftVariantSubdivisions;set=>this.leftVariantSubdivisions=value??new int[0];}
+        /// <summary>左の面の分割数（一辺の quad の数）。<see cref="SetLeftSubdivisions"/> で選ぶ。</summary>
+        public int LeftSubdivisions=>this.leftSubdivisions;
+        /// <summary>左の面の、いま使っている倍率 N。</summary>
+        public double LeftScale=>this.layout.ScaleLeft;
         public GameObject RightFace{get=>this.rightFace;set=>this.rightFace=value;}
         public GameObject Ball{get=>this.ball;set=>this.ball=value;}
         public PrecisionHud HudComponent{get=>this.hud;set=>this.hud=value;}
@@ -115,6 +132,15 @@ namespace VirtualGeometry.Omni{
             this.radial=this.GetComponent<RadialCamera>();
             this.unityCamera=this.GetComponent<Camera>();
             this.leftLogical=this.leftFace.GetComponent<LogicalTransform>();
+            int variantCount=this.leftVariants!=null?this.leftVariants.Length:0;
+            this.variantLogicals=new LogicalTransform[variantCount];
+            this.variantRenderers=new MeshRenderer[variantCount];
+            for(int i=0;i<variantCount;i++){
+                if(this.leftVariants[i]==null){return this.Fail("左の面の倍率ごとの物体が足りません。");}
+                this.variantLogicals[i]=this.leftVariants[i].GetComponent<LogicalTransform>();
+                this.variantRenderers[i]=this.leftVariants[i].GetComponent<MeshRenderer>();
+                if(this.variantLogicals[i]==null||this.variantRenderers[i]==null){return this.Fail("左の面の倍率ごとの物体に Logical.Transform と MeshRenderer が要ります。");}
+            }
             this.rightLogical=this.rightFace.GetComponent<LogicalTransform>();
             this.ballLogical=this.ball.GetComponent<LogicalTransform>();
             this.vg=this.rightFace.GetComponent<PlanarTerrainSource>();
@@ -123,20 +149,8 @@ namespace VirtualGeometry.Omni{
             }
             if(this.vg.Selector==null){return false;}
             this.vg.TargetPixels=ScaleComparisonDemo.VgTargetPixels;
-            if(!LogicalScalar.TryFromDouble(this.layout.ScaleLeft,out LogicalScalar leftScale)){return this.Fail("左の面の倍率を Logical にできません。");}
-            this.leftLogical.LocalScale=new global::Omni.Logical.Vector3(in leftScale,in leftScale,in leftScale);
-            if(!DemoLogical.TrySetPosition(this.leftLogical,this.layout.FaceCenter(PlaneSide.Left))||
-                !DemoLogical.TrySetPosition(this.rightLogical,this.layout.FaceCenter(PlaneSide.Right))||
-                !DemoLogical.TrySetUniformScale(this.rightLogical,1)||
-                !DemoLogical.TrySetUniformScale(this.ballLogical,2*PlanePrecisionLayout.BallRadius)){
-                return this.Fail("面またはボールの位置・大きさを Logical にできません。");
-            }
-            foreach(LogicalTransform logical in new[]{this.leftLogical,this.rightLogical,this.ballLogical}){
-                logical.LocalRotation=global::Omni.Logical.Quaternion.Identity;
-                logical.SyncUnityTransform();
-            }
-            // VG の面の格子は、内側の辺の中点（ワールドの x = +GapMeters/2）が基準。
-            if(DemoLogical.TryFromDouble3(this.layout.InnerEdgeLocal(PlaneSide.Right),out global::Omni.Logical.Vector3 reference)){this.vg.SetReferencePoint(in reference);}
+            if(!DemoLogical.TrySetUniformScale(this.ballLogical,2*PlanePrecisionLayout.BallRadius)){return this.Fail("ボールの大きさを Logical にできません。");}
+            if(!this.ApplyFaces()){return false;}
             Shader.SetGlobalVector("_CosmicKeyLight",new Vector4(0.7f,0.55f,0.25f,1.3f));
             Shader.SetGlobalVector("_PlanetKeyLight",new Vector4(0.7f,0.55f,0.25f,1.3f));
             if(LogicalScalar.TryFromDouble(ScaleComparisonDemo.DefaultNearMeters,out LogicalScalar near)){this.radial.nearClip=(LogicalScalarField)near;}
@@ -144,6 +158,60 @@ namespace VirtualGeometry.Omni{
             this.GoToSide(PlaneSide.Left);
             this.initialized=true;
             return this.Apply();
+        }
+
+        /// <summary>2 枚の面を、倍率（<see cref="PlanePrecisionLayout"/>）に従って置く。左は Logical の倍率、右は VG の一辺（作り直す）。</summary>
+        private bool ApplyFaces(){
+            if(!LogicalScalar.TryFromDouble(this.layout.ScaleLeft,out LogicalScalar leftScale)){return this.Fail("左の面の倍率を Logical にできません。");}
+            // 倍率が合う物体だけを描き（Renderer を有効にする）、ほかは描かない。
+            LogicalTransform left=this.leftLogical;
+            if(this.variantLogicals.Length>0){
+                int chosen=0;
+                double best=double.PositiveInfinity;
+                for(int i=0;i<this.variantLogicals.Length;i++){
+                    double difference=Math.Abs(Math.Log10(this.leftVariantScales[i])-Math.Log10(this.layout.ScaleLeft));
+                    if(i<this.leftVariantSubdivisions.Length&&this.leftVariantSubdivisions[i]!=this.leftSubdivisions){difference+=100;}
+                    if(difference<best){best=difference;chosen=i;}
+                }
+                for(int i=0;i<this.variantRenderers.Length;i++){this.variantRenderers[i].gameObject.SetActive(i==chosen);}
+                left=this.variantLogicals[chosen];
+                this.activeLeft=left;
+            }
+            left.LocalScale=new global::Omni.Logical.Vector3(in leftScale,in leftScale,in leftScale);
+            if(!DemoLogical.TrySetPosition(left,this.layout.FaceCenter(PlaneSide.Left))||
+                !DemoLogical.TrySetPosition(this.rightLogical,this.layout.FaceCenter(PlaneSide.Right))||
+                !DemoLogical.TrySetUniformScale(this.rightLogical,1)){
+                return this.Fail("面の位置・大きさを Logical にできません。");
+            }
+            foreach(LogicalTransform logical in new[]{left,this.rightLogical,this.ballLogical}){
+                logical.LocalRotation=global::Omni.Logical.Quaternion.Identity;
+                logical.SyncUnityTransform();
+            }
+            // VG の面の格子は、内側の辺の中点（ワールドの x = +GapMeters/2）が基準。
+            if(DemoLogical.TryFromDouble3(this.layout.InnerEdgeLocal(PlaneSide.Right),out global::Omni.Logical.Vector3 reference)){this.vg.SetReferencePoint(in reference);}
+            return true;
+        }
+
+        /// <summary>
+        /// 2 枚の面の倍率（一辺 = 10 m × N）を変える。左は倍率が近い物体（<see cref="LeftVariants"/>。材質の _ObjectScale が倍率ごとに違う）を選び、
+        /// 右の VG の面は一辺を変えて作り直す。球は内側の辺の近くへ戻す。
+        /// </summary>
+        /// <summary>左の面の分割数を選ぶ（その分割数の物体が、いまの倍率に無ければ、分割数は標準へ戻る）。</summary>
+        public bool SetLeftSubdivisions(int subdivisions){
+            this.leftSubdivisions=subdivisions;
+            if(!this.initialized){return false;}
+            if(!this.ApplyFaces()){return false;}
+            this.GoToSide(this.Side);
+            return true;
+        }
+
+        public bool SetScales(double left,double right){
+            if(!this.initialized){return false;}
+            this.layout.ScaleLeft=left;this.layout.ScaleRight=right;
+            this.vg.Configure((float)this.layout.FaceSize(PlaneSide.Right),this.layout.VgMaximumLevel(PlanetLayerSource.GpuMaximumLevel),ScaleComparisonDemo.VgTargetPixels);
+            if(!this.ApplyFaces()){return false;}
+            this.GoToSide(this.Side);
+            return true;
         }
 
         private void BuildHud(){
@@ -157,6 +225,9 @@ namespace VirtualGeometry.Omni{
                 new KeyValuePair<string,Action>(ButtonNames[4],()=>this.GoToSide(this.Side,1000)),
                 new KeyValuePair<string,Action>(ButtonNames[5],()=>this.GoToSide(this.Side,100000)),
                 new KeyValuePair<string,Action>(ButtonNames[6],()=>this.GoToSide(this.Side,this.layout.FaceSize(this.Side)*0.5)),
+                new KeyValuePair<string,Action>(ButtonNames[7],()=>this.SetScales(1e5,1e5)),
+                new KeyValuePair<string,Action>(ButtonNames[8],()=>this.SetScales(1e6,1e6)),
+                new KeyValuePair<string,Action>(ButtonNames[9],()=>this.SetScales(1e7,1e7)),
             };
             this.hud.Build("平面の精度（左: 単純拡大 / 右: VG、対数描画）",buttons);
         }
@@ -287,7 +358,8 @@ namespace VirtualGeometry.Omni{
         public string BuildHudText(){
             var text=new StringBuilder();
             PlaneSide side=this.Side;
-            string name=side==PlaneSide.Left?"左: 単純拡大の面（10 m の Plane を 10^5 倍）":"右: VG の面（PlanarTerrainSource）";
+            string size=(this.layout.FaceSize(side)/1000).ToString("0",CultureInfo.InvariantCulture);
+            string name=side==PlaneSide.Left?"左: 単純拡大の面（10 m の Plane を "+this.layout.ScaleLeft.ToString("0e0",CultureInfo.InvariantCulture)+" 倍 = 一辺 "+size+" km）":"右: VG の面（PlanarTerrainSource、一辺 "+size+" km）";
             text.Append("<b>").Append(name).Append("</b>   ボール x = ").Append(this.ballX.ToString("0.000",CultureInfo.InvariantCulture)).Append(" m\n");
             text.Append("指示した食い込み  <b>").Append(Mm(this.embedUnits*PlanePrecisionLayout.UnitMeters,false)).Append(" mm</b>   (ボール底 = 面 − 指示)\n");
             if(!this.hasMeasurement){
@@ -300,6 +372,9 @@ namespace VirtualGeometry.Omni{
                     .Append("  ばらつき ").Append((this.lastResult.SpreadMeters*1000).ToString("0.000",CultureInfo.InvariantCulture)).Append(" mm   測定の見下ろし ").Append(this.lastMeasurePitch.ToString("0.0",CultureInfo.InvariantCulture)).Append("°\n");
             }else{
                 text.Append("描画で測れる食い込み  測定できません: ").Append(this.lastResult.Reason).Append("\n");
+            }
+            if(this.hasMeasurement&&this.lastResult.BoundaryColumns>0){
+                text.Append("境目の高さの列間ばらつき  <b>").Append((this.lastResult.ScatterMeters*1000).ToString("0.000",CultureInfo.InvariantCulture)).Append(" mm</b>（σ。境目を見つけた ").Append(this.lastResult.BoundaryColumns).Append(" 列、揃った ").Append(this.lastResult.Columns).Append(" 列。1 画素 ").Append((this.lastResult.MetersPerPixel*1000).ToString("0.000",CultureInfo.InvariantCulture)).Append(" mm）\n");
             }
             if(this.hasMeasurement){
                 text.Append("描かれた面の画素  ").Append((this.lastResult.PlaneFraction*100).ToString("0.0",CultureInfo.InvariantCulture)).Append(" %（測定の視点）\n");

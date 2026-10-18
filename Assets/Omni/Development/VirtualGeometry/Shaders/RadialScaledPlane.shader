@@ -1,6 +1,8 @@
 // 「単純に拡大した面」の shader(比較デモの Standard の面。素の MeshRenderer 用。VG 用の pass は無い)。
 // RadialMoonGrid と同じ頂点経路と格子(1m、10cm、1cm)だが、格子の座標を「物体空間の位置 − 試験点の物体空間の位置」× 倍率(float のまま)で作る。
-// 物体空間は単位の平面(座標 ±0.5)なので、試験点の近くの座標の float の刻みは S·2^-25(S=10^6 m で約 3cm)。格子の崩れと深度の揺れが出る(原因の内訳は未測定)。
+// 物体空間は単位の平面(座標 ±0.5)なので、試験点の近くの座標の float の刻みは S·2^-25(S=10^6 m で約 3cm)。格子の崩れと深度の揺れが出る(原因の内訳は未測定。
+// 細かく分けても減らなかったので、三角形の補間の精度ではなく、頂点の位置の精度と推定している)。
+// ZClip False: 視点より大きい三角形は、写像後のクリップ座標の近クリップで手前が切り落とされる。深度は画素ごとに SV_Depth へ書くので、近クリップは要らない。
 Shader "Omni/Development/VirtualGeometry/RadialScaledPlane"
 {
     Properties
@@ -53,6 +55,7 @@ Shader "Omni/Development/VirtualGeometry/RadialScaledPlane"
             Cull Back
             ZTest LEqual
             ZWrite On
+            ZClip False
 
             HLSLPROGRAM
             #pragma vertex LitPassVertex
