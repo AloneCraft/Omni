@@ -339,6 +339,26 @@ namespace VirtualizedGeometry{
             return result;
         }
 
+        /// <summary>検証用。cull の統計と indirect args の合計を非同期 readback で返す（同期 GetData が使えない WebGPU 用）。
+        /// done の配列は [0..3]=統計(候補,Frustum棄却,HZB棄却,可視)、[4]=全 draw の index 数の合計、[5]=draw 数。失敗は null。</summary>
+        public void RequestCullReadbackForDiagnostics(Camera camera,Action<uint[]> done){
+            if(camera==null||!this.cameraStates.TryGetValue(camera,out VirtualGeometryClusterCameraState state)||state.DrawCount<=0){done(null);return;}
+            int drawCount=state.DrawCount;
+            AsyncGPUReadback.Request(state.Statistics,statistics=>{
+                if(statistics.hasError){done(null);return;}
+                uint[] stats=statistics.GetData<uint>().ToArray();
+                AsyncGPUReadback.Request(state.Arguments,arguments=>{
+                    if(arguments.hasError){done(null);return;}
+                    uint[] args=arguments.GetData<uint>().ToArray();
+                    var result=new uint[6];
+                    for(int i=0;i<4&&i<stats.Length;i++){result[i]=stats[i];}
+                    for(int d=0;d<drawCount&&d*4<args.Length;d++){result[4]+=args[d*4];}
+                    result[5]=(uint)drawCount;
+                    done(result);
+                });
+            });
+        }
+
         /// <summary>検証用。直近の描画の indirect args を同期 readback し、全 draw の index 数の合計を [0] に、draw 数を [1] に返す。</summary>
         public uint[] ReadbackArgumentsForDiagnostics(Camera camera){
             uint[] result=new uint[4];

@@ -153,6 +153,9 @@ Shader "Omni/Development/VirtualGeometry/RadialMoonGrid"
                 {
                     float3 mappedPosition = OmniRadialObjectToCameraRelative(positionOS);
                     output.positionCS = OmniRadialCameraRelativeToHClip(mappedPosition);
+                    // 近クリップを避ける: ラスタの z を near と far の間の定数にする（WebGPU は視点に近い大きな三角形を rasteriser の近クリップで切り落とし、内側の辺から離れるほど面が欠けた）。
+                    // 画素ごとの深度は OmniRadialResolveFragmentDepth が物体空間の位置から求めて SV_Depth へ書くので、頂点の z は使われない（w > 0 の頂点だけが対象）。
+                    if (output.positionCS.w > 0.0f) { output.positionCS.z = output.positionCS.w * 0.5f; }
                     output.normalWS = OmniRadialObjectToLogicalNormal(input.normalOS);
                 }
                 else

@@ -70,7 +70,11 @@ Play の確認は開発用コマンド `precision-check:moon` / `precision-check
   - **左の面（単純拡大）が内側の辺から 30 m〜1 km で欠ける**（面の画素 19%・1%。Windows は 66%）: `ZClip False` が WebGPU で効いていないと推定（ブラウザは `depth-clip-control` に対応。Unity が要求しているかは未確認）。`RadialScaledPlane.shader` で、頂点のラスタ z を near と far の間の定数にして近クリップに掛からないようにした（画素ごとの深度は物体空間から別に求めて SV_Depth へ書くので、描画は変わらない）。修正後は 30 m 83.5%、1 km 82.5%、10 万 m 84%。
   - **右の面（VG）の遠方が WebGPU で欠ける（2 つの原因。1 つ目は対策済み、2 つ目は未解決）**:
     1. **選択が固まる（対策済み）**: pool（128 MiB の binding 上限で 935 スロット）に必要な Cell の集合が収まらず、満杯のまま細分化の要求が割り当てられず、選択が階層 7 で固まった（階層は [1:2, 5:459, 6:204, 7:32]、starved は 190 万 → 260 万と増え続け、Windows は階層 2〜17）。選択は毎 frame 走り、視点も追従し、cull も有効（cone=True）だった。対策: `PlanetCellSelector.MaximumSelectedCells`（選ぶ葉の数の上限。超える細分化はせず親を描く）を pool の 20% に設定（WebGPU で 187）。結果は、階層 1〜17 まで揃い、生成待ち 0、starved は一定（6,824）、入れ替えも止まった。細かさ（targetPixels）を変えても効かなかった。
-    2. **遠方で画面が黒くなる（未解決）**: 上の対策後も、面の画素は Right_1 82%・Right_30 44%・Right_1000 48%・Right_100000 6%（Windows は 64〜68%）。描画 Cell は 232 個で全部準備済み・描画指示の失敗 0・スキップ 0・描画スロット 1213 と足りているのに、内側の辺から 10 万 m の位置では、実画面（Chrome のスクリーンショット）で面がほぼ黒（上の細い帯だけ緑）になる。距離に比例して悪化するので、**WebGPU の描画経路での遠い Cell の位置・クラスターの絞り込みの精度**（`objectToCull` の平行移動が 1e5 m 級、GPU の cull）を疑うが、未確認。この環境の WebGPU は Chrome の Dawn が D3D11 上で動く（`ANGLE ... Direct3D11`）。Windows の D3D12 Player では同じ位置で 64% で描かれる。
+    2. **遠方で画面が黒くなる（原因特定・修正済み、2026-10-19）**: 原因は GPU cull ではなく、`RadialMoonGrid.shader` の頂点ステージが出すラスタの z が、WebGPU の rasteriser の近クリップに掛かって視点に近い大きな三角形が切り落とされたこと（左の面と同じ型）。
+       - 切り分けの実験（同一ビルドの A/B、面の画素の割合 Right_1 / 30 / 1000 / 100000）: 通常 82 / 44 / 48 / 6%。`?vg-frustum=0`（Frustum cull を全部切り、全 14,848 cluster を可視にする）でも同じ 82 / 44 / 48 / 6%。HZB の棄却は 0 件（遮蔽は無効）。`GPUCULL` 行（非同期 readback: 候補 / Frustum 棄却 / HZB 棄却 / 可視 / index 数）は Right_1 と Right_30 で全項目が同一なのに画素の割合は 82% と 44%。選択された階層の内訳も 4 つの位置で同一。つまり cull・選択・描画指示ではない。頂点の z を定数にする実験（`positionCS.z = w * 0.5`）で 83 / 88 / 88 / 88% になった。
+       - 修正: 頂点ステージで `w > 0` の頂点のラスタ z を `w * 0.5` にする（画素ごとの深度は `OmniRadialResolveFragmentDepth` が物体空間から SV_Depth へ書くので描画は変わらない）。結果: WebGPU は Right_1 82%・Right_30 88%・Right_1000 88%・Right_100000 88%、`precision-acceptance=plane` は `RESULT=PASSED`。Windows D3D12 は Right 64〜68%（修正前と同じ）、`RESULT=PASSED`。
+       - 未確認の推測: Windows の D3D12 で同じ症状が出ない理由。利用者の通常 URP シェーダーから生成される VG シェーダー（`.vgshader` の変換）にも同じ近クリップの問題が出る可能性があり、未調査（変換の側に同じ処置が要るか）。
+       - 診断の道具: acceptance は `?vg-frustum=0` / `?vg-occlusion=0` で VG の GPU cull を個別に切れ、右の面の位置ごとに `GPUCULL` 行を出す（`VirtualGeometryClusterSource.RequestCullReadbackForDiagnostics`）。
     受入は平面が FAILED のまま（Right_100000）。月は合格。
 
 | 確認 | 実行 | 見るもの |

@@ -207,6 +207,14 @@ namespace VirtualGeometry.Omni{
                 var layer=demo.RightFace.GetComponent<VirtualGeometry.World.PlanarTerrainSource>();
                 if(layer!=null){ScaleComparisonDemo.TargetPixelsOverride=pixelsValue;layer.TargetPixels=pixelsValue;Line("VG_TARGET_PIXELS",pixelsValue.ToString(CultureInfo.InvariantCulture));}
             }
+            // 実験用: ?vg-frustum=0 / ?vg-occlusion=0 で VG の GPU cull の Frustum / HZB を個別に切る（WebGPU の遠方欠けの A/B）。
+            {
+                var layer=demo.RightFace!=null?demo.RightFace.GetComponent<VirtualGeometry.World.PlanarTerrainSource>():null;
+                if(layer!=null){
+                    if(ReadValue("-vg-frustum","vg-frustum")=="0"){layer.EnableFrustumCulling=false;Line("VG_FRUSTUM","off");}
+                    if(ReadValue("-vg-occlusion","vg-occlusion")=="0"){layer.EnableOcclusionCulling=false;Line("VG_OCCLUSION","off");}
+                }
+            }
             demo.SetCamera(0,PlanePrecisionDemo.DefaultPitch,PlanePrecisionDemo.DefaultCameraDistance);
             // 1) 食い込みの量: 指示 1 / 3 / 10 / 30 mm。
             foreach(PlaneSide side in new[]{PlaneSide.Left,PlaneSide.Right}){
@@ -239,6 +247,14 @@ namespace VirtualGeometry.Omni{
                     float settleUntil=Time.realtimeSinceStartup+40;
                     while(side==PlaneSide.Right&&vg!=null&&(vg.PendingGeneration>0||vg.LastNotReadyCells>0)&&Time.realtimeSinceStartup<settleUntil){yield return null;}
                     if(side==PlaneSide.Right&&vg!=null){Line("VG "+side+"_"+far.ToString("0"),"drawn="+vg.LastDrawnCells+" notReady="+vg.LastNotReadyCells+" describeFailed="+vg.LastDescribeFailedCells+" skipped="+vg.LastSkippedCells+" drawSlots="+vg.MaximumDrawSlots+" placementFailure="+(demo.RightFace.GetComponent<VirtualGeometry.Omni.OmniPlanetPlacement>()?.LastFailure??"none")+" pending="+vg.PendingGeneration+" used="+vg.UsedSlots+" pool="+vg.PoolCapacity+" starved="+vg.StarvedRequests+" evictions="+vg.Evictions+" targetPixels="+vg.TargetPixels+" projScale="+vg.LastProjectionScale.ToString("0.0",CultureInfo.InvariantCulture)+" levels=["+vg.DescribeSelectedLevels()+"] selectFrame="+vg.LastSelectFrame+" frame="+Time.frameCount+" cull=["+(demo.RightFace.GetComponent<VirtualGeometry.Omni.OmniPlanetPlacement>()?.LastCullState??"none")+"] unsupported="+(vg.UnsupportedReason(camera)??"none"));}
+                    if(side==PlaneSide.Right&&vg!=null){
+                        // 直近の GPU cull の結果（候補 / Frustum 棄却 / HZB 棄却 / 可視 / 間接描画の index 数 / draw 数）。
+                        uint[] cullResult=null;bool cullDone=false;
+                        vg.RequestCullReadbackForDiagnostics(camera,r=>{cullResult=r;cullDone=true;});
+                        float cullLimit=Time.realtimeSinceStartup+10;
+                        while(!cullDone&&Time.realtimeSinceStartup<cullLimit){yield return null;}
+                        Line("GPUCULL "+side+"_"+far.ToString("0"),cullResult==null?(cullDone?"failed":"timeout"):"candidates="+cullResult[0]+" frustumCulled="+cullResult[1]+" occluded="+cullResult[2]+" visible="+cullResult[3]+" indexSum="+cullResult[4]+" draws="+cullResult[5]);
+                    }
                     PlanePixelMeter.Result? measured=SyncReadbackAvailable?demo.MeasureNow():(PlanePixelMeter.Result?)null;
                     if(!measured.HasValue){
                         Texture2D farImage=null;
