@@ -72,6 +72,9 @@ namespace Omni.Moon{
             StreamingBehaviour driver=this.GetComponent<StreamingBehaviour>();
             if(driver==null){driver=this.gameObject.AddComponent<StreamingBehaviour>();}
             driver.Attach(this.streaming.Host,this.streaming.FrameBudget);
+            // 背面のタブ(ブラウザが描画を約 1 fps に絞る)でも取得と展開を進める。host の Tick は通信と CPU の展開(Deflate・コピー)だけで、GPU への転送(CellTileCache)と Cell の組み立ては
+            // フレームの Update(StreamedTerrainConnector など)が行うので、Update の外から Tick しても Unity の API には触れない。
+            driver.BackgroundPump=true;
             this.connector=this.GetComponent<StreamedTerrainConnector>();
             if(this.connector==null){this.connector=this.gameObject.AddComponent<StreamedTerrainConnector>();}
             this.connector.Connect(this.terrain,this.streaming.Host,MoonDefinition.HeightLayer,MoonDefinition.PackMaximumLevel);

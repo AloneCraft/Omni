@@ -80,9 +80,13 @@ Moon に依存せず、`Omni.Streaming` の状態を見て、条件を変えて�
   - **回線を絞った通し**(CDP で遅延 200 ms・500 KB/s、`?inspector-lane=1`): real で全合格(各段階 1〜5 秒台、段階 6 は 5.4 秒)。
   - **UI の操作の作用**(`Tools/Invoke-StreamingInspectorUi.mjs`、probe の数値): 「Update data to v2」で version 1→2・常駐 55→20・新しい内容 ID の取得でディスク 55→76 ファイル、「Restart」でディスクキャッシュが効き要求 0・ストア命中 20、「Cold restart」でディスク 76→20 ファイルに減り再取得、「Clear + invalidate」で再取得。
   - **背面ポンプの再測定**(最新ビルド、遅延 150 ms・lane=1・25 秒背面、3 回): 背面中の完了 97 / 86 / 82 件、Pending は最大 3、不変条件の違反 0、フレームは約 0.5〜0.6 fps のまま(ポンプは約 10 回/秒)。
-  - **長時間(30 分、real、自動巡回)**: 約 3 分で世界の全 1,421 マスが常駐し、以後は要求なし。111〜125 fps で安定、違反 0(検査 215,548 フレーム)、IndexedDB に 1,677 キー。**ブラウザのレンダラーのメモリは待機中に 677→741 MB へ緩やかに増えた**(約 2.5 MB/分、25 分で +64 MB。GC のヒープ拡大か画面・監視の確保かは未調査)。
+  - **長時間(30 分、real、自動巡回)**: 約 3 分で世界の全 1,421 マスが常駐し、以後は要求なし。111〜125 fps で安定、違反 0(検査 215,548 フレーム)、IndexedDB に 1,677 キー。ブラウザのプロセスのメモリが待機中に緩やかに増えた件は、下の「75 分」「ネイティブ増加の原因の切り分け」で原因の層まで特定した。
   - **台本の変異確認**(`Tools/Invoke-StreamingInspectorMutation.ps1`、複製プロジェクトだけに意図的な不具合を入れ、batch の PlayCheck が不合格になるかを見る): M1 整合性検査を無効化 → 段階 5 が不合格、M2 再試行なし → 段階 4・5 が不合格、M3 展開した内容の改ざん → 不変条件 I1 違反で段階 2 以降が不合格、M4 基盤が同時要求の上限を破る → 段階 3 と I3 が不合格。変異なしの対照(M0)は全合格。**M4 は最初の台本では検出できなかった**(デスクトップは上限 12・実際の需要は最大 5 で、上限を破っても需要が上限に届かない)ので、段階 3 で同時数を 2 に下げてから需要をかける形へ強めた。
-- **未確認**: 公開サイト(GitHub Pages)での試験台の確認(公開はユーザーの承認待ち)。Firefox・Safari。IndexedDB の容量上限に近い場合。1 時間を超える動作と、待機中のメモリ増加(上)の原因。背面ポンプの Edge 以外での挙動と、Moon での有効化(展開で GPU を使うため既定 false)。
+  - **Firefox 158**(WebGPU、WebDriver BiDi。`Tools/Invoke-StreamingInspectorFirefox.mjs`): 取得元 memory・real とも全 10 段階合格(real は 109 要求すべて 206)。再読み込み後は内容の要求 0・ストア命中 864 件(残る 5 件は目録の Range)。背面ポンプも動作(約 10 回/秒、25 秒で完了 5→100 件、常駐 116→706、Pending 0)。Safari は Windows で動かせないため未実施。
+  - **Moon での背面ポンプ**(`MoonStreamingSetup` で有効化。WebGPU・Chrome、周回 168 秒、背面は開始 20 秒・30 秒間・同じ条件で既存ビルドと比較): 背面 — Pending の最大 35→6、背面中に開始した要求 101→120 件。前面 — 要求 902→894、常駐 1557→1560、周回の欠け(`[MoonGlitch]`)258→267(誤差の範囲)、待ち状態(waiting)の probe 0 のまま。前面ではポンプは 0 回(`pumpTicks` 0)。復帰時の二重 Tick: ポンプ直後(100 ms 以内)に Update が Tick した 2 回分の合計は最大 13 ms で、Update 単独の最大 15 ms を超えない(`FrameBudget` は 1.5 ms)。ポンプの Tick 自体は最大 16.8 ms(背面なので影響なし)。
+  - **75 分(real、自動巡回、2 回目の計測。メモリの層を分けて記録)**: 約 3 分で全 1,421 マスが常駐し、以後は要求なし、111 fps 前後で安定、違反 0(検査 531,946 フレーム)。**ネイティブ確保だけが増える**: `Profiler.GetTotalAllocatedMemoryLong` 156→305 MB(約 1.7 MB/分で一定)、管理ヒープは 10〜12 MB で平坦(GC 回数 127 で安定)、JS ヒープも約 108 MB で平坦。ブラウザのプロセスのワーキングセットは OS の縮小で乱れて当てにならない。
+  - **ネイティブ増加の原因の切り分け**(`?inspector-memdiag=<モード>`、`InspectorMemoryDiagnosis`。Editor の D3D12 では増えない: `StreamingInspectorMemoryProbe` で全部あり 0.00 MB/分): HUD の部品・監視・host を進める部品・ログのスタックトレースを止めても同じ約 1.55 MB/分。**画面(UIDocument)を止めたままカメラだけ描画しても 1.54 MB/分**(UI と無関係)。カメラの無効→有効の切替でも変わらず(1.56)、**カメラを止めると 0**。CPU を絞って 62 fps にすると 0.82 MB/分(1 フレームあたり約 230〜260 バイトで、フレーム数に比例)。**レンダーパイプラインを実行時に標準(URP でない)へ切り替えると 0.00 MB/分**(画面は描画され続け、切替時に約 7 MB が解放された)。結論: **URP の描画経路(WebGPU の Player)でカメラが 1 回描画するごとに約 250 バイトのネイティブメモリが溜まる**。Omni のコードや UI ではない。60 fps で約 0.9 MB/分(1 時間で約 54 MB)。エンジン内部(Unity 6000.6.6f1・URP 17.6.0)の挙動で、この環境では直せない(回避は未実装)。注意: 途中で「カメラのリセットで直る」と見えた測定は、無効にしたカメラを `Camera.main` で再有効化できず描画が止まっていた診断コードの誤りで、取り消した。
+- **未確認**: 公開サイト(GitHub Pages)での試験台の確認(Editor(D3D12)の batch で台本が通るので不要との判断。公開は承認待ち)。Safari。IndexedDB の容量上限に近い場合(試験台のキャッシュは約 128 MB)。上の URP のネイティブ増加が、Moon(VG・別の Renderer 設定)でも同じ量かどうかと、Unity 側の修正の有無(最小プロジェクトでの再現は未実施)。1 時間を超える Firefox・Edge の動作。
 - **ランタイムに足した診断の口**: `StreamingHost.TryGetInfo`(転送中・展開待ちなど)、`StreamingHost.SetConcurrency`(実行中に同時数を変える)、`FileStore.Clear`。
 
 ## WebGPU(ブラウザ)での実測(`Docs/Plans/StreamingSpike.md`、2026-10-19)
@@ -92,7 +96,7 @@ Moon に依存せず、`Omni.Streaming` の状態を見て、条件を変えて�
 - ブラウザの HTTP キャッシュは 206 を当てにできない(強い ETag のときだけ)。永続は自前の `FileStore`。
 - `persistentDataPath` は IndexedDB を背にし、**`FS.syncfs` を呼ばないとリロードで消える**。`FileSystemSync` が約 2 秒のデバウンスで呼ぶ。
 - Pages は範囲外の Range に 200 で全体を返す(416 ではない): `HttpByteSource` は 200 のとき、全体から要求範囲を切り出して使う(警告を 1 回出す)。
-- タブが背面だと `requestAnimationFrame` とタイマーが約 1 fps に絞られ、host を進める `Update` も 1 fps になって、取得の完了の検出と次の要求の発行が 1 秒に数件まで落ちる(`StreamingBehaviour.BackgroundPump = true` なら、Web Worker のタイマー(絞られない)から約 10 Hz で `Module.SendMessage` 経由で主スレッドの host を進める。`WebBackgroundPump`。**既定は false**: 背面で進めるのは `Update` の外なので、展開で Unity の API(GPU など)を使う利用者は有効にしない。試験台だけ有効)。
+- タブが背面だと `requestAnimationFrame` とタイマーが約 1 fps に絞られ、host を進める `Update` も 1 fps になって、取得の完了の検出と次の要求の発行が 1 秒に数件まで落ちる。`StreamingBehaviour.BackgroundPump = true` なら、Web Worker のタイマー(絞られない)から約 10 Hz で `Module.SendMessage` 経由で主スレッドの host を進める(`WebBackgroundPump`)。host の `Tick` は通信と CPU の展開だけで GPU に触れない(Moon の展開器 `ImageTileDecoder`・`CellHeightGridDecoder` は純 C#、GPU への転送は `CellTileCache` と Cell の組み立てが Update 側)ので、**試験台と Moon は有効**。既定は false(展開で Unity の API を使う利用者向け)。Update の直後(50 ms 以内)は何もしない。2 秒ごとに診断 `[OmniStreamingPump]` を出す(更新・ポンプの回数、Tick の最大 ms)。
 
 ## 未実装・未確認(正直な状態)
 

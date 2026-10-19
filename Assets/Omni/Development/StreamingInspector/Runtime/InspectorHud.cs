@@ -75,6 +75,8 @@ namespace Omni.StreamingInspector{
             text.Append(",\"bytes\":").Append(s.BytesReceived).Append(",\"storeHits\":").Append(s.StoreHits);
             text.Append(",\"integrityFailures\":").Append(s.IntegrityFailures).Append(",\"decodeFailures\":").Append(s.DecodeFailures);
             text.Append(",\"version\":").Append(this.setup.Version).Append(",\"rebuilds\":").Append(this.setup.Rebuilds);
+            text.Append(",\"gcHeap\":").Append(GC.GetTotalMemory(false)).Append(",\"gc0\":").Append(GC.CollectionCount(0)).Append(",\"gc2\":").Append(GC.CollectionCount(2));
+            text.Append(",\"monoUsed\":").Append(UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong()).Append(",\"monoHeap\":").Append(UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong()).Append(",\"nativeAlloc\":").Append(UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()).Append(",\"nativeReserved\":").Append(UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong());
             text.Append(",\"bgPumps\":").Append(WebBackgroundPump.Pumps);
             text.Append(",\"diskFiles\":").Append(this.setup.DiskStore!=null?this.setup.DiskStore.Count:-1);
             text.Append(",\"invariantFrames\":").Append(this.monitor.FramesChecked).Append(",\"violations\":").Append(this.monitor.ViolatingFrames);

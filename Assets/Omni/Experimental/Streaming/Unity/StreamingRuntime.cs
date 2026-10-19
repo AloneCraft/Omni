@@ -71,7 +71,10 @@ namespace Omni.Streaming.Unity{
     public sealed class StreamingBehaviour:MonoBehaviour{
         private StreamingHost host;
         private FrameBudget budget=new FrameBudget(3.0);
-        private float lastUpdateTime=-1000f;
+        private float lastUpdateTime=-1000f,lastPumpAt=-1000f,nextLogAt;
+        private double lastPumpMilliseconds,windowMaxUpdateMilliseconds,windowMaxPumpMilliseconds,windowMaxPairMilliseconds;
+        private long updateTicks,pumpTicks,pumpSkipped;
+        private readonly System.Diagnostics.Stopwatch watch=new System.Diagnostics.Stopwatch();
         private bool backgroundPump;
 
         public StreamingHost Host=>this.host;
@@ -98,17 +101,45 @@ namespace Omni.Streaming.Unity{
         public FrameBudget Budget{get=>this.budget;set=>this.budget=value;}
 
         private void Update(){
-            this.host?.Tick(this.budget);
-            FileSystemSync.Flush();
-            // Tick の後に記録する(最初の Tick が長くても、直後の背面ポンプを確実に抑える)。
-            this.lastUpdateTime=Time.realtimeSinceStartup;
+            double milliseconds=this.TimedTick();
+            this.updateTicks++;
+            this.windowMaxUpdateMilliseconds=Math.Max(this.windowMaxUpdateMilliseconds,milliseconds);
+            float now=Time.realtimeSinceStartup;
+            // 背面ポンプの直後(100 ms 以内)に Update が Tick した場合の 2 回分の合計。前面へ戻る瞬間の二重 Tick が予算に対して大きくないかを見る。
+            if(this.lastPumpAt>=0f&&now-this.lastPumpAt<0.1f){this.windowMaxPairMilliseconds=Math.Max(this.windowMaxPairMilliseconds,milliseconds+this.lastPumpMilliseconds);}
+            this.lastUpdateTime=now;
+            this.MaybeLog(now);
         }
 
         /// <summary><see cref="WebBackgroundPump"/> から(試験のため public)。直前に Update が進めていたら(前面になった直後など)何もしない。</summary>
         public void PumpFromBackground(){
-            if(Time.realtimeSinceStartup-this.lastUpdateTime<0.05f){return;}
+            float now=Time.realtimeSinceStartup;
+            if(now-this.lastUpdateTime<0.05f){this.pumpSkipped++;return;}
+            this.lastPumpMilliseconds=this.TimedTick();
+            this.pumpTicks++;
+            this.windowMaxPumpMilliseconds=Math.Max(this.windowMaxPumpMilliseconds,this.lastPumpMilliseconds);
+            this.lastPumpAt=Time.realtimeSinceStartup;
+            this.MaybeLog(this.lastPumpAt);
+        }
+
+        // host を 1 回進めて(通信・展開・保存の要求)、かかった時間(ms)を返す。
+        private double TimedTick(){
+            this.watch.Restart();
             this.host?.Tick(this.budget);
             FileSystemSync.Flush();
+            return this.watch.Elapsed.TotalMilliseconds;
+        }
+
+        // 背面ポンプを有効にしたブラウザ(WebGL)だけ、2 秒ごとに診断を 1 行出す(Tools/Invoke-*Browser.mjs が読む)。
+        private void MaybeLog(float now){
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if(!this.backgroundPump||now<this.nextLogAt){return;}
+            this.nextLogAt=now+2f;
+            Debug.Log("[OmniStreamingPump] {\"t\":"+now.ToString("F1",System.Globalization.CultureInfo.InvariantCulture)+",\"updateTicks\":"+this.updateTicks+",\"pumpTicks\":"+this.pumpTicks+",\"pumpSkipped\":"+this.pumpSkipped
+                +",\"maxUpdateTickMs\":"+this.windowMaxUpdateMilliseconds.ToString("F2",System.Globalization.CultureInfo.InvariantCulture)+",\"maxPumpTickMs\":"+this.windowMaxPumpMilliseconds.ToString("F2",System.Globalization.CultureInfo.InvariantCulture)+",\"maxPairMs\":"+this.windowMaxPairMilliseconds.ToString("F2",System.Globalization.CultureInfo.InvariantCulture)
+                +",\"budgetMs\":"+this.budget.CpuMilliseconds.ToString("F2",System.Globalization.CultureInfo.InvariantCulture)+"}");
+            this.windowMaxUpdateMilliseconds=0;this.windowMaxPumpMilliseconds=0;this.windowMaxPairMilliseconds=0;
+#endif
         }
 
         private void OnDestroy(){

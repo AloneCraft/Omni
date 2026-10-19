@@ -107,6 +107,7 @@ namespace Omni.StreamingInspector{
             if(this.behaviour==null){this.behaviour=this.gameObject.AddComponent<StreamingBehaviour>();}
             // 試験台の展開は純 C#(Unity の API を使わない)なので、背面のタブでも進める(ブラウザが描画を約 1 fps に絞るため)。
             this.behaviour.BackgroundPump=true;
+            if(!string.IsNullOrEmpty(InspectorWebQuery.Get("inspector-memdiag"))&&this.GetComponent<InspectorMemoryDiagnosis>()==null){this.gameObject.AddComponent<InspectorMemoryDiagnosis>();}
             string requested=InspectorWebQuery.Get("inspector-source");
             if(requested=="real"){this.source=InspectorSource.Real;}else if(requested=="memory"){this.source=InspectorSource.Memory;}
             this.Build();
