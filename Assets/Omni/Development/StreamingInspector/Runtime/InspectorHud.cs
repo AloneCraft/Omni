@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Omni.Streaming;
+using Omni.Streaming.Unity;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -73,6 +74,7 @@ namespace Omni.StreamingInspector{
             text.Append(",\"requestsFailed\":").Append(s.RequestsFailed).Append(",\"canceled\":").Append(s.RequestsCanceled).Append(",\"merged\":").Append(s.Coalesced);
             text.Append(",\"bytes\":").Append(s.BytesReceived).Append(",\"storeHits\":").Append(s.StoreHits);
             text.Append(",\"integrityFailures\":").Append(s.IntegrityFailures).Append(",\"decodeFailures\":").Append(s.DecodeFailures);
+            text.Append(",\"bgPumps\":").Append(WebBackgroundPump.Pumps);
             text.Append(",\"diskFiles\":").Append(this.setup.DiskStore!=null?this.setup.DiskStore.Count:-1);
             text.Append(",\"invariantFrames\":").Append(this.monitor.FramesChecked).Append(",\"violations\":").Append(this.monitor.ViolatingFrames);
             text.Append(",\"scriptRunning\":").Append(this.scenario.IsRunning?"true":"false").Append(",\"scriptFinished\":").Append(this.scenario.IsFinished?"true":"false");

@@ -71,8 +71,24 @@ namespace Omni.Streaming.Unity{
     public sealed class StreamingBehaviour:MonoBehaviour{
         private StreamingHost host;
         private FrameBudget budget=new FrameBudget(3.0);
+        private float lastUpdateTime=-1000f;
+        private bool backgroundPump;
 
         public StreamingHost Host=>this.host;
+
+        /// <summary>
+        /// true にすると、ブラウザ(WebGL)でタブが背面のとき(Unity のフレームが約 1 fps に絞られる)も、約 10 Hz で host を進める(<see cref="WebBackgroundPump"/>)。
+        /// 既定は false: 背面で進めると、Update の外から呼ばれるので、展開などで Unity の API(GPU など)を使う利用者は有効にしてはいけない。
+        /// 他のプラットフォームでは何もしない。
+        /// </summary>
+        public bool BackgroundPump{
+            get=>this.backgroundPump;
+            set{
+                if(this.backgroundPump==value){return;}
+                this.backgroundPump=value;
+                if(value){WebBackgroundPump.Register(this);}else{WebBackgroundPump.Unregister(this);}
+            }
+        }
 
         public void Attach(StreamingHost host,FrameBudget budget){
             if(this.host!=null&&this.host!=host){this.host.Dispose();}
@@ -84,9 +100,19 @@ namespace Omni.Streaming.Unity{
         private void Update(){
             this.host?.Tick(this.budget);
             FileSystemSync.Flush();
+            // Tick の後に記録する(最初の Tick が長くても、直後の背面ポンプを確実に抑える)。
+            this.lastUpdateTime=Time.realtimeSinceStartup;
+        }
+
+        /// <summary><see cref="WebBackgroundPump"/> から(試験のため public)。直前に Update が進めていたら(前面になった直後など)何もしない。</summary>
+        public void PumpFromBackground(){
+            if(Time.realtimeSinceStartup-this.lastUpdateTime<0.05f){return;}
+            this.host?.Tick(this.budget);
+            FileSystemSync.Flush();
         }
 
         private void OnDestroy(){
+            if(this.backgroundPump){WebBackgroundPump.Unregister(this);this.backgroundPump=false;}
             this.host?.Dispose();
             this.host=null;
         }

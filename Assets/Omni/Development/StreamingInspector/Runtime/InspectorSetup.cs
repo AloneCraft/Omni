@@ -105,6 +105,8 @@ namespace Omni.StreamingInspector{
             Debug.Log("[InspectorSetup] Initialize (instance "+this.GetEntityId()+")");
             this.behaviour=this.GetComponent<StreamingBehaviour>();
             if(this.behaviour==null){this.behaviour=this.gameObject.AddComponent<StreamingBehaviour>();}
+            // 試験台の展開は純 C#(Unity の API を使わない)なので、背面のタブでも進める(ブラウザが描画を約 1 fps に絞るため)。
+            this.behaviour.BackgroundPump=true;
             string requested=InspectorWebQuery.Get("inspector-source");
             if(requested=="real"){this.source=InspectorSource.Real;}else if(requested=="memory"){this.source=InspectorSource.Memory;}
             this.Build();
