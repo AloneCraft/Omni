@@ -73,6 +73,8 @@ namespace VirtualizedGeometry{
             // ビルド済みmesh(VirtualGeometryRenderer)は、forwardの段だけで描く。先行depth/normalを使う構成では通常Proxyへ戻す。
             string rendererReason=reason;
             if(rendererReason==null&&this.selectionShader==null){rendererReason="VirtualGeometrySelect.compute が見つかりません。";}
+            // 階層選択の kernel は 1 つで storage buffer を最大 11 本束ねる。足りない環境(WebGPU の既定の上限は 8 本)では、描かずに通常のProxyへ戻す。
+            if(rendererReason==null&&SystemInfo.maxComputeBufferInputsCompute<SelectKernelBufferCount){rendererReason="階層選択のcomputeは1 kernelで"+SelectKernelBufferCount+"本のbufferを束ねますが、この環境は"+SystemInfo.maxComputeBufferInputsCompute+"本までです。";}
             if(rendererReason==null&&this.ownerData.depthPrimingMode!=DepthPrimingMode.Disabled){rendererReason="Depth Primingでは通常Proxyへ切り替えます。";}
             if(rendererReason==null&&this.ownerData.copyDepthMode==CopyDepthMode.ForcePrepass){rendererReason="Depth Prepassでは通常Proxyへ切り替えます。";}
             // 主光源の影は、対応する camera では VG 自身の cluster で落とす(Proxy の影は止める)。
@@ -96,6 +98,8 @@ namespace VirtualizedGeometry{
 
         /// <summary>VirtualGeometryClusterCull.compute の CullClusters kernel が束ねる buffer の数。</summary>
         private const int CullKernelBufferCount=9;
+        /// <summary>VirtualGeometrySelect.compute の SelectClusters kernel が束ねる buffer の数(instance の表、cluster、node、material の範囲、page の常駐、細分化の状態、選択の印、引数、出力位置、見え方、統計)。</summary>
+        private const int SelectKernelBufferCount=11;
 
         private static string GetUnsupportedReason(CameraData camera){
             GraphicsDeviceType device=SystemInfo.graphicsDeviceType;
