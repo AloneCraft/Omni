@@ -33,14 +33,18 @@
 | D'. 同上、ただし `enableInstancing=false` | BRG の有効化を中止(「submesh 0 のBRG用Materialがありません; registered=True」)。Legacy へ戻る | 描画は BRG でなくなる |
 | E. 保存済み Renderer に有効化**後**に `MaterialPropertyBlock`(`_PomMode=2`)を設定 | active=True のまま、画像は Legacy の mode 0 と一致(差 0.00)。ブロックは**黙って無視** | しない |
 
-B・E はどちらもエラーや警告を出さない。
+| F. BRG 有効、アセットを保存(`SaveAssets` + `Refresh`)しただけで Prepare を呼ばない | 10 秒待っても画像は Legacy の mode 0 のまま(差 0.00)。自動では sidecar が作り直されない(バッチ Editor) | **しない** |
+| G. BRG 有効化**前**に保存済み Renderer へ `MaterialPropertyBlock`(`_PomMode=2`)を付けておく | BRG は有効(`active=True`)だが、その Renderer は BRG に取り込まれず(`forceRenderingOff=False`)通常描画のまま。画像は Legacy の mode 2 と一致 | MPB は効く(BRG の対象外になる) |
+
+B・E はどちらもエラーや警告を出さない。G は E と違い、有効化前に MPB が付いていた Renderer を BRG が通常描画に残すので、MPB が効く(コードの読み(101〜112 行で有効化を中止)とは異なり、観測では有効化は中止されず、その Renderer だけ外れた。理由は未確認)。
 
 ## 判断
 
 - **仕様か不具合か:** コード・コメント・既存文書(`G:\Unity\6.6\Omni\Docs\Plans\AsteriaBlenderKit.md` 147 行「BRG の sidecar は材質の変更に追従しない」)から、保存済み Renderer の固定は**意図した設計**(推測を含む。設計者の意図を明記した文書は見つけていない)。動的値の入口(Register)も実装・実測で成立している。
 - **問題点(不具合として扱える部分):**
   1. B と E が**無言**で効かない。Editor で値を触ると画面が変わらず、原因が分からない。実際に今回のスパイクで偽の測定結果(被覆 0.1%)を出し、原因の特定に時間を取られた。
-  2. 保存済み Renderer では、アセットを保存しても **sidecar の再生成を明示的に呼ぶまで**(Manager の Scene BRG タブ、または Prepare)反映されない可能性がある。C では明示的に Prepare を呼んだ。Editor が `projectChanged` で自動再生成するかは**未確認**(今回は呼ばなかった場合を測っていない)。
+  2. 保存済み Renderer では、アセットを保存しても **sidecar の再生成を明示的に呼ぶまで**(Manager の Scene BRG タブ、または Prepare)反映されない(F: バッチ Editor で保存・Refresh のあと 10 秒待っても自動では反映されなかった)。GUI の Editor では `projectChanged` の購読がある(`OnProjectChanged`)ので動きが違う可能性があるが、GUI は未確認。
+  2b. 同じ MPB でも、BRG の有効化前に付いていれば効き(G)、有効化後に付けると黙って無視される(E)。順序で結果が変わる。
   3. ランタイム複製は `enableInstancing=true` と Manifest 内の同 Shader entry が必要で、満たさないと BRG 全体の有効化が止まる。エラー文にヒントはあるが、`enableInstancing` の指摘は無い(D')。
 
 ## 推奨
@@ -58,6 +62,6 @@ B・E はどちらもエラーや警告を出さない。
 ## 限界
 
 - 画像1枚(平らな地面)の測定。Lit(PBR・影)、複数 Renderer、Play Mode、Player は未測定。
-- Editor の自動再生成(`projectChanged` → sidecar)は、明示 Prepare の場合しか測っていない。
-- MPB はビルド時(BRG 有効化前)に付けた場合を測っていない(コードでは有効化中止)。
+- Editor の自動再生成(`projectChanged` → sidecar)は、バッチ Editor で「保存だけ」(F)を測った。GUI の Editor では測っていない。
+- MPB を有効化前に付けた場合(G)は、Renderer が BRG に取り込まれず通常描画に残ると観測した。その理由(コードの読みとの食い違い)は未確認。
 - Radial 有無による差は測っていない(M=1000 のみ)。BRG 追従の機構自体は Radial と独立と見ているが、確認していない。

@@ -73,6 +73,20 @@ namespace PomSpike.Editor
             Start();
         }
 
+        const string Brg2Key = "PomSpike.BrgFollow2";
+
+        /// <summary>BRG追従の補足実験(保存だけで自動再生成されるか、有効化前のMPB)。</summary>
+        public static void RunBrgFollow2CommandLine()
+        {
+            s_Quit = true;
+            SessionState.SetBool(QuitKey, true);
+            SessionState.SetBool(VideoKey, false);
+            SessionState.SetBool(LoadKey, false);
+            SessionState.SetBool(BrgKey, false);
+            SessionState.SetBool(Brg2Key, true);
+            Start();
+        }
+
         const string LoadKey = "PomSpike.Load";
         const string RebuiltKey = "PomSpike.Rebuilt";
 
@@ -121,10 +135,31 @@ namespace PomSpike.Editor
             Directory.CreateDirectory(s_OutDir);
             s_Report = new StringBuilder();
             s_Csv = new StringBuilder("radial,view,seamZ,mode,band,source,n,colorMean,colorOver32Pct,distMeanMm,distP99Mm,distMaxMm,hitMeanMm,hitP99Mm,hitMaxMm,depthRawMax,holesDebug,holesColor\n");
-            s_Routine = SessionState.GetBool(BrgKey, false)
+            s_Routine = WithEditMode(SelectRoutine());
+            EditorApplication.update += Tick;
+        }
+
+        // 起動時に前回のScene(別セッションの検証Scene)がPlay Modeへ入ることがある。測定はEdit Modeで行うので先に抜ける。
+        static IEnumerator WithEditMode(IEnumerator inner)
+        {
+            for (int i = 0; i < 5; i++) yield return null;
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                Log("Editor is in (or entering) Play Mode at startup; leaving it.");
+                EditorApplication.isPlaying = false;
+                while (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isPlaying || EditorApplication.isCompiling) yield return null;
+                for (int i = 0; i < 5; i++) yield return null;
+            }
+            while (inner.MoveNext()) yield return inner.Current;
+        }
+
+        static IEnumerator SelectRoutine()
+        {
+            return SessionState.GetBool(Brg2Key, false)
+                ? PomSpikeBrgFollow.Run2(Log, c => Render(c, false, new Color(0.03f, 0.04f, 0.08f, 1)).color)
+                : SessionState.GetBool(BrgKey, false)
                 ? PomSpikeBrgFollow.Run(Log, c => Render(c, false, new Color(0.03f, 0.04f, 0.08f, 1)).color)
                 : SessionState.GetBool(LoadKey, false) ? RunLoad() : SessionState.GetBool(VideoKey, false) ? RunVideo() : Run();
-            EditorApplication.update += Tick;
         }
 
         static void Tick()
@@ -220,6 +255,8 @@ namespace PomSpike.Editor
                                 SaveDiffPng(col, refCol, $"{tag}_seam{seam:0}_mode{mode}_diff4x.png");
                             }
                             Compare(rs.name, v.name, seam, mode, refDbg, refCol, dbg, col);
+                            if (mode == 2 && rs.on && rs.viewScale > 100f && (Mathf.Approximately(seam, 3f) || Mathf.Approximately(seam, 1f)))
+                                LogHoles(refDbg, dbg, col, $"{tag}_seam{seam:0}");
                         }
                         yield return null;
                     }
@@ -539,6 +576,30 @@ namespace PomSpike.Editor
                         depthMax[b, s].ToString("E2"), Pct(matched[b, s], 0.99f), Pct(matched[b, s], 1f), matched[b, s].Count, holesDbg, holesCol, s_Steps));
                 }
             }
+        }
+
+        // 継ぎ目の穴(参照では描かれているが合成では背景色の画素)の位置と、4近傍の由来(0=なし 1=メッシュ 2=POM)を記録する。
+        static void LogHoles(Frame refDbg, Frame dbg, Frame col, string tag)
+        {
+            int shown = 0;
+            for (int y = 0; y < H; y++)
+            {
+                for (int x = 0; x < W; x++)
+                {
+                    int i = y * W + x;
+                    if (refDbg.b[i] < 0.5f || dbg.b[i] > 0.5f) continue;
+                    int[] n = new int[4];
+                    int[] dx = { -1, 1, 0, 0 }, dy = { 0, 0, -1, 1 };
+                    for (int k = 0; k < 4; k++)
+                    {
+                        int xx = x + dx[k], yy = y + dy[k];
+                        n[k] = xx < 0 || yy < 0 || xx >= W || yy >= H ? 0 : (dbg.b[yy * W + xx] > 0.5f ? ((int)dbg.b[yy * W + xx]) >> 1 : 0);
+                    }
+                    if (shown++ < 24)
+                        Log($"[{tag}] hole x={x} y={y} refDist={refDbg.a[i]:F2}m refSrc=mesh neighbors(L,R,U,D)={n[0]},{n[1]},{n[2]},{n[3]}");
+                }
+            }
+            Log($"[{tag}] holes total={shown}");
         }
 
         static string Pct(List<float> l, float q)

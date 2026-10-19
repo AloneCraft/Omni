@@ -97,6 +97,76 @@ namespace PomSpike.Editor
             RadialSceneBatchRendererService.ProcessPendingChanges();
         }
 
+        /// <summary>
+        /// F=アセットを保存しただけ(Prepareを呼ばない)でsidecarが自動で作り直されるか、
+        /// G=BRG有効化の前にMaterialPropertyBlockが付いているRendererの扱い。
+        /// </summary>
+        public static IEnumerator Run2(Action<string> log, Func<Camera, Color32[]> render)
+        {
+            if (!File.Exists(PomSpikeSceneBuilder.ScenePath)) PomSpikeSceneBuilder.BuildScene();
+            EditorSceneManager.OpenScene(PomSpikeSceneBuilder.ScenePath, OpenSceneMode.Single);
+            yield return null;
+            var cam = GameObject.Find("Cam").GetComponent<Camera>();
+            var quad = GameObject.Find("PomQuad").GetComponent<MeshRenderer>();
+            var patch = GameObject.Find("MeshPatch").GetComponent<MeshRenderer>();
+            patch.enabled = false; quad.enabled = true;
+            cam.aspect = W / (float)H;
+            cam.transform.position = new Vector3(0, 0.3f, 0);
+            cam.transform.rotation = Quaternion.LookRotation(new Vector3(0, -0.3f, 6f), Vector3.up);
+            var rc = RadialCamera.GetOrAdd(cam); rc.enabled = true; rc.SetViewScale(1000f);
+            Material src = quad.sharedMaterial;
+            Set(src, 0); EditorUtility.SetDirty(src); AssetDatabase.SaveAssets();
+
+            RadialSceneBatchRendererService.SetMode(RadialSceneBatchBackendMode.Legacy);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            for (int i = 0; i < 3; i++) yield return null;
+            Set(src, 0); var l0 = render(cam);
+            Set(src, 2); var l2 = render(cam);
+            log("Legacy reference: diff(mode0 vs mode2)=" + Diff(l0, l2).ToString("F2"));
+
+            // BRG(mode 0 のsidecar)
+            Set(src, 0); EditorUtility.SetDirty(src); AssetDatabase.SaveAssets(); AssetDatabase.Refresh();
+            RadialSceneBatchRendererService.SetMode(RadialSceneBatchBackendMode.BatchRendererGroup);
+            log("prepare: " + Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation());
+            for (int i = 0; i < 10; i++) yield return null;
+            render(cam); var f0 = render(cam);
+            log("BRG sidecar mode 0: active=" + RadialSceneBatchRendererService.IsActive + " diff(vs Legacy mode0)=" + Diff(l0, f0).ToString("F2"));
+
+            // F: 保存だけ。Prepareは呼ばない。
+            Set(src, 2); EditorUtility.SetDirty(src); AssetDatabase.SaveAssets(); AssetDatabase.Refresh();
+            double t0 = EditorApplication.timeSinceStartup;
+            bool followed = false;
+            for (int sec = 1; sec <= 10 && !followed; sec++)
+            {
+                while (EditorApplication.timeSinceStartup - t0 < sec) yield return null;
+                render(cam); var fx = render(cam);
+                double dMode2 = Diff(l2, fx), dMode0 = Diff(l0, fx);
+                log("F saved asset only (no Prepare), t=" + sec + "s: active=" + RadialSceneBatchRendererService.IsActive + " diff(vs Legacy mode2)=" + dMode2.ToString("F2") + " diff(vs Legacy mode0)=" + dMode0.ToString("F2"));
+                followed = dMode2 < 0.01;
+            }
+            log("F result: followed automatically=" + followed);
+
+            // G: 有効化の前にMPBが付いているRenderer
+            Set(src, 0); EditorUtility.SetDirty(src); AssetDatabase.SaveAssets(); AssetDatabase.Refresh();
+            log("prepare(back to mode 0): " + Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation());
+            RadialSceneBatchRendererService.SetMode(RadialSceneBatchBackendMode.Legacy);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            for (int i = 0; i < 5; i++) yield return null;
+            var mpb = new MaterialPropertyBlock(); mpb.SetFloat("_PomMode", 2);
+            quad.SetPropertyBlock(mpb);
+            for (int i = 0; i < 3; i++) yield return null;
+            render(cam); var g1 = render(cam);
+            log("G Legacy with MPB(_PomMode=2): diff(vs Legacy mode2)=" + Diff(l2, g1).ToString("F2"));
+            RadialSceneBatchRendererService.SetMode(RadialSceneBatchBackendMode.BatchRendererGroup);
+            RadialSceneBatchRendererService.RequestRebuild();
+            for (int i = 0; i < 15; i++) yield return null;
+            render(cam); var g2 = render(cam);
+            log("G BRG requested with MPB already on the renderer: active=" + RadialSceneBatchRendererService.IsActive + " quadForceOff=" + quad.forceRenderingOff + " diff(vs Legacy mode2)=" + Diff(l2, g2).ToString("F2") + " diff(vs Legacy mode0)=" + Diff(l0, g2).ToString("F2"));
+            quad.SetPropertyBlock(null);
+            RadialSceneBatchRendererService.SetMode(RadialSceneBatchBackendMode.Legacy);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+        }
+
         static void Set(Material m, float mode)
         {
             m.SetFloat("_PomMode", mode); m.SetFloat("_PomClipSide", 0); m.SetFloat("_PomXMax", 2.1f);
