@@ -51,6 +51,22 @@ namespace VirtualizedGeometry{
 
     /// <summary>階層から導く共通規則。変換時のProxy生成と、streamingの常駐page決定で同じ段を使う。</summary>
     public static class VirtualGeometryHierarchy{
+        /// <summary>
+        /// GPUの階層選択用に、各nodeの親のindex(根は uint.MaxValue)を <c>Reserved0</c> に入れた複製を返す。
+        /// GPUは祖先を辿って「このnodeまで細分化が届いているか」を、nodeごとに独立して判定する。
+        /// </summary>
+        public static VirtualGeometryHierarchyNode[] WithParents(VirtualGeometryHierarchyNode[] nodes){
+            var result=(VirtualGeometryHierarchyNode[])nodes.Clone();
+            for(int i=0;i<result.Length;i++){result[i].Reserved0=uint.MaxValue;}
+            for(int i=0;i<nodes.Length;i++){
+                for(uint child=0;child<nodes[i].ChildCount;child++){
+                    uint index=nodes[i].FirstChild+child;
+                    if(index<(uint)result.Length){result[index].Reserved0=(uint)i;}
+                }
+            }
+            return result;
+        }
+
         /// <summary>rootから単一子の段を降り、group束ねで1 nodeへまとまった段(低密度Proxyと同じ段)のnode。</summary>
         public static uint ProxyNode(VirtualGeometryHierarchyNode[] nodes,uint root){
             uint node=root;

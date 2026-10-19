@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using Unity.Profiling;
 using UnityEngine.Rendering;
 using VirtualizedGeometry;
 using VirtualizedGeometry.Editor;
@@ -37,6 +38,8 @@ namespace VirtualGeometry.Omni.Editor{
         private static bool failed;
         private static CancellationTokenSource cancellation;
         private static readonly List<string> viewJson=new List<string>();
+        // CPU 側の内訳(ms)。VG の C# の区間の ProfilerMarker を、1 フレームごとの合計で読む。
+        private static readonly string[] CpuMarkers={"VG.Update","VG.Streaming.Tick","VG.Streaming.PageTableUpload","VG.Feedback.Receive","VG.OnCameraPreCull","VG.RecordRenderGraph"};
         private static int savedVSync;
         private static int savedTargetFrameRate;
 
@@ -225,6 +228,8 @@ namespace VirtualGeometry.Omni.Editor{
             VirtualGeometryDiagnostics.Enabled=true;
             var views=new[]{new ViewSpec{Name="far",Distance=3.2f},new ViewSpec{Name="mid",Distance=1.6f},new ViewSpec{Name="near",Distance=1.25f}};
             yield return WaitFrames(30);
+            var recorders=new ProfilerRecorder[CpuMarkers.Length];
+            for(int i=0;i<CpuMarkers.Length;i++){recorders[i]=ProfilerRecorder.StartNew(ProfilerCategory.Scripts,CpuMarkers[i]);}
             foreach(ViewSpec view in views){
                 camera.transform.position=new Vector3(0,0,-view.Distance);
                 camera.transform.rotation=Quaternion.identity;
@@ -255,6 +260,9 @@ namespace VirtualGeometry.Omni.Editor{
 
                 // 計測。
                 var frameMs=new List<double>(MeasureFrames);var cpuMs=new List<double>(MeasureFrames);var gpuMs=new List<double>(MeasureFrames);
+                var resetMs=new List<double>(MeasureFrames);
+                var cpuMarkerMs=new List<double>[CpuMarkers.Length];
+                for(int i=0;i<cpuMarkerMs.Length;i++){cpuMarkerMs[i]=new List<double>(MeasureFrames);}
                 var hzbMs=new List<double>(MeasureFrames);var selectMs=new List<double>(MeasureFrames);var drawMs=new List<double>(MeasureFrames);
                 var timings=new FrameTiming[1];
                 int frames=0;
@@ -268,6 +276,8 @@ namespace VirtualGeometry.Omni.Editor{
                     }
                     AddFinite(hzbMs,VirtualGeometryDiagnostics.HzbGpuMilliseconds);
                     AddFinite(selectMs,VirtualGeometryDiagnostics.SelectGpuMilliseconds);
+                    AddFinite(resetMs,VirtualGeometryDiagnostics.SelectResetGpuMilliseconds);
+                    for(int i=0;i<recorders.Length;i++){if(recorders[i].Valid){cpuMarkerMs[i].Add(recorders[i].LastValue/1.0e6);}}
                     AddFinite(drawMs,VirtualGeometryDiagnostics.DrawGpuMilliseconds);
                     frames++;
                 }
@@ -275,7 +285,8 @@ namespace VirtualGeometry.Omni.Editor{
                 entry.Append("{\"view\":\"").Append(view.Name).Append("\",\"distance\":").Append(F(view.Distance,"0.00"))
                     .Append(",\"nonBackgroundPixels\":").Append(objectPixels).Append(",\"totalPixels\":").Append(counts.Total)
                     .Append(",\"frameMs\":").Append(Stats(frameMs)).Append(",\"cpuFrameMs\":").Append(Stats(cpuMs)).Append(",\"gpuFrameMs\":").Append(Stats(gpuMs))
-                    .Append(",\"vgHzbGpuMs\":").Append(Stats(hzbMs)).Append(",\"vgSelectGpuMs\":").Append(Stats(selectMs)).Append(",\"vgDrawGpuMs\":").Append(Stats(drawMs));
+                    .Append(",\"vgHzbGpuMs\":").Append(Stats(hzbMs)).Append(",\"vgSelectGpuMs\":").Append(Stats(selectMs)).Append(",\"vgSelectResetGpuMs\":").Append(Stats(resetMs)).Append(",\"vgDrawGpuMs\":").Append(Stats(drawMs));
+                for(int i=0;i<CpuMarkers.Length;i++){entry.Append(",\"cpu:").Append(CpuMarkers[i]).Append("\":").Append(Stats(cpuMarkerMs[i]));}
                 if(renderer!=null){
                     VirtualGeometryInstanceMetrics metrics=renderer.ReadMetricsForDiagnostics(camera);
                     entry.Append(",\"drawnTriangles\":").Append(metrics.DrawnTriangles).Append(",\"selectedClusters\":").Append(metrics.SelectedClusters)
@@ -286,8 +297,9 @@ namespace VirtualGeometry.Omni.Editor{
                 }
                 entry.Append('}');
                 viewJson.Add(entry.ToString());
-                Line("VIEW "+view.Name+" frameMs",Median(frameMs).ToString("0.000",CultureInfo.InvariantCulture)+" gpuFrameMs="+F(Median(gpuMs))+" select="+F(Median(selectMs))+" draw="+F(Median(drawMs))+" hzb="+F(Median(hzbMs)));
+                Line("VIEW "+view.Name+" frameMs",Median(frameMs).ToString("0.000",CultureInfo.InvariantCulture)+" gpuFrameMs="+F(Median(gpuMs))+" reset="+F(Median(resetMs))+" select="+F(Median(selectMs))+" draw="+F(Median(drawMs))+" hzb="+F(Median(hzbMs)));
             }
+            foreach(ProfilerRecorder recorder in recorders){recorder.Dispose();}
             UnityEngine.Object.Destroy(owner);
         }
 

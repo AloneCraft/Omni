@@ -106,9 +106,15 @@ batchmode の確認は、Editor が落ち着く(20 秒、コンパイルも impo
 | 300 万 | far | 2.8 | 6.7 | 23.1 | 24.2 | 589,614 |
 | 300 万 | near | 2.8 | 6.6 | 11.9 | 27.3 | 141,754 |
 
-- 事実: VG の GPU フレーム時間は、元メッシュの三角形数に比例して増える（2.0 → 3.9 → 6.7 ms）。描く三角形は 15 万〜59 万と少なく、選択が固定費を払っている。
-- 事実: 300 万では VG のフレームが 24〜29 ms となり、基準（vsync の約 15 ms）を超えた。GPU は 6.7 ms なので、CPU 側が支配している。
-- 未確定: 選択 pass の ms がフレームの GPU 時間より大きい（6.4 対 2.0 など）。`ProfilingSampler.gpuElapsedTime` が pass の待ち時間を含む、または Editor の `FrameTimingManager` が過小、のどちらかと推定する。Reset と Select の別計測で確かめる（R1）。
+- 事実（R1 の前）: VG の GPU フレーム時間は、元メッシュの三角形数に比例して増えた（2.0 → 3.9 → 6.7 ms）。描く三角形は 15 万〜59 万と少ない。
+- 支配項の確定: Reset pass は 0.005〜0.03 ms、VG の C# 区間（Update、Streaming.Tick、Feedback、RecordRenderGraph）は合計 0.4 ms 未満で、選択 pass が 5〜23 ms だった。
+  選択は material ごとに 1 workgroup の lane 0 が階層を直列に辿る作りで、dispatch が 1 group だけだった（GPU の大半が遊ぶ）。
+- 修正（R1）: 選択を node ごとに 1 thread の並列にした（`SelectNodes`）。祖先を根まで辿って「この node まで細分化が届いているか」を判定し、cut の cluster だけ出力位置を確保する。
+  可視 index のコピーは cluster ごとに 1 group の別 kernel（`CopyIndices`）。細分化の状態は 2 bit にして（前フレームと今フレーム）、thread の順序に依らず同じ cut になる。
+- 結果（R1 の後、同じ計測台）: 選択 pass の中央値は、30 万 far で 6.4 → 0.08 ms、100 万 far で 13.1 → 0.16 ms、300 万 far で 23.1 → 1.2 ms。
+  描いた三角形・可視 cluster の数は修正の前後で完全に一致した（例: 100 万 far は 312,548 三角形、5,043 cluster）。300 万のフレームは 24〜29 ms から vsync の約 15 ms に戻った。
+- 出力する可視 index の並びは cluster 単位で不定になる（以前は DFS の順）。cut の node の page が常駐していないときは、以前は material 全体を描かなかったが、その node だけ描かない。debug 表示の値は cluster と page だけになった。
+- 未確定: `FrameTimingManager` の GPU フレーム時間は、選択 pass の GPU 時間（`ProfilingSampler`）より小さい回がある（R1 の前の 6.4 対 2.0 など）。Editor の計測の限界と推定する。
 - 10M は、計測時にメモリが約 98% で変換に約 8 GB が要るため実行していない。
 - 基準（`-base`）のフレーム時間は vsync で張り付くので、比較には GPU の列を使う。
 

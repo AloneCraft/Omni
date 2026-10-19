@@ -127,6 +127,8 @@ namespace VirtualizedGeometry{
             private static readonly int TextureYSignId=Shader.PropertyToID("_VGTextureYSign");
             private static readonly int ViewProjectionId=Shader.PropertyToID("_VGViewProjection");
             private static readonly int FrustumPlanesId=Shader.PropertyToID("_VGFrustumPlanes");
+            private static readonly int ClusterOutputId=Shader.PropertyToID("_VGClusterOutput");
+            private static readonly int ClusterCountId=Shader.PropertyToID("_VGClusterCount");
             private static readonly int SourceIndicesId=Shader.PropertyToID("_VGSourceIndices");
             private static readonly int ClustersId=Shader.PropertyToID("_VGClusters");
             private static readonly int NodesId=Shader.PropertyToID("_VGNodes");
@@ -157,6 +159,7 @@ namespace VirtualizedGeometry{
             private readonly ComputeShader selectionShader;
             private readonly int resetKernel=-1;
             private readonly int selectKernel=-1;
+            private readonly int copyKernel=-1;
             // prepass の段(深度の pass を prepass の出力先へ描き、cull の結果を forward の段に渡す)か。
             private readonly bool prepassStage;
             private Camera camera;
@@ -196,6 +199,9 @@ namespace VirtualizedGeometry{
                 public ComputeShader Shader;
                 public int ResetKernel;
                 public int SelectKernel;
+                public int CopyKernel;
+                public BufferHandle ClusterOutput;
+                public int ClusterCount;
                 public BufferHandle SourceIndices;
                 public BufferHandle Clusters;
                 public BufferHandle Nodes;
@@ -333,15 +339,33 @@ namespace VirtualizedGeometry{
                 return this.feedbackItems[this.feedbackCount++];
             }
 
+            // 選択の前に、material・node・page ごとの状態を 0 に戻す(別 pass にして、GPU 時間を選択と分けて測れるようにする)。
+            private static void ExecuteSelectReset(SelectionPassData input,ComputeGraphContext context){
+                ComputeShader shader=input.Shader;
+                context.cmd.SetComputeIntParam(shader,StreamingId,input.Streaming);
+                context.cmd.SetComputeIntParam(shader,RequestCapacityId,input.RequestCapacity);
+                context.cmd.SetComputeBufferParam(shader,input.ResetKernel,RequestsId,input.Requests);
+                context.cmd.SetComputeBufferParam(shader,input.ResetKernel,CullingStatisticsId,input.CullingStatistics);
+                context.cmd.SetComputeIntParam(shader,MaterialCountId,input.MaterialCount);
+                context.cmd.SetComputeIntParam(shader,NodeCountId,input.NodeCount);
+                context.cmd.SetComputeBufferParam(shader,input.ResetKernel,MaterialRangesId,input.MaterialRanges);
+                context.cmd.SetComputeBufferParam(shader,input.ResetKernel,SelectionFlagsId,input.SelectionFlags);
+                context.cmd.SetComputeBufferParam(shader,input.ResetKernel,ArgumentsId,input.Arguments);
+                context.cmd.SetComputeBufferParam(shader,input.ResetKernel,RefinementStateId,input.RefinementState);
+                context.cmd.SetComputeBufferParam(shader,input.ResetKernel,ClusterOutputId,input.ClusterOutput);
+                context.cmd.SetComputeIntParam(shader,ClusterCountId,input.ClusterCount);
+                context.cmd.SetComputeIntParam(shader,PageCountId,input.PageCount);
+                int resetGroups=(Mathf.Max(Mathf.Max(input.MaterialCount,input.ClusterCount),Mathf.Max(input.NodeCount,input.PageCount))+63)/64;
+                context.cmd.DispatchCompute(shader,input.ResetKernel,Mathf.Max(1,resetGroups),1,1);
+            }
+
             private static void ExecuteSelect(SelectionPassData input,ComputeGraphContext context){
                 ComputeShader shader=input.Shader;
                 context.cmd.SetComputeIntParam(shader,"_VGDebugMode",input.DebugMode);context.cmd.SetComputeBufferParam(shader,input.SelectKernel,"_VGVisibleDebug",input.Debug);
                 context.cmd.SetComputeIntParam(shader,StreamingId,input.Streaming);
                 context.cmd.SetComputeIntParam(shader,RequestCapacityId,input.RequestCapacity);
-                context.cmd.SetComputeBufferParam(shader,input.ResetKernel,RequestsId,input.Requests);
                 context.cmd.SetComputeBufferParam(shader,input.SelectKernel,RequestsId,input.Requests);
                 context.cmd.SetComputeBufferParam(shader,input.SelectKernel,PageTableId,input.PageTable);
-                context.cmd.SetComputeBufferParam(shader,input.ResetKernel,CullingStatisticsId,input.CullingStatistics);
                 context.cmd.SetComputeBufferParam(shader,input.SelectKernel,CullingStatisticsId,input.CullingStatistics);
                 context.cmd.SetComputeTextureParam(shader,input.SelectKernel,HzbId,input.Hzb);
                 context.cmd.SetComputeVectorParam(shader,ScreenSizeId,input.ScreenSize);
@@ -355,12 +379,7 @@ namespace VirtualizedGeometry{
                 context.cmd.SetComputeFloatParam(shader,TextureYSignId,input.TextureYSign);
                 context.cmd.SetComputeIntParam(shader,MaterialCountId,input.MaterialCount);
                 context.cmd.SetComputeIntParam(shader,NodeCountId,input.NodeCount);
-                context.cmd.SetComputeBufferParam(shader,input.ResetKernel,MaterialRangesId,input.MaterialRanges);
-                context.cmd.SetComputeBufferParam(shader,input.ResetKernel,SelectionFlagsId,input.SelectionFlags);
-                context.cmd.SetComputeBufferParam(shader,input.ResetKernel,ArgumentsId,input.Arguments);
                 context.cmd.SetComputeIntParam(shader,PageCountId,input.PageCount);
-                int resetGroups=(Mathf.Max(input.MaterialCount,Mathf.Max(input.NodeCount,input.PageCount))+63)/64;
-                context.cmd.DispatchCompute(shader,input.ResetKernel,Mathf.Max(1,resetGroups),1,1);
                 context.cmd.SetComputeBufferParam(shader,input.SelectKernel,SourceIndicesId,input.SourceIndices);
                 context.cmd.SetComputeBufferParam(shader,input.SelectKernel,ClustersId,input.Clusters);
                 context.cmd.SetComputeBufferParam(shader,input.SelectKernel,NodesId,input.Nodes);
@@ -370,6 +389,7 @@ namespace VirtualizedGeometry{
                 context.cmd.SetComputeBufferParam(shader,input.SelectKernel,RefinementStateId,input.RefinementState);
                 context.cmd.SetComputeBufferParam(shader,input.SelectKernel,SelectionFlagsId,input.SelectionFlags);
                 context.cmd.SetComputeBufferParam(shader,input.SelectKernel,ArgumentsId,input.Arguments);
+                context.cmd.SetComputeBufferParam(shader,input.SelectKernel,ClusterOutputId,input.ClusterOutput);
                 context.cmd.SetComputeMatrixParam(shader,ObjectToWorldId,input.ObjectToWorld);
                 context.cmd.SetComputeVectorParam(shader,CameraPositionId,input.CameraPosition);
                 context.cmd.SetComputeFloatParam(shader,MaximumScaleId,input.MaximumScale);
@@ -378,13 +398,25 @@ namespace VirtualizedGeometry{
                 context.cmd.SetComputeFloatParam(shader,TargetErrorPixelsId,input.TargetErrorPixels);
                 context.cmd.SetComputeFloatParam(shader,HysteresisId,input.Hysteresis);
                 context.cmd.SetComputeIntParam(shader,OrthographicId,input.Orthographic);
-                context.cmd.DispatchCompute(shader,input.SelectKernel,Mathf.Max(1,input.MaterialCount),1,1);
+                // node ごとに 1 thread。
+                context.cmd.DispatchCompute(shader,input.SelectKernel,Mathf.Max(1,(input.NodeCount+63)/64),1,1);
+                // 出力位置を確保した cluster ごとに 1 group で、可視 index をコピーする(2D。x は最大 65535)。
+                context.cmd.SetComputeIntParam(shader,ClusterCountId,input.ClusterCount);
+                context.cmd.SetComputeBufferParam(shader,input.CopyKernel,ClusterOutputId,input.ClusterOutput);
+                context.cmd.SetComputeBufferParam(shader,input.CopyKernel,ClustersId,input.Clusters);
+                context.cmd.SetComputeBufferParam(shader,input.CopyKernel,SourceIndicesId,input.SourceIndices);
+                context.cmd.SetComputeBufferParam(shader,input.CopyKernel,VisibleIndicesId,input.VisibleIndices);
+                context.cmd.SetComputeBufferParam(shader,input.CopyKernel,PageTableId,input.PageTable);
+                context.cmd.SetComputeBufferParam(shader,input.CopyKernel,"_VGVisibleDebug",input.Debug);
+                int copyGroupsX=Mathf.Min(Mathf.Max(1,input.ClusterCount),65535);
+                int copyGroupsY=(Mathf.Max(1,input.ClusterCount)+65534)/65535;
+                context.cmd.DispatchCompute(shader,input.CopyKernel,copyGroupsX,copyGroupsY,1);
             }
 
             public DrawPass(ComputeShader selectionShader,CopyDepthPass depthCopy,bool prepassStage){
                 this.depthCopy=depthCopy;this.prepassStage=prepassStage;
                 this.selectionShader=selectionShader;
-                if(selectionShader!=null){this.resetKernel=selectionShader.FindKernel("Reset");this.selectKernel=selectionShader.FindKernel("Select");}
+                if(selectionShader!=null){this.resetKernel=selectionShader.FindKernel("Reset");this.selectKernel=selectionShader.FindKernel("SelectNodes");this.copyKernel=selectionShader.FindKernel("CopyIndices");}
                 this.renderPassEvent=prepassStage?RenderPassEvent.AfterRenderingPrePasses:RenderPassEvent.AfterRenderingOpaques;
                 // HZB samplingとVG後のdepth copyにはdescriptor付きの中間depthが必要。
                 if(!prepassStage){this.ConfigureInput(ScriptableRenderPassInput.Depth);}
@@ -467,7 +499,8 @@ namespace VirtualizedGeometry{
                         data.PageTable=graph.ImportBuffer(page.PageTableBuffer);data.Requests=graph.ImportBuffer(selection.FeedbackBuffer);
                         data.Streaming=0;if(page.IsStreaming){data.Streaming=1;}
                         data.RequestCapacity=page.RequestCapacity;
-                        data.Shader=this.selectionShader;data.ResetKernel=this.resetKernel;data.SelectKernel=this.selectKernel;
+                        data.Shader=this.selectionShader;data.ResetKernel=this.resetKernel;data.SelectKernel=this.selectKernel;data.CopyKernel=this.copyKernel;
+                        data.ClusterOutput=graph.ImportBuffer(selection.ClusterOutputBuffer);data.ClusterCount=selection.ClusterCount;
                         data.Debug=graph.ImportBuffer(selection.DebugBuffer);data.DebugMode=(int)instance.DebugView;
                         data.CullingStatistics=graph.ImportBuffer(selection.CullingStatisticsBuffer);data.Hzb=hzb;data.ScreenSize=screenSize;data.HzbSize=hzbSize;
                         data.ViewProjection=placed.ViewProjection;
@@ -734,6 +767,21 @@ namespace VirtualizedGeometry{
                 // 手順2: 集めた項目を、一定数ずつ1 passにまとめて出す。順序は 選択 → 描画 → feedback(描画は選択の結果を、feedbackは選択のrequest bufferを読む)。
                 for(int start=0;start<this.selectCount;start+=PassBatchSize){
                     int end=Mathf.Min(this.selectCount,start+PassBatchSize);
+                    using(IComputeRenderGraphBuilder builder=graph.AddComputePass<SelectionBatch>("Virtual Geometry Select Reset",out SelectionBatch batch,VirtualGeometryDiagnostics.SelectReset)){
+                        batch.Items=this.selectItems;batch.Start=start;batch.End=end;
+                        for(int i=start;i<end;i++){
+                            SelectionPassData item=this.selectItems[i];
+                            builder.UseBuffer(item.Requests,AccessFlags.ReadWrite);builder.UseBuffer(item.CullingStatistics,AccessFlags.ReadWrite);
+                            builder.UseBuffer(item.MaterialRanges,AccessFlags.ReadWrite);builder.UseBuffer(item.SelectionFlags,AccessFlags.Write);builder.UseBuffer(item.Arguments,AccessFlags.Write);
+                            builder.UseBuffer(item.RefinementState,AccessFlags.ReadWrite);builder.UseBuffer(item.ClusterOutput,AccessFlags.Write);
+                        }
+                        builder.SetRenderFunc(static(SelectionBatch input,ComputeGraphContext context)=>{
+                            for(int i=input.Start;i<input.End;i++){ExecuteSelectReset(input.Items[i],context);}
+                        });
+                    }
+                }
+                for(int start=0;start<this.selectCount;start+=PassBatchSize){
+                    int end=Mathf.Min(this.selectCount,start+PassBatchSize);
                     this.declaredPages.Clear();
                     using(IComputeRenderGraphBuilder builder=graph.AddComputePass<SelectionBatch>("Virtual Geometry Select and Cull",out SelectionBatch batch,VirtualGeometryDiagnostics.Select)){
                         batch.Items=this.selectItems;batch.Start=start;batch.End=end;
@@ -747,7 +795,7 @@ namespace VirtualizedGeometry{
                             // 以下はinstance×cameraごとの選択状態で、項目ごとに別のbuffer。
                             builder.UseBuffer(item.Requests,AccessFlags.ReadWrite);builder.UseBuffer(item.Debug,AccessFlags.Write);builder.UseBuffer(item.CullingStatistics,AccessFlags.ReadWrite);
                             builder.UseBuffer(item.VisibleIndices,AccessFlags.Write);builder.UseBuffer(item.RefinementState,AccessFlags.ReadWrite);
-                            builder.UseBuffer(item.SelectionFlags,AccessFlags.Write);builder.UseBuffer(item.Arguments,AccessFlags.Write);
+                            builder.UseBuffer(item.SelectionFlags,AccessFlags.Write);builder.UseBuffer(item.Arguments,AccessFlags.ReadWrite);builder.UseBuffer(item.ClusterOutput,AccessFlags.ReadWrite);
                         }
                         builder.SetRenderFunc(static(SelectionBatch input,ComputeGraphContext context)=>{
                             for(int i=input.Start;i<input.End;i++){ExecuteSelect(input.Items[i],context);}

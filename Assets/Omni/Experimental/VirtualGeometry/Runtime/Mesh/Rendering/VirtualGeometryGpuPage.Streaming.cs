@@ -41,7 +41,7 @@ namespace VirtualizedGeometry{
                 result.VertexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*metadata.SlotVertices),32);
                 result.IndexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*metadata.SlotIndices),4);
                 result.ClusterBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,metadata.Clusters.Length,48);result.ClusterBuffer.SetData(metadata.Clusters);
-                result.NodeBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,metadata.Nodes.Length,64);result.NodeBuffer.SetData(metadata.Nodes);
+                result.NodeBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,metadata.Nodes.Length,64);result.NodeBuffer.SetData(VirtualGeometryHierarchy.WithParents(metadata.Nodes));
                 var page=new VirtualGeometryPage(Array.Empty<VirtualGeometryPackedVertex>(),Array.Empty<uint>(),metadata.Clusters,metadata.Nodes,metadata.Roots,result.MaterialCount,metadata.Bounds);
                 VirtualGeometryMaterialRange[] ranges=BuildMaterialRanges(page,out int capacity);result.VisibleIndexCapacity=capacity;
                 result.MaterialRangeBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,result.MaterialCount,16);result.MaterialRangeBuffer.SetData(ranges);
@@ -55,12 +55,18 @@ namespace VirtualizedGeometry{
             }catch{result.Dispose();throw;}
         }
 
+        private static readonly Unity.Profiling.ProfilerMarker TickMarker=new Unity.Profiling.ProfilerMarker("VG.Streaming.Tick");
+        private static readonly Unity.Profiling.ProfilerMarker PageTableUploadMarker=new Unity.Profiling.ProfilerMarker("VG.Streaming.PageTableUpload");
+        private static readonly Unity.Profiling.ProfilerMarker FeedbackMarker=new Unity.Profiling.ProfilerMarker("VG.Feedback.Receive");
+
         public void TickStreaming(long frame){
             if(this.StreamingController==null||this.streamingDisposed){return;}
             this.streamFrame=frame;
-            this.StreamingController.Tick(frame,this.lastSubmitted,this.completedSubmission,this);
+            using(TickMarker.Auto()){this.StreamingController.Tick(frame,this.lastSubmitted,this.completedSubmission,this);}
             if(this.pageTableDirty){
-                this.PageResidencyBuffer.SetData(this.residency);this.PageTableBuffer.SetData(this.physicalPages);this.pageTableDirty=false;
+                using(PageTableUploadMarker.Auto()){
+                    this.PageResidencyBuffer.SetData(this.residency);this.PageTableBuffer.SetData(this.physicalPages);this.pageTableDirty=false;
+                }
             }
         }
 
@@ -69,6 +75,12 @@ namespace VirtualizedGeometry{
             long submission=++this.lastSubmitted;long frame=this.streamFrame;int moveStamp=selection.MoveStamp;selection.PendingFeedback++;
             // 描画後の同一GPU command streamに置いたreadbackの完了は、それ以前のdraw完了も保証する。
             command.RequestAsyncReadback(selection.FeedbackBuffer,request=>{
+                using(FeedbackMarker.Auto()){this.ReceiveFeedback(selection,request,submission,frame,moveStamp);}
+            });
+        }
+
+        private void ReceiveFeedback(VirtualGeometrySelectionState selection,UnityEngine.Rendering.AsyncGPUReadbackRequest request,long submission,long frame,int moveStamp){
+            {
                 selection.PendingFeedback--;this.completedSubmission=Math.Max(this.completedSubmission,submission);
                 if(this.streamingDisposed||selection.Disposed){return;}
                 if(request.hasError){this.StreamingController.Statistics.LastError="GPU request feedback readback failed.";return;}
@@ -87,7 +99,7 @@ namespace VirtualizedGeometry{
                     if(this.physicalPages[page].Generation!=words[touchStart+page*2+1]){continue;}
                     this.StreamingController.Touch(page,BitConverter.Int32BitsToSingle((int)bits),frame);
                 }
-            });
+            }
         }
 
         // pageは連続slotを使うため、先頭slotの位置からpageの頂点・添字が途切れずに並ぶ。

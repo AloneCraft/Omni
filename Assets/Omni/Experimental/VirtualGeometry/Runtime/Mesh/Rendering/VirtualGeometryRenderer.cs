@@ -285,7 +285,7 @@ namespace VirtualizedGeometry{
                     result.NodeBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,page.Nodes.Length,VirtualGeometryHierarchyNode.Stride);
                     result.MaterialRangeBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,Mathf.Max(1,ranges.Length),VirtualGeometryMaterialRange.Stride);
                     result.PageResidencyBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,result.PageCount,sizeof(uint));
-                    result.NodeBuffer.SetData(page.Nodes);
+                    result.NodeBuffer.SetData(VirtualGeometryHierarchy.WithParents(page.Nodes));
                     result.MaterialRangeBuffer.SetData(ranges);
                     uint[] residentPages=new uint[result.PageCount];for(int i=0;i<residentPages.Length;i++){residentPages[i]=1;}
                     result.PageResidencyBuffer.SetData(residentPages);

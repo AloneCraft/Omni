@@ -1,11 +1,11 @@
 #pragma kernel Reset
-#pragma kernel Select
+#pragma kernel SelectNodes
+#pragma kernel CopyIndices
 #pragma kernel CopyDepth
 #pragma kernel Downsample
 #pragma target 5.0
 
 #define VG_INVALID_NODE 0xffffffffu
-#define VG_STACK_CAPACITY 512u
 
 struct VGCluster
 {
@@ -55,6 +55,8 @@ StructuredBuffer<uint> _VGPageResidency;
 RWStructuredBuffer<uint> _VGVisibleIndices;
 RWStructuredBuffer<float4> _VGVisibleDebug;uint _VGDebugMode;
 RWStructuredBuffer<uint> _VGRefinementState;
+RWStructuredBuffer<uint> _VGClusterOutput;
+uint _VGClusterCount;
 RWStructuredBuffer<uint> _VGSelectionFlags;
 RWByteAddressBuffer _VGArguments;
 StructuredBuffer<uint4> _VGPageTable;
@@ -159,6 +161,12 @@ void Reset(uint3 id:SV_DispatchThreadID)
     if(index < _VGNodeCount)
     {
         _VGSelectionFlags[index]=0;
+        // 今フレームに細分化した(bit 1)を、次の判定の入力(bit 0)へ移す。
+        _VGRefinementState[index]=(_VGRefinementState[index] >> 1) & 1u;
+    }
+    if(index < _VGClusterCount)
+    {
+        _VGClusterOutput[index]=0xffffffffu;
     }
     if(index < _VGMaterialCount)
     {
@@ -167,205 +175,132 @@ void Reset(uint3 id:SV_DispatchThreadID)
     }
 }
 
-// 各materialは独立した可変長DFSを実行する。DFS(階層の走査・cull・統計・要求)は1 lane(lane 0)が直列に行い、
-// 採用したclusterを小さな塊(chunk)としてgroupsharedに溜め、塊ごとにgroupの全lane(VG_SELECT_LANES)で可視indexを並列にコピーする。
-// 以前は1 thread/groupで全indexのコピーまで直列に行い、大きなmaterialではこのコピーがGPU時間の大半を占めた。
-// 出力する可視indexの並び(cluster順、cluster内はindex順)と、argsの値は変わらない。
-#define VG_SELECT_LANES 64u
-#define VG_CHUNK_CAPACITY 32u
+// 階層の選択は node ごとに 1 thread で並列に行う(以前は material ごとに 1 group の lane 0 が DFS を直列に行い、
+// 描くのが数千 cluster でも 1 つの group だけが数 ms 動いて GPU の大半が遊んでいた)。
+// 1. SelectNodes: node ごとに、祖先を根まで辿って「この node まで細分化が届いているか」を判定する(祖先の判定は前フレームの状態だけで決まるので、
+//    thread どうしの順序に依らず同じ結果になる)。届いていて、これ以上細分化しない node(cut)は、cluster を cull し、残ったものの出力位置を確保する。
+// 2. CopyIndices: 出力位置を確保した cluster ごとに 1 group で、可視 index を並列にコピーする。
+// 出力する可視 index の並びは cluster 単位で不定になる(以前は DFS の順)。argsの値(index の合計)は同じ。
+// 細分化の状態(_VGRefinementState)は 2 bit。bit 0 = 前フレームに細分化した(ヒステリシスの入力)、bit 1 = 今フレームに細分化した。Reset が bit 1 を bit 0 へ移す。
+// 今フレームの値を書きながら、別の thread が同じ node の前フレームの値を読むため、2 つを分けて持つ。
+#define VG_CLUSTER_NONE 0xffffffffu
 
-groupshared uint gsStack[VG_STACK_CAPACITY];
-groupshared uint gsChunkCount;
-groupshared uint gsState; // 0: 続きがある、1: 走査完了、2: 中断(argsは0にして書き済み)
-groupshared uint gsChunkFirstIndex[VG_CHUNK_CAPACITY];
-groupshared uint gsChunkIndexCount[VG_CHUNK_CAPACITY];
-groupshared uint gsChunkOutput[VG_CHUNK_CAPACITY];
-groupshared uint gsChunkPage[VG_CHUNK_CAPACITY];
-groupshared float4 gsChunkDebug[VG_CHUNK_CAPACITY];
-
-[numthreads(VG_SELECT_LANES,1,1)]
-void Select(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
+bool NodeCulledByFrustum(VGNode node)
 {
-    uint material=groupId.x;
-    if(material >= _VGMaterialCount)
-    {
-        return;
-    }
+    return _VGStreaming!=0 && _VGFrustumEnabled!=0 && OutsideFrustum(mul(_VGObjectToWorld,float4(node.BoundsCenter,1)).xyz,node.BoundsRadius*_VGMaximumScale);
+}
 
-    VGMaterialRange range=_VGMaterialRanges[material];
-    if(range.RootNode == VG_INVALID_NODE || range.OutputCapacity == 0)
+bool ChildrenResident(VGNode node)
+{
+    bool resident=node.ChildCount > 0;
+    for(uint childOffset=0;childOffset<node.ChildCount && resident;childOffset++)
     {
-        return;
+        resident=IsResident(_VGNodes[node.FirstChild+childOffset].PageId);
     }
+    return resident;
+}
 
-    // lane 0 だけが使う走査の状態。pendingNode は clusterOffset 番目から続きを出すnode(chunkが満杯で中断したとき)。
-    uint top=0;
-    uint writeCount=0;
-    uint pendingNode=VG_INVALID_NODE;
-    uint clusterOffset=0;
-    float pendingScreenError=0;
-    if(lane == 0)
-    {
-        gsStack[top++]=range.RootNode;
-    }
+bool WantsRefinement(uint nodeIndex,VGNode node,float screenError)
+{
+    bool wasRefined=(_VGRefinementState[nodeIndex] & 1u) != 0;
+    float threshold=_VGTargetErrorPixels*(wasRefined ? 1.0-_VGHysteresis : 1.0+_VGHysteresis);
+    return node.ChildCount>0 && screenError>threshold;
+}
 
-    uint state=0;
+[numthreads(64,1,1)]
+void SelectNodes(uint3 id:SV_DispatchThreadID)
+{
+    uint nodeIndex=id.x;
+    if(nodeIndex >= _VGNodeCount) { return; }
+    VGNode node=_VGNodes[nodeIndex];
+    if(node.MaterialSlot >= _VGMaterialCount) { return; }
+    VGMaterialRange range=_VGMaterialRanges[node.MaterialSlot];
+    if(range.RootNode == VG_INVALID_NODE || range.OutputCapacity == 0) { return; }
+
+    // 根までの祖先がすべて、frustum の内にあり、細分化されている(子がすべて常駐している)ときだけ、この node まで届く。
+    uint ancestor=node.Reserved0;
     [loop]
-    for(;;)
+    for(uint guard=0;ancestor != VG_INVALID_NODE && guard<64;guard++)
     {
-        if(lane == 0)
+        VGNode parent=_VGNodes[ancestor];
+        if(NodeCulledByFrustum(parent)) { return; }
+        if(!(ChildrenResident(parent) && WantsRefinement(ancestor,parent,ScreenError(parent)))) { return; }
+        ancestor=parent.Reserved0;
+    }
+    if(NodeCulledByFrustum(node)) { return; }
+
+    bool childrenResident=ChildrenResident(node);
+    float screenError=ScreenError(node);
+    bool wantsRefinement=WantsRefinement(nodeIndex,node,screenError);
+    if(_VGStreaming!=0 && wantsRefinement && !childrenResident) { InterlockedAdd(_VGRequests[2],1); }
+    // 子pageの優先度は、それを必要とする親のscreen errorに揃える(CPU参照: VirtualGeometryLodSelector)。
+    // 誤差は親>=子なので、現在のcutが依存するpageは子孫の要求より低くならず、退避と再要求が振動しない。
+    if(nodeIndex == range.RootNode && IsResident(node.PageId)) { TouchPage(node.PageId,screenError); }
+    if(_VGStreaming!=0 && wantsRefinement)
+    {
+        for(uint childOffset=0;childOffset<node.ChildCount;childOffset++)
         {
-            uint count=0;
-            uint result=0;
-            [loop]
-            while(true)
-            {
-                if(pendingNode == VG_INVALID_NODE)
-                {
-                    if(top == 0)
-                    {
-                        result=1;
-                        break;
-                    }
-                    uint nodeIndex=gsStack[--top];
-                    VGNode node=_VGNodes[nodeIndex];
-                    if(_VGStreaming!=0 && _VGFrustumEnabled!=0 && OutsideFrustum(mul(_VGObjectToWorld,float4(node.BoundsCenter,1)).xyz,node.BoundsRadius*_VGMaximumScale)) { continue; }
-
-                    bool childrenResident=node.ChildCount > 0;
-                    for(uint childOffset=0;childOffset<node.ChildCount && childrenResident;childOffset++)
-                    {
-                        childrenResident=IsResident(_VGNodes[node.FirstChild+childOffset].PageId);
-                    }
-
-                    bool wasRefined=_VGRefinementState[nodeIndex] != 0;
-                    float threshold=_VGTargetErrorPixels*(wasRefined ? 1.0-_VGHysteresis : 1.0+_VGHysteresis);
-                    float screenError=ScreenError(node);
-                    bool wantsRefinement=node.ChildCount>0 && screenError>threshold;
-                    bool refine=childrenResident && wantsRefinement && top+node.ChildCount <= VG_STACK_CAPACITY;
-                    if(_VGStreaming!=0 && wantsRefinement && !childrenResident) { InterlockedAdd(_VGRequests[2],1); }
-                    // 子pageの優先度は、それを必要とする親のscreen errorに揃える(CPU参照: VirtualGeometryLodSelector)。
-                    // 誤差は親>=子なので、現在のcutが依存するpageは子孫の要求より低くならず、退避と再要求が振動しない。
-                    if(nodeIndex == range.RootNode && IsResident(node.PageId)) { TouchPage(node.PageId,screenError); }
-                    if(_VGStreaming!=0 && wantsRefinement)
-                    {
-                        for(uint childOffset=0;childOffset<node.ChildCount;childOffset++)
-                        {
-                            uint page=_VGNodes[node.FirstChild+childOffset].PageId;
-                            if(IsResident(page)) { TouchPage(page,screenError); }
-                            else { EmitRequest(page,screenError); }
-                        }
-                    }
-
-                    if(refine)
-                    {
-                        _VGRefinementState[nodeIndex]=1;
-                        for(uint childOffset=node.ChildCount;childOffset>0;childOffset--)
-                        {
-                            gsStack[top++]=node.FirstChild+childOffset-1;
-                        }
-                        continue;
-                    }
-
-                    if(!IsResident(node.PageId))
-                    {
-                        _VGArguments.Store4(material*16,uint4(0,1,range.OutputStart,0));
-                        result=2;
-                        break;
-                    }
-
-                    _VGRefinementState[nodeIndex]=0;
-                    _VGSelectionFlags[nodeIndex]=1;
-                    pendingNode=nodeIndex;
-                    clusterOffset=0;
-                    pendingScreenError=screenError;
-                }
-
-                VGNode pending=_VGNodes[pendingNode];
-                bool full=false;
-                while(clusterOffset < pending.ClusterCount)
-                {
-                    if(count == VG_CHUNK_CAPACITY)
-                    {
-                        full=true;
-                        break;
-                    }
-                    VGCluster cluster=_VGClusters[pending.FirstCluster+clusterOffset];
-                    uint thisCluster=clusterOffset;
-                    clusterOffset++;
-                    InterlockedAdd(_VGCullingStatistics[0],1);
-                    float3 center=mul(_VGObjectToWorld,float4(cluster.BoundsCenter,1)).xyz;
-                    float radius=cluster.BoundsRadius*_VGMaximumScale;
-                    if(_VGFrustumEnabled != 0 && OutsideFrustum(center,radius))
-                    {
-                        InterlockedAdd(_VGCullingStatistics[1],1);
-                        continue;
-                    }
-                    if(_VGOcclusionEnabled != 0 && Occluded(center,radius))
-                    {
-                        InterlockedAdd(_VGCullingStatistics[2],1);
-                        continue;
-                    }
-                    InterlockedAdd(_VGCullingStatistics[3],1);
-                    if(writeCount+cluster.IndexCount > range.OutputCapacity)
-                    {
-                        _VGArguments.Store4(material*16,uint4(0,1,range.OutputStart,0));
-                        result=2;
-                        break;
-                    }
-                    gsChunkFirstIndex[count]=cluster.FirstIndex;
-                    gsChunkIndexCount[count]=cluster.IndexCount;
-                    gsChunkOutput[count]=range.OutputStart+writeCount;
-                    gsChunkPage[count]=cluster.PageId;
-                    gsChunkDebug[count]=float4(pending.FirstCluster+thisCluster,pending.Level,pendingScreenError,cluster.PageId);
-                    count++;
-                    writeCount+=cluster.IndexCount;
-                }
-                if(result == 2 || full)
-                {
-                    break;
-                }
-                pendingNode=VG_INVALID_NODE;
-            }
-            gsChunkCount=count;
-            gsState=result;
-        }
-        GroupMemoryBarrierWithGroupSync();
-
-        uint chunkCount=gsChunkCount;
-        state=gsState;
-        if(state != 2)
-        {
-            for(uint chunk=0;chunk<chunkCount;chunk++)
-            {
-                uint firstIndex=gsChunkFirstIndex[chunk];
-                uint indexCount=gsChunkIndexCount[chunk];
-                uint outputStart=gsChunkOutput[chunk];
-                uint pageX=0;
-                uint pageY=0;
-                if(_VGStreaming != 0)
-                {
-                    uint4 table=_VGPageTable[gsChunkPage[chunk]];
-                    pageX=table.x;
-                    pageY=table.y;
-                }
-                for(uint indexOffset=lane;indexOffset<indexCount;indexOffset+=VG_SELECT_LANES)
-                {
-                    uint outputIndex=outputStart+indexOffset;
-                    if(_VGDebugMode>0&&_VGDebugMode<=4){_VGVisibleDebug[outputIndex]=gsChunkDebug[chunk];}
-                    _VGVisibleIndices[outputIndex]=_VGSourceIndices[firstIndex+indexOffset+pageY]+pageX;
-                }
-            }
-        }
-        // lane 0 が次のchunkを書き始める前に、全laneがコピーを終える。
-        GroupMemoryBarrierWithGroupSync();
-        if(state != 0)
-        {
-            break;
+            uint page=_VGNodes[node.FirstChild+childOffset].PageId;
+            if(IsResident(page)) { TouchPage(page,screenError); }
+            else { EmitRequest(page,screenError); }
         }
     }
-
-    if(lane == 0 && state == 1)
+    if(childrenResident && wantsRefinement)
     {
-        _VGArguments.Store4(material*16,uint4(writeCount,1,range.OutputStart,0));
+        InterlockedOr(_VGRefinementState[nodeIndex],2u);
+        return;
+    }
+    // cut の node の page が常駐していなければ、この node は描かない(根の page は専用描画の開始前に常駐する)。
+    if(!IsResident(node.PageId)) { return; }
+
+    _VGSelectionFlags[nodeIndex]=1;
+    uint considered=0;
+    uint frustumRejected=0;
+    uint occlusionRejected=0;
+    uint visible=0;
+    for(uint clusterOffset=0;clusterOffset<node.ClusterCount;clusterOffset++)
+    {
+        uint clusterIndex=node.FirstCluster+clusterOffset;
+        VGCluster cluster=_VGClusters[clusterIndex];
+        considered++;
+        float3 center=mul(_VGObjectToWorld,float4(cluster.BoundsCenter,1)).xyz;
+        float radius=cluster.BoundsRadius*_VGMaximumScale;
+        if(_VGFrustumEnabled != 0 && OutsideFrustum(center,radius)) { frustumRejected++; continue; }
+        if(_VGOcclusionEnabled != 0 && Occluded(center,radius)) { occlusionRejected++; continue; }
+        visible++;
+        // args.x(index の合計)をそのまま出力位置の確保に使う。1 つの表現は material の容量を超えない(変換時に検証済み)。
+        uint offset;
+        _VGArguments.InterlockedAdd(node.MaterialSlot*16,cluster.IndexCount,offset);
+        _VGClusterOutput[clusterIndex]=range.OutputStart+offset;
+    }
+    if(considered>0) { InterlockedAdd(_VGCullingStatistics[0],considered); }
+    if(frustumRejected>0) { InterlockedAdd(_VGCullingStatistics[1],frustumRejected); }
+    if(occlusionRejected>0) { InterlockedAdd(_VGCullingStatistics[2],occlusionRejected); }
+    if(visible>0) { InterlockedAdd(_VGCullingStatistics[3],visible); }
+}
+
+// 2D dispatch(x は最大 65535)。cluster ごとに 1 group。出力位置を確保していない cluster はすぐに戻る。
+[numthreads(64,1,1)]
+void CopyIndices(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
+{
+    uint clusterIndex=groupId.y*65535u+groupId.x;
+    if(clusterIndex >= _VGClusterCount) { return; }
+    uint outputStart=_VGClusterOutput[clusterIndex];
+    if(outputStart == VG_CLUSTER_NONE) { return; }
+    VGCluster cluster=_VGClusters[clusterIndex];
+    uint pageX=0;
+    uint pageY=0;
+    if(_VGStreaming != 0)
+    {
+        uint4 table=_VGPageTable[cluster.PageId];
+        pageX=table.x;
+        pageY=table.y;
+    }
+    for(uint indexOffset=lane;indexOffset<cluster.IndexCount;indexOffset+=64u)
+    {
+        uint outputIndex=outputStart+indexOffset;
+        // debug 表示の値は cluster と page だけ(階層の段と誤差は node の値で、cluster からは引けない)。
+        if(_VGDebugMode>0&&_VGDebugMode<=4){_VGVisibleDebug[outputIndex]=float4(clusterIndex,0,0,cluster.PageId);}
+        _VGVisibleIndices[outputIndex]=_VGSourceIndices[cluster.FirstIndex+indexOffset+pageY]+pageX;
     }
 }
