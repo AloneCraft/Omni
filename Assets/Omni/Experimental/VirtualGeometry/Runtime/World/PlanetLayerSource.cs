@@ -85,6 +85,11 @@ namespace VirtualGeometry.World{
         public IReadOnlyList<PlanetCellKey> LastSelected=>this.output;
         public int UsedSlots=>this.slotByKey.Count;
         /// <summary>slot が足りず、退避できる Cell も無かったために生成できなかった要求の累計。</summary>
+        /// <summary>
+        /// 1 回の選択で選ぶ Cell の数の上限を、pool の slot 数のこの割合にする。選ぶ Cell（葉）のほか、その親（細分化の途中）と、生成中の子が pool に要る
+        /// （resident は葉の約 1.4 倍に生成中の分）ので、半分未満にする。バランス補正の 1.25 倍を含めても pool の約 0.4 倍の葉に収める。pool が小さい WebGPU（935）で、必要な Cell の集合が pool を超えて固まるのを避ける。
+        /// </summary>
+        public const float SelectedCellBudgetFraction=0.32f;
         public int StarvedRequests{get;private set;}
         public int Evictions{get;private set;}
         /// <summary>生成した頂点に NaN または inf があり、実際の bounds を使わなかった Cell の累計(0 が正常)。</summary>
@@ -134,6 +139,7 @@ namespace VirtualGeometry.World{
             if(this.Layout==null){return;}
             this.selector=this.CreateSelector(Mathf.Min(this.maximumLevel,GpuMaximumLevel),this.skirtQuads);
             this.selector.TargetPixels=this.targetPixels;this.selector.Hysteresis=this.hysteresis;
+            this.selector.MaximumSelectedCells=Mathf.Max(16,(int)(this.PoolCapacity*SelectedCellBudgetFraction));
             this.selector.ContactRegions=this.contactRegions;
             this.keyBySlot=new PlanetCellKey[this.PoolCapacity];this.used=new bool[this.PoolCapacity];this.touchedFrame=new int[this.PoolCapacity];
             this.actualBounds=new Vector4[this.PoolCapacity];this.actualValid=new bool[this.PoolCapacity];this.slotVersion=new int[this.PoolCapacity];

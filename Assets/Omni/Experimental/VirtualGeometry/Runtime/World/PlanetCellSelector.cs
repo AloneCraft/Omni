@@ -92,6 +92,12 @@ namespace VirtualGeometry.World{
         public float TargetPixels{get;set;}=2f;
         public float Hysteresis{get;set;}=0.1f;
         /// <summary>
+        /// 1 回の選択で選ぶ Cell（葉）の数の上限（0 は無制限）。細分化は、これを超えるなら行わず（その Cell を描いて子を要求しない）、必要な Cell の集合が pool の容量を超えて
+        /// 細分化の要求が割り当てられないまま固まるのを避ける（WebGPU の pool は 935 スロットで、平面の遠方が階層 7 で固まった: README の WebGPU の節）。
+        /// 接地の領域の細分化には掛けない（精度の約束のため）。選択済みと積んだ Cell の数に、この Cell を 4 つの子へ替える分を足して数える。
+        /// </summary>
+        public int MaximumSelectedCells{get;set;}
+        /// <summary>
         /// 接地の領域(<see cref="PlanetContactRegion"/>)。領域に掛かる Cell は、画面の誤差によらず、ちょうど領域の階層まで細かくし、それより細かくしない
         /// (2:1 の均しでも細かくしない。隣との段差は skirt が隠す)。null なら無し。
         /// </summary>
@@ -290,12 +296,21 @@ namespace VirtualGeometry.World{
             bool wasRefined=previouslyRefined!=null&&previouslyRefined.Contains(key);
             float threshold=this.TargetPixels*(1f+this.Hysteresis);
             if(wasRefined){threshold=this.TargetPixels*(1f-this.Hysteresis);}
-            if(key.Level<this.MaximumLevel&&error>threshold&&this.TryRefine(in key,residency,error)){
+            if(key.Level<this.MaximumLevel&&error>threshold&&this.WithinSelectionBudget()&&this.TryRefine(in key,residency,error)){
                 refined.Add(key);
                 for(int child=3;child>=0;child--){this.stack.Push(key.Child(child));}
                 return;
             }
             this.selected.Add(key);
+        }
+
+        // この Cell を 4 つの子へ替えても、選ぶ Cell の数が上限に収まるか（選択済み + 積んだ分 + 子 4 つ）。
+        private bool WithinSelectionBudget(){
+            return this.MaximumSelectedCells<=0||this.selected.Count+this.stack.Count+4<=this.MaximumSelectedCells;
+        }
+
+        private bool WithinBalanceBudget(){
+            return this.MaximumSelectedCells<=0||this.selected.Count+3<=this.MaximumSelectedCells+this.MaximumSelectedCells/4;
         }
 
         // 子4つがすべて生成済みなら true。足りない子は生成を要求する。
@@ -333,7 +348,8 @@ namespace VirtualGeometry.World{
                     int contact=this.ContactLevel(center,radius);
                     if(contact>=0&&key.Level>=contact){continue;}
                     float error=this.ScreenError(in view,key.Level,center,radius);
-                    if(!this.TryRefine(in key,residency,error)){continue;}
+                    // 隣との階層差を縮める細分化は、上限の 1.25 倍まで許す（細分化の本体は上限を守り、バランスの分だけ余裕を持たせる）。
+                    if(!this.WithinBalanceBudget()||!this.TryRefine(in key,residency,error)){continue;}
                     this.selected.Remove(key);refined.Add(key);changed=true;
                     for(int child=0;child<4;child++){
                         PlanetCellKey childKey=key.Child(child);
