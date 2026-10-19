@@ -43,6 +43,11 @@ namespace VirtualizedGeometry.Tests{
             Assert.That(rejected.UseProxy,Is.True);Assert.That(rejected.Reason,Is.Not.Empty);
         }
 
+        // ExecuteAlways の Update(private)を、Editor の再描画に頼らずに 1 回実行する。
+        private static void RunUpdate(VirtualGeometryRenderer renderer){
+            typeof(VirtualGeometryRenderer).GetMethod("Update",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(renderer,null);
+        }
+
         [UnityTest]
         public IEnumerator SerializedRendererSettingsRebuildProxyOutsideOnValidate(){
             var source=GameObject.CreatePrimitive(PrimitiveType.Cube);var mesh=source.GetComponent<MeshFilter>().sharedMesh;
@@ -65,6 +70,7 @@ namespace VirtualizedGeometry.Tests{
                     materials.GetArrayElementAtIndex(0).objectReferenceValue=assigned;ordinary.ApplyModifiedPropertiesWithoutUndo();
                     var settings=new SerializedObject(renderer);settings.FindProperty("lodErrorThresholdPixels").floatValue=2+update;settings.ApplyModifiedPropertiesWithoutUndo();
                     yield return null;EditorApplication.QueuePlayerLoopUpdate();yield return null;
+                    RunUpdate(renderer);
                     VirtualGeometryProxyOwner[] owners=renderer.GetComponentsInChildren<VirtualGeometryProxyOwner>(true);
                     Assert.That(owners.Length,Is.EqualTo(1));Assert.That(owners[0],Is.SameAs(first));
                     Material expectedShadow=assigned;if(assigned.FindPass("ShadowCaster")<0){expectedShadow=lit;}
@@ -73,7 +79,10 @@ namespace VirtualizedGeometry.Tests{
                 {
                     //Mesh Assetを変えたときはProxyを作り直す
                     var settings=new SerializedObject(renderer);settings.FindProperty("meshAsset").objectReferenceValue=other;settings.ApplyModifiedPropertiesWithoutUndo();
-                    yield return null;EditorApplication.QueuePlayerLoopUpdate();yield return null;
+                    // OnValidate は再構築を予約するだけで、作り直しは次の Update が行う。編集モードの Update は、Editor が再描画を処理した回にしか回らず
+                    // (テスト中に 3 秒待っても 1 回も回らない回がある)、QueuePlayerLoopUpdate も保証にならない。この確認は「予約 → Update → 作り直し」なので、Update を直接呼ぶ。
+                    yield return null;
+                    RunUpdate(renderer);
                     VirtualGeometryProxyOwner[] owners=renderer.GetComponentsInChildren<VirtualGeometryProxyOwner>(true);
                     Assert.That(owners.Length,Is.EqualTo(1));Assert.That(owners[0],Is.Not.SameAs(first));
                 }
