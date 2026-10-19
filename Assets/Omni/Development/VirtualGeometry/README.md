@@ -73,7 +73,8 @@ Play の確認は開発用コマンド `precision-check:moon` / `precision-check
     2. **遠方で画面が黒くなる（原因特定・修正済み、2026-10-19）**: 原因は GPU cull ではなく、`RadialMoonGrid.shader` の頂点ステージが出すラスタの z が、WebGPU の rasteriser の近クリップに掛かって視点に近い大きな三角形が切り落とされたこと（左の面と同じ型）。
        - 切り分けの実験（同一ビルドの A/B、面の画素の割合 Right_1 / 30 / 1000 / 100000）: 通常 82 / 44 / 48 / 6%。`?vg-frustum=0`（Frustum cull を全部切り、全 14,848 cluster を可視にする）でも同じ 82 / 44 / 48 / 6%。HZB の棄却は 0 件（遮蔽は無効）。`GPUCULL` 行（非同期 readback: 候補 / Frustum 棄却 / HZB 棄却 / 可視 / index 数）は Right_1 と Right_30 で全項目が同一なのに画素の割合は 82% と 44%。選択された階層の内訳も 4 つの位置で同一。つまり cull・選択・描画指示ではない。頂点の z を定数にする実験（`positionCS.z = w * 0.5`）で 83 / 88 / 88 / 88% になった。
        - 修正: 頂点ステージで `w > 0` の頂点のラスタ z を `w * 0.5` にする（画素ごとの深度は `OmniRadialResolveFragmentDepth` が物体空間から SV_Depth へ書くので描画は変わらない）。結果: WebGPU は Right_1 82%・Right_30 88%・Right_1000 88%・Right_100000 88%、`precision-acceptance=plane` は `RESULT=PASSED`。Windows D3D12 は Right 64〜68%（修正前と同じ）、`RESULT=PASSED`。
-       - 未確認の推測: Windows の D3D12 で同じ症状が出ない理由。利用者の通常 URP シェーダーから生成される VG シェーダー（`.vgshader` の変換）にも同じ近クリップの問題が出る可能性があり、未調査（変換の側に同じ処置が要るか）。
+       - 投影の規約の実測（WebGPU、`PROJ` 行）: `reversedZ=True`、GPU の投影行列は near で z/w=1、far でほぼ 0 の標準の reversed-Z（[0,1]）で、D3D12 と同じ規約。つまり「WebGPU だけ clip 空間の z の範囲が違う」ではない。Windows で症状が出ない理由は未解明（Windows の修正前の受入は Right 64〜68% で、修正後も同じ）。
+       - 未確認: 利用者の通常 URP シェーダーから生成される VG シェーダー（`.vgshader` の変換）で同じ症状が出るか。生成されたシェーダーの頂点は `RadialInject.hlsl` の `OmniRadialCameraRelativeToHClip` で clip 座標を作り、ラスタ z に特別な処置は無い（コードを読んだ範囲。WebGPU での実測はしていない）。画素ごとの深度を SV_Depth へ書く経路でだけ、同じ処置（頂点の z の定数化）が安全に使える。
        - 診断の道具: acceptance は `?vg-frustum=0` / `?vg-occlusion=0` で VG の GPU cull を個別に切れ、右の面の位置ごとに `GPUCULL` 行を出す（`VirtualGeometryClusterSource.RequestCullReadbackForDiagnostics`）。
     受入は平面が FAILED のまま（Right_100000）。月は合格。
 

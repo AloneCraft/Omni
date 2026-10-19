@@ -207,6 +207,16 @@ namespace VirtualGeometry.Omni{
                 var layer=demo.RightFace.GetComponent<VirtualGeometry.World.PlanarTerrainSource>();
                 if(layer!=null){ScaleComparisonDemo.TargetPixelsOverride=pixelsValue;layer.TargetPixels=pixelsValue;Line("VG_TARGET_PIXELS",pixelsValue.ToString(CultureInfo.InvariantCulture));}
             }
+            {
+                // 投影の規約（WebGPU の近クリップの調査）: GPU の投影行列の z 行・w 行と、near / far での clip z / w。
+                Matrix4x4 gpuProjection=GL.GetGPUProjectionMatrix(camera.projectionMatrix,true);
+                string nearClip="";
+                foreach(float distance in new[]{camera.nearClipPlane,0.5f*(camera.nearClipPlane+camera.farClipPlane),camera.farClipPlane}){
+                    Vector4 clip=gpuProjection*new Vector4(0,0,-distance,1);
+                    nearClip+=" d="+distance.ToString("R",CultureInfo.InvariantCulture)+":z="+clip.z.ToString("R",CultureInfo.InvariantCulture)+",w="+clip.w.ToString("R",CultureInfo.InvariantCulture);
+                }
+                Line("PROJ","device="+SystemInfo.graphicsDeviceType+" reversedZ="+SystemInfo.usesReversedZBuffer+" near="+camera.nearClipPlane.ToString("R",CultureInfo.InvariantCulture)+" far="+camera.farClipPlane.ToString("R",CultureInfo.InvariantCulture)+" row2=("+gpuProjection.m20+","+gpuProjection.m21+","+gpuProjection.m22+","+gpuProjection.m23+") row3=("+gpuProjection.m30+","+gpuProjection.m31+","+gpuProjection.m32+","+gpuProjection.m33+")"+nearClip);
+            }
             // 実験用: ?vg-frustum=0 / ?vg-occlusion=0 で VG の GPU cull の Frustum / HZB を個別に切る（WebGPU の遠方欠けの A/B）。
             {
                 var layer=demo.RightFace!=null?demo.RightFace.GetComponent<VirtualGeometry.World.PlanarTerrainSource>():null;
