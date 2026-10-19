@@ -231,7 +231,8 @@ namespace Omni.Editor.SceneViewNavigation
                     continue;
                 }
 
-                Bounds candidate = renderer.bounds;
+                // Renderer.bounds はRadialがカメラごとに書き換える保守Boundsで、物理の範囲ではない。
+                RadialPhysicalBounds.TryGet(renderer, out Bounds candidate);
                 if (!IsFinite(candidate))
                 {
                     continue;
@@ -270,7 +271,9 @@ namespace Omni.Editor.SceneViewNavigation
             Plane[] planes = GeometryUtility.CalculateFrustumPlanes(camera);
             for (int index = 0; index < renderers.Count; index++)
             {
-                if (GeometryUtility.TestPlanesAABB(planes, renderers[index].bounds))
+                // Meshの無いRenderer（Particleなど）は物理の範囲を作れず、Renderer.boundsが返る。
+                RadialPhysicalBounds.TryGet(renderers[index], out Bounds physicalBounds);
+                if (GeometryUtility.TestPlanesAABB(planes, physicalBounds))
                 {
                     return true;
                 }

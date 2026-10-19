@@ -83,6 +83,21 @@ public static class OmniOpenEditorAutomation
         "OmniOpenEditorAutomation.RenderingRegression.Error";
     private const string RenderingRegressionPreviousStartSceneSessionStateKey =
         "OmniOpenEditorAutomation.RenderingRegression.PreviousStartScene";
+    // testNames は完全一致なので、試験を分けたら列挙もここで揃えます。
+    private static readonly string[] DecalBrgExplicitRebuildTests =
+    {
+        "Omni.Verification.Tests.DecalVerificationSceneTests.SurfaceChecker_BrgExplicitRebuildPreservesMainDraw_ForwardOrigin_NoRead",
+        "Omni.Verification.Tests.DecalVerificationSceneTests.SurfaceChecker_BrgExplicitRebuildPreservesMainDraw_ForwardOrigin_ReadResident",
+    };
+    private static readonly string[] DecalSurfaceInputTests =
+    {
+        "Omni.Verification.Tests.DecalVerificationSceneTests.SurfaceInputs_Forward_Native",
+        "Omni.Verification.Tests.DecalVerificationSceneTests.SurfaceInputs_ForwardPlus_Native",
+        "Omni.Verification.Tests.DecalVerificationSceneTests.SurfaceInputs_Forward_TerminalNative",
+        "Omni.Verification.Tests.DecalVerificationSceneTests.SurfaceInputs_ForwardPlus_TerminalNative",
+        "Omni.Verification.Tests.DecalVerificationSceneTests.SurfaceInputs_ForwardPlus_Brg",
+        "Omni.Verification.Tests.DecalVerificationSceneTests.SurfaceInputs_ForwardPlus_TerminalBrg",
+    };
     private const string ManagerEditModeSuiteKey = "manager-editmode";
     private const string GalaxyEditModeSuiteKey = "galaxy-editmode";
     private const string LegacyEditModeSuiteKey = "legacy-editmode";
@@ -557,7 +572,7 @@ public static class OmniOpenEditorAutomation
             {
                 StartTests(id, "decal-brg-rebuild-editmode",
                     new[] { "OmniVerification.Tests" }, TestMode.EditMode,
-                    new[] { "Omni.Verification.Tests.DecalVerificationSceneTests.SurfaceChecker_BrgExplicitRebuildPreservesMainDraw_ForwardOrigin" });
+                    DecalBrgExplicitRebuildTests);
                 return;
             }
 
@@ -569,11 +584,23 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "run-decal-display-matrix-tests")
+            {
+                // Decal が 3 状態（変換前／変換後の標準表示／変換後の対数表示）× 3 ビュー（変形前／変形後／標準カメラ）で出ることの実描画。
+                StartTests(id, "decal-display-matrix-editmode", new[] { "Omni.Manager.Tests" }, TestMode.EditMode,
+                    new[]
+                    {
+                        "Omni.Editor.Manager.Tests.DecalMatrixTests",
+                        "Omni.Editor.Manager.Tests.DecalComparisonSceneViewTests",
+                    });
+                return;
+            }
+
             if (command == "run-decal-input-only-tests")
             {
                 StartTests(id, "decal-input-only-editmode",
                     new[] { "OmniVerification.Tests" }, TestMode.EditMode,
-                    new[] { "Omni.Verification.Tests.DecalVerificationSceneTests.SurfaceInputs_RemainFixedAcrossOctaveSteps" });
+                    DecalSurfaceInputTests);
                 return;
             }
 
@@ -582,12 +609,9 @@ public static class OmniOpenEditorAutomation
                 string predecessor = command == "run-decal-surface-input-sequence"
                     ? "SurfaceChecker_RemainsFixedAcrossOctaveSteps"
                     : "Checker_RemainsAttachedWhenOctaveStepChanges";
-                StartTests(id, command, new[] { "OmniVerification.Tests" }, TestMode.EditMode,
-                    new[]
-                    {
-                        "Omni.Verification.Tests.DecalVerificationSceneTests." + predecessor,
-                        "Omni.Verification.Tests.DecalVerificationSceneTests.SurfaceInputs_RemainFixedAcrossOctaveSteps"
-                    });
+                var sequence = new List<string> { "Omni.Verification.Tests.DecalVerificationSceneTests." + predecessor };
+                sequence.AddRange(DecalSurfaceInputTests);
+                StartTests(id, command, new[] { "OmniVerification.Tests" }, TestMode.EditMode, sequence.ToArray());
                 return;
             }
 
@@ -601,10 +625,10 @@ public static class OmniOpenEditorAutomation
                     prefix + "Build_PreservesDirtySceneAndLightmapBindings",
                     prefix + "Checker_RemainsAttachedWhenOctaveStepChanges",
                     prefix + "Scene_HasOpaquePointFilteredChecker",
-                    prefix + "SurfaceChecker_BrgExplicitRebuildPreservesMainDraw_ForwardOrigin",
-                    prefix + "SurfaceChecker_RemainsFixedAcrossOctaveSteps",
-                    prefix + "SurfaceInputs_RemainFixedAcrossOctaveSteps"
+                    prefix + "SurfaceChecker_RemainsFixedAcrossOctaveSteps"
                 };
+                cases.AddRange(DecalBrgExplicitRebuildTests);
+                cases.AddRange(DecalSurfaceInputTests);
                 if (command == "run-decal-preinput-with-persistent-demo")
                 {
                     cases.Add(prefix + "FloorUvDemo_PersistentReferencesSurviveSaveReload");
@@ -623,15 +647,16 @@ public static class OmniOpenEditorAutomation
             if (command == "run-decal-flooruv-input-sequence")
             {
                 const string prefix = "Omni.Verification.Tests.DecalVerificationSceneTests.";
+                var floorUvSequence = new List<string>
+                {
+                    prefix + "FloorUvDemo_PersistentReferencesSurviveSaveReload",
+                    prefix + "FloorUvDemo_PersistentSceneReproducesOldSlidingWithUnchangedBackend",
+                    prefix + "LegacyFloorUvChecker_ReproducesOldSlidingWhileCurrentRemainsFixed",
+                    prefix + "LegacyFloorUvGeneratedShader_OnlyRevertsSurfaceInterpolation",
+                };
+                floorUvSequence.AddRange(DecalSurfaceInputTests);
                 StartTests(id, command, new[] { "OmniVerification.Tests" }, TestMode.EditMode,
-                    new[]
-                    {
-                        prefix + "FloorUvDemo_PersistentReferencesSurviveSaveReload",
-                        prefix + "FloorUvDemo_PersistentSceneReproducesOldSlidingWithUnchangedBackend",
-                        prefix + "LegacyFloorUvChecker_ReproducesOldSlidingWhileCurrentRemainsFixed",
-                        prefix + "LegacyFloorUvGeneratedShader_OnlyRevertsSurfaceInterpolation",
-                        prefix + "SurfaceInputs_RemainFixedAcrossOctaveSteps"
-                    });
+                    floorUvSequence.ToArray());
                 return;
             }
 
@@ -1108,26 +1133,6 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
-            if (command == "run-hud-tooltip-tests")
-            {
-                // HUDのマウスオーバー説明（Omni.HudTooltip.Tests。Core/Runtime/UI/OmniHudTooltip）。
-                StartTests(
-                    id,
-                    "hud-tooltip-editmode",
-                    new[] { "Omni.Runtime.Tests", "Omni.Demo.Tests" },
-                    TestMode.EditMode,
-                    new[]
-                    {
-                        "Omni.HudTooltip.Tests",
-                        // HUDの文言表を持つデモの検査（説明の文言を足した表が壊れていないこと）。
-                        "Omni.SolarSystem.Tests.SolarSystemInteractionTests",
-                        "Omni.CosmicScale.Tests.CosmicScaleTests.StringsAreBilingualAndEnglishIsAscii",
-                        "Omni.CosmicScale.Tests.CosmicEventsTests",
-                        "Omni.CosmicScale.Tests.CosmicHierarchyTests",
-                    });
-                return;
-            }
-
             if (command == "run-virtual-object-tests")
             {
                 // VO層の契約（Omni.VirtualObject.Tests）。Development/VirtualGeometry/Tests/VirtualObject。
@@ -1253,7 +1258,7 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
-            // "update-conversion-guarantees[:urp|graph|urp,graph|vfx]": 変換保証表の行を作り直す（開発専用、OmniConversionGuaranteeUpdater.TargetUnityVersion だけ）。
+            // "update-conversion-guarantees[:urp|graph|urp,graph|vfx]": 変換保証表の行を作り直す（開発専用、6000.6.4f1 だけ）。
             // 既定は urp,graph。VFX は Module ごとに Play Mode をまたぐので、別に1回流す。
             const string conversionGuaranteeCommand = "update-conversion-guarantees";
             if (command == conversionGuaranteeCommand ||

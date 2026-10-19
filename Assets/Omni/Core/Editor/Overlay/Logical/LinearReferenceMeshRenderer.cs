@@ -728,6 +728,45 @@ namespace Omni.Logical
             }
         }
 
+        /// <summary>重ね描きのDecalの内部状態です（検証用）。この描画で集めたDecal数と、Shaderごとに記憶した判定を返します。</summary>
+        internal static string DescribeStandardDecalOverlayState()
+        {
+            var text = new System.Text.StringBuilder();
+            text.Append("frameDecals=").Append(s_FrameDecals.Count)
+                .Append(" frame=").Append(s_FrameDecalsFrame).Append('/').Append(s_ProxyFrame);
+            foreach (KeyValuePair<Shader, bool> entry in s_RadialDecalShaderCache)
+            {
+                string path = entry.Key != null ? AssetDatabase.GetAssetPath(entry.Key) : "(destroyed)";
+                bool live = entry.Key != null &&
+                    Omni.Converter.RadialMaterialPreparationService.IsGeneratedRadialDecal(entry.Key, out _);
+                text.Append(" cache[").Append(path).Append("]=").Append(entry.Value).Append(" live=").Append(live);
+            }
+
+            foreach (KeyValuePair<(GameObject Object, MeshSide Side), GameObject> entry in s_Proxies)
+            {
+                GameObject proxy = entry.Value;
+                if (proxy == null || entry.Key.Object == null) continue;
+                bool proxyEnabled = proxy.TryGetComponent(out MeshRenderer proxyRenderer) && proxyRenderer.enabled;
+                bool intersects = false;
+                if (proxy.TryGetComponent(out MeshFilter proxyFilter) && proxyFilter.sharedMesh != null)
+                {
+                    Bounds physical = RadialPhysicalBounds.Transform(entry.Key.Object.transform.localToWorldMatrix, proxyFilter.sharedMesh.bounds);
+                    for (int i = 0; i < s_FrameDecals.Count; i++) intersects |= s_FrameDecals[i].Bounds.Intersects(physical);
+                }
+                int overlaysEnabled = 0;
+                if (s_DecalOverlays.TryGetValue(proxy, out List<MeshRenderer> overlays))
+                {
+                    for (int i = 0; i < overlays.Count; i++) if (overlays[i] != null && overlays[i].enabled) overlaysEnabled++;
+                }
+                bool touched = s_ProxyLastTouched.TryGetValue(entry.Key, out int lastTouched);
+                text.Append(" proxy[").Append(entry.Key.Object.name).Append(" enabled=").Append(proxyEnabled)
+                    .Append(" intersects=").Append(intersects).Append(" overlays=").Append(overlaysEnabled)
+                    .Append(" touched=").Append(touched ? lastTouched.ToString() : "-").Append(']');
+            }
+
+            return text.ToString();
+        }
+
         /// <summary>
         /// 上の集計が<b>直近の SceneGUI で実際に取られたもの</b>かどうかです。
         /// </summary>
@@ -6274,7 +6313,10 @@ namespace Omni.Logical
             int used = 0;
             if (proxyEnabled && s_FrameDecals.Count > 0 && target.SourceRenderer != null)
             {
-                Bounds receiver = target.SourceRenderer.bounds;
+                // Decalの範囲は物理座標です。受け手も物理のBoundsで比べます。Renderer.boundsは、Radialが描画するカメラごとに
+                // 保守Boundsへ書き換えます（RadialRendererBoundsRegistry）。そのため直前に描いたカメラ次第で物理と食い違い、
+                // 重ね描きが出たり出なかったりしました。
+                Bounds receiver = RadialPhysicalBounds.Transform(target.Owner.transform.localToWorldMatrix, mesh.bounds);
                 for (int i = 0; i < s_FrameDecals.Count; i++)
                 {
                     DecalOverlaySource decal = s_FrameDecals[i];

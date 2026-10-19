@@ -371,7 +371,9 @@ namespace Omni.Editor.Viewport
 
         private static int ResolveLodVertexLimit(Camera camera, Renderer renderer)
         {
-            if (!TryEstimateProjectedDiameter(camera, renderer.bounds, out float diameter))
+            // Renderer.bounds はRadialがカメラごとに書き換える保守Boundsなので、元Meshから物理の範囲を作る。
+            RadialPhysicalBounds.TryGet(renderer, out Bounds physicalBounds);
+            if (!TryEstimateProjectedDiameter(camera, physicalBounds, out float diameter))
             {
                 return MaximumLodVertexLimit;
             }

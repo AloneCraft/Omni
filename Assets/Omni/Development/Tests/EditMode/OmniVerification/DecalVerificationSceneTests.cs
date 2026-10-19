@@ -530,6 +530,8 @@ namespace Omni.Verification.Tests
                 EditorApplication.QueuePlayerLoopUpdate();
                 yield return null;
                 Assert.That(RadialSceneBatchRendererService.IsActive, Is.True, preparation);
+                // 基準の世代は、設定時の再構築が落ち着いてから読む（読んだ後の最初の段で世代が動くのを避ける）。
+                for (int settle = 0; settle < 8; settle++) { EditorApplication.QueuePlayerLoopUpdate(); yield return null; }
                 int generation = RadialSceneBatchRendererService.BackendGeneration;
                 string cameraId = EntityId.ToULong(camera.GetEntityId()).ToString();
                 float[] steps = { .01f, 1f, .01f, .01f, 1f, .01f, .01f };
@@ -608,7 +610,7 @@ namespace Omni.Verification.Tests
                 };
                 report.actualFloorDrawnEveryFrame = report.frames.All(frame =>
                     frame.maskInteriorPixels >= 4096 && frame.actualDepthFraction >= .99f);
-                report.negativeControlVisible = report.unconvertedNegativeControl.All(HasVisibleCheckerComparison);
+                report.negativeControlVisible = report.unconvertedNegativeControl.All(HasVisibleCheckerReference);
                 report.negativeControlDriftDetected = report.negativeControlVisible &&
                     !report.unconvertedNegativeControl[0].passed && report.unconvertedNegativeControl[1].passed &&
                     (report.unconvertedNegativeControl[0].changedColorFraction > .005f ||
@@ -758,6 +760,11 @@ namespace Omni.Verification.Tests
             value.maskCoverageAreaRatio >= .99f && value.cyanReference >= .05f && value.cyanCandidate >= .05f &&
             value.magentaReference >= .05f && value.magentaCandidate >= .05f;
 
+        // 負の対照の判定は、基準（S=0.01の未変換）にcheckerが見えることだけを要求する。
+        // 変化後の段では投影が消える、または変わるのが対照の正しい挙動なので、候補側の可視性は要求しない。
+        private static bool HasVisibleCheckerReference(Comparison value) => value.measuredPixels >= 4096 &&
+            value.maskCoverageAreaRatio >= .99f && value.cyanReference >= .05f && value.magentaReference >= .05f;
+
         [Serializable]
         private sealed class TerminalCheckerReport
         {
@@ -885,9 +892,23 @@ namespace Omni.Verification.Tests
             }
         }
 
-        [TestCase(false)]
-        [TestCase(true)]
-        public void SurfaceChecker_BrgExplicitRebuildPreservesMainDraw_ForwardOrigin(bool readResidentGpu)
+        // 取り込み・コンパイルの更新が落ち着いてから本体を実行する。取り込みの最中に依存関係を問い合わせると、
+        // Unityの内部アサート（AssetDatabase.GetDependencies、1回観測）が出るため。
+        [UnityTest] public IEnumerator SurfaceChecker_BrgExplicitRebuildPreservesMainDraw_ForwardOrigin_NoRead() => SurfaceCheckerAfterImport(false);
+        [UnityTest] public IEnumerator SurfaceChecker_BrgExplicitRebuildPreservesMainDraw_ForwardOrigin_ReadResident() => SurfaceCheckerAfterImport(true);
+
+        private IEnumerator SurfaceCheckerAfterImport(bool readResidentGpu)
+        {
+            for (int wait = 0; wait < 300 && (EditorApplication.isUpdating || EditorApplication.isCompiling); wait++)
+            {
+                EditorApplication.QueuePlayerLoopUpdate();
+                yield return null;
+            }
+            for (int settle = 0; settle < 4; settle++) { EditorApplication.QueuePlayerLoopUpdate(); yield return null; }
+            SurfaceCheckerExplicitRebuildBody(readResidentGpu);
+        }
+
+        private void SurfaceCheckerExplicitRebuildBody(bool readResidentGpu)
         {
             Assert.That(EditorApplication.isPlaying, Is.False);
             for (int index = 0; index < SceneManager.sceneCount; index++)
@@ -1194,14 +1215,16 @@ namespace Omni.Verification.Tests
                 $"changed={changed}, changedFraction={changedFraction:R}";
         }
 
-        [TestCase(RenderingRegressionRenderingMode.Forward, false, false)]
-        [TestCase(RenderingRegressionRenderingMode.ForwardPlus, false, false)]
-        [TestCase(RenderingRegressionRenderingMode.Forward, true, false)]
-        [TestCase(RenderingRegressionRenderingMode.ForwardPlus, true, false)]
+        // 各組み合わせは、フレームを進める本体（SurfaceInputsCore）を呼ぶ薄い[UnityTest]です。
         // Forward の BRG 行は、Fail Closed の遮断を検査する別の試験で扱う（上の注記と同じ）。
-        [TestCase(RenderingRegressionRenderingMode.ForwardPlus, false, true)]
-        [TestCase(RenderingRegressionRenderingMode.ForwardPlus, true, true)]
-        public void SurfaceInputs_RemainFixedAcrossOctaveSteps(
+        [UnityTest] public IEnumerator SurfaceInputs_Forward_Native() => SurfaceInputsCore(RenderingRegressionRenderingMode.Forward, false, false);
+        [UnityTest] public IEnumerator SurfaceInputs_ForwardPlus_Native() => SurfaceInputsCore(RenderingRegressionRenderingMode.ForwardPlus, false, false);
+        [UnityTest] public IEnumerator SurfaceInputs_Forward_TerminalNative() => SurfaceInputsCore(RenderingRegressionRenderingMode.Forward, true, false);
+        [UnityTest] public IEnumerator SurfaceInputs_ForwardPlus_TerminalNative() => SurfaceInputsCore(RenderingRegressionRenderingMode.ForwardPlus, true, false);
+        [UnityTest] public IEnumerator SurfaceInputs_ForwardPlus_Brg() => SurfaceInputsCore(RenderingRegressionRenderingMode.ForwardPlus, false, true);
+        [UnityTest] public IEnumerator SurfaceInputs_ForwardPlus_TerminalBrg() => SurfaceInputsCore(RenderingRegressionRenderingMode.ForwardPlus, true, true);
+
+        private IEnumerator SurfaceInputsCore(
             RenderingRegressionRenderingMode mode, bool terminalOffset, bool brg)
         {
             Assert.That(EditorApplication.isPlaying, Is.False);
@@ -1261,6 +1284,8 @@ namespace Omni.Verification.Tests
                 // UV0とは異なるUV1とSTを渡し、BaseMapの一致をLightmapの証拠にしません。
                 ownedMesh.uv2 = ownedMesh.uv.Select(uv => new Vector2(1f - uv.y, uv.x)).ToArray();
                 filter.sharedMesh = ownedMesh;
+                // 実行時メッシュの差し替えの後、BRGが新しい描画を出すまでEditorの更新を進める。
+                for (int warm = 0; warm < 8; warm++) { EditorApplication.QueuePlayerLoopUpdate(); yield return null; }
                 if (brg)
                 {
                     RadialSceneBatchRendererService.SetMode(RadialSceneBatchBackendMode.BatchRendererGroup);
@@ -1310,6 +1335,8 @@ namespace Omni.Verification.Tests
                             .PrepareLoadedSceneSidecarsForAutomation();
                         RadialSceneBatchRendererService.RequestRebuild();
                         RadialSceneBatchRendererService.ProcessPendingChanges();
+                        // 再構築の後、BRGの描画が出るまでEditorの更新を進める。
+                        for (int warm = 0; warm < 8; warm++) { EditorApplication.QueuePlayerLoopUpdate(); yield return null; }
                         Assert.That(RadialSceneBatchRendererService.IsActive, Is.True, preparation);
                         Assert.That(receiver.forceRenderingOff, Is.True);
                     }
@@ -1367,6 +1394,9 @@ namespace Omni.Verification.Tests
                     RadialSceneBatchRendererService.ProcessPendingChanges();
                 }
             }
+            // 後始末の再構築を、この試験の中で処理し終える。次の試験（BRGの世代を見る試験）の最初の更新で、
+            // 持ち越した再構築が世代を動かさないようにするため。
+            for (int settle = 0; settle < 8; settle++) { EditorApplication.QueuePlayerLoopUpdate(); yield return null; }
         }
 
         private static string CompareInputChecker(LightingVerificationCaptureService.Capture reference,

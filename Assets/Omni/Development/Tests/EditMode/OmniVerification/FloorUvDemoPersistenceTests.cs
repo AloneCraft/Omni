@@ -107,7 +107,12 @@ namespace Omni.Verification.Tests
             Material expected = AssetDatabase.LoadAssetAtPath<Material>(expectedPath);
             Assert.That(floor.sharedMaterial, Is.EqualTo(expected));
             Assert.That(EditorUtility.IsPersistent(expected) && expected.hideFlags == HideFlags.None, Is.True);
-            Assert.That(AssetDatabase.GetAssetPath(expected.shader), Is.EqualTo(historical ? LegacyFloorUvDemoBuilder.ShaderPath : LegacyFloorUvDemoBuilder.StandardLitPath));
+            // 保存契約は「保存ファイルのShader参照（GUID）」で確かめる。メモリ上のShaderのパスは、変換器が作る複製で変わるため使わない。
+            string savedText = System.IO.File.ReadAllText(System.IO.Path.GetFullPath(expectedPath));
+            var savedShader = System.Text.RegularExpressions.Regex.Match(savedText, @"m_Shader: \{fileID: \d+, guid: ([0-9a-f]{32})");
+            string wantedGuid = AssetDatabase.AssetPathToGUID(historical ? LegacyFloorUvDemoBuilder.ShaderPath : LegacyFloorUvDemoBuilder.StandardLitPath);
+            Assert.That(savedShader.Success && savedShader.Groups[1].Value == wantedGuid, Is.True,
+                "保存素材のShader参照がずれています: " + expectedPath);
             Mesh mesh = floor.GetComponent<MeshFilter>().sharedMesh;
             Assert.That(mesh, Is.EqualTo(AssetDatabase.LoadAssetAtPath<Mesh>(LegacyFloorUvDemoBuilder.MeshPath)));
             Assert.That(EditorUtility.IsPersistent(mesh) && mesh.hideFlags == HideFlags.None, Is.True);

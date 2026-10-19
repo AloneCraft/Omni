@@ -393,6 +393,106 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>
+        /// Radial は描画するカメラごとに Renderer.bounds を保守 Bounds へ書き換えます（<see cref="RadialRendererBoundsRegistry"/>）。
+        /// 変形前の Decal 重ね描きが受け手を選ぶ判定に Renderer.bounds を使うと、直前に描いたカメラ次第で物理の範囲と食い違い、
+        /// Decal が出たり出なかったりしました。受け手の Renderer.bounds を物理と離れた値にしても、重ね描きが出ることを実描画で検証します。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator StandardShading_ShowsDecalWhenRendererBoundsAreNotPhysical()
+        {
+            Assert.That(EditorApplication.isPlaying, Is.False);
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+            {
+                Assert.That(SceneManager.GetSceneAt(i).isDirty, Is.False,
+                    "Decal GPU test requires saved scenes before restoring the scene setup.");
+            }
+
+            SceneSetup[] setup = EditorSceneManager.GetSceneManagerSetup();
+            SceneView view = SceneViewTestHost.AcquireLastActive();
+            Assert.That(view, Is.Not.Null, "A Scene View is required.");
+            OmniViewState previousState = OmniViewStateRegistry.GetOrCreate(view);
+            Vector3 previousPivot = view.pivot;
+            Quaternion previousRotation = view.rotation;
+            float previousSize = view.size;
+            bool previousHidden = previousState.OverlayHidden;
+            bool previousComparison = previousState.ComparisonMode;
+            SceneViewWarpMode previousMode = previousState.SceneViewMode;
+            Camera previousWarpCamera = previousState.WarpCameraOverride;
+            bool previousExplore = previousState.ExploreFromSceneView;
+            OmniMeshDisplayMode previousStandard = previousState.StandardDisplayMode;
+            OmniMeshDisplayMode previousRadial = previousState.RadialDisplayMode;
+            bool previousWarp = RadialGlobalRenderSystem.WarpEnabled;
+            string directory = Path.GetFullPath(Path.Combine(
+                "TestResults", "DecalComparisonSceneView", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + "-non-physical-bounds"));
+            Directory.CreateDirectory(directory);
+            RadialLoadedScenesScope radialScope = null;
+            Renderer receiverRenderer = null;
+            try
+            {
+                RadialGlobalRenderSystem.WarpEnabled = true;
+                Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+                radialScope = RadialLoadedScenesScope.Enter(scene);
+                Camera camera = Find<Camera>(scene, CameraName);
+                Transform receiver = Find<Transform>(scene, ReceiverName);
+                receiverRenderer = receiver.GetComponent<Renderer>();
+
+                view = SceneViewTestHost.AcquireLastActive();
+                OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
+                view.Focus();
+                state.OverlayHidden = false;
+                state.SceneViewMode = SceneViewWarpMode.Radial;
+                state.WarpCameraOverride = camera;
+                state.ExploreFromSceneView = false;
+                state.ComparisonMode = true;
+                state.StandardDisplayMode = OmniMeshDisplayMode.Shading;
+                state.RadialDisplayMode = OmniMeshDisplayMode.None;
+                view.orthographic = false;
+                view.LookAtDirect(receiver.position, Quaternion.Euler(60f, 0f, 0f), 6f);
+                // 実測で出た保守 Bounds（受け手の上空、Decal の範囲と交わらない）に近い値です。
+                var nonPhysical = new Bounds(receiver.position + new Vector3(0f, 15f, -8f), new Vector3(18f, 1f, 18f));
+                for (int frame = 0; frame < 6; frame++)
+                {
+                    receiverRenderer.bounds = nonPhysical;
+                    view.Repaint();
+                    yield return null;
+                }
+
+                Assert.That(receiverRenderer.bounds.center, Is.EqualTo(nonPhysical.center),
+                    "The receiver bounds must stay non-physical during the capture, otherwise this test proves nothing.");
+                Assert.That(Omni.Logical.LinearReferenceMeshRenderer.StandardDecalOverlayCount, Is.GreaterThan(0),
+                    "The Standard floor proxy must receive a decal overlay. " +
+                    Omni.Logical.LinearReferenceMeshRenderer.DescribeStandardDecalOverlayState());
+                string path = Path.Combine(directory, "standard-shading.png");
+                yield return CaptureSceneView(path);
+                AssertStandardProxyShowsTheDecalChecker(path, IsCyan, IsMagenta);
+            }
+            finally
+            {
+                if (receiverRenderer != null) receiverRenderer.ResetBounds();
+                RadialGlobalRenderSystem.WarpEnabled = previousWarp;
+                SceneView restoreView = SceneViewTestHost.AcquireLastActive();
+                if (restoreView != null)
+                {
+                    OmniViewState restore = OmniViewStateRegistry.GetOrCreate(restoreView);
+                    restore.OverlayHidden = previousHidden;
+                    restore.ComparisonMode = previousComparison;
+                    restore.SceneViewMode = previousMode;
+                    restore.WarpCameraOverride = previousWarpCamera;
+                    restore.ExploreFromSceneView = previousExplore;
+                    restore.StandardDisplayMode = previousStandard;
+                    restore.RadialDisplayMode = previousRadial;
+                    restoreView.LookAtDirect(previousPivot, previousRotation, previousSize);
+                }
+
+                radialScope?.Dispose();
+                if (setup.Length > 0 && setup.Any(item => item.isLoaded && item.isActive))
+                    EditorSceneManager.RestoreSceneManagerSetup(setup);
+                else
+                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            }
+        }
+
         private static readonly string[] DecalSceneAssets =
         {
             ScenePath,

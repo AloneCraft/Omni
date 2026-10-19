@@ -207,6 +207,12 @@ namespace Omni.Verification.Tests
                     currentMaterial = AssetDatabase.LoadAssetAtPath<Material>(LegacyFloorUvDemoBuilder.CurrentMaterialPath);
                     oldMaterial = AssetDatabase.LoadAssetAtPath<Material>(LegacyFloorUvDemoBuilder.HistoricalMaterialPath);
                     Assert.That(currentMaterial != null && oldMaterial != null, Is.True);
+                    // 保存済みの現行素材は標準Litのまま保存されている。製品の確保経路（Manager と同じ）でRadial契約へ変換して測る。
+                    // 変換は保存素材をその場で書き換えるため、測定の後に標準へ戻す（下の後始末）。
+                    bool ensured = Omni.Converter.RadialMaterialPreparationService.TryEnsure(
+                        currentMaterial, false, out Material ensuredCurrent, out _, out string ensureReason);
+                    Assert.That(ensured && ensuredCurrent != null, Is.True, "標準Litの現行材質をRadial契約へ確保できること: " + ensureReason);
+                    currentMaterial = ensuredCurrent;
                     Assert.That(currentMaterial.GetTexture("_BaseMap"), Is.SameAs(checker));
                     Assert.That(oldMaterial.GetTexture("_BaseMap"), Is.SameAs(checker));
                 }
@@ -316,6 +322,17 @@ namespace Omni.Verification.Tests
             {
                 try
                 {
+                    if (persistentDemo)
+                    {
+                        // 持続Sceneの保存素材は標準Litのまま残す（測定で変換したRadial材質を、保存されていた標準へ戻す）。
+                        Material saved = AssetDatabase.LoadAssetAtPath<Material>(LegacyFloorUvDemoBuilder.CurrentMaterialPath);
+                        Shader standard = AssetDatabase.LoadAssetAtPath<Shader>(LegacyFloorUvDemoBuilder.StandardLitPath);
+                        if (saved != null && standard != null && saved.shader != standard)
+                        {
+                            saved.shader = standard;
+                            EditorUtility.SetDirty(saved);
+                        }
+                    }
                     if (floor != null) { floor.sharedMaterial = originalMaterial; RadialGlobalRenderSystem.NotifyRendererCompatibilityChanged(floor); }
                     if (filter != null) filter.sharedMesh = originalMesh;
                     if (ownedExclusion != null) Object.DestroyImmediate(ownedExclusion);
