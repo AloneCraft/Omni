@@ -34,6 +34,12 @@ public static class OmniOpenEditorAutomation
     private static readonly string DirectoryPath;
     private static readonly string RequestPath;
     private static readonly string ResponsePath;
+    // 複数のセッションが同じEditorを使うと、単一の request.txt / response.txt では要求と応答が上書きし合います。
+    // 要求ごとのファイル（requests/<id>.txt、responses/<id>.txt）を足し、従来の単一ファイルも残します。
+    // 外部ランナーは、protocol-v2.txt があるときだけ要求ごとのファイルを使います。
+    private static readonly string RequestsDirectoryPath;
+    private static readonly string ResponsesDirectoryPath;
+    private static readonly string ProtocolMarkerPath;
     private static readonly string PendingTestRequestPath;
     private static readonly string ActiveTestFiltersPath;
     private static readonly string TestResultsPath;
@@ -171,12 +177,16 @@ public static class OmniOpenEditorAutomation
         DirectoryPath = Path.Combine(projectRoot, "Temp", "OmniOpenEditorAutomation");
         RequestPath = Path.Combine(DirectoryPath, "request.txt");
         ResponsePath = Path.Combine(DirectoryPath, "response.txt");
+        RequestsDirectoryPath = Path.Combine(DirectoryPath, "requests");
+        ResponsesDirectoryPath = Path.Combine(DirectoryPath, "responses");
+        ProtocolMarkerPath = Path.Combine(DirectoryPath, "protocol-v2.txt");
         PendingTestRequestPath = Path.Combine(DirectoryPath, "active-test-request.txt");
         ActiveTestFiltersPath = Path.Combine(DirectoryPath, "active-test-filters.txt");
         TestResultsPath = Path.Combine(DirectoryPath, "TestResults.xml");
         ProjectTestResultsPath = Path.Combine(projectRoot, "TestResults.xml");
         ProfilerExportDirectoryPath = Path.Combine(projectRoot, "Temp", "OmniPerformance");
         Directory.CreateDirectory(DirectoryPath);
+        PreparePerRequestFiles();
         string staleBatchReport = OmniExternalEditBatch.RecoverAfterEditorLoad();
         if (!string.IsNullOrEmpty(staleBatchReport))
         {
@@ -196,6 +206,69 @@ public static class OmniOpenEditorAutomation
         EditorApplication.quitting -= OmniExternalEditBatch.ReleaseForEditorQuit;
         EditorApplication.quitting += OmniExternalEditBatch.ReleaseForEditorQuit;
         EditorApplication.update += Poll;
+    }
+
+    /// <summary>要求ごとのファイルの置き場を作り、古い残りを消してから、対応していることを示す印を書きます。</summary>
+    private static void PreparePerRequestFiles()
+    {
+        try
+        {
+            Directory.CreateDirectory(RequestsDirectoryPath);
+            Directory.CreateDirectory(ResponsesDirectoryPath);
+            DateTime now = DateTime.UtcNow;
+            foreach (string path in Directory.GetFiles(RequestsDirectoryPath, "*.txt"))
+            {
+                if (now - File.GetLastWriteTimeUtc(path) > TimeSpan.FromMinutes(10)) File.Delete(path);
+            }
+
+            foreach (string path in Directory.GetFiles(ResponsesDirectoryPath, "*.txt"))
+            {
+                if (now - File.GetLastWriteTimeUtc(path) > TimeSpan.FromDays(1)) File.Delete(path);
+            }
+
+            File.WriteAllText(ProtocolMarkerPath, "2", new UTF8Encoding(false));
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+
+    /// <summary>次に処理する要求ファイルを返します。従来の request.txt を先に、なければ要求ごとのファイルの古いものから。無ければ null。</summary>
+    private static string FindRequestPath()
+    {
+        if (File.Exists(RequestPath))
+        {
+            return RequestPath;
+        }
+
+        try
+        {
+            if (!Directory.Exists(RequestsDirectoryPath))
+            {
+                return null;
+            }
+
+            string oldest = null;
+            DateTime oldestTime = DateTime.MaxValue;
+            foreach (string path in Directory.GetFiles(RequestsDirectoryPath, "*.txt"))
+            {
+                DateTime time = File.GetLastWriteTimeUtc(path);
+                if (time < oldestTime)
+                {
+                    oldestTime = time;
+                    oldest = path;
+                }
+            }
+
+            return oldest;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -237,7 +310,8 @@ public static class OmniOpenEditorAutomation
         {
             ContinuePendingRenderingRegressionSuite();
         }
-        if (!File.Exists(RequestPath))
+        string requestPath = FindRequestPath();
+        if (requestPath == null)
         {
             return;
         }
@@ -245,7 +319,7 @@ public static class OmniOpenEditorAutomation
         string request;
         try
         {
-            request = File.ReadAllText(RequestPath, Encoding.UTF8).Trim();
+            request = File.ReadAllText(requestPath, Encoding.UTF8).Trim();
         }
         catch (IOException)
         {
@@ -289,7 +363,7 @@ public static class OmniOpenEditorAutomation
 
         try
         {
-            File.Delete(RequestPath);
+            File.Delete(requestPath);
         }
         catch (IOException)
         {
@@ -4838,7 +4912,8 @@ public static class OmniOpenEditorAutomation
     /// </summary>
     private static bool TryRespondToEditorStateDuringPendingRefresh()
     {
-        if (!File.Exists(RequestPath))
+        string requestPath = FindRequestPath();
+        if (requestPath == null)
         {
             return false;
         }
@@ -4846,7 +4921,7 @@ public static class OmniOpenEditorAutomation
         string request;
         try
         {
-            request = File.ReadAllText(RequestPath, Encoding.UTF8).Trim();
+            request = File.ReadAllText(requestPath, Encoding.UTF8).Trim();
         }
         catch (IOException)
         {
@@ -4863,7 +4938,7 @@ public static class OmniOpenEditorAutomation
 
         try
         {
-            File.Delete(RequestPath);
+            File.Delete(requestPath);
         }
         catch (IOException)
         {
@@ -12138,10 +12213,25 @@ public static class OmniOpenEditorAutomation
     private static void WriteResponse(string id, bool succeeded, string body)
     {
         string status = succeeded ? "OK" : "ERROR";
-        File.WriteAllText(
-            ResponsePath,
-            $"{id}|{status}\n{body}",
-            new UTF8Encoding(false));
+        string text = $"{id}|{status}\n{body}";
+        // 要求ごとの応答は他の要求に上書きされない。先に書き、従来の単一ファイルは古い外部ランナーのために残す。
+        try
+        {
+            if (!string.IsNullOrEmpty(id) && id.IndexOfAny(Path.GetInvalidFileNameChars()) < 0)
+            {
+                Directory.CreateDirectory(ResponsesDirectoryPath);
+                string target = Path.Combine(ResponsesDirectoryPath, id + ".txt");
+                string temporary = target + ".tmp";
+                File.WriteAllText(temporary, text, new UTF8Encoding(false));
+                if (File.Exists(target)) File.Delete(target);
+                File.Move(temporary, target);
+            }
+        }
+        catch (IOException)
+        {
+        }
+
+        File.WriteAllText(ResponsePath, text, new UTF8Encoding(false));
     }
 }
 
