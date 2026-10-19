@@ -735,7 +735,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1242124410}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
@@ -1004,11 +1004,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Bake.RadialBakeBinding
   m_Data: {fileID: 0}
-  m_Renderers:
-  - {fileID: 1902302570}
-  - {fileID: 1525478420}
-  - {fileID: 640246297}
-  - {fileID: 990130237}
+  m_Renderers: []
 --- !u!4 &1453933101
 Transform:
   m_ObjectHideFlags: 0

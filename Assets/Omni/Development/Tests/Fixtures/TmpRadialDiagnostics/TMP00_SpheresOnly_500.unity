@@ -4447,15 +4447,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
-  sceneViewSelectionPriority: 0
-  mode: 0
-  octaveStep: 1
-  linearRadius: 10
   nearClip:
     m_Limbs: 00000000000000008214ae07000000000000000000000000q
   farClip:
     m_Limbs: 0000000000000000ffffffffffffffffffffffffffffff7fq
-  autoRadialScale: 1
 --- !u!114 &127070023
 MonoBehaviour:
   m_ObjectHideFlags: 0

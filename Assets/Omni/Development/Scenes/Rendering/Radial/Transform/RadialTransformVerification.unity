@@ -358,54 +358,6 @@ MonoBehaviour:
   m_ShadowLayerMask: 1
   m_RenderingLayers: 1
   m_ShadowRenderingLayers: 1
---- !u!1 &1570376092
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1570376094}
-  - component: {fileID: 1570376093}
-  m_Layer: 0
-  m_Name: RadialBakeBinding
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &1570376093
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1570376092}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c3bda57321ec3614c9933ef8df26ed9b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::Omni.Bake.RadialBakeBinding
-  m_Data: {fileID: 0}
-  m_Renderers:
-  - {fileID: 1585390869}
-  - {fileID: 841605806}
---- !u!4 &1570376094
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1570376092}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1585390866
 GameObject:
   m_ObjectHideFlags: 0
@@ -663,15 +615,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
-  sceneViewSelectionPriority: 0
-  mode: 0
-  octaveStep: 1
-  linearRadius: 10
   nearClip:
     m_Limbs: 0000000000000000a0999919000000000000000000000000q
   farClip:
     m_Limbs: 0000000000000000ffffffffffffffffffffffffffffff7fq
-  autoRadialScale: 1
 --- !u!114 &1793901381
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -715,4 +662,3 @@ SceneRoots:
   m_Roots:
   - {fileID: 1558260931}
   - {fileID: 1793901376}
-  - {fileID: 1570376094}

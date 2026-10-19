@@ -3215,15 +3215,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
-  sceneViewSelectionPriority: 0
-  mode: 0
-  octaveStep: 1
-  linearRadius: 10
   nearClip:
     m_Limbs: 00000000000000008214ae07000000000000000000000000q
   farClip:
     m_Limbs: 0000000000000000ffffffffffffffffffffffffffffff7fq
-  autoRadialScale: 1
 --- !u!114 &127070023
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5464,10 +5459,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000000000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
-  m_RotationX: 000000000000000010903a301a91d20aq
+  m_RotationX: 0b8b171ad003f719dc81dd2d1a91d20aq
   m_RotationY: 00000000000000000000000000000000q
   m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 0000000000000000c00fdf61fb0b143fq
+  m_RotationW: 226b42c466bded382c8a1854fb0b143fq
   m_ScaleX: 0000000000000000000a0000010000000000000000000000q
   m_ScaleY: 0000000000000000000a0000010000000000000000000000q
   m_ScaleZ: 0000000000000000000a0000010000000000000000000000q
@@ -15082,15 +15077,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
-  sceneViewSelectionPriority: 0
-  mode: 0
-  octaveStep: 1
-  linearRadius: 10
   nearClip:
     m_Limbs: 000000000000000000cdcc4c000000000000000000000000q
   farClip:
     m_Limbs: 0000000000000000ffffffffffffffffffffffffffffff7fq
-  autoRadialScale: 1
 --- !u!114 &543098447
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -19518,15 +19508,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
-  sceneViewSelectionPriority: 0
-  mode: 2
-  octaveStep: 1
-  linearRadius: 10
   nearClip:
     m_Limbs: 000000000000000000cdcc4c000000000000000000000000q
   farClip:
     m_Limbs: 0000000000000000ffffffffffffffffffffffffffffff7fq
-  autoRadialScale: 1
 --- !u!114 &681644263
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -22195,10 +22180,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000000000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
-  m_RotationX: 000000000000000010903a301a91d20aq
+  m_RotationX: 0b8b171ad003f719dc81dd2d1a91d20aq
   m_RotationY: 00000000000000000000000000000000q
   m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 0000000000000000c00fdf61fb0b143fq
+  m_RotationW: 226b42c466bded382c8a1854fb0b143fq
   m_ScaleX: 000000000000000000000000010000000000000000000000q
   m_ScaleY: 000000000000000000000000010000000000000000000000q
   m_ScaleZ: 000000000000000000000000010000000000000000000000q
@@ -34242,10 +34227,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000000000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
-  m_RotationX: 000000000000000010903a301a91d20aq
+  m_RotationX: 0b8b171ad003f719dc81dd2d1a91d20aq
   m_RotationY: 00000000000000000000000000000000q
   m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 0000000000000000c00fdf61fb0b143fq
+  m_RotationW: 226b42c466bded382c8a1854fb0b143fq
   m_ScaleX: 000000000000000000060000010000000000000000000000q
   m_ScaleY: 000000000000000000060000010000000000000000000000q
   m_ScaleZ: 000000000000000000060000010000000000000000000000q
@@ -36572,15 +36557,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
-  sceneViewSelectionPriority: 0
-  mode: 0
-  octaveStep: 1
-  linearRadius: 10
   nearClip:
     m_Limbs: 00000000000000008214ae07000000000000000000000000q
   farClip:
     m_Limbs: 0000000000000000ffffffffffffffffffffffffffffff7fq
-  autoRadialScale: 1
 --- !u!114 &1325091794
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -39085,15 +39065,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
-  sceneViewSelectionPriority: 0
-  mode: 2
-  octaveStep: 1
-  linearRadius: 10
   nearClip:
     m_Limbs: 000000000000000000cdcc4c000000000000000000000000q
   farClip:
     m_Limbs: 0000000000000000ffffffffffffffffffffffffffffff7fq
-  autoRadialScale: 1
 --- !u!114 &1403896374
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -40819,15 +40794,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
-  sceneViewSelectionPriority: 0
-  mode: 2
-  octaveStep: 1
-  linearRadius: 10
   nearClip:
     m_Limbs: 000000000000000000cdcc4c000000000000000000000000q
   farClip:
     m_Limbs: 0000000000000000ffffffffffffffffffffffffffffff7fq
-  autoRadialScale: 1
 --- !u!4 &1470212216
 Transform:
   m_ObjectHideFlags: 0
@@ -48376,10 +48346,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000000000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
-  m_RotationX: 000000000000000010903a301a91d20aq
+  m_RotationX: 0b8b171ad003f719dc81dd2d1a91d20aq
   m_RotationY: 00000000000000000000000000000000q
   m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 0000000000000000c00fdf61fb0b143fq
+  m_RotationW: 226b42c466bded382c8a1854fb0b143fq
   m_ScaleX: 000000000000000000080000010000000000000000000000q
   m_ScaleY: 000000000000000000080000010000000000000000000000q
   m_ScaleZ: 000000000000000000080000010000000000000000000000q
@@ -49404,15 +49374,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
-  sceneViewSelectionPriority: 0
-  mode: 2
-  octaveStep: 1
-  linearRadius: 10
   nearClip:
     m_Limbs: 000000000000000000cdcc4c000000000000000000000000q
   farClip:
     m_Limbs: 0000000000000000ffffffffffffffffffffffffffffff7fq
-  autoRadialScale: 1
 --- !u!4 &1797081099
 Transform:
   m_ObjectHideFlags: 0
@@ -53616,10 +53581,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000000000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000000000000000000000000000q
-  m_RotationX: 000000000000000010903a301a91d20aq
+  m_RotationX: 0b8b171ad003f719dc81dd2d1a91d20aq
   m_RotationY: 00000000000000000000000000000000q
   m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 0000000000000000c00fdf61fb0b143fq
+  m_RotationW: 226b42c466bded382c8a1854fb0b143fq
   m_ScaleX: 000000000000000000000000010000000000000000000000q
   m_ScaleY: 000000000000000000000000010000000000000000000000q
   m_ScaleZ: 000000000000000000000000010000000000000000000000q
@@ -56038,15 +56003,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
-  sceneViewSelectionPriority: 0
-  mode: 0
-  octaveStep: 0.54
-  linearRadius: 10
   nearClip:
     m_Limbs: 000000000000000000cdcc4c000000000000000000000000q
   farClip:
     m_Limbs: 0000000000000000ffffffffffffffffffffffffffffff7fq
-  autoRadialScale: 1
 --- !u!114 &1975991256
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -60430,15 +60390,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
-  sceneViewSelectionPriority: 0
-  mode: 0
-  octaveStep: 1
-  linearRadius: 10
   nearClip:
     m_Limbs: 000000000000000000cdcc4c000000000000000000000000q
   farClip:
     m_Limbs: 0000000000000000ffffffffffffffffffffffffffffff7fq
-  autoRadialScale: 1
 --- !u!4 &2125034461
 Transform:
   m_ObjectHideFlags: 0

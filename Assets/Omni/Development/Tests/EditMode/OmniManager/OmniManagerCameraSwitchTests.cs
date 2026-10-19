@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using Omni.Bake;
 using Omni.Editor.Manager;
 using Omni.Observer;
 using UnityEngine;
@@ -133,6 +134,46 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(result.Succeeded, Is.True, result.Reason);
             Assert.That(camera.GetComponent<RadialCamera>(), Is.Not.Null);
             Assert.That(driver.enabled, Is.False);
+        }
+
+        /// <summary>
+        /// 切替が足したRadialCameraはSceneへ保存しません（DontSaveInEditor）。標準へ戻すときの取り外しは、
+        /// 自動付与と同じ <c>OmniRenderingModeAutoApply</c>（<c>OmniRenderingModeTests</c> が検証）が行います。
+        /// テスト実行中は描画方式の記録が止められているので、ここでは取り外しまでは確かめません。
+        /// 保存すると、標準へ戻しても無効なRadialCameraがgitの差分として残ります。
+        /// </summary>
+        [Test]
+        public void SwitchLoadedSceneCameras_AddedComponentIsNotSavedToTheScene()
+        {
+            Camera camera = CreateCamera("CameraSwitchTests Added");
+
+            RadialRenderingSwitch.RadialRenderingSwitchResult radial =
+                RadialRenderingSwitch.TrySwitchLoadedSceneCameras(
+                    RadialRenderingSwitch.RenderingMode.Logarithmic);
+            Assert.That(radial.Succeeded, Is.True, radial.Reason);
+            Assert.That(camera.TryGetComponent(out RadialCamera added), Is.True);
+            Assert.That((added.hideFlags & HideFlags.DontSaveInEditor) != 0, Is.True,
+                "a component added by the switch must not be written to the Scene file");
+        }
+
+        /// <summary>
+        /// 標準へ戻すとき、RadialBakerが作った空の入れ物（Transform と Binding だけ）は取り除き、他の部品を持つものは残します。
+        /// </summary>
+        [Test]
+        public void ClearLoadedSceneBakeReferences_RemovesOnlyAnEmptyBindingHost()
+        {
+            var emptyHost = new GameObject(RadialBaker.BindingHostName);
+            m_Objects.Add(emptyHost);
+            emptyHost.AddComponent<RadialBakeBinding>();
+            var sharedHost = new GameObject("CameraSwitchTests SharedBindingHost");
+            m_Objects.Add(sharedHost);
+            sharedHost.AddComponent<RadialBakeBinding>();
+            sharedHost.AddComponent<BoxCollider>();
+
+            RadialRenderingSwitch.ClearLoadedSceneBakeReferences();
+
+            Assert.That(emptyHost == null, Is.True, "an empty binding host must not stay in the Standard Scene");
+            Assert.That(sharedHost != null, Is.True, "a host that has other parts must be kept");
         }
     }
 }

@@ -52,6 +52,9 @@ namespace Omni.Editor.Manager
     /// </summary>
     public static class RadialBaker
     {
+        /// <summary>ベイク結果を保持する空のGameObjectの名前です（標準へ戻すとき、この名前の空の入れ物だけを取り除きます）。</summary>
+        internal const string BindingHostName = "RadialBakeBinding";
+
         private const string GardenScenePath =
             "Assets/Scenes/Garden/GardenScene.unity";
 
@@ -1132,7 +1135,7 @@ namespace Omni.Editor.Manager
 
             if (binding == null)
             {
-                var host = new GameObject("RadialBakeBinding");
+                var host = new GameObject(BindingHostName);
                 SceneManager.MoveGameObjectToScene(host, scene);
                 binding = host.AddComponent<RadialBakeBinding>();
             }

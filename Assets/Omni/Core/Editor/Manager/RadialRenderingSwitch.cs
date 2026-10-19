@@ -1103,16 +1103,35 @@ namespace Omni.Editor.Manager
 
         // ── 小物 ────────────────────────────────────────────────────
 
-        /// <summary>ロード済みSceneの <see cref="RadialBakeBinding"/> から生成物のベイクデータ参照を外します。</summary>
-        private static void ClearLoadedSceneBakeReferences()
+        /// <summary>
+        /// ロード済みSceneの <see cref="RadialBakeBinding"/> から生成物のベイクデータ参照を外します。
+        /// 外した後のBindingが <see cref="RadialBaker"/> の作る空の入れ物（Transform と Binding だけ）なら、
+        /// 入れ物のGameObjectごと取り除きます。残すと、標準へ戻してもSceneにオブジェクトが増えたままになります。
+        /// </summary>
+        internal static void ClearLoadedSceneBakeReferences()
         {
             foreach (RadialBakeBinding binding in
                      UnityEngine.Object.FindObjectsByType<RadialBakeBinding>(FindObjectsInactive.Include))
             {
-                if (binding == null || binding.Data == null ||
+                if (binding == null ||
                     !binding.gameObject.scene.IsValid() || !binding.gameObject.scene.isLoaded ||
                     EditorUtility.IsPersistent(binding) ||
                     !RadialSwitchSceneScope.Includes(binding.gameObject.scene))
+                {
+                    continue;
+                }
+
+                GameObject host = binding.gameObject;
+                if (host.name == RadialBaker.BindingHostName &&
+                    host.transform.childCount == 0 &&
+                    host.GetComponents<Component>().Length == 2 &&
+                    !PrefabUtility.IsPartOfPrefabInstance(host))
+                {
+                    Undo.DestroyObjectImmediate(host);
+                    continue;
+                }
+
+                if (binding.Data == null && binding.RendererCount == 0)
                 {
                     continue;
                 }

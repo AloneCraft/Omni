@@ -148,8 +148,8 @@ Transform:
   m_GameObject: {fileID: 41891331}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 1e+12}
+  m_LocalScale: {x: 1e+9, y: 1e+9, z: 1e+9}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 914809527}
@@ -166,16 +166,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000000000000000000000000000000000
-  m_PositionY: 000000000000000000000000000000000000000000000000
-  m_PositionZ: 0000000000000000000000000010a5d4e800000000000000
-  m_RotationX: 00000000000000000000000000000000
-  m_RotationY: 00000000000000000000000000000000
-  m_RotationZ: 00000000000000000000000000000000
-  m_RotationW: 00000000000000000000000000000040
-  m_ScaleX: 00000000000000000000000000ca9a3b0000000000000000
-  m_ScaleY: 00000000000000000000000000ca9a3b0000000000000000
-  m_ScaleZ: 00000000000000000000000000ca9a3b0000000000000000
+  m_PositionX: 000000000000000000000000000000000000000000000000q
+  m_PositionY: 000000000000000000000000000000000000000000000000q
+  m_PositionZ: 0000000000000000000000000010a5d4e800000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 00000000000000000000000000ca9a3b0000000000000000q
+  m_ScaleY: 00000000000000000000000000ca9a3b0000000000000000q
+  m_ScaleZ: 00000000000000000000000000ca9a3b0000000000000000q
 --- !u!23 &41891334
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -294,19 +294,15 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 250583489}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
-  mode: 2
-  octaveStep: 1
-  linearRadius: 100
   nearClip:
-    m_Limbs: 000000000000000000cdcc4c000000000000000000000000
+    m_Limbs: 000000000000000000cdcc4c000000000000000000000000q
   farClip:
-    m_Limbs: 0000000000000000ffffffffffffffffffffffffffffff7f
-  autoRadialScale: 1
+    m_Limbs: 0000000000000000ffffffffffffffffffffffffffffff7fq
 --- !u!20 &250583492
 Camera:
   m_ObjectHideFlags: 0
@@ -418,16 +414,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000000000000000000000000000000000
-  m_PositionY: 000000000000000000000000000000000000000000000000
-  m_PositionZ: 000000000000000000000000000000000000000000000000
-  m_RotationX: 00000000000000000000000000000000
-  m_RotationY: 00000000000000000000000000000000
-  m_RotationZ: 00000000000000000000000000000000
-  m_RotationW: 00000000000000000000000000000040
-  m_ScaleX: 000000000000000000000000010000000000000000000000
-  m_ScaleY: 000000000000000000000000010000000000000000000000
-  m_ScaleZ: 000000000000000000000000010000000000000000000000
+  m_PositionX: 000000000000000000000000000000000000000000000000q
+  m_PositionY: 000000000000000000000000000000000000000000000000q
+  m_PositionZ: 000000000000000000000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 000000000000000000000000010000000000000000000000q
+  m_ScaleY: 000000000000000000000000010000000000000000000000q
+  m_ScaleZ: 000000000000000000000000010000000000000000000000q
 --- !u!4 &914809527
 Transform:
   m_ObjectHideFlags: 0
@@ -489,6 +485,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1504714320}
   - component: {fileID: 1504714321}
+  - component: {fileID: 1504714322}
   m_Layer: 0
   m_Name: Stage Directional Light
   m_TagString: Untagged
@@ -576,6 +573,35 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
+--- !u!114 &1504714322
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1504714319}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

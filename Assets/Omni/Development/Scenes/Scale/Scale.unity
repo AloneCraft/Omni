@@ -1024,15 +1024,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
-  sceneViewSelectionPriority: 0
-  mode: 0
-  octaveStep: 1
-  linearRadius: 10
   nearClip:
     m_Limbs: 00000000000000008214ae07000000000000000000000000q
   farClip:
     m_Limbs: 0000000000000000ffffffffffffffffffffffffffffff7fq
-  autoRadialScale: 1
 --- !u!114 &427759252
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3072,79 +3067,6 @@ MonoBehaviour:
   blendDistance: 0
   weight: 1
   sharedProfile: {fileID: 11400000, guid: 128725c25c9067b418bf935971184820, type: 2}
---- !u!1 &981833685
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 981833687}
-  - component: {fileID: 981833686}
-  m_Layer: 0
-  m_Name: RadialBakeBinding
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &981833686
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 981833685}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c3bda57321ec3614c9933ef8df26ed9b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::Omni.Bake.RadialBakeBinding
-  m_Data: {fileID: 0}
-  m_Renderers:
-  - {fileID: 482555162}
-  - {fileID: 889923613}
-  - {fileID: 641229686}
-  - {fileID: 175448187}
-  - {fileID: 1748721220}
-  - {fileID: 1644225989}
-  - {fileID: 239991738}
-  - {fileID: 946536344}
-  - {fileID: 599049386}
-  - {fileID: 1346435386}
-  - {fileID: 1204398195}
-  - {fileID: 1563161532}
-  - {fileID: 1656426723}
-  - {fileID: 1770621706}
-  - {fileID: 1476867075}
-  - {fileID: 987628857}
-  - {fileID: 834253892}
-  - {fileID: 951665938}
-  - {fileID: 457121405}
-  - {fileID: 558867442}
-  - {fileID: 274251514}
-  - {fileID: 1725076173}
-  - {fileID: 234720167}
-  - {fileID: 1358464286}
-  - {fileID: 1437364049}
-  - {fileID: 1147632898}
-  - {fileID: 232109935}
---- !u!4 &981833687
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 981833685}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &987628852
 GameObject:
   m_ObjectHideFlags: 0
@@ -3423,15 +3345,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
-  sceneViewSelectionPriority: 0
-  mode: 2
-  octaveStep: 1
-  linearRadius: 10
   nearClip:
     m_Limbs: 00000000000000008214ae07000000000000000000000000q
   farClip:
     m_Limbs: 0000000000000000ffffffffffffffffffffffffffffff7fq
-  autoRadialScale: 1
 --- !u!114 &1011893465
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5714,15 +5631,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
-  sceneViewSelectionPriority: 0
-  mode: 2
-  octaveStep: 1
-  linearRadius: 10
   nearClip:
     m_Limbs: 00000000000000008214ae07000000000000000000000000q
   farClip:
     m_Limbs: 0000000000000000ffffffffffffffffffffffffffffff7fq
-  autoRadialScale: 1
 --- !u!114 &1950035316
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -6071,5 +5983,4 @@ SceneRoots:
   - {fileID: 821476037}
   - {fileID: 427759255}
   - {fileID: 1950035319}
-  - {fileID: 981833687}
   - {fileID: 1011893461}

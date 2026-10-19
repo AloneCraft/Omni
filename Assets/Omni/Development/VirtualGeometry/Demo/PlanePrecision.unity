@@ -1020,19 +1020,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.Development.VirtualGeometry.Demo::VirtualGeometry.Omni.PlanePrecisionDemo
   leftFace: {fileID: 1431328931}
-  leftVariants:
-  - {fileID: 1431328931}
-  - {fileID: 1519191000}
-  - {fileID: 111337008}
-  - {fileID: 1675517165}
-  - {fileID: 893866680}
-  leftVariantScales:
-  - 100000
-  - 1000000
-  - 10000000
-  - 1000000
-  - 10000000
-  leftVariantSubdivisions: 0a0000000a0000000a0000006400000064000000i
   rightFace: {fileID: 1627893378}
   ball: {fileID: 1097113521}
   hud: {fileID: 1719015228}
@@ -1058,7 +1045,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1719015226}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 

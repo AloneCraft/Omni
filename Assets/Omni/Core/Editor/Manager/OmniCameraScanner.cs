@@ -161,13 +161,22 @@ namespace Omni.Editor.Manager
         /// <summary>
         /// 指定カメラへ <see cref="RadialCamera"/> を追加します（Undo 対応）。
         /// 既に付いている場合は何もしません。
+        /// <para>
+        /// 付けたComponentは <see cref="HideFlags.DontSaveInEditor"/> にします。切替が足した分をSceneファイルへ書かず、
+        /// 標準へ戻す／対数モードの記録が標準になったときに <c>OmniRenderingModeAutoApply</c> が外すためです
+        /// （自動付与と同じ扱い）。保存すると、標準へ戻した後も無効なRadialCameraがgitの差分として残ります。
+        /// </para>
         /// </summary>
         public static void AddRadialCameraComponents(IEnumerable<Camera> cameras)
         {
             foreach (Camera cam in cameras)
             {
                 if (cam == null || cam.TryGetComponent(out RadialCamera _)) continue;
-                Undo.AddComponent<RadialCamera>(cam.gameObject);
+                RadialCamera added = Undo.AddComponent<RadialCamera>(cam.gameObject);
+                if (added != null)
+                {
+                    added.hideFlags |= HideFlags.DontSaveInEditor;
+                }
             }
         }
 

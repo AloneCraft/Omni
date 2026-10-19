@@ -166,7 +166,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.DotsRadial.Sample::Omni.Development.DotsRadial.DotsRadialExplanationController
   threeDimensional: {fileID: 1066812970}
-  twoDimensional: {fileID: 0}
 --- !u!114 &221641450
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -180,7 +179,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.DotsRadial.Sample::Omni.Development.DotsRadial.DotsRadialHudController
   threeDimensional: {fileID: 1066812970}
-  twoDimensional: {fileID: 0}
   styleSheet: {fileID: 7433441132597879392, guid: 0d541c61b50491d4abec8c108edbf6b8, type: 3}
 --- !u!114 &221641451
 MonoBehaviour:
@@ -297,6 +295,8 @@ MonoBehaviour:
   targetCamera: {fileID: 2043695726}
   initialPreset: 0
   updateRatio: 0
+  exhibitCatalogIndices: 
+  includeResearchArchitecture: 1
 --- !u!4 &1066812971
 Transform:
   m_ObjectHideFlags: 0
@@ -322,6 +322,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1138038861}
   - component: {fileID: 1138038862}
+  - component: {fileID: 1138038863}
   m_Layer: 0
   m_Name: Cyan Research Beacon
   m_TagString: Untagged
@@ -409,6 +410,35 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
+--- !u!114 &1138038863
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1138038860}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1 &1637167123
 GameObject:
   m_ObjectHideFlags: 0
@@ -419,6 +449,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1637167124}
   - component: {fileID: 1637167125}
+  - component: {fileID: 1637167126}
   m_Layer: 0
   m_Name: Research Sun
   m_TagString: Untagged
@@ -506,6 +537,35 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
+--- !u!114 &1637167126
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1637167123}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1 &2043695725
 GameObject:
   m_ObjectHideFlags: 0
@@ -652,10 +712,10 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000000000000000000000000000q
   m_PositionY: 0000000000000000000000000a0000000000000000000000q
   m_PositionZ: 000000000000000000000000eaffffffffffffffffffffffq
-  m_RotationX: 0000000000000000c0df0552e956d703q
+  m_RotationX: dc89175b2690adf0e537c054e956d703q
   m_RotationY: 00000000000000000000000000000000q
   m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: 000000000000000000d2d8f5d576e23fq
+  m_RotationW: d5e295481da7c31f355f3723d676e23fq
   m_ScaleX: 000000000000000000000000010000000000000000000000q
   m_ScaleY: 000000000000000000000000010000000000000000000000q
   m_ScaleZ: 000000000000000000000000010000000000000000000000q
@@ -666,20 +726,15 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2043695725}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
-  sceneViewSelectionPriority: 0
-  mode: 2
-  octaveStep: 1
-  linearRadius: 24
   nearClip:
     m_Limbs: 000000000000000000cdcc4c000000000000000000000000q
   farClip:
     m_Limbs: 0000000000000000ffffffffffffffffffffffffffffff7fq
-  autoRadialScale: 1
 --- !u!4 &2043695731
 Transform:
   m_ObjectHideFlags: 0
