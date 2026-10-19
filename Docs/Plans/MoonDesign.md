@@ -1,7 +1,7 @@
 # Moon デモ(月のデータのストリーミング)
 
 月の高さのデータをネットワークから取得し、全球から地面まで連続して詳細化しながら、距離と角度を変えて周回する。ストリーミングが成立していることを、HUD(届いたデータの数・通信量・要求数・キャッシュの当たり)と通信ログで示す。
-状態: **実装中**(2026-10-19)。ストリーミングのランタイム(`Omni.Streaming`、`Docs/Plans/StreamingRuntime.md`)、VG との接続(高さ・色)、Windows(DX12)での Play 確認は実装・検証済み。地面の POM は Editor(D3D12)で実装・撮影済み(下の「地面の POM」)。WebGPU の Chrome での通し再生(Range 206・キャッシュ)は確認済み(下の「WebGPU の確認」)。公開(Pages/Release)は未了(下の「未了」)。
+状態: **実装中**(2026-10-19)。ストリーミングのランタイム(`Omni.Streaming`、`Docs/Plans/StreamingRuntime.md`)、VG との接続(高さ・色)、Windows(DX12)での Play 確認は実装・検証済み。地面の POM は Editor(D3D12)で実装・撮影済み(下の「地面の POM」)。WebGPU の Chrome での通し再生(Range 206・キャッシュ)は確認済み(下の「WebGPU の確認」)。公開は済み(Pages・Release、下の「公開」。再生: https://alonecraft.github.io/Moon/WebGPU/index.html)。
 
 ## 範囲
 
@@ -15,7 +15,7 @@
 
 `Assets/Omni/Demos/Moon/`
 - `Runtime/`: `MoonDefinition`(定数)、`MoonStreamingSettings`/`MoonStreaming`(設定と組み立て)、`MoonStreamingSetup`(月の GameObject に接続)、`MoonWebProbe`(Web 版だけ、状態を 1 秒ごとにコンソールへ)、`MoonWebQuery`(Web 版の URL のクエリ `moon-packs`・`moon-lane` で取得元とレーンを上書き。取得元は `./`・`../` の相対 URL も可)、`MoonSun`、`MoonOrbitTour`(台本と内挿 `MoonTourMath`)、`MoonHud`。
-- `Editor/`: `MoonPackBuilder`(LOLA → 6 面の高さの pack)、`MoonAlbedoPackBuilder`(LROC → 6 面の色の pack)、`MoonSceneBuilder`(`Moon.unity`)、`MoonPlayerBuilder`(WebGPU の Player。pack は含めず相対 URL にする)、`MoonPlayCheck`(batch で Play し、周回の主な段階を撮って通信・Cell・タイルを記録。`-moonDebugViews` で診断の表示)、`MoonAlbedoPackCheck`(色の pack のタイルと元の画像の比較)。メニュー `Omni/Moon/…`、batch は `-executeMethod`。
+- `Editor/`: `MoonPackBuilder`(LOLA → 6 面の高さの pack)、`MoonAlbedoPackBuilder`(LROC → 6 面の色の pack)、`MoonSceneBuilder`(`Moon.unity`)、`MoonPlayerBuilder`(WebGPU の Player。pack は含めず相対 URL にする)、`MoonPlayCheck`(batch で Play し、周回の主な段階を撮って通信・Cell・タイルを記録。`-moonDebugViews` で診断の表示)、`MoonAlbedoPackCheck`(色の pack のタイルと元の画像の比較)。メニュー `Window/Omni Development/Moon/…`、batch は `-executeMethod`。
 - `Shaders/`: `MoonTerrain.shader` + `.vgshader`(VG 用に複製される)、`Common/MoonDepthInvariance.hlsl`、`Common/MoonTerrainPass.hlsl`。深度の不変条件は CosmicScale の複製(デモ間でコードを共有しない)。照明は `_MoonSun`(URP のライトの位置は使わない)。
 - `Configuration/MoonStreamingSettings.asset`、`Materials/MoonTerrain.mat`、`Moon.unity`。
 
@@ -88,8 +88,8 @@
 
 - **色の解像度**: 色の細部は LROC 4k(約 11 画素/度)で頭打ち。テクセルが画素より小さくなるまでの詳細化は、より細かい元(LROC 16k = 953 MB)の取得(ユーザーの承認が要る)と、階層 5 以上の色タイルが要る。今の地面に近い区間は、色が拡大されて平坦に見え、手続きの色の細部と POM はまだ無い。
 - **POM**: 実装済み(下の「地面の POM」)。Player・WebGPU・実 GPU の時間は未測定。
-- **WebGPU 実機**: ローカルの Range サーバーでの通し再生は確認済み(上の「WebGPU の確認」)。本物のホスト(Pages/Release)、他ブラウザ、キャッシュが効かなかった 1 回の原因(syncfs の直列化後は再発していないが、原因とは確定していない)、遅い回線での接地の待ちは未了。
-- **公開**: `omni-data` の作成、Release、Pages、Actions は、ユーザーの承認後に行う(外部への公開のため)。
+- **WebGPU 実機**: ローカルと公開サイト(GitHub Pages)での通し再生は確認済み(「WebGPU の確認」「公開」)。Firefox・Safari、キャッシュが効かなかった 1 回の原因(syncfs の直列化後は再発していないが、原因とは確定していない)、遅い回線での接地の待ちは未了。Pages で Chrome の HTTP キャッシュが同時 Range 要求と干渉して失敗する件は未対策(「公開」)。
+- **公開**: 済み(2026-10-19、下の「公開」)。Actions は未設定。
 - HUD の見た目の確認と、Windows Player ビルドでの確認。
 
 ## 地面の POM(視差オクルージョンマッピング)
@@ -193,6 +193,15 @@
 - ポップが無いか: 降下中のフレームで、LOD の切り替わり付近の画素の前後差が閾値以下。
 - CPU と GPU の同一関数: 同じ入力での出力の差(オクターブごと)。
 - 予算: WebGPU の 1 フレームの時間(中央値・最悪)と、Cell の生成時間。連続フレームでの「ある範囲が 1 フレーム消える」(後述の調査)が増えないこと。
+
+## 公開(2026-10-19、ユーザーの承認のうえ実施)
+
+- **リポジトリ**: <https://github.com/AloneCraft/Moon>(新規・公開。当初案の `omni-data` ではなく、ユーザーの指定で `Moon`)。`main` のルートを GitHub Pages で配信する。**再生**: <https://alonecraft.github.io/Moon/WebGPU/index.html>(WebGPU 必須)。内容(35 ファイル、約 52 MB、LFS なし): `WebGPU/`(再生用ビルド)、`MoonPacks/`(pack 12 個)、`README.md`、`NOTICE.md`(NASA LRO LOLA・LROC の出典、ビルドは閲覧用で再利用の許諾はしない)、`manifest.json`(サイズと SHA-256)、`index.html`(案内)、`.gitattributes`(`* -text`: 改行を変換しない)。コミットの作者はアカウントの noreply アドレス。
+- **Release**: <https://github.com/AloneCraft/Moon/releases/tag/moon-data-v1>(pack 12 個、`moon-webgpu-20261019.zip`、`SHA256SUMS`)。Release の URL はブラウザからの直接取得(CORS・Range)の保証が無いので、実行時の取得は Pages から行い、Release は版の保管と配布用。
+- **作り方**: ステージングは `Build/MoonPublish`(追跡外。`Build-MoonPlayer.ps1` の出力 `Build/Moon/WebGPU` と `Build/Moon/MoonPacks` から、`build-report.json` を除いて組み立てる)。公開前に、同じ内容を Pages 相当の設定のローカルサーバーで通し再生して確認した(206 が 899 件、失敗 0)。
+- **公開サイトでの確認(Chrome 155、冷たいプロファイル)**: 周回 168 秒を完走。pack への HTTP 要求 約 900 件がすべて 206(`Content-Range` も読めた)、受信 12.27 MB。同じプロファイルで再読み込みすると、Unity の要求 0 件・`storeHits` 1576(HTTP の pack 要求は 48 件の先頭・目録だけ)。Pages の応答: `Access-Control-Allow-Origin: *`、`Cache-Control: max-age=600`、ETag、`.otp` の Content-Type は `application/vnd.oasis.opendocument.presentation-template`(拡張子からの推測で、Unity は見ない)。
+- **公開サイト特有の失敗(未対策)**: 冷たい実行で、Chrome が `net::ERR_CACHE_OPERATION_NOT_SUPPORTED` で一部の Range 要求を失敗させる(Chrome の HTTP キャッシュが、同じ URL への同時の別範囲の要求と干渉する)。標準(レーン無し)の 3 回で Unity の失敗 2・11・1 件(要求 約 850 件中)、最後の周回の常駐 Cell は 1551〜1560(正常は 1562)で、画面は 10 段階とも描かれたが、失敗した Cell は、関心が外れた後だと再試行されないまま「保留」で残る(関心が続いていれば 0.5 秒後から指数で再試行される)。ローカルの `Cache-Control: no-store` では出ない。`?moon-lane=1`(同じ URL への同時要求を避ける)では 2 回とも失敗 0 だが、1 回目は遅かった(要求 664 件、常駐 1428。URL ごとに CDN の最初の取得がオリジンまで行くため)。**直すなら**: そのエラーのとき URL にレーンを付けて再試行する(`HttpByteSource`)、または同一オリジンの要求ヘッダー(`Cache-Control`)で HTTP キャッシュを避けられるかを調べる。どちらも未検証。
+- **未確認**: 他のブラウザ(Firefox・Safari)、公開 URL の長期の安定(Pages の帯域制限: 月 100 GB の目安、転送が多いとき)、Actions(チェックサム検証など)。
 
 ## 既知の制約
 
