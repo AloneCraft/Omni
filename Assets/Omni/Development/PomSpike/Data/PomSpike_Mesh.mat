@@ -34,14 +34,14 @@ Material:
     m_Ints: []
     m_Floats:
     - _PomAmp: 0.12
-    - _PomClipSide: -1
+    - _PomClipSide: 0
     - _PomClipZ: 3
     - _PomDebug: 0
     - _PomMode: 0
     - _PomSource: 1
     - _PomSteps: 64
     - _PomTile: 4
-    - _PomXMax: 1.95
+    - _PomXMax: 2.1
     - _RadialGlobal_EyeRelativeExponent: 0
     - _RadialGlobal_LinearRadius: 10
     - _RadialGlobal_Log2ViewScale: 0

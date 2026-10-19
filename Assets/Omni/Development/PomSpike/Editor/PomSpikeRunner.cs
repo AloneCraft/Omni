@@ -53,14 +53,30 @@ namespace PomSpike.Editor
         /// <summary>デモ動画用: 60秒・30fps の連番PNG(左=平面のまま、右=POM、Radial M=1000)を出力します。</summary>
         public static void RecordVideoCommandLine()
         {
+            SessionState.SetBool(LoadKey, false);
             s_Quit = true;
             SessionState.SetBool(QuitKey, true);
             SessionState.SetBool(VideoKey, true);
             Start();
         }
 
+        const string LoadKey = "PomSpike.Load";
+        const string RebuiltKey = "PomSpike.Rebuilt";
+
+        /// <summary>層数・方式ごとの描画時間(1920x1080、同期読み戻し付き)を測り、load.csv に出します。Sceneも作り直します。</summary>
+        public static void RunLoadCommandLine()
+        {
+            s_Quit = true;
+            SessionState.SetBool(QuitKey, true);
+            SessionState.SetBool(VideoKey, false);
+            SessionState.SetBool(LoadKey, true);
+            SessionState.SetBool(RebuiltKey, false);
+            Start();
+        }
+
         public static void RunCommandLine()
         {
+            SessionState.SetBool(LoadKey, false);
             SessionState.SetBool(VideoKey, false);
             s_Quit = true;
             SessionState.SetBool(QuitKey, true);
@@ -92,7 +108,7 @@ namespace PomSpike.Editor
             Directory.CreateDirectory(s_OutDir);
             s_Report = new StringBuilder();
             s_Csv = new StringBuilder("radial,view,seamZ,mode,band,source,n,colorMean,colorOver32Pct,distMeanMm,distP99Mm,distMaxMm,hitMeanMm,hitP99Mm,hitMaxMm,depthRawMax,holesDebug,holesColor\n");
-            s_Routine = SessionState.GetBool(VideoKey, false) ? RunVideo() : Run();
+            s_Routine = SessionState.GetBool(LoadKey, false) ? RunLoad() : SessionState.GetBool(VideoKey, false) ? RunVideo() : Run();
             EditorApplication.update += Tick;
         }
 
@@ -220,6 +236,67 @@ namespace PomSpike.Editor
             }
             ResetMaterials(pomMat, meshMat);
             quad.enabled = true;
+        }
+
+        static IEnumerator RunLoad()
+        {
+            if (!SessionState.GetBool(RebuiltKey, false))
+            {
+                SessionState.SetBool(RebuiltKey, true);
+                PomSpikeSceneBuilder.BuildScene();
+            }
+            EditorSceneManager.OpenScene(PomSpikeSceneBuilder.ScenePath, OpenSceneMode.Single);
+            yield return null;
+            Omni.BatchRendering.RadialSceneBatchRendererService.SetMode(Omni.BatchRendering.RadialSceneBatchBackendMode.Legacy);
+            Omni.BatchRendering.RadialSceneBatchRendererService.ProcessPendingChanges();
+            yield return null;
+            var cam = GameObject.Find("Cam").GetComponent<Camera>();
+            var quad = GameObject.Find("PomQuad").GetComponent<MeshRenderer>();
+            var patch = GameObject.Find("MeshPatch").GetComponent<MeshRenderer>();
+            Material pomMat = quad.sharedMaterial;
+            cam.aspect = 16f / 9f;
+            Log("load run " + DateTime.Now + " " + SystemInfo.graphicsDeviceName + " 1920x1080");
+            var csv = new StringBuilder("radial,view,mode,steps,msPerFrame,fps\n");
+            var rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 1 };
+            var one = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            string[] modeNames = { "flat", "pomColor", "pomDepth", "realMesh" };
+            foreach (var rs in new[] { Radials[0], Radials[2] })
+            {
+                foreach (var v in Views)
+                {
+                    SetCamera(cam, v);
+                    cam.aspect = 16f / 9f;
+                    ApplyRadial(cam, rs);
+                    for (int i = 0; i < 3; i++) yield return null;
+                    foreach (int mode in new[] { 0, 2, 3 })
+                    {
+                        float[] stepList = mode == 2 ? new[] { 8f, 16f, 32f, 64f, 128f, 256f, 512f } : new[] { 64f };
+                        foreach (float st in stepList)
+                        {
+                            bool mesh = mode == 3;
+                            quad.enabled = !mesh; patch.enabled = mesh;
+                            pomMat.SetFloat("_PomMode", Mathf.Min(mode, 2)); pomMat.SetFloat("_PomClipSide", 0);
+                            pomMat.SetFloat("_PomXMax", 2.1f); pomMat.SetFloat("_PomSteps", st); pomMat.SetFloat("_PomDebug", 0);
+                            var meshMat = patch.sharedMaterial;
+                            meshMat.SetFloat("_PomMode", 0); meshMat.SetFloat("_PomClipSide", 0); meshMat.SetFloat("_PomXMax", 2.1f); meshMat.SetFloat("_PomDebug", 0);
+                            cam.targetTexture = rt; cam.enabled = true;
+                            for (int i = 0; i < 5; i++) { cam.Render(); RenderTexture.active = rt; one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); }
+                            var sw = System.Diagnostics.Stopwatch.StartNew();
+                            const int n = 40;
+                            for (int i = 0; i < n; i++) { cam.Render(); RenderTexture.active = rt; one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); }
+                            sw.Stop();
+                            cam.enabled = false; cam.targetTexture = null; RenderTexture.active = null;
+                            double ms = sw.Elapsed.TotalMilliseconds / n;
+                            csv.AppendLine($"{rs.name},{v.name},{modeNames[mode]},{(mode == 2 ? st.ToString("0") : "-")},{ms:F2},{1000.0 / ms:F0}");
+                            Log($"load {rs.name} {v.name} {modeNames[mode]} steps={(mode == 2 ? st.ToString("0") : "-")}: {ms:F2} ms ({1000.0 / ms:F0} fps)");
+                        }
+                        yield return null;
+                    }
+                }
+            }
+            File.WriteAllText(Path.Combine(s_OutDir, "load.csv"), csv.ToString());
+            UnityEngine.Object.DestroyImmediate(rt);
+            quad.enabled = true; patch.enabled = false;
         }
 
         static IEnumerator RunVideo()

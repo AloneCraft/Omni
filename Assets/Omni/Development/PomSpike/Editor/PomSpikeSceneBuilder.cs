@@ -39,8 +39,12 @@ namespace PomSpike.Editor
             cam.farClipPlane = 1000f;
             cam.fieldOfView = 50f;
             cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.03f, 0.04f, 0.08f, 1f);
             cam.allowMSAA = false;
-            cam.enabled = false;
+            cam.enabled = true;
+            camGo.tag = "MainCamera";
+            camGo.transform.position = new Vector3(0, 1.7f, 0);
+            camGo.transform.rotation = Quaternion.Euler(12f, 0, 0);
 
             var quadGo = new GameObject("PomQuad");
             quadGo.AddComponent<MeshFilter>().sharedMesh = quad;
@@ -55,6 +59,13 @@ namespace PomSpike.Editor
             patch.zMax = 24f;
             patchGo.AddComponent<MeshRenderer>().sharedMaterial = mesh;
             patch.Rebuild();
+            patchGo.GetComponent<MeshRenderer>().enabled = false;
+
+            var liveGo = new GameObject("Live");
+            var live = liveGo.AddComponent<PomSpikeLive>();
+            live.cam = cam;
+            live.quad = quadGo.GetComponent<MeshRenderer>();
+            live.patch = patchGo.GetComponent<MeshRenderer>();
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();

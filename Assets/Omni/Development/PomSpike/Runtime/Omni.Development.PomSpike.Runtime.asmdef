@@ -1,7 +1,10 @@
 {
     "name": "Omni.Development.PomSpike.Runtime",
     "rootNamespace": "PomSpike",
-    "references": [],
+    "references": [
+        "Radial.Runtime",
+        "Omni.BatchRendering.Runtime"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

@@ -39,7 +39,7 @@ Material:
     - _PomDebug: 0
     - _PomMode: 2
     - _PomSource: 2
-    - _PomSteps: 128
+    - _PomSteps: 64
     - _PomTile: 4
     - _PomXMax: 2.1
     - _RadialGlobal_EyeRelativeExponent: 0
