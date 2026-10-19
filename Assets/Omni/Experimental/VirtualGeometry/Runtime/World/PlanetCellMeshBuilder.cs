@@ -11,6 +11,8 @@ namespace VirtualGeometry.World{
     /// 高さ h と原点の持ち上げ H を足して sphere + h·n − H·u0(n は頂点の方向、u0 は Cell の中心の方向)にする。
     /// 誤差は R·2^-52 程度(月で 4×10^-10 m、地球で 1.4×10^-9 m)で、R が 10^9 m を超える天体には向かない(GPU 生成の Layer を使う)。
     /// 法線は格子の外の 1 周を含めた中心差分(GPU の生成と同じ式)。陰影用の高さを持つ供給元(<see cref="IPlanetShadingHeightProvider"/>)は、その高さで法線を求める。
+    /// 高さの入口は 2 つ: <see cref="Build"/>(供給元を格子の各点でサンプルする)と <see cref="BuildFromHeights"/>(格子の各点の高さを配列で受け取る。
+    /// ストリーミングで届いた高さ、焼いた高さなど)。同じ高さを渡せば、2 つの結果は bit 単位で一致する。
     /// </summary>
     public sealed class PlanetCellMeshBuilder{
         private readonly int cellQuads;
@@ -19,11 +21,15 @@ namespace VirtualGeometry.World{
         private readonly double[] px,py,pz;
         private readonly double[] nx,ny,nz;
         private readonly double[] sx,sy,sz;
+        private readonly double[] rx,ry,rz;
+        private readonly double[] heightScratch,shadingScratch;
         private readonly double[] offsetU,offsetV;
 
         public int CellQuads=>this.cellQuads;
         /// <summary>1 Cell の頂点数(grid と 4 辺の skirt)。</summary>
         public int SlotVertexCount{get;}
+        /// <summary>格子の1辺の点の数(外の 1 周を含む、cellQuads+3)。<see cref="BuildFromHeights"/> の高さの配列は RingSide² 個(行 j、列 i の順に j·RingSide+i)。</summary>
+        public int RingSide=>this.ring;
         /// <summary>直近の <see cref="Build"/> が求めた高さの数(診断用)。</summary>
         public int LastSamples{get;private set;}
 
@@ -34,6 +40,8 @@ namespace VirtualGeometry.World{
             this.px=new double[count];this.py=new double[count];this.pz=new double[count];
             this.nx=new double[count];this.ny=new double[count];this.nz=new double[count];
             this.sx=new double[count];this.sy=new double[count];this.sz=new double[count];
+            this.rx=new double[count];this.ry=new double[count];this.rz=new double[count];
+            this.heightScratch=new double[count];this.shadingScratch=new double[count];
             this.offsetU=new double[this.ring];this.offsetV=new double[this.ring];
             this.SlotVertexCount=this.side*this.side+4*this.side;
         }
@@ -71,21 +79,9 @@ namespace VirtualGeometry.World{
             frame.Direction.X.TryToDouble(out x);frame.Direction.Y.TryToDouble(out y);frame.Direction.Z.TryToDouble(out z);
         }
 
-        /// <summary>
-        /// Cell の頂点を vertices[offset..offset+<see cref="SlotVertexCount"/>) に書く。spacing は帯域制限に使うメッシュの間隔(この階層の quad の弧長)。
-        /// skirtDepth は 4 辺の skirt を下げる距離、faceRange は UV(GPU の生成と同じ float の式)。bounds は Cell の原点からの中心 xyz と半径 w。
-        /// 高さが有限でなければ false(その Cell は描かない)。
-        /// </summary>
-        public bool Build(in PlanetCellFrame frame,double radius,IPlanetHeightProvider heights,double spacing,float skirtDepth,Vector4 faceRange,
-            VirtualGeometryPackedVertex[] vertices,int offset,out Vector4 bounds,out double minimumHeight,out double maximumHeight){
-            bounds=default;minimumHeight=double.PositiveInfinity;maximumHeight=double.NegativeInfinity;
-            if(heights==null){throw new ArgumentNullException(nameof(heights));}
-            if(vertices==null||offset<0||offset+this.SlotVertexCount>vertices.Length){throw new ArgumentOutOfRangeException(nameof(vertices));}
-            CenterDirection(in frame,out double ux,out double uy,out double uz);
-            double shift=frame.HeightShift;
-            var shading=heights as IPlanetShadingHeightProvider;
-            int samples=0;
-            // SpherePoint と同じ式。格子の角度の差の正接は行と列ごとに 1 回だけ求める。
+        // 格子(外の 1 周を含む RingSide²)の各点の、球面上の相対位置(rx, ry, rz)と単位方向(nx, ny, nz)を求める。SpherePoint と同じ式。
+        // 格子の角度の差の正接は行と列ごとに 1 回だけ求める。
+        private void ComputeGrid(in PlanetCellFrame frame,double radius){
             PlanetCellKey key=frame.Key;
             double quadAngle=Math.PI*0.5*Math.Pow(2.0,-key.Level)/this.cellQuads;
             double half=this.cellQuads*0.5;
@@ -106,28 +102,106 @@ namespace VirtualGeometry.World{
                     double qx=p0x+ddx,qy=p0y+ddy,qz=p0z+ddz;
                     double l=Math.Sqrt(qx*qx+qy*qy+qz*qz);
                     double scale=(2.0*(p0x*ddx+p0y*ddy+p0z*ddz)+(ddx*ddx+ddy*ddy+ddz*ddz))/(l*l0*(l0+l));
-                    double rx=(ddx/l-p0x*scale)*radius,ry=(ddy/l-p0y*scale)*radius,rz=(ddz/l-p0z*scale)*radius;
-                    double dx=qx/l,dy=qy/l,dz=qz/l;
-                    double h=heights.SampleHeightMeters(dx,dy,dz,spacing);
+                    this.rx[index]=(ddx/l-p0x*scale)*radius;this.ry[index]=(ddy/l-p0y*scale)*radius;this.rz[index]=(ddz/l-p0z*scale)*radius;
+                    this.nx[index]=qx/l;this.ny[index]=qy/l;this.nz[index]=qz/l;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Cell の格子(外の 1 周を含む RingSide²)の各点の単位方向を x・y・z に書く(<see cref="Build"/> が高さを問い合わせる方向と同じ値)。
+        /// 高さを焼く側が、実行時と同じ点で高さを求めるために使う。
+        /// </summary>
+        public void GridDirections(in PlanetCellFrame frame,double radius,double[] x,double[] y,double[] z){
+            int count=this.ring*this.ring;
+            if(x==null||y==null||z==null||x.Length<count||y.Length<count||z.Length<count){throw new ArgumentException("The arrays must hold RingSide² values.");}
+            this.ComputeGrid(in frame,radius);
+            Array.Copy(this.nx,x,count);Array.Copy(this.ny,y,count);Array.Copy(this.nz,z,count);
+        }
+
+        /// <summary>
+        /// Cell の頂点を vertices[offset..offset+<see cref="SlotVertexCount"/>) に書く。spacing は帯域制限に使うメッシュの間隔(この階層の quad の弧長)。
+        /// skirtDepth は 4 辺の skirt を下げる距離、faceRange は UV(GPU の生成と同じ float の式)。bounds は Cell の原点からの中心 xyz と半径 w。
+        /// 高さが有限でなければ false(その Cell は描かない)。
+        /// </summary>
+        public bool Build(in PlanetCellFrame frame,double radius,IPlanetHeightProvider heights,double spacing,float skirtDepth,Vector4 faceRange,
+            VirtualGeometryPackedVertex[] vertices,int offset,out Vector4 bounds,out double minimumHeight,out double maximumHeight){
+            bounds=default;minimumHeight=double.PositiveInfinity;maximumHeight=double.NegativeInfinity;
+            if(heights==null){throw new ArgumentNullException(nameof(heights));}
+            if(vertices==null||offset<0||offset+this.SlotVertexCount>vertices.Length){throw new ArgumentOutOfRangeException(nameof(vertices));}
+            this.ComputeGrid(in frame,radius);
+            var shading=heights as IPlanetShadingHeightProvider;
+            int samples=0;
+            int count=this.ring*this.ring;
+            for(int index=0;index<count;index++){
+                double dx=this.nx[index],dy=this.ny[index],dz=this.nz[index];
+                double h=heights.SampleHeightMeters(dx,dy,dz,spacing);
+                samples++;
+                if(double.IsNaN(h)||double.IsInfinity(h)){return false;}
+                this.heightScratch[index]=h;
+                if(shading!=null){
+                    double s=shading.SampleShadingHeightMeters(dx,dy,dz,spacing);
                     samples++;
-                    if(double.IsNaN(h)||double.IsInfinity(h)){return false;}
+                    if(double.IsNaN(s)||double.IsInfinity(s)){return false;}
+                    this.shadingScratch[index]=s;
+                }
+            }
+            this.LastSamples=samples;
+            return this.Assemble(in frame,shading!=null,skirtDepth,faceRange,vertices,offset,out bounds,out minimumHeight,out maximumHeight);
+        }
+
+        /// <summary>
+        /// <see cref="Build"/> と同じ頂点を、格子の各点の高さを配列で受け取って作る。heights は RingSide² 個(行 j、列 i の順に j·RingSide+i。
+        /// 点の方向は <see cref="GridDirections"/> と同じ)。shadingHeights は法線に使う別の高さ(空なら heights で法線を求める)。
+        /// 高さが有限でなければ false。
+        /// </summary>
+        public bool BuildFromHeights(in PlanetCellFrame frame,double radius,ReadOnlySpan<double> heights,ReadOnlySpan<double> shadingHeights,float skirtDepth,Vector4 faceRange,
+            VirtualGeometryPackedVertex[] vertices,int offset,out Vector4 bounds,out double minimumHeight,out double maximumHeight){
+            bounds=default;minimumHeight=double.PositiveInfinity;maximumHeight=double.NegativeInfinity;
+            int count=this.ring*this.ring;
+            if(heights.Length!=count){throw new ArgumentException("heights must hold RingSide² values.",nameof(heights));}
+            bool hasShading=shadingHeights.Length>0;
+            if(hasShading&&shadingHeights.Length!=count){throw new ArgumentException("shadingHeights must be empty or hold RingSide² values.",nameof(shadingHeights));}
+            if(vertices==null||offset<0||offset+this.SlotVertexCount>vertices.Length){throw new ArgumentOutOfRangeException(nameof(vertices));}
+            for(int index=0;index<count;index++){
+                double h=heights[index];
+                if(double.IsNaN(h)||double.IsInfinity(h)){return false;}
+                this.heightScratch[index]=h;
+                if(hasShading){
+                    double s=shadingHeights[index];
+                    if(double.IsNaN(s)||double.IsInfinity(s)){return false;}
+                    this.shadingScratch[index]=s;
+                }
+            }
+            this.ComputeGrid(in frame,radius);
+            this.LastSamples=0;
+            return this.Assemble(in frame,hasShading,skirtDepth,faceRange,vertices,offset,out bounds,out minimumHeight,out maximumHeight);
+        }
+
+        // 格子の球面上の点(ComputeGrid)と高さ(heightScratch、shadingScratch)から、頂点・skirt・bounds を作る。
+        private bool Assemble(in PlanetCellFrame frame,bool hasShading,float skirtDepth,Vector4 faceRange,
+            VirtualGeometryPackedVertex[] vertices,int offset,out Vector4 bounds,out double minimumHeight,out double maximumHeight){
+            bounds=default;minimumHeight=double.PositiveInfinity;maximumHeight=double.NegativeInfinity;
+            CenterDirection(in frame,out double ux,out double uy,out double uz);
+            double shift=frame.HeightShift;
+            for(int j=0;j<this.ring;j++){
+                for(int i=0;i<this.ring;i++){
+                    int index=j*this.ring+i;
+                    double dx=this.nx[index],dy=this.ny[index],dz=this.nz[index];
+                    double h=this.heightScratch[index];
                     if(i>=1&&i<=this.side&&j>=1&&j<=this.side){
                         if(h<minimumHeight){minimumHeight=h;}
                         if(h>maximumHeight){maximumHeight=h;}
                     }
-                    this.px[index]=rx+dx*h-ux*shift;this.py[index]=ry+dy*h-uy*shift;this.pz[index]=rz+dz*h-uz*shift;
-                    this.nx[index]=dx;this.ny[index]=dy;this.nz[index]=dz;
-                    if(shading!=null){
-                        double s=shading.SampleShadingHeightMeters(dx,dy,dz,spacing);
-                        samples++;
-                        if(double.IsNaN(s)||double.IsInfinity(s)){return false;}
-                        this.sx[index]=rx+dx*s;this.sy[index]=ry+dy*s;this.sz[index]=rz+dz*s;
+                    this.px[index]=this.rx[index]+dx*h-ux*shift;this.py[index]=this.ry[index]+dy*h-uy*shift;this.pz[index]=this.rz[index]+dz*h-uz*shift;
+                    if(hasShading){
+                        double s=this.shadingScratch[index];
+                        this.sx[index]=this.rx[index]+dx*s;this.sy[index]=this.ry[index]+dy*s;this.sz[index]=this.rz[index]+dz*s;
                     }
                 }
             }
-            this.LastSamples=samples;
             double[] gx=this.px,gy=this.py,gz=this.pz;
-            if(shading!=null){gx=this.sx;gy=this.sy;gz=this.sz;}
+            if(hasShading){gx=this.sx;gy=this.sy;gz=this.sz;}
             Vector3 low=new Vector3(float.MaxValue,float.MaxValue,float.MaxValue);
             Vector3 high=new Vector3(float.MinValue,float.MinValue,float.MinValue);
             float uvScale=faceRange.z/this.cellQuads;

@@ -1,0 +1,16 @@
+{
+    "name": "Omni.Streaming.Formats",
+    "rootNamespace": "Omni.Streaming.Formats",
+    "references": [
+        "Omni.Streaming.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

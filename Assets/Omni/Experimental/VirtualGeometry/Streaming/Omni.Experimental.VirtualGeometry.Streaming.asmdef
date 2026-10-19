@@ -1,0 +1,21 @@
+{
+    "name": "Omni.Experimental.VirtualGeometry.Streaming",
+    "rootNamespace": "VirtualGeometry.Streaming",
+    "references": [
+        "Omni.Experimental.VirtualGeometry.Runtime",
+        "Omni.Streaming.Core",
+        "Omni.Streaming.Formats",
+        "Omni.Streaming.Unity",
+        "Radial.Runtime",
+        "Unity.Mathematics"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

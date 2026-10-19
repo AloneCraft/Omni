@@ -1,0 +1,29 @@
+{
+    "name": "Omni.Development.VirtualGeometry.Streaming.Tests",
+    "rootNamespace": "VirtualGeometry.Streaming.Tests",
+    "references": [
+        "Omni.Experimental.VirtualGeometry.Runtime",
+        "Omni.Experimental.VirtualGeometry.Streaming",
+        "Omni.Streaming.Core",
+        "Omni.Streaming.Formats",
+        "Omni.Streaming.Unity",
+        "Radial.Runtime",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

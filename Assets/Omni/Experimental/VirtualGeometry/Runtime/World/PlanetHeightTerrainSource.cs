@@ -24,6 +24,12 @@ namespace VirtualGeometry.World{
         [SerializeField,Min(0.1f)] private float buildMillisecondsPerFrame=4f;
 
         private IPlanetHeightProvider heights=PlanetZeroHeightProvider.Instance;
+        // 格子の高さを外から受け取る口(ストリーミングなど)。null なら従来どおり、すべて heights から作る。
+        private IPlanetCellHeightSource cellHeights;
+        // Cell の draw の MaterialPropertyBlock へ値を足す口(Cell ごとの色のタイルの番号など)。null なら標準の値だけ。
+        private IPlanetCellPropertySource cellProperties;
+        private double[] ringHeights,ringShading;
+        private readonly List<int> providerSlots=new List<int>();
         private PlanetCellMeshBuilder builder;
         // slot ごとの CPU の頂点(送るまで持つ)と、作ったときの slot の世代。
         private VirtualGeometryPackedVertex[][] slotVertices;
@@ -54,8 +60,35 @@ namespace VirtualGeometry.World{
         public int BuiltCells{get;private set;}
         public int LastFrameBuiltCells{get;private set;}
         public float LastFrameBuildMilliseconds{get;private set;}
+        /// <summary>Cell の draw の MaterialPropertyBlock に、shader が使う値を足す口(<see cref="IPlanetCellPropertySource"/>)。標準の値(_PlanetCellUp など)の後に呼ばれる。null で解除。</summary>
+        public IPlanetCellPropertySource CellProperties{get=>this.cellProperties;set=>this.cellProperties=value;}
+
+        protected override void WriteCellProperties(MaterialPropertyBlock block,int slot,in PlanetCellFrame frame){
+            base.WriteCellProperties(block,slot,in frame);
+            this.cellProperties?.WriteProperties(frame.Key,1f,block);
+        }
+
         /// <summary>入力を作れず(高さが有限でない)描けなかった Cell の累計(0 が正常)。</summary>
         public int FailedCells{get;private set;}
+        /// <summary>格子の高さの供給元(<see cref="CellHeights"/>)が Unavailable を返し、作らなかった Cell の問い合わせの累計(frame ごとに数える)。</summary>
+        public int UnavailableCells{get;private set;}
+        /// <summary>格子の高さを供給元から受け取って作った Cell の累計(診断用)。</summary>
+        public int CellsFromHeightSource{get;private set;}
+
+        /// <summary>
+        /// Cell の格子の高さを外から受け取る供給元。設定した Cell(<see cref="PlanetCellHeightStatus.Ready"/>)は <see cref="PlanetCellMeshBuilder.BuildFromHeights"/> で作り、
+        /// <see cref="PlanetCellHeightStatus.NotProvided"/> の Cell は従来どおり <see cref="Heights"/> から作る。Pending・Unavailable の Cell は作らない
+        /// (選択は親を描き続ける)。有効なまま変えた場合は作り直す。null で解除。
+        /// </summary>
+        public IPlanetCellHeightSource CellHeights{
+            get=>this.cellHeights;
+            set{
+                if(this.cellHeights==value){return;}
+                this.cellHeights=value;
+                this.contactCache.Clear();
+                this.Rebuild();
+            }
+        }
 
         /// <summary>
         /// 高さの供給元・半径・選択の設定を決める。有効なまま変えた場合は作り直す。heights が null なら高さ 0 の球。
@@ -76,6 +109,8 @@ namespace VirtualGeometry.World{
             base.OnEnable();
             int capacity=this.PoolCapacity;
             this.builder=new PlanetCellMeshBuilder(CellQuads);
+            int ringCount=this.builder.RingSide*this.builder.RingSide;
+            this.ringHeights=new double[ringCount];this.ringShading=new double[ringCount];
             this.slotVertices=new VirtualGeometryPackedVertex[capacity][];
             this.slotBounds=new Vector4[capacity];
             this.builtVersion=new int[capacity];
@@ -186,14 +221,16 @@ namespace VirtualGeometry.World{
             this.LastFrameBuiltCells=0;this.LastFrameBuildMilliseconds=0;
             if(this.builder==null||this.Selector==null){return;}
             long start=Stopwatch.GetTimestamp();
+            // 格子の高さを外から受け取る Cell は、ここで作る。残り(供給元が持たない Cell)だけが、従来の heights からの生成に進む。
+            IReadOnlyList<int> work=this.cellHeights!=null?this.PrepareFromHeightSource(pendingSlots,start):pendingSlots;
             if(this.UsesWorkers){
-                this.PrepareOnWorkers(pendingSlots);
+                this.PrepareOnWorkers(work);
                 this.LastFrameBuildMilliseconds=(float)((Stopwatch.GetTimestamp()-start)*1000.0/Stopwatch.Frequency);
                 return;
             }
             long budget=(long)(this.buildMillisecondsPerFrame*0.001*Stopwatch.Frequency);
-            for(int i=0;i<pendingSlots.Count;i++){
-                int slot=pendingSlots[i];
+            for(int i=0;i<work.Count;i++){
+                int slot=work[i];
                 if(this.IsGenerationInputReady(slot)){continue;}
                 if(this.LastFrameBuiltCells>0&&Stopwatch.GetTimestamp()-start>budget){break;}
                 if(!this.TryGetSlotFrame(slot,out PlanetCellFrame frame)){continue;}
@@ -208,6 +245,35 @@ namespace VirtualGeometry.World{
                 this.LastFrameBuiltCells++;this.BuiltCells++;
             }
             this.LastFrameBuildMilliseconds=(float)((Stopwatch.GetTimestamp()-start)*1000.0/Stopwatch.Frequency);
+        }
+
+        // 生成を待つ slot を、要求の順(= 優先度の順)に供給元へ問い合わせる。Ready の Cell は frame の予算の範囲で作る(予算を超えた分は次の frame)。
+        // NotProvided の slot だけを返す(heights から作る)。Pending・Unavailable の slot は作らず、次の frame にもう一度問い合わせる。
+        private List<int> PrepareFromHeightSource(IReadOnlyList<int> pendingSlots,long start){
+            this.providerSlots.Clear();
+            long budget=(long)(this.buildMillisecondsPerFrame*0.001*Stopwatch.Frequency);
+            int built=0;
+            for(int i=0;i<pendingSlots.Count;i++){
+                int slot=pendingSlots[i];
+                if(this.IsGenerationInputReady(slot)){continue;}
+                if(!this.TryGetSlotFrame(slot,out PlanetCellFrame frame)){continue;}
+                // 予算を使い切ったら、供給元の Cell は問い合わせずに待つ(問い合わせで Ready の高さを取り出して捨てない)。
+                if(built>0&&Stopwatch.GetTimestamp()-start>budget){continue;}
+                PlanetCellKey key=frame.Key;
+                PlanetCellHeightStatus status=this.cellHeights.TryGetRingHeights(in key,pendingSlots.Count-i,this.ringHeights,this.ringShading,out bool hasShading);
+                if(status==PlanetCellHeightStatus.NotProvided){this.providerSlots.Add(slot);continue;}
+                if(status==PlanetCellHeightStatus.Unavailable){this.UnavailableCells++;continue;}
+                if(status!=PlanetCellHeightStatus.Ready){continue;}
+                VirtualGeometryPackedVertex[] vertices=this.freeBuffers.Count>0?this.freeBuffers.Pop():new VirtualGeometryPackedVertex[this.builder.SlotVertexCount];
+                float skirt=this.Selector.SkirtDepth(key.Level);
+                PlanetCellSelector.FaceRange(in key,out float s0,out float t0,out float size);
+                bool ok=this.builder.BuildFromHeights(in frame,this.radius,this.ringHeights,hasShading?this.ringShading:default,skirt,new Vector4(s0,t0,size,0),vertices,0,out Vector4 bounds,out double _,out double _);
+                if(!ok){this.freeBuffers.Push(vertices);this.FailedCells++;continue;}
+                if(this.slotVertices[slot]!=null){this.freeBuffers.Push(this.slotVertices[slot]);}
+                this.slotVertices[slot]=vertices;this.slotBounds[slot]=bounds;this.builtVersion[slot]=this.SlotVersion(slot);
+                this.LastFrameBuiltCells++;this.BuiltCells++;this.CellsFromHeightSource++;built++;
+            }
+            return this.providerSlots;
         }
 
         protected override bool IsGenerationInputReady(int slot){
@@ -266,6 +332,20 @@ namespace VirtualGeometry.World{
             var built=new VirtualGeometryPackedVertex[keys.Count][];
             bool failed=false;
             IPlanetHeightProvider provider=this.heights;double radiusValue=this.radius;
+            // 格子の高さを外から受け取る Cell は、描く Cell と同じ高さで作る(供給元は main thread からだけ呼べるので、ここで先に取り出す)。
+            // 届いていない・届かない Cell があれば、偽の高さで作らず接地を失敗にする。
+            double[][] streamedHeights=null,streamedShading=null;
+            if(this.cellHeights!=null){
+                streamedHeights=new double[keys.Count][];streamedShading=new double[keys.Count][];
+                foreach(int index in missing){
+                    PlanetCellKey wanted=keys[index];
+                    PlanetCellHeightStatus status=this.cellHeights.TryGetRingHeights(in wanted,float.MaxValue*0.5f,this.ringHeights,this.ringShading,out bool hasShading);
+                    if(status==PlanetCellHeightStatus.NotProvided){continue;}
+                    if(status!=PlanetCellHeightStatus.Ready){return false;}
+                    streamedHeights[index]=(double[])this.ringHeights.Clone();
+                    streamedShading[index]=hasShading?(double[])this.ringShading.Clone():null;
+                }
+            }
             void BuildOne(int index){
                 PlanetCellKey key=keys[index];
                 var cellBuilder=s_ThreadBuilder??=new PlanetCellMeshBuilder(CellQuads);
@@ -273,7 +353,13 @@ namespace VirtualGeometry.World{
                 float spacing=this.Selector.QuadArc(key.Level);
                 float skirt=this.Selector.SkirtDepth(key.Level);
                 PlanetCellSelector.FaceRange(in key,out float s0,out float t0,out float size);
-                if(!cellBuilder.Build(in frames[index],radiusValue,provider,spacing,skirt,new Vector4(s0,t0,size,0),vertices,0,out Vector4 _,out double _,out double _)){failed=true;return;}
+                bool ok;
+                if(streamedHeights!=null&&streamedHeights[index]!=null){
+                    ok=cellBuilder.BuildFromHeights(in frames[index],radiusValue,streamedHeights[index],streamedShading[index],skirt,new Vector4(s0,t0,size,0),vertices,0,out Vector4 _,out double _,out double _);
+                }else{
+                    ok=cellBuilder.Build(in frames[index],radiusValue,provider,spacing,skirt,new Vector4(s0,t0,size,0),vertices,0,out Vector4 _,out double _,out double _);
+                }
+                if(!ok){failed=true;return;}
                 built[index]=vertices;
             }
             if(this.UsesWorkers&&missing.Count>1){

@@ -32,5 +32,11 @@ namespace Omni.Editor.Manager
         /// 2026-10-05のユーザー判断でCosmicScaleデモの3つ目のSceneとして同梱し、Build Settingsには登録しません。Docs/Plans/CosmicEventsDesign.mdを参照してください。
         /// </summary>
         public static string CosmicEventsScenePath=>OmniProductPaths.DemoPath("CosmicScale/CosmicEvents.unity");
+
+        /// <summary>
+        /// 月のデータ(高さ)をネットワークからストリーミングして、全球から地面まで詳細化しながら周回するSceneです。Build Settingsには登録しません。
+        /// ストリーミングのランタイムは Assets/Omni/Experimental/Streaming、仕様は Docs/Plans/StreamingRuntime.md と Docs/Plans/MoonDesign.md を参照してください。
+        /// </summary>
+        public static string MoonScenePath=>OmniProductPaths.DemoPath("Moon/Moon.unity");
     }
 }

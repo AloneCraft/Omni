@@ -16,8 +16,9 @@ namespace Omni.Editor.Tests
     {
         // 製品デモ(Build Settings)はDemoSceneだけです。2026-09-25にEarthToMoonへ切り替え、2026-09-30に旧EarthToMoonを削除しました。
         // 2026-09-26にSolarSystem、2026-10-03にCosmicScaleとその2つ目のCosmicHierarchy、2026-10-06に3つ目のCosmicEvents(いずれもBuild Settings未登録)を並存するデモとして追加しました。
+        // 2026-10-19にMoon(月の高さのストリーミング。Build Settings未登録)を並存するデモとして追加しました。
         private static readonly string DemoScene=OmniProductDemo.ScenePath;
-        private static readonly string[] AllowedDemoScenes={DemoScene,OmniProductDemo.SolarSystemScenePath,OmniProductDemo.CosmicScaleScenePath,OmniProductDemo.CosmicHierarchyScenePath,OmniProductDemo.CosmicEventsScenePath};
+        private static readonly string[] AllowedDemoScenes={DemoScene,OmniProductDemo.SolarSystemScenePath,OmniProductDemo.CosmicScaleScenePath,OmniProductDemo.CosmicHierarchyScenePath,OmniProductDemo.CosmicEventsScenePath,OmniProductDemo.MoonScenePath};
         // Build Settingsの正本（2026-09-29決定）: 先頭が製品デモ、続いてTerminalが実行時にロードする4 Scene。
         private static readonly string[] BuildScenes={
             DemoScene,
@@ -45,7 +46,7 @@ namespace Omni.Editor.Tests
                 .OrderBy(name=>name)
                 .ToArray();
             Assert.That(folders,
-                Is.SubsetOf(new[]{"CosmicScale","EarthToMoon","Materials","PlanetSurface","SolarSystem"}),
+                Is.SubsetOf(new[]{"CosmicScale","EarthToMoon","Materials","Moon","PlanetSurface","SolarSystem"}),
                 "Assets/Omni/Demos は製品のデモ配布物に丸ごと入ります。開発用のデモは Assets/Omni/Development に置いてください");
         }
 
@@ -209,7 +210,8 @@ namespace Omni.Editor.Tests
                 "Samples was split into Experimental (DotsRadial) and Development/Distribution (UrpPackageSamples).");
             string experimental=Path.GetFullPath("Assets/Omni/Experimental");
             Assert.That(Directory.GetDirectories(experimental)
-                .Select(Path.GetFileName),Is.EquivalentTo(new[] { "DotsRadial", "VirtualGeometry" }));
+                .Select(Path.GetFileName),Is.EquivalentTo(new[] { "DotsRadial", "Streaming", "VirtualGeometry" }),
+                "Streaming は Omni.Streaming(ストリーミング基盤。2026-10-19 追加、Docs/Plans/StreamingRuntime.md)。");
             string distribution=Path.GetFullPath("Assets/Omni/Development/Distribution");
             Assert.That(Directory.GetDirectories(distribution)
                 .Select(Path.GetFileName),Is.EquivalentTo(new[] { "PackageSamples", "UrpPackageSamples" }));

@@ -2,6 +2,16 @@
 
 この文書には、現在の開発判断や検証に影響する未解決事項だけを置きます。
 
+## 月のデータのストリーミング（Omni.Streaming と Moon デモ、2026-10-19）
+
+- 実装済み・検証済み: ストリーミングの中核（`Assets/Omni/Experimental/Streaming/Core`）、`.otp` 形式（`Formats`）、Unity 接続（`Unity`: `HttpByteSource`、`StreamingBehaviour`、`FileSystemSync`）、VG との接続（`Experimental/VirtualGeometry/Streaming`、`PlanetCellMeshBuilder.BuildFromHeights`、`IPlanetCellHeightSource`）。仕様は `Docs/Plans/StreamingRuntime.md`、デモは `Docs/Plans/MoonDesign.md`。
+- Fact: 純 C# の部分は `dotnet test`（Unity 無し）で先に検証し、同じソースを Unity の EditMode でも通した（`Omni.Streaming.Tests`）。VG の既存テスト 141 件に回帰なし。
+- 2026-10-19 追記: 色のストリーミング（Cell ごとの BC1 タイル、`CellTileCache`/`StreamedCellTileSource`/`CellAlbedoPackBaker`）も実装済み。Windows(DX12) の Play（`MoonPlayCheck`）で周回の 10 段階すべてが 3 秒以内に落ち着き、172 要求・5.72 MB。Cell の境界で色が段になった原因は、`SAMPLE_TEXTURE2D_ARRAY` へ `(uint)` の動的な slice を渡すと奇数の slice が化ける挙動（float の `round` で解消）。詳細は `Docs/Plans/MoonDesign.md`。
+- 2026-10-19 追記: ストリーミングの試験台 `StreamingInspector`（`Assets/Omni/Development/StreamingInspector/`）を追加。合成データで状態を色分けして見せ、遅延・帯域・失敗・破損・上限を変えて、不変条件 I1〜I4 を毎フレーム監視する。batch の台本は全 10 段階合格（D3D12）。WebGPU ビルドは未実施。仕様は `Docs/Plans/StreamingRuntime.md` の「試験台」。
+- 2026-10-19 追記: 地面の POM を実装し Editor(D3D12) で撮影・計測した（`Docs/Plans/MoonDesign.md` の「地面の POM」。Player・WebGPU は未検証）。
+- **未了:** Moon 自体の WebGPU ビルドと Range での通し再生、地面の手続きの色の細部、LOLA 64ppd / LROC 16k など細かい元データの取得と焼き込み（取得はユーザーの承認が要る）、公開（`omni-data`、Release、Pages、Actions。外部への公開なので、ユーザーの承認後）。
+- 注意: 同じ作業ツリーで複数のセッションが Unity を使うと、project の lock（同じ project を 2 つの Unity は開けない）と、編集途中のファイルによる一時的なコンパイルエラーが起きる。
+
 ## 名前・意味が重複して取り違えやすいものの整理（2026-10-14）
 
 - Decal の3シーンを区別した: `DecalDemo.unity` → `DecalOctaveDemo.unity`（GUID は同じ）、ルート名は `Decal Fixture`／`Decal Octave Demo`／`Floor UV Demo`。対応表は `Verification.md` の「Decal 系3シーンの対応」。`Decal.unity` と `DecalOctaveDemo.unity` は統合しない（テストが別アセットを要求し、Terminal の Decal Graph は配布できない）。

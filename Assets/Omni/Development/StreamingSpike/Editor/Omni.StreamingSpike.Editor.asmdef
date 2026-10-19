@@ -1,0 +1,14 @@
+{
+    "name": "Omni.StreamingSpike.Editor",
+    "rootNamespace": "Omni.StreamingSpike.Editor",
+    "references": ["Omni.StreamingSpike"],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -1,6 +1,6 @@
 # POM スパイク: Radial 下で視差オクルージョンマッピングは成立するか
 
-Moon.unity の地面に POM を載せる前提の検証(2026-10-19、調査と試作のみ。製品コードは変更していない)。
+Moon.unity の地面に POM を載せる前提の検証(2026-10-19、調査と試作のみ。製品コードは変更していない)。Moon への適用(Cell の座標系、高さの出どころ、実測)は `Docs/Plans/MoonDesign.md` の「地面の POM」。
 実装は `Assets/Omni/Development/PomSpike/`、実行は `Tools/Invoke-PomSpike.ps1`、結果は `TestResults/PomSpike/20261019-041703/`(画像 119 枚、`result.csv`、`report.txt`)。
 
 ## 結論(要約)

@@ -1,0 +1,17 @@
+{
+    "name": "Omni.Streaming.Unity",
+    "rootNamespace": "Omni.Streaming.Unity",
+    "references": [
+        "Omni.Streaming.Core",
+        "Omni.Streaming.Formats"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

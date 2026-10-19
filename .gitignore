@@ -188,3 +188,11 @@ __pycache__/
 /Assets/Samples/Recorder/
 /Assets/Samples/Recorder.meta
 /Claude
+
+# Moon demo: generated height packs (Omni.Moon.Editor.MoonPackBuilder). Rebuilt on demand; published to the data host, not committed.
+/Assets/StreamingAssets/MoonPacks/
+/Assets/StreamingAssets/MoonPacks.meta
+
+# Streaming Inspector: generated synthetic packs (Omni.StreamingInspector.Editor.StreamingInspectorSceneBuilder). Rebuilt on demand, not committed.
+/Assets/StreamingAssets/StreamingInspector/
+/Assets/StreamingAssets/StreamingInspector.meta
