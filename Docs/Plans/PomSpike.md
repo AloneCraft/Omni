@@ -67,6 +67,25 @@ Moon.unity の地面に POM を載せる前提の検証(2026-10-19、調査と�
 - 参照: `M1000_standDown_ref.png`、`M1000_crawlGraze_ref.png`(`TestResults/PomSpike/20261019-041703/`)。
 - POM 方式 2: `M1000_crawlGraze_seam3_mode2.png`。差分 4 倍: `M1000_crawlGraze_seam3_mode2_diff4x.png`(差は地平線の 1 点と、遠方の細かな点に集まる)。`seam1`/`seam3` × `mode0/1/2` × `off/M1/M1000` × 3 視点を保存してある。
 
+## 負荷(層数ごとの描画時間。事実)
+
+`G:\Unity\6.6\Omni\TestResults\PomSpike\20261019-091245\load.csv`(1920×1080、D3D12 RTX 4060 Ti、Editor の `Camera.Render` + 1 画素の同期読み戻しの平均 40 回、Edit Mode)。シェーダーは簡易 Lambert の無光源版で、Lit(PBR・影)は含まない。CPU 側の Editor 描画のオーバーヘッド(約 2 ms)を含む壁時計の値なので、**GPU 時間そのものではなく、層数による増分を読むこと**。
+
+| 視点(Radial M=1000) | 平面 | 8 層 | 32 層 | 64 層 | 128 層 | 256 層 | 512 層 | 実メッシュ |
+|---|---|---|---|---|---|---|---|---|
+| standFar | 2.17 ms | 2.12 | 2.31 | 2.66 | 2.45 | 2.64 | 3.03 | 3.15 |
+| standDown | 2.50 | 2.59 | 2.66 | 2.74 | 2.83 | 3.13 | 3.72 | 3.33 |
+| crawlGraze | 2.35 | 2.63 | 2.25 | 2.33 | 2.50 | 2.85 | 3.38 | 3.44 |
+
+- 128 層以下は平面との差が 0.5 ms 未満(測定のばらつきと同程度)。256 層で +0.4〜0.6 ms、512 層で +0.9〜1.2 ms。
+- 実メッシュ(約 150 万頂点、8 mm 間隔)は 3.1〜3.4 ms で、POM 512 層とほぼ同じ。
+- Radial 無効でも同じ傾向(例 crawlGraze: 平面 2.18、128 層 2.56、512 層 3.44 ms)。
+- 単純な地面 1 枚で画面が埋まる構成の値。実際の Moon.unity(Lit、影、他の物体)での負荷は未測定。
+
+## Play 用の確認 Scene
+
+`G:\Unity\6.6\Omni\Assets\Omni\Development\PomSpike\PomSpike.unity` を開いて Play すると、左上の IMGUI(`PomSpikeLive`)で方式(平面 / POM 色のみ / POM 色+深度 / 実メッシュ)、Radial(無効 / M=1 / M=1000)、層数(4〜512)、目の高さ、見る先、前進の速さを切り替えられる。FPS・フレーム時間・GPU 時間(FrameTimingManager が取れる場合)を表示し、「層数スイープ」で 8〜512 層を各 2 秒ずつ測って表にする。Vsync と最大フレームレート制限は OnEnable で外している。Play 中の IMGUI の実機確認(実入力)は未実施。
+
 ## 必要な補正(実装側が守ること)
 
 1. **光線は論理視線で**。fragment で `positionOS = depthPositionOS.xyz / w` を復元し、`OmniRadialObjectToLogicalViewDirection`(Radial 無効時は URP 標準)。
