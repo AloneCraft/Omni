@@ -33,7 +33,14 @@ namespace VirtualizedGeometry.Editor{
         /// <summary>meshを変換し、page archiveをLibrary/VirtualGeometryへ書く。sourceGuidは元モデルのGUID(詳細表示と元モデルの選択に使う)。</summary>
         public static Result Build(Mesh mesh,VirtualGeometryBuildSettings settings,string sourceGuid){
             if(mesh==null){throw new ArgumentNullException(nameof(mesh));}
-            VirtualGeometryBuildOutput output=VirtualGeometryBuilder.Build(VirtualGeometryMeshInput.FromMesh(mesh),settings);
+            return Build(mesh,VirtualGeometryBuilder.Build(VirtualGeometryMeshInput.FromMesh(mesh),settings),settings,sourceGuid);
+        }
+
+        /// <summary>
+        /// 変換済みの出力(<see cref="VirtualGeometryBuilder.Build(VirtualGeometryMeshInput,VirtualGeometryBuildSettings)"/>)から、page archiveと索引assetを作る。
+        /// 変換そのものはUnityのAPIを使わないので別threadで進められ、この関数だけをmain threadで呼べばよい(計測台が、Editorを止めずに大きなmeshを変換するために使う)。
+        /// </summary>
+        public static Result Build(Mesh mesh,VirtualGeometryBuildOutput output,VirtualGeometryBuildSettings settings,string sourceGuid){
             byte[] bytes;VirtualGeometryStreamMetadata metadata=null;
             if(settings.GenerateHierarchy&&settings.GenerateStreamingPages){
                 // 変換結果から直接streaming archiveを書く。単一page形式を経由すると、大きなmeshで書き出しと読み直しの時間が増える。

@@ -87,6 +87,30 @@ Play の確認は開発用コマンド `precision-check:moon` / `precision-check
 batchmode の確認は、Editor が落ち着く(20 秒、コンパイルも import も無い)まで待ってから始めます(`ScaleComparisonBatch`)。
 `-executeMethod` は Editor の起動の途中で呼ばれ、そのまま Play を始めると、起動の最後のドメインの再読み込みで Play が壊れて、確認が止まったままになるためです。
 
+## メッシュ計測台（R0、ビルド済みメッシュの VG と通常の MeshRenderer の比較）
+
+手続きで作る高密度の変位球（`MeshBenchGeometry`。外部の資産なし、決定的）を VG の変換器で変換して描き、同じメッシュを通常の MeshRenderer で描いた基準と比べる。
+`precision-check:mesh-bench-<100k|300k|1m|3m|10m>`（VG）と、末尾に `-base` を付けた基準。Editor を前面にして実行する（背面ではフレームが進まない）。
+結果は `TestResults/VirtualGeometry/MeshBench/<名前>/` の `result.txt`、`result.json`、視点ごとの PNG（far、mid、near）。
+視点ごとに「背景より明るい画素が一定以上ある」ことと「選ばれた cluster と描いた三角形が 0 でない」ことを検査してから、200 フレームを測る。
+
+2026-10-19、RTX 4060 Ti、DX12、Editor の Game View（vsync を切ったが、基準は約 15 ms で張り付く）。中央値（ms）。
+
+| 三角形 | 視点 | 基準 GPU | VG GPU | VG 選択 pass | VG のフレーム | 描いた三角形 |
+|---|---|---|---|---|---|---|
+| 30 万 | far | 1.6 | 2.0 | 6.4 | 16.5 | 145,142 |
+| 30 万 | near | 1.3 | 2.5 | 4.5 | 15.3 | 37,320 |
+| 100 万 | far | 0.7 | 3.9 | 13.1 | 14.8 | 312,548 |
+| 100 万 | near | 2.5 | 3.8 | 7.2 | 17.7 | 80,896 |
+| 300 万 | far | 2.8 | 6.7 | 23.1 | 24.2 | 589,614 |
+| 300 万 | near | 2.8 | 6.6 | 11.9 | 27.3 | 141,754 |
+
+- 事実: VG の GPU フレーム時間は、元メッシュの三角形数に比例して増える（2.0 → 3.9 → 6.7 ms）。描く三角形は 15 万〜59 万と少なく、選択が固定費を払っている。
+- 事実: 300 万では VG のフレームが 24〜29 ms となり、基準（vsync の約 15 ms）を超えた。GPU は 6.7 ms なので、CPU 側が支配している。
+- 未確定: 選択 pass の ms がフレームの GPU 時間より大きい（6.4 対 2.0 など）。`ProfilingSampler.gpuElapsedTime` が pass の待ち時間を含む、または Editor の `FrameTimingManager` が過小、のどちらかと推定する。Reset と Select の別計測で確かめる（R1）。
+- 10M は、計測時にメモリが約 98% で変換に約 8 GB が要るため実行していない。
+- 基準（`-base`）のフレーム時間は vsync で張り付くので、比較には GPU の列を使う。
+
 ## Scene View の重さ(元の問題)
 
 元のデモ(手動分割 10,000 枚あり)は、Play 中に Scene View を回すと 1 フレーム 約 105 ms(止めると約 10〜29 ms)でした。

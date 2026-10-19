@@ -1,0 +1,309 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using VirtualizedGeometry;
+using VirtualizedGeometry.Editor;
+
+namespace VirtualGeometry.Omni.Editor{
+    /// <summary>
+    /// R0 計測台。手続きで作る高密度メッシュ(<see cref="MeshBenchGeometry"/>)を VG(ビルド済みメッシュの経路)で描き、
+    /// 描かれていること(画素数)と、フレーム時間・VG の pass ごとの GPU 時間・選択された cluster と三角形の数を残す。
+    /// 同じメッシュを通常の MeshRenderer で描いた基準(baseline)も同じ手順で測れる。
+    /// 開発用コマンド <c>precision-check:mesh-bench-1m</c>(VG)、<c>precision-check:mesh-bench-1m-base</c>(基準)から始める(サイズは 100k、300k、1m、3m、10m)。
+    /// Play の開始でドメインが再読み込みされるので、要求は SessionState に残す。結果は <c>TestResults/VirtualGeometry/MeshBench/&lt;名前&gt;/</c> の
+    /// <c>result.txt</c>、<c>result.json</c>、視点ごとの PNG。Editor が前面でないとフレームが進まないので、前面にして実行する。
+    /// </summary>
+    public static class MeshBench{
+        public const string Results="TestResults/VirtualGeometry/MeshBench";
+        public const string ScenePath=PrecisionSceneKit.Root+"/MeshBench.unity";
+        private const string RequestKey="MeshBench.Request";
+        private const double TimeoutSeconds=1800;
+        private const int MeasureFrames=200;
+
+        private static IEnumerator routine;
+        private static string name;
+        private static double started;
+        private static StringBuilder report;
+        private static string directory;
+        private static bool failed;
+        private static CancellationTokenSource cancellation;
+        private static readonly List<string> viewJson=new List<string>();
+        private static int savedVSync;
+        private static int savedTargetFrameRate;
+
+        /// <summary>要求(例: "mesh-bench-1m"、"mesh-bench-1m-base")の解析。三角形数と基準か。</summary>
+        public static bool TryParse(string request,out int triangles,out bool baseline){
+            triangles=0;baseline=false;
+            request=(request??string.Empty).Trim().ToLowerInvariant();
+            if(!request.StartsWith("mesh-bench-",StringComparison.Ordinal)){return false;}
+            string rest=request.Substring("mesh-bench-".Length);
+            if(rest.EndsWith("-base",StringComparison.Ordinal)){baseline=true;rest=rest.Substring(0,rest.Length-"-base".Length);}
+            switch(rest){
+                case "100k":triangles=100000;return true;
+                case "300k":triangles=300000;return true;
+                case "1m":triangles=1000000;return true;
+                case "3m":triangles=3000000;return true;
+                case "10m":triangles=10000000;return true;
+                default:return false;
+            }
+        }
+
+        public static string Start(string request){
+            request=(request??string.Empty).Trim().ToLowerInvariant();
+            if(!TryParse(request,out int triangles,out _)){return "unknown mesh bench request: "+request+" (mesh-bench-100k|300k|1m|3m|10m[-base])";}
+            if(EditorApplication.isPlayingOrWillChangePlaymode){return "Play Mode 中は始められません。";}
+            for(int i=0;i<UnityEngine.SceneManagement.SceneManager.sceneCount;i++){
+                UnityEngine.SceneManagement.Scene loaded=UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
+                if(loaded.isDirty){return "保存していない Scene があります: "+loaded.name;}
+            }
+            if(triangles>=10000000){Debug.LogWarning("mesh-bench-10m: 変換に約 8 GB のメモリが要ります(移植元の記録)。");}
+            BuildScene();
+            EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Single);
+            Directory.CreateDirectory(Results+"/"+request);
+            File.WriteAllText(Results+"/"+request+"/result.txt","RUNNING\n");
+            SessionState.SetString(RequestKey,request);
+            EditorApplication.playModeStateChanged-=OnPlayModeStateChanged;
+            EditorApplication.playModeStateChanged+=OnPlayModeStateChanged;
+            EditorApplication.EnterPlaymode();
+            return "started "+request+"; read "+Results+"/"+request+"/result.txt (Editor を前面にしてください)";
+        }
+
+        /// <summary>計測台の Scene(camera と太陽だけ)。物体は Play の開始後に routine が作る。VG の URP 資産が当たるよう、比較デモと同じフォルダーに置く。</summary>
+        public static void BuildScene(){
+            ScaleComparisonPipeline.Ensure();
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+            var cameraObject=new GameObject("Mesh Bench Camera"){tag="MainCamera"};
+            Camera camera=cameraObject.AddComponent<Camera>();
+            camera.fieldOfView=50;camera.nearClipPlane=0.01f;camera.farClipPlane=100;
+            camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=new Color(0.005f,0.005f,0.012f,1);
+            camera.allowHDR=false;camera.allowMSAA=false;
+            cameraObject.transform.position=new Vector3(0,0,-3.2f);
+            GameObject sun=PrecisionSceneKit.AddSun();
+            // 太陽の光はカメラの側から物体へ向かう(カメラが向く半球を照らす)。向きが逆だと、見える半球が暗く、描かれていても判定できない。
+            sun.transform.rotation=Quaternion.LookRotation(new Vector3(0.3f,-0.35f,0.88f).normalized,Vector3.up);
+            RenderSettings.ambientLight=new Color(0.2f,0.2f,0.24f);
+            Directory.CreateDirectory(PrecisionSceneKit.Root);
+            if(!EditorSceneManager.SaveScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene(),ScenePath)){
+                throw new IOException("Could not save scene: "+ScenePath);
+            }
+        }
+
+        private static void OnPlayModeStateChanged(PlayModeStateChange change){
+            if(change==PlayModeStateChange.EnteredPlayMode){Resume();}
+        }
+
+        [InitializeOnLoadMethod]
+        private static void Resume(){
+            string request=SessionState.GetString(RequestKey,string.Empty);
+            if(string.IsNullOrEmpty(request)||!EditorApplication.isPlayingOrWillChangePlaymode||routine!=null){return;}
+            if(!TryParse(request,out int triangles,out bool baseline)){return;}
+            name=request;
+            directory=Results+"/"+request;
+            Directory.CreateDirectory(directory);
+            report=new StringBuilder();
+            viewJson.Clear();
+            failed=false;
+            started=EditorApplication.timeSinceStartup;
+            cancellation=new CancellationTokenSource();
+            routine=Flatten(Run(triangles,baseline));
+            EditorApplication.update+=Tick;
+        }
+
+        // `yield return` した IEnumerator を最後まで進めてから続ける(Tick は最上位の MoveNext しか呼ばないため)。
+        private static IEnumerator Flatten(IEnumerator root){
+            var stack=new Stack<IEnumerator>();
+            stack.Push(root);
+            while(stack.Count>0){
+                IEnumerator top=stack.Peek();
+                if(!top.MoveNext()){stack.Pop();continue;}
+                if(top.Current is IEnumerator inner){stack.Push(inner);continue;}
+                yield return null;
+            }
+        }
+
+        private static void Tick(){
+            try{
+                if(EditorApplication.timeSinceStartup-started>TimeoutSeconds){throw new TimeoutException("mesh bench timeout");}
+                if(!routine.MoveNext()){Finish(null);}
+            }catch(Exception error){
+                Finish(error);
+            }
+        }
+
+        private static void Finish(Exception error){
+            EditorApplication.update-=Tick;
+            EditorApplication.playModeStateChanged-=OnPlayModeStateChanged;
+            routine=null;
+            cancellation?.Cancel();cancellation=null;
+            SessionState.EraseString(RequestKey);
+            QualitySettings.vSyncCount=savedVSync;Application.targetFrameRate=savedTargetFrameRate;
+            VirtualGeometryDiagnostics.Enabled=false;
+            if(error!=null){failed=true;Line("EXCEPTION",error.ToString().Replace("\n"," | "));}
+            Line("UTC",DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture));
+            Line("GPU",SystemInfo.graphicsDeviceName+" "+SystemInfo.graphicsDeviceType);
+            Line("RESULT",failed?"FAILED":"PASSED");
+            File.WriteAllText(directory+"/result.txt",report.ToString());
+            var json=new StringBuilder();
+            json.Append("{\n  \"run\": \"").Append(name).Append("\",\n  \"utc\": \"").Append(DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture))
+                .Append("\",\n  \"gpu\": \"").Append(SystemInfo.graphicsDeviceName).Append(' ').Append(SystemInfo.graphicsDeviceType)
+                .Append("\",\n  \"result\": \"").Append(failed?"FAILED":"PASSED").Append("\",\n  \"views\": [\n    ").Append(string.Join(",\n    ",viewJson)).Append("\n  ]\n}\n");
+            File.WriteAllText(directory+"/result.json",json.ToString());
+            EditorApplication.isPlaying=false;
+        }
+
+        private static void Line(string key,string value){report.Append(key).Append('=').Append(value).Append('\n');}
+
+        private static void Check(string label,bool condition,string detail){
+            Line("CHECK "+label,(condition?"ok":"FAIL")+" "+detail);
+            if(!condition){failed=true;}
+        }
+
+        private static string F(double value,string format="0.000"){return double.IsNaN(value)?"null":value.ToString(format,CultureInfo.InvariantCulture);}
+
+        private static IEnumerator WaitFrames(int frames){
+            int until=Time.frameCount+frames;
+            while(Time.frameCount<until){yield return null;}
+        }
+
+        private struct ViewSpec{public string Name;public float Distance;}
+
+        private static IEnumerator Run(int targetTriangles,bool baseline){
+            savedVSync=QualitySettings.vSyncCount;savedTargetFrameRate=Application.targetFrameRate;
+            QualitySettings.vSyncCount=0;Application.targetFrameRate=-1;
+            Line("MODE",baseline?"baseline (MeshRenderer)":"virtual geometry (built mesh)");
+            Line("TARGET_TRIANGLES",targetTriangles.ToString(CultureInfo.InvariantCulture));
+
+            Mesh mesh=MeshBenchGeometry.Create(targetTriangles);
+            int triangles=MeshBenchGeometry.TriangleCount(mesh);
+            Line("MESH_TRIANGLES",triangles.ToString(CultureInfo.InvariantCulture));
+            Line("MESH_VERTICES",mesh.vertexCount.ToString(CultureInfo.InvariantCulture));
+
+            var owner=new GameObject("Mesh Bench Object");
+            owner.AddComponent<MeshFilter>().sharedMesh=mesh;
+            var meshRenderer=owner.AddComponent<MeshRenderer>();
+            meshRenderer.shadowCastingMode=ShadowCastingMode.Off;meshRenderer.receiveShadows=false;
+            var material=new Material(Shader.Find("Universal Render Pipeline/Lit")){name="Mesh Bench Lit"};
+            material.SetColor("_BaseColor",new Color(0.72f,0.7f,0.66f,1));material.SetFloat("_Smoothness",0.15f);material.SetFloat("_Cull",0);
+            meshRenderer.sharedMaterial=material;
+
+            VirtualGeometryRenderer renderer=null;
+            if(!baseline){
+                // 変換は Unity の API を使わないので別 thread で進める(Editor を止めない)。入力の取り出しと asset の組み立てだけ main thread。
+                var settings=new VirtualGeometryBuildSettings();
+                VirtualGeometryMeshInput input=VirtualGeometryMeshInput.FromMesh(mesh);
+                double convertStarted=EditorApplication.timeSinceStartup;
+                CancellationToken token=cancellation.Token;
+                Task<VirtualGeometryBuildOutput> convert=Task.Run(()=>VirtualGeometryBuilder.Build(input,settings,token),token);
+                while(!convert.IsCompleted){yield return null;}
+                if(convert.IsFaulted){throw convert.Exception.GetBaseException();}
+                double convertSeconds=EditorApplication.timeSinceStartup-convertStarted;
+                VirtualGeometryBuildOutput output=convert.Result;
+                double assembleStarted=EditorApplication.timeSinceStartup;
+                VirtualGeometryAssetBuild.Result built=VirtualGeometryAssetBuild.Build(mesh,output,settings,string.Empty);
+                Line("CONVERT_SECONDS",F(convertSeconds,"0.0"));
+                Line("ASSEMBLE_SECONDS",F(EditorApplication.timeSinceStartup-assembleStarted,"0.0"));
+                Line("CLUSTERS",built.Asset.ClusterCount.ToString(CultureInfo.InvariantCulture));
+                Line("LEAF_TRIANGLES",built.Asset.LeafTriangleCount.ToString(CultureInfo.InvariantCulture));
+                Line("LEVELS",built.Asset.LevelCount.ToString(CultureInfo.InvariantCulture));
+                Line("PAGES",built.Asset.StreamingPageCount.ToString(CultureInfo.InvariantCulture));
+                Line("GEOMETRY_BYTES",built.Asset.GeometryBytes.ToString(CultureInfo.InvariantCulture));
+                renderer=owner.AddComponent<VirtualGeometryRenderer>();
+                renderer.SetMeshAsset(built.Asset);
+            }
+
+            Camera camera=Camera.main;
+            Check("camera exists",camera!=null,"");
+            VirtualGeometryDiagnostics.Enabled=true;
+            var views=new[]{new ViewSpec{Name="far",Distance=3.2f},new ViewSpec{Name="mid",Distance=1.6f},new ViewSpec{Name="near",Distance=1.25f}};
+            yield return WaitFrames(30);
+            foreach(ViewSpec view in views){
+                camera.transform.position=new Vector3(0,0,-view.Distance);
+                camera.transform.rotation=Quaternion.identity;
+                // 準備ができる(root が常駐し、streaming の要求が空になる)まで待つ。
+                int quiet=0;double waitUntil=EditorApplication.timeSinceStartup+90;
+                while(quiet<30&&EditorApplication.timeSinceStartup<waitUntil){
+                    bool idle=true;
+                    if(renderer!=null){
+                        VirtualGeometryStreamingStatistics streaming=renderer.StreamingStatistics;
+                        idle=renderer.IsStreamingRootReady&&(streaming==null||streaming.Queued+streaming.Loading+streaming.Uploading==0);
+                    }
+                    quiet=idle?quiet+1:0;
+                    yield return null;
+                }
+                Check(view.Name+": settled",quiet>=30,"quietFrames="+quiet);
+                yield return WaitFrames(10);
+
+                // 描かれていることの証拠(背景だけの画像を合格にしない)。
+                Texture2D image=PrecisionCapture.Capture(camera,640,360);
+                Color32[] pixels=image.GetPixels32();
+                PrecisionSceneChecks.ImageCounts counts=PrecisionSceneChecks.Count(pixels);
+                // 背景(0.005、0.005、0.012)は max が 3 以下。それより明るい画素を「物体が描かれている」とみなす。
+                int objectPixels=0;
+                foreach(Color32 pixel in pixels){if(Math.Max(pixel.r,Math.Max(pixel.g,pixel.b))>12){objectPixels++;}}
+                File.WriteAllBytes(directory+"/"+view.Name+".png",image.EncodeToPNG());
+                UnityEngine.Object.DestroyImmediate(image);
+                Check(view.Name+": the object is drawn",objectPixels>counts.Total/20,"nonBackgroundPixels="+objectPixels+"/"+counts.Total);
+
+                // 計測。
+                var frameMs=new List<double>(MeasureFrames);var cpuMs=new List<double>(MeasureFrames);var gpuMs=new List<double>(MeasureFrames);
+                var hzbMs=new List<double>(MeasureFrames);var selectMs=new List<double>(MeasureFrames);var drawMs=new List<double>(MeasureFrames);
+                var timings=new FrameTiming[1];
+                int frames=0;
+                while(frames<MeasureFrames){
+                    yield return null;
+                    frameMs.Add(Time.unscaledDeltaTime*1000.0);
+                    FrameTimingManager.CaptureFrameTimings();
+                    if(FrameTimingManager.GetLatestTimings(1,timings)>0){
+                        if(timings[0].cpuFrameTime>0){cpuMs.Add(timings[0].cpuFrameTime);}
+                        if(timings[0].gpuFrameTime>0){gpuMs.Add(timings[0].gpuFrameTime);}
+                    }
+                    AddFinite(hzbMs,VirtualGeometryDiagnostics.HzbGpuMilliseconds);
+                    AddFinite(selectMs,VirtualGeometryDiagnostics.SelectGpuMilliseconds);
+                    AddFinite(drawMs,VirtualGeometryDiagnostics.DrawGpuMilliseconds);
+                    frames++;
+                }
+                var entry=new StringBuilder();
+                entry.Append("{\"view\":\"").Append(view.Name).Append("\",\"distance\":").Append(F(view.Distance,"0.00"))
+                    .Append(",\"nonBackgroundPixels\":").Append(objectPixels).Append(",\"totalPixels\":").Append(counts.Total)
+                    .Append(",\"frameMs\":").Append(Stats(frameMs)).Append(",\"cpuFrameMs\":").Append(Stats(cpuMs)).Append(",\"gpuFrameMs\":").Append(Stats(gpuMs))
+                    .Append(",\"vgHzbGpuMs\":").Append(Stats(hzbMs)).Append(",\"vgSelectGpuMs\":").Append(Stats(selectMs)).Append(",\"vgDrawGpuMs\":").Append(Stats(drawMs));
+                if(renderer!=null){
+                    VirtualGeometryInstanceMetrics metrics=renderer.ReadMetricsForDiagnostics(camera);
+                    entry.Append(",\"drawnTriangles\":").Append(metrics.DrawnTriangles).Append(",\"selectedClusters\":").Append(metrics.SelectedClusters)
+                        .Append(",\"visibleClusters\":").Append(metrics.VisibleClusters).Append(",\"drawCalls\":").Append(metrics.DrawCalls)
+                        .Append(",\"gpuGeometryBytes\":").Append(metrics.GpuGeometryBytes);
+                    Check(view.Name+": clusters are selected and drawn",metrics.VisibleClusters>0&&metrics.DrawnTriangles>0,"visibleClusters="+metrics.VisibleClusters+" drawnTriangles="+metrics.DrawnTriangles);
+                    Line("VIEW "+view.Name,"drawnTriangles="+metrics.DrawnTriangles+" visibleClusters="+metrics.VisibleClusters+" selectedClusters="+metrics.SelectedClusters);
+                }
+                entry.Append('}');
+                viewJson.Add(entry.ToString());
+                Line("VIEW "+view.Name+" frameMs",Median(frameMs).ToString("0.000",CultureInfo.InvariantCulture)+" gpuFrameMs="+F(Median(gpuMs))+" select="+F(Median(selectMs))+" draw="+F(Median(drawMs))+" hzb="+F(Median(hzbMs)));
+            }
+            UnityEngine.Object.Destroy(owner);
+        }
+
+        private static void AddFinite(List<double> list,double value){if(!double.IsNaN(value)&&!double.IsInfinity(value)){list.Add(value);}}
+
+        private static double Median(List<double> values){
+            if(values.Count==0){return double.NaN;}
+            var sorted=new List<double>(values);sorted.Sort();
+            return sorted[sorted.Count/2];
+        }
+
+        private static string Stats(List<double> values){
+            if(values.Count==0){return "{\"count\":0}";}
+            var sorted=new List<double>(values);sorted.Sort();
+            double sum=0;foreach(double value in sorted){sum+=value;}
+            return "{\"count\":"+sorted.Count+",\"p50\":"+F(sorted[sorted.Count/2])+",\"p95\":"+F(sorted[Math.Min(sorted.Count-1,(int)(sorted.Count*0.95))])+",\"mean\":"+F(sum/sorted.Count)+"}";
+        }
+    }
+}
