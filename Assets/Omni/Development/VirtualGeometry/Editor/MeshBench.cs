@@ -50,6 +50,7 @@ namespace VirtualGeometry.Omni.Editor{
             if(!request.StartsWith("mesh-bench-",StringComparison.Ordinal)){return false;}
             string rest=request.Substring("mesh-bench-".Length);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-grid[0-9]+$",string.Empty);
+            if(rest.EndsWith("-notop",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-notop".Length);}
             if(rest.EndsWith("-wall",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-wall".Length);}
             if(rest.EndsWith("-noocc",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-noocc".Length);}
             if(rest.EndsWith("-base",StringComparison.Ordinal)){baseline=true;rest=rest.Substring(0,rest.Length-"-base".Length);}
@@ -260,6 +261,7 @@ namespace VirtualGeometry.Omni.Editor{
                 if(name.Contains("-proxyshadow")){renderer.UseVirtualShadows=false;}
                 // "-noocc": 遮蔽カリングを切る(2 パスの遮蔽との比較用)。
                 if(name.Contains("-noocc")){renderer.SetCullingSettings(true,false);}
+                VirtualGeometryDiagnostics.DisableTopLevelRefine=name.Contains("-notop");
                 renderer.SetMeshAsset(built.Asset);
             }
 

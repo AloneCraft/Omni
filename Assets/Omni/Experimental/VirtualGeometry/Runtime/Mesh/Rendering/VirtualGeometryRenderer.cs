@@ -272,6 +272,11 @@ namespace VirtualizedGeometry{
         /// <summary>groupのindexを段の昇順に並べたbuffer(階層選択が段ごとの範囲を処理する)と、各段の先頭の位置。</summary>
         public GraphicsBuffer LevelNodeBuffer{get;private set;}
         public int[] LevelStarts{get;private set;}
+        /// <summary>LevelStarts と同じ値の buffer(最粗の段を 1 つの thread group で続けて処理する kernel が読む)。</summary>
+        public GraphicsBuffer LevelStartBuffer{get;private set;}
+        /// <summary>この段より粗い段(MaximumLevel まで)は、どれも group が <see cref="TopLevelThreads"/> 以下。1 以上。該当が無ければ MaximumLevel+1。</summary>
+        public int TopMinimumLevel{get;private set;}
+        public const int TopLevelThreads=256;
         public GraphicsBuffer MaterialRangeBuffer{get;private set;}
         public GraphicsBuffer PageResidencyBuffer{get;private set;}
         /// <summary>階層を持たない page の、固定の描画引数(階層を持つ page の引数は batch が持つ)。</summary>
@@ -341,6 +346,11 @@ namespace VirtualizedGeometry{
         private void CreateLevelBuffer(VirtualGeometryHierarchyNode[] nodes){
             uint[] sorted=VirtualGeometryHierarchy.SortByLevel(nodes,out int[] starts);
             this.LevelStarts=starts;
+            var startValues=new uint[starts.Length];for(int i=0;i<starts.Length;i++){startValues[i]=(uint)starts[i];}
+            this.LevelStartBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,startValues.Length,4);this.LevelStartBuffer.SetData(startValues);
+            int top=starts.Length-1;
+            while(top-1>=1&&starts[top]-starts[top-1]<=TopLevelThreads){top--;}
+            this.TopMinimumLevel=Math.Max(1,top);
             this.LevelNodeBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,Math.Max(1,sorted.Length),4);
             this.LevelNodeBuffer.SetData(sorted.Length>0?sorted:new uint[1]);
         }
@@ -439,7 +449,7 @@ namespace VirtualizedGeometry{
             this.VertexBuffer?.Dispose();this.VertexBuffer=null;
             this.IndexBuffer?.Dispose();this.IndexBuffer=null;
             this.LegacyDebugBuffer?.Dispose();this.LegacyDebugBuffer=null;this.ClusterBuffer?.Dispose();this.ClusterBuffer=null;
-            this.NodeBuffer?.Dispose();this.NodeBuffer=null;this.GroupLinkBuffer?.Dispose();this.GroupLinkBuffer=null;this.LevelNodeBuffer?.Dispose();this.LevelNodeBuffer=null;
+            this.NodeBuffer?.Dispose();this.NodeBuffer=null;this.GroupLinkBuffer?.Dispose();this.GroupLinkBuffer=null;this.LevelNodeBuffer?.Dispose();this.LevelNodeBuffer=null;this.LevelStartBuffer?.Dispose();this.LevelStartBuffer=null;
             this.MaterialRangeBuffer?.Dispose();this.MaterialRangeBuffer=null;
             this.PageResidencyBuffer?.Dispose();this.PageResidencyBuffer=null;
             foreach(var batch in this.batches){batch.Dispose();}this.batches.Clear();

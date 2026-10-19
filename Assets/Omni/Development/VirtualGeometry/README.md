@@ -129,6 +129,8 @@ batchmode の確認は、Editor が落ち着く(20 秒、コンパイルも impo
   - 以前の HZB は 2 の冪の余白を最遠で埋めていたため、画面の端にかかる cluster はいつまでも遮蔽されなかった（壁の後ろでも far で 289 / 750 cluster が残った）。余白を最も手前にして直した。
 - 複数 instance のまとめ（2026-10-20）: `mesh-bench-100k-smooth-grid<N>`（同じ asset を N 個、格子に並べる。1 視点＋近接）。RenderGraph の記録（`VG.RecordRenderGraph`、中央値）は、まとめる前の 16 個 2.2 ms、64 個 5.5 ms に対し、まとめた後は 64 個 0.7 ms、256 個 2.0〜2.4 ms、1024 個 8.3 ms（1 個 0.25〜0.3 ms）。`OnCameraPreCull` は 256 個 1.2〜1.4 ms、1024 個 5.7 ms で、instance の数に比例する(1 個あたり約 5 µs。残りの部分)。GPU は選択が 1 個 0.3 ms、256 個 0.85 ms。1 視点で全 instance が視錐台に入るとは限らない（Game View の縦横比が撮影と違うと端の列が外れる。256 個で 224、1024 個で 832 が描かれた）。画像は、まとめる前と画素が 1 つも違わない（1M の far・mid・near）。
   - 診断の読み戻しで共有 Editor が落ちたことがある（1024 個で、instance ごとに可視 index の buffer 全体を読み戻した）。診断は全 slot を 1 回で読む `DiagnosticBatchTotals` を使う。
+- R6（visibility buffer）・R7（ソフトウェアラスタ）の要否の測定（2026-10-20）: 300 万三角形（滑らか）で、描く三角形は far 13.8 万・mid 2.0 万・near 1.2 万。pass ごとの GPU 時間は、描画 0.1〜0.4 ms に対し、階層選択 0.6〜1.8 ms（GPU のクロック状態で全体が 3 倍ほど動くが、比は変わらない）、2 パス目の HZB+判定 0.3〜0.8 ms。計画の条件（小三角形がラスタ時間を支配する場合だけ R7 を入れる）を満たさないので、R6・R7 は入れない。支配項は階層選択なので、そちらを詰める。
+- 最粗の側の段（段ごとに group が 256 以下）を 1 つの thread group で続けて処理する kernel（`RefineTopLevels`）を足した（`-notop` で従来の段ごとの dispatch に戻せる）。100 万三角形で、同じ session の交互の計測 6 組の平均で、階層選択が 0.446 → 0.365 ms（-18%）。描いた三角形・選択した cluster は同一。
 - 頂点の圧縮（R2、2026-10-20）: GPU の頂点 buffer を 32B から 20B（-37.5%）にした。100 万三角形の 3 視点と影の視点で、圧縮前との差は最大 1/255（2 を超える画素 0）。実行時生成 cluster（地形）は 32B のまま（`_VGVertexFormat` で切り替える）で、`precision-check:plane` も通る。
 - 影（R5、2026-10-20）: 主光源の影を VG 自身の cluster で落とす。`mesh-bench-1m-smooth-shadow`（VG の影）と `-proxyshadow`（以前の Proxy の影）を比べる。影の選択は `_VGStreaming` を有効のまま要求の枠だけ 0 にする（0 にすると index に page の offset が足されず、遠い頂点を引いて何も描かれなかった）。
 - 10M は、計測時にメモリが約 98% で変換に約 8 GB が要るため実行していない。

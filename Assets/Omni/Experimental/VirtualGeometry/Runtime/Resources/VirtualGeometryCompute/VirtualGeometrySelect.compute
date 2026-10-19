@@ -1,5 +1,6 @@
 #pragma kernel Reset
 #pragma kernel RefineGroups
+#pragma kernel RefineTopLevels
 #pragma kernel SelectClusters
 #pragma kernel ScanRows
 #pragma kernel AssignOutputs
@@ -275,16 +276,10 @@ bool ConsumersRefined(uint stateBase,VGNode node)
     return true;
 }
 
-// x が段の中の group、y が instance の slot。
-[numthreads(64,1,1)]
-void RefineGroups(uint3 id:SV_DispatchThreadID)
+// 1 つの group(node)の細分化の可否を決める。LoadInstance で instance の値を入れた後に呼ぶ。
+void RefineNode(uint slot,uint nodeIndex)
 {
-    // この段のgroupだけを処理する(段ごとの範囲は CPU が決める)。
-    if(id.x >= _VGLevelCount) { return; }
-    uint slot=id.y;
-    if((LoadInstance(slot) & VG_FLAG_ACTIVE) == 0) { return; }
     uint stateBase=slot*_VGNodeCount;
-    uint nodeIndex=_VGLevelNodes[_VGLevelStart+id.x];
     VGNode node=_VGNodes[nodeIndex];
     if(node.MaterialSlot >= _VGMaterialCount) { return; }
     VGMaterialRange range=_VGMaterialRanges[node.MaterialSlot];
@@ -310,6 +305,37 @@ void RefineGroups(uint3 id:SV_DispatchThreadID)
     if(wantsRefinement && inputsResident)
     {
         InterlockedOr(_VGRefinementState[stateBase+nodeIndex],VG_REFINED_NOW);
+    }
+}
+
+// x が段の中の group、y が instance の slot。
+[numthreads(64,1,1)]
+void RefineGroups(uint3 id:SV_DispatchThreadID)
+{
+    // この段のgroupだけを処理する(段ごとの範囲は CPU が決める)。
+    if(id.x >= _VGLevelCount) { return; }
+    uint slot=id.y;
+    if((LoadInstance(slot) & VG_FLAG_ACTIVE) == 0) { return; }
+    RefineNode(slot,_VGLevelNodes[_VGLevelStart+id.x]);
+}
+
+// 最粗の側の段は group が少ない(段ごとに 256 以下)ので、1 つの thread group が instance 1 つの分の段を続けて処理する。
+// 段ごとに dispatch を分けると、段数ぶんの起動と同期が掛かる。group 内の同期で、上の段の結果を下の段が読める。y が instance の slot。
+StructuredBuffer<uint> _VGLevelStarts;
+uint _VGTopMinLevel;
+uint _VGTopMaxLevel;
+[numthreads(256,1,1)]
+void RefineTopLevels(uint3 thread:SV_GroupThreadID,uint3 groupId:SV_GroupID)
+{
+    uint slot=groupId.y;
+    // group 全体で同じ値になる(同期の前に一部の thread だけが戻らない)。
+    if((LoadInstance(slot) & VG_FLAG_ACTIVE) == 0) { return; }
+    for(int level=(int)_VGTopMaxLevel;level>=(int)_VGTopMinLevel;level--)
+    {
+        uint levelStart=_VGLevelStarts[level];
+        uint levelCount=_VGLevelStarts[level+1]-levelStart;
+        if(thread.x < levelCount) { RefineNode(slot,_VGLevelNodes[levelStart+thread.x]); }
+        AllMemoryBarrierWithGroupSync();
     }
 }
 

@@ -21,6 +21,8 @@ namespace VirtualizedGeometry{
         public static string LastShadowSkipReason="";
         /// <summary>影の描画 pass(raster)が実行された回数と、描いた draw の数(診断)。</summary>
         public static int ShadowBatchesExecuted,ShadowDrawsExecuted;
+        /// <summary>計測用: 最粗の段をまとめて処理する kernel を使わず、段ごとの dispatch にする(前後の比較)。</summary>
+        public static bool DisableTopLevelRefine;
         public static bool Enabled{get=>enabled;set{enabled=value;if(hzb!=null){hzb.enableRecording=value;}if(select!=null){select.enableRecording=value;}if(selectReset!=null){selectReset.enableRecording=value;}if(draw!=null){draw.enableRecording=value;}if(hzbDeferred!=null){hzbDeferred.enableRecording=value;}if(selectDeferred!=null){selectDeferred.enableRecording=value;}if(drawDeferred!=null){drawDeferred.enableRecording=value;}}}
         /// <summary>HZB生成・cull・描画のpassごとのGPU時間(ms)。未取得はNaN。passが複数ある描画では直近の値。</summary>
         public static double HzbGpuMilliseconds=>PassGpu(hzb);
