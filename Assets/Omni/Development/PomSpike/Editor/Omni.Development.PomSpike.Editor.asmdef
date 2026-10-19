@@ -5,6 +5,7 @@
         "Omni.Development.PomSpike.Runtime",
         "Radial.Runtime",
         "Omni.BatchRendering.Runtime",
+        "Omni.Editor",
         "Unity.RenderPipelines.Universal.Runtime"
     ],
     "includePlatforms": [

@@ -60,6 +60,19 @@ namespace PomSpike.Editor
             Start();
         }
 
+        const string BrgKey = "PomSpike.BrgFollow";
+
+        /// <summary>Scene BRG が Material 変更に追従するかを経路ごとに測ります(PomSpikeBrgFollow)。</summary>
+        public static void RunBrgFollowCommandLine()
+        {
+            s_Quit = true;
+            SessionState.SetBool(QuitKey, true);
+            SessionState.SetBool(VideoKey, false);
+            SessionState.SetBool(LoadKey, false);
+            SessionState.SetBool(BrgKey, true);
+            Start();
+        }
+
         const string LoadKey = "PomSpike.Load";
         const string RebuiltKey = "PomSpike.Rebuilt";
 
@@ -108,7 +121,9 @@ namespace PomSpike.Editor
             Directory.CreateDirectory(s_OutDir);
             s_Report = new StringBuilder();
             s_Csv = new StringBuilder("radial,view,seamZ,mode,band,source,n,colorMean,colorOver32Pct,distMeanMm,distP99Mm,distMaxMm,hitMeanMm,hitP99Mm,hitMaxMm,depthRawMax,holesDebug,holesColor\n");
-            s_Routine = SessionState.GetBool(LoadKey, false) ? RunLoad() : SessionState.GetBool(VideoKey, false) ? RunVideo() : Run();
+            s_Routine = SessionState.GetBool(BrgKey, false)
+                ? PomSpikeBrgFollow.Run(Log, c => Render(c, false, new Color(0.03f, 0.04f, 0.08f, 1)).color)
+                : SessionState.GetBool(LoadKey, false) ? RunLoad() : SessionState.GetBool(VideoKey, false) ? RunVideo() : Run();
             EditorApplication.update += Tick;
         }
 
