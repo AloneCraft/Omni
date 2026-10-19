@@ -326,6 +326,7 @@ namespace VirtualizedGeometry{
                             item.Material=drawMaterial;item.Pass=drawPass;item.Lighting=lighting;
                             item.Debug=debugHandle;
                             item.Vertices=vertices;item.Indices=drawIndices;item.Arguments=arguments;
+                            item.Compressed=true;item.VertexMinimum=page.VertexMinimum;item.VertexExtent=page.VertexExtent;
                             item.ObjectToWorld=objectToWorld;item.InvertCulling=objectToWorld.determinant<0;
                             int row=slot*page.MaterialCount+materialSlot;
                             item.ArgumentsOffset=row*4*sizeof(uint);
@@ -334,6 +335,7 @@ namespace VirtualizedGeometry{
                                 DrawData later=this.AcquireDeferredDraw();
                                 later.Owner=item.Owner;later.Page=item.Page;later.Selection=item.Selection;later.Properties=item.Properties;later.Material=item.Material;later.Pass=item.Pass;later.Lighting=item.Lighting;
                                 later.Debug=item.Debug;later.Vertices=item.Vertices;later.Indices=item.Indices;later.Arguments=item.Arguments;later.ObjectToWorld=item.ObjectToWorld;later.InvertCulling=item.InvertCulling;
+                                later.Compressed=item.Compressed;later.VertexMinimum=item.VertexMinimum;later.VertexExtent=item.VertexExtent;
                                 later.ArgumentsOffset=(batch.RowCount+row)*4*sizeof(uint);
                             }
                         }

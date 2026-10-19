@@ -254,7 +254,14 @@ namespace VirtualizedGeometry{
     }
 
     internal sealed partial class VirtualGeometryGpuPage:IDisposable{
+        /// <summary>頂点(<see cref="VirtualGeometryCompressedVertex"/>、20 byte)。位置は VertexMinimum・VertexExtent の範囲の中で量子化している。</summary>
         public GraphicsBuffer VertexBuffer{get;private set;}
+        public Vector3 VertexMinimum{get;private set;}
+        public Vector3 VertexExtent{get;private set;}
+        private void SetVertexRange(Bounds bounds){
+            VirtualGeometryVertexCompression.GetPositionRange(bounds,out Vector3 minimum,out Vector3 extent);
+            this.VertexMinimum=minimum;this.VertexExtent=extent;
+        }
         public GraphicsBuffer IndexBuffer{get;private set;}
         public GraphicsBuffer ClusterBuffer{get;private set;}public GraphicsBuffer LegacyDebugBuffer{get;private set;}
         public GraphicsBuffer NodeBuffer{get;private set;}
@@ -293,11 +300,14 @@ namespace VirtualizedGeometry{
             try{
                 result.MaterialCount=page.MaterialCount;
                 result.NodeCount=page.Nodes.Length;result.NodeLevels=ReadLevels(page.Nodes);
-                result.VertexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,page.Vertices.Length,VirtualGeometryPackedVertex.Stride);
+                result.SetVertexRange(page.Bounds);
+                result.VertexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,page.Vertices.Length,VirtualGeometryCompressedVertex.Stride);
                 result.IndexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,page.Indices.Length,sizeof(uint));
                 result.ClusterBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,page.Clusters.Length,VirtualGeometryCluster.Stride);
                 result.ArgumentsBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Raw|GraphicsBuffer.Target.IndirectArguments,Mathf.Max(1,page.MaterialCount*4),sizeof(uint));
-                result.VertexBuffer.SetData(page.Vertices);
+                var compressed=new VirtualGeometryCompressedVertex[page.Vertices.Length];
+                VirtualGeometryVertexCompression.Encode(page.Vertices,0,page.Vertices.Length,result.VertexMinimum,result.VertexExtent,compressed);
+                result.VertexBuffer.SetData(compressed);
                 result.IndexBuffer.SetData(page.Indices);
                 result.ClusterBuffer.SetData(page.Clusters);
                 if(page.Nodes.Length>0){

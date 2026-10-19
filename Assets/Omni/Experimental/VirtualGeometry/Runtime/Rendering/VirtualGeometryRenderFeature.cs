@@ -116,10 +116,28 @@ namespace VirtualizedGeometry{
 
         protected override void Dispose(bool disposing){
             this.depthCopy?.Dispose();this.depthCopy=null;this.pass=null;this.prepass=null;this.shadowPass=null;
+            DrawPass.ReleaseDummyVertexBuffers();
         }
 
         private sealed partial class DrawPass:ScriptableRenderPass{
             private static readonly int VerticesId=Shader.PropertyToID("_VGVertices");
+            private static readonly int VerticesPackedId=Shader.PropertyToID("_VGVerticesPacked");
+            private static readonly int VertexFormatId=Shader.PropertyToID("_VGVertexFormat");
+            private static readonly int PositionMinId=Shader.PropertyToID("_VGPositionMin");
+            private static readonly int PositionExtentId=Shader.PropertyToID("_VGPositionExtent");
+            // 頂点の形式(0 = 実行時生成 cluster の 32 byte、1 = ビルド済み mesh の圧縮 20 byte)で使わない方の変数に結ぶ、1 要素の buffer。
+            private static GraphicsBuffer dummyFullVertices,dummyPackedVertices;
+            internal static void ReleaseDummyVertexBuffers(){
+                dummyFullVertices?.Dispose();dummyFullVertices=null;dummyPackedVertices?.Dispose();dummyPackedVertices=null;
+            }
+            private static void SetVertexProperties(MaterialPropertyBlock properties,GraphicsBuffer vertices,bool compressed,Vector4 minimum,Vector4 extent){
+                if(dummyFullVertices==null){dummyFullVertices=new GraphicsBuffer(GraphicsBuffer.Target.Structured,1,VirtualGeometryPackedVertex.Stride);}
+                if(dummyPackedVertices==null){dummyPackedVertices=new GraphicsBuffer(GraphicsBuffer.Target.Structured,1,VirtualGeometryCompressedVertex.Stride);}
+                properties.SetBuffer(VerticesId,compressed?dummyFullVertices:vertices);
+                properties.SetBuffer(VerticesPackedId,compressed?vertices:dummyPackedVertices);
+                properties.SetInt(VertexFormatId,compressed?1:0);
+                properties.SetVector(PositionMinId,minimum);properties.SetVector(PositionExtentId,extent);
+            }
             private static readonly int IndicesId=Shader.PropertyToID("_VGIndices");
             private static readonly int CameraPositionId=Shader.PropertyToID("_VGCameraPosition");
             private static readonly int NearPlaneId=Shader.PropertyToID("_VGNearPlane");
@@ -227,6 +245,8 @@ namespace VirtualizedGeometry{
                 public MaterialPropertyBlock Properties;
                 public PerObjectLighting Lighting;
                 public int ArgumentsOffset;
+                // ビルド済みmeshの頂点は圧縮して持つ(位置を VertexMinimum から VertexExtent の範囲で復元する)。実行時生成 cluster は 32 byte のまま。
+                public bool Compressed;public Vector4 VertexMinimum,VertexExtent;
             }
 
             /// <summary>
@@ -328,7 +348,8 @@ namespace VirtualizedGeometry{
 
             private DrawData AcquireDraw(){
                 if(this.drawCount==this.drawItems.Count){this.drawItems.Add(new DrawData());}
-                return this.drawItems[this.drawCount++];
+                DrawData item=this.drawItems[this.drawCount++];item.Compressed=false;
+                return item;
             }
             private DrawData AcquireDeferredDraw(){
                 if(this.deferredDrawCount==this.deferredDrawItems.Count){this.deferredDrawItems.Add(new DrawData());}
@@ -356,7 +377,7 @@ namespace VirtualizedGeometry{
 
             // properties: draw ごとに値が変わるbuffer類を毎回上書きする。applyShared: 光源・環境光・反射・巻き順など、同じ値の間は再設定が要らない値を今回設定するか。
             private static void ExecuteDraw(DrawData input,RasterGraphContext context,MaterialPropertyBlock properties,bool applyShared){
-                properties.SetBuffer(VerticesId,(GraphicsBuffer)input.Vertices);
+                SetVertexProperties(properties,(GraphicsBuffer)input.Vertices,input.Compressed,input.VertexMinimum,input.VertexExtent);
                 properties.SetBuffer(IndicesId,(GraphicsBuffer)input.Indices);
                 properties.SetBuffer("_VGDrawArguments",(GraphicsBuffer)input.Arguments);properties.SetInt("_VGDrawCommand",input.ArgumentsOffset/16);
                 if(applyShared){

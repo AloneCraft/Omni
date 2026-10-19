@@ -38,7 +38,8 @@ namespace VirtualizedGeometry{
                 result.MaterialCount=metadata.Roots.Length;
                 result.NodeCount=metadata.Nodes.Length;result.PageCount=metadata.Pages.Length;result.NodeLevels=ReadLevels(metadata.Nodes);
                 int slots=result.StreamingController.SlotCount;
-                result.VertexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*metadata.SlotVertices),32);
+                result.SetVertexRange(metadata.Bounds);
+                result.VertexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*metadata.SlotVertices),VirtualGeometryCompressedVertex.Stride);
                 result.IndexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*metadata.SlotIndices),4);
                 result.ClusterBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,metadata.Clusters.Length,48);result.ClusterBuffer.SetData(metadata.Clusters);
                 result.NodeBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,metadata.Nodes.Length,64);result.NodeBuffer.SetData(metadata.Nodes);
@@ -108,8 +109,12 @@ namespace VirtualizedGeometry{
 
         // pageは連続slotを使うため、先頭slotの位置からpageの頂点・添字が途切れずに並ぶ。
         public void UploadVertices(int slot,int offset,VirtualGeometryPackedVertex[] vertices,int sourceOffset,int count){
-            this.VertexBuffer.SetData(vertices,sourceOffset,checked(slot*this.streamMetadata.SlotVertices+offset),count);
+            // 頂点は GPU へ上げるときに圧縮する(元の 32 byte を 20 byte に)。
+            if(this.compressionScratch==null||this.compressionScratch.Length<count){this.compressionScratch=new VirtualGeometryCompressedVertex[Math.Max(count,1024)];}
+            VirtualGeometryVertexCompression.Encode(vertices,sourceOffset,count,this.VertexMinimum,this.VertexExtent,this.compressionScratch);
+            this.VertexBuffer.SetData(this.compressionScratch,0,checked(slot*this.streamMetadata.SlotVertices+offset),count);
         }
+        private VirtualGeometryCompressedVertex[] compressionScratch;
         public void UploadIndices(int slot,int offset,uint[] indices,int sourceOffset,int count){
             this.IndexBuffer.SetData(indices,sourceOffset,checked(slot*this.streamMetadata.SlotIndices+offset),count);
         }

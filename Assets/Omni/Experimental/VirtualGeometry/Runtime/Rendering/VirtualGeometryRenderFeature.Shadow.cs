@@ -14,6 +14,7 @@ namespace VirtualizedGeometry{
             private sealed class ShadowDrawData{
                 public Material Material;public int Pass;public BufferHandle Vertices,Indices,Arguments;public Matrix4x4 ObjectToWorld;public bool InvertCulling;public int ArgumentsOffset;
                 public object Owner;public VirtualGeometrySelectionBatch Selection;
+                public Vector4 VertexMinimum,VertexExtent;
             }
             private sealed class ShadowBatch{
                 public List<ShadowDrawData> Items;public int Start,End;public Matrix4x4 View,Projection,CameraView,CameraProjection;public Rect Viewport;public Vector4 Bias;public VisibleLight Light;
@@ -44,7 +45,7 @@ namespace VirtualizedGeometry{
                 MaterialPropertyBlock properties=context.renderGraphPool.GetTempMaterialPropertyBlock();
                 for(int i=input.Start;i<input.End;i++){
                     ShadowDrawData item=input.Items[i];
-                    properties.SetBuffer(VerticesId,(GraphicsBuffer)item.Vertices);
+                    SetVertexProperties(properties,(GraphicsBuffer)item.Vertices,true,item.VertexMinimum,item.VertexExtent);
                     properties.SetBuffer(IndicesId,(GraphicsBuffer)item.Indices);
                     properties.SetBuffer("_VGDrawArguments",(GraphicsBuffer)item.Arguments);properties.SetInt("_VGDrawCommand",item.ArgumentsOffset/16);
                     cmd.SetInvertCulling(item.InvertCulling);
@@ -151,6 +152,7 @@ namespace VirtualizedGeometry{
                                 ShadowDrawData draw=this.AcquireShadowDraw();
                                 draw.Material=material;draw.Pass=pass;draw.Owner=page;draw.Selection=batch;
                                 draw.Vertices=frame.ShadowVertices;draw.Indices=data.VisibleIndices;draw.Arguments=data.Arguments;
+                                draw.VertexMinimum=page.VertexMinimum;draw.VertexExtent=page.VertexExtent;
                                 draw.ObjectToWorld=objectToWorld;draw.InvertCulling=objectToWorld.determinant<0;
                                 draw.ArgumentsOffset=(slot*page.MaterialCount+materialSlot)*4*sizeof(uint);
                             }

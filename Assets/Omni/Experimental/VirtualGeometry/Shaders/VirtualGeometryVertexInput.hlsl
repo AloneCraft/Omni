@@ -11,6 +11,20 @@ struct VGPackedVertex
     float2 uv;
 };
 StructuredBuffer<VGPackedVertex> _VGVertices;
+// ビルド済みmeshの圧縮した頂点(VirtualGeometryCompressedVertex、20 byte)。位置は _VGPositionMin から _VGPositionExtent の範囲の中で 21 bit ずつ、法線は八面体 16 bit ずつ、UV は float。
+// _VGVertexFormat が 0 なら _VGVertices(実行時生成 cluster、32 byte)、1 なら _VGVerticesPacked を読む。使わない方には、描画側が 1 要素の buffer を結ぶ。
+struct VGCompressedVertex
+{
+    uint positionLow;
+    uint positionHigh;
+    uint normal;
+    uint uvX;
+    uint uvY;
+};
+StructuredBuffer<VGCompressedVertex> _VGVerticesPacked;
+float4 _VGPositionMin;
+float4 _VGPositionExtent;
+uint _VGVertexFormat;
 StructuredBuffer<uint> _VGIndices;
 
 struct VGVertexData
@@ -22,9 +36,34 @@ struct VGVertexData
     uint vertexId;
 };
 
+float3 VGDecodeOctahedral(uint packed)
+{
+    float2 e=float2(max((int)(packed<<16)>>16,-32767),max((int)packed>>16,-32767))/32767.0;
+    float3 n=float3(e.x,e.y,1.0-abs(e.x)-abs(e.y));
+    if(n.z<0.0)
+    {
+        n.xy=(1.0-abs(n.yx))*float2(n.x>=0.0 ? 1.0 : -1.0,n.y>=0.0 ? 1.0 : -1.0);
+    }
+    return normalize(n);
+}
+
 VGPackedVertex VGLoadPackedVertex(uint drawIndex)
 {
-    return _VGVertices[_VGIndices[drawIndex]];
+    uint vertexIndex=_VGIndices[drawIndex];
+    if(_VGVertexFormat==0)
+    {
+        return _VGVertices[vertexIndex];
+    }
+    VGCompressedVertex packed=_VGVerticesPacked[vertexIndex];
+    const uint mask=(1u<<21)-1u;
+    uint x=packed.positionLow & mask;
+    uint y=((packed.positionLow>>21)|(packed.positionHigh<<11)) & mask;
+    uint z=(packed.positionHigh>>10) & mask;
+    VGPackedVertex result;
+    result.position=_VGPositionMin.xyz+_VGPositionExtent.xyz*(float3(x,y,z)/2097151.0);
+    result.normal=VGDecodeOctahedral(packed.normal);
+    result.uv=float2(asfloat(packed.uvX),asfloat(packed.uvY));
+    return result;
 }
 
 // 頂点形式はtangentを持たない。同じ三角形の3頂点の位置とUVから面tangentを作り、頂点法線へ直交化する。
