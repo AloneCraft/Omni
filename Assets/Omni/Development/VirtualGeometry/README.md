@@ -64,7 +64,12 @@ Play の確認は開発用コマンド `precision-check:moon` / `precision-check
 - `PlanetLayerSource` の不具合を直した: 配置を `GetComponent<IPlanetPlacement>()` で取っていて、**無効にした配置（`OmniPlanetPlacement`）も返る**ので、「無ければ、または無効なら Unity の world 空間」というクラスの説明と違い、無効にしても Omni の配置が使われていた（Radial を無効にすると、視点情報が無く描かれない経路になりうる）。無効な Behaviour は使わないようにした（既存の Scene の `OmniPlanetPlacement` はすべて有効で、影響なし。VG 131/131、VO 57/57 合格）。
 - ラダーの HUD ボタンの OS 実入力（同じ手順。`osinput/vo_after_buttons.png`）: 近づく（距離 60 → 48）、遠ざかる（→ 60）、失敗を起こす、準備を遅く、画角 50°/30°（→ 30）、次の台（3 → 4）、往復（自動）が、`precision-check:state` の値に反映された。
 - **Windows D3D12 の Player**（IL2CPP、145.3 MB。`Tools/Build-PrecisionPlayer.ps1 -Target windows`。隔離したクローンでビルドし、`-precision-acceptance moon|plane` で起動）: 月と平面とも、Editor と同じ値が出た。平面は Left_embed10 の境目 0.002545 mm、Right_embed10 の境目 −0.015336 mm（小数 6 桁まで同じ）、遠い位置 1 m〜10 万 m の 8 地点すべてで面が描かれる（面の色の画素 64〜68%）。月は 300 m と全景の画素数がほぼ同じ（全景は 837,702 / 23,680 / 17,730 / 41,455 で一致）。VG は Player でも描かれる（描画 Cell 68〜342）。Player で VG が動くには、ビルドの間だけ品質の URP 資産を VG 対応の資産（Forward+、Depth Priming 無効、VG の Feature）へ差し替える（`PrecisionPlayerBuilder`）。ビルド検証器は、URP 資産の Renderer が `Assets/Omni/Development`・`Experimental` にあると拒否するので、一時の場所（`Assets/PrecisionBuildTemp`）へ同じ設定の資産を作って使い、終了時に消す。
-- 未確認: WebGPU（ビルドと Chrome での確認）、Player での HUD ボタンの OS 実入力、左の面の誤差の原因を shader 内のどの float かまで絞ること。
+- **WebGPU**（Chrome、RTX 4060 Ti、`Tools/Build-PrecisionPlayer.ps1 -Target webgpu`、18.7 MB、`?precision-acceptance=moon|plane`）:
+  - 月: 合格。6 地点と全景の画素数が Editor・Windows の Player と完全に一致（全景 837,702 / 23,680 / 17,730 / 41,455）。
+  - 平面の食い込み 10〜300: 面とボールが描かれ、画素数は Windows とほぼ同じ。WebGPU には同期の `ReadPixels` が無い（"Texture Readback is not supported by WebGPU"）ので、画像から食い込みを測る数値は WebGPU では取らない（`PrecisionCapture.CaptureAsync` で撮る。Editor で同期の画像と画素ごとに一致を確認）。
+  - **左の面（単純拡大）が内側の辺から 30 m〜1 km で欠ける**（面の画素 19%・1%。Windows は 66%）: `ZClip False` が WebGPU で効いていないと推定（ブラウザは `depth-clip-control` に対応。Unity が要求しているかは未確認）。`RadialScaledPlane.shader` で、頂点のラスタ z を near と far の間の定数にして近クリップに掛からないようにした（画素ごとの深度は物体空間から別に求めて SV_Depth へ書くので、描画は変わらない）。修正後は 30 m 83.5%、1 km 82.5%、10 万 m 84%。
+  - **右の面（VG）の遠方が WebGPU で欠ける回がある**（Right_30 41%、Right_1000 26%、Right_100000 9.5%。Windows は 64〜68%）: WebGPU の VG の pool は 128 MiB の binding 上限で 935 スロットに絞られ（`ResolveCapacities`）、満杯（used 935/935、描画 688 Cell、準備待ち 0）で、要求が割り当てられない回数（starved）が 34 万〜48 万に積み上がる。pool 不足が原因と見ているが、直したわけではない。値は同じビルドでは毎回同じ（3 回とも 0.8172/0.4114/0.2572/0.0951）だが、ログの項目を足しただけのビルドで 0.8750/0.6401 に変わった回もあり、eviction のタイミングに左右される。受入は平面が FAILED のまま（右の 10 万 m）。`?vg-target-pixels=N` は、デモが面の細かさを設定し直すため効かなかった（切り分けは未了）。
+- 未確認: Player での HUD ボタンの OS 実入力、WebGPU の右の面（pool 不足）の対策、左の面の誤差の原因を shader 内のどの float かまで絞ること、Windows と Editor での左の面の修正後の退行確認（共有 Editor が閉じていたため）。
 
 ## 確認の方法
 
