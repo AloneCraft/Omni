@@ -212,7 +212,7 @@ namespace Omni.Editor.SceneViewNavigation
             return true;
         }
 
-        private static bool TryBuildSceneBounds(
+        internal static bool TryBuildSceneBounds(
             Scene scene,
             out Bounds bounds,
             out List<Renderer> renderers)
@@ -266,7 +266,7 @@ namespace Omni.Editor.SceneViewNavigation
                 !SceneVisibilityManager.instance.IsHidden(renderer.gameObject);
         }
 
-        private static bool HasVisibleSceneBounds(Camera camera, List<Renderer> renderers)
+        internal static bool HasVisibleSceneBounds(Camera camera, List<Renderer> renderers)
         {
             Plane[] planes = GeometryUtility.CalculateFrustumPlanes(camera);
             for (int index = 0; index < renderers.Count; index++)

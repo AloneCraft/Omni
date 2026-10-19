@@ -1428,6 +1428,27 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            // OmniVerification.Tests の試験は、上の Omni.Manager.Tests の絞り込みでは見つからない（0件で成功と区別できない）。
+            const string verificationEditModePrefix = "run-verification-editmode-tests:";
+            if (command.StartsWith(verificationEditModePrefix, StringComparison.Ordinal))
+            {
+                string verificationTestName = command.Substring(verificationEditModePrefix.Length).Trim();
+                if (!verificationTestName.StartsWith("Omni.", StringComparison.Ordinal) ||
+                    !IsValidAbortActiveTestRequestId(verificationTestName))
+                {
+                    WriteResponse(id, false, "Invalid EditMode test name.");
+                    return;
+                }
+
+                StartTests(
+                    id,
+                    "verification-editmode-filtered",
+                    new[] { "OmniVerification.Tests" },
+                    TestMode.EditMode,
+                    new[] { verificationTestName });
+                return;
+            }
+
             // 描画回帰Panelと同じ入口でCaseと粒子数を選ぶ（Playで期待どおりに見えるかを確かめる）。
             const string regressionCasePrefix = "rendering-regression-case:";
             if (command.StartsWith(regressionCasePrefix, StringComparison.Ordinal))

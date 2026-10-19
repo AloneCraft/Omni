@@ -369,7 +369,7 @@ namespace Omni.Editor.Viewport
             return true;
         }
 
-        private static int ResolveLodVertexLimit(Camera camera, Renderer renderer)
+        internal static int ResolveLodVertexLimit(Camera camera, Renderer renderer)
         {
             // Renderer.bounds はRadialがカメラごとに書き換える保守Boundsなので、元Meshから物理の範囲を作る。
             RadialPhysicalBounds.TryGet(renderer, out Bounds physicalBounds);

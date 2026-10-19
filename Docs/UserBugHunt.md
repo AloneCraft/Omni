@@ -713,8 +713,8 @@
 - 原因（確定）: 受け手の選択に `Renderer.bounds` を使っていた。Radial は描画するカメラごとに `RadialRendererBoundsRegistry` で Renderer.bounds を保守Boundsへ書き換えるため、直前に描いたカメラ次第で物理と食い違い、重ね描きが出たり出なかったりした。否定済みの仮説: Forward 固有、Shader キャッシュが古い（記憶と今の判定は一致していた）。
 - 修正内容: 元 Mesh の bounds を持ち主の Transform で変換した物理 Bounds を `RadialPhysicalBounds`（Core/Runtime/Render）として作り、重ね描きの受け手選択、Scene View の視点復帰の可視判定（`OmniSceneViewSceneRecovery`）、選択輪郭の詳細度（`HighDensitySelectionOutline`）で使う。
 - 検証: 修正前は `StandardShading_ShowsDecalWhenRendererBoundsAreNotPhysical` が失敗（受け手は物理で交わるのに重ね描き 0 件）。修正後、行列11件、比較表示6件、Decal 検証32件、入力6件、BRG再構築2件、床UV4件、契約246件が合格。G: でも同じ試験で確認。
-- Regression test: `DecalMatrixTests`（3状態×3ビュー、Forward/Forward+、Manager切替/Scene切替）、`DecalComparisonSceneViewTests.StandardShading_ShowsDecalWhenRendererBoundsAreNotPhysical`、`RadialPhysicalBoundsTests`（製品コードが `Renderer.bounds` を物理判定に使い直さない静的検査）
-- 未確認: `RadialGlobalRenderSystem.TryBuildSharedTransientWorldBounds` の `renderer.bounds` は描画ごとに元へ戻される値の読みで問題なしと判断（コード読み。実機の反例は未取得）。
+- Regression test: `DecalMatrixTests`（3状態×3ビュー、Forward/Forward+、Manager切替/Scene切替）、`DecalComparisonSceneViewTests.StandardShading_ShowsDecalWhenRendererBoundsAreNotPhysical`、`RadialPhysicalBoundsTests`（製品コードが `Renderer.bounds` を物理判定に使い直さない静的検査）、`RadialPhysicalBoundsConsumersTests`（視点復帰の可視判定と輪郭の詳細度。修正を外すと4件とも失敗することを確認）
+- `RadialGlobalRenderSystem.TryBuildSharedTransientWorldBounds` の `renderer.bounds` は、描画の終わりに元へ戻される値の読みで問題なし（既存の `RadialSharedUnityTransformFastPathTests` 23件が、元の範囲への復元を確認）。
 
 ### UB-059 変換できない Decal 素材のまま対数へ切り替わり、変換前と変換後が混在する
 - 発見: 2026-10-19（`DecalMixedStateTests` を作って確認）
@@ -726,7 +726,7 @@
 - 修正内容: 診断項目に Decal Projector の素材があれば、Scene を変える前に切替を失敗にする（`DescribeUnconvertibleDecalMaterials`）。Decal 以外の素材の診断表示は従来どおり。ユーザー判断（2026-10-19）「混ざる状態は作らせない」。
 - 検証: 修正前 `DecalMixedStateTests` が「失敗した切替が Decal を巻き戻していない」で失敗、修正後に合格。切替関係の既存試験10クラスも合格（OmniP5）。
 - Regression test: `DecalMixedStateTests.SwitchToLogarithmic_FailsAndRollsBack_WhenTheDecalMaterialCannotBeConverted`
-- 未確認: 実プロジェクトで変換に失敗する Decal Graph は未確認（試験は Graph の affects* を全て false にして作為的に作った）。
+- 実プロジェクトの Decal Graph: URP 標準と Package Samples、Garden、Oasis、Terminal、SharedAssets の12本は全て Radial 版へ変換でき、Decal Projector の契約を満たす（`DecalGraphCorpusConversionTests`）。変換できない例は、試験が Graph の affects* を全て false にして作為的に作ったものだけ。
 
 ### UB-058 Omni Manager のテスト5件が失敗する（Built-in粒子のURP更新、診断件数）
 - 発見: 2026-10-13 QA-20261013-R2（UB-009 の確認で Manager 系のテストを流した際）
