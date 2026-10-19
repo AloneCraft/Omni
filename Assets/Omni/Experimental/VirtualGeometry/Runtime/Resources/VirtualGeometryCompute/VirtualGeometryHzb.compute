@@ -3,7 +3,7 @@
 #pragma target 5.0
 
 // cameraの現frameの深度から、遮蔽判定(VirtualGeometryClusterCull.compute の HZB 判定)に使うHZBを作る。
-// CopyDepth: 深度を2の冪の大きさのmip 0へ写す(画面の外は最遠にする)。Downsample: 2x2の最遠深度でmipを縮める。
+// CopyDepth: 深度を2の冪の大きさのmip 0へ写す(画面の外は最も手前にする。最遠を取る縮小で余白が残らないように)。Downsample: 2x2の最遠深度でmipを縮める。
 
 Texture2D<float> _VGDepthSource;
 Texture2D<float> _VGHzbSource;
@@ -17,7 +17,8 @@ int _VGDestinationMip;
 void CopyDepth(uint3 id:SV_DispatchThreadID)
 {
     if(any(id.xy >= (uint2)_VGHzbSize.xy)) { return; }
-    float depth=_VGReversedZ != 0 ? 0.0 : 1.0;
+    // 画面の外(2 の冪へ切り上げた余白)は「最も手前」にする。最遠を取る縮小で余白が最遠として残ると、画面の端の cluster がいつまでも遮蔽されない。
+    float depth=_VGReversedZ != 0 ? 1.0 : 0.0;
     if(all(id.xy < (uint2)_VGScreenSize.xy))
     {
         depth=_VGDepthSource.Load(int3(id.xy,0));

@@ -2,8 +2,8 @@
 #pragma kernel RefineGroups
 #pragma kernel SelectClusters
 #pragma kernel CopyIndices
-#pragma kernel CopyDepth
-#pragma kernel Downsample
+#pragma kernel BeginDeferred
+#pragma kernel SelectDeferred
 #pragma target 5.0
 
 #define VG_INVALID_NODE 0xffffffffu
@@ -57,6 +57,9 @@ RWStructuredBuffer<uint> _VGVisibleIndices;
 RWStructuredBuffer<float4> _VGVisibleDebug;uint _VGDebugMode;
 RWStructuredBuffer<uint> _VGRefinementState;
 RWStructuredBuffer<uint> _VGClusterOutput;
+// 2 パスの遮蔽用。_VGClusterOutputB は 2 パス目で出力位置を確保した cluster、_VGClusterVisible は直前の描画で見えていた cluster(1)。
+RWStructuredBuffer<uint> _VGClusterOutputB;
+RWStructuredBuffer<uint> _VGClusterVisible;
 uint _VGClusterCount;
 RWStructuredBuffer<uint> _VGSelectionFlags;
 RWByteAddressBuffer _VGArguments;
@@ -76,41 +79,10 @@ float _VGHysteresis;
 uint _VGOrthographic;
 
 RWStructuredBuffer<uint> _VGCullingStatistics;
-Texture2D<float> _VGDepthSource;
-Texture2D<float> _VGHzbSource;
-RWTexture2D<float> _VGHzbDestination;
-int _VGSourceMip;
-int _VGDestinationMip;
 int _VGFrustumEnabled;
 int _VGOcclusionEnabled;
 
 #include "Assets/Omni/Experimental/VirtualGeometry/Shaders/VirtualGeometryCullingCommon.hlsl"
-
-[numthreads(8,8,1)]
-void CopyDepth(uint3 id:SV_DispatchThreadID)
-{
-    if(any(id.xy >= (uint2)_VGHzbSize.xy)) { return; }
-    float depth=_VGReversedZ != 0 ? 0.0 : 1.0;
-    if(all(id.xy < (uint2)_VGScreenSize.xy))
-    {
-        depth=_VGDepthSource.Load(int3(id.xy,0));
-    }
-    _VGHzbDestination[id.xy]=depth;
-}
-
-[numthreads(8,8,1)]
-void Downsample(uint3 id:SV_DispatchThreadID)
-{
-    uint2 size=max(uint2(1,1),(uint2)_VGHzbSize.xy >> _VGDestinationMip);
-    if(any(id.xy >= size)) { return; }
-    uint2 sourceSize=max(uint2(1,1),(uint2)_VGHzbSize.xy >> _VGSourceMip);
-    uint2 p=id.xy*2;
-    float a=_VGHzbSource.Load(int3(min(p,sourceSize-1),_VGSourceMip));
-    float b=_VGHzbSource.Load(int3(min(p+uint2(1,0),sourceSize-1),_VGSourceMip));
-    float c=_VGHzbSource.Load(int3(min(p+uint2(0,1),sourceSize-1),_VGSourceMip));
-    float d=_VGHzbSource.Load(int3(min(p+uint2(1,1),sourceSize-1),_VGSourceMip));
-    _VGHzbDestination[id.xy]=Farthest(Farthest(a,b),Farthest(c,d));
-}
 
 void EmitRequest(uint page,float priority)
 {
@@ -168,11 +140,14 @@ void Reset(uint3 id:SV_DispatchThreadID)
     if(index < _VGClusterCount)
     {
         _VGClusterOutput[index]=0xffffffffu;
+        _VGClusterOutputB[index]=0xffffffffu;
     }
     if(index < _VGMaterialCount)
     {
         VGMaterialRange range=_VGMaterialRanges[index];
         _VGArguments.Store4(index*16,uint4(0,1,range.OutputStart,0));
+        // 2 パス目の引数(開始位置は BeginDeferred が 1 パス目の index の数だけ進める)。
+        _VGArguments.Store4((_VGMaterialCount+index)*16,uint4(0,1,range.OutputStart,0));
     }
 }
 
@@ -187,6 +162,8 @@ void Reset(uint3 id:SV_DispatchThreadID)
 // 細分化の状態(_VGRefinementState)は 2 bit。bit 0 = 前フレームに refine した(ヒステリシスの入力)、bit 1 = 今フレームに refine した。Reset が bit 1 を bit 0 へ移す。
 // 今フレームの値を書きながら、別の thread が同じ group の前フレームの値を読むため、2 つを分けて持つ。
 #define VG_CLUSTER_NONE 0xffffffffu
+// 1 パス目で描かず、2 パス目(今フレームの深度から作った HZB)で判定する cluster。
+#define VG_CLUSTER_DEFERRED 0xfffffffeu
 #define VG_REFINED_NOW 2u
 
 StructuredBuffer<uint> _VGGroupLinks;
@@ -283,7 +260,8 @@ void SelectClusters(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
     float3 center=mul(_VGObjectToWorld,float4(cluster.BoundsCenter,1)).xyz;
     float radius=cluster.BoundsRadius*_VGMaximumScale;
     if(_VGFrustumEnabled != 0 && OutsideFrustum(center,radius)) { InterlockedAdd(_VGCullingStatistics[1],1); return; }
-    if(_VGOcclusionEnabled != 0 && Occluded(center,radius)) { InterlockedAdd(_VGCullingStatistics[2],1); return; }
+    // 遮蔽の判定は 2 パス目で行う。直前に見えていなかった cluster は 1 パス目で描かず、2 パス目へ回す。
+    if(_VGOcclusionEnabled != 0 && _VGClusterVisible[clusterIndex] == 0) { _VGClusterOutput[clusterIndex]=VG_CLUSTER_DEFERRED; return; }
     InterlockedAdd(_VGCullingStatistics[3],1);
     // args.x(index の合計)をそのまま出力位置の確保に使う。1 つの cut の合計は material の容量を超えない(単純化で index は増えない)。
     uint offset;
@@ -298,7 +276,7 @@ void CopyIndices(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
     uint clusterIndex=groupId.y*65535u+groupId.x;
     if(clusterIndex >= _VGClusterCount) { return; }
     uint outputStart=_VGClusterOutput[clusterIndex];
-    if(outputStart == VG_CLUSTER_NONE) { return; }
+    if(outputStart >= VG_CLUSTER_DEFERRED) { return; }
     VGCluster cluster=_VGClusters[clusterIndex];
     uint pageX=0;
     uint pageY=0;
@@ -315,4 +293,42 @@ void CopyIndices(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
         if(_VGDebugMode>0&&_VGDebugMode<=4){_VGVisibleDebug[outputIndex]=float4(clusterIndex,0,0,cluster.PageId);}
         _VGVisibleIndices[outputIndex]=_VGSourceIndices[cluster.FirstIndex+indexOffset+pageY]+pageX;
     }
+}
+
+// 1 パス目の index の数(args の x)の分だけ、2 パス目の描画の開始位置を進める。material ごとに 1 thread。
+[numthreads(64,1,1)]
+void BeginDeferred(uint3 id:SV_DispatchThreadID)
+{
+    if(id.x >= _VGMaterialCount) { return; }
+    uint first=_VGArguments.Load(id.x*16);
+    uint start=_VGArguments.Load(id.x*16+8);
+    _VGArguments.Store4((_VGMaterialCount+id.x)*16,uint4(0,1,start+first,0));
+}
+
+// 2 パス目。1 パス目の描画を含む今フレームの深度から作った HZB で、cluster ごとに 1 thread で判定する。
+// 描かなかった cluster(1 パス目に回したもの)は、見えるなら 2 パス目の出力位置を確保する。1 パス目で描いた cluster は、次のフレームのために見え方だけを更新する。
+// 次のフレームの 1 パス目は「今フレーム見えていた cluster」を遮蔽判定なしで描くので、見え方は描いた後の HZB で決める。
+[numthreads(64,1,1)]
+void SelectDeferred(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
+{
+    uint clusterIndex=(groupId.y*65535u+groupId.x)*64u+lane;
+    if(clusterIndex >= _VGClusterCount) { return; }
+    uint output=_VGClusterOutput[clusterIndex];
+    if(output == VG_CLUSTER_NONE) { _VGClusterVisible[clusterIndex]=0; return; }
+    VGCluster cluster=_VGClusters[clusterIndex];
+    float3 center=mul(_VGObjectToWorld,float4(cluster.BoundsCenter,1)).xyz;
+    float radius=cluster.BoundsRadius*_VGMaximumScale;
+    bool occluded=Occluded(center,radius);
+    if(output != VG_CLUSTER_DEFERRED)
+    {
+        _VGClusterVisible[clusterIndex]=occluded ? 0u : 1u;
+        return;
+    }
+    if(occluded) { InterlockedAdd(_VGCullingStatistics[2],1); _VGClusterVisible[clusterIndex]=0; return; }
+    InterlockedAdd(_VGCullingStatistics[3],1);
+    uint row=(_VGMaterialCount+cluster.MaterialSlot)*16;
+    uint offset;
+    _VGArguments.InterlockedAdd(row,cluster.IndexCount,offset);
+    _VGClusterOutputB[clusterIndex]=_VGArguments.Load(row+8)+offset;
+    _VGClusterVisible[clusterIndex]=1;
 }

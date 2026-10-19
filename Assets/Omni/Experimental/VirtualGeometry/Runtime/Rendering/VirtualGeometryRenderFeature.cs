@@ -141,6 +141,8 @@ namespace VirtualizedGeometry{
             private static readonly int LevelStartId=Shader.PropertyToID("_VGLevelStart");
             private static readonly int LevelCountId=Shader.PropertyToID("_VGLevelCount");
             private static readonly int ClusterOutputId=Shader.PropertyToID("_VGClusterOutput");
+            private static readonly int ClusterOutputBId=Shader.PropertyToID("_VGClusterOutputB");
+            private static readonly int ClusterVisibleId=Shader.PropertyToID("_VGClusterVisible");
             private static readonly int ClusterCountId=Shader.PropertyToID("_VGClusterCount");
             private static readonly int SourceIndicesId=Shader.PropertyToID("_VGSourceIndices");
             private static readonly int ClustersId=Shader.PropertyToID("_VGClusters");
@@ -174,6 +176,8 @@ namespace VirtualizedGeometry{
             private readonly int refineKernel=-1;
             private readonly int selectKernel=-1;
             private readonly int copyKernel=-1;
+            private readonly int beginDeferredKernel=-1;
+            private readonly int deferredKernel=-1;
             // prepass の段(深度の pass を prepass の出力先へ描き、cull の結果を forward の段に渡す)か。
             private readonly bool prepassStage;
             // 主光源の影の段(影の texture へ、cascade ごとに VG の ShadowCaster pass を描く)か。
@@ -222,6 +226,9 @@ namespace VirtualizedGeometry{
                 public int MaximumLevel;
                 public int CopyKernel;
                 public BufferHandle ClusterOutput;
+                // 2 パスの遮蔽(OcclusionEnabled のときだけ使う)。ClusterOutputB は 2 パス目の出力位置、ClusterVisible は直前の描画で見えていた cluster。
+                public BufferHandle ClusterOutputB;public BufferHandle ClusterVisible;
+                public int BeginDeferredKernel;public int DeferredKernel;
                 public int ClusterCount;
                 public BufferHandle SourceIndices;
                 public BufferHandle Clusters;
@@ -299,6 +306,8 @@ namespace VirtualizedGeometry{
             // 項目は使い回す。graphの実行は同じcameraのRecordの直後で、次のcameraのRecordより前に終わる。
             private readonly List<SelectionPassData> selectItems=new List<SelectionPassData>();private int selectCount;
             private readonly List<DrawData> drawItems=new List<DrawData>();private int drawCount;
+            // 2 パス目の描画(遮蔽の判定をするビルド済みmeshだけ)。
+            private readonly List<DrawData> deferredDrawItems=new List<DrawData>();private int deferredDrawCount;
             private readonly List<FeedbackPassData> feedbackItems=new List<FeedbackPassData>();private int feedbackCount;
             // 同じpageのbufferは複数instanceが共有するため、passごとに1回だけ宣言する(BufferHandleはIEquatableを持たず、HashSetのキーにするとbox化で遅いので参照で数える)。
             private readonly HashSet<VirtualGeometryGpuPage> declaredPages=new HashSet<VirtualGeometryGpuPage>();
@@ -374,6 +383,7 @@ namespace VirtualizedGeometry{
                 context.cmd.SetComputeBufferParam(shader,input.ResetKernel,ArgumentsId,input.Arguments);
                 context.cmd.SetComputeBufferParam(shader,input.ResetKernel,RefinementStateId,input.RefinementState);
                 context.cmd.SetComputeBufferParam(shader,input.ResetKernel,ClusterOutputId,input.ClusterOutput);
+                context.cmd.SetComputeBufferParam(shader,input.ResetKernel,ClusterOutputBId,input.ClusterOutputB);
                 context.cmd.SetComputeIntParam(shader,ClusterCountId,input.ClusterCount);
                 context.cmd.SetComputeIntParam(shader,PageCountId,input.PageCount);
                 int resetGroups=(Mathf.Max(Mathf.Max(input.MaterialCount,input.ClusterCount),Mathf.Max(input.NodeCount,input.PageCount))+63)/64;
@@ -388,7 +398,7 @@ namespace VirtualizedGeometry{
                 context.cmd.SetComputeBufferParam(shader,input.SelectKernel,RequestsId,input.Requests);
                 context.cmd.SetComputeBufferParam(shader,input.SelectKernel,PageTableId,input.PageTable);
                 context.cmd.SetComputeBufferParam(shader,input.SelectKernel,CullingStatisticsId,input.CullingStatistics);
-                context.cmd.SetComputeTextureParam(shader,input.SelectKernel,HzbId,input.Hzb);
+                context.cmd.SetComputeBufferParam(shader,input.SelectKernel,ClusterVisibleId,input.ClusterVisible);
                 context.cmd.SetComputeVectorParam(shader,ScreenSizeId,input.ScreenSize);
                 context.cmd.SetComputeVectorParam(shader,HzbSizeId,input.HzbSize);
                 context.cmd.SetComputeMatrixParam(shader,ViewProjectionId,input.ViewProjection);
@@ -456,7 +466,7 @@ namespace VirtualizedGeometry{
             public DrawPass(ComputeShader selectionShader,CopyDepthPass depthCopy,bool prepassStage,bool shadowStage=false){
                 this.depthCopy=depthCopy;this.prepassStage=prepassStage;this.shadowStage=shadowStage;
                 this.selectionShader=selectionShader;
-                if(selectionShader!=null){this.resetKernel=selectionShader.FindKernel("Reset");this.refineKernel=selectionShader.FindKernel("RefineGroups");this.selectKernel=selectionShader.FindKernel("SelectClusters");this.copyKernel=selectionShader.FindKernel("CopyIndices");}
+                if(selectionShader!=null){this.resetKernel=selectionShader.FindKernel("Reset");this.refineKernel=selectionShader.FindKernel("RefineGroups");this.selectKernel=selectionShader.FindKernel("SelectClusters");this.copyKernel=selectionShader.FindKernel("CopyIndices");this.beginDeferredKernel=selectionShader.FindKernel("BeginDeferred");this.deferredKernel=selectionShader.FindKernel("SelectDeferred");}
                 this.renderPassEvent=shadowStage?RenderPassEvent.AfterRenderingShadows:prepassStage?RenderPassEvent.AfterRenderingPrePasses:RenderPassEvent.AfterRenderingOpaques;
                 // HZB samplingとVG後のdepth copyにはdescriptor付きの中間depthが必要。
                 if(!prepassStage&&!shadowStage){this.ConfigureInput(ScriptableRenderPassInput.Depth);}
@@ -474,6 +484,10 @@ namespace VirtualizedGeometry{
             private DrawData AcquireDraw(){
                 if(this.drawCount==this.drawItems.Count){this.drawItems.Add(new DrawData());}
                 return this.drawItems[this.drawCount++];
+            }
+            private DrawData AcquireDeferredDraw(){
+                if(this.deferredDrawCount==this.deferredDrawItems.Count){this.deferredDrawItems.Add(new DrawData());}
+                return this.deferredDrawItems[this.deferredDrawCount++];
             }
 
             private static PerObjectLighting CollectLights(UniversalLightData data,int layer){
@@ -516,7 +530,7 @@ namespace VirtualizedGeometry{
             }
 
             // ビルド済みmesh(VirtualGeometryRenderer)ごとに、階層選択・描画・feedbackの項目を足す。passは呼び出し側がまとめて出す。
-            private void CollectRenderers(RenderGraph graph,TextureHandle hzb,Vector4 screenSize,Vector4 hzbSize,Matrix4x4 viewProjection,Plane[] planes,
+            private void CollectRenderers(RenderGraph graph,Vector4 screenSize,Vector4 hzbSize,Matrix4x4 viewProjection,Plane[] planes,
                 float projectionScale,float nearPlane,int reversedZ,float textureYSign,Vector3 cameraPosition,UniversalLightData lightData){
                 IReadOnlyList<VirtualGeometryRenderer> renderers=VirtualGeometryRenderRegistry.Renderers;
                 if(renderers.Count==0||this.selectionShader==null){return;}
@@ -532,7 +546,7 @@ namespace VirtualizedGeometry{
                     GraphicsBuffer argumentsBuffer=page.ArgumentsBuffer;
                     if(selection!=null){argumentsBuffer=selection.ArgumentsBuffer;}
                     BufferHandle arguments=graph.ImportBuffer(argumentsBuffer);
-                    BufferHandle drawIndices=sourceIndices;
+                    BufferHandle drawIndices=sourceIndices;bool twoPhase=false;
                     if(page.HasHierarchy){
                         SelectionPassData data=this.AcquireSelect();
                         data.Page=page;
@@ -541,9 +555,9 @@ namespace VirtualizedGeometry{
                         data.RequestCapacity=page.RequestCapacity;
                         data.Shader=this.selectionShader;data.ResetKernel=this.resetKernel;data.RefineKernel=this.refineKernel;data.SelectKernel=this.selectKernel;data.CopyKernel=this.copyKernel;
                         data.GroupLinks=graph.ImportBuffer(page.GroupLinkBuffer);data.LevelNodes=graph.ImportBuffer(page.LevelNodeBuffer);data.LevelStarts=page.LevelStarts;data.MaximumLevel=page.MaximumLevel;
-                        data.ClusterOutput=graph.ImportBuffer(selection.ClusterOutputBuffer);data.ClusterCount=selection.ClusterCount;
+                        data.ClusterOutput=graph.ImportBuffer(selection.ClusterOutputBuffer);data.ClusterCount=selection.ClusterCount;data.ClusterOutputB=graph.ImportBuffer(selection.ClusterOutputBBuffer);data.ClusterVisible=graph.ImportBuffer(selection.ClusterVisibleBuffer);data.BeginDeferredKernel=this.beginDeferredKernel;data.DeferredKernel=this.deferredKernel;
                         data.Debug=graph.ImportBuffer(selection.DebugBuffer);data.DebugMode=(int)instance.DebugView;
-                        data.CullingStatistics=graph.ImportBuffer(selection.CullingStatisticsBuffer);data.Hzb=hzb;data.ScreenSize=screenSize;data.HzbSize=hzbSize;
+                        data.CullingStatistics=graph.ImportBuffer(selection.CullingStatisticsBuffer);data.ScreenSize=screenSize;data.HzbSize=hzbSize;
                         data.ViewProjection=placed.ViewProjection;
                         data.FrustumPlanes=this.planeVectors;
                         if(placed.Planes!=null){
@@ -551,7 +565,7 @@ namespace VirtualizedGeometry{
                             data.FrustumPlanes=data.PlacementPlanes;
                         }
                         data.FrustumEnabled=0;if(instance.EnableFrustumCulling){data.FrustumEnabled=1;}
-                        data.OcclusionEnabled=0;if(instance.EnableOcclusionCulling&&placed.OcclusionAllowed){data.OcclusionEnabled=1;}
+                        data.OcclusionEnabled=0;if(instance.EnableOcclusionCulling&&placed.OcclusionAllowed&&VirtualGeometryClusterShaders.Hzb!=null){data.OcclusionEnabled=1;}twoPhase=data.OcclusionEnabled!=0;
                         data.ReversedZ=reversedZ;data.TextureYSign=textureYSign;
                         data.SourceIndices=sourceIndices;data.Clusters=graph.ImportBuffer(page.ClusterBuffer);data.Nodes=graph.ImportBuffer(page.NodeBuffer);
                         data.MaterialRanges=graph.ImportBuffer(page.MaterialRangeBuffer);data.PageResidency=graph.ImportBuffer(page.PageResidencyBuffer);
@@ -581,6 +595,13 @@ namespace VirtualizedGeometry{
                         item.Vertices=vertices;item.Indices=drawIndices;item.Arguments=arguments;
                         item.ObjectToWorld=objectToWorld;item.InvertCulling=objectToWorld.determinant<0;
                         item.ArgumentsOffset=materialSlot*4*sizeof(uint);
+                        if(twoPhase){
+                            // 2 パス目の描画(1 パス目の描画のあと、今フレームの深度から作った HZB で見えると判った cluster)。同じ material・Properties・光源で、引数の行だけ違う。
+                            DrawData later=this.AcquireDeferredDraw();
+                            later.Owner=item.Owner;later.Page=item.Page;later.Selection=item.Selection;later.Properties=item.Properties;later.Material=item.Material;later.Pass=item.Pass;later.Lighting=item.Lighting;
+                            later.Debug=item.Debug;later.Vertices=item.Vertices;later.Indices=item.Indices;later.Arguments=item.Arguments;later.ObjectToWorld=item.ObjectToWorld;later.InvertCulling=item.InvertCulling;
+                            later.ArgumentsOffset=(page.MaterialCount+materialSlot)*4*sizeof(uint);
+                        }
                     }
                     // 全pageが常駐済み、またはcameraが静止して要求がない間はfeedbackのreadbackを出さない(間引きの規則はShouldRequestFeedback)。
                     if(page.IsStreaming&&selection!=null&&!page.StreamingController.IsFullyResident){
@@ -737,7 +758,7 @@ namespace VirtualizedGeometry{
             }
 
             // カメラごとの現フレーム深度だけを使用し、履歴や別カメラの遮蔽物を流用しない。
-            private TextureHandle RecordHzb(RenderGraph graph,UniversalResourceData resources,Vector4 screenSize,Vector4 hzbSize,int hzbWidth,int hzbHeight){
+            private TextureHandle RecordHzb(RenderGraph graph,UniversalResourceData resources,Vector4 screenSize,Vector4 hzbSize,int hzbWidth,int hzbHeight,ProfilingSampler sampler){
                 ComputeShader shader=VirtualGeometryClusterShaders.Hzb;
                 if(shader==null){return default;}
                 TextureDesc descriptor=new TextureDesc(hzbWidth,hzbHeight){
@@ -745,7 +766,7 @@ namespace VirtualizedGeometry{
                     enableRandomWrite=true,useMipMap=true,autoGenerateMips=false,filterMode=FilterMode.Point
                 };
                 TextureHandle hzb=graph.CreateTexture(descriptor);
-                using(IComputeRenderGraphBuilder builder=graph.AddComputePass<HzbPassData>("Virtual Geometry Current HZB",out HzbPassData data,VirtualGeometryDiagnostics.Hzb)){
+                using(IComputeRenderGraphBuilder builder=graph.AddComputePass<HzbPassData>("Virtual Geometry Current HZB",out HzbPassData data,sampler)){
                     data.Shader=shader;data.CopyKernel=VirtualGeometryClusterShaders.CopyDepthKernel;data.DownsampleKernel=VirtualGeometryClusterShaders.DownsampleKernel;
                     data.Depth=resources.activeDepthTexture;data.Hzb=hzb;data.ScreenSize=screenSize;data.HzbSize=hzbSize;
                     data.ReversedZ=SystemInfo.usesReversedZBuffer?1:0;
@@ -882,7 +903,7 @@ namespace VirtualizedGeometry{
                         // Streaming は page table の offset を index へ足すために必要で(0 だと page 内の相対 index のまま)、要求の枠は 0 にして書かせない。
                         data.Streaming=page.IsStreaming?1:0;data.RequestCapacity=0;
                         data.Shader=this.selectionShader;data.ResetKernel=this.resetKernel;data.RefineKernel=this.refineKernel;data.SelectKernel=this.selectKernel;data.CopyKernel=this.copyKernel;
-                        data.ClusterOutput=graph.ImportBuffer(selection.ClusterOutputBuffer);data.ClusterCount=selection.ClusterCount;
+                        data.ClusterOutput=graph.ImportBuffer(selection.ClusterOutputBuffer);data.ClusterCount=selection.ClusterCount;data.ClusterOutputB=graph.ImportBuffer(selection.ClusterOutputBBuffer);data.ClusterVisible=graph.ImportBuffer(selection.ClusterVisibleBuffer);data.BeginDeferredKernel=this.beginDeferredKernel;data.DeferredKernel=this.deferredKernel;
                         data.GroupLinks=graph.ImportBuffer(page.GroupLinkBuffer);data.LevelNodes=graph.ImportBuffer(page.LevelNodeBuffer);data.LevelStarts=page.LevelStarts;data.MaximumLevel=page.MaximumLevel;
                         data.Debug=graph.ImportBuffer(selection.DebugBuffer);data.DebugMode=0;
                         data.CullingStatistics=graph.ImportBuffer(selection.CullingStatisticsBuffer);data.Hzb=hzb;data.ScreenSize=new Vector4(1,1,0,0);data.HzbSize=new Vector4(1,1,1,0);
@@ -914,7 +935,7 @@ namespace VirtualizedGeometry{
                 VirtualGeometryDiagnostics.LastShadowCascades=this.shadowCascades.Count;VirtualGeometryDiagnostics.LastShadowSelectItems=this.selectCount;VirtualGeometryDiagnostics.LastShadowDrawItems=this.shadowDrawCount;
                 VirtualGeometryDiagnostics.LastShadowSkipReason=this.shadowDrawCount==0?"no draw item (no shadow pass in the material?)":"";
                 foreach(ShadowCascadeRange range in this.shadowCascades){
-                    this.EmitSelectionPasses(graph,hzb,range.SelectStart,range.SelectEnd);
+                    this.EmitSelectionPasses(graph,range.SelectStart,range.SelectEnd);
                     for(int start=range.DrawStart;start<range.DrawEnd;start+=PassBatchSize){
                         int end=Mathf.Min(range.DrawEnd,start+PassBatchSize);
                         this.declaredOwners.Clear();this.declaredSelections.Clear();
@@ -935,7 +956,7 @@ namespace VirtualizedGeometry{
             }
 
             // 項目 [first,last) の階層選択(状態の初期化 → 細分化と cull と出力位置)を、一定数ずつ1 passにまとめて出す。
-            private void EmitSelectionPasses(RenderGraph graph,TextureHandle hzb,int first,int last){
+            private void EmitSelectionPasses(RenderGraph graph,int first,int last){
                 for(int start=first;start<last;start+=PassBatchSize){
                     int end=Mathf.Min(last,start+PassBatchSize);
                     using(IComputeRenderGraphBuilder builder=graph.AddComputePass<SelectionBatch>("Virtual Geometry Select Reset",out SelectionBatch batch,VirtualGeometryDiagnostics.SelectReset)){
@@ -944,7 +965,7 @@ namespace VirtualizedGeometry{
                             SelectionPassData item=this.selectItems[i];
                             builder.UseBuffer(item.Requests,AccessFlags.ReadWrite);builder.UseBuffer(item.CullingStatistics,AccessFlags.ReadWrite);
                             builder.UseBuffer(item.MaterialRanges,AccessFlags.ReadWrite);builder.UseBuffer(item.SelectionFlags,AccessFlags.Write);builder.UseBuffer(item.Arguments,AccessFlags.Write);
-                            builder.UseBuffer(item.RefinementState,AccessFlags.ReadWrite);builder.UseBuffer(item.ClusterOutput,AccessFlags.Write);
+                            builder.UseBuffer(item.RefinementState,AccessFlags.ReadWrite);builder.UseBuffer(item.ClusterOutput,AccessFlags.Write);builder.UseBuffer(item.ClusterOutputB,AccessFlags.Write);
                         }
                         builder.SetRenderFunc(static(SelectionBatch input,ComputeGraphContext context)=>{
                             for(int i=input.Start;i<input.End;i++){ExecuteSelectReset(input.Items[i],context);}
@@ -956,7 +977,6 @@ namespace VirtualizedGeometry{
                     this.declaredPages.Clear();
                     using(IComputeRenderGraphBuilder builder=graph.AddComputePass<SelectionBatch>("Virtual Geometry Select and Cull",out SelectionBatch batch,VirtualGeometryDiagnostics.Select)){
                         batch.Items=this.selectItems;batch.Start=start;batch.End=end;
-                        builder.UseTexture(hzb,AccessFlags.Read);
                         for(int i=start;i<end;i++){
                             SelectionPassData item=this.selectItems[i];
                             if(this.declaredPages.Add(item.Page)){
@@ -966,7 +986,7 @@ namespace VirtualizedGeometry{
                             // 以下はinstance×cameraごとの選択状態で、項目ごとに別のbuffer。
                             builder.UseBuffer(item.Requests,AccessFlags.ReadWrite);builder.UseBuffer(item.Debug,AccessFlags.Write);builder.UseBuffer(item.CullingStatistics,AccessFlags.ReadWrite);
                             builder.UseBuffer(item.VisibleIndices,AccessFlags.Write);builder.UseBuffer(item.RefinementState,AccessFlags.ReadWrite);
-                            builder.UseBuffer(item.SelectionFlags,AccessFlags.Write);builder.UseBuffer(item.Arguments,AccessFlags.ReadWrite);builder.UseBuffer(item.ClusterOutput,AccessFlags.ReadWrite);
+                            builder.UseBuffer(item.SelectionFlags,AccessFlags.Write);builder.UseBuffer(item.Arguments,AccessFlags.ReadWrite);builder.UseBuffer(item.ClusterOutput,AccessFlags.ReadWrite);builder.UseBuffer(item.ClusterVisible,AccessFlags.Read);
                         }
                         builder.SetRenderFunc(static(SelectionBatch input,ComputeGraphContext context)=>{
                             for(int i=input.Start;i<input.End;i++){ExecuteSelect(input.Items[i],context);}
@@ -975,55 +995,89 @@ namespace VirtualizedGeometry{
                 }
             }
 
-            private void Record(RenderGraph graph,ContextContainer frameData){
-                if(this.shadowStage){this.RecordShadows(graph,frameData);return;}
-                if(this.camera==null){return;}
-                UniversalResourceData resources=frameData.Get<UniversalResourceData>();
-                RenderTextureDescriptor cameraDescriptor=frameData.Get<UniversalCameraData>().cameraTargetDescriptor;
-                int width=cameraDescriptor.width;int height=cameraDescriptor.height;
-                int hzbWidth=Mathf.NextPowerOfTwo(width);int hzbHeight=Mathf.NextPowerOfTwo(height);
-                int mipCount=1+(int)Mathf.Log(Mathf.Max(hzbWidth,hzbHeight),2);
-                Vector4 screenSize=new Vector4(width,height,0,0);
-                Vector4 hzbSize=new Vector4(hzbWidth,hzbHeight,mipCount,0);
-                // prepass の段の出力先: Depth Priming なら描画の深度、そうでなければ prepass が書いたカメラの深度 texture(無ければ prepass が無いので、forward の段で cull する)。
-                TextureHandle depthTarget=resources.activeDepthTexture;TextureHandle normalsTarget=default;bool normals=false;
-                if(this.prepassStage){
-                    depthTarget=this.UsesDepthPriming()?resources.activeDepthTexture:resources.cameraDepthTexture;
-                    if(!depthTarget.IsValid()){return;}
-                    normalsTarget=resources.cameraNormalsTexture;normals=normalsTarget.IsValid();
+            // 2 パス目の判定。1 パス目の描画を含む深度から作った HZB で、1 パス目に回した cluster が見えるかを調べ、見えるものだけ出力位置を確保して index をコピーする。
+            // 1 パス目で描いた cluster の「見えているか」も更新する(次のフレームの 1 パス目の入力)。
+            private static void ExecuteSelectDeferred(SelectionPassData input,ComputeGraphContext context){
+                ComputeShader shader=input.Shader;
+                ComputeCommandBuffer cmd=context.cmd;
+                cmd.SetComputeIntParam(shader,MaterialCountId,input.MaterialCount);
+                cmd.SetComputeIntParam(shader,ClusterCountId,input.ClusterCount);
+                cmd.SetComputeIntParam(shader,StreamingId,input.Streaming);
+                cmd.SetComputeIntParam(shader,"_VGDebugMode",input.DebugMode);
+                cmd.SetComputeBufferParam(shader,input.BeginDeferredKernel,ArgumentsId,input.Arguments);
+                cmd.DispatchCompute(shader,input.BeginDeferredKernel,Mathf.Max(1,(input.MaterialCount+63)/64),1,1);
+                int kernel=input.DeferredKernel;
+                cmd.SetComputeBufferParam(shader,kernel,ClustersId,input.Clusters);
+                cmd.SetComputeBufferParam(shader,kernel,ClusterOutputId,input.ClusterOutput);
+                cmd.SetComputeBufferParam(shader,kernel,ClusterOutputBId,input.ClusterOutputB);
+                cmd.SetComputeBufferParam(shader,kernel,ClusterVisibleId,input.ClusterVisible);
+                cmd.SetComputeBufferParam(shader,kernel,ArgumentsId,input.Arguments);
+                cmd.SetComputeBufferParam(shader,kernel,CullingStatisticsId,input.CullingStatistics);
+                cmd.SetComputeTextureParam(shader,kernel,HzbId,input.Hzb);
+                cmd.SetComputeVectorParam(shader,ScreenSizeId,input.ScreenSize);
+                cmd.SetComputeVectorParam(shader,HzbSizeId,input.HzbSize);
+                cmd.SetComputeMatrixParam(shader,ViewProjectionId,input.ViewProjection);
+                cmd.SetComputeVectorArrayParam(shader,FrustumPlanesId,input.FrustumPlanes);
+                cmd.SetComputeIntParam(shader,ReversedZId,input.ReversedZ);
+                cmd.SetComputeFloatParam(shader,DepthBiasId,0.00001f);
+                cmd.SetComputeFloatParam(shader,TextureYSignId,input.TextureYSign);
+                cmd.SetComputeMatrixParam(shader,ObjectToWorldId,input.ObjectToWorld);
+                cmd.SetComputeVectorParam(shader,CameraPositionId,input.CameraPosition);
+                cmd.SetComputeFloatParam(shader,MaximumScaleId,input.MaximumScale);
+                cmd.SetComputeFloatParam(shader,NearPlaneId,input.NearPlane);
+                int clusterGroups=Mathf.Max(1,(input.ClusterCount+63)/64);
+                cmd.DispatchCompute(shader,kernel,Mathf.Min(clusterGroups,65535),(clusterGroups+65534)/65535,1);
+                // 2 パス目に確保した cluster の可視 index をコピーする(1 パス目と同じ kernel で、出力位置の buffer だけ差し替える)。
+                cmd.SetComputeBufferParam(shader,input.CopyKernel,ClusterOutputId,input.ClusterOutputB);
+                cmd.SetComputeBufferParam(shader,input.CopyKernel,ClustersId,input.Clusters);
+                cmd.SetComputeBufferParam(shader,input.CopyKernel,SourceIndicesId,input.SourceIndices);
+                cmd.SetComputeBufferParam(shader,input.CopyKernel,VisibleIndicesId,input.VisibleIndices);
+                cmd.SetComputeBufferParam(shader,input.CopyKernel,PageTableId,input.PageTable);
+                cmd.SetComputeBufferParam(shader,input.CopyKernel,"_VGVisibleDebug",input.Debug);
+                int copyGroupsX=Mathf.Min(Mathf.Max(1,input.ClusterCount),65535);
+                int copyGroupsY=(Mathf.Max(1,input.ClusterCount)+65534)/65535;
+                cmd.DispatchCompute(shader,input.CopyKernel,copyGroupsX,copyGroupsY,1);
+            }
+
+            private void EmitDeferredPasses(RenderGraph graph,TextureHandle hzb){
+                for(int start=0;start<this.selectCount;start+=PassBatchSize){
+                    int end=Mathf.Min(this.selectCount,start+PassBatchSize);
+                    this.declaredPages.Clear();
+                    using(IComputeRenderGraphBuilder builder=graph.AddComputePass<SelectionBatch>("Virtual Geometry Select (visible after HZB)",out SelectionBatch batch,VirtualGeometryDiagnostics.SelectDeferred)){
+                        batch.Items=this.selectItems;batch.Start=start;batch.End=end;
+                        builder.UseTexture(hzb,AccessFlags.Read);
+                        for(int i=start;i<end;i++){
+                            SelectionPassData item=this.selectItems[i];
+                            if(item.OcclusionEnabled==0){continue;}
+                            item.Hzb=hzb;
+                            if(this.declaredPages.Add(item.Page)){
+                                builder.UseBuffer(item.Clusters,AccessFlags.Read);builder.UseBuffer(item.SourceIndices,AccessFlags.Read);builder.UseBuffer(item.PageTable,AccessFlags.Read);
+                            }
+                            builder.UseBuffer(item.ClusterOutput,AccessFlags.Read);builder.UseBuffer(item.ClusterOutputB,AccessFlags.ReadWrite);builder.UseBuffer(item.ClusterVisible,AccessFlags.ReadWrite);
+                            builder.UseBuffer(item.Arguments,AccessFlags.ReadWrite);builder.UseBuffer(item.CullingStatistics,AccessFlags.ReadWrite);
+                            builder.UseBuffer(item.VisibleIndices,AccessFlags.ReadWrite);builder.UseBuffer(item.Debug,AccessFlags.Write);
+                        }
+                        builder.SetRenderFunc(static(SelectionBatch input,ComputeGraphContext context)=>{
+                            for(int i=input.Start;i<input.End;i++){
+                                if(input.Items[i].OcclusionEnabled!=0){ExecuteSelectDeferred(input.Items[i],context);}
+                            }
+                        });
+                    }
                 }
-                TextureHandle hzb=default;
-                if(!this.prepassStage&&(this.AnySourceNeedsCull()||(this.selectionShader!=null&&VirtualGeometryRenderRegistry.Renderers.Count>0))){hzb=this.RecordHzb(graph,resources,screenSize,hzbSize,hzbWidth,hzbHeight);}
-                UniversalLightData lightData=frameData.Get<UniversalLightData>();
-                Plane[] planes=GeometryUtility.CalculateFrustumPlanes(this.camera);
-                this.selectCount=0;this.drawCount=0;this.feedbackCount=0;this.lightingByLayer.Clear();
-                for(int i=0;i<planes.Length;i++){this.planeVectors[i]=new Vector4(planes[i].normal.x,planes[i].normal.y,planes[i].normal.z,planes[i].distance);}
-                Matrix4x4 viewProjection=GL.GetGPUProjectionMatrix(this.camera.projectionMatrix,true)*this.camera.worldToCameraMatrix;
-                int pixelHeight=Mathf.Max(1,this.camera.pixelHeight);
-                float projectionScale=0.5f*pixelHeight/Mathf.Tan(this.camera.fieldOfView*Mathf.Deg2Rad*0.5f);
-                if(this.camera.orthographic){projectionScale=pixelHeight/(2f*this.camera.orthographicSize);}
-                int reversedZ=0;if(SystemInfo.usesReversedZBuffer){reversedZ=1;}
-                float textureYSign=1;if(SystemInfo.graphicsUVStartsAtTop){textureYSign=-1;}
-                Vector3 cameraPosition=this.camera.transform.position;
-                float nearPlane=Mathf.Max(1e-5f,this.camera.nearClipPlane);
-                // 手順1: ビルド済みmesh(VirtualGeometryRenderer)ごとに、選択・描画・feedbackの項目を集める(forwardの段だけ。passはまだ作らない)。
-                if(!this.prepassStage&&hzb.IsValid()){this.CollectRenderers(graph,hzb,screenSize,hzbSize,viewProjection,planes,projectionScale,nearPlane,reversedZ,textureYSign,cameraPosition,lightData);}
-                // 手順1b: 供給元ごとに、cull passを出し、描画の項目を集める(描画のpassはまだ作らない)。
-                this.RecordClusterSources(graph,hzb,screenSize,hzbSize,viewProjection,planes,projectionScale,nearPlane,reversedZ,textureYSign,cameraPosition,lightData,normals);
-                VirtualGeometryDiagnostics.LastDrawItems=this.drawCount;
-                // 手順2: 集めた項目を、一定数ずつ1 passにまとめて出す。順序は 選択 → 描画 → feedback(描画は選択の結果を、feedbackは選択のrequest bufferを読む)。
-                this.EmitSelectionPasses(graph,hzb,0,this.selectCount);
-                bool drewVirtual=this.drawCount>0;
-                for(int start=0;start<this.drawCount;start+=PassBatchSize){
-                    int end=Mathf.Min(this.drawCount,start+PassBatchSize);
+            }
+
+            // items の先頭 count 個を、一定数ずつ 1 passにまとめて描く。
+            private void EmitDrawPasses(RenderGraph graph,UniversalResourceData resources,List<DrawData> items,int count,TextureHandle depthTarget,TextureHandle normalsTarget,bool normals,string passName,ProfilingSampler sampler){
+                for(int start=0;start<count;start+=PassBatchSize){
+                    int end=Mathf.Min(count,start+PassBatchSize);
                     this.declaredOwners.Clear();this.declaredSelections.Clear();
-                    using(IRasterRenderGraphBuilder builder=graph.AddRasterRenderPass<DrawBatch>(this.prepassStage?"Virtual Geometry Prepass":"Virtual Geometry Draw",out DrawBatch batch,VirtualGeometryDiagnostics.Draw)){
-                        batch.Items=this.drawItems;batch.Start=start;batch.End=end;
+                    using(IRasterRenderGraphBuilder builder=graph.AddRasterRenderPass<DrawBatch>(passName,out DrawBatch batch,sampler)){
+                        batch.Items=items;batch.Start=start;batch.End=end;
                         // 利用者shaderは影map・SSAO・light cookie等のglobal textureを読むため、すべてのglobal textureの利用を宣言する。
                         // prepass の段は影・SSAO などの global texture を読まない（深度と法線を書く側。法線 texture を attachment と global の両方で使うと RenderGraph が止まる）。
                         if(!this.prepassStage){builder.UseAllGlobalTextures(true);}
                         for(int i=start;i<end;i++){
-                            DrawData item=this.drawItems[i];
+                            DrawData item=items[i];
                             if(this.declaredOwners.Add(item.Owner)){
                                 builder.UseBuffer(item.Vertices,AccessFlags.Read);
                                 // 階層選択を使うmeshのindex・argumentsは項目(instance×camera)ごとに別のbufferなので、下で個別に宣言する。
@@ -1053,6 +1107,56 @@ namespace VirtualizedGeometry{
                             }
                         });
                     }
+                }
+            }
+
+            private void Record(RenderGraph graph,ContextContainer frameData){
+                if(this.shadowStage){this.RecordShadows(graph,frameData);return;}
+                if(this.camera==null){return;}
+                UniversalResourceData resources=frameData.Get<UniversalResourceData>();
+                RenderTextureDescriptor cameraDescriptor=frameData.Get<UniversalCameraData>().cameraTargetDescriptor;
+                int width=cameraDescriptor.width;int height=cameraDescriptor.height;
+                int hzbWidth=Mathf.NextPowerOfTwo(width);int hzbHeight=Mathf.NextPowerOfTwo(height);
+                int mipCount=1+(int)Mathf.Log(Mathf.Max(hzbWidth,hzbHeight),2);
+                Vector4 screenSize=new Vector4(width,height,0,0);
+                Vector4 hzbSize=new Vector4(hzbWidth,hzbHeight,mipCount,0);
+                // prepass の段の出力先: Depth Priming なら描画の深度、そうでなければ prepass が書いたカメラの深度 texture(無ければ prepass が無いので、forward の段で cull する)。
+                TextureHandle depthTarget=resources.activeDepthTexture;TextureHandle normalsTarget=default;bool normals=false;
+                if(this.prepassStage){
+                    depthTarget=this.UsesDepthPriming()?resources.activeDepthTexture:resources.cameraDepthTexture;
+                    if(!depthTarget.IsValid()){return;}
+                    normalsTarget=resources.cameraNormalsTexture;normals=normalsTarget.IsValid();
+                }
+                // 実行時生成clusterの cull は、描く前の深度から作る HZB で行う(ビルド済みmeshは 1 パス目の後に作る HZB を使う)。
+                TextureHandle hzb=default;
+                if(!this.prepassStage&&this.AnySourceNeedsCull()){hzb=this.RecordHzb(graph,resources,screenSize,hzbSize,hzbWidth,hzbHeight,VirtualGeometryDiagnostics.Hzb);}
+                UniversalLightData lightData=frameData.Get<UniversalLightData>();
+                Plane[] planes=GeometryUtility.CalculateFrustumPlanes(this.camera);
+                this.selectCount=0;this.drawCount=0;this.deferredDrawCount=0;this.feedbackCount=0;this.lightingByLayer.Clear();
+                for(int i=0;i<planes.Length;i++){this.planeVectors[i]=new Vector4(planes[i].normal.x,planes[i].normal.y,planes[i].normal.z,planes[i].distance);}
+                Matrix4x4 viewProjection=GL.GetGPUProjectionMatrix(this.camera.projectionMatrix,true)*this.camera.worldToCameraMatrix;
+                int pixelHeight=Mathf.Max(1,this.camera.pixelHeight);
+                float projectionScale=0.5f*pixelHeight/Mathf.Tan(this.camera.fieldOfView*Mathf.Deg2Rad*0.5f);
+                if(this.camera.orthographic){projectionScale=pixelHeight/(2f*this.camera.orthographicSize);}
+                int reversedZ=0;if(SystemInfo.usesReversedZBuffer){reversedZ=1;}
+                float textureYSign=1;if(SystemInfo.graphicsUVStartsAtTop){textureYSign=-1;}
+                Vector3 cameraPosition=this.camera.transform.position;
+                float nearPlane=Mathf.Max(1e-5f,this.camera.nearClipPlane);
+                // 手順1: ビルド済みmesh(VirtualGeometryRenderer)ごとに、選択・描画・feedbackの項目を集める(forwardの段だけ。passはまだ作らない)。
+                if(!this.prepassStage){this.CollectRenderers(graph,screenSize,hzbSize,viewProjection,planes,projectionScale,nearPlane,reversedZ,textureYSign,cameraPosition,lightData);}
+                // 手順1b: 供給元ごとに、cull passを出し、描画の項目を集める(描画のpassはまだ作らない)。
+                this.RecordClusterSources(graph,hzb,screenSize,hzbSize,viewProjection,planes,projectionScale,nearPlane,reversedZ,textureYSign,cameraPosition,lightData,normals);
+                VirtualGeometryDiagnostics.LastDrawItems=this.drawCount;
+                // 手順2: 集めた項目を、一定数ずつ1 passにまとめて出す。順序は 選択 → 描画 → feedback(描画は選択の結果を、feedbackは選択のrequest bufferを読む)。
+                this.EmitSelectionPasses(graph,0,this.selectCount);
+                bool drewVirtual=this.drawCount>0;
+                this.EmitDrawPasses(graph,resources,this.drawItems,this.drawCount,depthTarget,normalsTarget,normals,this.prepassStage?"Virtual Geometry Prepass":"Virtual Geometry Draw",VirtualGeometryDiagnostics.Draw);
+                // 2 パス目: 1 パス目の描画を含む深度から HZB を作り、1 パス目で描かなかった cluster のうち見えるものを描く(VG 同士・自己遮蔽も効く)。
+                if(!this.prepassStage&&this.deferredDrawCount>0){
+                    TextureHandle laterHzb=this.RecordHzb(graph,resources,screenSize,hzbSize,hzbWidth,hzbHeight,VirtualGeometryDiagnostics.HzbDeferred);
+                    this.EmitDeferredPasses(graph,laterHzb);
+                    this.EmitDrawPasses(graph,resources,this.deferredDrawItems,this.deferredDrawCount,depthTarget,normalsTarget,normals,"Virtual Geometry Draw (visible after HZB)",VirtualGeometryDiagnostics.DrawDeferred);
+                    drewVirtual=true;
                 }
                 for(int start=0;start<this.feedbackCount;start+=PassBatchSize){
                     int end=Mathf.Min(this.feedbackCount,start+PassBatchSize);

@@ -9,6 +9,11 @@ namespace VirtualizedGeometry{
         public readonly GraphicsBuffer SelectionFlagsBuffer;public readonly GraphicsBuffer CullingStatisticsBuffer;
         /// <summary>cluster ごとの可視 index の出力位置(描かないときは uint.MaxValue)。階層選択が書き、index のコピーが読む。</summary>
         public readonly GraphicsBuffer ClusterOutputBuffer;public readonly int ClusterCount;
+        /// <summary>
+        /// 2 パスの遮蔽。ClusterOutputBBuffer は 2 パス目で出力位置を確保した cluster、ClusterVisibleBuffer は直前の描画で見えていた cluster(1)。後者は frame をまたいで残る。
+        /// ArgumentsBuffer は material ごとに 2 行(1 パス目の描画、2 パス目の描画)で、2 パス目は materialCount 行目から始まる。
+        /// </summary>
+        public readonly GraphicsBuffer ClusterOutputBBuffer;public readonly GraphicsBuffer ClusterVisibleBuffer;
         // 共有pageのbufferと同時readback上限を全instance×cameraで共有すると、後に描画するcameraの要求が恒常的に捨てられる。
         public readonly GraphicsBuffer FeedbackBuffer;public int PendingFeedback;public bool Disposed{get;private set;}
         public readonly Camera Camera;private readonly long baseBytes;public GraphicsBuffer DebugBuffer{get;private set;}
@@ -42,17 +47,19 @@ namespace VirtualizedGeometry{
             this.Camera=camera;this.ClusterCount=Math.Max(1,page.ClusterBuffer.count);this.nodeCount=page.NodeCount;this.materialCount=page.MaterialCount;this.capacity=Math.Max(1,page.VisibleIndexCapacity);
             try{
                 this.VisibleIndexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,this.capacity,4);
-                this.ArgumentsBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Raw|GraphicsBuffer.Target.IndirectArguments,this.materialCount*4,4);
+                this.ArgumentsBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Raw|GraphicsBuffer.Target.IndirectArguments,this.materialCount*8,4);
                 this.RefinementStateBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,this.nodeCount,4);
                 this.SelectionFlagsBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,this.nodeCount,4);
                 this.ClusterOutputBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,this.ClusterCount,4);
+                this.ClusterOutputBBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,this.ClusterCount,4);
+                this.ClusterVisibleBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,this.ClusterCount,4);this.ClusterVisibleBuffer.SetData(new uint[this.ClusterCount]);
                 this.CullingStatisticsBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,4,4);
                 int feedbackWords=4;if(page.IsStreaming){feedbackWords=checked(4+page.RequestCapacity*4+page.PageCount*2);}
                 this.FeedbackBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,feedbackWords,4);this.FeedbackBuffer.SetData(new uint[feedbackWords]);
                 this.RefinementStateBuffer.SetData(new uint[this.nodeCount]);this.SelectionFlagsBuffer.SetData(new uint[this.nodeCount]);
-                this.ArgumentsBuffer.SetData(new uint[this.materialCount*4]);this.CullingStatisticsBuffer.SetData(new uint[4]);
+                this.ArgumentsBuffer.SetData(new uint[this.materialCount*8]);this.CullingStatisticsBuffer.SetData(new uint[4]);
                 this.DebugBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,1,16);
-                this.baseBytes=(long)this.capacity*4+(long)this.materialCount*16+(long)this.nodeCount*8+(long)this.ClusterCount*4+16+(long)feedbackWords*4;
+                this.baseBytes=(long)this.capacity*4+(long)this.materialCount*32+(long)this.nodeCount*8+(long)this.ClusterCount*12+16+(long)feedbackWords*4;
             }catch{this.Dispose();throw;}
         }
         public void SetDebug(bool enabled){int count=enabled?this.capacity:1;if(this.DebugBuffer.count!=count){this.DebugBuffer.Dispose();this.DebugBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,count,16);}}
@@ -72,11 +79,11 @@ namespace VirtualizedGeometry{
             return true;
         }
         public VirtualGeometryGpuSelectionSnapshot Readback(){
-            uint[] flags=new uint[this.nodeCount];uint[] arguments=new uint[this.materialCount*4];uint[] visible=new uint[this.capacity];uint[] statistics=new uint[4];
+            uint[] flags=new uint[this.nodeCount];uint[] arguments=new uint[this.materialCount*8];uint[] visible=new uint[this.capacity];uint[] statistics=new uint[4];
             this.SelectionFlagsBuffer.GetData(flags);this.ArgumentsBuffer.GetData(arguments);this.VisibleIndexBuffer.GetData(visible);this.CullingStatisticsBuffer.GetData(statistics);
             return new VirtualGeometryGpuSelectionSnapshot(flags,arguments,visible,statistics);
         }
-        public void Dispose(){this.Disposed=true;this.FeedbackBuffer?.Dispose();this.ClusterOutputBuffer?.Dispose();this.DebugBuffer?.Dispose();this.DebugBuffer=null;this.VisibleIndexBuffer?.Dispose();this.ArgumentsBuffer?.Dispose();this.RefinementStateBuffer?.Dispose();this.SelectionFlagsBuffer?.Dispose();this.CullingStatisticsBuffer?.Dispose();}
+        public void Dispose(){this.Disposed=true;this.FeedbackBuffer?.Dispose();this.ClusterOutputBuffer?.Dispose();this.ClusterOutputBBuffer?.Dispose();this.ClusterVisibleBuffer?.Dispose();this.DebugBuffer?.Dispose();this.DebugBuffer=null;this.VisibleIndexBuffer?.Dispose();this.ArgumentsBuffer?.Dispose();this.RefinementStateBuffer?.Dispose();this.SelectionFlagsBuffer?.Dispose();this.CullingStatisticsBuffer?.Dispose();}
     }
 
     /// <summary>asset/content/streaming設定が同じinstance間でgeometryとI/O/cacheを共有する。</summary>

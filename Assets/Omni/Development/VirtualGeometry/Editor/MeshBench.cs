@@ -49,6 +49,8 @@ namespace VirtualGeometry.Omni.Editor{
             request=(request??string.Empty).Trim().ToLowerInvariant();
             if(!request.StartsWith("mesh-bench-",StringComparison.Ordinal)){return false;}
             string rest=request.Substring("mesh-bench-".Length);
+            if(rest.EndsWith("-wall",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-wall".Length);}
+            if(rest.EndsWith("-noocc",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-noocc".Length);}
             if(rest.EndsWith("-base",StringComparison.Ordinal)){baseline=true;rest=rest.Substring(0,rest.Length-"-base".Length);}
             if(rest.EndsWith("-proxyshadow",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-proxyshadow".Length);}
             if(rest.EndsWith("-shadow",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-shadow".Length);}
@@ -255,21 +257,33 @@ namespace VirtualGeometry.Omni.Editor{
                         GpuGeometryBudgetBytes=1L<<30,CpuCacheBudgetBytes=1L<<30,IoConcurrency=8,TransferBytesPerFrame=64*1024*1024,RequestQueueCapacity=8192});
                 }
                 if(name.Contains("-proxyshadow")){renderer.UseVirtualShadows=false;}
+                // "-noocc": 遮蔽カリングを切る(2 パスの遮蔽との比較用)。
+                if(name.Contains("-noocc")){renderer.SetCullingSettings(true,false);}
                 renderer.SetMeshAsset(built.Asset);
             }
 
             Camera camera=Camera.main;
             Check("camera exists",camera!=null,"");
             VirtualGeometryDiagnostics.Enabled=true;
-            var views=new List<ViewSpec>{new ViewSpec{Name="far",Distance=3.2f},new ViewSpec{Name="mid",Distance=1.6f},new ViewSpec{Name="near",Distance=1.25f}};
+            var views=new List<ViewSpec>{new ViewSpec{Name="far",Distance=3.2f},new ViewSpec{Name="mid",Distance=1.6f}};
+            // 壁の確認では near を使わない(カメラが物体の表面から 0.25 しか離れておらず、表面より手前に壁を置けない)。
+            if(!name.Contains("-wall")){views.Add(new ViewSpec{Name="near",Distance=1.25f});}
             // 影の確認用: 光(カメラの側から奥へ)が作る床の影が見える、斜め上からの視点。
             if(shadows){views.Add(new ViewSpec{Name="shadow",Distance=6f,HasTarget=true,Position=new Vector3(4f,2.2f,-1f),Target=new Vector3(1.1f,-1.2f,2.6f)});}
             yield return WaitFrames(30);
             var recorders=new ProfilerRecorder[CpuMarkers.Length];
             for(int i=0;i<CpuMarkers.Length;i++){recorders[i]=ProfilerRecorder.StartNew(ProfilerCategory.Scripts,CpuMarkers[i]);}
+            // "-wall": カメラのすぐ前に不透明な壁を置く(VG ではない遮蔽物。後ろの cluster が描かれないことを見る)。
+            GameObject wall=null;bool wallMode=name.Contains("-wall");
+            if(wallMode){
+                wall=GameObject.CreatePrimitive(PrimitiveType.Quad);wall.name="Mesh Bench Wall";UnityEngine.Object.Destroy(wall.GetComponent<Collider>());
+                var wallMaterial=new Material(Shader.Find("Universal Render Pipeline/Unlit")){name="Mesh Bench Wall"};wallMaterial.SetColor("_BaseColor",new Color(0.2f,0.5f,0.9f,1));
+                wall.GetComponent<MeshRenderer>().sharedMaterial=wallMaterial;wall.transform.localScale=new Vector3(40,40,1);
+            }
             foreach(ViewSpec view in views){
                 if(view.HasTarget){camera.transform.position=view.Position;camera.transform.LookAt(view.Target);}
                 else{camera.transform.position=new Vector3(0,0,-view.Distance);camera.transform.rotation=Quaternion.identity;}
+                if(wall!=null){wall.transform.position=camera.transform.position+camera.transform.forward*0.4f;wall.transform.rotation=camera.transform.rotation;}
                 // 準備ができる(root が常駐し、streaming の要求が空になる)まで待つ。
                 int quiet=0;double waitUntil=EditorApplication.timeSinceStartup+90;
                 while(quiet<30&&EditorApplication.timeSinceStartup<waitUntil){
@@ -293,7 +307,7 @@ namespace VirtualGeometry.Omni.Editor{
                 foreach(Color32 pixel in pixels){if(Math.Max(pixel.r,Math.Max(pixel.g,pixel.b))>12){objectPixels++;}}
                 File.WriteAllBytes(directory+"/"+view.Name+".png",image.EncodeToPNG());
                 UnityEngine.Object.DestroyImmediate(image);
-                Check(view.Name+": the object is drawn",objectPixels>counts.Total/20,"nonBackgroundPixels="+objectPixels+"/"+counts.Total);
+                if(!wallMode){Check(view.Name+": the object is drawn",objectPixels>counts.Total/20,"nonBackgroundPixels="+objectPixels+"/"+counts.Total);}
 
                 // 計測。
                 var frameMs=new List<double>(MeasureFrames);var cpuMs=new List<double>(MeasureFrames);var gpuMs=new List<double>(MeasureFrames);
@@ -301,6 +315,7 @@ namespace VirtualGeometry.Omni.Editor{
                 var cpuMarkerMs=new List<double>[CpuMarkers.Length];
                 for(int i=0;i<cpuMarkerMs.Length;i++){cpuMarkerMs[i]=new List<double>(MeasureFrames);}
                 var hzbMs=new List<double>(MeasureFrames);var selectMs=new List<double>(MeasureFrames);var drawMs=new List<double>(MeasureFrames);
+                var hzb2Ms=new List<double>(MeasureFrames);var select2Ms=new List<double>(MeasureFrames);var draw2Ms=new List<double>(MeasureFrames);
                 var timings=new FrameTiming[1];
                 int frames=0;
                 while(frames<MeasureFrames){
@@ -316,13 +331,15 @@ namespace VirtualGeometry.Omni.Editor{
                     AddFinite(resetMs,VirtualGeometryDiagnostics.SelectResetGpuMilliseconds);
                     for(int i=0;i<recorders.Length;i++){if(recorders[i].Valid){cpuMarkerMs[i].Add(recorders[i].LastValue/1.0e6);}}
                     AddFinite(drawMs,VirtualGeometryDiagnostics.DrawGpuMilliseconds);
+                    AddFinite(hzb2Ms,VirtualGeometryDiagnostics.HzbDeferredGpuMilliseconds);AddFinite(select2Ms,VirtualGeometryDiagnostics.SelectDeferredGpuMilliseconds);AddFinite(draw2Ms,VirtualGeometryDiagnostics.DrawDeferredGpuMilliseconds);
                     frames++;
                 }
                 var entry=new StringBuilder();
                 entry.Append("{\"view\":\"").Append(view.Name).Append("\",\"distance\":").Append(F(view.Distance,"0.00"))
                     .Append(",\"nonBackgroundPixels\":").Append(objectPixels).Append(",\"totalPixels\":").Append(counts.Total)
                     .Append(",\"frameMs\":").Append(Stats(frameMs)).Append(",\"cpuFrameMs\":").Append(Stats(cpuMs)).Append(",\"gpuFrameMs\":").Append(Stats(gpuMs))
-                    .Append(",\"vgHzbGpuMs\":").Append(Stats(hzbMs)).Append(",\"vgSelectGpuMs\":").Append(Stats(selectMs)).Append(",\"vgSelectResetGpuMs\":").Append(Stats(resetMs)).Append(",\"vgDrawGpuMs\":").Append(Stats(drawMs));
+                    .Append(",\"vgHzbGpuMs\":").Append(Stats(hzbMs)).Append(",\"vgSelectGpuMs\":").Append(Stats(selectMs)).Append(",\"vgSelectResetGpuMs\":").Append(Stats(resetMs)).Append(",\"vgDrawGpuMs\":").Append(Stats(drawMs))
+                    .Append(",\"vgHzb2GpuMs\":").Append(Stats(hzb2Ms)).Append(",\"vgSelect2GpuMs\":").Append(Stats(select2Ms)).Append(",\"vgDraw2GpuMs\":").Append(Stats(draw2Ms));
                 for(int i=0;i<CpuMarkers.Length;i++){entry.Append(",\"cpu:").Append(CpuMarkers[i]).Append("\":").Append(Stats(cpuMarkerMs[i]));}
                 if(renderer!=null){
                     VirtualGeometryInstanceMetrics metrics=renderer.ReadMetricsForDiagnostics(camera);
@@ -343,14 +360,21 @@ namespace VirtualGeometry.Omni.Editor{
                         uint shadowIndices=0;for(int a=0;a+3<shadowSnapshot.Arguments.Length;a+=4){shadowIndices+=shadowSnapshot.Arguments[a];}
                         Line("SHADOW SELECTION "+view.Name,"stats="+string.Join(",",shadowSnapshot.CullingStatistics)+" shadowIndices="+shadowIndices);
                     }
-                    Check(view.Name+": clusters are selected and drawn",metrics.VisibleClusters>0&&metrics.DrawnTriangles>0,"visibleClusters="+metrics.VisibleClusters+" drawnTriangles="+metrics.DrawnTriangles);
+                    if(wallMode){Check(view.Name+": clusters behind the wall are not drawn",metrics.DrawnTriangles<2000,"drawnTriangles="+metrics.DrawnTriangles+" selectedClusters="+metrics.SelectedClusters);}
+                    else{Check(view.Name+": clusters are selected and drawn",metrics.VisibleClusters>0&&metrics.DrawnTriangles>0,"visibleClusters="+metrics.VisibleClusters+" drawnTriangles="+metrics.DrawnTriangles);}
+                    {
+                        VirtualGeometryGpuSelectionSnapshot mainSnapshot=renderer.ReadbackSelectionForDiagnostics(camera);
+                        // considered, frustum-culled, hzb-culled (second pass), drawn
+                        Line("CULL "+view.Name,"stats="+string.Join(",",mainSnapshot.CullingStatistics));
+                    }
                     Line("VIEW "+view.Name,"drawnTriangles="+metrics.DrawnTriangles+" visibleClusters="+metrics.VisibleClusters+" selectedClusters="+metrics.SelectedClusters);
                 }
                 entry.Append('}');
                 viewJson.Add(entry.ToString());
-                Line("VIEW "+view.Name+" frameMs",Median(frameMs).ToString("0.000",CultureInfo.InvariantCulture)+" gpuFrameMs="+F(Median(gpuMs))+" reset="+F(Median(resetMs))+" select="+F(Median(selectMs))+" draw="+F(Median(drawMs))+" hzb="+F(Median(hzbMs)));
+                Line("VIEW "+view.Name+" frameMs",Median(frameMs).ToString("0.000",CultureInfo.InvariantCulture)+" gpuFrameMs="+F(Median(gpuMs))+" reset="+F(Median(resetMs))+" select="+F(Median(selectMs))+" draw="+F(Median(drawMs))+" hzb="+F(Median(hzbMs))+" | second: hzb="+F(Median(hzb2Ms))+" select="+F(Median(select2Ms))+" draw="+F(Median(draw2Ms)));
             }
             foreach(ProfilerRecorder recorder in recorders){recorder.Dispose();}
+            if(wall!=null){UnityEngine.Object.Destroy(wall);}
             UnityEngine.Object.Destroy(owner);
         }
 
