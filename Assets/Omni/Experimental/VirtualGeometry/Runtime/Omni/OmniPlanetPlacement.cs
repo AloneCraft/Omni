@@ -73,7 +73,7 @@ namespace VirtualGeometry.Omni{
                 !LogicalMatrix3x3.TryMultiplyVector(in inverse,in eyeFromPlanet,out LogicalVector3 eyeLocal)){
                 return this.Fail("カメラの惑星ローカル位置を求められない。");
             }
-            this.LastCullState="cone="+this.snapshot.CanUseConeCulling+" usable="+this.snapshot.IsCullingDataUsable+" radial="+this.snapshot.IsRadialActive+" eyeAtWarpCenter="+this.snapshot.IsEyeAtWarpCenter+" near="+near.ToString("R",System.Globalization.CultureInfo.InvariantCulture);
+            this.LastCullState="cone="+this.snapshot.CanUseConeCulling+" usable="+this.snapshot.IsCullingDataUsable+" radial="+this.snapshot.IsRadialActive+" eyeAtWarpCenter="+this.snapshot.IsEyeAtWarpCenter+" near="+near.ToString("R",System.Globalization.CultureInfo.InvariantCulture)+" eyeLocal="+(eyeLocal.TryToFloat3(out Unity.Mathematics.float3 eyeFloat)?eyeFloat.x.ToString("0.###",System.Globalization.CultureInfo.InvariantCulture)+","+eyeFloat.y.ToString("0.###",System.Globalization.CultureInfo.InvariantCulture)+","+eyeFloat.z.ToString("0.###",System.Globalization.CultureInfo.InvariantCulture):"?");
             this.planetProxy=planet.localToWorldMatrix;
             Matrix4x4 viewProjection=OmniRadialCull.BuildPlanes(in this.snapshot,near,this.planes);
             float scale=Mathf.Max(this.basis.GetColumn(0).magnitude,Mathf.Max(this.basis.GetColumn(1).magnitude,this.basis.GetColumn(2).magnitude));
