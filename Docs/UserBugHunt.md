@@ -30,9 +30,9 @@
 
 | 項目 | 値 |
 |---|---|
-| 発見 | 58（UB-001〜UB-058。UB-051〜UB-058は2026-10-13の実行枠QA-20261013-R2で追加。UB-024〜UB-040は2026-10-13に`qa/`から統合し、表と詳細節へ移した。`qa/`はBugの状態を持たない） |
+| 発見 | 60（UB-001〜UB-060。UB-059〜UB-060は2026-10-19のDecal表示QAで追加。UB-051〜UB-058は2026-10-13の実行枠QA-20261013-R2で追加。UB-024〜UB-040は2026-10-13に`qa/`から統合し、表と詳細節へ移した。`qa/`はBugの状態を持たない） |
 | Fixed(Unverified) | 1（UB-046: 原文3件を修正しテスト11/11、実画面は未観測＝未検証項目20。UB-023は2026-10-13の統合でVerifiedへ変更し、詳細節に注記（d435ef04での検証、現行94515a40では未確認）。UB-017〜UB-022は09-15に確認しVerified |
-| Verified | 53（UB-001〜UB-006、UB-009、UB-010、UB-011、UB-013〜UB-045（UB-046を除く）、UB-047〜UB-051、UB-052、UB-054、UB-055、UB-056、UB-057、UB-058。UB-009は2026-10-13に「Omni 対応済（ネイティブ）」の第3分類を実装し、実画面と自動テストで確認。UB-024〜UB-040とUB-050は2026-10-13の統合で追加（UB-024〜UB-040はqa/state.jsonの2026-09-15記録）。全て実画面または実機計測＋自動テストで確認。UB-044段2だけは単体テストのみ＝未検証項目17） |
+| Verified | 55（UB-059、UB-060、UB-001〜UB-006、UB-009、UB-010、UB-011、UB-013〜UB-045（UB-046を除く）、UB-047〜UB-051、UB-052、UB-054、UB-055、UB-056、UB-057、UB-058。UB-009は2026-10-13に「Omni 対応済（ネイティブ）」の第3分類を実装し、実画面と自動テストで確認。UB-024〜UB-040とUB-050は2026-10-13の統合で追加（UB-024〜UB-040はqa/state.jsonの2026-09-15記録）。全て実画面または実機計測＋自動テストで確認。UB-044段2だけは単体テストのみ＝未検証項目17） |
 | Blocked | 2（UB-007／UB-008：一度だけ発生し再現せず） |
 | Closed | 2（UB-012：対象消滅。Saturnデモは48464b5cで削除済み、2026-10-13にユーザー判断。UB-053：Galaxy を削除して解消） |
 | 未修正Bug | UB-007、UB-008（再現待ち）、UB-046（Fixed(Unverified)） |
@@ -271,6 +271,8 @@
 
 | ID | Severity | 状態 | Scene | 機能 | 症状（要約） |
 |---|---|---|---|---|---|
+| UB-060 | Medium | Verified | Decal.unity／DecalOctaveDemo（Scene View 比較表示、対数表示） | `LinearReferenceMeshRenderer` の Decal 重ね描き、`OmniSceneViewSceneRecovery`、`HighDensitySelectionOutline` | 変形前の Decal が出たり出なかったりする。受け手の選択に `Renderer.bounds` を使っていたが、Radial はカメラごとに保守Boundsへ書き換えるため物理と食い違った |
+| UB-059 | Medium | Verified | EditModeテスト（Decal Projector の素材が変換できない Scene） | `RadialRenderingSwitch`（対数切替） | 変換できない Decal 素材は診断表示のまま切替が続き、Decal だけ変換前・ほかは変換後の混在が起きた |
 | UB-058 | Medium | Verified | EditModeテスト（Omni Manager） | `OmniMaterialShaderSwitchServiceTests`（Built-in粒子のURP更新と診断の台帳）、`OmniManagerSceneRefreshTests`（未対応Materialの診断件数）、試験用資産 `LegacyDiffuse.mat` | 2026-10-13 の実行でManager系のテスト5件が失敗した。原因は製品コードではなく、(a) 試験用の「変換できないMaterial」が組み込みLegacy DiffuseからURP Simple Litへ書き換わっていたこと（2件）、(b) 組み込みのParticle Materialを取る関数の取り違え（3件）。修正後 45/45 と 13/13 |
 | UB-057 | Low | Verified | 全Scene（日本語設定） | Omni 設定 Overlay の説明文（`OmniSettingsOverlay.cs`）／日本語辞書 `ja.po` | 自由飛行の速度の説明文が、`ja.po` の見出し（msgid）と1文字（`.` と `,`）違うため訳が当たらず、日本語設定でも英語のまま表示される。`OmniL10nTests.Tr_SourceLiteralsHaveJapaneseCatalogEntries` が失敗していた |
 | UB-056 | Medium | Verified | InteractionStages S03_BoundaryComposition（段階受入、Unity経路） | `InteractionStageBoundaryGpu`（境界の面と辺の一致） | 「Unity boundary face 0 does not coincide with its edge within 1px: measured=2」。原因は製品のずれではなく、外部screen captureの画像に写る Omni Overlay と浮いたウィンドウが面を隠すこと。診断中だけ Overlay を折りたたむ修正で6面すべて max=1px |
@@ -701,6 +703,30 @@
 - Regression test（現在）: `OmniInteractionTestSceneContractTests.BoundaryVerification_OutsideS03_CompletesUnavailableWithoutLoadingScenes`（S03 以外で Scene を開閉せず Unavailable）、`…BoundaryVerification_S03WithAnotherSceneLoaded_IsUnavailable`（S03 と他の Scene で `ExtraSceneLoaded`）
 - 検証（当時の修正）: 修正後、S03 の境界検証が実際に走り（`Legacy.Alignment…` の撮影まで進んだ）、活性化の失敗は出ない。`run-interaction-stage-tests` 54/54。なお、`SetActiveScene` が既に active な Scene で false を返すこと自体は、直接は測っていない（修正後に先へ進んだことによる確認）。現在の入口での段階受入 S03 の実行は未実施
 - 証跡: `TestResults/GalaxyFull/r2-20261013-stages-d/interaction-stages.json`（修正前）、`…-stages-g/`（修正後）
+
+### UB-060 変形前の Decal が出たり出なかったりする（Renderer.bounds は物理の範囲ではない）
+- 発見: 2026-10-19（Decal の3状態×3ビューの行列試験 `DecalMatrixTests` を作って確認）
+- 対象機能: Scene View 比較表示の変形前（Standard Shading）に重ねる Decal（`LinearReferenceMeshRenderer.SynchronizeStandardDecalOverlays`）
+- Severity: Medium
+- 状態: Verified（2026-10-19）
+- 観測（Fact）: Decal.unity の Forward で、変換後・対数表示・Scene View の変形前だけ Decal 画素が 0 になる回があった（同じ組で Forward+ と DecalOctaveDemo は出る）。出ない回の判定時の記録は、受け手の `Renderer.bounds` が中心 (0, 14.85, -8.44)、実際の床は原点の 12×0×12、Decal の範囲は原点で交差せず重ね描き 0 件。
+- 原因（確定）: 受け手の選択に `Renderer.bounds` を使っていた。Radial は描画するカメラごとに `RadialRendererBoundsRegistry` で Renderer.bounds を保守Boundsへ書き換えるため、直前に描いたカメラ次第で物理と食い違い、重ね描きが出たり出なかったりした。否定済みの仮説: Forward 固有、Shader キャッシュが古い（記憶と今の判定は一致していた）。
+- 修正内容: 元 Mesh の bounds を持ち主の Transform で変換した物理 Bounds を `RadialPhysicalBounds`（Core/Runtime/Render）として作り、重ね描きの受け手選択、Scene View の視点復帰の可視判定（`OmniSceneViewSceneRecovery`）、選択輪郭の詳細度（`HighDensitySelectionOutline`）で使う。
+- 検証: 修正前は `StandardShading_ShowsDecalWhenRendererBoundsAreNotPhysical` が失敗（受け手は物理で交わるのに重ね描き 0 件）。修正後、行列11件、比較表示6件、Decal 検証32件、入力6件、BRG再構築2件、床UV4件、契約246件が合格。G: でも同じ試験で確認。
+- Regression test: `DecalMatrixTests`（3状態×3ビュー、Forward/Forward+、Manager切替/Scene切替）、`DecalComparisonSceneViewTests.StandardShading_ShowsDecalWhenRendererBoundsAreNotPhysical`、`RadialPhysicalBoundsTests`（製品コードが `Renderer.bounds` を物理判定に使い直さない静的検査）
+- 未確認: `RadialGlobalRenderSystem.TryBuildSharedTransientWorldBounds` の `renderer.bounds` は描画ごとに元へ戻される値の読みで問題なしと判断（コード読み。実機の反例は未取得）。
+
+### UB-059 変換できない Decal 素材のまま対数へ切り替わり、変換前と変換後が混在する
+- 発見: 2026-10-19（`DecalMixedStateTests` を作って確認）
+- 対象機能: `RadialRenderingSwitch.TrySwitch`（対数）
+- Severity: Medium
+- 状態: Verified（2026-10-19）
+- 観測（Fact）: 変換できない Decal 素材があると、切替は Succeeded=false（診断表示、`CompletedWithConversionErrors`）だが巻き戻らず、床などほかの素材は変換済みのまま、Decal だけ変換前の Shader が残った。
+- 原因（確定）: 変換できない素材は全素材共通で診断表示にして続行する設計だった。変換前の Decal Graph は対数の深度で位置がずれるため、Decal では混在が許されない。
+- 修正内容: 診断項目に Decal Projector の素材があれば、Scene を変える前に切替を失敗にする（`DescribeUnconvertibleDecalMaterials`）。Decal 以外の素材の診断表示は従来どおり。ユーザー判断（2026-10-19）「混ざる状態は作らせない」。
+- 検証: 修正前 `DecalMixedStateTests` が「失敗した切替が Decal を巻き戻していない」で失敗、修正後に合格。切替関係の既存試験10クラスも合格（OmniP5）。
+- Regression test: `DecalMixedStateTests.SwitchToLogarithmic_FailsAndRollsBack_WhenTheDecalMaterialCannotBeConverted`
+- 未確認: 実プロジェクトで変換に失敗する Decal Graph は未確認（試験は Graph の affects* を全て false にして作為的に作った）。
 
 ### UB-058 Omni Manager のテスト5件が失敗する（Built-in粒子のURP更新、診断件数）
 - 発見: 2026-10-13 QA-20261013-R2（UB-009 の確認で Manager 系のテストを流した際）

@@ -748,6 +748,15 @@ namespace Omni.Editor.Manager
                     issueReport));
                 return Failed(FailureStage.Generation,issueReport,rollbackSucceeded:true);
             }
+            // 変換前と変換後のDecal Shaderを混在させません。変換できないMaterialは通常は診断表示にして続けますが、
+            // DecalProjectorのMaterialは、変換前のDecalが対数の深度で位置のずれた絵を出すので、Sceneを変える前に切替を止めます。
+            string decalConversionIssue=DescribeUnconvertibleDecalMaterials(materialPlan);
+            if(decalConversionIssue.Length>0){
+                Debug.LogError(OmniL10n.Tr(
+                    "[RadialSwitch] Decal materials cannot be converted, so nothing was switched.\n{0}",
+                    decalConversionIssue));
+                return Failed(FailureStage.Generation,decalConversionIssue,rollbackSucceeded:true);
+            }
             int materialTargetCount=materialPlan.Items.Count+materialPlan.BuiltInItems.Count+
                 materialPlan.DiagnosticItems.Count+materialPlan.AlreadyRadialMaterials.Count;
             if(allCameras.Count==0&&materialTargetCount==0&&vfxState.RequiredAssets==0){
@@ -1135,6 +1144,33 @@ namespace Omni.Editor.Manager
             foreach (string slot in brokenSlots)
                 sb.AppendLine("  " + slot);
             Debug.LogError(sb.ToString());
+        }
+
+        /// <summary>変換できずに診断表示になる計画の項目のうち、DecalProjectorが使うMaterialを列挙します。無ければ空です。</summary>
+        private static string DescribeUnconvertibleDecalMaterials(
+            OmniMaterialShaderSwitchService.Plan plan)
+        {
+            if(plan.DiagnosticItems.Count==0){
+                return string.Empty;
+            }
+
+            var lines=new List<string>();
+            foreach(UnityEngine.Rendering.Universal.DecalProjector projector in
+                Omni.Converter.RadialSceneMaterialState.EnumerateDecalProjectors()){
+                Material material=projector!=null?projector.material:null;
+                if(material==null){
+                    continue;
+                }
+
+                foreach(OmniMaterialShaderSwitchService.DiagnosticPlanItem item in plan.DiagnosticItems){
+                    if(item.OriginalMaterial==material){
+                        lines.Add(projector.name+": "+item.AssetPath+" — "+item.FailureReason);
+                        break;
+                    }
+                }
+            }
+
+            return string.Join(Environment.NewLine,System.Linq.Enumerable.Distinct(lines));
         }
 
         private static string DescribeMaterialPlanIssues(
