@@ -49,10 +49,10 @@ namespace VirtualGeometry.Omni{
         /// </summary>
         public const float VgTargetPixels=16f;
         /// <summary>
-        /// WebGPU の VG の面の細かさ。WebGPU の pool は 128 MiB の binding 上限で 935 スロットに絞られ（<c>VirtualGeometryClusterSource.ResolveCapacities</c>）、
-        /// 16 では 1000 km の面が要求する Cell が pool に収まらず、要求が割り当てられない（starved が数十万）ため、面の遠方が欠ける。粗くして選ぶ Cell を減らす（面は平らなので形は変わらない）。
+        /// WebGPU の VG の面の細かさ。16 のまま（64 にしても、描画される Cell は 691 のままで pool の不足は変わらなかった: 2026-10-19 の実測。
+        /// 要求の数は画面の誤差ではなく、別の要因（接地の領域など）が決めていると推定している）。
         /// </summary>
-        public const float VgTargetPixelsWebGpu=64f;
+        public const float VgTargetPixelsWebGpu=16f;
         public static float EffectiveVgTargetPixels=>TargetPixelsOverride>0f?TargetPixelsOverride:(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.WebGPU?VgTargetPixelsWebGpu:VgTargetPixels);
         /// <summary>確認用: 0 より大きければ、<see cref="EffectiveVgTargetPixels"/> がこの値になる（<c>?vg-target-pixels=N</c>）。</summary>
         public static float TargetPixelsOverride;
