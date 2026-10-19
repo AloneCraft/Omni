@@ -1,0 +1,28 @@
+{
+    "name": "Omni.StreamingInspector.Tests",
+    "rootNamespace": "Omni.StreamingInspector.Tests",
+    "references": [
+        "Omni.Streaming.Core",
+        "Omni.Streaming.Formats",
+        "Omni.Streaming.Unity",
+        "Omni.StreamingInspector.Core",
+        "Omni.StreamingInspector.Runtime",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -258,4 +258,102 @@ namespace Omni.Streaming.Tests{
             Assert.IsFalse(request.IsSuccess);
         }
     }
+
+    /// <summary>手で完了させる非同期の取得元(HTTP のように、時計とは関係なく後で終わる)。</summary>
+    internal sealed class ManualAsyncSource:IByteSource{
+        public readonly System.Collections.Generic.List<ManualRequest> Requests=new System.Collections.Generic.List<ManualRequest>();
+        public ByteSourceInfo Info=>new ByteSourceInfo("manual",true);
+
+        public IByteRequest Begin(in ByteLocation location,BufferPool pool){
+            var request=new ManualRequest(pool.Rent(location.Length));
+            this.Requests.Add(request);
+            return request;
+        }
+
+        internal sealed class ManualRequest:IByteRequest{
+            private PooledBuffer result;
+            private bool done,success;
+            public bool Canceled;
+            public ManualRequest(PooledBuffer buffer){this.result=buffer;}
+            public bool IsDone=>this.done;
+            public bool IsSuccess=>this.done&&this.success;
+            public string Error=>this.done&&!this.success?"manual failure":null;
+            public long ReceivedBytes=>this.done&&this.success?this.result.Length:0;
+            public void Complete(){this.done=true;this.success=true;}
+            public void CompleteWithFailure(){this.done=true;this.success=false;this.result?.Release();this.result=null;}
+            public PooledBuffer TakeResult(){PooledBuffer r=this.result;this.result=null;return r;}
+            public void Cancel(){this.Canceled=true;this.done=true;this.success=false;this.result?.Release();this.result=null;}
+        }
+    }
+
+    public sealed class ImpairedOverAsyncSourceTests{
+        [Test]
+        public void WithZeroDelayARequestIsNotDoneUntilTheAsyncInnerIsDone(){
+            var inner=new ManualAsyncSource();
+            var clock=new ManualClock();
+            var impaired=new ImpairedByteSource(inner,clock);
+            IByteRequest request=impaired.Begin(new ByteLocation(0,0,16),new ArrayBufferPool());
+            Assert.IsFalse(request.IsDone,"the time has passed (no latency) but the inner request is still running");
+            Assert.IsFalse(request.IsSuccess);
+            Assert.AreEqual(1,impaired.InFlight);
+            inner.Requests[0].Complete();
+            Assert.IsTrue(request.IsDone);
+            Assert.IsTrue(request.IsSuccess);
+            Assert.IsNull(request.Error);
+            Assert.AreEqual(16,request.ReceivedBytes);
+            request.TakeResult().Release();
+            Assert.AreEqual(0,impaired.InFlight);
+        }
+
+        [Test]
+        public void ALateInnerFailureIsReportedWithTheInnersError(){
+            var inner=new ManualAsyncSource();
+            var impaired=new ImpairedByteSource(inner,new ManualClock());
+            IByteRequest request=impaired.Begin(new ByteLocation(0,0,16),new ArrayBufferPool());
+            Assert.IsFalse(request.IsDone);
+            inner.Requests[0].CompleteWithFailure();
+            Assert.IsTrue(request.IsDone);
+            Assert.IsFalse(request.IsSuccess);
+            Assert.AreEqual("manual failure",request.Error);
+        }
+
+        [Test]
+        public void LatencyAndAnAsyncInnerBothHaveToBeFinished(){
+            var inner=new ManualAsyncSource();
+            var clock=new ManualClock();
+            var impaired=new ImpairedByteSource(inner,clock){LatencySeconds=1.0};
+            IByteRequest request=impaired.Begin(new ByteLocation(0,0,8),new ArrayBufferPool());
+            inner.Requests[0].Complete();
+            Assert.IsFalse(request.IsDone,"the inner is done but the latency has not passed");
+            clock.AdvanceSeconds(1.1);
+            Assert.IsTrue(request.IsDone);
+            Assert.IsTrue(request.IsSuccess);
+            request.TakeResult().Release();
+        }
+
+        [Test]
+        public void AnInjectedFailureDoesNotWaitForTheInnerAndCancelsIt(){
+            var inner=new ManualAsyncSource();
+            var impaired=new ImpairedByteSource(inner,new ManualClock());
+            impaired.FailNext(1);
+            IByteRequest request=impaired.Begin(new ByteLocation(0,0,8),new ArrayBufferPool());
+            Assert.IsTrue(request.IsDone,"an injected failure is not delayed by the slow inner");
+            Assert.IsFalse(request.IsSuccess);
+            Assert.AreEqual("injected failure",request.Error);
+            Assert.IsTrue(inner.Requests[0].Canceled,"the inner request is not left running");
+            Assert.AreEqual(0,impaired.InFlight);
+        }
+
+        [Test]
+        public void CancelingARequestWhoseInnerIsStillRunningCountsAsACancelation(){
+            var inner=new ManualAsyncSource();
+            var impaired=new ImpairedByteSource(inner,new ManualClock());
+            IByteRequest request=impaired.Begin(new ByteLocation(0,0,8),new ArrayBufferPool());
+            request.Cancel();
+            Assert.AreEqual(1,impaired.CanceledCount,"it was still in flight");
+            Assert.IsTrue(inner.Requests[0].Canceled);
+            Assert.IsTrue(request.IsDone);
+            Assert.AreEqual(0,impaired.InFlight);
+        }
+    }
 }

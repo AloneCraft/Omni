@@ -118,9 +118,13 @@ namespace Omni.Streaming{
 
             private void Finish(){if(!this.finished){this.finished=true;this.owner.InFlight--;}}
 
+            // 遅延・帯域の時間が過ぎ、かつ(注入した失敗でなければ)元の取得も終わっていること。元の取得が非同期(HTTP など)のとき、
+            // 時間だけで完了にすると、未完了のまま「失敗」になる(遅延 0 で露見する)。注入した失敗は元の取得を待たない(元は取り消す)。
             public bool IsDone{get{
                 if(this.canceled){return true;}
                 if(this.owner.clock.Ticks<this.completeAt){return false;}
+                if(!this.fail&&!this.inner.IsDone){return false;}
+                if(!this.finished&&this.fail&&!this.inner.IsDone){this.inner.Cancel();}
                 this.Finish();
                 return true;
             }}
@@ -138,7 +142,7 @@ namespace Omni.Streaming{
 
             public void Cancel(){
                 if(this.canceled){return;}
-                bool wasDone=this.finished||this.owner.clock.Ticks>=this.completeAt;
+                bool wasDone=this.finished||(this.owner.clock.Ticks>=this.completeAt&&(this.fail||this.inner.IsDone));
                 this.canceled=true;this.Finish();
                 if(!wasDone){this.owner.CanceledCount++;}
                 this.inner.Cancel();

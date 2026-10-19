@@ -1,0 +1,17 @@
+{
+    "name": "Omni.StreamingInspector.Core",
+    "rootNamespace": "Omni.StreamingInspector",
+    "references": [
+        "Omni.Streaming.Core",
+        "Omni.Streaming.Formats"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

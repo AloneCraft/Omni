@@ -1,0 +1,20 @@
+{
+    "name": "Omni.StreamingInspector.Runtime",
+    "rootNamespace": "Omni.StreamingInspector",
+    "references": [
+        "Radial.Runtime",
+        "Omni.Streaming.Core",
+        "Omni.Streaming.Formats",
+        "Omni.Streaming.Unity",
+        "Omni.StreamingInspector.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

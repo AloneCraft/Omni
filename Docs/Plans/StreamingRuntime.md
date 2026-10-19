@@ -64,7 +64,7 @@ PMTiles v3(先頭の目録・Hilbert 順の ID・同一内容の run-length 共�
 
 ## 試験台(Streaming Inspector、`Assets/Omni/Development/StreamingInspector/`)
 
-Moon に依存せず、`Omni.Streaming` の状態を見て、条件を変えて試すシーン(`StreamingInspector.unity`、メニュー `Omni/Development/Streaming Inspector/Build Scene and Packs`)。製品には入らない(Development 配下)。
+Moon に依存せず、`Omni.Streaming` の状態を見て、条件を変えて試すシーン(`StreamingInspector.unity`、メニュー `Window/Omni Development/Streaming Inspector/Build Scene and Packs`)。製品には入らない(Development 配下)。
 
 - **データ**: 合成の四分木(階層 0〜7、21,845 マス、約 9.6 MB の `.otp`)。中身はキー・版・CRC-32 を持つので、受け取った側が「このキーのものか」を検査できる。穴(Absent になる領域)、版 2(内容 ID が変わる更新)、登録のない層(Unavailable)、pack を読めない層(Unavailable)を持つ。
 - **画面**: 全階層のキーの状態を 1 画素ずつ色分け(Pending は待機・転送中・展開待ちを別の色、常駐は「いま欲しい」と「キャッシュとして残っている」を別の色)。統計、時系列、転送ログ、不変条件の表示。ドラッグで視野、ホイールで拡大縮小、自動巡回、2 つ目の関心の書き手、ピン留め(lease を持つ)、一括読み込み。
@@ -72,7 +72,9 @@ Moon に依存せず、`Omni.Streaming` の状態を見て、条件を変えて�
 - **不変条件の監視**(`InvariantMonitor`。判定は Unity なしで試験済みの `InvariantCheck`): I1 常駐した中身はキーのもの(毎フレーム 96 キーずつ全体を巡って再検査)、I2 穴でないマスを Absent と言わない、I3 転送中の数・バイト・展開メモリが上限以内(上限を下げた直後の超過は、収まるまで違反にしない)、I4 破損の注入数 = 整合性エラー数かつ展開器に壊れた中身が届かない、中身の寿命(lease 中は破棄されない、展開済みで破棄されていない数が常駐 + lease を超えない)。
 - **台本**(`InspectorScenario`。HUD の「Run scripted check」、Web の `?inspector-script=1`、batch の `StreamingInspectorPlayCheck`): 1 コールドスタート → 2 移動と拡大 → 3 遅い回線 → 4 失敗と回復 → 5 破損の注入 → 6 Absent と Unavailable → 7 一括読み込み → 8 ピン留めと予算 → 9 データの更新 → 10 再起動(ディスクの当たり)。
 - **確認(2026-10-19、Windows・D3D12、batch)**: 全 10 段階と不変条件が合格(終了コード 0。再検査した常駐中身は約 2,000 件、違反 0)。EditMode 30 件(`Omni.StreamingInspector.Tests`)。結果は `TestResults/Streaming/inspector/report.txt` と場面ごとの画像。起動: `-executeMethod Omni.StreamingInspector.Editor.StreamingInspectorPlayCheck.RunCommandLine`(`-inspectorSource real` で実ファイルの取得元)。
-- **未確認**: WebGPU ビルド(Web では `?inspector-source=real` で HTTP Range の取得元に切り替える設計。ビルドと実機は未実施)。台本の合否は意図的な破壊(取り消しを止める等)による変異の確認をしていない(`InvariantCheck` の単体テストは、各違反を入力から再現して確認)。
+- **確認(2026-10-19、WebGPU・Chrome 155・実 GPU、`Tools/Build-StreamingInspectorPlayer.ps1` → `Tools/Serve-MoonWeb.py` → `Tools/Invoke-StreamingInspectorBrowser.mjs`)**: Brotli・decompressionFallback、SSAO なしの URP 資産、出力 18.7 MB(pack を含まない)。取得元メモリでも実ファイル(`?inspector-source=real`、HTTP Range)でも、台本の全 10 段階と不変条件が合格(違反 0)。実ファイルの 1 回の通しは 117 要求がすべて 206、合計約 1.1 MB(Chrome の計測 1,101,146 B)。自動巡回 45 秒(real)は 204 要求・すべて 206・約 0.67 MB、ページを再読み込みすると**内容の要求は 0**(ストアの当たり 994 件、IndexedDB に 1,000 件超)で、残る 5 要求は pack の目録(ヘッダー・索引。0-127 / 128-447 / 448-489 / 490-54955 / 109260-163588)だけ。同じ URL への Range の同時要求(遅延 150 ms の配信で 40 秒の自動巡回): `?inspector-lane=1` なしは完了 121 件・常駐 629、ありは完了 194 件・常駐 754(約 1.6 倍)。背面タブは `requestAnimationFrame` が約 0.6 fps まで落ちる(25 秒背面にして、その間の probe は 18 回、取得の完了は 68 件で進みは遅い)。UI(ホイールでズーム 0→0.25、ドラッグで視野の枠が移動、Zoom・同時要求数のスライダー、「Fail next 5」で失敗 5、「Damage next 3」で破損 3 を捕捉、Auto tour)は CDP の実マウス入力(`Tools/Invoke-StreamingInspectorUi.mjs`)で Web でも効くことを確認。 台本の結果(PASS/FAIL)は、Web の小さい canvas(960x600)だと右列の下(スクロールが要る)にしか出なかったので、左上の「INVARIANTS」の下に `SCRIPT: ALL PASSED (11 checks)` / `SCRIPT: FAILED (n of m)` を常時表示するようにした(`InspectorHud`)。
+- **WebGPU で見つかった基盤の不具合(修正済み)**: `ImpairedByteSource` は、擬似回線の時刻に達しただけで完了(`IsDone`)としていて、下の取得元が非同期(HTTP)だと未完了のまま「失敗(error なし)」になった。遅延 0 の実ファイル取得で、すべての内容要求が 0 ms・0 B で失敗(サーバーは 206 を返しているのに)し、台本は第 5 段階で止まった(146/157 要求が失敗)。memory・file は下が即完了するので露見しなかった。`Sources.cs` で下の取得元の完了も待つよう直し、失敗の注入は下を待たず下の要求を捨てる。`Omni.Streaming.Tests` に 2 件追加(`PrimitiveTests`)。修正前は失敗・修正後は成功を、Unity 無しの `dotnet` で確認した。
+- **未確認**: 公開サイト(GitHub Pages)での試験台の確認(公開はユーザーの承認待ち)。Firefox・Safari・Edge。台本の合否は意図的な破壊(取り消しを止める等)による変異の確認をしていない(`InvariantCheck` の単体テストは、各違反を入力から再現して確認)。1 時間以上の長時間の動作と、IndexedDB の容量上限に近い場合。
 - **ランタイムに足した診断の口**: `StreamingHost.TryGetInfo`(転送中・展開待ちなど)、`StreamingHost.SetConcurrency`(実行中に同時数を変える)、`FileStore.Clear`。
 
 ## WebGPU(ブラウザ)での実測(`Docs/Plans/StreamingSpike.md`、2026-10-19)

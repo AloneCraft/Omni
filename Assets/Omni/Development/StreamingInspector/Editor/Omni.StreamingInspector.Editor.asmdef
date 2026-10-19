@@ -1,0 +1,27 @@
+{
+    "name": "Omni.StreamingInspector.Editor",
+    "rootNamespace": "Omni.StreamingInspector.Editor",
+    "references": [
+        "Omni.Streaming.Core",
+        "Omni.Streaming.Formats",
+        "Omni.Streaming.Unity",
+        "Omni.StreamingInspector.Core",
+        "Omni.StreamingInspector.Runtime",
+        "Omni.Editor",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
