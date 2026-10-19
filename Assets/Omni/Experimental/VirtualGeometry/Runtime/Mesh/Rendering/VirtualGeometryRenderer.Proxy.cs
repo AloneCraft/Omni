@@ -120,6 +120,13 @@ namespace VirtualizedGeometry{
             }
             material=null;pass=-1;return false;
         }
+        /// <summary>VG の影の pass を持つ描画 Material と pass。描けないときは false。</summary>
+        internal bool TryResolveShadowPass(int slot,out Material material,out int pass){
+            pass=-1;
+            if(!this.TryResolveDrawMaterial(slot,out material,out int _)){return false;}
+            pass=VirtualGeometryMaterials.FindShadowCasterPass(material);
+            return pass>=0;
+        }
         public void SetFallbackOverride(bool forced,bool unsupported=false){this.forceProxy=forced;this.forceUnsupportedBackend=unsupported;}
         /// <summary>影の有無を通常MeshRendererへ、低密度の当たり判定をMeshColliderとして設定する。</summary>
         public void SetProxyOptions(bool shadow,bool physics){
@@ -166,7 +173,8 @@ namespace VirtualizedGeometry{
             bool virtualDraw=!this.renderDecision.UseProxy;
             // 代替 Mesh を描かない配置(ProxyFallback=false)では、VG が描けない間も通常 MeshRenderer を止めたままにする。
             ordinary.forceRenderingOff=virtualDraw||!this.proxyFallback;
-            if(this.shadowCaster!=null){this.shadowCaster.enabled=virtualDraw&&ordinary.enabled&&ordinary.shadowCastingMode!=ShadowCastingMode.Off;}
+            // VG が主光源の影を自分で落とすcameraでは、Proxy の影を止める(粗い Proxy の影が細かい面に落ちて、自己影の汚れになる)。
+            if(this.shadowCaster!=null){this.shadowCaster.enabled=virtualDraw&&ordinary.enabled&&ordinary.shadowCastingMode!=ShadowCastingMode.Off&&!this.VirtualShadowActive;}
         }
         internal bool CanDrawVirtual(Camera camera)=>this.decisionCamera==camera&&this.renderDecision.UseVirtual;
         private static readonly Unity.Profiling.ProfilerMarker BeforeCameraMarker=new Unity.Profiling.ProfilerMarker("VG.BeforeCamera");

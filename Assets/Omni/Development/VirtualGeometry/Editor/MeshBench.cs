@@ -50,6 +50,8 @@ namespace VirtualGeometry.Omni.Editor{
             if(!request.StartsWith("mesh-bench-",StringComparison.Ordinal)){return false;}
             string rest=request.Substring("mesh-bench-".Length);
             if(rest.EndsWith("-base",StringComparison.Ordinal)){baseline=true;rest=rest.Substring(0,rest.Length-"-base".Length);}
+            if(rest.EndsWith("-proxyshadow",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-proxyshadow".Length);}
+            if(rest.EndsWith("-shadow",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-shadow".Length);}
             if(rest.EndsWith("-small",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-small".Length);}
             if(rest.EndsWith("-smooth",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-smooth".Length);}
             switch(rest){
@@ -64,7 +66,7 @@ namespace VirtualGeometry.Omni.Editor{
 
         public static string Start(string request){
             request=(request??string.Empty).Trim().ToLowerInvariant();
-            if(!TryParse(request,out int triangles,out _)){return "unknown mesh bench request: "+request+" (mesh-bench-100k|300k|1m|3m|10m[-smooth][-small][-base])";}
+            if(!TryParse(request,out int triangles,out _)){return "unknown mesh bench request: "+request+" (mesh-bench-100k|300k|1m|3m|10m[-smooth][-small][-shadow|-proxyshadow][-base])";}
             if(EditorApplication.isPlayingOrWillChangePlaymode){return "Play Mode 中は始められません。";}
             for(int i=0;i<UnityEngine.SceneManagement.SceneManager.sceneCount;i++){
                 UnityEngine.SceneManagement.Scene loaded=UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
@@ -179,7 +181,7 @@ namespace VirtualGeometry.Omni.Editor{
             while(Time.frameCount<until){yield return null;}
         }
 
-        private struct ViewSpec{public string Name;public float Distance;}
+        private struct ViewSpec{public string Name;public float Distance;public bool HasTarget;public Vector3 Position;public Vector3 Target;}
 
         private static IEnumerator Run(int targetTriangles,bool baseline){
             savedVSync=QualitySettings.vSyncCount;savedTargetFrameRate=Application.targetFrameRate;
@@ -195,7 +197,19 @@ namespace VirtualGeometry.Omni.Editor{
             var owner=new GameObject("Mesh Bench Object");
             owner.AddComponent<MeshFilter>().sharedMesh=mesh;
             var meshRenderer=owner.AddComponent<MeshRenderer>();
-            meshRenderer.shadowCastingMode=ShadowCastingMode.Off;meshRenderer.receiveShadows=false;
+            bool shadows=name.Contains("-shadow")||name.Contains("-proxyshadow");
+            meshRenderer.shadowCastingMode=shadows?ShadowCastingMode.On:ShadowCastingMode.Off;meshRenderer.receiveShadows=shadows;
+            if(shadows){
+                // 影を受ける床と、影を落とす主光源。"-proxyshadow" は VG の影を使わず、Proxy の影(以前の動作)にする。
+                foreach(Light light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None)){
+                    if(light.type==LightType.Directional){light.shadows=LightShadows.Soft;RenderSettings.sun=light;}
+                }
+                GameObject floor=GameObject.CreatePrimitive(PrimitiveType.Plane);
+                floor.name="Mesh Bench Floor";floor.transform.position=new Vector3(0,-1.3f,0);floor.transform.localScale=new Vector3(0.8f,1,0.8f);
+                UnityEngine.Object.Destroy(floor.GetComponent<Collider>());
+                var floorMaterial=new Material(Shader.Find("Universal Render Pipeline/Lit")){name="Mesh Bench Floor"};
+                floorMaterial.SetColor("_BaseColor",new Color(0.55f,0.6f,0.55f,1));floor.GetComponent<MeshRenderer>().sharedMaterial=floorMaterial;
+            }
             var material=new Material(Shader.Find("Universal Render Pipeline/Lit")){name="Mesh Bench Lit"};
             material.SetColor("_BaseColor",new Color(0.72f,0.7f,0.66f,1));material.SetFloat("_Smoothness",0.15f);material.SetFloat("_Cull",0);
             meshRenderer.sharedMaterial=material;
@@ -240,19 +254,22 @@ namespace VirtualGeometry.Omni.Editor{
                     renderer.SetStreamingConfiguration(VirtualGeometryStreamingMode.Streaming,new VirtualGeometryStreamingSettings{
                         GpuGeometryBudgetBytes=1L<<30,CpuCacheBudgetBytes=1L<<30,IoConcurrency=8,TransferBytesPerFrame=64*1024*1024,RequestQueueCapacity=8192});
                 }
+                if(name.Contains("-proxyshadow")){renderer.UseVirtualShadows=false;}
                 renderer.SetMeshAsset(built.Asset);
             }
 
             Camera camera=Camera.main;
             Check("camera exists",camera!=null,"");
             VirtualGeometryDiagnostics.Enabled=true;
-            var views=new[]{new ViewSpec{Name="far",Distance=3.2f},new ViewSpec{Name="mid",Distance=1.6f},new ViewSpec{Name="near",Distance=1.25f}};
+            var views=new List<ViewSpec>{new ViewSpec{Name="far",Distance=3.2f},new ViewSpec{Name="mid",Distance=1.6f},new ViewSpec{Name="near",Distance=1.25f}};
+            // 影の確認用: 光(カメラの側から奥へ)が作る床の影が見える、斜め上からの視点。
+            if(shadows){views.Add(new ViewSpec{Name="shadow",Distance=6f,HasTarget=true,Position=new Vector3(4f,2.2f,-1f),Target=new Vector3(1.1f,-1.2f,2.6f)});}
             yield return WaitFrames(30);
             var recorders=new ProfilerRecorder[CpuMarkers.Length];
             for(int i=0;i<CpuMarkers.Length;i++){recorders[i]=ProfilerRecorder.StartNew(ProfilerCategory.Scripts,CpuMarkers[i]);}
             foreach(ViewSpec view in views){
-                camera.transform.position=new Vector3(0,0,-view.Distance);
-                camera.transform.rotation=Quaternion.identity;
+                if(view.HasTarget){camera.transform.position=view.Position;camera.transform.LookAt(view.Target);}
+                else{camera.transform.position=new Vector3(0,0,-view.Distance);camera.transform.rotation=Quaternion.identity;}
                 // 準備ができる(root が常駐し、streaming の要求が空になる)まで待つ。
                 int quiet=0;double waitUntil=EditorApplication.timeSinceStartup+90;
                 while(quiet<30&&EditorApplication.timeSinceStartup<waitUntil){
@@ -318,6 +335,13 @@ namespace VirtualGeometry.Omni.Editor{
                             .Append(",\"uploading\":").Append(streamingStats.Uploading).Append(",\"evictions\":").Append(streamingStats.Evictions).Append(",\"requests\":").Append(streamingStats.Requests)
                             .Append(",\"qualityTargetMisses\":").Append(streamingStats.QualityTargetMisses).Append(",\"gpuResidentBytes\":").Append(streamingStats.GpuResidentBytes).Append('}');
                         Line("STREAMING "+view.Name,"resident="+streamingStats.Resident+" queued="+streamingStats.Queued+" loading="+streamingStats.Loading+" uploading="+streamingStats.Uploading+" evictions="+streamingStats.Evictions+" requests="+streamingStats.Requests+" qualityMisses="+streamingStats.QualityTargetMisses+" gpuMB="+(streamingStats.GpuResidentBytes/1048576));
+                    }
+                    Line("SHADOW EXEC "+view.Name,"batches="+VirtualGeometryDiagnostics.ShadowBatchesExecuted+" draws="+VirtualGeometryDiagnostics.ShadowDrawsExecuted);
+                    Line("SHADOW "+view.Name,"cascades="+VirtualGeometryDiagnostics.LastShadowCascades+" selectItems="+VirtualGeometryDiagnostics.LastShadowSelectItems+" drawItems="+VirtualGeometryDiagnostics.LastShadowDrawItems+" skip="+VirtualGeometryDiagnostics.LastShadowSkipReason+" virtualShadowActive="+renderer.VirtualShadowActiveForDiagnostics);
+                    VirtualGeometryGpuSelectionSnapshot shadowSnapshot=renderer.ReadbackShadowSelectionForDiagnostics(camera);
+                    if(shadowSnapshot!=null){
+                        uint shadowIndices=0;for(int a=0;a+3<shadowSnapshot.Arguments.Length;a+=4){shadowIndices+=shadowSnapshot.Arguments[a];}
+                        Line("SHADOW SELECTION "+view.Name,"stats="+string.Join(",",shadowSnapshot.CullingStatistics)+" shadowIndices="+shadowIndices);
                     }
                     Check(view.Name+": clusters are selected and drawn",metrics.VisibleClusters>0&&metrics.DrawnTriangles>0,"visibleClusters="+metrics.VisibleClusters+" drawnTriangles="+metrics.DrawnTriangles);
                     Line("VIEW "+view.Name,"drawnTriangles="+metrics.DrawnTriangles+" visibleClusters="+metrics.VisibleClusters+" selectedClusters="+metrics.SelectedClusters);

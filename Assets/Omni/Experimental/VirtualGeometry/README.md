@@ -43,7 +43,7 @@ GPU で cull・描画する Virtualized Geometry（VG）です。入口は 2 つ
 
 ## 既知の限界
 
-- ビルド済みメッシュの経路: 半透明・SkinnedMesh・MSAA・XR・Deferred は非対応。影は Proxy（最粗の group の出力）で落とすので粗い。Radial（対数描画）では HZB による遮蔽を使わない。頂点は 32B の float（圧縮なし）。streaming の pool は asset ごと（共通 pool ではない）。page の読み込みは `File` を使うので、Web では動かない。
+- ビルド済みメッシュの経路: 半透明・SkinnedMesh・MSAA・XR・Deferred は非対応。主光源（Directional）の影は VG 自身の cluster で落とす（`VirtualGeometryRenderer.UseVirtualShadows`。cascade ごとに光の視錐台で階層を選び、VG の ShadowCaster pass を影の texture へ描く。LOD は主画面と同じ camera 基準）。追加光源（Spot、Point）の影は Proxy（最粗の group の出力）で落とすので粗い。影の選択は常駐 page だけで cut を決め、要求は出さない（ただし page table の offset は要るので Streaming は有効のまま、要求の枠だけ 0）。Radial（対数描画）では HZB による遮蔽を使わない。頂点は 32B の float（圧縮なし）。streaming の pool は asset ごと（共通 pool ではない）。page の読み込みは `File` を使うので、Web では動かない。
 
 - 配布の書き出し（`OmniDistributionPackageBuilder`）は、まだ Experimental の VG を収録しない。VG を参照するデモの書き出しは、収録の規則を足すまで失敗する。
 - `.vgshader` の VG の頂点入力の include は、`VirtualGeometryVertexInput.hlsl` の GUID から求める（置き場所が変わっても取り込み直せば直る）。compute と HLSL の include は `Assets/Omni/Experimental/VirtualGeometry/...` の決め打ち。

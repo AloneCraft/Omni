@@ -11,6 +11,12 @@ namespace VirtualizedGeometry{
         private static ProfilingSampler Create(string name){var sampler=new ProfilingSampler(name);sampler.enableRecording=enabled;return sampler;}
         /// <summary>直近のcameraで出した描画の項目数(供給元のdraw数の合計)。</summary>
         public static int LastDrawItems;
+        /// <summary>直近の主光源の影で、描いた cascade の数、選択した項目の数、描画の項目の数。0 のままなら、影の pass が何も描いていない。</summary>
+        public static int LastShadowCascades,LastShadowSelectItems,LastShadowDrawItems;
+        /// <summary>影の段が最後に記録を打ち切った理由(記録できたときは空)。</summary>
+        public static string LastShadowSkipReason="";
+        /// <summary>影の描画 pass(raster)が実行された回数と、描いた draw の数(診断)。</summary>
+        public static int ShadowBatchesExecuted,ShadowDrawsExecuted;
         public static bool Enabled{get=>enabled;set{enabled=value;if(hzb!=null){hzb.enableRecording=value;}if(select!=null){select.enableRecording=value;}if(selectReset!=null){selectReset.enableRecording=value;}if(draw!=null){draw.enableRecording=value;}}}
         /// <summary>HZB生成・cull・描画のpassごとのGPU時間(ms)。未取得はNaN。passが複数ある描画では直近の値。</summary>
         public static double HzbGpuMilliseconds=>PassGpu(hzb);

@@ -24,6 +24,7 @@ namespace VirtualizedGeometry{
         private static readonly Dictionary<Shader,KeyValuePair<int,int>> virtualPasses=new Dictionary<Shader,KeyValuePair<int,int>>();
         private static readonly Dictionary<Shader,KeyValuePair<int,int>> depthOnlyPasses=new Dictionary<Shader,KeyValuePair<int,int>>();
         private static readonly Dictionary<Shader,KeyValuePair<int,int>> depthNormalsPasses=new Dictionary<Shader,KeyValuePair<int,int>>();
+        private static readonly Dictionary<Shader,KeyValuePair<int,int>> shadowCasterPasses=new Dictionary<Shader,KeyValuePair<int,int>>();
 
         /// <summary>
         /// 実行時生成の供給元(地形など)用: .vgshader 由来で VG pass を持つ Material だけを描ける（通常の shader から内部 Material は作らない）。描けない場合は理由を返す。
@@ -117,6 +118,12 @@ namespace VirtualizedGeometry{
             return FindCachedPass(material,DepthOnlyPassName,depthOnlyPasses);
         }
 
+        /// <summary>VG の影の pass(元の ShadowCaster から作った pass)。無ければ −1。</summary>
+        public static int FindShadowCasterPass(Material material){
+            if(material==null){return -1;}
+            return FindCachedPass(material,ShadowCasterPassName,shadowCasterPasses);
+        }
+
         private static int FindVirtualPass(Material source){
             return FindCachedPass(source,PassName,virtualPasses);
         }
@@ -133,7 +140,7 @@ namespace VirtualizedGeometry{
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         public static void Reset(){
-            virtualPasses.Clear();depthOnlyPasses.Clear();depthNormalsPasses.Clear();
+            virtualPasses.Clear();depthOnlyPasses.Clear();depthNormalsPasses.Clear();shadowCasterPasses.Clear();
             foreach(Material material in derived.Values){if(material!=null){DestroyObject(material);}}
             derived.Clear();virtualShaders.Clear();bundledLoaded=false;
         }

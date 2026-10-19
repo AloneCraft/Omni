@@ -16,6 +16,12 @@ namespace VirtualizedGeometry{
         [SerializeField,Range(0,0.95f),Tooltip("細かい段と粗い段の切替閾値に持たせる余裕の割合。0.1で±10%。境界付近での往復を防ぎます。")] private float lodHysteresis=0.1f;
         [SerializeField] private VirtualGeometryDebugView debugView;
         public VirtualGeometryDebugView DebugView=>this.debugView;
+        [SerializeField] private bool virtualShadows=true;
+        /// <summary>主光源(Directional)の影を、Proxyではなく VG 自身の cluster で落とす。切ると Proxy の影に戻る。追加光源(Spot、Point)の影は VG では落とさない。</summary>
+        public bool UseVirtualShadows{get=>this.virtualShadows;set=>this.virtualShadows=value;}
+        /// <summary>今の camera で VG が影を落とす(RenderFeature が決める)。true の間は Proxy の影を止める。</summary>
+        internal bool VirtualShadowActive;
+        public bool VirtualShadowActiveForDiagnostics=>this.VirtualShadowActive;
         public void SetDebugView(VirtualGeometryDebugView view){this.debugView=view;}
         [SerializeField] private bool enableFrustumCulling=true;
         [SerializeField] private bool enableOcclusionCulling=true;
@@ -42,6 +48,7 @@ namespace VirtualizedGeometry{
         private VirtualGeometryReferenceCache<VirtualGeometryGpuPage>.Lease resourceLease;
         private readonly Dictionary<Camera,VirtualGeometrySelectionState> cameraSelections=new Dictionary<Camera,VirtualGeometrySelectionState>();
         private VirtualGeometrySelectionState lastSelection;
+        private readonly Dictionary<Camera,VirtualGeometrySelectionState> shadowSelections=new Dictionary<Camera,VirtualGeometrySelectionState>();
         public string SharedResourceKey=>this.meshAsset==null?string.Empty:VirtualGeometryGpuResourceCache.Key(this.meshAsset,this.streamingMode,this.streamingSettings);
         public static int SharedResourceCount=>VirtualGeometryGpuResourceCache.Count;
         public long DiagnosticMetadataAllocatedBytes=>this.gpuPage?.MetadataAllocatedBytes??0;
@@ -66,6 +73,13 @@ namespace VirtualizedGeometry{
                 state=new VirtualGeometrySelectionState(this.gpuPage,camera);this.cameraSelections.Add(key,state);
             }
             state.SetDebug(this.debugView>=VirtualGeometryDebugView.Clusters&&this.debugView<=VirtualGeometryDebugView.ResidentPages);this.lastSelection=state;return state;
+        }
+        /// <summary>主光源の影を描くための選択状態。camera ごとに 1 つで、cascade は順に同じ状態を使い回す。</summary>
+        internal VirtualGeometrySelectionState GetShadowSelection(Camera camera){
+            if(!this.shadowSelections.TryGetValue(camera,out var state)){
+                state=new VirtualGeometrySelectionState(this.gpuPage,camera);this.shadowSelections.Add(camera,state);
+            }
+            return state;
         }
         private string lastError;
         private bool reloadPending;
@@ -99,6 +113,12 @@ namespace VirtualizedGeometry{
             this.lodErrorThresholdPixels=errorThresholdPixels;this.lodHysteresis=hysteresis;
         }
 
+
+        /// <summary>主光源の影の選択状態を同期読み戻しする(診断用。最後に描いた cascade の結果)。</summary>
+        public VirtualGeometryGpuSelectionSnapshot ReadbackShadowSelectionForDiagnostics(Camera camera){
+            if(camera==null||!this.shadowSelections.TryGetValue(camera,out var state)){return null;}
+            return state.Readback();
+        }
 
         public VirtualGeometryGpuSelectionSnapshot ReadbackSelectionForDiagnostics(){
             if(this.gpuPage==null){throw new InvalidOperationException("Virtual Geometry page is not loaded.");}
@@ -211,6 +231,7 @@ namespace VirtualizedGeometry{
 
         private void Release(){
             foreach(var state in this.cameraSelections.Values){state.Dispose();}this.cameraSelections.Clear();this.lastSelection=null;
+            foreach(var state in this.shadowSelections.Values){state.Dispose();}this.shadowSelections.Clear();
             this.placementProperties.Clear();
             this.resourceLease?.Dispose();this.resourceLease=null;this.gpuPage=null;
         }
