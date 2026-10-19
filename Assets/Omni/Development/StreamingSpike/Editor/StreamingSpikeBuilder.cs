@@ -40,7 +40,7 @@ namespace Omni.StreamingSpike.Editor{
             return "built "+Output+" size="+report.summary.totalSize+" time="+report.summary.totalTime;
         }
 
-        [MenuItem("Omni/Development/StreamingSpike/Create Scene")]
+        [MenuItem("Window/Omni Development/StreamingSpike/Create Scene")]
         public static void CreateScene(){
             Directory.CreateDirectory(SceneFolder);
             var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
