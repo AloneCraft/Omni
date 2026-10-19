@@ -1,6 +1,8 @@
 # Virtual Geometry（Experimental）
 
-実行時に cluster を生成して GPU で cull・描画する経路（Virtualized Geometry、VG）と、惑星の Cell（cube-sphere の四分木）の選択・Logical 精度の配置です。
+GPU で cull・描画する Virtualized Geometry（VG）です。入口は 2 つあります。
+- **ビルド済みメッシュ**（`Runtime/Mesh/`、`Editor/Mesh/`）: 高ポリゴンのモデルを Model Importer の「Virtual Geometry」で cluster の DAG へ変換し（`.vgpage`）、`VirtualGeometryRenderer` が GPU で LOD を選んで描く。
+- **実行時に生成する cluster**（`Runtime/Rendering/`、`Runtime/World/`）: 惑星の Cell（cube-sphere の四分木）や平面の地形を、実行時に cluster にして描く。Logical 精度の配置。
 配布予定の Experimental で、API と動作環境は保証しません（`Docs/Architecture.md`）。元のリポジトリ（`G:\Unity\6.6\VirtualGeometry`）から必要な部分を移植しています。
 
 ## 構成
@@ -17,6 +19,15 @@
 
 デモ（`ScaleComparison`、`MoonContactPrecision`、`PlanePrecision`）、その Editor の確認、テストは `Assets/Omni/Development/VirtualGeometry/` にあります。VFX の表現のため、Runtime は `Unity.VisualEffectGraph.Runtime` を参照します。
 
+## ビルド済みメッシュの経路
+
+- **変換**（`VirtualGeometryBuilder`）: 三角形を Morton 順に 128 個ずつ cluster にし、隣り合う cluster（頂点を共有する数が多い順に 8 個まで）を group にして、group の外周を固定して簡略化する（meshoptimizer の `simplifyWithAttributes`）。出力を新しい cluster に切り、次の段では束ね直す。前の段の外周は次の段で group の内側になるので、粗い段でも三角形が減る（300 万三角形で 23 段）。group の出力 cluster は次の段の別々の group へ入る DAG。`VirtualGeometryHierarchyNode` が group、`VirtualGeometryCluster.Parent` が消費者の group、`ChildStart` が生産者の group。誤差と球は、入力の group より単調に大きく、入力の球を含む（読み込み時に検証）。
+- **形式**: 単一 page は v3、streaming は v4（group の入力 link を含む）。page は group 1 つで、最粗の group（root）は pinned の page 0。
+- **選択**（`VirtualGeometrySelect.compute`）: `RefineGroups`（最粗の段から 1 段ずつ。`refine = 到達 ∧ 画面誤差が閾値超 ∧ 入力の page がすべて常駐`、到達 = 出力の消費者がすべて refine 済み。ヒステリシスは前フレームの状態の 2 bit）、`SelectClusters`（消費者が refine ∧ 生産者が refine でない cluster を描き、cull して出力位置を確保）、`CopyIndices`（cluster ごとに可視 index をコピー）。CPU 参照 `VirtualGeometryLodSelector` が同じ規則で、閉包・重なりなし・穴なしを試験される。
+- **描画**: `VirtualGeometryRenderFeature` の forward の段だけ（material ごとの `DrawProceduralIndirect`）。Depth Priming と ForcePrepass のときは Proxy へ戻す。影は Proxy（最粗の group の出力）で落とす。
+- **streaming**（`VirtualGeometryStreamingController`）: GPU feedback で page を要求し、pool に載せる。状態ごとの件数と作業のある page の集合を保つので、毎フレームの費用は page の数に比例しない。
+- **計測**: `Assets/Omni/Development/VirtualGeometry/README.md` の「メッシュ計測台」。
+
 ## 高さのストリーミング（Cell の高さを外から受け取る）
 
 - `PlanetHeightTerrainSource.CellHeights`（`IPlanetCellHeightSource`）を設定すると、Cell の格子の高さ（外周 1 周を含む 67×67、`PlanetCellMeshBuilder.RingSide`²）を、高さの供給元（`IPlanetHeightProvider`）を各点でサンプルする代わりに、外から受け取って頂点を作る（`PlanetCellMeshBuilder.BuildFromHeights`）。同じ高さを渡せば `Build` と bit 単位で一致する（`PlanetCellMeshBuilderHeightsTests`）。
@@ -31,6 +42,8 @@
 - URP の Forward / Forward+、Depth Priming 無効、MSAA なし、互換を示していない Renderer Feature なし。満たさないときは描かずに止まり、理由は `VirtualGeometryClusterSource.UnsupportedReason` に入る（Console には出ない）。
 
 ## 既知の限界
+
+- ビルド済みメッシュの経路: 半透明・SkinnedMesh・MSAA・XR・Deferred は非対応。影は Proxy（最粗の group の出力）で落とすので粗い。Radial（対数描画）では HZB による遮蔽を使わない。頂点は 32B の float（圧縮なし）。streaming の pool は asset ごと（共通 pool ではない）。page の読み込みは `File` を使うので、Web では動かない。
 
 - 配布の書き出し（`OmniDistributionPackageBuilder`）は、まだ Experimental の VG を収録しない。VG を参照するデモの書き出しは、収録の規則を足すまで失敗する。
 - `.vgshader` の VG の頂点入力の include は、`VirtualGeometryVertexInput.hlsl` の GUID から求める（置き場所が変わっても取り込み直せば直る）。compute と HLSL の include は `Assets/Omni/Experimental/VirtualGeometry/...` の決め打ち。
