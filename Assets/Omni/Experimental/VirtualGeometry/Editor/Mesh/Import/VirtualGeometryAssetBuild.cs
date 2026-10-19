@@ -11,7 +11,7 @@ namespace VirtualizedGeometry.Editor{
     /// </summary>
     internal static class VirtualGeometryAssetBuild{
         /// <summary>変換器の版。上げるとAssetPostprocessorの版が変わり、Virtual Geometryを有効にした全モデルが自動で再変換される。</summary>
-        public const int BuilderVersion=8;
+        public const int BuilderVersion=9;
 
         internal sealed class Result{
             public VirtualGeometryMeshAsset Asset;
@@ -22,8 +22,8 @@ namespace VirtualizedGeometry.Editor{
         }
 
         public static string SettingsKey(VirtualGeometryBuildSettings settings){
-            string version="v2";
-            if(settings.GenerateStreamingPages&&settings.GenerateHierarchy){version="v3";}
+            string version="v3";
+            if(settings.GenerateStreamingPages&&settings.GenerateHierarchy){version="v4";}
             int hierarchy=0;
             if(settings.GenerateHierarchy){hierarchy=1;}
             return version+"-t"+settings.MaxTrianglesPerCluster+"-h"+hierarchy+"-f"+settings.HierarchyFanout+
@@ -86,11 +86,11 @@ namespace VirtualizedGeometry.Editor{
                 serialized.FindProperty("geometryBytes").longValue=metadata.UniqueGeometryBytes;
                 serialized.FindProperty("metadataBytes").intValue=metadata.MetadataBytes;
                 serialized.FindProperty("slotGeometryBytes").intValue=metadata.SlotGeometryBytes;
-                serialized.FindProperty("formatVersion").intValue=3;
+                serialized.FindProperty("formatVersion").intValue=4;
             }else{
                 serialized.FindProperty("streamingPageCount").intValue=1;
                 serialized.FindProperty("geometryBytes").longValue=(long)output.Vertices.Length*32+(long)output.Indices.Length*4;
-                serialized.FindProperty("formatVersion").intValue=2;
+                serialized.FindProperty("formatVersion").intValue=3;
             }
             serialized.FindProperty("builderVersion").intValue=BuilderVersion;
             serialized.ApplyModifiedPropertiesWithoutUndo();

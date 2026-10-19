@@ -50,6 +50,7 @@ namespace VirtualGeometry.Omni.Editor{
             if(!request.StartsWith("mesh-bench-",StringComparison.Ordinal)){return false;}
             string rest=request.Substring("mesh-bench-".Length);
             if(rest.EndsWith("-base",StringComparison.Ordinal)){baseline=true;rest=rest.Substring(0,rest.Length-"-base".Length);}
+            if(rest.EndsWith("-smooth",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-smooth".Length);}
             switch(rest){
                 case "100k":triangles=100000;return true;
                 case "300k":triangles=300000;return true;
@@ -62,7 +63,7 @@ namespace VirtualGeometry.Omni.Editor{
 
         public static string Start(string request){
             request=(request??string.Empty).Trim().ToLowerInvariant();
-            if(!TryParse(request,out int triangles,out _)){return "unknown mesh bench request: "+request+" (mesh-bench-100k|300k|1m|3m|10m[-base])";}
+            if(!TryParse(request,out int triangles,out _)){return "unknown mesh bench request: "+request+" (mesh-bench-100k|300k|1m|3m|10m[-smooth][-base])";}
             if(EditorApplication.isPlayingOrWillChangePlaymode){return "Play Mode 中は始められません。";}
             for(int i=0;i<UnityEngine.SceneManagement.SceneManager.sceneCount;i++){
                 UnityEngine.SceneManagement.Scene loaded=UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
@@ -185,7 +186,7 @@ namespace VirtualGeometry.Omni.Editor{
             Line("MODE",baseline?"baseline (MeshRenderer)":"virtual geometry (built mesh)");
             Line("TARGET_TRIANGLES",targetTriangles.ToString(CultureInfo.InvariantCulture));
 
-            Mesh mesh=MeshBenchGeometry.Create(targetTriangles);
+            Mesh mesh=MeshBenchGeometry.Create(targetTriangles,1,name.Contains("-smooth"));
             int triangles=MeshBenchGeometry.TriangleCount(mesh);
             Line("MESH_TRIANGLES",triangles.ToString(CultureInfo.InvariantCulture));
             Line("MESH_VERTICES",mesh.vertexCount.ToString(CultureInfo.InvariantCulture));
@@ -213,6 +214,19 @@ namespace VirtualGeometry.Omni.Editor{
                 double assembleStarted=EditorApplication.timeSinceStartup;
                 VirtualGeometryAssetBuild.Result built=VirtualGeometryAssetBuild.Build(mesh,output,settings,string.Empty);
                 Line("CONVERT_SECONDS",F(convertSeconds,"0.0"));
+                // 段ごとの三角形の総数と誤差の最大値(階層が粗い段で三角形を減らせているかを見る)。
+                {
+                    var trianglesPerLevel=new SortedDictionary<uint,long>();var errorPerLevel=new SortedDictionary<uint,float>();
+                    foreach(VirtualGeometryHierarchyNode group in output.Nodes){
+                        long groupTriangles=0;
+                        for(uint c=0;c<group.ClusterCount;c++){groupTriangles+=output.Clusters[group.FirstCluster+c].IndexCount/3;}
+                        trianglesPerLevel.TryGetValue(group.Level,out long sum);trianglesPerLevel[group.Level]=sum+groupTriangles;
+                        errorPerLevel.TryGetValue(group.Level,out float error);errorPerLevel[group.Level]=Mathf.Max(error,group.GeometricError);
+                    }
+                    var levels=new StringBuilder();
+                    foreach(var pair in trianglesPerLevel){levels.Append(pair.Key).Append(':').Append(pair.Value).Append('/').Append(errorPerLevel[pair.Key].ToString("0.0000",CultureInfo.InvariantCulture)).Append(' ');}
+                    Line("LEVEL_TRIANGLES_ERROR",levels.ToString().TrimEnd());
+                }
                 Line("ASSEMBLE_SECONDS",F(EditorApplication.timeSinceStartup-assembleStarted,"0.0"));
                 Line("CLUSTERS",built.Asset.ClusterCount.ToString(CultureInfo.InvariantCulture));
                 Line("LEAF_TRIANGLES",built.Asset.LeafTriangleCount.ToString(CultureInfo.InvariantCulture));
@@ -292,6 +306,13 @@ namespace VirtualGeometry.Omni.Editor{
                     entry.Append(",\"drawnTriangles\":").Append(metrics.DrawnTriangles).Append(",\"selectedClusters\":").Append(metrics.SelectedClusters)
                         .Append(",\"visibleClusters\":").Append(metrics.VisibleClusters).Append(",\"drawCalls\":").Append(metrics.DrawCalls)
                         .Append(",\"gpuGeometryBytes\":").Append(metrics.GpuGeometryBytes);
+                    VirtualGeometryStreamingStatistics streamingStats=renderer.StreamingStatistics;
+                    if(streamingStats!=null){
+                        entry.Append(",\"streaming\":{\"resident\":").Append(streamingStats.Resident).Append(",\"queued\":").Append(streamingStats.Queued).Append(",\"loading\":").Append(streamingStats.Loading)
+                            .Append(",\"uploading\":").Append(streamingStats.Uploading).Append(",\"evictions\":").Append(streamingStats.Evictions).Append(",\"requests\":").Append(streamingStats.Requests)
+                            .Append(",\"qualityTargetMisses\":").Append(streamingStats.QualityTargetMisses).Append(",\"gpuResidentBytes\":").Append(streamingStats.GpuResidentBytes).Append('}');
+                        Line("STREAMING "+view.Name,"resident="+streamingStats.Resident+" queued="+streamingStats.Queued+" loading="+streamingStats.Loading+" uploading="+streamingStats.Uploading+" evictions="+streamingStats.Evictions+" requests="+streamingStats.Requests+" qualityMisses="+streamingStats.QualityTargetMisses+" gpuMB="+(streamingStats.GpuResidentBytes/1048576));
+                    }
                     Check(view.Name+": clusters are selected and drawn",metrics.VisibleClusters>0&&metrics.DrawnTriangles>0,"visibleClusters="+metrics.VisibleClusters+" drawnTriangles="+metrics.DrawnTriangles);
                     Line("VIEW "+view.Name,"drawnTriangles="+metrics.DrawnTriangles+" visibleClusters="+metrics.VisibleClusters+" selectedClusters="+metrics.SelectedClusters);
                 }

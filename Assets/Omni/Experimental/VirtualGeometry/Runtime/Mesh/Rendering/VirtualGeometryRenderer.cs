@@ -240,6 +240,13 @@ namespace VirtualizedGeometry{
         public GraphicsBuffer IndexBuffer{get;private set;}
         public GraphicsBuffer ClusterBuffer{get;private set;}public GraphicsBuffer LegacyDebugBuffer{get;private set;}
         public GraphicsBuffer NodeBuffer{get;private set;}
+        /// <summary>各groupの入力を出力しているgroupのindex(nodeの FirstChild、ChildCount の範囲)。</summary>
+        public GraphicsBuffer GroupLinkBuffer{get;private set;}
+        /// <summary>groupの段の最大値。階層選択は、この段から0へ1段ずつ細分化の可否を決める。</summary>
+        public int MaximumLevel{get;private set;}
+        /// <summary>groupのindexを段の昇順に並べたbuffer(階層選択が段ごとの範囲を処理する)と、各段の先頭の位置。</summary>
+        public GraphicsBuffer LevelNodeBuffer{get;private set;}
+        public int[] LevelStarts{get;private set;}
         public GraphicsBuffer MaterialRangeBuffer{get;private set;}
         public GraphicsBuffer PageResidencyBuffer{get;private set;}
         public GraphicsBuffer VisibleIndexBuffer{get;private set;}
@@ -285,7 +292,11 @@ namespace VirtualizedGeometry{
                     result.NodeBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,page.Nodes.Length,VirtualGeometryHierarchyNode.Stride);
                     result.MaterialRangeBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,Mathf.Max(1,ranges.Length),VirtualGeometryMaterialRange.Stride);
                     result.PageResidencyBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,result.PageCount,sizeof(uint));
-                    result.NodeBuffer.SetData(VirtualGeometryHierarchy.WithParents(page.Nodes));
+                    result.NodeBuffer.SetData(page.Nodes);
+                    result.GroupLinkBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,Math.Max(1,page.GroupLinks.Length),4);
+                    result.GroupLinkBuffer.SetData(page.GroupLinks.Length>0?page.GroupLinks:new uint[1]);
+                    result.MaximumLevel=VirtualGeometryHierarchy.MaximumLevel(page.Nodes);
+                    result.CreateLevelBuffer(page.Nodes);
                     result.MaterialRangeBuffer.SetData(ranges);
                     uint[] residentPages=new uint[result.PageCount];for(int i=0;i<residentPages.Length;i++){residentPages[i]=1;}
                     result.PageResidencyBuffer.SetData(residentPages);
@@ -299,6 +310,13 @@ namespace VirtualizedGeometry{
             }catch{
                 result.Dispose();throw;
             }
+        }
+
+        private void CreateLevelBuffer(VirtualGeometryHierarchyNode[] nodes){
+            uint[] sorted=VirtualGeometryHierarchy.SortByLevel(nodes,out int[] starts);
+            this.LevelStarts=starts;
+            this.LevelNodeBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,Math.Max(1,sorted.Length),4);
+            this.LevelNodeBuffer.SetData(sorted.Length>0?sorted:new uint[1]);
         }
 
         private static uint[] ReadLevels(VirtualGeometryHierarchyNode[] nodes){
@@ -377,7 +395,7 @@ namespace VirtualizedGeometry{
             this.VertexBuffer?.Dispose();this.VertexBuffer=null;
             this.IndexBuffer?.Dispose();this.IndexBuffer=null;
             this.LegacyDebugBuffer?.Dispose();this.LegacyDebugBuffer=null;this.ClusterBuffer?.Dispose();this.ClusterBuffer=null;
-            this.NodeBuffer?.Dispose();this.NodeBuffer=null;
+            this.NodeBuffer?.Dispose();this.NodeBuffer=null;this.GroupLinkBuffer?.Dispose();this.GroupLinkBuffer=null;this.LevelNodeBuffer?.Dispose();this.LevelNodeBuffer=null;
             this.MaterialRangeBuffer?.Dispose();this.MaterialRangeBuffer=null;
             this.PageResidencyBuffer?.Dispose();this.PageResidencyBuffer=null;
             this.VisibleIndexBuffer?.Dispose();this.VisibleIndexBuffer=null;

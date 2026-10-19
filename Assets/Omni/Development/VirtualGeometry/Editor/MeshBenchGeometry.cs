@@ -9,7 +9,8 @@ namespace VirtualGeometry.Omni.Editor{
     /// </summary>
     public static class MeshBenchGeometry{
         /// <summary>おおよそ <paramref name="targetTriangles"/> 個の三角形を持つ、半径 1 の変位球。三角形数は 2 × rows × columns。</summary>
-        public static Mesh Create(int targetTriangles,int seed=1){
+        /// <param name="smooth">true なら、細かい凹凸を減らした滑らかな形(有機的な形のメッシュに近い。LODで三角形を大きく減らせる)。</param>
+        public static Mesh Create(int targetTriangles,int seed=1,bool smooth=false){
             if(targetTriangles<8){throw new ArgumentOutOfRangeException(nameof(targetTriangles));}
             // 緯度方向 rows、経度方向 2×rows の格子 → 三角形 = 2 × rows × 2rows = 4 rows²
             int rows=Mathf.Max(2,Mathf.RoundToInt(Mathf.Sqrt(targetTriangles/4f)));
@@ -27,7 +28,7 @@ namespace VirtualGeometry.Omni.Editor{
                     float longitude=2f*Mathf.PI*u;
                     var direction=new Vector3(cosLatitude*Mathf.Cos(longitude),sinLatitude,cosLatitude*Mathf.Sin(longitude));
                     int index=row*(columns+1)+column;
-                    positions[index]=direction*(1f+Displacement(direction,seed));
+                    positions[index]=direction*(1f+Displacement(direction,seed,smooth));
                     uvs[index]=new Vector2(u,v);
                 }
             }
@@ -52,9 +53,10 @@ namespace VirtualGeometry.Omni.Editor{
         public static int TriangleCount(Mesh mesh){return (int)(mesh.GetIndexCount(0)/3);}
 
         // 周波数を倍々にした 5 段の sin の和(格子点に依らず、方向だけで決まる)。振幅は半径に対して最大で約 0.06。
-        private static float Displacement(Vector3 direction,int seed){
-            float sum=0,amplitude=0.035f,frequency=3f;
-            for(int octave=0;octave<5;octave++){
+        private static float Displacement(Vector3 direction,int seed,bool smooth){
+            float sum=0,amplitude=smooth?0.06f:0.035f,frequency=smooth?2f:3f;
+            int octaves=smooth?3:5;
+            for(int octave=0;octave<octaves;octave++){
                 float phase=seed*1.7f+octave*2.3f;
                 sum+=amplitude*Mathf.Sin(frequency*direction.x*3.1f+phase)*Mathf.Cos(frequency*direction.y*2.7f-phase)*Mathf.Sin(frequency*direction.z*3.7f+phase*0.5f);
                 amplitude*=0.5f;frequency*=2f;

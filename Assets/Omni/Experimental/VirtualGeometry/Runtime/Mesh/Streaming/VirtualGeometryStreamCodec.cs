@@ -28,6 +28,8 @@ namespace VirtualizedGeometry{
         public VirtualGeometryPageDescriptor[] Pages;
         public VirtualGeometryCluster[] Clusters;
         public VirtualGeometryHierarchyNode[] Nodes;
+        /// <summary>各groupの入力を出力しているgroup(生産者)のindex。nodeの FirstChild、ChildCount がこの配列の範囲を指す。</summary>
+        public uint[] GroupLinks;
         public uint[] Roots;
         public Bounds Bounds;
         public int MaxPageVertices;
@@ -74,7 +76,7 @@ namespace VirtualizedGeometry{
 
     /// <summary>v3のmetadataを先に検証し、payloadをpage単位で独立検証する。</summary>
     public static class VirtualGeometryStreamCodec{
-        public const uint Version=3;
+        public const uint Version=4;
         public const int HeaderBytes=96;
 
         // workerの例外は元の型のまま投げ直す(破損archiveの理由をそのまま利用者へ返すため)。
@@ -92,7 +94,7 @@ namespace VirtualizedGeometry{
             VirtualGeometryPageCodec.ValidateHierarchy(source);
             var metadata=new VirtualGeometryStreamMetadata{
                 Nodes=(VirtualGeometryHierarchyNode[])source.Nodes.Clone(),Clusters=(VirtualGeometryCluster[])source.Clusters.Clone(),
-                Roots=(uint[])source.RootNodeIndices.Clone(),Bounds=source.Bounds
+                Roots=(uint[])source.RootNodeIndices.Clone(),GroupLinks=(uint[])source.GroupLinks.Clone(),Bounds=source.Bounds
             };
             var groups=new List<List<int>>{new List<int>()};var roots=new HashSet<int>();
             foreach(uint root in metadata.Roots){if(root!=uint.MaxValue){groups[0].Add((int)root);roots.Add((int)root);}}
@@ -131,7 +133,7 @@ namespace VirtualizedGeometry{
                 metadata.MaxPageVertices=Math.Max(metadata.MaxPageVertices,page.VertexCount);
                 metadata.MaxPageIndices=Math.Max(metadata.MaxPageIndices,page.IndexCount);
             }
-            metadata.MetadataBytes=checked(HeaderBytes+groups.Count*32+metadata.Clusters.Length*48+metadata.Nodes.Length*64+metadata.Roots.Length*4);
+            metadata.MetadataBytes=checked(HeaderBytes+groups.Count*32+metadata.Clusters.Length*48+metadata.Nodes.Length*64+metadata.Roots.Length*4+metadata.GroupLinks.Length*4);
             long offset=metadata.MetadataBytes;
             for(int page=0;page<metadata.Pages.Length;page++){
                 var descriptor=metadata.Pages[page];descriptor.Offset=offset;metadata.Pages[page]=descriptor;offset+=descriptor.ByteCount;
@@ -147,12 +149,13 @@ namespace VirtualizedGeometry{
                 }
                 VirtualGeometryPageCodec.WriteClusters(writer,metadata.Clusters);VirtualGeometryPageCodec.WriteNodes(writer,metadata.Nodes);
                 foreach(uint root in metadata.Roots){writer.Write(root);}
+                foreach(uint link in metadata.GroupLinks){writer.Write(link);}
                 byte[] metadataBytes=stream.ToArray();uint crc=VirtualGeometryPageCodec.ComputeCrc32(metadataBytes,HeaderBytes,metadataBytes.Length-HeaderBytes);
                 stream.Position=0;
                 writer.Write(VirtualGeometryPageCodec.Magic);writer.Write(Version);writer.Write(HeaderBytes);writer.Write(metadata.MetadataBytes);
                 writer.Write(metadata.FileBytes);writer.Write(metadata.Pages.Length);writer.Write(metadata.Clusters.Length);writer.Write(metadata.Nodes.Length);
                 writer.Write(metadata.Roots.Length);writer.Write(metadata.MaxPageVertices);writer.Write(metadata.MaxPageIndices);writer.Write(crc);writer.Write(Version);
-                WriteVector(writer,metadata.Bounds.min);WriteVector(writer,metadata.Bounds.max);writer.Write(new byte[16]);
+                WriteVector(writer,metadata.Bounds.min);WriteVector(writer,metadata.Bounds.max);writer.Write((uint)metadata.GroupLinks.Length);writer.Write(new byte[12]);
                 stream.Position=metadata.MetadataBytes;foreach(byte[] body in bodies){writer.Write(body);}
                 writer.Flush();
                 // 容量と長さが一致するので、内部bufferをそのまま返して複製を避ける。
@@ -170,9 +173,9 @@ namespace VirtualizedGeometry{
                 int metadataSize=reader.ReadInt32();long fileBytes=reader.ReadInt64();
                 int pageCount=reader.ReadInt32();int clusterCount=reader.ReadInt32();int nodeCount=reader.ReadInt32();int materialCount=reader.ReadInt32();
                 int maxVertices=reader.ReadInt32();int maxIndices=reader.ReadInt32();uint crc=reader.ReadUInt32();uint builder=reader.ReadUInt32();
-                Vector3 min=ReadVector(reader);Vector3 max=ReadVector(reader);
-                long expected=(long)HeaderBytes+(long)pageCount*32+(long)clusterCount*48+(long)nodeCount*64+(long)materialCount*4;
-                if(pageCount<=0||clusterCount<=0||nodeCount<=0||materialCount<=0||maxVertices<=0||maxIndices<=0||builder>Version||
+                Vector3 min=ReadVector(reader);Vector3 max=ReadVector(reader);int linkCount=checked((int)reader.ReadUInt32());
+                long expected=(long)HeaderBytes+(long)pageCount*32+(long)clusterCount*48+(long)nodeCount*64+(long)materialCount*4+(long)linkCount*4;
+                if(linkCount<0||pageCount<=0||clusterCount<=0||nodeCount<=0||materialCount<=0||maxVertices<=0||maxIndices<=0||builder>Version||
                     metadataSize!=expected||metadataSize>stream.Length||fileBytes<metadataSize||fileBytes!=stream.Length){
                     throw new InvalidDataException("v3 counts, offsets, or file size are invalid.");
                 }
@@ -180,7 +183,7 @@ namespace VirtualizedGeometry{
                 if(VirtualGeometryPageCodec.ComputeCrc32(bytes,0,bytes.Length)!=crc){throw new InvalidDataException("v3 metadata CRC failed.");}
                 var result=new VirtualGeometryStreamMetadata{
                     Pages=new VirtualGeometryPageDescriptor[pageCount],Clusters=new VirtualGeometryCluster[clusterCount],Nodes=new VirtualGeometryHierarchyNode[nodeCount],
-                    Roots=new uint[materialCount],MaxPageVertices=maxVertices,MaxPageIndices=maxIndices,MetadataBytes=metadataSize,FileBytes=fileBytes
+                    Roots=new uint[materialCount],GroupLinks=new uint[linkCount],MaxPageVertices=maxVertices,MaxPageIndices=maxIndices,MetadataBytes=metadataSize,FileBytes=fileBytes
                 };
                 if(!Finite(min)||!Finite(max)||min.x>max.x||min.y>max.y||min.z>max.z){throw new InvalidDataException("v3 bounds are invalid.");}
                 result.Bounds.SetMinMax(min,max);stream.Position=HeaderBytes;long next=metadataSize;int actualMaxVertices=0;int actualMaxIndices=0;
@@ -210,7 +213,8 @@ namespace VirtualizedGeometry{
                         LeafStart=reader.ReadUInt32(),LeafCount=reader.ReadUInt32(),Reserved0=reader.ReadUInt32(),Reserved1=reader.ReadUInt32()};
                 }
                 for(int r=0;r<materialCount;r++){result.Roots[r]=reader.ReadUInt32();}
-                var metadataPage=new VirtualGeometryPage(Array.Empty<VirtualGeometryPackedVertex>(),Array.Empty<uint>(),result.Clusters,result.Nodes,result.Roots,materialCount,result.Bounds);
+                for(int l=0;l<linkCount;l++){result.GroupLinks[l]=reader.ReadUInt32();}
+                var metadataPage=new VirtualGeometryPage(Array.Empty<VirtualGeometryPackedVertex>(),Array.Empty<uint>(),result.Clusters,result.Nodes,result.GroupLinks,result.Roots,materialCount,result.Bounds);
                 VirtualGeometryPageCodec.ValidateHierarchy(metadataPage);
                 bool[] owners=new bool[clusterCount];
                 foreach(var node in result.Nodes){
@@ -264,7 +268,7 @@ namespace VirtualizedGeometry{
                     vertices.AddRange(payload.Vertices);foreach(uint index in payload.Indices){indices.Add(vertexBase+index);}
                     for(int c=0;c<clusters.Length;c++){if(clusters[c].PageId==p){clusters[c].FirstIndex+=indexBase;}}
                 }
-                return new VirtualGeometryPage(vertices.ToArray(),indices.ToArray(),clusters,metadata.Nodes,metadata.Roots,metadata.Roots.Length,metadata.Bounds);
+                return new VirtualGeometryPage(vertices.ToArray(),indices.ToArray(),clusters,metadata.Nodes,metadata.GroupLinks,metadata.Roots,metadata.Roots.Length,metadata.Bounds);
             }
         }
 

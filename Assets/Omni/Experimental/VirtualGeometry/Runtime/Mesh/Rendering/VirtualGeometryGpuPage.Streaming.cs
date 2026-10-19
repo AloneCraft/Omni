@@ -41,8 +41,12 @@ namespace VirtualizedGeometry{
                 result.VertexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*metadata.SlotVertices),32);
                 result.IndexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*metadata.SlotIndices),4);
                 result.ClusterBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,metadata.Clusters.Length,48);result.ClusterBuffer.SetData(metadata.Clusters);
-                result.NodeBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,metadata.Nodes.Length,64);result.NodeBuffer.SetData(VirtualGeometryHierarchy.WithParents(metadata.Nodes));
-                var page=new VirtualGeometryPage(Array.Empty<VirtualGeometryPackedVertex>(),Array.Empty<uint>(),metadata.Clusters,metadata.Nodes,metadata.Roots,result.MaterialCount,metadata.Bounds);
+                result.NodeBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,metadata.Nodes.Length,64);result.NodeBuffer.SetData(metadata.Nodes);
+                result.GroupLinkBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,Math.Max(1,metadata.GroupLinks.Length),4);
+                result.GroupLinkBuffer.SetData(metadata.GroupLinks.Length>0?metadata.GroupLinks:new uint[1]);
+                result.MaximumLevel=VirtualGeometryHierarchy.MaximumLevel(metadata.Nodes);
+                result.CreateLevelBuffer(metadata.Nodes);
+                var page=new VirtualGeometryPage(Array.Empty<VirtualGeometryPackedVertex>(),Array.Empty<uint>(),metadata.Clusters,metadata.Nodes,metadata.GroupLinks,metadata.Roots,result.MaterialCount,metadata.Bounds);
                 VirtualGeometryMaterialRange[] ranges=BuildMaterialRanges(page,out int capacity);result.VisibleIndexCapacity=capacity;
                 result.MaterialRangeBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,result.MaterialCount,16);result.MaterialRangeBuffer.SetData(ranges);
                 result.residency=new uint[result.PageCount];result.physicalPages=new VirtualGeometryPhysicalPage[result.PageCount];

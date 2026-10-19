@@ -201,6 +201,7 @@ namespace VirtualizedGeometry.Editor{
             List<uint> indices=new List<uint>(triangles.Count*4);
             List<VirtualGeometryCluster> clusters=new List<VirtualGeometryCluster>();
             List<VirtualGeometryHierarchyNode> nodes=new List<VirtualGeometryHierarchyNode>();
+            List<uint> links=new List<uint>();
             uint[] roots=new uint[input.SubmeshIndices.Length];
             for(int i=0;i<roots.Length;i++){roots[i]=uint.MaxValue;}
             uint leafOrdinal=0;
@@ -225,6 +226,7 @@ namespace VirtualizedGeometry.Editor{
                     if(settings.GenerateHierarchy){
                         VirtualGeometryCluster cluster=clusters[firstCluster];
                         int nodeIndex=nodes.Count;
+                        cluster.ChildStart=(uint)nodeIndex;clusters[firstCluster]=cluster;
                         nodes.Add(new VirtualGeometryHierarchyNode{
                             BoundsCenter=cluster.BoundsCenter,BoundsRadius=cluster.BoundsRadius,GeometricError=quantizationError,
                             FirstCluster=(uint)firstCluster,ClusterCount=1,FirstChild=0,ChildCount=0,PageId=0,MaterialSlot=(uint)material,
@@ -235,14 +237,14 @@ namespace VirtualizedGeometry.Editor{
                     triangleCursor=end;
                 }
                 if(settings.GenerateHierarchy&&currentNodes.Count>0){
-                    uint root=BuildHierarchyForMaterial(material,currentNodes,settings,vertices,bounds,materialSeams,indices,clusters,nodes,ref nonProgressCount,ref stalledChainCount,out int level);
+                    uint root=BuildHierarchyForMaterial(material,currentNodes,settings,vertices,bounds,materialSeams,indices,clusters,nodes,links,ref nonProgressCount,ref stalledChainCount,out int level);
                     roots[material]=root;
                     maximumLevel=Math.Max(maximumLevel,level);
                 }
             }
             if(settings.GenerateHierarchy&&nodes.Count>0){
                 diagnostics.Add(new VirtualGeometryBuildDiagnostic("VG2001",VirtualGeometryDiagnosticSeverity.Info,
-                    "Built "+nodes.Count+" hierarchy nodes through level "+maximumLevel+" with atomic child replacement."));
+                    "Built "+nodes.Count+" hierarchy groups through level "+maximumLevel+" as a DAG with staggered group boundaries."));
                 if(nonProgressCount>0){
                     diagnostics.Add(new VirtualGeometryBuildDiagnostic("VG2002",VirtualGeometryDiagnosticSeverity.Warning,
                         nonProgressCount+" hierarchy groups could not be simplified and retain their child representation."));
@@ -252,125 +254,254 @@ namespace VirtualizedGeometry.Editor{
                         stalledChainCount+" material roots stopped above one cluster because simplification made no progress."));
                 }
             }
-            VirtualGeometryPage page=new VirtualGeometryPage(vertices,indices.ToArray(),clusters.ToArray(),nodes.ToArray(),roots,input.SubmeshIndices.Length,bounds);
+            VirtualGeometryPage page=new VirtualGeometryPage(vertices,indices.ToArray(),clusters.ToArray(),nodes.ToArray(),links.ToArray(),roots,input.SubmeshIndices.Length,bounds);
             buildCancellation.ThrowIfCancellationRequested();buildProgress?.Invoke(0.9f);
             return new VirtualGeometryBuildOutput(page,diagnostics.ToArray(),inputTriangleCount,triangles.Count);
         }
 
+        // 最粗のgroup(root)の node index を返す。
+        // group は「入力 cluster を束ねて、外周を固定して簡略化し、出力 cluster を作る」単位で、段ごとに束ね直す(隣り合うclusterを、頂点の共有が多い順に)。
+        // 前の段の外周が次の段では group の内側になり、簡略化できる(束ね方が同じだと外周が最後まで固定されて粗い段でも三角形が減らない)。
+        // 出力 cluster は次の段で別々の group に入るので、group の関係は DAG になる。
         private static uint BuildHierarchyForMaterial(int material,List<int> leaves,VirtualGeometryBuildSettings settings,VirtualGeometryPackedVertex[] vertices,
-            Bounds meshBounds,HashSet<Vector3> materialSeams,List<uint> indices,List<VirtualGeometryCluster> clusters,List<VirtualGeometryHierarchyNode> nodes,
+            Bounds meshBounds,HashSet<Vector3> materialSeams,List<uint> indices,List<VirtualGeometryCluster> clusters,List<VirtualGeometryHierarchyNode> nodes,List<uint> links,
             ref int nonProgressCount,ref int stalledChainCount,out int highestLevel){
-            List<int> current=leaves;
+            // 今の段で処理する cluster(index)。段 0 は leaf node の cluster。
+            List<int> play=new List<int>(leaves.Count);
+            foreach(int leaf in leaves){play.Add(checked((int)nodes[leaf].FirstCluster));}
             uint level=1;
-            while(current.Count>1){
-                if(level>64){throw new InvalidOperationException("Hierarchy did not converge within 64 levels.");}
-                int groupCount=(current.Count+settings.HierarchyFanout-1)/settings.HierarchyFanout;
-                List<int> next=new List<int>(groupCount);
-                for(int start=0;start<current.Count;start+=settings.HierarchyFanout){
-                    int childCount=Math.Min(settings.HierarchyFanout,current.Count-start);
-                    for(int i=1;i<childCount;i++){
-                        if(current[start+i]!=current[start]+i){throw new InvalidOperationException("Hierarchy level nodes are not contiguous.");}
-                    }
-                }
-                // 同じ段のgroupは互いに独立なので簡略化を並列に行う。追加は元の順で行い、出力を逐次処理と同じにする。
-                // 並列処理中は段の入力(nodes・clusters・indices)を読むだけで、書き込みは後の逐次処理だけが行う。
-                var groups=new SimplifiedGroup[groupCount];
-                List<int> levelNodes=current;
-                RunParallel(groupCount,group=>{
-                    groups[group]=SimplifyGroup(levelNodes,group*settings.HierarchyFanout,settings,vertices,meshBounds,indices,clusters,nodes);
-                });
-                for(int group=0;group<groupCount;group++){
-                    SimplifiedGroup result=groups[group];
-                    if(result.NoProgress){nonProgressCount++;}
-                    int firstCluster=AppendClusters(result.Representation,material,result.Error,settings.MaxTrianglesPerCluster,vertices,indices,clusters);
-                    EnclosingSphere(nodes,result.FirstChild,result.ChildCount,out Vector3 center,out float radius);
-                    int nodeIndex=nodes.Count;
-                    nodes.Add(new VirtualGeometryHierarchyNode{
-                        BoundsCenter=center,BoundsRadius=radius,GeometricError=result.Error,
-                        FirstCluster=(uint)firstCluster,ClusterCount=(uint)(clusters.Count-firstCluster),FirstChild=(uint)result.FirstChild,ChildCount=(uint)result.ChildCount,
-                        PageId=0,MaterialSlot=(uint)material,Level=level,LeafStart=result.LeafStart,LeafCount=result.LeafCount
-                    });
-                    next.Add(nodeIndex);
-                }
-                current=next;
-                level++;
-            }
-            int root=current[0];
-            // 1 nodeへまとまった後も、rootが1 cluster以下になるまで単一子の段を重ねる(Naniteの最粗cluster相当)。
-            // この段には隣接groupがないため、group境界もmeshの開いた縁も固定しない。
-            // 別materialと共有する位置だけは固定し、material間の継ぎ目にcrackを作らない。
-            while(RepresentationTriangles(nodes[root],clusters)>settings.MaxTrianglesPerCluster){
+            int fanout=settings.HierarchyFanout;
+            while(play.Count>1){
                 if(level>64){throw new InvalidOperationException("Hierarchy did not converge within 64 levels.");}
                 buildCancellation.ThrowIfCancellationRequested();
-                VirtualGeometryHierarchyNode child=nodes[root];
-                uint[] representation=Representation(child,clusters,indices);
-                int sourceTriangles=representation.Length/3;
-                int targetTriangles=Math.Max(1,Mathf.FloorToInt(sourceTriangles*settings.SimplificationRatio));
-                if(targetTriangles>=sourceTriangles){targetTriangles=sourceTriangles-1;}
-                HashSet<uint> locks=new HashSet<uint>();
-                foreach(uint index in representation){if(materialSeams.Contains(vertices[index].Position)){locks.Add(index);}}
-                MeshOptimizerSimplifyResult simplified=SimplifyWithPruning(vertices,representation,locks,targetTriangles);
-                if(simplified.Indices.Length==0||simplified.Indices.Length>=representation.Length){stalledChainCount++;break;}
-                representation=SortByMorton(simplified.Indices,vertices,meshBounds);
-                float parentError=child.GeometricError+simplified.Error;
-                int firstCluster=AppendClusters(representation,material,parentError,settings.MaxTrianglesPerCluster,vertices,indices,clusters);
-                int nodeIndex=nodes.Count;
-                nodes.Add(new VirtualGeometryHierarchyNode{
-                    BoundsCenter=child.BoundsCenter,BoundsRadius=child.BoundsRadius,GeometricError=parentError,
-                    FirstCluster=(uint)firstCluster,ClusterCount=(uint)(clusters.Count-firstCluster),FirstChild=(uint)root,ChildCount=1,
-                    PageId=0,MaterialSlot=(uint)material,Level=level,LeafStart=child.LeafStart,LeafCount=child.LeafCount
+                // 空間の近い順(Morton)に並べ、隣り合うclusterを束ねる。束ねる相手は段ごとに新しく決まるので、前の段の外周は次の段で group の内側になる。
+                int[] order=OrderClusters(play,clusters,meshBounds);
+                List<int[]> groups=PartitionByAdjacency(order,fanout,clusters,indices);
+                var results=new SimplifiedGroup[groups.Count];
+                List<int> inputPlay=play;
+                // 残りが 1 つの group だけなら、隣り合う group がないので、group の外周(メッシュの開いた縁)は固定しない。別 material と共有する位置だけは固定する。
+                bool onlyGroup=groups.Count==1;
+                RunParallel(groups.Count,group=>{
+                    results[group]=SimplifyGroup(groups[group],settings,vertices,meshBounds,indices,clusters,materialSeams,onlyGroup);
                 });
-                root=nodeIndex;
+                List<int> next=new List<int>();
+                bool anyProgress=false;
+                for(int group=0;group<groups.Count;group++){
+                    SimplifiedGroup result=results[group];
+                    if(result.NoProgress){nonProgressCount++;}else{anyProgress=true;}
+                    int nodeIndex=AppendGroupNode(material,level,groups[group],result,settings,vertices,indices,clusters,nodes,links);
+                    VirtualGeometryHierarchyNode created=nodes[nodeIndex];
+                    for(uint c=0;c<created.ClusterCount;c++){next.Add(checked((int)(created.FirstCluster+c)));}
+                }
+                if(!anyProgress){
+                    // どの group も簡略化できなかった(これ以上粗くならない)。残りの cluster を束ねる最後の group を、簡略化せずに作って root にする。
+                    stalledChainCount++;
+                    var all=new int[next.Count];
+                    for(int i=0;i<all.Length;i++){all[i]=next[i];}
+                    SimplifiedGroup top=SimplifyGroup(all,settings,vertices,meshBounds,indices,clusters,materialSeams,true,noSimplify:true);
+                    int topIndex=AppendGroupNode(material,level+1,all,top,settings,vertices,indices,clusters,nodes,links);
+                    highestLevel=(int)level+1;
+                    return (uint)topIndex;
+                }
+                play=next;
                 level++;
             }
             highestLevel=(int)level-1;
-            return (uint)root;
+            return clusters[play[0]].ChildStart;
         }
 
-        private readonly struct SimplifiedGroup{
-            public readonly uint[] Representation;public readonly float Error;public readonly bool NoProgress;
-            public readonly int FirstChild;public readonly int ChildCount;public readonly uint LeafStart;public readonly uint LeafCount;
-            public SimplifiedGroup(uint[] representation,float error,bool noProgress,int firstChild,int childCount,uint leafStart,uint leafCount){
-                this.Representation=representation;this.Error=error;this.NoProgress=noProgress;
-                this.FirstChild=firstChild;this.ChildCount=childCount;this.LeafStart=leafStart;this.LeafCount=leafCount;
+        private static int[] OrderClusters(List<int> play,List<VirtualGeometryCluster> clusters,Bounds bounds){
+            var keyed=new (uint Morton,int Cluster)[play.Count];
+            for(int i=0;i<keyed.Length;i++){keyed[i]=(CalculateMorton(clusters[play[i]].BoundsCenter,bounds),play[i]);}
+            Array.Sort(keyed,(left,right)=>{
+                int comparison=left.Morton.CompareTo(right.Morton);
+                return comparison!=0?comparison:left.Cluster.CompareTo(right.Cluster);
+            });
+            var result=new int[keyed.Length];
+            for(int i=0;i<result.Length;i++){result[i]=keyed[i].Cluster;}
+            return result;
+        }
+
+        // 頂点を共有する(隣り合う)clusterを、共有する頂点の数が多い順に fanout 個まで束ねる。
+        // group の外周は簡略化で固定されるので、外周が短い(丸くまとまった)group ほど、目標の三角形数まで減らせる。
+        // 隣り合うclusterがない(離れた部品どうし)ときは、Morton順で近いclusterで埋める。
+        // 種の選び方・同点の決め方はMorton順位とcluster番号だけで決まり、結果は決定的。
+        private static List<int[]> PartitionByAdjacency(int[] order,int fanout,List<VirtualGeometryCluster> clusters,List<uint> indices){
+            int count=order.Length;
+            if(count<=fanout){return new List<int[]>{(int[])order.Clone()};}
+            var pairs=new List<(uint Vertex,int Rank)>();
+            for(int rank=0;rank<count;rank++){
+                VirtualGeometryCluster cluster=clusters[order[rank]];
+                var seen=new HashSet<uint>();
+                for(uint k=0;k<cluster.IndexCount;k++){
+                    uint vertex=indices[checked((int)(cluster.FirstIndex+k))];
+                    if(seen.Add(vertex)){pairs.Add((vertex,rank));}
+                }
+            }
+            pairs.Sort((left,right)=>{
+                int comparison=left.Vertex.CompareTo(right.Vertex);
+                return comparison!=0?comparison:left.Rank.CompareTo(right.Rank);
+            });
+            var neighbors=new Dictionary<int,int>[count];
+            for(int i=0;i<count;i++){neighbors[i]=new Dictionary<int,int>();}
+            int start=0;
+            while(start<pairs.Count){
+                int end=start+1;
+                while(end<pairs.Count&&pairs[end].Vertex==pairs[start].Vertex){end++;}
+                for(int first=start;first<end;first++){
+                    for(int second=first+1;second<end;second++){
+                        int rankA=pairs[first].Rank;int rankB=pairs[second].Rank;
+                        neighbors[rankA].TryGetValue(rankB,out int weight);
+                        neighbors[rankA][rankB]=weight+1;neighbors[rankB][rankA]=weight+1;
+                    }
+                }
+                start=end;
+            }
+            bool[] taken=new bool[count];
+            int nextSeed=0;
+            var candidates=new Dictionary<int,int>();
+            var rankGroups=new List<List<int>>();
+            while(true){
+                while(nextSeed<count&&taken[nextSeed]){nextSeed++;}
+                if(nextSeed>=count){break;}
+                var members=new List<int>(fanout){nextSeed};
+                taken[nextSeed]=true;candidates.Clear();
+                // 離れた部品どうし(隣り合うclusterを持たない種)だけ、Morton順で近いclusterで埋める。つながった面の端では、遠い相手で埋めずに小さな group で終える(あとで隣へ併合する)。
+                bool isolatedSeed=neighbors[nextSeed].Count==0;
+                AbsorbNeighbors(neighbors[nextSeed],taken,candidates);
+                int fillCursor=nextSeed+1;
+                while(members.Count<fanout){
+                    int best=-1;int bestWeight=0;
+                    foreach(KeyValuePair<int,int> pair in candidates){
+                        if(taken[pair.Key]){continue;}
+                        if(pair.Value>bestWeight||(pair.Value==bestWeight&&best>=0&&pair.Key<best)){best=pair.Key;bestWeight=pair.Value;}
+                    }
+                    if(best<0){
+                        if(!isolatedSeed){break;}
+                        while(fillCursor<count&&taken[fillCursor]){fillCursor++;}
+                        if(fillCursor>=count){break;}
+                        best=fillCursor;
+                    }
+                    members.Add(best);taken[best]=true;candidates.Remove(best);
+                    AbsorbNeighbors(neighbors[best],taken,candidates);
+                }
+                rankGroups.Add(members);
+            }
+            // 小さな group(fanout の半分未満)は、共有する頂点が最も多い隣の group へ併合する(併合後は fanout の 2 倍まで)。
+            // 隣り合う相手がないときは、そのまま残す(離れた小さな部品)。
+            int minimum=Math.Max(2,fanout/2);
+            var groupOfRank=new int[count];
+            for(int g=0;g<rankGroups.Count;g++){foreach(int rank in rankGroups[g]){groupOfRank[rank]=g;}}
+            var order2=new List<int>();
+            for(int g=0;g<rankGroups.Count;g++){order2.Add(g);}
+            order2.Sort((left,right)=>{
+                int comparison=rankGroups[left].Count.CompareTo(rankGroups[right].Count);
+                return comparison!=0?comparison:left.CompareTo(right);
+            });
+            foreach(int g in order2){
+                if(rankGroups[g].Count==0||rankGroups[g].Count>=minimum){continue;}
+                var weightToGroup=new Dictionary<int,int>();
+                foreach(int rank in rankGroups[g]){
+                    foreach(KeyValuePair<int,int> pair in neighbors[rank]){
+                        int other=groupOfRank[pair.Key];
+                        if(other==g||rankGroups[other].Count==0){continue;}
+                        weightToGroup.TryGetValue(other,out int weight);weightToGroup[other]=weight+pair.Value;
+                    }
+                }
+                int target=-1;int targetWeight=0;
+                foreach(KeyValuePair<int,int> pair in weightToGroup){
+                    if(rankGroups[pair.Key].Count+rankGroups[g].Count>fanout*2){continue;}
+                    if(pair.Value>targetWeight||(pair.Value==targetWeight&&pair.Key<target)){target=pair.Key;targetWeight=pair.Value;}
+                }
+                if(target<0){continue;}
+                foreach(int rank in rankGroups[g]){groupOfRank[rank]=target;rankGroups[target].Add(rank);}
+                rankGroups[g].Clear();
+            }
+            var groups=new List<int[]>();
+            foreach(List<int> members in rankGroups){
+                if(members.Count==0){continue;}
+                members.Sort();
+                var group=new int[members.Count];
+                for(int i=0;i<group.Length;i++){group[i]=order[members[i]];}
+                groups.Add(group);
+            }
+            return groups;
+        }
+
+        private static void AbsorbNeighbors(Dictionary<int,int> neighborWeights,bool[] taken,Dictionary<int,int> candidates){
+            foreach(KeyValuePair<int,int> pair in neighborWeights){
+                if(taken[pair.Key]){continue;}
+                candidates.TryGetValue(pair.Key,out int weight);candidates[pair.Key]=weight+pair.Value;
             }
         }
 
-        // fanout個の子nodeの表現をまとめ、group外周を固定して簡略化する。段の入力を読むだけなので、同じ段のgroupを並列に呼べる。
-        private static SimplifiedGroup SimplifyGroup(List<int> level,int start,VirtualGeometryBuildSettings settings,VirtualGeometryPackedVertex[] vertices,
-            Bounds meshBounds,List<uint> indices,List<VirtualGeometryCluster> clusters,List<VirtualGeometryHierarchyNode> nodes){
-            int childCount=Math.Min(settings.HierarchyFanout,level.Count-start);
-            int firstChild=level[start];
+        private static int[] Slice(int[] source,int start,int count){var result=new int[count];Array.Copy(source,start,result,0,count);return result;}
+
+        private readonly struct SimplifiedGroup{
+            public readonly uint[] Representation;public readonly float Error;public readonly bool NoProgress;
+            public SimplifiedGroup(uint[] representation,float error,bool noProgress){this.Representation=representation;this.Error=error;this.NoProgress=noProgress;}
+        }
+
+        // 入力 cluster を束ね、group の外周を固定して簡略化する。入力(clusters・indices)を読むだけなので、同じ段の group を並列に呼べる。
+        private static SimplifiedGroup SimplifyGroup(int[] inputClusters,VirtualGeometryBuildSettings settings,VirtualGeometryPackedVertex[] vertices,
+            Bounds meshBounds,List<uint> indices,List<VirtualGeometryCluster> clusters,HashSet<Vector3> materialSeams,bool onlyGroup,bool noSimplify=false){
             List<uint> combined=new List<uint>();
             float childError=0;
-            uint leafStart=nodes[firstChild].LeafStart;
-            uint leafCount=0;
-            for(int i=0;i<childCount;i++){
-                VirtualGeometryHierarchyNode child=nodes[firstChild+i];
-                childError=Mathf.Max(childError,child.GeometricError);
-                leafCount=checked(leafCount+child.LeafCount);
-                for(uint clusterOffset=0;clusterOffset<child.ClusterCount;clusterOffset++){
-                    VirtualGeometryCluster cluster=clusters[checked((int)(child.FirstCluster+clusterOffset))];
-                    for(uint indexOffset=0;indexOffset<cluster.IndexCount;indexOffset++){combined.Add(indices[checked((int)(cluster.FirstIndex+indexOffset))]);}
-                }
+            foreach(int clusterIndex in inputClusters){
+                VirtualGeometryCluster cluster=clusters[clusterIndex];
+                childError=Mathf.Max(childError,cluster.GeometricError);
+                for(uint indexOffset=0;indexOffset<cluster.IndexCount;indexOffset++){combined.Add(indices[checked((int)(cluster.FirstIndex+indexOffset))]);}
             }
             uint[] representation=combined.ToArray();
             float parentError=childError;
             bool noProgress=false;
-            if(childCount>1&&representation.Length>3){
-                HashSet<uint> locks=CreateBoundaryLocks(vertices,representation);
+            if(noSimplify||representation.Length<=3){
+                noProgress=true;
+            }else{
+                HashSet<uint> locks;
+                if(onlyGroup){
+                    locks=new HashSet<uint>();
+                    foreach(uint index in representation){if(materialSeams.Contains(vertices[index].Position)){locks.Add(index);}}
+                }else{
+                    locks=CreateBoundaryLocks(vertices,representation);
+                }
                 int sourceTriangles=representation.Length/3;
                 int targetTriangles=Math.Max(1,Mathf.FloorToInt(sourceTriangles*settings.SimplificationRatio));
                 if(targetTriangles>=sourceTriangles){targetTriangles=sourceTriangles-1;}
                 MeshOptimizerSimplifyResult simplified=SimplifyWithPruning(vertices,representation,locks,targetTriangles);
-                if(simplified.Indices.Length<representation.Length){
+                if(simplified.Indices.Length<representation.Length&&simplified.Indices.Length>0){
                     representation=SortByMorton(simplified.Indices,vertices,meshBounds);
                     parentError=childError+simplified.Error;
                 }else{
                     noProgress=true;
                 }
             }
-            return new SimplifiedGroup(representation,parentError,noProgress,firstChild,childCount,leafStart,leafCount);
+            return new SimplifiedGroup(representation,parentError,noProgress);
+        }
+
+        // group の node を作り、出力 cluster と入力の関係(生産者・消費者・入力 link)を記録する。順序は呼び出し側の逐次処理で決まる。
+        private static int AppendGroupNode(int material,uint level,int[] inputClusters,SimplifiedGroup result,VirtualGeometryBuildSettings settings,
+            VirtualGeometryPackedVertex[] vertices,List<uint> indices,List<VirtualGeometryCluster> clusters,List<VirtualGeometryHierarchyNode> nodes,List<uint> links){
+            int nodeIndex=nodes.Count;
+            // 入力 cluster を出力している group(生産者)。重複を除いて昇順。
+            var producers=new SortedSet<uint>();
+            foreach(int clusterIndex in inputClusters){producers.Add(clusters[clusterIndex].ChildStart);}
+            int firstCluster=AppendClusters(result.Representation,material,result.Error,settings.MaxTrianglesPerCluster,vertices,indices,clusters);
+            EnclosingSphere(nodes,producers,out Vector3 center,out float radius);
+            uint firstLink=(uint)links.Count;
+            foreach(uint producer in producers){links.Add(producer);}
+            for(int c=firstCluster;c<clusters.Count;c++){
+                VirtualGeometryCluster output=clusters[c];output.ChildStart=(uint)nodeIndex;clusters[c]=output;
+            }
+            foreach(int clusterIndex in inputClusters){
+                VirtualGeometryCluster input=clusters[clusterIndex];input.Parent=nodeIndex;clusters[clusterIndex]=input;
+            }
+            nodes.Add(new VirtualGeometryHierarchyNode{
+                BoundsCenter=center,BoundsRadius=radius,GeometricError=result.Error,
+                FirstCluster=(uint)firstCluster,ClusterCount=(uint)(clusters.Count-firstCluster),FirstChild=firstLink,ChildCount=(uint)producers.Count,
+                PageId=0,MaterialSlot=(uint)material,Level=level,LeafStart=0,LeafCount=1
+            });
+            return nodeIndex;
         }
 
         // 呼び出し元threadのcancelを各workerへ伝え、worker内の例外は元の型のまま投げ直す。
@@ -382,21 +513,6 @@ namespace VirtualizedGeometry.Editor{
                 if(error.InnerExceptions.Count==1){System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error.InnerExceptions[0]).Throw();}
                 throw;
             }
-        }
-
-        private static int RepresentationTriangles(VirtualGeometryHierarchyNode node,List<VirtualGeometryCluster> clusters){
-            uint total=0;
-            for(uint clusterOffset=0;clusterOffset<node.ClusterCount;clusterOffset++){total+=clusters[checked((int)(node.FirstCluster+clusterOffset))].IndexCount;}
-            return (int)(total/3);
-        }
-
-        private static uint[] Representation(VirtualGeometryHierarchyNode node,List<VirtualGeometryCluster> clusters,List<uint> indices){
-            List<uint> result=new List<uint>();
-            for(uint clusterOffset=0;clusterOffset<node.ClusterCount;clusterOffset++){
-                VirtualGeometryCluster cluster=clusters[checked((int)(node.FirstCluster+clusterOffset))];
-                for(uint indexOffset=0;indexOffset<cluster.IndexCount;indexOffset++){result.Add(indices[checked((int)(cluster.FirstIndex+indexOffset))]);}
-            }
-            return result.ToArray();
         }
 
         private static HashSet<Vector3> CollectMaterialSeams(List<Triangle> triangles,Vector3[] positions){
@@ -578,6 +694,22 @@ namespace VirtualizedGeometry.Editor{
                 result[i*3]=triangles[i].A;result[i*3+1]=triangles[i].B;result[i*3+2]=triangles[i].C;
             }
             return result;
+        }
+
+        // 入力 group(生産者)の球をすべて包む球。親の球が入力 group の球を包む性質は、距離に対する画面誤差が親で入力以上になるために維持する。
+        private static void EnclosingSphere(List<VirtualGeometryHierarchyNode> nodes,IEnumerable<uint> members,out Vector3 center,out float radius){
+            Vector3 min=new Vector3(float.PositiveInfinity,float.PositiveInfinity,float.PositiveInfinity);
+            Vector3 max=new Vector3(float.NegativeInfinity,float.NegativeInfinity,float.NegativeInfinity);
+            foreach(uint member in members){
+                VirtualGeometryHierarchyNode node=nodes[checked((int)member)];
+                Vector3 extent=Vector3.one*node.BoundsRadius;
+                Encapsulate(ref min,ref max,node.BoundsCenter-extent);Encapsulate(ref min,ref max,node.BoundsCenter+extent);
+            }
+            center=(min+max)*0.5f;radius=0;
+            foreach(uint member in members){
+                VirtualGeometryHierarchyNode node=nodes[checked((int)member)];
+                radius=Mathf.Max(radius,Vector3.Distance(center,node.BoundsCenter)+node.BoundsRadius);
+            }
         }
 
         // 子の球をすべて包む球。立方体AABBの外接球を使うと段ごとに最大√3倍へ膨らみ、画面誤差を過大に見積もる。

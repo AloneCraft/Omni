@@ -6,9 +6,9 @@ namespace VirtualizedGeometry{
     /// <summary>バージョン・範囲・CRC・階層不変条件を検証し、破損ページをGPUへ渡さない。</summary>
     public static class VirtualGeometryPageCodec{
         public const uint Magic=0x47504756;
-        public const uint FormatVersion=2;
+        public const uint FormatVersion=3;
         public const int HeaderSize=112;
-        public const uint BuilderVersion=2;
+        public const uint BuilderVersion=3;
         private const uint LegacyFormatVersion=1;
         private const int LegacyHeaderSize=80;
 
@@ -20,7 +20,8 @@ namespace VirtualizedGeometry{
             int clusterOffset=checked(indexOffset+page.Indices.Length*sizeof(uint));
             int nodeOffset=checked(clusterOffset+page.Clusters.Length*VirtualGeometryCluster.Stride);
             int rootOffset=checked(nodeOffset+page.Nodes.Length*VirtualGeometryHierarchyNode.Stride);
-            int totalBytes=checked(rootOffset+page.RootNodeIndices.Length*sizeof(uint));
+            int linkOffset=checked(rootOffset+page.RootNodeIndices.Length*sizeof(uint));
+            int totalBytes=checked(linkOffset+page.GroupLinks.Length*sizeof(uint));
             byte[] data=new byte[totalBytes];
             using(MemoryStream stream=new MemoryStream(data,true))
             using(BinaryWriter writer=new BinaryWriter(stream)){
@@ -34,6 +35,7 @@ namespace VirtualizedGeometry{
                 WriteNodes(writer,page.Nodes);
                 stream.Position=rootOffset;
                 foreach(uint root in page.RootNodeIndices){writer.Write(root);}
+                foreach(uint link in page.GroupLinks){writer.Write(link);}
                 uint crc=ComputeCrc32(data,HeaderSize,totalBytes-HeaderSize);
                 stream.Position=0;
                 writer.Write(Magic);
@@ -56,7 +58,7 @@ namespace VirtualizedGeometry{
                 writer.Write(BuilderVersion);
                 WriteVector3(writer,page.Bounds.min);
                 WriteVector3(writer,page.Bounds.max);
-                writer.Write(0u);writer.Write(0u);writer.Write(0u);writer.Write(0u);
+                writer.Write((uint)page.GroupLinks.Length);writer.Write(0u);writer.Write(0u);writer.Write(0u);
             }
             return data;
         }
@@ -73,6 +75,7 @@ namespace VirtualizedGeometry{
                 stream.Position=0;
                 if(version==VirtualGeometryStreamCodec.Version){return VirtualGeometryStreamCodec.ReadAll(data);}
                 if(version==LegacyFormatVersion&&headerSize==LegacyHeaderSize){return ReadLegacy(data,reader,stream);}
+                // v2(木の階層)はDAGの階層と互換がない。変換データは元モデルから作り直す(変換器の版が変わるとImporterが再変換する)。
                 if(version==FormatVersion&&headerSize==HeaderSize){return ReadCurrent(data,reader,stream);}
                 throw new InvalidDataException("Virtual Geometry page format version is unsupported.");
             }
@@ -100,7 +103,7 @@ namespace VirtualizedGeometry{
             uint builderVersion=reader.ReadUInt32();
             Vector3 min=ReadVector3(reader);
             Vector3 max=ReadVector3(reader);
-            reader.ReadUInt32();reader.ReadUInt32();reader.ReadUInt32();reader.ReadUInt32();
+            int linkCount=checked((int)reader.ReadUInt32());reader.ReadUInt32();reader.ReadUInt32();reader.ReadUInt32();
             if(magic!=Magic||version!=FormatVersion||headerSize!=HeaderSize||builderVersion>BuilderVersion){
                 throw new InvalidDataException("Virtual Geometry v2 header or builder version is unsupported.");
             }
@@ -109,7 +112,8 @@ namespace VirtualizedGeometry{
             long expectedClusterOffset=expectedIndexOffset+(long)indexCount*sizeof(uint);
             long expectedNodeOffset=expectedClusterOffset+(long)clusterCount*VirtualGeometryCluster.Stride;
             long expectedRootOffset=expectedNodeOffset+(long)nodeCount*VirtualGeometryHierarchyNode.Stride;
-            long expectedLength=expectedRootOffset+(long)rootCount*sizeof(uint);
+            long expectedLength=expectedRootOffset+(long)rootCount*sizeof(uint)+(long)linkCount*sizeof(uint);
+            if(linkCount<0){throw new InvalidDataException("Virtual Geometry v3 link count is invalid.");}
             if(vertexOffset!=HeaderSize||indexOffset!=expectedIndexOffset||clusterOffset!=expectedClusterOffset||nodeOffset!=expectedNodeOffset||
                 rootOffset!=expectedRootOffset||expectedLength!=data.Length){
                 throw new InvalidDataException("Virtual Geometry v2 offsets are inconsistent.");
@@ -124,8 +128,10 @@ namespace VirtualizedGeometry{
             uint[] roots=new uint[rootCount];
             stream.Position=rootOffset;
             for(int i=0;i<roots.Length;i++){roots[i]=reader.ReadUInt32();}
+            uint[] links=new uint[linkCount];
+            for(int i=0;i<links.Length;i++){links[i]=reader.ReadUInt32();}
             Bounds bounds=new Bounds();bounds.SetMinMax(min,max);
-            VirtualGeometryPage page=new VirtualGeometryPage(vertices,indices,clusters,nodes,roots,materialCount,bounds);
+            VirtualGeometryPage page=new VirtualGeometryPage(vertices,indices,clusters,nodes,links,roots,materialCount,bounds);
             ValidateHierarchy(page);
             return page;
         }
@@ -269,57 +275,86 @@ namespace VirtualizedGeometry{
             ValidateHierarchy(page);
         }
 
+        /// <summary>
+        /// groupのDAGの不変条件を検証する。
+        /// 各clusterはちょうど1つのgroup(生産者)が出力し、消費者(Parent)は生産者より上の段のgroupで、その入力に生産者が含まれる。
+        /// 入力groupより誤差は単調に大きく、球は入力groupの球を含む(含まれないと、GPUの画面誤差の判定が単調でなくなりcrackや重なりが出る)。
+        /// </summary>
         internal static void ValidateHierarchy(VirtualGeometryPage page){
             if(page.Nodes.Length==0){
                 foreach(uint root in page.RootNodeIndices){if(root!=uint.MaxValue){throw new InvalidDataException("Hierarchy-free page contains a root node.");}}
                 return;
             }
-            byte[] state=new byte[page.Nodes.Length];
-            uint expectedLeafStart=0;
+            int nodeCount=page.Nodes.Length;
+            int[] owner=new int[page.Clusters.Length];
+            for(int i=0;i<owner.Length;i++){owner[i]=-1;}
+            for(int index=0;index<nodeCount;index++){
+                VirtualGeometryHierarchyNode node=page.Nodes[index];
+                ValidateFinite(node.BoundsCenter,"hierarchy bounds");
+                if(!float.IsFinite(node.BoundsRadius)||node.BoundsRadius<0||!float.IsFinite(node.GeometricError)||node.GeometricError<0||
+                    node.MaterialSlot>=page.MaterialCount||node.ClusterCount==0||(ulong)node.FirstCluster+node.ClusterCount>(ulong)page.Clusters.Length){
+                    throw new InvalidDataException("Hierarchy node fields are invalid.");
+                }
+                if((ulong)node.FirstChild+node.ChildCount>(ulong)page.GroupLinks.Length){throw new InvalidDataException("Hierarchy input range is out of bounds.");}
+                if((node.ChildCount==0)!=(node.Level==0)){throw new InvalidDataException("Hierarchy leaf metadata is invalid.");}
+                if(node.Level==0&&node.ClusterCount!=1){throw new InvalidDataException("Hierarchy leaf must output exactly one cluster.");}
+                for(uint i=0;i<node.ClusterCount;i++){
+                    int clusterIndex=checked((int)(node.FirstCluster+i));
+                    VirtualGeometryCluster cluster=page.Clusters[clusterIndex];
+                    if(owner[clusterIndex]!=-1){throw new InvalidDataException("A cluster is output by more than one group.");}
+                    owner[clusterIndex]=index;
+                    if(cluster.MaterialSlot!=node.MaterialSlot){throw new InvalidDataException("Hierarchy representation crosses a material boundary.");}
+                    if(cluster.ChildStart!=(uint)index){throw new InvalidDataException("Cluster producer does not match the group that outputs it.");}
+                }
+                for(uint i=0;i<node.ChildCount;i++){
+                    uint producerIndex=page.GroupLinks[node.FirstChild+i];
+                    if(producerIndex>=(uint)nodeCount){throw new InvalidDataException("Hierarchy input group is out of range.");}
+                    if(i>0&&page.GroupLinks[node.FirstChild+i-1]>=producerIndex){throw new InvalidDataException("Hierarchy input groups must be sorted and distinct.");}
+                    VirtualGeometryHierarchyNode producer=page.Nodes[producerIndex];
+                    if(producer.Level>=node.Level||producer.MaterialSlot!=node.MaterialSlot){throw new InvalidDataException("Hierarchy input group level or material is inconsistent.");}
+                    if(producer.GeometricError>node.GeometricError+1e-6f*Mathf.Max(1f,node.GeometricError)){throw new InvalidDataException("Hierarchy error is not monotonic.");}
+                    float distance=Vector3.Distance(producer.BoundsCenter,node.BoundsCenter);
+                    if(distance+producer.BoundsRadius>node.BoundsRadius*(1f+1e-4f)+1e-4f*Mathf.Max(1f,node.BoundsRadius)){throw new InvalidDataException("Hierarchy bounds do not contain their input group.");}
+                }
+            }
+            for(int i=0;i<owner.Length;i++){if(owner[i]==-1){throw new InvalidDataException("A cluster is not output by any group.");}}
+            // 消費者: 入力に生産者を含むgroup。最粗のgroup(root)の出力だけが消費者を持たない。
+            bool[] isRoot=new bool[nodeCount];
             for(int material=0;material<page.RootNodeIndices.Length;material++){
                 uint rootIndex=page.RootNodeIndices[material];
                 if(rootIndex==uint.MaxValue){continue;}
-                if(rootIndex>=page.Nodes.Length){throw new InvalidDataException("Hierarchy root index is out of range.");}
-                VirtualGeometryHierarchyNode root=page.Nodes[rootIndex];
-                if(root.MaterialSlot!=material||root.LeafStart!=expectedLeafStart){throw new InvalidDataException("Hierarchy root material or leaf range is inconsistent.");}
-                ValidateNode(page,checked((int)rootIndex),material,state);
-                expectedLeafStart=checked(expectedLeafStart+root.LeafCount);
+                if(rootIndex>=nodeCount){throw new InvalidDataException("Hierarchy root index is out of range.");}
+                if(page.Nodes[rootIndex].MaterialSlot!=material||isRoot[rootIndex]){throw new InvalidDataException("Hierarchy root material is inconsistent.");}
+                isRoot[rootIndex]=true;
             }
-            for(int i=0;i<state.Length;i++){if(state[i]!=2){throw new InvalidDataException("Hierarchy contains an unreachable node.");}}
-        }
-
-        private static void ValidateNode(VirtualGeometryPage page,int nodeIndex,int material,byte[] state){
-            if(state[nodeIndex]==1){throw new InvalidDataException("Hierarchy contains a cycle.");}
-            if(state[nodeIndex]==2){throw new InvalidDataException("Hierarchy node has multiple parents or roots.");}
-            state[nodeIndex]=1;
-            VirtualGeometryHierarchyNode node=page.Nodes[nodeIndex];
-            ValidateFinite(node.BoundsCenter,"hierarchy bounds");
-            if(!float.IsFinite(node.BoundsRadius)||node.BoundsRadius<0||!float.IsFinite(node.GeometricError)||node.GeometricError<0||
-                node.MaterialSlot!=material||node.ClusterCount==0||(ulong)node.FirstCluster+node.ClusterCount>(ulong)page.Clusters.Length||node.LeafCount==0){
-                throw new InvalidDataException("Hierarchy node fields are invalid.");
-            }
-            for(uint i=0;i<node.ClusterCount;i++){
-                if(page.Clusters[node.FirstCluster+i].MaterialSlot!=node.MaterialSlot){throw new InvalidDataException("Hierarchy representation crosses a material boundary.");}
-            }
-            if(node.ChildCount==0){
-                if(node.Level!=0||node.LeafCount!=1){throw new InvalidDataException("Hierarchy leaf metadata is invalid.");}
-            }else{
-                if((ulong)node.FirstChild+node.ChildCount>(ulong)page.Nodes.Length){throw new InvalidDataException("Hierarchy child range is out of bounds.");}
-                uint expected=node.LeafStart;
-                uint covered=0;
-                for(uint i=0;i<node.ChildCount;i++){
-                    int childIndex=checked((int)(node.FirstChild+i));
-                    VirtualGeometryHierarchyNode child=page.Nodes[childIndex];
-                    if(child.LeafStart!=expected||child.Level>=node.Level||child.GeometricError>node.GeometricError+1e-6f){
-                        throw new InvalidDataException("Hierarchy child coverage, level, or error is inconsistent.");
+            for(int index=0;index<nodeCount;index++){
+                VirtualGeometryHierarchyNode node=page.Nodes[index];
+                for(uint i=0;i<node.ClusterCount;i++){
+                    VirtualGeometryCluster cluster=page.Clusters[node.FirstCluster+i];
+                    if(isRoot[index]){
+                        if(cluster.Parent!=-1){throw new InvalidDataException("A root group output has a consumer.");}
+                        continue;
                     }
-                    ValidateNode(page,childIndex,material,state);
-                    expected=checked(expected+child.LeafCount);
-                    covered=checked(covered+child.LeafCount);
+                    if(cluster.Parent<0||cluster.Parent>=nodeCount){throw new InvalidDataException("A non-root group output has no consumer.");}
+                    VirtualGeometryHierarchyNode consumer=page.Nodes[cluster.Parent];
+                    if(consumer.Level<=node.Level||consumer.MaterialSlot!=node.MaterialSlot){throw new InvalidDataException("Cluster consumer level or material is inconsistent.");}
+                    bool linked=false;
+                    for(uint link=0;link<consumer.ChildCount&&!linked;link++){linked=page.GroupLinks[consumer.FirstChild+link]==(uint)index;}
+                    if(!linked){throw new InvalidDataException("Cluster consumer does not list the producer as an input.");}
                 }
-                if(covered!=node.LeafCount){throw new InvalidDataException("Hierarchy children do not exactly cover their parent leaf range.");}
             }
-            state[nodeIndex]=2;
+            // どのgroupもrootから入力を辿って到達できる。
+            bool[] reached=new bool[nodeCount];
+            var stack=new System.Collections.Generic.Stack<int>();
+            for(int index=0;index<nodeCount;index++){if(isRoot[index]){reached[index]=true;stack.Push(index);}}
+            while(stack.Count>0){
+                VirtualGeometryHierarchyNode node=page.Nodes[stack.Pop()];
+                for(uint i=0;i<node.ChildCount;i++){
+                    int producer=checked((int)page.GroupLinks[node.FirstChild+i]);
+                    if(!reached[producer]){reached[producer]=true;stack.Push(producer);}
+                }
+            }
+            for(int index=0;index<nodeCount;index++){if(!reached[index]){throw new InvalidDataException("Hierarchy contains an unreachable node.");}}
         }
 
         private static void ValidateCounts(int payloadBytes,int expectedPayload,int vertexCount,int indexCount,int clusterCount,int nodeCount,int rootCount,int materialCount){

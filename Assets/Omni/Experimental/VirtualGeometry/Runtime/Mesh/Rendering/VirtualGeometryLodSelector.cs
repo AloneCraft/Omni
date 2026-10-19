@@ -67,91 +67,73 @@ namespace VirtualizedGeometry{
             return worldError*projectionScale/distance;
         }
 
+        /// <summary>
+        /// groupのDAGから、画面に描くclusterの集合(cut)を決める。GPUの階層選択(SelectionPass: RefineGroups と SelectClusters)と同じ規則。
+        /// groupを粗い段から細かい段へ順に見て、「このgroupの出力を使わず、入力(1段細かい表現)へ細分化するか」(refine)を決める。
+        /// refine(g) = 到達している ∧ 誤差が閾値を超える ∧ 入力を出力するgroupのpageがすべて常駐している。
+        /// 到達している = gの出力clusterを入力に取るgroup(消費者)がすべてrefineしている(最粗のgroupは常に到達している)。
+        /// clusterは「消費者がrefineしている ∧ 生産者がrefineしていない」ときに描く。
+        /// 閾値のヒステリシスと常駐を入れても、消費者の閉包を取るので、穴も重なりも出ない。
+        /// </summary>
         public static VirtualGeometryLodSelectionResult Select(VirtualGeometryPage page,VirtualGeometryLodSelectionContext context,
             Func<uint,bool> isPageResident,ISet<int> previouslyRefined){
             if(page==null){throw new ArgumentNullException(nameof(page));}
             if(isPageResident==null){throw new ArgumentNullException(nameof(isPageResident));}
             if(page.Nodes.Length==0||page.RootNodeIndices.Length!=page.MaterialCount){throw new InvalidDataException("Page has no valid hierarchy roots.");}
-            ValidateStructure(page);
-            List<int> selectedNodes=new List<int>();
-            List<int> selectedClusters=new List<int>();
-            List<int> refinedNodes=new List<int>();
-            List<VirtualGeometryPageFeedback> feedback=new List<VirtualGeometryPageFeedback>();
-            for(int material=0;material<page.RootNodeIndices.Length;material++){
-                uint root=page.RootNodeIndices[material];
-                if(root==uint.MaxValue){continue;}
-                Traverse(page,checked((int)root),context,isPageResident,previouslyRefined,selectedNodes,selectedClusters,refinedNodes,feedback,true);
-            }
-            return new VirtualGeometryLodSelectionResult(selectedNodes,selectedClusters,refinedNodes,feedback);
-        }
-
-        private static void Traverse(VirtualGeometryPage page,int nodeIndex,VirtualGeometryLodSelectionContext context,Func<uint,bool> isPageResident,
-            ISet<int> previouslyRefined,List<int> selectedNodes,List<int> selectedClusters,List<int> refinedNodes,List<VirtualGeometryPageFeedback> feedback,bool isRoot){
-            VirtualGeometryHierarchyNode node=page.Nodes[nodeIndex];
-            bool childrenResident=node.ChildCount>0;
-            for(uint i=0;i<node.ChildCount&&childrenResident;i++){childrenResident=isPageResident(page.Nodes[node.FirstChild+i].PageId);}
-            bool wasRefined=previouslyRefined!=null&&previouslyRefined.Contains(nodeIndex);
-            float threshold=context.TargetErrorPixels*(wasRefined?1f-context.Hysteresis:1f+context.Hysteresis);
-            float screenError=CalculateScreenError(node,context);
-            bool wantsRefinement=node.ChildCount>0&&screenError>threshold;
-            bool refine=childrenResident&&wantsRefinement;
-            if(isRoot){feedback.Add(new VirtualGeometryPageFeedback(node.PageId,screenError,false));}
-            if(wantsRefinement){
-                // 子pageの優先度は、それを必要とする親のscreen errorに揃える。
-                // 誤差は親>=子なので、現在のcutが依存するpageは子孫の要求より低くならない。
-                for(uint i=0;i<node.ChildCount;i++){
-                    uint childPage=page.Nodes[node.FirstChild+i].PageId;
-                    feedback.Add(new VirtualGeometryPageFeedback(childPage,screenError,!isPageResident(childPage)));
+            VirtualGeometryPageCodec.ValidateHierarchy(page);
+            int nodeCount=page.Nodes.Length;
+            var order=new int[nodeCount];
+            for(int i=0;i<order.Length;i++){order[i]=i;}
+            Array.Sort(order,(left,right)=>{
+                int comparison=page.Nodes[right].Level.CompareTo(page.Nodes[left].Level);
+                return comparison!=0?comparison:left.CompareTo(right);
+            });
+            var isRoot=new bool[nodeCount];
+            foreach(uint root in page.RootNodeIndices){if(root!=uint.MaxValue){isRoot[root]=true;}}
+            var refine=new bool[nodeCount];
+            var feedback=new List<VirtualGeometryPageFeedback>();
+            foreach(int index in order){
+                VirtualGeometryHierarchyNode node=page.Nodes[index];
+                bool reached=true;
+                for(uint i=0;i<node.ClusterCount&&reached;i++){
+                    int consumer=page.Clusters[node.FirstCluster+i].Parent;
+                    if(consumer>=0&&!refine[consumer]){reached=false;}
                 }
-            }
-            if(refine){
-                refinedNodes.Add(nodeIndex);
-                for(uint i=0;i<node.ChildCount;i++){
-                    Traverse(page,checked((int)(node.FirstChild+i)),context,isPageResident,previouslyRefined,selectedNodes,selectedClusters,refinedNodes,feedback,false);
+                bool inputsResident=node.ChildCount>0;
+                for(uint i=0;i<node.ChildCount&&inputsResident;i++){
+                    inputsResident=isPageResident(page.Nodes[page.GroupLinks[node.FirstChild+i]].PageId);
                 }
-            }else{
-                if(!isPageResident(node.PageId)){throw new InvalidDataException("A selected hierarchy node is not resident and has no valid fallback.");}
-                selectedNodes.Add(nodeIndex);
-                for(uint i=0;i<node.ClusterCount;i++){selectedClusters.Add(checked((int)(node.FirstCluster+i)));}
+                bool wasRefined=previouslyRefined!=null&&previouslyRefined.Contains(index);
+                float threshold=context.TargetErrorPixels*(wasRefined?1f-context.Hysteresis:1f+context.Hysteresis);
+                float screenError=CalculateScreenError(node,context);
+                bool wantsRefinement=node.ChildCount>0&&screenError>threshold;
+                if(reached){
+                    if(isRoot[index]){feedback.Add(new VirtualGeometryPageFeedback(node.PageId,screenError,false));}
+                    if(wantsRefinement){
+                        // 入力を出力するgroupのpageの優先度は、それを必要とするgroupのscreen errorに揃える。
+                        // 誤差は消費者>=生産者なので、現在のcutが依存するpageは入力側の要求より低くならない。
+                        for(uint i=0;i<node.ChildCount;i++){
+                            uint producerPage=page.Nodes[page.GroupLinks[node.FirstChild+i]].PageId;
+                            feedback.Add(new VirtualGeometryPageFeedback(producerPage,screenError,!isPageResident(producerPage)));
+                        }
+                    }
+                }
+                refine[index]=reached&&wantsRefinement&&inputsResident;
             }
-        }
-
-        private static void ValidateStructure(VirtualGeometryPage page){
-            byte[] state=new byte[page.Nodes.Length];
-            for(int material=0;material<page.RootNodeIndices.Length;material++){
-                uint root=page.RootNodeIndices[material];
-                if(root==uint.MaxValue){continue;}
-                if(root>=page.Nodes.Length){throw new InvalidDataException("Hierarchy root index is out of range.");}
-                ValidateStructureNode(page,checked((int)root),material,state);
+            var selectedNodes=new SortedSet<int>();
+            var selectedClusters=new List<int>();
+            var refinedNodes=new List<int>();
+            for(int index=0;index<nodeCount;index++){if(refine[index]){refinedNodes.Add(index);}}
+            for(int clusterIndex=0;clusterIndex<page.Clusters.Length;clusterIndex++){
+                VirtualGeometryCluster cluster=page.Clusters[clusterIndex];
+                bool consumerRefined=cluster.Parent<0||refine[cluster.Parent];
+                int producer=checked((int)cluster.ChildStart);
+                if(!consumerRefined||refine[producer]){continue;}
+                if(!isPageResident(page.Nodes[producer].PageId)){throw new InvalidDataException("A selected hierarchy node is not resident and has no valid fallback.");}
+                selectedNodes.Add(producer);
+                selectedClusters.Add(clusterIndex);
             }
-            for(int i=0;i<state.Length;i++){if(state[i]!=2){throw new InvalidDataException("Hierarchy contains an unreachable node.");}}
-        }
-
-        private static void ValidateStructureNode(VirtualGeometryPage page,int nodeIndex,int material,byte[] state){
-            if(state[nodeIndex]==1){throw new InvalidDataException("Hierarchy contains a cycle.");}
-            if(state[nodeIndex]==2){throw new InvalidDataException("Hierarchy node has multiple parents or roots.");}
-            state[nodeIndex]=1;
-            VirtualGeometryHierarchyNode node=page.Nodes[nodeIndex];
-            ValidateNodeRanges(page,node);
-            if(node.MaterialSlot!=material){throw new InvalidDataException("Hierarchy crosses a material boundary.");}
-            uint expectedLeaf=node.LeafStart;
-            uint covered=0;
-            for(uint i=0;i<node.ChildCount;i++){
-                int childIndex=checked((int)(node.FirstChild+i));
-                VirtualGeometryHierarchyNode child=page.Nodes[childIndex];
-                if(child.LeafStart!=expectedLeaf||child.GeometricError>node.GeometricError+1e-6f){throw new InvalidDataException("Hierarchy child coverage or error is inconsistent.");}
-                ValidateStructureNode(page,childIndex,material,state);
-                expectedLeaf=checked(expectedLeaf+child.LeafCount);
-                covered=checked(covered+child.LeafCount);
-            }
-            if(node.ChildCount>0&&covered!=node.LeafCount){throw new InvalidDataException("Hierarchy children do not exactly cover their parent.");}
-            state[nodeIndex]=2;
-        }
-
-        private static void ValidateNodeRanges(VirtualGeometryPage page,VirtualGeometryHierarchyNode node){
-            if(node.ClusterCount==0||(ulong)node.FirstCluster+node.ClusterCount>(ulong)page.Clusters.Length){throw new InvalidDataException("Hierarchy cluster range is invalid.");}
-            if(node.ChildCount>0&&(ulong)node.FirstChild+node.ChildCount>(ulong)page.Nodes.Length){throw new InvalidDataException("Hierarchy child range is invalid.");}
-            if(node.LeafCount==0){throw new InvalidDataException("Hierarchy node covers no leaves.");}
+            return new VirtualGeometryLodSelectionResult(new List<int>(selectedNodes),selectedClusters,refinedNodes,feedback);
         }
 
         private static float MaximumScale(Matrix4x4 matrix){

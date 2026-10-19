@@ -80,7 +80,14 @@ namespace VirtualizedGeometry{
     /// </summary>
     public sealed class VirtualGeometryStreamingController:IDisposable{
         private sealed class Entry{
-            public VirtualGeometryPageState State;public float Priority;public long LastRequested;public int Slot=-1;public int SlotCount;
+            // 状態の変更は controller の索引(状態ごとの件数と集合)へ反映する。pageごとの全走査をなくし、毎frameの費用を、作業のあるpageの数に比例させる。
+            public VirtualGeometryStreamingController Owner;public int Index;
+            private VirtualGeometryPageState state;
+            public VirtualGeometryPageState State{
+                get=>this.state;
+                set{if(this.state==value){return;}VirtualGeometryPageState previous=this.state;this.state=value;this.Owner?.OnStateChanged(this,previous,value);}
+            }
+            public float Priority;public long LastRequested;public int Slot=-1;public int SlotCount;
             public bool Retiring;public long RetireAfter;public int Generation;
             public long PriorityWindow=-1;public float CurrentPriority;public float PreviousPriority;
             public VirtualGeometryPagePayload Payload;public Task<VirtualGeometryPagePayload> Task;public CancellationTokenSource Cancellation;
@@ -91,6 +98,17 @@ namespace VirtualizedGeometry{
         // 読込直後の専用描画をProxyと同じ形にし、Proxy→より粗いrootへの切替による見た目の後退を防ぐ。
         private readonly bool[] pinned;
         private readonly IVirtualGeometryPageStore store;private readonly Entry[] entries;
+        // 状態ごとの件数と、作業のあるpageの集合(Tickが進める対象)。OnStateChanged が保つ。
+        private readonly int[] stateCounts=new int[Enum.GetValues(typeof(VirtualGeometryPageState)).Length];
+        private readonly HashSet<int> queuedPages=new HashSet<int>();
+        private readonly HashSet<int> loadingPages=new HashSet<int>();
+        private readonly HashSet<int> uploadCandidatePages=new HashSet<int>();
+        private readonly HashSet<int> retiringPages=new HashSet<int>();
+        private readonly HashSet<int> payloadPages=new HashSet<int>();
+        private readonly HashSet<int> pinnedActionablePages=new HashSet<int>();
+        private int pinnedNotResident;private long residentBytes;
+        private int[] pinnedPageList=Array.Empty<int>();
+        private readonly List<int> scratch=new List<int>();
         // slotごとに使っているpage(-1は空き)と、最後に退避したpageのGPU完了待ちsubmission(再利用の安全確認に使う)。
         private readonly int[] slotPages;private readonly long[] slotRetireAfter;
         private readonly int[] pageSlots;private readonly int rootSlots;private int generation;
@@ -124,12 +142,42 @@ namespace VirtualizedGeometry{
             this.pageSlots=new int[metadata.Pages.Length];
             for(int page=0;page<this.pageSlots.Length;page++){this.pageSlots[page]=metadata.PageSlots(page);}
             this.rootSlots=this.pageSlots[0];
-            this.entries=new Entry[metadata.Pages.Length];for(int i=0;i<this.entries.Length;i++){this.entries[i]=new Entry();}
+            this.entries=new Entry[metadata.Pages.Length];for(int i=0;i<this.entries.Length;i++){this.entries[i]=new Entry{Owner=this,Index=i};}
+            this.stateCounts[(int)VirtualGeometryPageState.Missing]=this.entries.Length;
             this.Statistics.GpuAllocatedBytes=(long)slotCount*metadata.SlotGeometryBytes;
             this.Statistics.CpuMetadataBytes=metadata.MetadataBytes;
             this.pinned=SelectPinnedPages(metadata,slotCount);
+            var pinnedList=new List<int>();
             for(int page=0;page<this.entries.Length;page++){
-                if(this.pinned[page]){this.Request(page,float.MaxValue,0);}
+                if(this.pinned[page]){pinnedList.Add(page);this.pinnedActionablePages.Add(page);this.pinnedNotResident++;}
+            }
+            this.pinnedPageList=pinnedList.ToArray();
+            foreach(int page in this.pinnedPageList){this.Request(page,float.MaxValue,0);}
+        }
+
+        private void OnStateChanged(Entry entry,VirtualGeometryPageState from,VirtualGeometryPageState to){
+            int page=entry.Index;
+            this.stateCounts[(int)from]--;this.stateCounts[(int)to]++;
+            switch(from){
+                case VirtualGeometryPageState.Queued:this.queuedPages.Remove(page);break;
+                case VirtualGeometryPageState.Loading:this.loadingPages.Remove(page);break;
+                case VirtualGeometryPageState.Cached:
+                case VirtualGeometryPageState.Uploading:this.uploadCandidatePages.Remove(page);break;
+                case VirtualGeometryPageState.Retiring:this.retiringPages.Remove(page);break;
+                case VirtualGeometryPageState.Resident:this.residentBytes-=this.metadata.Pages[page].ByteCount;break;
+            }
+            switch(to){
+                case VirtualGeometryPageState.Queued:this.queuedPages.Add(page);break;
+                case VirtualGeometryPageState.Loading:this.loadingPages.Add(page);break;
+                case VirtualGeometryPageState.Cached:
+                case VirtualGeometryPageState.Uploading:this.uploadCandidatePages.Add(page);break;
+                case VirtualGeometryPageState.Retiring:this.retiringPages.Add(page);break;
+                case VirtualGeometryPageState.Resident:this.residentBytes+=this.metadata.Pages[page].ByteCount;break;
+            }
+            if(this.pinned!=null&&this.pinned[page]){
+                if(from==VirtualGeometryPageState.Resident){this.pinnedNotResident++;}
+                if(to==VirtualGeometryPageState.Resident){this.pinnedNotResident--;}
+                if(to==VirtualGeometryPageState.Missing||to==VirtualGeometryPageState.Cancelled){this.pinnedActionablePages.Add(page);}else{this.pinnedActionablePages.Remove(page);}
             }
         }
 
@@ -146,14 +194,14 @@ namespace VirtualizedGeometry{
             int reserve=1;
             foreach(VirtualGeometryHierarchyNode node in metadata.Nodes){
                 int slots=0;
-                for(uint child=0;child<node.ChildCount;child++){slots+=metadata.PageSlots((int)metadata.Nodes[node.FirstChild+child].PageId);}
+                for(uint child=0;child<node.ChildCount;child++){slots+=metadata.PageSlots((int)metadata.Nodes[metadata.GroupLinks[node.FirstChild+child]].PageId);}
                 reserve=Math.Max(reserve,slots);
             }
             return reserve;
         }
 
         /// <summary>
-        /// 起動時から常駐させ退避しないpage。rootのpageと、rootから単一子の段を降りてProxyと同じ段までのpage。
+        /// 起動時から常駐させ退避しないpage。rootのpageと、rootの入力を出力するgroup(1段下)のpage。
         /// 固定pageだけで予算を埋めると詳細を読めず粗いまま止まるため、1 nodeを細分化するのに要るslotを空け、入る分だけrootに近い段から固定する。
         /// </summary>
         public static bool[] SelectPinnedPages(VirtualGeometryStreamMetadata metadata,int slotCount){
@@ -162,9 +210,9 @@ namespace VirtualizedGeometry{
             int available=Math.Max(0,slotCount-metadata.PageSlots(0)-RefinementReserveSlots(metadata));
             foreach(uint root in metadata.Roots){
                 if(root==uint.MaxValue){continue;}
-                uint node=root;
-                while(metadata.Nodes[node].ChildCount==1){
-                    node=metadata.Nodes[node].FirstChild;int page=(int)metadata.Nodes[node].PageId;
+                VirtualGeometryHierarchyNode top=metadata.Nodes[root];
+                for(uint i=0;i<top.ChildCount;i++){
+                    int page=(int)metadata.Nodes[metadata.GroupLinks[top.FirstChild+i]].PageId;
                     if(pinned[page]){continue;}
                     int cost=metadata.PageSlots(page);
                     if(cost>available){break;}
@@ -188,11 +236,12 @@ namespace VirtualizedGeometry{
                 this.Statistics.Deduplicated++;return;
             }
             this.Statistics.Misses++;
-            int queued=0;int worst=-1;
-            for(int i=0;i<this.entries.Length;i++){
-                if(this.entries[i].State!=VirtualGeometryPageState.Queued){continue;}
-                queued++;
-                if(!this.pinned[i]&&(worst<0||this.entries[i].Priority<this.entries[worst].Priority)){worst=i;}
+            int queued=this.queuedPages.Count;int worst=-1;
+            if(queued>=this.settings.RequestQueueCapacity){
+                foreach(int i in this.queuedPages){
+                    if(this.pinned[i]){continue;}
+                    if(worst<0||this.entries[i].Priority<this.entries[worst].Priority||(this.entries[i].Priority==this.entries[worst].Priority&&i<worst)){worst=i;}
+                }
             }
             if(queued>=this.settings.RequestQueueCapacity){
                 this.Statistics.QueueOverflow++;
@@ -235,14 +284,16 @@ namespace VirtualizedGeometry{
             }else if(entry.State==VirtualGeometryPageState.Queued||entry.State==VirtualGeometryPageState.Cached||entry.State==VirtualGeometryPageState.Uploading){
                 // 未公開slotはどのdrawも参照しないため、取消時に直ちに返却できる。
                 if(entry.Slot>=0){this.FreeSlots(entry);}
-                if(entry.Payload!=null){this.Statistics.CpuBytes-=entry.Payload.ByteCount;entry.Payload=null;}
+                if(entry.Payload!=null){this.Statistics.CpuBytes-=entry.Payload.ByteCount;entry.Payload=null;this.payloadPages.Remove(entry.Index);}
                 entry.State=VirtualGeometryPageState.Cancelled;this.Statistics.Cancellations++;
             }
             this.RefreshStatistics();
         }
 
         public void RetryFailures(){
-            foreach(Entry entry in this.entries){if(entry.State==VirtualGeometryPageState.Failed){entry.State=VirtualGeometryPageState.Missing;}}
+            if(this.stateCounts[(int)VirtualGeometryPageState.Failed]>0){
+                foreach(Entry entry in this.entries){if(entry.State==VirtualGeometryPageState.Failed){entry.State=VirtualGeometryPageState.Missing;}}
+            }
             this.RefreshStatistics();
         }
 
@@ -252,22 +303,31 @@ namespace VirtualizedGeometry{
             this.Statistics.CompletedSubmission=completedSubmission;
             if(!this.needsTick){return;}
             // 固定pageはGPU feedbackを待たずに要求し直す。専用描画はそれらの常駐後に始まるため、feedbackだけに頼ると要求queueが溢れたときに永久にProxyのままになる。
-            for(int page=0;page<this.entries.Length;page++){
-                VirtualGeometryPageState state=this.entries[page].State;
-                if(this.pinned[page]&&(state==VirtualGeometryPageState.Missing||state==VirtualGeometryPageState.Cancelled)){this.Request(page,float.MaxValue,frame);}
+            if(this.pinnedActionablePages.Count>0){
+                this.scratch.Clear();this.scratch.AddRange(this.pinnedActionablePages);
+                foreach(int page in this.scratch){
+                    VirtualGeometryPageState state=this.entries[page].State;
+                    if(state==VirtualGeometryPageState.Missing||state==VirtualGeometryPageState.Cancelled){this.Request(page,float.MaxValue,frame);}
+                }
             }
-            for(int page=1;page<this.entries.Length;page++){
+            this.scratch.Clear();this.scratch.AddRange(this.queuedPages);this.scratch.AddRange(this.uploadCandidatePages);
+            foreach(int page in this.scratch){
+                if(page==0){continue;}
                 Entry entry=this.entries[page];
                 if(entry.Wanted&&frame-entry.LastRequested>this.settings.RequestTimeoutFrames&&
                     (entry.State==VirtualGeometryPageState.Queued||entry.State==VirtualGeometryPageState.Cached||entry.State==VirtualGeometryPageState.Uploading)){this.Cancel(page);}
             }
             this.PollIo(frame);
-            for(int page=1;page<this.entries.Length;page++){
-                Entry old=this.entries[page];
-                if(!old.Retiring||completedSubmission<old.RetireAfter){continue;}
-                for(int s=old.Slot;s<old.Slot+old.SlotCount;s++){this.slotRetireAfter[s]=old.RetireAfter;}
-                this.FreeSlots(old);old.Retiring=false;
-                if(old.Payload!=null){old.State=VirtualGeometryPageState.Cached;}else{old.State=VirtualGeometryPageState.Missing;}
+            if(this.retiringPages.Count>0){
+                this.scratch.Clear();this.scratch.AddRange(this.retiringPages);
+                foreach(int page in this.scratch){
+                    if(page==0){continue;}
+                    Entry old=this.entries[page];
+                    if(!old.Retiring||completedSubmission<old.RetireAfter){continue;}
+                    for(int s=old.Slot;s<old.Slot+old.SlotCount;s++){this.slotRetireAfter[s]=old.RetireAfter;}
+                    this.FreeSlots(old);old.Retiring=false;
+                    if(old.Payload!=null){old.State=VirtualGeometryPageState.Cached;}else{old.State=VirtualGeometryPageState.Missing;}
+                }
             }
             this.StartIo(frame);
             for(int iteration=0;iteration<this.entries.Length;iteration++){
@@ -277,7 +337,7 @@ namespace VirtualizedGeometry{
                 if(entry.Slot<0){
                     // 予算の全slotを使っても置けないpageは読めない。CPU予算を超えるpageと同じく失敗として報告する。
                     if(page!=0&&this.pageSlots[page]>this.slotPages.Length-this.rootSlots){
-                        this.Statistics.CpuBytes-=entry.Payload.ByteCount;entry.Payload=null;entry.State=VirtualGeometryPageState.Failed;
+                        this.Statistics.CpuBytes-=entry.Payload.ByteCount;entry.Payload=null;this.payloadPages.Remove(page);entry.State=VirtualGeometryPageState.Failed;
                         this.Statistics.LastError="Page requires more GPU geometry slots than configured.";continue;
                     }
                     int slot=this.FindFreeSlots(page);
@@ -314,7 +374,9 @@ namespace VirtualizedGeometry{
         }
 
         private void PollIo(long frame){
-            for(int page=0;page<this.entries.Length;page++){
+            if(this.loadingPages.Count==0){return;}
+            this.scratch.Clear();this.scratch.AddRange(this.loadingPages);
+            foreach(int page in this.scratch){
                 Entry entry=this.entries[page];if(entry.State!=VirtualGeometryPageState.Loading){continue;}
                 if(!this.pinned[page]&&frame-entry.LastRequested>this.settings.RequestTimeoutFrames&&!entry.CancellationRequested){this.Cancel(page);}
                 if(!entry.Task.IsCompleted){continue;}
@@ -324,7 +386,7 @@ namespace VirtualizedGeometry{
                     var descriptor=this.metadata.Pages[page];
                     if(payload.Vertices.Length!=descriptor.VertexCount||payload.Indices.Length!=descriptor.IndexCount){throw new InvalidDataException("Loaded page size differs from metadata.");}
                     if(entry.CancellationRequested){entry.State=VirtualGeometryPageState.Cancelled;}
-                    else{entry.Payload=payload;this.Statistics.CpuBytes+=payload.ByteCount;entry.State=VirtualGeometryPageState.Cached;}
+                    else{entry.Payload=payload;this.payloadPages.Add(page);this.Statistics.CpuBytes+=payload.ByteCount;entry.State=VirtualGeometryPageState.Cached;}
                     if(!(this.store is VirtualGeometryFilePageStore)){this.Statistics.IoBytes+=payload.ByteCount;}
                 }catch(OperationCanceledException){entry.State=VirtualGeometryPageState.Cancelled;}
                 catch(Exception error){entry.State=VirtualGeometryPageState.Failed;this.Statistics.LastError=error.GetType().Name+": "+error.Message;}
@@ -333,13 +395,15 @@ namespace VirtualizedGeometry{
         }
 
         private void StartIo(long frame){
-            int loading=0;foreach(Entry entry in this.entries){if(entry.State==VirtualGeometryPageState.Loading){loading++;}}
+            int loading=this.stateCounts[(int)VirtualGeometryPageState.Loading];
             while(loading<this.settings.IoConcurrency){
                 int next=-1;
-                for(int page=0;page<this.entries.Length;page++){
+                if(this.queuedPages.Count==0){break;}
+                this.scratch.Clear();this.scratch.AddRange(this.queuedPages);
+                foreach(int page in this.scratch){
                     Entry entry=this.entries[page];if(entry.State!=VirtualGeometryPageState.Queued){continue;}
                     if(!this.pinned[page]&&frame-entry.LastRequested>this.settings.RequestTimeoutFrames){this.Cancel(page);continue;}
-                    if(next<0||entry.Priority>this.entries[next].Priority){next=page;}
+                    if(next<0||entry.Priority>this.entries[next].Priority||(entry.Priority==this.entries[next].Priority&&page<next)){next=page;}
                 }
                 if(next<0){break;}
                 Entry candidate=this.entries[next];long reservation=2L*this.metadata.Pages[next].ByteCount;
@@ -359,25 +423,25 @@ namespace VirtualizedGeometry{
         private void TrimCache(long required){
             while(this.Statistics.CpuBytes+required>this.settings.CpuCacheBudgetBytes){
                 int oldest=-1;
-                for(int page=0;page<this.entries.Length;page++){
+                foreach(int page in this.payloadPages){
                     Entry entry=this.entries[page];
                     if(entry.Payload==null||entry.State==VirtualGeometryPageState.Uploading||
                         (entry.State==VirtualGeometryPageState.Cached&&entry.Wanted)){continue;}
-                    if(oldest<0||entry.LastRequested<this.entries[oldest].LastRequested){oldest=page;}
+                    if(oldest<0||entry.LastRequested<this.entries[oldest].LastRequested||(entry.LastRequested==this.entries[oldest].LastRequested&&page<oldest)){oldest=page;}
                 }
                 if(oldest<0){return;}
-                Entry victim=this.entries[oldest];this.Statistics.CpuBytes-=victim.Payload.ByteCount;victim.Payload=null;if(victim.State==VirtualGeometryPageState.Cached){victim.State=VirtualGeometryPageState.Missing;}
+                Entry victim=this.entries[oldest];this.Statistics.CpuBytes-=victim.Payload.ByteCount;victim.Payload=null;this.payloadPages.Remove(oldest);if(victim.State==VirtualGeometryPageState.Cached){victim.State=VirtualGeometryPageState.Missing;}
             }
         }
 
         private int FindUploadCandidate(long frame){
             int next=-1;
-            for(int page=0;page<this.entries.Length;page++){
+            foreach(int page in this.uploadCandidatePages){
                 Entry entry=this.entries[page];
                 if(entry.State!=VirtualGeometryPageState.Cached&&entry.State!=VirtualGeometryPageState.Uploading){continue;}
                 if(entry.Payload==null||!entry.Wanted||(!this.pinned[page]&&frame-entry.LastRequested>this.settings.RequestTimeoutFrames)){continue;}
                 if(entry.State==VirtualGeometryPageState.Uploading){return page;}
-                if(next<0||entry.Priority>this.entries[next].Priority){next=page;}
+                if(next<0||entry.Priority>this.entries[next].Priority||(entry.Priority==this.entries[next].Priority&&page<next)){next=page;}
             }
             return next;
         }
@@ -442,23 +506,16 @@ namespace VirtualizedGeometry{
         }
 
         private void RefreshStatistics(){
-            this.Statistics.Queued=0;this.Statistics.Loading=0;this.Statistics.Uploading=0;this.Statistics.Resident=0;this.Statistics.Failed=0;this.Statistics.GpuResidentBytes=0;
-            bool ready=true;bool pending=false;
-            for(int page=0;page<this.entries.Length;page++){
-                Entry current=this.entries[page];
-                VirtualGeometryPageState state=current.State;
-                if(this.pinned[page]&&state!=VirtualGeometryPageState.Resident){ready=false;}
-                // Tickが進める作業: 読込待ち・読込中・転送中・退避中、要求されて読み込み済みの転送待ち、固定pageの要求し直し。
-                if(state==VirtualGeometryPageState.Queued||state==VirtualGeometryPageState.Loading||state==VirtualGeometryPageState.Uploading||current.Retiring||
-                    (state==VirtualGeometryPageState.Cached&&current.Wanted)||
-                    (this.pinned[page]&&(state==VirtualGeometryPageState.Missing||state==VirtualGeometryPageState.Cancelled))){pending=true;}
-                switch(this.entries[page].State){
-                    case VirtualGeometryPageState.Queued:this.Statistics.Queued++;break;
-                    case VirtualGeometryPageState.Loading:this.Statistics.Loading++;break;
-                    case VirtualGeometryPageState.Uploading:this.Statistics.Uploading++;break;
-                    case VirtualGeometryPageState.Resident:this.Statistics.Resident++;this.Statistics.GpuResidentBytes+=this.metadata.Pages[page].ByteCount;break;
-                    case VirtualGeometryPageState.Failed:this.Statistics.Failed++;break;
-                }
+            // 件数は OnStateChanged が保つ。全pageを走査せず、作業のある小さな集合だけを見る。
+            this.Statistics.Queued=this.stateCounts[(int)VirtualGeometryPageState.Queued];this.Statistics.Loading=this.stateCounts[(int)VirtualGeometryPageState.Loading];
+            this.Statistics.Uploading=this.stateCounts[(int)VirtualGeometryPageState.Uploading];this.Statistics.Resident=this.stateCounts[(int)VirtualGeometryPageState.Resident];
+            this.Statistics.Failed=this.stateCounts[(int)VirtualGeometryPageState.Failed];this.Statistics.GpuResidentBytes=this.residentBytes;
+            bool ready=this.pinnedNotResident==0;
+            // Tickが進める作業: 読込待ち・読込中・転送中・退避中、要求されて読み込み済みの転送待ち、固定pageの要求し直し。
+            bool pending=this.queuedPages.Count>0||this.loadingPages.Count>0||this.retiringPages.Count>0||this.pinnedActionablePages.Count>0||
+                this.stateCounts[(int)VirtualGeometryPageState.Uploading]>0;
+            if(!pending&&this.stateCounts[(int)VirtualGeometryPageState.Cached]>0){
+                foreach(int page in this.uploadCandidatePages){if(this.entries[page].State==VirtualGeometryPageState.Cached&&this.entries[page].Wanted){pending=true;break;}}
             }
             this.rootReady=ready;this.needsTick=pending;
             this.Statistics.PeakGpuResidentBytes=Math.Max(this.Statistics.PeakGpuResidentBytes,this.Statistics.GpuResidentBytes);

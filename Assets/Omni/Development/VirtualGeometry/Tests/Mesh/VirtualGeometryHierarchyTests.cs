@@ -6,10 +6,17 @@ using UnityEngine;
 using VirtualizedGeometry.Editor;
 
 namespace VirtualizedGeometry.Tests{
+    /// <summary>
+    /// 階層(groupのDAG)の約束: 変換結果の構造(各clusterの生産者と消費者、誤差と球の単調性)、CPU参照の選択が「穴も重なりもない」cutを返すこと。
+    /// </summary>
     public sealed class VirtualGeometryHierarchyTests{
+        private static readonly VirtualGeometryBuildSettings Defaults=new VirtualGeometryBuildSettings{
+            MaxTrianglesPerCluster=64,GenerateHierarchy=true,HierarchyFanout=4,SimplificationRatio=0.5f,PositionQuantizationBits=16
+        };
+
         [Test]
         public void ScreenError_HandlesProjectionScaleAndCameraInsideBoundsConservatively(){
-            VirtualGeometryHierarchyNode node=CreateNode(Vector3.zero,1,1,0,1,0,0,0,1,0);
+            VirtualGeometryHierarchyNode node=CreateNode(Vector3.zero,1,1,0,1,0,0,0);
             VirtualGeometryLodSelectionContext orthographic=Context(Matrix4x4.Scale(new Vector3(0.5f,2,1)),new Vector3(0,0,-10),true,90,5,1000,0.1f,1,0);
             VirtualGeometryLodSelectionContext perspective=Context(Matrix4x4.Scale(new Vector3(0.5f,2,1)),new Vector3(0,0,-10),false,90,5,1000,0.1f,1,0);
             VirtualGeometryLodSelectionContext inside=Context(Matrix4x4.Scale(new Vector3(0.5f,2,1)),Vector3.zero,false,90,5,1000,0.1f,1,0);
@@ -22,28 +29,43 @@ namespace VirtualizedGeometry.Tests{
         }
 
         [Test]
-        public void Selection_CoversLeavesOnceAndFallsBackAtomicallyWhenAnyChildPageIsMissing(){
-            VirtualGeometryPage page=CreateAtomicPage(false);
+        public void Selection_FallsBackToTheCoarseGroupWhenAnyInputPageIsMissing(){
+            VirtualGeometryPage page=CreateTwoLeafPage(false);
             VirtualGeometryLodSelectionContext context=Context(Matrix4x4.identity,new Vector3(0,0,-5),false,60,5,1080,0.1f,0.1f,0);
 
-            VirtualGeometryLodSelectionResult missing=VirtualGeometryLodSelector.Select(page,context,pageId=>pageId<=1,null);
-            Assert.That(missing.SelectedNodes,Is.EqualTo(new[]{0}));
-            AssertCoverage(page,missing.SelectedNodes,2);
+            // 入力を出力するgroupのpageが1つでも欠けると、細分化せず、粗いgroupの出力を使う。
+            VirtualGeometryLodSelectionResult missing=VirtualGeometryLodSelector.Select(page,context,pageId=>pageId==0||pageId==1,null);
+            Assert.That(missing.SelectedClusters,Is.EqualTo(new[]{2}));
+            Assert.That(missing.RefinedNodes,Is.Empty);
 
-            VirtualGeometryLodSelectionResult resident=VirtualGeometryLodSelector.Select(page,context,pageId=>pageId<=2,null);
-            Assert.That(resident.SelectedNodes,Is.EqualTo(new[]{1,2}));
-            AssertCoverage(page,resident.SelectedNodes,2);
+            VirtualGeometryLodSelectionResult resident=VirtualGeometryLodSelector.Select(page,context,_=>true,null);
+            Assert.That(resident.SelectedClusters,Is.EqualTo(new[]{0,1}));
+            Assert.That(resident.SelectedNodes,Is.EqualTo(new[]{0,1}));
+            Assert.That(resident.RefinedNodes,Is.EqualTo(new[]{2}));
         }
 
         [Test]
-        public void Selection_RejectsHierarchyCycles(){
-            VirtualGeometryPage cycle=CreateAtomicPage(true);
+        public void Selection_RejectsAGroupThatListsItselfAsAnInput(){
+            VirtualGeometryPage cycle=CreateTwoLeafPage(true);
             VirtualGeometryLodSelectionContext context=Context(Matrix4x4.identity,new Vector3(0,0,-5),false,60,5,1080,0.1f,0.1f,0);
             Assert.Throws<InvalidDataException>(()=>VirtualGeometryLodSelector.Select(cycle,context,_=>true,null));
         }
 
         [Test]
-        public void Build_CreatesFiniteHierarchyWithValidCoverageAndDeterministicBytes(){
+        public void Selection_UsesHysteresisWithoutBreakingTheCut(){
+            VirtualGeometryPage page=CreateTwoLeafPage(false);
+            // 画面誤差が閾値のちょうど境界(上げる閾値 1+h と、下げる閾値 1-h の間)にある距離。
+            float error=VirtualGeometryLodSelector.CalculateScreenError(page.Nodes[2],Context(Matrix4x4.identity,new Vector3(0,0,-5),false,60,5,1080,0.1f,1,0));
+            float target=error/1.0f;
+            VirtualGeometryLodSelectionContext inBand=Context(Matrix4x4.identity,new Vector3(0,0,-5),false,60,5,1080,0.1f,target,0.5f);
+            VirtualGeometryLodSelectionResult fresh=VirtualGeometryLodSelector.Select(page,inBand,_=>true,null);
+            VirtualGeometryLodSelectionResult kept=VirtualGeometryLodSelector.Select(page,inBand,_=>true,new HashSet<int>{2});
+            Assert.That(fresh.SelectedClusters,Is.EqualTo(new[]{2}),"帯の中で前回細分化していなければ、細分化しない");
+            Assert.That(kept.SelectedClusters,Is.EqualTo(new[]{0,1}),"帯の中で前回細分化していれば、細分化を保つ");
+        }
+
+        [Test]
+        public void Build_CreatesAnAcyclicDagWithDeterministicBytes(){
             VirtualGeometryMeshInput input=CreateWaveGrid(18,12);
             VirtualGeometryBuildSettings settings=new VirtualGeometryBuildSettings{
                 MaxTrianglesPerCluster=8,GenerateHierarchy=true,HierarchyFanout=4,SimplificationRatio=0.5f,PositionQuantizationBits=16
@@ -57,71 +79,104 @@ namespace VirtualizedGeometry.Tests{
 
             Assert.That(first.PageBytes,Is.EqualTo(second.PageBytes));
             Assert.That(page.Nodes.Length,Is.GreaterThan(leafCount));
-            Assert.That(page.Nodes.Length,Is.LessThanOrEqualTo(leafCount*2+1));
             Assert.That(page.RootNodeIndices.Length,Is.EqualTo(page.MaterialCount));
             Assert.That(page.RootNodeIndices[0],Is.Not.EqualTo(uint.MaxValue));
-            ValidateTree(page,(int)page.RootNodeIndices[0],new HashSet<int>(),new HashSet<int>());
-            Assert.That(page.Nodes[page.RootNodeIndices[0]].LeafCount,Is.EqualTo((uint)leafCount));
+            // 読み込み時の検証(各clusterの生産者・消費者、誤差と球の単調性、到達可能性)を通っている。
+            Assert.DoesNotThrow(()=>VirtualGeometryPageCodec.Read(first.PageBytes));
+            Assert.That(page.GroupLinks.Length,Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void Build_RegroupsEachLevelSoTheOutputsOfOneGroupFeedDifferentGroups(){
+            // 段ごとに束ね方をずらすので、1つのgroupの出力clusterは、次の段の別々のgroupへ入る(木ではなくDAG)。
+            VirtualGeometryBuildOutput output=VirtualGeometryBuilder.Build(CreateWaveGrid(32,32),Defaults);
+            VirtualGeometryPage page=VirtualGeometryPageCodec.Read(output.PageBytes);
+            bool splitConsumers=false;
+            foreach(VirtualGeometryHierarchyNode node in page.Nodes){
+                if(node.Level==0||node.ClusterCount<2){continue;}
+                int first=page.Clusters[node.FirstCluster].Parent;
+                for(uint c=1;c<node.ClusterCount;c++){
+                    if(page.Clusters[node.FirstCluster+c].Parent!=first){splitConsumers=true;}
+                }
+            }
+            Assert.That(splitConsumers,Is.True,"出力clusterが別々の消費者へ振り分けられるgroupがある");
         }
 
         [Test]
         public void Build_ContinuesLevelsUntilRootFitsOneCluster(){
-            // Practical sampleと同じ2,048 triangles・既定設定。開いた縁を持つ平面でもrootが1 cluster以下になるまで段を重ねる。
-            VirtualGeometryBuildSettings settings=new VirtualGeometryBuildSettings{
-                MaxTrianglesPerCluster=64,GenerateHierarchy=true,HierarchyFanout=4,SimplificationRatio=0.5f,PositionQuantizationBits=16
-            };
-            VirtualGeometryBuildOutput output=VirtualGeometryBuilder.Build(CreateWaveGrid(32,32),settings);
+            VirtualGeometryBuildOutput output=VirtualGeometryBuilder.Build(CreateWaveGrid(32,32),Defaults);
             VirtualGeometryPage page=VirtualGeometryPageCodec.Read(output.PageBytes);
             int root=(int)page.RootNodeIndices[0];
-            Assert.That(Triangles(page,page.Nodes[root]),Is.LessThanOrEqualTo(settings.MaxTrianglesPerCluster));
-            int chain=0;
-            for(int i=0;i<page.Nodes.Length;i++){
-                VirtualGeometryHierarchyNode node=page.Nodes[i];
-                if(node.ChildCount==1){chain++;}
-                for(uint c=0;c<node.ChildCount;c++){
-                    VirtualGeometryHierarchyNode child=page.Nodes[node.FirstChild+c];
-                    Assert.That(child.GeometricError,Is.LessThanOrEqualTo(node.GeometricError));
-                    Assert.That(child.Level,Is.LessThan(node.Level));
-                }
-            }
-            Assert.That(chain,Is.GreaterThan(0));
+            Assert.That(Triangles(page,page.Nodes[root]),Is.LessThanOrEqualTo(Defaults.MaxTrianglesPerCluster));
             Assert.That(page.Nodes[root].Level,Is.GreaterThan(3u));
-            // CPU参照選択の構造検証(被覆・誤差単調・閉路なし)を通る。
+            AssertMonotonic(page);
             VirtualGeometryLodSelectionContext context=Context(Matrix4x4.identity,new Vector3(0,0,-1000),false,60,5,1080,0.1f,2,0);
             Assert.DoesNotThrow(()=>VirtualGeometryLodSelector.Select(page,context,_=>true,null));
-            // Proxyは単一子の段を降りた、group束ねで1 nodeへまとまった段から作る。
-            int proxyNode=root;
-            while(page.Nodes[proxyNode].ChildCount==1){proxyNode=(int)page.Nodes[proxyNode].FirstChild;}
+            // Proxyは最粗のgroup(root)の出力から作る。
             Mesh proxy=VirtualGeometryProxyBuilder.Create(output,out int proxyTriangles,out float proxyError);
             try{
-                Assert.That(proxyTriangles,Is.EqualTo(Triangles(page,page.Nodes[proxyNode])));
-                Assert.That(proxyTriangles,Is.GreaterThan(Triangles(page,page.Nodes[root])));
-                Assert.That(proxyError,Is.EqualTo(page.Nodes[proxyNode].GeometricError));
+                Assert.That(proxyTriangles,Is.EqualTo(Triangles(page,page.Nodes[root])));
+                Assert.That(proxyError,Is.EqualTo(page.Nodes[root].GeometricError));
             }finally{UnityEngine.Object.DestroyImmediate(proxy);}
             {
-                //小さな閉じた部品(面ごとに頂点が分かれた箱)が集まったmeshも、部品を小さい順に取り除いてrootが1 cluster以下になる
-                //箱は形を保つ縮約では消せないため、取り除かないとrootが全三角形のまま残る。取り除いた部品の大きさは誤差に入る
+                // 小さな閉じた部品(面ごとに頂点が分かれた箱)が集まったmeshも、部品を小さい順に取り除いてrootが1 cluster以下になる。
+                // 箱は形を保つ縮約では消せないため、取り除かないとrootが全三角形のまま残る。取り除いた部品の大きさは誤差に入る。
                 const float BoxSize=0.2f;
-                VirtualGeometryBuildOutput boxes=VirtualGeometryBuilder.Build(CreateBoxes(18,18,BoxSize),settings);
+                VirtualGeometryBuildOutput boxes=VirtualGeometryBuilder.Build(CreateBoxes(18,18,BoxSize),Defaults);
                 VirtualGeometryPage boxPage=VirtualGeometryPageCodec.Read(boxes.PageBytes);
                 VirtualGeometryHierarchyNode boxRoot=boxPage.Nodes[boxPage.RootNodeIndices[0]];
-                Assert.That(Triangles(boxPage,boxRoot),Is.LessThanOrEqualTo(settings.MaxTrianglesPerCluster));
+                Assert.That(Triangles(boxPage,boxRoot),Is.LessThanOrEqualTo(Defaults.MaxTrianglesPerCluster));
                 Assert.That(boxRoot.GeometricError,Is.GreaterThanOrEqualTo(BoxSize*0.5f));
-                for(int i=0;i<boxPage.Nodes.Length;i++){
-                    VirtualGeometryHierarchyNode node=boxPage.Nodes[i];
-                    for(uint c=0;c<node.ChildCount;c++){Assert.That(boxPage.Nodes[node.FirstChild+c].GeometricError,Is.LessThanOrEqualTo(node.GeometricError));}
-                }
+                AssertMonotonic(boxPage);
                 Assert.DoesNotThrow(()=>VirtualGeometryLodSelector.Select(boxPage,context,_=>true,null));
+            }
+        }
+
+        [TestCase(64,4)]
+        [TestCase(128,8)]
+        public void Build_ReducesTrianglesGeometricallyPerLevelBecauseBordersAreNotPermanentlyLocked(int clusterTriangles,int fanout){
+            // 束ね方を段ごとに変えるので、前の段の外周が次の段で簡略化できる。外周が固定されたままだと、粗い段でも三角形が減らない。
+            var settings=new VirtualGeometryBuildSettings{MaxTrianglesPerCluster=clusterTriangles,GenerateHierarchy=true,HierarchyFanout=fanout,SimplificationRatio=0.5f,PositionQuantizationBits=16};
+            VirtualGeometryBuildOutput output=VirtualGeometryBuilder.Build(CreateWaveGrid(64,64),settings);
+            VirtualGeometryPage page=VirtualGeometryPageCodec.Read(output.PageBytes);
+            var trianglesPerLevel=new SortedDictionary<uint,int>();
+            foreach(VirtualGeometryHierarchyNode node in page.Nodes){
+                trianglesPerLevel.TryGetValue(node.Level,out int sum);trianglesPerLevel[node.Level]=sum+Triangles(page,node);
+            }
+            int leafTriangles=trianglesPerLevel[0];
+            string perLevel=string.Join(", ",trianglesPerLevel);
+            Assert.That(trianglesPerLevel[3],Is.LessThan(leafTriangles/3),"level 3 is below 1/3 of the leaves (ideal 1/8): "+perLevel);
+            Assert.That(trianglesPerLevel[5],Is.LessThan(leafTriangles/8),"level 5 is below 1/8 of the leaves (ideal 1/32): "+perLevel);
+        }
+
+        [Test]
+        public void Selection_NeverLeavesAHoleOrOverlapsAcrossCamerasAndResidency(){
+            VirtualGeometryBuildOutput output=VirtualGeometryBuilder.Build(CreateWaveGrid(32,32),Defaults);
+            VirtualGeometryPage page=VirtualGeometryPageCodec.Read(output.PageBytes);
+            var consumerOf=new Dictionary<int,List<int>>();
+            for(int c=0;c<page.Clusters.Length;c++){
+                int producer=(int)page.Clusters[c].ChildStart;
+                // 同じgroupの出力clusterのうち、leaf cluster が覆う範囲に重なり得るもの(入力の系統)
+                if(!consumerOf.ContainsKey(producer)){consumerOf[producer]=new List<int>();}
+                consumerOf[producer].Add(c);
+            }
+            var rng=new System.Random(7);
+            int[] distances={2,6,15,40,120,400,2000};
+            foreach(int distance in distances){
+                foreach(int residencyMode in new[]{0,1,2}){
+                    VirtualGeometryLodSelectionContext context=Context(Matrix4x4.identity,new Vector3(0,0,-distance),false,60,5,1080,0.1f,2,0.1f);
+                    Func<uint,bool> resident=pageId=>residencyMode==0||pageId==0||(residencyMode==1?pageId%3!=0:pageId%2==0);
+                    VirtualGeometryLodSelectionResult result=null;
+                    Assert.DoesNotThrow(()=>result=VirtualGeometryLodSelector.Select(page,context,resident,null),"distance "+distance+" residency "+residencyMode);
+                    AssertValidCut(page,result);
+                }
             }
         }
 
         [Test]
         public void Build_KeepsClustersCompactAndBoundsEnclosingOnThinSurfaces(){
             // Practical sampleと同じ8×8・高さ±0.4の薄い波状平面。薄い軸がMorton順を支配するとclusterが散らばり、親の誤差が段で跳ねる。
-            VirtualGeometryBuildSettings settings=new VirtualGeometryBuildSettings{
-                MaxTrianglesPerCluster=64,GenerateHierarchy=true,HierarchyFanout=4,SimplificationRatio=0.5f,PositionQuantizationBits=16
-            };
-            VirtualGeometryBuildOutput output=VirtualGeometryBuilder.Build(CreateThinWave(32),settings);
+            VirtualGeometryBuildOutput output=VirtualGeometryBuilder.Build(CreateThinWave(32),Defaults);
             VirtualGeometryPage page=VirtualGeometryPageCodec.Read(output.PageBytes);
             float leafRadius=0;
             var levelErrors=new SortedDictionary<uint,float>();
@@ -129,7 +184,7 @@ namespace VirtualizedGeometry.Tests{
                 VirtualGeometryHierarchyNode node=page.Nodes[i];
                 if(node.ChildCount==0){leafRadius=Mathf.Max(leafRadius,node.BoundsRadius);}
                 levelErrors.TryGetValue(node.Level,out float error);levelErrors[node.Level]=Mathf.Max(error,node.GeometricError);
-                // 各nodeの球は自分の表現の頂点と子の球を包む。
+                // 各groupの球は、自分の出力の頂点と、入力を出力するgroupの球を包む。
                 for(uint c=0;c<node.ClusterCount;c++){
                     VirtualGeometryCluster cluster=page.Clusters[node.FirstCluster+c];
                     for(uint k=0;k<cluster.IndexCount;k++){
@@ -137,18 +192,18 @@ namespace VirtualizedGeometry.Tests{
                     }
                 }
                 for(uint c=0;c<node.ChildCount;c++){
-                    VirtualGeometryHierarchyNode child=page.Nodes[node.FirstChild+c];
-                    Assert.That(Vector3.Distance(child.BoundsCenter,node.BoundsCenter)+child.BoundsRadius,Is.LessThanOrEqualTo(node.BoundsRadius+1e-4f));
+                    VirtualGeometryHierarchyNode producer=page.Nodes[page.GroupLinks[node.FirstChild+c]];
+                    Assert.That(Vector3.Distance(producer.BoundsCenter,node.BoundsCenter)+producer.BoundsRadius,Is.LessThanOrEqualTo(node.BoundsRadius+1e-4f));
                 }
             }
             // 64 trianglesは面積約2なので、まとまったclusterの半径は1前後になる。
             Assert.That(leafRadius,Is.LessThan(2f));
-            // 子の球を包む分だけ保守的だが、段ごとの√3倍の累積はない。
+            // 入力の球を包む分だけ保守的だが、段ごとの√3倍の累積はない。
             Assert.That(page.Nodes[page.RootNodeIndices[0]].BoundsRadius,Is.LessThanOrEqualTo(output.Bounds.extents.magnitude*1.25f));
             // L1以上では、1段ごとの誤差の増え方が数倍以内に収まる(L0は量子化誤差だけなので除く)。
             float previous=0;
             foreach(var pair in levelErrors){
-                if(pair.Key>=2){Assert.That(pair.Value/previous,Is.LessThan(8f),"Level "+pair.Key);}
+                if(pair.Key>=2){Assert.That(pair.Value/previous,Is.LessThan(8f),"Level "+pair.Key+" errors: "+string.Join(", ",levelErrors));}
                 previous=pair.Value;
             }
         }
@@ -179,13 +234,75 @@ namespace VirtualizedGeometry.Tests{
             Assert.That(output.Vertices.Length,Is.EqualTo(input.Positions.Length));
         }
 
-        private static void AssertCoverage(VirtualGeometryPage page,int[] selectedNodes,int leafCount){
-            int[] coverage=new int[leafCount];
-            foreach(int nodeIndex in selectedNodes){
-                VirtualGeometryHierarchyNode node=page.Nodes[nodeIndex];
-                for(uint leaf=node.LeafStart;leaf<node.LeafStart+node.LeafCount;leaf++){coverage[leaf]++;}
+        // 選んだclusterの集合が正しいcutか。
+        //  1. 閉包: 細分化したgroupの出力clusterの消費者もすべて細分化している。
+        //  2. 描くclusterは、消費者が細分化していて(最粗は常に)生産者が細分化していない。
+        //  3. 重なりなし: 描くclusterの入力の系統(入力cluster、さらにその入力…)に、描くclusterが含まれない。
+        //  4. 穴なし: どのleaf clusterも、自分か消費者側の系統に、描くclusterが1つ以上ある。
+        private static void AssertValidCut(VirtualGeometryPage page,VirtualGeometryLodSelectionResult result){
+            var refined=new HashSet<int>(result.RefinedNodes);
+            foreach(int node in result.RefinedNodes){
+                VirtualGeometryHierarchyNode group=page.Nodes[node];
+                for(uint c=0;c<group.ClusterCount;c++){
+                    int consumer=page.Clusters[group.FirstCluster+c].Parent;
+                    Assert.That(consumer<0||refined.Contains(consumer),Is.True,"closure: group "+node);
+                }
             }
-            Assert.That(coverage,Is.All.EqualTo(1));
+            var selected=new HashSet<int>(result.SelectedClusters);
+            foreach(int cluster in selected){
+                int consumer=page.Clusters[cluster].Parent;
+                Assert.That(consumer<0||refined.Contains(consumer),Is.True,"consumer refined: cluster "+cluster);
+                Assert.That(refined.Contains((int)page.Clusters[cluster].ChildStart),Is.False,"producer not refined: cluster "+cluster);
+            }
+            // 入力の系統
+            var inputsOf=new Dictionary<int,List<int>>();
+            for(int c=0;c<page.Clusters.Length;c++){
+                int consumer=page.Clusters[c].Parent;
+                if(consumer<0){continue;}
+                if(!inputsOf.TryGetValue(consumer,out List<int> list)){list=new List<int>();inputsOf[consumer]=list;}
+                list.Add(c);
+            }
+            foreach(int cluster in selected){
+                var stack=new Stack<int>();stack.Push((int)page.Clusters[cluster].ChildStart);
+                var seen=new HashSet<int>();
+                while(stack.Count>0){
+                    int group=stack.Pop();
+                    if(!seen.Add(group)||!inputsOf.TryGetValue(group,out List<int> inputs)){continue;}
+                    foreach(int input in inputs){
+                        Assert.That(selected.Contains(input),Is.False,"overlap: cluster "+cluster+" and its input lineage "+input);
+                        stack.Push((int)page.Clusters[input].ChildStart);
+                    }
+                }
+            }
+            // 穴: 各leaf clusterから消費者側へ辿った系統(自分、消費者groupの出力、さらにその消費者…)に、描くclusterがある。
+            for(int c=0;c<page.Clusters.Length;c++){
+                if(page.Nodes[page.Clusters[c].ChildStart].Level!=0){continue;}
+                bool covered=selected.Contains(c);
+                var stack=new Stack<int>();stack.Push(c);var seen=new HashSet<int>();
+                while(!covered&&stack.Count>0){
+                    int cluster=stack.Pop();
+                    int consumer=page.Clusters[cluster].Parent;
+                    if(consumer<0||!seen.Add(consumer)){continue;}
+                    VirtualGeometryHierarchyNode group=page.Nodes[consumer];
+                    for(uint o=0;o<group.ClusterCount&&!covered;o++){
+                        int output=(int)(group.FirstCluster+o);
+                        if(selected.Contains(output)){covered=true;}
+                        stack.Push(output);
+                    }
+                }
+                Assert.That(covered,Is.True,"hole: leaf cluster "+c);
+            }
+        }
+
+        private static void AssertMonotonic(VirtualGeometryPage page){
+            for(int i=0;i<page.Nodes.Length;i++){
+                VirtualGeometryHierarchyNode node=page.Nodes[i];
+                for(uint c=0;c<node.ChildCount;c++){
+                    VirtualGeometryHierarchyNode producer=page.Nodes[page.GroupLinks[node.FirstChild+c]];
+                    Assert.That(producer.GeometricError,Is.LessThanOrEqualTo(node.GeometricError));
+                    Assert.That(producer.Level,Is.LessThan(node.Level));
+                }
+            }
         }
 
         private static void AssertQuantized(float value,float min,float size,int levels){
@@ -219,31 +336,34 @@ namespace VirtualizedGeometry.Tests{
             return indices/3;
         }
 
-        private static void ValidateTree(VirtualGeometryPage page,int nodeIndex,HashSet<int> visiting,HashSet<int> visited){
-            Assert.That(visiting.Add(nodeIndex),Is.True,"Hierarchy contains a cycle.");
-            VirtualGeometryHierarchyNode node=page.Nodes[nodeIndex];
-            for(uint child=0;child<node.ChildCount;child++){ValidateTree(page,(int)(node.FirstChild+child),visiting,visited);}
-            visiting.Remove(nodeIndex);
-            Assert.That(visited.Add(nodeIndex),Is.True,"Hierarchy node is referenced more than once.");
-        }
-
-        private static VirtualGeometryPage CreateAtomicPage(bool cycle){
+        // 2つのleaf group(node 0、1。出力cluster 0、1)を入力にする最粗のgroup(node 2。出力cluster 2)。page は 0=最粗、1、2=leaf。
+        // selfInput のときは、最粗のgroupが自分自身を入力に挙げる(不正)。
+        private static VirtualGeometryPage CreateTwoLeafPage(bool selfInput){
             VirtualGeometryPackedVertex[] vertices={
                 new VirtualGeometryPackedVertex(Vector3.zero,Vector3.forward,Vector2.zero),
                 new VirtualGeometryPackedVertex(Vector3.right,Vector3.forward,Vector2.right),
                 new VirtualGeometryPackedVertex(Vector3.up,Vector3.forward,Vector2.up)
             };
             uint[] indices={0,1,2};
-            VirtualGeometryCluster[] clusters={new VirtualGeometryCluster{BoundsCenter=Vector3.zero,BoundsRadius=1,FirstIndex=0,IndexCount=3,MaterialSlot=0,PageId=0}};
-            VirtualGeometryHierarchyNode root=CreateNode(Vector3.zero,1,10,0,1,cycle?0u:1u,cycle?1u:2u,0,2,1);
-            VirtualGeometryHierarchyNode[] nodes=cycle?new[]{root}:new[]{root,CreateNode(Vector3.left,0.5f,0,0,1,0,0,0,1,1),CreateNode(Vector3.right,0.5f,0,0,1,0,0,1,1,2)};
-            return new VirtualGeometryPage(vertices,indices,clusters,nodes,new[]{0u},1,new Bounds(Vector3.zero,Vector3.one*2));
+            VirtualGeometryCluster[] clusters={
+                new VirtualGeometryCluster{BoundsCenter=Vector3.left*0.5f,BoundsRadius=0.5f,FirstIndex=0,IndexCount=3,MaterialSlot=0,PageId=1,Parent=2,ChildStart=0},
+                new VirtualGeometryCluster{BoundsCenter=Vector3.right*0.5f,BoundsRadius=0.5f,FirstIndex=0,IndexCount=3,MaterialSlot=0,PageId=2,Parent=2,ChildStart=1},
+                new VirtualGeometryCluster{BoundsCenter=Vector3.zero,BoundsRadius=1,FirstIndex=0,IndexCount=3,MaterialSlot=0,PageId=0,Parent=-1,ChildStart=2}
+            };
+            VirtualGeometryHierarchyNode[] nodes={
+                CreateNode(Vector3.left*0.5f,0.5f,0,0,1,0,0,1),
+                CreateNode(Vector3.right*0.5f,0.5f,0,1,1,0,0,2),
+                CreateNode(Vector3.zero,1,10,2,1,0,2,0)
+            };
+            uint[] links=selfInput?new[]{2u,1u}:new[]{0u,1u};
+            if(selfInput){links=new[]{1u,2u};}
+            return new VirtualGeometryPage(vertices,indices,clusters,nodes,links,new[]{2u},1,new Bounds(Vector3.zero,Vector3.one*2));
         }
 
-        private static VirtualGeometryHierarchyNode CreateNode(Vector3 center,float radius,float error,uint firstCluster,uint clusterCount,uint firstChild,uint childCount,uint leafStart,uint leafCount,uint pageId){
+        private static VirtualGeometryHierarchyNode CreateNode(Vector3 center,float radius,float error,uint firstCluster,uint clusterCount,uint firstLink,uint linkCount,uint pageId){
             return new VirtualGeometryHierarchyNode{
                 BoundsCenter=center,BoundsRadius=radius,GeometricError=error,FirstCluster=firstCluster,ClusterCount=clusterCount,
-                FirstChild=firstChild,ChildCount=childCount,PageId=pageId,MaterialSlot=0,Level=childCount==0?0u:1u,LeafStart=leafStart,LeafCount=leafCount
+                FirstChild=firstLink,ChildCount=linkCount,PageId=pageId,MaterialSlot=0,Level=linkCount==0?0u:1u,LeafStart=0,LeafCount=1
             };
         }
 
