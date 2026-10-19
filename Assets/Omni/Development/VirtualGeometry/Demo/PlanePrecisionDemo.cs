@@ -161,7 +161,7 @@ namespace VirtualGeometry.Omni{
                 return this.Fail("Logical.Transform・RadialCamera・Camera・PlanarTerrainSource が足りません。");
             }
             if(this.vg.Selector==null){return false;}
-            this.vg.TargetPixels=ScaleComparisonDemo.VgTargetPixels;
+            this.vg.TargetPixels=ScaleComparisonDemo.EffectiveVgTargetPixels;
             if(!DemoLogical.TrySetUniformScale(this.ballLogical,2*PlanePrecisionLayout.BallRadius)){return this.Fail("ボールの大きさを Logical にできません。");}
             if(!this.ApplyFaces()){return false;}
             Shader.SetGlobalVector("_CosmicKeyLight",new Vector4(0.7f,0.55f,0.25f,1.3f));
@@ -221,7 +221,7 @@ namespace VirtualGeometry.Omni{
         public bool SetScales(double left,double right){
             if(!this.initialized){return false;}
             this.layout.ScaleLeft=left;this.layout.ScaleRight=right;
-            this.vg.Configure((float)this.layout.FaceSize(PlaneSide.Right),this.layout.VgMaximumLevel(PlanetLayerSource.GpuMaximumLevel),ScaleComparisonDemo.VgTargetPixels);
+            this.vg.Configure((float)this.layout.FaceSize(PlaneSide.Right),this.layout.VgMaximumLevel(PlanetLayerSource.GpuMaximumLevel),ScaleComparisonDemo.EffectiveVgTargetPixels);
             if(!this.ApplyFaces()){return false;}
             this.GoToSide(this.Side);
             return true;

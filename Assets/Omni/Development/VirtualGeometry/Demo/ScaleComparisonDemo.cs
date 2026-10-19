@@ -48,6 +48,14 @@ namespace VirtualGeometry.Omni{
         /// ScaleComparisonSceneBuilder も、この値を VG の面の設定に書く。
         /// </summary>
         public const float VgTargetPixels=16f;
+        /// <summary>
+        /// WebGPU の VG の面の細かさ。WebGPU の pool は 128 MiB の binding 上限で 935 スロットに絞られ（<c>VirtualGeometryClusterSource.ResolveCapacities</c>）、
+        /// 16 では 1000 km の面が要求する Cell が pool に収まらず、要求が割り当てられない（starved が数十万）ため、面の遠方が欠ける。粗くして選ぶ Cell を減らす（面は平らなので形は変わらない）。
+        /// </summary>
+        public const float VgTargetPixelsWebGpu=64f;
+        public static float EffectiveVgTargetPixels=>TargetPixelsOverride>0f?TargetPixelsOverride:(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.WebGPU?VgTargetPixelsWebGpu:VgTargetPixels);
+        /// <summary>確認用: 0 より大きければ、<see cref="EffectiveVgTargetPixels"/> がこの値になる（<c>?vg-target-pixels=N</c>）。</summary>
+        public static float TargetPixelsOverride;
         /// <summary>通常の論理 near(m)。飛ぶ速さ・ホイールの量は、論理 near のこの比に比例する。</summary>
         public const double DefaultNearMeters=0.03;
         /// <summary>camera の Near の設定値(m)。論理 near を変えても 0.3 のまま(View Scale M = この値 ÷ 論理 near)。</summary>

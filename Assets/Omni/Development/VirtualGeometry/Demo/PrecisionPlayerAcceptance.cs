@@ -205,7 +205,7 @@ namespace VirtualGeometry.Omni{
             string pixelsText=ReadValue("-vg-target-pixels","vg-target-pixels");
             if(!string.IsNullOrEmpty(pixelsText)&&float.TryParse(pixelsText,System.Globalization.NumberStyles.Float,CultureInfo.InvariantCulture,out float pixelsValue)&&demo.RightFace!=null){
                 var layer=demo.RightFace.GetComponent<VirtualGeometry.World.PlanarTerrainSource>();
-                if(layer!=null){layer.TargetPixels=pixelsValue;Line("VG_TARGET_PIXELS",pixelsValue.ToString(CultureInfo.InvariantCulture));}
+                if(layer!=null){ScaleComparisonDemo.TargetPixelsOverride=pixelsValue;layer.TargetPixels=pixelsValue;Line("VG_TARGET_PIXELS",pixelsValue.ToString(CultureInfo.InvariantCulture));}
             }
             demo.SetCamera(0,PlanePrecisionDemo.DefaultPitch,PlanePrecisionDemo.DefaultCameraDistance);
             // 1) 食い込みの量: 指示 1 / 3 / 10 / 30 mm。
