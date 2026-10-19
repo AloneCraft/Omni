@@ -145,7 +145,8 @@ namespace VirtualizedGeometry{
             using(TryGetPageMarker.Auto()){return this.TryGetGpuPageCore(out page);}
         }
         private bool TryGetGpuPageCore(out VirtualGeometryGpuPage page){
-            if(this.isActiveAndEnabled&&((this.gpuPage==null&&this.lastError==null)||(this.resourceLease!=null&&!this.resourceLease.IsValid))){this.Reload();}
+            if(this.webLoad!=null){this.CompleteWebLoad();}
+            if(this.isActiveAndEnabled&&this.webLoad==null&&((this.gpuPage==null&&this.lastError==null)||(this.resourceLease!=null&&!this.resourceLease.IsValid))){this.Reload();}
             this.gpuPage?.TickStreaming(Time.frameCount);page=this.gpuPage;return page!=null;
         }
 
@@ -218,6 +219,8 @@ namespace VirtualizedGeometry{
             if(!this.isActiveAndEnabled||!this.InScene){this.DestroyProxy();return;}this.CreateProxy();
             if(this.meshAsset==null){return;}
             this.loadedAsset=this.meshAsset;this.loadedKey=this.SharedResourceKey;
+            // WebGL は File を使えないので、HTTP の Range で archive を読む(非同期。終わるまでは Proxy を表示する)。
+            if(Application.platform==RuntimePlatform.WebGLPlayer){this.BeginWebLoad();return;}
             try{
                 this.resourceLease=VirtualGeometryGpuResourceCache.Acquire(this.meshAsset,this.streamingMode,this.streamingSettings);
                 this.gpuPage=this.resourceLease.Value;this.lastError=null;
@@ -227,7 +230,25 @@ namespace VirtualizedGeometry{
             }
         }
 
+        private System.Threading.Tasks.Task<VirtualGeometryWebArchive> webLoad;
+        private void BeginWebLoad(){
+            string url=Application.streamingAssetsPath.TrimEnd('/')+"/"+this.meshAsset.PageRelativePath;
+            this.webLoad=VirtualGeometryWebArchive.OpenAsync(url);
+        }
+        // WebGL の読み込みが終わったら、main thread で GPU 資源を作る(失敗は Proxy に退避して理由を残す)。
+        private void CompleteWebLoad(){
+            var task=this.webLoad;if(task==null||!task.IsCompleted){return;}
+            this.webLoad=null;
+            if(task.IsFaulted||task.IsCanceled){this.lastError=(task.Exception?.GetBaseException().Message)??"読み込みが取り消されました。";return;}
+            try{
+                VirtualGeometryWebArchive archive=task.Result;VirtualGeometryStreamingSettings settings=this.streamingSettings;
+                this.resourceLease=VirtualGeometryGpuResourceCache.Acquire(this.meshAsset,this.streamingMode,settings,()=>VirtualGeometryGpuPage.LoadStreaming(archive,settings));
+                this.gpuPage=this.resourceLease.Value;this.lastError=null;
+            }catch(Exception error){this.lastError=error.Message;}
+        }
+
         private void Release(){
+            this.webLoad=null;
             this.gpuPage?.ReleaseInstance(this);this.LastBatch=null;
             this.placementProperties.Clear();
             this.resourceLease?.Dispose();this.resourceLease=null;this.gpuPage=null;

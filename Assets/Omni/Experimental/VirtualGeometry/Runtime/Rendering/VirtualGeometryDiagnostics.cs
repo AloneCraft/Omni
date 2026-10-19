@@ -15,6 +15,8 @@ namespace VirtualizedGeometry{
         private static ProfilingSampler Create(string name){var sampler=new ProfilingSampler(name);sampler.enableRecording=enabled;return sampler;}
         /// <summary>直近のcameraで出した描画の項目数(供給元のdraw数の合計)。</summary>
         public static int LastDrawItems;
+        /// <summary>直近の camera の記録の状況(Player の受入の確認用)。</summary>
+        public static string LastRecordInfo="";
         /// <summary>直近の主光源の影で、描いた cascade の数、選択した項目の数、描画の項目の数。0 のままなら、影の pass が何も描いていない。</summary>
         public static int LastShadowCascades,LastShadowSelectItems,LastShadowDrawItems;
         /// <summary>影の段が最後に記録を打ち切った理由(記録できたときは空)。</summary>

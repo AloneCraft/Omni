@@ -657,6 +657,7 @@ namespace VirtualizedGeometry{
                 // 手順1b: 供給元ごとに、cull passを出し、描画の項目を集める(描画のpassはまだ作らない)。
                 this.RecordClusterSources(graph,hzb,screenSize,hzbSize,viewProjection,planes,projectionScale,nearPlane,reversedZ,textureYSign,cameraPosition,lightData,normals);
                 VirtualGeometryDiagnostics.LastDrawItems=this.drawCount;
+                VirtualGeometryDiagnostics.LastRecordInfo="camera="+this.camera.name+" selectionShader="+(this.selectionShader!=null)+" renderers="+VirtualGeometryRenderRegistry.Renderers.Count+" meshFrames="+this.meshFrameCount+" batches="+this.batchCount+" draws="+this.drawCount+" deferredDraws="+this.deferredDrawCount+" hzbShader="+(VirtualGeometryClusterShaders.Hzb!=null);
                 // 手順2: 集めた項目を、一定数ずつ1 passにまとめて出す。順序は 選択 → 描画 → feedback(描画は選択の結果を、feedbackは選択のrequest bufferを読む)。
                 this.EmitBatchPasses(graph,0,this.batchCount);
                 bool drewVirtual=this.drawCount>0;

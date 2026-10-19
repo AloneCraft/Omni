@@ -11,6 +11,10 @@ namespace VirtualizedGeometry{
         public static VirtualGeometryReferenceCache<VirtualGeometryGpuPage>.Lease Acquire(VirtualGeometryMeshAsset asset,VirtualGeometryStreamingMode mode,VirtualGeometryStreamingSettings settings){
             return cache.Acquire(Key(asset,mode,settings),()=>VirtualGeometryGpuPage.Load(asset,mode,settings));
         }
+        /// <summary>page の作り方を呼び出し側が決める(WebGL の非同期読み込みの後など)。同じ鍵の資源が既にあれば、それを共有する。</summary>
+        public static VirtualGeometryReferenceCache<VirtualGeometryGpuPage>.Lease Acquire(VirtualGeometryMeshAsset asset,VirtualGeometryStreamingMode mode,VirtualGeometryStreamingSettings settings,System.Func<VirtualGeometryGpuPage> create){
+            return cache.Acquire(Key(asset,mode,settings),create);
+        }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         public static void Reset(){cache.Reset();}
     }

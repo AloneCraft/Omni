@@ -30,7 +30,7 @@ namespace VirtualGeometry.Omni.Editor{
         public const long WebGpuSizeLimitBytes=200L*1024*1024;
         public const string WindowsQualityLevel="PC High";
         public const string WebGpuQualityLevel="Mobile High";
-        public static readonly string[] ScenePaths={MoonContactSceneBuilder.ScenePath,PlanePrecisionSceneBuilder.ScenePath};
+        public static readonly string[] ScenePaths={MoonContactSceneBuilder.ScenePath,PlanePrecisionSceneBuilder.ScenePath,MeshPlayerSceneBuilder.ScenePath};
 
         public static void BuildWindowsCommandLine(){Run(BuildWindows);}
         public static void BuildWebGpuCommandLine(){Run(BuildWebGpu);}

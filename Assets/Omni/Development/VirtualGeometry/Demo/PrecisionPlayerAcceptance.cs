@@ -18,6 +18,7 @@ namespace VirtualGeometry.Omni{
         public const string Prefix="[PrecisionAcceptance] ";
         private const string MoonScene="MoonContactPrecision";
         private const string PlaneScene="PlanePrecision";
+        private const string MeshScene="MeshPlayer";
         private readonly StringBuilder report=new StringBuilder();
         private bool failed;
         private string request;
@@ -76,14 +77,14 @@ namespace VirtualGeometry.Omni{
         private IEnumerator Run(){
             Line("REQUEST",request);
             Line("PLATFORM",Application.platform+" "+SystemInfo.graphicsDeviceType+" "+SystemInfo.graphicsDeviceName);
-            string target=request=="moon"?MoonScene:PlaneScene;
+            string target=request=="moon"?MoonScene:request=="mesh"?MeshScene:PlaneScene;
             if(SceneManager.GetActiveScene().name!=target){
                 AsyncOperation load=SceneManager.LoadSceneAsync(target);
                 if(load==null){Check("scene "+target,false,"cannot load");}
                 else{while(!load.isDone){yield return null;}}
             }
             yield return Wait(2);
-            IEnumerator routine=request=="moon"?MoonRoutine():PlaneRoutine();
+            IEnumerator routine=request=="moon"?MoonRoutine():request=="mesh"?MeshRoutine():PlaneRoutine();
             while(true){
                 bool more;
                 try{more=routine.MoveNext();}
@@ -147,6 +148,35 @@ namespace VirtualGeometry.Omni{
                 try{File.WriteAllBytes(Path.Combine(output,request+"-"+name+".png"),image.EncodeToPNG());}catch(Exception){/* WebGL は書けない */}
                 return Count(image.GetPixels32());
             }finally{Destroy(image);}
+        }
+
+        // ---- ビルド済み mesh(階層選択・streaming・影・遮蔽)----
+
+        private IEnumerator MeshRoutine(){
+            Line("LIMITS","maxComputeBufferInputsCompute="+SystemInfo.maxComputeBufferInputsCompute+" maxComputeWorkGroupSize="+SystemInfo.maxComputeWorkGroupSize+" supportsAsyncGPUReadback="+SystemInfo.supportsAsyncGPUReadback);
+            var renderers=FindObjectsByType<VirtualizedGeometry.VirtualGeometryRenderer>(FindObjectsSortMode.None);
+            Check("renderers exist",renderers.Length>0,"count="+renderers.Length);
+            Camera camera=Camera.main;
+            Check("camera exists",camera!=null,"");
+            if(renderers.Length==0||camera==null){yield break;}
+            // 読み込み(WebGL は HTTP の Range)が終わり、専用描画の項目が出るまで待つ。
+            float limit=Time.realtimeSinceStartup+120;float nextLog=0;bool drawn=false;
+            while(Time.realtimeSinceStartup<limit){
+                drawn=true;
+                foreach(var renderer in renderers){if(!renderer.DiagnosticDrewVirtualRecently){drawn=false;}}
+                if(drawn){break;}
+                if(Time.realtimeSinceStartup>nextLog){nextLog=Time.realtimeSinceStartup+10;Line("WAIT",renderers[0].DiagnosticStatus);}
+                yield return null;
+            }
+            Line("STATUS",renderers[0].DiagnosticStatus);
+            Check("virtual geometry drawn",drawn,"status="+renderers[0].DiagnosticStatus);
+            // 精細化が進む(streaming)のを待つ。
+            yield return Wait(8);
+            Line("STATUS after refinement",renderers[0].DiagnosticStatus);
+            Counts counts=default;yield return this.ShootInto(camera,"mesh",c=>counts=c);
+            Line("SHOT mesh",Describe(counts));
+            Check("object drawn",counts.Dark<counts.Total*0.8,Describe(counts));
+            Check("still virtual after refinement",renderers[0].DiagnosticDrewVirtualRecently,renderers[0].DiagnosticStatus);
         }
 
         // ---- 月 ----

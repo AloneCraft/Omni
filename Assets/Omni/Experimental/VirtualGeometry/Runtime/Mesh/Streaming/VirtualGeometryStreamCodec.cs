@@ -165,8 +165,10 @@ namespace VirtualizedGeometry{
             }
         }
 
-        public static VirtualGeometryStreamMetadata ReadMetadata(Stream stream){
+        /// <param name="fileLength">archive 全体の長さ。stream が先頭の metadata だけのとき(HTTP の Range で取った場合)に渡す。省略すると stream の長さ。</param>
+        public static VirtualGeometryStreamMetadata ReadMetadata(Stream stream,long fileLength=-1){
             if(stream==null||!stream.CanSeek||stream.Length<HeaderBytes){throw new InvalidDataException("Invalid v3 archive stream.");}
+            if(fileLength<0){fileLength=stream.Length;}
             using(var reader=new BinaryReader(stream,System.Text.Encoding.UTF8,true)){
                 stream.Position=0;
                 if(reader.ReadUInt32()!=VirtualGeometryPageCodec.Magic||reader.ReadUInt32()!=Version||reader.ReadInt32()!=HeaderBytes){throw new InvalidDataException("Unsupported v3 archive header.");}
@@ -176,7 +178,7 @@ namespace VirtualizedGeometry{
                 Vector3 min=ReadVector(reader);Vector3 max=ReadVector(reader);int linkCount=checked((int)reader.ReadUInt32());
                 long expected=(long)HeaderBytes+(long)pageCount*32+(long)clusterCount*48+(long)nodeCount*64+(long)materialCount*4+(long)linkCount*4;
                 if(linkCount<0||pageCount<=0||clusterCount<=0||nodeCount<=0||materialCount<=0||maxVertices<=0||maxIndices<=0||builder>Version||
-                    metadataSize!=expected||metadataSize>stream.Length||fileBytes<metadataSize||fileBytes!=stream.Length){
+                    metadataSize!=expected||metadataSize>stream.Length||fileBytes<metadataSize||fileBytes!=fileLength){
                     throw new InvalidDataException("v3 counts, offsets, or file size are invalid.");
                 }
                 stream.Position=HeaderBytes;byte[] bytes=reader.ReadBytes(metadataSize-HeaderBytes);

@@ -38,6 +38,22 @@ namespace VirtualizedGeometry{
         public bool IsFallbackVisible{
             get{MeshRenderer ordinary=this.Ordinary;return ordinary!=null&&ordinary.enabled&&!ordinary.forceRenderingOff;}
         }
+        /// <summary>直近の数 frame に、この部品の専用描画(階層選択の描画)の項目を作ったか(Player の受入の確認用。GPU の読み戻しをしない)。</summary>
+        public bool DiagnosticDrewVirtualRecently=>Time.frameCount-this.lastVirtualDrawFrame<=3;
+        /// <summary>専用描画に入れない理由や、読み込みの状況(診断用)。</summary>
+        public string DiagnosticStatus{
+            get{
+                var statistics=this.StreamingStatistics;
+                string material="";
+                MeshRenderer ordinary=this.Ordinary;
+                if(ordinary!=null&&ordinary.sharedMaterial!=null){
+                    bool resolved=VirtualGeometryMaterials.TryResolve(ordinary.sharedMaterial,out Material drawMaterial,out int drawPass,out string materialReason);
+                    material=" material="+ordinary.sharedMaterial.name+"("+ordinary.sharedMaterial.shader.name+") resolved="+resolved+" pass="+drawPass+(resolved?" drawShader="+drawMaterial.shader.name+" passes="+drawMaterial.passCount:" why="+materialReason);
+                }
+                return "decision="+(this.renderDecision.UseVirtual?"virtual":"proxy")+" reason="+(this.renderDecision.Reason??"")+" error="+(this.lastError??"")+" rootReady="+this.IsStreamingRootReady+
+                    (statistics!=null?" resident="+statistics.Resident+" queued="+statistics.Queued+" loading="+statistics.Loading+" failed="+statistics.Failed:"")+material+" | "+VirtualGeometryDiagnostics.LastRecordInfo;
+            }
+        }
         public MeshCollider PhysicsProxy=>this.GetComponent<MeshCollider>();
         public Material[] Materials{
             get{MeshRenderer ordinary=this.Ordinary;if(ordinary==null){return new Material[0];}return ordinary.sharedMaterials;}

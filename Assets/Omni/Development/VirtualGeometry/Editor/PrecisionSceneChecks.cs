@@ -35,6 +35,7 @@ namespace VirtualGeometry.Omni.Editor{
             request=(request??string.Empty).Trim().ToLowerInvariant();
             if(request=="state"){return DescribeState();}
             if(request.StartsWith("mesh-bench-",StringComparison.Ordinal)){return MeshBench.Start(request);}
+            if(request=="build-mesh-player"){return MeshPlayerSceneBuilder.Build();}
             if(request=="build"){
                 // 2 つのシーンを作り直す(材質・物体の構成を変えたあと)。保存していない Scene があれば何もしない。
                 if(EditorApplication.isPlayingOrWillChangePlaymode){return "Play Mode 中は作り直せません。";}

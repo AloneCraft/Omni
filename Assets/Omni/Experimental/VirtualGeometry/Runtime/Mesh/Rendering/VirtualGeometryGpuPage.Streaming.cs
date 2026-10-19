@@ -30,11 +30,19 @@ namespace VirtualizedGeometry{
         private static VirtualGeometryGpuPage LoadStreaming(string path,VirtualGeometryStreamingSettings settings){
             VirtualGeometryStreamMetadata metadata;
             using(var stream=File.OpenRead(path)){metadata=VirtualGeometryStreamCodec.ReadMetadata(stream);}
+            return CreateStreaming(metadata,new VirtualGeometryFilePageStore(path,metadata,settings.IoDelayMilliseconds),settings);
+        }
+
+        /// <summary>WebGL。先に HTTP の Range で metadata を取った archive から作る(<see cref="VirtualGeometryWebArchive"/>)。</summary>
+        internal static VirtualGeometryGpuPage LoadStreaming(VirtualGeometryWebArchive archive,VirtualGeometryStreamingSettings settings){
+            return CreateStreaming(archive.Metadata,archive.Store,settings);
+        }
+
+        private static VirtualGeometryGpuPage CreateStreaming(VirtualGeometryStreamMetadata metadata,IVirtualGeometryPageStore store,VirtualGeometryStreamingSettings settings){
             var result=new VirtualGeometryGpuPage();
             try{
                 result.streamMetadata=metadata;
-                result.StreamingController=new VirtualGeometryStreamingController(metadata,settings,
-                    new VirtualGeometryFilePageStore(path,metadata,settings.IoDelayMilliseconds));
+                result.StreamingController=new VirtualGeometryStreamingController(metadata,settings,store);
                 result.MaterialCount=metadata.Roots.Length;
                 result.NodeCount=metadata.Nodes.Length;result.PageCount=metadata.Pages.Length;result.NodeLevels=ReadLevels(metadata.Nodes);
                 int slots=result.StreamingController.SlotCount;
