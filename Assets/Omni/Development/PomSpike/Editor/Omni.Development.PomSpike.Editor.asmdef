@@ -1,0 +1,21 @@
+{
+    "name": "Omni.Development.PomSpike.Editor",
+    "rootNamespace": "PomSpike.Editor",
+    "references": [
+        "Omni.Development.PomSpike.Runtime",
+        "Radial.Runtime",
+        "Omni.BatchRendering.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

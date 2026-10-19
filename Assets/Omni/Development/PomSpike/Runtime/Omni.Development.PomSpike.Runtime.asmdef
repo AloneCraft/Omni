@@ -1,0 +1,14 @@
+{
+    "name": "Omni.Development.PomSpike.Runtime",
+    "rootNamespace": "PomSpike",
+    "references": [],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
