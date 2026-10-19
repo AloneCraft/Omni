@@ -218,6 +218,10 @@ namespace Omni.StreamingInspector{
 
         private IEnumerator SlowNetwork(){
             this.setup.SetLatencyMilliseconds(150);this.setup.SetMegabits(8);
+            // 上限を意図して低くしてから需要をかける(上限より需要が小さいと、上限が守られているかを見分けられない)。
+            int originalLimit=this.setup.ConcurrentRequests;
+            const int loweredLimit=2;
+            this.setup.SetConcurrency(loweredLimit);
             this.driver.SetCamera(0.75,0.25,5);
             int maxInFlight=0;int pendingSeen=0;bool coarseDuringFine=false;bool snapshotTaken=false;
             double start=Time.realtimeSinceStartupAsDouble;
@@ -242,9 +246,10 @@ namespace Omni.StreamingInspector{
             }
             this.Expect(calm>=20,"settled over the slow network");
             this.Expect(pendingSeen>0,"tiles were visibly pending while the data arrived (max pending "+pendingSeen+")");
-            this.Expect(maxInFlight>0&&maxInFlight<=this.setup.Options.MaximumInFlightRequests,"in-flight requests stayed within the limit (max "+maxInFlight+" of "+this.setup.Options.MaximumInFlightRequests+")");
+            this.Expect(maxInFlight>0&&maxInFlight<=loweredLimit,"in-flight requests stayed within the lowered limit (max "+maxInFlight+" of "+loweredLimit+")");
             this.Expect(coarseDuringFine,"a coarser ancestor tile was already resident while a tile was pending (something to draw meanwhile)");
             this.setup.SetLatencyMilliseconds(0);this.setup.SetMegabits(0);
+            this.setup.SetConcurrency(originalLimit);
         }
 
         private IEnumerator FailuresAndRecovery(){

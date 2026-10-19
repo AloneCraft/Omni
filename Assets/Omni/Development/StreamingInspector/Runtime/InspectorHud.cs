@@ -74,6 +74,7 @@ namespace Omni.StreamingInspector{
             text.Append(",\"requestsFailed\":").Append(s.RequestsFailed).Append(",\"canceled\":").Append(s.RequestsCanceled).Append(",\"merged\":").Append(s.Coalesced);
             text.Append(",\"bytes\":").Append(s.BytesReceived).Append(",\"storeHits\":").Append(s.StoreHits);
             text.Append(",\"integrityFailures\":").Append(s.IntegrityFailures).Append(",\"decodeFailures\":").Append(s.DecodeFailures);
+            text.Append(",\"version\":").Append(this.setup.Version).Append(",\"rebuilds\":").Append(this.setup.Rebuilds);
             text.Append(",\"bgPumps\":").Append(WebBackgroundPump.Pumps);
             text.Append(",\"diskFiles\":").Append(this.setup.DiskStore!=null?this.setup.DiskStore.Count:-1);
             text.Append(",\"invariantFrames\":").Append(this.monitor.FramesChecked).Append(",\"violations\":").Append(this.monitor.ViolatingFrames);
