@@ -63,9 +63,9 @@ namespace VirtualizedGeometry.Editor{
     /// <summary>クラスタ化、共通位置量子化、境界保持階層を制御する変換設定。</summary>
     [Serializable]
     public sealed class VirtualGeometryBuildSettings{
-        [SerializeField,Range(1,128)] private int maxTrianglesPerCluster=64;
+        [SerializeField,Range(1,128)] private int maxTrianglesPerCluster=128;
         [SerializeField] private bool generateHierarchy=true;
-        [SerializeField,Range(2,8)] private int hierarchyFanout=4;
+        [SerializeField,Range(2,8)] private int hierarchyFanout=8;
         [SerializeField,Range(0.1f,0.9f)] private float simplificationRatio=0.5f;
         [SerializeField,Range(0,24)] private int positionQuantizationBits=16;
 

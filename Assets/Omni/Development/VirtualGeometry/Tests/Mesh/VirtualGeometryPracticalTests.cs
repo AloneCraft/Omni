@@ -120,7 +120,7 @@ namespace VirtualizedGeometry.Tests{
             // 変換設定が変われば変換データの識別キーも変わる(詳細表示と再変換の判別に使う)
             var settings=new VirtualGeometryBuildSettings();
             string original=VirtualGeometryAssetBuild.SettingsKey(settings);
-            settings.HierarchyFanout=8;
+            settings.HierarchyFanout=4;
             Assert.That(VirtualGeometryAssetBuild.SettingsKey(settings),Is.Not.EqualTo(original));
         }
 

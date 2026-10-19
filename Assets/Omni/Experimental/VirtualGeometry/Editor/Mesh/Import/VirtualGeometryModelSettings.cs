@@ -9,8 +9,8 @@ namespace VirtualizedGeometry.Editor{
     [Serializable]
     internal sealed class VirtualGeometryModelSettings{
         [SerializeField] private bool enabled;
-        [SerializeField] private int maxTrianglesPerCluster=64;
-        [SerializeField] private int hierarchyFanout=4;
+        [SerializeField] private int maxTrianglesPerCluster=128;
+        [SerializeField] private int hierarchyFanout=8;
         [SerializeField] private float simplificationRatio=0.5f;
         [SerializeField] private int positionQuantizationBits=16;
 

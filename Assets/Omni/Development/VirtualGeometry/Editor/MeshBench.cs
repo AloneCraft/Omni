@@ -50,6 +50,7 @@ namespace VirtualGeometry.Omni.Editor{
             if(!request.StartsWith("mesh-bench-",StringComparison.Ordinal)){return false;}
             string rest=request.Substring("mesh-bench-".Length);
             if(rest.EndsWith("-base",StringComparison.Ordinal)){baseline=true;rest=rest.Substring(0,rest.Length-"-base".Length);}
+            if(rest.EndsWith("-small",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-small".Length);}
             if(rest.EndsWith("-smooth",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-smooth".Length);}
             switch(rest){
                 case "100k":triangles=100000;return true;
@@ -63,7 +64,7 @@ namespace VirtualGeometry.Omni.Editor{
 
         public static string Start(string request){
             request=(request??string.Empty).Trim().ToLowerInvariant();
-            if(!TryParse(request,out int triangles,out _)){return "unknown mesh bench request: "+request+" (mesh-bench-100k|300k|1m|3m|10m[-smooth][-base])";}
+            if(!TryParse(request,out int triangles,out _)){return "unknown mesh bench request: "+request+" (mesh-bench-100k|300k|1m|3m|10m[-smooth][-small][-base])";}
             if(EditorApplication.isPlayingOrWillChangePlaymode){return "Play Mode 中は始められません。";}
             for(int i=0;i<UnityEngine.SceneManagement.SceneManager.sceneCount;i++){
                 UnityEngine.SceneManagement.Scene loaded=UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
@@ -234,6 +235,11 @@ namespace VirtualGeometry.Omni.Editor{
                 Line("PAGES",built.Asset.StreamingPageCount.ToString(CultureInfo.InvariantCulture));
                 Line("GEOMETRY_BYTES",built.Asset.GeometryBytes.ToString(CultureInfo.InvariantCulture));
                 renderer=owner.AddComponent<VirtualGeometryRenderer>();
+                if(!name.Contains("-small")){
+                    // 既定の予算(GPU 64 MiB)では、大きなメッシュで常駐が入れ替わり続ける。選択と描画を測るため、予算を十分に大きくする。"-small" で既定の予算に戻す。
+                    renderer.SetStreamingConfiguration(VirtualGeometryStreamingMode.Streaming,new VirtualGeometryStreamingSettings{
+                        GpuGeometryBudgetBytes=1L<<30,CpuCacheBudgetBytes=1L<<30,IoConcurrency=8,TransferBytesPerFrame=64*1024*1024,RequestQueueCapacity=8192});
+                }
                 renderer.SetMeshAsset(built.Asset);
             }
 
