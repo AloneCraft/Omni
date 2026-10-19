@@ -3,9 +3,10 @@ using UnityEngine;
 
 namespace VirtualizedGeometry{
     /// <summary>
-    /// 供給元(<see cref="VirtualGeometryClusterSource"/>)のMaterialが、VG描画に使えるかを決める。
-    /// Materialのshaderが.vgshader由来で、VG pass(<see cref="PassName"/>)を持つものだけを描ける。
-    /// 通常のshaderから内部Materialを作って描く経路(1 meshのLOD用だった)は持たない。
+    /// 供給元(<see cref="VirtualGeometryClusterSource"/>)とメッシュ版(<c>VirtualGeometryRenderer</c>)のMaterialが、VG描画に使えるかを決める。
+    /// Materialのshaderが.vgshader由来でVG pass(<see cref="PassName"/>)を持てばそのまま使う。
+    /// 持たない通常のshaderは、メッシュ版に限り「VirtualGeometry/元shader名」のshader(同梱のURP標準分、または利用者が作った.vgshader)を探し、
+    /// 内部Materialへpropertyとkeywordを写して使う(<see cref="TryResolve"/>)。実行時生成の供給元(地形)は.vgshaderのMaterialだけを使う(<see cref="TryResolveSource"/>)。
     /// </summary>
     public static class VirtualGeometryMaterials{
         /// <summary>.vgshaderが追加するVG passのName/LightMode。URPはこのLightModeを通常Meshに描かない。</summary>
@@ -24,8 +25,10 @@ namespace VirtualizedGeometry{
         private static readonly Dictionary<Shader,KeyValuePair<int,int>> depthOnlyPasses=new Dictionary<Shader,KeyValuePair<int,int>>();
         private static readonly Dictionary<Shader,KeyValuePair<int,int>> depthNormalsPasses=new Dictionary<Shader,KeyValuePair<int,int>>();
 
-        /// <summary>VG描画に使うMaterialとpass index。描けない場合は理由を返す。</summary>
-        public static bool TryResolve(Material source,out Material material,out int pass,out string reason){
+        /// <summary>
+        /// 実行時生成の供給元(地形など)用: .vgshader 由来で VG pass を持つ Material だけを描ける（通常の shader から内部 Material は作らない）。描けない場合は理由を返す。
+        /// </summary>
+        public static bool TryResolveSource(Material source,out Material material,out int pass,out string reason){
             material=null;pass=-1;reason=null;
             if(source==null){reason="Materialがありません。";return false;}
             if(source.renderQueue>2500){reason="半透明のMaterial("+source.name+")はVirtual Geometryでは描けません。";return false;}
@@ -36,6 +39,72 @@ namespace VirtualizedGeometry{
             }
             material=source;
             return true;
+        }
+
+        private const string BundledResources="VirtualGeometryShaders";
+        private static readonly Dictionary<Material,Material> derived=new Dictionary<Material,Material>();
+        private static readonly Dictionary<Shader,Shader> virtualShaders=new Dictionary<Shader,Shader>();
+        private static bool bundledLoaded;
+
+        /// <summary>
+        /// メッシュ版用: VG描画に使うMaterialとpass index。.vgshader由来ならそのまま、持たなければ「VirtualGeometry/元shader名」のshaderで内部Materialを作って使う。
+        /// 描けない場合は理由を返す。
+        /// </summary>
+        public static bool TryResolve(Material source,out Material material,out int pass,out string reason){
+            material=null;pass=-1;reason=null;
+            if(source==null){reason="Materialがありません。";return false;}
+            if(source.renderQueue>2500){reason="半透明のMaterial("+source.name+")はVirtual Geometryでは描けません。";return false;}
+            pass=FindVirtualPass(source);
+            if(pass>=0){material=source;return true;}
+            Shader shader=FindVirtualShader(source.shader);
+            if(shader==null){
+                reason="shader \""+source.shader.name+"\" に対応するVirtual Geometry Shaderがありません。shaderを右クリック→「Virtual Geometry Shaderを作成」で作り、Materialに使ってください。";
+                return false;
+            }
+            if(!derived.TryGetValue(source,out material)||material==null||material.shader!=shader){
+                if(material!=null){DestroyObject(material);}
+                material=new Material(shader){name=source.name+" (Virtual Geometry)",hideFlags=HideFlags.HideAndDontSave};derived[source]=material;
+            }
+            // 元Materialの編集をそのまま反映するため、描画ごとに値とkeywordを写す。
+            material.CopyPropertiesFromMaterial(source);material.shaderKeywords=source.shaderKeywords;material.renderQueue=source.renderQueue;
+            pass=material.FindPass(PassName);
+            if(pass<0){reason="shader \""+shader.name+"\" にVG passがありません。";return false;}
+            return true;
+        }
+
+        /// <summary>描画可否の判定だけを行う。内部Materialは作らない。</summary>
+        public static bool IsSupported(Material source,out string reason){
+            reason=null;
+            if(source==null){reason="Materialがありません。";return false;}
+            if(source.renderQueue>2500){reason="半透明のMaterial("+source.name+")はVirtual Geometryでは描けません。";return false;}
+            if(FindVirtualPass(source)>=0){return true;}
+            if(FindVirtualShader(source.shader)!=null){return true;}
+            reason="shader \""+source.shader.name+"\" に対応するVirtual Geometry Shaderがありません。shaderを右クリック→「Virtual Geometry Shaderを作成」で作り、Materialに使ってください。";
+            return false;
+        }
+
+        /// <summary>不透明で、対応するVirtual Geometry Shaderがまだ無いMaterialか(.vgshaderを作れば描けるもの)。</summary>
+        public static bool NeedsVirtualShader(Material source){
+            if(source==null||source.renderQueue>2500||source.FindPass(PassName)>=0){return false;}
+            return FindVirtualShader(source.shader)==null;
+        }
+
+        // 描画判定はcamera・instance・slotごとに毎frame呼ばれるため、見つかった対応shaderを覚える。
+        // 見つからない結果は覚えない(Editorで後から.vgshaderを作ったときにすぐ反映するため)。削除されたshaderはnull比較で捨てる。
+        private static Shader FindVirtualShader(Shader source){
+            if(source==null){return null;}
+            if(virtualShaders.TryGetValue(source,out Shader cached)&&cached!=null){return cached;}
+            if(!bundledLoaded){
+                // 同梱の.vgshaderはResources配下にあり、Player buildへ含まれる。読み込んでおくとShader.Findで見つかる。
+                Resources.LoadAll<Shader>(BundledResources);bundledLoaded=true;
+            }
+            Shader found=Shader.Find(ShaderPrefix+source.name);
+            if(found!=null){virtualShaders[source]=found;}else{virtualShaders.Remove(source);}
+            return found;
+        }
+
+        private static void DestroyObject(Object target){
+            if(Application.isPlaying){Object.Destroy(target);}else{Object.DestroyImmediate(target);}
         }
 
         /// <summary>VG の深度の pass(DepthNormals を求めるなら normals の pass、無ければ DepthOnly)。無ければ −1。</summary>
@@ -65,6 +134,8 @@ namespace VirtualizedGeometry{
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         public static void Reset(){
             virtualPasses.Clear();depthOnlyPasses.Clear();depthNormalsPasses.Clear();
+            foreach(Material material in derived.Values){if(material!=null){DestroyObject(material);}}
+            derived.Clear();virtualShaders.Clear();bundledLoaded=false;
         }
     }
 }

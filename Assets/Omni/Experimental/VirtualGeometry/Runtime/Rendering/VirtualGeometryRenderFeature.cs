@@ -275,7 +275,7 @@ namespace VirtualizedGeometry{
                 for(int sourceIndex=0;sourceIndex<sources.Count;sourceIndex++){
                     VirtualGeometryClusterSource source=sources[sourceIndex];
                     if(!this.IsDrawable(source)){continue;}
-                    if(!VirtualGeometryMaterials.TryResolve(source.Material,out Material drawMaterial,out int drawPass,out string _)){continue;}
+                    if(!VirtualGeometryMaterials.TryResolveSource(source.Material,out Material drawMaterial,out int drawPass,out string _)){continue;}
                     if(this.prepassStage){
                         drawPass=VirtualGeometryMaterials.FindDepthPass(drawMaterial,depthPassNormals);
                     }
