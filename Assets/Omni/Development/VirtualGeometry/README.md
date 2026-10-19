@@ -68,10 +68,10 @@ Play の確認は開発用コマンド `precision-check:moon` / `precision-check
   - 月: 合格。6 地点と全景の画素数が Editor・Windows の Player と完全に一致（全景 837,702 / 23,680 / 17,730 / 41,455）。
   - 平面の食い込み 10〜300: 面とボールが描かれ、画素数は Windows とほぼ同じ。WebGPU には同期の `ReadPixels` が無い（"Texture Readback is not supported by WebGPU"）ので、画像から食い込みを測る数値は WebGPU では取らない（`PrecisionCapture.CaptureAsync` で撮る。Editor で同期の画像と画素ごとに一致を確認）。
   - **左の面（単純拡大）が内側の辺から 30 m〜1 km で欠ける**（面の画素 19%・1%。Windows は 66%）: `ZClip False` が WebGPU で効いていないと推定（ブラウザは `depth-clip-control` に対応。Unity が要求しているかは未確認）。`RadialScaledPlane.shader` で、頂点のラスタ z を near と far の間の定数にして近クリップに掛からないようにした（画素ごとの深度は物体空間から別に求めて SV_Depth へ書くので、描画は変わらない）。修正後は 30 m 83.5%、1 km 82.5%、10 万 m 84%。
-  - **右の面（VG）の遠方が WebGPU で欠ける（原因を特定）**: 面の画素は 30 m 41%、1 km 26%、10 万 m 9.5%（Windows は 64〜68%）。診断（`PlanetLayerSource` の選択の階層別の数、`OmniPlanetPlacement.LastCullState`）で次を確かめた。(1) 選択は毎 frame 走り（selectFrame ≒ frame）、視点の位置も追従し（eyeLocal が -499,998 → -399,999 m）、視錐台の絞り込みも有効（cone=True）。(2) それでも選んだ Cell の階層は [1:2, 5:459, 6:204, 7:32] のまま位置を変えても動かず、**最大でも階層 7**（Windows は階層 2〜17 に各 5 個前後）。(3) pool は満杯（used 935 / 935）で、要求が割り当てられない回数（starved）は 190 万 → 260 万と増え続け、eviction は 216 で止まる。(4) Windows（pool 4096）で同じ面が必要とする resident な slot は 813 → 921 → 1,265 → 2,021 個（位置が遠いほど増える）で、WebGPU の pool（935）を超える。**したがって原因は、必要な Cell の集合が WebGPU の pool（128 MiB の binding 上限で 935 スロット）を超え、満杯のまま細分化の要求が割り当てられず、粗い階層で固まる（選択が pool の容量を考慮せず、退避もできない）ことと確定**。毎回同じ値になるのは、この固まり方が決定的なため（ビルド間の違いは、固まる前に何が resident だったかの違い）。細かさ（targetPixels 16 → 64）を変えても、固まった選択は動かないので効かない。対策の候補: ①選択が pool の容量を考慮し、足りなければ細分化せず親を描く、②Cell の頂点数（CellQuads 64）を WebGPU で減らして slot 数を増やす、③WebGPU の binding 上限（アダプターは約 2 GB 対応）の引き上げを Unity が要求できるか調べる。①を統合の S3 で入れる想定。
-- 未確認: Player での HUD ボタンの OS 実入力、WebGPU の右の面（pool 不足）の対策、左の面の誤差の原因を shader 内のどの float かまで絞ること、Windows と Editor での左の面の修正後の退行確認（共有 Editor が閉じていたため）。
-
-## 確認の方法
+  - **右の面（VG）の遠方が WebGPU で欠ける（2 つの原因。1 つ目は対策済み、2 つ目は未解決）**:
+    1. **選択が固まる（対策済み）**: pool（128 MiB の binding 上限で 935 スロット）に必要な Cell の集合が収まらず、満杯のまま細分化の要求が割り当てられず、選択が階層 7 で固まった（階層は [1:2, 5:459, 6:204, 7:32]、starved は 190 万 → 260 万と増え続け、Windows は階層 2〜17）。選択は毎 frame 走り、視点も追従し、cull も有効（cone=True）だった。対策: `PlanetCellSelector.MaximumSelectedCells`（選ぶ葉の数の上限。超える細分化はせず親を描く）を pool の 20% に設定（WebGPU で 187）。結果は、階層 1〜17 まで揃い、生成待ち 0、starved は一定（6,824）、入れ替えも止まった。細かさ（targetPixels）を変えても効かなかった。
+    2. **遠方で画面が黒くなる（未解決）**: 上の対策後も、面の画素は Right_1 82%・Right_30 44%・Right_1000 48%・Right_100000 6%（Windows は 64〜68%）。描画 Cell は 232 個で全部準備済み・描画指示の失敗 0・スキップ 0・描画スロット 1213 と足りているのに、内側の辺から 10 万 m の位置では、実画面（Chrome のスクリーンショット）で面がほぼ黒（上の細い帯だけ緑）になる。距離に比例して悪化するので、**WebGPU の描画経路での遠い Cell の位置・クラスターの絞り込みの精度**（`objectToCull` の平行移動が 1e5 m 級、GPU の cull）を疑うが、未確認。この環境の WebGPU は Chrome の Dawn が D3D11 上で動く（`ANGLE ... Direct3D11`）。Windows の D3D12 Player では同じ位置で 64% で描かれる。
+    受入は平面が FAILED のまま（Right_100000）。月は合格。
 
 | 確認 | 実行 | 見るもの |
 |---|---|---|

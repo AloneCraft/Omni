@@ -89,7 +89,7 @@ namespace VirtualGeometry.World{
         /// 1 回の選択で選ぶ Cell の数の上限を、pool の slot 数のこの割合にする。選ぶ Cell（葉）のほか、その親（細分化の途中）と、生成中の子が pool に要る
         /// （resident は葉の約 1.4 倍に生成中の分）ので、半分未満にする。バランス補正の 1.25 倍を含めても pool の約 0.4 倍の葉に収める。pool が小さい WebGPU（935）で、必要な Cell の集合が pool を超えて固まるのを避ける。
         /// </summary>
-        public const float SelectedCellBudgetFraction=0.32f;
+        public const float SelectedCellBudgetFraction=0.2f;
         public int StarvedRequests{get;private set;}
         public int Evictions{get;private set;}
         /// <summary>生成した頂点に NaN または inf があり、実際の bounds を使わなかった Cell の累計(0 が正常)。</summary>
