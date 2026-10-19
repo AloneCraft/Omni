@@ -1156,6 +1156,83 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "run-streaming-tests")
+            {
+                // ストリーミングのランタイム（Omni.Streaming.Tests）、VG との接続（Omni.Development.VirtualGeometry.Streaming.Tests）、Moon デモ（Omni.Moon.Tests）。
+                StartTests(
+                    id,
+                    "streaming-editmode",
+                    new[] { "Omni.Streaming.Tests", "Omni.Development.VirtualGeometry.Streaming.Tests", "Omni.Moon.Tests" },
+                    TestMode.EditMode);
+                return;
+            }
+
+            if (command == "run-parallax-measure-tests")
+            {
+                // 視差の測定（Development/ParallaxMeasure）のEditModeテスト。式のCPU検算・集計・GPUでの実描画。
+                StartTests(
+                    id,
+                    "parallax-measure-editmode",
+                    new[] { "Omni.Development.ParallaxMeasure.Tests" },
+                    TestMode.EditMode);
+                return;
+            }
+
+            if (command == "build-parallax-measure-scene")
+            {
+                // 視差の測定 Scene（Development/ParallaxMeasure/ParallaxMeasure.unity）を作る。開いている Scene は閉じない。
+                System.Type builder = System.Type.GetType(
+                    "ParallaxMeasure.Editor.ParallaxMeasureSceneBuilder, Omni.Development.ParallaxMeasure.Editor");
+                System.Reflection.MethodInfo build = builder?.GetMethod(
+                    "BuildScene", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (build == null)
+                {
+                    WriteResponse(id, false, "ParallaxMeasureSceneBuilder.BuildScene was not found.");
+                    return;
+                }
+
+                try
+                {
+                    build.Invoke(null, null);
+                    WriteResponse(id, true, "built Assets/Omni/Development/ParallaxMeasure/ParallaxMeasure.unity");
+                }
+                catch (System.Exception error)
+                {
+                    WriteResponse(id, false, (error.InnerException ?? error).ToString());
+                }
+
+                return;
+            }
+
+            const string parallaxMeasurePrefix = "parallax-measure:";
+            if (command.StartsWith(parallaxMeasurePrefix, StringComparison.Ordinal))
+            {
+                // 視差の測定を Edit Mode で同期実行する（parallax-measure:sweep / parallax-measure:quick）。
+                // 結果は TestResults/ParallaxMeasure/<実行ID>/ （report.txt・result.json・画像）。そのEditor asmdefは自動参照ではないので反射で呼ぶ。
+                System.Type checks = System.Type.GetType(
+                    "ParallaxMeasure.Editor.ParallaxMeasureChecks, Omni.Development.ParallaxMeasure.Editor");
+                System.Reflection.MethodInfo run = checks?.GetMethod(
+                    "Run", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static,
+                    null, new[] { typeof(string) }, null);
+                if (run == null)
+                {
+                    WriteResponse(id, false, "ParallaxMeasureChecks.Run was not found.");
+                    return;
+                }
+
+                try
+                {
+                    WriteResponse(id, true, (string)run.Invoke(
+                        null, new object[] { command.Substring(parallaxMeasurePrefix.Length) }));
+                }
+                catch (System.Exception error)
+                {
+                    WriteResponse(id, false, (error.InnerException ?? error).ToString());
+                }
+
+                return;
+            }
+
             const string precisionCheckPrefix = "precision-check:";
             if (command.StartsWith(precisionCheckPrefix, StringComparison.Ordinal))
             {

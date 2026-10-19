@@ -202,6 +202,11 @@ BRG所有Rendererを独立のID／DepthOnly passで測る場合、元Rendererの
 
 `run-virtual-object-tests`（`Omni.VirtualObject.Tests`。VO層の表現の契約）と `run-virtual-geometry-tests`（`Omni.Development.VirtualGeometry.Tests` 全体。VO層、Cellの選択・座標、月の接触・平面の精度シーンの配置と画像測定）。精度シーンのPlay確認は `precision-check:moon` / `precision-check:plane` / `precision-check:vo`（VirtualObjectLadder。7つのステーションの距離掃引・準備待ち・Fail Closed・ヒステリシス・画角・VG床・Scriptの開始終了を判定）（結果は `TestResults/VirtualGeometry/PrecisionScenes/<名前>/result.txt` と撮影PNG。Play開始でドメインを再読み込みしない設定でも、再読み込みする設定でも動く）。`precision-check:moon-play` / `plane-play` / `vo-play` はPlayのまま残し、`precision-check:state` がHUDのボタンの画面位置を返すので、OS実入力の確認に使う。手順と結果は `Assets/Omni/Development/VirtualGeometry/README.md`。
 
+### 視差（POM相当）の測定
+
+`Assets/Omni/Development/ParallaxMeasure/`。地面すれすれ（目の高さ0.1〜2 m）で、視差オフセットを入れたときの地面の見え方の変化を、同じ視点・同じ地面で Off / Single / Pom を切り替えて測る。EarthToMoon の月面シェーダーには、この視差はない（2026-10-18に試作して外した。測定の対象は専用の地面で、月面そのものではない）。
+`run-parallax-measure-tests`（`Omni.Development.ParallaxMeasure.Tests`。式のCPU検算、集計、GPUでの実描画、Sceneの構成）、`parallax-measure:sweep` / `parallax-measure:quick`（Edit Modeで同期実行。結果は `TestResults/ParallaxMeasure/<実行ID>/` の `report.txt`・`result.json`・画像）、`build-parallax-measure-scene`（Sceneの生成。開いているSceneは閉じない）。数値は「描かれていること（camera の絵の地面の色の画素）」を確かめてから出し、確かめられなければ比較は無効と表示する。手順と結果は `Assets/Omni/Development/ParallaxMeasure/README.md`。
+
 ### 外部編集とStandard URP Module
 
 複数のC#、テスト、asmdefを外部から変更する場合は、`begin-external-edit-batch`が返したtokenを保持し、編集完了時に`end-external-edit-batch:<token>`を1回だけ実行します。通常の`refresh`はAssetDatabaseによる変更検出へ委譲し、強制コンパイルは`diagnostic-force-script-compilation`だけで明示します。応答の`assetRefreshes`、`compilationRequests`、`tundraCompletions`が1編集バッチにつき各1回を超えた場合は合格にしません。
