@@ -101,6 +101,9 @@ namespace VirtualGeometry.World{
         public int LastDescribeFailedCells{get;private set;}
         /// <summary>直近の draw の選択で、draw にした Cell の数と、描かなくても画像が変わらないとして <see cref="SkipDraw"/> が飛ばした Cell の数(診断用)。</summary>
         public int LastDrawnCells{get;private set;}
+        /// <summary>直近の選択の診断: 射影の倍率（画面の高さ ÷ 2 tan(視野角 ÷ 2)）と、選んだ Cell の階層ごとの数（"階層:数" をコンマで）。</summary>
+        public float LastProjectionScale{get;private set;}
+        public string LastSelectedLevels{get;private set;}
         public int LastSkippedCells{get;private set;}
 
         /// <summary>選択の設定を変える。有効なまま変えた場合は無効化して作り直す。</summary>
@@ -213,6 +216,14 @@ namespace VirtualGeometry.World{
             this.LastSelectMilliseconds=(float)((selectEnd-selectStart)*toMilliseconds);
             this.LastFlushMilliseconds=(float)((flushEnd-selectEnd)*toMilliseconds);
             this.LastPrepareMilliseconds=(float)((prepareEnd-flushEnd)*toMilliseconds);
+            this.LastProjectionScale=view.ProjectionScale;
+            if(Time.frameCount%30==0||this.LastSelectedLevels==null){
+                var levels=new System.Collections.Generic.SortedDictionary<int,int>();
+                for(int i=0;i<this.output.Count;i++){levels.TryGetValue(this.output[i].Level,out int count);levels[this.output[i].Level]=count+1;}
+                var text=new System.Text.StringBuilder();
+                foreach(var pair in levels){if(text.Length>0){text.Append(',');}text.Append(pair.Key).Append(':').Append(pair.Value);}
+                this.LastSelectedLevels=text.ToString();
+            }
             this.LastNotReadyCells=notReady;this.LastDescribeFailedCells=describeFailed;
             this.LastDrawnCells=drawn;this.LastSkippedCells=skipped;
             this.LastDescribeMilliseconds=(float)(describeTicks*toMilliseconds);
