@@ -74,7 +74,7 @@ namespace VirtualizedGeometry{
             }
         }
 
-        public void RecordFeedback(UnsafeCommandBuffer command,VirtualGeometrySelectionState selection){
+        public void RecordFeedback(UnsafeCommandBuffer command,VirtualGeometrySelectionBatch selection){
             if(this.StreamingController==null||this.streamingDisposed||selection.Disposed||selection.PendingFeedback>=2){return;}
             long submission=++this.lastSubmitted;long frame=this.streamFrame;int moveStamp=selection.MoveStamp;selection.PendingFeedback++;
             // 描画後の同一GPU command streamに置いたreadbackの完了は、それ以前のdraw完了も保証する。
@@ -83,7 +83,7 @@ namespace VirtualizedGeometry{
             });
         }
 
-        private void ReceiveFeedback(VirtualGeometrySelectionState selection,UnityEngine.Rendering.AsyncGPUReadbackRequest request,long submission,long frame,int moveStamp){
+        private void ReceiveFeedback(VirtualGeometrySelectionBatch selection,UnityEngine.Rendering.AsyncGPUReadbackRequest request,long submission,long frame,int moveStamp){
             {
                 selection.PendingFeedback--;this.completedSubmission=Math.Max(this.completedSubmission,submission);
                 if(this.streamingDisposed||selection.Disposed){return;}

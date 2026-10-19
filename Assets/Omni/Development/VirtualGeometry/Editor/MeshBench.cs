@@ -49,6 +49,7 @@ namespace VirtualGeometry.Omni.Editor{
             request=(request??string.Empty).Trim().ToLowerInvariant();
             if(!request.StartsWith("mesh-bench-",StringComparison.Ordinal)){return false;}
             string rest=request.Substring("mesh-bench-".Length);
+            rest=System.Text.RegularExpressions.Regex.Replace(rest,"-grid[0-9]+$",string.Empty);
             if(rest.EndsWith("-wall",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-wall".Length);}
             if(rest.EndsWith("-noocc",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-noocc".Length);}
             if(rest.EndsWith("-base",StringComparison.Ordinal)){baseline=true;rest=rest.Substring(0,rest.Length-"-base".Length);}
@@ -262,10 +263,32 @@ namespace VirtualGeometry.Omni.Editor{
                 renderer.SetMeshAsset(built.Asset);
             }
 
-            Camera camera=Camera.main;
+            Camera camera=Camera.main;Vector3 gridCenter=Vector3.zero;
             Check("camera exists",camera!=null,"");
             VirtualGeometryDiagnostics.Enabled=true;
+            // "-grid<N>": 同じ asset の instance を N 個、格子に並べて 1 視点で見る(instance 数に対する CPU・GPU の増え方を測る)。
+            int gridCount=1;
+            {
+                System.Text.RegularExpressions.Match grid=System.Text.RegularExpressions.Regex.Match(name,"-grid([0-9]+)");
+                if(grid.Success){gridCount=Math.Max(1,int.Parse(grid.Groups[1].Value,CultureInfo.InvariantCulture));}
+            }
+            int gridSide=(int)Math.Ceiling(Math.Sqrt(gridCount));const float gridSpacing=2.4f;
+            var gridRenderers=new List<VirtualGeometryRenderer>();if(renderer!=null){gridRenderers.Add(renderer);}
+            if(gridCount>1&&renderer!=null){
+                for(int k=1;k<gridCount;k++){
+                    GameObject clone=UnityEngine.Object.Instantiate(owner);clone.name="Mesh Bench Object "+k;
+                    clone.transform.position=new Vector3((k%gridSide)*gridSpacing,(k/gridSide)*gridSpacing,0);
+                    gridRenderers.Add(clone.GetComponent<VirtualGeometryRenderer>());
+                }
+                float half=gridSide*gridSpacing*0.5f;
+                owner.transform.position=Vector3.zero;
+                gridCenter=new Vector3(half-gridSpacing*0.5f,half-gridSpacing*0.5f,0);
+            }
             var views=new List<ViewSpec>{new ViewSpec{Name="far",Distance=3.2f},new ViewSpec{Name="mid",Distance=1.6f}};
+            if(gridCount>1){
+                float half=gridSide*gridSpacing*0.5f;
+                views=new List<ViewSpec>{new ViewSpec{Name="far",HasTarget=true,Position=new Vector3(gridCenter.x,gridCenter.y,-(half/Mathf.Tan(25f*Mathf.Deg2Rad))*1.15f-2f),Target=gridCenter,Distance=half*2}};
+            }
             // 壁の確認では near を使わない(カメラが物体の表面から 0.25 しか離れておらず、表面より手前に壁を置けない)。
             if(!name.Contains("-wall")){views.Add(new ViewSpec{Name="near",Distance=1.25f});}
             // 影の確認用: 光(カメラの側から奥へ)が作る床の影が見える、斜め上からの視点。
@@ -361,11 +384,22 @@ namespace VirtualGeometry.Omni.Editor{
                         Line("SHADOW SELECTION "+view.Name,"stats="+string.Join(",",shadowSnapshot.CullingStatistics)+" shadowIndices="+shadowIndices);
                     }
                     if(wallMode){Check(view.Name+": clusters behind the wall are not drawn",metrics.DrawnTriangles<2000,"drawnTriangles="+metrics.DrawnTriangles+" selectedClusters="+metrics.SelectedClusters);}
-                    else{Check(view.Name+": clusters are selected and drawn",metrics.VisibleClusters>0&&metrics.DrawnTriangles>0,"visibleClusters="+metrics.VisibleClusters+" drawnTriangles="+metrics.DrawnTriangles);}
+                    else if(gridCount==1||view.Name=="near"){Check(view.Name+": clusters are selected and drawn",metrics.VisibleClusters>0&&metrics.DrawnTriangles>0,"visibleClusters="+metrics.VisibleClusters+" drawnTriangles="+metrics.DrawnTriangles);}
                     {
                         VirtualGeometryGpuSelectionSnapshot mainSnapshot=renderer.ReadbackSelectionForDiagnostics(camera);
                         // considered, frustum-culled, hzb-culled (second pass), drawn
                         Line("CULL "+view.Name,"stats="+string.Join(",",mainSnapshot.CullingStatistics));
+                    }
+                    if(gridRenderers.Count>1){
+                        // 格子の instance を数個ずつ抜き出して、統計(考慮・Frustum・HZB・描画)と描いた三角形を見る。
+                        renderer.DiagnosticBatchTotals(camera,out int drawnInstances,out long totalDrawn);
+                        foreach(int k in new[]{0,1,gridRenderers.Count/2,gridRenderers.Count-1}){
+                            VirtualGeometryInstanceMetrics each=gridRenderers[k].ReadMetricsForDiagnostics(camera);
+                            Line("GRID "+view.Name+" #"+k,"slot="+gridRenderers[k].DiagnosticSlot(camera)+" drawnTriangles="+each.DrawnTriangles+" visibleClusters="+each.VisibleClusters+" selectedClusters="+each.SelectedClusters);
+                        }
+                        Line("GRID "+view.Name+" total","instances="+gridRenderers.Count+" drawnInstances="+drawnInstances+" drawnTriangles="+totalDrawn);
+                        // Game View の縦横比が撮影(16:9)と違うと、端の列は視錐台の外になる。全体の半分以上が描かれていれば合格とする。
+                        if(view.Name=="far"){Check("far: most grid instances are drawn",drawnInstances>=gridRenderers.Count/2,"drawnInstances="+drawnInstances+"/"+gridRenderers.Count);}
                     }
                     Line("VIEW "+view.Name,"drawnTriangles="+metrics.DrawnTriangles+" visibleClusters="+metrics.VisibleClusters+" selectedClusters="+metrics.SelectedClusters);
                 }

@@ -127,6 +127,8 @@ batchmode の確認は、Editor が落ち着く(20 秒、コンパイルも impo
 
 - 2 パスの遮蔽（R3、2026-10-20）: `mesh-bench-1m-smooth`（滑らかな 100 万、遮蔽ON）と `-noocc`（遮蔽OFF）の比較。描く三角形は far 8.5 万 / 9.3 万、mid 1.5 万 / 6.9 万、near 0.8 万 / 4.9 万（-8%、-79%、-84%）。画像は 3 視点とも画素が 1 つも違わない（許容 2 の差の画素 0）。2 パス目の GPU は HZB 約 0.27 ms + 判定約 0.12 ms（静止時は 2 パス目の描画はほぼ空）。`-wall` はカメラの前に不透明な壁を置き（far と mid だけ）、後ろの cluster が描かれないことを見る（far は 0 三角形、mid は 804）。
   - 以前の HZB は 2 の冪の余白を最遠で埋めていたため、画面の端にかかる cluster はいつまでも遮蔽されなかった（壁の後ろでも far で 289 / 750 cluster が残った）。余白を最も手前にして直した。
+- 複数 instance のまとめ（2026-10-20）: `mesh-bench-100k-smooth-grid<N>`（同じ asset を N 個、格子に並べる。1 視点＋近接）。RenderGraph の記録（`VG.RecordRenderGraph`、中央値）は、まとめる前の 16 個 2.2 ms、64 個 5.5 ms に対し、まとめた後は 64 個 0.7 ms、256 個 2.0〜2.4 ms、1024 個 8.3 ms（1 個 0.25〜0.3 ms）。`OnCameraPreCull` は 256 個 1.2〜1.4 ms、1024 個 5.7 ms で、instance の数に比例する(1 個あたり約 5 µs。残りの部分)。GPU は選択が 1 個 0.3 ms、256 個 0.85 ms。1 視点で全 instance が視錐台に入るとは限らない（Game View の縦横比が撮影と違うと端の列が外れる。256 個で 224、1024 個で 832 が描かれた）。画像は、まとめる前と画素が 1 つも違わない（1M の far・mid・near）。
+  - 診断の読み戻しで共有 Editor が落ちたことがある（1024 個で、instance ごとに可視 index の buffer 全体を読み戻した）。診断は全 slot を 1 回で読む `DiagnosticBatchTotals` を使う。
 - 影（R5、2026-10-20）: 主光源の影を VG 自身の cluster で落とす。`mesh-bench-1m-smooth-shadow`（VG の影）と `-proxyshadow`（以前の Proxy の影）を比べる。影の選択は `_VGStreaming` を有効のまま要求の枠だけ 0 にする（0 にすると index に page の offset が足されず、遠い頂点を引いて何も描かれなかった）。
 - 10M は、計測時にメモリが約 98% で変換に約 8 GB が要るため実行していない。
 - 基準（`-base`）のフレーム時間は vsync で張り付くので、比較には GPU の列を使う。

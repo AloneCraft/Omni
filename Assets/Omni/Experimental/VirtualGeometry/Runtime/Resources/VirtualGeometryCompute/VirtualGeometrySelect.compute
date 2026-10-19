@@ -1,10 +1,16 @@
 #pragma kernel Reset
 #pragma kernel RefineGroups
 #pragma kernel SelectClusters
+#pragma kernel ScanRows
+#pragma kernel AssignOutputs
+#pragma kernel FinalizeRows
 #pragma kernel CopyIndices
-#pragma kernel BeginDeferred
 #pragma kernel SelectDeferred
 #pragma target 5.0
+
+// 同じ page を使う instance をまとめて 1 回の dispatch で処理する(y または z が instance の slot)。
+// instance ごとの値(行列・視錐台・誤差の閾値など)は _VGInstances の表から読み、カリングの共通関数が使う変数へ static で入れる。
+#define VG_INSTANCED_VIEW
 
 #define VG_INVALID_NODE 0xffffffffu
 
@@ -48,13 +54,33 @@ struct VGMaterialRange
     uint Reserved;
 };
 
+// C# の VirtualGeometryInstanceData と同じ並び(256 byte)。Flags: bit 0 = 描く、bit 1 = 視錐台 cull、bit 2 = 遮蔽 cull、bit 8〜11 = debug 表示。
+struct VGInstance
+{
+    float4x4 ObjectToWorld;
+    float4x4 ViewProjection;
+    float4 Planes[6];
+    float3 CameraPosition;
+    float MaximumScale;
+    float NearPlane;
+    float TargetErrorPixels;
+    float Hysteresis;
+    uint Flags;
+};
+#define VG_FLAG_ACTIVE 1u
+#define VG_FLAG_FRUSTUM 2u
+#define VG_FLAG_OCCLUSION 4u
+
+StructuredBuffer<VGInstance> _VGInstances;
 StructuredBuffer<uint> _VGSourceIndices;
 StructuredBuffer<VGCluster> _VGClusters;
 StructuredBuffer<VGNode> _VGNodes;
 StructuredBuffer<VGMaterialRange> _VGMaterialRanges;
 StructuredBuffer<uint> _VGPageResidency;
 RWStructuredBuffer<uint> _VGVisibleIndices;
-RWStructuredBuffer<float4> _VGVisibleDebug;uint _VGDebugMode;
+RWStructuredBuffer<float4> _VGVisibleDebug;
+// 状態は instance の slot ごとに並べる。node は slot*_VGNodeCount+node、cluster は slot*_VGClusterCount+cluster、
+// 引数の行は(段*_VGRowCount)+slot*_VGMaterialCount+material(段 0 は 1 パス目、段 1 は 2 パス目)。
 RWStructuredBuffer<uint> _VGRefinementState;
 RWStructuredBuffer<uint> _VGClusterOutput;
 // 2 パスの遮蔽用。_VGClusterOutputB は 2 パス目で出力位置を確保した cluster、_VGClusterVisible は直前の描画で見えていた cluster(1)。
@@ -63,6 +89,9 @@ RWStructuredBuffer<uint> _VGClusterVisible;
 uint _VGClusterCount;
 RWStructuredBuffer<uint> _VGSelectionFlags;
 RWByteAddressBuffer _VGArguments;
+// 引数の行ごとの、確保した index の数(2*row)と、使った範囲の末尾(2*row+1)。_VGTotals は [0] = 1 パス目の領域の末尾、[1] = 溢れて捨てた cluster の数。
+RWStructuredBuffer<uint> _VGRowState;
+RWStructuredBuffer<uint> _VGTotals;
 StructuredBuffer<uint4> _VGPageTable;
 RWStructuredBuffer<uint> _VGRequests;
 uint _VGStreaming;
@@ -71,18 +100,41 @@ uint _VGRequestCapacity;
 uint _VGMaterialCount;
 uint _VGNodeCount;
 uint _VGPageCount;
-float4x4 _VGObjectToWorld;
-float _VGMaximumScale;
+uint _VGRowCount;
+uint _VGRowBase;
+uint _VGPhase;
+uint _VGVisibleCapacity;
+uint _VGInstanceCount;
 float _VGProjectionScale;
-float _VGTargetErrorPixels;
-float _VGHysteresis;
 uint _VGOrthographic;
 
+// いま処理している instance の値(LoadInstance が入れる)。
+static float4x4 _VGObjectToWorld;
+static float _VGMaximumScale;
+static float _VGTargetErrorPixels;
+static float _VGHysteresis;
+static int _VGFrustumEnabled;
+static int _VGOcclusionEnabled;
+
 RWStructuredBuffer<uint> _VGCullingStatistics;
-int _VGFrustumEnabled;
-int _VGOcclusionEnabled;
 
 #include "Assets/Omni/Experimental/VirtualGeometry/Shaders/VirtualGeometryCullingCommon.hlsl"
+
+uint LoadInstance(uint slot)
+{
+    VGInstance instance=_VGInstances[slot];
+    _VGObjectToWorld=instance.ObjectToWorld;
+    _VGViewProjection=instance.ViewProjection;
+    for(uint plane=0;plane<6;plane++) { _VGFrustumPlanes[plane]=instance.Planes[plane]; }
+    _VGCameraPosition=instance.CameraPosition;
+    _VGMaximumScale=instance.MaximumScale;
+    _VGNearPlane=instance.NearPlane;
+    _VGTargetErrorPixels=instance.TargetErrorPixels;
+    _VGHysteresis=instance.Hysteresis;
+    _VGFrustumEnabled=(instance.Flags & VG_FLAG_FRUSTUM) != 0 ? 1 : 0;
+    _VGOcclusionEnabled=(instance.Flags & VG_FLAG_OCCLUSION) != 0 ? 1 : 0;
+    return instance.Flags;
+}
 
 void EmitRequest(uint page,float priority)
 {
@@ -95,6 +147,7 @@ void EmitRequest(uint page,float priority)
 
 // 利用中pageは件数上限で欠落すると未使用に見えて退避されるため、要求queueとは別にpageごとの1組(最大優先度, generation)で返す。
 // 正のfloatはuintとして比較しても大小順が保たれる。0は未touchを表すので最小の正値へ切り上げる。
+// 要求と touch は同じ page を使う instance で共有する(最大を取る)。
 void TouchPage(uint page,float priority)
 {
     if(_VGStreaming==0 || page>=_VGPageCount) { return; }
@@ -121,49 +174,68 @@ float ScreenError(VGNode node)
     return worldError*_VGProjectionScale/distance;
 }
 
+// 2D dispatch(x は最大 65535 group)の group 番号から cluster の番号を作る。
+uint ClusterFromGroup(uint3 groupId,uint lane)
+{
+    return (groupId.y*65535u+groupId.x)*64u+lane;
+}
+
+// y が instance の slot。1 つの thread が node・cluster・material・page のどれかを 1 つずつ受け持つ。
 [numthreads(64,1,1)]
 void Reset(uint3 id:SV_DispatchThreadID)
 {
     uint index=id.x;
-    if(index < 4) { _VGCullingStatistics[index]=0; _VGRequests[index]=0; }
-    if(_VGStreaming!=0 && index < _VGPageCount)
+    uint slot=id.y;
+    if(slot==0)
     {
-        uint touch=4+_VGRequestCapacity*4+index*2;
-        _VGRequests[touch]=0;_VGRequests[touch+1]=0;
+        // 要求と touch は instance で共有する。
+        if(index < 4) { _VGRequests[index]=0; }
+        if(index==0) { _VGTotals[0]=0;_VGTotals[1]=0; }
+        if(_VGStreaming!=0 && index < _VGPageCount)
+        {
+            uint touch=4+_VGRequestCapacity*4+index*2;
+            _VGRequests[touch]=0;_VGRequests[touch+1]=0;
+        }
     }
+    if(index < 4) { _VGCullingStatistics[slot*4+index]=0; }
     if(index < _VGNodeCount)
     {
-        _VGSelectionFlags[index]=0;
+        uint node=slot*_VGNodeCount+index;
+        _VGSelectionFlags[node]=0;
         // 今フレームに細分化した(bit 1)を、次の判定の入力(bit 0)へ移す。
-        _VGRefinementState[index]=(_VGRefinementState[index] >> 1) & 1u;
+        _VGRefinementState[node]=(_VGRefinementState[node] >> 1) & 1u;
     }
     if(index < _VGClusterCount)
     {
-        _VGClusterOutput[index]=0xffffffffu;
-        _VGClusterOutputB[index]=0xffffffffu;
+        uint cluster=slot*_VGClusterCount+index;
+        _VGClusterOutput[cluster]=0xffffffffu;
+        _VGClusterOutputB[cluster]=0xffffffffu;
     }
     if(index < _VGMaterialCount)
     {
-        VGMaterialRange range=_VGMaterialRanges[index];
-        _VGArguments.Store4(index*16,uint4(0,1,range.OutputStart,0));
-        // 2 パス目の引数(開始位置は BeginDeferred が 1 パス目の index の数だけ進める)。
-        _VGArguments.Store4((_VGMaterialCount+index)*16,uint4(0,1,range.OutputStart,0));
+        // 引数の行。開始位置は ScanRows が決める。
+        uint row=slot*_VGMaterialCount+index;
+        _VGArguments.Store4(row*16,uint4(0,1,0,0));
+        _VGArguments.Store4((_VGRowCount+row)*16,uint4(0,1,0,0));
     }
 }
 
-// 階層は group の DAG で、選択は次の 3 段で行う(以前は material ごとに 1 group の lane 0 が木を直列に辿っていた)。
+// 階層は group の DAG で、選択は次の段で行う(以前は material ごとに 1 group の lane 0 が木を直列に辿っていた)。
 // 1. RefineGroups: group を粗い段から細かい段へ、段ごとに 1 回の dispatch(その段の範囲は _VGLevelStart、_VGLevelCount)で、「この group の出力を使わず入力へ細分化するか」(refine)を決める。
 //    refine(g) = 到達している ∧ 誤差が閾値を超える ∧ 入力を出力する group の page がすべて常駐している。
 //    到達している = g の出力 cluster を入力に取る group(消費者)がすべて refine している(最粗の group は常に到達している)。
 //    消費者は必ず上の段にあるので、段ごとの dispatch の順序だけで、thread どうしの順序に依らず同じ結果になる。
-// 2. SelectClusters: cluster ごとに 1 thread で、消費者が refine していて生産者が refine していない cluster を描く(cull して出力位置を確保する)。
-// 3. CopyIndices: 出力位置を確保した cluster ごとに 1 group で、可視 index を並列にコピーする。
+// 2. SelectClusters: cluster ごとに 1 thread で、消費者が refine していて生産者が refine していない cluster を数える(cull する)。
+// 3. ScanRows → AssignOutputs → FinalizeRows: material と instance ごとの index の数から、可視 index の領域を詰めて割り当てる(1 つの共有 buffer に、必要な分だけ)。
+// 4. CopyIndices: 出力位置を確保した cluster ごとに 1 group で、可視 index を並列にコピーする。
 // 出力する可視 index の並びは cluster 単位で不定になる。argsの値(index の合計)は並びに依らない。
 // 細分化の状態(_VGRefinementState)は 2 bit。bit 0 = 前フレームに refine した(ヒステリシスの入力)、bit 1 = 今フレームに refine した。Reset が bit 1 を bit 0 へ移す。
 // 今フレームの値を書きながら、別の thread が同じ group の前フレームの値を読むため、2 つを分けて持つ。
 #define VG_CLUSTER_NONE 0xffffffffu
 // 1 パス目で描かず、2 パス目(今フレームの深度から作った HZB)で判定する cluster。
 #define VG_CLUSTER_DEFERRED 0xfffffffeu
+// 描くと決めたが、出力位置をまだ割り当てていない cluster。
+#define VG_CLUSTER_MARKED 0xfffffffdu
 #define VG_REFINED_NOW 2u
 
 StructuredBuffer<uint> _VGGroupLinks;
@@ -186,37 +258,41 @@ bool InputsResident(VGNode node)
     return resident;
 }
 
-bool WantsRefinement(uint nodeIndex,VGNode node,float screenError)
+bool WantsRefinement(uint stateBase,uint nodeIndex,VGNode node,float screenError)
 {
-    bool wasRefined=(_VGRefinementState[nodeIndex] & 1u) != 0;
+    bool wasRefined=(_VGRefinementState[stateBase+nodeIndex] & 1u) != 0;
     float threshold=_VGTargetErrorPixels*(wasRefined ? 1.0-_VGHysteresis : 1.0+_VGHysteresis);
     return node.ChildCount>0 && screenError>threshold;
 }
 
-bool ConsumersRefined(VGNode node)
+bool ConsumersRefined(uint stateBase,VGNode node)
 {
     for(uint output=0;output<node.ClusterCount;output++)
     {
         int consumer=_VGClusters[node.FirstCluster+output].Parent;
-        if(consumer >= 0 && (_VGRefinementState[consumer] & VG_REFINED_NOW) == 0) { return false; }
+        if(consumer >= 0 && (_VGRefinementState[stateBase+consumer] & VG_REFINED_NOW) == 0) { return false; }
     }
     return true;
 }
 
+// x が段の中の group、y が instance の slot。
 [numthreads(64,1,1)]
 void RefineGroups(uint3 id:SV_DispatchThreadID)
 {
     // この段のgroupだけを処理する(段ごとの範囲は CPU が決める)。
     if(id.x >= _VGLevelCount) { return; }
+    uint slot=id.y;
+    if((LoadInstance(slot) & VG_FLAG_ACTIVE) == 0) { return; }
+    uint stateBase=slot*_VGNodeCount;
     uint nodeIndex=_VGLevelNodes[_VGLevelStart+id.x];
     VGNode node=_VGNodes[nodeIndex];
     if(node.MaterialSlot >= _VGMaterialCount) { return; }
     VGMaterialRange range=_VGMaterialRanges[node.MaterialSlot];
     if(range.RootNode == VG_INVALID_NODE || range.OutputCapacity == 0) { return; }
-    if(!ConsumersRefined(node)) { return; }
+    if(!ConsumersRefined(stateBase,node)) { return; }
 
     float screenError=ScreenError(node);
-    bool wantsRefinement=WantsRefinement(nodeIndex,node,screenError);
+    bool wantsRefinement=WantsRefinement(stateBase,nodeIndex,node,screenError);
     bool inputsResident=InputsResident(node);
     if(_VGStreaming!=0 && wantsRefinement && !inputsResident) { InterlockedAdd(_VGRequests[2],1); }
     // 入力を出力する group の page の優先度は、それを必要とする group の screen error に揃える(CPU参照: VirtualGeometryLodSelector)。
@@ -233,21 +309,25 @@ void RefineGroups(uint3 id:SV_DispatchThreadID)
     }
     if(wantsRefinement && inputsResident)
     {
-        InterlockedOr(_VGRefinementState[nodeIndex],VG_REFINED_NOW);
+        InterlockedOr(_VGRefinementState[stateBase+nodeIndex],VG_REFINED_NOW);
     }
 }
 
-// 2D dispatch(x は最大 65535 group)。1 group 64 thread、thread ごとに cluster 1 つ。
+// 2D dispatch(x は最大 65535 group)で、z が instance の slot。1 group 64 thread、thread ごとに cluster 1 つ。
 [numthreads(64,1,1)]
 void SelectClusters(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
 {
-    uint clusterIndex=(groupId.y*65535u+groupId.x)*64u+lane;
+    uint clusterIndex=ClusterFromGroup(groupId,lane);
     if(clusterIndex >= _VGClusterCount) { return; }
+    uint slot=groupId.z;
+    if((LoadInstance(slot) & VG_FLAG_ACTIVE) == 0) { return; }
+    uint stateBase=slot*_VGNodeCount;
+    uint clusterSlot=slot*_VGClusterCount+clusterIndex;
     VGCluster cluster=_VGClusters[clusterIndex];
     uint producer=cluster.ChildStart;
     if(producer >= _VGNodeCount) { return; }
-    bool consumerRefined=cluster.Parent < 0 || (_VGRefinementState[cluster.Parent] & VG_REFINED_NOW) != 0;
-    bool producerRefined=(_VGRefinementState[producer] & VG_REFINED_NOW) != 0;
+    bool consumerRefined=cluster.Parent < 0 || (_VGRefinementState[stateBase+cluster.Parent] & VG_REFINED_NOW) != 0;
+    bool producerRefined=(_VGRefinementState[stateBase+producer] & VG_REFINED_NOW) != 0;
     if(!consumerRefined || producerRefined) { return; }
     // 描く cluster の生産者の page が常駐していなければ描かない(最粗の page は専用描画の開始前に常駐する)。
     VGNode node=_VGNodes[producer];
@@ -255,28 +335,99 @@ void SelectClusters(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
     VGMaterialRange range=_VGMaterialRanges[cluster.MaterialSlot];
     if(range.RootNode == VG_INVALID_NODE || range.OutputCapacity == 0) { return; }
 
-    _VGSelectionFlags[producer]=1;
-    InterlockedAdd(_VGCullingStatistics[0],1);
+    _VGSelectionFlags[stateBase+producer]=1;
+    InterlockedAdd(_VGCullingStatistics[slot*4],1);
     float3 center=mul(_VGObjectToWorld,float4(cluster.BoundsCenter,1)).xyz;
     float radius=cluster.BoundsRadius*_VGMaximumScale;
-    if(_VGFrustumEnabled != 0 && OutsideFrustum(center,radius)) { InterlockedAdd(_VGCullingStatistics[1],1); return; }
+    if(_VGFrustumEnabled != 0 && OutsideFrustum(center,radius)) { InterlockedAdd(_VGCullingStatistics[slot*4+1],1); return; }
     // 遮蔽の判定は 2 パス目で行う。直前に見えていなかった cluster は 1 パス目で描かず、2 パス目へ回す。
-    if(_VGOcclusionEnabled != 0 && _VGClusterVisible[clusterIndex] == 0) { _VGClusterOutput[clusterIndex]=VG_CLUSTER_DEFERRED; return; }
-    InterlockedAdd(_VGCullingStatistics[3],1);
-    // args.x(index の合計)をそのまま出力位置の確保に使う。1 つの cut の合計は material の容量を超えない(単純化で index は増えない)。
-    uint offset;
-    _VGArguments.InterlockedAdd(cluster.MaterialSlot*16,cluster.IndexCount,offset);
-    _VGClusterOutput[clusterIndex]=range.OutputStart+offset;
+    if(_VGOcclusionEnabled != 0 && _VGClusterVisible[clusterSlot] == 0) { _VGClusterOutput[clusterSlot]=VG_CLUSTER_DEFERRED; return; }
+    InterlockedAdd(_VGCullingStatistics[slot*4+3],1);
+    // index の数を material・instance の行へ足す。出力位置は ScanRows の後の AssignOutputs が決める。
+    _VGArguments.InterlockedAdd((slot*_VGMaterialCount+cluster.MaterialSlot)*16,cluster.IndexCount);
+    _VGClusterOutput[clusterSlot]=VG_CLUSTER_MARKED;
 }
 
-// 2D dispatch(x は最大 65535)。cluster ごとに 1 group。出力位置を確保していない cluster はすぐに戻る。
+groupshared uint gScanSums[256];
+
+// 段 _VGPhase の引数の行(_VGRowCount 行)の index の数を、先頭から詰めて並べた開始位置(引数の z)にする。1 group の 256 thread で、行を 256 等分して受け持つ。
+// 2 パス目は、1 パス目の領域の末尾から続ける。
+[numthreads(256,1,1)]
+void ScanRows(uint3 id:SV_GroupThreadID)
+{
+    uint thread=id.x;
+    uint rowBase=_VGPhase*_VGRowCount;
+    uint chunk=(_VGRowCount+255u)/256u;
+    uint first=thread*chunk;
+    uint last=min(first+chunk,_VGRowCount);
+    uint sum=0;
+    for(uint row=first;row<last;row++) { sum+=_VGArguments.Load((rowBase+row)*16); }
+    gScanSums[thread]=sum;
+    GroupMemoryBarrierWithGroupSync();
+    // 先頭 thread が 256 個の和を直列に積算する。
+    if(thread==0)
+    {
+        uint running=_VGPhase==0 ? 0u : _VGTotals[0];
+        for(uint t=0;t<256;t++) { uint value=gScanSums[t];gScanSums[t]=running;running+=value; }
+        if(_VGPhase==0) { _VGTotals[0]=running; }
+    }
+    GroupMemoryBarrierWithGroupSync();
+    uint start=gScanSums[thread];
+    for(uint scanRow=first;scanRow<last;scanRow++)
+    {
+        uint address=(rowBase+scanRow)*16;
+        uint count=_VGArguments.Load(address);
+        _VGArguments.Store(address+8,start);
+        _VGRowState[(rowBase+scanRow)*2]=0;
+        _VGRowState[(rowBase+scanRow)*2+1]=0;
+        start+=count;
+    }
+}
+
+// 描くと決めた cluster に、行の領域の中の出力位置を割り当てる。_VGClusterOutput には段に合う出力(1 パス目は A、2 パス目は B)を結ぶ。
+// 共有 buffer の容量を超える cluster は描かず(穴になる)、数える。
+[numthreads(64,1,1)]
+void AssignOutputs(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
+{
+    uint clusterIndex=ClusterFromGroup(groupId,lane);
+    if(clusterIndex >= _VGClusterCount) { return; }
+    uint slot=groupId.z;
+    uint clusterSlot=slot*_VGClusterCount+clusterIndex;
+    if(_VGClusterOutput[clusterSlot] != VG_CLUSTER_MARKED) { return; }
+    VGCluster cluster=_VGClusters[clusterIndex];
+    uint row=_VGRowBase+slot*_VGMaterialCount+cluster.MaterialSlot;
+    uint offset;
+    InterlockedAdd(_VGRowState[row*2],cluster.IndexCount,offset);
+    uint start=_VGArguments.Load(row*16+8);
+    if(start+offset+cluster.IndexCount > _VGVisibleCapacity)
+    {
+        _VGClusterOutput[clusterSlot]=VG_CLUSTER_NONE;
+        InterlockedAdd(_VGTotals[1],1);
+        return;
+    }
+    _VGClusterOutput[clusterSlot]=start+offset;
+    InterlockedMax(_VGRowState[row*2+1],offset+cluster.IndexCount);
+}
+
+// 引数の index の数を、実際に割り当てた範囲の長さにする(溢れて捨てた cluster の分を描かない)。
+[numthreads(64,1,1)]
+void FinalizeRows(uint3 id:SV_DispatchThreadID)
+{
+    if(id.x >= _VGRowCount) { return; }
+    uint row=_VGRowBase+id.x;
+    _VGArguments.Store(row*16,_VGRowState[row*2+1]);
+}
+
+// 2D dispatch(x は最大 65535)で、z が instance の slot。cluster ごとに 1 group。出力位置を確保していない cluster はすぐに戻る。
 [numthreads(64,1,1)]
 void CopyIndices(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
 {
     uint clusterIndex=groupId.y*65535u+groupId.x;
     if(clusterIndex >= _VGClusterCount) { return; }
-    uint outputStart=_VGClusterOutput[clusterIndex];
-    if(outputStart >= VG_CLUSTER_DEFERRED) { return; }
+    uint slot=groupId.z;
+    uint outputStart=_VGClusterOutput[slot*_VGClusterCount+clusterIndex];
+    if(outputStart >= VG_CLUSTER_MARKED) { return; }
+    uint debugMode=(_VGInstances[slot].Flags >> 8) & 15u;
     VGCluster cluster=_VGClusters[clusterIndex];
     uint pageX=0;
     uint pageY=0;
@@ -290,45 +441,37 @@ void CopyIndices(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
     {
         uint outputIndex=outputStart+indexOffset;
         // debug 表示の値は cluster と page だけ(階層の段と誤差は node の値で、cluster からは引けない)。
-        if(_VGDebugMode>0&&_VGDebugMode<=4){_VGVisibleDebug[outputIndex]=float4(clusterIndex,0,0,cluster.PageId);}
+        if(debugMode>0&&debugMode<=4){_VGVisibleDebug[outputIndex]=float4(clusterIndex,0,0,cluster.PageId);}
         _VGVisibleIndices[outputIndex]=_VGSourceIndices[cluster.FirstIndex+indexOffset+pageY]+pageX;
     }
 }
 
-// 1 パス目の index の数(args の x)の分だけ、2 パス目の描画の開始位置を進める。material ごとに 1 thread。
-[numthreads(64,1,1)]
-void BeginDeferred(uint3 id:SV_DispatchThreadID)
-{
-    if(id.x >= _VGMaterialCount) { return; }
-    uint first=_VGArguments.Load(id.x*16);
-    uint start=_VGArguments.Load(id.x*16+8);
-    _VGArguments.Store4((_VGMaterialCount+id.x)*16,uint4(0,1,start+first,0));
-}
-
-// 2 パス目。1 パス目の描画を含む今フレームの深度から作った HZB で、cluster ごとに 1 thread で判定する。
-// 描かなかった cluster(1 パス目に回したもの)は、見えるなら 2 パス目の出力位置を確保する。1 パス目で描いた cluster は、次のフレームのために見え方だけを更新する。
+// 2 パス目。1 パス目の描画を含む今フレームの深度から作った HZB で、cluster ごとに 1 thread で判定する(z が instance の slot)。
+// 描かなかった cluster(1 パス目に回したもの)は、見えるなら 2 パス目の行へ数える。1 パス目で描いた cluster は、次のフレームのために見え方だけを更新する。
 // 次のフレームの 1 パス目は「今フレーム見えていた cluster」を遮蔽判定なしで描くので、見え方は描いた後の HZB で決める。
 [numthreads(64,1,1)]
 void SelectDeferred(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
 {
-    uint clusterIndex=(groupId.y*65535u+groupId.x)*64u+lane;
+    uint clusterIndex=ClusterFromGroup(groupId,lane);
     if(clusterIndex >= _VGClusterCount) { return; }
-    uint output=_VGClusterOutput[clusterIndex];
-    if(output == VG_CLUSTER_NONE) { _VGClusterVisible[clusterIndex]=0; return; }
+    uint slot=groupId.z;
+    uint flags=LoadInstance(slot);
+    if((flags & VG_FLAG_ACTIVE) == 0 || (flags & VG_FLAG_OCCLUSION) == 0) { return; }
+    uint clusterSlot=slot*_VGClusterCount+clusterIndex;
+    uint output=_VGClusterOutput[clusterSlot];
+    if(output == VG_CLUSTER_NONE) { _VGClusterVisible[clusterSlot]=0; return; }
     VGCluster cluster=_VGClusters[clusterIndex];
     float3 center=mul(_VGObjectToWorld,float4(cluster.BoundsCenter,1)).xyz;
     float radius=cluster.BoundsRadius*_VGMaximumScale;
     bool occluded=Occluded(center,radius);
     if(output != VG_CLUSTER_DEFERRED)
     {
-        _VGClusterVisible[clusterIndex]=occluded ? 0u : 1u;
+        _VGClusterVisible[clusterSlot]=occluded ? 0u : 1u;
         return;
     }
-    if(occluded) { InterlockedAdd(_VGCullingStatistics[2],1); _VGClusterVisible[clusterIndex]=0; return; }
-    InterlockedAdd(_VGCullingStatistics[3],1);
-    uint row=(_VGMaterialCount+cluster.MaterialSlot)*16;
-    uint offset;
-    _VGArguments.InterlockedAdd(row,cluster.IndexCount,offset);
-    _VGClusterOutputB[clusterIndex]=_VGArguments.Load(row+8)+offset;
-    _VGClusterVisible[clusterIndex]=1;
+    if(occluded) { InterlockedAdd(_VGCullingStatistics[slot*4+2],1); _VGClusterVisible[clusterSlot]=0; return; }
+    InterlockedAdd(_VGCullingStatistics[slot*4+3],1);
+    _VGArguments.InterlockedAdd((_VGRowCount+slot*_VGMaterialCount+cluster.MaterialSlot)*16,cluster.IndexCount);
+    _VGClusterOutputB[clusterSlot]=VG_CLUSTER_MARKED;
+    _VGClusterVisible[clusterSlot]=1;
 }

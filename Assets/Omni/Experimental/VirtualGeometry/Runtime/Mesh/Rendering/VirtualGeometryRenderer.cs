@@ -46,9 +46,8 @@ namespace VirtualizedGeometry{
         public void RetryStreamingFailures(){this.gpuPage?.StreamingController?.RetryFailures();}
         private VirtualGeometryGpuPage gpuPage;
         private VirtualGeometryReferenceCache<VirtualGeometryGpuPage>.Lease resourceLease;
-        private readonly Dictionary<Camera,VirtualGeometrySelectionState> cameraSelections=new Dictionary<Camera,VirtualGeometrySelectionState>();
-        private VirtualGeometrySelectionState lastSelection;
-        private readonly Dictionary<Camera,VirtualGeometrySelectionState> shadowSelections=new Dictionary<Camera,VirtualGeometrySelectionState>();
+        /// <summary>直近に描いた camera の batch(page × camera で、同じ page を描く instance が共有する)。診断の読み戻しで slot を引く。</summary>
+        internal VirtualGeometrySelectionBatch LastBatch;
         public string SharedResourceKey=>this.meshAsset==null?string.Empty:VirtualGeometryGpuResourceCache.Key(this.meshAsset,this.streamingMode,this.streamingSettings);
         public static int SharedResourceCount=>VirtualGeometryGpuResourceCache.Count;
         public long DiagnosticMetadataAllocatedBytes=>this.gpuPage?.MetadataAllocatedBytes??0;
@@ -56,8 +55,11 @@ namespace VirtualizedGeometry{
         public VirtualGeometryInstanceMetrics ReadMetricsForDiagnostics(Camera camera=null){
             var result=new VirtualGeometryInstanceMetrics{GeometryKey=this.meshAsset?.ContentHash,ResourceKey=this.SharedResourceKey,InputTriangles=this.meshAsset?.InputTriangleCount??0,UniqueTriangles=this.meshAsset?.LeafTriangleCount??0,
                 GpuGeometryBytes=this.DiagnosticGeometryAllocatedBytes,GpuMetadataBytes=this.DiagnosticMetadataAllocatedBytes,GpuSelectionBytes=this.DiagnosticSelectionAllocatedBytes,CpuCacheBytes=this.StreamingStatistics?.CpuBytes??0};
-            var state=camera==null?this.lastSelection:(this.cameraSelections.TryGetValue(camera,out var selected)?selected:null);
-            if(state!=null&&!this.IsFallbackVisible){var snapshot=state.Readback();result.SelectedClusters=snapshot.CullingStatistics[0];result.VisibleClusters=snapshot.CullingStatistics[3];for(int i=0;i<snapshot.Arguments.Length;i+=4){result.DrawnTriangles+=snapshot.Arguments[i]/3;if(snapshot.Arguments[i]>0){result.DrawCalls++;}}}
+            VirtualGeometrySelectionBatch batch=camera==null?this.LastBatch:this.gpuPage?.FindBatch(camera,false);
+            if(batch!=null&&!batch.Disposed&&batch.TryGetSlot(this,out int slot)&&!this.IsFallbackVisible){
+                var snapshot=batch.Readback(slot,false);result.SelectedClusters=snapshot.CullingStatistics[0];result.VisibleClusters=snapshot.CullingStatistics[3];
+                for(int i=0;i<snapshot.Arguments.Length;i+=4){result.DrawnTriangles+=snapshot.Arguments[i]/3;if(snapshot.Arguments[i]>0){result.DrawCalls++;}}
+            }
             else if(!this.IsFallbackVisible&&this.gpuPage?.ArgumentsBuffer!=null){
                 var arguments=new uint[this.gpuPage.ArgumentsBuffer.count];this.gpuPage.ArgumentsBuffer.GetData(arguments);
                 result.SelectedClusters=(uint)this.gpuPage.ClusterBuffer.count;result.VisibleClusters=result.SelectedClusters;
@@ -66,21 +68,7 @@ namespace VirtualizedGeometry{
             else if(this.IsFallbackVisible&&this.meshAsset!=null){result.DrawnTriangles=this.meshAsset.ProxyTriangleCount;result.DrawCalls=this.meshAsset.MaterialCount;}
             return result;
         }
-        public long DiagnosticSelectionAllocatedBytes{get{long bytes=0;foreach(var state in this.cameraSelections.Values){bytes+=state.Bytes;}return bytes;}}
-        internal VirtualGeometrySelectionState GetSelection(Camera camera){
-            Camera key=camera;
-            if(!this.cameraSelections.TryGetValue(key,out var state)){
-                state=new VirtualGeometrySelectionState(this.gpuPage,camera);this.cameraSelections.Add(key,state);
-            }
-            state.SetDebug(this.debugView>=VirtualGeometryDebugView.Clusters&&this.debugView<=VirtualGeometryDebugView.ResidentPages);this.lastSelection=state;return state;
-        }
-        /// <summary>主光源の影を描くための選択状態。camera ごとに 1 つで、cascade は順に同じ状態を使い回す。</summary>
-        internal VirtualGeometrySelectionState GetShadowSelection(Camera camera){
-            if(!this.shadowSelections.TryGetValue(camera,out var state)){
-                state=new VirtualGeometrySelectionState(this.gpuPage,camera);this.shadowSelections.Add(camera,state);
-            }
-            return state;
-        }
+        public long DiagnosticSelectionAllocatedBytes=>this.gpuPage?.BatchBytes??0;
         private string lastError;
         private bool reloadPending;
 
@@ -116,29 +104,40 @@ namespace VirtualizedGeometry{
 
         /// <summary>主光源の影の選択状態を同期読み戻しする(診断用。最後に描いた cascade の結果)。</summary>
         public VirtualGeometryGpuSelectionSnapshot ReadbackShadowSelectionForDiagnostics(Camera camera){
-            if(camera==null||!this.shadowSelections.TryGetValue(camera,out var state)){return null;}
-            return state.Readback();
+            VirtualGeometrySelectionBatch batch=camera==null?null:this.gpuPage?.FindBatch(camera,true);
+            if(batch==null||!batch.TryGetSlot(this,out int slot)){return null;}
+            return batch.Readback(slot);
         }
 
         public VirtualGeometryGpuSelectionSnapshot ReadbackSelectionForDiagnostics(){
             if(this.gpuPage==null){throw new InvalidOperationException("Virtual Geometry page is not loaded.");}
-            if(this.lastSelection==null){throw new InvalidOperationException("No camera has selected this instance yet.");}
-            return this.lastSelection.Readback();
+            if(this.LastBatch==null||!this.LastBatch.TryGetSlot(this,out int slot)){throw new InvalidOperationException("No camera has selected this instance yet.");}
+            return this.LastBatch.Readback(slot);
         }
 
         public VirtualGeometryGpuSelectionSnapshot ReadbackSelectionForDiagnostics(Camera camera){
-            if(!this.cameraSelections.TryGetValue(camera,out var state)){throw new InvalidOperationException("This camera has no selection state.");}
-            return state.Readback();
-        }
-        /// <summary>Monitor用。cameraの直近選択を非同期readbackする。未描画ならfalse。</summary>
-        internal bool RequestSelectionReadback(Camera camera,Action<VirtualGeometryGpuSelectionSnapshot> completed){
-            if(camera==null||!this.cameraSelections.TryGetValue(camera,out var state)){return false;}
-            return state.RequestReadback(completed);
+            VirtualGeometrySelectionBatch batch=this.gpuPage?.FindBatch(camera,false);
+            if(batch==null||!batch.TryGetSlot(this,out int slot)){throw new InvalidOperationException("This camera has no selection state.");}
+            return batch.Readback(slot);
         }
         /// <summary>node indexごとの階層Level。0が最詳細leaf。</summary>
         internal uint[] NodeLevels=>this.gpuPage?.NodeLevels;
-        public Vector4[] ReadDebugVerticesForDiagnostics(Camera camera){if(!this.cameraSelections.TryGetValue(camera,out var state)){throw new InvalidOperationException("Camera has not rendered.");}var values=new Vector4[state.DebugBuffer.count];state.DebugBuffer.GetData(values);return values;}
-        public int DiagnosticCameraStateCount=>this.cameraSelections.Count;
+        public Vector4[] ReadDebugVerticesForDiagnostics(Camera camera){VirtualGeometrySelectionBatch batch=this.gpuPage?.FindBatch(camera,false);if(batch==null){throw new InvalidOperationException("Camera has not rendered.");}var values=new Vector4[batch.DebugBuffer.count];batch.DebugBuffer.GetData(values);return values;}
+        /// <summary>この camera の batch の中の slot(診断用)。無ければ -1。</summary>
+        public int DiagnosticSlot(Camera camera){VirtualGeometrySelectionBatch batch=this.gpuPage?.FindBatch(camera,false);return batch!=null&&batch.TryGetSlot(this,out int slot)?slot:-1;}
+        /// <summary>この page を camera で描く全 instance の、描いた三角形の合計と、描いた instance の数(診断用。1 回の読み戻し)。</summary>
+        public void DiagnosticBatchTotals(Camera camera,out int drawnInstances,out long drawnTriangles){
+            drawnInstances=0;drawnTriangles=0;
+            VirtualGeometrySelectionBatch batch=this.gpuPage?.FindBatch(camera,false);if(batch==null){return;}
+            batch.ReadbackTotals(out uint[] arguments,out uint[] _);
+            int materials=this.gpuPage.MaterialCount;int rows=batch.RowCount;
+            for(int slot=0;slot<batch.Capacity;slot++){
+                long count=0;
+                for(int m=0;m<materials;m++){count+=arguments[(slot*materials+m)*4]+arguments[(rows+slot*materials+m)*4];}
+                if(count>0){drawnInstances++;drawnTriangles+=count/3;}
+            }
+        }
+        public int DiagnosticCameraStateCount=>this.gpuPage?.MainBatchCount??0;
         public bool SharesStreamingResourceWith(VirtualGeometryRenderer other)=>other!=null&&this.gpuPage!=null&&ReferenceEquals(this.gpuPage,other.gpuPage);
 
         private static readonly Unity.Profiling.ProfilerMarker TryGetPageMarker=new Unity.Profiling.ProfilerMarker("VG.TryGetGpuPage");
@@ -168,8 +167,7 @@ namespace VirtualizedGeometry{
         private void UpdateCore(){
             if(this.reloadPending){this.ApplySerializedChanges();}
             this.gpuPage?.TickStreaming(Time.frameCount);
-            List<Camera> expired=null;foreach(var pair in this.cameraSelections){if(pair.Key==null){expired??=new List<Camera>();expired.Add(pair.Key);}}
-            if(expired!=null){foreach(Camera camera in expired){var state=this.cameraSelections[camera];if(ReferenceEquals(this.lastSelection,state)){this.lastSelection=null;}state.Dispose();this.cameraSelections.Remove(camera);}}
+            this.gpuPage?.PruneBatches();
             List<Camera> expiredDecisions=null;foreach(var pair in this.cameraDecisions){if(pair.Key==null){expiredDecisions??=new List<Camera>();expiredDecisions.Add(pair.Key);}}
             if(expiredDecisions!=null){foreach(Camera camera in expiredDecisions){this.cameraDecisions.Remove(camera);}}
             this.ReleaseDestroyedPlacementCameras();
@@ -230,8 +228,7 @@ namespace VirtualizedGeometry{
         }
 
         private void Release(){
-            foreach(var state in this.cameraSelections.Values){state.Dispose();}this.cameraSelections.Clear();this.lastSelection=null;
-            foreach(var state in this.shadowSelections.Values){state.Dispose();}this.shadowSelections.Clear();
+            this.gpuPage?.ReleaseInstance(this);this.LastBatch=null;
             this.placementProperties.Clear();
             this.resourceLease?.Dispose();this.resourceLease=null;this.gpuPage=null;
         }
@@ -270,14 +267,12 @@ namespace VirtualizedGeometry{
         public int[] LevelStarts{get;private set;}
         public GraphicsBuffer MaterialRangeBuffer{get;private set;}
         public GraphicsBuffer PageResidencyBuffer{get;private set;}
-        public GraphicsBuffer VisibleIndexBuffer{get;private set;}
-        public GraphicsBuffer RefinementStateBuffer{get;private set;}
-        public GraphicsBuffer SelectionFlagsBuffer{get;private set;}
+        /// <summary>階層を持たない page の、固定の描画引数(階層を持つ page の引数は batch が持つ)。</summary>
         public GraphicsBuffer ArgumentsBuffer{get;private set;}
-        public GraphicsBuffer CullingStatisticsBuffer{get;private set;}
         public int MaterialCount{get;private set;}
         public int NodeCount{get;private set;}
         public int PageCount{get;private set;}
+        /// <summary>全 leaf の index の数(1 instance が全部細かく描かれたときの可視 index の数)。</summary>
         public int VisibleIndexCapacity{get;private set;}
         public uint[] NodeLevels{get;private set;}
         public bool HasHierarchy=>this.NodeCount>0;
@@ -401,14 +396,32 @@ namespace VirtualizedGeometry{
             return arguments;
         }
 
-        public VirtualGeometryGpuSelectionSnapshot ReadbackSelection(){
-            if(!this.HasHierarchy){throw new InvalidOperationException("This page has no GPU hierarchy selection state.");}
-            uint[] flags=new uint[this.NodeCount];
-            uint[] arguments=new uint[Mathf.Max(1,this.MaterialCount*4)];
-            uint[] visible=new uint[Mathf.Max(1,this.VisibleIndexCapacity)];
-            this.SelectionFlagsBuffer.GetData(flags);this.ArgumentsBuffer.GetData(arguments);this.VisibleIndexBuffer.GetData(visible);
-            uint[] statistics=new uint[4];this.CullingStatisticsBuffer.GetData(statistics);
-            return new VirtualGeometryGpuSelectionSnapshot(flags,arguments,visible,statistics);
+        // page × camera(主画面か影か)ごとの選択の状態。同じ page を同じ camera から描く instance は同じ batch を共有する。
+        private readonly List<VirtualGeometrySelectionBatch> batches=new List<VirtualGeometrySelectionBatch>();
+        public VirtualGeometrySelectionBatch FindBatch(Camera camera,bool shadow){
+            for(int i=0;i<this.batches.Count;i++){
+                VirtualGeometrySelectionBatch batch=this.batches[i];
+                if(batch.Shadow==shadow&&ReferenceEquals(batch.Camera,camera)){return batch;}
+            }
+            return null;
+        }
+        public VirtualGeometrySelectionBatch GetBatch(Camera camera,bool shadow){
+            VirtualGeometrySelectionBatch batch=this.FindBatch(camera,shadow);
+            if(batch!=null){return batch;}
+            batch=new VirtualGeometrySelectionBatch(this,camera,shadow);this.batches.Add(batch);
+            return batch;
+        }
+        public int MainBatchCount{get{int count=0;foreach(var batch in this.batches){if(!batch.Shadow){count++;}}return count;}}
+        public long BatchBytes{get{long bytes=0;foreach(var batch in this.batches){bytes+=batch.Bytes;}return bytes;}}
+        /// <summary>破棄された camera の batch を捨てる。</summary>
+        public void PruneBatches(){
+            for(int i=this.batches.Count-1;i>=0;i--){
+                if(this.batches[i].Camera==null){this.batches[i].Dispose();this.batches.RemoveAt(i);}
+            }
+        }
+        /// <summary>instance が外れたとき、その slot を空ける。</summary>
+        public void ReleaseInstance(VirtualGeometryRenderer instance){
+            foreach(var batch in this.batches){batch.ReleaseInstance(instance);}
         }
 
         public void Dispose(){
@@ -419,11 +432,8 @@ namespace VirtualizedGeometry{
             this.NodeBuffer?.Dispose();this.NodeBuffer=null;this.GroupLinkBuffer?.Dispose();this.GroupLinkBuffer=null;this.LevelNodeBuffer?.Dispose();this.LevelNodeBuffer=null;
             this.MaterialRangeBuffer?.Dispose();this.MaterialRangeBuffer=null;
             this.PageResidencyBuffer?.Dispose();this.PageResidencyBuffer=null;
-            this.VisibleIndexBuffer?.Dispose();this.VisibleIndexBuffer=null;
-            this.RefinementStateBuffer?.Dispose();this.RefinementStateBuffer=null;
-            this.SelectionFlagsBuffer?.Dispose();this.SelectionFlagsBuffer=null;
+            foreach(var batch in this.batches){batch.Dispose();}this.batches.Clear();
             this.ArgumentsBuffer?.Dispose();this.ArgumentsBuffer=null;
-            this.CullingStatisticsBuffer?.Dispose();this.CullingStatisticsBuffer=null;
         }
     }
 }

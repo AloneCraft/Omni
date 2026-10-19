@@ -10,10 +10,18 @@ float4 _VGHzbSize;
 int _VGReversedZ;
 float _VGDepthBias;
 float _VGTextureYSign;
+// VG_INSTANCED_VIEW を定義した利用者(VirtualGeometrySelect.compute)は、instance ごとに変わる視点の値を static の変数にして、thread ごとに入れる。
+#ifdef VG_INSTANCED_VIEW
+static float4x4 _VGViewProjection;
+static float4 _VGFrustumPlanes[6];
+static float3 _VGCameraPosition;
+static float _VGNearPlane;
+#else
 float4x4 _VGViewProjection;
 float4 _VGFrustumPlanes[6];
 float3 _VGCameraPosition;
 float _VGNearPlane;
+#endif
 
 float Farthest(float a,float b)
 {
