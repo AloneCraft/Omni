@@ -38,6 +38,9 @@ namespace VirtualGeometry.Omni{
 
         public bool UsesProperties=>true;
 
+        /// <summary>最後の frame の、視錐台での絞り込み（cull）の状態（診断用）。CanUseConeCulling が false だと、側面の平面を使わず全面を通す（fail-open）。</summary>
+        public string LastCullState{get;private set;}
+
         private void OnEnable(){
             // Omni の Renderer が無い Scene View でも、Radial の camera packet と描画を有効にさせる。
             this.externalDraw=ExternalDrawPaths.Register(RequireSceneViewContent);
@@ -70,6 +73,7 @@ namespace VirtualGeometry.Omni{
                 !LogicalMatrix3x3.TryMultiplyVector(in inverse,in eyeFromPlanet,out LogicalVector3 eyeLocal)){
                 return this.Fail("カメラの惑星ローカル位置を求められない。");
             }
+            this.LastCullState="cone="+this.snapshot.CanUseConeCulling+" usable="+this.snapshot.IsCullingDataUsable+" radial="+this.snapshot.IsRadialActive+" eyeAtWarpCenter="+this.snapshot.IsEyeAtWarpCenter+" near="+near.ToString("R",System.Globalization.CultureInfo.InvariantCulture);
             this.planetProxy=planet.localToWorldMatrix;
             Matrix4x4 viewProjection=OmniRadialCull.BuildPlanes(in this.snapshot,near,this.planes);
             float scale=Mathf.Max(this.basis.GetColumn(0).magnitude,Mathf.Max(this.basis.GetColumn(1).magnitude,this.basis.GetColumn(2).magnitude));
