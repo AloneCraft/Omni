@@ -52,6 +52,7 @@ namespace VirtualGeometry.Omni.Editor{
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-grid[0-9]+$",string.Empty);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-pool[0-9]+$",string.Empty);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-fan[0-9]+$",string.Empty);
+            if(rest.EndsWith("-burn",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-burn".Length);}
             if(rest.EndsWith("-swresolve",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-swresolve".Length);}
             if(rest.EndsWith("-swraster",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-swraster".Length);}
             if(rest.EndsWith("-video",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-video".Length);}
@@ -383,12 +384,17 @@ namespace VirtualGeometry.Omni.Editor{
                 var cpuMarkerMs=new List<double>[CpuMarkers.Length];
                 for(int i=0;i<cpuMarkerMs.Length;i++){cpuMarkerMs[i]=new List<double>(MeasureFrames);}
                 var hzbMs=new List<double>(MeasureFrames);var selectMs=new List<double>(MeasureFrames);var drawMs=new List<double>(MeasureFrames);
+                // "-burn": 毎フレーム GPU に一定の負荷(GpuBurn.compute)を掛け、動作周波数が低い状態へ落ちて pass の時間が 2〜9 倍揺れるのを防ぐ。
+                // pass の時間は pass ごとの timestamp なので burn は含まない(gpuFrameMs は含むので、burn のときは使わない)。
+                ComputeShader burnShader=name.Contains("-burn")?UnityEditor.AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Development/VirtualGeometry/Editor/GpuBurn.compute"):null;
+                GraphicsBuffer burnBuffer=burnShader!=null?new GraphicsBuffer(GraphicsBuffer.Target.Structured,1024,4):null;
                 var swMs=new List<double>(MeasureFrames);
                 var hzb2Ms=new List<double>(MeasureFrames);var select2Ms=new List<double>(MeasureFrames);var draw2Ms=new List<double>(MeasureFrames);
                 var timings=new FrameTiming[1];
                 int frames=0;
                 while(frames<MeasureFrames){
                     yield return null;
+                    if(burnShader!=null){burnShader.SetBuffer(0,"_BurnOut",burnBuffer);burnShader.SetInt("_BurnIterations",4000);burnShader.Dispatch(0,4096,1,1);}
                     frameMs.Add(Time.unscaledDeltaTime*1000.0);
                     FrameTimingManager.CaptureFrameTimings();
                     if(FrameTimingManager.GetLatestTimings(1,timings)>0){
@@ -405,6 +411,7 @@ namespace VirtualGeometry.Omni.Editor{
                     AddFinite(hzb2Ms,VirtualGeometryDiagnostics.HzbDeferredGpuMilliseconds);AddFinite(select2Ms,VirtualGeometryDiagnostics.SelectDeferredGpuMilliseconds);AddFinite(draw2Ms,VirtualGeometryDiagnostics.DrawDeferredGpuMilliseconds);
                     frames++;
                 }
+                burnBuffer?.Dispose();
                 if(VirtualGeometryDiagnostics.SoftwareRasterEnabled){
                     // 読み戻しが届くまで数 frame 待つ。覆った画素を白にした画像を残し、ソフトウェアラスタの結果が物体の形になっているかを見る。
                     for(int wait=0;wait<4;wait++){yield return null;}

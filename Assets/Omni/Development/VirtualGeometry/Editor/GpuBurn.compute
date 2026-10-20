@@ -1,0 +1,17 @@
+#pragma kernel Burn
+#pragma target 5.0
+
+// 計測台専用(-burn): 毎フレーム GPU に一定の負荷を掛け、動作周波数が低い状態へ落ちて計測が揺れるのを防ぐ。
+RWStructuredBuffer<float> _BurnOut;
+uint _BurnIterations;
+
+[numthreads(256,1,1)]
+void Burn(uint3 id:SV_DispatchThreadID)
+{
+    float x=id.x*0.001;
+    for(uint i=0;i<_BurnIterations;i++)
+    {
+        x=sin(x*1.0001+0.5);
+    }
+    _BurnOut[id.x&1023u]=x;
+}
