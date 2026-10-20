@@ -263,6 +263,10 @@ namespace VirtualizedGeometry.Editor{
         // group は「入力 cluster を束ねて、外周を固定して簡略化し、出力 cluster を作る」単位で、段ごとに束ね直す(隣り合うclusterを、頂点の共有が多い順に)。
         // 前の段の外周が次の段では group の内側になり、簡略化できる(束ね方が同じだと外周が最後まで固定されて粗い段でも三角形が減らない)。
         // 出力 cluster は次の段で別々の group に入るので、group の関係は DAG になる。
+        // 段の出力の三角形数が入力のこの割合(%)を超えたら、そこで段を打ち切る(残りは簡略化せず、1 つの root の group にする)。
+        // 計測の比較用に変えられる(100 なら打ち切らない = 従来の動作)。既定は 92。
+        public static int MinimumLevelReductionPercent=92;
+
         private static uint BuildHierarchyForMaterial(int material,List<int> leaves,VirtualGeometryBuildSettings settings,VirtualGeometryPackedVertex[] vertices,
             Bounds meshBounds,HashSet<Vector3> materialSeams,List<uint> indices,List<VirtualGeometryCluster> clusters,List<VirtualGeometryHierarchyNode> nodes,List<uint> links,
             ref int nonProgressCount,ref int stalledChainCount,out int highestLevel){
@@ -286,6 +290,8 @@ namespace VirtualizedGeometry.Editor{
                 });
                 List<int> next=new List<int>();
                 bool anyProgress=false;
+                long trianglesIn=0,trianglesOut=0;
+                foreach(int c in inputPlay){trianglesIn+=clusters[c].IndexCount/3;}
                 for(int group=0;group<groups.Count;group++){
                     SimplifiedGroup result=results[group];
                     if(result.NoProgress){nonProgressCount++;}else{anyProgress=true;}
@@ -293,8 +299,11 @@ namespace VirtualizedGeometry.Editor{
                     VirtualGeometryHierarchyNode created=nodes[nodeIndex];
                     for(uint c=0;c<created.ClusterCount;c++){next.Add(checked((int)(created.FirstCluster+c)));}
                 }
-                if(!anyProgress){
-                    // どの group も簡略化できなかった(これ以上粗くならない)。残りの cluster を束ねる最後の group を、簡略化せずに作って root にする。
+                foreach(int c in next){trianglesOut+=clusters[c].IndexCount/3;}
+                // 1 段の削減が小さい(出力が入力の 92% を超える)段は、これ以上積んでも粗くならない。外周が固定されたまま、わずかに減るだけの段を続けると、
+                // 選択の段ごとの dispatch が無駄に増える(300 万三角形で 23 段のうち、段 14 以降は 3562 から 2976 まで 9 段かけて 16% しか減らなかった)。
+                if(!anyProgress||trianglesOut*100>trianglesIn*MinimumLevelReductionPercent){
+                    // どの group も簡略化できなかった、または削減が小さい(これ以上粗くならない)。残りの cluster を束ねる最後の group を、簡略化せずに作って root にする。
                     stalledChainCount++;
                     var all=new int[next.Count];
                     for(int i=0;i<all.Length;i++){all[i]=next[i];}

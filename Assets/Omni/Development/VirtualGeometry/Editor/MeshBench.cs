@@ -50,6 +50,7 @@ namespace VirtualGeometry.Omni.Editor{
             if(!request.StartsWith("mesh-bench-",StringComparison.Ordinal)){return false;}
             string rest=request.Substring("mesh-bench-".Length);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-grid[0-9]+$",string.Empty);
+            if(rest.EndsWith("-alllevels",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-alllevels".Length);}
             if(rest.EndsWith("-notop",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-notop".Length);}
             if(rest.EndsWith("-wall",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-wall".Length);}
             if(rest.EndsWith("-noocc",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-noocc".Length);}
@@ -193,6 +194,8 @@ namespace VirtualGeometry.Omni.Editor{
             Line("MODE",baseline?"baseline (MeshRenderer)":"virtual geometry (built mesh)");
             Line("TARGET_TRIANGLES",targetTriangles.ToString(CultureInfo.InvariantCulture));
 
+            // "-alllevels": 削減が小さい段で打ち切らない(従来の変換との比較用)。
+            VirtualGeometryBuilder.MinimumLevelReductionPercent=name.Contains("-alllevels")?100:92;
             Mesh mesh=MeshBenchGeometry.Create(targetTriangles,1,name.Contains("-smooth"));
             int triangles=MeshBenchGeometry.TriangleCount(mesh);
             Line("MESH_TRIANGLES",triangles.ToString(CultureInfo.InvariantCulture));
