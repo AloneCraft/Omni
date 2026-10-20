@@ -90,7 +90,7 @@ namespace VirtualizedGeometry{
     /// cluster の cull を行う空間。world とは限らない(Omni の対数描画では、カメラ相対の物理空間)。
     /// カメラの位置・視錐台の6平面・HZB 用の ViewProjection はすべてこの空間で表す。
     /// </summary>
-    public readonly struct VirtualGeometryClusterCullSpace{
+    public readonly struct VirtualGeometryCullSpace{
         public readonly Vector3 CameraPosition;
         public readonly Plane[] Planes;
         public readonly Matrix4x4 ViewProjection;
@@ -98,7 +98,7 @@ namespace VirtualizedGeometry{
         /// <summary>HZB の遮蔽判定を使ってよいか。深度が ViewProjection と同じ写像でないとき(対数描画など)は false。</summary>
         public readonly bool OcclusionAllowed;
 
-        public VirtualGeometryClusterCullSpace(Vector3 cameraPosition,Plane[] planes,Matrix4x4 viewProjection,float nearPlane,bool occlusionAllowed){
+        public VirtualGeometryCullSpace(Vector3 cameraPosition,Plane[] planes,Matrix4x4 viewProjection,float nearPlane,bool occlusionAllowed){
             if(planes==null||planes.Length!=6){throw new ArgumentException("Six planes are required.",nameof(planes));}
             this.CameraPosition=cameraPosition;this.Planes=planes;this.ViewProjection=viewProjection;this.NearPlane=nearPlane;this.OcclusionAllowed=occlusionAllowed;
         }

@@ -22,9 +22,9 @@ namespace VirtualizedGeometry{
         /// <summary>物体の局所から cull 空間への行列(LOD の画面上の誤差、視錐台と HZB の判定に使う)。</summary>
         public readonly Matrix4x4 ObjectToCull;
         /// <summary>cull を行う空間(camera の位置、視錐台、near、HZB を使ってよいか)。</summary>
-        public readonly VirtualGeometryClusterCullSpace CullSpace;
+        public readonly VirtualGeometryCullSpace CullSpace;
 
-        public VirtualGeometryInstancePose(Matrix4x4 objectToWorld,Matrix4x4 objectToCull,VirtualGeometryClusterCullSpace cullSpace){
+        public VirtualGeometryInstancePose(Matrix4x4 objectToWorld,Matrix4x4 objectToCull,VirtualGeometryCullSpace cullSpace){
             this.ObjectToWorld=objectToWorld;this.ObjectToCull=objectToCull;this.CullSpace=cullSpace;
         }
     }

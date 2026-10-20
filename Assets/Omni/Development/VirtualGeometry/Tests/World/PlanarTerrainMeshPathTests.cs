@@ -8,7 +8,7 @@ using VirtualizedGeometry;
 namespace VirtualGeometry.Omni.Tests{
     /// <summary>
     /// 平面の地形をメッシュ版 VG で描く形(<see cref="PlanarGridPage"/> の共有の単位格子と、Cell ごとの instance を渡す <see cref="PlanarTerrainSource"/>)の契約。
-    /// 単位格子 × Cell の大きさが、従来の Cell の頂点(<see cref="PlanarCellMeshBuilder"/>、三角形の並びは <see cref="VirtualGeometryGridLayout"/>)と同じ形になること、
+    /// 単位格子の三角形が従来の配置(<see cref="VirtualGeometryGridLayout"/>)と同じであること、
     /// 階層が簡略化せずにどの距離でも全三角形を 1 回ずつ描くこと、選んだ Cell が重ならず倍率が Cell の大きさと一致することを検証する。
     /// </summary>
     public sealed class PlanarTerrainMeshPathTests{
@@ -62,22 +62,6 @@ namespace VirtualGeometry.Omni.Tests{
             if(b<a&&b<c){return b+","+c+","+a;}
             if(c<a&&c<b){return c+","+a+","+b;}
             return a+","+b+","+c;
-        }
-
-        [Test]
-        public void Page_ScaledByTheCellSizeEqualsTheOldCellVertices(){
-            VirtualGeometryPage page=PlanarGridPage.Create();
-            var builder=new PlanarCellMeshBuilder(Quads);
-            var old=new VirtualGeometryPackedVertex[builder.SlotVertexCount];
-            const float quad=256f;float skirt=2f*quad;
-            Assert.That(builder.Build(null,0.0,0.0,quad,skirt,new Vector4(0,0,1,0),old,0,out Vector4 _),Is.True);
-            var scale=new Vector3(Quads*quad,skirt,Quads*quad);
-            Assert.That(old.Length,Is.EqualTo(page.Vertices.Length));
-            for(int i=0;i<old.Length;i++){
-                Vector3 position=Vector3.Scale(page.Vertices[i].Position,scale);
-                Assert.That(position,Is.EqualTo(old[i].Position),"position "+i);
-                Assert.That(page.Vertices[i].Normal,Is.EqualTo(old[i].Normal),"normal "+i);
-            }
         }
 
         [Test]

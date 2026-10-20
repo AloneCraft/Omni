@@ -2,7 +2,7 @@
 #pragma kernel Downsample
 #pragma target 5.0
 
-// cameraの現frameの深度から、遮蔽判定(VirtualGeometryClusterCull.compute の HZB 判定)に使うHZBを作る。
+// cameraの現frameの深度から、遮蔽判定(VirtualGeometrySelect.compute の HZB 判定)に使うHZBを作る。
 // CopyDepth: 深度を2の冪の大きさのmip 0へ写す(画面の外は最も手前にする。最遠を取る縮小で余白が残らないように)。Downsample: 2x2の最遠深度でmipを縮める。
 
 Texture2D<float> _VGDepthSource;

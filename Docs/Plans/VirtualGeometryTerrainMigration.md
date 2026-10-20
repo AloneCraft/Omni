@@ -3,7 +3,7 @@
 ## 目的と範囲
 
 - 目的: 実行時に Cell を作って描く旧経路（`VirtualGeometryClusterSource` 系）を、ビルド済みメッシュの経路（`VirtualGeometryRenderer` 系。DAG の選択、バッチ、2 パス遮蔽、影、頂点圧縮）へ寄せ、**描画の経路を 1 つにする**。旧経路と、それに乗る旧コンポーネントを廃止する。
-- 廃止の対象: `PlanarTerrainSource`、`PlanetHeightTerrainSource`、`PlanetLayerSource`、`VirtualGeometryClusterSource`（`Runtime/Rendering/VirtualGeometryClusterSource.cs`、`ClusterTypes.cs`、`ClusterShaders.cs`）、`OmniPlanetPlacement`（と `IPlanetPlacement`）、`VirtualGeometryClusterCull.compute`。
+- 廃止の対象: `PlanarTerrainSource`、`PlanetHeightTerrainSource`、`PlanetLayerSource`、`VirtualGeometryClusterSource`（`Runtime/Rendering/VirtualGeometryClusterSource.cs`、`ClusterTypes.cs`、`ClusterShaders.cs`）、`OmniPlanetPlacement`（と `IPlanetPlacement`）、`VirtualGeometryClusterCull.compute`。(結果: 地形のコンポーネントは provider として残し、旧経路の描画と `VirtualGeometryClusterCull.compute` だけを削除した。`VirtualGeometryClusterSource` は頂点 pool と生成の基底として残る。)
 - 今回の範囲: **設計と、平面だけの移植（S1）**。球、高さのある地形、GPU 側の Cell の選択（案 3）は後続。共有 page pool は別件（R2 の残り）。
 - 守るもの（不変条件）:
   1. Logical（Q95.96）が座標の正本。Cell の原点は Logical で求め、頂点は Cell の原点からの相対位置（float）。巨大な絶対座標を早く float にしない。
@@ -39,7 +39,7 @@
 ## 案（段階的に進める）
 
 - **案 1（S1、平面）**: 平面は高さ 0 なので、どの Cell も頂点の形が同じで、階層ごとに**拡大率（1 quad の長さ）と原点だけ違う**。→ 共有の「格子の asset」（65×65 + skirt、cluster 8×8 quad）を 1 つ、Editor で変換して作り、各 Cell を、その asset の **instance**（拡大率つき）として描く。**LOD の選択（どの Cell を描くか）は CPU の四分木のまま**。描画・cull・影・遮蔽は新経路に移る。
-- **案 2（S2、高さのある平面・球）**: Cell ごとに頂点が違う。→ 動的 page（pool の slot）。頂点の生成は CPU のまま（既存の `PlanarCellMeshBuilder`、`PlanetCellMeshBuilder`）。選択はまだ CPU の四分木。
+- **案 2（S2、高さのある平面・球）**: Cell ごとに頂点が違う。→ 動的 page（pool の slot）。頂点の生成は CPU のまま（`PlanetCellMeshBuilder`）。選択はまだ CPU の四分木。
 - **案 3（S3、最終形）**: 四分木の選択も GPU（独立判定 + ヒステリシス）へ。CPU は「どの Cell を生成するか」（要求）だけ持つ。Cell の `ready` は、既に新経路にある常駐の仕組みで求まる。
 
 推奨: **案 1 → 案 2 → 案 3 の順**。各段で、精度の受入と性能（旧経路との比較）を取り、旧経路を残したまま切替え（`-useLegacyTerrain` 相当の切替）で比べる。
@@ -84,11 +84,11 @@
 - 選ぶ Cell の上限は従来どおり `poolCapacity × 0.2`。pool は無くなったので、slot の退避と生成待ちは無い（`PendingGeneration` は常に 0）。
 - 旧経路との切替（`-useLegacyTerrain`）は作らなかった。旧経路の値は、移植前の同じ受入の結果（同じ Scene）と比べた。
 
-検証: EditMode 195/195（新規 8: 単位格子の構造、旧 `VirtualGeometryGridLayout` と同じ三角形、旧 `PlanarCellMeshBuilder` の頂点と一致、cluster の球、どの距離でも全三角形を 1 回ずつ描く、共有 page、Cell の instance の倍率・重ならない・使い回し）。Editor の `precision-check:plane` は PASSED で、`boundary_mm` が旧経路と**小数 6 桁まで同じ**（Right_embed10 −0.015336、30 −0.031618、100 −0.015160、300 −0.021135、600 −0.024403）。plane-scale、plane-far、plane-center、vo も PASSED。
+検証: EditMode 195/195（新規 8: 単位格子の構造、旧 `VirtualGeometryGridLayout` と同じ三角形、cluster の球、どの距離でも全三角形を 1 回ずつ描く、共有 page、Cell の instance の倍率・重ならない・使い回し）。Editor の `precision-check:plane` は PASSED で、`boundary_mm` が旧経路と**小数 6 桁まで同じ**（Right_embed10 −0.015336、30 −0.031618、100 −0.015160、300 −0.021135、600 −0.024403）。plane-scale、plane-far、plane-center、vo も PASSED。
 
 Player（2026-10-20）: Windows D3D12 の `-precision-acceptance plane` は PASSED で、Left_embed10 の境目 0.002545 mm・Right_embed10 −0.015336 mm など旧経路と同値。WebGPU（Chrome）の `?precision-acceptance=plane` も PASSED（Right_1 82%、30 88%、1000 88%、100000 85%。Windows・Editor と画素数が一致、旧経路の修正後と同じ範囲）。性能は、旧 Player と新 Player に同じ受入を流し、同じ時間に進んだ frame 数で比べた概算で、新経路が約 5〜10% 少ない（1.5 倍の基準内。厳密な GPU・CPU の時間の比較ではない）。
 
-未了: `PlanarCellMeshBuilder` は S2（高さのある地形）まで未使用のまま残す。性能の厳密な比較（VG の marker）。
+`PlanarCellMeshBuilder` と `IPlanarHeightField`(高さのある平面の頂点生成)は、ランタイムで使われないため 2026-10-21 に削除した(高さのある平面は未実装。必要になれば作り直す)。未了: 性能の厳密な比較（VG の marker）。
 
 ## S2 の実施結果（2026-10-20。球と、頂点が Cell ごとに違う地形）
 

@@ -2,9 +2,8 @@ namespace Omni.PlanetSurface
 {
     /// <summary>
     /// 全ての方向で標高 0（基準半径の滑らかな球）を返す標高の正本です。
-    /// 地形の起伏は持たず、分割した地面（<see cref="PlanetSurfaceLod"/>）の精度（パッチの中心からの差の頂点）だけを使いたい
-    /// 天体に使います（例: CosmicScale の冒頭の月。見た目は画像と照明で描き、近くでも float の桁落ちで面が揺れない）。
-    /// 頂点の法線は天体の局所の方向そのものになります（<see cref="PlanetSurfaceLod"/> の法線は標高の勾配から求めるため）。
+    /// 地形の起伏を持たない天体や、岩のメッシュ生成（<see cref="SurfaceRockMeshBuilder"/>）の基準に使います。
+    /// 頂点の法線は天体の局所の方向そのものになります（標高の勾配からは求めません）。
     /// </summary>
     public sealed class ZeroSurfaceHeightSource : IPlanetSurfaceHeightSource
     {

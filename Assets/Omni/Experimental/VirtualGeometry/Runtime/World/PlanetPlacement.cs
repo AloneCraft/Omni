@@ -12,9 +12,9 @@ namespace VirtualGeometry.World{
         /// <summary>cull 空間でのカメラの位置。</summary>
         public readonly Vector3 CameraCull;
         public readonly float LocalToCullScale;
-        public readonly VirtualGeometryClusterCullSpace CullSpace;
+        public readonly VirtualGeometryCullSpace CullSpace;
 
-        public PlanetPlacementFrame(in LogicalVector3 cameraLocal,Matrix4x4 localToCull,Vector3 cameraCull,float localToCullScale,VirtualGeometryClusterCullSpace cullSpace){
+        public PlanetPlacementFrame(in LogicalVector3 cameraLocal,Matrix4x4 localToCull,Vector3 cameraCull,float localToCullScale,VirtualGeometryCullSpace cullSpace){
             this.CameraLocal=cameraLocal;this.LocalToCull=localToCull;this.CameraCull=cameraCull;this.LocalToCullScale=localToCullScale;this.CullSpace=cullSpace;
         }
     }
@@ -49,7 +49,7 @@ namespace VirtualGeometry.World{
             this.localToWorld=planet.localToWorldMatrix;
             Vector3 scale=planet.lossyScale;
             float maximum=Mathf.Max(Mathf.Abs(scale.x),Mathf.Max(Mathf.Abs(scale.y),Mathf.Abs(scale.z)));
-            var space=new VirtualGeometryClusterCullSpace(view.CameraPosition,view.FrustumPlanes,view.ViewProjection,view.NearPlane,true);
+            var space=new VirtualGeometryCullSpace(view.CameraPosition,view.FrustumPlanes,view.ViewProjection,view.NearPlane,true);
             // Unity の world 空間は float なので、カメラの位置も float から作る(大きな惑星では Omni の配置を使う)。
             frame=default;
             if(!LogicalVector3.TryFromFloat3(planet.InverseTransformPoint(view.CameraPosition),out LogicalVector3 cameraLocal)){return false;}

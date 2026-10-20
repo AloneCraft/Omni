@@ -305,7 +305,7 @@ void E2LunarPebbles(float2 p, float footprint, float2 sunFlat, float sunSlope, b
     }
 }
 
-// 岩(SurfaceRockMeshBuilderのメッシュ)の表面です。岩は_E2LunarRock=1の複製材質で描かれます(PlanetSurfaceLod.RockMaterialFlagProperty)。
+// 岩(SurfaceRockMeshBuilderのメッシュ)の表面です。岩は_E2LunarRock=1の複製材質で描かれます(EarthToMoonMoonSurface.RockFlagProperty)。
 // 地面の平面投影(クレーター・足跡)は掛けず、微分は呼び出し側が一様な制御フローで求めて渡します。月面座標の3面投影で基本のレゴリスの凹凸を細かく(0.5m)読みます。
 // 側面は新しい岩の面で地面より明るく(1.15倍)、上を向いた面には塵が積もって地面と同じ明るさになります。
 E2LunarDetail E2EvaluateLunarRock(float3 moon, float3 mdx, float3 mdy, float3 normalWS, float distance)

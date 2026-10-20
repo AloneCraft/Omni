@@ -77,7 +77,7 @@ namespace VirtualGeometry.Omni{
             this.planetProxy=planet.localToWorldMatrix;
             Matrix4x4 viewProjection=OmniRadialCull.BuildPlanes(in this.snapshot,near,this.planes);
             float scale=Mathf.Max(this.basis.GetColumn(0).magnitude,Mathf.Max(this.basis.GetColumn(1).magnitude,this.basis.GetColumn(2).magnitude));
-            var space=new VirtualGeometryClusterCullSpace(Vector3.zero,this.planes,viewProjection,near,false);
+            var space=new VirtualGeometryCullSpace(Vector3.zero,this.planes,viewProjection,near,false);
             // cull 空間は eye が原点なので、カメラの cull 空間での位置は 0、惑星のローカルの向きは基底で写す。
             frame=new PlanetPlacementFrame(in eyeLocal,this.basis,Vector3.zero,scale,space);
             this.lastFailure=null;

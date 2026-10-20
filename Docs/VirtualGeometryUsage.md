@@ -90,7 +90,7 @@ floor.SetActive(true);
 
 ### 高さを付ける（平面）
 
-`IPlanarHeightField`（`SampleHeightMeters(x, z, spacing)` と `MaximumAbsoluteHeightMeters`）を実装して `source.SetHeightField(field)`。高さ 0 の平面（既定）と bit 単位で同じ式で、法線は格子の外の 1 周を含む中心差分。NaN / inf の高さを返した Cell は描かない。
+平面は高さ 0 のみ(高さのある平面は未実装。`IPlanarHeightField` と `SetHeightField` は、使われないため 2026-10-21 に削除した)。高さのある地形は、下の球(`PlanetHeightTerrainSource`)で描く。
 
 ### 球
 

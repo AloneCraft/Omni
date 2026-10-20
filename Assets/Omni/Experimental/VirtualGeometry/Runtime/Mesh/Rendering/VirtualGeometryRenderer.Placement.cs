@@ -33,7 +33,7 @@ namespace VirtualizedGeometry{
             }
             MaterialPropertyBlock properties=this.GetPlacementProperties(camera);
             if(!placement.TryDescribe(this,in view,properties,out VirtualGeometryInstancePose pose)){return false;}
-            VirtualGeometryClusterCullSpace space=pose.CullSpace;
+            VirtualGeometryCullSpace space=pose.CullSpace;
             if(space.Planes==null){return false;}
             placed.ObjectToWorld=pose.ObjectToWorld;placed.ObjectToCull=pose.ObjectToCull;placed.CameraPosition=space.CameraPosition;placed.ViewProjection=space.ViewProjection;
             placed.Planes=space.Planes;placed.NearPlane=space.NearPlane;placed.MaximumScale=MaximumScaleOf(pose.ObjectToCull);placed.OcclusionAllowed=space.OcclusionAllowed;placed.Properties=properties;

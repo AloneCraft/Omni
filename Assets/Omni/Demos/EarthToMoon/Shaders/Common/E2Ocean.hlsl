@@ -1,5 +1,5 @@
 // EarthToMoonの海面(P5)。地表(海抜0)をそのまま海面として、EarthSurfaceLitのForwardLitで水の画素だけを塗り替えます。
-// 形状は変えません(頂点変位なし)。海専用のPlanetSurfaceLodを追加すると、低高度のLOD崩れとCPU予算が2倍になるためです。
+// 形状は変えません(頂点変位なし)。海専用の地形(Cellの選択)を追加すると、低高度のLOD崩れとCPU予算が2倍になるためです。
 //
 // 波: 貿易風7m/s(東風、波は西へ進む)のPierson-Moskowitzスペクトルから、波長60〜0.5mのGerstner波16本の法線を解析的に求めます。
 //     島座標(E2IslandSurfaceのposition、精度はmm)が有効な範囲(島から40km以内)だけで使います。

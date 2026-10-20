@@ -1,7 +1,6 @@
 #ifndef VIRTUAL_GEOMETRY_CULLING_COMMON_INCLUDED
 #define VIRTUAL_GEOMETRY_CULLING_COMMON_INCLUDED
-// clusterのFrustum・HZB判定。ビルド済みDAGの選択(VirtualGeometrySelect.compute)と
-// 実行時生成clusterのcull(VirtualGeometryClusterCull.compute)が同じ規則を使う。
+// clusterのFrustum・HZB判定。ビルド済みDAGの選択と、地形のCellのcluster判定(どちらもVirtualGeometrySelect.compute)が同じ規則を使う。
 // 座標はworld空間(Frustum平面、カメラ位置、ViewProjectionと同じ空間)。
 
 Texture2D<float> _VGHzb;
