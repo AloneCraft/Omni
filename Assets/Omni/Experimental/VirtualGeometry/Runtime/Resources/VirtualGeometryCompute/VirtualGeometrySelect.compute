@@ -55,7 +55,7 @@ struct VGMaterialRange
     uint Reserved;
 };
 
-// C# の VirtualGeometryInstanceData と同じ並び(256 byte)。Flags: bit 0 = 描く、bit 1 = 視錐台 cull、bit 2 = 遮蔽 cull、bit 8〜11 = debug 表示。
+// C# の VirtualGeometryInstanceData と同じ並び(272 byte)。Flags: bit 0 = 描く、bit 1 = 視錐台 cull、bit 2 = 遮蔽 cull、bit 8〜11 = debug 表示。
 struct VGInstance
 {
     float4x4 ObjectToWorld;
@@ -67,12 +67,21 @@ struct VGInstance
     float TargetErrorPixels;
     float Hysteresis;
     uint Flags;
+    // 動的な頂点の pool を使う page(地形の Cell)で、この instance の頂点の先頭(頂点 buffer の番号)と、cluster の bounds の表の位置(Cell の番号)。
+    uint VertexBase;
+    uint BoundsBase;
+    uint Reserved0;
+    uint Reserved1;
 };
 #define VG_FLAG_ACTIVE 1u
 #define VG_FLAG_FRUSTUM 2u
 #define VG_FLAG_OCCLUSION 4u
 
 StructuredBuffer<VGInstance> _VGInstances;
+// 動的な cluster の bounds(中心 xyz、半径 w)。Cell ごとに _VGDynamicClusters 個(page の cluster の番号 % _VGDynamicClusters が Cell の中の cluster)。
+// _VGDynamicClusters が 0 の page は page の静的な bounds を使う。
+StructuredBuffer<float4> _VGDynamicBounds;
+uint _VGDynamicClusters;
 StructuredBuffer<uint> _VGSourceIndices;
 StructuredBuffer<VGCluster> _VGClusters;
 StructuredBuffer<VGNode> _VGNodes;
@@ -112,6 +121,8 @@ uint _VGOrthographic;
 // いま処理している instance の値(LoadInstance が入れる)。
 static float4x4 _VGObjectToWorld;
 static float _VGMaximumScale;
+static uint _VGVertexBase;
+static uint _VGBoundsBase;
 static float _VGTargetErrorPixels;
 static float _VGHysteresis;
 static int _VGFrustumEnabled;
@@ -131,12 +142,26 @@ uint LoadInstance(uint slot)
     for(uint plane=0;plane<6;plane++) { _VGFrustumPlanes[plane]=instance.Planes[plane]; }
     _VGCameraPosition=instance.CameraPosition;
     _VGMaximumScale=instance.MaximumScale;
+    _VGVertexBase=instance.VertexBase;
+    _VGBoundsBase=instance.BoundsBase;
     _VGNearPlane=instance.NearPlane;
     _VGTargetErrorPixels=instance.TargetErrorPixels;
     _VGHysteresis=instance.Hysteresis;
     _VGFrustumEnabled=(instance.Flags & VG_FLAG_FRUSTUM) != 0 ? 1 : 0;
     _VGOcclusionEnabled=(instance.Flags & VG_FLAG_OCCLUSION) != 0 ? 1 : 0;
     return instance.Flags;
+}
+
+// cluster の bounds(object 空間の球)。動的な page は instance(Cell)ごとの表から、そうでなければ page の値。
+void ClusterSphere(uint clusterIndex,VGCluster cluster,out float3 center,out float radius)
+{
+    if(_VGDynamicClusters != 0)
+    {
+        float4 sphere=_VGDynamicBounds[_VGBoundsBase*_VGDynamicClusters+(clusterIndex%_VGDynamicClusters)];
+        center=sphere.xyz;radius=sphere.w;
+        return;
+    }
+    center=cluster.BoundsCenter;radius=cluster.BoundsRadius;
 }
 
 void EmitRequest(uint page,float priority)
@@ -366,8 +391,10 @@ void SelectClusters(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
 
     _VGSelectionFlags[stateBase+producer]=1;
     InterlockedAdd(_VGCullingStatistics[slot*4],1);
-    float3 center=mul(_VGObjectToWorld,float4(cluster.BoundsCenter,1)).xyz;
-    float radius=cluster.BoundsRadius*_VGMaximumScale;
+    float3 localCenter;float localRadius;
+    ClusterSphere(clusterIndex,cluster,localCenter,localRadius);
+    float3 center=mul(_VGObjectToWorld,float4(localCenter,1)).xyz;
+    float radius=localRadius*_VGMaximumScale;
     if(_VGFrustumEnabled != 0 && OutsideFrustum(center,radius)) { InterlockedAdd(_VGCullingStatistics[slot*4+1],1); return; }
     // 遮蔽の判定は 2 パス目で行う。直前に見えていなかった cluster は 1 パス目で描かず、2 パス目へ回す。
     if(_VGOcclusionEnabled != 0 && _VGClusterVisible[clusterSlot] == 0) { _VGClusterOutput[clusterSlot]=VG_CLUSTER_DEFERRED; return; }
@@ -457,6 +484,7 @@ void CopyIndices(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
     uint outputStart=_VGClusterOutput[slot*_VGClusterCount+clusterIndex];
     if(outputStart >= VG_CLUSTER_MARKED) { return; }
     uint debugMode=(_VGInstances[slot].Flags >> 8) & 15u;
+    uint vertexBase=_VGInstances[slot].VertexBase;
     VGCluster cluster=_VGClusters[clusterIndex];
     uint pageX=0;
     uint pageY=0;
@@ -471,7 +499,7 @@ void CopyIndices(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
         uint outputIndex=outputStart+indexOffset;
         // debug 表示の値は cluster と page だけ(階層の段と誤差は node の値で、cluster からは引けない)。
         if(debugMode>0&&debugMode<=4){_VGVisibleDebug[outputIndex]=float4(clusterIndex,0,0,cluster.PageId);}
-        _VGVisibleIndices[outputIndex]=_VGSourceIndices[cluster.FirstIndex+indexOffset+pageY]+pageX;
+        _VGVisibleIndices[outputIndex]=_VGSourceIndices[cluster.FirstIndex+indexOffset+pageY]+pageX+vertexBase;
     }
 }
 
@@ -490,8 +518,10 @@ void SelectDeferred(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
     uint output=_VGClusterOutput[clusterSlot];
     if(output == VG_CLUSTER_NONE) { _VGClusterVisible[clusterSlot]=0; return; }
     VGCluster cluster=_VGClusters[clusterIndex];
-    float3 center=mul(_VGObjectToWorld,float4(cluster.BoundsCenter,1)).xyz;
-    float radius=cluster.BoundsRadius*_VGMaximumScale;
+    float3 localCenter;float localRadius;
+    ClusterSphere(clusterIndex,cluster,localCenter,localRadius);
+    float3 center=mul(_VGObjectToWorld,float4(localCenter,1)).xyz;
+    float radius=localRadius*_VGMaximumScale;
     bool occluded=Occluded(center,radius);
     if(output != VG_CLUSTER_DEFERRED)
     {

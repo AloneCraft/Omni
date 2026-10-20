@@ -12,6 +12,9 @@ namespace VirtualizedGeometry{
         public Plane[] Planes;
         // 復元した頂点の位置(object空間)に掛ける倍率。零ベクトルは等倍。共有の単位メッシュを、Cellごとの大きさで描く地形が使う(行列にscaleを入れると、描画のObjectToWorldが回転+平行移動でなくなるため、頂点側で掛ける)。
         public Vector3 VertexScale;
+        // 動的な頂点の pool を使う page(地形の Cell)で、この instance の頂点の先頭(pool の頂点 buffer の番号)と、動的な cluster の bounds の表の位置(Cell の番号)。
+        public int VertexBase;
+        public int BoundsBase;
         public float NearPlane;
         public float MaximumScale;
         public bool OcclusionAllowed;

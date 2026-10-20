@@ -289,6 +289,24 @@ namespace VirtualizedGeometry{
     internal sealed partial class VirtualGeometryGpuPage:IDisposable{
         /// <summary>頂点(<see cref="VirtualGeometryCompressedVertex"/>、20 byte)。位置は VertexMinimum・VertexExtent の範囲の中で量子化している。</summary>
         public GraphicsBuffer VertexBuffer{get;private set;}
+        /// <summary>頂点が圧縮形式(20 B)か。外から渡した動的な pool(<see cref="LoadDynamic"/>)は、そのまま(32 B)。</summary>
+        public bool VerticesCompressed{get;private set;}=true;
+        // 外から渡された頂点 buffer と動的な cluster の bounds は、この page が解放しない。
+        private bool ownsVertexBuffer=true;
+        private static GraphicsBuffer dummyDynamicBounds;
+        /// <summary>動的な cluster の bounds の表(Cell ごとに <see cref="DynamicClusterCount"/> 個の float4: 中心 xyz、半径 w)。静的な page は null。</summary>
+        public GraphicsBuffer DynamicBoundsBuffer{get;private set;}
+        /// <summary>1 Cell の動的な cluster の数。0 なら page の静的な bounds を使う。</summary>
+        public int DynamicClusterCount{get;private set;}
+        public GraphicsBuffer DynamicBoundsOrDummy{
+            get{
+                if(this.DynamicBoundsBuffer!=null){return this.DynamicBoundsBuffer;}
+                if(dummyDynamicBounds==null){dummyDynamicBounds=new GraphicsBuffer(GraphicsBuffer.Target.Structured,1,16);}
+                return dummyDynamicBounds;
+            }
+        }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetDummies(){dummyDynamicBounds?.Dispose();dummyDynamicBounds=null;}
         public Vector3 VertexMinimum{get;private set;}
         public Vector3 VertexExtent{get;private set;}
         private void SetVertexRange(Bounds bounds){
@@ -337,6 +355,20 @@ namespace VirtualizedGeometry{
         }
 
         /// <summary>メモリ上の page(変換データを持たない手続き生成の形、例えば地形の共有 grid)から、全部を常駐させた GPU 資源を作る。</summary>
+        /// <summary>
+        /// 動的な頂点の pool を使う page(地形の Cell)。階層と index は雛形の page(<see cref="Load(VirtualGeometryPage)"/> と同じ)で、頂点は外の buffer(32 B、頂点は instance ごとに
+        /// <see cref="VirtualGeometryDrawPlacement.VertexBase"/> から並ぶ)、cluster の bounds は Cell ごとの表(外の buffer)から読む。外の buffer はこの page が持たない。
+        /// </summary>
+        internal static VirtualGeometryGpuPage LoadDynamic(VirtualGeometryPage template,GraphicsBuffer vertices,GraphicsBuffer dynamicBounds,int clustersPerCell){
+            if(vertices==null||dynamicBounds==null||clustersPerCell<=0){throw new ArgumentException("頂点と bounds の buffer が要ります。");}
+            VirtualGeometryGpuPage result=Load(template);
+            // 雛形の頂点(圧縮)は使わないので、外の pool の頂点へ差し替える。
+            result.VertexBuffer.Dispose();
+            result.VertexBuffer=vertices;result.ownsVertexBuffer=false;result.VerticesCompressed=false;
+            result.DynamicBoundsBuffer=dynamicBounds;result.DynamicClusterCount=clustersPerCell;
+            return result;
+        }
+
         internal static VirtualGeometryGpuPage Load(VirtualGeometryPage page){
             if(page==null){throw new ArgumentNullException(nameof(page));}
             if(page.Indices.Length==0||page.Clusters.Length==0){throw new InvalidDataException("Page has no drawable triangles.");}
@@ -491,7 +523,7 @@ namespace VirtualizedGeometry{
 
         public void Dispose(){
             this.DisposeStreaming();this.ReleaseGpuBudget();
-            this.VertexBuffer?.Dispose();this.VertexBuffer=null;
+            if(this.ownsVertexBuffer){this.VertexBuffer?.Dispose();}this.VertexBuffer=null;this.DynamicBoundsBuffer=null;
             this.IndexBuffer?.Dispose();this.IndexBuffer=null;
             this.LegacyDebugBuffer?.Dispose();this.LegacyDebugBuffer=null;this.ClusterBuffer?.Dispose();this.ClusterBuffer=null;
             this.NodeBuffer?.Dispose();this.NodeBuffer=null;this.GroupLinkBuffer?.Dispose();this.GroupLinkBuffer=null;this.LevelNodeBuffer?.Dispose();this.LevelNodeBuffer=null;this.LevelStartBuffer?.Dispose();this.LevelStartBuffer=null;

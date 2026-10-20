@@ -19,6 +19,8 @@ namespace VirtualizedGeometry{
             private static readonly int TotalsId=Shader.PropertyToID("_VGTotals");
             private static readonly int VisibleDebugId=Shader.PropertyToID("_VGVisibleDebug");
 
+            private static readonly int DynamicBoundsId=Shader.PropertyToID("_VGDynamicBounds");
+            private static readonly int DynamicClustersId=Shader.PropertyToID("_VGDynamicClusters");
             private readonly int refineTopKernel=-1;
             private readonly int scanKernel=-1;
             private static readonly int LevelStartsId=Shader.PropertyToID("_VGLevelStarts");
@@ -193,6 +195,9 @@ namespace VirtualizedGeometry{
                 cmd.SetComputeBufferParam(shader,select,ClusterOutputId,input.ClusterOutput);
                 cmd.SetComputeBufferParam(shader,select,ClusterVisibleId,input.ClusterVisible);
                 cmd.SetComputeBufferParam(shader,select,CullingStatisticsId,input.CullingStatistics);
+                // 動的な bounds は CPU が書く表で、この graph の中では書かないので、handle を介さず直接渡す。
+                cmd.SetComputeBufferParam(shader,select,DynamicBoundsId,input.Page.DynamicBoundsOrDummy);
+                cmd.SetComputeIntParam(shader,DynamicClustersId,input.Page.DynamicClusterCount);
                 DispatchOverClusters(input,cmd,select);
                 AllocateAndCopy(input,cmd,0,input.ClusterOutput);
             }
@@ -254,6 +259,8 @@ namespace VirtualizedGeometry{
                 cmd.SetComputeBufferParam(shader,kernel,ClusterVisibleId,input.ClusterVisible);
                 cmd.SetComputeBufferParam(shader,kernel,ArgumentsId,input.Arguments);
                 cmd.SetComputeBufferParam(shader,kernel,CullingStatisticsId,input.CullingStatistics);
+                cmd.SetComputeBufferParam(shader,kernel,DynamicBoundsId,input.Page.DynamicBoundsOrDummy);
+                cmd.SetComputeIntParam(shader,DynamicClustersId,input.Page.DynamicClusterCount);
                 cmd.SetComputeTextureParam(shader,kernel,HzbId,input.Hzb);
                 cmd.SetComputeVectorParam(shader,ScreenSizeId,input.ScreenSize);
                 cmd.SetComputeVectorParam(shader,HzbSizeId,input.HzbSize);
@@ -301,6 +308,7 @@ namespace VirtualizedGeometry{
                 if(occlusion){flags|=VirtualGeometryInstanceData.Occlusion;}
                 flags|=((uint)instance.DebugView&15u)<<8;
                 target.Flags=flags;
+                target.VertexBase=(uint)placed.VertexBase;target.BoundsBase=(uint)placed.BoundsBase;
             }
 
             // ビルド済みmesh(VirtualGeometryRenderer)ごとに、階層選択・描画・feedbackの項目を足す。passは呼び出し側がまとめて出す。
@@ -372,7 +380,7 @@ namespace VirtualizedGeometry{
                             item.Material=drawMaterial;item.Pass=drawPass;item.Lighting=lighting;
                             item.Debug=debugHandle;
                             item.Vertices=vertices;item.Indices=drawIndices;item.Arguments=arguments;
-                            item.Compressed=true;item.VertexMinimum=page.VertexMinimum;item.VertexExtent=page.VertexExtent;
+                            item.Compressed=page.VerticesCompressed;item.VertexMinimum=page.VertexMinimum;item.VertexExtent=page.VertexExtent;
                             if(placed.VertexScale!=Vector3.zero){
                                 Vector3 scale=placed.VertexScale;
                                 item.VertexMinimum=Vector3.Scale(page.VertexMinimum,scale);item.VertexExtent=Vector3.Scale(page.VertexExtent,scale);

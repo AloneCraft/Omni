@@ -99,7 +99,7 @@ namespace VirtualizedGeometry{
         /// <summary>VirtualGeometryClusterCull.compute の CullClusters kernel が束ねる buffer の数。</summary>
         private const int CullKernelBufferCount=9;
         /// <summary>VirtualGeometrySelect.compute の SelectClusters kernel が束ねる buffer の数(instance の表、cluster、node、material の範囲、page の常駐、細分化の状態、選択の印、引数、出力位置、見え方、統計)。</summary>
-        private const int SelectKernelBufferCount=11;
+        private const int SelectKernelBufferCount=12;
 
         private static string GetUnsupportedReason(CameraData camera){
             GraphicsDeviceType device=SystemInfo.graphicsDeviceType;
