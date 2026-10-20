@@ -1,4 +1,4 @@
-# R4: 地形（球・平面）を VG のメッシュ経路へ移植する設計（2026-10-20。S1 平面は実装済み、下の「S1 の実施結果」）
+# R4: 地形（球・平面）を VG のメッシュ経路へ移植する設計（2026-10-20。S1 平面・S2 球は実装済み、下の「S1 の実施結果」「S2 の実施結果」）
 
 ## 目的と範囲
 
@@ -89,6 +89,22 @@
 Player（2026-10-20）: Windows D3D12 の `-precision-acceptance plane` は PASSED で、Left_embed10 の境目 0.002545 mm・Right_embed10 −0.015336 mm など旧経路と同値。WebGPU（Chrome）の `?precision-acceptance=plane` も PASSED（Right_1 82%、30 88%、1000 88%、100000 85%。Windows・Editor と画素数が一致、旧経路の修正後と同じ範囲）。性能は、旧 Player と新 Player に同じ受入を流し、同じ時間に進んだ frame 数で比べた概算で、新経路が約 5〜10% 少ない（1.5 倍の基準内。厳密な GPU・CPU の時間の比較ではない）。
 
 未了: `PlanarCellMeshBuilder` は S2（高さのある地形）まで未使用のまま残す。性能の厳密な比較（VG の marker）。
+
+## S2 の実施結果（2026-10-20。球と、頂点が Cell ごとに違う地形）
+
+**球・高さのある地形（`PlanetLayerSource` の派生。Moon、EarthToMoon、Asteria、CosmicScale が使う）も、メッシュ経路で描くようになり、旧経路を削除した**（29722802）。設計の「動的 page（pool の slot）」は次の形になった:
+
+- 階層と index は S1 と同じ共有の単位格子の page。頂点だけ違うので、Layer ごとに GPU page を 1 つ作り（`PlanarGridPage.CreateDynamic`）、頂点 buffer を **Layer の pool の頂点 buffer（32 B のまま）** に差し替える（`VirtualGeometryGpuPage.LoadDynamic`。pool は page が解放しない）。
+- Cell の頂点は pool の slot（`slot × 1 slot の頂点数` から並ぶ）。選択の `CopyIndices` kernel が可視 index に instance の `VertexBase` を足すので、shader も draw ごとの値も変えない（instance の表は 256→272 B）。
+- cluster の cull の bounds は、Cell ごとの表（slot ごとに 96 個の球。頂点を書くときに CPU で求める。`PlanarGridPage.ComputeClusterBounds`）から読む（`_VGDynamicBounds`、cluster の番号 % 96 で引くので、最粗の group の出力（leaf の写し）も同じ表を使う）。旧経路の cull と同じ精度で、Cell を粗い球で包むことはしない。
+- 選択の kernel が束ねる buffer は 11→12 本（`_VGDynamicBounds`）。WebGPU は Unity が adapter の上限（16）を要求するので動く。
+- 先行 depth・normals の段（Depth Priming など）も、供給元の instance だけは VG の深度の pass（`FindDepthPass`）で描く（遮蔽の判定と 2 パス目はなし）。ビルド済み mesh は従来どおり、先行 depth の構成では Proxy へ戻す。同じ frame・同じ視点の 2 段目の呼び出しは、Cell の選択をやり直さず前回の結果を使う（`PlanetCellDrawSet.TryReuse`）。
+- 平面・球が共通の `PlanetCellDrawSet`（camera ごとの履歴と、使い回す Cell の instance）を使う。`VirtualGeometryClusterSource` は pool と生成の予約だけを持つ基底になった（描画しない）。
+- 削除: `VirtualGeometryClusterCull.compute`、cluster pool・camera 状態・draws の型、`RecordClusterSources` など旧経路の描画の記録、旧 pool の GPU による bounds の読み戻し。
+
+検証: Editor の `precision-check:moon`（月の 2 球の隙間 0・描画 Cell 数、全景の画素数 41,455 / 23,680 / 17,730 が旧経路と同じ）、plane、vo が PASSED。EditMode は VG 197/197、streaming(Moon 含む) 187/187、EarthToMoon 59/59、PlanetSurface 42/42。EarthToMoon を Play し、地表（694 Cell）・海・宇宙から見た地球・月面（322 Cell、足跡の細部）が描かれることを画像で確認。Asteria を Play し、惑星が描かれる（54 Cell、`snap` PASS）ことを確認。
+
+未了: Windows・WebGPU の Player での月・平面の受入、CosmicScale の確認、性能の比較。
 
 ## 作業の順（S1。実施済みは上の結果）
 

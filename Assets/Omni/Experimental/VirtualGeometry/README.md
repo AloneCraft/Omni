@@ -8,8 +8,8 @@ GPU で cull・描画する Virtualized Geometry（VG）です。入口は 2 つ
 ## 構成
 
 - `Runtime/`（`Omni.Experimental.VirtualGeometry.Runtime`）
-  - `Rendering/`: 描画 Feature（`VirtualGeometryRenderFeature`）、cluster の供給元の基底（`VirtualGeometryClusterSource`）、材質の判定
-  - `World/`: Cell の選択（`PlanetCellSelector`）、Cell の中心の Logical 精度の値（`PlanetCellFrame`）、Layer の基底（`PlanetLayerSource`）、平面の地形（`PlanarTerrainSource`。選んだ Cell を共有の単位格子 `PlanarGridPage` の instance としてメッシュ経路で描く。高さのある平面の頂点用に `PlanarCellMeshBuilder` と `IPlanarHeightField` が残る）。球（`PlanetHeightTerrainSource`）は、CPU 生成の頂点を共通の pool へ写す旧経路（GPU の生成 compute は無い）
+  - `Rendering/`: 描画 Feature（`VirtualGeometryRenderFeature`）、Cell ごとに頂点を持つ地形の pool と生成の基底（`VirtualGeometryClusterSource`。描画はしない）、材質の判定
+  - `World/`: Cell の選択（`PlanetCellSelector`）、Cell の中心の Logical 精度の値（`PlanetCellFrame`）、Layer の基底（`PlanetLayerSource`）、平面の地形（`PlanarTerrainSource`。選んだ Cell を共有の単位格子 `PlanarGridPage` の instance としてメッシュ経路で描く。高さのある平面の頂点用に `PlanarCellMeshBuilder` と `IPlanarHeightField` が残る）。球・高さのある地形（`PlanetHeightTerrainSource`、基底 `PlanetLayerSource`）は、CPU 生成の頂点と cluster の bounds を Layer の pool へ書き、選んだ Cell を同じ単位格子の page の instance（頂点は pool の `VertexBase` から、bounds は Cell ごとの表）としてメッシュ経路で描く（`PlanetCellDrawSet`）。旧経路（`VirtualGeometryClusterCull.compute`、cluster pool）は無い
   - `Omni/`: Omni の Logical 座標への配置と Radial の cull（`OmniPlanetPlacement`、`OmniRadialCull`）
   - `Resources/`: compute と HLSL（`Resources.Load` で読む）
 - `Runtime/VirtualObject/`（`Omni.VirtualObject`）: Virtual Object。画面上の大きさ（画素）で表現の段を選ぶ選択器（`VirtualObjectSelector`、ヒステリシスと準備待ち）と、段の切替役（`VirtualObjectController`、新しい表現を先に出して古い表現を後で外す・失敗は Fail Closed）。表現は `IVirtualRepresentation` で、汎用のものを持つ: `GameObjectRepresentation`（Prefab を非同期に生成して SetActive）、`VfxRepresentation`（VisualEffect の再生・停止）、`ProceduralMeshRepresentation`（関数が少しずつ作るメッシュ。1 回の三角形の予算と全体の上限つき）、`ScriptRepresentation`（Behaviour の有効化）、`VgCellRepresentation`（VG の地形 R1 を `IPlanetCellResidency` で包む。`IsReady` = 必要な Cell が常駐、描くのは VG 自身）。Scene で組むには `VirtualObjectBehaviour`（段のリスト・Logical の距離から求めた画素・毎フレームの Tick）。Asteria のデモ（`Docs/Plans/AsteriaVirtualObject.md`）で作り、2026-10-15 に VG へ移した。VG の `PlanetCellSelector` との統合（同じ画面誤差の式）は未。 検証 Scene は `Development/VirtualGeometry/Demo/VirtualObjectLadder.unity`（`Docs/Plans/AsteriaVirtualObject.md` の「VirtualObjectLadder」）。
@@ -39,8 +39,8 @@ GPU で cull・描画する Virtualized Geometry（VG）です。入口は 2 つ
 
 ## 動作の条件（現在）
 
-- 描画は Windows の DX12 と WebGPU。WebGPU は pool と描画 slot を storage buffer の binding の上限 128 MiB に収め（pool は約 900 slot まで）、cull compute が束ねる buffer 9 本に足りない環境では理由を出して描かない。EarthToMoon の月（Mobile High、Chrome/WebGPU、2026-10-15）で、地表のショット S8 が合格（L22・371 Cell・コンソールのエラー 0 件）。
-- URP の Forward / Forward+、Depth Priming 無効、MSAA なし、互換を示していない Renderer Feature なし。満たさないときは描かずに止まり、理由は `VirtualGeometryClusterSource.UnsupportedReason` に入る（Console には出ない）。
+- 描画は Windows の DX12 と WebGPU。WebGPU は pool と描画 slot を storage buffer の binding の上限 128 MiB に収め（pool は約 900 slot まで）、階層選択の compute が 1 kernel で束ねる buffer 12 本に足りない環境では理由を出して描かない。EarthToMoon の月（Mobile High、Chrome/WebGPU、2026-10-15）で、地表のショット S8 が合格（L22・371 Cell・コンソールのエラー 0 件）。
+- URP の Forward / Forward+、MSAA なし、互換を示していない Renderer Feature なし。ビルド済み mesh は Depth Priming 無効(prepass を使う構成では Proxy へ戻す)。地形(平面・球)は先行 depth・normals の段でも VG の深度の pass で描くので、Depth Priming でも描ける。満たさないときは描かずに止まり、理由は `VirtualGeometryClusterSource.UnsupportedReason` に入る（Console には出ない）。
 
 ## 既知の限界
 

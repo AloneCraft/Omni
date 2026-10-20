@@ -23,7 +23,7 @@ VG 本体（cluster の生成・cull・描画、Cell の選択、Omni への配�
 
 ## URP の資産(Omni の既定の Renderer では動かない)
 
-VG の描画は、Forward / Forward+、Depth Priming 無効、MSAA なし、他の Renderer Feature なし、の Renderer でだけ動きます。Omni の既定の Renderer(PC High など)は
+ビルド済み mesh の VG の描画は、Forward / Forward+、Depth Priming 無効、MSAA なし、他の Renderer Feature なし、の Renderer でだけ動きます(地形の平面・球は、Depth Priming でも先行 depth を VG の深度の pass で描くので動きます)。Omni の既定の Renderer(PC High など)は
 Depth Priming が Forced で、Decal や SSAO の Feature があるので、VG は描かずに止まります(Console には出ません。`VirtualGeometryClusterSource.UnsupportedReason` に理由が入ります)。
 
 `Demo/Rendering/` に専用の URP 資産を作り、Omni の `OmniScenePipelineRequirements.asset`(Scene を開いている間だけ品質レベルの URP 資産を差し替える登録表)に、
