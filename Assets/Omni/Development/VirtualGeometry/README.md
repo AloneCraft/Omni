@@ -183,6 +183,9 @@ batchmode の確認は、Editor が落ち着く(20 秒、コンパイルも impo
   | near | 0.044 | 0.101 | 0.099 | 0.030 | 約 0.27 |
 
   Nanite の `DrawGeometry` 0.33 ms、`NodeAndClusterCull` 約 0.045 ms/パスと並べると、**選択は Nanite の 1 パス分の cull(0.043)と同程度、合計は同程度かやや小さい**。ただし、この比較は**対等とは言えない**: (a) Nanite の値は動作周波数が管理されていない状態で取った(UE の PIE がどの周波数だったかは未確認。2026-10-21 に再計測を試みたが UE の起動が途中で止まり、取れなかった)、(b) 内部解像度が Nanite 914×459、VG 640×360、(c) Nanite は streaming の確認(約 0.085 ms)を含む。したがって「4〜5 倍遅い」は撤回し、「同等かどうかは UE を同じ周波数条件で取り直すまで未確定」とする。300 万三角形のノイズ球(`mesh-bench-3m-burn`)は、選択 0.10、描画 0.11〜0.17、HZB 0.08〜0.10、2 パス目の選択 0.06 で、合計 0.35〜0.43 ms。
+- **Nanite の技法を取り入れた試行(2026-10-21、UE 5.8 のシェーダーを読み、考え方だけ取り入れた。コードは写していない)**:
+  - **HZB の構築を複数段まとめにした**(`VirtualGeometryHzb.compute` の `BuildMips`。UE の `HZB.usf` と同じ技法: 1 group が 16x16 を受け持ち、2x2 の読みで最初の段を書き、残りの段は groupshared で縮める)。1 dispatch で 3〜4 段を作るので、dispatch と段ごとの同期が 11 回から 4 回に減る。`-burn`、1m-smooth、2 パス目の HZB: **far 0.072 → 0.042 ms、mid 0.100 → 0.055、near 0.103 → 0.058(約 4 割減)**。遮蔽の統計(`CULL` 行)と描いた三角形は従来方式(`-hzblegacy`)と完全に一致。書き込み先の storage texture は 4 つまで(WebGPU の既定の上限)。
+  - **描画の時間の内訳**(`-unlit` で画素 shader を軽くする): Lit の描画は far 0.053 / mid 0.142 / near 0.113 ms、Unlit は 0.031 / 0.070 / 0.043 ms。**描画の時間の過半(最大 6 割)は材質の画素 shader**で、Nanite の `VisBuffer`(材質を評価しない)と比べるときは Unlit の値が対応する。Unlit で、選択 + 描画 + HZB(2 パス目)の合計は far 約 0.14 / mid 約 0.19 / near 約 0.18 ms(`-burn`)。Nanite の `DrawGeometry` は 0.33 ms(周波数の条件・解像度・streaming の有無が違い、対等ではない)。
 - VG は 3 回の計測の中央値（`mesh-bench-1m-smooth`）。VG の選択 pass は、同じ設定でも回ごとに最大 2 倍動く（far の選択 0.45 / 0.96 / 1.01 ms）。差は GPU の動作状態と推定する。
 - 描いた三角形は VG が far 8.5 万、mid 1.5 万、near 7.9 千。Nanite 側の三角形数は取っていない。
 - **VG は Nanite の約 4〜5 倍の GPU 時間**（選択と cull だけなら約 8〜20 倍）。cull の時間は解像度にほぼ依らないので、この比較は信頼できる。

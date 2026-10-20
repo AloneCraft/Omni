@@ -41,6 +41,8 @@ namespace VirtualizedGeometry{
         public static double SelectDeferredGpuMilliseconds=>PassGpu(selectDeferred);
         public static double DrawDeferredGpuMilliseconds=>PassGpu(drawDeferred);
         // 試作(R7): 可視 index の小さい三角形を compute でソフトウェアラスタする pass。計測専用で、描画には使わない(既定は無効)。
+        /// <summary>true なら、HZB を従来の 1 段ずつの縮小で作る(4 段まとめる新方式との比較用。既定は false)。</summary>
+        public static bool HzbLegacy;
         public static bool SoftwareRasterEnabled;
         /// <summary>true なら、ラスタの後に visibility buffer の resolve(三角形番号から重心座標と法線で陰影を付ける。1 項目・1 instance だけ)も出す(R6 の計測)。</summary>
         public static bool SoftwareRasterResolve;

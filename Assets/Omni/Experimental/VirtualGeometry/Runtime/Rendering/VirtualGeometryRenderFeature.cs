@@ -152,6 +152,17 @@ namespace VirtualizedGeometry{
             private static readonly int HzbSizeId=Shader.PropertyToID("_VGHzbSize");
             private static readonly int SourceMipId=Shader.PropertyToID("_VGSourceMip");
             private static readonly int DestinationMipId=Shader.PropertyToID("_VGDestinationMip");
+            private static readonly int MipCountId=Shader.PropertyToID("_VGMipCount");
+            private static readonly int BuildFromDepthId=Shader.PropertyToID("_VGBuildFromDepth");
+            private static readonly int BuildSourceMipId=Shader.PropertyToID("_VGBuildSourceMip");
+            private static readonly int[] BuildDestinationIds={Shader.PropertyToID("_VGHzbDst0"),Shader.PropertyToID("_VGHzbDst1"),Shader.PropertyToID("_VGHzbDst2"),Shader.PropertyToID("_VGHzbDst3")};
+            // BuildMips の書き込み先 4 つ(WebGPU の storage texture の上限)。深度から作る回(fromDepth)は Dst0=mip 0、Dst1〜3=mip 1〜3。それ以降は Dst1〜3=sourceMip+1〜+3、Dst0=sourceMip+4。範囲外の mip は最後の mip を結ぶ(書かれない)。
+            private static void BindBuildTargets(ComputeCommandBuffer cmd,ComputeShader shader,int kernel,TextureHandle hzb,int sourceMip,int mipCount){
+                int last=mipCount-1;
+                bool fromDepth=sourceMip==0;
+                cmd.SetComputeTextureParam(shader,kernel,BuildDestinationIds[0],hzb,fromDepth?0:Mathf.Min(sourceMip+4,last));
+                for(int i=1;i<=3;i++){cmd.SetComputeTextureParam(shader,kernel,BuildDestinationIds[i],hzb,Mathf.Min(sourceMip+i,last));}
+            }
             private static readonly int ReversedZId=Shader.PropertyToID("_VGReversedZ");
             private static readonly int DepthBiasId=Shader.PropertyToID("_VGDepthBias");
             private static readonly int TextureYSignId=Shader.PropertyToID("_VGTextureYSign");
@@ -211,6 +222,8 @@ namespace VirtualizedGeometry{
                 public ComputeShader Shader;
                 public int CopyKernel;
                 public int DownsampleKernel;
+                public int BuildMipsKernel;
+                public bool Legacy;
                 public TextureHandle Depth;
                 public TextureHandle Hzb;
                 public Vector4 ScreenSize;
@@ -372,7 +385,7 @@ namespace VirtualizedGeometry{
                 };
                 TextureHandle hzb=graph.CreateTexture(descriptor);
                 using(IComputeRenderGraphBuilder builder=graph.AddComputePass<HzbPassData>("Virtual Geometry Current HZB",out HzbPassData data,sampler)){
-                    data.Shader=shader;data.CopyKernel=VirtualGeometryClusterShaders.CopyDepthKernel;data.DownsampleKernel=VirtualGeometryClusterShaders.DownsampleKernel;
+                    data.Shader=shader;data.CopyKernel=VirtualGeometryClusterShaders.CopyDepthKernel;data.DownsampleKernel=VirtualGeometryClusterShaders.DownsampleKernel;data.BuildMipsKernel=VirtualGeometryClusterShaders.BuildMipsKernel;data.Legacy=VirtualGeometryDiagnostics.HzbLegacy;
                     data.Depth=resources.activeDepthTexture;data.Hzb=hzb;data.ScreenSize=screenSize;data.HzbSize=hzbSize;
                     data.ReversedZ=SystemInfo.usesReversedZBuffer?1:0;
                     builder.UseTexture(data.Depth,AccessFlags.Read);builder.UseTexture(hzb,AccessFlags.ReadWrite);
@@ -380,6 +393,24 @@ namespace VirtualizedGeometry{
                         context.cmd.SetComputeVectorParam(input.Shader,ScreenSizeId,input.ScreenSize);
                         context.cmd.SetComputeVectorParam(input.Shader,HzbSizeId,input.HzbSize);
                         context.cmd.SetComputeIntParam(input.Shader,ReversedZId,input.ReversedZ);
+                        if(!input.Legacy){
+                            // 複数の段をまとめて縮める(Nanite/UE の HZB 構築と同じ技法)。1 回目: 深度 → mip 0〜3。以降: mip m → m+1〜m+4(m=3、7、11…)。
+                            int mipCount=(int)input.HzbSize.z;
+                            context.cmd.SetComputeIntParam(input.Shader,MipCountId,mipCount);
+                            context.cmd.SetComputeIntParam(input.Shader,BuildFromDepthId,1);context.cmd.SetComputeIntParam(input.Shader,BuildSourceMipId,0);
+                            context.cmd.SetComputeTextureParam(input.Shader,input.BuildMipsKernel,DepthSourceId,input.Depth,0,RenderTextureSubElement.Depth);
+                            context.cmd.SetComputeTextureParam(input.Shader,input.BuildMipsKernel,HzbSourceId,input.Hzb);
+                            BindBuildTargets(context.cmd,input.Shader,input.BuildMipsKernel,input.Hzb,0,mipCount);
+                            context.cmd.DispatchCompute(input.Shader,input.BuildMipsKernel,((int)input.HzbSize.x+15)/16,((int)input.HzbSize.y+15)/16,1);
+                            context.cmd.SetComputeIntParam(input.Shader,BuildFromDepthId,0);
+                            for(int source=3;source<mipCount-1;source+=4){
+                                context.cmd.SetComputeIntParam(input.Shader,BuildSourceMipId,source);
+                                BindBuildTargets(context.cmd,input.Shader,input.BuildMipsKernel,input.Hzb,source,mipCount);
+                                int sourceWidth=Mathf.Max(1,(int)input.HzbSize.x>>source);int sourceHeight=Mathf.Max(1,(int)input.HzbSize.y>>source);
+                                context.cmd.DispatchCompute(input.Shader,input.BuildMipsKernel,(sourceWidth+15)/16,(sourceHeight+15)/16,1);
+                            }
+                            return;
+                        }
                         context.cmd.SetComputeTextureParam(input.Shader,input.CopyKernel,DepthSourceId,input.Depth,0,RenderTextureSubElement.Depth);
                         context.cmd.SetComputeTextureParam(input.Shader,input.CopyKernel,HzbDestinationId,input.Hzb,0);
                         context.cmd.DispatchCompute(input.Shader,input.CopyKernel,((int)input.HzbSize.x+7)/8,((int)input.HzbSize.y+7)/8,1);

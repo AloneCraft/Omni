@@ -1,5 +1,6 @@
 #pragma kernel CopyDepth
 #pragma kernel Downsample
+#pragma kernel BuildMips
 #pragma target 5.0
 
 // cameraの現frameの深度から、遮蔽判定(VirtualGeometrySelect.compute の HZB 判定)に使うHZBを作る。
@@ -38,4 +39,104 @@ void Downsample(uint3 id:SV_DispatchThreadID)
     float c=_VGHzbSource.Load(int3(min(p+uint2(0,1),sourceSize-1),_VGSourceMip));
     float d=_VGHzbSource.Load(int3(min(p+uint2(1,1),sourceSize-1),_VGSourceMip));
     _VGHzbDestination[id.xy]=Farthest(Farthest(a,b),Farthest(c,d));
+}
+
+// 複数の段をまとめて縮める(Nanite/UE の HZB 構築と同じ技法: 1 dispatch で複数の mip を作り、dispatch と段ごとの同期を減らす)。
+// 1 group(8x8 thread)が元の 16x16 を受け持つ。各 thread が元の 2x2 を読んで最初の段を書き、残りは groupshared で縮める。
+// 書き込み先の storage texture は 4 つまで(WebGPU の既定の上限。_VGHzbDst0〜3)。
+//   _VGBuildFromDepth=1: 元は深度 texture。Dst0 = mip 0(画面の外は最も手前)、Dst1〜3 = mip 1〜3(mip 4 は次の dispatch)。
+//   _VGBuildFromDepth=0: 元は HZB の mip _VGBuildSourceMip(=m)。Dst1〜3 = mip m+1〜m+3、Dst0 = mip m+4。
+RWTexture2D<float> _VGHzbDst0;
+RWTexture2D<float> _VGHzbDst1;
+RWTexture2D<float> _VGHzbDst2;
+RWTexture2D<float> _VGHzbDst3;
+int _VGBuildFromDepth;
+int _VGBuildSourceMip;
+int _VGMipCount;
+
+groupshared float g_Level1[64];
+groupshared float g_Level2[16];
+groupshared float g_Level3[4];
+
+float LoadSourceDepth(uint2 p)
+{
+    float depth=_VGReversedZ != 0 ? 1.0 : 0.0;
+    if(all(p < (uint2)_VGScreenSize.xy))
+    {
+        depth=_VGDepthSource.Load(int3(p,0));
+    }
+    return depth;
+}
+
+[numthreads(8,8,1)]
+void BuildMips(uint3 gid:SV_GroupID,uint3 tid:SV_GroupThreadID)
+{
+    uint2 p=gid.xy*16+tid.xy*2;
+    float v;
+    int firstMip;
+    bool fromDepth=_VGBuildFromDepth != 0;
+    if(fromDepth)
+    {
+        float a=LoadSourceDepth(p);
+        float b=LoadSourceDepth(p+uint2(1,0));
+        float c=LoadSourceDepth(p+uint2(0,1));
+        float d=LoadSourceDepth(p+uint2(1,1));
+        uint2 size0=(uint2)_VGHzbSize.xy;
+        if(p.x < size0.x && p.y < size0.y)
+        {
+            _VGHzbDst0[p]=a;_VGHzbDst0[p+uint2(1,0)]=b;_VGHzbDst0[p+uint2(0,1)]=c;_VGHzbDst0[p+uint2(1,1)]=d;
+        }
+        v=Farthest(Farthest(a,b),Farthest(c,d));
+        firstMip=1;
+    }
+    else
+    {
+        uint2 sourceSize=max(uint2(1,1),(uint2)_VGHzbSize.xy >> _VGBuildSourceMip);
+        float a=_VGHzbSource.Load(int3(min(p,sourceSize-1),_VGBuildSourceMip));
+        float b=_VGHzbSource.Load(int3(min(p+uint2(1,0),sourceSize-1),_VGBuildSourceMip));
+        float c=_VGHzbSource.Load(int3(min(p+uint2(0,1),sourceSize-1),_VGBuildSourceMip));
+        float d=_VGHzbSource.Load(int3(min(p+uint2(1,1),sourceSize-1),_VGBuildSourceMip));
+        v=Farthest(Farthest(a,b),Farthest(c,d));
+        firstMip=_VGBuildSourceMip+1;
+    }
+    uint index=tid.y*8+tid.x;
+    uint2 size1=max(uint2(1,1),(uint2)_VGHzbSize.xy >> firstMip);
+    uint2 out1=gid.xy*8+tid.xy;
+    if(firstMip < _VGMipCount && all(out1 < size1)) { _VGHzbDst1[out1]=v; }
+    g_Level1[index]=v;
+    GroupMemoryBarrierWithGroupSync();
+
+    float v2=0;
+    if(all(tid.xy < 4))
+    {
+        uint2 q=tid.xy*2;
+        v2=Farthest(Farthest(g_Level1[q.y*8+q.x],g_Level1[q.y*8+q.x+1]),Farthest(g_Level1[(q.y+1)*8+q.x],g_Level1[(q.y+1)*8+q.x+1]));
+        uint2 size2=max(uint2(1,1),(uint2)_VGHzbSize.xy >> (firstMip+1));
+        uint2 out2=gid.xy*4+tid.xy;
+        if(firstMip+1 < _VGMipCount && all(out2 < size2)) { _VGHzbDst2[out2]=v2; }
+        g_Level2[tid.y*4+tid.x]=v2;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    float v3=0;
+    if(all(tid.xy < 2))
+    {
+        uint2 q=tid.xy*2;
+        v3=Farthest(Farthest(g_Level2[q.y*4+q.x],g_Level2[q.y*4+q.x+1]),Farthest(g_Level2[(q.y+1)*4+q.x],g_Level2[(q.y+1)*4+q.x+1]));
+        uint2 size3=max(uint2(1,1),(uint2)_VGHzbSize.xy >> (firstMip+2));
+        uint2 out3=gid.xy*2+tid.xy;
+        if(firstMip+2 < _VGMipCount && all(out3 < size3)) { _VGHzbDst3[out3]=v3; }
+        g_Level3[tid.y*2+tid.x]=v3;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    if(tid.x == 0 && tid.y == 0)
+    {
+        if(!fromDepth)
+        {
+            float v4=Farthest(Farthest(g_Level3[0],g_Level3[1]),Farthest(g_Level3[2],g_Level3[3]));
+            uint2 size4=max(uint2(1,1),(uint2)_VGHzbSize.xy >> (firstMip+3));
+            if(firstMip+3 < _VGMipCount && all(gid.xy < size4)) { _VGHzbDst0[gid.xy]=v4; }
+        }
+    }
 }

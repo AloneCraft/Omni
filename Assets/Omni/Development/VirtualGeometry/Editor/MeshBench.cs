@@ -52,6 +52,9 @@ namespace VirtualGeometry.Omni.Editor{
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-grid[0-9]+$",string.Empty);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-pool[0-9]+$",string.Empty);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-fan[0-9]+$",string.Empty);
+            if(rest.EndsWith("-unlit",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-unlit".Length);}
+            if(rest.EndsWith("-hzblegacy",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-hzblegacy".Length);}
+            if(rest.EndsWith("-hzblegacy",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-hzblegacy".Length);}
             if(rest.EndsWith("-burn",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-burn".Length);}
             if(rest.EndsWith("-swresolve",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-swresolve".Length);}
             if(rest.EndsWith("-swraster",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-swraster".Length);}
@@ -229,8 +232,10 @@ namespace VirtualGeometry.Omni.Editor{
                 var floorMaterial=new Material(Shader.Find("Universal Render Pipeline/Lit")){name="Mesh Bench Floor"};
                 floorMaterial.SetColor("_BaseColor",new Color(0.55f,0.6f,0.55f,1));floor.GetComponent<MeshRenderer>().sharedMaterial=floorMaterial;
             }
-            var material=new Material(Shader.Find("Universal Render Pipeline/Lit")){name="Mesh Bench Lit"};
-            material.SetColor("_BaseColor",new Color(0.72f,0.7f,0.66f,1));material.SetFloat("_Smoothness",0.15f);material.SetFloat("_Cull",0);
+            // "-unlit": 画素 shader を軽い Unlit にして、描画の時間のうち画素 shader(材質)の分を除く。Nanite の VisBuffer(材質を評価しない)と比べるときの下限。
+            bool unlit=name.Contains("-unlit");
+            var material=new Material(Shader.Find(unlit?"Universal Render Pipeline/Unlit":"Universal Render Pipeline/Lit")){name=unlit?"Mesh Bench Unlit":"Mesh Bench Lit"};
+            material.SetColor("_BaseColor",new Color(0.72f,0.7f,0.66f,1));if(!unlit){material.SetFloat("_Smoothness",0.15f);}material.SetFloat("_Cull",0);
             meshRenderer.sharedMaterial=material;
 
             VirtualGeometryRenderer renderer=null;
@@ -289,6 +294,10 @@ namespace VirtualGeometry.Omni.Editor{
                 if(name.Contains("-noocc")){renderer.SetCullingSettings(true,false);}
                 VirtualGeometryDiagnostics.DisableTopLevelRefine=name.Contains("-notop");
                 // "-swraster": 可視 index の小さい三角形をソフトウェアラスタする試作の pass を足し、GPU 時間と覆った画素を測る(R7)。
+                // "-hzblegacy": HZB を従来の 1 段ずつの縮小で作る(4 段まとめる新方式との比較用)。
+                VirtualGeometryDiagnostics.HzbLegacy=name.Contains("-hzblegacy");
+                // "-hzblegacy": HZB を従来の 1 段ずつの縮小で作る(4 段まとめる新方式との比較用)。
+                VirtualGeometryDiagnostics.HzbLegacy=name.Contains("-hzblegacy");
                 VirtualGeometryDiagnostics.SoftwareRasterEnabled=name.Contains("-swraster")||name.Contains("-swresolve");
                 // "-swresolve": ラスタに加えて visibility buffer の resolve(重心座標で法線を補間して陰影を付ける)も出し、その時間を測る(R6)。
                 VirtualGeometryDiagnostics.SoftwareRasterResolve=name.Contains("-swresolve");

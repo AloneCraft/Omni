@@ -8,6 +8,7 @@ namespace VirtualizedGeometry{
         private static ComputeShader hzb;
         public static int CopyDepthKernel{get;private set;}
         public static int DownsampleKernel{get;private set;}
+        public static int BuildMipsKernel{get;private set;}
 
         /// <summary>cameraの現frameの深度から作るHZB(深度のコピーと縮小)。</summary>
         public static ComputeShader Hzb{
@@ -15,7 +16,7 @@ namespace VirtualizedGeometry{
                 if(hzb==null){
                     hzb=Resources.Load<ComputeShader>(HzbPath);
                     if(hzb!=null){
-                        CopyDepthKernel=hzb.FindKernel("CopyDepth");DownsampleKernel=hzb.FindKernel("Downsample");
+                        CopyDepthKernel=hzb.FindKernel("CopyDepth");DownsampleKernel=hzb.FindKernel("Downsample");BuildMipsKernel=hzb.FindKernel("BuildMips");
                     }
                 }
                 return hzb;
