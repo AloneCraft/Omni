@@ -57,6 +57,11 @@ namespace VirtualizedGeometry{
         public GraphicsBuffer Instances{get;private set;}
         public GraphicsBuffer VisibleIndexBuffer{get;private set;}
         public GraphicsBuffer ArgumentsBuffer{get;private set;}
+        /// <summary>出力位置を確保した cluster の一覧(cluster の番号、slot)。CopyIndicesList が件数だけ処理する。</summary>
+        public GraphicsBuffer VisibleListBuffer{get;private set;}
+        /// <summary>CopyIndicesList の indirect dispatch の引数(段ごとに uint4)。</summary>
+        public GraphicsBuffer CopyArgsBuffer{get;private set;}
+        public int VisibleListCapacity{get;private set;}
         /// <summary>引数の行ごとの、確保した index の数と使った範囲の末尾(2 つずつ)。</summary>
         public GraphicsBuffer RowStateBuffer{get;private set;}
         /// <summary>[0] = 1 パス目の領域の末尾、[1] = 容量を超えて描かなかった cluster の数。</summary>
@@ -141,6 +146,10 @@ namespace VirtualizedGeometry{
             this.Instances=new GraphicsBuffer(GraphicsBuffer.Target.Structured,capacity,VirtualGeometryInstanceData.Stride);
             this.VisibleIndexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,this.VisibleCapacity,4);
             this.ArgumentsBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Raw|GraphicsBuffer.Target.IndirectArguments,checked((int)(rows*8)),4);
+            // 一覧の容量は、全 cluster ぶん(上限 1M 件 = 8 MB)。溢れた cluster は描かず、数える(Totals[1])。
+            this.VisibleListCapacity=(int)Math.Min((long)Math.Max(1,clusterStates),1L<<20);
+            this.VisibleListBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,this.VisibleListCapacity,8);
+            this.CopyArgsBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Raw|GraphicsBuffer.Target.IndirectArguments,8,4);this.CopyArgsBuffer.SetData(new uint[8]);
             this.RowStateBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked((int)(rows*4)),4);
             this.RefinementStateBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,Math.Max(1,nodeStates),4);
             this.SelectionFlagsBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,Math.Max(1,nodeStates),4);
@@ -151,7 +160,7 @@ namespace VirtualizedGeometry{
             this.RefinementStateBuffer.SetData(new uint[Math.Max(1,nodeStates)]);this.SelectionFlagsBuffer.SetData(new uint[Math.Max(1,nodeStates)]);
             this.ArgumentsBuffer.SetData(new uint[rows*8]);this.RowStateBuffer.SetData(new uint[rows*4]);
             this.ClusterVisibleBuffer.SetData(new uint[clusterStates]);this.CullingStatisticsBuffer.SetData(new uint[capacity*4]);
-            this.bytes=(long)capacity*VirtualGeometryInstanceData.Stride+(long)this.VisibleCapacity*4+rows*32+rows*16+(long)nodeStates*8+(long)clusterStates*12+(long)capacity*16;
+            this.bytes=(long)capacity*VirtualGeometryInstanceData.Stride+(long)this.VisibleCapacity*4+rows*32+rows*16+(long)nodeStates*8+(long)clusterStates*12+(long)capacity*16+(long)this.VisibleListCapacity*8+32;
             this.DebugBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,this.debugEnabled?this.VisibleCapacity:1,16);
         }
 
@@ -236,6 +245,7 @@ namespace VirtualizedGeometry{
             this.RefinementStateBuffer?.Dispose();this.RefinementStateBuffer=null;this.SelectionFlagsBuffer?.Dispose();this.SelectionFlagsBuffer=null;
             this.ClusterOutputBuffer?.Dispose();this.ClusterOutputBuffer=null;this.ClusterOutputBBuffer?.Dispose();this.ClusterOutputBBuffer=null;
             this.ClusterVisibleBuffer?.Dispose();this.ClusterVisibleBuffer=null;this.CullingStatisticsBuffer?.Dispose();this.CullingStatisticsBuffer=null;
+            this.VisibleListBuffer?.Dispose();this.VisibleListBuffer=null;this.CopyArgsBuffer?.Dispose();this.CopyArgsBuffer=null;
             this.DebugBuffer?.Dispose();this.DebugBuffer=null;
         }
 

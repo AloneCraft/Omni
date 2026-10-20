@@ -43,6 +43,10 @@ namespace VirtualizedGeometry{
         // 試作(R7): 可視 index の小さい三角形を compute でソフトウェアラスタする pass。計測専用で、描画には使わない(既定は無効)。
         /// <summary>true なら、HZB を従来の 1 段ずつの縮小で作る(4 段まとめる新方式との比較用。既定は false)。</summary>
         public static bool HzbLegacy;
+        /// <summary>true なら、可視 index のコピーを従来の「全 cluster ぶんの group を起動する」方式で行う(一覧 + indirect dispatch の新方式との比較用。既定は false)。</summary>
+        public static bool CopyAllClusters;
+        /// <summary>計測専用: 冪等な kernel を RepeatCount 回続けて dispatch し、増えた時間からその kernel の時間を求める(1 = RefineGroups、2 = CopyIndices、3 = ScanRows と FinalizeRows)。出力の cluster は変わらない。</summary>
+        public static int RepeatKernel,RepeatCount=1;
         public static bool SoftwareRasterEnabled;
         /// <summary>true なら、ラスタの後に visibility buffer の resolve(三角形番号から重心座標と法線で陰影を付ける。1 項目・1 instance だけ)も出す(R6 の計測)。</summary>
         public static bool SoftwareRasterResolve;

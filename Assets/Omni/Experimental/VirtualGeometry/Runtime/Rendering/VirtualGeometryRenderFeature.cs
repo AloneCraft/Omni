@@ -208,6 +208,7 @@ namespace VirtualizedGeometry{
             private readonly int refineKernel=-1;
             private readonly int selectKernel=-1;
             private readonly int copyKernel=-1;
+            private readonly int copyListKernel=-1;
             private readonly int deferredKernel=-1;
             // prepass の段(深度の pass を prepass の出力先へ描き、cull の結果を forward の段に渡す)か。
             private readonly bool prepassStage;
@@ -307,7 +308,7 @@ namespace VirtualizedGeometry{
             public DrawPass(ComputeShader selectionShader,CopyDepthPass depthCopy,bool prepassStage,bool shadowStage=false){
                 this.depthCopy=depthCopy;this.prepassStage=prepassStage;this.shadowStage=shadowStage;
                 this.selectionShader=selectionShader;
-                if(selectionShader!=null){this.resetKernel=selectionShader.FindKernel("Reset");this.refineKernel=selectionShader.FindKernel("RefineGroups");this.selectKernel=selectionShader.FindKernel("SelectClusters");this.copyKernel=selectionShader.FindKernel("CopyIndices");this.refineTopKernel=selectionShader.FindKernel("RefineTopLevels");this.scanKernel=selectionShader.FindKernel("ScanRows");this.assignKernel=selectionShader.FindKernel("AssignOutputs");this.finalizeKernel=selectionShader.FindKernel("FinalizeRows");this.deferredKernel=selectionShader.FindKernel("SelectDeferred");}
+                if(selectionShader!=null){this.resetKernel=selectionShader.FindKernel("Reset");this.refineKernel=selectionShader.FindKernel("RefineGroups");this.selectKernel=selectionShader.FindKernel("SelectClusters");this.copyKernel=selectionShader.FindKernel("CopyIndices");this.copyListKernel=selectionShader.FindKernel("CopyIndicesList");this.refineTopKernel=selectionShader.FindKernel("RefineTopLevels");this.scanKernel=selectionShader.FindKernel("ScanRows");this.assignKernel=selectionShader.FindKernel("AssignOutputs");this.finalizeKernel=selectionShader.FindKernel("FinalizeRows");this.deferredKernel=selectionShader.FindKernel("SelectDeferred");}
                 this.renderPassEvent=shadowStage?RenderPassEvent.AfterRenderingShadows:prepassStage?RenderPassEvent.AfterRenderingPrePasses:RenderPassEvent.AfterRenderingOpaques;
                 // HZB samplingとVG後のdepth copyにはdescriptor付きの中間depthが必要。
                 if(!prepassStage&&!shadowStage){this.ConfigureInput(ScriptableRenderPassInput.Depth);}

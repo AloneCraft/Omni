@@ -17,6 +17,9 @@ namespace VirtualizedGeometry{
             private static readonly int VisibleCapacityId=Shader.PropertyToID("_VGVisibleCapacity");
             private static readonly int RowStateId=Shader.PropertyToID("_VGRowState");
             private static readonly int TotalsId=Shader.PropertyToID("_VGTotals");
+            private static readonly int VisibleListId=Shader.PropertyToID("_VGVisibleList");
+            private static readonly int ListCapacityId=Shader.PropertyToID("_VGListCapacity");
+            private static readonly int CopyArgsId=Shader.PropertyToID("_VGCopyArgs");
             private static readonly int VisibleDebugId=Shader.PropertyToID("_VGVisibleDebug");
 
             private static readonly int DynamicBoundsId=Shader.PropertyToID("_VGDynamicBounds");
@@ -38,7 +41,7 @@ namespace VirtualizedGeometry{
                 public VirtualGeometryInstanceData[] Instances=new VirtualGeometryInstanceData[1];
                 public int Capacity;
                 public bool AnyOcclusion;
-                public BufferHandle InstanceBuffer,PageTable,Requests,CullingStatistics,Debug,GroupLinks,LevelNodes,ClusterOutput,ClusterOutputB,ClusterVisible;
+                public BufferHandle VisibleList,CopyArgs,InstanceBuffer,PageTable,Requests,CullingStatistics,Debug,GroupLinks,LevelNodes,ClusterOutput,ClusterOutputB,ClusterVisible;
                 public BufferHandle SourceIndices,Clusters,Nodes,MaterialRanges,PageResidency,VisibleIndices,RefinementState,SelectionFlags,Arguments,RowState,Totals;
                 public TextureHandle Hzb;
                 public Vector4 ScreenSize,HzbSize;
@@ -48,7 +51,8 @@ namespace VirtualizedGeometry{
                 public int MaterialCount,NodeCount,PageCount,ClusterCount,RowCount,VisibleCapacity;
                 public int[] LevelStarts;public int MaximumLevel;public int TopMinimumLevel;public BufferHandle LevelStartBuffer;
                 public ComputeShader Shader;
-                public int ResetKernel,RefineKernel,RefineTopKernel,SelectKernel,ScanKernel,AssignKernel,FinalizeKernel,CopyKernel,DeferredKernel;
+                public int ResetKernel,RefineKernel,RefineTopKernel,SelectKernel,ScanKernel,AssignKernel,FinalizeKernel,CopyKernel,CopyListKernel,DeferredKernel;
+                public int VisibleListCapacity;
 
                 /// <summary>buffer の handle と page・batch の値を写す(instance の表 Instances は写さない)。</summary>
                 public void CopyHandlesFrom(BatchPassData other){
@@ -63,7 +67,7 @@ namespace VirtualizedGeometry{
                     this.MaterialCount=other.MaterialCount;this.NodeCount=other.NodeCount;this.PageCount=other.PageCount;this.ClusterCount=other.ClusterCount;this.RowCount=other.RowCount;this.VisibleCapacity=other.VisibleCapacity;
                     this.LevelStarts=other.LevelStarts;this.MaximumLevel=other.MaximumLevel;this.TopMinimumLevel=other.TopMinimumLevel;this.LevelStartBuffer=other.LevelStartBuffer;this.RefineTopKernel=other.RefineTopKernel;
                     this.Shader=other.Shader;this.ResetKernel=other.ResetKernel;this.RefineKernel=other.RefineKernel;this.SelectKernel=other.SelectKernel;this.ScanKernel=other.ScanKernel;
-                    this.AssignKernel=other.AssignKernel;this.FinalizeKernel=other.FinalizeKernel;this.CopyKernel=other.CopyKernel;this.DeferredKernel=other.DeferredKernel;
+                    this.AssignKernel=other.AssignKernel;this.FinalizeKernel=other.FinalizeKernel;this.CopyKernel=other.CopyKernel;this.CopyListKernel=other.CopyListKernel;this.DeferredKernel=other.DeferredKernel;this.VisibleList=other.VisibleList;this.CopyArgs=other.CopyArgs;this.VisibleListCapacity=other.VisibleListCapacity;
                     this.AnyOcclusion=false;
                 }
             }
@@ -154,7 +158,8 @@ namespace VirtualizedGeometry{
                     if(allCount>0){
                         cmd.SetComputeIntParam(shader,LevelStartId,allStart);
                         cmd.SetComputeIntParam(shader,LevelCountId,allCount);
-                        cmd.DispatchCompute(shader,refine,(allCount+63)/64,input.Capacity,1);
+                        int refineRepeat=VirtualGeometryDiagnostics.RepeatKernel==1?VirtualGeometryDiagnostics.RepeatCount:1;
+                        for(int r=0;r<refineRepeat;r++){cmd.DispatchCompute(shader,refine,(allCount+63)/64,input.Capacity,1);}
                     }
                     lastLevel=0;
                 }else if(input.TopMinimumLevel<=input.MaximumLevel&&!VirtualGeometryDiagnostics.DisableTopLevelRefine){
@@ -218,7 +223,8 @@ namespace VirtualizedGeometry{
                 cmd.SetComputeBufferParam(shader,scan,ArgumentsId,input.Arguments);
                 cmd.SetComputeBufferParam(shader,scan,RowStateId,input.RowState);
                 cmd.SetComputeBufferParam(shader,scan,TotalsId,input.Totals);
-                cmd.DispatchCompute(shader,scan,1,1,1);
+                int scanRepeat=VirtualGeometryDiagnostics.RepeatKernel==3?VirtualGeometryDiagnostics.RepeatCount:1;
+                for(int r=0;r<scanRepeat;r++){cmd.DispatchCompute(shader,scan,1,1,1);}
                 // cluster ごとに領域の中の位置を割り当てる。
                 int assign=input.AssignKernel;
                 cmd.SetComputeBufferParam(shader,assign,ClustersId,input.Clusters);
@@ -226,14 +232,19 @@ namespace VirtualizedGeometry{
                 cmd.SetComputeBufferParam(shader,assign,ArgumentsId,input.Arguments);
                 cmd.SetComputeBufferParam(shader,assign,RowStateId,input.RowState);
                 cmd.SetComputeBufferParam(shader,assign,TotalsId,input.Totals);
+                cmd.SetComputeBufferParam(shader,assign,VisibleListId,input.VisibleList);
+                cmd.SetComputeIntParam(shader,ListCapacityId,input.VisibleListCapacity);
                 DispatchOverClusters(input,cmd,assign);
                 // 引数の index の数を、実際に割り当てた長さにする。
                 int finalize=input.FinalizeKernel;
                 cmd.SetComputeBufferParam(shader,finalize,ArgumentsId,input.Arguments);
                 cmd.SetComputeBufferParam(shader,finalize,RowStateId,input.RowState);
+                cmd.SetComputeBufferParam(shader,finalize,TotalsId,input.Totals);
+                cmd.SetComputeBufferParam(shader,finalize,CopyArgsId,input.CopyArgs);
                 cmd.DispatchCompute(shader,finalize,Mathf.Max(1,(input.RowCount+63)/64),1,1);
                 // 割り当てた位置へ、可視 index を cluster ごとに並列にコピーする。
-                int copy=input.CopyKernel;
+                bool compact=!VirtualGeometryDiagnostics.CopyAllClusters;
+                int copy=compact?input.CopyListKernel:input.CopyKernel;
                 cmd.SetComputeBufferParam(shader,copy,InstancesId,input.InstanceBuffer);
                 cmd.SetComputeBufferParam(shader,copy,ClusterOutputId,clusterOutput);
                 cmd.SetComputeBufferParam(shader,copy,ClustersId,input.Clusters);
@@ -241,6 +252,15 @@ namespace VirtualizedGeometry{
                 cmd.SetComputeBufferParam(shader,copy,VisibleIndicesId,input.VisibleIndices);
                 cmd.SetComputeBufferParam(shader,copy,PageTableId,input.PageTable);
                 cmd.SetComputeBufferParam(shader,copy,VisibleDebugId,input.Debug);
+                if(compact){
+                    // 一覧に積んだ cluster の件数だけ起動する(Nanite の visible cluster list と同じ技法)。引数は FinalizeRows が書く。
+                    cmd.SetComputeBufferParam(shader,copy,VisibleListId,input.VisibleList);
+                    cmd.SetComputeBufferParam(shader,copy,TotalsId,input.Totals);
+                    cmd.SetComputeIntParam(shader,ListCapacityId,input.VisibleListCapacity);
+                    int copyRepeat=VirtualGeometryDiagnostics.RepeatKernel==2?VirtualGeometryDiagnostics.RepeatCount:1;
+                    for(int r=0;r<copyRepeat;r++){cmd.DispatchCompute(shader,copy,(GraphicsBuffer)input.CopyArgs,(uint)(phase*16));}
+                    return;
+                }
                 int copyGroupsX=Mathf.Min(Mathf.Max(1,input.ClusterCount),65535);
                 int copyGroupsY=(Mathf.Max(1,input.ClusterCount)+65534)/65535;
                 cmd.DispatchCompute(shader,copy,copyGroupsX,copyGroupsY,input.Capacity);
@@ -284,7 +304,8 @@ namespace VirtualizedGeometry{
                 data.SelectionFlags=graph.ImportBuffer(batch.SelectionFlagsBuffer);data.Arguments=graph.ImportBuffer(batch.ArgumentsBuffer);
                 data.RowState=graph.ImportBuffer(batch.RowStateBuffer);data.Totals=graph.ImportBuffer(batch.TotalsBuffer);
                 data.Shader=this.selectionShader;data.ResetKernel=this.resetKernel;data.RefineKernel=this.refineKernel;data.RefineTopKernel=this.refineTopKernel;data.SelectKernel=this.selectKernel;
-                data.ScanKernel=this.scanKernel;data.AssignKernel=this.assignKernel;data.FinalizeKernel=this.finalizeKernel;data.CopyKernel=this.copyKernel;data.DeferredKernel=this.deferredKernel;
+                data.ScanKernel=this.scanKernel;data.AssignKernel=this.assignKernel;data.FinalizeKernel=this.finalizeKernel;data.CopyKernel=this.copyKernel;data.CopyListKernel=this.copyListKernel;data.DeferredKernel=this.deferredKernel;
+                data.VisibleList=graph.ImportBuffer(batch.VisibleListBuffer);data.CopyArgs=graph.ImportBuffer(batch.CopyArgsBuffer);data.VisibleListCapacity=batch.VisibleListCapacity;
                 data.Streaming=page.IsStreaming?1:0;
                 data.CanUseIndependentCut=page.CanUseIndependentCut;
                 data.MaterialCount=page.MaterialCount;data.NodeCount=page.NodeCount;data.PageCount=page.PageCount;data.ClusterCount=batch.ClusterCount;
@@ -447,6 +468,7 @@ namespace VirtualizedGeometry{
                             builder.UseBuffer(item.Requests,AccessFlags.ReadWrite);builder.UseBuffer(item.Debug,AccessFlags.Write);builder.UseBuffer(item.CullingStatistics,AccessFlags.ReadWrite);
                             builder.UseBuffer(item.VisibleIndices,AccessFlags.Write);builder.UseBuffer(item.RefinementState,AccessFlags.ReadWrite);
                             builder.UseBuffer(item.SelectionFlags,AccessFlags.Write);builder.UseBuffer(item.Arguments,AccessFlags.ReadWrite);builder.UseBuffer(item.ClusterOutput,AccessFlags.ReadWrite);builder.UseBuffer(item.ClusterVisible,AccessFlags.Read);
+                            builder.UseBuffer(item.VisibleList,AccessFlags.ReadWrite);builder.UseBuffer(item.CopyArgs,AccessFlags.ReadWrite);
                         }
                         builder.SetRenderFunc(static(BatchPassBatch input,ComputeGraphContext context)=>{
                             for(int i=input.Start;i<input.End;i++){ExecuteBatchSelect(input.Items[i],context);}
@@ -474,6 +496,7 @@ namespace VirtualizedGeometry{
                             builder.UseBuffer(item.ClusterOutput,AccessFlags.Read);builder.UseBuffer(item.ClusterOutputB,AccessFlags.ReadWrite);builder.UseBuffer(item.ClusterVisible,AccessFlags.ReadWrite);
                             builder.UseBuffer(item.Arguments,AccessFlags.ReadWrite);builder.UseBuffer(item.CullingStatistics,AccessFlags.ReadWrite);
                             builder.UseBuffer(item.VisibleIndices,AccessFlags.ReadWrite);builder.UseBuffer(item.Debug,AccessFlags.Write);
+                            builder.UseBuffer(item.VisibleList,AccessFlags.ReadWrite);builder.UseBuffer(item.CopyArgs,AccessFlags.ReadWrite);
                         }
                         builder.SetRenderFunc(static(BatchPassBatch input,ComputeGraphContext context)=>{
                             for(int i=input.Start;i<input.End;i++){

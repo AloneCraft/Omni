@@ -46,6 +46,10 @@
 - 300 万三角形でも選択は 0.10 ms。したがって **C(BVH)の優先度は下がった**。再開の条件は、1000 万三角形級や、cluster 数が桁違いの Scene で、選択が描画より支配的になること。
 - 先にやること: UE 5.8 を同じ動作周波数の条件で取り直し、同条件の比較を確定する。
 
+## 2026-10-21 の追加(Nanite の visible cluster list)
+
+- 全 cluster ぶんの group を起動していた `CopyIndices` を、出力位置を確保した cluster の一覧 + indirect dispatch(`CopyIndicesList`)に替えた。300 万三角形で選択(1 パス目)0.10 → 0.06 ms、2 パス目 0.06 → 0.015 ms。残りは dispatch の数(約 7 回、1 回 3〜5 µs)と全 cluster の走査(SelectClusters・AssignOutputs)。これ以上は、(a) 走査する cluster を減らす(BVH の枝刈り。案 C)か、(b) dispatch を減らす(persistent thread。WebGPU では前進の保証が無いので不可)しかない。
+
 ## 推奨
 
 1. A の前半（固定頂点の割合を測る）を先にやる。コストが小さく、仮説が外れたら以降の方針が変わる。

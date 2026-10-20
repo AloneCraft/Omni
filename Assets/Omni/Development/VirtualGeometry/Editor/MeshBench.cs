@@ -52,6 +52,8 @@ namespace VirtualGeometry.Omni.Editor{
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-grid[0-9]+$",string.Empty);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-pool[0-9]+$",string.Empty);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-fan[0-9]+$",string.Empty);
+            rest=System.Text.RegularExpressions.Regex.Replace(rest,"-rep[0-9]+$",string.Empty);
+            if(rest.EndsWith("-copyall",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-copyall".Length);}
             if(rest.EndsWith("-unlit",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-unlit".Length);}
             if(rest.EndsWith("-hzblegacy",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-hzblegacy".Length);}
             if(rest.EndsWith("-hzblegacy",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-hzblegacy".Length);}
@@ -295,6 +297,11 @@ namespace VirtualGeometry.Omni.Editor{
                 VirtualGeometryDiagnostics.DisableTopLevelRefine=name.Contains("-notop");
                 // "-swraster": 可視 index の小さい三角形をソフトウェアラスタする試作の pass を足し、GPU 時間と覆った画素を測る(R7)。
                 // "-hzblegacy": HZB を従来の 1 段ずつの縮小で作る(4 段まとめる新方式との比較用)。
+                // "-copyall": 可視 index のコピーを、全 cluster ぶんの group を起動する従来方式で行う(一覧 + indirect の新方式との比較用)。
+                // "-rep<k>": 計測専用。kernel k(1 = RefineGroups、2 = CopyIndices、3 = ScanRows)を 10 回続けて dispatch し、増えた時間から k の時間を求める。
+                var repMatch=System.Text.RegularExpressions.Regex.Match(name,"-rep([0-9]+)");
+                VirtualGeometryDiagnostics.RepeatKernel=repMatch.Success?int.Parse(repMatch.Groups[1].Value):0;VirtualGeometryDiagnostics.RepeatCount=repMatch.Success?10:1;
+                VirtualGeometryDiagnostics.CopyAllClusters=name.Contains("-copyall");
                 VirtualGeometryDiagnostics.HzbLegacy=name.Contains("-hzblegacy");
                 // "-hzblegacy": HZB を従来の 1 段ずつの縮小で作る(4 段まとめる新方式との比較用)。
                 VirtualGeometryDiagnostics.HzbLegacy=name.Contains("-hzblegacy");

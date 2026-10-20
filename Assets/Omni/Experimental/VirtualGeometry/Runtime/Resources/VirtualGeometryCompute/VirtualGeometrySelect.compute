@@ -6,6 +6,7 @@
 #pragma kernel AssignOutputs
 #pragma kernel FinalizeRows
 #pragma kernel CopyIndices
+#pragma kernel CopyIndicesList
 #pragma kernel SelectDeferred
 #pragma target 5.0
 
@@ -102,6 +103,11 @@ RWByteAddressBuffer _VGArguments;
 // 引数の行ごとの、確保した index の数(2*row)と、使った範囲の末尾(2*row+1)。_VGTotals は [0] = 1 パス目の領域の末尾、[1] = 溢れて捨てた cluster の数。
 RWStructuredBuffer<uint> _VGRowState;
 RWStructuredBuffer<uint> _VGTotals;
+// 出力位置を確保した cluster の一覧(cluster の番号、instance の slot)。AssignOutputs が atomic の連番で積み、CopyIndicesList は、一覧の件数だけを indirect dispatch で処理する
+// (Nanite の visible cluster list と同じ技法。全 cluster ぶんの group を起動して、大半がすぐ戻る、という無駄を無くす)。_VGTotals[2] = 一覧の件数(1 パス目と 2 パス目の累計)、[3] = 1 パス目の終わりの件数。
+RWStructuredBuffer<uint2> _VGVisibleList;
+uint _VGListCapacity;
+RWByteAddressBuffer _VGCopyArgs;
 StructuredBuffer<uint4> _VGPageTable;
 RWStructuredBuffer<uint> _VGRequests;
 uint _VGStreaming;
@@ -218,7 +224,7 @@ void Reset(uint3 id:SV_DispatchThreadID)
     {
         // 要求と touch は instance で共有する。
         if(index < 4) { _VGRequests[index]=0; }
-        if(index==0) { _VGTotals[0]=0;_VGTotals[1]=0; }
+        if(index==0) { _VGTotals[0]=0;_VGTotals[1]=0;_VGTotals[2]=0;_VGTotals[3]=0; }
         if(_VGStreaming!=0 && index < _VGPageCount)
         {
             uint touch=4+_VGRequestCapacity*4+index*2;
@@ -452,6 +458,16 @@ void AssignOutputs(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
     if(_VGClusterOutput[clusterSlot] != VG_CLUSTER_MARKED) { return; }
     VGCluster cluster=_VGClusters[clusterIndex];
     uint row=_VGRowBase+slot*_VGMaterialCount+cluster.MaterialSlot;
+    // 一覧の位置を先に取る(一覧が一杯なら、領域も確保せず描かない。穴になるので数える)。
+    uint listPosition;
+    InterlockedAdd(_VGTotals[2],1,listPosition);
+    if(listPosition >= _VGListCapacity)
+    {
+        _VGClusterOutput[clusterSlot]=VG_CLUSTER_NONE;
+        InterlockedAdd(_VGTotals[1],1);
+        return;
+    }
+    _VGVisibleList[listPosition]=uint2(clusterIndex,slot);
     uint offset;
     InterlockedAdd(_VGRowState[row*2],cluster.IndexCount,offset);
     uint start=_VGArguments.Load(row*16+8);
@@ -472,6 +488,17 @@ void FinalizeRows(uint3 id:SV_DispatchThreadID)
     if(id.x >= _VGRowCount) { return; }
     uint row=_VGRowBase+id.x;
     _VGArguments.Store(row*16,_VGRowState[row*2+1]);
+    if(id.x == 0)
+    {
+        // CopyIndicesList の indirect 引数: 今の段の件数(一覧は 1 パス目の続きに積むので、この段の分は [開始、終わり) )。
+        uint end=min(_VGTotals[2],_VGListCapacity);
+        uint begin=_VGPhase==0 ? 0u : _VGTotals[3];
+        uint count=end > begin ? end-begin : 0u;
+        uint groupsX=min(count,65535u);
+        uint groupsY=count==0 ? 1u : (count+65534u)/65535u;
+        _VGCopyArgs.Store3(_VGPhase*16,uint3(groupsX,groupsY,1u));
+        if(_VGPhase==0) { _VGTotals[3]=end; }
+    }
 }
 
 // 2D dispatch(x は最大 65535)で、z が instance の slot。cluster ごとに 1 group。出力位置を確保していない cluster はすぐに戻る。
@@ -498,6 +525,38 @@ void CopyIndices(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
     {
         uint outputIndex=outputStart+indexOffset;
         // debug 表示の値は cluster と page だけ(階層の段と誤差は node の値で、cluster からは引けない)。
+        if(debugMode>0&&debugMode<=4){_VGVisibleDebug[outputIndex]=float4(clusterIndex,0,0,cluster.PageId);}
+        _VGVisibleIndices[outputIndex]=_VGSourceIndices[cluster.FirstIndex+indexOffset+pageY]+pageX+vertexBase;
+    }
+}
+
+// 一覧の cluster ごとに 1 group(indirect dispatch。x は最大 65535、y が超えた分)。
+[numthreads(64,1,1)]
+void CopyIndicesList(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
+{
+    uint relative=groupId.y*65535u+groupId.x;
+    uint begin=_VGPhase==0 ? 0u : _VGTotals[3];
+    uint listIndex=begin+relative;
+    if(listIndex >= min(_VGTotals[2],_VGListCapacity)) { return; }
+    uint2 entry=_VGVisibleList[listIndex];
+    uint clusterIndex=entry.x;
+    uint slot=entry.y;
+    uint outputStart=_VGClusterOutput[slot*_VGClusterCount+clusterIndex];
+    if(outputStart >= VG_CLUSTER_MARKED) { return; }
+    uint debugMode=(_VGInstances[slot].Flags >> 8) & 15u;
+    uint vertexBase=_VGInstances[slot].VertexBase;
+    VGCluster cluster=_VGClusters[clusterIndex];
+    uint pageX=0;
+    uint pageY=0;
+    if(_VGStreaming != 0)
+    {
+        uint4 table=_VGPageTable[cluster.PageId];
+        pageX=table.x;
+        pageY=table.y;
+    }
+    for(uint indexOffset=lane;indexOffset<cluster.IndexCount;indexOffset+=64u)
+    {
+        uint outputIndex=outputStart+indexOffset;
         if(debugMode>0&&debugMode<=4){_VGVisibleDebug[outputIndex]=float4(clusterIndex,0,0,cluster.PageId);}
         _VGVisibleIndices[outputIndex]=_VGSourceIndices[cluster.FirstIndex+indexOffset+pageY]+pageX+vertexBase;
     }
