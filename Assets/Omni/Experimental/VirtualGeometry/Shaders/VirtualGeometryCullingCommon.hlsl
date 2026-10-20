@@ -55,13 +55,17 @@ bool Occluded(float3 center,float radius)
         nearest=_VGReversedZ != 0 ? max(nearest,ndc.z) : min(nearest,ndc.z);
     }
     // 画素境界を1px拡張し、最大2x2 texelに収まるmipから全領域の最遠深度を取得する。
+    // HZB の mip 0 は画面の半分の解像度(1 texel = 2x2 画素の最遠深度。Nanite/UE と同じ。面積が 1/4 になり、構築と読みが軽い)。
     float2 pixelMin=clamp(uvMin*_VGScreenSize.xy-1,0,_VGScreenSize.xy-1);
     float2 pixelMax=clamp(uvMax*_VGScreenSize.xy+1,0,_VGScreenSize.xy-1);
-    float extent=max(pixelMax.x-pixelMin.x,pixelMax.y-pixelMin.y);
+    float2 texelLimit=ceil(_VGScreenSize.xy*0.5)-1;
+    float2 texelMin=clamp(pixelMin*0.5,0,texelLimit);
+    float2 texelMax=clamp(pixelMax*0.5,0,texelLimit);
+    float extent=max(texelMax.x-texelMin.x,texelMax.y-texelMin.y);
     uint mip=(uint)clamp(ceil(log2(max(1.0,extent))),0,_VGHzbSize.z-1);
     uint2 mipSize=max(uint2(1,1),(uint2)_VGHzbSize.xy >> mip);
-    uint2 a=min((uint2)floor(pixelMin/exp2((float)mip)),mipSize-1);
-    uint2 b=min((uint2)floor(pixelMax/exp2((float)mip)),mipSize-1);
+    uint2 a=min((uint2)floor(texelMin/exp2((float)mip)),mipSize-1);
+    uint2 b=min((uint2)floor(texelMax/exp2((float)mip)),mipSize-1);
     float depth=Farthest(Farthest(_VGHzb.Load(int3(a,mip)),_VGHzb.Load(int3(b.x,a.y,mip))),
         Farthest(_VGHzb.Load(int3(a.x,b.y,mip)),_VGHzb.Load(int3(b,mip))));
     return _VGReversedZ != 0 ? nearest < depth-_VGDepthBias : nearest > depth+_VGDepthBias;

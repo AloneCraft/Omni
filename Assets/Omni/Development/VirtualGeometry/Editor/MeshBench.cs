@@ -388,6 +388,7 @@ namespace VirtualGeometry.Omni.Editor{
                 if(!wallMode){Check(view.Name+": the object is drawn",objectPixels>counts.Total/20,"nonBackgroundPixels="+objectPixels+"/"+counts.Total);}
 
                 // 計測。
+                Line("RESOLUTION "+view.Name,"gameView(timing frames)="+camera.pixelWidth+"x"+camera.pixelHeight+" capture=640x360");
                 var frameMs=new List<double>(MeasureFrames);var cpuMs=new List<double>(MeasureFrames);var gpuMs=new List<double>(MeasureFrames);
                 var resetMs=new List<double>(MeasureFrames);
                 var cpuMarkerMs=new List<double>[CpuMarkers.Length];

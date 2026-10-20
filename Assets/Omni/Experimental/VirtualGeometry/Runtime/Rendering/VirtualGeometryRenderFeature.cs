@@ -477,7 +477,8 @@ namespace VirtualizedGeometry{
                 UniversalResourceData resources=frameData.Get<UniversalResourceData>();
                 RenderTextureDescriptor cameraDescriptor=frameData.Get<UniversalCameraData>().cameraTargetDescriptor;
                 int width=cameraDescriptor.width;int height=cameraDescriptor.height;
-                int hzbWidth=Mathf.NextPowerOfTwo(width);int hzbHeight=Mathf.NextPowerOfTwo(height);
+                // HZB の mip 0 は画面の半分の解像度(Nanite/UE と同じ)。
+                int hzbWidth=Mathf.NextPowerOfTwo((width+1)/2);int hzbHeight=Mathf.NextPowerOfTwo((height+1)/2);
                 int mipCount=1+(int)Mathf.Log(Mathf.Max(hzbWidth,hzbHeight),2);
                 Vector4 screenSize=new Vector4(width,height,0,0);
                 Vector4 hzbSize=new Vector4(hzbWidth,hzbHeight,mipCount,0);

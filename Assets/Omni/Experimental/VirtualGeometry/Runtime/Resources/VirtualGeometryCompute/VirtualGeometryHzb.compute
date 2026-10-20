@@ -4,7 +4,7 @@
 #pragma target 5.0
 
 // cameraの現frameの深度から、遮蔽判定(VirtualGeometrySelect.compute の HZB 判定)に使うHZBを作る。
-// CopyDepth: 深度を2の冪の大きさのmip 0へ写す(画面の外は最も手前にする。最遠を取る縮小で余白が残らないように)。Downsample: 2x2の最遠深度でmipを縮める。
+// CopyDepth: 深度を mip 0 へ写す。mip 0 は画面の半分の解像度の 2 の冪で、1 texel が深度 2x2 画素の最遠(画面の外は最も手前にする。最遠を取る縮小で余白が残らないように)。Downsample: 2x2の最遠深度でmipを縮める。
 
 Texture2D<float> _VGDepthSource;
 Texture2D<float> _VGHzbSource;
@@ -14,17 +14,23 @@ int _VGDestinationMip;
 
 #include "Assets/Omni/Experimental/VirtualGeometry/Shaders/VirtualGeometryCullingCommon.hlsl"
 
+// mip 0 の texel t(深度の 2x2 画素の最遠)。画面の外の画素は「最も手前」にする。
+float LoadMip0Texel(uint2 t)
+{
+    float outside=_VGReversedZ != 0 ? 1.0 : 0.0;
+    uint2 p=t*2;
+    float a=all(p < (uint2)_VGScreenSize.xy) ? _VGDepthSource.Load(int3(p,0)) : outside;
+    float b=all(p+uint2(1,0) < (uint2)_VGScreenSize.xy) ? _VGDepthSource.Load(int3(p+uint2(1,0),0)) : outside;
+    float c=all(p+uint2(0,1) < (uint2)_VGScreenSize.xy) ? _VGDepthSource.Load(int3(p+uint2(0,1),0)) : outside;
+    float d=all(p+uint2(1,1) < (uint2)_VGScreenSize.xy) ? _VGDepthSource.Load(int3(p+uint2(1,1),0)) : outside;
+    return Farthest(Farthest(a,b),Farthest(c,d));
+}
+
 [numthreads(8,8,1)]
 void CopyDepth(uint3 id:SV_DispatchThreadID)
 {
     if(any(id.xy >= (uint2)_VGHzbSize.xy)) { return; }
-    // 画面の外(2 の冪へ切り上げた余白)は「最も手前」にする。最遠を取る縮小で余白が最遠として残ると、画面の端の cluster がいつまでも遮蔽されない。
-    float depth=_VGReversedZ != 0 ? 1.0 : 0.0;
-    if(all(id.xy < (uint2)_VGScreenSize.xy))
-    {
-        depth=_VGDepthSource.Load(int3(id.xy,0));
-    }
-    _VGHzbDestination[id.xy]=depth;
+    _VGHzbDestination[id.xy]=LoadMip0Texel(id.xy);
 }
 
 [numthreads(8,8,1)]
@@ -60,12 +66,7 @@ groupshared float g_Level3[4];
 
 float LoadSourceDepth(uint2 p)
 {
-    float depth=_VGReversedZ != 0 ? 1.0 : 0.0;
-    if(all(p < (uint2)_VGScreenSize.xy))
-    {
-        depth=_VGDepthSource.Load(int3(p,0));
-    }
-    return depth;
+    return LoadMip0Texel(p);
 }
 
 [numthreads(8,8,1)]
