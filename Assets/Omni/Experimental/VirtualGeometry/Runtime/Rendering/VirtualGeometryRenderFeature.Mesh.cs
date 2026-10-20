@@ -373,6 +373,10 @@ namespace VirtualizedGeometry{
                             item.Debug=debugHandle;
                             item.Vertices=vertices;item.Indices=drawIndices;item.Arguments=arguments;
                             item.Compressed=true;item.VertexMinimum=page.VertexMinimum;item.VertexExtent=page.VertexExtent;
+                            if(placed.VertexScale!=Vector3.zero){
+                                Vector3 scale=placed.VertexScale;
+                                item.VertexMinimum=Vector3.Scale(page.VertexMinimum,scale);item.VertexExtent=Vector3.Scale(page.VertexExtent,scale);
+                            }
                             item.ObjectToWorld=objectToWorld;item.InvertCulling=objectToWorld.determinant<0;
                             int row=slot*page.MaterialCount+materialSlot;
                             item.ArgumentsOffset=row*4*sizeof(uint);

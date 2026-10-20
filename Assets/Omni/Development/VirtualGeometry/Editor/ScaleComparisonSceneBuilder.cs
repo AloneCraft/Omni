@@ -53,7 +53,6 @@ namespace VirtualGeometry.Omni.Editor{
         // VG の面の材質の値。
         private const float VgTargetPixels=ScaleComparisonDemo.VgTargetPixels;
         private const int VgPool=4096;
-        private const int VgBudget=64;
 
         [MenuItem("Window/Omni Development/Virtual Geometry/Build Scale Comparison Scene")]
         private static void BuildFromMenu(){
@@ -232,8 +231,6 @@ namespace VirtualGeometry.Omni.Editor{
             serialized.FindProperty("maximumLevel").intValue=maximumLevel;
             serialized.FindProperty("targetPixels").floatValue=VgTargetPixels;
             serialized.FindProperty("poolCapacity").intValue=VgPool;
-            serialized.FindProperty("maximumDrawSlots").intValue=VgPool;
-            serialized.FindProperty("generationBudget").intValue=VgBudget;
             serialized.ApplyModifiedPropertiesWithoutUndo();
         }
     }

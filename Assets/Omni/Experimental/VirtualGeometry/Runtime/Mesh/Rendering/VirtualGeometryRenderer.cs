@@ -333,7 +333,12 @@ namespace VirtualizedGeometry{
                 header.ReadUInt32();uint version=header.ReadUInt32();
                 if(version==VirtualGeometryStreamCodec.Version&&mode==VirtualGeometryStreamingMode.Streaming){return LoadStreaming(fullPath,settings);}
             }
-            VirtualGeometryPage page=VirtualGeometryPageCodec.Read(File.ReadAllBytes(fullPath));
+            return Load(VirtualGeometryPageCodec.Read(File.ReadAllBytes(fullPath)));
+        }
+
+        /// <summary>メモリ上の page(変換データを持たない手続き生成の形、例えば地形の共有 grid)から、全部を常駐させた GPU 資源を作る。</summary>
+        internal static VirtualGeometryGpuPage Load(VirtualGeometryPage page){
+            if(page==null){throw new ArgumentNullException(nameof(page));}
             if(page.Indices.Length==0||page.Clusters.Length==0){throw new InvalidDataException("Page has no drawable triangles.");}
             // 全部を常駐させる形式。全 asset の上限に収まらなければ作らない(全部か無しか)。
             long allBytes=(long)page.Vertices.Length*VirtualGeometryCompressedVertex.Stride+(long)page.Indices.Length*sizeof(uint);

@@ -10,6 +10,8 @@ namespace VirtualizedGeometry{
         public Matrix4x4 ViewProjection;
         // 差し込み口が決めた cull 空間の平面(無ければ null で、camera の平面を使う)。
         public Plane[] Planes;
+        // 復元した頂点の位置(object空間)に掛ける倍率。零ベクトルは等倍。共有の単位メッシュを、Cellごとの大きさで描く地形が使う(行列にscaleを入れると、描画のObjectToWorldが回転+平行移動でなくなるため、頂点側で掛ける)。
+        public Vector3 VertexScale;
         public float NearPlane;
         public float MaximumScale;
         public bool OcclusionAllowed;

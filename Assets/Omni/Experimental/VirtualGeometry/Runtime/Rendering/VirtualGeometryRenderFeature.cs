@@ -89,7 +89,7 @@ namespace VirtualizedGeometry{
         public override void AddRenderPasses(ScriptableRenderer renderer,ref RenderingData renderingData){
             if(this.pass==null){return;}
             bool anySource=VirtualGeometryClusterSourceRegistry.Sources.Count>0;
-            if(!anySource&&VirtualGeometryRenderRegistry.Renderers.Count==0){return;}
+            if(!anySource&&VirtualGeometryRenderRegistry.Renderers.Count==0&&VirtualGeometryDrawableProviders.All.Count==0){return;}
             Camera camera=renderingData.cameraData.camera;
             if(anySource&&this.prepass!=null){this.prepass.Setup(camera,renderer);renderer.EnqueuePass(this.prepass);}
             if(this.shadowPass!=null&&VirtualGeometryRenderRegistry.Renderers.Count>0){this.shadowPass.Setup(camera,renderer);renderer.EnqueuePass(this.shadowPass);}
