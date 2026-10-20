@@ -51,6 +51,8 @@ namespace Omni.CosmicScale.Editor{
         public static readonly string VolumeBakePath=ShaderFolder+"/CosmicVolumeBake.compute";
         /// <summary>BGM（Synth-thetic「Cosmic Navigation」、CC0、OpenGameArt。ループ用に作られた曲を OGG へ変換）。</summary>
         public static readonly string MusicPath=Folder+"/Audio/cosmic_navigation_loop.ogg";
+        /// <summary>ナレーションの台本（Tools/Generate-CosmicScaleVoice.py が読み、声を生成する）と、声の Ogg（台詞の id.ogg）の置き場所。</summary>
+        public static readonly string VoiceFolder=Folder+"/Audio/Voice",VoiceScriptPath=Folder+"/Audio/Voice/CosmicScaleVoiceScript.json";
         /// <summary>製品の観察 Rig（Prefab）。ワイプとして右下に置きます。</summary>
         public const string ObserverPrefabPath="Assets/Omni/Core/Runtime/Observer/Prefabs/RadialObserverRig.prefab";
         private const string ObserverRole="RadialObserverRig";
@@ -147,14 +149,16 @@ namespace Omni.CosmicScale.Editor{
                 // （材質の _CosmicP0.x と同じ倍率。並びのクエーサー型は広げたレンズ）。
                 double scaleMeters=entry.ShaderKind()==CosmicShaderKind.BlackHole?CosmicScaleDirector.LensObjectScaleMeters(entry)
                     :entry.ShaderKind()==CosmicShaderKind.Volume?entry.DiameterMeters*entry.Extent:entry.DiameterMeters;
-                L.Scalar scale=CosmicMath.Number(scaleMeters);
+                // VG の地形で描く天体（月）は球のメッシュを持たず、地形の寸法はメートルのまま VG が持つので、Logical の Scale は 1（OmniPlanetPlacement は Scale を掛ける）。
+                L.Scalar scale=CosmicMath.Number(look.VgTerrain?1.0:scaleMeters);
                 pose.LocalScale=new L.Vector3(scale,scale,scale);pose.SyncUnityTransform();
                 // 広げたレンズは別の材質（<Id>Wide.mat）。<Id>.mat は共有の見た目（CosmicScaleLooks.For）のまま書き、Shader Graph の見本
                 // （Verification の GraphSamples/BlackHole.unity が CygnusA.mat を使う）を変えません。
                 Material bodyMaterial=CosmicLayout.HasWideLens(entry)?BodyMaterial(i,entry,look,WideLensMaterialSuffix,ShaderPath(look.Shader)):BodyMaterial(i,entry,look);
                 if(CosmicLayout.HasWideLens(entry)){BodyMaterial(i,entry,CosmicScaleLooks.For(entry));}
-                // VG の地形で描く天体（月）は球のメッシュを持たない。
+                // VG の地形で描く天体（月）は球のメッシュを持たない（以前の生成が残した無効な Renderer も消す）。
                 if(!look.VgTerrain){Renderer(pose.gameObject,MeshOf(look.Mesh),bodyMaterial);}
+                else{RemoveSphereRenderer(pose.gameObject);}
                 if(entry.Id=="GolfBall"){golfPose=pose;}else if(entry.Id=="SoccerBall"){soccerPose=pose;}
                 if(look.HasMarks){
                     L.Transform marks=Root(world,entry.Id+" Marks",placement.Center,CosmicMath.Rotation(placement.Rotation));
@@ -169,8 +173,8 @@ namespace Omni.CosmicScale.Editor{
                     starFields++;
                 }
                 if(look.VgTerrain){
-                    // VG の地形: 天体と同じ位置・向きの倍率 1 の Logical Transform（Cell の位置は Logical の原点からの差で求める）。
-                    L.Transform terrainPose=Root(world,entry.Id+" Terrain",placement.Center,CosmicMath.Rotation(placement.Rotation));
+                    // VG の地形: 天体そのもの（<Id>）に付ける。位置・向きは天体の Logical Transform、倍率は 1（Cell の位置は Logical の原点からの差で求める）。
+                    L.Transform terrainPose=pose;
                     moonTerrainPose=terrainPose;
                     var source=terrainPose.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();
                     if(source==null){source=terrainPose.gameObject.AddComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();}
@@ -227,6 +231,9 @@ namespace Omni.CosmicScale.Editor{
             var state=new CosmicShotState(CosmicCatalog.Count);
             CosmicShot.Evaluate(layout,0,state);
             cameraPose.LocalPosition=state.CameraPosition;cameraPose.LocalRotation=CosmicMath.Rotation(state.CameraRotation);cameraPose.SyncUnityTransform();
+            // 月は近づく区間（CosmicMoonApproach）で Director が動かす Transform。保存する位置も、Director の Apply と同じ開始位置の月の位置にする
+            // （Director の Edit Mode のプレビューが保存より先に走ったかで、並びの位置と開始位置のどちらかになるのを避ける）。
+            if(moonTerrainPose!=null&&state.HasBalls){moonTerrainPose.LocalPosition=state.MoonPosition;moonTerrainPose.SyncUnityTransform();}
             // 保存する画角と論理 near も先頭の段のもの（Edit Mode の見た目。Play では Director が毎フレーム書く）。
             camera.fieldOfView=(float)state.VerticalFovDegrees;
             camera.GetComponent<RadialCamera>().nearClip=CosmicMath.Number(state.LogicalNear);
@@ -239,6 +246,7 @@ namespace Omni.CosmicScale.Editor{
             ConfigureHud(scene,director);
             ConfigurePostProcess(scene,director);
             ConfigureMusic(scene,director);
+            ConfigureNarration(scene,director);
             GameObject observer=ConfigureObserver(scene,camera.GetComponent<RadialCamera>());
             director.ConfigureObserver(observer);
             ConfigureObserverView(directorObject,director,observer);
@@ -363,6 +371,12 @@ namespace Omni.CosmicScale.Editor{
             if(material==null){material=new Material(shader){name=name};AssetDatabase.CreateAsset(material,path);}
             else if(material.shader!=shader){material.shader=shader;}
             return material;
+        }
+
+        /// <summary>球のメッシュを描く MeshRenderer・MeshFilter を外します（VG の地形に切り替えた天体に、描かない Renderer を残さない）。</summary>
+        private static void RemoveSphereRenderer(GameObject target){
+            var renderer=target.GetComponent<MeshRenderer>();if(renderer!=null){UnityEngine.Object.DestroyImmediate(renderer);}
+            var filter=target.GetComponent<MeshFilter>();if(filter!=null){UnityEngine.Object.DestroyImmediate(filter);}
         }
 
         private static void Renderer(GameObject target,Mesh mesh,Material material){
@@ -507,6 +521,32 @@ namespace Omni.CosmicScale.Editor{
             return g.transform;
         }
 
+
+        [Serializable]private sealed class VoiceScriptFile{public List<VoiceScriptCue> cues=new List<VoiceScriptCue>();}
+        [Serializable]private sealed class VoiceScriptCue{public string id,stage;public float p;}
+
+        /// <summary>
+        /// ナレーション（VOICEVOX）。台本の台詞ごとに、声の Ogg（<see cref="VoiceFolder"/>/id.ogg）を段と位置 p に結び付ける。声が無い台詞は付けない
+        /// （声は生成物。無いときは警告して、ナレーションの無い Scene になる）。
+        /// </summary>
+        private static void ConfigureNarration(Scene scene,CosmicScaleDirector director){
+            if(!File.Exists(VoiceScriptPath)){Debug.LogWarning("[CosmicScale] ナレーションの台本がありません: "+VoiceScriptPath);return;}
+            VoiceScriptFile script=JsonUtility.FromJson<VoiceScriptFile>(File.ReadAllText(VoiceScriptPath));
+            var cues=new List<CosmicScaleNarration.Cue>();int missing=0;
+            foreach(VoiceScriptCue cue in script.cues){
+                var clip=AssetDatabase.LoadAssetAtPath<AudioClip>(VoiceFolder+"/"+cue.id+".ogg");
+                if(clip==null){missing++;continue;}
+                if(CosmicCatalog.IndexOf(cue.stage)<0){throw new InvalidOperationException("ナレーションの段が梯子にありません: "+cue.stage);}
+                cues.Add(new CosmicScaleNarration.Cue{id=cue.id,stage=cue.stage,p=cue.p,clip=clip});
+            }
+            if(missing>0){Debug.LogWarning("[CosmicScale] 声の無い台詞があります（"+missing+" 件）。Tools/Generate-CosmicScaleVoice.py で生成してください。");}
+            GameObject g=RootObject(scene,"CosmicScale Narration");
+            var source=g.GetComponent<AudioSource>();if(source==null){source=g.AddComponent<AudioSource>();}
+            source.playOnAwake=false;source.loop=false;source.spatialBlend=0;
+            var narration=g.GetComponent<CosmicScaleNarration>();if(narration==null){narration=g.AddComponent<CosmicScaleNarration>();}
+            narration.Configure(director,cues.ToArray());
+            EditorUtility.SetDirty(narration);EditorUtility.SetDirty(source);
+        }
 
         private static void ConfigureMusic(Scene scene,CosmicScaleDirector director){
             // 長い曲なので圧縮したままメモリに置きます（展開すると約 29 MB）。

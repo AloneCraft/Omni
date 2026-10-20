@@ -20,7 +20,7 @@ namespace Omni.Moon.Editor{
         public const int LolaWidth=5760,LolaHeight=2880;
         public const string DefaultOutput="Assets/StreamingAssets/MoonPacks";
 
-        [MenuItem("Omni/Moon/Build Height Packs")]
+        [MenuItem("Window/Omni Development/Moon/Build Height Packs")]
         private static void BuildFromMenu(){
             string report=Build(DefaultOutput,MoonDefinition.PackMaximumLevel);
             Debug.Log(report);

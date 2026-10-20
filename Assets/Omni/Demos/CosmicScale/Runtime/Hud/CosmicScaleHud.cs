@@ -320,6 +320,8 @@ namespace Omni.CosmicScale{
             this.m_Fact.text=CosmicStrings.Fact(entry);
             var notes=new List<string>();
             if(Omni.BatchRendering.OmniForwardLightingNotice.IsActive){notes.Add(Omni.BatchRendering.OmniForwardLightingNotice.Text(CosmicStrings.Language==CosmicLanguage.Japanese));}
+            // 月へ着地したあとに引く間は、月面からの高さに応じた注記（砂 → 足跡・クレーター → 山 → 地平線の曲がり → 球体）。
+            if(state.MoonHeight>=0){notes.Add(CosmicStrings.Format(CosmicMoonApproach.PullbackNoteKey(state.MoonHeight),CosmicStrings.Size(state.MoonHeight)));}
             if(entry.Kind==CosmicKind.BlackHole){notes.Add(CosmicStrings.Get("caption.horizon"));}
             if(entry.Kind==CosmicKind.BlackHole&&entry.HasBrightDisk){notes.Add(CosmicStrings.Get("caption.disk"));}
             if(entry.Kind==CosmicKind.NeutronStar){
@@ -629,7 +631,8 @@ namespace Omni.CosmicScale{
                 +CosmicStrings.Format("tech.origin",fromOrigin.ToString("0.###e0",CultureInfo.InvariantCulture))+"\n"
                 +CosmicStrings.Format("tech.float",ulp.ToString("0.##e0",CultureInfo.InvariantCulture))+"\n"
                 +CosmicStrings.Get("tech.logical")+"\n"+CosmicStrings.Get("tech.radial")+"\n"
-                +CosmicStrings.Format("tech.brg",Omni.BatchRendering.RadialSceneBatchRendererService.BackendState.ToString())
+                +CosmicStrings.Format("tech.brg",Omni.BatchRendering.RadialSceneBatchRendererService.BackendState.ToString())+"\n"
+                +CosmicStrings.Format("tech.voice",CosmicScaleNarration.Credit)
                 +"\nu="+state.U.ToString("0.000",CultureInfo.InvariantCulture);
         }
 

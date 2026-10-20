@@ -22,8 +22,8 @@ namespace Omni.CosmicScale{
         public const int MaximumLevel=26;
         /// <summary>LOLA の帯域より上の細部（増幅）: 遮断波長（LOLA の 2 画素の波長）、その振幅、Hurst 指数。</summary>
         public const double DetailAmplitudeMeters=30,DetailHurst=0.87;
-        /// <summary>砂の凸凹: 遮断波長（m）、その振幅（m）、Hurst 指数、最も短い波長（m）。波長 10 cm で約 2.5 mm、1 cm で約 0.4 mm。</summary>
-        public const double RegolithWavelengthMeters=1.0,RegolithAmplitudeMeters=0.015,RegolithHurst=0.8,MinimumWavelengthMeters=0.0026;
+        /// <summary>砂の凸凹: 遮断波長（m）、その振幅（m）、Hurst 指数、最も短い波長（m）。波長 10 cm で約 8 mm、1 cm で約 1.3 mm（2026-10-18 に 0.015 → 0.05 m。低い太陽の下で足元の凹凸が見えるように）。</summary>
+        public const double RegolithWavelengthMeters=1.0,RegolithAmplitudeMeters=0.05,RegolithHurst=0.8,MinimumWavelengthMeters=0.0026;
         private const uint DetailSeed=20261015u,RegolithSeed=71u;
 
         [SerializeField] private TextAsset heightData;
@@ -49,6 +49,21 @@ namespace Omni.CosmicScale{
         public double LandingMilliseconds{get;private set;}
         /// <summary>解いた接地の記録（検証用）。ボールごとの落下の距離、接触の種類、使った三角形の数。</summary>
         public string LandingReport{get;private set;}
+
+        // 接触の影の主光源は、着地した後も主光源の変化（着地の区間で地平線すれすれ → 標準）に追従させる。
+        private Q m_LandingInverse=Q.identity;
+        private bool m_HasLandingInverse;
+
+        private void Update(){
+            if(!this.LandingSolved||!this.m_HasLandingInverse){return;}
+            this.WriteContactLight(this.m_LandingInverse);
+        }
+
+        private void WriteContactLight(Q inverse){
+            Vector3 light=CosmicScaleDirector.ActiveKeyLight;
+            CosmicVector lightLocal=CosmicVector.Rotate(inverse,new CosmicVector(light.x,light.y,light.z));
+            Shader.SetGlobalVector(ContactLightId,new Vector4((float)lightLocal.X,(float)lightLocal.Y,(float)lightLocal.Z,0));
+        }
 
         private void Start(){
             this.Initialize();
@@ -133,13 +148,12 @@ namespace Omni.CosmicScale{
         // 着地したボール 2 つ（基準点からの相対、惑星の局所）と、主光源の向き（惑星の局所）を、shader の global へ。
         private void WriteContactGlobals(CosmicVector pointRead,CosmicVector soccerWorld,CosmicVector golfWorld,Func<CosmicVector,CosmicVector> toLocal,Q inverse){
             CosmicVector soccerLocal=toLocal(soccerWorld)-pointRead,golfLocal=toLocal(golfWorld)-pointRead;
-            Vector3 light=CosmicScaleDirector.KeyLightDirection;
-            CosmicVector lightLocal=toLocal(new CosmicVector(light.x,light.y,light.z));
+            this.m_LandingInverse=inverse;this.m_HasLandingInverse=true;
             Shader.SetGlobalVectorArray(ContactBallsId,new[]{
                 new Vector4((float)soccerLocal.X,(float)soccerLocal.Y,(float)soccerLocal.Z,(float)CosmicMoonApproach.SoccerRadius),
                 new Vector4((float)golfLocal.X,(float)golfLocal.Y,(float)golfLocal.Z,(float)CosmicMoonApproach.GolfRadius),
             });
-            Shader.SetGlobalVector(ContactLightId,new Vector4((float)lightLocal.X,(float)lightLocal.Y,(float)lightLocal.Z,0));
+            this.WriteContactLight(inverse);
         }
 
         // 1 つのボールを、地面の基準点の真上（横にずらして）から世界の +X（局所では fall）へ落とし、接地したときの中心の位置を、月の中心からの差（世界の軸）で返す。解けなければ NaN。

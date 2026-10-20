@@ -16,7 +16,7 @@ namespace Omni.Moon.Editor{
         public const string BytesPath="Assets/Omni/Demos/Moon/Resources/MoonPomHeight.bytes";
         private const string PreviewFolder="TestResults/Streaming/moon-pom";
 
-        [MenuItem("Omni/Moon/Build POM Height")]
+        [MenuItem("Window/Omni Development/Moon/Build POM Height")]
         public static void Build(){
             int size=MoonDefinition.PomTextureSize;
             double texel=MoonDefinition.PomPeriodMeters/size;

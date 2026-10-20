@@ -23,6 +23,13 @@ namespace Omni.CosmicScale.Tests{
                     foreach(L.Transform candidate in root.GetComponentsInChildren<L.Transform>(true)){byName.TryAdd(candidate.name,candidate);}
                 }
                 CosmicLayout layout=CosmicLayout.Default;
+                // 月は、サッカーボールの段へ近づく区間（CosmicMoonApproach）では Director が動かす Transform なので、Scene に保存する位置は
+                // 並びの位置ではなく、保存する開始位置（Director.StartU）の月の位置（CosmicShotState.MoonPosition）。ほかの天体は並びの位置。
+                CosmicScaleDirector sceneDirector=null;
+                foreach(GameObject root in scene.GetRootGameObjects()){sceneDirector??=root.GetComponentInChildren<CosmicScaleDirector>(true);}
+                Assert.That(sceneDirector,Is.Not.Null);
+                var startState=new CosmicShotState(CosmicCatalog.Count);
+                CosmicShot.Evaluate(layout,sceneDirector.StartU,startState);
                 var mismatches=new List<string>();
                 int checkedCount=0;
                 for(int k=0;k<CosmicCatalog.Count;k++){
@@ -30,13 +37,53 @@ namespace Omni.CosmicScale.Tests{
                     if(!byName.TryGetValue(entry.Id,out L.Transform body)){continue;}
                     Assert.That(L.RenderPose.TryResolve(body.transform,out L.RenderPose pose),Is.True,entry.Id);
                     checkedCount++;
-                    if(!pose.Position.Value.Equals(layout[k].Center)){
-                        CosmicVector difference=CosmicMath.Difference(pose.Position.Value,layout[k].Center);
+                    L.Vector3 expected=startState.CenterOf(layout,k);
+                    if(!pose.Position.Value.Equals(expected)){
+                        CosmicVector difference=CosmicMath.Difference(pose.Position.Value,expected);
                         mismatches.Add(entry.Id+" ("+difference.X.ToString("G4")+", "+difference.Y.ToString("G4")+", "+difference.Z.ToString("G4")+")");
                     }
                 }
                 Assert.That(checkedCount,Is.GreaterThan(CosmicCatalog.Count/2),"Scene の天体が見つかりません。");
                 Assert.That(mismatches,Is.Empty,"Scene の位置と実行時の配置の差（CosmicScaleSceneBuilder で作り直す）");
+            }finally{
+                if(scene.IsValid()&&scene.isLoaded&&SceneManager.sceneCount>1){EditorSceneManager.CloseScene(scene,true);}
+            }
+        }
+
+        /// <summary>
+        /// 月は 1 つの GameObject（Moon）に、VG の地形（CosmicMoonTerrain・PlanetHeightTerrainSource・OmniPlanetPlacement）を持たせます。
+        /// 球のメッシュを描かないのに無効な MeshRenderer・MeshFilter が残ったもの、別の GameObject「Moon Terrain」、
+        /// 倍率が月の直径の Moon（VG の配置は倍率を掛けるので地形が破綻する）が Scene にあってはいけません。
+        /// Director が毎フレーム動かす月の Transform も、この 1 つであることを確かめます。
+        /// </summary>
+        [Test]
+        public void MoonIsOneGameObjectThatCarriesTheVgTerrain(){
+            Scene scene=EditorSceneManager.OpenScene(CosmicScaleSceneBuilder.ScenePath,OpenSceneMode.Additive);
+            try{
+                var moons=new List<GameObject>();
+                foreach(GameObject root in scene.GetRootGameObjects()){
+                    foreach(Transform candidate in root.GetComponentsInChildren<Transform>(true)){
+                        if(candidate.name=="Moon"||candidate.name.StartsWith("Moon ",System.StringComparison.Ordinal)){moons.Add(candidate.gameObject);}
+                    }
+                }
+                Assert.That(moons.Count,Is.EqualTo(1),"月の GameObject は 1 つだけ（"+string.Join(", ",moons.ConvertAll(m=>m.name))+"）");
+                GameObject moon=moons[0];
+                Assert.That(moon.name,Is.EqualTo("Moon"));
+                Assert.That(moon.GetComponent<CosmicMoonTerrain>(),Is.Not.Null,"地形の Component");
+                // テスト assembly は VG assembly を参照しないので、型の完全名で引く。
+                Assert.That(moon.GetComponent("VirtualGeometry.World.PlanetHeightTerrainSource"),Is.Not.Null,"VG の地形の供給元");
+                Assert.That(moon.GetComponent("VirtualGeometry.Omni.OmniPlanetPlacement"),Is.Not.Null,"VG の配置");
+                Assert.That(moon.GetComponent<MeshRenderer>(),Is.Null,"描かない MeshRenderer を残さない");
+                Assert.That(moon.GetComponent<MeshFilter>(),Is.Null,"描かない MeshFilter を残さない");
+                L.Transform pose=moon.GetComponent<L.Transform>();
+                Assert.That(pose,Is.Not.Null);
+                Assert.That(pose.LocalScale.X.Equals(L.Scalar.One)&&pose.LocalScale.Y.Equals(L.Scalar.One)&&pose.LocalScale.Z.Equals(L.Scalar.One),Is.True,
+                    "VG の配置は Logical の倍率を掛けるので、月の Transform の倍率は 1");
+                CosmicScaleDirector director=null;
+                foreach(GameObject root in scene.GetRootGameObjects()){director??=root.GetComponentInChildren<CosmicScaleDirector>(true);}
+                Assert.That(director,Is.Not.Null);
+                var serialized=new UnityEditor.SerializedObject(director);
+                Assert.That(serialized.FindProperty("m_MoonTerrain").objectReferenceValue,Is.SameAs(pose),"Director が動かす月の Transform は Moon 自身");
             }finally{
                 if(scene.IsValid()&&scene.isLoaded&&SceneManager.sceneCount>1){EditorSceneManager.CloseScene(scene,true);}
             }

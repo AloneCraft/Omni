@@ -306,7 +306,8 @@ namespace Omni.CosmicScale.Editor{
                     if(!CosmicCatalog.All[k].IsRowLike){continue;}
                     GameObject body=GameObject.Find(CosmicCatalog.All[k].Id);
                     if(body==null||!Omni.Logical.RenderPose.TryResolve(body.transform,out Omni.Logical.RenderPose bodyPose)){continue;}
-                    CosmicVector d=CosmicMath.Difference(bodyPose.Position.Value,director.Layout[k].Center);
+                    // 月は近づく区間で Director が動かすので、並びの位置ではなく Director の状態の位置（CenterOf）と比べる。
+                    CosmicVector d=CosmicMath.Difference(bodyPose.Position.Value,state.CenterOf(director.Layout,k));
                     drift.Append(FormattableString.Invariant($"{CosmicCatalog.All[k].Id}:{d.X:G4} "));
                 }
                 text.Append(drift);

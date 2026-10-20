@@ -33,6 +33,13 @@ namespace Omni.CosmicScale{
         /// <summary>月の中心の Logical の位置（<see cref="CosmicMoonApproach"/>。遠い位置から近づき、着地の位置で止まる）。</summary>
         public L.Vector3 MoonPosition;
         public bool HasBalls;
+        /// <summary>月へ着地したあとに引く間（<see cref="CosmicMoonApproach"/> の D）の、カメラの月面からの高さ（m）。D の外は負。注記の切り替えに使う。</summary>
+        public double MoonHeight=-1;
+        /// <summary>
+        /// 主光源の向き（天体から太陽へ向かう単位ベクトル。世界の軸）。月へ着地する区間（<see cref="CosmicMoonApproach"/>）だけ、着地点の地平線すれすれ
+        /// （太陽高度 <see cref="CosmicMoonApproach.GrazingSunElevationDegrees"/>）へ寄せて、砂の凹凸とボールの影を強く見せる。ほかは <see cref="CosmicScaleDirector.KeyLightDirection"/>。
+        /// </summary>
+        public UnityEngine.Vector3 KeyLight=CosmicScaleDirector.KeyLightDirection;
         /// <summary>天体 i の中心（Logical）。月は近づく途中の位置（<see cref="MoonPosition"/>）、ほかは並びの位置。</summary>
         public L.Vector3 CenterOf(CosmicLayout layout,int i)=>this.HasBalls&&i==CosmicMoonApproach.MoonIndex?this.MoonPosition:layout[i].Center;
         /// <summary>描画するカメラの縦の画角の tan(半角)（<see cref="CosmicShot.VerticalFovDegrees"/>）。</summary>

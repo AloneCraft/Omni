@@ -37,7 +37,8 @@ namespace Omni.CosmicScale.Tests{
             Assert.That(sphere,Is.Not.Null,CosmicScaleSceneBuilder.SphereMeshPath);
             Assert.That(ShaderUtil.ShaderHasError(hand),Is.False,handShader);
             Assert.That(ShaderUtil.ShaderHasError(graph),Is.False,graphShader);
-            // デモの材質（アセット）は Graph を使っている（手書き版へ戻っていないこと）。月の球は、Play 中は手書きの分割した地面が隠すので手書きのまま。
+            // デモの材質（アセット）は Graph を使っている（手書き版へ戻っていないこと）。月の球の材質（Moon.mat）は CosmicScale の Scene では使わない
+            // （Scene の月は VG の地形で描く。材質は MoonTerrain.mat の .vgshader）ので、手書きのまま。
             if(body!="Moon"){Assert.That(material.shader,Is.SameAs(graph),body+": デモの材質が Graph（"+graphShader+"）を使っていません");}
 
             // Shader のバリアントを非同期でコンパイルしている間は、そのバリアントの物体が描かれない。同期でコンパイルさせる。

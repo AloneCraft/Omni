@@ -10,6 +10,8 @@ namespace Omni.CosmicScale{
     [RequireComponent(typeof(AudioSource))]
     public sealed class CosmicScaleMusic:MonoBehaviour{
         public const string MusicArgument="cosmic-music=";
+        /// <summary>ナレーション中の BGM の音量の割合。</summary>
+        public const float DuckedFraction=0.45f;
         [SerializeField]private CosmicScaleDirector m_Director;
         [SerializeField]private AudioClip m_Clip;
         [SerializeField,Range(0f,1f)]private float m_Volume=0.4f;
@@ -33,6 +35,9 @@ namespace Omni.CosmicScale{
         private void Update(){
             if(this.m_Source==null||this.m_Disabled||this.m_Director==null){return;}
             this.m_Source.mute=this.m_Director.MusicMuted;
+            // ナレーションが鳴っている間は BGM を下げる（声が聞き取れるように。ゆっくり戻す）。
+            float target=this.m_Volume*(CosmicScaleNarration.IsSpeaking?DuckedFraction:1f);
+            this.m_Source.volume=Mathf.MoveTowards(this.m_Source.volume,target,Time.unscaledDeltaTime*(target<this.m_Source.volume?1.5f:0.4f));
             bool gestureRequired=Application.platform==RuntimePlatform.WebGLPlayer;
             if(!this.m_Source.isPlaying&&(!gestureRequired||this.m_Director.AnyInputSeen)){this.m_Source.Play();}
         }

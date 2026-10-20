@@ -44,6 +44,8 @@ namespace Omni.CosmicScale{
         private static Vector4[] s_LensNeighbors;
         private static readonly Vector4[] s_LensFade=new Vector4[MaxLensGuards];
         /// <summary>惑星を照らす演出用の主光源（天体から光源への向き、Logical の世界軸）。カメラ側の左上から。物理的な照明ではありません。</summary>
+        /// <summary>いま shader へ書いている主光源（<see cref="CosmicShotState.KeyLight"/>。月へ着地する区間は地平線すれすれ）。月の接触の影が読む。</summary>
+        public static Vector3 ActiveKeyLight{get;private set;}=KeyLightDirection;
         public static readonly Vector3 KeyLightDirection=new Vector3(-0.78f,0.42f,-0.46f).normalized;
 
         [SerializeField]private L.Transform m_CameraPose;
@@ -396,7 +398,8 @@ namespace Omni.CosmicScale{
             }
             Shader.SetGlobalVectorArray(StateId,buffer);
             Shader.SetGlobalVector(TimeId,new Vector4((float)time,(float)(time/60.0),0,0));
-            Shader.SetGlobalVector(KeyLightId,new Vector4(KeyLightDirection.x,KeyLightDirection.y,KeyLightDirection.z,1.05f));
+            ActiveKeyLight=state.KeyLight;
+            Shader.SetGlobalVector(KeyLightId,new Vector4(state.KeyLight.x,state.KeyLight.y,state.KeyLight.z,1.05f));
             WriteRingEye(state);
             CosmicGasGiantMaps.Write();
             // 空: x = 星の明るさ（銀河の外へ出たら減らす）、y = 遠方の銀河の場、z = 入れ子の重み。
