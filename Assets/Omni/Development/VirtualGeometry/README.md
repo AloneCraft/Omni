@@ -9,7 +9,7 @@ VG 本体（cluster の生成・cull・描画、Cell の選択、Omni への配�
 
 | 面 | 作り方 | 一辺 |
 |---|---|---|
-| VG の面 | `PlanarTerrainSource`(Cell の四分木。カメラの近くだけ細かい頂点を GPU で生成して描く) | 1000 km |
+| VG の面 | `PlanarTerrainSource`(Cell の四分木。選んだ Cell を共有の単位格子の instance として、メッシュ版 VG の経路で描く) | 1000 km |
 | Standard10Km | 10 m の Plane を 10^3 倍に拡大した 1 枚(分割しない) | 10 km |
 | Standard100Km | 同 10^4 倍 | 100 km |
 | Standard1000Km | 同 10^5 倍 | 1000 km |

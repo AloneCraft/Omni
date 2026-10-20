@@ -55,7 +55,7 @@ VirtualizedGeometry.Editor.VirtualGeometryRendererSetup.EnsureFeature(universalR
 
 ## 3. 実行時に作る地形（平面・球）
 
-平面（`PlanarTerrainSource`）と球（`PlanetHeightTerrainSource`）は、どちらも **Cell の四分木を選び、頂点を CPU で作って共通の pool へ写す**（GPU の生成 compute は無い）。Cell の原点は Logical で正確に求め、頂点は Cell の原点からの相対位置なので、一辺が 2^25 m の平面でも精度が保たれる。
+平面（`PlanarTerrainSource`）と球（`PlanetHeightTerrainSource`）は、どちらも **Cell の四分木を CPU で選ぶ**。平面は、選んだ Cell を **共有の単位格子（メッシュ版 VG の page）の instance** として描く（頂点は Cell ごとに作らず、描くときに Cell の大きさを掛ける。材質の uv は Cell ごとの [0,1] で、面全体の uv にはならない）。球は、頂点を CPU で作って共通の pool へ写す旧経路（メッシュ経路への移植は `Docs/Plans/VirtualGeometryTerrainMigration.md`）。Cell の原点は Logical で正確に求め、頂点は Cell の原点からの相対位置なので、一辺が 2^25 m の平面でも精度が保たれる。
 
 ### 平面の組み立て（Scene の GameObject に 3 つ付ける）
 

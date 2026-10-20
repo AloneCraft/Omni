@@ -1,4 +1,4 @@
-# R4: 地形（球・平面）を VG のメッシュ経路へ移植する設計（2026-10-20、未実装）
+# R4: 地形（球・平面）を VG のメッシュ経路へ移植する設計（2026-10-20。S1 平面は実装済み、下の「S1 の実施結果」）
 
 ## 目的と範囲
 
@@ -72,7 +72,23 @@
 4. 性能: 平面の GPU 時間と CPU 時間（`VG.*` の marker）が、旧経路の 1.5 倍以内。
 5. WebGPU の Player（Chrome）で、平面の受入が通る（storage buffer の本数の制約を守る: 1 stage 8 本以下、Select kernel は 11 本で Proxy へ退避する現行の扱いを確認）。
 
-## 作業の順（S1）
+## S1 の実施結果（2026-10-20）
+
+**平面（`PlanarTerrainSource`）は、メッシュ経路で描くようになった**（コンポーネント名と serialize の項目は同じなので、既存の Scene は変更なしで動く）。設計からの変更点:
+
+- 格子の asset は **Editor で変換せず、実行時にメモリ上で組む**（`World/PlanarGridPage.cs`）。簡略化しない形（leaf の group ×96 + それを束ねる最粗の group ×1、誤差 0。Radial で曲がる面は粗い三角形に置き換えられないので、細かさは Cell の四分木が決める）なので、変換器も `.vgpage` も Library も要らない（Player・WebGPU でそのまま動く）。`VirtualGeometryGpuPage.Load(VirtualGeometryPage)` を足し、共有の GPU 資源は参照数で持つ。
+- 軽量な instance の入口は、設計の `VirtualGeometryInstanceProvider` ではなく `IVirtualGeometryDrawable` / `IVirtualGeometryDrawableProvider`（383330e4。renderer も同じ入口を使う）。
+- Omni の配置は、新しい実装を作らず、**既存の `IPlanetPlacement`（`OmniPlanetPlacement` と標準）をそのまま使う**。Cell ごとの `Describe` の結果を instance の配置にする。
+- 非一様な拡大率は `VirtualGeometryDrawPlacement.VertexScale`（復号した頂点の最小値と範囲に掛ける）。cull の行列（`ObjectToCull`）には同じ倍率を含め、描画の行列は回転と平行移動のまま。頂点は 21 bit の圧縮を通るので、Cell の頂点は従来の float の値と最大 Cell の一辺 × 2.4e-7 だけ違いうる（精度の受入の値は同じ）。
+- 単位格子の uv は Cell ごとに [0,1]（従来は面全体の uv）。`RadialMoonGrid` は頂点の uv を使わない。uv を使う材質を平面で使うときは、面の uv を作る別の仕組みが要る（未対応）。
+- 選ぶ Cell の上限は従来どおり `poolCapacity × 0.2`。pool は無くなったので、slot の退避と生成待ちは無い（`PendingGeneration` は常に 0）。
+- 旧経路との切替（`-useLegacyTerrain`）は作らなかった。旧経路の値は、移植前の同じ受入の結果（同じ Scene）と比べた。
+
+検証: EditMode 195/195（新規 8: 単位格子の構造、旧 `VirtualGeometryGridLayout` と同じ三角形、旧 `PlanarCellMeshBuilder` の頂点と一致、cluster の球、どの距離でも全三角形を 1 回ずつ描く、共有 page、Cell の instance の倍率・重ならない・使い回し）。Editor の `precision-check:plane` は PASSED で、`boundary_mm` が旧経路と**小数 6 桁まで同じ**（Right_embed10 −0.015336、30 −0.031618、100 −0.015160、300 −0.021135、600 −0.024403）。plane-scale、plane-far、plane-center、vo も PASSED。
+
+未了: Windows・WebGPU の Player の受入、性能の比較、`PlanarCellMeshBuilder` は S2（高さのある地形）まで未使用のまま残す。
+
+## 作業の順（S1。実施済みは上の結果）
 
 1. 軽量な instance の供給元（`VirtualGeometryInstanceProvider`）を、`CollectRenderers` に通す。既存の renderer は同じ道を使う（回帰: メッシュの受入、EditMode）。
 2. 格子の asset を作る Editor の入口（`PlanarCellGrid` の生成）と、非一様な拡大率の対応（`FillInstance`、頂点の復号、法線）。

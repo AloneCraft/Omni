@@ -66,7 +66,7 @@ namespace VirtualGeometry.World{
 
         /// <summary>
         /// Scene View の接近・飛行の基準になる大きさ(Renderer を持たないので宣言する)。既定は、この GameObject の原点を中心にした
-        /// 半径 R+振幅の球を包む立方体。形が違う派生クラス(平面)は上書きする。
+        /// 半径 R+振幅の球を包む立方体。形が違う派生クラスは上書きする。
         /// </summary>
         public virtual bool TryGetNavigationLocalBounds(out Bounds localBounds){
             float size=(this.Radius+this.SelectionAmplitude)*2f;
@@ -146,19 +146,14 @@ namespace VirtualGeometry.World{
             this.placement=found is Behaviour behaviour&&!behaviour.enabled?null:found;
             this.slotByKey.Clear();this.history.Clear();this.requests.Clear();this.output.Clear();
             this.StarvedRequests=0;this.Evictions=0;
-            if(this.selector.IsPlane){
-                this.Request(PlanetCellKey.Root(PlanetCellSelector.PlaneFace),float.MaxValue);
-            }else{
-                for(int face=0;face<CubeSphere.FaceCount;face++){this.Request(PlanetCellKey.Root(face),float.MaxValue);}
-            }
+            for(int face=0;face<CubeSphere.FaceCount;face++){this.Request(PlanetCellKey.Root(face),float.MaxValue);}
             this.FlushRequests();
         }
 
         /// <summary>
         /// Cell の選択を作る。既定は半径 <see cref="Radius"/> の球(Cell の原点を持ち上げる高さは <see cref="TryCellHeightShift"/>)。
-        /// 平面の Layer は <see cref="PlanetCellSelector.CreatePlane"/> で作った選択を返す(原点を持ち上げず、<see cref="WriteCellProperties"/> の球の値を平面の値に直すこと)。
         /// </summary>
-        protected virtual PlanetCellSelector CreateSelector(int maximumLevel,float skirtQuads){
+        private PlanetCellSelector CreateSelector(int maximumLevel,float skirtQuads){
             return new PlanetCellSelector(this.Radius,this.SelectionAmplitude,CellQuads,maximumLevel,skirtQuads,this.ProvideHeightShift);
         }
 
