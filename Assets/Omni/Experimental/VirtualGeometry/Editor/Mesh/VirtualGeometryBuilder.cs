@@ -214,15 +214,17 @@ namespace VirtualizedGeometry.Editor{
                 buildCancellation.ThrowIfCancellationRequested();buildProgress?.Invoke(0.35f+0.5f*material/input.SubmeshIndices.Length);
                 List<int> currentNodes=new List<int>();
                 while(triangleCursor<triangles.Count&&triangles[triangleCursor].Material<material){triangleCursor++;}
-                while(triangleCursor<triangles.Count&&triangles[triangleCursor].Material==material){
-                    int end=Math.Min(triangleCursor+settings.MaxTrianglesPerCluster,triangles.Count);
-                    while(end>triangleCursor&&triangles[end-1].Material!=material){end--;}
-                    uint[] leafIndices=new uint[(end-triangleCursor)*3];
+                int materialEnd=triangleCursor;
+                while(materialEnd<triangles.Count&&triangles[materialEnd].Material==material){materialEnd++;}
+                List<int[]> chunks=BisectClusters(triangles,triangleCursor,materialEnd,positions,settings.MaxTrianglesPerCluster);
+                foreach(int[] chunk in chunks){
+                    uint[] leafIndices=new uint[chunk.Length*3];
                     int offset=0;
-                    for(int i=triangleCursor;i<end;i++){
-                        leafIndices[offset++]=(uint)triangles[i].A;leafIndices[offset++]=(uint)triangles[i].B;leafIndices[offset++]=(uint)triangles[i].C;
+                    for(int i=0;i<chunk.Length;i++){
+                        Triangle triangle=triangles[chunk[i]];
+                        leafIndices[offset++]=(uint)triangle.A;leafIndices[offset++]=(uint)triangle.B;leafIndices[offset++]=(uint)triangle.C;
                     }
-                    int firstCluster=AppendClusters(leafIndices,material,quantizationError,settings.MaxTrianglesPerCluster,vertices,indices,clusters);
+                    int firstCluster=AppendClusters(leafIndices,null,material,quantizationError,settings.MaxTrianglesPerCluster,vertices,indices,clusters);
                     if(settings.GenerateHierarchy){
                         VirtualGeometryCluster cluster=clusters[firstCluster];
                         int nodeIndex=nodes.Count;
@@ -234,14 +236,15 @@ namespace VirtualizedGeometry.Editor{
                         });
                         currentNodes.Add(nodeIndex);
                     }
-                    triangleCursor=end;
                 }
+                triangleCursor=materialEnd;
                 if(settings.GenerateHierarchy&&currentNodes.Count>0){
                     uint root=BuildHierarchyForMaterial(material,currentNodes,settings,vertices,bounds,materialSeams,indices,clusters,nodes,links,ref nonProgressCount,ref stalledChainCount,out int level);
                     roots[material]=root;
                     maximumLevel=Math.Max(maximumLevel,level);
                 }
             }
+            if(LevelStatsSink!=null&&leafOrdinal>0){LevelStatsSink("level 0: leafClusters="+leafOrdinal+" meanTriangles="+(triangles.Count/(int)Math.Max(1u,leafOrdinal)));}
             if(settings.GenerateHierarchy&&nodes.Count>0){
                 diagnostics.Add(new VirtualGeometryBuildDiagnostic("VG2001",VirtualGeometryDiagnosticSeverity.Info,
                     "Built "+nodes.Count+" hierarchy groups through level "+maximumLevel+" as a DAG with staggered group boundaries."));
@@ -326,6 +329,45 @@ namespace VirtualizedGeometry.Editor{
             }
             highestLevel=(int)level-1;
             return clusters[play[0]].ChildStart;
+        }
+
+        // 三角形の重心を、最も広い軸の中央値で再帰的に二分割して cluster にする。cluster の数は ceil(三角形数 / maxTriangles) で、各 cluster はほぼ同じ数(maxTriangles 以下)になる。
+        // 空間の箱で区切るので、Morton の区間より境が直線的で外周が短く、種から広げる方式のような取り残しの断片が出ない。
+        private static List<int[]> BisectClusters(List<Triangle> triangles,int start,int end,Vector3[] positions,int maxTriangles){
+            int count=end-start;
+            var result=new List<int[]>(count/Math.Max(1,maxTriangles)+8);
+            if(count<=0){return result;}
+            var order=new int[count];var centroids=new Vector3[count];
+            for(int t=0;t<count;t++){
+                Triangle triangle=triangles[start+t];order[t]=t;
+                centroids[t]=(positions[triangle.A]+positions[triangle.B]+positions[triangle.C])/3f;
+            }
+            int leaves=(count+maxTriangles-1)/maxTriangles;
+            BisectRange(order,0,count,leaves,centroids,start,result);
+            return result;
+        }
+
+        private static void BisectRange(int[] order,int first,int count,int leaves,Vector3[] centroids,int start,List<int[]> output){
+            if(leaves<=1||count<=1){
+                var chunk=new int[count];
+                for(int i=0;i<count;i++){chunk[i]=start+order[first+i];}
+                output.Add(chunk);
+                return;
+            }
+            Vector3 min=new Vector3(float.PositiveInfinity,float.PositiveInfinity,float.PositiveInfinity);
+            Vector3 max=new Vector3(float.NegativeInfinity,float.NegativeInfinity,float.NegativeInfinity);
+            for(int i=0;i<count;i++){Vector3 c=centroids[order[first+i]];min=Vector3.Min(min,c);max=Vector3.Max(max,c);}
+            Vector3 extent=max-min;
+            int axis=extent.x>=extent.y&&extent.x>=extent.z?0:(extent.y>=extent.z?1:2);
+            Array.Sort(order,first,count,Comparer<int>.Create((a,b)=>{
+                int comparison=centroids[a][axis].CompareTo(centroids[b][axis]);
+                return comparison!=0?comparison:a.CompareTo(b);
+            }));
+            int leftLeaves=leaves/2;
+            int leftCount=(int)Math.Round((double)count*leftLeaves/leaves);
+            leftCount=Math.Max(1,Math.Min(count-1,leftCount));
+            BisectRange(order,first,leftCount,leftLeaves,centroids,start,output);
+            BisectRange(order,first+leftCount,count-leftCount,leaves-leftLeaves,centroids,start,output);
         }
 
         private static int[] OrderClusters(List<int> play,List<VirtualGeometryCluster> clusters,Bounds bounds){
@@ -457,10 +499,12 @@ namespace VirtualizedGeometry.Editor{
 
         private readonly struct SimplifiedGroup{
             public readonly uint[] Representation;public readonly float Error;public readonly bool NoProgress;
+            // 出力の cluster ごとの三角形の数(Representation の先頭から順に区切る)。null なら、maxTriangles ずつ順に区切る。
+            public readonly int[] ClusterSizes;
             // 計測用: 入力の三角形数・固定した頂点の数・入力が使う頂点の数(固定した頂点は簡略化できない外周)。
             public readonly int InputTriangles;public readonly int LockedVertices;public readonly int UsedVertices;
-            public SimplifiedGroup(uint[] representation,float error,bool noProgress,int inputTriangles=0,int lockedVertices=0,int usedVertices=0){
-                this.Representation=representation;this.Error=error;this.NoProgress=noProgress;this.InputTriangles=inputTriangles;this.LockedVertices=lockedVertices;this.UsedVertices=usedVertices;
+            public SimplifiedGroup(uint[] representation,float error,bool noProgress,int inputTriangles=0,int lockedVertices=0,int usedVertices=0,int[] clusterSizes=null){
+                this.ClusterSizes=clusterSizes;this.Representation=representation;this.Error=error;this.NoProgress=noProgress;this.InputTriangles=inputTriangles;this.LockedVertices=lockedVertices;this.UsedVertices=usedVertices;
             }
         }
 
@@ -477,10 +521,14 @@ namespace VirtualizedGeometry.Editor{
             uint[] representation=combined.ToArray();
             float parentError=childError;
             bool noProgress=false;
+            int[] clusterSizes=null;
             int lockedCount=0,usedCount=0;
             int inputTriangleCount=representation.Length/3;
             if(noSimplify||representation.Length<=3){
                 noProgress=true;
+                // 簡略化しない group の出力は、入力の cluster をそのまま写したもの。
+                clusterSizes=new int[inputClusters.Length];
+                for(int i=0;i<inputClusters.Length;i++){clusterSizes[i]=(int)(clusters[inputClusters[i]].IndexCount/3);}
             }else{
                 HashSet<uint> locks;
                 if(onlyGroup){
@@ -495,7 +543,7 @@ namespace VirtualizedGeometry.Editor{
                 if(targetTriangles>=sourceTriangles){targetTriangles=sourceTriangles-1;}
                 MeshOptimizerSimplifyResult simplified=SimplifyWithPruning(vertices,representation,locks,targetTriangles);
                 if(simplified.Indices.Length<representation.Length&&simplified.Indices.Length>0){
-                    representation=SortByMorton(simplified.Indices,vertices,meshBounds);
+                    representation=SortByBisection(simplified.Indices,vertices,settings.MaxTrianglesPerCluster,out clusterSizes);
                     parentError=childError+simplified.Error;
                 }else{
                     noProgress=true;
@@ -504,7 +552,7 @@ namespace VirtualizedGeometry.Editor{
             // 親の誤差は、子の誤差の MinimumErrorGrowth 倍以上にする。細分化の判定を group ごとに独立に行い、ヒステリシス(閾値を ±h 動かす)を併用しても、
             // 「子は細分化、親は細分化しない」の矛盾(穴や重なり)が起きない条件は、親の誤差 ≥ 子の誤差 × (1+h)/(1−h)(h=0.1 で 1.223)。
             parentError=Mathf.Max(parentError,childError*MinimumErrorGrowth);
-            return new SimplifiedGroup(representation,parentError,noProgress,inputTriangleCount,lockedCount,usedCount);
+            return new SimplifiedGroup(representation,parentError,noProgress,inputTriangleCount,lockedCount,usedCount,clusterSizes);
         }
 
         // group の node を作り、出力 cluster と入力の関係(生産者・消費者・入力 link)を記録する。順序は呼び出し側の逐次処理で決まる。
@@ -514,7 +562,7 @@ namespace VirtualizedGeometry.Editor{
             // 入力 cluster を出力している group(生産者)。重複を除いて昇順。
             var producers=new SortedSet<uint>();
             foreach(int clusterIndex in inputClusters){producers.Add(clusters[clusterIndex].ChildStart);}
-            int firstCluster=AppendClusters(result.Representation,material,result.Error,settings.MaxTrianglesPerCluster,vertices,indices,clusters);
+            int firstCluster=AppendClusters(result.Representation,result.ClusterSizes,material,result.Error,settings.MaxTrianglesPerCluster,vertices,indices,clusters);
             EnclosingSphere(nodes,producers,out Vector3 center,out float radius);
             uint firstLink=(uint)links.Count;
             foreach(uint producer in producers){links.Add(producer);}
@@ -559,13 +607,17 @@ namespace VirtualizedGeometry.Editor{
             return seams;
         }
 
-        private static int AppendClusters(uint[] source,int material,float error,int maxTriangles,VirtualGeometryPackedVertex[] vertices,
+        // sizes があれば、source を sizes の三角形数ずつ順に cluster にする。無ければ maxTriangles ずつ。
+        private static int AppendClusters(uint[] source,int[] sizes,int material,float error,int maxTriangles,VirtualGeometryPackedVertex[] vertices,
             List<uint> outputIndices,List<VirtualGeometryCluster> outputClusters){
             if(source.Length==0||source.Length%3!=0){throw new InvalidOperationException("Cluster source must contain complete triangles.");}
             int firstCluster=outputClusters.Count;
             int maxIndices=maxTriangles*3;
-            for(int start=0;start<source.Length;start+=maxIndices){
-                int count=Math.Min(maxIndices,source.Length-start);
+            int start=0;int sizeIndex=0;
+            while(start<source.Length){
+                int count=sizes!=null&&sizeIndex<sizes.Length?sizes[sizeIndex++]*3:Math.Min(maxIndices,source.Length-start);
+                count=Math.Min(count,source.Length-start);
+                if(count<=0){break;}
                 uint firstIndex=(uint)outputIndices.Count;
                 Vector3 min=new Vector3(float.PositiveInfinity,float.PositiveInfinity,float.PositiveInfinity);
                 Vector3 max=new Vector3(float.NegativeInfinity,float.NegativeInfinity,float.NegativeInfinity);
@@ -582,6 +634,7 @@ namespace VirtualizedGeometry.Editor{
                     BoundsCenter=center,BoundsRadius=radius,FirstIndex=firstIndex,IndexCount=(uint)count,MaterialSlot=(uint)material,PageId=0,
                     GeometricError=error,Parent=-1,ChildStart=0,ChildCount=0
                 });
+                start+=count;
             }
             return firstCluster;
         }
@@ -706,20 +759,23 @@ namespace VirtualizedGeometry.Editor{
             return locks;
         }
 
-        private static uint[] SortByMorton(uint[] source,VirtualGeometryPackedVertex[] vertices,Bounds bounds){
-            OrderedTriangle[] triangles=new OrderedTriangle[source.Length/3];
-            for(int i=0;i<triangles.Length;i++){
-                uint a=source[i*3];uint b=source[i*3+1];uint c=source[i*3+2];
-                Vector3 centroid=(vertices[a].Position+vertices[b].Position+vertices[c].Position)/3f;
-                triangles[i]=new OrderedTriangle(a,b,c,i,CalculateMorton(centroid,bounds));
+        // 三角形を、重心の再帰的な二分割(最も広い軸の中央値)で ceil(数/maxTriangles) 個の塊に分け、塊ごとに並べた配列と、塊ごとの三角形の数を返す。
+        // 塊はほぼ同じ数で maxTriangles 以下になり、cluster の外周が短い(Morton の区間で切るより外周が短く、取り残しの小さな cluster が出ない)。
+        private static uint[] SortByBisection(uint[] source,VirtualGeometryPackedVertex[] vertices,int maxTriangles,out int[] sizes){
+            int count=source.Length/3;
+            var order=new int[count];var centroids=new Vector3[count];
+            for(int i=0;i<count;i++){
+                order[i]=i;
+                centroids[i]=(vertices[source[i*3]].Position+vertices[source[i*3+1]].Position+vertices[source[i*3+2]].Position)/3f;
             }
-            Array.Sort(triangles,(left,right)=>{
-                int comparison=left.Morton.CompareTo(right.Morton);
-                return comparison!=0?comparison:left.Order.CompareTo(right.Order);
-            });
+            var chunks=new List<int[]>();
+            BisectRange(order,0,count,Math.Max(1,(count+maxTriangles-1)/maxTriangles),centroids,0,chunks);
             uint[] result=new uint[source.Length];
-            for(int i=0;i<triangles.Length;i++){
-                result[i*3]=triangles[i].A;result[i*3+1]=triangles[i].B;result[i*3+2]=triangles[i].C;
+            sizes=new int[chunks.Count];
+            int write=0;
+            for(int c=0;c<chunks.Count;c++){
+                sizes[c]=chunks[c].Length;
+                foreach(int t in chunks[c]){result[write++]=source[t*3];result[write++]=source[t*3+1];result[write++]=source[t*3+2];}
             }
             return result;
         }

@@ -11,7 +11,7 @@ namespace VirtualizedGeometry.Editor{
     /// </summary>
     internal static class VirtualGeometryAssetBuild{
         /// <summary>変換器の版。上げるとAssetPostprocessorの版が変わり、Virtual Geometryを有効にした全モデルが自動で再変換される。</summary>
-        public const int BuilderVersion=12;
+        public const int BuilderVersion=13;
 
         internal sealed class Result{
             public VirtualGeometryMeshAsset Asset;

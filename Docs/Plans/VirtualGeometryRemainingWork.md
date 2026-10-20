@@ -12,6 +12,7 @@
 | R4 S1 | 平面を共有の単位格子の instance で描く | plane の精度 5 種、Windows・WebGPU の Player |
 | R4 S2 | 球・高さ地形を、Layer の pool の頂点と Cell ごとの cluster bounds で描く。旧 cluster-source の描画経路を削除 | moon・plane・vo、EarthToMoon・Asteria・CosmicScale を Play、Windows・WebGPU の Player |
 | R5 | 主光源の影を VG 自身の cluster で落とす | bench の `-shadow` |
+| plan A の残り | cluster・group を重心の二分割で作る(外周と描く三角形が約半分) | `LEVEL_STAT`、EditMode |
 | R2 の残り | pool を全体の上限の中で融通する(増やす・返す) | `VirtualGeometryPagePoolTests`、`-pool4` 計測台 |
 
 ## 実装していない項目と判断
@@ -35,9 +36,9 @@
   - 返す: 600 frame 描かれなかった asset は、増やした分を、固定 page より後ろの slot の page を退避してから、初めの大きさまで縮める(予算を返す)。
 - 検証: EditMode の `VirtualGeometryPagePoolTests`(増やしても常駐 page の内容が保たれる、描かれなくなると初めの大きさへ縮んで予算が元に戻る、全体の上限を超えて増えない)。計測台 `mesh-bench-1m-smooth-pool4`(asset の予算を 4 MB に絞る): pool が 4 → 23 MB へ 8 回増え、品質未達は 112 → 3、常駐 page は 902 と、予算を絞らない場合の 905 とほぼ同じ(絞らない場合の pool は 90 MB 確保。需要に合わせて増やす方が小さい)。
 
-### group の分け方の品質
+### group の分け方の品質: 改善済み(重心の再帰二分割、BuilderVersion 13)
 
-- 計測は `Assets/Omni/Development/VirtualGeometry/README.md`。従来の方式(共有する頂点の多い隣から順に束ねる)が、試した 4 方式(空間の二分割、入れ替えによる境の改善、Hilbert 順、隣接の幅優先で作る leaf cluster)の中で、cluster の数と固定する頂点の割合の両方で総合的に最良。**変更しない**。外周を実際に減らす本筋は、leaf の cluster を ~128 三角形で満たしたまま compact にする変換(meshoptimizer の空間 cluster 化と同等)で、これはネイティブ DLL(ソースはこの repo に無い)の更新が要る。
+- 内容と数値は `Assets/Omni/Development/VirtualGeometry/README.md`。leaf の cluster と、簡略化した出力の cluster を、三角形の重心の再帰二分割で作るようにした。固定した頂点(group の外周)の割合が 1 段目で 35% → 26%、4 段目で 58% → 31% になり、同じ画面誤差の閾値で描く三角形が約半分、常駐 page の GPU 量が約 55% 減った。meshoptimizer の空間 cluster 化と同等のものを C# で作ったので、ネイティブ DLL の更新は要らなかった。
 
 ### ready の再計算の費用
 
