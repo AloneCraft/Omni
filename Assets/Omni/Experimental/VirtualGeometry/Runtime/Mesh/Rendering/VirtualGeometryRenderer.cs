@@ -137,6 +137,18 @@ namespace VirtualizedGeometry{
                 if(count>0){drawnInstances++;drawnTriangles+=count/3;}
             }
         }
+        /// <summary>直近の描画の統計(考慮・Frustum棄却・HZB棄却・可視)を非同期に取る。WebGPU でも使える(Player の受入の確認用)。</summary>
+        public void DiagnosticRequestStatistics(Camera camera,Action<uint[]> completed){
+            VirtualGeometrySelectionBatch batch=this.gpuPage?.FindBatch(camera,false);
+            if(batch==null||!batch.TryGetSlot(this,out int slot)){completed(null);return;}
+            batch.RequestStatistics(slot,completed);
+        }
+        /// <summary>直近の描画の引数の行(1 パス目、2 パス目の順に、material ごとの 4 つ)を非同期に取る(Player の受入の確認用)。</summary>
+        public void DiagnosticRequestArguments(Camera camera,Action<uint[]> completed){
+            VirtualGeometrySelectionBatch batch=this.gpuPage?.FindBatch(camera,false);
+            if(batch==null||!batch.TryGetSlot(this,out int slot)){completed(null);return;}
+            batch.RequestArguments(slot,completed);
+        }
         public int DiagnosticCameraStateCount=>this.gpuPage?.MainBatchCount??0;
         public bool SharesStreamingResourceWith(VirtualGeometryRenderer other)=>other!=null&&this.gpuPage!=null&&ReferenceEquals(this.gpuPage,other.gpuPage);
 

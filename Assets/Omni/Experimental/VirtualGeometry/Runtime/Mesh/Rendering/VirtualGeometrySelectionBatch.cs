@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace VirtualizedGeometry{
     /// <summary>
@@ -193,6 +194,35 @@ namespace VirtualizedGeometry{
         public void ReadbackTotals(out uint[] arguments,out uint[] statistics){
             arguments=new uint[this.ArgumentsBuffer.count];this.ArgumentsBuffer.GetData(arguments);
             statistics=new uint[this.Capacity*4];this.CullingStatisticsBuffer.GetData(statistics);
+        }
+
+        /// <summary>非同期の読み戻しで、slot の統計(考慮・Frustum棄却・HZB棄却・可視)を取る(WebGPU でも使える。Player の受入の確認用)。失敗は null。</summary>
+        public void RequestStatistics(int slot,Action<uint[]> completed){
+            if(this.Disposed||this.CullingStatisticsBuffer==null){completed(null);return;}
+            int slotCopy=slot;
+            AsyncGPUReadback.Request(this.CullingStatisticsBuffer,request=>{
+                if(request.hasError||this.Disposed){completed(null);return;}
+                var all=request.GetData<uint>();var result=new uint[4];
+                for(int i=0;i<4&&slotCopy*4+i<all.Length;i++){result[i]=all[slotCopy*4+i];}
+                completed(result);
+            });
+        }
+
+        /// <summary>非同期の読み戻しで、slot の引数の行(1 パス目と 2 パス目、material ごとに 4 つずつ)を取る(Player の受入の確認用)。失敗は null。</summary>
+        public void RequestArguments(int slot,Action<uint[]> completed){
+            if(this.Disposed||this.ArgumentsBuffer==null){completed(null);return;}
+            int slotCopy=slot;int materials=this.MaterialCount;int rows=this.RowCount;
+            AsyncGPUReadback.Request(this.ArgumentsBuffer,request=>{
+                if(request.hasError||this.Disposed){completed(null);return;}
+                var all=request.GetData<uint>();var result=new uint[materials*8];
+                for(int m=0;m<materials;m++){
+                    for(int i=0;i<4;i++){
+                        result[m*4+i]=all[(slotCopy*materials+m)*4+i];
+                        result[materials*4+m*4+i]=all[(rows+slotCopy*materials+m)*4+i];
+                    }
+                }
+                completed(result);
+            });
         }
 
         private void DisposeSlotBuffers(){

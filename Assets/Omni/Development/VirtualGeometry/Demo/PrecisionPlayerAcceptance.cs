@@ -152,6 +152,19 @@ namespace VirtualGeometry.Omni{
 
         // ---- ビルド済み mesh(階層選択・streaming・影・遮蔽)----
 
+        private IEnumerator LogStatistics(string label,VirtualizedGeometry.VirtualGeometryRenderer renderer,Camera camera){
+            bool done=false;uint[] values=null;
+            renderer.DiagnosticRequestStatistics(camera,v=>{values=v;done=true;});
+            float until=Time.realtimeSinceStartup+5;
+            while(!done&&Time.realtimeSinceStartup<until){yield return null;}
+            Line("STATS "+label,values==null?"unavailable":"considered="+values[0]+" frustumCulled="+values[1]+" occlusionCulled="+values[2]+" drawn="+values[3]);
+            bool argumentsDone=false;uint[] rows=null;
+            renderer.DiagnosticRequestArguments(camera,v=>{rows=v;argumentsDone=true;});
+            until=Time.realtimeSinceStartup+5;
+            while(!argumentsDone&&Time.realtimeSinceStartup<until){yield return null;}
+            Line("ARGS "+label,rows==null?"unavailable":"first(vertexCount,instanceCount,startVertex,startInstance)="+string.Join(",",new System.ArraySegment<uint>(rows,0,4))+" second="+string.Join(",",new System.ArraySegment<uint>(rows,rows.Length/2,4)));
+        }
+
         private IEnumerator MeshRoutine(){
             Line("LIMITS","maxComputeBufferInputsCompute="+SystemInfo.maxComputeBufferInputsCompute+" maxComputeWorkGroupSize="+SystemInfo.maxComputeWorkGroupSize+" supportsAsyncGPUReadback="+SystemInfo.supportsAsyncGPUReadback);
             var renderers=FindObjectsByType<VirtualizedGeometry.VirtualGeometryRenderer>(FindObjectsSortMode.None);
@@ -172,10 +185,24 @@ namespace VirtualGeometry.Omni{
             Check("virtual geometry drawn",drawn,"status="+renderers[0].DiagnosticStatus);
             // 精細化が進む(streaming)のを待つ。
             yield return Wait(8);
+            yield return this.LogStatistics("main view",renderers[0],camera);
             Line("STATUS after refinement",renderers[0].DiagnosticStatus);
+            // WebGPU は、撮影用の render texture を初めて使う描画で pipeline を非同期に作るため、最初の 1 枚は描かれないことがある。捨て撮りを 1 枚入れる。
+            Counts warmup=default;yield return this.ShootInto(camera,"mesh-warmup",c=>warmup=c);
+            Line("SHOT warmup",Describe(warmup));
+            yield return Wait(1);
+            yield return this.LogStatistics("before capture",renderers[0],camera);
             Counts counts=default;yield return this.ShootInto(camera,"mesh",c=>counts=c);
             Line("SHOT mesh",Describe(counts));
-            Check("object drawn",counts.Dark<counts.Total*0.8,Describe(counts));
+            yield return this.LogStatistics("after capture",renderers[0],camera);
+            // 画面中央(1280×720 の 240×240 = 57600 画素)の大半が、物体で明るくなっていること(粗い段でも球は中央を覆う)。
+            Check("object drawn",counts.CenterLit>=30000,Describe(counts));
+            // 参考: 遮蔽を切った撮影(遮蔽の判定が撮影を壊していないかの比較)。合否には使わない。
+            foreach(var renderer in renderers){renderer.SetCullingSettings(true,false);}
+            yield return Wait(1);
+            Counts noOcclusion=default;yield return this.ShootInto(camera,"mesh-no-occlusion",c=>noOcclusion=c);
+            Line("SHOT mesh no occlusion",Describe(noOcclusion));
+            foreach(var renderer in renderers){renderer.SetCullingSettings(true,true);}
             Check("still virtual after refinement",renderers[0].DiagnosticDrewVirtualRecently,renderers[0].DiagnosticStatus);
         }
 
