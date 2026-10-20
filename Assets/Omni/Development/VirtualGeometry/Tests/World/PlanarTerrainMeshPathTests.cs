@@ -269,6 +269,37 @@ namespace VirtualGeometry.Omni.Tests{
         }
 
         [Test]
+        public void Source_SelectionAndPlacementCpuCostStaysSmallAtTheDeepestLevels(){
+            // 一辺 2^25 m の平面を最大階層まで細かく選ぶ(地面すれすれの視点)。Cell の選択と配置の CPU 時間が、1 frame の予算(数 ms)に収まること。
+            PlanarTerrainSource terrain=this.CreateSource(PlanarTerrainSource.DefaultExtent,20);
+            var cameraObject=new GameObject("camera");
+            try{
+                Camera camera=cameraObject.AddComponent<Camera>();
+                camera.transform.position=new Vector3(0.37f,1.7f,0.21f);camera.transform.rotation=Quaternion.Euler(8f,30f,0f);
+                camera.fieldOfView=60f;camera.nearClipPlane=0.05f;camera.farClipPlane=1e7f;
+                camera.targetTexture=new RenderTexture(1920,1080,24);
+                var drawables=new List<IVirtualGeometryDrawable>();
+                double worst=0,total=0;int frames=30;int cells=0;
+                for(int i=0;i<frames;i++){
+                    drawables.Clear();
+                    camera.transform.position=new Vector3(0.37f+0.05f*i,1.7f,0.21f);
+                    VirtualGeometryClusterView view=ViewOf(camera);
+                    var timer=System.Diagnostics.Stopwatch.StartNew();
+                    ((IVirtualGeometryDrawableProvider)terrain).CollectDrawables(camera,in view,drawables);
+                    timer.Stop();
+                    if(i>=5){worst=Math.Max(worst,timer.Elapsed.TotalMilliseconds);total+=timer.Elapsed.TotalMilliseconds;}
+                    cells=drawables.Count;
+                }
+                UnityEngine.Debug.Log("PlanarTerrainSource CPU: cells="+cells+" mean="+(total/(frames-5)).ToString("0.000")+" ms worst="+worst.ToString("0.000")+" ms (last frame: select="+terrain.LastSelectMilliseconds.ToString("0.000")+" ms, frames+placement="+terrain.LastPrepareMilliseconds.ToString("0.000")+" ms) levels=["+terrain.DescribeSelectedLevels()+"]");
+                Assert.That(cells,Is.GreaterThan(20));
+                Assert.That(worst,Is.LessThan(25.0),"selection + placement for one camera");
+            }finally{
+                if(cameraObject.GetComponent<Camera>().targetTexture!=null){cameraObject.GetComponent<Camera>().targetTexture.Release();}
+                UnityEngine.Object.DestroyImmediate(cameraObject);
+            }
+        }
+
+        [Test]
         public void Source_DisabledInstancesAreNotAlive(){
             PlanarTerrainSource terrain=this.CreateSource(4096f,4);
             var cameraObject=new GameObject("camera");

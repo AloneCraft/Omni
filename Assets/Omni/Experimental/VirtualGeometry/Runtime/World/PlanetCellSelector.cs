@@ -74,6 +74,12 @@ namespace VirtualGeometry.World{
         public const int FrameBoundsLevel=14;
         private const int FrameCacheLimit=1<<16;
         private readonly Dictionary<PlanetCellKey,PlanetCellFrame> frames=new Dictionary<PlanetCellKey,PlanetCellFrame>();
+        // 選択の中心の計算用に、Cell の原点を double にして覚える(Logical の引き算は 1 回に数 µs かかり、Cell の数だけ毎 frame 要る)。
+        // double の差の誤差は 2^-52 × 惑星の大きさ。これが Cell の大きさ(2^-L × 惑星の大きさ)より十分小さい階層(<= FastLevelLimit)だけで使い、それより細かい階層は Logical で引く。
+        private readonly Dictionary<PlanetCellKey,Unity.Mathematics.double3> originDoubles=new Dictionary<PlanetCellKey,Unity.Mathematics.double3>();
+        private Unity.Mathematics.double3 cameraDouble;
+        private bool cameraDoubleValid;
+        private const int FastLevelLimit=36;
         private readonly Stack<PlanetCellKey> stack=new Stack<PlanetCellKey>();
         private readonly HashSet<PlanetCellKey> selected=new HashSet<PlanetCellKey>();
         private readonly List<PlanetCellKey> scratch=new List<PlanetCellKey>();
@@ -258,6 +264,10 @@ namespace VirtualGeometry.World{
             if(output==null){throw new ArgumentNullException(nameof(output));}
             if(refined==null){throw new ArgumentNullException(nameof(refined));}
             output.Clear();refined.Clear();this.selected.Clear();this.stack.Clear();
+            double cameraX=0,cameraY=0,cameraZ=0;
+            this.cameraDoubleValid=view.CameraLocal.X.TryToDouble(out cameraX)&&view.CameraLocal.Y.TryToDouble(out cameraY)&&view.CameraLocal.Z.TryToDouble(out cameraZ);
+            if(this.cameraDoubleValid){this.cameraDouble=new Unity.Mathematics.double3(cameraX,cameraY,cameraZ);}
+            if(this.originDoubles.Count>=FrameCacheLimit){this.originDoubles.Clear();}
             this.PrepareContactRegions(in view);
             if(this.plane){
                 this.stack.Push(PlanetCellKey.Root(PlaneFace));
@@ -391,7 +401,22 @@ namespace VirtualGeometry.World{
         // bounds の中心のカメラからの相対位置と半径。
         private void CellBounds(in PlanetSelectionView view,in PlanetCellKey key,IPlanetCellResidency residency,out Vector3 center,out float radius){
             if(!residency.TryGetBounds(in key,out Vector3 offset,out radius)){this.Bounds(in key,out offset,out radius);}
-            center=this.FromCamera(in view,in key,offset);
+            center=this.FromCameraFast(in view,in key,offset);
+        }
+
+        // FromCamera と同じ値を、Cell の原点の double を使って速く求める(階層が細かすぎる、または double にできないときは FromCamera)。
+        private Vector3 FromCameraFast(in PlanetSelectionView view,in PlanetCellKey key,Vector3 offset){
+            if(this.cameraDoubleValid&&key.Level<=FastLevelLimit){
+                if(!this.originDoubles.TryGetValue(key,out Unity.Mathematics.double3 origin)){
+                    PlanetCellFrame frame=this.Frame(in key);
+                    if(!frame.Origin.X.TryToDouble(out double x)||!frame.Origin.Y.TryToDouble(out double y)||!frame.Origin.Z.TryToDouble(out double z)){return this.FromCamera(in view,in key,offset);}
+                    origin=new Unity.Mathematics.double3(x,y,z);
+                    this.originDoubles.Add(key,origin);
+                }
+                Unity.Mathematics.double3 difference=origin-this.cameraDouble;
+                return new Vector3((float)difference.x+offset.x,(float)difference.y+offset.y,(float)difference.z+offset.z);
+            }
+            return this.FromCamera(in view,in key,offset);
         }
 
         private static bool HasRefinedChild(in PlanetCellKey key,ISet<PlanetCellKey> refined){
