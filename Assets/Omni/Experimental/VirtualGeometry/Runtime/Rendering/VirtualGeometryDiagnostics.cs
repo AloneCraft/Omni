@@ -42,6 +42,9 @@ namespace VirtualizedGeometry{
         public static double DrawDeferredGpuMilliseconds=>PassGpu(drawDeferred);
         // 試作(R7): 可視 index の小さい三角形を compute でソフトウェアラスタする pass。計測専用で、描画には使わない(既定は無効)。
         public static bool SoftwareRasterEnabled;
+        /// <summary>true なら、ラスタの後に visibility buffer の resolve(三角形番号から重心座標と法線で陰影を付ける。1 項目・1 instance だけ)も出す(R6 の計測)。</summary>
+        public static bool SoftwareRasterResolve;
+        public static uint[] SoftwareRasterColors;
         public static double SoftwareRasterGpuMilliseconds=>PassGpu(softwareRaster);
         /// <summary>直近の読み戻し: [0] ラスタした三角形(深度と番号の 2 pass の合計)、[1] 大きすぎて飛ばした三角形、[2] 番号を書いた画素の延べ数。</summary>
         public static readonly uint[] SoftwareRasterStatistics=new uint[4];

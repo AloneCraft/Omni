@@ -11,13 +11,13 @@ namespace VirtualizedGeometry{
     public sealed partial class VirtualGeometryRenderFeature{
         private static class SoftwareRasterResources{
             public static ComputeShader Compute;
-            public static int ClearKernel,DispatchKernel,DepthKernel,IdsKernel;
-            public static GraphicsBuffer Depth,Ids,Statistics,Dispatch;
+            public static int ClearKernel,DispatchKernel,DepthKernel,IdsKernel,ResolveKernel;
+            public static GraphicsBuffer Depth,Ids,Statistics,Dispatch,Color;
             public static int PixelCount;
             public const int MaximumItems=16;
             public const uint TrianglesPerGroup=64;
             public static readonly int SwInstances=PropertyId("_SwInstances"),SwVertices=PropertyId("_SwVertices"),SwIndices=PropertyId("_SwIndices"),SwArguments=PropertyId("_SwArguments");
-            public static readonly int SwDepth=PropertyId("_SwDepth"),SwIds=PropertyId("_SwIds"),SwStatistics=PropertyId("_SwStatistics"),SwDispatch=PropertyId("_SwDispatch");
+            public static readonly int SwColor=PropertyId("_SwColor"),SwDepth=PropertyId("_SwDepth"),SwIds=PropertyId("_SwIds"),SwStatistics=PropertyId("_SwStatistics"),SwDispatch=PropertyId("_SwDispatch");
             public static readonly int PositionMin=PropertyId("_SwPositionMin"),PositionExtent=PropertyId("_SwPositionExtent"),ScreenSize=PropertyId("_SwScreenSize");
             public static readonly int RowCount=PropertyId("_SwRowCount"),MaterialCount=PropertyId("_SwMaterialCount"),ReversedZ=PropertyId("_SwReversedZ");
             public static readonly int MaximumBox=PropertyId("_SwMaximumBox"),PixelCountId=PropertyId("_SwPixelCount"),TrianglesPerGroupId=PropertyId("_SwTrianglesPerGroup"),DispatchOffset=PropertyId("_SwDispatchOffset");
@@ -27,13 +27,14 @@ namespace VirtualizedGeometry{
                 if(Compute==null){
                     Compute=Resources.Load<ComputeShader>("VirtualGeometryCompute/VirtualGeometrySoftwareRaster");
                     if(Compute==null){return false;}
-                    ClearKernel=Compute.FindKernel("Clear");DispatchKernel=Compute.FindKernel("ComputeDispatch");DepthKernel=Compute.FindKernel("RasterDepth");IdsKernel=Compute.FindKernel("RasterIds");
+                    ClearKernel=Compute.FindKernel("Clear");DispatchKernel=Compute.FindKernel("ComputeDispatch");DepthKernel=Compute.FindKernel("RasterDepth");IdsKernel=Compute.FindKernel("RasterIds");ResolveKernel=Compute.FindKernel("Resolve");
                 }
                 int pixels=Mathf.Max(1,width*height);
                 if(Depth==null||PixelCount!=pixels){
-                    Depth?.Dispose();Ids?.Dispose();
+                    Depth?.Dispose();Ids?.Dispose();Color?.Dispose();
                     Depth=new GraphicsBuffer(GraphicsBuffer.Target.Structured,pixels,sizeof(uint));
                     Ids=new GraphicsBuffer(GraphicsBuffer.Target.Structured,pixels,sizeof(uint));
+                    Color=new GraphicsBuffer(GraphicsBuffer.Target.Structured,pixels,sizeof(uint));
                     PixelCount=pixels;
                 }
                 if(Statistics==null){
@@ -44,13 +45,13 @@ namespace VirtualizedGeometry{
             }
 
             [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-            private static void ResetStatics(){Compute=null;Depth=null;Ids=null;Statistics=null;Dispatch=null;PixelCount=0;}
+            private static void ResetStatics(){Compute=null;Depth=null;Ids=null;Color=null;Statistics=null;Dispatch=null;PixelCount=0;}
         }
 
         private sealed partial class DrawPass{
             private sealed class SoftwareRasterPassData{
                 public List<BatchPassData> Items;public int Start,End;
-                public Vector4 ScreenSize;public int ReversedZ;public bool Capture;
+                public Vector4 ScreenSize;public int ReversedZ;public bool Capture,Resolve;
             }
 
             // 不透明の描画の後に、階層選択を使うビルド済み mesh の項目 [0,batchCount) をソフトウェアラスタする。計測が無効・非対応のときは何も出さない。
@@ -62,7 +63,7 @@ namespace VirtualizedGeometry{
                 if(!SoftwareRasterResources.Ensure(width,height)){return;}
                 using(IUnsafeRenderGraphBuilder builder=graph.AddUnsafePass<SoftwareRasterPassData>("Virtual Geometry Software Raster",out SoftwareRasterPassData data,VirtualGeometryDiagnostics.SoftwareRaster)){
                     data.Items=this.batchItems;data.Start=0;data.End=count;data.ScreenSize=first.ScreenSize;data.ReversedZ=first.ReversedZ;
-                    data.Capture=VirtualGeometryDiagnostics.SoftwareRasterCaptureRequested;VirtualGeometryDiagnostics.SoftwareRasterCaptureRequested=false;
+                    data.Resolve=VirtualGeometryDiagnostics.SoftwareRasterResolve;data.Capture=VirtualGeometryDiagnostics.SoftwareRasterCaptureRequested;VirtualGeometryDiagnostics.SoftwareRasterCaptureRequested=false;
                     for(int i=0;i<count;i++){
                         BatchPassData item=this.batchItems[i];
                         builder.UseBuffer(item.InstanceBuffer,AccessFlags.Read);builder.UseBuffer(item.VisibleIndices,AccessFlags.Read);builder.UseBuffer(item.Arguments,AccessFlags.Read);
@@ -106,11 +107,28 @@ namespace VirtualizedGeometry{
                         cmd.DispatchCompute(shader,kernel,SoftwareRasterResources.Dispatch,(uint)(i*16));
                     }
                 }
+                if(input.Resolve){
+                    BatchPassData item=input.Items[input.Start];
+                    if(item.Page.VerticesCompressed){
+                        int resolveKernel=SoftwareRasterResources.ResolveKernel;
+                        BindItem(shader,cmd,resolveKernel,item);
+                        cmd.SetComputeBufferParam(shader,resolveKernel,SoftwareRasterResources.SwColor,SoftwareRasterResources.Color);
+                        cmd.DispatchCompute(shader,resolveKernel,(width+7)/8,(height+7)/8,1);
+                    }
+                }
                 cmd.RequestAsyncReadback(SoftwareRasterResources.Statistics,request=>{
                     if(request.hasError){return;}
                     var data=request.GetData<uint>();
                     for(int i=0;i<4&&i<data.Length;i++){VirtualGeometryDiagnostics.SoftwareRasterStatistics[i]=data[i];}
                 });
+                if(input.Capture&&input.Resolve){
+                    cmd.RequestAsyncReadback(SoftwareRasterResources.Color,request=>{
+                        if(request.hasError){return;}
+                        var data=request.GetData<uint>();
+                        var copy=new uint[data.Length];data.CopyTo(copy);
+                        VirtualGeometryDiagnostics.SoftwareRasterColors=copy;
+                    });
+                }
                 if(input.Capture){
                     cmd.RequestAsyncReadback(SoftwareRasterResources.Ids,request=>{
                         if(request.hasError){return;}

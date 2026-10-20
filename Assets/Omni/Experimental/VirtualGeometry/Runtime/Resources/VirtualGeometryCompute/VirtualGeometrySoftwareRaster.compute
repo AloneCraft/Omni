@@ -2,6 +2,7 @@
 #pragma kernel ComputeDispatch
 #pragma kernel RasterDepth
 #pragma kernel RasterIds
+#pragma kernel Resolve
 #pragma target 5.0
 
 // 試作(R7): 選択の pass が詰めた可視 index の三角形を、compute で深度と三角形番号の buffer へソフトウェアラスタする。
@@ -42,6 +43,7 @@ ByteAddressBuffer _SwArguments;
 RWStructuredBuffer<uint> _SwDepth;
 RWStructuredBuffer<uint> _SwIds;
 RWStructuredBuffer<uint> _SwStatistics;
+RWStructuredBuffer<uint> _SwColor;
 RWByteAddressBuffer _SwDispatch;
 float4 _SwPositionMin;
 float4 _SwPositionExtent;
@@ -162,4 +164,46 @@ void RasterDepth(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
 void RasterIds(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
 {
     VG_SW_SCAN(if(_SwDepth[pixel]==key){_SwIds[pixel]=triangleId;InterlockedAdd(_SwStatistics[2],1);})
+}
+
+// 試作(R6): visibility buffer の resolve。三角形番号の画素から、透視補正した重心座標で法線を補間して陰影(Lambert)を付ける。
+// 計測用の下限: material は評価しない(実際の material は texture と光源をさらに読む)。1 つの項目・1 つの instance(slot 0)だけを扱う。
+float3 DecodeNormal(uint packed)
+{
+    float2 e=float2(max((int)(packed<<16)>>16,-32767),max((int)packed>>16,-32767))/32767.0;
+    float3 n=float3(e.x,e.y,1.0-abs(e.x)-abs(e.y));
+    if(n.z<0.0)
+    {
+        n.xy=(1.0-abs(n.yx))*float2(n.x>=0.0 ? 1.0 : -1.0,n.y>=0.0 ? 1.0 : -1.0);
+    }
+    return normalize(n);
+}
+
+[numthreads(8,8,1)]
+void Resolve(uint3 id:SV_DispatchThreadID)
+{
+    if(id.x >= (uint)_SwScreenSize.x || id.y >= (uint)_SwScreenSize.y) { return; }
+    uint pixel=id.y*(uint)_SwScreenSize.x+id.x;
+    uint triId=_SwIds[pixel];
+    if(triId == 0u) { _SwColor[pixel]=0u;return; }
+    uint baseIndex=(triId-1u)*3u;
+    VGSwInstance instance=_SwInstances[0];
+    VGSwVertex v0=_SwVertices[_SwIndices[baseIndex]];
+    VGSwVertex v1=_SwVertices[_SwIndices[baseIndex+1u]];
+    VGSwVertex v2=_SwVertices[_SwIndices[baseIndex+2u]];
+    float4 c0=mul(instance.ViewProjection,mul(instance.ObjectToWorld,float4(DecodePosition(v0),1)));
+    float4 c1=mul(instance.ViewProjection,mul(instance.ObjectToWorld,float4(DecodePosition(v1),1)));
+    float4 c2=mul(instance.ViewProjection,mul(instance.ObjectToWorld,float4(DecodePosition(v2),1)));
+    float2 ndc=((float2(id.xy)+0.5)/_SwScreenSize.xy)*2.0-1.0;
+    // 同次座標の重心座標: M = [c0.xyw c1.xyw c2.xyw] の逆行列に (ndc, 1) を掛ける。
+    float3 r0=float3(c0.x,c1.x,c2.x);float3 r1=float3(c0.y,c1.y,c2.y);float3 r2=float3(c0.w,c1.w,c2.w);
+    float3 i0=cross(r1,r2);float3 i1=cross(r2,r0);float3 i2=cross(r0,r1);
+    float determinant=dot(r0,i0);
+    float3 b=(i0*ndc.x+i1*ndc.y+i2)/determinant;
+    b/=max(b.x+b.y+b.z,1e-20);
+    float3 normal=normalize(DecodeNormal(v0.normal)*b.x+DecodeNormal(v1.normal)*b.y+DecodeNormal(v2.normal)*b.z);
+    float3 world=normalize(mul((float3x3)instance.ObjectToWorld,normal));
+    float diffuse=saturate(dot(world,normalize(float3(0.4,0.8,0.4))))*0.8+0.2;
+    uint level=(uint)(saturate(diffuse)*255.0);
+    _SwColor[pixel]=level|(level<<8)|(level<<16)|0xFF000000u;
 }

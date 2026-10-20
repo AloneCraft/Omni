@@ -1,0 +1,88 @@
+#pragma kernel Prepare
+#pragma kernel Expand
+#pragma target 5.0
+
+// 試作(S3): 平面の四分木の選択を GPU で行う。階層ごとに、前の階層で細分化した Cell を並列に判定する(frontier の ping-pong)。
+// 精度: 単精度の float では、一辺 2^25 m の平面の Cell の位置をカメラからの相対で求めると桁が足りない。
+// そこで、カメラの Cell 座標を階層ごとの整数(_QtCameraCell)と端数(_QtCameraFraction)で CPU から渡し、
+// 相対位置を (x − カメラの整数) × 大きさ + (0.5 − 端数) × 大きさ として求める(小さい整数の積なので float で足りる)。
+// _QtNaive が 1 のときは比較用に、Cell の絶対位置を float で求めてからカメラの位置を引く(桁落ちする)。
+// 範囲外の視錐台の面・階層の均し(Balance)・常駐・ヒステリシスは扱わない(選択の中核の判定だけ)。
+
+struct QtCell
+{
+    uint x;
+    uint y;
+};
+
+RWStructuredBuffer<QtCell> _QtFrontier;
+RWStructuredBuffer<QtCell> _QtSelected;
+RWStructuredBuffer<uint> _QtSelectedLevel;
+RWStructuredBuffer<uint> _QtCounts;
+RWByteAddressBuffer _QtArguments;
+StructuredBuffer<int2> _QtCameraCell;
+StructuredBuffer<float2> _QtCameraFraction;
+float4 _QtPlanes[5];
+float4 _QtCamera;
+float4 _QtParameters;
+uint _QtLevel;
+uint _QtMaximumLevel;
+uint _QtNaive;
+uint _QtCapacity;
+
+// _QtCamera = (camera x, camera y, camera z, extent), _QtParameters = (target pixels, projection scale, near, quads per cell)
+
+[numthreads(1,1,1)]
+void Prepare(uint3 id:SV_DispatchThreadID)
+{
+    uint count=_QtCounts[_QtLevel+1u];
+    _QtArguments.Store3(0,uint3((count+63u)/64u,1u,1u));
+}
+
+[numthreads(64,1,1)]
+void Expand(uint3 id:SV_DispatchThreadID)
+{
+    uint count=_QtCounts[_QtLevel+1u];
+    if(id.x >= count) { return; }
+    QtCell cell=_QtFrontier[_QtLevel*_QtCapacity+id.x];
+    float extent=_QtCamera.w;
+    float size=extent*exp2(-(float)_QtLevel);
+    float3 rel;
+    if(_QtNaive != 0u)
+    {
+        float cx=(float)cell.x*size+size*0.5-extent*0.5;
+        float cz=(float)cell.y*size+size*0.5-extent*0.5;
+        rel=float3(cx-_QtCamera.x,-_QtCamera.y,cz-_QtCamera.z);
+    }
+    else
+    {
+        int2 cameraCell=_QtCameraCell[_QtLevel];
+        float2 fraction=_QtCameraFraction[_QtLevel];
+        rel=float3(((float)((int)cell.x-cameraCell.x)+0.5-fraction.x)*size,-_QtCamera.y,((float)((int)cell.y-cameraCell.y)+0.5-fraction.y)*size);
+    }
+    float radius=size*0.70710678;
+    for(int i=0;i<5;i++)
+    {
+        if(dot(_QtPlanes[i].xyz,rel)+_QtPlanes[i].w < -radius) { return; }
+    }
+    float quad=size/_QtParameters.w;
+    float distance=max(_QtParameters.z,length(rel)-radius);
+    float error=quad*_QtParameters.y/distance;
+    if(_QtLevel < _QtMaximumLevel && error > _QtParameters.x)
+    {
+        uint slot;
+        InterlockedAdd(_QtCounts[_QtLevel+2u],4u,slot);
+        for(uint child=0;child<4;child++)
+        {
+            QtCell c;c.x=cell.x*2u+(child&1u);c.y=cell.y*2u+(child>>1);
+            _QtFrontier[(_QtLevel+1u)*_QtCapacity+slot+child]=c;
+        }
+    }
+    else
+    {
+        uint slot;
+        InterlockedAdd(_QtCounts[0],1u,slot);
+        _QtSelected[slot]=cell;
+        _QtSelectedLevel[slot]=_QtLevel;
+    }
+}

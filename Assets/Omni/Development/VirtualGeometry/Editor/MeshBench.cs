@@ -52,6 +52,7 @@ namespace VirtualGeometry.Omni.Editor{
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-grid[0-9]+$",string.Empty);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-pool[0-9]+$",string.Empty);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-fan[0-9]+$",string.Empty);
+            if(rest.EndsWith("-swresolve",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-swresolve".Length);}
             if(rest.EndsWith("-swraster",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-swraster".Length);}
             if(rest.EndsWith("-video",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-video".Length);}
             if(rest.EndsWith("-lodlog",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-lodlog".Length);}
@@ -287,7 +288,9 @@ namespace VirtualGeometry.Omni.Editor{
                 if(name.Contains("-noocc")){renderer.SetCullingSettings(true,false);}
                 VirtualGeometryDiagnostics.DisableTopLevelRefine=name.Contains("-notop");
                 // "-swraster": 可視 index の小さい三角形をソフトウェアラスタする試作の pass を足し、GPU 時間と覆った画素を測る(R7)。
-                VirtualGeometryDiagnostics.SoftwareRasterEnabled=name.Contains("-swraster");
+                VirtualGeometryDiagnostics.SoftwareRasterEnabled=name.Contains("-swraster")||name.Contains("-swresolve");
+                // "-swresolve": ラスタに加えて visibility buffer の resolve(重心座標で法線を補間して陰影を付ける)も出し、その時間を測る(R6)。
+                VirtualGeometryDiagnostics.SoftwareRasterResolve=name.Contains("-swresolve");
                 // "-indep": group ごとに独立に細分化を判定する試作(ヒステリシスなし)。"-nohyst": 従来の方式のまま、ヒステリシスだけ 0 にする(出力が -indep と一致することの確認用)。
                 // 既定は B+H(独立な判定 + ヒステリシス)。"-chain": 従来の段ごとの判定(A)。"-indep": 独立な判定でヒステリシスなし(B)。
                 VirtualGeometryDiagnostics.IndependentCut=!name.Contains("-chain");
@@ -407,6 +410,15 @@ namespace VirtualGeometry.Omni.Editor{
                     for(int wait=0;wait<4;wait++){yield return null;}
                     uint[] swStats=VirtualGeometryDiagnostics.SoftwareRasterStatistics;
                     Line("SWRASTER "+view.Name,"triangles(depth+ids passes)="+swStats[0]+" skippedLarge(per pass)="+swStats[1]+" idWrites="+swStats[2]+" coveredPixels="+VirtualGeometryDiagnostics.SoftwareRasterCoveredPixels+" size="+VirtualGeometryDiagnostics.SoftwareRasterWidth+"x"+VirtualGeometryDiagnostics.SoftwareRasterHeight);
+                    uint[] swColors=VirtualGeometryDiagnostics.SoftwareRasterColors;
+                    if(VirtualGeometryDiagnostics.SoftwareRasterResolve&&swColors!=null&&swColors.Length==VirtualGeometryDiagnostics.SoftwareRasterWidth*VirtualGeometryDiagnostics.SoftwareRasterHeight){
+                        var colorImage=new Texture2D(VirtualGeometryDiagnostics.SoftwareRasterWidth,VirtualGeometryDiagnostics.SoftwareRasterHeight,TextureFormat.RGBA32,false);
+                        var colorPixels=new Color32[swColors.Length];
+                        for(int i=0;i<swColors.Length;i++){uint c=swColors[i];colorPixels[i]=new Color32((byte)(c&255),(byte)((c>>8)&255),(byte)((c>>16)&255),255);}
+                        colorImage.SetPixels32(colorPixels);colorImage.Apply(false);
+                        File.WriteAllBytes(directory+"/"+view.Name+"_swresolve.png",colorImage.EncodeToPNG());
+                        UnityEngine.Object.DestroyImmediate(colorImage);
+                    }
                     uint[] swIds=VirtualGeometryDiagnostics.SoftwareRasterIds;
                     if(swIds!=null&&swIds.Length==VirtualGeometryDiagnostics.SoftwareRasterWidth*VirtualGeometryDiagnostics.SoftwareRasterHeight){
                         var swImage=new Texture2D(VirtualGeometryDiagnostics.SoftwareRasterWidth,VirtualGeometryDiagnostics.SoftwareRasterHeight,TextureFormat.RGBA32,false);
