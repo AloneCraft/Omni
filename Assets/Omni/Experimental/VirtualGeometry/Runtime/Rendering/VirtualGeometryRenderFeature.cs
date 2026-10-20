@@ -60,7 +60,7 @@ namespace VirtualizedGeometry{
 
         private void PreCull(in CameraData cameraData){
             string reason=GetUnsupportedReason(cameraData);
-            if(reason==null&&(this.pass==null||this.depthCopy==null||VirtualGeometryClusterShaders.Hzb==null||VirtualGeometryClusterShaders.Cull==null)){reason="専用描画のcompute/depth-copy資源が見つかりません。";}
+            if(reason==null&&(this.pass==null||this.depthCopy==null||VirtualGeometryClusterShaders.Hzb==null)){reason="専用描画のcompute/depth-copy資源が見つかりません。";}
             if(reason==null&&this.ownerData==null){reason="Renderer設定を確認できません。";}
             if(reason==null&&this.ownerData.renderingMode!=RenderingMode.Forward&&this.ownerData.renderingMode!=RenderingMode.ForwardPlus){reason="専用描画はURPのForward / Forward+に対応します(Deferredは非対応)。";}
             if(reason==null&&cameraData.renderType==CameraRenderType.Base&&cameraData.camera.TryGetComponent<UniversalAdditionalCameraData>(out var additional)&&additional.cameraStack!=null&&additional.cameraStack.Count>0){reason="Camera StackのBase cameraは非対応です。";}
@@ -69,7 +69,12 @@ namespace VirtualizedGeometry{
                 if(CompatibleFeatureTypes.Contains(feature.GetType().Name)){continue;}
                 if(!(feature is IVirtualGeometryCompatibleRenderFeature compatible)||compatible.RequiresEarlyGeometry){reason="互換未確認のRendererFeature: "+feature.GetType().Name;break;}
             }}
-            foreach(var source in VirtualGeometryClusterSourceRegistry.Sources){if(source!=null&&source.isActiveAndEnabled){source.SetCameraSupport(cameraData.camera,reason);}}
+            // 供給元(地形など)は、先行 depth・normals の構成も自分の深度の pass で描ける。ビルド済み mesh と同じく、階層選択の kernel の buffer の数が足りない環境では描かない。
+            string providerReason=reason;
+            if(providerReason==null&&this.selectionShader==null){providerReason="VirtualGeometrySelect.compute が見つかりません。";}
+            if(providerReason==null&&SystemInfo.maxComputeBufferInputsCompute<SelectKernelBufferCount){providerReason="階層選択のcomputeは1 kernelで"+SelectKernelBufferCount+"本のbufferを束ねますが、この環境は"+SystemInfo.maxComputeBufferInputsCompute+"本までです。";}
+            IReadOnlyList<IVirtualGeometryDrawableProvider> providers=VirtualGeometryDrawableProviders.All;
+            for(int p=0;p<providers.Count;p++){providers[p].SetCameraSupport(cameraData.camera,providerReason);}
             // ビルド済みmesh(VirtualGeometryRenderer)は、forwardの段だけで描く。先行depth/normalを使う構成では通常Proxyへ戻す。
             string rendererReason=reason;
             if(rendererReason==null&&this.selectionShader==null){rendererReason="VirtualGeometrySelect.compute が見つかりません。";}
@@ -88,16 +93,14 @@ namespace VirtualizedGeometry{
 
         public override void AddRenderPasses(ScriptableRenderer renderer,ref RenderingData renderingData){
             if(this.pass==null){return;}
-            bool anySource=VirtualGeometryClusterSourceRegistry.Sources.Count>0;
-            if(!anySource&&VirtualGeometryRenderRegistry.Renderers.Count==0&&VirtualGeometryDrawableProviders.All.Count==0){return;}
+            bool anyProvider=VirtualGeometryDrawableProviders.All.Count>0;
+            if(!anyProvider&&VirtualGeometryRenderRegistry.Renderers.Count==0){return;}
             Camera camera=renderingData.cameraData.camera;
-            if(anySource&&this.prepass!=null){this.prepass.Setup(camera,renderer);renderer.EnqueuePass(this.prepass);}
+            if(anyProvider&&this.prepass!=null){this.prepass.Setup(camera,renderer);renderer.EnqueuePass(this.prepass);}
             if(this.shadowPass!=null&&VirtualGeometryRenderRegistry.Renderers.Count>0){this.shadowPass.Setup(camera,renderer);renderer.EnqueuePass(this.shadowPass);}
             this.pass.Setup(camera,renderer);renderer.EnqueuePass(this.pass);
         }
 
-        /// <summary>VirtualGeometryClusterCull.compute の CullClusters kernel が束ねる buffer の数。</summary>
-        private const int CullKernelBufferCount=9;
         /// <summary>VirtualGeometrySelect.compute の SelectClusters kernel が束ねる buffer の数(instance の表、cluster、node、material の範囲、page の常駐、細分化の状態、選択の印、引数、出力位置、見え方、統計)。</summary>
         private const int SelectKernelBufferCount=12;
 
@@ -107,11 +110,7 @@ namespace VirtualizedGeometry{
             if(!SystemInfo.supportsComputeShaders||!SystemInfo.supportsIndirectArgumentsBuffer){
                 return "Compute shaders or indirect arguments are unavailable.";
             }
-            // WebGPUはShader Modelの値を持たない。cullのcomputeは1つのkernelで storage buffer を9本(読み取り6・読み書き3)束ねるので、その数に足りない環境では描かない。
-            if(device==GraphicsDeviceType.Direct3D12&&SystemInfo.graphicsShaderLevel<50){return "Shader Model 5 is unavailable.";}
-            if(SystemInfo.maxComputeBufferInputsCompute<CullKernelBufferCount){
-                return "The cull compute needs "+CullKernelBufferCount+" buffers per kernel but the device allows "+SystemInfo.maxComputeBufferInputsCompute+".";
-            }
+                        if(device==GraphicsDeviceType.Direct3D12&&SystemInfo.graphicsShaderLevel<50){return "Shader Model 5 is unavailable.";}
             if(camera.cameraType!=CameraType.Game&&camera.cameraType!=CameraType.SceneView){return "Game/Scene View以外のcameraは描きません。";}
             if(camera.renderType!=CameraRenderType.Base||camera.xr.enabled){return "Camera Stack and XR are outside the current scope.";}
             if(camera.cameraTargetDescriptor.msaaSamples>1){return "MSAA is outside the current scope.";}
@@ -224,16 +223,6 @@ namespace VirtualizedGeometry{
                 public VirtualGeometrySelectionBatch Selection;
             }
 
-            private sealed class ClusterCullPassData{
-                public ComputeShader Shader;public int ResetKernel;public int CullKernel;
-                public VirtualGeometryClusterCameraState State;public int CandidateCount;public int DrawCount;
-                public BufferHandle Candidates;public BufferHandle DrawRecords;public BufferHandle Bounds;public BufferHandle TemplateRanges;public BufferHandle TemplateIndices;
-                public BufferHandle VisibleIndices;public BufferHandle Arguments;public BufferHandle Statistics;
-                public int SlotVertexCount;public int SlotClusterCount;
-                public TextureHandle Hzb;public Vector4 ScreenSize;public Vector4 HzbSize;public Matrix4x4 ViewProjection;public Vector4[] FrustumPlanes;
-                public int FrustumEnabled;public int OcclusionEnabled;public int ReversedZ;public float TextureYSign;
-                public Vector3 CameraPosition;public float NearPlane;
-            }
 
             private sealed class DrawData{
                 // 同じbufferを複数のdrawで使うとき、passに1回だけ宣言するための所有者(供給元×cameraの状態)。
@@ -369,145 +358,6 @@ namespace VirtualizedGeometry{
                 context.cmd.SetInvertCulling(false);
             }
 
-            // 実行時生成clusterの供給元ごとに、候補slotのcull passを出し、drawごとの描画項目を足す。供給元はcameraあたり数個なのでpassはまとめない。
-            // cull は供給元が決めた空間(既定は world、Omni ではカメラ相対の物理空間)で行う。
-            // この camera で描く供給元か。
-            private bool IsDrawable(VirtualGeometryClusterSource source){
-                return source!=null&&source.isActiveAndEnabled&&(this.camera.cullingMask&(1<<source.gameObject.layer))!=0&&source.CanDraw(this.camera);
-            }
-
-            // forward の段で cull が要る供給元があるか(prepass の段で cull した供給元は除く)。無ければ HZB を作らない。
-            private bool AnySourceNeedsCull(){
-                IReadOnlyList<VirtualGeometryClusterSource> sources=VirtualGeometryClusterSourceRegistry.Sources;
-                for(int i=0;i<sources.Count;i++){
-                    VirtualGeometryClusterSource source=sources[i];
-                    if(!this.IsDrawable(source)){continue;}
-                    if(!source.TryGetExistingCameraState(this.camera,out VirtualGeometryClusterCameraState state)||!state.CulledInPrepass){return true;}
-                }
-                return false;
-            }
-
-            /// <summary>
-            /// 供給元ごとに cull(prepass の段で済んでいれば省く)と、描画の項目を足す。prepass の段では depthPassNormals に応じて VG の深度の pass を描き、
-            /// cull した camera の状態に印を付けて forward の段に渡す。hzb が無効なら遮蔽の判定をしない(空の texture を渡す)。
-            /// </summary>
-            private void RecordClusterSources(RenderGraph graph,TextureHandle hzb,Vector4 screenSize,Vector4 hzbSize,Matrix4x4 viewProjection,Plane[] planes,
-                float projectionScale,float nearPlane,int reversedZ,float textureYSign,Vector3 cameraPosition,UniversalLightData lightData,bool depthPassNormals){
-                IReadOnlyList<VirtualGeometryClusterSource> sources=VirtualGeometryClusterSourceRegistry.Sources;
-                if(sources.Count==0){return;}
-                ComputeShader shader=VirtualGeometryClusterShaders.Cull;
-                if(shader==null){return;}
-                bool hasHzb=hzb.IsValid();
-                var view=new VirtualGeometryClusterView(this.camera,cameraPosition,planes,projectionScale,nearPlane,this.camera.orthographic,viewProjection);
-                for(int sourceIndex=0;sourceIndex<sources.Count;sourceIndex++){
-                    VirtualGeometryClusterSource source=sources[sourceIndex];
-                    if(!this.IsDrawable(source)){continue;}
-                    if(!VirtualGeometryMaterials.TryResolveSource(source.Material,out Material drawMaterial,out int drawPass,out string _)){continue;}
-                    if(this.prepassStage){
-                        drawPass=VirtualGeometryMaterials.FindDepthPass(drawMaterial,depthPassNormals);
-                    }
-                    VirtualGeometryClusterPool pool=source.Pool;
-                    VirtualGeometryClusterCameraState state=source.GetCameraState(this.camera);
-                    bool culled=!this.prepassStage&&state.CulledInPrepass;
-                    state.CulledInPrepass=false;
-                    BufferHandle vertices=graph.ImportBuffer(pool.Vertices);
-                    BufferHandle visible=graph.ImportBuffer(state.VisibleIndices);
-                    BufferHandle arguments=graph.ImportBuffer(state.Arguments);
-                    if(culled){
-                        // prepass の段で cull した結果(可視 index と indirect args)をそのまま描く。
-                        if(state.CandidateCount==0){continue;}
-                        this.AddDrawItems(source,state,drawMaterial,drawPass,vertices,visible,arguments,lightData);
-                        continue;
-                    }
-                    if(!hasHzb&&!this.prepassStage){continue;}
-                    int candidates=source.CollectCandidates(in view,state);
-                    if(candidates==0){continue;}
-                    if(this.prepassStage){state.CulledInPrepass=true;}
-                    if(!hasHzb){
-                        // 遮蔽の判定をしない(prepass の段では現 frame の深度がまだ無い)。compute には空の 1×1 の texture を渡す。
-                        hzb=graph.CreateTexture(new TextureDesc(1,1){name="Virtual Geometry Empty HZB",colorFormat=GraphicsFormat.R32_SFloat,enableRandomWrite=true,clearBuffer=true,clearColor=Color.black});
-                    }
-                    VirtualGeometryClusterCullSpace space=state.CullSpace;
-                    using(IComputeRenderGraphBuilder builder=graph.AddComputePass<ClusterCullPassData>("Virtual Geometry Cluster Cull",out ClusterCullPassData data,VirtualGeometryDiagnostics.Select)){
-                        data.Shader=shader;data.ResetKernel=VirtualGeometryClusterShaders.ResetKernel;data.CullKernel=VirtualGeometryClusterShaders.CullKernel;
-                        data.State=state;data.CandidateCount=candidates;data.DrawCount=state.DrawCount;
-                        data.Candidates=graph.ImportBuffer(state.Candidates);data.DrawRecords=graph.ImportBuffer(state.DrawRecords);data.Bounds=graph.ImportBuffer(pool.ClusterBounds);
-                        data.TemplateRanges=graph.ImportBuffer(pool.TemplateRanges);data.TemplateIndices=graph.ImportBuffer(pool.TemplateIndices);
-                        data.VisibleIndices=visible;data.Arguments=arguments;data.Statistics=graph.ImportBuffer(state.Statistics);
-                        data.SlotVertexCount=pool.Layout.SlotVertexCount;data.SlotClusterCount=pool.Layout.SlotClusterCount;
-                        data.Hzb=hzb;data.ScreenSize=screenSize;data.HzbSize=hzbSize;data.ViewProjection=space.ViewProjection;data.FrustumPlanes=state.PlaneData;
-                        data.FrustumEnabled=0;if(source.EnableFrustumCulling){data.FrustumEnabled=1;}
-                        data.OcclusionEnabled=0;if(hasHzb&&source.EnableOcclusionCulling&&space.OcclusionAllowed){data.OcclusionEnabled=1;}
-                        data.ReversedZ=reversedZ;data.TextureYSign=textureYSign;
-                        data.CameraPosition=space.CameraPosition;data.NearPlane=space.NearPlane;
-                        builder.UseTexture(hzb,AccessFlags.Read);
-                        builder.UseBuffer(data.Candidates,AccessFlags.ReadWrite);builder.UseBuffer(data.DrawRecords,AccessFlags.ReadWrite);builder.UseBuffer(data.Bounds,AccessFlags.Read);
-                        builder.UseBuffer(data.TemplateRanges,AccessFlags.Read);builder.UseBuffer(data.TemplateIndices,AccessFlags.Read);
-                        builder.UseBuffer(data.VisibleIndices,AccessFlags.Write);builder.UseBuffer(data.Arguments,AccessFlags.ReadWrite);builder.UseBuffer(data.Statistics,AccessFlags.ReadWrite);
-                        builder.SetRenderFunc(static(ClusterCullPassData input,ComputeGraphContext context)=>ExecuteClusterCull(input,context));
-                    }
-                    this.AddDrawItems(source,state,drawMaterial,drawPass,vertices,visible,arguments,lightData);
-                }
-            }
-
-            // cull した camera の状態の draw ごとに、描画の項目を足す(pass が無い material は描かない)。
-            private void AddDrawItems(VirtualGeometryClusterSource source,VirtualGeometryClusterCameraState state,Material drawMaterial,int drawPass,
-                BufferHandle vertices,BufferHandle visible,BufferHandle arguments,UniversalLightData lightData){
-                if(drawPass<0){return;}
-                PerObjectLighting lighting;
-                int layer=source.gameObject.layer;
-                if(!this.lightingByLayer.TryGetValue(layer,out lighting)){
-                    lighting=CollectLights(lightData,layer);this.lightingByLayer.Add(layer,lighting);
-                }
-                for(int d=0;d<state.DrawCount;d++){
-                    DrawData draw=this.AcquireDraw();
-                    draw.Owner=state;draw.Properties=state.DrawProperties[d];
-                    draw.Material=drawMaterial;draw.Pass=drawPass;draw.Lighting=lighting;
-                    draw.Vertices=vertices;draw.Indices=visible;draw.Arguments=arguments;
-                    Matrix4x4 objectToWorld=state.DrawObjectToWorld[d];
-                    draw.ObjectToWorld=objectToWorld;draw.InvertCulling=objectToWorld.determinant<0;draw.ArgumentsOffset=d*4*sizeof(uint);
-                }
-            }
-
-            private static void ExecuteClusterCull(ClusterCullPassData input,ComputeGraphContext context){
-                ComputeShader shader=input.Shader;
-                ComputeCommandBuffer cmd=context.cmd;
-                cmd.SetBufferData((GraphicsBuffer)input.Candidates,input.State.CandidateData,0,0,input.CandidateCount*2);
-                cmd.SetBufferData((GraphicsBuffer)input.DrawRecords,input.State.RecordData,0,0,input.DrawCount);
-                cmd.SetComputeIntParam(shader,VirtualGeometryClusterShaders.DrawCountId,input.DrawCount);
-                cmd.SetComputeBufferParam(shader,input.ResetKernel,VirtualGeometryClusterShaders.DrawRecordsId,input.DrawRecords);
-                cmd.SetComputeBufferParam(shader,input.ResetKernel,VirtualGeometryClusterShaders.ArgumentsId,input.Arguments);
-                cmd.SetComputeBufferParam(shader,input.ResetKernel,VirtualGeometryClusterShaders.StatisticsId,input.Statistics);
-                cmd.DispatchCompute(shader,input.ResetKernel,(input.DrawCount+63)/64,1,1);
-                cmd.SetComputeIntParam(shader,VirtualGeometryClusterShaders.SlotVertexCountId,input.SlotVertexCount);
-                cmd.SetComputeIntParam(shader,VirtualGeometryClusterShaders.SlotClusterCountId,input.SlotClusterCount);
-                cmd.SetComputeIntParam(shader,VirtualGeometryClusterShaders.CandidateCountId,input.CandidateCount);
-                cmd.SetComputeIntParam(shader,VirtualGeometryClusterShaders.FrustumEnabledId,input.FrustumEnabled);
-                cmd.SetComputeIntParam(shader,VirtualGeometryClusterShaders.OcclusionEnabledId,input.OcclusionEnabled);
-                cmd.SetComputeVectorParam(shader,ScreenSizeId,input.ScreenSize);
-                cmd.SetComputeVectorParam(shader,HzbSizeId,input.HzbSize);
-                cmd.SetComputeMatrixParam(shader,ViewProjectionId,input.ViewProjection);
-                cmd.SetComputeVectorArrayParam(shader,FrustumPlanesId,input.FrustumPlanes);
-                cmd.SetComputeIntParam(shader,ReversedZId,input.ReversedZ);
-                cmd.SetComputeFloatParam(shader,DepthBiasId,0.00001f);
-                cmd.SetComputeFloatParam(shader,TextureYSignId,input.TextureYSign);
-                cmd.SetComputeVectorParam(shader,CameraPositionId,input.CameraPosition);
-                cmd.SetComputeFloatParam(shader,NearPlaneId,input.NearPlane);
-                int kernel=input.CullKernel;
-                cmd.SetComputeTextureParam(shader,kernel,HzbId,input.Hzb);
-                cmd.SetComputeBufferParam(shader,kernel,VirtualGeometryClusterShaders.CandidateSlotsId,input.Candidates);
-                cmd.SetComputeBufferParam(shader,kernel,VirtualGeometryClusterShaders.DrawRecordsId,input.DrawRecords);
-                cmd.SetComputeBufferParam(shader,kernel,VirtualGeometryClusterShaders.ClusterBoundsId,input.Bounds);
-                cmd.SetComputeBufferParam(shader,kernel,VirtualGeometryClusterShaders.TemplateRangesId,input.TemplateRanges);
-                cmd.SetComputeBufferParam(shader,kernel,VirtualGeometryClusterShaders.TemplateIndicesId,input.TemplateIndices);
-                cmd.SetComputeBufferParam(shader,kernel,VirtualGeometryClusterShaders.VisibleIndicesId,input.VisibleIndices);
-                cmd.SetComputeBufferParam(shader,kernel,VirtualGeometryClusterShaders.ArgumentsId,input.Arguments);
-                cmd.SetComputeBufferParam(shader,kernel,VirtualGeometryClusterShaders.StatisticsId,input.Statistics);
-                int groups=input.CandidateCount*input.SlotClusterCount;
-                int groupsX=Mathf.Min(groups,65535);int groupsY=(groups+65534)/65535;
-                cmd.DispatchCompute(shader,kernel,groupsX,groupsY,1);
-            }
-
             public override void RecordRenderGraph(RenderGraph graph,ContextContainer frameData){
                 using(RecordMarker.Auto()){this.Record(graph,frameData);}
             }
@@ -607,9 +457,6 @@ namespace VirtualizedGeometry{
                     if(!depthTarget.IsValid()){return;}
                     normalsTarget=resources.cameraNormalsTexture;normals=normalsTarget.IsValid();
                 }
-                // 実行時生成clusterの cull は、描く前の深度から作る HZB で行う(ビルド済みmeshは 1 パス目の後に作る HZB を使う)。
-                TextureHandle hzb=default;
-                if(!this.prepassStage&&this.AnySourceNeedsCull()){hzb=this.RecordHzb(graph,resources,screenSize,hzbSize,hzbWidth,hzbHeight,VirtualGeometryDiagnostics.Hzb);}
                 UniversalLightData lightData=frameData.Get<UniversalLightData>();
                 Plane[] planes=GeometryUtility.CalculateFrustumPlanes(this.camera);
                 this.batchCount=0;this.drawCount=0;this.deferredDrawCount=0;this.feedbackCount=0;this.lightingByLayer.Clear();
@@ -622,10 +469,8 @@ namespace VirtualizedGeometry{
                 float textureYSign=1;if(SystemInfo.graphicsUVStartsAtTop){textureYSign=-1;}
                 Vector3 cameraPosition=this.camera.transform.position;
                 float nearPlane=Mathf.Max(1e-5f,this.camera.nearClipPlane);
-                // 手順1: ビルド済みmesh(VirtualGeometryRenderer)ごとに、選択・描画・feedbackの項目を集める(forwardの段だけ。passはまだ作らない)。
-                if(!this.prepassStage){this.CollectRenderers(graph,screenSize,hzbSize,viewProjection,planes,projectionScale,nearPlane,reversedZ,textureYSign,cameraPosition,lightData);}
-                // 手順1b: 供給元ごとに、cull passを出し、描画の項目を集める(描画のpassはまだ作らない)。
-                this.RecordClusterSources(graph,hzb,screenSize,hzbSize,viewProjection,planes,projectionScale,nearPlane,reversedZ,textureYSign,cameraPosition,lightData,normals);
+                // 手順1: ビルド済みmesh(VirtualGeometryRenderer)と供給元(地形など)の instance ごとに、選択・描画・feedbackの項目を集める(forwardの段だけ。passはまだ作らない)。
+                this.CollectRenderers(graph,screenSize,hzbSize,viewProjection,planes,projectionScale,nearPlane,reversedZ,textureYSign,cameraPosition,lightData,normals);
                 VirtualGeometryDiagnostics.LastDrawItems=this.drawCount;
                 VirtualGeometryDiagnostics.LastRecordInfo="camera="+this.camera.name+" selectionShader="+(this.selectionShader!=null)+" renderers="+VirtualGeometryRenderRegistry.Renderers.Count+" meshFrames="+this.meshFrameCount+" batches="+this.batchCount+" draws="+this.drawCount+" deferredDraws="+this.deferredDrawCount+" hzbShader="+(VirtualGeometryClusterShaders.Hzb!=null);
                 // 手順2: 集めた項目を、一定数ずつ1 passにまとめて出す。順序は 選択 → 描画 → feedback(描画は選択の結果を、feedbackは選択のrequest bufferを読む)。

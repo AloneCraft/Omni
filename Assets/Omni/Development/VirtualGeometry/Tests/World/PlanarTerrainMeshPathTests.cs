@@ -97,6 +97,41 @@ namespace VirtualGeometry.Omni.Tests{
         }
 
         [Test]
+        public void Page_RootOutputClustersMapToTheSameDynamicBoundsAsTheirLeaves(){
+            // 動的な cluster の bounds の表は、cluster の番号 % ClusterCount で引く。最粗の group の出力(leaf の写し)は、同じ順で並ぶこと。
+            VirtualGeometryPage page=PlanarGridPage.Create();
+            Assert.That(page.Clusters.Length,Is.EqualTo(PlanarGridPage.ClusterCount*2));
+            for(int k=0;k<PlanarGridPage.ClusterCount;k++){
+                VirtualGeometryCluster leaf=page.Clusters[k],copy=page.Clusters[PlanarGridPage.ClusterCount+k];
+                Assert.That(copy.IndexCount,Is.EqualTo(leaf.IndexCount),"cluster "+k);
+                for(uint i=0;i<leaf.IndexCount;i++){Assert.That(page.Indices[copy.FirstIndex+i],Is.EqualTo(page.Indices[leaf.FirstIndex+i]),"cluster "+k+" index "+i);}
+            }
+        }
+
+        [Test]
+        public void ClusterBounds_EncloseEveryTriangleVertexOfTheirClusterForCurvedCells(){
+            // 球面のように曲げた頂点でも、cluster ごとの球は、その cluster の三角形が使う頂点をすべて含む。
+            VirtualGeometryPage page=PlanarGridPage.Create();
+            var vertices=new VirtualGeometryPackedVertex[page.Vertices.Length];
+            for(int i=0;i<vertices.Length;i++){
+                Vector3 flat=Vector3.Scale(page.Vertices[i].Position,new Vector3(6400f,500f,6400f));
+                // 放物面(中心から遠いほど下がる)に、うねりを足す。
+                float bend=-(flat.x*flat.x+flat.z*flat.z)/(2f*40000f);
+                vertices[i]=new VirtualGeometryPackedVertex(new Vector3(flat.x,flat.y+bend+37f*Mathf.Sin(flat.x*0.01f),flat.z),Vector3.up,Vector2.zero);
+            }
+            var bounds=new Vector4[PlanarGridPage.ClusterCount];
+            PlanarGridPage.ComputeClusterBounds(vertices,0,bounds);
+            for(int k=0;k<PlanarGridPage.ClusterCount;k++){
+                VirtualGeometryCluster cluster=page.Clusters[k];
+                Vector3 center=bounds[k];float radius=bounds[k].w;
+                for(uint i=0;i<cluster.IndexCount;i++){
+                    float distance=Vector3.Distance(vertices[page.Indices[cluster.FirstIndex+i]].Position,center);
+                    Assert.That(distance,Is.LessThanOrEqualTo(radius*1.0001f+1e-3f),"cluster "+k+" index "+i);
+                }
+            }
+        }
+
+        [Test]
         public void Selection_DrawsEveryLeafTriangleExactlyOnceAtAnyDistance(){
             VirtualGeometryPage page=PlanarGridPage.Create();
             int leafClusters=page.Nodes.Length-1;

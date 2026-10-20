@@ -16,6 +16,61 @@ namespace VirtualGeometry.World{
         /// <summary>page の形を変えたら上げる(共有資源の鍵に含める)。</summary>
         public const int Version=1;
 
+        /// <summary>1 Cell の leaf の cluster の数(8×8 quad の cluster 64 個と、4 辺の skirt の cluster 32 個)。page の cluster の並び(<see cref="Create"/>)と同じ順。</summary>
+        public const int ClusterCount=(CellQuads/ClusterQuads)*(CellQuads/ClusterQuads)+4*(CellQuads/ClusterQuads);
+
+        // cluster ごとの、使う頂点(重複なし)の番号。bounds の計算に使う。
+        private static int[][] clusterVertices;
+
+        private static int[][] ClusterVertices(){
+            if(clusterVertices!=null){return clusterVertices;}
+            var layout=new VirtualGeometryGridLayout(CellQuads,ClusterQuads);
+            int perSide=CellQuads/ClusterQuads;
+            var result=new List<int[]>(ClusterCount);
+            for(int cy=0;cy<perSide;cy++){
+                for(int cx=0;cx<perSide;cx++){
+                    var list=new List<int>((ClusterQuads+1)*(ClusterQuads+1));
+                    for(int y=cy*ClusterQuads;y<=(cy+1)*ClusterQuads;y++){
+                        for(int x=cx*ClusterQuads;x<=(cx+1)*ClusterQuads;x++){list.Add((int)layout.Grid(x,y));}
+                    }
+                    result.Add(list.ToArray());
+                }
+            }
+            for(int edge=0;edge<4;edge++){
+                for(int segment=0;segment<perSide;segment++){
+                    var list=new List<int>(2*(ClusterQuads+1));
+                    for(int t=segment*ClusterQuads;t<=(segment+1)*ClusterQuads;t++){list.Add((int)layout.EdgeGrid(edge,t));list.Add((int)layout.Skirt(edge,t));}
+                    result.Add(list.ToArray());
+                }
+            }
+            clusterVertices=result.ToArray();
+            return clusterVertices;
+        }
+
+        /// <summary>
+        /// 1 Cell の頂点(<see cref="VirtualGeometryGridLayout"/> の並び。vertices[offset..])から、leaf の cluster ごとの bounds の球(中心 xyz、半径 w。頂点と同じ空間)を求める。
+        /// result は <see cref="ClusterCount"/> 個以上。球は cluster の頂点の箱の中心を中心とし、全頂点を含む。
+        /// </summary>
+        public static void ComputeClusterBounds(VirtualGeometryPackedVertex[] vertices,int offset,Vector4[] result){
+            int[][] clusters=ClusterVertices();
+            for(int c=0;c<clusters.Length;c++){
+                int[] members=clusters[c];
+                Vector3 min=new Vector3(float.PositiveInfinity,float.PositiveInfinity,float.PositiveInfinity);
+                Vector3 max=new Vector3(float.NegativeInfinity,float.NegativeInfinity,float.NegativeInfinity);
+                for(int i=0;i<members.Length;i++){
+                    Vector3 position=vertices[offset+members[i]].Position;
+                    min=Vector3.Min(min,position);max=Vector3.Max(max,position);
+                }
+                Vector3 center=(min+max)*0.5f;
+                float radiusSquared=0f;
+                for(int i=0;i<members.Length;i++){
+                    float distance=(vertices[offset+members[i]].Position-center).sqrMagnitude;
+                    if(distance>radiusSquared){radiusSquared=distance;}
+                }
+                result[c]=new Vector4(center.x,center.y,center.z,Mathf.Sqrt(radiusSquared));
+            }
+        }
+
         private static readonly VirtualGeometryReferenceCache<VirtualGeometryGpuPage> cache=new VirtualGeometryReferenceCache<VirtualGeometryGpuPage>();
 
         /// <summary>共有の GPU 資源を借りる。借りた数が 0 になると解放する。</summary>
@@ -26,6 +81,16 @@ namespace VirtualGeometry.World{
                 page.AssetBuilderVersion=VirtualGeometryMeshAsset.IndependentCutBuilderVersion;
                 return page;
             });
+        }
+
+        /// <summary>
+        /// 頂点を Cell ごとに持つ Layer(球など)の GPU 資源。階層と index は共有の単位格子と同じで、頂点は pool の頂点 buffer、cluster の bounds は pool の表から読む
+        /// (Layer ごとに 1 つ。pool の buffer は Layer が持ち、この page は解放しない)。
+        /// </summary>
+        public static VirtualGeometryGpuPage CreateDynamic(GraphicsBuffer poolVertices,GraphicsBuffer clusterBounds){
+            VirtualGeometryGpuPage page=VirtualGeometryGpuPage.LoadDynamic(Create(),poolVertices,clusterBounds,ClusterCount);
+            page.AssetBuilderVersion=VirtualGeometryMeshAsset.IndependentCutBuilderVersion;
+            return page;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

@@ -288,22 +288,17 @@ namespace VirtualGeometry.World{
             return this.builder.Build(in frame,this.radius,this.heights,spacing,skirt,new Vector4(s0,t0,size,0),vertices,0,out bounds,out double _,out double _);
         }
 
-        protected override void RecordGeneration(CommandBuffer commands,GraphicsBuffer poolVertices,IReadOnlyList<int> slots){
-            int count=this.builder.SlotVertexCount;
+        protected override void GenerateSlots(IReadOnlyList<int> slots){
             for(int i=0;i<slots.Count;i++){
                 int slot=slots[i];
                 VirtualGeometryPackedVertex[] vertices=this.slotVertices[slot];
                 if(vertices==null){continue;}
-                // 頂点は CPU の配列をそのまま送る(GPU で式を評価しない)。送る順は、この後の cluster の bounds の compute と描画より前。
-                poolVertices.SetData(vertices,0,slot*count,count);
+                // 頂点は CPU の配列をそのまま pool へ書き、cluster の bounds も CPU で求める(GPU で式を評価しない)。
+                this.StoreSlot(slot,vertices);
                 this.SetSlotBounds(slot,this.slotBounds[slot]);
                 this.slotVertices[slot]=null;this.builtVersion[slot]=-1;
                 this.freeBuffers.Push(vertices);
             }
-        }
-
-        // bounds は CPU が設定したので、GPU からの読み戻しをしない。
-        protected override void OnSlotsGenerated(IReadOnlyList<int> slots){
         }
 
         /// <summary>

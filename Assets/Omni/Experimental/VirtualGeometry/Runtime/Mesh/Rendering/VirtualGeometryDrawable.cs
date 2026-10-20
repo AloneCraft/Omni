@@ -42,9 +42,11 @@ namespace VirtualizedGeometry{
         void MarkVirtualDrawn();
     }
 
-    /// <summary>camera ごとに、描く instance を差し込む供給元(地形など)。RenderGraph の記録中(main thread)に呼ばれる。</summary>
+    /// <summary>camera ごとに、描く instance を差し込む供給元(地形など)。RenderGraph の記録中(main thread)に呼ばれる。prepass の段と forward の段の両方で、同じ frame に呼ばれうる。</summary>
     internal interface IVirtualGeometryDrawableProvider{
         void CollectDrawables(Camera camera,in VirtualGeometryClusterView view,List<IVirtualGeometryDrawable> output);
+        /// <summary>この camera では VG で描けない理由(描けるなら null)。描画の機能が camera ごとの準備(PreCull)で知らせる。</summary>
+        void SetCameraSupport(Camera camera,string reason);
     }
 
     internal static class VirtualGeometryDrawableProviders{

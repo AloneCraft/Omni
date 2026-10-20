@@ -314,11 +314,13 @@ namespace VirtualizedGeometry{
             // ビルド済みmesh(VirtualGeometryRenderer)ごとに、階層選択・描画・feedbackの項目を足す。passは呼び出し側がまとめて出す。
             // 同じ page を描く instance は 1 つの batch にまとめる(階層選択の項目は batch ごとに 1 つ)。
             private void CollectRenderers(RenderGraph graph,Vector4 screenSize,Vector4 hzbSize,Matrix4x4 viewProjection,Plane[] planes,
-                float projectionScale,float nearPlane,int reversedZ,float textureYSign,Vector3 cameraPosition,UniversalLightData lightData){
+                float projectionScale,float nearPlane,int reversedZ,float textureYSign,Vector3 cameraPosition,UniversalLightData lightData,bool depthNormals){
                 // 描く instance: MonoBehaviour の renderer と、供給元(地形など)が camera ごとに差し込む軽量な instance。
+                // prepass の段(先行 depth・normals を書く構成)は、供給元の instance だけを、遮蔽の判定なしで、VG の深度の pass で描く(ビルド済み mesh は prepass を使う構成では Proxy へ戻す)。
+                bool prepass=this.prepassStage;
                 List<IVirtualGeometryDrawable> candidates=this.drawableCandidates;candidates.Clear();
                 IReadOnlyList<VirtualGeometryRenderer> renderers=VirtualGeometryRenderRegistry.Renderers;
-                for(int r=0;r<renderers.Count;r++){candidates.Add(renderers[r]);}
+                if(!prepass){for(int r=0;r<renderers.Count;r++){candidates.Add(renderers[r]);}}
                 var providerView=new VirtualGeometryClusterView(this.camera,cameraPosition,planes,projectionScale,nearPlane,this.camera.orthographic,viewProjection);
                 IReadOnlyList<IVirtualGeometryDrawableProvider> providers=VirtualGeometryDrawableProviders.All;
                 for(int p=0;p<providers.Count;p++){providers[p].CollectDrawables(this.camera,in providerView,candidates);}
@@ -332,7 +334,7 @@ namespace VirtualizedGeometry{
                     MeshFrame frame=this.AcquireFrame(page);
                     frame.Instances.Add(instance);frame.Placed.Add(placed);
                 }
-                bool hzbAvailable=VirtualGeometryClusterShaders.Hzb!=null;
+                bool hzbAvailable=!prepass&&VirtualGeometryClusterShaders.Hzb!=null;
                 for(int frameIndex=0;frameIndex<this.meshFrameCount;frameIndex++){
                     MeshFrame frame=this.meshFrames[frameIndex];
                     VirtualGeometryGpuPage page=frame.Page;
@@ -374,6 +376,7 @@ namespace VirtualizedGeometry{
                         bool twoPhase=batch!=null&&(data.Instances[slot].Flags&VirtualGeometryInstanceData.Occlusion)!=0;
                         for(int materialSlot=0;materialSlot<page.MaterialCount;materialSlot++){
                             if(!instance.TryResolveDrawMaterial(materialSlot,out Material drawMaterial,out int drawPass)){continue;}
+                            if(prepass){drawPass=VirtualGeometryMaterials.FindDepthPass(drawMaterial,depthNormals);if(drawPass<0){continue;}}
                             DrawData item=this.AcquireDraw();
                             item.Owner=page;item.Page=page;item.Selection=batch;item.Properties=placed.Properties;
                             instance.MarkVirtualDrawn();
@@ -399,7 +402,7 @@ namespace VirtualizedGeometry{
                         }
                     }
                     // 全pageが常駐済み、またはcameraが静止して要求がない間はfeedbackのreadbackを出さない(間引きの規則はShouldRequestFeedback)。
-                    if(page.IsStreaming&&batch!=null&&!page.StreamingController.IsFullyResident){
+                    if(!prepass&&page.IsStreaming&&batch!=null&&!page.StreamingController.IsFullyResident){
                         VirtualGeometryStreamingStatistics streaming=page.StreamingController.Statistics;
                         if(batch.ShouldRequestFeedback(frameIndex,streaming.Queued+streaming.Loading+streaming.Uploading>0)){
                             FeedbackPassData feedback=this.AcquireFeedback();

@@ -16,7 +16,7 @@ namespace VirtualGeometry.World{
     /// Cell の原点と GPU に渡す値は Logical 精度で求める(<see cref="PlanetCellFrame"/>)。頂点の誤差は惑星の大きさではなく Cell の大きさに比例する。
     /// </summary>
     [ExecuteAlways]
-    public abstract class PlanetLayerSource:VirtualGeometryClusterSource,IPlanetCellResidency,global::Omni.Logical.INavigationBoundsSource{
+    public abstract class PlanetLayerSource:VirtualGeometryClusterSource,IPlanetCellResidency,IVirtualGeometryDrawableProvider,PlanetCellDrawSet.IOwner,global::Omni.Logical.INavigationBoundsSource{
         public const int CellQuads=64;
         public const int ClusterQuads=8;
         /// <summary>選べる最大の階層。Cell の中心の値を Logical で正確に作れる範囲(<see cref="PlanetCellFrame.MaximumLevel"/>)。</summary>
@@ -50,12 +50,13 @@ namespace VirtualGeometry.World{
         /// <summary>Unity の world 空間の既定の配置(<see cref="StandardPlanetPlacement"/>)を使っているか(診断用。OnEnable の時に決まる)。</summary>
         public bool UsesStandardPlacement=>this.placement==null;
         private readonly StandardPlanetPlacement standardPlacement=new StandardPlanetPlacement();
-        private readonly Dictionary<Camera,List<MaterialPropertyBlock>> drawProperties=new Dictionary<Camera,List<MaterialPropertyBlock>>();
-        private readonly Dictionary<Camera,HashSet<PlanetCellKey>> history=new Dictionary<Camera,HashSet<PlanetCellKey>>();
+        private PlanetCellDrawSet drawSet;
+        private VirtualGeometryGpuPage dynamicPage;
+        private Material resolvedMaterial;
+        private int resolvedPass=-1;
         private readonly Dictionary<PlanetCellKey,float> requests=new Dictionary<PlanetCellKey,float>();
         private readonly List<KeyValuePair<PlanetCellKey,float>> requestOrder=new List<KeyValuePair<PlanetCellKey,float>>();
         private readonly List<PlanetCellKey> output=new List<PlanetCellKey>();
-        private HashSet<PlanetCellKey> refinedScratch=new HashSet<PlanetCellKey>();
         private readonly List<PlanetContactRegion> contactRegions=new List<PlanetContactRegion>();
         private readonly HashSet<PlanetCellKey> pinned=new HashSet<PlanetCellKey>();
 
@@ -144,10 +145,12 @@ namespace VirtualGeometry.World{
             // isActiveAndEnabled ではなく enabled を見る: 同じ GameObject の起動中は、後の順番の component の isActiveAndEnabled が(有効でも)まだ false で、有効な配置を外してしまう。
             IPlanetPlacement found=this.GetComponent<IPlanetPlacement>();
             this.placement=found is Behaviour behaviour&&!behaviour.enabled?null:found;
-            this.slotByKey.Clear();this.history.Clear();this.requests.Clear();this.output.Clear();
+            this.slotByKey.Clear();this.requests.Clear();this.output.Clear();
+            this.drawSet=new PlanetCellDrawSet(this);
             this.StarvedRequests=0;this.Evictions=0;
             for(int face=0;face<CubeSphere.FaceCount;face++){this.Request(PlanetCellKey.Root(face),float.MaxValue);}
             this.FlushRequests();
+            VirtualGeometryDrawableProviders.Add(this);
         }
 
         /// <summary>
@@ -157,66 +160,99 @@ namespace VirtualGeometry.World{
             return new PlanetCellSelector(this.Radius,this.SelectionAmplitude,CellQuads,maximumLevel,skirtQuads,this.ProvideHeightShift);
         }
 
-        protected override void OnCameraReleased(Camera camera){
-            this.history.Remove(camera);this.drawProperties.Remove(camera);
-        }
-
         protected override void OnDisable(){
-            this.slotByKey.Clear();this.history.Clear();this.requests.Clear();this.output.Clear();
+            VirtualGeometryDrawableProviders.Remove(this);
+            this.drawSet?.Clear();this.drawSet=null;
+            this.dynamicPage?.Dispose();this.dynamicPage=null;this.resolvedMaterial=null;this.resolvedPass=-1;
+            this.slotByKey.Clear();this.requests.Clear();this.output.Clear();
             this.keyBySlot=null;this.used=null;this.touchedFrame=null;this.selector=null;
             this.actualBounds=null;this.actualValid=null;this.slotVersion=null;this.cellFrames=null;
-            this.placement=null;this.drawProperties.Clear();
+            this.placement=null;
             base.OnDisable();
         }
 
-        protected override void SelectDraws(in VirtualGeometryClusterView view,VirtualGeometryClusterDraws draws){
-            if(this.selector==null){return;}
+        // ---- PlanetCellDrawSet.IOwner ----
+        bool PlanetCellDrawSet.IOwner.IsOwnerAlive=>this!=null&&this.isActiveAndEnabled;
+        int PlanetCellDrawSet.IOwner.Layer=>this.gameObject.layer;
+        bool PlanetCellDrawSet.IOwner.EnableFrustumCulling=>this.EnableFrustumCulling;
+        bool PlanetCellDrawSet.IOwner.EnableOcclusionCulling=>this.EnableOcclusionCulling;
+        bool PlanetCellDrawSet.IOwner.TryGetPage(out VirtualGeometryGpuPage page){
+            page=this.dynamicPage;
+            return page!=null;
+        }
+        bool PlanetCellDrawSet.IOwner.TryGetMaterial(out Material material,out int pass){
+            material=this.resolvedMaterial;pass=this.resolvedPass;
+            return material!=null&&pass>=0;
+        }
+
+        void IVirtualGeometryDrawableProvider.SetCameraSupport(Camera camera,string reason){
+            this.SetUnsupported(camera,reason);
+        }
+
+        private string drawError;
+        /// <summary>描画の準備(材質・GPU 資源)の失敗の理由。正常なら null。</summary>
+        public string DrawError=>this.drawError;
+
+        // 共有の階層(単位格子)と、この Layer の pool の頂点・bounds からなる GPU 資源と、材質を準備する。描けなければ false(理由は DrawError)。
+        private bool TryPrepareDraw(){
+            if(!VirtualGeometryMaterials.TryResolveSource(this.Material,out this.resolvedMaterial,out this.resolvedPass,out string reason)){
+                this.drawError=reason;this.resolvedMaterial=null;this.resolvedPass=-1;return false;
+            }
+            if(this.dynamicPage==null){
+                if(this.PoolVertices==null||this.ClusterBounds==null){this.drawError="cell pool がありません。";return false;}
+                try{this.dynamicPage=PlanarGridPage.CreateDynamic(this.PoolVertices,this.ClusterBounds);}
+                catch(Exception error){this.drawError=error.Message;return false;}
+            }
+            this.drawError=null;
+            return true;
+        }
+
+        // ---- 選択の frame の組み立て(VG の描画が camera ごと・段ごとに呼ぶ。同じ frame・視点の 2 回目は前回の結果を返す) ----
+        void IVirtualGeometryDrawableProvider.CollectDrawables(Camera camera,in VirtualGeometryClusterView view,List<IVirtualGeometryDrawable> drawables){
+            if(this.selector==null||camera==null||this.IsUnsupported(camera)){return;}
+            if(!this.TryPrepareDraw()){return;}
+            PlanetCellDrawSet.CameraState state=this.drawSet.GetState(camera);
+            if(this.drawSet.TryReuse(state,in view,drawables)){return;}
             IPlanetPlacement current=this.placement;
             // 配置の component が無い、破棄された、または無効なら Unity の world 空間に置く。
             if(current is Behaviour behaviour&&(behaviour==null||!behaviour.isActiveAndEnabled)){current=null;}
             if(current==null){current=this.standardPlacement;}
             if(!current.TryBeginFrame(in view,this.transform,out PlanetPlacementFrame frame)){return;}
-            draws.CullSpace=frame.CullSpace;
             var selectionView=new PlanetSelectionView(in frame.CameraLocal,this.selector.LogicalRadius,frame.LocalToCull,frame.CameraCull,frame.LocalToCullScale,
                 frame.CullSpace.Planes,view.ProjectionScale,frame.CullSpace.NearPlane,view.Orthographic,this.horizonCulling);
-            if(!this.history.TryGetValue(view.Camera,out HashSet<PlanetCellKey> previous)){
-                previous=new HashSet<PlanetCellKey>();this.history.Add(view.Camera,previous);
-            }
             long selectStart=Stopwatch.GetTimestamp();
             this.TouchPinned();
-            this.selector.Select(in selectionView,this,previous,this.output,this.refinedScratch);
-            long selectEnd=Stopwatch.GetTimestamp();
+            this.selector.Select(in selectionView,this,state.History,this.output,state.Scratch);
             // 今回の細分化を次の frame の履歴にする(2つの集合を入れ替えて使い回す)。
-            this.history[view.Camera]=this.refinedScratch;this.refinedScratch=previous;
+            HashSet<PlanetCellKey> refined=state.Scratch;state.Scratch=state.History;state.History=refined;
+            long selectEnd=Stopwatch.GetTimestamp();
             this.FlushRequests();
             long flushEnd=Stopwatch.GetTimestamp();
-            List<MaterialPropertyBlock> blocks=null;
-            if((current.UsesProperties||this.UsesCellProperties)&&!this.drawProperties.TryGetValue(view.Camera,out blocks)){
-                blocks=new List<MaterialPropertyBlock>();this.drawProperties.Add(view.Camera,blocks);
-            }
             int used=0;
             long describeTicks=0;long propertyTicks=0;
-            int notReady=0;int describeFailed=0;int skipped=0;int drawn=0;
+            int notReady=0;int describeFailed=0;int skipped=0;
+            int slotVertexCount=this.Layout.SlotVertexCount;
             for(int i=0;i<this.output.Count;i++){
                 if(!this.slotByKey.TryGetValue(this.output[i],out int slot)||!this.IsReady(slot)){notReady++;continue;}
                 if(this.SkipDraw(slot)){skipped++;continue;}
-                MaterialPropertyBlock block=null;
-                if(blocks!=null){
-                    if(used==blocks.Count){blocks.Add(new MaterialPropertyBlock());}
-                    block=blocks[used++];
-                }
+                PlanetCellDrawSet.Cell cell=this.drawSet.Acquire(state,used);
+                MaterialPropertyBlock block=cell.Block;
                 long describeStart=Stopwatch.GetTimestamp();
                 bool described=current.Describe(in frame,in this.cellFrames[slot],out Matrix4x4 objectToWorld,out Matrix4x4 objectToCull,block);
                 long describeEnd=Stopwatch.GetTimestamp();
                 describeTicks+=describeEnd-describeStart;
                 if(!described){describeFailed++;continue;}
-                if(block!=null){this.WriteCellProperties(block,slot,in this.cellFrames[slot]);}
+                this.WriteCellProperties(block,slot,in this.cellFrames[slot]);
                 propertyTicks+=Stopwatch.GetTimestamp()-describeEnd;
-                draws.Begin(objectToWorld,objectToCull,block);
-                draws.Add(slot);
-                drawn++;
+                // 頂点は pool の slot から(頂点の位置は Cell の原点からの相対位置で、倍率は掛けない)。cluster の bounds も slot の表から。
+                VirtualGeometryDrawPlacement placed=PlanetCellDrawSet.MakePlacement(objectToWorld,objectToCull,in frame,block,Vector3.zero);
+                placed.VertexBase=slot*slotVertexCount;placed.BoundsBase=slot;
+                cell.Placed=placed;cell.Active=true;
+                used++;
+                drawables.Add(cell);
                 this.OnCellDrawn(slot,in this.cellFrames[slot]);
             }
+            this.drawSet.Finish(state,used,in view);
             long prepareEnd=Stopwatch.GetTimestamp();
             double toMilliseconds=1000.0/Stopwatch.Frequency;
             this.LastSelectMilliseconds=(float)((selectEnd-selectStart)*toMilliseconds);
@@ -225,9 +261,10 @@ namespace VirtualGeometry.World{
             this.LastProjectionScale=view.ProjectionScale;
             this.LastSelectFrame=Time.frameCount;
             this.LastNotReadyCells=notReady;this.LastDescribeFailedCells=describeFailed;
-            this.LastDrawnCells=drawn;this.LastSkippedCells=skipped;
+            this.LastDrawnCells=used;this.LastSkippedCells=skipped;
             this.LastDescribeMilliseconds=(float)(describeTicks*toMilliseconds);
             this.LastPropertiesMilliseconds=(float)(propertyTicks*toMilliseconds);
+            if(Time.frameCount%120==0){this.drawSet.Sweep();}
         }
 
         // 生成済みの Cell は、生成に使った値を返す(選択の frame と slot の frame が、常に同じ原点になる)。まだなら派生クラスに聞く。
@@ -380,41 +417,6 @@ namespace VirtualGeometry.World{
             Vector4 bounds=this.actualBounds[slot];
             offset=new Vector3(bounds.x,bounds.y,bounds.z);radius=bounds.w;
             return true;
-        }
-
-        /// <summary>生成した slot の cluster の bounds を非同期で読み戻し、Cell の bounds にする(数 frame 後に届く)。</summary>
-        protected override void OnSlotsGenerated(IReadOnlyList<int> slots){
-            GraphicsBuffer bounds=this.ClusterBoundsBuffer;
-            if(bounds==null||!SystemInfo.supportsAsyncGPUReadback){return;}
-            int clusters=this.Layout.SlotClusterCount;
-            for(int i=0;i<slots.Count;i++){
-                int slot=slots[i];
-                int version=this.slotVersion[slot];
-                AsyncGPUReadback.Request(bounds,clusters*16,slot*clusters*16,request=>this.ReceiveBounds(request,slot,version));
-            }
-        }
-
-        private void ReceiveBounds(AsyncGPUReadbackRequest request,int slot,int version){
-            if(request.hasError||this==null||this.slotVersion==null||this.slotVersion[slot]!=version){return;}
-            Unity.Collections.NativeArray<Vector4> data=request.GetData<Vector4>();
-            Vector3 low=new Vector3(float.MaxValue,float.MaxValue,float.MaxValue);
-            Vector3 high=new Vector3(float.MinValue,float.MinValue,float.MinValue);
-            for(int i=0;i<data.Length;i++){
-                Vector4 cluster=data[i];
-                Vector3 center=new Vector3(cluster.x,cluster.y,cluster.z);
-                Vector3 extent=new Vector3(cluster.w,cluster.w,cluster.w);
-                low=Vector3.Min(low,center-extent);high=Vector3.Max(high,center+extent);
-            }
-            // cluster の bounds は Cell の原点からの相対位置。選択もこの相対位置のまま使う(大きな惑星で float の原点を足さない)。
-            Vector3 middle=(low+high)*0.5f;
-            float boundsRadius=((high-low)*0.5f).magnitude;
-            // 頂点に NaN や inf があると bounds も NaN になり、選択の比較がすべて偽になって細分化も culling もされなくなる。その Cell は解析的な bounds のままにする。
-            if(float.IsNaN(boundsRadius)||float.IsInfinity(boundsRadius)||float.IsNaN(middle.x)||float.IsNaN(middle.y)||float.IsNaN(middle.z)){
-                this.InvalidBounds++;
-                return;
-            }
-            this.actualBounds[slot]=new Vector4(middle.x,middle.y,middle.z,boundsRadius);
-            this.actualValid[slot]=true;
         }
 
         /// <summary>slot を最後に使った(要求・選択した) frame。生成を待つ slot の優先順位(新しいものから)に使う。</summary>
