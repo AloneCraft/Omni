@@ -1,0 +1,42 @@
+#pragma kernel CopyVertices
+#pragma kernel CopyWords
+#pragma target 5.0
+
+// streaming の pool の buffer を大きさの違う buffer へ写す(GraphicsBuffer のコピーは同じ大きさに限られる)。
+// CopyVertices: 圧縮した頂点(20 byte = 5 word)を _VGCopyCount 個、CopyWords: index(1 word)を _VGCopyCount 個。dispatch は 2 次元(x は最大 65535 group)。
+
+struct VGCopyVertex
+{
+    uint a;
+    uint b;
+    uint c;
+    uint d;
+    uint e;
+};
+
+StructuredBuffer<VGCopyVertex> _VGCopySourceVertices;
+RWStructuredBuffer<VGCopyVertex> _VGCopyDestinationVertices;
+StructuredBuffer<uint> _VGCopySourceWords;
+RWStructuredBuffer<uint> _VGCopyDestinationWords;
+uint _VGCopyCount;
+
+uint CopyIndex(uint3 id)
+{
+    return id.y*(65535u*64u)+id.x;
+}
+
+[numthreads(64,1,1)]
+void CopyVertices(uint3 id:SV_DispatchThreadID)
+{
+    uint index=CopyIndex(id);
+    if(index >= _VGCopyCount) { return; }
+    _VGCopyDestinationVertices[index]=_VGCopySourceVertices[index];
+}
+
+[numthreads(64,1,1)]
+void CopyWords(uint3 id:SV_DispatchThreadID)
+{
+    uint index=CopyIndex(id);
+    if(index >= _VGCopyCount) { return; }
+    _VGCopyDestinationWords[index]=_VGCopySourceWords[index];
+}

@@ -59,9 +59,10 @@ namespace VirtualizedGeometry{
             try{
                 result.streamMetadata=metadata;
                 result.StreamingController=new VirtualGeometryStreamingController(metadata,settings,store);
+                result.StreamingController.Shrunk+=result.OnPoolShrunk;
                 result.MaterialCount=metadata.Roots.Length;
                 result.NodeCount=metadata.Nodes.Length;result.PageCount=metadata.Pages.Length;result.NodeLevels=ReadLevels(metadata.Nodes);
-                int slots=result.StreamingController.SlotCount;
+                int slots=result.StreamingController.SlotCount;result.poolSlots=slots;result.initialPoolSlots=slots;
                 result.SetVertexRange(metadata.Bounds);
                 result.VertexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*metadata.SlotVertices),VirtualGeometryCompressedVertex.Stride);
                 result.IndexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*metadata.SlotIndices),4);
@@ -129,6 +130,7 @@ namespace VirtualizedGeometry{
             if(this.StreamingController==null||this.streamingDisposed){return;}
             this.streamFrame=frame;
             using(TickMarker.Auto()){this.StreamingController.Tick(frame,this.lastSubmitted,this.completedSubmission,this);}
+            this.ArbitratePool(frame);
             if(this.pageTableDirty){
                 using(GroupReadyMarker.Auto()){this.RefreshGroupReady();}
                 using(PageTableUploadMarker.Auto()){

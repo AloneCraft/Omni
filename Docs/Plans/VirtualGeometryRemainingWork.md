@@ -12,6 +12,7 @@
 | R4 S1 | 平面を共有の単位格子の instance で描く | plane の精度 5 種、Windows・WebGPU の Player |
 | R4 S2 | 球・高さ地形を、Layer の pool の頂点と Cell ごとの cluster bounds で描く。旧 cluster-source の描画経路を削除 | moon・plane・vo、EarthToMoon・Asteria・CosmicScale を Play、Windows・WebGPU の Player |
 | R5 | 主光源の影を VG 自身の cluster で落とす | bench の `-shadow` |
+| R2 の残り | pool を全体の上限の中で融通する(増やす・返す) | `VirtualGeometryPagePoolTests`、`-pool4` 計測台 |
 
 ## 実装していない項目と判断
 
@@ -27,10 +28,12 @@
 - 計測(`Source_SelectionAndPlacementCpuCostStaysSmallAtTheDeepestLevels`): 一辺 2^25 m の平面を地面すれすれから最大階層(20)まで選んだ最悪の構成(244 Cell、階層 2〜20)で、選択 **2.2 ms**・配置 0.5 ms(Editor の Mono。IL2CPP の Player はこれより速い)。Cell の中心のカメラ相対の計算を double の原点の覚えにして 3.3 ms から 2.2 ms にした。実際のデモ(77〜140 Cell)ではこの半分以下。
 - 判断: **見送り**。再開の条件は、Player で選択が 1 ms を超える構成(複数の惑星を同時に細かく選ぶなど)が出たとき。そのときは、まず Cell の key の辞書(階層ごとの配列にする)と HashSet を減らす。
 
-### 共有 page pool(R2 の残り)
+### 共有 page pool(R2 の残り): 実装済み(全体の上限を asset 間で融通する形)
 
-- 現状: asset ごとに pool(頂点・index の buffer)を持つが、大きさは「全 page を同時に置ける数」と asset の予算の小さい方で、**全 asset を合わせた GPU 上限**(`VirtualGeometryGpuBudget`、Windows 1 GiB、WebGL 256 MiB)を参照数つきで予約する。asset を使わなくなると(最後の instance が無効になる)pool と予約は解放される。小さな asset は全 page が常駐するので、上限に達するのは大きな asset が多数ある場面だけ。
-- 判断: **見送り**。共有 pool には、page の大きさを asset をまたいで揃える変換器の変更と、全 asset を通した退避の方針が要り、上限に達する場面が現状に無い。再開の条件は、複数の大きな asset で GPU 上限に達し、先に作った asset が page を独占して後の asset が root だけになる(`VirtualGeometryStreamingStatistics` の qualityMisses が増え続ける)ことが実際に起きたとき。
+- 形: asset ごとの pool(頂点・index の buffer)は、**全 asset の GPU 上限(`VirtualGeometryGpuBudget`)の中で大きさを融通する**。物理的に 1 つの buffer を全 asset で分ける形にはしていない(slot の大きさが asset ごとに違い、pageが連続した slot を使うため、1 つの buffer にすると変換器の変更が要る)。
+  - 増やす: GPU が数える品質未達が続き、読み込み済みの page が置く slot を得られず待っている状態が 3 回の見直し(30 frame 間隔)続くと、全体の上限の残りから、いまの slot 数の 25% を増やす(buffer を作り直し、常駐 page の内容を compute で写す。`VirtualGeometryPagePool`、`VirtualGeometryGpuPage.Pool.cs`)。asset の全 page を置ける数が上限。
+  - 返す: 600 frame 描かれなかった asset は、増やした分を、固定 page より後ろの slot の page を退避してから、初めの大きさまで縮める(予算を返す)。
+- 検証: EditMode の `VirtualGeometryPagePoolTests`(増やしても常駐 page の内容が保たれる、描かれなくなると初めの大きさへ縮んで予算が元に戻る、全体の上限を超えて増えない)。計測台 `mesh-bench-1m-smooth-pool4`(asset の予算を 4 MB に絞る): pool が 4 → 23 MB へ 8 回増え、品質未達は 112 → 3、常駐 page は 902 と、予算を絞らない場合の 905 とほぼ同じ(絞らない場合の pool は 90 MB 確保。需要に合わせて増やす方が小さい)。
 
 ### group の分け方の品質
 

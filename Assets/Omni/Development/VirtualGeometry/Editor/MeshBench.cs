@@ -50,6 +50,7 @@ namespace VirtualGeometry.Omni.Editor{
             if(!request.StartsWith("mesh-bench-",StringComparison.Ordinal)){return false;}
             string rest=request.Substring("mesh-bench-".Length);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-grid[0-9]+$",string.Empty);
+            rest=System.Text.RegularExpressions.Regex.Replace(rest,"-pool[0-9]+$",string.Empty);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-fan[0-9]+$",string.Empty);
             if(rest.EndsWith("-video",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-video".Length);}
             if(rest.EndsWith("-lodlog",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-lodlog".Length);}
@@ -274,8 +275,11 @@ namespace VirtualGeometry.Omni.Editor{
                 renderer=owner.AddComponent<VirtualGeometryRenderer>();
                 if(!name.Contains("-small")){
                     // 既定の予算(GPU 64 MiB)では、大きなメッシュで常駐が入れ替わり続ける。選択と描画を測るため、予算を十分に大きくする。"-small" で既定の予算に戻す。
+                    // "-pool<MB>": asset ごとの GPU 予算(MB)。小さくすると、品質未達で全体の上限から pool が増える方針(VirtualGeometryPagePool)を試せる。
+                    var poolMatch=System.Text.RegularExpressions.Regex.Match(name,"-pool([0-9]+)");
+                    long poolBudgetBytes=poolMatch.Success?long.Parse(poolMatch.Groups[1].Value)*1024*1024:1L<<30;
                     renderer.SetStreamingConfiguration(VirtualGeometryStreamingMode.Streaming,new VirtualGeometryStreamingSettings{
-                        GpuGeometryBudgetBytes=1L<<30,CpuCacheBudgetBytes=1L<<30,IoConcurrency=8,TransferBytesPerFrame=64*1024*1024,RequestQueueCapacity=8192});
+                        GpuGeometryBudgetBytes=poolBudgetBytes,CpuCacheBudgetBytes=1L<<30,IoConcurrency=8,TransferBytesPerFrame=64*1024*1024,RequestQueueCapacity=8192});
                 }
                 if(name.Contains("-proxyshadow")){renderer.UseVirtualShadows=false;}
                 // "-noocc": 遮蔽カリングを切る(2 パスの遮蔽との比較用)。
@@ -409,7 +413,7 @@ namespace VirtualGeometry.Omni.Editor{
                         entry.Append(",\"streaming\":{\"resident\":").Append(streamingStats.Resident).Append(",\"queued\":").Append(streamingStats.Queued).Append(",\"loading\":").Append(streamingStats.Loading)
                             .Append(",\"uploading\":").Append(streamingStats.Uploading).Append(",\"evictions\":").Append(streamingStats.Evictions).Append(",\"requests\":").Append(streamingStats.Requests)
                             .Append(",\"qualityTargetMisses\":").Append(streamingStats.QualityTargetMisses).Append(",\"gpuResidentBytes\":").Append(streamingStats.GpuResidentBytes).Append('}');
-                        Line("STREAMING "+view.Name,"resident="+streamingStats.Resident+" queued="+streamingStats.Queued+" loading="+streamingStats.Loading+" uploading="+streamingStats.Uploading+" evictions="+streamingStats.Evictions+" requests="+streamingStats.Requests+" qualityMisses="+streamingStats.QualityTargetMisses+" gpuMB="+(streamingStats.GpuResidentBytes/1048576));
+                        Line("STREAMING "+view.Name,"resident="+streamingStats.Resident+" queued="+streamingStats.Queued+" loading="+streamingStats.Loading+" uploading="+streamingStats.Uploading+" evictions="+streamingStats.Evictions+" requests="+streamingStats.Requests+" qualityMisses="+streamingStats.QualityTargetMisses+" gpuMB="+(streamingStats.GpuResidentBytes/1048576)+" poolMB="+(streamingStats.GpuAllocatedBytes/1048576)+" poolGrows="+VirtualGeometryPagePool.Grows+" poolShrinks="+VirtualGeometryPagePool.Shrinks);
                     }
                     Line("SHADOW EXEC "+view.Name,"batches="+VirtualGeometryDiagnostics.ShadowBatchesExecuted+" draws="+VirtualGeometryDiagnostics.ShadowDrawsExecuted);
                     Line("SHADOW "+view.Name,"cascades="+VirtualGeometryDiagnostics.LastShadowCascades+" selectItems="+VirtualGeometryDiagnostics.LastShadowSelectItems+" drawItems="+VirtualGeometryDiagnostics.LastShadowDrawItems+" skip="+VirtualGeometryDiagnostics.LastShadowSkipReason+" virtualShadowActive="+renderer.VirtualShadowActiveForDiagnostics);

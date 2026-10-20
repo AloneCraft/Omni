@@ -332,6 +332,7 @@ namespace VirtualizedGeometry{
                     IVirtualGeometryDrawable instance=candidates[rendererIndex];
                     if(!this.PassesGate(instance,planes,in view,out VirtualGeometryGpuPage page,out VirtualGeometryDrawPlacement placed)){continue;}
                     MeshFrame frame=this.AcquireFrame(page);
+                    page.LastDrawFrame=Time.frameCount;
                     frame.Instances.Add(instance);frame.Placed.Add(placed);
                 }
                 bool hzbAvailable=!prepass&&VirtualGeometryClusterShaders.Hzb!=null;

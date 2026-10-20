@@ -110,11 +110,103 @@ namespace VirtualizedGeometry{
         private int[] pinnedPageList=Array.Empty<int>();
         private readonly List<int> scratch=new List<int>();
         // slotごとに使っているpage(-1は空き)と、最後に退避したpageのGPU完了待ちsubmission(再利用の安全確認に使う)。
-        private readonly int[] slotPages;private readonly long[] slotRetireAfter;
+        private int[] slotPages;private long[] slotRetireAfter;
         private readonly int[] pageSlots;private readonly int rootSlots;private int generation;
         private long transferFrame=-1;private bool disposed;
         public VirtualGeometryStreamingStatistics Statistics{get;}=new VirtualGeometryStreamingStatistics();
         public int SlotCount=>this.slotPages.Length;
+        /// <summary>縮小の途中は、縮小の後に残る slot の数。新しい page は、この範囲だけに置く。</summary>
+        public int UsableSlotCount=>this.shrinkTarget>=0?this.shrinkTarget:this.slotPages.Length;
+        private int shrinkTarget=-1;
+        /// <summary>縮小が終わって slot が減った frame の通知(pool の buffer を小さくする側が使う)。減った後の slot の数。</summary>
+        public event Action<int> Shrunk;
+        /// <summary>読み込み済みで要求されているのに、置く slot を得られず待っている page の数(pool が足りない、または連続した空きが無い)。</summary>
+        public int PagesWaitingForSlots{
+            get{
+                int waiting=0;
+                foreach(int page in this.uploadCandidatePages){
+                    Entry entry=this.entries[page];
+                    if(entry.State==VirtualGeometryPageState.Cached&&entry.Wanted&&entry.Slot<0&&entry.Payload!=null){waiting++;}
+                }
+                return waiting;
+            }
+        }
+        /// <summary>この asset の全 page を同時に置くのに要る slot 数(これ以上には増やさない)。</summary>
+        public int MaximumSlotCount=>(int)Math.Min(int.MaxValue,this.metadata.TotalPageSlots);
+        /// <summary>縮小の途中か。</summary>
+        public bool IsShrinking=>this.shrinkTarget>=0;
+        /// <summary>空いている slot の数(退避中の slot は含めない)。</summary>
+        public int FreeSlotCount{get{int free=0;for(int s=0;s<this.slotPages.Length;s++){if(this.slotPages[s]<0){free++;}}return free;}}
+        /// <summary>root と固定 page を置いたまま、これ以上小さくできない slot の数(固定 page の最も後ろの slot の次)。</summary>
+        public int MinimumSlotCount{
+            get{
+                int end=this.rootSlots;
+                for(int page=0;page<this.entries.Length;page++){
+                    Entry entry=this.entries[page];
+                    if(this.pinned[page]&&entry.Slot>=0){end=Math.Max(end,entry.Slot+entry.SlotCount);}
+                }
+                return end;
+            }
+        }
+
+        /// <summary>
+        /// slot を extra 個増やす(pool の buffer を大きくした後に呼ぶ。増えた slot は空き)。pool が全 page を同時に置ける数(<see cref="VirtualGeometryStreamMetadata.TotalPageSlots"/>)以上には増やさず、増えた数を返す。
+        /// 縮小の途中は増やさない(0)。
+        /// </summary>
+        public int Grow(int extra){
+            if(this.disposed||extra<=0||this.shrinkTarget>=0){return 0;}
+            long limit=this.metadata.TotalPageSlots;
+            int added=(int)Math.Max(0,Math.Min(extra,limit-this.slotPages.Length));
+            if(added==0){return 0;}
+            int count=this.slotPages.Length+added;
+            Array.Resize(ref this.slotPages,count);Array.Resize(ref this.slotRetireAfter,count);
+            for(int s=count-added;s<count;s++){this.slotPages[s]=-1;this.slotRetireAfter[s]=0;}
+            this.Statistics.GpuAllocatedBytes=(long)count*this.metadata.SlotGeometryBytes;
+            this.needsTick=true;
+            return added;
+        }
+
+        /// <summary>
+        /// slot を target 個まで減らし始める。target の後ろの slot にある page は退避(常駐のもの)または返却(転送前のもの)し、全部空いて GPU が使い終えたら <see cref="Shrunk"/> を呼んで減らす。
+        /// 固定 page が target の後ろにあるときは始めない(false)。
+        /// </summary>
+        public bool BeginShrink(int target){
+            if(this.disposed||this.shrinkTarget>=0||target>=this.slotPages.Length||target<this.MinimumSlotCount){return false;}
+            this.shrinkTarget=target;this.needsTick=true;
+            return true;
+        }
+
+        // 縮小の途中に、target の後ろの slot の page を空ける。空いて GPU が使い終えたら減らす。
+        private void ContinueShrink(long lastSubmitted,long completedSubmission,IVirtualGeometryPageUploader uploader){
+            int target=this.shrinkTarget;
+            if(target<0){return;}
+            bool empty=true;
+            for(int s=target;s<this.slotPages.Length;s++){
+                int occupant=this.slotPages[s];
+                if(occupant<0){
+                    if(this.slotRetireAfter[s]>completedSubmission){empty=false;}
+                    continue;
+                }
+                empty=false;
+                Entry entry=this.entries[occupant];
+                if(entry.Retiring){continue;}
+                if(entry.State==VirtualGeometryPageState.Resident){
+                    uploader.Invalidate(occupant);
+                    entry.State=VirtualGeometryPageState.Retiring;entry.Wanted=false;entry.Retiring=true;entry.RetireAfter=lastSubmitted+1;
+                    this.Statistics.LastRetirementSubmission=entry.RetireAfter;this.Statistics.Evictions++;
+                }else if(entry.State==VirtualGeometryPageState.Uploading||entry.State==VirtualGeometryPageState.Cached){
+                    // 公開前の slot はどの draw も参照しないので、すぐ返せる。payload は残し、別の slot へ置き直す。
+                    if(entry.Slot>=0){this.FreeSlots(entry);}
+                    entry.VerticesUploaded=0;entry.IndicesUploaded=0;
+                    if(entry.State==VirtualGeometryPageState.Uploading){entry.State=VirtualGeometryPageState.Cached;}
+                }
+            }
+            if(!empty){return;}
+            Array.Resize(ref this.slotPages,target);Array.Resize(ref this.slotRetireAfter,target);
+            this.shrinkTarget=-1;
+            this.Statistics.GpuAllocatedBytes=(long)target*this.metadata.SlotGeometryBytes;
+            this.Shrunk?.Invoke(target);
+        }
         /// <summary>root と、Proxyと同じ段までの常駐pageがすべてGPUへ公開済みか。専用描画への切替条件。</summary>
         // 全部品×cameraで毎frame何度も読まれるため、状態が変わるとき(RefreshStatistics)に求めた値を返す。
         public bool RootReady=>this.rootReady;
@@ -329,6 +421,7 @@ namespace VirtualizedGeometry{
                     if(old.Payload!=null){old.State=VirtualGeometryPageState.Cached;}else{old.State=VirtualGeometryPageState.Missing;}
                 }
             }
+            this.ContinueShrink(lastSubmitted,completedSubmission,uploader);
             this.StartIo(frame);
             for(int iteration=0;iteration<this.entries.Length;iteration++){
                 int page=this.FindUploadCandidate(frame);
@@ -454,7 +547,7 @@ namespace VirtualizedGeometry{
                 return 0;
             }
             int run=0;
-            for(int s=this.rootSlots;s<this.slotPages.Length;s++){
+            for(int s=this.rootSlots;s<this.UsableSlotCount;s++){
                 if(this.slotPages[s]>=0){run=0;continue;}
                 run++;
                 if(run==count){return s-count+1;}
@@ -477,7 +570,7 @@ namespace VirtualizedGeometry{
         private void BeginEviction(int wanted,long frame,long lastSubmitted,IVirtualGeometryPageUploader uploader){
             int count=this.pageSlots[wanted];Entry desire=this.entries[wanted];
             int best=-1;long bestNewest=long.MaxValue;float bestPriority=float.MaxValue;
-            for(int start=this.rootSlots;start+count<=this.slotPages.Length;start++){
+            for(int start=this.rootSlots;start+count<=this.UsableSlotCount;start++){
                 bool usable=true;bool hasVictim=false;long newest=long.MinValue;float priority=0;
                 for(int s=start;s<start+count;s++){
                     int occupant=this.slotPages[s];
@@ -513,7 +606,7 @@ namespace VirtualizedGeometry{
             bool ready=this.pinnedNotResident==0;
             // Tickが進める作業: 読込待ち・読込中・転送中・退避中、要求されて読み込み済みの転送待ち、固定pageの要求し直し。
             bool pending=this.queuedPages.Count>0||this.loadingPages.Count>0||this.retiringPages.Count>0||this.pinnedActionablePages.Count>0||
-                this.stateCounts[(int)VirtualGeometryPageState.Uploading]>0;
+                this.stateCounts[(int)VirtualGeometryPageState.Uploading]>0||this.shrinkTarget>=0;
             if(!pending&&this.stateCounts[(int)VirtualGeometryPageState.Cached]>0){
                 foreach(int page in this.uploadCandidatePages){if(this.entries[page].State==VirtualGeometryPageState.Cached&&this.entries[page].Wanted){pending=true;break;}}
             }
