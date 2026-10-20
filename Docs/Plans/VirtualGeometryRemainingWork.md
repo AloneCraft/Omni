@@ -12,22 +12,23 @@
 | R4 S1 | 平面を共有の単位格子の instance で描く | plane の精度 5 種、Windows・WebGPU の Player |
 | R4 S2 | 球・高さ地形を、Layer の pool の頂点と Cell ごとの cluster bounds で描く。旧 cluster-source の描画経路を削除 | moon・plane・vo、EarthToMoon・Asteria・CosmicScale を Play、Windows・WebGPU の Player |
 | R5 | 主光源の影を VG 自身の cluster で落とす | bench の `-shadow` |
-| plan A の残り | cluster・group を重心の二分割で作る(外周と描く三角形が約半分) | `LEVEL_STAT`、EditMode |
+| plan A の残り | cluster・group を重心の二分割で作る(外周と描く三角形が約半分) | `LEVEL_STAT`、EditMode、Windows・WebGPU の Player(plane・moon・mesh) |
 | R2 の残り | pool を全体の上限の中で融通する(増やす・返す) | `VirtualGeometryPagePoolTests`、`-pool4` 計測台 |
 
 ## 実装していない項目と判断
 
-### R6 visibility buffer / R7 ソフトウェアラスタ
+### R6 visibility buffer / R7 ソフトウェアラスタ: 実装しない(計測で必要が出ていない)
 
-- 条件(計画): 計測で、ラスタ(三角形が小さいこと)・PS の呼び出しが支配的と分かった場合だけ。
-- 計測: 100 万三角形で、VG の GPU 時間は frame 全体で **約 0.47〜0.48 ms**(選択 0.10、描画 0.12〜0.25、2 パス目の HZB 0.12〜0.14)。同じ式のメッシュを UE5.8 の Nanite で測った値(描画 0.33 ms、VisBuffer 0.15〜0.17 ms)と同じ桁。選択される三角形は far 約 6.5 万 / mid 約 5.9 万 / near 約 1.2 万 で、LOD が画素より小さい三角形を選ばない(画面誤差の閾値が 1〜2 px)ため、小さい三角形が支配しない。
-- 判断: **見送り**。再開の条件は、(a) 三角形が画素より小さい構成(誤差の閾値を下げる、細かい displacement)で描画が GPU 時間の過半になる、(b) 材質の PS が重く、overdraw が支配的になる、のどちらかが計測で出たとき。
+- 条件(計画): 計測で、ラスタ(三角形が画素と同じ大きさ)・PS の呼び出しが支配的と分かった場合だけ。
+- 計測(2026-10-21、cluster の二分割の後、ノイズのある 300 万三角形 `mesh-bench-3m`、Game View): GPU の frame 全体が far **1.0 ms**、mid 0.85 ms、near 0.87 ms(選択 0.65 / 0.50 / 0.40、描画 0.40 / 0.55 / 0.30、2 パス目の HZB 0.39 / 0.90 / 0.93)。描かれる三角形は far 17.5 万、mid 11.9 万、near 1.5 万(二分割の前は 59 万、20 万、14 万で、frame は 1.95 / 1.21 / 2.09 ms)。**描画は frame の 3 割〜6 割で、絶対値も 0.3〜0.55 ms**。ラスタが画素大の三角形で支配されている最悪の far でも、ソフトウェアラスタで描画が半分になったとして、節約は 0.2 ms(frame の 2 割)。
+- 構造上の制約: visibility buffer とソフトウェアラスタは、material の評価を画面側で行う(頂点の変換と補間を resolve で再現する)ことになり、Radial の対数写像では画面上の重心座標が物理空間の補間と一致しない(画素ごとに物理空間の光線との交差を解く必要がある)。ソフトウェアラスタの 64 bit atomic は DX12 のみで、WebGPU には無い。
+- 判断: **実装しない**。再開の条件は、(a) 描画が frame の過半かつ 1 ms を超える構成が実際に出る、または (b) material の PS が重く、overdraw が支配的になる(計測)。
 
-### S3 四分木の選択を GPU にする
+### S3 四分木の選択を GPU にする: 実装しない(精度の制約と、CPU 時間が小さい)
 
-- 条件: Cell の選択の CPU 時間が frame の予算を圧迫するとき。
-- 計測(`Source_SelectionAndPlacementCpuCostStaysSmallAtTheDeepestLevels`): 一辺 2^25 m の平面を地面すれすれから最大階層(20)まで選んだ最悪の構成(244 Cell、階層 2〜20)で、選択 **2.2 ms**・配置 0.5 ms(Editor の Mono。IL2CPP の Player はこれより速い)。Cell の中心のカメラ相対の計算を double の原点の覚えにして 3.3 ms から 2.2 ms にした。実際のデモ(77〜140 Cell)ではこの半分以下。
-- 判断: **見送り**。再開の条件は、Player で選択が 1 ms を超える構成(複数の惑星を同時に細かく選ぶなど)が出たとき。そのときは、まず Cell の key の辞書(階層ごとの配列にする)と HashSet を減らす。
+- 精度の制約: Cell の原点は Logical(192 bit)で求め、カメラとの差も Logical で引く(巨大な座標を早く float にしない)。GPU には 192 bit の演算が無く、**WebGPU には double も無い**ので、GPU で四分木を選ぶと、Cell の相対位置の精度を保てない(惑星 2^25 m の平面で mm の精度を持てない)。Cell の配置(`Describe`)も Logical で要る。
+- CPU の時間(`Source_SelectionAndPlacementCpuCostStaysSmallAtTheDeepestLevels`): 一辺 2^25 m の平面を地面すれすれから最大階層(20)まで選んだ最悪の構成(244 Cell、階層 2〜20)で、選択 **1.8〜2.2 ms**・配置 0.4〜0.5 ms(Editor の Mono。IL2CPP の Player はこれより速い)。Cell の中心のカメラ相対の計算を double の原点の覚えにして 3.3 ms から短縮した(階層 36 までは double、それより深い階層は Logical)。残りは key の辞書・HashSet と隣の Cell の計算で、`PlanetCellKey` を階層ごとの配列にすれば更に減らせる。実際のデモ(77〜140 Cell)ではこの半分以下。
+- 判断: **GPU 化はしない**。CPU の選択が Player で 1 ms を超える構成が出たら、key の辞書を配列にする。
 
 ### 共有 page pool(R2 の残り): 実装済み(全体の上限を asset 間で融通する形)
 
