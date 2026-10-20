@@ -1895,15 +1895,70 @@ namespace Omni.Editor.Manager
             m_SwitchFailureDetailsScroll=Vector2.zero;
         }
 
+        private static GUIStyle s_TabStyle;
+
+        /// <summary>タブ用スタイルです。選択中は本文と同じ背景・太字、非選択は背景なしで薄い文字にします。</summary>
+        private static GUIStyle GetTabStyle()
+        {
+            if (s_TabStyle == null)
+            {
+                s_TabStyle = new GUIStyle(EditorStyles.toolbarButton)
+                {
+                    padding = new RectOffset(14, 14, 0, 2),
+                    alignment = TextAnchor.MiddleCenter,
+                    fixedHeight = 0f,
+                };
+                bool pro = EditorGUIUtility.isProSkin;
+                Color dim = pro ? new Color(0.65f, 0.65f, 0.65f) : new Color(0.35f, 0.35f, 0.35f);
+                Color bright = pro ? new Color(0.95f, 0.95f, 0.95f) : Color.black;
+                Texture2D selectedBg = MakeTabTexture(
+                    pro ? new Color(0.22f, 0.22f, 0.22f) : new Color(0.76f, 0.76f, 0.76f));
+                Texture2D hoverBg = MakeTabTexture(
+                    pro ? new Color(0.28f, 0.28f, 0.28f) : new Color(0.68f, 0.68f, 0.68f));
+                var none = new GUIStyleState { textColor = dim };
+                s_TabStyle.normal = none;
+                s_TabStyle.hover = new GUIStyleState { textColor = bright, background = hoverBg };
+                s_TabStyle.active = s_TabStyle.hover;
+                s_TabStyle.onNormal = new GUIStyleState { textColor = bright, background = selectedBg };
+                s_TabStyle.onHover = s_TabStyle.onNormal;
+                s_TabStyle.onActive = s_TabStyle.onNormal;
+            }
+            // OmniManagerStyle.Scope が toolbarButton の文字だけ大きくするので、毎回合わせる。
+            s_TabStyle.fontSize = EditorStyles.toolbarButton.fontSize;
+            return s_TabStyle;
+        }
+
+        private static Texture2D MakeTabTexture(Color color)
+        {
+            var texture = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave };
+            texture.SetPixel(0, 0, color);
+            texture.Apply();
+            return texture;
+        }
+
         private void DrawTabBar()
         {
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
-                string[] tabNames = new string[m_Tabs.Length];
+                GUIStyle tabStyle = GetTabStyle();
+                Color accent = EditorGUIUtility.isProSkin
+                    ? new Color32(0x3A, 0x79, 0xBB, 0xFF)
+                    : new Color32(0x2D, 0x6D, 0xB5, 0xFF);
+                int newIndex = m_SelectedTabIndex;
                 for (int i = 0; i < m_Tabs.Length; i++)
-                    tabNames[i] = m_Tabs[i].DisplayName;
+                {
+                    bool selected = i == m_SelectedTabIndex;
+                    bool clicked = GUILayout.Toggle(selected, m_Tabs[i].DisplayName, tabStyle,
+                        GUILayout.ExpandWidth(false));
+                    if (selected && Event.current.type == EventType.Repaint)
+                    {
+                        Rect r = GUILayoutUtility.GetLastRect();
+                        EditorGUI.DrawRect(new Rect(r.x, r.yMax - 2f, r.width, 2f), accent);
+                    }
+                    if (clicked && !selected)
+                        newIndex = i;
+                }
 
-                int newIndex = GUILayout.Toolbar(m_SelectedTabIndex, tabNames, EditorStyles.toolbarButton);
                 if (newIndex != m_SelectedTabIndex)
                 {
                     m_Tabs[m_SelectedTabIndex].OnDisable();
