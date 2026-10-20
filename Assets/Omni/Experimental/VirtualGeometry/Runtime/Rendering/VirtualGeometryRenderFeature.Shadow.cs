@@ -136,7 +136,7 @@ namespace VirtualizedGeometry{
                         for(int i=0;i<data.Capacity;i++){data.Instances[i].Flags=0;}
                         int active=0;
                         for(int i=0;i<frame.Instances.Count;i++){
-                            VirtualGeometryRenderer instance=frame.Instances[i];
+                            VirtualGeometryRenderer instance=(VirtualGeometryRenderer)frame.Instances[i];
                             if(instance.EnableFrustumCulling&&!GeometryUtility.TestPlanesAABB(planes,instance.WorldBounds)){continue;}
                             int slot=frame.Slots[i];
                             Matrix4x4 objectToWorld=instance.transform.localToWorldMatrix;

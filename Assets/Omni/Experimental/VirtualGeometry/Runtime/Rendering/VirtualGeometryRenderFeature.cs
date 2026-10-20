@@ -283,41 +283,11 @@ namespace VirtualizedGeometry{
             private readonly HashSet<object> declaredOwners=new HashSet<object>();
             private readonly Dictionary<int,PerObjectLighting> lightingByLayer=new Dictionary<int,PerObjectLighting>();
 
-            /// <summary>部品をこのcameraで描く空間。配置の差し込み口が無ければ、Transformの行列とcameraのworld空間。</summary>
-            private struct InstancePlacement{
-                public Matrix4x4 ObjectToWorld;
-                public Matrix4x4 ObjectToCull;
-                public Vector3 CameraPosition;
-                public Matrix4x4 ViewProjection;
-                // 差し込み口が決めたcull空間の平面(無ければ nullで、cameraの平面を使う)。
-                public Plane[] Planes;
-                public float NearPlane;
-                public float MaximumScale;
-                public bool OcclusionAllowed;
-                public MaterialPropertyBlock Properties;
-            }
-
             // 描く対象か。無効・layer外・page未準備・専用描画を使わないcamera・配置できない・視錐台の外のinstanceは、選択・描画・feedbackのpassを作らない。
-            private bool PassesGate(VirtualGeometryRenderer instance,Plane[] planes,in VirtualGeometryClusterView view,out VirtualGeometryGpuPage page,out InstancePlacement placed){
+            private bool PassesGate(IVirtualGeometryDrawable instance,Plane[] planes,in VirtualGeometryClusterView view,out VirtualGeometryGpuPage page,out VirtualGeometryDrawPlacement placed){
                 page=null;placed=default;
-                if(instance==null||!instance.isActiveAndEnabled||(this.camera.cullingMask&(1<<instance.gameObject.layer))==0||!instance.TryGetGpuPage(out page)){return false;}
-                if(!instance.CanDrawVirtual(this.camera)){return false;}
-                IVirtualGeometryInstancePlacement placement=instance.Placement;
-                if(placement==null){
-                    Matrix4x4 matrix=instance.transform.localToWorldMatrix;
-                    placed.ObjectToWorld=matrix;placed.ObjectToCull=matrix;placed.CameraPosition=view.CameraPosition;placed.ViewProjection=view.ViewProjection;
-                    placed.Planes=null;placed.NearPlane=view.NearPlane;placed.MaximumScale=instance.MaximumWorldScale;placed.OcclusionAllowed=true;placed.Properties=null;
-                    if(instance.EnableFrustumCulling&&!GeometryUtility.TestPlanesAABB(planes,instance.WorldBounds)){return false;}
-                    return true;
-                }
-                MaterialPropertyBlock properties=instance.GetPlacementProperties(this.camera);
-                if(!placement.TryDescribe(instance,in view,properties,out VirtualGeometryInstancePose pose)){return false;}
-                VirtualGeometryClusterCullSpace space=pose.CullSpace;
-                if(space.Planes==null){return false;}
-                placed.ObjectToWorld=pose.ObjectToWorld;placed.ObjectToCull=pose.ObjectToCull;placed.CameraPosition=space.CameraPosition;placed.ViewProjection=space.ViewProjection;
-                placed.Planes=space.Planes;placed.NearPlane=space.NearPlane;placed.MaximumScale=MaximumScaleOf(pose.ObjectToCull);placed.OcclusionAllowed=space.OcclusionAllowed;placed.Properties=properties;
-                if(instance.EnableFrustumCulling&&!GeometryUtility.TestPlanesAABB(space.Planes,instance.BoundsIn(pose.ObjectToCull))){return false;}
-                return true;
+                if(instance==null||!instance.IsAlive||(this.camera.cullingMask&(1<<instance.Layer))==0||!instance.TryGetDrawPage(this.camera,out page)){return false;}
+                return instance.TryPlace(this.camera,in view,planes,out placed);
             }
 
             private static float MaximumScaleOf(Matrix4x4 matrix){

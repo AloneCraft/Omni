@@ -77,14 +77,15 @@ namespace VirtualizedGeometry{
             /// <summary>同じ page を描く instance の、この frame の一覧(slot はその並び)。</summary>
             private sealed class MeshFrame{
                 public VirtualGeometryGpuPage Page;
-                public readonly List<VirtualGeometryRenderer> Instances=new List<VirtualGeometryRenderer>();
-                public readonly List<InstancePlacement> Placed=new List<InstancePlacement>();
+                public readonly List<IVirtualGeometryDrawable> Instances=new List<IVirtualGeometryDrawable>();
+                public readonly List<VirtualGeometryDrawPlacement> Placed=new List<VirtualGeometryDrawPlacement>();
                 public int[] Slots=new int[4];
                 // 影の段で使う(cascade をまたいで、同じ batch の buffer の handle を 1 回だけ import する)。
                 public VirtualGeometrySelectionBatch Batch;public BatchPassData Template,Imported;public BufferHandle ShadowVertices;
                 public void Reset(VirtualGeometryGpuPage page){this.Page=page;this.Instances.Clear();this.Placed.Clear();this.Batch=null;this.Imported=null;}
             }
             private readonly List<MeshFrame> meshFrames=new List<MeshFrame>();private int meshFrameCount;
+            private readonly List<IVirtualGeometryDrawable> drawableCandidates=new List<IVirtualGeometryDrawable>();
             private MeshFrame AcquireFrame(VirtualGeometryGpuPage page){
                 for(int i=0;i<this.meshFrameCount;i++){if(ReferenceEquals(this.meshFrames[i].Page,page)){return this.meshFrames[i];}}
                 if(this.meshFrameCount==this.meshFrames.Count){this.meshFrames.Add(new MeshFrame());}
@@ -286,7 +287,7 @@ namespace VirtualizedGeometry{
                 for(int i=0;i<data.Capacity;i++){data.Instances[i].Flags=0;}
             }
 
-            private static void FillInstance(ref VirtualGeometryInstanceData target,VirtualGeometryRenderer instance,in InstancePlacement placed,Vector4[] cameraPlanes,bool occlusion){
+            private static void FillInstance(ref VirtualGeometryInstanceData target,IVirtualGeometryDrawable instance,in VirtualGeometryDrawPlacement placed,Vector4[] cameraPlanes,bool occlusion){
                 target.ObjectToWorld=placed.ObjectToCull;target.ViewProjection=placed.ViewProjection;
                 if(placed.Planes!=null){
                     for(int i=0;i<6;i++){target.SetPlane(i,new Vector4(placed.Planes[i].normal.x,placed.Planes[i].normal.y,placed.Planes[i].normal.z,placed.Planes[i].distance));}
@@ -306,14 +307,20 @@ namespace VirtualizedGeometry{
             // 同じ page を描く instance は 1 つの batch にまとめる(階層選択の項目は batch ごとに 1 つ)。
             private void CollectRenderers(RenderGraph graph,Vector4 screenSize,Vector4 hzbSize,Matrix4x4 viewProjection,Plane[] planes,
                 float projectionScale,float nearPlane,int reversedZ,float textureYSign,Vector3 cameraPosition,UniversalLightData lightData){
+                // 描く instance: MonoBehaviour の renderer と、供給元(地形など)が camera ごとに差し込む軽量な instance。
+                List<IVirtualGeometryDrawable> candidates=this.drawableCandidates;candidates.Clear();
                 IReadOnlyList<VirtualGeometryRenderer> renderers=VirtualGeometryRenderRegistry.Renderers;
-                if(renderers.Count==0||this.selectionShader==null){return;}
+                for(int r=0;r<renderers.Count;r++){candidates.Add(renderers[r]);}
+                var providerView=new VirtualGeometryClusterView(this.camera,cameraPosition,planes,projectionScale,nearPlane,this.camera.orthographic,viewProjection);
+                IReadOnlyList<IVirtualGeometryDrawableProvider> providers=VirtualGeometryDrawableProviders.All;
+                for(int p=0;p<providers.Count;p++){providers[p].CollectDrawables(this.camera,in providerView,candidates);}
+                if(candidates.Count==0||this.selectionShader==null){return;}
                 int orthographic=0;if(this.camera.orthographic){orthographic=1;}
                 var view=new VirtualGeometryClusterView(this.camera,cameraPosition,planes,projectionScale,nearPlane,this.camera.orthographic,viewProjection);
                 this.meshFrameCount=0;
-                for(int rendererIndex=0;rendererIndex<renderers.Count;rendererIndex++){
-                    VirtualGeometryRenderer instance=renderers[rendererIndex];
-                    if(!this.PassesGate(instance,planes,in view,out VirtualGeometryGpuPage page,out InstancePlacement placed)){continue;}
+                for(int rendererIndex=0;rendererIndex<candidates.Count;rendererIndex++){
+                    IVirtualGeometryDrawable instance=candidates[rendererIndex];
+                    if(!this.PassesGate(instance,planes,in view,out VirtualGeometryGpuPage page,out VirtualGeometryDrawPlacement placed)){continue;}
                     MeshFrame frame=this.AcquireFrame(page);
                     frame.Instances.Add(instance);frame.Placed.Add(placed);
                 }
@@ -337,7 +344,7 @@ namespace VirtualizedGeometry{
                         data.ProjectionScale=projectionScale;data.Orthographic=orthographic;
                         data.RequestCapacity=page.RequestCapacity;
                         for(int i=0;i<frame.Instances.Count;i++){
-                            VirtualGeometryRenderer instance=frame.Instances[i];InstancePlacement placed=frame.Placed[i];
+                            IVirtualGeometryDrawable instance=frame.Instances[i];VirtualGeometryDrawPlacement placed=frame.Placed[i];
                             bool occlusion=instance.EnableOcclusionCulling&&placed.OcclusionAllowed&&hzbAvailable;
                             if(occlusion){data.AnyOcclusion=true;}
                             FillInstance(ref data.Instances[frame.Slots[i]],instance,in placed,this.planeVectors,occlusion);
@@ -349,8 +356,8 @@ namespace VirtualizedGeometry{
                     if(batch!=null){drawIndices=data.VisibleIndices;arguments=data.Arguments;debugHandle=data.Debug;}
                     else{arguments=graph.ImportBuffer(page.ArgumentsBuffer);debugHandle=graph.ImportBuffer(page.LegacyDebugBuffer);}
                     for(int i=0;i<frame.Instances.Count;i++){
-                        VirtualGeometryRenderer instance=frame.Instances[i];InstancePlacement placed=frame.Placed[i];
-                        int layer=instance.gameObject.layer;
+                        IVirtualGeometryDrawable instance=frame.Instances[i];VirtualGeometryDrawPlacement placed=frame.Placed[i];
+                        int layer=instance.Layer;
                         if(!this.lightingByLayer.TryGetValue(layer,out PerObjectLighting lighting)){
                             lighting=CollectLights(lightData,layer);this.lightingByLayer.Add(layer,lighting);
                         }

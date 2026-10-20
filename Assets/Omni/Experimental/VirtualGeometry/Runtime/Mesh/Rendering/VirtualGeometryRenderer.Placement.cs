@@ -11,6 +11,43 @@ namespace VirtualizedGeometry{
         private int lastVirtualDrawFrame=-1;
         private bool proxyFallback=true;
 
+        // ---- IVirtualGeometryDrawable(描画の入口。実装は明示的に、内部の型を公開しない) ----
+        bool IVirtualGeometryDrawable.IsAlive=>this!=null;
+        int IVirtualGeometryDrawable.Layer=>this.gameObject.layer;
+        bool IVirtualGeometryDrawable.TryGetDrawPage(Camera camera,out VirtualGeometryGpuPage page){
+            page=null;
+            return this.isActiveAndEnabled&&this.TryGetGpuPage(out page)&&this.CanDrawVirtual(camera);
+        }
+        bool IVirtualGeometryDrawable.TryResolveDrawMaterial(int slot,out Material material,out int pass)=>this.TryResolveDrawMaterial(slot,out material,out pass);
+        void IVirtualGeometryDrawable.MarkVirtualDrawn()=>this.MarkVirtualDrawn();
+
+        bool IVirtualGeometryDrawable.TryPlace(Camera camera,in VirtualGeometryClusterView view,Plane[] cameraPlanes,out VirtualGeometryDrawPlacement placed){
+            placed=default;
+            IVirtualGeometryInstancePlacement placement=this.Placement;
+            if(placement==null){
+                Matrix4x4 matrix=this.transform.localToWorldMatrix;
+                placed.ObjectToWorld=matrix;placed.ObjectToCull=matrix;placed.CameraPosition=view.CameraPosition;placed.ViewProjection=view.ViewProjection;
+                placed.Planes=null;placed.NearPlane=view.NearPlane;placed.MaximumScale=this.MaximumWorldScale;placed.OcclusionAllowed=true;placed.Properties=null;
+                if(this.EnableFrustumCulling&&!GeometryUtility.TestPlanesAABB(cameraPlanes,this.WorldBounds)){return false;}
+                return true;
+            }
+            MaterialPropertyBlock properties=this.GetPlacementProperties(camera);
+            if(!placement.TryDescribe(this,in view,properties,out VirtualGeometryInstancePose pose)){return false;}
+            VirtualGeometryClusterCullSpace space=pose.CullSpace;
+            if(space.Planes==null){return false;}
+            placed.ObjectToWorld=pose.ObjectToWorld;placed.ObjectToCull=pose.ObjectToCull;placed.CameraPosition=space.CameraPosition;placed.ViewProjection=space.ViewProjection;
+            placed.Planes=space.Planes;placed.NearPlane=space.NearPlane;placed.MaximumScale=MaximumScaleOf(pose.ObjectToCull);placed.OcclusionAllowed=space.OcclusionAllowed;placed.Properties=properties;
+            if(this.EnableFrustumCulling&&!GeometryUtility.TestPlanesAABB(space.Planes,this.BoundsIn(pose.ObjectToCull))){return false;}
+            return true;
+        }
+
+        private static float MaximumScaleOf(Matrix4x4 matrix){
+            float x=new Vector3(matrix.m00,matrix.m10,matrix.m20).magnitude;
+            float y=new Vector3(matrix.m01,matrix.m11,matrix.m21).magnitude;
+            float z=new Vector3(matrix.m02,matrix.m12,matrix.m22).magnitude;
+            return Mathf.Max(x,Mathf.Max(y,z));
+        }
+
         /// <summary>同じ GameObject の配置の差し込み口。無ければ null(Transform の行列で描く)。</summary>
         public IVirtualGeometryInstancePlacement Placement{
             get{

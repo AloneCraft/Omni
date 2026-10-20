@@ -10,7 +10,7 @@ namespace VirtualizedGeometry{
     /// MeshFilterには低密度の代替Mesh(UE5のFallback Mesh相当)が入り、影・当たり判定・カリング・VGが使えないときの表示を受け持つ。
     /// </summary>
     [ExecuteAlways,DisallowMultipleComponent,RequireComponent(typeof(MeshFilter),typeof(MeshRenderer)),AddComponentMenu("")]
-    public sealed partial class VirtualGeometryRenderer:MonoBehaviour{
+    public sealed partial class VirtualGeometryRenderer:MonoBehaviour,IVirtualGeometryDrawable{
         [SerializeField,Tooltip("変換済みの仮想ジオメトリ。モデルのInspectorで「Virtual Geometry」にチェックを入れるとモデル内に作られます。")] private VirtualGeometryMeshAsset meshAsset;
         [SerializeField,Min(0),Tooltip("許容する画面上の誤差(pixel)。大きいほど早く粗いLOD段へ切り替わり、描画三角形が減ります。")] private float lodErrorThresholdPixels=2;
         [SerializeField,Range(0,0.95f),Tooltip("細かい段と粗い段の切替閾値に持たせる余裕の割合。0.1で±10%。境界付近での往復を防ぎます。")] private float lodHysteresis=0.1f;
@@ -480,7 +480,7 @@ namespace VirtualizedGeometry{
             }
         }
         /// <summary>instance が外れたとき、その slot を空ける。</summary>
-        public void ReleaseInstance(VirtualGeometryRenderer instance){
+        public void ReleaseInstance(IVirtualGeometryDrawable instance){
             foreach(var batch in this.batches){batch.ReleaseInstance(instance);}
         }
 

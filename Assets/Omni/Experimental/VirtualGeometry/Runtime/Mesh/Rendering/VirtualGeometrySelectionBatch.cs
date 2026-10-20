@@ -72,7 +72,7 @@ namespace VirtualizedGeometry{
         public int PendingFeedback;
         public bool Disposed{get;private set;}
         private bool debugEnabled;
-        private readonly Dictionary<VirtualGeometryRenderer,int> slots=new Dictionary<VirtualGeometryRenderer,int>();
+        private readonly Dictionary<IVirtualGeometryDrawable,int> slots=new Dictionary<IVirtualGeometryDrawable,int>();
         private readonly Stack<int> freeSlots=new Stack<int>();
         private int nextSlot;
         private readonly long fixedBytes;
@@ -103,12 +103,12 @@ namespace VirtualizedGeometry{
         /// 今フレームに描く instance へ slot を割り当てる(まだ無ければ新しい slot)。slot が足りなければ状態を作り直す(見え方・細分化の履歴は失われる)。
         /// 返す slot の並びは instances の並びと同じ。破棄された instance の slot は先に空ける。
         /// </summary>
-        public void AssignSlots(List<VirtualGeometryRenderer> instances,int[] slotOutput){
-            List<VirtualGeometryRenderer> dead=null;
-            foreach(var pair in this.slots){if(pair.Key==null){dead??=new List<VirtualGeometryRenderer>();dead.Add(pair.Key);}}
+        public void AssignSlots(List<IVirtualGeometryDrawable> instances,int[] slotOutput){
+            List<IVirtualGeometryDrawable> dead=null;
+            foreach(var pair in this.slots){if(!pair.Key.IsAlive){dead??=new List<IVirtualGeometryDrawable>();dead.Add(pair.Key);}}
             if(dead!=null){foreach(var key in dead){this.freeSlots.Push(this.slots[key]);this.slots.Remove(key);}}
             for(int i=0;i<instances.Count;i++){
-                VirtualGeometryRenderer instance=instances[i];
+                IVirtualGeometryDrawable instance=instances[i];
                 if(!this.slots.TryGetValue(instance,out int slot)){
                     slot=this.freeSlots.Count>0?this.freeSlots.Pop():this.nextSlot++;
                     this.slots.Add(instance,slot);
@@ -118,9 +118,9 @@ namespace VirtualizedGeometry{
             if(this.nextSlot>this.Capacity){this.Allocate(this.nextSlot);}
         }
 
-        public bool TryGetSlot(VirtualGeometryRenderer instance,out int slot)=>this.slots.TryGetValue(instance,out slot);
+        public bool TryGetSlot(IVirtualGeometryDrawable instance,out int slot)=>this.slots.TryGetValue(instance,out slot);
 
-        public void ReleaseInstance(VirtualGeometryRenderer instance){
+        public void ReleaseInstance(IVirtualGeometryDrawable instance){
             if(this.slots.TryGetValue(instance,out int slot)){this.slots.Remove(instance);this.freeSlots.Push(slot);}
         }
 
