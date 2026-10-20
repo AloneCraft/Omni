@@ -115,6 +115,8 @@ static float _VGMaximumScale;
 static float _VGTargetErrorPixels;
 static float _VGHysteresis;
 static int _VGFrustumEnabled;
+// 1 なら、group ごとに独立に細分化を判定する(消費者の細分化を待たず、ヒステリシスも使わない。Nanite と同じ方式の試作)。0 なら従来(最粗の段から順に、到達とヒステリシス)。
+int _VGIndependentCut;
 static int _VGOcclusionEnabled;
 
 RWStructuredBuffer<uint> _VGCullingStatistics;
@@ -262,7 +264,7 @@ bool InputsResident(VGNode node)
 bool WantsRefinement(uint stateBase,uint nodeIndex,VGNode node,float screenError)
 {
     bool wasRefined=(_VGRefinementState[stateBase+nodeIndex] & 1u) != 0;
-    float threshold=_VGTargetErrorPixels*(wasRefined ? 1.0-_VGHysteresis : 1.0+_VGHysteresis);
+    float threshold=_VGIndependentCut==1 ? _VGTargetErrorPixels : _VGTargetErrorPixels*(wasRefined ? 1.0-_VGHysteresis : 1.0+_VGHysteresis);
     return node.ChildCount>0 && screenError>threshold;
 }
 
@@ -284,11 +286,12 @@ void RefineNode(uint slot,uint nodeIndex)
     if(node.MaterialSlot >= _VGMaterialCount) { return; }
     VGMaterialRange range=_VGMaterialRanges[node.MaterialSlot];
     if(range.RootNode == VG_INVALID_NODE || range.OutputCapacity == 0) { return; }
-    if(!ConsumersRefined(stateBase,node)) { return; }
+    if(_VGIndependentCut==0 && !ConsumersRefined(stateBase,node)) { return; }
 
     float screenError=ScreenError(node);
     bool wantsRefinement=WantsRefinement(stateBase,nodeIndex,node,screenError);
-    bool inputsResident=InputsResident(node);
+    // 独立な判定では、常駐 buffer の後半(PageCount 個の後ろ)の ready(入力の page が常駐し、消費者もすべて ready)を使う。streaming でない page は全部 1。
+    bool inputsResident=_VGIndependentCut!=0 ? (_VGPageResidency[_VGPageCount+nodeIndex] != 0) : InputsResident(node);
     if(_VGStreaming!=0 && wantsRefinement && !inputsResident) { InterlockedAdd(_VGRequests[2],1); }
     // 入力を出力する group の page の優先度は、それを必要とする group の screen error に揃える(CPU参照: VirtualGeometryLodSelector)。
     // 誤差は消費者>=生産者なので、現在の cut が依存する page は入力側の要求より低くならず、退避と再要求が振動しない。

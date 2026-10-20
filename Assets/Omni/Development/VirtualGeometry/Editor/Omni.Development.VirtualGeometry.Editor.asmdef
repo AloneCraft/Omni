@@ -10,7 +10,9 @@
         "Omni.BatchRendering.Runtime",
         "Unity.Mathematics",
         "Unity.RenderPipelines.Core.Runtime",
-        "Unity.RenderPipelines.Universal.Runtime"
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.Recorder.Editor",
+        "Unity.Recorder.Base"
     ],
     "includePlatforms": [
         "Editor"

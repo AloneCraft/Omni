@@ -235,7 +235,7 @@ namespace VirtualizedGeometry{
             if(Application.platform==RuntimePlatform.WebGLPlayer){this.BeginWebLoad();return;}
             try{
                 this.resourceLease=VirtualGeometryGpuResourceCache.Acquire(this.meshAsset,this.streamingMode,this.streamingSettings);
-                this.gpuPage=this.resourceLease.Value;this.lastError=null;
+                this.gpuPage=this.resourceLease.Value;this.gpuPage.AssetBuilderVersion=this.meshAsset.BuilderVersion;this.lastError=null;
             }catch(Exception error){
                 this.lastError=error.Message;
                 // 読込拒否はInspector/VG Statsへ表示し、生成済みProxyへ退避する。
@@ -255,7 +255,7 @@ namespace VirtualizedGeometry{
             try{
                 VirtualGeometryWebArchive archive=task.Result;VirtualGeometryStreamingSettings settings=this.streamingSettings;
                 this.resourceLease=VirtualGeometryGpuResourceCache.Acquire(this.meshAsset,this.streamingMode,settings,()=>VirtualGeometryGpuPage.LoadStreaming(archive,settings));
-                this.gpuPage=this.resourceLease.Value;this.lastError=null;
+                this.gpuPage=this.resourceLease.Value;this.gpuPage.AssetBuilderVersion=this.meshAsset.BuilderVersion;this.lastError=null;
             }catch(Exception error){this.lastError=error.Message;}
         }
 
@@ -312,6 +312,7 @@ namespace VirtualizedGeometry{
         public const int TopLevelThreads=256;
         public GraphicsBuffer MaterialRangeBuffer{get;private set;}
         public GraphicsBuffer PageResidencyBuffer{get;private set;}
+        // PageResidencyBuffer は PageCount 個の常駐の印の後ろに、NodeCount 個の「group が細分化しても整合する」印(独立な判定が使う)を持つ(buffer の束縛を増やさないため)。
         /// <summary>階層を持たない page の、固定の描画引数(階層を持つ page の引数は batch が持つ)。</summary>
         public GraphicsBuffer ArgumentsBuffer{get;private set;}
         public int MaterialCount{get;private set;}
@@ -361,14 +362,14 @@ namespace VirtualizedGeometry{
                     foreach(var node in page.Nodes){result.PageCount=Math.Max(result.PageCount,checked((int)node.PageId+1));}
                     result.NodeBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,page.Nodes.Length,VirtualGeometryHierarchyNode.Stride);
                     result.MaterialRangeBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,Mathf.Max(1,ranges.Length),VirtualGeometryMaterialRange.Stride);
-                    result.PageResidencyBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,result.PageCount,sizeof(uint));
+                    result.PageResidencyBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,result.PageCount+page.Nodes.Length,sizeof(uint));
                     result.NodeBuffer.SetData(page.Nodes);
                     result.GroupLinkBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,Math.Max(1,page.GroupLinks.Length),4);
                     result.GroupLinkBuffer.SetData(page.GroupLinks.Length>0?page.GroupLinks:new uint[1]);
                     result.MaximumLevel=VirtualGeometryHierarchy.MaximumLevel(page.Nodes);
                     result.CreateLevelBuffer(page.Nodes);
                     result.MaterialRangeBuffer.SetData(ranges);
-                    uint[] residentPages=new uint[result.PageCount];for(int i=0;i<residentPages.Length;i++){residentPages[i]=1;}
+                    uint[] residentPages=new uint[result.PageCount+page.Nodes.Length];for(int i=0;i<residentPages.Length;i++){residentPages[i]=1;}
                     result.PageResidencyBuffer.SetData(residentPages);
                     result.PageTableBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,result.PageCount,16);
                     result.PageTableBuffer.SetData(new VirtualGeometryPhysicalPage[result.PageCount]);

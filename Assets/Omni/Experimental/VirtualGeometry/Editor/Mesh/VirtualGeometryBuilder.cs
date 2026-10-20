@@ -266,6 +266,8 @@ namespace VirtualizedGeometry.Editor{
         // 段の出力の三角形数が入力のこの割合(%)を超えたら、そこで段を打ち切る(残りは簡略化せず、1 つの root の group にする)。
         // 計測の比較用に変えられる(100 なら打ち切らない = 従来の動作)。既定は 92。
         public static int MinimumLevelReductionPercent=92;
+        // 親の group の誤差が、子の誤差に対して最低限増える倍率(ヒステリシス h=0.1 までの独立な判定の整合に要る 1.223 より大きく取る)。
+        public const float MinimumErrorGrowth=1.25f;
 
         private static uint BuildHierarchyForMaterial(int material,List<int> leaves,VirtualGeometryBuildSettings settings,VirtualGeometryPackedVertex[] vertices,
             Bounds meshBounds,HashSet<Vector3> materialSeams,List<uint> indices,List<VirtualGeometryCluster> clusters,List<VirtualGeometryHierarchyNode> nodes,List<uint> links,
@@ -485,6 +487,9 @@ namespace VirtualizedGeometry.Editor{
                     noProgress=true;
                 }
             }
+            // 親の誤差は、子の誤差の MinimumErrorGrowth 倍以上にする。細分化の判定を group ごとに独立に行い、ヒステリシス(閾値を ±h 動かす)を併用しても、
+            // 「子は細分化、親は細分化しない」の矛盾(穴や重なり)が起きない条件は、親の誤差 ≥ 子の誤差 × (1+h)/(1−h)(h=0.1 で 1.223)。
+            parentError=Mathf.Max(parentError,childError*MinimumErrorGrowth);
             return new SimplifiedGroup(representation,parentError,noProgress);
         }
 

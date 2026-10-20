@@ -50,6 +50,14 @@ namespace VirtualGeometry.Omni.Editor{
             if(!request.StartsWith("mesh-bench-",StringComparison.Ordinal)){return false;}
             string rest=request.Substring("mesh-bench-".Length);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-grid[0-9]+$",string.Empty);
+            rest=System.Text.RegularExpressions.Regex.Replace(rest,"-fan[0-9]+$",string.Empty);
+            if(rest.EndsWith("-video",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-video".Length);}
+            if(rest.EndsWith("-lodlog",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-lodlog".Length);}
+            if(rest.EndsWith("-lodcolor",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-lodcolor".Length);}
+            if(rest.EndsWith("-chain",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-chain".Length);}
+            if(rest.EndsWith("-indeph",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-indeph".Length);}
+            if(rest.EndsWith("-indep",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-indep".Length);}
+            if(rest.EndsWith("-nohyst",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-nohyst".Length);}
             if(rest.EndsWith("-alllevels",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-alllevels".Length);}
             if(rest.EndsWith("-notop",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-notop".Length);}
             if(rest.EndsWith("-wall",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-wall".Length);}
@@ -225,6 +233,9 @@ namespace VirtualGeometry.Omni.Editor{
             if(!baseline){
                 // 変換は Unity の API を使わないので別 thread で進める(Editor を止めない)。入力の取り出しと asset の組み立てだけ main thread。
                 var settings=new VirtualGeometryBuildSettings();
+                // "-fan<N>": group が束ねる cluster の数(既定 8)。段ごとの削減率と段数の比較用。
+                var fan=System.Text.RegularExpressions.Regex.Match(name,"-fan([0-9]+)");
+                if(fan.Success){settings.HierarchyFanout=int.Parse(fan.Groups[1].Value);}
                 VirtualGeometryMeshInput input=VirtualGeometryMeshInput.FromMesh(mesh);
                 double convertStarted=EditorApplication.timeSinceStartup;
                 CancellationToken token=cancellation.Token;
@@ -265,6 +276,15 @@ namespace VirtualGeometry.Omni.Editor{
                 // "-noocc": 遮蔽カリングを切る(2 パスの遮蔽との比較用)。
                 if(name.Contains("-noocc")){renderer.SetCullingSettings(true,false);}
                 VirtualGeometryDiagnostics.DisableTopLevelRefine=name.Contains("-notop");
+                // "-indep": group ごとに独立に細分化を判定する試作(ヒステリシスなし)。"-nohyst": 従来の方式のまま、ヒステリシスだけ 0 にする(出力が -indep と一致することの確認用)。
+                // 既定は B+H(独立な判定 + ヒステリシス)。"-chain": 従来の段ごとの判定(A)。"-indep": 独立な判定でヒステリシスなし(B)。
+                VirtualGeometryDiagnostics.IndependentCut=!name.Contains("-chain");
+                VirtualGeometryDiagnostics.IndependentHysteresis=!(name.Contains("-indep")&&!name.Contains("-indeph"));
+                if(name.Contains("-nohyst")){
+                    var serializedRenderer=new SerializedObject(renderer);
+                    serializedRenderer.FindProperty("lodHysteresis").floatValue=0f;
+                    serializedRenderer.ApplyModifiedPropertiesWithoutUndo();
+                }
                 renderer.SetMeshAsset(built.Asset);
             }
 
@@ -307,6 +327,11 @@ namespace VirtualGeometry.Omni.Editor{
                 wall=GameObject.CreatePrimitive(PrimitiveType.Quad);wall.name="Mesh Bench Wall";UnityEngine.Object.Destroy(wall.GetComponent<Collider>());
                 var wallMaterial=new Material(Shader.Find("Universal Render Pipeline/Unlit")){name="Mesh Bench Wall"};wallMaterial.SetColor("_BaseColor",new Color(0.2f,0.5f,0.9f,1));
                 wall.GetComponent<MeshRenderer>().sharedMaterial=wallMaterial;wall.transform.localScale=new Vector3(40,40,1);
+            }
+            // "-video": 計測の代わりに、決まったカメラの経路を録画する(階層選択の方式の見比べ用。名前の最後に付ける)。
+            if(name.EndsWith("-video",StringComparison.Ordinal)){
+                yield return MeshVideo.Record(name,camera,renderer,Line);
+                views.Clear();
             }
             foreach(ViewSpec view in views){
                 if(view.HasTarget){camera.transform.position=view.Position;camera.transform.LookAt(view.Target);}

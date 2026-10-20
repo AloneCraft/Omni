@@ -58,5 +58,7 @@ namespace VirtualizedGeometry{
         public int MaterialCount=>this.materialCount;
         public int FormatVersion=>this.formatVersion;
         public int BuilderVersion=>this.builderVersion;
+        /// <summary>group ごとの独立な細分化の判定が整合する変換器の版(親の group の誤差を子の 1.25 倍以上にする変換)。</summary>
+        public const int IndependentCutBuilderVersion=12;
     }
 }

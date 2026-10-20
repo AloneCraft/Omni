@@ -25,6 +25,10 @@ namespace VirtualizedGeometry{
         public static int ShadowBatchesExecuted,ShadowDrawsExecuted;
         /// <summary>計測用: 最粗の段をまとめて処理する kernel を使わず、段ごとの dispatch にする(前後の比較)。</summary>
         public static bool DisableTopLevelRefine;
+        /// <summary>試作: group ごとに独立に細分化を判定する(Nanite と同じ方式。ヒステリシスなし、段ごとの dispatch なし)。streaming の整合は未対応なので、全 page 常駐のときだけ使う。</summary>
+        public static bool IndependentCut=true;
+        /// <summary>試作: 独立な判定にもヒステリシス(group 自身の前フレームの状態で閾値を ±10%)を使う。変換器が親の誤差を子の 1.25 倍以上にした asset だけで整合する。</summary>
+        public static bool IndependentHysteresis=true;
         public static bool Enabled{get=>enabled;set{enabled=value;if(hzb!=null){hzb.enableRecording=value;}if(select!=null){select.enableRecording=value;}if(selectReset!=null){selectReset.enableRecording=value;}if(draw!=null){draw.enableRecording=value;}if(hzbDeferred!=null){hzbDeferred.enableRecording=value;}if(selectDeferred!=null){selectDeferred.enableRecording=value;}if(drawDeferred!=null){drawDeferred.enableRecording=value;}}}
         /// <summary>HZB生成・cull・描画のpassごとのGPU時間(ms)。未取得はNaN。passが複数ある描画では直近の値。</summary>
         public static double HzbGpuMilliseconds=>PassGpu(hzb);

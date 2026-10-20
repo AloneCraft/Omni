@@ -18,6 +18,10 @@ namespace VirtualizedGeometry{
         public GraphicsBuffer PageTableBuffer{get;private set;}
         public int RequestCapacity{get;private set;}
         public bool IsStreaming=>this.StreamingController!=null;
+        /// <summary>この page の元になった asset の変換器の版(renderer が設定する)。独立な判定を使えるのは、親の誤差が子の 1.25 倍以上の版(12 以上)から。</summary>
+        public int AssetBuilderVersion;
+        /// <summary>独立な細分化の判定(group ごと、chain なし)が、この page で整合するか: 変換器の版が足りる(親の誤差が子の 1.25 倍以上)。常駐の整合は <see cref="GroupReadyBuffer"/> が受け持つ。</summary>
+        public bool CanUseIndependentCut=>this.AssetBuilderVersion>=VirtualGeometryMeshAsset.IndependentCutBuilderVersion;
         private VirtualGeometryStreamMetadata streamMetadata;
         private VirtualGeometryPhysicalPage[] physicalPages;
         private uint[] residency;
@@ -70,14 +74,51 @@ namespace VirtualizedGeometry{
                 var page=new VirtualGeometryPage(Array.Empty<VirtualGeometryPackedVertex>(),Array.Empty<uint>(),metadata.Clusters,metadata.Nodes,metadata.GroupLinks,metadata.Roots,result.MaterialCount,metadata.Bounds);
                 VirtualGeometryMaterialRange[] ranges=BuildMaterialRanges(page,out int capacity);result.VisibleIndexCapacity=capacity;
                 result.MaterialRangeBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,result.MaterialCount,16);result.MaterialRangeBuffer.SetData(ranges);
-                result.residency=new uint[result.PageCount];result.physicalPages=new VirtualGeometryPhysicalPage[result.PageCount];
-                result.PageResidencyBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,result.PageCount,4);result.PageResidencyBuffer.SetData(result.residency);
+                result.residency=new uint[result.PageCount+metadata.Nodes.Length];result.physicalPages=new VirtualGeometryPhysicalPage[result.PageCount];
+                result.PageResidencyBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,result.residency.Length,4);result.PageResidencyBuffer.SetData(result.residency);
+                result.BuildGroupReadyTables(metadata);
                 result.PageTableBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,result.PageCount,16);result.PageTableBuffer.SetData(result.physicalPages);
                 result.RequestCapacity=settings.RequestQueueCapacity;
                 result.StreamingController.Statistics.GpuMetadataBytes=(long)metadata.Clusters.Length*48+(long)result.NodeCount*64+
                     (long)result.PageCount*20+(long)result.MaterialCount*16;
                 return result;
             }catch{result.Dispose();throw;}
+        }
+
+        private static readonly Unity.Profiling.ProfilerMarker GroupReadyMarker=new Unity.Profiling.ProfilerMarker("VG.Streaming.GroupReady");
+
+        // 独立な細分化の判定が使う ready(g) = (g の入力を出力する group の page がすべて常駐) ∧ (g の出力を入力に取る group がすべて ready)。
+        // 消費者は必ず上の段にあるので、段の降順に 1 回で求まる。常駐が変わったときだけ(まれ)求め直す。
+        private uint[] nodePage,nodeFirstProducer,nodeProducerCount,producerLinks,consumerStart,consumerList;
+        private int[] nodesByLevelDescending;
+
+        private void BuildGroupReadyTables(VirtualGeometryStreamMetadata metadata){
+            VirtualGeometryHierarchyNode[] nodes=metadata.Nodes;int count=nodes.Length;
+            this.nodePage=new uint[count];this.nodeFirstProducer=new uint[count];this.nodeProducerCount=new uint[count];this.producerLinks=metadata.GroupLinks;
+            for(int i=0;i<count;i++){this.nodePage[i]=nodes[i].PageId;this.nodeFirstProducer[i]=nodes[i].FirstChild;this.nodeProducerCount[i]=nodes[i].ChildCount;}
+            // 消費者の表(生産者 g → g の出力を入力に取る group)を、生産者の表の転置で作る。
+            int[] consumerCount=new int[count+1];
+            for(int c=0;c<count;c++){for(uint k=0;k<nodes[c].ChildCount;k++){consumerCount[metadata.GroupLinks[nodes[c].FirstChild+k]]++;}}
+            this.consumerStart=new uint[count+1];
+            for(int i=0;i<count;i++){this.consumerStart[i+1]=this.consumerStart[i]+(uint)consumerCount[i];}
+            this.consumerList=new uint[this.consumerStart[count]];
+            uint[] cursor=new uint[count];
+            for(int c=0;c<count;c++){for(uint k=0;k<nodes[c].ChildCount;k++){uint g=metadata.GroupLinks[nodes[c].FirstChild+k];this.consumerList[this.consumerStart[g]+cursor[g]++]=(uint)c;}}
+            this.nodesByLevelDescending=new int[count];
+            for(int i=0;i<count;i++){this.nodesByLevelDescending[i]=i;}
+            Array.Sort(this.nodesByLevelDescending,(a,b)=>nodes[b].Level.CompareTo(nodes[a].Level));
+        }
+
+        private void RefreshGroupReady(){
+            if(this.nodesByLevelDescending==null){return;}
+            uint[] ready=this.residency;int readyBase=this.PageCount;
+            foreach(int g in this.nodesByLevelDescending){
+                uint producers=this.nodeProducerCount[g];
+                bool ok=producers>0;
+                for(uint k=0;k<producers&&ok;k++){ok=this.residency[this.nodePage[this.producerLinks[this.nodeFirstProducer[g]+k]]]!=0;}
+                for(uint k=this.consumerStart[g];k<this.consumerStart[g+1]&&ok;k++){ok=ready[readyBase+this.consumerList[k]]!=0;}
+                ready[readyBase+g]=ok?1u:0u;
+            }
         }
 
         private static readonly Unity.Profiling.ProfilerMarker TickMarker=new Unity.Profiling.ProfilerMarker("VG.Streaming.Tick");
@@ -89,6 +130,7 @@ namespace VirtualizedGeometry{
             this.streamFrame=frame;
             using(TickMarker.Auto()){this.StreamingController.Tick(frame,this.lastSubmitted,this.completedSubmission,this);}
             if(this.pageTableDirty){
+                using(GroupReadyMarker.Auto()){this.RefreshGroupReady();}
                 using(PageTableUploadMarker.Auto()){
                     this.PageResidencyBuffer.SetData(this.residency);this.PageTableBuffer.SetData(this.physicalPages);this.pageTableDirty=false;
                 }
