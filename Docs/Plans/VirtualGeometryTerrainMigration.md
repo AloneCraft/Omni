@@ -104,7 +104,9 @@ Player（2026-10-20）: Windows D3D12 の `-precision-acceptance plane` は PASS
 
 検証: Editor の `precision-check:moon`（月の 2 球の隙間 0・描画 Cell 数、全景の画素数 41,455 / 23,680 / 17,730 が旧経路と同じ）、plane、vo が PASSED。EditMode は VG 197/197、streaming(Moon 含む) 187/187、EarthToMoon 59/59、PlanetSurface 42/42。EarthToMoon を Play し、地表（694 Cell）・海・宇宙から見た地球・月面（322 Cell、足跡の細部）が描かれることを画像で確認。Asteria を Play し、惑星が描かれる（54 Cell、`snap` PASS）ことを確認。
 
-未了: Windows・WebGPU の Player での月・平面の受入、CosmicScale の確認、性能の比較。
+Player(2026-10-20): Windows D3D12 の `-precision-acceptance plane`・`moon`、WebGPU(Chrome)の `?precision-acceptance=plane`・`moon` がすべて PASSED(平面の境界値は旧経路と同じ、月の全景の画素数は 837,702 / 23,680 / 17,730 / 41,455 で Editor・旧経路と一致)。CosmicScale は Play で月の地形が描かれる(drawn 216〜645、notReady 0)ことを確認(撮影画像は上半分が黒くなる既存の撮り方の問題で、地形の判定には使えなかった)。
+
+未了: 性能の厳密な比較(旧経路は削除済みなので、旧 Player との同時間の frame 数で見る)、Asteria・CosmicScale の Player の受入。
 
 ## 作業の順（S1。実施済みは上の結果）
 
