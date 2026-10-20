@@ -160,6 +160,7 @@ namespace VirtualGeometry.Omni{
             if(this.cameraLogical==null||this.radial==null||this.unityCamera==null||this.leftLogical==null||this.rightLogical==null||this.ballLogical==null||this.vg==null){
                 return this.Fail("Logical.Transform・RadialCamera・Camera・PlanarTerrainSource が足りません。");
             }
+            if(!this.radial.enabled){return this.Fail("RadialCamera が無効です。このデモは RadialCamera を有効にして保存した Scene が前提です（標準状態で保存し直すと、遠方の面が描かれず深度も荒れます）。");}
             if(this.vg.Selector==null){return false;}
             this.vg.TargetPixels=ScaleComparisonDemo.EffectiveVgTargetPixels;
             if(!DemoLogical.TrySetUniformScale(this.ballLogical,2*PlanePrecisionLayout.BallRadius)){return this.Fail("ボールの大きさを Logical にできません。");}

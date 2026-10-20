@@ -125,6 +125,7 @@ namespace VirtualGeometry.Omni{
             if(this.cameraLogical==null||this.radial==null||this.ordinaryLogical==null||this.aLogical==null||this.bLogical==null||this.ballLogical==null||this.sourceA==null||this.sourceB==null){
                 return this.Fail("Logical.Transform・RadialCamera・PlanetHeightTerrainSource が足りません。");
             }
+            if(!this.radial.enabled){return this.Fail("RadialCamera が無効です。このデモは RadialCamera を有効にして保存した Scene が前提です（標準状態で保存し直すと、遠方の面が描かれず深度も荒れます）。");}
             // 普通月が A に埋まらないよう離す距離を、メッシュの三角形から倍精度で解く。
             var filter=this.ordinaryMoon.GetComponent<MeshFilter>();
             Mesh mesh=filter!=null?filter.sharedMesh:null;
