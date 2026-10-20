@@ -86,7 +86,9 @@
 
 検証: EditMode 195/195（新規 8: 単位格子の構造、旧 `VirtualGeometryGridLayout` と同じ三角形、旧 `PlanarCellMeshBuilder` の頂点と一致、cluster の球、どの距離でも全三角形を 1 回ずつ描く、共有 page、Cell の instance の倍率・重ならない・使い回し）。Editor の `precision-check:plane` は PASSED で、`boundary_mm` が旧経路と**小数 6 桁まで同じ**（Right_embed10 −0.015336、30 −0.031618、100 −0.015160、300 −0.021135、600 −0.024403）。plane-scale、plane-far、plane-center、vo も PASSED。
 
-未了: Windows・WebGPU の Player の受入、性能の比較、`PlanarCellMeshBuilder` は S2（高さのある地形）まで未使用のまま残す。
+Player（2026-10-20）: Windows D3D12 の `-precision-acceptance plane` は PASSED で、Left_embed10 の境目 0.002545 mm・Right_embed10 −0.015336 mm など旧経路と同値。WebGPU（Chrome）の `?precision-acceptance=plane` も PASSED（Right_1 82%、30 88%、1000 88%、100000 85%。Windows・Editor と画素数が一致、旧経路の修正後と同じ範囲）。性能は、旧 Player と新 Player に同じ受入を流し、同じ時間に進んだ frame 数で比べた概算で、新経路が約 5〜10% 少ない（1.5 倍の基準内。厳密な GPU・CPU の時間の比較ではない）。
+
+未了: `PlanarCellMeshBuilder` は S2（高さのある地形）まで未使用のまま残す。性能の厳密な比較（VG の marker）。
 
 ## 作業の順（S1。実施済みは上の結果）
 
