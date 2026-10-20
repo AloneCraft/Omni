@@ -1,0 +1,17 @@
+{
+    "name": "Omni.Development.Lighting.Runtime",
+    "rootNamespace": "Omni.Development.Lighting",
+    "references": [
+        "Radial.Runtime",
+        "Unity.Mathematics"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

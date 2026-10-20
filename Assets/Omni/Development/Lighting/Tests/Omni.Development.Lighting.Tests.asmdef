@@ -1,0 +1,27 @@
+{
+    "name": "Omni.Development.Lighting.Tests",
+    "rootNamespace": "Omni.Development.Lighting.Tests",
+    "references": [
+        "Omni.Development.Lighting.Runtime",
+        "Omni.Development.Lighting.Editor",
+        "Radial.Runtime",
+        "Unity.Mathematics",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

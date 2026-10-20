@@ -1496,7 +1496,7 @@ public static class OmniOpenEditorAutomation
                 StartTests(
                     id,
                     "manager-editmode-filtered",
-                    new[] { "Omni.Manager.Tests" },
+                    new[] { "Omni.Manager.Tests", "Omni.Development.Lighting.Tests" },
                     TestMode.EditMode,
                     new[] { testName });
                 return;

@@ -1,0 +1,20 @@
+{
+    "name": "Omni.Development.Lighting.Editor",
+    "rootNamespace": "Omni.Development.Lighting.Editor",
+    "references": [
+        "Omni.Development.Lighting.Runtime",
+        "Radial.Runtime",
+        "Unity.Mathematics"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
