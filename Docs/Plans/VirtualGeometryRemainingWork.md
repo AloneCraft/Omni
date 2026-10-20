@@ -17,11 +17,15 @@
 
 ## 実装していない項目と判断
 
-### R6 visibility buffer / R7 ソフトウェアラスタ: 実装しない(計測で必要が出ていない)
+### R6 visibility buffer / R7 ソフトウェアラスタ: 採用しない(R7 は試作を計測し、ハードウェア描画より遅かった。R6 は必要が出ていない)
 
 - 条件(計画): 計測で、ラスタ(三角形が画素と同じ大きさ)・PS の呼び出しが支配的と分かった場合だけ。
 - 計測(2026-10-21、cluster の二分割の後、ノイズのある 300 万三角形 `mesh-bench-3m`、Game View): GPU の frame 全体が far **1.0 ms**、mid 0.85 ms、near 0.87 ms(選択 0.65 / 0.50 / 0.40、描画 0.40 / 0.55 / 0.30、2 パス目の HZB 0.39 / 0.90 / 0.93)。描かれる三角形は far 17.5 万、mid 11.9 万、near 1.5 万(二分割の前は 59 万、20 万、14 万で、frame は 1.95 / 1.21 / 2.09 ms)。**描画は frame の 3 割〜6 割で、絶対値も 0.3〜0.55 ms**。ラスタが画素大の三角形で支配されている最悪の far でも、ソフトウェアラスタで描画が半分になったとして、節約は 0.2 ms(frame の 2 割)。
 - 構造上の制約: visibility buffer とソフトウェアラスタは、material の評価を画面側で行う(頂点の変換と補間を resolve で再現する)ことになり、Radial の対数写像では画面上の重心座標が物理空間の補間と一致しない(画素ごとに物理空間の光線との交差を解く必要がある)。ソフトウェアラスタの 64 bit atomic は DX12 のみで、WebGPU には無い。
+- **R7 の試作と計測(2026-10-21)**: 製品の描画には使わない計測専用の pass を作った(`VirtualGeometrySoftwareRaster.compute`、`VirtualGeometryRenderFeature.SoftwareRaster.cs`、`mesh-bench-<…>-swraster`)。階層選択が詰めた可視 index の三角形のうち、bbox が 16 画素四方以内のものを、1 三角形 1 thread で深度(32 bit `InterlockedMax`)→ 三角形番号の 2 pass でラスタし、64 bit atomic は使わない(WebGPU にも置ける形)。material は評価しない。画面の大きさの深度・番号 buffer の消去を含めて測った。
+  - 妥当性: 三角形番号を画素にした画像(`TestResults/VirtualGeometry/MeshBench/mesh-bench-3m-swraster/*_swraster.png`)が、ハードウェアの描画と同じ位置・大きさの球になり、far で覆った画素 47 万、取りこぼしは大きすぎて飛ばした三角形による数か所だけ。
+  - 結果(300 万三角形、RTX 4060 Ti、DX12、Editor の Game View、中央値): **far はソフトウェアラスタ 0.46 ms に対しハードウェア描画 0.22 ms、mid は 0.77 ms に対し 0.30 ms、near は 0.46 ms に対し 0.46 ms**。描く三角形が約 2.7 画素と小さい far でも、この素朴な実装(tile への分けなし、1 thread 1 三角形、2 pass)はハードウェアより遅い。
+  - 判断: **試作は採用しない**。ハードウェアに勝つには、三角形を画面の tile へ分けて 1 tile を 1 group が処理し、深度と番号を 1 つの 64 bit atomic にまとめる(DX12 のみ)といった作り込みが要り、得られる節約は far で最大でも描画の 0.2 ms(上の見積もり)。この規模では割に合わない。試作は計測の再現のために残す(既定は無効で、診断フラグ `VirtualGeometryDiagnostics.SoftwareRasterEnabled` が true のときだけ pass が出る)。
 - 判断: **実装しない**。再開の条件は、(a) 描画が frame の過半かつ 1 ms を超える構成が実際に出る、または (b) material の PS が重く、overdraw が支配的になる(計測)。
 
 ### S3 四分木の選択を GPU にする: 実装しない(精度の制約と、CPU 時間が小さい)

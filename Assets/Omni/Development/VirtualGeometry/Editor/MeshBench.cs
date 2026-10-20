@@ -52,6 +52,7 @@ namespace VirtualGeometry.Omni.Editor{
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-grid[0-9]+$",string.Empty);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-pool[0-9]+$",string.Empty);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-fan[0-9]+$",string.Empty);
+            if(rest.EndsWith("-swraster",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-swraster".Length);}
             if(rest.EndsWith("-video",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-video".Length);}
             if(rest.EndsWith("-lodlog",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-lodlog".Length);}
             if(rest.EndsWith("-lodcolor",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-lodcolor".Length);}
@@ -285,6 +286,8 @@ namespace VirtualGeometry.Omni.Editor{
                 // "-noocc": 遮蔽カリングを切る(2 パスの遮蔽との比較用)。
                 if(name.Contains("-noocc")){renderer.SetCullingSettings(true,false);}
                 VirtualGeometryDiagnostics.DisableTopLevelRefine=name.Contains("-notop");
+                // "-swraster": 可視 index の小さい三角形をソフトウェアラスタする試作の pass を足し、GPU 時間と覆った画素を測る(R7)。
+                VirtualGeometryDiagnostics.SoftwareRasterEnabled=name.Contains("-swraster");
                 // "-indep": group ごとに独立に細分化を判定する試作(ヒステリシスなし)。"-nohyst": 従来の方式のまま、ヒステリシスだけ 0 にする(出力が -indep と一致することの確認用)。
                 // 既定は B+H(独立な判定 + ヒステリシス)。"-chain": 従来の段ごとの判定(A)。"-indep": 独立な判定でヒステリシスなし(B)。
                 VirtualGeometryDiagnostics.IndependentCut=!name.Contains("-chain");
@@ -377,6 +380,7 @@ namespace VirtualGeometry.Omni.Editor{
                 var cpuMarkerMs=new List<double>[CpuMarkers.Length];
                 for(int i=0;i<cpuMarkerMs.Length;i++){cpuMarkerMs[i]=new List<double>(MeasureFrames);}
                 var hzbMs=new List<double>(MeasureFrames);var selectMs=new List<double>(MeasureFrames);var drawMs=new List<double>(MeasureFrames);
+                var swMs=new List<double>(MeasureFrames);
                 var hzb2Ms=new List<double>(MeasureFrames);var select2Ms=new List<double>(MeasureFrames);var draw2Ms=new List<double>(MeasureFrames);
                 var timings=new FrameTiming[1];
                 int frames=0;
@@ -393,14 +397,31 @@ namespace VirtualGeometry.Omni.Editor{
                     AddFinite(resetMs,VirtualGeometryDiagnostics.SelectResetGpuMilliseconds);
                     for(int i=0;i<recorders.Length;i++){if(recorders[i].Valid){cpuMarkerMs[i].Add(recorders[i].LastValue/1.0e6);}}
                     AddFinite(drawMs,VirtualGeometryDiagnostics.DrawGpuMilliseconds);
+                    AddFinite(swMs,VirtualGeometryDiagnostics.SoftwareRasterGpuMilliseconds);
+                    if(VirtualGeometryDiagnostics.SoftwareRasterEnabled&&frames==MeasureFrames-3){VirtualGeometryDiagnostics.SoftwareRasterCaptureRequested=true;}
                     AddFinite(hzb2Ms,VirtualGeometryDiagnostics.HzbDeferredGpuMilliseconds);AddFinite(select2Ms,VirtualGeometryDiagnostics.SelectDeferredGpuMilliseconds);AddFinite(draw2Ms,VirtualGeometryDiagnostics.DrawDeferredGpuMilliseconds);
                     frames++;
+                }
+                if(VirtualGeometryDiagnostics.SoftwareRasterEnabled){
+                    // 読み戻しが届くまで数 frame 待つ。覆った画素を白にした画像を残し、ソフトウェアラスタの結果が物体の形になっているかを見る。
+                    for(int wait=0;wait<4;wait++){yield return null;}
+                    uint[] swStats=VirtualGeometryDiagnostics.SoftwareRasterStatistics;
+                    Line("SWRASTER "+view.Name,"triangles(depth+ids passes)="+swStats[0]+" skippedLarge(per pass)="+swStats[1]+" idWrites="+swStats[2]+" coveredPixels="+VirtualGeometryDiagnostics.SoftwareRasterCoveredPixels+" size="+VirtualGeometryDiagnostics.SoftwareRasterWidth+"x"+VirtualGeometryDiagnostics.SoftwareRasterHeight);
+                    uint[] swIds=VirtualGeometryDiagnostics.SoftwareRasterIds;
+                    if(swIds!=null&&swIds.Length==VirtualGeometryDiagnostics.SoftwareRasterWidth*VirtualGeometryDiagnostics.SoftwareRasterHeight){
+                        var swImage=new Texture2D(VirtualGeometryDiagnostics.SoftwareRasterWidth,VirtualGeometryDiagnostics.SoftwareRasterHeight,TextureFormat.RGBA32,false);
+                        var swPixels=new Color32[swIds.Length];
+                        for(int i=0;i<swIds.Length;i++){byte v=swIds[i]==0?(byte)0:(byte)(64+(swIds[i]*2654435761u>>24)%192);swPixels[i]=new Color32(v,v,v,255);}
+                        swImage.SetPixels32(swPixels);swImage.Apply(false);
+                        File.WriteAllBytes(directory+"/"+view.Name+"_swraster.png",swImage.EncodeToPNG());
+                        UnityEngine.Object.DestroyImmediate(swImage);
+                    }
                 }
                 var entry=new StringBuilder();
                 entry.Append("{\"view\":\"").Append(view.Name).Append("\",\"distance\":").Append(F(view.Distance,"0.00"))
                     .Append(",\"nonBackgroundPixels\":").Append(objectPixels).Append(",\"totalPixels\":").Append(counts.Total)
                     .Append(",\"frameMs\":").Append(Stats(frameMs)).Append(",\"cpuFrameMs\":").Append(Stats(cpuMs)).Append(",\"gpuFrameMs\":").Append(Stats(gpuMs))
-                    .Append(",\"vgHzbGpuMs\":").Append(Stats(hzbMs)).Append(",\"vgSelectGpuMs\":").Append(Stats(selectMs)).Append(",\"vgSelectResetGpuMs\":").Append(Stats(resetMs)).Append(",\"vgDrawGpuMs\":").Append(Stats(drawMs))
+                    .Append(",\"vgHzbGpuMs\":").Append(Stats(hzbMs)).Append(",\"vgSelectGpuMs\":").Append(Stats(selectMs)).Append(",\"vgSelectResetGpuMs\":").Append(Stats(resetMs)).Append(",\"vgDrawGpuMs\":").Append(Stats(drawMs)).Append(",\"vgSoftRasterGpuMs\":").Append(Stats(swMs))
                     .Append(",\"vgHzb2GpuMs\":").Append(Stats(hzb2Ms)).Append(",\"vgSelect2GpuMs\":").Append(Stats(select2Ms)).Append(",\"vgDraw2GpuMs\":").Append(Stats(draw2Ms));
                 for(int i=0;i<CpuMarkers.Length;i++){entry.Append(",\"cpu:").Append(CpuMarkers[i]).Append("\":").Append(Stats(cpuMarkerMs[i]));}
                 if(renderer!=null){

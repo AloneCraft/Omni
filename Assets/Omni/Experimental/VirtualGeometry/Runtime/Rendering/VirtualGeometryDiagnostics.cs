@@ -3,7 +3,7 @@ using UnityEngine.Rendering;
 namespace VirtualizedGeometry{
     /// <summary>明示的に有効化した直前frameのmarker値。未取得のGPU時間はNaNとする。</summary>
     public static class VirtualGeometryDiagnostics{
-        private static ProfilingSampler hzb,select,selectReset,draw,hzbDeferred,selectDeferred,drawDeferred;private static bool enabled;
+        private static ProfilingSampler hzb,select,selectReset,draw,hzbDeferred,selectDeferred,drawDeferred,softwareRaster;private static bool enabled;
         internal static ProfilingSampler Hzb=>hzb??=Create("VG HZB");
         internal static ProfilingSampler Select=>select??=Create("VG Select");
         internal static ProfilingSampler SelectReset=>selectReset??=Create("VG Select Reset");
@@ -12,6 +12,7 @@ namespace VirtualizedGeometry{
         internal static ProfilingSampler HzbDeferred=>hzbDeferred??=Create("VG HZB (second)");
         internal static ProfilingSampler SelectDeferred=>selectDeferred??=Create("VG Select (second)");
         internal static ProfilingSampler DrawDeferred=>drawDeferred??=Create("VG Draw (second)");
+        internal static ProfilingSampler SoftwareRaster=>softwareRaster??=Create("VG SoftRaster");
         private static ProfilingSampler Create(string name){var sampler=new ProfilingSampler(name);sampler.enableRecording=enabled;return sampler;}
         /// <summary>直近のcameraで出した描画の項目数(供給元のdraw数の合計)。</summary>
         public static int LastDrawItems;
@@ -29,7 +30,7 @@ namespace VirtualizedGeometry{
         public static bool IndependentCut=true;
         /// <summary>試作: 独立な判定にもヒステリシス(group 自身の前フレームの状態で閾値を ±10%)を使う。変換器が親の誤差を子の 1.25 倍以上にした asset だけで整合する。</summary>
         public static bool IndependentHysteresis=true;
-        public static bool Enabled{get=>enabled;set{enabled=value;if(hzb!=null){hzb.enableRecording=value;}if(select!=null){select.enableRecording=value;}if(selectReset!=null){selectReset.enableRecording=value;}if(draw!=null){draw.enableRecording=value;}if(hzbDeferred!=null){hzbDeferred.enableRecording=value;}if(selectDeferred!=null){selectDeferred.enableRecording=value;}if(drawDeferred!=null){drawDeferred.enableRecording=value;}}}
+        public static bool Enabled{get=>enabled;set{enabled=value;if(hzb!=null){hzb.enableRecording=value;}if(select!=null){select.enableRecording=value;}if(selectReset!=null){selectReset.enableRecording=value;}if(draw!=null){draw.enableRecording=value;}if(hzbDeferred!=null){hzbDeferred.enableRecording=value;}if(selectDeferred!=null){selectDeferred.enableRecording=value;}if(drawDeferred!=null){drawDeferred.enableRecording=value;}if(softwareRaster!=null){softwareRaster.enableRecording=value;}}}
         /// <summary>HZB生成・cull・描画のpassごとのGPU時間(ms)。未取得はNaN。passが複数ある描画では直近の値。</summary>
         public static double HzbGpuMilliseconds=>PassGpu(hzb);
         public static double SelectGpuMilliseconds=>PassGpu(select);
@@ -39,6 +40,15 @@ namespace VirtualizedGeometry{
         public static double HzbDeferredGpuMilliseconds=>PassGpu(hzbDeferred);
         public static double SelectDeferredGpuMilliseconds=>PassGpu(selectDeferred);
         public static double DrawDeferredGpuMilliseconds=>PassGpu(drawDeferred);
+        // 試作(R7): 可視 index の小さい三角形を compute でソフトウェアラスタする pass。計測専用で、描画には使わない(既定は無効)。
+        public static bool SoftwareRasterEnabled;
+        public static double SoftwareRasterGpuMilliseconds=>PassGpu(softwareRaster);
+        /// <summary>直近の読み戻し: [0] ラスタした三角形(深度と番号の 2 pass の合計)、[1] 大きすぎて飛ばした三角形、[2] 番号を書いた画素の延べ数。</summary>
+        public static readonly uint[] SoftwareRasterStatistics=new uint[4];
+        /// <summary>true にすると、次の frame で番号 buffer を読み戻し、覆った画素の数を SoftwareRasterCoveredPixels に入れる。</summary>
+        public static bool SoftwareRasterCaptureRequested;
+        public static int SoftwareRasterCoveredPixels,SoftwareRasterWidth,SoftwareRasterHeight;
+        public static uint[] SoftwareRasterIds;
         private static double PassGpu(ProfilingSampler sampler){
             if(!enabled||sampler==null||sampler.gpuElapsedTime<=0){return double.NaN;}
             return sampler.gpuElapsedTime;
@@ -50,6 +60,6 @@ namespace VirtualizedGeometry{
             return total>0?total:double.NaN;
         }}
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        internal static void Reset(){enabled=false;hzb?.Dispose();select?.Dispose();selectReset?.Dispose();draw?.Dispose();hzbDeferred?.Dispose();selectDeferred?.Dispose();drawDeferred?.Dispose();hzb=null;select=null;selectReset=null;draw=null;hzbDeferred=null;selectDeferred=null;drawDeferred=null;}
+        internal static void Reset(){enabled=false;hzb?.Dispose();select?.Dispose();selectReset?.Dispose();draw?.Dispose();hzbDeferred?.Dispose();selectDeferred?.Dispose();drawDeferred?.Dispose();softwareRaster?.Dispose();softwareRaster=null;hzb=null;select=null;selectReset=null;draw=null;hzbDeferred=null;selectDeferred=null;drawDeferred=null;}
     }
 }

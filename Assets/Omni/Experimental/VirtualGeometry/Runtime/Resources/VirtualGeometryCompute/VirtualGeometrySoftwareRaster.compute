@@ -1,0 +1,165 @@
+#pragma kernel Clear
+#pragma kernel ComputeDispatch
+#pragma kernel RasterDepth
+#pragma kernel RasterIds
+#pragma target 5.0
+
+// 試作(R7): 選択の pass が詰めた可視 index の三角形を、compute で深度と三角形番号の buffer へソフトウェアラスタする。
+// 32 bit の atomic だけで足りるよう 2 pass(深度の最大を取る → 深度が一致した三角形の番号を書く)で、WebGPU にも置ける形にする。
+// 画面上の大きさが小さい三角形(bbox が _SwMaximumBox 画素以内)だけを扱い、大きい三角形は数えて飛ばす(本来はハードウェアラスタに回す)。
+// 対象: 標準の(Radial でない)camera の、圧縮した頂点を使うビルド済み mesh。material の評価はしない(visibility buffer の resolve は未実装)。
+
+struct VGSwInstance
+{
+    float4x4 ObjectToWorld;
+    float4x4 ViewProjection;
+    float4 Planes[6];
+    float3 CameraPosition;
+    float MaximumScale;
+    float NearPlane;
+    float TargetErrorPixels;
+    float Hysteresis;
+    uint Flags;
+    uint VertexBase;
+    uint BoundsBase;
+    uint Reserved0;
+    uint Reserved1;
+};
+
+struct VGSwVertex
+{
+    uint positionLow;
+    uint positionHigh;
+    uint normal;
+    uint uvX;
+    uint uvY;
+};
+
+StructuredBuffer<VGSwInstance> _SwInstances;
+StructuredBuffer<VGSwVertex> _SwVertices;
+StructuredBuffer<uint> _SwIndices;
+ByteAddressBuffer _SwArguments;
+RWStructuredBuffer<uint> _SwDepth;
+RWStructuredBuffer<uint> _SwIds;
+RWStructuredBuffer<uint> _SwStatistics;
+RWByteAddressBuffer _SwDispatch;
+float4 _SwPositionMin;
+float4 _SwPositionExtent;
+float4 _SwScreenSize;
+uint _SwRowCount;
+uint _SwMaterialCount;
+uint _SwReversedZ;
+uint _SwMaximumBox;
+uint _SwPixelCount;
+uint _SwTrianglesPerGroup;
+uint _SwDispatchOffset;
+
+[numthreads(64,1,1)]
+void Clear(uint3 id:SV_DispatchThreadID)
+{
+    uint index=id.x+id.y*(65535u*64u);
+    if(index < _SwPixelCount)
+    {
+        _SwDepth[index]=0u;
+        _SwIds[index]=0u;
+    }
+    if(index < 4) { _SwStatistics[index]=0u; }
+}
+
+// 行(段 0 と 1 の 2*_SwRowCount 行)のうち最大の三角形数から、dispatch の大きさ(x = 行、y = 三角形の塊)を書く。
+[numthreads(1,1,1)]
+void ComputeDispatch(uint3 id:SV_DispatchThreadID)
+{
+    uint maximum=0;
+    for(uint row=0;row<_SwRowCount*2u;row++)
+    {
+        maximum=max(maximum,_SwArguments.Load(row*16)/3u);
+    }
+    uint chunks=max(1u,(maximum+_SwTrianglesPerGroup-1u)/_SwTrianglesPerGroup);
+    _SwDispatch.Store3(_SwDispatchOffset,uint3(_SwRowCount*2u,chunks,1u));
+}
+
+float3 DecodePosition(VGSwVertex v)
+{
+    const uint mask=(1u<<21)-1u;
+    uint x=v.positionLow & mask;
+    uint y=((v.positionLow>>21)|(v.positionHigh<<11)) & mask;
+    uint z=(v.positionHigh>>10) & mask;
+    return _SwPositionMin.xyz+_SwPositionExtent.xyz*(float3(x,y,z)/2097151.0);
+}
+
+// 三角形(行 row の i 番目)の画面上の頂点と深度。画面の外・近平面の後ろ・向きが裏の三角形は false。
+bool Setup(uint row,uint triIndex,out float3 p0,out float3 p1,out float3 p2,out uint triangleId)
+{
+    p0=p1=p2=0;triangleId=0;
+    uint count=_SwArguments.Load(row*16);
+    if(triIndex*3u+2u >= count) { return false; }
+    uint start=_SwArguments.Load(row*16+8);
+    uint baseIndex=start+triIndex*3u;
+    uint rowInPhase=row % _SwRowCount;
+    uint slot=rowInPhase/_SwMaterialCount;
+    VGSwInstance instance=_SwInstances[slot];
+    float3 world0=mul(instance.ObjectToWorld,float4(DecodePosition(_SwVertices[_SwIndices[baseIndex]]),1)).xyz;
+    float3 world1=mul(instance.ObjectToWorld,float4(DecodePosition(_SwVertices[_SwIndices[baseIndex+1u]]),1)).xyz;
+    float3 world2=mul(instance.ObjectToWorld,float4(DecodePosition(_SwVertices[_SwIndices[baseIndex+2u]]),1)).xyz;
+    float4 c0=mul(instance.ViewProjection,float4(world0,1));
+    float4 c1=mul(instance.ViewProjection,float4(world1,1));
+    float4 c2=mul(instance.ViewProjection,float4(world2,1));
+    if(c0.w <= 1e-6 || c1.w <= 1e-6 || c2.w <= 1e-6) { return false; }
+    float3 n0=c0.xyz/c0.w;float3 n1=c1.xyz/c1.w;float3 n2=c2.xyz/c2.w;
+    p0=float3((n0.xy*0.5+0.5)*_SwScreenSize.xy,n0.z);
+    p1=float3((n1.xy*0.5+0.5)*_SwScreenSize.xy,n1.z);
+    p2=float3((n2.xy*0.5+0.5)*_SwScreenSize.xy,n2.z);
+    triangleId=baseIndex/3u+1u;
+    return true;
+}
+
+float EdgeFunction(float2 a,float2 b,float2 p)
+{
+    return (b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x);
+}
+
+// 三角形の覆う画素ごとに f(画素の番号、深度)を呼ぶ代わりに、2 つの kernel で同じ走査を使う(マクロで書き分ける)。
+#define VG_SW_SCAN(BODY) \
+    uint row=groupId.x; \
+    uint triIndex=groupId.y*_SwTrianglesPerGroup+lane; \
+    float3 p0,p1,p2;uint triangleId; \
+    if(row >= _SwRowCount*2u || !Setup(row,triIndex,p0,p1,p2,triangleId)) { return; } \
+    float2 low=min(p0.xy,min(p1.xy,p2.xy));float2 high=max(p0.xy,max(p1.xy,p2.xy)); \
+    int2 pixelLow=max(int2(floor(low)),int2(0,0)); \
+    int2 pixelHigh=min(int2(ceil(high)),int2(_SwScreenSize.xy)-1); \
+    if(pixelHigh.x < pixelLow.x || pixelHigh.y < pixelLow.y) { return; } \
+    int2 box=pixelHigh-pixelLow+1; \
+    if((uint)(box.x*box.y) > _SwMaximumBox*_SwMaximumBox) { InterlockedAdd(_SwStatistics[1],1);return; } \
+    float area=EdgeFunction(p0.xy,p1.xy,p2.xy); \
+    if(abs(area) < 1e-12) { return; } \
+    InterlockedAdd(_SwStatistics[0],1); \
+    for(int y=pixelLow.y;y<=pixelHigh.y;y++) \
+    { \
+        for(int x=pixelLow.x;x<=pixelHigh.x;x++) \
+        { \
+            float2 p=float2(x+0.5,y+0.5); \
+            float w0=EdgeFunction(p1.xy,p2.xy,p)/area; \
+            float w1=EdgeFunction(p2.xy,p0.xy,p)/area; \
+            float w2=1.0-w0-w1; \
+            if(w0 < 0.0 || w1 < 0.0 || w2 < 0.0) { continue; } \
+            float depth=w0*p0.z+w1*p1.z+w2*p2.z; \
+            uint pixel=uint(y)*uint(_SwScreenSize.x)+uint(x); \
+            uint key=asuint(_SwReversedZ != 0 ? depth : 1.0-depth); \
+            BODY \
+        } \
+    }
+
+// 深度の最大(reversed-Z なら手前)を取る。深度は正なので、float の bit を uint として比べて大小が保たれる。
+[numthreads(64,1,1)]
+void RasterDepth(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
+{
+    VG_SW_SCAN(InterlockedMax(_SwDepth[pixel],key);)
+}
+
+// 深度が一致した三角形の番号を書く(同じ深度の三角形は競合するが、どれが残っても深度は同じ)。
+[numthreads(64,1,1)]
+void RasterIds(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
+{
+    VG_SW_SCAN(if(_SwDepth[pixel]==key){_SwIds[pixel]=triangleId;InterlockedAdd(_SwStatistics[2],1);})
+}

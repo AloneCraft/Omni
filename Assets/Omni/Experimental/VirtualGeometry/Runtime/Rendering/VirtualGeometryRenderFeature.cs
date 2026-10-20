@@ -484,6 +484,7 @@ namespace VirtualizedGeometry{
                     this.EmitDrawPasses(graph,resources,this.deferredDrawItems,this.deferredDrawCount,depthTarget,normalsTarget,normals,"Virtual Geometry Draw (visible after HZB)",VirtualGeometryDiagnostics.DrawDeferred);
                     drewVirtual=true;
                 }
+                this.EmitSoftwareRaster(graph);
                 for(int start=0;start<this.feedbackCount;start+=PassBatchSize){
                     int end=Mathf.Min(this.feedbackCount,start+PassBatchSize);
                     using(IUnsafeRenderGraphBuilder builder=graph.AddUnsafePass<FeedbackBatch>("Virtual Geometry Async Page Requests",out FeedbackBatch batch)){

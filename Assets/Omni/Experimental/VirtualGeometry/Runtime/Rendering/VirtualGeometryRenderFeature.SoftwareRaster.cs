@@ -1,0 +1,143 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
+using UnityEngine.Rendering.Universal;
+
+namespace VirtualizedGeometry{
+    // 試作(R7): 階層選択が詰めた可視 index の三角形のうち、画面上で小さいものを compute でソフトウェアラスタし、ハードウェアの描画と GPU 時間を比べる。
+    // 計測専用(VirtualGeometryDiagnostics.SoftwareRasterEnabled が true のときだけ、不透明の段の最後に出る)。画面には何も書かず、material も評価しない。
+    // 対象は圧縮した頂点を持つビルド済み mesh で、32 bit の atomic だけを使う(WebGPU にも置ける形。64 bit atomic は使わない)。
+    public sealed partial class VirtualGeometryRenderFeature{
+        private static class SoftwareRasterResources{
+            public static ComputeShader Compute;
+            public static int ClearKernel,DispatchKernel,DepthKernel,IdsKernel;
+            public static GraphicsBuffer Depth,Ids,Statistics,Dispatch;
+            public static int PixelCount;
+            public const int MaximumItems=16;
+            public const uint TrianglesPerGroup=64;
+            public static readonly int SwInstances=PropertyId("_SwInstances"),SwVertices=PropertyId("_SwVertices"),SwIndices=PropertyId("_SwIndices"),SwArguments=PropertyId("_SwArguments");
+            public static readonly int SwDepth=PropertyId("_SwDepth"),SwIds=PropertyId("_SwIds"),SwStatistics=PropertyId("_SwStatistics"),SwDispatch=PropertyId("_SwDispatch");
+            public static readonly int PositionMin=PropertyId("_SwPositionMin"),PositionExtent=PropertyId("_SwPositionExtent"),ScreenSize=PropertyId("_SwScreenSize");
+            public static readonly int RowCount=PropertyId("_SwRowCount"),MaterialCount=PropertyId("_SwMaterialCount"),ReversedZ=PropertyId("_SwReversedZ");
+            public static readonly int MaximumBox=PropertyId("_SwMaximumBox"),PixelCountId=PropertyId("_SwPixelCount"),TrianglesPerGroupId=PropertyId("_SwTrianglesPerGroup"),DispatchOffset=PropertyId("_SwDispatchOffset");
+            private static int PropertyId(string name){return UnityEngine.Shader.PropertyToID(name);}
+
+            public static bool Ensure(int width,int height){
+                if(Compute==null){
+                    Compute=Resources.Load<ComputeShader>("VirtualGeometryCompute/VirtualGeometrySoftwareRaster");
+                    if(Compute==null){return false;}
+                    ClearKernel=Compute.FindKernel("Clear");DispatchKernel=Compute.FindKernel("ComputeDispatch");DepthKernel=Compute.FindKernel("RasterDepth");IdsKernel=Compute.FindKernel("RasterIds");
+                }
+                int pixels=Mathf.Max(1,width*height);
+                if(Depth==null||PixelCount!=pixels){
+                    Depth?.Dispose();Ids?.Dispose();
+                    Depth=new GraphicsBuffer(GraphicsBuffer.Target.Structured,pixels,sizeof(uint));
+                    Ids=new GraphicsBuffer(GraphicsBuffer.Target.Structured,pixels,sizeof(uint));
+                    PixelCount=pixels;
+                }
+                if(Statistics==null){
+                    Statistics=new GraphicsBuffer(GraphicsBuffer.Target.Structured,4,sizeof(uint));
+                    Dispatch=new GraphicsBuffer(GraphicsBuffer.Target.Raw|GraphicsBuffer.Target.IndirectArguments,MaximumItems*4,sizeof(uint));
+                }
+                return true;
+            }
+
+            [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+            private static void ResetStatics(){Compute=null;Depth=null;Ids=null;Statistics=null;Dispatch=null;PixelCount=0;}
+        }
+
+        private sealed partial class DrawPass{
+            private sealed class SoftwareRasterPassData{
+                public List<BatchPassData> Items;public int Start,End;
+                public Vector4 ScreenSize;public int ReversedZ;public bool Capture;
+            }
+
+            // 不透明の描画の後に、階層選択を使うビルド済み mesh の項目 [0,batchCount) をソフトウェアラスタする。計測が無効・非対応のときは何も出さない。
+            private void EmitSoftwareRaster(RenderGraph graph){
+                if(!VirtualGeometryDiagnostics.SoftwareRasterEnabled||this.prepassStage||this.shadowStage||this.batchCount==0){return;}
+                int count=Mathf.Min(this.batchCount,SoftwareRasterResources.MaximumItems);
+                BatchPassData first=this.batchItems[0];
+                int width=Mathf.Max(1,Mathf.RoundToInt(first.ScreenSize.x)),height=Mathf.Max(1,Mathf.RoundToInt(first.ScreenSize.y));
+                if(!SoftwareRasterResources.Ensure(width,height)){return;}
+                using(IUnsafeRenderGraphBuilder builder=graph.AddUnsafePass<SoftwareRasterPassData>("Virtual Geometry Software Raster",out SoftwareRasterPassData data,VirtualGeometryDiagnostics.SoftwareRaster)){
+                    data.Items=this.batchItems;data.Start=0;data.End=count;data.ScreenSize=first.ScreenSize;data.ReversedZ=first.ReversedZ;
+                    data.Capture=VirtualGeometryDiagnostics.SoftwareRasterCaptureRequested;VirtualGeometryDiagnostics.SoftwareRasterCaptureRequested=false;
+                    for(int i=0;i<count;i++){
+                        BatchPassData item=this.batchItems[i];
+                        builder.UseBuffer(item.InstanceBuffer,AccessFlags.Read);builder.UseBuffer(item.VisibleIndices,AccessFlags.Read);builder.UseBuffer(item.Arguments,AccessFlags.Read);
+                    }
+                    builder.AllowPassCulling(false);
+                    builder.SetRenderFunc(static(SoftwareRasterPassData input,UnsafeGraphContext context)=>ExecuteSoftwareRaster(input,context));
+                }
+            }
+
+            private static void ExecuteSoftwareRaster(SoftwareRasterPassData input,UnsafeGraphContext context){
+                ComputeShader shader=SoftwareRasterResources.Compute;UnsafeCommandBuffer cmd=context.cmd;
+                int width=Mathf.RoundToInt(input.ScreenSize.x),height=Mathf.RoundToInt(input.ScreenSize.y);
+                int pixels=SoftwareRasterResources.PixelCount;
+                // 覆う画素のバッファの大きさが screen と食い違う frame は何もしない(次の frame で作り直される)。
+                if(width*height!=pixels){return;}
+                cmd.SetComputeVectorParam(shader,SoftwareRasterResources.ScreenSize,input.ScreenSize);
+                cmd.SetComputeIntParam(shader,SoftwareRasterResources.ReversedZ,input.ReversedZ);
+                cmd.SetComputeIntParam(shader,SoftwareRasterResources.MaximumBox,16);
+                cmd.SetComputeIntParam(shader,SoftwareRasterResources.PixelCountId,pixels);
+                cmd.SetComputeIntParam(shader,SoftwareRasterResources.TrianglesPerGroupId,(int)SoftwareRasterResources.TrianglesPerGroup);
+                cmd.SetComputeBufferParam(shader,SoftwareRasterResources.ClearKernel,SoftwareRasterResources.SwDepth,SoftwareRasterResources.Depth);
+                cmd.SetComputeBufferParam(shader,SoftwareRasterResources.ClearKernel,SoftwareRasterResources.SwIds,SoftwareRasterResources.Ids);
+                cmd.SetComputeBufferParam(shader,SoftwareRasterResources.ClearKernel,SoftwareRasterResources.SwStatistics,SoftwareRasterResources.Statistics);
+                int groups=(pixels+63)/64;
+                cmd.DispatchCompute(shader,SoftwareRasterResources.ClearKernel,Mathf.Min(groups,65535),(groups+65534)/65535,1);
+                // 項目ごとの dispatch の大きさを、引数の行の三角形数の最大から決める。
+                for(int i=input.Start;i<input.End;i++){
+                    BatchPassData item=input.Items[i];
+                    if(!item.Page.VerticesCompressed){continue;}
+                    BindItem(shader,cmd,SoftwareRasterResources.DispatchKernel,item);
+                    cmd.SetComputeIntParam(shader,SoftwareRasterResources.DispatchOffset,i*16);
+                    cmd.DispatchCompute(shader,SoftwareRasterResources.DispatchKernel,1,1,1);
+                }
+                // 深度の最大 → 深度が一致した三角形の番号。深度を全項目で取り終えてから番号を書く。
+                for(int kernelIndex=0;kernelIndex<2;kernelIndex++){
+                    int kernel=kernelIndex==0?SoftwareRasterResources.DepthKernel:SoftwareRasterResources.IdsKernel;
+                    for(int i=input.Start;i<input.End;i++){
+                        BatchPassData item=input.Items[i];
+                        if(!item.Page.VerticesCompressed){continue;}
+                        BindItem(shader,cmd,kernel,item);
+                        cmd.DispatchCompute(shader,kernel,SoftwareRasterResources.Dispatch,(uint)(i*16));
+                    }
+                }
+                cmd.RequestAsyncReadback(SoftwareRasterResources.Statistics,request=>{
+                    if(request.hasError){return;}
+                    var data=request.GetData<uint>();
+                    for(int i=0;i<4&&i<data.Length;i++){VirtualGeometryDiagnostics.SoftwareRasterStatistics[i]=data[i];}
+                });
+                if(input.Capture){
+                    cmd.RequestAsyncReadback(SoftwareRasterResources.Ids,request=>{
+                        if(request.hasError){return;}
+                        var data=request.GetData<uint>();
+                        var copy=new uint[data.Length];data.CopyTo(copy);
+                        int covered=0;for(int i=0;i<copy.Length;i++){if(copy[i]!=0){covered++;}}
+                        VirtualGeometryDiagnostics.SoftwareRasterIds=copy;VirtualGeometryDiagnostics.SoftwareRasterCoveredPixels=covered;
+                        VirtualGeometryDiagnostics.SoftwareRasterWidth=width;VirtualGeometryDiagnostics.SoftwareRasterHeight=height;
+                    });
+                }
+            }
+
+            private static void BindItem(ComputeShader shader,UnsafeCommandBuffer cmd,int kernel,BatchPassData item){
+                VirtualGeometryGpuPage page=item.Page;
+                cmd.SetComputeBufferParam(shader,kernel,SoftwareRasterResources.SwInstances,(GraphicsBuffer)item.InstanceBuffer);
+                cmd.SetComputeBufferParam(shader,kernel,SoftwareRasterResources.SwVertices,page.VertexBuffer);
+                cmd.SetComputeBufferParam(shader,kernel,SoftwareRasterResources.SwIndices,(GraphicsBuffer)item.VisibleIndices);
+                cmd.SetComputeBufferParam(shader,kernel,SoftwareRasterResources.SwArguments,(GraphicsBuffer)item.Arguments);
+                cmd.SetComputeBufferParam(shader,kernel,SoftwareRasterResources.SwDepth,SoftwareRasterResources.Depth);
+                cmd.SetComputeBufferParam(shader,kernel,SoftwareRasterResources.SwIds,SoftwareRasterResources.Ids);
+                cmd.SetComputeBufferParam(shader,kernel,SoftwareRasterResources.SwStatistics,SoftwareRasterResources.Statistics);
+                cmd.SetComputeBufferParam(shader,kernel,SoftwareRasterResources.SwDispatch,SoftwareRasterResources.Dispatch);
+                cmd.SetComputeVectorParam(shader,SoftwareRasterResources.PositionMin,page.VertexMinimum);
+                cmd.SetComputeVectorParam(shader,SoftwareRasterResources.PositionExtent,page.VertexExtent);
+                cmd.SetComputeIntParam(shader,SoftwareRasterResources.RowCount,item.RowCount);
+                cmd.SetComputeIntParam(shader,SoftwareRasterResources.MaterialCount,item.MaterialCount);
+            }
+        }
+    }
+}
