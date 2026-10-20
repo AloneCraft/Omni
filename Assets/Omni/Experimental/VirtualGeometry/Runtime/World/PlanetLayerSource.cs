@@ -9,7 +9,7 @@ using LogicalVector3=Omni.Logical.Vector3;
 namespace VirtualGeometry.World{
     /// <summary>
     /// 惑星の Layer(地形、海など)を、cube-sphere の Cell の実行時生成 cluster で描く共通部分。惑星の中心はこの GameObject の原点。
-    /// Cell の選択は <see cref="PlanetCellSelector"/>、頂点の生成は派生クラスの compute(<see cref="GeneratorResource"/>)が行う。
+    /// Cell の選択は <see cref="PlanetCellSelector"/>、頂点の生成(<see cref="VirtualGeometryClusterSource.RecordGeneration"/>)は派生クラスが CPU で行う。
     /// Cell と pool の slot の対応を持ち、pool が足りないときは使っていない Cell を下(葉)から退避する。
     /// 頂点は Cell の原点(Cell の中心の方向の地表の高さの点、惑星のローカル座標。<see cref="PlanetCellFrame.Origin"/>)からの相対位置で持ち、Cell ごとに draw する。
     /// 惑星を置く空間は <see cref="IPlanetPlacement"/> が決める(OnEnable の時に同じ GameObject にある実装。無い、または無効なら Unity の world 空間)。
@@ -29,8 +29,6 @@ namespace VirtualGeometry.World{
         [SerializeField] private bool horizonCulling=true;
 
         private PlanetCellSelector selector;
-        private ComputeShader generator;
-        private int kernel=-1;
         private readonly Dictionary<PlanetCellKey,int> slotByKey=new Dictionary<PlanetCellKey,int>();
         private PlanetCellKey[] keyBySlot;
         private bool[] used;
@@ -75,8 +73,6 @@ namespace VirtualGeometry.World{
             localBounds=new Bounds(Vector3.zero,new Vector3(size,size,size));
             return size>0f&&!float.IsNaN(size)&&!float.IsInfinity(size);
         }
-        /// <summary>頂点を生成する compute の Resources のパス(kernel 名は Generate)。</summary>
-        protected abstract string GeneratorResource{get;}
 
         public float TargetPixels{get=>this.targetPixels;set{this.targetPixels=value;if(this.selector!=null){this.selector.TargetPixels=value;}}}
         public int MaximumLevel=>this.maximumLevel;
@@ -365,13 +361,6 @@ namespace VirtualGeometry.World{
             return this.slotVersion[slot];
         }
 
-        /// <summary>
-        /// slot の頂点を生成する dispatch の直後(同じ command buffer)に呼ぶ。生成した頂点を使う後処理(縮約など)を記録する。
-        /// shader は生成の compute で、_Slot などの値は slot のものが設定済み。既定では何もしない。
-        /// </summary>
-        protected virtual void RecordAfterCellGeneration(CommandBuffer commands,ComputeShader shader,GraphicsBuffer poolVertices,int slot){
-        }
-
         /// <summary>検証用。生成済みの Cell の頂点(Cell の原点からの相対位置)と、Cell の中心の値を返す。</summary>
         public bool TryReadbackCellForDiagnostics(in PlanetCellKey key,out VirtualGeometryPackedVertex[] vertices,out PlanetCellFrame frame){
             vertices=null;frame=default;
@@ -485,45 +474,6 @@ namespace VirtualGeometry.World{
                 if(this.slotByKey.ContainsKey(key.Child(child))){return true;}
             }
             return false;
-        }
-
-        /// <summary>生成の全 slot に共通の値を設定する(PlanetCell.hlsl の値は設定済み)。</summary>
-        protected abstract void BindGeneration(CommandBuffer commands,ComputeShader shader,int kernel);
-
-        /// <summary>Cell ごとの値を設定する(PlanetCell.hlsl の Cell ごとの値は設定済み)。</summary>
-        protected abstract void BindCell(CommandBuffer commands,ComputeShader shader,int slot,in PlanetCellFrame frame);
-
-        protected override void RecordGeneration(CommandBuffer commands,GraphicsBuffer poolVertices,IReadOnlyList<int> slots){
-            if(this.generator==null){
-                this.generator=Resources.Load<ComputeShader>(this.GeneratorResource);
-                if(this.generator==null){throw new InvalidOperationException(this.GeneratorResource+".compute が見つかりません。");}
-                this.kernel=this.generator.FindKernel("Generate");
-            }
-            VirtualGeometryGridLayout layout=this.Layout;
-            ComputeShader shader=this.generator;
-            commands.SetComputeIntParam(shader,"_CellQuads",layout.CellQuads);
-            commands.SetComputeIntParam(shader,"_SlotVertexCount",layout.SlotVertexCount);
-            commands.SetComputeIntParam(shader,"_GridVertexCount",layout.GridVertexCount);
-            commands.SetComputeFloatParam(shader,"_Radius",this.Radius);
-            commands.SetComputeBufferParam(shader,this.kernel,"_Vertices",poolVertices);
-            this.BindGeneration(commands,shader,this.kernel);
-            for(int i=0;i<slots.Count;i++){
-                int slot=slots[i];
-                PlanetCellKey key=this.keyBySlot[slot];
-                PlanetCellFrame frame=this.cellFrames[slot];
-                PlanetCellSelector.FaceRange(in key,out float s0,out float t0,out float size);
-                commands.SetComputeIntParam(shader,"_Slot",slot);
-                commands.SetComputeIntParam(shader,"_Face",key.Face);
-                commands.SetComputeFloatParam(shader,"_QuadAngle",Mathf.PI*0.5f*MathF.Pow(2f,-key.Level)/layout.CellQuads);
-                commands.SetComputeVectorParam(shader,"_CenterTangent",frame.ApproximateTangent);
-                commands.SetComputeFloatParam(shader,"_HeightShift",frame.HeightShift);
-                commands.SetComputeVectorParam(shader,"_FaceRange",new Vector4(s0,t0,size,0));
-                commands.SetComputeFloatParam(shader,"_SkirtDepth",this.selector.SkirtDepth(key.Level));
-                commands.SetComputeFloatParam(shader,"_QuadLength",this.selector.QuadArc(key.Level));
-                this.BindCell(commands,shader,slot,in frame);
-                commands.DispatchCompute(shader,this.kernel,(layout.SlotVertexCount+63)/64,1,1);
-                this.RecordAfterCellGeneration(commands,shader,poolVertices,slot);
-            }
         }
     }
 }

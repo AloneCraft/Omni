@@ -6,7 +6,7 @@ using VirtualizedGeometry;
 
 namespace VirtualGeometry.Omni.Tests{
     /// <summary>
-    /// 平面の Cell の頂点(<see cref="PlanarCellMeshBuilder"/>)の契約。高さ 0 の平面は、旧 GPU 生成(PlaneTerrainGenerate.compute)と同じ式の値になる:
+    /// 平面の Cell の頂点(<see cref="PlanarCellMeshBuilder"/>)の契約。高さ 0 の平面は、従来の GPU 生成(CPU 生成へ置き換え済み)と同じ式の値になる:
     /// 位置 ((i−N/2)·q, 0, (j−N/2)·q)、法線 +Y(符号付きの 0 を含めて bit 単位)、skirt は y を下げるだけ、UV は faceRange.xy + (i, j)·(faceRange.z/N)。
     /// </summary>
     public sealed class PlanarCellMeshBuilderTests{

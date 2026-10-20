@@ -28,7 +28,6 @@ namespace VirtualGeometry.World{
         /// <summary>球の半径の代わりに、平面の一辺の半分を返す(選択は <see cref="CreateSelector"/> で平面にする)。</summary>
         public override float Radius=>this.extent*0.5f;
         protected override float SelectionAmplitude=>this.heightField==null?0f:Mathf.Max(0f,this.heightField.MaximumAbsoluteHeightMeters);
-        protected override string GeneratorResource=>null;
 
         /// <summary>高さの供給元(実行時の設定。無ければ高さ 0)。</summary>
         public IPlanarHeightField HeightField=>this.heightField;
@@ -94,12 +93,6 @@ namespace VirtualGeometry.World{
 
         // bounds は CPU が設定したので、GPU からの読み戻しをしない。
         protected override void OnSlotsGenerated(IReadOnlyList<int> slots){
-        }
-
-        protected override void BindGeneration(CommandBuffer commands,ComputeShader shader,int kernel){
-        }
-
-        protected override void BindCell(CommandBuffer commands,ComputeShader shader,int slot,in PlanetCellFrame frame){
         }
     }
 }

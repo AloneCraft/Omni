@@ -52,7 +52,6 @@ namespace VirtualGeometry.World{
             if(double.IsNaN(maximum)||maximum<0){maximum=0;}
             return (float)Math.Min(maximum,this.radius*0.5);
         }}
-        protected override string GeneratorResource=>null;
         public IPlanetHeightProvider Heights=>this.heights;
         /// <summary>1 frame に Cell の頂点を CPU で作る時間の上限(ミリ秒)。少なくとも 1 Cell は作る。</summary>
         public float BuildMillisecondsPerFrame{get=>this.buildMillisecondsPerFrame;set=>this.buildMillisecondsPerFrame=Mathf.Max(0.1f,value);}
@@ -305,12 +304,6 @@ namespace VirtualGeometry.World{
 
         // bounds は CPU が設定したので、GPU からの読み戻しをしない。
         protected override void OnSlotsGenerated(IReadOnlyList<int> slots){
-        }
-
-        protected override void BindGeneration(CommandBuffer commands,ComputeShader shader,int kernel){
-        }
-
-        protected override void BindCell(CommandBuffer commands,ComputeShader shader,int slot,in PlanetCellFrame frame){
         }
 
         /// <summary>

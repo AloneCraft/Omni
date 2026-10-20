@@ -12,7 +12,7 @@ namespace VirtualGeometry.World{
     }
 
     /// <summary>
-    /// 平面の Cell 1 つ分の頂点(<see cref="VirtualGeometryGridLayout"/> の配置)を CPU で作る。高さ 0 の平面(field が null)は、旧 GPU 生成(PlaneTerrainGenerate.compute)と bit 単位で同じ。
+    /// 平面の Cell 1 つ分の頂点(<see cref="VirtualGeometryGridLayout"/> の配置)を CPU で作る。高さ 0 の平面(field が null)は、従来の GPU 生成(CPU 生成へ置き換え済み)と bit 単位で同じ。
     /// 位置は Cell の原点(平面上の Cell の中心)からの相対位置 ((i−N/2)·q, h, (j−N/2)·q)。q は 1 quad の長さ。
     /// 法線は格子の外の 1 周を含めた中心差分 normalize(cross(dv, du))(球の <see cref="PlanetCellMeshBuilder"/> と同じ式)で、高さ 0 では常に +Y。
     /// </summary>
