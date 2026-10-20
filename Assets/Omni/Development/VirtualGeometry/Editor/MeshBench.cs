@@ -53,6 +53,10 @@ namespace VirtualGeometry.Omni.Editor{
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-pool[0-9]+$",string.Empty);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-fan[0-9]+$",string.Empty);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-rep[0-9]+$",string.Empty);
+            rest=System.Text.RegularExpressions.Regex.Replace(rest,"-px[0-9]+$",string.Empty);
+            rest=System.Text.RegularExpressions.Regex.Replace(rest,"-swbox[0-9]+$",string.Empty);
+            if(rest.EndsWith("-swclear",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-swclear".Length);}
+            if(rest.EndsWith("-swcluster",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-swcluster".Length);}
             if(rest.EndsWith("-copyall",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-copyall".Length);}
             if(rest.EndsWith("-unlit",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-unlit".Length);}
             if(rest.EndsWith("-hzblegacy",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-hzblegacy".Length);}
@@ -299,13 +303,21 @@ namespace VirtualGeometry.Omni.Editor{
                 // "-hzblegacy": HZB を従来の 1 段ずつの縮小で作る(4 段まとめる新方式との比較用)。
                 // "-copyall": 可視 index のコピーを、全 cluster ぶんの group を起動する従来方式で行う(一覧 + indirect の新方式との比較用)。
                 // "-rep<k>": 計測専用。kernel k(1 = RefineGroups、2 = CopyIndices、3 = ScanRows)を 10 回続けて dispatch し、増えた時間から k の時間を求める。
+                // "-px<N>": LOD の許容誤差を N/10 画素にする(既定は 2 画素。-px10 = 1 画素、-px5 = 0.5 画素)。Nanite が前提にする、1 画素以下の三角形が大量にある条件を作る。
+                // "-swbox<N>": ソフトウェアラスタが受け持つ三角形の大きさの上限(画素。既定 32)。
+                var boxMatch=System.Text.RegularExpressions.Regex.Match(name,"-swbox([0-9]+)");
+                VirtualGeometryDiagnostics.SoftwareRasterMaximumBox=boxMatch.Success?int.Parse(boxMatch.Groups[1].Value):32;
+                var pxMatch=System.Text.RegularExpressions.Regex.Match(name,"-px([0-9]+)");
+                if(pxMatch.Success&&renderer!=null){renderer.SetLodSettings(int.Parse(pxMatch.Groups[1].Value)/10f,0.1f);}
                 var repMatch=System.Text.RegularExpressions.Regex.Match(name,"-rep([0-9]+)");
                 VirtualGeometryDiagnostics.RepeatKernel=repMatch.Success?int.Parse(repMatch.Groups[1].Value):0;VirtualGeometryDiagnostics.RepeatCount=repMatch.Success?10:1;
                 VirtualGeometryDiagnostics.CopyAllClusters=name.Contains("-copyall");
                 VirtualGeometryDiagnostics.HzbLegacy=name.Contains("-hzblegacy");
                 // "-hzblegacy": HZB を従来の 1 段ずつの縮小で作る(4 段まとめる新方式との比較用)。
                 VirtualGeometryDiagnostics.HzbLegacy=name.Contains("-hzblegacy");
-                VirtualGeometryDiagnostics.SoftwareRasterEnabled=name.Contains("-swraster")||name.Contains("-swresolve");
+                // "-swcluster": Nanite 方式(cluster 単位の group + 64 bit atomic)のソフトウェアラスタ。"-swclear": 画素の消去だけ(消去の時間を引くため)。
+                VirtualGeometryDiagnostics.SoftwareRasterClusterMode=name.Contains("-swclear")?2:name.Contains("-swcluster")?1:0;
+                VirtualGeometryDiagnostics.SoftwareRasterEnabled=name.Contains("-swraster")||name.Contains("-swresolve")||VirtualGeometryDiagnostics.SoftwareRasterClusterMode!=0;
                 // "-swresolve": ラスタに加えて visibility buffer の resolve(重心座標で法線を補間して陰影を付ける)も出し、その時間を測る(R6)。
                 VirtualGeometryDiagnostics.SoftwareRasterResolve=name.Contains("-swresolve");
                 // "-indep": group ごとに独立に細分化を判定する試作(ヒステリシスなし)。"-nohyst": 従来の方式のまま、ヒステリシスだけ 0 にする(出力が -indep と一致することの確認用)。

@@ -1,0 +1,41 @@
+# Nanite の技法と VG の対応(2026-10-21)
+
+UE 5.8 の Nanite のシェーダー(`Engine\Shaders\Private\Nanite\` と `Shaders\Private\HZB.usf`。読み取りのみ。コードは写さず、技法だけを参考にした)を読み、VG にある技法・取り入れた技法・試して採用しなかった技法を、計測つきで並べる。計測は特記なき限り、RTX 4060 Ti、DX12、Editor の Game View(1920×1080)、`-burn`(GPU の動作周波数を固定。`Assets/Omni/Development/VirtualGeometry/README.md`)、中央値。
+
+## 1. 取り入れた技法(計測で効果を確認し、既定で有効)
+
+| Nanite の技法 | VG での実装 | 効果 |
+|---|---|---|
+| HZB の構築を複数段まとめにする(`HZB.usf`: 1 group が 16x16 を受け持ち、groupshared で 3〜4 段を 1 dispatch で作る) | `VirtualGeometryHzb.compute` の `BuildMips`(storage texture は 4 つまで。WebGPU の上限) | 2 パス目の HZB 構築 far 0.072 → 0.042 ms(dispatch 11 回 → 4 回)。遮蔽の統計は従来方式(`-hzblegacy`)と完全に一致 |
+| HZB の mip 0 を画面の半分の解像度にする | `Occluded()` と HZB 構築。1 texel = 深度 2x2 の最遠 | 2048² → 1024²。構築 0.042 → 0.039〜0.046 ms(1m-smooth)。遮蔽の統計は同じ |
+| 可視 cluster の一覧に atomic の連番で積み、後段を indirect dispatch(`EmitVisibleCluster`、`CalculateSafeRasterizerArgs`) | `AssignOutputs` が一覧へ積み、`FinalizeRows` が引数を書き、`CopyIndicesList` が件数だけ起動 | 300 万三角形: 選択(1 パス目)0.097 → 0.062、(2 パス目)0.056 → 0.013 ms(far)。全 cluster ぶんの group の起動をやめたため。統計は従来方式(`-copyall`)と完全に一致 |
+
+## 2. 既に同じ技法を使っていたもの
+
+| Nanite の技法 | VG |
+|---|---|
+| cluster の DAG と、group ごとの誤差の単調性、「親は粗すぎ、自分は十分細かい」で作る 1 本の cut(`SmallEnoughToDraw`) | 同じ。`VirtualGeometryBuilder`、`VirtualGeometrySelect.compute`(独立判定 B+H) |
+| 2 パスの遮蔽(前フレームに見えた物を描く → 今フレームの HZB で残りを判定) | 同じ。`SelectClusters` / `SelectDeferred` |
+| cluster ごとの独立した LOD 判定 | 同じ(独立判定。ヒステリシスつき) |
+| 頂点の量子化(位置は 21 bit ×3、法線は八面体) | 20 B の固定長(Nanite は cluster ごとの可変幅) |
+| GPU feedback による page streaming、未読込の子は親を描く | 同じ(`VirtualGeometryStreamingController`) |
+| 画素中心を覆わない rect を棄却 | 未実施(下の「未着手」) |
+
+## 3. 試して採用しなかった技法
+
+| Nanite の技法 | 試作 | 結果 | 判断 |
+|---|---|---|---|
+| ソフトウェアラスタ: cluster 単位の group、64 bit atomic max(深度 32 bit + 三角形番号 32 bit)、bbox の edge function | `VirtualGeometrySoftwareRaster64.compute`(`-swcluster`、`-swbox<N>`、`-px<N>`)。3 頂点を三角形ごとに変換(cluster 内の頂点の共有は未実施) | 300 万三角形、far、Unlit、消去を除く。LOD 誤差 2 px(17.5 万三角形): SW 0.071 / HW 0.062 ms。1 px(25.8 万): 0.071 / 0.080。**0.5 px(38.5 万): 0.082 / 0.098**。SW の時間はほぼ一定で、HW は三角形数に比例して増える(Nanite と同じ性質)。mid・near は大きい三角形(bbox 8〜32 px)を 1 thread が走査するので SW が 2〜4 倍遅い。受け持ちを 4 px 以下に絞ると SW は far で 14 万三角形を 0.042 ms | **採用しない**。損益の分かれ目は LOD 誤差 1 px 前後で、それより粗い Omni の既定(2 px)では HW が速い。さらに visibility buffer の resolve(材質の評価。下)が要り、forward のままでは使えない |
+| visibility buffer + 材質ごとの resolve(`NaniteShadeBinning.usf`) | 標準 camera・1 instance の `Resolve` kernel(`-swresolve`。材質なし) | resolve だけで +0.15〜0.3 ms。ラスタ + resolve はハードウェア描画の約 3 倍 | **採用しない**。overdraw がほぼ 1 の構成では勝てない。Radial の warp では重心座標が合わない |
+| 64 bit atomic | Unity の DXC で `#pragma require int64bufferatomics` と `RWStructuredBuffer<uint64_t>` + `InterlockedMax` が動くことを確認 | DX12 で動作(WebGPU は 64 bit atomic が無いので 32 bit の 2 pass が必要) | SW ラスタを採用しないので、使わない |
+
+## 4. 未着手
+
+- **BVH(4 分岐のノード、子ごとに LOD の最大・最小誤差と境界)と persistent thread の走査**(`NaniteHierarchyTraversal.ush`)。選択が cluster 数に比例して伸びる(1M: 0.030、3M: 0.062、10M: 0.110 ms)ので、10M 級では枝刈りが効く見込み。ただし persistent thread は WebGPU で前進が保証されない。階層ごとの indirect dispatch 版(Nanite の `NodeCull`)なら置ける。今の選択は約 7 回の dispatch の起動・同期(1 回 3〜5 µs)が下限になっていて、`-rep<k>` の計測では RefineGroups 約 0.014、CopyIndicesList 0.003〜0.007、ScanRows 0.002〜0.004 ms。
+- 画面 rect の画素中心判定(約 5% の cluster を減らすとある)、`GatherLODRed` による 4x4 の深度の読み。
+- cluster ごとの可変幅の頂点圧縮、三角形 index の「基準 + 5 bit 差分 × 2」詰め、材質ごとの cluster 内の範囲(容量・帯域の改善。時間の改善ではない)。
+- streaming の要求を 12 B・priority の float の bit 列にする(整数のまま並べ替え)。
+
+## 5. 現在の位置(Nanite との比較)
+
+100 万三角形の滑らかな球、1920×1080、`-burn -unlit`: 選択 + 描画 + HZB(2 パス目)+ 選択(2 パス目)は far 約 0.11、mid 約 0.17、near 約 0.14 ms(300 万三角形のノイズ球は far 約 0.18、10M は約 0.23)。Nanite の `DrawGeometry` は 0.33 ms(2026-10-20、UE 5.8、内部解像度 914×459、streaming 約 0.085 ms を含む。動作周波数の条件は不明)。**UE を同じ周波数条件で取り直すまでは、対等な比較とは言えない**。

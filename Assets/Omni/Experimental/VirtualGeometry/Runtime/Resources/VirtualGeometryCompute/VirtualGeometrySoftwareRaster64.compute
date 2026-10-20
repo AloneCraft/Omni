@@ -1,0 +1,147 @@
+#pragma kernel ClearVis
+#pragma kernel RasterClusters
+#pragma use_dxc
+#pragma require int64bufferatomics
+
+// 試作(R7、Nanite 方式): 1 cluster を 1 thread group(64 thread)で処理し、小さい三角形を 64 bit の atomic max で visibility buffer へ書く。
+// Nanite の NaniteRasterizer.usf と同じ技法: 深度(上位 32 bit)と三角形番号(下位 32 bit)を 1 つの 64 bit に詰め、1 回の atomic max で深度判定と番号の書き込みを兼ねる。
+// 対象 cluster は、選択が出力位置を確保した cluster の一覧(CopyIndicesList と同じ一覧と indirect 引数)。画面上の大きさが _SwMaximumBox 画素を超える三角形は飛ばす(本来はハードウェアで描く)。
+// 計測専用。material は評価しない。標準の(Radial でない)camera の圧縮した頂点だけ。
+
+struct VGSwInstance
+{
+    float4x4 ObjectToWorld;
+    float4x4 ViewProjection;
+    float4 Planes[6];
+    float3 CameraPosition;
+    float MaximumScale;
+    float NearPlane;
+    float TargetErrorPixels;
+    float Hysteresis;
+    uint Flags;
+    uint VertexBase;
+    uint BoundsBase;
+    uint Reserved0;
+    uint Reserved1;
+};
+
+struct VGSwVertex
+{
+    uint positionLow;
+    uint positionHigh;
+    uint normal;
+    uint uvX;
+    uint uvY;
+};
+
+struct VGSwCluster
+{
+    float3 BoundsCenter;
+    float BoundsRadius;
+    uint FirstIndex;
+    uint IndexCount;
+    uint MaterialSlot;
+    uint PageId;
+    float GeometricError;
+    int Parent;
+    uint ChildStart;
+    uint ChildCount;
+};
+
+StructuredBuffer<VGSwInstance> _SwInstances;
+StructuredBuffer<VGSwVertex> _SwVertices;
+StructuredBuffer<uint> _SwIndices;
+StructuredBuffer<VGSwCluster> _SwClusters;
+StructuredBuffer<uint> _SwClusterOutput;
+StructuredBuffer<uint2> _SwVisibleList;
+StructuredBuffer<uint> _SwTotals;
+RWStructuredBuffer<uint64_t> _SwVis;
+RWStructuredBuffer<uint> _SwStatistics;
+float4 _SwPositionMin;
+float4 _SwPositionExtent;
+float4 _SwScreenSize;
+uint _SwReversedZ;
+uint _SwMaximumBox;
+uint _SwPixelCount;
+uint _SwClusterCount;
+uint _SwListCapacity;
+uint _SwPhase;
+
+[numthreads(64,1,1)]
+void ClearVis(uint3 id:SV_DispatchThreadID)
+{
+    uint index=id.x+id.y*(65535u*64u);
+    if(index < _SwPixelCount) { _SwVis[index]=0; }
+    if(index < 4) { _SwStatistics[index]=0u; }
+}
+
+float3 DecodePosition(VGSwVertex v)
+{
+    const uint mask=(1u<<21)-1u;
+    uint x=v.positionLow & mask;
+    uint y=((v.positionLow>>21)|(v.positionHigh<<11)) & mask;
+    uint z=(v.positionHigh>>10) & mask;
+    return _SwPositionMin.xyz+_SwPositionExtent.xyz*(float3(x,y,z)/2097151.0);
+}
+
+float EdgeFunction(float2 a,float2 b,float2 p)
+{
+    return (b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x);
+}
+
+[numthreads(64,1,1)]
+void RasterClusters(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
+{
+    uint relative=groupId.y*65535u+groupId.x;
+    uint begin=_SwPhase==0 ? 0u : _SwTotals[3];
+    uint listIndex=begin+relative;
+    if(listIndex >= min(_SwTotals[2],_SwListCapacity)) { return; }
+    uint2 entry=_SwVisibleList[listIndex];
+    uint outputStart=_SwClusterOutput[entry.y*_SwClusterCount+entry.x];
+    if(outputStart >= 0xfffffffdu) { return; }
+    VGSwCluster cluster=_SwClusters[entry.x];
+    VGSwInstance instance=_SwInstances[entry.y];
+    uint triangles=cluster.IndexCount/3u;
+    for(uint t=lane;t<triangles;t+=64u)
+    {
+        uint baseIndex=outputStart+t*3u;
+        float4 clip[3];
+        bool behind=false;
+        for(uint k=0;k<3;k++)
+        {
+            float3 world=mul(instance.ObjectToWorld,float4(DecodePosition(_SwVertices[_SwIndices[baseIndex+k]]),1)).xyz;
+            clip[k]=mul(instance.ViewProjection,float4(world,1));
+            if(clip[k].w <= 1e-6) { behind=true; }
+        }
+        if(behind) { InterlockedAdd(_SwStatistics[1],1);continue; }
+        float3 p0=float3((clip[0].xy/clip[0].w*0.5+0.5)*_SwScreenSize.xy,clip[0].z/clip[0].w);
+        float3 p1=float3((clip[1].xy/clip[1].w*0.5+0.5)*_SwScreenSize.xy,clip[1].z/clip[1].w);
+        float3 p2=float3((clip[2].xy/clip[2].w*0.5+0.5)*_SwScreenSize.xy,clip[2].z/clip[2].w);
+        float2 low=min(p0.xy,min(p1.xy,p2.xy));float2 high=max(p0.xy,max(p1.xy,p2.xy));
+        int2 pixelLow=max(int2(floor(low)),int2(0,0));
+        int2 pixelHigh=min(int2(ceil(high)),int2(_SwScreenSize.xy)-1);
+        if(pixelHigh.x < pixelLow.x || pixelHigh.y < pixelLow.y) { continue; }
+        int2 box=pixelHigh-pixelLow+1;
+        if(box.x > (int)_SwMaximumBox || box.y > (int)_SwMaximumBox) { InterlockedAdd(_SwStatistics[1],1);continue; }
+        float area=EdgeFunction(p0.xy,p1.xy,p2.xy);
+        if(abs(area) < 1e-12) { continue; }
+        InterlockedAdd(_SwStatistics[0],1);
+        uint id=baseIndex/3u+1u;
+        for(int y=pixelLow.y;y<=pixelHigh.y;y++)
+        {
+            for(int x=pixelLow.x;x<=pixelHigh.x;x++)
+            {
+                float2 p=float2(x+0.5,y+0.5);
+                float w0=EdgeFunction(p1.xy,p2.xy,p)/area;
+                float w1=EdgeFunction(p2.xy,p0.xy,p)/area;
+                float w2=1.0-w0-w1;
+                if(w0 < 0.0 || w1 < 0.0 || w2 < 0.0) { continue; }
+                float depth=w0*p0.z+w1*p1.z+w2*p2.z;
+                uint pixel=uint(y)*uint(_SwScreenSize.x)+uint(x);
+                uint key=asuint(_SwReversedZ != 0 ? depth : 1.0-depth);
+                uint64_t packed=((uint64_t)key<<32)|(uint64_t)id;
+                InterlockedMax(_SwVis[pixel],packed);
+            }
+        }
+    }
+}
