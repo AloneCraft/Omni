@@ -239,9 +239,14 @@ namespace VirtualGeometry.Omni.Editor{
                 VirtualGeometryMeshInput input=VirtualGeometryMeshInput.FromMesh(mesh);
                 double convertStarted=EditorApplication.timeSinceStartup;
                 CancellationToken token=cancellation.Token;
+                // 段ごとの統計(固定した頂点の割合と三角形の削減率)を変換の thread から集める。
+                var levelStats=new List<string>();
+                VirtualGeometryBuilder.LevelStatsSink=statLine=>{lock(levelStats){levelStats.Add(statLine);}};
                 Task<VirtualGeometryBuildOutput> convert=Task.Run(()=>VirtualGeometryBuilder.Build(input,settings,token),token);
                 while(!convert.IsCompleted){yield return null;}
                 if(convert.IsFaulted){throw convert.Exception.GetBaseException();}
+                VirtualGeometryBuilder.LevelStatsSink=null;
+                lock(levelStats){foreach(string statLine in levelStats){Line("LEVEL_STAT",statLine);}}
                 double convertSeconds=EditorApplication.timeSinceStartup-convertStarted;
                 VirtualGeometryBuildOutput output=convert.Result;
                 double assembleStarted=EditorApplication.timeSinceStartup;

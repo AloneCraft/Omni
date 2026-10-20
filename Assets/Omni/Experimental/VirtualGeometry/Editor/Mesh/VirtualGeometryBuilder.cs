@@ -266,6 +266,8 @@ namespace VirtualizedGeometry.Editor{
         // 段の出力の三角形数が入力のこの割合(%)を超えたら、そこで段を打ち切る(残りは簡略化せず、1 つの root の group にする)。
         // 計測の比較用に変えられる(100 なら打ち切らない = 従来の動作)。既定は 92。
         public static int MinimumLevelReductionPercent=92;
+        /// <summary>計測用。設定すると、段ごとの統計(group の数、入出力の三角形数、固定した頂点の割合)を 1 行ずつ渡す(変換は複数 thread なので、呼び出しは 1 段に 1 回、変換の thread から)。</summary>
+        public static Action<string> LevelStatsSink;
         // 親の group の誤差が、子の誤差に対して最低限増える倍率(ヒステリシス h=0.1 までの独立な判定の整合に要る 1.223 より大きく取る)。
         public const float MinimumErrorGrowth=1.25f;
 
@@ -302,6 +304,11 @@ namespace VirtualizedGeometry.Editor{
                     for(uint c=0;c<created.ClusterCount;c++){next.Add(checked((int)(created.FirstCluster+c)));}
                 }
                 foreach(int c in next){trianglesOut+=clusters[c].IndexCount/3;}
+                if(LevelStatsSink!=null){
+                    long locked=0,used=0;int stalled=0;
+                    for(int group=0;group<groups.Count;group++){locked+=results[group].LockedVertices;used+=results[group].UsedVertices;if(results[group].NoProgress){stalled++;}}
+                    LevelStatsSink("level "+level+": clustersIn="+inputPlay.Count+" groups="+groups.Count+" trianglesIn="+trianglesIn+" trianglesOut="+trianglesOut+" ("+(trianglesIn>0?100*trianglesOut/trianglesIn:0)+"%) lockedVertices="+locked+"/"+used+" ("+(used>0?100*locked/used:0)+"%) noProgressGroups="+stalled);
+                }
                 // 1 段の削減が小さい(出力が入力の 92% を超える)段は、これ以上積んでも粗くならない。外周が固定されたまま、わずかに減るだけの段を続けると、
                 // 選択の段ごとの dispatch が無駄に増える(300 万三角形で 23 段のうち、段 14 以降は 3562 から 2976 まで 9 段かけて 16% しか減らなかった)。
                 if(!anyProgress||trianglesOut*100>trianglesIn*MinimumLevelReductionPercent){
@@ -450,7 +457,11 @@ namespace VirtualizedGeometry.Editor{
 
         private readonly struct SimplifiedGroup{
             public readonly uint[] Representation;public readonly float Error;public readonly bool NoProgress;
-            public SimplifiedGroup(uint[] representation,float error,bool noProgress){this.Representation=representation;this.Error=error;this.NoProgress=noProgress;}
+            // 計測用: 入力の三角形数・固定した頂点の数・入力が使う頂点の数(固定した頂点は簡略化できない外周)。
+            public readonly int InputTriangles;public readonly int LockedVertices;public readonly int UsedVertices;
+            public SimplifiedGroup(uint[] representation,float error,bool noProgress,int inputTriangles=0,int lockedVertices=0,int usedVertices=0){
+                this.Representation=representation;this.Error=error;this.NoProgress=noProgress;this.InputTriangles=inputTriangles;this.LockedVertices=lockedVertices;this.UsedVertices=usedVertices;
+            }
         }
 
         // 入力 cluster を束ね、group の外周を固定して簡略化する。入力(clusters・indices)を読むだけなので、同じ段の group を並列に呼べる。
@@ -466,6 +477,8 @@ namespace VirtualizedGeometry.Editor{
             uint[] representation=combined.ToArray();
             float parentError=childError;
             bool noProgress=false;
+            int lockedCount=0,usedCount=0;
+            int inputTriangleCount=representation.Length/3;
             if(noSimplify||representation.Length<=3){
                 noProgress=true;
             }else{
@@ -476,6 +489,7 @@ namespace VirtualizedGeometry.Editor{
                 }else{
                     locks=CreateBoundaryLocks(vertices,representation);
                 }
+                if(LevelStatsSink!=null){lockedCount=locks.Count;usedCount=new HashSet<uint>(representation).Count;}
                 int sourceTriangles=representation.Length/3;
                 int targetTriangles=Math.Max(1,Mathf.FloorToInt(sourceTriangles*settings.SimplificationRatio));
                 if(targetTriangles>=sourceTriangles){targetTriangles=sourceTriangles-1;}
@@ -490,7 +504,7 @@ namespace VirtualizedGeometry.Editor{
             // 親の誤差は、子の誤差の MinimumErrorGrowth 倍以上にする。細分化の判定を group ごとに独立に行い、ヒステリシス(閾値を ±h 動かす)を併用しても、
             // 「子は細分化、親は細分化しない」の矛盾(穴や重なり)が起きない条件は、親の誤差 ≥ 子の誤差 × (1+h)/(1−h)(h=0.1 で 1.223)。
             parentError=Mathf.Max(parentError,childError*MinimumErrorGrowth);
-            return new SimplifiedGroup(representation,parentError,noProgress);
+            return new SimplifiedGroup(representation,parentError,noProgress,inputTriangleCount,lockedCount,usedCount);
         }
 
         // group の node を作り、出力 cluster と入力の関係(生産者・消費者・入力 link)を記録する。順序は呼び出し側の逐次処理で決まる。
