@@ -44,7 +44,7 @@ GPU で cull・描画する Virtualized Geometry（VG）です。入口は 2 つ
 
 ## 既知の限界
 
-- ビルド済みメッシュの経路: 半透明・SkinnedMesh・MSAA・XR・Deferred は非対応。主光源（Directional）の影は VG 自身の cluster で落とす（`VirtualGeometryRenderer.UseVirtualShadows`。cascade ごとに光の視錐台で階層を選び、VG の ShadowCaster pass を影の texture へ描く。LOD は主画面と同じ camera 基準）。追加光源（Spot、Point）の影は Proxy（最粗の group の出力）で落とすので粗い。影の選択は常駐 page だけで cut を決め、要求は出さない（ただし page table の offset は要るので Streaming は有効のまま、要求の枠だけ 0）。Radial（対数描画）では HZB による遮蔽を使わない。頂点は GPU へ上げるときに 32B から 20B へ圧縮する（位置は asset 全体の境界の中で 21bit ずつ、法線は八面体 16bit ずつ、UV は float。ディスクの形式は 32B のまま）。簡略化は元の頂点を選ぶだけなので、頂点を 1 回量子化すれば段の境目で割れない。streaming の pool は asset ごと（共通 pool ではない）。page の読み込みは `File` を使うので、Web では動かない。
+- ビルド済みメッシュの経路: 半透明・SkinnedMesh・MSAA・XR・Deferred は非対応。主光源（Directional）の影は VG 自身の cluster で落とす（`VirtualGeometryRenderer.UseVirtualShadows`。cascade ごとに光の視錐台で階層を選び、VG の ShadowCaster pass を影の texture へ描く。LOD は主画面と同じ camera 基準）。追加光源（Spot、Point）の影は Proxy（最粗の group の出力）で落とすので粗い。影の選択は常駐 page だけで cut を決め、要求は出さない（ただし page table の offset は要るので Streaming は有効のまま、要求の枠だけ 0）。Radial（対数描画）では HZB による遮蔽を使わない。頂点は GPU へ上げるときに 32B から 20B へ圧縮する（位置は asset 全体の境界の中で 21bit ずつ、法線は八面体 16bit ずつ、UV は float。ディスクの形式は 32B のまま）。簡略化は元の頂点を選ぶだけなので、頂点を 1 回量子化すれば段の境目で割れない。streaming の pool は asset ごと（共通 pool ではないが、全 asset を合わせた GPU geometry の上限 `VirtualGeometryGpuBudget`（既定: Windows 1 GiB、WebGL 256 MiB）の残りで pool の大きさを抑え、root の page にも足りなければ作らず Proxy へ退避する）。page の読み込みは `File` を使うので、Web では動かない。
 
 - 配布の書き出し（`OmniDistributionPackageBuilder`）は、まだ Experimental の VG を収録しない。VG を参照するデモの書き出しは、収録の規則を足すまで失敗する。
 - `.vgshader` の VG の頂点入力の include は、`VirtualGeometryVertexInput.hlsl` の GUID から求める（置き場所が変わっても取り込み直せば直る）。compute と HLSL の include は `Assets/Omni/Experimental/VirtualGeometry/...` の決め打ち。

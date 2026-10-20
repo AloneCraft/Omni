@@ -39,7 +39,19 @@ namespace VirtualizedGeometry{
         }
 
         private static VirtualGeometryGpuPage CreateStreaming(VirtualGeometryStreamMetadata metadata,IVirtualGeometryPageStore store,VirtualGeometryStreamingSettings settings){
+            // 全 asset を合わせた GPU geometry の上限(VirtualGeometryGpuBudget)の残りで、pool の大きさを抑える。root の page にも足りなければ作らない。
+            int gpuSlotBytes=checked(metadata.SlotVertices*VirtualGeometryCompressedVertex.Stride+metadata.SlotIndices*4);
+            long wantedBytes=(long)VirtualGeometryStreamingController.SlotCountFor(metadata,settings)*gpuSlotBytes;
+            long minimumBytes=(long)metadata.PageSlots(0)*gpuSlotBytes;
+            if(!VirtualGeometryGpuBudget.TryReserve(wantedBytes,Math.Min(minimumBytes,wantedBytes),out long grantedBytes)){
+                throw new InvalidOperationException("GPU geometry の全体の上限("+VirtualGeometryGpuBudget.LimitBytes/1048576+" MiB)の残りが、root の page に足りません(確保済み "+VirtualGeometryGpuBudget.ReservedBytes/1048576+" MiB)。");
+            }
+            if(grantedBytes<wantedBytes){
+                settings=settings.Clone();
+                settings.GpuGeometryBudgetBytes=Math.Min(settings.GpuGeometryBudgetBytes,grantedBytes/gpuSlotBytes*metadata.SlotGeometryBytes);
+            }
             var result=new VirtualGeometryGpuPage();
+            result.reservedGpuBytes=grantedBytes;
             try{
                 result.streamMetadata=metadata;
                 result.StreamingController=new VirtualGeometryStreamingController(metadata,settings,store);
@@ -134,6 +146,9 @@ namespace VirtualizedGeometry{
             this.residency[page]=1;this.pageTableDirty=true;
         }
         public void Invalidate(int page){this.residency[page]=0;this.physicalPages[page].Resident=0;this.pageTableDirty=true;}
+
+        private long reservedGpuBytes;
+        private void ReleaseGpuBudget(){VirtualGeometryGpuBudget.Release(this.reservedGpuBytes);this.reservedGpuBytes=0;}
 
         private void DisposeStreaming(){
             this.streamingDisposed=true;this.StreamingController?.Dispose();

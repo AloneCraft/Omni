@@ -334,7 +334,13 @@ namespace VirtualizedGeometry{
             }
             VirtualGeometryPage page=VirtualGeometryPageCodec.Read(File.ReadAllBytes(fullPath));
             if(page.Indices.Length==0||page.Clusters.Length==0){throw new InvalidDataException("Page has no drawable triangles.");}
+            // 全部を常駐させる形式。全 asset の上限に収まらなければ作らない(全部か無しか)。
+            long allBytes=(long)page.Vertices.Length*VirtualGeometryCompressedVertex.Stride+(long)page.Indices.Length*sizeof(uint);
+            if(!VirtualGeometryGpuBudget.TryReserve(allBytes,allBytes,out long reservedBytes)){
+                throw new InvalidOperationException("GPU geometry の全体の上限("+VirtualGeometryGpuBudget.LimitBytes/1048576+" MiB)に、この asset(約 "+allBytes/1048576+" MiB)が収まりません(確保済み "+VirtualGeometryGpuBudget.ReservedBytes/1048576+" MiB)。");
+            }
             VirtualGeometryGpuPage result=new VirtualGeometryGpuPage();
+            result.reservedGpuBytes=reservedBytes;
             try{
                 result.MaterialCount=page.MaterialCount;
                 result.NodeCount=page.Nodes.Length;result.NodeLevels=ReadLevels(page.Nodes);
@@ -478,7 +484,7 @@ namespace VirtualizedGeometry{
         }
 
         public void Dispose(){
-            this.DisposeStreaming();
+            this.DisposeStreaming();this.ReleaseGpuBudget();
             this.VertexBuffer?.Dispose();this.VertexBuffer=null;
             this.IndexBuffer?.Dispose();this.IndexBuffer=null;
             this.LegacyDebugBuffer?.Dispose();this.LegacyDebugBuffer=null;this.ClusterBuffer?.Dispose();this.ClusterBuffer=null;
