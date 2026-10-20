@@ -153,6 +153,27 @@ batchmode の確認は、Editor が落ち着く(20 秒、コンパイルも impo
 
 球の Cell(cube-sphere)の選択は VG 本体の `Runtime/World/` にあります(`PlanetCellSelector`)。このデモが使うのは平面だけです。
 
+### Nanite（UE 5.8）との比較（2026-10-20）
+
+同じ式の変位球（滑らか、100 万三角形、`MeshBenchGeometry`）を UE 5.8 に取り込み、Nanite で描いて、`ProfileGPU` の内訳と Unity の VG の計測台を並べた。RTX 4060 Ti、DX12（UE は SM6）。UE のプロジェクトとスクリプトは `G:\UE\NaniteBench`（リポジトリの外）。視点は計測台と同じ（球の中心から 3.2 / 1.6 / 1.25 m）、FOV は横 79.7°（縦 50° 相当）。
+
+| GPU 時間（ms、中央値） | far | mid | near |
+|---|---|---|---|
+| Nanite: `Nanite::VisBuffer`（cull と raster、メインと後半の 2 パス） | 0.154 | 0.168 | 0.170 |
+| Nanite: うち `NodeAndClusterCull`（階層の走査と cluster の cull、1 パスぶん） | 0.043 | 0.046 | 0.045 |
+| Nanite: `Nanite::DrawGeometry`（VisBuffer + HZB など） | 0.330 | 0.338 | 0.331 |
+| VG: 階層選択（1 パス目） | 0.96 | 0.76 | 0.79 |
+| VG: 描画（1 パス目） | 0.30 | 0.20 | 0.19 |
+| VG: HZB + 2 パス目の選択 | 0.55 | 0.49 | 0.52 |
+| VG: 選択 + 描画 + HZB の合計（Nanite の `DrawGeometry` に相当） | 約 1.8 | 約 1.5 | 約 1.5 |
+
+- VG は 3 回の計測の中央値（`mesh-bench-1m-smooth`）。VG の選択 pass は、同じ設定でも回ごとに最大 2 倍動く（far の選択 0.45 / 0.96 / 1.01 ms）。差は GPU の動作状態と推定する。
+- 描いた三角形は VG が far 8.5 万、mid 1.5 万、near 7.9 千。Nanite 側の三角形数は取っていない。
+- **VG は Nanite の約 4〜5 倍の GPU 時間**（選択と cull だけなら約 8〜20 倍）。cull の時間は解像度にほぼ依らないので、この比較は信頼できる。
+- 比較の限界: Nanite の内部解像度は 914×459、VG の計測台は 640×360（Nanite の方が画素は約 2 倍）。Nanite の影（約 0.65 ms）は含めていない。Nanite は毎フレームのストリーミングの確認（`Nanite::Streaming`、約 0.085 ms）も含む。
+- Nanite のシェーダーを読んで分かったこと（コードは写さない）: LOD は cluster ごとに独立に判定する。木は DAG とは別の BVH（子 4〜8）で、各ノードは「子の cluster の親の誤差の最大値」を持ち、降りる前に LOD・視錐台・HZB を判定して部分木を捨てる。直列の長さは BVH の深さ（約 6〜8 段）で、段ごとの dispatch の約 23 回より短い。Nanite 自身も、木の高さぶんの依存が小さい〜中規模のシーンで支配的になると書いている。
+- 示唆: VG の選択 pass（0.5〜1.5 ms）が支配的で、判定の量ではなく dispatch の直列の長さが原因（視錐台の外の group を細分化しない試験でも、時間に差が出なかった）。cluster 全体に誤差の範囲を持たせた BVH を足し、直列を 23 から 7 前後に減らす案が有力。未実施。
+
 ## 既知の限界
 
 - Omni の URP 資産の差し替えは Scene を開いたときに働く。Play 中に別の Scene を開く場合は未確認。
