@@ -315,3 +315,6 @@ internal にするときは、それを使っている public なメンバーも
 
 - 決めたこと: Chained は製品の設定の選択肢として残す（変換器の版が古い asset は常にこの方式で描くため。既定の B+H と同じ cut になることを試験で固定した）。
 - 先送り: `VirtualGeometryGridLayout` の index のテンプレートは、テストが単位格子の page の正しさの比較に使っているので、段階 3 で `CellGridLayout` に改名するときに、テスト側へ移す。
+- Windows D3D12 の Player の受入（段階 1 の後、f9c24bf5。専用 clone `G:\Unity\6.6\OmniVgArchPlayer` でビルド、223.1 MB、約 46 分。結果は worktree の `TestResults/VgArchitecture/player/`）: 平面・月・メッシュとも `PASSED`。平面の境目は Left_embed10 0.002545 mm、Right_embed10 −0.015336 mm、Right_embed30 −0.031618 mm、Right_embed100 −0.015160 mm、Right_embed300 −0.021135 mm で、基準と小数 6 桁まで同じ。月の全景の画素数は 837,702 / 23,680 / 17,730 / 41,455 で完全に一致し、隙間 0 mm、描いた Cell は 68 / 228 / 342 で未準備 0。メッシュは `decision=virtual`、常駐 146 page、描いた cluster 247、2 パス遮蔽と「遮蔽なし」の撮影も通る。
+- 未実施: WebGPU（Chrome）の受入、EarthToMoon・CosmicScale・Asteria の Play。段階 1 は描画の式・決め方・コンパイル条件に触れたので、0.1.0 へ取り込む前に WebGPU の平面・月・メッシュも通す。
+- `PlanarTerrainMeshPathTests` の 3 件の失敗: 同梱の Lit の VG shader は見つかるが、その shader に `VirtualGeometryForward` の pass が無い（`FindPass` が −1）。取り込みのエラーは無い。batchmode に固有かどうかは未確認（画面つきの Editor では通ると別セッションが報告）。原因の切り分けは未了。
