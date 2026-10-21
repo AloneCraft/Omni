@@ -1,6 +1,6 @@
 # VG・VO・Streaming のアーキテクチャ整理（設計書）
 
-状態: 合意済み（2026-10-21）、段階 0 を実施中。正本の計画はこの文書。各段階で、実施の結果と設計の変更をこの文書へ書き足す。
+状態: 合意済み（2026-10-21）、段階 1 を実施済み（ブランチ vg-arch-stage1）。正本の計画はこの文書。各段階で、実施の結果と設計の変更をこの文書へ書き足す。
 
 ## 背景
 
@@ -280,7 +280,7 @@ internal にするときは、それを使っている public なメンバーも
 
 ## 未決事項
 
-- [ ] chain 方式（段ごとの直列の選択）を、版の古い asset のための退避として製品に残すか（段階 1。取り込み直しが自動で起きるかで判断）。
+- [x] chain 方式は製品の設定の選択肢として残す（段階 1 で決定。下の「段階 1 の記録」）。
 - [ ] `IPlanetCellResidency` を平面にも意味のある契約にするか、internal にするか（段階 4）。
 - [ ] prepass の段で、同じ frame の GPU 選択を再利用するか（段階 6。計測で決める）。
 
@@ -298,5 +298,20 @@ internal にするときは、それを使っている public なメンバーも
 
 ## 段階 0 の記録
 
-- 2026-10-21: この設計書を作成。
-- 基準の記録は保留中。理由: 別のセッションが `Runtime/World/PlanetLayerSource.cs`、`Runtime/World/PlanetCellLocator.cs`、`Development/VirtualGeometry/Editor/MeshBench.cs`、`Tests/World/PlanetTerrainContactTests.cs` に未コミットの変更を持っており、共有 Editor はその差分を含めてコンパイルする。そのセッションのコミット後の HEAD で基準を取る。段階 1 もこれらのファイルに触れるので、同じ時点から始める。
+- 2026-10-21: この設計書を作成（ac91d401）。
+- 作業の場所: 別のセッションが同じ作業ツリー（`G:\Unity\6.6\Omni`）で VG の中核を編集し続けていたので、ユーザーの判断で、分離した worktree（`G:\Unity\6.6\OmniVgArch`、ブランチ `vg-arch-stage1`、5e638ae7 から）で進め、終わったら 0.1.0 へ取り込む。git 管理外の生成物（Library、`Assets/Radial`、`Assets/StreamingAssets`、EarthToMoon の Timeline、MeshPlayer の OBJ、`ProjectSettings/Omni/RenderingMode.json`）は複製した。
+- 基準（5e638ae7、worktree、batchmode `-force-d3d12`。結果は worktree の `TestResults/VgArchitecture/runs/baseline-*`）:
+  - VG・Streaming 系（`Omni.Development.VirtualGeometry.Tests`、`Omni.Streaming.Tests`、`Omni.Development.VirtualGeometry.Streaming.Tests`、`Omni.Moon.Tests`、`Omni.StreamingInspector.Tests`）: 421 件中 418 件合格。失敗 3 件は `PlanarTerrainMeshPathTests` の `Source_*`（「`VirtualGeometry/Universal Render Pipeline/Lit` に VG pass がありません」）。batchmode の描画デバイス（D3D11）を疑ったが、`-force-d3d12` でも同じ失敗だったので否定された。原因は未特定で、HEAD の時点からある失敗として扱う。
+  - 方針（`OmniProductSceneLayoutTests`、`OmniEditorPolicyTests`、`OmniRuntimeShaderLookupsTests`、`CosmicSceneLayoutTests`）: 17 件中 16 件合格。失敗 1 件は `ProductCode_DoesNotRegisterDebugMenus`（Asteria の `Omni/Asteria/Kit/Rebuild Catalog`。VG とは無関係）。
+  - Player の受入は、既知の値（平面の境目 Left_embed10 0.002545 mm・Right_embed10 −0.015336 mm、月の全景の画素数 837,702 / 23,680 / 17,730 / 41,455、`Assets/Omni/Development/VirtualGeometry/README.md`）を基準にする。
+
+## 段階 1 の記録（ブランチ `vg-arch-stage1`）
+
+| コミット | 内容 | テスト |
+|---|---|---|
+| 0c1a206f | 1a: 画面上の大きさの式を `VirtualGeometryScreenSize` に集約（MaximumScale 6 か所、射影の倍率 4 か所、VO の式）。World から VO への依存がなくなった。旧い式との bit 一致のテスト 5 件 | 423/426（失敗は基準の 3 件） |
+| 6236d55f | 1b〜1d: `VirtualGeometryRefineMode` を Feature の設定に（既定は変えない）。page は `SupportsIndependentRefinement` を持つ（版番号を印に使わない）。計測の切替は公開しない `VirtualGeometryMeasurement` へ。ソフトウェアラスタの試作は `OMNI_VG_PROTOTYPES` のときだけ組み込み、compute は `Development/VirtualGeometry/Prototypes/Resources` へ（static の buffer の解放漏れも直した）。CPU 参照は `VirtualGeometryCpuReferenceSelector` に改名し、独立判定を実装。近づいて離れる経路の全フレーム・常駐 3 通りで、既定の B+H と Chained が同じ cut になる | 425/428（同上） |
+| f9c24bf5 | 1e: 使われていない `maximumDrawSlots`・フック 4 つ・`LastSkippedCells` の削除、`PlanetLonLat.hlsl` を Development へ（相対 include）、削除済みの部品やデモを指すコメントの修正、README と Usage.md の食い違いの修正 | 425/428、方針 16/17（同上） |
+
+- 決めたこと: Chained は製品の設定の選択肢として残す（変換器の版が古い asset は常にこの方式で描くため。既定の B+H と同じ cut になることを試験で固定した）。
+- 先送り: `VirtualGeometryGridLayout` の index のテンプレートは、テストが単位格子の page の正しさの比較に使っているので、段階 3 で `CellGridLayout` に改名するときに、テスト側へ移す。
