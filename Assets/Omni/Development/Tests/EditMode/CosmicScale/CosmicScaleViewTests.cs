@@ -9,6 +9,26 @@ namespace Omni.CosmicScale.Tests{
     /// 俯瞰カメラの高さ（注視点から見た主カメラとの角度が指定どおり）、上下2分割の画面の rect、圧縮した世界の内容の広がり、カメラの模型の線画。
     /// </summary>
     public sealed class CosmicScaleViewTests{
+        /// <summary>シークバーは題の右（題は画面幅の 42% まで）。右に最小の幅が残らない狭い画面では題の下、左端 40（2026-10-21 のユーザーの指示）。</summary>
+        [Test]
+        public void SeekBarSitsRightOfTheTitleAndFallsBackBelowItOnNarrowScreens(){
+            foreach(float width in new[]{1920f,1280f,1024f}){
+                float title=width*CosmicScaleHud.TitleMaxWidthPercent/100f;
+                CosmicScaleHud.SeekPlacement(width,title,150f,out float left,out float top);
+                Assert.That(top,Is.EqualTo(CosmicScaleHud.TitleTop),"題の右: "+width);
+                Assert.That(left,Is.EqualTo(40f+title+CosmicScaleHud.TitleGap).Within(1e-3f));
+                Assert.That(width-left-40f,Is.GreaterThanOrEqualTo(CosmicScaleHud.SeekMinimumWidth),"残りの幅: "+width);
+            }
+            foreach(float width in new[]{900f,720f,480f}){
+                float title=width*CosmicScaleHud.TitleMaxWidthPercent/100f;
+                CosmicScaleHud.SeekPlacement(width,title,150f,out float left,out float top);
+                Assert.That(left,Is.EqualTo(40f),"題の下: "+width);
+                Assert.That(top,Is.EqualTo(CosmicScaleHud.TitleTop+150f+CosmicScaleHud.SeekGap).Within(1e-3f));
+            }
+            CosmicScaleHud.SeekPlacement(1920f,0f,0f,out float unknownLeft,out _);
+            Assert.That(unknownLeft,Is.EqualTo(40f),"題の幅が分からないうちは題の下");
+        }
+
         /// <summary>
         /// ジェットはブラックホールの境界の球の外まで伸びる別の物体です。ブラックホールは空の画素を曲げた星空で置き換えるので、
         /// ジェットを先に描くと消されます。全ブラックホール・中性子星（2950..2956）の後、体積（2960..）の前に描きます。

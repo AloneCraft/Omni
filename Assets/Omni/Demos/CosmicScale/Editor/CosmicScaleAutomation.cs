@@ -122,10 +122,24 @@ namespace Omni.CosmicScale.Editor{
                 return "procedural="+CosmicVolumeAtlas.PreferProceduralGuides;
             }
             if(text.StartsWith("procguide:",StringComparison.Ordinal)){return DumpProceduralGuides(text.Substring(10));}
+            if(text.StartsWith("poolcap:",StringComparison.Ordinal)){
+                // 診断用: 月の地形の pool の slot 数を一時的に変えて作り直す（Play 中。保存しない）。WebGPU は binding の上限（128 MiB）で約 900 slot になる（VirtualGeometryClusterSource.ResolveCapacity）ので、その状態の再現に使う。
+                int slots=(int)Number(text.Substring(8));
+                foreach(CosmicMoonTerrain terrain in UnityEngine.Object.FindObjectsByType<CosmicMoonTerrain>(FindObjectsSortMode.None)){
+                    var source=terrain.Source;if(source==null){continue;}
+                    var so=new SerializedObject(source);so.FindProperty("poolCapacity").intValue=slots;so.ApplyModifiedPropertiesWithoutUndo();
+                    source.Configure(source.Heights,source.Radius,source.MaximumLevel,source.TargetPixels);
+                }
+                return "poolcap="+slots;
+            }
             if(text.StartsWith("selbudget:",StringComparison.Ordinal)){
                 // 診断用: 月の地形の選択の上限（pool に対する割合）を一時的に変える（Play 中。保存しない）。
                 foreach(CosmicMoonTerrain terrain in UnityEngine.Object.FindObjectsByType<CosmicMoonTerrain>(FindObjectsSortMode.None)){if(terrain.Source!=null){terrain.Source.SelectedBudgetFraction=(float)Number(text.Substring(10));}}
                 return "selbudget="+text.Substring(10);
+            }
+            if(text=="layoutdefault"){
+                // 診断用: Editor の窓の並びを既定へ戻す（新しく起動した Editor で ProjectBrowser.OnGUI が NullReferenceException を出し続け、テストが「想定外のログ」で落ちたとき）。
+                return EditorApplication.ExecuteMenuItem("Window/Layouts/Default")?"layout reset":"menu not found";
             }
             if(text=="golftextures"){CosmicScaleTextureBuilder.CreateAssets();return "golf textures written";}
             if(text.StartsWith("targetpx:",StringComparison.Ordinal)){
@@ -237,6 +251,13 @@ namespace Omni.CosmicScale.Editor{
                     if(role.Id.StartsWith(parts[1],StringComparison.Ordinal)){role.gameObject.SetActive(on);count++;}
                 }
                 return "show "+parts[1]+"="+on+" count="+count;
+            }
+            if(text.StartsWith("preset:",StringComparison.Ordinal)){
+                // 検証用: 俯瞰の視点（0 真上、1 左の袖、2 左の果て、3 右の袖、4 右の果て、5 内部）へ移り、自動の切り替えを止めます。
+                var view=director.GetComponent<CosmicObserverView>();
+                if(view==null){throw new InvalidOperationException("CosmicObserverView がありません。");}
+                view.Cycle=CosmicObserverView.OverviewCycle.Off;view.Preset=(CosmicObserverView.OverviewPreset)(int)Number(text.Substring(7));
+                return "preset="+view.Preset;
             }
             if(text=="pause"){director.Playing=false;return Status();}
             if(text=="resume"){director.Playing=true;return Status();}

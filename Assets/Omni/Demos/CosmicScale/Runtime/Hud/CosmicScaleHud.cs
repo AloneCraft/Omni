@@ -57,6 +57,17 @@ namespace Omni.CosmicScale{
         /// <summary>視点のボタンと画角のスライダーの上端（下のペインの上端から、画素）。右上の遠い面の印の下。</summary>
         public const float FovControlBelowWipe=52f;
         private float m_TitleWidth;
+
+        /// <summary>
+        /// シークバーの左端と上端（パネルの画素）。題の右（上端は題の上端）に置き、右に <see cref="SeekMinimumWidth"/> 以上の幅が残らない狭い画面では、題の下（左端 40）に置く。
+        /// 題の幅が分からない（0）うちも題の下。
+        /// </summary>
+        public static void SeekPlacement(float panelWidth,float titleWidth,float titleHeight,out float left,out float top){
+            left=40f+titleWidth+TitleGap;
+            bool beside=titleWidth>0f&&panelWidth-left-40f>=SeekMinimumWidth;
+            top=beside?TitleTop:TitleTop+Mathf.Max(titleHeight,0f)+SeekGap;
+            if(!beside){left=40f;}
+        }
         private VisualElement m_Seek,m_SeekTrack;
         private readonly List<Label> m_SeekLabels=new List<Label>();
         private float m_SeekFraction,m_SeekLaidOutWidth=-1,m_SeekDrawnFraction=-1;
@@ -284,10 +295,7 @@ namespace Omni.CosmicScale{
             // 題が消える段（題は薄れて表示を外す）でシークバーが動かないよう、題の幅は最大値を覚えます。右の幅が足りない狭い画面では、従来どおり題の下へ置きます。
             this.m_TopBlock.style.top=TitleTop;
             this.m_TitleWidth=Mathf.Max(this.m_TitleWidth,this.m_TopBlock.layout.width);
-            float seekLeft=40f+this.m_TitleWidth+TitleGap;
-            bool beside=this.m_TitleWidth>0f&&width-seekLeft-40f>=SeekMinimumWidth;
-            float seekTop=beside?TitleTop:TitleTop+Mathf.Max(this.m_TopBlock.layout.height,0f)+SeekGap;
-            if(!beside){seekLeft=40f;}
+            SeekPlacement(width,this.m_TitleWidth,this.m_TopBlock.layout.height,out float seekLeft,out float seekTop);
             float hintTop=seekTop+SeekHeight+4f;
             this.m_Seek.style.left=seekLeft;this.m_Seek.style.top=seekTop;this.m_Seek.style.bottom=StyleKeyword.Auto;
             this.m_Hint.style.left=seekLeft;this.m_Hint.style.top=hintTop;this.m_Hint.style.bottom=StyleKeyword.Auto;
