@@ -29,12 +29,12 @@ Player の確認(2026-10-21、隔離クローンでビルド): Windows D3D12 は
 
 Nanite の可変幅の形式を、Omni の条件(位置の量子化が asset 共通でなければ段の境目で割れる、page を単位に GPU の slot へ並べる)に合う形で取り入れた。**archive(disk・ネットワーク)** と **GPU の pool** で別の形を持つ。
 
-**archive(版 5。`VirtualGeometryPayloadCoder`)**: 頂点を cluster ごとに持ち(page の中の重複は、復号が整数で取り除く)、cluster ごとに header(26 byte)を置く。位置は asset 共通の 21 bit 格子の整数で、cluster の最小値からの差を、その cluster の範囲に必要な bit 数だけ詰める(平均 50 bit。格子が共通なので、同じ頂点は cluster・page に依らず同じ整数になり割れない)。法線は八面体 2×10 bit。UV は asset の UV の範囲が幅 2 以下なら 16 bit の格子の整数を cluster の範囲の幅で詰め(平均 23 bit)、広ければ float のまま。index は cluster 内の番号を `ceil(log2(頂点数))` bit(平均 6 bit)で詰める。版 4 の archive も読める。
+**archive(版 5。`VirtualGeometryPayloadCoder`)**: 頂点を cluster ごとに持ち(page の中の重複は、復号が整数で取り除く)、cluster ごとに header(26 byte)を置く。位置は asset 共通の 21 bit 格子の整数で、cluster の最小値からの差を、その cluster の範囲に必要な bit 数だけ詰める(平均 50 bit。格子が共通なので、同じ頂点は cluster・page に依らず同じ整数になり割れない)。法線は八面体 2×10 bit。UV は asset の UV の範囲が幅 2 以下なら 16 bit の格子の整数を cluster の範囲の幅で詰め(平均 23 bit)、広ければ float のまま。index は cluster 内の番号を `ceil(log2(頂点数))` bit(平均 6 bit)で詰め、差が小さい cluster は 5 bit の差分にする。版 4 の archive も読める。
 
 | 項目 | 以前 | 今 |
 |---|---|---|
-| archive の page | 頂点 32 B(float)+ index 4 B | cluster ごとの可変幅。**300 万三角形で 207.7 MB → 66.4 MB(約 68% 減)**。見積り(50 万三角形): 頂点 + index の平均 12.4 B/三角形(以前 39 B/三角形) |
-| 三角形 index の「基準 + 5 bit 差分 × 2」 | — | **採用しない**。見積りでは、頂点を最初に使われた順に並べても、差が 32 未満に収まる三角形は 98%、1 三角形 18 bit。cluster 内の番号を必要な bit 数で詰める形(平均 6 bit × 3 = 18 bit)と同じ大きさで、builder の頂点順の制約と例外の扱いが増えるだけ |
+| archive の page | 頂点 32 B(float)+ index 4 B | cluster ごとの可変幅。**300 万三角形で 207.7 MB → 63.9 MB(約 69% 減)**。見積り(50 万三角形): 頂点 + index の平均 12.4 B/三角形(以前 39 B/三角形) |
+| 三角形 index の 5 bit 差分 | — | **cluster ごとに選ぶ**。頂点が最初に使われた順なので、これまでの最大 + 1(N)から各 index への差を 5 bit で持つ(新しい頂点は 0)。全 index の差が 32 未満に収まる cluster(見積りで 80%、三角形では 98%)だけが差分の形になり、そうでなければ番号を必要な bit 数(平均 6 bit)で詰める。index の bit 数は 18 → 15 bit/三角形に(全体で index の bit の 13.7% 減)。300 万三角形の archive は 66.4 MB → 63.9 MB |
 | GPU の頂点 | 20 B(位置 63 bit、法線 32 bit、UV float ×2) | **16 B**(UV を asset の UV の範囲の 16 bit ×2)。範囲の幅が 2 を超える・範囲が無いときは 20 B。刻みは幅 / 65535(幅 1 で 8192 の texture でも 0.13 texel) |
 | GPU の index | 32 bit | page 内の頂点番号を **16 bit ×2 で 1 word**(page の頂点数が 65536 以下。slot の index 数は偶数) |
 | streaming の要求 | 1 件 16 B | 1 件 **8 B**(page、priority の float の bit 列。正の float は bit 列のまま整数として並べ替えられる) |

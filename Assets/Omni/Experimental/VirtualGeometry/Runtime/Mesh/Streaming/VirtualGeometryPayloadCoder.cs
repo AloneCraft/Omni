@@ -9,8 +9,10 @@ namespace VirtualizedGeometry{
     /// 量子化の格子は asset 共通(位置は archive の bounds を 21 bit、UV は archive の UV の範囲を 16 bit)なので、同じ頂点はどの cluster・page でも同じ整数になり、段の境目で割れない。
     /// 範囲(最小と幅)だけが cluster ごとに変わる。復号は、cluster ごとの頂点を page の中で整数のまま重複排除して 1 本の頂点配列にまとめる(GPU の pool は従来の page 単位の形)。
     /// 並び: [segmentCount u32][uvMode u8 + 3 byte の 0][cluster の header × segmentCount][cluster のデータ × segmentCount(それぞれ byte の境目で終わる)]。
-    /// cluster の header(26 byte): vertexCount u16、indexCount u16、位置の最小 x・y・z(各 u32)、位置の幅の bit 数 x・y・z(各 u8)、index の bit 数 u8、UV の最小 u・v(各 u16)、UV の幅の bit 数 u・v(各 u8)。
-    /// cluster のデータ: 頂点ごとに [位置 x・y・z(各 bit 数)][法線の八面体 x・y(各 <see cref="NormalBits"/>)][UV 格子 u・v(各 bit 数)、または UV の float 2 個(各 32 bit)]、続けて index(各 index の bit 数)。
+    /// cluster の header(26 byte): vertexCount u16、indexCount u16、位置の最小 x・y・z(各 u32)、位置の幅の bit 数 x・y・z(各 u8)、index の形 u8、UV の最小 u・v(各 u16)、UV の幅の bit 数 u・v(各 u8)。
+    /// cluster のデータ: 頂点ごとに [位置 x・y・z(各 bit 数)][法線の八面体 x・y(各 <see cref="NormalBits"/>)][UV 格子 u・v(各 bit 数)、または UV の float 2 個(各 32 bit)]、続けて index。
+    /// index の形(1 byte): 下位 7 bit が bit 数なら、cluster 内の番号をその bit 数ずつ。最上位 bit が立っていれば差分の形: 頂点が最初に使われた順に並んでいるので、これまでの最大 + 1(N)を基準に、各 index を
+    /// 5 bit の「N − 番号」(新しい頂点は 0 で、使うたびに N が 1 増える)で持つ。cluster の全 index の差が 32 未満に収まり、差分の形の方が小さいときだけ使う。
     /// </summary>
     internal static class VirtualGeometryPayloadCoder{
         public const int NormalBits=10;
@@ -34,6 +36,20 @@ namespace VirtualizedGeometry{
                 ulong h=this.Position*0x9E3779B97F4A7C15ul;h^=((ulong)this.Normal<<32|this.UvA)*0xC2B2AE3D27D4EB4Ful;h^=(ulong)this.UvB*0x165667B19E3779F9ul;
                 return (int)(h^(h>>32));
             }
+        }
+
+        private const int DeltaBits=5;
+        private const int DeltaFlag=0x80;
+
+        // 頂点が最初に使われた順に並んでいて(新しい頂点の番号は常に N)、すべての index が N から 31 以内にあるか。
+        private static bool CanDeltaEncode(uint[] indices,Segment segment){
+            uint nextNew=0;
+            for(int i=segment.IndexStart;i<segment.IndexStart+segment.IndexCount;i++){
+                uint v=indices[i];
+                if(v>nextNew){return false;}
+                if(v==nextNew){nextNew++;}else if(nextNew-v>=1u<<DeltaBits){return false;}
+            }
+            return true;
         }
 
         private static int Bits(uint range){int bits=0;while(range>0){bits++;range>>=1;}return bits;}
@@ -111,9 +127,10 @@ namespace VirtualizedGeometry{
                 int bitsX=Bits(highX-lowX),bitsY=Bits(highY-lowY),bitsZ=Bits(highZ-lowZ);
                 int bitsU=uvGrid?Bits(highU-lowU):0,bitsV=uvGrid?Bits(highV-lowV):0;
                 int indexBits=Math.Max(1,Bits((uint)(segment.VertexCount-1)));
+                bool deltaIndex=CanDeltaEncode(indices,segment)&&segment.IndexCount*DeltaBits<segment.IndexCount*indexBits;
                 headers.Write((uint)segment.VertexCount,16);headers.Write((uint)segment.IndexCount,16);
                 headers.Write(lowX,32);headers.Write(lowY,32);headers.Write(lowZ,32);
-                headers.Write((uint)bitsX,8);headers.Write((uint)bitsY,8);headers.Write((uint)bitsZ,8);headers.Write((uint)indexBits,8);
+                headers.Write((uint)bitsX,8);headers.Write((uint)bitsY,8);headers.Write((uint)bitsZ,8);headers.Write((uint)(indexBits|(deltaIndex?DeltaFlag:0)),8);
                 headers.Write(lowU,16);headers.Write(lowV,16);headers.Write((uint)bitsU,8);headers.Write((uint)bitsV,8);
                 for(int i=segment.VertexStart;i<segment.VertexStart+segment.VertexCount;i++){
                     data.Write(x[i]-lowX,bitsX);data.Write(y[i]-lowY,bitsY);data.Write(z[i]-lowZ,bitsZ);
@@ -121,9 +138,14 @@ namespace VirtualizedGeometry{
                     if(uvGrid){data.Write(uvA[i]-lowU,bitsU);data.Write(uvB[i]-lowV,bitsV);}
                     else{data.Write(uvA[i],32);data.Write(uvB[i],32);}
                 }
+                uint nextNew=0;
                 for(int i=segment.IndexStart;i<segment.IndexStart+segment.IndexCount;i++){
                     if(indices[i]>=(uint)segment.VertexCount){throw new InvalidDataException("A cluster index is outside the cluster vertices.");}
-                    data.Write(indices[i],indexBits);
+                    if(deltaIndex){
+                        uint delta=indices[i]==nextNew?0u:nextNew-indices[i];
+                        if(indices[i]==nextNew){nextNew++;}
+                        data.Write(delta,DeltaBits);
+                    }else{data.Write(indices[i],indexBits);}
                 }
                 data.Align();
             }
@@ -152,9 +174,9 @@ namespace VirtualizedGeometry{
                 int h=HeaderBytes+s*SegmentHeaderBytes;
                 int vertexCount=BitConverter.ToUInt16(bytes,h),indexCount=BitConverter.ToUInt16(bytes,h+2);
                 uint lowX=BitConverter.ToUInt32(bytes,h+4),lowY=BitConverter.ToUInt32(bytes,h+8),lowZ=BitConverter.ToUInt32(bytes,h+12);
-                int bitsX=bytes[h+16],bitsY=bytes[h+17],bitsZ=bytes[h+18],indexBits=bytes[h+19];
+                int bitsX=bytes[h+16],bitsY=bytes[h+17],bitsZ=bytes[h+18],indexForm=bytes[h+19];bool deltaIndex=(indexForm&DeltaFlag)!=0;int indexBits=deltaIndex?DeltaBits:indexForm;
                 uint lowU=BitConverter.ToUInt16(bytes,h+20),lowV=BitConverter.ToUInt16(bytes,h+22);int bitsU=bytes[h+24],bitsV=bytes[h+25];
-                if(vertexCount==0||indexCount==0||indexCount%3!=0||bitsX>21||bitsY>21||bitsZ>21||indexBits<1||indexBits>16||bitsU>16||bitsV>16||(!uvGrid&&(bitsU!=0||bitsV!=0))||
+                if(vertexCount==0||indexCount==0||indexCount%3!=0||bitsX>21||bitsY>21||bitsZ>21||(indexForm&0x7F)<1||(indexForm&0x7F)>16||bitsU>16||bitsV>16||(!uvGrid&&(bitsU!=0||bitsV!=0))||
                     lowX>VirtualGeometryVertexCompression.PositionMask||lowY>VirtualGeometryVertexCompression.PositionMask||lowZ>VirtualGeometryVertexCompression.PositionMask||indexCursor+indexCount>indices.Length){
                     throw new InvalidDataException("Geometry page cluster header is invalid.");
                 }
@@ -181,8 +203,14 @@ namespace VirtualizedGeometry{
                     }
                     local[v]=page;
                 }
+                uint nextNew=0;
                 for(int i=0;i<indexCount;i++){
                     uint index=reader.Read(indexBits);
+                    if(deltaIndex){
+                        if(index==0){index=nextNew++;}
+                        else if(index>nextNew){throw new InvalidDataException("Page-local delta index is before the first vertex.");}
+                        else{index=nextNew-index;}
+                    }
                     if(index>=(uint)vertexCount){throw new InvalidDataException("Page-local index out of bounds.");}
                     indices[indexCursor++]=local[index];
                 }

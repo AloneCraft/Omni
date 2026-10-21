@@ -127,6 +127,19 @@ namespace VirtualGeometry.Omni.Tests{
         }
 
         [Test]
+        public void SomeClustersUseTheFiveBitDeltaIndex(){
+            // 頂点が最初に使われた順に並んでいる cluster は、index を 5 bit の差分で持つ(header の index の形の最上位 bit)。差分に収まらない cluster は、番号をそのまま持つ。
+            Archive archive=Build(1f);
+            int delta=0,plain=0;
+            for(int p=0;p<archive.Metadata.Pages.Length;p++){
+                byte[] bytes=Slice(archive,p);int segments=(int)BitConverter.ToUInt32(bytes,0);
+                for(int s=0;s<segments;s++){if((bytes[8+s*26+19]&0x80)!=0){delta++;}else{plain++;}}
+            }
+            Assert.That(delta,Is.GreaterThan(0),"delta="+delta+" plain="+plain);
+            Assert.That(plain,Is.GreaterThan(0),"delta="+delta+" plain="+plain);
+        }
+
+        [Test]
         public void Version4Archive_StillReads(){
             // 版 4(頂点 32 byte・index 32 bit を生のまま並べた形)の archive を、版 5 の復号結果から組み立て、同じ内容で読めること。
             Archive archive=Build(1f);
