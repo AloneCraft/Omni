@@ -20,8 +20,8 @@ namespace Omni.CosmicScale{
     [DefaultExecutionOrder(-100)]
     public sealed class CosmicScaleDirector:MonoBehaviour,ICosmicEditModeAnimated{
         public const string StartArgument="cosmic-u=",AutoplayArgument="cosmic-autoplay=",WipeArgument="cosmic-wipe=",DebugArgument="cosmic-debug=",HideArgument="cosmic-hide=",GasMapsArgument="cosmic-gasmaps=";
-        /// <summary>自動再生の1段あたりの秒数。</summary>
-        public const double SegmentSeconds=6.0;
+        /// <summary>自動再生の1段あたりの秒数。ナレーション（Audio/Voice、話す速さ 1.0）の最長の台詞が段の中に収まる長さ（2026-10-21 に 6.0 → 7.0。台詞を速めて収めると画面と合わなかった）。</summary>
+        public const double SegmentSeconds=7.0;
         /// <summary>最初（陽子）と最後（観測可能な宇宙）で止まる秒数。最後の後は最初へ戻ります。</summary>
         public const double OpeningHoldSeconds=3.0,EndingHoldSeconds=10.0;
         /// <summary>前後の段への移動の最大速さ（段/秒）。</summary>
@@ -146,7 +146,7 @@ namespace Omni.CosmicScale{
                 if(!this.EnsureEditMode()){return;}
                 this.EditModeUpdates++;
                 this.WriteMainView();
-                WriteGlobals(this.m_State,this.m_Time,this.m_GlobalState);
+                WriteGlobals(this.m_State,this.m_Time,this.m_GlobalState,this.m_Time);
                 return;
             }
             if(!this.m_Started){return;}
@@ -156,6 +156,7 @@ namespace Omni.CosmicScale{
             // Editor が遅くなった分だけ動画が早送りになりました（実時間 217 秒の通し再生が 120 秒の動画になった）。
             double dt=Math.Min(Time.captureDeltaTime>0?Time.captureDeltaTime:Time.unscaledDeltaTime,0.1);
             this.m_Time=(this.m_Time+dt)%TimeWrapSeconds;
+            this.AdvanceBallSpin(dt);
             if(!this.InputSuppressed){this.ReadInput();}
             else if(this.m_Drag.Pressed||this.m_Drag.Active){this.m_Drag.Cancel();}
             this.Advance(dt);
@@ -247,8 +248,55 @@ namespace Omni.CosmicScale{
                 if(this.m_Hold<=0&&this.m_U>=CosmicShot.MaxU){this.Restart();}
                 return;
             }
+            if(this.HoldForMoonTerrain(dt)){return;}
             this.m_U=Math.Min(CosmicShot.MaxU,this.m_U+dt/CosmicMoonApproach.SegmentSecondsAt(this.m_U));
             if(this.m_U>=CosmicShot.MaxU){this.m_Hold=EndingHoldSeconds;}
+        }
+
+        /// <summary>月の接地の Cell が生成済みになるのを、自動再生が待つ秒数の上限。超えたら警告を 1 回出して進む（待ちを無期限にしない）。</summary>
+        public const double TerrainWaitSeconds=10.0;
+        private double m_TerrainWaited;
+        private bool m_TerrainTimedOut;
+        private CosmicMoonTerrain m_MoonTerrainSource;
+
+        /// <summary>
+        /// ボールが着地して（近づく動きが終わる <see cref="CosmicMoonApproach.EndB"/>）から、回転が摩擦で止まるまでの時定数（秒）。2026-10-21 のユーザーの指示
+        /// 「ボールが月に着陸したときは回転せずに摩擦で止めるべき」。着地前は一定の速さで回り（時間そのまま）、着地後は速さが指数で減って止まる。
+        /// </summary>
+        public const double BallFrictionSeconds=0.4;
+        private double m_BallSpin,m_BallSpinSpeed=1;
+
+        /// <summary>ボールの回転の速さ（着地前の 1 に対する比）の次の値。着地するまでは 1、着地したあとは摩擦で指数的に 0 へ。</summary>
+        public static double NextBallSpinSpeed(double speed,bool landed,double dt)=>landed?speed*Math.Exp(-Math.Max(dt,0)/BallFrictionSeconds):1.0;
+
+        private void AdvanceBallSpin(double dt){
+            int soccer=CosmicMoonApproach.SoccerIndex;
+            bool landed=soccer>=0&&this.m_U-soccer>=CosmicMoonApproach.EndB;
+            this.m_BallSpinSpeed=NextBallSpinSpeed(this.m_BallSpinSpeed,landed,dt);
+            this.m_BallSpin=(this.m_BallSpin+dt*this.m_BallSpinSpeed)%TimeWrapSeconds;
+        }
+
+        /// <summary>自動再生が、月の地形の生成を待って止まっているか（ナレーションも止める）。</summary>
+        public bool WaitingForTerrain{get;private set;}
+
+        /// <summary>
+        /// 月が近づき始めてから月の段の手前までは、接地の Cell（と降りる道）が生成済みになってから進める。先読みで普通は待たない。
+        /// 間に合わないまま進むと、粗い Cell にボールが埋まり、Cell の切れ目が見える。
+        /// </summary>
+        private bool HoldForMoonTerrain(double dt){
+            this.WaitingForTerrain=false;
+            if(!CosmicMoonApproach.NeedsTerrain(this.m_U)){this.m_TerrainWaited=0;this.m_TerrainTimedOut=false;return false;}
+            if(this.m_MoonTerrainSource==null&&this.m_MoonTerrain!=null){this.m_MoonTerrainSource=this.m_MoonTerrain.GetComponent<CosmicMoonTerrain>();}
+            CosmicMoonTerrain terrain=this.m_MoonTerrainSource;
+            if(terrain==null||!terrain.LandingSolved||terrain.ContactReady||this.m_TerrainTimedOut){return false;}
+            this.m_TerrainWaited+=dt;
+            if(this.m_TerrainWaited>=TerrainWaitSeconds){
+                this.m_TerrainTimedOut=true;
+                Debug.LogWarning("[CosmicScale] 月の接地の Cell の生成が "+TerrainWaitSeconds.ToString("0")+" 秒以内に終わりません。そのまま進めます（u="+this.m_U.ToString("0.000")+"）。");
+                return false;
+            }
+            this.WaitingForTerrain=true;
+            return true;
         }
 
         private void ReadInput(){
@@ -348,7 +396,7 @@ namespace Omni.CosmicScale{
                 this.WriteMainView();
             }
             CosmicVolumeAtlas.EnsureBaked(this.m_VolumeBake);
-            WriteGlobals(this.m_State,this.m_Time,this.m_GlobalState);
+            WriteGlobals(this.m_State,this.m_Time,this.m_GlobalState,Application.isPlaying?this.m_BallSpin:this.m_Time);
         }
 
         /// <summary>主カメラの 1 画素の角度（_CosmicMainView.x）。画面の大きさ（Game View の分割）で変わるので、Edit Mode では毎回書きます。</summary>
@@ -391,13 +439,13 @@ namespace Omni.CosmicScale{
         private static double Mod(double a,double m)=>a-Math.Floor(a/m)*m;
 
         /// <summary>shader の global を書きます（Edit モードの見た目を整えるため Scene Builder からも呼びます）。</summary>
-        public static void WriteGlobals(CosmicShotState state,double time,Vector4[] buffer){
+        public static void WriteGlobals(CosmicShotState state,double time,Vector4[] buffer,double? ballSpin=null){
             CosmicNoiseVolume.EnsureGlobal();
             for(int i=0;i<buffer.Length;i++){
                 buffer[i]=i<state.Fade.Length?new Vector4(state.Fade[i],state.Emission[i],0,0):Vector4.zero;
             }
             Shader.SetGlobalVectorArray(StateId,buffer);
-            Shader.SetGlobalVector(TimeId,new Vector4((float)time,(float)(time/60.0),0,0));
+            Shader.SetGlobalVector(TimeId,new Vector4((float)time,(float)(time/60.0),(float)(ballSpin??time),0));
             ActiveKeyLight=state.KeyLight;
             Shader.SetGlobalVector(KeyLightId,new Vector4(state.KeyLight.x,state.KeyLight.y,state.KeyLight.z,1.05f));
             WriteRingEye(state);

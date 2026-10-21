@@ -158,5 +158,31 @@ namespace Omni.CosmicScale.Tests{
             CosmicShot.Evaluate(CosmicLayout.Default,CosmicMoonApproach.MoonIndex,state);
             Assert.That(state.MoonHeight,Is.LessThan(0),"月の段では出さない");
         }
+
+        [Test]
+        public void BallsSpinUntilTheyLandAndThenStopByFriction(){
+            double speed=1;
+            for(int i=0;i<60;i++){speed=CosmicScaleDirector.NextBallSpinSpeed(speed,false,1.0/60);}
+            Assert.That(speed,Is.EqualTo(1).Within(1e-12),"着地前は一定の速さで回る");
+            double previous=speed;
+            for(int i=0;i<120;i++){
+                speed=CosmicScaleDirector.NextBallSpinSpeed(speed,true,1.0/60);
+                Assert.That(speed,Is.LessThan(previous).And.GreaterThanOrEqualTo(0),"着地後は単調に減る");
+                previous=speed;
+            }
+            Assert.That(speed,Is.LessThan(0.01),"着地の 2 秒後には、ほぼ止まっている（区間 C は 1.68 秒、そのあとも引く間は止まったまま）");
+            Assert.That(CosmicScaleDirector.NextBallSpinSpeed(0.001,false,1.0/60),Is.EqualTo(1),"着地の前へ戻る（シーク）と、また回る");
+        }
+
+        [Test]
+        public void TerrainIsNeededFromTheMiddleOfTheApproachUntilTheMoonStage(){
+            int soccer=CosmicMoonApproach.SoccerIndex;
+            Assert.That(CosmicMoonApproach.NeedsTerrain(soccer),Is.False,"サッカーボールの段の頭は月が見えない");
+            Assert.That(CosmicMoonApproach.NeedsTerrain(soccer+CosmicMoonApproach.EndA*0.4),Is.False);
+            Assert.That(CosmicMoonApproach.NeedsTerrain(soccer+CosmicMoonApproach.EndA*0.5),Is.True,"月が近づき始める");
+            Assert.That(CosmicMoonApproach.NeedsTerrain(soccer+CosmicMoonApproach.EndC),Is.True,"着地");
+            Assert.That(CosmicMoonApproach.NeedsTerrain(soccer+0.999),Is.True,"引く間");
+            Assert.That(CosmicMoonApproach.NeedsTerrain(CosmicMoonApproach.MoonIndex),Is.False,"月の段");
+        }
     }
 }

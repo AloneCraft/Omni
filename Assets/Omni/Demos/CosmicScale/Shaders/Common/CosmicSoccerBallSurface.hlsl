@@ -119,7 +119,7 @@ float CosmicBallGrain(float3 position)
 float3 CosmicSoccerBallColor(CosmicSurface s)
 {
     float radius = max(_CosmicP0.w, 1e-4);
-    float3x3 rotation = CosmicBallRotation(CosmicSeconds());
+    float3x3 rotation = CosmicBallRotation(CosmicBallSpinSeconds());
     float3 q = normalize(mul(transpose(rotation), normalize(s.unitPosition)));
     float pixel = s.footprint * radius;
     CosmicBallPanel panel = CosmicBallFindPanel(q);

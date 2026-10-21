@@ -49,7 +49,7 @@ CosmicVaryings CosmicOpaqueVertex(CosmicAttributes input)
     // 回転軸は Y を 15° 傾けた向き。深度を書く 3 つのパスで同じ位置になるよう precise で求めます（パスごとのずれは Depth Priming の穴になる）。
     if (_CosmicP3.x != 0.0)
     {
-        precise float angle = CosmicSeconds() * _CosmicP3.x;
+        precise float angle = CosmicBallSpinSeconds() * _CosmicP3.x;
         precise float3 rotated = CosmicRotateAxis(positionOS, COSMIC_SPIN_AXIS, angle);
         positionOS = rotated;
         normalOS = CosmicRotateAxis(normalOS, COSMIC_SPIN_AXIS, angle);
@@ -162,7 +162,7 @@ void CosmicOpaqueFragment(CosmicVaryings input, out half4 outputColor : SV_Targe
 #if defined(COSMIC_SURFACE_MESH_NORMAL)
     // 回す形（ゴルフボール）の模様（くぼみの陰り・汚れ）は、回す前の位置、つまり物体に貼り付いた座標で求めます
     // （回した後の位置で求めると、形は回っても模様がその場に残った。2026-10-06 のユーザーの指摘）。照明は回した後の法線のまま。
-    if (_CosmicP3.x != 0.0) s.unitPosition = CosmicRotateAxis(objectPosition, COSMIC_SPIN_AXIS, -CosmicSeconds() * _CosmicP3.x) * 2.0;
+    if (_CosmicP3.x != 0.0) s.unitPosition = CosmicRotateAxis(objectPosition, COSMIC_SPIN_AXIS, -CosmicBallSpinSeconds() * _CosmicP3.x) * 2.0;
     // 球ではない形: 頂点の法線の補間（面が平らな所は一定、角を丸めた所は滑らかにつながる）。
     s.normalOS = normalize(input.normalOS);
 #else

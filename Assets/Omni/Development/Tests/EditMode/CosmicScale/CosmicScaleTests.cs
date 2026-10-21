@@ -892,23 +892,19 @@ namespace Omni.CosmicScale.Tests{
         /// 離れて写り、どれも他の鎖の後ろに重ならない（2026-10-06 のユーザーの指摘「4 本の鎖のうち 3 つしか見えない」）。
         /// </summary>
         /// <summary>
-        /// ゴルフボールのテクスチャ（2026-10-06 のユーザーの指示）: 印刷は赤道付近（緯度 ±字の高さ）にだけあり、経度の継ぎ目と極に無い。
+        /// ゴルフボールのテクスチャ: 印刷は無い（2026-10-21 のユーザーの指示「Omni のテクスチャはやめて」）。カラーマップは白の淡いむらだけで、どの画素もほぼ白。
         /// ノーマルマップは平均がほぼ平ら（ざらつきだけ）で、どの画素も外向き。正距円筒の方向の写像は単位ベクトル。
         /// </summary>
         [Test]
-        public void GolfBallTexturesPrintOnTheEquatorAndStayNearlyFlat(){
-            float equator=0f,elsewhere=0f;
+        public void GolfBallTexturesHaveNoPrintAndStayNearlyFlat(){
             for(int y=0;y<64;y++){
                 for(int x=0;x<256;x++){
-                    float u=(x+0.5f)/256f,v=(y+0.5f)/64f;
-                    float ink=CosmicScaleTextureBuilder.Ink(u,v);
-                    if(Mathf.Abs(v-0.5f)<=CosmicScaleTextureBuilder.LetterHeight){equator+=ink;}else{elsewhere+=ink;}
-                    Assert.That(CosmicScaleTextureBuilder.Direction(u,v).magnitude,Is.EqualTo(1f).Within(1e-4f));
+                    Assert.That(CosmicScaleTextureBuilder.Direction((x+0.5f)/256f,(y+0.5f)/64f).magnitude,Is.EqualTo(1f).Within(1e-4f));
                 }
             }
-            Assert.That(equator,Is.GreaterThan(5f),"赤道に印刷がある");
-            Assert.That(elsewhere,Is.EqualTo(0f),"赤道の外に印刷が無い");
-            Assert.That(CosmicScaleTextureBuilder.Ink(0.001f,0.5f)+CosmicScaleTextureBuilder.Ink(0.999f,0.5f),Is.EqualTo(0f),"継ぎ目に印刷が無い");
+            int darkest=255;
+            foreach(Color32 c in CosmicScaleTextureBuilder.BuildColor()){darkest=Mathf.Min(darkest,Mathf.Min(c.r,Mathf.Min(c.g,c.b)));}
+            Assert.That(darkest,Is.GreaterThan(230),"印刷（濃紺）が無く、どの画素もほぼ白");
             Color32[] normal=CosmicScaleTextureBuilder.BuildNormal();
             double z=0;int below=0;
             foreach(Color32 c in normal){z+=c.b/255.0*2-1;if(c.b<128){below++;}}

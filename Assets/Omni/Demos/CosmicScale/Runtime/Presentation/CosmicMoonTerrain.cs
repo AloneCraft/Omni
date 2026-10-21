@@ -47,6 +47,8 @@ namespace Omni.CosmicScale{
         /// <summary>接地を地形から解いたか（解く前は <see cref="CosmicMoonApproach.DefaultLanding"/>）。</summary>
         public bool LandingSolved{get;private set;}
         public double LandingMilliseconds{get;private set;}
+        /// <summary>接地を解き、接地の Cell と、そこへ降りる道が生成済みか（<see cref="PlanetLayerSource.ContactRegionsReady"/>）。着地の区間はこれが true になってから進める。</summary>
+        public bool ContactReady=>this.LandingSolved&&this.source!=null&&this.source.ContactRegionsReady;
         /// <summary>解いた接地の記録（検証用）。ボールごとの落下の距離、接触の種類、使った三角形の数。</summary>
         public string LandingReport{get;private set;}
 
@@ -124,7 +126,8 @@ namespace Omni.CosmicScale{
             L.Vector3 point=CosmicMath.Vector(pointDouble);
             CosmicVector pointRead=CosmicMath.Read(point);
             // 接地の領域を登録（描く Cell を階層に固定する）。
-            this.source.SetContactRegions(new[]{new PlanetContactRegion(in point,ContactRadius,ContactLevel)});
+            // prefetch: 月が視錐台に入る前から、接地の Cell へ降りる道と周囲を作って残す（近づく・着地・引く間に、粗い Cell が見えたり、接地の三角形と描く三角形が違ったりしない）。
+            this.source.SetContactRegions(new[]{new PlanetContactRegion(in point,ContactRadius,ContactLevel)},true);
             var terrain=new PlanetTriangleSoup();
             if(!this.source.TryBuildContactTerrain(in point,ContactRadius,ContactLevel,terrain)){return false;}
             var report=new System.Text.StringBuilder();

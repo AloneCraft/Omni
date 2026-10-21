@@ -77,6 +77,8 @@ namespace Omni.CosmicScale.Editor{
         /// <summary>星雲の星の点の半径の最小と最大（画素）。</summary>
         public const float NebulaStarMinRadius=1.5f,NebulaStarMaxRadius=5f;
         /// <summary>月の VG の地形を描くシェーダー（.vgshader）と、その材質の名前の接尾辞（例: MoonTerrain.mat）。月の標高（LOLA、5760×2880 の float32）の資産。</summary>
+        /// <summary>月の地形の Cell の pool と、1 camera あたりに描く Cell の上限（<c>EarthToMoonSceneBuilder.MoonPoolCapacity</c> と同じ）。</summary>
+        public const int MoonTerrainPoolCapacity=3072,MoonTerrainDrawSlots=2304;
         public static readonly string TerrainShaderPath=ShaderFolder+"/CosmicMoonTerrain.vgshader",TerrainMaterialSuffix="Terrain";
         public const string MoonHeightDataPath="Assets/Omni/Demos/PlanetSurface/Data/lola-5760x2880-meters.bytes";
         public const string PcRendererPath="Assets/Settings/PC/PC_High_Renderer.asset";
@@ -117,7 +119,7 @@ namespace Omni.CosmicScale.Editor{
             s_Touched.Clear();
             Mesh sphere=SaveAsset(CosmicScaleMeshBuilder.CreateSphere(SphereLongitudeSegments,SphereLatitudeSegments,"CosmicSphere"),SphereMeshPath);
             Mesh golfBall=SaveAsset(CosmicScaleMeshBuilder.CreateGolfBall(GolfBallFacets,"CosmicGolfBall"),GolfBallMeshPath);
-            // ゴルフボールの印刷と塗装のざらつき（手続きで作るテクスチャ、CosmicScaleTextureBuilder）。
+            // ゴルフボールの塗装のむらとざらつき（手続きで作るテクスチャ、CosmicScaleTextureBuilder。印刷は無い）。
             s_GolfBallMaps=CosmicScaleTextureBuilder.CreateAssets();
             Mesh atomMarks=SaveAsset(CosmicScaleMeshBuilder.CreateAtomMarks("CosmicAtomMarks"),AtomMarksMeshPath);
             Mesh protonMarks=SaveAsset(CosmicScaleMeshBuilder.CreateProtonMarks("CosmicProtonMarks"),ProtonMarksMeshPath);
@@ -182,6 +184,12 @@ namespace Omni.CosmicScale.Editor{
                     var terrain=terrainPose.GetComponent<CosmicMoonTerrain>();if(terrain==null){terrain=terrainPose.gameObject.AddComponent<CosmicMoonTerrain>();}
                     Material terrainMaterial=BodyMaterial(i,entry,look,TerrainMaterialSuffix,TerrainShaderPath);
                     terrain.Configure(Load<TextAsset>(MoonHeightDataPath),5760,2880,terrainMaterial,sphere,golfBall);
+                    // 月面の Cell の pool。既定の 1024 は、地表 0.45 m の視点と俯瞰の 2 台分に足りず、選択の上限（pool の 0.2 倍）で細分化が止まって粗い Cell が残った
+                    // （分割面とボールの埋まり。2026-10-21 の実測: used=1024、selected=254、starved 増加）。EarthToMoon・Moon と同じ値にする。
+                    var terrainPool=new SerializedObject(source);
+                    terrainPool.FindProperty("poolCapacity").intValue=MoonTerrainPoolCapacity;
+                    terrainPool.FindProperty("maximumDrawSlots").intValue=MoonTerrainDrawSlots;
+                    terrainPool.ApplyModifiedPropertiesWithoutUndo();
                     EditorUtility.SetDirty(terrain);EditorUtility.SetDirty(source);
                 }
                 if(entry.HasRings){

@@ -40,7 +40,7 @@ namespace Omni.CosmicScale{
         public const float FovHitHeight=36f;
         /// <summary>
         /// シークバー（2026-10-06 のユーザーの指示「矢印キー入力ではなく CosmicHierarchy のようなスライダーで移動。ラベルには天体の名前」）。
-        /// 位置は上のペインの上端（題の下）。俯瞰を隠した全体表示では画面の上端（2026-10-15 のユーザーの指示で画面下から移動）。
+        /// 位置は上のペインの上端、題の右（2026-10-21 のユーザーの指示。幅は画面の残り全部）。狭い画面では題の下。
         /// 再生位置 u（0〜最後の段）を横に並べ、各段に目盛り、天体の名前は重ならない所だけに出します。押してドラッグするとその位置へ跳び、
         /// 離すと元の再生の状態へ戻ります。Play 中は Input System のマウス、Edit Mode は Game View の OnGUI のイベントで受けます
         /// （UI Toolkit の実行時のパネルは Edit Mode では入力を受けないため）。高さ（パネルの画素）と線の位置。
@@ -50,6 +50,13 @@ namespace Omni.CosmicScale{
         public const float SeekNameTop=18f;
         /// <summary>シークバーと題・操作の説明の間の余白、操作の説明の行の高さ（画素）。シークバーは上のペインの上端（題の下）に置きます。</summary>
         public const float SeekGap=8f,HintHeight=28f;
+        /// <summary>題の上端、題とシークバーの間隔、シークバーを題の右に置くのに要る最小の幅（画素）。</summary>
+        public const float TitleTop=24f,TitleGap=40f,SeekMinimumWidth=420f;
+        /// <summary>題の最大の幅（画面の幅に対する %）。長い題は折り返し、シークバーに画面の半分以上を残します。</summary>
+        public const float TitleMaxWidthPercent=42f;
+        /// <summary>視点のボタンと画角のスライダーの上端（下のペインの上端から、画素）。右上の遠い面の印の下。</summary>
+        public const float FovControlBelowWipe=52f;
+        private float m_TitleWidth;
         private VisualElement m_Seek,m_SeekTrack;
         private readonly List<Label> m_SeekLabels=new List<Label>();
         private float m_SeekFraction,m_SeekLaidOutWidth=-1,m_SeekDrawnFraction=-1;
@@ -175,7 +182,8 @@ namespace Omni.CosmicScale{
             // ブランドと一時停止の表示は同じ行に置きます（上半分は高さが 540 しかなく、題の下に置くと主役の説明と重なったため）。
             var brandRow=new VisualElement{pickingMode=PickingMode.Ignore};brandRow.style.flexDirection=FlexDirection.Row;brandRow.style.alignItems=Align.Center;top.Add(brandRow);
             this.m_Brand=Text(CosmicStrings.Get("app.brand"),24);this.m_Brand.style.color=Accent;brandRow.Add(this.m_Brand);
-            this.m_Title=Text(CosmicStrings.Get("app.title"),64);top.Add(this.m_Title);
+            this.m_Title=Text(CosmicStrings.Get("app.title"),64);this.m_Title.style.whiteSpace=WhiteSpace.Normal;top.Add(this.m_Title);
+            top.style.maxWidth=Length.Percent(TitleMaxWidthPercent);
             this.m_Subtitle=Text(CosmicStrings.Get("app.subtitle"),30);top.Add(this.m_Subtitle);
             this.m_State=Text("",26);this.m_State.style.marginLeft=28;this.m_State.style.color=new Color(1f,0.85f,0.5f);brandRow.Add(this.m_State);
             // 主役の説明は主画面の下端寄りの左に置き、右の横の物差しと重ならない幅にします（位置は LateUpdate で主画面の高さに合わせる）。
@@ -189,7 +197,7 @@ namespace Omni.CosmicScale{
             this.m_HintShown=this.HintKey;
             this.m_Hint=Text(CosmicStrings.Get(this.m_HintShown),22);
             // 操作の説明はシークバーの上。
-            this.m_Hint.style.position=Position.Absolute;this.m_Hint.style.left=40;this.m_Hint.style.top=0;this.m_Hint.style.color=new Color(0.6f,0.68f,0.75f);this.m_Ui.Add(this.m_Hint);
+            this.m_Hint.style.position=Position.Absolute;this.m_Hint.style.left=40;this.m_Hint.style.right=40;this.m_Hint.style.whiteSpace=WhiteSpace.Normal;this.m_Hint.style.top=0;this.m_Hint.style.color=new Color(0.6f,0.68f,0.75f);this.m_Ui.Add(this.m_Hint);
             this.m_Seek=new VisualElement{pickingMode=PickingMode.Ignore};
             this.m_Seek.style.position=Position.Absolute;this.m_Seek.style.left=40;this.m_Seek.style.right=40;this.m_Seek.style.top=0;this.m_Seek.style.height=SeekHeight;
             this.m_SeekTrack=Layer();this.m_SeekTrack.generateVisualContent+=this.DrawSeekBar;this.m_Seek.Add(this.m_SeekTrack);
@@ -263,9 +271,6 @@ namespace Omni.CosmicScale{
             DisplayStyle split=this.m_Split?DisplayStyle.Flex:DisplayStyle.None;
             this.m_Wipe.style.display=split;this.m_WipeCaption.style.display=split;
             this.m_FovControl.style.display=split;
-            // 操作の説明は、俯瞰を表示中は左端の定規の文字（「主カメラ」と 0 m）と重ならないよう、見出しと同じ位置から始めます。
-            this.m_Hint.style.left=this.m_Split?WipeCaptionLeft:40f;
-            this.m_Seek.style.left=this.m_Split?WipeCaptionLeft:40f;
             this.m_LabelLayer.style.display=this.m_Director.UiHidden?DisplayStyle.None:DisplayStyle.Flex;
             this.m_Tech.style.display=this.m_Director.TechVisible?DisplayStyle.Flex:DisplayStyle.None;
             float width=this.m_Root.layout.width,height=this.m_Root.layout.height;
@@ -274,25 +279,25 @@ namespace Omni.CosmicScale{
             this.m_MainHeight=this.m_Split?height*CosmicObserverView.MainSplitRect.height:height;
             this.m_Wipe.style.top=this.m_MainHeight;
             this.m_WipeCaption.style.top=this.m_MainHeight+16f;
-            // シークバーは上のペインの上端（題の下）に置きます。俯瞰を隠した全体表示では画面の上端で、題はその下へ下げます。
+            // シークバーは上のペインの上端、題（ブランド・題・副題）の右に置き、残りの幅いっぱいに広げます（2026-10-21 のユーザーの指示「題の右に。画面の大きさに応じて可変幅」）。
             // 操作の説明は、シークバーのすぐ下に続けます（2026-10-15 のユーザーの指示でシークバーと一緒に動かす）。
-            float titleBottom=this.m_TopBlock.layout.yMax;
-            float seekTop=this.m_Split&&titleBottom>0f?titleBottom+SeekGap:0f;
+            // 題が消える段（題は薄れて表示を外す）でシークバーが動かないよう、題の幅は最大値を覚えます。右の幅が足りない狭い画面では、従来どおり題の下へ置きます。
+            this.m_TopBlock.style.top=TitleTop;
+            this.m_TitleWidth=Mathf.Max(this.m_TitleWidth,this.m_TopBlock.layout.width);
+            float seekLeft=40f+this.m_TitleWidth+TitleGap;
+            bool beside=this.m_TitleWidth>0f&&width-seekLeft-40f>=SeekMinimumWidth;
+            float seekTop=beside?TitleTop:TitleTop+Mathf.Max(this.m_TopBlock.layout.height,0f)+SeekGap;
+            if(!beside){seekLeft=40f;}
             float hintTop=seekTop+SeekHeight+4f;
-            this.m_Seek.style.top=seekTop;this.m_Seek.style.bottom=StyleKeyword.Auto;
-            this.m_Hint.style.top=hintTop;this.m_Hint.style.bottom=StyleKeyword.Auto;
-            this.m_TopBlock.style.top=this.m_Split?24f:hintTop+HintHeight+SeekGap;
-            // 視点のボタンと画角のスライダーは、操作の説明の下（上のペインの中）。真上の視点と、横・内部の視点で左右の列は従来どおり。
+            this.m_Seek.style.left=seekLeft;this.m_Seek.style.top=seekTop;this.m_Seek.style.bottom=StyleKeyword.Auto;
+            this.m_Hint.style.left=seekLeft;this.m_Hint.style.top=hintTop;this.m_Hint.style.bottom=StyleKeyword.Auto;
+            // 視点のボタンと画角のスライダーは、俯瞰（下のペイン）の操作なので下のペインに置きます（2026-10-21 のユーザーの指示「下のカメラに必要な UI が上にあるのはおかしい」）。
+            // 下のペインの右上、遠い面の印（右上の文字）の下。左は定規と「注視点」「主カメラ」の文字で埋まるため、右に置きます。
+            // 俯瞰の見出しは、真上の視点でも左の列にそろえます。
             bool above=this.m_ObserverView!=null&&this.m_ObserverView.Preset==CosmicObserverView.OverviewPreset.Above;
-            float fovTop=hintTop+HintHeight+SeekGap;
-            if(above){
-                this.m_FovControl.style.right=StyleKeyword.Auto;this.m_FovControl.style.left=AboveControlLeft;
-            }else{
-                this.m_FovControl.style.left=StyleKeyword.Auto;this.m_FovControl.style.right=40;
-            }
-            this.m_FovControl.style.top=fovTop;
-            // 俯瞰の説明は下のペインの上端（境目の下）へ戻し、真上の視点でも左の列にそろえます。
             this.m_WipeCaption.style.left=above?AboveControlLeft:WipeCaptionLeft;
+            this.m_FovControl.style.left=StyleKeyword.Auto;this.m_FovControl.style.right=40;
+            this.m_FovControl.style.top=this.m_MainHeight+FovControlBelowWipe;
             this.UpdateFovControl();
             // 主役の説明は主画面の下端寄り（俯瞰を表示中は境目の少し上）。全体のときは画面の下端。
             this.m_BottomBlock.style.bottom=this.m_Split?height-this.m_MainHeight+18f:40f;

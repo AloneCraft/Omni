@@ -118,7 +118,7 @@ float3 CosmicGolfBallColor(CosmicSurface s)
     // 接線（東・北）を回す前の方向で作り、形と同じだけ回してから、頂点の法線を傾けます（照明は回した後の法線）。
     float3 east = normalize(float3(-q.z, 0.0, q.x) + float3(1e-6, 0.0, 0.0));
     float3 north = cross(q, east);
-    float spinAngle = _CosmicP3.x != 0.0 ? CosmicSeconds() * _CosmicP3.x : 0.0;
+    float spinAngle = _CosmicP3.x != 0.0 ? CosmicBallSpinSeconds() * _CosmicP3.x : 0.0;
     east = CosmicRotateAxis(east, COSMIC_SPIN_AXIS, spinAngle);
     north = CosmicRotateAxis(north, COSMIC_SPIN_AXIS, spinAngle);
     // 画面で細かすぎるときは、ざらつきを弱めます（ちらつかないように）。

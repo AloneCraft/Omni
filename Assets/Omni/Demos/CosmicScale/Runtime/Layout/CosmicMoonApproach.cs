@@ -25,10 +25,10 @@ namespace Omni.CosmicScale{
     /// </summary>
     public static class CosmicMoonApproach{
         /// <summary>
-        /// 段階ごとの長さ（秒）。A 向く、B 近づく、C 着地、D 引く。D は 2026-10-18 のユーザーの指示で 9.6 → 18 秒にした（俯瞰の高さが 1 コマ（u の 0.005）で 8% を超えて変わらない上限が、桁の速さで約 0.9 e倍/秒。15 秒では超えた）
+        /// 段階ごとの長さ（秒）。A 向く、B 近づく、C 着地、D 引く。D は 2026-10-18 のユーザーの指示で 9.6 → 18 秒にし、2026-10-21 に 24 秒へ（7 本の台詞を話す速さ 1.0 のまま収めるため。区間は 38.4 秒）（俯瞰の高さが 1 コマ（u の 0.005）で 8% を超えて変わらない上限が、桁の速さで約 0.9 e倍/秒。15 秒では超えた）
         /// （対数の高さが 6.7×10⁶ 倍になるので、速さを桁ごとに一定にして長くしないと、途中で桁が飛んでワープに見える）。
         /// </summary>
-        public const double SecondsA=3.6,SecondsB=9.12,SecondsC=1.68,SecondsD=18.0;
+        public const double SecondsA=3.6,SecondsB=9.12,SecondsC=1.68,SecondsD=24.0;
         /// <summary>区間の長さ（秒）。ほかの段（<see cref="CosmicScaleDirector.SegmentSeconds"/>）より長く、着地を落ち着いて見せる。</summary>
         public const double SegmentSeconds=SecondsA+SecondsB+SecondsC+SecondsD;
         /// <summary>段階の終わりの p（A、B、C。D は 1 まで）。秒から求める。</summary>
@@ -53,6 +53,9 @@ namespace Omni.CosmicScale{
 
         /// <summary>この区間か（サッカーボールの段から月の段の手前まで）。</summary>
         public static bool Covers(double u){int s=SoccerIndex;return s>=0&&u>=s&&u<s+1;}
+
+        /// <summary>月の地形（接地の Cell）が描かれている必要がある位置か。月が近づき始める（B の半ばの手前）から月の段の手前まで。</summary>
+        public static bool NeedsTerrain(double u){int s=SoccerIndex;return Covers(u)&&u-s>=EndA*0.5;}
 
         /// <summary>再生位置 u の 1 段あたりの秒数（この区間だけ長い）。</summary>
         public static double SegmentSecondsAt(double u)=>Covers(u)?SegmentSeconds:CosmicScaleDirector.SegmentSeconds;

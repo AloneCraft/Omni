@@ -9,7 +9,7 @@
 
 // x = 表示の重み（0 で消す）、y = 発光の倍率（比較の演出）。添字は材質の _CosmicBody.x（梯子の段の番号）。
 float4 _CosmicState[COSMIC_MAX_BODIES];
-// x = 経過秒（周期で畳んだ値）、y = 分。
+// x = 経過秒（周期で畳んだ値）、y = 分、z = ボール（サッカーボール・ゴルフボール）の回転の位相（秒。着地すると摩擦で止まる。CosmicScaleDirector）。
 float4 _CosmicTime;
 // xyz = 惑星を照らす演出用の主光源の向き（天体から光源へ、Logical の世界軸）、w = 強さ。
 float4 _CosmicKeyLight;
@@ -53,6 +53,7 @@ uint CosmicBodyIndex(){return min((uint)(_CosmicBody.x+0.5),(uint)(COSMIC_MAX_BO
 float CosmicFade(){return _CosmicState[CosmicBodyIndex()].x;}
 float CosmicEmission(){return _CosmicState[CosmicBodyIndex()].y;}
 float CosmicSeconds(){return _CosmicTime.x;}
+float CosmicBallSpinSeconds(){return _CosmicTime.z;}
 
 // 不透明な球の表面の点の情報（CosmicOpaquePass が作り、各シェーダーの CosmicSurfaceColor が受け取る）。
 // unitPosition は単位半径の球の上の点（物体空間）、footprint は画素の大きさ（同じ単位、半径 = 1）。

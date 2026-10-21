@@ -122,6 +122,17 @@ namespace Omni.CosmicScale.Editor{
                 return "procedural="+CosmicVolumeAtlas.PreferProceduralGuides;
             }
             if(text.StartsWith("procguide:",StringComparison.Ordinal)){return DumpProceduralGuides(text.Substring(10));}
+            if(text.StartsWith("selbudget:",StringComparison.Ordinal)){
+                // 診断用: 月の地形の選択の上限（pool に対する割合）を一時的に変える（Play 中。保存しない）。
+                foreach(CosmicMoonTerrain terrain in UnityEngine.Object.FindObjectsByType<CosmicMoonTerrain>(FindObjectsSortMode.None)){if(terrain.Source!=null){terrain.Source.SelectedBudgetFraction=(float)Number(text.Substring(10));}}
+                return "selbudget="+text.Substring(10);
+            }
+            if(text=="golftextures"){CosmicScaleTextureBuilder.CreateAssets();return "golf textures written";}
+            if(text.StartsWith("targetpx:",StringComparison.Ordinal)){
+                // 診断用: 月の地形の画面の誤差の目標（画素）を一時的に変える（Play 中。保存しない）。
+                foreach(CosmicMoonTerrain terrain in UnityEngine.Object.FindObjectsByType<CosmicMoonTerrain>(FindObjectsSortMode.None)){if(terrain.Source!=null){terrain.Source.TargetPixels=(float)Number(text.Substring(9));}}
+                return "targetpx="+text.Substring(9);
+            }
             if(text=="status"){return Status();}
             if(text=="open"){OpenSceneSingle();return "opened "+CosmicScaleSceneBuilder.ScenePath;}
             if(text=="play"){OpenSceneSingle();EditorApplication.isPlaying=true;return "entering play";}
@@ -205,6 +216,8 @@ namespace Omni.CosmicScale.Editor{
                     if(source!=null){
                         report.Append(" drawn="+source.LastDrawnCells+" selected="+source.LastSelected.Count+" notReady="+source.LastNotReadyCells+" used="+source.UsedSlots+" pending="+source.PendingGeneration+
                             " built="+source.BuiltCells+" failed="+source.FailedCells+" starved="+source.StarvedRequests+" pinned="+source.PinnedCells+" contactReady="+source.ContactRegionsReady+" lastBuild="+source.LastFrameBuildMilliseconds.ToString("0.0")+"ms");
+                        source.CollectCameraDiagnostics=true;
+                        foreach(var pair in source.CameraDiagnostics){report.Append("\n  camera "+pair.Key+": "+pair.Value);}
                         string reason=Camera.main!=null?source.UnsupportedReason(Camera.main):null;
                         if(reason!=null){report.Append(" unsupported="+reason);}
                         if(source.LastError!=null){report.Append(" error="+source.LastError);}

@@ -87,7 +87,7 @@ namespace Omni.CosmicScale{
             bool gestureRequired=Application.platform==RuntimePlatform.WebGLPlayer;
             if(gestureRequired&&!this.m_Director.AnyInputSeen){IsSpeaking=false;return;}
             int index=ActiveIndex(this.m_StartU,this.m_Director.U);
-            if(!this.m_Director.Playing){
+            if(!this.m_Director.Playing||this.m_Director.WaitingForTerrain){
                 // 一時停止: 鳴っていれば止める。位置が変わった（シーク）ときは、再生を再開したとき途中から鳴らす。
                 if(this.m_Source.isPlaying){this.m_Source.Pause();}
                 if(index!=this.m_PlayedIndex){this.m_Source.Stop();this.m_PlayedIndex=-2;}

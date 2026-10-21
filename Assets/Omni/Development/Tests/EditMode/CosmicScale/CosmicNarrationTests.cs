@@ -18,7 +18,7 @@ namespace Omni.CosmicScale.Tests{
         [Serializable]private sealed class ScriptFile{public List<ScriptCue> cues=new List<ScriptCue>();}
         [Serializable]private sealed class ScriptCue{public string id,stage,ja;public float p;}
         [Serializable]private sealed class ManifestFile{public string credit,scriptSha256;public double totalSeconds;public List<ManifestLine> lines=new List<ManifestLine>();}
-        [Serializable]private sealed class ManifestLine{public string id,file,sha256;public double start,seconds,room;}
+        [Serializable]private sealed class ManifestLine{public string id,file,sha256;public double start,seconds,room,speedScale;}
 
         private static string Path_(string relative)=>Path.GetFullPath(Path.Combine(Application.dataPath,"..",relative));
         private static ScriptFile Script()=>JsonUtility.FromJson<ScriptFile>(File.ReadAllText(Path_(CosmicScaleSceneBuilder.VoiceScriptPath)));
@@ -61,6 +61,20 @@ namespace Omni.CosmicScale.Tests{
             var ordered=manifest.lines.OrderBy(l=>l.start).ToList();
             for(int i=0;i+1<ordered.Count;i++){Assert.That(ordered[i].start+ordered[i].seconds,Is.LessThanOrEqualTo(ordered[i+1].start+1e-6),ordered[i].id+" と次の台詞が重なる");}
             Assert.That(ordered[ordered.Count-1].start+ordered[ordered.Count-1].seconds,Is.LessThanOrEqualTo(manifest.totalSeconds+1e-6));
+        }
+
+        [Test]
+        public void NarrationIsNotSpedUpToFitTheScreen(){
+            // 画面の段が短く、台詞を速めて収めると、画面と合わなかった（2026-10-21 のユーザーの指摘）。段を台詞に合わせ、話す速さはほぼ 1.0 のままにする。
+            foreach(ManifestLine line in Manifest().lines){
+                Assert.That(line.speedScale,Is.LessThanOrEqualTo(1.1+1e-9),line.id+" の話す速さ");
+            }
+        }
+
+        [Test]
+        public void OpeningCueDoesNotMentionTheQuarks(){
+            ScriptCue first=Script().cues.OrderBy(c=>CosmicScaleNarration.StartOf(new CosmicScaleNarration.Cue{stage=c.stage,p=c.p})).First();
+            Assert.That(first.ja,Is.EqualTo("陽子から宇宙の果てまで。"));
         }
 
         [Test]
