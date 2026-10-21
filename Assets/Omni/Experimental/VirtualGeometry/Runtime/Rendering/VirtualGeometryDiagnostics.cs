@@ -52,6 +52,8 @@ namespace VirtualizedGeometry{
         public static bool ForceFloatUv;
         /// <summary>true(既定)なら、版 6 の streaming archive の page を、符号化したまま GPU の pool へ置く。false なら、復号して固定幅の頂点と index を別々の pool へ置く(比較用)。pool を作る時点の値が使われる。</summary>
         public static bool PackedGpuPool=true;
+        /// <summary>true(既定)なら、独立な細分化の判定で、64 個の group を 1 つの chunk として、chunk の誤差の最大から細分化を望む group が無いと分かるものは、1 つずつ判定せずに戻る。false で全 group を判定する(比較用)。</summary>
+        public static bool GroupChunkPrune=true;
         /// <summary>検証用: true の間に書く archive は、index を差分の形にしない(cluster 内の番号だけ)。差分の復号の時間の比較に使う。</summary>
         public static bool NoDeltaIndex;
         /// <summary>計測専用(R7、Nanite 方式): 1 = cluster 単位の group + 64 bit atomic のソフトウェアラスタ、2 = 画素の消去だけ(消去の時間を引くため)。0 なら従来の試作(1 三角形 1 thread、32 bit の 2 pass)。</summary>

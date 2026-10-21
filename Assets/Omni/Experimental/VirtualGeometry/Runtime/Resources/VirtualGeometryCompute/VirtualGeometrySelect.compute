@@ -352,14 +352,42 @@ void RefineNode(uint slot,uint nodeIndex)
     }
 }
 
+// chunk(64 個の group。1 つの thread group が受け持つ)の表。2 つの float4 ずつ: [0] 境界を含む球(中心 xyz、半径)、[1].x 誤差の最大(root を含む chunk は float の最大)。
+// _VGChunkPrune が 1 のとき(独立な判定の 1 回の dispatch)、chunk の group の画面上の誤差の上限が閾値以下なら、どの group も細分化を望まないので、group を 1 つずつ判定せずに戻る。
+StructuredBuffer<float4> _VGChunks;
+uint _VGChunkPrune;
+
+// chunk のどの group も、WantsRefinement で細分化を望まないと言い切れるか。上限は、chunk の誤差の最大を、chunk の球の手前の端までの距離で割ったもの
+// (group の球は chunk の球の中にあるので、group の距離は chunk の値以上、誤差は最大以下。ScreenError と同じ式)。閾値はヒステリシスの下側(望む側に寄せる)。
+bool ChunkCannotRefine(uint chunk)
+{
+    float4 sphere=_VGChunks[chunk*2];
+    float maximumError=_VGChunks[chunk*2+1].x;
+    float worldError=maximumError*_VGMaximumScale;
+    float bound;
+    if(_VGOrthographic != 0)
+    {
+        bound=worldError*_VGProjectionScale;
+    }
+    else
+    {
+        float3 center=mul(_VGObjectToWorld,float4(sphere.xyz,1.0)).xyz;
+        float distance=max(_VGNearPlane,length(_VGCameraPosition-center)-sphere.w*_VGMaximumScale);
+        bound=worldError*_VGProjectionScale/distance;
+    }
+    float threshold=_VGIndependentCut==1 ? _VGTargetErrorPixels : _VGTargetErrorPixels*(1.0-_VGHysteresis);
+    return bound <= threshold;
+}
+
 // x が段の中の group、y が instance の slot。
 [numthreads(64,1,1)]
-void RefineGroups(uint3 id:SV_DispatchThreadID)
+void RefineGroups(uint3 id:SV_DispatchThreadID,uint3 groupId:SV_GroupID)
 {
     // この段のgroupだけを処理する(段ごとの範囲は CPU が決める)。
     if(id.x >= _VGLevelCount) { return; }
     uint slot=id.y;
     if((LoadInstance(slot) & VG_FLAG_ACTIVE) == 0) { return; }
+    if(_VGChunkPrune != 0 && ChunkCannotRefine(groupId.x)) { return; }
     RefineNode(slot,_VGLevelNodes[_VGLevelStart+id.x]);
 }
 

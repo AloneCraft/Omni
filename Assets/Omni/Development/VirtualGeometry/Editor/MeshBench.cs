@@ -55,6 +55,7 @@ namespace VirtualGeometry.Omni.Editor{
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-rep[0-9]+$",string.Empty);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-px[0-9]+$",string.Empty);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-swbox[0-9]+$",string.Empty);
+            if(rest.EndsWith("-noprune",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-noprune".Length);}
             if(rest.EndsWith("-nodelta",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-nodelta".Length);}
             if(rest.EndsWith("-fixedpool",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-fixedpool".Length);}
             if(rest.EndsWith("-uvfloat",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-uvfloat".Length);}
@@ -251,6 +252,7 @@ namespace VirtualGeometry.Omni.Editor{
             // "-fixedpool": page を復号して固定幅の頂点と index の pool へ置く(既定は符号化したまま置く pool)。時間と画像の比較用。
             VirtualGeometryDiagnostics.PackedGpuPool=!name.Contains("-fixedpool");
             VirtualGeometryDiagnostics.NoDeltaIndex=name.Contains("-nodelta");
+            VirtualGeometryDiagnostics.GroupChunkPrune=!name.Contains("-noprune");
             if(name.Contains("-uvcheck")){
                 var checker=new Texture2D(1024,512,TextureFormat.RGBA32,false){filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Repeat,name="Mesh Bench Checker"};
                 var checkerPixels=new Color32[1024*512];

@@ -51,6 +51,15 @@ Nanite と同じく、頂点を **cluster ごとの可変幅**で持ち、**GPU 
 - 試験: `run-virtual-geometry-tests` 227 件(pool の試験は packed と固定幅の両方)、`run-streaming-tests` 187 件。復号の精度(位置は格子の刻み、UV は 16 bit 格子の刻み、法線は 0.5° 未満)、同じ頂点がどの page でも同じ値になること、壊れた header・checkpoint の拒否、版 4 の読み込みを含む。
 - Player(packed): Windows D3D12 と WebGPU の mesh / plane / moon の受入が PASSED(mesh の画素数は固定幅のときと同じ)。
 
+### 2.2 階層の枝刈り(chunk の BVH。2026-10-21 に実装)
+
+Nanite の階層(BVH)は、node の LOD の範囲と境界から、見る必要が無い部分木を飛ばす。VG の独立な判定は group ごとに 1 回の dispatch(`RefineGroups`)で全 group を判定するので、同じ目的の 2 段の階層を、**dispatch を増やさずに**足した。
+- 段 1 以上の group を、段の中で Morton 順(中心の空間の並び)に並べ替え、64 個ずつの chunk にする(`VirtualGeometryHierarchy.BuildGroupChunks`)。chunk ごとに、members の境界を含む球と誤差の最大(root を含む chunk は最大値にして必ず判定させる)を持つ。
+- `RefineGroups` は 1 thread group が 1 chunk を受け持つ。chunk の誤差の最大 ÷ chunk の球の手前の端までの距離(= members の画面上の誤差の上限。members の球は chunk の球の中なので、距離は下限、誤差は上限になり、上限は必ず members の `ScreenError` 以上)が閾値(ヒステリシスの下側)以下なら、どの group も細分化を望まないので、1 つずつ判定せずに戻る。望まない group は何も書かない(refine の印は 0 のまま)ので、結果は変わらない。
+- 確認: 試験で、ランダムな camera・拡大について、chunk の上限が members のどの `ScreenError` も下回らないこと、並べ替えが段ごとの置換であること、root の chunk が必ず判定されること。bench で、300 万・1000 万三角形の far / mid / near の `CULL stats` と描画三角形数が、枝刈りの有無で**完全に一致**。
+- 時間(`-burn -unlit`): 300 万三角形は差が無い(select far 0.100 / 0.109 ms 対 0.101 / 0.105 ms。`RefineGroups` を 10 回続ける計測でも 1 回 0.026 ms で同じ。この時間は dispatch の起動と同期の下限で、判定の中身ではない)。1000 万三角形は select が far 0.134 対 0.155、mid 0.141 対 0.178、near 0.154 対 0.172 ms(枝刈りありが 0.02〜0.04 ms 速い)。ただし `RefineGroups` を 10 回続ける計測では差が見えず(0.61〜0.84 対 0.63〜0.70 ms)、測定のぶれ(±0.03 ms)と同じ大きさ。
+- 判断: 結果が厳密に同じで害が無いので、既定で有効(`VirtualGeometryDiagnostics.GroupChunkPrune`、bench の `-noprune` で無効)。効果は 1000 万三角形で select の 1 割強。それ以上は、dispatch の起動と同期の下限(約 7 回 × 3〜5 µs)が支配するので、段を増やしても、この下限は減らない(増えると見込まれる)。Nanite の persistent thread による 1 回の走査は、WebGPU で前進が保証されないので使えない。
+
 ## 3. 試して採用しなかった技法
 
 | Nanite の技法 | 試作 | 結果 | 判断 |
@@ -60,12 +69,11 @@ Nanite と同じく、頂点を **cluster ごとの可変幅**で持ち、**GPU 
 | 64 bit atomic | Unity の DXC で `#pragma require int64bufferatomics` と `RWStructuredBuffer<uint64_t>` + `InterlockedMax` が動くことを確認 | DX12 で動作(WebGPU は 64 bit atomic が無いので 32 bit の 2 pass が必要) | SW ラスタを採用しないので、使わない |
 
 | 階層の枝刈り(見える分だけを処理する選択。Nanite の BVH の走査と同じ目的) | 細分化した group の一覧(RefineGroups が atomic で積む)→ 各 group の入力 cluster(CSR の表)だけを判定 → 選択した cluster の一覧だけを割り当て・2 パス目の判定へ。全 cluster を走査せず、見えていた印は frame ごとに増える値(stamp)で表した。HLSL と C# で実装し、**遮蔽の統計と描いた三角形が従来方式と完全に一致**することを確認した | 300 万三角形(4.8 万 cluster)の選択(1 パス目): 従来 0.048 / 0.066 / 0.057 ms に対し 0.053 / 0.073 / 0.067 ms で**遅い**(dispatch が 2 回増えるため)。1000 万三角形(16 万 cluster): 従来 0.112 / 0.123 / 0.113 に対し 0.100 / 0.117 / 0.110 ms(約 3〜10% 減)。2 パス目は 0.017〜0.022 → 0.015〜0.018 ms | **採用しない**(コードは戻した)。選択の時間の支配項は cluster の走査ではなく、dispatch の数(約 7 回、1 回 3〜5 µs)と、全 group を判定する RefineGroups(1000 万三角形で約 0.035 ms)だった。先の「dispatch を 1/8 にすると 0.062 → 0.030 ms」は、何も選ばれなくなって後段が空になった分も含む過大な見積もりだった |
-| group の chunk 棄却(RefineGroups の前に、段ごとに Morton 順の 64 個ずつの chunk を境界の球と最大誤差で棄却し、残りだけを判定する。Nanite の階層の枝刈りと同じ目的) | `CullChunks`(chunk × instance)→ `RefineChunks`(残った chunk を indirect dispatch)。chunk の表は page の作成時に CPU で作り、LevelNodes の中を Morton 順に並べ直す(各 group の判定は独立なので結果は変わらない)。cluster が 10 万以上の page だけ | 1000 万三角形(16 万 cluster): **遮蔽の統計は従来と完全に一致**。選択(1 パス目)は chunk あり far 0.181 / mid 0.158 / near 0.147 ms、なし far 0.178・0.189 / mid 0.197・0.163 / near 0.183・0.169 ms。mid・near で 0.02〜0.03 ms 減って見えるが、同じコードの HZB(2 パス目)が 0.048〜0.068 ms とぶれる(他セッションが GPU を使っていた)ので、**ノイズの範囲** | **採用しない**(コードは戻した)。再計測は、GPU を専有でき、動作周波数を固定できる環境(管理者権限の `nvidia-smi -lgc`)で行う |
+| group の chunk 棄却(RefineGroups の前に、段ごとに Morton 順の 64 個ずつの chunk を境界の球と最大誤差で棄却し、残りだけを判定する。Nanite の階層の枝刈りと同じ目的) | `CullChunks`(chunk × instance)→ `RefineChunks`(残った chunk を indirect dispatch)。chunk の表は page の作成時に CPU で作り、LevelNodes の中を Morton 順に並べ直す(各 group の判定は独立なので結果は変わらない)。cluster が 10 万以上の page だけ | 1000 万三角形(16 万 cluster): **遮蔽の統計は従来と完全に一致**。選択(1 パス目)は chunk あり far 0.181 / mid 0.158 / near 0.147 ms、なし far 0.178・0.189 / mid 0.197・0.163 / near 0.183・0.169 ms。mid・near で 0.02〜0.03 ms 減って見えるが、同じコードの HZB(2 パス目)が 0.048〜0.068 ms とぶれる(他セッションが GPU を使っていた)ので、**ノイズの範囲** | **この版(CullChunks と RefineChunks の 2 回の dispatch)は採用しない**(コードは戻した)。dispatch を増やさず 1 回の `RefineGroups` の中で chunk を判定する版は §2.2 で採用。再計測は、GPU を専有でき、動作周波数を固定できる環境(管理者権限の `nvidia-smi -lgc`)で行う |
 | 画素中心を覆わない rect の cluster を棄却する(Nanite の `GetScreenRect`、約 5% の cluster を減らすとある) | `Occluded()` に判定を足した | 100 万・300 万三角形とも、遮蔽の統計が従来と**完全に同じ**(LOD 誤差 2 px では、cluster は画素より十分に大きく、該当する cluster が無い) | **採用しない**(効果が無いので戻した) |
 
 ## 4. 未着手
 
-- **BVH(4 分岐のノード、子ごとに LOD の最大・最小誤差と境界)で group の判定そのものを枝刈りする**(`NaniteHierarchyTraversal.usf`)。作らない。理由は上限が計測で決まっているため: 枝刈りで減らせるのは全 group を判定する RefineGroups だけで、その時間は 300 万三角形で約 0.014 ms、1000 万で約 0.035 ms(`-rep1` の差分)。1000 万の選択は frame(約 0.23 ms)の 5 割弱で、残りは約 7 回の dispatch の起動・同期(1 回 3〜5 µs)が下限。BVH の段ごとの dispatch はこの下限を増やす。段が 2 つの BVH にあたる chunk 棄却(§3)は、統計が一致し、時間の差は計測のノイズの範囲だった。persistent thread で 1 回にまとめる Nanite の形は、WebGPU で前進が保証されないので使えない。
 - `GatherLODRed` による 4x4 の深度の読み(今の読みは 2x2 の `Load` 4 回で、同等)。
 - 材質ごとの cluster 内の範囲。
 

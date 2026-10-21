@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using UnityEngine;
 
@@ -80,6 +81,73 @@ namespace VirtualizedGeometry{
             for(int i=0;i<nodes.Length;i++){sorted[cursor[nodes[i].Level]++]=(uint)i;}
             return sorted;
         }
+
+        /// <summary>1 つの chunk(GPU の 1 thread group)が受け持つ group の数。</summary>
+        public const int ChunkSize=64;
+
+        /// <summary>
+        /// 階層(BVH)の中間の段。段 1 以上の group(<see cref="SortByLevel"/> の starts[1] 以降)を、段の中で Morton 順(中心の空間の並び)に並べ替え、<see cref="ChunkSize"/> 個ずつの chunk にして、
+        /// chunk ごとに「members の境界の球を含む球」と「members の誤差の最大」を作る(float4 を 2 つずつ: 中心 xyz・半径、誤差の最大・0・0・0)。
+        /// GPU は chunk の誤差の最大を、球の手前の端までの距離で割った値(members の画面上の誤差の上限)が閾値以下なら、chunk の group を 1 つずつ判定せずに戻る。
+        /// 同じ段の group の判定は互いに独立なので、並べ替えても結果は変わらない。root(material の階層の根)を含む chunk は、誤差の最大を float.MaxValue にして、必ず判定させる。
+        /// </summary>
+        public static Vector4[] BuildGroupChunks(VirtualGeometryHierarchyNode[] nodes,uint[] sorted,int[] starts,uint[] roots){
+            int maximum=starts.Length-2;
+            if(maximum<1){return Array.Empty<Vector4>();}
+            Vector3 low=new Vector3(float.MaxValue,float.MaxValue,float.MaxValue),high=new Vector3(float.MinValue,float.MinValue,float.MinValue);
+            for(int i=0;i<nodes.Length;i++){low=Vector3.Min(low,nodes[i].BoundsCenter);high=Vector3.Max(high,nodes[i].BoundsCenter);}
+            Vector3 size=high-low;
+            for(int level=1;level<=maximum;level++){
+                int begin=starts[level],count=starts[level+1]-begin;
+                if(count<=1){continue;}
+                var keys=new uint[count];var items=new uint[count];
+                for(int i=0;i<count;i++){
+                    items[i]=sorted[begin+i];
+                    Vector3 p=nodes[items[i]].BoundsCenter-low;
+                    keys[i]=Morton(Quantize10(p.x,size.x),Quantize10(p.y,size.y),Quantize10(p.z,size.z));
+                }
+                Array.Sort(keys,items);
+                Array.Copy(items,0,sorted,begin,count);
+            }
+            var isRoot=new HashSet<uint>();
+            if(roots!=null){foreach(uint root in roots){if(root!=uint.MaxValue){isRoot.Add(root);}}}
+            int first=starts[1],total=starts[maximum+1]-first;
+            int chunkCount=(total+ChunkSize-1)/ChunkSize;
+            var chunks=new Vector4[chunkCount*2];
+            for(int c=0;c<chunkCount;c++){
+                int begin=first+c*ChunkSize,end=Math.Min(begin+ChunkSize,first+total);
+                Vector3 boxLow=new Vector3(float.MaxValue,float.MaxValue,float.MaxValue),boxHigh=new Vector3(float.MinValue,float.MinValue,float.MinValue);
+                float maximumError=0f;bool containsRoot=false;
+                for(int i=begin;i<end;i++){
+                    VirtualGeometryHierarchyNode node=nodes[sorted[i]];
+                    Vector3 extent=new Vector3(node.BoundsRadius,node.BoundsRadius,node.BoundsRadius);
+                    boxLow=Vector3.Min(boxLow,node.BoundsCenter-extent);boxHigh=Vector3.Max(boxHigh,node.BoundsCenter+extent);
+                    maximumError=Mathf.Max(maximumError,node.GeometricError);
+                    if(isRoot.Contains(sorted[i])){containsRoot=true;}
+                }
+                Vector3 center=(boxLow+boxHigh)*0.5f;float radius=0f;
+                for(int i=begin;i<end;i++){
+                    VirtualGeometryHierarchyNode node=nodes[sorted[i]];
+                    radius=Mathf.Max(radius,Vector3.Distance(center,node.BoundsCenter)+node.BoundsRadius);
+                }
+                // 浮動小数の丸めで球が members を含まなくならないよう、少しだけ広げる。
+                radius=radius*(1f+1e-5f)+1e-6f;
+                chunks[c*2]=new Vector4(center.x,center.y,center.z,radius);
+                chunks[c*2+1]=new Vector4(containsRoot?float.MaxValue:maximumError,0f,0f,0f);
+            }
+            return chunks;
+        }
+
+        private static uint Quantize10(float value,float extent){
+            if(!(extent>0f)){return 0;}
+            float normalized=value/extent;
+            return (uint)Mathf.Clamp(Mathf.FloorToInt(normalized*1023f),0,1023);
+        }
+
+        private static uint Spread(uint v){
+            v=(v|(v<<16))&0x030000FFu;v=(v|(v<<8))&0x0300F00Fu;v=(v|(v<<4))&0x030C30C3u;v=(v|(v<<2))&0x09249249u;return v;
+        }
+        private static uint Morton(uint x,uint y,uint z)=>Spread(x)|(Spread(y)<<1)|(Spread(z)<<2);
 
         /// <summary>groupの段(Level)の最大値。GPUの階層選択は、この段から0へ向かって1段ずつ細分化の可否を決める。</summary>
         public static int MaximumLevel(VirtualGeometryHierarchyNode[] nodes){

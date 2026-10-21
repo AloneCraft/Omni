@@ -85,7 +85,7 @@ namespace VirtualizedGeometry{
                 result.GroupLinkBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,Math.Max(1,metadata.GroupLinks.Length),4);
                 result.GroupLinkBuffer.SetData(metadata.GroupLinks.Length>0?metadata.GroupLinks:new uint[1]);
                 result.MaximumLevel=VirtualGeometryHierarchy.MaximumLevel(metadata.Nodes);
-                result.CreateLevelBuffer(metadata.Nodes);
+                result.CreateLevelBuffer(metadata.Nodes,metadata.Roots);
                 var page=new VirtualGeometryPage(Array.Empty<VirtualGeometryPackedVertex>(),Array.Empty<uint>(),metadata.Clusters,metadata.Nodes,metadata.GroupLinks,metadata.Roots,result.MaterialCount,metadata.Bounds);
                 VirtualGeometryMaterialRange[] ranges=BuildMaterialRanges(page,out int capacity);result.VisibleIndexCapacity=capacity;
                 result.MaterialRangeBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,result.MaterialCount,16);result.MaterialRangeBuffer.SetData(ranges);

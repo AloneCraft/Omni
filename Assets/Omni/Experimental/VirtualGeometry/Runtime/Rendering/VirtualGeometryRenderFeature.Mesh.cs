@@ -22,6 +22,8 @@ namespace VirtualizedGeometry{
             private static readonly int CopyArgsId=Shader.PropertyToID("_VGCopyArgs");
             private static readonly int IndexPackedId=Shader.PropertyToID("_VGIndexPacked");
             private static readonly int PackedPoolId=Shader.PropertyToID("_VGPackedPool");
+            private static readonly int ChunksId=Shader.PropertyToID("_VGChunks");
+            private static readonly int ChunkPruneId=Shader.PropertyToID("_VGChunkPrune");
             private static readonly int VisibleDebugId=Shader.PropertyToID("_VGVisibleDebug");
 
             private static readonly int DynamicBoundsId=Shader.PropertyToID("_VGDynamicBounds");
@@ -43,7 +45,7 @@ namespace VirtualizedGeometry{
                 public VirtualGeometryInstanceData[] Instances=new VirtualGeometryInstanceData[1];
                 public int Capacity;
                 public bool AnyOcclusion;
-                public BufferHandle VisibleList,CopyArgs,InstanceBuffer,PageTable,Requests,CullingStatistics,Debug,GroupLinks,LevelNodes,ClusterOutput,ClusterOutputB,ClusterVisible;
+                public BufferHandle Chunks,VisibleList,CopyArgs,InstanceBuffer,PageTable,Requests,CullingStatistics,Debug,GroupLinks,LevelNodes,ClusterOutput,ClusterOutputB,ClusterVisible;
                 public BufferHandle SourceIndices,Clusters,Nodes,MaterialRanges,PageResidency,VisibleIndices,RefinementState,SelectionFlags,Arguments,RowState,Totals;
                 public TextureHandle Hzb;
                 public Vector4 ScreenSize,HzbSize;
@@ -62,7 +64,7 @@ namespace VirtualizedGeometry{
                 public void CopyHandlesFrom(BatchPassData other){
                     this.Batch=other.Batch;this.Page=other.Page;this.Capacity=other.Capacity;
                     this.InstanceBuffer=other.InstanceBuffer;this.PageTable=other.PageTable;this.Requests=other.Requests;this.CullingStatistics=other.CullingStatistics;this.Debug=other.Debug;
-                    this.GroupLinks=other.GroupLinks;this.LevelNodes=other.LevelNodes;this.ClusterOutput=other.ClusterOutput;this.ClusterOutputB=other.ClusterOutputB;this.ClusterVisible=other.ClusterVisible;
+                    this.GroupLinks=other.GroupLinks;this.LevelNodes=other.LevelNodes;this.Chunks=other.Chunks;this.ClusterOutput=other.ClusterOutput;this.ClusterOutputB=other.ClusterOutputB;this.ClusterVisible=other.ClusterVisible;
                     this.SourceIndices=other.SourceIndices;this.Clusters=other.Clusters;this.Nodes=other.Nodes;this.MaterialRanges=other.MaterialRanges;this.PageResidency=other.PageResidency;
                     this.VisibleIndices=other.VisibleIndices;this.RefinementState=other.RefinementState;this.SelectionFlags=other.SelectionFlags;this.Arguments=other.Arguments;this.RowState=other.RowState;this.Totals=other.Totals;
                     this.Hzb=other.Hzb;this.ScreenSize=other.ScreenSize;this.HzbSize=other.HzbSize;
@@ -153,8 +155,10 @@ namespace VirtualizedGeometry{
                 cmd.SetComputeBufferParam(shader,refine,RequestsId,input.Requests);
                 cmd.SetComputeBufferParam(shader,refine,PageTableId,input.PageTable);
                 cmd.SetComputeBufferParam(shader,refine,LevelNodesId,input.LevelNodes);
+                cmd.SetComputeBufferParam(shader,refine,ChunksId,input.Chunks);
                 // 既定は独立な判定(group ごと、ヒステリシスあり)。整合しない page(変換器の版が古い、streaming で page が揃っていない)は、従来の段ごとの判定。
                 bool independent=VirtualGeometryDiagnostics.IndependentCut&&input.CanUseIndependentCut;
+                cmd.SetComputeIntParam(shader,ChunkPruneId,0);
                 cmd.SetComputeIntParam(shader,IndependentCutId,independent?(VirtualGeometryDiagnostics.IndependentHysteresis?2:1):0);
                 // 最粗の側の段(group が少ない)は、1 つの thread group が続けて処理する。
                 int lastLevel=input.MaximumLevel;
@@ -162,6 +166,8 @@ namespace VirtualizedGeometry{
                     // 独立な判定: 全 group を 1 回の dispatch で判定する(段ごとの順序が要らない)。
                     int allStart=input.LevelStarts[1];int allCount=input.LevelStarts[input.MaximumLevel+1]-allStart;
                     if(allCount>0){
+                        // group を chunk(64 個)ごとに 1 thread group で判定し、chunk の誤差の最大から、どの group も細分化を望まないと分かる chunk は 1 つずつ判定せずに戻る(統計と結果は同じ)。
+                        cmd.SetComputeIntParam(shader,ChunkPruneId,VirtualGeometryDiagnostics.GroupChunkPrune?1:0);
                         cmd.SetComputeIntParam(shader,LevelStartId,allStart);
                         cmd.SetComputeIntParam(shader,LevelCountId,allCount);
                         int refineRepeat=VirtualGeometryDiagnostics.RepeatKernel==1?VirtualGeometryDiagnostics.RepeatCount:1;
@@ -302,7 +308,7 @@ namespace VirtualizedGeometry{
                 data.InstanceBuffer=graph.ImportBuffer(batch.Instances);
                 data.PageTable=graph.ImportBuffer(page.PageTableBuffer);data.Requests=graph.ImportBuffer(batch.FeedbackBuffer);
                 data.CullingStatistics=graph.ImportBuffer(batch.CullingStatisticsBuffer);data.Debug=graph.ImportBuffer(batch.DebugBuffer);
-                data.GroupLinks=graph.ImportBuffer(page.GroupLinkBuffer);data.LevelNodes=graph.ImportBuffer(page.LevelNodeBuffer);data.LevelStarts=page.LevelStarts;data.MaximumLevel=page.MaximumLevel;data.TopMinimumLevel=page.TopMinimumLevel;data.LevelStartBuffer=graph.ImportBuffer(page.LevelStartBuffer);
+                data.GroupLinks=graph.ImportBuffer(page.GroupLinkBuffer);data.LevelNodes=graph.ImportBuffer(page.LevelNodeBuffer);data.Chunks=graph.ImportBuffer(page.ChunkBuffer);data.LevelStarts=page.LevelStarts;data.MaximumLevel=page.MaximumLevel;data.TopMinimumLevel=page.TopMinimumLevel;data.LevelStartBuffer=graph.ImportBuffer(page.LevelStartBuffer);
                 data.ClusterOutput=graph.ImportBuffer(batch.ClusterOutputBuffer);data.ClusterOutputB=graph.ImportBuffer(batch.ClusterOutputBBuffer);data.ClusterVisible=graph.ImportBuffer(batch.ClusterVisibleBuffer);
                 data.SourceIndices=graph.ImportBuffer(page.IndexBuffer);data.Clusters=graph.ImportBuffer(page.ClusterBuffer);data.Nodes=graph.ImportBuffer(page.NodeBuffer);
                 data.MaterialRanges=graph.ImportBuffer(page.MaterialRangeBuffer);data.PageResidency=graph.ImportBuffer(page.PageResidencyBuffer);
@@ -470,7 +476,7 @@ namespace VirtualizedGeometry{
                             BatchPassData item=this.batchItems[i];
                             if(this.declaredPages.Add(item.Page)){
                                 builder.UseBuffer(item.PageTable,AccessFlags.Read);builder.UseBuffer(item.SourceIndices,AccessFlags.Read);builder.UseBuffer(item.Clusters,AccessFlags.Read);
-                                builder.UseBuffer(item.Nodes,AccessFlags.Read);builder.UseBuffer(item.GroupLinks,AccessFlags.Read);builder.UseBuffer(item.LevelNodes,AccessFlags.Read);builder.UseBuffer(item.LevelStartBuffer,AccessFlags.Read);builder.UseBuffer(item.MaterialRanges,AccessFlags.Read);builder.UseBuffer(item.PageResidency,AccessFlags.Read);
+                                builder.UseBuffer(item.Nodes,AccessFlags.Read);builder.UseBuffer(item.GroupLinks,AccessFlags.Read);builder.UseBuffer(item.LevelNodes,AccessFlags.Read);builder.UseBuffer(item.Chunks,AccessFlags.Read);builder.UseBuffer(item.LevelStartBuffer,AccessFlags.Read);builder.UseBuffer(item.MaterialRanges,AccessFlags.Read);builder.UseBuffer(item.PageResidency,AccessFlags.Read);
                             }
                             // 以下はpage×cameraごとの選択状態で、項目ごとに別のbuffer。
                             builder.UseBuffer(item.InstanceBuffer,AccessFlags.Read);builder.UseBuffer(item.RowState,AccessFlags.ReadWrite);builder.UseBuffer(item.Totals,AccessFlags.ReadWrite);
