@@ -409,7 +409,7 @@ namespace VirtualizedGeometry{
                             item.Material=drawMaterial;item.Pass=drawPass;item.Lighting=lighting;
                             item.Debug=debugHandle;
                             item.Vertices=vertices;item.Indices=drawIndices;item.Arguments=arguments;
-                            item.Compressed=page.VerticesCompressed;item.VertexMinimum=page.VertexMinimum;item.VertexExtent=page.VertexExtent;
+                            item.Compressed=page.VerticesCompressed;item.VertexMinimum=page.VertexMinimum;item.VertexExtent=page.VertexExtent;item.VertexUv=page.VertexUv;
                             if(placed.VertexScale!=Vector3.zero){
                                 Vector3 scale=placed.VertexScale;
                                 item.VertexMinimum=Vector3.Scale(page.VertexMinimum,scale);item.VertexExtent=Vector3.Scale(page.VertexExtent,scale);
@@ -422,7 +422,7 @@ namespace VirtualizedGeometry{
                                 DrawData later=this.AcquireDeferredDraw();
                                 later.Owner=item.Owner;later.Page=item.Page;later.Selection=item.Selection;later.Properties=item.Properties;later.Material=item.Material;later.Pass=item.Pass;later.Lighting=item.Lighting;
                                 later.Debug=item.Debug;later.Vertices=item.Vertices;later.Indices=item.Indices;later.Arguments=item.Arguments;later.ObjectToWorld=item.ObjectToWorld;later.InvertCulling=item.InvertCulling;
-                                later.Compressed=item.Compressed;later.VertexMinimum=item.VertexMinimum;later.VertexExtent=item.VertexExtent;
+                                later.Compressed=item.Compressed;later.VertexMinimum=item.VertexMinimum;later.VertexExtent=item.VertexExtent;later.VertexUv=item.VertexUv;
                                 later.ArgumentsOffset=(batch.RowCount+row)*4*sizeof(uint);
                             }
                         }

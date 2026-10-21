@@ -22,7 +22,7 @@ namespace VirtualizedGeometry{
             public static readonly int SwVis=PropertyId("_SwVis"),SwClusters=PropertyId("_SwClusters"),SwClusterOutput=PropertyId("_SwClusterOutput"),SwVisibleList=PropertyId("_SwVisibleList"),SwTotals=PropertyId("_SwTotals");
             public static readonly int ClusterCountId=PropertyId("_SwClusterCount"),ListCapacity=PropertyId("_SwListCapacity"),Phase=PropertyId("_SwPhase");
             public static readonly int SwColor=PropertyId("_SwColor"),SwDepth=PropertyId("_SwDepth"),SwIds=PropertyId("_SwIds"),SwStatistics=PropertyId("_SwStatistics"),SwDispatch=PropertyId("_SwDispatch");
-            public static readonly int PositionMin=PropertyId("_SwPositionMin"),PositionExtent=PropertyId("_SwPositionExtent"),ScreenSize=PropertyId("_SwScreenSize");
+            public static readonly int VertexWords=PropertyId("_SwVertexWords"),PositionMin=PropertyId("_SwPositionMin"),PositionExtent=PropertyId("_SwPositionExtent"),ScreenSize=PropertyId("_SwScreenSize");
             public static readonly int RowCount=PropertyId("_SwRowCount"),MaterialCount=PropertyId("_SwMaterialCount"),ReversedZ=PropertyId("_SwReversedZ");
             public static readonly int MaximumBox=PropertyId("_SwMaximumBox"),PixelCountId=PropertyId("_SwPixelCount"),TrianglesPerGroupId=PropertyId("_SwTrianglesPerGroup"),DispatchOffset=PropertyId("_SwDispatchOffset");
             private static int PropertyId(string name){return UnityEngine.Shader.PropertyToID(name);}
@@ -118,6 +118,7 @@ namespace VirtualizedGeometry{
                         cmd.SetComputeBufferParam(shader,raster,SoftwareRasterResources.SwTotals,(GraphicsBuffer)item.Totals);
                         cmd.SetComputeBufferParam(shader,raster,SoftwareRasterResources.SwVis,SoftwareRasterResources.Vis);
                         cmd.SetComputeBufferParam(shader,raster,SoftwareRasterResources.SwStatistics,SoftwareRasterResources.Statistics);
+                        cmd.SetComputeIntParam(shader,SoftwareRasterResources.VertexWords,page.VertexWords);
                         cmd.SetComputeVectorParam(shader,SoftwareRasterResources.PositionMin,page.VertexMinimum);
                         cmd.SetComputeVectorParam(shader,SoftwareRasterResources.PositionExtent,page.VertexExtent);
                         cmd.SetComputeIntParam(shader,SoftwareRasterResources.ClusterCountId,item.ClusterCount);
@@ -227,7 +228,8 @@ namespace VirtualizedGeometry{
                 cmd.SetComputeBufferParam(shader,kernel,SoftwareRasterResources.SwIds,SoftwareRasterResources.Ids);
                 cmd.SetComputeBufferParam(shader,kernel,SoftwareRasterResources.SwStatistics,SoftwareRasterResources.Statistics);
                 cmd.SetComputeBufferParam(shader,kernel,SoftwareRasterResources.SwDispatch,SoftwareRasterResources.Dispatch);
-                cmd.SetComputeVectorParam(shader,SoftwareRasterResources.PositionMin,page.VertexMinimum);
+                cmd.SetComputeIntParam(shader,SoftwareRasterResources.VertexWords,page.VertexWords);
+                        cmd.SetComputeVectorParam(shader,SoftwareRasterResources.PositionMin,page.VertexMinimum);
                 cmd.SetComputeVectorParam(shader,SoftwareRasterResources.PositionExtent,page.VertexExtent);
                 cmd.SetComputeIntParam(shader,SoftwareRasterResources.RowCount,item.RowCount);
                 cmd.SetComputeIntParam(shader,SoftwareRasterResources.MaterialCount,item.MaterialCount);

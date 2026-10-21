@@ -44,7 +44,7 @@ namespace VirtualizedGeometry{
 
         private static VirtualGeometryGpuPage CreateStreaming(VirtualGeometryStreamMetadata metadata,IVirtualGeometryPageStore store,VirtualGeometryStreamingSettings settings){
             // 全 asset を合わせた GPU geometry の上限(VirtualGeometryGpuBudget)の残りで、pool の大きさを抑える。root の page にも足りなければ作らない。
-            int gpuSlotBytes=checked(metadata.SlotVertices*VirtualGeometryCompressedVertex.Stride+metadata.SlotIndices*(metadata.MaxPageVertices<=65536?2:4));
+            int gpuSlotBytes=checked(metadata.SlotVertices*VirtualGeometryVertexCompression.VertexBytes(metadata.UvPacked)+metadata.SlotIndices*(metadata.MaxPageVertices<=65536?2:4));
             long wantedBytes=(long)VirtualGeometryStreamingController.SlotCountFor(metadata,settings)*gpuSlotBytes;
             long minimumBytes=(long)metadata.PageSlots(0)*gpuSlotBytes;
             if(!VirtualGeometryGpuBudget.TryReserve(wantedBytes,Math.Min(minimumBytes,wantedBytes),out long grantedBytes)){
@@ -63,8 +63,8 @@ namespace VirtualizedGeometry{
                 result.MaterialCount=metadata.Roots.Length;
                 result.NodeCount=metadata.Nodes.Length;result.PageCount=metadata.Pages.Length;result.NodeLevels=ReadLevels(metadata.Nodes);
                 int slots=result.StreamingController.SlotCount;result.poolSlots=slots;result.initialPoolSlots=slots;
-                result.SetVertexRange(metadata.Bounds);
-                result.VertexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*metadata.SlotVertices),VirtualGeometryCompressedVertex.Stride);
+                result.SetVertexRange(metadata.Bounds);result.SetUvRange(metadata.UvMinimum,metadata.UvExtent);
+                result.VertexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*metadata.SlotVertices*result.VertexWords),4);
                 // pool の index は、page ごとの頂点番号(< 65536)を 16 bit ずつ詰めて 1 word に 2 個置く。page の頂点が 65536 を超えるアーカイブは 32 bit のまま。
                 result.IndexPacked=metadata.MaxPageVertices<=65536;
                 result.IndexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*metadata.SlotIndices/(result.IndexPacked?2:1)),4);
@@ -175,12 +175,13 @@ namespace VirtualizedGeometry{
 
         // pageは連続slotを使うため、先頭slotの位置からpageの頂点・添字が途切れずに並ぶ。
         public void UploadVertices(int slot,int offset,VirtualGeometryPackedVertex[] vertices,int sourceOffset,int count){
-            // 頂点は GPU へ上げるときに圧縮する(元の 32 byte を 20 byte に)。
-            if(this.compressionScratch==null||this.compressionScratch.Length<count){this.compressionScratch=new VirtualGeometryCompressedVertex[Math.Max(count,1024)];}
-            VirtualGeometryVertexCompression.Encode(vertices,sourceOffset,count,this.VertexMinimum,this.VertexExtent,this.compressionScratch);
-            this.VertexBuffer.SetData(this.compressionScratch,0,checked(slot*this.streamMetadata.SlotVertices+offset),count);
+            // 頂点は GPU へ上げるときに圧縮する(元の 32 byte を 16 または 20 byte に)。buffer は word の配列。
+            int words=this.VertexWords;
+            if(this.compressionScratch==null||this.compressionScratch.Length<count*words){this.compressionScratch=new uint[Math.Max(count*words,1024*5)];}
+            VirtualGeometryVertexCompression.EncodeWords(vertices,sourceOffset,count,this.VertexMinimum,this.VertexExtent,this.VertexUvPacked,this.UvMinimum,this.UvExtent,this.compressionScratch);
+            this.VertexBuffer.SetData(this.compressionScratch,0,checked((slot*this.streamMetadata.SlotVertices+offset)*words),count*words);
         }
-        private VirtualGeometryCompressedVertex[] compressionScratch;
+        private uint[] compressionScratch;
         /// <summary>pool の index を 16 bit ずつ詰めているか(streaming の page だけ。変換後の page の頂点が 65536 以下のとき)。</summary>
         public bool IndexPacked{get;private set;}
         public int IndexBytes=>this.IndexPacked?2:4;

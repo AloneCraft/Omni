@@ -26,25 +26,22 @@ namespace VirtualizedGeometry{
         internal static void CountShrink(){Shrinks++;}
 
         private static ComputeShader copyShader;
-        private static int copyVerticesKernel,copyWordsKernel;
-        private static readonly int SourceVerticesId=Shader.PropertyToID("_VGCopySourceVertices");
-        private static readonly int DestinationVerticesId=Shader.PropertyToID("_VGCopyDestinationVertices");
+        private static int copyWordsKernel;
         private static readonly int SourceWordsId=Shader.PropertyToID("_VGCopySourceWords");
         private static readonly int DestinationWordsId=Shader.PropertyToID("_VGCopyDestinationWords");
         private static readonly int CountId=Shader.PropertyToID("_VGCopyCount");
 
-        /// <summary>先頭の count 個の要素を source から destination へ写す(大きさの違う buffer 間。圧縮した頂点なら vertices=true、index なら false)。</summary>
-        public static void Copy(GraphicsBuffer source,GraphicsBuffer destination,int count,bool vertices){
+        /// <summary>先頭の count word を source から destination へ写す(大きさの違う buffer 間。頂点も index も 1 word ずつの配列)。</summary>
+        public static void Copy(GraphicsBuffer source,GraphicsBuffer destination,int count){
             if(count<=0){return;}
             if(copyShader==null){
                 copyShader=Resources.Load<ComputeShader>("VirtualGeometryCompute/VirtualGeometryBufferCopy");
                 if(copyShader==null){throw new InvalidOperationException("VirtualGeometryBufferCopy.compute が見つかりません。");}
-                copyVerticesKernel=copyShader.FindKernel("CopyVertices");copyWordsKernel=copyShader.FindKernel("CopyWords");
+                copyWordsKernel=copyShader.FindKernel("CopyWords");
             }
-            int kernel=vertices?copyVerticesKernel:copyWordsKernel;
+            int kernel=copyWordsKernel;
             copyShader.SetInt(CountId,count);
-            if(vertices){copyShader.SetBuffer(kernel,SourceVerticesId,source);copyShader.SetBuffer(kernel,DestinationVerticesId,destination);}
-            else{copyShader.SetBuffer(kernel,SourceWordsId,source);copyShader.SetBuffer(kernel,DestinationWordsId,destination);}
+            copyShader.SetBuffer(kernel,SourceWordsId,source);copyShader.SetBuffer(kernel,DestinationWordsId,destination);
             int groups=(count+63)/64;
             copyShader.Dispatch(kernel,Math.Min(groups,65535),(groups+65534)/65535,1);
         }
@@ -71,7 +68,7 @@ namespace VirtualizedGeometry{
         /// <summary>pool の slot の数(buffer の大きさ)。</summary>
         public int PoolSlotCount=>this.poolSlots;
 
-        private int GpuSlotBytes=>checked(this.streamMetadata.SlotVertices*VirtualGeometryCompressedVertex.Stride+this.streamMetadata.SlotIndices*this.IndexBytes);
+        private int GpuSlotBytes=>checked(this.streamMetadata.SlotVertices*this.VertexWords*4+this.streamMetadata.SlotIndices*this.IndexBytes);
 
         // frame ごとに(間隔を空けて)、pool を増やすか、増やした分を返すかを決める。
         private void ArbitratePool(long frame){
@@ -126,12 +123,12 @@ namespace VirtualizedGeometry{
         // pool の頂点・index の buffer を newSlots 個分の大きさで作り直し、先頭の min(今の, newSlots) 個分を写す。
         private void ResizePoolBuffers(int newSlots){
             int copySlots=Math.Min(this.poolSlots,newSlots);
-            var vertices=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(newSlots*this.streamMetadata.SlotVertices),VirtualGeometryCompressedVertex.Stride);
+            var vertices=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(newSlots*this.streamMetadata.SlotVertices*this.VertexWords),4);
             GraphicsBuffer indices=null;
             try{
                 indices=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(newSlots*this.streamMetadata.SlotIndices/(this.IndexPacked?2:1)),4);
-                VirtualGeometryPagePool.Copy(this.VertexBuffer,vertices,copySlots*this.streamMetadata.SlotVertices,true);
-                VirtualGeometryPagePool.Copy(this.IndexBuffer,indices,copySlots*this.streamMetadata.SlotIndices/(this.IndexPacked?2:1),false);
+                VirtualGeometryPagePool.Copy(this.VertexBuffer,vertices,copySlots*this.streamMetadata.SlotVertices*this.VertexWords);
+                VirtualGeometryPagePool.Copy(this.IndexBuffer,indices,copySlots*this.streamMetadata.SlotIndices/(this.IndexPacked?2:1));
             }catch{
                 vertices.Dispose();indices?.Dispose();throw;
             }

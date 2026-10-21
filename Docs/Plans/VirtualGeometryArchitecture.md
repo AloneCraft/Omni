@@ -26,7 +26,7 @@ Virtual Geometry（VG）と Virtual Object（VO）は、Nanite を超える設�
 
 | 観点 | ビルド済みメッシュ | 地形の Cell |
 |---|---|---|
-| 頂点 | 20 B に圧縮 | 平面は 20 B、球は 32 B の pool |
+| 頂点 | 16 B(UV の範囲が狭いとき)または 20 B に圧縮 | 平面は 20 B、球は 32 B の pool |
 | 材質の解決 | `VirtualGeometryMaterials.TryResolve` | `TryResolveSource`（camera ごと・段ごとに呼ぶ） |
 | 影 | VG 自身の cluster で落とす | 落とさない（影の段が `VirtualGeometryRenderer` へ cast している） |
 | GPU 予算 | `VirtualGeometryGpuBudget` と `VirtualGeometryPagePool` | 球の pool（約 140 MiB）と `CellTileCache` は予算の外 |

@@ -4,12 +4,15 @@ using UnityEngine;
 
 namespace VirtualizedGeometry{
     /// <summary>
-    /// ビルド済みmeshの頂点を GPU に置くときの圧縮形式(20 byte。元は 32 byte)。位置は asset 全体の境界の中で 21 bit ずつ(約 200 万分割)、法線は八面体で 16 bit ずつ、UV は float のまま。
+    /// ビルド済みmeshの頂点を GPU に置くときの圧縮形式(元は 32 byte)。位置は asset 全体の境界の中で 21 bit ずつ(約 200 万分割)、法線は八面体で 16 bit ずつ。
+    /// UV は asset 全体の UV の範囲(最小と幅)が <see cref="VirtualGeometryVertexCompression.MaximumPackedUvExtent"/> 以下なら、その範囲の中で 16 bit ずつに詰めて頂点を 16 byte にする。
+    /// 範囲が広い(タイルしている)か、範囲を持たない archive は float のまま 20 byte。どちらの形かは asset ごとに決まり、GPU の buffer は 1 word ずつの配列(1 頂点が 4 または 5 word)。
     /// 簡略化は元の頂点を選ぶだけで新しい位置を作らないので、頂点を 1 回だけ量子化すれば、どの段の cluster でも同じ位置になり、段の境目で割れない。
     /// 変換前の頂点(<see cref="VirtualGeometryPackedVertex"/>)は変換データ・CPU 側でそのまま持ち、GPU へ上げるときだけ圧縮する。
     /// </summary>
     [StructLayout(LayoutKind.Sequential,Pack=4)]
     internal struct VirtualGeometryCompressedVertex{
+        /// <summary>UV を float のまま持つ形(PositionLow、PositionHigh、Normal、UvX、UvY)の 1 頂点の byte 数。UV を詰めた形は <see cref="VirtualGeometryVertexCompression.VertexBytes"/>。</summary>
         public const int Stride=20;
         /// <summary>位置の x・y・z を 21 bit ずつ並べた 63 bit の下位 32 bit と上位 32 bit。</summary>
         public uint PositionLow,PositionHigh;
@@ -23,6 +26,61 @@ namespace VirtualizedGeometry{
         private const int PositionBits=21;
         private const uint PositionMask=(1u<<PositionBits)-1u;
         private const float PositionMaximum=(float)PositionMask;
+        /// <summary>UV を 16 bit ずつに詰めてよい範囲の幅の上限。幅 2 で刻みは 3e-5(8192 の texture で 0.25 texel 未満)。</summary>
+        public const float MaximumPackedUvExtent=2f;
+        private const float UvMaximum=65535f;
+
+        /// <summary>1 頂点の word 数(UV を詰めた形が 4、float のままが 5)。</summary>
+        public static int VertexWords(bool uvPacked)=>uvPacked?4:5;
+        public static int VertexBytes(bool uvPacked)=>VertexWords(uvPacked)*4;
+        /// <summary>UV の範囲の幅から、詰めた形にしてよいか。幅が 0(範囲を持たない)・非有限・広すぎるなら false。</summary>
+        public static bool CanPackUv(float uvExtent)=>uvExtent>0f&&uvExtent<=MaximumPackedUvExtent&&!VirtualGeometryDiagnostics.ForceFloatUv;
+
+        /// <summary>全頂点の UV を含む正方形の範囲(最小と幅)。UV が非有限なら幅 0(詰めない)。</summary>
+        public static void GetUvRange(VirtualGeometryPackedVertex[] vertices,out Vector2 minimum,out float extent){
+            minimum=Vector2.zero;extent=0f;
+            if(vertices==null||vertices.Length==0){return;}
+            Vector2 low=new Vector2(float.PositiveInfinity,float.PositiveInfinity),high=new Vector2(float.NegativeInfinity,float.NegativeInfinity);
+            for(int i=0;i<vertices.Length;i++){
+                Vector2 uv=vertices[i].UV;
+                if(!float.IsFinite(uv.x)||!float.IsFinite(uv.y)){return;}
+                low=Vector2.Min(low,uv);high=Vector2.Max(high,uv);
+            }
+            float width=Mathf.Max(high.x-low.x,high.y-low.y);
+            if(!float.IsFinite(width)){return;}
+            minimum=low;extent=width;
+        }
+
+        private static uint QuantizeUv(float value,float minimum,float extent){
+            float normalized=(value-minimum)/extent;
+            if(!(normalized>0f)){return 0u;}
+            if(normalized>=1f){return (uint)UvMaximum;}
+            return (uint)(normalized*UvMaximum+0.5f);
+        }
+
+        /// <summary>詰めた UV(x が下位 16 bit)を復元する。</summary>
+        public static Vector2 DecodeUv(uint packed,Vector2 minimum,float extent){
+            return new Vector2(minimum.x+extent*((packed&0xFFFFu)/UvMaximum),minimum.y+extent*((packed>>16)/UvMaximum));
+        }
+
+        /// <summary>
+        /// vertices の [offset, offset+count) を圧縮し、destination の先頭から 1 頂点 <see cref="VertexWords"/> word ずつ並べる。
+        /// uvPacked なら UV は uvMinimum からの幅 uvExtent の中で 16 bit ずつ(x が下位)、そうでなければ float の bit 列。
+        /// </summary>
+        public static void EncodeWords(VirtualGeometryPackedVertex[] vertices,int offset,int count,Vector3 minimum,Vector3 extent,bool uvPacked,Vector2 uvMinimum,float uvExtent,uint[] destination){
+            int words=VertexWords(uvPacked);
+            for(int i=0;i<count;i++){
+                VirtualGeometryCompressedVertex vertex=Encode(in vertices[offset+i],minimum,extent);
+                int at=i*words;
+                destination[at]=vertex.PositionLow;destination[at+1]=vertex.PositionHigh;destination[at+2]=vertex.Normal;
+                if(uvPacked){
+                    Vector2 uv=vertices[offset+i].UV;
+                    destination[at+3]=QuantizeUv(uv.x,uvMinimum.x,uvExtent)|(QuantizeUv(uv.y,uvMinimum.y,uvExtent)<<16);
+                }else{
+                    destination[at+3]=vertex.UvX;destination[at+4]=vertex.UvY;
+                }
+            }
+        }
 
         /// <summary>復元に使う位置の下限と幅。幅が 0 の軸は 1 にする(0 割りを避ける)。</summary>
         public static void GetPositionRange(Bounds bounds,out Vector3 minimum,out Vector3 extent){
@@ -63,11 +121,6 @@ namespace VirtualizedGeometry{
                 normal.x=nx;normal.y=ny;
             }
             return normal.normalized;
-        }
-
-        /// <summary>vertices の [offset, offset+count) を圧縮して destination の先頭から並べる。</summary>
-        public static void Encode(VirtualGeometryPackedVertex[] vertices,int offset,int count,Vector3 minimum,Vector3 extent,VirtualGeometryCompressedVertex[] destination){
-            for(int i=0;i<count;i++){destination[i]=Encode(in vertices[offset+i],minimum,extent);}
         }
 
         private static ulong Quantize(float normalized){

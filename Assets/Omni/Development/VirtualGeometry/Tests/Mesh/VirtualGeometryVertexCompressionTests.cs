@@ -2,7 +2,7 @@ using NUnit.Framework;
 using UnityEngine;
 
 namespace VirtualizedGeometry.Tests{
-    /// <summary>ビルド済みmeshの頂点を GPU へ上げるときの圧縮(位置 21 bit、法線は八面体 16 bit、UV は float)が、描画に影響しない精度で元へ戻ること。</summary>
+    /// <summary>ビルド済みmeshの頂点を GPU へ上げるときの圧縮(位置 21 bit、法線は八面体 16 bit、UV は範囲が狭ければ 16 bit ずつ・そうでなければ float)が、描画に影響しない精度で元へ戻ること。</summary>
     public sealed class VirtualGeometryVertexCompressionTests{
         [Test]
         public void Position_RoundTripsWithinOneQuantizationStep(){
@@ -20,6 +20,45 @@ namespace VirtualizedGeometry.Tests{
                 Assert.That(Mathf.Abs(restored.y-position.y),Is.LessThanOrEqualTo(extent.y/2097151f+bounds.size.y*1e-6f));
                 Assert.That(Mathf.Abs(restored.z-position.z),Is.LessThanOrEqualTo(extent.z/2097151f+1e-6f));
             }
+        }
+
+        [Test]
+        public void Uv_PackedInTheAssetRange_RoundTripsWithinOneStep(){
+            var vertices=new VirtualGeometryPackedVertex[2000];
+            var random=new System.Random(777);
+            for(int i=0;i<vertices.Length;i++){
+                vertices[i]=new VirtualGeometryPackedVertex(Vector3.zero,Vector3.up,new Vector2(0.25f+(float)random.NextDouble()*0.75f,-0.5f+(float)random.NextDouble()*0.5f));
+            }
+            VirtualGeometryVertexCompression.GetUvRange(vertices,out Vector2 uvMinimum,out float uvExtent);
+            Assert.That(VirtualGeometryVertexCompression.CanPackUv(uvExtent),Is.True);
+            var words=new uint[vertices.Length*VirtualGeometryVertexCompression.VertexWords(true)];
+            VirtualGeometryVertexCompression.EncodeWords(vertices,0,vertices.Length,Vector3.zero,Vector3.one,true,uvMinimum,uvExtent,words);
+            Assert.That(VirtualGeometryVertexCompression.VertexBytes(true),Is.EqualTo(16));
+            for(int i=0;i<vertices.Length;i++){
+                Vector2 restored=VirtualGeometryVertexCompression.DecodeUv(words[i*4+3],uvMinimum,uvExtent);
+                float step=uvExtent/65535f;
+                Assert.That(Mathf.Abs(restored.x-vertices[i].UV.x),Is.LessThanOrEqualTo(step*0.5f+1e-6f));
+                Assert.That(Mathf.Abs(restored.y-vertices[i].UV.y),Is.LessThanOrEqualTo(step*0.5f+1e-6f));
+            }
+        }
+
+        [Test]
+        public void Uv_OutOfPackableRange_StaysFloat(){
+            // 範囲の幅が上限を超える(タイルした UV)、幅が 0、非有限のときは詰めず、float のビット列のまま 5 word にする。
+            var wide=new[]{new VirtualGeometryPackedVertex(Vector3.zero,Vector3.up,new Vector2(0f,0f)),new VirtualGeometryPackedVertex(Vector3.zero,Vector3.up,new Vector2(8.5f,3f))};
+            VirtualGeometryVertexCompression.GetUvRange(wide,out Vector2 minimum,out float extent);
+            Assert.That(VirtualGeometryVertexCompression.CanPackUv(extent),Is.False);
+            var words=new uint[10];
+            VirtualGeometryVertexCompression.EncodeWords(wide,0,2,Vector3.zero,Vector3.one,false,Vector2.zero,0f,words);
+            Assert.That(VirtualGeometryVertexCompression.VertexBytes(false),Is.EqualTo(20));
+            Assert.That(System.BitConverter.Int32BitsToSingle(unchecked((int)words[8])),Is.EqualTo(8.5f));
+            Assert.That(System.BitConverter.Int32BitsToSingle(unchecked((int)words[9])),Is.EqualTo(3f));
+            var flat=new[]{new VirtualGeometryPackedVertex(Vector3.zero,Vector3.up,new Vector2(0.5f,0.5f))};
+            VirtualGeometryVertexCompression.GetUvRange(flat,out _,out float flatExtent);
+            Assert.That(VirtualGeometryVertexCompression.CanPackUv(flatExtent),Is.False,"a zero-width range is the 'no range' marker");
+            var invalid=new[]{new VirtualGeometryPackedVertex(Vector3.zero,Vector3.up,new Vector2(float.NaN,0f)),new VirtualGeometryPackedVertex(Vector3.zero,Vector3.up,new Vector2(1f,1f))};
+            VirtualGeometryVertexCompression.GetUvRange(invalid,out _,out float invalidExtent);
+            Assert.That(VirtualGeometryVertexCompression.CanPackUv(invalidExtent),Is.False);
         }
 
         [Test]

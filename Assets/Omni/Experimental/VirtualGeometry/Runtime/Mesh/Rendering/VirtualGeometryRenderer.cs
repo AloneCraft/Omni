@@ -287,7 +287,7 @@ namespace VirtualizedGeometry{
     }
 
     internal sealed partial class VirtualGeometryGpuPage:IDisposable{
-        /// <summary>頂点(<see cref="VirtualGeometryCompressedVertex"/>、20 byte)。位置は VertexMinimum・VertexExtent の範囲の中で量子化している。</summary>
+        /// <summary>頂点(<see cref="VirtualGeometryCompressedVertex"/>、16 または 20 byte を 1 word ずつの配列で)。位置は VertexMinimum・VertexExtent の範囲の中で量子化している。</summary>
         public GraphicsBuffer VertexBuffer{get;private set;}
         /// <summary>頂点が圧縮形式(20 B)か。外から渡した動的な pool(<see cref="LoadDynamic"/>)は、そのまま(32 B)。</summary>
         public bool VerticesCompressed{get;private set;}=true;
@@ -307,6 +307,18 @@ namespace VirtualizedGeometry{
         }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetDummies(){dummyDynamicBounds?.Dispose();dummyDynamicBounds=null;}
+        /// <summary>UV を 16 bit ずつに詰めた頂点(16 byte)か、float のまま(20 byte)か。buffer は 1 word ずつの配列で、1 頂点が <see cref="VertexWords"/> word。</summary>
+        public bool VertexUvPacked{get;private set;}
+        public int VertexWords=>VirtualGeometryVertexCompression.VertexWords(this.VertexUvPacked);
+        /// <summary>詰めた UV の範囲(最小と幅)。float のままなら幅 0。</summary>
+        public Vector2 UvMinimum{get;private set;}
+        public float UvExtent{get;private set;}
+        /// <summary>shader へ渡す UV の範囲(x・y = 最小、z = 幅、w = 詰めているなら 1)。</summary>
+        public Vector4 VertexUv=>new Vector4(this.UvMinimum.x,this.UvMinimum.y,this.UvExtent,this.VertexUvPacked?1f:0f);
+        private void SetUvRange(Vector2 minimum,float extent){
+            this.VertexUvPacked=VirtualGeometryVertexCompression.CanPackUv(extent);
+            this.UvMinimum=this.VertexUvPacked?minimum:Vector2.zero;this.UvExtent=this.VertexUvPacked?extent:0f;
+        }
         public Vector3 VertexMinimum{get;private set;}
         public Vector3 VertexExtent{get;private set;}
         private void SetVertexRange(Bounds bounds){
@@ -373,7 +385,9 @@ namespace VirtualizedGeometry{
             if(page==null){throw new ArgumentNullException(nameof(page));}
             if(page.Indices.Length==0||page.Clusters.Length==0){throw new InvalidDataException("Page has no drawable triangles.");}
             // 全部を常駐させる形式。全 asset の上限に収まらなければ作らない(全部か無しか)。
-            long allBytes=(long)page.Vertices.Length*VirtualGeometryCompressedVertex.Stride+(long)page.Indices.Length*sizeof(uint);
+            VirtualGeometryVertexCompression.GetUvRange(page.Vertices,out Vector2 uvMinimum,out float uvExtent);
+            bool uvPacked=VirtualGeometryVertexCompression.CanPackUv(uvExtent);
+            long allBytes=(long)page.Vertices.Length*VirtualGeometryVertexCompression.VertexBytes(uvPacked)+(long)page.Indices.Length*sizeof(uint);
             if(!VirtualGeometryGpuBudget.TryReserve(allBytes,allBytes,out long reservedBytes)){
                 throw new InvalidOperationException("GPU geometry の全体の上限("+VirtualGeometryGpuBudget.LimitBytes/1048576+" MiB)に、この asset(約 "+allBytes/1048576+" MiB)が収まりません(確保済み "+VirtualGeometryGpuBudget.ReservedBytes/1048576+" MiB)。");
             }
@@ -382,13 +396,13 @@ namespace VirtualizedGeometry{
             try{
                 result.MaterialCount=page.MaterialCount;
                 result.NodeCount=page.Nodes.Length;result.NodeLevels=ReadLevels(page.Nodes);
-                result.SetVertexRange(page.Bounds);
-                result.VertexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,page.Vertices.Length,VirtualGeometryCompressedVertex.Stride);
+                result.SetVertexRange(page.Bounds);result.SetUvRange(uvMinimum,uvExtent);
+                result.VertexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(page.Vertices.Length*result.VertexWords),4);
                 result.IndexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,page.Indices.Length,sizeof(uint));
                 result.ClusterBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,page.Clusters.Length,VirtualGeometryCluster.Stride);
                 result.ArgumentsBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Raw|GraphicsBuffer.Target.IndirectArguments,Mathf.Max(1,page.MaterialCount*4),sizeof(uint));
-                var compressed=new VirtualGeometryCompressedVertex[page.Vertices.Length];
-                VirtualGeometryVertexCompression.Encode(page.Vertices,0,page.Vertices.Length,result.VertexMinimum,result.VertexExtent,compressed);
+                var compressed=new uint[checked(page.Vertices.Length*result.VertexWords)];
+                VirtualGeometryVertexCompression.EncodeWords(page.Vertices,0,page.Vertices.Length,result.VertexMinimum,result.VertexExtent,result.VertexUvPacked,result.UvMinimum,result.UvExtent,compressed);
                 result.VertexBuffer.SetData(compressed);
                 result.IndexBuffer.SetData(page.Indices);
                 result.ClusterBuffer.SetData(page.Clusters);

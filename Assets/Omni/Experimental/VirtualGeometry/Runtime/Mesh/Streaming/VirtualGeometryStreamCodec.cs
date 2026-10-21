@@ -32,6 +32,11 @@ namespace VirtualizedGeometry{
         public uint[] GroupLinks;
         public uint[] Roots;
         public Bounds Bounds;
+        /// <summary>全頂点の UV を含む正方形の範囲(最小と幅)。header の予約領域に書く。幅 0 は「持たない」(古い archive、UV が非有限)で、UV は float のまま GPU へ上げる。</summary>
+        public Vector2 UvMinimum;
+        public float UvExtent;
+        /// <summary>GPU で UV を 16 bit に詰めた頂点(16 byte)にするか。</summary>
+        public bool UvPacked=>VirtualGeometryVertexCompression.CanPackUv(this.UvExtent);
         public int MaxPageVertices;
         public int MaxPageIndices;
         public int MetadataBytes;
@@ -97,6 +102,7 @@ namespace VirtualizedGeometry{
                 Nodes=(VirtualGeometryHierarchyNode[])source.Nodes.Clone(),Clusters=(VirtualGeometryCluster[])source.Clusters.Clone(),
                 Roots=(uint[])source.RootNodeIndices.Clone(),GroupLinks=(uint[])source.GroupLinks.Clone(),Bounds=source.Bounds
             };
+            VirtualGeometryVertexCompression.GetUvRange(source.Vertices,out metadata.UvMinimum,out metadata.UvExtent);
             var groups=new List<List<int>>{new List<int>()};var roots=new HashSet<int>();
             foreach(uint root in metadata.Roots){if(root!=uint.MaxValue){groups[0].Add((int)root);roots.Add((int)root);}}
             for(int node=0;node<metadata.Nodes.Length;node++){if(!roots.Contains(node)){groups.Add(new List<int>{node});}}
@@ -156,7 +162,8 @@ namespace VirtualizedGeometry{
                 writer.Write(VirtualGeometryPageCodec.Magic);writer.Write(Version);writer.Write(HeaderBytes);writer.Write(metadata.MetadataBytes);
                 writer.Write(metadata.FileBytes);writer.Write(metadata.Pages.Length);writer.Write(metadata.Clusters.Length);writer.Write(metadata.Nodes.Length);
                 writer.Write(metadata.Roots.Length);writer.Write(metadata.MaxPageVertices);writer.Write(metadata.MaxPageIndices);writer.Write(crc);writer.Write(Version);
-                WriteVector(writer,metadata.Bounds.min);WriteVector(writer,metadata.Bounds.max);writer.Write((uint)metadata.GroupLinks.Length);writer.Write(new byte[12]);
+                WriteVector(writer,metadata.Bounds.min);WriteVector(writer,metadata.Bounds.max);writer.Write((uint)metadata.GroupLinks.Length);
+                writer.Write(metadata.UvMinimum.x);writer.Write(metadata.UvMinimum.y);writer.Write(metadata.UvExtent);
                 stream.Position=metadata.MetadataBytes;foreach(byte[] body in bodies){writer.Write(body);}
                 writer.Flush();
                 // 容量と長さが一致するので、内部bufferをそのまま返して複製を避ける。
@@ -177,6 +184,8 @@ namespace VirtualizedGeometry{
                 int pageCount=reader.ReadInt32();int clusterCount=reader.ReadInt32();int nodeCount=reader.ReadInt32();int materialCount=reader.ReadInt32();
                 int maxVertices=reader.ReadInt32();int maxIndices=reader.ReadInt32();uint crc=reader.ReadUInt32();uint builder=reader.ReadUInt32();
                 Vector3 min=ReadVector(reader);Vector3 max=ReadVector(reader);int linkCount=checked((int)reader.ReadUInt32());
+                // 予約領域だった 12 byte: UV の範囲(最小 x・y、幅)。0 のままの古い archive は幅 0 で、UV は float のまま扱う。
+                Vector2 uvMinimum=new Vector2(reader.ReadSingle(),reader.ReadSingle());float uvExtent=reader.ReadSingle();
                 long expected=(long)HeaderBytes+(long)pageCount*32+(long)clusterCount*48+(long)nodeCount*64+(long)materialCount*4+(long)linkCount*4;
                 if(linkCount<0||pageCount<=0||clusterCount<=0||nodeCount<=0||materialCount<=0||maxVertices<=0||maxIndices<=0||builder>Version||
                     metadataSize!=expected||metadataSize>stream.Length||fileBytes<metadataSize||fileBytes!=fileLength){
@@ -189,7 +198,9 @@ namespace VirtualizedGeometry{
                     Roots=new uint[materialCount],GroupLinks=new uint[linkCount],MaxPageVertices=maxVertices,MaxPageIndices=maxIndices,MetadataBytes=metadataSize,FileBytes=fileBytes
                 };
                 if(!Finite(min)||!Finite(max)||min.x>max.x||min.y>max.y||min.z>max.z){throw new InvalidDataException("v3 bounds are invalid.");}
-                result.Bounds.SetMinMax(min,max);stream.Position=HeaderBytes;long next=metadataSize;int actualMaxVertices=0;int actualMaxIndices=0;
+                result.Bounds.SetMinMax(min,max);
+                if(float.IsFinite(uvMinimum.x)&&float.IsFinite(uvMinimum.y)&&float.IsFinite(uvExtent)&&uvExtent>=0f){result.UvMinimum=uvMinimum;result.UvExtent=uvExtent;}
+                stream.Position=HeaderBytes;long next=metadataSize;int actualMaxVertices=0;int actualMaxIndices=0;
                 for(int page=0;page<pageCount;page++){
                     var descriptor=new VirtualGeometryPageDescriptor{Offset=reader.ReadInt64(),ByteCount=reader.ReadInt32(),VertexCount=reader.ReadInt32(),IndexCount=reader.ReadInt32(),Crc=reader.ReadUInt32(),Pinned=reader.ReadUInt32()!=0};
                     reader.ReadUInt32();

@@ -49,6 +49,7 @@ namespace VirtualGeometry.Omni.Tests{
         [SetUp]
         public void SetUp(){
             VirtualGeometryPagePool.ResetStatistics();
+            VirtualGeometryDiagnostics.ForceFloatUv=false;
         }
 
         [TearDown]
@@ -112,7 +113,7 @@ namespace VirtualGeometry.Omni.Tests{
             }
             Assert.That(VirtualGeometryPagePool.Grows,Is.GreaterThan(growsBefore),"a grow happened");
             Assert.That(this.page.PoolSlotCount,Is.GreaterThan(initial));
-            Assert.That(this.page.VertexBuffer.count,Is.EqualTo(this.page.PoolSlotCount*metadata.SlotVertices));
+            Assert.That(this.page.VertexBuffer.count,Is.EqualTo(this.page.PoolSlotCount*metadata.SlotVertices*this.page.VertexWords));
             Assert.That(this.page.IndexBuffer.count,Is.EqualTo(this.page.PoolSlotCount*metadata.SlotIndices/(this.page.IndexPacked?2:1)));
             Assert.That(this.page.StreamingController.SlotCount,Is.EqualTo(this.page.PoolSlotCount));
             var rootAfter=ReadPageVertices(this.page,0,metadata);
@@ -147,7 +148,7 @@ namespace VirtualGeometry.Omni.Tests{
             }
             Assert.That(VirtualGeometryPagePool.Shrinks,Is.GreaterThan(shrinksBefore),"the idle page shrank");
             Assert.That(this.page.PoolSlotCount,Is.EqualTo(initial));
-            Assert.That(this.page.VertexBuffer.count,Is.EqualTo(initial*metadata.SlotVertices));
+            Assert.That(this.page.VertexBuffer.count,Is.EqualTo(initial*metadata.SlotVertices*this.page.VertexWords));
             Assert.That(VirtualGeometryGpuBudget.ReservedBytes,Is.EqualTo(reservedBefore),"the budget returns to the initial reservation");
             Assert.That(this.page.StreamingController.IsShrinking,Is.False);
             Assert.That(this.page.StreamingController.GetState(0),Is.EqualTo(VirtualGeometryPageState.Resident),"the pinned root stays resident");
@@ -162,18 +163,53 @@ namespace VirtualGeometry.Omni.Tests{
             Assert.That(this.page.TryGrowPool(8),Is.EqualTo(0));
             Assert.That(this.page.PoolSlotCount,Is.EqualTo(before));
             // 2 slot 分だけ残すと、2 slot だけ増える。
-            VirtualGeometryGpuBudget.LimitBytes=VirtualGeometryGpuBudget.ReservedBytes+2L*metadata.SlotVertices*VirtualGeometryCompressedVertex.Stride+2L*metadata.SlotIndices*4;
+            VirtualGeometryGpuBudget.LimitBytes=VirtualGeometryGpuBudget.ReservedBytes+2L*metadata.SlotVertices*this.page.VertexWords*4+2L*metadata.SlotIndices*this.page.IndexBytes;
             Assert.That(this.page.TryGrowPool(8),Is.EqualTo(2));
             Assert.That(this.page.PoolSlotCount,Is.EqualTo(before+2));
         }
 
-        // slot の位置にある頂点(圧縮した頂点の 5 word)を読む。
+        [Test]
+        public void ArchiveWithAUvRange_UsesTheNarrowVertexAndKeepsTheRange(){
+            this.page=this.CreateConstrained(out VirtualGeometryStreamMetadata metadata);
+            Assert.That(metadata.UvExtent,Is.GreaterThan(0f),"the archive header records the UV range");
+            Assert.That(metadata.UvPacked,Is.True);
+            Assert.That(this.page.VertexUvPacked,Is.True);
+            Assert.That(this.page.VertexWords,Is.EqualTo(4),"16 byte vertex");
+            Assert.That(this.page.VertexBuffer.stride,Is.EqualTo(4),"the vertex buffer is an array of words");
+            Assert.That(this.page.UvExtent,Is.EqualTo(metadata.UvExtent));
+            Assert.That((long)this.page.VertexBuffer.count*this.page.VertexBuffer.stride,Is.EqualTo((long)this.page.PoolSlotCount*metadata.SlotVertices*16),"the pool holds 16 bytes per vertex");
+        }
+
+        [Test]
+        public void ArchiveWithoutAUvRange_KeepsTheFloatUvVertex(){
+            // 古い archive は header の UV の範囲の領域(12 byte)が 0 のまま。幅 0 は「持たない」で、UV は float(20 byte)のまま上げる。
+            var settings=new VirtualGeometryBuildSettings{MaxTrianglesPerCluster=64,GenerateHierarchy=true,HierarchyFanout=4,SimplificationRatio=0.5f,PositionQuantizationBits=16};
+            byte[] bytes=VirtualGeometryStreamCodec.Write(VirtualGeometryBuilder.Build(CreateWaveGrid(120,120),settings).Page);
+            for(int i=84;i<VirtualGeometryStreamCodec.HeaderBytes;i++){bytes[i]=0;}
+            VirtualGeometryStreamMetadata metadata=VirtualGeometryStreamCodec.ReadMetadata(new MemoryStream(bytes,false),bytes.Length);
+            Assert.That(metadata.UvPacked,Is.False);
+            var streaming=new VirtualGeometryStreamingSettings{
+                GpuGeometryBudgetBytes=(long)metadata.TotalPageSlots*metadata.SlotGeometryBytes,TransferBytesPerFrame=64*1024*1024,IoConcurrency=4,RequestTimeoutFrames=100000
+            };
+            this.page=VirtualGeometryGpuPage.CreateStreamingForTests(metadata,new MemoryStore(bytes,metadata),streaming);
+            Assert.That(this.page.VertexUvPacked,Is.False);
+            Assert.That(this.page.VertexWords,Is.EqualTo(5));
+            long frame=0;
+            this.page.LastDrawFrame=Time.frameCount;
+            Pump(this.page,metadata,ref frame,300,true);
+            Assert.That(this.page.StreamingController.Statistics.Resident,Is.GreaterThan(0));
+            uint[] root=ReadPageVertices(this.page,0,metadata);
+            Assert.That(root.Length,Is.EqualTo(metadata.Pages[0].VertexCount*5));
+        }
+
+        // slot の位置にある頂点(圧縮した頂点の 4 または 5 word)を読む。
         private static uint[] ReadPageVertices(VirtualGeometryGpuPage page,int pageIndex,VirtualGeometryStreamMetadata metadata){
             VirtualGeometryPhysicalPage[] table=page.PhysicalPagesForTests;
             int start=(int)table[pageIndex].VertexStart;
             int count=metadata.Pages[pageIndex].VertexCount;
-            var words=new uint[count*5];
-            page.VertexBuffer.GetData(words,0,start*5,count*5);
+            int wordsPerVertex=page.VertexWords;
+            var words=new uint[count*wordsPerVertex];
+            page.VertexBuffer.GetData(words,0,start*wordsPerVertex,count*wordsPerVertex);
             return words;
         }
     }

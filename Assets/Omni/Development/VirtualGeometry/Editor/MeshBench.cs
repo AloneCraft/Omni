@@ -55,6 +55,8 @@ namespace VirtualGeometry.Omni.Editor{
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-rep[0-9]+$",string.Empty);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-px[0-9]+$",string.Empty);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-swbox[0-9]+$",string.Empty);
+            if(rest.EndsWith("-uvfloat",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-uvfloat".Length);}
+            if(rest.EndsWith("-uvcheck",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-uvcheck".Length);}
             if(rest.EndsWith("-swclear",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-swclear".Length);}
             if(rest.EndsWith("-swcluster",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-swcluster".Length);}
             if(rest.EndsWith("-copyall",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-copyall".Length);}
@@ -242,6 +244,15 @@ namespace VirtualGeometry.Omni.Editor{
             bool unlit=name.Contains("-unlit");
             var material=new Material(Shader.Find(unlit?"Universal Render Pipeline/Unlit":"Universal Render Pipeline/Lit")){name=unlit?"Mesh Bench Unlit":"Mesh Bench Lit"};
             material.SetColor("_BaseColor",new Color(0.72f,0.7f,0.66f,1));if(!unlit){material.SetFloat("_Smoothness",0.15f);}material.SetFloat("_Cull",0);
+            // "-uvcheck": 細かい市松の texture を貼り、UV の復元が正しいことを画像で見る。"-uvfloat" を足すと UV を詰めない形(float、20 byte)に固定するので、2 つの画像を比べる。
+            VirtualGeometryDiagnostics.ForceFloatUv=name.Contains("-uvfloat");
+            if(name.Contains("-uvcheck")){
+                var checker=new Texture2D(1024,512,TextureFormat.RGBA32,false){filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Repeat,name="Mesh Bench Checker"};
+                var checkerPixels=new Color32[1024*512];
+                for(int y=0;y<512;y++){for(int x=0;x<1024;x++){checkerPixels[y*1024+x]=((x/8+y/8)&1)==0?new Color32(240,240,240,255):new Color32(20,60,200,255);}}
+                checker.SetPixels32(checkerPixels);checker.Apply(false);
+                material.SetTexture("_BaseMap",checker);material.SetColor("_BaseColor",Color.white);
+            }
             meshRenderer.sharedMaterial=material;
 
             VirtualGeometryRenderer renderer=null;

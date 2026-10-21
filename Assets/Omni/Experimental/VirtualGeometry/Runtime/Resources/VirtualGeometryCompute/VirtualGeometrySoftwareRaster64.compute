@@ -25,15 +25,6 @@ struct VGSwInstance
     uint Reserved1;
 };
 
-struct VGSwVertex
-{
-    uint positionLow;
-    uint positionHigh;
-    uint normal;
-    uint uvX;
-    uint uvY;
-};
-
 struct VGSwCluster
 {
     float3 BoundsCenter;
@@ -49,7 +40,9 @@ struct VGSwCluster
 };
 
 StructuredBuffer<VGSwInstance> _SwInstances;
-StructuredBuffer<VGSwVertex> _SwVertices;
+// 圧縮した頂点(1 word ずつの配列。1 頂点が 4 または 5 word、位置は先頭の 2 word)。
+StructuredBuffer<uint> _SwVertices;
+uint _SwVertexWords;
 StructuredBuffer<uint> _SwIndices;
 StructuredBuffer<VGSwCluster> _SwClusters;
 StructuredBuffer<uint> _SwClusterOutput;
@@ -75,12 +68,15 @@ void ClearVis(uint3 id:SV_DispatchThreadID)
     if(index < 4) { _SwStatistics[index]=0u; }
 }
 
-float3 DecodePosition(VGSwVertex v)
+float3 DecodePosition(uint vertexIndex)
 {
     const uint mask=(1u<<21)-1u;
-    uint x=v.positionLow & mask;
-    uint y=((v.positionLow>>21)|(v.positionHigh<<11)) & mask;
-    uint z=(v.positionHigh>>10) & mask;
+    uint at=vertexIndex*_SwVertexWords;
+    uint positionLow=_SwVertices[at];
+    uint positionHigh=_SwVertices[at+1u];
+    uint x=positionLow & mask;
+    uint y=((positionLow>>21)|(positionHigh<<11)) & mask;
+    uint z=(positionHigh>>10) & mask;
     return _SwPositionMin.xyz+_SwPositionExtent.xyz*(float3(x,y,z)/2097151.0);
 }
 
@@ -109,7 +105,7 @@ void RasterClusters(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
         bool behind=false;
         for(uint k=0;k<3;k++)
         {
-            float3 world=mul(instance.ObjectToWorld,float4(DecodePosition(_SwVertices[_SwIndices[baseIndex+k]]),1)).xyz;
+            float3 world=mul(instance.ObjectToWorld,float4(DecodePosition(_SwIndices[baseIndex+k]),1)).xyz;
             clip[k]=mul(instance.ViewProjection,float4(world,1));
             if(clip[k].w <= 1e-6) { behind=true; }
         }

@@ -27,17 +27,10 @@ struct VGSwInstance
     uint Reserved1;
 };
 
-struct VGSwVertex
-{
-    uint positionLow;
-    uint positionHigh;
-    uint normal;
-    uint uvX;
-    uint uvY;
-};
-
 StructuredBuffer<VGSwInstance> _SwInstances;
-StructuredBuffer<VGSwVertex> _SwVertices;
+// 圧縮した頂点(1 word ずつの配列。1 頂点が 4 または 5 word、位置は先頭の 2 word)。
+StructuredBuffer<uint> _SwVertices;
+uint _SwVertexWords;
 StructuredBuffer<uint> _SwIndices;
 ByteAddressBuffer _SwArguments;
 RWStructuredBuffer<uint> _SwDepth;
@@ -81,12 +74,15 @@ void ComputeDispatch(uint3 id:SV_DispatchThreadID)
     _SwDispatch.Store3(_SwDispatchOffset,uint3(_SwRowCount*2u,chunks,1u));
 }
 
-float3 DecodePosition(VGSwVertex v)
+float3 DecodePosition(uint vertexIndex)
 {
     const uint mask=(1u<<21)-1u;
-    uint x=v.positionLow & mask;
-    uint y=((v.positionLow>>21)|(v.positionHigh<<11)) & mask;
-    uint z=(v.positionHigh>>10) & mask;
+    uint at=vertexIndex*_SwVertexWords;
+    uint positionLow=_SwVertices[at];
+    uint positionHigh=_SwVertices[at+1u];
+    uint x=positionLow & mask;
+    uint y=((positionLow>>21)|(positionHigh<<11)) & mask;
+    uint z=(positionHigh>>10) & mask;
     return _SwPositionMin.xyz+_SwPositionExtent.xyz*(float3(x,y,z)/2097151.0);
 }
 
@@ -101,9 +97,9 @@ bool Setup(uint row,uint triIndex,out float3 p0,out float3 p1,out float3 p2,out 
     uint rowInPhase=row % _SwRowCount;
     uint slot=rowInPhase/_SwMaterialCount;
     VGSwInstance instance=_SwInstances[slot];
-    float3 world0=mul(instance.ObjectToWorld,float4(DecodePosition(_SwVertices[_SwIndices[baseIndex]]),1)).xyz;
-    float3 world1=mul(instance.ObjectToWorld,float4(DecodePosition(_SwVertices[_SwIndices[baseIndex+1u]]),1)).xyz;
-    float3 world2=mul(instance.ObjectToWorld,float4(DecodePosition(_SwVertices[_SwIndices[baseIndex+2u]]),1)).xyz;
+    float3 world0=mul(instance.ObjectToWorld,float4(DecodePosition(_SwIndices[baseIndex]),1)).xyz;
+    float3 world1=mul(instance.ObjectToWorld,float4(DecodePosition(_SwIndices[baseIndex+1u]),1)).xyz;
+    float3 world2=mul(instance.ObjectToWorld,float4(DecodePosition(_SwIndices[baseIndex+2u]),1)).xyz;
     float4 c0=mul(instance.ViewProjection,float4(world0,1));
     float4 c1=mul(instance.ViewProjection,float4(world1,1));
     float4 c2=mul(instance.ViewProjection,float4(world2,1));
@@ -188,9 +184,9 @@ void Resolve(uint3 id:SV_DispatchThreadID)
     if(triId == 0u) { _SwColor[pixel]=0u;return; }
     uint baseIndex=(triId-1u)*3u;
     VGSwInstance instance=_SwInstances[0];
-    VGSwVertex v0=_SwVertices[_SwIndices[baseIndex]];
-    VGSwVertex v1=_SwVertices[_SwIndices[baseIndex+1u]];
-    VGSwVertex v2=_SwVertices[_SwIndices[baseIndex+2u]];
+    uint v0=_SwIndices[baseIndex];
+    uint v1=_SwIndices[baseIndex+1u];
+    uint v2=_SwIndices[baseIndex+2u];
     float4 c0=mul(instance.ViewProjection,mul(instance.ObjectToWorld,float4(DecodePosition(v0),1)));
     float4 c1=mul(instance.ViewProjection,mul(instance.ObjectToWorld,float4(DecodePosition(v1),1)));
     float4 c2=mul(instance.ViewProjection,mul(instance.ObjectToWorld,float4(DecodePosition(v2),1)));

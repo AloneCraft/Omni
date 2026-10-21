@@ -19,9 +19,29 @@ Player の確認(2026-10-21、隔離クローンでビルド): Windows D3D12 は
 | cluster の DAG と、group ごとの誤差の単調性、「親は粗すぎ、自分は十分細かい」で作る 1 本の cut(`SmallEnoughToDraw`) | 同じ。`VirtualGeometryBuilder`、`VirtualGeometrySelect.compute`(独立判定 B+H) |
 | 2 パスの遮蔽(前フレームに見えた物を描く → 今フレームの HZB で残りを判定) | 同じ。`SelectClusters` / `SelectDeferred` |
 | cluster ごとの独立した LOD 判定 | 同じ(独立判定。ヒステリシスつき) |
-| 頂点の量子化(位置は 21 bit ×3、法線は八面体) | 20 B の固定長(Nanite は cluster ごとの可変幅) |
+| 頂点の量子化(位置は 21 bit ×3、法線は八面体) | 同じ。UV は asset の UV の範囲(archive の header に持つ)が幅 2 以下なら 16 bit ×2 で頂点 16 B、広いか範囲が無ければ float で 20 B(asset ごとの可変幅。§2.1) |
+| streaming の要求(page と優先度の float の bit 列。整数のまま並べ替え) | 同じ。1 件 8 B(§2.1) |
+| 三角形 index を小さい幅で持つ | page 内の頂点番号を 16 bit ×2 で 1 word に詰める(§2.1) |
 | GPU feedback による page streaming、未読込の子は親を描く | 同じ(`VirtualGeometryStreamingController`) |
 | 画素中心を覆わない rect を棄却 | 未実施(下の「未着手」) |
+
+### 2.1 容量の形式(2026-10-21 に実装)
+
+Nanite の可変幅の形式を、Omni の条件(位置の量子化が asset 共通でなければ段の境目で割れる、page を単位に GPU の slot へ並べる)に合う形で取り入れた。
+
+| 項目 | 以前 | 今 | 理由・条件 |
+|---|---|---|---|
+| 頂点 | 20 B(位置 63 bit、法線 32 bit、UV float ×2) | **16 B**(UV を asset の UV の範囲の中で 16 bit ×2)。UV の範囲の幅が 2 を超える(タイルした UV)・範囲が 0・非有限・古い archive は 20 B のまま | 位置を cluster ごとに変えると境界の頂点がずれて割れるので、変えるのは UV だけ(asset ごと)。刻みは幅 / 65535(幅 1 で約 1.5e-5、8192 の texture でも 0.13 texel) |
+| 三角形 index | 32 bit | page 内の頂点番号を **16 bit ×2 で 1 word**(page の頂点数が 65536 以下の archive。slot の index 数は偶数にそろえる) | 5 bit 差分は builder の頂点順の制約が要るので、制約の無い 16 bit にした。選択後の可視 index は従来どおり 32 bit |
+| streaming の要求 | 1 件 16 B(page・優先度・1・0) | 1 件 **8 B**(page、priority の float の bit 列) | 正の float の bit 列は整数のまま大小が比べられる。touch の表も同じ幅 |
+
+頂点の GPU buffer は 1 word ずつの配列(1 頂点が 4 または 5 word)で、shader は `_VGUvRange.w` で形を分ける(`VirtualGeometryVertexInput.hlsl`、SW ラスタの compute も同じ)。UV の範囲は archive header の予約領域(12 byte。最小 x・y と幅)に書く(版は変えない。0 のままの古い archive は float の UV)。
+
+確認:
+- 選択の統計: 100 万・300 万三角形の `-burn -unlit` で、far / mid / near の `CULL stats` が変更前と**完全に一致**(300 万: `1765,0,331,1434` / `3121,1132,1032,957` / `3559,2337,1100,122`、描画三角形数も同じ)。
+- UV の復元: 市松の texture を貼った `mesh-bench-1m-smooth-unlit-uvcheck`(詰めた UV)と `…-uvcheck-uvfloat`(float に固定)の画像を比べると、差が 40 を超える画素は 640×360 のうち 30〜127(縁の画素だけ)。市松の向き・大きさは同じ。
+- 容量(頂点 20→16 B で 20% 減、index 4→2 B で 50% 減、要求 16→8 B で 50% 減)。時間は、300 万の far の draw 0.069 ms・select 0.073 ms で、頂点 20 B の直前の計測(0.070・0.072 ms)と同じ。
+- 試験: `run-virtual-geometry-tests` 213 件、`run-streaming-tests` 187 件が通過(UV の詰めと float、UV の範囲の無い archive、pool の増減で内容が保たれること、を含む)。
 
 ## 3. 試して採用しなかった技法
 
@@ -39,8 +59,8 @@ Player の確認(2026-10-21、隔離クローンでビルド): Windows D3D12 は
 
 - **BVH(4 分岐のノード、子ごとに LOD の最大・最小誤差と境界)で group の判定そのものを枝刈りする**(`NaniteHierarchyTraversal.ush`)。上の「階層の枝刈り」は cluster の走査だけを減らしたので効果が小さかった。残る O(N) は全 group を判定する RefineGroups(300 万三角形で約 0.014、1000 万で約 0.035 ms)で、これを group の chunk 棄却で試したが(上の表)、効果は計測のノイズの範囲だった。ただし選択は約 7 回の dispatch の起動・同期(1 回 3〜5 µs)が下限で、1000 万三角形でも選択は frame(約 0.23 ms)の 5 割弱。persistent thread は WebGPU で前進が保証されない。
 - `GatherLODRed` による 4x4 の深度の読み(今の読みは 2x2 の `Load` 4 回で、同等)。
-- cluster ごとの可変幅の頂点圧縮、三角形 index の「基準 + 5 bit 差分 × 2」詰め、材質ごとの cluster 内の範囲(容量・帯域の改善。時間の改善ではない)。
-- streaming の要求を 12 B・priority の float の bit 列にする(整数のまま並べ替え)。
+- cluster ごとの可変幅の頂点圧縮(位置・法線の幅を cluster ごとに変える)と、三角形 index の「基準 + 5 bit 差分 × 2」詰め。どちらも §2.1 の代わりの形で容量を減らしたので、これ以上は、cluster 内の頂点の並びを builder が差分に収まるよう制約する変更と `.vgpage` / archive の版の更新が要る(容量・帯域の改善で、時間の改善ではない)。
+- 材質ごとの cluster 内の範囲。
 
 ## 5. UE との同条件の比較(2026-10-21 に取れた)
 

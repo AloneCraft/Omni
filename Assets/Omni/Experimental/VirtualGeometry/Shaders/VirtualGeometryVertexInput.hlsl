@@ -11,19 +11,14 @@ struct VGPackedVertex
     float2 uv;
 };
 StructuredBuffer<VGPackedVertex> _VGVertices;
-// ビルド済みmeshの圧縮した頂点(VirtualGeometryCompressedVertex、20 byte)。位置は _VGPositionMin から _VGPositionExtent の範囲の中で 21 bit ずつ、法線は八面体 16 bit ずつ、UV は float。
+// ビルド済みmeshの圧縮した頂点(VirtualGeometryCompressedVertex)。1 word ずつの配列で、1 頂点は 4 または 5 word:
+//   word 0,1 = 位置(_VGPositionMin から _VGPositionExtent の範囲の中で 21 bit ずつ)、word 2 = 法線(八面体 16 bit ずつ)、
+//   _VGUvRange.w が 1 なら word 3 = UV(_VGUvRange.xy から幅 _VGUvRange.z の範囲の中で 16 bit ずつ、x が下位)で 4 word、0 なら word 3,4 = UV の float で 5 word。
 // _VGVertexFormat が 0 なら _VGVertices(実行時生成 cluster、32 byte)、1 なら _VGVerticesPacked を読む。使わない方には、描画側が 1 要素の buffer を結ぶ。
-struct VGCompressedVertex
-{
-    uint positionLow;
-    uint positionHigh;
-    uint normal;
-    uint uvX;
-    uint uvY;
-};
-StructuredBuffer<VGCompressedVertex> _VGVerticesPacked;
+StructuredBuffer<uint> _VGVerticesPacked;
 float4 _VGPositionMin;
 float4 _VGPositionExtent;
+float4 _VGUvRange;
 uint _VGVertexFormat;
 StructuredBuffer<uint> _VGIndices;
 
@@ -54,15 +49,26 @@ VGPackedVertex VGLoadPackedVertex(uint drawIndex)
     {
         return _VGVertices[vertexIndex];
     }
-    VGCompressedVertex packed=_VGVerticesPacked[vertexIndex];
+    bool uvPacked=_VGUvRange.w > 0.5;
+    uint at=vertexIndex*(uvPacked ? 4u : 5u);
+    uint positionLow=_VGVerticesPacked[at];
+    uint positionHigh=_VGVerticesPacked[at+1u];
     const uint mask=(1u<<21)-1u;
-    uint x=packed.positionLow & mask;
-    uint y=((packed.positionLow>>21)|(packed.positionHigh<<11)) & mask;
-    uint z=(packed.positionHigh>>10) & mask;
+    uint x=positionLow & mask;
+    uint y=((positionLow>>21)|(positionHigh<<11)) & mask;
+    uint z=(positionHigh>>10) & mask;
     VGPackedVertex result;
     result.position=_VGPositionMin.xyz+_VGPositionExtent.xyz*(float3(x,y,z)/2097151.0);
-    result.normal=VGDecodeOctahedral(packed.normal);
-    result.uv=float2(asfloat(packed.uvX),asfloat(packed.uvY));
+    result.normal=VGDecodeOctahedral(_VGVerticesPacked[at+2u]);
+    if(uvPacked)
+    {
+        uint uv=_VGVerticesPacked[at+3u];
+        result.uv=_VGUvRange.xy+_VGUvRange.z*(float2(uv & 0xFFFFu,uv>>16)/65535.0);
+    }
+    else
+    {
+        result.uv=float2(asfloat(_VGVerticesPacked[at+3u]),asfloat(_VGVerticesPacked[at+4u]));
+    }
     return result;
 }
 
