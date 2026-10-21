@@ -36,16 +36,9 @@ namespace VirtualizedGeometry{
             VirtualGeometryCullSpace space=pose.CullSpace;
             if(space.Planes==null){return false;}
             placed.ObjectToWorld=pose.ObjectToWorld;placed.ObjectToCull=pose.ObjectToCull;placed.CameraPosition=space.CameraPosition;placed.ViewProjection=space.ViewProjection;
-            placed.Planes=space.Planes;placed.NearPlane=space.NearPlane;placed.MaximumScale=MaximumScaleOf(pose.ObjectToCull);placed.OcclusionAllowed=space.OcclusionAllowed;placed.Properties=properties;
+            placed.Planes=space.Planes;placed.NearPlane=space.NearPlane;placed.MaximumScale=VirtualGeometryScreenSize.MaximumScale(pose.ObjectToCull);placed.OcclusionAllowed=space.OcclusionAllowed;placed.Properties=properties;
             if(this.EnableFrustumCulling&&!GeometryUtility.TestPlanesAABB(space.Planes,this.BoundsIn(pose.ObjectToCull))){return false;}
             return true;
-        }
-
-        private static float MaximumScaleOf(Matrix4x4 matrix){
-            float x=new Vector3(matrix.m00,matrix.m10,matrix.m20).magnitude;
-            float y=new Vector3(matrix.m01,matrix.m11,matrix.m21).magnitude;
-            float z=new Vector3(matrix.m02,matrix.m12,matrix.m22).magnitude;
-            return Mathf.Max(x,Mathf.Max(y,z));
         }
 
         /// <summary>同じ GameObject の配置の差し込み口。無ければ null(Transform の行列で描く)。</summary>

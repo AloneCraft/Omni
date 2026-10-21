@@ -63,8 +63,8 @@ namespace VirtualizedGeometry{
             Vector3 worldCenter=context.ObjectToWorld.MultiplyPoint3x4(node.BoundsCenter);
             float worldRadius=node.BoundsRadius*scale;
             float distance=Mathf.Max(context.NearPlane,Vector3.Distance(context.CameraPosition,worldCenter)-worldRadius);
-            float projectionScale=0.5f*context.PixelHeight/Mathf.Tan(context.VerticalFieldOfViewDegrees*Mathf.Deg2Rad*0.5f);
-            return worldError*projectionScale/distance;
+            float projectionScale=VirtualGeometryScreenSize.PerspectiveProjectionScale(context.VerticalFieldOfViewDegrees,context.PixelHeight);
+            return VirtualGeometryScreenSize.LinearPixels(worldError,distance,projectionScale);
         }
 
         /// <summary>
@@ -137,10 +137,7 @@ namespace VirtualizedGeometry{
         }
 
         private static float MaximumScale(Matrix4x4 matrix){
-            float x=new Vector3(matrix.m00,matrix.m10,matrix.m20).magnitude;
-            float y=new Vector3(matrix.m01,matrix.m11,matrix.m21).magnitude;
-            float z=new Vector3(matrix.m02,matrix.m12,matrix.m22).magnitude;
-            float scale=Mathf.Max(x,Mathf.Max(y,z));
+            float scale=VirtualGeometryScreenSize.MaximumScale(matrix);
             if(!float.IsFinite(scale)){throw new ArgumentException("Object transform has a non-finite scale.",nameof(matrix));}
             return scale;
         }

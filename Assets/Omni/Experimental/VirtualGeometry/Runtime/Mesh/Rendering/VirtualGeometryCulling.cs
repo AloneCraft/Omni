@@ -12,10 +12,7 @@ namespace VirtualizedGeometry{
     public static class VirtualGeometryCulling{
         public static VirtualGeometryWorldSphere TransformSphere(Vector3 localCenter,float localRadius,Matrix4x4 localToWorld){
             if(!float.IsFinite(localRadius)||localRadius<0){throw new ArgumentOutOfRangeException(nameof(localRadius));}
-            float x=new Vector3(localToWorld.m00,localToWorld.m10,localToWorld.m20).magnitude;
-            float y=new Vector3(localToWorld.m01,localToWorld.m11,localToWorld.m21).magnitude;
-            float z=new Vector3(localToWorld.m02,localToWorld.m12,localToWorld.m22).magnitude;
-            float scale=Mathf.Max(x,Mathf.Max(y,z));
+            float scale=VirtualGeometryScreenSize.MaximumScale(localToWorld);
             return new VirtualGeometryWorldSphere(localToWorld.MultiplyPoint3x4(localCenter),localRadius*scale);
         }
 

@@ -162,15 +162,7 @@ namespace VirtualizedGeometry{
             this.gpuPage?.TickStreaming(Time.frameCount);page=this.gpuPage;return page!=null;
         }
 
-        internal float MaximumWorldScale{
-            get{
-                Matrix4x4 matrix=this.transform.localToWorldMatrix;
-                float x=new Vector3(matrix.m00,matrix.m10,matrix.m20).magnitude;
-                float y=new Vector3(matrix.m01,matrix.m11,matrix.m21).magnitude;
-                float z=new Vector3(matrix.m02,matrix.m12,matrix.m22).magnitude;
-                return Mathf.Max(x,Mathf.Max(y,z));
-            }
-        }
+        internal float MaximumWorldScale=>VirtualGeometryScreenSize.MaximumScale(this.transform.localToWorldMatrix);
 
         private void OnDrawGizmos(){if(this.debugView==VirtualGeometryDebugView.Loading||this.debugView==VirtualGeometryDebugView.Culling){Gizmos.color=this.IsStreamingRootReady?Color.green:Color.yellow;Bounds bounds=this.WorldBounds;Gizmos.DrawWireCube(bounds.center,bounds.size);}}
         private static readonly Unity.Profiling.ProfilerMarker UpdateMarker=new Unity.Profiling.ProfilerMarker("VG.Update");

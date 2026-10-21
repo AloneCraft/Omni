@@ -307,13 +307,6 @@ namespace VirtualizedGeometry{
                 return instance.TryPlace(this.camera,in view,planes,out placed);
             }
 
-            private static float MaximumScaleOf(Matrix4x4 matrix){
-                float x=new Vector3(matrix.m00,matrix.m10,matrix.m20).magnitude;
-                float y=new Vector3(matrix.m01,matrix.m11,matrix.m21).magnitude;
-                float z=new Vector3(matrix.m02,matrix.m12,matrix.m22).magnitude;
-                return Mathf.Max(x,Mathf.Max(y,z));
-            }
-
             private FeedbackPassData AcquireFeedback(){
                 if(this.feedbackCount==this.feedbackItems.Count){this.feedbackItems.Add(new FeedbackPassData());}
                 return this.feedbackItems[this.feedbackCount++];
@@ -510,8 +503,7 @@ namespace VirtualizedGeometry{
                 for(int i=0;i<planes.Length;i++){this.planeVectors[i]=new Vector4(planes[i].normal.x,planes[i].normal.y,planes[i].normal.z,planes[i].distance);}
                 Matrix4x4 viewProjection=GL.GetGPUProjectionMatrix(this.camera.projectionMatrix,true)*this.camera.worldToCameraMatrix;
                 int pixelHeight=Mathf.Max(1,this.camera.pixelHeight);
-                float projectionScale=0.5f*pixelHeight/Mathf.Tan(this.camera.fieldOfView*Mathf.Deg2Rad*0.5f);
-                if(this.camera.orthographic){projectionScale=pixelHeight/(2f*this.camera.orthographicSize);}
+                float projectionScale=VirtualGeometryScreenSize.ProjectionScale(this.camera,pixelHeight);
                 int reversedZ=0;if(SystemInfo.usesReversedZBuffer){reversedZ=1;}
                 float textureYSign=1;if(SystemInfo.graphicsUVStartsAtTop){textureYSign=-1;}
                 Vector3 cameraPosition=this.camera.transform.position;

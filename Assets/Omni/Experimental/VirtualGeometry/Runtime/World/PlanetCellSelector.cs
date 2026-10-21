@@ -493,11 +493,11 @@ namespace VirtualGeometry.World{
             // 圧縮した空間を別のカメラ（俯瞰）から見るときは、写像後の距離と大きさで求める（実距離では、画面での大きさが合わない）。
             if(view.Display!=null&&view.Display.TryMap(center,radius,out Vector3 fromViewer,out float displayScale,out float displayCullRadius,out float displayErrorRadius)){
                 float displayDistance=Mathf.Max(view.Display.NearPlane,fromViewer.magnitude-displayErrorRadius);
-                return global::Omni.VirtualObject.VirtualObjectSelector.LinearScreenSize(arc*displayScale,displayDistance,view.ProjectionScale);
+                return VirtualizedGeometry.VirtualGeometryScreenSize.LinearPixels(arc*displayScale,displayDistance,view.ProjectionScale);
             }
             float distance=Mathf.Max(view.NearPlane,center.magnitude*view.MaximumScale-radius*view.MaximumScale);
-            // VO の選択（VirtualObjectSelector）と同じ尺度の式を使う（画面上の大きさ = 長さ × 射影の倍率 ÷ 距離）
-            return global::Omni.VirtualObject.VirtualObjectSelector.LinearScreenSize(arc*view.MaximumScale,distance,view.ProjectionScale);
+            // 画面上の大きさ = 長さ × 射影の倍率 ÷ 距離（VG と VO が共有する式の正本）
+            return VirtualizedGeometry.VirtualGeometryScreenSize.LinearPixels(arc*view.MaximumScale,distance,view.ProjectionScale);
         }
 
         /// <summary>視錐台の外、または惑星の地平線の向こうにあるか。center はカメラからの相対位置。</summary>
