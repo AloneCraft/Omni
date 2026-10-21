@@ -31,9 +31,11 @@ Player の確認(2026-10-21、隔離クローンでビルド): Windows D3D12 は
 | visibility buffer + 材質ごとの resolve(`NaniteShadeBinning.usf`) | 標準 camera・1 instance の `Resolve` kernel(`-swresolve`。材質なし) | resolve だけで +0.15〜0.3 ms。ラスタ + resolve はハードウェア描画の約 3 倍 | **採用しない**。overdraw がほぼ 1 の構成では勝てない。Radial の warp では重心座標が合わない |
 | 64 bit atomic | Unity の DXC で `#pragma require int64bufferatomics` と `RWStructuredBuffer<uint64_t>` + `InterlockedMax` が動くことを確認 | DX12 で動作(WebGPU は 64 bit atomic が無いので 32 bit の 2 pass が必要) | SW ラスタを採用しないので、使わない |
 
+| 階層の枝刈り(見える分だけを処理する選択。Nanite の BVH の走査と同じ目的) | 細分化した group の一覧(RefineGroups が atomic で積む)→ 各 group の入力 cluster(CSR の表)だけを判定 → 選択した cluster の一覧だけを割り当て・2 パス目の判定へ。全 cluster を走査せず、見えていた印は frame ごとに増える値(stamp)で表した。HLSL と C# で実装し、**遮蔽の統計と描いた三角形が従来方式と完全に一致**することを確認した | 300 万三角形(4.8 万 cluster)の選択(1 パス目): 従来 0.048 / 0.066 / 0.057 ms に対し 0.053 / 0.073 / 0.067 ms で**遅い**(dispatch が 2 回増えるため)。1000 万三角形(16 万 cluster): 従来 0.112 / 0.123 / 0.113 に対し 0.100 / 0.117 / 0.110 ms(約 3〜10% 減)。2 パス目は 0.017〜0.022 → 0.015〜0.018 ms | **採用しない**(コードは戻した)。選択の時間の支配項は cluster の走査ではなく、dispatch の数(約 7 回、1 回 3〜5 µs)と、全 group を判定する RefineGroups(1000 万三角形で約 0.035 ms)だった。先の「dispatch を 1/8 にすると 0.062 → 0.030 ms」は、何も選ばれなくなって後段が空になった分も含む過大な見積もりだった |
+
 ## 4. 未着手
 
-- **BVH(4 分岐のノード、子ごとに LOD の最大・最小誤差と境界)と persistent thread の走査**(`NaniteHierarchyTraversal.ush`)。選択が cluster 数に比例して伸びる(1M: 0.030、3M: 0.062、10M: 0.110 ms)ので、10M 級では枝刈りが効く見込み。ただし persistent thread は WebGPU で前進が保証されない。階層ごとの indirect dispatch 版(Nanite の `NodeCull`)なら置ける。今の選択は約 7 回の dispatch の起動・同期(1 回 3〜5 µs)が下限になっていて、`-rep<k>` の計測では RefineGroups 約 0.014、CopyIndicesList 0.003〜0.007、ScanRows 0.002〜0.004 ms。
+- **BVH(4 分岐のノード、子ごとに LOD の最大・最小誤差と境界)で group の判定そのものを枝刈りする**(`NaniteHierarchyTraversal.ush`)。上の「階層の枝刈り」は cluster の走査だけを減らしたので効果が小さかった。残る O(N) は全 group を判定する RefineGroups(300 万三角形で約 0.014、1000 万で約 0.035 ms)で、これを group の chunk(空間と段で並べた 64 個ずつ)の境界と最大誤差で先に棄却するのが次の候補。ただし選択は約 7 回の dispatch の起動・同期(1 回 3〜5 µs)が下限で、1000 万三角形でも選択は frame(約 0.23 ms)の 5 割弱。persistent thread は WebGPU で前進が保証されない。
 - 画面 rect の画素中心判定(約 5% の cluster を減らすとある)、`GatherLODRed` による 4x4 の深度の読み。
 - cluster ごとの可変幅の頂点圧縮、三角形 index の「基準 + 5 bit 差分 × 2」詰め、材質ごとの cluster 内の範囲(容量・帯域の改善。時間の改善ではない)。
 - streaming の要求を 12 B・priority の float の bit 列にする(整数のまま並べ替え)。

@@ -50,6 +50,10 @@
 
 - 全 cluster ぶんの group を起動していた `CopyIndices` を、出力位置を確保した cluster の一覧 + indirect dispatch(`CopyIndicesList`)に替えた。300 万三角形で選択(1 パス目)0.10 → 0.06 ms、2 パス目 0.06 → 0.015 ms。残りは dispatch の数(約 7 回、1 回 3〜5 µs)と全 cluster の走査(SelectClusters・AssignOutputs)。これ以上は、(a) 走査する cluster を減らす(BVH の枝刈り。案 C)か、(b) dispatch を減らす(persistent thread。WebGPU では前進の保証が無いので不可)しかない。
 
+## 2026-10-21 の追記(見える分だけを処理する選択を試して戻した)
+
+- cluster の走査をやめ、細分化した group の一覧 → その入力 cluster だけ、の形(CSR の入力表 + 一覧 + indirect dispatch)で実装した。統計は従来と完全に一致したが、300 万三角形では約 10% 遅く、1000 万三角形で約 3〜10% 速いだけだった。dispatch の数が下限で、残る O(N) は RefineGroups(全 group の判定)。詳細は `Docs/Plans/VirtualGeometryNaniteTechniques.md`。コードは戻した。
+
 ## 推奨
 
 1. A の前半（固定頂点の割合を測る）を先にやる。コストが小さく、仮説が外れたら以降の方針が変わる。
