@@ -97,6 +97,22 @@ namespace Omni.Asteria.Tests{
             }finally{Destroy(source,result);}
         }
 
+        /// <summary>Tag は照明の経路を選ぶ（AsteriaStructurePass の kitFacade は |Tag| > 0.4）。リングは軌道の照明、副塔は地表の照明。</summary>
+        [Test]
+        public void TheTagChoosesTheLightingPath(){
+            Assert.Less(AsteriaKitInstance.OrbitTag,0.4f);
+            Assert.Greater(AsteriaKitInstance.SurfaceTag,0.4f);
+            Mesh source=Plate(1f,1f);
+            Mesh orbit=AsteriaKitInstance.Scaled(source,Vector3.one,10f,"t");
+            Mesh surface=AsteriaKitInstance.Scaled(source,Vector3.one,10f,"t",tag:AsteriaKitInstance.SurfaceTag);
+            try{
+                var a=new List<Vector2>();orbit.GetUVs(1,a);
+                var c=new List<Vector2>();surface.GetUVs(1,c);
+                foreach(Vector2 p in a){Assert.AreEqual(AsteriaKitInstance.OrbitTag,p.y);}
+                foreach(Vector2 p in c){Assert.AreEqual(AsteriaKitInstance.SurfaceTag,p.y);}
+            }finally{Destroy(source,orbit,surface);}
+        }
+
         [Test]
         public void ProvidesTheVertexAttributesTheKitMaterialReads(){
             Mesh source=Plate(1f,1f);

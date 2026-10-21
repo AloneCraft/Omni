@@ -133,8 +133,9 @@ namespace Omni.Asteria.Tests{
     public sealed class AsteriaBuildReportTests{
         [Serializable] private sealed class Row{public string name;public long bytes;}
         [Serializable] private sealed class TierInfo{public string id;public long limitBytes;public int textureMaxSize;}
+        [Serializable] private sealed class PagesInfo{public bool applies;public long totalBytes;public long repositoryBudgetBytes;public float repositoryRatio;public string largestFile;public long largestFileBytes;public long fileLimitBytes;public bool fileWarning;public bool ok;}
         [Serializable] private sealed class KitInfo{public long bytes;public List<Row> categories;}
-        [Serializable] private sealed class Report{public string target;public TierInfo tier;public long outputBytes;public long limitBytes;public bool withinBudget;public List<Row> categories;public KitInfo kit;public List<Row> outputFiles;public List<Row> types;public List<Row> assets;}
+        [Serializable] private sealed class Report{public string target;public TierInfo tier;public long outputBytes;public long limitBytes;public bool withinBudget;public PagesInfo pages;public List<Row> categories;public KitInfo kit;public List<Row> outputFiles;public List<Row> types;public List<Row> assets;}
 
         private static readonly List<(string source,string typeName,ulong bytes)> Packed=new List<(string,string,ulong)>{
             ("Assets/A/tex.png","Texture2D",4000),("Assets/A/cube.exr","Cubemap",1000),("Assets/A/m.fbx","Mesh",300),("Assets/A/s.wav","AudioClip",700),
@@ -187,6 +188,46 @@ namespace Omni.Asteria.Tests{
             Assert.AreEqual(9,report.assets.Count);
             string over=AsteriaBuildReport.Describe("WebGL",AsteriaQualityBudget.Web.LimitBytes,AsteriaQualityBudget.Web,Packed,files,null);
             Assert.IsFalse(JsonUtility.FromJson<Report>(over).withinBudget,"予算超過は withinBudget=false");
+        }
+
+        /// <summary>GitHub Pages へ公開するティア（web・1gb）は、合計が 1 GB 未満・最大のファイルが 100 MB 未満でなければならない。2gb はローカル確認用で対象外。</summary>
+        [Test]
+        public void PagesCheckAppliesToThePublishedTiersOnly(){
+            Assert.IsTrue(AsteriaQualityBudget.Web.Publishable);
+            Assert.IsTrue(AsteriaQualityBudget.OneGigabyte.Publishable);
+            Assert.IsFalse(AsteriaQualityBudget.TwoGigabytes.Publishable);
+            Assert.IsTrue(AsteriaQualityBudget.ForLimit(350L*1024*1024).Publishable);
+            Assert.IsFalse(AsteriaQualityBudget.ForLimit(1500L*1024*1024).Publishable,"1 GB を超える上限のティアは公開しない");
+            const long MiB=1024*1024;
+            var ok=new List<(string,long)>{("a/Build/x.data.unityweb",99*MiB),("a/index.html",5)};
+            Assert.IsFalse(AsteriaBuildReport.EvaluatePages(ok,AsteriaQualityBudget.OneGigabyte).Violated);
+            var big=new List<(string,long)>{("a/Build/x.data.unityweb",100*MiB),("a/index.html",5)};
+            AsteriaBuildReport.PagesCheck bigCheck=AsteriaBuildReport.EvaluatePages(big,AsteriaQualityBudget.Web);
+            Assert.IsTrue(bigCheck.Violated,"最大のファイルが 100 MB 以上");
+            Assert.IsFalse(AsteriaBuildReport.EvaluatePages(big,AsteriaQualityBudget.TwoGigabytes).Violated,"2gb は検査の対象外");
+            Assert.AreEqual("a/Build/x.data.unityweb",bigCheck.LargestName);
+            var many=new List<(string,long)>();
+            for(int i=0;i<11;i++){many.Add(("f"+i,99*MiB));}
+            Assert.IsTrue(AsteriaBuildReport.EvaluatePages(many,AsteriaQualityBudget.OneGigabyte).Violated,"合計が 1 GB 以上（1,089 MB）");
+            Assert.IsTrue(AsteriaBuildReport.EvaluatePages(new List<(string,long)>{("a",80*MiB)},AsteriaQualityBudget.Web).FileWarning,"80 MB 以上は警告");
+            Assert.IsFalse(AsteriaBuildReport.EvaluatePages(new List<(string,long)>{("a",79*MiB)},AsteriaQualityBudget.Web).FileWarning);
+        }
+
+        [Test]
+        public void ReportCarriesThePagesCheck(){
+            const long MiB=1024*1024;
+            var files=new List<(string,long)>{("a/Build/x.data.unityweb",90*MiB),("a/index.html",10*MiB)};
+            Report report=JsonUtility.FromJson<Report>(AsteriaBuildReport.Describe("WebGL",100*MiB,AsteriaQualityBudget.OneGigabyte,Packed,files,null));
+            Assert.IsTrue(report.pages.applies);
+            Assert.AreEqual(100*MiB,report.pages.totalBytes);
+            Assert.AreEqual(1024*MiB,report.pages.repositoryBudgetBytes);
+            Assert.AreEqual(90*MiB,report.pages.largestFileBytes);
+            Assert.AreEqual(100*MiB,report.pages.fileLimitBytes);
+            Assert.IsTrue(report.pages.fileWarning);
+            Assert.IsTrue(report.pages.ok);
+            Assert.AreEqual(0.0977f,report.pages.repositoryRatio,0.0001f);
+            Report local=JsonUtility.FromJson<Report>(AsteriaBuildReport.Describe("WebGL",100*MiB,AsteriaQualityBudget.TwoGigabytes,Packed,files,null));
+            Assert.IsFalse(local.pages.applies);
         }
     }
 

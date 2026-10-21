@@ -130,6 +130,11 @@ namespace Omni.Asteria.Editor{
             File.WriteAllText(Path.Combine(folder,"build-report.json"),Describe(report,target,total,tier),new UTF8Encoding(false));
             string result=target+" のビルドに成功しました（ティア "+tier.Id+"）。出力の合計="+(total/1048576.0).ToString("F1",System.Globalization.CultureInfo.InvariantCulture)+"MB";
             if(AsteriaBuildReport.IsOverTarget(total,tier)){Debug.LogWarning(LogPrefix+result+"。目標（"+tier.TargetBytes/1048576+"MB）を超えています。内訳は "+folder+"/build-report.json。");}
+            AsteriaBuildReport.PagesCheck pages=AsteriaBuildReport.EvaluatePages(OutputFiles(folder),tier);
+            var invariant=System.Globalization.CultureInfo.InvariantCulture;
+            string pagesText="Pages の検査: 合計 "+(pages.TotalBytes/1048576.0).ToString("F1",invariant)+"MB（リポジトリ予算 1 GB の "+(pages.RepositoryRatio*100).ToString("F1",invariant)+"%）、最大のファイル "+Path.GetFileName(pages.LargestName)+" "+(pages.LargestBytes/1048576.0).ToString("F1",invariant)+"MB（上限 100 MB 未満）";
+            if(pages.Applies&&pages.FileWarning&&pages.FileOk){Debug.LogWarning(LogPrefix+pagesText+"。上限の 8 割を超えています。分割を検討してください。");}
+            if(pages.Violated){throw new InvalidOperationException(result+"。"+pagesText+" を満たしません（ティア "+tier.Id+" は GitHub Pages へ公開するティアです）。内訳は "+folder+"/build-report.json。");}
             if(AsteriaBuildReport.IsOverLimit(total,tier)){throw new InvalidOperationException(result+"。上限（"+tier.LimitBytes/1048576+"MB）を超えています。内訳は "+folder+"/build-report.json。");}
             return result;
         }

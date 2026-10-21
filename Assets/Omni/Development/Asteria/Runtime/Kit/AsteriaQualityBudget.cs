@@ -12,6 +12,12 @@ namespace Omni.Asteria{
     public sealed class AsteriaQualityBudget{
         public const long MiB=1024L*1024;
         public const int LastLod=2;
+        /// <summary>GitHub Pages に公開するときの、リポジトリ全体の予算（バイト。ユーザー判断 2026-10-22: 1 GB 以内）。公開するティアの出力の合計はこれ未満にする。</summary>
+        public const long PagesRepositoryBytes=1024*MiB;
+        /// <summary>GitHub の 1 ファイルの上限（100 MB）。公開するティアの最大のファイルはこれ未満にする（LFS は Pages で実体を配信できない）。</summary>
+        public const long PagesFileBytes=100*MiB;
+        /// <summary>最大のファイルがこの大きさ以上なら警告する（Pages の 1 ファイル上限の 8 割。分割を検討する）。</summary>
+        public const long PagesFileWarningBytes=80*MiB;
 
         /// <summary>ビルド引数 -asteriaTier の既定（従来の固定 200 MB と同じ）。</summary>
         public const string DefaultTierId="web";
@@ -30,15 +36,17 @@ namespace Omni.Asteria{
         public readonly int VariantsPerType;
         /// <summary>採用するトリムシートの組数（M1 は 1 組）。</summary>
         public readonly int TrimSheets;
+        /// <summary>GitHub Pages へ公開するティアか。公開するティアは、ビルドで Pages の検査（合計 &lt; 1 GB、最大のファイル &lt; 100 MB）を満たさなければ失敗にする。公開しないティア（2gb）はローカルの確認用。</summary>
+        public readonly bool Publishable;
 
-        private AsteriaQualityBudget(string id,long limitBytes,long targetBytes,int textureMaxSize,int firstLod,int variantsPerType,int trimSheets){
+        private AsteriaQualityBudget(string id,long limitBytes,long targetBytes,int textureMaxSize,int firstLod,int variantsPerType,int trimSheets,bool publishable){
             this.Id=id;this.LimitBytes=limitBytes;this.TargetBytes=targetBytes;this.TextureMaxSize=textureMaxSize;
-            this.FirstLod=firstLod;this.VariantsPerType=variantsPerType;this.TrimSheets=trimSheets;
+            this.FirstLod=firstLod;this.VariantsPerType=variantsPerType;this.TrimSheets=trimSheets;this.Publishable=publishable;
         }
 
-        public static readonly AsteriaQualityBudget Web=new AsteriaQualityBudget("web",200*MiB,100*MiB,1024,1,2,1);
-        public static readonly AsteriaQualityBudget OneGigabyte=new AsteriaQualityBudget("1gb",1024*MiB,512*MiB,2048,0,3,1);
-        public static readonly AsteriaQualityBudget TwoGigabytes=new AsteriaQualityBudget("2gb",2048*MiB,1024*MiB,4096,0,4,1);
+        public static readonly AsteriaQualityBudget Web=new AsteriaQualityBudget("web",200*MiB,100*MiB,1024,1,2,1,true);
+        public static readonly AsteriaQualityBudget OneGigabyte=new AsteriaQualityBudget("1gb",1024*MiB,512*MiB,2048,0,3,1,true);
+        public static readonly AsteriaQualityBudget TwoGigabytes=new AsteriaQualityBudget("2gb",2048*MiB,1024*MiB,4096,0,4,1,false);
 
         /// <summary>定義済みのティア（上限の小さい順）。</summary>
         public static IReadOnlyList<AsteriaQualityBudget> Tiers{get;}=new[]{Web,OneGigabyte,TwoGigabytes};
@@ -55,7 +63,7 @@ namespace Omni.Asteria{
             }
             long megabytes=limitBytes/MiB;
             string id=limitBytes%MiB==0?megabytes.ToString(CultureInfo.InvariantCulture)+"mb":limitBytes.ToString(CultureInfo.InvariantCulture)+"b";
-            return new AsteriaQualityBudget(id,limitBytes,limitBytes/2,basis.TextureMaxSize,basis.FirstLod,basis.VariantsPerType,basis.TrimSheets);
+            return new AsteriaQualityBudget(id,limitBytes,limitBytes/2,basis.TextureMaxSize,basis.FirstLod,basis.VariantsPerType,basis.TrimSheets,limitBytes<=PagesRepositoryBytes);
         }
 
         /// <summary>"web"・"1gb"・"2gb"、または任意値（"350mb"・"3gb"）。大文字小文字は問わない。</summary>

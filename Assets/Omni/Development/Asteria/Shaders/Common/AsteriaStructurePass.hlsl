@@ -26,6 +26,7 @@ CBUFFER_END
 TEXTURE2D(_ShipBaseMap);      SAMPLER(sampler_ShipBaseMap);
 TEXTURE2D(_ShipOrmMap);       SAMPLER(sampler_ShipOrmMap);
 TEXTURE2D(_ShipEmissionMap);  SAMPLER(sampler_ShipEmissionMap);
+TEXTURE2D(_ShipNormalMap);    SAMPLER(sampler_ShipNormalMap);
 
 struct AsteriaStructureAttributes
 {
@@ -142,8 +143,9 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     float3 lightColor = float3(1.0, 0.8, 0.55);
     float specular = 0.0;
     float roughness = 0.5;
-    // キットの都市の外装（Kind 3、y = 1、頂点の Tag != 0）。リング・副塔（Tag = 0）は含めない。
-    bool kitFacade = _AsteriaStructure.x > 2.5 && _AsteriaStructure.y > 0.5 && _AsteriaStructure.y < 1.5 && input.part.y != 0.0;
+    // キットの地表の構造物（Kind 3、y = 1、頂点の |Tag| > 0.4）: 都市の外装（Tag = ±世代の素材の明るさ 0.55 以上）と副塔（AsteriaKitInstance.SurfaceTag）。
+    // リング（AsteriaKitInstance.OrbitTag = 0.25）は含めず、軌道の照明（惑星の影）のまま。
+    bool kitFacade = _AsteriaStructure.x > 2.5 && _AsteriaStructure.y > 0.5 && _AsteriaStructure.y < 1.5 && abs(input.part.y) > 0.4;
     float3 l = normalize(_AsteriaSunDirection.xyz);
     float3 n = normalize(input.normalWS);
     // 機械の細部（UV0.y の Tag が 1 の部材）: 接線の向きに、鋲と目地の法線を揺らす（画像を使わない）。接線を持たないメッシュは揺らさない。
@@ -158,6 +160,16 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
         n = normalize(n - detail.slope.x * tangentDir - detail.slope.y * bitangentDir);
         mechanicalTone = detail.tone;
         mechanicalGroove = detail.groove;
+    }
+    // 移民船のタイル（y = 0、UV 1 = 8 m）とキットのトリムシート（y = 1）: 法線マップ（接空間、OpenGL の +Y）。接線を持たない頂点（長さ 0）は揺らさない。
+    // 移民船の Palette（y = 1）は法線マップを持たず、既定の bump（平ら）なので変わらない。深度・法線のパス（DepthNormals）は頂点の法線のまま。
+    if (_AsteriaStructure.x > 2.5 && _AsteriaStructure.y < 1.5 && dot(input.tangentWS.xyz, input.tangentWS.xyz) > 0.25)
+    {
+        float2 normalUv = _AsteriaStructure.y > 0.5 ? uv : uv * 0.125;
+        float3 tangentNormal = UnpackNormal(SAMPLE_TEXTURE2D_GRAD(_ShipNormalMap, sampler_ShipNormalMap, normalUv, ddx(normalUv), ddy(normalUv)));
+        float3 tangentDir = normalize(input.tangentWS.xyz - n * dot(n, input.tangentWS.xyz));
+        float3 bitangentDir = cross(n, tangentDir) * input.tangentWS.w;
+        n = normalize(tangentNormal.x * tangentDir + tangentNormal.y * bitangentDir + tangentNormal.z * n);
     }
     float facing = saturate(dot(n, l));
     float4 extra = input.extra;
@@ -295,7 +307,7 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
             lightColor *= awake;
             lights *= awake;
         }
-        // キットの外装（Tag != 0）は都市の壁と同じ明るさに揃える: 世代の素材の明るさ（|Tag| / 0.7）を掛け、反射率の上限を設ける（トリムシートの縁などは基本の壁より明るくしない）。
+        // キットの地表の構造物（外装と副塔）は都市の壁と同じ明るさに揃える: 世代の素材の明るさ（|Tag| / 0.7）を掛け、反射率の上限を設ける（トリムシートの縁などは基本の壁より明るくしない）。
         // 照明は下の isSurface（地表の構造物と同じ）で求める。
         if (kitFacade)
         {

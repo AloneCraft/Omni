@@ -151,7 +151,7 @@ namespace Omni.Asteria{
                 if(best==null){continue;}
                 float scale=(float)(heights[k]/best.RefSize.y);
                 float angle=(45+90*k)*Mathf.Deg2Rad;
-                Mesh instance=AsteriaKitInstance.Scaled(bestMesh,new Vector3(scale,scale,scale),200f,"AsteriaSpireSecondaryKit"+k,0f,new Vector3(Mathf.Cos(angle)*ring,0f,Mathf.Sin(angle)*ring),radius);
+                Mesh instance=AsteriaKitInstance.Scaled(bestMesh,new Vector3(scale,scale,scale),200f,"AsteriaSpireSecondaryKit"+k,0f,new Vector3(Mathf.Cos(angle)*ring,0f,Mathf.Sin(angle)*ring),radius,AsteriaKitInstance.SurfaceTag);
                 this.KitVertexCount+=instance.vertexCount;
                 this.KitTriangleCount+=(int)(instance.GetIndexCount(0)/3);
                 this.m_KitSecondaries.Add(this.CreateRenderer(site,"SpireSecondaryKit"+k,instance,this.m_Catalog.Material));

@@ -11,13 +11,17 @@ namespace Omni.Asteria{
     /// 元のメッシュは読み書き可能であること（AsteriaKitImport が instance の FBX だけ isReadable にする）。
     /// </summary>
     public static class AsteriaKitInstance{
+        /// <summary>軌道の構造物（リング）の Tag。AsteriaStructurePass の kitFacade のしきい値（|Tag| > 0.4）より小さく、軌道の照明（惑星の影・星明かりの環境光）で描かれる。</summary>
+        public const float OrbitTag=0.25f;
+        /// <summary>地表の構造物（副塔）の Tag。|Tag| > 0.4 なので都市の外装と同じ地表の照明で描かれ、世代の素材の明るさは 0.7（都市の名所の壁と同じ 1 倍）。</summary>
+        public const float SurfaceTag=0.7f;
         /// <summary>1 つのメッシュの三角形の上限（割りすぎの暴走を止める）。</summary>
         public const int MaximumTriangles=2000000;
 
         /// <summary>
         /// 拡大して焼いたメッシュ。scale は各軸の倍率（正）、yawDegrees は Y 軸まわりの回転、offset は位置（局所座標）、curvatureRadius が正なら惑星の丸み。
         /// </summary>
-        public static Mesh Scaled(Mesh source,Vector3 scale,float maxEdge,string name,float yawDegrees=0f,Vector3 offset=default,double curvatureRadius=0){
+        public static Mesh Scaled(Mesh source,Vector3 scale,float maxEdge,string name,float yawDegrees=0f,Vector3 offset=default,double curvatureRadius=0,float tag=OrbitTag){
             if(source==null){throw new ArgumentNullException(nameof(source));}
             if(!source.isReadable){throw new InvalidOperationException("メッシュが読み書き可能ではありません: "+source.name+"（instance の FBX は isReadable にします）");}
             if(!(scale.x>0&&scale.y>0&&scale.z>0)){throw new ArgumentOutOfRangeException(nameof(scale),"倍率は正です。");}
@@ -77,7 +81,7 @@ namespace Omni.Asteria{
             var extras=new List<Vector4>(positions.Count);
             var tangents=new List<Vector4>(positions.Count);
             for(int i=0;i<positions.Count;i++){
-                parts.Add(new Vector2((float)AsteriaPart.Structure,0.5f));   // 部位 0、Tag > 0（灯りの点いた地区と同じ扱い）
+                parts.Add(new Vector2((float)AsteriaPart.Structure,tag));    // 部位 0、Tag > 0（灯りの点いた地区と同じ扱い）。|Tag| > 0.4 は地表の照明（OrbitTag・SurfaceTag）
                 extras.Add(Vector4.zero);
                 tangents.Add(Vector4.zero);                                  // 接線なし（シェーダーは長さ 0 の接線を使わない）
             }

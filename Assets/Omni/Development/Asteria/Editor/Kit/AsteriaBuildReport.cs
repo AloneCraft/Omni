@@ -34,6 +34,33 @@ namespace Omni.Asteria.Editor{
 
         public static bool IsOverTarget(long totalBytes,AsteriaQualityBudget tier)=>tier.TargetBytes>0&&totalBytes>=tier.TargetBytes;
 
+        /// <summary>
+        /// GitHub Pages への公開の検査。Applies は公開するティア（<see cref="AsteriaQualityBudget.Publishable"/>）か。公開するティアだけが、合計が repositoryBytes 未満・最大のファイルが fileBytes 未満を満たす必要がある。
+        /// </summary>
+        public readonly struct PagesCheck{
+            public readonly bool Applies;
+            public readonly long TotalBytes;
+            public readonly string LargestName;
+            public readonly long LargestBytes;
+            public PagesCheck(bool applies,long totalBytes,string largestName,long largestBytes){this.Applies=applies;this.TotalBytes=totalBytes;this.LargestName=largestName;this.LargestBytes=largestBytes;}
+            public double RepositoryRatio=>(double)this.TotalBytes/AsteriaQualityBudget.PagesRepositoryBytes;
+            public bool TotalOk=>this.TotalBytes<AsteriaQualityBudget.PagesRepositoryBytes;
+            public bool FileOk=>this.LargestBytes<AsteriaQualityBudget.PagesFileBytes;
+            public bool FileWarning=>this.LargestBytes>=AsteriaQualityBudget.PagesFileWarningBytes;
+            /// <summary>公開するティアが検査を満たさない（ビルド失敗の条件）。</summary>
+            public bool Violated=>this.Applies&&!(this.TotalOk&&this.FileOk);
+        }
+
+        /// <summary>出力の実ファイルから Pages の検査を求める。</summary>
+        public static PagesCheck EvaluatePages(IEnumerable<(string name,long bytes)> files,AsteriaQualityBudget tier){
+            long total=0,largest=0;string largestName="";
+            foreach((string name,long bytes) in files){
+                total+=bytes;
+                if(bytes>largest){largest=bytes;largestName=name;}
+            }
+            return new PagesCheck(tier.Publishable,total,largestName,largest);
+        }
+
         /// <summary>型名の別の集計（分類 → バイト）。表示順に全分類を含める（0 でも）。</summary>
         public static Dictionary<string,ulong> SumByCategory(IEnumerable<(string typeName,ulong bytes)> packed){
             var sums=Categories.ToDictionary(c=>c,c=>0UL);
@@ -52,6 +79,8 @@ namespace Omni.Asteria.Editor{
         /// </summary>
         public static string Describe(string target,long total,AsteriaQualityBudget tier,IReadOnlyList<(string source,string typeName,ulong bytes)> packed,
                                       IEnumerable<(string name,long bytes)> files,string kitPrefix){
+            List<(string name,long bytes)> fileList=files.ToList();
+            PagesCheck pages=EvaluatePages(fileList,tier);
             var b=new StringBuilder();
             b.Append("{\n  \"target\": ").Append(Q(target)).Append(",\n");
             b.Append("  \"tier\": {\"id\": ").Append(Q(tier.Id)).Append(", \"limitBytes\": ").Append(tier.LimitBytes).Append(", \"targetBytes\": ").Append(tier.TargetBytes)
@@ -59,6 +88,13 @@ namespace Omni.Asteria.Editor{
              .Append(", \"variantsPerType\": ").Append(tier.VariantsPerType).Append(", \"trimSheets\": ").Append(tier.TrimSheets).Append("},\n");
             b.Append("  \"outputBytes\": ").Append(total).Append(",\n  \"limitBytes\": ").Append(tier.LimitBytes).Append(",\n");
             b.Append("  \"withinBudget\": ").Append(IsOverLimit(total,tier)?"false":"true").Append(",\n");
+            b.Append("  \"pages\": {\"applies\": ").Append(pages.Applies?"true":"false").Append(", \"totalBytes\": ").Append(pages.TotalBytes)
+             .Append(", \"repositoryBudgetBytes\": ").Append(AsteriaQualityBudget.PagesRepositoryBytes)
+             .Append(", \"repositoryRatio\": ").Append(pages.RepositoryRatio.ToString("F4",CultureInfo.InvariantCulture))
+             .Append(", \"largestFile\": ").Append(Q(pages.LargestName)).Append(", \"largestFileBytes\": ").Append(pages.LargestBytes)
+             .Append(", \"fileLimitBytes\": ").Append(AsteriaQualityBudget.PagesFileBytes)
+             .Append(", \"fileWarning\": ").Append(pages.FileWarning?"true":"false")
+             .Append(", \"ok\": ").Append(pages.TotalOk&&pages.FileOk?"true":"false").Append("},\n");
             Dictionary<string,ulong> categories=SumByCategory(packed.Select(p=>(p.typeName,p.bytes)));
             b.Append("  \"categories\": [\n");
             AppendRows(b,Categories.Select(c=>(c,categories[c])));
@@ -69,7 +105,7 @@ namespace Omni.Asteria.Editor{
             AppendRows(b,Categories.Select(c=>(c,kitCategories[c])),"      ");
             b.Append("  ]},\n");
             b.Append("  \"outputFiles\": [\n");
-            AppendRows(b,SumByExtension(files).Select(p=>(p.extension,(ulong)p.bytes)));
+            AppendRows(b,SumByExtension(fileList).Select(p=>(p.extension,(ulong)p.bytes)));
             b.Append("  ],\n");
             b.Append("  \"types\": [\n");
             AppendRows(b,packed.GroupBy(p=>p.typeName).Select(g=>(g.Key,g.Aggregate(0UL,(a,p)=>a+p.bytes))).OrderByDescending(p=>p.Item2));

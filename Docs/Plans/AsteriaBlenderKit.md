@@ -162,7 +162,7 @@ M2 で形にした特徴: リング（トラスの 1 区画）、中央スパイ
 - 結果（Windows Player、同じ視点・同じ時刻 10b_city_near、キット on/off。外装 153,302 三角形、近景の細部 14,316 三角形が描かれていることを確認してから比較）: 日陰 0.010 → 0.080（外装なし 0.097。約 82%）、日向 0.568 → 0.408（外装なし 0.306）。日向の白飽和は無くなり、日陰は外装なしと同じ青紫の系統になった。
 - WebGPU（Chrome、960×600、1gb ティア、`w02_city_near`、外装 153,302 三角形・細部 10,440 三角形が描かれていることを確認）: 同じ領域の日陰の輝度の平均は外装あり 0.030、外装なし 0.027（約 110%）。on/off とも同じ視点・同じ時刻。
 - 日陰が外装なしよりまだ約 2 割暗く、日向は約 3 割明るい: 外装の縁の出っ張り（近景の細部）と金属の鏡面が日向を足し、帯の窓の区画（暗いガラス）が日陰を引く。倍率の追加調整は、見た目の差が小さいので行っていない。
-- 副塔（`instance`）は軌道の照明のままで、地表に置いた副塔は同じ理由で暗い。今回の範囲外（Tag を持たないため区別できる。要否は利用者の判断）。
+- 照明の経路は頂点の Tag で選ぶ（`AsteriaStructurePass.hlsl` の `kitFacade` は |Tag| > 0.4）: 都市の外装（Tag = ±世代の素材の明るさ 0.55 以上）と地表の副塔（`AsteriaKitInstance.SurfaceTag` = 0.7）は地表の照明、リング（`OrbitTag` = 0.25）は軌道の照明（惑星の影）のまま。最初の修正は instance の Tag（0.5）がしきい値を超えていてリングまで地表の照明にしてしまうところだったので、Tag を分けた（`TheTagChoosesTheLightingPath`）。Windows Player のリング・スパイアの撮影は修正前後で同じ輝度で、副塔の日向の明るさの変化は画面の面積が小さく計測していない。
 - 回帰の発見: Scene の 3 つの `m_KitCatalog`（都市・リング・名所）が、別の作業の scene 一括整形（fbdd4d21）で失われていた（Player のスモークで `cityShellAvailable=False`・外装 0 三角形になった）。戻し、`AsteriaAssetReferenceTests.TheSceneReferencesTheKitCatalogFromTheCityRingAndLandmarks` で 3 つの参照を検査する。
 
 ### 近景の細部（LOD0。各階の縁の出っ張りと縦のフィン）
@@ -193,7 +193,7 @@ Blender の LOD0 が持つ部材のうち、実寸の箱に合わせて作れる
 |---|---|---|---|---|---|---|
 | `web`（既定） | 200 MiB | 100 MiB | 1024 px | LOD1〜2 | 2 | 1 組 |
 | `1gb` | 1024 MiB | 512 MiB | 2048 px | LOD0〜2 | 3 | 1 組 |
-| `2gb` | 2048 MiB | 1024 MiB | 4096 px | LOD0〜2 | 4 | 1 組 |
+| `2gb`（ローカル確認用。公開しない） | 2048 MiB | 1024 MiB | 4096 px | LOD0〜2 | 4 | 1 組 |
 | 任意値（`350mb`・`1.5gb` など） | 指定値 | 上限の半分 | 上限が収まる最大の定義済みティアと同じ | 同左 | 同左 | 同左 |
 
 - 上限は「未満」で判定する（従来の 200 MB 検査と同じ。`total >= limit` で失敗）。
@@ -239,6 +239,63 @@ node Tools/Capture-AsteriaWeb.mjs "http://127.0.0.1:<ポート>/index.html?probe
 | 項目 | 結果 |
 |---|---|
 | 決定論（同じ入力でバイト一致） | `-Verify`: 4096 で 2 回作り 51 ファイル（PNG 4・FBX 46・`kit.json`）がバイト一致。対策した非決定性: FBX ヘッダの日時、FBX の UUID（`str` の `hash()` がプロセスごとに変わる）。PNG は自前の書き出し |
+## GitHub Pages への公開（案。実行はユーザーが指示したときだけ）
+
+制限（2026-10-22 のユーザー判断）: Pages はデモごとに別リポジトリにし、1 リポジトリあたり**公開物の合計 1 GB 以内、1 ファイルは 100 MB 未満**。1 ファイルの上限は GitHub 側の 100 MB で、リポジトリを分けても変わらない（LFS は Pages で実体を配信できない）。R2・Cloudflare は使わない（クレジットカード登録を避けるため）。大きな資源は開発用リポジトリに今のまま置く（最大 63 MB で 100 MB 未満）。
+
+### 容量の検査（実装済み）
+
+- 公開するティアは `web` と `1gb`（上限が 1 GB 以下のティア。`AsteriaQualityBudget.Publishable`）。`2gb` はローカル確認用で公開しない。
+- `AsteriaWebGpuBuilder` は、公開するティアが「出力の合計 < 1 GB かつ最大のファイル < 100 MB」を満たさなければビルドを失敗にする（`AsteriaBuildReport.EvaluatePages`）。最大のファイルが 80 MB 以上なら警告する（分割を検討）。
+- `build-report.json` の `pages`: `applies`・`totalBytes`・`repositoryBudgetBytes`・`repositoryRatio`・`largestFile`・`largestFileBytes`・`fileLimitBytes`・`fileWarning`・`ok`。
+
+### 100 MB 以上のファイルが出るときの対処
+
+- 分かっていること: WebGL / WebGPU のビルドは、シーンの資産を 1 つの `WebGPU.data.unityweb` に包む。Unity にこのファイルを分割する設定は見つからなかった（ビルド設定は圧縮形式・データキャッシュ・メモリ上限だけ）。一方、`StreamingAssets` 以下は実ファイルとして出力に別に置かれる（今回のビルドで `StreamingAssets/MoonPacks/*.otp` を確認）。
+- 対処の順: ① ティアの予算で抑える（テクスチャの最大サイズ・変種数。`1gb` ティアのキットは約 14 MB、`2gb` で約 54 MB なので、`.data` の大半はキット以外）。② 不要な資産をビルド範囲から外す（下の「ビルド範囲」）。③ それでも超える資源は、`StreamingAssets` へ置いて 100 MB 未満に分けたファイルとして配り、実行時に `UnityWebRequest` で読む（コードの変更が要る。未実装）。Addressables のリモートバンドルも分割の手段だが、リモートの配信先が要るので今回は使わない。
+
+### ビルド範囲（他のデモの資産を Asteria の公開物へ入れない）
+
+Asteria の WebGPU ビルドは Scene が参照する資産だけでなく、`Resources` と `StreamingAssets` 以下の全部を含む。他のデモの資産がそこにあると、Asteria の公開物が増える。プロジェクト複製でのビルド（`Tools/Build-AsteriaPlayer.ps1 -ExcludeUnrelated`）は、複製から次を消してからビルドする（元のプロジェクトは変えない）: `Assets/StreamingAssets/MoonPacks`、`Assets/StreamingAssets/StreamingInspector`、`Assets/Omni/Experimental/VirtualGeometry/Runtime/Resources/VirtualGeometryShaders`（Asteria の地形は自前の `AsteriaTerrain.vgshader` を使い、同梱の .vgshader は読まない）、`Assets/Omni/Development/DemoAuthoring/CosmicScale/Guides`。`Tools/` は追跡しないローカル専用なので、この一覧が正本。
+
+### 公開の手順（履歴のない 1 コミットを上書き push する案）
+
+デモごとの公開用リポジトリ（Pages を有効にする）へ、毎回「履歴のない 1 コミット」を作って上書きする。ビルド出力を開発用リポジトリへコミットし続けると履歴が膨らむが、この方式なら公開用リポジトリの履歴は常に 1 コミットで、公開物の 1 GB を超えない。GitHub Actions は使わない。
+
+1. ローカルでビルドする: `powershell -ExecutionPolicy Bypass -File Tools/Build-AsteriaPlayer.ps1 -Tier 1gb -ExcludeUnrelated`（`web` でもよい。ビルドが Pages の検査で失敗したら公開しない。出力は `Build/Asteria/WebGPU-1gb`、`web` は `Build/Asteria/WebGPU`）。
+2. 一時フォルダへ公開物だけを写す（`build-report.json` と `*_BackUpThisFolder_ButDontShipItWithYourGame` は入れない）、Jekyll を止める `.nojekyll` を置く。
+3. 写した結果の合計が 1 GB 未満、最大のファイルが 100 MB 未満であることを確かめる（ビルドの検査と同じ条件。変えていれば手で確認）。
+4. 一時フォルダで `git init -b main` → `git add -A` → 1 コミット → 公開用リポジトリを `origin` に設定。
+5. **push は、ユーザーが指示したときだけ**実行する: `git push --force origin main`（公開用リポジトリの履歴を 1 コミットで置き換える）。
+
+補助スクリプト案（`Tools/Publish-AsteriaPages.ps1`。`Tools/` は追跡しないので、置くかはユーザーの判断。push の行は実行しない）:
+
+```powershell
+param(
+    [Parameter(Mandatory=$true)][string]$Source,   # 例: Build/Asteria/WebGPU-1gb
+    [Parameter(Mandatory=$true)][string]$Remote,   # 例: https://github.com/<owner>/<asteria-pages>.git
+    [string]$Work = (Join-Path $env:TEMP 'asteria-pages')
+)
+$ErrorActionPreference = 'Stop'
+if (Test-Path $Work) { Remove-Item $Work -Recurse -Force }
+New-Item -ItemType Directory -Path $Work | Out-Null
+robocopy $Source $Work /MIR /XD '*_BackUpThisFolder_ButDontShipItWithYourGame' /XF build-report.json /NFL /NDL /NJH /NJS /NP | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
+New-Item -ItemType File -Path (Join-Path $Work '.nojekyll') | Out-Null
+$files = Get-ChildItem $Work -Recurse -File
+$total = ($files | Measure-Object Length -Sum).Sum
+$largest = $files | Sort-Object Length -Descending | Select-Object -First 1
+if ($total -ge 1GB -or $largest.Length -ge 100MB) { throw "Pages limits exceeded: total=$total largest=$($largest.FullName) $($largest.Length)" }
+git -C $Work init -b main | Out-Null
+git -C $Work add -A
+git -C $Work commit -m "Asteria WebGPU $(Get-Date -Format s)" | Out-Null
+git -C $Work remote add origin $Remote
+"ready: $Work ($([int]($total/1MB)) MB, largest $([int]($largest.Length/1MB)) MB). To publish (only when instructed): git -C `"$Work`" push --force origin main"
+```
+
+- Pages は `.unityweb` に `Content-Encoding` を付けられないので、ビルドは `decompressionFallback = true`（`AsteriaWebGpuBuilder` が設定済み。ブラウザ側 JS が Brotli を展開する）。Pages 上での起動は未確認（初回の公開で確かめる）。
+- Pages の公開サイズ上限は 1 GB（ユーザーの確認）。ビルド出力は圧縮済みなので、実ファイルの合計をそのまま比べる。
+
 | FBX の再読み込み（Blender） | `-Reimport`: 138 LOD メッシュで三角形数・境界（1 mm）・UV の v（0〜1）・材質名が `kit.json` と一致 |
 | Unity の取り込み | `AsteriaKitAssetTests`（EditMode）: SHA-256 が `kit.json` と一致、FBX の LOD0〜2 と三角形数・境界・足元の高さが `kit.json` と一致、公称寸法の範囲、取り込み設定、マスターのカタログ、ティアの採用が広がるほど三角形が増える、ティアの適用と復元（最大サイズ・一時資産・preloaded が元に戻る）。grammar の 10 種の足元との一致、型ごとの fit、全ティア・全建物の型でのカタログ解決。外装（`AsteriaKitFacadeTests`）: 寸法ちょうど・外へ WallOutset、階の帯の選び方、v が帯の中、決定論、長い辺の分割、実際の区画（建物 104 棟）の外装・チャンク・基本の区画の範囲、型がカタログに無い建物は敷かない、ティアで形が変わらない。`Tools/Invoke-Asteria.ps1 -Command test`（Omni.Asteria.Tests 全体）で 360 件合格。近景の細部（`AsteriaKitFacadeTests`）: 出っ張りが外装の壁の外・床の境だけ・Trim 帯の中、高さの範囲（範囲の外は作らない）、フィンは Fins の型だけ・張り出しと v の範囲、決定論、実際の区画で範囲内の建物だけ・遠い視点では 0。instance（`AsteriaKitInstanceTests`）。資産の参照（`AsteriaAssetReferenceTests`） |
 | ティア・予算の純関数 | `AsteriaQualityBudgetTests`、`AsteriaBuildReportTests` |
@@ -289,6 +346,18 @@ node Tools/Capture-AsteriaWeb.mjs "http://127.0.0.1:<ポート>/index.html?probe
 |---|---|---|
 | 遠景 | 8.49 / 9.00 / 25.00 | 8.37 / 9.00 / 18.00 |
 | 広場の地面 | 21.08 / 30.00 / 58.00 | 26.17 / 39.00 / 63.00 |
+**ビルド範囲の除外（2026-10-22。`Tools/Build-AsteriaPlayer.ps1 -ExcludeUnrelated`、web ティア）**: 他のデモの資産を複製から消してビルドした。出力の合計と最大のファイル（`WebGPU.data.unityweb`）:
+
+| 構成 | 出力の合計 | 最大のファイル |
+|---|---|---|
+| 除外なし（そのまま） | 133.2 MB | 76.4 MB |
+| Moon のパック（`StreamingAssets/MoonPacks`、51.5 MB）と VG の同梱 .vgshader（`Resources`、約 82 MB 分）を除外 | 66.6 MB | 38.8 MB |
+| さらに `StreamingAssets/StreamingInspector`（19 MB）と CosmicScale の `Guides`（画像 7 枚、約 39 MB 分）を除外 | **30.3 MB** | 19.1 MB |
+
+- 除外後の WebGPU（Chrome、web ティア、probe の 6 場面）は、外装 153,302 三角形・近景の細部 10,440 三角形・副塔 9,776 三角形・リング 35,256 三角形を描き、場面の見た目も除外なしと同じ（`w02_city_near`）。コンソールのエラーは既知の SSAO のメッセージ 6 件だけ。
+- Asteria の地形は自前の `AsteriaTerrain.vgshader`（`Shaders/`）を材質が直接使い、`Resources` の同梱 .vgshader（`VirtualGeometryMaterials.TryResolve` のメッシュ版が使う汎用の URP 版）は読まないので、外しても描画は変わらない。
+- 除外は複製にだけ効く（元のプロジェクトは変えない）。除外の一覧は `Tools/Build-AsteriaPlayer.ps1`（追跡しないローカル専用）にあり、正本は上の「ビルド範囲」。
+
 | 都市の近景（120 m） | 20.05 / 28.00 / 42.00 | 27.32 / 36.00 / 55.00 |
 | 都市の詳細（1.2 km） | 18.03 / 23.00 / 35.00 | 18.23 / 27.00 / 43.00 |
 | 副塔 | 11.02 / 15.00 / 28.00 | 11.67 / 14.00 / 31.00 |
