@@ -393,6 +393,9 @@ namespace VirtualGeometry.World{
                 }
             }
             this.pinnedPath.ExceptWith(this.pinned);
+            // 降り道が pool の 1/4 を超えるなら使わない。小さい pool（WebGPU は約 900 slot）では、選択に使う slot を圧迫する。
+            // 領域の点が面の中心だと Cell の角が全階層で 4 本の鎖に分かれ、降り道が 408 slot になった（月、領域の Cell は 76）。降り道は精度の約束ではなく先読みなので、省いても描画は変わらない（要る Cell は選択が要求する）。
+            if(this.pinnedPath.Count>this.PoolCapacity/4){this.pinnedPath.Clear();}
         }
 
         public IReadOnlyList<PlanetContactRegion> ContactRegions=>this.contactRegions;
