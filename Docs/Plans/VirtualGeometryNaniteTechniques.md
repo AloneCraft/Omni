@@ -32,14 +32,22 @@ Player の確認(2026-10-21、隔離クローンでビルド): Windows D3D12 は
 | 64 bit atomic | Unity の DXC で `#pragma require int64bufferatomics` と `RWStructuredBuffer<uint64_t>` + `InterlockedMax` が動くことを確認 | DX12 で動作(WebGPU は 64 bit atomic が無いので 32 bit の 2 pass が必要) | SW ラスタを採用しないので、使わない |
 
 | 階層の枝刈り(見える分だけを処理する選択。Nanite の BVH の走査と同じ目的) | 細分化した group の一覧(RefineGroups が atomic で積む)→ 各 group の入力 cluster(CSR の表)だけを判定 → 選択した cluster の一覧だけを割り当て・2 パス目の判定へ。全 cluster を走査せず、見えていた印は frame ごとに増える値(stamp)で表した。HLSL と C# で実装し、**遮蔽の統計と描いた三角形が従来方式と完全に一致**することを確認した | 300 万三角形(4.8 万 cluster)の選択(1 パス目): 従来 0.048 / 0.066 / 0.057 ms に対し 0.053 / 0.073 / 0.067 ms で**遅い**(dispatch が 2 回増えるため)。1000 万三角形(16 万 cluster): 従来 0.112 / 0.123 / 0.113 に対し 0.100 / 0.117 / 0.110 ms(約 3〜10% 減)。2 パス目は 0.017〜0.022 → 0.015〜0.018 ms | **採用しない**(コードは戻した)。選択の時間の支配項は cluster の走査ではなく、dispatch の数(約 7 回、1 回 3〜5 µs)と、全 group を判定する RefineGroups(1000 万三角形で約 0.035 ms)だった。先の「dispatch を 1/8 にすると 0.062 → 0.030 ms」は、何も選ばれなくなって後段が空になった分も含む過大な見積もりだった |
+| group の chunk 棄却(RefineGroups の前に、段ごとに Morton 順の 64 個ずつの chunk を境界の球と最大誤差で棄却し、残りだけを判定する。Nanite の階層の枝刈りと同じ目的) | `CullChunks`(chunk × instance)→ `RefineChunks`(残った chunk を indirect dispatch)。chunk の表は page の作成時に CPU で作り、LevelNodes の中を Morton 順に並べ直す(各 group の判定は独立なので結果は変わらない)。cluster が 10 万以上の page だけ | 1000 万三角形(16 万 cluster): **遮蔽の統計は従来と完全に一致**。選択(1 パス目)は chunk あり far 0.181 / mid 0.158 / near 0.147 ms、なし far 0.178・0.189 / mid 0.197・0.163 / near 0.183・0.169 ms。mid・near で 0.02〜0.03 ms 減って見えるが、同じコードの HZB(2 パス目)が 0.048〜0.068 ms とぶれる(他セッションが GPU を使っていた)ので、**ノイズの範囲** | **採用しない**(コードは戻した)。再計測は、GPU を専有でき、動作周波数を固定できる環境(管理者権限の `nvidia-smi -lgc`)で行う |
+| 画素中心を覆わない rect の cluster を棄却する(Nanite の `GetScreenRect`、約 5% の cluster を減らすとある) | `Occluded()` に判定を足した | 100 万・300 万三角形とも、遮蔽の統計が従来と**完全に同じ**(LOD 誤差 2 px では、cluster は画素より十分に大きく、該当する cluster が無い) | **採用しない**(効果が無いので戻した) |
 
 ## 4. 未着手
 
-- **BVH(4 分岐のノード、子ごとに LOD の最大・最小誤差と境界)で group の判定そのものを枝刈りする**(`NaniteHierarchyTraversal.ush`)。上の「階層の枝刈り」は cluster の走査だけを減らしたので効果が小さかった。残る O(N) は全 group を判定する RefineGroups(300 万三角形で約 0.014、1000 万で約 0.035 ms)で、これを group の chunk(空間と段で並べた 64 個ずつ)の境界と最大誤差で先に棄却するのが次の候補。ただし選択は約 7 回の dispatch の起動・同期(1 回 3〜5 µs)が下限で、1000 万三角形でも選択は frame(約 0.23 ms)の 5 割弱。persistent thread は WebGPU で前進が保証されない。
-- 画面 rect の画素中心判定(約 5% の cluster を減らすとある)、`GatherLODRed` による 4x4 の深度の読み。
+- **BVH(4 分岐のノード、子ごとに LOD の最大・最小誤差と境界)で group の判定そのものを枝刈りする**(`NaniteHierarchyTraversal.ush`)。上の「階層の枝刈り」は cluster の走査だけを減らしたので効果が小さかった。残る O(N) は全 group を判定する RefineGroups(300 万三角形で約 0.014、1000 万で約 0.035 ms)で、これを group の chunk 棄却で試したが(上の表)、効果は計測のノイズの範囲だった。ただし選択は約 7 回の dispatch の起動・同期(1 回 3〜5 µs)が下限で、1000 万三角形でも選択は frame(約 0.23 ms)の 5 割弱。persistent thread は WebGPU で前進が保証されない。
+- `GatherLODRed` による 4x4 の深度の読み(今の読みは 2x2 の `Load` 4 回で、同等)。
 - cluster ごとの可変幅の頂点圧縮、三角形 index の「基準 + 5 bit 差分 × 2」詰め、材質ごとの cluster 内の範囲(容量・帯域の改善。時間の改善ではない)。
 - streaming の要求を 12 B・priority の float の bit 列にする(整数のまま並べ替え)。
 
-## 5. 現在の位置(Nanite との比較)
+## 5. UE との同条件の比較は取れていない
+
+UE 5.8(`G:\UE\NaniteBench`)の再計測を 2 回試みた(2026-10-21)。1 回目は、UE の起動が他セッションの UE(`LayersOfHorror`)と競合して途中で止まった。2 回目は計測できたが、**GPU の動作周波数の中央値が 210 MHz(最大 2535 MHz)で、`Nanite::DrawGeometry` が 1.0〜7.3 ms、`NodeAndClusterCull` が 0.17〜3.0 ms と、2026-10-20 の値(0.33 / 0.045 ms)の 3〜30 倍**になった。GPU は他セッションの UE・Unity とも共有していた。この値は比較に使えない。Unity 側は `-burn` で動作周波数を保てるが、UE 側には同じ負荷を足す手段が無い(`nvidia-smi -lgc` は管理者権限が要る)。
+
+同条件の比較に必要なもの: GPU を専有できる状態(他の UE・Unity を止める)と、管理者権限での `nvidia-smi -lgc 2500,2500`(計測後は `nvidia-smi -rgc`)。そのうえで UE を単独で起動し、`G:\UE\NaniteBench\Scripts\profile_maps.py` を `-ExecCmds="py ..."` で流す(`run_profile.ps1` は、起動ランチャーが先に終わると監視が外れて何もしなくなるので使わない)。完了は `Results\profile_done.txt`、解析は `Scripts\parse_profile.py`。
+
+## 6. 現在の位置(Nanite との比較)
 
 100 万三角形の滑らかな球、1920×1080、`-burn -unlit`: 選択 + 描画 + HZB(2 パス目)+ 選択(2 パス目)は far 約 0.11、mid 約 0.17、near 約 0.14 ms(300 万三角形のノイズ球は far 約 0.18、10M は約 0.23)。Nanite の `DrawGeometry` は 0.33 ms(2026-10-20、UE 5.8、内部解像度 914×459、streaming 約 0.085 ms を含む。動作周波数の条件は不明)。**UE を同じ周波数条件で取り直すまでは、対等な比較とは言えない**。
