@@ -107,6 +107,15 @@ RWStructuredBuffer<uint> _VGTotals;
 // (Nanite の visible cluster list と同じ技法。全 cluster ぶんの group を起動して、大半がすぐ戻る、という無駄を無くす)。_VGTotals[2] = 一覧の件数(1 パス目と 2 パス目の累計)、[3] = 1 パス目の終わりの件数。
 RWStructuredBuffer<uint2> _VGVisibleList;
 uint _VGListCapacity;
+// 1 のとき _VGSourceIndices は index を 16 bit ずつ詰めた形(1 word に 2 個、下位が先)。streaming の pool だけ。
+uint _VGIndexPacked;
+
+uint LoadSourceIndex(uint element)
+{
+    if(_VGIndexPacked == 0) { return _VGSourceIndices[element]; }
+    uint word=_VGSourceIndices[element>>1];
+    return (element & 1u) != 0 ? (word>>16) : (word & 0xFFFFu);
+}
 RWByteAddressBuffer _VGCopyArgs;
 StructuredBuffer<uint4> _VGPageTable;
 RWStructuredBuffer<uint> _VGRequests;
@@ -175,8 +184,9 @@ void EmitRequest(uint page,float priority)
     if(_VGStreaming==0) { return; }
     uint index;InterlockedAdd(_VGRequests[0],1,index);
     if(index>=_VGRequestCapacity) { InterlockedAdd(_VGRequests[1],1);return; }
-    uint start=4+index*4;
-    _VGRequests[start]=page;_VGRequests[start+1]=asuint(priority);_VGRequests[start+2]=1;_VGRequests[start+3]=0;
+    // 1 件は 2 word(page、priority の float の bit 列)。Nanite の streaming 要求と同じく、正の float は bit 列のまま整数として大小が比べられる。
+    uint start=4+index*2;
+    _VGRequests[start]=page;_VGRequests[start+1]=asuint(priority);
 }
 
 // 利用中pageは件数上限で欠落すると未使用に見えて退避されるため、要求queueとは別にpageごとの1組(最大優先度, generation)で返す。
@@ -185,7 +195,7 @@ void EmitRequest(uint page,float priority)
 void TouchPage(uint page,float priority)
 {
     if(_VGStreaming==0 || page>=_VGPageCount) { return; }
-    uint start=4+_VGRequestCapacity*4+page*2;
+    uint start=4+_VGRequestCapacity*2+page*2;
     InterlockedMax(_VGRequests[start],asuint(max(priority,1.0e-30)));
     _VGRequests[start+1]=_VGPageTable[page].w;
 }
@@ -227,7 +237,7 @@ void Reset(uint3 id:SV_DispatchThreadID)
         if(index==0) { _VGTotals[0]=0;_VGTotals[1]=0;_VGTotals[2]=0;_VGTotals[3]=0; }
         if(_VGStreaming!=0 && index < _VGPageCount)
         {
-            uint touch=4+_VGRequestCapacity*4+index*2;
+            uint touch=4+_VGRequestCapacity*2+index*2;
             _VGRequests[touch]=0;_VGRequests[touch+1]=0;
         }
     }
@@ -526,7 +536,7 @@ void CopyIndices(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
         uint outputIndex=outputStart+indexOffset;
         // debug 表示の値は cluster と page だけ(階層の段と誤差は node の値で、cluster からは引けない)。
         if(debugMode>0&&debugMode<=4){_VGVisibleDebug[outputIndex]=float4(clusterIndex,0,0,cluster.PageId);}
-        _VGVisibleIndices[outputIndex]=_VGSourceIndices[cluster.FirstIndex+indexOffset+pageY]+pageX+vertexBase;
+        _VGVisibleIndices[outputIndex]=LoadSourceIndex(cluster.FirstIndex+indexOffset+pageY)+pageX+vertexBase;
     }
 }
 
@@ -558,7 +568,7 @@ void CopyIndicesList(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
     {
         uint outputIndex=outputStart+indexOffset;
         if(debugMode>0&&debugMode<=4){_VGVisibleDebug[outputIndex]=float4(clusterIndex,0,0,cluster.PageId);}
-        _VGVisibleIndices[outputIndex]=_VGSourceIndices[cluster.FirstIndex+indexOffset+pageY]+pageX+vertexBase;
+        _VGVisibleIndices[outputIndex]=LoadSourceIndex(cluster.FirstIndex+indexOffset+pageY)+pageX+vertexBase;
     }
 }
 

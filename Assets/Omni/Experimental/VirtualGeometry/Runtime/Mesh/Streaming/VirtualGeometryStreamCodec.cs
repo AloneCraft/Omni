@@ -68,7 +68,8 @@ namespace VirtualizedGeometry{
             int count=this.Pages.Length-first;int[] vertices=new int[count];int[] indices=new int[count];
             for(int i=0;i<count;i++){vertices[i]=this.Pages[first+i].VertexCount;indices[i]=this.Pages[first+i].IndexCount;}
             Array.Sort(vertices);Array.Sort(indices);
-            this.slotIndices=Math.Max(1,indices[(count-1)/2]);this.slotVertices=Math.Max(1,vertices[(count-1)/2]);
+            // slot の index 数は偶数にする(index を 16 bit ずつ詰めても、slot の先頭が word の境界に来る)。
+            this.slotIndices=(Math.Max(1,indices[(count-1)/2])+1)&~1;this.slotVertices=Math.Max(1,vertices[(count-1)/2]);
         }
 
         private static int Ceiling(int value,int unit){return (int)(((long)value+unit-1)/unit);}

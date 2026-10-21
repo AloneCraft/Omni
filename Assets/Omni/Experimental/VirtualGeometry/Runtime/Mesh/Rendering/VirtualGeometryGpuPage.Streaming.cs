@@ -44,7 +44,7 @@ namespace VirtualizedGeometry{
 
         private static VirtualGeometryGpuPage CreateStreaming(VirtualGeometryStreamMetadata metadata,IVirtualGeometryPageStore store,VirtualGeometryStreamingSettings settings){
             // 全 asset を合わせた GPU geometry の上限(VirtualGeometryGpuBudget)の残りで、pool の大きさを抑える。root の page にも足りなければ作らない。
-            int gpuSlotBytes=checked(metadata.SlotVertices*VirtualGeometryCompressedVertex.Stride+metadata.SlotIndices*4);
+            int gpuSlotBytes=checked(metadata.SlotVertices*VirtualGeometryCompressedVertex.Stride+metadata.SlotIndices*(metadata.MaxPageVertices<=65536?2:4));
             long wantedBytes=(long)VirtualGeometryStreamingController.SlotCountFor(metadata,settings)*gpuSlotBytes;
             long minimumBytes=(long)metadata.PageSlots(0)*gpuSlotBytes;
             if(!VirtualGeometryGpuBudget.TryReserve(wantedBytes,Math.Min(minimumBytes,wantedBytes),out long grantedBytes)){
@@ -65,7 +65,9 @@ namespace VirtualizedGeometry{
                 int slots=result.StreamingController.SlotCount;result.poolSlots=slots;result.initialPoolSlots=slots;
                 result.SetVertexRange(metadata.Bounds);
                 result.VertexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*metadata.SlotVertices),VirtualGeometryCompressedVertex.Stride);
-                result.IndexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*metadata.SlotIndices),4);
+                // pool の index は、page ごとの頂点番号(< 65536)を 16 bit ずつ詰めて 1 word に 2 個置く。page の頂点が 65536 を超えるアーカイブは 32 bit のまま。
+                result.IndexPacked=metadata.MaxPageVertices<=65536;
+                result.IndexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*metadata.SlotIndices/(result.IndexPacked?2:1)),4);
                 result.ClusterBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,metadata.Clusters.Length,48);result.ClusterBuffer.SetData(metadata.Clusters);
                 result.NodeBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,metadata.Nodes.Length,64);result.NodeBuffer.SetData(metadata.Nodes);
                 result.GroupLinkBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,Math.Max(1,metadata.GroupLinks.Length),4);
@@ -158,11 +160,11 @@ namespace VirtualizedGeometry{
                 this.StreamingController.Statistics.QueueOverflow+=words[1];
                 this.StreamingController.Statistics.QualityTargetMisses=words[2];
                 for(int i=0;i<count;i++){
-                    int offset=4+i*4;float priority=BitConverter.Int32BitsToSingle((int)words[offset+1]);
+                    int offset=4+i*2;float priority=BitConverter.Int32BitsToSingle((int)words[offset+1]);
                     this.StreamingController.Request((int)words[offset],priority,frame);
                 }
                 // touchはpageごとの(最大優先度, generation)。0は未touch。slot再利用後の古いtouchはgenerationで捨てる。
-                int touchStart=4+this.RequestCapacity*4;
+                int touchStart=4+this.RequestCapacity*2;
                 for(int page=0;page<this.physicalPages.Length&&touchStart+page*2+1<words.Length;page++){
                     uint bits=words[touchStart+page*2];if(bits==0){continue;}
                     if(this.physicalPages[page].Generation!=words[touchStart+page*2+1]){continue;}
@@ -179,8 +181,25 @@ namespace VirtualizedGeometry{
             this.VertexBuffer.SetData(this.compressionScratch,0,checked(slot*this.streamMetadata.SlotVertices+offset),count);
         }
         private VirtualGeometryCompressedVertex[] compressionScratch;
+        /// <summary>pool の index を 16 bit ずつ詰めているか(streaming の page だけ。変換後の page の頂点が 65536 以下のとき)。</summary>
+        public bool IndexPacked{get;private set;}
+        public int IndexBytes=>this.IndexPacked?2:4;
+        public int IndexUploadAlignment=>this.IndexPacked?2:1;
+        private uint[] indexPackScratch;
         public void UploadIndices(int slot,int offset,uint[] indices,int sourceOffset,int count){
-            this.IndexBuffer.SetData(indices,sourceOffset,checked(slot*this.streamMetadata.SlotIndices+offset),count);
+            if(!this.IndexPacked){
+                this.IndexBuffer.SetData(indices,sourceOffset,checked(slot*this.streamMetadata.SlotIndices+offset),count);
+                return;
+            }
+            // offset は偶数(IndexUploadAlignment の単位で転送する)。2 個を 1 word に詰める(下位が先、末尾が奇数なら上位は 0)。
+            int words=(count+1)/2;
+            if(this.indexPackScratch==null||this.indexPackScratch.Length<words){this.indexPackScratch=new uint[Math.Max(words,2048)];}
+            for(int i=0;i<words;i++){
+                uint low=indices[sourceOffset+i*2];
+                uint high=i*2+1<count?indices[sourceOffset+i*2+1]:0u;
+                this.indexPackScratch[i]=(low&0xFFFFu)|((high&0xFFFFu)<<16);
+            }
+            this.IndexBuffer.SetData(this.indexPackScratch,0,checked((slot*this.streamMetadata.SlotIndices+offset)/2),words);
         }
         public void Publish(int page,int slot,int generation){
             this.physicalPages[page]=new VirtualGeometryPhysicalPage{

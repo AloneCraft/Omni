@@ -113,7 +113,7 @@ namespace VirtualGeometry.Omni.Tests{
             Assert.That(VirtualGeometryPagePool.Grows,Is.GreaterThan(growsBefore),"a grow happened");
             Assert.That(this.page.PoolSlotCount,Is.GreaterThan(initial));
             Assert.That(this.page.VertexBuffer.count,Is.EqualTo(this.page.PoolSlotCount*metadata.SlotVertices));
-            Assert.That(this.page.IndexBuffer.count,Is.EqualTo(this.page.PoolSlotCount*metadata.SlotIndices));
+            Assert.That(this.page.IndexBuffer.count,Is.EqualTo(this.page.PoolSlotCount*metadata.SlotIndices/(this.page.IndexPacked?2:1)));
             Assert.That(this.page.StreamingController.SlotCount,Is.EqualTo(this.page.PoolSlotCount));
             var rootAfter=ReadPageVertices(this.page,0,metadata);
             Assert.That(rootAfter,Is.EqualTo(rootBefore),"the resident root page keeps its content when the buffers are reallocated");

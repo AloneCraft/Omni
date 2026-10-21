@@ -101,7 +101,7 @@ namespace VirtualizedGeometry{
             this.Page=page;this.Camera=camera;this.Shadow=shadow;
             this.MaterialCount=page.MaterialCount;this.NodeCount=page.NodeCount;this.ClusterCount=Math.Max(1,page.ClusterBuffer.count);
             try{
-                int feedbackWords=4;if(page.IsStreaming){feedbackWords=checked(4+page.RequestCapacity*4+page.PageCount*2);}
+                int feedbackWords=4;if(page.IsStreaming){feedbackWords=checked(4+page.RequestCapacity*2+page.PageCount*2);}
                 this.FeedbackBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,feedbackWords,4);this.FeedbackBuffer.SetData(new uint[feedbackWords]);
                 this.TotalsBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,4,4);this.TotalsBuffer.SetData(new uint[4]);
                 this.fixedBytes=(long)feedbackWords*4+16;

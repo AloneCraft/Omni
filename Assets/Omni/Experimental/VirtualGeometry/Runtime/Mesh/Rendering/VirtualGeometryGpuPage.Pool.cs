@@ -71,7 +71,7 @@ namespace VirtualizedGeometry{
         /// <summary>pool の slot の数(buffer の大きさ)。</summary>
         public int PoolSlotCount=>this.poolSlots;
 
-        private int GpuSlotBytes=>checked(this.streamMetadata.SlotVertices*VirtualGeometryCompressedVertex.Stride+this.streamMetadata.SlotIndices*4);
+        private int GpuSlotBytes=>checked(this.streamMetadata.SlotVertices*VirtualGeometryCompressedVertex.Stride+this.streamMetadata.SlotIndices*this.IndexBytes);
 
         // frame ごとに(間隔を空けて)、pool を増やすか、増やした分を返すかを決める。
         private void ArbitratePool(long frame){
@@ -129,9 +129,9 @@ namespace VirtualizedGeometry{
             var vertices=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(newSlots*this.streamMetadata.SlotVertices),VirtualGeometryCompressedVertex.Stride);
             GraphicsBuffer indices=null;
             try{
-                indices=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(newSlots*this.streamMetadata.SlotIndices),4);
+                indices=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(newSlots*this.streamMetadata.SlotIndices/(this.IndexPacked?2:1)),4);
                 VirtualGeometryPagePool.Copy(this.VertexBuffer,vertices,copySlots*this.streamMetadata.SlotVertices,true);
-                VirtualGeometryPagePool.Copy(this.IndexBuffer,indices,copySlots*this.streamMetadata.SlotIndices,false);
+                VirtualGeometryPagePool.Copy(this.IndexBuffer,indices,copySlots*this.streamMetadata.SlotIndices/(this.IndexPacked?2:1),false);
             }catch{
                 vertices.Dispose();indices?.Dispose();throw;
             }

@@ -43,6 +43,10 @@ namespace VirtualizedGeometry{
     public interface IVirtualGeometryPageUploader{
         void UploadVertices(int slot,int offset,VirtualGeometryPackedVertex[] vertices,int sourceOffset,int count);
         void UploadIndices(int slot,int offset,uint[] indices,int sourceOffset,int count);
+        /// <summary>GPU に置く index の 1 つの大きさ(byte)。16 bit に詰めるなら 2。転送の予算の数え方に使う。</summary>
+        int IndexBytes=>4;
+        /// <summary>index を分けて転送するときの、1 回の個数の単位。16 bit に詰めるなら 2(最後の 1 回を除く)。</summary>
+        int IndexUploadAlignment=>1;
         void Publish(int page,int slot,int generation);
         void Invalidate(int page);
     }
@@ -452,10 +456,12 @@ namespace VirtualizedGeometry{
                     entry.VerticesUploaded+=vertexCount;this.Statistics.TransferBytesThisFrame+=vertexCount*32;remaining-=vertexCount*32;
                 }
                 if(entry.VerticesUploaded<entry.Payload.Vertices.Length){break;}
-                int indexCount=Math.Min(entry.Payload.Indices.Length-entry.IndicesUploaded,remaining/4);
+                int indexBytes=uploader.IndexBytes;int indexAlignment=uploader.IndexUploadAlignment;
+                int indexCount=Math.Min(entry.Payload.Indices.Length-entry.IndicesUploaded,remaining/indexBytes);
+                if(indexAlignment>1&&entry.IndicesUploaded+indexCount<entry.Payload.Indices.Length){indexCount-=indexCount%indexAlignment;}
                 if(indexCount>0){
                     uploader.UploadIndices(entry.Slot,entry.IndicesUploaded,entry.Payload.Indices,entry.IndicesUploaded,indexCount);
-                    entry.IndicesUploaded+=indexCount;this.Statistics.TransferBytesThisFrame+=indexCount*4;
+                    entry.IndicesUploaded+=indexCount;this.Statistics.TransferBytesThisFrame+=indexCount*indexBytes;
                 }
                 if(entry.IndicesUploaded<entry.Payload.Indices.Length){break;}
                 uploader.Publish(page,entry.Slot,entry.Generation);entry.State=VirtualGeometryPageState.Resident;entry.EverResident=true;

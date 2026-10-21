@@ -20,6 +20,7 @@ namespace VirtualizedGeometry{
             private static readonly int VisibleListId=Shader.PropertyToID("_VGVisibleList");
             private static readonly int ListCapacityId=Shader.PropertyToID("_VGListCapacity");
             private static readonly int CopyArgsId=Shader.PropertyToID("_VGCopyArgs");
+            private static readonly int IndexPackedId=Shader.PropertyToID("_VGIndexPacked");
             private static readonly int VisibleDebugId=Shader.PropertyToID("_VGVisibleDebug");
 
             private static readonly int DynamicBoundsId=Shader.PropertyToID("_VGDynamicBounds");
@@ -53,6 +54,7 @@ namespace VirtualizedGeometry{
                 public ComputeShader Shader;
                 public int ResetKernel,RefineKernel,RefineTopKernel,SelectKernel,ScanKernel,AssignKernel,FinalizeKernel,CopyKernel,CopyListKernel,DeferredKernel;
                 public int VisibleListCapacity;
+                public bool IndexPacked;
 
                 /// <summary>buffer の handle と page・batch の値を写す(instance の表 Instances は写さない)。</summary>
                 public void CopyHandlesFrom(BatchPassData other){
@@ -67,7 +69,7 @@ namespace VirtualizedGeometry{
                     this.MaterialCount=other.MaterialCount;this.NodeCount=other.NodeCount;this.PageCount=other.PageCount;this.ClusterCount=other.ClusterCount;this.RowCount=other.RowCount;this.VisibleCapacity=other.VisibleCapacity;
                     this.LevelStarts=other.LevelStarts;this.MaximumLevel=other.MaximumLevel;this.TopMinimumLevel=other.TopMinimumLevel;this.LevelStartBuffer=other.LevelStartBuffer;this.RefineTopKernel=other.RefineTopKernel;
                     this.Shader=other.Shader;this.ResetKernel=other.ResetKernel;this.RefineKernel=other.RefineKernel;this.SelectKernel=other.SelectKernel;this.ScanKernel=other.ScanKernel;
-                    this.AssignKernel=other.AssignKernel;this.FinalizeKernel=other.FinalizeKernel;this.CopyKernel=other.CopyKernel;this.CopyListKernel=other.CopyListKernel;this.DeferredKernel=other.DeferredKernel;this.VisibleList=other.VisibleList;this.CopyArgs=other.CopyArgs;this.VisibleListCapacity=other.VisibleListCapacity;
+                    this.AssignKernel=other.AssignKernel;this.FinalizeKernel=other.FinalizeKernel;this.CopyKernel=other.CopyKernel;this.CopyListKernel=other.CopyListKernel;this.DeferredKernel=other.DeferredKernel;this.VisibleList=other.VisibleList;this.CopyArgs=other.CopyArgs;this.VisibleListCapacity=other.VisibleListCapacity;this.IndexPacked=other.IndexPacked;
                     this.AnyOcclusion=false;
                 }
             }
@@ -111,6 +113,7 @@ namespace VirtualizedGeometry{
                 cmd.SetComputeIntParam(shader,VisibleCapacityId,input.VisibleCapacity);
                 cmd.SetComputeFloatParam(shader,ProjectionScaleId,input.ProjectionScale);
                 cmd.SetComputeIntParam(shader,OrthographicId,input.Orthographic);
+                cmd.SetComputeIntParam(shader,IndexPackedId,input.IndexPacked?1:0);
             }
 
             // 選択の前に、node・cluster・material・page ごとの状態を戻し、instance の表を上げる(別 pass にして、GPU 時間を選択と分けて測れるようにする)。
@@ -305,6 +308,7 @@ namespace VirtualizedGeometry{
                 data.RowState=graph.ImportBuffer(batch.RowStateBuffer);data.Totals=graph.ImportBuffer(batch.TotalsBuffer);
                 data.Shader=this.selectionShader;data.ResetKernel=this.resetKernel;data.RefineKernel=this.refineKernel;data.RefineTopKernel=this.refineTopKernel;data.SelectKernel=this.selectKernel;
                 data.ScanKernel=this.scanKernel;data.AssignKernel=this.assignKernel;data.FinalizeKernel=this.finalizeKernel;data.CopyKernel=this.copyKernel;data.CopyListKernel=this.copyListKernel;data.DeferredKernel=this.deferredKernel;
+                data.IndexPacked=page.IndexPacked;
                 data.VisibleList=graph.ImportBuffer(batch.VisibleListBuffer);data.CopyArgs=graph.ImportBuffer(batch.CopyArgsBuffer);data.VisibleListCapacity=batch.VisibleListCapacity;
                 data.Streaming=page.IsStreaming?1:0;
                 data.CanUseIndependentCut=page.CanUseIndependentCut;
