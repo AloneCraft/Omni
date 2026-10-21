@@ -72,10 +72,11 @@ Nanite の階層(BVH)は、node の LOD の範囲と境界から、見る必要�
 | group の chunk 棄却(RefineGroups の前に、段ごとに Morton 順の 64 個ずつの chunk を境界の球と最大誤差で棄却し、残りだけを判定する。Nanite の階層の枝刈りと同じ目的) | `CullChunks`(chunk × instance)→ `RefineChunks`(残った chunk を indirect dispatch)。chunk の表は page の作成時に CPU で作り、LevelNodes の中を Morton 順に並べ直す(各 group の判定は独立なので結果は変わらない)。cluster が 10 万以上の page だけ | 1000 万三角形(16 万 cluster): **遮蔽の統計は従来と完全に一致**。選択(1 パス目)は chunk あり far 0.181 / mid 0.158 / near 0.147 ms、なし far 0.178・0.189 / mid 0.197・0.163 / near 0.183・0.169 ms。mid・near で 0.02〜0.03 ms 減って見えるが、同じコードの HZB(2 パス目)が 0.048〜0.068 ms とぶれる(他セッションが GPU を使っていた)ので、**ノイズの範囲** | **この版(CullChunks と RefineChunks の 2 回の dispatch)は採用しない**(コードは戻した)。dispatch を増やさず 1 回の `RefineGroups` の中で chunk を判定する版は §2.2 で採用。再計測は、GPU を専有でき、動作周波数を固定できる環境(管理者権限の `nvidia-smi -lgc`)で行う |
 | 画素中心を覆わない rect の cluster を棄却する(Nanite の `GetScreenRect`、約 5% の cluster を減らすとある) | `Occluded()` に判定を足した | 100 万・300 万三角形とも、遮蔽の統計が従来と**完全に同じ**(LOD 誤差 2 px では、cluster は画素より十分に大きく、該当する cluster が無い) | **採用しない**(効果が無いので戻した) |
 
-## 4. 未着手
+## 4. 実施しないと決めたもの(測定の結果)
 
-- `GatherLODRed` による 4x4 の深度の読み(今の読みは 2x2 の `Load` 4 回で、同等)。
-- 材質ごとの cluster 内の範囲。
+- **`GatherLODRed` による 4x4 の深度の読み**: UE の `GatherLODRed` は、HZB の指定した mip を 1 回の gather で読む。HLSL(DX12 の SM 5.0〜6.x)にも WGSL の `textureGather` にも、mip を指定する gather は無く、gather は mip 0 だけを読む。今の読みは 2x2 の `Load` 4 回で、読む量は同じ。時間の余地も無い: 遮蔽の 2 パス目の判定(`SelectDeferred`、HZB の読みを含む)は 0.026 ms で、`RefineGroups` の 1 回(判定がほとんど無い場合を含めて 0.026 ms)と同じ。これは dispatch の起動と同期の下限で、読みの数では変わらない(300 万三角形、`-burn -unlit`、遮蔽ありの select 2 パス目 0.025〜0.027 ms)。
+- **材質ごとの cluster 内の範囲**(1 つの cluster に複数の材質の三角形を入れる): cluster を材質ごとの三角形の集合から作る今の形で、材質の境目が cluster を空にする量を測った。球を 1 / 4 / 8 / 16 / 32 の材質に分けて(1 つの材質の領域を 40 / 12 / 6 / 3 quad 四方まで細かくして)、段 0 の cluster の数は理想(三角形数 ÷ 64)の 1.000 / 1.003 / 1.003 / 1.003 / 1.016 倍、32 三角形以下の cluster は全体の 0.1〜1.4%。cluster は材質の三角形全体を Morton 順に 64 個ずつ切るので、空きは材質ごとに高々 1 つで、領域の細かさには依らない。範囲を持たせて減らせるのは、材質が cluster の数に比べて多い(1 つの材質が 64 三角形未満になる)mesh だけで、その代わり record・index の数え方・引数の行(材質ごと)が全部変わる。得られる量が最大でも 1〜2% なので、実施しない。
+- **ソフトウェアラスタ(§3)**: 試作は固定幅の pool の頂点を読む。符号化したまま置く pool では対象外(`-fixedpool` で計測する)。採用しない判断(§3)は変わらない。
 
 ## 5. UE との同条件の比較(2026-10-21 に取れた)
 
