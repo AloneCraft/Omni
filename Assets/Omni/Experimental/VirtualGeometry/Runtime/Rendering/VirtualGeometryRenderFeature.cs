@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Unity.Profiling;
 using UnityEngine;
@@ -158,10 +159,23 @@ namespace VirtualizedGeometry{
             private static readonly int[] BuildDestinationIds={Shader.PropertyToID("_VGHzbDst0"),Shader.PropertyToID("_VGHzbDst1"),Shader.PropertyToID("_VGHzbDst2"),Shader.PropertyToID("_VGHzbDst3")};
             // BuildMips の書き込み先 4 つ(WebGPU の storage texture の上限)。深度から作る回(fromDepth)は Dst0=mip 0、Dst1〜3=mip 1〜3。それ以降は Dst1〜3=sourceMip+1〜+3、Dst0=sourceMip+4。範囲外の mip は最後の mip を結ぶ(書かれない)。
             private static void BindBuildTargets(ComputeCommandBuffer cmd,ComputeShader shader,int kernel,TextureHandle hzb,int sourceMip,int mipCount){
-                int last=mipCount-1;
                 bool fromDepth=sourceMip==0;
-                cmd.SetComputeTextureParam(shader,kernel,BuildDestinationIds[0],hzb,fromDepth?0:Mathf.Min(sourceMip+4,last));
-                for(int i=1;i<=3;i++){cmd.SetComputeTextureParam(shader,kernel,BuildDestinationIds[i],hzb,Mathf.Min(sourceMip+i,last));}
+                // 4 つの書き込み先は、同じ mip を重ねて結べない(WebGPU は "Writable storage texture binding aliasing" で dispatch 全体を無効にする)。
+                // mip の数が足りずに書かない slot には、まだ使っていない別の mip を結ぶ(書かれない)。
+                Span<int> mips=stackalloc int[4];
+                mips[0]=fromDepth?0:sourceMip+4;mips[1]=sourceMip+1;mips[2]=sourceMip+2;mips[3]=sourceMip+3;
+                for(int i=0;i<4;i++){
+                    if(mips[i]<mipCount){continue;}
+                    int spare=0;
+                    while(spare<mipCount){
+                        bool taken=false;
+                        for(int k=0;k<4;k++){if(k!=i&&mips[k]==spare){taken=true;break;}}
+                        if(!taken){break;}
+                        spare++;
+                    }
+                    mips[i]=Mathf.Min(spare,mipCount-1);
+                }
+                for(int i=0;i<4;i++){cmd.SetComputeTextureParam(shader,kernel,BuildDestinationIds[i],hzb,mips[i]);}
             }
             private static readonly int ReversedZId=Shader.PropertyToID("_VGReversedZ");
             private static readonly int DepthBiasId=Shader.PropertyToID("_VGDepthBias");

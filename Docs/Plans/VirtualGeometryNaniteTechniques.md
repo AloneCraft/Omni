@@ -10,6 +10,8 @@ UE 5.8 の Nanite のシェーダー(`Engine\Shaders\Private\Nanite\` と `Shade
 | HZB の mip 0 を画面の半分の解像度にする | `Occluded()` と HZB 構築。1 texel = 深度 2x2 の最遠 | 2048² → 1024²。構築 0.042 → 0.039〜0.046 ms(1m-smooth)。遮蔽の統計は同じ |
 | 可視 cluster の一覧に atomic の連番で積み、後段を indirect dispatch(`EmitVisibleCluster`、`CalculateSafeRasterizerArgs`) | `AssignOutputs` が一覧へ積み、`FinalizeRows` が引数を書き、`CopyIndicesList` が件数だけ起動 | 300 万三角形: 選択(1 パス目)0.097 → 0.062、(2 パス目)0.056 → 0.013 ms(far)。全 cluster ぶんの group の起動をやめたため。統計は従来方式(`-copyall`)と完全に一致 |
 
+Player の確認(2026-10-21、隔離クローンでビルド): Windows D3D12 は plane・moon・mesh とも PASSED で、数値は従来と同じ(Left_embed10 0.002545 mm など)。WebGPU(Chrome 系の built-in ブラウザ、RTX 4060 Ti)は plane・moon・mesh とも PASSED。**落とし穴**: HZB の複数段構築で、mip の数が足りず書かない出力スロットを同じ mip に重ねて結ぶと、WebGPU は "Writable storage texture binding aliasing" で dispatch を含む command buffer ごと無効にし、遮蔽を使う mesh が何も描かれなくなった(DX12 では起きない)。書かないスロットにも、互いに別の mip を結ぶ。
+
 ## 2. 既に同じ技法を使っていたもの
 
 | Nanite の技法 | VG |
