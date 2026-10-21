@@ -129,6 +129,8 @@ namespace Omni.CosmicScale.Editor{
                     var source=terrain.Source;if(source==null){continue;}
                     var so=new SerializedObject(source);so.FindProperty("poolCapacity").intValue=slots;so.ApplyModifiedPropertiesWithoutUndo();
                     source.Configure(source.Heights,source.Radius,source.MaximumLevel,source.TargetPixels);
+                    // 接地の領域の登録は pool の大きさで降り道の使う・使わないが変わる（PlanetLayerSource.SetContactRegions）ので、作り直した pool で登録し直す。
+                    source.SetContactRegions(new System.Collections.Generic.List<VirtualGeometry.World.PlanetContactRegion>(source.ContactRegions),true);
                 }
                 return "poolcap="+slots;
             }
