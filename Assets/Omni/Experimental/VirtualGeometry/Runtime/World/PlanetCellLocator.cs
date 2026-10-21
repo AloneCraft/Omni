@@ -44,6 +44,19 @@ namespace VirtualGeometry.World{
         }
 
         /// <summary>
+        /// key まで細分化して降りる道（root から key の親まで）の Cell と、その各 Cell の子 4 つ。選択は子 4 つが揃ってから細分化するので、
+        /// これらが揃っていれば、画面に入った時点で key の階層まで 1 frame で降りられる。key 自身は含む（親の子として）。
+        /// </summary>
+        public static void AddDescentPath(in PlanetCellKey key,HashSet<PlanetCellKey> keys){
+            if(keys==null){throw new ArgumentNullException(nameof(keys));}
+            PlanetCellKey ancestor=key;
+            while(ancestor.Level>0){
+                ancestor=ancestor.Parent();
+                for(int child=0;child<4;child++){keys.Add(ancestor.Child(child));}
+            }
+        }
+
+        /// <summary>
         /// 点 point(惑星のローカル座標、Logical)のまわり半径 radius の円板(点の方向の接平面)に掛かる、階層 level の Cell の集まり(と、その外側 1 周)。
         /// 円板を Cell の大きさの半分の間隔で標本して Cell を集めるので、取りこぼさない。sphereRadius は惑星の半径(Cell の大きさの見積もり)。
         /// </summary>

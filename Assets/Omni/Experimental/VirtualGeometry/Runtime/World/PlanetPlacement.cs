@@ -13,10 +13,34 @@ namespace VirtualGeometry.World{
         public readonly Vector3 CameraCull;
         public readonly float LocalToCullScale;
         public readonly VirtualGeometryCullSpace CullSpace;
+        /// <summary>
+        /// 描画空間の写像（Radial で圧縮した空間を別のカメラから見るとき）。null なら、選択は実距離と実際の視錐台で行う。
+        /// 写像があるカメラは、実距離では画面上の大きさも視錐台も合わないので、<see cref="PlanetCellSelector"/> は写像後の値で誤差と cull を求める。
+        /// </summary>
+        public readonly IPlanetDisplayMapping Display;
 
-        public PlanetPlacementFrame(in LogicalVector3 cameraLocal,Matrix4x4 localToCull,Vector3 cameraCull,float localToCullScale,VirtualGeometryCullSpace cullSpace){
-            this.CameraLocal=cameraLocal;this.LocalToCull=localToCull;this.CameraCull=cameraCull;this.LocalToCullScale=localToCullScale;this.CullSpace=cullSpace;
+        public PlanetPlacementFrame(in LogicalVector3 cameraLocal,Matrix4x4 localToCull,Vector3 cameraCull,float localToCullScale,VirtualGeometryCullSpace cullSpace,IPlanetDisplayMapping display=null){
+            this.CameraLocal=cameraLocal;this.LocalToCull=localToCull;this.CameraCull=cameraCull;this.LocalToCullScale=localToCullScale;this.CullSpace=cullSpace;this.Display=display;
         }
+    }
+
+    /// <summary>
+    /// Radial で圧縮した描画空間での、Cell の見え方（<see cref="PlanetCellSelector"/> が誤差と cull に使う）。
+    /// 実距離の画面上の大きさは、圧縮した空間を別のカメラ（俯瞰）から見るときには合わない。
+    /// </summary>
+    public interface IPlanetDisplayMapping{
+        /// <summary>
+        /// Cell の bounds（中心は選択のカメラ eye からの相対位置、惑星のローカル座標の向き。radius は実際の半径）を、描画空間へ写す。
+        /// centerFromViewer は中心の、見ているカメラからの相対位置。scale は Cell の最も近い点での大きさの倍率（描画空間の大きさ ÷ 実際の大きさ。画面の誤差に使う。
+        /// 圧縮した空間では近い点ほど大きく写るので、中心の倍率より大きい）。cullRadius は bounds を必ず囲む球の、描画空間での半径（cull に使う。大きい Cell は、
+        /// 点ごとに方向と距離が違って圧縮され、中心の倍率 × 半径では囲めない）。errorRadius は誤差のための、近い側までの実質の広がり（cullRadius 以下）。
+        /// 写せないときは false（呼び出し側は実距離と従来の cull に戻す。落とさない）。
+        /// </summary>
+        bool TryMap(Vector3 centerFromEye,float radius,out Vector3 centerFromViewer,out float scale,out float cullRadius,out float errorRadius);
+        /// <summary>描画空間の near（見ているカメラの near）。</summary>
+        float NearPlane{get;}
+        /// <summary>見ているカメラを原点にした、描画空間の視錐台の平面（far は無限遠）。</summary>
+        Plane[] ViewerPlanes{get;}
     }
 
     /// <summary>

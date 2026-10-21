@@ -44,9 +44,12 @@ namespace VirtualGeometry.World{
         public readonly float NearPlane;
         public readonly bool Orthographic;
         public readonly bool HorizonCulling;
+        /// <summary>描画空間の写像（<see cref="PlanetPlacementFrame.Display"/>）。null なら実距離と実際の視錐台で選ぶ。</summary>
+        public readonly IPlanetDisplayMapping Display;
 
         public PlanetSelectionView(in LogicalVector3 cameraLocal,in LogicalScalar radius,Matrix4x4 localToCull,Vector3 cameraCull,float maximumScale,Plane[] cullPlanes,
-            float projectionScale,float nearPlane,bool orthographic,bool horizonCulling){
+            float projectionScale,float nearPlane,bool orthographic,bool horizonCulling,IPlanetDisplayMapping display=null){
+            this.Display=display;
             this.CameraLocal=cameraLocal;this.LocalToCull=localToCull;this.CameraCull=cameraCull;this.MaximumScale=maximumScale;this.CullPlanes=cullPlanes;
             this.ProjectionScale=projectionScale;this.NearPlane=nearPlane;this.Orthographic=orthographic;this.HorizonCulling=horizonCulling;
             this.CameraAltitude=float.PositiveInfinity;
@@ -80,7 +83,7 @@ namespace VirtualGeometry.World{
         private Unity.Mathematics.double3 cameraDouble;
         private bool cameraDoubleValid;
         private const int FastLevelLimit=36;
-        private readonly Stack<PlanetCellKey> stack=new Stack<PlanetCellKey>();
+        private readonly List<Candidate> queue=new List<Candidate>();
         private readonly HashSet<PlanetCellKey> selected=new HashSet<PlanetCellKey>();
         private readonly List<PlanetCellKey> scratch=new List<PlanetCellKey>();
         private readonly LogicalScalar logicalRadius;
@@ -263,28 +266,95 @@ namespace VirtualGeometry.World{
             if(residency==null){throw new ArgumentNullException(nameof(residency));}
             if(output==null){throw new ArgumentNullException(nameof(output));}
             if(refined==null){throw new ArgumentNullException(nameof(refined));}
-            output.Clear();refined.Clear();this.selected.Clear();this.stack.Clear();
+            output.Clear();refined.Clear();this.selected.Clear();this.queue.Clear();
             double cameraX=0,cameraY=0,cameraZ=0;
             this.cameraDoubleValid=view.CameraLocal.X.TryToDouble(out cameraX)&&view.CameraLocal.Y.TryToDouble(out cameraY)&&view.CameraLocal.Z.TryToDouble(out cameraZ);
             if(this.cameraDoubleValid){this.cameraDouble=new Unity.Mathematics.double3(cameraX,cameraY,cameraZ);}
             if(this.originDoubles.Count>=FrameCacheLimit){this.originDoubles.Clear();}
             this.PrepareContactRegions(in view);
             if(this.plane){
-                this.stack.Push(PlanetCellKey.Root(PlaneFace));
+                this.Consider(PlanetCellKey.Root(PlaneFace),in view,residency,previouslyRefined);
             }else{
-                for(int face=CubeSphere.FaceCount-1;face>=0;face--){this.stack.Push(PlanetCellKey.Root(face));}
+                for(int face=0;face<CubeSphere.FaceCount;face++){this.Consider(PlanetCellKey.Root(face),in view,residency,previouslyRefined);}
             }
-            while(this.stack.Count>0){
-                PlanetCellKey key=this.stack.Pop();
-                this.Visit(in key,in view,residency,previouslyRefined,refined);
+            // 細分化は、画面の誤差の大きい Cell から順に行う（最良優先）。上限（MaximumSelectedCells）に達したら、残りは粗いまま描く。
+            // 深さ優先で細分化すると、先に訪れた枝が上限を使い切り、後の枝は誤差の大きさによらず粗いまま残った（俯瞰の平らな粗い面）。
+            // 接地の領域の Cell は誤差が無限大の扱いで最初に処理し、上限の対象外にする（精度の約束のため）。
+            while(this.queue.Count>0){
+                Candidate candidate=this.PopQueue();
+                PlanetCellKey key=candidate.Key;
+                // 子が揃うまでは自分を描いて子を要求する（親は子が揃うまで描き続ける）。
+                if(candidate.Contact){
+                    if(this.TryRefine(in key,residency,float.MaxValue*0.5f)){
+                        refined.Add(key);
+                        for(int child=0;child<4;child++){this.Consider(key.Child(child),in view,residency,previouslyRefined);}
+                    }else{
+                        this.selected.Add(key);
+                    }
+                    continue;
+                }
+                if(this.WithinSelectionBudget()&&this.TryRefine(in key,residency,candidate.Priority)){
+                    refined.Add(key);
+                    for(int child=0;child<4;child++){this.Consider(key.Child(child),in view,residency,previouslyRefined);}
+                }else{
+                    this.selected.Add(key);
+                }
             }
             this.Balance(in view,residency,refined);
             output.AddRange(this.selected);
         }
 
-        private void Visit(in PlanetCellKey key,in PlanetSelectionView view,IPlanetCellResidency residency,ISet<PlanetCellKey> previouslyRefined,ISet<PlanetCellKey> refined){
+        // 細分化を待つ Cell（優先度は画面の誤差。接地の領域は最大）。
+        private readonly struct Candidate{
+            public readonly PlanetCellKey Key;
+            public readonly float Priority;
+            public readonly bool Contact;
+            public Candidate(in PlanetCellKey key,float priority,bool contact){this.Key=key;this.Priority=priority;this.Contact=contact;}
+        }
+
+        // 優先度の高い順（同じなら浅い階層、面、格子番号の順。入力が同じなら選択も同じになる）。
+        private static bool Before(in Candidate a,in Candidate b){
+            if(a.Priority!=b.Priority){return a.Priority>b.Priority;}
+            if(a.Key.Level!=b.Key.Level){return a.Key.Level<b.Key.Level;}
+            if(a.Key.Face!=b.Key.Face){return a.Key.Face<b.Key.Face;}
+            if(a.Key.X.High!=b.Key.X.High){return a.Key.X.High<b.Key.X.High;}
+            if(a.Key.X.Low!=b.Key.X.Low){return a.Key.X.Low<b.Key.X.Low;}
+            if(a.Key.Y.High!=b.Key.Y.High){return a.Key.Y.High<b.Key.Y.High;}
+            return a.Key.Y.Low<b.Key.Y.Low;
+        }
+
+        private void PushQueue(in Candidate candidate){
+            this.queue.Add(candidate);
+            int i=this.queue.Count-1;
+            while(i>0){
+                int parent=(i-1)>>1;
+                if(!Before(this.queue[i],this.queue[parent])){break;}
+                (this.queue[i],this.queue[parent])=(this.queue[parent],this.queue[i]);
+                i=parent;
+            }
+        }
+
+        private Candidate PopQueue(){
+            Candidate top=this.queue[0];
+            int last=this.queue.Count-1;
+            this.queue[0]=this.queue[last];
+            this.queue.RemoveAt(last);
+            int i=0;
+            while(true){
+                int left=2*i+1,right=left+1,best=i;
+                if(left<last&&Before(this.queue[left],this.queue[best])){best=left;}
+                if(right<last&&Before(this.queue[right],this.queue[best])){best=right;}
+                if(best==i){break;}
+                (this.queue[i],this.queue[best])=(this.queue[best],this.queue[i]);
+                i=best;
+            }
+            return top;
+        }
+
+        // Cell を、描く（selected）か、細分化の待ち（queue）か、視錐台の外（捨てる）に振り分ける。
+        private void Consider(in PlanetCellKey key,in PlanetSelectionView view,IPlanetCellResidency residency,ISet<PlanetCellKey> previouslyRefined){
             if(!residency.IsReady(in key)){
-                // root だけがここへ来る(子は親が「4つとも生成済み」を確かめてから積む)。
+                // root だけがここへ来る(子は親が「4つとも生成済み」を確かめてから渡す)。
                 residency.Request(in key,float.MaxValue);
                 return;
             }
@@ -293,30 +363,20 @@ namespace VirtualGeometry.World{
             residency.Touch(in key);
             int contact=this.ContactLevel(center,radius);
             if(contact>=0){
-                // 接地の領域: ちょうど領域の階層まで細かくし、それより細かくしない。子が揃うまでは自分を描いて子を要求する。
-                if(key.Level<contact&&this.TryRefine(in key,residency,float.MaxValue*0.5f)){
-                    refined.Add(key);
-                    for(int child=3;child>=0;child--){this.stack.Push(key.Child(child));}
-                    return;
-                }
-                this.selected.Add(key);
+                // 接地の領域: ちょうど領域の階層まで細かくし、それより細かくしない。
+                if(key.Level<contact){this.PushQueue(new Candidate(in key,float.MaxValue,true));}else{this.selected.Add(key);}
                 return;
             }
             float error=this.ScreenError(in view,key.Level,center,radius);
             bool wasRefined=previouslyRefined!=null&&previouslyRefined.Contains(key);
             float threshold=this.TargetPixels*(1f+this.Hysteresis);
             if(wasRefined){threshold=this.TargetPixels*(1f-this.Hysteresis);}
-            if(key.Level<this.MaximumLevel&&error>threshold&&this.WithinSelectionBudget()&&this.TryRefine(in key,residency,error)){
-                refined.Add(key);
-                for(int child=3;child>=0;child--){this.stack.Push(key.Child(child));}
-                return;
-            }
-            this.selected.Add(key);
+            if(key.Level<this.MaximumLevel&&error>threshold){this.PushQueue(new Candidate(in key,error,false));}else{this.selected.Add(key);}
         }
 
-        // この Cell を 4 つの子へ替えても、選ぶ Cell の数が上限に収まるか（選択済み + 積んだ分 + 子 4 つ）。
+        // この Cell を 4 つの子へ替えても、選ぶ Cell の数が上限に収まるか（選択済み + 待ちの Cell + 子 4 つ。待ちから取り出した後に呼ぶ）。
         private bool WithinSelectionBudget(){
-            return this.MaximumSelectedCells<=0||this.selected.Count+this.stack.Count+4<=this.MaximumSelectedCells;
+            return this.MaximumSelectedCells<=0||this.selected.Count+this.queue.Count+4<=this.MaximumSelectedCells;
         }
 
         private bool WithinBalanceBudget(){
@@ -430,6 +490,11 @@ namespace VirtualGeometry.World{
         public float ScreenError(in PlanetSelectionView view,int level,Vector3 center,float radius){
             float arc=this.QuadArc(level);
             if(view.Orthographic){return arc*view.MaximumScale*view.ProjectionScale;}
+            // 圧縮した空間を別のカメラ（俯瞰）から見るときは、写像後の距離と大きさで求める（実距離では、画面での大きさが合わない）。
+            if(view.Display!=null&&view.Display.TryMap(center,radius,out Vector3 fromViewer,out float displayScale,out float displayCullRadius,out float displayErrorRadius)){
+                float displayDistance=Mathf.Max(view.Display.NearPlane,fromViewer.magnitude-displayErrorRadius);
+                return global::Omni.VirtualObject.VirtualObjectSelector.LinearScreenSize(arc*displayScale,displayDistance,view.ProjectionScale);
+            }
             float distance=Mathf.Max(view.NearPlane,center.magnitude*view.MaximumScale-radius*view.MaximumScale);
             // VO の選択（VirtualObjectSelector）と同じ尺度の式を使う（画面上の大きさ = 長さ × 射影の倍率 ÷ 距離）
             return global::Omni.VirtualObject.VirtualObjectSelector.LinearScreenSize(arc*view.MaximumScale,distance,view.ProjectionScale);
@@ -437,6 +502,13 @@ namespace VirtualGeometry.World{
 
         /// <summary>視錐台の外、または惑星の地平線の向こうにあるか。center はカメラからの相対位置。</summary>
         public bool IsCulled(in PlanetSelectionView view,Vector3 center,float radius){
+            // 圧縮した空間を別のカメラ（俯瞰）から見るときは、写像後の bounds を、そのカメラの視錐台と比べる（従来は全面を通していた）。
+            if(view.Display!=null&&view.Display.TryMap(center,radius,out Vector3 fromViewer,out float displayScale,out float displayRadius,out float displayErrorRadius)){
+                Plane[] viewerPlanes=view.Display.ViewerPlanes;
+                for(int i=0;viewerPlanes!=null&&i<viewerPlanes.Length;i++){
+                    if(viewerPlanes[i].GetDistanceToPoint(fromViewer)< -displayRadius){return true;}
+                }
+            }
             if(view.CullPlanes!=null){
                 Vector3 cullCenter=view.CameraCull+view.LocalToCull.MultiplyVector(center);
                 float cullRadius=radius*view.MaximumScale;
@@ -444,7 +516,9 @@ namespace VirtualGeometry.World{
                     if(view.CullPlanes[i].GetDistanceToPoint(cullCenter)< -cullRadius){return true;}
                 }
             }
-            if(view.HorizonCulling&&!view.Orthographic&&!this.plane){
+            // 地平線の判定は、見ているカメラの論理 eye の高さで行う。圧縮した空間を別のカメラ（俯瞰）が見るときは、その eye は論理上の別の点で、
+            // 俯瞰に写っている Cell（描画空間の視錐台の中）を地平線の向こうとして落としてしまう（月の縁がぎざぎざに欠けた）ので、写像があるときは使わない。
+            if(view.HorizonCulling&&!view.Orthographic&&!this.plane&&view.Display==null){
                 // 遮る球は R−Hmax、地形の一番外は R+Hmax。カメラから見える最も遠い点までの距離を超える bounds は見えない。
                 // d−Ro はカメラの高さ(Logical で求めた値)から作り、d と Ro が近いときの桁落ちを避ける。
                 float occluder=this.Radius-this.HeightAmplitude;

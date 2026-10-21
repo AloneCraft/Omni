@@ -211,6 +211,21 @@ namespace VirtualGeometry.Omni.Tests{
         }
 
         [Test]
+        public void DescentPathHoldsEveryAncestorChildren(){
+            var key=new PlanetCellKey(2,6,new PlanetCellCoordinate(21,0),new PlanetCellCoordinate(40,0));
+            var path=new HashSet<PlanetCellKey>();
+            PlanetCellLocator.AddDescentPath(in key,path);
+            PlanetCellKey ancestor=key;
+            while(ancestor.Level>0){
+                ancestor=ancestor.Parent();
+                for(int child=0;child<4;child++){Assert.That(path,Does.Contain(ancestor.Child(child)),"階層 "+ancestor.Level+" の子 "+child);}
+            }
+            Assert.That(path,Does.Contain(key),"自身は親の子として入る");
+            Assert.That(path.Count,Is.EqualTo(key.Level*4),"階層 1 から key まで、各階層 4 つ");
+            for(int face=0;face<CubeSphere.FaceCount;face++){Assert.That(path.Contains(PlanetCellKey.Root(face)),Is.False,"root は選択が常に要求する");}
+        }
+
+        [Test]
         public void LocatorFindsTheCellThatContainsTheDirection(){
             for(int face=0;face<CubeSphere.FaceCount;face++){
                 PlanetCellKey key=PlanetCellKey.Root(face);

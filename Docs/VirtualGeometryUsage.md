@@ -69,6 +69,11 @@ VirtualizedGeometry.Editor.VirtualGeometryRendererSetup.EnsureFeature(universalR
 |---|---|
 | Material | `.vgshader`（元の shader に VG の pass を足した shader）で作った材質。例 `RadialMoonGrid.vgshader` |
 | Pool Capacity / Maximum Draw Slots | pool の slot 数（Cell の数）と、カメラ 1 台あたりの描画 slot。WebGPU は約 900 slot まで |
+
+**Cell の選択（`PlanetCellSelector`）の約束（2026-10-21）**
+- 選ぶ Cell の数の上限は pool × 0.2（`MaximumSelectedCells`。バランス補正で最大 1.25 倍）。主カメラと俯瞰など、**カメラごとに別に選ぶが pool は共有**する。pool は「カメラ数 × 上限 × 約 1.4 + 接地の領域の固定分」を目安にする（足りないと `StarvedRequests` が増え、`PlanetLayerSource` が警告を出す。以前は数えるだけで気づけなかった）。
+- 細分化は **画面の誤差の大きい Cell から順**（最良優先）。上限に達したら残りは粗いまま描く。粗さは誤差の小さい所へ寄る（深さ優先だった頃は、先に訪れた枝が上限を使い切り、後の枝が誤差によらず粗いまま残って、平らな粗い面が見えた）。接地の領域（`ContactRegions`）は誤差によらず先に確定し、上限の対象外。
+- **Radial で圧縮した空間を別のカメラ（俯瞰）が見る**ときは、`IPlanetPlacement` が描画空間の写像（`IPlanetDisplayMapping`。`OmniPlanetPlacement` が `RadialSettings.TryProject` で作る）を渡し、選択は写像後の距離・大きさで誤差を求め、そのカメラの実際の視錐台（側面 4 枚）で cull する（従来は全面を通し、実距離で誤差を求めていた）。俯瞰の Logical eye は、warp 中心からの差が描画空間の位置（Unity の m）そのままの点で、写像した位置ではない。写せない Cell は落とさず従来の方法に戻す。大きい Cell の cull の半径は、点ごとの圧縮の違いを見込んだ必ず囲める値（`cullRadius`）にする（小さく見積もると、面が欠ける）。
 | Generation Budget | 1 フレームに作る Cell の数（既定 64） |
 | Target Pixels | 1 quad を何画素にするかの目標（細分化の基準） |
 | Hysteresis / Maximum Level | 細分化の往復を防ぐ余裕 / 四分木の最大の深さ |

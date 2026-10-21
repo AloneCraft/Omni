@@ -59,6 +59,7 @@ namespace VirtualGeometry.World{
         private readonly List<PlanetCellKey> output=new List<PlanetCellKey>();
         private readonly List<PlanetContactRegion> contactRegions=new List<PlanetContactRegion>();
         private readonly HashSet<PlanetCellKey> pinned=new HashSet<PlanetCellKey>();
+        private readonly HashSet<PlanetCellKey> pinnedPath=new HashSet<PlanetCellKey>();
 
         /// <summary>惑星の半径 R(高さ 0 の球面。Cell の原点はこの球面から <see cref="PlanetCellFrame.HeightShift"/> だけ持ち上げた点)。</summary>
         public abstract float Radius{get;}
@@ -87,6 +88,18 @@ namespace VirtualGeometry.World{
         /// （resident は葉の約 1.4 倍に生成中の分）ので、半分未満にする。バランス補正の 1.25 倍を含めても pool の約 0.4 倍の葉に収める。pool が小さい WebGPU（935）で、必要な Cell の集合が pool を超えて固まるのを避ける。
         /// </summary>
         public const float SelectedCellBudgetFraction=0.2f;
+        private float selectedBudgetFraction=SelectedCellBudgetFraction;
+        /// <summary>
+        /// 1 回の選択で選ぶ Cell の数の上限（pool の slot 数に対する割合）。既定は <see cref="SelectedCellBudgetFraction"/>。視錐台で絞れない camera（Radial で eye が warp の中心に無い俯瞰）は
+        /// 全方向の Cell を選ぶので、上限に達して近くの Cell が粗いままになることがある。その Layer は、pool に余裕のある範囲で上げる。
+        /// </summary>
+        public float SelectedBudgetFraction{
+            get=>this.selectedBudgetFraction;
+            set{
+                this.selectedBudgetFraction=Mathf.Clamp(value,0.01f,0.9f);
+                if(this.selector!=null){this.selector.MaximumSelectedCells=Mathf.Max(16,(int)(this.PoolCapacity*this.selectedBudgetFraction));}
+            }
+        }
         public int StarvedRequests{get;private set;}
         public int Evictions{get;private set;}
         /// <summary>生成した頂点に NaN または inf があり、実際の bounds を使わなかった Cell の累計(0 が正常)。</summary>
@@ -115,6 +128,10 @@ namespace VirtualGeometry.World{
         }
         /// <summary>直近の選択の frame 番号（選択が毎 frame 走っているかの診断用）。</summary>
         public int LastSelectFrame{get;private set;}
+        /// <summary>true の間、camera ごとの直近の選択の要約（選んだ数、描いた数、まだ描けない数、階層ごとの数）を <see cref="CameraDiagnostics"/> に書く（診断用。文字列を作るので既定は false）。</summary>
+        public bool CollectCameraDiagnostics{get;set;}
+        private readonly Dictionary<string,string> cameraDiagnostics=new Dictionary<string,string>();
+        public IReadOnlyDictionary<string,string> CameraDiagnostics=>this.cameraDiagnostics;
         public int LastSkippedCells{get;private set;}
 
         /// <summary>選択の設定を変える。有効なまま変えた場合は無効化して作り直す。</summary>
@@ -136,7 +153,7 @@ namespace VirtualGeometry.World{
             if(this.Layout==null){return;}
             this.selector=this.CreateSelector(Mathf.Min(this.maximumLevel,GpuMaximumLevel),this.skirtQuads);
             this.selector.TargetPixels=this.targetPixels;this.selector.Hysteresis=this.hysteresis;
-            this.selector.MaximumSelectedCells=Mathf.Max(16,(int)(this.PoolCapacity*SelectedCellBudgetFraction));
+            this.selector.MaximumSelectedCells=Mathf.Max(16,(int)(this.PoolCapacity*this.selectedBudgetFraction));
             this.selector.ContactRegions=this.contactRegions;
             this.keyBySlot=new PlanetCellKey[this.PoolCapacity];this.used=new bool[this.PoolCapacity];this.touchedFrame=new int[this.PoolCapacity];
             this.actualBounds=new Vector4[this.PoolCapacity];this.actualValid=new bool[this.PoolCapacity];this.slotVersion=new int[this.PoolCapacity];
@@ -219,7 +236,7 @@ namespace VirtualGeometry.World{
             if(current==null){current=this.standardPlacement;}
             if(!current.TryBeginFrame(in view,this.transform,out PlanetPlacementFrame frame)){return;}
             var selectionView=new PlanetSelectionView(in frame.CameraLocal,this.selector.LogicalRadius,frame.LocalToCull,frame.CameraCull,frame.LocalToCullScale,
-                frame.CullSpace.Planes,view.ProjectionScale,frame.CullSpace.NearPlane,view.Orthographic,this.horizonCulling);
+                frame.CullSpace.Planes,view.ProjectionScale,frame.CullSpace.NearPlane,view.Orthographic,this.horizonCulling,frame.Display);
             long selectStart=Stopwatch.GetTimestamp();
             this.TouchPinned();
             this.selector.Select(in selectionView,this,state.History,this.output,state.Scratch);
@@ -261,6 +278,9 @@ namespace VirtualGeometry.World{
             this.LastProjectionScale=view.ProjectionScale;
             this.LastSelectFrame=Time.frameCount;
             this.LastNotReadyCells=notReady;this.LastDescribeFailedCells=describeFailed;
+            if(this.CollectCameraDiagnostics){
+                this.cameraDiagnostics[camera.name]="selected="+this.output.Count+" drawn="+used+" notReady="+notReady+" skipped="+skipped+" levels="+this.DescribeSelectedLevels()+" altitude="+selectionView.CameraAltitude.ToString("R")+" projection="+view.ProjectionScale.ToString("R")+" cone="+(frame.CullSpace.Planes!=null&&frame.CullSpace.Planes.Length>0&&frame.CullSpace.Planes[0].distance<1e29f);
+            }
             this.LastDrawnCells=used;this.LastSkippedCells=skipped;
             this.LastDescribeMilliseconds=(float)(describeTicks*toMilliseconds);
             this.LastPropertiesMilliseconds=(float)(propertyTicks*toMilliseconds);
@@ -355,33 +375,47 @@ namespace VirtualGeometry.World{
         /// 接地の領域(惑星のローカル座標の点、半径 m、Cell の階層)。領域に掛かる Cell は、描くときにちょうどこの階層まで細かくし、それより細かくしない
         /// (描く三角形が、接地の計算(<see cref="PlanetTerrainContact"/>)に使った三角形と同じになる)。領域の Cell は毎 frame 使ったことにして退避させない。
         /// </summary>
-        public void SetContactRegions(IReadOnlyList<PlanetContactRegion> regions){
+        /// <param name="prefetch">
+        /// true なら、領域の Cell へ降りる道（<see cref="PlanetCellLocator.AddDescentPath"/>）も先に生成して残す。
+        /// 領域が画面に入る前（月が遠く、視錐台の外）でも、入った時点で領域の階層まで降りられる。1 つの領域でおよそ 階層数 × 4 の slot を使う。
+        /// </param>
+        public void SetContactRegions(IReadOnlyList<PlanetContactRegion> regions,bool prefetch=false){
             this.contactRegions.Clear();
             if(regions!=null){this.contactRegions.AddRange(regions);}
-            this.pinned.Clear();
+            this.pinned.Clear();this.pinnedPath.Clear();
             if(this.selector!=null){this.selector.ContactRegions=this.contactRegions;}
             for(int r=0;r<this.contactRegions.Count;r++){
                 PlanetContactRegion region=this.contactRegions[r];
-                foreach(PlanetCellKey key in PlanetCellLocator.KeysAround(in region.Point,region.Radius,region.Level,this.Radius)){this.pinned.Add(key);}
+                foreach(PlanetCellKey key in PlanetCellLocator.KeysAround(in region.Point,region.Radius,region.Level,this.Radius)){
+                    this.pinned.Add(key);
+                    if(!prefetch){continue;}
+                    PlanetCellLocator.AddDescentPath(in key,this.pinnedPath);
+                }
             }
+            this.pinnedPath.ExceptWith(this.pinned);
         }
 
         public IReadOnlyList<PlanetContactRegion> ContactRegions=>this.contactRegions;
-        /// <summary>接地の領域の Cell(<see cref="SetContactRegions"/>)がすべて生成済みか。</summary>
+        /// <summary>接地の領域の Cell と、降りる道（<see cref="SetContactRegions"/> の prefetch）がすべて生成済みか。周囲の先読みは含まない。</summary>
         public bool ContactRegionsReady{
             get{
                 foreach(PlanetCellKey key in this.pinned){if(!this.IsReady(in key)){return false;}}
+                foreach(PlanetCellKey key in this.pinnedPath){if(!this.IsReady(in key)){return false;}}
                 return true;
             }
         }
-        public int PinnedCells=>this.pinned.Count;
+        public int PinnedCells=>this.pinned.Count+this.pinnedPath.Count;
 
-        // 接地の領域の Cell を、毎 frame 使ったことにし、無ければ生成を要求する(選択の外でも退避させない)。祖先は、子が割り当てられている間は退避されない。
+        // 接地の領域の Cell と降りる道を、毎 frame 使ったことにし、無ければ生成を要求する(選択の外でも退避させない)。祖先は、子が割り当てられている間は退避されない。
         private void TouchPinned(){
             foreach(PlanetCellKey key in this.pinned){
                 if(this.slotByKey.ContainsKey(key)){this.Touch(in key);}else{this.Request(in key,float.MaxValue*0.5f);}
             }
+            foreach(PlanetCellKey key in this.pinnedPath){
+                if(this.slotByKey.ContainsKey(key)){this.Touch(in key);}else{this.Request(in key,float.MaxValue*0.25f);}
+            }
         }
+
 
         /// <summary>検証用。Cell が割り当てられている slot。</summary>
         protected bool TryGetSlotForDiagnostics(in PlanetCellKey key,out int slot){
@@ -439,6 +473,7 @@ namespace VirtualGeometry.World{
                 if(!this.TryAllocateSlot(out int slot)){
                     if(!this.TryEvict()||!this.TryAllocateSlot(out slot)){
                         this.StarvedRequests+=this.requestOrder.Count-i;
+                        this.WarnStarved();
                         break;
                     }
                 }
@@ -447,6 +482,16 @@ namespace VirtualGeometry.World{
                 this.cellFrames[slot]=frame;
                 this.RequestGeneration(slot);
             }
+        }
+
+        private float lastStarvedWarning=-100f;
+
+        // pool が足りず、割り当てられない要求が出た（粗い Cell が残る）ことを、黙らせない。間隔を空けて警告する（2026-10-21。以前は数えるだけで、俯瞰の平らな粗い面の原因に気づけなかった）。
+        private void WarnStarved(){
+            float now=Time.realtimeSinceStartup;
+            if(now-this.lastStarvedWarning<10f){return;}
+            this.lastStarvedWarning=now;
+            UnityEngine.Debug.LogWarning("[VG] "+this.name+": Cell の pool が足りず、割り当てられない要求があります（粗い Cell が残ります）。pool="+this.PoolCapacity+" 使用="+this.UsedSlots+" 選択の上限="+(this.selector!=null?this.selector.MaximumSelectedCells:0)+" 累計="+this.StarvedRequests+"。poolCapacity を増やしてください。",this);
         }
 
         // 今 frame に使っておらず、子の slot も持たない Cell のうち、最も長く使っていないものを返す。root は返さない。
