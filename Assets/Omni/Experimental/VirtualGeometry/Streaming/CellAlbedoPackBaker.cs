@@ -5,7 +5,7 @@ using Omni.Streaming.Formats;
 using VirtualGeometry.World;
 
 namespace VirtualGeometry.Streaming{
-    /// <summary>方向(単位ベクトル)の色を返す(0〜255、sRGB)。月なら equirectangular 画像の双一次補間。</summary>
+    /// <summary>方向(単位ベクトル)の色を返す(0〜255、sRGB)。例: 正距円筒の画像の双一次補間。</summary>
     public delegate void DirectionColorSampler(double x,double y,double z,out byte r,out byte g,out byte b);
 
     /// <summary>

@@ -133,6 +133,7 @@ static float _VGTargetErrorPixels;
 static float _VGHysteresis;
 static int _VGFrustumEnabled;
 // 1 なら、group ごとに独立に細分化を判定する(消費者の細分化を待たず、ヒステリシスも使わない。Nanite と同じ方式の試作)。0 なら従来(最粗の段から順に、到達とヒステリシス)。
+// 細分化の決め方(VirtualGeometryRefineMode): 0 = 段ごと(Chained)、1 = group ごとに独立(ヒステリシスなし)、2 = 独立 + ヒステリシス(既定)。
 int _VGIndependentCut;
 static int _VGOcclusionEnabled;
 

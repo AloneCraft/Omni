@@ -33,7 +33,7 @@ namespace Omni.Moon{
         public const double RegolithWavelengthMeters=1.0,RegolithAmplitudeMeters=0.05,RegolithHurst=0.8,MinimumWavelengthMeters=0.0026;
         public const uint DetailSeed=20261019u,RegolithSeed=71u;
         /// <summary>VG の Cell の pool と描画 slot(月の地形。EarthToMoon と同じ)。WebGPU では実行時に縮む。</summary>
-        public const int PoolCapacity=3072,DrawSlots=2304;
+        public const int PoolCapacity=3072;
         public const int FaceCount=6;
 
         /// <summary>

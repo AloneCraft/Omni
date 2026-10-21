@@ -15,7 +15,6 @@ namespace VirtualizedGeometry{
     public abstract class VirtualGeometryClusterSource:MonoBehaviour{
         [SerializeField] private Material material;
         [SerializeField,Min(1)] private int poolCapacity=1024;
-        [SerializeField,Min(1)] private int maximumDrawSlots=1024;
         [SerializeField,Min(1)] private int generationBudget=32;
         [SerializeField] private bool enableFrustumCulling=true;
         [SerializeField] private bool enableOcclusionCulling=true;
@@ -41,7 +40,6 @@ namespace VirtualizedGeometry{
         private const long WebGpuBindingLimitBytes=128L*1024*1024;
         public int PoolCapacity=>this.capacity>0?this.capacity:this.poolCapacity;
         /// <summary>1 camera あたりの描画 slot の上限(設定の互換。可視 index の共有 buffer は instance の数に合わせて確保する)。</summary>
-        public int MaximumDrawSlots=>this.maximumDrawSlots;
 
         /// <summary>実際に使う pool の slot 数。WebGPU では、頂点 buffer(slot 数 × 1 slot の頂点数 × 頂点の大きさ)が storage buffer の binding の上限(128 MiB)に収まる数までに減らす。</summary>
         private int ResolveCapacity(VirtualGeometryGridLayout gridLayout){
@@ -112,13 +110,6 @@ namespace VirtualizedGeometry{
             this.ready[slot]=false;this.pendingSet.Add(slot);this.pending.Add(slot);
         }
 
-        /// <summary>
-        /// 生成済みの slot を、描ける状態のまま作り直す(時間で動く頂点など)。まだ生成していない slot は、生成済みになるまで描けないまま(<see cref="RequestGeneration"/> と同じ)。
-        /// </summary>
-        protected void RequestRegeneration(int slot){
-            if(this.poolVertices==null||slot<0||slot>=this.capacity||this.pendingSet.Contains(slot)){return;}
-            this.pendingSet.Add(slot);this.pending.Add(slot);
-        }
 
         protected bool IsReady(int slot){
             return this.poolVertices!=null&&slot>=0&&slot<this.capacity&&this.ready[slot];

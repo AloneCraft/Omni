@@ -58,7 +58,6 @@ namespace Omni.Moon.Editor{
             so.FindProperty("maximumLevel").intValue=MoonDefinition.MaximumLevel;
             so.FindProperty("targetPixels").floatValue=MoonDefinition.TargetPixels;
             so.FindProperty("poolCapacity").intValue=MoonDefinition.PoolCapacity;
-            so.FindProperty("maximumDrawSlots").intValue=MoonDefinition.DrawSlots;
             so.ApplyModifiedPropertiesWithoutUndo();
             terrain.Material=material;
             var setup=moon.AddComponent<MoonStreamingSetup>();

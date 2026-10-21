@@ -106,9 +106,7 @@ namespace VirtualGeometry.Omni.Editor{
             serialized.FindProperty("maximumLevel").intValue=maximumLevel;
             serialized.FindProperty("targetPixels").floatValue=targetPixels;
             serialized.FindProperty("poolCapacity").intValue=VgPool;
-            // 平面の層(PlanarTerrainSource)は頂点を Cell ごとに作らないので、描画 slot と生成の予算を持たない。
-            SerializedProperty drawSlots=serialized.FindProperty("maximumDrawSlots");
-            if(drawSlots!=null){drawSlots.intValue=VgPool;}
+            // 平面の層(PlanarTerrainSource)は頂点を Cell ごとに作らないので、生成の予算を持たない。
             SerializedProperty generationBudget=serialized.FindProperty("generationBudget");
             if(generationBudget!=null){generationBudget.intValue=VgBudget;}
             serialized.ApplyModifiedPropertiesWithoutUndo();

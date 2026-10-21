@@ -97,7 +97,7 @@ namespace Omni.Moon{
                 .Append(",\"cullUnusable\":").Append(this.cullUnusableFrames).Append(",\"placementFail\":").Append(this.placementFailureFrames);
             if(terrain!=null){
                 this.text.Append(",\"evictions\":").Append(terrain.Evictions).Append(",\"starved\":").Append(terrain.StarvedRequests)
-                    .Append(",\"used\":").Append(terrain.UsedSlots).Append(",\"pool\":").Append(terrain.PoolCapacity).Append(",\"drawSlots\":").Append(terrain.MaximumDrawSlots)
+                    .Append(",\"used\":").Append(terrain.UsedSlots).Append(",\"pool\":").Append(terrain.PoolCapacity)
                     .Append(",\"free\":").Append(terrain.FreeSlots).Append(",\"genPending\":").Append(terrain.PendingGeneration);
             }
             this.text.Append(",\"resident\":").Append(stats.Resident).Append(",\"pending\":").Append(stats.Pending).Append(",\"failed\":").Append(stats.Failed);

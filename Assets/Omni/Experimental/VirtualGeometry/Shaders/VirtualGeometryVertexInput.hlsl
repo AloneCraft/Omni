@@ -12,7 +12,7 @@ struct VGPackedVertex
 };
 StructuredBuffer<VGPackedVertex> _VGVertices;
 // ビルド済みmeshの圧縮した頂点(VirtualGeometryCompressedVertex、20 byte)。位置は _VGPositionMin から _VGPositionExtent の範囲の中で 21 bit ずつ、法線は八面体 16 bit ずつ、UV は float。
-// _VGVertexFormat が 0 なら _VGVertices(実行時生成 cluster、32 byte)、1 なら _VGVerticesPacked を読む。使わない方には、描画側が 1 要素の buffer を結ぶ。
+// _VGVertexFormat が 0 なら _VGVertices(地形の Cell の頂点の pool、圧縮しない 32 byte)、1 なら _VGVerticesPacked を読む。使わない方には、描画側が 1 要素の buffer を結ぶ。
 struct VGCompressedVertex
 {
     uint positionLow;

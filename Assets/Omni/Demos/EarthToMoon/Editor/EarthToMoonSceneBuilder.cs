@@ -283,14 +283,12 @@ namespace Omni.EarthToMoon.Editor{
         /// <summary>月の地形のCellのpool。降下は約1500個のCellを使うので、既定の1024では足りず(要求が割り当てられず描けない)、2048にします(頂点buffer約290 MB)。WebGPUはVG側が上限(128 MiB)に収まる数へ減らします。</summary>
         public const int MoonPoolCapacity=3072;
         /// <summary>1 camera あたりに描く Cell の上限。島の空撮(約1100 Cell)が既定の1024を超えて描けなくなるため、1536にします(可視 index buffer 約160 MB)。</summary>
-        public const int MoonDrawSlots=2304;
         private static void ConfigureMoonPool(global::VirtualGeometry.World.PlanetHeightTerrainSource source)=>ConfigureTerrainPool(source);
         /// <summary>月・地球の地形のCellのpoolを2048にします(<see cref="MoonPoolCapacity"/>)。</summary>
         private static void ConfigureTerrainPool(global::VirtualGeometry.World.PlanetHeightTerrainSource source){
             if(source==null){return;}
             var so=new SerializedObject(source);
             so.FindProperty("poolCapacity").intValue=MoonPoolCapacity;
-            so.FindProperty("maximumDrawSlots").intValue=MoonDrawSlots;
             so.ApplyModifiedPropertiesWithoutUndo();EditorUtility.SetDirty(source);
         }
         public static readonly string EarthTerrainShaderPath=Folder+"/Shaders/EarthTerrainVG.vgshader";

@@ -12,7 +12,7 @@
 
 ## 1. 前提（満たさないと VG は描かず、理由だけ残して止まる）
 
-- 描画は Windows の **DX12** と **WebGPU**。URP の **Forward / Forward+**、**Depth Priming 無効**、**MSAA なし**、互換でない Renderer Feature なし。
+- 描画は Windows の **DX12** と **WebGPU**。URP の **Forward / Forward+**、**MSAA なし**、互換でない Renderer Feature なし。Depth Priming と Depth Prepass では、ビルド済みメッシュは Proxy で描き、地形の Cell は VG の深度の pass で描く。
 - 使う URP の Renderer に **Virtual Geometry の Renderer Feature** が要る。Editor のコードなら 1 行:
 
 ```csharp
@@ -20,7 +20,7 @@ VirtualizedGeometry.Editor.VirtualGeometryRendererSetup.EnsureFeature(universalR
 ```
 
   （手作業なら、Renderer の「Add Renderer Feature」から `Virtual Geometry` を足し、Depth Copy の shader に `Hidden/Universal Render Pipeline/CopyDepth` を入れる。）
-- 満たさないときの理由は `VirtualGeometryClusterSource.UnsupportedReason(camera)` に入る（Console には出ない）。
+- 満たさないときの理由は、地形なら `UnsupportedReason(camera)`（球・平面とも）、ビルド済みメッシュなら `VirtualGeometryRenderer.DiagnosticReason` に入る（Console には出ない）。
 
 ## 2. ビルド済みメッシュ（高ポリゴンのモデルを VG で描く）
 
@@ -55,7 +55,7 @@ VirtualizedGeometry.Editor.VirtualGeometryRendererSetup.EnsureFeature(universalR
 
 ## 3. 実行時に作る地形（平面・球）
 
-平面（`PlanarTerrainSource`）と球（`PlanetHeightTerrainSource`）は、どちらも **Cell の四分木を CPU で選ぶ**。平面は、選んだ Cell を **共有の単位格子（メッシュ版 VG の page）の instance** として描く（頂点は Cell ごとに作らず、描くときに Cell の大きさを掛ける。材質の uv は Cell ごとの [0,1] で、面全体の uv にはならない）。球は、頂点を CPU で作って共通の pool へ写す旧経路（メッシュ経路への移植は `Docs/Plans/VirtualGeometryTerrainMigration.md`）。Cell の原点は Logical で正確に求め、頂点は Cell の原点からの相対位置なので、一辺が 2^25 m の平面でも精度が保たれる。
+平面（`PlanarTerrainSource`）と球（`PlanetHeightTerrainSource`）は、どちらも **Cell の四分木を CPU で選ぶ**。平面は、選んだ Cell を **共有の単位格子（メッシュ版 VG の page）の instance** として描く（頂点は Cell ごとに作らず、描くときに Cell の大きさを掛ける。材質の uv は Cell ごとの [0,1] で、面全体の uv にはならない）。球は、頂点を CPU で作って Layer の頂点の pool へ写し、同じ単位格子の階層で Cell ごとの instance として描く（`Docs/Plans/VirtualGeometryTerrainMigration.md` の S2）。Cell の原点は Logical で正確に求め、頂点は Cell の原点からの相対位置なので、一辺が 2^25 m の平面でも精度が保たれる。
 
 ### 平面の組み立て（Scene の GameObject に 3 つ付ける）
 
@@ -68,17 +68,16 @@ VirtualizedGeometry.Editor.VirtualGeometryRendererSetup.EnsureFeature(universalR
 | 項目 | 意味 |
 |---|---|
 | Material | `.vgshader`（元の shader に VG の pass を足した shader）で作った材質。例 `RadialMoonGrid.vgshader` |
-| Pool Capacity / Maximum Draw Slots | pool の slot 数（Cell の数）と、カメラ 1 台あたりの描画 slot。WebGPU は約 900 slot まで |
+| Pool Capacity | 選ぶ Cell の数の上限の基（上限は pool × 0.2）。平面は Cell ごとの頂点を持たないので、slot はこの上限の計算にだけ使う |
+| Target Pixels | 1 quad を何画素にするかの目標（細分化の基準） |
+| Hysteresis / Maximum Level | 細分化の往復を防ぐ余裕 / 四分木の最大の深さ |
+| Skirt Quads / Horizon Culling | 継ぎ目を隠す skirt の深さ（quad 数）/ 地平線より向こうを落とす |
+| 範囲（extent） | 平面の一辺（m）。既定 2^25 m |
 
 **Cell の選択（`PlanetCellSelector`）の約束（2026-10-21）**
 - 選ぶ Cell の数の上限は pool × 0.2（`MaximumSelectedCells`。バランス補正で最大 1.25 倍）。主カメラと俯瞰など、**カメラごとに別に選ぶが pool は共有**する。pool は「カメラ数 × 上限 × 約 1.4 + 接地の領域の固定分」を目安にする（足りないと `StarvedRequests` が増え、`PlanetLayerSource` が警告を出す。以前は数えるだけで気づけなかった）。
 - 細分化は **画面の誤差の大きい Cell から順**（最良優先）。上限に達したら残りは粗いまま描く。粗さは誤差の小さい所へ寄る（深さ優先だった頃は、先に訪れた枝が上限を使い切り、後の枝が誤差によらず粗いまま残って、平らな粗い面が見えた）。接地の領域（`ContactRegions`）は誤差によらず先に確定し、上限の対象外。
 - **Radial で圧縮した空間を別のカメラ（俯瞰）が見る**ときは、`IPlanetPlacement` が描画空間の写像（`IPlanetDisplayMapping`。`OmniPlanetPlacement` が `RadialSettings.TryProject` で作る）を渡し、選択は写像後の距離・大きさで誤差を求め、そのカメラの実際の視錐台（側面 4 枚）で cull する（従来は全面を通し、実距離で誤差を求めていた）。俯瞰の Logical eye は、warp 中心からの差が描画空間の位置（Unity の m）そのままの点で、写像した位置ではない。写せない Cell は落とさず従来の方法に戻す。大きい Cell の cull の半径は、点ごとの圧縮の違いを見込んだ必ず囲める値（`cullRadius`）にする（小さく見積もると、面が欠ける）。
-| Generation Budget | 1 フレームに作る Cell の数（既定 64） |
-| Target Pixels | 1 quad を何画素にするかの目標（細分化の基準） |
-| Hysteresis / Maximum Level | 細分化の往復を防ぐ余裕 / 四分木の最大の深さ |
-| Skirt Quads / Horizon Culling | 継ぎ目を隠す skirt の深さ（quad 数）/ 地平線より向こうを落とす |
-| 範囲（extent） | 平面の一辺（m）。既定 2^25 m |
 
 コードで作る例（`PrecisionSceneKit` / `VirtualObjectLadderSceneBuilder` も同じ）:
 
@@ -128,7 +127,7 @@ VO は「物体単位の表現」を決める層。VG はその中の cluster LO
 
 | 目的 | コマンド |
 |---|---|
-| VG の EditMode テスト一式（187 件） | `run-virtual-geometry-tests` |
+| VG の EditMode テスト一式 | `run-virtual-geometry-tests` |
 | VO のテスト | `run-virtual-object-tests` |
 | 平面・月・VO の Play 検証 | `precision-check:plane` / `precision-check:moon` / `precision-check:vo`（結果は `TestResults/VirtualGeometry/PrecisionScenes/<名前>/result.txt`） |
 | Player の受入（Windows / WebGPU） | `Tools/Build-PrecisionPlayer.ps1 -Target windows|webgpu`（隔離クローンでビルド）→ `-precision-acceptance moon|plane|mesh` |

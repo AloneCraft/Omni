@@ -6,7 +6,7 @@ using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 
 namespace VirtualizedGeometry{
-    // ビルド済みmesh(VirtualGeometryRenderer)の階層選択と描画。同じ page を同じ camera から描く instance は、1 つの batch(VirtualGeometrySelectionBatch)にまとめて、
+    // VG の instance(ビルド済み mesh と地形の Cell)の階層選択と描画。同じ page を同じ camera から描く instance は、1 つの batch(VirtualGeometrySelectionBatch)にまとめて、
     // 階層選択を 1 回の dispatch(y または z が instance の slot)で行う。instance の数に比べて、dispatch と RenderGraph の記録の数が増えない。
     public sealed partial class VirtualGeometryRenderFeature{
         private sealed partial class DrawPass{

@@ -13,14 +13,14 @@ namespace VirtualizedGeometry{
     public interface IVirtualGeometryCompatibleRenderFeature{bool RequiresEarlyGeometry{get;}}
 
     /// <summary>
-    /// 実行時生成cluster(<see cref="VirtualGeometryClusterSource"/>)のGPU cullとvertex pulling間接描画を、URP RenderGraphへ接続する。
-    /// 2 つの段で描く。
-    /// 1. prepass の直後(AfterRenderingPrePasses): 供給元ごとに cluster を cull し(HZB は使わない)、VG の深度の pass(DepthNormals か DepthOnly)を、
-    ///    URP の prepass と同じ出力先(Depth Priming なら描画の深度、そうでなければカメラの深度 texture と法線 texture)へ描く。
-    ///    VG の面が SSAO・Decal(DBuffer)・Depth Priming の深度に入る。
-    /// 2. 不透明の後(AfterRenderingOpaques): 1 で cull した供給元はその結果を使い、それ以外(prepass が無い camera)は現 frame の深度から HZB を作って cull し、
-    ///    VG の forward pass を描く。
-    /// 1 meshのLOD(ビルド済みの階層・page・streaming)は持たない。仮想オブジェクトの1機能として入れ直す前提で、この Feature からは外してある。
+    /// VG の描画を URP の RenderGraph へ接続する。描くものは <see cref="IVirtualGeometryDrawable"/>(ビルド済みメッシュの <see cref="VirtualGeometryRenderer"/> と、
+    /// 地形の Cell のように供給元 <see cref="IVirtualGeometryDrawableProvider"/> が camera ごとに渡す instance)で、どれも同じ階層選択(GPU)と間接描画を通る。
+    /// 段は 3 つ。
+    /// 1. prepass の直後(AfterRenderingPrePasses): 供給元の instance を、VG の深度の pass(DepthNormals か DepthOnly)で URP の prepass と同じ出力先へ描く
+    ///    (VG の面が SSAO・Decal(DBuffer)・Depth Priming の深度に入る。遮蔽の判定と 2 パス目は無い)。
+    /// 2. 主光源の影: ビルド済みメッシュの cluster を cascade ごとに選び、ShadowCaster pass で影の texture へ描く。
+    /// 3. 不透明の後(AfterRenderingOpaques): 階層選択、2 パスの遮蔽(前 frame に見えた cluster を先に描き、その深度の HZB で残りを判定)、forward pass の描画。
+    /// 細分化の決め方は <see cref="RefineMode"/>。対応しない camera では描かず、理由を残す(Fail Closed)。
     /// </summary>
     public sealed partial class VirtualGeometryRenderFeature:ScriptableRendererFeature{
         [SerializeField] private Shader depthCopyShader;
