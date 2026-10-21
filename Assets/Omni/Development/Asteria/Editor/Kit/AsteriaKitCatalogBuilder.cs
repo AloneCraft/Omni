@@ -14,8 +14,11 @@ namespace Omni.Asteria.Editor{
         /// <summary>ビルドの間だけ存在する、ティアの採用結果。</summary>
         public const string TierCatalogPath=AsteriaKitImport.Folder+"/AsteriaKitCatalog.Tier.asset";
         private const string ShaderName="Omni/Asteria/AsteriaStructure";
-        /// <summary>材質のベースカラーの倍率（_AsteriaStructureColor）。トリムシートの金属は線形で約 0.007 と暗いので、昼に黒く潰れない明るさまで上げる。</summary>
-        public const float AlbedoGain=12f;
+        /// <summary>
+        /// 材質のベースカラーの倍率（_AsteriaStructureColor）。壁の帯（窓の壁 A・B と縦のフィン）の金属の拡散の平均（金属度で 1 − 0.65 倍した後、線形で約 0.0033）に掛けて、
+        /// 都市の基本の壁の反射率（0.52〜0.55 × 窓以外の面積の割合で平均約 0.47。世代の素材の明るさは外装の頂点の Tag で別に掛かる）に揃える。縁などの飽和はシェーダーの上限（AsteriaKitFacadeAlbedoCap）が抑える。
+        /// </summary>
+        public const float AlbedoGain=140f;
 
         [MenuItem("Omni/Asteria/Kit/Rebuild Catalog")]
         public static void RebuildMenu(){

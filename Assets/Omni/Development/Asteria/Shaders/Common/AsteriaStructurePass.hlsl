@@ -12,6 +12,9 @@
 #ifndef ASTERIA_STRUCTURE_PASS_INCLUDED
 #define ASTERIA_STRUCTURE_PASS_INCLUDED
 
+// キットの外装の反射率の上限（都市の壁の albedo 0.52〜0.55 と同じ尺度。AsteriaKitCatalogBuilder.AlbedoGain の倍率で明るくなる縁の飽和を抑える）。
+static const float AsteriaKitFacadeAlbedoCap = 0.9;
+
 CBUFFER_START(UnityPerMaterial)
     // x = 種類（0 トラスのリング、1 軌道都市、2 名所、3 移民船）、y = トラスの区切りの間隔(m)（移民船では 1 ならパレットの色見本、0 なら 8 m 周期のタイル）、z = 幅(m)、w = 灯りの強さ
     float4 _AsteriaStructure;
@@ -139,6 +142,8 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     float3 lightColor = float3(1.0, 0.8, 0.55);
     float specular = 0.0;
     float roughness = 0.5;
+    // キットの都市の外装（Kind 3、y = 1、頂点の Tag != 0）。リング・副塔（Tag = 0）は含めない。
+    bool kitFacade = _AsteriaStructure.x > 2.5 && _AsteriaStructure.y > 0.5 && _AsteriaStructure.y < 1.5 && input.part.y != 0.0;
     float3 l = normalize(_AsteriaSunDirection.xyz);
     float3 n = normalize(input.normalWS);
     // 機械の細部（UV0.y の Tag が 1 の部材）: 接線の向きに、鋲と目地の法線を揺らす（画像を使わない）。接線を持たないメッシュは揺らさない。
@@ -289,6 +294,12 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
             float awake = AsteriaAwakeActivity(0.0);
             lightColor *= awake;
             lights *= awake;
+        }
+        // キットの外装（Tag != 0）は都市の壁と同じ明るさに揃える: 世代の素材の明るさ（|Tag| / 0.7）を掛け、反射率の上限を設ける（トリムシートの縁などは基本の壁より明るくしない）。
+        // 照明は下の isSurface（地表の構造物と同じ）で求める。
+        if (kitFacade)
+        {
+            albedo = min(albedo, AsteriaKitFacadeAlbedoCap) * (abs(input.part.y) / 0.7);
         }
         // 噴射炎（y = 2）: 発光のグラデーション（V 方向。RGBA の A が強さ）だけを出す。拡散・反射は無し。昼側でも弱めない。
         if (_AsteriaStructure.y > 1.5)
@@ -481,7 +492,7 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     float lightsOn;
     AsteriaBlackHoleLighting bh = AsteriaBlackHoleLight(planet);
     float3 blackHole;
-    bool isSurface = _AsteriaStructure.x > 1.5 && _AsteriaStructure.x < 2.5;
+    bool isSurface = (_AsteriaStructure.x > 1.5 && _AsteriaStructure.x < 2.5) || kitFacade;
     if (isSurface)
     {
         float3 up = normalize(planet);
