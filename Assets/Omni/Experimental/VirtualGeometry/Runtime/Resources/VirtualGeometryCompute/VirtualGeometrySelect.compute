@@ -324,7 +324,7 @@ void RefineNode(uint slot,uint nodeIndex)
     // 独立な判定では、常駐 buffer の後半(PageCount 個の後ろ)の ready(入力の page が常駐し、消費者もすべて ready)を使う。streaming でない page は全部 1。
     bool inputsResident=_VGIndependentCut!=0 ? (_VGPageResidency[_VGPageCount+nodeIndex] != 0) : InputsResident(node);
     if(_VGStreaming!=0 && wantsRefinement && !inputsResident) { InterlockedAdd(_VGRequests[2],1); }
-    // 入力を出力する group の page の優先度は、それを必要とする group の screen error に揃える(CPU参照: VirtualGeometryLodSelector)。
+    // 入力を出力する group の page の優先度は、それを必要とする group の screen error に揃える(CPU参照: VirtualGeometryCpuReferenceSelector)。
     // 誤差は消費者>=生産者なので、現在の cut が依存する page は入力側の要求より低くならず、退避と再要求が振動しない。
     if(nodeIndex == range.RootNode && IsResident(node.PageId)) { TouchPage(node.PageId,screenError); }
     if(_VGStreaming!=0 && wantsRefinement && !NodeCulledByFrustum(node))

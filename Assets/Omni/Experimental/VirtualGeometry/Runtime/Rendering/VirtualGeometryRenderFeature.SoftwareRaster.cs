@@ -1,3 +1,6 @@
+// 計測専用の試作(R6・R7)。scripting define OMNI_VG_PROTOTYPES があるときだけ組み込む(製品の描画には使わない)。
+// compute は Development の Resources(VirtualGeometryPrototypes)にあり、配布物には入らない。結果と判断は Docs/Plans/VirtualGeometryRemainingWork.md。
+#if OMNI_VG_PROTOTYPES
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -6,7 +9,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace VirtualizedGeometry{
     // 試作(R7): 階層選択が詰めた可視 index の三角形のうち、画面上で小さいものを compute でソフトウェアラスタし、ハードウェアの描画と GPU 時間を比べる。
-    // 計測専用(VirtualGeometryDiagnostics.SoftwareRasterEnabled が true のときだけ、不透明の段の最後に出る)。画面には何も書かず、material も評価しない。
+    // 計測専用(VirtualGeometryMeasurement.SoftwareRasterEnabled が true のときだけ、不透明の段の最後に出る)。画面には何も書かず、material も評価しない。
     // 対象は圧縮した頂点を持つビルド済み mesh で、32 bit の atomic だけを使う(WebGPU にも置ける形。64 bit atomic は使わない)。
     public sealed partial class VirtualGeometryRenderFeature{
         private static class SoftwareRasterResources{
@@ -29,14 +32,14 @@ namespace VirtualizedGeometry{
 
             public static bool Ensure(int width,int height){
                 if(Compute==null){
-                    Compute=Resources.Load<ComputeShader>("VirtualGeometryCompute/VirtualGeometrySoftwareRaster");
+                    Compute=Resources.Load<ComputeShader>("VirtualGeometryPrototypes/VirtualGeometrySoftwareRaster");
                     if(Compute==null){return false;}
                     ClearKernel=Compute.FindKernel("Clear");DispatchKernel=Compute.FindKernel("ComputeDispatch");DepthKernel=Compute.FindKernel("RasterDepth");IdsKernel=Compute.FindKernel("RasterIds");ResolveKernel=Compute.FindKernel("Resolve");
                 }
                 int pixels=Mathf.Max(1,width*height);
-                if(VirtualGeometryDiagnostics.SoftwareRasterClusterMode!=0){
+                if(VirtualGeometryMeasurement.SoftwareRasterClusterMode!=0){
                     if(Compute64==null){
-                        Compute64=Resources.Load<ComputeShader>("VirtualGeometryCompute/VirtualGeometrySoftwareRaster64");
+                        Compute64=Resources.Load<ComputeShader>("VirtualGeometryPrototypes/VirtualGeometrySoftwareRaster64");
                         if(Compute64==null){return false;}
                         Clear64Kernel=Compute64.FindKernel("ClearVis");Raster64Kernel=Compute64.FindKernel("RasterClusters");
                     }
@@ -57,7 +60,7 @@ namespace VirtualizedGeometry{
             }
 
             [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-            private static void ResetStatics(){Compute64=null;Vis=null;Compute=null;Depth=null;Ids=null;Color=null;Statistics=null;Dispatch=null;PixelCount=0;}
+            private static void ResetStatics(){Vis?.Dispose();Depth?.Dispose();Ids?.Dispose();Color?.Dispose();Statistics?.Dispose();Dispatch?.Dispose();Compute64=null;Vis=null;Compute=null;Depth=null;Ids=null;Color=null;Statistics=null;Dispatch=null;PixelCount=0;}
         }
 
         private sealed partial class DrawPass{
@@ -68,15 +71,15 @@ namespace VirtualizedGeometry{
 
             // 不透明の描画の後に、階層選択を使うビルド済み mesh の項目 [0,batchCount) をソフトウェアラスタする。計測が無効・非対応のときは何も出さない。
             private void EmitSoftwareRaster(RenderGraph graph){
-                if(!VirtualGeometryDiagnostics.SoftwareRasterEnabled||this.prepassStage||this.shadowStage||this.batchCount==0){return;}
+                if(!VirtualGeometryMeasurement.SoftwareRasterEnabled||this.prepassStage||this.shadowStage||this.batchCount==0){return;}
                 int count=Mathf.Min(this.batchCount,SoftwareRasterResources.MaximumItems);
                 BatchPassData first=this.batchItems[0];
                 int width=Mathf.Max(1,Mathf.RoundToInt(first.ScreenSize.x)),height=Mathf.Max(1,Mathf.RoundToInt(first.ScreenSize.y));
                 if(!SoftwareRasterResources.Ensure(width,height)){return;}
                 using(IUnsafeRenderGraphBuilder builder=graph.AddUnsafePass<SoftwareRasterPassData>("Virtual Geometry Software Raster",out SoftwareRasterPassData data,VirtualGeometryDiagnostics.SoftwareRaster)){
                     data.Items=this.batchItems;data.Start=0;data.End=count;data.ScreenSize=first.ScreenSize;data.ReversedZ=first.ReversedZ;
-                    data.Resolve=VirtualGeometryDiagnostics.SoftwareRasterResolve;data.Capture=VirtualGeometryDiagnostics.SoftwareRasterCaptureRequested;VirtualGeometryDiagnostics.SoftwareRasterCaptureRequested=false;
-                    data.ClusterMode=VirtualGeometryDiagnostics.SoftwareRasterClusterMode;
+                    data.Resolve=VirtualGeometryMeasurement.SoftwareRasterResolve;data.Capture=VirtualGeometryMeasurement.SoftwareRasterCaptureRequested;VirtualGeometryMeasurement.SoftwareRasterCaptureRequested=false;
+                    data.ClusterMode=VirtualGeometryMeasurement.SoftwareRasterClusterMode;
                     for(int i=0;i<count;i++){
                         BatchPassData item=this.batchItems[i];
                         builder.UseBuffer(item.InstanceBuffer,AccessFlags.Read);builder.UseBuffer(item.VisibleIndices,AccessFlags.Read);builder.UseBuffer(item.Arguments,AccessFlags.Read);
@@ -105,7 +108,7 @@ namespace VirtualizedGeometry{
                 if(input.ClusterMode==1){
                     cmd.SetComputeVectorParam(shader,SoftwareRasterResources.ScreenSize,input.ScreenSize);
                     cmd.SetComputeIntParam(shader,SoftwareRasterResources.ReversedZ,input.ReversedZ);
-                    cmd.SetComputeIntParam(shader,SoftwareRasterResources.MaximumBox,VirtualGeometryDiagnostics.SoftwareRasterMaximumBox);
+                    cmd.SetComputeIntParam(shader,SoftwareRasterResources.MaximumBox,VirtualGeometryMeasurement.SoftwareRasterMaximumBox);
                     for(int i=input.Start;i<input.End;i++){
                         BatchPassData item=input.Items[i];
                         if(!item.Page.VerticesCompressed){continue;}
@@ -133,7 +136,7 @@ namespace VirtualizedGeometry{
                 cmd.RequestAsyncReadback(SoftwareRasterResources.Statistics,request=>{
                     if(request.hasError){return;}
                     var data=request.GetData<uint>();
-                    for(int i=0;i<4&&i<data.Length;i++){VirtualGeometryDiagnostics.SoftwareRasterStatistics[i]=data[i];}
+                    for(int i=0;i<4&&i<data.Length;i++){VirtualGeometryMeasurement.SoftwareRasterStatistics[i]=data[i];}
                 });
                 if(input.Capture){
                     cmd.RequestAsyncReadback(SoftwareRasterResources.Vis,request=>{
@@ -142,8 +145,8 @@ namespace VirtualizedGeometry{
                         // 64 bit の下位 32 bit が三角形番号(0 は空)。画像へ使う Ids の形に写す。
                         var copy=new uint[data.Length/2];int covered=0;
                         for(int i=0;i<copy.Length;i++){copy[i]=data[i*2];if(copy[i]!=0){covered++;}}
-                        VirtualGeometryDiagnostics.SoftwareRasterIds=copy;VirtualGeometryDiagnostics.SoftwareRasterCoveredPixels=covered;
-                        VirtualGeometryDiagnostics.SoftwareRasterWidth=width;VirtualGeometryDiagnostics.SoftwareRasterHeight=height;
+                        VirtualGeometryMeasurement.SoftwareRasterIds=copy;VirtualGeometryMeasurement.SoftwareRasterCoveredPixels=covered;
+                        VirtualGeometryMeasurement.SoftwareRasterWidth=width;VirtualGeometryMeasurement.SoftwareRasterHeight=height;
                     });
                 }
             }
@@ -195,14 +198,14 @@ namespace VirtualizedGeometry{
                 cmd.RequestAsyncReadback(SoftwareRasterResources.Statistics,request=>{
                     if(request.hasError){return;}
                     var data=request.GetData<uint>();
-                    for(int i=0;i<4&&i<data.Length;i++){VirtualGeometryDiagnostics.SoftwareRasterStatistics[i]=data[i];}
+                    for(int i=0;i<4&&i<data.Length;i++){VirtualGeometryMeasurement.SoftwareRasterStatistics[i]=data[i];}
                 });
                 if(input.Capture&&input.Resolve){
                     cmd.RequestAsyncReadback(SoftwareRasterResources.Color,request=>{
                         if(request.hasError){return;}
                         var data=request.GetData<uint>();
                         var copy=new uint[data.Length];data.CopyTo(copy);
-                        VirtualGeometryDiagnostics.SoftwareRasterColors=copy;
+                        VirtualGeometryMeasurement.SoftwareRasterColors=copy;
                     });
                 }
                 if(input.Capture){
@@ -211,8 +214,8 @@ namespace VirtualizedGeometry{
                         var data=request.GetData<uint>();
                         var copy=new uint[data.Length];data.CopyTo(copy);
                         int covered=0;for(int i=0;i<copy.Length;i++){if(copy[i]!=0){covered++;}}
-                        VirtualGeometryDiagnostics.SoftwareRasterIds=copy;VirtualGeometryDiagnostics.SoftwareRasterCoveredPixels=covered;
-                        VirtualGeometryDiagnostics.SoftwareRasterWidth=width;VirtualGeometryDiagnostics.SoftwareRasterHeight=height;
+                        VirtualGeometryMeasurement.SoftwareRasterIds=copy;VirtualGeometryMeasurement.SoftwareRasterCoveredPixels=covered;
+                        VirtualGeometryMeasurement.SoftwareRasterWidth=width;VirtualGeometryMeasurement.SoftwareRasterHeight=height;
                     });
                 }
             }
@@ -235,3 +238,4 @@ namespace VirtualizedGeometry{
         }
     }
 }
+#endif

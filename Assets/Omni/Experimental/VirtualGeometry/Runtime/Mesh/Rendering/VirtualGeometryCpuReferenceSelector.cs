@@ -51,8 +51,12 @@ namespace VirtualizedGeometry{
         }
     }
 
-    /// <summary>GPU選択と同じ誤差式・置換規則・streaming feedback規則を持つCPU参照実装。</summary>
-    public static class VirtualGeometryLodSelector{
+    /// <summary>
+    /// GPU の階層選択(<c>VirtualGeometrySelect.compute</c>)と同じ誤差式・細分化の規則・streaming の feedback の規則を持つ CPU の参照実装。
+    /// 製品の描画では使わない。GPU の選択と同じ cut になること、cut に穴も重なりも無いことを、テストがこの実装で確かめる。
+    /// 細分化の方式(<see cref="VirtualGeometryRefineMode"/>)は GPU と同じ 3 つを持つ。
+    /// </summary>
+    public static class VirtualGeometryCpuReferenceSelector{
         public static float CalculateScreenError(VirtualGeometryHierarchyNode node,VirtualGeometryLodSelectionContext context){
             if(!float.IsFinite(node.GeometricError)||node.GeometricError<0||!float.IsFinite(node.BoundsRadius)||node.BoundsRadius<0){
                 throw new InvalidDataException("Hierarchy node has an invalid error or radius.");
@@ -68,15 +72,16 @@ namespace VirtualizedGeometry{
         }
 
         /// <summary>
-        /// groupのDAGから、画面に描くclusterの集合(cut)を決める。GPUの階層選択(SelectionPass: RefineGroups と SelectClusters)と同じ規則。
-        /// groupを粗い段から細かい段へ順に見て、「このgroupの出力を使わず、入力(1段細かい表現)へ細分化するか」(refine)を決める。
-        /// refine(g) = 到達している ∧ 誤差が閾値を超える ∧ 入力を出力するgroupのpageがすべて常駐している。
+        /// groupのDAGから、画面に描くclusterの集合(cut)を決める。GPUの階層選択(RefineGroups と SelectClusters)と同じ規則。
+        /// 「このgroupの出力を使わず、入力(1段細かい表現)へ細分化するか」(refine)を group ごとに決め、cluster は「消費者がrefineしている ∧ 生産者がrefineしていない」ときに描く。
+        /// <see cref="VirtualGeometryRefineMode.Chained"/>: groupを粗い段から細かい段へ順に見て、refine(g) = 到達している ∧ 誤差が閾値を超える ∧ 入力を出力するgroupのpageがすべて常駐している。
         /// 到達している = gの出力clusterを入力に取るgroup(消費者)がすべてrefineしている(最粗のgroupは常に到達している)。
-        /// clusterは「消費者がrefineしている ∧ 生産者がrefineしていない」ときに描く。
-        /// 閾値のヒステリシスと常駐を入れても、消費者の閉包を取るので、穴も重なりも出ない。
+        /// <see cref="VirtualGeometryRefineMode.Independent"/> と <see cref="VirtualGeometryRefineMode.IndependentWithHysteresis"/>: refine(g) = 誤差が閾値を超える ∧ ready(g)。
+        /// ready(g) = 入力を出力するgroupのpageがすべて常駐 ∧ 消費者がすべて ready(GPU では CPU が常駐から求めて常駐 buffer の後半に載せる値)。
+        /// 誤差が単調(親は子の 1.25 倍以上)なら、どの方式でも閉包が成り立ち、穴も重なりも出ない。Independent はヒステリシスを使わない。
         /// </summary>
         public static VirtualGeometryLodSelectionResult Select(VirtualGeometryPage page,VirtualGeometryLodSelectionContext context,
-            Func<uint,bool> isPageResident,ISet<int> previouslyRefined){
+            Func<uint,bool> isPageResident,ISet<int> previouslyRefined,VirtualGeometryRefineMode mode=VirtualGeometryRefineMode.Chained){
             if(page==null){throw new ArgumentNullException(nameof(page));}
             if(isPageResident==null){throw new ArgumentNullException(nameof(isPageResident));}
             if(page.Nodes.Length==0||page.RootNodeIndices.Length!=page.MaterialCount){throw new InvalidDataException("Page has no valid hierarchy roots.");}
@@ -92,10 +97,12 @@ namespace VirtualizedGeometry{
             foreach(uint root in page.RootNodeIndices){if(root!=uint.MaxValue){isRoot[root]=true;}}
             var refine=new bool[nodeCount];
             var feedback=new List<VirtualGeometryPageFeedback>();
+            bool independent=mode!=VirtualGeometryRefineMode.Chained;
+            bool[] ready=independent?GroupReady(page,order,isPageResident):null;
             foreach(int index in order){
                 VirtualGeometryHierarchyNode node=page.Nodes[index];
                 bool reached=true;
-                for(uint i=0;i<node.ClusterCount&&reached;i++){
+                for(uint i=0;i<node.ClusterCount&&reached&&!independent;i++){
                     int consumer=page.Clusters[node.FirstCluster+i].Parent;
                     if(consumer>=0&&!refine[consumer]){reached=false;}
                 }
@@ -103,8 +110,9 @@ namespace VirtualizedGeometry{
                 for(uint i=0;i<node.ChildCount&&inputsResident;i++){
                     inputsResident=isPageResident(page.Nodes[page.GroupLinks[node.FirstChild+i]].PageId);
                 }
+                if(independent){inputsResident=ready[index];}
                 bool wasRefined=previouslyRefined!=null&&previouslyRefined.Contains(index);
-                float threshold=context.TargetErrorPixels*(wasRefined?1f-context.Hysteresis:1f+context.Hysteresis);
+                float threshold=mode==VirtualGeometryRefineMode.Independent?context.TargetErrorPixels:context.TargetErrorPixels*(wasRefined?1f-context.Hysteresis:1f+context.Hysteresis);
                 float screenError=CalculateScreenError(node,context);
                 bool wantsRefinement=node.ChildCount>0&&screenError>threshold;
                 if(reached){
@@ -134,6 +142,29 @@ namespace VirtualizedGeometry{
                 selectedClusters.Add(clusterIndex);
             }
             return new VirtualGeometryLodSelectionResult(new List<int>(selectedNodes),selectedClusters,refinedNodes,feedback);
+        }
+
+        // ready(g) = (g の入力を出力する group の page がすべて常駐) ∧ (g の出力を入力に取る group がすべて ready)。消費者は必ず上の段にあるので、段の降順に 1 回で求まる。
+        // GPU 側では VirtualGeometryGpuPage.RefreshGroupReady が同じ値を求め、常駐 buffer の後半に載せる。
+        private static bool[] GroupReady(VirtualGeometryPage page,int[] levelDescending,Func<uint,bool> isPageResident){
+            int count=page.Nodes.Length;
+            var consumers=new List<int>[count];
+            for(int c=0;c<count;c++){
+                VirtualGeometryHierarchyNode node=page.Nodes[c];
+                for(uint k=0;k<node.ChildCount;k++){
+                    int producer=checked((int)page.GroupLinks[node.FirstChild+k]);
+                    (consumers[producer]??=new List<int>()).Add(c);
+                }
+            }
+            var ready=new bool[count];
+            foreach(int g in levelDescending){
+                VirtualGeometryHierarchyNode node=page.Nodes[g];
+                bool ok=node.ChildCount>0;
+                for(uint k=0;k<node.ChildCount&&ok;k++){ok=isPageResident(page.Nodes[page.GroupLinks[node.FirstChild+k]].PageId);}
+                if(ok&&consumers[g]!=null){foreach(int c in consumers[g]){if(!ready[c]){ok=false;break;}}}
+                ready[g]=ok;
+            }
+            return ready;
         }
 
         private static float MaximumScale(Matrix4x4 matrix){

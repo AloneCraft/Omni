@@ -24,6 +24,11 @@ namespace VirtualizedGeometry{
     /// </summary>
     public sealed partial class VirtualGeometryRenderFeature:ScriptableRendererFeature{
         [SerializeField] private Shader depthCopyShader;
+        [SerializeField,Tooltip("cluster の DAG の細分化の決め方。既定は group ごとの独立な判定とヒステリシス。")]
+        private VirtualGeometryRefineMode refineMode=VirtualGeometryRefineMode.IndependentWithHysteresis;
+
+        /// <summary>cluster の DAG の細分化の決め方。変換器の版が古い asset は、この設定によらず <see cref="VirtualGeometryRefineMode.Chained"/>。</summary>
+        public VirtualGeometryRefineMode RefineMode{get=>this.refineMode;set=>this.refineMode=value;}
         private CopyDepthPass depthCopy;
         // ビルド済みmeshの階層選択(VirtualGeometryRenderer)用。Resourcesから読む。
         private ComputeShader selectionShader;
@@ -99,6 +104,10 @@ namespace VirtualizedGeometry{
             Camera camera=renderingData.cameraData.camera;
             if(anyProvider&&this.prepass!=null){this.prepass.Setup(camera,renderer);renderer.EnqueuePass(this.prepass);}
             if(this.shadowPass!=null&&VirtualGeometryRenderRegistry.Renderers.Count>0){this.shadowPass.Setup(camera,renderer);renderer.EnqueuePass(this.shadowPass);}
+            VirtualGeometryRefineMode refine=VirtualGeometryMeasurement.RefineModeOverride??this.refineMode;
+            if(this.prepass!=null){this.prepass.RefineMode=refine;}
+            if(this.shadowPass!=null){this.shadowPass.RefineMode=refine;}
+            this.pass.RefineMode=refine;
             this.pass.Setup(camera,renderer);renderer.EnqueuePass(this.pass);
         }
 
@@ -124,6 +133,8 @@ namespace VirtualizedGeometry{
         }
 
         private sealed partial class DrawPass:ScriptableRenderPass{
+            /// <summary>この pass の選択が使う細分化の方式(Feature が毎 frame 渡す)。</summary>
+            public VirtualGeometryRefineMode RefineMode=VirtualGeometryRefineMode.IndependentWithHysteresis;
             private static readonly int VerticesId=Shader.PropertyToID("_VGVertices");
             private static readonly int VerticesPackedId=Shader.PropertyToID("_VGVerticesPacked");
             private static readonly int VertexFormatId=Shader.PropertyToID("_VGVertexFormat");
@@ -393,7 +404,7 @@ namespace VirtualizedGeometry{
                 };
                 TextureHandle hzb=graph.CreateTexture(descriptor);
                 using(IComputeRenderGraphBuilder builder=graph.AddComputePass<HzbPassData>("Virtual Geometry Current HZB",out HzbPassData data,sampler)){
-                    data.Shader=shader;data.CopyKernel=VirtualGeometryClusterShaders.CopyDepthKernel;data.DownsampleKernel=VirtualGeometryClusterShaders.DownsampleKernel;data.BuildMipsKernel=VirtualGeometryClusterShaders.BuildMipsKernel;data.Legacy=VirtualGeometryDiagnostics.HzbLegacy;
+                    data.Shader=shader;data.CopyKernel=VirtualGeometryClusterShaders.CopyDepthKernel;data.DownsampleKernel=VirtualGeometryClusterShaders.DownsampleKernel;data.BuildMipsKernel=VirtualGeometryClusterShaders.BuildMipsKernel;data.Legacy=VirtualGeometryMeasurement.HzbLegacy;
                     data.Depth=resources.activeDepthTexture;data.Hzb=hzb;data.ScreenSize=screenSize;data.HzbSize=hzbSize;
                     data.ReversedZ=SystemInfo.usesReversedZBuffer?1:0;
                     builder.UseTexture(data.Depth,AccessFlags.Read);builder.UseTexture(hzb,AccessFlags.ReadWrite);
@@ -523,7 +534,9 @@ namespace VirtualizedGeometry{
                     this.EmitDrawPasses(graph,resources,this.deferredDrawItems,this.deferredDrawCount,depthTarget,normalsTarget,normals,"Virtual Geometry Draw (visible after HZB)",VirtualGeometryDiagnostics.DrawDeferred);
                     drewVirtual=true;
                 }
+#if OMNI_VG_PROTOTYPES
                 this.EmitSoftwareRaster(graph);
+#endif
                 for(int start=0;start<this.feedbackCount;start+=PassBatchSize){
                     int end=Mathf.Min(this.feedbackCount,start+PassBatchSize);
                     using(IUnsafeRenderGraphBuilder builder=graph.AddUnsafePass<FeedbackBatch>("Virtual Geometry Async Page Requests",out FeedbackBatch batch)){

@@ -62,7 +62,7 @@
 
 ## 不変条件（どの案でも守る）
 
-- cut に穴も重なりもない（CPU 参照 `VirtualGeometryLodSelector` と GPU の cut を、閾値付近を除いて集合で比べる）。
+- cut に穴も重なりもない（CPU 参照 `VirtualGeometryCpuReferenceSelector` と GPU の cut を、閾値付近を除いて集合で比べる）。
 - 描いた三角形と可視 cluster が、現行と一致する（A と B の試作時）。
 - 親の page が子より先に常駐する。足りないときは親を描く（Fail Closed）。
 - 計測は新旧を同じ session で交互に 3 回以上（同じ設定でも GPU の動作状態で最大 2 倍動く）。

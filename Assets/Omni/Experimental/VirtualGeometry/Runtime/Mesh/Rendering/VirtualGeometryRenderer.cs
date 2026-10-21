@@ -227,7 +227,7 @@ namespace VirtualizedGeometry{
             if(Application.platform==RuntimePlatform.WebGLPlayer){this.BeginWebLoad();return;}
             try{
                 this.resourceLease=VirtualGeometryGpuResourceCache.Acquire(this.meshAsset,this.streamingMode,this.streamingSettings);
-                this.gpuPage=this.resourceLease.Value;this.gpuPage.AssetBuilderVersion=this.meshAsset.BuilderVersion;this.lastError=null;
+                this.gpuPage=this.resourceLease.Value;this.gpuPage.SupportsIndependentRefinement=this.meshAsset.BuilderVersion>=VirtualGeometryMeshAsset.IndependentCutBuilderVersion;this.lastError=null;
             }catch(Exception error){
                 this.lastError=error.Message;
                 // 読込拒否はInspector/VG Statsへ表示し、生成済みProxyへ退避する。
@@ -247,7 +247,7 @@ namespace VirtualizedGeometry{
             try{
                 VirtualGeometryWebArchive archive=task.Result;VirtualGeometryStreamingSettings settings=this.streamingSettings;
                 this.resourceLease=VirtualGeometryGpuResourceCache.Acquire(this.meshAsset,this.streamingMode,settings,()=>VirtualGeometryGpuPage.LoadStreaming(archive,settings));
-                this.gpuPage=this.resourceLease.Value;this.gpuPage.AssetBuilderVersion=this.meshAsset.BuilderVersion;this.lastError=null;
+                this.gpuPage=this.resourceLease.Value;this.gpuPage.SupportsIndependentRefinement=this.meshAsset.BuilderVersion>=VirtualGeometryMeshAsset.IndependentCutBuilderVersion;this.lastError=null;
             }catch(Exception error){this.lastError=error.Message;}
         }
 

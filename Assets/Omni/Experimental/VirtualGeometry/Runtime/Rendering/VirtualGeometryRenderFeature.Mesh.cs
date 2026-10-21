@@ -46,7 +46,7 @@ namespace VirtualizedGeometry{
                 public TextureHandle Hzb;
                 public Vector4 ScreenSize,HzbSize;
                 public int Streaming,RequestCapacity,ReversedZ,Orthographic;
-                public bool CanUseIndependentCut;
+                public VirtualGeometryRefineMode RefineMode;
                 public float TextureYSign,ProjectionScale;
                 public int MaterialCount,NodeCount,PageCount,ClusterCount,RowCount,VisibleCapacity;
                 public int[] LevelStarts;public int MaximumLevel;public int TopMinimumLevel;public BufferHandle LevelStartBuffer;
@@ -62,7 +62,7 @@ namespace VirtualizedGeometry{
                     this.SourceIndices=other.SourceIndices;this.Clusters=other.Clusters;this.Nodes=other.Nodes;this.MaterialRanges=other.MaterialRanges;this.PageResidency=other.PageResidency;
                     this.VisibleIndices=other.VisibleIndices;this.RefinementState=other.RefinementState;this.SelectionFlags=other.SelectionFlags;this.Arguments=other.Arguments;this.RowState=other.RowState;this.Totals=other.Totals;
                     this.Hzb=other.Hzb;this.ScreenSize=other.ScreenSize;this.HzbSize=other.HzbSize;
-                    this.Streaming=other.Streaming;this.CanUseIndependentCut=other.CanUseIndependentCut;this.RequestCapacity=other.RequestCapacity;this.ReversedZ=other.ReversedZ;this.Orthographic=other.Orthographic;
+                    this.Streaming=other.Streaming;this.RefineMode=other.RefineMode;this.RequestCapacity=other.RequestCapacity;this.ReversedZ=other.ReversedZ;this.Orthographic=other.Orthographic;
                     this.TextureYSign=other.TextureYSign;this.ProjectionScale=other.ProjectionScale;
                     this.MaterialCount=other.MaterialCount;this.NodeCount=other.NodeCount;this.PageCount=other.PageCount;this.ClusterCount=other.ClusterCount;this.RowCount=other.RowCount;this.VisibleCapacity=other.VisibleCapacity;
                     this.LevelStarts=other.LevelStarts;this.MaximumLevel=other.MaximumLevel;this.TopMinimumLevel=other.TopMinimumLevel;this.LevelStartBuffer=other.LevelStartBuffer;this.RefineTopKernel=other.RefineTopKernel;
@@ -148,8 +148,8 @@ namespace VirtualizedGeometry{
                 cmd.SetComputeBufferParam(shader,refine,PageTableId,input.PageTable);
                 cmd.SetComputeBufferParam(shader,refine,LevelNodesId,input.LevelNodes);
                 // 既定は独立な判定(group ごと、ヒステリシスあり)。整合しない page(変換器の版が古い、streaming で page が揃っていない)は、従来の段ごとの判定。
-                bool independent=VirtualGeometryDiagnostics.IndependentCut&&input.CanUseIndependentCut;
-                cmd.SetComputeIntParam(shader,IndependentCutId,independent?(VirtualGeometryDiagnostics.IndependentHysteresis?2:1):0);
+                bool independent=input.RefineMode!=VirtualGeometryRefineMode.Chained;
+                cmd.SetComputeIntParam(shader,IndependentCutId,(int)input.RefineMode);
                 // 最粗の側の段(group が少ない)は、1 つの thread group が続けて処理する。
                 int lastLevel=input.MaximumLevel;
                 if(independent){
@@ -158,11 +158,11 @@ namespace VirtualizedGeometry{
                     if(allCount>0){
                         cmd.SetComputeIntParam(shader,LevelStartId,allStart);
                         cmd.SetComputeIntParam(shader,LevelCountId,allCount);
-                        int refineRepeat=VirtualGeometryDiagnostics.RepeatKernel==1?VirtualGeometryDiagnostics.RepeatCount:1;
+                        int refineRepeat=VirtualGeometryMeasurement.RepeatKernel==1?VirtualGeometryMeasurement.RepeatCount:1;
                         for(int r=0;r<refineRepeat;r++){cmd.DispatchCompute(shader,refine,(allCount+63)/64,input.Capacity,1);}
                     }
                     lastLevel=0;
-                }else if(input.TopMinimumLevel<=input.MaximumLevel&&!VirtualGeometryDiagnostics.DisableTopLevelRefine){
+                }else if(input.TopMinimumLevel<=input.MaximumLevel&&!VirtualGeometryMeasurement.DisableTopLevelRefine){
                     int top=input.RefineTopKernel;
                     cmd.SetComputeBufferParam(shader,top,InstancesId,input.InstanceBuffer);
                     cmd.SetComputeBufferParam(shader,top,NodesId,input.Nodes);
@@ -223,7 +223,7 @@ namespace VirtualizedGeometry{
                 cmd.SetComputeBufferParam(shader,scan,ArgumentsId,input.Arguments);
                 cmd.SetComputeBufferParam(shader,scan,RowStateId,input.RowState);
                 cmd.SetComputeBufferParam(shader,scan,TotalsId,input.Totals);
-                int scanRepeat=VirtualGeometryDiagnostics.RepeatKernel==3?VirtualGeometryDiagnostics.RepeatCount:1;
+                int scanRepeat=VirtualGeometryMeasurement.RepeatKernel==3?VirtualGeometryMeasurement.RepeatCount:1;
                 for(int r=0;r<scanRepeat;r++){cmd.DispatchCompute(shader,scan,1,1,1);}
                 // cluster ごとに領域の中の位置を割り当てる。
                 int assign=input.AssignKernel;
@@ -243,7 +243,7 @@ namespace VirtualizedGeometry{
                 cmd.SetComputeBufferParam(shader,finalize,CopyArgsId,input.CopyArgs);
                 cmd.DispatchCompute(shader,finalize,Mathf.Max(1,(input.RowCount+63)/64),1,1);
                 // 割り当てた位置へ、可視 index を cluster ごとに並列にコピーする。
-                bool compact=!VirtualGeometryDiagnostics.CopyAllClusters;
+                bool compact=!VirtualGeometryMeasurement.CopyAllClusters;
                 int copy=compact?input.CopyListKernel:input.CopyKernel;
                 cmd.SetComputeBufferParam(shader,copy,InstancesId,input.InstanceBuffer);
                 cmd.SetComputeBufferParam(shader,copy,ClusterOutputId,clusterOutput);
@@ -257,7 +257,7 @@ namespace VirtualizedGeometry{
                     cmd.SetComputeBufferParam(shader,copy,VisibleListId,input.VisibleList);
                     cmd.SetComputeBufferParam(shader,copy,TotalsId,input.Totals);
                     cmd.SetComputeIntParam(shader,ListCapacityId,input.VisibleListCapacity);
-                    int copyRepeat=VirtualGeometryDiagnostics.RepeatKernel==2?VirtualGeometryDiagnostics.RepeatCount:1;
+                    int copyRepeat=VirtualGeometryMeasurement.RepeatKernel==2?VirtualGeometryMeasurement.RepeatCount:1;
                     for(int r=0;r<copyRepeat;r++){cmd.DispatchCompute(shader,copy,(GraphicsBuffer)input.CopyArgs,(uint)(phase*16));}
                     return;
                 }
@@ -307,7 +307,7 @@ namespace VirtualizedGeometry{
                 data.ScanKernel=this.scanKernel;data.AssignKernel=this.assignKernel;data.FinalizeKernel=this.finalizeKernel;data.CopyKernel=this.copyKernel;data.CopyListKernel=this.copyListKernel;data.DeferredKernel=this.deferredKernel;
                 data.VisibleList=graph.ImportBuffer(batch.VisibleListBuffer);data.CopyArgs=graph.ImportBuffer(batch.CopyArgsBuffer);data.VisibleListCapacity=batch.VisibleListCapacity;
                 data.Streaming=page.IsStreaming?1:0;
-                data.CanUseIndependentCut=page.CanUseIndependentCut;
+                data.RefineMode=page.SupportsIndependentRefinement?this.RefineMode:VirtualGeometryRefineMode.Chained;
                 data.MaterialCount=page.MaterialCount;data.NodeCount=page.NodeCount;data.PageCount=page.PageCount;data.ClusterCount=batch.ClusterCount;
                 data.RowCount=batch.RowCount;data.VisibleCapacity=batch.VisibleCapacity;
                 data.AnyOcclusion=false;

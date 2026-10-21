@@ -24,12 +24,6 @@ namespace VirtualizedGeometry{
         public static string LastShadowSkipReason="";
         /// <summary>影の描画 pass(raster)が実行された回数と、描いた draw の数(診断)。</summary>
         public static int ShadowBatchesExecuted,ShadowDrawsExecuted;
-        /// <summary>計測用: 最粗の段をまとめて処理する kernel を使わず、段ごとの dispatch にする(前後の比較)。</summary>
-        public static bool DisableTopLevelRefine;
-        /// <summary>試作: group ごとに独立に細分化を判定する(Nanite と同じ方式。ヒステリシスなし、段ごとの dispatch なし)。streaming の整合は未対応なので、全 page 常駐のときだけ使う。</summary>
-        public static bool IndependentCut=true;
-        /// <summary>試作: 独立な判定にもヒステリシス(group 自身の前フレームの状態で閾値を ±10%)を使う。変換器が親の誤差を子の 1.25 倍以上にした asset だけで整合する。</summary>
-        public static bool IndependentHysteresis=true;
         public static bool Enabled{get=>enabled;set{enabled=value;if(hzb!=null){hzb.enableRecording=value;}if(select!=null){select.enableRecording=value;}if(selectReset!=null){selectReset.enableRecording=value;}if(draw!=null){draw.enableRecording=value;}if(hzbDeferred!=null){hzbDeferred.enableRecording=value;}if(selectDeferred!=null){selectDeferred.enableRecording=value;}if(drawDeferred!=null){drawDeferred.enableRecording=value;}if(softwareRaster!=null){softwareRaster.enableRecording=value;}}}
         /// <summary>HZB生成・cull・描画のpassごとのGPU時間(ms)。未取得はNaN。passが複数ある描画では直近の値。</summary>
         public static double HzbGpuMilliseconds=>PassGpu(hzb);
@@ -40,28 +34,8 @@ namespace VirtualizedGeometry{
         public static double HzbDeferredGpuMilliseconds=>PassGpu(hzbDeferred);
         public static double SelectDeferredGpuMilliseconds=>PassGpu(selectDeferred);
         public static double DrawDeferredGpuMilliseconds=>PassGpu(drawDeferred);
-        // 試作(R7): 可視 index の小さい三角形を compute でソフトウェアラスタする pass。計測専用で、描画には使わない(既定は無効)。
-        /// <summary>true なら、HZB を従来の 1 段ずつの縮小で作る(4 段まとめる新方式との比較用。既定は false)。</summary>
-        public static bool HzbLegacy;
-        /// <summary>true なら、可視 index のコピーを従来の「全 cluster ぶんの group を起動する」方式で行う(一覧 + indirect dispatch の新方式との比較用。既定は false)。</summary>
-        public static bool CopyAllClusters;
-        /// <summary>計測専用: 冪等な kernel を RepeatCount 回続けて dispatch し、増えた時間からその kernel の時間を求める(1 = RefineGroups、2 = CopyIndices、3 = ScanRows と FinalizeRows)。出力の cluster は変わらない。</summary>
-        public static int RepeatKernel,RepeatCount=1;
-        public static bool SoftwareRasterEnabled;
-        /// <summary>計測専用(R7、Nanite 方式): 1 = cluster 単位の group + 64 bit atomic のソフトウェアラスタ、2 = 画素の消去だけ(消去の時間を引くため)。0 なら従来の試作(1 三角形 1 thread、32 bit の 2 pass)。</summary>
-        public static int SoftwareRasterClusterMode;
-        /// <summary>計測専用: ソフトウェアラスタが受け持つ三角形の画面上の大きさの上限(画素。bbox の縦横)。これより大きい三角形は飛ばす(本来はハードウェアで描く)。</summary>
-        public static int SoftwareRasterMaximumBox=32;
-        /// <summary>true なら、ラスタの後に visibility buffer の resolve(三角形番号から重心座標と法線で陰影を付ける。1 項目・1 instance だけ)も出す(R6 の計測)。</summary>
-        public static bool SoftwareRasterResolve;
-        public static uint[] SoftwareRasterColors;
-        public static double SoftwareRasterGpuMilliseconds=>PassGpu(softwareRaster);
-        /// <summary>直近の読み戻し: [0] ラスタした三角形(深度と番号の 2 pass の合計)、[1] 大きすぎて飛ばした三角形、[2] 番号を書いた画素の延べ数。</summary>
-        public static readonly uint[] SoftwareRasterStatistics=new uint[4];
-        /// <summary>true にすると、次の frame で番号 buffer を読み戻し、覆った画素の数を SoftwareRasterCoveredPixels に入れる。</summary>
-        public static bool SoftwareRasterCaptureRequested;
-        public static int SoftwareRasterCoveredPixels,SoftwareRasterWidth,SoftwareRasterHeight;
-        public static uint[] SoftwareRasterIds;
+        // 計測の切替(旧い方式との比較、kernel の時間の切り分け、ソフトウェアラスタの試作)は VirtualGeometryMeasurement にある(公開しない)。
+        internal static double SoftwareRasterGpuMilliseconds=>PassGpu(softwareRaster);
         private static double PassGpu(ProfilingSampler sampler){
             if(!enabled||sampler==null||sampler.gpuElapsedTime<=0){return double.NaN;}
             return sampler.gpuElapsedTime;

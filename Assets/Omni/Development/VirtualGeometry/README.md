@@ -119,7 +119,7 @@ batchmode の確認は、Editor が落ち着く(20 秒、コンパイルも impo
 ### R2/R3: cluster DAG と段ごとの並列選択（2026-10-20）
 
 - 階層を木から **cluster の DAG**（Nanite と同じ方式）へ作り替えた。group は隣り合う cluster（頂点を共有する数が多い順に 8 個まで。cluster は 128 三角形）を段ごとに束ね直すので、前の段の外周は次の段で group の内側になって簡略化できる。1 つの group の出力 cluster は、次の段の別々の group へ入る。
-- GPU: `RefineGroups` が段ごと（最粗から細かい段へ）に dispatch して、各 group の「出力を使わず入力へ細分化するか」を決める（誤差が閾値を超える ∧ 入力を出力する group の page がすべて常駐 ∧ 消費者がすべて細分化済み）。`SelectClusters` は、消費者が細分化していて生産者が細分化していない cluster を描く。CPU 参照（`VirtualGeometryLodSelector`）は同じ規則で、閉包・重なりなし・穴なしを、カメラと常駐の組み合わせごとに試験している。
+- GPU: `RefineGroups` が段ごと（最粗から細かい段へ）に dispatch して、各 group の「出力を使わず入力へ細分化するか」を決める（誤差が閾値を超える ∧ 入力を出力する group の page がすべて常駐 ∧ 消費者がすべて細分化済み）。`SelectClusters` は、消費者が細分化していて生産者が細分化していない cluster を描く。CPU 参照（`VirtualGeometryCpuReferenceSelector`）は同じ規則で、閉包・重なりなし・穴なしを、カメラと常駐の組み合わせごとに試験している。
 - 段ごとの三角形数（300 万、滑らかな形、群 8×cluster 128）: 299万 → 150万 → 76万 → 39万 → 20万 → 11万 → 5.9万 → 3.4万 → 2万 … 23 段。群が 4×cluster 64 だと、削減が段ごとに 0.5 → 0.9 へ鈍り、56 段まで深くなった（段ごとの dispatch が選択の時間を占める）。
 - 300 万（滑らか）、streaming の予算を大きくしたとき、中央値: 基準の GPU 2.3〜3.2 ms に対し、VG は far 1.3、mid 0.64、near 0.93 ms。描く三角形は far 16.4 万、mid 10.7 万、near 7.3 万。選択 pass は 0.5〜1.0 ms。
 - streaming の管理（`VirtualGeometryStreamingController`）は、状態ごとの件数と作業のある page の集合を保つ形にした。以前は毎フレーム全 page を何度も走査していた（300 万・64 MiB の予算で Tick 36 ms → 4〜5 ms、予算が足りて落ち着いたあと 0.005 ms）。
