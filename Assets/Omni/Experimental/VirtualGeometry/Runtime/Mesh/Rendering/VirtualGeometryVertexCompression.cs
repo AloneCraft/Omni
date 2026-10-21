@@ -24,7 +24,7 @@ namespace VirtualizedGeometry{
 
     internal static class VirtualGeometryVertexCompression{
         private const int PositionBits=21;
-        private const uint PositionMask=(1u<<PositionBits)-1u;
+        public const uint PositionMask=(1u<<PositionBits)-1u;
         private const float PositionMaximum=(float)PositionMask;
         /// <summary>UV を 16 bit ずつに詰めてよい範囲の幅の上限。幅 2 で刻みは 3e-5(8192 の texture で 0.25 texel 未満)。</summary>
         public const float MaximumPackedUvExtent=2f;
@@ -34,7 +34,9 @@ namespace VirtualizedGeometry{
         public static int VertexWords(bool uvPacked)=>uvPacked?4:5;
         public static int VertexBytes(bool uvPacked)=>VertexWords(uvPacked)*4;
         /// <summary>UV の範囲の幅から、詰めた形にしてよいか。幅が 0(範囲を持たない)・非有限・広すぎるなら false。</summary>
-        public static bool CanPackUv(float uvExtent)=>uvExtent>0f&&uvExtent<=MaximumPackedUvExtent&&!VirtualGeometryDiagnostics.ForceFloatUv;
+        /// <summary>UV の範囲の幅が、16 bit の格子で持ってよい大きさか(archive の UV の持ち方。検証用の固定 <see cref="VirtualGeometryDiagnostics.ForceFloatUv"/> の影響を受けない)。</summary>
+        public static bool IsPackableExtent(float uvExtent)=>uvExtent>0f&&uvExtent<=MaximumPackedUvExtent;
+        public static bool CanPackUv(float uvExtent)=>IsPackableExtent(uvExtent)&&!VirtualGeometryDiagnostics.ForceFloatUv;
 
         /// <summary>全頂点の UV を含む正方形の範囲(最小と幅)。UV が非有限なら幅 0(詰めない)。</summary>
         public static void GetUvRange(VirtualGeometryPackedVertex[] vertices,out Vector2 minimum,out float extent){
@@ -51,11 +53,46 @@ namespace VirtualizedGeometry{
             minimum=low;extent=width;
         }
 
-        private static uint QuantizeUv(float value,float minimum,float extent){
+        public static uint QuantizeUv(float value,float minimum,float extent){
             float normalized=(value-minimum)/extent;
             if(!(normalized>0f)){return 0u;}
             if(normalized>=1f){return (uint)UvMaximum;}
             return (uint)(normalized*UvMaximum+0.5f);
+        }
+
+        /// <summary>UV の 1 成分を格子の値から復元する。</summary>
+        public static float DequantizeUv(uint quantized,float minimum,float extent)=>minimum+extent*(quantized/UvMaximum);
+
+        /// <summary>位置を asset 共通の 21 bit 格子の整数にする(<see cref="Encode(in VirtualGeometryPackedVertex,Vector3,Vector3)"/> と同じ丸め)。</summary>
+        public static void QuantizePosition(Vector3 position,Vector3 minimum,Vector3 extent,out uint x,out uint y,out uint z){
+            x=(uint)Quantize((position.x-minimum.x)/extent.x);y=(uint)Quantize((position.y-minimum.y)/extent.y);z=(uint)Quantize((position.z-minimum.z)/extent.z);
+        }
+
+        /// <summary><see cref="DecodePosition"/> と同じ式で、格子の整数から位置を復元する。</summary>
+        public static Vector3 DequantizePosition(uint x,uint y,uint z,Vector3 minimum,Vector3 extent){
+            return new Vector3(minimum.x+extent.x*(x/PositionMaximum),minimum.y+extent.y*(y/PositionMaximum),minimum.z+extent.z*(z/PositionMaximum));
+        }
+
+        /// <summary>法線を八面体の 2 成分([-1, 1])にする。長さが 0 なら (0, 0)。</summary>
+        public static void EncodeOctahedral(Vector3 normal,out float x,out float y){
+            float length=Mathf.Abs(normal.x)+Mathf.Abs(normal.y)+Mathf.Abs(normal.z);
+            if(length<=1e-20f){x=0f;y=0f;return;}
+            x=normal.x/length;y=normal.y/length;
+            if(normal.z<0f){
+                float nx=(1f-Mathf.Abs(y))*(x>=0f?1f:-1f);
+                float ny=(1f-Mathf.Abs(x))*(y>=0f?1f:-1f);
+                x=nx;y=ny;
+            }
+        }
+
+        public static Vector3 DecodeOctahedral(float x,float y){
+            Vector3 normal=new Vector3(x,y,1f-Mathf.Abs(x)-Mathf.Abs(y));
+            if(normal.z<0f){
+                float nx=(1f-Mathf.Abs(normal.y))*(normal.x>=0f?1f:-1f);
+                float ny=(1f-Mathf.Abs(normal.x))*(normal.y>=0f?1f:-1f);
+                normal.x=nx;normal.y=ny;
+            }
+            return normal.normalized;
         }
 
         /// <summary>詰めた UV(x が下位 16 bit)を復元する。</summary>

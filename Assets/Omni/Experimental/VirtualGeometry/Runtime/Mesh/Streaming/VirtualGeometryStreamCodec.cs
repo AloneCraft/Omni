@@ -8,9 +8,13 @@ namespace VirtualizedGeometry{
     /// <summary>独立I/O範囲とpage-local geometryのサイズ/CRCを保持するv3 descriptor。</summary>
     public struct VirtualGeometryPageDescriptor{
         public long Offset;
+        /// <summary>archive の中の byte 数(版 5 では符号化した大きさ)。</summary>
         public int ByteCount;
+        /// <summary>復号した page の頂点の数(cluster ごとの頂点を整数で重複排除した後)。</summary>
         public int VertexCount;
         public int IndexCount;
+        /// <summary>復号した後の頂点(32 byte)と index(4 byte)の byte 数。CPU のメモリの見積りに使う。</summary>
+        public long DecodedBytes=>(long)this.VertexCount*32+(long)this.IndexCount*4;
         public uint Crc;
         public bool Pinned;
     }
@@ -32,6 +36,8 @@ namespace VirtualizedGeometry{
         public uint[] GroupLinks;
         public uint[] Roots;
         public Bounds Bounds;
+        /// <summary>archive の版(4 = 頂点と index を生のまま、5 = cluster ごとの可変幅)。</summary>
+        public uint FormatVersion;
         /// <summary>全頂点の UV を含む正方形の範囲(最小と幅)。header の予約領域に書く。幅 0 は「持たない」(古い archive、UV が非有限)で、UV は float のまま GPU へ上げる。</summary>
         public Vector2 UvMinimum;
         public float UvExtent;
@@ -82,7 +88,9 @@ namespace VirtualizedGeometry{
 
     /// <summary>v3のmetadataを先に検証し、payloadをpage単位で独立検証する。</summary>
     public static class VirtualGeometryStreamCodec{
-        public const uint Version=4;
+        public const uint Version=5;
+        /// <summary>読める版。4 は頂点(32 byte)と index(32 bit)を生のまま並べた形。</summary>
+        public static bool IsSupportedVersion(uint version)=>version==4||version==Version;
         public const int HeaderBytes=96;
 
         // workerの例外は元の型のまま投げ直す(破損archiveの理由をそのまま利用者へ返すため)。
@@ -103,6 +111,9 @@ namespace VirtualizedGeometry{
                 Roots=(uint[])source.RootNodeIndices.Clone(),GroupLinks=(uint[])source.GroupLinks.Clone(),Bounds=source.Bounds
             };
             VirtualGeometryVertexCompression.GetUvRange(source.Vertices,out metadata.UvMinimum,out metadata.UvExtent);
+            // 位置は archive の bounds の格子(GPU と同じ 21 bit)、UV は範囲が狭ければその範囲の 16 bit の格子で持つ。
+            VirtualGeometryVertexCompression.GetPositionRange(metadata.Bounds,out Vector3 positionMinimum,out Vector3 positionExtent);
+            bool uvGrid=VirtualGeometryVertexCompression.IsPackableExtent(metadata.UvExtent);
             var groups=new List<List<int>>{new List<int>()};var roots=new HashSet<int>();
             foreach(uint root in metadata.Roots){if(root!=uint.MaxValue){groups[0].Add((int)root);roots.Add((int)root);}}
             for(int node=0;node<metadata.Nodes.Length;node++){if(!roots.Contains(node)){groups.Add(new List<int>{node});}}
@@ -111,27 +122,29 @@ namespace VirtualizedGeometry{
             // 各pageは別々のnode・clusterだけを書き換えるため、pageの組み立て・符号化・CRCを並列に行う。clusterの所有数は原子的に数え、重複と所有漏れを後で検出する。
             int[] clusterOwners=new int[metadata.Clusters.Length];
             RunParallel(groups.Count,pageId=>{
-                var vertices=new List<VirtualGeometryPackedVertex>();var indices=new List<uint>();var map=new Dictionary<uint,uint>();
+                var vertices=new List<VirtualGeometryPackedVertex>();var indices=new List<uint>();var segments=new List<VirtualGeometryPayloadCoder.Segment>();
                 foreach(int nodeId in groups[pageId]){
                     VirtualGeometryHierarchyNode node=metadata.Nodes[nodeId];node.PageId=(uint)pageId;metadata.Nodes[nodeId]=node;
                     for(uint ci=0;ci<node.ClusterCount;ci++){
                         int clusterId=checked((int)(node.FirstCluster+ci));
                         if(System.Threading.Interlocked.Increment(ref clusterOwners[clusterId])!=1){throw new InvalidDataException("Each representation must own its cluster range.");}
                         VirtualGeometryCluster cluster=metadata.Clusters[clusterId];uint first=(uint)indices.Count;
+                        // 頂点は cluster ごとに持つ(page の中の重複は、復号が整数で取り除く)。index は cluster の中の番号。
+                        var map=new Dictionary<uint,uint>();int vertexStart=vertices.Count;
                         for(uint i=0;i<cluster.IndexCount;i++){
                             uint sourceVertex=source.Indices[cluster.FirstIndex+i];
                             if(!map.TryGetValue(sourceVertex,out uint local)){
-                                local=(uint)vertices.Count;map.Add(sourceVertex,local);vertices.Add(source.Vertices[sourceVertex]);
+                                local=(uint)map.Count;map.Add(sourceVertex,local);vertices.Add(source.Vertices[sourceVertex]);
                             }
                             indices.Add(local);
                         }
+                        segments.Add(new VirtualGeometryPayloadCoder.Segment{VertexStart=vertexStart,VertexCount=vertices.Count-vertexStart,IndexStart=(int)first,IndexCount=(int)cluster.IndexCount});
                         cluster.FirstIndex=first;cluster.PageId=(uint)pageId;metadata.Clusters[clusterId]=cluster;
                     }
                 }
-                var payload=new VirtualGeometryPagePayload(vertices.ToArray(),indices.ToArray());
-                bodies[pageId]=EncodePayload(payload);
+                bodies[pageId]=VirtualGeometryPayloadCoder.Encode(vertices.ToArray(),indices.ToArray(),segments.ToArray(),positionMinimum,positionExtent,uvGrid,metadata.UvMinimum,metadata.UvExtent,out int decodedVertices);
                 metadata.Pages[pageId]=new VirtualGeometryPageDescriptor{
-                    VertexCount=payload.Vertices.Length,IndexCount=payload.Indices.Length,ByteCount=bodies[pageId].Length,
+                    VertexCount=decodedVertices,IndexCount=indices.Count,ByteCount=bodies[pageId].Length,
                     Crc=VirtualGeometryPageCodec.ComputeCrc32(bodies[pageId],0,bodies[pageId].Length),Pinned=pageId==0
                 };
             });
@@ -179,7 +192,9 @@ namespace VirtualizedGeometry{
             if(fileLength<0){fileLength=stream.Length;}
             using(var reader=new BinaryReader(stream,System.Text.Encoding.UTF8,true)){
                 stream.Position=0;
-                if(reader.ReadUInt32()!=VirtualGeometryPageCodec.Magic||reader.ReadUInt32()!=Version||reader.ReadInt32()!=HeaderBytes){throw new InvalidDataException("Unsupported v3 archive header.");}
+                if(reader.ReadUInt32()!=VirtualGeometryPageCodec.Magic){throw new InvalidDataException("Unsupported v3 archive header.");}
+                uint formatVersion=reader.ReadUInt32();
+                if(!IsSupportedVersion(formatVersion)||reader.ReadInt32()!=HeaderBytes){throw new InvalidDataException("Unsupported v3 archive header.");}
                 int metadataSize=reader.ReadInt32();long fileBytes=reader.ReadInt64();
                 int pageCount=reader.ReadInt32();int clusterCount=reader.ReadInt32();int nodeCount=reader.ReadInt32();int materialCount=reader.ReadInt32();
                 int maxVertices=reader.ReadInt32();int maxIndices=reader.ReadInt32();uint crc=reader.ReadUInt32();uint builder=reader.ReadUInt32();
@@ -187,7 +202,7 @@ namespace VirtualizedGeometry{
                 // 予約領域だった 12 byte: UV の範囲(最小 x・y、幅)。0 のままの古い archive は幅 0 で、UV は float のまま扱う。
                 Vector2 uvMinimum=new Vector2(reader.ReadSingle(),reader.ReadSingle());float uvExtent=reader.ReadSingle();
                 long expected=(long)HeaderBytes+(long)pageCount*32+(long)clusterCount*48+(long)nodeCount*64+(long)materialCount*4+(long)linkCount*4;
-                if(linkCount<0||pageCount<=0||clusterCount<=0||nodeCount<=0||materialCount<=0||maxVertices<=0||maxIndices<=0||builder>Version||
+                if(linkCount<0||pageCount<=0||clusterCount<=0||nodeCount<=0||materialCount<=0||maxVertices<=0||maxIndices<=0||builder!=formatVersion||
                     metadataSize!=expected||metadataSize>stream.Length||fileBytes<metadataSize||fileBytes!=fileLength){
                     throw new InvalidDataException("v3 counts, offsets, or file size are invalid.");
                 }
@@ -195,7 +210,7 @@ namespace VirtualizedGeometry{
                 if(VirtualGeometryPageCodec.ComputeCrc32(bytes,0,bytes.Length)!=crc){throw new InvalidDataException("v3 metadata CRC failed.");}
                 var result=new VirtualGeometryStreamMetadata{
                     Pages=new VirtualGeometryPageDescriptor[pageCount],Clusters=new VirtualGeometryCluster[clusterCount],Nodes=new VirtualGeometryHierarchyNode[nodeCount],
-                    Roots=new uint[materialCount],GroupLinks=new uint[linkCount],MaxPageVertices=maxVertices,MaxPageIndices=maxIndices,MetadataBytes=metadataSize,FileBytes=fileBytes
+                    Roots=new uint[materialCount],GroupLinks=new uint[linkCount],MaxPageVertices=maxVertices,MaxPageIndices=maxIndices,MetadataBytes=metadataSize,FileBytes=fileBytes,FormatVersion=formatVersion
                 };
                 if(!Finite(min)||!Finite(max)||min.x>max.x||min.y>max.y||min.z>max.z){throw new InvalidDataException("v3 bounds are invalid.");}
                 result.Bounds.SetMinMax(min,max);
@@ -205,7 +220,7 @@ namespace VirtualizedGeometry{
                     var descriptor=new VirtualGeometryPageDescriptor{Offset=reader.ReadInt64(),ByteCount=reader.ReadInt32(),VertexCount=reader.ReadInt32(),IndexCount=reader.ReadInt32(),Crc=reader.ReadUInt32(),Pinned=reader.ReadUInt32()!=0};
                     reader.ReadUInt32();
                     if(descriptor.Offset!=next||descriptor.VertexCount<=0||descriptor.IndexCount<=0||descriptor.IndexCount%3!=0||
-                        descriptor.ByteCount!=(long)descriptor.VertexCount*32+(long)descriptor.IndexCount*4||descriptor.Pinned!=(page==0)){
+                        descriptor.ByteCount<=0||(formatVersion==4&&descriptor.ByteCount!=descriptor.DecodedBytes)||descriptor.Pinned!=(page==0)){
                         throw new InvalidDataException("v3 page descriptor is invalid.");
                     }
                     next=checked(next+descriptor.ByteCount);if(next>fileBytes){throw new InvalidDataException("v3 page range exceeds archive.");}
@@ -245,6 +260,16 @@ namespace VirtualizedGeometry{
             }
         }
 
+        /// <summary>archive の版(metadata.FormatVersion)に合わせて page を復号する。版 5 は archive の bounds と UV の範囲(格子)が要る。</summary>
+        public static VirtualGeometryPagePayload DecodePayload(byte[] bytes,VirtualGeometryPageDescriptor descriptor,VirtualGeometryStreamMetadata metadata){
+            if(metadata==null){throw new ArgumentNullException(nameof(metadata));}
+            if(metadata.FormatVersion==4){return DecodePayload(bytes,descriptor);}
+            if(bytes==null||bytes.Length!=descriptor.ByteCount||VirtualGeometryPageCodec.ComputeCrc32(bytes,0,bytes.Length)!=descriptor.Crc){throw new InvalidDataException("Geometry page size/CRC failed.");}
+            VirtualGeometryVertexCompression.GetPositionRange(metadata.Bounds,out Vector3 positionMinimum,out Vector3 positionExtent);
+            return VirtualGeometryPayloadCoder.Decode(bytes,descriptor,positionMinimum,positionExtent,metadata.UvMinimum,metadata.UvExtent);
+        }
+
+        /// <summary>版 4(頂点と index を生のまま並べた形)の page を復号する。</summary>
         public static VirtualGeometryPagePayload DecodePayload(byte[] bytes,VirtualGeometryPageDescriptor descriptor){
             if(bytes==null||bytes.Length!=descriptor.ByteCount||VirtualGeometryPageCodec.ComputeCrc32(bytes,0,bytes.Length)!=descriptor.Crc){throw new InvalidDataException("Geometry page size/CRC failed.");}
             var vertices=new VirtualGeometryPackedVertex[descriptor.VertexCount];var indices=new uint[descriptor.IndexCount];
@@ -278,27 +303,12 @@ namespace VirtualizedGeometry{
                 var clusters=(VirtualGeometryCluster[])metadata.Clusters.Clone();
                 for(int p=0;p<metadata.Pages.Length;p++){
                     var descriptor=metadata.Pages[p];byte[] body=new byte[descriptor.ByteCount];Array.Copy(bytes,descriptor.Offset,body,0,body.Length);
-                    VirtualGeometryPagePayload payload=DecodePayload(body,descriptor);uint vertexBase=(uint)vertices.Count;uint indexBase=(uint)indices.Count;
+                    VirtualGeometryPagePayload payload=DecodePayload(body,descriptor,metadata);uint vertexBase=(uint)vertices.Count;uint indexBase=(uint)indices.Count;
                     vertices.AddRange(payload.Vertices);foreach(uint index in payload.Indices){indices.Add(vertexBase+index);}
                     for(int c=0;c<clusters.Length;c++){if(clusters[c].PageId==p){clusters[c].FirstIndex+=indexBase;}}
                 }
                 return new VirtualGeometryPage(vertices.ToArray(),indices.ToArray(),clusters,metadata.Nodes,metadata.GroupLinks,metadata.Roots,metadata.Roots.Length,metadata.Bounds);
             }
-        }
-
-        // payloadのbyte列はリトルエンディアンの頂点構造体配列とindex配列をそのまま並べた形。1要素ずつ書くとUnityのMonoで非常に遅いため、配列ごと写す。
-        private static byte[] EncodePayload(VirtualGeometryPagePayload payload){
-            if(!BitConverter.IsLittleEndian){
-                using(var stream=new MemoryStream())
-                using(var writer=new BinaryWriter(stream)){
-                    VirtualGeometryPageCodec.WriteVertices(writer,payload.Vertices);foreach(uint index in payload.Indices){writer.Write(index);}return stream.ToArray();
-                }
-            }
-            int vertexBytes=checked(payload.Vertices.Length*VirtualGeometryPackedVertex.Stride);int indexBytes=checked(payload.Indices.Length*sizeof(uint));
-            byte[] bytes=new byte[checked(vertexBytes+indexBytes)];
-            MemoryMarshal.AsBytes(new ReadOnlySpan<VirtualGeometryPackedVertex>(payload.Vertices)).CopyTo(new Span<byte>(bytes,0,vertexBytes));
-            MemoryMarshal.AsBytes(new ReadOnlySpan<uint>(payload.Indices)).CopyTo(new Span<byte>(bytes,vertexBytes,indexBytes));
-            return bytes;
         }
 
         private static bool Finite(Vector3 value){return float.IsFinite(value.x)&&float.IsFinite(value.y)&&float.IsFinite(value.z);}

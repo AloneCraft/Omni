@@ -73,7 +73,7 @@ namespace VirtualizedGeometry{
                 int headerSize=reader.ReadInt32();
                 if(magic!=Magic){throw new InvalidDataException("Virtual Geometry page magic is invalid.");}
                 stream.Position=0;
-                if(version==VirtualGeometryStreamCodec.Version){return VirtualGeometryStreamCodec.ReadAll(data);}
+                if(VirtualGeometryStreamCodec.IsSupportedVersion(version)){return VirtualGeometryStreamCodec.ReadAll(data);}
                 if(version==LegacyFormatVersion&&headerSize==LegacyHeaderSize){return ReadLegacy(data,reader,stream);}
                 // v2(木の階層)はDAGの階層と互換がない。変換データは元モデルから作り直す(変換器の版が変わるとImporterが再変換する)。
                 if(version==FormatVersion&&headerSize==HeaderSize){return ReadCurrent(data,reader,stream);}

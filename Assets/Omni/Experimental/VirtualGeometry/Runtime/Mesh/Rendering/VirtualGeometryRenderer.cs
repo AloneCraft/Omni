@@ -361,7 +361,7 @@ namespace VirtualizedGeometry{
             if(!File.Exists(fullPath)){throw new FileNotFoundException("変換データ(page)が見つかりません。元のモデルを再インポートすると作り直されます。",fullPath);}
             using(var header=new BinaryReader(File.OpenRead(fullPath))){
                 header.ReadUInt32();uint version=header.ReadUInt32();
-                if(version==VirtualGeometryStreamCodec.Version&&mode==VirtualGeometryStreamingMode.Streaming){return LoadStreaming(fullPath,settings);}
+                if(VirtualGeometryStreamCodec.IsSupportedVersion(version)&&mode==VirtualGeometryStreamingMode.Streaming){return LoadStreaming(fullPath,settings);}
             }
             return Load(VirtualGeometryPageCodec.Read(File.ReadAllBytes(fullPath)));
         }

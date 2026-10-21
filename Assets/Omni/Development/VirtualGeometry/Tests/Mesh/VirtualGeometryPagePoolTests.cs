@@ -20,17 +20,17 @@ namespace VirtualGeometry.Omni.Tests{
                 VirtualGeometryPageDescriptor descriptor=this.metadata.Pages[page];
                 var slice=new byte[descriptor.ByteCount];
                 Array.Copy(this.bytes,descriptor.Offset,slice,0,descriptor.ByteCount);
-                return Task.FromResult(VirtualGeometryStreamCodec.DecodePayload(slice,descriptor));
+                return Task.FromResult(VirtualGeometryStreamCodec.DecodePayload(slice,descriptor,this.metadata));
             }
         }
 
-        private static VirtualGeometryMeshInput CreateWaveGrid(int width,int height){
+        private static VirtualGeometryMeshInput CreateWaveGrid(int width,int height,float uvScale=1f){
             var vertices=new Vector3[(width+1)*(height+1)];var normals=new Vector3[vertices.Length];var uv=new Vector2[vertices.Length];
             for(int y=0;y<=height;y++){
                 for(int x=0;x<=width;x++){
                     int i=y*(width+1)+x;float px=x*0.73f-2.13f,py=y*0.61f+0.17f;
                     vertices[i]=new Vector3(px,py,Mathf.Sin(px*1.31f)*Mathf.Cos(py*0.83f)*0.47f+0.031f*x*y);
-                    normals[i]=Vector3.forward;uv[i]=new Vector2(x/(float)width,y/(float)height);
+                    normals[i]=Vector3.forward;uv[i]=new Vector2(x/(float)width,y/(float)height)*uvScale;
                 }
             }
             var triangles=new int[width*height*6];int offset=0;
@@ -181,11 +181,10 @@ namespace VirtualGeometry.Omni.Tests{
         }
 
         [Test]
-        public void ArchiveWithoutAUvRange_KeepsTheFloatUvVertex(){
-            // 古い archive は header の UV の範囲の領域(12 byte)が 0 のまま。幅 0 は「持たない」で、UV は float(20 byte)のまま上げる。
+        public void ArchiveWithAWideUvRange_KeepsTheFloatUvVertex(){
+            // タイルした UV(範囲の幅が 2 を超える)は、archive でも GPU でも格子にせず float(20 byte)のまま持つ。
             var settings=new VirtualGeometryBuildSettings{MaxTrianglesPerCluster=64,GenerateHierarchy=true,HierarchyFanout=4,SimplificationRatio=0.5f,PositionQuantizationBits=16};
-            byte[] bytes=VirtualGeometryStreamCodec.Write(VirtualGeometryBuilder.Build(CreateWaveGrid(120,120),settings).Page);
-            for(int i=84;i<VirtualGeometryStreamCodec.HeaderBytes;i++){bytes[i]=0;}
+            byte[] bytes=VirtualGeometryStreamCodec.Write(VirtualGeometryBuilder.Build(CreateWaveGrid(120,120,9f),settings).Page);
             VirtualGeometryStreamMetadata metadata=VirtualGeometryStreamCodec.ReadMetadata(new MemoryStream(bytes,false),bytes.Length);
             Assert.That(metadata.UvPacked,Is.False);
             var streaming=new VirtualGeometryStreamingSettings{

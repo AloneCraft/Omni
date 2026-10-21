@@ -23,7 +23,7 @@ namespace VirtualizedGeometry{
             byte[] bytes=await VirtualGeometryWebRange.GetAsync(this.url,descriptor.Offset,descriptor.ByteCount,token);
             Interlocked.Add(ref this.bytesRead,bytes.Length);
             token.ThrowIfCancellationRequested();
-            return VirtualGeometryStreamCodec.DecodePayload(bytes,descriptor);
+            return VirtualGeometryStreamCodec.DecodePayload(bytes,descriptor,this.metadata);
         }
     }
 
@@ -79,7 +79,7 @@ namespace VirtualizedGeometry{
 
         private static async Task<VirtualGeometryWebArchive> OpenCoreAsync(string url){
             byte[] header=await VirtualGeometryWebRange.GetAsync(url,0,VirtualGeometryStreamCodec.HeaderBytes,CancellationToken.None);
-            if(BitConverter.ToUInt32(header,0)!=VirtualGeometryPageCodec.Magic||BitConverter.ToUInt32(header,4)!=VirtualGeometryStreamCodec.Version){
+            if(BitConverter.ToUInt32(header,0)!=VirtualGeometryPageCodec.Magic||!VirtualGeometryStreamCodec.IsSupportedVersion(BitConverter.ToUInt32(header,4))){
                 throw new InvalidDataException("WebGL では streaming 形式の page archive だけを読めます: "+url);
             }
             int metadataSize=BitConverter.ToInt32(header,12);long fileBytes=BitConverter.ToInt64(header,16);

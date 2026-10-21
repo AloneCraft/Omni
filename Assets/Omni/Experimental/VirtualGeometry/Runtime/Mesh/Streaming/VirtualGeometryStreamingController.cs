@@ -74,7 +74,7 @@ namespace VirtualizedGeometry{
                 }
             }
             token.ThrowIfCancellationRequested();
-            return VirtualGeometryStreamCodec.DecodePayload(bytes,descriptor);
+            return VirtualGeometryStreamCodec.DecodePayload(bytes,descriptor,this.metadata);
         }
     }
 
@@ -83,6 +83,8 @@ namespace VirtualizedGeometry{
     /// GPU poolはslot(metadataの割り当て単位)に区切り、pageは自分の大きさに要る数だけ連続したslotを使う。root(page 0)は先頭のslotに置く。
     /// </summary>
     public sealed class VirtualGeometryStreamingController:IDisposable{
+        /// <summary>page を CPU で読む間に持つ byte 数の見積り(読んだ bytes と、復号した頂点・index)。</summary>
+        internal static long ReservationBytes(VirtualGeometryPageDescriptor descriptor)=>descriptor.ByteCount+descriptor.DecodedBytes;
         private sealed class Entry{
             // 状態の変更は controller の索引(状態ごとの件数と集合)へ反映する。pageごとの全走査をなくし、毎frameの費用を、作業のあるpageの数に比例させる。
             public VirtualGeometryStreamingController Owner;public int Index;
@@ -228,7 +230,7 @@ namespace VirtualizedGeometry{
         public VirtualGeometryStreamingController(VirtualGeometryStreamMetadata metadata,VirtualGeometryStreamingSettings settings,IVirtualGeometryPageStore store){
             this.metadata=metadata??throw new ArgumentNullException(nameof(metadata));
             this.settings=settings?.Clone()??throw new ArgumentNullException(nameof(settings));this.store=store??throw new ArgumentNullException(nameof(store));
-            if(settings.GpuGeometryBudgetBytes<(long)metadata.PageSlots(0)*metadata.SlotGeometryBytes||settings.CpuCacheBudgetBytes<2L*metadata.Pages[0].ByteCount||
+            if(settings.GpuGeometryBudgetBytes<(long)metadata.PageSlots(0)*metadata.SlotGeometryBytes||settings.CpuCacheBudgetBytes<ReservationBytes(metadata.Pages[0])||
                 settings.IoConcurrency<1||settings.TransferBytesPerFrame<32||settings.RequestQueueCapacity<1||settings.RequestTimeoutFrames<1){
                 throw new InvalidOperationException("Streaming budgets cannot hold the pinned root, minimum slot, or transfer element.");
             }
@@ -260,7 +262,7 @@ namespace VirtualizedGeometry{
                 case VirtualGeometryPageState.Cached:
                 case VirtualGeometryPageState.Uploading:this.uploadCandidatePages.Remove(page);break;
                 case VirtualGeometryPageState.Retiring:this.retiringPages.Remove(page);break;
-                case VirtualGeometryPageState.Resident:this.residentBytes-=this.metadata.Pages[page].ByteCount;break;
+                case VirtualGeometryPageState.Resident:this.residentBytes-=this.metadata.Pages[page].DecodedBytes;break;
             }
             switch(to){
                 case VirtualGeometryPageState.Queued:this.queuedPages.Add(page);break;
@@ -268,7 +270,7 @@ namespace VirtualizedGeometry{
                 case VirtualGeometryPageState.Cached:
                 case VirtualGeometryPageState.Uploading:this.uploadCandidatePages.Add(page);break;
                 case VirtualGeometryPageState.Retiring:this.retiringPages.Add(page);break;
-                case VirtualGeometryPageState.Resident:this.residentBytes+=this.metadata.Pages[page].ByteCount;break;
+                case VirtualGeometryPageState.Resident:this.residentBytes+=this.metadata.Pages[page].DecodedBytes;break;
             }
             if(this.pinned!=null&&this.pinned[page]){
                 if(from==VirtualGeometryPageState.Resident){this.pinnedNotResident++;}
@@ -479,7 +481,7 @@ namespace VirtualizedGeometry{
                 Entry entry=this.entries[page];if(entry.State!=VirtualGeometryPageState.Loading){continue;}
                 if(!this.pinned[page]&&frame-entry.LastRequested>this.settings.RequestTimeoutFrames&&!entry.CancellationRequested){this.Cancel(page);}
                 if(!entry.Task.IsCompleted){continue;}
-                this.Statistics.CpuBytes-=2L*this.metadata.Pages[page].ByteCount;
+                this.Statistics.CpuBytes-=ReservationBytes(this.metadata.Pages[page]);
                 try{
                     VirtualGeometryPagePayload payload=entry.Task.GetAwaiter().GetResult();
                     var descriptor=this.metadata.Pages[page];
@@ -505,7 +507,7 @@ namespace VirtualizedGeometry{
                     if(next<0||entry.Priority>this.entries[next].Priority||(entry.Priority==this.entries[next].Priority&&page<next)){next=page;}
                 }
                 if(next<0){break;}
-                Entry candidate=this.entries[next];long reservation=2L*this.metadata.Pages[next].ByteCount;
+                Entry candidate=this.entries[next];long reservation=ReservationBytes(this.metadata.Pages[next]);
                 if(reservation>this.settings.CpuCacheBudgetBytes){
                     candidate.State=VirtualGeometryPageState.Failed;this.Statistics.LastError="Page requires more CPU decode/cache bytes than configured.";continue;
                 }
@@ -628,7 +630,7 @@ namespace VirtualizedGeometry{
                 if(entry.Payload!=null){this.Statistics.CpuBytes-=entry.Payload.ByteCount;entry.Payload=null;}
                 if(entry.Task!=null){
                     if(!entry.Task.IsCompleted&&!entry.CancellationRequested){entry.Cancellation.Cancel();this.Statistics.Cancellations++;}
-                    long reservation=2L*this.metadata.Pages[page].ByteCount;
+                    long reservation=ReservationBytes(this.metadata.Pages[page]);
                     // I/Oの取消が完了するまで予約bytesを保持し、遅延faultも必ず観測する。
                     entry.Task.ContinueWith(task=>{
                         if(task.IsFaulted){var observed=task.Exception;}
