@@ -511,6 +511,55 @@ void FinalizeRows(uint3 id:SV_DispatchThreadID)
     }
 }
 
+// _VGPackedPool が 1 のとき、_VGSourceIndices は streaming archive(版 6)の page を符号化したまま置いた pool(VirtualGeometryPackedDecode.hlsl)。
+// cluster の index を pool の bit 列から読み、頂点の shader へ渡す参照 (cluster の番号 << 9) | cluster 内の頂点番号 にして書く。
+uint _VGPackedPool;
+#define VG_PACKED_WORD(i) _VGSourceIndices[i]
+#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/VirtualGeometryPackedDecode.hlsl"
+
+// 1 つの cluster の index を、64 thread で読んで書く(group 全体で同じ cluster を処理するので、barrier は group 内で一様に通る)。
+void CopyPackedClusterIndices(uint clusterIndex,VGCluster cluster,uint outputStart,uint lane,uint debugMode)
+{
+    uint pageWord=_VGPageTable[cluster.PageId].x;
+    VGPackedSegment segment=VGPackedLoadSegment(pageWord,cluster.FirstIndex);
+    uint baseWord=pageWord+segment.dataWord;
+    uint indexBitStart=segment.vertexCount*segment.bitsPerVertex;
+    uint clusterBase=clusterIndex << VG_PACKED_LOCAL_BITS;
+    if(segment.delta == 0u)
+    {
+        for(uint indexOffset=lane;indexOffset<cluster.IndexCount;indexOffset+=64u)
+        {
+            uint outputIndex=outputStart+indexOffset;
+            if(debugMode>0&&debugMode<=4){_VGVisibleDebug[outputIndex]=float4(clusterIndex,0,0,cluster.PageId);}
+            _VGVisibleIndices[outputIndex]=clusterBase|VGPackedRead(baseWord,indexBitStart+indexOffset*segment.indexBits,segment.indexBits);
+        }
+        return;
+    }
+    // 差分の形: index の列の先頭に、32 個ごと(2 個目の block から)の「その block の先頭までの新しい頂点の数」(9 bit)があり、その後ろに 5 bit の値が並ぶ。
+    // 5 bit の値 0 は新しい頂点(番号は、これまでの 0 の数 = N)、d は「N − d」番の頂点。各 thread が三角形ごとに、block の checkpoint から三角形の先頭までの 0 を数えて N を求め、3 個の index を順に読む。
+    uint checkpointBits=((cluster.IndexCount+VG_PACKED_CHECKPOINT_INTERVAL-1u)/VG_PACKED_CHECKPOINT_INTERVAL-1u)*VG_PACKED_CHECKPOINT_BITS;
+    uint codeBitStart=indexBitStart+checkpointBits;
+    for(uint triangleFirst=lane*3u;triangleFirst<cluster.IndexCount;triangleFirst+=192u)
+    {
+        uint block=triangleFirst/VG_PACKED_CHECKPOINT_INTERVAL;
+        uint nextNew=block == 0u ? 0u : VGPackedRead(baseWord,indexBitStart+(block-1u)*VG_PACKED_CHECKPOINT_BITS,VG_PACKED_CHECKPOINT_BITS);
+        for(uint k=block*VG_PACKED_CHECKPOINT_INTERVAL;k<triangleFirst;k++)
+        {
+            nextNew+=VGPackedRead(baseWord,codeBitStart+k*VG_PACKED_DELTA_BITS,VG_PACKED_DELTA_BITS) == 0u ? 1u : 0u;
+        }
+        for(uint k=triangleFirst;k<triangleFirst+3u;k++)
+        {
+            uint code=VGPackedRead(baseWord,codeBitStart+k*VG_PACKED_DELTA_BITS,VG_PACKED_DELTA_BITS);
+            uint local;
+            if(code == 0u){local=nextNew;nextNew++;}
+            else{local=nextNew-code;}
+            uint outputIndex=outputStart+k;
+            if(debugMode>0&&debugMode<=4){_VGVisibleDebug[outputIndex]=float4(clusterIndex,0,0,cluster.PageId);}
+            _VGVisibleIndices[outputIndex]=clusterBase|local;
+        }
+    }
+}
+
 // 2D dispatch(x は最大 65535)で、z が instance の slot。cluster ごとに 1 group。出力位置を確保していない cluster はすぐに戻る。
 [numthreads(64,1,1)]
 void CopyIndices(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
@@ -523,6 +572,11 @@ void CopyIndices(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
     uint debugMode=(_VGInstances[slot].Flags >> 8) & 15u;
     uint vertexBase=_VGInstances[slot].VertexBase;
     VGCluster cluster=_VGClusters[clusterIndex];
+    if(_VGPackedPool != 0)
+    {
+        CopyPackedClusterIndices(clusterIndex,cluster,outputStart,lane,debugMode);
+        return;
+    }
     uint pageX=0;
     uint pageY=0;
     if(_VGStreaming != 0)
@@ -556,6 +610,11 @@ void CopyIndicesList(uint3 groupId:SV_GroupID,uint lane:SV_GroupIndex)
     uint debugMode=(_VGInstances[slot].Flags >> 8) & 15u;
     uint vertexBase=_VGInstances[slot].VertexBase;
     VGCluster cluster=_VGClusters[clusterIndex];
+    if(_VGPackedPool != 0)
+    {
+        CopyPackedClusterIndices(clusterIndex,cluster,outputStart,lane,debugMode);
+        return;
+    }
     uint pageX=0;
     uint pageY=0;
     if(_VGStreaming != 0)

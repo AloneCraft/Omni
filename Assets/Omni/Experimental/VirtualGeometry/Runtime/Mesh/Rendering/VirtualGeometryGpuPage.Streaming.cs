@@ -43,8 +43,11 @@ namespace VirtualizedGeometry{
         }
 
         private static VirtualGeometryGpuPage CreateStreaming(VirtualGeometryStreamMetadata metadata,IVirtualGeometryPageStore store,VirtualGeometryStreamingSettings settings){
+            // 版 6 の archive は、page を符号化したまま 1 本の pool へ置ける(頂点と index を別々に持たない)。固定幅の pool(復号して置く)は、版 4 の archive と、比較用の指定。
+            bool packed=metadata.FormatVersion>=6&&VirtualGeometryDiagnostics.PackedGpuPool;
+            metadata.PackedPool=packed;
             // 全 asset を合わせた GPU geometry の上限(VirtualGeometryGpuBudget)の残りで、pool の大きさを抑える。root の page にも足りなければ作らない。
-            int gpuSlotBytes=checked(metadata.SlotVertices*VirtualGeometryVertexCompression.VertexBytes(metadata.UvPacked)+metadata.SlotIndices*(metadata.MaxPageVertices<=65536?2:4));
+            int gpuSlotBytes=packed?metadata.SlotGeometryBytes:checked(metadata.SlotVertices*VirtualGeometryVertexCompression.VertexBytes(metadata.UvPacked)+metadata.SlotIndices*(metadata.MaxPageVertices<=65536?2:4));
             long wantedBytes=(long)VirtualGeometryStreamingController.SlotCountFor(metadata,settings)*gpuSlotBytes;
             long minimumBytes=(long)metadata.PageSlots(0)*gpuSlotBytes;
             if(!VirtualGeometryGpuBudget.TryReserve(wantedBytes,Math.Min(minimumBytes,wantedBytes),out long grantedBytes)){
@@ -63,12 +66,21 @@ namespace VirtualizedGeometry{
                 result.MaterialCount=metadata.Roots.Length;
                 result.NodeCount=metadata.Nodes.Length;result.PageCount=metadata.Pages.Length;result.NodeLevels=ReadLevels(metadata.Nodes);
                 int slots=result.StreamingController.SlotCount;result.poolSlots=slots;result.initialPoolSlots=slots;
-                result.SetVertexRange(metadata.Bounds);result.SetUvRange(metadata.UvMinimum,metadata.UvExtent);
-                result.VertexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*metadata.SlotVertices*result.VertexWords),4);
-                // pool の index は、page ごとの頂点番号(< 65536)を 16 bit ずつ詰めて 1 word に 2 個置く。page の頂点が 65536 を超えるアーカイブは 32 bit のまま。
-                result.IndexPacked=metadata.MaxPageVertices<=65536;
-                result.IndexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*metadata.SlotIndices/(result.IndexPacked?2:1)),4);
-                result.ClusterBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,metadata.Clusters.Length,48);result.ClusterBuffer.SetData(metadata.Clusters);
+                result.PackedPool=packed;
+                result.SetVertexRange(metadata.Bounds);
+                if(packed){
+                    // UV を格子で持つかは archive の中身で決まっている(診断用の固定の影響を受けない)。
+                    result.SetPackedUvRange(metadata.UvMinimum,metadata.UvExtent);
+                    result.VertexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*metadata.SlotWords),4);
+                    result.IndexBuffer=result.VertexBuffer;
+                }else{
+                    result.SetUvRange(metadata.UvMinimum,metadata.UvExtent);
+                    result.VertexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*metadata.SlotVertices*result.VertexWords),4);
+                    // pool の index は、page ごとの頂点番号(< 65536)を 16 bit ずつ詰めて 1 word に 2 個置く。page の頂点が 65536 を超えるアーカイブは 32 bit のまま。
+                    result.IndexPacked=metadata.MaxPageVertices<=65536;
+                    result.IndexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*metadata.SlotIndices/(result.IndexPacked?2:1)),4);
+                }
+                result.ClusterBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,metadata.Clusters.Length,48);result.ClusterBuffer.SetData(packed?SegmentOrdinalClusters(metadata):metadata.Clusters);
                 result.NodeBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,metadata.Nodes.Length,64);result.NodeBuffer.SetData(metadata.Nodes);
                 result.GroupLinkBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,Math.Max(1,metadata.GroupLinks.Length),4);
                 result.GroupLinkBuffer.SetData(metadata.GroupLinks.Length>0?metadata.GroupLinks:new uint[1]);
@@ -173,6 +185,30 @@ namespace VirtualizedGeometry{
             }
         }
 
+        /// <summary>
+        /// packed の pool の cluster の表。FirstIndex を、page の中の cluster の番号(その page の record の番号)に置き換える(shader が page の record を引く)。
+        /// archive の FirstIndex は page の中の index の開始位置で、page の中の並びと同じ向きに増えるので、page ごとの順位が番号になる。
+        /// </summary>
+        private static VirtualGeometryCluster[] SegmentOrdinalClusters(VirtualGeometryStreamMetadata metadata){
+            VirtualGeometryCluster[] clusters=(VirtualGeometryCluster[])metadata.Clusters.Clone();
+            var byPage=new System.Collections.Generic.List<int>[metadata.Pages.Length];
+            for(int c=0;c<clusters.Length;c++){
+                int page=(int)clusters[c].PageId;
+                (byPage[page]??=new System.Collections.Generic.List<int>()).Add(c);
+            }
+            foreach(var list in byPage){
+                if(list==null){continue;}
+                list.Sort((a,b)=>metadata.Clusters[a].FirstIndex.CompareTo(metadata.Clusters[b].FirstIndex));
+                for(int ordinal=0;ordinal<list.Count;ordinal++){clusters[list[ordinal]].FirstIndex=(uint)ordinal;}
+            }
+            return clusters;
+        }
+
+        /// <summary>packed の pool へ、符号化した page の語を [offset, offset+count) だけ置く(slot の先頭からの語の位置)。</summary>
+        public void UploadWords(int slot,int offset,uint[] words,int sourceOffset,int count){
+            this.VertexBuffer.SetData(words,sourceOffset,checked(slot*this.streamMetadata.SlotWords+offset),count);
+        }
+
         // pageは連続slotを使うため、先頭slotの位置からpageの頂点・添字が途切れずに並ぶ。
         public void UploadVertices(int slot,int offset,VirtualGeometryPackedVertex[] vertices,int sourceOffset,int count){
             // 頂点は GPU へ上げるときに圧縮する(元の 32 byte を 16 または 20 byte に)。buffer は word の配列。
@@ -204,7 +240,9 @@ namespace VirtualizedGeometry{
         }
         public void Publish(int page,int slot,int generation){
             this.physicalPages[page]=new VirtualGeometryPhysicalPage{
-                VertexStart=checked((uint)(slot*this.streamMetadata.SlotVertices)),IndexStart=checked((uint)(slot*this.streamMetadata.SlotIndices)),
+                // packed の pool では、VertexStart が page の先頭の語の位置(IndexStart は使わない)。
+                VertexStart=this.PackedPool?checked((uint)(slot*this.streamMetadata.SlotWords)):checked((uint)(slot*this.streamMetadata.SlotVertices)),
+                IndexStart=this.PackedPool?0u:checked((uint)(slot*this.streamMetadata.SlotIndices)),
                 Resident=1,Generation=(uint)generation
             };
             this.residency[page]=1;this.pageTableDirty=true;

@@ -55,6 +55,8 @@ namespace VirtualGeometry.Omni.Editor{
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-rep[0-9]+$",string.Empty);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-px[0-9]+$",string.Empty);
             rest=System.Text.RegularExpressions.Regex.Replace(rest,"-swbox[0-9]+$",string.Empty);
+            if(rest.EndsWith("-nodelta",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-nodelta".Length);}
+            if(rest.EndsWith("-fixedpool",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-fixedpool".Length);}
             if(rest.EndsWith("-uvfloat",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-uvfloat".Length);}
             if(rest.EndsWith("-uvcheck",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-uvcheck".Length);}
             if(rest.EndsWith("-swclear",StringComparison.Ordinal)){rest=rest.Substring(0,rest.Length-"-swclear".Length);}
@@ -246,6 +248,9 @@ namespace VirtualGeometry.Omni.Editor{
             material.SetColor("_BaseColor",new Color(0.72f,0.7f,0.66f,1));if(!unlit){material.SetFloat("_Smoothness",0.15f);}material.SetFloat("_Cull",0);
             // "-uvcheck": 細かい市松の texture を貼り、UV の復元が正しいことを画像で見る。"-uvfloat" を足すと UV を詰めない形(float、20 byte)に固定するので、2 つの画像を比べる。
             VirtualGeometryDiagnostics.ForceFloatUv=name.Contains("-uvfloat");
+            // "-fixedpool": page を復号して固定幅の頂点と index の pool へ置く(既定は符号化したまま置く pool)。時間と画像の比較用。
+            VirtualGeometryDiagnostics.PackedGpuPool=!name.Contains("-fixedpool");
+            VirtualGeometryDiagnostics.NoDeltaIndex=name.Contains("-nodelta");
             if(name.Contains("-uvcheck")){
                 var checker=new Texture2D(1024,512,TextureFormat.RGBA32,false){filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Repeat,name="Mesh Bench Checker"};
                 var checkerPixels=new Color32[1024*512];

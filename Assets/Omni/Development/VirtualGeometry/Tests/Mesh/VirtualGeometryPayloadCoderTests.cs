@@ -133,10 +133,33 @@ namespace VirtualGeometry.Omni.Tests{
             int delta=0,plain=0;
             for(int p=0;p<archive.Metadata.Pages.Length;p++){
                 byte[] bytes=Slice(archive,p);int segments=(int)BitConverter.ToUInt32(bytes,0);
-                for(int s=0;s<segments;s++){if((bytes[8+s*26+19]&0x80)!=0){delta++;}else{plain++;}}
+                for(int s=0;s<segments;s++){if((bytes[(2+s*8)*4+8+2]&0x10)!=0){delta++;}else{plain++;}}
             }
             Assert.That(delta,Is.GreaterThan(0),"delta="+delta+" plain="+plain);
             Assert.That(plain,Is.GreaterThan(0),"delta="+delta+" plain="+plain);
+        }
+
+        [Test]
+        public void DeltaIndexCheckpointThatDisagrees_IsRejected(){
+            // 差分の形の cluster の checkpoint(32 個ごとの「新しい頂点の数」)が、index の列と合わなければ拒む(GPU は checkpoint から並列に読むので、食い違いを読み込みで止める)。
+            Archive archive=Build(1f);
+            for(int p=0;p<archive.Metadata.Pages.Length;p++){
+                byte[] bytes=Slice(archive,p);int segments=(int)BitConverter.ToUInt32(bytes,0);
+                for(int s=0;s<segments;s++){
+                    int record=(2+s*8)*4;uint r0=BitConverter.ToUInt32(bytes,record);uint r2=BitConverter.ToUInt32(bytes,record+8);
+                    int indexCount=(int)(r0>>16);
+                    if(((r2>>20)&1)==0||indexCount<=32){continue;}
+                    int vertexCount=(int)(r0&0xFFFF);uint bitsPerVertex=BitConverter.ToUInt32(bytes,record+28);
+                    long checkpointBit=(long)BitConverter.ToUInt32(bytes,record+4)*32+(long)vertexCount*bitsPerVertex;
+                    // 最初の checkpoint の最下位 bit を反転する。
+                    bytes[(int)(checkpointBit/8)]^=(byte)(1<<(int)(checkpointBit%8));
+                    VirtualGeometryPageDescriptor descriptor=archive.Metadata.Pages[p];
+                    descriptor.Crc=VirtualGeometryPageCodec.ComputeCrc32(bytes,0,bytes.Length);
+                    Assert.Throws<InvalidDataException>(()=>VirtualGeometryStreamCodec.DecodePayload(bytes,descriptor,archive.Metadata));
+                    return;
+                }
+            }
+            Assert.Fail("no delta cluster with a checkpoint was found");
         }
 
         [Test]
@@ -175,8 +198,8 @@ namespace VirtualGeometry.Omni.Tests{
         public void CorruptedHeaderWithAValidCrc_IsRejected(){
             Archive archive=Build(1f);
             int page=1;byte[] bytes=Slice(archive,page);
-            // 最初の cluster の位置の bit 数(header の 16 byte 目)を範囲外にして、CRC を付け直す。
-            bytes[8+16]=30;
+            // 最初の cluster の record の、位置の幅の bit 数 x(record の 3 語目の下位 5 bit)を範囲外にして、CRC を付け直す。
+            bytes[8+8]=30;
             VirtualGeometryPageDescriptor descriptor=archive.Metadata.Pages[page];
             descriptor.Crc=VirtualGeometryPageCodec.ComputeCrc32(bytes,0,bytes.Length);
             Assert.Throws<InvalidDataException>(()=>VirtualGeometryStreamCodec.DecodePayload(bytes,descriptor,archive.Metadata));

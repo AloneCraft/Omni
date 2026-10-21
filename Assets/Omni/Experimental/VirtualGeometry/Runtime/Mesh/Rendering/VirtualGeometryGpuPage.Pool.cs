@@ -68,7 +68,7 @@ namespace VirtualizedGeometry{
         /// <summary>pool の slot の数(buffer の大きさ)。</summary>
         public int PoolSlotCount=>this.poolSlots;
 
-        private int GpuSlotBytes=>checked(this.streamMetadata.SlotVertices*this.VertexWords*4+this.streamMetadata.SlotIndices*this.IndexBytes);
+        private int GpuSlotBytes=>this.PackedPool?checked(this.streamMetadata.SlotWords*4):checked(this.streamMetadata.SlotVertices*this.VertexWords*4+this.streamMetadata.SlotIndices*this.IndexBytes);
 
         // frame ごとに(間隔を空けて)、pool を増やすか、増やした分を返すかを決める。
         private void ArbitratePool(long frame){
@@ -123,6 +123,14 @@ namespace VirtualizedGeometry{
         // pool の頂点・index の buffer を newSlots 個分の大きさで作り直し、先頭の min(今の, newSlots) 個分を写す。
         private void ResizePoolBuffers(int newSlots){
             int copySlots=Math.Min(this.poolSlots,newSlots);
+            if(this.PackedPool){
+                var words=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(newSlots*this.streamMetadata.SlotWords),4);
+                try{VirtualGeometryPagePool.Copy(this.VertexBuffer,words,copySlots*this.streamMetadata.SlotWords);}
+                catch{words.Dispose();throw;}
+                this.VertexBuffer.Dispose();this.VertexBuffer=words;this.IndexBuffer=words;
+                this.poolSlots=newSlots;
+                return;
+            }
             var vertices=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(newSlots*this.streamMetadata.SlotVertices*this.VertexWords),4);
             GraphicsBuffer indices=null;
             try{

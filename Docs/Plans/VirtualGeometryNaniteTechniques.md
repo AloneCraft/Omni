@@ -19,34 +19,37 @@ Player の確認(2026-10-21、隔離クローンでビルド): Windows D3D12 は
 | cluster の DAG と、group ごとの誤差の単調性、「親は粗すぎ、自分は十分細かい」で作る 1 本の cut(`SmallEnoughToDraw`) | 同じ。`VirtualGeometryBuilder`、`VirtualGeometrySelect.compute`(独立判定 B+H) |
 | 2 パスの遮蔽(前フレームに見えた物を描く → 今フレームの HZB で残りを判定) | 同じ。`SelectClusters` / `SelectDeferred` |
 | cluster ごとの独立した LOD 判定 | 同じ(独立判定。ヒステリシスつき) |
-| 頂点の量子化(位置は asset 共通の 21 bit 格子、法線は八面体)と cluster ごとの可変幅 | 同じ。archive(版 5)は cluster ごとに位置・UV の範囲に合わせた幅で持つ。GPU の pool は固定幅(頂点 16 B または 20 B。§2.1) |
+| 頂点の量子化(位置は asset 共通の 21 bit 格子、法線は八面体)と cluster ごとの可変幅 | 同じ。archive(版 6)も GPU の pool も、cluster ごとに位置・UV の範囲に合わせた幅で持つ。頂点の shader が bit 列から直接読む(§2.1) |
 | streaming の要求(page と優先度の float の bit 列。整数のまま並べ替え) | 同じ。1 件 8 B(§2.1) |
-| 三角形 index を cluster 内の小さい番号で持つ | 同じ。cluster 内の番号を、その cluster の頂点数に必要な bit 数(平均 6 bit)で詰める。GPU の pool は page 内の頂点番号の 16 bit ×2(§2.1) |
+| 三角形 index を cluster 内の小さい番号で持つ | 同じ。cluster 内の番号を、その cluster の頂点数に必要な bit 数(平均 6 bit)か、5 bit の差分で詰める。GPU の compute が bit 列から読む(§2.1) |
 | GPU feedback による page streaming、未読込の子は親を描く | 同じ(`VirtualGeometryStreamingController`) |
 | 画素中心を覆わない rect を棄却 | 未実施(下の「未着手」) |
 
 ### 2.1 容量の形式(2026-10-21 に実装)
 
-Nanite の可変幅の形式を、Omni の条件(位置の量子化が asset 共通でなければ段の境目で割れる、page を単位に GPU の slot へ並べる)に合う形で取り入れた。**archive(disk・ネットワーク)** と **GPU の pool** で別の形を持つ。
+Nanite と同じく、頂点を **cluster ごとの可変幅**で持ち、**GPU の pool にも符号化したまま置く**(`VirtualGeometryPayloadCoder`、`VirtualGeometryPackedDecode.hlsl`)。archive(版 6)の page は、GPU がそのまま 1 語(32 bit)ずつ読める並びで、file の page をそのまま pool の slot へ置く。
 
-**archive(版 5。`VirtualGeometryPayloadCoder`)**: 頂点を cluster ごとに持ち(page の中の重複は、復号が整数で取り除く)、cluster ごとに header(26 byte)を置く。位置は asset 共通の 21 bit 格子の整数で、cluster の最小値からの差を、その cluster の範囲に必要な bit 数だけ詰める(平均 50 bit。格子が共通なので、同じ頂点は cluster・page に依らず同じ整数になり割れない)。法線は八面体 2×10 bit。UV は asset の UV の範囲が幅 2 以下なら 16 bit の格子の整数を cluster の範囲の幅で詰め(平均 23 bit)、広ければ float のまま。index は cluster 内の番号を `ceil(log2(頂点数))` bit(平均 6 bit)で詰め、差が小さい cluster は 5 bit の差分にする。版 4 の archive も読める。
+形式(page 1 つ): cluster の数・flags、cluster ごとの record(8 語: 頂点数・index 数、データの開始位置、位置と UV の幅の bit 数、index の形、位置の最小、UV の最小、1 頂点の bit 数)、cluster ごとのデータ(それぞれ語の境目から)。
+- **位置**: asset 共通の 21 bit 格子の整数(archive の bounds)。cluster の最小値からの差を、その cluster の範囲に必要な bit 数だけ詰める(平均 50 bit)。格子が共通なので、同じ頂点は cluster・page に依らず同じ整数になり、段の境目で割れない。
+- **法線**: 八面体 2×10 bit。**UV**: asset の UV の範囲が幅 2 以下なら 16 bit の格子の整数を cluster の範囲の幅で詰める(平均 23 bit)。広いか範囲が無ければ float のまま。
+- **index**: cluster 内の番号を `ceil(log2(頂点数))` bit(平均 6 bit)。**5 bit 差分**の形は、頂点が最初に使われた順なので「これまでの最大 + 1(N)」からの差を 5 bit で持つ(新しい頂点は 0)。全 index の差が 32 未満に収まり、checkpoint(32 個ごとの N、9 bit。GPU が block の先頭から並列に読む)を含めても小さい cluster だけがこの形になる(見積りでは cluster の 80%、index の bit の 12% 減)。「基準 + 5 bit 差分 ×2」(三角形ごとの基準)は、頂点順を変えなければ収まる cluster が 26% で、index の bit の減り方は 5% だったので採用しなかった。
+- **頂点の shader**: visible index は `(cluster の番号 << 9) | cluster 内の頂点番号`。cluster の表(page の番号と page 内の cluster の番号)→ page table(page の先頭の語)→ record → 頂点の bit 列、の順に引いて復号する。index を作る `CopyIndices` は、record から bit 幅を読んで index を書く。
+- **streaming 要求**: 1 件 8 B(page と priority の float の bit 列。正の float は整数のまま並べ替えられる)。
 
-| 項目 | 以前 | 今 |
+固定幅の pool(頂点 16 B または 20 B、index 16 bit ×2 を別々の buffer に置く。archive の page を CPU で復号して上げる)も残してある。版 4 の archive は固定幅の pool だけ。`VirtualGeometryDiagnostics.PackedGpuPool`(bench の `-fixedpool`)で切り替えて比べられる。
+
+| 項目 | 以前(版 4。固定幅) | 今(版 6) |
 |---|---|---|
-| archive の page | 頂点 32 B(float)+ index 4 B | cluster ごとの可変幅。**300 万三角形で 207.7 MB → 63.9 MB(約 69% 減)**。見積り(50 万三角形): 頂点 + index の平均 12.4 B/三角形(以前 39 B/三角形) |
-| 三角形 index の 5 bit 差分 | — | **cluster ごとに選ぶ**。頂点が最初に使われた順なので、これまでの最大 + 1(N)から各 index への差を 5 bit で持つ(新しい頂点は 0)。全 index の差が 32 未満に収まる cluster(見積りで 80%、三角形では 98%)だけが差分の形になり、そうでなければ番号を必要な bit 数(平均 6 bit)で詰める。index の bit 数は 18 → 15 bit/三角形に(全体で index の bit の 13.7% 減)。300 万三角形の archive は 66.4 MB → 63.9 MB |
-| GPU の頂点 | 20 B(位置 63 bit、法線 32 bit、UV float ×2) | **16 B**(UV を asset の UV の範囲の 16 bit ×2)。範囲の幅が 2 を超える・範囲が無いときは 20 B。刻みは幅 / 65535(幅 1 で 8192 の texture でも 0.13 texel) |
-| GPU の index | 32 bit | page 内の頂点番号を **16 bit ×2 で 1 word**(page の頂点数が 65536 以下。slot の index 数は偶数) |
-| streaming の要求 | 1 件 16 B | 1 件 **8 B**(page、priority の float の bit 列。正の float は bit 列のまま整数として並べ替えられる) |
-
-GPU の pool を固定幅にしたのは、頂点を引く shader が cluster の header を引かずに済み、描画・選択の時間を変えないため(復号は page を CPU で読んだ後に 1 回)。GPU の頂点 buffer は 1 word ずつの配列(1 頂点が 4 または 5 word)で、shader は `_VGUvRange.w` で形を分ける(`VirtualGeometryVertexInput.hlsl`、SW ラスタの compute も同じ)。archive header の予約 12 byte に UV の範囲(最小 x・y と幅)を持つ。
+| archive の page(300 万三角形) | 207.7 MB | **64.6 MB(約 69% 減)** |
+| GPU の pool(300 万三角形、常駐 page 数は同じ) | 240 MB | **76 MB(約 68% 減)**。100 万三角形で 78 → 25 MB |
+| streaming の要求 | 1 件 16 B | 1 件 8 B |
 
 確認:
-- 選択の統計: 100 万・300 万三角形の `-burn -unlit` で、far / mid / near の `CULL stats` と描画三角形数が、**形式の変更の前後で完全に一致**(300 万: `1765,0,331,1434` / `3121,1132,1032,957` / `3559,2337,1100,122`)。選択・描画の時間も同じ(300 万 far: draw 0.069 ms、select 0.072 ms)。
-- 復号の精度(試験): 全 cluster の三角形の頂点が、位置は格子の刻みの範囲、UV は 16 bit 格子の刻みの範囲、法線は 0.5° 未満で元へ戻る。同じ頂点はどの page でも同じ値になる(割れない)。幅の広い UV は float のまま完全に一致。壊れた header(CRC は正しい)・切れた入力は `InvalidDataException`。
-- UV の画像: 市松の texture を貼った `mesh-bench-1m-smooth-unlit-uvcheck`(詰めた UV)と `…-uvcheck-uvfloat`(float に固定)の画像で、差が 40 を超える画素は 640×360 のうち 30〜127(縁だけ)。archive の形式を変える前後の同じ bench の画像は、差が 40 を超える画素が 0。Lit の近景に、法線の量子化による縞は見えない。
-- 試験: `run-virtual-geometry-tests` 220 件、`run-streaming-tests` 187 件が通過。Windows D3D12 と WebGPU の Player の mesh / plane / moon の受入も PASSED(Windows の mesh の画素数は形式の変更の前後で同じ、WebGPU も同様)。
-
+- 選択の統計: 100 万・300 万三角形の `-burn -unlit` で、far / mid / near の `CULL stats` と描画三角形数が、固定幅の pool と**完全に一致**(300 万: `1765,0,331,1434` / `3121,1132,1032,957` / `3559,2337,1100,122`)。
+- 画像: 市松の texture を貼った `mesh-bench-1m-smooth-unlit-uvcheck` の far / mid / near が、固定幅の pool の画像と**1 画素も違わない**(差が 40 を超える画素 0)。UV を詰めた形と float の形の画像の差も縁だけ(30〜127 画素)。Lit の近景に、法線の量子化による縞は見えない。
+- 時間(300 万、`-burn -unlit`、交互に 2 回): draw は packed 0.072 / 0.108 / 0.062 ms、固定幅 0.070 / 0.109 / 0.063 ms で**同じ**(頂点の復号は cluster の record が cache に載るので増えない)。select(`CopyIndices` を含む)は far 0.097〜0.101 対 0.087〜0.090 ms、mid 0.111 対 0.100〜0.104 ms で、+0.01 ms 程度。差分の復号を 1 thread にした最初の版は +0.03〜0.085 ms だったので、checkpoint を足して三角形ごとに並列にした。
+- 試験: `run-virtual-geometry-tests` 227 件(pool の試験は packed と固定幅の両方)、`run-streaming-tests` 187 件。復号の精度(位置は格子の刻み、UV は 16 bit 格子の刻み、法線は 0.5° 未満)、同じ頂点がどの page でも同じ値になること、壊れた header・checkpoint の拒否、版 4 の読み込みを含む。
+- Player(packed): Windows D3D12 と WebGPU の mesh / plane / moon の受入が PASSED(mesh の画素数は固定幅のときと同じ)。
 
 ## 3. 試して採用しなかった技法
 

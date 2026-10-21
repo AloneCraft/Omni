@@ -310,11 +310,21 @@ namespace VirtualizedGeometry{
         /// <summary>UV を 16 bit ずつに詰めた頂点(16 byte)か、float のまま(20 byte)か。buffer は 1 word ずつの配列で、1 頂点が <see cref="VertexWords"/> word。</summary>
         public bool VertexUvPacked{get;private set;}
         public int VertexWords=>VirtualGeometryVertexCompression.VertexWords(this.VertexUvPacked);
+        /// <summary>
+        /// true なら、<see cref="VertexBuffer"/> は streaming archive(版 6)の page を符号化したまま置いた pool で、<see cref="IndexBuffer"/> も同じ buffer(頂点も index も、符号化した page の中にある)。
+        /// 頂点の shader と index を作る compute が、page の bit 列から直接読む。
+        /// </summary>
+        public bool PackedPool{get;private set;}
         /// <summary>詰めた UV の範囲(最小と幅)。float のままなら幅 0。</summary>
         public Vector2 UvMinimum{get;private set;}
         public float UvExtent{get;private set;}
         /// <summary>shader へ渡す UV の範囲(x・y = 最小、z = 幅、w = 詰めているなら 1)。</summary>
         public Vector4 VertexUv=>new Vector4(this.UvMinimum.x,this.UvMinimum.y,this.UvExtent,this.VertexUvPacked?1f:0f);
+        /// <summary>packed の pool の UV の範囲。page の UV を格子で持つかは archive の UV の範囲だけで決まる(診断用の固定の影響を受けない)。</summary>
+        private void SetPackedUvRange(Vector2 minimum,float extent){
+            this.VertexUvPacked=VirtualGeometryVertexCompression.IsPackableExtent(extent);
+            this.UvMinimum=this.VertexUvPacked?minimum:Vector2.zero;this.UvExtent=this.VertexUvPacked?extent:0f;
+        }
         private void SetUvRange(Vector2 minimum,float extent){
             this.VertexUvPacked=VirtualGeometryVertexCompression.CanPackUv(extent);
             this.UvMinimum=this.VertexUvPacked?minimum:Vector2.zero;this.UvExtent=this.VertexUvPacked?extent:0f;
@@ -538,7 +548,8 @@ namespace VirtualizedGeometry{
         public void Dispose(){
             this.DisposeStreaming();this.ReleaseGpuBudget();
             if(this.ownsVertexBuffer){this.VertexBuffer?.Dispose();}this.VertexBuffer=null;this.DynamicBoundsBuffer=null;
-            this.IndexBuffer?.Dispose();this.IndexBuffer=null;
+            if(!this.PackedPool){this.IndexBuffer?.Dispose();}
+            this.IndexBuffer=null;
             this.LegacyDebugBuffer?.Dispose();this.LegacyDebugBuffer=null;this.ClusterBuffer?.Dispose();this.ClusterBuffer=null;
             this.NodeBuffer?.Dispose();this.NodeBuffer=null;this.GroupLinkBuffer?.Dispose();this.GroupLinkBuffer=null;this.LevelNodeBuffer?.Dispose();this.LevelNodeBuffer=null;this.LevelStartBuffer?.Dispose();this.LevelStartBuffer=null;
             this.MaterialRangeBuffer?.Dispose();this.MaterialRangeBuffer=null;

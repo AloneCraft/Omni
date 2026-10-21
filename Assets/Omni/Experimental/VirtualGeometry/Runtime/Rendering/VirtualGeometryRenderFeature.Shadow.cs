@@ -15,6 +15,7 @@ namespace VirtualizedGeometry{
                 public Material Material;public int Pass;public BufferHandle Vertices,Indices,Arguments;public Matrix4x4 ObjectToWorld;public bool InvertCulling;public int ArgumentsOffset;
                 public object Owner;public VirtualGeometrySelectionBatch Selection;
                 public Vector4 VertexMinimum,VertexExtent,VertexUv;
+                public bool Packed;public BufferHandle Clusters,PageTable;
             }
             private sealed class ShadowBatch{
                 public List<ShadowDrawData> Items;public int Start,End;public Matrix4x4 View,Projection,CameraView,CameraProjection;public Rect Viewport;public Vector4 Bias;public VisibleLight Light;
@@ -45,7 +46,7 @@ namespace VirtualizedGeometry{
                 MaterialPropertyBlock properties=context.renderGraphPool.GetTempMaterialPropertyBlock();
                 for(int i=input.Start;i<input.End;i++){
                     ShadowDrawData item=input.Items[i];
-                    SetVertexProperties(properties,(GraphicsBuffer)item.Vertices,true,item.VertexMinimum,item.VertexExtent,item.VertexUv);
+                    SetVertexProperties(properties,(GraphicsBuffer)item.Vertices,true,item.VertexMinimum,item.VertexExtent,item.VertexUv,item.Packed,item.Packed?(GraphicsBuffer)item.Clusters:null,item.Packed?(GraphicsBuffer)item.PageTable:null);
                     properties.SetBuffer(IndicesId,(GraphicsBuffer)item.Indices);
                     properties.SetBuffer("_VGDrawArguments",(GraphicsBuffer)item.Arguments);properties.SetInt("_VGDrawCommand",item.ArgumentsOffset/16);
                     cmd.SetInvertCulling(item.InvertCulling);
@@ -153,6 +154,7 @@ namespace VirtualizedGeometry{
                                 draw.Material=material;draw.Pass=pass;draw.Owner=page;draw.Selection=batch;
                                 draw.Vertices=frame.ShadowVertices;draw.Indices=data.VisibleIndices;draw.Arguments=data.Arguments;
                                 draw.VertexMinimum=page.VertexMinimum;draw.VertexExtent=page.VertexExtent;draw.VertexUv=page.VertexUv;
+                                draw.Packed=page.PackedPool;draw.Clusters=data.Clusters;draw.PageTable=data.PageTable;
                                 draw.ObjectToWorld=objectToWorld;draw.InvertCulling=objectToWorld.determinant<0;
                                 draw.ArgumentsOffset=(slot*page.MaterialCount+materialSlot)*4*sizeof(uint);
                             }
@@ -175,7 +177,7 @@ namespace VirtualizedGeometry{
                             batch.View=range.View;batch.Projection=range.Projection;batch.CameraView=cameraData.GetViewMatrix();batch.CameraProjection=cameraData.GetProjectionMatrix();batch.Viewport=range.Viewport;batch.Bias=range.Bias;batch.Light=shadowLight;
                             for(int i=start;i<end;i++){
                                 ShadowDrawData item=this.shadowDrawItems[i];
-                                if(this.declaredOwners.Add(item.Owner)){builder.UseBuffer(item.Vertices,AccessFlags.Read);}
+                                if(this.declaredOwners.Add(item.Owner)){builder.UseBuffer(item.Vertices,AccessFlags.Read);if(item.Packed){builder.UseBuffer(item.Clusters,AccessFlags.Read);builder.UseBuffer(item.PageTable,AccessFlags.Read);}}
                                 if(this.declaredSelections.Add(item.Selection)){builder.UseBuffer(item.Indices,AccessFlags.Read);builder.UseBuffer(item.Arguments,AccessFlags.Read);}
                             }
                             builder.SetRenderAttachmentDepth(resources.mainShadowsTexture,AccessFlags.ReadWrite);

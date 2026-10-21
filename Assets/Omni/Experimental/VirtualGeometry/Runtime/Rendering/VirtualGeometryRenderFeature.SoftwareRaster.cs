@@ -108,7 +108,7 @@ namespace VirtualizedGeometry{
                     cmd.SetComputeIntParam(shader,SoftwareRasterResources.MaximumBox,VirtualGeometryDiagnostics.SoftwareRasterMaximumBox);
                     for(int i=input.Start;i<input.End;i++){
                         BatchPassData item=input.Items[i];
-                        if(!item.Page.VerticesCompressed){continue;}
+                        if(!item.Page.VerticesCompressed||item.Page.PackedPool){continue;}
                         VirtualGeometryGpuPage page=item.Page;
                         cmd.SetComputeBufferParam(shader,raster,SoftwareRasterResources.SwInstances,(GraphicsBuffer)item.InstanceBuffer);
                         cmd.SetComputeBufferParam(shader,raster,SoftwareRasterResources.SwVertices,page.VertexBuffer);
@@ -169,7 +169,7 @@ namespace VirtualizedGeometry{
                 // 項目ごとの dispatch の大きさを、引数の行の三角形数の最大から決める。
                 for(int i=input.Start;i<input.End;i++){
                     BatchPassData item=input.Items[i];
-                    if(!item.Page.VerticesCompressed){continue;}
+                    if(!item.Page.VerticesCompressed||item.Page.PackedPool){continue;}
                     BindItem(shader,cmd,SoftwareRasterResources.DispatchKernel,item);
                     cmd.SetComputeIntParam(shader,SoftwareRasterResources.DispatchOffset,i*16);
                     cmd.DispatchCompute(shader,SoftwareRasterResources.DispatchKernel,1,1,1);
@@ -179,14 +179,14 @@ namespace VirtualizedGeometry{
                     int kernel=kernelIndex==0?SoftwareRasterResources.DepthKernel:SoftwareRasterResources.IdsKernel;
                     for(int i=input.Start;i<input.End;i++){
                         BatchPassData item=input.Items[i];
-                        if(!item.Page.VerticesCompressed){continue;}
+                        if(!item.Page.VerticesCompressed||item.Page.PackedPool){continue;}
                         BindItem(shader,cmd,kernel,item);
                         cmd.DispatchCompute(shader,kernel,SoftwareRasterResources.Dispatch,(uint)(i*16));
                     }
                 }
                 if(input.Resolve){
                     BatchPassData item=input.Items[input.Start];
-                    if(item.Page.VerticesCompressed){
+                    if(item.Page.VerticesCompressed&&!item.Page.PackedPool){
                         int resolveKernel=SoftwareRasterResources.ResolveKernel;
                         BindItem(shader,cmd,resolveKernel,item);
                         cmd.SetComputeBufferParam(shader,resolveKernel,SoftwareRasterResources.SwColor,SoftwareRasterResources.Color);

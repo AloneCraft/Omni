@@ -16,6 +16,25 @@ StructuredBuffer<VGPackedVertex> _VGVertices;
 //   _VGUvRange.w が 1 なら word 3 = UV(_VGUvRange.xy から幅 _VGUvRange.z の範囲の中で 16 bit ずつ、x が下位)で 4 word、0 なら word 3,4 = UV の float で 5 word。
 // _VGVertexFormat が 0 なら _VGVertices(実行時生成 cluster、32 byte)、1 なら _VGVerticesPacked を読む。使わない方には、描画側が 1 要素の buffer を結ぶ。
 StructuredBuffer<uint> _VGVerticesPacked;
+// _VGVertexFormat が 2 のとき、_VGVerticesPacked は streaming archive(版 6)の page を符号化したまま置いた pool(VirtualGeometryPackedDecode.hlsl)。
+// _VGIndices の値は (cluster の番号 << 9) | cluster 内の頂点番号。cluster の page と page 内の番号は _VGClusters、page の先頭の語は _VGPageTable から引く。
+#define VG_PACKED_WORD(i) _VGVerticesPacked[i]
+#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/VirtualGeometryPackedDecode.hlsl"
+struct VGPackedCluster
+{
+    float3 BoundsCenter;
+    float BoundsRadius;
+    uint FirstIndex;
+    uint IndexCount;
+    uint MaterialSlot;
+    uint PageId;
+    float GeometricError;
+    int Parent;
+    uint ChildStart;
+    uint ChildCount;
+};
+StructuredBuffer<VGPackedCluster> _VGClusters;
+StructuredBuffer<uint4> _VGPageTable;
 float4 _VGPositionMin;
 float4 _VGPositionExtent;
 float4 _VGUvRange;
@@ -31,9 +50,8 @@ struct VGVertexData
     uint vertexId;
 };
 
-float3 VGDecodeOctahedral(uint packed)
+float3 VGOctahedralToNormal(float2 e)
 {
-    float2 e=float2(max((int)(packed<<16)>>16,-32767),max((int)packed>>16,-32767))/32767.0;
     float3 n=float3(e.x,e.y,1.0-abs(e.x)-abs(e.y));
     if(n.z<0.0)
     {
@@ -42,12 +60,52 @@ float3 VGDecodeOctahedral(uint packed)
     return normalize(n);
 }
 
+float3 VGDecodeOctahedral(uint packed)
+{
+    return VGOctahedralToNormal(float2(max((int)(packed<<16)>>16,-32767),max((int)packed>>16,-32767))/32767.0);
+}
+
+// 版 6 の page から cluster の頂点 1 つを復号する(参照は (cluster の番号 << 9) | cluster 内の頂点番号)。
+VGPackedVertex VGLoadSegmentVertex(uint reference)
+{
+    uint clusterIndex=reference >> VG_PACKED_LOCAL_BITS;
+    uint local=reference & VG_PACKED_LOCAL_MASK;
+    VGPackedCluster cluster=_VGClusters[clusterIndex];
+    uint pageWord=_VGPageTable[cluster.PageId].x;
+    VGPackedSegment segment=VGPackedLoadSegment(pageWord,cluster.FirstIndex);
+    uint baseWord=pageWord+segment.dataWord;
+    uint bit=local*segment.bitsPerVertex;
+    uint x=segment.low.x+VGPackedRead(baseWord,bit,segment.bitsX);bit+=segment.bitsX;
+    uint y=segment.low.y+VGPackedRead(baseWord,bit,segment.bitsY);bit+=segment.bitsY;
+    uint z=segment.low.z+VGPackedRead(baseWord,bit,segment.bitsZ);bit+=segment.bitsZ;
+    uint nx=VGPackedRead(baseWord,bit,VG_PACKED_NORMAL_BITS);bit+=VG_PACKED_NORMAL_BITS;
+    uint ny=VGPackedRead(baseWord,bit,VG_PACKED_NORMAL_BITS);bit+=VG_PACKED_NORMAL_BITS;
+    VGPackedVertex result;
+    result.position=_VGPositionMin.xyz+_VGPositionExtent.xyz*(float3(x,y,z)/2097151.0);
+    result.normal=VGOctahedralToNormal(max(float2((int)nx-512,(int)ny-512)/511.0,-1.0));
+    if(_VGUvRange.w > 0.5)
+    {
+        uint u=segment.uvLow.x+VGPackedRead(baseWord,bit,segment.bitsU);bit+=segment.bitsU;
+        uint v=segment.uvLow.y+VGPackedRead(baseWord,bit,segment.bitsV);
+        result.uv=_VGUvRange.xy+_VGUvRange.z*(float2(u,v)/65535.0);
+    }
+    else
+    {
+        result.uv=float2(asfloat(VGPackedRead(baseWord,bit,32u)),asfloat(VGPackedRead(baseWord,bit+32u,32u)));
+    }
+    return result;
+}
+
 VGPackedVertex VGLoadPackedVertex(uint drawIndex)
 {
     uint vertexIndex=_VGIndices[drawIndex];
     if(_VGVertexFormat==0)
     {
         return _VGVertices[vertexIndex];
+    }
+    if(_VGVertexFormat==2)
+    {
+        return VGLoadSegmentVertex(vertexIndex);
     }
     bool uvPacked=_VGUvRange.w > 0.5;
     uint at=vertexIndex*(uvPacked ? 4u : 5u);

@@ -21,6 +21,7 @@ namespace VirtualizedGeometry{
             private static readonly int ListCapacityId=Shader.PropertyToID("_VGListCapacity");
             private static readonly int CopyArgsId=Shader.PropertyToID("_VGCopyArgs");
             private static readonly int IndexPackedId=Shader.PropertyToID("_VGIndexPacked");
+            private static readonly int PackedPoolId=Shader.PropertyToID("_VGPackedPool");
             private static readonly int VisibleDebugId=Shader.PropertyToID("_VGVisibleDebug");
 
             private static readonly int DynamicBoundsId=Shader.PropertyToID("_VGDynamicBounds");
@@ -55,6 +56,7 @@ namespace VirtualizedGeometry{
                 public int ResetKernel,RefineKernel,RefineTopKernel,SelectKernel,ScanKernel,AssignKernel,FinalizeKernel,CopyKernel,CopyListKernel,DeferredKernel;
                 public int VisibleListCapacity;
                 public bool IndexPacked;
+                public bool PackedPool;
 
                 /// <summary>buffer の handle と page・batch の値を写す(instance の表 Instances は写さない)。</summary>
                 public void CopyHandlesFrom(BatchPassData other){
@@ -69,7 +71,7 @@ namespace VirtualizedGeometry{
                     this.MaterialCount=other.MaterialCount;this.NodeCount=other.NodeCount;this.PageCount=other.PageCount;this.ClusterCount=other.ClusterCount;this.RowCount=other.RowCount;this.VisibleCapacity=other.VisibleCapacity;
                     this.LevelStarts=other.LevelStarts;this.MaximumLevel=other.MaximumLevel;this.TopMinimumLevel=other.TopMinimumLevel;this.LevelStartBuffer=other.LevelStartBuffer;this.RefineTopKernel=other.RefineTopKernel;
                     this.Shader=other.Shader;this.ResetKernel=other.ResetKernel;this.RefineKernel=other.RefineKernel;this.SelectKernel=other.SelectKernel;this.ScanKernel=other.ScanKernel;
-                    this.AssignKernel=other.AssignKernel;this.FinalizeKernel=other.FinalizeKernel;this.CopyKernel=other.CopyKernel;this.CopyListKernel=other.CopyListKernel;this.DeferredKernel=other.DeferredKernel;this.VisibleList=other.VisibleList;this.CopyArgs=other.CopyArgs;this.VisibleListCapacity=other.VisibleListCapacity;this.IndexPacked=other.IndexPacked;
+                    this.AssignKernel=other.AssignKernel;this.FinalizeKernel=other.FinalizeKernel;this.CopyKernel=other.CopyKernel;this.CopyListKernel=other.CopyListKernel;this.DeferredKernel=other.DeferredKernel;this.VisibleList=other.VisibleList;this.CopyArgs=other.CopyArgs;this.VisibleListCapacity=other.VisibleListCapacity;this.IndexPacked=other.IndexPacked;this.PackedPool=other.PackedPool;
                     this.AnyOcclusion=false;
                 }
             }
@@ -114,6 +116,7 @@ namespace VirtualizedGeometry{
                 cmd.SetComputeFloatParam(shader,ProjectionScaleId,input.ProjectionScale);
                 cmd.SetComputeIntParam(shader,OrthographicId,input.Orthographic);
                 cmd.SetComputeIntParam(shader,IndexPackedId,input.IndexPacked?1:0);
+                cmd.SetComputeIntParam(shader,PackedPoolId,input.PackedPool?1:0);
             }
 
             // 選択の前に、node・cluster・material・page ごとの状態を戻し、instance の表を上げる(別 pass にして、GPU 時間を選択と分けて測れるようにする)。
@@ -308,7 +311,7 @@ namespace VirtualizedGeometry{
                 data.RowState=graph.ImportBuffer(batch.RowStateBuffer);data.Totals=graph.ImportBuffer(batch.TotalsBuffer);
                 data.Shader=this.selectionShader;data.ResetKernel=this.resetKernel;data.RefineKernel=this.refineKernel;data.RefineTopKernel=this.refineTopKernel;data.SelectKernel=this.selectKernel;
                 data.ScanKernel=this.scanKernel;data.AssignKernel=this.assignKernel;data.FinalizeKernel=this.finalizeKernel;data.CopyKernel=this.copyKernel;data.CopyListKernel=this.copyListKernel;data.DeferredKernel=this.deferredKernel;
-                data.IndexPacked=page.IndexPacked;
+                data.IndexPacked=page.IndexPacked;data.PackedPool=page.PackedPool;
                 data.VisibleList=graph.ImportBuffer(batch.VisibleListBuffer);data.CopyArgs=graph.ImportBuffer(batch.CopyArgsBuffer);data.VisibleListCapacity=batch.VisibleListCapacity;
                 data.Streaming=page.IsStreaming?1:0;
                 data.CanUseIndependentCut=page.CanUseIndependentCut;
@@ -365,7 +368,8 @@ namespace VirtualizedGeometry{
                     MeshFrame frame=this.meshFrames[frameIndex];
                     VirtualGeometryGpuPage page=frame.Page;
                     BufferHandle vertices=graph.ImportBuffer(page.VertexBuffer);
-                    BufferHandle sourceIndices=graph.ImportBuffer(page.IndexBuffer);
+                    // 符号化したまま置いた pool は、頂点と index が同じ buffer(1 回だけ import する)。
+                    BufferHandle sourceIndices=page.PackedPool?vertices:graph.ImportBuffer(page.IndexBuffer);
                     VirtualGeometrySelectionBatch batch=null;BatchPassData data=null;
                     if(page.HasHierarchy){
                         batch=page.GetBatch(this.camera,false);
@@ -410,6 +414,7 @@ namespace VirtualizedGeometry{
                             item.Debug=debugHandle;
                             item.Vertices=vertices;item.Indices=drawIndices;item.Arguments=arguments;
                             item.Compressed=page.VerticesCompressed;item.VertexMinimum=page.VertexMinimum;item.VertexExtent=page.VertexExtent;item.VertexUv=page.VertexUv;
+                            item.Packed=page.PackedPool&&data!=null;if(item.Packed){item.Clusters=data.Clusters;item.PageTable=data.PageTable;}
                             if(placed.VertexScale!=Vector3.zero){
                                 Vector3 scale=placed.VertexScale;
                                 item.VertexMinimum=Vector3.Scale(page.VertexMinimum,scale);item.VertexExtent=Vector3.Scale(page.VertexExtent,scale);
@@ -422,7 +427,7 @@ namespace VirtualizedGeometry{
                                 DrawData later=this.AcquireDeferredDraw();
                                 later.Owner=item.Owner;later.Page=item.Page;later.Selection=item.Selection;later.Properties=item.Properties;later.Material=item.Material;later.Pass=item.Pass;later.Lighting=item.Lighting;
                                 later.Debug=item.Debug;later.Vertices=item.Vertices;later.Indices=item.Indices;later.Arguments=item.Arguments;later.ObjectToWorld=item.ObjectToWorld;later.InvertCulling=item.InvertCulling;
-                                later.Compressed=item.Compressed;later.VertexMinimum=item.VertexMinimum;later.VertexExtent=item.VertexExtent;later.VertexUv=item.VertexUv;
+                                later.Compressed=item.Compressed;later.VertexMinimum=item.VertexMinimum;later.VertexExtent=item.VertexExtent;later.VertexUv=item.VertexUv;later.Packed=item.Packed;later.Clusters=item.Clusters;later.PageTable=item.PageTable;
                                 later.ArgumentsOffset=(batch.RowCount+row)*4*sizeof(uint);
                             }
                         }

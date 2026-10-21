@@ -50,6 +50,10 @@ namespace VirtualizedGeometry{
         public static bool SoftwareRasterEnabled;
         /// <summary>検証用: true の間に作る GPU page は、UV を詰めず float のまま(20 byte)にする。詰めた形との画像の比較に使う。</summary>
         public static bool ForceFloatUv;
+        /// <summary>true(既定)なら、版 6 の streaming archive の page を、符号化したまま GPU の pool へ置く。false なら、復号して固定幅の頂点と index を別々の pool へ置く(比較用)。pool を作る時点の値が使われる。</summary>
+        public static bool PackedGpuPool=true;
+        /// <summary>検証用: true の間に書く archive は、index を差分の形にしない(cluster 内の番号だけ)。差分の復号の時間の比較に使う。</summary>
+        public static bool NoDeltaIndex;
         /// <summary>計測専用(R7、Nanite 方式): 1 = cluster 単位の group + 64 bit atomic のソフトウェアラスタ、2 = 画素の消去だけ(消去の時間を引くため)。0 なら従来の試作(1 三角形 1 thread、32 bit の 2 pass)。</summary>
         public static int SoftwareRasterClusterMode;
         /// <summary>計測専用: ソフトウェアラスタが受け持つ三角形の画面上の大きさの上限(画素。bbox の縦横)。これより大きい三角形は飛ばす(本来はハードウェアで描く)。</summary>

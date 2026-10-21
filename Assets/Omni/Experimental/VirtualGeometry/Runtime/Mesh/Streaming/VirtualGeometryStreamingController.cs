@@ -47,6 +47,8 @@ namespace VirtualizedGeometry{
         int IndexBytes=>4;
         /// <summary>index を分けて転送するときの、1 回の個数の単位。16 bit に詰めるなら 2(最後の 1 回を除く)。</summary>
         int IndexUploadAlignment=>1;
+        /// <summary>符号化した page(<see cref="VirtualGeometryPagePayload.Words"/>)の語を、slot の先頭からの語の位置 offset へ置く。符号化したまま持つ pool だけ。</summary>
+        void UploadWords(int slot,int offset,uint[] words,int sourceOffset,int count)=>throw new NotSupportedException();
         void Publish(int page,int slot,int generation);
         void Invalidate(int page);
     }
@@ -452,20 +454,30 @@ namespace VirtualizedGeometry{
                     entry.VerticesUploaded=0;entry.IndicesUploaded=0;entry.State=VirtualGeometryPageState.Uploading;
                 }
                 int remaining=this.settings.TransferBytesPerFrame-this.Statistics.TransferBytesThisFrame;
-                int vertexCount=Math.Min(entry.Payload.Vertices.Length-entry.VerticesUploaded,remaining/32);
-                if(vertexCount>0){
-                    uploader.UploadVertices(entry.Slot,entry.VerticesUploaded,entry.Payload.Vertices,entry.VerticesUploaded,vertexCount);
-                    entry.VerticesUploaded+=vertexCount;this.Statistics.TransferBytesThisFrame+=vertexCount*32;remaining-=vertexCount*32;
+                if(entry.Payload.Words!=null){
+                    // 符号化したまま置く page。頂点の数の代わりに語の数(VerticesUploaded)を進める。
+                    int wordCount=Math.Min(entry.Payload.Words.Length-entry.VerticesUploaded,remaining/4);
+                    if(wordCount>0){
+                        uploader.UploadWords(entry.Slot,entry.VerticesUploaded,entry.Payload.Words,entry.VerticesUploaded,wordCount);
+                        entry.VerticesUploaded+=wordCount;this.Statistics.TransferBytesThisFrame+=wordCount*4;
+                    }
+                    if(entry.VerticesUploaded<entry.Payload.Words.Length){break;}
+                }else{
+                    int vertexCount=Math.Min(entry.Payload.Vertices.Length-entry.VerticesUploaded,remaining/32);
+                    if(vertexCount>0){
+                        uploader.UploadVertices(entry.Slot,entry.VerticesUploaded,entry.Payload.Vertices,entry.VerticesUploaded,vertexCount);
+                        entry.VerticesUploaded+=vertexCount;this.Statistics.TransferBytesThisFrame+=vertexCount*32;remaining-=vertexCount*32;
+                    }
+                    if(entry.VerticesUploaded<entry.Payload.Vertices.Length){break;}
+                    int indexBytes=uploader.IndexBytes;int indexAlignment=uploader.IndexUploadAlignment;
+                    int indexCount=Math.Min(entry.Payload.Indices.Length-entry.IndicesUploaded,remaining/indexBytes);
+                    if(indexAlignment>1&&entry.IndicesUploaded+indexCount<entry.Payload.Indices.Length){indexCount-=indexCount%indexAlignment;}
+                    if(indexCount>0){
+                        uploader.UploadIndices(entry.Slot,entry.IndicesUploaded,entry.Payload.Indices,entry.IndicesUploaded,indexCount);
+                        entry.IndicesUploaded+=indexCount;this.Statistics.TransferBytesThisFrame+=indexCount*indexBytes;
+                    }
+                    if(entry.IndicesUploaded<entry.Payload.Indices.Length){break;}
                 }
-                if(entry.VerticesUploaded<entry.Payload.Vertices.Length){break;}
-                int indexBytes=uploader.IndexBytes;int indexAlignment=uploader.IndexUploadAlignment;
-                int indexCount=Math.Min(entry.Payload.Indices.Length-entry.IndicesUploaded,remaining/indexBytes);
-                if(indexAlignment>1&&entry.IndicesUploaded+indexCount<entry.Payload.Indices.Length){indexCount-=indexCount%indexAlignment;}
-                if(indexCount>0){
-                    uploader.UploadIndices(entry.Slot,entry.IndicesUploaded,entry.Payload.Indices,entry.IndicesUploaded,indexCount);
-                    entry.IndicesUploaded+=indexCount;this.Statistics.TransferBytesThisFrame+=indexCount*indexBytes;
-                }
-                if(entry.IndicesUploaded<entry.Payload.Indices.Length){break;}
                 uploader.Publish(page,entry.Slot,entry.Generation);entry.State=VirtualGeometryPageState.Resident;entry.EverResident=true;
                 if(this.Statistics.TransferBytesThisFrame>=this.settings.TransferBytesPerFrame){break;}
             }
@@ -485,7 +497,7 @@ namespace VirtualizedGeometry{
                 try{
                     VirtualGeometryPagePayload payload=entry.Task.GetAwaiter().GetResult();
                     var descriptor=this.metadata.Pages[page];
-                    if(payload.Vertices.Length!=descriptor.VertexCount||payload.Indices.Length!=descriptor.IndexCount){throw new InvalidDataException("Loaded page size differs from metadata.");}
+                    if(payload.Words!=null?payload.Words.Length*4!=descriptor.ByteCount:payload.Vertices.Length!=descriptor.VertexCount||payload.Indices.Length!=descriptor.IndexCount){throw new InvalidDataException("Loaded page size differs from metadata.");}
                     if(entry.CancellationRequested){entry.State=VirtualGeometryPageState.Cancelled;}
                     else{entry.Payload=payload;this.payloadPages.Add(page);this.Statistics.CpuBytes+=payload.ByteCount;entry.State=VirtualGeometryPageState.Cached;}
                     if(!(this.store is VirtualGeometryFilePageStore)){this.Statistics.IoBytes+=payload.ByteCount;}

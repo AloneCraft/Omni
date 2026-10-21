@@ -8,7 +8,7 @@ namespace VirtualizedGeometry{
     /// <summary>独立I/O範囲とpage-local geometryのサイズ/CRCを保持するv3 descriptor。</summary>
     public struct VirtualGeometryPageDescriptor{
         public long Offset;
-        /// <summary>archive の中の byte 数(版 5 では符号化した大きさ)。</summary>
+        /// <summary>archive の中の byte 数(版 6 では符号化した大きさ。4 の倍数)。</summary>
         public int ByteCount;
         /// <summary>復号した page の頂点の数(cluster ごとの頂点を整数で重複排除した後)。</summary>
         public int VertexCount;
@@ -23,8 +23,11 @@ namespace VirtualizedGeometry{
     public sealed class VirtualGeometryPagePayload{
         public VirtualGeometryPackedVertex[] Vertices{get;}
         public uint[] Indices{get;}
-        public int ByteCount=>checked(this.Vertices.Length*32+this.Indices.Length*4);
+        /// <summary>符号化したままの page(版 6 の page を GPU の pool へそのまま置く形)。これがあるとき、Vertices と Indices は空。</summary>
+        public uint[] Words{get;}
+        public int ByteCount=>this.Words!=null?checked(this.Words.Length*4):checked(this.Vertices.Length*32+this.Indices.Length*4);
         public VirtualGeometryPagePayload(VirtualGeometryPackedVertex[] vertices,uint[] indices){this.Vertices=vertices;this.Indices=indices;}
+        public VirtualGeometryPagePayload(uint[] words){this.Words=words;this.Vertices=Array.Empty<VirtualGeometryPackedVertex>();this.Indices=Array.Empty<uint>();}
     }
 
     /// <summary>geometryを常駐させず走査できるarchive metadata。</summary>
@@ -36,7 +39,7 @@ namespace VirtualizedGeometry{
         public uint[] GroupLinks;
         public uint[] Roots;
         public Bounds Bounds;
-        /// <summary>archive の版(4 = 頂点と index を生のまま、5 = cluster ごとの可変幅)。</summary>
+        /// <summary>archive の版(4 = 頂点と index を生のまま、6 = cluster ごとの可変幅で、GPU が直接読める語の並び)。</summary>
         public uint FormatVersion;
         /// <summary>全頂点の UV を含む正方形の範囲(最小と幅)。header の予約領域に書く。幅 0 は「持たない」(古い archive、UV が非有限)で、UV は float のまま GPU へ上げる。</summary>
         public Vector2 UvMinimum;
@@ -60,23 +63,44 @@ namespace VirtualizedGeometry{
         /// </summary>
         public int SlotVertices{get{this.EnsureSlotSize();return this.slotVertices;}}
         public int SlotIndices{get{this.EnsureSlotSize();return this.slotIndices;}}
-        public int SlotGeometryBytes=>checked(this.SlotVertices*32+this.SlotIndices*4);
+        /// <summary>
+        /// true なら、page を符号化したまま 1 本の語の配列の pool へ置く(<c>VirtualGeometryPagePayload.Words</c>)。slot の大きさは byte 数の中央値(<see cref="SlotWords"/>)で、page が使う slot の数は byte 数で決まる。
+        /// false なら、復号した頂点と index を別々の pool へ置く(slot の大きさは頂点数と index 数の中央値)。archive の版 6 だけが true にできる。pool を作る前に決める。
+        /// </summary>
+        public bool PackedPool{
+            get=>this.packedPool;
+            set{
+                if(value&&this.FormatVersion<6){throw new InvalidOperationException("Only a version 6 archive can be held packed.");}
+                if(this.packedPool!=value){this.packedPool=value;this.slotVertices=0;this.slotWords=0;}
+            }
+        }
+        private bool packedPool;
+        /// <summary>packed の pool の slot 1 つの語(4 byte)の数。root 以外の page の byte 数の中央値。</summary>
+        public int SlotWords{get{this.EnsureSlotSize();return this.slotWords;}}
+        public int SlotGeometryBytes=>this.packedPool?checked(this.SlotWords*4):checked(this.SlotVertices*32+this.SlotIndices*4);
         /// <summary>pageが使う連続slotの数。</summary>
         public int PageSlots(int page){
             VirtualGeometryPageDescriptor descriptor=this.Pages[page];
+            if(this.packedPool){return Math.Max(1,Ceiling(descriptor.ByteCount/4,this.SlotWords));}
             return Math.Max(1,Math.Max(Ceiling(descriptor.VertexCount,this.SlotVertices),Ceiling(descriptor.IndexCount,this.SlotIndices)));
         }
         /// <summary>全pageを同時に置くのに要るslot数。</summary>
         public long TotalPageSlots{
             get{long sum=0;for(int page=0;page<this.Pages.Length;page++){sum+=this.PageSlots(page);}return sum;}
         }
-        private int slotVertices;private int slotIndices;
+        private int slotVertices;private int slotIndices;private int slotWords;
 
         private void EnsureSlotSize(){
-            if(this.slotVertices>0){return;}
+            if(this.slotVertices>0||this.slotWords>0){return;}
             int first=1;
             if(this.Pages.Length==1){first=0;}
-            int count=this.Pages.Length-first;int[] vertices=new int[count];int[] indices=new int[count];
+            int count=this.Pages.Length-first;
+            if(this.packedPool){
+                int[] words=new int[count];
+                for(int i=0;i<count;i++){words[i]=this.Pages[first+i].ByteCount/4;}
+                Array.Sort(words);this.slotWords=Math.Max(16,words[(count-1)/2]);return;
+            }
+            int[] vertices=new int[count];int[] indices=new int[count];
             for(int i=0;i<count;i++){vertices[i]=this.Pages[first+i].VertexCount;indices[i]=this.Pages[first+i].IndexCount;}
             Array.Sort(vertices);Array.Sort(indices);
             // slot の index 数は偶数にする(index を 16 bit ずつ詰めても、slot の先頭が word の境界に来る)。
@@ -88,7 +112,7 @@ namespace VirtualizedGeometry{
 
     /// <summary>v3のmetadataを先に検証し、payloadをpage単位で独立検証する。</summary>
     public static class VirtualGeometryStreamCodec{
-        public const uint Version=5;
+        public const uint Version=6;
         /// <summary>読める版。4 は頂点(32 byte)と index(32 bit)を生のまま並べた形。</summary>
         public static bool IsSupportedVersion(uint version)=>version==4||version==Version;
         public const int HeaderBytes=96;
@@ -220,7 +244,7 @@ namespace VirtualizedGeometry{
                     var descriptor=new VirtualGeometryPageDescriptor{Offset=reader.ReadInt64(),ByteCount=reader.ReadInt32(),VertexCount=reader.ReadInt32(),IndexCount=reader.ReadInt32(),Crc=reader.ReadUInt32(),Pinned=reader.ReadUInt32()!=0};
                     reader.ReadUInt32();
                     if(descriptor.Offset!=next||descriptor.VertexCount<=0||descriptor.IndexCount<=0||descriptor.IndexCount%3!=0||
-                        descriptor.ByteCount<=0||(formatVersion==4&&descriptor.ByteCount!=descriptor.DecodedBytes)||descriptor.Pinned!=(page==0)){
+                        descriptor.ByteCount<=0||(formatVersion==4&&descriptor.ByteCount!=descriptor.DecodedBytes)||(formatVersion!=4&&descriptor.ByteCount%4!=0)||descriptor.Pinned!=(page==0)){
                         throw new InvalidDataException("v3 page descriptor is invalid.");
                     }
                     next=checked(next+descriptor.ByteCount);if(next>fileBytes){throw new InvalidDataException("v3 page range exceeds archive.");}
@@ -265,6 +289,12 @@ namespace VirtualizedGeometry{
             if(metadata==null){throw new ArgumentNullException(nameof(metadata));}
             if(metadata.FormatVersion==4){return DecodePayload(bytes,descriptor);}
             if(bytes==null||bytes.Length!=descriptor.ByteCount||VirtualGeometryPageCodec.ComputeCrc32(bytes,0,bytes.Length)!=descriptor.Crc){throw new InvalidDataException("Geometry page size/CRC failed.");}
+            if(metadata.PackedPool){
+                // 符号化したまま GPU へ置く。header と record だけ検査する(頂点の bit 列は GPU が読む。範囲外の bit 数は record の検査で拒む)。
+                VirtualGeometryPayloadCoder.Validate(bytes,descriptor,metadata.UvExtent);
+                var words=new uint[bytes.Length/4];Buffer.BlockCopy(bytes,0,words,0,bytes.Length);
+                return new VirtualGeometryPagePayload(words);
+            }
             VirtualGeometryVertexCompression.GetPositionRange(metadata.Bounds,out Vector3 positionMinimum,out Vector3 positionExtent);
             return VirtualGeometryPayloadCoder.Decode(bytes,descriptor,positionMinimum,positionExtent,metadata.UvMinimum,metadata.UvExtent);
         }
