@@ -6,6 +6,7 @@
         "Omni.PlanetSurface.Runtime",
         "Omni.Experimental.VirtualGeometry.Runtime",
         "Omni.BatchRendering.Runtime",
+        "Omni.ContentDelivery.Runtime",
         "Unity.InputSystem",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime"

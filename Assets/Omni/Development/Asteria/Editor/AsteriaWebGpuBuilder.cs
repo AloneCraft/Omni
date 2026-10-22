@@ -115,7 +115,8 @@ namespace Omni.Asteria.Editor{
                 // カメラは Forward+ の Renderer だけを使うので、ビルドの間だけ Forward の Renderer も Forward+ にして、Lit 系の Forward 用の組合せを入れない。
                 using(OmniForwardPlusOnlyBuildScope.Begin(target,new[]{ScenePath}))
                 using(OmniBuildShaderScope.Begin(CreateShaderRequest(target)))
-                using(AsteriaKitTierScope.Begin(tier)){
+                using(AsteriaKitTierScope.Begin(tier))
+                using(AsteriaContent.Begin(folder)){
                     report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{ScenePath},locationPathName=folder,target=target,targetGroup=group,options=BuildOptions.None});
                 }
             }finally{Building=false;}

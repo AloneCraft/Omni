@@ -105,8 +105,25 @@ namespace Omni.Asteria{
             this.distortion=this.gameObject.AddComponent<AudioDistortionFilter>();
 #endif
             this.ApplyTreatment(null);
-            if(this.MissingClips>0){Debug.LogWarning($"[Asteria] 音声の無い台詞が {this.MissingClips} 件あります。");}
+            if(this.MissingClips>0&&!AsteriaContentGate.ExpectsDeliveredClips){Debug.LogWarning($"[Asteria] 音声の無い台詞が {this.MissingClips} 件あります。");}
         }
+
+        /// <summary>配信（Addressables）で届いた声を足す。足したあとの音声の無い台詞の数を数え直す。manifest を読めていなければ（Awake で失敗）足さない。</summary>
+        public void AddClips(IEnumerable<AudioClip> added){
+            if(added==null){throw new ArgumentNullException(nameof(added));}
+            foreach(AudioClip clip in added){if(clip!=null){this.clips[clip.name]=clip;}}
+            if(this.manifest==null){return;}
+            this.MissingClips=0;
+            foreach(AsteriaVoiceLine line in this.manifest.Lines){
+                if(!this.clips.ContainsKey(System.IO.Path.GetFileNameWithoutExtension(line.File))){this.MissingClips++;}
+            }
+        }
+
+        /// <summary>ビルドの間だけ（Editor の Scene 処理から）、Scene に埋めた声を外す。声は配信で届く（AsteriaContentLoader）。</summary>
+        public void ClearEmbeddedClips(){this.m_Clips=Array.Empty<AudioClip>();}
+
+        /// <summary>Scene に埋めた声の数（配信に出したビルドで 0 になることの確認用）。</summary>
+        public int EmbeddedClipCount=>this.m_Clips.Length;
 
         /// <summary>物語の時刻 from 秒から語りを始める（流れていれば飛ぶ）。読み込めていなければ false。</summary>
         public bool PlayFrom(double from){

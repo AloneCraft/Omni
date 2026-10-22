@@ -84,7 +84,9 @@ namespace Omni.Asteria.Editor{
                 };
                 // BuildPlayer の直前にもう一度。読み込み済みの SSAO の Renderer feature の cache は描画の直前にしか揃わないので、batchmode ではここで揃える
                 Omni.Editor.Build.OmniRadialBuildPreparation.Prepare(options.scenes);
-                BuildSummary summary=BuildPipeline.BuildPlayer(options).summary;
+                BuildSummary summary;
+                // -asteriaContent: 声などを Addressables のバンドルへ出し、出力の隣の Content/ へ写す（無ければ従来どおり）
+                using(AsteriaContent.Begin(s_Output)){summary=BuildPipeline.BuildPlayer(options).summary;}
                 if(summary.result==BuildResult.Unknown&&++s_Attempts<MaximumAttempts){
                     // 「ドメインの再読み込みが予約されている」などで始まらなかった。少し待って、もう一度試す。
                     Debug.LogWarning($"[AsteriaPlayerBuilder] BuildPlayer が始まりませんでした（{s_Attempts}/{MaximumAttempts}）。待って再試行します。");

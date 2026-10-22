@@ -31,6 +31,7 @@ namespace Omni.Asteria{
         private IEnumerator Start(){
             Directory.CreateDirectory(this.folder);
             int exit=0;
+            while(AsteriaContentGate.Pending){yield return null;}   // 配信の声が届くまで待つ（届かなければ Failed のまま進み、音声の無い台詞が報告に出る）
             yield return this.Run(e=>exit=e);
             File.WriteAllText(Path.Combine(this.folder,"smoke.txt"),this.report.ToString());
             Application.Quit(exit);
@@ -118,6 +119,10 @@ namespace Omni.Asteria{
             AsteriaStoryDirector story=FindAnyObjectByType<AsteriaStoryDirector>();
             AsteriaNarration narration=FindAnyObjectByType<AsteriaNarration>();
             if(story!=null&&narration!=null&&story.PlayFrom(507.5)){
+                // 声が実際に鳴ることを先に見る（配信の声でも埋め込みでも同じ。鳴らなければ音声の無い台詞として報告に残る）
+                bool audioSeen=false;float audioWatch=Time.realtimeSinceStartup;
+                while(Time.realtimeSinceStartup-audioWatch<1f){if(narration.IsAudioPlaying){audioSeen=true;break;}yield return null;}
+                this.report.AppendLine("voice: audioSeen="+audioSeen+" contentClips="+AsteriaContentGate.LoadedClips+" contentFailed="+AsteriaContentGate.Failed+" embeddedClips="+narration.EmbeddedClipCount);
                 yield return this.Settle(1.5f);
                 this.report.AppendLine(string.Format(CultureInfo.InvariantCulture,"story active={0} shot={1} narration clock={2:0.##}s id={3} audioPlaying={4} japanese={5} missingClips={6} subtitle={7}",story.Active,story.CurrentShotName,narration.ClockSeconds,narration.CurrentId,narration.IsAudioPlaying,narration.Japanese,narration.MissingClips,narration.CurrentSubtitle));
                 yield return this.Capture("05_story_subtitle",scatter,null);

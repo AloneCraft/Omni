@@ -4,6 +4,8 @@
   "references": [
     "Omni.Asteria.Runtime",
     "Omni.Asteria.Editor",
+    "Omni.ContentDelivery.Runtime",
+    "Omni.ContentDelivery.Editor",
     "Omni.PlanetSurface.Runtime",
     "Omni.Experimental.VirtualGeometry.Runtime",
     "Radial.Runtime",

@@ -196,3 +196,6 @@ __pycache__/
 # Streaming Inspector: generated synthetic packs (Omni.StreamingInspector.Editor.StreamingInspectorSceneBuilder). Rebuilt on demand, not committed.
 /Assets/StreamingAssets/StreamingInspector/
 /Assets/StreamingAssets/StreamingInspector.meta
+
+# Content delivery: Player build injects its defaults here for the build only
+/[Aa]ssets/Omni/Development/ContentDelivery/Generated*

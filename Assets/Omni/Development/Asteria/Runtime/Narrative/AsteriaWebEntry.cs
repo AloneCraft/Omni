@@ -63,7 +63,7 @@ namespace Omni.Asteria{
             this.maxFrame=Mathf.Max(this.maxFrame,dt*1000f);
             if(this.probe&&this.warmed&&!this.probeAdded){this.probeAdded=true;this.gameObject.AddComponent<AsteriaWebProbe>();}
             if(!this.started&&this.story!=null&&(this.autostart||AnyInput())){this.startRequested=true;}
-            if(!this.started&&this.startRequested&&this.warmed){this.Begin();}
+            if(!this.started&&this.startRequested&&this.warmed&&!AsteriaContentGate.Pending){this.Begin();}
             if(Time.realtimeSinceStartup-this.lastProbe>=ProbeSeconds){this.lastProbe=Time.realtimeSinceStartup;this.Probe();}
         }
 

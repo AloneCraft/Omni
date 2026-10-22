@@ -1,0 +1,25 @@
+{
+    "name": "Omni.ContentDelivery.Tests",
+    "rootNamespace": "Omni.ContentDelivery.Tests",
+    "references": [
+        "Omni.ContentDelivery.Runtime",
+        "Omni.ContentDelivery.Editor",
+        "UnityEditor.TestRunner",
+        "UnityEngine.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
