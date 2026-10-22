@@ -75,7 +75,7 @@ Asteria.exe -content-mode embedded           # (配信ありのビルドでも�
 | クラス `ContentDelivery` が名前空間 `Omni.ContentDelivery` と衝突(`Omni.Asteria` 内で解決できない) | 同名 | `ContentService` に改名 |
 | 古いバンドルが出力に残る | 出力フォルダを消していなかった | ビルド前に作り直す |
 | Web ビルドが `Kernel 'Reset' not found` で失敗 | 検証用の起動引数 `-nographics`(コンピュートが無い)。製品の不具合ではない | 引数を外した |
-| Awake で「音声の無い台詞が 69 件」の警告が出る(配信ありのとき) | Awake の時点では `Pending` がまだ立っていない | 取得元の設定から判断する(`ExpectsDeliveredClips`)。この修正後の Web の再ビルドと再実行はまだしていない |
+| Awake で「音声の無い台詞が 69 件」の警告が出る(配信ありのとき) | Awake の時点では `Pending` がまだ立っていない | 取得元の設定から判断する(`ExpectsDeliveredClips`)。修正後の Web で確認済み(配信ありは警告なし、`content=embedded` では警告が出る) |
 
 ## 未確認・次の段
 
@@ -86,7 +86,7 @@ Asteria.exe -content-mode embedded           # (配信ありのビルドでも�
 - **Content-Encoding(br/gzip)付きで配る場合**: 未検証。Pages では付かない前提。
 - **実際の GitHub Pages 上での起動**: 未確認(公開していない)。特にバンドルの取得(Pages は Range の範囲外に 200 を返す、キャッシュは `max-age=600`)と、`Content/` の相対 URL の解決(サブパス `https://<user>.github.io/<repo>/` で動くか)。
 - **Chrome でバンドルが温まった(2 回目以降)の動作**: 検証の Chrome は毎回新しいプロフィールのため、温まった状態は Windows でだけ確認した。
-- **Web の起動の遅れ**: Chrome の冷えた状態で、読み込みの開始から完了まで 34 秒(物語の開始はこの完了を待つ)。声を使わない従来のビルドと同じ条件での比較はしていない。最初の数フレームの重さ(都市の生成など)で Addressables の初期化が遅れている可能性があるが、原因は確かめていない。
+- **Web の起動の遅れ(確認済み、2026-10-22)**: 同じビルドを Chrome(実 GPU、新しいプロフィール)で `?content=remote` と `?content=embedded` で比べると、物語の開始はどちらも約 30 秒(`clock=4.5〜4.6s` が `t=33〜34s`)で同じ。起動の最初の数秒はフレームが 1〜2 秒かかる(都市の生成など、配信と無関係)ため、読み込みの完了(23 秒)はこの準備運転の間に済み、配信による遅れは見えない。
 - **音が実際に出ること**: `AudioSource.isPlaying` と字幕・時計で確認した。耳での確認はしていない。
 - **Web のコンソール**: 組み込みブラウザの確認で、`ScreenSpaceAmbientOcclusion` のリソースが見つからないというエラーが出ていた(Chrome の実行ではページのエラー 0 件)。配信とは無関係と思われるが、従来のビルドとの比較はしていない。
 - **複数プラットフォームの同時公開**: `Content/<ビルド対象>/` で分けてあるので Windows 用と WebGL 用が同居できる(両方をビルドする手順は未整備)。
