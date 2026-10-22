@@ -83,6 +83,8 @@ namespace Omni.Asteria.Editor{
                 if(text.StartsWith("kitshell:",StringComparison.Ordinal)){Write("OK\n"+KitShell(text.Substring(9)));return;}
                 if(text.StartsWith("kitnear:",StringComparison.Ordinal)){Write("OK\n"+KitNear(text.Substring(8)));return;}
                 if(text.StartsWith("kitinstances:",StringComparison.Ordinal)){Write("OK\n"+KitInstances(text.Substring(13)));return;}
+                if(text.StartsWith("street:",StringComparison.Ordinal)){Write("OK\n"+Street(text.Substring(7)));return;}
+                if(text.StartsWith("streetview:",StringComparison.Ordinal)){Write("OK\n"+StreetView(text.Substring(11)));return;}
                 if(text.StartsWith("walkway:",StringComparison.Ordinal)){
                     AsteriaFreeCamera freeWalk=UnityEngine.Object.FindAnyObjectByType<AsteriaFreeCamera>();
                     if(!EditorApplication.isPlaying||freeWalk==null||freeWalk.Model==null){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
@@ -96,6 +98,40 @@ namespace Omni.Asteria.Editor{
                 Write("ERROR\n"+e);
                 Debug.LogException(e);
             }
+        }
+
+        private static string BenchPath=>Path.Combine(Path.GetDirectoryName(Response),"..","..","Logs","Asteria","street-bench.txt");
+        private static int benchFrames;
+        private static readonly List<double> benchCpu=new List<double>(),benchGpu=new List<double>();
+        private static readonly FrameTiming[] benchTiming=new FrameTiming[1];
+        private static double benchLast;
+
+        /// <summary>
+        /// 通りの描画時間の計測（street:bench:&lt;フレーム数&gt;）。FrameTimingManager の CPU・GPU のフレーム時間を、
+        /// 先頭 30 フレームを捨てて平均・p95・最大にし、Logs/Asteria/street-bench.txt に書く（光源の数は street:lights:&lt;n&gt;）。
+        /// </summary>
+        private static void StartBench(int frames){
+            if(frames<10){throw new ArgumentException("bench のフレーム数は 10 以上です。");}
+            benchFrames=frames+30;benchCpu.Clear();benchGpu.Clear();benchLast=EditorApplication.timeSinceStartup;
+            EditorApplication.update-=BenchUpdate;EditorApplication.update+=BenchUpdate;
+        }
+
+        private static void BenchUpdate(){
+            FrameTimingManager.CaptureFrameTimings();
+            if(FrameTimingManager.GetLatestTimings(1,benchTiming)>0){
+                benchCpu.Add(benchTiming[0].cpuFrameTime);benchGpu.Add(benchTiming[0].gpuFrameTime);
+            }
+            if(benchCpu.Count<benchFrames){return;}
+            EditorApplication.update-=BenchUpdate;
+            string Summary(List<double> all){
+                List<double> v=all.GetRange(30,all.Count-30);v.Sort();
+                double mean=0;foreach(double x in v){mean+=x;}mean/=v.Count;
+                return FormattableString.Invariant($"mean={mean:0.00} p95={v[(int)(v.Count*0.95)]:0.00} max={v[v.Count-1]:0.00}");
+            }
+            AsteriaStreetStrip strip=UnityEngine.Object.FindAnyObjectByType<AsteriaStreetStrip>();
+            string text=FormattableString.Invariant($"street bench frames={benchCpu.Count-30} shown={(strip!=null&&strip.Shown)} lights={AsteriaLineLights.Uploaded} limit={AsteriaLineLights.Limit} gpuMs {Summary(benchGpu)} cpuMs {Summary(benchCpu)} screen={Screen.width}x{Screen.height}\r\n");
+            Directory.CreateDirectory(Path.GetDirectoryName(BenchPath));
+            File.AppendAllText(BenchPath,text);
         }
 
         private static void Write(string body){
@@ -657,6 +693,49 @@ namespace Omni.Asteria.Editor{
         }
 
         /// <summary>キットの instance（リングの中間の段・スパイアの副塔）の操作（kitinstances:on / off = 有効・無効、kitinstances:status = 状態）。Play 中だけ。</summary>
+        /// <summary>
+        /// 夜の通りの実験 E1（Docs/Plans/AsteriaNightStreet.md）。street:on（置いて線光源を有効にする）、street:off、street:status、street:altitude:&lt;m&gt;（足場の高さ。置く前に）、street:radiance:&lt;倍率&gt;（置く前に）。
+        /// </summary>
+        private static string Street(string argument){
+            if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
+            AsteriaStreetStrip strip=UnityEngine.Object.FindAnyObjectByType<AsteriaStreetStrip>();
+            if(strip==null){throw new InvalidOperationException("AsteriaStreetStrip がありません。build で Scene を作り直してください。");}
+            if(argument=="on"){strip.Show();}
+            else if(argument=="off"){strip.Hide();}
+            else if(argument.StartsWith("altitude:",StringComparison.Ordinal)){strip.Altitude=Number(argument.Substring(9));}
+            else if(argument.StartsWith("radiance:",StringComparison.Ordinal)){strip.RadianceScale=(float)Number(argument.Substring(9));}
+            else if(argument=="atmosphere:off"||argument=="atmosphere:on"){AsteriaAtmosphere atmosphere=UnityEngine.Object.FindAnyObjectByType<AsteriaAtmosphere>();if(atmosphere==null){throw new InvalidOperationException("AsteriaAtmosphere がありません。");}atmosphere.enabled=argument=="atmosphere:on";}
+            else if(argument=="post:off"||argument=="post:on"){Camera postCamera=FindCamera(out _);postCamera.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>().renderPostProcessing=argument=="post:on";}
+            else if(argument.StartsWith("debug:",StringComparison.Ordinal)){AsteriaLineLights.DebugMode=(int)Number(argument.Substring(6));}
+            else if(argument.StartsWith("lights:",StringComparison.Ordinal)){AsteriaLineLights.Limit=(int)Number(argument.Substring(7));}
+            else if(argument.StartsWith("bench:",StringComparison.Ordinal)){StartBench((int)Number(argument.Substring(6)));return "bench started frames="+argument.Substring(6)+" -> "+BenchPath;}
+            else if(argument!="status"){throw new ArgumentException("street:on|off|status|altitude:<m>|radiance:<倍率> の形式で指定します: "+argument);}
+            return FormattableString.Invariant($"street shown={strip.Shown} altitude={strip.Altitude:0.#}m lights={strip.LightCount} uploaded={AsteriaLineLights.Uploaded} dropped={AsteriaLineLights.Dropped} triangles={strip.TriangleCount} radiance={strip.RadianceScale:0.##}");
+        }
+
+        /// <summary>
+        /// 通りの局所座標（X = 東、Y = 上、Z = 北）でカメラを置く（streetview:&lt;x&gt;:&lt;y&gt;:&lt;z&gt;:&lt;方位°（北 = 0、東 = 90）&gt;:&lt;俯角°（下向き正）&gt;）。視野角は 60°。
+        /// </summary>
+        private static string StreetView(string argument){
+            if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
+            AsteriaStreetStrip strip=UnityEngine.Object.FindAnyObjectByType<AsteriaStreetStrip>();
+            if(strip==null||!strip.Shown){throw new InvalidOperationException("通りが置かれていません（street:on を先に実行してください）。");}
+            string[] p=argument.Split(':');
+            if(p.Length!=5){throw new ArgumentException("streetview:<x>:<y>:<z>:<方位°>:<俯角°> の形式で指定します: "+argument);}
+            var local=new Vector3((float)Number(p[0]),(float)Number(p[1]),(float)Number(p[2]));
+            float heading=(float)Number(p[3]),pitch=(float)Number(p[4]);
+            Camera camera=FindCamera(out L.Transform pose);
+            strip.LocalToBody(local,out double x,out double y,out double z);
+            pose.LocalPosition=AsteriaMath.Vector(x,y,z);
+            // 通りの局所の向き: 方位 = +Z（北）から +X（東）へ、俯角 = 下向きが正
+            Quaternion look=strip.Rotation*Quaternion.Euler(pitch,heading,0f);
+            pose.LocalRotation=AsteriaMath.Rotation(look);
+            pose.SyncUnityTransform();
+            UnityEngine.Object.FindAnyObjectByType<AsteriaFreeCamera>()?.Release();
+            camera.fieldOfView=60f;
+            return Street("status");
+        }
+
         private static string KitInstances(string argument){
             if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
             AsteriaRingDetail ring=UnityEngine.Object.FindAnyObjectByType<AsteriaRingDetail>();

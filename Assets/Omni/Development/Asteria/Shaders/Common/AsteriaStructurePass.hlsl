@@ -93,6 +93,7 @@ AsteriaStructureVaryings AsteriaStructureVertex(AsteriaStructureAttributes input
 #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaLighting.hlsl"
 #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaCityPlan.hlsl"
 #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaMechanicalDetail.hlsl"
+#include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaLineLights.hlsl"
 
 uint AsteriaStructurePcg(uint v)
 {
@@ -146,6 +147,7 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     // キットの地表の構造物（Kind 3、y = 1、頂点の |Tag| > 0.4）: 都市の外装（Tag = ±世代の素材の明るさ 0.55 以上）と副塔（AsteriaKitInstance.SurfaceTag）。
     // リング（AsteriaKitInstance.OrbitTag = 0.25）は含めず、軌道の照明（惑星の影）のまま。
     bool kitFacade = _AsteriaStructure.x > 2.5 && _AsteriaStructure.y > 0.5 && _AsteriaStructure.y < 1.5 && abs(input.part.y) > 0.4;
+    bool street = _AsteriaStructure.x > 2.5 && _AsteriaStructure.y > 5.5 && _AsteriaStructure.y < 6.5;
     float3 l = normalize(_AsteriaSunDirection.xyz);
     float3 n = normalize(input.normalWS);
     // 機械の細部（UV0.y の Tag が 1 の部材）: 接線の向きに、鋲と目地の法線を揺らす（画像を使わない）。接線を持たないメッシュは揺らさない。
@@ -212,6 +214,19 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
         float blocks = AsteriaLineCoverage(uv.x, 1000.0, 120.0, footprint);
         albedo *= lerp(1.0, 0.6, 1.0 - (1.0 - decks) * (1.0 - blocks));
         lights = 0.35 + 0.65 * AsteriaLineCoverage(uv.y, 400.0, 120.0, footprint);
+    }
+    else if (street)
+    {
+        // 夜の地上の通り（Kind 3・y = 6。Docs/Plans/AsteriaNightStreet.md）。_AsteriaStructure.z = 粗さ、w = 発光の強さ。頂点の Tag（UV1.y）= 1 は発光の線（色は UV2 の rgb）。レーザー（y = 5、下の y > 4.5 の分岐）に取られないよう、この分岐は先に置く。
+        // 面の照明は下の isSurface（地表の構造物と同じ）と、線光源（AsteriaLineLights）。
+        roughness = _AsteriaStructure.z;
+        specular = 0.0;
+        if (input.part.y > 0.5)
+        {
+            albedo = 0.0;
+            lightColor = extra.rgb;
+            lights = 1.0;
+        }
     }
     else if (_AsteriaStructure.x > 2.5 && _AsteriaStructure.y > 4.5)
     {
@@ -504,7 +519,7 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     float lightsOn;
     AsteriaBlackHoleLighting bh = AsteriaBlackHoleLight(planet);
     float3 blackHole;
-    bool isSurface = (_AsteriaStructure.x > 1.5 && _AsteriaStructure.x < 2.5) || kitFacade;
+    bool isSurface = (_AsteriaStructure.x > 1.5 && _AsteriaStructure.x < 2.5) || kitFacade || street;
     if (isSurface)
     {
         float3 up = normalize(planet);
@@ -527,6 +542,26 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     float3 viewWS = OmniRadialUsesLogicalTransform()
         ? OmniRadialReconstructLogicalViewDirection(input.positionOS)
         : GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(objectPosition));
+    // Radial の変換が無い経路では光源（天体座標のカメラ相対）と画素の位置の基準が合わないので、光を足さない（Fail Closed）。
+    if (street && input.part.y < 0.5 && OmniRadialUsesAnyTransform())
+    {
+        // 線光源の拡散と鏡面（誘電体。F0 = 0.04 に Schlick）。光源が無ければ何も足さない（もっともらしい光を推測で足さない）。
+        float3 relativePosition = OmniRadialObjectToLogicalCameraRelative(objectPosition);
+        AsteriaLineLightResult lineLight = AsteriaLineLights(relativePosition, n, viewWS, roughness);
+        float fresnel = 0.04 + 0.96 * pow(1.0 - saturate(dot(n, viewWS)), 5.0);
+        // 人工の灯りは、発光と同じく目の順応の補償（AsteriaLightsExposure）を掛ける（夜に露出が上がっても、灯りが飽和しない）。
+        float3 lineDiffuse = albedo * lineLight.diffuse;
+        float3 lineSpecular = lineLight.specular * fresnel;
+        // 診断（street:debug:N）: 1 = 拡散だけ、2 = 鏡面だけ、3 = 面の色を出さない（発光の帯だけ）。0 = 通常。
+        float debugMode = _AsteriaLineLightsParams.y;
+        if (debugMode > 0.5)
+        {
+            color = debugMode < 1.5 ? 0.0 : color * 0.0;
+            lineDiffuse = debugMode < 1.5 ? lineDiffuse : 0.0;
+            lineSpecular = (debugMode > 1.5 && debugMode < 2.5) ? lineSpecular : 0.0;
+        }
+        color += (lineDiffuse + lineSpecular) * AsteriaLightsExposure();
+    }
     if (specular > 0.0)
     {
         float3 h = normalize(l + viewWS);

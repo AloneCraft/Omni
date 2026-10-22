@@ -198,6 +198,12 @@ namespace Omni.Asteria.Editor{
             L.Transform relayPose=Child(worldObject.transform,"Relay",L.Vector3.Zero,L.Quaternion.Identity);
             var relay=relayPose.GetComponent<AsteriaRelay>();if(relay==null){relay=relayPose.gameObject.AddComponent<AsteriaRelay>();}
             relay.Configure(shading,collectorMaterial,cameraPose);EditorUtility.SetDirty(relay);
+            // 夜の通りの実験 E1（Docs/Plans/AsteriaNightStreet.md）。既定では何も置かない（street:on で置く）。材質は AsteriaStructure の Kind 3・y = 6（z = 粗さ）。
+            L.Transform streetPose=Child(worldObject.transform,"Street",L.Vector3.Zero,L.Quaternion.Identity);
+            var street=streetPose.GetComponent<AsteriaStreetStrip>();if(street==null){street=streetPose.gameObject.AddComponent<AsteriaStreetStrip>();}
+            Material streetFloor=StructureMaterial(Folder+"/Materials/AsteriaStreetFloor.mat","AsteriaStreetFloor",new Vector4(3,6,0.05f,1),new Color(0.03f,0.03f,0.035f));
+            Material streetWall=StructureMaterial(Folder+"/Materials/AsteriaStreetWall.mat","AsteriaStreetWall",new Vector4(3,6,0.55f,1),new Color(0.06f,0.06f,0.07f));
+            street.Configure(shading,streetFloor,streetWall);EditorUtility.SetDirty(street);
             // 着陸艇（全長 18 m。物語の進行が位置を与える。名所と同じ材質の部位 11〜15）
             L.Transform landerPose=Child(worldObject.transform,"Lander",L.Vector3.Zero,L.Quaternion.Identity);
             var lander=landerPose.GetComponent<AsteriaLander>();if(lander==null){lander=landerPose.gameObject.AddComponent<AsteriaLander>();}
@@ -378,6 +384,8 @@ namespace Omni.Asteria.Editor{
             data.SetRenderer(0);data.renderPostProcessing=true;data.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             data.requiresColorOption=CameraOverrideOption.UsePipelineSettings;data.requiresDepthOption=CameraOverrideOption.UsePipelineSettings;
             RadialCamera radial=g.GetComponent<RadialCamera>();if(radial==null){radial=g.AddComponent<RadialCamera>();}
+            // 保存時に有効にしておく（標準状態の形に揃えて無効で保存すると、描画方式が標準の記録では有効に戻らず、遠方が Camera の far で切られて描かれない）。
+            radial.enabled=true;
             // SolarSystem・EarthToMoon・CosmicScale と同じ設定（Radial は製品の写像 Smooth Log、論理 near 3 cm）。far は上限（恒星系の外縁まで見るため）。
             radial.nearClip=L.ScalarField.FromString("0.03");radial.farClip=L.Scalar.MaxValue;
             if(g.GetComponent<AudioListener>()==null){g.AddComponent<AudioListener>();}
