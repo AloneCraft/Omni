@@ -278,6 +278,8 @@ namespace Omni.CosmicScale{
 
         /// <summary>自動再生が、月の地形の生成を待って止まっているか（ナレーションも止める）。</summary>
         public bool WaitingForTerrain{get;private set;}
+        /// <summary>地形の生成を待って止まった時間の合計（秒。受入が書き出す）。</summary>
+        public double TerrainWaitedTotal{get;private set;}
 
         /// <summary>
         /// 月が近づき始めてから月の段の手前までは、接地の Cell（と降りる道）が生成済みになってから進める。先読みで普通は待たない。
@@ -289,7 +291,7 @@ namespace Omni.CosmicScale{
             if(this.m_MoonTerrainSource==null&&this.m_MoonTerrain!=null){this.m_MoonTerrainSource=this.m_MoonTerrain.GetComponent<CosmicMoonTerrain>();}
             CosmicMoonTerrain terrain=this.m_MoonTerrainSource;
             if(terrain==null||!terrain.LandingSolved||terrain.ContactReady||this.m_TerrainTimedOut){return false;}
-            this.m_TerrainWaited+=dt;
+            this.m_TerrainWaited+=dt;this.TerrainWaitedTotal+=dt;
             if(this.m_TerrainWaited>=TerrainWaitSeconds){
                 this.m_TerrainTimedOut=true;
                 Debug.LogWarning("[CosmicScale] 月の接地の Cell の生成が "+TerrainWaitSeconds.ToString("0")+" 秒以内に終わりません。そのまま進めます（u="+this.m_U.ToString("0.000")+"）。");

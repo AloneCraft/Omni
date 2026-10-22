@@ -55,6 +55,7 @@ namespace Omni.CosmicScale{
             // 通し再生（最初から最後まで、自動再生の速さ）。
             this.m_Director.Seek(0);this.m_Director.Playing=true;
             samples.Clear();
+            double throughStart=Time.realtimeSinceStartupAsDouble;
             var segments=new List<double>[CosmicCatalog.Count];
             for(int i=0;i<segments.Length;i++){segments[i]=new List<double>();}
             while(this.m_Director.U<CosmicShot.MaxU-1e-6){
@@ -64,6 +65,13 @@ namespace Omni.CosmicScale{
                 samples.Add(ms);segments[segment].Add(ms);
             }
             string through=Row("through",samples);
+            // 通し再生の実時間と、段の長さから見込む時間（最初から最後まで。止まりや遅れが無ければ近い値）、地形を待った時間、台詞を途中で切った記録。
+            double throughSeconds=Time.realtimeSinceStartupAsDouble-throughStart;
+            double expectedSeconds=CosmicShot.MaxU*CosmicScaleDirector.SegmentSeconds+(CosmicMoonApproach.SegmentSeconds-CosmicScaleDirector.SegmentSeconds);
+            var cuts=new StringBuilder();
+            foreach(string cut in CosmicScaleNarration.CutShort){if(cuts.Length>0){cuts.Append(", ");}cuts.Append('"').Append(cut).Append('"');}
+            string playback="  \"throughSeconds\": "+throughSeconds.ToString("0.0",CultureInfo.InvariantCulture)+",\n  \"expectedSeconds\": "+expectedSeconds.ToString("0.0",CultureInfo.InvariantCulture)
+                +",\n  \"terrainWaitSeconds\": "+this.m_Director.TerrainWaitedTotal.ToString("0.0",CultureInfo.InvariantCulture)+",\n  \"narrationCutShort\": ["+cuts+"],\n";
             var segmentRows=new StringBuilder();
             for(int i=0;i<segments.Length;i++){
                 if(segments[i].Count==0){continue;}
@@ -71,7 +79,7 @@ namespace Omni.CosmicScale{
                 segmentRows.Append("    ").Append(Row(CosmicCatalog.All[i].Id,segments[i]));
             }
             string json="{\n  \"unity\": \""+Application.unityVersion+"\",\n  \"graphics\": \""+SystemInfo.graphicsDeviceType+" "+SystemInfo.graphicsDeviceName.Replace("\"","'")+"\",\n  \"screen\": \""+Screen.width+"x"+Screen.height+"\",\n"
-                +"  \"brg\": \""+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+"\",\n  \"through\": "+through+",\n  \"throughSegments\": [\n"+segmentRows+"\n  ],\n  \"positions\": [\n"+rows+"\n  ]\n}\n";
+                +"  \"brg\": \""+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+"\",\n"+playback+"  \"through\": "+through+",\n  \"throughSegments\": [\n"+segmentRows+"\n  ],\n  \"positions\": [\n"+rows+"\n  ]\n}\n";
             File.WriteAllText(Path.Combine(folder,"report.json"),json,new UTF8Encoding(false));
             Debug.Log("[CosmicScale受入] 完了: "+folder);
             Application.Quit(0);

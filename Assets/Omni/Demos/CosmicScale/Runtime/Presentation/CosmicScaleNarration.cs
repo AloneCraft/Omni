@@ -38,6 +38,13 @@ namespace Omni.CosmicScale{
 
         public IReadOnlyList<Cue> Cues=>this.m_Cues;
 
+        private static readonly List<string> s_CutShort=new List<string>();
+        /// <summary>
+        /// 順に進む再生で、鳴っている台詞を終わる前に切って次の台詞へ移った記録（"id→次の id 残り秒数"）。台詞が段の長さに収まっていれば空。受入（<see cref="CosmicScalePlayerAcceptance"/>）が書き出す。
+        /// </summary>
+        public static IReadOnlyList<string> CutShort=>s_CutShort;
+
+
         public void Configure(CosmicScaleDirector director,Cue[] cues){this.m_Director=director;this.m_Cues=cues??Array.Empty<Cue>();}
 
         /// <summary>起動引数・URL クエリに cosmic-voice=0（off、false）があれば true。</summary>
@@ -100,6 +107,10 @@ namespace Omni.CosmicScale{
         }
 
         private void StartCue(int index){
+            if(this.m_PlayedIndex>=0&&index==this.m_PlayedIndex+1&&this.m_Source.isPlaying&&this.m_Source.clip!=null){
+                float left=this.m_Source.clip.length-this.m_Source.time;
+                if(left>0.15f){s_CutShort.Add(this.m_Cues[this.m_PlayedIndex].id+"→"+this.m_Cues[index].id+" 残り"+left.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)+"秒");}
+            }
             this.m_PlayedIndex=index;
             this.m_Source.Stop();
             if(index<0){return;}
