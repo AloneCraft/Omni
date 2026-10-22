@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Omni.Logical
 {
-    /// <summary>有限描画プロキシを強制するかどうかです。</summary>
+    /// <summary>有限描画プロキシを強制するかどうかです。設定UIには出さず、既定はAutoです（ForceProxyはテストが使います）。</summary>
     public enum PhysicalSafetyMode
     {
         /// <summary>論理AABBが安全域内ならUnity標準Transformを使います。</summary>
@@ -59,7 +59,7 @@ namespace Omni.Logical
         /// <summary>
         /// 既定のUnity標準Transform安全域です。単位はメートルです。
         /// float の刻み（ulp）は 1e4 m で約 1 mm、1e5 m で約 7.8 mm、1e6 m で約 6.3 cm です。既定は、標準の描画経路で 1 mm の刻みを保てる上限です。
-        /// Unity にこの値を問い合わせる API は無いので、利用者が Overlay の「実座標圏（物体）」で変えられる実行時の値（<see cref="Limit"/>）が正本です。
+        /// Unity にこの値を問い合わせる API は無いので、固定値としてここで定めます。利用者が変える設定欄はありません（<see cref="Limit"/>の setter はテストが使います）。
         /// </summary>
         public const float DefaultLimit=10000.0f;
 

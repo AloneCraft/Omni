@@ -351,23 +351,6 @@ namespace Omni.Editor.State
             }
         }
 
-        private const string GridFollowsCameraSessionKey = "Omni.GridFollowsCamera";
-        private bool m_GridFollowsCamera = SessionState.GetBool(GridFollowsCameraSessionKey, false);
-
-        /// <summary>
-        /// 固定グリッドの3平面を原点に置くか、カメラ位置へ追従させるかです。
-        /// 追従時は格子刻みへスナップするため、原点から離れても画面に格子が残ります。
-        /// </summary>
-        public bool GridFollowsCamera
-        {
-            get => m_GridFollowsCamera;
-            set
-            {
-                SetValue(ref m_GridFollowsCamera, value);
-                SessionState.SetBool(GridFollowsCameraSessionKey, value);
-            }
-        }
-
         private const string GridScaleExponentSessionKey = "Omni.GridScaleExponent";
         private const string LegacyStandardGridScaleExponentSessionKey = "Omni.StandardGridScaleExponent";
         private int m_GridScaleExponent = SessionState.GetInt(

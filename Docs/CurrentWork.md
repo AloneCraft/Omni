@@ -34,7 +34,7 @@
 - 診断 4 行（Material／RadialCamera／URP リソース／Scene BRG）を常設し、何も対数にしていないときは灰色、対数にしたのに足りないものは ✖ と「直す」ボタン。Omni 自身がネイティブに対数で書いた Material は「変換した」に数えない。
 - Shaders タブに Materials と同じ表示ドロップダウン、Camera MotionVectors／SSAO は項目ごとの状態行（✔ Omni 版／✖ URP 標準）。「同梱」の語は実態に合う「URP 変換済み」へ（`BundledUnused/InUse` は `ConvertedUrpUnused/InUse`）。
 - 表はヘッダーのクリックで安定ソート、選んだ行の Ctrl+C でタブ区切りコピー（`OmniGridView`）。文字は描画の間だけ 2pt 大きくする（`OmniManagerStyle`）。UI Toolkit の `MultiColumnListView`／`TabView` への置き換えは行わない（2026-10-18 のユーザー判断。外枠が IMGUI で、レイアウトの安定性テストも IMGUI に依存するため）。代わりにヘッダーの下に列ごとの絞り込み欄を足した（`OmniGridView`）。
-- Scene View の「安全境界面（N m 四方）」: 境界は `PhysicalSafety.Limit`（既定 10,000 m、一辺 20,000 m）の 1 つで、標準 Scene View の「floatで表現できません」のしきい値も同じ値（実測: 9,000 m は出ず 11,000 m で出る。`OmniSceneViewLimitProbe`）。Grid Follows Camera は、原点から遠い所でも格子を出す意味があるので残した。OasisScene の「小さなワイヤーフレーム」は再現できていない（視点の指定が要る）。
+- Scene View の「安全境界面（N m 四方）」: 境界は `PhysicalSafety.Limit`（既定 10,000 m、一辺 20,000 m）の 1 つで、標準 Scene View の「floatで表現できません」のしきい値も同じ値（実測: 9,000 m は出ず 11,000 m で出る。`OmniSceneViewLimitProbe`）。「グリッドをカメラに追従」は不要と判断して削除した（格子3平面は常に原点 X/Y/Z=0 に固定）。設定パネルの「実座標圏（物体）」欄と「描画経路（Auto／Force Proxy）」欄も廃止した（実座標圏は固定 10,000 m、描画経路は Auto 固定。`PhysicalSafety.Mode`／`Limit` はテストだけが上書きする）。設定パネルの「安全境界」見出しも廃止し、トグル「安全境界面（N m 四方）を表示」だけにした。OasisScene の「小さなワイヤーフレーム」は再現できていない（視点の指定が要る）。
 
 ## Manager の速度と並列化の判断（2026-10-18）
 

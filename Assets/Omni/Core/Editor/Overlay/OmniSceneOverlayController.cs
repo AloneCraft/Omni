@@ -105,13 +105,6 @@ namespace Omni.Editor.Overlay
             State.ShowSafetyBoundaryFaces = value;
         }
 
-        /// <summary>固定グリッドの3平面を原点に置くか、カメラへ追従させるかを設定します。</summary>
-        internal void SetGridFollowsCamera(bool value)
-        {
-            if (m_IsDisposed) return;
-            State.GridFollowsCamera = value;
-        }
-
         /// <summary>YZ平面（法線がX軸）の格子を描くかどうかを設定します。</summary>
         internal void SetGridShowPlaneYZ(bool value)
         {

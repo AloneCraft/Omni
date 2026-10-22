@@ -390,18 +390,6 @@ msgstr "50%詰める"
 msgid "Reduce by 70%"
 msgstr "70%詰める"
 
-msgid "Render Path"
-msgstr "描画経路"
-
-msgid "Auto uses the original Renderer only for targets whose full AABB is within the real-space extent (object). Force Proxy uses the bounded-render proxy even within the real-space extent (object)."
-msgstr "Autoは全AABBが実座標圏（物体）内の対象だけ元Rendererを使います。Force Proxyは実座標圏（物体）内も有限描画プロキシを使います。"
-
-msgid "Real-Space Extent (Object) (m)"
-msgstr "実座標圏（物体） (m)"
-
-msgid "The ± threshold for the full AABB, including the mesh asset bounds. There is no hysteresis.\nThis is separate from the camera physical pivot limit (real-space extent (viewpoint)) in logarithmic (Radial)/reference-camera mode."
-msgstr "MeshアセットBoundsを含む全AABBの±しきい値です。ヒステリシスはありません。\n対数(Radial)/基準カメラモードのカメラ物理ピボット上限（実座標圏（視点））とは別の値です。"
-
 msgid "When ON, forces all Omni-originated culling and hiding to fail open, showing everything.\nThis covers shell culling, cullingMatrix, Editor bounds, and compatibility hiding.\nThe bounded-render proxy is kept (it is a drawing mechanism, not a hiding mechanism).\nThis is session-only. It always resets to OFF when the Editor restarts."
 msgstr "ONでOmni由来のカリングと非表示を全てfail-openへ倒し、すべて表示します。\nシェルカリング、cullingMatrix、Editor境界、互換性非表示が対象です。\n有限描画プロキシは維持します（隠す仕組みではなく描く仕組みのため）。\nセッション限定です。Editorを再起動すると必ずOFFへ戻ります。"
 
@@ -417,20 +405,11 @@ msgstr "基準カメラに有効なRadialCameraが見つかりません。"
 msgid "Grid"
 msgstr "グリッド"
 
-msgid "Safety Boundary"
-msgstr "安全境界"
-
 msgid "Show Safety Boundary Faces ({0} m square)"
 msgstr "安全境界面（{0} m 四方）を表示"
 
 msgid "Shows the translucent X/Y/Z faces of the finite Scene View safety boundary. Leave this OFF for normal editing; the boundary edges remain visible."
 msgstr "Scene Viewの有限な安全境界をX/Y/Zの半透明面で表示します。通常編集ではOFFのままにしてください。境界線は表示されたままです。"
-
-msgid "Grid Follows Camera"
-msgstr "グリッドをカメラ追従"
-
-msgid "When OFF, the grid's three planes are fixed at the origin (X=0/Y=0/Z=0).\nWhen ON, the three planes snap to the camera position's grid step and follow it.\nThe grid stays on screen even far from the origin."
-msgstr "OFFで、格子の3平面を原点(X=0/Y=0/Z=0)に固定します。\nONで、3平面をカメラ位置の格子刻みへスナップして追従させます。\n原点から遠く離れても画面に格子が残ります。"
 
 msgid "Grid Base (10^n m)"
 msgstr "グリッド基準 (10^n m)"
@@ -2201,9 +2180,6 @@ msgstr "#ifの対応が取れないまま終端しました（未閉鎖{0}件）
 
 msgid "Real distance: {0} (render depth unknown)"
 msgstr "実距離: {0}（描画深度不明）"
-
-msgid "Real-Space Extent (Object)"
-msgstr "実座標圏（物体）"
 
 msgid "Renderer"
 msgstr "Renderer"

@@ -1299,15 +1299,14 @@ namespace Omni.Editor.Viewport
             }
 
             var style = new GridStyle(OmniEditorSettings.instance);
-            bool followCamera = state != null && state.GridFollowsCamera;
 
             // (固定軸, その平面上を走る2方向) の3組。固定軸＝平面の法線＝色。
             DrawGridPlane(sceneView, cameraPosition, negativeLimit, limit, baseScale,
-                fixedAxis: 0, firstDirection: 1, secondDirection: 2, state, in style, followCamera);
+                fixedAxis: 0, firstDirection: 1, secondDirection: 2, state, in style);
             DrawGridPlane(sceneView, cameraPosition, negativeLimit, limit, baseScale,
-                fixedAxis: 1, firstDirection: 0, secondDirection: 2, state, in style, followCamera);
+                fixedAxis: 1, firstDirection: 0, secondDirection: 2, state, in style);
             DrawGridPlane(sceneView, cameraPosition, negativeLimit, limit, baseScale,
-                fixedAxis: 2, firstDirection: 0, secondDirection: 1, state, in style, followCamera);
+                fixedAxis: 2, firstDirection: 0, secondDirection: 1, state, in style);
         }
 
         /// <summary>1つの基準平面に属する2方向の線族を描きます。</summary>
@@ -1321,8 +1320,7 @@ namespace Omni.Editor.Viewport
             int firstDirection,
             int secondDirection,
             OmniViewState state,
-            in GridStyle style,
-            bool followCamera)
+            in GridStyle style)
         {
             if (!IsGridPlaneVisible(state, fixedAxis))
             {
@@ -1334,9 +1332,9 @@ namespace Omni.Editor.Viewport
             // 線が「どの方向へ伸びるか」と「どの軸で位置が決まるか」は直交します。
             // 平面上の2方向それぞれについて、残りの軸が座標軸になります。
             DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step,
-                firstDirection, secondDirection, fixedAxis, color, in style, followCamera);
+                firstDirection, secondDirection, fixedAxis, color, in style);
             DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step,
-                secondDirection, firstDirection, fixedAxis, color, in style, followCamera);
+                secondDirection, firstDirection, fixedAxis, color, in style);
         }
 
         /// <summary>3基準平面それぞれの消失線（地平線）を描きます。</summary>
@@ -1348,8 +1346,7 @@ namespace Omni.Editor.Viewport
         /// </para>
         /// <para>
         /// <b>平面の法線だけで決まり、法線方向のオフセットには依存しません。</b>平行な平面は
-        /// すべて同じ消失線を共有するので、<c>GridFollowsCamera</c>で格子平面をカメラ側へ
-        /// 寄せても消失線は動きません（動かないのが正しい挙動です）。
+        /// すべて同じ消失線を共有します。
         /// </para>
         /// <para>
         /// 平面を非表示にしているときは消失線も描きません。地平線だけが残ると、どの平面の
@@ -1492,16 +1489,16 @@ namespace Omni.Editor.Viewport
             int coordinateAxis,
             int fixedAxis,
             Color color,
-            in GridStyle style,
-            bool followCamera)
+            in GridStyle style)
         {
             if (!TryGetCameraCoordinate(cameraPosition, coordinateAxis, out Omni.Logical.Scalar cameraCoordinate) ||
-                !TryGetGridIndex(cameraCoordinate, step, out Omni.Logical.Scalar centerIndex) ||
-                !TryGetGridPlaneCoordinate(cameraPosition, fixedAxis, step, followCamera, out Omni.Logical.Scalar planeCoordinate))
+                !TryGetGridIndex(cameraCoordinate, step, out Omni.Logical.Scalar centerIndex))
             {
                 return;
             }
 
+            // 格子平面は常に原点（固定軸座標=0）に置く。
+            Omni.Logical.Scalar planeCoordinate = Omni.Logical.Scalar.Zero;
             Omni.Logical.Scalar planeDistance = Omni.Logical.Scalar.Zero;
             float basePixelSpacing = 0.0f;
             float spacingRatio = 0.0f;
@@ -2239,28 +2236,6 @@ namespace Omni.Editor.Viewport
                 coordinateAxis, coordinateValue,
                 fixedAxis, fixedValue);
             return true;
-        }
-
-        /// <summary>
-        /// 格子平面を置く固定軸座標を返します。
-        /// カメラ追従時は格子刻みへスナップし、平面がカメラ周辺から離れないようにします。
-        /// </summary>
-        internal static bool TryGetGridPlaneCoordinate(
-            in Omni.Logical.Position3 cameraPosition,
-            int fixedAxis,
-            in Omni.Logical.Scalar step,
-            bool followCamera,
-            out Omni.Logical.Scalar planeCoordinate)
-        {
-            planeCoordinate = Omni.Logical.Scalar.Zero;
-            if (!followCamera)
-            {
-                return true;
-            }
-
-            return TryGetCameraCoordinate(cameraPosition, fixedAxis, out Omni.Logical.Scalar cameraCoordinate) &&
-                TryGetGridIndex(cameraCoordinate, step, out Omni.Logical.Scalar planeIndex) &&
-                TryCreateGridCoordinate(planeIndex, step, out planeCoordinate);
         }
 
         private static Omni.Logical.Position3 CreatePoint(
@@ -5062,7 +5037,6 @@ namespace Omni.Editor.Viewport
             private int m_PixelWidth;
             private int m_PixelHeight;
             private int m_GridScaleExponent;
-            private bool m_GridFollowsCamera;
             private bool m_ShowPlaneXZ;
             private bool m_ShowPlaneXY;
             private bool m_ShowPlaneYZ;
@@ -5104,7 +5078,6 @@ namespace Omni.Editor.Viewport
                     m_PixelWidth == camera.pixelWidth &&
                     m_PixelHeight == camera.pixelHeight &&
                     m_GridScaleExponent == (state?.GridScaleExponent ?? 0) &&
-                    m_GridFollowsCamera == (state != null && state.GridFollowsCamera) &&
                     m_ShowPlaneXZ == (state?.GridShowPlaneXZ ?? true) &&
                     m_ShowPlaneXY == (state?.GridShowPlaneXY ?? true) &&
                     m_ShowPlaneYZ == (state?.GridShowPlaneYZ ?? true) &&
@@ -5168,7 +5141,6 @@ namespace Omni.Editor.Viewport
                 m_PixelWidth = camera.pixelWidth;
                 m_PixelHeight = camera.pixelHeight;
                 m_GridScaleExponent = state?.GridScaleExponent ?? 0;
-                m_GridFollowsCamera = state != null && state.GridFollowsCamera;
                 m_ShowPlaneXZ = state?.GridShowPlaneXZ ?? true;
                 m_ShowPlaneXY = state?.GridShowPlaneXY ?? true;
                 m_ShowPlaneYZ = state?.GridShowPlaneYZ ?? true;

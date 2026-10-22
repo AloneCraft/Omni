@@ -17,18 +17,12 @@ namespace Omni.Editor.Overlay
     /// <para>
     /// 常時表示の「Omni Navigator」（座標・角度・Nav状態など操作系）、読み取り専用の
     /// 「Omni Debug」（診断系）とは役割を分け、こちらは対話的なコントロールだけを持ちます。
-    /// 描画経路・実座標圏（物体）は以前「Omni Debug」にありましたが、
     /// カリング診断はDebugへ戻し、通常設定だけをこちらへ残します。
+    /// 描画経路（物体の元Renderer／有限描画プロキシの切替）は常にAuto固定で、設定欄はありません。
     /// </para>
     /// </summary>
     public sealed class OmniSettingsOverlay : UnityEditor.Overlays.Overlay
     {
-        private const string ModeKey = "Omni.Debug.ProxyMode";
-        private const string LimitKey = "Omni.Debug.ProxyLimit";
-
-        internal const string RenderPathFieldName = "omni-settings-render-path";
-        internal const string PhysicalSafetyLimitFieldName = "omni-settings-physical-safety-limit";
-        internal const string GridFollowsCameraToggleName = "omni-settings-grid-follows-camera";
         internal const string GridScaleFieldName = "omni-settings-grid-scale";
         internal const string GridXAxisColorFieldName = "omni-settings-grid-x-axis-color";
         internal const string GridYAxisColorFieldName = "omni-settings-grid-y-axis-color";
@@ -63,14 +57,6 @@ namespace Omni.Editor.Overlay
             ("Reduce by 50%", 0.5f),
             ("Reduce by 70%", 0.3f),
         };
-
-        static OmniSettingsOverlay()
-        {
-            Omni.Logical.PhysicalSafety.Mode = (Omni.Logical.PhysicalSafetyMode)SessionState.GetInt(
-                ModeKey, (int)Omni.Logical.PhysicalSafetyMode.Auto);
-            Omni.Logical.PhysicalSafety.Limit = SessionState.GetFloat(
-                LimitKey, Omni.Logical.PhysicalSafety.DefaultLimit);
-        }
 
         /// <inheritdoc />
         public override VisualElement CreatePanelContent()
@@ -107,7 +93,6 @@ namespace Omni.Editor.Overlay
             root.style.paddingBottom = 4.0f;
             root.style.paddingLeft = 4.0f;
 
-            Action refreshRenderPath = BuildRenderPathSection(root);
             Action refreshSafetyBoundary = BuildSafetyBoundarySection(root, controller, state);
             Action refreshGrid = BuildGridSection(root, controller, state);
             Action refreshNavigation = BuildNavigationSection(root, state, targetSceneView);
@@ -115,7 +100,6 @@ namespace Omni.Editor.Overlay
 
             void RefreshAll()
             {
-                refreshRenderPath();
                 refreshSafetyBoundary();
                 refreshGrid();
                 refreshNavigation();
@@ -222,74 +206,6 @@ namespace Omni.Editor.Overlay
             }
         }
 
-        /// <summary>
-        /// 描画経路（Auto/Force Proxy）と実座標圏（物体）の設定です。
-        /// 値は共通の実行時状態
-        /// （<see cref="Omni.Logical.PhysicalSafety"/>）を
-        /// そのまま読み書きするため、Scene View単位の<see cref="OmniViewState"/>は使いません。
-        /// </summary>
-        private static Action BuildRenderPathSection(VisualElement root)
-        {
-            var modeField = new EnumField(OmniL10n.Tr("Render Path"), Omni.Logical.PhysicalSafety.Mode)
-            {
-                name = RenderPathFieldName,
-                tooltip = OmniL10n.Tr(
-                    "Auto uses the original Renderer only for targets whose full AABB is within the " +
-                    "real-space extent (object). Force Proxy uses the bounded-render proxy even " +
-                    "within the real-space extent (object)."),
-            };
-            var limitField = new OmniScientificLengthField(OmniL10n.Tr("Real-Space Extent (Object)"), false, false)
-            {
-                name = PhysicalSafetyLimitFieldName,
-                tooltip = OmniL10n.Tr(
-                    "The ± threshold for the full AABB, including the mesh asset bounds. There is no " +
-                    "hysteresis.\n" +
-                    "This is separate from the camera physical pivot limit (real-space extent " +
-                    "(viewpoint)) in logarithmic (Radial)/reference-camera mode."),
-            };
-            if (Omni.Logical.Scalar.TryFromFloat(Omni.Logical.PhysicalSafety.Limit, out Omni.Logical.Scalar initialLimit))
-            {
-                limitField.SetValueWithoutNotify(initialLimit);
-            }
-
-            root.Add(modeField);
-            root.Add(limitField);
-
-            void ApplySettings()
-            {
-                SessionState.SetInt(ModeKey, (int)Omni.Logical.PhysicalSafety.Mode);
-                SessionState.SetFloat(LimitKey, Omni.Logical.PhysicalSafety.Limit);
-                RadialGlobalRenderSystem.MarkDirty();
-                SceneView.RepaintAll();
-            }
-
-            modeField.RegisterValueChangedCallback(change =>
-            {
-                Omni.Logical.PhysicalSafety.Mode = (Omni.Logical.PhysicalSafetyMode)change.newValue;
-                ApplySettings();
-            });
-            limitField.ValueChanged += value =>
-            {
-                if (value.TryToFloat(out float limit))
-                {
-                    Omni.Logical.PhysicalSafety.Limit = limit;
-                }
-                ApplySettings();
-            };
-
-            void Refresh()
-            {
-                modeField.SetValueWithoutNotify(Omni.Logical.PhysicalSafety.Mode);
-                if (Omni.Logical.Scalar.TryFromFloat(Omni.Logical.PhysicalSafety.Limit, out Omni.Logical.Scalar logicalLimit))
-                {
-                    limitField.SetValueWithoutNotify(logicalLimit);
-                }
-
-            }
-
-            return Refresh;
-        }
-
         /// <summary>論理Scene Viewの補助的な視点操作を、Clipping設定から分離して構築します。</summary>
         private static Action BuildEditingNavigationSection(
             VisualElement root, OmniViewState state, SceneView targetSceneView)
@@ -368,8 +284,6 @@ namespace Omni.Editor.Overlay
         private static Action BuildSafetyBoundarySection(
             VisualElement root, OmniSceneOverlayController controller, OmniViewState state)
         {
-            var header = new SelectableLabel(OmniL10n.Tr("Safety Boundary"))
-                { style = { unityFontStyleAndWeight = FontStyle.Bold } };
             var facesToggle = new Toggle(SafetyBoundaryFacesLabel())
             {
                 name = SafetyBoundaryFacesToggleName,
@@ -379,7 +293,6 @@ namespace Omni.Editor.Overlay
                     "Leave this OFF for normal editing; the boundary edges remain visible."),
             };
 
-            root.Add(header);
             root.Add(facesToggle);
 
             bool isRefreshing = false;
@@ -428,15 +341,6 @@ namespace Omni.Editor.Overlay
             var header = new SelectableLabel(OmniL10n.Tr("Grid"))
                 { style = { unityFontStyleAndWeight = FontStyle.Bold } };
 
-            var gridFollowsCameraToggle = new Toggle(OmniL10n.Tr("Grid Follows Camera"))
-            {
-                name = GridFollowsCameraToggleName,
-                value = state.GridFollowsCamera,
-                tooltip = OmniL10n.Tr(
-                    "When OFF, the grid's three planes are fixed at the origin (X=0/Y=0/Z=0).\n" +
-                    "When ON, the three planes snap to the camera position's grid step and follow it.\n" +
-                    "The grid stays on screen even far from the origin.")
-            };
             int maximumGridScaleExponent = OmniEditorSpatialBoundary.GetMaximumGridScaleExponent();
             var gridScaleField = new SliderInt(OmniL10n.Tr("Grid Base (10^n m)"), -4, maximumGridScaleExponent)
             {
@@ -505,7 +409,6 @@ namespace Omni.Editor.Overlay
             };
 
             root.Add(header);
-            root.Add(gridFollowsCameraToggle);
             root.Add(gridScaleField);
             root.Add(BuildGridAxisRow("X", gridShowPlaneYZToggle, gridXAxisColorField));
             root.Add(BuildGridAxisRow("Y", gridShowPlaneXZToggle, gridYAxisColorField));
@@ -519,7 +422,6 @@ namespace Omni.Editor.Overlay
                 isRefreshing = true;
                 try
                 {
-                    gridFollowsCameraToggle.SetValueWithoutNotify(state.GridFollowsCamera);
                     int gridMaximum = OmniEditorSpatialBoundary.GetMaximumGridScaleExponent();
                     gridScaleField.highValue = gridMaximum;
                     gridScaleField.SetValueWithoutNotify(
@@ -537,10 +439,6 @@ namespace Omni.Editor.Overlay
                 }
             }
 
-            gridFollowsCameraToggle.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing) { controller.SetGridFollowsCamera(change.newValue); }
-            });
             gridScaleField.RegisterValueChangedCallback(change =>
             {
                 if (!isRefreshing) { controller.SetGridScaleExponent(change.newValue); }
@@ -571,7 +469,6 @@ namespace Omni.Editor.Overlay
             });
             resetButton.clicked += () =>
             {
-                controller.SetGridFollowsCamera(false);
                 controller.SetGridShowPlaneYZ(true);
                 controller.SetGridShowPlaneXZ(true);
                 controller.SetGridShowPlaneXY(true);

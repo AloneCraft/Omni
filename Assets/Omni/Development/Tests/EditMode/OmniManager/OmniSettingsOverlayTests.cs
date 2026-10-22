@@ -15,7 +15,7 @@ using UnityEngine.UIElements;
 namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
-    /// <see cref="OmniSettingsOverlay"/>（描画経路・実座標圏（物体）・操作・表示設定・
+    /// <see cref="OmniSettingsOverlay"/>（安全境界・操作・表示設定・
     /// グリッド設定をまとめたOverlay）の回帰テストです。
     /// </summary>
     public sealed class OmniSettingsOverlayTests
@@ -106,14 +106,11 @@ namespace Omni.Editor.Manager.Tests
         {
             VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
 
-            Assert.That(root.Q<EnumField>(OmniSettingsOverlay.RenderPathFieldName), Is.Not.Null);
-            Assert.That(root.Q<TextField>(OmniSettingsOverlay.PhysicalSafetyLimitFieldName), Is.Not.Null);
             // カリング診断スイッチはSettingsではなくOmni Debugにだけ配置する。
             Assert.That(root.Q<Toggle>("omni-settings-disable-culling"), Is.Null);
             Assert.That(root.Q<VisualElement>("omni-settings-radial-near-clip"), Is.Null);
             Assert.That(root.Q<VisualElement>("omni-settings-radial-far-clip"), Is.Null);
             Assert.That(root.Q<VisualElement>("omni-settings-logical-clipping-source"), Is.Null);
-            Assert.That(root.Q<Toggle>(OmniSettingsOverlay.GridFollowsCameraToggleName), Is.Not.Null);
             Assert.That(root.Q<SliderInt>(OmniSettingsOverlay.GridScaleFieldName), Is.Not.Null);
             Assert.That(root.Q<Toggle>(OmniSettingsOverlay.GridShowPlaneYZToggleName), Is.Not.Null);
             Assert.That(root.Q<Toggle>(OmniSettingsOverlay.GridShowPlaneXZToggleName), Is.Not.Null);
@@ -417,7 +414,8 @@ namespace Omni.Editor.Manager.Tests
             VisualElement root = OmniSettingsOverlay.CreateContent(
                 m_SceneView, () => { }, () => false);
 
-            Assert.That(root.Q<EnumField>(OmniSettingsOverlay.RenderPathFieldName), Is.Not.Null);
+            Assert.That(
+                root.Q<Toggle>(OmniSettingsOverlay.SafetyBoundaryFacesToggleName), Is.Not.Null);
             Assert.That(root.Q<DropdownField>(OmniSettingsOverlay.ApproachShrinkFieldName), Is.Not.Null);
         }
 
