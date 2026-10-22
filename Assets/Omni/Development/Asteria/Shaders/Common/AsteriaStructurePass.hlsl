@@ -125,6 +125,15 @@ bool AsteriaPlasmaDiscard(float4 positionCS)
     return noise < 0.4;
 }
 
+// 長さがほぼ 0 のベクトルの正規化は NaN になる。ここでは、法線マップの接線（補間した接線を法線に直交させたもの）が 0 になる画素で起きた:
+// 接線が法線と平行な画素で normalize(0) が NaN を出し、その NaN が後処理のブルームの縮小・拡大で周りへ広がって、画面の大きな白い球に見えた（フレームごとに出る画素が替わるので点滅する）。
+// 0 に近いときは fallback を返す。
+float3 AsteriaSafeNormalize(float3 v, float3 fallback)
+{
+    float d = dot(v, v);
+    return d > 1e-12 ? v * rsqrt(d) : fallback;
+}
+
 void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputColor : SV_Target, out float outputDepth : SV_Depth)
 {
     if (_AsteriaStructure.x > 2.5 && _AsteriaStructure.y > 3.5 && _AsteriaStructure.y < 4.5 && AsteriaPlasmaDiscard(input.positionCS))
@@ -156,10 +165,10 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     float mechanicalGroove = 0.0;
     if (mechanical && dot(input.tangentWS.xyz, input.tangentWS.xyz) > 0.25)
     {
-        float3 tangentDir = normalize(input.tangentWS.xyz - n * dot(n, input.tangentWS.xyz));
+        float3 tangentDir = AsteriaSafeNormalize(input.tangentWS.xyz - n * dot(n, input.tangentWS.xyz), cross(n, float3(0.0, 1.0, 0.0)));
         float3 bitangentDir = cross(n, tangentDir) * input.tangentWS.w;
         AsteriaMechanicalSample detail = AsteriaMechanicalSurface(uv, footprint);
-        n = normalize(n - detail.slope.x * tangentDir - detail.slope.y * bitangentDir);
+        n = AsteriaSafeNormalize(n - detail.slope.x * tangentDir - detail.slope.y * bitangentDir, n);
         mechanicalTone = detail.tone;
         mechanicalGroove = detail.groove;
     }
@@ -169,9 +178,9 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     {
         float2 normalUv = _AsteriaStructure.y > 0.5 ? uv : uv * 0.125;
         float3 tangentNormal = UnpackNormal(SAMPLE_TEXTURE2D_GRAD(_ShipNormalMap, sampler_ShipNormalMap, normalUv, ddx(normalUv), ddy(normalUv)));
-        float3 tangentDir = normalize(input.tangentWS.xyz - n * dot(n, input.tangentWS.xyz));
+        float3 tangentDir = AsteriaSafeNormalize(input.tangentWS.xyz - n * dot(n, input.tangentWS.xyz), cross(n, float3(0.0, 1.0, 0.0)));
         float3 bitangentDir = cross(n, tangentDir) * input.tangentWS.w;
-        n = normalize(tangentNormal.x * tangentDir + tangentNormal.y * bitangentDir + tangentNormal.z * n);
+        n = AsteriaSafeNormalize(tangentNormal.x * tangentDir + tangentNormal.y * bitangentDir + tangentNormal.z * n, n);
     }
     float facing = saturate(dot(n, l));
     float4 extra = input.extra;
@@ -240,7 +249,7 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
         float flicker = 0.75 + 0.25 * sin(_TimeParameters.x * 47.0 + z * 0.3);
         float power;
         if (cycle < 0.25) { power = lerp(0.12, 0.6, (cycle / 0.25) * (cycle / 0.25)) * flicker; }
-        else if (cycle < 0.3333) { power = 2.6; }
+        else if (cycle < 0.3333) { power = 1.6; }
         else if (cycle < 0.8) { power = 1.0; }
         else { power = lerp(1.0, 0.12, (cycle - 0.8) / 0.2); }
         albedo = 0.0;
@@ -331,10 +340,15 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
         // 噴射炎（y = 2）: 発光のグラデーション（V 方向。RGBA の A が強さ）だけを出す。拡散・反射は無し。昼側でも弱めない。
         if (_AsteriaStructure.y > 1.5)
         {
-            float4 plume = SAMPLE_TEXTURE2D_GRAD(_ShipEmissionMap, sampler_ShipEmissionMap, float2(0.5, saturate(uv.y)), 0.0, 0.0);
+            float plumeV = saturate(uv.y);
+            float4 plume = SAMPLE_TEXTURE2D_GRAD(_ShipEmissionMap, sampler_ShipEmissionMap, float2(0.5, plumeV), 0.0, 0.0);
+            // 噴射の動き（Play 中だけ）: 根元から先へ流れる脈動、根元寄りの衝撃ダイヤ（明暗の節）、根元の白い芯。どれも上限が 1.4 倍ほどで、飽和（ブルームの白い球）にはならない。
+            float plumePulse = 0.82 + 0.18 * sin(plumeV * 46.0 - _TimeParameters.x * 31.0 + uv.x * 3.0);
+            float plumeDiamonds = 1.0 + 0.4 * pow(saturate(0.5 + 0.5 * sin(plumeV * 34.0 + 1.3)), 4.0) * (1.0 - plumeV);
+            float3 plumeCore = float3(0.82, 0.92, 1.0) * exp(-plumeV * 7.0) * 0.6;
             albedo = 0.0;
             specular = 0.0;
-            lightColor = plume.rgb * plume.a;
+            lightColor = plume.rgb * plume.a * plumePulse * plumeDiamonds + plumeCore * plume.a;
             lights = 1.0;
             exhaustPlume = 1.0;
         }
@@ -564,7 +578,7 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     }
     if (specular > 0.0)
     {
-        float3 h = normalize(l + viewWS);
+        float3 h = AsteriaSafeNormalize(l + viewWS, n);
         float power = 2.0 / max(roughness * roughness, 1e-3);
         color += sun * specular * pow(saturate(dot(n, h)), power) * (power + 2.0) / 8.0 * saturate(dot(n, l));
         color += AsteriaBlackHoleSpecular(n, viewWS, bh, roughness) * specular;
