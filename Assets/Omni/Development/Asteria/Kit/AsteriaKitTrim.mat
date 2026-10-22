@@ -31,6 +31,10 @@ Material:
         m_Texture: {fileID: 2800000, guid: a19f270323bea40479e77281c180fd5e, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _ShipNormalMap:
+        m_Texture: {fileID: 2800000, guid: 19a8087207de93445b3e96bed9fcbf2b, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _ShipOrmMap:
         m_Texture: {fileID: 2800000, guid: 08b0ca817e6a0e24f873e53c8232a516, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -46,7 +50,7 @@ Material:
     - _RadialGlobal_UseRigidAnchor: 0
     m_Colors:
     - _AsteriaStructure: {r: 3, g: 1, b: 0, a: 4}
-    - _AsteriaStructureColor: {r: 140, g: 140, b: 140, a: 1}
+    - _AsteriaStructureColor: {r: 1, g: 1, b: 1, a: 1}
     - _RadialGlobal_EyeRelative: {r: 0, g: 0, b: 0, a: 0}
     - _RadialGlobal_RadialTransformBasisRow0: {r: 1, g: 0, b: 0, a: 0}
     - _RadialGlobal_RadialTransformBasisRow1: {r: 0, g: 1, b: 0, a: 0}

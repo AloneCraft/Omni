@@ -7,10 +7,11 @@ Shader "Omni/Asteria/AsteriaStructure"
     {
         _AsteriaStructure("Kind, Bay (m), Width (m), Lights", Vector) = (0, 4000, 24000, 1)
         _AsteriaStructureColor("Base Albedo (linear)", Vector) = (0.42, 0.43, 0.46, 1)
-        // 移民船（Kind = 3）のテクスチャ。BaseColor（sRGB）、ORM（R = AO、G = 粗さ、B = 金属度）、発光。Kind が 3 でなければ使わない。
+        // 移民船（Kind = 3）のテクスチャ。BaseColor（sRGB）、ORM（R = AO、G = 粗さ、B = 金属度）、発光、法線（接空間、OpenGL の +Y）。Kind が 3 でなければ使わない。
         [NoScaleOffset] _ShipBaseMap("Ship Base Color", 2D) = "white" {}
         [NoScaleOffset] _ShipOrmMap("Ship ORM", 2D) = "white" {}
         [NoScaleOffset] _ShipEmissionMap("Ship Emission", 2D) = "black" {}
+        [NoScaleOffset][Normal] _ShipNormalMap("Ship Normal", 2D) = "bump" {}
         // Radial ワープ用プロパティ(MaterialPropertyBlock で上書きされる)。宣言が無いと上書きが静かに無視されます。
         [HideInInspector] _RadialGlobal_RadialScale("_RadialGlobal_RadialScale", Float) = 1
         [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2

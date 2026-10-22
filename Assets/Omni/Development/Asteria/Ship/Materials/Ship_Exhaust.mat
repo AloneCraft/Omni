@@ -31,6 +31,10 @@ Material:
         m_Texture: {fileID: 2800000, guid: db66ff1962e49a049ba65e45295f5560, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _ShipNormalMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _ShipOrmMap:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}

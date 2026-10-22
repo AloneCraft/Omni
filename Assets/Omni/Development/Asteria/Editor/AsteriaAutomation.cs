@@ -112,6 +112,20 @@ namespace Omni.Asteria.Editor{
                 return "refreshed; compiling="+EditorApplication.isCompiling;
             }
             if(text=="build"){return AsteriaSceneBuilder.Build();}
+            // テクスチャを入れ替えた後の材質の更新（キットのカタログと材質、移民船の材質。メッシュは焼き直さない）
+            if(text=="kitcatalog"){
+                AsteriaKitCatalog catalog=AsteriaKitCatalogBuilder.BuildMaster();
+                return "kit material="+AssetDatabase.GetAssetPath(catalog.Material)+" color="+catalog.Material.GetVector("_AsteriaStructureColor")+" normal="+(catalog.Material.GetTexture("_ShipNormalMap")?.name??"none");
+            }
+            if(text=="shipmaterials"){
+                AsteriaShipBaker.UpdateMaterials();
+                var b=new StringBuilder();
+                foreach(string name in AsteriaShipBaker.MaterialNames){
+                    Material material=AssetDatabase.LoadAssetAtPath<Material>(AsteriaShipBaker.MaterialPath(name));
+                    b.AppendLine(name+" normal="+(material.GetTexture("_ShipNormalMap")?.name??"none"));
+                }
+                return b.ToString();
+            }
             if(text=="open"){OpenSceneSingle();return "opened "+AsteriaSceneBuilder.ScenePath;}
             // 空の Scene にして Asteria.unity を閉じます（Scene のファイルを git で戻す前に。開いたまま戻すと「外部で変更」の確認が出て止まる）
             if(text=="close"){

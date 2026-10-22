@@ -34,23 +34,34 @@
         0.98
       ]
     },
+    "bandAlbedo": [
+      0.367,
+      0.315,
+      0.353,
+      0.399,
+      0.344,
+      0.118,
+      0.38,
+      0.487
+    ],
+    "albedoRule": "BaseColor は見えている明るさ（拡散の反射率、sRGB）。帯ごとの平均の線形の輝度 × (1 − 0.65 × 金属度) が bandAlbedo（Unity の材質の倍率は 1）。",
     "uvRule": "u = (長さ m + 2 m の倍数のずれ) / 32、v = 帯の区画。壁は 1 階 1 枚、屋根は奥行き 4 m ごとの帯で、u だけを繰り返す。",
     "textures": [
       {
         "file": "Textures/T_AsteriaTrim_BaseColor.png",
-        "sha256": "dc895dc0f1f2beef510cfc97a78f03c1a48c707558ca773cefb11686663323f5"
+        "sha256": "923328d501c6c1626e57603fb67844cbd07cba20e23b5827055a21635c1b651d"
       },
       {
         "file": "Textures/T_AsteriaTrim_Normal.png",
-        "sha256": "8db523e2b7719ca1796793150be24097416c9df5aa5bd441e4f8808d0953bba7"
+        "sha256": "4c153e1aecac7c698b6c1747c44708caa647051a0c6a850400af364a1ea3a002"
       },
       {
         "file": "Textures/T_AsteriaTrim_ORM.png",
-        "sha256": "f05b7f7ce65f80a6da52cb628a4426c7079eb306a025833b6def5cedd8a2df34"
+        "sha256": "7bec94ad2123f886eed7944c6ec1d7cc497963436bd4042bbde23493df688b09"
       },
       {
         "file": "Textures/T_AsteriaTrim_Emission.png",
-        "sha256": "a79cbb920d052c30c5d5e1b05f3a1642a53613140b7438a582f4ab285ee276cc"
+        "sha256": "668f68f006d7feca28bea5f503b2c494dfc9554ff18b19ae1c13ad131a606d2f"
       }
     ]
   },

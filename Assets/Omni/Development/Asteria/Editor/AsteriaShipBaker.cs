@@ -132,6 +132,13 @@ namespace Omni.Asteria.Editor{
             }
         }
 
+        /// <summary>材質だけを作り直す（テクスチャを入れ替えたとき。メッシュは焼き直さず、開いている Scene にも触れない）。</summary>
+        [MenuItem("Tools/Asteria/Update Colony Ship Materials")]
+        public static void UpdateMaterials(){
+            CreateMaterials();
+            AssetDatabase.SaveAssets();
+        }
+
         private static void CreateMaterials(){
             Shader shader=Shader.Find("Omni/Asteria/AsteriaStructure");
             if(shader==null){throw new InvalidOperationException("AsteriaStructure シェーダーがありません。");}
@@ -148,6 +155,8 @@ namespace Omni.Asteria.Editor{
                 material.SetTexture("_ShipBaseMap",exhaust||plasma||laser?null:LoadTexture($"T_{name}_BaseColor"));
                 material.SetTexture("_ShipOrmMap",exhaust||plasma||laser?null:LoadTexture($"T_{name}_ORM"));
                 material.SetTexture("_ShipEmissionMap",palette?LoadTexture("T_Palette_Emission"):exhaust?LoadTexture("T_Exhaust_Gradient"):null);
+                // 法線マップはタイルの 4 材質だけ（パレット・噴射炎・シールド・光線は持たない。既定の bump = 平ら）
+                material.SetTexture("_ShipNormalMap",palette||exhaust||plasma||laser?null:LoadTexture($"T_{name}_Normal"));
                 EditorUtility.SetDirty(material);
             }
         }

@@ -74,12 +74,33 @@ SHEET_W_M = 32.0          # 帯の水平の繰り返し（m）
 BAND_H_M = 4.0            # 帯の高さ（m）= 1 階
 TRIM7 = {'plain': (0.02, 0.38), 'light': (0.42, 0.58), 'warn': (0.62, 0.98)}   # 帯 7 の v 区画（割合）
 
-# 色は sRGB の値をそのまま持つ。参照画像: 暗い金属質、橙と白の灯り。
-C_METAL = np.array([0.075, 0.080, 0.088], np.float32)
-C_METAL_LIGHT = np.array([0.20, 0.215, 0.235], np.float32)
-C_GLASS = np.array([0.020, 0.028, 0.045], np.float32)
-C_ORANGE = np.array([1.00, 0.52, 0.14], np.float32)
+# 色は sRGB の値で持つ（PNG にそのまま書き、Unity は sRGB として読む）。
+# 値は拡散の反射率そのもの（見えている明るさ）で、大きな面の金属度は小さく保つ。Unity の AsteriaStructure は環境の映り込みを持たず、
+# 金属度で拡散を 0.35 倍まで弱めるだけ（Blender の Principled は金属度 1 で拡散が 0）なので、金属度が大きいと両者の明るさが食い違う。
+C_CLAD = np.array([0.62, 0.65, 0.70], np.float32)         # 外装のパネル（塗装の金属・セラミック）
+C_CLAD_LIGHT = np.array([0.76, 0.78, 0.81], np.float32)
+C_FRAME = np.array([0.50, 0.53, 0.58], np.float32)        # 窓枠・方立
+C_GLASS = np.array([0.42, 0.50, 0.60], np.float32)        # ガラス（青みの灰。映り込みの無い経路でも窓と読める明るさ）
+C_RECESS = np.array([0.22, 0.24, 0.27], np.float32)       # 通気口・凹みの奥
+C_EDGE = np.array([0.88, 0.88, 0.88], np.float32)         # 擦れた縁（素地の金属）
+C_ROOF = np.array([0.38, 0.39, 0.42], np.float32)         # 屋根（回路の帯）
+C_TRACE = np.array([0.62, 0.48, 0.32], np.float32)        # 回路の配線（銅）
+C_WARN = np.array([0.90, 0.48, 0.12], np.float32)         # 警告の縞
+C_ORANGE = np.array([1.00, 0.52, 0.14], np.float32)       # 灯り（発光）
 C_WHITE = np.array([0.82, 0.90, 1.00], np.float32)
+
+# 帯ごとの平均の明るさ（線形の輝度。Unity の見え方 = 反射率 × (1 − 0.65 × 金属度)）。finish がこの値へ較正する。
+# 値は旧版（暗い金属のシート × AlbedoGain 140、2026-10-21 に都市の基本の壁の明るさへ較正済み）の Unity 上の見え方の実測で、外装の明るさを変えないための不変条件。
+BAND_TARGET = [0.367, 0.315, 0.353, 0.399, 0.344, 0.118, 0.380, 0.487]
+
+
+def to_linear(c):
+    return np.where(c <= 0.04045, c / 12.92, ((np.maximum(c, 0.04045) + 0.055) / 1.055) ** 2.4).astype(np.float32)
+
+
+def to_srgb(c):
+    c = np.clip(c, 0, 1)
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.power(np.maximum(c, 0.0031308), 1 / 2.4) - 0.055).astype(np.float32)
 
 
 class Sheet:
@@ -90,14 +111,15 @@ class Sheet:
         self.X = (np.arange(self.W, dtype=np.float32) + 0.5) / self.ppm
         self.Y = (self.BH - 1 - np.arange(self.BH, dtype=np.float32) + 0.5) / self.ppm   # 配列の 0 行目が帯の上端
 
-    # 1D の被覆（0〜1）。x は周期 SHEET_W_M で巻く。
-    def cov_x(self, cx, hw, period=SHEET_W_M):
+    def _dx(self, cx, period):
         # period が None か非常に大きいときは巻かない（float32 の桁落ちで小さな形が潰れるため、巻く計算に通さない）。
         if period is None or period >= 1e8:
-            d = self.X - np.float32(cx)
-        else:
-            d = (self.X.astype(np.float64) - cx + period / 2) % period - period / 2
-        return np.clip((hw - np.abs(d)) * self.ppm + 0.5, 0, 1)
+            return self.X - np.float32(cx)
+        return ((self.X.astype(np.float64) - cx + period / 2) % period - period / 2).astype(np.float32)
+
+    # 1D の被覆（0〜1）。x は周期 period で巻く。
+    def cov_x(self, cx, hw, period=SHEET_W_M):
+        return np.clip((hw - np.abs(self._dx(cx, period))) * self.ppm + 0.5, 0, 1)
 
     def cov_y(self, cy, hh):
         return np.clip((hh - np.abs(self.Y - cy)) * self.ppm + 0.5, 0, 1)
@@ -105,13 +127,53 @@ class Sheet:
     def rect(self, cx, cy, hw, hh, period=SHEET_W_M):
         return np.outer(self.cov_y(cy, hh), self.cov_x(cx, hw, period)).astype(np.float32)
 
+    def bevel(self, cx, cy, hw, hh, b, period=SHEET_W_M):
+        """面取りの断面（0〜1）。矩形の縁から内側へ b m で 0 から 1 へ上がる（法線に面の幅を持たせる）。"""
+        b = max(b, 1.0 / self.ppm)
+        px = np.clip((hw - np.abs(self._dx(cx, period))) / b, 0, 1)
+        py = np.clip((hh - np.abs(self.Y - cy)) / b, 0, 1)
+        return np.minimum(py[:, None], px[None, :]).astype(np.float32)
+
+    def groove_x(self, cx, hw, period=SHEET_W_M):
+        """縦の V 字の目地（中心で 1）。"""
+        g = np.clip(1 - np.abs(self._dx(cx, period)) / max(hw, 1.0 / self.ppm), 0, 1)
+        return np.broadcast_to(g[None, :], (self.BH, self.W)).astype(np.float32)
+
+    def groove_y(self, cy, hh):
+        g = np.clip(1 - np.abs(self.Y - cy) / max(hh, 1.0 / self.ppm), 0, 1)
+        return np.broadcast_to(g[:, None], (self.BH, self.W)).astype(np.float32)
+
+    def window(self, cx, cy, rx, ry):
+        """(cx, cy) の周り ±(rx, ry) m の局所の画素: 行・列（列は巻いた添字）と、中心からの dx・dy（m）。"""
+        c0 = int(math.floor((cx - rx) * self.ppm)) - 1
+        c1 = int(math.ceil((cx + rx) * self.ppm)) + 1
+        cols = np.arange(c0, c1 + 1)
+        dx = ((cols + 0.5) / self.ppm - cx).astype(np.float32)
+        r0 = max(0, int(math.floor(self.BH - 0.5 - (cy + ry) * self.ppm)) - 1)
+        r1 = min(self.BH - 1, int(math.ceil(self.BH - 0.5 - (cy - ry) * self.ppm)) + 1)
+        rows = np.arange(r0, r1 + 1)
+        return rows, cols % self.W, dx, (self.Y[rows] - cy).astype(np.float32)
+
+    def dome(self, L, cx, cy, r, h, albedo=None, rough=None, metal=None):
+        """半球の頭（鋲・ボルト）。高さは足し、色は円の被覆で塗る。"""
+        rows, cols, dx, dy = self.window(cx, cy, r, r)
+        d = np.sqrt(dy[:, None] ** 2 + dx[None, :] ** 2) / r
+        prof = np.sqrt(np.clip(1 - d * d, 0, 1)).astype(np.float32)
+        cover = np.clip((1 - d) * r * self.ppm + 0.5, 0, 1).astype(np.float32)
+        ix = np.ix_(rows, cols)
+        L['H'][ix] += h * prof
+        if albedo is not None: L['A'][ix] += (np.asarray(albedo, np.float32) - L['A'][ix]) * cover[..., None]
+        if rough is not None: L['R'][ix] += (rough - L['R'][ix]) * cover
+        if metal is not None: L['M'][ix] += (metal - L['M'][ix]) * cover
+
     def new_layer(self, albedo, rough, metal):
         s = (self.BH, self.W)
         return {'A': np.broadcast_to(albedo, s + (3,)).astype(np.float32).copy(),
                 'H': np.zeros(s, np.float32),
                 'R': np.full(s, rough, np.float32),
                 'M': np.full(s, metal, np.float32),
-                'E': np.zeros(s + (3,), np.float32)}
+                'E': np.zeros(s + (3,), np.float32),
+                'G': np.zeros(s, np.float32)}     # 汚れ（0〜1。finish が色を暗く・粗さを上げる）
 
     @staticmethod
     def paint(L, mask, albedo=None, rough=None, metal=None, height=None, emis=None):
@@ -122,11 +184,43 @@ class Sheet:
         if height is not None: L['H'] += (height - L['H']) * m
         if emis is not None: L['E'] += (np.asarray(emis, np.float32) - L['E']) * m[..., None]
 
-    def noise(self, rng, cell_px):
-        gh, gw = max(2, self.BH // cell_px), max(2, self.W // cell_px)
-        g = rng.random((gh, gw)).astype(np.float32)
-        n = np.repeat(np.repeat(g, self.BH // gh + 1, 0), self.W // gw + 1, 1)[:self.BH, :self.W]
-        return self.blur(self.blur(n, cell_px // 2 + 1), cell_px // 2 + 1)
+    @staticmethod
+    def cut(L, prof, depth, darken=0.0):
+        """目地を刻む（高さを depth m 下げ、奥を暗くする）。"""
+        L['H'] -= depth * prof
+        if darken: L['A'] *= (1.0 - darken * prof)[..., None]
+
+    def pnoise(self, rng, cell_x, cell_y=None):
+        """滑らかな値の雑音（0〜1）。x は 32 m で巻く（帯を水平に繰り返しても継ぎ目が出ない）。cell は格子の間隔（m）。"""
+        cell_y = cell_x if cell_y is None else cell_y
+        nx = max(2, int(round(SHEET_W_M / cell_x)))
+        ny = max(1, int(round(BAND_H_M / cell_y)))
+        g = rng.random((ny + 1, nx)).astype(np.float32)
+        fx = self.X.astype(np.float64) / SHEET_W_M * nx
+        ix = np.floor(fx).astype(np.int64)
+        tx = (fx - ix).astype(np.float32)
+        tx = tx * tx * (3 - 2 * tx)
+        a = g[:, ix % nx] * (1 - tx) + g[:, (ix + 1) % nx] * tx
+        fy = np.clip(self.Y / BAND_H_M * ny, 0, ny - 1e-4)
+        iy = np.floor(fy).astype(np.int64)
+        ty = (fy - iy).astype(np.float32)
+        ty = (ty * ty * (3 - 2 * ty))[:, None]
+        return (a[iy] * (1 - ty) + a[iy + 1] * ty).astype(np.float32)
+
+    def fbm(self, rng, cell, octaves=3):
+        acc, amp, total = np.zeros((self.BH, self.W), np.float32), 1.0, 0.0
+        for o in range(octaves):
+            acc += amp * self.pnoise(rng, cell / (2 ** o))
+            total += amp; amp *= 0.5
+        return acc / total
+
+    def streaks(self, rng, y_top, length, density=0.5, cell=0.12):
+        """y_top（m）から下へ垂れる雨だれの汚れ（0〜1）。列ごとの強さは x を巻く雑音、下へ指数で薄れる。"""
+        col = self.pnoise(rng, cell, 1e3)[0]
+        col = np.clip((col - (1 - density)) / density, 0, 1) ** 1.5
+        drop = self.Y - np.float32(y_top)
+        fall = np.where(drop <= 0, np.exp(drop / length), 0).astype(np.float32)
+        return np.outer(fall, col).astype(np.float32)
 
     def blur(self, a, r):
         # 箱ぼかし（x は巻く、y は端を伸ばす）。r は半径 px。
@@ -141,25 +235,44 @@ class Sheet:
         cs = np.concatenate([np.zeros((1, a.shape[1])), cs], axis=0)
         return ((cs[k:] - cs[:-k]) / k).astype(np.float32)
 
-    def finish(self, L, rng):
-        # 微細な粒（金属の肌）を足し、高さから法線と AO を作る。
-        grain = self.noise(rng, 6) - 0.5
-        L['A'] = np.clip(L['A'] * (1.0 + 0.10 * grain[..., None]), 0, 1)
-        L['R'] = np.clip(L['R'] + 0.10 * grain, 0.04, 1)
-        h = L['H']
+    def finish(self, L, rng, target):
+        """塗りの仕上げ: 縁の擦れ・凹みと雨だれの汚れ・むら・塗装の肌を足し、帯の明るさを target へ較正し、高さから法線と AO を作る。"""
+        H = L['H'] + 0.0006 * (self.pnoise(rng, 0.04) - 0.5)          # 塗装の肌（細かな起伏）
+        curv = H - self.blur(H, max(1, int(round(0.025 * self.ppm))))  # 凸 > 0（縁）、凹 < 0（目地・隅）
+        A, R, M = L['A'], L['R'], L['M']
+        patch = np.clip((self.fbm(rng, 0.6) - 0.38) * 3.0, 0, 1)        # 擦れはまだらに出る
+        edge = np.clip(curv * 90.0, 0, 1) * patch
+        cavity = np.clip(-curv * 90.0, 0, 1)
+        A += (C_EDGE - A) * (0.50 * edge)[..., None]
+        R -= 0.18 * edge
+        grime = np.clip(L['G'] + 0.45 * cavity, 0, 1) * (0.55 + 0.45 * self.fbm(rng, 0.3, 2))
+        A *= (1.0 - 0.45 * grime)[..., None]
+        R += 0.22 * grime
+        macro = self.fbm(rng, 2.0) - 0.5                                 # 大きな尺度の色と粗さのむら
+        A *= (1.0 + 0.12 * macro)[..., None]
+        R += 0.12 * macro
+        grain = self.pnoise(rng, 0.05) - 0.5
+        A *= (1.0 + 0.05 * grain)[..., None]
+        R = np.clip(R + 0.06 * grain, 0.04, 1)
+        M = np.clip(M, 0, 1)
+        # 帯の平均の明るさを target へ（2 回。上限で切れた分を 2 回目で埋める）
+        lin = to_linear(np.clip(A, 0, 1))
+        for _ in range(2):
+            eff = (lin * (1.0 - 0.65 * M)[..., None]) @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+            lin = np.clip(lin * (target / max(float(eff.mean()), 1e-6)), 0, 1)
+        albedo = to_srgb(lin)
         step = 1.0 / self.ppm
-        hp = np.concatenate([h[:, 1:], h[:, :1]], axis=1)
-        hm = np.concatenate([h[:, -1:], h[:, :-1]], axis=1)
+        hp = np.concatenate([H[:, 1:], H[:, :1]], axis=1)
+        hm = np.concatenate([H[:, -1:], H[:, :-1]], axis=1)
         dhdx = (hp - hm) / (2 * step)
-        dhdy_row = np.gradient(h, axis=0) / step          # 行（下向き）の微分
-        dhdy = -dhdy_row                                   # 上向きに直す
-        n = np.stack([-dhdx, -dhdy, np.ones_like(h)], axis=-1)
+        dhdy = -np.gradient(H, axis=0) / step                           # 行は下向きなので上向きに直す（OpenGL の +Y = v の増える向き）
+        n = np.stack([-dhdx, -dhdy, np.ones_like(H)], axis=-1)
         n /= np.linalg.norm(n, axis=-1, keepdims=True)
         normal = ((n * 0.5 + 0.5) * 255.0 + 0.5).astype(np.uint8)
-        ao = np.clip(1.0 + (h - self.blur(h, max(2, int(0.06 * self.ppm)))) * 14.0, 0.45, 1.0)
-        orm = np.stack([ao, L['R'], L['M']], axis=-1)
+        ao = np.clip(1.0 + (H - self.blur(H, max(2, int(0.06 * self.ppm)))) * 12.0, 0.45, 1.0)
+        orm = np.stack([ao, R, M], axis=-1)
         u8 = lambda a: (np.clip(a, 0, 1) * 255.0 + 0.5).astype(np.uint8)
-        return u8(L['A']), normal, u8(orm), u8(L['E'])
+        return u8(albedo), normal, u8(orm), u8(L['E'])
 
 
 def lit_color(rng):
@@ -168,91 +281,151 @@ def lit_color(rng):
     return C_WHITE * (0.55 + 0.45 * rng.random())
 
 
+def lit_albedo(e):
+    """灯った窓の昼の色（ガラスに灯りの色が少し透ける）。"""
+    return C_GLASS * 0.92 + e * 0.05
+
+
 def paint_curtain_a(S, rng):
-    L = S.new_layer(C_METAL, 0.45, 1.0)
+    """窓の壁 A: 2 m の柱間ごとに、枠の縁から奥まったガラス（十字の方立）、窓台、腰壁のパネル。"""
+    L = S.new_layer(C_CLAD, 0.48, 0.10)
     P = 2.0
+    S.cut(L, S.groove_x(1.0, 0.012, P), 0.008, 0.25)                  # 柱間の縦の目地
+    S.cut(L, S.groove_y(0.03, 0.02), 0.008, 0.25)                     # 階の境の横の目地
+    S.cut(L, S.groove_y(3.97, 0.02), 0.008, 0.25)
+    S.paint(L, S.rect(0, 2.4, 0.93, 1.47, P), albedo=C_FRAME, rough=0.34, metal=0.2)
+    S.paint(L, S.bevel(0, 2.4, 0.93, 1.47, 0.015, P), height=0.012)   # 枠の縁
     glass = S.rect(0, 2.4, 0.85, 1.4, P)
-    S.paint(L, glass, albedo=C_GLASS, rough=0.10, metal=0.0, height=-0.03)
-    mull = np.maximum(S.rect(0, 2.4, 0.03, 1.4, P), S.rect(0, 2.4, 0.9, 0.03, P))
-    S.paint(L, mull * glass, albedo=C_METAL, rough=0.4, metal=1.0, height=0.0)
-    S.paint(L, S.rect(0, 0.5, 1.0, 0.5, P), albedo=C_METAL * 0.8, rough=0.5, metal=1.0, height=0.02)   # 腰壁
+    S.paint(L, glass, albedo=C_GLASS, rough=0.06, metal=0.0)
+    S.paint(L, S.bevel(0, 2.4, 0.85, 1.4, 0.025, P), height=-0.05)     # 枠の見込み（奥へ 6 cm）
+    mull = np.maximum(S.rect(0, 2.4, 0.025, 1.4, P), S.rect(0, 2.4, 0.85, 0.025, P)) * glass
+    S.paint(L, mull, albedo=C_FRAME, rough=0.34, metal=0.2)
+    S.paint(L, np.maximum(S.bevel(0, 2.4, 0.03, 1.4, 0.012, P), S.bevel(0, 2.4, 0.85, 0.03, 0.012, P)) * glass, height=-0.02)
+    S.paint(L, S.rect(0, 0.975, 0.95, 0.025, P), albedo=C_CLAD_LIGHT, rough=0.4)   # 窓台
+    S.paint(L, S.bevel(0, 0.975, 0.95, 0.025, 0.012, P), height=0.03)
+    S.cut(L, S.groove_y(0.5, 0.008), 0.004, 0.15)                     # 腰壁のパネルの割り
+    L['G'] += 0.55 * S.streaks(rng, 0.95, 0.45) + 0.35 * S.streaks(rng, 3.97, 0.6, 0.4)
     for i in range(int(SHEET_W_M / P)):
-        t = rng.random()
-        if t < 0.15:
+        if rng.random() < 0.15:
             e = lit_color(rng)
             win = S.rect(i * P + P / 2, 2.4, 0.82, 1.37, 1e9)
             win *= 1.0 - np.maximum(S.rect(i * P + P / 2, 2.4, 0.03, 1.4, 1e9), S.rect(i * P + P / 2, 2.4, 0.9, 0.03, 1e9))
-            S.paint(L, win, emis=e, albedo=e * 0.25)
+            S.paint(L, win, emis=e, albedo=lit_albedo(e))
     return L
 
 
 def paint_curtain_b(S, rng):
-    L = S.new_layer(C_METAL * 0.9, 0.45, 1.0)
+    """窓の壁 B: 0.5 m ごとの細い窓（奥まったガラス）と、その間の面取りしたリブ、上下の帯。"""
+    L = S.new_layer(C_FRAME, 0.42, 0.15)
     P = 0.5
+    S.paint(L, S.rect(0.25, 2.0, 0.09, 1.76, P), albedo=C_CLAD_LIGHT * 0.95, rough=0.42)
+    S.paint(L, S.bevel(0.25, 2.0, 0.09, 1.76, 0.02, P), height=0.03)    # 縦のリブ
     slit = S.rect(0, 2.0, 0.14, 1.7, P)
-    S.paint(L, slit, albedo=C_GLASS, rough=0.10, metal=0.0, height=-0.025)
-    S.paint(L, S.rect(0, 0.12, 1.0, 0.12, P), albedo=C_METAL, rough=0.5, metal=1.0, height=0.02)
-    S.paint(L, S.rect(0, 3.88, 1.0, 0.12, P), albedo=C_METAL, rough=0.5, metal=1.0, height=0.02)
+    S.paint(L, slit, albedo=C_GLASS, rough=0.06, metal=0.0)
+    S.paint(L, S.bevel(0, 2.0, 0.14, 1.7, 0.02, P), height=-0.04)
+    for cy in (0.12, 3.88):                                           # 上下の帯（面取り）
+        S.paint(L, S.rect(0, cy, 1e9, 0.12), albedo=C_CLAD, rough=0.5, metal=0.1)
+        S.paint(L, S.bevel(0, cy, 1e9, 0.12, 0.02, None), height=0.02)
+    S.cut(L, S.groove_x(0.0, 0.01, 4.0) * (S.rect(0, 0.12, 1e9, 0.12) + S.rect(0, 3.88, 1e9, 0.12)), 0.006, 0.2)   # 帯の継ぎ目（4 m ごと）
+    L['G'] += 0.45 * S.streaks(rng, 3.76, 0.9, 0.45) + 0.3 * S.streaks(rng, 0.24, 0.15)
     for i in range(int(SHEET_W_M / P)):
         if rng.random() < 0.10:
             e = lit_color(rng)
-            S.paint(L, S.rect(i * P + P / 2, 2.0, 0.12, 1.66, 1e9), emis=e, albedo=e * 0.25)
+            S.paint(L, S.rect(i * P + P / 2, 2.0, 0.12, 1.66, 1e9), emis=e, albedo=lit_albedo(e))
     return L
 
 
 def paint_panels(S, rng):
-    L = S.new_layer(C_METAL, 0.42, 1.0)
+    """機械のパネル: 2 m 角の面取りしたパネル（色むら）、鋲、通気口のルーバー、点検口、表示灯。"""
+    L = S.new_layer(C_CLAD * 0.85, 0.45, 0.12)
     P = 2.0
     for i in range(int(SHEET_W_M / P)):
         for j in range(2):
-            tone = 0.85 + 0.30 * rng.random()
-            m = S.rect(i * P + P / 2, j * 2.0 + 1.0, 0.97, 0.97, 1e9)
-            S.paint(L, m, albedo=C_METAL * tone, rough=0.35 + 0.2 * rng.random(), metal=1.0, height=0.012)
+            cx, cy = i * P + P / 2, j * 2.0 + 1.0
+            tone = 0.88 + 0.24 * rng.random()
+            S.paint(L, S.rect(cx, cy, 0.97, 0.97, 1e9), albedo=C_CLAD * tone, rough=0.36 + 0.2 * rng.random())
+            S.paint(L, S.bevel(cx, cy, 0.975, 0.975, 0.025, 1e9), height=0.015)
             t = rng.random()
-            if t < 0.20:      # 通気口
+            if t < 0.20:      # 通気口（凹みの中に斜めの羽根）
+                box = S.rect(cx, cy, 0.62, 0.62, 1e9)
+                S.paint(L, box, albedo=C_RECESS)
+                S.paint(L, S.bevel(cx, cy, 0.62, 0.62, 0.015, 1e9), height=-0.02)
                 for k in range(8):
-                    S.paint(L, S.rect(i * P + P / 2, j * 2.0 + 0.45 + k * 0.15, 0.6, 0.035, 1e9), albedo=C_METAL * 0.35, height=-0.02)
-            elif t < 0.30:    # 表示灯
+                    y = cy - 0.53 + k * 0.15
+                    slat = S.rect(cx, y, 0.6, 0.05, 1e9)
+                    slope = np.clip((S.Y - (y - 0.05)) / 0.10, 0, 1)[:, None]
+                    S.paint(L, slat, albedo=C_FRAME * 0.9)
+                    L['H'] += (-0.02 + 0.03 * slope - L['H']) * slat
+                L['G'] += 0.5 * box
+            elif t < 0.30:    # 表示灯（小さな箱と灯り）
                 e = lit_color(rng)
-                S.paint(L, S.rect(i * P + 0.3, j * 2.0 + 1.7, 0.05, 0.03, 1e9), emis=e, albedo=e * 0.4)
-            for (dx, dy) in ((-0.88, -0.88), (0.88, -0.88), (-0.88, 0.88), (0.88, 0.88)):   # リベット
-                S.paint(L, S.rect(i * P + P / 2 + dx, j * 2.0 + 1.0 + dy, 0.018, 0.018, 1e9), albedo=C_METAL_LIGHT, height=0.022)
+                S.paint(L, S.bevel(cx - 0.7, cy + 0.7, 0.09, 0.06, 0.01, 1e9), height=0.025)
+                S.paint(L, S.rect(cx - 0.7, cy + 0.7, 0.05, 0.03, 1e9), emis=e, albedo=lit_albedo(e))
+            elif t < 0.42:    # 点検口（溝の枠と取っ手）
+                ring = S.rect(cx, cy, 0.47, 0.62, 1e9) - S.rect(cx, cy, 0.45, 0.60, 1e9)
+                S.cut(L, ring, 0.006, 0.35)
+                S.dome(L, cx + 0.36, cy, 0.03, 0.012, albedo=C_EDGE * 0.8, metal=0.4)
+            for (dx, dy) in ((-0.88, -0.88), (0.88, -0.88), (-0.88, 0.88), (0.88, 0.88)):   # 鋲
+                S.dome(L, cx + dx, cy + dy, 0.022, 0.012, albedo=C_EDGE * 0.85, metal=0.4)
+    L['G'] += 0.4 * S.streaks(rng, 4.0, 1.2, 0.45) + 0.3 * S.streaks(rng, 2.0, 0.6, 0.35)
     return L
 
 
 def paint_fins(S, rng):
-    L = S.new_layer(C_METAL * 0.85, 0.40, 1.0)
+    """縦のフィンの壁: 1 m ごとの面取りした厚いフィン（中央に継ぎ目）と、その間の細い窓。"""
+    L = S.new_layer(C_CLAD * 0.9, 0.45, 0.10)
     P = 1.0
-    S.paint(L, S.rect(0, 2.0, 0.40, 1.9, P), albedo=C_METAL * 1.1, rough=0.4, metal=1.0, height=0.05)
+    fin = S.rect(0, 2.0, 0.40, 1.9, P)
+    S.paint(L, fin, albedo=C_CLAD_LIGHT, rough=0.4, metal=0.15)
+    S.paint(L, S.bevel(0, 2.0, 0.40, 1.9, 0.05, P), height=0.06)
+    S.cut(L, S.groove_x(0.0, 0.008, P) * fin, 0.004, 0.2)
+    S.cut(L, S.groove_y(1.0, 0.008) * fin + S.groove_y(3.0, 0.008) * fin, 0.004, 0.2)   # フィンの横の継ぎ目（2 m ごと）
     slit = S.rect(0.50, 2.0, 0.07, 1.85, P)
-    S.paint(L, slit, albedo=C_GLASS, rough=0.12, metal=0.0, height=-0.02)
+    S.paint(L, slit, albedo=C_GLASS, rough=0.06, metal=0.0)
+    S.paint(L, S.bevel(0.50, 2.0, 0.07, 1.85, 0.015, P), height=-0.03)
+    L['G'] += 0.45 * S.streaks(rng, 3.9, 1.6, 0.5)
     for i in range(int(SHEET_W_M / P)):
         if rng.random() < 0.25:
             e = lit_color(rng)
-            S.paint(L, S.rect(i * P + 0.50, 2.0, 0.055, 1.82, 1e9), emis=e, albedo=e * 0.25)
+            S.paint(L, S.rect(i * P + 0.50, 2.0, 0.055, 1.82, 1e9), emis=e, albedo=lit_albedo(e))
     return L
 
 
 def paint_plinth(S, rng):
-    L = S.new_layer(C_METAL * 0.8, 0.5, 1.0)
-    for k in range(8):                                   # 水平のリブ
-        S.paint(L, S.rect(0, 0.25 + k * 0.5, 1e9, 0.07), albedo=C_METAL * 1.15, height=0.035)
+    """地上階: 丸みのある水平のリブ、8 m ごとの奥まった扉（枠と中央の方立）、扉の上の灯り、上端の見切り。"""
+    L = S.new_layer(C_CLAD * 0.8, 0.5, 0.15)
+    for k in range(8):                                   # 水平のリブ（半円の断面）
+        y = 0.25 + k * 0.5
+        dy = np.clip((S.Y - y) / 0.07, -1, 1)
+        L['H'] += (np.sqrt(1 - dy * dy) * 0.035)[:, None] * np.ones((1, S.W), np.float32)
+        S.paint(L, S.rect(0, y, 1e9, 0.07), albedo=C_CLAD_LIGHT * 0.9)
     P = 8.0
+    S.paint(L, S.rect(4.0, 1.55, 1.64, 1.58, P), albedo=C_FRAME, rough=0.35, metal=0.2)
+    S.paint(L, S.bevel(4.0, 1.55, 1.64, 1.58, 0.02, P), height=0.02)       # 扉の枠
     door = S.rect(4.0, 1.5, 1.5, 1.5, P)
-    S.paint(L, door, albedo=C_GLASS, rough=0.12, metal=0.0, height=-0.05)
-    S.paint(L, S.rect(4.0, 3.2, 1.65, 0.12, P), albedo=C_ORANGE * 0.4, emis=C_ORANGE * 0.9, height=0.02)
+    S.paint(L, door, albedo=C_GLASS, rough=0.08, metal=0.0)
+    S.paint(L, S.bevel(4.0, 1.5, 1.5, 1.5, 0.04, P), height=-0.08)
+    S.paint(L, S.rect(4.0, 1.5, 0.03, 1.5, P) * door, albedo=C_FRAME)
+    S.paint(L, S.bevel(4.0, 1.5, 0.035, 1.5, 0.012, P) * door, height=-0.05)
+    S.paint(L, S.rect(4.0, 3.2, 1.65, 0.12, P), albedo=np.array([0.92, 0.80, 0.62], np.float32), emis=C_ORANGE * 0.9)
+    S.paint(L, S.bevel(4.0, 3.2, 1.70, 0.15, 0.02, P), height=0.03)
     for i in range(int(SHEET_W_M / P)):                  # 扉のランプの明るさを少し変える
         S.paint(L, S.rect(i * P + 4.0, 3.2, 1.65, 0.12, 1e9), emis=C_ORANGE * (0.5 + 0.5 * rng.random()))
-    S.paint(L, S.rect(0, 3.6, 1e9, 0.1), albedo=C_METAL_LIGHT, height=0.05)   # 上端の見切り
+    S.paint(L, S.rect(0, 3.62, 1e9, 0.1), albedo=C_CLAD_LIGHT, rough=0.4)   # 上端の見切り
+    S.paint(L, S.bevel(0, 3.62, 1e9, 0.1, 0.025, None), height=0.05)
+    splash = np.exp(-S.Y / 0.35)[:, None] * (0.5 + 0.5 * S.fbm(rng, 0.25, 2))   # 足元の跳ね返りの汚れ
+    L['G'] += 0.55 * splash + 0.4 * S.streaks(rng, 3.52, 0.8, 0.45)
     return L
 
 
 def paint_circuit(S, rng):
-    L = S.new_layer(np.array([0.018, 0.020, 0.024], np.float32), 0.55, 0.8)
+    """屋根: 2 m 角の板（色むら・目地）に、銅の配線と端子（灯りの色の発光）、水の跡の汚れ。"""
+    L = S.new_layer(C_ROOF, 0.6, 0.2)
     W, BH = S.W, S.BH
-    S.paint(L, S.rect(0, 2.0, 1e9, 0.02, 2.0) , albedo=np.array([0.04, 0.045, 0.05], np.float32))   # 2 m 格子（横）
-    seam = S.cov_x(0, 0.02, 2.0)
-    L['A'] += (np.array([0.04, 0.045, 0.05], np.float32) - L['A']) * seam[None, :, None]
+    for i in range(int(SHEET_W_M / 2.0)):
+        for j in range(2):
+            S.paint(L, S.rect(i * 2.0 + 1.0, j * 2.0 + 1.0, 0.99, 0.99, 1e9), albedo=C_ROOF * (0.92 + 0.16 * rng.random()))
+    S.cut(L, S.groove_x(0.0, 0.015, 2.0) + S.groove_y(2.0, 0.015), 0.006, 0.35)   # 2 m 格子の目地
     trace = np.zeros((BH, W), np.float32)
     pad = np.zeros((BH, W), np.float32)
     tcol = np.zeros((BH, W, 3), np.float32)
@@ -279,14 +452,16 @@ def paint_circuit(S, rng):
         p = 3 * hw
         xs = np.arange(x - p, x + p + 1) % W
         pad[max(0, y - p):y + p + 1, xs] = 1; tcol[max(0, y - p):y + p + 1, xs] = col
-    m = np.maximum(trace, pad)
-    S.paint(L, m, albedo=np.array([0.10, 0.06, 0.03], np.float32), height=0.006, rough=0.35, metal=1.0)
-    L['E'] = tcol * m[..., None]
+    S.paint(L, trace, albedo=C_TRACE, height=0.004, rough=0.32, metal=0.5)
+    S.paint(L, pad, albedo=C_TRACE * 1.1, height=0.007, rough=0.3, metal=0.5)
+    L['E'] = tcol * np.maximum(trace, pad)[..., None]
+    L['G'] += 0.6 * np.clip((S.fbm(rng, 1.2) - 0.52) * 3.0, 0, 1)        # 水の跡
     return L
 
 
 def paint_greeble(S, rng):
-    L = S.new_layer(C_METAL * 0.9, 0.5, 1.0)
+    """設備の壁: 継ぎ手のある配管（円の断面）と、面取りした設備の箱（ボルト・表示灯）。"""
+    L = S.new_layer(C_CLAD * 0.78, 0.5, 0.12)
     for k in range(6):                                  # 配管
         y = 0.3 + k * 0.62
         r = 0.09 + 0.03 * rng.random()
@@ -295,30 +470,49 @@ def paint_greeble(S, rng):
         body = S.rect(x0 + ln / 2, y, ln / 2, r)
         dy = np.clip((S.Y - y) / r, -1, 1)
         prof = np.sqrt(1 - dy * dy)[:, None] * 0.07
-        S.paint(L, body, albedo=C_METAL_LIGHT * (0.7 + 0.3 * rng.random()), rough=0.30, height=0.0)
+        S.paint(L, body, albedo=C_FRAME * (0.9 + 0.25 * rng.random()), rough=0.30, metal=0.3, height=0.0)
         L['H'] += body * prof
+        for c in range(int(ln / 2.5)):                  # 継ぎ手（帯状の厚み）
+            xc = x0 + 1.0 + c * 2.5
+            ring = S.rect(xc, y, 0.04, r * 1.15)
+            S.paint(L, ring, albedo=C_EDGE * 0.8, metal=0.4)
+            L['H'] += ring * (prof + 0.012)
     for k in range(70):                                 # 設備の箱
         cx, cy = rng.random() * SHEET_W_M, 0.3 + 3.4 * rng.random()
         hw, hh = 0.25 + 0.9 * rng.random(), 0.12 + 0.5 * rng.random()
-        S.paint(L, S.rect(cx, cy, hw, hh, 1e9), albedo=C_METAL * (0.8 + 0.5 * rng.random()), rough=0.4, height=0.04 + 0.08 * rng.random())
-        S.paint(L, S.rect(cx, cy, hw * 0.8, hh * 0.8, 1e9), height=0.12)
+        hgt = 0.04 + 0.08 * rng.random()
+        S.paint(L, S.rect(cx, cy, hw, hh, 1e9), albedo=C_CLAD * (0.75 + 0.35 * rng.random()), rough=0.4)
+        S.paint(L, S.bevel(cx, cy, hw, hh, 0.02, 1e9), height=hgt)
+        S.paint(L, S.bevel(cx, cy, hw * 0.8, hh * 0.8, 0.015, 1e9), height=hgt + 0.03)
+        if hw > 0.6 and hh > 0.3:
+            for sx in (-1, 1):
+                for sy in (-1, 1):
+                    S.dome(L, cx + sx * (hw - 0.05), cy + sy * (hh - 0.05), 0.016, 0.008, albedo=C_EDGE * 0.8, metal=0.4)
         if rng.random() < 0.18:
             e = lit_color(rng)
-            S.paint(L, S.rect(cx - hw * 0.6, cy + hh * 0.5, 0.04, 0.03, 1e9), emis=e, albedo=e * 0.4)
+            S.paint(L, S.rect(cx - hw * 0.6, cy + hh * 0.5, 0.04, 0.03, 1e9), emis=e, albedo=lit_albedo(e))
+    L['G'] += 0.4 * S.streaks(rng, 3.9, 1.0, 0.5)
     return L
 
 
 def paint_trim(S, rng):
-    L = S.new_layer(C_METAL * 0.9, 0.45, 1.0)
+    """縁の帯（帯 7）: 無地の区画（面取りの見切り）、灯りの帯（筐体と拡散板）、警告の縞。"""
+    L = S.new_layer(C_CLAD * 0.9, 0.45, 0.12)
+    a, b = TRIM7['plain']
+    S.cut(L, S.groove_y(a * 4.0, 0.012) + S.groove_y(b * 4.0, 0.012), 0.005, 0.2)
     a, b = TRIM7['light']
-    S.paint(L, S.rect(0, (a + b) * 2.0, 1e9, (b - a) * 2.0), albedo=np.array([0.55, 0.58, 0.62], np.float32), height=0.03)
-    S.paint(L, S.rect(0, (a + b) * 2.0, 1e9, (b - a) * 1.0), albedo=C_WHITE * 0.9, emis=C_WHITE * 0.95, height=0.03)
+    cy, hh = (a + b) * 2.0, (b - a) * 2.0
+    S.paint(L, S.rect(0, cy, 1e9, hh), albedo=C_FRAME, rough=0.35, metal=0.2)
+    S.paint(L, S.bevel(0, cy, 1e9, hh, 0.03, None), height=0.03)
+    S.paint(L, S.rect(0, cy, 1e9, hh * 0.5), albedo=C_WHITE * 0.9, emis=C_WHITE * 0.95, rough=0.2, metal=0.0)
     a, b = TRIM7['warn']
     cy, hh = (a + b) * 2.0, (b - a) * 2.0
     stripes = np.clip(np.sin((S.X[None, :] + S.Y[:, None]) * (2 * math.pi / 0.5) * 1.0) * 6 + 0.5, 0, 1)   # 周期 0.5 m（32 の約数）
     zone = S.rect(0, cy, 1e9, hh)
-    S.paint(L, zone, albedo=C_METAL * 0.7, height=0.01)
-    S.paint(L, zone * stripes, albedo=C_ORANGE * 0.55, rough=0.55, metal=0.0, emis=C_ORANGE * 0.12)
+    S.paint(L, zone, albedo=C_CLAD * 0.6, height=0.01)
+    S.paint(L, S.bevel(0, cy, 1e9, hh, 0.02, None), height=0.012)
+    S.paint(L, zone * stripes, albedo=C_WARN, rough=0.55, metal=0.0, emis=C_ORANGE * 0.12)
+    L['G'] += 0.35 * S.streaks(rng, cy - hh, 0.3, 0.5)
     return L
 
 
@@ -331,7 +525,7 @@ def build_textures(out_dir, res):
     for i, painter in enumerate(PAINTERS):
         rng = np.random.default_rng(stable_seed('sheet', i))
         L = painter(S, rng)
-        for k, m in enumerate(S.finish(L, rng)):
+        for k, m in enumerate(S.finish(L, rng, BAND_TARGET[i])):
             maps[k].append(m)
     names = ['BaseColor', 'Normal', 'ORM', 'Emission']
     files = []
@@ -967,7 +1161,8 @@ def kit_material(textures_dir=None):
     mat = bpy.data.materials.new('AsteriaKitTrim')
     mat.use_nodes = True
     nt = mat.node_tree
-    bsdf = nt.nodes.get('Principled BSDF')
+    # 名前ではなく種類で探す（GUI の「新規データを翻訳」が有効だと既定のノード名が日本語になる）
+    bsdf = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
     if textures_dir:
         def img(name, noncolor):
             im = bpy.data.images.load(os.path.join(textures_dir, 'T_AsteriaTrim_%s.png' % name), check_existing=True)
@@ -975,9 +1170,13 @@ def kit_material(textures_dir=None):
             n = nt.nodes.new('ShaderNodeTexImage'); n.image = im; n.interpolation = 'Linear'; n.extension = 'REPEAT'
             return n
         base, nrm, orm, emi = img('BaseColor', False), img('Normal', True), img('ORM', True), img('Emission', False)
-        nt.links.new(base.outputs['Color'], bsdf.inputs['Base Color'])
         nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(nrm.outputs['Color'], nm.inputs['Color']); nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
         sep = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(orm.outputs['Color'], sep.inputs['Color'])
+        # AO（ORM の R）は Principled に入口が無いので、Unity（AsteriaStructure: 直射に 0.54、空の光に 0.9 の重みで掛ける）に近い 0.7 の重みで色へ掛ける
+        ao = nt.nodes.new('ShaderNodeMix'); ao.data_type = 'RGBA'; ao.blend_type = 'MULTIPLY'; ao.inputs['Factor'].default_value = 0.7
+        sock = lambda socks, ident: next(s for s in socks if s.identifier == ident)   # Mix は型ごとに同名の入口を持つので識別子で選ぶ
+        nt.links.new(base.outputs['Color'], sock(ao.inputs, 'A_Color')); nt.links.new(sep.outputs['Red'], sock(ao.inputs, 'B_Color'))
+        nt.links.new(sock(ao.outputs, 'Result_Color'), bsdf.inputs['Base Color'])
         nt.links.new(sep.outputs['Green'], bsdf.inputs['Roughness']); nt.links.new(sep.outputs['Blue'], bsdf.inputs['Metallic'])
         nt.links.new(emi.outputs['Color'], bsdf.inputs['Emission Color']); bsdf.inputs['Emission Strength'].default_value = 2.0
     return mat
@@ -1088,6 +1287,8 @@ def write_manifest(out_dir, texture_files, model_entries, res):
         'kitVersion': KIT_VERSION, 'seed': SEED, 'blender': bpy.app.version_string,
         'sheet': {'resolution': res, 'bandCount': 8, 'bandHeightMeters': BAND_H_M, 'widthMeters': SHEET_W_M, 'texelsPerMeter': res / SHEET_W_M,
                   'floorHeightMeters': BAND_H_M, 'bandPad': PAD, 'bandNames': BANDS, 'trimBandRegions': TRIM7,
+                  'bandAlbedo': BAND_TARGET,
+                  'albedoRule': 'BaseColor は見えている明るさ（拡散の反射率、sRGB）。帯ごとの平均の線形の輝度 × (1 − 0.65 × 金属度) が bandAlbedo（Unity の材質の倍率は 1）。',
                   'uvRule': 'u = (長さ m + 2 m の倍数のずれ) / 32、v = 帯の区画。壁は 1 階 1 枚、屋根は奥行き 4 m ごとの帯で、u だけを繰り返す。',
                   'textures': [{'file': 'Textures/' + os.path.basename(p), 'sha256': sha256(p)} for p in texture_files]},
         'types': types,
@@ -1326,4 +1527,6 @@ def main():
     print('KIT done out=%s' % out)
 
 
-main()
+# lookdev.py が import して部品だけを使うため、直接実行したときだけ main を呼ぶ（blender --python は __main__ で実行する）。
+if __name__ == '__main__':
+    main()

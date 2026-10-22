@@ -121,8 +121,30 @@ namespace Omni.Asteria.Tests{
                 var parts=new List<Vector2>();result.GetUVs(1,parts);
                 Assert.AreEqual(result.vertexCount,parts.Count);
                 foreach(Vector2 p in parts){Assert.AreEqual((float)AsteriaPart.Structure,p.x);Assert.Greater(p.y,0f,"Tag > 0 は灯りの点いた地区と同じ扱い");}
-                foreach(Vector4 t in result.tangents){Assert.AreEqual(0f,t.sqrMagnitude,"接線は無し（シェーダーは長さ 0 の接線を使わない）");}
+                foreach(Vector4 t in result.tangents){Assert.AreEqual(0f,t.sqrMagnitude,"元のメッシュに接線が無ければ長さ 0（シェーダーは法線マップを使わない）");}
                 Assert.AreEqual(UnityEngine.Rendering.IndexFormat.UInt32,result.indexFormat);
+            }finally{Destroy(source,result);}
+        }
+
+        /// <summary>
+        /// 接線（キットの材質の法線マップの向き）: 元の接線を、拡大・辺の分割・向きの回転に通す。どの頂点も u の向きのまま法線に垂直で、符号（v の向き）を保つ。
+        /// </summary>
+        [Test]
+        public void CarriesTheSourceTangentsThroughScaleSplitAndYaw(){
+            Mesh source=Plate(10f,10f);
+            // 板の u は +x、v は +z。法線（上）× 接線（+x）= −z なので、v が +z になる符号は −1
+            source.SetTangents(new[]{new Vector4(1,0,0,-1),new Vector4(1,0,0,-1),new Vector4(1,0,0,-1),new Vector4(1,0,0,-1)});
+            Mesh result=AsteriaKitInstance.Scaled(source,new Vector3(3f,1f,2f),4f,"t",90f);
+            try{
+                Assert.Greater(result.vertexCount,4,"辺が分割されて頂点が増える");
+                // 90°（Y 軸まわり）で +x は −z へ回る
+                Vector3[] n=result.normals;Vector4[] t=result.tangents;
+                Assert.AreEqual(result.vertexCount,t.Length);
+                for(int i=0;i<t.Length;i++){
+                    Assert.AreEqual(0f,Vector3.Distance(new Vector3(0,0,-1),(Vector3)t[i]),1e-5f,"接線は回した u の向き");
+                    Assert.AreEqual(-1f,t[i].w,"符号を保つ");
+                    Assert.AreEqual(0f,Vector3.Dot(n[i],(Vector3)t[i]),1e-5f,"法線に垂直");
+                }
             }finally{Destroy(source,result);}
         }
 

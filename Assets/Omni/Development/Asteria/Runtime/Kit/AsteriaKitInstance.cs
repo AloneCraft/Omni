@@ -31,14 +31,20 @@ namespace Omni.Asteria{
             Vector2[] sourceUv=source.uv;
             int[] sourceTriangles=source.triangles;
             if(sourceNormals.Length!=sourceVertices.Length||sourceUv.Length!=sourceVertices.Length){throw new InvalidOperationException("法線か UV がありません: "+source.name);}
+            // 接線（法線マップの向き）。FBX の取り込みが Mikk で作る。無いメッシュは長さ 0 のまま（シェーダーは法線マップを使わない）。
+            Vector4[] sourceTangents=source.tangents;
+            bool hasTangents=sourceTangents.Length==sourceVertices.Length;
             var positions=new List<Vector3>(sourceVertices.Length*2);
             var normals=new List<Vector3>(sourceVertices.Length*2);
             var uvs=new List<Vector2>(sourceVertices.Length*2);
+            var tangentList=new List<Vector4>(sourceVertices.Length*2);
             for(int i=0;i<sourceVertices.Length;i++){
                 positions.Add(Vector3.Scale(sourceVertices[i],scale));
                 // 不均一な拡大の法線は、逆数の倍率（逆転置）で変える
                 normals.Add(new Vector3(sourceNormals[i].x/scale.x,sourceNormals[i].y/scale.y,sourceNormals[i].z/scale.z).normalized);
                 uvs.Add(sourceUv[i]);
+                // 接線は面の中の向きなので位置と同じ倍率で変える（正の倍率なので向きの符号 w は変わらない）
+                tangentList.Add(hasTangents?Tangent(Vector3.Scale(sourceTangents[i],scale),sourceTangents[i].w):Vector4.zero);
             }
             var triangles=new List<int>(sourceTriangles.Length*2);
             var work=new Stack<(int a,int b,int c)>();
@@ -60,6 +66,7 @@ namespace Omni.Asteria{
                     Vector3 n=normals[i0]+normals[j0];
                     normals.Add(n.sqrMagnitude>1e-12f?n.normalized:normals[i0]);
                     uvs.Add((uvs[i0]+uvs[j0])*0.5f);
+                    tangentList.Add(hasTangents?Tangent((Vector3)tangentList[i0]+(Vector3)tangentList[j0],tangentList[i0].w):Vector4.zero);
                     work.Push((i0,m,k0));
                     work.Push((m,j0,k0));
                 }
@@ -68,6 +75,7 @@ namespace Omni.Asteria{
             Quaternion yaw=Quaternion.Euler(0f,yawDegrees,0f);
             var outPositions=new List<Vector3>(positions.Count);
             var outNormals=new List<Vector3>(positions.Count);
+            var tangents=new List<Vector4>(positions.Count);
             for(int i=0;i<positions.Count;i++){
                 Vector3 p=yaw*positions[i]+offset;
                 if(curvatureRadius>0){
@@ -76,14 +84,14 @@ namespace Omni.Asteria{
                 }
                 outPositions.Add(p);
                 outNormals.Add(yaw*normals[i]);
+                Vector4 t=tangentList[i];
+                tangents.Add(t.w!=0f?Tangent(yaw*(Vector3)t,t.w):Vector4.zero);
             }
             var parts=new List<Vector2>(positions.Count);
             var extras=new List<Vector4>(positions.Count);
-            var tangents=new List<Vector4>(positions.Count);
             for(int i=0;i<positions.Count;i++){
                 parts.Add(new Vector2((float)AsteriaPart.Structure,tag));    // 部位 0、Tag > 0（灯りの点いた地区と同じ扱い）。|Tag| > 0.4 は地表の照明（OrbitTag・SurfaceTag）
                 extras.Add(Vector4.zero);
-                tangents.Add(Vector4.zero);                                  // 接線なし（シェーダーは長さ 0 の接線を使わない）
             }
             var mesh=new Mesh{name=name,hideFlags=HideFlags.DontSave,indexFormat=UnityEngine.Rendering.IndexFormat.UInt32};
             mesh.SetVertices(outPositions);
@@ -95,6 +103,13 @@ namespace Omni.Asteria{
             mesh.SetTriangles(triangles,0);
             mesh.RecalculateBounds();
             return mesh;
+        }
+
+        /// <summary>向き direction（正規化する）と符号 w の接線。向きが潰れていれば長さ 0（法線マップを使わない）。</summary>
+        private static Vector4 Tangent(Vector3 direction,float w){
+            if(direction.sqrMagnitude<1e-12f||w==0f){return Vector4.zero;}
+            direction.Normalize();
+            return new Vector4(direction.x,direction.y,direction.z,w<0f?-1f:1f);
         }
 
         /// <summary>

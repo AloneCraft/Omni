@@ -440,6 +440,47 @@ namespace Omni.Asteria.Tests{
             }
         }
 
+        /// <summary>
+        /// トリムシートは見えている明るさで描く（材質の倍率は 1）: 帯ごとの平均（線形の輝度 × (1 − 0.65 × 金属度)。AsteriaStructurePass の Kind 3 と同じ式）が kit.json の bandAlbedo と一致し、
+        /// 材質は法線マップを読む。Blender の look-dev（lookdev.py）と Unity が同じ材質に読めるための約束。
+        /// </summary>
+        [Test]
+        public void TrimSheetIsAuthoredAtTheVisibleAlbedoAndTheMaterialReadsTheNormalMap(){
+            AsteriaKitCatalog master=AsteriaKitCatalogBuilder.BuildMaster();
+            Assert.AreEqual(new Vector4(1f,1f,1f,1f),master.Material.GetVector("_AsteriaStructureColor"),"材質の倍率は 1（AlbedoGain）");
+            Assert.IsNotNull(master.NormalMap);
+            Assert.AreEqual(master.NormalMap,master.Material.GetTexture("_ShipNormalMap"),"材質はカタログと同じ法線マップを読む");
+            float[] target=Manifest.sheet.bandAlbedo;
+            Assert.IsNotNull(target,"kit.json の sheet.bandAlbedo");
+            Assert.AreEqual(8,target.Length);
+            Texture2D baseColor=LoadRawPng("T_AsteriaTrim_BaseColor.png"),orm=LoadRawPng("T_AsteriaTrim_ORM.png");
+            try{
+                var linear=new float[256];
+                for(int i=0;i<256;i++){float c=i/255f;linear[i]=c<=0.04045f?c/12.92f:Mathf.Pow((c+0.055f)/1.055f,2.4f);}
+                Color32[] b=baseColor.GetPixels32(),o=orm.GetPixels32();
+                int w=baseColor.width,bandHeight=baseColor.height/8;
+                for(int band=0;band<8;band++){
+                    // テクスチャの行 0 が下端で、帯 0 が最下段（v = 0〜1/8）
+                    double sum=0;int count=0;
+                    for(int y=band*bandHeight;y<(band+1)*bandHeight;y+=2){
+                        for(int x=0;x<w;x+=2){
+                            Color32 c=b[y*w+x];
+                            sum+=(0.2126f*linear[c.r]+0.7152f*linear[c.g]+0.0722f*linear[c.b])*(1f-0.65f*o[y*w+x].b/255f);
+                            count++;
+                        }
+                    }
+                    Assert.AreEqual(target[band],sum/count,target[band]*0.03,"帯 "+band+" の平均の明るさ");
+                }
+            }finally{UnityEngine.Object.DestroyImmediate(baseColor);UnityEngine.Object.DestroyImmediate(orm);}
+        }
+
+        /// <summary>取り込みの圧縮を通さない PNG の画素（8 bit のまま）。</summary>
+        private static Texture2D LoadRawPng(string file){
+            var texture=new Texture2D(2,2,TextureFormat.RGBA32,false,true);
+            Assert.IsTrue(texture.LoadImage(File.ReadAllBytes(AsteriaKitImport.TexturesFolder+"/"+file)),file);
+            return texture;
+        }
+
         [Test]
         public void TierAdoptionNarrowsVariantsAndLodsMonotonically(){
             AsteriaKitCatalog master=AsteriaKitCatalogBuilder.BuildMaster();

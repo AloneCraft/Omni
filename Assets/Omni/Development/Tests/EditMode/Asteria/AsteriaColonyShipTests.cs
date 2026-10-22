@@ -39,7 +39,7 @@ namespace Omni.Asteria.Tests{
             }
         }
 
-        /// <summary>材質: 移民船の種類（Kind = 3）で、BaseColor と ORM のテクスチャを持ち、パレットだけ発光と色見本の UV を持つ。</summary>
+        /// <summary>材質: 移民船の種類（Kind = 3）で、BaseColor と ORM のテクスチャを持ち、パレットだけ発光と色見本の UV を持つ。法線マップはタイルの 4 材質だけが持つ。</summary>
         [Test]
         public void MaterialsUseTheShipKindWithTheirTextures(){
             foreach(string name in AsteriaShipBaker.MaterialNames){
@@ -54,6 +54,9 @@ namespace Omni.Asteria.Tests{
                     Assert.That(material.GetTexture("_ShipOrmMap"),Is.Not.Null,name+" ORM");
                 }
                 Assert.That(material.GetTexture("_ShipEmissionMap")!=null,Is.EqualTo(name=="Palette"||name=="Exhaust"),name+" 発光");
+                bool tiled=name!="Palette"&&name!="Exhaust"&&name!="Plasma"&&name!="Laser";
+                Texture normal=material.GetTexture("_ShipNormalMap");
+                Assert.That(normal!=null?normal.name:null,Is.EqualTo(tiled?$"T_{name}_Normal":null),name+" 法線マップ（タイルだけ）");
             }
         }
 

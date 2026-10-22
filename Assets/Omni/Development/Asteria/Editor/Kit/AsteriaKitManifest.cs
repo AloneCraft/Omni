@@ -18,7 +18,7 @@ namespace Omni.Asteria.Editor{
         [Serializable] public sealed class Scale{public float[] horizontalScale;public float[] verticalScale;}
         [Serializable] public sealed class TypeEntry{public string type;public string description;public Nominal nominal;public Scale fit;public string placement;public List<Variant> variants;}
         [Serializable] public sealed class TextureFile{public string file;public string sha256;}
-        [Serializable] public sealed class Sheet{public int resolution;public int bandCount;public float bandHeightMeters;public float widthMeters;public float texelsPerMeter;public float floorHeightMeters;public float bandPad;public List<TextureFile> textures;}
+        [Serializable] public sealed class Sheet{public int resolution;public int bandCount;public float bandHeightMeters;public float widthMeters;public float texelsPerMeter;public float floorHeightMeters;public float bandPad;public float[] bandAlbedo;public List<TextureFile> textures;}
 
         public int kitVersion;
         public int seed;

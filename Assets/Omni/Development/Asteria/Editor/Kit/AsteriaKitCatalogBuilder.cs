@@ -15,10 +15,11 @@ namespace Omni.Asteria.Editor{
         public const string TierCatalogPath=AsteriaKitImport.Folder+"/AsteriaKitCatalog.Tier.asset";
         private const string ShaderName="Omni/Asteria/AsteriaStructure";
         /// <summary>
-        /// 材質のベースカラーの倍率（_AsteriaStructureColor）。壁の帯（窓の壁 A・B と縦のフィン）の金属の拡散の平均（金属度で 1 − 0.65 倍した後、線形で約 0.0033）に掛けて、
-        /// 都市の基本の壁の反射率（0.52〜0.55 × 窓以外の面積の割合で平均約 0.47。世代の素材の明るさは外装の頂点の Tag で別に掛かる）に揃える。縁などの飽和はシェーダーの上限（AsteriaKitFacadeAlbedoCap）が抑える。
+        /// 材質のベースカラーの倍率（_AsteriaStructureColor）。トリムシートは見えている明るさ（拡散の反射率）そのもので描く（build_kit.py の BAND_TARGET が帯ごとの平均を
+        /// 都市の基本の壁に揃えた値へ較正する）ので 1。Blender の look-dev（lookdev.py）と Unity が同じ明るさで読める。世代の素材の明るさは外装の頂点の Tag で別に掛かり、
+        /// 縁などの飽和はシェーダーの上限（AsteriaKitFacadeAlbedoCap）が抑える。
         /// </summary>
-        public const float AlbedoGain=140f;
+        public const float AlbedoGain=1f;
 
         [MenuItem("Omni/Asteria/Kit/Rebuild Catalog")]
         public static void RebuildMenu(){
@@ -42,11 +43,11 @@ namespace Omni.Asteria.Editor{
             material.shader=shader;
             // 種別 3（移民船と同じテクスチャの経路）。y = 1 は UV をそのまま使う（移民船は 0。タイルは UV 1 = 8 m）。キットの UV はトリムシート上の座標。
             material.SetVector("_AsteriaStructure",new Vector4(3f,1f,0f,4f));
-            // 暗い金属のシート（反射の無い AsteriaStructure では拡散が 1/3 に弱まって黒く沈む）を、昼の街として読める明るさへ較正する。灯り（発光）は掛けない。
             material.SetVector("_AsteriaStructureColor",new Vector4(AlbedoGain,AlbedoGain,AlbedoGain,1f));
             material.SetTexture("_ShipBaseMap",Require<Texture2D>(AsteriaKitImport.TexturesFolder+"/T_AsteriaTrim_BaseColor.png"));
             material.SetTexture("_ShipOrmMap",Require<Texture2D>(AsteriaKitImport.TexturesFolder+"/T_AsteriaTrim_ORM.png"));
             material.SetTexture("_ShipEmissionMap",Require<Texture2D>(AsteriaKitImport.TexturesFolder+"/T_AsteriaTrim_Emission.png"));
+            material.SetTexture("_ShipNormalMap",Require<Texture2D>(AsteriaKitImport.TexturesFolder+"/T_AsteriaTrim_Normal.png"));
             if(created){AssetDatabase.CreateAsset(material,MaterialPath);}
             else{EditorUtility.SetDirty(material);}
             return material;
