@@ -157,6 +157,7 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     // リング（AsteriaKitInstance.OrbitTag = 0.25）は含めず、軌道の照明（惑星の影）のまま。
     bool kitFacade = _AsteriaStructure.x > 2.5 && _AsteriaStructure.y > 0.5 && _AsteriaStructure.y < 1.5 && abs(input.part.y) > 0.4;
     bool street = _AsteriaStructure.x > 2.5 && _AsteriaStructure.y > 5.5 && _AsteriaStructure.y < 6.5;
+    bool streetFloor = false;
     float3 l = normalize(_AsteriaSunDirection.xyz);
     float3 n = normalize(input.normalWS);
     // 機械の細部（UV0.y の Tag が 1 の部材）: 接線の向きに、鋲と目地の法線を揺らす（画像を使わない）。接線を持たないメッシュは揺らさない。
@@ -230,6 +231,12 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
         // 面の照明は下の isSurface（地表の構造物と同じ）と、線光源（AsteriaLineLights）。
         roughness = _AsteriaStructure.z;
         specular = 0.0;
+        // 床（法線が通りの上向き）: 粗さのむら（水たまり。street:wet:on）を使えるようにする。床の鏡面を画面空間の反射（AsteriaStreetSsr）が受け持つときは、下で線光源の鏡面を足さない。
+        streetFloor = dot(n, _AsteriaStreetCol1.xyz) > 0.95;
+        if (streetFloor)
+        {
+            roughness = AsteriaStreetFloorRoughness(objectPosition.xz, roughness);
+        }
         if (input.part.y > 0.5)
         {
             albedo = 0.0;
@@ -565,7 +572,8 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
         float fresnel = 0.04 + 0.96 * pow(1.0 - saturate(dot(n, viewWS)), 5.0);
         // 人工の灯りは、発光と同じく目の順応の補償（AsteriaLightsExposure）を掛ける（夜に露出が上がっても、灯りが飽和しない）。
         float3 lineDiffuse = albedo * lineLight.diffuse;
-        float3 lineSpecular = lineLight.specular * fresnel;
+        // 画面空間の反射が床の鏡面を受け持つとき（_AsteriaStreetSsr.x）は、AsteriaStreetSsr のパスが同じ式（と、反射の当たりの色）で足す。
+        float3 lineSpecular = (streetFloor && _AsteriaStreetSsr.x > 0.5) ? 0.0 : lineLight.specular * fresnel;
         // 診断（street:debug:N）: 1 = 拡散だけ、2 = 鏡面だけ、3 = 面の色を出さない（発光の帯だけ）。0 = 通常。
         float debugMode = _AsteriaLineLightsParams.y;
         if (debugMode > 0.5)
@@ -602,6 +610,11 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     // 都市の地面のメッシュの線と広場の灯り（地表の灯りと同じく _AsteriaParams.y 倍）
     color += groundLights * _AsteriaParams.y * lightsOn * lightsExposure;
     outputColor = half4(color * _AsteriaSunColor.a, 1);
+    // 精度の検査（street:debug:4〜8）。照明を出さず、検査値を rgb に書く（符号化は AsteriaStreetDebugOutput）。
+    if (street && _AsteriaLineLightsParams.y > 3.5 && OmniRadialUsesAnyTransform())
+    {
+        outputColor = (half4)AsteriaStreetDebugOutput((int)(_AsteriaLineLightsParams.y + 0.5), OmniRadialObjectToLogicalCameraRelative(objectPosition), objectPosition, input.positionCS);
+    }
 #elif defined(ASTERIA_PASS_DEPTH_NORMALS)
     outputColor = half4(normalize(input.normalWS) * 0.5 + 0.5, 0);
 #else

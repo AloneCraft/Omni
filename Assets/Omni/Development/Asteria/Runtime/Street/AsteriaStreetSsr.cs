@@ -30,13 +30,13 @@ namespace Omni.Asteria{
         public bool Enabled{get;set;}
         /// <summary>床の粗さのむら（水たまり。street:wet:on）。SSR の有無とは独立。</summary>
         public bool WetVariation{get;set;}
-        /// <summary>光線を進む段数の上限（画面上の 2 画素ごとに 1 段、これを超えない）。1080p・Windows の GPU の追加分は、床の印のパスを足した後の測定で 32 段が約 +1.6〜1.9 ms（予算 1.5 ms を超える。計画書「E2 の結果」・「残る課題」。最適化後に測り直す）。</summary>
+        /// <summary>光線を進む段数の上限（画面上の 2 画素ごとに 1 段、これを超えない）。1080p・Windows の GPU の追加分（SSR 有りと無しの差）は 32 段で約 +1.0 ms（wet:on で約 +1.2 ms。予算 1.5 ms 以内。内訳と測り方は計画書「SSR の GPU 時間の最適化」）。</summary>
         public int Steps{get;set;}=32;
         /// <summary>光線の最大の長さ（m）。</summary>
         public float MaxDistance{get;set;}=80f;
         /// <summary>当たりの厚さ（m。面より奥にいてよい距離）。</summary>
         public float Thickness{get;set;}=0.3f;
-        /// <summary>診断の表示（0 = 通常、1 = 当たりの種類、2 = 反射だけ、3 = 解析の鏡面だけ、4 = 床の mask、5 = 床の位置の誤差、6 = 段数、7 = 当たりの uv。8〜11 は費用の切り分け: 8 = 複製と全画面の描画だけ、9 = 床の mask の判定まで、10 = 床の高さの光源の解析の鏡面まで、11 = 光線の探索だけ。12 = 床の画素の印（Stencil）だけの表示。費用の切り分けではない）。</summary>
+        /// <summary>診断の表示（0 = 通常、1 = 当たりの種類、2 = 反射だけ、3 = 解析の鏡面だけ、4 = 床の mask、5 = 床の位置の誤差、6 = 段数、7 = 当たりの uv、12 = 床の画素の印（Stencil）だけ）。</summary>
         public int DebugMode{get;set;}
         /// <summary>床の位置の許容（距離に対する相対。深度から物理へ戻した距離と、視線と床の平面の交点の距離の差）。</summary>
         public float FloorTolerance{get;set;}=0.02f;

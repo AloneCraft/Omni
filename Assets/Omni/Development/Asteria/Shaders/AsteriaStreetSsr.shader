@@ -13,7 +13,7 @@
 //    それ以外の光源の鏡面は、当たりの寄与が全部でない画素（外れ・画面の縁・粗い板）だけ解析の式で足す（もっともらしい色を推測で足さない）。
 // 自己中心でない Radial（Observer = 目の差分 _OmniRadialCamera_EyeRelative が 0 でない、表示残差つき・比較用の state.z != 0）では向きが保たれないので、光線を進めず解析の鏡面だけを足す。
 // Radial 無効（_OmniRadialCamera_State.x = 0）では何も足さない（forward も光を足さない Fail Closed）。自己中心 = state.z = 0 かつ EyeRelative.xyz = 0。
-// 診断（_StreetSsrParams.w）: 1 = 当たりの種類、2 = 反射だけ、3 = 解析の鏡面だけ、4 = 床の mask（印と深度の両方。導線の帯は黒）、5 = 床の位置の誤差、6 = 段数、7 = 当たりの uv、8〜11 = 費用の切り分け、12 = 床の画素の印（Stencil）だけ。
+// 診断（_StreetSsrParams.w）: 1 = 当たりの種類、2 = 反射だけ、3 = 解析の鏡面だけ、4 = 床の mask（印と深度の両方。導線の帯は黒）、5 = 床の位置の誤差、6 = 段数、7 = 当たりの uv、12 = 床の画素の印（Stencil）だけ。
 // 線光源の診断（_AsteriaLineLightsParams.y。street:debug:1〜8）の間は何も足さない（診断は forward だけの結果。AsteriaStreetSsr もその間はパスを足さない）。
 Shader "Hidden/Omni/Asteria/StreetSsr"
 {
@@ -60,7 +60,8 @@ Shader "Hidden/Omni/Asteria/StreetSsr"
             // 物理のカメラ相対の位置 → 深度バッファの値（Radial の写像後の位置を投影した値。フラグメントが書く値と同じ規約）
             float SsrDeviceDepth(float3 physical)
             {
-                float3 mapped = OmniRadialScreenToMappedCameraRelative(physical);
+                // 光線の結果を使うのは自己中心の Radial のときだけ（Frag の weight）。目の写像と指数の加算を 1 段ごとに求めない近道（OmniRadialScreenToMappedCameraRelative と同じ値）。
+                float3 mapped = AsteriaStreetSsrMappedEgocentric(physical, _OmniRadialCamera_Curve);
                 return ComputeNormalizedDeviceCoordinatesWithZ(mapped + _WorldSpaceCameraPos, UNITY_MATRIX_VP).z;
             }
 
@@ -130,8 +131,6 @@ Shader "Hidden/Omni/Asteria/StreetSsr"
                 if (_AsteriaLineLightsParams.y > 0.5) { return half4(scene, 1); }
                 // 床の画素の印だけを見る診断
                 if (debug == 12) { return half4(SAMPLE_TEXTURE2D_X(_StreetSsrFloorMask, sampler_PointClamp, uv).r.xxx, 1); }
-                // 費用の切り分け（診断 8 = 複製と全画面の描画だけ、9 = 床の mask の判定まで）
-                if (debug == 8) { return half4(scene, 1); }
                 // 自己中心でない Radial（Observer など。向きが保たれない）では光線を進めず、解析の鏡面だけを足す（weight = 0）。
                 bool egocentric = abs(_OmniRadialCamera_State.z) < 0.5 && dot(_OmniRadialCamera_EyeRelative.xyz, _OmniRadialCamera_EyeRelative.xyz) < 1e-12;
                 // Radial 無効・光源が無い（床の位置の基準が無い）ときは何も足さない（forward も光を足さない Fail Closed）。
@@ -209,7 +208,6 @@ Shader "Hidden/Omni/Asteria/StreetSsr"
                 {
                     return half4(1.0, 1.0, 1.0, 1);
                 }
-                if (debug == 9) { return half4(scene, 1); }
 
                 float3 normal = up;
                 float3 toCamera = -viewDirection;
@@ -218,9 +216,8 @@ Shader "Hidden/Omni/Asteria/StreetSsr"
                 // forward が足さなかった線光源の鏡面（見える発光と同じ値から作る解析の式）。当たらない画素の反射。
                 // 床の高さの光源（床に貼り付いた発光）は、いつも解析の鏡面で足す。それ以外の光源は、反射の当たりがあれば当たりの色、なければ解析の鏡面（下で、当たりが確かでないときだけ求める）。
                 float3 lightScale = fresnel * _AsteriaLandmarkGlow.z * _AsteriaSunColor.a;
-                float3 analyticFloor = debug == 11 ? 0.0 : AsteriaLineLightsSplit(position, normal, toCamera, roughness, 1).specularFloor * lightScale;
+                float3 analyticFloor = AsteriaLineLightsSplit(position, normal, toCamera, roughness, 1).specularFloor * lightScale;
                 float3 analytic = 0.0;
-                if (debug == 10) { return half4(scene + analyticFloor, 1); }
 
                 // 反射の光線（物理）。始点は床から少し浮かせる。
                 float3 reflected = reflect(viewDirection, normal);

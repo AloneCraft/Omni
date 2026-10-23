@@ -1,7 +1,7 @@
 // 線光源（夜の通りの導線の発光が周りを照らす光）。Docs/Plans/AsteriaNightStreet.md「光」。
 // 光源 1 つ = 円筒の発光（半径 r、長さ L の線分、表面の放射輝度 Le）。見える発光のメッシュと同じ値から作る（C# の AsteriaLineLights）。
-// 位置は CPU が倍精度で「光源 − カメラ」を求め、カメラ相対の float で渡す（Logical が正本。float への変換は描画の境界だけ）。
-// 画素の位置は OmniRadialObjectToLogicalCameraRelative（カメラ相対の Logical の差分）なので、同じ空間で引き算するだけで精度が保たれる。
+// 位置は Logical（倍精度）が正本で、float への変換は描画の境界だけ（光源は通りの局所座標、通りの原点はカメラ相対。下の「区画の一覧」）。
+// 画素の位置は OmniRadialObjectToLogicalCameraRelative（カメラ相対の Logical の差分）で、通りの原点のカメラ相対の位置を引いて局所座標にする。
 //
 // 拡散: 線分上の放射強度 dI = Le × 2r × dx の点光源の Lambert を、線分に沿って閉じた式で積分する（線光源の放射照度。法線に対するコサインを含む形）。
 //       面の裏へ回る部分（n·l < 0）は積分の前に線分を切り、範囲の窓は積分の重みで平均した距離で 1 回掛ける（AsteriaLineLightDiffuse）。
@@ -10,23 +10,29 @@
 //       線に沿った方向の割合は、線分の範囲の中にある分だけ（erf の差。AsteriaLineLightSpecularShare）。隣り合う線分の割合の和は 1 になるので、継ぎ目で筋が 2 倍にならない。
 //       放射輝度そのものを使うので、濡れた床には発光の線が連続した筋で映り、粗い面ではにじんで弱まる（総エネルギーは 2r / (2 d tanα) 倍に落ちる）。
 // C# の参照は AsteriaLineLightMath（同じ式。AsteriaLineLightsTests が細かい点の和の参照と比べ、GPU でもこの関数を評価して一致を確かめる）。
-// keyword を増やさない。buffer を使わず、他の Asteria のグローバル配列（_AsteriaCameraBodies など）と同じく float4 の配列で渡す（WebGPU でも同じ経路）。
+// keyword を増やさない。
+//
+// 区画の一覧（Docs/Plans/AsteriaNightStreet.md「線光源の区画の一覧」。C# の AsteriaLineLightSectors）:
+//   光源は通りの局所座標（X = 東、Y = 上、Z = 北 = s）の float で StructuredBuffer に 1 回だけ置き、毎カメラは通りの原点のカメラ相対の位置と軸だけを受け取る。
+//   画素は自分の位置・法線・視線を通りの局所座標にし、s の区画（一定の長さ）の一覧の光源だけを回す。一覧は「その区画の画素に届きうる光源」（届く範囲の s の区間と区画が重なるもの）なので、
+//   一覧に無い光源は、線分の最近点が届く距離より遠く、下の打ち切りで必ず 0 になる（上限を超えて捨てた分を除き、全光源を回した結果と一致する。和の順は、床の高さの光源 → そのほか、どちらの中も番号は昇順）。
+//   位置の精度: 画素の局所の位置 = R^T (画素のカメラ相対 − 原点のカメラ相対)。原点のカメラ相対は CPU が倍精度の差を取ってから float にした値（以前の光源の端点と同じ作り方）、
+//   光源の局所の端点は通りの原点からの差を倍精度で回してから float にした値。通りの長さ（数百 m）の float の刻みは 0.1 mm 以下。
+// WebGPU などで fragment が StructuredBuffer を読めないときは、C# が光源の数を 0 にして光を足さない（Fail Closed。発光の帯は残る）。
 #ifndef ASTERIA_LINE_LIGHTS_INCLUDED
 #define ASTERIA_LINE_LIGHTS_INCLUDED
 
-#define ASTERIA_MAX_LINE_LIGHTS 64
-
-// xyz = 始点（カメラ相対、m）、w = 届く距離（m）
-float4 _AsteriaLineLightsA[ASTERIA_MAX_LINE_LIGHTS];
-// xyz = 終点（カメラ相対、m）、w = 円筒の半径（m）
-float4 _AsteriaLineLightsB[ASTERIA_MAX_LINE_LIGHTS];
-// rgb = 表面の放射輝度（HDR。見える発光と同じ値）
-float4 _AsteriaLineLightsC[ASTERIA_MAX_LINE_LIGHTS];
-// x = 使う光源の数（0 なら何もしない = 光が出ない Fail Closed）
+// 光源 1 本 = float4 × 3: (始点の局所 xyz、届く距離 m)、(終点の局所 xyz、円筒の半径 m)、(表面の放射輝度 rgb（HDR。見える発光と同じ値）、0)
+StructuredBuffer<float4> _AsteriaLineLightData;
+// 区画ごとに stride（= 区画の上限 + 1）個の uint: [本数 | 床の高さの光源の本数 << 16, 光源の番号 × 本数（先頭の床の高さの光源の本数ぶんが床の高さの光源。どちらの中も昇順）]
+StructuredBuffer<uint> _AsteriaLineLightSectorData;
+// x = 最初の区画の始まりの s（m）、y = 1 / 区画の長さ（1/m）、z = 区画の数、w = stride
+float4 _AsteriaLineLightSectors;
+// x = 光源の総数（0 なら何もしない = 光が出ない Fail Closed）、y = 診断（street:debug:N）、z = 精度の検査で調べる光源の番号、
+// w = 1 なら区画を使わず全光源を回す（検証の参照。旧方式と同じ本数）
 float4 _AsteriaLineLightsParams;
 
-// 精度の検査（実験 E3。street:debug:4〜8）。CPU が倍精度で求めた「通りの原点・向き・調べる光源の端点」と、画素の位置（Radial の Logical 差分）を同じ空間で比べる。
-// xyz = 通りの原点（局所 0）のカメラ相対の位置（m）。CPU が倍精度の差を取ってから float にしたもの（線光源の端点と同じ作り方）
+// 通りの原点（局所 0）のカメラ相対の位置（m）。CPU が倍精度の差を取ってから float にしたもの。光の計算と精度の検査（実験 E3。street:debug:4〜8）の両方が使う
 float4 _AsteriaStreetOriginRel;
 // 通りの局所 → 天体座標の回転の列（局所の X・Y・Z 軸の天体座標での向き）
 float4 _AsteriaStreetCol0;
@@ -194,7 +200,7 @@ float AsteriaLineLightSpecular(float3 a, float3 u, float segLength, float3 r, fl
     return coverage * energy * AsteriaLineLightWindow(dist, range);
 }
 
-// positionRel = 画素のカメラ相対の位置（m）、n = 法線、v = 画素からカメラへの単位ベクトル、roughness = 知覚的な粗さ
+// positionRel = 画素のカメラ相対の位置（m）、n = 法線、v = 画素からカメラへの単位ベクトル（どれも天体座標の軸）、roughness = 知覚的な粗さ
 // filter: 0 = すべての光源（拡散と鏡面。鏡面は specular）、1 = 床の高さの光源の鏡面だけ（specularFloor）、2 = それ以外の光源の鏡面だけ（specular）、3 = 鏡面だけを床の高さ（specularFloor）とそれ以外（specular）に分ける。
 // 1〜3 は拡散を求めない（画面空間の反射のパスが使う。受け持つ光源と、解析で受け持つ光源を分ける）。
 AsteriaLineLightResult AsteriaLineLightsSplit(float3 positionRel, float3 n, float3 v, float roughness, int filter)
@@ -203,30 +209,66 @@ AsteriaLineLightResult AsteriaLineLightsSplit(float3 positionRel, float3 n, floa
     result.diffuse = 0.0;
     result.specular = 0.0;
     result.specularFloor = 0.0;
-    int count = min((int)_AsteriaLineLightsParams.x, ASTERIA_MAX_LINE_LIGHTS);
-    float3 r = reflect(-v, n);
+    int total = (int)_AsteriaLineLightsParams.x;
+    if (total <= 0)
+    {
+        return result;
+    }
+    // 画素の位置・法線・視線を通りの局所座標へ（光の式は回転に依らない）
+    float3 offset = positionRel - _AsteriaStreetOriginRel.xyz;
+    float3 p = float3(dot(_AsteriaStreetCol0.xyz, offset), dot(_AsteriaStreetCol1.xyz, offset), dot(_AsteriaStreetCol2.xyz, offset));
+    float3 nLocal = float3(dot(_AsteriaStreetCol0.xyz, n), dot(_AsteriaStreetCol1.xyz, n), dot(_AsteriaStreetCol2.xyz, n));
+    float3 vLocal = float3(dot(_AsteriaStreetCol0.xyz, v), dot(_AsteriaStreetCol1.xyz, v), dot(_AsteriaStreetCol2.xyz, v));
+    float3 r = reflect(-vLocal, nLocal);
+    // 回す光源: 区画の一覧（既定）か、全光源（検証の参照）
+    bool direct = _AsteriaLineLightsParams.w > 0.5;
+    int count = total;
+    int begin = 0;
+    uint listStart = 0;
+    if (!direct)
+    {
+        float sector = floor((p.z - _AsteriaLineLightSectors.x) * _AsteriaLineLightSectors.y);
+        // 区画の一覧が覆う範囲（全光源の届く範囲）の外は、どの光源も届かない
+        if (sector < 0.0 || sector >= _AsteriaLineLightSectors.z)
+        {
+            return result;
+        }
+        uint sectorBase = (uint)sector * (uint)_AsteriaLineLightSectors.w;
+        // 先頭の語: 下位 16 bit = 本数、上位 16 bit = 先頭に並んだ床の高さの光源の本数（C# の AsteriaLineLightSectorTable.PackSectorData）。
+        uint header = _AsteriaLineLightSectorData[sectorBase];
+        count = (int)(header & 0xFFFFu);
+        int floorCount = (int)(header >> 16);
+        listStart = sectorBase + 1;
+        // 床の高さの光源の鏡面だけ（filter 1）・それ以外の鏡面だけ（filter 2）は、要らない側の光源を読まない
+        if (filter == 1) { count = floorCount; }
+        else if (filter == 2) { begin = floorCount; }
+    }
     // 粗さから鏡面の円錐の半角（tan）。粗さ 0.05 でごく細く、0.5 で広い
     float alpha = max(roughness * roughness, 0.002);
     float coneTan = alpha;
     [loop]
-    for (int i = 0; i < count; i++)
+    for (int k = begin; k < count; k++)
     {
-        float4 a4 = _AsteriaLineLightsA[i];
-        float4 b4 = _AsteriaLineLightsB[i];
-        float3 le = _AsteriaLineLightsC[i].rgb;
+        uint i = (uint)k;
+        if (!direct)
+        {
+            i = _AsteriaLineLightSectorData[listStart + (uint)k];
+        }
+        float4 a4 = _AsteriaLineLightData[i * 3];
+        float4 b4 = _AsteriaLineLightData[i * 3 + 1];
+        float3 le = _AsteriaLineLightData[i * 3 + 2].rgb;
         bool floorLevel = false;
         if (filter != 0)
         {
-            float3 up = _AsteriaStreetCol1.xyz;
-            float3 origin = _AsteriaStreetOriginRel.xyz;
-            floorLevel = max(dot(up, a4.xyz - origin), dot(up, b4.xyz - origin)) < AsteriaLineLightFloorHeight;
+            // 局所の Y = 床からの高さ
+            floorLevel = max(a4.y, b4.y) < AsteriaLineLightFloorHeight;
             if ((filter == 1 && !floorLevel) || (filter == 2 && floorLevel))
             {
                 continue;
             }
         }
-        float3 a = a4.xyz - positionRel;
-        float3 b = b4.xyz - positionRel;
+        float3 a = a4.xyz - p;
+        float3 b = b4.xyz - p;
         float range = a4.w;
         float radius = b4.w;
         float3 ab = b - a;
@@ -244,7 +286,7 @@ AsteriaLineLightResult AsteriaLineLightsSplit(float3 positionRel, float3 n, floa
         // 拡散: 線光源の放射照度の閉じた式
         if (filter == 0)
         {
-            result.diffuse += le * AsteriaLineLightDiffuse(a, u, segLength, n, radius, range);
+            result.diffuse += le * AsteriaLineLightDiffuse(a, u, segLength, nLocal, radius, range);
         }
         // 鏡面: 反射の光線（原点 0、向き r）と線分の直線の最近点、線に沿った割合
         float3 specularTerm = le * AsteriaLineLightSpecular(a, u, segLength, r, radius, range, coneTan);
@@ -270,7 +312,8 @@ AsteriaLineLightResult AsteriaLineLights(float3 positionRel, float3 n, float3 v,
 // モード 7 は rgb = 100 + 通りの局所座標（m。検査の画素の印を兼ねる）。C# の AsteriaStreetProbe が同じ規約で復号する。
 // 大気（AsteriaAtmosphere）の後処理は色（距離で減衰・加算）を変えて検査値を壊すので、検査の間は切る（AsteriaStreetProbe が自動で切って戻す。street:debug:4〜8 を手で使うときは street:atmosphere:off）。mode:
 //   4 = 画素の位置の誤差 = (Radial の画素の位置) - (通りの原点 + R * 局所座標)（局所座標は頂点の補間で正確）
-//   5 / 6 = 調べる光源の始点 / 終点と画素の相対位置の誤差 = (Upload の端点 - 画素) - R * (局所の端点 - 局所座標)
+//   5 / 6 = 調べる光源の始点 / 終点と画素の相対位置の誤差 = R * ((buffer の局所の端点 - 画素の局所の位置) - (局所の端点 - 局所座標))。
+//           画素の局所の位置は光の計算と同じ R^T (Radial の画素の位置 - 通りの原点)。buffer の端点は天体座標から倍精度で局所にした値、局所の端点はメッシュと同じ float の値
 //   7 = Radial の画素の位置から求めた通りの局所座標（m。距離の分類用）
 //   8 = ラスタの画素の位置 - Logical の画素の位置を投影した位置（px。幾何が Logical の位置に描かれているか）
 #ifndef ASTERIA_LINE_LIGHTS_NO_DEBUG
@@ -284,12 +327,13 @@ float4 AsteriaStreetDebugOutput(int mode, float3 positionRel, float3 positionOS,
     }
     else if (mode == 5 || mode == 6)
     {
-        int index = clamp((int)_AsteriaLineLightsParams.z, 0, ASTERIA_MAX_LINE_LIGHTS - 1);
-        float3 endpoint = mode == 5 ? _AsteriaLineLightsA[index].xyz : _AsteriaLineLightsB[index].xyz;
+        int index = clamp((int)_AsteriaLineLightsParams.z, 0, max((int)_AsteriaLineLightsParams.x - 1, 0));
+        float3 endpoint = _AsteriaLineLightData[(uint)index * 3 + (mode == 5 ? 0 : 1)].xyz;
         float3 localEndpoint = mode == 5 ? _AsteriaStreetProbeA.xyz : _AsteriaStreetProbeB.xyz;
-        float3 local = localEndpoint - positionOS;
-        float3 expected = _AsteriaStreetCol0.xyz * local.x + _AsteriaStreetCol1.xyz * local.y + _AsteriaStreetCol2.xyz * local.z;
-        value = ((endpoint - positionRel) - expected) * 100.0;
+        float3 offset = positionRel - _AsteriaStreetOriginRel.xyz;
+        float3 pixelLocal = float3(dot(_AsteriaStreetCol0.xyz, offset), dot(_AsteriaStreetCol1.xyz, offset), dot(_AsteriaStreetCol2.xyz, offset));
+        float3 local = (endpoint - pixelLocal) - (localEndpoint - positionOS);
+        value = (_AsteriaStreetCol0.xyz * local.x + _AsteriaStreetCol1.xyz * local.y + _AsteriaStreetCol2.xyz * local.z) * 100.0;
     }
     else if (mode == 7)
     {

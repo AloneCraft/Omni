@@ -12,7 +12,8 @@ namespace Omni.Asteria{
     /// 置き場は計画書の「決定案」の通りの原点 O: 名所の塔の Site（<see cref="AsteriaLandmarks.HeroSite"/>。地面の中心の東・上・北の Logical の子）の局所 (0, 0.0461, 226) m（高さは床の上面 0.05 m から、塔の中心の接平面と O での球面の差 3.9 mm を引いた値）
     /// （発着台の中心の真下、<see cref="AsteriaLandmarkModel.PadNorthOffset"/>）。床の上面は地面 + <see cref="FloorLift"/>（球面の落ち込みを引いて O で地面 + 0.05 m）。向きは塔と同じ（X = 東、Z = 北）で、
     /// メッシュは Site の子の GameObject（実行時に作り、Scene には保存しない）。
-    /// 既定では置かない。<see cref="Show"/> で BRG へ登録し、毎カメラの描画前に線光源をカメラ相対で Shader へ渡す。材質は AsteriaStructure の Kind 3・y = 6。
+    /// 既定では置かない。<see cref="Show"/> で BRG へ登録し、線光源を通りの原点を基準にした区画の一覧にして 1 回だけ Shader へ渡す（<see cref="AsteriaLineLights"/>）。
+    /// 毎カメラの描画前は、通りの原点のカメラ相対の位置と軸だけを渡す。材質は AsteriaStructure の Kind 3・y = 6。
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(L.Transform))]
@@ -34,10 +35,6 @@ namespace Omni.Asteria{
         private readonly List<AsteriaLineLight> lights=new();
         // 各光源の端点の通りの局所座標（精度の検査 street:debug:5・6 の真値。メッシュの頂点と同じ float の値）
         private readonly List<(Vector3 A,Vector3 B)> localLights=new();
-        private static readonly int OriginRelId=Shader.PropertyToID("_AsteriaStreetOriginRel");
-        private static readonly int Col0Id=Shader.PropertyToID("_AsteriaStreetCol0");
-        private static readonly int Col1Id=Shader.PropertyToID("_AsteriaStreetCol1");
-        private static readonly int Col2Id=Shader.PropertyToID("_AsteriaStreetCol2");
         private static readonly int ProbeAId=Shader.PropertyToID("_AsteriaStreetProbeA");
         private static readonly int ProbeBId=Shader.PropertyToID("_AsteriaStreetProbeB");
         private readonly AsteriaStreetSsr ssr=new();
@@ -86,6 +83,16 @@ namespace Omni.Asteria{
         public double OriginSiteZ=>this.originSiteZ;
         /// <summary>導線の発光の放射輝度の倍率（Shader の発光と線光源の両方に同じ値が入る）。</summary>
         public float RadianceScale{get;set;}=12f;
+        /// <summary>
+        /// 検査用（street:repeat:&lt;n&gt;。光源の数を増やしても区画の一覧が動くかと費用を確かめる。製品には残さない）: 切れ端（60 m・光源 64 本の分割のまま）を s の向きへ n 回繰り返す（s = 0〜60n m）。
+        /// 置く前に設定する（置いた後は置き直す）。
+        /// </summary>
+        public int Copies{get=>this.copies;set=>this.copies=Mathf.Clamp(value,1,16);}
+        private int copies=1;
+        /// <summary>検査用（street:range:&lt;m&gt;。0 = 設計の値）: すべての光源の届く距離を上書きする（区画の一覧の本数と費用が届く距離でどう変わるかを測る。見た目は変わる）。</summary>
+        public float RangeOverride{get;set;}
+        /// <summary>繰り返しを含む床の長さ（m）。</summary>
+        public float TotalLength=>Length*this.copies;
 
         public void Configure(AsteriaShading shading,Material floor,Material wall){
             this.m_Shading=shading;this.m_FloorMaterial=floor;this.m_WallMaterial=wall;
@@ -133,6 +140,8 @@ namespace Omni.Asteria{
             RotateDouble(this.rotation,0.0,this.originSiteY,this.originSiteZ,out double ox,out double oy,out double oz);
             this.centerX=frame.X+ox;this.centerY=frame.Y+oy;this.centerZ=frame.Z+oz;
             this.BuildScene();
+            // 光源は通りの原点と向きを基準に区画の一覧へ 1 回だけ（光源が変わらなければ作り直さない）
+            AsteriaLineLights.SetLights(this.lights,this.centerX,this.centerY,this.centerZ,this.rotation);
             this.shown=true;
             RenderPipelineManager.beginCameraRendering+=this.OnBeginCamera;
         }
@@ -158,18 +167,16 @@ namespace Omni.Asteria{
             bool have=AsteriaMath.TryGetEye(camera,out L.Position3 eye)&&
                       AsteriaMath.TryGetWorldPosition(this.m_Shading.PlanetTransform,out L.Position3 center)&&
                       AsteriaMath.TryDifference(eye,center,out ex,out ey,out ez);
-            AsteriaLineLights.Upload(this.lights,have,ex,ey,ez);
-            if(have){this.UploadProbeFrame(ex,ey,ez);}
-            this.ssr.BeginCamera(camera,have,Width*0.5f,Length,this.m_FloorMaterial!=null?this.m_FloorMaterial.GetVector("_AsteriaStructure").z:0.05f,MarksFloorStencil(this.m_FloorMaterial,this.m_WallMaterial));
+            // 通りの原点のカメラ相対の位置（倍精度の差を float に）と軸、光源の数（区画の一覧は Show で置いたもの）
+            AsteriaLineLights.BeginCamera(have,ex,ey,ez);
+            if(have){this.UploadProbeFrame();}
+            this.ssr.BeginCamera(camera,have,Width*0.5f,this.TotalLength,this.m_FloorMaterial!=null?this.m_FloorMaterial.GetVector("_AsteriaStructure").z:0.05f,MarksFloorStencil(this.m_FloorMaterial,this.m_WallMaterial));
         }
 
         /// <summary>
-        /// 精度の検査用（street:debug:4〜8）に、通りの原点のカメラ相対位置（線光源の端点と同じ、倍精度の差を取ってから float）・回転の列・調べる光源の局所の端点を渡す。
+        /// 精度の検査用（street:debug:5・6）に、調べる光源の局所の端点（メッシュと同じ float の値）を渡す。原点のカメラ相対の位置と軸は <see cref="AsteriaLineLights.BeginCamera"/> が渡す。
         /// </summary>
-        private void UploadProbeFrame(double ex,double ey,double ez){
-            Shader.SetGlobalVector(OriginRelId,new Vector4((float)(this.centerX-ex),(float)(this.centerY-ey),(float)(this.centerZ-ez),0f));
-            Vector3 c0=this.rotation*Vector3.right,c1=this.rotation*Vector3.up,c2=this.rotation*Vector3.forward;
-            Shader.SetGlobalVector(Col0Id,c0);Shader.SetGlobalVector(Col1Id,c1);Shader.SetGlobalVector(Col2Id,c2);
+        private void UploadProbeFrame(){
             int index=Mathf.Clamp(AsteriaLineLights.ProbeIndex,0,Mathf.Max(0,this.localLights.Count-1));
             if(this.localLights.Count>0){
                 Shader.SetGlobalVector(ProbeAId,this.localLights[index].A);
@@ -235,35 +242,40 @@ namespace Omni.Asteria{
         private void BuildScene(){
             this.ClearScene();
             float half=Width*0.5f;
+            float total=this.TotalLength;
             var floor=new MeshBuilder();
-            floor.Grid(new Vector3(-half,0f,0f),Vector3.right,Width,Vector3.forward,Length,Vector3.up);
+            floor.Grid(new Vector3(-half,0f,0f),Vector3.right,Width,Vector3.forward,total,Vector3.up);
             var walls=new MeshBuilder();
             // 左の壁（x = −half、街路側 +X が表）と右の壁（x = +half、街路側 −X が表）
-            walls.Grid(new Vector3(-half,0f,0f),Vector3.forward,Length,Vector3.up,WallHeight,Vector3.right);
-            walls.Grid(new Vector3(half,0f,0f),Vector3.forward,Length,Vector3.up,WallHeight,Vector3.left);
+            walls.Grid(new Vector3(-half,0f,0f),Vector3.forward,total,Vector3.up,WallHeight,Vector3.right);
+            walls.Grid(new Vector3(half,0f,0f),Vector3.forward,total,Vector3.up,WallHeight,Vector3.left);
             var ribbons=new MeshBuilder();
             this.lights.Clear();this.localLights.Clear();
             var orange=new Vector3(1.00f,0.42f,0.08f)*this.RadianceScale;
             var cyan=new Vector3(0.18f,0.78f,1.00f)*this.RadianceScale;
             const float segment=7.5f;
-            // 床の誘導線（橙。x = ±8、帯の幅 0.12 m）
-            for(int side=-1;side<=1;side+=2){
-                for(int k=0;k<8;k++){
-                    this.AddLine(ribbons,new Vector3(side*8f,0.02f,k*segment),new Vector3(side*8f,0.02f,(k+1)*segment),Vector3.up,0.06f,40f,orange);
+            // 検査用の繰り返し（Copies）は、同じ 64 本の並びを s の向きへ Length ずつずらす（光源の番号は繰り返しの中の順のまま、繰り返しごとに続く）
+            for(int copy=0;copy<this.copies;copy++){
+                float s0=copy*Length;
+                // 床の誘導線（橙。x = ±8、帯の幅 0.12 m）
+                for(int side=-1;side<=1;side+=2){
+                    for(int k=0;k<8;k++){
+                        this.AddLine(ribbons,new Vector3(side*8f,0.02f,s0+k*segment),new Vector3(side*8f,0.02f,s0+(k+1)*segment),Vector3.up,0.06f,this.Range(40f),orange);
+                    }
                 }
-            }
-            // 中央の破線（青。長さ 2 m を 3.75 m ごと）
-            for(int k=0;k<16;k++){
-                float z=1.0f+k*3.75f;
-                this.AddLine(ribbons,new Vector3(0f,0.02f,z),new Vector3(0f,0.02f,z+2f),Vector3.up,0.06f,30f,cyan);
-            }
-            // 壁の配管の光（高さ 3.2 m は青、7.8 m は橙。壁の手前 0.1 m）
-            for(int side=-1;side<=1;side+=2){
-                Vector3 toStreet=side<0?Vector3.right:Vector3.left;
-                float x=side*(half-0.1f);
-                for(int k=0;k<8;k++){
-                    this.AddLine(ribbons,new Vector3(x,3.2f,k*segment),new Vector3(x,3.2f,(k+1)*segment),toStreet,0.05f,40f,cyan);
-                    this.AddLine(ribbons,new Vector3(x,7.8f,k*segment),new Vector3(x,7.8f,(k+1)*segment),toStreet,0.05f,40f,orange);
+                // 中央の破線（青。長さ 2 m を 3.75 m ごと）
+                for(int k=0;k<16;k++){
+                    float z=s0+1.0f+k*3.75f;
+                    this.AddLine(ribbons,new Vector3(0f,0.02f,z),new Vector3(0f,0.02f,z+2f),Vector3.up,0.06f,this.Range(30f),cyan);
+                }
+                // 壁の配管の光（高さ 3.2 m は青、7.8 m は橙。壁の手前 0.1 m）
+                for(int side=-1;side<=1;side+=2){
+                    Vector3 toStreet=side<0?Vector3.right:Vector3.left;
+                    float x=side*(half-0.1f);
+                    for(int k=0;k<8;k++){
+                        this.AddLine(ribbons,new Vector3(x,3.2f,s0+k*segment),new Vector3(x,3.2f,s0+(k+1)*segment),toStreet,0.05f,this.Range(40f),cyan);
+                        this.AddLine(ribbons,new Vector3(x,7.8f,s0+k*segment),new Vector3(x,7.8f,s0+(k+1)*segment),toStreet,0.05f,this.Range(40f),orange);
+                    }
                 }
             }
             this.AddOwner("StreetFloor",floor.ToMesh("StreetFloor"),this.m_FloorMaterial);
@@ -272,6 +284,8 @@ namespace Omni.Asteria{
             this.TriangleCount=0;
             foreach(Mesh m in this.meshes){this.TriangleCount+=(int)(m.GetIndexCount(0)/3);}
         }
+
+        private float Range(float design)=>this.RangeOverride>0f?this.RangeOverride:design;
 
         /// <summary>導線 1 本: 見える発光の帯（半幅 radius、面 normal の側）と、同じ値の線光源。</summary>
         private void AddLine(MeshBuilder ribbons,Vector3 a,Vector3 b,Vector3 normal,float radius,float range,Vector3 radiance){

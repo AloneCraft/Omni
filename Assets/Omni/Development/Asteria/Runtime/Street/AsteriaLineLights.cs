@@ -26,58 +26,191 @@ namespace Omni.Asteria{
     }
 
     /// <summary>
-    /// 線光源を、カメラ相対の float の配列として Shader のグローバルへ渡す。位置の差は倍精度で求めてから float へ（Logical が正本。変換は描画の境界だけ）。
-    /// 上限 <see cref="MaxLights"/> を超える光源は捨て、<see cref="Dropped"/> に数える（黙って減らさず記録する）。
+    /// 線光源を Shader へ渡す（Docs/Plans/AsteriaNightStreet.md「線光源の区画の一覧」）。
+    /// 光源は通りの局所座標の区画の一覧（<see cref="AsteriaLineLightSectorTable"/>）にして StructuredBuffer で 1 回だけ渡し（光源・設定が変わったときだけ作り直す）、
+    /// 毎カメラは通りの原点のカメラ相対の位置（倍精度の差を float にしたもの）と軸だけを渡す。画素は自分の位置を通りの局所座標にして、その区画の一覧だけを回す。
+    /// Fail Closed（光を足さない = count 0、理由は <see cref="FailReason"/>）: 光源が無い、カメラの位置が取れない、fragment が StructuredBuffer を読めない（WebGPU などで
+    /// <see cref="SystemInfo.maxComputeBufferInputsFragment"/> が足りないとき。発光の帯は残る）。区画の上限を超えて捨てた光源は <see cref="Dropped"/> に数える（黙って減らさない）。
     /// </summary>
     public static class AsteriaLineLights{
-        /// <summary>Shader の配列の長さ（AsteriaLineLights.hlsl の ASTERIA_MAX_LINE_LIGHTS と同じ）。</summary>
-        public const int MaxLights=64;
-        private static readonly int AId=Shader.PropertyToID("_AsteriaLineLightsA");
-        private static readonly int BId=Shader.PropertyToID("_AsteriaLineLightsB");
-        private static readonly int CId=Shader.PropertyToID("_AsteriaLineLightsC");
+        /// <summary>区画の長さ（m）と、区画あたりの上限（本）の既定値。</summary>
+        public const float DefaultSectorLength=20f;
+        public const int DefaultSectorCapacity=64;
+        /// <summary>区画あたりの上限の最大（計測で上げられる範囲）。</summary>
+        public const int MaxSectorCapacity=512;
+        /// <summary>fragment が読む StructuredBuffer の数（光源と区画の一覧）。</summary>
+        public const int FragmentBuffersRequired=2;
+        private static readonly int LightDataId=Shader.PropertyToID("_AsteriaLineLightData");
+        private static readonly int SectorDataId=Shader.PropertyToID("_AsteriaLineLightSectorData");
+        private static readonly int SectorsId=Shader.PropertyToID("_AsteriaLineLightSectors");
         private static readonly int ParamsId=Shader.PropertyToID("_AsteriaLineLightsParams");
-        private static readonly Vector4[] ArrayA=new Vector4[MaxLights],ArrayB=new Vector4[MaxLights],ArrayC=new Vector4[MaxLights];
+        private static readonly int OriginRelId=Shader.PropertyToID("_AsteriaStreetOriginRel");
+        private static readonly int Col0Id=Shader.PropertyToID("_AsteriaStreetCol0");
+        private static readonly int Col1Id=Shader.PropertyToID("_AsteriaStreetCol1");
+        private static readonly int Col2Id=Shader.PropertyToID("_AsteriaStreetCol2");
 
-        /// <summary>最後に Shader へ渡した光源の数。</summary>
+        private static IReadOnlyList<AsteriaLineLight> source;
+        private static double originX,originY,originZ;
+        private static Quaternion frame=Quaternion.identity;
+        private static AsteriaLineLightSectorTable table;
+        private static bool dirty;
+        private static GraphicsBuffer lightBuffer,sectorBuffer,emptyLightBuffer,emptySectorBuffer;
+
+        /// <summary>最後のカメラで Shader へ渡した光源の数（Fail Closed なら 0）。</summary>
         public static int Uploaded{get;private set;}
-        /// <summary>上限を超えて捨てた光源の数（最後の Upload）。</summary>
-        public static int Dropped{get;private set;}
+        /// <summary>区画の上限を超えて捨てた（区画, 光源）の組の数（今の一覧）。</summary>
+        public static int Dropped=>table?.Dropped??0;
+        /// <summary>今の区画の一覧（光源を置いていなければ null）。</summary>
+        public static AsteriaLineLightSectorTable Table{get{if(dirty&&source!=null){Rebuild();}return table;}}
+        /// <summary>光を足さなかった理由（足したときは null）。</summary>
+        public static string FailReason{get;private set;}
         /// <summary>診断の表示（0 = 通常、1 = 拡散だけ、2 = 鏡面だけ、3 = 面の色を出さない、4〜8 = 位置の精度の検査。AsteriaLineLights.hlsl の AsteriaStreetDebugOutput）。Shader の _AsteriaLineLightsParams.y。</summary>
         public static int DebugMode{get;set;}
         /// <summary>精度の検査（DebugMode 5・6）で端点を調べる光源の番号（Shader の _AsteriaLineLightsParams.z）。</summary>
         public static int ProbeIndex{get;set;}
-        /// <summary>渡す光源の数の上限（計測用に下げられる。0〜<see cref="MaxLights"/>）。</summary>
-        public static int Limit{get=>limit;set=>limit=Math.Clamp(value,0,MaxLights);}
-        private static int limit=MaxLights;
+        /// <summary>区画を使わず全光源を回す（検証の参照。旧方式と同じ数を回す。Shader の _AsteriaLineLightsParams.w = 1）。</summary>
+        public static bool ReferenceAllLights{get;set;}
+        /// <summary>使う光源の数の上限（計測用。先頭から Limit 本で区画の一覧を作る。既定は無制限）。</summary>
+        public static int Limit{get=>limit;set{int v=Math.Max(0,value);if(v!=limit){limit=v;dirty=true;}}}
+        private static int limit=int.MaxValue;
+        /// <summary>区画の長さ（m）。</summary>
+        public static float SectorLength{get=>sectorLength;set{float v=Mathf.Clamp(value,1f,1000f);if(v!=sectorLength){sectorLength=v;dirty=true;}}}
+        private static float sectorLength=DefaultSectorLength;
+        /// <summary>区画あたりの上限（本）。</summary>
+        public static int SectorCapacity{get=>sectorCapacity;set{int v=Math.Clamp(value,1,MaxSectorCapacity);if(v!=sectorCapacity){sectorCapacity=v;dirty=true;}}}
+        private static int sectorCapacity=DefaultSectorCapacity;
 
-        /// <summary>
-        /// 光源を、カメラ（惑星の中心からの天体座標 cameraX/Y/Z、倍精度）からの相対にして渡す。
-        /// 光源が無い・カメラの位置が取れないときは count = 0（光を足さない）。
-        /// </summary>
-        public static void Upload(IReadOnlyList<AsteriaLineLight> lights,bool haveCamera,double cameraX,double cameraY,double cameraZ){
-            int count=0;
-            Dropped=0;
-            if(haveCamera&&lights!=null){
-                for(int i=0;i<lights.Count;i++){
-                    if(count>=limit){Dropped=lights.Count-limit;break;}
-                    AsteriaLineLight l=lights[i];
-                    ArrayA[count]=new Vector4((float)(l.AX-cameraX),(float)(l.AY-cameraY),(float)(l.AZ-cameraZ),l.Range);
-                    ArrayB[count]=new Vector4((float)(l.BX-cameraX),(float)(l.BY-cameraY),(float)(l.BZ-cameraZ),l.Radius);
-                    ArrayC[count]=new Vector4(l.Radiance.x,l.Radiance.y,l.Radiance.z,0f);
-                    count++;
-                }
-            }
-            Uploaded=count;
-            Shader.SetGlobalVectorArray(AId,ArrayA);
-            Shader.SetGlobalVectorArray(BId,ArrayB);
-            Shader.SetGlobalVectorArray(CId,ArrayC);
-            Shader.SetGlobalVector(ParamsId,new Vector4(count,DebugMode,ProbeIndex,0));
+        /// <summary>光を足さない理由（足せるなら null）。光源の有無・カメラの位置・fragment が読める StructuredBuffer の数で決まる（純粋な判定。テストが直接調べる）。</summary>
+        public static string FailClosedReason(bool haveLights,bool haveCamera,int fragmentBufferInputs){
+            if(!haveLights){return "no lights";}
+            if(!haveCamera){return "camera position unavailable";}
+            if(fragmentBufferInputs<FragmentBuffersRequired){return FormattableString.Invariant($"fragment shaders cannot read structured buffers (maxComputeBufferInputsFragment={fragmentBufferInputs})");}
+            return null;
         }
 
-        /// <summary>光を止める（count = 0）。</summary>
+        /// <summary>
+        /// 光源と通りの原点（天体座標、倍精度）・向きを置く。区画の一覧は次の <see cref="BeginCamera"/> で 1 回だけ作る（光源が変わらなければ作り直さない）。
+        /// </summary>
+        public static void SetLights(IReadOnlyList<AsteriaLineLight> lights,double streetOriginX,double streetOriginY,double streetOriginZ,Quaternion streetRotation){
+            source=lights;originX=streetOriginX;originY=streetOriginY;originZ=streetOriginZ;frame=streetRotation;
+            dirty=true;
+        }
+
+        /// <summary>
+        /// カメラ（惑星の中心からの天体座標、倍精度）の描画の前に呼ぶ。通りの原点のカメラ相対の位置と軸、区画の一覧の寸法、光源の数を渡す。
+        /// 光源が無い・カメラの位置が取れない・fragment が buffer を読めないときは count = 0（光を足さない）。
+        /// </summary>
+        public static void BeginCamera(bool haveCamera,double cameraX,double cameraY,double cameraZ){
+            EnsureBound();
+            bool haveLights=source!=null&&source.Count>0&&limit>0;
+            FailReason=FailClosedReason(haveLights,haveCamera,SystemInfo.maxComputeBufferInputsFragment);
+            int count=0;
+            if(FailReason==null){
+                if(dirty){Rebuild();}
+                count=table.LightCount;
+            }
+            // 原点と軸は、光源の有無に依らずカメラの位置があれば渡す（精度の検査 street:debug:4・7・8 と画面空間の反射が使う）
+            if(haveCamera&&source!=null){
+                Shader.SetGlobalVector(OriginRelId,new Vector4((float)(originX-cameraX),(float)(originY-cameraY),(float)(originZ-cameraZ),0f));
+                Shader.SetGlobalVector(Col0Id,frame*Vector3.right);
+                Shader.SetGlobalVector(Col1Id,frame*Vector3.up);
+                Shader.SetGlobalVector(Col2Id,frame*Vector3.forward);
+            }
+            if(count>0){Shader.SetGlobalVector(SectorsId,table.SectorParams);}
+            Uploaded=count;
+            Shader.SetGlobalVector(ParamsId,new Vector4(count,DebugMode,ProbeIndex,ReferenceAllLights?1f:0f));
+        }
+
+        /// <summary>光を止め、光源を外して buffer を手放す（count = 0。空の buffer は結び直す）。</summary>
         public static void Clear(){
-            Uploaded=0;Dropped=0;
+            Uploaded=0;FailReason=null;
+            source=null;table=null;dirty=false;
+            ReleaseBuffers();
             Shader.SetGlobalVector(ParamsId,Vector4.zero);
+            EnsureBound();
+        }
+
+        /// <summary>今の設定の区画の一覧を作り、GPU の buffer へ書いて結ぶ。</summary>
+        private static void Rebuild(){
+            dirty=false;
+            IReadOnlyList<AsteriaLineLight> lights=source;
+            if(source!=null&&limit<source.Count){
+                var limited=new List<AsteriaLineLight>(limit);
+                for(int i=0;i<limit;i++){limited.Add(source[i]);}
+                lights=limited;
+            }
+            table=AsteriaLineLightSectors.Build(lights,originX,originY,originZ,frame,sectorLength,sectorCapacity);
+            if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null){return;}
+            Vector4[] lightData=table.PackLightData();
+            uint[] sectorData=table.PackSectorData();
+            if(lightBuffer==null||lightBuffer.count<lightData.Length){
+                lightBuffer?.Release();
+                lightBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,lightData.Length,16){name="AsteriaLineLightData"};
+            }
+            if(sectorBuffer==null||sectorBuffer.count<sectorData.Length){
+                sectorBuffer?.Release();
+                sectorBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,sectorData.Length,4){name="AsteriaLineLightSectorData"};
+            }
+            lightBuffer.SetData(lightData);
+            sectorBuffer.SetData(sectorData);
+            Shader.SetGlobalBuffer(LightDataId,lightBuffer);
+            Shader.SetGlobalBuffer(SectorDataId,sectorBuffer);
+        }
+
+        /// <summary>
+        /// AsteriaStructure（都市全体が使う）は buffer を宣言するので、光源が無いときも小さな空の buffer を結んでおく
+        /// （結ばれていない buffer を描画が要求すると、Metal・WebGPU などで描画を飛ばす・検証の失敗になるため）。
+        /// </summary>
+        public static void EnsureBound(){
+            if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null){return;}
+            if(emptyLightBuffer==null){
+                emptyLightBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,3,16){name="AsteriaLineLightDataEmpty"};
+                emptyLightBuffer.SetData(new Vector4[3]);
+                emptySectorBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,1,4){name="AsteriaLineLightSectorDataEmpty"};
+                emptySectorBuffer.SetData(new uint[1]);
+            }
+            if(lightBuffer==null){
+                Shader.SetGlobalBuffer(LightDataId,emptyLightBuffer);
+                Shader.SetGlobalBuffer(SectorDataId,emptySectorBuffer);
+            }
+        }
+
+        private static void ReleaseBuffers(){
+            lightBuffer?.Release();lightBuffer=null;
+            sectorBuffer?.Release();sectorBuffer=null;
+        }
+
+        private static void ReleaseAll(){
+            ReleaseBuffers();
+            emptyLightBuffer?.Release();emptyLightBuffer=null;
+            emptySectorBuffer?.Release();emptySectorBuffer=null;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BindOnLoad(){
+            EnsureBound();
+#if !UNITY_EDITOR
+            // Player の終了で手放す（Editor では Play の終了でも quitting が来るが、Edit Mode の描画も空の buffer を使うので、Domain Reload の前に手放す。下の BindInEditor）
+            Application.quitting-=ReleaseAll;
+            Application.quitting+=ReleaseAll;
+#endif
+        }
+
+#if UNITY_EDITOR
+        // Editor（Edit Mode の Scene View も AsteriaStructure を描く）でも結び、Domain Reload の前に手放す（GC による解放の警告を出さない）。
+        [UnityEditor.InitializeOnLoadMethod]
+        private static void BindInEditor(){
+            UnityEditor.EditorApplication.delayCall+=EnsureBound;
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload-=ReleaseAll;
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload+=ReleaseAll;
+        }
+#endif
+
+        /// <summary>状態の 1 行（street:status）。</summary>
+        public static string Describe(){
+            AsteriaLineLightSectorTable t=Table;
+            string sectors=t==null?"none":FormattableString.Invariant($"count={t.SectorCount} length={t.SectorLength:0.##}m start={t.StartS:0.##}m capacity={t.Capacity} mean={t.MeanCount:0.#} maxCandidates={t.MaxCandidates} overfull={t.OverfullSectors} dropped={t.Dropped}");
+            return FormattableString.Invariant($"lineLights uploaded={Uploaded} source={(source?.Count??0)} limit={(limit==int.MaxValue?"all":limit.ToString(System.Globalization.CultureInfo.InvariantCulture))} mode={(ReferenceAllLights?"all-lights(reference)":"sectors")} fail='{FailReason}' fragmentBuffers={SystemInfo.maxComputeBufferInputsFragment} sectors[{sectors}]");
         }
     }
 

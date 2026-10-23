@@ -114,6 +114,56 @@ namespace Omni.Asteria.Tests{
             }
         }
 
+        /// <summary>
+        /// 光線の深度の近道（AsteriaStreetSsrMappedEgocentric。1 段ごとに目の写像と指数の加算を求めない）は、自己中心の Radial（目の差分 0、state.z = 0）で、Radial の正本
+        /// OmniRadialScreenToMappedCameraRelative と同じ値になる（View Scale の大小・近距離から 80 m・方向を振って確かめる）。
+        /// 対照: 目の差分が 0 でないと両者は違う値になる（この近道は自己中心のときだけ使い、光線の結果もそのときだけ使うことの根拠）。
+        /// </summary>
+        [Test]
+        public void EgocentricMappedPositionShortcutEqualsTheRadialMapping(){
+            if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null){Assert.Ignore("グラフィックス装置がない（-nographics）ので、GPU の試験は行わない。");}
+            if(!SystemInfo.supportsComputeShaders){Assert.Ignore("コンピュートを使えない環境。");}
+            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>(ContractPath);
+            Assert.That(shader,Is.Not.Null,ContractPath);
+            var points=new System.Collections.Generic.List<Vector4>();
+            var random=new System.Random(5);
+            foreach(float d in new[]{0.3f,1.7f,6f,25f,80f}){
+                for(int k=0;k<6;k++){
+                    Vector3 v=new Vector3((float)random.NextDouble()*2f-1f,(float)random.NextDouble()*2f-1f,(float)random.NextDouble()*2f-1f).normalized*d;
+                    points.Add(new Vector4(v.x,v.y,v.z,0f));
+                }
+            }
+            int kernel=shader.FindKernel("MappedEgocentric");
+            Vector4[] Run(float log2ViewScale,Vector4 eyeRelative){
+                var results=new Vector4[points.Count*2];
+                using(var input=new ComputeBuffer(points.Count,16))
+                using(var output=new ComputeBuffer(results.Length,16)){
+                    input.SetData(points);
+                    shader.SetBuffer(kernel,"_Inputs",input);
+                    shader.SetBuffer(kernel,"_Results",output);
+                    shader.SetInt("_Count",points.Count);
+                    shader.SetVector("_OmniRadialCamera_State",new Vector4(1f,0f,0f,0f));
+                    shader.SetVector("_OmniRadialCamera_Curve",new Vector4(1f,0f,10f,log2ViewScale));
+                    shader.SetVector("_OmniRadialCamera_EyeRelative",eyeRelative);
+                    shader.Dispatch(kernel,(points.Count+63)/64,1,1);
+                    output.GetData(results);
+                }
+                return results;
+            }
+            foreach(float log2ViewScale in new[]{-3f,0f,6f,24f}){
+                Vector4[] r=Run(log2ViewScale,Vector4.zero);
+                for(int i=0;i<points.Count;i++){
+                    Vector3 truth=r[i*2],shortcut=r[i*2+1];
+                    Assert.Greater(truth.magnitude,0f,"写像後の位置は 0 でない");
+                    Assert.AreEqual(0f,(truth-shortcut).magnitude,1e-5f*Mathf.Max(1f,truth.magnitude),"log2 View Scale "+log2ViewScale+" 点 "+i+" の近道と Radial の正本");
+                }
+            }
+            Vector4[] eye=Run(6f,new Vector4(2f,0f,0f,0f));
+            int differing=0;
+            for(int i=0;i<points.Count;i++){if(((Vector3)eye[i*2]-(Vector3)eye[i*2+1]).magnitude>1e-3f){differing++;}}
+            Assert.Greater(differing,points.Count/2,"対照: 目の差分があると近道は正本と違う（自己中心のときだけ使う）");
+        }
+
         /// <summary>試験が検証する関数を、描画の Shader が実際に使っていること（Shader が別の式を持つと、GPU の試験は通っても描画の式は検証されない）。</summary>
         [Test]
         public void SsrShaderUsesTheVerifiedRayParameterFunction(){
@@ -121,6 +171,7 @@ namespace Omni.Asteria.Tests{
             StringAssert.Contains("Common/AsteriaStreetSsrMath.hlsl",text,"式を include していない");
             StringAssert.Contains("AsteriaStreetSsrRayT(",text,"式を呼んでいない");
             StringAssert.DoesNotContain("rcp(invW)",text,"Shader の中に式の写しが残っている");
+            StringAssert.Contains("AsteriaStreetSsrMappedEgocentric(",text,"試験が検証する近道を使っていない");
         }
 
         /// <summary>無効・カメラが取れない・片付けのどれでも、forward が床の線光源の鏡面を足す（_AsteriaStreetSsr.x = 0）。床の粗さのむらの印（y）は SSR と独立。</summary>

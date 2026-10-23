@@ -50,6 +50,8 @@ namespace Omni.Asteria.Tests{
         public void EyeRelativeToThePlanetKeepsMillimeterStepsThroughTheLogicalPoseChain(){
             L.Transform eyePose=this.BuildEye();
             var lights=new[]{new AsteriaLineLight(PlanetRadius+10.0,3.0,-4.0,PlanetRadius+10.0,3.0,6.0,0.05f,40f,Vector3.one)};
+            // 通りの原点（光源の局所の端点の基準）は光源の 2 m 手前。描画へ渡す端点のカメラ相対 = 原点のカメラ相対（倍精度の差を float に）+ 局所の端点
+            AsteriaLineLights.SetLights(lights,PlanetRadius+8.0,3.0,-4.0,Quaternion.identity);
             float previous=float.NaN;
             for(int i=0;i<=100;i++){
                 double x=PlanetRadius+0.001*i;
@@ -58,8 +60,8 @@ namespace Omni.Asteria.Tests{
                 Assert.AreEqual(x,ex,1e-7,"歩 "+i+" の x（置いた値）");
                 Assert.AreEqual(3.0,ey,1e-7,"歩 "+i+" の y");
                 Assert.AreEqual(-4.0,ez,1e-7,"歩 "+i+" の z");
-                AsteriaLineLights.Upload(lights,true,ex,ey,ez);
-                float endpoint=Shader.GetGlobalVectorArray("_AsteriaLineLightsA")[0].x;
+                AsteriaLineLights.BeginCamera(true,ex,ey,ez);
+                float endpoint=Shader.GetGlobalVector("_AsteriaStreetOriginRel").x+AsteriaLineLights.Table.LocalA[0].x;
                 Assert.AreEqual((float)(10.0-0.001*i),endpoint,2e-6f,"歩 "+i+" の光源の端点（視点からの相対）");
                 if(i>0){Assert.AreEqual(-0.001f,endpoint-previous,3e-6f,"歩 "+i+" の変化は 1 mm（段・跳び・止まりが無い）");}
                 previous=endpoint;

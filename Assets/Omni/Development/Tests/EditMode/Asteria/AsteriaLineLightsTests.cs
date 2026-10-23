@@ -204,33 +204,49 @@ namespace Omni.Asteria.Tests{
             Assert.Greater(specularChecked,4,"筋の上の画素（鏡面がある画素）を含む");
         }
 
+        /// <summary>
+        /// 光源（局所 = カメラ相対。原点 0・回転なし）を区画の一覧にして、描画と同じ HLSL を GPU で評価する。
+        /// </summary>
         private static Vector4[] Evaluate(ComputeShader shader,List<(Vector3 position,Vector3 normal,Vector3 view,float roughness)> pixels,(Vector3 a,Vector3 b)[] lights,Vector3 le){
-            var arrayA=new Vector4[AsteriaLineLights.MaxLights];
-            var arrayB=new Vector4[AsteriaLineLights.MaxLights];
-            var arrayC=new Vector4[AsteriaLineLights.MaxLights];
-            for(int i=0;i<lights.Length;i++){
-                arrayA[i]=new Vector4(lights[i].a.x,lights[i].a.y,lights[i].a.z,40f);
-                arrayB[i]=new Vector4(lights[i].b.x,lights[i].b.y,lights[i].b.z,0.05f);
-                arrayC[i]=new Vector4(le.x,le.y,le.z,0f);
-            }
+            var list=new List<AsteriaLineLight>();
+            foreach(var l in lights){list.Add(new AsteriaLineLight(l.a.x,l.a.y,l.a.z,l.b.x,l.b.y,l.b.z,0.05f,40f,le));}
+            AsteriaLineLightSectorTable table=AsteriaLineLightSectors.Build(list,0,0,0,Quaternion.identity,AsteriaLineLights.DefaultSectorLength,AsteriaLineLights.DefaultSectorCapacity);
+            return EvaluateTable(shader,pixels,table,Vector3.zero,Quaternion.identity,false);
+        }
+
+        /// <summary>
+        /// 区画の一覧 table を描画と同じ buffer の形で compute に渡し、画素（カメラ相対の位置・法線・視線。天体座標の軸）ごとの (拡散, 鏡面) を返す。
+        /// originRel = 通りの原点のカメラ相対の位置、rotation = 通りの局所 → 天体座標、allLights = 全光源を回す（検証の参照）。
+        /// </summary>
+        internal static Vector4[] EvaluateTable(ComputeShader shader,List<(Vector3 position,Vector3 normal,Vector3 view,float roughness)> pixels,AsteriaLineLightSectorTable table,Vector3 originRel,Quaternion rotation,bool allLights,string kernelName="Evaluate",int outputsPerPixel=2){
             var inputs=new List<Vector4>();
             foreach(var p in pixels){
                 inputs.Add(new Vector4(p.position.x,p.position.y,p.position.z,p.roughness));
                 inputs.Add(new Vector4(p.normal.x,p.normal.y,p.normal.z,0f));
                 inputs.Add(new Vector4(p.view.x,p.view.y,p.view.z,0f));
             }
-            int kernel=shader.FindKernel("Evaluate");
-            var results=new Vector4[pixels.Count*2];
+            Vector4[] lightData=table.PackLightData();
+            uint[] sectorData=table.PackSectorData();
+            int kernel=shader.FindKernel(kernelName);
+            var results=new Vector4[pixels.Count*outputsPerPixel];
             using(var input=new ComputeBuffer(inputs.Count,16))
-            using(var output=new ComputeBuffer(results.Length,16)){
+            using(var output=new ComputeBuffer(results.Length,16))
+            using(var lightBuffer=new ComputeBuffer(lightData.Length,16))
+            using(var sectorBuffer=new ComputeBuffer(sectorData.Length,4)){
                 input.SetData(inputs);
+                lightBuffer.SetData(lightData);
+                sectorBuffer.SetData(sectorData);
                 shader.SetBuffer(kernel,"_Inputs",input);
                 shader.SetBuffer(kernel,"_Results",output);
+                shader.SetBuffer(kernel,"_AsteriaLineLightData",lightBuffer);
+                shader.SetBuffer(kernel,"_AsteriaLineLightSectorData",sectorBuffer);
                 shader.SetInt("_Count",pixels.Count);
-                shader.SetVectorArray("_AsteriaLineLightsA",arrayA);
-                shader.SetVectorArray("_AsteriaLineLightsB",arrayB);
-                shader.SetVectorArray("_AsteriaLineLightsC",arrayC);
-                shader.SetVector("_AsteriaLineLightsParams",new Vector4(lights.Length,0f,0f,0f));
+                shader.SetVector("_AsteriaLineLightSectors",table.SectorParams);
+                shader.SetVector("_AsteriaLineLightsParams",new Vector4(table.LightCount,0f,0f,allLights?1f:0f));
+                shader.SetVector("_AsteriaStreetOriginRel",originRel);
+                shader.SetVector("_AsteriaStreetCol0",rotation*Vector3.right);
+                shader.SetVector("_AsteriaStreetCol1",rotation*Vector3.up);
+                shader.SetVector("_AsteriaStreetCol2",rotation*Vector3.forward);
                 shader.Dispatch(kernel,(pixels.Count+63)/64,1,1);
                 output.GetData(results);
             }
@@ -238,41 +254,53 @@ namespace Omni.Asteria.Tests{
         }
 
         /// <summary>
-        /// カメラ相対の変換: 惑星の半径の大きさの座標（6.5e6 m）で、光源とカメラの差 0.123 m が float の相対位置にそのまま出る
-        /// （float で先に引くと 0.5 m 刻みになる。差は倍精度で求める）。
+        /// カメラ相対の変換: 惑星の半径の大きさの座標（6.5e6 m）で、光源と通りの原点の差 0.123 m が float の局所の端点にそのまま出て、
+        /// 原点とカメラの差（倍精度で引いてから float）も mm を保つ（float で先に引くと 0.5 m 刻みになる）。
         /// </summary>
         [Test]
         public void CameraRelativeUploadKeepsMillimetersAtPlanetScale(){
             var lights=new[]{new AsteriaLineLight(6500000.123,3.0,-4.0,6500000.123,3.0,6.0,0.05f,40f,Vector3.one)};
-            AsteriaLineLights.Upload(lights,true,6500000.0,3.0,-4.0);
-            Vector4[] a=Shader.GetGlobalVectorArray("_AsteriaLineLightsA");
-            Vector4[] b=Shader.GetGlobalVectorArray("_AsteriaLineLightsB");
             try{
+                AsteriaLineLights.SetLights(lights,6500000.0,3.0,-4.0,Quaternion.identity);
+                AsteriaLineLights.BeginCamera(true,6500000.0-0.456,3.0,-4.0);
+                AsteriaLineLightSectorTable table=AsteriaLineLights.Table;
                 Assert.AreEqual(1,AsteriaLineLights.Uploaded);
-                Assert.AreEqual(0.123f,a[0].x,1e-5f,"始点の x");
-                Assert.AreEqual(0f,a[0].z,1e-6f);
-                Assert.AreEqual(10f,b[0].z,1e-5f,"終点の z（10 m 先）");
-                Assert.AreEqual(40f,a[0].w);
-                Assert.AreEqual(0.05f,b[0].w);
-            }finally{AsteriaLineLights.Clear();}
-        }
-
-        [Test]
-        public void UploadClampsToTheShaderArrayAndRecordsWhatItDropped(){
-            var lights=new System.Collections.Generic.List<AsteriaLineLight>();
-            for(int i=0;i<AsteriaLineLights.MaxLights+6;i++){lights.Add(new AsteriaLineLight(i,0,0,i+1,0,0,0.05f,40f,Vector3.one));}
-            try{
-                AsteriaLineLights.Upload(lights,true,0,0,0);
-                Assert.AreEqual(AsteriaLineLights.MaxLights,AsteriaLineLights.Uploaded);
-                Assert.AreEqual(6,AsteriaLineLights.Dropped,"黙って減らさず数える");
-                AsteriaLineLights.Upload(lights,false,0,0,0);
-                Assert.AreEqual(0,AsteriaLineLights.Uploaded,"カメラの位置が取れなければ光を足さない（Fail Closed）");
-                Assert.AreEqual(0f,Shader.GetGlobalVector("_AsteriaLineLightsParams").x);
+                Assert.AreEqual(0.123f,table.LocalA[0].x,1e-6f,"始点の局所の x");
+                Assert.AreEqual(0f,table.LocalA[0].z,1e-6f);
+                Assert.AreEqual(10f,table.LocalB[0].z,1e-6f,"終点の局所の z（10 m 先）");
+                Assert.AreEqual(40f,table.LocalA[0].w);
+                Assert.AreEqual(0.05f,table.LocalB[0].w);
+                Vector4 origin=Shader.GetGlobalVector("_AsteriaStreetOriginRel");
+                Assert.AreEqual(0.456f,origin.x,1e-6f,"通りの原点のカメラ相対の x");
+                Assert.AreEqual(0.579f,origin.x+table.LocalA[0].x,1e-6f,"始点のカメラ相対の x = 原点 + 局所");
             }finally{AsteriaLineLights.Clear();}
         }
 
         /// <summary>
-        /// 実験 E3(b): 惑星の座標（6.5e6 m）でカメラを 1 mm ずつ 100 歩動かすと、渡される相対位置は 1 mm ずつ滑らかに変わる
+        /// 区画の上限を超えた光源は黙って減らさず数える（<see cref="AsteriaLineLights.Dropped"/>）。カメラの位置が取れなければ光を足さない（Fail Closed）。
+        /// 光源の数そのものには上限が無い（旧方式の配列 64 本の上限は無くなった）。
+        /// </summary>
+        [Test]
+        public void UploadRecordsWhatTheSectorCapacityDroppedAndFailsClosedWithoutACamera(){
+            var lights=new List<AsteriaLineLight>();
+            for(int i=0;i<70;i++){lights.Add(new AsteriaLineLight(0.1*i,0,0,0.1*i,0,1,0.05f,40f,Vector3.one));}
+            int capacityWas=AsteriaLineLights.SectorCapacity;
+            try{
+                AsteriaLineLights.SectorCapacity=64;
+                AsteriaLineLights.SetLights(lights,0,0,0,Quaternion.identity);
+                AsteriaLineLights.BeginCamera(true,0,0,0);
+                Assert.AreEqual(70,AsteriaLineLights.Uploaded,"光源の数（buffer の本数）は上限で切らない");
+                Assert.AreEqual(AsteriaLineLights.Table.SectorCount*6,AsteriaLineLights.Dropped,"どの区画にも 70 本が届き、上限 64 を超えた 6 本を区画ごとに数える");
+                Assert.AreEqual(70f,Shader.GetGlobalVector("_AsteriaLineLightsParams").x);
+                AsteriaLineLights.BeginCamera(false,0,0,0);
+                Assert.AreEqual(0,AsteriaLineLights.Uploaded,"カメラの位置が取れなければ光を足さない（Fail Closed）");
+                Assert.AreEqual(0f,Shader.GetGlobalVector("_AsteriaLineLightsParams").x);
+                Assert.AreEqual("camera position unavailable",AsteriaLineLights.FailReason);
+            }finally{AsteriaLineLights.SectorCapacity=capacityWas;AsteriaLineLights.Clear();}
+        }
+
+        /// <summary>
+        /// 実験 E3(b): 惑星の座標（6.5e6 m）でカメラを 1 mm ずつ 100 歩動かすと、渡される相対位置（通りの原点のカメラ相対 + 光源の局所の端点）は 1 mm ずつ滑らかに変わる
         /// （段・跳び・止まりが無い）。カメラの座標も光源も float にすると 0.5 m 刻みになり、全歩で同じ値か 0.5 m の跳びになる。
         /// 光源が 10 m 先と 1 km 先（float の刻みが 1 mm の 6% の距離）で、歩ごとの変化が 1 mm から 0.1 mm 以上ずれないことを確かめる。
         /// </summary>
@@ -283,9 +311,11 @@ namespace Omni.Asteria.Tests{
                 var lights=new[]{new AsteriaLineLight(planet+distance,3.0,-4.0,planet+distance,3.0,6.0,0.05f,40f,Vector3.one)};
                 float previous=float.NaN;
                 try{
+                    // 通りの原点は光源の近く（光源の局所の端点は小さい）。カメラは原点から distance 離れる
+                    AsteriaLineLights.SetLights(lights,planet+distance-2.0,3.0,-4.0,Quaternion.identity);
                     for(int i=0;i<=100;i++){
-                        AsteriaLineLights.Upload(lights,true,planet+0.001*i,3.0,-4.0);
-                        float x=Shader.GetGlobalVectorArray("_AsteriaLineLightsA")[0].x;
+                        AsteriaLineLights.BeginCamera(true,planet+0.001*i,3.0,-4.0);
+                        float x=Shader.GetGlobalVector("_AsteriaStreetOriginRel").x+AsteriaLineLights.Table.LocalA[0].x;
                         if(i>0){
                             Assert.AreEqual(-0.001f,x-previous,distance>100?1e-4f:3e-6f,"距離 "+distance+" m、歩 "+i+" の変化は 1 mm（段・跳びが無い）");
                         }

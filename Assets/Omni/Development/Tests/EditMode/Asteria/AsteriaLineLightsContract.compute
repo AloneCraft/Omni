@@ -1,7 +1,9 @@
-// AsteriaLineLightsTests.ShaderLineLightsMatchTheReferenceAndSeamsDoNotChangeTheLight が、線光源の式（Shaders/Common/AsteriaLineLights.hlsl）を GPU で評価するための compute。
+// AsteriaLineLightsTests・AsteriaLineLightSectorsTests が、線光源の式（Shaders/Common/AsteriaLineLights.hlsl）を GPU で評価するための compute。
 // 製品の Shader（AsteriaStructurePass.hlsl・AsteriaStreetSsr.shader）が include するのと同じファイルの同じ関数（AsteriaLineLightsSplit）を呼ぶ。製品はコンピュートを使わない。これは検証用。
-// 光源の配列（_AsteriaLineLightsA/B/C・_AsteriaLineLightsParams）は ComputeShader.SetVectorArray / SetVector で渡す。
+// 光源と区画の一覧（_AsteriaLineLightData・_AsteriaLineLightSectorData）は ComputeShader.SetBuffer、寸法・原点・軸（_AsteriaLineLightSectors・_AsteriaLineLightsParams・
+// _AsteriaStreetOriginRel・_AsteriaStreetCol0〜2）は SetVector で、描画と同じ形で渡す（AsteriaLineLightsTests.EvaluateTable）。
 #pragma kernel Evaluate
+#pragma kernel EvaluateFilters
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
 #define ASTERIA_LINE_LIGHTS_NO_DEBUG
 #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaLineLights.hlsl"
@@ -25,4 +27,29 @@ void Evaluate(uint3 id : SV_DispatchThreadID)
     AsteriaLineLightResult r = AsteriaLineLights(p.xyz, n, v, p.w);
     _Results[id.x * 2] = float4(r.diffuse, 0);
     _Results[id.x * 2 + 1] = float4(r.specular, 0);
+}
+
+// filter ごとの結果（画面空間の反射のパスは filter 1・2 を使う）。1 件 = 7 つの float4:
+// filter 0 の (拡散, 鏡面)、filter 3 の (床以外の鏡面, 床の高さの鏡面)、filter 1 の床の高さの鏡面、filter 2 の床以外の鏡面
+[numthreads(64, 1, 1)]
+void EvaluateFilters(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)_Count)
+    {
+        return;
+    }
+    float4 p = _Inputs[id.x * 3];
+    float3 n = _Inputs[id.x * 3 + 1].xyz;
+    float3 v = _Inputs[id.x * 3 + 2].xyz;
+    AsteriaLineLightResult all = AsteriaLineLightsSplit(p.xyz, n, v, p.w, 0);
+    AsteriaLineLightResult split = AsteriaLineLightsSplit(p.xyz, n, v, p.w, 3);
+    AsteriaLineLightResult floorOnly = AsteriaLineLightsSplit(p.xyz, n, v, p.w, 1);
+    AsteriaLineLightResult otherOnly = AsteriaLineLightsSplit(p.xyz, n, v, p.w, 2);
+    _Results[id.x * 7] = float4(all.diffuse, 0);
+    _Results[id.x * 7 + 1] = float4(all.specular, 0);
+    _Results[id.x * 7 + 2] = float4(split.diffuse, 0);
+    _Results[id.x * 7 + 3] = float4(split.specular, 0);
+    _Results[id.x * 7 + 4] = float4(split.specularFloor, 0);
+    _Results[id.x * 7 + 5] = float4(floorOnly.specularFloor, 0);
+    _Results[id.x * 7 + 6] = float4(otherOnly.specular, 0);
 }

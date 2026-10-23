@@ -131,7 +131,58 @@ namespace Omni.Asteria.Editor{
                 return FormattableString.Invariant($"mean={mean:0.00} p95={v[(int)(v.Count*0.95)]:0.00} max={v[v.Count-1]:0.00}");
             }
             AsteriaStreetStrip strip=UnityEngine.Object.FindAnyObjectByType<AsteriaStreetStrip>();
-            string text=FormattableString.Invariant($"street bench frames={benchCpu.Count-30} shown={(strip!=null&&strip.Shown)} lights={AsteriaLineLights.Uploaded} limit={AsteriaLineLights.Limit} ssr={(strip!=null&&strip.Ssr.Enabled)} steps={(strip!=null?strip.Ssr.Steps:0)} debug={(strip!=null?strip.Ssr.DebugMode:0)} wet={(strip!=null&&strip.Ssr.WetVariation)} gpuMs {Summary(benchGpu)} cpuMs {Summary(benchCpu)} screen={Screen.width}x{Screen.height}\r\n");
+            AsteriaLineLightSectorTable table=AsteriaLineLights.Table;
+            string text=FormattableString.Invariant($"street bench frames={benchCpu.Count-30} shown={(strip!=null&&strip.Shown)} lights={AsteriaLineLights.Uploaded} limit={AsteriaLineLights.Limit} mode={(AsteriaLineLights.ReferenceAllLights?"all":"sectors")} sectorMean={(table!=null?table.MeanCount:0f):0.#} sectorMax={(table!=null?table.MaxCandidates:0)} cap={AsteriaLineLights.SectorCapacity} dropped={AsteriaLineLights.Dropped} ssr={(strip!=null&&strip.Ssr.Enabled)} steps={(strip!=null?strip.Ssr.Steps:0)} debug={(strip!=null?strip.Ssr.DebugMode:0)} wet={(strip!=null&&strip.Ssr.WetVariation)} gpuMs {Summary(benchGpu)} cpuMs {Summary(benchCpu)} screen={Screen.width}x{Screen.height}\r\n");
+            Directory.CreateDirectory(Path.GetDirectoryName(BenchPath));
+            File.AppendAllText(BenchPath,text);
+        }
+
+        // 線光源の有無を細かく入れ替えて GPU 時間を比べる（street:benchlights:<フレーム数>）。ブロック（24 フレーム）ごとに A（光源 0 = 基準）と B（今の設定の光源の数）を替え、
+        // 切り替えの直後の 8 フレームは捨てる（benchab と同じ。機材の揺らぎを同じ時間帯の A/B の比較で打ち消す）。計測の後は光源の数の上限を元へ戻す。
+        private static int lightsAbFrames,lightsAbCount,lightsAbLimitWas;
+        private static bool lightsAbRunning;
+        private static readonly List<double> lightsA=new List<double>(),lightsB=new List<double>();
+
+        private static void StartBenchLights(int frames){
+            if(frames<96){throw new ArgumentException("benchlights のフレーム数は 96 以上です。");}
+            if(lightsAbRunning){AsteriaLineLights.Limit=lightsAbLimitWas;}
+            lightsAbLimitWas=AsteriaLineLights.Limit;lightsAbRunning=true;
+            lightsAbFrames=frames;lightsAbCount=0;lightsA.Clear();lightsB.Clear();
+            EditorApplication.update-=BenchLightsUpdate;EditorApplication.update+=BenchLightsUpdate;
+        }
+
+        private static void BenchLightsUpdate(){
+            try{BenchLightsStep();}
+            catch(Exception e){
+                EditorApplication.update-=BenchLightsUpdate;
+                if(lightsAbRunning){AsteriaLineLights.Limit=lightsAbLimitWas;lightsAbRunning=false;}
+                Debug.LogException(e);
+            }
+        }
+
+        private static void BenchLightsStep(){
+            if(!EditorApplication.isPlaying){EditorApplication.update-=BenchLightsUpdate;AsteriaLineLights.Limit=lightsAbLimitWas;lightsAbRunning=false;return;}
+            const int Block=24,Skip=8;
+            int block=lightsAbCount/Block,offset=lightsAbCount%Block;
+            bool useB=(block&1)==1;
+            if(offset==0){AsteriaLineLights.Limit=useB?lightsAbLimitWas:0;}
+            FrameTimingManager.CaptureFrameTimings();
+            if(FrameTimingManager.GetLatestTimings(1,benchTiming)>0&&offset>=Skip){(useB?lightsB:lightsA).Add(benchTiming[0].gpuFrameTime);}
+            lightsAbCount++;
+            if(lightsAbCount<lightsAbFrames){return;}
+            EditorApplication.update-=BenchLightsUpdate;
+            AsteriaLineLights.Limit=lightsAbLimitWas;lightsAbRunning=false;
+            string Stat(List<double> v){
+                if(v.Count==0){return "n=0";}
+                var sorted=new List<double>(v);sorted.Sort();
+                double mean=0;foreach(double x in sorted){mean+=x;}mean/=sorted.Count;
+                return FormattableString.Invariant($"n={sorted.Count} mean={mean:0.00} p50={sorted[sorted.Count/2]:0.00} p95={sorted[(int)(sorted.Count*0.95)]:0.00}");
+            }
+            double meanA=0,meanB=0;foreach(double x in lightsA){meanA+=x;}foreach(double x in lightsB){meanB+=x;}
+            if(lightsA.Count>0){meanA/=lightsA.Count;}if(lightsB.Count>0){meanB/=lightsB.Count;}
+            AsteriaLineLightSectorTable table=AsteriaLineLights.Table;
+            AsteriaStreetStrip strip=UnityEngine.Object.FindAnyObjectByType<AsteriaStreetStrip>();
+            string text=FormattableString.Invariant($"street benchlights frames={lightsAbFrames} lights={(table!=null?table.LightCount:0)} copies={(strip!=null?strip.Copies:0)} rangeOverride={(strip!=null?strip.RangeOverride:0f):0.##} mode={(AsteriaLineLights.ReferenceAllLights?"all":"sectors")} sectorLength={AsteriaLineLights.SectorLength:0.##} cap={AsteriaLineLights.SectorCapacity} sectorMean={(table!=null?table.MeanCount:0f):0.#} sectorMax={(table!=null?table.MaxCandidates:0)} dropped={AsteriaLineLights.Dropped} A=lights0 [{Stat(lightsA)}] B [{Stat(lightsB)}] B-A mean={meanB-meanA:0.00}ms ssr={(strip!=null&&strip.Ssr.Enabled)} screen={Screen.width}x{Screen.height}\r\n");
             Directory.CreateDirectory(Path.GetDirectoryName(BenchPath));
             File.AppendAllText(BenchPath,text);
         }
@@ -778,11 +829,20 @@ namespace Omni.Asteria.Editor{
             else if(argument=="wet:on"||argument=="wet:off"){strip.Ssr.WetVariation=argument=="wet:on";}
             else if(argument.StartsWith("dump:",StringComparison.Ordinal)){return StreetDump(argument.Substring(5));}
             else if(argument.StartsWith("fov:",StringComparison.Ordinal)){s_StreetFov=Mathf.Clamp((float)Number(argument.Substring(4)),10f,120f);}
+            else if(argument=="lights:all"){AsteriaLineLights.Limit=int.MaxValue;}
             else if(argument.StartsWith("lights:",StringComparison.Ordinal)){AsteriaLineLights.Limit=(int)Number(argument.Substring(7));}
+            // 区画の一覧（Docs/Plans/AsteriaNightStreet.md「線光源の区画の一覧」）: sector:on = 区画の一覧（既定）、sector:all = 全光源を回す検証の参照、長さ（m）と区画あたりの上限
+            else if(argument=="sector:on"||argument=="sector:all"){AsteriaLineLights.ReferenceAllLights=argument=="sector:all";}
+            else if(argument.StartsWith("sector:length:",StringComparison.Ordinal)){AsteriaLineLights.SectorLength=(float)Number(argument.Substring(14));}
+            else if(argument.StartsWith("sector:cap:",StringComparison.Ordinal)){AsteriaLineLights.SectorCapacity=(int)Number(argument.Substring(11));}
+            // 検査用（製品に残さない）: 切れ端の繰り返しの数と、光源の届く距離の上書き（0 = 設計の値）。置いているときは片付けるので、次の命令で street:on（解除と同じフレームに破棄しないため）
+            else if(argument.StartsWith("repeat:",StringComparison.Ordinal)){strip.Copies=(int)Number(argument.Substring(7));if(strip.Shown){strip.Hide();return "street hidden; run street:on to place "+strip.Copies+" copies";}}
+            else if(argument.StartsWith("range:",StringComparison.Ordinal)){strip.RangeOverride=(float)Number(argument.Substring(6));if(strip.Shown){strip.Hide();return "street hidden; run street:on to rebuild with range override "+strip.RangeOverride;}}
+            else if(argument.StartsWith("benchlights:",StringComparison.Ordinal)){StartBenchLights((int)Number(argument.Substring(12)));return "benchlights started frames="+argument.Substring(12)+" -> "+BenchPath;}
             else if(argument.StartsWith("bench:",StringComparison.Ordinal)){StartBench((int)Number(argument.Substring(6)));return "bench started frames="+argument.Substring(6)+" -> "+BenchPath;}
             else if(argument.StartsWith("benchab:",StringComparison.Ordinal)){string[] ab=argument.Substring(8).Split(':');StartBenchAb((int)Number(ab[0]),ab.Length>1?(int)Number(ab[1]):0);return "benchab started frames="+ab[0]+" -> "+BenchPath;}
             else if(argument!="status"){throw new ArgumentException("street:on|off|status|radiance:<倍率>|ssr:...|wet:on|off の形式で指定します: "+argument);}
-            return FormattableString.Invariant($"street shown={strip.Shown} origin=heroTowerSite(0,{strip.OriginSiteY:0.####},{strip.OriginSiteZ:0.##})m lights={strip.LightCount} uploaded={AsteriaLineLights.Uploaded} dropped={AsteriaLineLights.Dropped} triangles={strip.TriangleCount} radiance={strip.RadianceScale:0.##} screen={Screen.width}x{Screen.height} fov={(Camera.main!=null?Camera.main.fieldOfView:0f):0.##}\n")+strip.Ssr.Status();
+            return FormattableString.Invariant($"street shown={strip.Shown} origin=heroTowerSite(0,{strip.OriginSiteY:0.####},{strip.OriginSiteZ:0.##})m copies={strip.Copies} rangeOverride={strip.RangeOverride:0.##} lights={strip.LightCount} uploaded={AsteriaLineLights.Uploaded} dropped={AsteriaLineLights.Dropped} triangles={strip.TriangleCount} radiance={strip.RadianceScale:0.##} screen={Screen.width}x{Screen.height} fov={(Camera.main!=null?Camera.main.fieldOfView:0f):0.##}\n")+AsteriaLineLights.Describe()+"\n"+strip.Ssr.Status();
         }
 
         /// <summary>
